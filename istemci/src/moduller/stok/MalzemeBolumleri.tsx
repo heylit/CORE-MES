@@ -11,7 +11,7 @@ import { SonPartiler } from './MalzemeAyrinti.tsx';
 import { ayrintiYolu, FisTuruRozeti } from './MalzemeFisleri.tsx';
 import { MalzemeMalKabulleri } from './MalzemeMalKabulleri.tsx';
 import { hataMetni } from './ortak.tsx';
-import { farkMetni } from './SayimOnaylari.tsx';
+import { farkMetni, TekKisiRozeti } from './SayimOnaylari.tsx';
 
 // 4470: malzeme içi bölümler. Özet bugünkü ayrıntı kartlarıdır; ötekiler kendi tam tablosudur. Sayım, malzeme akışı ve
 // belgeler uçtan malzemeye süzülmüş gelir (malzemeId).
@@ -84,7 +84,7 @@ function Sayimlar({ id }: { id: number }) {
     { anahtar: 'fark', baslik: 'Fark', hizala: 'sag', hucre: (h) => <strong>{farkMetni(h.fark)}</strong> },
     { anahtar: 'kaynak', baslik: 'Kaynak', hucre: (h) => SAYIM_KAYNAGI[h.kaynak] },
     { anahtar: 'kim', baslik: 'Sayan / onaylayan', kes: true, hucre: (h) => [h.sayanAd ?? '—', h.onaylayanAd ?? 'eşik içi'].join(' / ') },
-    { anahtar: 'durum', baslik: '', hucre: (h) => (h.geriAlindi ? <Rozet ton="pasif">Geri alındı</Rozet> : <span />) },
+    { anahtar: 'durum', baslik: '', hucre: (h) => <span className="tc-stok-iki-satir">{h.dortGozsuz && <TekKisiRozeti />}{h.geriAlindi && <Rozet ton="pasif">Geri alındı</Rozet>}</span> },
   ];
   return (
     <Kart baslik="Sayım düzeltmeleri (son 90 gün)" sag={<Link to="/stok?pencere=sayim">Sayım ve düzeltme</Link>}>

@@ -1,5 +1,5 @@
-// Sayım ve düzeltme (3417 a): göz sayımı, kartı sıfırlama, onay bekleyen farklar ve son düzeltmeler tek sayfada. Stok yalnız ikinci yetkilinin
-// onayıyla değişir (eşik içindeki göz sayımı hariç); sıfırlama eşikten bağımsız her zaman onaya gider. Düzeltme yalnız sıfıradır; başka
+// Sayım ve düzeltme (3417 a): göz sayımı, kartı sıfırlama, onay bekleyen farklar ve son düzeltmeler tek sayfada. Stok yalnız onayla
+// değişir (eşik içindeki göz sayımı hariç); sıfırlama eşikten bağımsız her zaman onaya gider. Düzeltme yalnız sıfıradır; başka
 // miktara düzeltme kör sayımla yapılır.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -14,7 +14,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { miktarGirdisi, miktarMetni, SAYIM_KAYNAGI, SIFIRLAMA_NEDENI, zamanMetni } from './gorunum.ts';
 import { MalzemeSecici, useMalzemeOzeti } from './MalzemeSecici.tsx';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
-import { farkMetni, SayimOnayPaneli } from './SayimOnaylari.tsx';
+import { farkMetni, SayimOnayPaneli, TekKisiRozeti, useSayimFarklari, useSayimOnaylayani } from './SayimOnaylari.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
@@ -32,6 +32,7 @@ const anahtar = (malzemeId: number, partiId: number | null) => `${malzemeId}:${p
 // 4470 D8b: Depo işleri'nin "Sayım ve düzeltme" penceresi (eski /stok/sayim-duzeltme ve /stok/sayim-onaylari buraya yönlenir).
 export function SayimDuzeltme() {
   const sayabilir = useIslem('stok.sayim');
+  const onaylayan = useSayimOnaylayani();
   const [parametre, setParametre] = useSearchParams();
   // Yetkiye göre sekme: sayım yetkisi olmayan (yalnız onaylayan) sayma ve sıfırlama sekmelerini görmez.
   const sekmeler = SEKMELER.filter((s) => sayabilir || !s.sayim);
@@ -40,7 +41,7 @@ export function SayimDuzeltme() {
   const sec = (s: SekmeAnahtari) => setParametre((p) => { const y = new URLSearchParams(p); y.set('sekme', s); if (s !== 'sifirla') y.delete('malzeme'); return y; }, { replace: true });
   return (
     <section className="tc-stok">
-      <p className="tc-stok-not">Gözü sayın ya da kartın stoğunu sıfırlayın; fark ikinci yetkilinin onayıyla stoğa yazılır.</p>
+      <p className="tc-stok-not">Gözü sayın ya da kartın stoğunu sıfırlayın; fark {onaylayan} onaylayınca stoğa yazılır.</p>
       <Sekmeler etiket="Sayım ve düzeltme" sekmeler={sekmeler} secili={secili} sec={sec} />
       {secili === 'say' && <GozSay />}
       {secili === 'sifirla' && <KartiSifirla />}
@@ -55,6 +56,8 @@ interface SayimSatiri { malzemeId: number; malzemeAd: string; partiId: number | 
 
 function GozSay() {
   const { bildir } = useBildirim();
+  const onaylayan = useSayimOnaylayani();
+  const dortGoz = useSayimFarklari().data?.dortGoz === true;
   const [konum, setKonum] = useState('');
   const [sayilan, setSayilan] = useState<Record<string, string>>({});
   const [ekler, setEkler] = useState<SayimSatiri[]>([]);
@@ -65,7 +68,7 @@ function GozSay() {
   const temizle = () => { setSayilan({}); setEkler([]); setEklenecek(''); };
   const { komut } = useStokKomutu(async (g: SayimGovdesi) => {
     const c = await korumaliPost<SayimCevabi>('/stok/sayim', g);
-    if (c.onayaGiden > 0) bildir('bilgi', `${c.onayaGiden} fark onaya gitti; ikinci yetkili onaylayınca stoğa yazılır.`);
+    if (c.onayaGiden > 0) bildir('bilgi', `${c.onayaGiden} fark onaya gitti; ${onaylayan} onaylayınca stoğa yazılır.`);
     return c;
   }, 'Sayım kaydedildi.', temizle);
   // Sayım yalnız serbest stoğu sayar (STK-S3): statüdeki ya da kalitesi serbest olmayan satır sayıma girmez.
@@ -108,7 +111,7 @@ function GozSay() {
             <MalzemeSecici etiket="Sistemde olmayan malzeme ekle" deger={eklenecek} degistir={setEklenecek} />
             <span className="tc-stok-dugmeler"><Dugme simge="plus" disabled={!ozet} onClick={ekle}>Sayıma ekle</Dugme></span>
           </div>
-          <p className="tc-stok-not">Boş bırakılan satır sayılmamış sayılır. Eşiği aşan fark onaya gider; sayımı yapan kişi kendi farkını onaylayamaz.</p>
+          <p className="tc-stok-not">Boş bırakılan satır sayılmamış sayılır. Eşiği aşan fark onaya gider; {dortGoz ? 'sayımı yapan kişi kendi farkını onaylayamaz' : `${onaylayan} onaylar`}.</p>
           <div className="tc-stok-dugmeler">
             <Dugme simge="x" onClick={temizle}>Vazgeç</Dugme>
             <Dugme tur="birincil" simge="check" disabled={girilen === 0} yukleniyor={komut.isPending} onClick={gonder}>Sayımı kaydet</Dugme>
@@ -127,6 +130,7 @@ const KALITE_ADI: Record<SifirlamaSatiri['kaliteDurumu'], string> = { serbest: '
 const satirAnahtari = (s: SifirlamaSatiri) => `${s.konumId}:${s.partiId ?? ''}:${s.statuId ?? ''}:${s.kaliteDurumu}`;
 
 export function KartiSifirla() {
+  const onaylayan = useSayimOnaylayani();
   const [parametre, setParametre] = useSearchParams();
   const malzeme = parametre.get('malzeme') ?? '';
   const malzemeSec = (v: string) => setParametre((p) => { const y = new URLSearchParams(p); if (v === '') y.delete('malzeme'); else y.set('malzeme', v); return y; }, { replace: true });
@@ -137,7 +141,7 @@ export function KartiSifirla() {
   const [neden, setNeden] = useState<SifirlamaNedeni | ''>('');
   const [aciklama, setAciklama] = useState('');
   const sifirla = () => { setDisarida({}); setNeden(''); setAciklama(''); };
-  const { komut } = useStokKomutu(async (g: SifirlamaGovdesi) => korumaliPost<SifirlamaCevabi>('/stok/sifirla', g), 'Satırlar onaya gönderildi; ikinci yetkili onaylayınca sıfırlanır.', sifirla);
+  const { komut } = useStokKomutu(async (g: SifirlamaGovdesi) => korumaliPost<SifirlamaCevabi>('/stok/sifirla', g), `Satırlar onaya gönderildi; ${onaylayan} onaylayınca sıfırlanır.`, sifirla);
   const d = a.data;
   const gonderilebilir = (d?.satirlar ?? []).filter((s) => s.engel === null);
   const secili = gonderilebilir.filter((s) => !disarida[satirAnahtari(s)]);
@@ -182,7 +186,7 @@ export function KartiSifirla() {
               secenekler={(Object.keys(SIFIRLAMA_NEDENI) as SifirlamaNedeni[]).map((n) => ({ deger: n, baslik: SIFIRLAMA_NEDENI[n] }))} />
             <Girdi etiket="Açıklama (onaylayan görür)" value={aciklama} maxLength={200} onChange={(e) => setAciklama(e.target.value)} />
           </div>
-          <p className="tc-stok-not">Stok hemen düşmez. Seçilen satırlar Onay bekleyen sekmesine gider; sizden başka bir yetkili onaylayınca sayım eksiği fişiyle sıfırlanır. Ayrılmış ya da kalite kararı bekleyen satır gönderilmez.</p>
+          <p className="tc-stok-not">Stok hemen düşmez. Seçilen satırlar Onay bekleyen sekmesine gider; {onaylayan} onaylayınca sayım eksiği fişiyle sıfırlanır. Ayrılmış ya da kalite kararı bekleyen satır gönderilmez.</p>
           <div className="tc-stok-dugmeler">
             <Dugme tur="birincil" simge="x" disabled={secili.length === 0 || neden === '' || kartEngeli !== null} yukleniyor={komut.isPending}
               onClick={() => neden !== '' && komut.mutate({
@@ -214,7 +218,10 @@ function SonDuzeltmeler() {
     { anahtar: 'neden', baslik: 'Neden', hucre: (h) => (h.neden ? SIFIRLAMA_NEDENI[h.neden] : '—') },
     { anahtar: 'sayan', baslik: 'Sayan', kes: true, hucre: (h) => h.sayanAd ?? '—' },
     { anahtar: 'onaylayan', baslik: 'Onaylayan', kes: true, hucre: (h) => h.onaylayanAd ?? '— (eşik içi)' },
-    { anahtar: 'durum', baslik: '', hucre: (h) => (h.geriAlindi ? <Rozet ton="pasif">Geri alındı</Rozet> : <span />) },
+    {
+      anahtar: 'durum', baslik: '', csv: (h) => [h.dortGozsuz ? 'Tek kişi onayladı' : '', h.geriAlindi ? 'Geri alındı' : ''].filter((x) => x !== '').join(' · '),
+      hucre: (h) => <span className="tc-stok-iki-satir">{h.dortGozsuz && <TekKisiRozeti />}{h.geriAlindi && <Rozet ton="pasif">Geri alındı</Rozet>}</span>,
+    },
   ];
   return (
     <Kart baslik="Son düzeltmeler" sag={

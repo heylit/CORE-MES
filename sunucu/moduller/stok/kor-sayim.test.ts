@@ -74,6 +74,11 @@ describe('stok kör sayım ve sayım farkı onayı (gerçek PostgreSQL)', () => 
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return sayimFarklariCevabi.parse(c.govde);
   };
+  const dortGoz = async (acik: boolean): Promise<void> => {
+    await o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('stok.sayim-dort-goz', $1::jsonb, $2) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`,
+      [JSON.stringify(acik), kisiler.get('yonetici')]);
+  };
   const bekleyen = async (malzemeId: number) => (await farklar()).farklar.find((f) => f.malzemeId === malzemeId && f.durum === 'bekliyor');
 
   before(async () => {
@@ -118,14 +123,98 @@ describe('stok kör sayım ve sayım farkı onayı (gerçek PostgreSQL)', () => 
     assert.deepEqual((await o().vt.tx((db) => sorgular.bakiyeDefterFarki(db))).filter((x) => x.malzemeId === k), [], 'DEP-11');
   });
 
-  test('1279 a ikinci yetkili: sayan kendi farkını onaylayamaz ve reddedemez; red nedensiz olmaz, stok değişmez', async () => {
+  // Dört göz ayarına dokunmayan ilk denemedir: yeni kurulumun varsayılanını sınar.
+  test('4745 varsayılan (dört göz kapalı): sayım onay yetkisi olan kendi farkını onaylar ve nedenle reddeder; kayıt dört gözsüz işaretlenir; yetkisiz sayan 403', async () => {
+    await esikYaz('0');
+    const z = await kabul();
+    assert.equal((await o().vt.tek<{ n: string }>("SELECT count(*)::text AS n FROM ayar WHERE anahtar = 'stok.sayim-dort-goz'"))!.n, '0');
+    assert.equal((await farklar()).dortGoz, false);
+    const k = await kart();
+    const p = await malKabul(k, '10');
+    assert.equal((await sayim('mudur', z, k, p, '12')).durum, 200);
+    const f = (await bekleyen(k))!;
+    assert.equal(f.dortGozsuz, false, 'bekleyen fark işaretsizdir; onay kendiliğinden verilmez');
+    assert.equal(await bakiye(k), '10.000');
+    assert.equal((await istek('depo', 'POST', `/stok/sayim-farklari/${f.id}/onayla`, { surum: f.surum })).durum, 403);
+    const onay = await istek('mudur', 'POST', `/stok/sayim-farklari/${f.id}/onayla`, { surum: f.surum });
+    assert.equal(onay.durum, 200, JSON.stringify(onay.govde));
+    assert.equal(await bakiye(k), '12.000');
+    const kayit = (await farklar()).farklar.find((x) => x.id === f.id)!;
+    assert.deepEqual({ durum: kayit.durum, tek: kayit.dortGozsuz, karar: kayit.kararAd }, { durum: 'onaylandi', tek: true, karar: 'Deneme mudur' });
+    assert.equal((await o().vt.tek<{ a: string }>('SELECT aciklama AS a FROM stok_hareketi WHERE id = $1', [kayit.hareketId]))!.a, `Sayım farkı #${f.id} onayı (dört gözsüz)`);
+
+    const k2 = await kart();
+    const p2 = await malKabul(k2, '10');
+    assert.equal((await sayim('mudur', z, k2, p2, '4')).durum, 200);
+    const f2 = (await bekleyen(k2))!;
+    assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f2.id}/reddet`, { surum: f2.surum, neden: '' })).durum, 400);
+    assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f2.id}/reddet`, { surum: f2.surum, neden: 'Yeniden say' })).durum, 200);
+    const red = (await farklar()).farklar.find((x) => x.id === f2.id)!;
+    assert.deepEqual({ durum: red.durum, tek: red.dortGozsuz, not: red.kararNotu }, { durum: 'reddedildi', tek: true, not: 'Yeniden say' });
+    assert.equal(await bakiye(k2), '10.000');
+
+    // Yetkisi olmayan sayanın kendi farkı ayar kapalıyken de 403'tür; başkasının kararı işaretsiz yazılır.
+    const k3 = await kart();
+    const p3 = await malKabul(k3, '10');
+    assert.equal((await sayim('depo', z, k3, p3, '9')).durum, 200);
+    const f3 = (await bekleyen(k3))!;
+    assert.equal((await istek('depo', 'POST', `/stok/sayim-farklari/${f3.id}/onayla`, { surum: f3.surum })).durum, 403);
+    assert.equal((await istek('depo', 'POST', `/stok/sayim-farklari/${f3.id}/reddet`, { surum: f3.surum, neden: 'Yeniden say' })).durum, 403);
+    assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f3.id}/onayla`, { surum: f3.surum })).durum, 200);
+    const baskasi = (await farklar()).farklar.find((x) => x.id === f3.id)!;
+    assert.equal(baskasi.dortGozsuz, false);
+    assert.equal((await o().vt.tek<{ a: string }>('SELECT aciklama AS a FROM stok_hareketi WHERE id = $1', [baskasi.hareketId]))!.a, `Sayım farkı #${f3.id} onayı`);
+  });
+
+  test('4745 karar anındaki ayar geçerlidir: açıkken gönderilen fark ayar kapanınca sayana açılır, kapalıyken gönderilen ayar açılınca kapanır', async () => {
+    await esikYaz('0');
+    const z = await kabul();
+    const gonder = async (acik: boolean) => {
+      await dortGoz(acik);
+      const k = await kart();
+      const p = await malKabul(k, '10');
+      assert.equal((await sayim('mudur', z, k, p, '8')).durum, 200);
+      return (await bekleyen(k))!;
+    };
+    const f1 = await gonder(true);
+    assert.equal((await farklar()).dortGoz, true);
+    assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f1.id}/onayla`, { surum: f1.surum })).durum, 403);
+    await dortGoz(false);
+    assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f1.id}/onayla`, { surum: f1.surum })).durum, 200);
+    const f2 = await gonder(false);
+    await dortGoz(true);
+    assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f2.id}/onayla`, { surum: f2.surum })).durum, 403);
+    assert.equal(await bakiye(f2.malzemeId), '10.000');
+    assert.equal((await istek('mudur2', 'POST', `/stok/sayim-farklari/${f2.id}/onayla`, { surum: f2.surum })).durum, 200);
+    await dortGoz(false);
+  });
+
+  test('4745 göç kısıtı: sayanın kendi kararı işaretsiz, başkasının kararı işaretli yazılamaz', async () => {
+    await esikYaz('0');
+    const z = await kabul();
+    const k = await kart();
+    const p = await malKabul(k, '10');
+    assert.equal((await sayim('mudur', z, k, p, '8')).durum, 200);
+    const f = (await bekleyen(k))!;
+    const yaz = (kisi: string, isaret: boolean) => o().sahip.sorgu(
+      "UPDATE stok_sayim_farki SET durum = 'reddedildi', karar_kisi_id = $2, karar_zamani = now(), karar_notu = 'Deneme', dort_gozsuz = $3 WHERE id = $1", [f.id, kisiler.get(kisi), isaret]);
+    await assert.rejects(yaz('mudur', false), /stok_sayim_farki_ikinci_kisi/);
+    await assert.rejects(yaz('mudur2', true), /stok_sayim_farki_ikinci_kisi/);
+    await assert.rejects(o().sahip.sorgu('UPDATE stok_sayim_farki SET dort_gozsuz = true WHERE id = $1', [f.id]), /stok_sayim_farki_ikinci_kisi/);
+    await yaz('mudur', true);
+  });
+
+  test('1279 a ikinci yetkili (dört göz açık): sayan kendi farkını onaylayamaz ve reddedemez; red nedensiz olmaz, stok değişmez', async () => {
+    await dortGoz(true);
     await esikYaz('0');
     const k = await kart();
     const p = await malKabul(k, '10');
     const z = await kabul();
     assert.equal((await sayim('mudur', z, k, p, '12')).durum, 200);
     const f = (await bekleyen(k))!;
-    assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f.id}/onayla`, { surum: f.surum })).durum, 403);
+    const kendi = await istek<{ mesaj?: string }>('mudur', 'POST', `/stok/sayim-farklari/${f.id}/onayla`, { surum: f.surum });
+    assert.equal(kendi.durum, 403);
+    assert.match(kendi.govde.mesaj ?? '', /kendi farkını onaylayamaz; ikinci yetkili onaylar/);
     assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f.id}/reddet`, { surum: f.surum, neden: 'Yeniden say' })).durum, 403);
     assert.equal((await istek('mudur2', 'POST', `/stok/sayim-farklari/${f.id}/reddet`, { surum: f.surum, neden: '' })).durum, 400);
     assert.equal((await istek('mudur2', 'POST', `/stok/sayim-farklari/${f.id}/reddet`, { surum: f.surum + 5, neden: 'Yeniden say' })).durum, 409, 'eski sürüm');
@@ -135,9 +224,11 @@ describe('stok kör sayım ve sayım farkı onayı (gerçek PostgreSQL)', () => 
     const kayit = (await farklar()).farklar.find((x) => x.id === f.id)!;
     assert.equal(kayit.durum, 'reddedildi');
     assert.equal(kayit.kararNotu, 'Yeniden say');
+    assert.equal(kayit.dortGozsuz, false);
     assert.equal(kayit.hareketId, null);
     // Red bekleyeni kapatır: göz yeniden sayılabilir.
     assert.equal((await sayim('depo', z, k, p, '11')).durum, 200);
+    await dortGoz(false);
   });
 
   test('1279 a eşik: eşik içi fark hemen yazılır, aşan onaya gider; sistemde stok yoksa her fark onaya gider; eşiği yalnız onaylayan değiştirir', async () => {

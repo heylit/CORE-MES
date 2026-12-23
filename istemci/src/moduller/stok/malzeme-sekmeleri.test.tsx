@@ -36,6 +36,12 @@ describe('Malzeme içi sekmeler (4470 D4, T12)', () => {
     expect(await screen.findByText('Son 90 günde bu malzemede sayım düzeltmesi yok.')).toBeTruthy();
     expect(istekler.map((i) => i.yol)).toContain('/stok/sayim-duzeltmeleri?gun=90&malzemeId=901');
   });
+  it('4745 Sayım sekmesi tek kişinin onayını rozetle gösterir', async () => {
+    const satir = { hareketId: 70, fisNo: null, zaman: '2026-11-18T10:00:00+03:00', konumId: 41, konumKod: 'A-01-1', malzemeId: 901, malzemeAd: 'Deneme sac', partiEtiketi: null, fark: '-1', kaynak: 'sayim', neden: null, sayanAd: 'Deneme Müdür', onaylayanAd: 'Deneme Müdür', geriAlindi: false, dortGozsuz: true };
+    sunucuKur(DEPOCU, { ...temel, 'GET /stok/sayim-duzeltmeleri': () => json(200, { satirlar: [satir, { ...satir, hareketId: 71, dortGozsuz: false }], kesildi: false }) });
+    ac('/stok/malzemeler/901?bolum=sayim');
+    expect(await screen.findAllByText('Tek kişi onayladı')).toHaveLength(1);
+  });
   it('Malzeme akışı sekmesi malzemenin kartlarını ister ve kart sayfasına bağlar', async () => {
     const kart = {
       refakat: { id: 12, qr: 'RP:12', etiket: 'UE-000012-P1', uretimEmriId: 12, emirNo: 'UE-000012', sira: 1, malzemeId: 901, malzemeKod: 'HM-001', malzemeAd: 'Deneme sac', birim: 'kg',

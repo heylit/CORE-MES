@@ -111,11 +111,11 @@ describe('Sayım, seri listeler ve malzeme istekleri Depo işleri penceresinde (
   const YOLLAR = {
     ...ISLER,
     'GET /stok/malzeme-istekleri': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }), 'GET /stok/toplamalar': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }),
-    'GET /stok/seri-listeler': () => json(200, { listeler: [] }), 'GET /stok/sayim-farklari': () => json(200, { farklar: [], esikler: [] }),
+    'GET /stok/seri-listeler': () => json(200, { listeler: [] }), 'GET /stok/sayim-farklari': () => json(200, { farklar: [], dortGoz: false, esikler: [] }),
   };
   it.each([
     [/Malzeme istekleri ve toplama/, 'Malzeme istekleri', 'istekler', /Üretimin istediği malzemeyi/],
-    [/Sayım düzeltme ve onaylar/, 'Sayım ve düzeltme', 'sayim', /fark ikinci yetkilinin onayıyla/],
+    [/Sayım düzeltme ve onaylar/, 'Sayım ve düzeltme', 'sayim', /fark onay yetkisi olan biri onaylayınca/],
     [/^Seri listeler/, 'Seri listeler', 'seri-listeler', /Telefonda Seri modunda/],
   ])('Diğer işlemler > %s sayfa değiştirmeden pencereyi açar; kapatınca pencere parametresi silinir', async (madde, baslik, pencereAdi, metin) => {
     sunucuKur(MUDUR, YOLLAR);
@@ -150,7 +150,7 @@ describe('Sayım, seri listeler ve malzeme istekleri Depo işleri penceresinde (
 // 4470 D8b Test bakışı: menü maddesinin yetkisi, "Stoğu sıfırla" bağının açılışı ve bu dilimde değişen bağların hedefi.
 describe('D8b pencerelerine giden yollar (4470 D8b)', () => {
   const YOLLAR = {
-    ...ISLER, 'GET /stok/sayim-farklari': () => json(200, { farklar: [], esikler: [] }),
+    ...ISLER, 'GET /stok/sayim-farklari': () => json(200, { farklar: [], dortGoz: false, esikler: [] }),
   };
   const SAYIM_ONAYCISI: Kullanici = { id: 8, ad: 'Deneme Onaycı', islemler: ['sayfa.stok', 'stok.sayim-onayla'] };
   it.each([

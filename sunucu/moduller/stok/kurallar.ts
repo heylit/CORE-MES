@@ -369,10 +369,11 @@ export function sayimOnayaGiderMi(sistem: string, sayilan: string, esikYuzde: st
   const esikOnBinde = binde(esikYuzde) / 10n;
   return (fark < 0n ? -fark : fark) * 10000n > esikOnBinde * s;
 }
-// İkinci yetkili kuralı: bekleyen farkı yalnız sayandan başka kişi onaylar ya da reddeder.
-export function sayimKarariEngeli(f: { durum: string; sayanKisiId: number }, kisiId: number): string | null {
+// İkinci yetkili kuralı `stok.sayim-dort-goz` ayarına bağlıdır (4745): açıkken bekleyen farkı yalnız sayandan başka kişi onaylar ya da
+// reddeder, kapalıyken sayan da karar verir (yetki ucun işlemindedir).
+export function sayimKarariEngeli(f: { durum: string; sayanKisiId: number }, kisiId: number, dortGoz: boolean): string | null {
   if (f.durum !== 'bekliyor') return 'Bu sayım farkı karara bağlanmış.';
-  if (f.sayanKisiId === kisiId) return 'Sayımı yapan kişi kendi farkını onaylayamaz; ikinci yetkili onaylar.';
+  if (dortGoz && f.sayanKisiId === kisiId) return 'Sayımı yapan kişi kendi farkını onaylayamaz; ikinci yetkili onaylar.';
   return null;
 }
 

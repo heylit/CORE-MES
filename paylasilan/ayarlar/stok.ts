@@ -50,6 +50,11 @@ export const STOK_AYARLARI = {
     baslik: 'Açılış sayımı: etiket basımı',
     aciklama: 'Her palette hemen bas: palet kaydedilince etiketi basılır. Göz bitince toplu bas: kayıt yalnız kaydeder; sayan "Gözü bitir" ile o gözün basılmamış etiketlerini tek seferde basar. Basılmamış etiket sayısı Bitir penceresinde görünür.',
   },
+  // 4745 (kullanıcı 23.12): 1279 a ve 3417 a'nın "ikinci yetkili" kuralı ayara bağlıdır; onay adımı ve yetkisi değişmez.
+  'stok.sayim-dort-goz': {
+    modul: 'stok', tur: 'boolean', varsayilan: false, baslik: 'Sayım ve sıfırlama onayında dört göz kuralı',
+    aciklama: 'Açıkken sayımı yapan ya da sıfırlamayı gönderen kişi kendi farkını onaylayamaz ve reddedemez. Kapalıyken (varsayılan) sayım onay yetkisi olan kişi kendi gönderdiğini de karara bağlar; kayıtta dört gözsüz olarak işaretlenir.',
+  },
   'stok.yolda-suresi-dk': {
     modul: 'stok', tur: 'sayi', varsayilan: null, enAz: 1, enCok: 10080, ondalik: 0, baslik: 'Yolda süresi (dakika)',
     aciklama: 'Gönderilip bu süre içinde alınmayan teslim "süre doldu" notuyla iptal olur, stok kaynakta kalır, istek yeniden açılır. Boşsa teslim kendiliğinden düşmez.',

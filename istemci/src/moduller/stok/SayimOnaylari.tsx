@@ -1,12 +1,12 @@
-// Sayım onayları (1279 a, 1691 teyit): deponun eşiğini aşan sayım farkı stoğa yazılmadan burada bekler. Sayandan başka yetkili onaylar ya
-// da nedenle reddeder; onayda sayımdaki fark yazılır, sayımdan sonraki hareketler korunur. Eşik depo başına yüzdedir; 0 her farkı onaya gönderir.
+// Sayım onayları (1279 a, 1691 teyit): deponun eşiğini aşan sayım farkı stoğa yazılmadan burada bekler. Onay yetkilisi onaylar ya da nedenle
+// reddeder (dört göz ayarı açıkken yalnız sayandan başkası, 4745); onayda sayımdaki fark yazılır, sayımdan sonraki hareketler korunur. Eşik depo başına yüzdedir; 0 her farkı onaya gönderir.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type {
   SayimEsigiGovdesi, SayimFarki, SayimFarkiOnayGovdesi, SayimFarkiRedGovdesi, SayimFarklariCevabi, TopluSayimOnayCevabi, TopluSayimOnayGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -20,6 +20,14 @@ const DURUM: Record<SayimFarki['durum'], { ad: string; ton: 'uyari' | 'tamam' | 
   bekliyor: { ad: 'Onay bekliyor', ton: 'uyari' }, onaylandi: { ad: 'Onaylandı', ton: 'tamam' }, reddedildi: { ad: 'Reddedildi', ton: 'pasif' },
 };
 export const farkMetni = (f: string) => (f.startsWith('-') ? miktarMetni(f) : `+${miktarMetni(f)}`);
+// 4745: kararı sayanın kendisi verdiyse her listede aynı rozet.
+export const TekKisiRozeti = ({ ret = false }: { ret?: boolean }) => <Rozet ton="uyari">{ret ? 'Tek kişi reddetti' : 'Tek kişi onayladı'}</Rozet>;
+// Dört göz ayarı farklar listesiyle gelir; `acik` yalnız sayım yetkisi olanda (liste ucunun yetkisi) sorulur. Liste gelene dek kapalı
+// sayılır: "onay yetkisi olan biri" iki durumda da doğrudur.
+export function useSayimFarklari(acik = true) {
+  return useQuery({ queryKey: anahtarlar.liste('sayim-farklari', {}), queryFn: () => api.get<SayimFarklariCevabi>('/stok/sayim-farklari'), enabled: acik });
+}
+export const useSayimOnaylayani = (acik = true): string => (useSayimFarklari(acik).data?.dortGoz === true ? 'ikinci yetkili' : 'onay yetkisi olan biri');
 // Sistemde satırı olmayan (sayımda bulunan) malzemenin sistem miktarı 0'dır: "0" yerine "Kayıt yok" (3417 a).
 const sistemMetni = (m: string) => (Number(m) === 0 ? 'Kayıt yok' : miktarMetni(m));
 function RedPenceresi({ fark, kapat }: { fark: SayimFarki; kapat: () => void }) {
@@ -33,6 +41,26 @@ function RedPenceresi({ fark, kapat }: { fark: SayimFarki; kapat: () => void }) 
         <Girdi etiket="Red nedeni" value={neden} maxLength={200} onChange={(e) => setNeden(e.target.value)} />
       </div>
     </Pencere>
+  );
+}
+
+// Kendi farkını onaylayan ikinci göz olmadan stoğu değiştirir: yazılacak satırları görmeden onay verilmez (4745).
+function KendiOnayi({ farklar, ben, yukleniyor, onayla, vazgec }: { farklar: readonly SayimFarki[]; ben: number | null; yukleniyor: boolean; onayla: () => void; vazgec: () => void }) {
+  const kendi = farklar.filter((f) => f.sayanKisiId === ben).length;
+  return (
+    <OnayPenceresi acik baslik={farklar.length === 1 ? 'Kendi farkınızı onaylıyorsunuz' : `${farklar.length} farkı onaylıyorsunuz`} onayMetni="Onayla" yukleniyor={yukleniyor} onayla={onayla} vazgec={vazgec}>
+      <p>{farklar.length === 1 ? 'Bu farkı siz gönderdiniz.' : `${kendi} farkı siz gönderdiniz.`} Onaylayınca stok hemen değişir; kayıtta tek kişi onayı olarak görünür.</p>
+      <ul className="tc-stok-onay-satirlari">
+        {farklar.map((f) => (
+          <li key={f.id}>
+            <strong>{f.malzemeAd ?? `Kart ${f.malzemeId}`}</strong>
+            <span className="tc-stok-not">{f.konumKod} · {f.partiEtiketi ?? 'Parti bilinmiyor'}</span>
+            <span>{f.fark.startsWith('-') ? `${miktarMetni(f.fark.slice(1))} düşecek` : `${miktarMetni(f.fark)} eklenecek`}</span>
+            {f.acikEmirNo !== null && <span className="tc-stok-uyari-yazi">Bu lot {f.acikEmirNo} emrine ait ve emir açık.</span>}
+          </li>
+        ))}
+      </ul>
+    </OnayPenceresi>
   );
 }
 
@@ -57,8 +85,9 @@ export function SayimOnayPaneli() {
   const { bildir } = useBildirim();
   const [red, setRed] = useState<SayimFarki | null>(null);
   const [secim, setSecim] = useState<Record<number, number>>({});
-  const liste = useQuery({ queryKey: anahtarlar.liste('sayim-farklari', {}), queryFn: () => api.get<SayimFarklariCevabi>('/stok/sayim-farklari') });
-  const { komut: onay } = useStokKomutu((f: SayimFarki) => korumaliPost(`/stok/sayim-farklari/${f.id}/onayla`, { surum: f.surum } satisfies SayimFarkiOnayGovdesi), 'Sayım farkı stoğa yazıldı.');
+  const [kendiOnay, setKendiOnay] = useState<{ farklar: SayimFarki[]; toplu: boolean } | null>(null);
+  const liste = useSayimFarklari();
+  const { komut: onay } = useStokKomutu((f: SayimFarki) => korumaliPost(`/stok/sayim-farklari/${f.id}/onayla`, { surum: f.surum } satisfies SayimFarkiOnayGovdesi), 'Sayım farkı stoğa yazıldı.', () => setKendiOnay(null));
   // Her fark ayrı yazılır: reddedilenler bildirilir, ötekiler stoğa yazılmış olur.
   const { komut: toplu } = useStokKomutu(async (g: TopluSayimOnayGovdesi) => {
     const c = await korumaliPost<TopluSayimOnayCevabi>('/stok/sayim-farklari/toplu-onayla', g);
@@ -67,17 +96,19 @@ export function SayimOnayPaneli() {
     if (red.length === 0) bildir('tamam', `${tamam} fark stoğa yazıldı.`);
     else bildir('hata', `${tamam} fark stoğa yazıldı; ${red.length} fark yazılamadı: ${red.map((x) => x.ileti ?? '').filter((x) => x !== '').join(' ')}`);
     return c;
-  }, null, () => setSecim({}));
+  }, null, () => { setSecim({}); setKendiOnay(null); });
   if (liste.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (liste.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(liste.error)} yenile={() => void liste.refetch()} />;
   const bekleyen = liste.data.farklar.filter((f) => f.durum === 'bekliyor');
-  const secilebilir = (f: SayimFarki) => onaylayabilir && f.sayanKisiId !== ben;
+  const kendisi = (f: SayimFarki) => f.sayanKisiId === ben;
+  const secilebilir = (f: SayimFarki) => onaylayabilir && (!liste.data.dortGoz || !kendisi(f));
   const seciliOlanlar = bekleyen.filter((f) => secim[f.id] !== undefined && secilebilir(f));
   const sec = (f: SayimFarki) => setSecim((x) => {
     const y = { ...x };
     if (y[f.id] === undefined) y[f.id] = f.surum; else delete y[f.id];
     return y;
   });
+  const topluGonder = (l: readonly SayimFarki[]) => toplu.mutate({ farklar: l.map((f) => ({ id: f.id, surum: f.surum })) });
   const kararli = liste.data.farklar.filter((f) => f.durum !== 'bekliyor');
   // 3417 Arayüz: onaylayan farkı kaydırmadan görür; miktarlar malzemenin hemen arkasında, parti malzemenin altında,
   // kaynak ve sayan sonda (iki kişili onayın amacı farkı görerek onaylamak, 3275 a).
@@ -128,10 +159,13 @@ export function SayimOnayPaneli() {
     ...son,
     {
       anahtar: 'eylem', baslik: '', hizala: 'sag', sabit: 'sag',
-      hucre: (f) => (!onaylayabilir ? <Rozet ton="uyari">Onay bekliyor</Rozet> : f.sayanKisiId === ben ? <Rozet ton="pasif">Kendi sayımınız</Rozet> : (
-        <span className="tc-stok-dugmeler">
-          <Dugme simge="check" yukleniyor={onay.isPending && onay.variables?.id === f.id} onClick={() => onay.mutate(f)}>Onayla</Dugme>
-          <Dugme simge="x" onClick={() => setRed(f)}>Reddet</Dugme>
+      hucre: (f) => (!onaylayabilir ? <Rozet ton="uyari">Onay bekliyor</Rozet> : !secilebilir(f) ? <Rozet ton="pasif">Kendi sayımınız</Rozet> : (
+        <span className="tc-stok-iki-satir">
+          {kendisi(f) && <Rozet ton="pasif">Kendi sayımınız</Rozet>}
+          <span className="tc-stok-dugmeler">
+            <Dugme simge="check" yukleniyor={onay.isPending && onay.variables?.id === f.id} onClick={() => (kendisi(f) ? setKendiOnay({ farklar: [f], toplu: false }) : onay.mutate(f))}>Onayla</Dugme>
+            <Dugme simge="x" onClick={() => setRed(f)}>Reddet</Dugme>
+          </span>
         </span>
       )),
     },
@@ -139,7 +173,7 @@ export function SayimOnayPaneli() {
   const kararSutunlari: Sutun<SayimFarki>[] = [
     ...bas,
     ...son,
-    { anahtar: 'durum', baslik: 'Karar', hucre: (f) => <Rozet ton={DURUM[f.durum].ton}>{DURUM[f.durum].ad}</Rozet>, csv: (f) => DURUM[f.durum].ad },
+    { anahtar: 'durum', baslik: 'Karar', hucre: (f) => (f.dortGozsuz ? <TekKisiRozeti ret={f.durum === 'reddedildi'} /> : <Rozet ton={DURUM[f.durum].ton}>{DURUM[f.durum].ad}</Rozet>), csv: (f) => `${DURUM[f.durum].ad}${f.dortGozsuz ? ' (tek kişi)' : ''}` },
     { anahtar: 'karar', baslik: 'Karar veren', kes: true, hucre: (f) => f.kararAd ?? '—' },
     { anahtar: 'kararZamani', baslik: 'Karar zamanı', hucre: (f) => (f.kararZamani ? zamanMetni(f.kararZamani) : '—') },
     { anahtar: 'not', baslik: 'Not', kes: true, hucre: (f) => f.kararNotu ?? '—' },
@@ -155,7 +189,7 @@ export function SayimOnayPaneli() {
         {onaylayabilir && (
           <div className="tc-stok-eylem">
             <Dugme tur="birincil" simge="check" disabled={seciliOlanlar.length === 0} yukleniyor={toplu.isPending}
-              onClick={() => toplu.mutate({ farklar: seciliOlanlar.map((f) => ({ id: f.id, surum: f.surum })) })}>
+              onClick={() => (seciliOlanlar.some(kendisi) ? setKendiOnay({ farklar: seciliOlanlar, toplu: true }) : topluGonder(seciliOlanlar))}>
               {seciliOlanlar.length === 0 ? 'Seçilenleri onayla' : `Seçilenleri onayla (${seciliOlanlar.length})`}
             </Dugme>
           </div>
@@ -169,6 +203,10 @@ export function SayimOnayPaneli() {
       <Kart baslik="Karara bağlananlar">
         <StokIzgarasi anahtar="stok:sayim-kararli" etiket="Karara bağlanan sayım farkları" sutunlar={kararSutunlari} satirlar={kararli} satirAnahtari={(f) => f.id} bosMesaj="Karara bağlanan sayım farkı yok." />
       </Kart>
+      {kendiOnay && (
+        <KendiOnayi farklar={kendiOnay.farklar} ben={ben} yukleniyor={onay.isPending || toplu.isPending} vazgec={() => setKendiOnay(null)}
+          onayla={() => (kendiOnay.toplu ? topluGonder(kendiOnay.farklar) : onay.mutate(kendiOnay.farklar[0]!))} />
+      )}
       {red && <RedPenceresi fark={red} kapat={() => setRed(null)} />}
     </>
   );

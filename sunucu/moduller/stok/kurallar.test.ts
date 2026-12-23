@@ -229,9 +229,10 @@ describe('stok kuralları (saf)', () => {
     assert.equal(sayimOnayaGiderMi('200', '194.9', '2.5'), true);
     assert.equal(sayimOnayaGiderMi('0', '1', '100'), true, 'sistemde stok yoksa oran tanımsız');
     assert.equal(sayimOnayaGiderMi('-2', '0', '100'), true);
-    assert.equal(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 7), null);
-    assert.match(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 5) ?? '', /kendi farkını/);
-    assert.match(sayimKarariEngeli({ durum: 'onaylandi', sayanKisiId: 5 }, 7) ?? '', /karara bağlanmış/);
+    assert.equal(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 7, true), null);
+    assert.equal(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 5, false), null, '4745 dört göz kapalıyken sayan da karar verir');
+    assert.match(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 5, true) ?? '', /kendi farkını/);
+    assert.match(sayimKarariEngeli({ durum: 'onaylandi', sayanKisiId: 5 }, 5, false) ?? '', /karara bağlanmış/);
   });
 
   test('DEP-17/18/19/53 geri alma engelleri ve ters yön', () => {

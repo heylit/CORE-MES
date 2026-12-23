@@ -92,8 +92,8 @@ describe('Onaylar: kendi gönderdiğim (4663, gerçek PostgreSQL)', () => {
     await ayar('bildirim.eposta', true);
     const k = await istek('yonetici', 'POST', '/ayarlar/bildirim.eposta-kipi/degistir', { deger: 'kurum-ici' });
     assert.equal(k.durum, 200, JSON.stringify(k.govde));
-    await kisiEkle('alici.a', ['satin-alma.onayla', 'malzemeler.onayla', 'finans.onay', 'sayfa.onaylar']);
-    await kisiEkle('alici.b', ['satin-alma.onayla', 'malzemeler.onayla', 'finans.onay', 'sayfa.onaylar']);
+    await kisiEkle('alici.a', ['satin-alma.onayla', 'malzemeler.onayla', 'finans.onay', 'stok.sayim-onayla', 'sayfa.onaylar']);
+    await kisiEkle('alici.b', ['satin-alma.onayla', 'malzemeler.onayla', 'finans.onay', 'stok.sayim-onayla', 'sayfa.onaylar']);
     await kisiEkle('talep.c', ['satin-alma.talep-ac']);
   });
   after(async () => { epostaAyarOkuyucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
@@ -152,6 +152,21 @@ describe('Onaylar: kendi gönderdiğim (4663, gerçek PostgreSQL)', () => {
     assert.equal(kapali.kayitlar.find((s) => s.baslik === 'ORN-MK-1 kartı')?.kendiGonderdi, 'onaylayabilir');
     assert.equal(kapali.sayaclar.bekleyen, 1);
     await o().vt.tx((db) => bildirimKapat(db, { tur: 'malzemeler.kart-onay-bekliyor', kaynakKimlik: 'ORN-MK-1' }));
+  });
+
+  test('4745: kendi sayım farkı ayara dokunulmamışken "onaylayabilir" ve sayılır; dört göz açılınca "başka biri onaylamalı", sayılmaz', async () => {
+    const tur = 'stok.sayim-farki-onay-bekliyor';
+    await gonder(tur, 'alici.a', 'ORN-SF-1', 'ORN-SF-1 sayım farkı');
+    const durum = async () => {
+      const a = await bekleyen('alici.a');
+      return [a.kayitlar.find((s) => s.baslik === 'ORN-SF-1 sayım farkı')?.kendiGonderdi, a.sayaclar.bekleyen];
+    };
+    assert.deepEqual(await durum(), ['onaylayabilir', 1]);
+    await ayar('stok.sayim-dort-goz', true);
+    assert.deepEqual(await durum(), ['baskasi-onaylar', 0]);
+    await ayar('stok.sayim-dort-goz', false);
+    assert.deepEqual(await durum(), ['onaylayabilir', 1]);
+    await o().vt.tx((db) => bildirimKapat(db, { tur, kaynakKimlik: 'ORN-SF-1' }));
   });
 
   test('D3: modülün gönderene kararı hiç vermediği tür (finans) ayardan bağımsız "başka biri onaylamalı"', async () => {

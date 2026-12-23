@@ -71,7 +71,7 @@ describe('Okutarak sayım (1905)', () => {
     expect(istekler.find((i) => i.yol === '/stok/sayim')!.govde).toEqual({
       konumId: 41, satirlar: [{ malzemeId: 1, partiId: 7, sayilanMiktar: '2' }, { malzemeId: 2, partiId: 8, sayilanMiktar: '0' }],
     });
-    expect(await screen.findByText(/1 fark eşiği aştı/)).toBeTruthy();
+    expect(await screen.findByText(/1 fark eşiği aştı; onay yetkisi olan biri onaylayınca/)).toBeTruthy();
   });
 
   it('göz okutulmadan gelen lot ve tanınmayan kod eklenmez (reddedilen)', async () => {
