@@ -218,6 +218,29 @@ describe('A6 Çağrı bandı', () => {
     await waitFor(() => { expect(arizaYazildi()).toBe(true); }, { timeout: 5000 });
   }, 30000);
 
+  it('4911: kuyrukta bekleyen üstlenme bağlantı gelince reddedilirse düğme geri gelir', async () => {
+    sunucuKur(YONETICI);
+    let bagli = false;
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (!String(adres).endsWith('/arkon/kayitlar/calls/ekle')) return asil(adres, istek);
+      if (!bagli) throw new TypeError('Failed to fetch');
+      return new Response(JSON.stringify({ kod: 'YETKI', mesaj: 'Bu çağrı başka ekibe gitti.' }), { status: 403 });
+    });
+    arkonAc('/arkon/ayarlar');
+    await altSekmeler(await bolum());
+    const depo = await depoModulu();
+    act(() => { depo.Bus.yerel({ type: 'call', t0: 1_700_000_000_051, k: 'kalite', l: 'Kalite', machine: 'IST-9', by: 'Deneme Op' }); });
+    fireEvent.click(await screen.findByRole('button', { name: 'Üstlen' }));
+    await screen.findByRole('button', { name: 'Gönderiliyor' });
+    const { local } = depo as unknown as { local: { all(s: string): Promise<unknown[]> } };
+    await waitFor(async () => { expect((await local.all('outbox')).length).toBe(1); });
+    bagli = true;
+    await act(async () => { await depo.Server.flush(); });
+    expect(await screen.findByRole('button', { name: 'Üstlen' }, { timeout: 5000 })).toBeTruthy();
+    expect(await local.all('outbox')).toEqual([]);
+  }, 30000);
+
   it('4911: bağlantı yokken üstlenme bekler; o arada başkası üstlenirse satır düşer', async () => {
     sunucuKur(YONETICI);
     const asil = globalThis.fetch;
