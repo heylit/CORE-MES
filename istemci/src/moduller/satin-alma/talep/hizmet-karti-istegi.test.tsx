@@ -7,7 +7,7 @@ import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TalepAc } from './TalepAc.tsx';
 import { hizmetKartiIstegi, hizmetKartiYolu, kartAcildiDinle, kartAcildiDuyur, type AcilanKart } from './kart-istegi.ts';
 
-// 4701: hizmet kaleminde "Kart iste" yeni hizmet kartını dolu açar; açılan kart istendiği kaleme işlenir. Veriler uydurmadır (ORN-).
+// 4701: hizmet kaleminde "Yeni kart aç" yeni hizmet kartını dolu açar; açılan kart istendiği kaleme işlenir. Veriler uydurmadır (ORN-).
 type Kartlar = MalzemeSecenekleriCevabi['malzemeler'];
 const HIZMET: Kartlar[number] = { no: 11, kod: 'HZ-ORN-00011', ad: 'ORN kaplama', birim: 'saat', kategori: null, katalogId: null };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -37,7 +37,7 @@ const ac = () => {
   fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
 };
 const sorgu = (bag: HTMLElement) => { const a = new URL(bag.getAttribute('href')!, 'http://x'); return { yol: a.pathname, ...Object.fromEntries(a.searchParams) } as Record<string, string>; };
-const kartIste = () => screen.getByRole('link', { name: 'Kart iste' });
+const kartIste = () => screen.getByRole('link', { name: 'Yeni kart aç' });
 const aramaKutusu = () => screen.getByRole('combobox', { name: 'Hizmet' });
 const adiylaYaz = (ad: string, birim: string) => {
   fireEvent.focus(aramaKutusu());
@@ -93,10 +93,10 @@ describe('talepte hizmet kartı isteme', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Malzeme' }), { target: { value: 'ORN mil' } });
     expect(kartIste().getAttribute('href')).toBe('/malzemeler/yeni');
     fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
-    expect(screen.queryByRole('link', { name: 'Kart iste' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Yeni kart aç' })).toBeNull();
   });
 
-  it('Logo hizmetinin satırındaki "Kart iste" Logo adını ve kodunu taşır', async () => {
+  it('Logo hizmetinin satırındaki "Yeni kart aç" Logo adını ve kodunu taşır', async () => {
     ac();
     fireEvent.change(aramaKutusu(), { target: { value: 'kaplama' } });
     const satir = (await screen.findByText('ORN Logo kaplama', {}, { timeout: 3000 })).closest('li')!;
@@ -115,7 +115,7 @@ describe('açılan kart kaleme işlenir', () => {
     expect(await screen.findByText('HZ-ORN-00011 kaleme seçildi.')).toBeTruthy();
     expect(aramalar.at(-1)).toBe('/satin-alma-malzeme-secenekleri?ara=HZ-ORN-00011&tur=hizmet');
     expect(screen.getAllByText('HZ-ORN-00011').length).toBeGreaterThan(0);
-    expect(screen.queryByText('kart bekliyor')).toBeNull();
+    expect(screen.queryByText('Kart seçilmedi')).toBeNull();
   });
 
   it('onaydaki kart da kaleme seçilir; satırda ve bildirimde onay beklediği yazar', async () => {
@@ -125,7 +125,7 @@ describe('açılan kart kaleme işlenir', () => {
     await duyur({ kalem: kalem(), kod: HIZMET.kod, ad: 'ORN kaplama', birim: 'saat' });
     expect(await screen.findByText('HZ-ORN-00011 kaleme seçildi; talebin onayı kartın onayını bekler.')).toBeTruthy();
     expect(screen.getByText('Kart onay bekliyor')).toBeTruthy();
-    expect(screen.queryByText('kart bekliyor')).toBeNull();
+    expect(screen.queryByText('Kart seçilmedi')).toBeNull();
     expect(screen.queryByLabelText(/Kalem adı/)).toBeNull();
   });
 
@@ -138,10 +138,10 @@ describe('açılan kart kaleme işlenir', () => {
     expect(await screen.findByText(/HZ-ORN-00020 açıldı ama henüz seçilemiyor/)).toBeTruthy();
     expect((screen.getByLabelText(/Kalem adı/) as HTMLInputElement).value).toBe('ORN taşıma');
     expect((screen.getByLabelText(/^Birim/) as HTMLInputElement).value).toBe('sefer');
-    expect(screen.getByText('kart bekliyor')).toBeTruthy();
+    expect(screen.getByText('Kart seçilmedi')).toBeTruthy();
     // Aynı kalem için ikinci kart istenmez: bağlantının yerinde açılan kart yazar.
     expect(screen.getByText('HZ-ORN-00020').parentElement?.textContent).toBe('HZ-ORN-00020 açıldı');
-    expect(screen.queryByRole('link', { name: 'Kart iste' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Yeni kart aç' })).toBeNull();
   });
 
   it('liste okunurken kaleme başka kart seçildiyse geç gelen cevap onu değiştirmez', async () => {

@@ -7,7 +7,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { GunPlaniCevabi, Is, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { varsayilanAdim } from './SevkiyatPlani.tsx';
-import { GUN_PLANI } from './test-verisi.ts';
+import { fazlaSevkSorusu, GUN_PLANI } from './test-verisi.ts';
 import { YukleAdimi } from './YukleAdimi.tsx';
 
 const DEPOCU: Kullanici = { id: 5, ad: 'Deneme Depocu', islemler: ['sayfa.sevkiyat', 'sevkiyat.oku', 'sevkiyat.is-yaz', 'stok.cikis'] };
@@ -19,13 +19,13 @@ const kalem = (k: Partial<TumIsSatiri>): TumIsSatiri => ({
   depo: null, erken: null, sonYazan: null, bagliAnahtar: null, ...k,
 }) as TumIsSatiri;
 
-function kur() {
+function kur(fazla = false) {
   const istekler: { yontem: string; yol: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', '');
     istekler.push({ yontem: ayar?.method ?? 'GET', yol, govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined });
     if (yol === '/oturum') return json(200, { kullanici: DEPOCU } satisfies OturumCevabi);
-    if (yol === '/stok/depo-sevk/31/cikis') return json(200, { uyarilar: [] });
+    if (yol === '/stok/depo-sevk/31/cikis') return fazla && !String(ayar?.body).includes('fazlaOnayi') ? json(409, fazlaSevkSorusu({})) : json(200, { uyarilar: [] });
     if (yol === '/sevkiyat/isler/1/belge-no') return json(200, { is: GUN_PLANI.isler[0] });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
@@ -66,6 +66,20 @@ describe('Yükle adımı ekranı (Test T6)', () => {
     fireEvent.change(within(pencere).getByLabelText('İrsaliye no'), { target: { value: ' DENEME-IRS-9 ' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST').at(-1)).toMatchObject({ yol: '/sevkiyat/isler/1/belge-no', govde: { belgeNo: 'DENEME-IRS-9', surum: 1 } }));
+  });
+
+  it('4819: çıkan adet siparişi aşarsa sorulur; vazgeçince ileti yok, onaylanınca çıkış yapılır', async () => {
+    const istekler = kur(true);
+    ac(true);
+    const cikis = await screen.findByRole('button', { name: 'Çıkış yap' });
+    fireEvent.click(cikis);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(cikis.hasAttribute('disabled')).toBe(false));
+    expect(screen.queryByText(/Son çıkış yapıldı|onay ister/)).toBeNull();
+    fireEvent.click(cikis);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Yine de sevk et' }));
+    expect(await screen.findByText('Son çıkış yapıldı.')).toBeTruthy();
+    expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(3);
   });
 });
 

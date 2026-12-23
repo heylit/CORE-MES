@@ -84,8 +84,9 @@ export async function canliFarki(db: Db, kullanici: Kullanici, simdi: number = D
   // Yayının katmadığı ek adımın (kilitli, çalışan...) canlıda yerinin olması "eksik" değildir: çalışmada hiç yoktur.
   const ekAdimlar = acik.filter((i) => (i.tur ?? 'rota') !== 'rota').map((i) => anahtarlar.get(i.id)!);
   const f = calismaFarki(kiyaslanan, new Set([...dokunulmaz, ...calisanlar, ...ekAdimlar]), canli, (a) => ters.get(a) ?? null);
+  const ayni = f.isler.length === 0;
   return {
-    planSurumu, ayni: f.isler.length === 0, guncel: plan.guncel, tasinan: f.tezgah + f.sira, tezgah: f.tezgah, sira: f.sira, yeni: f.yeni, eksik: f.eksik,
+    planSurumu, ayni, yayinda: ayni && await sorgular.calismaSonYayindan(db, PLANLAMA_ANAHTARI), guncel: plan.guncel, tasinan: f.tezgah + f.sira, tezgah: f.tezgah, sira: f.sira, yeni: f.yeni, eksik: f.eksik,
     isler: f.isler.map((x) => (x.k !== null && ekAdimMi(x.k) ? { ...x, k: null } : x)), yazilamaz,
   };
 }

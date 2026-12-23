@@ -131,6 +131,8 @@ export function OnaySekmesi({ o: oGelen, c, p, cf: cfSunucu, sen, senYaz, planSe
   // Soruyu onaylanan taslak: aynı canlıya almanın sonraki denemeleri (sabitleme, gerekçe) yeniden sormaz.
   const canliKabul = useRef(new Set<number>());
   const [gidiyor, setGidiyor] = useState(false);
+  // Bu sayfadan canlıya alınan son sürüm: fark o sürüme göre okunana kadar gönderme kapalı kalır, aynı plan ikinci kez gönderilmesin.
+  const [alinanSurum, setAlinanSurum] = useState<number | null>(null);
   const l = useMemo(() => sen?.senaryolar ?? [], [sen]);
   const canli = sen?.canli ?? null;
   const canliSurum = o.depo.planSurumu?.planSurumu ?? sen?.canliSurum ?? null;
@@ -214,7 +216,7 @@ export function OnaySekmesi({ o: oGelen, c, p, cf: cfSunucu, sen, senYaz, planSe
       setNotlar((n) => ({ ...n, calisma: '' }));
       setGerekceSor(null); setGerekce('');
       bildir('tamam', gonderIletisi(hedef, g));
-      if (hedef === 'canli') { setSecim(null); o.yenile(); } else { setSecim(g.taslak); sade?.sekmeSec('bekleyen'); }
+      if (hedef === 'canli') { setAlinanSurum(g.senaryolar?.canliSurum ?? null); setSecim(null); o.yenile(); } else { setSecim(g.taslak); sade?.sekmeSec('bekleyen'); }
     } catch (e) {
       if (e instanceof GonderHatasi && e.canliDegisti) {
         const ileti = await canliDegistiOku();
@@ -325,7 +327,7 @@ export function OnaySekmesi({ o: oGelen, c, p, cf: cfSunucu, sen, senYaz, planSe
         {sade.sekme === 'planim' && (
           <Planim
             K={calGerekce ? [...calK, ['uyari', calGerekce.ileti]] : calK} c={c} p={p} cf={cf} canliGeciken={canli?.geciken ?? null} plansiz={planDisiL.length} imza={planImzasi(c)} bekleyen={bekleyen} karar={karar} o={o}
-            not={notlar.calisma ?? ''} notYaz={(v) => setNotlar((n) => ({ ...n, calisma: v }))} gidiyor={gidiyor} gerekceZorunlu={calGerekce !== null} gonder={sadeGonder} don={planSekmesi}
+            not={notlar.calisma ?? ''} notYaz={(v) => setNotlar((n) => ({ ...n, calisma: v }))} gidiyor={gidiyor} farkBekleniyor={alinanSurum !== null && (cf?.planSurumu ?? 0) < alinanSurum} gerekceZorunlu={calGerekce !== null} gonder={sadeGonder} don={planSekmesi}
           />
         )}
         {sade.sekme === 'bekleyen' && (
@@ -510,9 +512,9 @@ function CalismaSecili({ K, c, bekleyen, karar, o, not, notYaz, gidiyor, gonder 
 // Ayrı onay sayfasının "Planım" sekmesi (3335 a): kişinin çalışma planı, tek sütun, tek karar. Sayılar canlı planla farktır (sunucudan);
 // okunmadıysa ya da canlı plan yoksa çizgi yazar. Not alanı tektir: 4 saat kuralı gerekçe istediyse aynı alan zorunlu gerekçedir ve boşken
 // düğmeler kapalıdır. Düğmeler yetkiye göre çizilir; ret sunucudadır.
-function Planim({ K, c, p, cf, canliGeciken, plansiz, imza, bekleyen, karar, o, not, notYaz, gidiyor, gerekceZorunlu, gonder, don }: {
+function Planim({ K, c, p, cf, canliGeciken, plansiz, imza, bekleyen, karar, o, not, notYaz, gidiyor, farkBekleniyor, gerekceZorunlu, gonder, don }: {
   K: KontrolMaddesi[]; c: PlanlamaCalismasi | null; p: OkunanPlan | null; cf: CanliFark | null; canliGeciken: number | null; plansiz: number; imza: string; bekleyen: BekleyenDegisiklik[];
-  karar: BekleyenKarari | null; o: PlanlamaEkranOzellikleri; not: string; notYaz: (v: string) => void; gidiyor: boolean; gerekceZorunlu: boolean;
+  karar: BekleyenKarari | null; o: PlanlamaEkranOzellikleri; not: string; notYaz: (v: string) => void; gidiyor: boolean; farkBekleniyor: boolean; gerekceZorunlu: boolean;
   gonder: (h: GonderHedefi) => void; don: () => void;
 }) {
   const yazP = o.yetki.planYaz && o.komut !== null, yazC = o.yetki.planCanliyaAl && o.komut !== null;
@@ -531,8 +533,10 @@ function Planim({ K, c, p, cf, canliGeciken, plansiz, imza, bekleyen, karar, o, 
   const red = paRedVar(K);
   const eksikGerekce = gerekceZorunlu && not.trim() === '';
   const siraEngeli = onizlemeEngeli(onizleme, onizlemeEtkin);
-  const kapali = gidiyor || red || eksikGerekce || siraEngeli !== null;
-  const neden = red ? 'Kontroldeki engel giderilince açılır.' : siraEngeli ?? (eksikGerekce ? 'Gerekçe yazınca açılır.' : '');
+  const kapali = gidiyor || red || eksikGerekce || siraEngeli !== null || farkBekleniyor;
+  // Canlı plan bu çalışmanın kendisiyse gönderilecek bir şey yoktur; kilit, saat ya da ek mesai değişince çalışma yeniden gönderilebilir.
+  const yayinda = cf?.yayinda === true && bekleyen.length === 0 && !farkBekleniyor;
+  const neden = farkBekleniyor ? 'Canlı planla fark okunuyor.' : red ? 'Kontroldeki engel giderilince açılır.' : siraEngeli ?? (eksikGerekce ? 'Gerekçe yazınca açılır.' : '');
   const sayilar: [string, string][] = [
     ['işin yeri değişti', cf?.tasinan == null ? '—' : sayi(cf.tasinan)],
     ['yeni yerleşen iş', cf?.yeni == null ? '—' : sayi(cf.yeni)],
@@ -556,7 +560,12 @@ function Planim({ K, c, p, cf, canliGeciken, plansiz, imza, bekleyen, karar, o, 
         {bekleyen.length > 0 && <Bekleyenler c={c} l={bekleyen} karar={karar} gidiyor={gidiyor} />}
         <section className="tc-pym-pa-karar">
           <h3><Simge ad="flag" boyut="k" /> Karar</h3>
-          {(yazP || yazC) ? (
+          {(yazP || yazC) && yayinda ? (
+            <>
+              <p className="tc-pym-pa-kucuk" role="status"><Simge ad="check" boyut="k" />{' Bu plan canlıda; gönderilecek yeni değişiklik yok.'}</p>
+              <div className="tc-pym-pa-dugmeler">{donDugmesi}</div>
+            </>
+          ) : (yazP || yazC) ? (
             <>
               <label className="tc-alan">
                 <span className="tc-alan-etiket">{gerekceZorunlu ? 'Gerekçe (zorunlu: 4 saat kuralı; onay kaydına adınla yazılır)' : 'Not (isteğe bağlı)'}</span>

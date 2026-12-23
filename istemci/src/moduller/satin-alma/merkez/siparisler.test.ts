@@ -300,10 +300,10 @@ describe('4435: her bilgi kendi sütununda', () => {
 });
 
 describe('4812: Siparişler sıralaması', () => {
-  // Metin gibi sıralanınca ters düşen değerler: numara 9, 10, 100; tarih 31.01 ile 02.11; tutar 900 ile 20.000; kalan 5 ile 1.800; ı, ç, z harfleri. d bu hafta gelecek, ötekiler gecikmiş.
+  // Metin gibi sıralanınca ters düşen değerler: numara 8, 9, 10, 100 (9 ile 10 aynı gün); tarih 31.01 ile 02.11; tutar 900 ile 20.000; kalan 5 ile 1.800; ı, ç, z harfleri. d bu hafta gelecek, ötekiler gecikmiş.
   const DUZEN = [
-    ['a', 'SP-DEN-9', '2026-02-10', 'Deneme çelik', 900, 40, 30], ['b', 'SP-DEN-10', '2026-11-02', 'Deneme cıvata', 1000, 2000, 200],
-    ['c', 'SP-DEN-100', '2026-01-31', 'Deneme zımba', 20000, 5, 0], ['d', 'SP-DEN-101', '2026-11-02', 'Deneme ısıl', 50, 8, 8],
+    ['a', 'SP-DEN-8', '2026-02-10', 'Deneme çelik', 900, 40, 30], ['b', 'SP-DEN-10', '2026-11-02', 'Deneme cıvata', 1000, 2000, 200],
+    ['c', 'SP-DEN-100', '2026-01-31', 'Deneme zımba', 20000, 5, 0], ['d', 'SP-DEN-9', '2026-11-02', 'Deneme ısıl', 50, 8, 8],
   ] as const;
   const siraliKur = () => {
     onayliKur();
@@ -328,7 +328,7 @@ describe('4812: Siparişler sıralaması', () => {
 
   it('açılışta son sipariş üstte; aynı gün verilende numarası büyük olan; tarihi olmayan onaylanmış karar sonda; başlık azalan işaretli', () => {
     const k = siraliKur();
-    expect(sira(k)).toBe('dbact5');
+    expect(sira(k)).toBe('bdact5');
     const th = [...k.querySelectorAll('th')].find((h) => h.textContent?.includes('Sipariş tarihi'))!;
     expect(th.getAttribute('aria-sort')).toBe('descending');
   });
@@ -340,7 +340,7 @@ describe('4812: Siparişler sıralaması', () => {
   });
 
   it.each([
-    ['Sipariş no', 'abcdt5', 'dcbat5'], ['Konu', 'badt5c', 'ct5dab'], ['Beklenen teslim', 'cabdt5', 'dbact5'], ['Tutar', 'dt5abc', 'cbat5d'],
+    ['Sipariş no', 'adbct5', 'cbdat5'], ['Konu', 'badt5c', 'ct5dab'], ['Beklenen teslim', 'cabdt5', 'dbact5'], ['Tutar', 'dt5abc', 'cbat5d'],
     ['Gelen / sipariş', 'ct5bad', 'dabct5'], ['Kalan', 'dcabt5', 'bacdt5'], ['Termin', 'dbact5', 'cabdt5'],
   ])('%s: sayı büyüklüğe, tarih zamana, metin Türkçe harfe göre; boş değer iki yönde de sonda', (baslik, artan, azalan) => {
     const k = siraliKur();
@@ -348,6 +348,27 @@ describe('4812: Siparişler sıralaması', () => {
     const bir = sira(k);
     basligaBas(k, baslik);
     expect([bir, sira(k)]).toEqual([artan, azalan]);
+  });
+});
+
+describe('4812: çok kalemli siparişin Gelen sırası', () => {
+  it('gelen kalemin kalem sayısına oranıyla: 1/2 kalem, 3/10 adetten sonra, 9/10 adetten önce', () => {
+    kur();
+    const t1 = S.requests['t1']!;
+    S.requests = {};
+    const kalemli = (id: string, hatlar: readonly (readonly [number, number])[]) => {
+      const items = hatlar.map(([miktar], i) => kalem(`k-${id}-${String(i)}`, 'Deneme mil', miktar));
+      S.requests[id] = { ...t1, id, no: `ST-DEN-${id}`, items, quotes: [teklif(`q-${id}`, 'f1', Object.fromEntries(items.map((k) => [k.id, 1])))],
+        award: { mode: 'single', quoteId: `q-${id}`, reason: '', by: '', decidedAt: gun(-5), orderNo: `SP-DEN-${id}`, orderDate: gun(-5), expectedDate: gun(9),
+          lines: hatlar.map(([qty, received], i) => ({ id: i + 1, itemId: items[i]!.id, quoteId: `q-${id}`, qty, unit: 'adet', received })) } } as PurchaseRequest;
+    };
+    kalemli('x', [[10, 9]]); kalemli('y', [[4, 4], [4, 0]]); kalemli('z', [[10, 3]]);
+    bump();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    render();
+    const k = ekranCiz();
+    fireEvent.click(within(k).getByRole('button', { name: 'Gelen / sipariş' }));
+    expect(satirlar(k).map((a) => a!.split(':')[0])).toEqual(['z', 'y', 'x']);
   });
 });
 

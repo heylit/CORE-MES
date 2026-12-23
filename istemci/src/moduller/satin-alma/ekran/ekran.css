@@ -41,8 +41,8 @@
    ("2 gün") bölünmez: Logo özeti eklenince sütun daralıyor ve sayı ile birim ayrı satıra düşüyordu (3384 Arayüz bakışı). */
 .sa-ekran-siparisler .tc-tablo td[data-baslik="Logo"] .tc-rozet { white-space: normal; }
 .sa-ekran-siparisler .tc-tablo td[data-baslik="Durum"] .tc-rozet { white-space: nowrap; }
-/* 4812: telefon kartında durum rozeti numaranın hemen altında kalır; numaranın yanındaki tarih sütunu araya girmez. */
-.sa-ekran-siparisler [data-kip="kart"][data-kompakt] td[data-kart-rozet] { order: -1; }
+/* 4812, 4813: telefon kartında durum rozeti numaranın hemen altında kalır; numaranın yanındaki tarih sütunu araya girmez. */
+:is(.sa-ekran-siparisler, .sa-ekran-teklifler) [data-kip="kart"][data-kompakt] td[data-kart-rozet] { order: -1; }
 /* Kodlar (sipariş ve talep no, miktar) tireden bölünmez; ad kırılabilir. */
 .sa-sp-kod > *, .sa-sp-nowrap { white-space: nowrap; }
 /* 4419: Logo'dan alınan siparişin kaynağı sipariş no altında; bilgi rengi, kalın. */
@@ -172,31 +172,18 @@
 .sa-tek-bilgi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-4); font-size: var(--yazi-s); color: var(--muted); }
 /* 4453: sipariş sayfasının başlığındaki talep numarası talebe götürür. */
 .sa-sp-talep { border: 0; padding: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; }
-/* 4465: Teklifler'de açılan talebin firma satırları ana sütunlarda; firma adı tek satır (tam adı ipucunda), form düğmesi yanında. */
-/* RFQ sütunu mono yazılıdır; firma adı ana yazıyla. */
-.sa-tl-firma { display: inline-flex; align-items: center; gap: var(--b-2); min-width: 0; max-width: 100%; font-family: var(--font-ana); }
-.sa-tl-firma-ad { max-width: 24ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sa-tl-soluk { color: var(--muted); }
-/* 4544: kalem adı ve miktarı iki hizalı sütun; uzun ad kesilir, tam ad ipucunda. Talep adı en çok iki satır. */
-.sa-tl-kalemler { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--b-2); inline-size: calc(var(--acilir-enaz) * .94); }
-.sa-tl-kalem { display: contents; }
-.sa-tl-kalem-ad { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sa-tl-kalem-miktar { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
-.sa-ekran-teklifler [data-kip="kart"] .sa-tl-kalemler { inline-size: auto; }
-.sa-tl-kalemler > small, .sa-tl-fiyat { grid-column: 1 / -1; }
-.sa-tl-gecti { color: var(--sa-warn); }
+/* 4813: açılan firma satırının adı RFQ no sütununda; sütunu genişletmez, en çok iki satır (tam ad ipucunda). Kartta kesilmez. */
+.sa-tl-firma-ad { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; inline-size: 0; min-inline-size: 100%; font-family: var(--font-ana); white-space: normal; overflow-wrap: anywhere; }
+.sa-ekran-teklifler [data-kip="kart"] .sa-tl-firma-ad { display: block; inline-size: auto; }
 /* 4544: orta ekranda da satırın işi sağda görünür kalır (ortak kural 1024 altında akıtır; bu listede birincil eylem odur). */
 @media (max-width: 1023px) {
   .sa-ekran-teklifler .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-sabit-sag { position: sticky; }
   .sa-ekran-teklifler .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-sabit-sag { right: 0; z-index: 3; }
 }
-.sa-ekran-teklifler td[data-sutun="tedarikci"] .sa-tl-firma-ad { max-width: 12ch; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.sa-tl-talep-adi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; max-inline-size: 13ch; }
 .sa-ekran-teklifler [data-kip="kart"] tr[data-alt-satir] > td:empty { display: none; }
 /* 4544: kartta PDF yalnız firma kartında; talep kartında boş satır kalmaz. */
 .sa-ekran-teklifler [data-kip="kart"] tr:not([data-alt-satir]) > td[data-sutun="pdf"] { display: none; }
-/* 4465: telefonda (kart) firma adı kesilmez, sarar; dokunmatikte ipucu yok. */
-.sa-ekran-teklifler [data-kip="kart"] .sa-tl-firma-ad { max-width: none; white-space: normal; overflow-wrap: anywhere; }
 /* 4545: sipariş sayfası; tedarikçi başlığın alt satırında, özet kartları bilgi listesinin üstünde. */
 .sa-ekran-siparis .sa-sp-tedarikci { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .sa-ekran-siparis > .tc-ozet-seridi { margin-block: var(--b-3) var(--b-2); }

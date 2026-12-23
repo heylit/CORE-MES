@@ -68,6 +68,13 @@ const satirlar = () => screen.getAllByRole('row').slice(1);
 const altSatirlar = () => [...screen.getByRole('table', { name: 'Teklifler' }).querySelectorAll<HTMLElement>('tr[data-alt-satir]')];
 const firmaSatiri = (ad: string) => altSatirlar().find((r) => within(r).queryByText(ad) !== null)!;
 const sutunBasliklari = () => within(screen.getByRole('table', { name: 'Teklifler' })).getAllByRole('columnheader').map((h) => h.textContent?.trim() ?? '').filter(Boolean);
+const csvAl = () => {
+  csvIndir.mockClear();
+  fireEvent.click(screen.getByLabelText('Tablo seçenekleri', { selector: 'summary' }));
+  fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
+  const [, basliklar, veri] = csvIndir.mock.calls[0] as [string, string[], unknown[][]];
+  return { basliklar, veri };
+};
 const hucre = (r: HTMLElement, sutun: string) => r.querySelector<HTMLElement>(`td[data-sutun="${sutun}"]`)!.textContent ?? '';
 
 describe('Teklifler (4418)', () => {
@@ -80,15 +87,11 @@ describe('Teklifler (4418)', () => {
     expect(satirlar().map((r) => within(r).queryByText(/ST-ORN-/)?.textContent)).toEqual(['ST-ORN-A']);
   });
 
-  it('RFQ no varsa yazılır, yoksa "–"; "1/2 kalem fiyatlı", firma sayısı ve cevap; son gün ve geçen gün Durum sütununda', () => {
+  it('4813: her bilgi kendi sütununda, hücrede tek değer; RFQ no yoksa "–"', () => {
     ciz();
-    const a = satirlar().find((r) => within(r).queryByText('ST-ORN-A'))!;
-    expect(within(a).getByText('RFQ-ORN-1')).toBeTruthy();
-    expect(within(a).getByText('1/2 kalem fiyatlı')).toBeTruthy();
-    expect(hucre(a, 'tedarikci')).toBe('2 firma1/2 teklif verdi');
-    expect(hucre(a, 'durum')).toBe(`Teklif toplanıyorson gün ${fmtDate(gun(-2))}2 gün geçti`);
-    const b = satirlar().find((r) => within(r).queryByText('ST-ORN-B'))!;
-    expect(within(b).getAllByText('–').length).toBeGreaterThan(0);
+    const deger = (no: string) => { const r = satirlar().find((x) => within(x).queryByText(no))!; return ['rfq', 'tarih', 'durum', 'konu', 'talep', 'son', 'gecikme', 'tedarikci', 'firma', 'cevap', 'kalem', 'miktar', 'fiyatli', 'teklifTarihi'].map((k) => hucre(r, k)); };
+    expect(deger('ST-ORN-A')).toEqual(['RFQ-ORN-1', fmtDate(gun(-5)), 'Teklif toplanıyor', 'ORN talep', 'ST-ORN-A', fmtDate(gun(-2)), '2 gün geçti', 'ORN Bir, ORN İki', '2', '1', 'ORN-K1, ORN-K2', '2 kalem', '1', fmtDate(gun(-2))]);
+    expect(deger('ST-ORN-B').slice(0, 2)).toEqual(['–', fmtDate(gun(-4))]);
   });
 
   it('satıra basınca talebin teklif adımı; karar aşamasında karşılaştırma', () => {
@@ -100,7 +103,7 @@ describe('Teklifler (4418)', () => {
     expect(git).toHaveBeenLastCalledWith('request', 'b', 'compare');
   });
 
-  it('4465, 4544: açılan talepte her firma ana tablonun alt satırı; değerler kendi sütununda (ad ve soruldu Tedarikçi, cevap ve son gün Durum, fiyatlı kalem ve teklif tarihi Kalemler)', () => {
+  it('4465, 4544: açılan talepte her firma ana tablonun alt satırı; değerler kendi sütununda (4813: ad, soruldu, cevap, son gün, fiyatlı kalem, teklif tarihi)', () => {
     ciz();
     expect(altSatirlar()).toHaveLength(0);
     expect(screen.queryByRole('table', { name: /firma cevapları/ })).toBeNull();
@@ -110,16 +113,13 @@ describe('Teklifler (4418)', () => {
     // Hizalı: alt satır ana satırla aynı hücre düzenini taşır.
     for (const r of altSatirlar()) expect([...r.querySelectorAll('td')].map((h) => h.dataset.sutun)).toEqual([...ana.querySelectorAll('td')].map((h) => h.dataset.sutun));
     const bir = firmaSatiri('ORN Bir');
-    expect(hucre(bir, 'tedarikci')).toBe(`ORN Birsoruldu ${fmtDate(gun(-5))}`);
-    expect(hucre(bir, 'durum')).toBe(`Süresi geçtison gün ${fmtDate(gun(-2))}`);
-    expect(hucre(bir, 'talep')).toBe('');
-    expect(hucre(bir, 'rfq')).toBe('');
-    expect(hucre(bir, 'kalem')).toBe('');
-    const iki = firmaSatiri('ORN İki');
-    expect(hucre(iki, 'durum')).toBe(`Teklif verdison gün ${fmtDate(gun(3))}`);
-    expect(hucre(iki, 'kalem')).toBe(`1/2 kalem fiyatlıteklif ${fmtDate(gun(-2))}`);
+    const deger = (r: HTMLElement) => ['rfq', 'tarih', 'durum', 'son', 'fiyatli', 'teklifTarihi'].map((k) => hucre(r, k));
+    expect(deger(bir)).toEqual(['ORN Bir', fmtDate(gun(-5)), 'Süresi geçti', fmtDate(gun(-2)), '', '']);
+    expect(deger(firmaSatiri('ORN İki'))).toEqual(['ORN İki', fmtDate(gun(-5)), 'Teklif verdi', fmtDate(gun(3)), '1', fmtDate(gun(-2))]);
+    // Talebin değerleri firma satırında tekrarlanmaz.
+    for (const k of ['talep', 'konu', 'tedarikci', 'gecikme', 'firma', 'cevap', 'kalem', 'miktar']) expect(hucre(bir, k)).toBe('');
     // Ana satırın değerleri yerinde kalır.
-    expect(hucre(ana, 'tedarikci')).toBe('2 firma1/2 teklif verdi');
+    expect([hucre(ana, 'tedarikci'), hucre(ana, 'cevap')]).toEqual(['ORN Bir, ORN İki', '1']);
   });
 
   it('listede, ayrıntıda ve CSV değerlerinde para ya da birim fiyat yok', () => {
@@ -128,20 +128,18 @@ describe('Teklifler (4418)', () => {
     expect(container.textContent).not.toMatch(/₺|1\.250|1250/);
   });
 
-  it('Risk k1: fiyat görmeyende fiyatlı kalem yazılmaz, "0/" yazılmaz, kilit notu durur; firma sayısı görünür', () => {
+  it('Risk k1: fiyat görmeyende Fiyatlı kalem sütunu hiç yok, kilit notu durur; firma ve teklif veren sayısı görünür', () => {
     setFiyatKilidi(true);
     S.requests = { a: { ...S.requests['a']!, quotes: [{ ...teklif('q2', 'f2', {}), prices: {} }] } };
     bump();
-    const { container } = ciz();
+    ciz();
     expect(screen.getByText(/yetkinizde değil/)).toBeTruthy();
-    expect(container.querySelector('tbody')?.textContent).not.toMatch(/\b0\/2 kalem/);
-    expect(screen.getByText('1/2 teklif verdi')).toBeTruthy();
-    // 4451 Test bakışı 4, 4544: fiyatlı kalem sayısı fiyat görmeyende Kalemler hücresinde hiç yok.
-    expect(container.querySelector('tbody')?.textContent).not.toMatch(/kalem fiyatlı/);
+    expect(sutunBasliklari()).not.toContain('Fiyatlı kalem');
+    expect(['firma', 'cevap'].map((k) => hucre(satirlar()[0]!, k))).toEqual(['2', '1']);
     cleanup();
     setFiyatKilidi(false);
     ciz();
-    expect(screen.getAllByText(/kalem fiyatlı/).length).toBeGreaterThan(0);
+    expect(sutunBasliklari()).toContain('Fiyatlı kalem');
   });
 
   it('boş liste metinleri', () => {
@@ -180,7 +178,7 @@ describe('Teklifler (4418)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
     const ikiSatiri = firmaSatiri('ORN İki');
     expect(within(ikiSatiri.querySelector<HTMLElement>('td[data-sutun="pdf"]')!).getByRole('button', { name: 'ORN İki teklif talep formu PDF' })).toBeTruthy();
-    expect(within(ikiSatiri.querySelector<HTMLElement>('td[data-sutun="tedarikci"]')!).queryByRole('button')).toBeNull();
+    expect(within(ikiSatiri.querySelector<HTMLElement>('td[data-sutun="rfq"]')!).queryByRole('button')).toBeNull();
     const ac = vi.spyOn(ui, 'go');
     fireEvent.click(within(ikiSatiri).getByRole('button', { name: 'ORN İki teklif talep formu PDF' }));
     expect(ac).not.toHaveBeenCalled();
@@ -197,42 +195,68 @@ describe('Teklifler (4418)', () => {
     bump();
     ciz();
     fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
-    expect(hucre(firmaSatiri('ORN Üç'), 'tedarikci')).toBe('ORN Üçelle girildi');
+    expect(['rfq', 'tarih'].map((k) => hucre(firmaSatiri('ORN Üç'), k))).toEqual(['ORN Üç', 'Elle girildi']);
     expect(within(firmaSatiri('ORN Üç')).queryByRole('button', { name: 'ORN Üç teklif talep formu PDF' })).toBeNull();
     expect(within(firmaSatiri('ORN Bir')).getByRole('button', { name: 'ORN Bir teklif talep formu PDF' })).toBeTruthy();
   });
 
-  it('4544: sütun sırası; sol yapışık sütun yok, yalnız İşlem sağda; Tedarikçiler sütunu yok, firma adı aramada bulunur', () => {
+  it('4813: sütun sırası; RFQ no solda, İşlem sağda yapışık; firma adı aramada bulunur', () => {
     ciz();
-    expect(sutunBasliklari()).toEqual(['Ayrıntı', 'RFQ no', 'Talep', 'Tedarikçi', 'Durum ve son gün', 'Kalemler', 'İşlem']);
+    expect(sutunBasliklari()).toEqual(['Ayrıntı', 'RFQ no', 'RFQ tarihi', 'Durum', 'Konu', 'Son gün', 'Gecikme', 'Firma', 'Teklif veren', 'Talep no', 'Tedarikçi', 'Kalemler', 'Miktar', 'Fiyatlı kalem', 'Son teklif', 'İşlem']);
     const tablo = screen.getByRole('table', { name: 'Teklifler' });
-    expect(tablo.querySelector('.tc-tablo-sabit-sol')).toBeNull();
     expect([...tablo.querySelectorAll('thead th.tc-tablo-sabit-sag')].map((h) => h.textContent)).toEqual(['İşlem']);
-    const a = satirlar().find((r) => within(r).queryByText('ST-ORN-A'))!;
-    expect(within(a).queryByText('ORN Bir, ORN İki')).toBeNull();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Tekliflerde ara' }), { target: { value: 'ORN İki' } });
-    expect(satirlar().map((r) => r.textContent)).toEqual([expect.stringContaining('ST-ORN-A')]);
+    expect(satirlar().map((r) => hucre(r, 'talep'))).toEqual(['ST-ORN-A']);
+  });
+});
+
+describe('4813: Teklifler sıralaması', () => {
+  // Metin gibi sıralanınca ters düşen değerler: RFQ 9, 10, 100; tarih 31.01, 10.02, 02.11; miktar 5, 40, 1.200; ç, ı, z harfleri.
+  const DUZEN = [
+    ['a', 'RFQ-ORN-9', '2026-02-10', 'ORN çelik', 40, ['f1']], ['b', 'RFQ-ORN-10', '2026-11-02', 'ORN cıvata', 1200, ['f1', 'f2']], ['c', 'RFQ-ORN-100', '2026-01-31', 'ORN zımba', 5, ['f2', 'f1', 'f3']],
+  ] as const;
+  const sirala = (baslik: string) => {
+    S.requests = Object.fromEntries(DUZEN.map(([id, rfqNo, tarih, title, qty, firmalar]) => [id, talep({
+      id, no: `ST-${rfqNo}`, rfqNo, title, items: [{ id: 'k1', materialId: null, name: title, spec: '', qty, unit: 'adet' }], rfqs: firmalar.map((supplierId) => ({ supplierId, sentAt: tarih, dueDate: tarih })),
+    })]));
+    // Miktarı ve tarihi olmayan talep: boş değer iki yönde de sonda.
+    S.requests.d = talep({ id: 'd', no: 'ST-RFQ-ORN-101', rfqNo: 'RFQ-ORN-101', title: 'ORN zz', items: [{ id: 'k1', materialId: null, name: 'ORN zz', spec: '', qty: null, unit: 'adet' }], rfqs: [1, 2, 3, 4].map((n) => ({ supplierId: `x${String(n)}`, sentAt: null, dueDate: null })) } as never);
+    bump();
+    ciz();
+    const oku = () => satirlar().map((r) => DUZEN.find((x) => x[1] === hucre(r, 'rfq'))?.[0] ?? 'd').join('');
+    const bas = () => { fireEvent.click(screen.getByRole('button', { name: baslik })); return oku(); };
+    return [bas(), bas()];
+  };
+
+  it.each([
+    ['RFQ no', 'abcd', 'dcba'], ['RFQ tarihi', 'cabd', 'bacd'], ['Konu', 'bacd', 'dcab'], ['Son gün', 'cabd', 'bacd'], ['Gecikme', 'bacd', 'cabd'], ['Firma', 'abcd', 'dcba'], ['Miktar', 'cabd', 'bacd'],
+  ])('%s: sayı büyüklüğe, tarih zamana, metin Türkçe harfe göre; boş değer iki yönde de sonda', (baslik, artan, azalan) => {
+    expect(sirala(baslik)).toEqual([artan, azalan]);
   });
 
-  it('4544 madde 5: Kalemler sütununda ad ve miktar ayrı hizalı; ilk iki kalem, kalanı "+n kalem daha"; CSV bütün kalemleri yazar', () => {
+  it('PDF ve İşlem dışında her sütun sıralanır', () => {
+    S.istekFormu = ISTEK_FORMU;
+    ciz();
+    const siralanmayan = [...document.querySelectorAll<HTMLElement>('thead th')].filter((h) => !h.hasAttribute('aria-sort')).map((h) => h.textContent?.trim()).filter(Boolean);
+    expect(siralanmayan).toEqual(['Ayrıntı', 'PDF', 'İşlem']);
+  });
+
+  it('Miktar tek kalemde miktar (Türkçe sayı), çok kalemde kalem sayısı; Kalemler adları, ipucunda ve CSV\'de her kalemin miktarı; tarih CSV\'de ISO', () => {
     S.requests.a!.items = [
-      { id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 10, unit: 'adet' },
+      { id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 1000, unit: 'adet' },
       { id: 'k2', materialId: null, name: 'ORN-K2', spec: '', qty: 2.5, unit: 'kg' },
       { id: 'k3', materialId: null, name: 'ORN-K3', spec: '', qty: null, unit: 'adet' },
     ];
+    S.requests.b!.items = [{ id: 'k1', materialId: null, name: 'ORN-K1', spec: '', qty: 1200.5, unit: 'kg' }];
     bump();
     ciz();
     const a = satirlar().find((r) => within(r).queryByText('ST-ORN-A'))!;
-    const kalem = a.querySelector<HTMLElement>('td[data-sutun="kalem"]')!;
-    expect([...kalem.querySelectorAll('.sa-tl-kalem')].map((k) => [k.querySelector('.sa-tl-kalem-ad')!.textContent, k.querySelector('.sa-tl-kalem-miktar')!.textContent]))
-      .toEqual([['ORN-K1', '10 adet'], ['ORN-K2', '2.5 kg']]);
-    expect(kalem.querySelector<HTMLElement>('.sa-tl-kalem-ad')!.title).toBe('ORN-K1');
-    expect(within(kalem).getByText('+1 kalem daha')).toBeTruthy();
-    csvIndir.mockClear();
-    fireEvent.click(screen.getByLabelText('Tablo seçenekleri', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
-    const [, basliklar, veri] = csvIndir.mock.calls[0] as [string, string[], unknown[][]];
-    expect(veri.map((v) => v[basliklar.indexOf('Kalemler')])).toContain('ORN-K1 10 adet; ORN-K2 2.5 kg; ORN-K3 –');
+    expect(['kalem', 'miktar'].map((k) => hucre(a, k))).toEqual(['ORN-K1, ORN-K2, ORN-K3', '3 kalem']);
+    const tek = satirlar().find((r) => within(r).queryByText('ST-ORN-B'))!;
+    expect(hucre(tek, 'miktar')).toBe('1.200,5 kg');
+    const { basliklar, veri } = csvAl();
+    const satir = veri.find((v) => v[basliklar.indexOf('Talep no')] === 'ST-ORN-A')!;
+    expect(['Kalemler', 'Miktar', 'RFQ tarihi', 'Son gün', 'Gecikme'].map((b) => satir[basliklar.indexOf(b)])).toEqual(['ORN-K1 1.000 adet; ORN-K2 2,5 kg; ORN-K3 –', '3 kalem', gun(-5), gun(-2), 2]);
   });
 });
 
@@ -246,19 +270,14 @@ describe('Teklifler seçilen / siparişte (4465 b)', () => {
     bump();
   });
 
-  it('4544: siparişe dönen talepte seçilen ve siparişte Durum hücresinde; açık talepte bu satır yok', () => {
+  it('4813: siparişe dönen talepte seçilen ve siparişteki kalem kendi sütununda; açık listede bu sütunlar çizilmez', () => {
     ciz();
-    const a = satirlar().find((r) => within(r).queryByText('ST-ORN-A'))!;
-    expect(hucre(a, 'durum')).not.toMatch(/siparişte/);
+    expect(sutunBasliklari().filter((b) => /Seçilen|Siparişteki/.test(b))).toEqual([]);
     durumSec('siparis');
     const e = satirlar().find((r) => within(r).queryByText('ST-ORN-E'))!;
-    expect(hucre(e, 'durum')).toContain('seçilen 1/2, siparişte 1/2');
-    csvIndir.mockClear();
-    fireEvent.click(screen.getByLabelText('Tablo seçenekleri', { selector: 'summary' }));
-    fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
-    const [, basliklar, veri] = csvIndir.mock.calls[0] as [string, string[], unknown[][]];
-    expect(basliklar).not.toContain('Tedarikçiler');
-    expect(veri.map((v) => v[basliklar.indexOf('Durum ve son gün')])).toEqual(['Sipariş verildi, seçilen 1/2, siparişte 1/2']);
+    expect(['durum', 'secilen', 'sipariste', 'miktar'].map((k) => hucre(e, k))).toEqual(['Sipariş verildi', '1', '1', '2 kalem']);
+    const { basliklar, veri } = csvAl();
+    expect(veri.map((v) => ['Durum', 'Seçilen kalem', 'Siparişteki kalem'].map((b) => v[basliklar.indexOf(b)]))).toEqual([['Sipariş verildi', 1, 1]]);
   });
 });
 
@@ -269,12 +288,11 @@ describe('Teklifler sorulmamış tedarikçi (4450)', () => {
     vi.spyOn(transport, 'canWrite').mockReturnValue(true);
   });
 
-  it('Test bakışı 7: ayrıntıda sorulmamış firmanın Soruldu hücresi "–", rozeti Sorulmadı; "Elle girildi" yazılmaz', () => {
+  it('Test bakışı 7: ayrıntıda sorulmamış firmanın RFQ tarihi boş, rozeti Sorulmadı; "Elle girildi" yazılmaz', () => {
     ciz();
     fireEvent.click(screen.getByRole('button', { name: /Aç: RFQ-ORN-1/ }));
     const bir = firmaSatiri('ORN Bir');
-    expect(hucre(bir, 'durum')).toBe(`Sorulmadıson gün ${fmtDate(gun(-2))}`);
-    expect(hucre(bir, 'tedarikci')).toBe('ORN Birsorulmadı');
+    expect(['durum', 'son', 'tarih', 'rfq'].map((k) => hucre(bir, k))).toEqual(['Sorulmadı', fmtDate(gun(-2)), '', 'ORN Bir']);
     expect(altSatirlar().some((r) => /elle girildi/i.test(r.textContent ?? ''))).toBe(false);
   });
 

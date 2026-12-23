@@ -78,7 +78,9 @@ export const kaynakDegisikligi = z.object({
 // Çalışma ya da çalışmada plan yoksa cevap null.
 export const CALISMA_FARKI_TURLERI = ['yeni', 'tezgah', 'sira', 'eksik'] as const;
 export const canliFarkiCevabi = z.object({
-  planSurumu: z.number().int(), ayni: z.boolean(), guncel: z.boolean(),
+  // yayinda: canlı plan bu çalışmanın kendisidir (sıra aynı ve son canlıya almadan sonra çalışmaya yazılmadı). ayni tek başına yetmez: kilit,
+  // saat ve ek mesai değişikliği sırayı değiştirmeden de gönderilir.
+  planSurumu: z.number().int(), ayni: z.boolean(), yayinda: z.boolean(), guncel: z.boolean(),
   tasinan: z.number().int(), tezgah: z.number().int(), sira: z.number().int(), yeni: z.number().int(), eksik: z.number().int(),
   isler: z.array(z.object({ k: z.string().nullable(), anahtar: z.string(), tur: z.enum(CALISMA_FARKI_TURLERI) })),
   yazilamaz: z.array(z.string()),

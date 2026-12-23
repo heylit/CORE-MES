@@ -1729,14 +1729,15 @@ describe('stok (gerçek PostgreSQL)', () => {
     });
   });
 
-  test('ST2 SH1: siparişe bağlı mal kabul teslimi satın almaya aynı işlemde yazar; kalanı aşan teslim reddedilmez; düzeltme eskisini ters kayıtla geri alır', async () => {
+  test('ST2 SH1: siparişe bağlı mal kabul teslimi satın almaya aynı işlemde yazar; kalanı aşan teslim onayla yazılır (4820); düzeltme eskisini ters kayıtla geri alır', async () => {
     const k = await kart('sarf');
     const ss = await siparisSatiri('5');
     const acik = await depo<{ satirlar: { id: number; miktar: string; birim: string }[] }>('GET', '/stok/acik-siparis-satirlari');
     assert.equal(acik.durum, 200);
     assert.deepEqual(acik.govde.satirlar.filter((x) => x.id === ss).map((x) => [Number(x.miktar), x.birim]), [[5, 'adet']]);
     assert.equal((await istek('kalite', 'GET', '/stok/acik-siparis-satirlari')).durum, 403);
-    const ilk = await malKabul(k, '7', { siparisSatirId: ss });
+    assert.deepEqual([(await malKabul(k, '7', { siparisSatirId: ss })).govde.kod, await teslimler(ss), await bakiye(k, 'KABUL')], ['ONAY_GEREKLI', [], null]);
+    const ilk = await depo<MalKabulCevabi>('POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: k, miktar: '7', siparisSatirId: ss }], asimOnayi: [{ siparisSatirId: ss, fazla: '2', tekrar: false }] });
     assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
     const satir = async (belge: number) => (await o().vt.tek<{ id: number }>('SELECT id FROM stok_mal_kabul_satiri WHERE mal_kabul_id = $1', [belge]))!.id;
     const eski = await satir(ilk.govde.belge.id);
@@ -1919,6 +1920,20 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.equal(await bakiye(f.ham, f.fasonKod), '-2.000');
   });
 
+  test('4820: hem fason konumu yetmeyen hem siparişi aşan kabul iki ayrı onay ister; ikisi birlikte gelince bir kez yazılır', async () => {
+    const f = await fasonHazirla('3');
+    const gonder = (ek: object) => mudur<MalKabulCevabi & Hata & { ayrinti?: { mevcut?: string; kabulAsimi?: { fazla: string }[] } }>('POST', '/stok/mal-kabul',
+      { tur: 'satin_alma', satirlar: [{ malzemeId: f.kapli, miktar: '12', siparisSatirId: f.ss, parti: { tedarikciPartiNo: 'KP-4820' }, fason: { malzemeId: f.ham, konumId: f.fasonKonum, miktar: '12' } }], ...ek });
+    const eksi = await gonder({});
+    assert.deepEqual([eksi.durum, eksi.govde.ayrinti?.mevcut, eksi.govde.ayrinti?.kabulAsimi], [409, '3.000', undefined], JSON.stringify(eksi.govde));
+    const asim = await gonder({ eksiOnay: true });
+    assert.deepEqual([asim.durum, asim.govde.ayrinti?.mevcut, asim.govde.ayrinti?.kabulAsimi?.map((x) => Number(x.fazla))], [409, undefined, [2]], JSON.stringify(asim.govde));
+    assert.deepEqual([await bakiye(f.ham, f.fasonKod), await teslimler(f.ss)], ['3.000', []], 'ikinci soruda fason çıkışı da geri sarılır');
+    const r = await gonder({ eksiOnay: true, asimOnayi: [{ siparisSatirId: f.ss, fazla: '2', tekrar: false }] });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.equal(await bakiye(f.ham, f.fasonKod), '-9.000');
+  });
+
   test('DEP-58 saf hizmet: malzeme dönmezse stok yazılmaz, teslim satın almaya yazılır; düzeltme teslimi geri alır', async () => {
     const h = await kart('hizmet');
     const ss = await siparisSatiri('1', 'siparis_verildi', h);
@@ -1932,7 +1947,7 @@ describe('stok (gerçek PostgreSQL)', () => {
     const ay = await depo<{ satirlar: { konumKod: string | null; hareketId: number | null; fason: unknown }[] }>('GET', `/stok/mal-kabuller/${r.govde.belge.id}`);
     malKabulAyrintiCevabi.parse(ay.govde);
     assert.deepEqual(ay.govde.satirlar.map((x) => [x.konumKod, x.hareketId, x.fason]), [[null, null, null]]);
-    const d = await mudur<MalKabulCevabi>('POST', `/stok/mal-kabuller/${r.govde.belge.id}/duzelt`, { satirlar: [{ malzemeId: h, miktar: '2', siparisSatirId: ss }] });
+    const d = await mudur<MalKabulCevabi>('POST', `/stok/mal-kabuller/${r.govde.belge.id}/duzelt`, { satirlar: [{ malzemeId: h, miktar: '2', siparisSatirId: ss }], asimOnayi: [{ siparisSatirId: ss, fazla: '1', tekrar: false }] });
     assert.equal(d.durum, 200, JSON.stringify(d.govde));
     assert.equal((await teslimler(ss)).map((x) => x[1]).join(','), '1,-1,2');
     assert.equal(await hareketSayisi(h), 0);

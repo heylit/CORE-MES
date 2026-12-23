@@ -1713,6 +1713,44 @@ test('Üretim akışı 4560: fason satırında Giden, Sağlam, Hurda tek Kaydet;
   await sayfaTasmaz(page);
 });
 
+test('Üretim akışı 4820: fason dönüşü siparişi aşınca aynı pencere sorar; onaydan sonra yalnız dönüş gider', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [hizmetSatiri(71, 32)] } }));
+  await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: fasonIsiCevabi(2) }));
+  let gidis = 0;
+  await page.route('**/api/adimli-emirler/7/is-emirleri/32/fason-gidis', (r) => { gidis += 1; return r.fulfill({ json: { emir: null, hareketId: 1, tasinamayan: 0 } }); });
+  const donusler: { asimOnayi?: unknown }[] = [];
+  await page.route('**/api/stok/mal-kabul', (r) => {
+    const g = r.request().postDataJSON() as (typeof donusler)[number];
+    donusler.push(g);
+    return g.asimOnayi !== undefined ? r.fulfill({ json: { hareketIdler: [9] } }) : r.fulfill({ status: 409, json: { kod: 'ONAY_GEREKLI', mesaj: 'Mal kabul onay bekliyor.', ayrinti: { kabulAsimi: [
+      { siparisSatirId: 71, siparisNo: 'ORN-SA-71', kalemAdi: 'ORN Kaplama hizmeti', birim: 'adet', siparis: '10.0000', onceki: '2.0000', simdiki: '25.0000', fazla: '17.0000', tekrar: false }] } } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
+  await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Tab');
+  await hucreYaz(page, '20', 'Tab');
+  await hucreYaz(page, '25', 'Tab');
+  await hucreYaz(page, '', 'Escape');
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  const soru = page.getByRole('dialog', { name: 'Siparişten fazla mal kabul' });
+  await expect(soru.getByText('17 adet')).toBeVisible();
+  await expect(soru.getByText('Gidiş yazıldı. Bu mal kabul henüz kaydedilmedi.', { exact: false })).toBeVisible();
+  await soru.getByRole('button', { name: 'Düzelt' }).click();
+  await expect(soru).toHaveCount(0);
+  await expect(tablo.getByText('Gidiş yazıldı, dönüş yazılmadı: Mal kabul onay bekliyor.')).toBeVisible();
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await soru.getByRole('button', { name: 'Yine de kaydet' }).click();
+  await expect(page.getByText('1 fason satırı yazıldı.')).toBeVisible();
+  await expect(soru).toHaveCount(0);
+  expect(gidis).toBe(1);
+  expect(donusler.map((g) => g.asimOnayi)).toEqual([undefined, undefined, [{ siparisSatirId: 71, fazla: '17.0000', tekrar: false }]]);
+  await sayfaTasmaz(page);
+});
+
 test('Üretim akışı 4560: dönen firmada kalan + gideni aşamaz', async ({ page, ac }) => {
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));

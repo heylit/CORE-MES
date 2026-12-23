@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { ElleDuzeltmeBilgisi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
-import type { AcikSiparisSatirlariCevabi, FasonIsleriCevabi, MalKabulCevabi, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatirlariCevabi, AsimOnayi, FasonIsleriCevabi, KabulAsimi, MalKabulCevabi, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import type { FasonHareketiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UretimAkisiCevabi, UretimAkisiCsvCevabi, UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import {
@@ -18,8 +18,9 @@ import { sayiYaz } from '../../ortak/arayuz/durum.ts';
 import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
 import { ApiHatasi, AgHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
-import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
+import { KabulAsimiPenceresi, kabulAsimiBilgisi } from '../../ortak/arayuz/KabulAsimi.tsx';
 import { bugun } from './adim-tablosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { akisZamanMetni, zamanMetni } from './gorunum.ts';
@@ -56,8 +57,9 @@ interface Duzeltme { sayimId: number; emirId: number; tur: 'saglam' | 'hurda'; e
 // engeller: 4275 Uyarıyla geç'li engeller (onay bekleyen giriş).
 // fason: 4560 fason satırının iki komutu (gidiş, dönüş) ayrı istek kimliğiyle; gidiş yazıldıysa ikinci Kaydet onu yeniden yazmaz.
 // hizmet: işin birden çok açık hizmet sipariş satırı varsa seçilen.
+// asimOnayi (4820): onaylı dönüşün cevabı yitirildiyse sonraki Kaydet aynı gövdeyi aynı kimlikle yineler; yeni gövde ikinci dönüş olurdu.
 // firma (4668 D1): firması seçilmemiş adımda satırda seçilen firma; undefined iken siparişin kayıtlı tedarikçisi öneri olarak gelir.
-interface FasonDurumu { gidisKimligi: string; donusKimligi: string; gidisYazildi: boolean; hizmet: string; firma?: FasonFirmaSecimi | null }
+interface FasonDurumu { gidisKimligi: string; donusKimligi: string; gidisYazildi: boolean; hizmet: string; firma?: FasonFirmaSecimi | null; asimOnayi?: AsimOnayi[] | undefined }
 interface Taslak {
   anahtar: string; d: GirisTaslagi; sunucu: string | null; kimlik: string; duzelt?: Duzeltme; engeller?: readonly ElleEngelSatiri[] | null; fason?: FasonDurumu;
 }
@@ -204,6 +206,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const [sayac, setSayac] = useState(1);
   const [acilacak, setAcilacak] = useState<{ anahtar: string; sutun: GirisAlani } | null>(null);
   const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [kabulAsimi, setKabulAsimi] = useState<{ anahtar: string; asimlar: readonly KabulAsimi[] } | null>(null);
   const q = new URLSearchParams({ sayfa: String(sayfa), aralik, sorunlu: yalnizSorunlu ? '1' : '0' });
   if (asama !== '') q.set('asama', asama);
   if (kaynak !== '') q.set('kaynak', kaynak);
@@ -398,11 +401,13 @@ export function UretimAkisi({ ara }: { ara: string }) {
   // hizmet sipariş satırıyla; satır yoksa siparişsiz, D3). Biri reddedilirse öteki yazılmış kalır; satır hangisinin yazıldığını söyler, tekrar Kaydet yalnız kalanı yazar.
   // 4560 D2: gidiş engelOnayi taşır; gönderilebilir aşımında sunucu Uyarıyla geç'te 409 elleEngelleri döner, satır "Onaylayıp yaz" gösterir.
   // Kesin retten sonra gidişin istek kimliği yenilenir: onaylı istek yeni kimlikle gider.
-  const fasonYaz = async (t: Taslak, onay: boolean): Promise<void> => {
+  // asimOnayi (4820): dönüş hizmet siparişini aşıyorsa kişinin pencerede gördüğü sayıya onayı; gidiş yazılmışsa yinelenmez.
+  const fasonYaz = async (t: Taslak, onay: boolean, asimOnayi?: AsimOnayi[]): Promise<void> => {
     const e = emirBul(t.d.emir)!;
     const a = adimBul(t.d.emir, t.d.adim)!;
     const n = fasonAdetleri(t.d)!;
     let f = t.fason ?? yeniFasonDurumu();
+    const onaylanan = asimOnayi ?? f.asimOnayi;
     const yaz = (x: FasonDurumu) => { f = x; setTaslaklar((l) => l.map((y) => (y.anahtar === t.anahtar ? { ...y, fason: x } : y))); };
     const yol = `/adimli-emirler/${String(e.id)}/is-emirleri/${String(a.id)}`;
     if (n.giden > 0 && !f.gidisYazildi) {
@@ -428,8 +433,10 @@ export function UretimAkisi({ ara }: { ara: string }) {
           malzemeId: is.donenKart.malzemeId, miktar: String(n.saglam), parti: null, ...(hizmet === undefined ? {} : { siparisSatirId: hizmet.id }),
           fasonIsi: { isEmriId: a.id, ...(n.hurda > 0 ? { hasarAdet: n.hurda } : {}) }, ambalaj: null,
         }],
+        ...(onaylanan ? { asimOnayi: onaylanan } : {}),
       };
-      const kabul = await tekrarKorumaliGonder((d) => api.post<MalKabulCevabi>('/stok/mal-kabul', govde, d), { istekKimligi: f.donusKimligi });
+      const kabul = await tekrarKorumaliGonder((d) => api.post<MalKabulCevabi>('/stok/mal-kabul', govde, d), { istekKimligi: f.donusKimligi })
+        .catch((h: unknown) => { yaz({ ...f, asimOnayi: yenidenDenenebilirMi(h) ? onaylanan : undefined }); throw h; });
       for (const u of kabul.uyarilar ?? []) bildirim.bildir('uyari', `${e.no}: ${u}`);
       // Sunucu dönüşü firmada kalana indirir; yazılan, işin dönen sayacındaki artıştır (iş listeden düştüyse firmada kalanın hepsi).
       const sonra = (await api.get<FasonIsleriCevabi>(`/stok/fason-isleri?isEmriId=${String(a.id)}`).catch(() => null))?.isler.find((x) => x.isEmriId === a.id);
@@ -439,10 +446,10 @@ export function UretimAkisi({ ara }: { ara: string }) {
       if (hizmet === undefined) bildirim.bildir('bilgi', `${e.no}: dönüş yazıldı; hizmet sipariş bağı bekliyor (Mal kabul).`);
     } catch (h) {
       if (!f.gidisYazildi || n.giden === 0) throw h;
-      throw new Error(`Gidiş yazıldı, dönüş yazılmadı: ${hataIletisi(h, 'dönüş yazılamadı.')}`);
+      throw new Error(`Gidiş yazıldı, dönüş yazılmadı: ${hataIletisi(h, 'dönüş yazılamadı.')}`, { cause: h });
     }
   };
-  const kaydet = async (onayli?: string) => {
+  const kaydet = async (onayli?: string, asimOnayi?: { anahtar: string; onay: AsimOnayi[] }) => {
     if (hataSayisi > 0) { bildirim.bildir('hata', `${String(hataSayisi)} hücre eksik; işaretli hücreleri doldurun.`); return; }
     duzen.kapat();
     setKaydediliyor(true);
@@ -454,14 +461,15 @@ export function UretimAkisi({ ara }: { ara: string }) {
         const z = t.duzelt;
         if (fasonSatiri(t)) {
           try {
-            await fasonYaz(t, t.anahtar === onayli);
+            await fasonYaz(t, t.anahtar === onayli, t.anahtar === asimOnayi?.anahtar ? asimOnayi.onay : undefined);
             fasonlar += 1;
             setTaslaklar((l) => l.filter((x) => x.anahtar !== t.anahtar));
           } catch (h) {
             const ileti = h instanceof ApiHatasi || h instanceof AgHatasi || !(h instanceof Error) ? hataIletisi(h, 'Fason satırı yazılamadı.') : h.message;
             const engeller = elleEngelleri(h);
+            const asimlar = kabulAsimiBilgisi(h instanceof Error && h.cause !== undefined ? h.cause : h);
             setTaslaklar((l) => l.map((x) => (x.anahtar === t.anahtar ? { ...x, sunucu: ileti, engeller } : x)));
-            bildirim.bildir(engeller === null ? 'hata' : 'bilgi', ileti);
+            if (asimlar === null) bildirim.bildir(engeller === null ? 'hata' : 'bilgi', ileti); else setKabulAsimi({ anahtar: t.anahtar, asimlar });
             break;
           }
           continue;
@@ -817,6 +825,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
       <Pencere acik={secili !== null} kapat={() => { setSecili(null); }} baslik={secili === null ? 'Kayıt' : `${secili.islem}${secili.emir ? ` · ${secili.emir.no}` : ''}`} tur="yan">
         {secili !== null && <Ayrinti s={secili} />}
       </Pencere>
+      <KabulAsimiPenceresi asimlar={kabulAsimi?.asimlar ?? null} yazilan={taslaklar.find((t) => t.anahtar === kabulAsimi?.anahtar)?.fason?.gidisYazildi ? 'Gidiş yazıldı.' : undefined} yukleniyor={kaydediliyor} vazgec={() => { setKabulAsimi(null); }}
+        onayla={(onay) => { if (kabulAsimi === null) return; setKabulAsimi(null); void kaydet(undefined, { anahtar: kabulAsimi.anahtar, onay }); }} />
     </>
   );
 }

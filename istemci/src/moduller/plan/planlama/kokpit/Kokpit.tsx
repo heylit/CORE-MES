@@ -759,7 +759,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const guncelleOzeti = useMemo(() => (ortakBekleyen.length === 0 ? null : guncellemeOzeti(ortakBekleyen, yeniKume)), [ortakBekleyen, yeniKume]);
   // 4662 (kart a, envanter 7): sade düzende Canlıya al yalnız gönderilecek bir şey varken görünür: çalışma canlıdan farklı (sunucu kıyası),
   // işlenecek veri değişikliği ya da onayda plan. Fark okunamazsa (bilinmiyor) düğme durur; yoksa yerinde sessiz "Canlı plan güncel".
-  const canliFark = useCanliFarki(klasik ? null : o.calisma, o.calisma?.canliSurum ?? null);
+  const canliFark = useCanliFarki(klasik ? null : o.calisma, o.depo.senaryolar?.canliSurum ?? null);
   const canliGuncel = canliFark !== null && canliFark.var && !canliFark.farkli && ortakBekleyen.length === 0 && onayda === 0;
   // Taslakta uygulanan satır listeden düşer (3317 a, 2. adım); toplu düğme ortak çalışmanın bekleyenlerini sayar.
   const bekleyenDegisiklikler = useMemo(() => gorunumdeBekleyenler(ortakBekleyen, c), [ortakBekleyen, c]);

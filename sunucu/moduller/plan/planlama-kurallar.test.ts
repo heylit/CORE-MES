@@ -71,6 +71,15 @@ describe('planlama kuralları: çalışma planı ve canlı plan', () => {
     assert.deepEqual([f.tezgah, f.sira, f.yeni, f.eksik], [1, 1, 1, 1]);
     assert.deepEqual(calismaFarki([is('a', 1), is('b', 9)], new Set(), new Map([['A|10', [{ kaynak: m(5), baslangic: an(0) }]], ['B|10', [{ kaynak: m(5), baslangic: an(1) }]]]), () => null).isler, []);
   });
+  test('4837: çalışmada aynı anda başlayan işlerin canlıdaki dizilişi fark değildir; arkadan gelen iş öne geçtiyse farktır', () => {
+    const kisi = { tur: 'kisi' as const, id: 4 };
+    const is = (k: string, S: number) => ({ k, anahtar: `${k}|10`, kaynak: kisi, S, C: S + 1 });
+    const canli = (sira: string[]) => new Map(sira.map((k, n) => [`${k}|10`, [{ kaynak: kisi, baslangic: new Date(Date.UTC(2026, 9, 19, 8 + n)).toISOString() }]] as const));
+    // Yazım kuyruğu kayıttaki sırayı (c, a, b) korur; kimlik sırasıyla kıyas yayından sonra da fark bırakıyordu.
+    const isler = [is('c', 5), is('a', 5), is('b', 5), is('d', 6)];
+    assert.deepEqual(calismaFarki(isler, new Set(), canli(['c', 'a', 'b', 'd']), () => null).isler, []);
+    assert.deepEqual(calismaFarki(isler, new Set(), canli(['d', 'c', 'a', 'b']), () => null).isler.map((x) => [x.k, x.tur]), [['d', 'sira']]);
+  });
   test('4730: hedefi 0 olan iş hedefsizdir; hedefi olan ya da adedi bilinmeyen iş değildir', () => {
     const adet = new Map([['E1|10', 0], ['E1|20', 1]]);
     assert.deepEqual(['E1|10', 'E1|20', 'E1|30'].map((anahtar) => hedefsizCalismaIsi({ anahtar }, adet)), [true, false, false]);

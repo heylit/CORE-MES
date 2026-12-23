@@ -270,6 +270,13 @@ export const acikTaslagi = (db: Db, kisiId: number): Promise<SenaryoSatiri | nul
 export const sonCanliyaAlma = (db: Db): Promise<{ zaman: string; kisiId: number } | null> =>
   db.tek(`SELECT to_json(kapanma) #>> '{}' AS zaman, kapatan_kisi_id AS "kisiId" FROM plan_senaryosu
            WHERE durum = 'canliya_alindi' ORDER BY kapanma DESC, id DESC LIMIT 1`);
+// Son canlıya alınan taslak, çalışma kaydının son yazımından sonra mı açıldı: taslak kayıtlı çalışmadan kurulduğu için arada yazma yoksa
+// canlıya giden o çalışmadır. Çalışma ya da canlıya alma yoksa false.
+export const calismaSonYayindan = async (db: Db, anahtar: string): Promise<boolean> =>
+  (await db.tek<{ v: boolean }>(`SELECT EXISTS (
+     SELECT 1 FROM plan_planlama_kaydi k,
+       (SELECT acilma FROM plan_senaryosu WHERE durum = 'canliya_alindi' ORDER BY kapanma DESC, id DESC LIMIT 1) s
+      WHERE k.anahtar = $1 AND k.guncellendi <= s.acilma) AS v`, [anahtar]))!.v;
 // 510 a: taban planın ilk yazılışından sonraki canlıya almalar (ilk canlıya alma tabanı yazar, sayılmaz), yeniden eskiye.
 export async function canliyaAlmalar(db: Db): Promise<{ tabanZamani: string | null; satirlar: { senaryoId: number; ad: string; kisiId: number; zaman: string; kapaliKisitlar: string[] | null }[] }> {
   const t = (await db.tek<{ z: string | null }>("SELECT to_json(min(zaman)) #>> '{}' AS z FROM plan_taban"))!.z;

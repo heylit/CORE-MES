@@ -21,11 +21,14 @@ const TALEP = {
   ],
 } as unknown as Talebim;
 
+let aramalar: string[] = [];
+
 function kur(duzenlenen: Talebim | null = null) {
+  aramalar = [];
   const gonderilen: { kalemler: Record<string, unknown>[] }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
-    if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, KARTLAR);
+    if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) { aramalar.push(yol); return json(200, KARTLAR); }
     if (yol === '/satin-alma-acik-emirler') return json(200, EMIRLER);
     if (yol.startsWith('/satin-alma-cizim') || yol.startsWith('/cizim')) return json(200, { cizimler: [] });
     if (yol === '/satin-alma-talepleri/hizli-ac') { gonderilen.push(JSON.parse(String(istek?.body))); return json(409, { kod: 'CAKISMA', mesaj: 'ORN reddedildi.' }); }
@@ -53,7 +56,7 @@ describe('4439 Yeni talep formu tek tablo', () => {
     expect([...belge.children].map((b) => b.getAttribute('aria-label'))).toEqual(['Talep bilgisi', 'Kalemler', 'Çizim']);
   });
 
-  it('kalem seçimi satırın hücresinde; "Adıyla yazın" ve "Kart iste" yalnız arama listesi açıkken, listenin altında', () => {
+  it('kalem seçimi satırın hücresinde; "Adıyla yazın" ve "Yeni kart aç" yalnız arama listesi açıkken, listenin altında', () => {
     kur();
     expect(within(kalem(1)).getByRole('combobox', { name: 'Malzeme' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Adıyla yazın' })).toBeNull();
@@ -62,14 +65,14 @@ describe('4439 Yeni talep formu tek tablo', () => {
     const liste = screen.getByRole('listbox', { name: /malzeme kartları/ });
     const alt = screen.getByRole('button', { name: 'Adıyla yazın' }).closest('.sa-talep-liste-alt')!;
     expect(alt.parentElement).toBe(liste);
-    expect(within(alt as HTMLElement).getByRole('link', { name: 'Kart iste' }).getAttribute('target')).toBe('_blank');
+    expect(within(alt as HTMLElement).getByRole('link', { name: 'Yeni kart aç' }).getAttribute('target')).toBe('_blank');
   });
 
   it('adıyla yazılan kalem: ad ve birim kutusu, "kart bekliyor"; gövdede kart yok', async () => {
     const { gonderilen } = kur();
     fireEvent.focus(arama());
     fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
-    expect(within(kalem(1)).getByText('kart bekliyor')).toBeTruthy();
+    expect(within(kalem(1)).getByText('Kart seçilmedi')).toBeTruthy();
     fireEvent.change(within(kalem(1)).getByLabelText('Kalem adı'), { target: { value: 'ORN özel parça' } });
     fireEvent.change(within(kalem(1)).getByLabelText('Birim'), { target: { value: 'adet' } });
     fireEvent.change(within(kalem(1)).getByLabelText(/^Miktar/), { target: { value: '2' } });
@@ -78,20 +81,62 @@ describe('4439 Yeni talep formu tek tablo', () => {
     expect(gonderilen[0]!.kalemler[0]).toMatchObject({ malzemeNo: null, ad: 'ORN özel parça', birim: 'adet', miktar: '2' });
   });
 
-  it('karttan seç: arama geri gelir, rozet kalkar; seçilen kart gövdeye kartıyla gider', async () => {
+  it('adıyla yazılan kalemde yazdıkça arar; listeden seçilen kart gövdeye kartıyla gider', async () => {
     const { gonderilen } = kur();
     fireEvent.focus(arama());
     fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
-    fireEvent.click(within(kalem(1)).getByRole('button', { name: 'Kalem 1: karttan seç' }));
-    expect(within(kalem(1)).queryByText('kart bekliyor')).toBeNull();
-    fireEvent.focus(arama());
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.change(within(kalem(1)).getByRole('combobox', { name: 'Kalem adı' }), { target: { value: 'ORN rul' } });
+    await waitFor(() => expect(aramalar.at(-1)).toContain('ara=ORN+rul'));
     fireEvent.click(await screen.findByRole('option', { name: /ORN-MLZ-0007/ }));
+    expect(within(kalem(1)).queryByText('Kart seçilmedi')).toBeNull();
+    expect(within(kalem(1)).getByTitle('Kart seçildi')).toBeTruthy();
     expect(within(kalem(1)).getByText('ORN rulman')).toBeTruthy();
     expect(within(kalem(1)).getByRole('button', { name: 'Kalem 1: kartı değiştir' })).toBeTruthy();
     fireEvent.change(within(kalem(1)).getByLabelText(/^Miktar/), { target: { value: '4' } });
     fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
     await waitFor(() => expect(gonderilen).toHaveLength(1));
     expect(gonderilen[0]!.kalemler[0]).toMatchObject({ malzemeNo: 7, ad: '', birim: '', miktar: '4' });
+  });
+
+  it('4848: aranan metin "Adıyla yazın" ile kaybolmaz; Enter yazılan adı ilk karta çevirmez, okla seçilen kartı seçer', async () => {
+    kur();
+    fireEvent.change(arama(), { target: { value: 'ORN ru' } });
+    await screen.findByRole('option', { name: /ORN-MLZ-0007/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Adıyla yazın' }));
+    const ad = () => within(kalem(1)).getByRole('combobox', { name: 'Kalem adı' });
+    expect((ad() as HTMLInputElement).value).toBe('ORN ru');
+    fireEvent.click(ad());
+    await screen.findByRole('option', { name: /ORN-MLZ-0007/ });
+    expect(ad().getAttribute('aria-activedescendant')).toBeNull();
+    fireEvent.keyDown(ad(), { key: 'Enter' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(within(kalem(1)).getByText('Kart seçilmedi')).toBeTruthy();
+    fireEvent.click(ad());
+    fireEvent.keyDown(ad(), { key: 'ArrowDown' });
+    fireEvent.keyDown(ad(), { key: 'Enter' });
+    expect(within(kalem(1)).getByText('ORN-MLZ-0007')).toBeTruthy();
+  });
+
+  it('4848: yazılıp seçilmeden bırakılan metin seçilmemiş görünür; "Bu adla yazın" metni kalemin adı yapar', () => {
+    kur();
+    fireEvent.change(arama(), { target: { value: 'ORN özel' } });
+    expect(screen.queryByText('Kart seçilmedi')).toBeNull();
+    fireEvent.blur(arama());
+    expect(within(kalem(1)).getByText('Kart seçilmedi')).toBeTruthy();
+    fireEvent.click(within(kalem(1)).getByRole('button', { name: 'Bu adla yazın' }));
+    expect((within(kalem(1)).getByRole('combobox', { name: 'Kalem adı' }) as HTMLInputElement).value).toBe('ORN özel');
+    expect(within(kalem(1)).getByText('Yazdığınız adla gider.')).toBeTruthy();
+  });
+
+  it('4848: uygulanacak parçada seçilmeden bırakılan metin talebe eklenmediğini söyler', () => {
+    kur();
+    fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
+    fireEvent.click(within(kalem(1)).getByRole('button', { name: /^Kalem 1 ayrıntı: .*uygulanacak parça/ }));
+    const parca = within(kalem(1)).getByRole('combobox', { name: 'Uygulanacak malzeme / parça' });
+    fireEvent.change(parca, { target: { value: 'ORN mil' } });
+    fireEvent.blur(parca);
+    expect(within(kalem(1)).getByText(/Yazdığınız talebe eklenmez/)).toBeTruthy();
   });
 
   it('hizmet: sütun başlığı Hizmet; uygulanacak parça ayrıntıda', () => {

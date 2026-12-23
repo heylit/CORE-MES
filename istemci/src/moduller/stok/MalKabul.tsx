@@ -873,7 +873,7 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
   const [siparisAramasi, setSiparisAramasi] = useState('');
   // 4638: mal kabulün emre ayırması numaralı Rezerve fişidir; kayıttan sonra numara ve emirler belge satırının altında.
   const [rezerveFisi, setRezerveFisi] = useState<RezerveFisiOzeti | null>(null);
-  const { komut, onayPenceresi } = useStokKomutu((g: MalKabulGovdesi) => korumaliPost<MalKabulCevabi>('/stok/mal-kabul', g).then(async (c) => {
+  const { komut, asimBekliyor, onayPenceresi } = useStokKomutu((g: MalKabulGovdesi) => korumaliPost<MalKabulCevabi>('/stok/mal-kabul', g).then(async (c) => {
     setEtiket({ id: c.belge.id, no: c.belge.no });
     setRezerveFisi(c.rezerveFisi ?? null);
     setIrsaliyeHatasi(null);
@@ -909,7 +909,7 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
       beklenen: s.siparisDonusumu?.miktar ?? '0', kalan: s.siparisDonusumu?.kalanMiktar ?? '0', miktar: s.miktar };
   });
   akisAcik.current = akis && telefon;
-  const akisSonucu = komut.isPending ? 'gonderiyor' : komut.isSuccess ? 'basarili' : komut.isError ? 'hata' : 'bekliyor';
+  const akisSonucu = komut.isPending ? 'gonderiyor' : komut.isSuccess ? 'basarili' : komut.isError && !asimBekliyor ? 'hata' : 'bekliyor';
   return (
     <section className="tc-stok" {...taslak.dokunma}>
       {!gomulu && <SayfaBasi baslik="Mal kabul" aciklama="Depo malı sayarak teslim alır; hammaddede parti o anda girilir. Fasondan dönen malzeme hizmet siparişiyle alınır. Logo irsaliyesiyle eşleme ayrıca yapılır." />}
@@ -965,7 +965,7 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
             {Number.isInteger(emirId) && emirId > 0 && <EmirEksikleri emirId={emirId} {...doldurma(kaynaklar.emir)} />}
             {siparisSatirId !== undefined && <SiparisSatiriDoldur id={siparisSatirId} {...doldurma(kaynaklar.siparis)} />}
             {tur === 'satin_alma' && satirlar.length === 0 && <p className="tc-stok-bilgi tc-stok-bilgi-pasif">Siparişi ya da malzemeyi arayıp ekleyin; miktar kalanla dolar, saydığınızı yazın.</p>}
-            <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={tur} hataVar={komut.isError} ekle={tur !== 'satin_alma'} bosOlabilir={tur === 'satin_alma'} />
+            <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={tur} hataVar={komut.isError && !asimBekliyor} ekle={tur !== 'satin_alma'} bosOlabilir={tur === 'satin_alma'} />
             {/* Soru 104 a: sunucu siparişsiz satın alma satırını reddeder; uyarı göndermeden önce söyler. */}
             {tur === 'satin_alma' && satirlar.some((s) => !bosMu(s) && !s.siparisSatirId && !s.fasonIsEmriId) && (
               <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Satın alma kabulünde her satır bir sipariş satırına bağlanır. Siparişi olmayan malı "Diğer" türüyle ve açıklamayla alın.</p>

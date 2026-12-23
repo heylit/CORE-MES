@@ -78,6 +78,7 @@ describe('plan (gerçek PostgreSQL): planlama zinciri, emirden canlıya ve atöl
     assert.ok(fark, 'çalışmada plan var');
     const bizim = new Set(tezgahtakiler.map(([k]) => k));
     assert.deepEqual(fark.isler.filter((x) => x.k !== null && bizim.has(x.k)), [], 'canlıya alınan çalışma canlıda yerinde');
+    assert.deepEqual([fark.ayni, fark.yayinda], [true, true], '4837: canlı plan bu çalışmanın kendisidir, gönderilecek bir şey yok');
 
     // 7. Atölye: ilk iş aynı tezgâhta bir saat ileri kaydırılır; kilit çalışmaya yazılır, sürüm artar.
     const { calisma: c2, surum: s2 } = await calismaOku();
@@ -93,6 +94,7 @@ describe('plan (gerçek PostgreSQL): planlama zinciri, emirden canlıya ve atöl
     assert.deepEqual(on.isler.filter((x) => x.tur === 'tasinan').map((x) => [x.isId, x.tezgah, x.S]), [[ilkIs[0], String(makineA), baslangic]]);
     assert.equal((await calismaOku()).surum, s2);
     const t = await tamam<AtolyeKomutuCevabi>(c.planlama, 'POST', '/plan/planlama-calismasi/is-tasi', { isId: ilkIs[0], tezgah: String(makineA), baslangic, calismaSurumu: s2 });
+    assert.equal((await tamam<CanliFarkiCevabi>(c.planlama, 'GET', '/plan/planlama-calismasi/canli-farki'))!.yayinda, false, '4837: kilitle taşınan iş yeniden gönderilebilir');
     assert.equal(t.oncekiSurum, s2);
     assert.equal(t.ileti, on.ileti);
     assert.ok(t.calismaSurumu > s2);

@@ -390,10 +390,11 @@ export function bitisFarklari(once: Record<string, { C: number | null; T: number
 // --- canlı planla fark (eski farkSay; 499 a, 506 a): sunucunun çalışma ile canlı plan kıyasından (tezgâh ve sıra; saat kıyaslanmaz). Canlı plan
 // yoksa (sürüm 0) var false; sayı yeri değişen, yeni ve canlıda olup çalışmada olmayan iş; çalışma ya da planı yoksa (null) canlı yok sayılır.
 // tasinan ve yeni yalnız canlı plan varken doludur (onay sayfasının sayıları).
-export interface CanliFark { var: boolean; say: number; farkli: boolean; tasinan?: number; yeni?: number }
+// yayinda: canlı plan bu çalışmanın kendisidir, gönderilecek bir şey yoktur. planSurumu: farkın okunduğu canlı sürüm.
+export interface CanliFark { var: boolean; say: number; farkli: boolean; tasinan?: number; yeni?: number; yayinda?: boolean; planSurumu?: number }
 export function canliFarkOzeti(r: CanliFarkiCevabi): CanliFark {
   if (r === null || r.planSurumu <= 0) return { var: false, say: 0, farkli: true };
-  return { var: true, say: r.tasinan + r.yeni + r.eksik, farkli: !r.ayni, tasinan: r.tasinan, yeni: r.yeni };
+  return { var: true, say: r.tasinan + r.yeni + r.eksik, farkli: !r.ayni, tasinan: r.tasinan, yeni: r.yeni, yayinda: r.yayinda, planSurumu: r.planSurumu };
 }
 
 // --- malzeme ayrıntısı (eski cx.mat.res det): malzemeHazir'ın aynı dağıtımı, malzeme başına hazır olma, eksik miktar ve kaynak (stok ya da satın alma) ---

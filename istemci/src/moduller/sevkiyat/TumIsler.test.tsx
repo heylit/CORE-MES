@@ -55,7 +55,7 @@ function sunucuKur(kullanici: Kullanici, satirlar: TumIslerCevabi = SATIRLAR, bi
     if (istek.yol === '/sevkiyat/bekleyenler/51/ise-cevir') {
       return fazla && !(istek.govde as { fazlaOnayi?: unknown }).fazlaOnayi ? json(409, fazlaSevkSorusu({})) : json(200, { is: { id: 99 } });
     }
-    if (istek.yol === '/stok/depo-sevk/42/cikis') return json(200, { kalemId: 42, hareketIdler: [9], uyarilar: [] });
+    if (istek.yol === '/stok/depo-sevk/42/cikis') return fazla && !(istek.govde as { fazlaOnayi?: unknown }).fazlaOnayi ? json(409, fazlaSevkSorusu({})) : json(200, { kalemId: 42, hareketIdler: [9], uyarilar: [] });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
   return istekler;
@@ -323,6 +323,21 @@ describe('Sevk talepleri: güne alma ve gönderen (4085 a)', () => {
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Yine de sevk et' }));
     expect(await screen.findByText(/bugünün sevk planına alındı/)).toBeTruthy();
     expect(yazmalar(istekler).map((i) => (i.govde as { fazlaOnayi?: unknown }).fazlaOnayi)).toEqual([undefined, undefined, [{ satirId: 31, takvimId: null, fazla: 3 }]]);
+  });
+
+  it('4819: "Çıkışı yap" siparişi aşarsa önce sorulur; vazgeçilince ileti yok, onaylanınca çıkış yapılır', async () => {
+    const istekler = sunucuKur(DEPOCU, SATIRLAR, undefined, true);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Sevkiyattaki/ }));
+    const cikis = within(satirOf(await screen.findByRole('table', { name: 'Sevkiyattaki işler' }), 'DENEME-UE-15')).getByRole('button', { name: 'Çıkışı yap' });
+    fireEvent.click(cikis);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(cikis.hasAttribute('disabled')).toBe(false));
+    expect(screen.queryByText(/Son çıkış|onay ister/)).toBeNull();
+    fireEvent.click(cikis);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Yine de sevk et' }));
+    expect(await screen.findByText(/^Son çıkış/)).toBeTruthy();
+    expect(yazmalar(istekler).map((i) => i.govde)).toEqual([{}, {}, { fazlaOnayi: [{ satirId: 31, takvimId: null, fazla: 3 }] }]);
   });
 
   it('4819: onaylanan fazla ayrıntının İz bölümünde adet, onaylayan ve zamanla görünür', async () => {
