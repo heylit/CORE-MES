@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { AcikSiparisSatiri, IsKutusuCevabi, MalzemeIstegi, RafaYerlestirCevabi, UretimeVerCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatiri, IsKutusuCevabi, MalzemeIstegi, ParcaHazirlaCevabi, RafaYerlestirCevabi, UretimeVerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EYLEM, inceleHedefi } from './Isler.tsx';
 import { islerCevabi, isSatiri } from './isler-ornek.ts';
-import { DEPOCU, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { DEPOCU, OKUYUCU, ac, json, ornekTeslim, sunucuKur } from './test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -79,6 +79,36 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     kur();
     ac('/stok?tur=fason&emir=11');
     expect(await screen.findByText('Bu emrin bekleyen depo işi yok.')).toBeTruthy();
+  });
+  it('4746: fasondan dönen parça: Malzeme hazırla penceresi yeri, adımı ve istasyonu yazar, adet gönderilir ve açılan teslim bildirilir', async () => {
+    const PARCA = isSatiri({ anahtar: 'parca:21:9', tur: 'transfer', no: 'ORN-UE-11', malzeme: 'ORN Flanş', miktar: '4', birim: 'adet', nereden: 'Mal kabul', nereye: 'ORN Taşlama', durum: 'Hazırlanacak',
+      eylemler: [{ anahtar: 'parca-hazirla', kayitId: 21 }, { anahtar: 'rafa-yerlestir', kayitId: 21 }] });
+    const bilgi = { bakiyeId: 21, emirId: 9, emirNo: 'ORN-UE-11', malzemeAd: 'ORN Flanş', lotNo: null, yer: 'Mal kabul', kaliteDurumu: 'sartli', adet: '4', opNo: 30, adimAd: 'Taşlama', istasyonAd: 'ORN Taşlama', engel: null } satisfies ParcaHazirlaCevabi;
+    const istekler = sunucuKur({ ...DEPOCU, islemler: [...DEPOCU.islemler, 'stok.istek'] }, { 'GET /stok/isler': () => json(200, islerCevabi([PARCA])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU),
+      'GET /stok/parca-hazirla/21?emir=9': () => json(200, bilgi), 'POST /stok/parca-hazirla': () => json(200, { teslim: ornekTeslim({ id: 7, no: 'ORN-TS-7' }) }) });
+    ac('/stok');
+    const satir = (await screen.findByText('ORN-UE-11')).closest('tr')!;
+    // Tek yazılı düğme sıradaki iştir; Rafa yerleştir yanında simgedir.
+    expect(within(satir).getByRole('button', { name: 'Rafa yerleştir' }).textContent).toBe('');
+    fireEvent.click(within(satir).getByRole('button', { name: 'Malzeme hazırla' }));
+    const p = await screen.findByRole('dialog', { name: 'Malzeme hazırla: ORN-UE-11' });
+    for (const m of ['Mal kabul', 'ORN Taşlama', 'OP 30 Taşlama', '4 adet', 'Parça şartlı kabul edildi']) expect(p.textContent).toContain(m);
+    const adet = within(p).getByLabelText<HTMLInputElement>('Adet');
+    expect(adet.value).toBe('4');
+    fireEvent.change(adet, { target: { value: '3' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ bakiyeId: 21, emirId: 9, adet: '3', kaynakKimligi: expect.any(String) });
+    expect(await screen.findByText(/ORN-TS-7/)).toBeTruthy();
+  });
+  it('4746: parçayı bu arada başkası verdiyse pencere nedenini yazar, düğme kapalı kalır', async () => {
+    const mesaj = 'Bu parça artık bu yerde bu emrin sıradaki adımını beklemiyor; listeyi yenileyin.';
+    sunucuKur({ ...DEPOCU, islemler: [...DEPOCU.islemler, 'stok.istek'] }, { 'GET /stok/isler': () => json(200, islerCevabi([])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU),
+      'GET /stok/parca-hazirla/21?emir=9': () => json(409, { kod: 'CAKISMA', mesaj }) });
+    ac('/stok?pencere=parca&bakiye=21&parcaEmri=9');
+    const p = await screen.findByRole('dialog', { name: 'Malzeme hazırla' });
+    expect(await within(p).findByText(mesaj)).toBeTruthy();
+    expect(within(p).getByRole<HTMLButtonElement>('button', { name: 'Etiket bas ve teslim et' }).disabled).toBe(true);
   });
   it('4746: biten ürün satırı yeriyle durur, Sevkiyata bırak satırdaki anahtarla gider; sevk bekleyende düğme yok', async () => {
     const BIRAKILIR = isSatiri({ anahtar: 'urun-sevki:71', tur: 'sevk', no: 'ORN-UE-11', malzeme: 'ORN Flanş', miktar: '5', birim: 'adet', nereden: 'ORN-A-01 2 · ORN-IST-3 3', nereye: 'ORN Alıcı', durum: 'Bırakılacak',

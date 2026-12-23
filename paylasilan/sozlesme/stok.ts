@@ -956,6 +956,16 @@ export const uretimeVerCevabi = z.object({
 });
 export type UretimeVerCevabi = z.output<typeof uretimeVerCevabi>;
 export type RafaYerlestirCevabi = z.output<typeof rafaYerlestirCevabi>;
+// 4746: depodaki emir parçasını (fasondan dönen, rafa konan) sıradaki adımın istasyonuna verme. Yol kimliği bakiye satırıdır; aynı satırda
+// birden çok emrin parçası durabildiği için emir ayrıca verilir. Adım ve istasyon rotadan gelir, istemci göndermez.
+export const parcaHazirlaSorgusu = z.object({ emir: kimlik });
+export const parcaHazirlaCevabi = z.object({
+  bakiyeId: z.number().int(), emirId: z.number().int(), emirNo: z.string(), malzemeAd: z.string().nullable(), lotNo: z.string().nullable(), yer: z.string(),
+  kaliteDurumu: z.enum(KALITE_DURUMLARI), adet: ondalikMetinSemasi, opNo: z.number().int(), adimAd: z.string(), istasyonAd: z.string().nullable(), engel: z.string().nullable(),
+});
+export type ParcaHazirlaCevabi = z.output<typeof parcaHazirlaCevabi>;
+export const parcaHazirlaGovdesi = z.object({ bakiyeId: kimlik, emirId: kimlik, adet: miktarSemasi, kaynakKimligi: z.string().trim().min(3).max(80) });
+export type ParcaHazirlaGovdesi = z.input<typeof parcaHazirlaGovdesi>;
 // Statü değişimi (#1108, STK-S1): aynı konumda kaynak statüden hedef statüye transfer hareketi; null serbesttir. Eksiye düşmez.
 export const statuDegistirGovdesi = z.object({
   malzemeId: kimlik,
@@ -2499,7 +2509,7 @@ export type GozOzetleriCevabi = z.output<typeof gozOzetleriCevabi>;
 // 4638 D3: 'uretim' emrin ilk hammadde adımının malzeme işidir (emir satırı); emre bağlı istek, fason ve sipariş satırları altında durur.
 export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari', 'uretim'] as const;
 export type IsTuru = (typeof IS_TURLERI)[number];
-export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder', 'sevkiyata-birak'] as const;
+export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder', 'sevkiyata-birak', 'parca-hazirla'] as const;
 export type IsEylemiAnahtari = (typeof IS_EYLEMLERI)[number];
 export const IS_TONLARI = ['bilgi', 'uyari', 'hata', 'tamam', 'pasif'] as const;
 export const islerCevabi = z.object({
