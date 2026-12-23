@@ -1,0 +1,198 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { CevapGovdesi, IcDenetimCevabi, IcDenetimlerCevabi, IcDenetimSorusu } from '#paylasilan/sozlesme/ic-denetimler.ts';
+import { baglamlaAc, sahteSunucu, YONETICI } from '../test-ortak.tsx';
+import { IcDenetimler } from './index.tsx';
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const YOL = '/denetim-hazirlik/ic-denetimler';
+const BEN = { id: 5, ad: 'Deneme Yönetici' };
+const BASKASI = { id: 6, ad: 'Deneme Başkası' };
+const soru = (id: number, cevap: IcDenetimSorusu['cevap'] = null): IcDenetimSorusu => ({ id, metin: `Örnek soru ${String(id)}`, maddeler: [{ belge: 'iso9001', madde: '8.4' }], cevap });
+const cevapli = (sonuc: 'uygun' | 'gozlem', kim = BEN, surum = 1): NonNullable<IcDenetimSorusu['cevap']> =>
+  ({ sonuc, gorulen: sonuc === 'gozlem' ? 'Başkasının yazdığı' : null, bakilmamaNedeni: null, sorumlu: null, takipTarihi: null, seviye: null, cevaplayan: kim, zaman: '2030-01-15T10:00:00+03:00', surum, fotograflar: [] });
+const PLANLI: IcDenetimCevabi = {
+  id: 11, no: 'D-11', departman: { no: 3, ad: 'Örnek Satın Alma' }, liste: { id: 7, ad: 'Örnek liste' }, denetci: BEN, planTarihi: '2030-01-20', durum: 'planli',
+  baslama: null, bitis: null, soruSayisi: null, cevapSayisi: 0, uygunDegil: 0, surum: 1, bitiren: null, iptal: null, yazmaEngeli: null, sorular: [],
+};
+const suren = (sorular: IcDenetimSorusu[]): IcDenetimCevabi => ({ ...PLANLI, durum: 'suruyor', baslama: '2030-01-15T09:00:00+03:00', surum: 2, soruSayisi: sorular.length, sorular });
+
+// Uçların bellekteki karşılığı: sürüm ve kapanış denetimi gerçek sunucudaki gibidir.
+function sunucu(ilk: IcDenetimCevabi | null = PLANLI, yazabilir = true) {
+  let d = ilk;
+  let kopuk = false;
+  const gidenler: { yol: string; govde: unknown }[] = [];
+  const liste = (): IcDenetimlerCevabi => ({
+    bugun: '2030-01-15', denetimler: d ? [d] : [], departmanlar: [{ no: 3, ad: 'Örnek Satın Alma' }, { no: 4, ad: 'Örnek Depo' }],
+    listeler: [{ id: 7, ad: 'Örnek liste', departmanNo: 3 }], denetciler: [{ ...BEN, departmanNo: 4 }, { ...BASKASI, departmanNo: 3 }],
+  });
+  const tamam = (y: IcDenetimCevabi) => { d = { ...y, cevapSayisi: y.sorular.filter((s) => s.cevap).length }; return { durum: 200, govde: d }; };
+  const cakisma = (neden: string, mesaj: string) => ({ durum: 409, govde: { kod: 'CAKISMA', mesaj, ayrinti: { neden } } });
+  sahteSunucu({ yazabilir, kullanici: yazabilir ? YONETICI : { ...YONETICI, islemler: ['sayfa.denetim-hazirlik', 'denetim-hazirlik.oku'] }, ek: (yontem, yol, g) => {
+    if (!yol.startsWith(YOL)) return null;
+    if (yontem === 'GET') return { durum: 200, govde: yol === YOL ? liste() : d };
+    gidenler.push({ yol: yol.slice(YOL.length), govde: g });
+    if (kopuk) throw new TypeError('ag');
+    if (!d) return tamam(PLANLI);
+    const komut = yol.split('/').at(-1);
+    if (d.durum === 'bitti' || d.durum === 'iptal') return cakisma('denetim-kapali', 'Denetim kapandı.');
+    if (komut === 'baslat') return tamam({ ...suren([soru(1), soru(2), soru(3)]), denetci: d.denetci });
+    if (komut === 'bitir') return tamam({ ...d, durum: 'bitti', bitis: '2030-01-15T12:00:00+03:00', bitiren: BEN });
+    if (komut === 'iptal') return tamam({ ...d, durum: 'iptal', iptal: { zaman: '2030-01-15T12:00:00+03:00', neden: (g as { neden: string }).neden, kisi: BEN } });
+    const c = g as CevapGovdesi;
+    const eski = d.sorular.find((s) => s.id === c.soruId)!.cevap;
+    if ((eski?.surum ?? 0) !== c.surum) return cakisma('eski-surum', 'Bu kayıt siz açtıktan sonra değişti.');
+    const { soruId, ...alan } = c;
+    return tamam({ ...d, sorular: d.sorular.map((s) => (s.id === soruId ? { ...s, cevap: { ...cevapli('uygun', BEN, c.surum + 1), ...alan, surum: c.surum + 1, sorumlu: c.sorumluId ? { id: c.sorumluId, ad: 'Deneme Kişi' } : null } } : s)) });
+  } });
+  return { gidenler, disaridan: (f: (x: IcDenetimCevabi) => IcDenetimCevabi) => { if (d) d = f(d); }, kopar: (x: boolean) => { kopuk = x; } };
+}
+const bas = (ad: string | RegExp) => { fireEvent.click(screen.getByRole('button', { name: ad })); };
+const yaz = (etiket: string | RegExp, value: string) => { fireEvent.change(screen.getByLabelText(etiket), { target: { value } }); };
+const listeyiAc = async () => { await baglamlaAc(<IcDenetimler />, 'icy'); await screen.findByRole('heading', { name: 'Sıradaki denetimler' }); };
+const denetimiAc = async () => { await listeyiAc(); bas(/^Örnek Satın Alma ?D-11/); await screen.findByRole('heading', { name: 'Örnek Satın Alma denetimi' }); };
+
+describe('İç denetimler', () => {
+  it('planlanır: bölümün listesi kendiliğinden gelir, bölümün kendi çalışanı denetçi olamaz', async () => {
+    const s = sunucu(null);
+    await listeyiAc();
+    bas('Denetim planla');
+    const pencere = await screen.findByRole('dialog', { name: 'Denetim planla' });
+    yaz(/^Bölüm/, '3');
+    expect(screen.getByLabelText<HTMLSelectElement>(/^Soru listesi/).value).toBe('7');
+    expect([...screen.getByLabelText<HTMLSelectElement>(/^Denetçi/).options].map((o) => o.text)).toEqual(['Seçiniz', 'Deneme Yönetici']);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Denetçi seçin.')).toBeTruthy();
+    expect(s.gidenler).toEqual([]);
+    yaz(/^Denetçi/, '5');
+    yaz(/^Plan tarihi/, '2030-01-20');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByRole('button', { name: /^Örnek Satın Alma.*D-11/ })).toBeTruthy();
+    expect(s.gidenler).toEqual([{ yol: '', govde: { departmanNo: 3, listeId: 7, denetciId: 5, planTarihi: '2030-01-20' } }]);
+  });
+
+  it('başlar, Uygun tek dokunuşla yazılır ve sıradaki soruya geçer; Uygun değil alanlarını ister; hepsi cevaplanınca biter', async () => {
+    const s = sunucu();
+    await listeyiAc();
+    bas('Örnek Satın Alma denetimini başlat');
+    await screen.findByRole('heading', { name: 'Soru 1 / 3' });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Denetimi bitir' }).disabled).toBe(true);
+    bas('Uygun');
+    await screen.findByRole('heading', { name: 'Soru 2 / 3' });
+    expect(document.activeElement?.textContent).toBe('Örnek soru 2');
+    bas('Uygun değil');
+    bas('Kaydet');
+    expect(await screen.findByText('Ne görüldüğünü yazın.')).toBeTruthy();
+    expect(screen.getByText('Sorumluyu seçin.')).toBeTruthy();
+    expect(s.gidenler).toHaveLength(2);
+    yaz(/^Ne görüldü/, 'Örnek bulgu');
+    bas(/^Sorumlu/);
+    fireEvent.click(await screen.findByRole('option', { name: 'Deneme Kişi' }));
+    bas('Kaydet');
+    // Fotoğraf eklenebilsin diye aynı soruda kalır.
+    expect(await screen.findByRole('button', { name: 'Fotoğraf ekle' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Soru 2 / 3' })).toBeTruthy();
+    expect(s.gidenler.at(-1)).toEqual({ yol: '/11/cevapla', govde: { soruId: 2, sonuc: 'uygun_degil', surum: 0, gorulen: 'Örnek bulgu', bakilmamaNedeni: null, sorumluId: 1, takipTarihi: '2030-02-14', seviye: 'minor' } });
+    bas('Sıradaki soru');
+    bas('Bakılmadı');
+    yaz(/^Neden bakılmadı/, 'Tezgah kapalıydı');
+    bas('Kaydet');
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Denetimi bitir' }).disabled).toBe(false); });
+    bas('Denetimi bitir');
+    const onay = await screen.findByRole('dialog', { name: 'Denetimi bitir' });
+    expect(onay.textContent).toContain('Uygun: 1, Uygun değil: 1, Gözlem: 0, Bakılmadı: 1.');
+    fireEvent.click(within(onay).getByRole('button', { name: 'Bitir' }));
+    const okuma = await screen.findByRole('list', { name: 'Sorular ve cevaplar' });
+    expect(within(okuma).getByText('Neden bakılmadı: Tezgah kapalıydı')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Uygun' })).toBeNull();
+  });
+
+  it('aynı soruyu başkası cevapladıysa ikisi gösterilir; kişi seçmeden üstüne yazılmaz', async () => {
+    const s = sunucu(suren([soru(1), soru(2)]));
+    await denetimiAc();
+    bas('Gözlem');
+    yaz(/^Ne görüldü/, 'Benim yazdığım');
+    s.disaridan((d) => ({ ...d, sorular: [soru(1, cevapli('gozlem', BASKASI, 4)), soru(2)] }));
+    bas('Kaydet');
+    expect(await screen.findByText(/Siz yazarken Deneme Başkası bu soruyu cevapladı: Gözlem, "Başkasının yazdığı"/)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^Ne görüldü/).value).toBe('Benim yazdığım');
+    expect(s.gidenler).toHaveLength(1);
+    bas('Benimkini yaz');
+    await screen.findByRole('heading', { name: 'Soru 2 / 2' });
+    expect(s.gidenler[1]?.govde).toMatchObject({ gorulen: 'Benim yazdığım', surum: 4 });
+  });
+
+  it('kayıttaki bırakılırsa hiçbir şey yazılmaz', async () => {
+    const s = sunucu(suren([soru(1), soru(2)]));
+    await denetimiAc();
+    s.disaridan((d) => ({ ...d, sorular: [soru(1, cevapli('gozlem', BASKASI, 1)), soru(2)] }));
+    bas('Uygun');
+    fireEvent.click(await screen.findByRole('button', { name: 'Kayıttakini bırak' }));
+    expect(screen.getByText('Başkasının yazdığı')).toBeTruthy();
+    expect(s.gidenler).toHaveLength(1);
+  });
+
+  it('bağlantı koparsa yazılan ekranda kalır, yeniden denenince kaydedilir', async () => {
+    const s = sunucu(suren([soru(1), soru(2)]));
+    await denetimiAc();
+    s.kopar(true);
+    bas('Gözlem');
+    yaz(/^Ne görüldü/, 'Örnek gözlem');
+    bas('Kaydet');
+    // Gönderim kendiliğinden iki kez daha dener (1 ve 2 sn), sonra söyler.
+    expect(await screen.findByText(/^Kaydedilmedi/, undefined, { timeout: 6000 })).toBeTruthy();
+    expect(s.gidenler).toHaveLength(3);
+    // Başka soruya gidip dönünce de durur; bitirme kapalıdır.
+    bas(/^Soru 2:/);
+    bas('Soru 1: kaydedilmedi');
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^Ne görüldü/).value).toBe('Örnek gözlem');
+    s.kopar(false);
+    bas('Kaydet');
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Soru 1: Gözlem' })).toBeTruthy(); });
+  });
+
+  it('denetim siz yazarken kapandıysa yazılan kaybolmaz, okunur gösterilir', async () => {
+    const s = sunucu(suren([soru(1)]));
+    await denetimiAc();
+    bas('Gözlem');
+    yaz(/^Ne görüldü/, 'Yazdığım not');
+    s.disaridan((d) => ({ ...d, durum: 'bitti', bitiren: BASKASI, bitis: '2030-01-15T12:00:00+03:00' }));
+    bas('Kaydet');
+    expect(await screen.findByText(/Deneme Başkası denetimi bitirdi\. Yazdığınız kaydedilmedi: Soru 1: Gözlem, "Yazdığım not"/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Kaydet' })).toBeNull();
+  });
+
+  it('iptal neden ister ve neden okunur kalır', async () => {
+    const s = sunucu();
+    await denetimiAc();
+    bas('İptal et');
+    bas('Denetimi iptal et');
+    expect(await screen.findByText('İptal nedenini yazın.')).toBeTruthy();
+    expect(s.gidenler).toEqual([]);
+    yaz(/^İptal nedeni/, 'Bölüm taşınıyor');
+    bas('Denetimi iptal et');
+    expect(await screen.findByText(/iptal etti: Bölüm taşınıyor/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Başlat' })).toBeNull();
+  });
+
+  it('listede kişinin kendi bölümünde başlatma düğmesi çıkmaz, denetim yine açılır', async () => {
+    sunucu({ ...PLANLI, departman: { no: 4, ad: 'Örnek Depo' } });
+    await listeyiAc();
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Örnek Depo denetimini başlat' })).toBeNull(); });
+    expect(screen.getByRole('button', { name: /^Örnek Depo ?D-11/ })).toBeTruthy();
+  });
+
+  it('kendi bölümünü denetleyen yazamaz, nedenini görür; okur düğme görmez', async () => {
+    sunucu({ ...suren([soru(1, cevapli('uygun'))]), yazmaEngeli: 'Kendi bölümünüzün denetimine cevap yazamazsınız.' });
+    await denetimiAc();
+    expect(screen.getByText('Kendi bölümünüzün denetimine cevap yazamazsınız.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Uygun değil' })).toBeNull();
+    expect(screen.getByRole('list', { name: 'Sorular ve cevaplar' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Denetçiyi değiştir' })).toBeTruthy();
+    cleanup(); vi.unstubAllGlobals();
+    sunucu(suren([soru(1)]), false);
+    await denetimiAc();
+    for (const ad of ['Uygun', 'İptal et', 'Denetçiyi değiştir', 'Denetimi bitir']) expect(screen.queryByRole('button', { name: ad })).toBeNull();
+  });
+});

@@ -19,6 +19,18 @@ export const SAYFA_YARDIMI: Partial<Record<GorunumKodu, SayfaYardimi>> = {
     e: 'Kalibrasyon süresi geçen alet "Eksik" satırında numarasıyla görünür. Yeni kalibrasyon kaydı girilince satır kalkar.',
     m: 'Boş listeyi "her şey tamam" saymak. Program yalnız kendi kayıtlarını görür.',
   },
+  icy: {
+    a: 'İç denetim burada planlanır, telefonda ya da bilgisayarda soru soru cevaplanır ve bitirilir.',
+    s: [
+      '"Denetim planla" ile bölümü, soru listesini, denetçiyi ve tarihi seçin.',
+      '"Başlat" deyin; her soruda sonuca dokunun. "Uygun" tek dokunuşla kaydedilir ve sıradaki soru gelir.',
+      '"Uygun değil" için ne görüldüğünü, sorumluyu, takip tarihini ve seviyeyi yazın; kaydedince fotoğraf ekleyin.',
+      '"Ara ver" ile çıkın; kaydedilen cevaplar durur, "Sürdür" kaldığınız yerden açar.',
+      'Bütün sorular cevaplanınca "Denetimi bitir" deyin. Biten denetim değiştirilemez.',
+    ],
+    e: 'İki denetçi aynı denetimi ayrı telefonlarda cevaplayabilir. Aynı soruya ikisi de yazarsa ikinci kişi ilkini görür ve hangisinin kalacağını seçer.',
+    m: 'Kendi bölümünü denetlemek. Program denetlenen bölümün çalışanına cevap yazdırmaz.',
+  },
   soru: {
     a: 'İç denetimde sorulacak soruları listeler hâlinde tutar. Her listenin yayındaki tek sürümü vardır.',
     s: [

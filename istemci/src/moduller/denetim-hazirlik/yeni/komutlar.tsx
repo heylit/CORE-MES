@@ -46,7 +46,7 @@ const PROGRAM_GORUNUMLERI: readonly [GorunumKodu, string, string][] = [
   ['rehber', 'Denetim rehberi', 'Maddeler, bulgu türleri, örnekler'],
 ];
 const FIRMA_GORUNUMLERI: readonly [GorunumKodu, string, string, string][] = [
-  ['kys', 'Kalite yönetim sistemi', 'Yapı taşları, dokümanlar, süreçler, şemalar', 'layers'], ['icd', 'İç denetim', 'Yıllık plan, kontrol listeleri, saha turları', 'clip'], ['soru', 'Soru listeleri', 'İç denetimde sorulacak sorular', 'list'],
+  ['kys', 'Kalite yönetim sistemi', 'Yapı taşları, dokümanlar, süreçler, şemalar', 'layers'], ['icy', 'İç denetim', 'Planla, başlat, cevapla, bitir', 'clip'], ['icd', 'İç denetim, eski kayıt', 'Yıllık plan, kontrol listeleri, saha turları', 'clip'], ['soru', 'Soru listeleri', 'İç denetimde sorulacak sorular', 'list'],
   ['kalib', 'Kalibrasyon', 'Cihazlar ve kalibrasyon geri sayımı', 'ruler'], ['takvim', 'Takvim', 'Tüm denetimler ve son günler', 'cal'],
   ['perf', 'Performans', 'Tüm değerlendirmeler tek grafikte', 'chart'], ['profil', 'Ayarlar ve veriler', 'Firma, yedek, sıfırlama', 'user'],
 ];
@@ -99,7 +99,7 @@ export function DenetimKomutlari() {
         },
       });
       ekle({
-        anahtar: 'ic-denetim', baslik: 'İç denetim başlat', alt: 'Plandaki ya da seçtiğiniz süreç için', simge: 'clip', calistir: () => {
+        anahtar: 'ic-denetim', baslik: 'İç denetim başlat (eski kayıt)', alt: 'Plandaki ya da seçtiğiniz süreç için', simge: 'clip', calistir: () => {
           if (d.profil.ic.cur) d.degistir(null, (t) => { t.ic.cur = ''; });
           d.ekranDegistir((e) => { e.ic.tab = 'yurut'; });
           d.git('icd');

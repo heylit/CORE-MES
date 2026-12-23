@@ -5,7 +5,7 @@ import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { DurumKutusu, Rozet, SayfaBasligi, Sekmeler, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
 import { DenetimSaglayici, useDenetim } from './baglam.tsx';
 import { Cakismalar } from './Cakismalar.tsx';
-import { ACILIS_GORUNUMU, ALT_BASLIK, BOLUMLER, GORUNUMLER, gorunum, PROGRAM_SEKMELERI, yoldanGorunum, type Bolum, type ProgramSekmesi } from './gorunumler.ts';
+import { ACILIS_GORUNUMU, ALT_BASLIK, BOLUMLER, IC_DENETIM_SEKMELERI, GORUNUMLER, gorunum, PROGRAM_SEKMELERI, yoldanGorunum, type Bolum, type ProgramSekmesi } from './gorunumler.ts';
 import { PROGRAMLAR, PROGRAM_SIRASI } from './icerik/programlar.ts';
 import { DenetimKomutlari } from './komutlar.tsx';
 import { gecikmisSayisi } from './kurallar/bugun.ts';
@@ -120,6 +120,7 @@ function Kabuk() {
       <Cakismalar />
       <nav className="tc-dhy-gezinme" aria-label="Denetim bölümleri">
         <Sekmeler etiket="Bölümler" sekmeler={bolumSekmeleri} secili={g.bolum} sec={bolumSec} />
+        {g.bolum === 'icd' && <Sekmeler etiket="İç denetim bölümleri" sekmeler={IC_DENETIM_SEKMELERI} secili={g.kod} sec={(k) => { d.git(k); }} />}
         {g.bolum === 'denetim' && (
           <>
             <Sekmeler etiket="Program" sekmeler={programSekmeleri} secili={d.program} sec={d.programSec} />

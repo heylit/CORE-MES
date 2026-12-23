@@ -96,6 +96,32 @@ describe('Soru listeleri', () => {
     expect(s.gidenler[1]?.govde).toEqual({ surum: 9, sorular: [{ metin: 'Birleşik soru', maddeler: [] }] });
   });
 
+  it('silinen soru gider, ötekiler kalır', async () => {
+    const s = sunucu([{ ...YAYINDA, taslak: { no: 2, soruSayisi: 3, yayim: null }, taslakSorular: ['A', 'B', 'C'].map((metin) => ({ metin, maddeler: [] })) }]);
+    await listeyiAc();
+    bas('Taslağı düzenle');
+    fireEvent.click(screen.getAllByRole('button', { name: /sil$/i })[1]!);
+    bas('Taslağı kaydet');
+    await waitFor(() => { expect(s.gidenler).toHaveLength(1); });
+    expect((s.gidenler[0]?.govde as { sorular: Soru[] }).sorular.map((x) => x.metin)).toEqual(['A', 'C']);
+  });
+
+  it('listeyi düzenle: kapanmış bölüm seçili kalır, kullanım kapatılır; çakışınca yenilenen sürümle gönderilir', async () => {
+    const s = sunucu([{ ...YAYINDA, departman: { no: 9, ad: 'Kapanmış departman' } }]);
+    await listeyiAc();
+    bas('Listeyi düzenle');
+    expect(screen.getByLabelText<HTMLSelectElement>(/Bölüm/).value).toBe('9');
+    fireEvent.click(screen.getByLabelText('Yeni denetimlerde kullanılsın'));
+    s.disaridan((l) => ({ ...l, surum: 9 }));
+    bas('Kaydet');
+    fireEvent.click(await screen.findByRole('button', { name: /yenile/i }));
+    await waitFor(() => { expect(screen.queryByRole('button', { name: /yenile/i })).toBeNull(); });
+    fireEvent.click(screen.getByLabelText('Yeni denetimlerde kullanılsın'));
+    bas('Kaydet');
+    await waitFor(() => { expect(s.gidenler).toHaveLength(2); });
+    expect(s.gidenler[1]).toEqual({ yol: '/7/duzenle', govde: { ad: 'Örnek liste', departmanNo: 9, aktif: false, surum: 9 } });
+  });
+
   it('kaydedilmemiş taslak kapatılırken sorulur', async () => {
     sunucu();
     await listeyiAc();
