@@ -13,8 +13,8 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { adimKalanIhtiyaci, baslatmaEksikleri, havuzAkisi, havuzGeriPayi, havuzPayi, tasinanMahsubu } from './kurallar.ts';
-import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, istasyonKonumuBul, uretimGirdiUyarisi, uretimSayimiYansit } from './servis.ts';
+import { adimKalanIhtiyaci, baslatmaEksikleri, havuzAkisi, havuzGeriPayi, havuzPayi, istasyondanBeklenen, tasinanMahsubu } from './kurallar.ts';
+import { adimStatusuCozucusuKaydet, elleVerilenleriOku, hurdaSayimiYansit, istasyonKonumuBul, uretimGirdiUyarisi, uretimSayimiYansit } from './servis.ts';
 import { isEmriMalzemeHazirliklari } from './disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
@@ -604,7 +604,7 @@ describe('stok: adım başı depo isteğinin miktarı (gerçek PostgreSQL)', () 
       assert.equal((await hazirlik(e, a.id)).hazir, true);
       assert.equal((await iste(e, hm, a.id)).durum, 400, '54 istasyonda, 50 emirde: istek gerekmez');
       await say(op10, a.id, 60);
-      assert.deepEqual(await isMalzemesi(e, a.id), { gereken: '104', istasyonda: '0', emreVerilen: '44', eksik: false }, 'istasyondaki bitti, elle verilenden 6 sayıldı: kalanı 44 (sayım satırı doğrudan yazıldı, kalan adet değişmez)');
+      assert.deepEqual(await isMalzemesi(e, a.id), { gereken: '44', istasyonda: '0', emreVerilen: '44', eksik: false }, 'istasyondaki bitti, elle verilenden 6 sayıldı: kalan iş 44, kalanı 44');
       assert.equal((await hazirlik(e, a.id)).hazir, true);
       await say(op10, a.id, 44);
       await say(op20, a.id, 104);
@@ -703,11 +703,14 @@ describe('stok: adım başı depo isteğinin miktarı (gerçek PostgreSQL)', () 
       for (const m of [x.hm, ek10, ek20]) { await malKabul(m, '10'); await elleVer(x.e, m, '10'); }
       await x.say(x.op10, x.a.id, 7);
       await x.hurdaSay(x.op10, 2);
-      assert.deepEqual([(await isMalzemesi(x.e, x.a.id, x.hm))?.emreVerilen, (await isMalzemesi(x.e, x.a.id, ek10))?.emreVerilen], ['1', '3'], '9 parça hammaddeden, 7 sağlam öteki girdiden');
+      // Ekran yalnız kalan işin payını yazar; elle verilenin tamamının kalanı kuraldan okunur.
+      const elleKalan = (m: number) => o().vt.tx(async (db) => 10_000n - istasyondanBeklenen(10_000n, (await elleVerilenleriOku(db, [x.e])).girdi(x.e, m)));
+      assert.equal((await isMalzemesi(x.e, x.a.id, ek10))?.emreVerilen, '1', 'kalan iş 1 parça');
+      assert.deepEqual([await elleKalan(x.hm), await elleKalan(ek10)], [1000n, 3000n], '9 parça hammaddeden, 7 sağlam öteki girdiden');
       await x.op10Bitir();
       await x.say(x.op20, x.b.id, 5);
       await x.hurdaSay(x.op20, 2);
-      assert.equal((await isMalzemesi(x.e, x.b.id, ek20))?.emreVerilen, '5', 'sonraki adımın hurdası girdisini tüketmez');
+      assert.equal(await elleKalan(ek20), 5000n, 'sonraki adımın hurdası girdisini tüketmez');
     });
   });
 });

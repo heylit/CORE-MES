@@ -313,10 +313,12 @@ export function kartSayimlariGetir(db: Db, emirId: number, kartIdleri: readonly 
 
 // hatali: adımda girilmiş bütün hatalı parça kaydı; hataliEmirde: bunlardan kol açmadan emrin kendisinde kalanı (1188). Kola ayrılan adet
 // adıma girenden düşer (adimaGiren), tüketime yalnız emirde kalan girer. kalitede: kararı verilmemiş hatalı (4694).
-export interface AdimSayaci { isEmriId: number; saglam: number; hurda: number; kararBekliyor: number; red: number; hatali: number; hataliEmirde: number; kalitede: number }
+// hataliRed: red kararlı hatalı; red stok hareketi yazmaz, malzemesi istasyonun stoğunda görünmeye devam eder (4772).
+export interface AdimSayaci { isEmriId: number; saglam: number; hurda: number; kararBekliyor: number; red: number; hatali: number; hataliEmirde: number; kalitede: number; hataliRed: number }
 
 // 1188: hatalı kaydının adım başına toplamı; adimSayaclariGetir ve adimDurumlariGetir aynı tanımı kullanır.
-const HATALI_TOPLAMI = `SELECT sum(adet) AS hatali, sum(adet) FILTER (WHERE hedef_emir_id = uretim_emri_id) AS emirde, sum(adet) FILTER (WHERE karar IS NULL) AS kalitede
+const HATALI_TOPLAMI = `SELECT sum(adet) AS hatali, sum(adet) FILTER (WHERE hedef_emir_id = uretim_emri_id) AS emirde, sum(adet) FILTER (WHERE karar IS NULL) AS kalitede,
+    sum(adet) FILTER (WHERE karar = 'red') AS red
   FROM uretim_emirleri_hatali_kaydi WHERE is_emri_id = i.id AND iptal_zamani IS NULL`;
 
 // Adım başına net sayaç (düzeltme dahil); sayımı ve hatalı kaydı olmayan adım satır vermez.
@@ -326,7 +328,8 @@ export function adimSayaclariGetir(db: Db, isEmriIdleri: readonly number[]): Pro
     `SELECT i.id AS "isEmriId",
             COALESCE(s.saglam, 0)::int AS saglam, COALESCE(s.hurda, 0)::int AS hurda,
             COALESCE(s.kb, 0)::int AS "kararBekliyor", COALESCE(s.red, 0)::int AS red,
-            COALESCE(h.hatali, 0)::int AS hatali, COALESCE(h.emirde, 0)::int AS "hataliEmirde", COALESCE(h.kalitede, 0)::int AS kalitede
+            COALESCE(h.hatali, 0)::int AS hatali, COALESCE(h.emirde, 0)::int AS "hataliEmirde", COALESCE(h.kalitede, 0)::int AS kalitede,
+            COALESCE(h.red, 0)::int AS "hataliRed"
        FROM unnest($1::int[]) AS i(id)
        LEFT JOIN LATERAL (
          SELECT count(*) AS n, sum(adet) FILTER (WHERE tur = 'saglam') AS saglam, sum(adet) FILTER (WHERE tur = 'hurda') AS hurda,

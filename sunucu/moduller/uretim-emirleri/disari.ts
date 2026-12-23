@@ -725,6 +725,7 @@ export type { EmirDilimiSatiri } from './is-emri-servis.ts';
 // Plan (UE4, UE5, P6): planlanacak iş emirleri; kaynak, plan bilgisi, plana alma ve iptal komutları.
 export const planlanacakIsEmirleri = isEmri.planlanacakIsEmirleri;
 export const bitmisAdimHedefleri = isEmri.bitmisAdimHedefleri;
+export const acikAdimKalanlari = isEmri.acikAdimKalanlari;
 // Önceki çözücüyü döner (test geri yükler).
 export const operasyonKoduCozucusu = isEmri.operasyonKoduCozucusuKaydet;
 export const planlananKaynakCozucusu = isEmri.planlananKaynakCozucusuKaydet;

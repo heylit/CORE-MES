@@ -1265,13 +1265,10 @@ export function birikimliMiktar(adetBinde: bigint, onceki: bigint, birimMiktar: 
   const o = oranliAdet(onceki > 0n ? onceki : 0n, oran);
   return adetMiktari(oranliAdet((onceki > 0n ? onceki : 0n) + adetBinde, oran) - o, birimMiktar, bolen, o);
 }
-// 1555 a: iş malzemeleri listesinde adımın kalan adedi. Çok katmanlı emirde alt düğümün adımı alt parça işler: gereken parça emir adedi x
-// kök başına adettir (düğümün birim çarpanı, dört ondalık; tam parçaya yukarı). Sayılan adım adedi de alt parçadır. Düğümsüz adımda çarpan 1.
-export function kalanAdimAdedi(emirAdedi: number, birimCarpani: string | null, sayilan: number): bigint {
-  const carpan = birimCarpani === null ? 10000n : onBindeOku(birimCarpani);
-  const gereken = (BigInt(emirAdedi) * carpan + 9999n) / 10000n;
-  const kalan = gereken - BigInt(sayilan);
-  return kalan > 0n ? kalan : 0n;
+// İş malzemesi istenemez: kalan iş yok ya da karşılanmış. Hurdaya giden parça kalandan düşer (4772); yerine malzeme genel istekle istenir.
+export function isMalzemesiYeterli(kalanAdet: number, emreVerilen: boolean): string {
+  const neden = kalanAdet === 0 ? 'Bu adımda işlenecek parça kalmadı.' : emreVerilen ? 'Kalan işin malzemesi emre verilmiş ya da istasyonda; istek gerekmez.' : 'Kalan iş için istasyonda yeterli var.';
+  return `${neden} Hurda yerine malzeme gerekiyorsa Malzeme iste'den ayrıca isteyin.`;
 }
 function onBindeOku(birimMiktar: string): bigint {
   const p = DORT_ONDALIK.exec(birimMiktar.trim());
