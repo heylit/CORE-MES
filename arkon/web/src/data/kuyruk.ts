@@ -29,7 +29,9 @@ export const kararKuyrukta = (kuyruk: readonly KararliOge[], kimlik: string, kar
 // Kuyrukta bekleyen karar ekranda belgeyle birlikte görünür; kaydı olan karar değişmez.
 export function bekleyenKararla<T>(belge: T, kuyruk: readonly KararliOge[], kimlik: string): T {
   const oge = kuyruk.filter((x) => x.op === 'put' && x.store === 'results' && x.id === kimlik && x.karar !== undefined).at(-1);
-  if (oge === undefined || (belge as { lotKarari?: { kayit?: unknown } } | undefined)?.lotKarari?.kayit) return belge;
+  const kayit = (belge as { lotKarari?: { kayit?: { no?: unknown } } } | undefined)?.lotKarari?.kayit;
+  // Reddedilen lotun yeniden kararı (4816) o ret kaydının numarasını taşır; ret ekranda durursa kişi aynı kararı ikinci kez verir.
+  if (oge === undefined || (kayit && (oge.karar as { yeniden?: unknown }).yeniden !== kayit.no)) return belge;
   return { ...(belge ?? { id: kimlik }), lotKarari: oge.karar } as T;
 }
 

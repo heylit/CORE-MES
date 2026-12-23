@@ -2334,7 +2334,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   ) : null;
   const kaliteSayimi: KaliteSayimi = {
     iyi: o.good, kalan: sayilmamisAdet(o, hedefteHatali), hatali: hataliSayisi === undefined ? o.scrap : hataliSayisi,
-    hataliAdi: hataliTmi ? 'Hatalı' : 'Hurda', ayrilan: (hataliSayisi ?? 0) + o.scrap, kapali: iyiKapaliNedeni,
+    hataliAdi: hataliTmi ? 'Hatalı' : 'Hurda', ayrilan: (hataliSayisi ?? 0) + o.scrap, ayrilanYolda: gonderilenHatali > 0, kapali: iyiKapaliNedeni,
     yaz: !eylemVar('toplu') ? null : (adet, kimlik) => topluKaydet({ saglam: adet, hurda: 0, neden: null, ...(kimlik === undefined ? {} : { kimlik }) }),
     hataliAyir: !eylemVar('hatali') || kapali || hataliGidiyor ? null : addScrap,
     duzelt: !eylemVar('sayim-duzelt') || iyiKapali || o.good === 0 ? null : () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); },

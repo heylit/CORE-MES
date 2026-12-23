@@ -45,7 +45,7 @@ import { iadeKararMetni, iadeKararOzeti, iadeKarariDurumu } from './iade-karari-
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar } from './kurallar.ts';
 import type { DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
-import { AQL_DURDURULDU, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotNumunesi, lotSikiligi, muayenePlani, numuneBasamaklari, musteriAqlAyarlari, siradakiLotNo, varsayilanAqlAyari } from './kurallar.ts';
+import { AQL_DURDURULDU, AQL_SIKI, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotNumunesi, lotSikiligi, muayenePlani, numuneBasamaklari, musteriAqlAyarlari, siradakiLotNo, varsayilanAqlAyari } from './kurallar.ts';
 import type { AqlSiddeti, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani, NumuneBasamagi } from './kurallar.ts';
 import {
   EMIR_KOLEKSIYONU, EMIR_TIPI, PARCA_KOLEKSIYONU, satinAlmaKaynagi, PARCA_TURLERI, emirBaglari, emirKaynakSirasi, emirKimligi, eskiEmirNo, eskiEmirTipi, parcaKartiMalzemeNo, parcaKartiNo, sayiMetni,
@@ -1089,6 +1089,7 @@ export async function etkinAqlKurallari(
 export type MuayenePlaniSonucu = { plan: MuayenePlani } | { durduruldu: true } | { gecersiz: true };
 export async function muayenePlaniOner(db: Db, g: {
   parcaNo: string; N: number; ayar: MuayeneAqlAyari | null; op?: { malzemeNo: number; opNo: number }; uretimEmriId?: number; aqlKurali?: MuayeneAqlAyari | null;
+  yenidenSunum?: true;
 }): Promise<MuayenePlaniSonucu> {
   const kural = g.ayar !== null ? null
     : g.aqlKurali !== undefined ? g.aqlKurali
@@ -1096,7 +1097,9 @@ export async function muayenePlaniOner(db: Db, g: {
         : (await etkinAqlKurallari(db, [{ anahtar: '', ...g.op, uretimEmriId: g.uretimEmriId ?? null }])).get('')?.ayar ?? null;
   const ayar = g.ayar ?? kural ?? varsayilanAqlAyari(await sorgular.kayitGovdesi(db, 'settings', 'genel'));
   const lotlar = (await sorgular.koleksiyonKayitlari(db, LOT_KOLEKSIYONU)).map((l) => l.govde);
-  const siddet = lotSikiligi(lotlar, lotAnahtari(g.parcaNo, ''));
+  const sikilik = lotSikiligi(lotlar, lotAnahtari(g.parcaNo, ''));
+  // Durdurma yeni lotu keser; muayeneyi durduran lotun ayıklanan kalanı en sıkı planla karara girer, yoksa o parçanın çıkışı kalmaz (4816).
+  const siddet = sikilik === AQL_DURDURULDU && g.yenidenSunum === true ? AQL_SIKI : sikilik;
   if (siddet === AQL_DURDURULDU) return { durduruldu: true };
   const plan = muayenePlani(g.N, ayar, siddet as AqlSiddeti);
   return plan === null ? { gecersiz: true } : { plan };
@@ -1127,14 +1130,16 @@ export async function numuneAdetleri(
 // 564 6 a: istasyonun lot kararı lot kabul kaydı olur. Plan sunucuda yeniden hesaplanır, karar planla bulunandan çıkar (istemcinin
 // kararı sayılmaz). Aynı kaynak anahtarı ikinci kaydı açmaz, var olan döner. Kayıt genel yazmanın kurallarından geçer; muayeneci
 // yazan kişidir. Stoktaki parçanın serbest ya da red olması stoğun işidir (çağıran aynı işlemde yapar). Yetkiyi çağıranın ucu denetler.
+// kilitliN: lot büyüklüğü yazma kilidinden sonra okunur (yeniden sunulan lotun kalanı o anda değişebilir); verilirse `N`'nin yerine geçer.
 export async function lotKarariYaz(
-  db: Db, kullanici: Kullanici, istek: LotKarariIstegi,
+  db: Db, kullanici: Kullanici, g: LotKarariIstegi, kilitliN?: () => Promise<number>,
 ): Promise<{ kimlik: string; no: string; karar: 'Kabul' | 'Ret'; plan: MuayenePlani; yeni: boolean }> {
+  await sorgular.yazmaKilidi(db);
+  const istek = kilitliN === undefined ? g : { ...g, N: await kilitliN() };
   const ret = lotIstegiReddi(istek);
   if (ret !== null) throw dogrulama(ILETILER[ret]);
   const kimlik = lotKimligi(istek.kaynak, istek.kaynakAnahtari);
-  await sorgular.yazmaKilidi(db);
-  const sonuc = await muayenePlaniOner(db, { parcaNo: istek.parcaNo, N: istek.N, ayar: istek.ayar, uretimEmriId: istek.uretimEmriId, ...(istek.op === undefined ? {} : { op: istek.op }) });
+  const sonuc = await muayenePlaniOner(db, { parcaNo: istek.parcaNo, N: istek.N, ayar: istek.ayar, uretimEmriId: istek.uretimEmriId, ...(istek.op === undefined ? {} : { op: istek.op }), ...(istek.yenidenSunum ? { yenidenSunum: true } : {}) });
   if ('durduruldu' in sonuc) throw cakisma(ILETILER.lotDurduruldu);
   if ('gecersiz' in sonuc) throw dogrulama(ILETILER.lotBuyuklugu);
   const onceki = await sorgular.kayitGovdesi(db, LOT_KOLEKSIYONU, kimlik);

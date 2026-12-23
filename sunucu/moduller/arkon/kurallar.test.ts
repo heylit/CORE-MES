@@ -11,7 +11,7 @@ import {
   cagriBildirimi, cagriIletisi, cagriIletisiMi, olcumAletKimligi, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, YOKLAMA_DENETIM_SURESI_MS, donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
 } from './kurallar.ts';
 import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala, gelenIsaretiAt, hazirIsaretKaynagi, paketKayitIletisi, hazirVeriyiBol, hazirVeriyiDoldur } from './kurallar.ts';
-import { adimEmirDurumu, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
+import { adimEmirDurumu, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, yenidenSunumNotu, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
 import type { KatilimDurumu, TmiPlanDurumu } from './kurallar.ts';
 import { iptalKapanisi, iptalKapanisiniKoru } from './kurallar.ts';
 import { gondermeEksikleri } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
@@ -292,6 +292,25 @@ test('564 6 a, 600 a: kalite istasyonu lot kararı; Red ölçü ve gerekçe iste
   assert.deepEqual(lotKarariKoru({ meas: {} }, kayitli), { meas: {}, lotKarari: kayitli.lotKarari }, 'kayıtlı karar istemciden ezilmez');
   assert.deepEqual(lotKarariKoru({ meas: {} }, { lotKarari: 1 }), { meas: {} });
   assert.deepEqual(lotKarariDamgala(lk({}), 'K', { no: 'LOT-1', karar: 'Kabul' }), kayitli);
+  // 4816: yalnız ret, yalnız kişinin gördüğü ret kaydı yeniden karara açılır; önceki kararlar sunucuda birikir.
+  const ret = { lotKarari: { ...lk({ karar: 'ret', bulunan: { Majör: 3 }, not: 'çapak' }).lotKarari, by: 'K', kayit: { no: 'LOT-2', karar: 'Ret' as const, redde: '10', adet: 10 } }, oncekiLotKararlari: [kayitli.lotKarari] };
+  const y = (ek: Record<string, unknown> = {}) => lk({ at: 9, yeniden: 'LOT-2', N: 8, ...ek });
+  assert.deepEqual(lotKarariGirdisi(y(), ret), { istenen: 'Kabul', bulunan: { Kritik: 0, Majör: 0, Minör: null }, not: null, anahtar: '9', yeniden: { onceki: 'LOT-2', oncekiAdet: 10, N: 8 } });
+  assert.equal(lotKarariGirdisi(y({ yeniden: 'LOT-1' }), ret), 'lotKarariVar', 'araya başka karar girmiş');
+  assert.equal(lotKarariGirdisi(y({ yeniden: undefined }), ret), 'lotKarariVar');
+  assert.equal(lotKarariGirdisi(y({ yeniden: true }), ret), 'lotKarariVar');
+  assert.equal(lotKarariGirdisi(y({ yeniden: 'LOT-1' }), kayitli), 'lotKarariVar', 'kabul yeniden karara açılmaz');
+  assert.equal(lotKarariGirdisi(y(), undefined), 'lotKarariGecersiz', 'ret olmadan yeniden sunum yok');
+  for (const N of [undefined, 1, 7.5, '8']) assert.equal(lotKarariGirdisi(y({ N }), ret), 'lotKarariGecersiz', String(N));
+  assert.equal(lotKarariGirdisi(y({ karar: 'ret', bulunan: { Majör: 1 } }), ret), 'lotKarariGecersiz', 'gerekçesiz ret');
+  assert.equal(lotKarariGirdisi({ ...ret, lotKarari: { ...ret.lotKarari, by: 'Başkası' } }, ret), null, 'kaydı olan kararın yeniden yazılması');
+  assert.deepEqual(lotKarariKoru({ meas: {}, oncekiLotKararlari: [] }, ret), { meas: {}, ...ret }, 'önceki kararlar istemciden silinmez');
+  assert.deepEqual(lotKarariKoru({ meas: {}, oncekiLotKararlari: [{ karar: 'kabul' }] }, undefined), { meas: {} }, 'uydurulmaz');
+  assert.deepEqual(lotKarariDamgala({ ...y(), oncekiLotKararlari: [] }, 'M', { no: 'LOT-3', karar: 'Kabul', serbest: '8' }, ret),
+    { lotKarari: { ...y().lotKarari, by: 'M', kayit: { no: 'LOT-3', karar: 'Kabul', serbest: '8' } }, oncekiLotKararlari: [kayitli.lotKarari, ret.lotKarari] });
+  assert.equal(yenidenSunumNotu(null, { onceki: 'LOT-2', oncekiAdet: 10, N: 8 }), 'Yeniden sunulan lot; önceki karar LOT-2 (Ret).');
+  assert.equal(yenidenSunumNotu('temiz', { onceki: 'LOT-2', oncekiAdet: 10, N: 10 }), 'temiz Yeniden sunulan lot; önceki karar LOT-2 (Ret). Retten sonra kusurlu parça ayrılmadı.');
+  assert.equal(yenidenSunumNotu(null, { onceki: 'LOT-2', oncekiAdet: null, N: 10 }), 'Yeniden sunulan lot; önceki karar LOT-2 (Ret).', 'eski kayıtta adet bilinmiyor');
   assert.deepEqual(lotPaketi({ target: 40, partNo: 'P', part: 'Parça', machine: 'KAL' }), { N: 40, parcaNo: 'P', parcaAdi: 'Parça', istasyonKodu: 'KAL', op: null });
   assert.deepEqual(lotPaketi({ target: 40, partNo: 'P', machine: 'KAL' }), { N: 40, parcaNo: 'P', parcaAdi: null, istasyonKodu: 'KAL', op: null });
   // 4367: opun AQL kuralı paketin malzemesi ve adımın OP numarasıyla okunur; biri eksikse op yok (genel ayar).

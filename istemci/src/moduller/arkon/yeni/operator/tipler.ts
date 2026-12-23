@@ -75,5 +75,7 @@ export type KaliteNumunesi = SampleRequest & { kaliteIstasyonu?: string };
 export type LotSinifi = 'Kritik' | 'Majör' | 'Minör';
 export interface LotKarari {
   karar: 'kabul' | 'ret'; bulunan: Record<LotSinifi, number | null>; not?: string | null; at: number; by?: string;
-  kayit?: { no: string; karar: 'Kabul' | 'Ret'; redde?: string };
+  kayit?: { no: string; karar: 'Kabul' | 'Ret'; redde?: string; adet?: number; serbest?: string; uyari?: string };
+  // 4816: reddedilen lotun yeniden kararı: kişinin gördüğü ret kaydı ve baktığı lot adedi (sunucu ikisini de denetler).
+  yeniden?: string; N?: number;
 }
