@@ -29,9 +29,10 @@ function CevrimDolgusu({ is, gecen, gec }: { is: Is; gecen: number; gec: boolean
   return <span className="tc-sp-cevrim" aria-hidden="true"><i ref={ayarla} data-gec={gec || undefined} /></span>;
 }
 
+// bildirimYeri: yüzen bildirimin yeri (4749); panelin alt kenarı, büyük sayının altı. Çubuk ve yüzde örtülür, düğme örtülmez.
 // ust: kartın sağ üst köşesinde etiketle aynı satırda kısa bilgi (4637 vardiya hedefi); kartı uzatmaz.
-export function SayiPaneli({ is, etiket, birim, duzelt, cevrim, hatali, ust = null }: {
-  is: Is; etiket: string; birim: string; duzelt: (() => void) | null; cevrim: CevrimOlcer; hatali?: number | null; ust?: ReactNode;
+export function SayiPaneli({ is, etiket, birim, duzelt, cevrim, hatali, ust = null, bildirimYeri }: {
+  is: Is; etiket: string; birim: string; duzelt: (() => void) | null; cevrim: CevrimOlcer; hatali?: number | null; ust?: ReactNode; bildirimYeri?: (el: HTMLElement | null) => void;
 }) {
   const yan = hatali === undefined ? { etiket: 'Hurda', adet: is.scrap as number | null } : { etiket: 'Hatalı', adet: hatali };
   const { iyi, hurda, hedef, kalan } = sayacGosterimi({ ...is, scrap: yan.adet ?? 0 });
@@ -67,6 +68,7 @@ export function SayiPaneli({ is, etiket, birim, duzelt, cevrim, hatali, ust = nu
         {/* Sayı okunmadıysa "—" (sıfır uydurulmaz); telefonda nötr renkte, nedeni ipucunda (4294 Arayüz b1). */}
         <span className="tc-sp-yan" data-bos={yan.adet === null ? '' : undefined} title={yan.adet === null ? `${yan.etiket} sayısı okunamadı` : undefined}>{yan.etiket}<b>{yan.adet === null ? '—' : sayi(yan.adet)}</b></span>
       </span>
+      {bildirimYeri ? <div className="tc-ay1-yuzen-yuva" ref={bildirimYeri} /> : null}
     </div>
   );
 }

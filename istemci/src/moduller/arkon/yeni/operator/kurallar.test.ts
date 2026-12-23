@@ -10,7 +10,7 @@ import {
   mobilGorunumler, telefonSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
-import { bildirimAdedi, gecerliIletiler, rozetYazisi, vardiyaHedefi, vardiyaHedefiMetni, yuzenBildirimVarMi, yuzenKimligi, yuzenler, yuzenSureliMi } from './kurallar.ts';
+import { bildirimAdedi, gecerliIletiler, rozetYazisi, tekilIletiler, vardiyaHedefi, vardiyaHedefiMetni, yuzenBildirimVarMi, yuzenKimligi, yuzenler, yuzenSureliMi } from './kurallar.ts';
 
 // Operatör ekranının yeni yazılan saf hesapları. Değerler uydurmadır.
 
@@ -455,6 +455,16 @@ describe('yüzen bildirimler (4696)', () => {
   it('engel ve uyarı açılır; bilgi yalnız sayıda ve listede kalır, açılması istenen bilgi açılır', () => {
     const l = [{ anahtar: 'engel', ton: 'durdu' }, { anahtar: 'uyari', ton: 'ayar' }, { anahtar: 'numune', ton: 'sirada' }, { anahtar: 'smartes', ton: 'sirada', acilir: true }];
     expect(adlar(yuzenler(l, g))).toEqual(['engel', 'uyari', 'smartes']);
+  });
+  it('son işlemin sonucu eski hatanın arkasında kalmaz; bilgi reddi, uyarı engeli örtmez; kümelerin kendi sırası korunur (4749)', () => {
+    const kapat = () => undefined;
+    const l = [{ anahtar: 'u1', ton: 'ayar' }, { anahtar: 'e1', ton: 'durdu' }, { anahtar: 'bilgi', ton: 'sirada', kapat }, { anahtar: 'yeni', ton: 'calisiyor', kapat }, { anahtar: 'u2', ton: 'durakli' }, { anahtar: 'eski', ton: 'durdu', kapat }, { anahtar: 'e2', ton: 'durdu' }];
+    expect(adlar(yuzenler(l, g))).toEqual(['yeni', 'eski', 'bilgi', 'e1', 'e2', 'u1', 'u2']);
+  });
+  it('aynı ret tek bildirimde toplanır; ayrı ret, eylemli hata ve hata olmayan ileti ayrı kalır (4749)', () => {
+    const k = (no: number, ton: string, mesaj: string, eylem?: object) => ({ no, ton, mesaj, ...(eylem ? { eylem } : {}) });
+    const l = [k(6, 'hata', 'ORN ret'), k(5, 'hata', 'ORN ret', { etiket: 'Yeniden dene' }), k(4, 'bilgi', 'ORN ret'), k(3, 'hata', 'ORN başka ret'), k(2, 'bilgi', 'ORN ret'), k(1, 'hata', 'ORN ret')];
+    expect(tekilIletiler(l).map((x) => x.nolar)).toEqual([[6, 1], [5], [4], [3], [2]]);
   });
   it('işlem iletisi açılır; Geri al tuş sütununda yazıyorsa aynı ileti ayrıca açılmaz', () => {
     const l = [geriAl('ileti:1'), { anahtar: 'ileti:2', ton: 'sirada', kapat: () => undefined }];

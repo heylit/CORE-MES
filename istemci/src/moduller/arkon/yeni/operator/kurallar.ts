@@ -889,9 +889,13 @@ interface YuzenAday { anahtar: string; ton: string; eylem?: { etiket: string }; 
 // Kimlikte metin yoktur: içindeki sayı değişen uyarı (bekleyen işlem, kalan süre) kapatıldıktan sonra yeniden açılmaz; tonu ağırlaşınca açılır.
 export const yuzenKimligi = (is: string, u: YuzenAday): string => `${is}|${u.anahtar}|${u.ton}`;
 const GERI_AL = 'Geri al';
+// Tek kart görünür (4749): işlemin sonucu (tamam, uyarı, ret; en yenisi önde gelir) eski hatanın arkasında kalmaz; reddin yanında gelen
+// bilgi onu örtmez. Süresi olan iletiler, kapatılana kadar duran engelden, engel de uyarıdan öncedir.
 // Bilgi (numune sırası gibi) yalnız sayıda ve listededir. geriAlTusta: Geri al tuş sütununda yazıyorsa aynı ileti ayrıca açılmaz.
 export function yuzenler<T extends YuzenAday>(liste: readonly T[], g: { is: string; kapatilan: ReadonlySet<string>; geriAlTusta: boolean }): T[] {
-  return liste.filter((u) => (u.kapat ? !(g.geriAlTusta && u.eylem?.etiket === GERI_AL) : u.ton !== 'sirada' || u.acilir === true) && !g.kapatilan.has(yuzenKimligi(g.is, u)));
+  const acik = liste.filter((u) => (u.kapat ? !(g.geriAlTusta && u.eylem?.etiket === GERI_AL) : u.ton !== 'sirada' || u.acilir === true) && !g.kapatilan.has(yuzenKimligi(g.is, u)));
+  const oncelik = (u: T): number => (u.kapat && u.ton !== 'sirada' ? 0 : u.kapat ? 1 : u.ton === 'durdu' ? 2 : 3);
+  return acik.toSorted((a, b) => oncelik(a) - oncelik(b));
 }
 // Süresi pencerede sayılan bildirim: engel kapatılana kadar durur, işlem iletisinin süresi kendi kaydındadır.
 export const yuzenSureliMi = (u: YuzenAday): boolean => !u.kapat && u.ton !== 'durdu';
@@ -899,6 +903,15 @@ export const yuzenSureliMi = (u: YuzenAday): boolean => !u.kapat && u.ton !== 'd
 export function gecerliIletiler<T extends YuzenAday>(iletiler: readonly T[]): T[] {
   const son = iletiler.findIndex((u) => u.eylem?.etiket === GERI_AL);
   return iletiler.filter((u, i) => u.eylem?.etiket !== GERI_AL || i === son);
+}
+// Aynı ret art arda gelince (aynı düğmeye yeniden basmak, satır satır red) tek bildirimdir; kapatınca hepsi kapanır. Liste en yenisi öndedir.
+export function tekilIletiler<T extends { no: number; ton: string; mesaj: string; eylem?: unknown }>(kayitlar: readonly T[]): { kayit: T; nolar: number[] }[] {
+  const gruplar: { kayit: T; nolar: number[] }[] = [];
+  for (const k of kayitlar) {
+    const g = k.ton === 'hata' && !k.eylem ? gruplar.find((x) => x.kayit.ton === 'hata' && !x.kayit.eylem && x.kayit.mesaj === k.mesaj) : undefined;
+    if (g) g.nolar.push(k.no); else gruplar.push({ kayit: k, nolar: [k.no] });
+  }
+  return gruplar;
 }
 // Rıhtımdaki sayı: genişte "Geri al" tuş sütunundadır, listede durur ama sayılmaz; yoksa sayı her basışta yanıp söner.
 export const bildirimAdedi = (liste: readonly YuzenAday[]): number => liste.filter((u) => u.eylem?.etiket !== GERI_AL).length;

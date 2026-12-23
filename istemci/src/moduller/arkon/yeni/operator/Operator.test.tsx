@@ -1914,7 +1914,11 @@ describe('A1 Üretim Terminali uyarılar bildirimlerde (4152, 4696)', () => {
     const arti = await screen.findByRole('button', { name: /İyi \+1/ }, { timeout: 10000 });
     await waitFor(() => { expect((arti as HTMLButtonElement).disabled).toBe(false); }, { timeout: 10000 });
     fireEvent.click(arti);
-    await waitFor(() => { expect(yuzenBildirimler()).toContain('1 işlem reddedildi'); }, { timeout: 15000 });
+    // Tek kart (4749): önce redin kendi nedeni; kapatılınca bekleyen kaydın bildirimi.
+    await waitFor(() => { expect(yuzenBildirimler()).toEqual([expect.stringContaining('ORN hedef aşılıyor.')]); }, { timeout: 15000 });
+    await waitFor(() => { expect(screen.getByRole('button', { name: /bildirim daha$/ }).getAttribute('data-durum')).toBe('durdu'); }, { timeout: 15000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Bildirimi kapat' }));
+    await waitFor(() => { expect(yuzenBildirimler()).toEqual(['1 işlem reddedildi']); }, { timeout: 15000 });
     expect(rihtimBildirim().querySelector('em')?.getAttribute('data-durum')).toBe('durdu');
     expect(document.querySelector('.tc-ay1-sahne .tc-bk-cip')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '1 işlem reddedildi' }));
