@@ -294,6 +294,31 @@ export function bagliTalepReddi(komut: DurumKomutu, talepNolari: readonly string
   return `${BAGLI_ACIK_TALEP}: ${talepNolari.slice(0, GOSTERILEN_EMIR).join(', ')}${fazla}.`;
 }
 
+// SIP-78 (4929): ürünü depodan çıkmış sipariş iptal edilmez; iptal giden parçanın faturasını ve teslim kaydını siparişten koparır. Kalan,
+// siparişi gerekçeyle kapatarak bırakılır. Ürünü açık sevk işindeyken de iptal beklenir: araç iptal edilmiş siparişin malını götürmesin.
+export type SevkEngeli = 'sevk' | 'sevk-isi';
+export const SEVK_EDILMIS_IPTAL = 'Siparişin ürünü sevk edildi; iptal edilemez. Kalanı bırakmak için siparişi gerekçe yazarak tamamlandı olarak kapatın';
+export const SEVK_ISINDE_IPTAL = 'Siparişin ürünü sevk işinde; önce Sevkiyat ekranında işi iptal edin';
+export function sevkEngeli(sevkler: readonly { durum: string; iptal: boolean }[]): SevkEngeli | null {
+  const acik = sevkler.filter((s) => !s.iptal);
+  if (acik.some((s) => s.durum === 'yolda' || s.durum === 'tamamlandi')) return 'sevk';
+  return acik.length > 0 ? 'sevk-isi' : null;
+}
+// Siparişin ürününü taşıyan açık işler; aynı iş birden çok kalem taşıyabilir.
+export function acikSevkIsleri<S extends { isId: number | null; iptal: boolean }>(sevkler: readonly S[]): (S & { isId: number })[] {
+  const isler = new Map<number, S & { isId: number }>();
+  for (const s of sevkler) if (!s.iptal && s.isId !== null && !isler.has(s.isId)) isler.set(s.isId, { ...s, isId: s.isId });
+  return [...isler.values()];
+}
+export function bagliSevkReddi(komut: DurumKomutu, durum: SiparisDurumu, sevkler: readonly { isId: number | null; durum: string; iptal: boolean }[]): string | null {
+  const engel = komut === 'iptal' ? sevkEngeli(sevkler) : null;
+  if (engel === null) return null;
+  if (engel === 'sevk') return durum === 'taslak' ? `${SEVK_EDILMIS_IPTAL} (önce yeniden onaylayın).` : `${SEVK_EDILMIS_IPTAL}.`;
+  const isler = acikSevkIsleri(sevkler);
+  const fazla = isler.length > GOSTERILEN_EMIR ? ` ve ${isler.length - GOSTERILEN_EMIR} iş daha` : '';
+  return `${SEVK_ISINDE_IPTAL}: ${isler.slice(0, GOSTERILEN_EMIR).map((i) => `#${String(i.isId)}`).join(', ')}${fazla}.`;
+}
+
 // SIP-41 (3429-1 a): sevk ya da fatura eksikken onaylı sipariş yalnız gerekçeyle kapanır; eksikler iletide listelenir. Gerekçe uç
 // denetim kaydında gövdeyle durur (onay geri alma gibi, SIP-19). Eksik yoksa gerekçe istenmez.
 export const KAPANIS_GEREKCESI = 'Eksikle kapatmak için gerekçe yazın';

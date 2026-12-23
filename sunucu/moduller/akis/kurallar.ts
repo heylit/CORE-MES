@@ -679,7 +679,7 @@ export const FATURA_EKSIGI: Readonly<Record<Exclude<FaturaDurumu, 'tam'>, string
 export const ACIK_TALEP_EKSIGI = 'Açık satın alma talebi';
 export function kapanisEksikleri(kalemler: readonly AkisKalemi[], fatura: FaturaDurumu, acikTalepler: readonly string[] = []): string[] {
   const eksik = kalemler.filter((k) => sevkiOlculur(k) && k.sevkEdilen < k.miktar)
-    .map((k) => `Kalem ${k.sira}: teslim edilen ${sayiMetni(k.sevkEdilen)} / ${sayiMetni(k.miktar)}.`);
+    .map((k) => `Kalem ${k.sira}: teslim edilen ${sayiMetni(k.sevkEdilen)} / ${sayiMetni(k.miktar)}${k.yolda > 0 ? `, ${sayiMetni(k.yolda)} yolda` : ''}.`);
   if (acikTalepler.length > 0) eksik.push(`${ACIK_TALEP_EKSIGI}: ${acikTalepler.join(', ')}.`);
   return fatura === 'tam' ? eksik : [...eksik, FATURA_EKSIGI[fatura]];
 }

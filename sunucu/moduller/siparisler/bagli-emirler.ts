@@ -71,3 +71,16 @@ export async function bagliTalepler(db: Db, satirIdleri: readonly number[]): Pro
   if (talepCozucusu === null) throw new Error('Sipariş iptali için bağlı talep çözücüsü kayıtlı değil (kablolama.ts).');
   return satirIdleri.length === 0 ? [] : talepCozucusu(db, satirIdleri);
 }
+
+// SIP-78 (4929): siparişin sevkleri (iptal reddi). Sevkiyat bu modülü ithal eder; karşılık kablolama.ts'te kaydedilir. Çözücü satış
+// satırlarını kilitler: aynı anda yazılan depo çıkışı ya önce biter ve sayılır, ya iptali bekler. Kayıtsızken iptal sessizce geçmez.
+export interface BagliSevk { isId: number | null; durum: string; iptal: boolean }
+export type BagliSevkCozucusu = (db: Db, siparisId: number) => Promise<BagliSevk[]>;
+
+let sevkCozucusu: BagliSevkCozucusu | null = null;
+export function bagliSevkCozucusuKaydet(c: BagliSevkCozucusu | null): void { sevkCozucusu = c; }
+
+export async function bagliSevkler(db: Db, siparisId: number): Promise<BagliSevk[]> {
+  if (sevkCozucusu === null) throw new Error('Sipariş iptali için sevk çözücüsü kayıtlı değil (kablolama.ts).');
+  return sevkCozucusu(db, siparisId);
+}

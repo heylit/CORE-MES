@@ -42,6 +42,10 @@ export { kapanisEksigiCozucusuKaydet as kapanisEksigiCozucusu } from './bagli-em
 // 3429-3 F3: "Satın al" kalemine bağlı açık talepler (iptal reddi) ve satın almanın ön talep kaynağı.
 export { bagliTalepCozucusuKaydet as bagliTalepCozucusu } from './bagli-emirler.ts';
 export type { BagliTalepCozucusu } from './bagli-emirler.ts';
+// SIP-78 (4929): siparişin sevkleri (iptal reddi); sevkEngeli siparişin akışında aynı kuralı ekrana taşır.
+export { bagliSevkCozucusuKaydet as bagliSevkCozucusu } from './bagli-emirler.ts';
+export type { BagliSevkCozucusu } from './bagli-emirler.ts';
+export { acikSevkIsleri, sevkEngeli } from './kurallar.ts';
 export { satinAlinacakKalemler } from './servis.ts';
 export type { SatinAlinacakKalem } from './servis.ts';
 // 3429-3 F4: sevkiyatın emirsiz kalem adayları.

@@ -12,7 +12,7 @@ import {
   SIPARIS_ARSIVDE, SIPARIS_ARSIVDE_DEGIL, SIPARIS_ARSIVLENEMEZ, siparisArsivReddi,
   REVIZYON_KALEM_SABIT, REVIZYON_SABIT_ALAN, REVIZYON_YALNIZ_ONAYLI, degisiklikFiyatsiz, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi,
   FORM_METNI_KAPALI, firmaAdresi, formMetni, formMetniReddi, formToplamlari, kurumIcerigi, sablonIcerigi, sablonKopyasi,
-  KAPANIS_GEREKCESI, kapanisReddi, BAGLI_ACIK_TALEP, bagliTalepReddi, teklifFiyatsiz,
+  KAPANIS_GEREKCESI, kapanisReddi, BAGLI_ACIK_TALEP, bagliSevkReddi, bagliTalepReddi, SEVK_EDILMIS_IPTAL, SEVK_ISINDE_IPTAL, teklifFiyatsiz,
 } from './kurallar.ts';
 import { KABUL_KALEMLERI_FARKLI, kabulKalemReddi, kalemKumesiDegisir } from './kurallar.ts';
 import type { DenemeKalemi, DenemeSonucu, KarsilastirilanKalem } from './kurallar.ts';
@@ -210,6 +210,19 @@ describe('SIP-42 karşılama yolu (saf)', () => {
     assert.equal(bagliTalepReddi('geri-al', ['ST-1']), null);
     assert.equal(bagliTalepReddi('iptal', ['ST-1', 'ST-2']), `${BAGLI_ACIK_TALEP}: ST-1, ST-2.`);
     assert.equal(bagliTalepReddi('iptal', ['A', 'B', 'C', 'D', 'E', 'F', 'G']), `${BAGLI_ACIK_TALEP}: A, B, C, D, E ve 2 talep daha.`);
+  });
+
+  test('SIP-78 (4929): sevk edilmiş ya da sevk işindeki sipariş iptal edilmez; sevk işin önündedir, iptal edilmiş iş sayılmaz, öteki komutlar etkilenmez', () => {
+    const sevk = (isId: number | null, durum: string, iptal = false) => ({ isId, durum, iptal });
+    assert.equal(bagliSevkReddi('iptal', 'onayli', []), null);
+    assert.equal(bagliSevkReddi('iptal', 'onayli', [sevk(1, 'yolda', true), sevk(2, 'planlandi', true)]), null);
+    assert.equal(bagliSevkReddi('kapat', 'onayli', [sevk(1, 'yolda')]), null);
+    for (const giden of [sevk(1, 'yolda'), sevk(1, 'tamamlandi'), sevk(null, 'tamamlandi')]) {
+      assert.equal(bagliSevkReddi('iptal', 'onayli', [sevk(2, 'planlandi'), giden]), `${SEVK_EDILMIS_IPTAL}.`);
+    }
+    assert.equal(bagliSevkReddi('iptal', 'taslak', [sevk(1, 'yolda')]), `${SEVK_EDILMIS_IPTAL} (önce yeniden onaylayın).`);
+    assert.equal(bagliSevkReddi('iptal', 'onayli', [sevk(3, 'havuzda'), sevk(3, 'havuzda'), sevk(4, 'planlandi')]), `${SEVK_ISINDE_IPTAL}: #3, #4.`);
+    assert.equal(bagliSevkReddi('iptal', 'onayli', [1, 2, 3, 4, 5, 6].map((i) => sevk(i, 'planlandi'))), `${SEVK_ISINDE_IPTAL}: #1, #2, #3, #4, #5 ve 1 iş daha.`);
   });
 });
 
