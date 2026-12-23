@@ -258,6 +258,6 @@ export function kararEksisiOrtami(onek: string) {
 
   return {
     yer: { get hm() { return hm; }, get depo() { return depo; }, get kalite() { return kalite; }, get freze() { return freze; } },
-    alindi, alinmadan, ayir, basla, bitir, denge, durum, ekle, emirAc, gonder, hareketleri, istasyon, istek, karar, kisi, kisiler, kolAyir, makineEkle, o, olur, op10, op30, reworkYap, say, statu, tx, urunuGonder, yeniFreze,
+    alindi, alinmadan, ayir, basla, bitir, denge, durum, ekle, emirAc, gonder, hareketleri, istasyon, istek, karar, kart, kisi, kisiler, kolAyir, makineEkle, o, olur, op10, op30, reworkYap, say, statu, tx, urunuGonder, yeniFreze,
   };
 }
