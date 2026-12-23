@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { OkutCozCevabi, OkutYeri } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, OkutCozCevabi, OkutYeri } from '#paylasilan/sozlesme/stok.ts';
 import { EMIR_ETIKETI_ILETISI, OKUT_BASI, birakmaHedefi, kartFazlalari, okutulanHedef, okutuldu, okutYolu, panelOkutuldu, sepetEkleGovdesi, sepetliOkutuldu, sepetTasinir, teslimGovdesi, type OkutKaynagi } from './okut-akisi.ts';
 
 const yer = (konumId: number, tur: OkutYeri['tur'], istasyonId: number | null = null): OkutYeri => ({ konumId, kod: `K${konumId}`, ad: null, tur, istasyonId });
@@ -120,6 +120,49 @@ describe('QR okut akışı', () => {
     expect(panelOkutuldu(OKUT_BASI, { ...kartli, anaEylem: 'teslim-al' })).toEqual({ tur: 'akis', durum: OKUT_BASI });
     expect(panelOkutuldu(OKUT_BASI, { ...kartli, anaEylem: 'teslim-et' })).toMatchObject({ tur: 'akis', durum: { adim: 'nereye' } });
     expect(okutuldu(d, { tur: 'raf', raf: { id: 1, kod: 'A1' }, gozler: [] })).toMatchObject({ adim: 'nereye', ileti: 'Raf A1: gözü seç ya da gözün etiketini okut.' });
+  });
+
+  // Aynı lotun satırları: [kalite, miktar]; hepsi ayrı yerde değil, aynı gözdedir.
+  const kaliteli = (satirlar: [KaliteDurumu, string][], statuId: number | null = null): Extract<OkutCozCevabi, { tur: 'malzeme' }> => ({
+    ...(malzeme([]) as Extract<OkutCozCevabi, { tur: 'malzeme' }>), yerler: satirlar.map(([kaliteDurumu, miktar]) => ({ ...yer(6, 'raf_gozu'), partiId: 8, partiEtiketi: 'TP-8', statuId, kaliteDurumu, miktar })),
+  });
+  it('4845: karar bekleyen ve red satır kaynak olmaz; aynı lotun tek serbest satırı bugünkü gibi tek okutmayla alınır', () => {
+    for (const oteki of ['karar_bekliyor', 'red'] as const) {
+      const c = kaliteli([[oteki, '3'], ['serbest', '5']]);
+      expect(sepetliOkutuldu(OKUT_BASI, c, false)).toMatchObject({ tur: 'sepete-at', kaynak: { kaliteDurumu: 'serbest', miktar: '5' } });
+      expect(okutuldu(OKUT_BASI, c)).toMatchObject({ adim: 'nereye', kaynak: { kaliteDurumu: 'serbest' } });
+    }
+    const bekler = { adim: 'ne', ileti: 'Deneme sac: parça kalite kararı bekliyor; karar verilince alınır.' };
+    expect(okutuldu(OKUT_BASI, kaliteli([['karar_bekliyor', '3']]))).toEqual(bekler);
+    expect(okutuldu(OKUT_BASI, kaliteli([['red', '1'], ['karar_bekliyor', '3']], 5))).toEqual(bekler);
+    expect(sepetliOkutuldu(OKUT_BASI, kaliteli([['karar_bekliyor', '3']]), false)).toEqual({ tur: 'akis', durum: bekler });
+    expect(okutuldu(OKUT_BASI, kaliteli([['red', '3']]))).toEqual({ adim: 'ne', ileti: 'Deneme sac: parça kalitece reddedildi; alınamaz.' });
+    const goz = { tur: 'yer' as const, yer: yer(6, 'raf_gozu'), satirlar: [{ malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 8, partiEtiketi: 'TP-8', statuId: null, kaliteDurumu: 'red' as const, miktar: '3' }] };
+    expect(okutuldu(OKUT_BASI, goz)).toEqual({ adim: 'ne', ileti: 'K6: parça kalitece reddedildi; alınamaz.' });
+  });
+  it('4845: şartlı satır sepete ve taşımaya girmez, kendi kalitesiyle teslim edilir; serbestle yan yanaysa hangisi olduğu seçilir', () => {
+    const c = kaliteli([['karar_bekliyor', '3'], ['sartli', '2']]);
+    const d = sepetliOkutuldu(OKUT_BASI, c, false);
+    expect(d).toMatchObject({ tur: 'akis', durum: { adim: 'nereye', kaynak: { kaliteDurumu: 'sartli', miktar: '2' } } });
+    const k = (okutuldu(OKUT_BASI, c) as { kaynak: OkutKaynagi }).kaynak;
+    expect(okutYolu(k, yer(7, 'raf_gozu'), true)).toBe('teslim');
+    expect(okutYolu({ ...k, kaliteDurumu: 'serbest' }, yer(7, 'raf_gozu'), true)).toBe('tasima');
+    const kisi = { alici: { kod: 'KSI-9-A-x', ad: 'Deneme Alıcı' }, istasyon: { id: 3, kod: 'T3', ad: 'Torna 3' } };
+    for (const [hedef, birak] of [[yer(9, 'istasyon', 3), false], [yer(7, 'raf_gozu'), true], [kisi, false]] as const) {
+      expect(teslimGovdesi(k, hedef, '2', 'k-1', birak)).toMatchObject({ partiId: 8, kaliteDurumu: 'sartli' });
+      expect(teslimGovdesi({ ...k, kaliteDurumu: 'serbest' }, hedef, '2', 'k-1', birak)).not.toHaveProperty('kaliteDurumu');
+    }
+    const goz = { tur: 'yer' as const, yer: yer(6, 'raf_gozu'), satirlar: [{ malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 8, partiEtiketi: 'TP-8', statuId: null, kaliteDurumu: 'sartli' as const, miktar: '2' }] };
+    expect(okutuldu(OKUT_BASI, goz)).toMatchObject({ adim: 'nereye', kaynak: { kaliteDurumu: 'sartli' } });
+    expect(sepetliOkutuldu(OKUT_BASI, kaliteli([['serbest', '5'], ['sartli', '2']]), false)).toMatchObject({
+      tur: 'akis', durum: { adim: 'kaynak-sec', secenekler: [{ kaliteDurumu: 'serbest' }, { kaliteDurumu: 'sartli' }] },
+    });
+  });
+  it('4845: refakat kartında kart emri ve kalanı durur, karar bekleyen satır yerine geçmez', () => {
+    const c = { ...kaliteli([['karar_bekliyor', '40'], ['serbest', '40']]), refakat: { id: 12, etiket: 'UE-000001-P1' } as never, gelenler: [], kartKalani: { ihtiyac: '10', kalan: '10' } };
+    expect(okutuldu(OKUT_BASI, c)).toMatchObject({ adim: 'nereye', kaynak: { kaliteDurumu: 'serbest', miktar: '10', refakatPartisiId: 12 } });
+    const sartli = okutuldu(OKUT_BASI, { ...c, yerler: c.yerler.map((y) => ({ ...y, kaliteDurumu: 'sartli' as const })).slice(0, 1) });
+    expect(teslimGovdesi((sartli as { kaynak: OkutKaynagi }).kaynak, yer(9, 'istasyon', 3), '2', 'k-1')).toMatchObject({ refakatPartisiId: 12, kaliteDurumu: 'sartli' });
   });
 
   it('1338 a: statüsüz malzeme sepete atılır, statülü eski akışla gider; sepet doluyken yer ve kişi bırakma hedefidir', () => {

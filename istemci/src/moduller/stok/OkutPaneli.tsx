@@ -17,7 +17,8 @@ import { BaskaSepetler, Birakma, useSepeteAt, useTasimaSepeti } from './TasimaSe
 import { okutulanSatirlar } from './birakma-secimi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { OkutmaSonucu, stokKodCozAnahtari, type Okunan } from './OkutmaSonucu.tsx';
-import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { KaliteRozeti, hataMetni, kaliteAdi, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { StatuGosterimi } from './ara-stok.tsx';
 import './stok.css';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
@@ -354,11 +355,13 @@ function OkutmaIsigi({ son }: { son: OkutmaKaydi | undefined }) {
   );
 }
 
+// Kalitesi serbest olmayan statüsüz satıra "Serbest" yazılmaz; durumunu kalite rozeti söyler.
+const statuYazilir = (s: Pick<OkutKaynagi, 'statuId' | 'kaliteDurumu'>): boolean => s.statuId !== null || kaliteAdi(s.kaliteDurumu) === null;
 function KaynakSatiri({ k }: { k: OkutKaynagi }) {
   return (
     <>
       <strong>{k.malzemeAd} · {miktarMetni(k.miktar)}{k.birim ? ` ${k.birim}` : ''}</strong>
-      <span>{yerMetni(k.yer)} · <StatuGosterimi statuId={k.statuId} />{k.partiEtiketi ? ` · ${k.partiEtiketi}` : ''}</span>
+      <span>{yerMetni(k.yer)}{statuYazilir(k) && <> · <StatuGosterimi statuId={k.statuId} /></>}{k.partiEtiketi ? ` · ${k.partiEtiketi}` : ''} <KaliteRozeti durum={k.kaliteDurumu} /></span>
     </>
   );
 }
@@ -383,11 +386,11 @@ function RafIcerigi({ raf, goz: tekGoz = false, gozSec, bekliyor, at, teslimEt }
           {satirlar && satirlar.length > 0 && (
             <ul className="tc-stok-satirlar">
               {satirlar.map((x) => {
-                const k: OkutKaynagi = { malzemeId: x.malzemeId, malzemeAd: x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`, birim: null, yer: goz, partiId: x.partiId, partiEtiketi: x.partiEtiketi, statuId: x.statuId, miktar: x.miktar };
+                const k: OkutKaynagi = { malzemeId: x.malzemeId, malzemeAd: x.ad ?? x.kod ?? `Malzeme #${x.malzemeId}`, birim: null, yer: goz, partiId: x.partiId, partiEtiketi: x.partiEtiketi, statuId: x.statuId, kaliteDurumu: x.kaliteDurumu, miktar: x.miktar };
                 return (
-                  <li key={`${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`}>
-                    <span><strong>{k.malzemeAd}</strong> <StatuGosterimi statuId={x.statuId} /> <span className="tc-stok-mono">{[x.partiEtiketi, miktarMetni(x.miktar)].filter(Boolean).join(' · ')}</span></span>
-                    {sepeteAtilir(k) ? <Dugme simge="plus" onClick={() => at(k)}>Al</Dugme> : tekGoz && teslimEt && <Dugme simge="truck" onClick={() => teslimEt(k)}>Teslim et</Dugme>}
+                  <li key={satirAnahtari(x)}>
+                    <span><strong>{k.malzemeAd}</strong> {statuYazilir(x) && <StatuGosterimi statuId={x.statuId} />} <KaliteRozeti durum={x.kaliteDurumu} /> <span className="tc-stok-mono">{[x.partiEtiketi, miktarMetni(x.miktar)].filter(Boolean).join(' · ')}</span></span>
+                    {!teslimeUygun(k) ? null : sepeteAtilir(k) ? <Dugme simge="plus" onClick={() => at(k)}>Al</Dugme> : tekGoz && teslimEt && <Dugme simge="truck" onClick={() => teslimEt(k)}>Teslim et</Dugme>}
                   </li>
                 );
               })}
@@ -403,9 +406,9 @@ function KaynakSecimi({ secenekler, sec, sepetli = false }: { secenekler: OkutKa
   return (
     <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Nereden alınacak">
       {secenekler.map((k) => (
-        <li key={`${k.yer.konumId}:${k.malzemeId}:${k.partiId ?? ''}:${k.statuId ?? ''}`} className="tc-stok-is">
+        <li key={`${k.yer.konumId}:${satirAnahtari(k)}`} className="tc-stok-is">
           <div><KaynakSatiri k={k} /></div>
-          <Dugme tur={sepetli ? 'ikincil' : 'birincil'} simge={sepetli && sepeteAtilir(k) ? 'cart' : undefined} onClick={() => sec(k)}>{sepetli && sepeteAtilir(k) ? 'Sepete at' : 'Bunu al'}</Dugme>
+          {teslimeUygun(k) && <Dugme tur={sepetli ? 'ikincil' : 'birincil'} simge={sepetli && sepeteAtilir(k) ? 'cart' : undefined} onClick={() => sec(k)}>{sepetli && sepeteAtilir(k) ? 'Sepete at' : 'Bunu al'}</Dugme>}
         </li>
       ))}
     </ul>

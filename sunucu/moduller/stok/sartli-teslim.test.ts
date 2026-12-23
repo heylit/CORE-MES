@@ -415,6 +415,42 @@ describe('stok: şartlı kabul edilen parçanın teslimi (gerçek PostgreSQL)', 
     await o().vt.tx((db) => emirBaslat(db, operator, e.id));
     await terminalSay(e, adet);
   };
+  // 4845: depocunun istek teslimi ve okutması statüsüz lotta; ekranın okuduğu iki liste ve gönderdiği gövde.
+  test('statüsüz lotta her kalite ayrı satırdır; şartlı gönderim yalnız şartlı satırı düşer, bitince serbestten çekmez', async () => {
+    await emir(1, { hammadde: 1 });
+    const lot = await ekle("INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id) VALUES ($1, 'ORN-LT-45', $2) RETURNING id::int AS id", [hm, kisiler.get('yonetici')]);
+    const yer = await ekle("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-ODA-45', 'oda' FROM stok_depo WHERE kod = 'ANA' RETURNING id");
+    const yaz = (k: KaliteDurumu, m: number) => o().sahip.sorgu(
+      `INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, $5, now())
+       ON CONFLICT ON CONSTRAINT stok_bakiye_tek DO UPDATE SET miktar = EXCLUDED.miktar`, [hm, yer, lot, k, m]);
+    type Satir = { malzemeId: number; partiId: number | null; konumId?: number; kaliteDurumu?: KaliteDurumu; miktar: string };
+    const sirali = (l: Satir[]) => l.filter((x) => x.partiId === lot).map((x) => [x.kaliteDurumu, Number(x.miktar)]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    const yerdeki = async () => sirali((await istek<{ satirlar: Satir[] }>('yonetici', 'GET', `/stok/teslim-kutusu/yerdeki-stok?konumId=${String(yer)}`)).govde.satirlar);
+    const yolla = (miktar: string, ek: object = {}) => istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: hm, miktar, statuId: null, partiId: lot, kaynak: { konumId: yer }, hedef: { istasyonId: freze.id }, kartOnayi: true, not: null, kaynakKimligi: randomUUID(), ...ek });
+    await yaz('karar_bekliyor', 2);
+    assert.deepEqual(await yerdeki(), [['karar_bekliyor', 2]]);
+    const bekler = await yolla('1');
+    assert.equal(bekler.durum, 400, JSON.stringify(bekler.govde));
+    assert.equal(bekler.govde.mesaj, 'Burada 0 var; fazlası gönderilemez.');
+    const oneri = await istek<{ oneriler: { partiId: number | null }[] }>('yonetici', 'GET', `/stok/malzemeler/${String(hm)}/cikis-onerisi?miktar=1`);
+    assert.deepEqual(oneri.govde.oneriler.filter((x) => x.partiId === lot), [], 'karar bekleyen satır çıkış önerisine girmez');
+    await yaz('serbest', 5);
+    await yaz('sartli', 3);
+    assert.deepEqual(await yerdeki(), [['karar_bekliyor', 2], ['sartli', 3], ['serbest', 5]]);
+    const coz = await istek<{ yerler: Satir[] }>('yonetici', 'GET', '/stok/teslim-kutusu/kod-coz?kod=LOT:ORN-LT-45');
+    assert.deepEqual(sirali(coz.govde.yerler.filter((x) => x.konumId === yer)), [['karar_bekliyor', 2], ['sartli', 3], ['serbest', 5]]);
+    const fazla = await yolla('6');
+    assert.deepEqual([fazla.durum, fazla.govde.mesaj], [400, 'Burada 5 var; fazlası gönderilemez.'], 'serbest yetmeyince şartlı satır eklenmez');
+    const g = await yolla('3', SARTLI);
+    assert.deepEqual([g.durum, g.govde.teslim.kaliteDurumu], [200, 'sartli'], JSON.stringify(g.govde));
+    const ikinci = await yolla('1', SARTLI);
+    assert.equal(ikinci.durum, 400, JSON.stringify(ikinci.govde));
+    assert.deepEqual((await yerdeki()).filter(([k]) => k !== 'sartli'), [['karar_bekliyor', 2], ['serbest', 5]]);
+    // Kalite yazmayan eski istemci serbesti çeker.
+    const eski = await yolla('5');
+    assert.deepEqual([eski.durum, eski.govde.teslim.kaliteDurumu], [200, 'serbest']);
+  });
   test('serbest ve şartlı parça alınıp sonraki adımda sayılınca ikisi de tüketilir; çıkan parçanın biri şartlı kalır', async () => {
     const e = await sartliEmir(9, 1);
     assert.deepEqual([(await cek(e, 9)).durum, (await cek(e, 1, SARTLI)).durum], [200, 200]);

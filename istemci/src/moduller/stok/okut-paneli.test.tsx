@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { BakiyeSatiri, IstasyonSepetiCevabi, KodCozCevabi, MalzemeIstegi, OkutCozCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, BakiyeSatiri, IstasyonSepetiCevabi, KodCozCevabi, MalzemeIstegi, OkutCozCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { DEPOCU, acEkran, json, ornekTeslim, sunucuKur, type Istek } from './test-ortak.tsx';
 import { HizliMalKabul } from './HizliMalKabul.tsx';
@@ -132,6 +132,19 @@ describe('Okutma sonucu', () => {
     expect(within(pencere).queryByText('Otomatik')).toBeNull();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Sepete ekle' }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sepet/satir-ekle')?.govde).toMatchObject({ malzemeId: 901, kaynakKonumId: 3, partiId: 4 }));
+  });
+
+  it('4845: sepet penceresi yalnız serbest satırı sunar; aynı lotun şartlı ve karar bekleyen satırı seçilemez, toplama girmez', async () => {
+    const satir = (id: number, kaliteDurumu: KaliteDurumu, miktar: string) => ({ ...BAKIYE, id, konumId: id, konumKod: `B-${String(id)}`, kaliteDurumu, miktar });
+    const stok = { ...MLZ, bakiyeler: [satir(81, 'sartli', '7'), satir(82, 'karar_bekliyor', '9'), satir(83, 'serbest', '2')] } as unknown as KodCozCevabi;
+    ciz(DEPO, { 'GET /stok/teslim-kutusu/kod-coz': panelKodu({ 'MLZ:901': PANEL_MLZ('sarf', { stok }) }) });
+    const panel = await panelAc();
+    await okut(panel, 'MLZ:901');
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Depo sepetine ekle' }));
+    const pencere = await screen.findByRole('dialog', { name: /Sepete ekle: Eldiven/ });
+    expect(within(pencere).getAllByRole('radio').map((r) => r.closest('label')?.querySelector('strong')?.textContent)).toEqual(['Otomatik', 'B-83']);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Tümü' }));
+    expect((within(pencere).getByRole('textbox', { name: /Miktar/ }) as HTMLInputElement).value).toBe('2');
   });
 
   it('897 b: kabul alanındaki lot okutulunca "Kabulde" ve rafa kaldırılmamış miktar görünür; raftaki lotta görünmez', async () => {

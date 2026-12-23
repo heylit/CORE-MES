@@ -170,4 +170,15 @@ describe('iş listesi (2920 a)', () => {
     expect(isListesiOkut(BOS_LISTE, { tur: 'raf', raf: { id: 1, kod: 'A1' }, gozler: [] }).tur).toBe('ileti');
     expect(isListesiOkut(BOS_LISTE, { tur: 'eski-kart', kod: 'UE:12', uretimEmriId: 12 }).tur).toBe('ileti');
   });
+
+  it('4845: gözdeki aynı lotun kaliteleri ayrı satır olur; karar bekleyen sunulmaz, şartlı satır kendi kalitesiyle planlanır', () => {
+    const goz = { ...yerOkut(GOZ), satirlar: (['serbest', 'sartli', 'karar_bekliyor'] as const).map((kaliteDurumu) => (
+      { malzemeId: 7, kod: null, ad: 'Deneme 7', partiId: 30, partiEtiketi: 'L-30', statuId: null, kaliteDurumu, miktar: '2.000' })) } as OkutCozCevabi;
+    const r = isListesiOkut(BOS_LISTE, goz);
+    const sunulan = r.tur === 'hedef' ? r.buradakiler : [];
+    expect(sunulan.map((k) => k.kaliteDurumu)).toEqual(['serbest', 'sartli']);
+    const l = okut(buradanAl(BOS_LISTE, sunulan), yerOkut(TORNA, null));
+    expect(l.satirlar).toHaveLength(2);
+    expect(kayitPlani(l, true, () => 'k1').map((p) => (p.govde as { kaliteDurumu?: string }).kaliteDurumu)).toEqual([undefined, 'sartli']);
+  });
 });

@@ -2,12 +2,13 @@ import { useState } from 'react';
 import type { BakiyeSatiri, SepetCevabi, SepetEkleGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Girdi, Pencere } from '../../ortak/arayuz/index.ts';
 import { miktarGirdisi, miktarMetni } from './gorunum.ts';
-import { korumaliPost, useStokKomutu } from './ortak.tsx';
+import { kaliteAdi, korumaliPost, useStokKomutu } from './ortak.tsx';
 
 // Önizlemedeki "Sepete ekle" penceresi: kaynak (en eski giriş ya da belirli göz), miktar ve hızlı adetler.
 // `otomatikYok`: okutulan lot gibi kaynak belli olduğunda en eski giriş seçeneği sunulmaz; düşüm seçilen gözden ve lottan olur.
 export function SepeteEklePenceresi({ malzemeId, ad, bakiyeler, kaynakKonumId, otomatikYok = false, kapat, eklendi }: { malzemeId: number; ad: string; bakiyeler: BakiyeSatiri[]; kaynakKonumId?: number; otomatikYok?: boolean; kapat: () => void; eklendi?: (c: SepetCevabi, g: SepetEkleGovdesi) => void }) {
-  const uygun = bakiyeler.filter((b) => !b.miktar.startsWith('-'));
+  // Sepet satırı kaliteyi tutmaz ve serbest satırdan düşer; öteki kaliteler seçeneklere girmez.
+  const uygun = bakiyeler.filter((b) => !b.miktar.startsWith('-') && kaliteAdi(b.kaliteDurumu) === null);
   const ilk = kaynakKonumId ? uygun.find((b) => b.konumId === kaynakKonumId) : undefined;
   const [kaynak, setKaynak] = useState<string>(String(ilk?.id ?? (otomatikYok ? uygun[0]?.id ?? '' : 'oto')));
   const [miktar, setMiktar] = useState('1');

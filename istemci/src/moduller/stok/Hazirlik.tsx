@@ -20,7 +20,8 @@ import { TeslimPenceresi } from './TeslimPenceresi.tsx';
 import type { HazirLot } from './teslim-plani.ts';
 import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
-import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
+import { hataMetni, kaliteAdi, KaliteRozeti, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
+import { kaliteGovdesi, teslimeUygun } from './sepet-kalitesi.ts';
 import { useKartBildirimi } from './kart-bildirimi.tsx';
 import { useStatuAdi } from './statu.ts';
 import { DENETIM_BASI, lotSonucu, okutmaEngeli, toplamaOkutmasi, type Denetim, type ToplamaDenetimi } from './toplama-okutmasi.ts';
@@ -153,9 +154,16 @@ function YeniListePenceresi({ kapat }: { kapat: () => void }) {
 
 // Kaynak göz ve parti: uzun konum listesi yerine kod ya da adla arama; o gözde istenen malzemenin serbest satırları seçilir.
 // Konum boş açılmaz: en eski girişli konum önerilir (çıkış önerisi), tek parti satırı kendiliğinden seçilir; kullanıcı konumu bırakırsa öneri yeniden kurulmaz.
-// Seçim satırın sırasıyla değil parti ve statüsüyle tutulur: liste yeniden gelip sırası değişse de seçilen parti değişmez.
-const kaynakAnahtari = (r: YerdekiStokCevabi['satirlar'][number]): string => `${r.partiId ?? '-'}:${r.statuId ?? '-'}`;
-function KaynakSecimi({ malzemeId, istenen, konum, setKonum, satir, setSatir, denendi }: { malzemeId: number; istenen: string; konum: KonumSecimi | null; setKonum: (k: KonumSecimi | null) => void; satir: string; setSatir: (s: string) => void; denendi: boolean }) {
+// Seçim satırın sırasıyla değil parti, statü ve kalitesiyle tutulur: liste yeniden gelip sırası değişse de seçilen parti değişmez, satırın
+// kalitesi değişirse seçim düşer. Verilemeyen satır (karar bekleyen, red) seçeneklerde değil altında nedeniyle durur.
+type YerdekiSatir = YerdekiStokCevabi['satirlar'][number];
+const kaynakAnahtari = (r: YerdekiSatir): string => `${r.partiId ?? '-'}:${r.statuId ?? '-'}${kaliteAdi(r.kaliteDurumu) === null ? '' : `:${r.kaliteDurumu!}`}`;
+// Kalitesi serbest olmayan statüsüz satıra "Serbest" yazılmaz; durumunu kalitesi söyler.
+const satirMetni = (r: YerdekiSatir, statuAdi: (id: number | null) => string): string => [miktarMetni(r.miktar), r.statuId === null && kaliteAdi(r.kaliteDurumu) !== null ? null : statuAdi(r.statuId), r.partiEtiketi].filter(Boolean).join(' · ');
+const VERILMEZ_NEDENI = { serbest: '', karar_bekliyor: 'Karar verilince teslim edilir.', red: 'Teslim edilmez.', sartli: 'Kişiye verilmez; istasyona teslim edilir.' } as const;
+// Kişiye teslim yalnız serbest satırdan verilir (ucu öyledir); istasyona teslim şartlıyı da kendi kalitesiyle gönderir.
+const kisiyeVerilir = (r: YerdekiSatir): boolean => kaliteAdi(r.kaliteDurumu) === null;
+function KaynakSecimi({ verilir, malzemeId, istenen, konum, setKonum, satir, setSatir, denendi }: { verilir: (r: YerdekiSatir) => boolean; malzemeId: number; istenen: string; konum: KonumSecimi | null; setKonum: (k: KonumSecimi | null) => void; satir: string; setSatir: (s: string) => void; denendi: boolean }) {
   const statuAdi = useStatuAdi();
   const onerildi = useRef(false);
   const oneri = useQuery({
@@ -174,28 +182,37 @@ function KaynakSecimi({ malzemeId, istenen, konum, setKonum, satir, setSatir, de
     queryFn: () => api.get<YerdekiStokCevabi>(`/stok/teslim-kutusu/yerdeki-stok?konumId=${konum!.id}`),
     enabled: konum !== null,
   });
-  const satirlar = (yerdeki.data?.satirlar ?? []).filter((r) => r.malzemeId === malzemeId);
+  const hepsi = (yerdeki.data?.satirlar ?? []).filter((r) => r.malzemeId === malzemeId);
+  const satirlar = hepsi.filter(verilir);
+  const verilmeyenler = hepsi.filter((r) => !verilir(r));
   const tekAnahtar = satirlar.length === 1 ? kaynakAnahtari(satirlar[0]!) : null;
   useEffect(() => { if (tekAnahtar !== null && satir === '') setSatir(tekAnahtar); }, [tekAnahtar, satir, setSatir]);
+  const secimDustu = yerdeki.isSuccess && satir !== '' && !satirlar.some((r) => kaynakAnahtari(r) === satir);
+  useEffect(() => { if (secimDustu) setSatir(''); }, [secimDustu, setSatir]);
   return (
     <>
       <KonumSecici etiket="Hangi konumdan" deger={konum} degistir={(k) => { setKonum(k); setSatir(''); }} zorunlu hata={denendi && konum === null ? 'Teslimin çıkacağı konumu seçin.' : undefined} />
       {konum !== null && (yerdeki.isPending ? <DurumKutusu durum="yukleniyor" />
         : yerdeki.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(yerdeki.error)} />
-        : satirlar.length === 0 ? <DurumKutusu durum="bos" mesaj="Bu konumda istenen malzeme yok" />
+        : satirlar.length === 0 ? <DurumKutusu durum="bos" mesaj={hepsi.length === 0 ? 'Bu konumda istenen malzeme yok' : 'Bu konumda verilebilir malzeme yok'} />
         : <Secim etiket="Parti ve statü" bosSecenek="Seçin" value={satir} onChange={(o) => setSatir(o.target.value)} required
             hata={denendi && satir === '' ? 'Parti ve statüyü seçin.' : undefined}
-            secenekler={satirlar.map((r) => ({ deger: kaynakAnahtari(r), baslik: `${miktarMetni(r.miktar)} · ${statuAdi(r.statuId)}${r.partiEtiketi ? ` · ${r.partiEtiketi}` : ''}` }))} />)}
+            secenekler={satirlar.map((r) => ({ deger: kaynakAnahtari(r), baslik: [satirMetni(r, statuAdi), kaliteAdi(r.kaliteDurumu)].filter(Boolean).join(' · ') }))} />)}
+      {verilmeyenler.length > 0 && (
+        <ul className="tc-stok-satirlar" aria-label="Verilemeyen parça">
+          {verilmeyenler.map((r) => <li key={kaynakAnahtari(r)}><span>{satirMetni(r, statuAdi)} <KaliteRozeti durum={r.kaliteDurumu} /></span><span className="tc-stok-not">{VERILMEZ_NEDENI[r.kaliteDurumu ?? 'serbest']}</span></li>)}
+        </ul>
+      )}
     </>
   );
 }
-function useKaynakSatiri(malzemeId: number, konum: KonumSecimi | null, satir: string) {
+function useKaynakSatiri(malzemeId: number, konum: KonumSecimi | null, satir: string, verilir: (r: YerdekiSatir) => boolean) {
   const yerdeki = useQuery({
     queryKey: anahtarlar.liste('yerdeki-stok', { konum: konum?.id }),
     queryFn: () => api.get<YerdekiStokCevabi>(`/stok/teslim-kutusu/yerdeki-stok?konumId=${konum!.id}`),
     enabled: konum !== null,
   });
-  return satir === '' ? undefined : (yerdeki.data?.satirlar ?? []).find((r) => r.malzemeId === malzemeId && kaynakAnahtari(r) === satir);
+  return satir === '' ? undefined : (yerdeki.data?.satirlar ?? []).find((r) => r.malzemeId === malzemeId && verilir(r) && kaynakAnahtari(r) === satir);
 }
 
 // İstenenden fazla verilebilir (kullanıcı kararı "Uyarıyla izin", kart #1413): veren uyarılır, sunucu kayda yazar.
@@ -223,7 +240,7 @@ function KisiyeTeslim({ istek, kapat }: { istek: MalzemeIstegi; kapat: () => voi
   const [miktar, setMiktar] = useState(miktarMetni(istek.miktar).replace(/\./g, ''));
   const kutu = useQuery({ queryKey: anahtarlar.liste('teslim-kutusu', {}), queryFn: () => api.get<TeslimKutusuCevabi>('/stok/teslim-kutusu') });
   const [denendi, setDenendi] = useState(false);
-  const s = useKaynakSatiri(istek.malzemeId, konum, satir);
+  const s = useKaynakSatiri(istek.malzemeId, konum, satir, kisiyeVerilir);
   const kartiSoyle = useKartBildirimi();
   const kartBas = useMalzemeKartiBasimi();
   // 4348 A3: bu teslimle açılan kart cevaptadır; reçete dışı uyarısı pencere kapanırken söylenir.
@@ -245,7 +262,7 @@ function KisiyeTeslim({ istek, kapat }: { istek: MalzemeIstegi; kapat: () => voi
     <Pencere acik kapat={kapat} baslik={`${istek.no} · kişiye teslim`}>
       <form className="tc-stok-form" onSubmit={gonder} noValidate>
         <p className="tc-stok-not">{istek.malzemeAd ?? `Kart ${istek.malzemeId}`} · {istek.kisiAd ?? '—'}. Malzeme kişinin bulunduğu istasyona taşınır.</p>
-        <KaynakSecimi malzemeId={istek.malzemeId} istenen={istek.miktar} konum={konum} setKonum={setKonum} satir={satir} setSatir={setSatir} denendi={denendi} />
+        <KaynakSecimi verilir={kisiyeVerilir} malzemeId={istek.malzemeId} istenen={istek.miktar} konum={konum} setKonum={setKonum} satir={satir} setSatir={setSatir} denendi={denendi} />
         <Secim etiket="Hangi istasyona" bosSecenek="Kişinin bulunduğu istasyon" value={istasyon} onChange={(o) => setIstasyon(o.target.value)}
           secenekler={(kutu.data?.hedefIstasyonlar ?? []).map((i) => ({ deger: String(i.id), baslik: `${i.ad} (${i.kod})` }))} />
         <Girdi etiket="Verilen miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required hata={denendi && miktar.trim() === '' ? 'Miktarı girin.' : undefined} />
@@ -264,7 +281,7 @@ function IstasyonaTeslim({ istek, istasyonId, kapat }: { istek: MalzemeIstegi; i
   const [miktar, setMiktar] = useState(miktarMetni(istek.miktar).replace(/\./g, ''));
   const [kimlik] = useState(yeniIstekKimligi);
   const [denendi, setDenendi] = useState(false);
-  const s = useKaynakSatiri(istek.malzemeId, konum, satir);
+  const s = useKaynakSatiri(istek.malzemeId, konum, satir, teslimeUygun);
   const adimSecimi = useIstekAdimi(istek.uretimEmriId, istasyonId);
   const kartiSoyle = useKartBildirimi();
   const acilan = useRef<readonly AcilanKart[] | undefined>(undefined);
@@ -281,7 +298,7 @@ function IstasyonaTeslim({ istek, istasyonId, kapat }: { istek: MalzemeIstegi; i
     setDenendi(true);
     if (s === undefined || konum === null || miktar.trim() === '') return;
     gonderKomutu.komut.mutate({
-      malzemeId: istek.malzemeId, miktar: miktarGirdisi(miktar), partiId: s.partiId, statuId: s.statuId, kaynak: { konumId: konum.id },
+      malzemeId: istek.malzemeId, miktar: miktarGirdisi(miktar), partiId: s.partiId, statuId: s.statuId, ...kaliteGovdesi(s), kaynak: { konumId: konum.id },
       hedef: { istasyonId }, istekId: istek.id, not: null, kaynakKimligi: kimlik, ...(adimSecimi.adim === null ? {} : { isEmriId: adimSecimi.adim.isEmriId }),
     });
   };
@@ -290,7 +307,7 @@ function IstasyonaTeslim({ istek, istasyonId, kapat }: { istek: MalzemeIstegi; i
       <form className="tc-stok-form" onSubmit={gonder} noValidate>
         <p className="tc-stok-not">{istek.malzemeAd ?? `Kart ${istek.malzemeId}`} · istenen {miktarMetni(istek.miktar)}</p>
         <IstekAdimiSecimi t={adimSecimi} />
-        <KaynakSecimi malzemeId={istek.malzemeId} istenen={istek.miktar} konum={konum} setKonum={setKonum} satir={satir} setSatir={setSatir} denendi={denendi} />
+        <KaynakSecimi verilir={teslimeUygun} malzemeId={istek.malzemeId} istenen={istek.miktar} konum={konum} setKonum={setKonum} satir={satir} setSatir={setSatir} denendi={denendi} />
         <Girdi etiket="Gönderilen miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} required hata={denendi && miktar.trim() === '' ? 'Miktarı girin.' : undefined} />
         <IstenenFazlaNotu istenen={istek.miktar} girilen={miktar} />
         <div className="tc-stok-sag"><Dugme tur="birincil" type="submit" simge="truck" yukleniyor={gonderKomutu.komut.isPending}>Teslim et</Dugme></div>
