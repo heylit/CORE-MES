@@ -458,7 +458,7 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     const cikan = async (e: number) => (await istek<IstasyonSepetleriCevabi>('operator', 'GET', `/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(b.id)}&uretimEmriId=${String(e)}`)).govde.cikan;
     // Terminalin gönderilecek saydığı parça: emir, adet, köken, sonraki operasyon.
     const cikanOzeti = async (e: number) => (await cikan(e)).map((s) => [s.uretimEmriId, Number(s.miktar), s.koken, s.sonraki?.opNo]);
-    return { ...x, b, c, yerler, basla, say, kapat, yap, hazirMi, reworkKolu, cikanOzeti };
+    return { ...x, b, c, yerler, basla, say, kapat, yap, hazirMi, reworkKolu, cikan, cikanOzeti };
   }
 
   test('4728 rework kolu: tekrar adımı parçayı önceki istasyondan çeker, uyarı vermez; emir 10 mamulle biter, iki istasyonda da kalıntı yok', async () => {
@@ -480,6 +480,26 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     const y = await ayriKur();
     await y.yap(await y.reworkKolu(), 2);
     assert.deepEqual(await y.cikanOzeti(y.e), [[y.e, 10, 'uretim', 30]], 'rework kolu katılınca');
+  });
+
+  test('4738 bitmiş rework kolunun ekranında kendi parçası teslim edilir; ana emrin oradaki öteki parçası kola yazılmaz', async () => {
+    const x = await ayriKur();
+    const kol = await x.reworkKolu();
+    assert.deepEqual(await x.cikan(kol), [], 'kol OP20 tekrarını yapmadan gönderilecek parça yok');
+    await x.yap(kol, 2);
+    assert.deepEqual(await x.cikanOzeti(x.e), [[x.e, 10, 'uretim', 30]]);
+    assert.deepEqual(await x.cikanOzeti(kol), [[x.e, 2, 'uretim', 30]]);
+    const satir = (await x.cikan(kol))[0]!;
+    const gonder = async (miktar: string) => {
+      const c = await istek<{ mesaj?: string }>('operator', 'POST', '/stok/teslimler/gonder', {
+        malzemeId: satir.malzemeId, statuId: satir.statuId, miktar, uretimEmriId: satir.uretimEmriId, kaynak: { istasyonId: x.b.id }, hedef: { istasyonId: x.c.id }, not: null, kaynakKimligi: randomUUID(), kartOnayi: true,
+      });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    };
+    await gonder('9');
+    assert.deepEqual(await x.cikanOzeti(kol), [[x.e, 1, 'uretim', 30]], 'orada kalandan fazlası gösterilmez');
+    await gonder('1');
+    assert.deepEqual((await x.cikan(kol)).filter((s) => Number(s.miktar) > 0), []);
   });
 
   test('4728 planlamanın böldüğü kol: ilk adımı parçayı üst emrin bıraktığı istasyondan çeker', async () => {
