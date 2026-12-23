@@ -107,7 +107,7 @@ export {
 } from './sorgular/kontrol/sorgular.ts';
 export * from './sorgular/takim/sorgular.ts';
 export {
-  FASON_DONUSU_ONEKI, FASON_GKK_ACIKLAMASI, type FasonGkkAnahtari, fasonGkkAnahtarlari, fasonGkkAdimKararlari, fasonGkkKararlari,
+  FASON_DONUSU_ONEKI, FASON_GKK_ACIKLAMASI, EKSI_KAPANDI, type FasonGkkAnahtari, fasonGkkAnahtarlari, fasonGkkAdimKararlari, fasonGkkKararlari, type FasonDonusBagi, birimFasonDonusBaglari,
 } from './sorgular/fason-gkk/sorgular.ts';
 export {
   type UretimEtiketiAnahtari, type UretimEtiketiHam, type AcikEtiketPayi, type UretimEtiketiYeni, uretimEtiketiSatiriniKilitle, uretimEtiketiKaynaktan, etiketUretimEtiketleri,
