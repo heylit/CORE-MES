@@ -1,0 +1,85 @@
+// Elle hesaplanmış küçük atölye: bütün kurallar yeşildir. Sayılar koşudan alınmadı, aşağıdaki hesaptan yazıldı; sütun adı ve türü
+// şemadan gelir, zorunluluklar aranmaz (yazılmayan sütun boştur). Sınav her kuralı bu verinin tek yeri bozulmuş hâliyle dener.
+//
+// Hammadde parça başı 2,5 kg. 24 boy x 2,5 = 60 kg geldi.
+// Emir 1 (bitti, 10 adet, OP 10-20-30): OP 20'de 7 sağlam, 1 hurda, 2 rework. Rework ikinci kez hammadde harcamaz: 10 x 2,5 = 25 kg.
+//   OP 30'a 7 + 2 = 9 parça gider (22,5 kg), 9 ürün çıkar, 9'u satılır.
+// Emir 4 (sürüyor, 10 adet, OP 10-20-30): OP 20 fasonda 10 gitti, 8 döndü, 1 firmada hurda, 1 hâlâ firmada (2,5 kg). OP 30'u 8 parça (20 kg) bekler.
+// Rafta kalan hammadde: 60 - 25 - 25 = 10 kg.
+export type Deger = string | number | boolean | null | { com: { birim: string } };
+export type OrnekSatir = Record<string, Deger>;
+export type OrnekVeri = Record<string, OrnekSatir[]>;
+
+const tablo = (basliklar: string, ...satirlar: Deger[][]): OrnekSatir[] => {
+  const adlar = basliklar.split(' ');
+  return satirlar.map((s) => Object.fromEntries(adlar.map((a, i) => [a, s[i] ?? null])));
+};
+const kart = (no: number, kod: string, birim: string, alis: string | null, katsayi: number | null): Deger[] => [no, 'x', kod, { com: { birim } }, alis, katsayi];
+
+const HAM = 1, URUN = 2, STOK = 3;
+const KABUL = 1, RAF = 2, TORNA = 3, FREZE = 4, TASLAMA = 5, FIRMA = 6, SEVK = 7;
+const S = 'serbest', B = 'karar_bekliyor';
+const AN = '2026-01-05T08:00:00Z';
+
+export const ornekVeri = (): OrnekVeri => ({
+  malzeme_katalog_karti: tablo('no tur stok_kodu kayit alis_birimi alis_katsayisi',
+    kart(HAM, 'BNZ-HAM', 'kg', 'boy', 2.5), kart(URUN, 'BNZ-URUN', 'adet', null, null), kart(STOK, 'BNZ-STOK', 'adet', null, null)),
+  stok_konum: tablo('id kod tur', [KABUL, 'KABUL', 'kabul'], [RAF, 'RAF', 'raf_gozu'], [TORNA, 'TORNA', 'istasyon'], [FREZE, 'FREZE', 'istasyon'],
+    [TASLAMA, 'TASLAMA', 'istasyon'], [FIRMA, 'FIRMA', 'fason'], [SEVK, 'SEVK', 'raf_gozu']),
+  stok_parti: tablo('id malzeme_id lot_no', [1, HAM, 'L1'], [2, URUN, 'L2']),
+  recete_rota_statu: tablo('id operasyon_id', [1, 101], [2, 102], [3, 201], [4, 202]),
+  uretim_emri: tablo('id emir_no malzeme_no adet durum ust_emir_id birlestigi_emir_id siparis_satiri_id saglam_adet',
+    [1, 'BNZ-1', URUN, 10, 'bitti', null, null, 1, 9], [2, 'BNZ-1/1', URUN, 1, 'iptal', 1, 1], [3, 'BNZ-1/2', URUN, 2, 'iptal', 1, 1], [4, 'BNZ-2', URUN, 10, 'basladi']),
+  uretim_emirleri_is_emri: tablo('id uretim_emri_id sira op_no operasyon_id tur durum fason_firma_id fason_firmasiz kontrol_disi',
+    [11, 1, 1, 10, 101, 'rota', 'tamam', null, false, false], [12, 1, 2, 20, 102, 'rota', 'tamam', null, false, false], [13, 1, 3, 30, 103, 'rota', 'tamam', null, false, false],
+    [21, 2, 1, 15, null, 'ek', 'tamam', null, false, false],
+    [31, 3, 1, 15, null, 'ek', 'tamam', null, false, false], [32, 3, 2, 16, null, 'rework', 'tamam', null, false, false], [33, 3, 3, 20, 102, 'rota', 'tamam', null, false, false],
+    [41, 4, 1, 10, 201, 'rota', 'tamam', null, false, false], [42, 4, 2, 20, 202, 'rota', 'calisiyor', 1, false, false], [43, 4, 3, 30, 203, 'rota', 'bekliyor', null, false, false]),
+  uretim_emirleri_is_emri_bileseni: tablo('id is_emri_id malzeme_no miktar', [1, 11, HAM, 2.5], [2, 41, HAM, 2.5]),
+  uretim_sayimi: tablo('id emir_id is_emri_id tur adet duzeltme kaynak',
+    [1, 1, 11, 'saglam', 10, false, 'terminal'], [2, 1, 12, 'saglam', 7, false, 'terminal'], [3, 2, 21, 'hurda', 1, false, 'elle'], [4, 3, 31, 'saglam', 2, false, 'elle'],
+    [5, 3, 32, 'saglam', 2, false, 'terminal'], [6, 3, 33, 'saglam', 2, false, 'terminal'], [7, 1, 13, 'saglam', 9, false, 'terminal'],
+    [8, 4, 41, 'saglam', 10, false, 'terminal'], [9, 4, 42, 'saglam', 8, false, 'elle'], [10, 4, 42, 'hurda', 1, false, 'elle']),
+  uretim_emirleri_hatali_kaydi: tablo('id uretim_emri_id is_emri_id hedef_emir_id kalite_is_emri_id rework_is_emri_id adet karar',
+    [1, 1, 12, 2, 21, null, 1, 'hurda'], [2, 1, 12, 3, 31, 32, 2, 'rework']),
+  uretim_emirleri_fason_hareketi: tablo('id is_emri_id yon adet hurda_adet', [1, 42, 'gidis', 10, null], [2, 42, 'donus', 8, 1]),
+  stok_hareketi: tablo('id tur malzeme_id parti_id kaynak_konum_id hedef_konum_id kaynak_statu_id hedef_statu_id kaynak_kalite_durumu hedef_kalite_durumu miktar onayli_eksi giris_kaynagi cikis_nedeni uretim_emri_id is_emri_id geri_alinan_id',
+    [1, 'giris', HAM, 1, null, KABUL, null, null, null, B, 60, false, 'mal_kabul'],
+    [2, 'transfer', HAM, 1, KABUL, RAF, null, null, B, B, 60, false],
+    [3, 'transfer', HAM, 1, RAF, RAF, null, null, B, S, 60, false],
+    [4, 'transfer', HAM, 1, RAF, TORNA, null, null, S, S, 25, false, null, null, 1],
+    [5, 'transfer', HAM, 1, TORNA, TORNA, null, 1, S, S, 25, false, null, null, 1],
+    [6, 'transfer', HAM, 1, TORNA, FREZE, 1, 1, S, S, 25, false, null, null, 1],
+    [7, 'transfer', HAM, 1, FREZE, FREZE, 1, 2, S, S, 17.5, false, null, null, 1],
+    [8, 'cikis', HAM, 1, FREZE, null, 1, null, S, null, 2.5, false, null, 'fire', 2, 21],
+    [9, 'transfer', HAM, 1, FREZE, FREZE, 1, 2, S, S, 5, false, null, null, 3],
+    [10, 'transfer', HAM, 1, FREZE, TASLAMA, 2, 2, S, S, 22.5, false, null, null, 1],
+    [11, 'cikis', HAM, 1, TASLAMA, null, 2, null, S, null, 22.5, false, null, 'uretime_sarf', 1, 13],
+    [12, 'giris', URUN, 2, null, TASLAMA, null, null, null, S, 9, false, 'uretim', null, 1],
+    [13, 'transfer', URUN, 2, TASLAMA, SEVK, null, null, S, S, 9, false, null, null, 1],
+    [14, 'cikis', URUN, 2, SEVK, null, null, null, S, null, 9, false, null, 'sevk', 1],
+    [15, 'transfer', HAM, 1, RAF, TORNA, null, null, S, S, 25, false, null, null, 4],
+    [16, 'transfer', HAM, 1, TORNA, TORNA, null, 3, S, S, 25, false, null, null, 4],
+    [17, 'transfer', HAM, 1, TORNA, FIRMA, 3, 3, S, S, 25, false, null, null, 4],
+    [18, 'transfer', HAM, 1, FIRMA, KABUL, 3, 4, S, B, 20, false, null, null, 4, 42],
+    [19, 'transfer', HAM, 1, KABUL, RAF, 4, 4, B, S, 20, false, null, null, 4, 42],
+    [20, 'cikis', HAM, 1, FIRMA, null, 3, null, S, null, 2.5, false, null, 'fire', 4, 42],
+    [21, 'transfer', HAM, 1, RAF, TORNA, null, null, S, S, 5, false],
+    [22, 'geri_alma', HAM, 1, TORNA, RAF, null, null, S, S, 5, false, null, null, null, null, 21],
+    [23, 'giris', STOK, null, null, SEVK, null, null, null, S, 6, false, 'mal_kabul'],
+    [24, 'cikis', STOK, null, SEVK, null, null, null, S, null, 6, false, null, 'sevk']),
+  stok_bakiye: tablo('id malzeme_id konum_id parti_id statu_id kalite_durumu miktar', [1, HAM, RAF, 1, null, S, 10], [2, HAM, RAF, 1, 4, S, 20], [3, HAM, FIRMA, 1, 3, S, 2.5]),
+  stok_mal_kabul: tablo('id no tur zaman', [1, 'MK-1', 'satin_alma', AN], [2, 'MK-2', 'satin_alma', AN]),
+  stok_mal_kabul_satiri: tablo('id mal_kabul_id sira malzeme_id sayilan_miktar parti_id hareket_id siparis_satir_id', [1, 1, 1, HAM, 60, 1, 1, 1], [2, 2, 1, STOK, 6, null, 23, 2]),
+  satin_alma_siparis_satiri: tablo('id miktar birim', [1, 24, 'boy'], [2, 6, 'adet']),
+  satin_alma_teslim: tablo('id siparis_satiri_id mal_kabul_satiri_id miktar stok_miktar', [1, 1, 1, 24, 60], [2, 2, 2, 6, null]),
+  // Satır 1: 3 paket x 3 = 9 adet, emir 1'in ürünü. Satır 2: 5 adet sipariş, 6 sevk; fazla 1 adet onaylı.
+  siparisler_siparis: tablo('id no', [1, 'SIP-1']),
+  siparisler_siparis_satiri: tablo('id siparis_id sira malzeme_no miktar birim_miktari birim_katsayisi', [1, 1, 1, URUN, 9, 3, 3], [2, 1, 2, STOK, 5]),
+  sevkiyat_isi: tablo('id durum iptal_edildi', [1, 'tamamlandi', null]),
+  sevkiyat_bekleyen: tablo('id kaynak yon uretim_emri_id malzeme_no adet is_id depo_zamani satis_siparis_satiri_id is_emri_id',
+    [1, 'urun', 'gidis', 1, URUN, 9, 1, AN], [2, 'siparis', 'gidis', null, STOK, 6, 1, AN, 2]),
+  sevkiyat_fazla_onayi: tablo('id bekleyen_id satis_siparis_satiri_id siparis_adedi onceki_adet simdiki_adet fazla_adet', [1, 2, 2, 5, 0, 6, 1]),
+  stok_malzeme_istegi: tablo('id no malzeme_id miktar uretim_emri_id durum karsilanan', [1, 'MI-1', HAM, 25, 1, 'teslim', 25], [2, 'MI-2', HAM, 25, 4, 'teslim', 25]),
+  stok_teslim: tablo('id no malzeme_id miktar statu_id uretim_emri_id durum', [1, 'TS-1', HAM, 25, 1, 1, 'teslim'], [2, 'TS-2', HAM, 22.5, 2, 1, 'teslim']),
+});

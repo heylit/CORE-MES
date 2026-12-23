@@ -69,6 +69,11 @@ describe('saf denetimler', () => {
   it('satın alma kabulü siparişe bağlıdır, başka tür bağlı olamaz', () => {
     assert.equal(malKabulIzDenetimi({ no: 'MK1', tur: 'satin_alma' }, [{ sira: 1, siparisSatirId: 5 }]).length, 0);
     assert.equal(malKabulIzDenetimi({ no: 'MK1', tur: 'satin_alma' }, [{ sira: 1, siparisSatirId: null }]).length, 1);
+    const bekleyen = [{ malKabulNo: 'MK1', malzeme: { malzemeId: 7 } }];
+    const bagsiz = [{ sira: 1, siparisSatirId: null, malzemeId: 7 }];
+    assert.equal(malKabulIzDenetimi({ no: 'MK1', tur: 'satin_alma' }, bagsiz, bekleyen).length, 0, 'siparişsiz fason dönüşü');
+    assert.equal(malKabulIzDenetimi({ no: 'MK4', tur: 'satin_alma' }, bagsiz, bekleyen).length, 1, 'başka belgenin beklemesi');
+    assert.equal(malKabulIzDenetimi({ no: 'MK1', tur: 'satin_alma' }, [{ sira: 2, siparisSatirId: null, malzemeId: 8 }], bekleyen).length, 1, 'başka kartın beklemesi');
     assert.equal(malKabulIzDenetimi({ no: 'MK2', tur: 'diger' }, [{ sira: 1, siparisSatirId: 5 }]).length, 1);
     assert.equal(malKabulIzDenetimi({ no: 'MK2', tur: 'iade' }, [{ sira: 1, siparisSatirId: null }]).length, 0);
   });
@@ -194,6 +199,26 @@ describe('gün sonu', () => {
     assert.match(sonuc['iz: hareket - belge']?.ileti ?? '', /404/);
     assert.equal(sonuc['iz: mal kabul - sipariş']?.sonuc, 'gecti');
     assert.equal(k.ozet.sayac.dustu, 3);
+  });
+
+  it('siparişsiz satır yalnız sipariş bağı bekleyen fason dönüşüyse geçer', async () => {
+    const cevaplar = { ...temiz, '/stok/mal-kabuller/3': { belge: { id: 3, no: 'MK3', tur: 'satin_alma' }, satirlar: [{ sira: 1, siparisSatirId: null, malzemeId: 7 }] } };
+    const kabul = async (bekleyenler: unknown[]) => (await gunSonuDenetle({
+      kayit: kayitAc(`bag${String(bekleyenler.length)}`), istemci: () => sahte({ ...cevaplar, '/stok/fason-siparis-bekleyenler': { satirlar: bekleyenler } }, []), gun: 1,
+    })).find((s) => s.ad === 'iz: mal kabul - sipariş')?.sonuc;
+    assert.equal(await kabul([{ malKabulNo: 'MK3', malzeme: { malzemeId: 7 } }]), 'gecti');
+    assert.equal(await kabul([]), 'dustu');
+  });
+
+  it('kolu birleşip kapanmış ana emir bölünmüş sayılır, kol hesabı düşürmez', async () => {
+    const parti = (ust: number | null) => ({ ustEmirId: ust, bolunmeSira: null, altEmirIdleri: [], birlestigiEmirId: ust });
+    const ana = { emir: { id: 7, emirNo: 'BNZ-EMIR-7', parti: parti(null), isEmirleri: [isEmri(71, 1, 7), isEmri(72, 2, 9)] } };
+    const adimlar = async (biten: unknown[]) => (await gunSonuDenetle({
+      kayit: kayitAc(`kol${String(biten.length)}`), gun: 1,
+      istemci: () => sahte({ ...temiz, '/adimli-emirler/7': ana, '/adimli-emirler/bitenler': liste(biten as Record<string, unknown>[]), '/adimli-emirler/8': { emir: { id: 8, emirNo: 'BNZ-EMIR-7/1', parti: parti(7), isEmirleri: [isEmri(81, 1, 2)] } } }, []),
+    })).find((s) => s.ad === 'adım sağlamı girenden fazla değil');
+    assert.equal((await adimlar([]))?.sonuc, 'dustu');
+    assert.match((await adimlar([{ id: 8 }]))?.ileti ?? '', /2 bölünmüş emir atlandı/);
   });
 
   it('onaylı eksi hareketi olan malzeme ihlal sayılmaz', async () => {

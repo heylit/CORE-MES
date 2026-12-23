@@ -57,10 +57,11 @@ export type KartTuru = 'hammadde' | 'mamul';
 const MUKERRER_GEREKCESI = 'Test robotunun kendi hammadde kartı';
 
 // Malzeme sihirbazının zorunlu alanları: hammaddede aile, kalite ve ölçü; mamulde ad ve operasyonlar.
-export function kartGovdesi(tur: KartTuru, kimlik: string, kod: string, ad: string, durum: string, surum: number | null): Kayit {
+const IKI_OPERASYON = [{ no: 10, kod: 'TRN', ad: 'Torna (CNC)' }, { no: 20, kod: 'FRZ', ad: 'Freze (CNC)' }];
+export function kartGovdesi(tur: KartTuru, kimlik: string, kod: string, ad: string, durum: string, surum: number | null, ops: readonly Kayit[] = IKI_OPERASYON): Kayit {
   const ozel = tur === 'hammadde'
     ? { grade: 'S235', form: 'cubuk', dims: { d: 50, l: 6000 } }
-    : { g: { ad }, ops: [{ no: 10, kod: 'TRN', ad: 'Torna (CNC)' }, { no: 20, kod: 'FRZ', ad: 'Freze (CNC)' }] };
+    : { g: { ad }, ops };
   return {
     kayit: { id: kimlik, tur, fam: 'metal', com: { kod, ad, birim: 'adet' }, onay: { durum }, ...ozel },
     ozet: { stok_kodu: kod, tur, onay_durumu: durum, benzersiz_anahtar: `${tur}|benzetim|${kimlik}`, mukerrer_gerekcesi: tur === 'hammadde' ? MUKERRER_GEREKCESI : null },
@@ -70,11 +71,11 @@ export function kartGovdesi(tur: KartTuru, kimlik: string, kod: string, ad: stri
 
 export interface RotaMakinesi { makineId: number; istasyonId: number; istasyonKod: string }
 
-export function rotaAdimi(opNo: number, operasyonTipiId: number, ad: string, makineId: number, giren: number | null): Kayit {
+export function rotaAdimi(opNo: number, operasyonTipiId: number, ad: string, makineId: number, giren: number | null, girenMiktar = 1): Kayit {
   return {
     opNo, operasyonTipiId, ad, kaynak: { tur: 'makine', id: makineId }, ayarSuresiDk: 30, birimSureDk: 3,
     bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek', enKucukParca: null, yenidenAyar: true,
-    adaylar: [], bilesenler: giren === null ? [] : [{ malzemeId: giren, miktar: 1, fireYuzde: 0 }], yanUrunler: [],
+    adaylar: [], bilesenler: giren === null ? [] : [{ malzemeId: giren, miktar: girenMiktar, fireYuzde: 0 }], yanUrunler: [],
   };
 }
 
@@ -98,6 +99,35 @@ export function yetkinlikBirlesimi(yetkinlikler: unknown, kisiId: number, yenile
   return [...new Set([...var_, ...yeniler])].sort((x, y) => x - y);
 }
 
+// ADR 0018: plan sunucu motoruyla dizilir; motor vardiyası tanımsız tezgâha yer vermez. Müdür iş merkezine her gün bir vardiya açar.
+export async function haftayiKur(b: SenaryoBaglami, isMerkeziId: number): Promise<boolean> {
+  const vardiyaAdi = kod(b, 'vardiya');
+  const vardiya = await b.bekle(MUDUR, 'vardiya aç', 'POST', '/api/vardiyalar', 200, { ad: vardiyaAdi, baslangic: '08:00', bitis: '18:00', molalar: [], aktif: true });
+  if (vardiya === null) return false;
+  const vardiyaId = sayi(liste(vardiya, 'vardiyalar').find((v) => alan(v, 'ad') === vardiyaAdi), 'id');
+  for (let gun = 1; gun <= 7; gun += 1) {
+    if (await b.bekle(MUDUR, 'iş merkezinin haftasını kur', 'POST', '/api/vardiya-matrisi/degistir', 200, { isMerkeziId, gun, vardiyaId, acik: true }) === null) return false;
+  }
+  return true;
+}
+
+// Onaylanan kartın ilk taslağını sunucunun dakikalık taraması da açar. O araya girerse açma 409 alır; ekrandaki gibi açık taslakla sürülür.
+// Yalnız bu ret nedeni beklenir ve taslak gerçekten aranır.
+export async function rotaTaslagiAc(b: SenaryoBaglami, urunNo: number): Promise<number | null> {
+  const yol = `/api/rota/urunler/${String(urunNo)}`;
+  const kutu: { id: number | null; acik: boolean } = { id: null, acik: false };
+  await b.adim(PLANLAMA, 'rota taslağı aç', async () => {
+    const c = await b.rol(PLANLAMA).istek('POST', `${yol}/taslak-ac`, { kaynak: { tur: 'kart' } });
+    const ortak = { yontem: 'POST', yol: `${yol}/taslak-ac`, beklenen: '200 ya da açık taslak 409', gelen: String(c.durum) };
+    if (c.durum === 200) { kutu.id = sayi(c.govde, 'id'); return ortak; }
+    kutu.acik = c.durum === 409 && String(alan(c.govde, 'mesaj')).includes('açık bir revizyonu var');
+    return kutu.acik ? { ...ortak, ileti: 'Taslağı sunucunun taraması açtı.' } : { ...ortak, sonuc: 'dustu', ileti: JSON.stringify(c.govde) };
+  });
+  if (!kutu.acik) return kutu.id;
+  const urun = await b.bekle(PLANLAMA, 'açık rota taslağını bul', 'GET', yol, 200);
+  return urun === null ? null : sayi(liste(urun, 'revizyonlar').find((r) => alan(r, 'durum') === 'taslak'), 'id');
+}
+
 async function tezgahlariKur(b: SenaryoBaglami, kopyaSayisi: number): Promise<RotaMakinesi[][] | null> {
   const im = await b.bekle(MUDUR, 'iş merkezi aç', 'POST', '/api/is-merkezleri', 200, { kod: kod(b, 'im'), ad: kod(b, 'merkez'), aciklama: null });
   if (im === null) return null;
@@ -114,14 +144,7 @@ async function tezgahlariKur(b: SenaryoBaglami, kopyaSayisi: number): Promise<Ro
     }
     ciftler.push(cift);
   }
-  // ADR 0018: plan sunucu motoruyla dizilir; motor vardiyası tanımsız tezgâha yer vermez. Müdür koşunun iş merkezine her gün bir vardiya açar.
-  const vardiyaAdi = kod(b, 'vardiya');
-  const vardiya = await b.bekle(MUDUR, 'vardiya aç', 'POST', '/api/vardiyalar', 200, { ad: vardiyaAdi, baslangic: '08:00', bitis: '18:00', molalar: [], aktif: true });
-  if (vardiya === null) return null;
-  const vardiyaId = sayi(liste(vardiya, 'vardiyalar').find((v) => alan(v, 'ad') === vardiyaAdi), 'id');
-  for (let gun = 1; gun <= 7; gun += 1) {
-    if (await b.bekle(MUDUR, 'iş merkezinin haftasını kur', 'POST', '/api/vardiya-matrisi/degistir', 200, { isMerkeziId: sayi(im, 'id'), gun, vardiyaId, acik: true }) === null) return null;
-  }
+  if (!await haftayiKur(b, sayi(im, 'id'))) return null;
   if (!(await planlamaKaydi(b))) return null;
   const oturum = await b.bekle(OPERATOR, 'operatör oturumu', 'GET', '/api/oturum', 200);
   const yetkinlik = await b.bekle(MUDUR, 'yetkinlikleri oku', 'GET', '/api/kisi-yetkinlikleri', 200);
@@ -164,7 +187,7 @@ async function planlamaKaydi(b: SenaryoBaglami): Promise<boolean> {
 }
 
 // Arkon kayıt ucu reddi 200 ile döner; reddedilen satır varsa adım düşer.
-async function arkonKaydi(b: SenaryoBaglami, ad: string, tur: 'events' | 'counts', satir: Kayit): Promise<boolean> {
+export async function arkonKaydi(b: SenaryoBaglami, ad: string, tur: 'events' | 'counts', satir: Kayit): Promise<boolean> {
   const yol = `/api/arkon/kayitlar/${tur}/ekle`;
   return b.adim(OPERATOR, ad, async () => {
     const c = await b.rol(OPERATOR).istek('POST', yol, { satirlar: [satir], kaynak: 'y1' });
@@ -177,17 +200,17 @@ async function arkonKaydi(b: SenaryoBaglami, ad: string, tur: 'events' | 'counts
 }
 
 // Kartı planlama yazar ve onaya gönderir, kalite onaylar; kart numarası aramadan okunur.
-async function kartAc(b: SenaryoBaglami, tur: KartTuru): Promise<number | null> {
+export async function kartAc(b: SenaryoBaglami, tur: KartTuru, ops?: readonly Kayit[]): Promise<number | null> {
   const kimlik = kod(b, 'kart').toLowerCase();
   const ad = kod(b, tur === 'mamul' ? 'parca' : 'cubuk');
   const yol = `/api/malzeme-katalogu-kartlari/${kimlik}/kaydet`;
   // Stok kodunu sunucu verir; istemci yalnız öneki (tür-grup) gönderir.
-  const taslak = await b.bekle(PLANLAMA, `${tur} kartı taslak`, 'POST', yol, 200, kartGovdesi(tur, kimlik, tur === 'mamul' ? 'MM-BNZ-00001' : 'HM-BNZ-00001', ad, 'taslak', null));
+  const taslak = await b.bekle(PLANLAMA, `${tur} kartı taslak`, 'POST', yol, 200, kartGovdesi(tur, kimlik, tur === 'mamul' ? 'MM-BNZ-00001' : 'HM-BNZ-00001', ad, 'taslak', null, ops));
   if (taslak === null) return null;
   const stokKodu = String(alan(taslak, 'stok_kodu'));
-  const onayda = await b.bekle(PLANLAMA, `${tur} kartı onaya gönder`, 'POST', yol, 200, kartGovdesi(tur, kimlik, stokKodu, ad, 'onayda', sayi(taslak, 'surum')));
+  const onayda = await b.bekle(PLANLAMA, `${tur} kartı onaya gönder`, 'POST', yol, 200, kartGovdesi(tur, kimlik, stokKodu, ad, 'onayda', sayi(taslak, 'surum'), ops));
   if (onayda === null) return null;
-  if (await b.bekle(KALITE, `${tur} kartını onayla`, 'POST', yol, 200, kartGovdesi(tur, kimlik, stokKodu, ad, 'aktif', sayi(onayda, 'surum'))) === null) return null;
+  if (await b.bekle(KALITE, `${tur} kartını onayla`, 'POST', yol, 200, kartGovdesi(tur, kimlik, stokKodu, ad, 'aktif', sayi(onayda, 'surum'), ops)) === null) return null;
   const arama = await b.bekle(PLANLAMA, `${tur} kartını ara`, 'GET', `/api/malzemeler/secim-ara?q=${encodeURIComponent(stokKodu)}`, 200);
   if (arama === null) return null;
   const bulunan = liste(arama, 'sonuclar').find((s) => alan(s, 'kod') === stokKodu);
@@ -241,7 +264,13 @@ async function planiBirKezKur(b: SenaryoBaglami, emirId: number): Promise<PlanSo
   const onayda = await planYaz(b, 'planı onaya gönder', `${yol}/onaya-gonder`, { surum: alan(plan, 'taslak', 'surum') });
   if (onayda.sonuc !== 'tamam') return onayda.sonuc;
   const taslak = liste(onayda.govde, 'senaryolar').find((x) => alan(x, 'id') === taslakId);
-  return (await planYaz(b, 'planı canlıya al', `${yol}/canliya-al`, { surum: sayi(taslak, 'surum'), cakismalariKabul: true })).sonuc;
+  const alindi = await planYaz(b, 'planı canlıya al', `${yol}/canliya-al`, { surum: sayi(taslak, 'surum'), cakismalariKabul: true });
+  if (alindi.sonuc !== 'tamam') return alindi.sonuc;
+  // Uç 200 dese de sayılmaz: iş herkesin gördüğü canlı planda aranır.
+  const canliPlan = await b.bekle(PLANLAMA, 'canlı planı oku', 'GET', '/api/plan', 200);
+  const canlida = canliPlan === null ? 0 : liste(canliPlan, 'yerlesimler').filter((y) => alan(y, 'uretimEmriId') === emirId).length;
+  return await b.adim(PLANLAMA, 'emrin iki işi canlı planda', () => Promise.resolve(
+    { beklenen: '2', gelen: String(canlida), ...(canlida === 2 ? {} : { sonuc: 'dustu' as const }) })) ? 'tamam' : 'dustu';
 }
 
 // Plan ortaktır: aynı gün öteki kopyalar da kuyruk yazar ve canlıya alır. Planlamacı eski sürüm iletisinde sayfayı yeniler ve yeniden kurar.
@@ -278,9 +307,8 @@ export async function uretimAkisi(b: SenaryoBaglami, bugun: string): Promise<voi
     return sayi(t, 'id');
   };
 
-  const rev = await b.bekle(PLANLAMA, 'rota taslağı aç', 'POST', `/api/rota/urunler/${String(mamulNo)}/taslak-ac`, 200, { kaynak: { tur: 'kart' } });
-  if (rev === null) return;
-  const revId = sayi(rev, 'id');
+  const revId = await rotaTaslagiAc(b, mamulNo);
+  if (revId === null) return;
   const revOku = await b.bekle(PLANLAMA, 'rota taslağını oku', 'GET', `/api/rota/revizyonlar/${String(revId)}`, 200);
   if (revOku === null) return;
   const kayit = await b.bekle(PLANLAMA, 'rotayı kaydet', 'POST', `/api/rota/revizyonlar/${String(revId)}/kaydet`, 200, {
