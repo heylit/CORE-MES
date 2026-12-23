@@ -17,7 +17,7 @@ export function FaiSekmesi({ emir, kapatAc }: { emir: EmirCevabi; kapatAc: () =>
         {emir.fai.length === 0 ? <p className="dy-not">Bu değişiklik için FAI gerekmiyor veya henüz yayınlanmadı.</p> : (
           <div className="tc-tablo-kap">
             <table className="tc-tablo" aria-label="İlk parça kontrolleri">
-              <thead><tr><th scope="col">Kalem</th><th scope="col">Rota ve tip</th><th scope="col">Kanıt</th><th scope="col">Durum</th><th scope="col" aria-label="Eylem" /></tr></thead>
+              <thead><tr><th scope="col">Kalem</th><th scope="col">Rota ve tip</th><th scope="col">Kanıt</th><th scope="col">Durum</th></tr></thead>
               <tbody>
                 {emir.fai.map((f) => {
                   const kalem = emir.kalemler.find((k) => k.id === f.kalemId);
@@ -30,8 +30,6 @@ export function FaiSekmesi({ emir, kapatAc }: { emir: EmirCevabi; kapatAc: () =>
                         {f.durum === 'onaylandi' ? <><Rozet ton="tamam">Onaylandı</Rozet>
                           {f.onaylayan && <div className="dy-silik">{f.onaylayan.kisiAdi ?? 'Bilinmeyen kişi'}, {zamanMetni(f.onaylayan.zaman)}</div>}</>
                           : <Rozet>Bekliyor</Rozet>}
-                      </td>
-                      <td>
                         {f.durum === 'bekliyor' && onaylayan && (
                           <Dugme disabled={f.kanitVar === false} onClick={() => seciliYaz(f)}>FAI onayla</Dugme>
                         )}
