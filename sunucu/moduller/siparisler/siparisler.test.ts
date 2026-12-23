@@ -867,8 +867,8 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     const c = await onayla(await siparisAc());
     assert.deepEqual([(await satiri(c.id))?.vadeGun, (await satiri(c.id))?.vade], [0, kaydir('2026-11-15')]);
     // Kısmi satış faturası kalanı düşürür; tamamı faturalanınca satır listeden çıkar.
-    const fatura = (tutar: number) => gonder(yonetici, '/finans/belgeler/ekle', {
-      yon: 'gelir', kategori: 'urun_satisi', firmaId: musteriId, belgeNo: `DS-${(sayac += 1)}`, belgeTarihi: kaydir('2026-10-20'), vade: kaydir('2026-12-20'), tutar, kdvOrani: 20, siparisId: a.id,
+    const fatura = (tutar: number, ek: Record<string, unknown> = {}) => gonder(yonetici, '/finans/belgeler/ekle', {
+      yon: 'gelir', kategori: 'urun_satisi', firmaId: musteriId, belgeNo: `DS-${(sayac += 1)}`, belgeTarihi: kaydir('2026-10-20'), vade: kaydir('2026-12-20'), tutar, kdvOrani: 20, siparisId: a.id, ...ek,
     });
     const f1 = await fatura(500);
     assert.equal(f1.statusCode, 200, f1.body);
@@ -877,6 +877,9 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     const formKalani = async (id: number, firmaId = musteriId) =>
       (await oku(yonetici, `/finans/satis-siparisleri?firmaId=${firmaId}`)).json<SatisSiparisleriCevabi>().siparisler.find((x) => x.id === id)?.faturaKalani;
     assert.deepEqual(await formKalani(a.id), { paraBirimi: 'TRY', kalan: '900.00' });
+    const doviz = await fatura(500, { paraBirimi: 'EUR', kur: 35.5 });
+    assert.equal(doviz.statusCode, 200, doviz.body);
+    assert.deepEqual(await formKalani(a.id), { paraBirimi: 'TRY', kalan: '900.00' }, 'başka para birimindeki fatura düşülmez');
     const f2 = await fatura(750);
     assert.equal(f2.statusCode, 200, f2.body);
     assert.equal(await satiri(a.id), undefined);
@@ -887,6 +890,9 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     const f3Belge = f3.json<{ belge: { id: number; surum: number } }>().belge;
     assert.equal((await gonder(yonetici, `/finans/belgeler/${f3Belge.id}/iptal`, { surum: f3Belge.surum, neden: 'Deneme' })).statusCode, 200);
     assert.deepEqual(await formKalani(a.id), { paraBirimi: 'TRY', kalan: '0.00' }, 'iptal edilen fatura düşülmez');
+    const iade = await fatura(100, { yon: 'gider', tur: 'iade', kategori: 'satis_iadesi', iadeBelgeId: f1.json<{ belge: { id: number } }>().belge.id, siparisId: undefined });
+    assert.equal(iade.statusCode, 200, iade.body);
+    assert.deepEqual(await formKalani(a.id), { paraBirimi: 'TRY', kalan: '120.00' }, 'satış iadesi kalanı geri açar');
     // Kapanan sipariş kalır; iptal edilen siparişin satırı silinir.
     const k = await gonder(yonetici, `/siparisler/${b.id}/kapat`, { surum: b.surum, neden: 'Deneme kapanış (SIP-41)' });
     assert.equal(k.statusCode, 200, k.body);
