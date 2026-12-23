@@ -147,6 +147,19 @@ describe('4637 F (D4): bekleyen malzeme', () => {
     ]);
     expect(within(bolum).getByRole('button', { name: /Bekleyen malzeme.*Gelen 2 · Çıkan 1/ })).toBeTruthy();
   });
+  it('4805: miktar yuvarlanmaz ve birimiyle yazılır (7,5 kg); kg ile duran ara parça adet yazılır (gelen, yoldaki ve çıkan)', () => {
+    durum.sepet = {
+      ...SEPET,
+      gelen: {
+        bekleyen: [satir({ kaynak: { id: 2, kod: 'ORN-TES', ad: 'ORN Testere' }, miktar: '7.500', birim: 'kg' })],
+        yolda: [{ id: 5, no: 'T-ORN-5', malzemeId: 8, malzemeAd: 'ORN gövde', miktar: '1250.250', birim: 'kg' }],
+      },
+      cikan: [satir({ miktar: '7.500', birim: 'kg', birAdet: 2.5 })],
+    };
+    render(<BekleyenMalzeme istasyon="IST-1" emirId={42} />);
+    const miktarlar = within(screen.getByRole('region', { name: 'Bekleyen malzeme' })).getAllByRole('row').slice(1).map((r) => r.querySelectorAll('td')[3]?.textContent);
+    expect(miktarlar).toEqual(['1.250,25 kg', '7,5 kg', '3 adet']);
+  });
   it('emir bağı, istasyon ya da bekleyen satır yoksa ya da sepet okunamadıysa çizilmez', () => {
     for (const [ist, emir, sepet] of [[7, null, SEPET], [null, 42, SEPET], [7, 42, { ...SEPET, gelen: { bekleyen: [], yolda: [] }, cikan: [] }], [7, 42, null]] as const) {
       durum.istasyonId = ist; durum.sepet = sepet;
