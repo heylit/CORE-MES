@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { HATA_KODLARI } from '../hata.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
-import { PLAN_KURALLARI, itilenPay, planCanliOzeti, senaryolarCevabi } from './plan.ts';
+import { PLAN_KURALLARI, canliyaAlOnizlemesiCevabi, itilenPay, planCanliOzeti, senaryolarCevabi } from './plan.ts';
 import { PLANLAMA_ANAHTARI_BICIMI, receteRotaDurumCevabi, yazGovdesi } from './recete-rota.ts';
 import { isTasiGovdesi, planaAlGovdesi } from './planlama-atolye.ts';
 import { sonDurumSemasi } from './uretim-emirleri.ts';
@@ -77,19 +77,28 @@ export const kaynakDegisikligi = z.object({
 // ayni: hiç fark yok. guncel: plan çalışmanın güncel verisiyle çözülmüş (ayni'ya karışmaz). yazilamaz: çalışmada olup plan modülünde karşılığı olmayan iş (kişi kaynağı, planlanacak iş emri değil); kıyasa girmez.
 // Çalışma ya da çalışmada plan yoksa cevap null.
 export const CALISMA_FARKI_TURLERI = ['yeni', 'tezgah', 'sira', 'eksik'] as const;
+const planKaynagi = z.object({ tur: z.enum(['makine', 'kisi']), id: z.number().int().positive() });
+const yerSemasi = z.object({ kaynak: planKaynagi, baslangic: zamanSemasi }).nullable();
+export const canliFarkiSorgusu = z.object({ taslak: z.literal('1').optional() });
 export const canliFarkiCevabi = z.object({
   // yayinda: canlı plan bu çalışmanın kendisidir (sıra aynı ve son canlıya almadan sonra çalışmaya yazılmadı). ayni tek başına yetmez: kilit,
   // saat ve ek mesai değişikliği sırayı değiştirmeden de gönderilir.
   planSurumu: z.number().int(), ayni: z.boolean(), yayinda: z.boolean(), guncel: z.boolean(),
   tasinan: z.number().int(), tezgah: z.number().int(), sira: z.number().int(), yeni: z.number().int(), eksik: z.number().int(),
-  isler: z.array(z.object({ k: z.string().nullable(), anahtar: z.string(), tur: z.enum(CALISMA_FARKI_TURLERI) })),
+  // eski, yeni: işin canlıdaki ve çalışmadaki yeri; saat: tezgâhı ve sırası aynı, başlangıcı değişen iş. Yalnız ?taslak=1 ile döner.
+  isler: z.array(z.object({ k: z.string().nullable(), anahtar: z.string(), tur: z.enum([...CALISMA_FARKI_TURLERI, 'saat']), eski: yerSemasi.optional(), yeni: yerSemasi.optional() })),
+  // ?taslak=1: fark kişinin taslağı uygulanmış plandandır. Gönderirken görülen üç sürüm (çalışma, taslak, planSurumu) geri yollanır.
+  // bozuk: artık uygulanamayan komutlar; farka girmez. secim: araya giren değişiklik için seçim gerekir. İkisi de gönderimi durdurur.
+  gonderme: z.object({
+    calismaSurumu: z.number().int(), taslakSurumu: z.number().int().nullable(), komut: z.number().int(),
+    bozuk: z.array(z.object({ ne: z.string(), hata: z.string() })), secim: z.boolean(),
+  }).optional(),
   yazilamaz: z.array(z.string()),
 }).nullable();
 
 // 505 a, 506 a: taban plan (adımın ilk canlıya alınan yeri, 33 a) ve son canlı plan, sayfanın anahtarlarıyla ("Plan ve gerçekleşen" sekmesi).
 // k: çalışmada karşılığı yoksa (çalışma yok, emir sayfada değil) null. Bölünmüş canlı işte parcalar dolu, ana satır zarftır. İş, tabanı
 // ya da canlı yeri olan iş emirleridir (biten dahil); ikisi de yoksa listede yoktur.
-const planKaynagi = z.object({ tur: z.enum(['makine', 'kisi']), id: z.number().int().positive() });
 const planYeri = z.object({ kaynak: planKaynagi, baslangic: zamanSemasi, bitis: zamanSemasi });
 export const tabanVeCanliCevabi = z.object({
   planSurumu: z.number().int(),
@@ -136,14 +145,26 @@ export const taslaktanCalismayaCevabi = z.object({
 export const calismaGeriAlGovdesi = z.object({ calismaSurumu: z.number().int() });
 // 3308-5 a: çalışma planı tek komutla onaya gider ya da canlıya alınır. Plan taslağı, onay ve canlıya alma aynı işlemdedir: biri reddedilirse
 // hiçbiri yazılmaz, yarım kalmış taslak olmaz. Canlıya alma alanları plan modülünün canlıya alma gövdesindekilerle aynıdır.
-export const calismaGonderGovdesi = calismaTaslagiGovdesi.extend({ not: z.string().trim().max(500).nullish() });
+// taslak (4838): verilirse kişinin taslağı aynı işlemde önce ortak çalışmaya yazılır. Kişi üç sürümü (çalışma, taslak, canlı plan) görerek
+// karar verir; üçü de geri gelmeli ki arada değişen plan görülmeden gönderilmesin.
+const gonderAlanlari = calismaTaslagiGovdesi.extend({
+  not: z.string().trim().max(500).nullish(),
+  taslak: z.object({ surum: z.number().int(), secimler: z.record(z.string().max(130), z.enum(['benim', 'onun'])).optional() }).strict().optional(),
+});
+const taslaklaSurumGerekir = (g: { taslak?: unknown; planSurumu?: number | undefined }): boolean => g.taslak === undefined || g.planSurumu !== undefined;
+const SURUM_GEREKLI = { path: ['planSurumu'], message: 'Taslakla gönderirken görülen canlı plan sürümü de gerekir.' };
+export const calismaGonderGovdesi = gonderAlanlari.refine(taslaklaSurumGerekir, SURUM_GEREKLI);
 // "Canlı değişti" onayı (cakismalariKabul) yoktur: taslak komutla aynı işlemde açılır, tabanı o anki canlıdır. Araya başka canlıya alma
 // girerse komut reddedilir ve kişi yeniden yollar.
-export const calismaCanliyaAlGovdesi = calismaGonderGovdesi.extend({
+export const calismaCanliyaAlGovdesi = gonderAlanlari.extend({
   baslayanlar: z.enum(['sabitle']).optional(),
   dortSaatGerekcesi: z.string().max(500).nullable().prefault(null),
+}).refine(taslaklaSurumGerekir, SURUM_GEREKLI);
+export const calismaGonderCevabi = calismaTaslagiCevabi.extend({
+  senaryolar: senaryolarCevabi,
+  // Taslakla gönderildiyse ortak çalışmaya yazılan ve seçimle düşen komutlar, çalışmanın önceki ve yeni sürümü.
+  uygulama: z.object({ uygulanan: z.number().int(), dusen: z.number().int(), oncekiSurum: z.number().int(), calismaSurumu: z.number().int() }).optional(),
 });
-export const calismaGonderCevabi = calismaTaslagiCevabi.extend({ senaryolar: senaryolarCevabi });
 export const calismaGeriAlCevabi = z.object({ calismaSurumu: z.number().int(), donulenSurum: z.number().int() });
 
 // Plan ayarı (kart #1186): prototipin `settings` alan adlarıyla canlı plan ayarı; planın sahibi plan modülüdür.
@@ -535,6 +556,11 @@ export const taslakUygulaGovdesi = z.object({
   taslakSurumu: z.number().int(),
   secimler: z.record(z.string().max(130), z.enum(['benim', 'onun'])).optional(),
 }).strict();
+// Araya giren değişikliğin seçimi taslağa yazılır: 'onun' seçilen değişiklik düşer, kalanlar şimdiki plana göre durur, dizmeler düşer (kişi
+// yeniden dizer ve göndereceği planı görür). calismaSurumu seçimin sorulduğu ortak çalışmadır.
+export const taslakSecimGovdesi = z.object({
+  taslakSurumu: z.number().int(), calismaSurumu: z.number().int(), secimler: z.record(z.string().max(130), z.enum(['benim', 'onun'])),
+}).strict();
 // 3282 1d-2: taslağın yeniden dizilmesi. Değerlendirme taslağın görünümünde koşar (ortak çalışmanınki gibi, işçi ve kişi başına tek iş);
 // sonucu yalnız sunucu tutar. diz o işin planını taslağa komut olarak yazar; plan istemciden alınmaz (Risk 1d-2 K1).
 export const taslakDegerlendirmeGovdesi = z.object({ taslakSurumu: z.number().int(), istek: degerlendirmeIstegi }).strict();
@@ -557,15 +583,22 @@ export const taslakCatismaKaynagi = z.object({
   sinif: z.enum(['ben', 'diger', 'ayar', 'eksen']), kim: z.string(), zaman: z.string().nullable(), ne: z.string(), ayrinti: z.string(),
 });
 export const taslakCatismasi = z.object({ anahtar: z.string(), ad: z.string(), komutlar: z.array(z.string()), kaynaklar: z.array(taslakCatismaKaynagi).optional() });
+const taslakSecimi = z.object({ durum: z.literal('secim'), catismalar: z.array(taslakCatismasi) });
 export const taslakUygulaCevabi = z.discriminatedUnion('durum', [
   z.object({ durum: z.literal('uygulandi'), calismaSurumu: z.number().int(), uygulanan: z.number().int(), dusen: z.number().int() }),
-  z.object({ durum: z.literal('secim'), catismalar: z.array(taslakCatismasi) }),
+  taslakSecimi,
 ]);
+// Taslakla gönderimde seçim gerekiyorsa hiçbir şey yazılmaz; ekran seçimle ve yeni istek kimliğiyle yeniden yollar.
+export const calismaGonderSonucu = z.union([taslakSecimi, calismaGonderCevabi]);
+export const gondermeOnizlemesiSonucu = z.union([taslakSecimi, canliyaAlOnizlemesiCevabi]);
 export type TaslakKomutu = z.output<typeof taslakKomutu>;
 export type TaslakSatirKomutu = z.output<typeof taslakSatirKomutu>;
 export type TaslakDegerlendirmeGovdesi = z.output<typeof taslakDegerlendirmeGovdesi>;
 export type TaslakAyarlari = z.output<typeof taslakAyarlari>;
 export type TaslakCevabi = z.output<typeof taslakCevabi>;
+export type CalismaGonderSonucu = z.output<typeof calismaGonderSonucu>;
+export type GondermeOnizlemesiSonucu = z.output<typeof gondermeOnizlemesiSonucu>;
+export type TaslakSecimi = z.output<typeof taslakSecimi>;
 export type TaslakUygulaCevabi = z.output<typeof taslakUygulaCevabi>;
 export type TaslakCatismasi = z.output<typeof taslakCatismasi>;
 export type TaslakCatismaKaynagi = z.output<typeof taslakCatismaKaynagi>;

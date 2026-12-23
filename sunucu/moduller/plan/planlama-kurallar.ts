@@ -311,6 +311,33 @@ export function calismaFarki(
   return y;
 }
 
+// Farkı görülen işin canlıdaki ve çalışmadaki yeri; bölünmüş işte en erken başlayan parça.
+export interface IsYeri { kaynak: CalismaKaynagi; baslangic: string }
+const enErken = (l: readonly IsYeri[]): IsYeri | null => l.reduce<IsYeri | null>((y, x) => (y === null || Date.parse(x.baslangic) < Date.parse(y.baslangic) ? x : y), null);
+export const farkYerleri = (
+  anahtar: string, isler: readonly CalismaIsi[], canli: ReadonlyMap<string, readonly IsYeri[]>, baslangic: string,
+): { eski: IsYeri | null; yeni: IsYeri | null } => {
+  const yer = (x: IsYeri | null) => (x === null ? null : { kaynak: x.kaynak, baslangic: x.baslangic });
+  return {
+    eski: yer(enErken(canli.get(anahtar) ?? [])),
+    yeni: yer(enErken(isler.filter((i) => i.anahtar === anahtar).map((i) => ({ kaynak: i.kaynak, baslangic: planAni(baslangic, i.S) })))),
+  };
+};
+
+// Tezgâhı ve sırası aynı kalıp başlangıcı değişen işler. Canlıya alma, saati gelen işi yazıldığı ana koyar ve arkasındakileri iter: çalışma
+// ile canlı, değişiklik olmadan da bir dizme adımı kadar ayrılır. Kişinin taşıdığı işte (tasinan) dakikası, ötekilerde yarım saat aranır.
+const KAYMA_PAYI_MS = 30 * 60_000;
+export const saatiDegisenler = (
+  isler: readonly CalismaIsi[], farkli: ReadonlySet<string>, canli: ReadonlyMap<string, readonly IsYeri[]>, baslangic: string, simdi: number, tasinan: ReadonlySet<string>,
+): { k: string; anahtar: string; tur: 'saat' }[] =>
+  [...new Map(isler.map((i) => [i.anahtar, i])).values()].flatMap((i) => {
+    if (farkli.has(i.anahtar)) return [];
+    const { eski, yeni } = farkYerleri(i.anahtar, isler, canli, baslangic);
+    if (eski === null || yeni === null) return [];
+    const an = (x: IsYeri) => Math.max(simdi, Date.parse(x.baslangic));
+    return Math.abs(an(eski) - an(yeni)) >= (tasinan.has(i.k) ? 60_000 : KAYMA_PAYI_MS) ? [{ k: i.k, anahtar: i.anahtar, tur: 'saat' as const }] : [];
+  });
+
 // En uzun artan alt dizinin konumları (O(n log n)); eşitlikte ilk bulunan.
 function enUzunArtan(a: readonly number[]): Set<number> {
   const uclar: number[] = [];

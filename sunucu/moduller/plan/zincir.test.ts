@@ -81,6 +81,13 @@ describe('plan (gerçek PostgreSQL): planlama zinciri, emirden canlıya ve atöl
     assert.deepEqual(fark.isler.filter((x) => x.k !== null && bizim.has(x.k)), [], 'canlıya alınan çalışma canlıda yerinde');
     assert.deepEqual([fark.ayni, fark.yayinda], [true, true], '4837: canlı plan bu çalışmanın kendisidir, gönderilecek bir şey yok');
 
+    // 4837 K4: çalışma son yayından beri yazılmamış olsa da canlıdaki yer başkaysa plan canlıda sayılmaz.
+    const kaydir = (yon: string) => vt().tx((db) => db.sorgu(`UPDATE plan_yerlesimi SET baslangic = baslangic ${yon} interval '30 days', bitis = bitis ${yon} interval '30 days' WHERE is_emri_id = $1`, [i1]));
+    await kaydir('+');
+    const farkli = (await tamam<CanliFarkiCevabi>(c.planlama, 'GET', '/plan/planlama-calismasi/canli-farki'))!;
+    assert.deepEqual([farkli.ayni, farkli.yayinda], [false, false], '4837 K4');
+    await kaydir('-');
+
     // 7. Atölye: ilk iş aynı tezgâhta bir saat ileri kaydırılır; kilit çalışmaya yazılır, sürüm artar.
     const { calisma: c2, surum: s2 } = await calismaOku();
     assert.ok(s2 !== null);

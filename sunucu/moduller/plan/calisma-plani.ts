@@ -2,23 +2,26 @@ import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
 import { cakisma, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { CanliyaAlOnizlemesiCevabi } from '#paylasilan/sozlesme/plan.ts';
-import type { CalismaCanliyaAlGovdesi, CalismaGeriAlCevabi, CalismaGonderCevabi, CalismaGonderGovdesi, CalismaTaslagiCevabi, CalismaTaslagiGovdesi, CanliFarkiCevabi, TabanVeCanliCevabi, TaslaktanCalismayaCevabi, TaslaktanCalismayaGovdesi } from '#paylasilan/sozlesme/planlama.ts';
+import type { CalismaCanliyaAlGovdesi, CalismaGeriAlCevabi, CalismaGonderCevabi, CalismaGonderGovdesi, CalismaGonderSonucu, CalismaTaslagiCevabi, CalismaTaslagiGovdesi, CanliFarkiCevabi, GondermeOnizlemesiSonucu, TabanVeCanliCevabi, TaslakSecimi, TaslaktanCalismayaCevabi, TaslaktanCalismayaGovdesi } from '#paylasilan/sozlesme/planlama.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { emirDilimi, isEmriPlanBilgileri } from '../uretim-emirleri/disari.ts';
 import { calismaTaslagiYaz, canliSira, tabanPlani, taslakYerlesimleriOku } from './disari.ts';
-import { ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, calismaDurdurulanlari, calismaEkMesaisi, calismaElleSirasi, kaymaNedeni, planAni, type KaymaAdimi, type YerindeIs, type CalismaIsi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, istasyonElleIsleri, yakinsamadiUyarisi, kimlikEmireCevir, motorAnahtarlari, taslaktanCalismaya as kuralTaslaktanCalismaya, type TaslakYeri, opMetni, payOf } from './planlama-kurallar.ts';
+import { ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, calismaDurdurulanlari, calismaEkMesaisi, calismaElleSirasi, kaymaNedeni, planAni, type KaymaAdimi, type YerindeIs, type CalismaIsi, calismaElleBolmeleri, calismaFarki, farkYerleri, saatiDegisenler, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, istasyonElleIsleri, yakinsamadiUyarisi, kimlikEmireCevir, motorAnahtarlari, taslaktanCalismaya as kuralTaslaktanCalismaya, type TaslakYeri, opMetni, payOf } from './planlama-kurallar.ts';
 import { saklanmayanKayitDegeri } from './motor-ayari-kurallar.ts';
 import { calismaPlani, type CalismaPlani } from './plan-girdisi.ts';
 import { kilitKaldirmaDenetimi, PLANLAMA_ANAHTARI, planlamaGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
 import { acikEkAdimlar, canliyaAl, canliyaAlOnizlemesi, motorNumaralariOku, onayaGonder, oncultenBekleyenler, plan as planOku, planlanacakIsler } from './servis.ts';
+import { taslagiUygula, taslakUygulanirsa, taslakUygulanmisi } from './taslak.ts';
 import * as sorgular from './sorgular.ts';
 import type { YerlesimSatiri } from './sorgular.ts';
 
 // Çalışma planı plan modülünün diliyle (499 a, 503 a, 505 a, 506 a). Çeviri sayfanınkidir (motor/calisma.betik); kaynak okuması çağıranın
 // yetkisiyledir (planlama çalışması ucundaki gibi). Okumalar yazmaz.
 
-async function calismaOku(db: Db, kullanici: Kullanici, simdi: number): Promise<{ surum: number | null; plan: CalismaPlani | null; kilitler: Set<string>; elleBol: ReturnType<typeof calismaElleBolmeleri>; durdurulan: string[]; elleSira: Set<string>; istasyonElle: Set<string> }> {
-  const k = await planlamaGirdisi(db, kullanici);
+// taslakli: kaydın yerine okunacak çalışma (kişinin taslağı uygulanmış, henüz yazılmamış).
+async function calismaOku(db: Db, kullanici: Kullanici, simdi: number, taslakli?: Record<string, unknown>): Promise<{ surum: number | null; plan: CalismaPlani | null; kilitler: Set<string>; elleBol: ReturnType<typeof calismaElleBolmeleri>; durdurulan: string[]; elleSira: Set<string>; istasyonElle: Set<string> }> {
+  const okunan = await planlamaGirdisi(db, kullanici);
+  const k = okunan.girdi === null || taslakli === undefined ? okunan : { ...okunan, girdi: { ...okunan.girdi, calisma: taslakli } };
   const motorPlani = k.girdi === null ? null : calismaPlani({ ...k.girdi, bugun: tesisGunu(simdi) }, simdi);
   // 3615: motorun kimliği rotanın numarasıyla gelir; plan modülü ve ekran işi emrin numarasıyla bilir.
   let plan = motorPlani;
@@ -59,10 +62,12 @@ const parcalari = (y: YerlesimSatiri) => (y.parcalar && y.parcalar.length > 0 ? 
 
 const planOkurMu = (k: Kullanici) => islemVarMi(k, 'plan.oku') || islemVarMi(k, 'plan.yaz');
 
-export async function canliFarki(db: Db, kullanici: Kullanici, simdi: number = Date.now()): Promise<CanliFarkiCevabi> {
+export async function canliFarki(db: Db, kullanici: Kullanici, simdi: number = Date.now(), taslakla = false): Promise<CanliFarkiCevabi> {
   if (!planOkurMu(kullanici)) throw yetkiYok('Canlı planla farkı görmek plan okuma yetkisi de ister.');
-  const { plan, elleBol, durdurulan } = await calismaOku(db, kullanici, simdi);
-  if (plan === null || plan.ops === null) return null;
+  // Taslak plan.yaz ile yazılır; yazamayanın taslağı yoktur, fark ortak plandandır.
+  const t = taslakla && islemVarMi(kullanici, 'plan.yaz') ? await taslakUygulanmisi(db, kullanici, simdi) : null;
+  const { surum, plan, elleBol, durdurulan } = await calismaOku(db, kullanici, simdi, t?.calisma);
+  if (surum === null || plan === null || plan.ops === null) return null;
   const acik = await planlanacakIsler(db, { taslakDahil: true });
   const anahtarlar = new Map(acik.map((i) => [i.id, `${i.emirNo}|${i.opNo}`]));
   const { planSurumu, yerlesimler } = await canliSira(db, [...anahtarlar.keys()]);
@@ -91,9 +96,15 @@ export async function canliFarki(db: Db, kullanici: Kullanici, simdi: number = D
   const ekAdimlar = acik.filter((i) => (i.tur ?? 'rota') !== 'rota').map((i) => anahtarlar.get(i.id)!);
   const f = calismaFarki(kiyaslanan, new Set([...dokunulmaz, ...calisanlar, ...ekAdimlar]), canli, (a) => ters.get(a) ?? null);
   const ayni = f.isler.length === 0;
+  const yayindan = (t === null || t.komut === 0) && await sorgular.calismaSonYayindan(db, PLANLAMA_ANAHTARI);
+  // Canlıya alınmış planın saatleri canlının kendi dizişinden ayrılabilir; gönderilecek değişiklik yokken fark sayılmaz.
+  const isler = [...f.isler, ...(taslakla && !yayindan ? saatiDegisenler(kiyaslanan, new Set(f.isler.map((x) => x.anahtar)), canli, plan.baslangic, simdi, new Set(t?.tasinan)) : [])];
   return {
-    planSurumu, ayni, yayinda: ayni && await sorgular.calismaSonYayindan(db, PLANLAMA_ANAHTARI), guncel: plan.guncel, tasinan: f.tezgah + f.sira, tezgah: f.tezgah, sira: f.sira, yeni: f.yeni, eksik: f.eksik,
-    isler: f.isler.map((x) => (x.k !== null && ekAdimMi(x.k) ? { ...x, k: null } : x)), yazilamaz,
+    planSurumu, ayni, yayinda: ayni && yayindan, guncel: plan.guncel, tasinan: f.tezgah + f.sira, tezgah: f.tezgah, sira: f.sira, yeni: f.yeni, eksik: f.eksik,
+    isler: isler.map((x) => ({
+      ...x, ...(x.k !== null && ekAdimMi(x.k) ? { k: null } : {}), ...(taslakla ? farkYerleri(x.anahtar, kiyaslanan, canli, plan.baslangic) : {}),
+    })), yazilamaz,
+    ...(taslakla ? { gonderme: { calismaSurumu: surum, taslakSurumu: t?.surum ?? null, komut: t?.komut ?? 0, bozuk: t?.bozuk ?? [], secim: t?.secim ?? false } } : {}),
   };
 }
 
@@ -136,10 +147,11 @@ export async function tabanVeCanli(db: Db, kullanici: Kullanici, simdi: number =
 export const calismaTaslagi = async (db: Db, kullanici: Kullanici, g: CalismaTaslagiGovdesi, simdi: number = Date.now()): Promise<CalismaTaslagiCevabi> =>
   (await taslagaCevir(db, kullanici, g, simdi)).cevap;
 
+// taslakli: kişinin taslağı uygulanmış çalışma; verilirse kayıt yerine o çevrilir (önizleme).
 // takilan: yazımın üst sınırında öncülünden önce kalan adımın iletisi (4821); taslakta uyarıdır, onaya ve canlıya gitmeyi durdurur.
-async function taslagaCevir(db: Db, kullanici: Kullanici, g: CalismaTaslagiGovdesi, simdi: number): Promise<{ cevap: CalismaTaslagiCevabi; takilan: string | null }> {
-  if (!islemVarMi(kullanici, 'plan.studyo')) throw yetkiYok('Plan taslağı yazmak plan stüdyosu ve plan yazma yetkisi ister.');
-  const { surum, plan, kilitler, elleBol, durdurulan, elleSira, istasyonElle } = await calismaOku(db, kullanici, simdi);
+async function taslagaCevir(db: Db, kullanici: Kullanici, g: CalismaTaslagiGovdesi, simdi: number, taslakli?: Record<string, unknown>): Promise<{ cevap: CalismaTaslagiCevabi; takilan: string | null }> {
+  if (!islemVarMi(kullanici, 'plan.studyo') || !islemVarMi(kullanici, 'plan.yaz')) throw yetkiYok('Plan taslağı yazmak plan stüdyosu ve plan yazma yetkisi ister.');
+  const { surum, plan, kilitler, elleBol, durdurulan, elleSira, istasyonElle } = await calismaOku(db, kullanici, simdi, taslakli);
   if (surum !== g.calismaSurumu) throw eskiSurum();
   if (plan === null || plan.ops === null) throw cakisma('Çalışmada plan yok; önce planı kurup kaydedin.');
   const acik = await planlanacakIsler(db, { taslakDahil: true });
@@ -166,25 +178,49 @@ async function taslagaCevir(db: Db, kullanici: Kullanici, g: CalismaTaslagiGovde
 // 3308-5 a: çalışma planı tek komutla onaya gider ya da canlıya alınır. Plan taslağı yalnız taşıyıcıdır; yazma, onaya gönderme ve canlıya
 // alma çağıranın tek işlemindedir, yetki ve kurallar o adımların kendisindedir. Biri reddederse işlem geri alınır: onaya gitmemiş ya da
 // canlıya alınamamış taslak geride kalmaz.
-export async function calismayiOnayaGonder(db: Db, kullanici: Kullanici, g: CalismaGonderGovdesi, simdi: number = Date.now()): Promise<CalismaGonderCevabi> {
+// 4838: taslakla gelen istekte kişinin taslağı aynı işlemde ortak çalışmaya yazılır, plan çıkan sürümden gönderilir. Taslaksız istek de
+// çalışma kaydını kilitler: gönderim sürerken biten bir yazma canlıya gitmeden "canlıda" görünmesin.
+async function taslagiKat<G extends CalismaGonderGovdesi>(db: Db, kullanici: Kullanici, g: G, simdi: number): Promise<TaslakSecimi | { durum: 'hazir'; g: G; uygulama?: CalismaGonderCevabi['uygulama'] }> {
+  if (g.taslak === undefined) {
+    await sorgular.planlamaSurumKilitle(db, PLANLAMA_ANAHTARI);
+    return { durum: 'hazir', g };
+  }
+  const u = await taslagiUygula(db, kullanici, { taslakSurumu: g.taslak.surum, calismaSurumu: g.calismaSurumu, secimler: g.taslak.secimler }, simdi);
+  if (u.durum === 'secim') return u;
+  return {
+    durum: 'hazir', g: { ...g, calismaSurumu: u.calismaSurumu },
+    uygulama: { uygulanan: u.uygulanan, dusen: u.dusen, oncekiSurum: g.calismaSurumu, calismaSurumu: u.calismaSurumu },
+  };
+}
+
+export async function calismayiOnayaGonder(db: Db, kullanici: Kullanici, istek: CalismaGonderGovdesi, simdi: number = Date.now()): Promise<CalismaGonderSonucu> {
+  const h = await taslagiKat(db, kullanici, istek, simdi);
+  if (h.durum === 'secim') return h;
+  const { g } = h;
   const { cevap: y, takilan } = await taslagaCevir(db, kullanici, g, simdi);
   if (takilan !== null) throw cakisma(takilan);
   const senaryolar = await onayaGonder(db, kullanici, y.taslak.id, { surum: y.taslak.surum, not: g.not ?? null });
-  return { ...y, taslak: { id: y.taslak.id, surum: taslakSurumu(senaryolar, y.taslak) }, senaryolar };
+  return { ...y, taslak: { id: y.taslak.id, surum: taslakSurumu(senaryolar, y.taslak) }, senaryolar, ...(h.uygulama ? { uygulama: h.uygulama } : {}) };
 }
 
-export async function calismayiCanliyaAl(db: Db, kullanici: Kullanici, g: CalismaCanliyaAlGovdesi, simdi: number = Date.now()): Promise<CalismaGonderCevabi> {
+export async function calismayiCanliyaAl(db: Db, kullanici: Kullanici, g: CalismaCanliyaAlGovdesi, simdi: number = Date.now()): Promise<CalismaGonderSonucu> {
   const y = await calismayiOnayaGonder(db, kullanici, g, simdi);
+  if ('durum' in y) return y;
   const senaryolar = await canliyaAl(db, kullanici, y.taslak.id, canliyaAlSecenekleri(y.taslak.surum, g));
   return { ...y, taslak: { id: y.taslak.id, surum: taslakSurumu(senaryolar, y.taslak) }, senaryolar };
 }
 
 // 3669: çalışma planı gönderilmeden önce sunucunun yazacağı yerleşim önizlenir: komutla aynı taslak yazımı yapılır, sıra denetimi okunur ve
 // bütün yazılar ara noktaya geri alınır (taslak, onay, canlı hiçbir şey kalmaz). Yazma hatası (sürüm, yetki, yazılacak iş yok) olduğu gibi döner.
-export async function calismaOnizlemesi(db: Db, kullanici: Kullanici, g: CalismaGonderGovdesi, simdi: number = Date.now()): Promise<CanliyaAlOnizlemesiCevabi> {
-  const sonuc: { deger: CanliyaAlOnizlemesiCevabi | null; itilen: CalismaTaslagiCevabi['itilen']; uyarilar: string[]; yazim: Awaited<ReturnType<typeof planOku>> | null } = { deger: null, itilen: undefined, uyarilar: [], yazim: null };
+export async function calismaOnizlemesi(db: Db, kullanici: Kullanici, istek: CalismaGonderGovdesi, simdi: number = Date.now()): Promise<GondermeOnizlemesiSonucu> {
+  // Taslak bellekte uygulanır: önizleme sürerken ortak çalışma kilitlenmez, başkasının kaydı beklemez.
+  const h = istek.taslak === undefined ? null : await taslakUygulanirsa(db, kullanici, { taslakSurumu: istek.taslak.surum, calismaSurumu: istek.calismaSurumu, secimler: istek.taslak.secimler }, simdi);
+  if (h?.durum === 'secim') return h;
+  const sonuc: { plan: CalismaPlani | null; deger: CanliyaAlOnizlemesiCevabi | null; itilen: CalismaTaslagiCevabi['itilen']; uyarilar: string[]; yazim: Awaited<ReturnType<typeof planOku>> | null } = { plan: null, deger: null, itilen: undefined, uyarilar: [], yazim: null };
   const r = await kayitNoktasi(db, async () => {
-    const y = await calismaTaslagi(db, kullanici, g, simdi);
+    const { cevap: y } = await taslagaCevir(db, kullanici, istek, simdi, h?.calisma);
+    // İhlalin nedeni de taslaklı planın saatinden yazılır.
+    sonuc.plan = (await calismaOku(db, kullanici, simdi, h?.calisma)).plan;
     sonuc.itilen = y.itilen;
     sonuc.uyarilar = y.uyarilar ?? [];
     sonuc.deger = await canliyaAlOnizlemesi(db, kullanici, y.taslak.id);
@@ -192,7 +228,7 @@ export async function calismaOnizlemesi(db: Db, kullanici: Kullanici, g: Calisma
     throw cakisma('Önizleme yazılmaz; yazılanlar geri alınır.');
   });
   if (sonuc.deger !== null) {
-    const calismaPlani = (await calismaOku(db, kullanici, simdi)).plan;
+    const calismaPlani = sonuc.plan;
     const ters = tersKimlik(calismaPlani);
     const k = (emirNo: string, opNo: number) => ters.get(`${emirNo}|${String(opNo)}`) ?? null;
     const { ihlaller, oneri } = sonuc.deger;
@@ -218,7 +254,7 @@ function ihlalNedeni(p: CalismaPlani | null, yazim: Awaited<ReturnType<typeof pl
     if (p === null || yazim === null || p.ops === null) return null;
     const ops = p.ops;
     const kokpit = (id: string | null): number | null => {
-      const l = id === null ? [] : Object.entries(ops).filter(([x]) => x === id || x.startsWith(`${id}~`)).map(([, o]) => o.S);
+      const l = id === null ? [] : ops.filter((o) => o.id === id || o.id.startsWith(`${id}~`)).map((o) => o.S);
       return l.length === 0 ? null : Math.min(...l.map((S) => Date.parse(planAni(p.baslangic, S))));
     };
     const anahtar = (x: { tur: string; id: number }) => `${x.tur}:${String(x.id)}`;
