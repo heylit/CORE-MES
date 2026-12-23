@@ -244,6 +244,11 @@ describe('Kalite Merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
     await ret(400, 'DOGRULAMA', c.yon, 'POST', '/kalite-merkezi/dosyalar/f_2/bagla', { ozet: ozet2, ad: 'kopya.stp' });
     await tamam(c.kal, 'POST', '/kalite-merkezi/dosyalar/f_1/sil');
     await ret(404, 'BULUNAMADI', c.kal, 'GET', '/kalite-merkezi/dosyalar/f_1');
+    // 4884: olmayan ya da az önce silinmiş dosyayı silmek beklenmeyen hata değildir.
+    for (const kimlik of ['f_1', 'f_yok']) {
+      const r = await istek(c.kal, 'POST', `/kalite-merkezi/dosyalar/${kimlik}/sil`);
+      assert.deepEqual([r.statusCode, r.json()], [404, { kod: 'BULUNAMADI', mesaj: 'Dosya bulunamadı.' }]);
+    }
   });
 
   test('eşzamanlı yazmalar: her yazma ayrı sürüm alır ve akış sürüm sırasıyla gelir', async () => {
