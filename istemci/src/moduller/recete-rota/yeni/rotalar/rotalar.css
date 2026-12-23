@@ -894,8 +894,10 @@
 .tc-rr1-hk:hover { border-color: var(--edge2); }
 .tc-rr1-hk.tc-rr1-secili { outline: var(--pay-ince) solid var(--done); outline-offset: var(--pay-ince); }
 .tc-rr1-hk-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); background: var(--renk); color: var(--on-sig); padding: var(--pay-ince) var(--b-2); font-size: var(--yazi-xs); font-weight: 700; }
-.tc-rr1-hk-ad, .tc-rr1-hk-ist, .tc-rr1-hk-sure { padding-inline: var(--b-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tc-rr1-hk-ad { font-size: var(--yazi-s); }
+.tc-rr1-hk-ad, .tc-rr1-hk-ist, .tc-rr1-hk-sure { padding-inline: var(--b-2); }
+.tc-rr1-hk-ist, .tc-rr1-hk-sure { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Operasyon adı kesilmez, uzunsa ikinci satıra iner. */
+.tc-rr1-hk-ad { font-size: var(--yazi-s); overflow-wrap: anywhere; }
 .tc-rr1-hk-ist, .tc-rr1-hk-sure { font-size: var(--yazi-xs); color: var(--muted); }
 .tc-rr1-hk-kritik .tc-rr1-hk-sure { color: var(--stop); font-weight: 700; }
 /* 4472: hat kartında talimatın kaynağı; talimatı olmayan adım uyarı rengindedir. */
