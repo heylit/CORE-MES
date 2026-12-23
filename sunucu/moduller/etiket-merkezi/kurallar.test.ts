@@ -10,7 +10,7 @@ import { seritEni } from './kod-yaz.ts';
 import { KOD_ALTI_EN_KUCUK_YAZI, KOD_MODUL_EN_AZ_MM, YAZI_EN_AZ_MM, enKucukOlcu, kopyaDegerleri, okunurluk, olcekle, kodAltiYeri, kodModulu } from './kurallar.ts';
 import { BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri, uretimEtiketiDegerleri } from './kurallar.ts';
 import { malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, alanDegeri, baskiEngeli, dogrudanBaskiDurumu, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, kayitSablonTuru, malzemeDegerleri, metinGenisligi, noktaya, rafDegerleri, refakatDegerleri, refakatPartisiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, kodDikdortgenleri, sablonHatalari, sadelestir, SATIR_BASI, satirlaraBol, sigdirilmisYazi, yerlesim } from './kurallar.ts';
-import { BUYUK_KODLU_TABANLAR, DAR_BASMA_ILETISI, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli } from './kurallar.ts';
+import { BUYUK_KODLU_TABANLAR, DAR_BASMA_ILETISI, basimIzi, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { gkkSonucu, malzemeBandi, malzemeEtiketiDegerleri, type MalzemeEtiketiGirdisi, type MalzemeGirisOzeti } from './kurallar.ts';
 import { DENEME_KOD_SAYFALARI, DENEME_TURKCE, kodSayfasinda, pplb, pplbDenemesi, pplbKacir, pplbYaziSecimi, zpl, zplKacir } from './yazici-dili.ts';
@@ -1124,5 +1124,22 @@ describe('4603 a: Etiketler tek tablo menüsü', () => {
     const maddeler = ETIKET_MERKEZI_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.map((m) => [m.baslik, m.yol]));
     assert.ok(maddeler.some(([b, y]) => b === 'Etiketler' && y === '/etiket-merkezi/etiketler'));
     for (const eski of ['Etiket bas', 'Basılacaklar', 'Baskı geçmişi']) assert.ok(!maddeler.some(([b]) => b === eski), eski);
+  });
+});
+
+describe('4871: basım izi', () => {
+  const an = new Date('2026-12-23T11:20:00Z');
+  const once = ['2026-12-20T08:00:00.000Z', '2026-12-22T08:00:00.000Z'];
+  test('tek kâğıtlı türde tekrar basım sayısı ve zamanı; ilk basımda iz yok', () => {
+    assert.equal(basimIzi('teslim', [], null, an), null);
+    assert.equal(basimIzi('teslim', once, null, an), '3. basım 23.12 14:20');
+  });
+  test('hatalı parçada karar verilince etiket değişir: önceki basımlar sayılmaz', () => {
+    assert.equal(basimIzi('hatali-parca', once, '2026-12-21T00:00:00.000Z', an), '2. basım 23.12 14:20');
+    assert.equal(basimIzi('hatali-parca', once, '2026-12-23T00:00:00.000Z', an), null);
+  });
+  test('bir kayıttan çok kâğıt çıkan türlerde sayı yazılmaz, yalnız zaman; yer etiketinde ikisi de yok', () => {
+    for (const t of ['lot', 'mal-kabul', 'kalite-durum', 'sevk-koli', 'acilis-satiri'] as const) assert.equal(basimIzi(t, once, null, an), 'Basım 23.12 14:20', t);
+    for (const t of ['konum', 'raf', 'istasyon', 'malzeme'] as const) assert.equal(basimIzi(t, once, null, an), null, t);
   });
 });
