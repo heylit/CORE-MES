@@ -93,11 +93,11 @@ export async function calismayiGonder(a: {
 export const ESKI_LISTE = 'Plan siz bakarken değişti, hiçbir şey gönderilmedi. Liste yenilendi; değişenlere bakıp yeniden gönderin.';
 
 const ilkUc = (l: string[]) => `${l.slice(0, 3).join(', ')}${l.length > 3 ? '…' : ''}`;
-// Eski gonderOzeti: yazılan, yerinde kalan ve sunucuda karşılığı olmadığı için yazılmayan işler; taslağa geçmeyen ek vardiya (507 2 a) da söylenir.
-export const gonderOzeti = (g: Pick<GonderSonucu, 'yazilan' | 'atlanan' | 'yazilamaz' | 'uyarilar'> & { ekMesaiAtlanan?: number }): string =>
-  `${g.yazilan} iş taslağa yazıldı${g.atlanan ? `, ${g.atlanan} iş yerinde kaldı (başlamış, kilitli ya da dondurulmuş)` : ''}`
+// Yazılan, yerinde kalan ve sunucuda karşılığı olmadığı için yazılmayan işler; geçmeyen ek vardiya (507 2 a) da söylenir.
+export const gonderOzeti = (g: Pick<GonderSonucu, 'yazilan' | 'atlanan' | 'yazilamaz' | 'uyarilar'> & { ekMesaiAtlanan?: number }, hedef: GonderHedefi = 'onay'): string =>
+  `${g.yazilan} iş ${hedef === 'canli' ? 'canlıya alındı' : 'taslağa yazıldı'}${g.atlanan ? `, ${g.atlanan} iş yerinde kaldı (başlamış, kilitli ya da dondurulmuş)` : ''}`
   + `${g.yazilamaz.length ? `; ${g.yazilamaz.length} iş sunucuda karşılığı olmadığı için yazılmadı (${ilkUc(g.yazilamaz)})` : ''}`
-  + `${g.ekMesaiAtlanan ? `; ${g.ekMesaiAtlanan} ek vardiya sunucuda karşılığı olmadığı için taslağa geçmedi` : ''}.${g.uyarilar?.length ? ` ${g.uyarilar.join(' ')}` : ''}`;
+  + `${g.ekMesaiAtlanan ? `; ${g.ekMesaiAtlanan} ek vardiya sunucuda karşılığı olmadığı için ${hedef === 'canli' ? 'canlıya' : 'taslağa'} geçmedi` : ''}.${g.uyarilar?.length ? ` ${g.uyarilar.join(' ')}` : ''}`;
 
 // Onaya giden planın adı (gün adıyla): "Onay <gün> · <kişi>".
 export const taslakAdi = (gun: string, kisi: string): string => `Onay ${gun.trim()} · ${kisi}`;
@@ -114,7 +114,7 @@ export function calismayiYolla(a: { o: PlanlamaEkranOzellikleri; c: PlanlamaCali
 
 export const gonderIletisi = (hedef: GonderHedefi, g: GonderSonucu): string =>
   hedef === 'onay' ? `Plan onaya gönderildi: ${gonderOzeti(g)} Canlıya onaylayan alır.`
-      : `Plan canlıda: ${gonderOzeti(g)} Tezgâh kuyrukları ve operatör ekranı bu planı gösterir.`;
+      : `Plan canlıda: ${gonderOzeti(g, hedef)} Tezgâh kuyrukları ve operatör ekranı bu planı gösterir.`;
 
 // Senaryo komutunun 409'u iki türlüdür: sürüm eskidi (liste yenilenince yeniden denenir) ya da sunucunun kendi engeli (taslak kapandı,
 // başlamış iş, eksik stok ...). Engelde yeniden denemek aynı engele takılır; "plan değişti" demek nedeni gizler, sunucunun iletisi gösterilir.

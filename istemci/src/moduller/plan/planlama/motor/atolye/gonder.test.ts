@@ -169,6 +169,7 @@ describe('Çalışmaya aç ve geri al (507 3 a, 508 2 a)', () => {
 
   it('taslağa geçmeyen ek vardiya gönderme özetinde söylenir', () => {
     expect(gonderOzeti({ yazilan: 2, atlanan: 0, yazilamaz: [], ekMesaiAtlanan: 1 })).toBe('2 iş taslağa yazıldı; 1 ek vardiya sunucuda karşılığı olmadığı için taslağa geçmedi.');
+    expect(gonderOzeti({ yazilan: 2, atlanan: 0, yazilamaz: [], ekMesaiAtlanan: 1 }, 'canli')).toBe('2 iş canlıya alındı; 1 ek vardiya sunucuda karşılığı olmadığı için canlıya geçmedi.');
   });
 });
 

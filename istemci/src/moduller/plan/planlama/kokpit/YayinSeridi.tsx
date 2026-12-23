@@ -166,7 +166,16 @@ export function YayinSeridi(x: YayinSeridiOzellikleri) {
     kok.current?.focus({ preventScroll: true });
   }, [bildir]);
   const gosterVeTut = (q: YayinSatiri): void => { setGosterilen(q); goster(q); };
+  // Satıra basınca liste yukarıda kalır, ince satır ekranın üstüne oturur ve Kokpit'e yer açılır; iş yine de aşağıdaysa tahta kendisi kaydırır.
+  const ince = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (gosterilen !== null) ince.current?.scrollIntoView?.({ block: 'start' }); }, [gosterilen]);
   const listeyeDon = (): void => { kok.current?.scrollIntoView?.({ block: 'start' }); kok.current?.focus({ preventScroll: true }); setGosterilen(null); };
+
+  // Geçmiş uzun listede ekranın altında kalır; başlıktaki bağlantı oraya götürür (başka plan açıksa önce kişinin planına döner).
+  const gecmiseGit = (): void => {
+    if (bakilan !== null) bak(null);
+    setTimeout(() => { const y = kok.current?.querySelector<HTMLElement>('.ypn-gecmis'); y?.scrollIntoView?.({ block: 'center' }); y?.focus({ preventScroll: true }); }, 0);
+  };
 
   const canliyaAlir = o.yetki.planCanliyaAl;
   const { yayinda } = yayinDurumu(fark.cevap, 0);
@@ -180,7 +189,7 @@ export function YayinSeridi(x: YayinSeridiOzellikleri) {
           <h2>{baslik}</h2>
           {s !== null && <Rozet ton={gi === 0 ? 'tamam' : paRozet(s)[1]}>{gi === 0 ? 'Canlı' : paRozet(s)[0]}</Rozet>}
           {canliSurum !== null && canliSurum > 0
-            ? <span className="ypn-canli"><Simge ad="play" boyut="k" /><span>{`Canlıda sürüm ${String(canliSurum)}${son === null ? '' : ` · ${gunSaat(son.zaman)}${son.kisi === null ? '' : ` · ${son.kisi}`}`}`}</span></span>
+            ? <span className="ypn-canli"><Simge ad="play" boyut="k" /><span>{`Canlıda sürüm ${String(canliSurum)}${son === null ? '' : ` · ${gunSaat(son.zaman)}${son.kisi === null ? '' : ` · ${son.kisi}`}`}`}</span><button type="button" className="ypn-bag" title="Geçmişe git" onClick={gecmiseGit}>Geçmiş</button></span>
             : canliSurum === 0 && <span className="ypn-canli"><span>Henüz canlı plan yok</span></span>}
           <button type="button" className="ypn-simge" aria-label="Kapat" title="Kapat (Esc)" onClick={kapat}><Simge ad="x" boyut="k" /></button>
         </header>
@@ -205,7 +214,7 @@ export function YayinSeridi(x: YayinSeridiOzellikleri) {
             </ul>
           ) : null} alti={(
             <>
-              <section className="ypn-tam ypn-gecmis" aria-label="Geçmiş">
+              <section className="ypn-tam ypn-gecmis" aria-label="Geçmiş" tabIndex={-1}>
                 <h3>Geçmiş</h3>
                 {gecmis.length === 0 ? <p className="ypn-sessiz">Henüz canlıya alınmış plan yok.</p> : (
                   <ol tabIndex={0} aria-label="Canlıya alınmış planlar">
@@ -221,7 +230,7 @@ export function YayinSeridi(x: YayinSeridiOzellikleri) {
         )}
       </section>
       {gosterilen !== null && (
-        <div className="ypn-serit" role="status">
+        <div ref={ince} className="ypn-serit" role="status">
           <span><b className="mono">{`${gosterilen.emirNo} OP ${String(gosterilen.opNo)}`}</b><small>{gosterilen.yeni === null ? 'Plandan çıktı' : `${gosterilen.eski === null ? 'yeni' : gunSaat(gosterilen.eski.baslangic)} → ${gosterilen.yeni.ad ?? ''} ${gunSaat(gosterilen.yeni.baslangic)}`}</small></span>
           <Dugme simge="list" onClick={listeyeDon}>Listeye dön</Dugme>
         </div>

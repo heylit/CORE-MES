@@ -396,5 +396,8 @@ describe('canlıya alma şeridi: onay bekleyen plan ve geçmiş', () => {
     fireEvent.click(s.getByRole('button', { name: 'Planıma dön' }));
     fireEvent.click(within(s.getByRole('region', { name: 'Geçmiş' })).getByRole('button', { name: /^ORN-ilk/ }));
     expect(await s.findByText('Önceki sürüm yok; değişenler yazılamaz.')).toBeTruthy();
+    // Başlıktaki bağlantı kişinin planına döner ve odağı geçmişe götürür.
+    fireEvent.click(s.getByRole('button', { name: 'Geçmiş' }));
+    await waitFor(() => { expect(document.activeElement).toBe(s.getByRole('region', { name: 'Geçmiş' })); });
   });
 });
