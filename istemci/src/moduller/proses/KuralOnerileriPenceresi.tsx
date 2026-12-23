@@ -46,7 +46,7 @@ export function KuralOnerileriPenceresi({ baslik, girdi, mevcut, ekle, kapat }: 
   const sigmayan = onerilerdenOperasyonlar(mevcut, secilen, []).sigmayan;
   const sutunlar: Sutun<OperasyonOnerisi>[] = [
     {
-      anahtar: 'sec', baslik: '', csv: false, kirilmaz: true, hucre: (o) => (
+      anahtar: 'sec', baslik: '', csv: false, kirilmaz: true, kartRozet: true, hucre: (o) => (
         <IsaretKutusu etiket="Ekle" aria-label={`${o.operasyonTipi.kod} · ${o.tanim} ekle`} checked={secili(o)}
           onChange={(e) => { secimYaz((m) => new Map(m).set(anahtar(o), e.target.checked)); }} />
       ),
@@ -99,7 +99,7 @@ export function KuralOnerileriPenceresi({ baslik, girdi, mevcut, ekle, kapat }: 
             </DurumKutusu>
           )
           : (
-            <Tablo etiket="Önerilen operasyonlar" sutunlar={sutunlar} satirlar={oneriler} satirAnahtari={(o) => o.kuralId}
+            <Tablo etiket="Önerilen operasyonlar" kip="kayit" sutunlar={sutunlar} satirlar={oneriler} satirAnahtari={(o) => o.kuralId}
               bosMesaj="Bu parçaya uyan kural yok." />
           )}
         {d !== undefined && d.sekil === 'tamam' && d.kuralSayisi > 0 && (

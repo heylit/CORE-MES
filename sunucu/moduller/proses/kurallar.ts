@@ -756,7 +756,7 @@ function cepKosulu(kosul: 'cep' | 'cep-derinlik-orani' | 'kanal' | 'cevresel-kan
     }
     case 'kanal': return kanalSonucu('Kanal', c.kanallar);
     case 'cevresel-kanal': return sekil.tip === 'donel' ? kanalSonucu('Çevresel kanal', c.cevreselKanallar) : tutmadi;
-    case 'isleme-yonu': return c.islemeYonu >= esik ? tuttu(`${String(c.islemeYonu)} işleme yönü ≥ ${sayiMetni(esik)}`) : tutmadi;
+    case 'isleme-yonu': return c.islemeYonu >= esik ? tuttu(`${String(c.islemeYonu)} işleme yönü (delik, cep, kanal) ≥ ${sayiMetni(esik)}`) : tutmadi;
   }
 }
 

@@ -17,9 +17,9 @@ export const KOSUL_ADI: Readonly<Record<KuralKosulu, string>> = {
   pah: 'Pah var',
   havsa: 'Havşa ya da kademe var',
   cep: 'Cep var',
-  'cep-derinlik-orani': 'Cep derinliği / köşe radyüsü en az',
+  'cep-derinlik-orani': 'Derin cep oranı en az',
   kanal: 'Kanal var',
-  'cevresel-kanal': 'Çevresel kanal var (dönel parça)',
+  'cevresel-kanal': 'Çevresel kanal (dönel)',
   'isleme-yonu': 'İşleme yönü en az',
   'serbest-yuzey': 'Serbest yüzey payı en az',
   metin: 'Metinde geçer',
@@ -41,13 +41,13 @@ const BAKILMAMA_ILETISI: Readonly<Record<Exclude<BakilmamaNedeni, 'sekil'>, stri
 };
 export const bakilmayanMetni = (b: OperasyonOnerileriCevabi['bakilmayanlar'][number]): string | null =>
   (b.neden === 'sekil' ? null
-    : `${BAKILMAMA_ILETISI[b.neden]}: ${String(b.sayi)} kural bakılmadı.${b.neden === 'yeniden-okunuyor' ? ' Pencereyi daha sonra yeniden açın.' : ''}`);
+    : `${BAKILMAMA_ILETISI[b.neden]}: ${String(b.sayi)} kural bakılmadı.${b.neden === 'yeniden-okunuyor' ? ' Eski modeller sırayla, saatte en çok 600 tane okunur; daha sonra yeniden açın.' : ''}`);
 // Eşik alanının adı, birimi ve geçerli sınırı sunucudaki kuralla aynıdır (sınırı aşan kural 400 alır; ekran önceden söyler).
 export const ESIK_ETIKETI: Partial<Record<KuralKosulu, string>> = {
   'delik-ld': 'L/D eşiği', 'cep-derinlik-orani': 'Oran eşiği', 'isleme-yonu': 'Yön sayısı', 'serbest-yuzey': 'Alan payı (%)',
 };
 export const ESIK_IPUCU: Partial<Record<KuralKosulu, string>> = {
-  'cep-derinlik-orani': 'Derinliğin köşe radyüsüne oranı; köşesi keskin cep her eşikte uyar',
+  'cep-derinlik-orani': 'Derinlik ÷ köşe radyüsü (28 mm, R4: 7); köşesi keskin cep her eşikte uyar',
   'isleme-yonu': `${String(KURAL_YON_EN_AZ)} ile ${String(KURAL_YON_EN_COK)} arası; delik, cep ve kanal yönlerinden, zıt yön ayrı sayılır`,
   'serbest-yuzey': 'Bazı programlar düz yüzü de serbest yazar; yüzde önerinin nedeninde görünür',
 };
@@ -82,7 +82,7 @@ export function kosulCumlesi(k: Pick<OperasyonKurali, 'kosul' | 'esik' | 'deger'
     case 'pah': return 'Pah var';
     case 'havsa': return 'Havşa ya da kademe var';
     case 'cep': return 'Cep var';
-    case 'cep-derinlik-orani': return `Cep derinliği / köşe radyüsü ≥ ${sayi(k.esik)}`;
+    case 'cep-derinlik-orani': return `Derin cep oranı ≥ ${sayi(k.esik)}`;
     case 'kanal': return 'Kanal var';
     case 'cevresel-kanal': return 'Çevresel kanal var';
     case 'isleme-yonu': return `İşleme yönü ≥ ${sayi(k.esik)}`;

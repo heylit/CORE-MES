@@ -390,7 +390,7 @@ describe('proses: kuralın parçaya uyması (4406, PRS-K2-4)', () => {
   });
 
   test('PRS-K4-3: işleme yönü ve serbest yüzey sınırda tutar; serbest yüzey tanıma beklemez, IGES\'te bakılmaz', () => {
-    assert.equal(neden(kosulu('isleme-yonu', 3), cepli({ islemeYonu: 3 })), '3 işleme yönü ≥ 3');
+    assert.equal(neden(kosulu('isleme-yonu', 3), cepli({ islemeYonu: 3 })), '3 işleme yönü (delik, cep, kanal) ≥ 3');
     assert.equal(es(kosulu('isleme-yonu', 4), cepli({ islemeYonu: 3 })).tur, 'tutmadi');
     const s = { ...sekil([]), tanima: 'bekliyor' as const, cep: null };
     assert.equal(neden(kosulu('serbest-yuzey', 20), { ...s, serbestYuzeyYuzde: 20 }), 'Serbest yüzey %20 ≥ %20');

@@ -226,7 +226,7 @@ describe('proses: operasyon önerisi ucu (4406; gerçek PostgreSQL)', () => {
     const c = await oner({ malzemeNo: kart.cepli! });
     assert.deepEqual(c.bakilmayanlar, []);
     assert.deepEqual(c.oneriler.map((x) => x.neden), [
-      '1 pah', 'Cep derinlik 30, köşe R5', 'Cep derinlik 30, köşe R5: oran 6 ≥ 6', 'Kanal 8 mm, derinlik 4', '3 işleme yönü ≥ 3', 'Serbest yüzey %25 ≥ %25',
+      '1 pah', 'Cep derinlik 30, köşe R5', 'Cep derinlik 30, köşe R5: oran 6 ≥ 6', 'Kanal 8 mm, derinlik 4', '3 işleme yönü (delik, cep, kanal) ≥ 3', 'Serbest yüzey %25 ≥ %25',
     ]);
     const e = await oner({ malzemeNo: kart.eskitanima! });
     assert.deepEqual([e.sekil, e.degerlendirilmeyen, e.bakilmayanlar, e.oneriler.map((x) => x.neden)],

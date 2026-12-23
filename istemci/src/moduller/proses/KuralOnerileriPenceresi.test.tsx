@@ -91,7 +91,7 @@ describe('Kurallardan öner penceresi (4406 D5)', () => {
       ...TAM, kuralSayisi: 7, degerlendirilmeyen: 3, bakilmayanlar: [{ neden: 'yeniden-okunuyor', sayi: 2 }, { neden: 'iges', sayi: 1 }],
     });
     const p = within(await pencere());
-    expect(await p.findByText('Model cep ve kanal için yeniden okunuyor: 2 kural bakılmadı. Pencereyi daha sonra yeniden açın.')).toBeTruthy();
+    expect(await p.findByText('Model cep ve kanal için yeniden okunuyor: 2 kural bakılmadı. Eski modeller sırayla, saatte en çok 600 tane okunur; daha sonra yeniden açın.')).toBeTruthy();
     expect(p.getByText('IGES dosyasında serbest yüzey payı bilinmez: 1 kural bakılmadı.')).toBeTruthy();
     expect(p.getByText(/T kanal, diş, tolerans ve yüzey pürüzlülüğü tanınmaz/)).toBeTruthy();
     cleanup();
