@@ -2630,7 +2630,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         <div className="tc-ay1-mini" role="group" aria-label="Şimdiki iş">
           <button type="button" className="tc-ay1-mini-is" onClick={() => mvYaz('prod')} aria-label="Şimdiki işi aç">
             <span className="tc-ay1-mini-durum" aria-hidden="true"><Simge ad="up" /></span>
-            <span className="tc-ay1-mini-yazi"><b>{o.pkg?.op ?? o.no}</b><small>{sayi(o.good)} / {sayi(o.target || 0)} · {oz.kelime}</small></span>
+            <span className="tc-ay1-mini-yazi"><b title={o.pkg?.op ?? o.no}>{o.pkg?.op ?? o.no}</b><small>{sayi(o.good)} / {sayi(o.target || 0)} · {oz.kelime}</small></span>
           </button>
           {iyi && bitirmeyeYonlendir ? <button type="button" className="tc-ay1-mini-dugme" data-tur="iyi" onClick={() => mvYaz('prod')} aria-label={parcaYok ? 'Parça kalmadı, bitirmek için işi aç' : 'Hedef doldu, bitirmek için işi aç'}><Simge ad="flag" /><span>{parcaYok ? 'Parça yok' : 'Doldu'}</span></button>
             : iyi ? <button type="button" className="tc-ay1-mini-dugme" data-tur="iyi" disabled={iyi.kapali} onClick={iyi.bas} aria-label="İyi +1"><Simge ad="plus" /><span>+1</span></button> : null}
