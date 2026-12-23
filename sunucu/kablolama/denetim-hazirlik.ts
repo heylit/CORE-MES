@@ -1,10 +1,11 @@
+import * as ik from '../moduller/ik/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import * as musteriTedarikci from '../moduller/musteri-tedarikci/disari.ts';
-import { eksikKaynagiKaydet } from '../moduller/denetim-hazirlik/disari.ts';
+import { departmanKaynagiKaydet, eksikKaynagiKaydet } from '../moduller/denetim-hazirlik/disari.ts';
 import type { Bag } from './bag.ts';
 import { bag } from './bag.ts';
 
-// `denetim-hazirlik` modülünün kancalarına bağlananlar: Eksikler listesinin üst kattaki kaynakları.
+// `denetim-hazirlik` modülünün kancalarına bağlananlar: Eksikler listesinin ve soru listelerinin üst kattaki kaynakları.
 export function denetimHazirlikBaglari(): Bag[] {
   return [
     bag('kalite açık DÖF -> denetim eksikleri', eksikKaynagiKaydet.dofler, kaliteMerkezi.acikDofler),
@@ -12,5 +13,6 @@ export function denetimHazirlikBaglari(): Bag[] {
     bag('kalite tarihsiz açık kayıt -> denetim eksikleri', eksikKaynagiKaydet.tarihsizler, kaliteMerkezi.tarihsizAcikKayitlar),
     bag('tedarikçi değerlendirme durumu -> denetim eksikleri', eksikKaynagiKaydet.degerlendirmeler, kaliteMerkezi.tedarikciDegerlendirmeDurumlari),
     bag('firma listesi -> denetim eksikleri', eksikKaynagiKaydet.firmalar, musteriTedarikci.tumFirmalar),
+    bag('ik departman listesi -> denetim soru listeleri', departmanKaynagiKaydet, ik.departmanListesi),
   ];
 }
