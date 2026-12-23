@@ -5,13 +5,13 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { setTimeout as bekle } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { BAGLANTI_PAYI, veritabaniAc } from './db.ts';
+import { veritabaniAc } from './db.ts';
 import { etkinIz } from './istek-izi.ts';
 import type { Db, Veritabani } from './db.ts';
 import { testSemasiAc } from './test-vt.ts';
 import type { TestVeritabani } from './test-vt.ts';
 import {
-  EN_COK_TUR, EN_KISA_ARALIK_MS, MODUL_BASINA_EN_COK_TUR, NEDEN_EN_UZUN, OTURUMSUZ_VERITABANI, isBekliyor, isDurumlari, isHavuzuBoyutu, isTanimi, isiBirKezCalistir, modulIsleriniKesfet,
+  EN_KISA_ARALIK_MS, NEDEN_EN_UZUN, OTURUMSUZ_VERITABANI, isBekliyor, isDurumlari, isHavuzuBoyutu, isTanimi, isiBirKezCalistir, modulIsleriniKesfet,
   zamanlayiciKur,
 } from './zamanlayici.ts';
 import type { IsCalisi, IsTanimi, TxDisiIs } from './zamanlayici.ts';
@@ -43,12 +43,6 @@ test('tanım: geçerli tanım kabul edilir ve donar; boş ya da biçimsiz ad, 1 
   for (const aralikMs of [EN_KISA_ARALIK_MS - 1, 0, -5, 1500.5, Number.NaN]) {
     assert.throws(() => isTanimi({ ad: 'x', aralikMs, calis: bos }), /aralığı/, String(aralikMs));
   }
-});
-
-test('iş havuzu: gerçek işlerle ve önerilen istek havuzuyla (30) toplam, PostgreSQL varsayılanında (100, 3 ayrılmış) pay bırakır', async () => {
-  const isler = await modulIsleriniKesfet();
-  assert.ok(isler.length > EN_COK_TUR);
-  assert.ok(30 + isHavuzuBoyutu(isler) + BAGLANTI_PAYI <= 100 - 3);
 });
 
 test('tanım: ilk gecikme 0 ile aralık arasında tam sayıdır; verilmezse tanımda yoktur', () => {
@@ -410,7 +404,7 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
       [`${sema}:is-${ad}`],
     );
 
-  test('iş havuzu: bütün txDisi işleri aynı anda kilit oturumu tutup sorgu isteyince tur sayısı kadar havuz tıkanır; bir fazlası tıkanmaz', async () => {
+  test('iş havuzu: bütün txDisi işleri aynı anda kilit oturumu tutup sorgu isteyince iş sayısı kadar havuz tıkanır; iş sayısı + 1 yeter', async () => {
     if (!ayar) throw new Error('Test veritabanı açılamadı.');
     const adet = 3;
     // Her tur kilit oturumunu tutarken öteki turların da girmesini bekler, sonra ikinci bağlantıdan sorgu ister.
@@ -424,6 +418,7 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
           ad: `havuz-${String(havuzBoyutu)}-${String(i)}`, aralikMs: 5000,
           txDisi: async (v) => { giren += 1; await olana(() => giren === adet, 2000); await v.tek('SELECT 1'); },
         }));
+        assert.equal(isHavuzuBoyutu(isler), adet + 1);
         return await Promise.allSettled(isler.map((is) => isiBirKezCalistir(havuz, is)));
       } finally {
         await havuz.kapat();
@@ -432,142 +427,9 @@ describe('çalışma (gerçek PostgreSQL)', { timeout: 40_000 }, () => {
     const tikali = await kos(adet, 300);
     // Boş bağlantı yokken turlar birbirini bekler; süresi dolan tur hata alıp oturumunu bırakınca ötekiler sürebilir.
     assert.ok(tikali.some((s) => s.status === 'rejected'), 'iş sayısı kadar havuzda en az bir tur süre dolup hata alır');
-    // Tıkanan havuzda tur ayardaki süre dolunca hata alır; bir boş bağlantı yetmeseydi bu koşu da hata verirdi.
+    // Tıkanan havuzda tur ayardaki süre dolunca hata alır; iş sayısı + 1 yetmeseydi bu koşu da hata verirdi.
     const yeter = await kos(adet + 1, ayar.pg.baglantiSureMs);
     assert.deepEqual(yeter.map((s) => (s.status === 'fulfilled' ? s.value : String(s.reason))), ['tamam', 'tamam', 'tamam']);
-  });
-
-  // Sayaç tur içindeki en yüksek eşzamanlılığı tutar; işler bırakılana kadar yerlerinde bekler.
-  const asiliIsler = (adlar: readonly string[]): { isler: IsTanimi[]; suren: Set<string>; giren: string[]; birak: () => void } => {
-    const tut = sozVer();
-    const suren = new Set<string>();
-    const giren: string[] = [];
-    const isler = adlar.map((ad) => isTanimi({
-      ad, aralikMs: 60_000, ilkGecikmeMs: 0,
-      txDisi: async (v) => { suren.add(ad); giren.push(ad); await tut.soz; await v.tek('SELECT 1'); suren.delete(ad); },
-    }));
-    return { isler, suren, giren, birak: tut.coz };
-  };
-
-  test('tur sınırı: hepsi aynı anda tetiklenen işlerden en çok EN_COK_TUR tanesi koşar; havuz o kadarına yeter, kalanlar hatasız koşar', async () => {
-    if (!ayar) throw new Error('Test veritabanı açılamadı.');
-    const { isler, suren, giren, birak } = asiliIsler(Array.from({ length: EN_COK_TUR + 6 }, (_, i) => `sinir-${String(i)}`));
-    const havuz = veritabaniAc({ pg: ayar.pg }, { sema, havuzBoyutu: isHavuzuBoyutu(isler) });
-    const z = zamanlayiciKur({ vt: havuz, gunluk: sessiz, isler });
-    try {
-      z.baslat();
-      await olana(() => suren.size === EN_COK_TUR, 15_000);
-      await bekle(100);
-      assert.equal(giren.length, EN_COK_TUR);
-      // Yer bekleyen tur başlamış görünmez.
-      assert.equal(z.durumlar().filter((d) => d.sonBaslama === null).length, 6);
-      birak();
-      await olana(() => z.durumlar().every((d) => d.sonSonuc !== null), 15_000);
-      assert.deepEqual([...new Set(z.durumlar().map((d) => d.sonSonuc))], ['tamam']);
-      // Sırada bekleyen iş sıraya bir kez girer.
-      assert.equal(giren.length, isler.length);
-    } finally {
-      birak();
-      await z.durdur(5000);
-      await havuz.kapat();
-    }
-  });
-
-  test('iş havuzu: bütün turlar kilit oturumu tutarken birinin sorgusu sıra süresinden uzun sürse de ötekiler hata almaz', async () => {
-    if (!ayar) throw new Error('Test veritabanı açılamadı.');
-    const baglantiSureMs = 2000;
-    let giren = 0;
-    let uzunBasladi = false;
-    const isler = Array.from({ length: EN_COK_TUR }, (_, i) => isTanimi({
-      ad: `uzun-${String(i)}`, aralikMs: 60_000, ilkGecikmeMs: 0,
-      txDisi: async (v) => {
-        giren += 1;
-        await olana(() => giren === EN_COK_TUR, 15_000);
-        // Uzun sorgu bağlantısını önce alır; ötekiler ondan sonra ister.
-        if (i !== 0) await olana(() => uzunBasladi);
-        const sorgu = v.sorgu(i === 0 ? 'SELECT pg_sleep(4)' : 'SELECT 1');
-        if (i === 0) uzunBasladi = true;
-        await sorgu;
-      },
-    }));
-    const havuz = veritabaniAc({ pg: { ...ayar.pg, baglantiSureMs } }, { sema, havuzBoyutu: isHavuzuBoyutu(isler) });
-    const z = zamanlayiciKur({ vt: havuz, gunluk: sessiz, isler });
-    try {
-      z.baslat();
-      await olana(() => z.durumlar().every((d) => d.sonSonuc !== null), 25_000);
-      assert.deepEqual(z.durumlar().filter((d) => d.sonSonuc !== 'tamam').map((d) => `${d.ad}: ${d.sonHata ?? ''}`), []);
-    } finally {
-      await z.durdur(5000);
-      await havuz.kapat();
-    }
-  });
-
-  test('modül sınırı: üç modül sınırına kadar asılıyken yalnız kendi işlerini bekletir, sonradan gelen başka modülün işi hemen koşar; hata veren tur yerini bırakır', async () => {
-    if (!ayar) throw new Error('Test veritabanı açılamadı.');
-    const klasor = await mkdtemp(join(tmpdir(), 'tmiv2-modul-siniri-'));
-    const ilk = sozVer();
-    const birakma = sozVer();
-    const kayit = { ilk: ilk.soz, tut: birakma.soz, giren: [] as string[] };
-    const ortak = globalThis as unknown as Record<string, unknown>;
-    ortak.modulSiniriKaydi = kayit;
-    const cekirdek = pathToFileURL(join(import.meta.dirname, 'zamanlayici.ts')).href;
-    const yaz = async (modul: string, adet: number, gecikmeMs: number, govde: string): Promise<void> => {
-      await mkdir(join(klasor, modul));
-      await writeFile(join(klasor, modul, 'isler.ts'), `import { isTanimi } from ${JSON.stringify(cekirdek)};
-        const k = globalThis.modulSiniriKaydi;
-        export const isler = Array.from({ length: ${String(adet)} }, (_, i) => isTanimi({ ad: '${modul}-' + i, aralikMs: 60000, ilkGecikmeMs: ${String(gecikmeMs)},
-          txDisi: async () => { k.giren.push('${modul}-' + i); ${govde} } }));`);
-    };
-    const susanlar = ['susan-a', 'susan-b', 'susan-c'];
-    const girenler = (modul: string): string[] => kayit.giren.filter((ad) => ad.startsWith(modul));
-    let z: ReturnType<typeof zamanlayiciKur> | null = null;
-    let havuz: Veritabani | null = null;
-    try {
-      for (const modul of susanlar) await yaz(modul, MODUL_BASINA_EN_COK_TUR + 2, 0, "await (i === 0 ? k.ilk : k.tut); throw new Error('sustu');");
-      await yaz('oteki', 1, 300, '');
-      const isler = await modulIsleriniKesfet(klasor);
-      // Asılı turlar ortamdaki test havuzundan çok bağlantı tutar; sunucudaki gibi iş havuzu açılır.
-      havuz = veritabaniAc({ pg: ayar.pg }, { sema, havuzBoyutu: isHavuzuBoyutu(isler) });
-      z = zamanlayiciKur({ vt: havuz, gunluk: sessiz, isler });
-      z.baslat();
-      await olana(() => kayit.giren.includes('oteki-0'), 15_000);
-      for (const modul of susanlar) assert.equal(girenler(modul).length, MODUL_BASINA_EN_COK_TUR, modul);
-      // Modül başına tek yer boşalır: giren, sırada önce bekleyendir.
-      ilk.coz();
-      await olana(() => susanlar.every((modul) => girenler(modul).length === MODUL_BASINA_EN_COK_TUR + 1), 15_000);
-      for (const modul of susanlar) assert.equal(girenler(modul).at(-1), `${modul}-${String(MODUL_BASINA_EN_COK_TUR)}`);
-      birakma.coz();
-      await olana(() => susanlar.every((modul) => girenler(modul).length === MODUL_BASINA_EN_COK_TUR + 2), 15_000);
-    } finally {
-      ilk.coz();
-      birakma.coz();
-      await z?.durdur(5000);
-      await havuz?.kapat();
-      delete ortak.modulSiniriKaydi;
-      await rm(klasor, { recursive: true, force: true });
-    }
-  });
-
-  test('kapanış: yer bekleyen tur durdurmadan sonra koşmaz ve durdurmayı bekletmez', async () => {
-    if (!ayar) throw new Error('Test veritabanı açılamadı.');
-    const { isler, suren, giren, birak } = asiliIsler(Array.from({ length: EN_COK_TUR + 3 }, (_, i) => `kapanis-${String(i)}`));
-    const havuz = veritabaniAc({ pg: ayar.pg }, { sema, havuzBoyutu: isHavuzuBoyutu(isler) });
-    const z = zamanlayiciKur({ vt: havuz, gunluk: sessiz, isler });
-    try {
-      z.baslat();
-      await olana(() => suren.size === EN_COK_TUR, 15_000);
-      const durma = z.durdur(15_000);
-      birak();
-      const basi = Date.now();
-      await durma;
-      assert.ok(Date.now() - basi < 10_000, 'durdurma süre sınırına kadar beklemez');
-      assert.equal(suren.size, 0);
-      assert.equal(giren.length, EN_COK_TUR);
-    } finally {
-      birak();
-      await z.durdur(1000);
-      await havuz.kapat();
-    }
   });
 
   test('txDisi: aynı işin eşzamanlı ikinci turu (iki biçimde de) atlanır; tur bitince kilit bırakılır, sonraki tur koşar', async () => {
