@@ -98,9 +98,11 @@ test.describe('3708 fason ekranları', () => {
       ? r.fulfill(cevap({ hazir: true, operasyonlar: [satir(1, 'ORN-UE-001', 'Deneme İkinci Firma', true), satir(2, 'ORN-UE-002', 'TMI', false)], partiOperasyonlari: [] }))
       : r.continue());
     await ac('/satin-alma/dis-operasyonlar');
-    await expect(page.getByText('Teslim: Deneme İkinci Firma · kaynağında muayene yapılacak')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('Teslim: TMI', { exact: true })).toBeVisible();
-    await page.getByText('Teslim: Deneme İkinci Firma · kaynağında muayene yapılacak').evaluate((el) => { el.scrollIntoView({ block: 'center' }); });
+    const ilk = page.getByRole('row', { name: /ORN-UE-001/ });
+    await expect(ilk.getByText('Deneme İkinci Firma', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(ilk.getByText('kaynağında muayene yapılacak')).toBeVisible();
+    await expect(page.getByRole('row', { name: /ORN-UE-002/ }).getByText('TMI', { exact: true })).toBeVisible();
+    await ilk.getByText('Deneme İkinci Firma', { exact: true }).evaluate((el) => { el.scrollIntoView({ block: 'center' }); });
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await cek(page, 'dis-operasyonlar', bilgi);
   });

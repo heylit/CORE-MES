@@ -26,7 +26,7 @@ import type { KalemSatiri, SerbestYazisi } from './sorgular.ts';
 const varolan = <T>(x: readonly (T | null)[]): T[] => x.filter((y): y is T => y !== null);
 const gun = (z: string | null): string | null => (z === null ? null : z.slice(0, 10));
 
-// Kalemin çıkabilirliği: ürün emri bitince (adet dolar), fason gidişi adımın sırası gelip gidecek parça varken (Dış operasyonlardan
+// Kalemin çıkabilirliği: ürün emri bitince (adet dolar), fason gidişi adımın sırası gelip gidecek parça varken (Üretim akışından
 // yazılmış gidişin hareketi zaten vardır), dönüş gidişi depodan çıkınca. Alım, elle gidiş ve sipariş kalemi hep hazırdır (stok depo
 // çıkışında görülür).
 // 4699: hareketi yazılmamış fason gidişinde gidecek, o an gönderilebilir adettir: kalem açıldığında yazılan adet önceki adım ürettikçe eskir.
