@@ -25,3 +25,24 @@ export function farkSecimi(metin: string): Map<number, number> | null {
   const m = new Map(ciftler);
   return m.size === ciftler.length ? m : null;
 }
+
+// "iş emri:malzeme:adet[:konum:lot]" listesi; lotsuz yer 0 lotla yazılır. Aynı satır iki kez geçemez: null.
+export function girdiSecimi(metin: string): Map<string, { adet: number; yer: { konumId: number; partiId: number | null } | null }> | null {
+  if (metin === '') return new Map();
+  const satirlar = metin.split(',').map((x) => x.split(':').map(Number));
+  const m = new Map(satirlar.map(([isEmri, malzeme, adet, konum, parti]) => [
+    `${String(isEmri)}:${String(malzeme)}`, { adet: adet!, yer: konum === undefined ? null : { konumId: konum, partiId: parti === 0 ? null : parti! } },
+  ]));
+  return m.size === satirlar.length ? m : null;
+}
+// "iş emri:önceki OP:adet" listesi.
+export function onSecimi(metin: string): Map<string, number> | null {
+  if (metin === '') return new Map();
+  const satirlar = metin.split(',').map((x) => x.split(':'));
+  const m = new Map(satirlar.map(([isEmri, op, adet]) => [`${String(Number(isEmri))}:${String(Number(op))}`, Number(adet)]));
+  return m.size === satirlar.length ? m : null;
+}
+
+// Yetmeyen satırın iletisi: ne kadar eksik olduğu yazılmadan reddedilmez.
+export const yetmeyenIletisi = (g: { opNo: number; ad: string; eksik: string; birim: string | null }): string =>
+  `OP ${String(g.opNo)} · ${g.ad}: CORE stoğunda ${g.eksik.replace('.', ',')}${g.birim === null ? '' : ` ${g.birim}`} eksik. Hiçbir şey yazılmadı.`;

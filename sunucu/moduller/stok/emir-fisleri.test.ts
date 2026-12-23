@@ -47,4 +47,13 @@ describe('stok emrin fişleri kuralları (3175)', () => {
     assert.deepEqual([k('rezerve').no, k('rezerve').satirSayisi, k('rezerve').toplam, k('rezerve').birim, k('rezerve').logo], [null, 2, '6', 'kg', null],
       'rezerve toplamı emre ayrılı kalandır; belge ve Logo yok');
   });
+  test('devreye alma (4760): fişi hareketin türünden önce gelir; kart yalnız devreye alınmış emirde, toplamsız ve Logo durumsuzdur', () => {
+    const asil = { cikisNedeni: null, girisKaynagi: 'uretim', teslimNo: null };
+    assert.equal(emirHareketiTuru({ ...asil, asilTur: 'giris', devreyeFisi: 'devreye_ara' }), 'devreye');
+    assert.equal(emirHareketiTuru({ ...asil, asilTur: 'giris', devreyeFisi: null }), 'uretim_girisi');
+    const satir = (belgeNo: string, miktar: string) => ({ tur: 'devreye' as const, belgeNo, miktar, birim: 'adet', zaman: '2030-01-01T08:00:00Z' });
+    assert.equal(emirFisKartlari([], []).some((x) => x.tur === 'devreye'), false);
+    const k = emirFisKartlari([satir('DS-000001', '4'), satir('DA-000002', '3')], []).find((x) => x.tur === 'devreye');
+    assert.deepEqual([k?.no, k?.belgeSayisi, k?.satirSayisi, k?.toplam, k?.logo], [null, 2, 2, null, null]);
+  });
 });

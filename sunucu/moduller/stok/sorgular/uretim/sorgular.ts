@@ -4,7 +4,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
 import { RAFA_HEDEF_TURLERI, type SevkBakiyesi } from '../../kurallar.ts';
 import { FASON_GKK_ACIKLAMASI } from '../fason-gkk/sorgular.ts';
-import { AYRILMIS_SQL, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
+import { AYRILMIS_SQL, KULLANILABILIR_SQL, devreyeFisiSql } from '../ortak/sorgular.ts';
 
 // ---- Üretim sayımının stoğa yansıması (kart #1289) ----------------------------------------------------------------------------
 // İstasyon konumunda emrin partisindeki bakiyeler (satırı kilitlemez; değişim bakiyeyi kendisi kilitler) ve her satırdan yoldaki
@@ -548,13 +548,13 @@ export const emrinLotsuzUrunleri = (db: Db, a: { uretimEmriId: number; malzemeId
         AND k.tur NOT IN ('fason', 'yolda')
       ORDER BY (b.konum_id = $4) DESC, b.id`, [a.uretimEmriId, a.malzemeId, a.haricStatuId, a.onceKonumId]);
 // Emre yazılmış, geri alınmamış üretime sarflar (en yenisi önce): sayım düşünce sarf bunlardan geri alınır.
-// Elle sarf (iş emirsiz) sayımla geri alınmaz (denetim #1): sayım onu düşmemiştir.
+// Elle sarf (iş emirsiz) ve devreye almanın sarfı (4760) sayımla geri alınmaz (denetim #1): sayım onu düşmemiştir.
 export const geriAlinmamisSarflar = (db: Db, uretimEmriId: number, malzemeId: number): Promise<GeriAlinacakCikis[]> =>
   db.sorgu(
     `SELECT h.id, h.miktar::text AS miktar, h.kaynak_konum_id AS "konumId", h.parti_id AS "partiId", h.kaynak_statu_id AS "statuId",
             COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu", h.onayli_eksi AS "onayliEksi" FROM stok_hareketi h
       WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.is_emri_id IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND NOT ${devreyeFisiSql('h')}
       ORDER BY h.id DESC`, [uretimEmriId, malzemeId]);
 // Emrin statüsüz girdisinin geri alınmamış üretime sarfı: hepsi ve yalnız elle yazılanı (iş emirsiz).
 export const emrinStatusuzSarfi = async (db: Db, uretimEmriId: number, malzemeId: number): Promise<{ net: string; elle: string }> =>

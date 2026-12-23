@@ -698,14 +698,14 @@ export { smartesKapanisCozucusuKaydet as smartesKapanisCozucusu, type SmartesKap
 export { ARSIV_YETKISI, arsiveAl as emirArsiveAl } from './arsiv.ts';
 // 4531 D3c2: SmartES emrinin açılış öncesi ilerlemesi (taban) ve açılış devri çözücüsü (stok bağlar).
 export {
-  acilisDevriCozucusuKaydet as smartesAcilisDevriCozucusu, fasonOnuOkuyucusuKaydet as smartesFasonOnuOkuyucusu, fasonOnuYazicisiKaydet as smartesFasonOnuYazicisi,
-  fasonOnuDurumu as smartesFasonOnuDurumu, fasonOnuYaz as smartesFasonOnuYaz, smartesFasonOnuAdaylari, smartesTabaniYaz,
-  type AcilisDevriCozucusu, type FasonOnuAdayi, type FasonOnuDurumu, type FasonOnuIstegi,
+  acilisDevriCozucusuKaydet as smartesAcilisDevriCozucusu, fasonOnuYazicisiKaydet as smartesFasonOnuYazicisi, smartesTabaniYaz,
+  type AcilisDevriCozucusu, type FasonOnuDurumu, type FasonOnuIstegi,
 } from './smartes-tabani.ts';
 export type { SmartesTabani } from './smartes-tabani-kurallar.ts';
-// 4760: SmartES'te ilerlemiş emrin devreye alma önizlemesi ve stok hesabı çözücüsü (stok bağlar).
+// 4760: SmartES'te ilerlemiş emrin devreye alınması; stok hesabı çözücüsünü ve yazıcısını stok bağlar.
 export {
-  devreyeEmirleri, devreyeStogu, devreyeStokCozucusuKaydet as devreyeStokCozucusu, type DevreyeEmriKaydi, type DevreyeStokHesabi, type DevreyeStokIstegi,
+  devreyeEmirleri, devreyeEmriKilitle, devreyeFarkYaz, devreyeStogu, devreyeStoguYaz, devreyeStokCozucusuKaydet as devreyeStokCozucusu, devreyeStokYazicisiKaydet as devreyeStokYazicisi,
+  type DevreyeEmriKaydi, type DevreyeSatirSecimi, type DevreyeStokYazimi, type DevreyeStokHesabi, type DevreyeStokIstegi,
 } from './devreye-alma.ts';
 // 4695 D5: öncülsüz adıma giren hammaddeyi stok bilir.
 export const ilkGirenCozucusu = (c: isEmri.IlkGirenCozucusu | null): void => { isEmri.ilkGirenCozucusuKaydet(c); };

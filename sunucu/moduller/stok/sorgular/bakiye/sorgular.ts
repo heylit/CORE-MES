@@ -4,7 +4,7 @@ import { siralamaSql } from '#cekirdek/liste.ts';
 import type { SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { aramaSade } from '#paylasilan/kayit-aramasi.ts';
-import type { KaliteDurumu, KonumTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
+import type { DevreyeFisiTuru, KaliteDurumu, KonumTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
 import { hareketFisiTuru } from '../../kurallar.ts';
 import { HAREKET_BAGLARI, HAREKET_SECIMI, S, YAPILAN_IS_SQL, icinde, malzemeFisineBagla } from '../ortak/sorgular.ts';
 import type { BakiyeHam, HareketHam, PartiHam } from '../depo/sorgular.ts';
@@ -283,6 +283,8 @@ export interface HareketYeni {
   dogrudanSevk?: boolean;
   // 4531 D3c2: SmartES açılış devri malzeme fişine (Logo) bağlanmaz: Logo'da karşılığı olmayan maliyetsiz giriştir.
   malzemeFissiz?: boolean;
+  // 4760: devreye almanın hareketi emrin olağan fişine değil o devreye almanın kendi fişine bağlanır.
+  devreye?: { almaId: number; tur: DevreyeFisiTuru };
   // 4620 D2: aynı konumda parti değişimi (lot devri); hedef bakiyenin partisi. Boşsa hedef de partiId'dir.
   hedefPartiId?: number | null;
 }

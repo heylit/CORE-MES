@@ -15,6 +15,7 @@ Uçlar: `GET /smartes/menu-sayaclari` (oturum; sayfayı göremeyene boş), `GET 
 | Eşleme uçları | yazma yalnız `smartes.esleme-yaz`; kod 1-50, türde tekil; sürüm | `SME-17` |
 | Okuma uçları | `sayfa.smartes` | `SME-18` |
 | Devreye alma önizlemesi (`GET /smartes/devreye-alma`, `.../:uretimEmriId`) | `ayarlar.yaz` ve yönetici rolü; salt okunur işlemde, SmartES'e istek yok; fark seçimi sunucuda sınırlanır | `devreye-alma.test.ts` yetki ve fark testleri |
+| Devreye almayı yazma ve sayımı yeniden deneme (`POST .../yaz`, `.../sayimlari-dene`), izi (`GET .../kayitlar`) | yazma ve deneme `ayarlar.yaz` ve yönetici rolü; emir kilitlenir, liste kilit altında yeniden hesaplanıp özetle karşılaştırılır; kayıt değiştirilemez ve silinemez; izi üretim emrini okuyan görür | `devreye-alma.test.ts` "kabul 7", "kabul 10", göç testi |
 | Hazırlık ve canlı deneme (`GET /smartes/hazirlik`, `.../kontrol`) | `saglik.ayrinti-oku` (yalnız yönetici); yazma metodu çağrılmaz, MES verisi değişmez; ileti adres taşımaz | `SME-H2`, uç testleri |
 
 ## Sonradan eklenen akışlar (kalite/ambar okuması, tanım gönderimi)

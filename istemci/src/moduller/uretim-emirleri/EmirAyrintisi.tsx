@@ -9,6 +9,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
+import { DevreyeKayitlari } from '../smartes/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { RefakatKartlari } from './RefakatKartlari.tsx';
 import { StokTamamlama } from './StokTamamlama.tsx';
@@ -432,6 +433,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
                     )}
                   </section>
                 )}
+                {satirEki.smartes.bilgi?.toplam.durum === 'smartesten' && <DevreyeKayitlari emirId={emir.id} />}
                 <Tablo etiket="Kayıt defteri" sutunlar={KAYIT_SUTUNLARI} satirlar={defterSatirlari(ayrinti.data)}
                   satirAnahtari={defterAnahtari} bosMesaj="Henüz kayıt yok" />
               </>

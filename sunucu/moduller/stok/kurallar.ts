@@ -4,7 +4,7 @@ import { ACIK_EMIR_DURUMLARI, type KapanisMaddeBilgisi } from '#paylasilan/sozle
 import { cm1Coz, kimlikKodu, tarihMetni } from '#paylasilan/etiket-kodu.ts';
 import { kodTuru, okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
 import { FASON_SIPARISI_YOK } from '#paylasilan/sozlesme/emir-durumu.ts';
-import { ELLE_KONUM_TURLERI, EMIR_FIS_KARTLARI, HAREKET_YAZANLARI, type EmirFisKarti, type EmirFisKartiCevabi, type HareketYazani, type FisGonderimSekli, type LogoFisDurumu, type MalzemeFisiTuru, type KaliteDurumu, type KoduDegisenKonum, type KonumTuru, type MalzemeIstegiDurumu, type TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { ELLE_KONUM_TURLERI, EMIR_FIS_KARTLARI, type DevreyeFisiTuru, HAREKET_YAZANLARI, type EmirFisKarti, type EmirFisKartiCevabi, type HareketYazani, type FisGonderimSekli, type LogoFisDurumu, type MalzemeFisiTuru, type KaliteDurumu, type KoduDegisenKonum, type KonumTuru, type MalzemeIstegiDurumu, type TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { FABRIKA_GENELI_ALAN_TURLERI, HARITA_ALAN_TURLERI, type HaritaAlanTuru } from '#paylasilan/sozlesme/stok-harita-sabitleri.ts';
 import { IS_TURLERI, type YapilanGorunumu, type YapilanIs, type AcikSiparisSatiri, type DefterFarki, type DepoSevkSatiri, type IsEylemiAnahtari, type IslerCevabi, type IsKutusuCevabi, type IsSatiri, type IsTuru, type LotSirasi, type MalzemeIstegi, type SayimFarki as SayimFarkiSatiri, type Teslim, type ToplamaOzeti } from '#paylasilan/sozlesme/stok.ts';
 import type { DisFirmaIsi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
@@ -2062,6 +2062,7 @@ export function yoldaSureSonu(gonderim: string, dakika: number | null): string |
 // ambarı tanımlı ve farklıysa, sorguda bakılır) komutun ambar fişine; geri alma geri aldığı hareketin fişine. Diğer hareketin fişi yok.
 export type HareketFisBagi =
   | { tur: 'sarf' | 'uretim_girisi' | 'fire'; uretimEmriId: number }
+  | { tur: DevreyeFisiTuru; devreyeAlmaId: number }
   | { tur: 'sayim_fazlasi' | 'sayim_eksigi' }
   | { tur: 'ambar_adayi' }
   | { tur: 'geri_alma' }
@@ -2073,8 +2074,9 @@ export function hareketFisiTuru(tur: string): HareketFisiTuru {
   if (tur === 'sayim_fazla' || tur === 'sayim_eksik') return 'sayim';
   throw new Error(`Bilinmeyen hareket türü: ${tur}`);
 }
-export function hareketinFisBagi(h: { tur: string; cikisNedeni: string | null; girisKaynagi: string | null; uretimEmriId: number | null; malzemeFissiz?: boolean }): HareketFisBagi {
+export function hareketinFisBagi(h: { tur: string; cikisNedeni: string | null; girisKaynagi: string | null; uretimEmriId: number | null; malzemeFissiz?: boolean; devreye?: { almaId: number; tur: DevreyeFisiTuru } }): HareketFisBagi {
   if (h.malzemeFissiz === true) return null;
+  if (h.devreye !== undefined) return { tur: h.devreye.tur, devreyeAlmaId: h.devreye.almaId };
   if (h.tur === 'geri_alma') return { tur: 'geri_alma' };
   if (h.tur === 'sayim_fazla') return { tur: 'sayim_fazlasi' };
   if (h.tur === 'sayim_eksik') return { tur: 'sayim_eksigi' };
@@ -2088,8 +2090,8 @@ export function hareketinFisBagi(h: { tur: string; cikisNedeni: string | null; g
 
 // Fiş numarası tür öneki ve fiş kimliğidir; Logo fiş numarası (FICHENO) olarak da gider ve en çok 16 karakterdir (öneki 2, kimlik en çok
 // 10 hane). Emir numarası Logo'nun sınırına sığmadığı için numara olamaz; emir fişinin emri ayrı alanda (emirNo) ve Logo satır açıklamasında taşınır.
-const FIS_ONEKLERI = { sarf: 'SR', uretim_girisi: 'UG', fire: 'FR', sayim_fazlasi: 'SF', sayim_eksigi: 'SE', ambar: 'AF' } as const satisfies Record<MalzemeFisiTuru, string>;
-export function malzemeFisiNo(f: { id: number; tur: MalzemeFisiTuru }): string {
+const FIS_ONEKLERI = { sarf: 'SR', uretim_girisi: 'UG', fire: 'FR', sayim_fazlasi: 'SF', sayim_eksigi: 'SE', ambar: 'AF', devreye_sarf: 'DS', devreye_giris: 'DG', devreye_ara: 'DA' } as const satisfies Record<MalzemeFisiTuru | DevreyeFisiTuru, string>;
+export function malzemeFisiNo(f: { id: number; tur: MalzemeFisiTuru | DevreyeFisiTuru }): string {
   return `${FIS_ONEKLERI[f.tur]}-${String(f.id).padStart(6, '0')}`;
 }
 // Fiş numarası aramada kimliğe çözülür; biçime uymayan metin null. MK- mal kabul belgesidir (listede görünür, 515 a).
@@ -2373,7 +2375,8 @@ export function baslangicGeriAlmaEngeli(hareketGorenler: readonly string[]): str
 // ---- Emrin fişleri (3175 a) ---------------------------------------------------------------------------------------------------
 // Hareketin emir sayfasındaki fişi asıl hareketten okunur (geri almada geri alınan): üretimden giriş, sarf, fire; transfer teslim kaydına
 // bağlıysa teslim, değilse ambar transferi. Başka hareket (sayım, mal kabul) emrin fişlerinde yoktur.
-export function emirHareketiTuru(h: { asilTur: string; cikisNedeni: string | null; girisKaynagi: string | null; teslimNo: string | null }): EmirFisKarti | null {
+export function emirHareketiTuru(h: { asilTur: string; cikisNedeni: string | null; girisKaynagi: string | null; teslimNo: string | null; devreyeFisi?: DevreyeFisiTuru | null }): EmirFisKarti | null {
+  if (h.devreyeFisi != null) return 'devreye';
   if (h.asilTur === 'giris' && h.girisKaynagi === 'uretim') return 'uretim_girisi';
   if (h.asilTur === 'cikis' && h.cikisNedeni === 'uretime_sarf') return 'sarf';
   if (h.asilTur === 'cikis' && h.cikisNedeni === 'fire') return 'fire';
@@ -2393,18 +2396,19 @@ export function rezerveYazani(neden: string | null): HareketYazani {
 }
 const LOGO_KOTULUK: Record<LogoFisDurumu, number> = { hata: 4, bekliyor: 3, bilinmiyor: 2, gonderildi: 1, gonderilmez: 0 };
 // Kart başına özet: emrin fişleri (sarf, üretimden giriş, fire emirle birlikte açılır, 294 c) hareketi olmasa da kartta numarasıyla durur.
-// Toplam yalnız tek birimde; birim karışık ya da satır yoksa null. Birden çok Logo fişinde en kötü durum gösterilir; teslim Logo'ya gitmez.
+// Toplam yalnız tek birimde; birim karışık ya da satır yoksa null. Birden çok Logo fişinde en kötü durum gösterilir; teslim ve devreye alma Logo'ya gitmez.
 export function emirFisKartlari(
   hareketler: readonly { tur: EmirFisKarti; belgeNo: string | null; miktar: string; birim: string | null; zaman: string }[],
   fisler: readonly { tur: string; no: string; logo: LogoFisDurumu }[],
 ): EmirFisKartiCevabi[] {
-  return EMIR_FIS_KARTLARI.map((tur) => {
+  // Devreye alma kartı yalnız devreye alınmış emirde gelir; toplamı yoktur (düşülen hammadde ile giren parça toplanmaz).
+  return EMIR_FIS_KARTLARI.filter((tur) => tur !== 'devreye' || hareketler.some((h) => h.tur === tur)).map((tur) => {
     const satir = hareketler.filter((h) => h.tur === tur);
     const kendiFisleri = fisler.filter((f) => f.tur === tur);
     const belgeler = [...new Set([...kendiFisleri.map((f) => f.no), ...satir.flatMap((h) => (h.belgeNo === null ? [] : [h.belgeNo]))])];
     const birimler = [...new Set(satir.map((h) => h.birim))];
-    const toplam = satir.length > 0 && birimler.length === 1 && birimler[0] !== null ? bindenMetin(satir.reduce((t, h) => t + binde(h.miktar), 0n)) : null;
-    const logo = tur === 'teslim' || tur === 'rezerve' || kendiFisleri.length === 0 ? null
+    const toplam = tur !== 'devreye' && satir.length > 0 && birimler.length === 1 && birimler[0] !== null ? bindenMetin(satir.reduce((t, h) => t + binde(h.miktar), 0n)) : null;
+    const logo = tur === 'teslim' || tur === 'rezerve' || tur === 'devreye' || kendiFisleri.length === 0 ? null
       : kendiFisleri.map((f) => f.logo).reduce((a, b) => (LOGO_KOTULUK[b] > LOGO_KOTULUK[a] ? b : a));
     return {
       tur, no: belgeler.length === 1 ? belgeler[0]! : null, belgeSayisi: belgeler.length, satirSayisi: satir.length,

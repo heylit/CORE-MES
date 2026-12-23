@@ -276,10 +276,10 @@ export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimas
 export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAcilisDevri>[1]): Promise<boolean> => akistan(db, 'terminal', () => servis.smartesAcilisDevri(db, g));
 // 4679: aynı emrin fason önünde bekleyen parçası (uretim-emirleri çözücüsü; kablolama bağlar). Akış adı konmaz: giriş Stok Merkezi'nden
 // geri alınabilir. Yetki denetlemez.
-export const smartesFasonOnuDurumu = (db: Db, g: Parameters<typeof servis.smartesFasonOnuDurumu>[1]) => servis.smartesFasonOnuDurumu(db, g);
 export const smartesFasonOnuYaz = (db: Db, g: Parameters<typeof servis.smartesFasonOnuYaz>[1]) => servis.smartesFasonOnuYaz(db, g);
-// 4760: SmartES'te ilerlemiş emrin devreye alma önizlemesi (girdi, ara parça; salt okunur).
+// 4760: SmartES'te ilerlemiş emrin devreye alınması: girdi ve ara parça hesabı (salt okunur) ile onaylanan satırların yazımı.
 export const devreyeStokHesabi = (db: Db, g: Parameters<typeof servis.devreyeStokHesabi>[1]) => servis.devreyeStokHesabi(db, g);
+export const devreyeStokYaz = (db: Db, g: Parameters<typeof servis.devreyeStokYaz>[1]) => akistan(db, 'emir', () => servis.devreyeStokYaz(db, g));
 // 4695 D5: emrin ilk adımına giren parça (net teslim alınan hammadde); uretim-emirleri çözücüsü, kablolama bağlar. Yalnız okur.
 export const ilkAdimGireni = (db: Db, g: servis.IlkGirenIstegi): ReturnType<typeof servis.ilkAdimGireni> => servis.ilkAdimGireni(db, g);
 export const lotluSayimMi = (db: Db, g: Parameters<typeof servis.lotluSayimMi>[1]): Promise<boolean> => servis.lotluSayimMi(db, g);

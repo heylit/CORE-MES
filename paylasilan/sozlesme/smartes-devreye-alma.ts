@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { zamanSemasi } from '../zaman.ts';
 
-// 4760: SmartES'te ilerlemiş emrin CORE'a eşitlenmesi. Önizleme hiçbir şey yazmaz. engel dolu satır seçilemez, nedeni metindedir.
+// 4760: SmartES'te ilerlemiş emrin CORE'a eşitlenmesi. Önizleme hiçbir şey yazmaz; yazma, kişinin gördüğü önizlemeyi onaylar. engel dolu satır seçilemez, nedeni metindedir.
 // Miktarlar stok biriminde ondalıklı metin, adetler parçadır.
 
 const tam = z.number().int();
@@ -13,8 +13,10 @@ export const devreyeListeSatiri = z.object({
   uretimEmriId: tam, emirNo: z.string(), smartesNo: z.string().nullable(), urunKod: z.string().nullable(), urunAd: z.string().nullable(),
   // Yazılabilir sayım farklarının toplamı; okuma sürüyorsa engelde neden durur, adet sayılmaz.
   fark: tam,
-  // Girdisi düşülmemiş geçmiş adet (adımların en büyüğü).
+  // Karara bağlanmamış geçmiş adet (adımların en büyüğü).
   gecmis: tam,
+  // Daha önce devreye alınmış, önerisinin bir kısmı yazılmamış ya da geçmiş adedi sonradan değişmiş.
+  kalan: z.boolean(),
   engel: z.string().nullable(),
 });
 export type DevreyeListeSatiri = z.output<typeof devreyeListeSatiri>;
@@ -22,11 +24,21 @@ export const devreyeListeCevabi = listeCevapSemasi(devreyeListeSatiri);
 export type DevreyeListeCevabi = z.output<typeof devreyeListeCevabi>;
 
 export const devreyeParametresi = z.object({ uretimEmriId: z.coerce.number<number>().int().positive() });
+const secim = (kalip: RegExp, ileti: string) => z.string().max(4000).regex(kalip, ileti);
+const FARK = secim(/^(\d{1,9}:\d{1,9}(,\d{1,9}:\d{1,9}){0,99})?$/, 'Fark seçimi okunamadı.');
+const GIRDI = secim(/^(\d{1,9}:\d{1,9}:\d{1,9}(:\d{1,9}:\d{1,9})?(,\d{1,9}:\d{1,9}:\d{1,9}(:\d{1,9}:\d{1,9})?){0,99})?$/, 'Hammadde seçimi okunamadı.');
+const ON = secim(/^(\d{1,9}:\d{1,9}:\d{1,9}(,\d{1,9}:\d{1,9}:\d{1,9}){0,99})?$/, 'Ara parça seçimi okunamadı.');
 // farklar: hesaba katılacak sayım farkları, "iş emri:adet" (virgülle). Verilmezse yazılabilir farkların tamamı katılır; boş metin hiçbiri.
-export const devreyeSorgusu = z.object({ farklar: z.string().regex(/^(\d{1,9}:\d{1,9}(,\d{1,9}:\d{1,9}){0,99})?$/, 'Fark seçimi okunamadı.').optional() });
+// girdiler: önerisi değiştirilen hammadde satırları, "iş emri:malzeme:adet" ve istenirse ":konum:lot" (lotsuzda 0); adet 0 satırı çıkarır.
+// onler: önerisi değiştirilen ara parça satırları, "iş emri:önceki OP:adet". Listede olmayan satır önerilen adediyle kalır.
+export const devreyeSorgusu = z.object({ farklar: FARK.optional(), girdiler: GIRDI.optional(), onler: ON.optional() });
+export type DevreyeSecimi = z.output<typeof devreyeSorgusu>;
 
-const kaynak = z.object({ konumId: tam, konum: z.string(), partiId: tam.nullable(), lotNo: z.string().nullable(), miktar: z.string(), eldeki: z.string() });
+const yer = { konumId: tam, konum: z.string(), partiId: tam.nullable(), lotNo: z.string().nullable(), eldeki: z.string() };
+const kaynak = z.object({ ...yer, miktar: z.string() });
 export type DevreyeKaynagi = z.output<typeof kaynak>;
+const aday = z.object(yer);
+export type DevreyeAdayi = z.output<typeof aday>;
 
 export const devreyeAdimi = z.object({
   isEmriId: tam, opNo: tam, ad: z.string(),
@@ -41,9 +53,11 @@ export type DevreyeAdimi = z.output<typeof devreyeAdimi>;
 
 export const devreyeGirdisi = z.object({
   isEmriId: tam, opNo: tam, adimAd: z.string(), malzemeId: tam, kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable(),
-  // adet: girdisi düşülmemiş geçmiş parça; ihtiyac: reçete miktarı; verilen: emre elle verilmiş olandan düşülen; miktar: düşülecek.
-  adet: tam, ihtiyac: z.string(), verilen: z.string(), miktar: z.string(),
-  kaynaklar: z.array(kaynak), eksik: z.string().nullable(),
+  // onerilen: girdisi düşülmemiş geçmiş parça; adet: hesaba katılan (0: satır çıkarıldı). ihtiyac: adedin reçete miktarı; verilen: emre elle
+  // verilmiş olandan düşülen; miktar: düşülecek.
+  onerilen: tam, adet: tam, ihtiyac: z.string(), verilen: z.string(), miktar: z.string(),
+  // adaylar: miktarın alınabileceği yerler; kişi birini seçerse yalnız oradan düşer.
+  kaynaklar: z.array(kaynak), adaylar: z.array(aday), eksik: z.string().nullable(),
   sonSayim: zamanSemasi.nullable(), acilisGirisi: zamanSemasi.nullable(), engel: z.string().nullable(),
 });
 export type DevreyeGirdisi = z.output<typeof devreyeGirdisi>;
@@ -52,7 +66,8 @@ export const devreyeAraParca = z.object({
   isEmriId: tam, opNo: tam, adimAd: z.string(), oncekiOpNo: tam, fason: z.boolean(),
   malzemeId: tam.nullable(), kod: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable(), statuAd: z.string().nullable(),
   // eksik: stoğa girecek; fazla: sonraki adımda sayıldığı hâlde önünde duran, düşülecek parça.
-  yon: z.enum(['eksik', 'fazla']), adet: tam.nullable(), miktar: z.string().nullable(),
+  // onerilen: hesaplanan adet; hesaplanamayan (birleşme) satırda null, adedi kişi yazar. adet 0: satır çıkarıldı.
+  yon: z.enum(['eksik', 'fazla']), onerilen: tam.nullable(), adet: tam.nullable(), miktar: z.string().nullable(),
   olmali: tam.nullable(), var: tam.nullable(),
   konum: z.string().nullable(), kaynaklar: z.array(kaynak), yetmeyen: z.string().nullable(), uyarilar: z.array(z.string()), engel: z.string().nullable(),
 });
@@ -68,5 +83,37 @@ export const devreyeOnizlemesi = z.object({
   // Emrin tamamı hesaplanamıyorsa nedeni; o zaman stok bölümleri boştur.
   engel: z.string().nullable(),
   adimlar: z.array(devreyeAdimi), girdiler: z.array(devreyeGirdisi), araParcalar: z.array(devreyeAraParca), bitmis: devreyeBitmisParca.nullable(),
+  // Yazılacakların özeti: yazma isteği bunu geri gönderir, arada sayı ya da kaynak değiştiyse yazılmaz.
+  ozet: z.string(),
 });
 export type DevreyeOnizlemesi = z.output<typeof devreyeOnizlemesi>;
+
+// dus: hammadde CORE stoğunda duruyor, düşülür. dusme: depo sonradan sayılmış; hareket yazılmaz, adet karara bağlanmış sayılır.
+export const DEVREYE_HAMMADDE = ['dus', 'dusme'] as const;
+export type DevreyeHammadde = (typeof DEVREYE_HAMMADDE)[number];
+export const devreyeYazGovdesi = z.object({
+  farklar: FARK, girdiler: GIRDI, onler: ON, ozet: z.string().length(64),
+  // Hammadde satırı yazılacaksa zorunlu, yoksa null.
+  hammadde: z.enum(DEVREYE_HAMMADDE).nullable(),
+  gerekce: z.string().trim().min(1, 'Gerekçe yazın.').max(200),
+});
+export type DevreyeYazGovdesi = z.input<typeof devreyeYazGovdesi>;
+export const devreyeYazCevabi = z.object({ id: tam });
+
+// Yazdıktan sonra emrin takılı SmartES sayımları yeniden denenir. toplam: denemeden önce bekleyen kayıt.
+export const devreyeSayimCevabi = z.object({
+  toplam: tam, yazilan: tam, bekleyen: tam, nedenler: z.array(z.object({ neden: z.string(), sayi: tam })),
+});
+export type DevreyeSayimCevabi = z.output<typeof devreyeSayimCevabi>;
+
+export const DEVREYE_SATIR_TURLERI = ['fark', 'girdi', 'eksik', 'fazla'] as const;
+export const devreyeKaydi = z.object({
+  id: tam, zaman: zamanSemasi, kisiAd: z.string().nullable(), gerekce: z.string(), hammadde: z.enum(DEVREYE_HAMMADDE).nullable(),
+  satirlar: z.array(z.object({
+    tur: z.enum(DEVREYE_SATIR_TURLERI), opNo: tam, oncekiOpNo: tam.nullable(), adet: tam, miktar: z.string().nullable(),
+    malzeme: z.string().nullable(), birim: z.string().nullable(),
+  })),
+});
+export type DevreyeKaydi = z.output<typeof devreyeKaydi>;
+export const devreyeKayitlariCevabi = z.object({ kayitlar: z.array(devreyeKaydi) });
+export type DevreyeKayitlariCevabi = z.output<typeof devreyeKayitlariCevabi>;

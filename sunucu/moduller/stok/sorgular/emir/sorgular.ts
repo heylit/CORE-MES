@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { KaliteDurumu, MalzemeIstegiDurumu, TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
+import type { DevreyeFisiTuru, KaliteDurumu, MalzemeIstegiDurumu, TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { DEFTER_FARKI_SECIMI, KULLANILABILIR_SQL, MALZEME_KAYNAGI, SERBEST_BAKIYE_SQL } from '../ortak/sorgular.ts';
 
 // ---- İş kutusu ve dışa açık okumalar -----------------------------------------------------------------------------------------
@@ -215,21 +215,22 @@ export interface EmirHareketiHam {
   id: number; zaman: string; tur: string; asilTur: string; cikisNedeni: string | null; girisKaynagi: string | null; malzemeId: number; miktar: string;
   partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null;
   kaynakKonumKod: string | null; hedefKonumKod: string | null; isEmriId: number | null; akis: string | null; kisiId: number;
-  malzemeFisiId: number | null; teslimNo: string | null;
+  malzemeFisiId: number | null; devreyeFisi: DevreyeFisiTuru | null; teslimNo: string | null;
 }
 export const emrinHareketleri = (db: Db, emirId: number): Promise<EmirHareketiHam[]> => db.sorgu(
   `SELECT h.id, ${zamanMetni('h.zaman')} AS zaman, h.tur, a.tur AS "asilTur", a.cikis_nedeni AS "cikisNedeni", a.giris_kaynagi AS "girisKaynagi",
      a.malzeme_id AS "malzemeId", h.miktar::text AS miktar, a.parti_id AS "partiId", p.lot_no AS "lotNo", p.tedarikci_parti_no AS "tedarikciPartiNo",
      p.dokum_no AS "dokumNo", p.uretim_emri_id AS "partiEmirId", kk.kod AS "kaynakKonumKod", hk.kod AS "hedefKonumKod", a.is_emri_id AS "isEmriId",
      (SELECT f.akis FROM stok_hareket_fisi_satiri hs JOIN stok_hareket_fisi f ON f.id = hs.fis_id WHERE hs.hareket_id = h.id) AS akis, h.kisi_id AS "kisiId",
-     (SELECT l.fis_id FROM stok_malzeme_fisi_hareketi l WHERE l.hareket_id = h.id) AS "malzemeFisiId",
+     mf.id AS "malzemeFisiId", CASE WHEN mf.devreye_alma_id IS NOT NULL THEN mf.tur END AS "devreyeFisi",
      (SELECT t.no FROM stok_teslim t WHERE t.hareket_id = a.id) AS "teslimNo"
    FROM stok_hareketi h
    JOIN stok_hareketi a ON a.id = COALESCE(h.geri_alinan_id, h.id)
    LEFT JOIN stok_parti p ON p.id = a.parti_id
    LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id
+   LEFT JOIN stok_malzeme_fisi_hareketi ml ON ml.hareket_id = h.id LEFT JOIN stok_malzeme_fisi mf ON mf.id = ml.fis_id
    WHERE a.uretim_emri_id = $1
-     AND ((a.tur = 'giris' AND a.giris_kaynagi = 'uretim') OR (a.tur = 'cikis' AND a.cikis_nedeni IN ('uretime_sarf', 'fire')) OR a.tur = 'transfer')
+     AND ((a.tur = 'giris' AND a.giris_kaynagi = 'uretim') OR (a.tur = 'cikis' AND a.cikis_nedeni IN ('uretime_sarf', 'fire')) OR a.tur = 'transfer' OR mf.devreye_alma_id IS NOT NULL)
    ORDER BY h.zaman DESC, h.id DESC`, [emirId]);
 
 // 3175: emre ayrılmış (rezerve) miktar, malzeme başına (bütün statüler toplamı). Rezervesi olmayan malzeme satırsızdır.

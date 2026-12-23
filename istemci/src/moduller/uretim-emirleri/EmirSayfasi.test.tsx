@@ -34,13 +34,14 @@ const parcalar: EmirParcalari = {
 };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-async function sayfa({ kullanici = YETKILI, emir = TARIHLI, ek = {}, adres = '', p = parcalar, smartes = [] }: {
-  kullanici?: Kullanici; emir?: Emir; ek?: Partial<EmirAyrintiCevabi>; adres?: string; p?: EmirParcalari | null; smartes?: SmartesEmirDurumlariCevabi['emirler'];
+async function sayfa({ kullanici = YETKILI, emir = TARIHLI, ek = {}, adres = '', p = parcalar, smartes = [], uclar = {} }: {
+  kullanici?: Kullanici; emir?: Emir; ek?: Partial<EmirAyrintiCevabi>; adres?: string; p?: EmirParcalari | null; smartes?: SmartesEmirDurumlariCevabi['emirler']; uclar?: Parameters<typeof sunucuKur>[1];
 } = {}) {
   sunucuKur(kullanici, {
     'GET /uretim-emirleri/5': () => json(200, { emir, kayitlar: [], ilerleme: ILERLEME, ...ek } satisfies EmirAyrintiCevabi),
     'GET /adimli-emirler/5': () => json(200, { emir: ADIMLI }),
     'GET /smartes/emir-durumlari': () => json(200, { emirler: smartes } satisfies SmartesEmirDurumlariCevabi),
+    ...uclar,
   });
   ac([{ yol: '/uretim-emirleri/:id', ekran: () => <EmirAyrintisi parcalar={p ?? undefined} /> }, { yol: '/recete-rota/schema', ekran: Yer }, { yol: '/smartes/devreye-alma/:id', ekran: Yer }], `/uretim-emirleri/5${adres}`);
   await screen.findByRole('heading', { name: 'ORN-0005' });
@@ -114,6 +115,15 @@ describe('Emir sayfası: tek işlem menüsü (4710)', () => {
     await sayfa({ kullanici: yonetici, smartes: smartes('smartesten') });
     fireEvent.click(await screen.findByRole('button', { name: 'SmartES devreye alma' }));
     expect(await screen.findByText('Yer: /smartes/devreye-alma/5')).toBeTruthy();
+  });
+
+  it("devreye alma izi SmartES'ten alınan emrin Kayıtlar sekmesindedir (4760)", async () => {
+    const kayit = { id: 3, zaman: '2030-01-02T08:00:00Z', kisiAd: 'Örnek Kişi', gerekce: 'ORN gerekçe', hammadde: null, satirlar: [] };
+    await sayfa({
+      smartes: [{ emirId: 5, toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] }],
+      uclar: { 'GET /smartes/devreye-alma/5/kayitlar': () => json(200, { kayitlar: [kayit] }) }, adres: '?sekme=kayitlar',
+    });
+    expect((await screen.findByRole('table', { name: 'Devreye almalar' })).textContent).toContain('ORN gerekçe');
   });
 
   it('işlem menüsü olmayan sayfada bağlantılar başlıkta kendi menüsünde kalır', async () => {
