@@ -54,7 +54,7 @@ export { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
 export { OnayPenceresi } from './OnayPenceresi.tsx';
 export { AsimOnayi, type AsimSatiri } from './AsimOnayi.tsx';
 export { FasonFazlasiPenceresi, fasonFazlasiBilgisi, fasonFazlasiOnayliMi, fasonFazlasiSonucu, fasonFazlasiniOnayla } from './FasonFazlasiPenceresi.tsx';
-export { FazlaPenceresi, FazlaRozeti } from './FazlaRozeti.tsx';
+export { FazlaPenceresi, FazlaRozeti, GidisFazlasi } from './FazlaRozeti.tsx';
 export { Sekmeler, panelKimligi, sekmeKimligi, type Sekme } from './Sekmeler.tsx';
 export {
   BildirimSaglayici, BildirimSayfaIzleyici, useBildirim, useYerindeBildirimler, type BildirimEylemi, type BildirimKaydi, type BildirimSecenegi, type BildirimTonu,
