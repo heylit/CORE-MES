@@ -442,9 +442,10 @@ test('Kokpit 4662 D3, 4818: İstasyonlar kanbanında ve tablosunda elle sıra; e
   await tasma();
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4818-istasyon-kanban-${proje}.png` });
 
-  // Tablo: işaret, kaldırma düğmesi ve Taşı menüsüyle öteki makine.
+  // Tablo: işaret, kaldırma düğmesi ve Taşı menüsüyle öteki makine; telefon kartında da hangi emrin taşındığı okunur.
   await kipSec(kokpit, 'Tablo');
   await expect(isaret).toHaveCount(1);
+  await expect(liste.locator('tr[data-satir="S3.a1"]').getByText('ORN-EM-103', { exact: true })).toBeVisible();
   await tasma();
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4818-istasyon-tablo-${proje}.png` });
   s.komutlar.length = 0;
