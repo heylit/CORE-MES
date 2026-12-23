@@ -1,4 +1,4 @@
-import type { KarsilamaYolu, PlanTaslagiGorunumu, SiparisDurumu, TeklifArsivNedeni, TeklifDurumu } from '#paylasilan/sozlesme/siparisler.ts';
+import type { KarsilamaYolu, PlanTaslagiGorunumu, SiparisDurumu, Teklif, TeklifArsivNedeni, TeklifDurumu } from '#paylasilan/sozlesme/siparisler.ts';
 import type { SiparisAsamasi } from '#paylasilan/sozlesme/akis.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { RozetTonu, Sekme } from '../../ortak/arayuz/index.ts';
@@ -55,6 +55,9 @@ export const TEKLIF_DURUMU: Record<TeklifDurumu, { etiket: string; ton: RozetTon
   red: { etiket: 'Reddedildi', ton: 'hata' },
   siparis: { etiket: 'Siparişe döndü', ton: 'tamam' },
 };
+
+// Sonucu belli olan teklif: Logo'daki değişiklik uyarı değil bilgidir.
+export const teklifKapaliMi = (t: Pick<Teklif, 'durum' | 'arsiv'>): boolean => t.arsiv !== null || t.durum === 'red' || t.durum === 'siparis';
 
 // 49: plan taslağının görünümü sunucuda, okuma anında çıkar.
 export const PLAN_TASLAGI_GORUNUMU: Record<PlanTaslagiGorunumu, { etiket: string; ton: RozetTonu }> = {

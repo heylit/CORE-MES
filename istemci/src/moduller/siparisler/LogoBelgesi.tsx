@@ -80,7 +80,7 @@ export function LogoBelgesi({ tur = 'satis-siparisi' }: { tur?: keyof typeof TUR
         <BilgiListesi satirlar={[
           ['Logo no', <span key="l" className="mono">{b.logoNo}</span>],
           [t.tarih, tarihMetni(b.tarih)],
-          [t.termin, belgeTermini(b)],
+          [t.termin, siparis ? belgeTermini(b) : tarihMetni(b.termin)],
           ['Logo tutarı', !fiyatGorur ? <KilitliDeger key="t" yetki={YETKI_ADI.siparisFiyati} /> : b.net === null ? null : aynaParaMetni(b.net, b.paraBirimi)],
         ]} />
       </div>

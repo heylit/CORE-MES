@@ -10,7 +10,10 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { firmaLogoParcalariniKur } from '../../ortak/arayuz/firma-logo-yuvasi.tsx';
 import { malzemeLogoParcalariniKur } from '../../ortak/arayuz/malzeme-logo-yuvasi.tsx';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
+import { csvIndir } from '../../ortak/veri/csv.ts';
 import { rotalar } from './rotalar.tsx';
+
+vi.mock('../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
 
 // 4763 S6: Logo'dan gelip eksiği yüzünden teklif olmamış belge teklif listesinde numarasıyla görünür ve orada tamamlanır. Veri ORN-.
 const OKUR: Islem[] = ['sayfa.siparisler', 'siparisler.oku'];
@@ -77,6 +80,7 @@ const satir = (no: string) => within(screen.getAllByRole('row').find((r) => r.te
 const listeIstegi = (l: string[]) => l.filter((i) => i.includes('/siparisler/teklifler/birlesik?')).at(-1)!;
 
 beforeEach(() => {
+  vi.mocked(csvIndir).mockClear();
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T09:00:00Z') });
   firmaLogoParcalariniKur({
     useArama: () => ({ secenekler: [], ileti: null, araniyor: false }), AlmaPenceresi: () => null,
@@ -106,6 +110,46 @@ describe('Teklifler: eksik Logo teklifi listede (4763 S6)', () => {
     await waitFor(() => expect(istekler).toContain('GET /logo/belge-durumlari?tur=teklif&id=11'));
   });
 
+  it('fiyatı görmeyende teklif formu PDF sütunu yoktur', async () => {
+    ac('/siparisler/teklifler', OKUR);
+    await screen.findByText('TK-2026-0011');
+    expect(screen.queryByRole('button', { name: /teklif formu PDF/ })).toBeNull();
+  });
+
+  it('teslim tarihi olmayan belgede "Termin yok" eksiği yazılmaz, tekliflerdeki gibi boştur', async () => {
+    const TERMINSIZ = { ...BELGE, termin: null };
+    ac('/siparisler/teklifler', FIYATLI, { satirlar: [{ ...TERMINSIZ, kaynak: 'logo' }] });
+    await screen.findByText('TK-2026-0070');
+    expect(screen.queryByText('Termin yok')).toBeNull();
+    cleanup();
+    ac('/siparisler/teklifler/logo/801', FIYATLI, { belge: { siparisId: null, belge: TERMINSIZ } });
+    await screen.findByRole('heading', { name: /TK-2026-0070/ });
+    expect(screen.queryByText('Termin yok')).toBeNull();
+  });
+
+  it('kayıtlı görünüm basılı çipi de saklar', async () => {
+    const istekler = ac('/siparisler/teklifler?kume=eksik', FIYATLI);
+    await screen.findByText('TK-2026-0070');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: 'Görünümü kaydet' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Teklifler: kayıtlı görünümler' })).getByRole('button', { name: /Görünümü kaydet/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'ORN eksikler' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Varsayılan' }));
+    await waitFor(() => expect(listeIstegi(istekler)).not.toContain('kume='));
+    fireEvent.click(screen.getByRole('button', { name: 'ORN eksikler' }));
+    await waitFor(() => expect(listeIstegi(istekler)).toContain('kume=eksik'));
+  });
+
+  it('CSV belgeyi ve eksikleri de taşır', async () => {
+    ac('/siparisler/teklifler', FIYATLI, { satirlar: [LOGO, DEGISEN] });
+    await screen.findByText('TK-2026-0070');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tablo seçenekleri' })).getByRole('button', { name: /CSV/ }));
+    await waitFor(() => expect(csvIndir).toHaveBeenCalled());
+    const [, basliklar, satirlar] = vi.mocked(csvIndir).mock.calls[0]! as [string, string[], string[][]];
+    const deger = (n: number, ad: string) => satirlar[n]![basliklar.indexOf(ad)];
+    expect([deger(0, 'Eksik'), deger(1, 'Eksik'), deger(0, 'İstenen teslim')]).toEqual(['firma', 'Logo\'da değişti', '08.01.2027']);
+  });
+
   it('eksiği olmayan listede Eksik sütunu çizilmez', async () => {
     ac('/siparisler/teklifler', FIYATLI, { satirlar: [CORE] });
     await screen.findByText('TK-2026-0011');
@@ -126,9 +170,25 @@ describe('Teklifler: eksik Logo teklifi listede (4763 S6)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Müşteride' }));
     expect(await screen.findByRole('table', { name: 'Teklifler' })).toBeTruthy();
     cleanup();
-    ac('/siparisler/teklifler?kume=gecmis', FIYATLI);
-    expect(await screen.findByText('ORN-LK-601')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: "Teklifi CORE'a al" })).toBeNull();
+    // Almak teklifi yazmayı da fiyatını görmeyi de ister.
+    for (const islemler of [FIYATLI, [...OKUR, 'siparisler.yaz'] satisfies Islem[]]) {
+      ac('/siparisler/teklifler?kume=gecmis', islemler);
+      expect(await screen.findByText('ORN-LK-601')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: "Teklifi CORE'a al" })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('seçili çipin karşılığı kalmasa da çip durur; kişi neyi süzdüğünü görür', async () => {
+    ac('/siparisler/teklifler?kume=cift-sayim', FIYATLI);
+    expect((await screen.findByRole('button', { name: 'Çift sayım şüphesi 0' })).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('sonucu belli olan teklifte Logo değişikliği uyarı değil bilgidir', async () => {
+    ac('/siparisler/teklifler', YAZAR, { satirlar: [{ ...DEGISEN, durum: 'red' } as BirlesikTeklifSatiri] });
+    fireEvent.click(await screen.findByRole('button', { name: 'TK-2026-0012 eksiği: Logo\'da değişti' }));
+    const uyari = await within(await screen.findByRole('dialog', { name: 'TK-2026-0012 eksiği' })).findByText(/teklif açıldıktan sonra Logo'da değişti/);
+    expect(uyari.closest('.tc-bant')?.className).toContain('tc-bant-bilgi');
   });
 
   it('senkron ayrıntısı bekleyeni teklif diye söyler; düğmesi eksiği olanları süzer', async () => {
@@ -167,7 +227,8 @@ describe('Teklifler: eksik Logo teklifi listede (4763 S6)', () => {
     ac('/siparisler/teklifler', YAZAR, { satirlar: [DEGISEN] });
     fireEvent.click(await screen.findByRole('button', { name: 'TK-2026-0012 eksiği: Logo\'da değişti' }));
     const p = within(await screen.findByRole('dialog', { name: 'TK-2026-0012 eksiği' }));
-    expect(await p.findByText(/teklif açıldıktan sonra Logo'da değişti/)).toBeTruthy();
+    const uyari = await p.findByText(/teklif açıldıktan sonra Logo'da değişti/);
+    expect(uyari.closest('.tc-bant')?.className).toContain('tc-bant-uyari');
     expect(p.getByText(/CORE teklifi kendiliğinden değiştirilmedi/)).toBeTruthy();
     expect(p.getByRole('button', { name: 'Teklifi aç' })).toBeTruthy();
   });

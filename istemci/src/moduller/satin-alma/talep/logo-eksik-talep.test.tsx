@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { LogoAynaListesiCevabi, LogoOtomatikAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -56,11 +56,12 @@ function ciz(islemler: readonly string[], k: Kurulum = {}, adres = '/satin-alma/
     if (yol.endsWith('/surec')) return json({ talepId: kimlik(2), satinAlmaGorur: true, fiyatGorur: false, teklifler: null, siparisler: [], gecmis: [] } satisfies TalepSureci);
     return json({ acik: false });
   }));
-  const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   q.setQueryData(['oturum'], { id: 5, ad: 'ORN Kişi', islemler });
   render(<MemoryRouter initialEntries={[adres]}><QueryClientProvider client={q}><BildirimSaglayici><Yer /><TaleplerimSayfasi /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
   return istenen;
 }
+let q: QueryClient;
 const adresler: string[] = [];
 function Yer() { const { search } = useLocation(); adresler.push(search); return <p data-testid="yer" hidden>{search}</p>; }
 const yer = () => screen.getByTestId('yer').textContent;
@@ -72,10 +73,10 @@ const gorunenler = (nolar: readonly string[]) => nolar.map((n) => screen.queryBy
 beforeEach(() => {
   malzemeLogoParcalariniKur({
     KalemEylemleri: ({ kod, bitti }: { kod: string; bitti?: () => void }) => <button type="button" onClick={bitti}>{`ORN kart al ${kod}`}</button>,
-    TopluKalemler: ({ kodlar }: { kodlar: readonly string[] }) => <p>{`ORN toplu ${kodlar.join(' ')}`}</p>,
+    TopluKalemler: ({ kodlar, bitti }: { kodlar: readonly string[]; bitti?: () => void }) => <button type="button" onClick={bitti}>{`ORN toplu ${kodlar.join(' ')}`}</button>,
   } as never);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); adresler.length = 0; malzemeLogoParcalariniKur(null); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); adresler.length = 0; malzemeLogoParcalariniKur(null); });
 
 describe('Talepler: eksik Logo talebi listede (4763 S6)', () => {
   it('belge taleplerle aynı tabloda numarası, Logo no, kalemleri, ihtiyaç tarihi ve eksiğiyle; sebebi yazılmaz; iptal olan Açık\'ta değildir', async () => {
@@ -100,6 +101,32 @@ describe('Talepler: eksik Logo talebi listede (4763 S6)', () => {
     expect(screen.queryByRole('button', { name: /^Çift sayım şüphesi/ })).toBeNull();
     fireEvent.click(cip(/^Benim 0$/));
     expect(gorunenler(['ORN-ST-70', 'ORN-ST-2'])).toEqual([false, false]);
+    // Seçili süzgecin karşılığı kalmasa da düğmesi durur; kişi neyi süzdüğünü görür.
+    expect(cip(/^Eksiği olanlar 0$/).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('Çift sayım şüphesi yalnız o belgeyi gösterir; arama Logo numarasını ve kalem kodunu bulur', async () => {
+    ciz(SATIN_ALMA, { bekleyenler: { ...BEKLEYENLER, belgeler: [BELGE, { ...IPTAL, logoKayitNo: 505, no: 'ORN-ST-72', logoNo: 'ORN-LT-505', hal: 'cift-sayim', kalemler: [kalem('ORN-K-5', null)] }] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Çift sayım şüphesi 1' }, { timeout: 5000 }));
+    expect(gorunenler(['ORN-ST-72', 'ORN-ST-70', 'ORN-ST-1'])).toEqual([true, false, false]);
+    fireEvent.click(cip(/^Hepsi/));
+    for (const [aranan, gorunen] of [['lt-502', [true, false, false]], ['orn-k-5', [false, true, false]]] as const) {
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: aranan } });
+      expect(gorunenler(['ORN-ST-70', 'ORN-ST-72', 'ORN-ST-1'])).toEqual(gorunen);
+    }
+  });
+
+  it('belge taleplerle birlikte sıralanır: önce son tarihli; başlıkta ihtiyaç tarihi ve kalem sayısına göre', async () => {
+    const kalemli = (n: number) => Array.from({ length: n }, () => talep(1).kalemler[0]!);
+    ciz(SATIN_ALMA, { talepler: () => [talep(1, { olusturma: '2026-12-22T08:00:00Z', ihtiyacTarihi: '2027-02-01', kalemler: kalemli(1) }), talep(2, { olusturma: '2026-12-12T08:00:00Z', ihtiyacTarihi: '2027-01-01', kalemler: kalemli(3) })] });
+    await screen.findByText('ORN-ST-70', {}, { timeout: 5000 });
+    const sira = () => screen.getAllByRole('row').flatMap((r) => /ORN-ST-(70|1|2)/.exec(r.textContent)?.[1] ?? []);
+    const sirala = (ad: string) => { fireEvent.click(within(screen.getByRole('columnheader', { name: new RegExp(`^${ad}`) })).getAllByRole('button')[0]!); };
+    expect(sira()).toEqual(['1', '70', '2']);
+    sirala('İhtiyaç tarihi');
+    expect(sira()).toEqual(['2', '70', '1']);
+    sirala('Kalemler');
+    expect(sira()).toEqual(['1', '70', '2']);
   });
 
   it('eksik düğmesi satırı açmadan pencereyi açar; kart alınınca liste ve talepler tazelenir', async () => {
@@ -114,7 +141,32 @@ describe('Talepler: eksik Logo talebi listede (4763 S6)', () => {
     await waitFor(() => expect(listeOkumasi(istenen)).toBeGreaterThan(once));
   });
 
-  it('satırı kalan taslakta satır kendiliğinden girer; taslaktan çıkmış talepte girmeyeceği yazar', async () => {
+  it('pencere açıkken belge talep olduysa talebe numarasıyla bağlantı verir', async () => {
+    ciz(SATIN_ALMA, { belge: { siparisId: 44, belge: null } });
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN-ST-70 eksiği: 2 malzeme' }, { timeout: 5000 }));
+    const p = within(await screen.findByRole('dialog', { name: 'ORN-ST-70 eksiği' }));
+    expect((await p.findByRole('link', { name: 'Talebi aç' })).getAttribute('href')).toBe('/satin-alma/talepler?talepNo=ORN-ST-70');
+  });
+
+  it('bekleyen belge talep olunca talepler yeniden okunur; ilk okumada okunmaz', async () => {
+    const istenen = ciz(SATIN_ALMA);
+    await screen.findByText('ORN-ST-70', {}, { timeout: 5000 });
+    expect(listeOkumasi(istenen)).toBe(1);
+    act(() => { q.setQueryData(['logo', 'ayna', 'satin-alma-talebi', 'bekleyenler'], { ...BEKLEYENLER, belgeler: [IPTAL] }); });
+    await waitFor(() => expect(listeOkumasi(istenen)).toBe(2));
+  });
+
+  it('senkron ayrıntısının düğmesi eksiği olanları süzer', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-12T06:05:00Z') });
+    ciz(SATIN_ALMA);
+    fireEvent.click(await screen.findByRole('button', { name: 'Logo senkronu: açık, 1 bekliyor' }, { timeout: 5000 }));
+    const p = within(await screen.findByRole('dialog', { name: 'Logo senkronu' }));
+    expect(p.getByText(/kendiliğinden talep olur/)).toBeTruthy();
+    fireEvent.click(p.getByRole('button', { name: 'Eksiği olanları göster' }));
+    await waitFor(() => expect(cip(/^Eksiği olanlar 2$/).getAttribute('aria-pressed')).toBe('true'));
+  });
+
+  it('satırı kalan taslakta satır kendiliğinden girer; taslaktan çıkmış ve siparişi verilmiş talepte girmeyeceği yazar', async () => {
     ciz(SATIN_ALMA);
     fireEvent.click(await screen.findByRole('button', { name: 'ORN-ST-2 eksiği: 1 malzeme' }, { timeout: 5000 }));
     let p = within(await screen.findByRole('dialog', { name: 'ORN-ST-2 eksiği' }));
@@ -128,16 +180,26 @@ describe('Talepler: eksik Logo talebi listede (4763 S6)', () => {
     // Talebin kendi sayfasında da aynı uyarı durur.
     fireEvent.click(p.getByRole('button', { name: 'Talebi aç' }));
     expect(await screen.findByText('Logo ORN-LT-504: 1 satır bu talepte yok')).toBeTruthy();
+    cleanup();
+    ciz(SATIN_ALMA, { talepler: () => [talep(2, { durum: 'siparis_verildi' })] });
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN-ST-2 eksiği: 1 malzeme' }, { timeout: 5000 }));
+    p = within(await screen.findByRole('dialog', { name: 'ORN-ST-2 eksiği' }));
+    expect(await p.findByText(/Talep kapandığı için eklenmez/)).toBeTruthy();
   });
 
   it('toplu "Malzemeleri ekle" yalnız eksik süzgecinde ve kart yazabilende', async () => {
-    ciz([...SATIN_ALMA, 'malzemeler.yaz']);
+    const istenen = ciz([...SATIN_ALMA, 'malzemeler.yaz']);
     await screen.findByText('ORN-ST-70', {}, { timeout: 5000 });
     expect(screen.queryByRole('checkbox', { name: 'Tümünü seç' })).toBeNull();
     fireEvent.click(cip(/^Eksiği olanlar 2$/));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Tümünü seç' }));
     fireEvent.click(screen.getByRole('button', { name: 'Malzemeleri ekle' }));
-    expect((await screen.findByText(/^ORN toplu/)).textContent).toMatch(/ORN-K-1.*ORN-K-2/);
+    // Belgenin kalemleri ve satırı kalan talebin Logo'daki kalemi birlikte eklenir; bitince liste tazelenir.
+    const toplu = await screen.findByText(/^ORN toplu/);
+    expect(toplu.textContent.split(' ').filter((x) => x.startsWith('ORN-K-')).sort()).toEqual(['ORN-K-1', 'ORN-K-2', 'ORN-K-4']);
+    const once = listeOkumasi(istenen);
+    fireEvent.click(toplu);
+    await waitFor(() => expect(listeOkumasi(istenen)).toBeGreaterThan(once));
     cleanup();
     ciz(SATIN_ALMA);
     fireEvent.click(await screen.findByRole('button', { name: 'Eksiği olanlar 2' }, { timeout: 5000 }));
@@ -172,6 +234,8 @@ describe('Talepler: eksik Logo talebi listede (4763 S6)', () => {
     const istenen = ciz(['satin-alma.talep-ac'], {}, '/satin-alma/talepler?logo=502');
     await screen.findByText('ORN-ST-1', {}, { timeout: 5000 });
     expect(screen.queryByText('ORN-ST-70')).toBeNull();
+    fireEvent.click(screen.getByText('ORN talep 2'));
+    expect(await screen.findByRole('heading', { name: /ORN talep 2/ })).toBeTruthy();
     expect(istenen.some((i) => i.yol.startsWith('/logo/ayna'))).toBe(false);
     cleanup();
     ciz(SATIN_ALMA, { bekleyenler: null });
@@ -203,5 +267,8 @@ describe('Logo talebinin belge sayfası (4763 S6)', () => {
     expect(await screen.findByText('Bu belge artık CORE talebi.', {}, { timeout: 5000 })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Taleplere dön' }));
     expect(await screen.findByText('ORN-ST-1')).toBeTruthy();
+    cleanup();
+    ciz(SATIN_ALMA, { belge: { siparisId: null, belge: null } }, '/satin-alma/talepler?logo=502');
+    expect(await screen.findByText('Bu Logo belgesi artık beklemiyor.', {}, { timeout: 5000 })).toBeTruthy();
   });
 });

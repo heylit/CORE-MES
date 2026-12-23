@@ -216,7 +216,7 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
   const secili = seciliKayit === null ? null : (veri?.satirlar.find((a) => a.logoKayitNo === seciliKayit.logoKayitNo) ?? seciliKayit);
   return (
     <>
-      <p className="tc-ayna-not">{`Logo senkronu açılmadan önceki tarihli ${t.cogul}ler; kendiliğinden alınmaz, sayılara ve toplama girmez. İstediğinizi "CORE'a al" ile alın.`}</p>
+      <p className="tc-ayna-not">{`Logo senkronu açılmadan önceki tarihli ${t.cogul}ler; kendiliğinden alınmaz, sayılara ve toplama girmez.${alabilir ? ' İstediğinizi "CORE\'a al" ile alın.' : ''}`}</p>
       {liste.isError
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Logo satırları alınamadı')} yenile={() => { void liste.refetch(); }} />
         : (

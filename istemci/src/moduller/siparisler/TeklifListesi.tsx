@@ -13,7 +13,7 @@ import { LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoE
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
-import { TEKLIF_SEKMELERI, type TeklifSekmesi } from './gorunum.ts';
+import { TEKLIF_SEKMELERI, teklifKapaliMi, type TeklifSekmesi } from './gorunum.ts';
 import { LogoCipleri } from './LogoCipleri.tsx';
 import { SAYFA_BOYLARI, sunucuSuzgecli, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
@@ -175,7 +175,7 @@ export function TeklifListesi() {
           alt={<Dugme simge="chev-right" onClick={() => { if (eksigi !== null) void gezin(satirAdresi(eksigi)); }}>{eksigi?.kaynak === 'logo' ? 'Belgeyi aç' : 'Teklifi aç'}</Dugme>}
         >
           {eksigi?.kaynak === 'logo' && <LogoBelgePenceresi tur="satis-teklifi" logoKayitNo={eksigi.logoKayitNo} />}
-          {eksigi?.kaynak === 'core' && <SiparisinLogoEksikleri tur="satis-teklifi" siparisId={eksigi.id} durum="kapali" bosMetni="Logo'da bakılacak değişiklik kalmadı." />}
+          {eksigi?.kaynak === 'core' && <SiparisinLogoEksikleri tur="satis-teklifi" siparisId={eksigi.id} durum={teklifKapaliMi(eksigi) ? 'kapali' : 'onayli'} bosMetni="Logo'da bakılacak değişiklik kalmadı." />}
         </Pencere>
         {form && <TeklifFormuPenceresi acik kapat={() => { formYaz(null); }} teklif={form.teklif} surum={form.surum} />}
       </Kart>

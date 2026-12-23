@@ -68,7 +68,8 @@ export function teklifSutunlariKur({ satirlar, arsivde, logo, eksigiAc, pdf }: {
     return {
       ...oteki,
       suzgecMetni: undefined,
-      hucre: (s): ReactNode => (s.kaynak === 'logo' ? logoHucresi(logoda, s) : x.hucre(s)),
+      // Logo teklifinde teslim tarihi izlenmez: siparişteki "Termin yok" eksiği burada yazılmaz, boş tarih tekliflerdeki gibidir.
+      hucre: (s): ReactNode => (s.kaynak !== 'logo' ? x.hucre(s) : x.anahtar === 'istenen' ? tarihMetni(s.termin) : logoHucresi(logoda, s)),
       csv: (s) => {
         if (s.kaynak === 'logo') return logoCsv(logoda, s);
         if (typeof csv === 'function') return csv(s);
