@@ -163,7 +163,8 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
       setSecim({ tur: 'adim', urunId: x.urunId, adimId: x.adimId, seq: a.seq, miktar });
       setOdak(x);
       // 1023 px altında panel şemanın üstüne binen çekmecedir; odakta açılırsa odaklanan adımı örter. Orada panel üst çubuktaki düğmeyle açılır.
-      if (katmanli()) return;
+      // Tabloda ise satırda olmayan alanlar yalnız paneldedir; çekmece kapanınca imleç satıra döner.
+      if (katmanli() && gorunum !== 'tablo') return;
       setPanelAcik(true);
       if (darKap()) setAdimPaneli(false);
     },

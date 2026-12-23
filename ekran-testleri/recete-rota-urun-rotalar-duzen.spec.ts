@@ -369,6 +369,14 @@ test('4878 adim tablosu yogun, Enter alt satira gecer, isaretliler birlikte degi
   await page.keyboard.press('ArrowUp');
   await expect(hazirlik.first()).toBeFocused();
 
+  // Satirda olmayan alanlar paneldedir: panel her olcude secili satirdan acilir ve ekrana sigar.
+  await tablo.locator('.tc-rr1-at-ad').first().click();
+  await tablo.getByRole('button', { name: /^OP \d+ ayrıntısı$/ }).click();
+  const sekme = sema.getByRole('tab', { name: /^Malzeme/ });
+  await expect(sekme).toBeInViewport();
+  await sema.getByRole('button', { name: 'Paneli kapat' }).first().click();
+  await expect(sekme).toBeHidden();
+
   const isaretler = tablo.getByLabel(/^OP \d+ işaretle$/);
   await isaretler.first().click();
   await isaretler.last().click({ modifiers: ['Shift'] });
