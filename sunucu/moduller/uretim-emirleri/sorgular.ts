@@ -24,7 +24,7 @@ export {
   type UstEmirSatiri, ustEmirler, adimliOzetGruplari, bitenUstEmirSay, bitenUstEmirler, ustEmirBul, ustEmirlerBul, type UstEmirYazisi, ustEmirEkle, besleyenEmirler,
   type DugumSatiri, dugumleriGetir, emrinPatlatmasi, emirNoVarMi, emirIdleri, kolSayisi, planaAlYaz, adetYaz, dagitimYaz, ustKaydinPartileri, ustKaydiKapanisYaz, partisiBaslamisUstKayitlar, type AltPartiSatiri, altPartilerGetir,
   kontrolListesiGetir, ustIptalYaz, hataliKoluIptalYaz, birlesenPartiyiKapat, kolKatildi, adetEkle, birlesmePlaniYaz, emirSurumunuArtir, surumArtir, type BirlesenKolSatiri,
-  birlesenKollarGetir, emirlereBirlesenKollar, birlesmisKolKimlikleri, birlesmisKollar, ustEmirVarMi, planBilgisiYaz, teslimBagla, bagliTeslimleriKaydir, takvimTeslimleriniKaydir, takvimBagla, emrinTakvimSatiri, emirSiparisBaglari, emreBagliTakvimSatirlari, satirlarinEmirleri, terminKararlari, terminKarariYaz, teslimYaz, teslimElleYaz, type SatirEmriSatiri, oncelikYaz, oncelikDegisimiEkle, adetDegisimiEkle, adetDegisimleri, isEmrininUstEmriniPaylas, type AdetDegisimiSatiri, emirTuruYaz, parcaRevizyonuYaz, turDegisimiEkle, emirIstasyonuYaz, emirKaynakRevizyonuYaz, sonrakiIsEmrineGec,
+  birlesenKollarGetir, emirlereBirlesenKollar, birlesmisKolKimlikleri, birlesmisKollar, katildigiEmirler, ustEmirVarMi, planBilgisiYaz, teslimBagla, bagliTeslimleriKaydir, takvimTeslimleriniKaydir, takvimBagla, emrinTakvimSatiri, emirSiparisBaglari, emreBagliTakvimSatirlari, satirlarinEmirleri, terminKararlari, terminKarariYaz, teslimYaz, teslimElleYaz, type SatirEmriSatiri, oncelikYaz, oncelikDegisimiEkle, adetDegisimiEkle, adetDegisimleri, isEmrininUstEmriniPaylas, type AdetDegisimiSatiri, emirTuruYaz, parcaRevizyonuYaz, turDegisimiEkle, emirIstasyonuYaz, emirKaynakRevizyonuYaz, sonrakiIsEmrineGec,
   fasonlaBitir, emirDurumlariGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, satirlarinAcikAdetleri, emirNolariGetir, type EtkilenenEmirSatiri, malzemelerinAcikEmirleriGetir, type KonfigurasyonEmriSatiri, malzemeninSonEmirleriGetir,
 } from './sorgular/ust-emir/sorgular.ts';
 // 4677: ayrı satırda; uzun ithal listesi her trende çakışmasın.
@@ -77,7 +77,7 @@ export {
   hataliKarariYaz, acikKaliteAdimiMi, acikKaliteAdimlari, reworkAdimiKaydi, type KapanisSatiri, kapanisBul, kapanisAc, kapanisOnayYaz, kapanisTamamla, kapanisOnaylariniDusur,
   kapanisSurumuArtir, kapanisGeriAc, type KapanisMuafiyetSatiri, kapanisMuafiyetleri, kapanisMuafiyetiEkle, type KapanisDefterSatiri, kapanisDefteri,
   kapanisDefterineYaz, type KapanisEmirSatiri, kapanisEmriBul, acikKapanislar, tamamKapanisSay, tamamKapanislar, acikKolSayilari, kararsizHataliSayilari, emirlerinKapanisMuafiyetleri, saglamsizBitir,
-  type KapanisDurumSatiri, kapanisDurumlari, listeTarihleri, hataliKayitSayilari, hataliAdimAdetleri, sonHataliKaydi, hataliKaydiIptalYaz, koldaIzVar, kardeseAyrilanHatalilar,
+  type KapanisDurumSatiri, kapanisDurumlari, listeTarihleri, hataliKayitSayilari, hataliAdimAdetleri, sonHataliKaydi, hataliKaydiIptalYaz, koldaIzVar, kardeseAyrilanHatalilar, parcaninUgramadigiAdimlar,
 } from './sorgular/kapanis/sorgular.ts';
 export {
   type ElleStatuSatiri, type HazirlikOnaySatiri, elleStatuDefteri, elleStatuEkle, hazirlikOnayDefteri, hazirlikOnayiEkle, isEmriKilitle,

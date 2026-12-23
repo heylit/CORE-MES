@@ -44,6 +44,17 @@ describe('Kabulü yaz penceresi (3703)', () => {
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
   });
 
+  it('gönderilmemiş sayım varken fason kabulü yazılmaz; ara stok yalnız sayıldığı için kapanır (4754)', async () => {
+    const istekler = sunucu(['stok.giris'], { fason: () => json(200, {}) });
+    ac({ fasonDonusu: true, gitmemis: true });
+    expect(await screen.findByText(/Son sayım henüz gönderilmedi/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Kabul/ })).toBeNull();
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+    cleanup();
+    ac({ fasonDonusu: false, gitmemis: true });
+    expect(await screen.findByRole('button', { name: 'Kabulü onayla' })).toBeTruthy();
+  });
+
   it('stok.giris yetkisi yoksa ve paket fasonDonusu bilmiyorsa tür bilinemez: adım kapatılmaz, Stok isteği gitmez', async () => {
     const istekler = sunucu([]);
     const yazildi = ac();

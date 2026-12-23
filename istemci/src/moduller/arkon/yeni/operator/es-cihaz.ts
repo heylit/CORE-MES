@@ -63,6 +63,8 @@ export function eylemiGeriAl(simdi: readonly Is[], once: readonly Is[], sonra: r
 export interface EsCihazGirdisi {
   depo: ArkonDeposu; istasyon: string; kapali: boolean;
   etkin: () => string | null; paketler: () => string[];
+  // İşler okunurken gönderilmeyi bekleyen sayımı olanlar; bir kez verilir. Kuyruk boşalınca CORE'un sayısı okunur (4754).
+  kuyruktanAcilanlar: () => string[];
   // İşin ekrandaki izi; bu cihazda yazılmayı bekleyen sonucu varsa null.
   iz: (paket: string) => string | null;
   // Okunanı ekrana uygular; okuma sürerken iş bu cihazda değiştiyse false (sonra yeniden okunur).
@@ -83,10 +85,13 @@ export function useEsCihaz(girdi: EsCihazGirdisi): void {
       if (bekleyen !== null || kosuyor || bitti) return;
       bekleyen = setTimeout(() => { bekleyen = null; void kos(); }, ms);
     };
+    // Bağlantı yokken okuma aynadaki eski sayıyı verir; ekran ona indirilmez, bağlantı gelince okunur.
+    const kopuk = () => { const s = depo.status(); return s.mode === 'server' && !s.online; };
     const oku = async (id: string): Promise<boolean> => {
       const iz = g.current.iz(id);
-      if (iz === null || gitmemisKayitVar(await depo.Log.bekleyenler(), id)) return false;
+      if (iz === null || kopuk() || gitmemisKayitVar(await depo.Log.bekleyenler(), id)) return false;
       const [r, p] = await Promise.all([depo.DB.get('results', id), depo.DB.get('pkgs', id)]) as [Result | undefined, Pkg | undefined];
+      if (!bitti && kopuk()) return false;
       return bitti || g.current.uygula(id, r ?? null, p ?? null, iz);
     };
     const kos = async () => {
@@ -101,7 +106,9 @@ export function useEsCihaz(girdi: EsCihazGirdisi): void {
     const isaretle = (id: string | null) => { if (id !== null) { kirli.add(id); kur(ES_CIHAZ_BEKLEME_MS); } };
     const birakLog = depo.Log.on((tur, satir) => { if (uzakKayitMi(tur, satir as Record<string, unknown> | null, istasyon)) isaretle(g.current.etkin()); });
     const birakBus = depo.Bus.on((m) => isaretle(sonucIletisiIsi(m as Record<string, unknown>, g.current.paketler())));
-    return () => { bitti = true; birakLog(); birakBus(); if (bekleyen !== null) clearTimeout(bekleyen); };
+    const kuyrukBitti = () => { for (const id of g.current.kuyruktanAcilanlar()) isaretle(id); };
+    window.addEventListener(KUYRUK_BITTI_OLAYI, kuyrukBitti);
+    return () => { bitti = true; birakLog(); birakBus(); window.removeEventListener(KUYRUK_BITTI_OLAYI, kuyrukBitti); if (bekleyen !== null) clearTimeout(bekleyen); };
   }, [depo, istasyon, kapali]);
 }
 

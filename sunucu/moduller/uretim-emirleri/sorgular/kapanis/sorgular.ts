@@ -147,6 +147,18 @@ export function adimKokleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ 
        FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.id WHERE z.derinlik > 0 ORDER BY z.adim, z.derinlik`, [[...isEmriIdleri]]);
 }
 
+// 4755: parçanın gidiş yolunda yer almayan adımlar: hatalı parçanın kalite kararı ve rework adımı (parçanın hâlini değiştirmez) ve yerine
+// aynı emirde tekrar adımı geçen bitmiş hatalı adım. Bitişi geri alınıp sürdürülen hatalı adımdan parça yine geçer.
+export async function parcaninUgramadigiAdimlar(db: Db, emirIdleri: readonly number[]): Promise<Set<number>> {
+  if (emirIdleri.length === 0) return new Set();
+  const l = await db.sorgu<{ id: number }>(
+    `SELECT i.id FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY($1::int[]) AND EXISTS (
+       SELECT 1 FROM uretim_emirleri_hatali_kaydi h LEFT JOIN uretim_emirleri_is_emri t ON t.id = h.tekrar_is_emri_id
+        WHERE h.iptal_zamani IS NULL AND (i.id IN (h.kalite_is_emri_id, h.rework_is_emri_id)
+          OR (h.is_emri_id = i.id AND i.durum = 'tamam' AND t.uretim_emri_id = i.uretim_emri_id)))`, [[...emirIdleri]]);
+  return new Set(l.map((x) => x.id));
+}
+
 // 4735: hatalı adımdan kardeş açılan kola (üstü hatalı kaydın emri değil) ayrılan adet. Kol ağaçta emrin altı değildir, adıma girenden
 // buradan düşer.
 export function kardeseAyrilanHatalilar(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; adet: number }[]> {

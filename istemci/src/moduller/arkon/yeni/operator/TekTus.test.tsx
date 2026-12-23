@@ -59,6 +59,11 @@ describe('tek tuş: üst sıra (M14)', () => {
 });
 
 describe('tek tuş: hedef dolunca (T5)', () => {
+  it('hedef 0 ise geniş tuş dolan hedeften değil kalmayan parçadan söz eder (4755)', () => {
+    const d = tekTusDuzeni('running', { beklemede: false, hedefDolu: true, parcaYok: true, hedefKipi: 'durdur', iyiVar: true, hurdaVar: true, smartesSayim: false });
+    expect(d.genis?.tur === 'durum' && d.genis.d.etiket).toBe('Parça kalmadı, işi bitir');
+    expect(d.alt.some((x) => x.tur === 'iyi')).toBe(false);
+  });
   it.each([
     ['gec', ['Hurda +1', 'İyi +1', 'Durdur']],
     ['durdur', ['Hurda +1', 'Durdur']],
@@ -145,6 +150,10 @@ describe('tek tuş: beklemedeki emir (4471 D2)', () => {
 
 describe('hedef dolu ve fazla giriş (4695)', () => {
   it('hedefsiz iş dolu sayılmaz; hedefe varınca dolar', () => {
+    // 4755: CORE iş emrinde hedef 0 bilinen bir sayıdır, işlenecek parça yoktur.
+    const core = { tmi: { isEmriId: 7 } } as unknown as NonNullable<Parameters<typeof hedefDoluMu>[0]['pkg']>;
+    expect([[0, 0], [0, 1], [3, 0], [3, 3]].map(([target, good]) => hedefDoluMu({ target: target!, good: good!, pkg: core }))).toEqual([true, true, false, true]);
+    expect(fazlaMetni(1, 0, true)).toBe('Hedef 0, bu girişle 1 adet fazla olur.');
     expect([[0, 0], [0, 5], [10, 9], [10, 10], [10, 11]].map(([target, good]) => hedefDoluMu({ target: target!, good: good! }))).toEqual([false, false, false, true, true]);
   });
   it('hedefe tam eşit ve hedefsiz giriş uyarmaz, bir fazlası uyarır', () => {

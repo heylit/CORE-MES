@@ -560,6 +560,8 @@ test('adım adedi: bitmiş adımın kaybı sonraki adımlara düşer, bitmemiş 
   // OP20 çalışırken kayıp OP30'a da taşınır; OP20 bitince yeni kayıp onun sağlamından.
   assert.deepEqual([...adimAdetleri([a(1, 'tamam', 39), a(2, 'calisiyor'), a(3, 'bekliyor')], sabit)], [[1, 40], [2, 39], [3, 39]]);
   assert.deepEqual([...adimAdetleri([a(1, 'tamam', 39), a(2, 'tamam', 37), a(3, 'bekliyor')], sabit)], [[1, 40], [2, 39], [3, 37]]);
+  // Sağlamı 0 yazılmış ama süren adım ardılı sıfırlamaz: hedef yalnız bitmiş adımın kaybıyla düşer (4730).
+  assert.deepEqual([...adimAdetleri([a(1, 'calisiyor', 0), a(2, 'bekliyor')], sabit)], [[1, 40], [2, 40]]);
   // Fazla sağlam tabanı aşmaz; sağlamı yazılmamış bitmiş adım kaybı değiştirmez.
   assert.deepEqual([...adimAdetleri([a(1, 'tamam', 42), a(2, 'bekliyor')], sabit)], [[1, 40], [2, 40]]);
   assert.deepEqual([...adimAdetleri([a(1, 'tamam', 38), a(2, 'tamam', null), a(3, 'bekliyor')], sabit)], [[1, 40], [2, 38], [3, 38]]);
