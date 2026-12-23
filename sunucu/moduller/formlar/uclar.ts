@@ -39,7 +39,7 @@ export const uclar = [
     yetki: 'formlar.oku',
     sorgu: kayitListesiSorgusu,
     cevap: kayitListesiCevabi,
-    isle: ({ db, sorgu }) => servis.kayitListesi(db, sorgu),
+    isle: ({ db, kullanici, sorgu }) => servis.kayitListesi(db, kullanici, sorgu),
   }),
   uc({
     yontem: 'GET',

@@ -97,7 +97,7 @@ export function KayitListesi() {
       </div>
       {q.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Kayıtlar alınamadı')} yenile={() => { void q.refetch(); }} />}
       {q.data === undefined && !q.isError && <DurumKutusu durum="yukleniyor" mesaj="Kayıtlar yükleniyor" />}
-      {q.data !== undefined && q.data.kayitlar.length === 0 && <DurumKutusu durum="bos" mesaj="Bu süzgeçte kayıt yok. Form, Formlar listesinden açılıp doldurulur." />}
+      {q.data !== undefined && q.data.kayitlar.length === 0 && <DurumKutusu durum="bos" mesaj="Bu süzgeçte görebildiğiniz kayıt yok. Form, Formlar listesinden açılıp doldurulur." />}
       {q.data !== undefined && q.data.kayitlar.length > 0 && (
         <Kart>
           <ul className="tc-frm-liste">

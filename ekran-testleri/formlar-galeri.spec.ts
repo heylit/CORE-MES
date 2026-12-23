@@ -15,7 +15,7 @@ const LISTE = { sablonlar: [
 ] };
 const TASARIM = {
   id: 31, durum: 'taslak', surum: 1, revizyonlar: [],
-  bilgi: { kod: 'ORN.KAL.FR.001', ad: 'ORN-Giriş Kontrol Formu', kategoriId: 1, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [] },
+  bilgi: { kod: 'ORN.KAL.FR.001', ad: 'ORN-Giriş Kontrol Formu', kategoriId: 1, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [], herkesGorur: false, gorenRoller: [] },
   icerik: { ogeler: [
     { anahtar: 'tedarikci', baslik: 'Tedarikçi', ipucu: null, tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
     { anahtar: 'kontrol', baslik: 'Kontrol maddeleri', ipucu: null, tur: 'kontrol-maddeleri', maddeler: ['ORN-Ambalaj hasarsız', 'ORN-Etiket okunur'], udVar: true },
@@ -67,6 +67,16 @@ test('galeri bölüme göre süzer; form stüdyoda kâğıt olarak açılır, PD
   await kagit.getByRole('button', { name: 'Kontrol maddeleri (Kontrol maddeleri)', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Özellikler' })).toContainText('Seçili öğe');
   await tasmaYok(page);
+
+  // 4893: doldurulan form kapalı başlar; Herkes seçilince rol listesi kalkar.
+  const gorur = page.getByRole('group', { name: 'Kim görür' });
+  await gorur.scrollIntoViewIfNeeded();
+  await expect(gorur.getByRole('checkbox', { name: 'Herkes' })).not.toBeChecked();
+  await expect(gorur.getByRole('checkbox')).not.toHaveCount(1);
+  await gorur.getByText('Herkes', { exact: true }).click();
+  await expect(gorur.getByRole('checkbox')).toHaveCount(1);
+  await tasmaYok(page);
+  await gorur.getByText('Herkes', { exact: true }).click();
 
   await page.getByRole('button', { name: 'PDF ön izleme' }).click();
   const pencere = page.getByRole('dialog', { name: /PDF ön izleme/ });

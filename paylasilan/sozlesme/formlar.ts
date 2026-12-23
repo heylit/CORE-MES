@@ -87,6 +87,9 @@ export const sablonBilgisiSemasi = z.object({
   yon: z.enum(SAYFA_YONLERI).prefault('dikey'),
   dolduranRoller: z.array(z.number().int().positive()).max(60).prefault([]),
   onaylayanRoller: z.array(z.number().int().positive()).max(60).prefault([]),
+  // 4893: dolduran, onaylayabilen ve yönetici doldurulan formu her zaman okur; bunlar ancak genişletir. Boş liste kimseye açmaz.
+  herkesGorur: z.boolean().prefault(false),
+  gorenRoller: z.array(z.number().int().positive()).max(60).prefault([]),
 });
 
 export const sablonKaydetGovdesi = z.object({

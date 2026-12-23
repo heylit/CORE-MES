@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
-import { baglamCevaplari, cevapHatalari, ortakDosyaAdi, siradakiNumara, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
+import { baglamCevaplari, cevapHatalari, ortakDosyaAdi, siradakiNumara, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, kayitOkur, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
 import { TEMEL_SABLONLAR } from './temel-sablonlar.ts';
 
 const icerik = sablonIcerigiSemasi.parse({ ogeler: [
@@ -219,6 +219,21 @@ describe('temel şablonlar (4102-4)', () => {
     }
     assert.equal(TEMEL_SABLONLAR.find((t) => t.anahtar === 'takip-cizelgesi')?.yon, 'yatay');
   });
+});
+
+test('doldurulan formu kim okur: ilgilisi her zaman, başkası yalnız şablon açtıysa; boş liste kimseye açmaz (4893)', () => {
+  const kisi = { kisiId: 1, roller: [10], yonetici: false, onaylar: false };
+  const kapali = { herkesGorur: false, gorenRoller: [], onaylayanRoller: [] };
+  assert.equal(kayitOkur(kisi, kapali, 1, null), true, 'dolduran');
+  assert.equal(kayitOkur(kisi, kapali, 2, 1), true, 'onaylamış olan');
+  assert.equal(kayitOkur(kisi, kapali, 2, 3), false, 'ilgisiz');
+  assert.equal(kayitOkur({ ...kisi, yonetici: true }, kapali, 2, null), true, 'yönetici');
+  assert.equal(kayitOkur({ ...kisi, onaylar: true }, kapali, 2, null), true, 'onaylayan seçilmemiş, onay yetkisi var');
+  assert.equal(kayitOkur({ ...kisi, onaylar: true }, { ...kapali, onaylayanRoller: [11] }, 2, null), false, 'onaylayan başka rol');
+  assert.equal(kayitOkur(kisi, { ...kapali, onaylayanRoller: [10] }, 2, null), false, 'rolü listede ama onay yetkisi yok');
+  assert.equal(kayitOkur(kisi, { ...kapali, gorenRoller: [10] }, 2, null), true, 'gören rol');
+  assert.equal(kayitOkur(kisi, { ...kapali, gorenRoller: [11] }, 2, null), false, 'başka gören rol');
+  assert.equal(kayitOkur(kisi, { ...kapali, herkesGorur: true }, 2, null), true, 'herkes');
 });
 
 test('Ortak Dosyalar dosya adı numara ve addır; geçersiz karakter tireye döner, ad 120 karaktere sığar (4102-5)', () => {

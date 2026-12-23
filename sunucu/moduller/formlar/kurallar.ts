@@ -122,6 +122,17 @@ export function dolduranRolReddi(kisiRolleri: readonly number[], dolduranRoller:
   return listedeMi(kisiRolleri, dolduranRoller, yonetici) ? null : 'Bu formu doldurma yetkiniz yok.';
 }
 
+// 4893: doldurulan formu dolduran, onaylayan, onaylayabilen ve yönetici okur; şablon başka rollere ya da herkese açabilir.
+// Boş gören listesi kimseye açmaz (dolduran ve onaylayan listelerinin tersine): seçim unutulursa form kapalı kalır.
+export interface FormOkuru { kisiId: number; roller: readonly number[]; yonetici: boolean; onaylar: boolean }
+export interface SablonGorunurlugu { herkesGorur: boolean; gorenRoller: readonly number[]; onaylayanRoller: readonly number[] }
+export function sablonKayitlariniOkur(o: FormOkuru, s: SablonGorunurlugu): boolean {
+  return o.yonetici || s.herkesGorur || o.roller.some((r) => s.gorenRoller.includes(r)) || (o.onaylar && listedeMi(o.roller, s.onaylayanRoller, false));
+}
+export function kayitOkur(o: FormOkuru, s: SablonGorunurlugu, hazirlayanId: number, onaylayanId: number | null): boolean {
+  return hazirlayanId === o.kisiId || onaylayanId === o.kisiId || sablonKayitlariniOkur(o, s);
+}
+
 export function doldurmaReddi(
   sablonDurumu: 'taslak' | 'yayinda' | 'arsiv', kisiRolleri: readonly number[], dolduranRoller: readonly number[], yonetici = false,
 ): string | null {

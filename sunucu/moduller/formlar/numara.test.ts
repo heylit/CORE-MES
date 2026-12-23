@@ -39,7 +39,7 @@ describe('formlar bölüm ve numara (gerçek giriş, gerçek PostgreSQL)', () =>
     const headers = { cookie: cerez, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() };
     return payload === undefined ? app.inject({ method, url: `/api${url}`, headers }) : app.inject({ method, url: `/api${url}`, headers, payload });
   };
-  const bilgi = (kategoriId: number, kod = '') => ({ kod, ad: 'ORN-Form', kategoriId, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [] });
+  const bilgi = (kategoriId: number, kod = '') => ({ kod, ad: 'ORN-Form', kategoriId, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [], herkesGorur: false, gorenRoller: [] });
   const bolumEkle = async (kod: string, ad: string): Promise<Bolum> => {
     const r = await istek(tasarimci, 'POST', '/formlar/tasarim/kategoriler/ekle', { kod, ad });
     assert.equal(r.statusCode, 200, r.body);
