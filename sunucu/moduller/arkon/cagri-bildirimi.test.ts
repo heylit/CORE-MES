@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -80,7 +81,7 @@ describe('arkon ekip çağrısı bildirimi (gerçek PostgreSQL)', () => {
     assert.ok(!ilk.some((x) => x.kisiId === kalite.id || x.kisiId === operator.id));
 
     await cagriYaz(operator.cerez, ac);
-    for (const phase of ['ack', 'esc', 'done']) await cagriYaz(operator.cerez, { ...ac, cid: `cb-1-${phase}`, phase });
+    for (const phase of ['ack', 'esc', 'done']) await cagriYaz(phase === 'ack' ? mudur.cerez : operator.cerez, { ...ac, cid: `cb-1-${phase}`, phase });
     assert.deepEqual((await alanlar('cb-call-1')).map((x) => [x.kisiId, x.tekrar]), [[mudur.id, 1]], 'aynı çağrının sonraki aşamaları ve yinelenen kaydı yeni bildirim açmaz');
   });
 
@@ -190,7 +191,156 @@ describe('arkon ekip çağrısı bildirimi (gerçek PostgreSQL)', () => {
 
   test('4876 istemci bant iletisini kendisi yayamaz', async () => {
     const operator = await kisiKur(`cmop${(sayac += 1)}`, ['arkon.operator', 'sayfa.uretim-terminali']);
-    const c = await app.inject({ method: 'POST', url: '/api/arkon/iletiler', headers: { cookie: operator.cerez }, payload: { ileti: { type: 'call-msg', t0: 1, text: 'sahte', alici: [] }, kaynak: 'cb1' } });
+    const c = await app.inject({ method: 'POST', url: '/api/arkon/iletiler', headers: { cookie: operator.cerez, 'istek-kimligi': randomUUID() }, payload: { ileti: { type: 'call-msg', t0: 1, text: 'sahte', alici: [] }, kaynak: 'cb1' } });
     assert.ok(c.statusCode === 400 || c.statusCode === 403, `${c.statusCode} ${c.body}`);
+  });
+
+  // 4911: üstlenen, çağrının gittiği ekip ya da amir ve yöneticidir; "çağrıyı aldı" iletisini yalnız kabul edilen kayıt yayar.
+  const aldi = async (t0: number): Promise<Record<string, unknown>[]> =>
+    (await vt().sorgu<{ govde: Record<string, unknown> }>("SELECT govde FROM arkon_ileti WHERE govde->>'type' = 'call-ack' AND (govde->>'t0')::float8 = $1 ORDER BY id", [t0])).map((x) => x.govde);
+  const ustlenmeSayisi = async (t0: number): Promise<number> =>
+    (await vt().sorgu("SELECT 1 FROM arkon_kayit WHERE tur = 'calls' AND govde->>'callId' = $1 AND govde->>'phase' = 'ack'", [String(t0)])).length;
+  const ekibeRol = async (ekip: string, roller: string[]): Promise<void> => {
+    await vt().sorgu('DELETE FROM bildirim_cagri_alicisi WHERE ekip = $1', [ekip]);
+    await vt().sorgu('INSERT INTO bildirim_cagri_alicisi (ekip, rol_id) SELECT $1, id FROM rol WHERE kod = ANY($2)', [ekip, roller]);
+  };
+  async function cagriAc(t0: number, team: string) {
+    const operator = await kisiKur(`cuop${(sayac += 1)}`, ['arkon.operator', 'sayfa.uretim-terminali']);
+    const temel = { callId: String(t0), team, machine: 'IST-9', mc: 'MK-9' };
+    await cagriYaz(operator.cerez, { ...temel, cid: `${t0}-ac`, phase: 'open' });
+    const ustlen = async (cerez: string, ek: Record<string, unknown> = {}) => yaz(cerez, { ...temel, cid: `${t0}-k${(sayac += 1)}`, phase: 'ack', ...ek });
+    return { operator, temel, ustlen };
+  }
+
+  test('4911 depo malzeme çağrısını üstlenir; terminale oturumdaki ad gider, sonraki mesaj ona gelir; yinelenen kayıt tektir', async () => {
+    const t0 = 1_800_000_000_101;
+    await ekibeRol('malzeme', ['depo']);
+    const depo = await kisiKur(`cudp${(sayac += 1)}`, 'depo');
+    const { operator, temel, ustlen } = await cagriAc(t0, 'malzeme');
+    for (let i = 0; i < 2; i += 1) assert.equal((await ustlen(depo.cerez, { cid: `${t0}-ack`, who: 'Başkası' })).statusCode, 200);
+    assert.deepEqual(await aldi(t0), [{ type: 'call-ack', machine: 'IST-9', t0, who: (await vt().tek<{ ad: string }>('SELECT ad FROM kisi WHERE id = $1', [depo.id]))!.ad }]);
+    assert.equal(await ustlenmeSayisi(t0), 1);
+    await cagriYaz(operator.cerez, { ...temel, cid: `${t0}-m`, phase: 'msg', note: 'Acil' });
+    assert.deepEqual(await iletiler(String(t0)), [[depo.id, 'Acil']]);
+  });
+
+  test('4911 ekipte olmayan üstlenemez: kalite bakımı, bakım kaliteyi, operatör hiçbirini; başka ekip ya da makine yazmak açmaz; kayıt ve ileti yazılmaz', async () => {
+    const t0 = 1_800_000_000_102;
+    await ekibeRol('bakim', ['bakim']);
+    await ekibeRol('kalite', ['kalite']);
+    const kalite = await kisiKur(`cukl${(sayac += 1)}`, 'kalite');
+    const bakim = await kisiKur(`cubk${(sayac += 1)}`, 'bakim');
+    const b = await cagriAc(t0, 'bakim');
+    const k = await cagriAc(t0 + 1000, 'kalite');
+    for (const [kim, c] of [[kalite, b], [b.operator, b], [bakim, k], [k.operator, k]] as const) {
+      const r = await c.ustlen(kim.cerez);
+      assert.equal(r.statusCode, 403, r.body);
+      assert.match(r.body, /başka ekibe gitti/);
+    }
+    assert.equal((await b.ustlen(kalite.cerez, { team: 'kalite' })).statusCode, 403);
+    assert.equal((await b.ustlen(bakim.cerez, { machine: 'IST-8' })).statusCode, 409);
+    assert.deepEqual([await aldi(t0), await aldi(t0 + 1000), await ustlenmeSayisi(t0), await ustlenmeSayisi(t0 + 1000)], [[], [], 0, 0]);
+    assert.equal((await b.ustlen(bakim.cerez)).statusCode, 200);
+    assert.equal((await k.ustlen(kalite.cerez)).statusCode, 200);
+  });
+
+  test('4911 amir ve yönetici ekipte olmadan, ekip listesi boşken ve tanınmayan ekipte üstlenir; ötekiler üstlenemez', async () => {
+    await ekibeRol('kalite', []);
+    const amir = await kisiKur(`cuvs${(sayac += 1)}`, 'vardiya_sorumlusu');
+    const kalite = await kisiKur(`cukl${(sayac += 1)}`, 'kalite');
+    const yonetici = await girisCerezi('yonetici');
+    for (const [t0, ekip] of [[1_800_000_000_103, 'kalite'], [1_800_000_000_104, 'forklift']] as const) {
+      const c = await cagriAc(t0, ekip);
+      assert.equal((await c.ustlen(kalite.cerez)).statusCode, 403, ekip);
+      assert.equal((await c.ustlen(amir.cerez)).statusCode, 200, ekip);
+      assert.equal((await c.ustlen(yonetici)).statusCode, 200, `${ekip}: ikinci üstlenen de yazılır`);
+      assert.equal((await aldi(t0)).length, 2);
+    }
+  });
+
+  test('4911 ekibin rolü ve kişinin rolü üstlenme anında okunur; çok rollü kişi rollerinden biri ekipteyse üstlenir', async () => {
+    await ekibeRol('kalite', ['bakim']);
+    const kisi = await kisiKur(`cucr${(sayac += 1)}`, 'depo');
+    const c = await cagriAc(1_800_000_000_105, 'kalite');
+    assert.equal((await c.ustlen(kisi.cerez)).statusCode, 403);
+    await ekibeRol('kalite', ['kalite']);
+    const kaliteRolu = (await vt().tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'kalite'"))!.id;
+    await vt().tx((db) => rolAta(db, yoneticiId, kisi.id, kaliteRolu));
+    assert.equal((await c.ustlen(kisi.cerez)).statusCode, 200);
+    await vt().tx((db) => rolAl(db, yoneticiId, kisi.id, kaliteRolu));
+    assert.equal((await c.ustlen(kisi.cerez)).statusCode, 403);
+  });
+
+  test('4911 ekibe operatör rolü yazılırsa operatör de üstlenir; çağıran ekipteyse kendi çağrısını üstlenir, sonraki mesajı ekibe düşer', async () => {
+    const t0 = 1_800_000_000_106;
+    const { operator, temel, ustlen } = await cagriAc(t0, 'kalite');
+    const rolKodu = (await vt().tek<{ kod: string }>('SELECT r.kod FROM kisi_rolu k JOIN rol r ON r.id = k.rol_id WHERE k.kisi_id = $1', [operator.id]))!.kod;
+    const kalite = await kisiKur(`cukl${(sayac += 1)}`, 'kalite');
+    await ekibeRol('kalite', ['kalite', rolKodu]);
+    assert.equal((await ustlen(operator.cerez)).statusCode, 200);
+    await cagriYaz(operator.cerez, { ...temel, cid: `${t0}-m`, phase: 'msg', note: 'Acil' });
+    const l = (await iletiler(String(t0))).map(([k]) => k);
+    assert.ok(l.includes(kalite.id) && !l.includes(operator.id));
+  });
+
+  test('4911 açılışı gelmemiş çağrı: ekip yeniden denenebilir cevap alır, amirin üstlenmesi kalır; kapanan çağrı üstlenilmez; istemci "aldı" iletisini yayamaz', async () => {
+    const t0 = 1_800_000_000_107;
+    await ekibeRol('kalite', ['kalite']);
+    const kalite = await kisiKur(`cukl${(sayac += 1)}`, 'kalite');
+    const amir = await kisiKur(`cuvs${(sayac += 1)}`, 'vardiya_sorumlusu');
+    const ack = { callId: String(t0), team: 'kalite', machine: 'IST-9', phase: 'ack' };
+    const erken = await yaz(kalite.cerez, { ...ack, cid: `${t0}-e` });
+    assert.equal(erken.statusCode, 409);
+    assert.match(erken.body, /henüz gelmedi/);
+    assert.equal((await yaz(amir.cerez, { ...ack, cid: `${t0}-a` })).statusCode, 200);
+    const c = await cagriAc(t0, 'kalite');
+    assert.equal((await c.ustlen(kalite.cerez, { cid: `${t0}-e` })).statusCode, 200, 'aynı kayıt açılış gelince geçer');
+    await cagriYaz(c.operator.cerez, { ...c.temel, cid: `${t0}-m`, phase: 'msg', note: 'Acil' });
+    assert.deepEqual((await iletiler(String(t0))).map(([k]) => k).sort((x, y) => x - y), [kalite.id, amir.id].sort((x, y) => x - y));
+    await cagriYaz(c.operator.cerez, { ...c.temel, cid: `${t0}-d`, phase: 'done' });
+    for (const kim of [kalite, amir]) assert.match((await c.ustlen(kim.cerez)).body, /Çağrı kapanmış/);
+    assert.equal((await aldi(t0)).length, 2);
+    const sahte = await app.inject({ method: 'POST', url: '/api/arkon/iletiler', headers: { cookie: amir.cerez, 'istek-kimligi': randomUUID() }, payload: { ileti: { type: 'call-ack', machine: 'IST-9', t0, who: 'Başkası' }, kaynak: 'cb1' } });
+    assert.equal(sahte.statusCode, 200, sahte.body);
+    assert.equal((await aldi(t0)).length, 2, 'eski sekmenin iletisi kabul edilir, yayılmaz');
+  });
+
+  test('4911 kabul edilen üstlenme çağrı kapandıktan sonra aynı kimlikle yeniden gelince ret almaz, ikinci ileti çıkmaz', async () => {
+    const t0 = 1_800_000_000_108;
+    await ekibeRol('kalite', ['kalite']);
+    const kalite = await kisiKur(`cukl${(sayac += 1)}`, 'kalite');
+    const c = await cagriAc(t0, 'kalite');
+    assert.equal((await c.ustlen(kalite.cerez, { cid: `${t0}-k` })).statusCode, 200);
+    await cagriYaz(c.operator.cerez, { ...c.temel, cid: `${t0}-d`, phase: 'done' });
+    await ekibeRol('kalite', []);
+    assert.equal((await c.ustlen(kalite.cerez, { cid: `${t0}-k` })).statusCode, 200);
+    assert.equal((await aldi(t0)).length, 1);
+  });
+
+  test('4911 rollerinden biri amir olan kişi her çağrıyı üstlenir; Arkon rolü kalite kalır', async () => {
+    await ekibeRol('bakim', ['bakim']);
+    const kisi = await kisiKur(`cukv${(sayac += 1)}`, 'kalite');
+    const c = await cagriAc(1_800_000_000_109, 'bakim');
+    const ben = async () => ((await app.inject({ method: 'GET', url: '/api/arkon/ben', headers: { cookie: kisi.cerez } })).json() as { kisi: { rol: string; cagriAmiri?: boolean } }).kisi;
+    assert.equal((await c.ustlen(kisi.cerez)).statusCode, 403);
+    assert.equal((await ben()).cagriAmiri, undefined);
+    const vardiya = (await vt().tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'vardiya_sorumlusu'"))!.id;
+    await vt().tx((db) => rolAta(db, yoneticiId, kisi.id, vardiya));
+    assert.deepEqual([(await ben()).rol, (await ben()).cagriAmiri], ['quality', true]);
+    assert.equal((await c.ustlen(kisi.cerez)).statusCode, 200);
+  });
+
+  test('4911 ikinci açılış başka ekip yazsa da ilk açılışın ekibi geçerlidir; ekibe planlama yazılırsa planlamacı üstlenir, çıkarılınca üstlenemez', async () => {
+    await ekibeRol('kalite', ['kalite']);
+    await ekibeRol('bakim', ['planlama_proje']);
+    const kalite = await kisiKur(`cukl${(sayac += 1)}`, 'kalite');
+    const planlama = await kisiKur(`cupl${(sayac += 1)}`, 'planlama_proje');
+    const t0 = 1_800_000_000_110;
+    const c = await cagriAc(t0, 'bakim');
+    await cagriYaz(c.operator.cerez, { ...c.temel, team: 'kalite', cid: `${t0}-ac2`, phase: 'open' });
+    assert.equal((await c.ustlen(kalite.cerez, { team: 'kalite' })).statusCode, 403);
+    assert.equal((await c.ustlen(planlama.cerez)).statusCode, 200);
+    await ekibeRol('bakim', []);
+    assert.equal((await c.ustlen(planlama.cerez)).statusCode, 403);
   });
 });

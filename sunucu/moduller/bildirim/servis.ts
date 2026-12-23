@@ -295,6 +295,11 @@ export async function cagriEkiplerim(db: Db, kullanici: Kullanici): Promise<Cagr
   return { ekipler };
 }
 
+// Çağrıyı üstlenme yetkisi bildirimin gittiği kişilerle aynıdır.
+export async function cagriEkibindeMi(db: Db, ekip: CagriEkibi, kisiId: number): Promise<boolean> {
+  return (await rollerdekiKisiler(db, await s.cagriEkibiRolleri(db, ekip))).includes(kisiId);
+}
+
 export interface EkipCagrisi {
   ekip: CagriEkibi;
   // Çağrının açıldığı istasyon ya da makine kodu; ekranda başlıkta görünür.

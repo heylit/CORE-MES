@@ -25,6 +25,7 @@ describe('operatör ekranının istasyonu', () => {
     expect(oturumKisisi(me)).toEqual({ id: '7', name: 'A', role: 'operator', wcs: ['M1'], st: null, sts: ['DF1'], mks: null });
     expect(oturumKisisi({ id: '7', name: 'A', role: 'operator' })).toEqual({ id: '7', name: 'A', role: 'operator', wcs: [], st: null, sts: [], mks: null });
     expect(oturumKisisi({ id: '7', name: 'A', role: 'operator', mks: ['TZG-04'] }).mks).toEqual(['TZG-04']);
+    expect(oturumKisisi({ id: '7', name: 'A', role: 'quality', amir: true }).amir).toBe(true);
   });
   it('köprü kişinin istasyonunu Arkon kullanıcısına taşır', () => {
     expect(arkonKisisi({ kimlik: '7', ad: 'A', rol: 'operator', isMerkezleri: [], istasyon: 'DF1', aktif: true }).st).toBe('DF1');

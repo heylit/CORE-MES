@@ -35,6 +35,8 @@ export const arkonKisiSemasi = z.object({
   kimlik: z.string(),
   ad: z.string(),
   rol: arkonRolu,
+  // 4911: rollerinden biri amir ya da yönetici; bütün ekip çağrılarını görür ve üstlenir. Yalnız kişinin kendi kaydında gelir.
+  cagriAmiri: z.boolean().optional(),
   isMerkezleri: z.array(z.string()),
   // Kişinin TMI'de en yüksek yüzdeyle atandığı aktif istasyonun kodu; operatör ekranı kayıtlı istasyon yoksa bununla açılır.
   istasyon: z.string().nullable(),

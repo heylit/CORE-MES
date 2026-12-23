@@ -1880,7 +1880,6 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       };
       const ESLEME: Record<string, (rol: ArkonRolu) => Promise<{ durum: number }>> = {
         'prod.run': (r) => ekle(r, 'counts', { cid: id() }),
-        'prod.ack': (r) => iletiYolla(r, 'call-ack'),
         'logi.req': (r) => belgeYaz(r, 'logi', {}),
         'logi.handle': (r) => belgeYaz(r, 'logi', {}),
         'plan.edit': (r) => iletiYolla(r, 'pkg-order'),
@@ -1909,7 +1908,7 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
           denetlenen += 1;
         }
       }
-      assert.ok(denetlenen >= 22, `denetlenen ${denetlenen}`);
+      assert.ok(denetlenen >= 19, `denetlenen ${denetlenen}`);
       // Yoksayılan taraf: varsayılanda olmayıp sunucunun kabul ettiği eylemler matriste YOKTUR (gevşek taraf; belgelenir).
       const gevsek = (await matrisOku('operator'))['operator'] ?? [];
       assert.ok(!gevsek.includes('logi.handle') && (await ESLEME['logi.handle']?.('operator'))?.durum === 200);
@@ -1931,7 +1930,6 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
     const GONDEREN: Record<string, readonly ArkonRolu[]> = {
       cfg: ['admin', 'plan', 'lead'],
       call: TUM,
-      'call-ack': ['admin', 'quality', 'lead', 'maint'],
       'call-done': TUM,
       maint: ['admin', 'lead', 'maint'],
       'pkg-draft': ['admin', 'prep', 'plan'],
@@ -2072,6 +2070,20 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       const c = await ekle(kapsamliOp.cerez, 'calls', [{ ...mesaj, cid: 'kpc-m1' }]);
       assert.equal(c.durum, 403, JSON.stringify(c.govde));
       assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM arkon_ileti WHERE govde->>'type' = 'call-msg' AND govde->>'text' = 'Acil'"))?.n, 0);
+    });
+
+    test('4911: kapsamlı amir kendi istasyonunu yazarak başka iş merkezinin çağrısını üstlenemez', async () => {
+      const ac = { callId: 'kp-cagri2', team: 'bakim', phase: 'open', wc: B.merkez, machine: B.istasyon };
+      assert.equal((await ekle(cerezler.operator, 'calls', [{ ...ac, cid: 'kpu-ac' }])).durum, 200);
+      assert.equal((await ekle(kapsamliLead.cerez, 'calls', [{ ...ac, phase: 'ack', cid: 'kpu-1' }])).durum, 403);
+      assert.equal((await ekle(kapsamliLead.cerez, 'calls', [{ ...ac, phase: 'ack', wc: A.merkez, machine: A.istasyon, cid: 'kpu-2' }])).durum, 409);
+      // İstasyonu aynı bırakıp yalnız iş merkezini kendi merkezi yazan.
+      assert.equal((await ekle(kapsamliLead.cerez, 'calls', [{ ...ac, phase: 'ack', wc: A.merkez, cid: 'kpu-3' }])).durum, 403);
+      // İstasyonsuz çağrıda yalnız iş merkezi vardır; o da açılıştan okunur.
+      const istasyonsuz = { callId: 'kp-cagri3', team: 'bakim', phase: 'open', wc: B.merkez };
+      assert.equal((await ekle(cerezler.operator, 'calls', [{ ...istasyonsuz, cid: 'kpu-ac3' }])).durum, 200);
+      assert.equal((await ekle(kapsamliLead.cerez, 'calls', [{ ...istasyonsuz, phase: 'ack', wc: A.merkez, cid: 'kpu-4' }])).durum, 403);
+      assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM arkon_kayit WHERE cid LIKE 'kpu-_'"))?.n, 0);
     });
 
     test('kayıt listesinde kapsam dışı iş merkezinin satırları görünmez; kapsamsız kişi hepsini görür', async () => {
