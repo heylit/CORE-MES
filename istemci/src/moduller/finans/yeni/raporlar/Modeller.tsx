@@ -87,7 +87,7 @@ function SatisTahmini({ motor, A }: { motor: FinansMotoru; A: Analiz }) {
                   data: {
                     labels: aylar.map((m) => ymLabel(m.ym)).concat(hf.fc.map((f) => ymLabel(ymAdd(bu, f.h - 1)))),
                     datasets: [
-                      { type: 'bar', label: 'Gerçekleşen satış', data: aylar.map((m) => m.gelir), backgroundColor: saydam(r.iyi, 0.6), borderRadius: 4 },
+                      { type: 'bar', label: 'Gerçekleşen satış', data: aylar.map((m) => m.satis), backgroundColor: saydam(r.iyi, 0.6), borderRadius: 4 },
                       { type: 'line', label: 'Holt uyumu', data: (new Array<number | null>(kayma).fill(null)).concat(hf.fit), borderColor: r.soluk, borderDash: [4, 4], pointRadius: 0, tension: 0.2 },
                       { type: 'line', label: '_üst', data: bos(hf.fc.map((f) => f.hi)), borderWidth: 0, pointRadius: 0, fill: false },
                       { type: 'line', label: '%80 aralık', data: bos(hf.fc.map((f) => f.lo)), borderWidth: 0, pointRadius: 0, backgroundColor: saydam(r.seri, 0.15), fill: '-1' },

@@ -151,7 +151,7 @@ function Gostergeler({ finans, A, yetki }: { finans: FinansVerisi; A: Analiz; ye
           <p>{x.what}</p>
           <p className="tc-fr-soluk">Sektör ölçütü: kötü {x.f(x.t[0])}, iyi {x.f(x.t[1])}.</p>
           {(x.s === 'warn' || x.s === 'risk') && <p><b>Ne yapılabilir:</b> {x.todo}</p>}
-          {x.id === 'ccc' && <DonusumSuresi dio={w.dio} dso={w.dso} dpo={w.dpo} />}
+          {x.id === 'ccc' && x.v !== null && <DonusumSuresi dio={w.dio} dso={w.dso} dpo={w.dpo} />}
         </details>
       ))}
       <details className="tc-fr-gosterge" open={eksik}>
