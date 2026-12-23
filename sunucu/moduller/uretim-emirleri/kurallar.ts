@@ -652,14 +652,26 @@ export const TELAFI_IPTAL = 'İptal edilmiş emre telafi açılmaz.';
 export const TELAFI_ARSIV = 'Arşivdeki emre telafi açılmaz.';
 export const TELAFI_ROTASIZ = 'Kaynak emrin rotası yok; telafi emri aynı rotayla açılır. Emri Üretim Emirleri\'nden elle açın.';
 export const TELAFI_ROTA_YURURLUKTE_DEGIL = 'Kaynak emrin rotasının yürürlükte revizyonu yok; önce rotayı yürürlüğe alın.';
+export const TELAFI_SMARTES = 'Emir SmartES\'ten geldi; telafisi CORE\'da açılmaz, eksiği için SmartES\'te emir açın.';
+export const TELAFI_PARTIDE = 'Emir partilere dağıtıldı; partide çıkan hurdanın telafisi partinin sayfasından açılır.';
+export const TELAFI_KAYNAK_DEGISTI = 'Emir bu sırada başka emirle birleşti; sayfayı yenileyip yeniden deneyin.';
 export const telafiFazlaIletisi = (onerilen: number): string =>
-  `Adet önerilenden (${String(onerilen)}) fazla: hurda ve red kararlarıyla eksik kalandan çok. Onaylayıp yeniden gönderin.`;
-export const telafiOnerisi = (x: { hurda: number; red: number; onceki: number }): number => Math.max(0, x.hurda + x.red - x.onceki);
-export function telafiEngeli(e: { durum: string; arsiv: boolean; kaynakRotaRevizyonId: number | null }): string | null {
+  `Adet önerilenden (${String(onerilen)}) fazla: hurda ve redle eksik kalandan çok. Onaylayıp yeniden gönderin.`;
+// 4923: hurdanın yerine zaten üretilmiş adet. Yalnız emir (ve açık kalan kolları) bitince bilinir; süren emirde sonraki adımlarda ne çıkacağı
+// belli değildir, düşülmez.
+export const telafiFazlasi = (x: { hurda: number; red: number; bitti: boolean; hedef: number; saglam: number }): number =>
+  (x.bitti ? Math.max(0, x.hurda + x.red - Math.max(0, x.hedef - x.saglam)) : 0);
+export const telafiOnerisi = (x: { hurda: number; red: number; onceki: number; fazla: number }): number =>
+  Math.max(0, x.hurda + x.red - x.fazla - x.onceki);
+// Dağıtılmış ana emir yalnız kendi hurdasının (dağıtımdan önce çıkan) kaynağıdır; kendi eksiği yoksa telafi partilerdedir.
+export function telafiEngeli(
+  e: { durum: string; arsiv: boolean; kaynakRotaRevizyonId: number | null; acilisKaynagi?: string | null; ustKayit?: boolean }, onerilen: number,
+): string | null {
   if (e.durum === 'iptal') return TELAFI_IPTAL;
   if (e.arsiv) return TELAFI_ARSIV;
+  if (e.acilisKaynagi === 'smartes') return TELAFI_SMARTES;
   if (e.kaynakRotaRevizyonId === null) return TELAFI_ROTASIZ;
-  return null;
+  return e.ustKayit === true && onerilen === 0 ? TELAFI_PARTIDE : null;
 }
 // Telafi bir öncelik üstte açılır (1 en yüksek); 1'deki kaynak 1'de kalır.
 export const telafiOnceligi = (oncelik: number): number => Math.max(1, oncelik - 1);
@@ -3304,7 +3316,7 @@ export function kalemProjesiFarkiUyarisi(kalemProjeId: number | null, emirProjeI
 export const ADET_KAPALI = 'Kapalı emrin adedi değişmez.';
 export const ADET_PARTI = 'Ana emre geri katıp yeniden bölün.';
 export const ADET_TAKVIM = 'Adet teslim takviminden gelir.';
-export const ADET_BASLAMIS = 'Üretim başladı; adet değişmez. Eksik için telafi, fazla için bölme kullanın.';
+export const ADET_BASLAMIS = 'Üretim başladı; adet değişmez. Hurda ve red için telafi, fazla için bölme kullanın.';
 export const adetTerminalde = (opNo: number): string => `Op ${String(opNo)} terminalde; önce Üretim'den geri çekin.`;
 export const ADET_MALZEME = 'Emre malzeme çıkmış; önce geri alın.';
 export interface AdetDegisimDurumu {

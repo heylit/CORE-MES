@@ -1100,11 +1100,12 @@ export const gecmisGirisAdimi = z.object({
   hurdaNedeniId: KIMLIK.nullable(),
   operatorId: KIMLIK.nullable(),
 }).strict();
-// 4322 a: telafi emri. Kaynak kök emirdir (Risk x4); önerilen = kararlı hurda + red - iptal olmayan önceki telafiler, eksiye inmez.
+// 4322 a: telafi emri. Kaynak kök emirdir (Risk x4); önerilen = hurda + red - fazla - iptal olmayan önceki telafiler, eksiye inmez.
+// 4923: hurda ve red net sayımdan ve fason dönüşünden gelir; fazla, hurdanın yerine zaten üretilmiş adettir (yalnız biten emirde, süren emirde 0).
 // Önerilenden fazla adet "Uyarıyla geç"tir: fazlaOnay olmadan 409, onayla geçer ve denetimde iz kalır.
 export const telafiDurumuCevabi = z.object({
   kaynak: z.object({ id: z.number().int(), emirNo: z.string() }),
-  hurda: z.number().int(), red: z.number().int(), onceki: z.number().int(), onerilen: z.number().int(),
+  hurda: z.number().int(), red: z.number().int(), fazla: z.number().int(), onceki: z.number().int(), onerilen: z.number().int(),
   teslim: tarihSemasi.nullable(),
   // Açılamıyorsa (kaynak iptal, arşiv ya da rotasız) neden; açılabilir emirde null.
   engel: z.string().nullable(),

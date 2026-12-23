@@ -8,7 +8,7 @@ import { emirTuruGovdesi, partiBolGovdesi, partilereDagitGovdesi, rotasizEmirGov
 import { partiGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
 import { rotaEkleGovdesi, rotaTurleriGovdesi } from '#paylasilan/sozlesme/rota.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
-import { partiTuruIhlali, TELAFI_ARSIV, TELAFI_IPTAL, TELAFI_ROTASIZ, telafiEngeli, telafiOnceligi, telafiOnerisi, TUR_TELAFI, turDegisimIhlali } from './kurallar.ts';
+import { partiTuruIhlali, TELAFI_ARSIV, TELAFI_IPTAL, TELAFI_PARTIDE, TELAFI_ROTASIZ, TELAFI_SMARTES, telafiEngeli, telafiFazlasi, telafiOnceligi, telafiOnerisi, TUR_TELAFI, turDegisimIhlali } from './kurallar.ts';
 
 // 4322 a (D0): "Telafi" emir türü ve kaynak bağı. Telafi yalnız kendi açılış ucundan doğar (D1); elle seçilen hiçbir listede yoktur.
 // Veriler uydurmadır (ORN- kodlu).
@@ -50,17 +50,30 @@ describe('4322 telafi türü (saf)', () => {
 });
 
 describe('4322 telafi açılışı (saf, D1)', () => {
-  test('UE-TF-1: önerilen = hurda + red - önceki telafiler, eksiye inmez', () => {
-    assert.equal(telafiOnerisi({ hurda: 3, red: 2, onceki: 0 }), 5);
-    assert.equal(telafiOnerisi({ hurda: 3, red: 2, onceki: 5 }), 0);
-    assert.equal(telafiOnerisi({ hurda: 1, red: 0, onceki: 4 }), 0);
+  test('UE-TF-1: önerilen = hurda + red - fazla - önceki telafiler, eksiye inmez', () => {
+    assert.equal(telafiOnerisi({ hurda: 3, red: 2, fazla: 0, onceki: 0 }), 5);
+    assert.equal(telafiOnerisi({ hurda: 3, red: 2, fazla: 0, onceki: 5 }), 0);
+    assert.equal(telafiOnerisi({ hurda: 3, red: 2, fazla: 1, onceki: 2 }), 2);
+    assert.equal(telafiOnerisi({ hurda: 1, red: 0, fazla: 0, onceki: 4 }), 0);
   });
-  test('UE-TF-4: iptal, arşiv ve rotasız kaynağa telafi açılmaz; öncelik bir üst, 1 kalır', () => {
-    const e = { durum: 'planli', arsiv: false, kaynakRotaRevizyonId: 7 };
-    assert.equal(telafiEngeli(e), null);
-    assert.equal(telafiEngeli({ ...e, durum: 'iptal' }), TELAFI_IPTAL);
-    assert.equal(telafiEngeli({ ...e, arsiv: true }), TELAFI_ARSIV);
-    assert.equal(telafiEngeli({ ...e, kaynakRotaRevizyonId: null }), TELAFI_ROTASIZ);
+  test('4923: fazla üretilen yalnız biten emirde bilinir; hurdadan çok olmaz, eksik biten emirde 0', () => {
+    const x = { hurda: 2, red: 1, hedef: 10 };
+    assert.equal(telafiFazlasi({ ...x, bitti: false, saglam: 10 }), 0);
+    assert.equal(telafiFazlasi({ ...x, bitti: true, saglam: 10 }), 3);
+    assert.equal(telafiFazlasi({ ...x, bitti: true, saglam: 9 }), 2);
+    assert.equal(telafiFazlasi({ ...x, bitti: true, saglam: 7 }), 0);
+    assert.equal(telafiFazlasi({ ...x, bitti: true, saglam: 4 }), 0);
+    assert.equal(telafiFazlasi({ ...x, bitti: true, saglam: 14 }), 3);
+  });
+  test('UE-TF-4: iptal, arşiv, SmartES ve rotasız kaynağa telafi açılmaz; dağıtılmış ana emir yalnız kendi eksiği varken açar; öncelik bir üst, 1 kalır', () => {
+    const e = { durum: 'planli', arsiv: false, kaynakRotaRevizyonId: 7, acilisKaynagi: null, ustKayit: false };
+    assert.equal(telafiEngeli(e, 0), null);
+    assert.equal(telafiEngeli({ ...e, durum: 'iptal' }, 1), TELAFI_IPTAL);
+    assert.equal(telafiEngeli({ ...e, arsiv: true }, 1), TELAFI_ARSIV);
+    assert.equal(telafiEngeli({ ...e, acilisKaynagi: 'smartes' }, 1), TELAFI_SMARTES);
+    assert.equal(telafiEngeli({ ...e, kaynakRotaRevizyonId: null }, 1), TELAFI_ROTASIZ);
+    assert.equal(telafiEngeli({ ...e, ustKayit: true }, 0), TELAFI_PARTIDE);
+    assert.equal(telafiEngeli({ ...e, ustKayit: true }, 1), null);
     assert.deepEqual([4, 3, 2, 1].map(telafiOnceligi), [3, 2, 1, 1]);
   });
 });
