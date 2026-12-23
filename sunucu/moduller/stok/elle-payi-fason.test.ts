@@ -58,7 +58,7 @@ describe('stok: elle verilen malzemeyle üretilip fasona giden iş (gerçek Post
       await sonaErdir(x, 9);
     });
 
-    test('K5: elle verilen eksiğe yetmez; yalnız tam adet kadar çevrilir, kalanı işte durur, uyarı ve dönüş bugünkü gibi', async () => {
+    test('K5: elle verilen eksiğe yetmez; yalnız tam adet kadar çevrilir, kalanı işte durur, stokta görünmeyen iki adet dönüşte sorulur (4827)', async () => {
       const x = await isKur();
       const h = await verildi(x.k, '10');
       await say(x.k.id, 9);
@@ -66,9 +66,12 @@ describe('stok: elle verilen malzemeyle üretilip fasona giden iş (gerçek Post
       await verildi(x.k, '3');
       assert.equal(await gidis(x, 9), 2);
       assert.deepEqual([await firmada(x), await elleKalan(x)], [[[10, 35]], 3]);
-      const c = await donus(x, 9);
+      const soru = await donus(x, 9);
+      assert.equal(soru.durum, 409);
+      assert.match(JSON.stringify(soru.govde), /"islenecek":7,"fazla":0,"tasinmamis":2/);
+      const c = await donus(x, 9, { fasonIsi: { isEmriId: x.isEmriId, tasinmamisOnayi: 2 } });
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
-      assert.deepEqual([await firmada(x), await elleKalan(x), await t.donen(x)], [[], 3, 7], 'dönüş bugünkü gibi yediye iner');
+      assert.deepEqual([await firmada(x), await elleKalan(x), await t.donen(x)], [[], 3, 7], 'onaylanan dönüş yediye iner');
       const kalan = await donus(x, 2);
       assert.equal(kalan.durum, 400);
       assert.match(kalan.govde.mesaj ?? '', /Üretime sarf/);

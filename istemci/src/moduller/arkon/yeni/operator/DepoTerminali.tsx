@@ -37,8 +37,9 @@ export interface DepoIsi {
   kartSatiri?: string | null;
 }
 export interface DepoMetinleri {
-  // birim: şeritteki iş birimi (kabul, durak); olcu: sayılanın birimi (adet, kalem).
-  serit: string; birim: string; olcu: string; calisiyor: string; sayac: string; arti: string; yan?: string; yanArti?: string; basla: string; bos: string;
+  // birim: şeritteki iş birimi (kabul, durak); olcu: sayılanın birimi (adet, kalem). eksi: terminalde tutulan sayımı bir azaltan tuş;
+  // hedefi aşabilen sayımda yanlış basılan artı onsuz geri alınamaz.
+  serit: string; birim: string; olcu: string; calisiyor: string; sayac: string; arti: string; eksi?: string; yan?: string; yanArti?: string; basla: string; bos: string;
 }
 export interface DepoBaglami {
   is: DepoIsi; sayim: DepoSayimi; guncelle: (p: Partial<DepoSayimi>) => void;
@@ -103,11 +104,13 @@ function useDepoSayimlari(kip: string) {
   return { hepsi, guncelle, temizle };
 }
 
-export function DepoTerminali({ kip, dar, metin, isler, yukleniyor, hata, yenile, arti, yanArti, bitir, artiKapali, toplu, sekmeler, yuvalar, rozet }: {
+export function DepoTerminali({ kip, dar, metin, isler, yukleniyor, hata, yenile, arti, yanArti, bitir, artiKapali, fazlasiSayilir, toplu, sekmeler, yuvalar, rozet }: {
   kip: string; dar: boolean; metin: DepoMetinleri; isler: readonly DepoIsi[] | null; yukleniyor: boolean; hata: string | null; yenile: () => void;
   arti: (b: DepoBaglami) => void; yanArti?: (b: DepoBaglami) => void; bitir: (b: DepoBaglami) => void;
   // Sayım tuşu kapalıysa nedeni (örn. okutmayla kabul edilen satın alma).
   artiKapali?: (is: DepoIsi) => string | null; toplu?: boolean;
+  // Hedeften çok sayılabilir (fason dönüşü: firma fazla göndermiş olabilir, yazarken sorulur).
+  fazlasiSayilir?: (is: DepoIsi) => boolean;
   sekmeler: (b: DepoBaglami) => DepoSekmesi[]; yuvalar?: (b: DepoBaglami) => readonly [DepoYuvasi | null, DepoYuvasi | null];
   // Durum şeridindeki rozet (3584 Y3: örn. "Etiket bekliyor"); metin ve simge, yalnız renk değil.
   rozet?: (is: DepoIsi) => { metin: string; simge: SimgeAdi } | null;
@@ -146,12 +149,15 @@ export function DepoTerminali({ kip, dar, metin, isler, yukleniyor, hata, yenile
     },
   };
   const calisiyor = !bos && sayim.durum === 'running';
+  const sinir = !bos && fazlasiSayilir?.(is) === true ? null : is.hedef;
   const kapaliNeden = bos ? null : artiKapali?.(is) ?? null;
   const tuslar: SayimTusu[] = [
-    { etiket: metin.arti, simge: 'plus', ton: 'iyi', kapali: !calisiyor || kapaliNeden !== null || !sayimEklenir(sayilan, is.hedef), bas: () => { iletiYaz(null); arti(b); } },
+    { etiket: metin.arti, simge: 'plus', ton: 'iyi', kapali: !calisiyor || kapaliNeden !== null || !sayimEklenir(sayilan, sinir), bas: () => { iletiYaz(null); arti(b); } },
+    ...(metin.eksi ? [{ etiket: metin.eksi, simge: 'minus' as const, ton: 'duz' as const, aria: `${metin.sayac} eksi bir`, kapali: !calisiyor || kapaliNeden !== null || sayim.sayilan <= 0,
+      bas: () => { iletiYaz(null); s.guncelle(is.anahtar, { sayilan: Math.max(0, sayim.sayilan - 1) }); } }] : []),
     ...(metin.yanArti && yanArti ? [{ etiket: metin.yanArti, simge: 'trash' as const, ton: 'hurda' as const, kapali: !calisiyor || kapaliNeden !== null, bas: () => { iletiYaz(null); yanArti(b); } }] : []),
     ...(toplu ? [{ etiket: 'Toplu giriş', simge: 'layers' as const, ton: 'duz' as const, kapali: !calisiyor || kapaliNeden !== null, bas: () => pencereYaz({
-      baslik: 'Toplu giriş', icerik: <DepoTopluGiris metin={metin} kalan={is.hedef === null ? null : is.hedef - sayilan} kaydet={(n, r) => { s.guncelle(is.anahtar, { sayilan: sayim.sayilan + n, yan: sayim.yan + r }); pencereYaz(null); }} />,
+      baslik: 'Toplu giriş', icerik: <DepoTopluGiris metin={metin} kalan={sinir === null ? null : sinir - sayilan} kaydet={(n, r) => { s.guncelle(is.anahtar, { sayilan: sayim.sayilan + n, yan: sayim.yan + r }); pencereYaz(null); }} />,
     }) }] : []),
   ];
   const eylem = (d: DepoDugmesi) => {
@@ -248,11 +254,11 @@ export function DepoTerminali({ kip, dar, metin, isler, yukleniyor, hata, yenile
     </div>
   ) : null;
   const sayac = (
-    <div className="tc-ay1-sayac">
+    <div className="tc-ay1-sayac" data-depo="">
       <div className="tc-ay1-kadran-kanat">
         <SayacKadrani is={kadranIsi(is, sayilan, yan, sayim.durum)} etiket={metin.sayac} birim={metin.olcu} cevrim={CEVRIMSIZ} duzelt={null} yanEtiket={metin.yan ?? null} />
       </div>
-      <SayimTuslari tuslar={dar ? tuslar.filter((t) => t.simge === 'layers') : tuslar} />
+      <SayimTuslari tuslar={dar ? tuslar.filter((t) => t.ton === 'duz') : tuslar} />
     </div>
   );
   const orblar = (yuvaAdlari?: readonly DepoYuvaAdi[]) => (
@@ -305,7 +311,7 @@ export function DepoTerminali({ kip, dar, metin, isler, yukleniyor, hata, yenile
               {cubukYuvalari.map((d) => (
                 <button key={d.yuva} type="button" className="tc-ay1-cubuk-dugme" data-durum={d.ton} data-ana={d.ana || undefined} disabled={bos || !!d.kapali} onClick={() => eylem(d)}><Simge ad={d.simge} />{d.etiket}</button>
               ))}
-              {tuslar.filter((t) => t.simge !== 'layers').map((t) => (
+              {tuslar.filter((t) => t.ton !== 'duz').map((t) => (
                 <button key={t.etiket} type="button" className="tc-ay1-cubuk-dugme" data-tur={t.ton} disabled={t.kapali} onClick={t.bas}><Simge ad={t.simge} />{t.etiket}</button>
               ))}
             </div>

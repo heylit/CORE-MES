@@ -1986,6 +1986,25 @@ export const fasonRedDondu = (adet: number, dogrudanSevk: boolean): string =>
   `Dönen parçanın ${String(adet)} adedi red: karantinaya red girdi${dogrudanSevk ? ', sonraki firmaya gitmedi' : ''}. Kararı Kalite Merkezi'ndeki uygunsuzluk kaydındadır.`;
 export const fasondaRedVar = (adet: number): string => `Firmada ${String(adet)} adet red parça daha var; gelenlerin içindeyse ayırın.`;
 export const FASON_DONUS_HEPSI_DONDU = 'Bu işin firmaya giden parçalarının hepsi döndü; firmada dönecek parça kalmadı.';
+// 4827: fason dönüşünde girilen sağlam adedin üçe ayrılışı. acik: gönderilenin hesabı kapanmamış adedi (hasarlı da ondan düşer); stok: firma
+// konumlarında görünen adet. Açığa sığmayan fazladır (firma çok göndermiş ya da yanlış sayılmış). Açığa sığıp stokta görünmeyen fazla
+// değildir: parça gitmiş ama stoktan taşınmamıştır, işin açığında kalır.
+export interface FasonDonusPayi { islenen: number; fazla: number; tasinmamis: number }
+export function fasonDonusPayi(d: { girilen: number; hasar: number; acik: number; stok: number }): FasonDonusPayi {
+  const sigan = Math.min(d.girilen, Math.max(0, d.acik - d.hasar));
+  const islenen = Math.min(sigan, Math.max(0, d.stok - d.hasar));
+  return { islenen, fazla: d.girilen - sigan, tasinmamis: sigan - islenen };
+}
+// Girilen adet için yazılan sipariş miktarının işlenen adede düşeni; hepsi işlendiyse yazılan aynen kalır.
+export function islenenPayi(yazilan: string | undefined, islenen: bigint, girilen: bigint): string | undefined {
+  return yazilan === undefined || girilen <= 0n || islenen >= girilen ? yazilan : bindenMetin(binde(yazilan) * islenen / girilen);
+}
+export const fasonFazlasiMetni = (k: { emirNo: string; opNo: number; firmada: number; girilen: number; islenecek: number; fazla: number; tasinmamis: number }): string => [
+  `${k.emirNo} OP ${String(k.opNo)}: ${k.fazla > 0 ? `firmada ${String(k.firmada)} adet görünüyor` : `işin kaydında firmada ${String(k.firmada)} adet`}, ${String(k.girilen)} girdiniz.`,
+  ...(k.fazla > 0 ? [`${String(k.fazla)} adet fazla.`] : []),
+  ...(k.tasinmamis > 0 ? [`${String(k.tasinmamis)} adet stokta firmada görünmüyor; işlenmez, işin firmadaki açığında kalır.`] : []),
+  `İşlenecek: ${String(k.islenecek)}.`,
+].join(' ');
 // 4394 yetki kartı a: `stok.fason-donus` (stok girişi olmayan planlama ve üretim müdürü) yalnız fason işine bağlı dönüş yazar; başka mal kabul
 // türü, fasonsuz satır ve taslak silme bu yetkiyle girmez. 4560 D3 (tur 2 a): sipariş satırı yoksa da yazar (bağ bekler); bağı kurmak stok.giris ister.
 export const FASON_DONUS_YETKI_DISI = 'Fason dönüşü yetkisiyle yalnız fason işine bağlı dönüş yazılır.';
