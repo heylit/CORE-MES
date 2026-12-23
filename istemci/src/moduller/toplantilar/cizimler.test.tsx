@@ -373,7 +373,7 @@ describe('Toplantı işaretli kopyaları (4129-5)', () => {
     return kopyalar;
   };
   const YAPILDI = { durum: 'yapildi' as const, baslangic: '2026-12-02T07:00:00Z', bitis: '2026-12-02T08:00:00Z' };
-  const KOPYA = { klasorId: 77, dosyaAdi: '2026-12-02 ORN-Teknik gözden geçirme - Genel - ORN-PRC-1042 Rev C (işaretli).pdf', yazildi: '2026-12-02T08:01:00Z' };
+  const KOPYA = { klasorId: 77, dosyaAdi: 'ORN-PRC-1042 Rev C - Genel - 2026-12-02 ORN-Teknik gözden geçirme (işaretli).pdf', yazildi: '2026-12-02T08:01:00Z' };
 
   it('yapılmış toplantıda yazılmamış kopya bir kez üretilir, yüklenir ve gönderilir; sonra Ortak Dosyalar bağlantısı görünür', async () => {
     const kopyalar = kopyaAc(toplanti(YAPILDI), liste([cizim({ id: 1 })], false, true), { sonra: liste([cizim({ id: 1, kopya: KOPYA })], false, true) });

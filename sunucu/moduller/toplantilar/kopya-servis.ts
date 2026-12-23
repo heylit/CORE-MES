@@ -18,10 +18,11 @@ export async function cizimKopyasiYaz(
   const t = await kilitli(db, k, id);
   if ((await kisininSecebildigiCizimler(db, k, null)) === null) throw yetkiYok(CIZIM_KAYNAK_YOK);
   if (!kopyaYazilirMi(t.durum)) throw cakisma(KOPYA_ACIK);
-  const c = (await s.cizimler(db, id)).find((x) => x.id === cizimId);
+  const cizimler = await s.cizimler(db, id);
+  const c = cizimler.find((x) => x.id === cizimId);
   if (c === undefined) throw bulunamadi(CIZIM_YOK);
   const gun = tesisGunu(new Date(t.baslangic));
-  const dosyaAdi = kopyaDosyaAdi({ gun, baslik: t.baslik }, c);
+  const dosyaAdi = kopyaDosyaAdi({ gun, baslik: t.baslik }, c, cizimler);
   const r = await toplantiKlasorunaDosyaEkle(db, k, { toplantiId: id, tarih: gun, baslik: t.baslik, kayit: kopyaKaydi(await s.ilgililer(db, id)) }, { ad: dosyaAdi, ozet }, denetimEki);
   await s.cizimKopyasiEkle(db, id, cizimId, { ...r, dosyaAdi }, k.id);
   return { cizimId, klasorId: r.klasorId, dosyaAdi, surumSirasi: r.surumSirasi };
