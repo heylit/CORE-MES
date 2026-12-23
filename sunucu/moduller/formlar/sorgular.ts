@@ -3,11 +3,11 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 
 export interface SablonSatiri {
   id: number; kod: string; ad: string; kategori: string; kategori_id: number | null; durum: 'taslak' | 'yayinda' | 'arsiv'; yon: 'dikey' | 'yatay';
-  dolduran_roller: number[]; onaylayan_roller: number[]; taslak: unknown; guncelleme: string | null; surum: number;
+  dolduran_roller: number[]; onaylayan_roller: number[]; goren_roller: number[]; herkes_gorur: boolean; taslak: unknown; guncelleme: string | null; surum: number;
   rev_no: string | null; rev_tarihi: string | null; temel: string | null; turedigi_surum_id: number | null;
 }
 
-const SABLON_SUTUNLARI = `s.id, s.kod, s.ad, s.kategori, s.kategori_id, s.durum, s.yon, s.dolduran_roller, s.onaylayan_roller, s.taslak,
+const SABLON_SUTUNLARI = `s.id, s.kod, s.ad, s.kategori, s.kategori_id, s.durum, s.yon, s.dolduran_roller, s.onaylayan_roller, s.goren_roller, s.herkes_gorur, s.taslak,
   ${zamanMetni('s.guncelleme')} AS guncelleme, s.surum, r.rev_no, r.rev_tarihi::text AS rev_tarihi, s.temel, s.turedigi_surum_id`;
 const SON_REV = `LEFT JOIN LATERAL (SELECT rev_no, rev_tarihi FROM formlar_sablon_surumu WHERE sablon_id = s.id ORDER BY id DESC LIMIT 1) r ON true`;
 
@@ -30,14 +30,15 @@ export function sablonKilitle(db: Db, id: number): Promise<SablonSatiri | null> 
 
 export interface SablonBilgiSatiri {
   kod: string; ad: string; kategori: string; kategoriId: number; yon: 'dikey' | 'yatay'; dolduranRoller: readonly number[]; onaylayanRoller: readonly number[];
+  gorenRoller: readonly number[]; herkesGorur: boolean;
 }
 
 export interface SablonBaslangici { taslak: unknown; temel: string | null; turedigiSurumId: number | null }
 export async function sablonEkle(db: Db, b: SablonBilgiSatiri, bas: SablonBaslangici, kisiId: number): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO formlar_sablon (kod, ad, kategori, kategori_id, yon, dolduran_roller, onaylayan_roller, olusturan_id, taslak, temel, turedigi_surum_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11) RETURNING id`,
-    [b.kod, b.ad, b.kategori, b.kategoriId, b.yon, b.dolduranRoller, b.onaylayanRoller, kisiId, JSON.stringify(bas.taslak), bas.temel, bas.turedigiSurumId],
+    `INSERT INTO formlar_sablon (kod, ad, kategori, kategori_id, yon, dolduran_roller, onaylayan_roller, olusturan_id, taslak, temel, turedigi_surum_id, goren_roller, herkes_gorur)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13) RETURNING id`,
+    [b.kod, b.ad, b.kategori, b.kategoriId, b.yon, b.dolduranRoller, b.onaylayanRoller, kisiId, JSON.stringify(bas.taslak), bas.temel, bas.turedigiSurumId, b.gorenRoller, b.herkesGorur],
   );
   return (satir as { id: number }).id;
 }
@@ -45,9 +46,9 @@ export async function sablonEkle(db: Db, b: SablonBilgiSatiri, bas: SablonBaslan
 export function sablonGuncelle(db: Db, id: number, b: SablonBilgiSatiri, taslak: unknown, surum: number, kisiId: number): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
     `UPDATE formlar_sablon SET kod = $2, ad = $3, kategori = $4, yon = $5, dolduran_roller = $6, onaylayan_roller = $7, taslak = $8::jsonb,
-       guncelleyen_id = $9, guncelleme = now(), surum = surum + 1, kategori_id = $11
+       guncelleyen_id = $9, guncelleme = now(), surum = surum + 1, kategori_id = $11, goren_roller = $12, herkes_gorur = $13
       WHERE id = $1 AND surum = $10 RETURNING id`,
-    [id, b.kod, b.ad, b.kategori, b.yon, b.dolduranRoller, b.onaylayanRoller, JSON.stringify(taslak), kisiId, surum, b.kategoriId],
+    [id, b.kod, b.ad, b.kategori, b.yon, b.dolduranRoller, b.onaylayanRoller, JSON.stringify(taslak), kisiId, surum, b.kategoriId, b.gorenRoller, b.herkesGorur],
   );
 }
 
@@ -174,8 +175,13 @@ export function onayla(db: Db, id: number, kisiId: number, surum: number): Promi
 }
 
 // Rol listeleri şablonun güncel hâlinden okunur: kayıt açıldıktan sonra daraltılan liste kaydetmede ve onayda da geçerlidir.
-export function sablonRolleri(db: Db, sablonId: number): Promise<{ dolduran_roller: number[]; onaylayan_roller: number[] } | null> {
-  return db.tek(`SELECT dolduran_roller, onaylayan_roller FROM formlar_sablon WHERE id = $1`, [sablonId]);
+export interface SablonRolSatiri { id: number; dolduran_roller: number[]; onaylayan_roller: number[]; goren_roller: number[]; herkes_gorur: boolean }
+export function sablonRolleri(db: Db, sablonId: number): Promise<SablonRolSatiri | null> {
+  return db.tek<SablonRolSatiri>(`SELECT id, dolduran_roller, onaylayan_roller, goren_roller, herkes_gorur FROM formlar_sablon WHERE id = $1`, [sablonId]);
+}
+
+export function butunSablonRolleri(db: Db): Promise<SablonRolSatiri[]> {
+  return db.sorgu<SablonRolSatiri>(`SELECT id, dolduran_roller, onaylayan_roller, goren_roller, herkes_gorur FROM formlar_sablon`);
 }
 
 export type KayitOlayi = 'olusturdu' | 'kaydetti' | 'onaya-gonderdi' | 'geri-gonderdi' | 'onayladi';
@@ -196,15 +202,20 @@ export interface KayitListeSatiri {
   olusturma: string; guncelleme: string | null; baglam_tur: string | null; baglam_id: number | null; baglam_ad: string | null;
 }
 export const KAYIT_LISTE_EN_COK = 200;
-export function kayitlar(db: Db, s: { sablonId: number | null; durum: KayitDurumu | null; baglamTur: string | null; baglamId: number | null }): Promise<KayitListeSatiri[]> {
+// Okunamayan kayıt sınırdan önce elenir: sonradan elenirse okunabilen eski kayıtlar listeye hiç girmez. sablonIdleri: bütün kayıtları okunan şablonlar.
+export interface KayitListeSuzgeci {
+  sablonId: number | null; durum: KayitDurumu | null; baglamTur: string | null; baglamId: number | null; kisiId: number; sablonIdleri: readonly number[];
+}
+export function kayitlar(db: Db, s: KayitListeSuzgeci): Promise<KayitListeSatiri[]> {
   return db.sorgu<KayitListeSatiri>(
     `SELECT k.id, k.no, v.sablon_id, v.kod, v.ad, v.rev_no, k.durum, k.hazirlayan_id,
             ${zamanMetni('k.olusturma')} AS olusturma, ${zamanMetni('k.guncelleme')} AS guncelleme, k.baglam_tur, k.baglam_id, k.baglam_ad
        FROM formlar_kayit k JOIN formlar_sablon_surumu v ON v.id = k.sablon_surumu_id
       WHERE ($1::int IS NULL OR v.sablon_id = $1) AND ($2::text IS NULL OR k.durum = $2)
         AND ($3::text IS NULL OR (k.baglam_tur = $3 AND k.baglam_id = $4))
+        AND (k.hazirlayan_id = $6 OR k.onaylayan_id = $6 OR v.sablon_id = ANY($7::int[]))
       ORDER BY k.olusturma DESC, k.id DESC LIMIT $5`,
-    [s.sablonId, s.durum, s.baglamTur, s.baglamId, KAYIT_LISTE_EN_COK + 1],
+    [s.sablonId, s.durum, s.baglamTur, s.baglamId, KAYIT_LISTE_EN_COK + 1, s.kisiId, s.sablonIdleri],
   );
 }
 
@@ -269,9 +280,9 @@ export function ayarYaz(db: Db, onek: string | null, surum: number, kisiId: numb
   );
 }
 
-// Rolü dolduran ya da onaylayan olarak seçen şablonlar. Arşiv sayılmaz: arşivlenen şablon düzenlenemez, rol ondan çıkarılamazdı.
+// Rolü dolduran, onaylayan ya da gören olarak seçen şablonlar. Arşiv sayılmaz: arşivlenen şablon düzenlenemez, rol ondan çıkarılamazdı.
 export async function roluSecenSablonSayisi(db: Db, rolId: number): Promise<number> {
   const r = await db.tek<{ n: number }>(
-    `SELECT count(*)::int AS n FROM formlar_sablon WHERE durum <> 'arsiv' AND ($1 = ANY(dolduran_roller) OR $1 = ANY(onaylayan_roller))`, [rolId]);
+    `SELECT count(*)::int AS n FROM formlar_sablon WHERE durum <> 'arsiv' AND ($1 = ANY(dolduran_roller) OR $1 = ANY(onaylayan_roller) OR $1 = ANY(goren_roller))`, [rolId]);
   return r?.n ?? 0;
 }
