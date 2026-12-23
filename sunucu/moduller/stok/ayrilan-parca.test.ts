@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBitir, emirSayim, operatorTerminaliyle, smartesSayimi } from '../uretim-emirleri/disari.ts';
-import { kaliteDegistir } from './servis/hareket.ts';
+import { kilitteBekleyenler } from '../../test-ortak.ts';
+import { malzemeOzeti } from '../malzemeler/disari.ts';
+import { kaliteDegistir, statuDegistir } from './servis/hareket.ts';
 import { kararEksisiOrtami, type Emir, type Yer } from './karar-eksisi-ortak.test.ts';
 
 describe('istasyondan ayrılmış parça (4883; gerçek PostgreSQL)', () => {
@@ -223,15 +225,42 @@ describe('istasyondan ayrılmış parça (4883; gerçek PostgreSQL)', () => {
     await olur(ofis(e.id, 20, 7));
     assert.deepEqual(await hal20(yer.freze.konum), 3, 'üstün 7 sayısı 10 işlenmişten 2 yoldayken kalan 8 parçadan karşılanır');
   });
-  test('K16: gönderim ile geri alma aynı anda gelirse yalnız biri geçer', async () => {
-    for (let tur = 0; tur < 6; tur += 1) {
+  for (const once of ['gönderim', 'geri alma'] as const) {
+    test(`K16: gönderim ile geri alma aynı anda gelirse yalnız biri geçer (kilitte önce ${once})`, async () => {
       await yeniFreze();
       const e = await sayili(10);
-      const [g, d] = await Promise.allSettled([gonder(e, 7), dus(e.id, 10)]);
-      assert.notEqual(g.status, d.status, `${g.status} ${d.status}`);
-      assert.deepEqual(await eldeki(e), g.status === 'fulfilled' ? [30, 10, 10] : [40, 0, 0]);
+      const isler = { gönderim: () => gonder(e, 7).then(() => undefined), 'geri alma': () => dus(e.id, 10) };
+      const sira = once === 'gönderim' ? (['gönderim', 'geri alma'] as const) : (['geri alma', 'gönderim'] as const);
+      const baslayan: Promise<void>[] = [];
+      await tx(async (db) => {
+        await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 FOR UPDATE', [yer.hm]);
+        const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+        for (const [n, ad] of sira.entries()) {
+          const p = isler[ad]();
+          p.catch(() => undefined);
+          baslayan.push(p);
+          await kilitteBekleyenler(o().sahip, pid, n + 1);
+        }
+      });
+      const [ilk, ikinci] = await Promise.allSettled(baslayan);
+      assert.equal(ilk!.status, 'fulfilled');
+      assert.match(String((ikinci as PromiseRejectedResult).reason), once === 'gönderim' ? /7 adet bu istasyondan ayrıldı/u : /./u);
+      assert.deepEqual(await eldeki(e), once === 'gönderim' ? [30, 10, 10] : [40, 0, 0]);
       await denge();
-    }
+    });
+  }
+  test('kimsenin payına yazılmamış parça da istasyondadır: emrin payı eksik görünse de geri alınır', async () => {
+    await yeniFreze();
+    const e = await sayili(10);
+    await gonder(e, 7);
+    // Statü sayfasından elle işlenmiş sayılan yedi parça emir taşımaz.
+    const planci = await kisi('planlama_proje');
+    await tx(async (db) => {
+      await db.sorgu('UPDATE recete_rota_statu SET malzeme_no = $2 WHERE id = $1', [statu.get(10), (await malzemeOzeti(db, yer.hm))!.kod]);
+      await statuDegistir(db, planci.id, { malzemeId: yer.hm, konumId: e.ist.konum, partiId: e.parti, kaynakStatuId: null, hedefStatuId: statu.get(10)!, miktar: '7', aciklama: null });
+    });
+    await dus(e.id, 10);
+    assert.deepEqual(await eldeki(e), [33, 7, 7], 'istasyonda yalnız yola çıkan 7 durur');
   });
   test('K23: iki istasyonda sayılan adımda bu istasyonda işlenenden fazlası buradan geri alınmaz', async () => {
     await yeniFreze();
