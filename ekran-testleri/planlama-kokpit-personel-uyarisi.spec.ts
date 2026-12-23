@@ -8,7 +8,7 @@ import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 test.use({ hesap: 'ornek.yonetici' });
 
 type Komut = { tur: string } & Record<string, unknown>;
-const UYARI = 'Personel kısıtı kapalı: aynı kişi aynı saatte birden çok işe düşebilir.';
+const UYARI = 'Personel kısıtı kapalı: makine başındaki kişi sayılmaz, aynı saatte başka işe de düşebilir.';
 const OPS = { 'S1.a1': { job: 'S1', m: 'M1', S: 10, C: 16 }, 'S2.a1': { job: 'S2', m: 'M2', S: 8, C: 20 } };
 const calisma = (kapali: string[]) => ({
   surum: 2, dataVer: 3, w: { dondurma: 4 }, locks: {}, down: [], ekMesai: [], kapali, kisitSurum: 2,

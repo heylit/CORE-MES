@@ -33,7 +33,7 @@ function ortam() {
     }
     return assert.fail('sonuç gelmedi');
   };
-  const planKur = () => degerlendir({}, { tur: 'plan-kur' });
+  const planKur = (ek: Record<string, unknown> = {}) => degerlendir(ek, { tur: 'plan-kur' });
   // Kokpit'te elle bölme: kayıt, "yeniden planla" ve çözülen plan.
   const bol = (elleBol: Record<string, { adet: number; m: string }[]>) => degerlendir({
     elleBol, bekleyen: [{ id: 'ORN-b', ne: 'Yeniden planlama istendi', ayrinti: '', kim: '', t: 1, isler: ['*'], geri: [], kilitsiz: true }],
@@ -44,15 +44,18 @@ function ortam() {
     return kaydet({ ...calisma, ...ek, dataVer, plan: { ...plan, dataVer, kaynak: 'sifir' } }, surum);
   };
   // Emir: tezgâh, kişi, tezgâh, kişi... (gecis + 1 adım; kisili verilirse kişi adımları onlardır). İlk tezgâhta başka emrin uzun işi sahada sürer. Emirler aynı kaynakları paylaşır.
-  const kur = async (kod: string, gecis: number, { emir = 1, ters = false, kisili = (n) => n % 2 === 1, bag = () => ({}) }: { emir?: number; ters?: boolean; kisili?: (n: number) => boolean; bag?: (n: number) => Parameters<typeof yeniAdim>[0] } = {}) => {
+  const kur = async (kod: string, gecis: number, { emir = 1, ters = false, kisili = (n) => n % 2 === 1, bag = () => ({}), ikinciIstasyon = false }: { emir?: number; ters?: boolean; kisili?: (n: number) => boolean; ikinciIstasyon?: boolean; bag?: (n: number) => Parameters<typeof yeniAdim>[0] } = {}) => {
     const { operatorId, ortam: vtOrtami } = durum();
     const sahip = vtOrtami!.sahip;
     const merkez = await tamGunMerkezi(`RT-${kod}`, `Deneme ${kod} merkezi`);
     const ist = async (k: string) => (await tamam<{ id: number }>(c.yonetici, 'POST', '/istasyonlar', { kod: `RT-${kod}${k}`, ad: `Deneme ${kod}${k}`, isMerkeziId: merkez })).id;
     const makine = async (k: string, istasyonId: number) => (await tamam<{ id: number }>(c.yonetici, 'POST', '/makineler', { kod: `RT-${kod}-${k}`, ad: `Deneme ${kod} ${k}`, istasyonId })).id;
-    const istK = await ist('K');
-    await sahip.sorgu("UPDATE istasyon SET kapasite_kaynagi = 'insan' WHERE id = $1", [istK]);
-    await sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [operatorId, istK]);
+    // ikinciIstasyon: kişi adımları sırayla iki insanlı istasyondadır; ikisinde de aynı kişi yetkindir.
+    const insanli = [await ist('K'), ...(ikinciIstasyon ? [await ist('L')] : [])];
+    for (const i of insanli) {
+      await sahip.sorgu("UPDATE istasyon SET kapasite_kaynagi = 'insan' WHERE id = $1", [i]);
+      await sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [operatorId, i]);
+    }
     await sahip.sorgu(`INSERT INTO vardiya_kisi (kisi_id, vardiya_id) SELECT $1, (SELECT min(vardiya_id) FROM vardiya_matrisi WHERE is_merkezi_id = $2)
       ON CONFLICT (kisi_id) DO UPDATE SET vardiya_id = EXCLUDED.vardiya_id`, [operatorId, merkez]);
     const istT = await ist('T');
@@ -64,7 +67,8 @@ function ortam() {
       m.set(n, [await makine(`M${String(n)}`, i), await makine(`Y${String(n)}`, i)]);
     }
     const adimlar = [yeniAdim({ kaynak: { tur: 'makine', id: t1 } })];
-    for (let n = 1; n <= gecis; n += 1) adimlar.push(yeniAdim({ kaynak: kisili(n) ? { tur: 'istasyon', id: istK } : { tur: 'makine', id: m.get(n)![0] }, ...bag(n) }));
+    let kisiAdimi = 0;
+    for (let n = 1; n <= gecis; n += 1) adimlar.push(yeniAdim({ kaynak: kisili(n) ? { tur: 'istasyon', id: insanli[kisiAdimi++ % insanli.length]! } : { tur: 'makine', id: m.get(n)![0] }, ...bag(n) }));
     const [a10] = await isEmirleriAc([yeniAdim({ kaynak: { tur: 'makine', id: t1 }, birimSureDk: 60 })], 30);
     const emirler: number[][] = [];
     for (let n = 0; n < emir; n += 1) emirler.push(await isEmirleriAc(adimlar, 30));
@@ -91,7 +95,8 @@ function ortam() {
     return planOku(y.taslak.id);
   };
   const canliyaAl = (surum: number) => istek(c.planlama, 'POST', '/plan/planlama-calismasi/canliya-al', { ad: 'Zincir canlı', calismaSurumu: surum, dortSaatGerekcesi: 'Deneme gerekçesi' });
-  return { vt, calismaOku, planKur, bol, planiKaydet, kur, baslat, geriAl, adimlari, onizle, taslakYaz, canliyaAl, planOku };
+  const fasoncuAc = async () => (await tamam<{ firma: { id: number } }>(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme fasoncu', tur: 'tedarikci', fason: true })).firma.id;
+  return { fasoncuAc, vt, calismaOku, planKur, bol, planiKaydet, kur, baslat, geriAl, adimlari, onizle, taslakYaz, canliyaAl, planOku };
 }
 type Yerlesim = PlanCevabi['yerlesimler'][number];
 const satirlari = (t: PlanCevabi, idler: readonly number[]): Yerlesim[] => idler.map((id) => t.yerlesimler.find((y) => y.isEmriId === id)!);
@@ -114,8 +119,9 @@ const motoruSay = () => {
   planMotoruCozucusu((db, i) => { kosu += 1; return sunucuPlanCozucusu(db, i); });
   return () => kosu;
 };
-const saatiSabitle = () => {
-  before(() => { mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-04T10:00:00+03:00') }); });
+const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
+const saatiSabitle = (an = SABIT_AN) => {
+  before(() => { mock.timers.enable({ apis: ['Date'], now: an }); });
   after(() => { mock.timers.reset(); });
 };
 
@@ -288,5 +294,97 @@ describe('plan (gerçek PostgreSQL): kaymanın durduğu yerler (4821)', () => {
     assert.equal(r.statusCode, 409, r.body);
     assert.match(r.json<{ mesaj: string }>().mesaj, /OP \d+ öncülünün arkasına yerleştirilemedi/);
     assert.deepEqual(await planOku(), once);
+  });
+});
+
+describe('plan (gerçek PostgreSQL): iki istasyonda çalışan kişinin adımları iki ekranda aynı saattedir (4840)', () => {
+  const { planKur, planiKaydet, kur, onizle, taslakYaz, canliyaAl, planOku, calismaOku } = ortam();
+  saatiSabitle(SABIT_AN + DK);
+  test('personel kısıtı kapalı: Kokpit kişiye aynı anda tek iş verir; 13 dakika sonra yazılan canlı planda her adım Kokpit saatindedir', async () => {
+    const k = await kur('GZI', 6, { emir: 4, ikinciIstasyon: true, bag: (n) => ({ birimSureDk: n % 2 === 1 ? 6 : 2 }) });
+    // Çalışmanın ekseni sabit saatin günüdür: plan ortamın kurulduğu günden değil, şimdiden başlar ve yazım anı gerçekten ölçülür.
+    const D = (await calismaOku()).calisma['D'] as { meta: Record<string, unknown> };
+    const plan = await planKur({ kapali: ['personel'], kisitSurum: 2, D: { ...D, meta: { ...D.meta, baslangic: '2026-03-04' } } });
+    assert.equal(Math.min(...Object.values(plan.ops).map((o) => o.S)), 10);
+    const el = Object.entries(plan.ops).filter(([, o]) => o.m.startsWith('kisi-')).sort(([, x], [, y]) => x.S - y.S);
+    assert.equal(new Set(el.map(([, o]) => o.m)).size, 2, 'kişinin iki el tezgâhı da kullanılır');
+    assert.equal(el.length, 12);
+    for (let n = 1; n < el.length; n += 1) assert.ok(el[n]![1].S >= el[n - 1]![1].C - 1e-6, `${el[n]![0]} ile ${el[n - 1]![0]} üst üste`);
+    const surum = await planiKaydet(plan);
+    mock.timers.setTime(SABIT_AN + 14 * DK);
+    const oz = await onizle(surum);
+    assert.deepEqual([oz.ihlaller, oz.uyarilar, oz.itilen ?? []], [[], undefined, []]);
+    const t = await taslakYaz(surum);
+    ustUsteYok(t);
+    const eksen = Date.parse('2026-03-04T00:00:00+03:00');
+    for (const e of k.emirler) for (const y of satirlari(t, e)) {
+      const o = Object.entries(plan.ops).find(([id, x]) => x.job === String(y.uretimEmriId) && id.endsWith(`.${String(y.opNo)}`))![1];
+      assert.ok(Math.abs(ms(y.baslangic) - (eksen + o.S * 60 * DK)) <= DK && Math.abs(ms(y.bitis) - (eksen + o.C * 60 * DK)) <= DK,
+        `${y.emirNo} OP ${String(y.opNo)}: canlı ${y.baslangic} - ${y.bitis}, Kokpit ${new Date(eksen + o.S * 60 * DK).toISOString()} - ${new Date(eksen + o.C * 60 * DK).toISOString()}`);
+    }
+    const r = await canliyaAl(surum);
+    assert.equal(r.statusCode, 200, r.body);
+    for (const e of k.emirler) assert.deepEqual(saatler(satirlari(await planOku(), e)), saatler(satirlari(t, e)));
+  });
+});
+
+for (const kisili of [true, false]) {
+  describe(`plan (gerçek PostgreSQL): on beş dakikaya kadar kayma söylenmez, ${kisili ? 'kişi adımı' : 'yalnız makineli kuyruk'} (4840)`, () => {
+    const { planKur, planiKaydet, kur, adimlari, onizle, taslakYaz } = ortam();
+    saatiSabitle();
+    let k: Awaited<ReturnType<typeof kur>>;
+    let plan: Plan;
+    before(async () => { k = await kur(kisili ? 'GZE' : 'GZF', 1, { kisili: () => kisili }); plan = await planKur(); });
+    for (const [dk, listede] of [[4, false], [15, false], [16, true], [40, true]] as const) {
+      test(`Kokpit adımı öncülünün bitişinden ${String(dk)} dakika önce gösteriyor: ${listede ? 'listede' : 'listede yok'}, saati yine düzelir`, async () => {
+        const son = adimlari(plan, kisili ? Object.values(plan.ops).find((o) => o.m.startsWith('kisi-'))!.m : String(k.m.get(1)![0]))[0]!;
+        const o = plan.ops[son]!, kay = dk / 60;
+        const surum = await planiKaydet({ ...plan, ops: { ...plan.ops, [son]: { ...o, S: o.S - kay, C: o.C - kay } } });
+        const oz = await onizle(surum);
+        const l = satirlari(await taslakYaz(surum), k.b);
+        siraDogru(l);
+        assert.deepEqual((oz.itilen ?? []).map((x) => [x.opNo, x.yeni]), listede ? [[l[1]!.opNo, l[1]!.baslangic]] : []);
+      });
+    }
+  });
+}
+
+describe('plan (gerçek PostgreSQL): fasondan sonraki kişi adımı bekleme gününü sayar (4840)', () => {
+  const { fasoncuAc, planKur, planiKaydet, kur, onizle, taslakYaz } = ortam();
+  saatiSabitle();
+  test('iki gün süren fasonun ardılı, Kokpit daha erken gösterse de öncülün bitişinden iki gün sonra başlar', async () => {
+    const fasoncu = await fasoncuAc();
+    const k = await kur('GZS', 2, { kisili: (n) => n === 2, bag: (n) => (n === 1 ? { kaynak: { tur: 'fason', id: fasoncu }, ayarSuresiDk: null, birimSureDk: null, terminGun: 2 } : {}) });
+    const plan = await planKur();
+    const el = Object.keys(plan.ops).find((x) => plan.ops[x]!.m.startsWith('kisi-'))!;
+    const o = plan.ops[el]!;
+    const surum = await planiKaydet({ ...plan, ops: { ...plan.ops, [el]: { ...o, S: o.S - 48, C: o.C - 48 } } });
+    const oz = await onizle(surum);
+    assert.deepEqual([oz.ihlaller, oz.uyarilar], [[], undefined]);
+    const t = await taslakYaz(surum);
+    const ilk = t.yerlesimler.find((y) => y.isEmriId === k.b[0])!, son = t.yerlesimler.find((y) => y.isEmriId === k.b.at(-1))!;
+    assert.equal(son.kaynak.tur, 'kisi');
+    assert.ok(ms(son.baslangic) >= ms(ilk.bitis) + 2 * 1440 * DK, `${son.baslangic}, öncülü ${ilk.bitis}`);
+  });
+});
+
+describe('plan (gerçek PostgreSQL): üst sınırda öncülünden önce biten akışlı adım da takılan sayılır (4840)', () => {
+  const { planKur, planiKaydet, kur, onizle, canliyaAl } = ortam();
+  saatiSabitle();
+  after(() => { planMotoruCozucusu(sunucuPlanCozucusu); });
+  test('başlangıcı doğru, bitişi öncülünden önce: adım adıyla söylenir, plan canlıya yazılmaz', async () => {
+    await kur('GZT', 3, { bag: () => ({ bagimlilik: 'akisli', devirAdedi: 5 }) });
+    const surum = await planiKaydet(await planKur());
+    let kosu = 0;
+    // Her koşuda tezgâh işlerinin yalnız bitişini bir gün uzatan motor: ardılın başlangıcı doğru kalır, bitişi yetişemez.
+    planMotoruCozucusu(async (db, i) => {
+      const y = await sunucuPlanCozucusu(db, i);
+      kosu += 1;
+      return { ...y, yerlesimler: y.yerlesimler.map((x) => ({ ...x, bitis: new Date(ms(x.bitis) + kosu * 1440 * DK).toISOString() })) };
+    });
+    const oz = await onizle(surum);
+    assert.match(oz.uyarilar?.join(' ') ?? '', /OP \d+ öncülünün arkasına yerleştirilemedi/);
+    const r = await canliyaAl(surum);
+    assert.equal(r.statusCode, 409, r.body);
   });
 });

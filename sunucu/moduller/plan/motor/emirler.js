@@ -349,7 +349,7 @@ function fasonBeklemeleriniEkle(D, istek, opOf) {
 /* 1888 b: kişiye yerleşen adım (rotada kişi ya da makinesiz istasyon) motorda kişinin "el tezgâhında" dizilir. Her aday kişiye kendi
    vardiyasıyla çalışan bir tezgâh kurulur; kimliği makine kimlikleriyle çakışmasın diye "kisi-" önekini taşır. Personel kısıtı açıksa
    tezgâhın tek operatörü o kişidir: motorun kişi paylaştırması (kisiDagit) kişiyi aynı saatte hem makinede hem el işinde göstermez,
-   devamsızlığı da sayar. Kısıt kapalıysa (opOran 0) tezgâh yalnız kişinin vardiyasıyla çalışır. Adımın adayları istekteki kişilerdir;
+   devamsızlığı da sayar. Kısıt kapalıysa (opOran 0) tezgâh kişinin vardiyasıyla çalışır, kişinin el işleri yine üst üste binmez (4840). Adımın adayları istekteki kişilerdir;
    süre emirdeki (opYer) ya da rotadaki ayar ve parça başı süredir. Adım bulunamazsa aday eklenmez: motor onu yerleştiremez, nedeni döner.
    Ek adımlardan ve fason beklemelerinden önce koşar: ürünün adım dizisi rotadaki sırasıyla durur. */
 const kisiTezgahi = id => 'kisi-' + id;

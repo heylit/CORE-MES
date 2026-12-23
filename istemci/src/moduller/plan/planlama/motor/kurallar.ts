@@ -593,7 +593,7 @@ export const KATEGORI_AD: Record<SureKategorisi, string> = {
   fasonBek: 'Fason çıkışı ya da kapasitesi bekledi', rota: 'Son parti kuralı', baslangic: 'Başlangıç koşulu (serbest, malzeme, NC programı, kilit)',
 };
 const NEDEN_KAT: Record<string, SureKategorisi> = {
-  tezgah: 'tezgah', personel: 'personel', yetkin: 'personel', ayarci: 'ayarci', aparat: 'aparat', ikincil: 'aparat', ariza: 'ariza', 'fason-kap': 'fasonBek',
+  tezgah: 'tezgah', kisi: 'personel', personel: 'personel', yetkin: 'personel', ayarci: 'ayarci', aparat: 'aparat', ikincil: 'aparat', ariza: 'ariza', 'fason-kap': 'fasonBek',
   'fason-cikis': 'fasonBek', serbest: 'baslangic', malzeme: 'baslangic', program: 'baslangic', kilit: 'baslangic', oneri: 'baslangic', bekleme: 'baslangic',
 };
 export interface Ayrisim { seg: Partial<Record<SureKategorisi, number>>; kaynak: [SureKategorisi, string, number][]; C: number; toplam: number }
@@ -959,6 +959,7 @@ export function nedenMetni(r: PlanIslemi): string {
   const w = r.why;
   if (w?.t === 'rota') return w.o === 2 ? `Son parti kuralı: önceki adım ${w.r ?? ''} bitmeden son partiyi bitiremezdi.` : w.o === 1 ? `Önceki adım ${w.r ?? ''} ilk partisini bitirince örtüşmeli başladı.` : `Önceki adım ${w.r ?? ''} bitince başladı (taşıma payı dahil).`;
   if (w?.t === 'tezgah') return `Tezgâhta önceki iş ${w.r ?? ''} bitince başladı.`;
+  if (w?.t === 'kisi') return `Kişinin başka istasyondaki işi ${w.r ? `${w.r} ` : ''}bitince başladı.`;
   if (w?.t === 'kilit') return 'Kilitli: planlamacının verdiği saatte, kendi tezgâhında sabit; öteki işler etrafına dizilir.';
   if (w?.t === 'kilit-kaydi') return `Kilitli: tezgâhta süren iş ${w.r ? `${w.r} ` : ''}uzadığı için kilidi onun bitişine taşındı.`;
   if (w?.t === 'oneri') return 'Çözücü önerisindeki saatte başladı; motor kısıtları yeniden uyguladı.';

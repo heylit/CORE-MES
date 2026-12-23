@@ -98,8 +98,8 @@ function rrCevir(st) {
      aday olmaz (sunucu motorunun kuralı, plan/servis.ts kaynaklariOku). O istasyonda bugün yetkin ve vardiyası olan her aktif kişiye bir el
      tezgâhı kurulur; kimlik motorun öneki (emirler.js kisiTezgahi, plan-cozucusu.ts) ile aynıdır. Kişi birden çok insanlı istasyonda
      yetkinse her birinde ayrı tezgâhı vardır (4300). Tezgâh istasyonun iş merkezinin haftasında ve kişinin vardiyasında çalışır; atama
-     yüzdesi kapasiteyi kesmez. Tezgâhların tek operatörü kişinin kendisidir: personel kısıtı açıkken kişi aynı saatte makinede ya da öteki
-     el tezgâhında olamaz (kısıt kapalıyken üst üste binebilir; Kokpit uyarısı söyler, 4302). */
+     yüzdesi kapasiteyi kesmez. Kişi bütün el tezgâhlarında aynı anda tek iş yapar (4840, engine.js kisiTezgahlariniBagla). Personel kısıtı
+     açıkken baktığı makinedeki işi de sayılır; kapalıyken sayılmaz, Kokpit uyarısı söyler (4302). */
   const insanli = new Set((st.insanliIstasyonlar || []).filter(id => (st.stations || []).some(x => x.id === id)));
   const elGruplari = p => (p.skills || []).filter(g => insanli.has(g)).sort((x, y) => (+x - +y) || (x < y ? -1 : x > y ? 1 : 0));
   const elKisileri = (st.people || []).filter(p => p.shiftId && elGruplari(p).length > 0);

@@ -354,6 +354,16 @@ function enUzunArtan(a: readonly number[]): Set<number> {
   return y;
 }
 
+// 4840: Kokpit şimdiyi çeyrek saate indirerek dizer (motor S.simdi) ve plan canlıya birkaç dakika sonra gider. Yazım gerçek şimdiden başlasa
+// ilk işler birkaç dakika kayar; dolu planda vardiya sonuna tam sığan iş ertesi vardiyaya taşar, fark bir güne büyür. Bu yüzden yazım
+// şimdinin çeyreğinden, bir önceki çeyrekte başlayan iş varsa onun saatinden başlar; daha eski başlangıç şimdiye çekilir.
+const CEYREK_MS = 15 * 60_000;
+export function yazimAni(simdi: number, baslangic: string, isler: readonly Pick<CalismaIsi, 'S'>[]): number {
+  const ceyrek = Math.floor(simdi / CEYREK_MS) * CEYREK_MS;
+  const taze = isler.map((i) => Date.parse(planAni(baslangic, i.S))).filter((t) => t >= ceyrek - CEYREK_MS);
+  return Math.min(ceyrek, ...taze);
+}
+
 // 503 a: yazılacak işler plan modülünün kuyruk diliyle (sayfanın soKuyruklari): kaynak başına çalışmadaki başlangıç sırasıyla, kuyruğun
 // başlangıcı şimdiden önce olamaz; saat önizlemedir. B-2500-1: çalışmada sabitlenen işin (kaydın locks'u; motorun geçici kilidi sayılmaz)
 // anahtarı sabitler'dedir: plan modülü onu önizlemedeki saatine koyar. 4403: yalnız planlamacının elle kararı "elle" taşır, öteki işler

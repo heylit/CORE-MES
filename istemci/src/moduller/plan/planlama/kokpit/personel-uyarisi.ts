@@ -3,10 +3,10 @@ import type { PlanlamaCalismasi } from '../tipler.ts';
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { ayarKomutu } from './taslak.ts';
 
-// 4302: yeni çalışma bütün kısıtlar kapalı başlar (3414-4 b); personel ya da yetkinlik kısıtı kapalıyken motor kişiyi saymaz, aynı kişi aynı
-// saatte hem makinede hem el işinde görünebilir. Kokpit bunu planın üstünde söyler. Saf.
+// 4302: yeni çalışma bütün kısıtlar kapalı başlar (3414-4 b); personel ya da yetkinlik kısıtı kapalıyken motor makine başındaki
+// kişiyi saymaz: kişinin kendi işleri üst üste binmez (4840) ama aynı saatte baktığı makinenin işiyle çakışabilir. Kokpit bunu planın üstünde söyler. Saf.
 export const PERSONEL_KISITLARI = ['personel', 'yetkin'] as const;
-export const PERSONEL_UYARISI = 'Personel kısıtı kapalı: aynı kişi aynı saatte birden çok işe düşebilir.';
+export const PERSONEL_UYARISI = 'Personel kısıtı kapalı: makine başındaki kişi sayılmaz, aynı saatte başka işe de düşebilir.';
 
 export interface PersonelUyarisi { kapali: string[]; adlar: string[] }
 

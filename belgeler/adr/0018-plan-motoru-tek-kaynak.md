@@ -51,7 +51,9 @@ kalanını sunucu adetten hesaplar, motor kullanır), 396 a, 397 a, 338 a (tek p
    makinesiz istasyonda aynı anda birden çok el işi açtırır (1891 teyit-2 a); bu yüzden istasyonun işleri yetkin kişilerin el
    tezgâhlarına paralel dizilir, istasyonun kapasitesi bu kişilerin vardiyalarının toplamıdır. Motor girdisinde her aday kişiye kendi vardiyasıyla çalışan bir "el tezgâhı"
    kurulur (`motor/emirler.betik`); personel kısıtı açıkken tezgâhın tek operatörü o kişidir, böylece kişi aynı saatte hem baktığı makinede
-   hem el işinde gösterilmez ve devamsızlığı sayılır. Sonuç plana kişi kaynağıyla yazılır; şema ve ortak sözleşme değişmez. Bölünmüş ve elle
+   hem el işinde gösterilmez ve devamsızlığı sayılır. Kişinin kendi el
+   işleri kısıttan bağımsızdır: kısıt kapalıyken de aynı anda tek iş yapar, makine başındaki işi sayılmaz (4840 a; 561 2 a ve 3414-4 b bu
+   ölçüde değişti). Sonuç plana kişi kaynağıyla yazılır; şema ve ortak sözleşme değişmez. Bölünmüş ve elle
    sıralı iş motorla dizilmez (1409 a sürer): yeri varsa yerinde kalır, yoksa nedeniyle yerleşmez. Kuyruk yazımı (`sabit` kip) değişmez.
 
 ## Vazgeçilenler

@@ -114,16 +114,16 @@ function failNedenKaydi(p, st) {
 }
 /* 3499: hesaplar çıkışta yerinde tutulamayan işi onarır (tutulamayaniOnar). Motorun oynatamadığı iş kalır: kişinin kilidi ve gerçekleşen iş.
    Bunlardan biri tezgâhında başka işle üst üste geliyorsa plan sessiz dönmez, uyarı olarak bildirilir. Kilitli işin sıra ihlalini evaluate
-   'kilit' diye yazar; ikisi de başlamış ya da bitmiş iş geçmiştir, sayılmaz. */
+   'kilit' diye yazar; ikisi de başlamış ya da bitmiş iş geçmiştir, sayılmaz. Kişinin bütün el tezgâhları tek kaynaktır (4840). */
 /** @param {any} p @param {Derleme} cx */
 function cakisanIsler(p, cx) {
   const l = [], gecmis = r => r.act || r.done;
   const ad = Object.fromEntries((cx.D.tezgahlar || []).map(x => [String(x.id), String(x.ad || x.id)]));
-  const byM = {}; for (const r of Object.values(p.ops)) if (!r.fas && isFinite(r.S) && isFinite(r.C)) (byM[r.m] = byM[r.m] || []).push(r);
+  const byM = {}; for (const r of Object.values(p.ops)) if (!r.fas && isFinite(r.S) && isFinite(r.C)) { const k = tekIsKaynagi(cx, r.m); (byM[k] = byM[k] || []).push(r); }
   for (const m in byM) {
     let on = null;
     for (const r of byM[m].sort((x, y) => x.S - y.S)) {
-      if (on && r.S < on.C - 1e-6 && !(gecmis(r) && gecmis(on))) l.push({ t: 'cakisma', j: r.job, id: r.id, txt: `${r.id}: ${fmtDT(cx.D, r.S)} başlıyor; ${ad[m] || m} tezgâhındaki ${on.id} ${fmtDT(cx.D, on.C)} bitiyor, iki iş üst üste geliyor` });
+      if (on && r.S < on.C - 1e-6 && !(gecmis(r) && gecmis(on))) l.push({ t: 'cakisma', j: r.job, id: r.id, txt: `${r.id}: ${fmtDT(cx.D, r.S)} başlıyor; ${ad[on.m] || on.m} tezgâhındaki ${on.id} ${fmtDT(cx.D, on.C)} bitiyor, iki iş üst üste geliyor` });
       if (!on || r.C > on.C) on = r;
     }
   }
@@ -411,7 +411,7 @@ function moHesapla() {
 /* ---------- partiyi böl (zz4, zz10) ---------- */
 function darbogazAdimi(jid) {
   const cx = cxAl(); if (!cx || !cx.jobs[jid]) return null;
-  const BEK = new Set(['tezgah', 'personel', 'yetkin', 'ayarci', 'aparat']);
+  const BEK = new Set(['tezgah', 'kisi', 'personel', 'yetkin', 'ayarci', 'aparat']);
   let dar = null, enW = -1;
   for (const o of cx.jobs[jid].ops) { const r = S.plan.ops[o.id]; if (!r || r.fas || r.done || r.act) continue;
     let hazir = r.S; if (r.why && BEK.has(r.why.t)) { let cp = -Infinity; for (const [p] of o.pr) { const q = S.plan.ops[p]; if (q) cp = Math.max(cp, q.C); } hazir = isFinite(cp) ? cp : r.S; }
@@ -548,6 +548,16 @@ function yerindeTutmaBozuklari(p, st, cx) {
     let on = null;
     for (const r of byM[m].sort((x, y) => x.S - y.S)) {
       if (on && r.S < on.C - 1e-6) { const tr = tur(r), to = tur(on); if (tr) out[r.id] = tr; else if (to) out[on.id] = to; }
+      if (!on || r.C > on.C) on = r;
+    }
+  }
+  /* 4840: kişinin öteki el tezgâhındaki işle çakışan işin yalnız geçici kilidi kalkar. Plana göre süren iş yerinde kalır; çakışması uyarıdır
+     (cakisanIsler). */
+  const byK = {}; for (const r of Object.values(p.ops)) if (!r.fas && cx.M[r.m] && cx.M[r.m].kisi !== undefined && isFinite(r.S) && isFinite(r.C)) (byK[cx.M[r.m].kisi] = byK[cx.M[r.m].kisi] || []).push(r);
+  for (const k in byK) {
+    let on = null;
+    for (const r of byK[k].sort((x, y) => x.S - y.S)) {
+      if (on && r.S < on.C - 1e-6) { if (tur(r) === 'kilit') { out[r.id] = 'kilit'; continue; } if (tur(on) === 'kilit') out[on.id] = 'kilit'; }
       if (!on || r.C > on.C) on = r;
     }
   }
@@ -733,7 +743,7 @@ function dgHamle(mods) {
   for (let i = 0; i < 4; i++) {
     const yeni = [];
     for (const r of Object.values(p.ops)) {
-      if (tasinan.has(r.id) || r.fas || !r.why || r.why.t !== 'tezgah') continue;
+      if (tasinan.has(r.id) || r.fas || !r.why || (r.why.t !== 'tezgah' && r.why.t !== 'kisi')) continue;
       const o = cx.byId[r.id]; let hazir = 7; const j = cx.jobs[r.job]; if (j.rel != null) hazir = Math.max(hazir, j.rel);
       for (const [pid, ty] of o.pr) { const q = p.ops[pid]; if (q) hazir = Math.max(hazir, (ty === 'o' && !q.fas ? q.lot1 : q.C) + (q.fas ? 0 : tas)); }
       if (hazir < r.S - 1) yeni.push([r.id, r.m, hazir]);
@@ -768,7 +778,7 @@ function oneAl(jid) {
   const st = stOf(); const HT = lbHeadsTails(st, cx); const p = S.plan; const kilit = S.locks || {};
   const byM = {}; for (const r of Object.values(p.ops)) if (isFinite(r.C)) (byM[r.m] = byM[r.m] || []).push(r);
   for (const m in byM) byM[m].sort((a, b) => a.S - b.S);
-  const BEKLEME = new Set(['tezgah', 'personel', 'yetkin', 'ayarci', 'aparat']);
+  const BEKLEME = new Set(['tezgah', 'kisi', 'personel', 'yetkin', 'ayarci', 'aparat']);
   const modsOf = (hizli, yalnizBekleyen) => cx.jobs[jid].ops.map(o => {
     const r = p.ops[o.id]; if (!r || r.done || r.act || kilit[o.id] || !isFinite(HT.head[o.id])) return null;
     if (yalnizBekleyen && !(r.why && BEKLEME.has(r.why.t))) return null;

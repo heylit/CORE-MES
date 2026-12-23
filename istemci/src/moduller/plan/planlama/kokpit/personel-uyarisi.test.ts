@@ -8,7 +8,7 @@ const calisma = (kapali: string[]) => ({ ...ornekCalisma(), kapali });
 describe('personel uyarısı (4302)', () => {
   it('personel kapalıyken uyarı ve kullanıcının metni', () => {
     expect(personelUyarisi(calisma(['personel']))?.kapali).toEqual(['personel']);
-    expect(PERSONEL_UYARISI).toBe('Personel kısıtı kapalı: aynı kişi aynı saatte birden çok işe düşebilir.');
+    expect(PERSONEL_UYARISI).toBe('Personel kısıtı kapalı: makine başındaki kişi sayılmaz, aynı saatte başka işe de düşebilir.');
   });
   it('yalnız yetkinlik kapalıyken de uyarı var', () => {
     expect(personelUyarisi(calisma(['yetkin', 'tatil']))?.kapali).toEqual(['yetkin']);

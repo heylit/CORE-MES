@@ -1150,6 +1150,7 @@ const kaynakOf = (b: Pick<Baglam, 'simdi'> | Baglam, y: YerlesimSatiri): Kaynak 
   ('fiili' in b && !y.parcalar?.length ? b.fiili.get(y.isEmriId) : undefined) ?? y.kaynak;
 // Çalışmanın saatleri dakikaya yuvarlanarak yazılır (planAni); süre sınırında bu kadar pay bırakılır.
 const YUVARLAMA_DK = 1;
+// Bundan kısa kayma "itildi" diye söylenmez: Kokpit'in planı çeyrek saate iner, birkaç dakikalık fark kullanıcıya haber değildir (4840).
 const KAYMA_ESIGI_DK = 15;
 const yerOf = (b: Pick<Baglam, 'simdi'> | Baglam, y: YerlesimSatiri): Yer & { kilitli: boolean; dondurulmus: boolean; elleSira: number | null; elleIstasyonId: number | null; elleKaynak: boolean } => ({
   isEmriId: y.isEmriId, kaynak: kaynakOf(b, y), ...(gerceklesenAralik(b, y) ?? { baslangic: dk(b, y.baslangic), bitis: dk(b, y.bitis) }), kilitli: y.kilitli, dondurulmus: y.dondurulmus, elleSira: y.elleSira,
@@ -1760,7 +1761,7 @@ async function taslagaYaz(
 }
 // Yazma, plan cevabı kurulmadan: cevabında planı dönmeyen komut (kuyrukları yazma) planı boşuna yeniden okumaz.
 async function taslagaIsle(
-  db: Db, k: Kullanici, t: TaslakGirdisi, islem: (b: Baglam, id: number) => Promise<Kayit>,
+  db: Db, k: Kullanici, t: TaslakGirdisi, islem: (b: Baglam, id: number) => Promise<Kayit>, simdi: number = Date.now(),
 ): Promise<{ id: number; surum: number; b: Baglam; acildi: boolean }> {
   let id: number;
   let acildi = false;
@@ -1775,7 +1776,7 @@ async function taslagaIsle(
     if (x.surum !== t.surum) throw eskiSurum();
     id = x.id;
   }
-  const b = await baglamKur(db, k, id);
+  const b = await baglamKur(db, k, id, { ...baglamOrtagi(), simdi });
   const kayit = await islem(b, id);
   await s.degisiklikEkle(db, id, kayit, k.id);
   return { id, surum: await s.senaryoSurumArtir(db, id), b, acildi };
@@ -2107,7 +2108,7 @@ export async function kuyruklariYaz(db: Db, k: Kullanici, g: KuyrukYazGovdesi): 
 // 512 1 a: kabul edilen ek vardiya kuyruklardan önce yazılır, kuyruklar onun kapasitesiyle dizilir. Uçta yazılamayan satır reddedilir;
 // çalışmadan gelen (503 a, gevsek) atlanır: çalışma sunucuda olmayan makine ya da vardiya taşıyabilir.
 // B-2500-1: sabitler (yalnız çalışmadan, 503 a) önizlemedeki saatinde yerleşir ve kilitlenir; motor ve dizme onları sabit sayar.
-export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi, gevsek: boolean, sabitler: ReadonlySet<string> = new Set()): Promise<{ cevap: KuyrukYazCevabi; ekMesai: { yazilan: number; atlanan: number } }> {
+export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi, gevsek: boolean, sabitler: ReadonlySet<string> = new Set(), simdi: number = Date.now()): Promise<{ cevap: KuyrukYazCevabi; ekMesai: { yazilan: number; atlanan: number } }> {
   const ekMesai = { yazilan: 0, atlanan: 0 };
   if (g.kuyruklar.some((q) => q.isler.some((i) => i.dondurulmus)) && !islemVarMi(k, 'plan.kilitle')) throw yetkiYok('Dondurmak plan kilitleme yetkisi ister.');
   if (new Set(g.kuyruklar.map((q) => kaynakAnahtari(q.kaynak))).size !== g.kuyruklar.length) throw dogrulama('Bir kaynak yalnız bir kez yazılır.', 'kuyruklar');
@@ -2127,7 +2128,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
         if (hatali.length > 0 && !gevsek) throw dogrulama(`Ek vardiya yazılamadı: ${hatali.slice(0, 5).join('; ')}.`, 'ekMesai');
         await ekMesaiTaslagaYaz(db, k, id, gecerli);
         Object.assign(ekMesai, { yazilan: gecerli.length, atlanan: hatali.length });
-        b = await baglamKur(db, k, id);
+        b = await baglamKur(db, k, id, { ...baglamOrtagi(), simdi });
       }
       const hepsi = await s.yerlesimler(db, id);
       const yerler = hepsi.map((y) => yerOf(b, y));
@@ -2515,8 +2516,12 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
       let kesin = new Map<number, OnculYeri>();
       // Son yazımda öncülünün sınırından önce kalan ilk motorsuz iş; makine işinin yeri motorun verdiğidir.
       const onculIhlali = ({ yeniYer, yerlesen }: ReturnType<typeof tur>): KuyrukYazCevabi['yakinsamadi'] | null => {
-        const x = yerlesen.find(({ i, q, yer }) => (i.x.parca || q.kaynak.tur !== 'makine') && !hedefsizMi(i.is)
-          && sinirdanOnce(yer.baslangic, yazimSiniri(i.is, q.kaynak, (o) => kesin.get(o) ?? yeniYer.get(o) ?? yazilmayanYer(o)).enErken));
+        const x = yerlesen.find(({ i, q, yer }) => {
+          if ((!i.x.parca && q.kaynak.tur === 'makine') || hedefsizMi(i.is)) return false;
+          const sinir = yazimSiniri(i.is, q.kaynak, (o) => kesin.get(o) ?? yeniYer.get(o) ?? yazilmayanYer(o));
+          // Akışlı adım öncülünden önce de bitemez; parça öncülün son parçalarını işlemeyebilir, ona yalnız başlangıç sorulur.
+          return sinirdanOnce(yer.baslangic, sinir.enErken) || (!i.x.parca && sinirdanOnce(yer.bitis, sinir.bitisSiniri));
+        });
         return x === undefined ? null : { emirNo: x.i.is.emirNo, opNo: x.i.is.opNo, parca: x.i.x.parca?.no ?? null };
       };
       // Motordan sonra okunan satır yoksa bu turda yazılan satır kullanılır: motorun yerleştirdiği iş yazılmadan kalmasın (3803 N1).
@@ -2532,7 +2537,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
         for (const { i, q, yer, itildi } of sonuc.yerlesen) {
           const hedefsiz = hedefsizMi(i.is);
           if (!hedefsiz) yazilan += 1;
-          if (itildi && !hedefsiz && i.x.onizleme) {
+          if (itildi && !hedefsiz && i.x.onizleme && sinirdanOnce(dk(b, new Date(i.x.onizleme.baslangic)) + KAYMA_ESIGI_DK, yer.baslangic)) {
             itilen.push({ emirNo: i.is.emirNo, opNo: i.is.opNo, parca: i.x.parca?.no ?? null, onizleme: new Date(i.x.onizleme.baslangic).toISOString(), yeni: tarih(b, yer.baslangic).toISOString() });
           }
           if (i.x.parca) {
@@ -2570,7 +2575,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
         })).filter((q) => q.isler.length > 0);
         kesin = new Map();
         if (planMotoru !== null && motorKuyrugu.length > 0) {
-          const m = await sunucuMotoru(db, await baglamKur(db, k, id), id, motorKuyrugu);
+          const m = await sunucuMotoru(db, await baglamKur(db, k, id, { ...baglamOrtagi(), simdi }), id, motorKuyrugu);
           if (m.yerlesmez.size > 0) await s.yerlesimleriSil(db, id, [...m.yerlesmez]);
           idler.push(...m.yerlesmez);
           const yazili = new Map((await s.yerlesimler(db, id)).map((y) => [y.isEmriId, y]));
@@ -2606,7 +2611,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
       const hedefsizler = sonuc.yerlesen.map(({ i }) => i.is).filter((is) => hedefsizMi(is) && !bildirilen.has(`${is.emirNo}|${String(is.opNo)}`));
       if (hedefsizler.length > 0) yerlesmeyen = [...yerlesmeyen ?? [], ...hedefsizler.map((is) => ({ emirNo: is.emirNo, opNo: is.opNo, ...nedenAlanlari(hedefYok(is.hedefiSifirlayanOp)) }))];
       return { tur: 'sirala', ozet: `Reçete ve Rota kuyrukları yazıldı (${g.kuyruklar.length} kaynak, ${yazilan} iş)`, isEmriIdleri: [...new Set(idler)] };
-    });
+    }, simdi);
     taslak = { id, surum };
   }
   if (taslak === null) throw dogrulama('Yazılacak kuyruk yok.', 'kuyruklar');
