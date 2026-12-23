@@ -95,3 +95,5 @@ export type { KontrolPlaniKapisi, KontrolPlaniKapisiGirdisi, KontrolPlaniSurumu 
 export { cizimdekiBalonKatmanlari } from './cizim-katmani.ts';
 // 4589 b: Ortak Dosyalar'ın "Yeniden dene"si GKK formunu buradan yeniden ürettirir (kablolama.ts'te bağlanır).
 export { gkkOrtakDosyayaYaz } from './gkk-ortak-dosya.ts';
+// 4881: denetim eksikleri; tarihi yazılmamış açık DÖF ve karar bekleyen uygunsuzluklar. Yetki denetlemez.
+export { tarihsizAcikKayitlar } from './servis.ts';
