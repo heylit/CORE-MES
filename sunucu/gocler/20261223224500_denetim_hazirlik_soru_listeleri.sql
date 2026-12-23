@@ -57,12 +57,11 @@ CREATE TRIGGER denetim_hazirlik_soru_surumu_kilit BEFORE UPDATE OR DELETE ON den
 
 -- Soru yalnız taslakta yazılır. Sürüm satırı paylaşımlı kilitlenir: yayımlama ile aynı anda gelen yazma yayındaki sürüme giremez.
 CREATE FUNCTION denetim_hazirlik_soru_kilidi() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-  yayimli int;
 BEGIN
   IF TG_OP <> 'INSERT' THEN
-    SELECT id INTO yayimli FROM denetim_hazirlik_soru_surumu WHERE id = OLD.surum_id AND durum <> 'taslak' FOR SHARE;
-    IF FOUND THEN RAISE EXCEPTION 'Yayımlanmış sürümün sorusu değiştirilemez (sürüm %).', yayimli USING ERRCODE = 'check_violation'; END IF;
+    -- Taslak olan aranır: yayımlama bitmemişse satır hâlâ taslak görünür, kilitte beklenir ve son hâline bakılır.
+    PERFORM 1 FROM denetim_hazirlik_soru_surumu WHERE id = OLD.surum_id AND durum = 'taslak' FOR SHARE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Yayımlanmış sürümün sorusu değiştirilemez (sürüm %).', OLD.surum_id USING ERRCODE = 'check_violation'; END IF;
   END IF;
   IF TG_OP <> 'DELETE' THEN
     PERFORM 1 FROM denetim_hazirlik_soru_surumu WHERE id = NEW.surum_id AND durum = 'taslak' FOR SHARE;
