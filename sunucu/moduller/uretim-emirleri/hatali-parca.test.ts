@@ -17,13 +17,13 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, dalBasiKalani, emirBaslat, emirBitir, emirDugumleri, emirSayim, hataliKolTekrarlari, kararliSayimiSonuclandir, planPaylariCozucusu, planlanacakIsEmirleri, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
+import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, dalBasiKalani, emirBaslat, emirBitir, emirDugumleri, emirSayim, hataliKolTekrarlari, isEmriKaynagiYaz, kararliSayimiSonuclandir, planPaylariCozucusu, planlanacakIsEmirleri, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hataliKarariVer, hataliKaydiIptal, karantinaCozucusuKaydet, karantinaKarariCozucusuKaydet } from './hatali-parca.ts';
 import { hurdaSayimDinle, lotluSayimCozucusuKaydet, saglamSayimDinle } from './sayim-olayi.ts';
 import { hurdaSayimiYansitUyarili } from '../stok/disari.ts';
 import { elleHareketSecenekleri } from './elle-hareket.ts';
-import { adimlariKoy, birlesmePlani, bolmeDurumu, fasonGidis, isEmirleriniYenile, kilitliEmriBol, partiKomutuReddi, partileriBirlestir, partiyiBol, reworkAdimiYaz } from './is-emri-servis.ts';
+import { adimaGiren, adimlariKoy, birlesmePlani, bolmeDurumu, fasonGidis, isEmirleriniYenile, kilitliEmriBol, partiKomutuReddi, partileriBirlestir, partiyiBol, reworkAdimiYaz } from './is-emri-servis.ts';
 import { bitisiGeriAl, emrinIlerlemesi } from './servis.ts';
 import { isEmirleriGetir, ustEmirBul } from './sorgular.ts';
 import {
@@ -318,6 +318,84 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.deepEqual(await hedefleri(id), [[20, 10], [30, 10]]);
     assert.equal((await ayrinti(id)).isEmirleri.find((i) => i.opNo === 20)?.eksik, 10);
     assert.equal(eldekiAdet(await tx((db) => bolmeDurumuOku(db, id, 2)), 2), 10);
+  });
+
+  // 4735: kolun son adımında yeniden hatalı çıkan parçanın kolu, ilk kolun kardeşidir; ilk kolun katılacağı yerde ana emre katılır ve
+  // sonraki operasyonu atlamaz. Emir 10, OP20'de 3 hatalı ve rework; kolun OP20 tekrarında 1'i yeniden hatalı.
+  async function koldaYenidenHatali(reworkHurda = 0) {
+    const m = [(await istasyon()).makine, (await istasyon()).makine, (await istasyon()).makine] as const;
+    const { id } = await ikinciAdimda(10, [...m]);
+    const h1 = hataliCevabi.parse((await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 3, aciklama: null })).govde);
+    const kol = h1.hedefEmir.id;
+    const makineVer = async (e: number) => {
+      for (const i of (await adimlari(e)).filter((x) => x.durum === 'bekliyor')) await tx((db) => isEmriKaynagiYaz(db, yonetici, i.id, { tur: 'makine', id: m[1] }));
+    };
+    const yap = async (e: number, adet: number, hurda = 0): Promise<void> => {
+      await tx((db) => emirBaslat(db, op(), e));
+      await tx((db) => emirSayim(db, op(), e, { tur: 'saglam', adet }));
+      if (hurda > 0) {
+        const neden = (await o().sahip.tek<{ id: number }>("SELECT id FROM hurda_nedeni WHERE kod = 'HP-TK'"))!.id;
+        await tx((db) => emirSayim(db, op(), e, { tur: 'hurda', adet: hurda, hurdaNedeniId: neden }));
+      }
+      await tx((db) => emirBitir(db, op(), e));
+    };
+    await tx((db) => hataliKarariVer(db, yonetici, h1.kayitId, { karar: 'rework', not: null, ncrKimlik: null }));
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 7 }));
+    await tx((db) => emirBitir(db, op(), id));
+    await makineVer(kol);
+    await yap(kol, 3 - reworkHurda, reworkHurda);
+    await tx((db) => emirBaslat(db, op(), kol));
+    const h2 = hataliCevabi.parse((await hatali(kol, { hurdaNedeniKodu: 'HP-TK', adet: 1, aciklama: null })).govde);
+    const parti = async (e: number) => (await o().sahip.tek<{ ust: number; sira: number; birlesme: number | null; adet: number; birlesti: number | null }>(
+      'SELECT ust_emir_id AS ust, bolunme_sira AS sira, birlesme_op_no AS birlesme, adet, birlestigi_emir_id AS birlesti FROM uretim_emri WHERE id = $1', [e]))!;
+    const giren = async (e: number) => (await ayrinti(e)).isEmirleri.find((i) => i.opNo === 20)?.eksik;
+    return { id, kol, kol2: h2.hedefEmir, kayit: h2.kayitId, makineVer, yap, parti, giren };
+  }
+
+  test('4735: rework kolunda yeniden hatalı parça ana emre kardeş kolla katılır; sonraki operasyon 10 ile yapılır', async () => {
+    const x = await koldaYenidenHatali();
+    assert.deepEqual(await x.parti(x.kol2.id), { ust: x.id, sira: 2, birlesme: 30, adet: 1, birlesti: null });
+    assert.match(x.kol2.emirNo, /\/2$/);
+    assert.equal((await x.parti(x.kol)).adet, 2);
+    assert.equal(await x.giren(x.kol), 2, 'kolun tekrar adımına 3 girdi, 1 ayrıldı');
+    assert.equal(eldekiAdet(await tx((db) => bolmeDurumuOku(db, x.kol, 3)), 3), 2);
+    const tekilGiren = (e: number, sira: number) => tx(async (db) => { const hepsi = await isEmirleriGetir(db, [e]); return adimaGiren(db, e, hepsi, hepsi.find((i) => i.sira === sira)!); });
+    assert.equal(await tekilGiren(x.kol, 3), 2, 'tek adım okuması da aynı sayıyı verir');
+    assert.equal(await tekilGiren(x.id, 2), 7, 'ana emrin OP20 girdisinden 3 ayrıldı; ikinci kolun parçası ilk koldan çıktı, yeniden düşmez');
+    await tx((db) => hataliKarariVer(db, yonetici, x.kayit, { karar: 'rework', not: null, ncrKimlik: null }));
+    await tx((db) => emirSayim(db, op(), x.kol, { tur: 'saglam', adet: 2 }));
+    await tx((db) => emirBitir(db, op(), x.kol));
+    assert.equal((await x.parti(x.kol)).birlesti, x.id);
+    assert.deepEqual(await hedefleri(x.id), [[30, 9]], 'rework sürerken eldeki sağlam');
+    assert.match(String((await tx((db) => emirBaslat(db, op(), x.id))).uyari), /1 parça rework bekliyor/, 'OP30 ikinci kolu da bilir');
+    await x.makineVer(x.kol2.id);
+    await x.yap(x.kol2.id, 1);
+    await x.yap(x.kol2.id, 1);
+    assert.equal((await x.parti(x.kol2.id)).birlesti, x.id);
+    assert.deepEqual(await hedefleri(x.id), [[30, 10]]);
+    await tx((db) => emirSayim(db, op(), x.id, { tur: 'saglam', adet: 10 }));
+    await tx((db) => emirBitir(db, op(), x.id));
+    assert.deepEqual(await o().sahip.tek('SELECT durum, adet FROM uretim_emri WHERE id = $1', [x.id]), { durum: 'bitti', adet: 10 });
+  });
+
+  test('4735: rework hurdası çıkmış kolda kardeşe ayrılan parça elde kalandan düşer', async () => {
+    const x = await koldaYenidenHatali(1);
+    assert.equal((await x.parti(x.kol)).adet, 2);
+    assert.equal(eldekiAdet(await tx((db) => bolmeDurumuOku(db, x.kol, 3)), 3), 1, 'rework 2 sağlam verdi, 1 kardeş kola gitti');
+  });
+
+  test('4735: kardeş kolda hurda ana emri 9 sağlamla sürdürür, kabul 10; operatörün geri alması parçayı ilk kola döndürür', async () => {
+    for (const karar of ['hurda', 'kabul', 'iptal'] as const) {
+      const x = await koldaYenidenHatali();
+      if (karar === 'iptal') {
+        await tx((db) => hataliKaydiIptal(db, op().id, x.kol, x.kayit));
+        assert.deepEqual([(await x.parti(x.kol)).adet, await x.giren(x.kol)], [3, 3]);
+      } else await tx((db) => hataliKarariVer(db, yonetici, x.kayit, { karar, not: null, ncrKimlik: null }));
+      await tx((db) => emirSayim(db, op(), x.kol, { tur: 'saglam', adet: karar === 'iptal' ? 3 : 2 }));
+      await tx((db) => emirBitir(db, op(), x.kol));
+      assert.deepEqual(await hedefleri(x.id), [[30, karar === 'hurda' ? 9 : 10]], karar);
+      assert.equal((await x.parti(x.id)).adet, 10, karar);
+    }
   });
 
   // 4694-1 a: karar beklerken sonraki adımlar eldeki sağlamla yürür. Adımlar akışlı: bağımlı adımın başlaması 4697 ayarına bağlıdır.

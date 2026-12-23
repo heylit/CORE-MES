@@ -109,13 +109,13 @@ export function hataliKolKararlari(db: Db, kolIdleri: readonly number[]): Promis
   );
 }
 
-// 4694: emrin kendisinde kabul edilmiş hatalı kaydın kalite adımı. Karardan sonra emirde kalır ama parça oradan geçmez, stokta hatalı
-// adımın yerinde durur.
-export const kabulEdilenKaliteAdimlari = async (db: Db, emirIdleri: readonly number[]): Promise<number[]> =>
-  (await db.sorgu<{ id: number }>(
-    `SELECT kalite_is_emri_id AS id FROM uretim_emirleri_hatali_kaydi
-      WHERE hedef_emir_id = ANY($1::int[]) AND uretim_emri_id = hedef_emir_id AND karar IN ('kabul', 'sartli_kabul') AND iptal_zamani IS NULL`,
-    [[...emirIdleri]])).map((r) => r.id);
+// 4694, 4735: emirde (kendi kaydı ya da kolda) kabul edilmiş hatalı kaydın kalite adımı. Karardan sonra kalır ama parça oradan geçmez, stokta
+// hatalı adımın yerinde durur; kolda hatalı adım kolun ayrıldığı emirdedir.
+export const kabulEdilenKaliteAdimlari = (db: Db, emirIdleri: readonly number[]): Promise<{ kaliteIsEmriId: number; hataliIsEmriId: number; hataliEmirId: number }[]> =>
+  db.sorgu(
+    `SELECT kalite_is_emri_id AS "kaliteIsEmriId", is_emri_id AS "hataliIsEmriId", uretim_emri_id AS "hataliEmirId" FROM uretim_emirleri_hatali_kaydi
+      WHERE hedef_emir_id = ANY($1::int[]) AND karar IN ('kabul', 'sartli_kabul') AND iptal_zamani IS NULL`,
+    [[...emirIdleri]]);
 
 // 4722: hatalı parça kolunda hatalı adımın tekrarı. Parça o adımın malzemesinden yapılmıştır ve elde durur: adıma depodan yeniden malzeme
 // verilmez. Kolun sonraki adımları kendi malzemesini ister.
@@ -145,6 +145,16 @@ export function adimKokleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ 
         WHERE z.derinlik < 20)
      SELECT z.adim AS "isEmriId", z.id AS "kokIsEmriId", i.uretim_emri_id AS "kokEmirId"
        FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.id WHERE z.derinlik > 0 ORDER BY z.adim, z.derinlik`, [[...isEmriIdleri]]);
+}
+
+// 4735: hatalı adımdan kardeş açılan kola (üstü hatalı kaydın emri değil) ayrılan adet. Kol ağaçta emrin altı değildir, adıma girenden
+// buradan düşer.
+export function kardeseAyrilanHatalilar(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; adet: number }[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT h.is_emri_id AS "isEmriId", sum(h.adet)::int AS adet FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emri k ON k.id = h.hedef_emir_id
+      WHERE h.is_emri_id = ANY($1::int[]) AND h.iptal_zamani IS NULL AND h.hedef_emir_id <> h.uretim_emri_id AND k.ust_emir_id <> h.uretim_emri_id
+      GROUP BY h.is_emri_id`, [[...isEmriIdleri]]);
 }
 
 // 4728: bölünerek birbirinden doğan bütün emirler (üst, kollar, kolun kolları), verilen emir dahil. birimId: emre katılmış kolun parçası

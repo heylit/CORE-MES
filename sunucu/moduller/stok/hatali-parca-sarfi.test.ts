@@ -605,7 +605,42 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     await bekleyenlereMakine(h.kol, x.b.makine);
     await x.yap(h.kol, 1);
     assert.equal(await x.yap(h.kol, 1), null);
-    assert.deepEqual((await x.yerler()).filter((y) => y.startsWith('A') || y.includes('-')), [], 'önceki istasyonda parça, kolun istasyonunda eksi yok');
+    assert.deepEqual(await x.yerler(), ['B OP20 10'], '4735: parça OP30\'dan geçmeden mamule girmez');
+    await x.yap(x.e, 10);
+    assert.deepEqual(await sonuc(x, [x.e, kol, h.kol]), { sarf: ['10.000', '0', '0'], istasyonda: [], mamul: '10.000' });
+  });
+
+  test('4735 kabul edilen parçanın kolu kaçırdığı OP30\'da parçayı hatalı adımın istasyonundan çeker', async () => {
+    const x = await ayriKur(4);
+    await x.yap(x.e, 10);
+    await x.basla(x.e);
+    const h = await hatali(x.e, 1);
+    await x.say(x.e, 9); await x.kapat(x.e);
+    await bekleyenlereMakine(x.e, x.c.makine);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'akisli', devir_adedi = 1 WHERE uretim_emri_id = $1 AND op_no = 30", [x.e]);
+    await x.yap(x.e, 9);
+    await karar(h.kayit, 'kabul');
+    assert.deepEqual(await x.yerler(), ['B OP20 1', 'C OP30 9']);
+    await bekleyenlereMakine(h.kol, x.c.makine);
+    assert.equal(await x.yap(h.kol, 1), null);
+    assert.deepEqual(await x.yerler(), ['C OP30 10']);
+  });
+
+  // Kardeş kolun kaçırdığı OP30, kabul edilen parçayı OP20 hâlinde alır; hatalı adım öteki koldadır.
+  test('4735 kardeş kolda karar beklerken OP30 9 ile biter; kabul edilen parça OP30\'u kolda yapar, OP40 10 ile biter, kalıntı yok', async () => {
+    const x = await ayriKur(4);
+    const kol = await x.reworkKolu();
+    await x.basla(kol);
+    const h = await hatali(kol, 1);
+    await x.say(kol, 1); await x.kapat(kol);
+    await bekleyenlereMakine(x.e, x.c.makine);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'akisli', devir_adedi = 1 WHERE uretim_emri_id = $1 AND op_no = 30", [x.e]);
+    await x.yap(x.e, 9);
+    await karar(h.kayit, 'kabul');
+    await bekleyenlereMakine(h.kol, x.c.makine);
+    assert.equal(await x.yap(h.kol, 1), null);
+    await x.yap(x.e, 10);
+    assert.deepEqual(await sonuc(x, [x.e, kol, h.kol]), { sarf: ['10.000', '0', '0'], istasyonda: [], mamul: '10.000' });
   });
 
   test('4728 kolda hurda ve düzeltme: hurda önceki istasyondan düşer; geri alınan hurda oraya döner, geri alınan sağlam ana emirdeki gibi sayıldığı istasyonda önceki hâline döner', async () => {

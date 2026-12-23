@@ -27,9 +27,9 @@ export interface AdimRotaYeri {
 const TUKETIM_TURLERI: readonly string[] = ['istasyon', 'ara_alan'];
 
 // Adımın öncülleri aynı emirde aranır (Risk r3: başka emirdeki adım öncül sayılmaz; kolun üst emirdeki kökü adimKokleri'nden gelir). Listesiz (eski) adımda öncül bir önceki sıradır.
-// gecilmeyen: parçanın geçmediği adımlar (kabul edilmiş hatalı kaydın kalite adımı); yerine onun öncülü alınır, parça oradadır.
-function oncullerBul(sirali: readonly EmirAdimi[], i: number, gecilmeyen: ReadonlySet<number>): EmirAdimi[] {
-  return [...new Set(dogrudanOnculler(sirali, i).flatMap((p) => (gecilmeyen.has(p.isEmriId) ? oncullerBul(sirali, sirali.indexOf(p), gecilmeyen) : [p])))];
+// gecilmeyen: parçanın geçmediği adımlar (kabul edilmiş hatalı kaydın kalite adımı) ve yerine geçen hatalı adım; parça onun yerindedir.
+function oncullerBul(sirali: readonly EmirAdimi[], i: number, gecilmeyen: ReadonlyMap<number, number>): EmirAdimi[] {
+  return [...new Set(dogrudanOnculler(sirali, i).map((p) => sirali.find((x) => x.isEmriId === gecilmeyen.get(p.isEmriId)) ?? p))];
 }
 function dogrudanOnculler(sirali: readonly EmirAdimi[], i: number): EmirAdimi[] {
   const a = sirali[i]!;
@@ -44,8 +44,9 @@ export async function adimRotaYerleri(db: Db, adimlar: readonly { isEmriId: numb
   if (adimlar.length === 0) return new Map();
   const kokler = await adimKokleri(db, adimlar.map((a) => a.isEmriId));
   const emirler = [...new Set([...adimlar.map((a) => a.uretimEmriId), ...kokler.map((k) => k.kokEmirId)])];
-  const sirali = await emirAdimlari(db, emirler);
-  const gecilmeyen = new Set(await kabulEdilenKaliteAdimlari(db, emirler));
+  const kabuller = await kabulEdilenKaliteAdimlari(db, emirler);
+  const gecilmeyen = new Map(kabuller.map((k) => [k.kaliteIsEmriId, k.hataliIsEmriId]));
+  const sirali = await emirAdimlari(db, [...new Set([...emirler, ...kabuller.map((k) => k.hataliEmirId)])]);
   const kopya = new Map((await isEmriYerleri(db, sirali.map((a) => a.isEmriId))).map((y) => [y.isEmriId, y]));
   const konumIdleri = [...new Set([...kopya.values()].flatMap((y) => [y.girisKonumId, y.cikisKonumId]).filter((x): x is number => x !== null))];
   const turu = new Map((await sorgular.teslimUclari(db, konumIdleri)).filter((k) => k.aktif && ADIM_YERI_TURLERI.includes(k.tur)).map((k) => [k.konumId, k.tur]));

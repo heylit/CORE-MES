@@ -1263,7 +1263,8 @@ export interface BolmeDurumu {
   arsiv: boolean;
   adet: number;
   isEmirleri: readonly (PartiAdimi & { saglamAdet: number | null })[];
-  // Bu emirden aynı sırada daha önce bölünmüş, açık alt partilerin (ağaçlarıyla) adedi: önceki adımın sağlamından çıkmıştır.
+  // Bu emirden aynı sırada daha önce bölünmüş, açık alt partilerin (ağaçlarıyla) ve kardeş açılmış hatalı kollarının adedi: önceki adımın
+  // sağlamından çıkmıştır.
   ayniSiradanBolunen: number;
   // Bu adımda emre katılmış kolların çıkardığı sağlam: önceki adımın sağlamında yoktur, adıma girmiştir (UE-PB7).
   birlesenGelen?: number;
@@ -2526,7 +2527,7 @@ export interface HataliIptalDurumu {
   kisiId: number;
   // Kişinin bu adımdaki iptalsiz son kaydı (sonHataliKaydi).
   sonKayitId: number | null;
-  ust: { durum: EmirDurumu; arsiv: boolean } | null;
+  ust: { durum: EmirDurumu; arsiv: boolean; ustEmirId: number | null } | null;
   hataliAdimDurumu: IsEmriDurumu | null;
   kol: { durum: EmirDurumu; arsiv: boolean; ustEmirId: number | null } | null;
   kolAdimlari: readonly { durum: IsEmriDurumu }[];
@@ -2537,7 +2538,9 @@ export function hataliIptalIhlali(d: HataliIptalDurumu): string | null {
   const k = d.kayit;
   if (k.iptalZamani !== null) return HATALI_IPTAL_EDILMIS;
   if (k.karar !== null || k.kisiId !== d.kisiId || d.sonKayitId !== k.id) return HATALI_IPTAL_KALITEDEN;
-  if (k.hedefEmirId === k.uretimEmriId || d.kol === null || d.kol.ustEmirId !== k.uretimEmriId) return HATALI_IPTAL_KALITEDEN;
+  // Kolun son adımındaki hatalının kolu, kolun kardeşidir (4735).
+  const kendiKolu = d.kol !== null && d.kol.ustEmirId !== null && (d.kol.ustEmirId === k.uretimEmriId || d.kol.ustEmirId === d.ust?.ustEmirId);
+  if (k.hedefEmirId === k.uretimEmriId || d.kol === null || !kendiKolu) return HATALI_IPTAL_KALITEDEN;
   if (Date.parse(d.an) - Date.parse(k.zaman) > HATALI_IPTAL_SURESI_DK * 60_000) return HATALI_IPTAL_KALITEDEN;
   if (d.ust === null || acikEmirIhlali(d.ust.durum, d.ust.arsiv) !== null) return HATALI_IPTAL_KALITEDEN;
   if (d.hataliAdimDurumu === null || d.hataliAdimDurumu === 'tamam' || d.hataliAdimDurumu === 'iptal') return HATALI_IPTAL_KALITEDEN;
