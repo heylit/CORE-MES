@@ -58,7 +58,7 @@ import * as s from './sorgular.ts';
 import { smartesEmriEngeli, smartesYazariyla } from './smartes-kaynagi.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
 import { TAKVIM_DAGITIMI_TUTMADI, TAKVIM_SATIRI_BAGLI, TAKVIM_SATIRI_YABANCI, dagitilmamisTakvim, rotaBekliyorIhlali, takvimBagiIhlali, takvimVarsayilani } from './siparis-acilisi-kurallar.ts';
-import { hataliKolKararlari } from './sorgular/kapanis/sorgular.ts';
+import { adimKokleri, hataliKolKararlari } from './sorgular/kapanis/sorgular.ts';
 import { dilimUstEmirleri } from './sorgular/ust-emir/sorgular.ts';
 import { etkinGirisler as gecmisGirisleri } from './sorgular/gecmis-giris/sorgular.ts';
 import { elleEngelKipleri, kuralEtkisiyleGec } from './kural-gecisi.ts';
@@ -1421,6 +1421,15 @@ export async function fasonFirmasiniSiparistenYaz(db: Db, kisiId: number, isEmri
 
 /* ---------------- fason (UE3; kullanıcı kararı c: her gidiş ve dönüş ayrı satır) ---------------- */
 
+// 4757: kolun ilk adımının önceki adımı, kolun ayrıldığı üst emirdedir; parça onun yerinden gider ve oraya döner.
+async function ustekiOncekiAdim(db: Db, isEmriId: number): Promise<number | null> {
+  for (const k of await adimKokleri(db, [isEmriId])) {
+    const adimlar = await s.isEmirleriGetir(db, [k.kokEmirId]);
+    const onceki = oncekiAdim(adimlar, adimlar.find((i) => i.id === k.kokIsEmriId)!);
+    if (onceki !== undefined) return onceki.id;
+  }
+  return null;
+}
 // 2721 2/3 b: arşive alınan emrin fasondaki parçası açık kalır; yalnız dönüşü yazılır (gidiş ve tamamlama açık emirde).
 export async function fasonBaglami(db: Db, emirId: number, isEmriId: number, donus = false) {
   const e = await kilitliUstEmir(db, emirId, isEmriId);
@@ -1440,7 +1449,7 @@ export async function fasonBaglami(db: Db, emirId: number, isEmriId: number, don
     firmadaHatali: gkk === undefined ? 0 : (await gkkHesabi(db, hepsi, gkk))?.firmadaHatali ?? 0,
   };
   const sonraki = hepsi.filter((i) => i.sira > isEmri.sira && i.tur === 'rota').sort((a, b) => a.sira - b.sira)[0];
-  return { e, isEmri, hepsi, durum, oncekiIsEmriId: onceki?.id ?? null, sonraki, yol: await emrinFasonYolu(db, e.kontrolModeli, hepsi, isEmri, sonraki) };
+  return { e, isEmri, hepsi, durum, oncekiIsEmriId: onceki?.id ?? await ustekiOncekiAdim(db, isEmriId), sonraki, yol: await emrinFasonYolu(db, e.kontrolModeli, hepsi, isEmri, sonraki) };
 }
 
 // 3708 tablosu 'eski' emirde rotadaki kontrol türünden; 4298 'rota' emirde kontrol türü okunmaz, dönüşün kalitesi fasonun dış kontrol ardılından.
@@ -1748,7 +1757,7 @@ export async function kismiFason(
 
 // Sevkiyat Tüm işler (960): depo çıkışı fason gidişini bu yoldan yazar; yetki çağıranın ucunda, kurallar elle gidişle aynı.
 // Olay sevk kalemini taşır: sevkiyat yeni kalem açmaz, var olan kaleme hareketi yazar.
-export const fasonGidisYaz = (db: Db, kisiId: number, g: { uretimEmriId: number; isEmriId: number; adet: number; sevkKalemiId: number }): Promise<{ hareketId: number }> =>
+export const fasonGidisYaz = (db: Db, kisiId: number, g: { uretimEmriId: number; isEmriId: number; adet: number; sevkKalemiId: number }): Promise<{ hareketId: number; tasinamayan: number | null }> =>
   fasonGidisiKaydet(db, kisiId, g.uretimEmriId, g.isEmriId, g.adet, g.sevkKalemiId);
 
 // 4298 (D4 f): doğrudan sevkin hedefi: 'rota' emirde bu fasonun TMI girişini alan sonraki fason (arada GKK yok), firması seçili; yoksa null.
@@ -1774,6 +1783,7 @@ async function fasonGidisiKaydet(
   db: Db, kisiId: number, emirId: number, isEmriId: number, adet: number, sevkKalemiId: number | null, dogrudanSevk?: FasonHareketiOlayi['dogrudanSevk'],
   elle?: { engelOnayi: boolean },
 ): Promise<{ hareketId: number; tasinamayan: number | null }> {
+  await s.ustleriPaylas(db, emirId);
   const { e, isEmri, hepsi, durum, oncekiIsEmriId } = await fasonBaglami(db, emirId, isEmriId);
   const kipler = elle === undefined ? null : await elleEngelKipleri(db);
   // 4668 D2: Üretim akışında (elle yol) önceki adım başlamadan gidiş de elle engeldir; ayar Uyarıyla geç'se sıra geçilmiş sayılır ve gidiş

@@ -22,8 +22,8 @@ const PAROLA = 'dogru-parola-1';
 const OPERATOR_ISLEMLERI: Islem[] = ['arkon.operator', 'sayfa.arkon', 'terminal.uret'];
 const sessizGunluk: Gunluk = { uyar: () => undefined, hata: () => undefined };
 // İlk satırdan sonraki her satır için izin verilen en çok sorgu (hem sayımda hem reddedilen başlatmada).
-// Kalan sorgular uretim-emirleri komutunun kendi okumaları ve Arkon yazımlarıdır.
-const SATIR_BASINA_SINIR = 28;
+// Kalan sorgular uretim-emirleri komutunun kendi okumaları, kolun üst emir kilidi (4756) ve Arkon yazımlarıdır.
+const SATIR_BASINA_SINIR = 29;
 
 interface Olcum {
   sorgu: number;
