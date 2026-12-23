@@ -838,7 +838,7 @@ const sonra = (basim: string | undefined, olay: string): boolean => basim !== un
 
 // EM-31 (2223-4 a): basılmayacak işareti olaydan sonra verildiyse kayıt düşer; olay işaretten sonraysa yeniden bekler.
 export function malKabulBekleyenleri(
-  kabuller: readonly { malKabulId: number; no: string; irsaliyeNo: string | null; zaman: string; partiIdler: readonly number[] }[],
+  kabuller: readonly { malKabulId: number; no: string; irsaliyeNo: string | null; zaman: string; partiIdler: readonly number[]; etiketSayisi: number }[],
   lotBasimlari: ReadonlyMap<number, string>,
   atlamalar: ReadonlyMap<number, string> = new Map(),
 ): Bekleyen[] {
@@ -848,7 +848,7 @@ export function malKabulBekleyenleri(
     const basilmamis = lotlar.filter((p) => !sonra(lotBasimlari.get(p), k.zaman)).length;
     if (basilmamis === 0) return [];
     const ayrinti = [`${String(basilmamis)}/${String(lotlar.length)} lot etiketi basılmadı`, k.irsaliyeNo === null ? null : `İrsaliye ${k.irsaliyeNo}`].filter(Boolean).join(' · ');
-    return [{ tur: 'mal-kabul' as const, id: k.malKabulId, baslik: k.no, ayrinti, zaman: k.zaman, etiketSayisi: basilmamis }];
+    return [{ tur: 'mal-kabul' as const, id: k.malKabulId, baslik: k.no, ayrinti, zaman: k.zaman, etiketSayisi: k.etiketSayisi }];
   });
 }
 

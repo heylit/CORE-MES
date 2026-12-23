@@ -426,12 +426,23 @@ async function basimaBasla(db: Db, kullanici: Kullanici, kayit: KayitSecimi | un
   // Mal kabul seçiminde kilit belgenindir (kimlik belge no'dur); lotları okunduktan sonra ayrıca kilitlenir (azOnceDenetle).
   if (kayit) await basimKilidi(db, kayit.tur === 'mal-kabul' ? kayit.tur : defterTuru(kayit.tur), kayit.idler);
 }
+// Kaydın etiketini değiştiren son olay (hatalı parçada karar, kalite durumunda durum değişimi); az önceki basımdan eskisi gerekmez.
+async function degisimAnlari(db: Db, tur: string, idler: readonly number[]): Promise<ReadonlyMap<number, string | null>> {
+  if (tur === 'hatali-parca') return new Map([...await kaynaktanOku(db, { tur, idler: [...idler] }, '')].map(([id, d]) => [id, d[0]?.esik ?? null]));
+  if (tur === 'kalite-durum') return new Map((await etiketKaliteDegisimleri(db, new Date(Date.now() - (AZ_ONCE_DAKIKA + 1) * 60_000).toISOString())).map((d) => [d.bakiyeId, d.degisim]));
+  return new Map();
+}
 // Soran istekte az önce basılmış kayıt varsa hiçbiri basılmaz; kişi "yine de bas" ya da "bunları atla" der.
 async function azOnceDenetle(db: Db, g: Pick<BasGovdesi, 'kayit' | 'azOnceSor'>, kayit: { tur: string; idler: number[] } | null, basliklar: readonly { id: number; baslik: string }[]): Promise<void> {
   if (kayit === null) return;
   if (g.kayit?.tur === 'mal-kabul') await basimKilidi(db, kayit.tur, kayit.idler);
   if (g.azOnceSor !== true) return;
-  const basilan = await azOnceBasilanlar(db, kayit.tur, kayit.idler, AZ_ONCE_DAKIKA);
+  let basilan = await azOnceBasilanlar(db, kayit.tur, kayit.idler, AZ_ONCE_DAKIKA);
+  if (basilan.length > 0) {
+    // Değişiklikten önceki basım başka etikettir: sorulup atlanırsa parçada eski karar kalır.
+    const degisim = await degisimAnlari(db, kayit.tur, basilan.map((b) => b.id));
+    basilan = basilan.filter((b) => { const an = degisim.get(b.id) ?? null; return an === null || Date.parse(b.zaman) >= Date.parse(an); });
+  }
   if (basilan.length === 0) return;
   const kisiler = await kisiAdlari(db, [...new Set(basilan.map((b) => b.kisiId))]);
   const adlar = new Map(basliklar.map((b) => [b.id, b.baslik]));
@@ -468,7 +479,7 @@ export async function bas(db: Db, kullanici: Kullanici, anahtar: string, g: BasG
   const baskiId = await baskiEkle(db, {
     yaziciId: yazici.id, sablonAnahtar: anahtar, adet: g.adet, kisiId: kullanici.id, sonuc: hata === null ? 'gonderildi' : 'hata', hata, kayit,
   });
-  return { baskiId, sonuc: hata === null ? 'gonderildi' : 'hata', ileti: hata, basilmayanlar: await basilmayanlar(db, g.kayit?.tur, hazir.eksikler ?? []) };
+  return { baskiId, sonuc: hata === null ? 'gonderildi' : 'hata', ileti: hata, etiketSayisi: (hazir.kayitlar?.length ?? 1) * g.adet, basilmayanlar: await basilmayanlar(db, g.kayit?.tur, hazir.eksikler ?? []) };
 }
 
 // İndirilen dosyanın yazıcıya gönderildiği bilinmez; defter kimin hangi etiketi indirdiğini tutar.
@@ -485,7 +496,7 @@ export async function indir(db: Db, kullanici: Kullanici, anahtar: string, g: Ba
   const baskiId = await baskiEkle(db, {
     yaziciId: yazici.id, sablonAnahtar: anahtar, adet: g.adet, kisiId: kullanici.id, sonuc: 'indirildi', hata: null, kayit,
   });
-  return { baskiId, dosyaAdi: hazir.dosyaAdi, komut: hazir.komut, basilmayanlar: await basilmayanlar(db, g.kayit?.tur, hazir.eksikler ?? []) };
+  return { baskiId, dosyaAdi: hazir.dosyaAdi, komut: hazir.komut, etiketSayisi: (hazir.kayitlar?.length ?? 1) * g.adet, basilmayanlar: await basilmayanlar(db, g.kayit?.tur, hazir.eksikler ?? []) };
 }
 
 // Kart 2904: tarayıcıdan vektörel yazdırma. Sunucu yazıcıya bağlanmaz; her etiketin yerleşimini (önizlemeyle aynı öğeler) verir, istemci

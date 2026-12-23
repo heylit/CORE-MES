@@ -276,12 +276,13 @@ export type AzOnceAyrintisi = z.infer<typeof azOnceAyrintisi>;
 export const basilmayanSemasi = z.object({ id: z.number().int(), baslik: z.string().nullable(), neden: z.string() });
 export type Basilmayan = z.infer<typeof basilmayanSemasi>;
 export type BasGovdesi = z.output<typeof basGovdesi>;
-export const basCevabi = z.object({ baskiId: z.number().int(), sonuc: z.enum(['gonderildi', 'hata']), ileti: z.string().nullable(), basilmayanlar: z.array(basilmayanSemasi).optional() });
+// etiketSayisi: yazıcıya giden kâğıt sayısı.
+export const basCevabi = z.object({ baskiId: z.number().int(), sonuc: z.enum(['gonderildi', 'hata']), ileti: z.string().nullable(), etiketSayisi: z.number().int().optional(), basilmayanlar: z.array(basilmayanSemasi).optional() });
 export type BasCevabi = z.infer<typeof basCevabi>;
 
 // Dosya yazıcısına (USB ya da Windows yazıcısı) komut dosyası iner; indirme de baskı defterine "indirildi" diye yazılır.
 export const indirGovdesi = basGovdesi;
-export const indirCevabi = z.object({ baskiId: z.number().int(), dosyaAdi: z.string(), komut: z.string(), basilmayanlar: z.array(basilmayanSemasi).optional() });
+export const indirCevabi = z.object({ baskiId: z.number().int(), dosyaAdi: z.string(), komut: z.string(), etiketSayisi: z.number().int().optional(), basilmayanlar: z.array(basilmayanSemasi).optional() });
 export type IndirCevabi = z.infer<typeof indirCevabi>;
 
 // Tarayıcıdan vektörel yazdırma (kart 2904): etiket gerçek mm ölçüsünde SVG sayfası olarak Windows sürücüsüyle basılır, yazıcı seçimi
@@ -372,7 +373,7 @@ export const bekleyenSemasi = z.object({
   ayrinti: z.string(),
   // Kaydın açıldığı ya da durumunun değiştiği an; liste bu zamana göre yeniden eskiye sıralanır.
   zaman: z.string(),
-  // Basılacak etiket sayısı (mal kabulde basılmamış lot sayısı, öteki türlerde 1).
+  // Kayıt basılınca çıkacak etiket sayısı (mal kabulde bütün lotların etiketi, refakat kartında kopyalar).
   etiketSayisi: z.number().int(),
 });
 export const bekleyenlerCevabi = z.object({ gun: z.number().int(), bekleyenler: z.array(bekleyenSemasi) });

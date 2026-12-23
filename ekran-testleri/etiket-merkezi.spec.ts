@@ -23,7 +23,7 @@ test('sayfa açılır: arama, yazıcı ve iki sekme görünür; okuma yazmaz, ya
   await expect(page.getByRole('searchbox', { name: 'Etiket bul' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Etiket kodunu okut' })).toBeVisible();
   await expect(page.getByRole('tab', { name: /^Basılacaklar/ })).toBeVisible();
-  await page.getByRole('tab', { name: 'Son basılanlar' }).click();
+  await page.getByRole('tab', { name: 'Basılanlar' }).click();
   await expect(page).toHaveURL(/\?liste=basilan$/);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);

@@ -72,4 +72,7 @@
 | EM-48 (4871): seçilip basılmayan kayıt cevapta numarası ve nedeniyle döner; iptal edilen teslimin etiketi basılmaz | `basim-guvenligi.test.ts` |
 | EM-49 (4871): tek arama kutusu önekli koddan yalnız gösterdiği kaydı, düz metinden bütün türleri bulur (en çok 8); kayıt yoksa nedenini yazar; bulmak basmaz | `bul.test.ts`, istemci `EtiketBas.test.tsx` |
 | EM-50 (4871): yerleşim seçilmez; türün ölçü başına tek tasarımı vardır, cihazın yazıcısı ölçü başınadır; eski tür başına seçimden geçişte teslim etiketinin yazıcısı kalır | `kurallar.test.ts` 4871, istemci `cihaz-yazicisi.test.ts` |
+| EM-51 (4871): mal kabulde Basılacaklar satırı ve basım cevabı lot değil çıkacak kâğıdı sayar (lotun dolu bakiye satırı başına bir, dolu satırı yoksa lota bir) | `etiket-merkezi.test.ts` EM-U41, istemci `EtiketBas.test.tsx` |
+| EM-52 (4871): hatalı parçada karardan, kalite durumu etiketinde durum değişiminden önceki basım "az önce basıldı" sayılmaz; sonraki sorulur | `etiket-merkezi.test.ts` EM-U21, EM-U23 |
+| EM-53 (4871): üretim etiketinin kodu malzeme kodunu değil emrin o malzemedeki üretim etiketlerini bulur; emri göremeyen bulamaz | `dar-basma.test.ts` 4652 D2 |
 | 4891 a: okuması olmayan operatör hatalı parça etiketini basar, indirir, yazdırır; listeden düşüremez, Etiket Merkezi okumaları kapalı kalır | `kurallar.test.ts` 4404 k6, `dar-basma.test.ts` 4891 a |

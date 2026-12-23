@@ -13,7 +13,7 @@ import { olcuYazicilari, tasarimAnahtari, turOlcusu, turunOlculeri } from './cih
 import { useCikmadi } from './cikmadi.tsx';
 import { BAS_ISLEMI } from './HizliBas.tsx';
 import { KAYIT_BASLIKLARI, kayitSablonTuru, kayitSecimiOku, secimSiniri } from './kayit-secimi.ts';
-import { basilanSatirlari, bekleyenSatiri, bulunanSatiri, etiketSayisi, kisaZaman, turlereAyir, type Satir, type Secili } from './satirlar.ts';
+import { basilanSatirlari, bekleyenSatiri, bulunanSatiri, cikacakEtiket, kisaZaman, turlereAyir, type Satir, type Secili } from './satirlar.ts';
 import { SeciliEtiket, varsayilanAdet, type BasIstegi } from './SeciliEtiket.tsx';
 import { TurSimgesi } from './tur-simgesi.tsx';
 import { YaziciPenceresi } from './YaziciPenceresi.tsx';
@@ -21,15 +21,16 @@ import './etiket-merkezi.css';
 
 // 900 px altında (telefon ve dik tablet) tek sütun; etiket satıra dokununca pencerede açılır.
 const DAR = '(max-width: 899px)';
-function useDar(): boolean {
-  const [dar, setDar] = useState(() => window.matchMedia?.(DAR).matches ?? false);
+const TELEFON = '(max-width: 480px)';
+function useEkran(sorgu: string): boolean {
+  const [dar, setDar] = useState(() => window.matchMedia?.(sorgu).matches ?? false);
   useEffect(() => {
-    const s = window.matchMedia?.(DAR);
+    const s = window.matchMedia?.(sorgu);
     if (!s) return undefined;
     const d = () => setDar(s.matches);
     s.addEventListener?.('change', d);
     return () => s.removeEventListener?.('change', d);
-  }, []);
+  }, [sorgu]);
   return dar;
 }
 const ARAMA_GECIKMESI_MS = 250;
@@ -43,11 +44,10 @@ interface Is { basim: Basim; secililer: Secili[]; sor: boolean; olcu: EtiketOlcu
 interface Sonuc { ton: 'tamam' | 'uyari' | 'hata'; metin: string; is: Is; baskiId?: number; basilmayanlar?: Basilmayan[]; belirsiz?: boolean }
 
 const kayitlar = (is: Is): number => is.basim.kayit?.idler.length ?? 0;
-function gittiMetni(is: Is, basilmayan: number): string {
-  const { yazici, adet, kayit } = is.basim;
+function gittiMetni(is: Is, n: number | null): string {
+  const { yazici } = is.basim;
   if (yazici.baglanti === 'tarayici') return 'Yazdırma penceresi açıldı; yazıcıyı orada seçin.';
   if (yazici.baglanti === 'dosya') return 'Komut dosyası indi. Yazıcının kendi aracıyla gönderin.';
-  const n = basilmayan > 0 ? null : etiketSayisi(is.secililer, adet, kayit?.koli?.sayi ?? null);
   return `${n === null ? 'Etiketler' : `${String(n)} etiket`} ${yazici.yaziciAd} yazıcısına gönderildi. Kâğıdı alırken kontrol edin.`;
 }
 function gitmediMetni(is: Is, neden: string): string {
@@ -66,7 +66,8 @@ function Sayfa() {
   const islemler = useOturum().data?.islemler ?? [];
   const okur = islemler.includes('etiket-merkezi.oku');
   const basabilir = islemler.includes(BAS_ISLEMI);
-  const dar = useDar();
+  const dar = useEkran(DAR);
+  const telefon = useEkran(TELEFON);
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [adres, setAdres] = useSearchParams();
@@ -128,7 +129,7 @@ function Sayfa() {
     setAyrinti(false);
     if (c.durum === 'belirsiz') { setSonuc({ ton: 'uyari', is, belirsiz: true, metin: 'Etiket çıktı mı bilinmiyor, yazıcıya bakın. Çıkmadıysa yeniden deneyin; çıktıysa ikinci etiket çıkmaz.' }); return; }
     if (c.durum === 'gitmedi') { setSonuc({ ton: 'hata', is, metin: gitmediMetni(is, c.neden) }); return; }
-    setSonuc({ ton: 'tamam', is, metin: gittiMetni(is, c.basilmayanlar.length), baskiId: c.baskiId, basilmayanlar: c.basilmayanlar });
+    setSonuc({ ton: 'tamam', is, metin: gittiMetni(is, c.etiketSayisi), baskiId: c.baskiId, basilmayanlar: c.basilmayanlar });
     if (dar || araniyor || sekme !== 'bekleyen' || !is.secililer.some((s) => s.bekleyen !== null)) return;
     const basilan = new Set(is.secililer.flatMap((s) => s.idler.map((id) => `${s.tur}-${String(id)}`)));
     const kalan = sirali.filter((s) => !basilan.has(s.anahtar));
@@ -187,7 +188,7 @@ function Sayfa() {
         {basabilir && (s.tur === 'sevk-koli'
           // Koli sayısı basmadan önce girilir.
           ? <Dugme simge="printer" aria-label={`${s.baslik} koli gir`} onClick={() => sec(s)}>Koli gir</Dugme>
-          : <Dugme simge="printer" tur={s.bekleyen ? 'birincil' : 'ikincil'} disabled={basiyor} aria-label={`${s.baslik} ${s.basildi ? 'yeniden bas' : 'bas'}`} onClick={() => satirdanBas([s])}>{s.basildi ? 'Yeniden bas' : 'Bas'}</Dugme>)}
+          : <Dugme simge="printer" tur={s.bekleyen ? 'birincil' : 'ikincil'} disabled={basiyor} aria-label={`${s.baslik} ${s.basildi ? 'yeniden bas' : 'bas'}`} onClick={() => satirdanBas([s])}>{s.basildi ? 'Yeniden bas' : cikacakEtiket([s]) > 1 ? `Bas (${String(cikacakEtiket([s]))})` : 'Bas'}</Dugme>)}
       </div>
     </li>
   );
@@ -198,7 +199,7 @@ function Sayfa() {
         <header className="tc-etk-grup-ust">
           <h3>{KAYIT_BASLIKLARI[tur]}</h3><span className="tc-etk-not">{g.length}</span>
           {basabilir && g.length > 1 && g.every((s) => s.bekleyen !== null) && (
-            <Dugme simge="printer" disabled={basiyor} aria-label={`${KAYIT_BASLIKLARI[tur]}: hepsini bas`} onClick={() => satirdanBas(toplu)}>{g.length > toplu.length ? `İlk ${String(toplu.length)} kaydı bas` : `Hepsini bas (${String(g.length)})`}</Dugme>
+            <Dugme simge="printer" disabled={basiyor} aria-label={`${KAYIT_BASLIKLARI[tur]}: hepsini bas`} onClick={() => satirdanBas(toplu)}>{g.length > toplu.length ? `İlk ${String(toplu.length)} kaydı bas` : `Hepsini bas (${String(cikacakEtiket(g))}${telefon ? '' : ' etiket'})`}</Dugme>
           )}
         </header>
         <ul className="tc-etk-kayitlar-listesi">{g.map(satir)}</ul>
@@ -247,7 +248,7 @@ function Sayfa() {
     const kaynak = sekme === 'bekleyen' ? bekleyen : defter;
     govde = (<>
       <Sekmeler etiket="Liste" secili={sekme} sec={(s) => { setElle(null); setAdres(s === 'basilan' ? { liste: s } : {}, { replace: true }); }}
-        sekmeler={[{ anahtar: 'bekleyen', baslik: 'Basılacaklar', sayi: bekleyenler.length }, { anahtar: 'basilan', baslik: 'Son basılanlar' }]} />
+        sekmeler={[{ anahtar: 'bekleyen', baslik: 'Basılacaklar', sayi: bekleyenler.length }, { anahtar: 'basilan', baslik: 'Basılanlar' }]} />
       {kaynak.isPending ? <DurumKutusu durum="yukleniyor" />
         : kaynak.isError ? <DurumKutusu durum="hata" hata={kaynak.error} yenile={() => { void kaynak.refetch(); }} />
         : sekme === 'bekleyen' ? (bekleyenler.length === 0 ? <DurumKutusu durum="bos" mesaj="Bekleyen etiket yok." /> : gruplar(bekleyenSatirlari))
@@ -265,7 +266,7 @@ function Sayfa() {
       <Kart baslik="Etiket bas" simge="printer">
         <div className="tc-etk-sol">
           <div className="tc-etk-ara">
-            <AramaKutusu etiket="Etiket bul" deger={ara} degistir={(d) => { setAra(d); setOkutuldu(false); }} yerTutucu={dar ? 'Ara' : 'Okutun ya da yazın: lot, emir, raf, malzeme, teslim'} />
+            <AramaKutusu etiket="Etiket bul" deger={ara} degistir={(d) => { setAra(d); setOkutuldu(false); }} yerTutucu={telefon ? 'Lot, emir, raf' : 'Okutun ya da yazın: lot, emir, raf, malzeme, teslim'} />
             <Dugme simge="scan" aria-label="Etiket kodunu okut" onClick={() => setKamera(true)}>Okut</Dugme>
           </div>
           {yaziciSatiri}

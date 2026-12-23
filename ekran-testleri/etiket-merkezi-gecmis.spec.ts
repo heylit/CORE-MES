@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
-// Kart 3598, 4871: Son basılanlar'da "Yeniden bas" ve "Çıkmadı". Satırları test kendisi üretir (Çıkmadı bir baskıda yalnız bir kez işaretlenir;
+// Kart 3598, 4871: Basılanlar'da "Yeniden bas" ve "Çıkmadı". Satırları test kendisi üretir (Çıkmadı bir baskıda yalnız bir kez işaretlenir;
 // genişlik projeleri paylaşılan veritabanında art arda koşar). Tarayıcıdan yazdırma ucu yazıcı istemez: sunucu yalnız defteri yazar.
 const konumlar = async (page: Page): Promise<{ id: number; kod: string }[]> => {
   const cevap = await page.request.get(`${ADRES}/api/stok/konumlar?sayfa=1&sayfaBoyu=1`);
@@ -14,7 +14,7 @@ async function yazdir(page: Page, govde: object): Promise<number> {
   return ((await c.json()) as { baskiId: number }).baskiId;
 }
 
-test('Son basılanlar: Çıkmadı işaretlenir; Yeniden bas tek dokunuşla aynı kaydı ve adedi basar; yatay taşma yok', async ({ page, ag, ac }) => {
+test('Basılanlar: Çıkmadı işaretlenir; Yeniden bas tek dokunuşla aynı kaydı ve adedi basar; yatay taşma yok', async ({ page, ag, ac }) => {
   const [konum] = await konumlar(page);
   test.skip(konum === undefined, 'örnek veride konum yok');
   const baskiId = await yazdir(page, { adet: 2, kayit: { tur: 'konum', idler: [konum!.id] } });

@@ -723,10 +723,10 @@ describe('EM-30 (2223-1 a): bekleyen etiketler', () => {
   });
 
   test('mal kabul: kabulden sonra basılmamış lot sayılır; önceki basım saymaz; hepsi basılınca liste dışı; yinelenen lot bir kez', () => {
-    const kabul = { malKabulId: 7, no: 'MK-000007', irsaliyeNo: null, zaman: '2026-11-07T10:00:00.000Z', partiIdler: [1, 2, 2, 3] };
+    const kabul = { malKabulId: 7, no: 'MK-000007', irsaliyeNo: null, zaman: '2026-11-07T10:00:00.000Z', partiIdler: [1, 2, 2, 3], etiketSayisi: 5 };
     const basim = new Map([[1, '2026-11-07T10:05:00.000Z'], [2, '2026-11-06T09:00:00.000Z']]);
     assert.deepEqual(malKabulBekleyenleri([kabul], basim), [
-      { tur: 'mal-kabul', id: 7, baslik: 'MK-000007', ayrinti: '2/3 lot etiketi basılmadı', zaman: kabul.zaman, etiketSayisi: 2 },
+      { tur: 'mal-kabul', id: 7, baslik: 'MK-000007', ayrinti: '2/3 lot etiketi basılmadı', zaman: kabul.zaman, etiketSayisi: 5 },
     ]);
     const hepsi = new Map([1, 2, 3].map((p) => [p, '2026-11-07T10:00:00.000Z']));
     assert.deepEqual(malKabulBekleyenleri([kabul], hepsi), [], 'aynı anda basım basılmış sayılır');
@@ -743,7 +743,7 @@ describe('EM-30 (2223-1 a): bekleyen etiketler', () => {
   });
 
   test('EM-31 (2223-4 a): basılmayacak işareti olaydan sonraysa kayıt düşer; olay işaretten sonraysa yeniden bekler', () => {
-    const kabul = { malKabulId: 7, no: 'MK-000007', irsaliyeNo: null, zaman: '2026-11-07T10:00:00.000Z', partiIdler: [1] };
+    const kabul = { malKabulId: 7, no: 'MK-000007', irsaliyeNo: null, zaman: '2026-11-07T10:00:00.000Z', partiIdler: [1], etiketSayisi: 1 };
     assert.deepEqual(malKabulBekleyenleri([kabul], new Map(), new Map([[7, '2026-11-07T10:01:00.000Z']])), []);
     assert.equal(malKabulBekleyenleri([kabul], new Map(), new Map([[7, '2026-11-07T09:59:00.000Z']])).length, 1, 'eski işaret yeni kabulü düşürmez');
     assert.equal(malKabulBekleyenleri([kabul], new Map(), new Map([[8, '2026-11-07T10:01:00.000Z']])).length, 1, 'başka kabulün işareti saymaz');

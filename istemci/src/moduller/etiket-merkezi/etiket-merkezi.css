@@ -54,7 +54,7 @@
 .tc-etk-saat { color: var(--muted); font-family: var(--font-mono); white-space: nowrap; }
 /* Numara ve bilgi parçası ortadan bölünmez; sığmazsa bütün olarak alt satıra iner. */
 .tc-etk-no, .tc-etk-parca { display: inline-block; max-inline-size: 100%; }
-.tc-etk-secili .tc-etk-onizleme { max-inline-size: min(24rem, 48vh); }
+.tc-etk-secili .tc-etk-onizleme { max-inline-size: min(24rem, 34vh); }
 .tc-etk-sayac { display: flex; align-items: end; gap: var(--b-2); }
 .tc-etk-sayac > :nth-child(2) { flex: 1; min-inline-size: 0; }
 .tc-etk-basilmayan { margin: 0; padding-inline-start: var(--b-4); }

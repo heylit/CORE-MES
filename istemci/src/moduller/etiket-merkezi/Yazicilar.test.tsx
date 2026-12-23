@@ -89,7 +89,7 @@ describe('bu cihaz', () => {
     const { postlar } = kur();
     await tikla('100x100 yazıcısını değiştir');
     await within(await pencere()).findByLabelText('Yazıcı');
-    fireEvent.click(screen.getByLabelText('Takılı rulo 100x100 değil'));
+    fireEvent.click(screen.getByLabelText('Rulonun ölçüsü farklı'));
     fireEvent.change(screen.getByLabelText('Etiket eni (mm)'), { target: { value: '200' } });
     fireEvent.change(screen.getByLabelText('Etiket boyu (mm)'), { target: { value: '98' } });
     expect((await kaydetDugmesi()).disabled).toBe(true);

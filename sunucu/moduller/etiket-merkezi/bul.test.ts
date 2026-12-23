@@ -56,6 +56,7 @@ describe('etiket-merkezi: bul', () => {
     assert.deepEqual(await kisa(`TSŞ${String(yoldaki)}`), [`teslim:${String(yoldaki)}`]);
     assert.deepEqual(await kisa(`CM1/TS:${String(yoldaki)}/ADT:4/BT:261223`), [`teslim:${String(yoldaki)}`]);
     assert.deepEqual(await kisa(`LOT:${malzemeKodu}-LT`), [`lot:${String(lot)}`]);
+    assert.deepEqual(await kisa(`LOT:${malzemeKodu}`), [], 'numaranın bir parçası başka lotu göstermez');
     assert.deepEqual(await kisa(`MLZ:${String(malzeme)}`), [`malzeme:${String(malzeme)}`]);
     assert.deepEqual((await ara('LOC:KABUL')).kayitlar.map((k) => k.baslik), ['KABUL']);
   });

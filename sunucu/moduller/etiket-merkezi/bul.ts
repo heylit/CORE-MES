@@ -57,11 +57,13 @@ async function okutulan(db: Db, kullanici: Kullanici, q: string): Promise<Bulma>
       if (x === undefined) return { adaylar: [] };
       return x.durum === 'iptal' ? { adaylar: [], neden: `${x.no} iptal edildi.` } : { adaylar: [{ tur: 'teslim', id: x.id, baslik: x.no, ayrinti: birlestir(x.malzemeKod, x.malzemeAd, x.emirNo) }] };
     }
-    case 'malzeme': return { adaylar: [...(await malzemeOzetleri(db, [Number(t.deger)])).values()].map(malzemeAdayi) };
+    case 'malzeme': {
+      const emirId = alan('UE');
+      if (emirId !== null) return uretimEtiketleri(db, kullanici, Number(t.deger), emirId);
+      return { adaylar: [...(await malzemeOzetleri(db, [Number(t.deger)])).values()].map(malzemeAdayi) };
+    }
     case 'uretim-emri': {
-      const no = t.bicim === 'kimlik' ? (await emirNolari(db, [Number(t.deger)])).get(Number(t.deger)) : t.deger;
-      const emirler = no === undefined ? [] : await gorulenEmirler(db, kullanici, no);
-      return { adaylar: await emrinkiler(db, t.bicim === 'kimlik' ? emirler.filter((e) => e === Number(t.deger)) : emirler) };
+      return { adaylar: await emrinkiler(db, t.bicim === 'kimlik' ? await gorulenEmir(db, kullanici, Number(t.deger)) : await gorulenEmirler(db, kullanici, t.deger)) };
     }
     case 'komut': case 'bilinmiyor': return { adaylar: [] };
   }
@@ -83,6 +85,18 @@ async function gorulenEmirler(db: Db, kullanici: Kullanici, q: string): Promise<
   const emirler: number[] = [];
   for (const k of emirKaynaklari) if (k.yetki.some((i) => kullanici.islemler.includes(i))) emirler.push(...(await k.ara(db, istek)).map((e) => Number(e.anahtar)));
   return emirler;
+}
+
+// Kimliği okutulan emir, kişi görebiliyorsa.
+async function gorulenEmir(db: Db, kullanici: Kullanici, id: number): Promise<number[]> {
+  const no = (await emirNolari(db, [id])).get(id);
+  return no === undefined ? [] : (await gorulenEmirler(db, kullanici, no)).filter((e) => e === id);
+}
+// Üretim etiketinin kodu malzemesini ve emrini taşır, kendi numarasını taşımaz: emrin o malzemedeki etiketleri listelenir, kişi seçer.
+async function uretimEtiketleri(db: Db, kullanici: Kullanici, malzemeId: number, emirId: number): Promise<Bulma> {
+  const emirler = await gorulenEmir(db, kullanici, emirId);
+  const l = emirler.length === 0 ? [] : await etiketAdaylari(db, { sade: '', desen: '', emirIdler: emirler, sinir: BUL_SINIRI });
+  return { adaylar: await adaylariAdlandir(db, l.filter((a) => a.tur === 'uretim-etiketi' && a.malzemeId === malzemeId)), neden: 'Üretim etiketinin üstündeki ET numarasını yazın.' };
 }
 
 // Tam tutan numara her zaman önce gelir; tür başına en çok BUL_SINIRI kayıt.

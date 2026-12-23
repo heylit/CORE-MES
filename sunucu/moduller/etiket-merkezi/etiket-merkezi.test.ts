@@ -9,7 +9,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { KAYIT_TURLERI, SABLON_TURLERI } from '#paylasilan/sozlesme/etiket-merkezi.ts';
-import type { BasCevabi, BaskilarCevabi, BekleyenlerCevabi, CiktiCevabi, EtiketlerCevabi, IndirCevabi, KayitCiktiCevabi, SablonListesiOgesi, SablonlarCevabi, YazdirCevabi, Yazici, YazicilarCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
+import type { BasCevabi, BaskilarCevabi, BekleyenlerCevabi, BulCevabi, CiktiCevabi, EtiketlerCevabi, IndirCevabi, KayitCiktiCevabi, SablonListesiOgesi, SablonlarCevabi, YazdirCevabi, Yazici, YazicilarCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { komutBaytlari } from '#paylasilan/etiket-sabitleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -690,6 +690,9 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     // 4602: varsayılan 100x100 kare de aynı ortak malzeme etiketidir: bakiye başına, aynı alanlar.
     const kare = (await al(yonetici, adres('malzeme-etiketi-100x100', 'mal-kabul', String(mkId)))).json() as KayitCiktiCevabi;
     assert.equal(kare.kayitlar.length, 2, 'kare de bakiye başına');
+    // Basılacaklar'daki sayı çıkacak kâğıttır: tek lot, iki bakiye satırı, iki etiket; basım cevabı da aynı sayıyı söyler.
+    const satir = ((await al(yonetici, '/etiket-merkezi/bekleyenler')).json() as BekleyenlerCevabi).bekleyenler.find((b) => b.tur === 'mal-kabul' && b.id === mkId);
+    assert.deepEqual([satir?.etiketSayisi, satir?.ayrinti.startsWith('1/1 lot')], [2, true]);
     assert.ok(metinler(kare).includes('SERBEST') && metinler(kare).includes('Gerekmez'), metinler(kare).join(' | '));
 
     const durum = async (id: number) => {
@@ -730,6 +733,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.ok(dosya);
     const c = await yaz(yonetici, '/etiket-merkezi/sablonlar/malzeme-etiketi-100x50/indir', { yaziciId: dosya.id, adet: 1, kayit: { tur: 'mal-kabul', idler: [mkId] } });
     assert.equal(c.statusCode, 200, c.body);
+    assert.equal((c.json() as IndirCevabi).etiketSayisi, 2);
     const kayitlar = await ortam!.vt.sorgu<{ kaynak_tur: string; kaynak_id: number }>(
       'SELECT kaynak_tur, kaynak_id FROM etiket_merkezi_baski_kaydi WHERE baski_id = $1', [(c.json() as IndirCevabi).baskiId],
     );
@@ -745,6 +749,8 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     const dolu = (await sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE parti_id = $1 AND miktar > 0', [lot.p]))!.n;
     const ik = (await al(yonetici, adres('malzeme-etiketi-100x50', 'mal-kabul', String(ikiliId)))).json() as KayitCiktiCevabi;
     assert.equal(ik.kayitlar.length, dolu, 'aynı lotun iki satırı etiketi çiftlemez');
+    const ikiliSatir = ((await al(yonetici, '/etiket-merkezi/bekleyenler')).json() as BekleyenlerCevabi).bekleyenler.find((b) => b.tur === 'mal-kabul' && b.id === ikiliId);
+    assert.equal(ikiliSatir?.etiketSayisi, dolu);
 
     // Eksiye düşmüş bakiye satırı etiket vermez (sıfır satır tutulmaz, kısıt): lot seçiminde düşer, bakiye seçiminde eksik kalır.
     await sahip.sorgu('UPDATE stok_bakiye SET miktar = -1 WHERE id = $1', [bekleyen]);
@@ -812,6 +818,8 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
 
     const dosya = ((await al(yonetici, '/etiket-merkezi/yazicilar')).json() as YazicilarCevabi).yazicilar.find((x) => x.ad === DOSYA.ad);
     assert.ok(dosya);
+    const okutulan = (await al(yonetici, `/etiket-merkezi/bul?q=${encodeURIComponent(`CM1/UE:${e.id}/KOL:${kalem}`)}`)).json() as BulCevabi;
+    assert.deepEqual(okutulan.kayitlar.map((k) => [k.tur, k.id]), [['sevk-koli', kalem]]);
     const c = await yaz(yonetici, '/etiket-merkezi/sablonlar/sevk-koli-100x75/indir', { yaziciId: dosya.id, adet: 1, kayit: { tur: 'sevk-koli', idler: [kalem], koli: { sayi: 3, ici: null } } });
     assert.equal(c.statusCode, 200, c.body);
     assert.match((c.json() as IndirCevabi).komut, /"3\/3"/);
@@ -890,7 +898,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     const basildi = await yaz(yonetici, '/etiket-merkezi/sablonlar/lot-100x50/indir', { yaziciId: dosya.id, adet: 1, kayit: { tur: 'lot', idler: [lotlar[0]] } });
     assert.equal(basildi.statusCode, 200, basildi.body);
     const yarim = (await bekleyen()).bekleyenler.find((b) => b.tur === 'mal-kabul' && b.id === mkId);
-    assert.equal(yarim?.etiketSayisi, 1, 'basılan lot düşer, kalan lot bekler');
+    assert.deepEqual([yarim?.ayrinti.startsWith('1/2 lot'), yarim?.etiketSayisi], [true, 2], 'basılan lot düşer, kalan lot bekler; Bas kabulün bütün lotlarını basar');
     assert.equal((await yaz(yonetici, '/etiket-merkezi/sablonlar/lot-100x50/indir', { yaziciId: dosya.id, adet: 1, kayit: { tur: 'mal-kabul', idler: [mkId] } })).statusCode, 200);
     assert.equal((await bekleyen()).bekleyenler.some((b) => b.tur === 'mal-kabul' && b.id === mkId), false, 'bütün lotlar basılınca kabul düşer');
 
@@ -907,6 +915,12 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     await ortam!.vt.tx((db) => partiKaliteDurumuYap(db, yoneticiId, { partiId: lotlar[1]!, hedef: 'serbest', aciklama: 'Deneme serbest' }));
     const serbest = (await bekleyen()).bekleyenler.find((b) => b.tur === 'kalite-durum' && b.ayrinti.startsWith('SERBEST'));
     assert.ok(serbest);
+    // 4871: durum değişmeden önce basılan etiket "az önce basıldı" diye sorulmaz; değişimden sonraki sorulur. Defter yalnız eklenir, eski baskı zamanıyla yazılır.
+    await ortam!.sahip.sorgu(
+      `WITH b AS (INSERT INTO etiket_merkezi_baski (yazici_id, sablon_anahtar, adet, kisi_id, sonuc, zaman) VALUES ($1, 'kalite-durum-100x50', 1, $2, 'indirildi', now() - interval '5 minutes') RETURNING id)
+       INSERT INTO etiket_merkezi_baski_kaydi (baski_id, kaynak_tur, kaynak_id) SELECT id, 'kalite-durum', $3 FROM b`, [dosya.id, yoneticiId, serbest.id]);
+    const sorarak = async () => (await yaz(yonetici, '/etiket-merkezi/sablonlar/kalite-durum-100x50/indir', { yaziciId: dosya.id, adet: 1, kayit: { tur: 'kalite-durum', idler: [serbest.id] }, azOnceSor: true })).statusCode;
+    assert.deepEqual([await sorarak(), await sorarak()], [200, 409]);
     assert.equal((await al(yetkisiz, '/etiket-merkezi/bekleyenler')).statusCode, 403);
   });
 
@@ -1089,6 +1103,14 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     // Karar basımdan sonra gelirse etiket yeniden bekler.
     await sahip.sorgu("UPDATE uretim_emirleri_hatali_kaydi SET karar = 'hurda', karar_kisi_id = $2, karar_zamani = now() + interval '1 second' WHERE id = $1", [bekliyor, yoneticiId]);
     assert.equal((await bekleyen()).find((b) => b.tur === 'hatali-parca' && b.id === bekliyor)?.ayrinti.startsWith('HURDA'), true);
+    // 4871: karardan önce basılan etiket "az önce basıldı" diye sorulmaz (atlanırsa parçada eski karar kalır); karardan sonraki sorulur.
+    const sorarak = async (id: number) => (await yaz(yonetici, '/etiket-merkezi/sablonlar/hatali-parca-100x50/indir', { yaziciId: dosya.id, adet: 1, kayit: { tur: 'hatali-parca', idler: [id] }, azOnceSor: true })).statusCode;
+    assert.equal(await sorarak(bekliyor), 200);
+    assert.deepEqual([await sorarak(red), await sorarak(red)], [200, 409]);
+    // Okutulan kodda etiketin kendi kaydı bulunur: hatalı parçada HP, refakat kartında RP.
+    const bulunan = async (q: string) => ((await al(yonetici, `/etiket-merkezi/bul?q=${encodeURIComponent(q)}`)).json() as BulCevabi).kayitlar.map((k) => [k.tur, k.id]);
+    assert.deepEqual(await bulunan(`CM1/UE:1/HP:${bekliyor}`), [['hatali-parca', bekliyor]]);
+    assert.deepEqual(await bulunan(`RP:${kart}`), [['refakat-partisi', kart]]);
   });
 
   test('EM-U22 (2223-4 a): basılmayacak işareti satırı kişiyle deftere yazar ve listeden düşürür; bas ister; tür ve kimlik denetlenir', async () => {

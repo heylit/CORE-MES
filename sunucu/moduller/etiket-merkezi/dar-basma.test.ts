@@ -158,6 +158,12 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
 
   test('4652 D2: basılmamış üretim etiketi Basılacaklar\'da bir kez; basılınca düşer, hatalı baskıda kalır, çıkmadı deyince döner, basılmayacak işareti düşürür', async () => {
     const [a, b] = [await uretimEtiketiAc('ET-900002'), await uretimEtiketiAc('ET-900003')];
+    // Üretim etiketinin kodu kendi numarasını taşımaz: malzeme kodu etiketi değil, emrin üretim etiketleri listelenir; emri göremeyene hiçbiri.
+    const e = (await o().vt.tek<{ emir: number; m: number }>('SELECT uretim_emri_id AS emir, malzeme_id AS m FROM stok_uretim_etiketi WHERE id = $1', [a]))!;
+    const okut = async (islemler: string[], m = e.m) => (await o().vt.tx((db) => bul(db, { id: 1, ad: 'Örnek', islemler } as unknown as Kullanici, `CM1/MLZ:${String(m)}/UE:${String(e.emir)}/ADT:5/OP:20`)));
+    const gorulen = (await okut(['etiket-merkezi.oku', 'sayfa.uretim-emirleri'])).kayitlar;
+    assert.ok(gorulen.every((k) => k.tur === 'uretim-etiketi') && [a, b].every((id) => gorulen.some((k) => k.id === id)), JSON.stringify(gorulen));
+    assert.deepEqual(await okut(['etiket-merkezi.oku']), { kayitlar: [], neden: 'Üretim etiketinin üstündeki ET numarasını yazın.' });
     const bekleyen = async () => {
       const c = await app.inject({ method: 'GET', url: '/api/etiket-merkezi/bekleyenler', headers: { cookie: cerez.get('okur') ?? '' } });
       assert.equal(c.statusCode, 200, c.body);
