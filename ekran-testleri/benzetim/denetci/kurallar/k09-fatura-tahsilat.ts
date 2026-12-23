@@ -2,10 +2,13 @@ import { kural } from '../kural.ts';
 
 interface BelgeSatiri extends Record<string, unknown> { yer: string; durum: string; dogru: string; toplam: string; kapanan: string; iade: string }
 interface SevkSatiri extends Record<string, unknown> { yer: string; sevk: string; fatura: string }
+interface CiftSatiri extends Record<string, unknown> { yer: string; belgeler: string; toplam: string }
+interface AtlananSatiri extends Record<string, unknown> { neden: string; adet: number }
 interface OdemeSatiri extends Record<string, unknown> { yer: string; tutar: string; dagilan: string }
 
 // Fatura tutarı KDV hariçtir; KDV yalnız toplama bir kez girer. Sevke bağlı fatura, sevk edilen adet x sipariş fiyatıdır: tutara KDV'li
-// sayı yazılırsa KDV iki kez biner ve iki sayı ayrılır. Bağsız fatura (hizmet, gider) sevkle karşılaştırılmaz.
+// sayı yazılırsa KDV iki kez biner ve iki sayı ayrılır. Bir sevkin iptal edilmemiş tek satış faturası olur;
+// ikincisi tek başına doğru görünse de aynı parçayı iki kez satar. Bağsız fatura (hizmet, gider) sevkle karşılaştırılmaz, sayısı nota yazılır.
 export default kural({
   no: 'K9', ad: 'Fatura = sevk x fiyat, KDV bir kez; tahsilat faturayı aşmaz', an: 'durulunca', dayanak: 'FNS-67, FNS-68, 4832',
   async kos(vt) {
@@ -27,6 +30,16 @@ export default kural({
       FROM finans_belge f JOIN siparisler_siparis p ON p.id = f.siparis_id AND rtrim(p.para_birimi) = rtrim(f.para_birimi)
         JOIN kalem k ON k.siparis_id = f.siparis_id AND (k.id = f.sevk_kalemi_id OR k.is_id = f.sevkiyat_isi_id)
       WHERE f.tur = 'fatura' AND f.yon = 'gelir' AND f.durum <> 'iptal' GROUP BY f.id, f.belge_no, f.tutar ORDER BY f.id`);
+    const ciftler = await vt.sorgu<CiftSatiri>(`
+      SELECT 'sevk ' || COALESCE('#' || x.is_id, 'kalemi #' || x.kalem_id) AS yer, string_agg(x.no, ', ' ORDER BY x.id) AS belgeler, sum(x.tutar)::text AS toplam
+      FROM (SELECT DISTINCT f.id, COALESCE(f.belge_no, '#' || f.id) AS no, f.tutar, b.is_id, CASE WHEN b.is_id IS NULL THEN b.id END AS kalem_id
+        FROM finans_belge f JOIN sevkiyat_bekleyen b ON b.id = f.sevk_kalemi_id OR b.is_id = f.sevkiyat_isi_id
+        WHERE f.tur = 'fatura' AND f.yon = 'gelir' AND f.durum <> 'iptal' AND b.kaldirildi IS NULL) x
+      GROUP BY x.is_id, x.kalem_id HAVING count(*) > 1 ORDER BY 1`);
+    const atlananlar = await vt.sorgu<AtlananSatiri>(`
+      SELECT CASE WHEN f.sevkiyat_isi_id IS NULL AND f.sevk_kalemi_id IS NULL THEN 'sevke bağsız' ELSE 'para birimi siparişten farklı' END AS neden, count(*)::int AS adet
+      FROM finans_belge f JOIN siparisler_siparis p ON p.id = f.siparis_id
+      WHERE f.tur = 'fatura' AND f.yon = 'gelir' AND f.durum <> 'iptal' AND ((f.sevkiyat_isi_id IS NULL AND f.sevk_kalemi_id IS NULL) OR rtrim(p.para_birimi) <> rtrim(f.para_birimi)) GROUP BY 1 ORDER BY 1`);
     const odemeler = await vt.sorgu<OdemeSatiri>(`
       SELECT 'ödeme #' || o.id AS yer, o.tutar::text AS tutar, sum(d.odeme_tutari)::text AS dagilan FROM finans_odeme o JOIN finans_odeme_dagilimi d ON d.odeme_id = o.id AND d.iptal_zamani IS NULL
       WHERE o.iptal_zamani IS NULL GROUP BY o.id, o.tutar ORDER BY o.id`);
@@ -36,12 +49,13 @@ export default kural({
       bulgular: [
         ...belgeler.filter((b) => n(b.toplam) !== n(b.dogru)).map((b) => ({ yer: b.yer, beklenen: `toplam ${b.dogru}`, gelen: b.toplam })),
         ...sevkler.filter((s) => n(s.sevk) !== n(s.fatura)).map((s) => ({ yer: s.yer, beklenen: `sevk x fiyat ${s.sevk}`, gelen: `KDV hariç ${s.fatura}` })),
+        ...ciftler.map((c) => ({ yer: c.yer, beklenen: 'tek fatura', gelen: `${c.belgeler}; KDV hariç ${c.toplam}` })),
         ...belgeler.filter((b) => n(b.kapanan) > n(b.toplam)).map((b) => ({ yer: b.yer, beklenen: `en çok ${b.toplam}`, gelen: `kapanan ${b.kapanan}` })),
         ...belgeler.filter((b) => n(b.iade) > n(b.toplam)).map((b) => ({ yer: b.yer, beklenen: `iade en çok ${b.toplam}`, gelen: b.iade })),
         ...belgeler.filter((b) => (b.durum === 'kapandi') !== (n(b.kapanan) >= n(b.toplam))).map((b) => ({ yer: b.yer, beklenen: n(b.kapanan) >= n(b.toplam) ? 'kapandi' : 'acik', gelen: `${b.durum}, kapanan ${b.kapanan} / ${b.toplam}` })),
         ...odemeler.filter((o) => n(o.dagilan) > n(o.tutar)).map((o) => ({ yer: o.yer, beklenen: `en çok ${o.tutar}`, gelen: `dağıtılan ${o.dagilan}` })),
       ],
-      notlar: [`${String(sevkler.length)} fatura sevkle karşılaştırıldı`],
+      notlar: [`${String(sevkler.length)} fatura sevkle karşılaştırıldı`, ...atlananlar.map((a) => `${String(a.adet)} sipariş faturası karşılaştırılmadı: ${a.neden}`)],
     };
   },
 });

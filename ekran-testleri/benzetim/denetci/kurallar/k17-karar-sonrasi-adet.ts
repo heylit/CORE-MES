@@ -4,6 +4,7 @@ import type { Bulgu } from '../kural.ts';
 
 interface Adetler { saglam: number; hurda: number; red: number }
 interface AdetSatiri extends Record<string, unknown>, Adetler { id: number; kod: string }
+interface MakineSatiri extends AdetSatiri { belirsiz: boolean }
 interface Pencere extends Record<string, unknown> { bas: string | null; bit: string | null; bas_ms: string | null; bit_ms: string | null }
 
 const GUN = 'Europe/Istanbul';
@@ -42,14 +43,15 @@ export default kural({
     const istasyonlar = await vt.sorgu<AdetSatiri>(`
       WITH ${ISLENEN} SELECT t.id, t.kod, ${ADETLER} FROM islenen n JOIN istasyon t ON t.id = n.istasyon_id WHERE ${ZAMAN} GROUP BY t.id, t.kod ORDER BY t.kod`, aralik);
     // Aynı işi iki makine yaptıysa pay sunucunun bölüştürmesidir; kayıttan tek anlamı olmayan o makineler karşılaştırılmaz.
-    const makineler = await vt.sorgu<AdetSatiri>(`
+    const makineler = await vt.sorgu<MakineSatiri>(`
       WITH ${ISLENEN},
       kullanim AS (SELECT is_emri_id, min(makine_id) AS makine_id, min(baslama) AS ilk FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id IS NOT NULL AND makine_id IS NOT NULL
         GROUP BY is_emri_id HAVING count(DISTINCT makine_id) = 1),
-      acik AS (SELECT DISTINCT k.makine_id FROM uretim_emirleri_makine_kullanimi k
-        WHERE k.makine_id IS NOT NULL AND NOT EXISTS (SELECT FROM uretim_emirleri_makine_kullanimi x WHERE x.makine_id = k.makine_id AND (x.is_emri_id IS NULL OR x.is_emri_id NOT IN (SELECT is_emri_id FROM kullanim)))),
       yazilan AS (SELECT COALESCE(i.makine_id, k.makine_id) AS makine_id, i.zaman, i.tur, i.adet FROM islenen i LEFT JOIN kullanim k ON k.is_emri_id = i.is_emri_id AND i.zaman >= k.ilk)
-      SELECT m.id, m.kod, ${ADETLER} FROM acik a JOIN makine m ON m.id = a.makine_id JOIN yazilan n ON n.makine_id = a.makine_id WHERE ${ZAMAN} GROUP BY m.id, m.kod ORDER BY m.kod`, aralik);
+      SELECT m.id, m.kod, EXISTS (SELECT FROM uretim_emirleri_makine_kullanimi x WHERE x.makine_id = m.id AND (x.is_emri_id IS NULL OR x.is_emri_id NOT IN (SELECT is_emri_id FROM kullanim))) AS belirsiz, ${ADETLER}
+      FROM makine m LEFT JOIN yazilan n ON n.makine_id = m.id AND ${ZAMAN} GROUP BY m.id, m.kod ORDER BY m.kod`, aralik);
+    const acik = makineler.filter((m) => !m.belirsiz);
+    const isleyen = acik.filter((m) => m.saglam !== 0 || m.hurda !== 0 || m.red !== 0);
 
     const bulgular: Bulgu[] = [];
     const karsilastir = (yer: string, hesap: Partial<Adetler>, cevap: Partial<Adetler>): void => {
@@ -59,9 +61,12 @@ export default kural({
     };
     const oee = await sunucu(`/api/oee?baslangic=${p.bas}&bitis=${p.bit}`);
     const oeeMakinesi = new Map(dizi(oee, 'makineler').map((m) => [m['id'], m]));
-    for (const m of makineler) {
+    for (const m of acik) {
       const c = oeeMakinesi.get(m.id);
-      if (c === undefined) { bulgular.push({ yer: `OEE ${m.kod}`, beklenen: 'listede', gelen: 'yok' }); continue; }
+      if (c === undefined) {
+        if (isleyen.includes(m)) bulgular.push({ yer: `OEE ${m.kod}`, beklenen: 'listede', gelen: 'yok' });
+        continue;
+      }
       const topla = (alan: keyof Adetler): number => sayi(c, alan) + sayi(c['vardiyaDisi'], alan);
       karsilastir(`OEE ${m.kod}`, { saglam: m.saglam, hurda: m.hurda, red: m.red }, { saglam: topla('saglam'), hurda: topla('hurda'), red: topla('red') });
     }
@@ -72,6 +77,8 @@ export default kural({
       if (c === undefined) { bulgular.push({ yer: `rapor ${i.kod}`, beklenen: 'listede', gelen: 'yok' }); continue; }
       karsilastir(`rapor ${i.kod}`, { saglam: i.saglam, hurda: i.hurda + i.red }, { saglam: sayi(c, 'saglam'), hurda: sayi(c, 'hurda') });
     }
-    return { denetlenen: makineler.length + istasyonlar.length, birim: 'makine ve istasyon', bulgular, notlar: [`${String(makineler.length)} makine, ${String(istasyonlar.length)} istasyon`] };
+    const sayimli = new Set<unknown>(istasyonlar.map((i) => i.kod));
+    for (const [kod, c] of rapor) if (!sayimli.has(kod)) karsilastir(`rapor ${String(kod)}`, { saglam: 0, hurda: 0 }, { saglam: sayi(c, 'saglam'), hurda: sayi(c, 'hurda') });
+    return { denetlenen: isleyen.length + istasyonlar.length, birim: 'makine ve istasyon', bulgular, notlar: [`${String(isleyen.length)} makine, ${String(istasyonlar.length)} istasyon`] };
   },
 });

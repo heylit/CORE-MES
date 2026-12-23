@@ -482,6 +482,11 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K9: [b('belge FTR-1', 'sevk x fiyat 960.30', 'KDV hariç 1152.36')] },
   },
   {
+    ad: 'K9: aynı sevkin ikinci faturası kesildi; ikisi de tek başına doğru (T17)',
+    boz(v) { ekle(v, 'finans_belge', { id: 4, belge_no: 'FTR-9', yon: 'gelir', tur: 'fatura', durum: 'acik', siparis_id: 1, sevkiyat_isi_id: 1, para_birimi: 'TRY', tutar: 960.3, kdv_orani: 20, toplam: 1152.36 }); },
+    yanan: { K9: [b('sevk #1', 'tek fatura', 'FTR-1, FTR-9; KDV hariç 1920.60')] },
+  },
+  {
     ad: 'K9: toplam KDV\'siz yazıldı (T17)',
     boz(v) { yaz(v, 'finans_belge', 1, { toplam: 960.3 }); },
     yanan: { K9: [b('belge FTR-1', 'toplam 1152.36', '960.30')] },
@@ -753,6 +758,25 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K18: [b('mal kabul MK-3, sipariş satırı 2', 'teslim günü 2026-01-05', '2026-01-09'), b('sipariş SAS-1', 'vade 2026-02-04, 2026-02-08', '2026-02-08')] },
   },
   {
+    ad: 'K18: düzeltme ödeme planını sildi, yenisi kurulmadı (4853, T21)',
+    boz(v) { v['finans_siparis_odemesi']?.splice(0); },
+    yanan: { K18: [b('sipariş SAS-1', 'ödeme planı', 'yok')] },
+  },
+  {
+    ad: 'K18: kayıtlı olmayan tedarikçinin siparişi plansız kalır (T21)',
+    boz(v) {
+      const siparis = { talep_id: '00000000-0000-4000-8000-000000000011', teklif_id: '00000000-0000-4000-8000-000000000012' };
+      const kalem_id = '00000000-0000-4000-8000-000000000013';
+      ekle(v, 'satin_alma_talep', { id: siparis.talep_id, durum: 'teslim_alindi' });
+      ekle(v, 'satin_alma_teklif', { talep_id: siparis.talep_id, id: siparis.teklif_id, iskonto_yuzdesi: 0, nakliye: 0, diger_masraf: 0, nakliye_dahil: true, vade_gun: 30, firma_id: null });
+      ekle(v, 'satin_alma_teklif_satiri', { ...siparis, kalem_id, birim_fiyat: 10 });
+      ekle(v, 'satin_alma_siparis', { id: 2, ...siparis, siparis_no: 'SAS-2', kdv_orani: 20, vade_baslangici: 'teslim' });
+      ekle(v, 'satin_alma_siparis_satiri', { id: 3, miktar: 4, birim: 'adet', ...siparis, kalem_id });
+      ekle(v, 'satin_alma_teslim', { id: 3, siparis_satiri_id: 3, mal_kabul_satiri_id: null, miktar: 4, stok_miktar: null, zaman: '2026-01-05T08:00:00Z' });
+    },
+    yanan: {},
+  },
+  {
     ad: 'K18: miktar düzeldi, planın tutarı eski kaldı (T21)',
     boz(v) { yaz(v, 'finans_siparis_odemesi', 1, { tutar: 1470 }); },
     yanan: { K18: [b('sipariş SAS-1', 'tutar 1476.00', '1470.00')] },
@@ -795,7 +819,22 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     ad: 'K12: sevk edilen adet yerine paket sayısı yazıldı (4726)',
     boz: () => undefined,
     cevap(c) { cevapYaz(c, '/api/akis/siparis-asamalari', 'asamalar', 0, { kalemler: [{ satirId: 1, sevkEdilen: 3 }, { satirId: 2, sevkEdilen: null }] }); },
-    yanan: { K12: [b('sipariş SIP-1 satır 1 sevk edilen', 'kayıtta 9', 'sunucuda 3')] },
+    yanan: { K12: [b('sipariş SIP-1 satır 1 sevk edilen', 'kayıtta 9', 'sunucuda 3'), b('sipariş SIP-1 satır 2 sevk edilen', 'kayıtta 6', 'sunucuda null')] },
+  },
+  {
+    ad: 'K12: 9 parça sevk edilmiş, sunucu sevk sayısını söylemiyor (4726)',
+    boz: () => undefined,
+    cevap(c) { cevapYaz(c, '/api/akis/siparis-asamalari', 'asamalar', 0, { kalemler: [{ satirId: 1, sevkEdilen: null }, { satirId: 2, sevkEdilen: 6 }] }); },
+    yanan: { K12: [b('sipariş SIP-1 satır 1 sevk edilen', 'kayıtta 9', 'sunucuda null')] },
+  },
+  {
+    ad: 'K12: sunucu kaydı olmayan belgeyi ve hareketi olmayan kartın stoğunu söylüyor (T19)',
+    boz: () => undefined,
+    cevap(c) {
+      c['/api/finans/belgeler']?.['satirlar']?.push({ id: 77, kapanan: '0.00', kalan: '5.00' });
+      c['/api/stok/malzemeler']?.['satirlar']?.push({ malzemeId: 77, toplam: '4.000' });
+    },
+    yanan: { K12: [b('stok kart 77', 'kayıtta hareket yok', 'sunucuda 4.000'), b('belge #77', 'kayıtta yok', 'sunucuda var')] },
   },
   {
     ad: 'K12: firmanın kendi aldığı 3 adedin sevkiyat işi yoktur, sevk sayılır (Z13)',
@@ -826,6 +865,15 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       cevapYaz(c, '/api/stok/malzemeler', 'satirlar', 0, { toplam: '35.000' });
     },
     yanan: {},
+  },
+  {
+    ad: 'K17: kalite adımının sayımı, parça işlemeyen istasyona ve makineye yazıldı (4830)',
+    boz(v) { ekle(v, 'makine', { id: 3, kod: 'BNZ-MAK-3' }); },
+    cevap(c) {
+      c['/api/oee']?.['makineler']?.push({ id: 3, saglam: 2, hurda: 0, red: 0, vardiyaDisi: { saglam: 0, hurda: 0, red: 0 } });
+      c['/api/oee/rapor']?.['istasyonlar']?.push({ kod: 'IST-KALITE', saglam: 2, hurda: 1, red: 0 });
+    },
+    yanan: { K17: [b('OEE BNZ-MAK-3', 'sağlam 0', '2'), b('rapor IST-KALITE', 'sağlam 0', '2'), b('rapor IST-KALITE', 'hurda 0', '1')] },
   },
   {
     ad: 'K17: vardiya dışındaki 5 parça hiçbir yerde yok; makine listeden düştü',
