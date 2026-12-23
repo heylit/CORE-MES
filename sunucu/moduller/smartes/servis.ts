@@ -939,7 +939,7 @@ async function numaraDuzeltmeleri(vt: Veritabani, o: TurOrtami, istemci: Smartes
 
 // 4619: SmartES'ten alınan adımda geçmiş sayım okumasının durumu; bitmişse aynadaki üretilen ile CORE'a yazılan sağlam farkı. Fark uydurulup
 // yazılmaz (açılıştan önce başlamış süren kaydın payı ayrılamaz): yalnız görünür. Tabanı yazılmamış adımda okuma yoktur.
-function gecmisSayimNedeni(g: s.GecmisSayimDurumu | undefined, sayilan: number, emirDurumu: string): string | null {
+export function gecmisSayimNedeni(g: s.GecmisSayimDurumu | undefined, sayilan: number, emirDurumu: string): string | null {
   if (g === undefined || !g.tabanli) return null;
   if (g.bitti === null) {
     if (emirDurumu !== 'planli' && emirDurumu !== 'basladi') return 'Geçmiş sayım tamamlanmadı: emir okuma bitmeden kapandı';

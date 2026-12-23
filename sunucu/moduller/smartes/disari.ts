@@ -11,6 +11,9 @@ export { uretimAkisiHareketleri, type SmartesAkisSatiri } from './uretim-akisi/s
 // 4277 D4: yazılamayan doğrudan sayım ve fire; neden türü kayıttaki iletiden (ham ileti akışa çıkmaz).
 export { uretimAkisiSayimlari, type SmartesSayimAkisSatiri } from './uretim-akisi/sorgular.ts';
 export { sayimYazilamamaNedeni } from './servis.ts';
+// 4770: adımın CORE'a yazılmamış SmartES sayımları (yazılamayan, bekleyen, okunmakta olan geçmiş); Üretim girişi tablosu okur.
+export { takiliSayimlar } from './takili-sayim.ts';
+export type { TakiliSayim } from './takili-sayim-kurallar.ts';
 // 4676: eşlenmemiş SmartES kullanıcısının ayardaki kişiyle yazılan kayıtları (Üretim akışının notu); yedek kişi ayarının denetimi.
 export { yedekliHareketler, yedekliSayimlar, type YedekliHareket } from './uretim-akisi/sorgular.ts';
 export { eslenmemisKisiDenetle } from './servis.ts';

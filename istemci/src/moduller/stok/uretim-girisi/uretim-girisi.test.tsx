@@ -16,7 +16,7 @@ const emir = (x: Partial<UretimGirisiEmri> & { emirId: number }): UretimGirisiEm
 });
 const SORUNLU = emir({
   emirId: 1, sorunSayisi: 1, biten: 50, operasyonlar: [
-    op({ opNo: 10, saglam: 10, hurda: 1, ayrilan: 2, kalan: 87, sorun: { tur: 'eksik-girilmis', metin: 'OP 20 için buradan 50 sağlam çıkmış olmalı, burada 10 sağlam; 40 adet eksik', bilgi: false } }),
+    op({ opNo: 10, saglam: 10, hurda: 1, ayrilan: 2, kalan: 87, sorun: { tur: 'eksik-girilmis', metin: 'OP 20 için buradan 50 sağlam çıkmış olmalı, burada 10 sağlam; 40 adet eksik', ayrinti: null, bilgi: false } }),
     op({ opNo: 20, fason: true, yer: 'ORN Fasoncu', makine: null, gelen: 10, giden: 50, saglam: 30, hurda: 0, kalan: -40 }),
     op({ opNo: 30, gelen: null, kalan: null, denetlenmedi: 'öncekini beklemeyen operasyon', smartes: true }),
   ],
@@ -78,7 +78,7 @@ describe('4770 Üretim girişi ekranı', () => {
     acEkran(<UretimGirisi ara="" />);
     expect(await screen.findByText('Eksik ya da çelişkili üretim yok; 3 operasyon denetlenemedi.')).toBeTruthy();
     cleanup();
-    const bilgi = emir({ emirId: 2, operasyonlar: [op({ opNo: 10, durum: 'tamam', saglam: 80, kalan: 20, sorun: { tur: 'eksik-bitmis', metin: 'Hedefinden 20 adet eksik bitirilmiş', bilgi: true } })] });
+    const bilgi = emir({ emirId: 2, operasyonlar: [op({ opNo: 10, durum: 'tamam', saglam: 80, kalan: 20, sorun: { tur: 'eksik-bitmis', metin: 'Hedefinden 20 adet eksik bitirilmiş', ayrinti: null, bilgi: true } })] });
     sunucuKur(OKUYUCU, { [UC]: () => json(200, cevap([bilgi, emir({ emirId: 3 })])) });
     acEkran(<UretimGirisi ara="" />);
     expect(hucre(await satir('ORN-UE-2'), 'durum')).toBe('Sorun yok');
@@ -94,6 +94,29 @@ describe('4770 Üretim girişi ekranı', () => {
     bozuk = false;
     fireEvent.click(dene);
     expect(await satir('ORN-UE-1')).toBeTruthy();
+  });
+
+  it('T50, T58: SmartES sorunu yetkiliye bağlantıdır ve kayıt penceresini açmaz; yetkisizde düz yazı; nedenin tamamı ipucunda', async () => {
+    const sorun = (tur: 'smartes-yazilamadi' | 'smartes-bekliyor' | 'smartes-gecmis') => ({ tur, metin: '30 adet · ORN neden', ayrinti: '30 adet · ORN neden. ORN yapılacak.', bilgi: false });
+    const satirlar = [emir({ emirId: 5, sorunSayisi: 3, operasyonlar: [op({ opNo: 10, sorun: sorun('smartes-yazilamadi') }), op({ opNo: 20, sorun: sorun('smartes-bekliyor') }), op({ opNo: 30, sorun: sorun('smartes-gecmis') })] })];
+    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.smartes'] }, { [UC]: () => json(200, cevap(satirlar)) });
+    acEkran(<UretimGirisi ara="" />);
+    const b = await screen.findByRole('link', { name: 'SmartES’ten yazılamadı.' });
+    expect(b.getAttribute('href')).toBe('/smartes/onay-bekleyenler?emir=5');
+    expect(b.parentElement!.getAttribute('title')).toBe('30 adet · ORN neden. ORN yapılacak.');
+    expect(screen.getAllByRole('link').map((x) => x.getAttribute('href'))).toEqual(['/smartes/onay-bekleyenler?emir=5', '/smartes/onay-bekleyenler']);
+    fireEvent.keyDown(b, { key: 'Enter' });
+    fireEvent.click(b);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    cleanup();
+    sunucuKur(OKUYUCU, { [UC]: () => json(200, cevap(satirlar)) });
+    acEkran(<UretimGirisi ara="" />);
+    expect(hucre(await satir('OP 10 ORN adım 10'), 'sorun')).toBe('SmartES’ten yazılamadı. 30 adet · ORN neden');
+    expect(screen.queryAllByRole('link')).toEqual([]);
+    cleanup();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)' || q === '(max-width: 1023px)', addEventListener: () => undefined, removeEventListener: () => undefined }));
+    acEkran(<UretimGirisi ara="" />);
+    expect(hucre(await satir('OP 10 ORN adım 10'), 'sorun'), 'telefonda nedenin tamamı').toBe('SmartES’ten yazılamadı. 30 adet · ORN neden. ORN yapılacak.');
   });
 
   it('operasyona basınca yalnız onun kayıtları açılır; kayıt yoksa söyler', async () => {
