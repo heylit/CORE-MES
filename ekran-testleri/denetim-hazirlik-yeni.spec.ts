@@ -16,7 +16,7 @@ test.describe('Y0 iskelet', () => {
     await ac('/denetim-hazirlik/yeni/bugun');
     const bolumler = page.getByRole('tablist', { name: 'Bölümler' });
     await expect(bolumler).toBeVisible();
-    for (const ad of ['Denetimler', 'KYS', 'İç denetim', 'Kalibrasyon', 'Takvim', 'Performans', 'Ayarlar', 'Bugün', 'Eksikler']) {
+    for (const ad of ['Denetimler', 'KYS', 'İç denetim', 'Soru listeleri', 'Kalibrasyon', 'Takvim', 'Performans', 'Ayarlar', 'Bugün', 'Eksikler']) {
       await bolumler.getByRole('tab', { name: ad }).click();
       await expect(bolumler.getByRole('tab', { name: ad, selected: true })).toBeVisible();
       expect((await tasmaOlc(page)).belge, `${ad}: yatay taşma`).toBeLessThanOrEqual(0);
