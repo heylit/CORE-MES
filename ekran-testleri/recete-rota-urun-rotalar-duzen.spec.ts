@@ -325,3 +325,19 @@ test('4878 "/" urun secimini acar, liste ekrana sigar', async ({ page, ac }) => 
   await expect(sema.getByRole('button', { name: 'Şemadaki ürün' })).toBeFocused();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 });
+
+// 4878: menu sigmayinca kayar; satirlar ezilip ust uste binmez (dusuk pencere uzun listeyi verir).
+test('4878 uzun menude satirlar ezilmez', async ({ page, ac }) => {
+  await ac('/recete-rota/schema');
+  const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
+  await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
+  await page.setViewportSize({ width: 360, height: 320 });
+  await page.addStyleTag({ content: 'html { font-size: 130%; }' });
+  await sema.getByRole('button', { name: 'Rota işlemleri' }).click();
+  const menu = page.getByRole('menu', { name: 'Rota işlemleri' });
+  await expect(menu).toBeVisible();
+  expect(await menu.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0);
+  for (const oge of await menu.getByRole('menuitem').all()) {
+    expect(await oge.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
+  }
+});
