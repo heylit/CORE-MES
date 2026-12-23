@@ -55,6 +55,8 @@ async function donusunAdedi(db: Db, b: sorgular.SiparisBagiBekleyenHam): Promise
 export async function siparisBagla(
   db: Db, k: Kullanici, satirId: number, g: SiparisBagiGovdesi, denetimEki: (x: readonly DenetimSecimi[]) => void,
 ): Promise<{ satirId: number; siparisSatirId: number }> {
+  // Satır okunmadan kilitlenir: bu sırada bağlanan satırın dönüş kaydı artık eşleşmez, kaybeden istek "zaten bağlandı" yerine adet sorardı.
+  await sorgular.malKabulSatiriKilitle(db, satirId);
   const [b] = await sorgular.siparisBagiBekleyenler(db, satirId);
   if (!b) throw cakisma(SIPARIS_BAGI_BEKLEMIYOR);
   const siparisSatirId = Number(g.siparisSatirId);
@@ -74,7 +76,7 @@ export async function siparisBagla(
   if (adet === null && g.siparisMiktari === undefined) throw dogrulama(`${SIPARIS_BAGI_ADET_YOK} ${siparisMiktariYazin(ss.birim)}`, 'siparisMiktari');
   const teslim = await fasonTeslimi(db, ss.birim, b.malzemeId, { adet: adet ?? 0n, miktar: binde(b.miktar) }, g.siparisMiktari, 'siparisMiktari');
   if ('eksik' in teslim) throw dogrulama(`${teslim.eksik} ${siparisMiktariYazin(ss.birim)}`, 'siparisMiktari');
-  // Atomik: eşzamanlı ikinci bağlama ve bu arada düzeltilen belge burada düşer; teslim yalnız bağ yazılınca.
+  // Atomik: bu arada düzeltilen belge burada düşer; teslim yalnız bağ yazılınca.
   if (!(await sorgular.siparisBagiYaz(db, satirId, siparisSatirId))) throw cakisma(SIPARIS_BAGI_BEKLEMIYOR);
   await teslimIsle(db, k, { siparisSatirId, ...teslim, malKabulSatirId: satirId });
   denetimEki([{ malKabulSatirId: satirId, eskiSiparisSatirId: null, yeniSiparisSatirId: siparisSatirId, malKabulNo: b.malKabulNo }]);

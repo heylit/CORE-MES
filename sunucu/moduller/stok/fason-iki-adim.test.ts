@@ -986,6 +986,20 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal((await teslim(sb)).n, 0);
     assert.equal((await bagla('depo', sb, { siparisSatirId: farkliSip.siparisSatirId, farkliKartOnayi: true })).durum, 200);
     assert.equal((await teslim(sb)).n, 1);
+    // 4859: istek, başka bağlamanın henüz bitmemiş işine denk gelirse onu bekler ve "beklemiyor" der. Sipariş tablosu da kilitlidir:
+    // satırı kilitlemeden okuyan istek orada durur, bağ yazılınca dönüş kaydını bulamaz.
+    const d4 = await istek<MalKabulCevabi>('depo', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: urunNo, miktar: '1', konumId: krn, fasonIsi: { isEmriId: e3.fasonIsEmriId } }] });
+    assert.equal(d4.durum, 200, JSON.stringify(d4.govde));
+    const sc = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_mal_kabul_satiri WHERE mal_kabul_id = $1', [d4.govde.belge.id]))!.id;
+    let geciken: ReturnType<typeof bagla> | undefined;
+    await o().sahip.tx(async (db) => {
+      const { pid } = (await db.tek<{ pid: number }>('UPDATE stok_mal_kabul_satiri SET siparis_satir_id = $1 WHERE id = $2 RETURNING pg_backend_pid() AS pid', [baskaSip.siparisSatirId, sc]))!;
+      await db.sorgu('LOCK TABLE satin_alma_siparis_satiri IN ACCESS EXCLUSIVE MODE');
+      geciken = bagla('depo', sc, { siparisSatirId: baskaSip.siparisSatirId });
+      await kilitteBekleyenler(o().sahip, pid, 1);
+    });
+    const gec = await geciken!;
+    assert.deepEqual([gec.durum, gec.govde.mesaj], [409, SIPARIS_BAGI_BEKLEMIYOR]);
     // Eşzamanlı iki bağlama: biri bağlar, öteki 409; teslim bir kez.
     const iki = await Promise.all([bagla('depo', s1.id, { siparisSatirId: sip.siparisSatirId }), bagla('depo', s1.id, { siparisSatirId: sip.siparisSatirId })]);
     assert.deepEqual(iki.map((r) => r.durum).sort(), [200, 409], JSON.stringify(iki.map((r) => r.govde)));
