@@ -94,6 +94,8 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     `SELECT t.id, t.no, t.durum, t.iptal_nedeni AS neden,
             (SELECT coalesce(jsonb_agg(jsonb_build_array(k.miktar::float8::text, k.logo_satir_ref) ORDER BY k.sira), '[]') FROM satin_alma_talep_kalemi k WHERE k.talep_id = t.id) AS kalemler
        FROM satin_alma_talep t WHERE t.sayi_id = $1`, [sayiId]))!;
+  const hareketler = (sayiId: number | null) => ortam.sahip.sorgu<{ metin: string; kisi: number | null }>(
+    'SELECT h.metin, h.kisi_id AS kisi FROM satin_alma_hareket h JOIN satin_alma_talep t ON t.id = h.talep_id WHERE t.sayi_id = $1', [sayiId]);
   const teklif = async (id: number | null) => (await ortam.sahip.tek<{ no: string; durum: string; fiyatlar: string[] }>(
     `SELECT t.no, t.durum, ARRAY(SELECT f.birim_fiyat::float8::text FROM siparisler_teklif_satiri s JOIN siparisler_teklif_fiyati f ON f.satir_id = s.id
         WHERE s.teklif_id = t.id ORDER BY s.sira) AS fiyatlar FROM siparisler_teklif t WHERE t.id = $1`, [id]))!;
@@ -121,7 +123,7 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
       payload: { ad, tur: turu, logoCariKodu },
     });
     assert.equal(f.statusCode, 200, f.body);
-    return f.json<{ id: number }>().id;
+    return f.json<{ firma: { id: number } }>().firma.id;
   };
 
   before(async () => {
@@ -149,6 +151,7 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     };
     acanId = await kisi('tt-acan', ['siparisler.oku', 'siparisler.yaz', 'siparisler.fiyat-oku', 'satin-alma.oku', 'satin-alma.yaz']);
     await kisi('tt-fiyatsiz', ['siparisler.oku', 'siparisler.yaz', 'satin-alma.oku']);
+    await kisi('tt-onaylayan', ['siparisler.oku', 'siparisler.yaz', 'siparisler.fiyat-oku', 'siparisler.onayla', 'satin-alma.oku']);
     const { sahip } = ortam;
     await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('TT-', 0) ON CONFLICT DO NOTHING");
     [kod, mamul] = [await kart('hammadde'), await kart('mamul')];
@@ -186,14 +189,18 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     assert.deepEqual([b.belgeler.some((x) => x.logoKayitNo === 601), b.eksikler.find((x) => x.siparisId === a.core_id)?.eksik.malzeme], [false, 1]);
     const ayrinti = (await iste('tt-acan', 'GET', `satin-alma-talebi/siparis/${String(a.core_id)}/eksik`)).json<SiparisinLogoEksigiCevabi>();
     assert.deepEqual(ayrinti.eksik?.satirlar.map((k) => k.kod), ['ORN-YOK-601']);
+    const surum = async (): Promise<number> => (await ortam.sahip.tek<{ surum: number }>('SELECT surum FROM satin_alma_talep WHERE sayi_id = $1', [a.core_id]))!.surum;
+    const once = await surum();
     await karti('ORN-YOK-601');
     await tur('satin-alma-talebi', 31);
     await tur('satin-alma-talebi', 31);
     const s = await ayna('satin-alma-talebi', 601);
     assert.deepEqual([s.eksik, s.nedenler, s.satirlar.map((k) => k.eksik), s.core_id], [0, [], [null, null, 'Malzeme ya da hizmet değil'], a.core_id]);
-    assert.deepEqual((await talep(a.core_id)).kalemler, [['3', '6011'], ['7', '6012']]);
+    // Açık ekranda kalan eski talep, eklenen kalemin üstüne yazamaz: sürüm bir kez artar.
+    assert.deepEqual([(await talep(a.core_id)).kalemler, await surum()], [[['3', '6011'], ['7', '6012']], once + 1]);
     const iz = await ortam.sahip.sorgu<{ kisi: number }>("SELECT kisi_id AS kisi FROM denetim_kaydi WHERE govde->>'islem' = 'satir-ekle' AND govde->>'talepNo' = $1", [a.core_no]);
     assert.deepEqual(iz, [{ kisi: acanId }]);
+    assert.equal((await hareketler(a.core_id)).filter((x) => x.metin.startsWith("Talebe Logo'daki eksik kalem eklendi") && x.kisi === acanId).length, 1);
   });
 
   test('TT-2 hiçbir kalemi tam olmayan talep CORE numarasıyla bekler, firma ve öneri istenmez; kart gelince aynı numarayla taslak açılır', async () => {
@@ -214,6 +221,19 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     await tur('satin-alma-talebi');
     assert.deepEqual([(await ayna('satin-alma-talebi', 603)).ayrilan, (await ayna('satin-alma-talebi', 604)).ayrilan, (await ayna('satin-alma-talebi', 604)).durum], [null, null, 'iptal']);
     assert.deepEqual([(await bekleyen('tt-acan', 'satin-alma-talebi', 603))?.hal, (await bekleyen('tt-acan', 'satin-alma-talebi', 604))?.hal], ['alinmaz', 'iptal']);
+    // Logo numarası olmayan fişin kalemi tam olsa da talep açılmaz (talep o numarayla anılır); CORE numarasıyla bekler.
+    yaz('satin-alma-talebi', 620, [{ ref: 6201, kod }], { number: null });
+    await tur('satin-alma-talebi');
+    const n = await ayna('satin-alma-talebi', 620);
+    assert.deepEqual([n.durum, n.core_id, n.ayrilan !== null, n.nedenler.length], ['salt', null, true, 1]);
+    // Sıradaki numara CORE'da elle açılmış talepte kullanılmışsa bekleyen fişe verilmez.
+    const kullanilan = n.ayrilan!.replace(/\d+$/, (x) => String(Number(x) + 1).padStart(x.length, '0'));
+    await ortam.sahip.sorgu(
+      "INSERT INTO satin_alma_talep (id, no, yil, sira, baslik, durum, talep_eden_kisi_id, acan_kisi_id) VALUES ($1, $2, 2026, 90100, 'ORN elle', 'taslak', $3, $3)", [randomUUID(), kullanilan, acanId]);
+    yaz('satin-alma-talebi', 622, [{ ref: 6221, kod: 'ORN-YOK-622' }]);
+    await tur('satin-alma-talebi');
+    const m = await ayna('satin-alma-talebi', 622);
+    assert.deepEqual([m.durum, m.ayrilan !== null, m.ayrilan === kullanilan], ['salt', true, false]);
   });
 
   test('TT-3 işleme alınan talebe kalem eklenmez, nedeni yazar', async () => {
@@ -226,6 +246,9 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     const s = await ayna('satin-alma-talebi', 605);
     assert.deepEqual([s.eksik, s.nedenler, s.satirlar.map((k) => k.eksik)], [1, [LOGODAN_TALEP_ILETILERI.taslakDegil], [null, SATIR_BEKLIYOR]]);
     assert.deepEqual((await talep(a.core_id)).kalemler, [['4', '6051']]);
+    // Satış siparişini onaylayan da satın alma yazma yetkisi olmadan talebe kalem ekleyemez.
+    const ekle = async (kim: string) => (await iste(kim, 'POST', 'satin-alma-talebi/605/siparise-ekle')).statusCode;
+    assert.deepEqual([await ekle('tt-onaylayan'), await ekle('tt-yonetici')], [403, 409]);
   });
 
   test('TT-4 alınmış talep Logo\'da değişince talep değişmez, farkı yazılır; Logo\'da iptal taslak talebi iptal eder, işlemdekinde uyarır', async () => {
@@ -244,6 +267,20 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     assert.deepEqual([t.durum, t.neden, (await ayna('satin-alma-talebi', 606)).uyari], ['iptal', LOGO_IPTAL_ILETILERI.iptal, null]);
     assert.deepEqual([(await talep(yedi.core_id)).durum, (await ayna('satin-alma-talebi', 607)).uyari],
       ['teklif_isteniyor', LOGO_IPTAL_ILETILERI.kaldi('satin-alma-talebi', LOGO_IPTAL_ILETILERI.iptal, LOGODAN_TALEP_ILETILERI.iptalEdilmez)]);
+    const izler = await ortam.sahip.sorgu<{ no: string; kisi: number }>(
+      "SELECT parametre->>'logoKayitNo' AS no, kisi_id AS kisi FROM denetim_kaydi WHERE govde->>'islem' = 'iptal' AND parametre->>'logoKayitNo' IN ('606', '607')");
+    assert.deepEqual(izler, [{ no: '606', kisi: acanId }]);
+    // Teklif toplanmış taslak talep iptal edilmez, uyarır. Eksik kalemin kartı iptalle aynı turda gelse de iptal fişin kalemi talebe girmez.
+    yaz('satin-alma-talebi', 621, [{ ref: 6211, kod }, { ref: 6212, kod: 'ORN-YOK-621' }]);
+    await tur('satin-alma-talebi');
+    const teklifli = (await ayna('satin-alma-talebi', 621)).core_id;
+    await ortam.sahip.sorgu(
+      "INSERT INTO satin_alma_teklif (talep_id, id, teklif_tarihi, para_birimi) SELECT id, gen_random_uuid(), $2, 'TRY' FROM satin_alma_talep WHERE sayi_id = $1", [teklifli, TARIH]);
+    await karti('ORN-YOK-621');
+    yaz('satin-alma-talebi', 621, [{ ref: 6211, kod }, { ref: 6212, kod: 'ORN-YOK-621' }], { cancelled: true });
+    await tur('satin-alma-talebi', 31);
+    const i = await talep(teklifli);
+    assert.deepEqual([i.durum, i.kalemler, (await ayna('satin-alma-talebi', 621)).uyari !== null], ['taslak', [['4', '6211']], true]);
   });
 
   test('TT-5 çift sayım şüphesindeki talep kişi kararıyla Logo kaydı olmayan talebe bağlanır ya da yeni talep olarak alınır; yazma yetkisi ister', async () => {
@@ -251,6 +288,16 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
       `INSERT INTO satin_alma_talep (id, no, yil, sira, baslik, durum, talep_eden_kisi_id, acan_kisi_id) VALUES ($1, $2, 2026, $3, $4, 'taslak', $5, $5) RETURNING sayi_id AS sayi, no`,
       [randomUUID(), `ORN-ELLE-${baslik}`, 90_000 + Number(baslik), baslik, acanId]))!;
     const [t1, t2] = [await elle('1'), await elle('2')];
+    // Bağlanamayacaklar: iptal, başka talepte birleşen ve Logo siparişinin kendi talebi.
+    const [t3, t4, t5] = [await elle('3'), await elle('4'), await elle('5')];
+    await ortam.sahip.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'ORN' WHERE sayi_id = $1", [t3.sayi]);
+    await ortam.sahip.sorgu('UPDATE satin_alma_talep SET birlesen_talep_id = (SELECT id FROM satin_alma_talep WHERE sayi_id = $2) WHERE sayi_id = $1', [t4.sayi, t1.sayi]);
+    await ortam.sahip.sorgu(
+      "INSERT INTO satin_alma_teklif (talep_id, id, teklif_tarihi, para_birimi) SELECT id, gen_random_uuid(), $2, 'TRY' FROM satin_alma_talep WHERE sayi_id = $1", [t5.sayi, TARIH]);
+    await ortam.sahip.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) SELECT id, 'bolunmus', $2 FROM satin_alma_talep WHERE sayi_id = $1", [t5.sayi, TARIH]);
+    await ortam.sahip.sorgu(
+      `INSERT INTO satin_alma_siparis (talep_id, teklif_id, siparis_no, logodan_alindi, logo_kayit_no, logo_firma, logo_gonderim_durumu, logo_gonderim_zamani)
+       SELECT f.talep_id, f.id, 'ORN-SAS-5', true, '9005', 1, 'gonderildi', now() FROM satin_alma_teklif f JOIN satin_alma_talep t ON t.id = f.talep_id WHERE t.sayi_id = $1`, [t5.sayi]);
     yaz('satin-alma-talebi', 608, [{ ref: 6081, kod, miktar: 21 }], { number: t1.no });
     yaz('satin-alma-talebi', 609, [{ ref: 6091, kod, miktar: 22 }], { number: t2.no });
     await tur('satin-alma-talebi');
@@ -258,7 +305,7 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     assert.equal((await iste('tt-fiyatsiz', 'GET', 'satin-alma-talebi/608/bag-adaylari')).statusCode, 403);
     const adaylar = (await iste('tt-acan', 'GET', 'satin-alma-talebi/608/bag-adaylari')).json<LogoBagAdaylariCevabi>().adaylar.map((x) => x.no);
     const bagli = (await ayna('satin-alma-talebi', 600)).core_no!;
-    assert.deepEqual([adaylar.includes(t1.no), adaylar.includes(t2.no), adaylar.includes(bagli)], [true, true, false]);
+    assert.deepEqual([adaylar.includes(t1.no), adaylar.includes(t2.no), adaylar.includes(bagli), [t3, t4, t5].some((x) => adaylar.includes(x.no))], [true, true, false, false]);
     const yanlis = await iste('tt-acan', 'POST', 'satin-alma-talebi/608/bagla', { siparisId: (await ayna('satin-alma-talebi', 600)).core_id });
     assert.deepEqual([yanlis.statusCode, yanlis.json<{ mesaj: string }>().mesaj], [409, LOGODAN_TALEP_ILETILERI.bagYok]);
     const bag = await iste('tt-acan', 'POST', 'satin-alma-talebi/608/bagla', { siparisId: t1.sayi });
@@ -267,6 +314,7 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     assert.deepEqual([s.durum, s.core_id, s.onaylayan], ['bagli', t1.sayi, acanId]);
     assert.deepEqual(await ortam.sahip.tek('SELECT logo_kayit_no AS ref, logo_gonderim_durumu AS durum, logo_firma AS firma FROM satin_alma_talep WHERE sayi_id = $1', [t1.sayi]),
       { ref: '608', durum: 'gonderildi', firma: 1 });
+    assert.ok((await hareketler(t1.sayi)).some((x) => x.metin === LOGODAN_TALEP_ILETILERI.baglandi(t1.no, t1.no) && x.kisi === acanId));
     const yeni = await iste('tt-acan', 'POST', 'satin-alma-talebi/609/yeni-siparis');
     assert.equal(yeni.statusCode, 200, yeni.body);
     const y = yeni.json<LogoAynaAlCevabi>();
@@ -315,10 +363,10 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     for (const ref of [705, 706]) yaz('satis-teklifi', ref, [{ ref: ref * 10 + 1, kod: mamul }]);
     await tur('satis-teklifi');
     const a = await ayna('satis-teklifi', 705);
-    yaz('satis-teklifi', 705, [{ ref: 7051, kod: mamul, fiyat: 30 }, { ref: 7052, kod: mamul }]);
+    yaz('satis-teklifi', 705, [{ ref: 7051, kod: mamul, fiyat: 30 }, { ref: 7052, kod: mamul }], { arpCode: 'ORN-C-TT9' });
     await tur('satis-teklifi');
     assert.deepEqual([await farki('satis-teklifi', 705), await teklif(a.core_id)],
-      [[['fiyat', '25', '30'], ['satir', null, 'eklendi']], { no: a.core_no, durum: 'verildi', fiyatlar: ['25'] }]);
+      [[['firma', CARI, 'ORN-C-TT9'], ['fiyat', '25', '30'], ['satir', null, 'eklendi']], { no: a.core_no, durum: 'verildi', fiyatlar: ['25'] }]);
     yaz('satis-teklifi', 705, [{ ref: 7051, kod: mamul, fiyat: 30 }], { cancelled: true });
     await tur('satis-teklifi');
     const uyari = (olay: string) => LOGO_IPTAL_ILETILERI.kaldi('satis-teklifi', olay, SATIS_TEKLIFI_ILETILERI.verilmis);
@@ -329,11 +377,18 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
   });
 
   test('TT-10 çift sayım şüphesindeki teklif aynı firmanın Logo\'ya gitmemiş teklifine bağlanır ya da yeni teklif olarak alınır; firması bağsızsa bağlanmaz', async () => {
-    // CORE'da verilmiş, Logo'ya gitmemiş iki teklif: Logo'dan alınanların Logo bağı çözülür.
-    for (const ref of [707, 708]) yaz('satis-teklifi', ref, [{ ref: ref * 10 + 1, kod: mamul }]);
+    // CORE'da verilmiş, Logo'ya gitmemiş teklifler: Logo'dan alınanların Logo bağı çözülür.
+    const refler = [707, 708, 714, 715, 716];
+    const baskaFirma = await firmaEkle('ORN baska alici', 'ORN-C-TT716');
+    for (const ref of refler) yaz('satis-teklifi', ref, [{ ref: ref * 10 + 1, kod: mamul }]);
     await tur('satis-teklifi');
     const [c1, c2] = [await ayna('satis-teklifi', 707), await ayna('satis-teklifi', 708)];
-    for (const [ref, c] of [[707, c1], [708, c2]] as const) {
+    for (const ref of refler) {
+      const c = await ayna('satis-teklifi', ref);
+      // Bağlanamayacaklar: reddedilen, arşivlenen ve başka firmanın teklifi.
+      if (ref === 714) await ortam.sahip.sorgu("UPDATE siparisler_teklif SET durum = 'red', not_metni = 'ORN' WHERE id = $1", [c.core_id]);
+      if (ref === 715) await ortam.sahip.sorgu("UPDATE siparisler_teklif SET arsiv_an = now(), arsivleyen_id = $2, arsiv_nedeni = 'deneme' WHERE id = $1", [c.core_id, acanId]);
+      if (ref === 716) await ortam.sahip.sorgu("UPDATE siparisler_teklif SET firma_id = $2 WHERE id = $1", [c.core_id, baskaFirma]);
       await ortam.sahip.sorgu("UPDATE siparisler_logo_gonderim SET durum = 'bekliyor', logo_kayit_no = NULL, logodan_alindi = false, gonderildi = NULL, satir_refleri = '{}' WHERE teklif_id = $1", [c.core_id]);
       await ortam.sahip.sorgu("DELETE FROM logo_ayna WHERE tur = 'satis-teklifi' AND logo_kayit_no = $1", [ref]);
       sil('satis-teklifi', ref);
@@ -353,6 +408,8 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     assert.equal(bag.statusCode, 200, bag.body);
     assert.deepEqual([(await ayna('satis-teklifi', 717)).durum, (await ayna('satis-teklifi', 717)).core_id], ['bagli', c1.core_id]);
     assert.deepEqual(await ortam.sahip.tek("SELECT durum, logo_kayit_no AS ref FROM siparisler_logo_gonderim WHERE teklif_id = $1", [c1.core_id]), { durum: 'gonderildi', ref: '717' });
+    assert.deepEqual(await ortam.sahip.tek("SELECT elle_baglayan AS kisi, logo_firma AS firma FROM logo_giden WHERE belge_turu = 'siparisler-teklifi' AND logo_kayit_no = '717'"),
+      { kisi: acanId, firma: 1 });
     const yeni = await iste('tt-acan', 'POST', 'satis-teklifi/718/yeni-siparis');
     assert.equal(yeni.statusCode, 200, yeni.body);
     const y = yeni.json<LogoAynaAlCevabi>();

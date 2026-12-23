@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import type { LogoSiparisFarki } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { type FarkBelgesi, type FarkSatiri, farklariBul, terminiDolanlariDus } from './fark-kurallari.ts';
+import { type FarkBelgesi, type FarkSatiri, farklariBul, talepFarkBelgesi, terminiDolanlariDus } from './fark-kurallari.ts';
 
 // 4763 S5 (saf): sipariş olmuş Logo belgesinin farkı siparişe alındığı andaki değerden sayılır. Veri uydurmadır.
 const satir = (ref: number, ek: Partial<FarkSatiri> = {}): FarkSatiri => ({ ref, kod: `EK-${String(ref)}`, miktar: '10', fiyat: '100', termin: '2026-12-20', iptal: false, malzeme: true, ...ek });
@@ -50,5 +51,13 @@ describe('4763 S5: sipariş olmuş Logo belgesinin farkı', () => {
   test('CORE\'da boşken Logo\'dan dolan terminin farkı düşer; dolmayan ve değişen termin durur', () => {
     const f = bul([], belge([satir(1, { termin: null }), satir(2, { termin: null }), satir(3)]), belge([satir(1), satir(2), satir(3, { termin: '2027-02-01' })]), [1, 2, 3]);
     assert.deepEqual(ozet(terminiDolanlariDus(f, new Set([1, 3]))), [[2, 'termin', null, '2026-12-20'], [3, 'termin', '2026-12-20', '2027-02-01']]);
+  });
+  test('talebe Logo\'da eklenen malzeme ve hizmet farktır; öteki satır türleri fark değildir', () => {
+    const talep = (turler: number[]): LogoBelgeIcerigi => ({
+      tur: 'talep', logoKayitNo: 9, no: 'ORN-LT-9', belgeNo: null, tarih: '2026-12-01', cariKodu: null, cariAdi: null, odemePlani: null, projeKodu: null, dovizTuru: null, kur: null,
+      brut: null, iskonto: null, kdv: null, net: null, iptal: false,
+      satirlar: turler.map((satirTuru, n) => ({ logoKayitNo: n + 1, satirTuru, kod: `EK-${String(n + 1)}`, ad: null, miktar: '4', karsilanan: '0', birim: 'ADET', fiyat: null, tutar: null, kdvOrani: null, siparisNo: null })),
+    });
+    assert.deepEqual(ozet(bul([], talepFarkBelgesi(talep([0])), talepFarkBelgesi(talep([0, 0, 4, 2])))), [[2, 'satir', null, 'eklendi'], [3, 'satir', null, 'eklendi']]);
   });
 });
