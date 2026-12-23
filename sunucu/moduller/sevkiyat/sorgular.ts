@@ -989,6 +989,14 @@ export function depodakiKalemler(db: Db): Promise<KalemSatiri[]> {
       ORDER BY COALESCE(i.tetiklendi, b.serbest_zamani), b.id`,
   );
 }
+// 4746: depodan çıkmamış ürün kalemleri; iptal edilen ya da tamamlanan işteki kalem (yükü yeni kayıttadır ya da teslim edilmiştir) gelmez.
+export function acikUrunKalemleri(db: Db): Promise<KalemSatiri[]> {
+  return db.sorgu<KalemSatiri>(
+    `SELECT ${KALEM_ALANLARI} FROM ${KALEM_KAYNAKLARI}
+      WHERE b.kaynak = 'urun' AND b.depo_zamani IS NULL AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR (i.iptal_edildi IS NULL AND i.durum <> 'tamamlandi'))
+      ORDER BY b.id`,
+  );
+}
 // Depo yaptı: gidişte son çıkış, gelişte kabulün tamamı. Kısmi kabulde yalnız kabul adedi artar.
 export function depoYaz(db: Db, id: number, kisiId: number, kabulAdet: string | null, tamam: boolean): Promise<unknown> {
   return db.sorgu(

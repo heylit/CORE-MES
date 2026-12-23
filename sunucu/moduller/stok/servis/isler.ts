@@ -5,18 +5,21 @@ import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { malzemeIstekleriSorgusu, toplamalarSorgusu, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
-  IS_KAYNAK_TURLERI, defterIsi, fasonaIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
-  teslimIsi, toplamaIsi, type IsKaynagi,
+  IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, fasonaIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
+  teslimIsi, toplamaIsi, urunSevkiIsi, type IsKaynagi,
 } from '../kurallar.ts';
 import { emirMalzemeleri, emirNolari, emirlerinProjeleri } from '../../uretim-emirleri/disari.ts';
 import { malzemeAdlari, malzemeOzellikleri, malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { projeKodAdlari } from '../../projeler/disari.ts';
+import { urunSevkBekleyenleri } from '../../sevkiyat/disari.ts';
 import { kabulSiparisBaglari } from '../sorgular.ts';
 import { acikSiparisSatirlari, siparisSatiriProjeleri } from './giris.ts';
 import { depoSevkListesi } from './dis-akis.ts';
 import { fasonGidisleri } from './fason-gidis.ts';
 import { sayimFarklari } from './hareket.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
+import { fasonaGidecekYerMetinleri, urunYerMetinleri } from './parca-yeri.ts';
 import { rafaIsleri } from './rafa.ts';
 import { defterFarklari } from './refakat.ts';
 import { malzemeIstekleriListesi, yoldakiTeslimIsleri } from './teslim.ts';
@@ -42,17 +45,41 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     const { satirlar } = await depoSevkListesi(db);
     const fasonGidisi = (d: (typeof satirlar)[number]): boolean => d.is === 'cikis' && d.kaynak === 'fason';
     const adimlar = new Map(satirlar.some(fasonGidisi) ? (await fasonGidisleri(db)).map((g) => [g.isEmriId, g] as const) : []);
+    // 4746: depocu çıkacak parçanın durduğu yeri görür; emirsiz çıkışta yer çıkışta seçilir.
+    const fasonYeri = await fasonaGidecekYerMetinleri(db, satirlar.flatMap((d) => (fasonGidisi(d) && d.uretimEmriId !== null && d.isEmriId !== null ? [{ uretimEmriId: d.uretimEmriId, isEmriId: d.isEmriId }] : [])));
+    const urunCikisi = (d: (typeof satirlar)[number]): boolean => d.is === 'cikis' && d.kaynak === 'urun';
+    const urunYeri = await urunYerMetinleri(db, satirlar.filter(urunCikisi).map((d) => ({ uretimEmriId: d.uretimEmriId, malzemeNo: d.malzemeId })));
     return satirlar.map((d) => {
       const g = fasonGidisi(d) && d.isEmriId !== null ? adimlar.get(d.isEmriId) : undefined;
-      const s = sevkIsi(d);
+      const s = sevkIsi(d, fasonGidisi(d) && d.isEmriId !== null ? fasonYeri.get(d.isEmriId) : urunCikisi(d) && d.uretimEmriId !== null ? urunYeri.get(d.uretimEmriId) : undefined);
       return { ...(g === undefined ? s : fasonSevkIsi(s, g)), emirId: d.uretimEmriId, opNo: d.opNo, malzemeId: d.malzemeId, isEmriId: d.isEmriId, fasonGidisi: fasonGidisi(d) };
     });
   },
+  // 4746: biten ürün, son çıkış listesine düşene kadar (bırakılacak, sonra sevkiyatı bekleyen).
+  'urun-sevki': async (db) => {
+    const l = await urunSevkBekleyenleri(db);
+    if (l.length === 0) return [];
+    const nolar = await emirNolari(db, l.map((u) => u.uretimEmriId));
+    const adlar = await malzemeAdlari(db, [...new Set(l.flatMap((u) => (u.malzemeNo === null ? [] : [u.malzemeNo])))]);
+    const firmalar = await firmaAdlari(db, l.flatMap((u) => (u.firmaId === null ? [] : [u.firmaId])));
+    const yer = await urunYerMetinleri(db, l);
+    return l.map((u) => ({
+      ...urunSevkiIsi({
+        ...u, emirNo: nolar.get(u.uretimEmriId) ?? `Kalem ${String(u.kalemId)}`, malzemeAd: u.malzemeNo === null ? null : adlar.get(u.malzemeNo) ?? null,
+        firmaAd: u.firmaId === null ? null : firmalar.get(u.firmaId) ?? null,
+      }, yer.get(u.uretimEmriId) ?? YERI_BILINMIYOR),
+      emirId: u.uretimEmriId, malzemeId: u.malzemeNo,
+    }));
+  },
   // 4699: önceki adım ürettikçe fasona gidecek parça; bırakılınca ve depoya düşünce yerini sevk satırına bırakır.
-  fasona: async (db) => (await fasonGidisleri(db)).flatMap((g) => {
-    const s = fasonaIsi(g);
-    return s === null ? [] : [{ ...s, emirId: g.uretimEmriId, opNo: g.opNo, malzemeId: g.malzemeNo }];
-  }),
+  fasona: async (db) => {
+    const l = await fasonGidisleri(db);
+    const yer = await fasonaGidecekYerMetinleri(db, l.filter((g) => g.gidecek > 0 && g.asama !== null && g.asama !== 'depoda'));
+    return l.flatMap((g) => {
+      const s = fasonaIsi(g, yer.get(g.isEmriId) ?? null);
+      return s === null ? [] : [{ ...s, emirId: g.uretimEmriId, opNo: g.opNo, malzemeId: g.malzemeNo }];
+    });
+  },
   rafa: (db) => rafaIsleri(db),
   istek: async (db, k) => {
     const l: KaynakIsi[] = [];

@@ -83,6 +83,20 @@ describe('Hazırlık: malzeme istekleri', () => {
     expect(within(screen.getByText('MI-000031').closest('tr')!).getByRole('button', { name: 'Teslim et' })).toBeTruthy();
   });
 
+  it('4746: bir kısmı yolda olan istek kalanıyla teslim edilir, listeye alınmaz', async () => {
+    sunucuKur(DEPOCU, {
+      'GET /stok/malzeme-istekleri': () => json(200, liste([{ ...ISTEK, miktar: '100', yoldaTeslim: { id: 7, no: 'TS-000007' }, yoldaKismi: { yolda: '30', kalan: '70' } }])),
+      'GET /stok/toplamalar': () => json(200, BOS_LISTELER),
+    });
+    ac('/stok/hazirlik');
+    const satir = (await screen.findByText('MI-000031')).closest('tr')!;
+    expect(within(satir).getByText('Yolda · TS-000007 · 70 kaldı')).toBeTruthy();
+    expect(within(satir).queryByRole('checkbox')).toBeNull();
+    fireEvent.click(within(satir).getByRole('button', { name: 'Teslim et' }));
+    const pencere = await elleAc();
+    expect((within(pencere).getByRole('textbox', { name: /Gönderilen miktar/ }) as HTMLInputElement).value).toBe('70');
+  });
+
   it('çıkış önerisi konumu kendiliğinden seçer; tek parti satırı seçili gelir ve eksiksiz teslim gider', async () => {
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/malzeme-istekleri': () => json(200, liste([ISTEK])),

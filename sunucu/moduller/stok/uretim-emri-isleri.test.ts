@@ -359,15 +359,16 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 2 WHERE id = $1", [biten.id]);
     await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 2 WHERE id = $1", [biten.adim]);
     const kalem = (await o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, adet) VALUES ('urun', 'gidis', $1, 2) RETURNING id", [biten.id]))!.id;
-    assert.equal((await ueSatiri(biten.id, 'depo_dar'))?.birak, `kalem:${String(kalem)}`);
+    const birakir = async (id: number) => (await ueSatiri(id, 'depo_dar'))?.isler.flatMap((x) => (x.birak == null ? [] : [[x.birak, x.eylemler.map((e) => e.anahtar)]]));
+    assert.deepEqual(await birakir(biten.id), [[`kalem:${String(kalem)}`, ['sevkiyata-birak']]]);
     const u = await istek('depo_dar', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`kalem:${String(kalem)}`], tasima: 'biz' });
     assert.equal(u.durum, 200, JSON.stringify(u.govde));
-    assert.equal((await ueSatiri(biten.id, 'depo_dar'))?.birak, null);
+    assert.deepEqual(await birakir(biten.id), []);
     // Hazır olmayan kalem (emir sürüyor, ürün adedi henüz yok: hazır = adet yazılı); anahtar çıkmaz; dar yolla gerekçesiz bırakma 409 (hazır değil), gerekçeli 403 (erken çıkış
     // sevkiyat.onayla ister). Fason adımı sırası gelmemişse (önceki adım bitmedi) fason anahtarı da çıkmaz.
     const suren = await emirAc(await kart('yarimamul'), 2, ist.makine, []);
     const hazirDegil = (await o().sahip.tek<{ id: number }>("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, adet) VALUES ('urun', 'gidis', $1, NULL) RETURNING id", [suren.id]))!.id;
-    assert.equal((await ueSatiri(suren.id, 'depo_dar'))?.birak, null, 'hazır olmayan ürün kalemi');
+    assert.deepEqual((await ueSatiri(suren.id, 'depo_dar'))?.isler, [], 'hazır olmayan ürün kalemi');
     assert.equal((await istek('depo_dar', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`kalem:${String(hazirDegil)}`], tasima: 'biz' })).durum, 409);
     assert.equal((await istek('depo_dar', 'POST', '/sevkiyat/tum-isler/serbest-birak',
       { anahtarlar: [`kalem:${String(hazirDegil)}`], tasima: 'biz', erkenGerekce: 'Deneme erken çıkış gerekçesi' })).durum, 403);
@@ -409,7 +410,7 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
         aciklama: 'Firmadan gelecek.', durum: 'Bekliyor', ton: 'bilgi', eylemler: [{ anahtar: 'kabul-et', kayitId: 9301 }], emirId: emir.id, isEmriId: emir.adim, projeId: null },
     ];
     const fasona: typeof servis.IS_OKUYUCULARI.fasona = async () => [];
-    const oku = async (kim: string) => (await o().vt.okumaTx(async (db) => servis.uretimEmriIsleri(db, await oturumKisisi(kim), undefined, undefined, { sevk, siparis, fasona })))
+    const oku = async (kim: string) => (await o().vt.okumaTx(async (db) => servis.uretimEmriIsleri(db, await oturumKisisi(kim), undefined, undefined, { sevk, siparis, fasona, 'urun-sevki': fasona })))
       .satirlar.find((x) => x.emirId === emir.id);
     const s = await oku('depo');
     const op = s?.operasyonlar[0];
@@ -426,12 +427,12 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
       await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.cikis' FROM rol WHERE kod = 'depo' ON CONFLICT DO NOTHING");
     }
     // Sevk ve sipariş kaynağını okuyamayan (operatör: yalnız stok.istek) satır görmez, okunamadı da demez.
-    const sv = await o().vt.okumaTx(async (db) => servis.uretimEmriIsleri(db, await oturumKisisi('operator'), undefined, undefined, { sevk, siparis, fasona }));
+    const sv = await o().vt.okumaTx(async (db) => servis.uretimEmriIsleri(db, await oturumKisisi('operator'), undefined, undefined, { sevk, siparis, fasona, 'urun-sevki': fasona }));
     assert.deepEqual(sv.satirlar.find((x) => x.emirId === emir.id)?.operasyonlar[0]?.isler, []);
     assert.ok(!sv.okunamayanlar.includes('depo'));
     // Kaynak hata verirse "depo" okunamadı; emirler yine gelir.
     const bozuk = async (): Promise<never> => { throw new Error('deneme: sevk okunamadı'); };
-    const b = await o().vt.okumaTx(async (db) => servis.uretimEmriIsleri(db, await oturumKisisi('depo'), undefined, undefined, { sevk: bozuk, siparis, fasona }));
+    const b = await o().vt.okumaTx(async (db) => servis.uretimEmriIsleri(db, await oturumKisisi('depo'), undefined, undefined, { sevk: bozuk, siparis, fasona, 'urun-sevki': fasona }));
     assert.deepEqual(b.okunamayanlar, ['depo']);
     assert.ok(b.satirlar.some((x) => x.emirId === emir.id));
   });

@@ -6,7 +6,7 @@ import type { EmirMalzemeHazirlaCevabi, EmirMalzemeHazirlaGovdesi, MalzemeIstegi
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
 import { acikEmirKimlikleri, emirlerinAdimIstasyonlari, emirlerinMalzemeIhtiyaci, hataliKolTekrarlari, type AcikEmirKimligi } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, emreVerilen, ilkAdimaGiren, ilkHmAdimi, istekAcilisDurumu, type EmirIsiGirdisi } from '../kurallar.ts';
+import { binde, bindenMetin, emreVerilen, ilkAdimaGiren, ilkHmAdimi, istegeKalan, istekAcilisDurumu, type EmirIsiGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { belgeNo } from './ortak.ts';
 import { depodakiMiktar, malzemeIstegiGecir } from './teslim.ts';
@@ -16,7 +16,9 @@ import { depodakiMiktar, malzemeIstegiGecir } from './teslim.ts';
 // işleri sayfasındadır (Depo işlerinden kalktı, karar 4655 a madde 3).
 const ACIK_ISTEK: readonly MalzemeIstegiDurumu[] = ['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi'];
 
-export interface IlkAdim { girdi: EmirIsiGirdisi; istasyonId: number | null; acikIstekler: { id: number; no: string; malzemeId: number; miktar: string }[] }
+export interface IlkAdim { girdi: EmirIsiGirdisi; istasyonId: number | null; acikIstekler: AcikIstek[] }
+// Yolda teslimi yoksa kalan isteğin miktarıdır; tamamı yoldaysa sıfırdır.
+export interface AcikIstek { id: number; no: string; malzemeId: number; miktar: string; yoldaTeslimNo: string | null; yolda: bigint; kalan: bigint }
 type TedarikOku = typeof emirTedarikDurumlari;
 export async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[], tedarikOku: TedarikOku = emirTedarikDurumlari): Promise<IlkAdim[]> {
   const uygun = emirler.filter((e) => e.malzemeNo !== null);
@@ -30,6 +32,7 @@ export async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[], te
   const teslimler = await sorgular.emirlerinTeslimAlinani(db, ids);
   const sarflar = await sorgular.emirlerinNetSarfi(db, ids);
   const istekler = (await sorgular.emirIstekleri(db, ids)).filter((i) => ACIK_ISTEK.includes(i.durum));
+  const yoldaki = new Map((await sorgular.yoldaTeslimleri(db, istekler.map((i) => i.istekId))).map((t) => [t.istekId, t]));
   const fisler = new Map((await sorgular.emirlerinSonRezerveFisi(db, ids)).map((f) => [f.emirId, f.belgeNo]));
   // 4638 D4: satın alma okunamazsa kaynak düşer (okuma işleminde ara nokta yok); tedarik boş uydurulmaz, tür "okunamadı" olur.
   const tedarikler = await tedarikOku(db, ids, []);
@@ -44,17 +47,25 @@ export async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[], te
       const k = kartlar.get(malzemeId);
       return { malzemeId, ad: k?.ad ?? k?.kod ?? null, birim: k?.birim ?? null, ihtiyac, verilen: emreVerilen(binde(teslim?.miktar ?? '0'), binde(sarf?.miktar ?? '0')), rezerve };
     });
-    const acik = istekler.filter((i) => i.uretimEmriId === e.id && ilk.ihtiyac.has(i.malzemeId));
+    const acik = istekler.filter((i) => i.uretimEmriId === e.id && ilk.ihtiyac.has(i.malzemeId)).map((i): AcikIstek & { durum: MalzemeIstegiDurumu } => {
+      const y = yoldaki.get(i.istekId);
+      return {
+        id: i.istekId, no: i.no, malzemeId: i.malzemeId, miktar: i.miktar, durum: i.durum,
+        yoldaTeslimNo: y?.no ?? null, yolda: binde(y?.yolda ?? '0'), kalan: y === undefined ? binde(i.miktar) : istegeKalan(i.miktar, y),
+      };
+    });
+    // Sıradaki iş kalanı olan istektir; hepsi yoldaysa istasyonun teslim alması beklenir.
+    const siradaki = acik.find((i) => i.kalan > 0n) ?? acik[0];
     const istasyon = adimlar.get(e.id)?.adimlar.find((a) => a.opNo === ilk.opNo)?.istasyon ?? null;
     sonuc.push({
       girdi: {
         emirId: e.id, emirNo: e.emirNo, acilma: e.acilma, opNo: ilk.opNo, istasyonAd: istasyon?.ad ?? null, malzemeler,
-        istek: acik[0] === undefined ? null : { id: acik[0].istekId, durum: acik[0].durum }, rezerveFisNo: fisler.get(e.id) ?? null,
+        istek: siradaki === undefined ? null : { id: siradaki.id, durum: siradaki.durum, yolda: siradaki.yolda, kalan: siradaki.kalan }, rezerveFisNo: fisler.get(e.id) ?? null,
         tedarik: tedarikler.filter((t) => t.uretimEmriId === e.id && t.malzemeNo !== null && ilk.ihtiyac.has(t.malzemeNo))
           .map((t) => ({ asama: t.asama, talepNo: t.talepNo, talepDurumu: t.talepDurumu, siparisNo: t.siparisNo, termin: t.termin })),
       },
       istasyonId: istasyon?.id ?? null,
-      acikIstekler: acik.map((i) => ({ id: i.istekId, no: i.no, malzemeId: i.malzemeId, miktar: i.miktar })),
+      acikIstekler: acik.map(({ durum: _durum, ...i }) => i),
     });
   }
   return sonuc;

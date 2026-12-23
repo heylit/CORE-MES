@@ -401,11 +401,9 @@ describe('4638 D3 stok: emrin ilk adım malzemesi ve Malzeme hazırla (gerçek P
     assert.deepEqual((await uretimeVer(l.id)).emirler.map((x) => [x.istek, x.verilebilecek]), [[{ id: i!.id, no: i!.no }, '5']], 'açık istek kullanılır');
     const g = await gonder(i!.id, l, '3');
     assert.equal(g.durum, 200, JSON.stringify(g.govde));
-    // Yolda parça varken aynı isteğe ikinci gönderimi sunucu reddeder; pencere nedenini önceden yazar. Kalan lot iki düğmeyle durur.
+    // 4746: bir kısmı yolda olan isteğin kalanı aynı istekle verilir; kalan lot iki düğmeyle durur.
     const yolda = await uretimeVer(l.id);
-    assert.equal(yolda.miktar, '2');
-    assert.equal(yolda.emirler[0]!.engel, `${g.govde.teslim.no} yolda; istasyon alınca kalanı verilir.`);
-    assert.equal((await gonder(i!.id, l, '1')).durum, 400);
+    assert.deepEqual([yolda.miktar, yolda.emirler.map((x) => [x.istek?.id, x.verilebilecek, x.engel])], ['2', [[i!.id, '2', null]]]);
     assert.deepEqual([(await lotIsi(l.id))?.miktar, (await lotIsi(l.id))?.eylemler], ['2', iki]);
     assert.equal((await istek('operator', 'POST', `/stok/teslimler/${g.govde.teslim.id}/teslim-al`, { surum: g.govde.teslim.surum, alinan: g.govde.teslim.miktar })).durum, 200);
     const kalan = await uretimeVer(l.id);

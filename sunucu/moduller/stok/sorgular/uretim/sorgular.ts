@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
-import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
 import { RAFA_HEDEF_TURLERI, type SevkBakiyesi } from '../../kurallar.ts';
 import { FASON_GKK_ACIKLAMASI } from '../fason-gkk/sorgular.ts';
 import { AYRILMIS_SQL, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
@@ -180,6 +180,39 @@ export const emirlerinSatirNetleri = (db: Db, malzemeIdler: readonly number[], e
        FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.emir = ANY($2::int[]) AND a.statu IS NOT NULL AND a.kalite = 'serbest'
       GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler, emirIdler]);
+// 4746: emirlerin parçaları durdukları yerde (firmadaki, istasyondaki, raftaki; hurda alanı hariç). Emrin partisindeki parça bakiyeden,
+// emirsiz partideki (satın alma lotu ya da partisiz) parça emre yazılmış hareketlerin netinden okunur ve bakiyeyi aşmaz. yolda: oradan
+// çıkmış, alınmamış teslim; hedefi ayrıca yazılır.
+export interface EmirParcaYeri {
+  uretimEmriId: number; malzemeId: number; statuId: number | null; kalite: KaliteDurumu; konumId: number; konumTur: KonumTuru; firmaId: number | null;
+  yer: string; miktar: string; yolda: string; hedef: string | null;
+}
+export const emirlerinParcaYerleri = (db: Db, emirIdler: readonly number[]): Promise<EmirParcaYeri[]> =>
+  emirIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `WITH akis AS (
+       SELECT h.uretim_emri_id AS emir, h.malzeme_id AS malzeme, h.hedef_konum_id AS konum, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.hedef_statu_id AS statu,
+              COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar AS m
+         FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.hedef_konum_id IS NOT NULL
+       UNION ALL
+       SELECT h.uretim_emri_id, h.malzeme_id, h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar
+         FROM stok_hareketi h WHERE h.uretim_emri_id = ANY($1::int[]) AND h.kaynak_konum_id IS NOT NULL),
+     satir AS (
+       SELECT p.uretim_emri_id AS emir, b.malzeme_id AS malzeme, b.konum_id AS konum, b.parti_id AS parti, b.statu_id AS statu, b.kalite_durumu AS kalite, b.miktar, b.ilk_giris, false AS net
+         FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id WHERE p.uretim_emri_id = ANY($1::int[]) AND b.miktar > 0
+       UNION ALL
+       SELECT n.emir, n.malzeme, n.konum, n.parti, n.statu, n.kalite, LEAST(n.m, b.miktar), b.ilk_giris, true
+         FROM (SELECT a.emir, a.malzeme, a.konum, a.parti, a.statu, a.kalite, sum(a.m) AS m FROM akis a LEFT JOIN stok_parti p ON p.id = a.parti
+                WHERE p.uretim_emri_id IS NULL GROUP BY 1, 2, 3, 4, 5, 6 HAVING sum(a.m) > 0) n
+         JOIN stok_bakiye b ON b.malzeme_id = n.malzeme AND b.konum_id = n.konum AND b.parti_id IS NOT DISTINCT FROM n.parti AND b.statu_id IS NOT DISTINCT FROM n.statu
+                           AND b.kalite_durumu = n.kalite AND b.miktar > 0)
+     SELECT s.emir AS "uretimEmriId", s.malzeme AS "malzemeId", s.statu AS "statuId", s.kalite, s.konum AS "konumId", k.tur AS "konumTur", k.firma_id AS "firmaId",
+            COALESCE(k.ad, k.kod) AS yer, s.miktar::text AS miktar, COALESCE(t.yolda, 0)::text AS yolda, t.hedef
+       FROM satir s JOIN stok_konum k ON k.id = s.konum
+       LEFT JOIN LATERAL (
+         SELECT sum(x.miktar) AS yolda, string_agg(DISTINCT COALESCE(h.ad, h.kod), ', ') AS hedef FROM stok_teslim x JOIN stok_konum h ON h.id = x.hedef_konum_id
+          WHERE x.durum = 'yolda' AND x.kaynak_konum_id = s.konum AND x.malzeme_id = s.malzeme AND x.parti_id IS NOT DISTINCT FROM s.parti
+            AND x.statu_id IS NOT DISTINCT FROM s.statu AND x.kalite_durumu = s.kalite AND (NOT s.net OR x.uretim_emri_id = s.emir)) t ON true
+      WHERE k.tur <> 'hurda' ORDER BY s.emir, s.ilk_giris, s.konum, s.statu NULLS FIRST`, [[...new Set(emirIdler)]]);
 // 4703: partinin her satırında emirlerin neti (yoldaki teslimi düşülmüş) ve oradan yola çıkardığı, satırın anahtarıyla.
 export interface PartiEmirNeti { konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; uretimEmriId: number; net: string; yolda: string }
 export const partininEmirNetleri = (db: Db, malzemeId: number, partiId: number): Promise<PartiEmirNeti[]> =>

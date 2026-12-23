@@ -11,7 +11,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { sayimGovdesi, terminalKurallariCevabi, type TerminalKurallariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { teslimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { islerCevabi, teslimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { gelecekSepetCevabi, istasyonSepetleriCevabi, istasyonEtiketleriCevabi, isMalzemeleriCevabi, kodCozCevabi, lotBekleyenKartlarCevabi, refakatIziCevabi, refakatLotaBaglaCevabi, refakatKartSatirlariCevabi, refakatPartileriCevabi, refakatPartisiCevabi, refakatPartisiKartiCevabi, sepetTeslimEtCevabi, uretimEtiketiCevabi, istasyonSepetiCevabi, istekMalzemeleriCevabi, malzemeIstegiCevabi, malzemeYerleriCevabi, kisiKoduCevabi, okutarakAlCevabi, okutCozCevabi, teslimCevabi, teslimKutusuCevabi, toplamaAyrintiCevabi, yerdekiStokCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { SepetTeslimEtCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, KodCozCevabi, RefakatPartisiCevabi, RefakatPartisiKartiCevabi, IstekMalzemeleriCevabi, MalzemeIstegiCevabi, MalzemeYerleriCevabi, OkutarakAlCevabi, OkutCozCevabi, TeslimCevabi, TeslimKutusuCevabi, ToplamaAyrintiCevabi, UretimEtiketiCevabi, UretimHazirligiCevabi, YerdekiStokCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -623,6 +623,69 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(kapandi.karsilanan, '2.500');
     assert.equal(await bakiye(h, (await istasyonKonumu(a.id))!), '2.500');
     assert.equal((await istekli({ kaynakKimligi: randomUUID() })).durum, 400, 'kapanan isteğe ikinci teslim bağlanmaz');
+  });
+
+  test('4746: bir kısmı yolda olan istek kalanıyla depo işi kalır; kalan bir kez gönderilir, eksik alınan ikinci istekte bir kez doğar', async () => {
+    const h = await kart('hammadde');
+    await malKabul(h, '120');
+    const kabul = await kabulKonumu();
+    const a = await istasyon();
+    const ist = malzemeIstegiCevabi.parse((await istek('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: h, miktar: '100', istasyonId: a.id, not: null, kaynakKimligi: randomUUID() })).govde).istek;
+    const gonderilen = (miktar: string) => gonder('depo', { malzemeId: h, miktar, kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, istekId: ist.id, kartOnayi: true });
+    const oku = async (id = ist.id) => malzemeIstegiCevabi.parse((await istek('depo', 'GET', `/stok/malzeme-istekleri/${id}`)).govde).istek;
+    const satir = async () => islerCevabi.parse((await istek('depo', 'GET', '/stok/isler')).govde).satirlar.find((x) => x.anahtar === `istek:${String(ist.id)}`);
+    const kutu = async () => (await istek<{ teslimBekleyenIstek: number }>('depo', 'GET', '/stok/is-kutusu')).govde.teslimBekleyenIstek;
+    const bekleyen = await kutu();
+    const ilk = await gonderilen('30');
+    assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
+    assert.deepEqual((await oku()).yoldaKismi, { yolda: '30', kalan: '70' });
+    const kismi = await satir();
+    assert.deepEqual([kismi?.durum, kismi?.miktar, kismi?.aciklama, kismi?.eylemler.map((e) => e.anahtar)], ['Kısmen yolda', '70', '30 yolda, 70 kaldı. Hazırlanıp teslim edilecek.', ['teslim-et']]);
+    assert.equal(await kutu(), bekleyen, 'kalanı olan istek iş kutusunda da bekler');
+    // Kalan gönderilince depo işi biter; üçüncü gönderim açılmaz.
+    const son = await gonderilen('70');
+    assert.equal(son.durum, 200, JSON.stringify(son.govde));
+    assert.equal(son.govde.teslim.aciklama, null, 'kalan kadar gönderim fazla sayılmaz');
+    assert.deepEqual([(await oku()).yoldaKismi, await satir(), await kutu()], [null, undefined, bekleyen - 1]);
+    assert.equal((await gonderilen('1')).durum, 400, 'tamamı yolda');
+    // İlk gönderim 20 alınır: eksik 10 yeniden gönderilebilir, yoldaki 70 ikinci kez istenmez.
+    const al = (t: TeslimCevabi, alinan: string) => istek('operator', 'POST', `/stok/teslimler/${t.teslim.id}/teslim-al`, { surum: t.teslim.surum, alinan });
+    assert.equal((await al(ilk.govde, '20')).durum, 200);
+    const arada = await oku();
+    assert.deepEqual([arada.durum, arada.yoldaKismi], ['acik', { yolda: '70', kalan: '10' }]);
+    assert.equal((await al(son.govde, '70')).durum, 200);
+    const kapandi = await oku();
+    assert.deepEqual([kapandi.durum, kapandi.karsilanan], ['teslim', '90.000']);
+    const kalanlar = await o().vt.sorgu<{ m: string }>("SELECT miktar::text AS m FROM stok_malzeme_istegi WHERE malzeme_id = $1 AND durum IN ('acik', 'stok_yok')", [h]);
+    assert.deepEqual(kalanlar.map((x) => Number(x.m)), [10]);
+  });
+
+  test('4746 Risk K1: aynı kalanı iki depocu aynı anda gönderirse biri geçer; yoldaki miktar istek kilidinden sonra okunur', async () => {
+    const h = await kart('hammadde');
+    await malKabul(h, '300');
+    const kabul = await kabulKonumu();
+    const a = await istasyon();
+    const ist = malzemeIstegiCevabi.parse((await istek('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: h, miktar: '100', istasyonId: a.id, not: null, kaynakKimligi: randomUUID() })).govde).istek;
+    const gonderilen = (miktar: string) => gonder('depo', { malzemeId: h, miktar, kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, istekId: ist.id, kartOnayi: true });
+    assert.equal((await gonderilen('30')).durum, 200);
+    // İstek satırı dışarıda tutulur; iki gönderim de bekleyene kadar bakılır, sonra ikisi sırayla geçer.
+    let birak!: () => void;
+    let kilitte!: () => void;
+    const tutuluyor = new Promise<void>((r) => { birak = r; });
+    const alindi = new Promise<void>((r) => { kilitte = r; });
+    const tutan = o().vt.tx(async (db) => { await db.sorgu('SELECT 1 FROM stok_malzeme_istegi WHERE id = $1 FOR UPDATE', [ist.id]); kilitte(); await tutuluyor; });
+    await alindi;
+    const ikisi = [gonderilen('70'), gonderilen('70')];
+    let bekleyen = 0;
+    for (let i = 0; i < 2000 && bekleyen < 2; i += 1) {
+      bekleyen = (await o().sahip.tek<{ n: number }>("SELECT count(DISTINCT l.pid)::int AS n FROM pg_locks l JOIN pg_stat_activity s ON s.pid = l.pid WHERE NOT l.granted AND s.datname = current_database()"))!.n;
+      if (bekleyen < 2) await new Promise((r) => setTimeout(r, 10));
+    }
+    birak();
+    await tutan;
+    assert.deepEqual((await Promise.all(ikisi)).map((c) => c.durum).sort(), [200, 400]);
+    assert.equal(bekleyen, 2, 'iki gönderim de istekte beklemeliydi');
+    assert.equal(Number((await o().vt.tek<{ m: string }>("SELECT sum(miktar)::text AS m FROM stok_teslim WHERE istek_id = $1 AND durum = 'yolda'", [ist.id]))!.m), 100);
   });
 
   test('3924 a: teslim penceresinden sepete atılan lotlar isteği taşır; sepet isteğin istasyonuna gidince istek o teslimlerle kapanır', async () => {

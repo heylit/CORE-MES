@@ -96,12 +96,8 @@ export function UretimEmriIsleri() {
   );
 }
 
-// Satırdaki bir eylem: malzeme eylemi (emrin kendi okuması), Depo işleri satırının eylemi (aynı EYLEM tanımı, aynı hedef) ya da
-// ürünü sevkiyata bırakma (D4, taşıma penceresi).
+// Satırdaki bir eylem: malzeme eylemi (emrin kendi okuması) ya da Depo işleri satırının eylemi (aynı EYLEM tanımı, aynı hedef).
 interface Eylem { anahtar: string; etiket: string; simge: SimgeAdi; birincil: boolean; hedef: IsHedefi }
-const birakEylemi = (anahtar: string | null, baslik: string): Eylem[] => (anahtar === null ? []
-  : [{ anahtar: `birak:${anahtar}`, etiket: 'Sevkiyata bırak', simge: 'route', birincil: true, hedef: { birak: { urun: { anahtar, baslik } } } }]);
-const emirBasligi = (s: EmirYoluSatiri) => `${s.emirNo}${s.urun ? ` · ${s.urun}` : ''}${s.firma ? ` → ${s.firma}` : ''}`;
 const EYLEM_ADI: Record<EmirYoluEylemi['anahtar'], string> = { 'malzeme-hazirla': 'Malzeme hazırla', 'teslim-et': 'Malzeme teslim et' };
 const malzemeEylemi = (e: EmirYoluEylemi): Eylem => ({
   anahtar: `malzeme:${e.anahtar}:${e.kayitId}`, etiket: EYLEM_ADI[e.anahtar], simge: 'box', birincil: true,
@@ -113,10 +109,10 @@ const isEylemleri = (l: readonly IsSatiri[]): Eylem[] => l.flatMap((s) => s.eyle
   return h === null ? [] : [{ anahtar: `${s.anahtar}:${e.anahtar}:${e.kayitId ?? ''}`, etiket: eylemEtiketi(s, e.anahtar), simge: t.simge, birincil: t.birincil === true, hedef: h }];
 }));
 // Emrin sıradaki işi: önce malzeme, sonra OP sırasıyla ilk adım işi (Fasona gönder, Gönder ya da Kabul et), en son ürün
-// sevki (Sevk et, yoksa Sevkiyata bırak). Emir satırında tek yazılı düğme (Arayüz notu); ürün sevki sıradaki değilse yanında yalnız simge.
+// sevki (Sevk et ya da Sevkiyata bırak). Emir satırında tek yazılı düğme (Arayüz notu); ürün sevki sıradaki değilse yanında yalnız simge.
 // OP satırı emir satırındaki eylemi tekrar yazmaz.
 const opEylemleri = (o: Op): Eylem[] => isEylemleri(o.isler);
-const emirEylemleri = (s: EmirYoluSatiri): Eylem[] => [...isEylemleri(s.isler), ...birakEylemi(s.birak, emirBasligi(s))];
+const emirEylemleri = (s: EmirYoluSatiri): Eylem[] => isEylemleri(s.isler);
 const siradaki = (s: EmirYoluSatiri, malzemeYetkisi: boolean): Eylem | null =>
   [...(malzemeYetkisi && s.siradaki ? [malzemeEylemi(s.siradaki)] : []), ...s.operasyonlar.flatMap((o) => opEylemleri(o)), ...emirEylemleri(s)]
     .find((e) => e.birincil) ?? null;
