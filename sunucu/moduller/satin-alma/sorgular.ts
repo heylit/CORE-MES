@@ -2799,6 +2799,10 @@ export async function teklifVadesiYaz(db: Db, talepId: string, teklifId: string,
 export async function teklifTeslimSekliYaz(db: Db, talepId: string, teklifId: string, teslimSekli: string): Promise<void> {
   await db.sorgu('UPDATE satin_alma_teklif SET teslim_sekli = $3 WHERE talep_id = $1 AND id = $2', [talepId, teklifId, teslimSekli]);
 }
+// Sürümü sipariş değişikliği komutu arttırmıştır; burada yalnız alan yazılır.
+export async function siparisinTeslimYontemiYaz(db: Db, talepId: string, teslimYontemi: string): Promise<void> {
+  await db.sorgu('UPDATE satin_alma_talep SET teslim_yontemi = $2 WHERE id = $1', [talepId, teslimYontemi]);
+}
 // Başlık alanları yazılır ve değişiklik numarası bir artar; yeni numara döner.
 export async function siparisBasligiYaz(db: Db, talepId: string, teklifId: string,
   b: { kdvOrani: string | null; teslimYeri: string; tedarikciNotu: string; icNot: string }): Promise<number> {

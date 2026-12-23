@@ -292,7 +292,7 @@ export const DEGISIKLIK_ILETILERI = {
   satirlarEksik: 'Siparişin bütün satırları gönderilir; eksik, fazla ya da tekrarlı satır var.',
   baskaSipariste: (ad: string) => `${ad}: kalem birden çok siparişte; bu pencereden değişmez.`,
   degisiklikYok: 'Değişiklik yok.',
-  irsaliyeli: (no: string, alanlar: string) => `${no}: Logo'da irsaliyeli siparişte ${alanlar} değişmez; yalnız notlar, teslim yeri ve teslim şekli. Kalan için "Kalanı kapat".`,
+  irsaliyeli: (no: string, alanlar: string) => `${no}: Logo'da irsaliyeli siparişte ${alanlar} değişmez; yalnız notlar, teslim yeri, yöntemi ve şekli. Kalan için "Kalanı kapat".`,
   teslimdenAz: (ad: string, teslim: string) => `${ad}: miktar teslim alınan ${teslim} altına inmez.`,
   teslimliBirim: (ad: string) => `${ad}: teslim alınmış satırın birimi değişmez.`,
   faturaliFiyat: (ad: string) => `${ad}: faturası eşlenmiş satırın birim fiyatı değişmez.`,
@@ -314,7 +314,7 @@ export interface DegisecekSiparis {
   no: string; talepDurumu: Talep['durum'];
   logo: LogoDurumu | null;
   satirlar: readonly DegisecekSatir[];
-  baslik: { vadeGun: number; kdvOrani: string | null; teslimYeri: string; teslimSekli: string; tedarikciNotu: string; icNot: string };
+  baslik: { vadeGun: number; kdvOrani: string | null; teslimYeri: string; teslimYontemi: Talep['teslimYontemi']; teslimSekli: string; tedarikciNotu: string; icNot: string };
   // Başka siparişte de satırı olan kalemler (eski bölünmüş karar): bu pencereden değişmez.
   baskaSiparisteKalemler: ReadonlySet<string>;
 }
@@ -406,6 +406,7 @@ export function siparisDegisikligiKur(s: DegisecekSiparis, g: DegistirGovdesi): 
     if (irsaliyeli) kilitli.push('KDV oranı');
   }
   if (yb.teslimYeri !== b.teslimYeri) oge('teslimYeri', null, b.teslimYeri, yb.teslimYeri);
+  if (yb.teslimYontemi !== undefined && yb.teslimYontemi !== b.teslimYontemi) oge('teslimYontemi', null, b.teslimYontemi, yb.teslimYontemi);
   if (yb.teslimSekli !== undefined && yb.teslimSekli !== b.teslimSekli) oge('teslimSekli', null, b.teslimSekli, yb.teslimSekli);
   if (yb.tedarikciNotu !== b.tedarikciNotu) oge('tedarikciNotu', null, b.tedarikciNotu, yb.tedarikciNotu);
   if (yb.icNot !== b.icNot) oge('icNot', null, b.icNot, yb.icNot);
@@ -431,7 +432,7 @@ export function degisiklikOnayNedenleri(p: Pick<SiparisDegisikligiPlani, 'ozet' 
 
 const ALAN_ADI: Record<SiparisDegisikligiOgesi['alan'], string> = {
   miktar: 'miktar', birim: 'birim', birimFiyat: 'birim fiyat', termin: 'termin', not: 'not', iptal: 'satır iptali',
-  vadeGun: 'vade (gün)', kdvOrani: 'KDV oranı', teslimYeri: 'teslim yeri', teslimSekli: 'teslim şekli', tedarikciNotu: 'tedarikçiye not', icNot: 'iç not',
+  vadeGun: 'vade (gün)', kdvOrani: 'KDV oranı', teslimYeri: 'teslim yeri', teslimYontemi: 'teslim yöntemi', teslimSekli: 'teslim şekli', tedarikciNotu: 'tedarikçiye not', icNot: 'iç not',
 };
 // Talep geçmişine yazılan kısa metin; fiyat taşımaz (talep geçmişini fiyat görmeyen de okur, S5).
 export function degisiklikHareketi(x: { siparisNo: string; no: number | null; sonuc: 'onaysiz' | 'onaylandi' | 'reddedildi' | 'geri-alindi' | 'oneri'; ozet: readonly SiparisDegisikligiOgesi[]; gerekce: string; not?: string }): string {

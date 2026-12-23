@@ -410,7 +410,7 @@ describe('4467 sipariş penceresi', () => {
     const gerekce = (m: string) => { reactYaz(pencere()!.querySelector<HTMLTextAreaElement>('[name="sd-gerekce"]') as unknown as HTMLInputElement, m); };
     const kaydet = () => { bas(dugmesi(pencere()!, 'Kaydet')!); };
 
-    it('şekil yönteme göre dolar, girilenler silinmez, Kaydet\'e kadar hiçbir şey yazılmaz; kayıtta önce şekil sonra yöntem gider', async () => {
+    it('şekil yönteme göre dolar, girilenler silinmez, Kaydet\'e kadar hiçbir şey yazılmaz; ikisi tek kayıtta gider', async () => {
       const gonderilen: unknown[] = [];
       const kapat = await ac(verilmis(), gonderilen);
       expect(alan('Teslim şekli').value).toBe('DAP');
@@ -429,9 +429,30 @@ describe('4467 sipariş penceresi', () => {
       gerekce('ORN biz alacağız');
       kaydet();
       await vi.waitFor(() => expect(SIPARIS_PENCERESI.duzenle).toBeNull());
-      expect((gonderilen[0] as { baslik: { teslimSekli: string; tedarikciNotu: string } }).baslik).toMatchObject({ teslimSekli: EXW, tedarikciNotu: 'ORN not' });
-      expect(yontemIstekleri).toEqual([{ teslimYontemi: 'biz_alacagiz', surum: 5 }]);
+      expect((gonderilen[0] as { baslik: unknown }).baslik).toMatchObject({ teslimSekli: EXW, teslimYontemi: 'biz_alacagiz', tedarikciNotu: 'ORN not' });
+      expect([gonderilen.length, yontemIstekleri.length]).toEqual([1, 0]);
       kapat();
+    });
+
+    it('onay isteyen değişiklikle yöntem ayrıca yazılmaz, şekille aynı kayıtta gider; değişmeyen yöntem gönderilmez', async () => {
+      const gonderilen: unknown[] = [];
+      const kapat = await ac(verilmis(), gonderilen);
+      reactYaz(pencere()!.querySelector<HTMLInputElement>('#sd-m-0')!, '12');
+      gerekce('ORN artış');
+      reactYaz(alan('Teslim yöntemi'), 'biz_alacagiz');
+      await vi.waitFor(() => expect(pencere()!.textContent).toContain('onaya gider'));
+      bas(dugmesi(pencere()!, 'Onaya gönder')!);
+      await vi.waitFor(() => expect(SIPARIS_PENCERESI.duzenle).toBeNull());
+      expect((gonderilen[0] as { baslik: unknown }).baslik).toMatchObject({ teslimSekli: EXW, teslimYontemi: 'biz_alacagiz' });
+      expect(yontemIstekleri).toHaveLength(0);
+      kapat();
+      const kapat2 = await ac(verilmis(), gonderilen);
+      gerekce('ORN not');
+      reactYaz(alan('Sipariş notu'), 'ORN not');
+      kaydet();
+      await vi.waitFor(() => expect(gonderilen).toHaveLength(2));
+      expect((gonderilen[1] as { baslik: object }).baslik).not.toHaveProperty('teslimYontemi');
+      kapat2();
     });
 
     it('elle yazılmış şekil korunur; yalnız yöntem değişirse gerekçe istenmez', async () => {

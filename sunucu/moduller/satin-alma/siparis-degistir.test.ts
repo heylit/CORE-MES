@@ -13,7 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { DEGISIKLIK_ILETILERI } from './siparis-kurallar.ts';
-import { ILETILER } from './kurallar.ts';
+import { ILETILER, logodanAlinanSiparisReddi } from './kurallar.ts';
 
 // 3574-2a: siparişi değiştir (onaysız sınıf, onaya düşen öneri, dört göz, ret, geri alma, kilitler, geçmiş ve fiyat görünürlüğü).
 const PAROLA = 'dogru-parola-1';
@@ -245,13 +245,31 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     assert.match(ayni.body, new RegExp(DEGISIKLIK_ILETILERI.degisiklikYok));
   });
 
-  test('SAT-4811: miktar artışıyla gelen teslim şekli onaya kadar yazılmaz, onayla birlikte yazılır', async () => {
+  test('SAT-4811: teslim yöntemi ve şekli birlikte yazılır; onay beklerken ve ret sonrası ikisi de eski, onayla ikisi de yeni', async () => {
     const { t, k1, a } = await siparisli();
-    const sekil = (x: Talep) => x.teklifler.find((y) => y.id === a)!.teslimSekli;
-    const o = tamam<Talep>(await degistir(c.sa, t, a, (x) => (x.kalemId === k1 ? { ...x, miktar: '12' } : x), { teslimSekli: 'ORN EXW' }));
-    assert.equal(sekil(o), '');
-    const r = tamam<Talep>(await karar(c.mudur, await oku(t.id, c.mudur), 'onay'));
-    assert.equal(sekil(r), 'ORN EXW');
+    const ikisi = (x: Talep) => [x.teslimYontemi, x.teklifler.find((y) => y.id === a)!.teslimSekli];
+    const EXW = { teslimYontemi: 'biz_alacagiz', teslimSekli: 'ORN EXW' };
+    const FABRIKA = { teslimYontemi: 'firma_getirir', teslimSekli: 'ORN DAP' };
+    const artis = (miktar: string) => (x: Satir) => (x.kalemId === k1 ? { ...x, miktar } : x);
+    const ilk = tamam<Talep>(await degistir(c.sa, t, a, (x) => x, FABRIKA));
+    assert.deepEqual(ikisi(ilk), ['firma_getirir', 'ORN DAP']);
+    assert.deepEqual(sip(ilk, a).degisiklikler![0]!.ozet.map((x) => [x.alan, x.once, x.sonra, x.onayaDusurur]),
+      [['teslimYontemi', null, 'firma_getirir', false], ['teslimSekli', '', 'ORN DAP', false]]);
+    const o1 = tamam<Talep>(await degistir(c.sa, ilk, a, artis('12'), EXW));
+    assert.equal(o1.siparisOnerisi?.tur, 'siparis-degistir');
+    assert.deepEqual(ikisi(o1), ['firma_getirir', 'ORN DAP']);
+    const ret = tamam<Talep>(await karar(c.mudur, await oku(t.id, c.mudur), 'ret', 'ORN pahalı'));
+    assert.deepEqual(ikisi(ret), ['firma_getirir', 'ORN DAP']);
+    const o2 = tamam<Talep>(await degistir(c.sa, await oku(t.id), a, artis('12'), EXW));
+    assert.deepEqual(ikisi(o2), ['firma_getirir', 'ORN DAP']);
+    const onay = tamam<Talep>(await karar(c.mudur, await oku(t.id, c.mudur), 'onay'));
+    assert.deepEqual(ikisi(onay), ['biz_alacagiz', 'ORN EXW']);
+  });
+
+  test("SAT-4811: Logo'dan alınan siparişte teslim yöntemi terminle birlikte değişir, teslim şekli reddedilir", () => {
+    const talep = { karar: { siparisler: [{ teklifId: 'ORN', no: 'SP-ORN', logo: { kayitNo: 'ORN-L1', logodanAlindi: true } }] } } as unknown as Parameters<typeof logodanAlinanSiparisReddi>[0];
+    assert.equal(logodanAlinanSiparisReddi(talep, 'ORN', ['termin', 'teslimYontemi']), null);
+    assert.equal(logodanAlinanSiparisReddi(talep, 'ORN', ['teslimYontemi', 'teslimSekli']), ILETILER.logodanAlinan(['SP-ORN']));
   });
 
   test('SAT-3574-2a S1, R4: miktar artışı öneri olur, sipariş eski hâliyle kalır; bekleyen varken yeni değişiklik açılmaz; ikinci kişi onaylar', async () => {
