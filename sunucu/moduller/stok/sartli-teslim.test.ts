@@ -452,6 +452,51 @@ describe('stok: şartlı kabul edilen parçanın teslimi (gerçek PostgreSQL)', 
     await denge();
   });
 
+  // 4748 ile: OP 20 teslim alınmadan sayılır, ürünün biri hatalı ayrılır.
+  const alinmadanIsle = async () => {
+    await gecKipi();
+    const e = await emir(3, { hammadde: 30, sonAdim20: true, adim30: true });
+    const teslim = await yolla(e, 3, { kaliteDurumu: 'serbest' });
+    await op20Say(e, 2);
+    const c = await istek<{ kayitId: number }>('operator', 'POST', `/uretim-emirleri/${String(e.id)}/hatali`, { hurdaNedeniKodu: 'ORN-HN', adet: 1 });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await yerde(freze.konum), [-2, 0], 'hatalı parça karara kadar girdi hâlindedir');
+    return { e, teslim, kayit: c.govde.kayitId };
+  };
+  // OP 20 ürünü: [kalite, lotlu mu, miktar]; duran ve sonraki adımda tüketilen.
+  const op20Urunu = async () => [
+    await o().vt.sorgu<{ q: string; l: boolean; m: string }>(
+      'SELECT kalite_durumu AS q, parti_id IS NOT NULL AS l, sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND miktar <> 0 GROUP BY 1, 2 ORDER BY 1, 2', [hm, statu.get(20)]),
+    await o().vt.sorgu<{ q: string; l: boolean; m: string }>(
+      `SELECT COALESCE(h.kaynak_kalite_durumu, 'serbest') AS q, h.parti_id IS NOT NULL AS l, sum(h.miktar)::text AS m FROM stok_hareketi h
+        WHERE h.malzeme_id = $1 AND h.kaynak_statu_id = $2 AND h.tur = 'cikis' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) GROUP BY 1, 2 ORDER BY 1, 2`, [hm, statu.get(20)]),
+  ].map((l) => l.map((x) => [x.q, x.l ? 'lotlu' : 'lotsuz', Number(x.m)]));
+  test('teslim alınmadan sayılan parçanın biri şartlı kabul edilip sonraki adımda kullanılmışsa teslim alınınca sarf kendi kalitesiyle lotlanır, şartlı parça serbeste dönmez', async () => {
+    const { e, teslim, kayit } = await alinmadanIsle();
+    await kararVer(kayit, 'sartli_kabul');
+    assert.deepEqual([await yerde(freze.konum), await op20Urunu()], [[-3, 0], [[['sartli', 'lotsuz', 1], ['serbest', 'lotsuz', 2]], []]]);
+    const operator = await kisi('operator');
+    await o().vt.tx((db) => emirBitir(db, operator, e.id, undefined));
+    await o().vt.tx((db) => emirBaslat(db, operator, e.id));
+    await terminalSay(e, 3);
+    assert.deepEqual(await op20Urunu(), [[], [['sartli', 'lotsuz', 1], ['serbest', 'lotsuz', 2]]]);
+    await kapat(teslim, 'teslim-al', { alinan: '3' });
+    const [duran, tuketilen] = await op20Urunu();
+    const toplam = (kalite: string): number => tuketilen!.filter((x) => x[0] === kalite).reduce((t, x) => t + Number(x[2]), 0);
+    assert.deepEqual([await yerde(freze.konum), duran, toplam('sartli'), toplam('serbest')], [[0, 0], [], 1, 2]);
+    assert.deepEqual(tuketilen!.find((x) => x[0] === 'sartli'), ['sartli', 'lotlu', 1]);
+    await denge();
+  });
+
+  test('teslim alınmadan sayılan parçanın biri karar beklerken teslim alınınca karar bekleyen parça durur; şartlı kabul onu lotuyla çevirir', async () => {
+    const { teslim, kayit } = await alinmadanIsle();
+    await kapat(teslim, 'teslim-al', { alinan: '3' });
+    assert.deepEqual([await yerde(freze.konum), await op20Urunu()], [[1, 0], [[['serbest', 'lotlu', 2]], []]]);
+    await kararVer(kayit, 'sartli_kabul');
+    assert.deepEqual([await yerde(freze.konum), await op20Urunu()], [[0, 0], [[['sartli', 'lotlu', 1], ['serbest', 'lotlu', 2]], []]]);
+    await denge();
+  });
+
   const paylar = async (e: Emir, y: Emir) => {
     const x = [...await hepsi(e.ist.id), ...await hepsi(freze.id)];
     const adet = (emirId: number | null, kalite: KaliteDurumu) => x.filter((s) => s[0] === emirId && s[1] === kalite).reduce((t, s) => t + Number(s[2]), 0);
