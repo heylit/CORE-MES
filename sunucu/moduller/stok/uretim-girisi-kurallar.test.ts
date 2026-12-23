@@ -63,6 +63,20 @@ describe('4770 üretim girişi: sorun kuralları', () => {
     assert.match(d!.sorun!.metin, /üretim hiç girilmemiş; 30 adet eksik/);
   });
 
+  test('öneri sorunu kapatan sağlam toplamıdır; hurda ve ayrılan sayılır, fasonda ve ilk operasyonun eksik bitişinde öneri yoktur', () => {
+    const oneriler = (l: Adim[]) => adimDurumlari(l, ADET).map((d) => d.sorun?.oneri ?? null);
+    const bitmis = { durum: 'tamam' } as const;
+    assert.deepEqual(oneriler(zincir({ saglam: 10 }, { saglam: 10, hurda: 2 }, { saglam: 50 })), [52, 50, null]);
+    assert.deepEqual(oneriler(zincir({ saglam: 90, hurda: 4, ayrilan: 6 }, { saglam: 88, hurda: 5 })), [null, 85]);
+    assert.deepEqual(oneriler(zincir({ saglam: 5 }, { saglam: 3, hurda: 200 })), [null, null], 'fazlası sağlamdan büyükse yazılacak toplam yoktur');
+    assert.deepEqual(oneriler(zincir({ saglam: 80, ...bitmis }, { saglam: 70, hurda: 3, ...bitmis })), [null, 77]);
+    assert.deepEqual(oneriler(zincir({ fason: true, giden: 100, saglam: 30 }, { saglam: 45 })), [null, null]);
+    for (const [i, ad] of [[0, 'eksik'], [1, 'fazla']] as const) {
+      const l = i === 0 ? zincir({ saglam: 10 }, { saglam: 50 }) : zincir({ saglam: 90, hurda: 4, ayrilan: 6 }, { saglam: 88, hurda: 5 });
+      assert.equal(adimDurumlari(l.map((a, n) => (n === i ? { ...a, saglam: oneriler(l)[i]! } : a)), ADET)[i]!.sorun, null, `${ad}: öneri yazılınca sorun kalmaz`);
+    }
+  });
+
   test('T1, T28: bitmiş ama sayılmamış parça sorundur; ilk operasyonda hedeften eksik bitiş yalnız bilgidir', () => {
     const bitmis = { durum: 'tamam' } as const;
     assert.deepEqual(turler(zincir({ saglam: 100, ...bitmis }, { saglam: 90, hurda: 10, ...bitmis })), [null, null]);
@@ -110,7 +124,7 @@ describe('4770 üretim girişi: sorun kuralları', () => {
 
   test('T47: yazılamayan sayım eksiğin yerine geçer; yazılınca da kalacak eksik aynı satırda yazar', () => {
     assert.deepEqual(adimDurumlari(zincir({ saglam: 10, ...takili() }, { saglam: 40 }), ADET)[0], {
-      sorun: { tur: 'smartes-yazilamadi', metin: '30 adet · ORN neden', ayrinti: '30 adet · ORN neden. ORN yapılacak.', bilgi: false }, denetlenmedi: null,
+      sorun: { tur: 'smartes-yazilamadi', metin: '30 adet · ORN neden', ayrinti: '30 adet · ORN neden. ORN yapılacak.', bilgi: false, oneri: null }, denetlenmedi: null,
     });
     const [d] = adimDurumlari(zincir({ saglam: 10, ...takili() }, { saglam: 45 }), ADET);
     assert.deepEqual([d!.sorun!.metin, d!.sorun!.ayrinti], [

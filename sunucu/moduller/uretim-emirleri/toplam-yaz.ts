@@ -12,7 +12,7 @@ import * as s from './sorgular.ts';
 import { hareketEkle } from './sorgular/elle-hareket/sorgular.ts';
 import { adiminAsilSayimlari, adimlarinEmirleri, emirleriSiraylaKilitle, smartesBagliAdimIdleri } from './sorgular/uretim-girisi/sorgular.ts';
 import {
-  acikKalacak, adimYolu, azalisiDagit, enAzToplam, TOPLAM_DEGISIKLIK_YOK, TOPLAM_DEGISTI, TOPLAM_KAPANIS_FARKLI, TOPLAM_NEDEN, TOPLAM_URETEN, toplamKilidi, type AdimYolu, type ToplamEngeli,
+  acikKalacak, adimYolu, azalisiDagit, enAzToplam, oncekiArtmali, TOPLAM_DEGISIKLIK_YOK, TOPLAM_DEGISTI, TOPLAM_KAPANIS_FARKLI, TOPLAM_NEDEN, TOPLAM_URETEN, toplamKilidi, type AdimYolu, type ToplamEngeli,
 } from './toplam-kurallar.ts';
 import { adimBagi } from './uretim-girisi-okumasi.ts';
 
@@ -95,16 +95,26 @@ async function emriYaz(db: Db, kullanici: Kullanici, emirId: number, degisen: re
       }
     }
     // Bitmiş operasyonların hepsi yazmadan önce açılır: emir, son yazılan operasyonla bir kez biter.
-    for (const d of degisen) if (d.yolu === 'yeniden-ac') await yenidenAc(db, kullanici, emirId, d, sonuc);
+    for (const d of degisen) if (d.yolu === 'yeniden-ac') await operasyonAdiyla(d.adim.opNo, () => yenidenAc(db, kullanici, emirId, d, sonuc));
     for (const d of degisen) {
       const artan = { saglam: Math.max(0, d.fark.saglam), hurda: Math.max(0, d.fark.hurda) };
       if (artan.saglam + artan.hurda === 0) continue;
-      if (d.yolu === 'duzeltme') await bitmiseEkle(db, kullanici, emirId, d, artan, g, dusen.get(d.adim.id) ?? null, sonuc);
-      else await ekle(db, kullanici, emirId, d, artan, g, sonuc);
+      await operasyonAdiyla(d.adim.opNo, () => (d.yolu === 'duzeltme' ? bitmiseEkle(db, kullanici, emirId, d, artan, g, dusen.get(d.adim.id) ?? null, sonuc) : ekle(db, kullanici, emirId, d, artan, g, sonuc)));
     }
   });
   await netDenetle(db, emirId, degisen.map((d) => d.adim.id), once);
   sonuc.yazilan += farklar.filter((f) => f !== 0).length;
+}
+
+// Elle girişin ve bitiş geri almanın ret iletileri tek operasyon içindir; burada birkaç operasyon birden yazılır, ileti hangisi olduğunu söyler.
+// Gelen aşıldıysa çare önceki operasyonun toplamıdır; ikisi aynı kayıtta yazılabilir.
+async function operasyonAdiyla<T>(opNo: number, is: () => Promise<T>): Promise<T> {
+  try { return await is(); } catch (hata) {
+    if (!(hata instanceof UygulamaHatasi) || (hata.kod !== 'CAKISMA' && hata.kod !== 'DOGRULAMA')) throw hata;
+    const onceki = (hata.ayrinti as { artmasiGerekenOp?: number } | undefined)?.artmasiGerekenOp;
+    const ileti = `OP ${String(opNo)}: ${hata.message}${onceki === undefined ? '' : ` ${oncekiArtmali(onceki)}`}`;
+    throw new UygulamaHatasi(hata.kod, ileti, { ...(hata.alan === undefined ? {} : { alan: hata.alan }), ayrinti: hata.ayrinti, neden: hata });
+  }
 }
 
 async function azalt(db: Db, kullanici: Kullanici, emirId: number, d: Degisen, tur: ToplamTuru, neden: string, kayitAdi: KayitAdi): Promise<DusulenKayit[]> {
@@ -132,7 +142,7 @@ async function azalt(db: Db, kullanici: Kullanici, emirId: number, d: Degisen, t
 async function yenidenAc(db: Db, kullanici: Kullanici, emirId: number, d: Degisen, sonuc: ToplamSonucu): Promise<void> {
   // Bitişi geri alan ucun yetkisi: servis kapsamı denetler, işlemi denetlemez.
   if (!islemVarMi(kullanici, 'terminal.uret')) throw yetkiYok(TERMINAL_URETIM_YOK);
-  if (d.kapanisFarkli) throw cakisma(`OP ${String(d.adim.opNo)}: ${TOPLAM_KAPANIS_FARKLI}`);
+  if (d.kapanisFarkli) throw cakisma(TOPLAM_KAPANIS_FARKLI);
   const { uyari } = await servis.bitisiGeriAl(db, kullanici.id, emirId, d.adim.id);
   if (uyari !== null) sonuc.uyarilar.push(uyari);
   sonuc.yenidenAcilan.push(d.adim.id);

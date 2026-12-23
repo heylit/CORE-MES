@@ -41,7 +41,7 @@ export async function uretimGirisiTablosu(db: Db, sorgu: UretimGirisiSorgusu): P
       biten: emir.adimlar.at(-1)?.saglam ?? null, sorunSayisi: d.filter(sorunMu).length,
       operasyonlar: emir.adimlar.map((a, i) => ({
         isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, yer: yer(a), makine: makinesi(a), fason: a.fason, smartes: a.smartes, durum: a.durum,
-        gelen: a.gelen, giden: a.giden, saglam: a.saglam, hurda: a.hurda, ayrilan: a.ayrilan, kalan: kalan(a), kilit: a.kilit, ...d[i]!,
+        gelen: a.gelen, giden: a.giden, saglam: a.saglam, hurda: a.hurda, ayrilan: a.ayrilan, kalan: kalan(a), kilit: a.kilit, denetlenmedi: d[i]!.denetlenmedi, sorun: a.kilit === null || d[i]!.sorun === null ? d[i]!.sorun : { ...d[i]!.sorun, oneri: null },
       })),
     })),
     sayilar: Object.fromEntries(URETIM_GIRISI_SUZGECLERI.map((z) => [z, uyan.filter((x) => suzgectenGecer(z, x)).length])) as Record<UretimGirisiSuzgeci, number>,

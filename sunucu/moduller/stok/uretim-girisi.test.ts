@@ -292,7 +292,7 @@ describe('4770 D1 stok: üretim girişi tablosu (gerçek PostgreSQL)', () => {
     const sutun = (await istek<SmartesEmirDurumlariCevabi>('planlama_proje', `/smartes/emir-durumlari?emir=${String(e.id)}`)).govde.emirler[0]!.adimlar[0]!.yazilamayan!;
     assert.deepEqual(op!.sorun, {
       tur: 'smartes-yazilamadi', metin: `${yazilamayanAdedi(sutun)} · ${sutun.nedenler.map((n) => n.kisa).join(', ')}`,
-      ayrinti: `${yazilamayanAdedi(sutun)} · ${sutun.nedenler.map((n) => n.metin).join(' ')}`, bilgi: false,
+      ayrinti: `${yazilamayanAdedi(sutun)} · ${sutun.nedenler.map((n) => n.metin).join(' ')}`, bilgi: false, oneri: null,
     });
     assert.match(op!.sorun!.metin, /^30 adet · Parça yetmiyor, SmartES kullanıcısı eşlenmemiş: ORN-OP9$/);
     assert.deepEqual([op!.saglam, op!.kalan], [10, 90], 'takılı adet sayılara girmez');
@@ -311,7 +311,7 @@ describe('4770 D1 stok: üretim girişi tablosu (gerçek PostgreSQL)', () => {
       await takil(e.adimlar[0]!, ek);
       return (await oplar(e.id))[0]!.sorun;
     };
-    assert.deepEqual(await bekleyen({ dogrudan: false }), { tur: 'smartes-bekliyor', metin: '5 adet · Onay bekliyor', ayrinti: null, bilgi: false });
+    assert.deepEqual(await bekleyen({ dogrudan: false }), { tur: 'smartes-bekliyor', metin: '5 adet · Onay bekliyor', ayrinti: null, bilgi: false, oneri: null });
     assert.match((await bekleyen({ bekleme: 'fire-eslenmedi' }))!.metin, /Fire adı eşlenmedi/);
     assert.match((await bekleyen({ adet: -3, bekleme: 'eksi-fark' }))!.metin, /-3 adet · SmartES sayacı düştü\. Yazılsa da OP 20 için 8 adet eksik kalır$/);
     const g = await emir([{}, {}]);
@@ -320,10 +320,10 @@ describe('4770 D1 stok: üretim girişi tablosu (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu(
       `INSERT INTO smartes_is_emri (smartes_id, smartes_no, stok, operasyon, adet, uretilen, taban_uretilen, taban_yazilan, pasif, bitti, ham, durum, adim_id, ilk_okuma, son_okuma)
        VALUES ($1, 'ORN-GCM', 'ORN', '10', 100, 5, 0, 0, false, false, '{}', 'alindi', $2, now(), now())`, [sid, g.adimlar[0]]);
-    assert.deepEqual((await oplar(g.id))[0]!.sorun, { tur: 'smartes-gecmis', metin: 'Geçmiş sayım okunuyor', ayrinti: null, bilgi: true });
+    assert.deepEqual((await oplar(g.id))[0]!.sorun, { tur: 'smartes-gecmis', metin: 'Geçmiş sayım okunuyor', ayrinti: null, bilgi: true, oneri: null });
     // Okuma hata verdiyse kendiliğinden düzeleceği söylenmez; okuma bitince geçmiş beklenmez, olağan kurallar işler.
     await o().sahip.sorgu("UPDATE smartes_is_emri SET gecmis_sayim_hata = 'ORN okunamadı' WHERE smartes_id = $1", [sid]);
-    assert.deepEqual((await oplar(g.id))[0]!.sorun, { tur: 'smartes-gecmis', metin: 'ORN okunamadı', ayrinti: null, bilgi: false });
+    assert.deepEqual((await oplar(g.id))[0]!.sorun, { tur: 'smartes-gecmis', metin: 'ORN okunamadı', ayrinti: null, bilgi: false, oneri: null });
     await o().sahip.sorgu('UPDATE smartes_is_emri SET gecmis_sayim_hata = NULL, gecmis_sayim_imlec = now(), gecmis_sayim_bitti = now() WHERE smartes_id = $1', [sid]);
     assert.equal((await oplar(g.id))[0]!.sorun?.tur, 'eksik-girilmis');
     await o().sahip.sorgu('UPDATE smartes_is_emri SET gecmis_sayim_imlec = NULL, gecmis_sayim_bitti = NULL WHERE smartes_id = $1', [sid]);

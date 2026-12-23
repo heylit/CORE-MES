@@ -80,7 +80,8 @@ export async function elleHareketYaz(
   const giren = (await adimaGiren(db, id, hepsi, adim)) ?? await emirdenGiren(db, e, hepsi, adim);
   const once = adimTuketimi((await s.adimSayaclariGetir(db, [adim.id]))[0]) - (dusulen?.isEmriId === adim.id ? dusulen.adet : 0);
   // Aşım, başlatmanın kendi reddinden (kaynak, kapsam, yetkinlik) sonra söylenir: asıl engel önce görünsün.
-  const asim = once + g.saglam + g.hurda > giren ? elleAsimIletisi(giren, once, oncekiAdim(hepsi, adim)?.opNo ?? null) : null;
+  const onceki = oncekiAdim(hepsi, adim)?.opNo;
+  const asim = once + g.saglam + g.hurda > giren ? elleAsimIletisi(giren, once, onceki ?? null) : null;
 
   const sayimAni = iso(zaman.sayim);
   const baslamaAni = iso(zaman.baslama);
@@ -106,7 +107,7 @@ export async function elleHareketYaz(
       }
       oneCekilen = await s.baslamayiOneCek(db, id, adim.id, baslamaAni);
     }
-    if (asim !== null) throw cakisma(asim);
+    if (asim !== null) throw cakisma(asim, onceki === undefined ? undefined : { artmasiGerekenOp: onceki });
     elleEylemi(db, 'sayim');
     if (g.hurda > 0) {
       const hurda = { tur: 'hurda' as const, adet: g.hurda, hurdaNedeniId: g.hurdaNedeniId ?? undefined };
