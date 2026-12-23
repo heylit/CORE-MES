@@ -93,8 +93,27 @@ describe('denetim eksikleri: denetim defteri', () => {
     assert.deepEqual(ozet(defterSatirlari(d, BUGUN)), [
       ['ic-denetim-geciken', 'eksik', 'Örnek Satın Alma 11.2029'], ['ic-denetim-bu-ay', 'yaklasan', 'Örnek Üretim 01.2030'],
     ]);
-    const suren = defteriOku(kayit({ p: profil({ ic: { plan: { rows: [{ pid: 's1', months: ['2029-12'] }] }, runs: [{ pid: 's1', done: false, date: '2030-01-14' }] } }) }), BUGUN);
-    assert.deepEqual(suren && ozet(defterSatirlari(suren, BUGUN)), [['ic-denetim-suresinde', 'tamam', '']]);
+  });
+
+  const icOzet = (aylar: string[], runs: Record<string, unknown>[] = []) => {
+    const d = defteriOku(kayit({ p: profil({ ic: { plan: { rows: [{ pid: 's1', months: aylar }] }, runs } }) }), BUGUN);
+    return d && ozet(defterSatirlari(d, BUGUN));
+  };
+  test('plan bu yıla bakar: geçen yılın planı tamam olsa da bu yıl boşsa "tamam" denmez', () => {
+    const yapilan = [{ pid: 's1', done: true, date: '2029-03-10' }];
+    assert.deepEqual(icOzet(['2029-03'], yapilan), [['ic-denetim-plansiz', 'gorulemiyor', '']]);
+    assert.deepEqual(icOzet(['2031-03']), [['ic-denetim-plansiz', 'gorulemiyor', '']]);
+    assert.deepEqual(icOzet(['2029-03', '2030-05'], yapilan), [['ic-denetim-suresinde', 'tamam', '']]);
+    assert.deepEqual(icOzet(['2029-03']), [['ic-denetim-geciken', 'eksik', 'Örnek Üretim 03.2029'], ['ic-denetim-plansiz', 'gorulemiyor', '']]);
+  });
+
+  test('bitirilmemiş iç denetim "tamam" dedirtmez: 30 güne kadar sürüyor, sonra eksik; plansız ve silinmiş süreçteki de görünür', () => {
+    const acik = (pid: string, date: string) => ({ pid, pname: 'Eski ad', done: false, date });
+    assert.deepEqual(icOzet(['2029-12', '2030-05'], [acik('s1', '2029-12-16')]), [['ic-denetim-suren', 'yaklasan', 'Örnek Üretim 16.12.2029 tarihinde başladı']]);
+    assert.deepEqual(icOzet(['2029-12', '2030-05'], [acik('s1', '2029-12-15')]), [['ic-denetim-acik-kalan', 'eksik', 'Örnek Üretim 15.12.2029 tarihinde başladı']]);
+    assert.deepEqual(icOzet(['2030-05'], [acik('silinen', '2029-05-02'), acik('s2', '2029-04-01')]), [
+      ['ic-denetim-acik-kalan', 'eksik', 'Örnek Satın Alma 01.04.2029 tarihinde başladı; Eski ad 02.05.2029 tarihinde başladı'],
+    ]);
   });
 
   test('takvim: günü geçen plan sonuçsuz sayılır; bitiş günü bugün olan geçmemiştir; son günler ayrı; iptal ve biten girmez', () => {
