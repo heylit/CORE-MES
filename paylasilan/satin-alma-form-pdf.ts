@@ -73,11 +73,27 @@ const KASE = rgb(0x66 / 255, 0x66 / 255, 0x66 / 255);
 
 interface Yazilar { normal: PDFFont; kalin: PDFFont; es: PDFFont }
 
+// Harf kümesi ve metin genişliği yazı tipi nesnesinden bellidir; her hücrede yeniden kurulup ölçülürse GKK kaydı sunucuyu bekletir. Yazı
+// tipi nesnesi belgeye özeldir, tablolar belgeyle birlikte bırakılır.
+const harfKumeleri = new WeakMap<PDFFont, ReadonlySet<number>>();
+function harfKumesi(yazi: PDFFont): ReadonlySet<number> {
+  let kume = harfKumeleri.get(yazi);
+  if (kume === undefined) { kume = new Set(yazi.getCharacterSet()); harfKumeleri.set(yazi, kume); }
+  return kume;
+}
 function temizle(metin: string, yazi: PDFFont): string {
-  const kume = new Set(yazi.getCharacterSet());
+  const kume = harfKumesi(yazi);
   return [...metin.replace(/\r\n?/g, '\n').replace(/\t/g, ' ')].map((h) => (h === '\n' || kume.has(h.codePointAt(0) ?? 0) ? h : '?')).join('');
 }
-const gen = (y: PDFFont, m: string, b: number) => pt2mm(y.widthOfTextAtSize(m, b));
+const genislikler = new WeakMap<PDFFont, Map<string, number>>();
+function gen(y: PDFFont, m: string, b: number): number {
+  let tablo = genislikler.get(y);
+  if (tablo === undefined) { tablo = new Map(); genislikler.set(y, tablo); }
+  const anahtar = `${String(b)}|${m}`;
+  let g = tablo.get(anahtar);
+  if (g === undefined) { g = pt2mm(y.widthOfTextAtSize(m, b)); tablo.set(anahtar, g); }
+  return g;
+}
 
 function sar(metin: string, yazi: PDFFont, boyut: number, genislik: number): string[] {
   const sonuc: string[] = [];
@@ -423,7 +439,7 @@ function kalemSatiri(k: Kalem, f: FormKagidi, s: KalemSatiri, ust: number): numb
     for (const m of sar(hc.ad, y.kalin, 8.8, g)) { k.metin(m, x1 + 1.6, u, 8.8, { yazi: y.kalin }); u += pt2mm(8.8) * SATIR; }
     if (hc.kod) {
       // Kod eş aralıklı; yazı tipinde olmayan harf varsa (ğ, ş) düz yazı tipiyle basılır.
-      const kume = new Set(y.es.getCharacterSet());
+      const kume = harfKumesi(y.es);
       const es = [...hc.kod].every((c) => kume.has(c.codePointAt(0) ?? 0));
       k.metin(hc.kod, x1 + 1.6, u + 0.3, es ? 6.6 : 7.2, { yazi: es ? y.es : y.normal, renk: OLCU });
       u += pt2mm(7.2) * SATIR;
