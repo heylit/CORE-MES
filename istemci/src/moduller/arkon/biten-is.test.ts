@@ -220,7 +220,7 @@ describe('Arkon SmartES çalışması (4623 B3)', () => {
   });
 
   it('4851: terminal işi çalışırken SmartES\'in gösterdiği iş emir ve OP ile, CORE\'da yoksa SmartES numarasıyla yazılır', () => {
-    expect(smartesBaskaIsMetni({ isEmriNo: 'ORN-IE-9', emirNo: 'ORN-7', opNo: 20 })).toBe('SmartES bu tezgâhta başka iş gösteriyor: ORN-7 OP 20');
+    expect(smartesBaskaIsMetni({ isEmriNo: 'ORN-IE-9', emirNo: 'ORN-7', opNo: 20 })).toBe('SmartES bu tezgâhta başka iş gösteriyor: ORN-7 Op 20');
     expect(smartesBaskaIsMetni({ isEmriNo: 'ORN-IE-9', emirNo: null, opNo: null })).toBe('SmartES bu tezgâhta başka iş gösteriyor: ORN-IE-9');
   });
 
