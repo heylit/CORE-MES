@@ -2292,7 +2292,8 @@ export type YerlesimKaydetGovdesi = z.input<typeof yerlesimKaydetGovdesi>;
 export type YerlesimKaydetKomutu = z.output<typeof yerlesimKaydetGovdesi>;
 
 // ---- Stok içi arama (önizlemedeki Ctrl K): konum kodu ve adı, raf kodu, parti no, kart numarası ----------------------------------
-export const araSorgusu = z.object({ q: z.string().trim().min(1).max(40) });
+// elleHedef: elle seçilen hedef aranır; sunucunun reddedeceği fason konumu önerilmez (4731).
+export const araSorgusu = z.object({ q: z.string().trim().min(1).max(40), elleHedef: z.literal('1').optional() });
 export const araCevabi = z.object({
   sonuclar: z.array(z.discriminatedUnion('tur', [
     z.object({ tur: z.literal('konum'), konumId: z.number().int(), kod: z.string(), ad: z.string().nullable(), satirSayisi: z.number().int() }),

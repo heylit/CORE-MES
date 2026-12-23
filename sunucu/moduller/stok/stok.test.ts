@@ -29,7 +29,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { parcaRevizyonuCozucusu, malzemePartiBakiyeleri, statuListesiCozucusu, degerGrubuToplamlari, dusukStokSayisi, partiKaliteDurumuYap, partilerinRedBakiyeleri, karantinadanBirak, karantinaDisiKonumlar, hareketPartileri, partilerinRedGirisleri, partileriBul, emrinAkisHareketleri, emrinPartileri, partiGirisZamanlari, sonPartiler, konumAdlari, malzemeIstegiAc, malzemeIstekleri, malzemeStokDurumlari, stokMiktarlari, stokYokIstekleri, lotEtiketleri, partilerinMalzemeleri, haritaStokluMalzemeleri, gozSilmeEngelleri } from './disari.ts';
 import * as sorgular from './sorgular.ts';
-import { cikisYap, kaliteDegistir } from './servis.ts';
+import { bakiyeDegistir, cikisYap, hareket, kaliteDegistir } from './servis.ts';
 import { acikEmirler, UST_KAYIT_ISLEM } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
@@ -1583,6 +1583,7 @@ describe('stok (gerçek PostgreSQL)', () => {
       return r.govde.konum.id;
     };
     for (const [tur, miktar] of [['hurda', '1'], ['fason', '2'], ['karantina', '0.5']] as const) {
+      if (tur === 'fason') { await firmadaSay(kg, await yer(tur), miktar); continue; }
       const t = await depo('POST', '/stok/tasima', { malzemeId: kg, kaynakKonumId: await konumId('KABUL'), hedefKonumId: await yer(tur), miktar });
       assert.equal(t.durum, 200, JSON.stringify(t.govde));
     }
@@ -1809,6 +1810,15 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.equal(hareket!.n, 0);
   });
 
+  // Kayıtsız fason stoğu: eskiden elle taşınan parça (4731'den sonra uygulama bu taşımayı yazmaz).
+  const firmadaSay = (malzemeId: number, fasonKonumId: number, miktar: string) => o().vt.tx(async (db) => {
+    const kabul = await konumId('KABUL');
+    const b = (await db.tek<{ partiId: number | null }>('SELECT parti_id AS "partiId" FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2', [malzemeId, kabul]))!;
+    const kisiId = (await db.tek<{ id: number }>('SELECT min(id)::int AS id FROM kisi'))!.id;
+    const m = BigInt(Math.round(Number(miktar) * 1000));
+    await sorgular.hareketYaz(db, hareket({ tur: 'transfer', malzemeId, partiId: b.partiId, partiSecimi: b.partiId === null ? null : 'kisi', kaynakKonumId: kabul, hedefKonumId: fasonKonumId, miktar, kisiId }));
+    for (const [konum, fark] of [[kabul, -m], [fasonKonumId, m]] as const) await bakiyeDegistir(db, { malzemeId, konumId: konum, partiId: b.partiId, fark });
+  });
   // Fason fikstürü: ham yarı mamul fason konumuna taşınmış, kaplama hizmeti siparişi açık.
   let fasonSira = 0;
   async function fasonHazirla(giden = '10') {
@@ -1818,8 +1828,7 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.equal(fk.durum, 200, JSON.stringify(fk.govde));
     assert.equal(fk.govde.konum.tur, 'fason');
     assert.equal((await malKabul(ham, giden, { parti: { tedarikciPartiNo: `FP-${fasonSira}` } })).durum, 200);
-    const t = await depo('POST', '/stok/tasima', { malzemeId: ham, kaynakKonumId: await konumId('KABUL'), hedefKonumId: fk.govde.konum.id, miktar: giden });
-    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    await firmadaSay(ham, fk.govde.konum.id, giden);
     return { ham, kapli, hizmet, fasonKonum: fk.govde.konum.id, fasonKod: `FSN-T${fasonSira}`, ss: await siparisSatiri('10', 'siparis_verildi', hizmet) };
   }
   const hareketSayisi = async (malzemeId: number) => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE malzeme_id = $1', [malzemeId]))!.n;
