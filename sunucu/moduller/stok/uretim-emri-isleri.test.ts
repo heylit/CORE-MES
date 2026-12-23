@@ -519,4 +519,14 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(anahtarlar(d).filter((k) => /fiyat|tutar|para/i.test(k)), []);
     assert.equal((await detay(999999)).durum, 404);
   });
+
+  test('4746 D4 (V6): Depo işleri okunamazsa ayrıntı gelir ama yapılamayan işin nedeni uydurulmaz', async () => {
+    const ist = await istasyon();
+    const emir = await emirAc(await kart('yarimamul'), 2, ist.makine, [], { adimSayisi: 2 });
+    const bozuk = async (): Promise<never> => { throw new Error('deneme: sevk okunamadı'); };
+    const d = await o().vt.okumaTx(async (db) => servis.emirDetayi(db, await oturumKisisi('depo'), emir.id, undefined, { ...servis.IS_OKUYUCULARI, sevk: bozuk }));
+    assert.deepEqual(d.okunamayanlar, ['depo']);
+    assert.deepEqual([...d.adimlar.flatMap((a) => a.yapilamayan), ...d.sevk.yapilamayan], []);
+    assert.equal((await detayi(emir.id)).adimlar[1]!.yapilamayan.length, 1);
+  });
 });
