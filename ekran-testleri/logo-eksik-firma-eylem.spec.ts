@@ -5,7 +5,7 @@ import { expect, test } from './ortak.ts';
 // pencerede firma adı herkese, "CORE'a al" / "eşleştir" düğmeleri yalnız musteri-tedarikci.yaz yetkisine görünür. Logo cevapları sahte (ORN-).
 const EKSIK = { malzeme: 0, satir: 0, eklenecek: 0, fiyat: 0, firma: true, termin: false, diger: false };
 const BELGE = {
-  logoKayitNo: 701, no: 'SS-2026-0070', logoNo: 'ORN-SS-0701', tarih: '2026-12-12', hal: 'eksik', eksik: EKSIK,
+  logoKayitNo: 701, no: 'SS-2026-0070', logoNo: 'ORN-SS-0701', tarih: '2026-12-12', termin: '2026-12-30', hal: 'eksik', eksik: EKSIK,
   nedenler: ['Firma CORE\'da yok (Logo cari ORN-M-07). CORE\'a alın ya da CORE\'daki firmayla eşleştirin.'],
   cariKodu: 'ORN-M-07', cariAdi: 'ORN Musteri C', coreFirma: null, musteriSiparisNo: null, net: '3500.00', paraBirimi: 'TRY',
   kalemler: [{ kod: 'ORN-LG-2202', ad: 'ORN yatak kapagi', miktar: '10.000', birim: 'adet', birimFiyat: null, tutar: '1500.00', eksik: null }],

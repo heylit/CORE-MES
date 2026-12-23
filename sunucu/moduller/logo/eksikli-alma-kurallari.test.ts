@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  EKSIKLI_ALMA_ILETILERI as E, LOGODAN_ALMA_ILETILERI as I, eksikliAlmaDegerlendir, eksikliSatirlar, logodanAlmaDegerlendir, type AlmaBaglami, type AlmaKarti,
+  EKSIKLI_ALMA_ILETILERI as E, LOGODAN_ALMA_ILETILERI as I, belgeGosterimi, eksikliAlmaDegerlendir, eksikliSatirlar, logodanAlmaDegerlendir, type AlmaBaglami, type AlmaKarti,
 } from './logodan-alma-kurallari.ts';
 import { SATIS_SIPARISI_ILETILERI } from './otomatik-alma/kurallar.ts';
 import type { SatisSiparisiIcerigi, SatisSiparisiSatiri } from './satis-siparisi-sozlesmesi.ts';
@@ -109,5 +109,14 @@ describe('4763 eksikli alma kuralı (saf)', () => {
     const s = siparis([satir({ kdvOrani: '10' })]);
     assert.equal(eksikliSatirlar(s, baglam()).satirlar[0]?.sonuc, 'tam');
     assert.equal(eksikliSatirlar(s, baglam(), '20').satirlar[0]?.sonuc, 'eksik');
+  });
+
+  test('EK-11 gösterim: TL belge Logo fiyatıyla, dövizli belge döviz fiyatıyla; TL fiyat döviz diye gösterilmez, termin açık ve geçerli satırların en erkeni', () => {
+    assert.deepEqual(belgeGosterimi(siparis([satir(), satir({ termin: '2026-12-18' }), satir({ termin: '2026-12-05', iptal: true }), satir({ termin: '2026-12-06', kapali: true }), satir({ termin: '2026-11-30' })])), {
+      paraBirimi: 'TRY', net: '1200', termin: '2026-12-18', satirlar: Array.from({ length: 5 }, () => ({ birimFiyat: '100', tutar: '1000' })),
+    });
+    const euro = belgeGosterimi(siparis([satir({ dovizFiyati: '2.5', dovizTuru: 20, termin: null }), satir({ termin: null })], { dovizTuru: 20, dovizNet: '30' }));
+    assert.deepEqual(euro, { paraBirimi: 'EUR', net: '30', termin: null, satirlar: [{ birimFiyat: '2.5', tutar: null }, { birimFiyat: null, tutar: null }] });
+    assert.deepEqual(belgeGosterimi(siparis([satir()], { dovizTuru: 99, dovizNet: '30' })), { paraBirimi: null, net: null, termin: '2026-12-20', satirlar: [{ birimFiyat: null, tutar: null }] });
   });
 });

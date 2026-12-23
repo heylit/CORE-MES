@@ -100,6 +100,8 @@ export const SATIS_SIPARISI_ILETILERI = {
 } as const;
 // Eksiği giderilmiş ama siparişe henüz girmemiş Logo satırının kısa adı.
 export const SATIR_BEKLIYOR = 'Eklenmeyi bekliyor';
+// Onaylı siparişe fiyatsız satır eklenmez; "Siparişe ekle" bu satırı saymaz.
+export const SATIR_FIYATSIZ = 'Logo\'da fiyatı yok';
 
 // Çift sayım şüphesi (SENKRON kesin cevaplar 2): ikisinden biri varsa alınmaz, "bekliyor".
 export function satisSiparisiBekler(d: { numaraCoreda: boolean; bilinmeyenGonderimVar: boolean }): string[] {
@@ -287,6 +289,7 @@ export const SIPARISE_EKLE_ILETILERI = {
   kapali: 'Logo senkronu kapalı; Logo\'daki son hali bilinmeden satır eklenmez. Açmak için Sistem Ayarları > Logo.',
   acilmadi: 'Bu Logo siparişi CORE\'da henüz açılmadı; önce eksikleri giderin.',
   eksikYok: 'Siparişte eksik satır yok.',
+  icerikEski: 'Sipariş Logo\'da değişti, içeriği henüz okunamadı; yeniden okununca eklenebilir.',
   eklenemedi: 'Eklenecek satır yok.',
 } as const;
 export const LOGODA_YOK_ILETISI = 'Logo\'da artık yok (silinmiş).';

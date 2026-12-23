@@ -12,7 +12,7 @@ import { kalanMiktar } from '../logodan-talep-alma-kurallari.ts';
 import {
   satisSiparisiIceriginiAyikla, satisSiparisiIcerikYolu, satisSiparisiListesiYolu, satisSiparisiSayfasiniAyikla, type SatisSiparisiIcerigi,
 } from '../satis-siparisi-sozlesmesi.ts';
-import { satisSatirDurumlari, SATIR_BEKLIYOR, LOGO_SATIS_SEVK_EDILEBILIR, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, coreNumarasi, degisenImleci, logoDegismesi, SATIS_SIPARISI_ILETILERI, satisSiparisiBekler } from './kurallar.ts';
+import { satisSatirDurumlari, SATIR_BEKLIYOR, SATIR_FIYATSIZ, LOGO_SATIS_SEVK_EDILEBILIR, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, coreNumarasi, degisenImleci, logoDegismesi, SATIS_SIPARISI_ILETILERI, satisSiparisiBekler } from './kurallar.ts';
 import type { AynaDegerlendirmesi, AynaIcerigi, SatirTamamlama, DegisenOkunan, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 import * as s from './sorgular.ts';
@@ -133,12 +133,13 @@ async function satirTamamla(db: Db, a: AynaKaydi & { coreId: number }, kisi: num
   });
   const bekleyen = new Map(sonuclar.flatMap((r) => (r.sonuc === 'bekliyor' ? [[r.logoKayitNo, r.neden] as const] : [])));
   const acik = satirlar.filter((x) => !bagli.has(x.logoKayitNo) && (x.sonuc === 'eksik' || (x.sonuc === 'tam' && (paraRet !== null || bekleyen.has(x.logoKayitNo)))));
+  const fiyatsizRefler = new Set(sonuclar.flatMap((r) => (r.sonuc === 'bekliyor' && r.fiyatsiz === true ? [r.logoKayitNo] : [])));
   const acikRefler = new Set(acik.map((x) => x.logoKayitNo));
   await s.icerikYaz(db, a.id, {
     satirlar: a.satirlar.map((k, i) => {
       const x = satirlar[i];
       if (x === undefined) return k;
-      return { ...k, eksik: x.sonuc === 'tam' ? (acikRefler.has(x.logoKayitNo) ? SATIR_BEKLIYOR : null) : bagli.has(x.logoKayitNo) ? null : x.etiket };
+      return { ...k, eksik: x.sonuc === 'tam' ? (!acikRefler.has(x.logoKayitNo) ? null : fiyatsizRefler.has(x.logoKayitNo) ? SATIR_FIYATSIZ : SATIR_BEKLIYOR) : bagli.has(x.logoKayitNo) ? null : x.etiket };
     }),
   });
   return {

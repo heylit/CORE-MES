@@ -140,7 +140,7 @@ export function SiparisinLogoEksikleri({ tur, siparisId, durum, onaylayabilir, b
         <p>{`${sonra} Toplama, plana ve stoka girmedi.`}</p>
         {durum !== 'kapali' && <SenkronKapaliNotu tur={tur} />}
       </Bant>
-      <AynaKalemTablosu a={{ satirlar: e.satirlar, paraBirimi: null }} kalemDegisti={tazele} eylemsiz={durum === 'kapali'} />
+      <AynaKalemTablosu a={{ satirlar: e.satirlar, paraBirimi: e.paraBirimi }} kalemDegisti={tazele} eylemsiz={durum === 'kapali'} />
     </section>
   );
 }

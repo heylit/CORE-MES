@@ -188,6 +188,20 @@ export const LOGODAN_ALMA_ILETILERI = {
 } as const;
 
 export const paraBirimiBul = (dovizTuru: number | null): string | null => (dovizTuru === null ? 'TRY' : PARA[dovizTuru] ?? null);
+
+// 4763 (saf): ekranda görünen Logo belgesinin para birimi, tutarı, fiyatları ve termini. Ayna kalemi Logo'nun TL fiyatını taşır; dövizli
+// belgede alırken yazılacak döviz fiyatı gösterilir, okunamıyorsa boş kalır (TL fiyat döviz diye gösterilmez). termin: açık satırların en
+// erkeni; sipariş tarihinden önceki hatalıdır, sayılmaz.
+export interface BelgeGosterimi { paraBirimi: string | null; net: string | null; termin: string | null; satirlar: { birimFiyat: string | null; tutar: string | null }[] }
+export function belgeGosterimi(s: SatisSiparisiIcerigi): BelgeGosterimi {
+  const paraBirimi = paraBirimiBul(s.dovizTuru);
+  const termin = s.satirlar.flatMap((r) => (r.iptal || r.kapali || r.termin === null || r.termin < s.tarih ? [] : [r.termin])).sort()[0] ?? null;
+  if (paraBirimi === 'TRY') return { paraBirimi, net: s.net, termin, satirlar: s.satirlar.map((r) => ({ birimFiyat: r.fiyat, tutar: r.tutar })) };
+  return {
+    paraBirimi, net: paraBirimi !== null && sifirdanBuyuk(s.dovizNet) ? s.dovizNet : null, termin,
+    satirlar: s.satirlar.map((r) => ({ birimFiyat: paraBirimi === null ? null : logoBirimFiyati(paraBirimi, s.dovizTuru, r, s.kur).fiyat, tutar: null })),
+  };
+}
 const almaKalemi = (r: SatisSiparisiSatiri, kart: AlmaKarti, kalan: string, birimFiyat: string | null, termin: string | null): AlmaKalemi => ({
   malzemeNo: kart.no, miktar: kalan, birimFiyat, termin, aciklama: Number(r.sevkEdilen) > 0 ? `Logo'da toplam ${r.miktar}, sevk ${r.sevkEdilen}` : null,
 });

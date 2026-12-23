@@ -90,6 +90,7 @@ export const TUR_KAYITLARI: OtomatikAlmaTurKaydi[] = [SATIS_SIPARISI_TURU, SATIS
 // Kural reddinin iletisi kullanıcı içindir, gösterilir (satır neyin eksik olduğunu söyler); beklenmeyen hatanın yalnız özeti yazılır.
 const neden = (e: unknown): string =>
   (e instanceof LogoOkumaHatasi ? e.ileti : e instanceof UygulamaHatasi && e.durum < 500 ? e.message : hataOzeti(e));
+const icerikOkunamadi = (n: string): string => `Logo içeriği okunamadı: ${n}`;
 const kaydi = (tur: LogoOtomatikAlmaTuru): OtomatikAlmaTurKaydi | undefined => TUR_KAYITLARI.find((k) => k.tur === tur);
 
 export const OTOMATIK_ALMA_KAPALI = 'Logo\'dan otomatik alma kapalı (anahtarı açık ve bağlı tür yok); istek atılmıyor.';
@@ -132,13 +133,14 @@ async function degerlendirVeAc(vt: TxAcan, k: OtomatikAlmaTurKaydi, id: number, 
   }
 }
 
-// 4763: açılmış belgenin eksik satırları yeniden değerlendirilir; Logo'ya istek atmaz (içerik değişince değişenler yolu yeniler).
+// 4763: açılmış belgenin eksik satırları yeniden değerlendirilir; Logo'ya istek atmaz (içerik değişince değişenler yolu yeniler). Logo'da
+// değişip okunamayan belgede satır eklenmez: eski adet ya da fiyatla girerdi.
 async function eksikleriTamamla(vt: TxAcan, k: OtomatikAlmaTurKaydi, id: number, kisiId: number, simdi: Date): Promise<void> {
   if (k.satirTamamla === undefined) return;
   try {
     await vt.tx(async (db) => {
       const kayit = await s.aynaKaydi(db, id);
-      if (kayit === null || kayit.durum !== 'alindi' || kayit.eksikSatir === 0 || kayit.coreId === null) return;
+      if (kayit === null || kayit.durum !== 'alindi' || kayit.eksikSatir === 0 || kayit.coreId === null || kayit.icerikEski) return;
       await s.eksikSatirYaz(db, id, await k.satirTamamla!(db, { ...kayit, coreId: kayit.coreId }, kisiId), simdi);
     });
   } catch (e) {
@@ -149,12 +151,13 @@ async function eksikleriTamamla(vt: TxAcan, k: OtomatikAlmaTurKaydi, id: number,
   }
 }
 
-// 4763: eksiği CORE'da giderilmiş olabilecek işaretli belgeler, tur zamanı beklenmeden.
+// 4763: eksiği CORE'da giderilmiş olabilecek işaretli belgeler, tur zamanı beklenmeden. Bu yol Logo'ya sormaz: "hata" belgenin içeriği
+// okunamamış olabilir, onu tur yeniden okuyup değerlendirir.
 export async function isaretlileriDegerlendir(vt: TxAcan, k: OtomatikAlmaTurKaydi, kisiId: number, baslangic: Date, simdi: Date): Promise<void> {
   const ilkGun = tesisGunu(baslangic);
   for (const a of await vt.tx((db) => s.isaretlileriAl(db, k.tur))) {
     if (a.durum === 'alindi') await eksikleriTamamla(vt, k, a.id, kisiId, simdi);
-    else if (!gecmisKayitMi(a, ilkGun)) await degerlendirVeAc(vt, k, a.id, kisiId, simdi);
+    else if (a.durum !== 'hata' && !gecmisKayitMi(a, ilkGun)) await degerlendirVeAc(vt, k, a.id, kisiId, simdi);
   }
 }
 
@@ -168,6 +171,7 @@ export async function sipariseEkle(db: Db, tur: LogoOtomatikAlmaTuru, logoKayitN
   if (kayit === null) throw bulunamadi(CORE_A_AL_ILETILERI.yok);
   if (kayit.durum !== 'alindi' || kayit.coreId === null) throw cakisma(SIPARISE_EKLE_ILETILERI.acilmadi);
   if (kayit.eksikSatir === 0) throw cakisma(SIPARISE_EKLE_ILETILERI.eksikYok);
+  if (kayit.icerikEski) throw cakisma(SIPARISE_EKLE_ILETILERI.icerikEski);
   const r = await k.satirTamamla(db, { ...kayit, coreId: kayit.coreId }, kullanici);
   await s.eksikSatirYaz(db, kayit.id, r, simdi);
   if (r.eklenen === 0 && r.eksikSatir > 0) throw kalanRet(`${SIPARISE_EKLE_ILETILERI.eklenemedi} ${r.nedenler.join(' ')}`.trim(), { nedenler: r.nedenler });
@@ -246,7 +250,7 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
     try {
       icerik = await k.icerikOku(kopru, b);
     } catch (e) {
-      await vt.tx((db) => s.aynaEkle(db, k.tur, b, { satirlar: [] }, 'hata', [`Logo içeriği okunamadı: ${neden(e)}`], simdi));
+      await vt.tx((db) => s.aynaEkle(db, k.tur, b, { satirlar: [] }, 'hata', [icerikOkunamadi(neden(e))], simdi));
       continue;
     }
     const id = await vt.tx((db) => s.aynaEkle(db, k.tur, b, icerik, 'salt', [], simdi));
@@ -268,14 +272,17 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
         const icerik = await k.icerikOku(kopru, a);
         await vt.tx((db) => s.icerikYaz(db, a.id, icerik));
       } catch (e) {
-        await vt.tx((db) => s.durumYaz(db, a.id, 'hata', [`Logo içeriği okunamadı: ${neden(e)}`], simdi));
+        await vt.tx((db) => s.durumYaz(db, a.id, 'hata', [icerikOkunamadi(neden(e))], simdi));
         continue;
       }
     }
     await degerlendirVeAc(vt, k, a.id, kisiId, simdi);
   }
   if (k.satirTamamla !== undefined) {
-    for (const id of await vt.tx((db) => s.eksikliAlinmislar(db, k.tur, denemeSinirlari(simdi, true).sonDeneme))) await eksikleriTamamla(vt, k, id, kisiId, simdi);
+    for (const a of await vt.tx((db) => s.eksikliAlinmislar(db, k.tur, denemeSinirlari(simdi, true).sonDeneme))) {
+      if (a.icerikEski) await eskiIcerigiYenile(vt, kopru, k, a.id, simdi);
+      await eksikleriTamamla(vt, k, a.id, kisiId, simdi);
+    }
   }
   await vt.tx((db) => s.imlecYaz(db, k.tur, { simdi, sonRef, firma, donem, tam }));
 }
@@ -315,7 +322,7 @@ async function degisenleriIsle(
         const icerik = await k.icerikOku(kopru, b);
         await vt.tx((db) => s.icerikYaz(db, id, icerik));
       } catch (e) {
-        await vt.tx((db) => s.durumYaz(db, id, 'hata', [`Logo içeriği okunamadı: ${neden(e)}`], a.simdi));
+        await vt.tx((db) => s.durumYaz(db, id, 'hata', [icerikOkunamadi(neden(e))], a.simdi));
         continue;
       }
       await degerlendirVeAc(vt, k, id, a.kisiId, a.simdi);
@@ -334,20 +341,39 @@ async function logoDurumuGuncelle(vt: TxAcan, kopru: KopruIstemcisi, k: Otomatik
   let satirlar: LogoSatirDurumu[] | null = null;
   let logoDurumu = b.logoDurumu;
   let icerik: AynaIcerigi | null = null;
+  let okunamadi: string | null = null;
   if (k.logoSatirDurumlari !== undefined) {
     try {
       icerik = await k.icerikOku(kopru, b);
       satirlar = k.logoSatirDurumlari(icerik.ek ?? {});
       if (icerik.logoDurumu !== undefined) logoDurumu = icerik.logoDurumu;
-    } catch {
+    } catch (e) {
       satirlar = null;
+      okunamadi = neden(e);
     }
   }
   await vt.tx(async (db) => {
     const yazildi = await s.logoDurumuYaz(db, id, { logoDurumu, iptal: baslikIptali(b.ek), satirlar, degisme: b.degisme, simdi });
+    if (okunamadi !== null) await s.icerikEskidiYaz(db, id, icerikOkunamadi(okunamadi), simdi);
     // 4763: satırı eksik belgenin içeriği de yenilenir; eklenecek satır Logo'daki son haliyle girer.
     if (yazildi && icerik !== null && ((await s.aynaKaydi(db, id))?.eksikSatir ?? 0) > 0) await s.icerikYaz(db, id, { satirlar: icerik.satirlar, ek: icerik.ek ?? {} });
   });
+}
+
+// 4763: Logo'da değiştiği tur içeriği okunamamış, satırı eksik açılmış belge. Okunamazsa eski kalır, sonraki tur yeniden dener.
+async function eskiIcerigiYenile(vt: TxAcan, kopru: KopruIstemcisi, k: OtomatikAlmaTurKaydi, id: number, simdi: Date): Promise<void> {
+  const kayit = await vt.tx((db) => s.aynaKaydi(db, id));
+  if (kayit === null) return;
+  try {
+    const icerik = await k.icerikOku(kopru, kayit);
+    await vt.tx(async (db) => {
+      await s.icerikYaz(db, id, { ...icerik, ek: icerik.ek ?? {} });
+      const satirlar = k.logoSatirDurumlari?.(icerik.ek ?? {}) ?? null;
+      if (satirlar !== null) await s.logoSatirDurumuYaz(db, id, satirlar, simdi);
+    });
+  } catch (e) {
+    await vt.tx((db) => s.icerikEskidiYaz(db, id, icerikOkunamadi(neden(e)), simdi));
+  }
 }
 
 // 4515 (soru 1 a): "CORE'a al". Geçmiş fiş (anahtardan önceki tarihli) kişi adına alınır: içerik şimdi okunur, türün değerlendirmesi ve
@@ -375,7 +401,7 @@ export async function coreaAl(
   try {
     icerik = await k.icerikOku(kopru, satir);
   } catch (e) {
-    throw cakisma(`Logo içeriği okunamadı: ${neden(e)}`);
+    throw cakisma(icerikOkunamadi(neden(e)));
   }
   await s.icerikYaz(db, satir.id, icerik);
   const kayit = await s.aynaKaydi(db, satir.id);

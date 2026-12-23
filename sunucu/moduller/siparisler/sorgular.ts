@@ -93,7 +93,7 @@ export interface BirlesikKaynak {
   // null: bütün siparişler; dizi: yalnız Logo satırı eksik olanlar ile Logo'dan alınıp fiyatı girilmemiş taslaklar.
   eksikliler: readonly number[] | null;
   siparislerDahil: boolean;
-  belgeler: readonly { logoKayitNo: number; no: string; tarih: string }[];
+  belgeler: readonly { logoKayitNo: number; no: string; tarih: string; termin: string | null }[];
 }
 // Logo'dan alınmış taslağın fiyatı okunamayan kalemi.
 const LOGODAN_FIYATSIZ = `s.durum = 'taslak' AND EXISTS (SELECT 1 FROM siparisler_logo_gonderim g WHERE g.tur = 'siparis' AND g.siparis_id = s.id AND g.logodan_alindi)
@@ -102,7 +102,7 @@ const BIRLESIK = `WITH b AS (
   SELECT s.id::bigint AS anahtar, s.no, s.siparis_tarihi, s.termin FROM siparisler_siparis s ${KOSUL}
      AND $7::boolean AND ($8::int[] IS NULL OR s.id = ANY($8::int[]) OR (${LOGODAN_FIYATSIZ}))
   UNION ALL
-  SELECT -x."logoKayitNo", x.no, x.tarih, NULL::date FROM jsonb_to_recordset($9::jsonb) AS x("logoKayitNo" bigint, no text, tarih date)
+  SELECT -x."logoKayitNo", x.no, x.tarih, x.termin FROM jsonb_to_recordset($9::jsonb) AS x("logoKayitNo" bigint, no text, tarih date, termin date)
 )`;
 const BIRLESIK_SIRALAMA: SiralamaTanimi<SiparisSiralamasi> = {
   sutunlar: { no: 'b.no', siparisTarihi: 'b.siparis_tarihi', termin: 'b.termin IS NULL, b.termin' },

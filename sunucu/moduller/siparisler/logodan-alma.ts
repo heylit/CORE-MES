@@ -42,14 +42,16 @@ export async function logodanAlinanSiparis(db: Db, siparisId: number): Promise<L
 export const LOGODAN_SATIR_ILETILERI = {
   onayBekler: 'Sipariş onaylı; "Siparişe ekle" ile eklenir.',
   elleFarkli: (kod: string, core: string, logo: string) => `Malzeme ${kod} siparişe elle eklenmiş, miktarı farklı (CORE ${core}, Logo ${logo}); eşitlenince satır tamamlanır.`,
+  fiyatYok: (kod: string) => `Malzeme ${kod}: Logo'da fiyatı yok; onaylı siparişe fiyatsız satır eklenmez.`,
   gerekce: 'Logo\'daki eksik satır tamamlandı.',
 } as const;
 export interface LogoSiparisSatiri { logoKayitNo: number; kod: string; kalem: EklenecekKalem }
-export type LogoSatirSonucu = { logoKayitNo: number; sonuc: 'eklendi' | 'bagli' } | { logoKayitNo: number; sonuc: 'bekliyor'; neden: string };
+type BekleyenSatir = { logoKayitNo: number; sonuc: 'bekliyor'; neden: string; fiyatsiz?: boolean };
+export type LogoSatirSonucu = { logoKayitNo: number; sonuc: 'eklendi' | 'bagli' } | BekleyenSatir;
 
 // 4763 (Risk K1): eksiği giderilen Logo satırları açılmış siparişe eklenir. Önce sipariş, sonra bağ satırı kilitlenir; bağlı satır ikinci kez
 // eklenmez. Kişi aynı malzemeyi siparişe elle eklediyse miktarı aynı olan kalem satıra bağlanır, ikinci kalem açılmaz. Onaylı siparişe yalnız
-// `onayliya` ile (onay yetkisini ucu denetler) eklenir. bagli: işlem sonunda siparişte olan Logo satırları. logoMalzemeleri: belgenin her Logo satırının CORE kartı.
+// `onayliya` ile (onay yetkisini ucu denetler) eklenir; fiyatsız satır bekler, ötekileri durdurmaz. bagli: işlem sonunda siparişte olan Logo satırları. logoMalzemeleri: belgenin her Logo satırının CORE kartı.
 export async function logodanSatirEkle(
   db: Db, kullanici: Kullanici, siparisId: number, satirlar: readonly LogoSiparisSatiri[], logoMalzemeleri: ReadonlyMap<number, number>, onayliya: boolean,
 ): Promise<{ bagli: ReadonlySet<number>; sonuclar: LogoSatirSonucu[] }> {
@@ -71,9 +73,10 @@ export async function logodanSatirEkle(
       refler[String(ayni.id)] = String(x.logoKayitNo);
       return { logoKayitNo: x.logoKayitNo, sonuc: 'bagli' };
     }
-    const bekliyor = (neden: string): LogoSatirSonucu => ({ logoKayitNo: x.logoKayitNo, sonuc: 'bekliyor', neden });
+    const bekliyor = (neden: string): BekleyenSatir => ({ logoKayitNo: x.logoKayitNo, sonuc: 'bekliyor', neden });
     if (kapali !== null) return bekliyor(kapali);
     if (elleKalemler[0] !== undefined) return bekliyor(LOGODAN_SATIR_ILETILERI.elleFarkli(x.kod, elleKalemler[0].miktar, x.kalem.miktar));
+    if (siparis.durum === 'onayli' && x.kalem.birimFiyat === null) return { ...bekliyor(LOGODAN_SATIR_ILETILERI.fiyatYok(x.kod)), fiyatsiz: true };
     if (siparis.durum === 'onayli' && !onayliya) return bekliyor(LOGODAN_SATIR_ILETILERI.onayBekler);
     eklenecek.push(x);
     return { logoKayitNo: x.logoKayitNo, sonuc: 'eklendi' };

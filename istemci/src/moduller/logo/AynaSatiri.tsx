@@ -51,6 +51,10 @@ export function aynaParaMetni(t: string | null, paraBirimi: string | null): stri
   return `${eksi ? '−' : ''}${tam.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${ondalik.padEnd(2, '0').slice(0, 2)}${paraBirimi === null ? '' : ` ${paraBirimi}`}`;
 }
 
+// Logo'nun okuduğu miktar ham ondalık metindir ("20.000" yirmi demektir); ekranda binlik nokta ve ondalık virgülle yazılır.
+export const aynaMiktarMetni = (k: { miktar: string | null; birim: string | null }): string | null =>
+  (k.miktar === null ? null : `${Number(k.miktar).toLocaleString('tr-TR', { maximumFractionDigits: 6 })}${k.birim === null ? '' : ` ${k.birim}`}`);
+
 // Liste hücreleri: modül kendi sütununa yerleştirir.
 export function AynaNo({ a }: { a: LogoAynaSatiri }) {
   return <span className="tc-ayna-govde"><span>{a.logoNo}</span><span className="tc-ayna-rozet"><Rozet ton={AYNA_DURUMU[a.durum].ton}>{AYNA_DURUMU[a.durum].metin}</Rozet></span></span>;
@@ -88,7 +92,7 @@ export function AynaTutar({ a }: { a: LogoAynaSatiri }) {
 
 // 4540 (1): listede kalemler tek satırda: ilk iki kalem (kod, ad, miktar) ve kalanların sayısı; tamamı satıra basınca yan pencerede.
 const kalemMetni = (k: LogoAynaSatiri['satirlar'][number]): string =>
-  [k.kod ?? '—', k.ad, k.miktar === null ? null : `${k.miktar}${k.birim === null ? '' : ` ${k.birim}`}`].filter(Boolean).join(' · ');
+  [k.kod ?? '—', k.ad, aynaMiktarMetni(k)].filter(Boolean).join(' · ');
 export function kalemOzeti(a: { satirlar: LogoAynaSatiri['satirlar'] }): string | null {
   if (a.satirlar.length === 0) return null;
   const ilk = a.satirlar.slice(0, 2).map(kalemMetni).join('; ');
@@ -217,7 +221,7 @@ export function AynaKalemTablosu({ a, kalemDegisti, eylemsiz = false }: { a: Pic
               </span>
             </td><td data-baslik="Ad">{s.ad ?? '—'}</td>
             {aciklama && <td data-baslik="Açıklama">{s.aciklama ?? '—'}</td>}
-            <td className="tc-ayna-sag" data-baslik="Miktar">{s.miktar === null ? '—' : `${s.miktar}${s.birim === null ? '' : ` ${s.birim}`}`}</td>
+            <td className="tc-ayna-sag" data-baslik="Miktar">{aynaMiktarMetni(s) ?? '—'}</td>
             {fiyat && <td className="tc-ayna-sag" data-baslik="Birim fiyat">{aynaParaMetni(s.birimFiyat, a.paraBirimi)}</td>}
             <td data-baslik="CORE kartı">
               <span className="tc-ayna-kalem-eksik">

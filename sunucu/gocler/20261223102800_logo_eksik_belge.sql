@@ -6,7 +6,9 @@ ALTER TABLE logo_ayna
   -- Açılmış siparişe henüz girmemiş Logo satırı sayısı.
   ADD COLUMN eksik_satir int NOT NULL DEFAULT 0 CONSTRAINT logo_ayna_eksik_satir CHECK (eksik_satir >= 0 AND (eksik_satir = 0 OR durum = 'alindi')),
   -- Eksiği CORE'da giderilmiş olabilir (kart ya da firma eklendi): iş sırayı ve aralığı beklemeden yeniden değerlendirir.
-  ADD COLUMN yeniden_bak boolean NOT NULL DEFAULT false;
+  ADD COLUMN yeniden_bak boolean NOT NULL DEFAULT false,
+  -- Belge Logo'da değişti ama içeriği okunamadı: aynadaki satırlar eskidir, yeniden okunana kadar siparişe satır eklenmez.
+  ADD COLUMN icerik_eski boolean NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX logo_ayna_ayrilan_no_tek ON logo_ayna (tur, ayrilan_no) WHERE ayrilan_no IS NOT NULL;
 CREATE INDEX logo_ayna_yeniden_bak_dizin ON logo_ayna (tur, id) WHERE yeniden_bak;
 

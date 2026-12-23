@@ -141,6 +141,8 @@ export function SiparisListesi() {
       ))}
     </div>
   );
+  // Çipler sekmelerin altındadır: yan yana dururken orta ekranda durum sekmeleri kesiliyordu.
+  const sol = <div className="tc-sp-sekme-cip">{sekmeSecici}{cipler}</div>;
   // CSV süzülmüş bütün listedir: sayfalar sunucudan sırayla toplanır, ekrandaki sütun süzgeci hepsine uygulanır.
   const csvSuruyor = useRef(false);
   const csvAl = async () => {
@@ -185,7 +187,7 @@ export function SiparisListesi() {
         {izgara.suzgecNotu}
         {gecmiste ? (
           <>
-            <div className="tc-tablo-arac">{sekmeSecici}{cipler}</div>
+            <div className="tc-tablo-arac">{sol}</div>
             <LogoAynaTablosu tur="satis-siparisi" alabilir={yazabilir && fiyatGorur} sabitKume="gecmis" />
           </>
         ) : siparisler.isError ? (
@@ -200,7 +202,7 @@ export function SiparisListesi() {
             arac={{
               ...izgara.arac,
               csv: { ad: 'satis-siparisleri', satirlar: izgara.satirlar, indir: () => { void csvAl(); } },
-              sol: <>{sekmeSecici}{cipler}</>,
+              sol,
             }}
             satirAnahtari={satirAnahtari}
             altSatirlar={kalemSatirlari}

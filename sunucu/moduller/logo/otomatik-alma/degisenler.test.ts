@@ -10,13 +10,14 @@ import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { kopruIstemcisiKur } from '../kopru.ts';
+import { LOGODAN_ALMA_ILETILERI } from '../logodan-alma-kurallari.ts';
 import { sahteDegisenlerKur } from '../sahte-degisenler.ts';
 import type { SahteDegisenler } from '../sahte-degisenler.ts';
 import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { sahteSatisSiparisiKur } from '../sahte-satis-siparisi.ts';
 import type { SahteSatisVerisi } from '../sahte-satis-siparisi.ts';
-import { CORE_A_AL_ILETILERI, LOGODA_YOK_ILETISI, degisenAfter, degisenImleci } from './kurallar.ts';
+import { CORE_A_AL_ILETILERI, LOGODA_YOK_ILETISI, degisenAfter, degisenImleci, SATIS_SIPARISI_ILETILERI } from './kurallar.ts';
 import { SATIS_SIPARISI_TURU } from './satis-siparisi.ts';
 import { turuCalistir } from './servis.ts';
 import { logoDurumuYaz } from './sorgular.ts';
@@ -267,5 +268,27 @@ describe('4515 D3b: değişen ve silinen Logo satış siparişi (gerçek Postgre
     assert.equal((await ayna(502))?.durum, 'salt');
     veri.hepDevam = false;
     if (o502 !== undefined) veri.siparisler.push(o502);
+  });
+
+  test('DG-9 (4763) açılmış siparişin eksik satırı Logo\'daki son haliyle girer; Logo\'da iptal edilen ya da dövizi değişen siparişe satır eklenmez', async () => {
+    const iki = (ref: number) => {
+      const x = siparis(ref, '2026-11-25', kartKodu);
+      return { ...x, lines: [...x.lines, { ...x.lines[0]!, logicalRef: ref * 10 + 2, code: 'ORN-YOK-9' }] };
+    };
+    const [son, iptal, doviz] = [iki(521), iki(522), iki(523)];
+    veri.siparisler.push(son, iptal, doviz);
+    const kalemler = async (ref: number) => (await ortam.sahip.sorgu<{ miktar: string }>(
+      'SELECT miktar::float8::text AS miktar FROM siparisler_siparis_satiri WHERE siparis_id = $1 ORDER BY sira', [(await ayna(ref))!.core_id])).map((x) => x.miktar);
+    const ilk = String(son.lines[0]!.quantity);
+    await tur(sonra(6 * 24 * 60));
+    for (const ref of [521, 522, 523]) assert.deepEqual([(await ayna(ref))?.durum, await kalemler(ref)], ['alindi', [ilk]], String(ref));
+    for (const x of [son, iptal, doviz]) Object.assign(x.lines[1]!, { code: kartKodu, quantity: 4 });
+    Object.assign(iptal, { cancelled: true });
+    Object.assign(doviz, { currencyType: 1, rate: 40 });
+    degisenler.basliklar['satis-siparisi'].push(...[521, 522, 523].map((ref) => degisen(ref, '2026-11-25', '2026-12-18T12:05:00.000+03:00')));
+    await tur(sonra(6 * 24 * 60 + 10));
+    assert.deepEqual([await kalemler(521), (await ayna(521))?.nedenler], [[ilk, '4'], []]);
+    assert.deepEqual([await kalemler(522), (await ayna(522))?.nedenler], [[ilk], [LOGODAN_ALMA_ILETILERI.iptal]]);
+    assert.deepEqual([await kalemler(523), (await ayna(523))?.nedenler[0]], [[ilk], SATIS_SIPARISI_ILETILERI.paraDegismis]);
   });
 });

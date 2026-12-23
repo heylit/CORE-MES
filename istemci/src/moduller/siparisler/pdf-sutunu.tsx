@@ -52,7 +52,7 @@ export function kayittanKagit(s: SiparisAyrintisi, fiyatGorur: boolean, eksik: s
   };
 }
 
-// 4763: henüz sipariş olmamış Logo belgesinin kâğıdı. Bilinmeyen (para birimi, KDV, termin, ödeme) boş basılır, uydurulmaz.
+// 4763: henüz sipariş olmamış Logo belgesinin kâğıdı. Bilinmeyen (para birimi, KDV, ödeme; Logo'da yoksa termin) boş basılır, uydurulmaz.
 export function logoBelgesindenKagit(b: LogoBekleyenBelge, fiyatGorur: boolean): KagitVerisi {
   const kalemler: KagitKalemi[] = b.kalemler.map((k) => ({
     kod: k.kod, ad: k.ad ?? k.kod ?? 'Adı okunamadı', miktar: k.miktar === null ? '' : girdiMetni(k.miktar), birim: k.birim,
@@ -60,7 +60,7 @@ export function logoBelgesindenKagit(b: LogoBekleyenBelge, fiyatGorur: boolean):
   }));
   return {
     no: b.no ?? b.logoNo, firma: b.coreFirma?.ad ?? b.cariAdi ?? b.cariKodu, musteriSiparisNo: b.musteriSiparisNo ?? '', siparisTarihi: b.tarih,
-    termin: '', paraBirimi: b.paraBirimi ?? '', kdvOrani: '', odemeKosulu: '', odemeVadesiGun: '', aciklama: `Logo no: ${b.logoNo}`,
+    termin: b.termin ?? '', paraBirimi: b.paraBirimi ?? '', kdvOrani: '', odemeKosulu: '', odemeVadesiGun: '', aciklama: `Logo no: ${b.logoNo}`,
     kalemler, ozet: siparisOzeti(kalemler, ''), fiyatGorur, eksik: eksikOzeti(b.eksik) ?? BEKLEYEN_HALI[b.hal].metin,
   };
 }

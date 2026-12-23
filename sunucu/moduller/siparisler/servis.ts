@@ -161,7 +161,7 @@ export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzge
   const sekmede = hepsi.filter((b) => bekleyenSekmede(b, suzgec.durum, suzgec.arsiv === true));
   const kaynak = (kume: SiparisKumesi | null): sorgular.BirlesikKaynak => ({
     suzgec, siparislerDahil: kume === null || kume === 'eksik', eksikliler: kume === 'eksik' ? [...eksikler.keys()] : null,
-    belgeler: sekmede.filter((b) => kume === null || bekleyenKumede(b, kume)).map((b) => ({ logoKayitNo: b.logoKayitNo, no: b.no ?? b.logoNo, tarih: b.tarih })),
+    belgeler: sekmede.filter((b) => kume === null || bekleyenKumede(b, kume)).map((b) => ({ logoKayitNo: b.logoKayitNo, no: b.no ?? b.logoNo, tarih: b.tarih, termin: b.termin })),
   });
   const secilen = kaynak(sorgu.kume ?? null);
   const liste = await sayfaliListe(sorgu, {
@@ -455,7 +455,7 @@ export async function durumDegistir(
 }
 
 // 4763: açılmış siparişin sonuna kalem eklenir (Logo'da olup eksiği sonradan giderilen satır). Var olan kalemlere dokunulmaz. Onaylı siparişte
-// ekleme yeni sürüm yazar ve onaydaki olaylar yeniden koşar (tekrarlanabilir): kalemin emri açılır, tahsilat yeni tutarla yazılır.
+// ekleme yeni sürüm yazar ve onaydaki olaylar yalnız eklenen kalemler için koşar: kalemin emri açılır, tahsilat yeni tutarla yazılır.
 // Kapanmış ve iptal siparişe eklenmez. Döner: eklenen kalemlerin kimlikleri, verilen sırayla.
 export interface EklenecekKalem { malzemeNo: number; miktar: string; birimFiyat: string | null; termin: string | null; aciklama: string | null }
 export async function siparisKalemEkle(db: Db, kullanici: Kullanici, id: number, yeniler: readonly EklenecekKalem[], gerekce: string): Promise<number[]> {
@@ -488,7 +488,7 @@ export async function siparisKalemEkle(db: Db, kullanici: Kullanici, id: number,
         alan: 'kalem', kalemSira: k.sira, eski: null, yeni: [k.malzemeKodu, k.miktar, k.birim].filter((x) => x !== null).join(' '), fiyat: false,
       })),
     });
-    await siparisOnaylandiBildir(db, { siparisId: id, kullanici });
+    await siparisOnaylandiBildir(db, { siparisId: id, kullanici, yalnizKalemler: eklenen.map((k) => k.id) });
   }
   await siparisDegistiBildir(db, { siparisId: id, kullanici });
   if (onayli) await tahsilatiFinansaYaz(db, kullanici.id, id);

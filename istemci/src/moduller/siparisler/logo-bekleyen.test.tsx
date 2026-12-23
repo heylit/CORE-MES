@@ -26,7 +26,7 @@ const ONAYLAR: Islem[] = [...FIYATLI, 'siparisler.yaz', 'siparisler.onayla'];
 const EKSIK_YOK = { malzeme: 0, satir: 0, eklenecek: 0, fiyat: 0, firma: false, termin: false, diger: false };
 const kalem = (kod: string, eksik: string | null) => ({ kod, ad: `ORN ${kod}`, miktar: '20.000', birim: 'adet', birimFiyat: '10.00', tutar: '200.00', eksik });
 const BELGE: LogoBekleyenBelge = {
-  logoKayitNo: 701, no: 'SS-2026-0070', logoNo: 'ORN-LS-701', tarih: '2026-12-20', hal: 'eksik', eksik: { ...EKSIK_YOK, malzeme: 2, firma: true },
+  logoKayitNo: 701, no: 'SS-2026-0070', logoNo: 'ORN-LS-701', tarih: '2026-12-20', termin: '2027-01-08', hal: 'eksik', eksik: { ...EKSIK_YOK, malzeme: 2, firma: true },
   nedenler: ['ORN firma nedeni', 'ORN malzeme nedeni'], cariKodu: 'ORN-M-07', cariAdi: 'ORN Musteri C', coreFirma: null, musteriSiparisNo: 'ORN-PO-9', net: '600.00', paraBirimi: null,
   kalemler: [kalem('ORN-K-1', 'CORE\'da yok'), kalem('ORN-K-2', 'CORE\'da yok'), kalem('ORN-K-3', null)],
 };
@@ -42,7 +42,7 @@ const KISMI: BirlesikSiparisSatiri = { ...CORE, id: 12, no: 'SS-2026-0012', eksi
 const LOGO: BirlesikSiparisSatiri = { ...BELGE, kaynak: 'logo' };
 const AYRINTI: SiparisAyrintisi = { ...SIPARIS, id: 12, no: 'SS-2026-0012', satirlar: [] };
 const KALAN: NonNullable<SiparisinLogoEksigiCevabi['eksik']> = {
-  logoKayitNo: 702, logoNo: 'ORN-LS-702', ozet: { ...EKSIK_YOK, malzeme: 1, eklenecek: 1 }, nedenler: ['ORN kalan nedeni'],
+  logoKayitNo: 702, logoNo: 'ORN-LS-702', paraBirimi: 'EUR', ozet: { ...EKSIK_YOK, malzeme: 1, eklenecek: 1 }, nedenler: ['ORN kalan nedeni'],
   satirlar: [kalem('ORN-K-4', 'CORE\'da yok'), kalem('ORN-K-5', 'Eklenmeyi bekliyor')],
 };
 const SERIT: LogoOtomatikAlmaCevabi = {
@@ -123,6 +123,7 @@ describe('Satış siparişleri: eksik Logo belgesi listede (4763)', () => {
     expect(s.getByText('2 malzeme, firma')).toBeTruthy();
     expect(s.getByText('Eksik belge')).toBeTruthy();
     expect(s.getByText('3 kalem')).toBeTruthy();
+    expect(s.getByText('08.01.2027')).toBeTruthy();
     expect(screen.getByText('SS-2026-0011')).toBeTruthy();
     expect(screen.queryByRole('tab', { name: /Logo'da eksik/ })).toBeNull();
     // Belgenin sipariş kimliği yoktur: akış ve Logo rozeti yalnız gerçek sipariş için sorulur.
@@ -134,6 +135,11 @@ describe('Satış siparişleri: eksik Logo belgesi listede (4763)', () => {
     ac('/siparisler', FIYATLI, { satirlar: [CORE] });
     await screen.findByText('SS-2026-0011');
     expect(screen.queryByRole('columnheader', { name: 'Eksik' })).toBeNull();
+  });
+
+  it('eksiği yazılı olmayan belgede düğme belgenin halini söyler', async () => {
+    ac('/siparisler', FIYATLI, { satirlar: [{ ...LOGO, hal: 'oneri', eksik: EKSIK_YOK }] });
+    expect(await screen.findByRole('button', { name: 'SS-2026-0070 eksiği: Logo\'da öneri' })).toBeTruthy();
   });
 
   it('kalemleri açınca hangi kalemin eksik olduğu görünür', async () => {
@@ -207,7 +213,7 @@ describe('Satış siparişleri: eksik Logo belgesi listede (4763)', () => {
     ac('/siparisler', FIYATLI, { satirlar: [LOGO, KISMI] });
     fireEvent.click(await screen.findByRole('button', { name: 'SS-2026-0070 sipariş PDF' }));
     await waitFor(() => expect(pdf.indir).toHaveBeenCalledTimes(1));
-    expect(pdf.indir.mock.calls[0]![0]).toMatchObject({ no: 'SS-2026-0070', firma: 'ORN Musteri C', eksik: '2 malzeme, firma', paraBirimi: '', kdvOrani: '', termin: '' });
+    expect(pdf.indir.mock.calls[0]![0]).toMatchObject({ no: 'SS-2026-0070', firma: 'ORN Musteri C', eksik: '2 malzeme, firma', paraBirimi: '', kdvOrani: '', termin: '2027-01-08' });
     fireEvent.click(screen.getByRole('button', { name: 'SS-2026-0012 sipariş PDF' }));
     await waitFor(() => expect(pdf.indir).toHaveBeenCalledTimes(2));
     expect(pdf.indir.mock.calls[1]![0]).toMatchObject({ no: 'SS-2026-0012', eksik: '1 malzeme, 1 eklenecek satır' });
@@ -226,7 +232,7 @@ describe('Satış siparişleri: eksik Logo belgesi listede (4763)', () => {
     const [, basliklar, satirlar] = vi.mocked(csvIndir).mock.calls[0]!;
     expect(satirlar).toHaveLength(4);
     const s = (ad: string) => satirlar[0]![basliklar.indexOf(ad)];
-    expect([s('Sipariş'), s('Eksik'), s('Durum'), s('Kalem')]).toEqual(['SS-2026-0070 (Logo ORN-LS-701) ORN-PO-9', '2 malzeme, firma', 'Eksik belge', '3 kalem']);
+    expect([s('Sipariş'), s('Eksik'), s('Durum'), s('Kalem'), s('Termin')]).toEqual(['SS-2026-0070 (Logo ORN-LS-701) ORN-PO-9', '2 malzeme, firma', 'Eksik belge', '3 kalem', '08.01.2027']);
   });
 
   it('fiyatı görmeyen belgede tutar ve birim fiyat sütununu görmez', async () => {
@@ -241,6 +247,7 @@ describe('Logo belgesinin sayfası (4763)', () => {
     ac('/siparisler/logo/701', ONAYLAR);
     expect(await screen.findByRole('heading', { name: 'SS-2026-0070 · ORN Musteri C' })).toBeTruthy();
     expect(screen.getByText('Eksik: 2 malzeme, firma')).toBeTruthy();
+    expect(screen.getByText('08.01.2027')).toBeTruthy();
     expect(screen.getByText('ORN firma nedeni')).toBeTruthy();
     for (const ad of ['Onayla', 'Sevk et', 'E-posta']) {
       const d = screen.getByRole('button', { name: ad });
@@ -281,6 +288,7 @@ describe('Siparişte olmayan Logo satırları (4763)', () => {
     const istekler = ac('/siparisler/12', ONAYLAR, { kalan: { eksik: KALAN } });
     const b = within(await screen.findByRole('region', { name: 'Logo\'da kalan satırlar' }));
     expect(b.getByText('Logo ORN-LS-702: 2 satır bu siparişte yok')).toBeTruthy();
+    expect([b.getAllByText('20 adet').length, b.getAllByText('10,00 EUR').length]).toEqual([2, 2]);
     const once = istekler.filter((i) => i.yol === '/siparisler/12').length;
     fireEvent.click(b.getByRole('button', { name: 'Siparişe ekle (1)' }));
     expect(await screen.findByText('1 satır SS-2026-0012 siparişine eklendi. 1 satır eksik kaldı.')).toBeTruthy();

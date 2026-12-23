@@ -32,6 +32,8 @@ export const logoBekleyenBelgeSemasi = z.object({
   no: z.string().nullable(),
   logoNo: z.string(),
   tarih: tarihSemasi,
+  // Logo satırlarının en erken termini; Logo'da yoksa null.
+  termin: tarihSemasi.nullable(),
   hal: z.enum(LOGO_BEKLEYEN_HALLERI),
   eksik: logoEksigiSemasi,
   nedenler: z.array(z.string()),
@@ -70,6 +72,6 @@ export type LogoBelgeAyrintisiCevabi = z.output<typeof logoBelgeAyrintisiCevabi>
 export const siparisinLogoEksigiParametresi = z.object({ tur: z.enum(LOGO_OTOMATIK_ALMA_TURLERI), siparisId: z.coerce.number<number>().int().positive().max(2147483647) });
 // Açılmış siparişe girmemiş Logo satırları; sipariş Logo'dan alınmadıysa ya da eksiği yoksa null.
 export const siparisinLogoEksigiCevabi = z.object({
-  eksik: z.object({ logoKayitNo: z.number().int().positive(), logoNo: z.string(), ozet: logoEksigiSemasi, nedenler: z.array(z.string()), satirlar: z.array(logoAynaKalemi) }).nullable(),
+  eksik: z.object({ logoKayitNo: z.number().int().positive(), logoNo: z.string(), paraBirimi: z.string().nullable(), ozet: logoEksigiSemasi, nedenler: z.array(z.string()), satirlar: z.array(logoAynaKalemi) }).nullable(),
 });
 export type SiparisinLogoEksigiCevabi = z.output<typeof siparisinLogoEksigiCevabi>;

@@ -73,6 +73,7 @@ export function LogoBelgesi() {
         <BilgiListesi satirlar={[
           ['Logo no', <span key="l" className="mono">{b.logoNo}</span>],
           ['Sipariş tarihi', tarihMetni(b.tarih)],
+          ['Termin', b.termin === null ? null : tarihMetni(b.termin)],
           ['Logo tutarı', !fiyatGorur ? <KilitliDeger key="t" yetki={YETKI_ADI.siparisFiyati} /> : b.net === null ? null : aynaParaMetni(b.net, b.paraBirimi)],
         ]} />
       </div>

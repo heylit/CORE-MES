@@ -5,7 +5,7 @@ import type { SiparisListeKalemi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BirlesikSiparisSatiri } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { Dugme, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, type LogoRozetBilgisi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { eksikOzeti, logodaKalanSatir } from '../logo/disari.ts';
+import { BEKLEYEN_HALI, eksikOzeti, logodaKalanSatir } from '../logo/disari.ts';
 import { SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, zamanMetni } from './gorunum.ts';
 import { logoCsv, logoHucresi, logoKalemSatirlari, logoSatiri, type LogoSatiri } from './logo-satiri.tsx';
 import { AsamaRozeti } from './SiparisAkisi.tsx';
@@ -232,7 +232,7 @@ export function sutunlariKur({ bakis, satirlar, fiyatGorur, arsivde, eksigiAc, p
       hucre: (s) => {
         if (s.kaynak === 'core') return siparisHucresi(s);
         if (x.anahtar !== 'eksik' || s.logoKalemi !== undefined) return logoHucresi(x.anahtar, s);
-        return eksikDugmesi(s, eksikOzeti(s.eksik) ?? 'Nedeni', s.nedenler.join('\n') || undefined);
+        return eksikDugmesi(s, eksikOzeti(s.eksik) ?? BEKLEYEN_HALI[s.hal].metin, s.nedenler.join('\n') || undefined);
       },
       csv: (s) => {
         if (s.kaynak === 'logo') return logoCsv(x.anahtar, s);
