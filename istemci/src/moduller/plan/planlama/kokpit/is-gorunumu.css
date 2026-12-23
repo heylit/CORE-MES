@@ -48,6 +48,8 @@
 }
 .tc-pyq-km-tablo > .tc-tablo-kap { max-height: var(--ekran-boy-70); overflow: auto; }
 .tc-pyq-km-tablo td { vertical-align: top; }
+/* Telefonda durumu bilinmeyen kişinin kartında tek başına çizgi durmasın. */
+.tc-pyq-km-tablo td[data-kart-rozet]:has(.tc-tablo-yok) { display: none; }
 /* Şerit sütunu kalan genişliği alır; diğer sütunlar içeriği kadar. */
 .tc-pyq-km-tablo > .tc-tablo-kap:not([data-kip="kart"]) :is(th, td):not([data-sutun="isler"]) { width: 1%; }
 .tc-pyq-km-serit {

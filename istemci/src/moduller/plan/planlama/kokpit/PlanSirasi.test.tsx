@@ -770,3 +770,73 @@ describe('PlanSirasi 4662 D4 istasyon tablosu sütunları', () => {
     expect(within(tablo.querySelector<HTMLElement>('tr[data-satir="C1.10"]')!).queryByTitle(/Terminden/)).toBeNull();
   });
 });
+
+// 4766: Makine ve kişi bakışı. A1 kişi 4'te; adayı kişi 5 ve T2'dir, kişi 9 aday değildir.
+describe('PlanSirasi 4766 makine ve kişi', () => {
+  const ISLERI = { ...ISLER, 'A1.10': { ...isi('A1.10', 20), m: 'kisi-4' } };
+  const adayli = KARTLAR.map((k) => ({ ...k, emirler: k.emirler.map((e) => (e.id === 'A1' ? { ...e, adimlar: e.adimlar.map((a) => ({ ...a, adaylar: ['kisi-4', 'kisi-5', 'T2'] })) } : e)) }));
+  const kisiler = [{ id: '4', ad: 'ORN Operatör Bir', vardiya: '08:00–16:00', makineler: ['T1'], izinli: () => false }];
+  const ac = (ek: Partial<PlanSirasiOzellikleri> = {}) => kur({ bakis: 'kaynak', kip: 'kanban', kartlar: adayli, kisiler, m: { isler: ISLERI, tezgahlar: TEZGAHLAR, acik: {}, simdi: 8 }, ...ek });
+  const grup = (ad: string): HTMLElement => screen.getByRole('region', { name: ad });
+  const sutun = (ad: string): HTMLElement => document.querySelector(`.tc-pyq-psb-sutun[aria-label^="${ad}"]`)!;
+  const tut = (): void => { fireEvent.dragStart(document.querySelector('[data-kanban-kart="A1.10"]')!, { dataTransfer: { setData: vi.fn(), effectAllowed: '' } }); };
+
+  it('Kanban istasyona göre gruplu; el işi kişinin, makine işi makinenin sütununda; bakan kişi ve baktığı makine yazar', () => {
+    ac();
+    expect(within(grup('ORN-Torna')).getByText('2 makine · 3 iş')).toBeTruthy();
+    expect(within(grup('ORN-Son kontrol')).getByText('3 kişi · 1 iş')).toBeTruthy();
+    expect(within(sutun('ORN Operatör Bir')).getByText(/ORN-UE-A1/)).toBeTruthy();
+    expect(sutun('ORN Operatör Bir').textContent).toContain('Baktığı: ORN-T1');
+    expect(sutun('ORN-T1').textContent).toContain('ORN Operatör Bir');
+    expect(within(sutun('ORN-T2')).getByText('İş yok')).toBeTruthy();
+  });
+
+  it('iş boş kişiye ve boş makineye bırakılınca taşınır; adayı olmayan kişiye bırakma yeri gösterilmez', () => {
+    const tasi = vi.fn();
+    ac({ tasi });
+    tut();
+    fireEvent.dragOver(sutun('ORN Operatör Dokuz'));
+    expect(sutun('ORN Operatör Dokuz').hasAttribute('data-uzerinde')).toBe(false);
+    fireEvent.drop(sutun('ORN Operatör Dokuz'));
+    expect(tasi).not.toHaveBeenCalled();
+    fireEvent.dragOver(sutun('ORN Operatör İki'));
+    expect(sutun('ORN Operatör İki').hasAttribute('data-uzerinde')).toBe(true);
+    fireEvent.drop(sutun('ORN Operatör İki'));
+    expect(tasi).toHaveBeenLastCalledWith('A1.10', 'kisi-5', expect.any(Number));
+    tut();
+    fireEvent.dragOver(sutun('ORN-T2'));
+    fireEvent.drop(sutun('ORN-T2'));
+    expect(tasi).toHaveBeenLastCalledWith('A1.10', 'T2', expect.any(Number));
+  });
+
+  it('Taşı menüsünde kişi "yapsın", makine "makinesine"; yazamayan kişide menü yok', () => {
+    const tasi = vi.fn();
+    ac({ tasi });
+    const menu = screen.getByRole('combobox', { name: 'ORN-UE-A1 1. adımı taşı' });
+    expect(within(menu).getByRole('option', { name: 'ORN-T2 makinesine' })).toBeTruthy();
+    fireEvent.change(menu, { target: { value: 'm:kisi-5' } });
+    expect(tasi).toHaveBeenLastCalledWith('A1.10', 'kisi-5', expect.any(Number));
+    expect(within(menu).queryByRole('option', { name: /Dokuz/ })).toBeNull();
+    cleanup();
+    ac({ tasi, yazabilir: false });
+    expect(screen.queryByRole('combobox', { name: /adımı taşı/ })).toBeNull();
+  });
+
+  it('Tablo iki kademeli gruplu: istasyon, altında makine ya da kişi; uyarı satırda yazar', () => {
+    ac({ kip: 'tablo', m: { isler: { ...ISLERI, 'C1.10': isi('C1.10', 21) }, tezgahlar: TEZGAHLAR, acik: { 'kisi-4': [[0, 100]] }, simdi: 8 } });
+    const tablo = screen.getByRole('table', { name: 'Plan sırası: makine ve kişi' });
+    const yazi = tablo.textContent;
+    expect(yazi.indexOf('ORN-Torna')).toBeLessThan(yazi.indexOf('ORN-T1'));
+    expect(yazi).toContain('ORN-Son kontrol3 kişi');
+    expect(within(tablo.querySelector<HTMLElement>('tr[data-satir="A1.10"]')!).getByText('Aynı saatte ORN-T1 işi de onda')).toBeTruthy();
+    expect(within(tablo.querySelector<HTMLElement>('tr[data-satir="C1.10"]')!).queryByText(/Aynı saatte/)).toBeNull();
+  });
+
+  it('makine ataması okunamayınca üstte yazar', () => {
+    ac({ atamaOkunamadi: true });
+    expect(screen.getByText(/Makineye kimin baktığı okunamadı\./)).toBeTruthy();
+    cleanup();
+    ac();
+    expect(screen.queryByText(/okunamadı/)).toBeNull();
+  });
+});

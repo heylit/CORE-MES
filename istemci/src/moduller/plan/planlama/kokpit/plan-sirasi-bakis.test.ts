@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { KokpitEmri, KokpitIsi, KokpitTezgahi } from './kurallar.ts';
+import type { KokpitEmri, KokpitIsi, KokpitModeli, KokpitTezgahi } from './kurallar.ts';
 import { isSatirlari } from './is-gorunumu.ts';
-import { FASON_ISTASYON, PLANSIZ_ISTASYON, emirAsamasi, istasyonlar, islerEmreGore, siparisAsamasi, siparisSatirlari, tercihCoz } from './plan-sirasi-bakis.ts';
+import { FASON_ISTASYON, PLANSIZ_ISTASYON, emirAsamasi, grupSayimi, grupSayisi, istasyonlar, islerEmreGore, kaynaklar, kuyrukSatirlari, type KaynakModeli, type PlanKisisi, siparisAsamasi, siparisSatirlari, tercihCoz } from './plan-sirasi-bakis.ts';
 import { siraSatirlari, siraliKartlar } from './plan-sirasi.ts';
 import type { SiraKarti } from './yerlestirme.ts';
 
@@ -73,5 +73,81 @@ describe('plan sırası bakışları (4568)', () => {
     const bitti = { ...ISLER, 'A1.20': isi('A1.20', 'F1', 20, { bitti: true, C: 24 } as Partial<KokpitIsi>) };
     const l = istasyonlar(m, isSatirlari({ ...m, isler: bitti, simdi: 26 }, KARTLAR));
     expect(l.map((s) => s.anahtar)).not.toContain('t:F1');
+  });
+});
+
+// 4766 Makine ve kişi. T1 ve T2 Torna'da; kişi 1 Kontrol'de ve Çapak'ta, kişi 2 yalnız Kontrol'de çalışır; F1 istasyonsuz makine, @F fason.
+describe('makine ve kişi kuyrukları (4766)', () => {
+  const T: KokpitTezgahi[] = [
+    { id: 'kisi-1', kod: 'ORN Bir', ad: 'ORN Bir', fason: false, grup: 'g2', grupAdi: 'Kontrol' }, { id: 'T1', kod: 'ORN-T1', ad: 'Torna bir', fason: false, grup: 'g1', grupAdi: 'Torna' },
+    { id: 'T2', kod: 'ORN-T2', ad: 'ORN-T2', fason: false, grup: 'g1', grupAdi: 'Torna' }, { id: 'kisi-2', kod: 'ORN İki', ad: 'ORN İki', fason: false, grup: 'g2', grupAdi: 'Kontrol' },
+    { id: 'K1', kod: 'ORN-K1', ad: '', fason: false, grup: 'g2', grupAdi: 'Kontrol' }, { id: 'F1', kod: 'ORN-F1', ad: '', fason: false },
+    { id: 'kisi-1-9', kod: 'ORN Bir', ad: 'ORN Bir', fason: false, grup: 'g9', grupAdi: 'Çapak' }, { id: '@F', kod: 'ORN-Fason', ad: '', fason: true },
+  ];
+  const kisi = (id: string, ad: string, ek: Partial<PlanKisisi> = {}): PlanKisisi => ({ id, ad, vardiya: '08:00–16:00', makineler: [], izinli: () => false, ...ek });
+  const acik: KokpitModeli['acik'] = Object.fromEntries(T.map((t) => [t.id, [[0, 1000] as const]]));
+  const kur = (l: Record<string, KokpitIsi>, kisiler: PlanKisisi[] = [kisi('1', 'ORN Bir'), kisi('2', 'ORN İki')], ek: Partial<KaynakModeli> = {}) => {
+    const model = { isler: l, tezgahlar: T, simdi: 4, bas: 0, acik, durus: {}, ...ek };
+    return kaynaklar(model, isSatirlari(model, KARTLAR), kisiler);
+  };
+  const bul = (l: ReturnType<typeof kur>, id: string) => l.find((x) => x.kaynak?.tezgah === id)!;
+  const KISI_ISLERI = { 'A1.10': isi('A1.10', 'kisi-1', 30), 'A2.10': isi('A2.10', 'kisi-1', 10), 'C1.10': isi('C1.10', 'kisi-1-9', 60), 'A1.20': isi('A1.20', 'T1', 100), 'C1.20': isi('C1.20', '@F', 80, { fason: true }) };
+
+  it('Plansız başta; her istasyonda önce makineler, sonra kişiler; işi olmayan da var, fason yok', () => {
+    const l = kur(KISI_ISLERI);
+    expect(l.map((x) => [x.kaynak?.grupAdi, x.ad])).toEqual([
+      ['Plansız', 'Plansız'], ['Torna', 'ORN-T1'], ['Torna', 'ORN-T2'], ['Kontrol', 'ORN-K1'], ['Kontrol', 'ORN Bir'], ['Kontrol', 'ORN İki'], ['ORN-F1', 'ORN-F1'], ['Çapak', 'ORN Bir'],
+    ]);
+    expect(l.flatMap((x) => x.isler).some((x) => x.fason)).toBe(false);
+    expect(bul(l, 'kisi-2').isler).toEqual([]);
+    expect(kur({ ...KISI_ISLERI, 'D1.10': isi('D1.10', 'T2', 5) }).some((x) => x.anahtar === PLANSIZ_ISTASYON)).toBe(false);
+  });
+
+  it('iki istasyonda çalışan kişi iki grupta, her birinde o istasyondaki işleriyle; yükü ikisinin toplamı', () => {
+    const l = kur(KISI_ISLERI), kontrol = bul(l, 'kisi-1'), capak = bul(l, 'kisi-1-9');
+    expect(kontrol.isler.map((x) => [x.isId, x.kuyruk])).toEqual([['A2.10', 1], ['A1.10', 2]]);
+    expect(capak.isler.map((x) => x.isId)).toEqual(['C1.10']);
+    expect([kontrol.kaynak?.not, capak.kaynak?.not]).toEqual(['Ayrıca: Çapak', 'Ayrıca: Kontrol']);
+    expect(kontrol.kaynak?.yuk).toBeCloseTo(12 / 168);
+    expect(capak.kaynak?.yuk).toBeCloseTo(12 / 168);
+    expect([kontrol.kaynak?.yukToplam, bul(l, 'kisi-2').kaynak?.yukToplam]).toEqual([true, false]);
+  });
+
+  it('makinede bakan kişi, kişide baktığı makine yazar; hiç açık saati olmayanda yük yok, sıfır denmez', () => {
+    const l = kur(KISI_ISLERI, [kisi('1', 'ORN Bir', { makineler: ['T1', 'YOK'] }), kisi('2', 'ORN İki', { makineler: ['T1'], vardiya: null })], { acik: { ...acik, T1: [] } });
+    expect(bul(l, 'T1').kaynak?.not).toBe('ORN Bir, ORN İki');
+    expect(bul(l, 'T2').kaynak?.not).toBeNull();
+    expect(bul(l, 'kisi-1').kaynak?.not).toBe('Ayrıca: Çapak · Baktığı: ORN-T1');
+    expect(bul(l, 'kisi-2').alt).toBe('Vardiyası yok');
+    expect(bul(l, 'T1').kaynak?.yuk).toBeNull();
+  });
+
+  it('kişiye "Boşta" denmez: işi sürmüyorsa durumu null, sürüyorsa Çalışıyor; makine boşta, çalışıyor ya da duruşta', () => {
+    const l = kur({ ...KISI_ISLERI, 'A2.10': isi('A2.10', 'kisi-2', 2, { basladi: true }), 'A1.20': isi('A1.20', 'T1', 2, { basladi: true }) }, undefined, { durus: { K1: [{ a: 0, b: 9 }] } as unknown as NonNullable<KaynakModeli['durus']> });
+    expect(['kisi-1', 'kisi-2', 'T1', 'T2', 'K1'].map((x) => bul(l, x).kaynak?.suan)).toEqual([null, 'calisiyor', 'calisiyor', 'bosta', 'durus']);
+  });
+
+  it('uyarı: başka istasyondaki işiyle ya da tek başına baktığı makinenin işiyle aynı saat, izinli gün; makineye iki kişi bakıyorsa yazılmaz', () => {
+    const uyari = (l: ReturnType<typeof kur>, id: string): (string | undefined)[] => bul(l, id).isler.map((x) => x.uyari);
+    const cakisan = { 'A2.10': isi('A2.10', 'kisi-1', 10), 'C1.10': isi('C1.10', 'kisi-1-9', 12), 'A1.10': isi('A1.10', 'kisi-1', 100), 'A1.20': isi('A1.20', 'T1', 101) };
+    expect(uyari(kur(cakisan), 'kisi-1')).toEqual(['Aynı saatte Çapak işi de onda', undefined]);
+    expect(uyari(kur(cakisan), 'kisi-1-9')).toEqual(['Aynı saatte Kontrol işi de onda']);
+    expect(uyari(kur(cakisan, [kisi('1', 'ORN Bir', { makineler: ['T1'] })]), 'kisi-1')[1]).toBe('Aynı saatte ORN-T1 işi de onda');
+    expect(uyari(kur(cakisan, [kisi('1', 'ORN Bir', { makineler: ['T1'] }), kisi('2', 'ORN İki', { makineler: ['T1'] })]), 'kisi-1')[1]).toBeUndefined();
+    expect(uyari(kur({ 'A1.10': isi('A1.10', 'kisi-1', 100) }, [kisi('1', 'ORN Bir', { izinli: (g) => g === 4 })]), 'kisi-1')).toEqual(['İzinli gününe düşüyor']);
+    // Bitişik iki iş çakışma değildir; açık saati olmayan saatteki üst üste binme de sayılmaz.
+    expect(uyari(kur({ 'A2.10': isi('A2.10', 'kisi-1', 10), 'C1.10': isi('C1.10', 'kisi-1-9', 14) }), 'kisi-1')).toEqual([undefined]);
+    expect(uyari(kur(cakisan, undefined, { acik: { ...acik, 'kisi-1': [] } }), 'kisi-1')).toEqual([undefined, undefined]);
+  });
+
+  it('grup sayımı, menüdeki istasyon sayısı ve Gantt satırları', () => {
+    const l = kur(KISI_ISLERI), kontrol = l.filter((x) => x.kaynak?.grup === 'g:g2');
+    expect(grupSayimi(kontrol)).toBe('1 makine · 2 kişi · 2 iş');
+    expect(grupSayimi(kontrol, false)).toBe('1 makine · 2 kişi');
+    expect(grupSayisi(T)).toBe(5);
+    const s = kuyrukSatirlari(l);
+    expect(s[0]).toMatchObject({ baslik: 'Plansız', birakilir: false, yuk: null });
+    expect(s.find((x) => x.tezgah === 'kisi-1-9')).toMatchObject({ grup: 'Çapak', birakilir: true, alt: '08:00–16:00 · yük toplam' });
+    expect(s.find((x) => x.tezgah === 'kisi-2')?.alt).toBe('08:00–16:00');
   });
 });
