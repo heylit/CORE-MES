@@ -7,7 +7,7 @@
 .sa-talep-hata { color: var(--stop); font-size: var(--yazi-s); }
 .sa-talep-gizli { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .sa-talep-kalem { display: grid; gap: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2); padding: var(--b-4); min-width: 0; }
-.sa-talep-ara, .sa-talep-serbest { display: grid; gap: var(--b-2); min-width: 0; }
+.sa-talep-ara { display: grid; gap: var(--b-2); min-width: 0; }
 .sa-talep-tur { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 .sa-talep-acilir { position: relative; min-width: 0; }
 .sa-talep-sonuc {
@@ -204,13 +204,11 @@
 .sa-talep .tc-kt-hucre > .tc-isaret { gap: var(--b-2); font-size: var(--yazi-s); }
 .sa-talep .tc-kt-hucre .tc-alan-kutu[aria-invalid], .sa-talep-malzeme:has(> .sa-talep-alan-hata) .tc-alan-kutu { border-color: var(--stop); }
 .sa-talep-malzeme { display: grid; gap: var(--b-1); min-width: 0; }
-.sa-talep-malzeme .sa-talep-ara { gap: 0; }
+.sa-talep-malzeme .sa-talep-ara { gap: var(--b-2); }
 .sa-talep-secili-ad { display: flex; align-items: center; gap: var(--b-2); min-height: var(--alan-boy); min-width: 0; }
 .sa-talep-secili-metin { min-width: 0; overflow-wrap: anywhere; }
 .sa-talep-secili-ad > .tc-dugme { flex: none; inline-size: var(--dugme-boy); min-inline-size: 0; padding-inline: 0; justify-content: center; }
-.sa-talep-serbest { display: flex; align-items: center; gap: var(--b-1); min-width: 0; }
-.sa-talep-serbest > .tc-alan-kutu { flex: 1 1 auto; min-width: 0; }
-.sa-talep-serbest > .tc-dugme { flex: none; inline-size: var(--dugme-boy); min-inline-size: 0; padding-inline: 0; justify-content: center; }
+.sa-talep-secili-im { flex: none; display: inline-flex; color: var(--done); }
 .sa-talep-malzeme .sa-talep-kaynak { gap: var(--b-1); padding: 0; border: 0; background: none; font-size: var(--yazi-s); color: var(--muted); }
 .sa-talep-hucre-not { font-size: var(--yazi-xs); }
 .sa-talep-liste-alt { position: sticky; bottom: 0; margin: var(--b-1) 0 0; padding: var(--b-2) var(--b-3) var(--b-1); background: var(--panel-solid); border-top: var(--cizgi-ince) solid var(--edge); color: var(--muted); font-size: var(--yazi-s); }
@@ -291,7 +289,7 @@
 .sa-talep .tc-isaret input { width: 1.5rem; height: 1.5rem; }
 @media (max-width: 1023px) {
   .sa-talep .tc-dugme, .sa-talep .sa-kabul-cip, .sa-talep .sa-kabul-secim .tc-isaret { min-height: 44px; }
-  .sa-talep .tc-kt-eylem .tc-dugme, .sa-talep .sa-talep-secili-ad > .tc-dugme, .sa-talep .sa-talep-serbest > .tc-dugme { inline-size: 44px; }
+  .sa-talep .tc-kt-eylem .tc-dugme, .sa-talep .sa-talep-secili-ad > .tc-dugme { inline-size: 44px; }
 }
 
 /* 3709: fason gidişi satırı; rozetler dar ekranda alta sarar, satır taşmaz. */

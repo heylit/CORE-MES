@@ -199,7 +199,7 @@ describe('4088 Yeni talep formu düzeni', () => {
     kur();
     adiylaYaz();
     fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('Kalem 1: adını ve birimini yazın.');
+    expect((await screen.findByRole('alert')).textContent).toContain('Kalem 1: kart seçin ya da adını ve birimini yazın.');
     cleanup();
     kur();
     fireEvent.click(screen.getByRole('button', { name: 'Hizmet' }));
@@ -288,7 +288,7 @@ describe('4463 talep kalem seçicisinde Logo bölümü', () => {
     fireEvent.change(within(pencere).getByLabelText(/^Birim/), { target: { value: 'adet' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Taslak aç' }));
     await waitFor(() => expect((screen.getByLabelText('Kalem adı') as HTMLInputElement).value).toBe('ORN rulman 40'));
-    expect(screen.getByText('kart bekliyor')).toBeTruthy();
+    expect(screen.getByText('Kart seçilmedi')).toBeTruthy();
     // Alma penceresinin gönderimi talep formunu göndermez (pencere kalem içinden açılır).
     expect(gonderilen).toEqual([]);
     expect(screen.queryByText(/Gönderilmedi/)).toBeNull();

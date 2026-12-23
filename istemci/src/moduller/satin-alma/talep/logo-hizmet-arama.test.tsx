@@ -39,7 +39,7 @@ describe('4540 (3) Logo hizmet kartı araması', () => {
     expect(istenen.some((a) => a.includes('/logo/hizmet-ara?q=ORN+tor'))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'ORN-HZ-1 seç' }));
     expect(sec).toHaveBeenCalledWith(expect.objectContaining({ kod: 'ORN-HZ-1' }));
-    expect(screen.getByRole('link', { name: 'Kart iste' }).getAttribute('href')).toBe('/yeni?kod=ORN-HZ-2');
+    expect(screen.getByRole('link', { name: 'Yeni kart aç' }).getAttribute('href')).toBe('/yeni?kod=ORN-HZ-2');
     fireEvent.click(screen.getByRole('button', { name: 'ORN-HZ-2 adıyla yaz' }));
     expect(yaz).toHaveBeenCalledWith('ORN taşlama hizmeti');
     expect(screen.queryByRole('button', { name: 'ORN-HZ-2 seç' })).toBeNull();

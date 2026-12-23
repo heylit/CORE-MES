@@ -156,7 +156,7 @@ describe('Ana sayfadan talep (#375)', () => {
     fireEvent.change(screen.getByLabelText(/^Miktar/), { target: { value: '3,5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kalem ekle' }));
     adiylaYaz();
-    expect(screen.getByText('kart bekliyor')).toBeTruthy();
+    expect(screen.getByText('Kart seçilmedi')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'Deneme serbest' } });
     fireEvent.change(screen.getByLabelText(/Birim/), { target: { value: 'adet' } });
     fireEvent.change(screen.getAllByLabelText(/^Miktar/)[1]!, { target: { value: '2' } });
@@ -499,7 +499,7 @@ describe('Ana sayfadan talep (#375)', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/malzemeyi seçin/);
     expect(cagrilar.some((c) => c.yol === '/satin-alma-talepleri/hizli-ac')).toBe(false);
     fireEvent.focus(screen.getByRole('combobox', { name: 'Malzeme' }));
-    const bag = screen.getByRole('link', { name: 'Kart iste' });
+    const bag = screen.getByRole('link', { name: 'Yeni kart aç' });
     expect(bag.getAttribute('href')).toBe(KART_SAYFASI.yol);
     expect([bag.getAttribute('target'), bag.getAttribute('rel')]).toEqual(['_blank', 'noopener']);
   });
