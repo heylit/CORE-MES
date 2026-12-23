@@ -7,12 +7,15 @@ import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 // Liste kısa bir zaman aralığına bakar ve en çok EN_COK satır döner: eski kayıt bekleyen sayılmaz.
 const EN_COK = 500;
 
-export interface EtiketMalKabulu { malKabulId: number; no: string; irsaliyeNo: string | null; zaman: string; partiIdler: number[] }
+// etiketSayisi: kabulün bütün lotlarından çıkan malzeme etiketi; lotun dolu bakiye satırı başına bir, dolu satırı yoksa lota bir (malzemeEtiketleri).
+export interface EtiketMalKabulu { malKabulId: number; no: string; irsaliyeNo: string | null; zaman: string; partiIdler: number[]; etiketSayisi: number }
 
 // Lotu olan satırlar; düzeltme kabulü de kendi lotlarını açtığı için listeye girer.
 export const etiketMalKabulleri = (db: Db, baslangic: string): Promise<EtiketMalKabulu[]> => db.sorgu(
   `SELECT mk.id AS "malKabulId", mk.no, mk.irsaliye_no AS "irsaliyeNo", ${zamanMetni('mk.zaman')} AS zaman,
-          array_agg(s.parti_id::int ORDER BY s.sira) AS "partiIdler"
+          array_agg(s.parti_id::int ORDER BY s.sira) AS "partiIdler",
+          (SELECT sum(greatest(1, (SELECT count(*) FROM stok_bakiye b WHERE b.parti_id = l.id AND b.miktar > 0)))::int
+             FROM unnest(array_agg(DISTINCT s.parti_id)) AS l(id)) AS "etiketSayisi"
      FROM stok_mal_kabul mk JOIN stok_mal_kabul_satiri s ON s.mal_kabul_id = mk.id
     WHERE mk.zaman >= $1::timestamptz AND s.parti_id IS NOT NULL
     GROUP BY mk.id ORDER BY mk.zaman DESC, mk.id DESC LIMIT ${String(EN_COK)}`, [baslangic]);

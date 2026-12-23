@@ -63,7 +63,7 @@ export function YaziciPenceresi({ olculer, olcu: ilk, kapat, kaydedildi }: {
         {yol?.tur === 'dosya' && <p className="tc-etk-not">Her basımda komut dosyası iner; yazıcının kendi aracıyla gönderirsiniz.</p>}
         {yol?.tur === 'tarayici' && <p className="tc-etk-not">Her basımda Windows yazdırma penceresi açılır. Terminaldeki etiketler için ağ ya da USB yazıcı seçin.</p>}
         {(yol?.tur === 'ag' || yol?.tur === 'usb') && <p className="tc-etk-not">{`Bu cihazda basılan bütün ${olcu} etiketler buraya gider; terminaldeki de.`}</p>}
-        <IsaretKutusu etiket={`Takılı rulo ${olcu} değil`} checked={rulo.acik} onChange={(e) => setRulo({ ...rulo, acik: e.target.checked })} />
+        <IsaretKutusu etiket="Rulonun ölçüsü farklı" checked={rulo.acik} onChange={(e) => setRulo({ ...rulo, acik: e.target.checked })} />
         {rulo.acik && (<>
           <div className="tc-etk-secimler">
             <Girdi etiket="Etiket eni (mm)" inputMode="decimal" value={rulo.en} onChange={(e) => setRulo({ ...rulo, en: e.target.value })} hata={rulo.en === '' ? undefined : cozum.enHatasi} />

@@ -48,12 +48,5 @@ const SIRA = Object.keys(KAYIT_BASLIKLARI) as KayitTuru[];
 export function turlereAyir(l: readonly Satir[]): { tur: KayitTuru; satirlar: Satir[] }[] {
   return SIRA.map((tur) => ({ tur, satirlar: l.filter((s) => s.tur === tur) })).filter((g) => g.satirlar.length > 0);
 }
-// Gönderilen etiket sayısı; mal kabulde kayıt başına lot sayısı bilinmiyorsa null (sayı uydurulmaz).
-export function etiketSayisi(l: readonly Secili[], adet: number, koli: number | null): number | null {
-  let n = 0;
-  for (const s of l) {
-    if (s.bekleyen === null && s.tur === 'mal-kabul') return null;
-    n += s.bekleyen?.etiketSayisi ?? s.idler.length;
-  }
-  return n * adet * (koli ?? 1);
-}
+// "Bas" ile çıkacak kâğıt sayısı; sayı sunucudan gelir, bekleyen olmayan kayıtta bilinmez.
+export const cikacakEtiket = (l: readonly Secili[]): number => l.reduce((n, s) => n + (s.bekleyen?.etiketSayisi ?? 0), 0);
