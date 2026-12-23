@@ -15,7 +15,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 const LOT: UretimLotuSatiri = {
   id: 7, lotNo: 'UL-2600123', kokLotNo: null, uretimEmriId: 120, emirNo: 'UE-000120', malzemeId: 901, malzemeAd: 'ORN-FLANS-001 Deneme flans',
   kaynakLotNo: 'LT-000310', mamulRevizyonu: 'C', adet: 40, durum: 'acik', kaliteKarariBekliyor: false, kaliteLotu: null, kayitZamani: '2026-12-19T08:10:00+03:00',
-  rotaRevizyonu: 'A', atlananAdimlar: [], yoldaki: null, sonAdim: null, sonAdimBelirsiz: false,
+  rotaRevizyonu: 'A', atlananAdimlar: [], yoldaki: null, sonAdim: null, sonAdimBelirsiz: false, devredildigi: null,
   stok: [{ malzemeId: 901, konumId: 5, konumKod: 'ORN-IST1', statuId: null, kaliteDurumu: 'serbest', miktar: '10.000' }],
 };
 
@@ -224,6 +224,14 @@ describe('Üretim lotları: elle birleştirme ve soy (4620 D6)', () => {
     for (const m of ['Doğan lot', 'Birleşme', '7', 'Deneme depo']) expect(within(b).getByText(m)).toBeTruthy();
     expect(screen.getByText('UL-2600123, UL-2600123-B lotuna birleşti; kartı okutulunca o lot açılır.')).toBeTruthy();
   });
+  it('başka emre devredilen lotun soyu "devredildi" der (4771)', async () => {
+    const devir: UretimLotuSoyuCevabi = { lotNo: 'UL-2600123', birlestigi: { id: 9, lotNo: 'UL-2600124' },
+      satirlar: [{ yon: 'alt', lotId: 9, lotNo: 'UL-2600124', tur: 'devir', miktar: '7.000', kisiAd: 'Deneme depo', zaman: '2026-12-20T09:05:00+03:00' }] };
+    goster({ akisAcik: true, lotlar: [{ ...LOT, durum: 'birlesti', devredildigi: 'UL-2600124' }], sinirda: false }, OKUYUCU, { 'GET /stok/uretim-lotlari/7/soy': () => json(200, devir) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Aç: UL-2600123' }));
+    expect(await screen.findByText('UL-2600123, UL-2600124 lotuna devredildi; kartı okutulunca o lot açılır.')).toBeTruthy();
+    expect(screen.queryByText(/lotuna birleşti/)).toBeNull();
+  });
 });
 
 describe('Üretim lotları: şimdiki hâl sütunları (4620 D7e)', () => {
@@ -242,6 +250,7 @@ describe('Üretim lotları: şimdiki hâl sütunları (4620 D7e)', () => {
       { ...LOT, id: 23, lotNo: 'UL-2600126-K1', kaliteLotu: 'kalitede', kaliteKarariBekliyor: true, stok: [st('ORN-KAL', 'karar_bekliyor')] },
       { ...LOT, id: 24, lotNo: 'UL-2600127', durum: 'birlesti', rotaRevizyonu: null, mamulRevizyonu: null, stok: [] },
       { ...LOT, id: 25, lotNo: 'UL-2600128-D', sonAdimBelirsiz: true },
+      { ...LOT, id: 26, lotNo: 'UL-2600129', durum: 'birlesti', stok: [], devredildigi: 'UL-2600129-A' },
     ] });
     const tablo = within(await screen.findByRole('table', { name: 'Üretim lotları' }));
     const satir = (no: string) => within(tablo.getByText(no).closest('tr')!);
@@ -259,6 +268,10 @@ describe('Üretim lotları: şimdiki hâl sütunları (4620 D7e)', () => {
     const bos = satir('UL-2600127');
     expect(bos.queryByText('Serbest')).toBeNull();
     expect(bos.queryByText('İşlem görmedi')).toBeNull();
+    // 4771: birleşen lot "Birleşti", başka emre devredilen lot devraldığı lotla "Devredildi (...)".
+    expect(bos.getByText('Birleşti')).toBeTruthy();
+    expect(satir('UL-2600129').getByText('Devredildi (UL-2600129-A)')).toBeTruthy();
+    expect(satir('UL-2600129').queryByText('Birleşti')).toBeNull();
     expect(bos.queryByText('0')).toBeNull();
     expect(bos.getAllByText('—').length).toBeGreaterThanOrEqual(4);
   });

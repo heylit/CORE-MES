@@ -1097,6 +1097,7 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     // 4620 D7e: listede birleşen eski lotların şimdiki hâli boş (sıfır satır uydurulmaz), yeni lot bütün stoğu tek yerde taşır.
     assert.deepEqual([ul.id, ba.govde.yeni.id, bb.govde.yeni.id, c.govde.yeni.id].map((id) => liste.find((l) => l.id === id)?.stok.map((b) => [b.konumId, b.kaliteDurumu, Number(b.miktar)])),
       [[], [], [], [[konum, 'serbest', 10]]]);
+    assert.deepEqual([ul.id, ba.govde.yeni.id].map((id) => liste.find((l) => l.id === id)?.devredildigi), [null, null], '4771: birleşen lot devredilmiş sayılmaz');
     assert.equal(on.birim, null, 'birimsiz kartta birim uydurulmaz');
     await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET kayit = jsonb_set(kayit::jsonb, '{com,birim}', '"kg"') WHERE no = $1`, [h]);
     assert.equal((await birlesmeOku([c.govde.yeni.id, ul.id])).birim, 'kg', 'pencere özetinde kart malzemesinin birimi');
