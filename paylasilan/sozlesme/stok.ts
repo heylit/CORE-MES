@@ -1247,8 +1247,9 @@ export const refakatPartisi = z.object({
   lotaBaglanmaZamani: zamanSemasi.nullable(),
   // Bu kartla emre verilen: alınan teslimde alınan, yoldakinde gönderilen miktar.
   verilen: ondalikMetinSemasi,
-  // 3337-3 a: kartın taşıdığı parça adedi; açılışta bir kez yazılır, değişmez. Eski kartta null.
-  adet: z.number().int().positive().nullable(),
+  // 3337-3 a: kartın taşıdığı parça adedi; açılışta bir kez yazılır, değişmez. Eski kartta null. Üretim lotunun kartında lotta kalandır:
+  // parçaların tamamı bölünüp ya da kaliteye ayrılıp gidince 0'dır.
+  adet: z.number().int().nonnegative().nullable(),
   durum: z.enum(REFAKAT_PARTISI_DURUMLARI), surum: surumSemasi, kayitZamani: zamanSemasi,
   // Kart #126: alt parti (kol) kartı üst emrin kartından açılır; birleşen kolun kartı birleştiği karta yönlenir (okutma, teslim, sayım).
   ust: refakatBagi.nullable(), birlestigi: refakatBagi.nullable(), birlesmeZamani: zamanSemasi.nullable(),
