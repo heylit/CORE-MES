@@ -604,6 +604,29 @@ describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 
     await gider(w, 3);
   });
 
+  test('iki kol kalan serbest parçayı ikişer kez saymaz', async () => {
+    hm = await kart('hammadde');
+    const x = await emir(10);
+    const z = await emir(3);
+    await basla(x);
+    assert.equal(await ret(x, 8), '8');
+    await hatali(x, 4);
+    await hatali(x, 4);
+    assert.equal((await gonder(z, 4, x.kal, depo)).durum, 400, 'kalan 2 parça x ailesinindir');
+    await gider(z, 3);
+  });
+
+  test('katılmış kolun aldığı parça serbestten düşülür', async () => {
+    hm = await kart('hammadde');
+    const x = await emir(10);
+    const z = await emir(3);
+    await basla(x);
+    await reworkBitir(x, (await karar(await hatali(x, 3), 'rework')).kayit.hedefEmir.id, 3);
+    assert.equal(await ret(x, 7), '7');
+    await hatali(x, 3);
+    await gider(z, 3);
+  });
+
   test('adımın bütünü hatalıysa kol açılmaz: reworkteki parça red olmaz', async () => {
     hm = await kart('hammadde');
     const x = await emir(10);
