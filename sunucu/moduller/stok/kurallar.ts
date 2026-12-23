@@ -373,15 +373,18 @@ export const SAYIM_FAZLASI_ONAY_ENGELI = 'Sayılan fazla, gözdeki işlem görm�
 export const ayniSatirIkiKezMi = (satirlar: readonly { malzemeId: number; partiId: number | null }[]): boolean =>
   new Set(satirlar.map((s) => `${String(s.malzemeId)}:${String(s.partiId ?? '')}`)).size !== satirlar.length;
 // 1279 a: farkın sistem miktarına oranı deponun eşiğini (yüzde, iki ondalık) aşarsa fark onaya gider. Sistemde artı stok yoksa oran
-// tanımsızdır: her fark onaya gider. Eşik 0 her farkı onaya gönderir; eşiğe eşit fark onaysız yazılır.
-export function sayimOnayaGiderMi(sistem: string, sayilan: string, esikYuzde: string): boolean {
+// tanımsızdır: her fark onaya gider. Eşik 0 her farkı onaya gönderir; eşiğe eşit fark onaysız yazılır. `herFark` (4815) eşiğe baktırmaz.
+export function sayimOnayaGiderMi(sistem: string, sayilan: string, esikYuzde: string, herFark = false): boolean {
   const s = binde(sistem);
   const fark = binde(sayilan) - s;
   if (fark === 0n) return false;
-  if (s <= 0n) return true;
+  if (herFark || s <= 0n) return true;
   const esikOnBinde = binde(esikYuzde) / 10n;
   return (fark < 0n ? -fark : fark) * 10000n > esikOnBinde * s;
 }
+// 4815 (karar a): eşiği değiştirebilen kişi kendi sayımını eşikten geçiremez. Dört göz açıkken sayım onay yetkisi olanın kendi farkı,
+// büyüklüğüne bakılmadan ikinci yetkiliyi bekler.
+export const kendiSayimiOnayaGiderMi = (dortGoz: boolean, onayYetkisi: boolean): boolean => dortGoz && onayYetkisi;
 // İkinci yetkili kuralı `stok.sayim-dort-goz` ayarına bağlıdır (4745): açıkken bekleyen farkı yalnız sayandan başka kişi onaylar ya da
 // reddeder, kapalıyken sayan da karar verir (yetki ucun işlemindedir).
 export function sayimKarariEngeli(f: { durum: string; sayanKisiId: number }, kisiId: number, dortGoz: boolean): string | null {

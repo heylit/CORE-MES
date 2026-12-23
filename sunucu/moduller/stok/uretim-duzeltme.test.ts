@@ -52,6 +52,7 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     assert.equal(g.statusCode, 200);
     cerezler.set(ad, String(g.headers['set-cookie']).split(';')[0] ?? '');
   }
+  const kisi = async (ad: string) => (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get(ad)!)))!;
   async function kart(tur: 'hammadde' | 'yarimamul'): Promise<number> {
     sira += 1;
     await o().sahip.sorgu('INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ($1, 0) ON CONFLICT (onek) DO NOTHING', ['UUD-DNM-']);
@@ -93,7 +94,7 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
       `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme)
        SELECT $1, 'yarimamul', 'ZZ', 'iptal', p.id, p.id, now() FROM (SELECT min(id) AS id FROM kisi) p RETURNING id`, [ym]))!.id;
     revizyonlar.set(ym, rev);
-    const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
+    const planlamaci = await kisi('planlama_proje');
     const { uretimEmriId: e } = await o().vt.tx((db) => uretimEmriAc(db, planlamaci, {
       projeId, malzemeNo: ym, adet: 10, teslim: null, kaynakRotaRevizyonId: rev, stoktanRezerve,
       isEmirleri: [adim(1, a, [{ malzemeNo: hm, miktar: '0.6' }]), adim(2, b, []), ...(uc === undefined ? [] : [adim(3, uc, [])])],
@@ -553,7 +554,8 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     // T7: eksi stok sayımıyla elle kapatılır (partisiz satır 0); düzeltme artık partiden döner, partisiz adım payı yerinde kalır.
     const k = await eksiKur();
     await terminalSayim(k.e.e, k.e.op10, k.a.id, '6');
-    await o().vt.tx((db) => sayimYap(db, kisiler.get('depo')!, { konumId: k.ka, satirlar: [{ malzemeId: k.hm, partiId: null, sayilanMiktar: '0' }] }));
+    const sayan = await kisi('depo');
+    await o().vt.tx((db) => sayimYap(db, sayan, { konumId: k.ka, satirlar: [{ malzemeId: k.hm, partiId: null, sayilanMiktar: '0' }] }));
     const fark = await o().vt.tek<{ id: number; surum: number }>("SELECT id, surum FROM stok_sayim_farki WHERE konum_id = $1 AND malzeme_id = $2 AND durum = 'bekliyor'", [k.ka, k.hm]);
     if (fark) await o().vt.tx((db) => sayimFarkiOnayla(db, kisiler.get('yonetici')!, fark.id, { surum: fark.surum }));
     assert.deepEqual(await satirlar(k.hm, k.ka), [[k.e.s10, 'partisiz', 0.6], [k.e.s10, 'parti', 3]], 'eksi elle kapandı');
@@ -659,7 +661,8 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
 
   // Elle stok sayımıyla (onaylı) bir konumda partisiz serbest bakiyeyi verilen miktara getirir.
   const elleSay = async (konumId: number, malzemeId: number, sayilan: string) => {
-    await o().vt.tx((db) => sayimYap(db, kisiler.get('depo')!, { konumId, satirlar: [{ malzemeId, partiId: null, sayilanMiktar: sayilan }] }));
+    const sayan = await kisi('depo');
+    await o().vt.tx((db) => sayimYap(db, sayan, { konumId, satirlar: [{ malzemeId, partiId: null, sayilanMiktar: sayilan }] }));
     const f = await o().vt.tek<{ id: number; surum: number }>("SELECT id, surum FROM stok_sayim_farki WHERE konum_id = $1 AND malzeme_id = $2 AND durum = 'bekliyor'", [konumId, malzemeId]);
     if (f) await o().vt.tx((db) => sayimFarkiOnayla(db, kisiler.get('yonetici')!, f.id, { surum: f.surum }));
   };

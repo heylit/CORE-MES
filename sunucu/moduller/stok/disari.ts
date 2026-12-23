@@ -613,7 +613,7 @@ export const takimGozleri = (db: Db, malzemeIdler: readonly number[]) => sorgula
 export const aktifRafGozleri = (db: Db, metin: string | null, sinir = 300) => sorgular.aktifRafGozleri(db, metin, Math.min(Math.max(1, sinir), 1000));
 export const takimGozTuru = (db: Db, malzemeId: number, konumId: number) => servis.gozTuru(db, malzemeId, konumId);
 export const takimAcilisi = (db: Db, kullanici: Kullanici, g: servis.TakimGirisi) => servis.takimAcilisi(db, kullanici, g);
-export const takimSayimi = (db: Db, kisiId: number, g: Omit<servis.TakimGirisi, 'istekKimligi'>) => servis.takimSayimi(db, kisiId, g);
+export const takimSayimi = (db: Db, kullanici: Kullanici, g: Omit<servis.TakimGirisi, 'istekKimligi'>) => servis.takimSayimi(db, kullanici, g);
 export const takimTopluDenetle = (db: Db, satirlar: readonly servis.TopluSatir[]) => servis.takimTopluDenetle(db, satirlar);
 // 4090 Geçmiş: kartın son hareketleri uçlarının ad ve türüyle (en çok 50). Yetki denetlemez.
 export type { KartHareketi, KartHareketiUcu } from './servis/takim.ts';

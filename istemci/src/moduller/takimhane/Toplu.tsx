@@ -101,7 +101,7 @@ export function TopluGiris({ kalemler }: { kalemler: readonly KutuphaneSatiri[] 
         bildirim.bildir('hata', 'Engel var; hiçbir satır yazılmadı.');
         return;
       }
-      bildirim.bildir('tamam', [c.belgeNo === null ? null : `Açılış belgesi ${c.belgeNo}`, c.sayim > 0 ? `${String(c.sayim)} sayım onaya düştü` : null].filter(Boolean).join(' · ') || 'Yazıldı.');
+      bildirim.bildir('tamam', [c.belgeNo === null ? null : `Açılış belgesi ${c.belgeNo}`, c.sayim > 0 ? `${String(c.sayim)} sayım kaydedildi` : null, c.onayaGiden > 0 ? `${String(c.onayaGiden)} fark onay bekliyor` : null].filter(Boolean).join(' · ') || 'Yazıldı.');
       dosyaYaz(null);
       void istemci.invalidateQueries({ queryKey: ['takimhane'] });
     },
