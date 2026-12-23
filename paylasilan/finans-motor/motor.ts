@@ -230,6 +230,15 @@ export function satisPayi(t: Islem): 1 | 0 | -1 {
   if (t.iadeCat === undefined) return t.type === 'gelir' && catInfo('gelir', t.cat).satis ? 1 : 0;
   return t.type === 'gider' && catInfo('gelir', t.iadeCat).satis ? -1 : 0;
 }
+// İadesi düşülmüş satış toplamı.
+export const netSatis = (liste: readonly Islem[], tutar: (t: Islem) => number = gross): number => sum(liste, (t) => satisPayi(t) * tutar(t));
+// Satıştan doğan müşteri alacağı (tahsil süresinin payı): açılış bakiyesi dahildir; açık satış iadesi düşer, alış iadesi ve diğer gelir girmez.
+const alacakPayi = (t: Islem): 1 | 0 | -1 => (t.np && t.type === 'gelir' && t.iadeCat === undefined ? 1 : satisPayi(t));
+// Müşteriden tahsil edilecek kayıt; alış iadesinin karşı tarafı tedarikçidir.
+export const musteriKaydi = (t: Islem): boolean => t.type === 'gelir' && t.iadeCat === undefined;
+// Verilen özellikteki gider kalemlerinin iadesi düşülmüş toplamı.
+const netGider = (liste: readonly Islem[], ozellik: 'supplier' | 'variable'): number =>
+  sum(liste, (t) => { const g = giderPayi(t); return g && catInfo('gider', g.kalem)[ozellik] ? g.pay * gross(t) : 0; });
 // Kaydın gider kalemi ve yönü: alış iadesi, iade edilen faturanın kaleminden düşer. Satış iadesi gider kalemi değildir.
 export function giderPayi(t: Islem): { kalem: string; pay: 1 | -1 } | null {
   if (t.iadeCat !== undefined) return t.type === 'gelir' && !t.np && catInfo('gider', t.iadeCat).pnl !== false ? { kalem: t.iadeCat, pay: -1 } : null;
@@ -316,7 +325,9 @@ export function irr(flows: readonly number[]): number | null {
 export interface Ongoru { h: number; v: number; lo: number; hi: number }
 export interface SatisModeli {
   alpha: number; beta: number; L: number; T: number; sse: number; fit: number[]; mape: number;
-  rmse: number; fc: Ongoru[]; trendPct: number;
+  rmse: number; fc: Ongoru[];
+  // Düzey sıfır ya da eksiyse (iadesi satışını aşan aylar) eğim oranı anlamsızdır: null.
+  trendPct: number | null;
   method?: keyof typeof METHOD_NAMES; bt?: SatisKarnesi | null; trendReliable?: boolean;
 }
 export function holt(y: readonly number[]): SatisModeli | null {
@@ -337,7 +348,7 @@ export function holt(y: readonly number[]): SatisModeli | null {
   const b = best!;
   const rmse = Math.sqrt(b.sse / (n - 1));
   const fc = [1, 2, 3].map((h) => ({ h, v: Math.max(0, b.L + h * b.T), lo: Math.max(0, b.L + h * b.T - 1.2816 * rmse * Math.sqrt(h)), hi: b.L + h * b.T + 1.2816 * rmse * Math.sqrt(h) }));
-  return Object.assign(b, { rmse, fc, trendPct: b.L ? b.T / b.L : 0 });
+  return Object.assign(b, { rmse, fc, trendPct: b.L > 0 ? b.T / b.L : null });
 }
 function matInv(A: number[][]): number[][] | null {
   const n = A.length, M = A.map((r, i) => r.concat(Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))));
@@ -558,13 +569,19 @@ export function finansMotoru(baslangic?: string) {
   }
   function workingDays() {
     const from = addDays(TODAY, -90);
-    const sales90 = sum(state.tx.filter((t) => t.type === 'gelir' && real(t) && t.date > from && t.date <= TODAY), gross);
-    const purch90 = sum(state.tx.filter((t) => t.type === 'gider' && real(t) && catInfo('gider', t.cat).supplier && t.date > from && t.date <= TODAY), gross);
-    const ar = sum(openItems('gelir'), gross) + sum(state.cheques.filter((q) => q.dir === 'alinan' && ['portfoy', 'tahsilde'].includes(q.status)), (q) => q.amount);
-    const ap = sum(openItems('gider').filter((t) => catInfo('gider', t.cat).supplier), gross) + sum(state.cheques.filter((q) => q.dir === 'verilen' && q.status === 'bekliyor'), (q) => q.amount);
-    const dso = sales90 ? ar / sales90 * 90 : 0, dpo = purch90 ? ap / purch90 * 90 : 0;
+    const son90 = state.tx.filter((t) => t.date > from && t.date <= TODAY), acik = state.tx.filter((t) => t.status === 'acik');
+    const sales90 = netSatis(son90), purch90 = netGider(son90, 'supplier');
+    const ar = sum(acik, (t) => alacakPayi(t) * gross(t)) + sum(state.cheques.filter((q) => q.dir === 'alinan' && ['portfoy', 'tahsilde'].includes(q.status)), (q) => q.amount);
+    // Açılış borcu da tedarikçi borcudur; açık alış iadesi düşer.
+    const ap = netGider(acik, 'supplier') + sum(acik.filter((t) => t.np && t.type === 'gider' && catInfo('gider', t.cat).supplier), gross) + sum(state.cheques.filter((q) => q.dir === 'verilen' && q.status === 'bekliyor'), (q) => q.amount);
+    // Pay ya da payda sıfır ya da eksiyse süre yoktur (0: gösterge boş kalır).
+    const sure = (a: number, b: number): number => (a > 0 && b > 0 ? a / b * 90 : 0);
+    const dso = sure(ar, sales90), dpo = sure(ap, purch90);
     const cogs12 = sum(monthly(12), (r) => r.cogs), dio = cogs12 ? (Number(state.balance.stok) || 0) / cogs12 * 365 : 0;
-    return { dso, dpo, dio, ccc: dio + dso - dpo, ar, ap, sales90, purch90 };
+    // İade yüzünden ölçülemeyen süre sıfır değildir; onunla kurulan döngü iadeyle iyileşirdi. Hiç alacağı ya da borcu olmayanın süresi gerçekten sıfırdır.
+    const olculemez = (a: number, b: number): boolean => { const x = Math.round(a * 100), y = Math.round(b * 100); return x < 0 || y < 0 || (x > 0 && y === 0); };
+    const ccc = (!dio && !dso) || olculemez(ar, sales90) || olculemez(ap, purch90) ? null : dio + dso - dpo;
+    return { dso, dpo, dio, ccc, ar, ap, sales90, purch90 };
   }
 
   /* Ayda bir beklenen ödemeler: düzenli ödemeler ve KDV. */
@@ -726,10 +743,11 @@ export function finansMotoru(baslangic?: string) {
   // Satış ve tahsilat profili: geçmiş davranıştan çıkarılır.
   function salesProfile() {
     const from84 = addDays(TODAY, -84), from365 = addDays(TODAY, -365);
-    const g12 = state.tx.filter((t) => t.type === 'gelir' && real(t) && t.date > from365 && t.date <= TODAY);
-    const wkSales = sum(state.tx.filter((t) => t.type === 'gelir' && real(t) && t.date > from84 && t.date <= TODAY), gross) / 12;
-    const varG = sum(state.tx.filter((t) => t.type === 'gider' && real(t) && catInfo('gider', t.cat).variable && t.date > from365 && t.date <= TODAY), gross);
-    const salesG = sum(g12, gross);
+    const son365 = state.tx.filter((t) => t.date > from365 && t.date <= TODAY);
+    // Tutarlar iadesi düşülmüş; gün ortalamaları yalnız satış faturalarından.
+    const g12 = son365.filter((t) => satisPayi(t) === 1);
+    const wkSales = Math.max(0, netSatis(son365.filter((t) => t.date > from84)) / 12);
+    const varG = Math.max(0, netGider(son365, 'variable')), salesG = netSatis(son365), salesNet = netSatis(son365, (t) => t.amount);
     const paidS = g12.filter((t) => t.status === 'odendi' && t.paidDate);
     const paidP = state.tx.filter((t) => t.type === 'gider' && catInfo('gider', t.cat).variable && t.status === 'odendi' && t.paidDate && t.date > from365);
     const term = g12.length ? mean(g12.map((t) => diffDays(t.due, t.date))) : 30;
@@ -738,17 +756,17 @@ export function finansMotoru(baslangic?: string) {
     const delays = paidS.map((t) => diffDays(t.paidDate!, t.due));
     // Haftalık satış oynaklığı (son 26 hafta).
     const wk = new Array<number>(26).fill(0);
-    for (const t of state.tx) if (t.type === 'gelir') { const d = diffDays(TODAY, t.date); if (d >= 0 && d < 182) { const i = Math.floor(d / 7); wk[i] = wk[i]! + gross(t); } }
+    for (const t of state.tx) { const pay = satisPayi(t), d = pay ? diffDays(TODAY, t.date) : -1; if (d >= 0 && d < 182) { const i = Math.floor(d / 7); wk[i] = wk[i]! + pay * gross(t); } }
     const m = mean(wk), sd = Math.sqrt(mean(wk.map((x) => (x - m) ** 2)));
     // Satış geçmişi 3 aydan azsa kullanıcının girdiği "beklenen aylık satış" varsayımı kullanılır.
-    const histMonths = new Set(state.tx.filter((t) => t.type === 'gelir' && real(t) && t.date <= TODAY).map((t) => t.date.slice(0, 7))).size;
+    const histMonths = new Set(state.tx.filter((t) => satisPayi(t) === 1 && t.date <= TODAY).map((t) => t.date.slice(0, 7))).size;
     const exp = Number(state.company.expSales) || 0, lowData = histMonths < 3;
     if (lowData && exp > 0) {
-      return { wkSales: exp * 1.2 / 4.345, varRatio: salesG ? varG / salesG : 0.35, term: Number(state.company.expTerm) || 30, collectDays: Number(state.company.expTerm) || 30,
+      return { wkSales: exp * 1.2 / 4.345, varRatio: salesG > 0 ? varG / salesG : 0.35, term: Number(state.company.expTerm) || 30, collectDays: Number(state.company.expTerm) || 30,
         payDays: paidP.length ? payDays : 30, delays, cv: 0.35, grossFactor: 1.2, lowData, assumed: true, histMonths };
     }
-    return { wkSales, varRatio: salesG ? varG / salesG : 0.35, term, collectDays, payDays, delays, cv: m ? sd / m : 0.5,
-      grossFactor: g12.length ? salesG / sum(g12, (t) => t.amount) : 1.2, lowData, assumed: false, histMonths };
+    return { wkSales, varRatio: salesG > 0 ? varG / salesG : 0.35, term, collectDays, payDays, delays, cv: m > 0 ? sd / m : 0.5,
+      grossFactor: salesG > 0 && salesNet > 0 ? salesG / salesNet : 1.2, lowData, assumed: false, histMonths };
   }
   function taxCalendar(daysAhead = 75): { date: string; name: string; per: string; amount?: number | undefined }[] {
     const ev: { date: string; name: string; per: string; amount?: number | undefined }[] = [];
@@ -775,9 +793,10 @@ export function finansMotoru(baslangic?: string) {
       avgDelay: null, lateShare: null, term: null, share: 0, score: 0, grade: '', delays: [],
     };
     for (const t of state.tx) {
-      if (t.type !== 'gelir') continue;
+      const pay = satisPayi(t);
+      if (pay && t.date > from && t.date <= TODAY) get(t.party).sales12 += pay * t.amount;
+      if (!musteriKaydi(t)) continue;
       const c = get(t.party);
-      if (real(t) && t.date > from && t.date <= TODAY) c.sales12 += t.amount;
       if (t.status === 'odendi' && t.paidDate && t.date > addDays(TODAY, -540)) c.paid.push({ delay: diffDays(t.paidDate, t.due), term: diffDays(t.due, t.date), when: t.paidDate });
       if (t.status === 'acik') { const g = gross(t), late = diffDays(TODAY, t.due); c.open.push(t); c.openBal += g; if (late > 0) { c.overdueBal += g; c.maxOverdue = Math.max(c.maxOverdue, late); } }
     }
@@ -786,7 +805,8 @@ export function finansMotoru(baslangic?: string) {
       if (q.status === 'karsiliksiz') { c.bounced++; c.bouncedAmt += q.amount; }
       if (['portfoy', 'tahsilde'].includes(q.status)) c.chequeBal += q.amount;
     }
-    const totalSales = sum(Object.values(map), (c) => c.sales12);
+    // İadesi satışını aşan müşterinin payı sıfırdır.
+    const totalSales = sum(Object.values(map), (c) => Math.max(0, c.sales12));
     const allDelays = Object.values(map).flatMap((c) => c.paid.map((p) => p.delay));
     for (const c of Object.values(map)) {
       // Yakın tarihli ödemelere daha fazla ağırlık (yarı ömür 180 gün).
@@ -795,7 +815,7 @@ export function finansMotoru(baslangic?: string) {
       c.avgDelay = wsum ? wdel / wsum : null;
       c.lateShare = wsum ? lateW / wsum : null;
       c.term = c.paid.length ? mean(c.paid.map((p) => p.term)) : null;
-      c.share = totalSales ? c.sales12 / totalSales : 0;
+      c.share = totalSales ? Math.max(0, c.sales12) / totalSales : 0;
       let s = c.paid.length ? 100 : 75;
       if (c.avgDelay !== null) s -= Math.min(40, c.avgDelay * 0.6);
       if (c.lateShare !== null) s -= 25 * c.lateShare;
@@ -818,7 +838,7 @@ export function finansMotoru(baslangic?: string) {
     let obs = 0;
     const lastMe = monthEnd(ymAdd(TODAY.slice(0, 7), -1));
     for (const t of state.tx) {
-      if (t.type !== 'gelir' || t.status === 'cek' || t.date < addDays(TODAY, -730)) continue;
+      if (!musteriKaydi(t) || t.status === 'cek' || t.date < addDays(TODAY, -730)) continue;
       let ym = t.date.slice(0, 7);
       for (let guard = 0; guard < 30; guard++) {
         const me = monthEnd(ym), nx = monthEnd(ymAdd(ym, 1));
@@ -844,7 +864,7 @@ export function finansMotoru(baslangic?: string) {
     const tAbs = N.map((r) => sum(r));
     const bal = new Array<number>(5).fill(0);
     let written = 0;
-    for (const t of openItems('gelir')) { const s = bucket(diffDays(TODAY, t.due)); if (s === 6) written += gross(t); else bal[s] = bal[s]! + gross(t); }
+    for (const t of openItems('gelir').filter(musteriKaydi)) { const s = bucket(diffDays(TODAY, t.due)); if (s === 6) written += gross(t); else bal[s] = bal[s]! + gross(t); }
     const loss = sum(bal.map((b, i) => b * B[i]![1])) + written;
     return { P, C, B, N, tAbs, bal, written, loss, collect: sum(bal.map((b, i) => b * B[i]![0])), obs, wo, totalOpen: sum(bal) + written };
   }
@@ -949,7 +969,7 @@ export function finansMotoru(baslangic?: string) {
   // 7) Oranlar (sektör eşikleriyle).
   function ratios() {
     const b = state.balance, m = monthly(12), w = workingDays(), T = SECTORS[state.settings.sector]!.t;
-    const gelir = sum(m, (r) => r.gelir), gider = sum(m, (r) => r.gider), cogs = sum(m, (r) => r.cogs), faiz = sum(m, (r) => r.faiz), net = gelir - gider, cash = cashToday();
+    const gelir = sum(m, (r) => r.gelir), satis = sum(m, (r) => r.satis), gider = sum(m, (r) => r.gider), cogs = sum(m, (r) => r.cogs), faiz = sum(m, (r) => r.faiz), net = gelir - gider, cash = cashToday();
     const n = (x: unknown): number => Number(x) || 0, div = (a: number, c: number): number | null => (c ? a / c : null);
     const satir = (x: Omit<OranSatiri, 'sc' | 's'>): OranSatiri => ({ ...x, sc: null, s: 'neutral' });
     const list: OranSatiri[] = [
@@ -960,12 +980,12 @@ export function finansMotoru(baslangic?: string) {
       satir({ id: 'marj', k: 'Net kâr marjı (12 ay)', v: div(net, gelir), f: (v) => pct(v), t: T.marj, what: "Her 100 ₺'lik satıştan, tüm giderler sonrası kalan kâr (vergi öncesi).", todo: 'Fiyatlamayı ve en büyük gider kalemlerini Bütçe ekranında gözden geçirin.' }),
       satir({ id: 'brut', k: 'Brüt marj (yaklaşık)', v: div(gelir - cogs, gelir), f: (v) => pct(v), t: T.brut, what: 'Satıştan mal ve hammadde alımları düşüldükten sonra kalan pay; alımlar maliyet kabul edilerek yaklaşık hesaplanır.', todo: 'Tedarikçi fiyatlarını, fire oranlarını ve satış fiyatı güncellemelerini kontrol edin.' }),
       satir({ id: 'dso', k: 'Ortalama tahsil süresi', v: w.dso || null, f: (v) => nf(v) + ' gün', t: T.dso, what: 'Bir satışın paraya dönmesi ortalama kaç gün sürüyor (çekler dahil).', todo: 'Geç ödeyen müşterilere vade kısaltın, teminat isteyin veya erken ödeme iskontosu verin.' }),
-      satir({ id: 'ccc', k: 'Nakit dönüşüm süresi', v: w.dio || w.dso ? w.ccc : null, f: (v) => nf(v) + ' gün', t: T.ccc, what: 'Tedarikçiye ödeme yapıldıktan sonra paranın satış yoluyla kasaya dönmesine kadar geçen süre.', todo: 'Stok süresini kısaltmak, tahsilatı hızlandırmak ve tedarikçi vadelerini uzatmak süreyi kısaltır.' }),
+      satir({ id: 'ccc', k: 'Nakit dönüşüm süresi', v: w.ccc, f: (v) => nf(v) + ' gün', t: T.ccc, what: 'Tedarikçiye ödeme yapıldıktan sonra paranın satış yoluyla kasaya dönmesine kadar geçen süre.', todo: 'Stok süresini kısaltmak, tahsilatı hızlandırmak ve tedarikçi vadelerini uzatmak süreyi kısaltır.' }),
       satir({ id: 'faiz', k: 'Faiz karşılama', v: faiz ? (net + faiz) / faiz : null, f: (v) => nf(v, 1) + ' kat', t: T.faiz, what: 'Faiz öncesi kârın faiz giderini kaç kez karşıladığı.', todo: 'Yüksek maliyetli kredileri kapatmayı veya yeniden yapılandırmayı değerlendirin.' }),
     ];
     for (const x of list) { x.sc = scoreOf(x.v, x.t); x.s = gradeOfScore(x.sc); }
     const by = Object.fromEntries(list.map((x) => [x.id, x])) as Record<EsikAdi, OranSatiri>;
-    return { list, by, gelir, gider, net, cogs, faiz, w, cash };
+    return { list, by, gelir, satis, gider, net, cogs, faiz, w, cash };
   }
 
   // Operasyonel uyarılar (bu hafta yapılacaklar).
@@ -990,7 +1010,7 @@ export function finansMotoru(baslangic?: string) {
     if (!h) return null;
     const bt = backtestSales();
     if (!bt || bt.best === 'holt' || bt.n < 4) return Object.assign(h, { method: 'holt' as const, bt });
-    const v = bt.best === 'ort3' ? mean(ys.slice(-3)) : ys[ys.length - 1]!, e = bt.mape[bt.best]! * v;
+    const v = Math.max(0, bt.best === 'ort3' ? mean(ys.slice(-3)) : ys[ys.length - 1]!), e = bt.mape[bt.best]! * v;
     return Object.assign({}, h, {
       method: bt.best, bt, trendReliable: bt.mape.holt !== null && bt.mape.holt <= bt.mape[bt.best]! * 1.15,
       fc: [1, 2, 3].map((k) => ({ h: k, v, lo: Math.max(0, v - 1.2816 * e * Math.sqrt(k)), hi: v + 1.2816 * e * Math.sqrt(k) })),
@@ -1001,7 +1021,7 @@ export function finansMotoru(baslangic?: string) {
     if (!force && _cache.key === key) return _cache.val!;
     const t0 = Date.now();
     const R = ratios(), cs = customerStats();
-    const series = completeMonths(12).map((m) => m.gelir);
+    const series = completeMonths(12).map((m) => m.satis);
     const ys = series.slice(series.findIndex((v) => v > 0) >= 0 ? series.findIndex((v) => v > 0) : 0);
     const hf = selectSalesModel(holt(ys), ys);
     const mk = markovAR();
@@ -1041,7 +1061,7 @@ export function finansMotoru(baslangic?: string) {
     const add = (id: string, sev: number, area: string, title: string, why: string, impact: number | null, actions: string[], link: string, model: string | null): void => {
       F.push({ id, sev, area, title, why, impact, actions, link, model });
     };
-    const sales12g = R.gelir * (prof.grossFactor || 1.2);
+    const sales12g = Math.max(0, R.satis) * (prof.grossFactor || 1.2);
     if (!state.tx.length) return F;
 
     // Nakit
@@ -1117,7 +1137,7 @@ export function finansMotoru(baslangic?: string) {
     // Kârlılık ve satış
     if (hf) {
       const next = hf.fc[0]!;
-      if (hf.trendPct < -0.015 && (hf.method === 'holt' || hf.trendReliable)) {
+      if (hf.trendPct !== null && hf.trendPct < -0.015 && (hf.method === 'holt' || hf.trendReliable)) {
         add('sales-trend', 2, 'Satış', `Satış trendi aylık ${pct(hf.trendPct, 1)} düşüşte`,
           `Holt modeli son 12 ayın seviyesini ${fmt(hf.L)}, aylık eğilimi ${fmt(hf.T)} olarak tahmin ediyor. Gelecek ay beklenen satış ${fmt(next.v)} (%80 aralık ${fmtK(next.lo)}–${fmtK(next.hi)}).`, -hf.T * 3,
           ['Düşüşün kaynağını müşteri bazında inceleyin (Analiz modelleri > müşteri tablosu).', 'Kaybedilen veya azalan müşterilerle görüşme planlayın.', 'Bütçeyi düşük senaryoya göre güncelleyin.'], 'modeller', 'holt');
@@ -1228,14 +1248,14 @@ export function finansMotoru(baslangic?: string) {
   function salesCandidates(y: readonly number[]): Record<'holt' | 'ort3' | 'naif', number | null> {
     return {
       holt: y.length >= 4 ? holt(y)?.fc[0]?.v ?? null : null,
-      ort3: y.length >= 3 ? mean(y.slice(-3)) : null,
-      naif: y.length ? y[y.length - 1]! : null,
+      ort3: y.length >= 3 ? Math.max(0, mean(y.slice(-3))) : null,
+      naif: y.length ? Math.max(0, y[y.length - 1]!) : null,
     };
   }
   function backtestSales(): SatisKarnesi | null {
-    const m = completeMonths(24), first = m.findIndex((r) => r.gelir > 0);
+    const m = completeMonths(24), first = m.findIndex((r) => r.satis > 0);
     if (first < 0) return null;
-    const y = m.slice(first).map((r) => r.gelir), err: Record<'holt' | 'ort3' | 'naif', number[]> = { holt: [], ort3: [], naif: [] }, rows: SatisKarnesi['rows'] = [];
+    const y = m.slice(first).map((r) => r.satis), err: Record<'holt' | 'ort3' | 'naif', number[]> = { holt: [], ort3: [], naif: [] }, rows: SatisKarnesi['rows'] = [];
     for (let k = Math.max(4, 3); k < y.length; k++) {
       const c = salesCandidates(y.slice(0, k));
       for (const key of Object.keys(err) as ('holt' | 'ort3' | 'naif')[]) { const ck = c[key]; if (ck !== null && y[k]! > 0) err[key].push(Math.abs(ck - y[k]!) / y[k]!); }
@@ -1255,7 +1275,7 @@ export function finansMotoru(baslangic?: string) {
         if (!state.tx.length) return null;
         const s0 = state.settings.sims;
         state.settings.sims = 400;
-        const cs = customerStats(), series = completeMonths(12).map((r) => r.gelir), i0 = series.findIndex((v) => v > 0);
+        const cs = customerStats(), series = completeMonths(12).map((r) => r.satis), i0 = series.findIndex((v) => v > 0);
         const hf = holt(series.slice(i0 >= 0 ? i0 : 0)), mk = markovAR(), mc = monteCarlo(mk, cs, hf), plan = forecast(emptyState().scen);
         state.settings.sims = s0;
         return { mc, plan: plan.weeks.map((w) => w.close), start: cashToday() };
@@ -1277,7 +1297,7 @@ export function finansMotoru(baslangic?: string) {
   function backtestAR() {
     const T = addDays(TODAY, -180);
     if (T <= addDays(state.company.openingDate, 120)) return null;
-    const pred = asOf(T, () => { const mk = markovAR(); if (!mk) return null; return { ids: openItems('gelir').map((t) => t.id), loss: mk.loss, open: mk.totalOpen }; });
+    const pred = asOf(T, () => { const mk = markovAR(); if (!mk) return null; return { ids: openItems('gelir').filter(musteriKaydi).map((t) => t.id), loss: mk.loss, open: mk.totalOpen }; });
     if (!pred || !pred.open) return null;
     let paid = 0, open = 0;
     const byId = Object.fromEntries(state.tx.map((t) => [t.id, t]));
@@ -1291,7 +1311,7 @@ export function finansMotoru(baslangic?: string) {
     if (T <= addDays(state.company.openingDate, 120)) return null;
     const scores: Record<string, number> = asOf(T, () => Object.fromEntries(customerStats().list.filter((c) => c.paid.length >= 2).map((c) => [String(c.party), c.score])));
     const after: Record<string, number[]> = {};
-    for (const t of state.tx) if (t.type === 'gelir' && t.status === 'odendi' && t.paidDate != null && t.paidDate > T) (after[t.party] = after[t.party] ?? []).push(Math.max(0, diffDays(t.paidDate, t.due)));
+    for (const t of state.tx) if (musteriKaydi(t) && t.status === 'odendi' && t.paidDate != null && t.paidDate > T) (after[t.party] = after[t.party] ?? []).push(Math.max(0, diffDays(t.paidDate, t.due)));
     const parties = Object.keys(scores).filter((p) => (after[p] ?? []).length >= 2);
     if (parties.length < 3) return null;
     const rho = spearman(parties.map((p) => scores[p]!), parties.map((p) => -mean(after[p]!)));
