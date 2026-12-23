@@ -66,7 +66,7 @@ function ListePenceresi({ acik, kapat, kayit, departmanlar, kaydedildi, yenile }
 
 function YapistirPenceresi({ acik, kapat, ekle }: { acik: boolean; kapat: () => void; ekle: (l: SoruFormu[]) => void }) {
   const [metin, metinYaz] = useState('');
-  const { sorular, atlanan } = yapistirilaniOku(metin);
+  const { sorular, atlanan, baslik } = yapistirilaniOku(metin);
   const bitir = () => { metinYaz(''); kapat(); };
   return (
     <Pencere
@@ -82,6 +82,7 @@ function YapistirPenceresi({ acik, kapat, ekle }: { acik: boolean; kapat: () => 
         etiket="Sorular" rows={8} value={metin} onChange={(e) => { metinYaz(e.target.value); }}
         ipucu={`Her satır bir soru. Sütun sırası: soru, ${BELGELER.map((b) => b.ad).join(', ')} maddesi. Madde sütunları boş kalabilir.`}
       />
+      {baslik && <Bant ton="bilgi" rol="status">Başlık satırı eklenmeyecek.</Bant>}
       {atlanan > 0 && <Bant ton="uyari" rol="status">{`İlk sütunu boş ${String(atlanan)} satır eklenmeyecek.`}</Bant>}
     </Pencere>
   );
@@ -114,6 +115,7 @@ function TaslakPenceresi({ acik, kapat, liste, kaydedildi, yenile }: {
   const yaz = (l: SoruFormu[]) => { form.degistir({ sorular: l }); };
   const degistir = (i: number, yama: Partial<SoruFormu>) => { yaz(sorular.map((s, k) => (k === i ? { ...s, ...yama } : s))); };
   const no = (i: number) => String(i + 1);
+  const maddeler = (s: SoruFormu) => maddeMetni(govdeyeCevir([s])[0]?.maddeler ?? []);
 
   return (
     <FormPenceresi
@@ -129,7 +131,10 @@ function TaslakPenceresi({ acik, kapat, liste, kaydedildi, yenile }: {
         etiket="Soru" sutunlar={[{ anahtar: 'metin', baslik: 'Soru', genislik: 'genis' }]} satirlar={sorular} satirAnahtari={(s) => s.anahtar}
         bosMesaj="Taslakta soru yok. Soru ekleyin ya da Excel'den yapıştırın."
         hucre={(s, i) => (
-          <CokSatir etiket={`Soru ${no(i)} metni`} rows={2} value={s.metin} hata={form.hata(`sorular.${String(i)}.metin`)} onChange={(e) => { degistir(i, { metin: e.target.value }); }} />
+          <div className="tc-dhs-hucre">
+            <CokSatir etiket={`Soru ${no(i)} metni`} rows={2} value={s.metin} hata={form.hata(`sorular.${String(i)}.metin`)} onChange={(e) => { degistir(i, { metin: e.target.value }); }} />
+            {maddeler(s) !== '' && <small>{maddeler(s)}</small>}
+          </div>
         )}
         ayrinti={(s, i) => (
           <div className="tc-dhs-ayrinti">
@@ -139,11 +144,11 @@ function TaslakPenceresi({ acik, kapat, liste, kaydedildi, yenile }: {
                 onChange={(e) => { degistir(i, { maddeler: { ...s.maddeler, [b.anahtar]: e.target.value } }); }}
               />
             ))}
-            <Dugme simge="up" disabled={i === 0} aria-label={`Soru ${no(i)} yukarı taşı`} onClick={() => { yaz(tasi(sorular, i, -1)); }}>Yukarı taşı</Dugme>
-            <Dugme simge="down" disabled={i === sorular.length - 1} aria-label={`Soru ${no(i)} aşağı taşı`} onClick={() => { yaz(tasi(sorular, i, 1)); }}>Aşağı taşı</Dugme>
+            <Dugme disabled={i === 0} aria-label={`Soru ${no(i)} yukarı taşı`} onClick={() => { yaz(tasi(sorular, i, -1)); }}>Yukarı taşı</Dugme>
+            <Dugme disabled={i === sorular.length - 1} aria-label={`Soru ${no(i)} aşağı taşı`} onClick={() => { yaz(tasi(sorular, i, 1)); }}>Aşağı taşı</Dugme>
           </div>
         )}
-        ayrintiOzeti={(s) => maddeMetni(govdeyeCevir([s])[0]?.maddeler ?? []) || 'maddeler ve sıra'}
+        ayrintiOzeti={(s) => maddeler(s) || 'maddeler ve sıra'}
         ayrintiAcik={(_, i) => BELGELER.some((b) => form.hata(`sorular.${String(i)}.${b.anahtar}`) !== undefined)}
         sil={(i) => { yaz(sorular.filter((_, k) => k !== i)); }}
         ekle={{ metin: 'Soru ekle', yap: () => { yaz([...sorular, bosSoru()]); } }}
