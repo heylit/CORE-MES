@@ -2735,13 +2735,15 @@ export async function adetOnayinaAl(db: Db, k: IsEmriDurumuKaydi, zaman: Date, g
   const toplam = onceki.find((x) => x.tur === 'saglam')?.toplam ?? 0;
   const farklar = adetOnayFarklari({ saglam: k.saglam, red: null }, onceki);
   const oncekiOkuma = k.saglam === null ? null : await s.adetOkumasiYaz(db, k.smartesId, zaman);
+  // SmartES'in adedi çoğu zaman üretimden sonra girilir: fark sıfırken geçen okuma, kapalı arada terminalden girileni sorulmuş saymaz.
+  const sonFark = farklar.length === 0 ? null : (await s.sonSaglamFarkAni(db, k.smartesId)) ?? k.baslangic;
   const dogrudan = kip === 'dogrudan';
   const kullanici = farklar.length === 0 ? undefined : kullaniciCoz(k.kullanici, await s.listeSatirlari(db, 'kullanici'));
   for (const f of farklar) {
     const eksi = dogrudan && eksiFarkBekler(k.saglam, f.adet, toplam);
     const pencereBas = oncekiOkuma ?? k.baslangic;
     const isEmriId = await s.tekGidenIsEmri(db, k.isEmriNo, k.operasyonKodu);
-    const terminalIsEmriId = eksi ? null : await kapaliAradaSayilan(db, { isEmriId, bas: pencereBas, girisBas: pencereBas, tur: 'saglam' }) ?? await cakisanTerminalIsi(db, {
+    const terminalIsEmriId = eksi ? null : await kapaliAradaSayilan(db, { isEmriId, bas: sonFark, girisBas: sonFark, tur: 'saglam' }) ?? await cakisanTerminalIsi(db, {
       isEmriId, makineKodu: k.makineKodu, bas: pencereBas, bit: dogrudanKayitAni(zaman, k.bitis), adet: f.adet,
       kaynak: { smartesId: k.smartesId, redId: null },
     });

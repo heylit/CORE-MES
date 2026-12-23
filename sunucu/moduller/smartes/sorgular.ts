@@ -1137,6 +1137,10 @@ export async function adetOkumasiYaz(db: Db, smartesId: number, zaman: Date): Pr
   return r?.onceki ?? null;
 }
 
+export async function sonSaglamFarkAni(db: Db, smartesId: number): Promise<Date | null> {
+  return (await db.tek<{ an: Date | null }>("SELECT max(olusma) AS an FROM smartes_adet_onayi WHERE smartes_id = $1 AND tur = 'saglam'", [smartesId]))?.an ?? null;
+}
+
 // Aynı SmartES kaydının terminal işiyle çakışıp kararı bekleyen ya da yazılmamış son adedi: sonradan azalan adet onun düzeltmesi olabilir.
 export async function terminaleBirakilan(db: Db, k: { smartesId: number | null; redId: number | null }, oncekiKimlik: number | null = null): Promise<number | null> {
   const r = await db.tek<{ id: number }>(

@@ -968,6 +968,23 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
       assert.equal(await toplam(k), 17);
     });
 
+    test('kapalıyken terminalden adet girildiyse, açılıştan sonraki ilk okumalarda fark sıfır olsa da geç gelen SmartES adedi karara düşer', async () => {
+      const k = await kur();
+      const a = simdi;
+      await oku([satir(k, 9735, 10, bas(a))]);
+      await kapat();
+      simdi += DK;
+      await elle(k, 5);
+      await ac();
+      await oku([satir(k, 9735, 10, bas(a))]);
+      await oku([satir(k, 9735, 10, bas(a))]);
+      await oku([satir(k, 9735, 15, bas(a))]);
+      const son = (await kuyruk(9735)).at(-1)!;
+      assert.deepEqual([await toplam(k), son.adet, son.durum, son.bekleme], [15, 5, 'bekliyor', 'terminal-isi']);
+      await oku([satir(k, 9735, 18, bas(a))]);
+      assert.equal(await toplam(k), 18);
+    });
+
     test('kapatmadan önce kuyruğa girmiş fark yeniden açılınca elle onaylanabilir', async () => {
       const k = await kur();
       const a = simdi;
