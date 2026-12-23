@@ -6,7 +6,7 @@ import type { CalismaCanliyaAlGovdesi, CalismaGeriAlCevabi, CalismaGonderCevabi,
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { emirDilimi, isEmriPlanBilgileri } from '../uretim-emirleri/disari.ts';
 import { calismaTaslagiYaz, canliSira, tabanPlani, taslakYerlesimleriOku } from './disari.ts';
-import { calismaDurdurulanlari, calismaEkMesaisi, calismaElleSirasi, kaymaNedeni, planAni, type KaymaAdimi, type YerindeIs, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, YAKINSAMADI_UYARISI, kimlikEmireCevir, motorAnahtarlari, taslaktanCalismaya as kuralTaslaktanCalismaya, type TaslakYeri } from './planlama-kurallar.ts';
+import { hedefsizCalismaIsi, yazilmayanUyarilari, calismaDurdurulanlari, calismaEkMesaisi, calismaElleSirasi, kaymaNedeni, planAni, type KaymaAdimi, type YerindeIs, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, YAKINSAMADI_UYARISI, kimlikEmireCevir, motorAnahtarlari, taslaktanCalismaya as kuralTaslaktanCalismaya, type TaslakYeri } from './planlama-kurallar.ts';
 import { saklanmayanKayitDegeri } from './motor-ayari-kurallar.ts';
 import { calismaPlani, type CalismaPlani } from './plan-girdisi.ts';
 import { kilitKaldirmaDenetimi, PLANLAMA_ANAHTARI, planlamaGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
@@ -57,9 +57,10 @@ export async function canliFarki(db: Db, kullanici: Kullanici, simdi: number = D
     if (a === undefined) continue;
     canli.set(a, [...(canli.get(a) ?? []), ...parcalari(y).map((p) => ({ kaynak: p.kaynak, baslangic: p.baslangic.toISOString() }))]);
   }
-  const { yazilacak, yazilamaz, dokunulmaz } = calismaIsleri(plan.ops, plan.kimlik, new Set(anahtarlar.values()), elleBol, adimAdetleri(acik));
+  const adetler = adimAdetleri(acik);
+  const { yazilacak, yazilamaz, dokunulmaz } = calismaIsleri(plan.ops, plan.kimlik, new Set(anahtarlar.values()), elleBol, adetler);
   const ters = tersKimlik(plan);
-  const f = calismaFarki(yazilacak, dokunulmaz, canli, (a) => ters.get(a) ?? null);
+  const f = calismaFarki(yazilacak.filter((i) => !hedefsizCalismaIsi(i, adetler)), dokunulmaz, canli, (a) => ters.get(a) ?? null);
   return {
     planSurumu, ayni: f.isler.length === 0, guncel: plan.guncel, tasinan: f.tezgah + f.sira, tezgah: f.tezgah, sira: f.sira, yeni: f.yeni, eksik: f.eksik,
     isler: f.isler, yazilamaz,
@@ -119,6 +120,7 @@ export async function calismaTaslagi(db: Db, kullanici: Kullanici, g: CalismaTas
   const y = await calismaTaslagiYaz(db, kullanici, {
     ad: g.ad, kuyruklar, ...(g.planSurumu === undefined ? {} : { planSurumu: g.planSurumu }), ekMesai: ek.satirlar, sabitler,
   });
+  uyarilar.push(...yazilmayanUyarilari(y.yerlesmeyen ?? []));
   if (y.yakinsamadi) uyarilar.push(YAKINSAMADI_UYARISI);
   return {
     taslak: y.taslak, yazilan: y.yazilan, atlanan: y.atlanan, yazilamaz, ekMesai: { yazilan: y.ekMesai.yazilan, atlanan: y.ekMesai.atlanan + ek.yazilamaz },

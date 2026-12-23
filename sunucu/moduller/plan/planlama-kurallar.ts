@@ -235,6 +235,18 @@ export function calismaIsleri(
   return { yazilacak, yazilamaz: [...yazilamaz], dokunulmaz, uyarilar };
 }
 
+// 4730: hedefi 0 ve çalışmadaki süresi 0 olan iş plana yazılmaz (hedefsizMi); canlıda yeri olmaması fark değildir.
+export const hedefsizCalismaIsi = (i: Pick<CalismaIsi, 'anahtar' | 'S' | 'C'>, adimAdetleri: ReadonlyMap<string, number>): boolean =>
+  adimAdetleri.get(i.anahtar) === 0 && !(i.C > i.S);
+
+// 4730: çalışmada yeri olup yazımda yerleşmeyen işler (hedefi 0 olan adım, onu bekleyen bağlı parti) nedeniyle söylenir; ileti uzamasın diye
+// ilk YAZILMAYAN_ILETIDE iş adıyla, kalanı sayısıyla.
+export const YAZILMAYAN_ILETIDE = 10;
+export function yazilmayanUyarilari(l: readonly { emirNo: string; opNo: number; neden: string }[]): string[] {
+  const ilk = l.slice(0, YAZILMAYAN_ILETIDE).map((x) => `${x.emirNo} OP ${String(x.opNo)} plana yazılmadı. ${x.neden}`);
+  return l.length > YAZILMAYAN_ILETIDE ? [...ilk, `${String(l.length - YAZILMAYAN_ILETIDE)} iş daha plana yazılmadı; nedenleri Veri Sağlığı sayfasının Planlanamayan emirler bölümündedir.`] : ilk;
+}
+
 export type FarkTuru = 'yeni' | 'tezgah' | 'sira' | 'eksik';
 // 499 a: çalışma planı ile canlı plan. Saat kıyaslanmaz: canlıya almada saatleri plan modülü kurar (ADR 0018, son söz sunucuda), çalışmanın
 // canlıya taşıdığı tezgâh ve tezgâhtaki sıradır. canli: anahtar -> canlıdaki parçalar (bölünmemiş işte tek), kaynağıyla.

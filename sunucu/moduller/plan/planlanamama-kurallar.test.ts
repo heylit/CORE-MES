@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { NEDEN_DUZELTME_YERI, PLANLANAMAMA_NEDENLERI } from '#paylasilan/sozlesme/planlanamama-sabitleri.ts';
-import { hedef, zamanNedeni, type ZamanAdayi } from './planlanamama-kurallar.ts';
+import { hedefsizMi, hedefYok, hedef, zamanNedeni, type ZamanAdayi } from './planlanamama-kurallar.ts';
 
 // 2780: motorun 'zaman' nedeni (aday var, ufukta yer yok) aday tezgâhların ölçüsüyle tek nedene iner. Veriler uydurmadır.
 const T1 = { tur: 'makine', id: 101, ad: 'Torna 1' } as const;
@@ -45,6 +45,13 @@ describe('zaman nedeni (saf, 2780)', () => {
     assert.deepEqual(z([aday(T1, 100)]), { kod: 'ufuk', metin: 'Torna 1 tezgâhı planlama ufkunda (120 gün) dolu.', hedef: T1 });
     assert.equal(z([aday(T1, 100), aday(T2, 100)]).metin, 'Aday tezgâhlar planlama ufkunda (120 gün) dolu (Torna 1, Torna 2).');
     assert.equal(z([]).kod, 'bilinmiyor');
+  });
+  test('4730: hedefi ve süresi 0 olan başlamamış adım hedefsizdir; neden sıfırlayan adımı söyler', () => {
+    const is = { durum: 'planli', adet: 10, adimAdedi: 0, sureDk: 0 };
+    assert.equal(hedefsizMi(is), true);
+    for (const x of [{ ...is, adimAdedi: 1 }, { ...is, sureDk: 30 }, { ...is, sureDk: null }, { ...is, durum: 'basladi' }, { durum: 'planli', adet: 10, sureDk: 0 }]) assert.equal(hedefsizMi(x), false, JSON.stringify(x));
+    assert.deepEqual(hedefYok(10), { kod: 'hedef-yok', metin: 'Önceki adım (OP 10) sağlam parça vermeden bitti, işlenecek parça yok (hedef 0); sağlam yazılınca plana girer.', hedef: null });
+    for (const x of [null, undefined]) assert.equal(hedefYok(x).metin, 'Adımın işleyeceği parça yok (hedef 0); parça gelince plana girer.');
   });
   test('PN-06: hedef yalnız pozitif tam sayı kimlikle kurulur; düzeltme tablosu her kodu kapsar', () => {
     assert.deepEqual(hedef('istasyon', '10', 'Torna'), { tur: 'istasyon', id: 10, ad: 'Torna' });

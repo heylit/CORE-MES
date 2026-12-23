@@ -33,6 +33,7 @@ export const KONTROL_ADLARI: Readonly<Record<PlanlanamamaNedeni, string>> = {
   'bagli-parti': 'Bağlı parti',
   'yetki-disi': 'Kaynak yetkinizde',
   'emir-beklemede': 'Emir bekletilmemiş',
+  'hedef-yok': 'Adımın hedef adedi',
   bilinmiyor: 'Diğer',
 };
 
@@ -58,6 +59,7 @@ export const NEDEN_ADLARI: Readonly<Record<PlanlanamamaNedeni, string>> = {
   'bagli-parti': 'Bağlı parti bekliyor',
   'yetki-disi': 'Yetki dışı kaynak',
   'emir-beklemede': 'Emir beklemede',
+  'hedef-yok': 'İşlenecek parça yok',
   bilinmiyor: 'Neden ölçülemedi',
 };
 
