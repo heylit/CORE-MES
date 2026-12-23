@@ -77,8 +77,7 @@ export const KENDI_ONAYI: Readonly<Record<string, KendiOnayi>> = {
   'formlar.kayit-onay-bekliyor': 'yasak',
   // Talep eden kendi finans talebine karar veremez.
   'finans.onay-bekliyor': 'yasak',
-  // Sayan kendi farkını onaylayamaz.
-  'stok.sayim-farki-onay-bekliyor': 'yasak',
+  'stok.sayim-farki-onay-bekliyor': 'stok.sayim-dort-goz',
 };
 
 export const kendiOnayAyari = (tur: string): AyarAnahtari | null => {

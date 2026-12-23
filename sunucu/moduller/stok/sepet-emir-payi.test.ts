@@ -560,6 +560,21 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     await terminalKipi('gec');
   });
 
+  test('4753: istasyonda sahipsiz parça dururken emrin önceki istasyondaki kendi parçası önce düşer; o bitince sahipsiz parça kullanılır', async () => {
+    const { x, y } = await ortakIstasyon({ girisSecilmemis: true });
+    await terminalKipi('durdur');
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar + 2 WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3', [hm, freze.konum, statu.get(10)]);
+    await terminalSay(y, { tur: 'saglam', adet: 2 });
+    assert.deepEqual([await yerde(freze.konum), await yerde(y.ist.konum)], [[6, 0], [4, 0]]);
+    await terminalSay(y, { tur: 'hurda', adet: 1 });
+    assert.deepEqual([await yerde(freze.konum), await yerde(y.ist.konum)], [[6, 0], [3, 0]], 'hurda da kendi parçasından düşer');
+    // Emrin parçasından 2'si önceki istasyondan başka yere kaldırılmış.
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - 2 WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3', [hm, y.ist.konum, statu.get(10)]);
+    await terminalSay(y, { tur: 'saglam', adet: 3 });
+    assert.deepEqual([await yerde(freze.konum), await yerde(y.ist.konum), await rezerv(x)], [[4, 0], [0, 0], 4]);
+    await terminalKipi('gec');
+  });
+
   test('sayım: rotada seçilen giriş yerinde duran öteki emrin parçası da düşülmez; makineden gelen sayım yine geçer', async () => {
     hm = await kart('hammadde');
     freze = await istasyon('talasli');
@@ -646,7 +661,7 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     await terminalKipi('gec');
   });
 
-  for (const [ad, govde, sonAdim20] of [['çevirme', { tur: 'saglam', adet: 5 }, undefined], ['sarf', { tur: 'saglam', adet: 5 }, true], ['hurda', { tur: 'hurda', adet: 5 }, undefined]] as const) test(`sayım (${ad}): ayrılmamış kalanı aynı anda sayan iki emirden biri düşer; üçüncü emrin parçasına dokunulmaz`, async () => {
+  for (const [ad, govde, sonAdim20] of [['çevirme', { tur: 'saglam', adet: 5 }, undefined], ['sarf', { tur: 'saglam', adet: 5 }, true], ['hurda', { tur: 'hurda', adet: 5 }, undefined]] as const) for (const kendi of [false, true]) test(`sayım (${ad}): ayrılmamış kalanı aynı anda sayan iki emirden ${kendi ? 'ikisi de önceki istasyondaki kendi parçasını düşer, kalana ve' : 'biri düşer;'} üçüncü emrin parçasına dokunulmaz`, async () => {
     const g = sonAdim20 ? { sonAdim20 } : {};
     hm = await kart('hammadde');
     freze = await istasyon('talasli');
@@ -663,10 +678,15 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     freze = { ...ortak, makine: await ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`SMK${sira}`, 'Tezgah', ortak.id]) };
     const d = await emir(5, { ist: x.ist, parti: x.parti, ...g });
     await op20Baslat(d);
+    // Kendi parçası olan onu kullanır (4753); ayrılmamış kalana ikisi de ancak parçaları rotada olmayan bir istasyondayken muhtaç olur.
+    if (!kendi) {
+      const baska = await istasyon('talasli');
+      for (const e of [c, d]) await teslimEt(e, 5, { hedef: { istasyonId: baska.id } });
+    }
     await terminalKipi('durdur');
     const sonuc = await kilitteBulustur(() => [terminalSay(c, govde), terminalSay(d, govde)]);
-    assert.deepEqual(sonuc.map((r) => r.status).sort(), ['fulfilled', 'rejected'], JSON.stringify(sonuc.map((r) => (r.status === 'rejected' ? String(r.reason) : ''))));
-    assert.deepEqual([await yerde(ortak.konum), await rezerv(x)], [[5, 0], 5]);
+    assert.deepEqual(sonuc.map((r) => r.status).sort(), ['fulfilled', kendi ? 'fulfilled' : 'rejected'], JSON.stringify(sonuc.map((r) => (r.status === 'rejected' ? String(r.reason) : ''))));
+    assert.deepEqual([await yerde(ortak.konum), await yerde(x.ist.konum), await rezerv(x)], [[kendi ? 10 : 5, 0], [0, 0], 5]);
     await terminalKipi('gec');
   });
 });

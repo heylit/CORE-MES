@@ -17,9 +17,11 @@ const KONUM: KonumAyrintiCevabi = {
 const fark = (o: Partial<SayimFarki>): SayimFarki => ({
   id: 9, konumId: 41, konumKod: 'A-01-1', depoId: 1, malzemeId: 921, malzemeAd: 'Deneme flanş', partiId: 77, partiEtiketi: 'LOT-DENEME-77', sistemMiktar: '10.000',
   sayilanMiktar: '7.000', fark: '-3', guncelMiktar: '8.000', sayanKisiId: 5, sayanAd: 'Deneme Depocu', sayimZamani: '2026-11-01T09:00:00+03:00', durum: 'bekliyor',
-  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sayim', neden: null, aciklama: null, ...o,
+  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sayim', neden: null, aciklama: null, dortGozsuz: false, acikEmirNo: null, ...o,
 });
+// Dört göz açık: 1279 a'nın eski davranışı.
 const LISTE: SayimFarklariCevabi = {
+  dortGoz: true,
   farklar: [fark({}), fark({ id: 10, sayanKisiId: 7, sayanAd: 'Deneme Müdür', malzemeAd: 'Deneme mil' }), fark({ id: 3, durum: 'reddedildi', kararAd: 'Deneme Müdür', kararZamani: '2026-10-31T10:00:00+03:00', kararNotu: 'Yeniden say', surum: 2 })],
   esikler: [{ depoId: 1, depoKod: 'ANA', depoAd: 'Ana depo', esikYuzde: '0.00', surum: 4 }],
 };
@@ -44,7 +46,7 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sayımı kaydet/ }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/sayim')).toBe(true));
     expect(istekler.find((i) => i.yol === '/stok/sayim')!.govde).toEqual({ konumId: 41, satirlar: [{ malzemeId: 921, partiId: 77, sayilanMiktar: '7' }] });
-    expect(await screen.findByText(/1 fark eşiği aştı/)).toBeTruthy();
+    expect(await screen.findByText(/1 fark eşiği aştı; onay yetkisi olan biri onaylayınca/)).toBeTruthy();
   });
 
   it('onaylayan başkasının farkını onaylar, kendi sayımını onaylayamaz; red nedensiz gitmez; eşik sürümle kaydedilir', async () => {
@@ -80,6 +82,68 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
     fireEvent.change(screen.getByLabelText('ANA sayım eşiği (%)'), { target: { value: '2,5' } });
     fireEvent.click(within(screen.getByRole('table', { name: 'Sayım eşikleri' })).getByRole('button', { name: /Kaydet/ }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/depolar/1/sayim-esigi')?.govde).toEqual({ surum: 4, esikYuzde: '2.5' }));
+  });
+
+  // 4745: dört göz kapalı.
+  const KAPALI: SayimFarklariCevabi = {
+    ...LISTE, dortGoz: false,
+    farklar: [
+      fark({ sayilanMiktar: '12.000', fark: '2' }), fark({ id: 10, sayanKisiId: 7, sayanAd: 'Deneme Müdür', malzemeAd: 'Deneme mil', acikEmirNo: 'ORN-UE-10' }),
+      fark({ id: 3, durum: 'reddedildi', kararAd: 'Deneme Müdür', surum: 2, sayanKisiId: 7, dortGozsuz: true }), fark({ id: 4, durum: 'onaylandi', kararAd: 'Deneme Müdür', surum: 2, sayanKisiId: 7, dortGozsuz: true }),
+      fark({ id: 5, durum: 'onaylandi', kararAd: 'Deneme Müdür', surum: 2 }),
+    ],
+  };
+  const satiri = (tablo: HTMLElement, metin: string) => within(tablo).getByText(metin).closest('tr')!;
+
+  it('4745 kapalıyken kendi satırı: rozet durur, Onayla penceresi yazılacak satırı ve açık emri gösterir; vazgeçilince gitmez, onaylanınca sürümle gider', async () => {
+    const istekler = sunucuKur(ONAYCI, { 'GET /stok/sayim-farklari': () => json(200, KAPALI), 'POST /stok/sayim-farklari/10/onayla': () => json(200, KAPALI) });
+    ac('/stok/sayim-onaylari');
+    const bekleyen = await screen.findByRole('table', { name: 'Onay bekleyen sayım farkları' });
+    const kendi = satiri(bekleyen, 'Deneme mil');
+    expect(within(kendi).getByText('Kendi sayımınız')).toBeTruthy();
+    expect(within(kendi).getByRole('checkbox')).toBeTruthy();
+    expect(within(kendi).getByRole('button', { name: /Reddet/ })).toBeTruthy();
+    fireEvent.click(within(kendi).getByRole('button', { name: /Onayla/ }));
+    let pencere = await screen.findByRole('dialog', { name: 'Kendi farkınızı onaylıyorsunuz' });
+    for (const m of ['Deneme mil', 'A-01-1 · LOT-DENEME-77', '3 düşecek', 'Bu lot ORN-UE-10 emrine ait ve emir açık.']) expect(within(pencere).getByText(m)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: /Vazgeç/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Kendi farkınızı onaylıyorsunuz' })).toBeNull());
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+    fireEvent.click(within(kendi).getByRole('button', { name: /Onayla/ }));
+    pencere = await screen.findByRole('dialog', { name: 'Kendi farkınızı onaylıyorsunuz' });
+    fireEvent.click(within(pencere).getByRole('button', { name: /Onayla/ }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sayim-farklari/10/onayla')?.govde).toEqual({ surum: 1 }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Kendi farkınızı onaylıyorsunuz' })).toBeNull());
+  });
+
+  it('4745 toplu onayda kendi satırı varsa tek pencere bütün satırları listeler; yalnız başkasınınkiler pencere açmaz', async () => {
+    const istekler = sunucuKur(ONAYCI, {
+      'GET /stok/sayim-farklari': () => json(200, KAPALI),
+      'POST /stok/sayim-farklari/toplu-onayla': () => json(200, { ...KAPALI, sonuclar: [{ id: 9, tamam: true, ileti: null }, { id: 10, tamam: true, ileti: null }] }),
+      'POST /stok/sayim-farklari/9/onayla': () => json(200, KAPALI),
+    });
+    ac('/stok/sayim-onaylari');
+    const bekleyen = await screen.findByRole('table', { name: 'Onay bekleyen sayım farkları' });
+    const [baskasi, kendi] = within(bekleyen).getAllByRole('checkbox');
+    fireEvent.click(baskasi!); fireEvent.click(kendi!);
+    fireEvent.click(screen.getByRole('button', { name: /Seçilenleri onayla/ }));
+    const pencere = await screen.findByRole('dialog', { name: '2 farkı onaylıyorsunuz' });
+    expect(within(pencere).getAllByRole('listitem')).toHaveLength(2);
+    for (const m of ['2 eklenecek', '3 düşecek']) expect(within(pencere).getByText(m)).toBeTruthy();
+    expect(within(pencere).getByText(/^1 farkı siz gönderdiniz/)).toBeTruthy();
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+    fireEvent.click(within(pencere).getByRole('button', { name: /Onayla/ }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sayim-farklari/toplu-onayla')?.govde).toEqual({ farklar: [{ id: 9, surum: 1 }, { id: 10, surum: 1 }] }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '2 farkı onaylıyorsunuz' })).toBeNull());
+    fireEvent.click(within(satiri(bekleyen, 'Deneme flanş')).getByRole('button', { name: /Onayla/ }));
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/sayim-farklari/9/onayla')).toBe(true));
+  });
+
+  it('4745 karara bağlananlarda tek kişinin kararı rozetle görünür; başkasının kararı olağan', async () => {
+    sunucuKur(ONAYCI, { 'GET /stok/sayim-farklari': () => json(200, KAPALI) });
+    ac('/stok/sayim-onaylari');
+    const kararli = await screen.findByRole('table', { name: 'Karara bağlanan sayım farkları' });
+    for (const m of ['Tek kişi reddetti', 'Tek kişi onayladı', 'Onaylandı']) expect(within(kararli).getAllByText(m)).toHaveLength(1);
   });
 
   it('sayan listeyi görür, düğme görmez; eşik salt okunur', async () => {

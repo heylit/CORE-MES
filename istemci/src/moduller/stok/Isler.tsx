@@ -21,6 +21,7 @@ import { SeriListeler } from './SeriListeler.tsx';
 import { KomutKarti } from './KomutKarti.tsx';
 import { paneliAc, type PanelIstegi } from './panel-olayi.ts';
 import { MalKabul } from './MalKabul.tsx';
+import { ParcaHazirlaPenceresi } from './ParcaHazirla.tsx';
 import { RafaYerlestirPenceresi } from './RafaYerlestir.tsx';
 import { UretimeVerPenceresi } from './UretimeVer.tsx';
 import type { HazirLot } from './teslim-plani.ts';
@@ -31,19 +32,19 @@ import './stok.css';
 
 // Depo işleri tek tabloda (4470): her satır bir bekleyen iştir; eylem düğmesi var olan pencereyi ya da kaydı açar.
 // Pencere verilen eylemde iş bu sayfada yan pencerede yürür (seçim adreste durur); yoksa kaydın kendi sayfası ya da Okut paneli açılır.
-export type IsPenceresi = 'mal-kabul' | 'transfer' | 'rafa' | 'uretime' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger' | 'belgeler' | 'akis';
-export const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'uretime', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger', 'belgeler', 'akis'];
+export type IsPenceresi = 'mal-kabul' | 'transfer' | 'rafa' | 'uretime' | 'parca' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger' | 'belgeler' | 'akis';
+export const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'uretime', 'parca', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger', 'belgeler', 'akis'];
 // Pencerenin adres parametreleri; pencere kapanınca hepsi silinir.
-export const PENCERE_PARAMETRELERI = ['pencere', 'liste', 'kart', 'kabulSatiri', 'sevkKalemi', 'istek', 'bakiye', 'verilecek', 'sekme', 'logoDurumu', 'malzeme'];
+export const PENCERE_PARAMETRELERI = ['pencere', 'liste', 'kart', 'kabulSatiri', 'sevkKalemi', 'fasonIsEmri', 'istek', 'bakiye', 'parcaEmri', 'verilecek', 'sekme', 'logoDurumu', 'malzeme'];
 // 4638 D3: "Malzeme hazırla" pencere açmaz, emrin ilk adımı için istek açıp hazırlar (komut).
 // Karar bekleyen lot karantinadadır (kabul ya da karantina alanında, kullanılamaz); kullanıcı dilinde "Karantina".
-const LOT_KALITESI: Record<KaliteDurumu, { ad: string; ton: RozetTonu; ipucu: string }> = {
+export const LOT_KALITESI: Record<KaliteDurumu, { ad: string; ton: RozetTonu; ipucu: string }> = {
   serbest: { ad: 'Serbest', ton: 'tamam', ipucu: 'Kullanılabilir' },
   sartli: { ad: 'Şartlı', ton: 'uyari', ipucu: 'Şartlı kabul: kullanılabilir, şartı izlenir' },
   karar_bekliyor: { ad: 'Karantina', ton: 'hata', ipucu: 'Kalite kararı bekliyor; kullanılamaz' },
   red: { ad: 'Red', ton: 'hata', ipucu: 'Reddedildi; kullanılamaz' },
 };
-export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi } | { hazirla: number } | { birak: BirakIstegi };
+export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi } | { hazirla: number; opNo?: number; malzemeId?: number } | { birak: BirakIstegi };
 interface EylemTanimi { etiket: string; simge: SimgeAdi; birincil?: boolean; hedef: (s: IsSatiri, id: number | null) => IsHedefi | null }
 // "Aç" satırın kaynağına göre: kaydın sayfası ya da bugünkü listesi (anahtar öneki sunucudaki kaynağın adıdır).
 export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {
@@ -62,12 +63,13 @@ export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {
 export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   // Sevkin gelen kalemi mal kabulde kalem numarasıyla dolar; sipariş satırı satırın siparişiyle.
   'kabul-et': { etiket: 'Kabul et', simge: 'truck', birincil: true, hedef: (s, id): IsHedefi => {
-    const ek: Record<string, string> = s.anahtar.startsWith('sevk:') ? { sevkKalemi: s.anahtar.slice(5) } : id === null ? {} : { kabulSatiri: String(id) };
+    // 4746: siparişi ve sevkiyat kalemi olmayan dönüş, satırın fason işiyle.
+    const ek: Record<string, string> = s.anahtar.startsWith('sevk:') ? { sevkKalemi: s.anahtar.slice(5) } : s.anahtar.startsWith('fasonda:') ? { fasonIsEmri: s.anahtar.slice(8) } : id === null ? {} : { kabulSatiri: String(id) };
     return { pencere: 'mal-kabul', ek };
   } },
   'sevk-et': { etiket: 'Sevk et', simge: 'route', birincil: true, hedef: (s, id) => {
-    // 4708: fason gidişinde adet yazılır; ürün ve elle iş Depo sevk listesinden çıkar.
-    const g = s.tur === 'fason' && id !== null ? isSatirindanGonderim(s, id) : null;
+    // 4708, 4746: fason gidişinde ve ürün çıkışında adet yazılır; sipariş kalemi ve elle iş Depo sevk listesinden çıkar.
+    const g = (s.tur === 'fason' || s.urunCikisi === true) && id !== null ? isSatirindanGonderim(s, id) : null;
     return g === null ? { pencere: 'sevk' } : { birak: { fason: g } };
   } },
   'transfer-et': { etiket: 'Taşı', simge: 'pallet', birincil: true, hedef: () => ({ pencere: 'transfer' }) },
@@ -77,10 +79,15 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   say: { etiket: 'Say', simge: 'check', birincil: true, hedef: () => ({ yol: '/stok/okut?kip=say' }) },
   incele: { etiket: 'Aç', simge: 'eye', hedef: inceleHedefi },
   'malzeme-hazirla': { etiket: 'Malzeme hazırla', simge: 'box', birincil: true, hedef: (_s, id) => (id === null ? null : { hazirla: id }) },
+  // 4746: depodaki parça sıradaki adımın istasyonuna; satırın anahtarı `parca:<bakiye>:<emir>`.
+  'parca-hazirla': { etiket: 'Malzeme hazırla', simge: 'box', birincil: true, hedef: (s, id) => (id === null ? null : { pencere: 'parca', ek: { bakiye: String(id), parcaEmri: s.anahtar.split(':')[2] ?? '' } }) },
   // 4682: aynı lot rafa konmadan üretime; "Rafa yerleştir"in yanında ikinci düğmedir.
   'uretime-ver': { etiket: 'Üretime ver', simge: 'box', hedef: (_s, id) => (id === null ? null : { pencere: 'uretime', ek: { bakiye: String(id) } }) },
   // 4699, 4708: önceki adımın ürettiği fasona gönderilir; adet yazılır, taşıma seçilir (Üretim emri işleriyle aynı pencere).
   'fasona-gonder': { etiket: 'Fasona gönder', simge: 'building', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { birak: { fason: g } }; } },
+  // 4746: biten ürün sevkiyat planlamayı beklemeden bırakılır; taşıma seçilir.
+  'sevkiyata-birak': { etiket: 'Sevkiyata bırak', simge: 'route', birincil: true, hedef: (s) => (s.birak == null ? null
+    : { birak: { urun: { anahtar: s.birak, baslik: `${s.no}${s.malzeme ? ` · ${s.malzeme}` : ''}${s.nereye ? ` → ${s.nereye}` : ''}` } } }) },
 };
 
 const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
@@ -98,15 +105,16 @@ const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
 // Çip sırası TUR'un sırasıdır; sözleşmedeki liste değer olarak ithal edilmez (istemciye zod girmesin).
 const IS_TURLERI = Object.keys(TUR) as IsTuru[];
 
-const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim' | 'rafa' | 'uretime'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
+const PENCERE_BASLIGI: Record<Exclude<IsPenceresi, 'teslim' | 'rafa' | 'uretime' | 'parca'>, string> = { 'mal-kabul': 'Mal kabul', transfer: 'Transfer', sevk: 'Depo sevk', 'komut-karti': 'Komut kartı',
   sayim: 'Sayım ve düzeltme', 'seri-listeler': 'Seri listeler', istekler: 'Malzeme istekleri', deger: 'Stok değeri', belgeler: 'Malzeme fişleri ve Logo', akis: 'Malzeme akışı (refakat kartları)' };
 // `ac` verilirse pencere başka pencereye geçebilir (4682: rafa ya da üretime; üretime verilen lot teslim penceresinde seçili gelir).
-export function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, verilecek = null, kapat, ac }: {
-  pencere: IsPenceresi; kabulSatiri: number | null; istek: number | null; bakiye: number | null; verilecek?: string | null; kapat: () => void; ac?: (h: IsHedefi) => void;
+export function IsPenceresiAc({ pencere, kabulSatiri, istek, bakiye, parcaEmri, verilecek = null, kapat, ac }: {
+  pencere: IsPenceresi; kabulSatiri: number | null; istek: number | null; bakiye: number | null; parcaEmri: number | null; verilecek?: string | null; kapat: () => void; ac?: (h: IsHedefi) => void;
 }) {
   const uretimeVerir = useIslem('stok.istek');
   if (pencere === 'teslim') return istek === null ? null : <IstekTeslimPenceresi id={istek} kapat={kapat} {...(bakiye === null ? {} : { lot: { bakiyeId: bakiye, enFazla: verilecek } })} />;
   if (pencere === 'rafa') return bakiye === null ? null : <RafaYerlestirPenceresi bakiyeId={bakiye} kapat={kapat} uretimeVer={ac && uretimeVerir ? () => ac({ pencere: 'uretime', ek: { bakiye: String(bakiye) } }) : undefined} />;
+  if (pencere === 'parca') return bakiye === null || parcaEmri === null ? null : <ParcaHazirlaPenceresi bakiyeId={bakiye} emirId={parcaEmri} kapat={kapat} />;
   if (pencere === 'uretime') return bakiye === null || !ac ? null : <UretimeVerPenceresi bakiyeId={bakiye} kapat={kapat} teslimAc={(id, m) => ac({ pencere: 'teslim', ek: { istek: String(id), bakiye: String(bakiye), verilecek: m } })} />;
   return (
     <Pencere acik kapat={kapat} baslik={PENCERE_BASLIGI[pencere]} tur="yan" genis>
@@ -213,7 +221,7 @@ export function Isler() {
       </>}
       {hazirla.onayPenceresi}
       {sevkiyataBirak.pencere}
-      {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} verilecek={p.get('verilecek')} kapat={pencereyiKapat} ac={hedefeGit} />}
+      {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} parcaEmri={sayi('parcaEmri')} verilecek={p.get('verilecek')} kapat={pencereyiKapat} ac={hedefeGit} />}
     </section>
   );
 }
@@ -248,7 +256,7 @@ function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hat
 // 4699: fasona gidecek satırda önce firma (ve siparişi yoksa o): Nereye sütunu 1280'in ilk ekranına sığmaz.
 const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } | null => {
   const alt = malzemeKimligi(s);
-  if (s.tur !== 'fason' || s.nereden !== 'Depo') return alt;
+  if (!/^(fasona|fason|sevk):/.test(s.anahtar) || s.tur !== 'fason') return alt;
   const firma = `${s.nereye ?? 'Firma seçilmedi'}${s.aciklama === FASON_SIPARISI_YOK ? ' · sipariş yok' : ''}`;
   return { metin: [firma, alt?.metin].filter(Boolean).join(' · '), ipucu: [`Fason firması: ${firma}`, alt?.ipucu].filter(Boolean).join(' · ') };
 };

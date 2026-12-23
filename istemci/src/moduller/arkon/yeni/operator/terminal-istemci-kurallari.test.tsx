@@ -230,6 +230,49 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
   }, 40000);
 });
 
+describe('4755 işlenecek parçası kalmayan iş', () => {
+  const PARCA_YOK = /^Parça kalmadı, işi bitir/;
+  it.each([['durdur', false], ['sor', true]] as const)('hedef 0, kip %s: İyi +1 yerine işi bitirme gelir, vardiya hedefi yazmaz', async (kip, fazla) => {
+    const { istekler } = kur({ [HEDEF]: kip }, 0);
+    await baslat(istekler);
+    expect(await screen.findByRole('button', { name: PARCA_YOK }, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'İyi +1' })).toBeNull();
+    expect(screen.queryByText(/^Vardiya hedefi/)).toBeNull();
+    expect(screen.getByText('Önceki adımdan sağlam parça gelmedi')).toBeTruthy();
+    expect(screen.queryByText(/0 kaldı/)).toBeNull();
+    const f = screen.queryByRole('button', { name: 'Fazla +1' });
+    expect(f !== null).toBe(fazla);
+    if (f === null) return;
+    fireEvent.click(f);
+    expect(await screen.findByRole('dialog', { name: 'Hedef adede ulaşıldı' }, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+
+  it('Durdur: toplu girişte ve sayı düzeltmede sağlam yazılamaz', async () => {
+    const { istekler } = kur({ [HEDEF]: 'durdur' }, 0, [], true);
+    await baslat(istekler);
+    const g = await topluGrup();
+    fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: '1' } });
+    expect((g.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(g.getByText(/Sağlam en çok 0/)).toBeTruthy();
+    const d = await duzeltmeAc();
+    tuslaYaz(d, '1');
+    expect(d.getByRole('status').textContent).not.toContain('1');
+  }, 40000);
+
+  it('Direkt geç: toplu giriş ve sayı düzeltme hedefi aştığını söyler', async () => {
+    const { istekler } = kur({ [HEDEF]: 'gec' }, 0, [], true);
+    await baslat(istekler);
+    const g = await topluGrup();
+    fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: '1' } });
+    fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
+    expect(g.getByRole('alert').textContent).toContain('Hedef 0, bu girişle 1 adet fazla olur.');
+    const d = await duzeltmeAc();
+    tuslaYaz(d, '1');
+    fireEvent.click(d.getByRole('button', { name: 'Onayla' }));
+    expect(d.getByText(/Hedef 0, bu girişle 1 adet fazla olur/)).toBeTruthy();
+  }, 40000);
+});
+
 describe('4213-3 B2 hedefi aşan sağlam sayım', () => {
   // 4695: hedef dolunca +1'in yerine "Hedef doldu, işi bitir" gelir; Durdurur'da fazla sayım tuşu hiç çizilmez.
   it('Durdur: hedefe varınca +1 kalkar, yerine "Hedef doldu, işi bitir" gelir ve işi bitirir', async () => {

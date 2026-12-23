@@ -46,8 +46,8 @@ describe('stok kuralları (saf)', () => {
   test('STK-H3 yolda teslimi olan isteğe ikinci teslim, listedeki isteğe tek teslim bağlanmaz', () => {
     const istek = { durum: 'acik' as const, malzemeId: 1, istasyonId: 7 };
     const teslim = { malzemeId: 1, hedefIstasyonId: 7, depoIslemi: true };
-    assert.equal(istekliTeslimEngeli(istek, { ...teslim, yoldaVar: false }), null);
-    assert.match(istekliTeslimEngeli(istek, { ...teslim, yoldaVar: true })!, /yolda/);
+    assert.equal(istekliTeslimEngeli(istek, { ...teslim, kalan: 1n }), null);
+    assert.match(istekliTeslimEngeli(istek, { ...teslim, kalan: 0n })!, /yolda/);
     assert.match(istekliTeslimEngeli({ ...istek, toplamaNo: 'TL-000004', toplamaDurumu: 'topluyor' }, teslim)!, /hazırlık listesinde/);
   });
   test('STK-H4 toplanan, aynı malzemenin isteklerine açılış sırasıyla dağıtılır; fazlası yazılmaz, kalmayan açık kalır', () => {
@@ -229,9 +229,10 @@ describe('stok kuralları (saf)', () => {
     assert.equal(sayimOnayaGiderMi('200', '194.9', '2.5'), true);
     assert.equal(sayimOnayaGiderMi('0', '1', '100'), true, 'sistemde stok yoksa oran tanımsız');
     assert.equal(sayimOnayaGiderMi('-2', '0', '100'), true);
-    assert.equal(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 7), null);
-    assert.match(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 5) ?? '', /kendi farkını/);
-    assert.match(sayimKarariEngeli({ durum: 'onaylandi', sayanKisiId: 5 }, 7) ?? '', /karara bağlanmış/);
+    assert.equal(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 7, true), null);
+    assert.equal(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 5, false), null, '4745 dört göz kapalıyken sayan da karar verir');
+    assert.match(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 5, true) ?? '', /kendi farkını/);
+    assert.match(sayimKarariEngeli({ durum: 'onaylandi', sayanKisiId: 5 }, 5, false) ?? '', /karara bağlanmış/);
   });
 
   test('DEP-17/18/19/53 geri alma engelleri ve ters yön', () => {
@@ -555,6 +556,16 @@ describe('kart #1353 sonraki istasyon', () => {
     { sira: 1, opNo: 10, istasyonId: 1, statuId: 110 }, { sira: 2, opNo: 20, istasyonId: 1, statuId: 120 },
     { sira: 3, opNo: 30, istasyonId: 2, statuId: 130 }, { sira: 4, opNo: 40, istasyonId: null, statuId: 140 }, { sira: 5, opNo: 50, istasyonId: 3, statuId: null },
   ];
+  test('4755: kalite kararı, rework ve yerine tekrar adımı geçen adım sonraki yer değildir', () => {
+    const tekrarli = [
+      { sira: 1, opNo: 10, istasyonId: 1, statuId: 110, ugramaz: true }, { sira: 2, opNo: 15, istasyonId: 8, statuId: 110, ugramaz: true }, { sira: 3, opNo: 16, istasyonId: 9, statuId: 110, ugramaz: true },
+      { sira: 4, opNo: 17, istasyonId: 1, statuId: 110 }, { sira: 5, opNo: 20, istasyonId: 2, statuId: 120 },
+    ];
+    assert.deepEqual(sonrakiIstasyon(tekrarli, 1, 110), { istasyonId: 2, opNo: 20 }, 'tekrar adımından sonra OP20');
+    assert.deepEqual(sonrakiIstasyon(tekrarli.filter((x) => x.opNo !== 16 && x.opNo !== 17).map((x) => (x.opNo === 10 ? { ...x, ugramaz: false } : x)), 1, 110), { istasyonId: 2, opNo: 20 }, 'kabul: tekrar yok');
+    assert.deepEqual(sonrakiIstasyon(tekrarli, 9, 110), { istasyonId: 1, opNo: 17 }, 'rework istasyonuna elle taşınan parça tekrar adımına döner');
+    assert.deepEqual(sonrakiIstasyon(tekrarli, 7, 110), { yok: 'rota-disi' });
+  });
   test('4565: rotada hemen sonraki adım aynı istasyondaysa teslim istemez; sonuç o adımı söyler', () => {
     assert.deepEqual(sonrakiIstasyon(adimlar, 1, 110), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: null }, cikisOpNo: 10 });
     assert.deepEqual(sonrakiIstasyon([...adimlar].reverse(), 1, 110), { yok: 'ayni-istasyon', adim: { opNo: 20, ad: null }, cikisOpNo: 10 }, 'sıra numarasıyla sıralanır');

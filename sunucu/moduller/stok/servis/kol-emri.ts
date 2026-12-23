@@ -1,0 +1,43 @@
+import type { Db } from '#cekirdek/db.ts';
+import { emirlerinKatildigi, emrinBirlesmisKollari, emriStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
+import * as sorgular from '../sorgular.ts';
+import type { RefakatPartisiHam } from '../sorgular.ts';
+import { kaliteLotuEngeli } from '../uretim-lotu-kurallar.ts';
+
+// 4753: emre katılmış kolun parçası ve numaralı lotu (rework'ten dönen -W) katıldığı emrindir. Kayıtlarda emir kolda kalır (parti ve lot
+// değişmez), rezerve ise katıldığı emre geçmiştir; gösterim, teslim ve rezerve denetimi aynı emri kullansın diye okurken çevrilir.
+export async function katildigiEmir(db: Db, uretimEmriId: number): Promise<number>;
+export async function katildigiEmir(db: Db, uretimEmriId: number | null): Promise<number | null>;
+export async function katildigiEmir(db: Db, uretimEmriId: number | null): Promise<number | null> {
+  return uretimEmriId === null ? null : (await emirlerinKatildigi(db, [uretimEmriId])).get(uretimEmriId)?.emirId ?? uretimEmriId;
+}
+export async function emirleriyle<T extends { uretimEmriId: number | null }>(db: Db, satirlar: readonly T[]): Promise<T[]> {
+  const emirler = satirlar.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId]));
+  const katildigi = emirler.length === 0 ? null : await emirlerinKatildigi(db, emirler);
+  if (katildigi === null || katildigi.size === 0) return [...satirlar];
+  return satirlar.map((x) => { const k = x.uretimEmriId === null ? undefined : katildigi.get(x.uretimEmriId); return k === undefined ? x : { ...x, uretimEmriId: k.emirId }; });
+}
+// Numarasız kart birleşmede katıldığı emrin kartına yönlenir; yalnız numaralı lot kendi numarasıyla sürer.
+export async function lotlariEmriyle<T extends { uretimEmriId: number; uretimLotNo: string | null }>(db: Db, lotlar: readonly T[]): Promise<T[]> {
+  const katildigi = await emirlerinKatildigi(db, lotlar.filter((l) => l.uretimLotNo !== null).map((l) => l.uretimEmriId));
+  return lotlar.map((l) => { const k = l.uretimLotNo === null ? undefined : katildigi.get(l.uretimEmriId); return k === undefined ? l : { ...l, uretimEmriId: k.emirId }; });
+}
+export const lotuEmriyle = async <T extends { uretimEmriId: number; uretimLotNo: string | null }>(db: Db, lot: T): Promise<T> => (await lotlariEmriyle(db, [lot]))[0]!;
+// Lotun hareketi süren emre, bölünen lot kendi emrine yazılır; ikisi de lot satırından önce kilitlenir (4742 sırası), önce üst sonra kol. Kol o sırada
+// katılıyorsa kilit beklenirken katıldığı emir değişir; bu yüzden yeniden okunur.
+export async function lotunEmriniKilitle(db: Db, lot: { uretimEmriId: number; uretimLotNo: string | null } | null): Promise<void> {
+  if (lot === null) return;
+  const surenEmir = async () => (await lotuEmriyle(db, lot)).uretimEmriId;
+  const ilk = await surenEmir();
+  for (const id of new Set([ilk, lot.uretimEmriId])) await emriStoktanOnceKilitle(db, id);
+  const son = await surenEmir();
+  if (son !== ilk) await emriStoktanOnceKilitle(db, son);
+}
+// Emre katılmış kolların emirde kullanılabilen lotları; emir numarası katıldığı emrindir.
+export async function kollarinLotlari(db: Db, uretimEmriId: number): Promise<(RefakatPartisiHam & { kolEmriId: number })[]> {
+  const kollar = await emrinBirlesmisKollari(db, uretimEmriId);
+  if (kollar.length === 0) return [];
+  return (await sorgular.emirlerinRefakatPartileri(db, kollar))
+    .filter((l) => l.uretimLotNo !== null && l.durum === 'acik' && l.birlestigiRefakatPartisiId === null && kaliteLotuEngeli(l.uretimLotNo, l.kaliteKarari) === null)
+    .map((l) => ({ ...l, uretimEmriId, kolEmriId: l.uretimEmriId }));
+}

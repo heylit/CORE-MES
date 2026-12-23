@@ -15,6 +15,7 @@ import {
   BIRLESMIS_LOT, hataliLotuMu, type KokSayaclari, numaraDegismedi, numaraDegismezNedeni, numaraDegisti, birlesmeEngeli, devirUyarisi, type DevredilecekLot, hedefDevirEngeli, lotDevirEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, LOT_AKISI_ESKI_YOL, lotBolmeSatiri, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
 } from '../uretim-lotu-kurallar.ts';
 import { dusumDenetle } from './hareket.ts';
+import { katildigiEmir, lotuEmriyle, lotunEmriniKilitle } from './kol-emri.ts';
 import { ayrilanAdet } from './lot-adedi.ts';
 import { adlar, bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, partiRevizyonu, siraliKilitle, uretimPartisi } from './ortak.ts';
 import { kartAdedi, receteDenetimi, receteDisiIzi, refakatPartisiKarti } from './refakat.ts';
@@ -242,7 +243,8 @@ export async function lotTeslimPartisi(
   const r = await lotKilitle(db, refakatId);
   if (r === null) throw dogrulama('Malzeme kartı bulunamadı.', 'refakatPartisiId');
   const lotPartisi = await sorgular.uretimLotuHmPartisi(db, r.id, g.malzemeId);
-  const engel = uretimLotuTeslimEngeli({ ...r, lotPartisi, yoldaki: await sorgular.uretimLotuYoldakiTeslimi(db, r.id) }, g);
+  const engel = uretimLotuTeslimEngeli({ ...await lotuEmriyle(db, r), lotPartisi, yoldaki: await sorgular.uretimLotuYoldakiTeslimi(db, r.id) },
+    { ...g, uretimEmriId: await katildigiEmir(db, g.uretimEmriId ?? null) });
   if (engel) throw engel.cakisma ? cakisma(engel.ileti) : dogrulama(engel.ileti, 'refakatPartisiId');
   return lotPartisi!;
 }
@@ -311,7 +313,7 @@ export async function bolmeOnizleme(db: Db, lotId: number): Promise<UretimLotuBo
 }
 // Elle bölme (POST /stok/uretim-lotlari/:id/bol): lot yolda değil, o malzemede tek yerde ve tek durumda; miktar serbest stoktan.
 export async function elleBol(db: Db, kisiId: number, lotId: number, g: { miktar: string; malzemeId?: number | undefined }): Promise<{ yeni: BolunenLot; ustKalan: string }> {
-  await emriStoktanOnceKilitle(db, (await sorgular.refakatPartisiBul(db, lotId))?.uretimEmriId ?? null);
+  await lotunEmriniKilitle(db, await sorgular.refakatPartisiBul(db, lotId));
   const ust = await lotKilitle(db, lotId);
   if (ust === null || ust.uretimLotNo === null) throw bulunamadi('Üretim lotu bulunamadı.');
   if (ust.birlestigiRefakatPartisiId !== null) throw dogrulama(BIRLESMIS_LOT, 'refakatPartisiId');

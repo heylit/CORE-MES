@@ -38,6 +38,13 @@ describe('iş kartı (4696)', () => {
     expect([siraAc.mock.calls.length, rotaAc.mock.calls.length]).toEqual([1, 1]);
   });
 
+  it('işlenecek parçası kalmayan CORE işinde hedef 0 yazar; hedefi girilmemiş yerel işte çizgi kalır (4755)', () => {
+    const core = ciz({ is: { ...IS, target: 0, pkg: { ...IS.pkg, tmi: { isEmriId: 7 } } } as unknown as Is });
+    expect(core.kart.textContent).toMatch(/Hedef0 adet/);
+    cleanup();
+    expect(ciz({ is: { ...IS, target: 0 } }).kart.textContent).toMatch(/Hedef—/);
+  });
+
   it('telefonda adım sırası operasyonun yanında; hedef, işler ve rota tekrarlanmaz, sayaç kartın içinde', () => {
     const { kart } = ciz({ telefon: true, children: <p>sayaç</p> });
     expect(within(kart).getByText('Operasyon · adım 3/5')).toBeTruthy();

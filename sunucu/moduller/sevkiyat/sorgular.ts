@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
+import type { DonusKalemi } from './kurallar.ts';
 
 // Saatler "SS:DD" metni, numeric alanlar metin, tarih "YYYY-AA-GG" döner; dönüşüm burada, kural serviste.
 
@@ -860,6 +861,16 @@ export function tumIsKalemleri(db: Db, aralik: { baslangic: string; bitis: strin
     [aralik.baslangic, aralik.bitis],
   );
 }
+// 4767: fason adımlarının dönüş kalemleri (fason dönüşü ve siparişin alımı), kapananlar dahil; iptal edilen işteki kalemin yükü yeni kayıttadır.
+export function fasonDonusKalemleri(db: Db, isEmriIdleri: readonly number[]): Promise<DonusKalemi[]> {
+  return db.sorgu<DonusKalemi>(
+    `SELECT b.id, b.is_emri_id AS "isEmriId", b.adet::text AS adet, b.kabul_adet::text AS "kabulAdet",
+            (b.depo_zamani IS NOT NULL OR (i.durum = 'tamamlandi' AND i.tetiklendi IS NULL)) IS TRUE AS kapali
+       FROM ${KALEM_KAYNAKLARI}
+      WHERE b.is_emri_id = ANY($1::int[]) AND b.kaynak IN ('alim', 'fason-donus') AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)`,
+    [[...new Set(isEmriIdleri)]],
+  );
+}
 // Genel arama (932 a): sevk kalemi olan emirler ve o emirlerin kalemleri (iptal edilen işteki kalem yeni açık kayda geçmiştir).
 export async function kalemliEmirler(db: Db): Promise<number[]> {
   const satirlar = await db.sorgu<{ id: number }>(
@@ -987,6 +998,14 @@ export function depodakiKalemler(db: Db): Promise<KalemSatiri[]> {
       WHERE b.serbest_zamani IS NOT NULL AND b.depo_zamani IS NULL AND b.kaldirildi IS NULL
         AND ((b.tasima = 'firma') OR (i.tetiklendi IS NOT NULL AND i.iptal_edildi IS NULL))
       ORDER BY COALESCE(i.tetiklendi, b.serbest_zamani), b.id`,
+  );
+}
+// 4746: depodan çıkmamış ürün kalemleri; iptal edilen ya da tamamlanan işteki kalem (yükü yeni kayıttadır ya da teslim edilmiştir) gelmez.
+export function acikUrunKalemleri(db: Db): Promise<KalemSatiri[]> {
+  return db.sorgu<KalemSatiri>(
+    `SELECT ${KALEM_ALANLARI} FROM ${KALEM_KAYNAKLARI}
+      WHERE b.kaynak = 'urun' AND b.depo_zamani IS NULL AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR (i.iptal_edildi IS NULL AND i.durum <> 'tamamlandi'))
+      ORDER BY b.id`,
   );
 }
 // Depo yaptı: gidişte son çıkış, gelişte kabulün tamamı. Kısmi kabulde yalnız kabul adedi artar.

@@ -147,6 +147,18 @@ export function adimKokleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ 
        FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.id WHERE z.derinlik > 0 ORDER BY z.adim, z.derinlik`, [[...isEmriIdleri]]);
 }
 
+// 4755: parçanın gidiş yolunda yer almayan adımlar: hatalı parçanın kalite kararı ve rework adımı (parçanın hâlini değiştirmez) ve yerine
+// aynı emirde tekrar adımı geçen bitmiş hatalı adım. Bitişi geri alınıp sürdürülen hatalı adımdan parça yine geçer.
+export async function parcaninUgramadigiAdimlar(db: Db, emirIdleri: readonly number[]): Promise<Set<number>> {
+  if (emirIdleri.length === 0) return new Set();
+  const l = await db.sorgu<{ id: number }>(
+    `SELECT i.id FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY($1::int[]) AND EXISTS (
+       SELECT 1 FROM uretim_emirleri_hatali_kaydi h LEFT JOIN uretim_emirleri_is_emri t ON t.id = h.tekrar_is_emri_id
+        WHERE h.iptal_zamani IS NULL AND (i.id IN (h.kalite_is_emri_id, h.rework_is_emri_id)
+          OR (h.is_emri_id = i.id AND i.durum = 'tamam' AND t.uretim_emri_id = i.uretim_emri_id)))`, [[...emirIdleri]]);
+  return new Set(l.map((x) => x.id));
+}
+
 // 4735: hatalı adımdan kardeş açılan kola (üstü hatalı kaydın emri değil) ayrılan adet. Kol ağaçta emrin altı değildir, adıma girenden
 // buradan düşer.
 export function kardeseAyrilanHatalilar(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; adet: number }[]> {
@@ -173,6 +185,19 @@ export const bolunmeAilesi = (db: Db, emirId: number): Promise<{ emirId: number;
        UNION ALL
        SELECT b.id, e.birlestigi_emir_id, b.derinlik + 1 FROM b JOIN uretim_emri e ON e.id = b.birim WHERE e.birlestigi_emir_id IS NOT NULL AND b.derinlik < 20)
      SELECT DISTINCT ON (id) id AS "emirId", birim AS "birimId" FROM b ORDER BY id, derinlik DESC`, [emirId]);
+
+// 4746: verilen emirlerden bölünmüş olanların aileleri (üst, partiler, partinin partileri), tek sorguda; bölünmemiş emir gelmez.
+export interface BolunmeUyesi { id: number; ustId: number | null; ustKayit: boolean; iptal: boolean }
+export const bolunmeAileleri = (db: Db, emirIdleri: readonly number[]): Promise<BolunmeUyesi[]> =>
+  emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `WITH RECURSIVE a(id) AS (
+       SELECT e.id FROM uretim_emri e WHERE e.id = ANY($1::int[]) AND e.ust_emir_id IS NOT NULL
+       UNION
+       SELECT k.id FROM a CROSS JOIN LATERAL (
+         SELECT e.ust_emir_id AS id FROM uretim_emri e WHERE e.id = a.id AND e.ust_emir_id IS NOT NULL
+         UNION ALL
+         SELECT e.id FROM uretim_emri e WHERE e.ust_emir_id = a.id) k)
+     SELECT e.id, e.ust_emir_id AS "ustId", e.ust_kayit AS "ustKayit", e.durum = 'iptal' AS iptal FROM a JOIN uretim_emri e ON e.id = a.id ORDER BY e.id`, [[...new Set(emirIdleri)]]);
 
 // 4694: inceleme yazılırken satır paylaşımlı kilitlenir: karar (FOR UPDATE) inceleme bitene kadar bekler, önce gelen karar burada görünür.
 export function hataliKaydiDurumuKilitle(db: Db, id: number): Promise<{ kararli: boolean; iptal: boolean } | null> {

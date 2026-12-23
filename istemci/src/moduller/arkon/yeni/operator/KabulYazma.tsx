@@ -5,8 +5,10 @@ import { kabulArtiNedeni, kabulHesabi, useKabulTuru } from '../hazirlik/kabul-ad
 
 // 3703: mal kabul modundaki depo adımında Bitir'in açtığı "Kabulü yaz" penceresinin içeriği. Fasonda Stok'un fason dönüşü onayı (karantina, GKK),
 // ara stokta kayıt yazılmaz, adım yalnız sayılır. Kabul edilince `yazildi(adet, ileti)` terminale döner; terminal sayacı kapatır ya da (eksik adette) işi açık bırakır.
-export function KabulYazma({ emirNo, fasonDonusu, sayilan, yazilan, hedef, yazildi, vazgec }: {
+export function KabulYazma({ emirNo, fasonDonusu, sayilan, yazilan, hedef, gitmemis = false, yazildi, vazgec }: {
   emirNo: string; fasonDonusu?: boolean | undefined; sayilan: number; yazilan: number; hedef: number;
+  // Bu cihazda gönderilmeyi bekleyen sayım var: ekrandaki adet CORE'da henüz yok, Stok'a yazılmaz.
+  gitmemis?: boolean;
   yazildi: (adet: number, ileti: string) => void; vazgec: () => void;
 }) {
   const k = useKabulTuru(emirNo, fasonDonusu);
@@ -34,6 +36,7 @@ export function KabulYazma({ emirNo, fasonDonusu, sayilan, yazilan, hedef, yazil
     );
   }
   if (k.tur === null) return <p className="tc-stok-not tc-stok-uyari-yazi" role="alert">Fason dönüşü Stok'a karantina kaydı yazar ve stok girişi yetkisi ister; ya da kabul türü bilinemiyor. Adım kapatılmaz; yetkili bir kullanıcıyla giriş yapın.</p>;
+  if (gitmemis) return <p className="tc-stok-not" role="status">Son sayım henüz gönderilmedi. Gönderilince kabul bu pencerede yazılır.</p>;
   return (
     <div>
       {uyari}

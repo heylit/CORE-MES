@@ -55,6 +55,9 @@ test('4663 kendi onayı: serbest her zaman, yasak hiçbir zaman, dört gözlü a
   assert.equal(kendiGonderdiDurumu('finans.onay-bekliyor', false), 'baskasi-onaylar');
   assert.equal(kendiGonderdiDurumu('satin-alma.talep-onay-bekliyor', false), 'onaylayabilir');
   assert.equal(kendiGonderdiDurumu('satin-alma.talep-onay-bekliyor', true), 'baskasi-onaylar');
+  assert.equal(KENDI_ONAYI['stok.sayim-farki-onay-bekliyor'], 'stok.sayim-dort-goz', '4745 sayım farkı kendi ayarına bakar');
+  assert.equal(kendiGonderdiDurumu('stok.sayim-farki-onay-bekliyor', false), 'onaylayabilir');
+  assert.equal(kendiGonderdiDurumu('stok.sayim-farki-onay-bekliyor', true), 'baskasi-onaylar');
   assert.equal(kendiGonderdiDurumu('bilinmeyen.tur', false), 'baskasi-onaylar');
   assert.deepEqual([sayilirMi(null), sayilirMi('onaylayabilir'), sayilirMi('baskasi-onaylar')], [true, true, false]);
 });

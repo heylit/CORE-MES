@@ -46,10 +46,10 @@ describe('zaman nedeni (saf, 2780)', () => {
     assert.equal(z([aday(T1, 100), aday(T2, 100)]).metin, 'Aday tezgâhlar planlama ufkunda (120 gün) dolu (Torna 1, Torna 2).');
     assert.equal(z([]).kod, 'bilinmiyor');
   });
-  test('4730: hedefi ve süresi 0 olan başlamamış adım hedefsizdir; neden sıfırlayan adımı söyler', () => {
-    const is = { durum: 'planli', adet: 10, adimAdedi: 0, sureDk: 0 };
-    assert.equal(hedefsizMi(is), true);
-    for (const x of [{ ...is, adimAdedi: 1 }, { ...is, sureDk: 30 }, { ...is, sureDk: null }, { ...is, durum: 'basladi' }, { durum: 'planli', adet: 10, sureDk: 0 }]) assert.equal(hedefsizMi(x), false, JSON.stringify(x));
+  test('4730: hedefi 0 olan başlamamış adım, hazırlık süresi olsa da, hedefsizdir; neden sıfırlayan adımı söyler', () => {
+    const is = { durum: 'planli', adet: 10, adimAdedi: 0 };
+    for (const x of [is, { durum: 'planli', adet: 0 }]) assert.equal(hedefsizMi(x), true, JSON.stringify(x));
+    for (const x of [{ ...is, adimAdedi: 1 }, { ...is, durum: 'basladi' }, { durum: 'planli', adet: 10 }]) assert.equal(hedefsizMi(x), false, JSON.stringify(x));
     assert.deepEqual(hedefYok(10), { kod: 'hedef-yok', metin: 'Önceki adım (OP 10) sağlam parça vermeden bitti, işlenecek parça yok (hedef 0); sağlam yazılınca plana girer.', hedef: null });
     for (const x of [null, undefined]) assert.equal(hedefYok(x).metin, 'Adımın işleyeceği parça yok (hedef 0); parça gelince plana girer.');
   });

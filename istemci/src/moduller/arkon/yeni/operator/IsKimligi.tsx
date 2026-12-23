@@ -3,7 +3,7 @@ import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../cekirdek/bicim.ts';
 import type { DurumOzeti } from './DurumGostergesi.tsx';
 import { GecenSure } from './DurumSuresi.tsx';
-import { BOS_ISTASYON } from './kurallar.ts';
+import { BOS_ISTASYON, hedefiSifirMi } from './kurallar.ts';
 import { Isaret } from './Parcalar.tsx';
 import type { Is } from './tipler.ts';
 import './is-kimligi.css';
@@ -52,7 +52,7 @@ export function IsKimligi({ is, oz, since, ac, rota, adim = null, sira = null, s
             <small>Operasyon{telefon && adim ? ` · adım ${String(adim.sira)}/${String(adim.toplam)}` : ''}</small><b>{is.op || '—'}</b>
             {telefon ? null : <Isaret ad={rota.metin ? `Rota ${rota.metin}` : 'Rota'} simge="route" ac={rota.ac} />}
           </div>
-          {telefon ? null : <div className="tc-ik-alan"><small>Hedef</small><b>{is.target > 0 ? `${sayi(is.target)} adet` : '—'}</b></div>}
+          {telefon ? null : <div className="tc-ik-alan"><small>Hedef</small><b>{is.target > 0 || hedefiSifirMi(is) ? `${sayi(is.target)} adet` : '—'}</b></div>}
         </div>
       </div>
       {children}

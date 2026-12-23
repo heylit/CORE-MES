@@ -517,6 +517,9 @@ describe('4637 vardiya hedefi (ortak uretimHedefi)', () => {
   it('başlamamış ya da boş işte hedef yok; vardiya dışında ve çevrimsiz işte nedeni yazar', () => {
     expect(vardiyaHedefi({ vardiya, is: { ...is, state: 'queued' }, baslangic: null, an: S })).toBeNull();
     expect(vardiyaHedefi({ vardiya, is: { ...is, empty: true }, baslangic: null, an: S })).toBeNull();
+    // 4755: işlenecek parçası kalmayan CORE işinde hedef satırı yoktur; hedefi girilmemiş yerel işte süreden hesaplanır.
+    expect(vardiyaHedefi({ vardiya, is: { ...is, target: 0, pkg: { tmi: { isEmriId: 7 } } as unknown as Is['pkg'] }, baslangic: null, an: S })).toBeNull();
+    expect(vardiyaHedefi({ vardiya, is: { ...is, target: 0 }, baslangic: null, an: S })?.hedef).toBeGreaterThan(0);
     expect(vardiyaHedefiMetni(vardiyaHedefi({ vardiya: { ...vardiya, name: '—' }, is, baslangic: null, an: S })!)).toBe('Vardiya dışında hedef verilmez');
     expect(vardiyaHedefiMetni(vardiyaHedefi({ vardiya, is: { ...is, cycle: 0 }, baslangic: null, an: S })!)).toBe('Çevrim süresi yok');
   });

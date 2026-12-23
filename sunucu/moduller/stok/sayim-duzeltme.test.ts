@@ -82,6 +82,11 @@ describe('stok sayım ve düzeltme (gerçek PostgreSQL)', () => {
   };
   const bekleyen = async (malzemeId: number) => (await farklar()).farklar.find((f) => f.malzemeId === malzemeId && f.durum === 'bekliyor');
 
+  const dortGoz = async (acik: boolean): Promise<void> => {
+    await o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('stok.sayim-dort-goz', $1::jsonb, $2) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`,
+      [JSON.stringify(acik), kisiler.get('yonetici')]);
+  };
   const adaylar = async (kim: string, malzemeId: number): Promise<SifirlamaAdaylariCevabi> => {
     const c = await istek<SifirlamaAdaylariCevabi>(kim, 'GET', `/stok/malzemeler/${malzemeId}/sifirlama`);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -126,8 +131,8 @@ describe('stok sayım ve düzeltme (gerçek PostgreSQL)', () => {
     const son = await istek('depo', 'GET', '/stok/sayim-duzeltmeleri?gun=7');
     assert.equal(son.durum, 200, JSON.stringify(son.govde));
     const satir = sonDuzeltmelerCevabi.parse(son.govde).satirlar.find((s) => s.malzemeId === k)!;
-    assert.deepEqual({ fark: satir.fark, kaynak: satir.kaynak, neden: satir.neden, sayan: satir.sayanAd, onaylayan: satir.onaylayanAd, konum: satir.konumId },
-      { fark: '-12', kaynak: 'sifirlama', neden: 'kart_kapatilacak', sayan: 'Deneme depo', onaylayan: 'Deneme mudur', konum: z });
+    assert.deepEqual({ fark: satir.fark, kaynak: satir.kaynak, neden: satir.neden, sayan: satir.sayanAd, onaylayan: satir.onaylayanAd, konum: satir.konumId, tek: satir.dortGozsuz },
+      { fark: '-12', kaynak: 'sifirlama', neden: 'kart_kapatilacak', sayan: 'Deneme depo', onaylayan: 'Deneme mudur', konum: z, tek: false });
     assert.deepEqual((await o().vt.tx((db) => sorgular.bakiyeDefterFarki(db))).filter((x) => x.malzemeId === k), [], 'DEP-11');
     await esikYaz('0');
   });
@@ -141,8 +146,8 @@ describe('stok sayım ve düzeltme (gerçek PostgreSQL)', () => {
     assert.equal(c.govde.farkSayisi, 1, JSON.stringify(c.govde));
     const son = sonDuzeltmelerCevabi.parse((await istek('mudur', 'GET', '/stok/sayim-duzeltmeleri')).govde);
     const satir = son.satirlar.find((s) => s.malzemeId === k)!;
-    assert.deepEqual({ fark: satir.fark, kaynak: satir.kaynak, neden: satir.neden, onaylayan: satir.onaylayanAd, sayan: satir.sayanAd },
-      { fark: '-1', kaynak: 'sayim', neden: null, onaylayan: null, sayan: 'Deneme depo' });
+    assert.deepEqual({ fark: satir.fark, kaynak: satir.kaynak, neden: satir.neden, onaylayan: satir.onaylayanAd, sayan: satir.sayanAd, tek: satir.dortGozsuz },
+      { fark: '-1', kaynak: 'sayim', neden: null, onaylayan: null, sayan: 'Deneme depo', tek: false });
     // Hareket defteri yalnız eklenir; dönem sınırını sınamak için zaman tablo sahibince tetik kapalıyken geriye alınır.
     await o().sahip.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
     try {
@@ -209,7 +214,8 @@ describe('stok sayım ve düzeltme (gerçek PostgreSQL)', () => {
     assert.equal(await bekleyen(k), undefined);
   });
 
-  test('3417 a yetki ve toplu onay: işlemsiz rol sıfırlayamaz, sayan toplu onay yapamaz; toplu onayda kendi farkı reddedilir, öteki yazılır', async () => {
+  test('3417 a yetki ve toplu onay: işlemsiz rol sıfırlayamaz, sayan toplu onay yapamaz; dört göz açıkken toplu onayda kendi farkı reddedilir, öteki yazılır', async () => {
+    await dortGoz(true);
     await esikYaz('0');
     const z = await kabul();
     const k1 = await kart();
@@ -241,6 +247,52 @@ describe('stok sayım ve düzeltme (gerçek PostgreSQL)', () => {
     const ikinci = await istek('mudur2', 'POST', '/stok/sayim-farklari/toplu-onayla', { farklar: [{ id: f2.id, surum: f2.surum }] });
     assert.deepEqual(topluSayimOnayCevabi.parse(ikinci.govde).sonuclar.map((x) => x.tamam), [true]);
     assert.equal(await bakiye(k2), '4.000');
+    await dortGoz(false);
+  });
+
+  test('4745 dört göz kapalı: müdür kendi sıfırlamasını ve sayımını toplu onaylar; son düzeltmeler ve hareket tek kişi onayını taşır, başkasının farkı işaretsizdir', async () => {
+    await esikYaz('0');
+    const z = await kabul();
+    const [k1, k2, k3] = [await kart(), await kart(), await kart()];
+    const [p1, p2, p3] = [await malKabul(k1, '5'), await malKabul(k2, '6'), await malKabul(k3, '7')];
+    assert.equal((await sifirla('mudur', k1, [{ konumId: z, partiId: p1, beklenenMiktar: '5' }], 'kayip')).durum, 200);
+    for (const [kim, k, p] of [['mudur', k2, p2], ['depo', k3, p3]] as const) {
+      assert.equal((await istek(kim, 'POST', '/stok/sayim', { konumId: z, satirlar: [{ malzemeId: k, partiId: p, sayilanMiktar: '4' }] })).durum, 200);
+    }
+    assert.equal(await bakiye(k1), '5.000', 'sıfırlama kendiliğinden onaylanmaz');
+    const bek = [(await bekleyen(k1))!, (await bekleyen(k2))!, (await bekleyen(k3))!];
+    const c = await istek('mudur', 'POST', '/stok/sayim-farklari/toplu-onayla', { farklar: bek.map((f) => ({ id: f.id, surum: f.surum })) });
+    assert.deepEqual(topluSayimOnayCevabi.parse(c.govde).sonuclar.map((x) => x.tamam), [true, true, true], JSON.stringify(c.govde));
+    assert.deepEqual([await bakiye(k1), await bakiye(k2), await bakiye(k3)], ['0.000', '4.000', '4.000']);
+    const son = sonDuzeltmelerCevabi.parse((await istek('mudur', 'GET', '/stok/sayim-duzeltmeleri')).govde).satirlar;
+    const satir = (k: number) => son.find((s) => s.malzemeId === k)!;
+    assert.deepEqual([k1, k2, k3].map((k) => [satir(k).dortGozsuz, satir(k).sayanAd, satir(k).onaylayanAd]),
+      [[true, 'Deneme mudur', 'Deneme mudur'], [true, 'Deneme mudur', 'Deneme mudur'], [false, 'Deneme depo', 'Deneme mudur']]);
+    assert.equal((await o().vt.tek<{ a: string }>('SELECT aciklama AS a FROM stok_hareketi WHERE id = $1', [satir(k1).hareketId]))!.a, `Sıfırlama #${bek[0]!.id} onayı (dört gözsüz)`);
+  });
+
+  test('4745 bekleyen fark lotun açık üretim emrini söyler; kapalı emirde ve emirsiz lotta boş', async () => {
+    await esikYaz('0');
+    const z = await kabul();
+    const [k1, k2] = [await kart(), await kart()];
+    const e = await emir();
+    const p1 = (await o().sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, uretim_emri_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4) RETURNING id', [k1, e, kisiler.get('yonetici'), `ORN-SD-${e}`]))!.id;
+    const p2 = await malKabul(k2, '6');
+    for (const [k, p] of [[k1, p1], [k2, p2]] as const) {
+      assert.equal((await istek('mudur', 'POST', '/stok/sayim', { konumId: z, satirlar: [{ malzemeId: k, partiId: p, sayilanMiktar: '4' }] })).durum, 200);
+    }
+    const no = (await o().vt.tek<{ no: string | null }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [e]))!.no ?? `#${e}`;
+    assert.deepEqual([(await bekleyen(k1))!.acikEmirNo, (await bekleyen(k2))!.acikEmirNo], [no, null]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [e]);
+    assert.equal((await bekleyen(k1))!.acikEmirNo, null);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli', iptal = NULL WHERE id = $1", [e]);
+    // Açık emir uyarıdır, onayı durdurmaz.
+    const f = (await bekleyen(k1))!;
+    assert.equal(f.acikEmirNo, no);
+    const onay = await istek('mudur', 'POST', `/stok/sayim-farklari/${f.id}/onayla`, { surum: f.surum });
+    assert.equal(onay.durum, 200, JSON.stringify(onay.govde));
+    assert.equal(await bakiye(k1), '4.000');
+    assert.equal((await farklar()).farklar.find((x) => x.id === f.id)!.acikEmirNo, null, 'karara bağlananda uyarı yok');
   });
 
   test('3417 a eşzamanlı: aynı göze iki sıfırlama tek fark açar; aynı farkı iki müdür birlikte onaylarsa stok bir kez iner', async () => {

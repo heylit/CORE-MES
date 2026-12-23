@@ -1132,6 +1132,22 @@ export function siparisSatirlariOku(db: Db, idler: readonly number[] | null): Pr
   );
 }
 
+// 4769: taleplerin bütün sipariş satırlarının teslim kalanı; Logo'da kapatılan sipariş mal beklemez, kalanı sıfırdır.
+export interface AlimSatirKalani { id: number; talepId: string; firmaId: number | null; fason: boolean; kalan: string }
+export function alimSatirKalanlari(db: Db, talepIdler: readonly string[]): Promise<AlimSatirKalani[]> {
+  return db.sorgu<AlimSatirKalani>(
+    `SELECT s.id, s.talep_id AS "talepId", q.firma_id AS "firmaId", (s.is_emri_id IS NOT NULL OR k.is_emri_id IS NOT NULL) AS fason,
+            (CASE WHEN p.logo_kapatma_durumu IS NOT NULL THEN 0
+              ELSE greatest(s.miktar - coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), 0), 0) END)::text AS kalan
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_teklif q ON q.talep_id = s.talep_id AND q.id = s.teklif_id
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+      WHERE s.talep_id = ANY($1::uuid[])`,
+    [talepIdler],
+  );
+}
+
 // 3437-3b-3b: talebin alternatifle verilen sipariş satırları; emir kalemin emridir (KALEM_EMRI), fason iş emri bağı ayrıca. Talep durumu
 // ikamenin açık olup olmadığını verir (sipariş verildi). Teslim net teslimdir.
 export interface AlternatifSiparisSatiri {
@@ -2502,13 +2518,15 @@ export interface EmirTedarikSatiri {
   siparisNo: string | null; beklenenTeslim: string | null; miktar: string | null; teslim: string; kapali: boolean;
   // 3355: siparişin firması (kazanan teklifin firması); sipariş yoksa null.
   firmaId: number | null;
+  // 4746: kayıtlı olmayan tedarikçinin yazılı adı, sipariş satırının birimi ve kalemin yazılı adı.
+  tedarikciAdi: string | null; birim: string | null; kalemAdi: string | null; satirId: number | null;
 }
 export function emirTedarikDurumlariOku(db: Db, uretimEmriIdleri: readonly number[], isEmriIdleri: readonly number[]): Promise<EmirTedarikSatiri[]> {
   return db.sorgu<EmirTedarikSatiri>(
     `SELECT ${KALEM_EMRI} AS "uretimEmriId", coalesce(s.is_emri_id, k.is_emri_id) AS "isEmriId", ${ALTERNATIF_KARTI('s')} AS "malzemeNo",
             t.id AS "talepId", t.no AS "talepNo", t.durum AS "talepDurumu", coalesce(p.no, nullif(p.siparis_no, '')) AS "siparisNo", ${SIPARIS_SATIRI_TERMINI}::text AS "beklenenTeslim",
             s.miktar::text AS miktar, coalesce(m.toplam, 0)::text AS teslim, (p.logo_kapatma_durumu IS NOT NULL) AS kapali,
-            tk.firma_id AS "firmaId"
+            tk.firma_id AS "firmaId", nullif(tk.tedarikci_adi, '') AS "tedarikciAdi", s.birim, nullif(k.ad, '') AS "kalemAdi", s.id::int AS "satirId"
        FROM satin_alma_talep_kalemi k
        JOIN satin_alma_talep t ON t.id = k.talep_id
        LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
