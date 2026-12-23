@@ -212,6 +212,11 @@ describe('arkon eksik iş olayları (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu(
       "INSERT INTO uretim_sayimi (emir_id, is_emri_id, kisi_id, istasyon_id, tur, adet, zaman) VALUES ($1, $2, $3, $4, 'saglam', 1, $5::timestamptz)",
       [geride.emirId, geride.adim, yoneticiId, istasyonId, anMetni(simdi - 26 * SAAT)]);
+    // 4830: o girişin yalnız bir kalite kararı olması sonucu değiştirmez; adedi parçanın ayrıldığı güne sayılsa da istasyonda o gün giriş vardır.
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, hurda_nedeni_id, adet, kisi_id, zaman, karar, karar_kisi_id, karar_zamani)
+       SELECT $1, $2, $1, $3, min(id), 1, $4, $5::timestamptz, 'kabul', $4, $6::timestamptz FROM hurda_nedeni`,
+      [yarim.emirId, yarim.adim, geride.adim, yoneticiId, anMetni(simdi - 240 * SAAT), anMetni(simdi - 26 * SAAT)]);
     assert.equal((await ayarYaz('arkon.eksik-plansiz-is-saat', null)).durum, 200);
     await yenile(simdi + 2 * SAAT);
     assert.equal(await acik('kayitsiz-gun', istasyonId), undefined, 'dün giriş var: zincir kırıldı');

@@ -1,8 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { SonOlayTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { CANLI_SAYIM, ISO, KARAR_SATIRI, TARIH } from '../ortak/sorgular.ts';
+import { CANLI_SAYIM, HATALI_SAYIMI, ISLENEN_SAYIM, ISO, KALITE_ADIMI_DISI, KARAR_SATIRI, TARIH } from '../ortak/sorgular.ts';
 
-export type SayimKirilimi = 'istasyon' | 'kisi' | 'makine' | 'is_emri';
+// İstasyon, kişi ve makine parçanın işlendiği yerdir (ISLENEN_SAYIM); iş emri ve istasyon girişi yazılan sayımın kendisidir (CANLI_SAYIM).
+// `is_emri_islenen` yalnız istasyonun plan dışı farkı içindir: istasyon toplamıyla aynı kaynaktan karşılaştırılır.
+export type SayimKirilimi = 'istasyon' | 'kisi' | 'makine' | 'is_emri' | 'is_emri_islenen' | 'istasyon_girisi';
 // Sayım satırında makine yoktur: sayım, zamanında emrin açık kullanımı olan makineye yazılır (bitişteki sayım dahil, bitirme
 // sayımı yeri kapatmadan aynı anda yazılır). Açık kullanım yoksa (duraklatılmış ya da durdurulmuş iş) en son kapanan kullanıma
 // yazılır (denetim #26: duraklatıp girilen adet makinesiz kalıyordu). Eşleşme iş emri üzerindendir: aynı emrin iki işlemi iki makinede
@@ -25,13 +27,17 @@ const makineSayimi = (kosul: string): string => `(SELECT p.id, p.emir_id, p.is_e
                    AND k.makine_id IS NOT NULL AND k.baslama <= s.zaman) a
                WHERE a.etkin = a.en) m ON true
            WHERE ${kosul}) p) s`;
-const MAKINE_SAYIMI = makineSayimi('true');
+// Hatalı kaydı makinesini taşır, paylaştırılmaz; makinesi bilinmeyen kayıt hiçbir makineye yazılmaz.
+const makineIslenen = (bekleyen: boolean): string => `(SELECT m.is_emri_id, m.zaman, m.tur, m.makine_id, m.adet FROM (SELECT * FROM ${makineSayimi(KALITE_ADIMI_DISI('s'))}) m
+  UNION ALL SELECT hs.is_emri_id, hs.zaman, hs.tur, hs.makine_id, hs.adet FROM (${HATALI_SAYIMI(bekleyen)}) hs WHERE hs.makine_id IS NOT NULL) s`;
 
 const KIRILIM: Record<SayimKirilimi, { kimlik: string; kaynak: string }> = {
-  istasyon: { kimlik: 's.istasyon_id', kaynak: `${CANLI_SAYIM} s` },
-  kisi: { kimlik: 's.kisi_id', kaynak: `${CANLI_SAYIM} s` },
+  istasyon: { kimlik: 's.istasyon_id', kaynak: `${ISLENEN_SAYIM(false)} s` },
+  kisi: { kimlik: 's.kisi_id', kaynak: `${ISLENEN_SAYIM(false)} s` },
+  makine: { kimlik: 's.makine_id', kaynak: makineIslenen(false) },
   is_emri: { kimlik: 's.is_emri_id', kaynak: `${CANLI_SAYIM} s` },
-  makine: { kimlik: 's.makine_id', kaynak: MAKINE_SAYIMI },
+  is_emri_islenen: { kimlik: 's.is_emri_id', kaynak: `${ISLENEN_SAYIM(false)} s` },
+  istasyon_girisi: { kimlik: 's.istasyon_id', kaynak: `${CANLI_SAYIM} s` },
 };
 
 // Yarı açık aralık [baslangic, bitis); düzeltme satırları dahil net toplam.
@@ -70,7 +76,8 @@ export function gunlukAralikAdetleriGetir(
   );
 }
 
-// İş emrinin sağlam adedi, gün aralığı ve makine başına (makine payı MAKINE_SAYIMI kuralıyla). Makineye bağlanamayan sayım gelmez.
+// İş emrinin sağlam adedi, gün aralığı ve makine başına (makine payı makineSayimi kuralıyla). Makineye bağlanamayan sayım gelmez;
+// iş emrinin kendi sayımıdır, hatalı kaydı girmez.
 export function isEmriMakineAdetleriGetir(
   db: Db, isEmriIdleri: readonly number[], sinirlar: readonly string[],
 ): Promise<{ gun: number; isEmriId: number; makineId: number; saglam: number }[]> {
@@ -162,8 +169,8 @@ export interface MakineSayimAniSatiri {
 }
 
 // Makine kırılımlı sayım, makine ve an başına (aralikAdetleriGetir ve standartSureleriGetir ile aynı yere düşer); kalite reddi ve
-// karar bekleyen ayrı sütundur; kararın düşen satırı üretim anına yazıldığından karara bağlanan parça beklemez. Hatalı ayrılan parça sayım
-// yazmaz, hatalı kaydında bekler: kararı verilene ya da geri alınana kadar kendi makinesinde ve anında karar bekleyendir (4804).
+// karar bekleyen ayrı sütundur; kararın düşen satırı üretim anına yazıldığından karara bağlanan parça beklemez. Hatalı ayrılan parça kararı
+// verilene ya da geri alınana kadar karar bekleyendir, sonra kararının sütununa geçer (4804, 4830).
 // Standart süre yuvarlanmaz: toplayan taraf toplamı yuvarlar.
 export function makineSayimAnlariGetir(
   db: Db, makineIdleri: readonly number[], baslangic: string, bitis: string,
@@ -177,12 +184,8 @@ export function makineSayimAnlariGetir(
             COALESCE(sum(a.adet * a.birim_sure_dk * 60) FILTER (WHERE a.tur = 'saglam' AND a.birim_sure_dk IS NOT NULL), 0)::float8 AS "standartSaniye",
             COALESCE(sum(a.adet) FILTER (WHERE a.tur = 'saglam' AND a.birim_sure_dk IS NULL), 0)::int AS "suresizSaglam"
        FROM (SELECT s.makine_id, s.zaman, s.tur, s.adet, i.birim_sure_dk
-               FROM ${MAKINE_SAYIMI} LEFT JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
-              WHERE s.makine_id = ANY($1::int[]) AND s.tur IN ('saglam', 'hurda', 'red', 'karar_bekliyor') AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz
-             UNION ALL
-             SELECT h.makine_id, h.zaman, 'karar_bekliyor', h.adet, NULL
-               FROM uretim_emirleri_hatali_kaydi h
-              WHERE h.karar IS NULL AND h.iptal_zamani IS NULL AND h.makine_id = ANY($1::int[]) AND h.zaman >= $2::timestamptz AND h.zaman < $3::timestamptz) a
+               FROM ${makineIslenen(true)} LEFT JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
+              WHERE s.makine_id = ANY($1::int[]) AND s.tur IN ('saglam', 'hurda', 'red', 'karar_bekliyor') AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz) a
       GROUP BY a.makine_id, a.zaman
       ORDER BY a.makine_id, a.zaman`,
     [[...makineIdleri], baslangic, bitis],
@@ -198,11 +201,11 @@ export interface IstasyonSayimAniSatiri {
   adet: number;
 }
 
-// Sayımın girildiği istasyonda an an net adet: makinesiz istasyonun ve makineye bağlanamayan sayımın adedi de gelir.
+// Parçanın işlendiği istasyonda an an net adet: makinesiz istasyonun ve makineye bağlanamayan sayımın adedi de gelir.
 export function istasyonSayimAnlariGetir(db: Db, istasyonIdleri: readonly number[], baslangic: string, bitis: string): Promise<IstasyonSayimAniSatiri[]> {
   return db.sorgu<IstasyonSayimAniSatiri>(
     `SELECT s.istasyon_id AS "istasyonId", ${ISO('s.zaman')} AS zaman, s.tur, s.hurda_nedeni_id AS "hurdaNedeniId", e.parca_ad AS "parcaAd", sum(s.adet)::int AS adet
-       FROM ${CANLI_SAYIM} s JOIN uretim_emri e ON e.id = s.emir_id
+       FROM ${ISLENEN_SAYIM(false)} s JOIN uretim_emri e ON e.id = s.emir_id
       WHERE s.istasyon_id = ANY($1::int[]) AND s.tur IN ('saglam', 'hurda', 'red') AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz
       GROUP BY s.istasyon_id, s.zaman, s.tur, s.hurda_nedeni_id, e.parca_ad
       ORDER BY s.istasyon_id, s.zaman`,
@@ -367,7 +370,7 @@ export function kisininIsEmirleriGetir(db: Db, kisiId: number, baslangic: string
     `WITH say AS (
        SELECT s.emir_id, COALESCE(s.is_emri_id, 0) AS ie, sum(s.adet) FILTER (WHERE s.tur = 'saglam') AS saglam,
               sum(s.adet) FILTER (WHERE s.tur = 'hurda') AS hurda, max(s.zaman) AS son
-         FROM ${CANLI_SAYIM} s WHERE s.kisi_id = $1 AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz GROUP BY 1, 2
+         FROM ${ISLENEN_SAYIM(true)} s WHERE s.kisi_id = $1 AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz GROUP BY 1, 2
      ), kat AS (
        SELECT k.emir_id, COALESCE(k.is_emri_id, 0) AS ie,
               floor(sum(extract(epoch FROM LEAST(COALESCE(k.cikis, now()), $3::timestamptz) - GREATEST(k.giris, $2::timestamptz)))) AS saniye,
@@ -399,7 +402,7 @@ export function kisininGunlukIsEmirleriGetir(
     `WITH g AS (${ARALIKLAR}), say AS (
        SELECT g.gun, s.emir_id, COALESCE(s.is_emri_id, 0) AS ie, sum(s.adet) FILTER (WHERE s.tur = 'saglam') AS saglam,
               sum(s.adet) FILTER (WHERE s.tur = 'hurda') AS hurda, max(s.zaman) AS son
-         FROM ${CANLI_SAYIM} s JOIN g ON s.zaman >= g.bas AND s.zaman < g.bit
+         FROM ${ISLENEN_SAYIM(true)} s JOIN g ON s.zaman >= g.bas AND s.zaman < g.bit
         WHERE s.kisi_id = $1 AND s.zaman >= ($2::timestamptz[])[1] AND s.zaman < ($2::timestamptz[])[cardinality($2::timestamptz[])]
         GROUP BY 1, 2, 3
      ), kat AS (
@@ -429,7 +432,7 @@ export function kisininGunlukIsEmirleriGetir(
 export function kisininHurdalariGetir(db: Db, kisiId: number, baslangic: string, bitis: string): Promise<{ hurdaNedeniId: number; adet: number }[]> {
   return db.sorgu(
     `SELECT s.hurda_nedeni_id AS "hurdaNedeniId", sum(s.adet)::int AS adet
-       FROM ${CANLI_SAYIM} s
+       FROM ${ISLENEN_SAYIM(false)} s
       WHERE s.kisi_id = $1 AND s.tur = 'hurda' AND s.hurda_nedeni_id IS NOT NULL AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz
       GROUP BY s.hurda_nedeni_id HAVING sum(s.adet) <> 0
       ORDER BY adet DESC, s.hurda_nedeni_id`,

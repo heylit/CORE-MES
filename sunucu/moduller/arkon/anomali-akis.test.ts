@@ -534,6 +534,34 @@ describe('arkon üretim anomalisi (gerçek PostgreSQL)', () => {
     assert.ok((v.gunler[0]?.planDisi ?? 0) >= 37);
   });
 
+  test('4830: kabul edilen hatalı parça makinede ve istasyonunda aynı adettir, plan dışı değildir; Kalite istasyonunda ve kararı verende yoktur', async () => {
+    const o = await ortamKur(1);
+    const k = await ortamKur(1);
+    const kisi = await kisiKur(`kabul${(sayac += 1)}`, ['sayfa.arkon']);
+    const is = await isEmriKur(o.makineler[0]!, { birimSureDk: '2', bas: 8, bit: 12 });
+    const kalite = await isEmriKur(k.makineler[0]!, { birimSureDk: '2', bas: 8, bit: 12 });
+    await sahip().sorgu('DELETE FROM plan_yerlesimi WHERE is_emri_id = $1', [kalite.isEmriId]);
+    await kisiAta(o.makineler[0]!, kisi.id, 100);
+    const an = (saat: number) => new Date(gunBasi + saat * SAAT).toISOString();
+    await sahip().sorgu(
+      'INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama) VALUES ($1, $2, $3, $4, $5, $6::timestamptz)',
+      [is.emirId, is.isEmriId, o.istasyonId, o.makineler[0], kisi.id, an(8)]);
+    await sayimYaz(is.emirId, kisi.id, o.istasyonId, 9, 5);
+    const satirlar = async () => {
+      const s = await hesapla();
+      const ist = (id: number) => { const i = s.istasyonlar.find((x) => x.istasyonId === id); return i && [i.uretilen, i.hurda, i.planDisi]; };
+      const m = s.makineler.find((x) => x.makineId === o.makineler[0])!;
+      return { makine: [m.uretilen, m.hurda], istasyon: ist(o.istasyonId), kalite: ist(k.istasyonId), kisi: s.kisiler!.find((x) => x.kisiId === kisi.id)?.uretilen };
+    };
+    assert.deepEqual(await satirlar(), { makine: [5, 0], istasyon: [5, 0, 0], kalite: undefined, kisi: 5 });
+    await sahip().sorgu(
+      `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, hurda_nedeni_id, adet, kisi_id, makine_id, zaman, karar, karar_kisi_id, karar_zamani)
+       SELECT $1, $2, $1, $3, min(id), 2, $4, $5, $6::timestamptz, 'kabul', $7, $8::timestamptz FROM hurda_nedeni`,
+      [is.emirId, is.isEmriId, kalite.isEmriId, kisi.id, o.makineler[0], an(9.2), yoneticiId, an(9.5)]);
+    await sayimYaz(kalite.emirId, yoneticiId, k.istasyonId, 9.5, 2);
+    assert.deepEqual(await satirlar(), { makine: [7, 0], istasyon: [7, 0, 0], kalite: undefined, kisi: 7 });
+  });
+
   test('AR-AN-12: emek verimi standart süre / vardiya mesaisidir; üç makineye bakan kişide makine başına payın üç katı; izinli gün mesaiye girmez', async () => {
     const o = await ortamKur(3);
     const kisi = await kisiKur(`emek${(sayac += 1)}`, ['sayfa.arkon']);
