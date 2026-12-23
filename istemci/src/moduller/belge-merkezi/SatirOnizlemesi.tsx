@@ -51,12 +51,12 @@ export function OnizlemeAlani({ b, parca, dugme, children }: { b: BelgeSatiri; p
   useEffect(() => () => { clearTimeout(bekleyen.current); }, []);
   useEffect(() => {
     if (!acik) return undefined;
-    const dis = (o: Event) => { if (!capa.current?.contains(o.target as Node)) durumYaz('kapali'); };
+    const dis = (o: Event) => { if (![capa, katman].some((r) => r.current?.contains(o.target as Node))) durumYaz('kapali'); };
     const tus = (o: KeyboardEvent) => { if (o.key === 'Escape') durumYaz('kapali'); };
     document.addEventListener('pointerdown', dis);
     document.addEventListener('keydown', tus);
     return () => { document.removeEventListener('pointerdown', dis); document.removeEventListener('keydown', tus); };
-  }, [acik, capa]);
+  }, [acik, capa, katman]);
 
   const fare = {
     onPointerEnter: (o: PointerEvent) => {
@@ -79,7 +79,13 @@ export function OnizlemeAlani({ b, parca, dugme, children }: { b: BelgeSatiri; p
           </button>
         )}
       {acik && createPortal(
-        <div ref={katman} className="tc-acilir-katman tc-cz-on" role="tooltip"><OnizlemeIcerigi b={b} parca={parca} /></div>,
+        // Portalın olayı React'te satıra tırmanır: sabit önizlemeye dokunmak yalnız onu kapatır, altındaki satırı ya da menüyü açmaz.
+        <div
+          ref={katman} className="tc-acilir-katman tc-cz-on" role="tooltip" data-sabit={durum === 'sabit' ? '' : undefined}
+          onClick={(o) => { o.stopPropagation(); durumYaz('kapali'); }}
+        >
+          <OnizlemeIcerigi b={b} parca={parca} />
+        </div>,
         document.body,
       )}
     </>

@@ -72,14 +72,14 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>): Sutun<BelgeSatiri>
     )),
   },
   { anahtar: 'tur', baslik: 'Tür', sirala: true, kartta: true, hucre: (b) => TUR_ADI[b.tur] },
-  { anahtar: 'dosya', baslik: 'Dosya', sirala: true, mono: true, hucre: (b) => b.dosyaTuru.toUpperCase() },
+  { anahtar: 'dosya', baslik: 'Dosya', sirala: true, kartta: true, mono: true, hucre: (b) => b.dosyaTuru.toUpperCase() },
   {
     anahtar: 'revizyon', baslik: 'Revizyon', sirala: true, kartta: true, kirilmaz: true,
     hucre: (b) => (b.yayindakiHarf === null
       ? <Rozet ton="uyari">Taslak {revKoduMetni(b.sonRevKodu)}</Rozet>
       : <span className="tc-cz-rev"><Rozet ton="tamam">{revKoduMetni(b.yayindakiRevKodu)}</Rozet>{b.sonHarf !== b.yayindakiHarf && <Rozet ton="uyari">Taslak {revKoduMetni(b.sonRevKodu)}</Rozet>}</span>),
   },
-  { anahtar: 'guncellendi', baslik: 'Güncellendi', sirala: true, mono: true, hucre: (b) => zamanMetni(b.guncellendi) },
+  { anahtar: 'guncellendi', baslik: 'Güncellendi', sirala: true, kartta: true, mono: true, hucre: (b) => zamanMetni(b.guncellendi) },
   ];
 };
 
