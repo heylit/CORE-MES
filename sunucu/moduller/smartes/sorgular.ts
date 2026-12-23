@@ -1371,8 +1371,11 @@ export async function yazilmamisDogrudanVar(db: Db, smartesId: number): Promise<
   return r?.var ?? false;
 }
 
-export function bekleyenOnaySay(db: Db, kip: 'dogrudan' | 'onayla'): Promise<number> {
-  return onaySay(db, 'bekliyor', kip);
+// Menü sayısı: kişi kararı bekleyenler ile yazılamayanlar (4761). Onayla kipinde iki koşul örtüşür; satır bir kez sayılır.
+export async function menuOnaySayisi(db: Db, kip: 'dogrudan' | 'onayla'): Promise<number> {
+  const r = await db.tek<{ n: number }>(
+    `SELECT count(*)::int AS n FROM smartes_adet_onayi o WHERE (${gorunumKosulu('bekliyor', kip)}) OR (${gorunumKosulu('yazilamayan', kip)})`);
+  return r?.n ?? 0;
 }
 
 export interface OnayListeSatiri {
@@ -1425,19 +1428,66 @@ function gorunumKosulu(g: OnayGorunumu, kip: 'dogrudan' | 'onayla'): string {
     : "o.durum = 'bekliyor' AND (NOT o.dogrudan OR o.bekleme IN ('fire-eslenmedi', 'eksi-fark'))";
 }
 
-export async function onaySay(db: Db, g: OnayGorunumu, kip: 'dogrudan' | 'onayla', cakisanSiniri = new Date(0)): Promise<number> {
+// isEmriIdleri verilirse yalnız o adımların satırları (4761: bir emre süzülmüş liste); null süzgeç yok demektir.
+const adimKosulu = (parametre: string): string => `(${parametre}::int[] IS NULL OR g.is_emri_id = ANY(${parametre}::int[]))`;
+
+export async function onaySay(
+  db: Db, g: OnayGorunumu, kip: 'dogrudan' | 'onayla', cakisanSiniri = new Date(0), isEmriIdleri: readonly number[] | null = null,
+): Promise<number> {
   const r = await db.tek<{ n: number }>(
-    `SELECT count(*)::int AS n FROM smartes_adet_onayi o WHERE $1::timestamptz IS NOT NULL AND ${gorunumKosulu(g, kip)}`, [cakisanSiniri]);
+    `SELECT count(*)::int AS n FROM smartes_adet_onayi o ${isEmriIdleri === null ? '' : `${ONAY_KAYNAGI} ${TEK_GIDEN}`}
+      WHERE $1::timestamptz IS NOT NULL AND ${gorunumKosulu(g, kip)} ${isEmriIdleri === null ? '' : `AND ${adimKosulu('$2')}`}`,
+    isEmriIdleri === null ? [cakisanSiniri] : [cakisanSiniri, isEmriIdleri]);
   return r?.n ?? 0;
 }
 
 // Bekleyen ve yazılamayan en eskiden, karar verilmiş ve çakışan en yeniden.
-export function onaySatirlari(db: Db, g: OnayGorunumu, kip: 'dogrudan' | 'onayla', cakisanSiniri: Date, d: Dilim): Promise<OnayListeSatiri[]> {
+export function onaySatirlari(
+  db: Db, g: OnayGorunumu, kip: 'dogrudan' | 'onayla', cakisanSiniri: Date, d: Dilim, isEmriIdleri: readonly number[] | null = null,
+): Promise<OnayListeSatiri[]> {
   return db.sorgu<OnayListeSatiri>(
-    `${ONAY_SECIMI} WHERE $1::timestamptz IS NOT NULL AND ${gorunumKosulu(g, kip)}
+    `${ONAY_SECIMI} WHERE $1::timestamptz IS NOT NULL AND ${gorunumKosulu(g, kip)} AND ${adimKosulu('$4')}
       ORDER BY ${g === 'karar' || g === 'cakisan' ? 'o.karar_zamani DESC, o.id DESC' : 'o.id'} LIMIT $2 OFFSET $3`,
-    [cakisanSiniri, d.sinir, d.atla],
+    [cakisanSiniri, d.sinir, d.atla, isEmriIdleri],
   );
+}
+
+// 4761: adımların yazılamayan sayımları, "Yazılamayan sayımlar" listesiyle aynı koşul ve türle. null: CORE adımı bilinen bütün satırlar.
+// Emri okuyan herkes görür: kullanıcının yalnız SmartES kodu verilir, adı verilmez.
+export type YazilamayanSatir = Pick<OnayListeSatiri, 'tur' | 'adet' | 'bekleme' | 'hata' | 'olusma'> & { isEmriId: number; kullaniciKodu: string | null };
+export function yazilamayanSayimlar(db: Db, isEmriIdleri: readonly number[] | null): Promise<YazilamayanSatir[]> {
+  return db.sorgu<YazilamayanSatir>(
+    `SELECT x."isEmriId", x.tur, x.adet, x.bekleme, x.hata, x.olusma, k.smartes_kullanici AS "kullaniciKodu"
+       FROM (${ONAY_SECIMI} WHERE ${gorunumKosulu('yazilamayan', 'dogrudan')} AND g.is_emri_id IS NOT NULL AND ${adimKosulu('$1')}) x
+       JOIN smartes_adet_onayi k ON k.id = x.id
+      ORDER BY x.id`, [isEmriIdleri]);
+}
+
+// 4761: yazılamayan sayımı olan emirlerin bildirim durumu. İlk görülen an korunur.
+export async function takilanEmirleriYaz(db: Db, emirIdleri: readonly number[], zaman: Date): Promise<void> {
+  if (emirIdleri.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO smartes_yazilamayan_bildirimi (uretim_emri_id, goruldu) SELECT id, $2 FROM unnest($1::int[]) id ORDER BY id
+     ON CONFLICT (uretim_emri_id) DO NOTHING`, [emirIdleri, zaman]);
+}
+
+// Bildirme hakkını tek tur kazanır: üst üste binen ikinci tur satır kilidinden sonra bildirildi'yi dolu görür (Risk K1).
+export async function takilanEmriBildirildiYap(db: Db, emirId: number, sinir: Date, zaman: Date): Promise<boolean> {
+  return await db.tek(
+    `UPDATE smartes_yazilamayan_bildirimi SET bildirildi = $3 WHERE uretim_emri_id = $1 AND bildirildi IS NULL AND goruldu <= $2
+     RETURNING uretim_emri_id`, [emirId, sinir, zaman]) !== null;
+}
+
+export async function duzelenEmirler(db: Db, takilanlar: readonly number[]): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>(
+    'SELECT uretim_emri_id AS id FROM smartes_yazilamayan_bildirimi WHERE NOT (uretim_emri_id = ANY($1::int[])) ORDER BY uretim_emri_id', [takilanlar])).map((x) => x.id);
+}
+
+// Bildirilmiş emrin satırı silindiyse true: kapatılacak bildirim vardır.
+export async function takilanEmriSil(db: Db, emirId: number): Promise<boolean> {
+  const r = await db.tek<{ bildirildi: boolean }>(
+    'DELETE FROM smartes_yazilamayan_bildirimi WHERE uretim_emri_id = $1 RETURNING bildirildi IS NOT NULL AS bildirildi', [emirId]);
+  return r?.bildirildi === true;
 }
 
 /* ---------------- 3445: yönetim sayfası, akış günlüğü ---------------- */

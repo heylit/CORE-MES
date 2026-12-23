@@ -333,6 +333,54 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
   });
 
   // Bölünmüş iş varken yazım kuyrukları motorsuz yoldan geçer; ek adım orada da ardılından önce yerleşir.
+  test('4741: hazırlık süresi boş rework de canlıya yazılır, ardılı onu bekler; birim süresi boş olan yayını durdurmaz', async () => {
+    const { op10, op20, op30, oteki } = await kur();
+    const [rework, tekrar] = await kolAc(op10) as [number, number];
+    await bitir(op10, 10);
+    await reworkDoldur(rework);
+    const sure = (ayar: number | null, birim: number | null) => vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET ayar_suresi_dk = $1, birim_sure_dk = $2 WHERE id = $3', [ayar, birim, rework]));
+    await sure(null, null);
+    const o = await onizle(await planla());
+    assert.equal(o.statusCode, 200, o.body);
+    await sure(null, 30);
+    // Makinesi seçilmemişken de motor istasyonunun makinesine yerleştirir.
+    const makinesi = (id: number | null) => vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $1 WHERE id = $2', [id, rework]));
+    await makinesi(null);
+    const m = await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi');
+    assert.deepEqual([m.yerlesimler.some((x) => x.isEmriId === rework), m.yerlesmeyen], [true, []]);
+    await makinesi(durum().makineA);
+    const y = await yayinla(await planla());
+    const { emirNo } = await kimlik(op10);
+    assert.deepEqual([y.yazilamaz.filter((x) => x.startsWith(emirNo)), y.uyarilar ?? []], [[], []]);
+    const p = await plan();
+    const yer = (id: number) => p.yerlesimler.find((x) => x.isEmriId === id)!;
+    assert.deepEqual([rework, tekrar, op30, op20, oteki].map((x) => yerli(p, x)), [true, true, true, true, true]);
+    assert.equal((Date.parse(yer(rework).bitis) - Date.parse(yer(rework).baslangic)) / 60_000, 60, '2 parça, parça başına 30 dakika, hazırlıksız');
+    assert.ok(Date.parse(yer(tekrar).baslangic) >= Date.parse(yer(rework).bitis));
+    assert.deepEqual((await fark())?.isler, []);
+    for (const x of [op20, op30, oteki, rework, tekrar]) await bitir(x, 0);
+  });
+
+  for (const makineli of [true, false]) test(`4741: birim süresi boş rework (${makineli ? 'makinesi seçili' : 'makinesiz'}) yerleşmez ve nedenini söyler; öteki emir yayınlanır`, async () => {
+    const { op10, op20, op30, oteki } = await kur();
+    const [rework, tekrar] = await kolAc(op10) as [number, number];
+    await bitir(op10, 10);
+    await reworkDoldur(rework);
+    await vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET ayar_suresi_dk = NULL, birim_sure_dk = NULL, makine_id = $1 WHERE id = $2', [makineli ? durum().makineA : null, rework]));
+    const m = await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi');
+    assert.deepEqual([m.yerlesimler.map((x) => x.isEmriId).sort((x, y) => x - y), m.yerlesmeyen.map((x) => x.isEmriId).sort((x, y) => x - y)], [[op20, oteki], [op30, tekrar, rework]]);
+    if (!makineli) assert.equal(m.yerlesmeyen.find((x) => x.isEmriId === rework)?.nedenKodu, 'ek-adaysiz', 'süresiz adıma tezgâh önerilmez');
+    const surum = await planla();
+    const o = await onizle(surum);
+    assert.equal(o.statusCode, 200, o.body);
+    await yayinla(surum);
+    const p = await plan();
+    assert.deepEqual([op20, oteki, rework, tekrar, op30].map((x) => yerli(p, x)), [true, true, false, false, false]);
+    const neden = (id: number) => p.yerlesmemis.find((x) => x.isEmriId === id)?.neden;
+    assert.equal(neden(rework), makineli ? 'Süre bilinmiyor.' : 'Ek adımın operasyonuna bağlı tezgâh yok ya da süresi yok; kaynak seçin.');
+    for (const x of [op20, op30, oteki, rework, tekrar]) await bitir(x, 0);
+  });
+
   test('4741: bölünmüş iş olan yayında da makinesi yazılmış rework yerleşir', async () => {
     const { op10, op20, op30, oteki } = await kur();
     const [rework, tekrar] = await kolAc(op10) as [number, number];

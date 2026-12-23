@@ -65,9 +65,20 @@ describe('4708 Depo işlerinden fason dönüşü', () => {
     expect((await gonderilen(istekler)).satirlar).toEqual([{ malzemeId: 933, miktar: '7', parti: null, fasonIsi: { isEmriId: 70 }, ambalaj: null, sevkKalemiId: 41 }]);
   });
 
-  it('fason işi açık değilse satır dolmaz, neden yazılır', async () => {
+  it('4746: sevkiyat kalemi olmayan dönüş yalnız fason işiyle açılır; firmadaki adetle dolar, tek siparişi varsa ona bağlanır', async () => {
+    for (const [siparisler, bag] of [[[], {}], [[siparis()], { siparisSatirId: 5 }]] as const) {
+      cleanup();
+      const istekler = kur([...siparisler]);
+      ac('/stok/mal-kabul?fasonIsEmri=70');
+      expect((await screen.findByLabelText<HTMLInputElement>(/Dönen adet/)).value).toBe('7');
+      const g = await gonderilen(istekler);
+      expect([g.tur, g.satirlar]).toEqual(['satin_alma', [{ malzemeId: 933, miktar: '7', parti: null, ...bag, fasonIsi: { isEmriId: 70 }, ambalaj: null }]]);
+    }
+  });
+
+  it.each(['sevkKalemi=41', 'fasonIsEmri=70'])('fason işi açık değilse satır dolmaz, neden yazılır (%s)', async (adres) => {
     kur([], []);
-    ac('/stok/mal-kabul?sevkKalemi=41');
+    ac(`/stok/mal-kabul?${adres}`);
     expect(await screen.findByText(/Fason işi açık değil/)).toBeTruthy();
     expect(screen.queryByLabelText(/Dönen adet/)).toBeNull();
   });

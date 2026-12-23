@@ -183,7 +183,7 @@ export const tumFirmalar = (db: Db) =>
 
 export interface SecimSatiri { id: number; kod: string | null; ad: string; tur: FirmaTuru; paraBirimi: string; vadeGunu: number | null }
 export function firmaAra(
-  db: Db, s: { metin: string | null; turler: FirmaTuru[] | null; yalnizAktif: boolean; sinir: number; fason?: boolean | null },
+  db: Db, s: { metin: string | null; turler: FirmaTuru[] | null; yalnizAktif: boolean; sinir: number | null; fason?: boolean | null },
 ): Promise<SecimSatiri[]> {
   return db.sorgu<SecimSatiri>(
     `SELECT id, kod, ad, tur, para_birimi AS "paraBirimi", vade_gunu AS "vadeGunu"

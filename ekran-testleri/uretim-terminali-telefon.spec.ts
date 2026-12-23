@@ -10,10 +10,10 @@ const paket = (n: number) => ({
   material: '', note: '', files: [], primary: null, plan: [], steps: [], seq: n, status: 'published', version: 1, dirty: false, createdAt: n, updatedAt: n + 1, publishedAt: n + 1, by: 'Ekran',
 });
 
-type Ek = Partial<Pick<ReturnType<typeof paket>, 'note' | 'mc' | 'part' | 'partNo' | 'proje'>> & { sonuc?: { state: string; good: number } };
-async function ac(page: Page, git: (yol: string) => Promise<void>, buyuk = false, { sonuc, ...ek }: Ek = {}): Promise<void> {
+type Ek = Partial<Pick<ReturnType<typeof paket>, 'note' | 'mc' | 'part' | 'partNo' | 'proje'>> & { sonuc?: { state: string; good: number }; ikinciParca?: string };
+async function ac(page: Page, git: (yol: string) => Promise<void>, buyuk = false, { sonuc, ikinciParca, ...ek }: Ek = {}): Promise<void> {
   const t = String(Date.now());
-  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: { ...paket(n), ...ek, id: `${t}-${String(n)}` } })) } }));
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: { ...paket(n), ...ek, ...(n === 2 && ikinciParca !== undefined ? { part: ikinciParca } : {}), id: `${t}-${String(n)}` } })) } }));
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
   // İlk işin kaydı (durum ve iyi adet) tarayıcıda uydurulur: sunucu emir bağı olmayan pakete sayım yazmaz.
   if (sonuc) await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: `${t}-1`, surum: 1,
@@ -605,14 +605,20 @@ test.describe('tam ekran iş (sürüm 3)', () => {
   });
 
   test('İşler\'de başka işe dokununca tam ekranda önizleme (Dön / Bu işe geç); Dön ekrandaki işe getirir', async ({ page, ac: git }) => {
-    await ac(page, git);
+    // İki işin parça adı ayrıdır: kart ekrandaki işin değil, seçilen işin adını yazar.
+    await ac(page, git, false, { ikinciParca: 'ORN KAPAK' });
     await gezinme(page).getByRole('button', { name: 'İşler' }).click();
     await page.getByText('ORN-UE-00292').first().click();
-    const grup = page.getByRole('group', { name: 'Önizleme · ekrandaki iş değişmez' });
-    await expect(grup).toBeVisible({ timeout: 10_000 });
-    await expect(grup.getByRole('button', { name: 'Bu işe geç' })).toBeVisible();
-    await grup.getByRole('button', { name: 'Ekrandakine dön' }).click();
-    await expect(grup).toHaveCount(0);
+    const kart = page.getByRole('region', { name: 'Önizleme: ORN KAPAK', exact: true });
+    await expect(kart).toBeVisible({ timeout: 10_000 });
+    for (const yazi of ['ORN KAPAK', 'ORN-UE-00292', 'Op 70 · Tornalama ve delik delme']) await expect(kart.getByText(yazi, { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(kart.getByRole('button', { name: 'Bu işe geç' })).toBeVisible();
+    // Altındaki kart hâlâ ekrandaki iştir.
+    const ekrandaki = page.locator('.tc-ik:not(.tc-ik-onizleme)');
+    await expect(ekrandaki).toContainText('ORN FLANŞ');
+    await expect(ekrandaki).toContainText('Op 60');
+    await kart.getByRole('button', { name: 'Ekrandakine dön' }).click();
+    await expect(kart).toHaveCount(0);
     await expect(page.locator('.tc-ik')).toContainText('Op 60');
   });
 });

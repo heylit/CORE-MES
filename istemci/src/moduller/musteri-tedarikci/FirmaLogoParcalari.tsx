@@ -37,7 +37,7 @@ function useArama(metin: string): { secenekler: readonly LogoCariSecenegi[]; ile
   // CORE'da eşi olan cari (kayıt, kod, vergi no) CORE satırıyla zaten gelir; alınamayan (kodu sığmayan) gösterilmez.
   return {
     secenekler: d.cariler.filter((c) => c.eslesme === null && c.alinamaz === null)
-      .map((c) => ({ logoKayitNo: c.logoKayitNo, kod: c.kod, ad: c.ad ?? c.kod, kaynak: c })),
+      .map((c) => ({ logoKayitNo: c.logoKayitNo, kod: c.kod, ad: c.ad ?? c.kod, crm: c.logoCrm ?? 'bilinmiyor', kaynak: c })),
     ileti: null,
     araniyor: false,
   };

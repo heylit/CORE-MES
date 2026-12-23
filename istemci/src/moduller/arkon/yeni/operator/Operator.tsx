@@ -2679,7 +2679,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
             <div className="tc-ay1-uretim">
               {/* 4294 (sürüm 3 a; 3338-6 a yerine): işler İşler sekmesinde; üstte işin satırı, altında tek satır rota, durum ve işin çipleri tek satır,
                   sayaç, tüpler, düzeltme ve Toplu giriş ilk ekranda. */}
-              {b ? <div className="tc-ay1-onizleme-serit"><SiraOnizleme don={() => bakilanYaz(null)} gec={() => isSec(bi)} sayac={{ acik: isler.filter((x) => !x.empty && x.state !== 'done').length, sira: `${String(bi + 1)}/${String(isler.length)}` }} /></div> : null}
+              {b ? <SiraOnizleme is={b} don={() => bakilanYaz(null)} gec={() => isSec(bi)} sayac={`${String(bi + 1)}/${String(isler.length)}`} /> : null}
               <IsKimligi telefon is={o} oz={oz} since={since} ac={aktifAc} adim={adimSirasi} rota={{ metin: null, ac: () => rotaAc() }} bildirimYeri={bildirimYuvasiYaz}
                 sag={<>{uyariCipi(false)}{!call && !pv ? <button type="button" className="tc-ik-cagri" onClick={() => ovYaz('call')} title="Çağrı: bakım, kalite, amir"><Simge ad="help" boyut="k" />Çağır</button> : null}</>}>
                 {kaliteGorunumu ? null : sayiPaneli}

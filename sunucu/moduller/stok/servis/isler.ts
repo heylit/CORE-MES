@@ -5,18 +5,22 @@ import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { malzemeIstekleriSorgusu, toplamalarSorgusu, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
-  IS_KAYNAK_TURLERI, defterIsi, fasonaIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
-  teslimIsi, toplamaIsi, type IsKaynagi,
+  IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
+  teslimIsi, toplamaIsi, urunSevkiIsi, type IsKaynagi,
 } from '../kurallar.ts';
 import { emirMalzemeleri, emirNolari, emirlerinProjeleri } from '../../uretim-emirleri/disari.ts';
 import { malzemeAdlari, malzemeOzellikleri, malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { projeKodAdlari } from '../../projeler/disari.ts';
+import { urunSevkBekleyenleri } from '../../sevkiyat/disari.ts';
 import { kabulSiparisBaglari } from '../sorgular.ts';
 import { acikSiparisSatirlari, siparisSatiriProjeleri } from './giris.ts';
 import { depoSevkListesi } from './dis-akis.ts';
 import { fasonGidisleri } from './fason-gidis.ts';
 import { sayimFarklari } from './hareket.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
+import { parcaIsleri } from './parca-hazirla.ts';
+import { fasonaGidecekYerMetinleri, urunYerMetinleri, yazilmisGidisYerleri } from './parca-yeri.ts';
 import { rafaIsleri } from './rafa.ts';
 import { defterFarklari } from './refakat.ts';
 import { malzemeIstekleriListesi, yoldakiTeslimIsleri } from './teslim.ts';
@@ -27,7 +31,7 @@ const OKUMA_SINIRI = 200;
 // 4615: satırın projesini bulduran bağ (proje, emir ya da mal kabul satırı); istemciye gitmez, `isler` projeyi yazıp siler.
 // 4638: emir ve adımın OP'si de buradan; fason eşleşmesi (iş emri, gidiş mi) satırlar birleşince silinir.
 // 4643, 4690: malzemeId satırın kodunu, kalitesini ve ölçüsünü malzeme kartından bulmak içindir, istemciye gitmez.
-interface ProjeKaynagi { projeId?: number | null; emirId?: number | null; kabulSatirId?: number | null; opNo?: number | null; malzemeId?: number | null }
+interface ProjeKaynagi { projeId?: number | null; emirId?: number | null; kabulSatirId?: number | null; opNo?: number | null; malzemeId?: number | null; parcaMiktari?: bigint }
 type KaynakIsi = IsSatiri & ProjeKaynagi & FasonEsi;
 type Okuyucu = (db: Db, k: Kullanici) => Promise<KaynakIsi[]>;
 // Kaynak sırası tablonun okuma sırasıdır; her kaynak var olan servisin okumasıdır (yetki ve kapsam süzgeci onun içinde).
@@ -42,17 +46,44 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     const { satirlar } = await depoSevkListesi(db);
     const fasonGidisi = (d: (typeof satirlar)[number]): boolean => d.is === 'cikis' && d.kaynak === 'fason';
     const adimlar = new Map(satirlar.some(fasonGidisi) ? (await fasonGidisleri(db)).map((g) => [g.isEmriId, g] as const) : []);
+    // 4746: depocu çıkacak parçanın durduğu yeri görür; emirsiz çıkışta yer çıkışta seçilir.
+    const fasonYeri = await fasonaGidecekYerMetinleri(db, satirlar.flatMap((d) => (fasonGidisi(d) && d.adetSabit !== true && d.uretimEmriId !== null && d.isEmriId !== null ? [{ uretimEmriId: d.uretimEmriId, isEmriId: d.isEmriId, gidecek: adimlar.get(d.isEmriId)?.gidecek ?? Number(d.adet ?? 0) }] : [])));
+    const gidisYeri = await yazilmisGidisYerleri(db, satirlar.filter((d) => d.adetSabit === true).map((d) => d.kalemId));
+    const urunCikisi = (d: (typeof satirlar)[number]): boolean => d.is === 'cikis' && d.kaynak === 'urun';
+    const urunYeri = await urunYerMetinleri(db, satirlar.filter(urunCikisi).map((d) => ({ uretimEmriId: d.uretimEmriId, malzemeNo: d.malzemeId })));
     return satirlar.map((d) => {
       const g = fasonGidisi(d) && d.isEmriId !== null ? adimlar.get(d.isEmriId) : undefined;
-      const s = sevkIsi(d);
+      const s = sevkIsi(d, d.adetSabit === true ? gidisYeri.get(d.kalemId) : fasonGidisi(d) && d.isEmriId !== null ? fasonYeri.get(d.isEmriId) : urunCikisi(d) && d.uretimEmriId !== null ? urunYeri.get(d.uretimEmriId) : undefined);
       return { ...(g === undefined ? s : fasonSevkIsi(s, g)), emirId: d.uretimEmriId, opNo: d.opNo, malzemeId: d.malzemeId, isEmriId: d.isEmriId, fasonGidisi: fasonGidisi(d) };
     });
   },
+  // 4746: biten ürün, son çıkış listesine düşene kadar (bırakılacak, sonra sevkiyatı bekleyen).
+  'urun-sevki': async (db) => {
+    const l = await urunSevkBekleyenleri(db);
+    if (l.length === 0) return [];
+    const nolar = await emirNolari(db, l.map((u) => u.uretimEmriId));
+    const adlar = await malzemeAdlari(db, [...new Set(l.flatMap((u) => (u.malzemeNo === null ? [] : [u.malzemeNo])))]);
+    const firmalar = await firmaAdlari(db, l.flatMap((u) => (u.firmaId === null ? [] : [u.firmaId])));
+    const yer = await urunYerMetinleri(db, l);
+    return l.map((u) => ({
+      ...urunSevkiIsi({
+        ...u, emirNo: nolar.get(u.uretimEmriId) ?? `Kalem ${String(u.kalemId)}`, malzemeAd: u.malzemeNo === null ? null : adlar.get(u.malzemeNo) ?? null,
+        firmaAd: u.firmaId === null ? null : firmalar.get(u.firmaId) ?? null,
+      }, yer.get(u.uretimEmriId) ?? YERI_BILINMIYOR),
+      emirId: u.uretimEmriId, malzemeId: u.malzemeNo,
+    }));
+  },
   // 4699: önceki adım ürettikçe fasona gidecek parça; bırakılınca ve depoya düşünce yerini sevk satırına bırakır.
-  fasona: async (db) => (await fasonGidisleri(db)).flatMap((g) => {
-    const s = fasonaIsi(g);
-    return s === null ? [] : [{ ...s, emirId: g.uretimEmriId, opNo: g.opNo, malzemeId: g.malzemeNo }];
-  }),
+  fasona: async (db) => {
+    const l = await fasonGidisleri(db);
+    const yer = await fasonaGidecekYerMetinleri(db, l.filter((g) => g.gidecek > 0 && g.asama !== null && g.asama !== 'depoda'));
+    return l.flatMap((g) => {
+      const s = fasonaIsi(g, yer.get(g.isEmriId) ?? null);
+      return [s, fasondanDonecekIsi(g)].flatMap((x) => (x === null ? [] : [{ ...x, emirId: g.uretimEmriId, opNo: g.opNo, malzemeId: g.malzemeNo }]));
+    });
+  },
+  // 4746: depoda sıradaki istasyon adımını bekleyen parça (fasondan dönen dahil).
+  parca: (db) => parcaIsleri(db),
   rafa: (db) => rafaIsleri(db),
   istek: async (db, k) => {
     const l: KaynakIsi[] = [];
@@ -77,7 +108,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
 // Proje okunamazsa satır projesiz gelir (iş listesi düşmez); proje uydurulmaz.
 async function projeleriYaz(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<IsSatiri[]> {
   const sade = l.map((x): IsSatiri => {
-    const s = { ...x }; delete s.projeId; delete s.emirId; delete s.kabulSatirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.fasonda; delete s.fasonBekliyor; delete s.malzemeId; return s;
+    const s = { ...x }; delete s.projeId; delete s.emirId; delete s.kabulSatirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.fasonda; delete s.fasonBekliyor; delete s.fasonDonecek; delete s.malzemeId; delete s.parcaMiktari; return s;
   });
   const emirler = await emirBaglari(db, l, gunluk);
   const ozellikler = await malzemeOzellikleriOku(db, l, gunluk);
@@ -157,7 +188,7 @@ export async function isler(db: Db, k: Kullanici, okuyucular: Record<IsKaynagi, 
   // 4638: fason gidiş ve dönüşü kaynaklar arası birleşir; birleşen satır gidişin kaynağında kalır, dönüş kendi kaynağından düşer.
   const kaynagi = new Map(kaynaklar.flatMap((l, i) => l.flatMap((s) => [[s.anahtar, i] as const, ...(s.fasonGidisi === true && s.isEmriId != null ? [[`fason:${String(s.isEmriId)}`, i] as const] : [])])));
   const parcali = kaynaklar.map((): KaynakIsi[] => []);
-  for (const s of fasonSatirlariniBirlestir(kaynaklar.flat())) parcali[kaynagi.get(s.anahtar)!]!.push(s);
+  for (const s of fasonSatirlariniBirlestir(rafaSatirlariniSadelestir(kaynaklar.flat()))) parcali[kaynagi.get(s.anahtar)!]!.push(s);
   // 4655 D5: emir satırı Depo işlerinde yoktur (Üretim emri işleri sayfasında); emre bağlı işler kendi satırında, düz listede.
   const projeli = await projeleriYaz(db, parcali.flat(), gunluk);
   let i = 0;

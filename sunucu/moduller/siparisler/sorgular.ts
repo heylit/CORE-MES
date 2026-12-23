@@ -1264,12 +1264,13 @@ export async function logoHatasiYaz(db: Db, tur: 'teklif' | 'siparis', id: numbe
 // CORE'un kendi nedeni giden kutusuna değil sıraya yazılır). Siparişin birden çok sırası olsa en yenisi alınır.
 // 4153: teklif sırası "gönderilmeyecek" ise sipariş teklifsiz gider; rozet siparişin kendi sırasındaki nedeni (anahtar kapalı, kur yok) gösterir.
 export interface LogoSiparisTeklifSirasi {
-  siparisId: number; teklifSiraId: number; teklifNo: string; teklifSurumNo: number; teklifHata: string | null; teklifGonderilmeyecek: boolean; siparisHata: string | null;
+  siparisId: number; teklifSiraId: number; teklifNo: string; teklifSurumNo: number; teklifHata: string | null; teklifGonderilmeyecek: boolean; teklifGonderildi: boolean; siparisHata: string | null;
 }
 export function logoSiparisTeklifSiralari(db: Db, siparisIdler: readonly number[]): Promise<LogoSiparisTeklifSirasi[]> {
   return db.sorgu<LogoSiparisTeklifSirasi>(
     `SELECT DISTINCT ON (g.siparis_id) g.siparis_id AS "siparisId", t.id AS "teklifSiraId", k.no AS "teklifNo", t.surum_no AS "teklifSurumNo",
             CASE WHEN t.durum = 'hata' THEN t.hata END AS "teklifHata", t.durum = 'gonderilmeyecek' AS "teklifGonderilmeyecek",
+            t.durum = 'gonderildi' AS "teklifGonderildi",
             CASE WHEN g.durum = 'hata' THEN g.hata END AS "siparisHata"
        FROM siparisler_logo_gonderim g
        JOIN siparisler_logo_gonderim t ON t.tur = 'teklif' AND t.teklif_id = g.teklif_id AND t.surum_no = g.surum_no

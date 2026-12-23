@@ -18,6 +18,7 @@ import { adimBekleyeni, adimHatalisi, adimHurdasi, adimSaglami, sureOzeti } from
 import { IsEmriDuzenle, isEmriKilitleri, isEmriYetkisi } from './IsEmriDuzenle.tsx';
 import { SmartesAdimRozeti, SMARTES_DURUM_ADI, SMARTES_DURUM_TONU } from './SmartesRozeti.tsx';
 import { FasonGkkOzeti, OtomatikKontrolRozeti, dalMetni, fasonMu, yerMetni } from './UretimYerleri.tsx';
+import { AdimYazilamayani } from './YazilamayanSayim.tsx';
 import './uretim-emirleri.css';
 import './adim-tablosu.css';
 
@@ -181,6 +182,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
             {telefon && smartesDar && sm?.durum != null && <Rozet ton={SMARTES_DURUM_TONU[sm.durum]}>SmartES: {sm.durum === 'durdu' ? 'Durdu' : 'Yeniden denenecek'}</Rozet>}
           </span>
         ) : ekler.get(opNo)?.yedek}
+        {telefon && sm?.yazilamayan != null && <AdimYazilamayani yazilamayan={sm.yazilamayan} />}
         {/* 4694: Hatalı sütunu telefon kartında yoktur; kararı bekleyen hatalı parça durumun yanında söylenir. */}
         {telefon && is !== null && kalitedeRozeti(is)}
         {is !== null && (fasonMu(is) || is.kontrolDisi === true) && (
@@ -253,7 +255,12 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
     { anahtar: 'yer', baslik: 'Makine · istasyon', kartta: true, kartTamSatir: true, kirilmaz: !telefon, sirala: true, csv: (s) => s.yer, hucre: (s) => s.yer },
     { anahtar: 'baslangic', baslik: 'Başlangıç', kartta: true, kirilmaz: true, csv: (s) => s.baslangic, hucre: (s) => s.baslangic },
     ...(eki.adimliOkur ? [{ anahtar: 'smartes', baslik: 'SmartES', csv: (s: AdimSatiri) => (s.sm?.durum == null ? null : SMARTES_DURUM_ADI[s.sm.durum]),
-      hucre: (s: AdimSatiri) => (s.sm === null || eki.smartes.hata ? null : <SmartesAdimRozeti adim={s.sm} hata={false} />) }] : []),
+      hucre: (s: AdimSatiri) => (s.sm === null || eki.smartes.hata ? null : (
+        <span className="tc-smartes-hucre tc-smartes-emir-liste">
+          <SmartesAdimRozeti adim={s.sm} hata={false} />
+          {s.sm.yazilamayan != null && <AdimYazilamayani yazilamayan={s.sm.yazilamayan} />}
+        </span>
+      )) }] : []),
     ...degerler,
     ...(islemVar ? [{ anahtar: 'islem', baslik: '', sabit: 'sag' as const, eylem: true, csv: false as const, hucre: (s: AdimSatiri) => {
       const menu = menuAl(s.opNo);

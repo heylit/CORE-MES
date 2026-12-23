@@ -10,16 +10,20 @@ export interface UretimLotuHam {
   rotaRevizyonuId: number | null; atlananAdimlar: number[];
   // 4620 D5d: -K lotunun kalite kararı (kararsızken null).
   kaliteKarari: KaliteKarariLotu | null;
+  // 4771: lot başka emre devredildiyse (soy 'devir') devraldığı lotun numarası; "birleşti" durumu ikisinde de aynıdır.
+  devredildigi: string | null;
 }
 export type KaliteKarariLotu = 'hurda' | 'red' | 'rework' | 'kabul' | 'sartli_kabul';
 export const uretimLotlariListe = (db: Db, sinir: number): Promise<UretimLotuHam[]> =>
   db.sorgu(`SELECT r.id, r.lot_no AS "lotNo", k.lot_no AS "kokLotNo", r.uretim_emri_id AS "uretimEmriId", r.malzeme_id AS "malzemeId",
       p.lot_no AS "kaynakLotNo", r.mamul_revizyonu AS "mamulRevizyonu", r.adet,
       CASE WHEN r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NOT NULL THEN 'birlesti' ELSE r.durum END AS durum, ${zamanMetni('r.kayit_zamani')} AS "kayitZamani",
-      r.kalite_karari AS "kaliteKarari", r.rota_revizyonu_id AS "rotaRevizyonuId", r.atlanan_adimlar AS "atlananAdimlar"
+      r.kalite_karari AS "kaliteKarari", r.rota_revizyonu_id AS "rotaRevizyonuId", r.atlanan_adimlar AS "atlananAdimlar", dv.lot_no AS devredildigi
     FROM stok_refakat_partisi r
     LEFT JOIN stok_refakat_partisi k ON k.id = r.kok_refakat_partisi_id
     LEFT JOIN stok_parti p ON p.id = r.parti_id
+    LEFT JOIN LATERAL (SELECT a.lot_no FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi a ON a.id = s.alt_refakat_partisi_id
+                        WHERE s.ust_refakat_partisi_id = r.id AND s.tur = 'devir' ORDER BY s.id LIMIT 1) dv ON true
     WHERE r.lot_no IS NOT NULL
     ORDER BY r.kayit_zamani DESC, r.id DESC
     LIMIT $1`, [sinir]);

@@ -10,6 +10,7 @@ import { gocleriUygula } from '#cekirdek/goc.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -23,7 +24,7 @@ import { smartesTarihi } from './soap.ts';
 import { bilgiKodu, listeKayitlari } from './kurallar.ts';
 import { listeYaz, operasyonKoduSql } from './sorgular.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { acikIsTuru, adimSmartesCalismalari, hareketleriYaz, isEmriDurumlari, makineninEmirsizIsi, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { acikIsTuru, adimSmartesCalismalari, hareketleriYaz, isEmriDurumlari, makineninEmirsizIsi, okumaTuru, sayimlariYaz, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 // 4531 D3c: SmartES'ten alınan emrin adımına SmartES makine kayıtları (sayım, hareket) bugünkü SmartES yolundan yazılır; adım aynadaki
@@ -153,6 +154,17 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     await oku([satir(k, 9501, 10)]);
     await oku([satir(k, 9501, 12)]);
     assert.deepEqual((await sayimlar(k.emirId)).map((x) => x.adet), [10, 2]);
+  });
+
+  test('4761: SmartES\'ten alınan emirde yazılamayan sayım emrin o adımında nedeniyle görünür; yazılınca boşalır', async () => {
+    const k = await kur(['ORNOP10', 'ORNOP20']);
+    const emirde = async () => ((await istek('GET', `/smartes/emir-durumlari?emir=${String(k.emirId)}`)).json() as SmartesEmirDurumlariCevabi).emirler[0]!
+      .adimlar.map((x) => [x.isEmriId, x.durum, x.yazilamayan?.saglam ?? null, x.yazilamayan?.nedenler[0]?.kisa ?? null]);
+    await oku([satir(k, 9505, 6)]);
+    assert.deepEqual(await emirde(), [[k.adimlar[0], 'smartesten', 6, 'Bu adım çalışmıyor'], [k.adimlar[1], 'smartesten', null, null]]);
+    await baslat(k);
+    await vt().tx((db) => sayimlariYaz(db, new Date(simdi), { yeniden: true }));
+    assert.deepEqual((await emirde()).map((x) => x[2]), [null, null]);
   });
 
   test('onay kipinde kayıt onaya düşer, SmartES emri ve adımıyla görünür; onaylanınca adıma yazılır', async () => {

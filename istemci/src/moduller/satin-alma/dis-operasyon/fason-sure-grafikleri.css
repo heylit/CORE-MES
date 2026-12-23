@@ -2,3 +2,5 @@
 .sa-fason-suzgec { display: flex; flex-wrap: wrap; gap: var(--b-3); }
 .sa-fason-suzgec > * { flex: 1 1 var(--pano-kart-enaz); min-width: 0; }
 .sa-fason-kartlar { display: grid; gap: var(--b-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--pano-kart-enaz)), 1fr)); }
+/* Kartın ekran okuyucu tablosu uzun etiketle telefonda sayfayı genişletiyordu; kart kendi içinde keser. */
+.sa-fason-kartlar > .tc-grafik-karti { position: relative; overflow: clip; }

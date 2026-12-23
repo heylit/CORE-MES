@@ -1037,7 +1037,8 @@ function yerlesmemeNedeni(b: Baglam, i: Is, yerlesmis: ReadonlySet<number>): Yer
   return yerlesmeme('bilinmiyor', i.durum === 'basladi' ? CALISIYOR_YERSIZ : (i.tur ?? 'rota') !== 'rota' && i.kaynak?.tur === 'kisi' ? KISIYE_EK : HENUZ_YAZILMADI);
 }
 // 686 a: rotada olmayan ek adım (rework, tamir, ek) emrin kendi adımıdır; motor onu rotadan tanımaz, süresi ve emrin içindeki komşuları
-// istekle gider. Süre metni okunamazsa sıfır değil null'dır: o adım gönderilmez, motor yerleştiremez ve komut reddedilir.
+// istekle gider. Hazırlık süresi isteğe bağlıdır, boşsa 0'dır (isSuresi). Birim süresi boş ya da metni okunamayan adım gönderilmez: motor
+// yerleştiremez, nedeniyle yerleşmemiş kalır.
 function ekAdimlari(
   b: Baglam, idler: readonly number[], anahtarOf: (id: number) => string | null, adaylar: ReadonlyMap<number, readonly number[]> = new Map(),
 ): NonNullable<PlanMotoruIstegi['ekAdimlar']> {
@@ -1045,7 +1046,7 @@ function ekAdimlari(
   const emri = (e: number) => [...b.isler.values()].filter((x) => x.uretimEmriId === e).sort((x, y) => x.sira - y.sira);
   return idler.map((id) => b.isler.get(id)!).filter((i) => (i.tur ?? 'rota') !== 'rota').sort((x, y) => x.uretimEmriId - y.uretimEmriId || x.sira - y.sira)
     .flatMap((i) => {
-      const ayarDk = sayi(i.ayarSuresiDk), birimDk = sayi(i.birimSureDk);
+      const ayarDk = i.ayarSuresiDk === null ? 0 : sayi(i.ayarSuresiDk), birimDk = sayi(i.birimSureDk);
       if (ayarDk === null || birimDk === null) return [];
       // 1248 a: komşular öncül listesinden: en yakın (son) öncülü ve onu ilk bekleyen adım.
       const l = emri(i.uretimEmriId);
@@ -2695,7 +2696,7 @@ async function ekAdimAdaylari(db: Db, b: Baglam, idler: readonly number[]): Prom
   const sayi = (x: string | null) => x !== null && x.trim() !== '' && Number.isFinite(Number(x));
   for (const i of ekler) {
     const istasyonId = i.istasyonId ?? (i.operasyonTipiId === undefined ? null : tipIstasyonu.get(i.operasyonTipiId) ?? null);
-    if (istasyonId === null || !sayi(i.ayarSuresiDk) || !sayi(i.birimSureDk)) continue;
+    if (istasyonId === null || (i.ayarSuresiDk !== null && !sayi(i.ayarSuresiDk)) || !sayi(i.birimSureDk)) continue;
     const l = (b.istasyonMakineleri.get(istasyonId) ?? []).filter((k) => {
       const v = b.kaynaklar.get(kaynakAnahtari(k));
       return k.tur === 'makine' && v !== undefined && v.aktif && izinliMi(b, v);

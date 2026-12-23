@@ -208,7 +208,9 @@ function IstenenFazlaNotu({ istenen, girilen }: { istenen: string; girilen: stri
 // İstasyonsuz istek kişiye verilir: malzeme kişinin bulunduğu istasyona taşınır ve istek kapanır.
 // İsteğin teslimi (İstekler listesi ve İşler satırı aynı pencereyi açar). 3187 a: istasyona giden istek teslim penceresinde (öneri,
 // okutma, çok lot); statülü parça ve elle konum için bugünkü pencere kalır. Kişiye istek kişiye teslim penceresindedir.
-export function IstekTeslimi({ istek, kapat, lot }: { istek: MalzemeIstegi; kapat: () => void; lot?: HazirLot }) {
+// Bir kısmı yoldaysa pencere yalnız kalanı ister.
+export function IstekTeslimi({ istek: acilan, kapat, lot }: { istek: MalzemeIstegi; kapat: () => void; lot?: HazirLot }) {
+  const istek = acilan.yoldaKismi ? { ...acilan, miktar: acilan.yoldaKismi.kalan } : acilan;
   const [elle, setElle] = useState(false);
   if (istek.istasyonId === null) return <KisiyeTeslim istek={istek} kapat={kapat} />;
   return elle ? <IstasyonaTeslim istek={istek} istasyonId={istek.istasyonId} kapat={kapat} /> : <TeslimPenceresi istek={istek} kapat={kapat} elle={() => setElle(true)} {...(lot ? { hazirLot: lot } : {})} />;
@@ -314,6 +316,8 @@ function Istekler() {
     () => setIptalEdilecek(null));
   // Hazırlanan isteğin lotu doğmuştur: listeye alınmaz, elle teslim ya da iptal edilmez (lot Okut'tan gider).
   const secilebilir = (i: MalzemeIstegi) => yazabilir && ACIK.includes(i.durum) && i.durum !== 'hazirlandi' && i.toplamaId === null && !i.yoldaTeslim;
+  // Bir kısmı yoldaysa liste bütün miktarı toplardı; kalan yalnız satırdan teslim edilir.
+  const teslimEdilir = (i: MalzemeIstegi) => secilebilir(i) || secilebilir({ ...i, yoldaTeslim: i.yoldaKismi ? null : i.yoldaTeslim });
   const secililer = Object.values(secim);
   const degistir = (i: MalzemeIstegi) => setSecim((s) => { const y = { ...s }; if (y[i.id]) delete y[i.id]; else y[i.id] = i; return y; });
   const malzemeAdi = (i: MalzemeIstegi) => i.malzemeAd ?? `Kart ${i.malzemeId}`;
@@ -326,11 +330,11 @@ function Istekler() {
     { anahtar: 'no', baslik: 'İstek', kirilmaz: true, sabit: 'sol', csv: (i) => i.no, hucre: (i) => (
       <span className="tc-stok-istek-hucre">
         <span className="mono">{i.no}</span>
-        {secilebilir(i) && (
+        {teslimEdilir(i) && (
           <span className="tc-stok-dugmeler">
             <Dugme simge="truck" onClick={() => setTeslim(i)}>Teslim et</Dugme>
-            <Menu etiket={`${i.no}: diğer işlemler`} ipucu="Diğer işlemler"
-              ogeler={[{ anahtar: 'iptal', baslik: 'İsteği iptal et', simge: 'x', ton: 'tehlike', sec: () => setIptalEdilecek(i) }]} />
+            {secilebilir(i) && <Menu etiket={`${i.no}: diğer işlemler`} ipucu="Diğer işlemler"
+              ogeler={[{ anahtar: 'iptal', baslik: 'İsteği iptal et', simge: 'x', ton: 'tehlike', sec: () => setIptalEdilecek(i) }]} />}
           </span>
         )}
       </span>

@@ -218,6 +218,19 @@ export async function emirTedarikDurumlari(db: Db, uretimEmriIdleri: readonly nu
     }];
   });
 }
+// 4746: emre ve fason adımlarına verilmiş siparişler (tamamlanan ve kapatılan dahil): sipariş edilen, teslim alınan, termin, firma. Fiyat
+// dönmez. Yetki denetlemez.
+export interface EmirSiparisSatiri {
+  satirId: number; uretimEmriId: number | null; isEmriId: number | null; malzemeNo: number | null; kalemAdi: string | null; siparisNo: string | null;
+  firmaId: number | null; tedarikciAdi: string | null; birim: string | null; miktar: string; teslim: string; kapali: boolean; termin: string | null;
+}
+export async function emirSiparisSatirlari(db: Db, uretimEmriIdleri: readonly number[], isEmriIdleri: readonly number[]): Promise<EmirSiparisSatiri[]> {
+  if (uretimEmriIdleri.length === 0 && isEmriIdleri.length === 0) return [];
+  return (await sorgu.emirTedarikDurumlariOku(db, uretimEmriIdleri, isEmriIdleri)).flatMap((s) => (s.satirId === null || s.miktar === null ? [] : [{
+    satirId: s.satirId, uretimEmriId: s.uretimEmriId, isEmriId: s.isEmriId, malzemeNo: s.malzemeNo, kalemAdi: s.kalemAdi, siparisNo: s.siparisNo, firmaId: s.firmaId,
+    tedarikciAdi: s.tedarikciAdi, birim: s.birim, miktar: s.miktar, teslim: s.teslim, kapali: s.kapali, termin: s.beklenenTeslim,
+  }]));
+}
 // Fason iş emrinin firmadan dönüş günü: açık siparişindeki teslim tarihi (en geç olan) ve o siparişin numarası. Siparişi ya da tarihi olmayan
 // iş emri haritada yoktur. Plan ve reçete-rota aynı kuralı buradan okur.
 export type { FasonSiparisTarihi } from './kurallar.ts';

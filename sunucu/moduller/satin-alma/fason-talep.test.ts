@@ -187,6 +187,13 @@ describe('satin-alma fason talebi ve dış işlem emri (2428, gerçek PostgreSQL
     const emirSatiri = c.operasyonlar.find((x) => x.isEmriId === isEmriId);
     assert.match(emirSatiri?.dieNo ?? '', /^DIE-\d{6}$/);
     assert.equal(emirSatiri?.durum, 'acik');
+    // 4708: takip tablosu adımın siparişine gider; siparişi yoksa bağlantı uydurulmaz.
+    assert.equal(emirSatiri?.siparis, null);
+    await s.sorgu('UPDATE satin_alma_siparis_satiri SET is_emri_id = $2 WHERE id = $1', [satir, isEmriId]);
+    const bagli = ((await istek(cerezOkur, 'GET', '/satin-alma-dis-operasyonlar')).json() as DisOperasyonlarCevabi).operasyonlar.find((x) => x.isEmriId === isEmriId);
+    const siparisId = (await s.tek<{ id: number }>('SELECT id FROM satin_alma_siparis WHERE talep_id = $1', [t.id]))!.id;
+    assert.deepEqual([bagli?.siparisSatirId, bagli?.siparis], [satir, { id: siparisId, no: 'SA-FT-1' }]);
+    await s.sorgu('UPDATE satin_alma_siparis_satiri SET is_emri_id = NULL WHERE id = $1', [satir]);
     const p = c.partiOperasyonlari.find((x) => x.id === dieId);
     assert.deepEqual(p && [p.kaynak, p.durum, p.adet, p.malzeme?.kod, p.hizmet?.kod, p.siparisSatirId, p.firmaAdi],
       [{ tur: 'parti', partiId: 900002, konumId: null }, 'acik', 3, 'HM-SAT-00001', 'HZ-SAT-00001', satir, null]);

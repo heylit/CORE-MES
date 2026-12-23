@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { AdetKarariCevabi, AdetOnaylariCevabi, SayimYenidenDeneCevabi } from '#paylasilan/sozlesme/smartes.ts';
@@ -29,7 +30,7 @@ const BOS: AdetOnaylariCevabi = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Cagri { yol: string; yontem: string; govde: unknown }
 
-function ac(kullanici: Kullanici, bekleyen: AdetOnaylariCevabi = BEKLEYEN, yazilamayan: AdetOnaylariCevabi = BOS, cakisan: AdetOnaylariCevabi = BOS) {
+function ac(kullanici: Kullanici, bekleyen: AdetOnaylariCevabi = BEKLEYEN, yazilamayan: AdetOnaylariCevabi = BOS, cakisan: AdetOnaylariCevabi = BOS, adres = '/smartes/onay-bekleyenler') {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -46,7 +47,7 @@ function ac(kullanici: Kullanici, bekleyen: AdetOnaylariCevabi = BEKLEYEN, yazil
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><OnayBekleyenler /></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><MemoryRouter initialEntries={[adres]}><BildirimSaglayici><OnayBekleyenler /></BildirimSaglayici></MemoryRouter></QueryClientProvider>);
   return cagrilar;
 }
 
@@ -165,5 +166,29 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     ac(ONAYCI, BEKLEYEN, { ...yazilamayan, kip: 'onayla' } as AdetOnaylariCevabi);
     const kart = await screen.findByRole('table', { name: 'Yazılamayan SmartES sayımları' });
     expect(within(kart).getByText('ORN ret')).toBeTruthy();
+  });
+
+  it('4761: ?emir= ile yazılamayanlar o emre süzülür ve ilk sırada durur; "Tümünü göster" süzgeci kaldırır; geçersiz emir süzmez', async () => {
+    const yazilamayan = { ...BOS, kip: 'dogrudan', satirlar: [satir({ id: 21, dogrudan: true, durum: 'hata', hata: 'ORN neden.' })], toplam: 1 } as AdetOnaylariCevabi;
+    const cagrilar = ac(ONAYCI, { ...BOS, kip: 'dogrudan' } as AdetOnaylariCevabi, yazilamayan, BOS, '/smartes/onay-bekleyenler?emir=7');
+    expect(await screen.findByText('Yalnız ORN-UE-1')).toBeTruthy();
+    const kartlar = () => screen.getAllByRole('heading').map((h) => h.textContent).filter((x) => x === 'Yazılamayan sayımlar' || x === 'Onay bekliyor');
+    expect(kartlar()).toEqual(['Yazılamayan sayımlar', 'Onay bekliyor']);
+    const yazilamayanYollari = () => cagrilar.map((c) => c.yol).filter((y) => y.includes('gorunum=yazilamayan'));
+    expect(yazilamayanYollari()).toEqual(['/smartes/adet-onaylari?gorunum=yazilamayan&sayfaBoyu=200&emir=7']);
+    fireEvent.click(screen.getByRole('button', { name: 'Tümünü göster' }));
+    await waitFor(() => { expect(kartlar()).toEqual(['Onay bekliyor', 'Yazılamayan sayımlar']); });
+    expect(screen.queryByText('Yalnız ORN-UE-1')).toBeNull();
+    expect(yazilamayanYollari().at(-1)).toBe('/smartes/adet-onaylari?gorunum=yazilamayan&sayfaBoyu=200');
+    cleanup();
+    const gecersiz = ac(ONAYCI, BEKLEYEN, BOS, BOS, '/smartes/onay-bekleyenler?emir=7%26x');
+    await screen.findByRole('table', { name: 'Onay bekleyen SmartES kayıtları' });
+    expect(gecersiz.some((c) => c.yol.includes('emir='))).toBe(false);
+  });
+
+  it('4761: süzülen emirde yazılamayan kalmadıysa kart bunu söyler', async () => {
+    ac(IZLEYICI, BOS, BOS, BOS, '/smartes/onay-bekleyenler?emir=7');
+    expect(await screen.findByText('Bu emirde yazılamayan sayım yok.')).toBeTruthy();
+    expect(screen.getByText('Yalnız seçilen emir')).toBeTruthy();
   });
 });

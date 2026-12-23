@@ -538,7 +538,7 @@ export function fasonKalemleriniKapat(db: Db, isEmriId: number, kisiId: number, 
     [isEmriId, kisiId, kapsam],
   );
 }
-// 4037: işin depo çıkışı olmadan gönderilmiş fason gidişleri (hareketi Dış operasyonlardan yazılmış kalemler) ve emirleri.
+// 4037: işin depo çıkışı olmadan gönderilmiş fason gidişleri (hareketi Üretim akışından yazılmış kalemler) ve emirleri.
 export function isinFasonGidisleri(db: Db, isId: number): Promise<{ hareketId: number; uretimEmriId: number | null }[]> {
   return db.sorgu(
     `SELECT fason_hareket_id AS "hareketId", uretim_emri_id AS "uretimEmriId" FROM sevkiyat_bekleyen
@@ -811,7 +811,7 @@ export function acikFasonGidisi(db: Db, isEmriId: number): Promise<{ id: number;
       ORDER BY b.id LIMIT 1 FOR UPDATE`, [isEmriId]);
 }
 // 4315: fason alımının gidişe bağı kalkar ve alımın açtığı gidiş (yalnız alıma bağlı, işe çevrilmemiş, hareketsiz, depodan çıkmamış)
-// kaldırılır. idler boşsa adımın bütün böyle gidişleri (gidiş Dış operasyonlardan yazıldı); doluysa yalnız o gidişler (alım kalktı).
+// kaldırılır. idler boşsa adımın bütün böyle gidişleri (gidiş Üretim akışından yazıldı); doluysa yalnız o gidişler (alım kalktı).
 export async function alimGidisleriniKaldir(db: Db, kisiId: number, k: { isEmriId: number } | { gidisIdleri: readonly number[] }): Promise<void> {
   const gidisler = await db.sorgu<{ id: number }>(
     `SELECT b.id FROM sevkiyat_bekleyen b
@@ -987,6 +987,14 @@ export function depodakiKalemler(db: Db): Promise<KalemSatiri[]> {
       WHERE b.serbest_zamani IS NOT NULL AND b.depo_zamani IS NULL AND b.kaldirildi IS NULL
         AND ((b.tasima = 'firma') OR (i.tetiklendi IS NOT NULL AND i.iptal_edildi IS NULL))
       ORDER BY COALESCE(i.tetiklendi, b.serbest_zamani), b.id`,
+  );
+}
+// 4746: depodan çıkmamış ürün kalemleri; iptal edilen ya da tamamlanan işteki kalem (yükü yeni kayıttadır ya da teslim edilmiştir) gelmez.
+export function acikUrunKalemleri(db: Db): Promise<KalemSatiri[]> {
+  return db.sorgu<KalemSatiri>(
+    `SELECT ${KALEM_ALANLARI} FROM ${KALEM_KAYNAKLARI}
+      WHERE b.kaynak = 'urun' AND b.depo_zamani IS NULL AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR (i.iptal_edildi IS NULL AND i.durum <> 'tamamlandi'))
+      ORDER BY b.id`,
   );
 }
 // Depo yaptı: gidişte son çıkış, gelişte kabulün tamamı. Kısmi kabulde yalnız kabul adedi artar.

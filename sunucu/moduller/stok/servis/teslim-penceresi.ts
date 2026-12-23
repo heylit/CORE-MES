@@ -2,7 +2,7 @@ import { type Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { AcilanKart, IstegeLotlarlaGonderGovdesi, LotSirasi, TeslimCevabi, TeslimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { binde, bindenMetin, istenenFazlaNotu, partiEtiketi, teslimLotlari } from '../kurallar.ts';
+import { partiEtiketi, teslimLotlari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirNoDe, emirNoHaritasi, sktBugun } from './ortak.ts';
 import { teslimGonder } from './uretim.ts';
@@ -33,14 +33,10 @@ export async function istegeLotlarlaGonder(db: Db, k: Kullanici, istekId: number
   // Aynı kaynak kimliği yeniden gelirse ilk parça var olan kaydı döner; o zaman sonraki parçalar bölünen sayılmaz, yeniden gönderime
   // eklenmiş yeni bir parça yoldaki teslim engeline takılır.
   const yineleme = (await sorgular.teslimKaynaktan(db, `kisi:${String(k.id)}:${g.kaynakKimligi}:1`.slice(0, 120))) !== null;
-  // Parçalar tek tek istenenle karşılaştırılır; toplamı aşan gönderim notu son parçaya yazılır (tek parça zaten aşıyorsa o parçada vardır).
-  const toplamFazla = g.parcalar.some((p) => istenenFazlaNotu(istek.miktar, p.miktar) !== null)
-    ? null : istenenFazlaNotu(istek.miktar, bindenMetin(g.parcalar.reduce((t, p) => t + binde(p.miktar), 0n)));
   for (const [i, p] of g.parcalar.entries()) {
-    const notlar = [p.okutuldu ? null : OKUTULMADI, i === g.parcalar.length - 1 ? toplamFazla : null].filter((x) => x !== null);
     const c = await teslimGonder(db, k, {
       malzemeId: istek.malzemeId, miktar: p.miktar, partiId: p.partiId, statuId: null, kaynak: { konumId: p.konumId }, hedef: { istasyonId: istek.istasyonId }, refakatPartisiId: p.refakatPartisiId ?? null,
-      istekId, isEmriId: g.isEmriId ?? null, not: notlar.length === 0 ? null : notlar.join(' · '), kaynakKimligi: `${g.kaynakKimligi}:${String(i + 1)}`,
+      istekId, isEmriId: g.isEmriId ?? null, not: p.okutuldu ? null : OKUTULMADI, kaynakKimligi: `${g.kaynakKimligi}:${String(i + 1)}`,
     }, i > 0 && !yineleme);
     teslimler.push(c.teslim);
     acilanKartlar.push(...(c.acilanKartlar ?? []));
