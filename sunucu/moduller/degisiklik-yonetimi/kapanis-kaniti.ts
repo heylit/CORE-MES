@@ -5,10 +5,10 @@ import { malzemeAra } from '../malzemeler/disari.ts';
 import { revizyonRotalari } from '../rota/disari.ts';
 import { bilesenIzleri, malzemelerinUretimIzleri } from '../uretim-emirleri/disari.ts';
 import {
-  SABITLENEN_OGELER, birlesikHal, emirSerisiUyumu, kalemHali, kalemUretimKaniti, operasyonUretimKosulu, seriEsigi, seriGrubuUyumu, seriUretimKosulu,
-  uyumsuzSeriKosulu, yeniBeklenir,
+  SABITLENEN_OGELER, emirSerisiUyumu, gecirilmedi, kalemHali, kalemUretimKaniti, operasyonUretimKosulu, seriEsigi, seriGrubuUyumu, seriIsiSonraMi,
+  seriUretimKosulu, sonUrunHali, uyumsuzSeriKosulu, yeniBeklenir,
 } from './kapanis-kurallari.ts';
-import type { EmirKarari, KanitKalemi, KanitOgesi, RevizyonHali, SeriOzeti, UretimIzi } from './kapanis-kurallari.ts';
+import type { EmirKarari, KanitKalemi, KanitOgesi, SeriOzeti, UretimIzi } from './kapanis-kurallari.ts';
 import type { KosulSonucu } from './kurallar.ts';
 import type { KalemSatiri, KararSatiriHam, OgeSatiri } from './sorgular.ts';
 
@@ -64,20 +64,6 @@ async function kodunKarti(db: Db, kod: string): Promise<number | null> {
   return (await malzemeAra(db, { metin: kod.trim(), sayfa: 1, sayfaBoyu: 200 })).satirlar.find((m) => m.kod.toLocaleUpperCase('tr') === aranan)?.id ?? null;
 }
 
-// Son ürünün serisinde bütün kalemler: son ürünün kendi kalemi emrinden, bileşen kalemi son ürüne bağlı bileşen emrinden okunur. Bileşeni
-// stoktan gelen emirde bileşenin revizyonu bilinmez.
-function sonUrunHali(kalemler: readonly KanitKalemi[], e: UretimIzi, bilesenler: readonly UretimIzi[], yayindanSonra: boolean): RevizyonHali {
-  return birlesikHal(kalemler.map((k): RevizyonHali => {
-    const yeniId = k.yeniParca?.malzemeId ?? null;
-    if (k.yeniParca !== null && e.malzemeNo === yeniId) return 'yeni';
-    if (k.malzemeId === e.malzemeNo) return k.yeniParca === null ? kalemHali(k.ogeler, e, yayindanSonra) : 'eski';
-    const eskiler = bilesenler.filter((b) => b.malzemeNo === k.malzemeId);
-    const yeniler = yeniId === null ? [] : bilesenler.filter((b) => b.malzemeNo === yeniId);
-    if (eskiler.length + yeniler.length === 0) return 'bilinmiyor';
-    return birlesikHal([...yeniler.map(() => 'yeni' as const), ...eskiler.map((b) => (k.yeniParca === null ? kalemHali(k.ogeler, b, yayindanSonra) : 'eski' as const))]);
-  }));
-}
-
 export async function kapanisKaniti(
   db: Db, g: { yayin: string | null; gecerlilik: Gecerlilik | null; kalemler: readonly KalemSatiri[]; ogeler: readonly OgeSatiri[]; kararlar: readonly KararSatiriHam[] },
 ): Promise<KapanisKaniti> {
@@ -110,11 +96,12 @@ export async function kapanisKaniti(
     const gruplar = ozetler.flatMap((ozet) => {
       const e = sonUrunEmirleri.find((x) => x.id === ozet.uretimEmriId);
       if (e === undefined) return [];
-      return [{ ozet, e, bitti: e.bitti, hal: sonUrunHali(kalemler, e, bilesenler.filter((b) => b.emirId === e.id).map((b) => b.iz), ozet.sonra) }];
+      return [{ ozet, e, bitti: e.bitti, hal: sonUrunHali(kalemler, e, bilesenler.filter((b) => b.emirId === e.id).map((b) => b.iz), ozet.sonra, yayin) }];
     });
     return {
       uyumsuzSeri: uyumsuzSeriKosulu(gruplar.map((x) => ({
         emirNo: x.e.emirNo, sonuc: seriGrubuUyumu(x.ozet, x.hal, gecerlilik.ilkSeri, kararlar.get(x.e.id)?.kod === 'eskiyle_tamamla_sapma'),
+        gecirilmedi: kalemler.some((k) => k.malzemeId === x.e.malzemeNo && gecirilmedi(kararlar.get(x.e.id), k.ogeler, x.e)),
       }))),
       yeniRevizyonlaUretim: seriUretimKosulu(gruplar, gecerlilik.ilkSeri),
       kalemKaniti,
@@ -133,7 +120,10 @@ export async function kapanisKaniti(
   return {
     uyumsuzSeri: uyumsuzSeriKosulu(ozetler.flatMap((ozet) => {
       const x = emirler.find(({ e }) => e.id === ozet.uretimEmriId);
-      return x === undefined ? [] : [{ emirNo: x.e.emirNo, sonuc: emirSerisiUyumu(ozet, kalemHali(x.kalem.ogeler, x.e, ozet.sonra), true) }];
+      return x === undefined ? [] : [{
+        emirNo: x.e.emirNo, sonuc: emirSerisiUyumu(ozet, kalemHali(x.kalem.ogeler, x.e, seriIsiSonraMi(ozet.sonra, x.e, yayin)), true),
+        gecirilmedi: gecirilmedi(kararlar.get(x.e.id), x.kalem.ogeler, x.e),
+      }];
     })),
     yeniRevizyonlaUretim,
     kalemKaniti,

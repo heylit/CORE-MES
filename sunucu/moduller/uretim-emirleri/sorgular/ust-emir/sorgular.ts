@@ -787,17 +787,18 @@ export function malzemeninSonEmirleriGetir(db: Db, malzemeNo: number, sinir: num
 // ECO kapanışının üretim kanıtı (4944): malzemelerin emirleri, emre sabitlenen rota ve çizim revizyonu ve sağlam adetle biten adımların en son
 // başlayanının başlama anı (adımı olmayan eski emirde emrin kendisi). İptal emrin bitmiş adımı da üretimdir; üst kayıt üretmez.
 export interface UretimIziSatiri {
-  id: number; emirNo: string; malzemeNo: number; bitti: boolean; acilma: string; baslamaGunu: string | null; rotaRevizyonId: number | null;
+  id: number; emirNo: string; malzemeNo: number; bitti: boolean; ustKayit: boolean; acilma: string; baslamaGunu: string | null; rotaRevizyonId: number | null;
   cizimRevizyonId: number | null; sonBitenBaslama: string | null;
 }
-const URETIM_IZI = `e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.durum = 'bitti' AS bitti, ${ISO('e.acilma')} AS acilma,
+const URETIM_IZI = `e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.durum = 'bitti' AS bitti, e.ust_kayit AS "ustKayit", ${ISO('e.acilma')} AS acilma,
   ${TARIH('e.baslama')} AS "baslamaGunu", e.kaynak_rota_revizyonu_id AS "rotaRevizyonId", e.parca_cizim_revizyon_id AS "cizimRevizyonId",
   (SELECT ${NULLU_ISO('b.an')} FROM (
      SELECT CASE WHEN EXISTS (SELECT 1 FROM uretim_emirleri_is_emri v WHERE v.uretim_emri_id = e.id)
        THEN (SELECT max(i.baslama) FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum = 'tamam' AND i.saglam_adet > 0)
        WHEN e.durum = 'bitti' AND e.saglam_adet > 0 THEN e.baslama END AS an) b) AS "sonBitenBaslama"`;
+// Partilere dağıtılan ana emir de gelir: dağıtımdan önce markalanan seri onda kalır.
 export const malzemelerinUretimIzleriniGetir = (db: Db, malzemeNolari: readonly number[]): Promise<UretimIziSatiri[]> => db.sorgu(
-  `SELECT ${URETIM_IZI} FROM uretim_emri e WHERE e.malzeme_no = ANY($1::int[]) AND NOT e.ust_kayit ORDER BY e.id`, [[...malzemeNolari]],
+  `SELECT ${URETIM_IZI} FROM uretim_emri e WHERE e.malzeme_no = ANY($1::int[]) ORDER BY e.id`, [[...malzemeNolari]],
 );
 // Emrin (partiyse bölündüğü emrin de) altındaki ve onu besleyen bileşen emirleri.
 export const bilesenIzleriniGetir = (db: Db, emirIdleri: readonly number[], malzemeNolari: readonly number[]): Promise<(UretimIziSatiri & { emirId: number })[]> => db.sorgu(
