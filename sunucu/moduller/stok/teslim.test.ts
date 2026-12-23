@@ -1065,12 +1065,15 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual(isMalzemeleriCevabi.parse(acilmamisOkuma.govde).isler.filter((x) => x.uretimEmriId === e).flatMap((x) => x.malzemeler.filter((m) => m.tasinan)), [],
       'statü satırı açılmamış parça statüsüz stokla eşlenmez');
     adimStatusuCozucusuKaydet(asilCozucu);
-    const isteB = (kaynakKonumId: number | null, kaynakKimligi: string, kartOnayi?: boolean) =>
-      istek<IsMalzemeleriCevabi & Hata>('operator', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste', { istasyonId: b.id, uretimEmriId: e, opNo: 20, malzemeId: hm, kaynakKonumId, buEmrin: null, kaynakKimligi, ...(kartOnayi === undefined ? {} : { kartOnayi }) });
+    const isteB = (kaynakKonumId: number | null, kaynakKimligi: string, kartOnayi?: boolean, beklenenMiktar?: string) =>
+      istek<IsMalzemeleriCevabi & Hata>('operator', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste', { istasyonId: b.id, uretimEmriId: e, opNo: 20, malzemeId: hm, kaynakKonumId, buEmrin: null, kaynakKimligi, ...(beklenenMiktar === undefined ? {} : { beklenenMiktar }), ...(kartOnayi === undefined ? {} : { kartOnayi }) });
     assert.equal((await isteB(null, 'ym-0')).durum, 400, 'önceki adımın parçası depodan istenmez');
     assert.equal((await isteB(kabul, 'ym-1')).durum, 400, 'depo konumundan da alınmaz');
     assert.equal((await o().vt.sorgu('SELECT 1 FROM stok_malzeme_istegi WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND istasyon_id = $3', [e, hm, b.id])).length, 0, 'reddedilen istek yazılmadı');
-    const alB = await isteB(ka2, 'ym-2', true);
+    // 4843: istasyondan almada da kişinin onayladığı miktar oradan alınacak miktar değilse yazılmaz.
+    const farkli = await isteB(ka2, 'ym-3', true, '9.000');
+    assert.deepEqual([farkli.durum, await sayi(hm, ka2, s10)], [409, 10], JSON.stringify(farkli.govde));
+    const alB = await isteB(ka2, 'ym-2', true, '10.000');
     assert.equal(alB.durum, 200, JSON.stringify(alB.govde));
     const kb2 = kb ?? await istasyonKonumu(b.id);
     assert.deepEqual([await sayi(hm, ka2, s10), await sayi(hm, kb2, s10), await sayi(hm, kb2)], [0, 10, 0], 'parça statüsüyle geldi, statüsüz stoğa karışmadı');
@@ -3292,7 +3295,6 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(ilk[0]!.no, g.govde.teslim.no);
     assert.equal(ilk[0]!.surum, g.govde.teslim.surum);
     assert.equal(ilk[1]!.surum, null);
-    assert.ok(ilk.length <= 10);
     const opIlk = await son('operator');
     assert.ok(!opIlk.some((x) => x.tur === 'teslim' && x.id === g.govde.teslim.id), 'başkasının teslimi görünmez');
     assert.ok(!opIlk.some((x) => x.tur === 'tasima' && x.id === ilk[1]!.id), 'başkasının taşıması görünmez');
@@ -3304,12 +3306,13 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     // Dünkü teslim listede yer almaz (stok_hareketi yalnız eklenir; taşımanın gün sınırı aynı koşulla yazılı).
     await o().vt.tx((db) => db.sorgu(`UPDATE stok_teslim SET gonderim = current_date - interval '1 hour' WHERE id = $1`, [g.govde.teslim.id]));
     assert.ok(!(await son('depo')).some((x) => x.tur === 'teslim' && x.id === g.govde.teslim.id), 'dünkü teslim görünmez');
-    // En çok on kayıt, yeniden eskiye.
+    // Günün işlemlerinin hepsi, yeniden eskiye.
     for (let i = 0; i < 11; i++) assert.equal((await istek<Hata>('depo', 'POST', '/stok/tasima', { malzemeId: h, kaynakKonumId: i % 2 ? z : kabul, hedefKonumId: i % 2 ? kabul : z, miktar: '1' })).durum, 200);
     const cok = await son('depo');
-    assert.equal(cok.length, 10);
-    assert.ok(cok.every((x) => x.tur === 'tasima'), 'en yeni on taşıma');
-    assert.deepEqual(cok.map((x) => x.id), [...cok.map((x) => x.id)].sort((a, b) => b - a), 'yeniden eskiye');
+    const yeniler = cok.slice(0, 11);
+    assert.ok(yeniler.length === 11 && yeniler.every((x) => x.tur === 'tasima'), 'en yeni on bir taşıma');
+    assert.deepEqual(yeniler.map((x) => x.id), [...yeniler.map((x) => x.id)].sort((a, b) => b - a), 'yeniden eskiye');
+    assert.ok(cok.some((x) => x.tur === 'tasima' && x.id === ilk[1]!.id), 'sabahki taşıma da listede');
   });
 
   test('kart #1323: ters yönlü eşzamanlı taşımalar birbirini kilitlemez; aynı yeni satıra eşzamanlı giriş tek satırda toplanır', async () => {

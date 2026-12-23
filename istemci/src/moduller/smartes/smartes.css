@@ -282,5 +282,7 @@
 .tc-da-soru { display: flex; flex-direction: column; gap: var(--b-2); margin: var(--b-3) 0 0; padding: 0; border: 0; min-width: 0; }
 .tc-da-soru legend { padding: 0; margin-block-end: var(--b-2); font-weight: 600; }
 .tc-da-soru label { display: flex; align-items: flex-start; gap: var(--b-2); }
+/* Dar ekranda seçilen yerin adı kesilmez: kişi parçanın nereye gireceğini tam okur. */
+.tc-smartes .tc-ksecici-metin { white-space: normal; overflow-wrap: anywhere; }
 .tc-da-yaz { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
 .tc-da-ozet { margin: 0; padding-inline-start: var(--b-4); }

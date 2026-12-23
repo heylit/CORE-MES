@@ -16,7 +16,8 @@ import { TalepCizimleri } from './Cizimler.tsx';
 import { SartliAlternatifler } from './SartliAlternatifler.tsx';
 import { Beklenen, MusteriTermini, Noktalar } from './KalemHucreleri.tsx';
 import { KALEM_BAG_SUTUNLARI, KALEM_EK_SUTUNLARI, KARSILIK_SUTUNU, KartAyrintisi, type Duzenleme } from './KalemSutunlari.tsx';
-import { SATIN_ALMA_OKUR, TalepDurumu, kalemOzeti } from './TalepListesi.tsx';
+import { SiparisinLogoEksikleri } from '../../logo/disari.ts';
+import { SATIN_ALMA_OKUR, TalepDurumu, kalemOzeti, logoEklemeDurumu } from './TalepListesi.tsx';
 import { Merkez } from '../ekran/Merkez.tsx';
 import { OncekiAlimlar } from './OncekiAlimlar.tsx';
 import { SatinAlmaBantlari, satinAlmaMenusu, useSatinAlmaTalebi } from './SatinAlmaIslemleri.tsx';
@@ -237,6 +238,8 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
         : <AsamaSeridi etiket={`${t.no} adımları`} asamalar={t.durum === 'talep_onayda' ? ONAY_BEKLEYEN_ADIMLAR : ADIMLAR} sira={sira} bilgi={adimBilgisi(t, s)} />}
       <Sekmeler etiket={`${t.no} bölümleri`} sekmeler={sekmeler} secili={bolum} sec={bolumYaz} />
       {bolum === 'kalemler' && <Kalemler t={t} r={r} satinAlma={satinAlma} cizimEkler={t.duzenlenebilir === true || (yazar && t.durum !== 'iptal')} />}
+      {/* 4763: Logo talebinin eksiği yüzünden bu talebe girmemiş satırları ve Logo'da sonradan değişenler. */}
+      {bolum === 'kalemler' && satinAlma && t.sayi !== undefined && <SiparisinLogoEksikleri tur="satin-alma-talebi" siparisId={t.sayi} durum={logoEklemeDurumu(t)} />}
       {bolum === 'onceki' && <OncekiAlimlar r={r} hazir={hazir} yazar={yazar} />}
       {bolum !== 'kalemler' && bolum !== 'onceki' && (surec.isPending ? <DurumKutusu durum="yukleniyor" />
         : surec.isError || !s ? <DurumKutusu durum="hata" mesaj="Talebin süreci okunamadı." yenile={() => void surec.refetch()} />

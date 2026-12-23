@@ -32,6 +32,7 @@ import { statulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { akisDuzeltGovdesi, akisDuzeltYerleriCevabi, akisDuzeltYerleriSorgusu } from '#paylasilan/sozlesme/stok-akis-duzelt.ts';
 import { STOK_ESLEME_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
+import { devreyeDuzeltCevabi, devreyeDuzeltGovdesi, devreyeFisi, devreyeHareketiCevabi, devreyeHareketiSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { defterFarklariCevabi, malzemeFisiAyrintiCevabi, malzemeFisiGonderGovdesi, malzemeFisiOzeti, malzemeFisleriCevabi, malzemeFisleriSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { malKabulSatirlariCevabi, malKabulSatirlariSorgusu } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
 import { irsaliyeBelgeleriCevabi, irsaliyeBelgeParametresi, irsaliyeEkleGovdesi, irsaliyeParametresi } from '#paylasilan/sozlesme/stok-irsaliye.ts';
@@ -44,12 +45,13 @@ import {
   uretimLotlariCevabi, uretimLotuBirlesmeCevabi, uretimLotuBirlesmeSorgusu, uretimLotuBirlestirCevabi, uretimLotuBirlestirGovdesi, uretimLotuEmreBaglaCevabi, uretimLotuEmreBaglaGovdesi, sahipsizUretimLotlariCevabi, sahipsizUretimLotlariSorgusu, uretimLotuBolCevabi, uretimLotuBolGovdesi, uretimLotuYenidenBasGovdesi,
   uretimLotuBolmeCevabi, uretimLotuSoyuCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { uretimGirisiCevabi, uretimGirisiKayitlariCevabi, uretimGirisiKayitParametresi, uretimGirisiSorgusu } from '#paylasilan/sozlesme/uretim-girisi.ts';
+import { uretimGirisiCevabi, uretimGirisiKaydetCevabi, uretimGirisiKaydetGovdesi, uretimGirisiKayitlariCevabi, uretimGirisiKayitParametresi, uretimGirisiKontrolCevabi, uretimGirisiKontrolGovdesi, uretimGirisiSorgusu } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { disFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import * as s from './servis.ts';
 import * as mf from './malzeme-fisi.ts';
 import { emrinFisleri } from './emir-fisleri.ts';
+import { devreyeFisiGonder, devreyeFisindenVazgec } from './devreye-fisi.ts';
 import { emirMalzemesiHazirla } from './servis/emir-isleri.ts';
 import { parcaHazirla, parcaHazirlaBilgisi } from './servis/parca-hazirla.ts';
 import { uretimeVerBilgisi } from './servis/uretime-ver.ts';
@@ -96,6 +98,9 @@ export const uclar = [
   // 4770: emirlerin operasyon sayıları ve eksik ya da çelişkili olanlar; kayitlar bir operasyonun toplamını oluşturan satırlardır.
   uc({ yontem: 'GET', yol: '/stok/uretim-girisi-tablosu', yetki: URETIM_GIRISI_OKUMA, sorgu: uretimGirisiSorgusu, cevap: uretimGirisiCevabi, isle: ({ db, sorgu }) => s.uretimGirisiTablosu(db, sorgu) }),
   uc({ yontem: 'GET', yol: '/stok/uretim-girisi-tablosu/:isEmriId/kayitlar', yetki: URETIM_GIRISI_OKUMA, parametre: uretimGirisiKayitParametresi, cevap: uretimGirisiKayitlariCevabi, isle: ({ db, parametre }) => s.uretimGirisiKayitlari(db, parametre.isEmriId) }),
+  // D2: doğru toplamı yazma. Terminal sayımını azaltma ve bitmiş operasyonu açma ayrıca kendi yetkisini ister (servis denetler). Kontrol yazıp geri alır.
+  uc({ yontem: 'POST', yol: '/stok/uretim-girisi-tablosu/kontrol', yetki: 'uretim-emirleri.uretim-ekle', tekrarKorumali: true, kilitlenmedeYinele: true, govde: uretimGirisiKontrolGovdesi, cevap: uretimGirisiKontrolCevabi, isle: ({ db, kullanici, govde }) => s.uretimGirisiniKontrolEt(db, kullanici, govde) }),
+  uc({ yontem: 'POST', yol: '/stok/uretim-girisi-tablosu/kaydet', yetki: 'uretim-emirleri.uretim-ekle', tekrarKorumali: true, kilitlenmedeYinele: true, govde: uretimGirisiKaydetGovdesi, cevap: uretimGirisiKaydetCevabi, isle: ({ db, kullanici, govde }) => s.uretimGirisiniKaydet(db, kullanici, govde) }),
   // 4746: açılan satırın ayrıntısı (adım adım yapılacak işler, malzemenin yeri, siparişler).
   uc({ yontem: 'GET', yol: '/stok/uretim-emri-isleri/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: emirDetayiCevabi, isle: ({ db, kullanici, parametre, gunluk }) => s.emirDetayi(db, kullanici, parametre.id, gunluk) }),
   // 4707: Türkiye haritasında dışarıda işi olan firmalar; koordinat ve termin kendi okuma yetkisiyle dolar.
@@ -368,6 +373,15 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/malzeme-fisleri/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: malzemeFisiAyrintiCevabi, isle: ({ db, parametre }) => s.malzemeFisiAyrintisiOku(db, parametre.id) }),
   uc({ yontem: 'POST', yol: '/stok/malzeme-fisleri/:id/gonder', yetki: 'stok.malzeme-fisi-gonder', parametre: kimlikParametresi, govde: malzemeFisiGonderGovdesi, cevap: malzemeFisiOzeti,
     isle: ({ db, kullanici, parametre, govde }) => mf.malzemeFisiGonder(db, kullanici.id, parametre.id, govde) }),
+  // 4760 D4: devreye alma fişi yalnız kişi gönderince Logo'ya gider; satırını devreye alan gibi yalnız yönetici düzeltir (sunucu rolü ayrıca denetler).
+  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/devreye-fisleri/:id/gonder', yetki: 'stok.malzeme-fisi-gonder', parametre: kimlikParametresi, govde: surumGovdesi, cevap: devreyeFisi,
+    isle: ({ db, kullanici, parametre, govde }) => devreyeFisiGonder(db, kullanici.id, parametre.id, govde) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/devreye-fisleri/:id/vazgec', yetki: 'stok.malzeme-fisi-gonder', parametre: kimlikParametresi, govde: surumGovdesi, cevap: devreyeFisi,
+    isle: ({ db, parametre, govde }) => devreyeFisindenVazgec(db, parametre.id, govde) }),
+  uc({ yontem: 'GET', yol: '/stok/devreye-hareketleri/:id', yetki: 'ayarlar.yaz', parametre: kimlikParametresi, sorgu: devreyeHareketiSorgusu, cevap: devreyeHareketiCevabi,
+    isle: ({ db, kullanici, parametre, sorgu }) => s.devreyeHareketi(db, kullanici.id, parametre.id, sorgu.malzemeId ?? null) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/devreye-hareketleri/:id/duzelt', yetki: 'ayarlar.yaz', parametre: kimlikParametresi, govde: devreyeDuzeltGovdesi,
+    cevap: devreyeDuzeltCevabi, isle: ({ db, kullanici, parametre, govde }) => s.devreyeHareketiDuzelt(db, kullanici.id, parametre.id, govde) }),
   uc({ yontem: 'GET', yol: '/stok/fisler/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: fisAyrintiCevabi, isle: ({ db, parametre }) => s.fisAyrintisi(db, parametre.id) }),
 
   // Toplama: liste açılınca en eski girişten gözlere ayrılır ve rotaya dizilir; her adım toplanınca çıkış yazılır.
@@ -415,7 +429,7 @@ export const uclar = [
   // 3187 a: teslim penceresi. Okuma çıkış önerisiyle aynı yetkidedir (yeni veri açmaz); gönderim tek lotlu gönderimle aynı yetki ve denetimlerdedir.
   uc({ yontem: 'GET', yol: '/stok/malzemeler/:id/teslim-lotlari', yetki: OKUMA, parametre: kimlikParametresi, sorgu: teslimLotlariSorgusu, cevap: teslimLotlariCevabi, isle: ({ db, parametre, sorgu }) => s.teslimLotlariOku(db, parametre.id, sorgu.miktar, sorgu.sira, sorgu.uretimEmriId) }),
   uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/malzeme-istekleri/:id/lotlarla-gonder', yetki: 'stok.istek', parametre: kimlikParametresi, govde: istegeLotlarlaGonderGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.istegeLotlarlaGonder(db, kullanici, parametre.id, govde) }),
-  uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/teslimler/:id/teslim-al', yetki: 'stok.istek', parametre: kimlikParametresi, govde: teslimAlGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.teslimAl(db, kullanici, parametre.id, govde) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/teslimler/:id/teslim-al', yetki: 'stok.istek', parametre: kimlikParametresi, govde: teslimAlGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.teslimAl(db, kullanici, parametre.id, govde) }),
   uc({ yontem: 'POST', yol: '/stok/teslimler/:id/reddet', yetki: 'stok.istek', parametre: kimlikParametresi, govde: teslimReddetGovdesi, cevap: teslimCevabi, isle: ({ db, kullanici, parametre, govde }) => s.teslimReddet(db, kullanici, parametre.id, govde) }),
   // Soru 96: istasyondan istek (A) ve okutarak alma (B). Kapsam ve iki imza kuralları servis içindedir.
   uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/malzeme-yerleri', yetki: 'stok.istek', sorgu: malzemeYerleriSorgusu, cevap: malzemeYerleriCevabi, isle: ({ db, sorgu }) => s.malzemeYerleri(db, sorgu.malzemeId) }),

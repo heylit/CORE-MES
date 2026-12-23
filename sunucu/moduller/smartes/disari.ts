@@ -11,12 +11,21 @@ export { uretimAkisiHareketleri, type SmartesAkisSatiri } from './uretim-akisi/s
 // 4277 D4: yazılamayan doğrudan sayım ve fire; neden türü kayıttaki iletiden (ham ileti akışa çıkmaz).
 export { uretimAkisiSayimlari, type SmartesSayimAkisSatiri } from './uretim-akisi/sorgular.ts';
 export { sayimYazilamamaNedeni } from './servis.ts';
+// 4770: adımın CORE'a yazılmamış SmartES sayımları (yazılamayan, bekleyen, okunmakta olan geçmiş); Üretim girişi tablosu okur.
+export { takiliSayimlar } from './takili-sayim.ts';
+export type { TakiliSayim } from './takili-sayim-kurallar.ts';
+// 4770 D4: SmartES'in saydığı adımda CORE'dan yazılan fark (telafi); Üretim girişi yazar ve okur. Yetki denetlemez.
+export { telafiYaz } from './telafi.ts';
+export { smartesFarklari } from './adim-farki.ts';
+export { telafiKayitlari, telafiNetleri, type TelafiKaydi } from './sorgular/telafi/sorgular.ts';
 // 4676: eşlenmemiş SmartES kullanıcısının ayardaki kişiyle yazılan kayıtları (Üretim akışının notu); yedek kişi ayarının denetimi.
 export { yedekliHareketler, yedekliSayimlar, type YedekliHareket } from './uretim-akisi/sorgular.ts';
 export { eslenmemisKisiDenetle } from './servis.ts';
 export { smartesYedekKisiNotu } from './kurallar.ts';
 // 4623 B: terminal başlatmasının "SmartES'te çalışıyor" uyarısı (kablolama.ts uretim-emirleri kancasına bağlar).
 export { acikIsMakineleri, makineninEmirsizIsi } from './servis.ts';
+// 4760: devreye alırken depoya girilmeyecek denen bitmiş parça (kablolama stok kancasına bağlar).
+export { girmeyenBitmisler } from './sorgular/devreye-alma/sorgular.ts';
 // 4677: SmartES emrinin iptal ve arşiv kapısı (kablolama.ts uretim-emirleri çözücüsüne bağlar).
 export { kapanisDurumu } from './emir-kapanisi.ts';
 // 4623 B3: terminal şeridinin "SmartES'te başladı / kişi eşlemesi bekliyor / bilgi eski" satırı (arkon paketi).

@@ -2,16 +2,16 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, cokBuyuk, dogrulama, eskiSurum, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import {
-  TASLAK_KOMUTU_EN_COK, taslakKomutu, type DegerlendirmeIstegi, type TaslakCevabi, type TaslakKomutu, type TaslakSatirKomutu, type TaslakUygulaCevabi,
+  TASLAK_KOMUTU_EN_COK, taslakKomutu, type DegerlendirmeIstegi, type TaslakCevabi, type TaslakKomutu, type TaslakSatirKomutu, type TaslakSecimi, type TaslakUygulaCevabi,
 } from '#paylasilan/sozlesme/planlama.ts';
 import { degerCokBuyukMu } from '../recete-rota/disari.ts';
 import { degerlendirmeBaslat, degerlendirmeYap } from './degerlendirme.ts';
 import { HESAP_SURESI_EN_COK_MS } from './hesap-suresi.ts';
 import { planaAlmaHesabi } from './plana-al.ts';
-import { gorunum as okuyanGorunumu, PLANLAMA_ANAHTARI, planlamaCalismasi, planlamaCalismasiVeGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
+import { gorunum as okuyanGorunumu, kilitKaldirmaDenetimi, PLANLAMA_ANAHTARI, planlamaCalismasi, planlamaCalismasiVeGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
 import * as sorgular from './sorgular.ts';
 import {
-  adimEkBitisi, araDegisiklikleri, dataVerOf, digerDegisiklikleri, dizImzasi, eksenOf, imza, kapasiteKomutuMu, kilitKaydi, komutAdi, komutUygula, oynat, uygulaKarari, veriYenilemesiMi,
+  adimEkBitisi, araDegisiklikleri, dataVerOf, digerDegisiklikleri, dizImzasi, eksenOf, imza, kapasiteKomutuMu, kilitKaydi, komutAdi, komutUygula, oynat, secimeGore, uygulaKarari, veriYenilemesiMi,
   type AraDegisiklik, type AraYazma, type DizKomutu, type KilitKaydi, type SatirKomutu, type TaslakHesaplari, type TaslakImzasi, type TaslakSatiri as Satir,
 } from './taslak-kurallar.ts';
 import { tasimaHesabi } from './tasima.ts';
@@ -181,29 +181,81 @@ async function araOku(db: Db, kullanici: Kullanici, t: sorgular.TaslakSatiri, ta
   return araDegisiklikleri(taban, simdi, suzulmus, kullanici.id, eksik);
 }
 
-// Uygula (Risk K2): ortak çalışma bugünkü yazma işlemiyle (plan.yaz) ve kilitle yazılır. Çatışmanın seçimi eksikse yazılmaz, çatışmalar
-// döner. Seçimden kalan komutlardan biri artık uygulanamıyorsa hiçbiri yazılmaz; kişi o komutu geri alır ya da taslaktan vazgeçer.
-export async function taslagiUygula(db: Db, kullanici: Kullanici, g: { taslakSurumu: number; secimler?: Record<string, 'benim' | 'onun'> | undefined }, simdi: number = Date.now()): Promise<TaslakUygulaCevabi> {
-  planlamaYazmaDenetimi(kullanici, PLANLAMA_ANAHTARI);
-  const t = await sorgular.taslakOku(db, kullanici.id, true);
-  surumDenetle(t, g.taslakSurumu);
-  const surum = await sorgular.planlamaSurumKilitle(db, PLANLAMA_ANAHTARI);
+// Kişinin taslağı ortak çalışmaya uygulansa ne olurdu: yazmaz, bellekte oynatır. Uygulanamayan komutlar değere girmez, adıyla döner;
+// taslagiUygula aynı durumda bütününü reddeder.
+export async function taslakUygulanmisi(db: Db, kullanici: Kullanici, simdi: number): Promise<{ surum: number; komut: number; bozuk: { ne: string; hata: string }[]; secim: boolean; tasinan: string[]; calisma: Record<string, unknown> } | null> {
+  const t = await sorgular.taslakOku(db, kullanici.id);
+  if (t === null) return null;
   const c = await planlamaCalismasi(db, kullanici, simdi);
-  if (surum === null || c.calisma === null || c.surum !== surum) throw eskiSurum();
+  if (c.calisma === null) return null;
+  const l = satirlar(t.komutlar);
+  const taban = t.tabanImzasi as TaslakImzasi;
+  const o = oynat(c.calisma, l, kisiOf(kullanici, simdi), HESAPLAR);
+  const k = uygulaKarari(c.calisma, taban, l, {}, kisiOf(kullanici, simdi), HESAPLAR, await araOku(db, kullanici, t, taban, imza(c.calisma), l));
+  return {
+    surum: t.surum, komut: l.length, secim: k.durum === 'secim', calisma: o.deger as Record<string, unknown>,
+    tasinan: l.flatMap((s) => (s.komut.tur === 'tasi' ? [s.komut.isId] : [])),
+    bozuk: l.flatMap((s, i) => (o.hatalar[i] == null ? [] : [{ ne: s.ne, hata: o.hatalar[i] }])),
+  };
+}
+
+interface UygulaIstegi { taslakSurumu: number; calismaSurumu?: number; secimler?: Record<string, 'benim' | 'onun'> | undefined }
+// Uygulanacak değerin kararı. Kilitsiz çağrı yalnız okur (gönderme önizlemesi).
+async function uygulanacak(db: Db, kullanici: Kullanici, g: UygulaIstegi, simdi: number, kilitle: boolean) {
+  planlamaYazmaDenetimi(kullanici, PLANLAMA_ANAHTARI);
+  const t = await sorgular.taslakOku(db, kullanici.id, kilitle);
+  surumDenetle(t, g.taslakSurumu);
+  const kilitli = kilitle ? await sorgular.planlamaSurumKilitle(db, PLANLAMA_ANAHTARI) : undefined;
+  const c = await planlamaCalismasi(db, kullanici, simdi);
+  const surum = kilitli === undefined ? c.surum : kilitli;
+  // Gönderimde kişi listeyi görerek karar verir: görmediği yazma varsa birleştirilmez.
+  if (surum === null || c.calisma === null || c.surum !== surum || (g.calismaSurumu !== undefined && g.calismaSurumu !== surum)) throw eskiSurum();
   kilitYetkisiDenetle(kullanici, satirlar(t!.komutlar).map((x) => x.komut));
   const taban = t!.tabanImzasi as TaslakImzasi;
   const l = satirlar(t!.komutlar);
   const ara = await araOku(db, kullanici, t!, taban, imza(c.calisma), l);
   const k = uygulaKarari(c.calisma, taban, l, g.secimler ?? {}, kisiOf(kullanici, simdi), HESAPLAR, ara);
-  if (k.durum === 'secim') return k;
   if (k.durum === 'bozuk') throw cakisma(k.ileti);
+  return { k, surum, c, taslakSurumu: t!.surum };
+}
+
+// Uygula yapılsa ortak çalışmanın alacağı değer; hiçbir şey yazılmaz ve kilitlenmez. Retler Uygula'nınkidir (kilit kaldırma yetkisi dahil).
+export async function taslakUygulanirsa(db: Db, kullanici: Kullanici, g: UygulaIstegi, simdi: number): Promise<TaslakSecimi | { durum: 'hazir'; calisma: Record<string, unknown> }> {
+  const { k, c } = await uygulanacak(db, kullanici, g, simdi, false);
+  if (k.durum === 'secim') return k;
+  kilitKaldirmaDenetimi(kullanici, c.calisma, k.deger);
+  return { durum: 'hazir', calisma: k.deger as Record<string, unknown> };
+}
+
+// Uygula (Risk K2): ortak çalışma bugünkü yazma işlemiyle (plan.yaz) ve kilitle yazılır. Çatışmanın seçimi eksikse yazılmaz, çatışmalar
+// döner. Seçimden kalan komutlardan biri artık uygulanamıyorsa hiçbiri yazılmaz; kişi o komutu geri alır ya da taslaktan vazgeçer.
+export async function taslagiUygula(db: Db, kullanici: Kullanici, g: UygulaIstegi, simdi: number = Date.now()): Promise<TaslakUygulaCevabi> {
+  const { k, surum, c, taslakSurumu } = await uygulanacak(db, kullanici, g, simdi, true);
+  if (k.durum === 'secim') return k;
   let calismaSurumu = surum;
   if (k.deger !== c.calisma) {
     const y = await planlamaYaz(db, kullanici, { anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: k.deger as Record<string, unknown>, beklenenSurum: surum });
     calismaSurumu = y.kayit.surum;
   }
-  await sorgular.taslakSil(db, kullanici.id, t!.surum);
+  await sorgular.taslakSil(db, kullanici.id, taslakSurumu);
   return { durum: 'uygulandi', calismaSurumu, uygulanan: k.uygulanan, dusen: k.dusen };
+}
+
+// Araya giren değişikliğin seçimi yalnız kişinin taslağına yazılır; ortak çalışma değişmez. Dizmeler eski plana göredir ve düşer.
+export async function taslakSecimiYaz(db: Db, kullanici: Kullanici, g: { taslakSurumu: number; calismaSurumu: number; secimler: Record<string, 'benim' | 'onun'> }, simdi: number = Date.now()): Promise<TaslakCevabi> {
+  planlamaYazmaDenetimi(kullanici, PLANLAMA_ANAHTARI);
+  const t = await sorgular.taslakOku(db, kullanici.id, true);
+  surumDenetle(t, g.taslakSurumu);
+  const c = await planlamaCalismasi(db, kullanici, simdi);
+  if (c.calisma === null || c.surum !== g.calismaSurumu) throw eskiSurum();
+  const taban = t!.tabanImzasi as TaslakImzasi, yeniTaban = imza(c.calisma);
+  const l = satirlar(t!.komutlar);
+  const kalan = secimeGore(taban, yeniTaban, l, g.secimler, await araOku(db, kullanici, t!, taban, yeniTaban, l));
+  if (kalan === null) throw cakisma('Plan bu arada yeniden değişti; seçimleri yenileyin.');
+  const komutlar = kalan.filter((s) => s.komut.tur !== 'diz');
+  if (komutlar.length === 0) await sorgular.taslakSil(db, kullanici.id, t!.surum);
+  else if ((await sorgular.taslakTabaniYaz(db, { kisiId: kullanici.id, beklenenSurum: t!.surum, tabanSurum: g.calismaSurumu, tabanImzasi: yeniTaban, komutlar })) === null) throw cakisma(ESKI);
+  return gorunum(db, kullanici, await sorgular.taslakOku(db, kullanici.id), simdi);
 }
 
 // 3282 1d-2 dizme (Risk 1d-2 K1-K4). Değerlendirme taslağın görünümünde, uç transaction'ının dışında işçide koşar (degerlendirme.ts, kişi

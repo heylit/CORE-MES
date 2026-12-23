@@ -9,7 +9,7 @@ import { AgHatasi, api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { KONUM_ETIKETI, miktarGirdisi, miktarMetni } from './gorunum.ts';
 import {
-  ELDEN_NOTU, OKUT_BASI, kisiHedefiMi, okutYolu, okutuldu, panelOkutuldu, sepetEkleGovdesi, sepeteAtilir, sepetliOkutuldu, tasimaGovdesi, teslimGovdesi,
+  ELDEN_NOTU, OKUT_BASI, kisiHedefiMi, lotunSatiri, okutYolu, okutuldu, panelOkutuldu, sepetEkleGovdesi, sepeteAtilir, sepetliOkutuldu, tasimaGovdesi, teslimGovdesi, zatenSepetteki,
   type OkutDurumu, type OkutHedefi, type OkutKaynagi, type OkutulanHedef,
 } from './okut-akisi.ts';
 import { kartEkraniMi } from './kart-ekrani-kurallar.ts';
@@ -85,10 +85,16 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   const sepet = useTasimaSepeti(sepetli);
   const sepetSatirlari = sepet.data?.satirlar ?? [];
   const sepeteAt = useSepeteAt();
-  const at = (k: OkutKaynagi) => { sepeteAt.komut.mutate(sepetEkleGovdesi(k)); setDurum(OKUT_BASI); setSonuc(null); setSepeteAlinan(k); };
+  // Eklenmeyen kalem (lotun tamamı sepette) "Sepette" yazmasın; nedeni bildirimdedir.
+  const at = (k: OkutKaynagi) => { sepeteAt.komut.mutate(sepetEkleGovdesi(k), { onError: () => setSepeteAlinan(null) }); setDurum(OKUT_BASI); setSonuc(null); setSepeteAlinan(k); };
+  // Lotun kalanı okutulandan azsa sunucu kalanı yazar; ekran sepetteki miktarı gösterir.
+  const alinanMiktar = (k: OkutKaynagi): string => {
+    const s = lotunSatiri(sepetSatirlari, { ...k, konumId: k.yer.konumId });
+    return s && Number(s.miktar) < Number(k.miktar) ? s.miktar : k.miktar;
+  };
   const geriAl = useMutation({
     mutationFn: (k: OkutKaynagi) => {
-      const s = sepetSatirlari.find((x) => x.malzemeId === k.malzemeId && x.partiId === k.partiId && x.kaynakKonumId === k.yer.konumId);
+      const s = lotunSatiri(sepetSatirlari, { ...k, konumId: k.yer.konumId });
       return s ? api.post<SepetCevabi>(`/stok/sepet/satirlar/${s.id}/sil`, {}) : Promise.resolve(null);
     },
     onSuccess: () => { setSepeteAlinan(null); void sorgu.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
@@ -142,11 +148,11 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
         if (x.tur === 'sepete-at') {
           // 3085 (kullanıcı 06:45Z): aynı lot ikinci kez okutulunca miktar yeniden eklenmez; sepette olduğu söylenir.
           const k = x.kaynak;
-          const var_ = sepetSatirlari.find((s) => s.malzemeId === k.malzemeId && s.partiId === k.partiId && s.kaynakKonumId === k.yer.konumId);
-          if (var_) {
+          const sepetteki = zatenSepetteki(sepetSatirlari, k);
+          if (sepetteki !== null) {
             gecmis.bildir(kod, 'uyari', `${ad} zaten sepette`);
             titret('hata');
-            setZatenSepette({ ad: k.malzemeAd, miktar: var_.miktar });
+            setZatenSepette({ ad: k.malzemeAd, miktar: sepetteki });
             return;
           }
           // 4593 (Arayüz): terminalde ad kartın başlığında zaten yazar; ışık tek satır kalır ki kartın üstünü kapatmasın.
@@ -239,14 +245,14 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       {terminal && sepeteAlinan && (
         <p className="tc-stok-sepette tc-stok-sepette-sade" role="status">
           <Simge ad="check" />
-          <span>Sepette · {miktarMetni(sepeteAlinan.miktar)}{sepeteAlinan.birim ? ` ${sepeteAlinan.birim}` : ''}</span>
+          <span>Sepette · {miktarMetni(alinanMiktar(sepeteAlinan))}{sepeteAlinan.birim ? ` ${sepeteAlinan.birim}` : ''}</span>
           <Dugme tur="ikincil" simge="back" yukleniyor={geriAl.isPending} onClick={() => geriAl.mutate(sepeteAlinan)}>Geri al</Dugme>
         </p>
       )}
       {!terminal && sepeteAlinan && (
         <p className="tc-stok-sepette">
           <Rozet ton="tamam">Sepete eklendi</Rozet>
-          <span>{sepeteAlinan.malzemeAd} · {miktarMetni(sepeteAlinan.miktar)}{sepeteAlinan.birim ? ` ${sepeteAlinan.birim}` : ''}</span>
+          <span>{sepeteAlinan.malzemeAd} · {miktarMetni(alinanMiktar(sepeteAlinan))}{sepeteAlinan.birim ? ` ${sepeteAlinan.birim}` : ''}</span>
           <Dugme tur="ikincil" simge="back" yukleniyor={geriAl.isPending} onClick={() => geriAl.mutate(sepeteAlinan)}>Geri al</Dugme>
         </p>
       )}

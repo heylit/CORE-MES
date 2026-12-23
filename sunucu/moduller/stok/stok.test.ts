@@ -2275,7 +2275,7 @@ describe('stok (gerçek PostgreSQL)', () => {
     assert.deepEqual(hazir.bilesenler.map((b) => [b.malzemeId, b.hizmet, b.brut, b.verilen, b.kalan, b.mevcut, b.eksik]).sort((x, y) => Number(x[0]) - Number(y[0])), [
       [h, false, '10', '3', '0', '0', '0'], [sf, false, '1.334', '0', '0', '0', '0'], [hz, true, '4', '0', '0', '0', '0'],
     ].sort((x, y) => Number(x[0]) - Number(y[0])));
-    assert.deepEqual([hazir.engel, hazir.cikti], [null, { girilen: '0', kalan: '3' }], 'çıktı sağlam adetle (adet 4, sağlam 3)');
+    assert.deepEqual([hazir.engel, hazir.cikti], [null, { girilen: '0', kalan: '3', girmeyen: 0 }], 'çıktı sağlam adetle (adet 4, sağlam 3)');
     assert.equal((await tamamla({}, 'kalite')).durum, 403);
     const asim = await tamamla({ miktar: '5' });
     assert.deepEqual([asim.durum, asim.govde.ayrinti?.alan ?? (asim.govde as { alan?: string }).alan], [400, 'miktar']);
@@ -2292,7 +2292,7 @@ describe('stok (gerçek PostgreSQL)', () => {
 
     // Sağlam 3, adet 4: fireli emir kapanmıştır, fire adedi ikinci çağrıda girmez.
     const sonra = await oku();
-    assert.deepEqual([sonra.engel, sonra.cikti, sonra.bilesenler.every((b) => b.kalan === '0')], ['Bu emir stokta zaten tamamlandı.', { girilen: '3', kalan: '0' }, true]);
+    assert.deepEqual([sonra.engel, sonra.cikti, sonra.bilesenler.every((b) => b.kalan === '0')], ['Bu emir stokta zaten tamamlandı.', { girilen: '3', kalan: '0', girmeyen: 0 }, true]);
     const bitti = await tamamla();
     assert.deepEqual([bitti.durum, bitti.govde.mesaj], [409, 'Bu emir stokta zaten tamamlandı.']);
     assert.equal(await bakiye(urun, 'URETIM'), '3.000');
@@ -2300,7 +2300,7 @@ describe('stok (gerçek PostgreSQL)', () => {
     // Üretim girişi geri alınınca girilen düşer ve çıktı yeniden girilebilir.
     const giris = ok.govde.hareketIdler.at(-1)!;
     assert.equal((await mudur('POST', `/stok/hareketler/${giris}/geri-al`, {})).durum, 200);
-    assert.deepEqual([(await oku()).engel, (await oku()).cikti], [null, { girilen: '0', kalan: '3' }]);
+    assert.deepEqual([(await oku()).engel, (await oku()).cikti], [null, { girilen: '0', kalan: '3', girmeyen: 0 }]);
     assert.equal((await tamamla({ miktar: '2' })).durum, 200, 'sağlam adetten az girilebilir');
     assert.equal(await bakiye(urun, 'URETIM'), '2.000');
     assert.equal((await tamamla()).durum, 200, 'kalan sağlam adet girer');

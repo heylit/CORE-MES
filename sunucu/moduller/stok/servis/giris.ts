@@ -21,8 +21,10 @@ import {
 } from '../kurallar.ts';
 import { donusBaglanmadi, FASON_ISI_SIPARISTEN_FARKLI, fasonTeslimMiktari, malKabulDonusumu, siparisBagiBirimYok, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
 import { asimOnaylandi, kabulAsimiIletisi, kabulAsimlari, lotAnahtari, type DuzeltilenKabul, type KabulTeslimi } from '../kabul-asimi-kurallar.ts';
+import { girmeyenBitmis } from '../devreye-girmeyen.ts';
 import * as sorgular from '../sorgular.ts';
 import { dogrudanSevkCikisi, dogrudanSevkHedefiniDenetle, fasonIsindenDonus, sevkKalemiKabulu } from './dis-akis.ts';
+import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { kaynakPartisi, dusumDenetle, kaliteDegistir, partiKaliteDurumuYap, karantinadanBirak, tersCevir } from './hareket.ts';
 import { belgeNo, partiBulVeyaAc, yururluktekiRevizyonlar, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, varsayilanKonum, malKabulAlani, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
 import { karantinaEksigiNedeni } from './depo.ts';
@@ -36,7 +38,7 @@ import { gkkBekliyorBildir, gkkGoreviniKapat, gkkLotuBitti, malKabulBildir, type
 type DenetimDefteri = DenetimSecimi[];
 async function malKabulSatirlariniYaz(
   db: Db, malKabulId: number, tur: string, satirlar: MalKabulKomutu['satirlar'], k: Kullanici, eksiOnay: boolean, denetim: DenetimDefteri, girenler: GirenSatir[] = [],
-  oncedenKabul: ReadonlySet<string> | null = null, teslimler: KabulTeslimi[] = [], uyarilar: string[] = [], duzeltme: TeslimDuzeltmesi | null = null,
+  oncedenKabul: ReadonlySet<string> | null = null, teslimler: KabulTeslimi[] = [], uyarilar: string[] = [], duzeltme: TeslimDuzeltmesi | null = null, donus?: { an: string },
 ): Promise<number[]> {
   const kisiId = k.id;
   // 4604 D4 (kart S3 a): yazılacak satırı olan her mal kabul (satın alma, fason dönüşü, iade, düzeltme) haritadaki alanı ister; satırda
@@ -108,7 +110,7 @@ async function malKabulSatirlariniYaz(
       const dogrudan = s.fasonIsi.dogrudanSevk === true ? await dogrudanSevkHedefiniDenetle(db, Number(s.fasonIsi.isEmriId), alan) : null;
       const giren = await korumali(() => fasonIsindenDonus(db, kisiId, {
         isEmriId: Number(s.fasonIsi!.isEmriId), malzemeId, adet: binde(s.miktar), konumId, alan, ...(s.fasonIsi!.hasarAdet === undefined ? {} : { hasarAdet: s.fasonIsi!.hasarAdet }),
-        ...(dogrudan === null ? {} : { dogrudanSevk: true }),
+        ...(dogrudan === null ? {} : { dogrudanSevk: true }), ...(donus === undefined ? {} : { tam: donus }),
       }));
       if (dogrudan !== null) await korumali(() => dogrudanSevkCikisi(db, kisiId, { ...dogrudan, adet: giren.adet, konumId }));
       // 4828: sipariş birimindeki karşılığı bilinmeyen dönüş yine yazılır (parça geldi) ama siparişe bağlanmaz; satır bağ bekleyenlere düşer.
@@ -119,6 +121,7 @@ async function malKabulSatirlariniYaz(
       idler.push(giren.hareketId);
       if (bagliSatir !== null && teslim !== null && !('eksik' in teslim)) await teslimIle(teslim, satirId, bindenMetin(giren.miktar), s.siparisMiktari === undefined);
       await sevkKalemiKabulu(db, kisiId, s, alan, satirId);
+      if (giren.lotsuzKart !== null) await ilerleyinceEksiyiKapat(db, kisiId, isOzeti!.uretimEmriId, giren.lotsuzKart);
       continue;
     }
     const fason = satirTuru.tur === 'fason' ? await fasonGideni(db, s.fason!, miktar, `${alan}.fason`) : null;
@@ -237,13 +240,18 @@ const SERTIFIKA_PARTISIZ = 'Sertifika dosyası partiye bağlanır; satıra parti
 function denetimiYaz(denetim: DenetimDefteri, denetimEki: (s: readonly DenetimSecimi[]) => void): void {
   if (denetim.length > 0) denetimEki(denetim);
 }
-export async function malKabulYap(db: Db, k: Kullanici, g: MalKabulKomutu, denetimEki: (s: readonly DenetimSecimi[]) => void): Promise<MalKabulCevabi> {
-  const id = await sorgular.malKabulAc(db, { no: await belgeNo(db, 'stok.mal-kabul-no', 'stok_mal_kabul'), tur: g.tur, irsaliyeNo: g.irsaliyeNo ?? null, irsaliyeTarihi: g.irsaliyeTarihi ?? null, duzeltilenId: null, kisiId: k.id });
+export const malKabulNosuAl = (db: Db): Promise<string> => belgeNo(db, 'stok.mal-kabul-no', 'stok_mal_kabul');
+// 4770 D3: no önceden alınmışsa (sayaç emirlerden önce kilitlenir) o kullanılır. donus: fason dönüşü verilen anla ve adedi kırpılmadan yazılır;
+// belge ve stok hareketi kayıt anındadır.
+export async function malKabulYap(
+  db: Db, k: Kullanici, g: MalKabulKomutu, denetimEki: (s: readonly DenetimSecimi[]) => void, secenek: { no?: string; donus?: { an: string } } = {},
+): Promise<MalKabulCevabi> {
+  const id = await sorgular.malKabulAc(db, { no: secenek.no ?? await malKabulNosuAl(db), tur: g.tur, irsaliyeNo: g.irsaliyeNo ?? null, irsaliyeTarihi: g.irsaliyeTarihi ?? null, duzeltilenId: null, kisiId: k.id });
   const denetim: DenetimDefteri = [];
   const girenler: GirenSatir[] = [];
   const teslimler: KabulTeslimi[] = [];
   const uyarilar: string[] = [];
-  const hareketIdler = await malKabulSatirlariniYaz(db, id, g.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, null, teslimler, uyarilar);
+  const hareketIdler = await malKabulSatirlariniYaz(db, id, g.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, null, teslimler, uyarilar, null, secenek.donus);
   await kabulAsiminiDenetle(db, teslimler, g.asimOnayi);
   // Gelen serbest malzeme bekleyen emirlere sırayla ayrılır (fason dönüşü emrin kendi parçasıdır, ayrılmaz); talepte seçilen emir öne geçer,
   // talepte rezerve işareti kaldırılan emir bu kabulde ayırma almaz (4680).
@@ -557,7 +565,7 @@ export async function uretimGirisi(db: Db, kisiId: number, g: UretimGirisiKomutu
   const kesir = uretimGirisiKesirEngeli(miktar, o.birim?.toLocaleLowerCase('tr') === 'adet' || e?.malzemeNo === malzemeId);
   if (kesir) throw dogrulama(kesir, 'miktar');
   if (e !== null && e.malzemeNo === malzemeId) {
-    const asim = uretimGirisiEngeli(uretimGirisiHedefi(e.durum, e.saglamAdet, e.adet), await sorgular.emirUretimGirisi(db, emir, malzemeId), miktar);
+    const asim = uretimGirisiEngeli(uretimGirisiHedefi(e.durum, e.saglamAdet, e.adet), await sorgular.emirUretimGirisi(db, emir, malzemeId), miktar, await girmeyenBitmis(db, emir));
     if (asim) throw dogrulama(asim, 'miktar');
   }
   return korumali(async () => {

@@ -8,7 +8,7 @@ import { api, ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { PLANLAMA_ISLEMI } from '../../planlama-menusu.ts';
 import { ACILIS_OLCEGI, BOS_SECIM } from '../gorunumler.ts';
 import type { CalismaKomutu } from '../kayit.ts';
-import { otomatikUygulaSifirla } from '../motor/atolye/gonder.ts';
+import { otomatikUygulaSifirla, type GorulenSurumler } from '../motor/atolye/gonder.ts';
 import { KomsuKilitler } from '../motor/atolye/CanliOnizleme.tsx';
 import { careCumlesi, gunSaat, kilidiKaldir, kilitCakismasiAyrintidan, kilitCakismasiIsi, kilitCakismasiNedeni, itilenSatiri, kaymaCumlesi, oneriYokMetni, kaydirmaDugmesi, kaydirmaSaati, komsuAdi, komsuKilitKaymalari, yazilanOneri, kapaliListeFarkli, onizlemeEngeli, ONIZLEME_BEKLEME_MS, ONIZLEME_ZAMAN_ASIMI_MS, sureMetni, useGondermeOnizlemesi } from '../motor/atolye/canli-onizleme.ts';
 import { planKurSifirla } from '../motor/coz.ts';
@@ -19,7 +19,7 @@ import type { PlanlamaDeposu } from '../veri.ts';
 import { yetkiKur } from '../yetki.ts';
 import { Kokpit } from './index.tsx';
 
-// 3669: onay sayfasında gönderme öncesi sıra denetimi. Sunucu yerine api taklit edilir; örnek çalışma uydurmadır.
+// 3669: canlıya alma şeridinde gönderme öncesi sıra denetimi. Sunucu yerine api taklit edilir; örnek çalışma uydurmadır.
 saatiSabitle(ornekCalisma);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); otomatikUygulaSifirla(); planKurSifirla(); });
 
@@ -41,10 +41,13 @@ const ONERI: NonNullable<CanliyaAlOnizlemesiCevabi['oneri']> = {
   emirler: [{ emirNo: 'ORN-E-1', once: '2026-10-21T09:00:00.000Z', sonra: '2026-10-21T11:30:00.000Z', termin: '2026-10-30' }], kalanIhlal: 0,
 };
 
+// Kişinin planının canlıya farkı; taslağı yoktur, gönderme bu sürümlerle gider.
+const FARK_YOLU = '/plan/planlama-calismasi/canli-farki?taslak=1';
+const FARK = { planSurumu: 3, ayni: false, yayinda: false, guncel: true, tasinan: 1, tezgah: 0, sira: 0, yeni: 0, eksik: 0, yazilamaz: [], isler: [{ anahtar: 'ORN-E-1|70', k: null, tur: 'tasindi', eski: null, yeni: null }], gonderme: { calismaSurumu: 4, taslakSurumu: null, komut: 0, secim: false } };
 const GERI_AL = '/plan/planlama-calismasi/geri-al';
 function sunucu(onizleme: CanliyaAlOnizlemesiCevabi | ApiHatasi, tasiSonuclari: (ApiHatasi | null)[] = []) {
   const kalan = [...tasiSonuclari];
-  vi.spyOn(api, 'get').mockImplementation(((yol: string) => (yol === '/plan/surum' ? Promise.resolve({ planSurumu: 4, sonCanliyaAlma: null }) : Promise.reject(new Error('yok')))) as never);
+  vi.spyOn(api, 'get').mockImplementation(((yol: string) => (yol === '/plan/surum' ? Promise.resolve({ planSurumu: 4, sonCanliyaAlma: null }) : yol === FARK_YOLU ? Promise.resolve(FARK) : Promise.reject(new Error('yok')))) as never);
   return vi.spyOn(api, 'post').mockImplementation(((yol: string) => {
     if (yol === ONIZLEME) return onizleme instanceof ApiHatasi ? Promise.reject(onizleme) : Promise.resolve(onizleme);
     if (yol === ISLERI_KAYDIR) { const r = kalan.shift() ?? null; return r ? Promise.reject(r) : Promise.resolve({ calismaSurumu: 5 + (tasiSonuclari.length - kalan.length), oncekiSurum: 4, ileti: null }); }
@@ -70,7 +73,7 @@ function sayfayiAc(kapali: string[] = [], islemler: string[] = ['plan.kilitle'],
 }
 const sayfaDugmesi = () => screen.findByRole('button', { name: 'Canlıya al' }, { timeout: 5000 });
 
-describe('onay sayfası: gönderme öncesi sıra denetimi (3669)', () => {
+describe('canlıya alma şeridi: gönderme öncesi sıra denetimi (3669)', () => {
   it('sıraya aykırı kilitli adımı gönderilmeden söyler; iki gönderme düğmesi aynı durumda kapalıdır ve nedeni yazar; Kokpit ve canlı saati ayrı yazılır', async () => {
     sunucu(veri({ ihlaller: [IHLAL], oneri: ONERI }));
     sayfayiAc();
@@ -84,7 +87,7 @@ describe('onay sayfası: gönderme öncesi sıra denetimi (3669)', () => {
     expect(uyari.textContent).toContain('termin 30.10');
     expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('button', { name: 'Onaya gönder' }).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByText("Önce kilidi kaydırın ya da adımı Kokpit'te düzeltin.")).toBeTruthy();
+    expect(screen.getByText("Önce kilidi kaydırın ya da adımı planda düzeltin.")).toBeTruthy();
     expect(within(uyari).getByRole('button', { name: "OP 70'i kaydır" })).toBeTruthy();
   });
 
@@ -142,11 +145,11 @@ describe('onay sayfası: gönderme öncesi sıra denetimi (3669)', () => {
 
   it('denetim sürerken gönderme kapalıdır; sonuç gelince açılır', async () => {
     let bitir: (v: CanliyaAlOnizlemesiCevabi) => void = () => undefined;
-    vi.spyOn(api, 'get').mockImplementation((() => Promise.reject(new Error('yok'))) as never);
+    vi.spyOn(api, 'get').mockImplementation(((yol: string) => (yol === FARK_YOLU ? Promise.resolve(FARK) : Promise.reject(new Error('yok')))) as never);
     const post = vi.spyOn(api, 'post').mockImplementation(((yol: string) => (yol === ONIZLEME ? new Promise((r) => { bitir = r as never; }) : Promise.reject(new Error('x')))) as never);
     sayfayiAc();
     expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByText('Sıra denetimi bitince açılır.')).toBeTruthy();
+    expect(await screen.findByText('Sıra denetimi bitince açılır.')).toBeTruthy();
     await waitFor(() => { expect(post.mock.calls.some((x) => x[0] === ONIZLEME)).toBe(true); });
     bitir(veri());
     await waitFor(async () => { expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(false); });
@@ -387,70 +390,54 @@ describe('sıra denetimi yardımcıları', () => {
 describe('önizleme çalışmaya bağlıdır (kaydırma sonrası ve eski sürüm)', () => {
   afterEach(() => { vi.useRealTimers(); });
   const ilerle = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-  function kur(postSonuclari: (CanliyaAlOnizlemesiCevabi | ApiHatasi)[]) {
+  const GORULEN = { calismaSurumu: 4, taslakSurumu: null, planSurumu: 3 };
+  function kur(postSonuclari: (CanliyaAlOnizlemesiCevabi | ApiHatasi | { durum: 'secim'; catismalar: [] })[]) {
     vi.useFakeTimers();
-    const sira: string[] = [];
     const kalan = [...postSonuclari];
-    const post = vi.spyOn(api, 'post').mockImplementation(((yol: string, g: { calismaSurumu: number }) => {
-      sira.push(`post:${String(g.calismaSurumu)}`);
+    const post = vi.spyOn(api, 'post').mockImplementation(((yol: string) => {
       const r = kalan.shift() ?? veri();
       return yol === ONIZLEME ? (r instanceof ApiHatasi ? Promise.reject(r) : Promise.resolve(r)) : Promise.reject(new Error('x'));
     }) as never);
-    let surum = 10;
-    const komut = { kaydet: vi.fn(() => { sira.push('kaydet'); surum += 1; return Promise.resolve(surum); }) } as unknown as CalismaKomutu;
-    const c1 = guncelCalisma();
-    const h = renderHook((p: { c: typeof c1 }) => useGondermeOnizlemesi({ calisma: p.c, komut, ilkSurum: 4, etkin: true, ad: 'Önizleme' }), { initialProps: { c: c1 } });
-    return { h, komut, post, sira, c1 };
+    const eskidi = vi.fn();
+    const h = renderHook((p: { g: GorulenSurumler | null }) => useGondermeOnizlemesi({ gorulen: p.g, etkin: true, ad: 'Önizleme', eskidi }), { initialProps: { g: GORULEN as GorulenSurumler | null } });
+    return { h, post, eskidi };
   }
 
-  it('çalışma değişince durum hemen yükleniyor olur ve kaydırma önceki sonuçla açık kalmaz; istek yazma bittikten sonra yeni sürümle gider', async () => {
-    const { h, post, sira, c1 } = kur([veri({ oneri: ONERI, ihlaller: [IHLAL] }), veri()]);
+  it('görülen sürüm değişince durum hemen yükleniyor olur, önceki sonuçla açık kalmaz; art arda değişim tek isteğe birleşir ve görülen üç sürümle gider', async () => {
+    const { h, post } = kur([veri({ oneri: ONERI, ihlaller: [IHLAL] }), veri()]);
     await ilerle(ONIZLEME_BEKLEME_MS + 10);
     expect(h.result.current.durum.tur).toBe('hazir');
-    expect(sira).toEqual(['kaydet', 'post:11']);
-    h.rerender({ c: { ...c1, dataVer: c1.dataVer + 1 } });
+    expect(post.mock.calls[0]![1]).toEqual({ ad: 'Önizleme', calismaSurumu: 4, planSurumu: 3 });
+    h.rerender({ g: { ...GORULEN, calismaSurumu: 5 } });
     const d = h.result.current.durum;
     expect(d.tur).toBe('yukleniyor');
     expect(d.tur === 'yukleniyor' && d.onceki?.oneri).toBeTruthy();
-    // Bekleme dolmadan eski çalışma için yeni istek gitmez; art arda değişim tek isteğe birleşir.
-    h.rerender({ c: { ...c1, dataVer: c1.dataVer + 2 } });
+    h.rerender({ g: { calismaSurumu: 6, taslakSurumu: 2, planSurumu: 3 } });
     await ilerle(ONIZLEME_BEKLEME_MS + 10);
-    expect(post.mock.calls.length).toBe(2);
-    expect(sira).toEqual(['kaydet', 'post:11', 'kaydet', 'post:12']);
+    expect(post.mock.calls).toHaveLength(2);
+    expect(post.mock.calls[1]![1]).toEqual({ ad: 'Önizleme', calismaSurumu: 6, planSurumu: 3, taslak: { surum: 2 } });
     expect(h.result.current.durum).toEqual({ tur: 'hazir', veri: veri() });
   });
 
-  it('eski sürüm (409) bir kez yeniden yazılıp denenir; yine olmazsa ileti ve yeniden dene kalır', async () => {
-    const cakisma = () => new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Çalışma bu arada değişti.' } as never);
-    const a = kur([cakisma(), veri()]);
-    await ilerle(ONIZLEME_BEKLEME_MS + 1000);
-    expect(a.sira).toEqual(['kaydet', 'post:11', 'kaydet', 'post:12']);
-    expect(a.h.result.current.durum.tur).toBe('hazir');
-    a.h.unmount();
-    vi.restoreAllMocks();
-    const b = kur([cakisma(), cakisma()]);
-    await ilerle(ONIZLEME_BEKLEME_MS + 1000);
-    expect(b.post.mock.calls.length).toBe(2);
-    expect(b.h.result.current.durum).toEqual({ tur: 'hata', ileti: 'Çalışma bu arada değişti.', kilit: null });
-  });
-
-  it('çalışma kaydedilemezse (null sürüm) istek gitmez ve hata söylenir', async () => {
-    vi.useFakeTimers();
-    const post = vi.spyOn(api, 'post');
-    const komut = { kaydet: () => Promise.resolve(null) } as unknown as CalismaKomutu;
-    const c = guncelCalisma();
-    const h = renderHook(() => useGondermeOnizlemesi({ calisma: c, komut, ilkSurum: 4, etkin: true, ad: 'Önizleme' }));
+  it('görülen sürüm yokken (liste okunuyor) istek gitmez', async () => {
+    const { h, post } = kur([]);
+    h.rerender({ g: null });
     await ilerle(ONIZLEME_BEKLEME_MS + 10);
     expect(post).not.toHaveBeenCalled();
-    expect(h.result.current.durum.tur).toBe('hata');
+    expect(h.result.current.durum.tur).toBe('yukleniyor');
   });
+
+  it('sunucu seçim isterse durum seçimdir ve gönderme kapalıdır', async () => {
+    const { h } = kur([{ durum: 'secim', catismalar: [] }]);
+    await ilerle(ONIZLEME_BEKLEME_MS + 10);
+    expect(h.result.current.durum.tur).toBe('secim');
+    expect(onizlemeEngeli(h.result.current.durum, true)).toBe('Önce hangi değişikliğin kalacağını seçin.');
+  });
+
   it('yanıt gelmezse zaman aşımında hata olur; geç gelen sonuç yine kabul edilir; Yeniden dene yeniden sorar', async () => {
-    vi.useFakeTimers();
+    const { h, post } = kur([]);
     let coz: (v: CanliyaAlOnizlemesiCevabi) => void = () => undefined;
-    const post = vi.spyOn(api, 'post').mockImplementation((() => new Promise((r) => { coz = r as typeof coz; })) as never);
-    const komut = { kaydet: () => Promise.resolve(11) } as unknown as CalismaKomutu;
-    const c = guncelCalisma();
-    const h = renderHook(() => useGondermeOnizlemesi({ calisma: c, komut, ilkSurum: 4, etkin: true, ad: 'Önizleme' }));
+    post.mockImplementation((() => new Promise((r) => { coz = r as typeof coz; })) as never);
     await ilerle(ONIZLEME_BEKLEME_MS + 10);
     expect(h.result.current.durum.tur).toBe('yukleniyor');
     await ilerle(ONIZLEME_ZAMAN_ASIMI_MS + 10);
@@ -458,21 +445,17 @@ describe('önizleme çalışmaya bağlıdır (kaydırma sonrası ve eski sürüm
     expect(onizlemeEngeli(h.result.current.durum, true)).toBe('Sıra denetimi alınamadığı için kapalı; yeniden deneyin.');
     await act(async () => { coz(veri()); await Promise.resolve(); });
     expect(h.result.current.durum.tur).toBe('hazir');
-    expect(post.mock.calls.length).toBe(1);
+    expect(post.mock.calls).toHaveLength(1);
+    act(() => { h.result.current.yenidenDene(); });
+    await ilerle(ONIZLEME_BEKLEME_MS + 10);
+    expect(post.mock.calls).toHaveLength(2);
   });
 
-  it('komut nesnesi her çizimde yeni olsa da bekleme sıfırlanmaz ve tek istek gider', async () => {
-    vi.useFakeTimers();
-    const post = vi.spyOn(api, 'post').mockImplementation((() => Promise.resolve(veri())) as never);
-    const c = guncelCalisma();
-    const yeniKomut = () => ({ kaydet: () => Promise.resolve(11) }) as unknown as CalismaKomutu;
-    const h = renderHook((p: { n: number }) => useGondermeOnizlemesi({ calisma: c, komut: yeniKomut(), ilkSurum: 4, etkin: true, ad: 'Önizleme' }), { initialProps: { n: 0 } });
-    for (let i = 1; i <= 5; i++) {
-      await ilerle(ONIZLEME_BEKLEME_MS / 2);
-      h.rerender({ n: i });
-    }
+  it('nesne her çizimde yeni olsa da sürümler aynıysa bekleme sıfırlanmaz ve tek istek gider', async () => {
+    const { h, post } = kur([]);
+    for (let i = 0; i < 5; i++) { await ilerle(ONIZLEME_BEKLEME_MS / 2); h.rerender({ g: { ...GORULEN } }); }
     await ilerle(ONIZLEME_BEKLEME_MS + 10);
-    expect(post.mock.calls.length).toBe(1);
+    expect(post.mock.calls).toHaveLength(1);
     expect(h.result.current.durum.tur).toBe('hazir');
   });
 });

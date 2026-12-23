@@ -229,9 +229,9 @@ test('Kokpit 4288: Plan sırasında adımın makinesi seçilir, taslağa yazıl�
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4288-1-adimlar-${proje}.png` });
   await makine.selectOption('M2');
   await expect.poll(() => s.komutlar.map((k) => [k.tur, k['isId'], k['tezgah']])).toEqual([['tasi', 'S3.a1', 'M2']]);
-  await expect(kokpit.getByText('1 değişiklik · canlıya alınmadı')).toBeVisible();
+  await expect(kokpit.locator('[data-yayin-kapisi] > button').first()).toHaveClass(/tc-dugme-birincil/);
   await expect(makine).toHaveValue('M2');
-  await kokpit.getByLabel('Değişiklikleriniz').getByRole('button', { name: 'Geri al' }).click();
+  await kokpit.getByRole('button', { name: /^Geri al/ }).click();
   await expect(makine).toHaveValue('M1');
   expect(ag.hatalar).toEqual([]);
 });

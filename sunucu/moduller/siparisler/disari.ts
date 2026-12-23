@@ -28,6 +28,8 @@ export type { BagliEmir, BagliEmirCozucusu } from './bagli-emirler.ts';
 // SIP-19 (3254 a): onayı geri alınmış siparişte emre bağlı kalemler kilitlidir; emirleri üretim emirleri verir, kablolama.ts kaydeder.
 export { kalemEmirCozucusuKaydet as kalemEmirCozucusu } from './bagli-emirler.ts';
 export { takvimEmirCozucusuKaydet as takvimEmirCozucusu } from './bagli-emirler.ts';
+// 4763 S2: eksiği yüzünden henüz sipariş olmamış Logo belgelerini sipariş listesine logo verir (kablolama).
+export { bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, type BekleyenLogoBelgeleriOkuyucu } from './servis.ts';
 // 4324 D1: teslim performansının depo çıkışları (sevkiyat, emir satırı ve takvim bağıyla; kablolama.ts).
 export { teslimSevkiCozucusuKaydet as teslimSevkiCozucusu, type TeslimSevki } from './teslim-performansi.ts';
 // 4001-7: RFQ'nun toplantıları toplantı modülünden; kablolama.ts kaydeder.
@@ -63,6 +65,13 @@ export type { SiparislerLogoSiparisi, SiparislerLogoSonucu, SiparislerLogoTeklif
 export { logoBaglamaSirasi, logoSirasiniGeriAl, logoSiparisTeklifSiralari } from './logo-gonderim.ts';
 // 4174: Logo'da açılmış satış siparişini onaylı ve Logo kaydına bağlı alma (Logo modülü çağırır; yetki onun ucunda).
 export { LOGODAN_ALINMIS, logodanSiparisAc, logodanTeklifAc, musteriNoluSiparisler } from './logodan-alma.ts';
+// 4763: eksik gelen Logo siparişine numara ayırma, açmadan önce ret nedenleri ve açılmış siparişe tamamlanan satırı ekleme.
+export { logodanAlinanSiparis, logodanSatirEkle, type LogoSatirSonucu, type LogoSiparisSatiri } from './logodan-alma.ts';
+// 4763 S5: açılmış siparişin Logo'daki değişikliğe, iptale ve silinmeye eşlenmesi; çift sayım şüphesinde var olan siparişe bağlama.
+export { logoBagsizSiparisler, logodanAlinanSatirlar, logodanSiparisIptal, logodanTerminDoldur, logoKaydinaBagla } from './logodan-alma.ts';
+export { siparisNoAyir, siparisRetleri } from './servis.ts';
+export { logoBagsizTeklifler, logodanAlinanTeklifSatirlari, teklifiLogoKaydinaBagla } from './logodan-alma.ts';
+export { teklifNoAyir, teklifRetleri } from './teklif-servis.ts';
 // 4422 D2 (Logo senkronu, çift sayım koruması): CORE'da bu numaralı sipariş var mı; Logo sırası kimliklerinin siparişlerinin firmaları.
 export { logoSiraFirmalari, logoTeklifSiraFirmalari, siparisNoVarMi, teklifNoVarMi } from './sorgular.ts';
 // 4515 R1: Logo'dan geçmiş fiş alınırken aynı firmanın açık kaydında aynı kart ve miktar (olası çift sayım).

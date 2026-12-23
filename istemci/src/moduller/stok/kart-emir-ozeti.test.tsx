@@ -6,7 +6,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OkutCozCevabi, RefakatKartSatiri, RefakatPartisi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OkutmaSonucu } from './OkutmaSonucu.tsx';
-import { json, sunucuKur } from './test-ortak.tsx';
+import { json, onayla, sunucuKur } from './test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -115,6 +115,7 @@ describe('Gelen kartta "Al ve işi aç" (3155)', () => {
     const istekler = sunucuKur(OPERATOR, { ...AKIS, 'POST /stok/teslimler/501/teslim-al': () => json(200, { teslim: { ...GELEN, durum: 'alindi' } }) });
     ciz(cevap({ gelenler: [GELEN], anaEylem: 'teslim-al' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Al ve işi aç' }));
+    await onayla();
     expect(await screen.findByText('Adres /uretim-terminali?emir=1&kart=12')).toBeTruthy();
     expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ surum: 3, alinan: '2' });
   });
@@ -127,6 +128,7 @@ describe('Gelen kartta "Al ve işi aç" (3155)', () => {
     });
     ciz(cevap({ gelenler: [GELEN, ikinci], anaEylem: 'teslim-al' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Al ve işi aç' }));
+    await onayla();
     expect((await screen.findByRole('alert')).textContent).toMatch(/Teslim alınamadı; iş açılmadı/);
     expect(screen.queryByText(/Adres \/uretim-terminali/)).toBeNull();
     expect(screen.queryByText('TS-000501', { exact: false })).toBeNull();
@@ -143,6 +145,7 @@ describe('Gelen kartta "Al ve işi aç" (3155)', () => {
     ciz(cevap({ gelenler: [GELEN, ikinci], anaEylem: 'teslim-al' }));
     const once = istekler.filter((i) => i.yol.startsWith('/stok/teslim-kutusu/kod-coz')).length;
     fireEvent.click(await screen.findByRole('button', { name: 'Al ve işi aç' }));
+    await onayla();
     await screen.findByRole('alert');
     await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/stok/teslim-kutusu/kod-coz')).length).toBeGreaterThan(once));
     expect(screen.queryByText(/Adres \/uretim-terminali/)).toBeNull();
@@ -152,6 +155,7 @@ describe('Gelen kartta "Al ve işi aç" (3155)', () => {
     const istekler = sunucuKur(OPERATOR, { ...AKIS, 'POST /stok/teslimler/501/teslim-al': () => json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Yetersiz stok.', ayrinti: { mevcut: '0' } }) });
     ciz(cevap({ gelenler: [GELEN], anaEylem: 'teslim-al' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Al ve işi aç' }));
+    await onayla();
     expect((await screen.findByRole('alert')).textContent).toMatch(/Bu teslim onay istiyor; iş açılmadı.*Yalnız teslim al/);
     expect(screen.queryByText(/Adres \/uretim-terminali/)).toBeNull();
     expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{ surum: 3, alinan: '2' }]);

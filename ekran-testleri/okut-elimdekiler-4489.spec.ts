@@ -1,7 +1,7 @@
 import { expect, test } from './ortak.ts';
 
-// 4489: Okut > Elimdekiler sade düzen. Üç başlıklı bölüm; kartta ad ve sağda adet, tek durum satırı, tek eylem; süzgeç tek satır
-// çip (taşarsa yana kayar); panel yana taşmaz. Teslim kutusu ve sepet tarayıcıda uydurulur (ORN- sentetik); sunucuya yazma gitmez.
+// 4489, 4843: Okut > Elimdekiler sade düzen. Malzeme işin satırındadır, kart satır açılınca gelir; kartta ad ve sağda adet, tek durum satırı,
+// tek eylem; süzgeç tek satır çip (taşarsa yana kayar); panel yana taşmaz. Teslim kutusu ve sepet tarayıcıda uydurulur (ORN- sentetik); sunucuya yazma gitmez.
 test.use({ hesap: 'ornek.depo' });
 
 const ist = (id: number, kod: string, ad: string) => ({ id, kod, ad });
@@ -23,19 +23,19 @@ const satir = (n: number, ek: Record<string, unknown> = {}) => ({
 });
 const SEPET = { istasyon: FREZE, emirler: [], satirlar: [satir(1), satir(2, { miktar: '0', yolda: '1.000' }), satir(3, { koken: 'teslim', sonraki: null, sonrakiYok: 'rota-disi' })] };
 
-test('4489 Okut > Elimdekiler: başlıklı bölümler, adet sağda, çipler tek satır, panel taşmaz', async ({ page, ag, ac }) => {
+test('4489 Okut > Elimdekiler: başlıklı bölüm, adet sağda, çipler tek satır, panel taşmaz', async ({ page, ag, ac }) => {
   await page.route((u) => u.pathname === '/api/stok/teslim-kutusu', (r) => r.fulfill({ json: KUTU }));
   await page.route((u) => u.pathname === '/api/stok/teslim-kutusu/sepet', (r) => r.fulfill({ json: SEPET }));
   await ac('/stok');
   await page.getByRole('button', { name: /^Okut(, \d+ gelen teslim)?$/ }).filter({ visible: true }).first().click();
   await page.getByRole('dialog', { name: 'Okut' }).getByRole('button', { name: /^Elimdekiler/ }).click();
   const panel = page.getByRole('dialog', { name: /^Elimdekiler/ });
-  await expect(panel.getByRole('heading', { name: /^Elimde \d/ })).toBeVisible();
-  await expect(panel.getByRole('heading', { name: /^Gönderdiklerim \d/ })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: /^Biten, gönderilecek 1$/ })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Gönderdiklerim 2' })).toBeVisible();
   await expect(panel.locator('summary').filter({ hasText: 'Başka yere teslim et' })).toBeVisible();
   const genislik = page.viewportSize()?.width ?? 0;
 
-  const kartlar = panel.getByRole('list', { name: 'ORN-Freze 2 sepeti' }).getByRole('listitem');
+  const kartlar = panel.getByRole('region', { name: 'ORN-Freze 2 sepeti' }).locator('.tc-mi-kartlar > .tc-stok-kart');
   await expect(kartlar).toHaveCount(3);
   for (const k of await kartlar.all()) {
     const ad = await k.locator('.tc-stok-kart-ad').boundingBox();

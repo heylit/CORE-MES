@@ -11,6 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { kilitteBekleyenler } from '../../test-ortak.ts';
 
 // Kart 1936: kodu boş gelen yeni firmaya kod ayardaki kalıptan verilir. Örnek firmalar uydurmadır.
 const PAROLA = 'dogru-parola-1';
@@ -117,5 +118,36 @@ describe('firma kodu kendiliğinden verilir (gerçek PostgreSQL)', () => {
     assert.equal(c.durum, 422, JSON.stringify(c.govde));
     assert.equal(await firmaSayisi(), once);
     assert.equal(await kodla(yeniFirma({ kod: 'ELLE-UZUN-KALIP' })), 'ELLE-UZUN-KALIP');
+  });
+
+  // Kodu elle yazılan firmalar numara sayacında sıraya girmez; öneri ötekinin henüz işlenmemiş kaydını göremez.
+  test('4863: aynı anda açılan iki firmaya ayrı kısaltma önerilir; elle yazılan dolu kısaltma yine reddedilir', async () => {
+    const acikKayitla = async (ilkKisaltma: string | null, istek: FirmaEkleGovdesi): Promise<Cevap<FirmaCevabi>> => {
+      let cevap: Promise<Cevap<FirmaCevabi>> | undefined;
+      await vt().tx(async (db) => {
+        await db.sorgu("INSERT INTO musteri_tedarikci_firma (kod, ad, tur, kisaltma, olusturan_id) VALUES ($1, 'Yarış Birinci', 'musteri', $2, $3)", [`YARIS-${randomUUID().slice(0, 8)}`, ilkKisaltma, yoneticiId]);
+        const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+        cevap = ekle('yazan', istek);
+        await kilitteBekleyenler(vt(), pid, 1);
+      });
+      return cevap!;
+    };
+    const oneri = await acikKayitla(null, yeniFirma({ ad: 'Yarış İkinci', kod: 'YARIS-A' }));
+    assert.deepEqual([oneri.durum, oneri.govde.firma?.kisaltma], [200, 'YA2'], JSON.stringify(oneri.govde));
+
+    const elleKarsisinda = await acikKayitla('YA3', yeniFirma({ ad: 'Yarış Üçüncü', kod: 'YARIS-B' }));
+    assert.deepEqual([elleKarsisinda.durum, elleKarsisinda.govde.firma?.kisaltma], [200, 'YA4'], JSON.stringify(elleKarsisinda.govde));
+
+    const once = await firmaSayisi();
+    const elle = await acikKayitla('YA5', yeniFirma({ ad: 'Yarış Dördüncü', kod: 'YARIS-C', kisaltma: 'YA5' }));
+    assert.deepEqual([elle.durum, (elle.govde as unknown as { mesaj: string }).mesaj], [409, 'Bu kısaltma başka bir firmada kullanılıyor.']);
+    assert.equal(await firmaSayisi(), once + 1, 'yalnız ilk kayıt durur');
+
+    const kodlu = await ekle('yazan', yeniFirma({ ad: 'Yarış Kodlu', kod: 'YARIS-A' }));
+    assert.deepEqual([kodlu.durum, (kodlu.govde as unknown as { mesaj: string }).mesaj], [409, 'Bu firma kodu başka bir firmada kullanılıyor.']);
+
+    const cok = await Promise.all(Array.from({ length: 6 }, (_, i) => ekle('yazan', yeniFirma({ ad: `Kalabalık ${i}`, kod: `KALABALIK-${i}` }))));
+    assert.deepEqual(cok.map((c) => c.durum), Array.from({ length: 6 }, () => 200), JSON.stringify(cok.map((c) => c.govde)));
+    assert.equal(new Set(cok.map((c) => c.govde.firma.kisaltma)).size, 6);
   });
 });

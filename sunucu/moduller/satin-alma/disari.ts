@@ -129,10 +129,15 @@ export { belgeGenelGiderOranlari } from './servis.ts';
 export { idariTalepSatinAlmalari, idariTaleptenTalepAc } from './servis.ts';
 // 4268: Logo'dan talep alma (logo modülü çağırır).
 export { LOGODAN_TALEP_ILETILERI, logodanTalepAc, logoKaydinaBagliTalepler, logoTalepKartReddleri } from './servis.ts';
+export { logodanAlinanTalepSatirlari, logodanTalepIptal, logodanTalepKalemiEkle, talebiLogoKaydinaBagla, talepNoAyir } from './servis.ts';
+export const logoBagsizTalepler = sorgu.logoBagsizTalepler;
 export type { LogoTalepBagi } from './servis.ts';
 export type { LogodanTalep } from './servis.ts';
 // 4419 S1: Logo'dan otomatik alma (logo modülü tür kaydı) satın alma siparişini bu işlevle açar; bağlı ve CORE numaralı fişi bu okumalarla ayırır.
-export { LOGODAN_SIPARIS_ILETILERI, logodanSiparisAc } from './servis.ts';
+export { LOGODAN_SIPARIS_ILETILERI, logodanSiparisAc, logodanSiparisSatiriEkle, siparisNoAyir } from './servis.ts';
+// 4763 S5: açılmış siparişin Logo'daki değişikliğe, iptale ve silinmeye eşlenmesi; çift sayım şüphesinde var olan siparişe bağlama.
+export { logodanAlinanSatirlar, logodanSiparisIptal, logodanSiparisTerminDoldur, logoKaydinaBagla } from './servis.ts';
+export const logoBagsizSiparisler = sorgu.logoBagsizSiparisler;
 export type { LogodanSiparis } from './servis.ts';
 export const logoKaydinaBagliSiparisler = (db: Db, logoKayitNolari: readonly number[]): Promise<sorgu.LogoBagi[]> =>
   sorgu.logoKaydinaBagliSiparisler(db, logoKayitNolari.map(String));
@@ -184,6 +189,8 @@ export const onayliListeCozucusu = (cozucu: servis.OnayliListeCozucusu): void =>
 export const fasonKonumuCozucusu = (cozucu: servis.FasonKonumuCozucusu): void => servis.fasonKonumuCozucusuKaydet(cozucu);
 // 4708: siparişin fason sekmesi: gidişin depodan çıkışı ve belgesi (sevkiyat), dönüşün mal kabul numarası (stok).
 export { fasonCikisCozucusuKaydet as fasonCikisCozucusu, fasonKabulCozucusuKaydet as fasonKabulCozucusu } from './siparis-fason.ts';
+// 4763: siparişin Logo'da kalmış satır sayısı (Logo tarafı; satın alma logoyu ithal etmez).
+export { logodaKalanSatirOkuyucuKaydet } from './belge-pdf.ts';
 export const planlananGidisCozucusu = (cozucu: servis.PlanlananGidisCozucusu): void => servis.planlananGidisCozucusuKaydet(cozucu);
 export const fasonDonenKartCozucusu = (cozucu: servis.FasonDonenKartCozucusu): void => servis.fasonDonenKartCozucusuKaydet(cozucu);
 // 4658 D2: fason parçası tedarikçiye gönderilmiş siparişin iş emirleri (Düzenlemeye aç durur).

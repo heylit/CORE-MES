@@ -47,6 +47,8 @@ export function SepetBolmesi({ satirlar: gelen, acik, degistir, birakmaYeri }: {
   useEffect(() => { if (ilk === null && gelen !== undefined) setIlk(enBuyuk); }, [ilk, gelen, enBuyuk]);
   const yeniId = ilk !== null && enBuyuk > ilk ? enBuyuk : null;
   const sayi = satirlar.length;
+  // Aynı malzemenin iki kartı iki satırdır; dar çubuk adı bir kez yazar.
+  const adlar = [...new Set(satirlar.map(satirAdi))];
   const fazlalar = kartFazlalari(satirlar);
   return (
     <section className="tc-stok-sepet-bolme" aria-label="Sepetim" {...(acik ? { 'data-acik': '' } : {})} {...(sayi === 0 ? { 'data-bos': '' } : {})}>
@@ -54,7 +56,7 @@ export function SepetBolmesi({ satirlar: gelen, acik, degistir, birakmaYeri }: {
         <SepetIkonu sayi={sayi} />
         <div className="tc-stok-sepet-bolme-baslik">
           <strong>Sepetim{sayi > 0 ? ` · ${sayi} kalem` : ''}</strong>
-          <span className="tc-stok-not tc-stok-sepet-ozet">{satirlar.slice(0, 2).map(satirAdi).join(', ')}{sayi > 2 ? ` +${sayi - 2}` : ''}</span>
+          <span className="tc-stok-not tc-stok-sepet-ozet">{adlar.slice(0, 2).join(', ')}{adlar.length > 2 ? ` +${adlar.length - 2}` : ''}</span>
           <span className="tc-stok-not tc-stok-sepet-ipucu">{sayi > 0 ? 'Bırakmak için yer ya da kişi okut' : 'Malzeme ya da lot okut, buraya düşer'}</span>
         </div>
         {sayi > 0 && <Dugme className="tc-stok-sepet-ac" simge={acik ? 'down' : 'up'} aria-expanded={acik} onClick={() => degistir(!acik)}>{acik ? 'Kapat' : 'Aç'}</Dugme>}

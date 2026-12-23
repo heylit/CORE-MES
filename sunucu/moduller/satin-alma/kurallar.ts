@@ -724,6 +724,8 @@ export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] 
     'GET /logo/belge-durumlari', 'GET /logo/belge-ara', 'GET /logo/belge-arama-durumu', 'GET /logo/belge-icerigi-durumu', 'GET /logo/belge-icerigi/:tur/:ref',
     // Logo aynası (4423) ve sayfalı satırları (4515): Logo'daki siparişlerin salt okunur listesi; aynı okuma.
     'GET /logo/ayna', 'GET /logo/ayna/liste',
+    // 4763: bekleyen belgeler, tek belgenin ayrıntısı ve siparişin Logo'da kalan satırları; listeyle aynı okuma.
+    'GET /logo/ayna/:tur/bekleyenler', 'GET /logo/ayna/:tur/:logoKayitNo/belge', 'GET /logo/ayna/:tur/siparis/:siparisId/eksik',
     // 4540: listenin gösterdiği geçmiş fişlerin kalemleri istekle okunur (fiş alınmaz, Logo'ya yazılmaz); listeyle aynı okuma.
     'POST /logo/ayna/:tur/icerik-oku',
     // Vekalet uçları: tanım yetkisi kişiler modülünde kendi işlemiyle denetlenir (KIS-V2, zincir yok).
@@ -3160,6 +3162,18 @@ export function siparisDuzenlemeReddi(durum: TalepDurumu, olgular: readonly Sipa
     if (o !== undefined) return ileti(o.no);
   }
   return null;
+}
+// 4763 S5: Logo'da iptal edilen ya da silinen siparişin CORE'da iptalini durduran ilk neden; yoksa null.
+export const LOGODAN_IPTAL_ENGELLERI = {
+  durum: 'sipariş açık değil.', teslimVar: 'siparişe mal kabul yapılmış.', faturaVar: 'siparişe fatura bağlı.', alacakVar: 'siparişin ödemesi ya da avansı var.',
+  degerlendirildi: 'sipariş değerlendirilmiş.', grupta: 'sipariş bir sipariş grubunda.', kapatmaVeyaBekletme: 'siparişin kalanı kapatılmış ya da bekletilmiş.',
+  fasonGitti: 'siparişin fason parçası tedarikçiye gönderilmiş.',
+} as const;
+export function logodanIptalEngeli(durum: TalepDurumu, olgular: readonly SiparisDuzenlemeOlgusu[]): string | null {
+  for (const alan of ['teslimVar', 'faturaVar', 'alacakVar', 'degerlendirildi', 'grupta', 'kapatmaVeyaBekletme', 'fasonGitti'] as const) {
+    if (olgular.some((x) => x[alan])) return LOGODAN_IPTAL_ENGELLERI[alan];
+  }
+  return durum === 'siparis_verildi' && olgular.length > 0 ? null : LOGODAN_IPTAL_ENGELLERI.durum;
 }
 export function siparisDuzenlemeUyarilari(olgular: readonly SiparisDuzenlemeOlgusu[]): string[] {
   const logoda = olgular.filter((x) => x.logoKayitli).map((x) => x.no);

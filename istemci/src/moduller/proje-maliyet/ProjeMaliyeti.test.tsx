@@ -141,6 +141,12 @@ describe('Proje maliyet sekmesi', () => {
     expect(screen.queryByText('Kur farkı')).toBeNull();
   });
 
+  it('4763: terminsiz siparişte "termin yok" yazar', async () => {
+    sunucuKur(() => json(200, cevap(true, { siparis: { id: 3, no: 'SIP-0003', termin: null, paraBirimi: 'TRY', tutar: 50 } })));
+    cizdir();
+    expect(await screen.findByText('SIP-0003 · termin yok')).toBeTruthy();
+  });
+
   it('4370: kalemden fazla adet ayrı satırda (fiyat yetkisi olmayanda da); fazla yoksa satır yok', async () => {
     sunucuKur(() => json(200, cevap(false, { fazlaAdet: 200 })));
     cizdir();

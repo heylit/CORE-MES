@@ -609,6 +609,7 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
   }
   // 4315: gidiş Üretim akışından yazıldı; satın almanın alımla açtığı gidiş kalemi kalkar (ikinci gidiş doğmaz), alım beklemez.
   await sorgu.alimGidisleriniKaldir(db, olay.kisiId, { isEmriId: h.isEmriId });
+  if (olay.geriyeDonuk === true) return;
   const emir = await uretimEmriOzeti(db, h.uretimEmriId);
   const noktaId = (await sorgu.firmaNoktalari(db, [h.firmaId])).get(h.firmaId) ?? null;
   let isId: number | null = null;

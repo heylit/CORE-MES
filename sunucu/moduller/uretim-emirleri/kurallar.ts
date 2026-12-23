@@ -688,9 +688,10 @@ export function siparisSatiriIhlali(
 }
 
 // UE-TB (3244 b): kalemden açılan emrin teslimi kalemin terminidir; boş ya da termine eşit teslim bağlı açılır, başka tarih bağsızdır.
-// Kalemsiz emirde teslim girildiği gibidir, bağ yoktur.
-export function kalemTeslimi(teslim: string | null, termin: string | null): { teslim: string | null; bagli: boolean } {
-  if (termin === null) return { teslim, bagli: false };
+// Kalemsiz emirde teslim girildiği gibidir, bağ yoktur. Terminsiz kalemde (4763) teslim boş ve bağlıdır; termin girilince dolar.
+export function kalemTeslimi(teslim: string | null, kalem: { termin: string | null } | null): { teslim: string | null; bagli: boolean } {
+  if (kalem === null) return { teslim, bagli: false };
+  const { termin } = kalem;
   if (teslim === null || teslim === termin) return { teslim: termin, bagli: true };
   return { teslim, bagli: false };
 }
@@ -717,17 +718,19 @@ export const TESLIM_BASLAMIS = 'Başlamış emrin teslimi termine bağlanmaz; el
 // Bağlı ve başlamamış emrin teslimi olayla kendiliğinden kayar (3244 b, 3254 a); bu yine de farklı kalmışsa (başlangıcı yeni terminden
 // sonra) öneri çıkar. Arşivdeki, biten ve iptal emir öneri vermez.
 // 4323 a: takvim satırına bağlı partinin termini satırınkidir, yoksa kalemin.
-export const kalemTermini = (satir: { termin: string; teslimTakvimi: readonly { id: number; termin: string }[] }, takvimId: number | null): string =>
+// Sipariş Logo'dan terminsiz alındıysa null (4763).
+export const kalemTermini = (satir: { termin: string | null; teslimTakvimi: readonly { id: number; termin: string }[] }, takvimId: number | null): string | null =>
   satir.teslimTakvimi.find((t) => t.id === takvimId)?.termin ?? satir.termin;
 // 4702: emrin yanında gösterilen müşteri termini siparişten okunur, emre yazılmaz; iptal siparişin termini yoktur.
 export const musteriTermini = (
-  satir: { termin: string; siparisDurumu: string; teslimTakvimi: readonly { id: number; termin: string }[] } | undefined, takvimId: number | null,
+  satir: { termin: string | null; siparisDurumu: string; teslimTakvimi: readonly { id: number; termin: string }[] } | undefined, takvimId: number | null,
 ): string | null => (satir === undefined || satir.siparisDurumu === 'iptal' ? null : kalemTermini(satir, takvimId));
+export const TESLIM_TERMINSIZ = 'Siparişin termini boş; teslim bağlanamaz.';
 export const TERMIN_ONERISI_YOK = 'Bu emir için termin önerisi yok (termin değişmiş ya da karar verilmiş); sayfayı yenileyin.';
 export const terminKarariAnahtari = (termin: string, teslim: string | null): string => `${termin}|${teslim ?? ''}`;
 export function terminOnerisiVarMi(
   e: { durum: string; arsiv: boolean; teslim: string | null }, termin: string | null, kararlar: ReadonlySet<string>,
-): boolean {
+): termin is string {
   if (termin === null || e.arsiv || (e.durum !== 'taslak' && e.durum !== 'planli' && e.durum !== 'basladi')) return false;
   return e.teslim !== termin && !kararlar.has(terminKarariAnahtari(termin, e.teslim));
 }
@@ -2127,6 +2130,18 @@ export function adimOnculleri<T extends OnculluAdim>(adimlar: readonly T[], adim
   });
 }
 
+// 4852: verilen adımı doğrudan ya da arada başka adımla bekleyen adımların hepsi.
+export function adimArdillari<T extends OnculluAdim>(adimlar: readonly T[], adimId: number): number[] {
+  const gelen = new Set([adimId]);
+  const ardil: number[] = [];
+  for (const a of [...adimlar].sort((x, y) => x.sira - y.sira)) {
+    if (gelen.has(a.id) || !adimOnculleri(adimlar, a).some((o) => gelen.has(o.adim.id))) continue;
+    gelen.add(a.id);
+    ardil.push(a.id);
+  }
+  return ardil;
+}
+
 // 1346: fason adımı gidişe sırası gelince açılır. Öncül listeli (dallı) adımda öncüllerin hepsi bitince; paralel daldaki adım beklenmez.
 // Listesi null olan eski emirde sıradaki iş emri kuralı (siradakiIsEmri) aynen kalır.
 export function fasonSirasindaMi<T extends OnculluAdim & { durum: IsEmriDurumu }>(adimlar: readonly T[], adim: T): boolean {
@@ -2471,12 +2486,34 @@ export const uyarilariBirlestir = (...uyarilar: readonly (string | null)[]): str
 export interface AdimSayimi { saglam: number; kararBekliyor: number; hurda: number; hataliEmirde: number }
 export const adimTuketimi = (s: AdimSayimi | undefined): number => (s === undefined ? 0 : s.saglam + s.kararBekliyor + s.hurda + s.hataliEmirde);
 
-// 4772: adımda daha işlenecek adet. raftaHatali: kalite kararı bekleyen ya da red kararlı hatalı parça; adımda işlenmiş sayılır ama stok
-// hareketi yazılmamıştır, malzemesi istasyonun stoğunda görünür ve kalan işe yetmez. Kararı bekleyenin önceki adımdan gelen parçası
-// kola ayrılıdır; redde kol kapanır, parça sahipsiz kalır ve yeniden emrin alabileceği görünür (redHatali).
-export interface AdimKalani { kalan: number; raftaHatali: number; redHatali: number }
-export const adimKalani = (hedef: number, s: (AdimSayimi & { kalitede: number; hataliRed: number }) | undefined): AdimKalani =>
-  ({ kalan: Math.max(0, hedef - adimTuketimi(s)), raftaHatali: (s?.kalitede ?? 0) + (s?.hataliRed ?? 0), redHatali: s?.hataliRed ?? 0 });
+// 4772: adımda daha işlenecek adet.
+export const adimKalani = (hedef: number, s: AdimSayimi | undefined): number => Math.max(0, hedef - adimTuketimi(s));
+
+// 4772, 4826: adımda işlenmiş sayılan ama malzemesi stoktan düşmediği için istasyonun rafında görünen hatalı parça; kalan işe yetmez.
+// Kararı bekleyen ve red kararlı parçanın tamamı raftadır; reworkte parça hatalı adımı yeniden geçtikçe malzemesi düşer, orada yeniden
+// hatalı olan kendi kaydıyla izlenir. Hurda ve kabul kararı malzemeyi düşürmüştür.
+// redler: red kararlı kayıtlar. Parçayı hiçbir emir işlemez, raftan ancak elle çıkar; zaman karar anıdır.
+export interface HataliIzKaydi { id: number; adet: number; karar: string | null; kararZamani: string | null }
+export interface HataliIzi { kayitId: number | null; islenen: number; kayitlar: readonly HataliIzKaydi[] }
+export interface RedParca { kayitId: number; adet: number; zaman: string }
+export interface RaftakiHatali { raftaHatali: number; redler: RedParca[] }
+export function raftakiHatali(adimlar: readonly HataliIzi[]): RaftakiHatali {
+  const redler: RedParca[] = [];
+  const rafta = (k: HataliIzKaydi): number => {
+    if (k.karar === null) return k.adet;
+    if (k.karar === 'red') {
+      if (k.kararZamani !== null) redler.push({ kayitId: k.id, adet: k.adet, zaman: k.kararZamani });
+      return k.adet;
+    }
+    if (k.karar !== 'rework') return 0;
+    const tekrar = adimlar.filter((a) => a.kayitId === k.id);
+    const yeniden = tekrar.flatMap((a) => a.kayitlar);
+    const islenmeyen = Math.max(0, k.adet - tekrar.reduce((t, a) => t + a.islenen, 0) - yeniden.reduce((t, x) => t + x.adet, 0));
+    return islenmeyen + yeniden.reduce((t, x) => t + rafta(x), 0);
+  };
+  const raftaHatali = adimlar.filter((a) => a.kayitId === null).flatMap((a) => a.kayitlar).reduce((t, k) => t + rafta(k), 0);
+  return { raftaHatali, redler };
+}
 
 // 4695 D5: adımın giren sınırı, insanın saydığı gibi: kola ayrılan hatalı iki tarafta da görünür (giren 11, 9 sağlam + 2 hatalı). İlk
 // adımda giren teslim alınan hammaddedir ve kola ayrılan ondan düşmez; öncüllü adımda adimaGiren kolu düşmüştür, geri eklenir.

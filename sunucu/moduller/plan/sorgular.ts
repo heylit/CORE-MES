@@ -727,6 +727,12 @@ export async function taslakKomutlariYaz(db: Db, g: { kisiId: number; beklenenSu
     `UPDATE plan_taslagi SET komutlar = $3::jsonb, surum = surum + 1, guncellendi = now() WHERE kisi_id = $1 AND surum = $2 RETURNING surum`,
     [g.kisiId, g.beklenenSurum, JSON.stringify(g.komutlar)]))?.surum ?? null;
 }
+// Taslağın tabanı şimdiki çalışma olur (araya giren değişikliğin seçimi yapıldı); sürüm ilerler, eski sekme eski sürüm alır.
+export async function taslakTabaniYaz(db: Db, g: { kisiId: number; beklenenSurum: number; tabanSurum: number; tabanImzasi: unknown; komutlar: unknown }): Promise<number | null> {
+  return (await db.tek<{ surum: number }>(
+    `UPDATE plan_taslagi SET komutlar = $3::jsonb, taban_surum = $4, taban_imzasi = $5::jsonb, surum = surum + 1, guncellendi = now() WHERE kisi_id = $1 AND surum = $2 RETURNING surum`,
+    [g.kisiId, g.beklenenSurum, JSON.stringify(g.komutlar), g.tabanSurum, JSON.stringify(g.tabanImzasi)]))?.surum ?? null;
+}
 export async function taslakSil(db: Db, kisiId: number, beklenenSurum: number): Promise<boolean> {
   return (await db.tek<{ kisi_id: number }>('DELETE FROM plan_taslagi WHERE kisi_id = $1 AND surum = $2 RETURNING kisi_id', [kisiId, beklenenSurum])) !== null;
 }

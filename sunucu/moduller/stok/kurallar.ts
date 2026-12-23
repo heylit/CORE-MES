@@ -62,11 +62,12 @@ export function eksiKaliteEngeli(kalite: readonly { kaliteDurumu: KaliteDurumu; 
   return `Bu gözdeki parça serbest değil: ${neden}. Eksi onayı kalite kararını aşmaz; serbest bırakma Kalite Merkezi kararıyla olur.`;
 }
 // 21.4: üretim girişi emrin sağlam adedini (bitmemiş emirde adedini) aşmaz. Girilen, emrin bütün üretim girişleridir: terminal sayımı,
-// tamamlama ve elle giriş; geri alınanlar düşülmüştür.
-export function uretimGirisiEngeli(hedefAdet: number, girilen: string, miktar: string): string | null {
-  const kalan = BigInt(hedefAdet) * 1000n - binde(girilen);
+// tamamlama ve elle giriş; geri alınanlar düşülmüştür. girmeyen: devreye alırken "girme" denen parça (4760); o da kalandan düşer.
+export function uretimGirisiEngeli(hedefAdet: number, girilen: string, miktar: string, girmeyen = 0): string | null {
+  const kalan = BigInt(hedefAdet - girmeyen) * 1000n - binde(girilen);
   if (binde(miktar) <= kalan) return null;
-  return `Üretim girişi emrin girilmemiş adedini (${bindenMetin(kalan > 0n ? kalan : 0n)}) aşamaz.`;
+  const neden = girmeyen === 0 ? '' : `; devreye alırken ${String(girmeyen)} parça için “girme” denmiş`;
+  return `Üretim girişi emrin girilmemiş adedini (${bindenMetin(kalan > 0n ? kalan : 0n)}) aşamaz${neden}.`;
 }
 
 // K14 a: başlamamış emirde üretim yoktur; giriş yalnız kayıtlı sağlam adet kadar olur. Başlamış emirde sağlam adet yazılana kadar
@@ -134,6 +135,8 @@ export interface OneriSatiri {
   bakiyeId: number; konumId: number; konumKod: string; konumTur: string; partiId: number | null; partiEtiketi: string | null; miktar: string; ilkGiris: string;
   sonKullanma?: string | null;
 }
+// 4852: emrin parçası üretim akışından gönderilmeden buraya gelmişse işlenmemiş malzeme iadesi ya da ayrılmış parçadır.
+export const MALZEME_YERI_TURLERI: readonly KonumTuru[] = ['raf_gozu', 'kabul', 'depo_zemini', 'palet', 'oda', 'cam_oda', 'bolge', 'hurda', 'karantina'];
 // Ayrılmış yer: hurda, karantina ve sevkiyat kutusundaki stok kimseye ayrılmaz, üretime ve çıkışa önerilmez (karar 108 a).
 export const AYRILMIS_KONUM_TURLERI = ['hurda', 'karantina', 'sevkiyat'] as const satisfies readonly KonumTuru[];
 // Kullanılabilir stok (rezerve, öneri, kritik seviye) yalnız serbest ve şartlı kalitedir; karar bekleyen ve red parça üretimde uyarıyla
@@ -1106,6 +1109,8 @@ export function sayimArtisPlani(artis: bigint, hedefStatuId: number | null, baki
   }
   return { donusumler, giris: kalan, geriAlinacaklar: [] };
 }
+// Toplamı azaltırken: azalacak sayımın lotunda yeterli parça bu istasyonda yok; başka lottan düşülmez.
+export const LOT_PARCASI_YERINDE_DEGIL = 'Bu lotun parçası istasyonda değil (sevk edilmiş, taşınmış ya da kullanılmış).';
 // STK-U2: sağlam azalışı yalnız adımın statüsünde istasyonda kalan ve yoldaki teslime ayrılmamış miktardan düşülür; teslim edilen
 // (yoldaki ya da alınan) sayı kilitlidir, fazlası reddedilir (null). Düşüş önce o partideki dönüşümü geri çevirir, kalanı üretim
 // girişinden geri alınır. Önce sayımın kalite durumundaki parça düşülür (karar bekleyen düzeltme karar bekleyenden); kalite geri çevrilmez.
@@ -2079,8 +2084,16 @@ export function kartKalani(g: { adet: number | null; emirAdet: number; karta: bi
 // Fazlası geçer (#1413 "Uyarıyla izin"); teslimin açıklamasına yazılır.
 export const kartFazlaNotu = (kalan: bigint, verilen: bigint): string | null =>
   (verilen > kalan ? `kartın kalanından ${bindenMetin(verilen - kalan)} fazla (kalan ${bindenMetin(kalan)})` : null);
-// Sepette gözdeki lot tek satırdır ve satır tek kart taşır: ikinci emrin kartı ilkinin miktarını kendi üstüne almasın.
-export const SEPETTE_BASKA_KART = (etiket: string): string => `Bu gözdeki lot sepetinizde ${etiket} kartıyla duruyor; önce onu bırakın ya da sepetten çıkarın.`;
+// Gözdeki lotun sepet satırları: her kart kendi satırıdır, ikinci emrin kartı ilkinin miktarını kendi üstüne almaz. Kart kendi satırına,
+// yoksa kartsız satıra gider; kartsız okutma kartsız satıra, yoksa tek satıra. Kartsız okutmanın hangi kartın olduğu belli değilse yeni satırdır.
+// `kart` satırın geçerli kartıdır (birleşen kartta son kart); ham numarası aynı olan satır önce gelir ki birleşen kart ona çarpmasın.
+export function sepetSatiriSec<S extends { refakatPartisiId: number | null; kart: number | null }>(ayniLot: readonly S[], kart: number | null): S | null {
+  const kartsiz = ayniLot.find((x) => x.kart === null) ?? null;
+  if (kart === null) return kartsiz ?? (ayniLot.length === 1 ? ayniLot[0]! : null);
+  return ayniLot.find((x) => x.refakatPartisiId === kart) ?? ayniLot.find((x) => x.kart === kart) ?? kartsiz;
+}
+export const SEPETTE_LOT_BITTI = 'Bu lotun gözdeki tamamı sepetinizde.';
+export const LOT_YOLDA = 'Bu lotun gözdeki tamamı yolda; sepete eklenecek miktar yok.';
 
 // 3337 (3337-2 a): malzeme kartı (lot etiketi) depoda kalır. Lotlu hammadde emre ya da istasyona refakat kartıyla gider; kart yoksa
 // depo malzemeyi sepete alıp karta dönüştürür. Statülü parça, lotsuz (istisna) ve başka türler bu kuralın dışındadır.
@@ -2239,15 +2252,16 @@ export interface IstasyonEksisi { malzeme: string; konum: string; miktar: bigint
 // taşıma ya da fire çıkışıyla (ikisi de fişli) kapatılır. Sağlamsız emirde giriş gerekmez ama istasyonda kalan bakiye yine kapatılır.
 export interface IstasyonArtisi { malzeme: string; konum: string; miktar: bigint; statulu: boolean }
 export function kapanisStoguIslendi(g: {
-  adet: number; saglamAdet: number | null; girilen: bigint; istasyonEksileri: readonly IstasyonEksisi[]; istasyonArtilari: readonly IstasyonArtisi[];
+  adet: number; saglamAdet: number | null; girilen: bigint; girmeyen?: number; istasyonEksileri: readonly IstasyonEksisi[]; istasyonArtilari: readonly IstasyonArtisi[];
 }): KapanisMaddeBilgisi {
   // 3992: statülü stok taşımaya ve çıkışa kapalıdır (STK-S3); kapatmanın ilk adımı statüyü serbeste çevirmektir, metin bunu söyler.
   const yol = g.istasyonArtilari.some((x) => x.statulu) ? 'statülüyü önce Stok > malzeme ayrıntısında Serbeste çevir ile Serbest\'e çevirin, sonra depoya taşıyın ya da fire çıkışı yapın' : 'depoya taşıyın ya da fire çıkışı yapın';
   const artilar = g.istasyonArtilari.length === 0 ? [] : [`istasyonda kalan: ${g.istasyonArtilari.map((x) => `${x.konum} ${x.malzeme} ${bindenMetin(x.miktar)}${x.statulu ? ' (statülü)' : ''}`).join(', ')} (${yol})`];
   if (g.saglamAdet === 0) return artilar.length === 0 ? { durum: 'gerekmez', ayrinti: 'Sağlam parça yok' } : { durum: 'eksik', ayrinti: ['Sağlam parça yok', ...artilar].join('; ') };
   const hedef = BigInt(g.saglamAdet ?? g.adet) * 1000n;
-  const giris = `${bindenMetin(g.girilen)} / ${bindenMetin(hedef)} stoğa girdi`;
-  if (g.girilen >= hedef && g.istasyonEksileri.length === 0 && artilar.length === 0) return { durum: 'tamam', ayrinti: giris };
+  const girmeyen = g.girmeyen ?? 0;
+  const giris = `${bindenMetin(g.girilen)} / ${bindenMetin(hedef)} stoğa girdi${girmeyen === 0 ? '' : `, ${String(girmeyen)} parça devreye alırken girilmedi (zaten kayıtlı ya da sevk edilmiş)`}`;
+  if (g.girilen + BigInt(girmeyen) * 1000n >= hedef && g.istasyonEksileri.length === 0 && artilar.length === 0) return { durum: 'tamam', ayrinti: giris };
   const eksi = (x: IstasyonEksisi): string => {
     const yer = x.karsiliklar.length === 0 ? '' : `; aynı statüde ${x.karsiliklar.map((k) => `${k.konum}: ${bindenMetin(k.miktar)}`).join(', ')}`;
     return `${x.konum} ${x.malzeme} ${bindenMetin(x.miktar)}${x.statulu ? ` (statülü${yer})` : ''}`;
@@ -2503,12 +2517,13 @@ export function rezerveYazani(neden: string | null): HareketYazani {
 }
 const LOGO_KOTULUK: Record<LogoFisDurumu, number> = { hata: 4, bekliyor: 3, bilinmiyor: 2, gonderildi: 1, gonderilmez: 0 };
 // Kart başına özet: emrin fişleri (sarf, üretimden giriş, fire emirle birlikte açılır, 294 c) hareketi olmasa da kartta numarasıyla durur.
-// Toplam yalnız tek birimde; birim karışık ya da satır yoksa null. Birden çok Logo fişinde en kötü durum gösterilir; teslim ve devreye alma Logo'ya gitmez.
+// Toplam yalnız tek birimde; birim karışık ya da satır yoksa null. Birden çok Logo fişinde en kötü durum gösterilir; teslim Logo'ya gitmez.
 export function emirFisKartlari(
   hareketler: readonly { tur: EmirFisKarti; belgeNo: string | null; miktar: string; birim: string | null; zaman: string }[],
   fisler: readonly { tur: string; no: string; logo: LogoFisDurumu }[],
 ): EmirFisKartiCevabi[] {
-  // Devreye alma kartı yalnız devreye alınmış emirde gelir; toplamı yoktur (düşülen hammadde ile giren parça toplanmaz).
+  // Devreye alma kartı yalnız devreye alınmış emirde gelir; toplamı yoktur (düşülen hammadde ile giren parça toplanmaz). Logo durumu da yoktur:
+  // her fiş ayrı gönderilir, tek rozet ötekiler için yanlış olurdu; fiş başına durum kendi listesindedir.
   return EMIR_FIS_KARTLARI.filter((tur) => tur !== 'devreye' || hareketler.some((h) => h.tur === tur)).map((tur) => {
     const satir = hareketler.filter((h) => h.tur === tur);
     const kendiFisleri = fisler.filter((f) => f.tur === tur);
@@ -3656,4 +3671,35 @@ export function disFirmaIsleri(g: {
     });
   }
   return sonuc;
+}
+
+// 4852: işlenmiş parçanın adımın istasyonunda hâlâ duranı.
+export const yerindeKalan = (islenen: bigint, ileriGiden: bigint): bigint => (islenen > ileriGiden ? islenen - ileriGiden : 0n);
+// Adımın daha işleyebileceği girdi: raftakinden hatalı ve işlenmiş duran düşülür; önceki adım aynı yerdeyse ondan geçenle sınırlıdır.
+export function kullanilabilirGirdi(g: { istasyonda: bigint; hatali: bigint; islenmis: bigint; enCok: bigint | null }): bigint {
+  const kalan = g.istasyonda - g.hatali - g.islenmis;
+  const sinirli = g.enCok !== null && g.enCok < kalan ? g.enCok : kalan;
+  return sinirli > 0n ? sinirli : 0n;
+}
+
+// 4826: red kararlı parçanın hâlâ rafta duran miktarı, kayıt başına. Elle çıkan parça, o an red kararı verilmiş ve emri tutan en eski
+// kayıttan düşer; bir çıkış bir kez düşer, geri dönen en son düşülene geri verilir. Emri bilinmeyen çıkış
+// hiçbir kayda yazılmaz: fazla istemek, olmayan malzemeyi var göstermekten güvenlidir.
+export interface RedKaydi { kayitId: number; miktar: bigint; zaman: string; emirler: readonly number[] }
+export function raftaKalanRedler(kayitlar: readonly RedKaydi[], cikanlar: readonly { emirId: number | null; miktar: bigint; zaman: string }[]): Map<number, bigint> {
+  const sirali = [...kayitlar].sort((a, b) => Date.parse(a.zaman) - Date.parse(b.zaman) || a.kayitId - b.kayitId);
+  const kalan = new Map(sirali.map((k) => [k.kayitId, k.miktar]));
+  for (const c of cikanlar) {
+    if (c.emirId === null) continue;
+    const uygun = sirali.filter((k) => Date.parse(k.zaman) <= Date.parse(c.zaman) && k.emirler.includes(c.emirId!));
+    let m = c.miktar < 0n ? -c.miktar : c.miktar;
+    for (const k of c.miktar < 0n ? uygun.reverse() : uygun) {
+      const simdi = kalan.get(k.kayitId)!;
+      const yer = c.miktar < 0n ? k.miktar - simdi : simdi;
+      const al = yer < m ? yer : m;
+      kalan.set(k.kayitId, c.miktar < 0n ? simdi + al : simdi - al);
+      m -= al;
+    }
+  }
+  return kalan;
 }

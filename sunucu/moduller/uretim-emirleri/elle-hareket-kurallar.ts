@@ -81,10 +81,12 @@ export const DUZELT_TUR = 'Yalnız sağlam ve hurda sayımı düzeltilir.';
 export const DUZELT_DUZELTME = 'Düzeltme ve kalite kararı satırı düzeltilmez; asıl sayım satırını düzeltin.';
 export const DUZELT_KALITE = 'Hatalı parça kararıyla yazılan sayım Kalite Merkezi\'nde düzeltilir.';
 export const DUZELT_SMARTES = 'SmartES sayımı SmartES üzerinden düzeltilir.';
+export const DUZELT_TELAFI = "SmartES'in saydığı operasyona CORE'dan yazılan adet Üretim girişi tablosunda değiştirilir.";
 export const DUZELT_GECMIS = 'Geçmiş girişle yazılan sayım, Geçmiş girişin Geri al\'ıyla düzeltilir.';
+export const DUZELT_ACILIS = 'SmartES’ten devralınan açılış adedi buradan azaltılmaz.';
 export const DUZELT_KAYNAKSIZ = 'Kaynağı ya da adımı bilinmeyen eski sayım burada düzeltilmez.';
 export const DUZELT_EMIR = 'İptal edilmiş ya da arşivdeki emrin sayımı düzeltilmez.';
-export const DUZELT_YETKI = 'Terminal sayımını düzeltmek için sayım düzeltme yetkisi gerekir.';
+export const DUZELT_YETKI = 'Terminalin ve SmartES’in sayımını düzeltmek için sayım düzeltme yetkisi gerekir.';
 export const DUZELT_DEGISIKLIK_YOK = 'Adet ve hurda nedeni aynı; değişiklik yok.';
 export const DUZELT_SONRAKI = 'Sonraki adım bu adetten fazlasını işledi; önce onu düzeltin.';
 export const DUZELT_EKSI = 'Adımın toplamı eksiye inemez.';
@@ -96,20 +98,23 @@ export interface DuzeltilecekSayimOzeti {
   tur: string; duzeltme: boolean; kaynak: string | null; kaliteAdimi: boolean; isEmriId: number | null;
 }
 
-export function elleDuzeltmeIhlali(s: DuzeltilecekSayimOzeti, emir: { durum: string; arsiv: boolean }): string | null {
+// telafi (4770 D4): SmartES'in saydığı adımın toplamı tablodan değişiyor; SmartES sayımı ve telafi yalnız o yolda azalır, SmartES'e göre farkı
+// telafi defteri tutar.
+export function elleDuzeltmeIhlali(s: DuzeltilecekSayimOzeti, emir: { durum: string; arsiv: boolean }, telafi = false): string | null {
   if (s.tur !== 'saglam' && s.tur !== 'hurda') return DUZELT_TUR;
   if (s.duzeltme) return DUZELT_DUZELTME;
   if (s.kaliteAdimi) return DUZELT_KALITE;
-  if (s.kaynak === 'smartes') return DUZELT_SMARTES;
-  if (s.kaynak === 'gecmis') return DUZELT_GECMIS;
-  if ((s.kaynak !== 'terminal' && s.kaynak !== 'elle') || s.isEmriId === null) return DUZELT_KAYNAKSIZ;
+  if (s.kaynak === 'smartes' && !telafi) return DUZELT_SMARTES;
+  if (s.kaynak === 'telafi' && !telafi) return DUZELT_TELAFI;
+  if (s.kaynak === 'gecmis') return telafi ? DUZELT_ACILIS : DUZELT_GECMIS;
+  if (s.kaynak === null || s.isEmriId === null) return DUZELT_KAYNAKSIZ;
   if (emir.durum === 'iptal' || emir.arsiv) return DUZELT_EMIR;
   return null;
 }
 
-// Elle yazılan sayımı üretim ekleyen düzeltir; terminal sayımı bugün olduğu gibi sayım düzeltme yetkisi ister (yetki genişlemez).
+// Elle yazılan sayımı üretim ekleyen düzeltir; terminalin ve SmartES'in sayımı sayım düzeltme yetkisi ister (yetki genişlemez).
 export function elleDuzeltmeYetkiIhlali(kaynak: string | null, sayimDuzeltebilir: boolean): string | null {
-  return kaynak === 'terminal' && !sayimDuzeltebilir ? DUZELT_YETKI : null;
+  return (kaynak === 'terminal' || kaynak === 'smartes') && !sayimDuzeltebilir ? DUZELT_YETKI : null;
 }
 
 // Sonraki adımın işlediği girenini aşmamalı: düzeltmeden önce de aşan adım (eski veri) düzeltmeyle daha çok aşmadıkça engel değildir.

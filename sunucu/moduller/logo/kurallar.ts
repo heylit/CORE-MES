@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { LOGO_IRSALIYE_TURLERI, type IRSALIYE_ESLESME_DURUMLARI, type SiparisLogoKalemDurumu } from '#paylasilan/sozlesme/logo.ts';
-import type { FisGonderimSekli, LogoFisBilgisi, LogoFisDurumu, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
+import type { DevreyeLogoFisi, FisGonderimSekli, LogoFisBilgisi, LogoFisDurumu, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
 import type { LogoBelgeAramaTuru, LogoRozetDurumu, LogoRozetTuru } from '#paylasilan/sozlesme/logo.ts';
 import { LISANS_DOLU_BASLIGI, LISANS_DOLU_ILETISI, lisansDoluMetniMi, lisansDoluMu } from '#paylasilan/logo-baglanti-metni.ts';
 import type { EntegrasyonGunlukSatiri } from '#paylasilan/sozlesme/entegrasyon.ts';
@@ -446,7 +446,7 @@ export const GIDEN_BELGE_ADLARI: Readonly<Record<string, string>> = Object.freez
   'siparis-iptal': 'Sipariş iptali', talep: 'Talep fişi', karsilama: 'Talep karşılama', 'satis-teklifi': 'Satış teklifi', 'satis-siparisi': 'Satış siparişi',
   'siparisler-teklifi': 'Satış teklifi', 'siparisler-siparisi': 'Satış siparişi', 'sarf-fisi': 'Sarf fişi', 'uretim-girisi': 'Üretimden giriş fişi',
   'fire-fisi': 'Fire fişi', 'ambar-fisi': 'Ambar transferi', 'sayim-fazlasi': 'Sayım fazlası fişi', 'sayim-eksigi': 'Sayım eksiği fişi',
-  proje: 'Proje kartı', 'siparis-grubu': 'Satın alma sipariş grubu', 'siparis-grubu-iptal': 'Sipariş grubu iptali',
+  'devreye-sarf': 'Devreye alma sarf fişi', 'devreye-giris': 'Devreye alma giriş fişi', proje: 'Proje kartı', 'siparis-grubu': 'Satın alma sipariş grubu', 'siparis-grubu-iptal': 'Sipariş grubu iptali',
 });
 export const gidenBelgeAdi = (belge: string, islem: 'gonder' | 'pasif'): string =>
   `${GIDEN_BELGE_ADLARI[belge] ?? belge}${islem === 'pasif' ? ' (pasife alma)' : ''}`;
@@ -1467,17 +1467,23 @@ export function logoKodlarinaCevir<T extends KodluBelge>(b: T, harita: ReadonlyM
 // Sarf 12 ve üretimden giriş 13 köprü notundadır. DOĞRULANMADI (298 a, gerçek Logo'da denenecek): fire 11, ambar transferi 25,
 // sayım fazlası 50, sayım eksiği 51. Bu dört tür ayarda kapalı gelir.
 export const MALZEME_FISI_TURU = Object.freeze({
-  'sarf-fisi': 12, 'uretim-girisi': 13, 'fire-fisi': 11, 'ambar-fisi': 25, 'sayim-fazlasi': 50, 'sayim-eksigi': 51,
+  'sarf-fisi': 12, 'uretim-girisi': 13, 'fire-fisi': 11, 'ambar-fisi': 25, 'sayim-fazlasi': 50, 'sayim-eksigi': 51, 'devreye-sarf': 12, 'devreye-giris': 13,
 } as const);
 export type LogoFisTuru = keyof typeof MALZEME_FISI_TURU;
 export const LOGO_FIS_TURLERI = Object.keys(MALZEME_FISI_TURU) as LogoFisTuru[];
 // Yardımcının uç adı: POST /api/MaterialSlip/Add{ad}, DELETE /api/MaterialSlip/{ad}/{no}. Yeni dördü yardımcıda kart #494 ile açılır.
 export const MALZEME_FISI_UCU: Readonly<Record<LogoFisTuru, string>> = Object.freeze({
   'sarf-fisi': 'Consumption', 'uretim-girisi': 'ProductionEntry', 'fire-fisi': 'Scrap', 'ambar-fisi': 'WarehouseTransfer',
-  'sayim-fazlasi': 'CountSurplus', 'sayim-eksigi': 'CountShortage',
+  'sayim-fazlasi': 'CountSurplus', 'sayim-eksigi': 'CountShortage', 'devreye-sarf': 'Consumption', 'devreye-giris': 'ProductionEntry',
 });
-// Stoktaki fiş türü -> giden kutusundaki belge türü ve gönderim şekli ayarı.
-export const STOK_FISI_LOGO_TURU: Readonly<Record<MalzemeFisiTuru, LogoFisTuru>> = Object.freeze({
+// Stoktaki fiş türü -> giden kutusundaki belge türü ve gönderim şekli ayarı. Devreye alma fişi kendi belge türündedir (4760): kuyruk şekli türden
+// okur, sarf türüyle girseydi sarfın "otomatik" ayarında kişi basmadan giderdi.
+export type LogoyaGidenFis = MalzemeFisiTuru | DevreyeLogoFisi;
+export const DEVREYE_LOGO_TURLERI = Object.freeze({ devreye_sarf: 'devreye-sarf', devreye_giris: 'devreye-giris' } as const satisfies Record<DevreyeLogoFisi, LogoFisTuru>);
+export const devreyeBelgesiMi = (belge: string): boolean => Object.values<string>(DEVREYE_LOGO_TURLERI).includes(belge);
+export const devreyeFisiMi = (tur: LogoyaGidenFis): tur is DevreyeLogoFisi => tur in DEVREYE_LOGO_TURLERI;
+export const STOK_FISI_LOGO_TURU: Readonly<Record<LogoyaGidenFis, LogoFisTuru>> = Object.freeze({
+  ...DEVREYE_LOGO_TURLERI,
   sarf: 'sarf-fisi', uretim_girisi: 'uretim-girisi', fire: 'fire-fisi', ambar: 'ambar-fisi', sayim_fazlasi: 'sayim-fazlasi', sayim_eksigi: 'sayim-eksigi',
 });
 export const FIS_GONDERIM_AYARI = Object.freeze({
@@ -1486,6 +1492,8 @@ export const FIS_GONDERIM_AYARI = Object.freeze({
 } as const satisfies Record<MalzemeFisiTuru, string>);
 // Ayar değeri sabit listedendir; bilinmeyen değer kapalı sayılır (fiş gitmez).
 export const gonderimSekli = (deger: string): FisGonderimSekli => (deger === 'otomatik' || deger === 'elle' ? deger : 'kapali');
+// Devreye alma fişi yalnız elle gider; karşılığı olan tür kapalıysa o da kapalıdır.
+export const devreyeSekli = (karsiligi: FisGonderimSekli): FisGonderimSekli => (karsiligi === 'kapali' ? 'kapali' : 'elle');
 
 // DOĞRULANMADI: alan adları köprü notundaki etiketlerdir; satırların kabı (TRANSACTIONS dizisi), TIME biçimi (HH:mm:ss), LINE_NUMBER'ın
 // 1'den başlaması ve birim çevrimi (1/1) VARSAYILDI. Ambar transferinin kaynak ve hedef ambar alanları (SOURCE_WH, DEST_WH; başlıkta ve
@@ -1517,7 +1525,7 @@ export interface GonderilecekMalzemeFisi {
 // Stoktaki fiş ve satırları. Fire gönderimi kapalıyken emrin fire satırları sarf fişine eklenir (önceki gibi fire sarfın içinde).
 export interface StokFisi {
   id: number;
-  tur: MalzemeFisiTuru;
+  tur: LogoyaGidenFis;
   no: string;
   tarih: string;
   saat: string;
@@ -1546,7 +1554,7 @@ export function stokFisindenLogoFisi(f: StokFisi, ekSatirlar: readonly StokFisSa
 // 2948: emir fişinin eski numarası emir numarasıydı (yoksa "#<emir kimliği>"). Logo'ya hiç ulaşmamış olabilecek satırda değil, köprüye
 // gitmiş olabilecek satırda (deneme, niyet ya da kayıt no var) ve numara 16'ya sığıyorsa eski numara korunur: fiş Logo'da o numarayla
 // duruyor olabilir; yeni numarayla açmak ikinci fiş (çift stok hareketi) olur. Kayıtlı numara her zaman önce gelir.
-export function eskiEmirFisiNo(f: { id: number; tur: MalzemeFisiTuru; uretimEmriId: number | null; emirNo?: string | null }): string | null {
+export function eskiEmirFisiNo(f: { id: number; tur: LogoyaGidenFis; uretimEmriId: number | null; emirNo?: string | null }): string | null {
   if (f.tur !== 'sarf' && f.tur !== 'uretim_girisi' && f.tur !== 'fire') return null;
   return (f.emirNo ?? `#${f.uretimEmriId ?? f.id}`).trim();
 }
@@ -1619,15 +1627,18 @@ export interface FisDurumSorusu { tur: MalzemeFisiTuru; degisiklik: number; sati
 export interface FisGidenDurumu {
   kaynakDegisiklik: number; bekleyen: number; istekBekliyor: boolean; logoKayitNo: string | null; sonSonuc: string | null; sonHata: string | null;
   sonDeneme: Date | null; sonrakiDeneme: Date | null; denemeSayisi: number; ardisikHata: number;
+  // İşlenen son elle istek ve Logo'ya gitmiş olabilir işareti (niyet).
+  sonIstek: string | null; niyetVar: boolean;
 }
 const BASARILI_SONUCLAR = new Set(['gonderildi', 'zaten-vardi', 'silindi']);
+const denemeBilgisi = (g: FisGidenDurumu | null) => ({
+  kayitNo: g?.logoKayitNo ?? null, sonDeneme: g?.sonDeneme?.toISOString() ?? null, sonrakiDeneme: g?.sonrakiDeneme?.toISOString() ?? null,
+  denemeSayisi: g?.denemeSayisi ?? 0, ardisikHata: g?.ardisikHata ?? 0,
+});
 export function logoFisDurumu(
   q: FisDurumSorusu, g: FisGidenDurumu | null, o: { sekil: FisGonderimSekli; fireSekli: FisGonderimSekli; kanalAcik: boolean; enBuyukFisId: number },
 ): LogoFisBilgisi {
-  const deneme = {
-    kayitNo: g?.logoKayitNo ?? null, sonDeneme: g?.sonDeneme?.toISOString() ?? null, sonrakiDeneme: g?.sonrakiDeneme?.toISOString() ?? null,
-    denemeSayisi: g?.denemeSayisi ?? 0, ardisikHata: g?.ardisikHata ?? 0,
-  };
+  const deneme = denemeBilgisi(g);
   const bilgi = (durum: LogoFisDurumu, neden: string | null): LogoFisBilgisi => ({ durum, gonderimSekli: o.sekil, neden, ...deneme });
   if (q.tur === 'fire' && o.sekil === 'kapali') return bilgi('gonderilmez', 'Fire gönderimi kapalı; fire satırları emrin sarf fişiyle gider.');
   if (o.sekil === 'kapali') return bilgi('gonderilmez', 'Bu fiş türünün Logo gönderimi kapalı.');
@@ -1642,6 +1653,41 @@ export function logoFisDurumu(
   if (!o.kanalAcik) return bilgi('bekliyor', 'Logo bağlantısı ya da malzeme fişi gönderimi kapalı.');
   if (o.sekil === 'elle' && !g.istekBekliyor) return bilgi('bekliyor', 'Elle gönderim: Gönder ile gider.');
   return bilgi('bekliyor', g.logoKayitNo !== null ? 'Değişti; Logo\'daki fiş yenilenecek.' : 'Sırada.');
+}
+
+// 4760 D4: devreye alma fişinin Logo durumu. Fiş kişi göndermeden sıraya girmez, düzeltilince Logo'daki eski hâliyle durur. engel: fiş şu hâliyle
+// gönderilirse Logo'nun reddedeceği belli neden.
+export interface DevreyeFisiSorusu { id: number; tur: DevreyeLogoFisi; degisiklik: number; gonderimIstegi: string | null; satirVar: boolean }
+export interface DevreyeFisiBilgisi {
+  logo: LogoFisBilgisi; logodaEski: boolean; gonderilebilir: boolean; vazgecilebilir: boolean;
+  // Bekleyen gönderim isteği var; Logo'ya gitmiş olabilir (niyet yazılmış, sonucu bilinmiyor ya da o an gidiyor).
+  istekBekliyor: boolean; gitmisOlabilir: boolean;
+}
+// Gitmiş olabilecek fiş yeniden gönderilirse Logo'da ikinci kez açılabilir: kişi basmadan önce okur.
+const LOGODA_KONTROL = 'Yeniden göndermeden önce Logo\'da bu numarayla fiş var mı bakın.';
+export function devreyeFisiDurumu(
+  q: DevreyeFisiSorusu, g: FisGidenDurumu | null, o: { sekil: FisGonderimSekli; kanalAcik: boolean; engel: string | null; bekleme: string | null },
+): DevreyeFisiBilgisi {
+  const logoda = g !== null && g.logoKayitNo !== null;
+  const istekBekliyor = q.gonderimIstegi !== null && (g === null || g.sonIstek !== q.gonderimIstegi || g.istekBekliyor);
+  const eski = logoda && (g.bekleyen > 0 || g.kaynakDegisiklik < q.degisiklik);
+  const hata = g !== null && g.sonSonuc !== null && !BASARILI_SONUCLAR.has(g.sonSonuc);
+  const [durum, neden] = ((): [LogoFisDurumu, string | null] => {
+    if (istekBekliyor) return ['bekliyor', !o.kanalAcik ? 'Logo bağlantısı ya da malzeme fişi gönderimi kapalı; açılınca gider.' : o.bekleme ?? (logoda ? 'Logo\'daki fiş yenilenecek.' : null)];
+    if (hata) return ['hata', g.niyetVar ? `${g.sonHata ?? 'Logo\'ya gidip gitmediği bilinmiyor.'} ${LOGODA_KONTROL}` : g.sonHata];
+    if (eski) return ['bekliyor', q.satirVar ? 'Logo\'da fişin eski hâli var; yeniden gönderilene kadar değişmez.' : 'Logo\'daki fiş duruyor, CORE\'da satırı kalmadı; kendiliğinden silinmez.'];
+    if (logoda) return ['gonderildi', null];
+    if (!q.satirVar) return ['gonderilmez', 'Fişte satır yok; boş fiş Logo\'ya gitmez.'];
+    if (o.sekil === 'kapali') return ['gonderilmez', 'Bu fiş türünün Logo gönderimi kapalı.'];
+    return ['gonderilmez', o.engel ?? 'Kendiliğinden Logo\'ya gitmez, elle gönderilir.'];
+  })();
+  const gidecekVar = logoda ? eski || hata : q.satirVar;
+  return {
+    logo: { durum, gonderimSekli: o.sekil, neden: hata && !istekBekliyor && o.engel !== null && q.satirVar ? o.engel : neden, ...denemeBilgisi(g) },
+    logodaEski: eski, istekBekliyor, gitmisOlabilir: g?.niyetVar === true,
+    gonderilebilir: o.sekil !== 'kapali' && !istekBekliyor && gidecekVar && (o.engel === null || !q.satirVar),
+    vazgecilebilir: istekBekliyor && !logoda && g?.niyetVar !== true,
+  };
 }
 
 /* ---------------- Bağlantı hazırlığı ve canlı kontrol ---------------- */

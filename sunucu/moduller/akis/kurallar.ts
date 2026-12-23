@@ -610,8 +610,8 @@ export function enGecBitis(bitisler: readonly (string | null | undefined)[]): st
 
 // SPA-6 (3429-2 D): termin riski. Teslimi bitmemiş üretilen kalemin planlanan bitişi (tesis günü) termin gününden sonraysa aradaki gün
 // sayısı; plan yoksa, kalem üretilmiyorsa ya da teslim tamamsa null. Sipariş riski kalemlerin en büyüğüdür, yalnız onaylı siparişte.
-export function kalemTerminRiski(k: { uretilir: boolean; planBitis: string | null; termin: string; sevkEdilen: number; miktar: number }): number | null {
-  if (!k.uretilir || k.planBitis === null || k.sevkEdilen >= k.miktar) return null;
+export function kalemTerminRiski(k: { uretilir: boolean; planBitis: string | null; termin: string | null; sevkEdilen: number; miktar: number }): number | null {
+  if (!k.uretilir || k.planBitis === null || k.termin === null || k.sevkEdilen >= k.miktar) return null;
   const gun = Math.round((Date.parse(`${tesisGunu(Date.parse(k.planBitis))}T00:00:00Z`) - Date.parse(`${k.termin}T00:00:00Z`)) / 86_400_000);
   return gun > 0 ? gun : null;
 }

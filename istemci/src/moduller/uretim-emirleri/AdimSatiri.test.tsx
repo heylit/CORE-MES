@@ -198,7 +198,7 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
 describe('Emir sayfasında SmartES rozeti (3346)', () => {
   const SMARTES = {
     emirler: [{
-      emirId: 5,
+      emirId: 5, devreye: null,
       toplam: { durum: 'durdu', gonderilmez: null, gonderilen: 1, toplam: 2, opNo: 20, neden: 'SmartES reddetti: Kilitli' },
       adimlar: [
         { isEmriId: 51, opNo: 10, ad: 'Testere kesim', durum: 'gonderildi', gonderilmez: null, smartesNo: 'UE-0005-10', neden: null, yazilamayan: null },
@@ -246,7 +246,7 @@ describe('Emir sayfasında SmartES rozeti (3346)', () => {
   });
   it('4619: SmartES\'ten alınan emirde başlık ve bağlı adım "SmartES\'ten", bağsız adım "CORE\'da sayılır"; "Sırada" hiç yok', async () => {
     const alinan = {
-      emirId: 5,
+      emirId: 5, devreye: null,
       toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 20, neden: 'Geçmiş sayım okunuyor' },
       adimlar: [
         { isEmriId: 51, opNo: 10, ad: 'Testere kesim', durum: null, gonderilmez: 'core-adimi', smartesNo: null, neden: null, yazilamayan: null },

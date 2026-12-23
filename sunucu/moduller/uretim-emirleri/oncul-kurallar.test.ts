@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  DAL_GECERSIZ, ONCUL_GECERSIZ, adimAdetleri, adimEksikleri, adimKalani, adimOnculleri, baslatilabilirAdimlar, onculdenGelen, oncekiBitmediIhlali, onculGirdisiIhlali, siraDisiBaslatmaUyarisi,
+  DAL_GECERSIZ, ONCUL_GECERSIZ, adimAdetleri, adimEksikleri, adimKalani, raftakiHatali, adimArdillari, adimOnculleri, baslatilabilirAdimlar, onculdenGelen, oncekiBitmediIhlali, onculGirdisiIhlali, siraDisiBaslatmaUyarisi,
 } from './kurallar.ts';
 import type { OnculluAdim, ParalelAdim } from './kurallar.ts';
 
@@ -130,12 +130,46 @@ describe('1257 a: dal çarpanı', () => {
     assert.deepEqual([...adimAdetleri(l(1), () => 3)], [[1, 2], [2, 2]], '1 kayıp 2 mamuldür: 5 - 3');
   });
 
-  test('4772: adımın kalanı işlenenle düşer (karar bekleyen, hurda ve emirde kalan hatalı dahil), eksi olmaz; karardaki hatalı ayrıca söylenir', () => {
-    const s = { saglam: 5, kararBekliyor: 1, hurda: 2, hataliEmirde: 0, kalitede: 0, hataliRed: 0 };
-    assert.deepEqual(adimKalani(10, undefined), { kalan: 10, raftaHatali: 0, redHatali: 0 });
-    assert.deepEqual(adimKalani(10, s), { kalan: 2, raftaHatali: 0, redHatali: 0 });
-    assert.deepEqual(adimKalani(10, { ...s, hataliEmirde: 1, kalitede: 2, hataliRed: 1 }), { kalan: 1, raftaHatali: 3, redHatali: 1 });
-    assert.deepEqual(adimKalani(4, s), { kalan: 0, raftaHatali: 0, redHatali: 0 });
+  test('4772: adımın kalanı işlenenle düşer (karar bekleyen, hurda ve emirde kalan hatalı dahil), eksi olmaz', () => {
+    const s = { saglam: 5, kararBekliyor: 1, hurda: 2, hataliEmirde: 0 };
+    assert.equal(adimKalani(10, undefined), 10);
+    assert.equal(adimKalani(10, s), 2);
+    assert.equal(adimKalani(10, { ...s, hataliEmirde: 1 }), 1);
+    assert.equal(adimKalani(4, s), 0);
+  });
+
+  test('4852: adımın ardılları aradaki adımlarla sürer; öteki dal ve öncekiler gelmez', () => {
+    const dali = (id: number) => ({ id, tur: 'bekleyen' as const, devirAdedi: null });
+    const a = [adim(1, { onculler: [] }), adim(2, { onculler: [dali(10)] }), adim(3, { onculler: [] }), adim(4, { onculler: [dali(20), dali(30)] }), adim(5, { onculler: [dali(40)] })];
+    assert.deepEqual([adimArdillari(a, 10), adimArdillari(a, 30), adimArdillari(a, 50)], [[20, 40, 50], [40, 50], []]);
+    assert.deepEqual(adimArdillari([adim(3), adim(1), adim(2)], 10), [20, 30], 'listesiz emir, sırasız gelse de');
+  });
+
+  describe('4826: rafta duran hatalı parça', () => {
+    const z = '2026-01-01T00:00:00.000Z';
+    const kayit = (id: number, adet: number, karar: string | null) => ({ id, adet, karar, kararZamani: karar === null ? null : z });
+    const kok = (...kayitlar: ReturnType<typeof kayit>[]) => ({ kayitId: null, islenen: 99, kayitlar });
+    const tekrar = (kayitId: number, islenen: number, ...kayitlar: ReturnType<typeof kayit>[]) => ({ kayitId, islenen, kayitlar });
+    const rafta = (...l: Parameters<typeof raftakiHatali>[0][number][]) => raftakiHatali(l).raftaHatali;
+    test('karar bekleyen ve red kararlı tamamı, hurda ve kabul hiç; red ayrıca listelenir', () => {
+      assert.deepEqual(raftakiHatali([kok(kayit(1, 2, null), kayit(2, 3, 'red'), kayit(3, 4, 'hurda'), kayit(4, 5, 'kabul'), kayit(5, 6, 'sartli_kabul'))]),
+        { raftaHatali: 5, redler: [{ kayitId: 2, adet: 3, zaman: z }] });
+      assert.deepEqual(raftakiHatali([]), { raftaHatali: 0, redler: [] });
+    });
+    test('reworkte tekrar adımında işlenen düşer; bölünen kolun adımı da sayılır, fazla sayım başka kaydın payını azaltmaz', () => {
+      assert.equal(rafta(kok(kayit(1, 2, 'rework'))), 2, 'tekrar adımı yok');
+      assert.equal(rafta(kok(kayit(1, 2, 'rework')), tekrar(1, 1)), 1);
+      assert.equal(rafta(kok(kayit(1, 2, 'rework')), tekrar(1, 1), tekrar(1, 1)), 0);
+      assert.equal(rafta(kok(kayit(1, 2, 'rework'), kayit(2, 2, 'rework')), tekrar(1, 3), tekrar(2, 0)), 2);
+    });
+    test('tekrar adımında yeniden hatalı parça kendi kararıyla izlenir, kolun kolunda da', () => {
+      const l = (karar: string | null) => rafta(kok(kayit(1, 2, 'rework')), tekrar(1, 0, kayit(2, 1, karar)));
+      assert.deepEqual([null, 'red', 'rework', 'hurda', 'kabul'].map(l), [2, 2, 2, 1, 1]);
+      assert.equal(rafta(kok(kayit(1, 2, 'rework')), tekrar(1, 1, kayit(2, 1, 'rework')), tekrar(2, 1)), 0);
+    });
+    test('kolun içindeki red de red listesindedir', () => {
+      assert.deepEqual(raftakiHatali([kok(kayit(1, 3, 'rework')), tekrar(1, 1, kayit(2, 1, 'red'))]), { raftaHatali: 2, redler: [{ kayitId: 2, adet: 1, zaman: z }] });
+    });
   });
 
   test('kayıp dalı içinde parça, birleştirmede mamul birimiyle; dallar birbirinin kaybını almaz; en çok kaybeden belirler', () => {

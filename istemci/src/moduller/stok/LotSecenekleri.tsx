@@ -1,8 +1,9 @@
 import type { OkutCozCevabi, RefakatPartisi, Teslim, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Simge } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
-import { useStokKomutu } from './ortak.tsx';
+import { useKontrol } from './kontrol.tsx';
+import { korumaliPost, useStokKomutu } from './ortak.tsx';
 import { usePaneldenGit } from './panelden-git.ts';
+import { teslimAlIsi } from './sepet-satirlari.tsx';
 import './uretim-lotu.css';
 
 type Secenekler = NonNullable<Extract<OkutCozCevabi, { tur: 'malzeme' }>['lotSecenekleri']>;
@@ -11,11 +12,12 @@ type Secenekler = NonNullable<Extract<OkutCozCevabi, { tur: 'malzeme' }>['lotSec
 // altında ne olacağı. Önerilen (bugünkü ana eylem) ince birincil vurgu alır (Arayüz D4b). Teslim et Okut akışını "nereye" adımına alır.
 export function LotSecenekleri({ s, r, gelen, teslimEt, isAdresi }: { s: Secenekler; r: RefakatPartisi; gelen: Teslim | null; teslimEt: (() => void) | null; isAdresi?: string }) {
   const git = usePaneldenGit();
-  const al = useStokKomutu((t: Teslim) => api.post<TeslimCevabi>(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar }), 'Lot teslim alındı.');
+  const al = useStokKomutu((t: Teslim) => korumaliPost<TeslimCevabi>(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar }), 'Lot teslim alındı.');
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: gelen ? [teslimAlIsi(gelen, gelen.miktar, () => al.komut.mutateAsync(gelen))] : [] });
   const satirlar = [
     { anahtar: 'is-emri', ad: 'İş emri', simge: 'play' as const, x: s.isEmri, git: () => git(isAdresi ?? `/uretim-terminali?emir=${String(r.uretimEmriId)}&kart=${String(r.id)}`) },
     { anahtar: 'teslim-et', ad: 'Teslim et', simge: 'truck' as const, x: teslimEt === null && s.teslimEt.acik ? { acik: false, metin: 'Teslim et bu ekranda yok; Okut ile gönderin.' } : s.teslimEt, git: () => teslimEt?.() },
-    { anahtar: 'teslim-al', ad: 'Teslim al', simge: 'download' as const, x: s.teslimAl, git: () => { if (gelen) al.komut.mutate(gelen); } },
+    { anahtar: 'teslim-al', ad: 'Teslim al', simge: 'download' as const, x: s.teslimAl, git: () => { if (gelen) kontrol.sor(); } },
   ];
   return (
     <div className="tc-ulot-secenek-kap">
@@ -29,6 +31,7 @@ export function LotSecenekleri({ s, r, gelen, teslimEt, isAdresi }: { s: Secenek
           </button>
         ))}
       </div>
+      {kontrol.pencere}
       {al.onayPenceresi}
     </div>
   );

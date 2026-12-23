@@ -48,7 +48,7 @@ function SiparisSecimi({ siparisId, hata, degistir }: {
     queryFn: () => api.get<SiparisSecenekleriCevabi>(`/projeler/siparis-secenekleri?ara=${encodeURIComponent(gecikmeli)}`),
   });
   const secenekler = (siparisler.data?.siparisler ?? []).map((s) => ({
-    deger: String(s.id), baslik: `${s.no} · ${s.firmaAd ?? 'Firma bilinmiyor'} · termin ${tarihMetni(s.termin)}`,
+    deger: String(s.id), baslik: `${s.no} · ${s.firmaAd ?? 'Firma bilinmiyor'} · ${s.termin === null ? 'termin yok' : `termin ${tarihMetni(s.termin)}`}`,
   }));
   return (
     <>

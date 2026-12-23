@@ -223,5 +223,9 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
   return { komut, asimBekliyor: asim !== null, onayPenceresi: <>{onayPenceresi}{kartPenceresi}{emirSecimiPenceresi}{sktPenceresi}{asimPenceresi}</> };
 }
 
+// Komut ikinci bir onay ya da seçim istiyor (yetersiz stok, kart, emir seçimi, SKT); penceresini useStokKomutu açar.
+export const ikinciOnayMi = (hata: unknown): boolean =>
+  emirSecimiBilgisi(hata) !== null || (hata instanceof ApiHatasi && hata.govde.kod === 'ONAY_GEREKLI');
+
 export const hataMetni = (hata: unknown): string =>
   (hata instanceof BelirsizMiktarHatasi ? hata.message : hataIletisi(hata, 'Veri alınamadı. Bağlantıyı kontrol edip yeniden deneyin.'));

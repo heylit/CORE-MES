@@ -116,13 +116,13 @@ describe('Kokpit: bölmenin etkisi tahtada taslak olarak görünür (3792)', () 
     expect([...document.querySelectorAll('.tc-pyq-tahta [data-bol-ok-tur="pay"]')].map((g) => g.getAttribute('data-bol-ok')).sort()).toEqual(['2.20>2.20', '2.20>2.20~2']);
     expect([...document.querySelectorAll('.tc-pyq-tahta [data-bol-ok-tur="kayan"]')].map((g) => g.getAttribute('data-bol-ok'))).toEqual(['2.30>2.30']);
     for (const g of document.querySelectorAll('.tc-pyq-tahta [data-bol-ok]')) expect(g.querySelectorAll('path')).toHaveLength(2);
-    const serit = screen.getByRole('region', { name: 'Değişiklikleriniz' });
-    expect(serit.textContent).toContain('Önizleme: bölmenin taslağı · plan değişmedi');
-    expect(serit.textContent).toContain('Canlıya al, bölme uygulanınca ya da vazgeçilince açılır');
-    expect((within(serit).getByRole('button', { name: 'Onaya gönder' }) as HTMLButtonElement).disabled).toBe(true);
-    // Taslak varken üst çubukta ikinci Canlıya al durmaz; durursa kapalıdır (salt).
-    const gonderler = [...document.querySelectorAll<HTMLButtonElement>('.tc-pyq-gonder')];
-    for (const g of gonderler) expect(g.disabled).toBe(true);
+    const satir = document.querySelector('[data-onizleme]')?.textContent;
+    expect(satir).toContain('Önizleme: plan değişmedi');
+    expect(satir).toContain('Canlıya al, bölme uygulanınca ya da vazgeçilince açılır');
+    const kapi = [...document.querySelectorAll<HTMLButtonElement>('[data-yayin-kapisi] button')];
+    expect(kapi).toHaveLength(1);
+    expect(kapi[0]!.disabled).toBe(true);
+    expect(kapi[0]!.title).toBe('Bölme uygulanınca ya da vazgeçilince açılır.');
     const onay = screen.getByRole('group', { name: 'Bölmeyi onayla' });
     expect(onay.querySelector('[data-onay-tur]')?.textContent).toMatch(/Böl$/);
     expect(onay.querySelector('[data-bol-cumle="uzun"]')?.textContent).toMatch(/iki|2 paya bölünür/);

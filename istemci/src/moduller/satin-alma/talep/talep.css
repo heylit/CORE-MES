@@ -347,7 +347,12 @@
 .sa-ts-gecmis-metin > small { color: var(--muted); font-size: var(--yazi-xs); }
 .sa-ts-kilit { display: flex; align-items: center; gap: var(--b-1); margin: 0; }
 .sa-ts-ozet { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-4); margin: 0; }
-@media (max-width: 767px) { .sa-taleplerim .tc-tablo-ayrinti > td { padding-inline: 0; } }
+@media (max-width: 767px) {
+  .sa-taleplerim .tc-tablo-ayrinti > td { padding-inline: 0; }
+  /* 4763: talep satırı burada karttır, Eksik düğmesi satırın tamamını kullanır (tablo kalan listelerde sözcük kadar daralır). */
+  .sa-taleplerim [data-kip="kart"] .tc-ayna-eksik-dugme.tc-dugme { inline-size: auto; }
+  .sa-taleplerim [data-kip="kart"] .tc-ayna-eksik-dugme.tc-dugme svg { display: inline-block; }
+}
 .sa-ts-bilgi { display: grid; gap: var(--b-2) var(--b-6); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); max-inline-size: 64rem; }
 
 /* 4414: ön talep satırının eylemleri Talep hücresinde, bağlantı gibi; dokunma yüksekliği korunur. */

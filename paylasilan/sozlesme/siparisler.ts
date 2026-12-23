@@ -107,13 +107,15 @@ const siparisAlanlari = {
 };
 
 // SIP-07: termin sipariş tarihinden önce olamaz (başlık ve satır; veritabanında başlık kısıtı da var).
-type Tarihli = { siparisTarihi: string; termin: string; satirlar: { termin: string | null }[] };
-const tarihSirasi = (g: Tarihli) => g.termin >= g.siparisTarihi && g.satirlar.every((s) => s.termin === null || s.termin >= g.siparisTarihi);
+type Tarihli = { siparisTarihi: string; termin: string | null; satirlar: { termin: string | null }[] };
+const tarihSirasi = (g: Tarihli) => (g.termin === null || g.termin >= g.siparisTarihi) && g.satirlar.every((s) => s.termin === null || s.termin >= g.siparisTarihi);
 const TARIH_SIRASI = { message: 'Termin sipariş tarihinden önce olamaz.', path: ['termin'] };
 
 export const idParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647) });
 
 export const siparisEkleGovdesi = z.object(siparisAlanlari).refine(tarihSirasi, TARIH_SIRASI);
+// 4763: Logo'da teslim tarihi olmayan sipariş terminsiz açılır; uçların gövdesinde termin zorunludur.
+export const logodanSiparisGovdesi = z.object({ ...siparisAlanlari, termin: tarihSemasi.nullable() }).refine(tarihSirasi, TARIH_SIRASI);
 // Güncelleme tam kayıttır: satırlar bütün olarak yeniden yazılır (SIP-03: yalnız taslak).
 export const siparisGuncelleGovdesi = z.object({ ...siparisAlanlari, ...beklenenSurum }).refine(tarihSirasi, TARIH_SIRASI);
 // SIP-40 (3427-4 a): onaylı siparişte "Düzenle" yeni sürüm açar; gövde tam kayıttır, gerekçe zorunludur. Değişmeyecek alanlar
@@ -214,7 +216,8 @@ export const siparisSemasi = z.object({
   firmaKodu: z.string().nullable(),
   musteriSiparisNo: z.string().nullable(),
   siparisTarihi: tarihSemasi,
-  termin: tarihSemasi,
+  // 4763 S3: yalnız Logo'dan termini olmadan gelen siparişte null; elle açılan siparişte termin zorunludur.
+  termin: tarihSemasi.nullable(),
   paraBirimi: z.string(),
   kdvOrani: ondalikMetinSemasi,
   odemeKosulu: z.string().nullable(),
@@ -280,6 +283,7 @@ export const siparisRevizyonlariCevabi = z.object({ revizyonlar: z.array(siparis
 export type SiparisDurumu = z.output<typeof siparisDurumuSemasi>;
 export type SiparisEkleGovdesi = z.input<typeof siparisEkleGovdesi>;
 export type SiparisEkleVerisi = z.output<typeof siparisEkleGovdesi>;
+export type LogodanSiparisVerisi = z.output<typeof logodanSiparisGovdesi>;
 export type SiparisGuncelleGovdesi = z.input<typeof siparisGuncelleGovdesi>;
 export type SiparisGuncelleVerisi = z.output<typeof siparisGuncelleGovdesi>;
 export type SiparisSatiriVerisi = z.output<typeof siparisSatiriGovdesi>;

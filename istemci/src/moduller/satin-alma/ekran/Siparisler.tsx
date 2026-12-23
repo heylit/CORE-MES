@@ -2,10 +2,18 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { SiparisLogoOzeti } from '#paylasilan/sozlesme/logo.ts';
-import { BilgiListesi, type BilgiSatiri, Dugme, Pencere, KilitliSutunNotu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Sekmeler, Simge, Tablo, YETKI_ADI, type RozetTonu, type Sekme, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import type { LogoBekleyenHali, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import { BilgiListesi, type BilgiSatiri, Dugme, DurumKutusu, Pencere, KilitliSutunNotu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Simge, Tablo, YETKI_ADI, type RozetTonu, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import type { TopluEylem } from '../../../ortak/arayuz/Tablo.tsx';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
-import { LogoAynaTablosu, LogoSenkronDugmesi, logoEksikSayisi, useLogoAyna } from '../../logo/disari.ts';
+import {
+  BEKLEYEN_HALI, EksikDugmesi, LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoEksikleri, TopluMalzemePenceresi, eksikHucreMetni, eksikOzeti, logoPenceresiIpucu, logodaKalanSatir, useLogoBekleyenleri,
+} from '../../logo/disari.ts';
+import { LogoSiparisBelgesi } from './LogoSiparisBelgesi.tsx';
+import {
+  logoAranan, logoBelgeNo, logoBelgesininEmri, logoCsv, logoFirmaAdi, logoHucresi, logoKalemSatirlari, logoSatiri, logoSatiriMi, logoSiraDegeri, logoSuzgecMetni, useLogoDegisinceYenile, type LogoSatiri,
+} from './logo-satiri.tsx';
 import { GRUP_LOGO_NOTU, siparisGrubuNedeni } from '../merkez/siparis-grubu.ts';
 import { faturaOzeti, iptalFaturaOzeti, irsaliyeOzeti, logoOzetleriniOku, type LogoOzetiOkumasi } from '../merkez/logo-ozeti.ts';
 import { siparisAc, toast } from '../merkez/ui.ts';
@@ -31,7 +39,14 @@ import { SEBEP_SIMGESI, SIPARIS_SEBEBI_ADI } from '../talep/TalepListesi.tsx';
 
 // Siparişler (2430): tedarikçiye verilen her sipariş bir satır; satıra basınca siparişin kendi sayfası açılır (4453), geri tuşu buraya döner.
 // Veri merkezin açılış verisidir (ayrı uç yok); tanımlar iş kutusuyla aynı (2425).
-type Bolum = 'onaylandi' | 'degerlendirme' | 'acik' | 'geciken' | 'logo-fark' | 'hafta' | 'fasonda' | 'tamam' | 'hepsi';
+type Bolum = 'onaylandi' | 'degerlendirme' | 'acik' | 'geciken' | 'logo-fark' | 'hafta' | 'fasonda' | 'tamam' | 'hepsi' | LogoBolumu;
+// 4763: Logo'dan eksik gelenlerin seçenekleri; yalnız karşılığı varken (ya da seçiliyken) çizilir.
+type LogoBolumu = 'logo-eksik' | 'logo-oneri' | 'logo-cift' | 'logo-gecmis';
+const LOGO_BOLUMLERI: readonly (readonly [LogoBolumu, string])[] = [
+  ['logo-eksik', 'Eksiği olanlar'], ['logo-oneri', "Logo'da öneri"], ['logo-cift', 'Çift sayım şüphesi'], ['logo-gecmis', 'Senkron öncesi'],
+];
+// Sipariş olmayacak belge (Logo'da iptal, açık satırı yok) açık iş değildir; yalnız Tümü'nde durur.
+const ACIK_HALLER: ReadonlySet<LogoBekleyenHali> = new Set(['eksik', 'oneri', 'cift-sayim', 'okunamadi']);
 // Sade liste: durum sekme değil, araç satırında seçim; sayısı seçenekte yazar (Geciken sayısı da orada).
 const BOLUMLER: readonly [Bolum, string, (s: SiparisSatiri) => boolean][] = [
   // 4418 D6: onaylanmış, siparişi verilmemiş karar; Açık, Geciken, Bu hafta ve Tamamlanan'a girmez.
@@ -51,17 +66,19 @@ const BOLUMLER: readonly [Bolum, string, (s: SiparisSatiri) => boolean][] = [
 const nfm = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 });
 // 4438: açılan siparişin kalemleri ayrı alt tablo değil, aynı tablonun satırlarıdır (aynı sütunlar, aynı yatay kaydırma).
 // Kalem satırı siparişin alanlarını taşır (gruplama, satıra basınca sipariş adımı); hücreler `kalemi` varken kalemin değerini yazar.
-type ListeSatiri = SiparisSatiri & { kalemi?: KalemBilgisi };
+type CoreSatiri = SiparisSatiri & { kalemi?: KalemBilgisi };
+// 4763: siparişlerle eksiği yüzünden henüz sipariş olmamış Logo belgeleri aynı tabloda.
+type ListeSatiri = CoreSatiri | LogoSatiri;
 const kalemMiktari = (k: KalemBilgisi, x: number | null) => (x === null ? '–' : `${nfx.format(x)} ${k.birim}`.trim());
 const fasonAdedi = (s: SiparisSatiri, alan: 'giden' | 'donen') => (s.fason === null ? null
   : <span {...(s.fason.ortak ? { title: 'Adımın toplamı; bu adımın birden çok siparişi var.' } : {})}>{nfm.format(s.fason[alan])}</span>);
 const kalemGecikmesi = (k: KalemBilgisi, bugun: string) => (k.termin && k.termin < bugun && (k.gelen ?? 0) < (k.miktar ?? 0) ? dayDiff(k.termin, bugun) : null);
 // 3798: Görünüm menüsünden gruplama; varsayılan Yok.
-const GRUPLAR: TabloGrupSecenegi<SiparisSatiri>[] = [
-  { anahtar: 'tedarikci', baslik: 'Tedarikçi', yol: (s) => [s.tedarikci] },
+const GRUPLAR: TabloGrupSecenegi<ListeSatiri>[] = [
+  { anahtar: 'tedarikci', baslik: 'Tedarikçi', yol: (s) => [logoSatiriMi(s) ? logoFirmaAdi(s) : s.tedarikci] },
   // 4615: siparişin projesi talebinin projesidir; projesizler kendi grubunda.
-  { anahtar: 'proje', baslik: 'Proje', yol: (s) => [s.proje ? `${s.proje.kod} · ${s.proje.ad}` : 'Projesiz'] },
-  { anahtar: 'durum', baslik: 'Durum', yol: (s) => [s.teslim ? 'Geldi' : s.gecikme !== null ? 'Geciken' : s.buHafta ? 'Bu hafta gelecek' : 'Bekleniyor'] },
+  { anahtar: 'proje', baslik: 'Proje', yol: (s) => [!logoSatiriMi(s) && s.proje ? `${s.proje.kod} · ${s.proje.ad}` : 'Projesiz'] },
+  { anahtar: 'durum', baslik: 'Durum', yol: (s) => [logoSatiriMi(s) ? BEKLEYEN_HALI[s.hal].metin : s.teslim ? 'Geldi' : s.gecikme !== null ? 'Geciken' : s.buHafta ? 'Bu hafta gelecek' : 'Bekleniyor'] },
 ];
 
 function logoDurumu(s: SiparisSatiri): [RozetTonu, string, string] | null {
@@ -121,6 +138,8 @@ function LogoAyrintisi({ s, o, okuma }: { s: SiparisSatiri; o: SiparisLogoOzeti 
   ];
   return <BilgiListesi satirlar={satirlar} />;
 }
+// Teslimi bitmiş, kalanı kapatılmış ya da iptali istenmiş siparişe Logo'da kalan satır eklenmez.
+export const siparisKapaliMi = (s: SiparisSatiri): boolean => s.teslim !== '' || s.logo?.kapatmaDurumu === 'gonderildi' || (s.logo?.iptalDurumu ?? null) !== null;
 const kismi = (s: SiparisSatiri) => !s.teslim && s.teslimVar;
 // 4509: değerlendirilmiş siparişin puanı (Geldi yanında).
 const puanMetni = (s: SiparisSatiri) => (s.degerlendirme?.kayit ? `Puan ${String(s.degerlendirme.kayit.puan)}` : '');
@@ -133,8 +152,10 @@ const miktarMetni = (s: SiparisSatiri) => (s.tek ? `${nfm.format(s.tek.miktar)} 
 
 // 4812 (kullanıcı 23.12): son sipariş en üstte. Onaylanmış, verilmemiş kararın sipariş tarihi yoktur, sonda kalır (Talepler'deki ön talep gibi).
 const ILK_SIRALAMA: Siralama = { alan: 'tarih', yon: 'azalan' };
-const varsayilanSira = (a: SiparisSatiri, b: SiparisSatiri) =>
-  (b.siparisTarihi || '').localeCompare(a.siparisTarihi || '') || b.orderNo.localeCompare(a.orderNo, 'tr', { numeric: true }) || a.anahtar.localeCompare(b.anahtar);
+const listeTarihi = (s: ListeSatiri): string => (logoSatiriMi(s) ? s.tarih : s.siparisTarihi || '');
+const listeNo = (s: ListeSatiri): string => (logoSatiriMi(s) ? logoBelgeNo(s) : s.orderNo);
+const varsayilanSira = (a: ListeSatiri, b: ListeSatiri) =>
+  listeTarihi(b).localeCompare(listeTarihi(a)) || listeNo(b).localeCompare(listeNo(a), 'tr', { numeric: true }) || a.anahtar.localeCompare(b.anahtar);
 // Ekrandaki metin ya da CSV değeri sıraya uymayan sütunlar; ötekiler CSV değeriyle sıralanır.
 const SIRA_DEGERI: Record<string, (s: SiparisSatiri) => SiraDegeri> = {
   no: (s) => s.orderNo, ted: (s) => s.tedarikci,
@@ -144,12 +165,16 @@ const SIRA_DEGERI: Record<string, (s: SiparisSatiri) => SiraDegeri> = {
   gelen: (s) => (s.tek ? (s.tek.miktar > 0 ? s.tek.gelen / s.tek.miktar : null) : s.kalem ? s.gelenKalem / s.kalem : null),
   kalan: (s) => (s.onaylandi || (!s.tek && !s.kalem) ? null : kalanSayi(s)),
   logo: (s) => logoDurumu(s)?.[1],
+  tutar: (s) => s.tutar, beklenen: (s) => s.termin, tarih: (s) => s.siparisTarihi,
 };
+const LISTE_SIRASI: Record<string, (s: ListeSatiri) => SiraDegeri> = Object.fromEntries(Object.entries(SIRA_DEGERI)
+  .map(([k, deger]) => [k, (s: ListeSatiri) => (logoSatiriMi(s) ? logoSiraDegeri(k, s) : deger(s))]));
 
 // 4418 D6: satırın Sipariş Emri belgesi; veri merkezin açılış verisinden (yeni uç yok). Kurum ve şablon yalnız yazana gelir; okuyanda boş hücre.
 // 4441: verilmiş siparişte yazana "Yazdır / PDF" sunucunun PDF'ini (e-posta ekiyle aynı) verir; onaylanmış ama verilmemiş siparişi sunucu
 // üretmez, kâğıt tarayıcıda basılır.
-export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null, yazar = false): HazirBelge | null {
+// `kalan`: siparişe girmemiş Logo satırı sayısı (4763); varsa kâğıt "EKSİK BELGE" ibaresi taşır (sunucunun PDF'i de).
+export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null, yazar = false, kalan = 0): HazirBelge | null {
   const r = S.requests[s.talepId];
   const o = r ? awardOrders(r).find((x) => `${r.id}:${x.qid}` === s.anahtar) : undefined;
   if (!r || !o) return null;
@@ -160,19 +185,23 @@ export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null, yazar 
     kurum: { unvan: f?.kurum.unvan || settings().company || '', eposta: f?.kurum.eposta ?? '' },
     ayar: siparisEmriAyari(f?.icerik),
   });
-  const html = siparisEmriHTML(g, siparisEmriAyari(f?.icerik), logo);
+  const html = siparisEmriHTML(kalan > 0 ? { ...g, eksik: `${String(kalan)} satır` } : g, siparisEmriAyari(f?.icerik), logo);
   const firmaId = Number(s.supplierId);
   const pdf = yazar && !s.onaylandi && Number.isInteger(firmaId) && firmaId > 0
     ? { tur: 'siparis-emri' as const, talepId: s.talepId, firmaId, no: o.orderNo || r.no } : null;
   return { html, pdf, bosAyarlar: bosBantAyarlari(siparisEmriAyari(f?.icerik), logo) };
 }
 
-const logoSekmeleri = (n: number): readonly Sekme<'siparisler' | 'logo'>[] => [
-  { anahtar: 'siparisler', baslik: 'Siparişler' },
-  { anahtar: 'logo', baslik: 'Logo\'da eksik', sayi: n },
-];
+const EKSIK_YOK: LogoEksigi = { malzeme: 0, satir: 0, eklenecek: 0, fiyat: 0, firma: false, termin: false, diger: false, logodaDegisti: false };
+const satirNo = (s: ListeSatiri): string => (logoSatiriMi(s) ? logoBelgeNo(s) : siparisEtiketi(s) || s.talepNo);
 
+// 4763: ?logo=<Logo kayıt no> henüz sipariş olmamış belgenin sayfasıdır.
 export function Siparisler() {
+  const logoKayitNo = Number(useSearchParams()[0].get('logo') ?? '');
+  return Number.isSafeInteger(logoKayitNo) && logoKayitNo > 0 ? <LogoSiparisBelgesi logoKayitNo={logoKayitNo} /> : <SiparisListesi />;
+}
+
+function SiparisListesi() {
   const [bolum, bolumYaz] = useState<Bolum>('acik');
   const [ara, araYaz] = useState('');
   const [siralama, siralamaYaz] = useState<Siralama | null>(ILK_SIRALAMA);
@@ -190,11 +219,22 @@ export function Siparisler() {
   }, [hedefTalep, adresYaz]);
   // 4217-2: grup kurmak sipariş vermekle aynı işlemdir (satin-alma.yaz); seçim kutuları ve düğme yalnız yazana görünür.
   const yazar = yetki.var('satin-alma.yaz');
-  // 4515 (A): Logo'dan gelip CORE'a alınamayan siparişler "Logo'da eksik" sekmesinde salt okunur. "Logo'da ara" kalktı; siparişler
-  // senkronla gelir. Satın alma siparişinde geçmiş fiş okunmaz, "CORE'a al" yoktur (VARSAYIM: satin-alma/servis.ts kilidi sonrası ayrı dilim).
+  // 4763: eksiği yüzünden sipariş olmamış Logo belgesi listede satırdır ve orada tamamlanır; senkrondan önceki fişler kendi seçeneğindedir.
   const okur = yazar || yetki.var('satin-alma.oku') || yetki.var('satin-alma.onayla');
-  const [logoSekme, logoSekmeYaz] = useState(false);
-  const logoEksik = logoEksikSayisi(useLogoAyna('satin-alma-siparisi', false, okur).data);
+  const bekleyenler = useLogoBekleyenleri('satin-alma-siparisi', okur);
+  const belgeler = (bekleyenler.data?.belgeler ?? []).map(logoSatiri);
+  const logoEksikleri = new Map((bekleyenler.data?.eksikler ?? []).map((x) => [x.siparisId, x.eksik]));
+  useLogoDegisinceYenile(bekleyenler.data === undefined ? undefined
+    : JSON.stringify([bekleyenler.data.belgeler.map((b) => b.logoKayitNo), bekleyenler.data.eksikler]));
+  // Siparişin eksiği: Logo'da kalan satırları ve (Logo'dan alınan açık siparişte) boş termini.
+  const eksigi = (s: ListeSatiri): LogoEksigi | null => {
+    if (logoSatiriMi(s)) return s.eksik;
+    const kalan = s.siparisId === null ? null : logoEksikleri.get(s.siparisId) ?? null;
+    const terminsiz = s.logo?.logodanAlindi === true && !s.termin && !s.teslim;
+    return kalan === null && !terminsiz ? null : { ...EKSIK_YOK, ...kalan, termin: terminsiz };
+  };
+  const [eksigiAcik, eksigiAcikYaz] = useState<ListeSatiri | null>(null);
+  const [malzemesiEklenecek, malzemesiEklenecekYaz] = useState<readonly ListeSatiri[] | null>(null);
   const istemci = useQueryClient();
   const [tazeleniyor, tazeleniyorYaz] = useState(false);
   // Logo durumu ve yenile tek kutu: yenile siparişleri ve Logo satırlarını tazeler, yazanda Logo turunu da ister.
@@ -205,7 +245,7 @@ export function Siparisler() {
   };
   const [grupluyor, grupluyorYaz] = useState(false);
   const [yeniSiparis, yeniSiparisYaz] = useState(false);
-  const [belge, belgeYaz] = useState<SiparisSatiri | null>(null);
+  const [belge, belgeYaz] = useState<ListeSatiri | null>(null);
   const [logoAyrinti, logoAyrintiYaz] = useState<SiparisSatiri | null>(null);
   const [degerlendir, degerlendirYaz] = useState<SiparisSatiri | null>(null);
   // 4425 E6: verilmiş siparişin emri sistemden e-postayla gider; onaylanmış ama verilmemiş kararın sipariş no'su yoktur.
@@ -227,10 +267,19 @@ export function Siparisler() {
   const bolumler = BOLUMLER.filter(([k]) => (k !== 'logo-fark' || farkSekmesi) && (k !== 'fasonda' || hepsi.some((s) => s.fason !== null)))
     .map(([k, l, f]): (typeof BOLUMLER)[number] => (k === 'logo-fark' ? [k, l, logoFarkli] : [k, l, f]));
   const uyar = (bolumler.find(([k]) => k === bolum) ?? bolumler[0]!)[2];
+  const bolumunSatirlari = (b: Bolum, suz: (s: SiparisSatiri) => boolean): ListeSatiri[] => {
+    if (b === 'logo-eksik') return [...hepsi, ...belgeler].filter((s) => (logoSatiriMi(s) ? s.hal === 'eksik' || (s.hal === 'oneri' && eksikOzeti(s.eksik) !== null) : eksigi(s) !== null));
+    if (b === 'logo-oneri' || b === 'logo-cift') return belgeler.filter((s) => s.hal === (b === 'logo-oneri' ? 'oneri' : 'cift-sayim'));
+    return [...hepsi.filter(suz), ...(b === 'hepsi' ? belgeler : b === 'acik' ? belgeler.filter((s) => ACIK_HALLER.has(s.hal)) : [])];
+  };
+  const bolumSayisi = (b: Bolum, suz: (s: SiparisSatiri) => boolean): number => (b === 'logo-gecmis' ? bekleyenler.data?.senkronOncesi ?? 0 : bolumunSatirlari(b, suz).length);
+  const secenekler: readonly (readonly [Bolum, string, number])[] = [
+    ...bolumler.map(([k, l, f]) => [k, l, bolumSayisi(k, f)] as const),
+    ...LOGO_BOLUMLERI.map(([k, l]) => [k, l, bolumSayisi(k, () => false)] as const).filter(([k, , n]) => n > 0 || k === bolum),
+  ];
   const aranan = norm(ara.trim());
-  const liste = hepsi
-    .filter(uyar)
-    .filter((s) => !aranan || norm([s.orderNo, s.poNo, s.tedarikci, s.talepNo, s.talepAdi, s.proje?.kod ?? '', s.proje?.ad ?? '', s.kalemAdlari].join(' ')).includes(aranan))
+  const liste = bolumunSatirlari(bolum, uyar)
+    .filter((s) => !aranan || (logoSatiriMi(s) ? logoAranan(s) : norm([s.orderNo, s.poNo, s.tedarikci, s.talepNo, s.talepAdi, s.proje?.kod ?? '', s.proje?.ad ?? '', s.kalemAdlari].join(' '))).includes(aranan))
     .sort(varsayilanSira);
 
   const kilit = fiyatKilitli();
@@ -327,8 +376,6 @@ export function Siparisler() {
   // 3401-1 a: fiyat görmeyen okuyucuda tutar sütunu ve açık sipariş tutarı çizilmez; üstte tek kilit notu durur.
   // Grup sütunu yalnız grup varken (4217-2); yoksa sade listede boş sütun durmaz.
   const siparisSutunlari = tumSutunlar.filter((x) => !(kilit && (x.anahtar === 'tutar' || x.anahtar === 'pdf')) && (x.anahtar !== 'grup' || hepsi.some((s) => s.grup)));
-  // 4812: her sütun sıralanır; boş değer iki yönde de sonda. Yetkide olmayan sütuna göre (eski kayıtlı görünüm) sıralanmaz.
-  const sirali = saSirala(liste, siparisSutunlari, siralama, SIRA_DEGERI);
   // Kalem satırında yalnız kaleme ait hücreler dolar; ötekiler boş kalır (tire değil: siparişin değeri üstteki satırdadır).
   const kalemHucresi: Record<string, (k: KalemBilgisi) => ReactNode> = {
     no: (k) => <span className="sa-sp-kalem-no">{`${String(k.sira)}. kalem`}</span>,
@@ -340,26 +387,60 @@ export function Siparisler() {
     tutar: (k) => (k.fiyat !== null && k.miktar !== null ? money(k.fiyat * k.miktar, k.para) : null),
     kalan: (k) => (k.miktar === null ? null : kalemMiktari(k, Math.max(0, k.miktar - (k.gelen ?? 0)))),
   };
-  const sutunlar: Sutun<ListeSatiri>[] = siparisSutunlari.map((x) => ({
-    ...x,
-    hucre: (r: ListeSatiri) => (r.kalemi ? (kalemHucresi[x.anahtar]?.(r.kalemi) ?? null) : x.hucre(r)),
-  }));
+  // 4763: neyin eksik olduğu; Logo'da kalan satır ya da bekleyen belgede düğme, eksiği tamamlama penceresini açar.
+  const eksikHucresi = (s: ListeSatiri): ReactNode => {
+    const e = eksigi(s);
+    const metin = eksikHucreMetni(e);
+    const ipucu = logoPenceresiIpucu(e);
+    if (logoSatiriMi(s)) return <EksikDugmesi no={satirNo(s)} metin={metin ?? BEKLEYEN_HALI[s.hal].metin} ipucu={s.nedenler.join('\n') || undefined} ac={() => { eksigiAcikYaz(s); }} />;
+    if (metin === null) return null;
+    return ipucu !== null ? <EksikDugmesi no={satirNo(s)} metin={metin} ipucu={ipucu} ac={() => { eksigiAcikYaz(s); }} /> : metin;
+  };
+  const eksikSutunu: Sutun<ListeSatiri> = {
+    anahtar: 'eksik', baslik: 'Eksik', sirala: true, bossaGizle: true, kirilmaz: true, kartta: true, csv: (s) => eksikHucreMetni(eksigi(s)) ?? '',
+    hucre: (s) => (logoSatiriMi(s) ? (s.logoKalemi === undefined ? eksikHucresi(s) : logoHucresi('eksik', s)) : s.kalemi ? null : eksikHucresi(s)),
+  };
+  const belgePdfDugmesi = (b: LogoSatiri): ReactNode => (b.logoKalemi !== undefined ? null : (
+    <span className="sa-sp-belge">
+      <Dugme simge="file" aria-label={`${satirNo(b)} eksik belge PDF`} title="Eksik belge (PDF); tedarikçiye gönderilmez" onClick={(e) => { e.stopPropagation(); belgeYaz(b); }} />
+    </span>
+  ));
+  const sutunlar: Sutun<ListeSatiri>[] = siparisSutunlari.flatMap((x) => {
+    const { csv, hucre, suzgecMetni, ...oteki } = x;
+    const s: Sutun<ListeSatiri> = {
+      ...oteki as Omit<Sutun<ListeSatiri>, 'hucre' | 'csv' | 'suzgecMetni'>,
+      ...(typeof csv === 'function' ? { csv: (r: ListeSatiri) => (logoSatiriMi(r) ? logoCsv(x.anahtar, r) : csv(r)) } : csv === undefined ? {} : { csv }),
+      ...(suzgecMetni === undefined ? {} : { suzgecMetni: (r: ListeSatiri) => (logoSatiriMi(r) ? logoSuzgecMetni(x.anahtar, r) : suzgecMetni(r)) }),
+      hucre: (r) => (logoSatiriMi(r) ? (x.anahtar === 'pdf' ? belgePdfDugmesi(r) : logoHucresi(x.anahtar, r))
+        : r.kalemi ? (kalemHucresi[x.anahtar]?.(r.kalemi) ?? null) : hucre(r)),
+    };
+    return x.anahtar === 'ted' ? [s, eksikSutunu] : [s];
+  });
   // 3906 b: her genişlikte ızgara (Malzeme Kataloğu gibi); Sipariş sütunu solda yapışık kalır.
   const izgara = useSaIzgara('satin-alma-siparisler', sutunlar, {
     simdiki: () => ({ bolum, ara, siralama }),
     uygula: (d) => {
       // Logo okuması kapalıyken "Logo'da fark" seçeneği yoktur; o değeri taşıyan eski görünüm seçimi bozmasın.
-      if (typeof d.bolum === 'string' && bolumler.some(([k]) => k === d.bolum)) bolumYaz(d.bolum as Bolum);
+      if (typeof d.bolum === 'string' && [...bolumler, ...LOGO_BOLUMLERI].some(([k]) => k === d.bolum)) bolumYaz(d.bolum as Bolum);
       if (typeof d.ara === 'string') araYaz(d.ara);
       if (d.siralama === null) siralamaYaz(null);
       else if (typeof d.siralama === 'object' && typeof (d.siralama as Siralama).alan === 'string') siralamaYaz(d.siralama as Siralama);
     },
   });
+  // 4812: her sütun sıralanır; boş değer iki yönde de sonda. Yetkide olmayan sütuna göre (eski kayıtlı görünüm) sıralanmaz.
+  const sirali = saSirala(liste, sutunlar, siralama, LISTE_SIRASI);
   const gorunen = izgara.suz(sirali);
+  const satiriAc = (s: ListeSatiri) => {
+    if (logoSatiriMi(s)) adresYaz({ logo: String(s.logoKayitNo) });
+    else if (s.onaylandi) siparisVerAc(s.talepId);
+    else siparisAc(s.talepId, s.anahtar.slice(s.talepId.length + 1));
+  };
   // Tek kalemli siparişin satırı zaten kalemin kendisidir; açılacak alt satır yoktur.
-  const kalemSatirlari = (s: ListeSatiri): ListeSatiri[] | null => (s.kalemi || s.kalem <= 1 ? null
+  const kalemSatirlari = (s: ListeSatiri): ListeSatiri[] | null => (logoSatiriMi(s) ? logoKalemSatirlari(s) : s.kalemi || s.kalem <= 1 ? null
     : siparisKalemBilgileri(s.talepId, s.anahtar).map((k): ListeSatiri => ({ ...s, anahtar: `${s.anahtar}#${String(k.sira)}`, kalemi: k })));
-  const grupla = (secilenler: readonly ListeSatiri[]) => {
+  const grupla = (secilen: readonly ListeSatiri[]) => {
+    const secilenler = secilen.filter((s): s is CoreSatiri => !logoSatiriMi(s));
+    if (secilenler.length < secilen.length) { toast('Logo\'dan eksik gelen belge henüz sipariş değil, gruplanmaz; seçimden çıkarın.'); return; }
     const neden = siparisGrubuNedeni(secilenler);
     if (neden !== null) { toast(neden); return; }
     if (grupluyor) return;
@@ -372,47 +453,65 @@ export function Siparisler() {
     });
   };
   // Düğme her zaman görünür: gruplanmayan seçimde istek gitmez, neden bildirim olarak söylenir (ortak toplu çubukta pasif durum yok).
-  const toplu = yazar ? { eylemler: [{ anahtar: 'grupla', baslik: 'Grupla', simge: 'layers' as const, ton: 'birincil' as const, yap: grupla }], buyukSecim: true } : undefined;
+  const topluEylemler: TopluEylem<ListeSatiri>[] = [
+    ...(yazar ? [{ anahtar: 'grupla', baslik: 'Grupla', simge: 'layers' as const, ton: 'birincil' as const, yap: grupla }] : []),
+    ...(bolum === 'logo-eksik' && yetki.var('malzemeler.yaz') ? [{ anahtar: 'malzeme', baslik: 'Malzemeleri ekle', simge: 'box' as const, yap: malzemesiEklenecekYaz }] : []),
+  ];
+  const toplu = topluEylemler.length > 0 ? { eylemler: topluEylemler, buyukSecim: true } : undefined;
 
   return (
     <div className="sa-ekran sa-ekran-siparisler">
-      <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır." {...(okur ? { ek: <LogoSenkronDugmesi tur="satin-alma-siparisi" turIster={yazar} tazeleniyor={tazeleniyor} yenilendi={listeyiTazele} tabloda={() => logoSekmeYaz(true)} /> } : {})}
+      <SayfaBasligi baslik="Siparişler" simge="cart" alt="Tedarikçiye verilen her sipariş bir satır." {...(okur ? { ek: <LogoSenkronDugmesi tur="satin-alma-siparisi" turIster={yazar} tazeleniyor={tazeleniyor} yenilendi={listeyiTazele} tabloda={() => { bolumYaz('logo-eksik'); araYaz(''); }} /> } : {})}
         {...(yazar ? { birincil: { etiket: 'Yeni sipariş', simge: 'plus', yap: () => { yeniSiparisYaz(true); } } } : {})} />
       {degerlendir && degerlendir.siparisId !== null && degerlendir.degerlendirme && (
         <SiparisDegerlendirPenceresi siparisId={degerlendir.siparisId} siparisNo={siparisEtiketi(degerlendir)} tedarikci={degerlendir.tedarikci}
           degerlendirme={degerlendir.degerlendirme} kapat={() => { degerlendirYaz(null); }} />
       )}
       {yazar && <YeniSiparisPenceresi acik={yeniSiparis} kapat={() => { yeniSiparisYaz(false); }} onaylananlar={hepsi.filter((s) => s.onaylandi)} />}
-      {logoEksik !== null && (
-        <div className="tc-ayna-sekmeler">
-          <Sekmeler etiket="Sipariş kaynağı" sekmeler={logoSekmeleri(logoEksik)} secili={logoSekme ? 'logo' : 'siparisler'} sec={(d) => logoSekmeYaz(d === 'logo')} />
-        </div>
-      )}
-      {logoSekme && logoEksik !== null ? <LogoAynaTablosu tur="satin-alma-siparisi" alabilir={yazar} /> : <>
+      {bekleyenler.isError && <DurumKutusu durum="hata" mesaj="Logo'dan eksik gelen siparişler alınamadı" hata={bekleyenler.error} yenile={() => { void bekleyenler.refetch(); }} />}
+      {bolum === 'logo-gecmis' ? (
+        <>
+          <div><Dugme simge="chev-left" onClick={() => { bolumYaz('acik'); }}>Siparişlere dön</Dugme></div>
+          <LogoAynaTablosu tur="satin-alma-siparisi" alabilir={yazar} />
+        </>
+      ) : <>
       {kilit && <KilitliSutunNotu ne="Fiyat sütunları" yetki={YETKI_ADI.satinAlmaFiyati} />}
-      <Tablo key={tabloSurumu} {...(toplu ? { toplu } : {})} kip="kayit" serit={siparisSeridi} satirTuru={(s) => (s.kalemi ? 'kalem' : undefined)}
+      <Tablo key={tabloSurumu} {...(toplu ? { toplu } : {})} kip="kayit" serit={(s) => (logoSatiriMi(s) ? BEKLEYEN_HALI[s.hal].ton : siparisSeridi(s))} satirTuru={(s) => ((logoSatiriMi(s) ? s.logoKalemi : s.kalemi) ? 'kalem' : undefined)}
         izgara={izgara.izgara} etiket="Siparişler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
-        satirSec={(s) => { if (s.onaylandi) siparisVerAc(s.talepId); else siparisAc(s.talepId, s.anahtar.slice(s.talepId.length + 1)); }}
+        satirSec={satiriAc}
         altSatirlar={kalemSatirlari}
-        {...(hepsi.some((s) => s.grup) ? { ayrinti: (s: ListeSatiri) => (s.grup && !s.kalemi ? <SiparisGrubuKarti grupId={s.grup.id} yazar={yazar} /> : null) } : {})}
+        {...(hepsi.some((s) => s.grup) ? { ayrinti: (s: ListeSatiri) => (!logoSatiriMi(s) && s.grup && !s.kalemi ? <SiparisGrubuKarti grupId={s.grup.id} yazar={yazar} /> : null) } : {})}
         siralama={siralama} siralamaDegistir={siralamaYaz}
-        bosMesaj={hepsi.length === 0 ? 'Henüz verilmiş sipariş yok.' : 'Bu süzgece uyan sipariş yok.'}
+        bosMesaj={hepsi.length + belgeler.length === 0 ? 'Henüz verilmiş sipariş yok.' : 'Bu süzgece uyan sipariş yok.'}
         arac={{
           arama: { deger: ara, degistir: araYaz, etiket: 'Siparişlerde ara', yerTutucu: 'No, tedarikçi, talep, proje, kalem' },
           csv: { ad: 'siparisler', satirlar: gorunen },
           gorunum: { anahtar: 'satin-alma-siparisler', gruplar: GRUPLAR, varsayilanGrup: 'yok' },
           // 4547: durum çipleri sayısıyla (Talepler gibi); tedarikçi süzgeci Tedarikçi sütununun başlık menüsünde.
           suzgec: { etiket: 'Durum', secili: bolum, sec: (d) => { bolumYaz(d as Bolum); },
-            secenekler: bolumler.map(([k, l, f]) => ({ deger: k, baslik: `${l} ${String(hepsi.filter(f).length)}` })) },
+            secenekler: secenekler.map(([k, l, n]) => ({ deger: k, baslik: `${l} ${String(n)}` })) },
           ...(izgara.gorunumKaydet ? { gorunumKaydet: izgara.gorunumKaydet } : {}),
           sag: izgara.araclar,
         }} />
       </>}
-      <BelgePenceresi baslik="Satınalma Sipariş Emri" html={belge && !kilit ? siparisEmriBelgesi(belge, logo.data?.logo ?? null, yazar) : null} kapat={() => { belgeYaz(null); }}
-        {...(belge?.onaylandi ? { uyari: <p className="sa-ekran-not sa-belge-uyari" role="note">Sipariş henüz verilmedi: sipariş no "verilince yazılır". Sipariş verilince belge numarasıyla yeniden üretilir.</p> } : {})}
-        {...(epostaAcik && belge && !belge.onaylandi ? { eposta: () => { epostaYaz({ tur: 'siparis-emri', talepId: belge.talepId, firmaId: Number(belge.supplierId), firma: belge.tedarikci }); belgeYaz(null); } } : {})} />
+      <BelgePenceresi baslik="Satınalma Sipariş Emri" html={!belge || kilit ? null : logoSatiriMi(belge) ? logoBelgesininEmri(belge, logo.data?.logo ?? null)
+        : siparisEmriBelgesi(belge, logo.data?.logo ?? null, yazar, logodaKalanSatir(eksigi(belge)))} kapat={() => { belgeYaz(null); }}
+        {...(belge && !logoSatiriMi(belge) && belge.onaylandi ? { uyari: <p className="sa-ekran-not sa-belge-uyari" role="note">Sipariş henüz verilmedi: sipariş no "verilince yazılır". Sipariş verilince belge numarasıyla yeniden üretilir.</p> } : {})}
+        {...(epostaAcik && belge && !logoSatiriMi(belge) && !belge.onaylandi ? { eposta: () => { epostaYaz({ tur: 'siparis-emri', talepId: belge.talepId, firmaId: Number(belge.supplierId), firma: belge.tedarikci }); belgeYaz(null); } } : {})} />
       <Pencere acik={logoAyrinti !== null} kapat={() => { logoAyrintiYaz(null); }} baslik={`Logo: ${logoAyrinti ? siparisEtiketi(logoAyrinti) || logoAyrinti.talepNo : ''}`}>
         {logoAyrinti && <LogoAyrintisi s={logoAyrinti} o={ozet(logoAyrinti)} okuma={okuma} />}
+      </Pencere>
+      {malzemesiEklenecek !== null && (
+        <TopluMalzemePenceresi tur="satin-alma-siparisi" kapat={() => { malzemesiEklenecekYaz(null); }} bitti={listeyiTazele}
+          secili={malzemesiEklenecek.map((s) => (logoSatiriMi(s) ? { satirlar: s.kalemler } : { siparisId: s.siparisId ?? undefined }))} />
+      )}
+      <Pencere acik={eksigiAcik !== null} kapat={() => { eksigiAcikYaz(null); }} tur="yan" genis baslik={eksigiAcik === null ? 'Eksik' : `${satirNo(eksigiAcik)} eksiği`}
+        alt={<Dugme simge="chev-right" onClick={() => { if (eksigiAcik !== null) satiriAc(eksigiAcik); }}>{eksigiAcik !== null && logoSatiriMi(eksigiAcik) ? 'Belgeyi aç' : 'Siparişi aç'}</Dugme>}>
+        {eksigiAcik !== null && (logoSatiriMi(eksigiAcik) ? <LogoBelgePenceresi tur="satin-alma-siparisi" logoKayitNo={eksigiAcik.logoKayitNo} />
+          : eksigiAcik.siparisId !== null && (
+            <SiparisinLogoEksikleri tur="satin-alma-siparisi" siparisId={eksigiAcik.siparisId} durum={siparisKapaliMi(eksigiAcik) ? 'kapali' : 'taslak'} onaylayabilir={false}
+              bosMetni="Siparişe girmemiş Logo satırı kalmadı." />
+          ))}
       </Pencere>
       <BelgeEpostasiPenceresi istek={eposta} kapat={() => { epostaYaz(null); }} />
       <p className="sa-ekran-not">{`${kilit ? '' : 'Tutarlar ₺, KDV hariç; '}bugün ${fmtDate(bugun)}. Geciken: teslimi bitmemiş ve beklenen teslimi geçmiş sipariş.`}{farkSekmesi

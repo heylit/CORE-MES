@@ -37,7 +37,7 @@ const calisma = (ops: Record<string, Is>, locks: Record<string, unknown>) => ({
 const json = (r: Route, v: unknown) => r.fulfill({ json: v });
 
 // Kişinin taslağı uydurmadır (3282 1d-2b): komutlar sırayla tutulur, görünüm her okumada ortak duruma oynatılarak kurulur. Taşı ve plana al
-// işi yerine koyar, ayar ve yön w'ye yazar; dizilmemiş komut planı bekletir (bekleyen), dizme temizler. Uygula (taslak çubuğunda Canlıya al) görünümü ortak yapar.
+// işi yerine koyar, ayar ve yön w'ye yazar; dizilmemiş komut planı bekletir (bekleyen), dizme temizler.
 type Komut = { tur: string } & Record<string, unknown>;
 interface Durum { ops: Record<string, Is>; locks: Record<string, unknown>; w: Record<string, unknown>; down?: Record<string, unknown>[]; ekMesai?: Record<string, unknown>[] }
 const IS = '00000000-0000-4000-8000-0000000000a1';
@@ -108,7 +108,7 @@ function degerlendirmeOzeti(d: Durum) {
   return ek + itme > 0 ? { wT: 20 + ek + itme, T: 20 + ek + itme, late: 1 } : { wT: 8, T: 8, late: 0 };
 }
 async function taslakSunucusu(page: Page, kur: (d: Durum) => Record<string, unknown> = calismaKur) {
-  const s = { ortak: ILK_DURUM, surum: 1, taslakSurumu: 0, satirlar: [] as { komut: Komut; ne: string; t: number; hata: null }[], komutlar: [] as Komut[], degerlendirme: [] as unknown[], uygulandi: 0 };
+  const s = { ortak: ILK_DURUM, surum: 1, taslakSurumu: 0, satirlar: [] as { komut: Komut; ne: string; t: number; hata: null }[], komutlar: [] as Komut[], degerlendirme: [] as unknown[] };
   const gorunum = () => oynat(s.ortak, s.satirlar.map((x) => x.komut));
   const bekleyen = [{ id: 'ORN-b', ne: 'Taslak değişikliği', ayrinti: '', kim: '', t: 0, isler: ['*'], geri: null }];
   const cevap = () => {
@@ -131,11 +131,6 @@ async function taslakSunucusu(page: Page, kur: (d: Durum) => Record<string, unkn
     durum: 'bitti', cevap: { calismaSurumu: s.surum, dataVer: 4, baslangic: '2026-10-19', simdi: 7, maliyetGorunur: false, sonuc: { tur: 'plan-uygula', plan: { ...plan(gorunum().ops), ozet: degerlendirmeOzeti(gorunum()) } } },
   }));
   await page.route('**/api/plan/taslagim/diz', (r) => { ekle({ tur: 'diz', isler: ['*'] }, 'Plan yeniden dizildi'); return json(r, cevap()); });
-  await page.route('**/api/plan/taslagim/uygula', (r) => {
-    const n = s.satirlar.filter((x) => x.komut.tur !== 'diz').length;
-    s.ortak = gorunum(); s.satirlar = []; s.surum += 1; s.uygulandi += 1;
-    return json(r, { durum: 'uygulandi', calismaSurumu: s.surum, uygulanan: n, dusen: 0 });
-  });
   const tur = (t: string) => s.komutlar.filter((k) => k.tur === t);
   return { s, gorunum, tasinan: () => tur('tasi'), alinan: () => tur('plana-al') };
 }
@@ -223,7 +218,7 @@ test('Kokpit 3601: itme ve elle taşıma vardiya dışı saati ilk açık ana al
   await expect.poll(() => t.tasinan().length).toBe(n + 1);
   expect(vardiyadaMi(t.gorunum().ops['S3.a1']?.S ?? 0)).toBe(true);
   expect(yerlesen()).toBe(true);
-  await expect(kokpit.getByRole('region', { name: 'Değişiklikleriniz' }).getByRole('status')).toHaveCount(0);
+  await expect(kokpit.locator('[data-yayin-kapisi]').getByRole('status')).toHaveCount(0);
   await tasma();
   expect(ag.hatalar).toEqual([]);
 });

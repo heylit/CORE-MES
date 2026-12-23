@@ -907,7 +907,8 @@ export type UretimGirisiGovdesi = z.input<typeof uretimGirisiGovdesi>;
 // Önizleme ile komut aynı hesabı yapar; engel varsa komut reddeder. Çıktı emrin girilmemiş sağlam adedidir; `miktar` daha azını girer.
 export const emirTamamlamaCevabi = z.object({
   emir: z.object({ id: z.number().int(), emirNo: z.string(), durum: z.string(), adet: z.number().int(), malzemeId: z.number().int(), malzemeAd: z.string().nullable() }),
-  cikti: z.object({ girilen: z.string(), kalan: z.string() }),
+  // girmeyen: SmartES'ten devreye alırken depoya girilmeyecek denen parça (4760). İsteğe bağlı: sunucu her zaman yazar.
+  cikti: z.object({ girilen: z.string(), kalan: z.string(), girmeyen: z.number().int().optional() }),
   bilesenler: z.array(z.object({
     malzemeId: z.number().int(), malzemeAd: z.string().nullable(), hizmet: z.boolean(),
     brut: z.string(), verilen: z.string(), kalan: z.string(), mevcut: z.string(), eksik: z.string(),
@@ -1513,6 +1514,8 @@ export const malzemeIstegi = z.object({
   yoldaKismi: z.object({ yolda: ondalikMetinSemasi, kalan: ondalikMetinSemasi }).nullable().optional(),
   // Soru 96 a: istek bir istasyondan istendiyse o istasyon (depoya düşmez); reddedildiyse nedeni.
   kaynakIstasyonId: z.number().int().nullable().optional(), kaynakIstasyonAd: z.string().nullable().optional(), redNedeni: z.string().nullable().optional(),
+  // 4843: isteğin emrinin numarası ve ürününün adı; istek listesinde ve teslim kutusunda gelir, emirsiz istekte ikisi de gelmez.
+  emirNo: z.string().optional(), urunAd: z.string().optional(),
 });
 export type MalzemeIstegi = z.output<typeof malzemeIstegi>;
 export const malzemeIstekleriSorgusu = z.object({ ...listeSorguAlanlari(['acilis']), durum: z.enum(MALZEME_ISTEGI_DURUMLARI).optional() });
@@ -1673,6 +1676,8 @@ export const teslim = z.object({
   birAdet: z.number().positive().optional(),
   // 4698: parça olmayan malzemenin (yoldaki 40 kg çubuk) stok birimi; adetle izlenen kartta ve adede çevrilen parçada gelmez.
   birim: z.string().optional(),
+  // 4843: teslimin emrinin numarası ve ürününün adı; yalnız teslim kutusunda gelir, emirsiz teslimde ikisi de gelmez.
+  emirNo: z.string().optional(), urunAd: z.string().optional(),
 });
 export type Teslim = z.output<typeof teslim>;
 // 1229 a: parti seçilmeden gönderilen miktar aynı statüdeki partilere en eskiden bölünürse ilk kayıt `teslim`, kalanlar `ekTeslimler`'dedir.
@@ -1980,6 +1985,8 @@ export type UretimHazirligiCevabi = z.output<typeof uretimHazirligiCevabi>;
 export const isMalzemeleriCevabi = z.object({
   isler: z.array(z.object({
     uretimEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), adimAd: z.string(), calisiyor: z.boolean(), kalanAdet: z.number().int(),
+    // 4843: emrin ürününün adı; bilinmiyorsa gelmez.
+    urunAd: z.string().optional(),
     malzemeler: z.array(z.object({
       malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(),
       // Miktarların birimi (kartın birimi); bilinmiyorsa null.
@@ -2003,6 +2010,8 @@ export const isMalzemesiIsteGovdesi = z.object({
   istasyonId: kimlik, uretimEmriId: kimlik, opNo: z.number().int(), malzemeId: kimlik, kaynakKonumId: kimlik.nullable(),
   // İstasyondan alırken yalnız bu emrin (true) ya da yalnız emirsiz (false) partisi; null ikisi.
   buEmrin: z.boolean().nullable().prefault(null),
+  // 4843: kişinin onayladığı miktar; yazılacak miktar bu değilse sunucu yazmaz (409) ve ekran yenisini gösterir. Vermeyen istemcide denetlenmez.
+  beklenenMiktar: ondalikMetinSemasi.optional(),
   kaynakKimligi: z.string().trim().min(3).max(100),
   kartOnayi: z.boolean().optional(),
 });
@@ -2127,9 +2136,11 @@ export type RezerveKaldirKomutu = z.output<typeof rezerveKaldirGovdesi>;
 export const MALZEME_FISI_TURLERI = ['sarf', 'uretim_girisi', 'fire', 'sayim_fazlasi', 'sayim_eksigi', 'ambar'] as const;
 export type MalzemeFisiTuru = (typeof MALZEME_FISI_TURLERI)[number];
 // 4760: SmartES devreye almasının kendi fişleri: düşülen hammadde, depoya giren bitmiş parça, ara parça. Emrin olağan fişine karışmaz,
-// Belgeler listesine ve Logo'ya giden değişiklik akışına girmez; yalnız emrin Fişler sekmesinde görünür.
+// Belgeler listesine girmez; yalnız emrin Fişler sekmesinde görünür. Hammadde ve bitmiş parça fişi Logo'ya yalnız kişi gönderirse gider, ara
+// parçanın Logo'da karşılığı yoktur.
 export const DEVREYE_FISI_TURLERI = ['devreye_sarf', 'devreye_giris', 'devreye_ara'] as const;
 export type DevreyeFisiTuru = (typeof DEVREYE_FISI_TURLERI)[number];
+export type DevreyeLogoFisi = Exclude<DevreyeFisiTuru, 'devreye_ara'>;
 export const EMIR_FISI_TURLERI = ['sarf', 'uretim_girisi', 'fire'] as const satisfies readonly MalzemeFisiTuru[];
 // Malzeme fişleri listesinde mal kabul belgesi de görünür (515 a); Logo'ya gitmez, irsaliye Logo'da kesilip mal kabulle eşlenir (K7).
 // Liste türü bu yüzden fiş türünden ayrıdır: Logo'ya giden fiş türleri (MalzemeFisiTuru) değişmez.
@@ -2255,15 +2266,67 @@ export const emirHareketiSemasi = z.object({
   opNo: z.number().int().nullable(),
   kaynak: z.enum(HAREKET_YAZANLARI),
   kisiAd: z.string().nullable(),
-  // Rezerve satırında neden ("Emir açılışı", "Emir iptal edildi", elle kaldırmada yazılan); öteki türlerde null.
+  // Rezerve satırında neden ("Emir açılışı", "Emir iptal edildi", elle kaldırmada yazılan); düzeltilmiş devreye alma satırında gerekçe; ötekilerde null.
   aciklama: z.string().nullable(),
+  // Devreye almanın geri alınmamış satırı düzeltilebilir; yetkiyi sunucu ayrıca denetler.
+  duzeltilebilir: z.boolean(),
 });
 export type EmirHareketi = z.output<typeof emirHareketiSemasi>;
-export const emirFisleriCevabi = z.object({ kartlar: z.array(emirFisKartiSemasi), hareketler: z.array(emirHareketiSemasi) });
+// 4760 D4: emrin devreye alma fişleri. Gönder ve Vazgeç düğmelerini sunucu söyler; yetkiyi her istekte yeniden denetler.
+export const devreyeFisi = z.object({
+  id: z.number().int(),
+  no: z.string(),
+  tur: z.enum(DEVREYE_FISI_TURLERI),
+  acilis: zamanSemasi,
+  satirlar: z.array(malzemeFisiSatiri),
+  logo: logoFisBilgisi,
+  // Logo'daki fiş CORE'dakinden farklı: düzeltildi ya da devreye alma geri alındı; kişi basmadan değişmez.
+  logodaEski: z.boolean(),
+  // Kişi gönderdi, Logo'ya gitmesi bekleniyor.
+  istekBekliyor: z.boolean(),
+  gonderilebilir: z.boolean(),
+  vazgecilebilir: z.boolean(),
+  surum: surumSemasi,
+});
+export type DevreyeFisi = z.output<typeof devreyeFisi>;
+export const emirFisleriCevabi = z.object({ kartlar: z.array(emirFisKartiSemasi), hareketler: z.array(emirHareketiSemasi), devreyeFisleri: z.array(devreyeFisi) });
 export type EmirFisleriCevabi = z.output<typeof emirFisleriCevabi>;
 
 export const malzemeFisiGonderGovdesi = z.object({ ...beklenenSurum });
 export type MalzemeFisiGonderGovdesi = z.input<typeof malzemeFisiGonderGovdesi>;
+
+// 4760 D4: devreye almanın yazdığı stok satırının düzeltmesi. Hammaddede miktar, malzeme ve alındığı yer; girişte ve ara parçada yalnız miktar.
+export const devreyeHareketiSorgusu = z.object({ malzemeId: kimlik.optional() });
+export const devreyeHareketiCevabi = z.object({
+  id: z.number().int(),
+  fisNo: z.string(),
+  yon: z.enum(['giris', 'cikis']),
+  malzemeId: z.number().int(),
+  malzemeKod: z.string().nullable(),
+  malzemeAd: z.string().nullable(),
+  birim: z.string().nullable(),
+  miktar: ondalikMetinSemasi,
+  konumId: z.number().int(),
+  konum: z.string(),
+  partiId: z.number().int().nullable(),
+  // Karara bağlanan adedin miktarı; yeni miktar bunu aşamaz. Hammaddede sınır yalnız stoktur: null.
+  enCok: ondalikMetinSemasi.nullable(),
+  // Sorulan malzeme satır yazıldıktan sonra depoda sayılmışsa son sayımı: sayım düzeltmeyi zaten içeriyor olabilir, pencere uyarır.
+  sonSayim: zamanSemasi.nullable(),
+  // Kaynağı seçilebilen satırda (hammadde) sorulan malzemenin alınabileceği yerler.
+  kaynakSecilir: z.boolean(),
+  adaylar: z.array(z.object({ konumId: z.number().int(), konum: z.string(), partiId: z.number().int().nullable(), lotNo: z.string().nullable(), eldeki: ondalikMetinSemasi })),
+});
+export type DevreyeHareketiCevabi = z.output<typeof devreyeHareketiCevabi>;
+export const devreyeDuzeltGovdesi = z.object({
+  miktar: miktarSemasi,
+  // null: aynı malzeme, aynı yer.
+  kaynak: z.object({ malzemeId: kimlik, konumId: kimlik, partiId: kimlik.nullable() }).nullable(),
+  gerekce: z.string().trim().min(1, 'Gerekçe yazın.').max(200),
+});
+export type DevreyeDuzeltGovdesi = z.input<typeof devreyeDuzeltGovdesi>;
+export type DevreyeDuzeltKomutu = z.output<typeof devreyeDuzeltGovdesi>;
+export const devreyeDuzeltCevabi = z.object({ hareketId: z.number().int() });
 
 // Gece defter karşılaştırması (1692 a): son turun bakiye ile hareket defteri farkları. Tur yoksa karsilastirma null.
 export const defterFarki = z.object({

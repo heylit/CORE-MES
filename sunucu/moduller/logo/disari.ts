@@ -1,12 +1,16 @@
 import { logoAyariOku } from './ayar.ts';
 // Ters yöndeki bağ (293 a): stok logoyu ithal edemez; fişin Logo durumunu sunucu/kablolama.ts stoğa bu çözücüyle bağlar.
-export { malzemeFisiLogoDurumlari } from './servis.ts';
+export { devreyeFisiDurumlari, devreyeFisiIstegindenVazgec, malzemeFisiLogoDurumlari } from './servis.ts';
 // Ters yöndeki bağ (LOG-1 a): malzemeler logoyu ithal edemez; geçerli birim seti kodlarını sunucu/kablolama.ts bağlar.
 export { gecerliBirimSetiKodlari } from './servis.ts';
 // Ters yöndeki bağ (2089-2 a): malzemeler yeni stok kodu verirken Logo'da kullanılan kodları bununla atlar; sunucu/kablolama.ts bağlar.
 export { logodaKullanilanMalzemeKodlari } from './servis.ts';
 // 2116 (kararlar 2116-2 a, 2116-3 c): malzemeler "Logo'dan gelenler" listesini aynadan okur, Logo'dan alınan kartın kod eşlemesini yazar;
 // stok Logo toplamını karşılaştırma ve açılış devri için okur. Hepsini sunucu/kablolama.ts bağlar; yetki denetlemezler.
+// 4763: kart ya da firma hazır olunca onu bekleyen Logo belgeleri yeniden değerlendirilmek üzere işaretlenir.
+export { firmaHazir, kartHazir } from './otomatik-alma/servis.ts';
+// 4763 S2: sipariş listesindeki bekleyen Logo belgeleri ve siparişlerin Logo'da kalan satırları.
+export { bekleyenBelgeler, siparisinLogodaKalanSatiri, siparislerinLogoEksikleri } from './otomatik-alma/bekleyen.ts';
 export { logodakiMalzemeKartlari, logodakiMalzemeOzeti, logodakiStokToplamlari, malzemeEslemesiYaz, tmiStokKodlari } from './servis.ts';
 // 4596: açılış sayımı Logo farkı (tek ambar). Yetki denetlemez; çağıran stok.sayim-onayla ister.
 export { logoAmbarStokAynasi, type LogoAmbarStokAynasi } from './servis.ts';

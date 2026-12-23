@@ -8,9 +8,10 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { SiparisinLogoEksikleri } from '../logo/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TeklifBelgeleri } from './RfqBelgeleri.tsx';
-import { ISKONTO_ONAY_ESIGI, PLAN_TASLAGI_GORUNUMU, SIPARIS_DURUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kalanGun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI } from './gorunum.ts';
+import { ISKONTO_ONAY_ESIGI, PLAN_TASLAGI_GORUNUMU, SIPARIS_DURUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kalanGun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI, teklifKapaliMi } from './gorunum.ts';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
 import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
 
@@ -315,6 +316,8 @@ export function TeklifAyrinti() {
           {` ${TEKLIF_ARSIV_NEDENI[t.arsiv.neden]} · ${t.arsiv.kisi ?? '—'} · ${zamanMetni(t.arsiv.an)}.${t.arsiv.not === null ? '' : ` ${t.arsiv.not.replace(/[.!?]$/, '')}.`} Arşivdeki teklife sürüm verilmez, kabul kaydedilmez.`}
         </p>
       )}
+      {/* 4763: teklif Logo'dan alındıysa ve Logo'da sonradan değiştiyse ne değiştiği; teklif kendiliğinden değiştirilmez. */}
+      <SiparisinLogoEksikleri tur="satis-teklifi" siparisId={t.id} durum={teklifKapaliMi(t) ? 'kapali' : 'onayli'} />
       {!arsivde && t.durum === 'yeni' && (
         <p className="tc-sp-ipucu tc-tk-not" role="status">
           <strong>Fiyat bekleniyor</strong> {fiyatGorur ? '"Teklif ver" ile termin ve fiyatı girip ilk sürümü verin.' : 'Fiyatı fiyat yetkisi olan girip ilk sürümü verir.'}

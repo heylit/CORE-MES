@@ -203,7 +203,7 @@ export async function bitisBagla(db: Db, kisiId: number, id: number, g: BitisBag
   const proje = await projeAyrintisi(db, id, maliyetGorur);
   const satir = await sorgular.projeGetir(db, id);
   // 4020 c: birden çok siparişte bitiş en geç termindir.
-  const terminler: string[] = [];
+  const terminler: (string | null)[] = [];
   for (const sid of satir?.siparis_idleri ?? []) terminler.push((await siparisKilitliAyrinti(db, sid)).termin);
   const termin = proje.siparisId === null ? null : enGecTermin(terminler);
   const ret = bitisBaglaReddi(proje, termin);
@@ -306,7 +306,7 @@ export async function siparisProjeleri(db: Db, siparisId: number, maliyetGorur: 
 
 export async function siparisSecenekleri(
   db: Db, ara: string, firmaId?: number, bagsiz = false,
-): Promise<{ id: number; no: string; firmaAd: string | null; termin: string }[]> {
+): Promise<{ id: number; no: string; firmaAd: string | null; termin: string | null }[]> {
   const liste = await siparisListesi(db, siparisListesiSorgusu.parse({ ara: ara === '' ? undefined : ara, durum: 'onayli', sayfaBoyu: 20, firmaId }));
   const bagli = bagsiz && liste.satirlar.length > 0 ? await sorgular.aktifProjeliSiparisler(db, liste.satirlar.map((s) => s.id)) : new Set<number>();
   return liste.satirlar.filter((s) => !bagli.has(s.id)).map((s) => ({ id: s.id, no: s.no, firmaAd: s.firmaAd, termin: s.termin }));

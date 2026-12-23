@@ -197,7 +197,7 @@ export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: ()
 
 // 4620 D7a (KURGU T2; Risk D7a koşul 1): lotlu emrin sayımı lotu taşır. Operatör reddi yalnız sunucunun belirlediği kanaldan gelir
 // (Üretim Terminali operatör kaynağı); gövdede bunu değiştiren alan yoktur.
-async function sayiminLotu(db: Db, emirId: number, istasyonId: number, kisiId: number, refakatPartisiId: number | null) {
+export async function sayiminLotu(db: Db, emirId: number, istasyonId: number, kisiId: number, refakatPartisiId: number | null) {
   const c = sayimLotuBagli();
   if (c === null) return { refakatPartisiId, uyari: null };
   const emir = await onbellekte(db, `sayim-lotu:${emirId}`, () => c.emir(db, emirId));
@@ -1663,6 +1663,11 @@ export async function adimSaglamlari(db: Db, isEmriIdleri: readonly number[]): P
   if (isEmriIdleri.length === 0) return sonuc;
   for (const x of await sorgular.adimSayaclariGetir(db, isEmriIdleri)) sonuc.set(x.isEmriId, x.saglam + x.kararBekliyor);
   return sonuc;
+}
+
+// adimSaglamlari ile aynı sağlam; red: ilk parça kararıyla sağlamdan düşen adet (SmartES onu saymış olabilir, kararı bilmez).
+export async function adimSaglamVeRedleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; red: number }>> {
+  return new Map((await sorgular.adimSayaclariGetir(db, isEmriIdleri)).map((x) => [x.isEmriId, { saglam: x.saglam + x.kararBekliyor, red: x.red }]));
 }
 
 export interface AdimKararSayaci { isEmriId: number | null; opNo: number | null; kararBekliyor: number; red: number }

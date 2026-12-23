@@ -16,7 +16,7 @@ import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { sahteSatisSiparisiKur } from '../sahte-satis-siparisi.ts';
 import type { SahteSatisVerisi } from '../sahte-satis-siparisi.ts';
-import { CORE_A_AL_ILETILERI, LOGODA_YOK_ILETISI, degisenAfter, degisenImleci } from './kurallar.ts';
+import { CORE_A_AL_ILETILERI, LOGODA_YOK_ILETISI, degisenAfter, degisenImleci, SATIS_SIPARISI_ILETILERI } from './kurallar.ts';
 import { SATIS_SIPARISI_TURU } from './satis-siparisi.ts';
 import { turuCalistir } from './servis.ts';
 import { logoDurumuYaz } from './sorgular.ts';
@@ -216,19 +216,28 @@ describe('4515 D3b: değişen ve silinen Logo satış siparişi (gerçek Postgre
     assert.deepEqual([(await durumu(502))?.satirlar, (await durumu(502))?.logo_iptal], [null, null], 'boş: Logo\'da bilinmiyor');
   });
 
-  test('DG-5 tam okumada Logo\'da silinen alınmamış fiş aynadan kalkar; alınmış ve listede kalan satır durur', async () => {
+  test('DG-5 tam okumada Logo\'da silinen alınmamış fiş: CORE numarası ayrılmışsa iptal olur (4763), numarasızsa aynadan kalkar; alınmış ve listede kalan satır durur', async () => {
     veri.siparisler.splice(veri.siparisler.findIndex((o) => o['logicalRef'] === 504), 1);
     veri.siparisler.splice(veri.siparisler.findIndex((o) => o['logicalRef'] === 503), 1);
     await tur(sonra(20));
-    assert.ok((await ayna(504)) !== null, 'artımlı turda silinmez');
+    assert.equal((await ayna(504))?.durum, 'salt', 'artımlı turda dokunulmaz');
+    const no = await ortam.sahip.tek<{ no: string }>("SELECT ayrilan_no AS no FROM logo_ayna WHERE tur = 'satis-siparisi' AND logo_kayit_no = 504");
+    assert.ok(no?.no != null, 'eksikli belge numarasıyla bekliyordu');
     await tur(sonra(24 * 60 + 1));
-    assert.equal(await ayna(504), null);
+    const a4 = await ayna(504);
+    assert.deepEqual([a4?.durum, a4?.nedenler], ['iptal', [LOGODA_YOK_ILETISI]]);
+    veri.siparisler.push(siparis(506, '2026-10-30', kartKodu));
+    await tur(sonra(24 * 60 + 5));
+    assert.equal((await ayna(506))?.durum, 'salt', 'anahtardan önceki tarihli, numarasız');
+    veri.siparisler.splice(veri.siparisler.findIndex((o) => o['logicalRef'] === 506), 1);
+    await tur(sonra(2 * 24 * 60 + 10));
+    assert.equal(await ayna(506), null);
     assert.equal((await ayna(503))?.durum, 'alindi', 'alınmış satır Logo\'da silinse de kalır');
     assert.equal((await ayna(502))?.durum, 'salt');
     assert.equal((await imlec())?.son_hata, null);
     // Silinen satır denetim kaydında (Risk 4515 D3b notu 2).
     const d = await ortam.sahip.tek<{ govde: { silinen: { logoKayitNo: number }[]; neden: string } }>(
-      "SELECT govde FROM denetim_kaydi WHERE yol = '/is/logo-senkron' AND govde->>'islem' = 'logoda-yok' ORDER BY id DESC LIMIT 1");
+      "SELECT govde FROM denetim_kaydi WHERE yol = '/is/logo-senkron' AND govde->>'islem' = 'logoda-yok' ORDER BY id LIMIT 1");
     assert.deepEqual(d?.govde.silinen.map((x) => x.logoKayitNo), [504]);
     assert.equal(d?.govde.neden, LOGODA_YOK_ILETISI);
   });
@@ -258,5 +267,28 @@ describe('4515 D3b: değişen ve silinen Logo satış siparişi (gerçek Postgre
     assert.equal((await ayna(502))?.durum, 'salt');
     veri.hepDevam = false;
     if (o502 !== undefined) veri.siparisler.push(o502);
+  });
+
+  test('DG-9 (4763) açılmış siparişin eksik satırı Logo\'daki son haliyle girer; Logo\'da iptal edilen ya da dövizi değişen siparişe satır eklenmez', async () => {
+    const iki = (ref: number) => {
+      const x = siparis(ref, '2026-11-25', kartKodu);
+      return { ...x, lines: [...x.lines, { ...x.lines[0]!, logicalRef: ref * 10 + 2, code: 'ORN-YOK-9' }] };
+    };
+    const [son, iptal, doviz] = [iki(521), iki(522), iki(523)];
+    veri.siparisler.push(son, iptal, doviz);
+    const kalemler = async (ref: number) => (await ortam.sahip.sorgu<{ miktar: string }>(
+      'SELECT miktar::float8::text AS miktar FROM siparisler_siparis_satiri WHERE siparis_id = $1 ORDER BY sira', [(await ayna(ref))!.core_id])).map((x) => x.miktar);
+    const ilk = String(son.lines[0]!.quantity);
+    await tur(sonra(6 * 24 * 60));
+    for (const ref of [521, 522, 523]) assert.deepEqual([(await ayna(ref))?.durum, await kalemler(ref)], ['alindi', [ilk]], String(ref));
+    for (const x of [son, iptal, doviz]) Object.assign(x.lines[1]!, { code: kartKodu, quantity: 4 });
+    Object.assign(iptal, { cancelled: true });
+    Object.assign(doviz, { currencyType: 1, rate: 40 });
+    degisenler.basliklar['satis-siparisi'].push(...[521, 522, 523].map((ref) => degisen(ref, '2026-11-25', '2026-12-18T12:05:00.000+03:00')));
+    await tur(sonra(6 * 24 * 60 + 10));
+    assert.deepEqual([await kalemler(521), (await ayna(521))?.nedenler], [[ilk, '4'], []]);
+    assert.deepEqual([await kalemler(522), (await ayna(522))?.nedenler], [[ilk], []]);
+    assert.equal((await ortam.sahip.tek<{ durum: string }>('SELECT durum FROM siparisler_siparis WHERE id = $1', [(await ayna(522))!.core_id]))?.durum, 'iptal', 'bağsız taslak iptal olur');
+    assert.deepEqual([await kalemler(523), (await ayna(523))?.nedenler[0]], [[ilk], SATIS_SIPARISI_ILETILERI.paraDegismis]);
   });
 });

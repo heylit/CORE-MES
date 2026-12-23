@@ -152,7 +152,8 @@ export const iadeBagla = (db: Db, id: number, iadeTeslimId: number): Promise<unk
 export const gonderdiklerim = (db: Db, kisiId: number): Promise<TeslimHam[]> =>
   db.sorgu(`${TESLIM_SECIMI} WHERE t.gonderen_kisi_id = $1 AND (t.durum = 'yolda' OR t.kapanis > now() - interval '7 days')
     ORDER BY t.gonderim DESC, t.id DESC LIMIT 50`, [kisiId]);
-// Son yaptıklarım (3085): kişinin bugün (tesis saat diliminde) gönderdiği teslimler ve yaptığı taşımalar, yeniden eskiye, en çok 10.
+// Son yaptıklarım (3085): kişinin bugün (tesis saat diliminde) gönderdiği teslimler ve yaptığı taşımalar, yeniden eskiye. Sınır yalnız cevabı korur; bir
+// günün işi ona ulaşmaz.
 // Teslimin kabulünde yazılan hareket teslim satırıdır, taşıma sayılmaz; aynı yerde statü dönüşümü taşıma değildir.
 export interface SonIslemHam {
   tur: 'teslim' | 'tasima'; id: number; no: string | null; malzemeId: number; lotNo: string | null; miktar: string; hedefKonumId: number;
@@ -169,7 +170,7 @@ export const sonIslemlerim = (db: Db, kisiId: number): Promise<SonIslemHam[]> =>
         FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id
        WHERE h.kisi_id = $1 AND h.tur = 'transfer' AND h.zaman >= current_date AND h.kaynak_konum_id IS DISTINCT FROM h.hedef_konum_id
          AND NOT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.hareket_id = h.id)
-    ) x ORDER BY z DESC, tur, id DESC LIMIT 10`, [kisiId]);
+    ) x ORDER BY z DESC, tur, id DESC LIMIT 200`, [kisiId]);
 export const teslimKapat = (db: Db, id: number, surum: number, k: { durum: 'teslim' | 'red' | 'iptal'; alinan: string | null; redNedeni: string | null; hareketId: number | null; kisiId: number }): Promise<{ id: number } | null> =>
   db.tek(
     `UPDATE stok_teslim SET durum = $3, alinan = $4, red_nedeni = $5, hareket_id = $6, kapatan_kisi_id = $7, kapanis = now(), surum = surum + 1

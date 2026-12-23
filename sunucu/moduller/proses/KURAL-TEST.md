@@ -1,6 +1,6 @@
 # KURAL-TEST: proses
 
-Belge 4406 (CAPP K2, operasyon kuralları) ile açıldı; PRS-K2 ve PRS-K3 (4407, süre önerisi) kurallarını kapsar.
+Belge 4406 (CAPP K2, operasyon kuralları) ile açıldı; PRS-K2, PRS-K3 (4407, süre önerisi) ve PRS-K5 (4409, kesme değerleri) kurallarını kapsar.
 Saf: `sunucu/moduller/proses/kurallar.test.ts`. Uç (gerçek PostgreSQL): `sunucu/moduller/proses/kural.test.ts`, `sunucu/moduller/proses/oneri.test.ts`. İstemci: `istemci/src/moduller/proses/OperasyonKurallariSayfasi.test.tsx`.
 Kısıtlar: göç `20261212180000_proses_operasyon_kurali.sql`.
 
@@ -17,3 +17,4 @@ Kısıtlar: göç `20261212180000_proses_operasyon_kurali.sql`.
 | PRS-K3-4 | kontrol satırı istemcide (uygulanan değerlere bağlı); D3 ekran testinde | yok |
 | PRS-K3-5 | saf: "PRS-K3-5 az ölçüm (T4): 2 ölçüm uyarır, 3 ölçüm uyarmaz (n < 3); ..."; uç: "hesap: ... az ölçüm ve kaynak" | yok |
 | Yetki (madde 4) | uç: "yetki (T8): recete-rota.oku yoksa öneri ve kaynak yok, neden yetki-yok; geometri.oku yoksa tahmin null" | yok |
+| PRS-K5-1 | saf: "PRS-K5-1: çaplı sınıfta iki uç gerekir ve uçlar eşit olabilir; ..."; uç (`kesme.test.ts`): "T20 denetim: ...", "T19 tekillik: ...", "T19 eşzamanlı iki ekle tek satır yazar; ..."; göç: "T20 göç: aynı sınırlar veritabanında da var"; istemci: `KesmeDegerleriSayfasi.test.tsx` | `proses_kesme_degeri_cap`, `_vc`, `_ilerleme`, `_kaynak`, `_malzeme`, `_sinif`, `_takim_malzemesi`, `_isleme`, `proses_kesme_degeri_kapsam_tek` |

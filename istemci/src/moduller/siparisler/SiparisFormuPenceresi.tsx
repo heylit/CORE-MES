@@ -5,6 +5,7 @@ import { DurumKutusu, Dugme, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, 
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
+import { eksikOzeti, useSiparisinLogoEksigi } from '../logo/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { formPdfIletisi, kayitKlasorunePdfYukle } from './form-pdf-kaydet.ts';
 import { FormMetniAlanlari, SartAlanlari } from './FormMetniAlanlari.tsx';
@@ -86,7 +87,9 @@ export function SiparisFormuPenceresi({ acik, kapat, siparis, fiyatGorur }: Ozel
   const baslikBos = metin !== null && metin.icerik.baslik.trim() === '';
   const kapatIste = () => { if (kaydedilmedi) onayYaz('kapat'); else kapat(); };
 
-  const veri = useMemo(() => kayittanKagit(siparis, fiyatGorur), [siparis, fiyatGorur]);
+  // 4763: bir satırı Logo'da eksik kalan siparişin formu "EKSİK BELGE" ibaresiyle basılır.
+  const eksik = eksikOzeti(useSiparisinLogoEksigi('satis-siparisi', siparis.id).data?.eksik?.ozet ?? null);
+  const veri = useMemo(() => kayittanKagit(siparis, fiyatGorur, eksik), [siparis, fiyatGorur, eksik]);
   const kurum = ayar.data?.kurum ?? BOS_KURUM;
   const logoAdresi = logo.data?.logo ?? null;
   // Şablon yüklenirken kâğıt beklenir; şablonu göremeyen (403) beklemez.

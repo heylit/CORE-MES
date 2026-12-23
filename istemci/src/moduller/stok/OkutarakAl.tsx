@@ -5,7 +5,8 @@ import { Dugme, DurumKutusu, Girdi, KodOkuyucu, Pencere, useOkutmaGecmisi, type 
 import { OkutSecici } from './OkutSecici.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
-import { miktarGirdisi, miktarMetni } from './gorunum.ts';
+import { birimliMiktar, miktarGirdisi, miktarMetni } from './gorunum.ts';
+import { useKontrol } from './kontrol.tsx';
 import { hataMetni, korumaliPost, useStokKomutu } from './ortak.tsx';
 import { useStatuAdi } from './statu.ts';
 import { alOkutmasi } from './yerlestir-al.ts';
@@ -49,6 +50,11 @@ export function OkutarakAl({ kutu, baslangic, gomulu = false, komut: ustKomut }:
   const gecmis = useOkutmaGecmisi();
   const { bildir } = gecmis;
   const okut = (k: Okutulan, deger: string) => { bildir(deger, 'tamam', k === 'kod' ? 'Malzeme ya da lot' : 'Aldığın yer'); setKodlar((x) => ({ ...x, [k]: deger.trim() })); setOkutulan(null); setSatir('0'); };
+  const hedefAdi = hedefler.find((i) => String(i.id) === hedef)?.ad ?? '';
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Okutarak al', isler: !o || !secili || hedef === '' || miktar.trim() === '' ? [] : [{
+    anahtar: `k${o.yer.kod}-${String(secili.partiId ?? 0)}-${String(secili.statuId ?? 0)}`, ad: o.malzeme.ad ?? o.malzeme.kod ?? kodlar.kod, is: null, miktar: birimliMiktar(miktarGirdisi(miktar), o.malzeme.birim), nereden: o.yer.ad, nereye: hedefAdi, imza: secili.miktar,
+    yaz: (kaynakKimligi) => al.komut.mutateAsync({ ...kodlar, istasyonId: Number(hedef), partiId: secili.partiId, statuId: secili.statuId, miktar: miktarGirdisi(miktar), uretimEmriId: secili.uretimEmriId, kaynakKimligi }),
+  }] });
   const gonder = (): boolean => {
     if (!secili || hedef === '' || miktar.trim() === '' || al.komut.isPending) return false;
     al.komut.mutate({ ...kodlar, istasyonId: Number(hedef), partiId: secili.partiId, statuId: secili.statuId, miktar: miktarGirdisi(miktar), uretimEmriId: secili.uretimEmriId, kaynakKimligi: kimlik });
@@ -95,7 +101,7 @@ export function OkutarakAl({ kutu, baslangic, gomulu = false, komut: ustKomut }:
         : onizleme.isError ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{hataMetni(onizleme.error)}</p>
         : o && o.satirlar.length === 0 ? <DurumKutusu durum="bos" mesaj={`${o.yer.ad} istasyonunda bu malzemeden serbest yok`} />
         : o && (
-          <form className="tc-stok-form" onSubmit={(e) => { e.preventDefault(); gonder(); }}>
+          <form className="tc-stok-form" onSubmit={(e) => { e.preventDefault(); if (secili && hedef !== '' && miktar.trim() !== '') kontrol.sor(); }}>
             <p className="tc-stok-not"><strong>{o.malzeme.ad ?? o.malzeme.kod}</strong> · {o.yer.ad} ({o.yer.kod})</p>
             <OkutSecici etiket="Satır" bos="Satır seçin" deger={satir} sec={setSatir}
               secenekler={o.satirlar.map((x, n) => ({ deger: String(n), baslik: x.partiEtiketi ?? 'Partisiz', alt: statuAdi(x.statuId), sag: miktarMetni(x.miktar) }))} />
@@ -111,6 +117,7 @@ export function OkutarakAl({ kutu, baslangic, gomulu = false, komut: ustKomut }:
             {al.onayPenceresi}
           </form>
         ))}
+      {kontrol.pencere}
     </>
   );
 }

@@ -125,4 +125,11 @@ export const SMARTES_AYARLARI = {
     baslik: 'SmartES: tanım listeleri okuma sıklığı',
     aciklama: 'SmartES\'ten okuma sıklığı (tanım listeleri). SmartES sayfasındaki "Şimdi oku" hemen okur.',
   },
+  'smartes.devreye-dort-goz': {
+    modul: 'smartes',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'Devreye almayı ikinci kişi onaylasın',
+    aciklama: 'Açıkken SmartES\'te ilerlemiş emri devreye alan yönetici doğrudan yazamaz; hazırladığını onaya gönderir, başka bir yönetici onaylayınca adet ve stok yazılır. Kapalıyken (varsayılan) tek yönetici yazar. Ayar kapatılınca bekleyen istekler kendiliğinden yazılmaz: başka yönetici onaylar ya da hazırlayan geri çeker.',
+  },
 } as const satisfies Record<string, AyarTanimi>;

@@ -63,7 +63,8 @@ export interface TabloAraci<S> {
   arama?: { deger: string; degistir: (deger: string) => void; etiket?: string; yerTutucu?: string };
   suzgec?: { etiket: string; secenekler: readonly TabloSuzgeci[]; secili: string; sec: (deger: string) => void };
   // Ekranda görünen satırlar aktarılır; sayfalı listede bütün liste isteniyorsa `satirlar` verilir.
-  csv?: { ad: string; satirlar?: readonly S[] };
+  // `indir` verilirse dosyayı ekran hazırlar (sunucuda sayfalanan listenin bütün sayfaları); boş listede yine pasiftir.
+  csv?: { ad: string; satirlar?: readonly S[]; indir?: () => void };
   sag?: ReactNode;
   // 4133: araç satırının solunda ekranın kendi süzgeç çipleri ve sayacı; tablo üstü tek satır kalsın diye burada çizilir.
   sol?: ReactNode;
@@ -441,10 +442,10 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
               grupSecili={grupSecili} grupSec={grupSec} gorunum={gorunum !== undefined} gorunumKaydet={gorunumKaydet}
               csv={csv && {
                 pasif: aktarilan.length === 0,
-                indir: () => {
+                indir: csv.indir ?? (() => {
                   const { basliklar, satirlar: veri } = tabloCsvSatirlari(sutunlar, aktarilan);
                   csvIndir(csv.ad, basliklar, veri);
-                },
+                }),
               }}
             />
           )}

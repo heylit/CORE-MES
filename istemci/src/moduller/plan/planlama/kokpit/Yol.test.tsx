@@ -31,7 +31,7 @@ describe('planlama yolunda yarım planlı emir', () => {
     expect(oner).not.toHaveBeenCalled();
   });
 
-  it('taslak çubuğu görünürken (Canlıya al birincil) "Eksik adımları planla" ikincildir', () => {
+  it('taslak varken (Canlıya al birincil) "Eksik adımları planla" ikincildir', () => {
     const m = model([YARIM]), kart = siraKartlari(m).find((k) => k.kok === '1') ?? null;
     render(<Yol m={m} p={null} kart={kart} vurgu zaman={(t) => String(t)} pd={null} plansiz={1} taslakVar mesgul={false} oner={vi.fn()} eksikPlanla={vi.fn()} hepsiniPlanla={vi.fn()} yenidenPlanla={vi.fn()} onayaGec={vi.fn()} hamle={vi.fn()} surum={4} />);
     expect(screen.getByRole('button', { name: 'Eksik adımları planla' }).className).not.toContain('tc-dugme-birincil');

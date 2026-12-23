@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, kontrolKutusu, kontroluOnayla, test } from './ortak.ts';
 import type { Page, Route } from '@playwright/test';
 
 // 4404: Üretim Terminali Çıkan tüpünden "Etiket bas ve teslim et": teslim rotadaki sonraki yere açılır ve malzeme etiketi bu
@@ -70,6 +70,9 @@ test('4404: Çıkan tüpünden Etiket bas ve teslim et teslimi açar ve malzeme 
   await expect(dugme).toBeVisible({ timeout: 15_000 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await dugme.click();
+  await expect(kontrolKutusu(page)).toBeVisible();
+  expect(gonderilen, 'onaydan önce yazılmaz').toEqual([]);
+  await kontroluOnayla(page);
   await expect.poll(() => gonderilen.length).toBe(1);
   expect(gonderilen[0]).toMatchObject({ hedef: { istasyonId: 3 }, miktar: '40', uretimEmriId: 9904 });
   await expect.poll(() => basilan.length).toBe(1);
@@ -94,6 +97,7 @@ test('4698: 3 varken bakılıp 18 olunca yeniden açılan pencerede kutu 18 yaza
   await expect(page.getByText('Örnek flanş · 18').first()).toBeVisible();
   await expect(adet).toHaveValue('18');
   await page.getByRole('button', { name: 'Etiket bas ve teslim et' }).first().click();
+  await kontroluOnayla(page);
   await expect.poll(() => gonderilen).toEqual([expect.objectContaining({ miktar: '18' })]);
   expect(ag.hatalar).toEqual([]);
 });

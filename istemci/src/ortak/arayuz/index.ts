@@ -74,11 +74,12 @@ export {
   IstasyonSecici, KayitSecici, KisiSecici, MakineSecici, MalzemeSecici,
   type KayitSeciciOzellikleri, type SecimAramaCevabi, type SecimKaydi, type SeciliKayit,
 } from './KayitSecici.tsx';
-export { MalzemeLogoKalemEylemleri, malzemeLogoParcalariniKur, useMalzemeLogoSecimi, type LogoKartOzeti, type MalzemeLogoParcalari } from './malzeme-logo-yuvasi.tsx';
+export { MalzemeLogoKalemEylemleri, MalzemeLogoTopluEkleme, malzemeLogoParcalariniKur, useMalzemeLogoSecimi, type LogoKartOzeti, type MalzemeLogoParcalari } from './malzeme-logo-yuvasi.tsx';
 export {
   FirmaLogoCariEylemleri, firmaLogoParcalariniKur, useFirmaLogoSecimi, type AlinanFirma, type FirmaLogoCariEylemOzellikleri, type FirmaAramaTuru, type FirmaLogoAlmaOzellikleri, type FirmaLogoParcalari, type LogoCariSecenegi,
 } from './firma-logo-yuvasi.tsx';
 export { uretimGirisiEkraniniKur, uretimGirisiVarMi, UretimGirisiYuvasi, type UretimGirisiOzellikleri } from './uretim-girisi-yuvasi.tsx';
+export { DevreyeDuzeltYuvasi, devreyeFisiParcalariniKur, devreyeFisleriVarMi, DevreyeFisleriYuvasi, type DevreyeFisiParcalari } from './devreye-fisleri-yuvasi.tsx';
 export { AramaliSecim, type AramaliSecenek } from './AramaliSecim.tsx';
 export { OneriliGirdi } from './OneriliGirdi.tsx';
 export { acilirYonu, useAcilirKonum, type AcilirYonu } from './acilir-konum.ts';

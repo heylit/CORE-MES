@@ -97,10 +97,12 @@ describe('4370 madde 4 kalemi aşan açılış uyarısı (saf)', () => {
 
 describe('UE-TB teslim ve parti bağı kuralları (saf, 3244 b)', () => {
   test('teslim: boş ya da termine eşit teslim termindir ve bağlıdır; başka tarih bağsız; satırsız emirde bağ yok', () => {
-    assert.deepEqual(kalemTeslimi(null, '2026-11-15'), { teslim: '2026-11-15', bagli: true });
-    assert.deepEqual(kalemTeslimi('2026-11-15', '2026-11-15'), { teslim: '2026-11-15', bagli: true });
-    assert.deepEqual(kalemTeslimi('2026-11-10', '2026-11-15'), { teslim: '2026-11-10', bagli: false });
+    assert.deepEqual(kalemTeslimi(null, { termin: '2026-11-15' }), { teslim: '2026-11-15', bagli: true });
+    assert.deepEqual(kalemTeslimi('2026-11-15', { termin: '2026-11-15' }), { teslim: '2026-11-15', bagli: true });
+    assert.deepEqual(kalemTeslimi('2026-11-10', { termin: '2026-11-15' }), { teslim: '2026-11-10', bagli: false });
     assert.deepEqual(kalemTeslimi(null, null), { teslim: null, bagli: false });
+    assert.deepEqual(kalemTeslimi(null, { termin: null }), { teslim: null, bagli: true }, 'terminsiz kalemde teslim boş ve bağlıdır (4763)');
+    assert.deepEqual(kalemTeslimi('2026-11-10', { termin: null }), { teslim: '2026-11-10', bagli: false });
     assert.deepEqual(kalemTeslimi('2026-11-10', null), { teslim: '2026-11-10', bagli: false });
   });
   test('parti: satırın partisi olmalı; tür verilmişse partinin türüyle aynı olmalı', () => {

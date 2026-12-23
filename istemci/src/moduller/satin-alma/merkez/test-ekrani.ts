@@ -8,6 +8,7 @@ import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import { MerkezEkrani } from '../ekran/MerkezEkrani.tsx';
 import { merkeziBagla, type BaglamaSecenegi } from './bagla.ts';
 import { MERKEZ_YOLU, S, TEKLIF_TOPLAMA_YOLU, V } from './store.ts';
+import { taslagiBirak } from './siparis-satirlari.ts';
 import { go } from './ui.ts';
 import { render } from './views.ts';
 
@@ -31,7 +32,8 @@ if (typeof Element !== 'undefined' && !('scrollIntoView' in Element.prototype)) 
 const MERKEZ_SAYFASI: Record<string, BaglamaSecenegi['sayfa']> = { [TEKLIF_TOPLAMA_YOLU]: 'rfqs', '/satin-alma/talepler': 'requests' };
 export function ekranliBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => void {
   // Önceki testin talebi bellekte kalmasın: tek sayfada adımın içeriği hemen çizildiği için bekleme eski veriyle biterdi.
-  for (const id of Object.keys(S.requests)) delete S.requests[id];
+  // Sipariş taslağı da: taslak talebin sürümüyle tutulur, testler aynı kimlik ve sürümle başka içerikte talep açar.
+  for (const id of Object.keys(S.requests)) { taslagiBirak(id); delete S.requests[id]; }
   let kapat = (): void => {};
   const bagla = (s: BaglamaSecenegi) => {
     const k = merkeziBagla(kok, s);

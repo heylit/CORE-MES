@@ -510,6 +510,7 @@ describe('satış siparişi akışı (3429-1)', () => {
     assert.equal(kalemTerminRiski({ ...k, sevkEdilen: 10 }), null);
     assert.equal(kalemTerminRiski({ ...k, uretilir: false }), null);
     assert.equal(kalemTerminRiski({ ...k, planBitis: null }), null);
+    assert.equal(kalemTerminRiski({ ...k, termin: null }), null, 'terminsiz kalem gecikmez (4763)');
     assert.equal(siparisTerminRiski('onayli', [{ terminRiski: 2 }, { terminRiski: null }, { terminRiski: 5 }]), 5);
     assert.equal(siparisTerminRiski('onayli', [{ terminRiski: null }]), null);
     assert.equal(siparisTerminRiski('kapandi', [{ terminRiski: 5 }]), null);

@@ -29,7 +29,7 @@ describe('Kokpit yön paneli (3304 a)', () => {
     const etki = await screen.findByRole('region', { name: 'Ayarın etkisi' });
     expect(yazilan).toEqual([{ tur: 'ayar', ayar: { w: { yon: 'geri' }, param: {}, ac: [], kapat: [] }, ayrinti: 'Planlama yönü: İleri: hemen başla → Geri: teslimden geriye' }]);
     expect(t.yaz).toHaveBeenCalledTimes(1);
-    // Etki ekrandayken sayfaya haber verilir (taslak çubuğundaki birincil kapanır), Vazgeç'ten sonra kalkar.
+    // Etki ekrandayken sayfaya haber verilir (canlıya alma kapısı kapanır), Vazgeç'ten sonra kalkar.
     // Bildirim etkinin çizilmesinden bir efekt sonra gelir: bölge görününce henüz gitmemiş olabilir, beklenir.
     await waitFor(() => { expect(bekliyor).toHaveBeenLastCalledWith(true); });
     fireEvent.click(within(etki).getByRole('button', { name: 'Vazgeç' }));

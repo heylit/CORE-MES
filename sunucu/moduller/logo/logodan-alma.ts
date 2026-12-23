@@ -3,13 +3,14 @@ import { cakisma, gecersiz } from '#cekirdek/hata.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { type LogodanSiparisAlCevabi, type LogodanSiparisAlmaCevabi, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { siparisEkleGovdesi, type SiparisEkleVerisi } from '#paylasilan/sozlesme/siparisler.ts';
-import { malzemeNoKoddan, malzemeOzetleri } from '../malzemeler/disari.ts';
+import { logodanSiparisGovdesi, type LogodanSiparisVerisi } from '#paylasilan/sozlesme/siparisler.ts';
+import { logoTaslakKartDurumlari, malzemeNoKoddan, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { logoCarisiOlanFirmalar } from '../musteri-tedarikci/disari.ts';
 import { projeKoduIleBul, satisProjesiAc } from '../projeler/disari.ts';
-import { LOGODAN_ALINMIS, logoBaglamaSirasi, logodanSiparisAc, logoSiraBelgeleri, musteriNoluSiparisler } from '../siparisler/disari.ts';
+import { LOGODAN_ALINMIS, logoBaglamaSirasi, logodanSiparisAc, logoSiraBelgeleri, musteriNoluSiparisler, siparisRetleri } from '../siparisler/disari.ts';
 import { type LogodanAlmaOkuyucusu, logodanAlmaOkuyucusu } from './isler.ts';
-import { type AlmaBaglami, type AlmaKarti, type AlmaSonucu, ayniLogoKaydi, BILINMEYEN_ZAMAN, devirAdayi, type DevirKalemi, type LogoDonemi, logodanAlmaDegerlendir } from './logodan-alma-kurallari.ts';
+import { type AlmaBaglami, type AlmaKarti, type AlmaSonucu, ayniLogoKaydi, BILINMEYEN_ZAMAN, devirAdayi, type DevirKalemi, type LogoDonemi, eksikliAlmaDegerlendir, logodanAlmaDegerlendir } from './logodan-alma-kurallari.ts';
+import { kalanMiktar } from './logodan-talep-alma-kurallari.ts';
 import { donemBaslangici } from './otomatik-alma/sorgular.ts';
 import type { SatisSiparisiIcerigi } from './satis-siparisi-sozlesmesi.ts';
 import type { TxAcan } from './servis.ts';
@@ -19,7 +20,7 @@ import * as s from './sorgular.ts';
 // okuması), CORE siparişi açılır ve Logo kaydına elle bağ gibi bağlanır (giden kutusunda "zaten-vardi", Siparişler'in sırasında "gönderildi,
 // Logo'dan alındı"); CORE onu Logo'ya hiç göndermez. Yetki ucundadır (sipariş açma ve fiyat görme; onaylama yetkisi açılış durumunu seçer).
 
-const GIDEN_TURU = 'siparisler-siparisi';
+export const GIDEN_TURU = 'siparisler-siparisi';
 type Okunan = { tur: 'tamam'; icerik: SatisSiparisiIcerigi } | { tur: 'yok' } | { tur: 'kapali' | 'ortam-degiskeni-yok' | 'hata'; ileti: string };
 
 async function oku(okuyucu: LogodanAlmaOkuyucusu, vt: TxAcan, no: string): Promise<Okunan> {
@@ -39,10 +40,11 @@ export async function kartlar(db: Db, logoKodlari: readonly string[]): Promise<M
     if (no !== null) nolar.set(kod, no);
   }
   const ozet = await malzemeOzetleri(db, [...nolar.values()]);
+  const taslaklar = await logoTaslakKartDurumlari(db, [...nolar.values()]);
   const sonuc = new Map<string, AlmaKarti>();
   for (const [kod, no] of nolar) {
     const k = ozet.get(no);
-    if (k !== undefined) sonuc.set(kod, { no, kod: k.kod, ad: k.ad, birim: k.birim, aktif: k.onayDurumu === 'aktif' });
+    if (k !== undefined) sonuc.set(kod, { no, kod: k.kod, ad: k.ad, birim: k.birim, aktif: k.onayDurumu === 'aktif', onayBekliyor: taslaklar.get(no) === 'bekliyor' });
   }
   return sonuc;
 }
@@ -129,10 +131,10 @@ export async function baglamlar(db: Db, icerikler: readonly SatisSiparisiIcerigi
 
 // 4612 D4: siparişin projesi gövdeye girer (sipariş kaydı projesiz açılmaz). CORE'da olmayan CORE biçimli Logo kodu bu kodla açılır; proje
 // yoksa sipariş kaydı müşterinin projesini otomatik kodla açar.
-async function projeliGovde(db: Db, kisiId: number, d: AlmaSonucu, adi: string): Promise<SiparisEkleVerisi> {
+async function projeliGovde(db: Db, kisiId: number, d: Pick<AlmaSonucu, 'govde' | 'projeId' | 'projeKodu'>, adi: string): Promise<LogodanSiparisVerisi> {
   const govde = d.govde!;
   const projeId = d.projeId ?? (d.projeKodu === null ? null : await satisProjesiAc(db, { firmaId: govde.firmaId, ad: adi, kisiId, kod: d.projeKodu }));
-  return siparisEkleGovdesi.parse({ ...govde, ...(projeId === null ? {} : { projeId }) });
+  return logodanSiparisGovdesi.parse({ ...govde, ...(projeId === null ? {} : { projeId }) });
 }
 
 // Önizleme (yalnız okur): Logo'da arar, bulunan her siparişin içeriğini okur ve eşleşmeyi, eksikleri gösterir. Transaction dışında koşar.
@@ -155,19 +157,31 @@ export async function logodanSiparisOnizle(
   return { durum: 'tamam', ileti: null, onayliAcilir, kayitlar: icerikler.map((x, i) => logodanAlmaDegerlendir(x, b[i]!, onayliAcilir).kayit) };
 }
 
-// 4422 D2 (Logo senkronu): okunmuş içerikten CORE siparişi açar; elle almayla aynı kural ve aynı bağ (giden kutusunda Logo kaydı),
-// hep taslak (4422 Madde 1 b). Alınamazsa nedenle düşer; çağıran (senkron işi) transaction'ı geri alır.
-export async function logodanSiparisAcOkunmus(
-  db: Db, kullanici: Kullanici, icerik: SatisSiparisiIcerigi, simdi: Date, yer: LogoDonemi,
-): Promise<{ siparisId: number; siparisNo: string }> {
+// 4763: eksikli almanın bağlamı; siparişin kendi kuralları kaydı açmadan önce firma ve satır satır sorulur (bir satır bütün siparişi düşürmesin).
+export async function eksikliBaglam(db: Db, icerik: SatisSiparisiIcerigi, yer: LogoDonemi): Promise<AlmaBaglami> {
   const [b] = await baglamlar(db, [icerik], yer);
-  const d: AlmaSonucu = logodanAlmaDegerlendir(icerik, b!, false);
-  if (d.kayit.durum === 'core') throw cakisma(`${LOGODAN_ALINMIS} CORE'daki sipariş: ${d.kayit.core?.no ?? '-'}.`);
-  if (d.govde === null) throw cakisma(d.kayit.eksikler.join(' ') || 'Kayıt alınamaz.');
+  const kalemler = icerik.satirlar.flatMap((r) => {
+    const kart = r.kod === null ? undefined : b!.kartlar.get(r.kod);
+    return kart === undefined ? [] : [{ ref: r.logoKayitNo, malzemeNo: kart.no, miktar: kalanMiktar(r.miktar, r.sevkEdilen) }];
+  });
+  const retler = await siparisRetleri(db, b!.firma?.id ?? null, kalemler);
+  return { ...b!, retler: { firma: retler.firma, satirlar: new Map(kalemler.flatMap((k, i) => { const r = retler.kalemler[i]; return r == null ? [] : [[k.ref, r]]; })) } };
+}
+
+// 4422 D2 (Logo senkronu): okunmuş içerikten CORE siparişi açar; bağı elle almayla aynıdır (giden kutusunda Logo kaydı), hep taslak (4422
+// Madde 1 b). 4763: yalnız tam satırlarla, belgeye ayrılmış numarayla açılır. Alınamazsa nedenle düşer; çağıran transaction'ı geri alır.
+export async function logodanSiparisAcOkunmus(
+  db: Db, kullanici: Kullanici, icerik: SatisSiparisiIcerigi, simdi: Date, yer: LogoDonemi, ayrilanNo: string | null = null, ekNot: string | null = null,
+): Promise<{ siparisId: number; siparisNo: string }> {
+  const b = await eksikliBaglam(db, icerik, yer);
+  if (b.core !== null) throw cakisma(`${LOGODAN_ALINMIS} CORE'daki sipariş: ${b.core.no}.`);
+  const d = eksikliAlmaDegerlendir(icerik, b);
+  if (d.govde === null) throw cakisma(d.nedenler.join(' ') || 'Kayıt alınamaz.');
   const kayitNo = String(icerik.logoKayitNo);
   const acilan = await logodanSiparisAc(db, kullanici, {
-    siparis: await projeliGovde(db, kullanici.id, d, icerik.musteriSiparisNo ?? icerik.siparisNo), logoKayitNo: kayitNo, logoYeri: yer,
-    satirKayitNolari: d.satirKayitNolari, onayla: false,
+    siparis: await projeliGovde(db, kullanici.id, ekNot === null ? d : { ...d, govde: { ...d.govde, aciklama: `${d.govde.aciklama} ${ekNot}` } }, icerik.musteriSiparisNo ?? icerik.siparisNo),
+    logoKayitNo: kayitNo, logoYeri: yer,
+    satirKayitNolari: d.satirKayitNolari, onayla: false, ayrilanNo: ayrilanNo ?? undefined,
   });
   await s.elleBagYaz(db, GIDEN_TURU, acilan.siraId, kayitNo, kullanici.id, simdi, yer);
   return { siparisId: acilan.siparis.id, siparisNo: acilan.siparis.no };

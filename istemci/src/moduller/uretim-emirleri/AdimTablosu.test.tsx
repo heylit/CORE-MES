@@ -28,7 +28,7 @@ const ADIMLI = { id: 5, emirNo: 'ORN-0005', surum: 4, isEmirleri: [
   isEmri(20, { planlanan: makine(9, 'ORN Tezgah 9') }),
 ] };
 const SMARTES = { emirler: [{
-  emirId: 5, toplam: { durum: 'durdu', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 20, neden: 'ORN neden' },
+  emirId: 5, devreye: null, toplam: { durum: 'durdu', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 20, neden: 'ORN neden' },
   adimlar: [{ isEmriId: 52, opNo: 20, ad: 'Freze', durum: 'durdu', gonderilmez: null, smartesNo: null, neden: 'ORN neden', yazilamayan: null }],
 }] } satisfies SmartesEmirDurumlariCevabi;
 const yollar = {

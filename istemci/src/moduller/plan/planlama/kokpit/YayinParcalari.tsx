@@ -1,0 +1,85 @@
+import { useEffect, useRef, useState } from 'react';
+import type { TaslakCatismasi } from '#paylasilan/sozlesme/planlama.ts';
+import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
+import { gunSaat } from '../motor/atolye/canli-onizleme.ts';
+import { baskasiVarMi, kaynakYazisi, SECENEKLER, type YayinSatiri, type YayinYeri } from './yayin.ts';
+
+export const NOT_EN_COK = 500;
+const ILK_SATIR = 8;
+export const yerYazisi = (y: YayinYeri): string => (y.ad === null ? gunSaat(y.baslangic) : `${y.ad} ${gunSaat(y.baslangic)}`);
+
+// Değişen işler: eski yer ve yeni yer. Satıra basınca Kokpit o işi gösterir.
+export function Degisenler({ l, gosterilen, goster, bos }: { l: readonly YayinSatiri[]; gosterilen: string | null; goster: (x: YayinSatiri) => void; bos: string }) {
+  const [tumu, setTumu] = useState(false);
+  if (l.length === 0) return <p className="ypn-sessiz">{bos}</p>;
+  return (
+    <>
+      <ul className="ypn-liste">
+        {(tumu ? l : l.slice(0, ILK_SATIR)).map((x) => (
+          <li key={x.anahtar} data-tur={x.tur}>
+            <button type="button" title="Planda göster" aria-current={gosterilen === x.anahtar || undefined} onClick={() => { goster(x); }}>
+              <b className="mono">{x.emirNo}</b> <span>{`OP ${String(x.opNo)}`}</span>
+              <small>
+                {x.tur === 'yeni' ? <>{'Yeni yerleşti: '}<b>{x.yeni === null ? '—' : yerYazisi(x.yeni)}</b></>
+                  : x.tur === 'cikti' ? <>{'Plandan çıktı: '}{x.eski === null ? '—' : yerYazisi(x.eski)}</>
+                    : <><s>{x.eski === null ? '—' : yerYazisi(x.eski)}</s><Simge ad="chev-right" boyut="k" /><span className="tc-gizli-etiket">yeni yeri</span><b>{x.yeni === null ? '—' : yerYazisi(x.yeni)}</b></>}
+              </small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!tumu && l.length > ILK_SATIR && <button type="button" className="ypn-bag" onClick={() => { setTumu(true); }}>{`${String(l.length - ILK_SATIR)} tane daha`}</button>}
+    </>
+  );
+}
+
+export function MetinAlani({ etiket, deger, yaz, zorunlu, odakla = false }: { etiket: string; deger: string; yaz: (v: string) => void; zorunlu: boolean; odakla?: boolean }) {
+  const alan = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (odakla) alan.current?.focus(); }, [odakla]);
+  return (
+    <label className="tc-alan">
+      <span className="tc-alan-etiket">{etiket}</span>
+      <textarea ref={alan} className="tc-alan-kutu" rows={2} maxLength={NOT_EN_COK} value={deger} required={zorunlu} aria-invalid={(zorunlu && deger.trim() === '') || undefined} onChange={(e) => { yaz(e.target.value); }} />
+    </label>
+  );
+}
+
+const KAYNAK_SIMGESI = { ben: 'user', diger: 'users', ayar: 'gear', eksen: 'cpu' } as const;
+type Secim = Record<string, 'benim' | 'onun'>;
+
+// Araya giren değişiklik aynı emre, tezgâha ya da plan ayarına dokunduysa her biri için hangisinin kalacağı seçilir (3733): satır kimin, ne
+// zaman, neyi değiştirdiğini yazar. Seçim taslağa yazılır ve plan yeniden dizilir; kişi göndereceği planı görür.
+export function SecimListesi({ l, bekle, yaz }: { l: readonly TaslakCatismasi[]; bekle: boolean; yaz: (s: Secim) => void }) {
+  const [secim, setSecim] = useState<Secim>({});
+  if (l.length === 0) return null;
+  const tamam = l.every((c) => secim[c.anahtar] !== undefined);
+  return (
+    <section className="ypn-tam ypn-secim" aria-label="Seçim gereken değişiklikler">
+      <h3>{baskasiVarMi(l) ? 'Başkası da değiştirdi' : 'Siz başladıktan sonra plan değişti'} <span>{l.length}</span></h3>
+      <p className="ypn-sessiz">Her biri için hangisinin kalacağını seçin. Henüz hiçbir şey gönderilmedi.</p>
+      <ul className="tc-pyq-catisma">
+        {l.map((c) => (
+          <li key={c.anahtar}>
+            <fieldset>
+              <legend>{c.ad}</legend>
+              {c.kaynaklar !== undefined && c.kaynaklar.length > 0 && (
+                <ul className="tc-pyq-catisma-kaynak">
+                  {c.kaynaklar.map((k) => (
+                    <li key={`${k.sinif}-${k.kim}-${k.zaman ?? ''}-${k.ne}`}><Simge ad={KAYNAK_SIMGESI[k.sinif]} boyut="k" /><span>{kaynakYazisi(k)}</span></li>
+                  ))}
+                </ul>
+              )}
+              <small>{`Taslağınızdaki: ${c.komutlar.join(', ')}`}</small>
+              <span className="tc-pyq-seg">
+                {SECENEKLER.map((x) => (
+                  <button key={x.deger} type="button" title={x.ipucu} aria-pressed={secim[c.anahtar] === x.deger} onClick={() => { setSecim({ ...secim, [c.anahtar]: x.deger }); }}>{x.ad}</button>
+                ))}
+              </span>
+            </fieldset>
+          </li>
+        ))}
+      </ul>
+      <span className="ypn-dugmeler"><Dugme tur="birincil" simge="check" yukleniyor={bekle} disabled={!tamam || bekle} onClick={() => { yaz(Object.fromEntries(l.map((c) => [c.anahtar, secim[c.anahtar]!]))); }}>Seçimi uygula</Dugme></span>
+    </section>
+  );
+}

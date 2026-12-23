@@ -1,20 +1,25 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// 4553 (kullanıcı 17.12 05:16Z): "Logo'da eksik" satış siparişinde müşteri CORE'da yoksa "Firmayı CORE'a al" / "Eşleştir" düğmeleri
-// görünür; düğmeler yalnız musteri-tedarikci.yaz yetkisiyle. 4605: düğmeler İşlem sütunundaki "Firma"nın açtığı yan penceresindedir.
-// Logo cevapları sahte (ORN-).
-const SATIR = {
-  durum: 'salt', sonDeneme: '2026-12-16T09:00:00Z', icerikVar: true, logoKayitNo: 701, logoNo: 'ORN-SS-0701', tarih: '2026-12-12',
-  cariKodu: 'ORN-M-07', firmaAdi: 'ORN Musteri C', coreFirma: null, gecmis: false, net: '3500.00', paraBirimi: 'TRY',
+// 4553, 4763: firması CORE'da olmayan Logo siparişi satış siparişleri listesinde ayrılmış numarasıyla durur; "Eksik" düğmesinin açtığı yan
+// pencerede firma adı herkese, "CORE'a al" / "eşleştir" düğmeleri yalnız musteri-tedarikci.yaz yetkisine görünür. Logo cevapları sahte (ORN-).
+const EKSIK = { malzeme: 0, satir: 0, eklenecek: 0, fiyat: 0, firma: true, termin: false, diger: false, logodaDegisti: false };
+const BELGE = {
+  logoKayitNo: 701, no: 'SS-2026-0070', logoNo: 'ORN-SS-0701', tarih: '2026-12-12', termin: '2026-12-30', hal: 'eksik', eksik: EKSIK,
   nedenler: ['Firma CORE\'da yok (Logo cari ORN-M-07). CORE\'a alın ya da CORE\'daki firmayla eşleştirin.'],
-  satirlar: [{ kod: 'ORN-LG-2202', ad: 'ORN yatak kapagi', miktar: '10', birim: 'adet', birimFiyat: null, tutar: '1500.00', eksik: null, aciklama: null }],
+  cariKodu: 'ORN-M-07', cariAdi: 'ORN Musteri C', coreFirma: null, musteriSiparisNo: null, net: '3500.00', paraBirimi: 'TRY',
+  kalemler: [{ kod: 'ORN-LG-2202', ad: 'ORN yatak kapagi', miktar: '10.000', birim: 'adet', birimFiyat: null, tutar: '1500.00', eksik: null }],
 };
+const EKSIK_DUGMESI = 'SS-2026-0070 eksiği: firma';
 
 async function sahte(p: Page) {
-  const serit = { durum: 'calisiyor', sonTur: '2026-12-16T09:00:00.000+03:00', acanKisi: 'ORN Kişi', durduNedeni: null, bugunAlinan: 0, alinamayanSayisi: 1, alinamayanlar: [SATIR], sonAlinanlar: [] };
+  const serit = { durum: 'calisiyor', sonTur: '2026-12-16T09:00:00.000+03:00', acanKisi: 'ORN Kişi', durduNedeni: null, bugunAlinan: 0, alinamayanSayisi: 1, alinamayanlar: [], sonAlinanlar: [] };
   await p.route('**/api/logo/ayna?tur=satis-siparisi', (r) => r.fulfill({ json: serit }));
-  await p.route('**/api/logo/ayna/liste?tur=satis-siparisi*', (r) => r.fulfill({ json: { satirlar: [SATIR], toplam: 1, sayfa: 1, sayfaBoyu: 25 } }));
+  await p.route('**/api/siparisler/birlesik?*', (r) => r.fulfill({ json: {
+    satirlar: [{ ...BELGE, kaynak: 'logo' }], toplam: 1, sayfa: 1, sayfaBoyu: 25, senkronOncesi: 0,
+    kumeler: [{ deger: 'eksik', sayi: 1 }, { deger: 'oneri', sayi: 0 }, { deger: 'cift-sayim', sayi: 0 }],
+  } }));
+  await p.route('**/api/logo/ayna/satis-siparisi/701/belge', (r) => r.fulfill({ json: { siparisId: null, belge: BELGE } }));
 }
 
 async function resim(p: Page, ad: string) {
@@ -28,14 +33,12 @@ async function resim(p: Page, ad: string) {
 
 test.describe('yetkisiz (musteri-tedarikci.yaz yok)', () => {
   test.use({ hesap: 'ornek.depo' });
-  test('Logo\'da eksik siparişte firma adı ve "CORE\'da yok" görünür, firma al/eşleştir düğmesi yoktur (4553)', async ({ page, ac }) => {
+  test('eksik Logo siparişinde firma adı ve eksiği görünür, firma al/eşleştir düğmesi yoktur (4553, 4763)', async ({ page, ac }) => {
     await sahte(page);
     await ac('/siparisler');
-    await page.getByRole('tab', { name: /Logo'da eksik/ }).click();
-    await expect(page.getByText('ORN Musteri C').first()).toBeVisible({ timeout: 25_000 });
-    await expect(page.getByText('CORE\'da yok').first()).toBeVisible();
-    await page.getByRole('button', { name: /^Müşteri ORN-M-07: CORE'a al ya da eşleştir$/ }).first().click();
-    await expect(page.getByRole('dialog', { name: /^Logo · ORN-SS-0701/ })).toBeVisible();
+    await page.getByRole('button', { name: EKSIK_DUGMESI }).click({ timeout: 25_000 });
+    const pencere = page.getByRole('dialog', { name: 'SS-2026-0070 eksiği' });
+    await expect(pencere.getByText(/^Müşteri ORN Musteri C \(Logo ORN-M-07\) CORE'da yok/)).toBeVisible({ timeout: 25_000 });
     await expect(page.getByRole('button', { name: 'Cari ORN-M-07 CORE\'a al' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Cari ORN-M-07 eşleştir' })).toHaveCount(0);
     await resim(page, 'yetkisiz-siparis-firma');
@@ -44,11 +47,10 @@ test.describe('yetkisiz (musteri-tedarikci.yaz yok)', () => {
 
 test.describe('yetkili', () => {
   test.use({ hesap: 'ornek.yonetici' });
-  test('Logo\'da eksik siparişte CORE\'da olmayan müşterinin yanında "Firmayı CORE\'a al" ve "Eşleştir" vardır (4553)', async ({ page, ac }) => {
+  test('eksik Logo siparişinde CORE\'da olmayan müşteri "CORE\'a al" ve "eşleştir" ile tamamlanır (4553, 4763)', async ({ page, ac }) => {
     await sahte(page);
     await ac('/siparisler');
-    await page.getByRole('tab', { name: /Logo'da eksik/ }).click();
-    await page.getByRole('button', { name: /^Müşteri ORN-M-07: CORE'a al ya da eşleştir$/ }).first().click({ timeout: 25_000 });
+    await page.getByRole('button', { name: EKSIK_DUGMESI }).click({ timeout: 25_000 });
     await expect(page.getByRole('button', { name: 'Cari ORN-M-07 CORE\'a al' })).toBeVisible({ timeout: 25_000 });
     await expect(page.getByRole('button', { name: 'Cari ORN-M-07 eşleştir' })).toBeVisible();
   });

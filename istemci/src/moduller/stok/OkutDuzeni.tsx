@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { KonumlarCevabi, SonIslem, SonIslemlerimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { AcilirBolum, DurumKutusu, Dugme, Girdi, Rozet, Simge, useOkutmaGecmisi, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, AramaKutusu, DurumKutusu, Dugme, Girdi, Rozet, Simge, useOkutmaGecmisi, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { okutmaSesiAcik } from '../../ortak/arayuz/okutma-geribildirimi.ts';
 import { api } from '../../ortak/veri/api.ts';
@@ -128,15 +128,36 @@ export function SonYaptiklarim({ sorgu, katli = false }: { sorgu: ReturnType<typ
   );
 }
 
+// Günün bütün kayıtları gelir (4843); gün sonunda uzayan liste süzgeç, arama ve "daha" ile okunur, hiçbir kayıt sessizce kesilmez.
+type SonSuzgeci = 'hepsi' | 'yolda' | 'red';
+const SON_ILK = 8;
 function SonListe({ sorgu }: { sorgu: ReturnType<typeof useSonIslemlerim> }) {
+  const [suzgec, setSuzgec] = useState<SonSuzgeci>('hepsi');
+  const [ara, setAra] = useState('');
+  const [kac, setKac] = useState(SON_ILK);
+  const hepsi = sorgu.data?.islemler ?? [];
+  const uyar = (k: SonIslem) => [k.malzemeAd, k.partiEtiketi, k.no, k.aliciAd, k.nereye.ad, k.nereye.kod].filter(Boolean).join(' ').toLocaleLowerCase('tr').includes(ara.trim().toLocaleLowerCase('tr'));
+  const liste = hepsi.filter((k) => (suzgec === 'hepsi' || k.durum === suzgec) && uyar(k));
+  const cip = (anahtar: SonSuzgeci, ad: string) => (
+    <button type="button" className="tc-stok-cip" aria-pressed={suzgec === anahtar} onClick={() => { setSuzgec(anahtar); setKac(SON_ILK); }}>
+      {ad} <b>{anahtar === 'hepsi' ? hepsi.length : hepsi.filter((k) => k.durum === anahtar).length}</b>
+    </button>
+  );
   return (
     <>
+      {hepsi.length > 1 && (
+        <>
+          <div className="tc-stok-cipler" role="group" aria-label="Geçmiş süzgeci">{cip('hepsi', 'Bugün')}{cip('yolda', 'Alınmadı')}{cip('red', 'Reddedildi')}</div>
+          {hepsi.length > SON_ILK && <AramaKutusu className="tc-mi-ara" etiket="Yaptıklarımda ara" yerTutucu="Malzeme, lot ya da yer" deger={ara} degistir={(a) => { setAra(a); setKac(SON_ILK); }} />}
+        </>
+      )}
       {sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
         : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(sorgu.error)} yenile={() => { void sorgu.refetch(); }} />
         : sorgu.data.islemler.length === 0 ? <p className="tc-stok-not">Bugün bu panelden yaptığın teslim ya da taşıma yok.</p>
+        : liste.length === 0 ? <p className="tc-stok-not">Bu süzgeçte kayıt yok.</p>
         : (
           <ul className="tc-stok-son-liste">
-            {sorgu.data.islemler.slice(0, 10).map((k) => {
+            {liste.slice(0, kac).map((k) => {
               const d = DURUM[k.durum];
               const nereye = k.aliciAd ? `${k.aliciAd} · ${k.nereye.ad ?? k.nereye.kod}` : k.nereye.ad ?? k.nereye.kod;
               return (
@@ -158,6 +179,7 @@ function SonListe({ sorgu }: { sorgu: ReturnType<typeof useSonIslemlerim> }) {
             })}
           </ul>
         )}
+      {liste.length > kac && <Dugme tur="ikincil" simge="down" onClick={() => setKac(kac + 20)}>{liste.length - kac} kayıt daha</Dugme>}
     </>
   );
 }

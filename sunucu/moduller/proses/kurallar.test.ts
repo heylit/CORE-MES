@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
+  kesmeKapsamReddi,
   onRotaKritiklikReddi, onRotaMaddeReddi, kuralParametreReddi, kuralTipReddi, kuralEslesmesi,
   akisSayilari, ayniRevizyon, sureOnerileriEsle, sureOrtancasi, SURE_AZ_OLCUM, type SureAdayAdimi, type SureAdayi, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
   ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaNcGerekir, onRotaOzeti, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi,
@@ -423,5 +424,19 @@ describe('proses: süre önerisi eşlemesi (4407, PRS-K3)', () => {
     const s = sureOnerileriEsle([TORNA], [aday(1, 0.9, [x(10, TORNA, 0.004)])]);
     assert.deepEqual([s[0]!.birim, s[0]!.neden], [null, 'olcum-yok']);
     assert.deepEqual(sureOnerileriEsle([TORNA, FREZE], []).map((r) => r.neden), ['operasyon-yok', 'operasyon-yok']);
+  });
+});
+
+describe('proses: kesme değeri kapsamı (4409, PRS-K5-1)', () => {
+  const red = (takimSinifi: 'matkap' | 'kesici-uc', capAlt: number | null, capUst: number | null) => kesmeKapsamReddi({ takimSinifi, capAlt, capUst })?.alan ?? null;
+  test('PRS-K5-1: çaplı sınıfta iki uç gerekir ve uçlar eşit olabilir; kesici uçta aralık yazılmaz', () => {
+    assert.equal(red('matkap', 5, 10), null);
+    assert.equal(red('matkap', 8, 8), null);
+    assert.equal(red('matkap', 10, 5), 'capUst');
+    assert.equal(red('matkap', null, 5), 'capAlt');
+    assert.equal(red('matkap', 5, null), 'capUst');
+    assert.equal(red('kesici-uc', null, null), null);
+    assert.equal(red('kesici-uc', 5, null), 'capAlt');
+    assert.equal(red('kesici-uc', null, 5), 'capUst');
   });
 });

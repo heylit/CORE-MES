@@ -218,6 +218,7 @@ describe('Kokpit', () => {
   // Görünüm sunucunun kayıt biçimindedir: eksik alanı (burada duruşlar) olabilir; sayfa onu ortak çalışma gibi okur.
   const gorunum = () => { const { down: _, ...c } = { ...ornekCalisma(), bekleyen: [] }; return c; };
   const taslakCevabi = (l: unknown[]) => ({ taslak: l.length === 0 ? null : { surum: 10 + l.length, tabanSurum: 4, satirlar: l }, calisma: gorunum(), surum: 4 });
+  const geriSayisi = () => within(screen.getByRole('group', { name: 'Geri ve İleri' })).getByRole('button', { name: /Geri/ }).querySelector('.tc-pyq-rozet')?.textContent;
   function taslakSunucusu(l: unknown[]) {
     let simdi = [...l];
     vi.spyOn(api, 'get').mockImplementation((yol: string) => Promise.resolve((yol === '/plan/taslagim' ? taslakCevabi(simdi) : null) as never));
@@ -239,7 +240,6 @@ describe('Kokpit', () => {
     const g = { ...ortak, dataVer: ortak.dataVer + 2, bekleyen: [b('ORN-b', ['2'])] };
     vi.spyOn(api, 'get').mockImplementation((yol: string) => Promise.resolve((yol === '/plan/taslagim' ? { taslak: { surum: 12, tabanSurum: 4, satirlar: [satir({ tur: 'yeniden-planla', isler: ['1'] }, 'Yeniden planlama istendi'), satir({ tur: 'diz', isler: ['1'] }, 'Plan yeniden dizildi')] }, calisma: g, surum: 4 } : null) as never));
     ac({ calisma: ortak });
-    await screen.findByRole('region', { name: 'Değişiklikleriniz' });
     await waitFor(() => { expect((document.querySelector('[data-degisiklik-ozeti] b') as HTMLElement).textContent).toBe('1 değişiklik'); });
     fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri aç' }));
     const liste = screen.getByRole('region', { name: 'Planı etkileyen değişiklikler' });
@@ -250,17 +250,16 @@ describe('Kokpit', () => {
     expect(liste.textContent).toContain('1 veri değişikliği taslağınızda uygulandı, listede durmaz');
   });
 
-  it('taslak varken Geri taslağın değişiklik sayısını gösterir, son değişikliği dizmesiyle birlikte geri alır; Canlıya al yalnız taslak çubuğundadır', async () => {
+  it('taslak varken Geri taslağın değişiklik sayısını gösterir, son değişikliği dizmesiyle birlikte geri alır; Canlıya al tek kapıdadır', async () => {
     const { post } = taslakSunucusu([satir(AYAR, 'Plan ayarı'), satir(TASI, '3.10 → T2'), satir({ tur: 'diz', isler: ['*'] }, 'Plan yeniden dizildi')]);
     ac({ yetki: yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz', 'plan.canliya-al']) });
-    const cubuk = await screen.findByRole('region', { name: 'Değişiklikleriniz' });
-    expect(within(cubuk).getByText('2 değişiklik · canlıya alınmadı')).toBeTruthy();
+    await waitFor(() => { expect(geriSayisi()).toBe('2'); });
     const geri = within(screen.getByRole('group', { name: 'Geri ve İleri' })).getByRole('button', { name: /Geri/ });
     expect(geri.querySelector('.tc-pyq-rozet')?.textContent).toBe('2');
-    // Taslak varken canlıya alma taslak çubuğundaki tek düğmededir; üst şeritte ikincisi yoktur.
-    expect(screen.getAllByRole('button', { name: /Canlıya al/ }).map((b) => cubuk.contains(b))).toEqual([true]);
+    // Kişinin değişikliği varken kapı birincildir ve ekranda tektir.
+    expect(screen.getAllByRole('button', { name: /Canlıya al/ }).map((b) => b.className.includes('tc-dugme-birincil'))).toEqual([true]);
     fireEvent.click(geri);
-    await waitFor(() => { expect(within(cubuk).getByText('1 değişiklik · canlıya alınmadı')).toBeTruthy(); });
+    await waitFor(() => { expect(geriSayisi()).toBe('1'); });
     // Geri alınca kalan taslak yeniden dizilir: önce iki geri-al, sonra taslağın görünümünde değerlendirme. Yalnız ilk geri-al'dan sonraki
     // geri-al ve değerlendirme sayılır: rastgele sırada önceki testten kalan gecikmeli yazma (komut ve onun dizmesi) araya girebilir.
     const akis = (): unknown[][] => {
@@ -294,82 +293,22 @@ describe('Kokpit', () => {
     await waitFor(() => { expect(within(screen.getByRole('group', { name: 'Geri ve İleri' })).queryByRole('button', { name: /İleri/ })).toBeNull(); });
   });
 
-  // Risk 3282 1d-3 N1: tek düğme ortak plana yazar; onay sayfası bunu kalıcı söyler, canlı değişince ya da sayfa kapanınca söylemez.
-  it('taslak çubuğundan yazılınca onay sayfasında taslağın yazıldığı satırı durur; canlı değişince ve üst düğmeyle açılınca yoktur', async () => {
-    taslakSunucusu([satir(TASI, '3.10 → T2')]);
-    const sen = (canliSurum: number) => ({ canli: null, canliSurum, senaryolar: [] });
-    const sayfa = (canliSurum: number) => (
-      <MemoryRouter initialEntries={['/?duzen=klasik']}><BildirimSaglayici>
-        <Kokpit
-          depo={{ ...DEPO, senaryolar: sen(canliSurum) } as unknown as PlanlamaDeposu} calisma={ornekCalisma()} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()}
-          yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz', 'plan.canliya-al'])} olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={vi.fn()}
-        />
-      </BildirimSaglayici></MemoryRouter>
-    );
-    const { rerender } = render(sayfa(3));
-    const SATIR = 'Değişiklikleriniz ortak plana yazıldı; canlı plan değişmedi.';
-    const satirVar = () => screen.queryAllByRole('status').some((e) => e.textContent === SATIR);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Değişiklikleriniz' })).getByRole('button', { name: 'Canlıya al' }));
-    expect(await screen.findByText(/O zamana kadar atölye eski planı görür/, {}, { timeout: 5000 })).toBeTruthy();
-    expect(satirVar()).toBe(true);
-    rerender(sayfa(4));
-    await waitFor(() => { expect(satirVar()).toBe(false); });
-    fireEvent.click(screen.getByRole('button', { name: 'Kokpit\'e dön' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Canlıya al/ }));
-    expect(await screen.findByText(/O zamana kadar atölye eski planı görür/, {}, { timeout: 5000 })).toBeTruthy();
-    expect(satirVar()).toBe(false);
-  });
-
-  // Onayda bekleyen eski bir plan varken (3333, 3335 a): sayfa nereden açılırsa açılsın kişinin kendi planıyla ("Planım") açılır; eski plan
-  // ayrı sekmededir, kendi planı sanılıp canlıya alınmaz.
-  it.each([[true], [false]])('onayda plan varken taslaktan gelindi mi %s: sayfa "Planım" ile açılır, onaydaki plan "Onay bekleyenler (1)" sekmesindedir', async (taslaktan) => {
-    taslakSunucusu(taslaktan ? [satir(TASI, '3.10 → T2')] : []);
-    // Onaydaki planın motor ayarı bu testte okunmaz.
-    const temel = vi.mocked(api.get).getMockImplementation()!;
-    vi.mocked(api.get).mockImplementation(((yol: string) => (yol.startsWith('/plan/motor-ayarlari') ? Promise.reject(new Error('yok')) : temel(yol))) as never);
-    const eski = {
-      id: 7, ad: 'ORN-Eski plan', aciklama: null, durum: 'onayda', acan: 'ORN-Planlamaci', benim: true, acilma: '2026-10-01T05:00:00Z', surum: 2, tabanPlanSurumu: 2, canliDegisti: false,
-      gostergeler: null, degisiklikler: [], etki: null, bekleyenler: [], onay: null, yapabilir: { onayaGonder: false, onaydanCek: true, geriGonder: true, canliyaAl: true },
-    };
-    render(
-      <MemoryRouter initialEntries={['/?duzen=klasik']}><BildirimSaglayici>
-        <Kokpit
-          depo={{ ...DEPO, senaryolar: { canli: null, canliSurum: 3, senaryolar: [eski] } } as unknown as PlanlamaDeposu} calisma={ornekCalisma()} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()}
-          yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz', 'plan.canliya-al'])} olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={vi.fn()}
-        />
-      </BildirimSaglayici></MemoryRouter>,
-    );
-    if (taslaktan) fireEvent.click(within(await screen.findByRole('region', { name: 'Değişiklikleriniz' })).getByRole('button', { name: 'Canlıya al' }));
-    else fireEvent.click(screen.getByRole('button', { name: /^Canlıya al/ }));
-    await screen.findByText(/O zamana kadar atölye eski planı görür/, {}, { timeout: 5000 });
-    expect(screen.getByRole('tab', { name: 'Planım' }).getAttribute('aria-selected')).toBe('true');
-    const karar = (await screen.findByRole('heading', { name: 'Karar' })).closest('.tc-kart') as HTMLElement;
-    expect(within(karar).getByRole('heading', { name: 'Planı canlıya al' })).toBeTruthy();
-    expect(screen.queryByText('ORN-Eski plan')).toBeNull();
-    // Öteki plan kendi sekmesindedir; orada seçili gelir ve kararı kendi düğmeleriyle verilir.
-    fireEvent.click(screen.getByRole('tab', { name: 'Onay bekleyenler (1)' }));
-    expect((await screen.findAllByText('ORN-Eski plan')).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Onayla ve canlıya al' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Planı canlıya al' })).toBeNull();
-  });
-
   // Komut başka sayfada çalışmayı değiştirdiyse ortak plan kendiliğinden yeniden dizilir; taslak varken dizilmez (örnek çalışmanın planı bayattır).
   it.each([[true, 0], [false, 1]])('taslak %s iken ortak çalışmanın kendiliğinden dizilmesi %i kez başlar', async (taslakVar, n) => {
     taslakSunucusu(taslakVar ? [satir(TASI, '3.10 → T2')] : []);
     const kaydet = vi.fn(() => new Promise<number>(() => undefined));
     otomatikUygulaIste({ calismaSurumu: 4, oncekiSurum: 3 });
     ac({ komut: { ...komutKur(0), kaydet } });
-    if (taslakVar) await screen.findByRole('region', { name: 'Değişiklikleriniz' });
+    if (taslakVar) await waitFor(() => { expect(geriSayisi()).toBe('1'); });
     await waitFor(() => { expect(kaydet).toHaveBeenCalledTimes(n); });
     expect(kaydet).toHaveBeenCalledTimes(n);
   });
 
-  it('taslak yokken Geri pasiftir ve taslak çubuğu görünmez', async () => {
+  it('taslak yokken Geri pasiftir', async () => {
     taslakSunucusu([]);
     ac();
     await waitFor(() => { expect(api.get).toHaveBeenCalledWith('/plan/taslagim'); });
     expect(within(screen.getByRole('group', { name: 'Geri ve İleri' })).getByRole('button', { name: /Geri/ }).hasAttribute('disabled')).toBe(true);
-    expect(screen.queryByRole('region', { name: 'Değişiklikleriniz' })).toBeNull();
   });
 
   it('yazamayan kişide tutma kapalıdır: sağ tık menü açmaz, Onaya gönder yoktur', () => {
@@ -399,7 +338,7 @@ describe('Kokpit', () => {
   });
 
   // 3529: taslakta değişiklik yokken araç çubuğundaki Onaya gönder (Canlıya al) ikincildir; gönderilebilir de olsa sayfada birincil düğme yoktur.
-  it('Onaya gönder taslakta değişiklik yokken ikincildir; gönderilemezken nedeni ipucundadır', () => {
+  it('Onaya gönder taslakta değişiklik yokken ikincildir; plan veriden eskiyken de açılır', () => {
     // Örnek çalışmada veri plandan sonra değişmiştir.
     const c = ornekCalisma();
     ac({ calisma: { ...c, dataVer: c.plan?.dataVer ?? c.dataVer } });
@@ -409,17 +348,16 @@ describe('Kokpit', () => {
     ac();
     const d = screen.getByRole('button', { name: 'Onaya gönder' });
     expect(d.className).not.toContain('tc-dugme-birincil');
-    // 3282: engel varken de bölüm açılır (müdür onaydakini onaylar); nedeni ipucundadır.
+    // 3282: engel varken de şerit açılır (müdür onaydakini onaylar); neden şeritte yazar.
     expect(d.hasAttribute('disabled')).toBe(false);
-    expect(d.getAttribute('title')).toMatch(/^Gönderilemez/);
   });
 
-  // 4662 D1b (envanter 7): taslak yokken çalışma canlıyla aynıysa Canlıya al düğmesi yerine sessiz "Canlı plan güncel" yazısı; fark varsa ya da okunamazsa düğme durur.
-  it('çalışma canlıyla aynıyken gönderme düğmesi yerine Canlı plan güncel yazar; fark varsa düğme döner', async () => {
+  // 4662 D1b (envanter 7): taslak yokken çalışma canlıyla aynıysa kapı canlı sürümü yazar; fark varsa ya da okunamazsa göndermeyi yazar.
+  it('çalışma canlıyla aynıyken kapı canlı sürümü yazar ve ikincildir; fark varsa sayısıyla birincil olur', async () => {
     const fark = (ayni: boolean) => {
-      vi.spyOn(api, 'get').mockImplementation(((yol: string) => (yol === '/plan/planlama-calismasi/canli-farki'
-        ? Promise.resolve({ planSurumu: 3, ayni, tasinan: ayni ? 0 : 2, yeni: 0, eksik: 0 })
-        : new Promise(() => undefined))) as never);
+      vi.spyOn(api, 'get').mockImplementation(((yol: string) => (yol === '/plan/planlama-calismasi/canli-farki?taslak=1'
+        ? Promise.resolve({ planSurumu: 3, ayni, yayinda: ayni, guncel: true, tasinan: ayni ? 0 : 2, yeni: 0, eksik: 0, yazilamaz: [], isler: ayni ? [] : [{ anahtar: 'ORN-E-1|10', k: null, tur: 'tasindi' }, { anahtar: 'ORN-E-1|20', k: null, tur: 'tasindi' }] })
+        : yol === '/plan/taslagim' ? Promise.resolve({ taslak: null, calisma: null, surum: 4 }) : new Promise(() => undefined))) as never);
     };
     // Örnek çalışmada veri plandan sonra değişmiştir; burada işlenecek veri değişikliği yok.
     const c = ornekCalisma();
@@ -433,14 +371,14 @@ describe('Kokpit', () => {
     );
     fark(true);
     acSade();
-    expect(await screen.findByText('Canlı plan güncel')).toBeTruthy();
+    expect((await screen.findByRole('button', { name: 'Canlı · sürüm 3' })).className).not.toContain('tc-dugme-birincil');
     expect(screen.queryByRole('button', { name: /^Onaya gönder|^Canlıya al/ })).toBeNull();
     cleanup();
     vi.restoreAllMocks();
     fark(false);
     acSade();
-    expect(await screen.findByRole('button', { name: 'Onaya gönder' })).toBeTruthy();
-    expect(screen.queryByText('Canlı plan güncel')).toBeNull();
+    expect((await screen.findByRole('button', { name: 'Onaya gönder · 2' })).className).toContain('tc-dugme-birincil');
+    expect(screen.queryByRole('button', { name: /^Canlı ·/ })).toBeNull();
   });
 
   it('3B görünümünde WebGL yoksa sahne açılmaz, Matris önerilir; emirler ve bakışlar yine çalışır', async () => {
@@ -466,89 +404,26 @@ describe('Kokpit', () => {
     expect(document.querySelector('.tc-pyq-mat-kap')).not.toBeNull();
   });
 
-  // 3282-4 a, 3335 a: canlıya alma yetkisi olana düğme Canlıya al'dır; onay sayfası Kokpit'in yerine açılır (üst çubuk ve tahta yok), düğmeyle dönülür.
-  it('Canlıya al onay sayfasını Kokpit\'in yerine açar; onay bekleyen sayısı düğmede ve sekmededir; Kokpit\'e dön tahtaya döner', async () => {
+  // 4838: şerit Kokpit'in içinde açılır; tahta ve üst çubuk yerinde kalır. Adresi `?sayfa=onay`dır.
+  it('Canlıya al şeridi Kokpit\'i kapatmadan açar ve kapatır; adresle ve Stüdyo\'dan gelince açık başlar', async () => {
     vi.spyOn(api, 'get').mockImplementation((() => Promise.reject(new Error('yok'))) as never);
-    const senaryo = (id: number, ad: string, durum: string) => ({
-      id, ad, aciklama: null, durum, acan: 'ORN-Planlamaci', benim: false, acilma: '2026-10-20T08:00:00Z', surum: 1, tabanPlanSurumu: 3, canliDegisti: false,
-      gostergeler: null, degisiklikler: [], etki: null, bekleyenler: [], onay: null, yapabilir: { onayaGonder: false, onaydanCek: false, geriGonder: false, canliyaAl: false },
-    });
-    const senaryolar = { canli: null, canliSurum: 3, senaryolar: [senaryo(1, 'Onay Pzt', 'onayda'), senaryo(2, 'Deneme', 'acik')] };
-    render(
-      <MemoryRouter initialEntries={['/?duzen=klasik']}><BildirimSaglayici>
-        <Kokpit
-          depo={{ ...DEPO, senaryolar } as unknown as PlanlamaDeposu} calisma={ornekCalisma()} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()}
-          yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz', 'plan.canliya-al'])} olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={vi.fn()}
-        />
-      </BildirimSaglayici></MemoryRouter>,
-    );
-    expect(screen.queryByRole('button', { name: /^Onaya gönder/ })).toBeNull();
-    const d = screen.getByRole('button', { name: /^Canlıya al/ });
-    expect(d.textContent).toBe('Canlıya al1');
-    fireEvent.click(d);
-    expect(await screen.findByText(/O zamana kadar atölye eski planı görür/, {}, { timeout: 5000 })).toBeTruthy();
-    expect(document.querySelector('.tc-pyq-tahta')).toBeNull();
-    expect(document.querySelector('.tc-pyq-ust')).toBeNull();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Planım', 'Onay bekleyenler (1)', 'Geçmiş']);
-    expect([...document.querySelectorAll('.tc-pyq-onay-adimlar li[aria-current]')].map((e) => e.textContent)).toEqual(['2 Kontrol et', '3 Canlıya al']);
-    // Canlı planla fark okunamadı: yeri değişen ve yeni yerleşen sayı bilinmez, sıfır yazılmaz.
-    expect([...document.querySelectorAll('.tc-pym-pa-ozet dd')].slice(0, 2).map((e) => e.textContent)).toEqual(['—', '—']);
-    // Geçmiş: eski sürümler ve canlıdan sonra yapılanlar; Planım'da bu kutular yoktur.
-    expect(screen.queryByRole('heading', { name: 'Geçmiş planlar' })).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Geçmiş' }));
-    expect(screen.getByRole('heading', { name: 'Geçmiş planlar' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Canlıdan sonra yapılanlar' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'Planım' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Kokpit\'e dön' }));
+    const serit = () => screen.queryByRole('region', { name: 'Canlıya alma' });
+    ac();
+    expect(serit()).toBeNull();
+    const kapi = screen.getByRole('button', { name: /^Onaya gönder/ });
+    fireEvent.click(kapi);
+    expect(serit()).not.toBeNull();
     expect(document.querySelector('.tc-pyq-tahta')).not.toBeNull();
     expect(document.querySelector('.tc-pyq-ust')).not.toBeNull();
-    // İlk adım Kokpit'e dönen düğmedir; öteki iki adım düz yazıdır.
-    fireEvent.click(screen.getByRole('button', { name: /^Canlıya al/ }));
-    fireEvent.click(await screen.findByRole('button', { name: '1 Planla Kokpit' }));
-    expect(document.querySelector('.tc-pyq-tahta')).not.toBeNull();
-    expect(document.querySelectorAll('.tc-pyq-onay-adimlar button')).toHaveLength(0);
-  });
-
-  // Müdürün işi: çalışma planı kurulmamışken onayda plan varsa sayfa "Onay bekleyenler" ile açılır; plan varken "Planım" ile (yukarıdaki test).
-  it('çalışma planı yokken ve onayda plan varken onay sayfası "Onay bekleyenler" sekmesiyle açılır', async () => {
-    vi.spyOn(api, 'get').mockImplementation((() => Promise.reject(new Error('yok'))) as never);
-    const bekleyen = {
-      id: 1, ad: 'ORN-Onay plani', aciklama: null, durum: 'onayda', acan: 'ORN-Planlamaci', benim: false, acilma: '2026-10-20T08:00:00Z', surum: 1, tabanPlanSurumu: 3, canliDegisti: false,
-      gostergeler: null, degisiklikler: [], etki: null, bekleyenler: [], onay: null, yapabilir: { onayaGonder: false, onaydanCek: false, geriGonder: true, canliyaAl: true },
-    };
-    render(
-      <MemoryRouter initialEntries={['/plan?sayfa=onay']}><BildirimSaglayici>
-        <Kokpit
-          depo={{ ...DEPO, senaryolar: { canli: null, canliSurum: 3, senaryolar: [bekleyen] } } as unknown as PlanlamaDeposu} calisma={{ ...ornekCalisma(), plan: null }} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()}
-          yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz', 'plan.canliya-al'])} olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={vi.fn()}
-        />
-      </BildirimSaglayici></MemoryRouter>,
-    );
-    expect((await screen.findByRole('tab', { name: 'Onay bekleyenler (1)' }, { timeout: 5000 })).getAttribute('aria-selected')).toBe('true');
-    expect((await screen.findAllByText('ORN-Onay plani')).length).toBeGreaterThan(0);
-  });
-
-  // 3335 a: canlıya alma yetkisi olmayan kişide sayfanın birincil düğmesi Onaya gönder'dir; Canlıya al yoktur.
-  it('canlıya alma yetkisi olmayan kişide onay sayfasının birincil düğmesi Onaya gönder\'dir', async () => {
-    vi.spyOn(api, 'get').mockImplementation((() => Promise.reject(new Error('yok'))) as never);
-    const c = ornekCalisma();
-    ac({ calisma: { ...c, dataVer: c.plan?.dataVer ?? c.dataVer } });
-    fireEvent.click(screen.getByRole('button', { name: /^Onaya gönder/ }));
-    expect(await screen.findByRole('heading', { name: 'Planı onaya gönder' }, { timeout: 5000 })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Onaya gönder' }).className).toContain('tc-dugme-birincil');
-    expect(screen.queryByRole('button', { name: 'Canlıya al' })).toBeNull();
-    expect(screen.getByRole('textbox', { name: 'Not (isteğe bağlı)' })).toBeTruthy();
-    expect([...document.querySelectorAll('.tc-pym-pa-ozet dt')].map((e) => e.textContent)).toEqual(['işin yeri değişti', 'yeni yerleşen iş', 'geciken sipariş', 'plansız kalan sipariş']);
-  });
-
-  it('Stüdyo\'dan "Kokpit\'te aç" ile gelinince onay sayfası açık başlar; istek bir kez alınır', async () => {
-    vi.spyOn(api, 'get').mockImplementation((() => Promise.reject(new Error('yok'))) as never);
+    fireEvent.click(kapi);
+    expect(serit()).toBeNull();
+    cleanup();
     onayAcIste();
     ac();
-    expect(await screen.findByText(/O zamana kadar atölye eski planı görür/, {}, { timeout: 5000 })).toBeTruthy();
+    await waitFor(() => { expect(serit()).not.toBeNull(); });
     cleanup();
     ac();
-    expect(document.querySelector('.tc-pyq-tahta')).not.toBeNull();
+    expect(serit()).toBeNull();
   });
 
   // 3317 a (1. adım): Gelenler ve "Tümü" kalktı; planı etkileyen değişiklikler plan şeridindeki özet ve listededir. Olaylar kaybolmaz: emre
@@ -1614,9 +1489,8 @@ describe('Kokpit', () => {
     expect(screen.queryByRole('region', { name: 'Ayarın etkisi' })).toBeNull();
   });
 
-  // 3282 1b, 3561: Ayarlar artık sayfadır (panel yok); Canlıya al düğmesi yerinde kalır (taslak yokken ikincil, 3529). Onay sayfası açılınca üst
-  // çubuk yoktur.
-  it('Ayarlar menü öğesi sayfaya gider, panel açmaz; onay sayfası açılınca üst çubuk yoktur', async () => {
+  // 3282 1b, 3561: Ayarlar artık sayfadır (panel yok); Canlıya al düğmesi yerinde kalır (taslak yokken ikincil, 3529).
+  it('Ayarlar menü öğesi sayfaya gider, panel açmaz; Canlıya al ikincil kalır', () => {
     vi.spyOn(api, 'get').mockImplementation((() => Promise.reject(new Error('yok'))) as never);
     const c = ornekCalisma();
     const { git } = ac({ calisma: { ...c, dataVer: c.plan?.dataVer ?? c.dataVer }, yetki: yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz', 'plan.canliya-al']) });
@@ -1626,9 +1500,6 @@ describe('Kokpit', () => {
     expect(git).toHaveBeenCalledWith('ayarlar');
     expect(screen.queryByRole('complementary', { name: 'Plan ayarları' })).toBeNull();
     expect(ust().className).not.toContain('tc-dugme-birincil');
-    fireEvent.click(ust());
-    expect(await screen.findByText(/O zamana kadar atölye eski planı görür/, {}, { timeout: 5000 })).toBeTruthy();
-    expect(document.querySelector('.tc-pyq-ust')).toBeNull();
   });
 
   it('oklar varsayılan yalnız seçili işin önceki ve sonraki adımına çizilir; kart seçmek tek başına ok çizmez; Oklar kapalı hiç çizmez (3365)', () => {

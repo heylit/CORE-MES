@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinMalzemeIhtiyaci, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
+import { girmeyenBitmisler } from './devreye-girmeyen.ts';
 import { binde, ihtiyacToplami, kapanisFasonu, kapanisIzlenebilirligi, kapanisStoguIslendi, stoklanirMi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -46,6 +47,7 @@ export async function stokDurumlari(db: Db, emirIdleri: readonly number[]): Prom
   const emirler = [...(await uretimEmriOzetleri(db, emirIdleri)).values()].flatMap((e) => (e.malzemeNo === null ? [] : [{ ...e, malzemeId: e.malzemeNo }]));
   const saglamli = emirler.filter((e) => e.saglamAdet !== 0);
   const girisler = new Map((await sorgular.emirlerinUretimGirisi(db, saglamli)).map((x) => [x.uretimEmriId, binde(x.miktar)]));
+  const girmeyenler = await girmeyenBitmisler(db, saglamli.map((e) => e.id));
   const eksiler = await sorgular.emirlerinIstasyonEksileri(db, saglamli.map((e) => e.id));
   const artilar = await sorgular.emirlerinIstasyonArtilari(db, emirler.map((e) => e.id));
   const kartlar = await malzemeOzetleri(db, [...new Set([...eksiler, ...artilar].map((x) => x.malzemeId))]);
@@ -58,7 +60,7 @@ export async function stokDurumlari(db: Db, emirIdleri: readonly number[]): Prom
       karsiliklar: x.karsiliklar.map((k) => ({ konum: k.konumKod, miktar: binde(k.miktar) })),
     }));
     const istasyonArtilari = (emrinArtilari.get(emir.id) ?? []).map((x) => ({ malzeme: kod(x.malzemeId), konum: x.konumKod, miktar: binde(x.miktar), statulu: x.statuId !== null }));
-    return [emir.id, kapanisStoguIslendi({ adet: emir.adet, saglamAdet: emir.saglamAdet, girilen: girisler.get(emir.id) ?? 0n, istasyonEksileri, istasyonArtilari })];
+    return [emir.id, kapanisStoguIslendi({ adet: emir.adet, saglamAdet: emir.saglamAdet, girilen: girisler.get(emir.id) ?? 0n, girmeyen: girmeyenler.get(emir.id) ?? 0, istasyonEksileri, istasyonArtilari })];
   }));
 }
 

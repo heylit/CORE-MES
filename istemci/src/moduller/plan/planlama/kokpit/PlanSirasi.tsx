@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { Dugme, GitBaglantisi, Rozet, Simge, Tablo, useIzgaraListesi, useTelefon, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { EmirYonu } from '../ayarlar/alanlar.ts';
@@ -19,6 +19,7 @@ import {
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { TaslakYazici } from './taslak.ts';
 import type { SiraKarti } from './yerlestirme.ts';
+import { YayinIsaretleri } from './yayin.ts';
 import './plan-sirasi.css';
 
 // Taşımadan sonra sıra taslak durulup bu kadar beklenince bildirilir; izleme en çok IZ_SURESI_MS sürer (bayat planda dizme uzun sürer).
@@ -274,6 +275,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, y
     window.addEventListener('resize', olc);
     return () => { window.removeEventListener('resize', olc); };
   });
+  const yayinEmirleri = useContext(YayinIsaretleri);
   const satirHaritasi = useMemo(() => new Map(satirlar.map((x) => [x.anahtar, x])), [satirlar]);
   const satirOf = (ev: DragEvent): SiraSatiri | null => {
     const tr = (ev.target as Element).closest?.('tr[data-satir]');
@@ -288,6 +290,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, y
       const ozellik: Record<string, string | undefined> = {
         'data-ps-satir': x.anahtar, 'data-d': x.durum, 'data-alt': x.alt ? '' : undefined, 'data-parti': x.alt && x.bilgi.anaEmir !== null ? '' : undefined,
         'data-ps-secili': secim.has(x.anahtar) ? '' : undefined,
+        'data-yayin': yayinEmirleri !== null && x.emirler.some((e) => yayinEmirleri.has(e.id)) ? '' : undefined,
         'data-tutulan': tutulan?.anahtar === x.anahtar ? '' : undefined,
         'data-birak': birak?.anahtar === x.anahtar ? (birak.once ? 'once' : 'sonra') : undefined,
       };

@@ -8,12 +8,13 @@ import { isiBirKezCalistir, modulIsleriniKesfet } from '#cekirdek/zamanlayici.ts
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { AcilisCevabi, MalzemeSecenekleriCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
-import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiHazirligiCevabi, BelgeEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
+import type { BelgeEpostasiGecmisiCevabi, BelgeEpostasiHazirligiCevabi, BelgeEpostasiTaslagiCevabi, SatinAlmaBelgesiKagidiCevabi } from '#paylasilan/sozlesme/satin-alma-belgesi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
+import { eksikBelgeEngeli } from './belge-epostasi.ts';
 import { hatirlatmaTalepleriOku, teklifIstegiGonderildi } from './sorgular.ts';
 
 // 4425 E6 (KURGU Testler T1, T4, T9; Risk k1, k2): pencere ucu Kime'yi gövdeden ya da firma kartından alır (4452), belgeyi sunucuda üretir, gönderimi kuyruğa
@@ -304,6 +305,31 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     } finally {
       tamam(await istek(c.sa, 'POST', `/satin-alma-siparis-emri-sartnamesi/${ozet}/kaldir`, {}));
     }
+  });
+
+  test('4763: Logo\'da satırı kalan siparişin emri "EKSİK BELGE" basılır ve gönderilmez; satır girince ikisi de kalkar', async () => {
+    const { t, k1, a } = await onayli(Buffer.from('%PDF-1.7\nORN cizim eksik\n%%EOF'));
+    const verilen = tamam<Talep>(await istek(c.sa, 'POST', `/satin-alma-talepleri/${t.id}/siparis-ver`, {
+      siparisler: [{ teklifId: a, yeniFirma: null, siparisNo: '', siparisTarihi: '2026-11-22', beklenenTeslim: '2026-12-05', vadeBaslangici: 'teslim', teslimYeri: 'ORN Depo 1', tedarikciNotu: '', icNot: '' }],
+      paylar: [{ kalemId: k1, teklifId: a, miktar: '10', birimFiyat: '10', beklenenTeslim: null, notlar: '' }], gerekce: '', surum: t.surum,
+    }));
+    const siparisId = verilen.karar!.siparisler[0]!.id!;
+    const kalem = (kod: string, eksik: string | null) => ({ kod, ad: `ORN ${kod}`, miktar: '1', birim: 'adet', birimFiyat: null, tutar: null, eksik });
+    await ortam!.sahip.sorgu(
+      `INSERT INTO logo_ayna (tur, firma, donem, logo_kayit_no, logo_no, tarih, durum, core_id, core_no, eksik_satir, nedenler, satirlar, son_deneme, ilk_gorulme, alinma)
+       VALUES ('satin-alma-siparisi', 1, 1, 990763, 'ORN-LSA-763', '2026-11-22', 'alindi', $1, 'ORN-SA-763', 2, '{}', $2::jsonb, now(), now(), now())`,
+      [siparisId, JSON.stringify([kalem('ORN-1', null), kalem('ORN-2', 'CORE\'da yok'), kalem('ORN-3', 'Eklenmeyi bekliyor')])]);
+    const kagit = async () => tamam<SatinAlmaBelgesiKagidiCevabi>(await istek(c.sa, 'GET', `/satin-alma-talepleri/${verilen.id}/belgeler/siparis-emri/kagit?firmaId=${String(firmaA)}`)).kagit;
+    const eksikli = await kagit();
+    assert.equal(eksikli.baslik, 'EKSİK BELGE · SATINALMA SİPARİŞ EMRİ');
+    assert.match(JSON.stringify(eksikli.giris), /EKSİK BELGE: Logo'dan eksik geldi \(2 satır\), tedarikçiye gönderilmez\./);
+    const se = tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, verilen, 'siparis-emri', firmaA));
+    assert.equal(se.engel, eksikBelgeEngeli(2));
+    const r = await gonder(c.sa, verilen, 'siparis-emri', gonderimGovdesi(se, firmaA, {}));
+    assert.deepEqual([r.statusCode, r.body.includes(eksikBelgeEngeli(2))], [409, true], r.body);
+    await ortam!.sahip.sorgu("UPDATE logo_ayna SET eksik_satir = 0 WHERE tur = 'satin-alma-siparisi' AND logo_kayit_no = 990763");
+    assert.equal((await kagit()).baslik, 'SATINALMA SİPARİŞ EMRİ');
+    assert.equal(tamam<BelgeEpostasiHazirligiCevabi>(await hazirlik(c.sa, verilen, 'siparis-emri', firmaA)).engel, null);
   });
 
   test('Risk E5b notu: iptal edilmiş talebin belgesi ve iptali istenmiş siparişin Sipariş Emri gönderilmez (pencere nedeni, gönder 409)', async () => {

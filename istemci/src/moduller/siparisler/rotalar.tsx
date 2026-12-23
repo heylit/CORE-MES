@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
+import { LogoBelgesi } from './LogoBelgesi.tsx';
 import { LogodanAl } from './LogodanAl.tsx';
 import { RfqKaydi } from './RfqKaydi.tsx';
 import { RfqListesi } from './RfqListesi.tsx';
@@ -20,6 +21,7 @@ const SiparisDuzenle = () => <SiparisFormu duzenle />;
 const SiparisYeniSurum = () => <SiparisFormu yeniSurum />;
 const YeniTeklif = () => <TeklifVer />;
 const TeklifDuzenle = () => <TeklifVer duzenle />;
+const LogoTeklifBelgesi = () => <LogoBelgesi tur="satis-teklifi" />;
 const RfqDuzenle = () => <RfqKaydi duzenle />;
 
 // İkinci menüdeki her maddenin rotası vardır (testle denetlenir); ayrıntı ve düzenleme yolları menüde durmaz.
@@ -35,9 +37,11 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/siparisler/teklifler', ekran: TeklifListesi },
   { yol: '/siparisler/teslim-performansi', ekran: TeslimPerformansi },
   { yol: '/siparisler/teklifler/yeni', ekran: YeniTeklifAdresi },
+  { yol: '/siparisler/teklifler/logo/:logoKayitNo', ekran: LogoTeklifBelgesi },
   { yol: '/siparisler/teklifler/:id', ekran: TeklifAyrinti },
   { yol: '/siparisler/teklifler/:id/duzenle', ekran: TeklifDuzenle },
   { yol: '/siparisler/teklifler/:id/teklif-ver', ekran: YeniTeklif },
+  { yol: '/siparisler/logo/:logoKayitNo', ekran: LogoBelgesi },
   { yol: '/siparisler/:id', ekran: SiparisAyrinti },
   { yol: '/siparisler/:id/duzenle', ekran: SiparisDuzenle },
   { yol: '/siparisler/:id/yeni-surum', ekran: SiparisYeniSurum },

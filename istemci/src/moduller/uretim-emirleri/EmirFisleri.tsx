@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { EmirFisKarti, EmirFisKartiCevabi, EmirFisleriCevabi, HareketYazani, LogoFisDurumu } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DevreyeDuzeltYuvasi, devreyeFisleriVarMi, DevreyeFisleriYuvasi, Dugme, DurumKutusu, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useOturum } from '../../ortak/veri/oturum.ts';
 import { lotNotlari, MrpNotlu, revizyonNotlari } from '../plan/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
@@ -43,9 +44,10 @@ const LOGO: Record<LogoFisDurumu, { ad: string; ton: RozetTonu }> = {
 const miktarMetni = (m: string | number | null, birim: string | null) => (m === null ? '—' : `${Number(m).toLocaleString('tr-TR')} ${birim ?? ''}`.trim());
 const tarihMetni = (t: string | null) => (t === null ? '—' : new Date(`${t}T00:00:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }));
 const konumMetni = (h: EmirHareketi) => {
+  const not = h.tur === 'devreye' && h.aciklama !== null ? ` · düzeltildi: ${h.aciklama}` : '';
   if (h.tur === 'rezerve') return `${h.miktar.startsWith('-') ? 'Kaldırıldı' : 'Ayrıldı'}${h.aciklama === null ? '' : ` · ${h.kaynak === 'elle' ? 'elle: ' : ''}${h.aciklama}`}`;
   const yol = [h.kaynakKonumKod, h.hedefKonumKod].filter((x) => x !== null);
-  return yol.length === 0 ? '—' : yol.join(' → ');
+  return `${yol.length === 0 ? '—' : yol.join(' → ')}${not}`;
 };
 
 const SUTUNLAR: Sutun<EmirHareketi>[] = [
@@ -57,7 +59,7 @@ const SUTUNLAR: Sutun<EmirHareketi>[] = [
   },
   {
     anahtar: 'malzeme', baslik: 'Malzeme',
-    hucre: (h) => <><span className="tc-emir-kod tc-emir-fis-kod">{h.malzemeKod ?? '—'}</span><span className="tc-emir-alt-satir">{h.malzemeAd ?? ''}</span></>,
+    hucre: (h) => <span><span className="tc-emir-kod tc-emir-fis-kod">{h.malzemeKod ?? '—'}</span><span className="tc-emir-alt-satir">{h.malzemeAd ?? ''}</span></span>,
     csv: (h) => `${h.malzemeKod ?? ''} ${h.malzemeAd ?? ''}`.trim(),
   },
   { anahtar: 'lot', baslik: 'Lot', mono: true, kirilmaz: true, hucre: (h) => h.partiEtiketi ?? '—' },
@@ -104,7 +106,7 @@ function FisKarti({ kart, ayrili, secili, sec }: { kart: EmirFisKartiCevabi; ayr
       </span>
       <span className="tc-emir-fis-alt">
         {kart.sonHareket !== null && <small>Son: {zamanMetni(kart.sonHareket)}</small>}
-        {kart.tur === 'teslim' || kart.tur === 'rezerve' || bos || kart.logo === null
+        {kart.tur === 'devreye' ? null : kart.tur === 'teslim' || kart.tur === 'rezerve' || bos || kart.logo === null
           ? <Rozet ton="pasif" gorunum="cizgi">Logo'ya gitmez</Rozet>
           : <Rozet ton={LOGO[kart.logo].ton}>{LOGO[kart.logo].ad}</Rozet>}
       </span>
@@ -118,6 +120,8 @@ export function EmirFisleri({ emirId, emirNo, mrpGorur }: { emirId: number; emir
   const [tur, setTur] = useState<string>('hepsi');
   const [arama, setArama] = useState('');
   const [mrpAcik, setMrpAcik] = useState(false);
+  const [duzeltilen, setDuzeltilen] = useState<number | null>(null);
+  const duzeltebilir = useOturum().data?.islemler.includes('ayarlar.yaz') === true;
   const mrpBolumu = useRef<HTMLElement>(null);
   const sorgu = useQuery({
     queryKey: anahtarlar.fisler(emirId),
@@ -134,7 +138,11 @@ export function EmirFisleri({ emirId, emirNo, mrpGorur }: { emirId: number; emir
   }, [mrpAcik]);
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (sorgu.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Fişler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />;
-  const { kartlar, hareketler } = sorgu.data;
+  const { kartlar, hareketler, devreyeFisleri } = sorgu.data;
+  // Ayrı sütun tabloyu 1280'de karta düşürürdü; düğme not hücresinde durur.
+  const sutunlar: Sutun<EmirHareketi>[] = duzeltebilir && devreyeFisleriVarMi() ? SUTUNLAR.map((s) => (s.anahtar !== 'konum' ? s : {
+    ...s, csv: konumMetni, hucre: (h) => (h.duzeltilebilir ? <span className="tc-emir-duzelt">{konumMetni(h)}<Dugme simge="edit" onClick={() => { setDuzeltilen(h.id); }}>Düzelt</Dugme></span> : konumMetni(h)),
+  })) : SUTUNLAR;
   const a = arama.trim().toLocaleLowerCase('tr');
   const gorunen = hareketler
     .filter((h) => tur === 'hepsi' || h.tur === tur)
@@ -167,6 +175,12 @@ export function EmirFisleri({ emirId, emirNo, mrpGorur }: { emirId: number; emir
         )}
       </section>
       <p className="tc-emir-not">Sarf, üretimden giriş ve fire fişi emirle birlikte açılır; ambar transfer ve teslim ilk harekette. Hareketi olmayan fiş Logo'ya gönderilmez.</p>
+      {devreyeFisleri.length > 0 && devreyeFisleriVarMi() && (
+        <section aria-label="Devreye alma fişleri">
+          <h3 className="tc-emir-bolum">Devreye alma fişleri</h3>
+          <DevreyeFisleriYuvasi fisler={devreyeFisleri} />
+        </section>
+      )}
       {mrpAcik ? (
         <section aria-label="MRP fişi" ref={mrpBolumu}>
           <h3 className="tc-emir-bolum">MRP fişi</h3>
@@ -182,7 +196,7 @@ export function EmirFisleri({ emirId, emirNo, mrpGorur }: { emirId: number; emir
       ) : (
         <section aria-label="Tüm hareketler">
           <h3 className="tc-emir-bolum">Tüm hareketler</h3>
-          <Tablo etiket={`${emirNo} malzeme hareketleri`} sutunlar={SUTUNLAR} satirlar={gorunen} satirAnahtari={(h) => `${h.tur}-${String(h.id)}`}
+          <Tablo etiket={`${emirNo} malzeme hareketleri`} sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(h) => `${h.tur}-${String(h.id)}`}
             bosMesaj={tur === 'hepsi' ? 'Bu emrin henüz malzeme hareketi yok.' : tur === 'rezerve' ? 'Bu emre ayrılmış stok yok.' : `${TUR[tur as EmirFisKarti].ad} fişinde henüz hareket yok.`}
             arac={{
               arama: { deger: arama, degistir: setArama, etiket: 'Hareketlerde ara', yerTutucu: 'Malzeme, lot, fiş, kaynak' },
@@ -194,6 +208,7 @@ export function EmirFisleri({ emirId, emirNo, mrpGorur }: { emirId: number; emir
             }} />
         </section>
       )}
+      {duzeltilen !== null && <DevreyeDuzeltYuvasi hareketId={duzeltilen} kapat={() => { setDuzeltilen(null); }} />}
     </>
   );
 }
