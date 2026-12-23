@@ -8,6 +8,17 @@ export interface SayfaYardimi { a: string; s: readonly string[]; e: string; m: s
 
 // Bugün'ün kendi yardımı yoktur; yardımı olmayan görünüm Genel bakış'ın yardımını gösterir (prototip HELP[v]||HELP.dash).
 export const SAYFA_YARDIMI: Partial<Record<GorunumKodu, SayfaYardimi>> = {
+  eksik: {
+    a: 'Denetçi bugün gelse hangi kayıtların eksik olduğunu gösterir. Ölçü aletleri, kalite kayıtları, tedarikçi değerlendirmeleri ve denetim planından okunur.',
+    s: [
+      'Üstteki düğmelerden belgeyi seçin; ortak maddeler her belgede görünür.',
+      'Eksik satırındaki kayda ya da sayfa düğmesine basın, kaydı kendi sayfasında düzeltin.',
+      'Listeye dönün; kayıt düzeldiyse satır kalkmıştır.',
+      'Denetimden önce "Programdan görülemeyenler" başlığını açıp konulara elle bakın.',
+    ],
+    e: 'Kalibrasyon süresi geçen alet "Eksik" satırında numarasıyla görünür. Yeni kalibrasyon kaydı girilince satır kalkar.',
+    m: 'Boş listeyi "her şey tamam" saymak. Program yalnız kendi kayıtlarını görür.',
+  },
   dash: {
     a: 'Seçili programın denetimine ne kadar hazır olduğunuzu ve sıradaki adımları tek ekranda gösterir.',
     s: [

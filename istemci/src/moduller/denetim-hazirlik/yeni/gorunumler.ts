@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import { SIMGELER, type SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { Ayarlar } from './ayarlar/index.tsx';
 import { Bugun } from './bugun/index.tsx';
+import { Eksikler } from './eksikler/index.tsx';
 import { IcDenetim } from './ic-denetim/index.tsx';
 import { Kalibrasyon } from './kalibrasyon/index.tsx';
 import { Kys } from './kys/index.tsx';
@@ -12,7 +13,7 @@ import type { GorunumKodu } from './tipler.ts';
 
 // Görünüm kaydı: prototip görünüm kodu (state.view), adres parçası, başlık, bölüm ve ekran. Parçalar bu dosyaya dokunmaz (PARCA-SOZLESMESI).
 
-export type Bolum = 'bugun' | 'denetim' | 'kys' | 'icd' | 'kalib' | 'takvim' | 'perf' | 'profil';
+export type Bolum = 'eksik' | 'bugun' | 'denetim' | 'kys' | 'icd' | 'kalib' | 'takvim' | 'perf' | 'profil';
 // Program görünümünün beş sekmesi (prototip PTABS).
 export type ProgramSekmesi = 'dash' | 'deg' | 'haz' | 'rapor' | 'rehber';
 
@@ -26,6 +27,7 @@ export interface Gorunum {
 }
 
 export const GORUNUMLER: readonly Gorunum[] = [
+  { kod: 'eksik', yol: 'eksikler', baslik: 'Eksikler', bolum: 'eksik', ekran: Eksikler },
   { kod: 'home', yol: 'bugun', baslik: 'Bugün', bolum: 'bugun', ekran: Bugun },
   { kod: 'dash', yol: 'genel-bakis', baslik: 'Genel bakış', bolum: 'denetim', sekme: 'dash', ekran: GenelBakis },
   { kod: 'sim', yol: 'simulasyon', baslik: 'Simülasyon', bolum: 'denetim', sekme: 'deg', ekran: Simulasyon },
@@ -42,13 +44,15 @@ export const GORUNUMLER: readonly Gorunum[] = [
   { kod: 'profil', yol: 'ayarlar', baslik: 'Ayarlar ve veriler', bolum: 'profil', ekran: Ayarlar },
 ];
 
-export const ACILIS_GORUNUMU: GorunumKodu = 'home';
+// Menünün kökünün açtığı görünüm (4881; önceki karar 1392 a Bugün'dü).
+export const ACILIS_GORUNUMU: GorunumKodu = 'eksik';
 
 export const gorunum = (kod: GorunumKodu): Gorunum => GORUNUMLER.find((g) => g.kod === kod) ?? (GORUNUMLER[0] as Gorunum);
 export const yoldanGorunum = (yol: string | undefined): Gorunum | null => GORUNUMLER.find((g) => g.yol === yol) ?? null;
 
-// Bölümler (prototip kenar menüsü: Bugün; Denetimler; Yönetim sistemi; Ayarlar). Bölüm seçilince açılan görünüm.
+// Bölümler (Eksikler; prototip kenar menüsü: Bugün; Denetimler; Yönetim sistemi; Ayarlar). Bölüm seçilince açılan görünüm.
 export const BOLUMLER: readonly { anahtar: Bolum; baslik: string; simge: SimgeAdi; acilis: GorunumKodu }[] = [
+  { anahtar: 'eksik', baslik: 'Eksikler', simge: 'alert', acilis: 'eksik' },
   { anahtar: 'bugun', baslik: 'Bugün', simge: 'home', acilis: 'home' },
   { anahtar: 'denetim', baslik: 'Denetimler', simge: 'target', acilis: 'dash' },
   { anahtar: 'kys', baslik: 'KYS', simge: 'layers', acilis: 'kys' },

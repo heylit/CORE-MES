@@ -36,6 +36,7 @@ import { kisilerBaglari } from './kablolama/kisiler.ts';
 import { nizamiyeBaglari } from './kablolama/nizamiye.ts';
 import { denetimBaglari } from './kablolama/denetim.ts';
 import { vardiyaBaglari } from './kablolama/vardiya.ts';
+import { denetimHazirlikBaglari } from './kablolama/denetim-hazirlik.ts';
 
 export { bag } from './kablolama/bag.ts';
 export type { Bag } from './kablolama/bag.ts';
@@ -87,6 +88,7 @@ export function sunucununBaglari(): Bag[] {
     ...nizamiyeBaglari(),
     ...denetimBaglari(),
     ...vardiyaBaglari(),
+    ...denetimHazirlikBaglari(),
   ];
 }
 
