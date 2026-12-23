@@ -21,7 +21,7 @@ export type TxDisiIs = (vt: Veritabani, gunluk: Gunluk) => Promise<void | IsBekl
 export interface IsTanimi {
   readonly ad: string;
   readonly aralikMs: number;
-  // İlk tur başlatmadan bu kadar sonra koşar (verilmezse aralikMs). Süreç belleğine durum kuran iş (güvenlik taraması) açılışta
+  // İlk tur başlatmadan bu kadar sonra koşar (verilmezse aralikMs; aralığı eşit işler birbirinden ayrılır). Süreç belleğine durum kuran iş (güvenlik taraması) açılışta
   // beklemesin diye 0 verilir; sonraki turlar yine aralikMs arayla.
   readonly ilkGecikmeMs?: number;
   // İşin yazdığı her satır kendi tablosunda zamanı ve sonucuyla iz bırakır: iş istek değildir, uç denetimi ona uygulanmaz.
@@ -208,6 +208,23 @@ export const MODUL_BASINA_EN_COK_TUR = 5;
 
 export function isHavuzuBoyutu(isler: readonly IsTanimi[]): number {
   return 2 * Math.min(isler.length, EN_COK_TUR) + 1;
+}
+
+// Aralığı eşit işler aynı anda tetiklenirse hepsi aynı anda yeni bağlantı ister; bağlantısı yavaş kurulan sunucuda (Windows her
+// bağlantıya süreç açar) sondakiler bağlantı süresini doldurur. Araları açılınca biri ötekinin bıraktığı bağlantıyı kullanır.
+export const BASLANGIC_ARASI_MS = 200;
+
+// İlk turların gecikmesi. Tur bitişinden sayılan sonraki turlar bu ayrılığı korur. İlk gecikmesi yazılı iş kaydırılmaz.
+export function ilkGecikmeler(isler: readonly IsTanimi[]): number[] {
+  const adet = new Map<number, number>();
+  for (const is of isler) if (is.ilkGecikmeMs === undefined) adet.set(is.aralikMs, (adet.get(is.aralikMs) ?? 0) + 1);
+  const sira = new Map<number, number>();
+  return isler.map((is) => {
+    if (is.ilkGecikmeMs !== undefined) return is.ilkGecikmeMs;
+    const n = sira.get(is.aralikMs) ?? 0;
+    sira.set(is.aralikMs, n + 1);
+    return is.aralikMs + Math.floor(n * Math.min(BASLANGIC_ARASI_MS, is.aralikMs / (adet.get(is.aralikMs) ?? 1)));
+  });
 }
 
 interface TurYeri {
@@ -404,7 +421,8 @@ export function zamanlayiciKur({ vt, gunluk, isler, kalici = false }: Zamanlayic
       basladi = true;
       etkin = zamanlayici;
       if (kalici) void yukle();
-      for (const is of isler) kur(is, is.ilkGecikmeMs);
+      const gecikmeler = ilkGecikmeler(isler);
+      isler.forEach((is, i) => { kur(is, gecikmeler[i]); });
     },
     async durdur(beklemeMs) {
       durdu = true;
