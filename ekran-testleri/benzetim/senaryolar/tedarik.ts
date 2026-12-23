@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { senaryo } from '../senaryo.ts';
 import type { Rastgele } from '../tohum.ts';
@@ -187,7 +188,7 @@ export default senaryo({
   sonAdim: (kopya) => (retYoluMu(kopya) ? 'iptal talep mal kabulde yok' : 'talep teslim alındı'),
   async kos(b) {
     const r = b.rastgele;
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(Date.now());
     const ret = retYoluMu(b.kopya);
 
     const kart = await cagir(b, TALEP_EDEN, 'malzeme kartı seç', 'GET', '/api/satin-alma-malzeme-secenekleri?tur=malzeme', undefined, (g) => kartSec(g, r));

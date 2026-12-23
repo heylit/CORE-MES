@@ -1,3 +1,4 @@
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { senaryo } from '../senaryo.ts';
 import type { Cevap, SenaryoBaglami } from '../senaryo.ts';
@@ -180,7 +181,7 @@ export function bosPlanlamaCalismasi(bugun: string): Kayit {
 async function planlamaKaydi(b: SenaryoBaglami): Promise<boolean> {
   const yol = '/api/plan/planlama-kayitlari/yaz';
   return b.adim(PLANLAMA, 'planlama çalışmasını kaydet', async () => {
-    const c = await b.rol(PLANLAMA).istek('POST', yol, { anahtar: PLANLAMA_KAYDI, bicim: 'json', beklenenSurum: null, deger: bosPlanlamaCalismasi(new Date().toISOString().slice(0, 10)) });
+    const c = await b.rol(PLANLAMA).istek('POST', yol, { anahtar: PLANLAMA_KAYDI, bicim: 'json', beklenenSurum: null, deger: bosPlanlamaCalismasi(tesisGunu(Date.now())) });
     const ortak = { yontem: 'POST', yol, beklenen: '200 ya da 409', gelen: String(c.durum) };
     if (c.durum === 200) return ortak;
     if (c.durum === 409) return { ...ortak, ileti: 'Çalışma kaydı zaten var; üstüne yazılmadı.' };
@@ -466,6 +467,6 @@ export default senaryo({
   kopya: KOPYA,
   sonAdim: () => FATURA_IADESI,
   async kos(b) {
-    await uretimAkisi(b, new Date().toISOString().slice(0, 10));
+    await uretimAkisi(b, tesisGunu(Date.now()));
   },
 });

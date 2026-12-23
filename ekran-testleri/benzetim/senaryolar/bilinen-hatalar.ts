@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { senaryo } from '../senaryo.ts';
 import { alan, arkonKaydi, gunEkle, haftayiKur, kartAc, kod, liste, rotaAdimi, rotaTaslagiAc, sayi, yetkinlikBirlesimi } from './uretim.ts';
@@ -124,7 +125,7 @@ async function hammaddeAl(b: SenaryoBaglami, h: Hazirlik, ad: string, adet: numb
 
 // Emir açılır, hammaddesi birinci istasyona taşınır; OP 10 oradan harcar.
 async function emirAc(b: SenaryoBaglami, h: Hazirlik, ad: string, adet: number): Promise<Emir> {
-  const teslim = gunEkle(new Date().toISOString().slice(0, 10), 20);
+  const teslim = gunEkle(tesisGunu(Date.now()), 20);
   const e = gerek(await b.bekle(PLANLAMA, `${ad} emrini aç`, 'POST', `/api/rota/revizyonlar/${String(h.rota)}/emre-kopyala`, 200,
     { adet, teslim, emirTuru: 'stok', projeId: null, stoktanRezerve: false }));
   const { partiId: parti, konumId } = await hammaddeAl(b, h, ad, adet);
