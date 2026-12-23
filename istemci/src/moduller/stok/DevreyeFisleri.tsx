@@ -6,7 +6,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { BELIRSIZ_MIKTAR, belirsizMiktarVar, birimliMiktar, miktarGirdisi } from './gorunum.ts';
+import { BELIRSIZ_MIKTAR, belirsizMiktarVar, birimliMiktar, miktarGirdisi, zamanMetni } from './gorunum.ts';
 import { LogoDurumRozeti } from './MalzemeFisleri.tsx';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
 import { useIslem } from './ortak.tsx';
@@ -124,9 +124,16 @@ function DuzeltFormu({ d, kapat }: { d: DevreyeHareketiCevabi; kapat: () => void
     duzelt.mutate({ miktar: m, kaynak: seciliYer === undefined ? null : { malzemeId, konumId: seciliYer.konumId, partiId: seciliYer.partiId }, gerekce: gerekce.trim() });
   };
   const birim = s === undefined ? null : s.birim;
+  // Malzeme değiştiyse eskisi depoya döner, yenisi düşer: ikisinin de sayımı sorulur.
+  const sayilanlar = (s === undefined || s === d ? [d] : [d, s]).flatMap((x) => (x.sonSayim === null ? [] : [`${x.malzemeAd ?? x.malzemeKod ?? 'Malzeme'}: ${zamanMetni(x.sonSayim)}`]));
   return (
     <>
       <p>{`${d.fisNo} fişinin satırı geri alınır, yenisi aynı fişe yazılır; eski kayıt durur. Fiş Logo'daysa yeniden gönderilene kadar orada değişmez.`}</p>
+      {sayilanlar.length > 0 && (
+        <Bant ton="uyari" rol="note">
+          <span className="tc-stok-devreye-satir"><span>Malzeme bu satır yazıldıktan sonra sayılmış; düzeltince stok sayımla uyuşmayabilir.</span>{sayilanlar.map((x) => <span key={x}>{x}</span>)}</span>
+        </Bant>
+      )}
       {d.kaynakSecilir ? <MalzemeSecici etiket="Malzeme" deger={malzeme} degistir={(v) => { malzemeYaz(v); yerYaz(null); }} /> : <p><strong>{d.malzemeAd ?? d.malzemeKod}</strong>{` · ${d.konum}`}</p>}
       <Girdi etiket={`Doğru miktar${birim === null ? '' : ` (${birim})`}`} inputMode="decimal" required value={miktar} hata={hata.miktar}
         ipucu={d.enCok === null ? undefined : `En çok ${birimliMiktar(d.enCok, d.birim)}`} onChange={(o) => { miktarYaz(o.target.value); hataYaz({ ...hata, miktar: undefined }); }} />

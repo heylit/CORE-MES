@@ -47,6 +47,12 @@ async function yerler(db: Db, h: Satir, malzemeId: number): Promise<DevreyeHarek
   return l.map(await yerAdlari(db, l));
 }
 
+// Satırın kendi malzemesi satır yazıldıktan, yerine seçilen malzeme devreye almadan sonra sayılmışsa stok düzeltmeden sonra sayımla uyuşmayabilir.
+async function sonrakiSayim(db: Db, h: Satir, malzemeId: number): Promise<string | null> {
+  const sayim = (await sorgular.malzemeSayimTarihleri(db, [malzemeId])).get(malzemeId)?.sonSayim ?? null;
+  return sayim !== null && Date.parse(sayim) > Date.parse(malzemeId === h.malzemeId ? h.zaman : h.asilZaman) ? sayim : null;
+}
+
 export async function devreyeHareketi(db: Db, kisiId: number, id: number, malzemeId: number | null): Promise<DevreyeHareketiCevabi> {
   await yoneticiDenetle(db, kisiId);
   const h = await satirOku(db, id);
@@ -56,6 +62,7 @@ export async function devreyeHareketi(db: Db, kisiId: number, id: number, malzem
   return {
     id, fisNo: malzemeFisiNo({ id: h.fisId, tur: h.fisTuru }), yon: h.tur, malzemeId: malzemeId ?? h.malzemeId, malzemeKod: m.kod, malzemeAd: m.ad, birim: m.birim, miktar: bindenMetin(binde(h.miktar)),
     konumId: h.konumId, konum: h.konum, partiId: h.partiId, enCok: kaynakSecilir(h) ? null : bindenMetin(binde(h.asilMiktar)), kaynakSecilir: kaynakSecilir(h),
+    sonSayim: await sonrakiSayim(db, h, malzemeId ?? h.malzemeId),
     adaylar: kaynakSecilir(h) ? await yerler(db, h, malzemeId ?? h.malzemeId) : [],
   };
 }

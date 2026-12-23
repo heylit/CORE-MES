@@ -1222,6 +1222,40 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
       [{ eski: h, yeni, asil: h, gerekce: 'ORN sayıldı', kisi: yoneticiId }]);
   });
 
+  test('4860: düzeltme penceresi, satır yazıldıktan sonra sayılmış malzemeyi söyler; önceki sayımı söylemez; düzeltmeyi durdurmaz', async () => {
+    const [u, v] = [await kendiUrunu('ORN-F-92'), await kendiUrunu('ORN-F-93')];
+    const e = await al('ORN-F92', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    await depoda(v.hm, '60');
+    const say = (zaman: string, p: unknown[] = []) => o().sahip.sorgu(`UPDATE stok_konum SET son_sayim = ${zaman} WHERE istasyon_id = $1`, [istasyon.a, ...p]);
+    const sayimi = async (id: number, ek = '') => (await tamam<DevreyeHareketiCevabi>(c.yazan, 'GET', satirYolu(id, ek))).sonSayim;
+    try {
+      await say("now() - interval '1 hour'");
+      const h = await satiri(await yaz(e), 'devreye_sarf');
+      const baska = `?malzemeId=${String(v.hm)}`;
+      assert.deepEqual([await sayimi(h), await sayimi(h, baska)], [null, null]);
+      await say("(SELECT zaman + interval '5 milliseconds' FROM stok_hareketi WHERE id = $2)", [h]);
+      assert.deepEqual([typeof await sayimi(h), typeof await sayimi(h, baska)], ['string', 'string']);
+      const yeni = await duzeltildi(h, { miktar: '45' });
+      assert.deepEqual([await sayimi(yeni), typeof await sayimi(yeni, baska)], [null, 'string'], 'sayımdan sonra yazılan satırın kendi malzemesi uyarmaz; yerine seçilen, devreye almadan sonra sayılmıştır');
+    } finally {
+      await say('NULL');
+    }
+  });
+
+  test('T54: düzeltilen hammadde başka emre ayrılmış stoğu alamaz; ayrılmayan kadar artırılabilir', async () => {
+    const u = await kendiUrunu('ORN-F-91');
+    const e = await al('ORN-F91', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    const h = await satiri(await yaz(e), 'devreye_sarf');
+    const diger = await al('ORN-F91B', await duzUrun('ORN-DZ-F91'), DUZ);
+    await ayir(u.hm, diger.id, 25);
+    await satirReddi(h, { miktar: '56' }, 400, /ayrılmamış 55 var/);
+    assert.deepEqual([await stokta(u.hm), await ayrilan(u.hm, diger.id)], [30, 25]);
+    await duzeltildi(h, { miktar: '55' });
+    assert.deepEqual([await stokta(u.hm), await ayrilan(u.hm, diger.id)], [25, 25]);
+  });
+
   test('T54: iki kişi aynı satırı aynı anda düzeltirse biri yazar, öteki 409 alır', async () => {
     const u = await kendiUrunu('ORN-F-2');
     const e = await al('ORN-F2', u.kod, DUZ);
@@ -1327,8 +1361,8 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
   });
 
   test('T69: düzeltme emir kilidini beklerken emir kapanırsa kapanmış hâlini görür, yeniden stok ayırmaz', async () => {
-    const u = await kendiUrunu('ORN-F-9');
-    const e = await al('ORN-F9', u.kod, DUZ);
+    const u = await kendiUrunu('ORN-F-19');
+    const e = await al('ORN-F19', u.kod, DUZ);
     await depoda(u.hm, '80');
     await ayir(u.hm, e.id, 50);
     const id = await yaz(e);

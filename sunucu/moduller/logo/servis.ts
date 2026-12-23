@@ -1992,7 +1992,7 @@ export async function devreyeFisiDurumlari(db: Db, fisler: readonly DevreyeFisiH
     const r = malzemeFisiGovdesi(fis);
     if ('hata' in r) return `${r.hata} Fiş Logo'ya gönderilemez.`;
     const yok = [...new Set(fis.satirlar.map((x) => x.stokKodu).filter((k) => eksik.has(k)))];
-    return yok.length === 0 ? null : `Logo'da kartı olmayan malzeme: ${yok.slice(0, 5).join(', ')}${yok.length > 5 ? ` ve ${String(yok.length - 5)} kart daha` : ''}. Kart Logo'ya gidince gönderilir.`;
+    return yok.length === 0 ? null : `Logo'da kartı olmayan malzeme: ${yok.slice(0, 5).join(', ')}${yok.length > 5 ? ` ve ${String(yok.length - 5)} kart daha` : ''}. Kart Logo'ya gidince elle gönderilir.`;
   };
   return new Map(fisler.map((f) => {
     const tur = STOK_FISI_LOGO_TURU[f.tur];

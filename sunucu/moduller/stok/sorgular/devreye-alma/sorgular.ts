@@ -71,11 +71,13 @@ export const yerdenSonCikis = (db: Db, h: DevreyeHareketi): Promise<SonCikis | n
 export interface DuzeltilecekHareket {
   id: number; tur: 'giris' | 'cikis'; fisId: number; fisTuru: DevreyeFisiTuru; devreyeAlmaId: number; uretimEmriId: number; isEmriId: number | null; malzemeId: number; partiId: number | null;
   statuId: number | null; konumId: number; konum: string; miktar: string; cikisNedeni: CikisNedeni | null; aciklama: string | null; rezerve: string | null; asilId: number; asilMiktar: string; geriAlindi: boolean;
+  zaman: string; asilZaman: string;
 }
 export const duzeltilecekHareket = (db: Db, id: number): Promise<DuzeltilecekHareket | null> => db.tek(
   `SELECT h.id::float8 AS id, h.tur, f.id AS "fisId", f.tur AS "fisTuru", f.devreye_alma_id AS "devreyeAlmaId", h.uretim_emri_id AS "uretimEmriId", h.is_emri_id AS "isEmriId", h.malzeme_id AS "malzemeId",
           h.parti_id::int AS "partiId", COALESCE(h.hedef_statu_id, h.kaynak_statu_id) AS "statuId", k.id AS "konumId", COALESCE(k.ad, k.kod) AS konum, h.miktar::text AS miktar,
-          h.cikis_nedeni AS "cikisNedeni", h.aciklama, r.miktar::text AS rezerve, a.id::float8 AS "asilId", a.miktar::text AS "asilMiktar", NOT ${GERI_ALINMAMIS} AS "geriAlindi"
+          h.cikis_nedeni AS "cikisNedeni", h.aciklama, r.miktar::text AS rezerve, a.id::float8 AS "asilId", a.miktar::text AS "asilMiktar", NOT ${GERI_ALINMAMIS} AS "geriAlindi",
+          ${zamanMetni('h.zaman')} AS zaman, ${zamanMetni('a.zaman')} AS "asilZaman"
      FROM stok_hareketi h JOIN stok_malzeme_fisi_hareketi l ON l.hareket_id = h.id JOIN stok_malzeme_fisi f ON f.id = l.fis_id
      JOIN stok_konum k ON k.id = COALESCE(h.hedef_konum_id, h.kaynak_konum_id) LEFT JOIN stok_devreye_rezerve_dususu r ON r.hareket_id = h.id
      LEFT JOIN stok_devreye_duzeltmesi d ON d.yeni_hareket_id = h.id JOIN stok_hareketi a ON a.id = COALESCE(d.asil_hareket_id, h.id)

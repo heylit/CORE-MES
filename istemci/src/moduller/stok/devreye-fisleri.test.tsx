@@ -98,7 +98,7 @@ describe('Devreye alma fişleri', () => {
 
 describe('Devreye alma satırını düzeltme', () => {
   const KAYIT: DevreyeHareketiCevabi = {
-    id: 41, fisNo: 'DS-000009', yon: 'cikis', malzemeId: 7, malzemeKod: 'ORN-HM-01', malzemeAd: 'Örnek çubuk', birim: 'adet', miktar: '50', konumId: 3, konum: 'ORN-A1', partiId: 5, enCok: null, kaynakSecilir: true,
+    id: 41, fisNo: 'DS-000009', yon: 'cikis', malzemeId: 7, malzemeKod: 'ORN-HM-01', malzemeAd: 'Örnek çubuk', birim: 'adet', miktar: '50', konumId: 3, konum: 'ORN-A1', partiId: 5, enCok: null, kaynakSecilir: true, sonSayim: null,
     adaylar: [{ konumId: 3, konum: 'ORN-A1', partiId: 5, lotNo: 'ORN-L1', eldeki: '80' }, { konumId: 4, konum: 'ORN-A2', partiId: 6, lotNo: 'ORN-L2', eldeki: '15' }],
   };
   const DUZELT = '/stok/devreye-hareketleri/41/duzelt';
@@ -111,6 +111,7 @@ describe('Devreye alma satırını düzeltme', () => {
     const miktar = await within(pencere).findByLabelText(/Doğru miktar \(adet\)/);
     fireEvent.change(miktar, { target: { value: '0' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Düzelt' }));
+    expect(pencere.textContent).not.toContain('sayılmış');
     expect(pencere.textContent).toContain('Sıfırdan büyük');
     expect(pencere.textContent).toContain('Gerekçe yazın.');
     expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
@@ -122,6 +123,28 @@ describe('Devreye alma satırını düzeltme', () => {
     expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{ miktar: '12.5', kaynak: { malzemeId: 7, konumId: 4, partiId: 6 }, gerekce: 'ORN yanlış lot' }]);
     expect(kimligi(DUZELT)).toBeTruthy();
     expect(kapat).toHaveBeenCalledTimes(1);
+  });
+
+  it('satır yazıldıktan sonra sayılmış malzemede uyarır ama durdurmaz', async () => {
+    const istekler = sunucuKur(OKUYUCU, {
+      'GET /stok/devreye-hareketleri/41': () => json(200, { ...KAYIT, sonSayim: '2030-01-05T09:00:00Z' }),
+      'GET /stok/devreye-hareketleri/41?malzemeId=8': () => json(200, { ...KAYIT, malzemeId: 8, malzemeAd: 'Örnek pul', sonSayim: '2030-01-06T09:00:00Z' }), [`POST ${DUZELT}`]: () => json(200, { hareketId: 77 }),
+    });
+    acEkran(<DevreyeDuzeltPenceresi hareketId={41} kapat={vi.fn()} />);
+    const pencere = await screen.findByRole('dialog');
+    const uyari = await within(pencere).findByRole('note');
+    expect(uyari.textContent).toContain('sonra sayılmış');
+    expect(uyari.textContent).toMatch(/Örnek çubuk: (?!.*Örnek pul)/);
+    // Malzeme değişince eskisi depoya döner, yenisi düşer: ikisinin sayımı da yazar.
+    fireEvent.change(within(pencere).getByLabelText('Malzeme'), { target: { value: '8' } });
+    await within(pencere).findByText(/^Örnek pul: /);
+    expect(uyari.textContent).toContain('Örnek çubuk: ');
+    fireEvent.change(within(pencere).getByLabelText('Malzeme'), { target: { value: '7' } });
+    fireEvent.change(within(pencere).getByLabelText(/Doğru miktar/), { target: { value: '12' } });
+    fireEvent.change(within(pencere).getByLabelText(/Gerekçe/), { target: { value: 'ORN sayıldı' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Düzelt' }));
+    await screen.findByText('Satır düzeltildi.');
+    expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1);
   });
 
   it('girişte yalnız miktar düzeltilir, sınırı yazar; sunucunun reddinde pencere açık kalır', async () => {

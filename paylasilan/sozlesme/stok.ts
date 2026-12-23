@@ -2299,6 +2299,8 @@ export const devreyeHareketiCevabi = z.object({
   partiId: z.number().int().nullable(),
   // Karara bağlanan adedin miktarı; yeni miktar bunu aşamaz. Hammaddede sınır yalnız stoktur: null.
   enCok: ondalikMetinSemasi.nullable(),
+  // Sorulan malzeme satır yazıldıktan sonra depoda sayılmışsa son sayımı: sayım düzeltmeyi zaten içeriyor olabilir, pencere uyarır.
+  sonSayim: zamanSemasi.nullable(),
   // Kaynağı seçilebilen satırda (hammadde) sorulan malzemenin alınabileceği yerler.
   kaynakSecilir: z.boolean(),
   adaylar: z.array(z.object({ konumId: z.number().int(), konum: z.string(), partiId: z.number().int().nullable(), lotNo: z.string().nullable(), eldeki: ondalikMetinSemasi })),
