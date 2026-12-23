@@ -16,6 +16,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { smartesEmriAc, smartesHareketi } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
+import { CORE_FAZLA } from './devreye-alma-kurallar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { listeKayitlari } from './kurallar.ts';
 import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc, type SahteCevap, type SahteSmartes } from './sahte-smartes.ts';
@@ -78,7 +79,7 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
   // Adımları SmartES'e bağlı, geçmişi okunmuş ve başlamış SmartES emri. sayilan: adım başına SmartES'in saydığı, CORE'a yazılmış sağlam;
   // biri açılış adedidir (taban: ilk parça onaylı sayılır), gerisi okuma turuyla gelir.
   interface Kurulum { emirId: number; ie: number[]; no: string[]; makine: string[]; durumId: number[]; saydi: number[] }
-  async function kur(sayilan: number[], adet = 100): Promise<Kurulum> {
+  async function kur(sayilan: number[], adet = 100, ilkParcaOnayli = true): Promise<Kurulum> {
     sayac += 1;
     const harf = String.fromCharCode(65 + Math.floor(sayac / 26)) + String.fromCharCode(65 + (sayac % 26));
     const merkez = await tamam<{ id: number }>('POST', '/is-merkezleri', { kod: `TLM${harf}`, ad: 'ORN merkez' });
@@ -112,7 +113,7 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     const acilis = new Date(simdi - 3_600_000).toISOString();
     for (const ie of k.ie) {
       await o().vt.tx((db) => smartesHareketi(db, operatorId, emirId, ie, { tur: 'baslat', an: acilis }, 1));
-      await o().sahip.sorgu(`DO $$ BEGIN PERFORM set_config('tmiv2.smartes_yazar', 'evet', true);
+      if (ilkParcaOnayli) await o().sahip.sorgu(`DO $$ BEGIN PERFORM set_config('tmiv2.smartes_yazar', 'evet', true);
         INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, is_emri_id, kaynak, zaman)
         VALUES (${String(emirId)}, ${String(yoneticiId)}, ${String(ist.id)}, 'saglam', ${String(TABAN)}, false, ${String(ie)}, 'gecmis', '${acilis}'); END $$`);
     }
@@ -141,8 +142,8 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     await o().sahip.sorgu('UPDATE smartes_is_emri SET uretilen = $2, son_okuma = $3 WHERE adim_id = $1', [k.ie[i], n, new Date(simdi)]);
     await oku(k);
   }
-  const fire = async (k: Kurulum, id: number, adet: number): Promise<void> => {
-    sahte.isleyiciler.set('WsWorkordersRejectStatusList', () => tablo([{ ID: String(id), WORKORDER_NO: k.no[0]!, MACHINE_CODE: k.makine[0]!, REJECT_QUANTITY: String(adet), REJECT_NAME: 'ORN Kirik', LOG_DATETIME: an(0) }]));
+  const fire = async (k: Kurulum, id: number, adet: number, ad = 'ORN Kirik'): Promise<void> => {
+    sahte.isleyiciler.set('WsWorkordersRejectStatusList', () => tablo([{ ID: String(id), WORKORDER_NO: k.no[0]!, MACHINE_CODE: k.makine[0]!, REJECT_QUANTITY: String(adet), REJECT_NAME: ad, LOG_DATETIME: an(0) }]));
     simdi += 5 * 60_000;
     assert.equal((await kaliteAmbarTuru(o().vt, 'red', turOrtami())).tur, 'okundu');
   };
@@ -181,7 +182,7 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     await kisiEkle('planlama', 'planlama_proje');
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORNTL-', 0) ON CONFLICT (onek) DO NOTHING");
     hurdaNedeni = await no("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-TL', 'ORN neden', 990) RETURNING id");
-    await ortam.sahip.sorgu("INSERT INTO smartes_ad_esleme (tur, anahtar, ad, neden_id, sonuc, guncelleyen_kisi_id) VALUES ('fire', 'ad:ORN Kirik', 'ORN Kirik', $1, 'hurda', $2)", [hurdaNedeni, yoneticiId]);
+    await ortam.sahip.sorgu("INSERT INTO smartes_ad_esleme (tur, anahtar, ad, neden_id, sonuc, guncelleyen_kisi_id) VALUES ('fire', 'ad:ORN Kirik', 'ORN Kirik', $1, 'hurda', $2), ('fire', 'ad:ORN Fazla', 'ORN Fazla', $1, 'sayim-duzeltme', $2)", [hurdaNedeni, yoneticiId]);
     for (const b of smartesBaglari()) { assert.ok(!b.eksik, b.ad); b.kur(); }
     sahte = await sahteSmartesAc();
     await ayar('smartes.baglanti', true);
@@ -270,6 +271,63 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     assert.deepEqual([await saglam(g), await acik(g)], [45, [0]]);
     await say(g, 40);
     assert.deepEqual([await saglam(g), await acik(g)], [40, [0]], 'kapanmış telafi yeniden açılmaz');
+  });
+
+  test('K31b: SmartES\'in saydığı adet CORE\'da sonradan sağlamdan düşünce fark sayılmaz; yerine yazılan adet telafidir', async () => {
+    const k = await kur([50]);
+    await fire(k, yeniId(), 3, 'ORN Fazla');
+    assert.deepEqual([await saglam(k), (await op(k)).sorun], [47, null]);
+    const d = await tamam<DevreyeOnizlemesi>('GET', `/smartes/devreye-alma/${String(k.emirId)}`);
+    assert.deepEqual(d.adimlar.map((a) => [a.smartes, a.core, a.fark, a.engel]), [[50, 47, 0, null]]);
+    await reddedilir(govde(k, { saglam: [47, 50] }), 400, /Bu fark SmartES’e sonra girilecek mi/);
+    await yaz(k, { saglam: [47, 50], telafi: 'gelecek' });
+    await say(k, 53);
+    assert.deepEqual([await saglam(k), await acik(k), (await op(k)).sorun], [50, [0], null], 'SmartES o 3 adedi sonra sayınca ikinci kez yazılmaz');
+    const g = await kur([50]);
+    await yaz(g, { saglam: [50, 45], telafi: 'gelecek' });
+    await fire(g, yeniId(), 3, 'ORN Fazla');
+    assert.deepEqual([await saglam(g), await acik(g), (await op(g)).sorun], [45, [-2], null], 'telafinin karşıladığı fire bir daha düşmez');
+  });
+
+  test('K31b: ilk parça reddi SmartES farkı sayılmaz', async () => {
+    const k = await kur([50], 100, false);
+    // Açılış adedi yazılmadı: SmartES'in saydığı 49 adedin tamamı ilk parça kararı bekler.
+    await o().sahip.sorgu('UPDATE smartes_is_emri SET uretilen = 49, taban_uretilen = 0, taban_yazilan = 0 WHERE adim_id = $1', [k.ie[0]]);
+    await yaz(k, { saglam: [0, 10], telafi: 'gelecek' });
+    await tamam('POST', `/kalite-merkezi/ilk-parca/${String(k.emirId)}/karar`, { karar: 'ret', not: 'ORN' });
+    const x = await op(k);
+    assert.deepEqual([x.saglam, x.sorun, await acik(k)], [10, null, [10]]);
+  });
+
+  test('K31b: SmartES adedi son sayımdan önce okunmuşken azaltma telafidir; SmartES düzelince ikinci kez düşmez', async () => {
+    const k = await kur([50]);
+    k.saydi[0] = 60;
+    await oku(k);
+    assert.deepEqual([await saglam(k), (await op(k)).sorun], [60, null]);
+    await reddedilir(govde(k, { saglam: [60, 55] }), 400, /Bu fark SmartES’e sonra girilecek mi/);
+    await yaz(k, { saglam: [60, 55], telafi: 'gelecek' });
+    assert.deepEqual(await acik(k), [-5]);
+    await say(k, 60);
+    assert.deepEqual([await saglam(k), (await op(k)).sorun], [55, null]);
+    await say(k, 55);
+    assert.deepEqual([await saglam(k), await acik(k), (await op(k)).sorun], [55, [0], null]);
+  });
+
+  test('K31b: onay bekleyen sayım düzeltmesi henüz düşmüş sayılmaz; SmartES gerçekten azsa CORE fazladır ve ona inen azaltma kip sormaz', async () => {
+    const onizleme = async (k: Kurulum) => (await tamam<DevreyeOnizlemesi>('GET', `/smartes/devreye-alma/${String(k.emirId)}`)).adimlar.map((a) => [a.smartes, a.core, a.fark, a.engel]);
+    // SmartES'in adedi yazılmış sayımların hepsinden sonra okunur: fark kesindir.
+    const aynaOku = async (k: Kurulum, n: number) => { await o().sahip.sorgu('UPDATE smartes_is_emri SET uretilen = $3, son_okuma = $2 WHERE adim_id = $1', [k.ie[0], new Date(simdi), n]); await oku(k); };
+    const k = await kur([50]);
+    await aynaOku(k, 50);
+    await ayar('smartes.sayim-yazimi', 'onayla');
+    await fire(k, yeniId(), 3, 'ORN Fazla');
+    assert.deepEqual(await onizleme(k), [[50, 50, 0, null]]);
+    await ayar('smartes.sayim-yazimi', 'dogrudan');
+    const g = await kur([50]);
+    await aynaOku(g, 45);
+    assert.deepEqual(await onizleme(g), [[45, 50, -5, CORE_FAZLA]]);
+    await yaz(g, { saglam: [50, 45] });
+    assert.deepEqual([await saglam(g), await telafiler(g)], [45, []]);
   });
 
   test('T18, T19: iki eşzamanlı okuma telafiyi bir kez kapatır; telafi geri alınınca küçülür, sonraki SmartES adedi tam yazılır', async () => {

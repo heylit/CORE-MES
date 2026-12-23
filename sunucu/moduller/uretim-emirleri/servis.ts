@@ -1665,6 +1665,11 @@ export async function adimSaglamlari(db: Db, isEmriIdleri: readonly number[]): P
   return sonuc;
 }
 
+// adimSaglamlari ile aynı sağlam; red: ilk parça kararıyla sağlamdan düşen adet (SmartES onu saymış olabilir, kararı bilmez).
+export async function adimSaglamVeRedleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; red: number }>> {
+  return new Map((await sorgular.adimSayaclariGetir(db, isEmriIdleri)).map((x) => [x.isEmriId, { saglam: x.saglam + x.kararBekliyor, red: x.red }]));
+}
+
 export interface AdimKararSayaci { isEmriId: number | null; opNo: number | null; kararBekliyor: number; red: number }
 export async function adimKararSayaclari(db: Db, idler: readonly number[]): Promise<Map<number, AdimKararSayaci[]>> {
   const sonuc = new Map<number, AdimKararSayaci[]>(idler.map((id) => [id, []]));
