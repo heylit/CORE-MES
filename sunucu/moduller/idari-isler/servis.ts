@@ -14,10 +14,10 @@ import {
 } from '#paylasilan/sozlesme/idari-isler.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
 import { bildirimGonder, kararMetni } from '../bildirim/disari.ts';
-import { gununFazlaMesaisi, izinliKisiler } from '../ik/disari.ts';
+import { gununFazlaMesaisi, izinliKisiler, kisilerinDepartmanlari } from '../ik/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAra, firmaVarMi } from '../musteri-tedarikci/disari.ts';
-import { basladigiGunTakvimleri, vardiyaKadrosu } from '../vardiya/disari.ts';
+import { basladigiGunTakvimleri, kisilerinIsGunleri, vardiyaKadrosu } from '../vardiya/disari.ts';
 import {
   DEGER_GECERSIZ, DEMIRBAS_YOK, ZIMMET_BAGLI, ZIMMET_IADE_EDILMIS, ZIMMET_YOK, degerReddi, demirbasNo, elleDurumReddi, iadeReddi, iadeSonrasiDurum,
   zimmetlemeReddi,
@@ -291,13 +291,17 @@ export async function firmaSecenekleri(db: Db, ara: string): Promise<FirmaSecene
   return { firmalar: (await firmaAra(db, { metin: ara, sinir: FIRMA_SECIM_EN_COK, tur: 'tedarikci' })).map((f) => ({ id: f.id, ad: f.ad })) };
 }
 
-// IDR-18: kadro Vardiya'dan (vardiya kadrosundaki ve o gün vardiyası başlayan kişiler), izinli ve fazla mesai İK'dan.
+// IDR-18: takvimi olan kişi (atama ya da yetkinlik) o gün vardiyası ya da fazla mesaisi başlıyorsa, iş merkezi olmayan ya da iş merkezinin
+// düzeni girilmemiş personel (İK kaydı kişiye bağlı olanlar) o gün iş günüyse kadrodadır (VR-32). İkisi de Vardiya'dan; izinli ve fazla mesai İK'dan.
 async function gununKadrosu(db: Db, tarih: string): Promise<YemekHesabi> {
-  const kisiler = [...new Set((await vardiyaKadrosu(db, tarih)).flatMap((s) => s.kisiIdleri))];
-  const takvim = kisiler.length === 0
-    ? new Map()
-    : await basladigiGunTakvimleri(db, kisiler.map((id) => ({ tur: 'kisi' as const, id })), { baslangic: tarih, bitis: tarih });
-  const calisanlar = kisiler.filter((id) => (takvim.get(`kisi:${id}`)?.get(tarih)?.araliklar.length ?? 0) > 0);
+  const aralik = { baslangic: tarih, bitis: tarih };
+  const personel = [...(await kisilerinDepartmanlari(db, (await kisiSecenekleri(db)).map((k) => k.id))).keys()];
+  const kisiler = [...new Set([...(await vardiyaKadrosu(db, tarih)).flatMap((s) => s.kisiIdleri), ...personel])];
+  const takvim = await basladigiGunTakvimleri(db, kisiler.map((id) => ({ tur: 'kisi' as const, id })), aralik);
+  const vardiyasiBaslar = (id: number) => (takvim.get(`kisi:${id}`)?.get(tarih)?.araliklar.length ?? 0) > 0;
+  const isGunleri = await kisilerinIsGunleri(db, personel, aralik);
+  const ofisGunu = (id: number) => { const g = isGunleri.get(id); return g !== undefined && g.kaynak !== 'is-merkezi' && g.gunler.includes(tarih); };
+  const calisanlar = kisiler.filter((id) => vardiyasiBaslar(id) || ofisGunu(id));
   return yemekKadrosu(calisanlar, await izinliKisiler(db, tarih), await gununFazlaMesaisi(db, tarih));
 }
 

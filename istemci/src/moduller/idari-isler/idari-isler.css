@@ -81,7 +81,7 @@ button.tc-ii-talep:hover { border-color: var(--ink); }
 .tc-ii-yemek { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; gap: var(--b-5); margin-top: var(--b-4); }
 .tc-ii-hesap { display: grid; margin: 0; }
 .tc-ii-hesap > div { display: flex; justify-content: space-between; gap: var(--b-3); padding: var(--b-3) 0; border-bottom: 1px solid var(--edge); }
-.tc-ii-hesap dd { margin: 0; font-weight: 700; }
+.tc-ii-hesap dd { margin: 0; font-weight: 700; white-space: nowrap; }
 .tc-ii-duzeltme { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--b-3); }
 .tc-ii-toplam { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--b-3); margin: 0; font-size: var(--yazi-l); font-weight: 700; }
 .tc-ii-buyuk { font-size: var(--yazi-3xl); }

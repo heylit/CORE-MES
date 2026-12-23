@@ -434,7 +434,7 @@ export const bugunCevabi = z.object({
   }),
 });
 
-// Yemek sayısı (171 a): günün vardiya kadrosu - izinli + fazla mesaiye kalan + yemeğe kalan ziyaretçi + gerekçeli düzeltme.
+// Yemek sayısı (171 a): günün kadrosu (vardiyalı ve ofis) - izinli + kadro dışından fazla mesaiye gelen + yemeğe kalan ziyaretçi + gerekçeli düzeltme.
 // Kadro ve izinli sunucuda Vardiya ve İK'dan hesaplanır; fazla mesai ve ziyaretçi bağlamaya kadar elle girilir (uyum borcu).
 export const YEMEK_ADET_EN_COK = 999;
 export const DUZELTME_NEDENI_EN_UZUN = 200;

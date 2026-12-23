@@ -23,7 +23,7 @@ Bu modül şunları varsaydı:
 8. Kalemi yalnız idari işler yazar; müdür okur.
 
 3. parça (yemek sayısı) şunları varsaydı:
-1. Kadro, vardiya kadrosunda olup o gün vardiyası başlayan kişilerdir; ofis personeli düzeltmeyle eklenir.
+1. Kadro, o gün vardiyası ya da fazla mesaisi başlayan kişiler ile o gün iş günü olan ofis personelidir (iş günü kuralı VR-32). Kişi günde bir kez sayılır: iş gününde fazla mesaiye kalana ikinci öğün eklenmez, gerekirse düzeltmeyle girilir (4926).
 2. İzinli yalnız kadrodakilerden sayılır (İK onaylı izin).
 3. Fazla mesai İK'dan gelir (onay bekleyen de sayılır, izindeki sayılmaz); ziyaretçi bağlamaya kadar elle girilir.
 4. Düzeltme eksi olabilir, gerekçesi zorunludur.
