@@ -17,11 +17,11 @@ function Ekran({ g }: { g: FasonGonderimi }) {
   // Oturum okunmadan yetki yoktur; düğme okununca çizilir.
   return <>{useIslem('sayfa.stok') && <button onClick={() => f.ac(g)}>Aç</button>}{f.pencere}</>;
 }
-async function pencereAc(g: FasonGonderimi, cevaplar: Parameters<typeof sunucuKur>[1] = BASARILI, kisi = DEPOCU) {
+async function pencereAc(g: FasonGonderimi, cevaplar: Parameters<typeof sunucuKur>[1] = BASARILI, kisi = DEPOCU, baslik = 'Fasona gönder') {
   const istekler = sunucuKur(kisi, cevaplar);
   acEkran(<Ekran g={g} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Aç' }));
-  const p = await screen.findByRole('dialog', { name: 'Fasona gönder' });
+  const p = await screen.findByRole('dialog', { name: baslik });
   return {
     p, yazilan: () => istekler.filter((i) => i.yontem === 'POST').map((i) => [i.yol, i.govde]),
     alan: () => within(p).getByRole('textbox', { name: /Gidecek adet/ }) as HTMLInputElement,
@@ -89,6 +89,31 @@ describe('4708 Fasona gönder penceresi', () => {
     fireEvent.click(bilinmez.dugme('Gönder'));
     await kapandi();
     expect(bilinmez.yazilan()).toEqual([[CIKIS, {}]]);
+  });
+
+  it('4746: ürün çıkışında adet yazılır, kalanı söyler; adedi bilinmeyen erken çıkışta boş bırakılabilir', async () => {
+    const URUN: FasonGonderimi = { birak: null, kalemId: 77, emir: 'ORN-UE-9', parca: 'ORN Flanş', firma: 'ORN Müşteri', adet: 10, adetSabit: false, erken: false, urun: true };
+    const u = await pencereAc(URUN, BASARILI, DEPOCU, 'Sevk et');
+    expect(u.alan().value).toBe('10');
+    expect(u.p.textContent).not.toContain('Sipariş');
+    u.yaz('11');
+    expect(u.dugme('Sevk et').disabled).toBe(true);
+    u.yaz('6');
+    expect(u.p.textContent).toContain('Kalan 4 adet "Sevkiyata bırakılacak" olarak bu listede bekler.');
+    fireEvent.click(u.dugme('Sevk et'));
+    await kapandi();
+    expect(u.yazilan()).toEqual([[CIKIS, { adet: 6 }]]);
+    expect(await screen.findByText('6 adet sevk edildi · ORN Müşteri')).toBeTruthy();
+    for (const [metin, govde] of [['', {}], ['2', { adet: 2 }]] as const) {
+      cleanup();
+      const erken = await pencereAc({ ...URUN, adet: null, erken: true }, BASARILI, DEPOCU, 'Sevk et');
+      erken.yaz('0');
+      expect(erken.dugme('Sevk et').disabled).toBe(true);
+      erken.yaz(metin);
+      fireEvent.click(erken.dugme('Sevk et'));
+      await kapandi();
+      expect(erken.yazilan()).toEqual([[CIKIS, govde]]);
+    }
   });
 
   it('bırakıldıktan sonra çıkış yazılamazsa bunu söyler ve kapanır; bırakma yazılamazsa adet durur', async () => {

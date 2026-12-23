@@ -5,7 +5,7 @@ import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { malzemeIstekleriSorgusu, toplamalarSorgusu, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
-  IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, fasonaIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
+  IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, urunSevkiIsi, type IsKaynagi,
 } from '../kurallar.ts';
 import { emirMalzemeleri, emirNolari, emirlerinProjeleri } from '../../uretim-emirleri/disari.ts';
@@ -78,7 +78,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     const yer = await fasonaGidecekYerMetinleri(db, l.filter((g) => g.gidecek > 0 && g.asama !== null && g.asama !== 'depoda'));
     return l.flatMap((g) => {
       const s = fasonaIsi(g, yer.get(g.isEmriId) ?? null);
-      return s === null ? [] : [{ ...s, emirId: g.uretimEmriId, opNo: g.opNo, malzemeId: g.malzemeNo }];
+      return [s, fasondanDonecekIsi(g)].flatMap((x) => (x === null ? [] : [{ ...x, emirId: g.uretimEmriId, opNo: g.opNo, malzemeId: g.malzemeNo }]));
     });
   },
   // 4746: depoda sıradaki istasyon adımını bekleyen parça (fasondan dönen dahil).
@@ -107,7 +107,7 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
 // Proje okunamazsa satır projesiz gelir (iş listesi düşmez); proje uydurulmaz.
 async function projeleriYaz(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<IsSatiri[]> {
   const sade = l.map((x): IsSatiri => {
-    const s = { ...x }; delete s.projeId; delete s.emirId; delete s.kabulSatirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.fasonda; delete s.fasonBekliyor; delete s.malzemeId; delete s.parcaMiktari; return s;
+    const s = { ...x }; delete s.projeId; delete s.emirId; delete s.kabulSatirId; delete s.opNo; delete s.isEmriId; delete s.fasonGidisi; delete s.fasonda; delete s.fasonBekliyor; delete s.fasonDonecek; delete s.malzemeId; delete s.parcaMiktari; return s;
   });
   const emirler = await emirBaglari(db, l, gunluk);
   const ozellikler = await malzemeOzellikleriOku(db, l, gunluk);

@@ -96,7 +96,7 @@ describe('stok: satış siparişi kaleminin depo çıkışı (3429-3 F4b, gerçe
     assert.equal(s?.kaynak, 'siparis', 'tetiklenen sipariş kalemi depoya düşer');
     return kalemId;
   };
-  const cikis = (kalemId: number) => istek<Hata & { hareketIdler: number[]; uyarilar?: string[] }>('POST', `/stok/depo-sevk/${kalemId}/cikis`);
+  const cikis = (kalemId: number, adet?: number) => istek<Hata & { hareketIdler: number[]; uyarilar?: string[] }>('POST', `/stok/depo-sevk/${kalemId}/cikis`, adet === undefined ? undefined : { adet });
 
   before(async () => {
     ortam = await testVeritabaniKur('stok_siparis_sevki');
@@ -119,7 +119,9 @@ describe('stok: satış siparişi kaleminin depo çıkışı (3429-3 F4b, gerçe
     assert.deepEqual(await istekler(s.satir), [{ miktar: '4.0000', durum: 'bekliyor' }], 'F2: onayda istek açılır');
     const kalemId = await depoya(s.satir);
 
-    const c = await cikis(kalemId);
+    assert.equal((await cikis(kalemId, 3)).durum, 409, '4746: satış kalemi bölünmez, yazılan adet yok sayılmaz');
+    assert.deepEqual([await stok(m), await sevkCikisi(m)], [10, 0]);
+    const c = await cikis(kalemId, 4);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     assert.equal(c.govde.hareketIdler.length, 1);
     assert.equal(c.govde.uyarilar, undefined);

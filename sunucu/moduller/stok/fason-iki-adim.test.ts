@@ -1071,6 +1071,35 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal(giren.get(e.sonraki)?.gonderilebilir, 10, 'sonraki adıma giren');
   });
 
+  test('4746: firmadaki parça, siparişi ve sevkiyat kalemi olmasa da iki listede "Fasondan dönecek" satırıdır; kısmi dönüşte kalanla durur, siparişi açılınca ikinci satır olmaz', async () => {
+    await karantina();
+    const f = await fasonFirmaKur(false);
+    const firma = (await o().sahip.tek<{ ad: string }>('SELECT ad FROM musteri_tedarikci_firma WHERE id = $1', [f.firmaId]))!.ad;
+    const e = await fasonluEmir(f.firmaId);
+    assert.equal((await depoSatirlari(e.id)).some((s) => s.anahtar.startsWith('fasonda:')), false, 'gitmemiş parça dönmez');
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 9 })).durum, 200);
+    await o().sahip.sorgu("UPDATE sevkiyat_bekleyen SET depo_zamani = now(), depo_kisi_id = $2 WHERE uretim_emri_id = $1 AND kaynak = 'fason'", [e.id, yoneticiId]);
+    const satirlar = async () => {
+      const l = await depoSatirlari(e.id);
+      const al = (x: readonly IsSatiri[]) => x.map((s) => [s.anahtar, s.ozet, s.nereden, s.miktar, s.eylemler.map((y) => y.anahtar)]);
+      assert.deepEqual(al((await emirOp(e.id)).isler), al(l), 'iki liste aynı satır');
+      return al(l);
+    };
+    const donecek = (adet: string) => [[`fasonda:${String(e.fasonIsEmriId)}`, 'Fasondan dönecek', firma, adet, ['kabul-et']]];
+    assert.deepEqual(await satirlar(), donecek('9'));
+    const kabul = await istek('depo', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: urunNo, miktar: '6', fasonIsi: { isEmriId: e.fasonIsEmriId } }] });
+    assert.equal(kabul.durum, 200, JSON.stringify(kabul.govde));
+    assert.deepEqual(await satirlar(), donecek('3'), 'kısmi dönüş işi kapatmaz');
+    const operator = (await istek<IslerCevabi>('operator', 'GET', '/stok/isler')).govde.satirlar?.find((s) => s.anahtar === `fasonda:${String(e.fasonIsEmriId)}`);
+    assert.deepEqual(operator?.eylemler ?? [], [], 'kabul yetkisi olmayana düğme gitmez');
+
+    const sip = await hizmetSiparisi(f.firmaId);
+    await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET is_emri_id = $2 WHERE id = $1', [sip.siparisSatirId, e.fasonIsEmriId]);
+    assert.deepEqual((await satirlar()).map((s) => s[0]), [`siparis:${String(sip.siparisSatirId)}`]);
+    assert.equal((await fasonKabulu(sip.siparisSatirId, urunNo, 3, e.fasonIsEmriId)).durum, 200);
+    assert.equal((await satirlar()).some((s) => String(s[0]).startsWith('fasonda:')), false);
+  });
+
   test('4708: depo listesindeki fason dönüşü siparişsiz de siparişli de kabul edilir; ekranın okuduğu iş, sipariş ve kalem birbirini tutar', async () => {
     await karantina();
     const f = await fasonFirmaKur(false);

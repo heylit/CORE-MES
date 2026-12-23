@@ -931,7 +931,8 @@ export async function depoSevkListesi(db: Db): Promise<DepoSevkCevabi> {
 // adet emrin kilidi altında yeniden okunur, eşzamanlı ikinci çıkış kalemi depoda bulamaz.
 // 4708: gidiş yazılmışsa (çıkışı geri alınmış) parça o adetle çıkar; başka adet sessizce yok sayılmaz.
 const FASON_CIKIS_SABIT = (istenen: string, yazilan: string): string => `Bu gidiş ${yazilan} adet olarak yazılmış; ${istenen} adet çıkamaz. Listeyi yenileyin.`;
-const FASON_CIKIS_AZALDI = (gorulen: string, simdi: string): string => `Gidecek adet değişti: ekranda ${gorulen}, şimdi ${simdi}. Listeyi yenileyin.`;
+const CIKIS_ADEDI_AZALDI = (gorulen: string, simdi: string): string => `Gidecek adet değişti: ekranda ${gorulen}, şimdi ${simdi}. Listeyi yenileyin.`;
+const CIKIS_ADEDI_YAZILMAZ = (adet: string): string => `Bu kalem bölünmez; ${adet} adedin hepsi çıkar.`;
 // 4726: emrin bitişi önce emri, sonra ürün kalemlerini kilitler; çıkış ve geri alma da aynı sırayla (stok hareketi emre başvurur).
 async function urunEmriniKilitle(db: Db, kalemId: number): Promise<void> {
   const emirId = await urunKalemininEmri(db, kalemId);
@@ -943,14 +944,15 @@ export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, gor
   await urunEmriniKilitle(db, kalemId);
   const k = await depoKalemiAl(db, kalemId, 'cikis');
   const sonuc: { hareketIdler: number[]; uyarilar: string[]; cikan?: string } = { hareketIdler: [], uyarilar: [] };
-  if (k.kaynak === 'urun') Object.assign(sonuc, await urunDepoCikisi(db, kisiId, k));
+  if (gorulenAdet !== undefined && k.kaynak !== 'urun' && k.kaynak !== 'fason' && k.adet !== null && gorulenAdet !== Number(k.adet)) throw cakisma(CIKIS_ADEDI_YAZILMAZ(String(Number(k.adet))));
+  if (k.kaynak === 'urun') Object.assign(sonuc, await urunDepoCikisi(db, kisiId, k, gorulenAdet));
   else if (k.kaynak === 'siparis') Object.assign(sonuc, await siparisDepoCikisi(db, kisiId, k));
   else if (k.kaynak === 'fason') {
     let hareketId = k.fasonHareketId;
     if (hareketId === null) {
       if (fasonGidisYazici === null || k.uretimEmriId === null || k.isEmriId === null || k.adet === null) throw gecersiz('Fason gidişi bu kalemden yazılamıyor; Dış operasyonlardan gönderin.');
       const adet = gorulenAdet ?? Number(k.adet);
-      if (adet > Number(k.adet)) throw cakisma(FASON_CIKIS_AZALDI(String(adet), String(Number(k.adet))));
+      if (adet > Number(k.adet)) throw cakisma(CIKIS_ADEDI_AZALDI(String(adet), String(Number(k.adet))));
       hareketId = (await fasonGidisYazici(db, kisiId, { uretimEmriId: k.uretimEmriId, isEmriId: k.isEmriId, adet, sevkKalemiId: k.kalemId })).hareketId;
     } else if (gorulenAdet !== undefined && k.adet !== null && gorulenAdet !== Number(k.adet)) throw cakisma(FASON_CIKIS_SABIT(String(gorulenAdet), String(Number(k.adet))));
     await fasonGidisiniTasi(db, kisiId, hareketId, true, 'Depo çıkışı, fasona');
@@ -961,18 +963,23 @@ export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, gor
 
 // Erken çıkışta (945 a) eksik çıkışı durdurmaz: eldeki kadarı çıkar, eksik uyarıdır. Yola önceden taşınmış parça (göçten önce onaylanmış iş)
 // firmanın Yolda konumundan önce alınır.
-async function urunDepoCikisi(db: Db, kisiId: number, k: DepoKalemi): Promise<{ hareketIdler: number[]; uyarilar: string[]; cikan?: string }> {
+// 4746: yazilan, pencerede yazılan adettir; gidecekten az olabilir, kalan kendi kalemiyle bekler (depoCikisiYaz). Stoğu izlenmeyen üründe yalnız kaleme yazılır.
+async function urunDepoCikisi(db: Db, kisiId: number, k: DepoKalemi, yazilan?: number): Promise<{ hareketIdler: number[]; uyarilar: string[]; cikan?: string }> {
+  if (yazilan !== undefined && k.adet !== null && yazilan > Number(k.adet)) throw cakisma(CIKIS_ADEDI_AZALDI(String(yazilan), String(Number(k.adet))));
+  const izlenmeyen = { hareketIdler: [], uyarilar: [], ...(yazilan === undefined ? {} : { cikan: String(yazilan) }) };
   const emir = k.uretimEmriId === null ? null : await uretimEmriOzeti(db, k.uretimEmriId);
-  if (!emir || emir.malzemeNo === null) return { hareketIdler: [], uyarilar: [] };
+  if (!emir || emir.malzemeNo === null) return izlenmeyen;
   const malzemeId = emir.malzemeNo;
   const o = await malzemeOzeti(db, malzemeId);
-  if (!o || (o.tur !== 'mamul' && o.tur !== 'yarimamul')) return { hareketIdler: [], uyarilar: [] };
+  if (!o || (o.tur !== 'mamul' && o.tur !== 'yarimamul')) return izlenmeyen;
   const yolda = k.firmaId === null ? null : await firmaKonumuBul(db, k.firmaId, 'yolda');
   const yoldakiler = yolda === null ? [] : (await sorgular.istasyondakiEmirBakiyeleri(db, yolda, malzemeId, emir.id)).map((b) => ({ ...b, konumId: yolda, konumTuru: 'yolda' as const }));
   const bakiyeler = [...yoldakiler, ...await sorgular.emrinSevkBakiyeleri(db, malzemeId, emir.id)];
   // Bitmemiş emrin erken çıkışında adet henüz yoktur: sevk edilebilir olanın hepsi çıkar.
   const ncr = await acikNcrPartileri(db, bakiyeler);
-  const istenen = k.adet !== null ? sevkAdediBinde(k.adet) : k.erken ? sevkKaynaklariSec(bakiyeler, 1n << 62n, ncr).secim.reduce((t, b) => t + b.alinan, 0n) : null;
+  const gidecek = k.adet !== null ? sevkAdediBinde(k.adet) : k.erken ? sevkKaynaklariSec(bakiyeler, 1n << 62n, ncr).secim.reduce((t, b) => t + b.alinan, 0n) : null;
+  if (yazilan !== undefined && gidecek !== null && BigInt(yazilan) * 1000n > gidecek) throw cakisma(CIKIS_ADEDI_AZALDI(String(yazilan), bindenMetin(gidecek)));
+  const istenen = yazilan === undefined ? gidecek : BigInt(yazilan) * 1000n;
   if (istenen === null) throw gecersiz(`Emir ${emir.emirNo}: sevk adedi bilinmiyor; stok yazılamaz.`);
   if (istenen === 0n) throw cakisma(`Emir ${emir.emirNo}: sevk edilebilir parça yok.`);
   const r = sevkKaynaklariSec(bakiyeler, istenen, ncr);

@@ -2742,7 +2742,7 @@ export function sevkIsi(d: DepoSevkSatiri, nereden = 'Depo'): IsSatiri {
     aciklama: cikis ? 'Sevkiyat tetikledi; çıkış bu satırdan yazılır.' : 'Gelen kalem mal kabul belgesiyle kapanır.',
     durum: d.erken ? 'Erken' : 'Bekliyor', ton: d.erken ? 'uyari' : 'bilgi', zaman: d.tetiklendi,
     eylemler: cikis ? [{ anahtar: 'sevk-et', kayitId: d.kalemId }] : [{ anahtar: 'kabul-et', kayitId: d.siparisSatirId }],
-    etiket: null, ...(d.adetSabit === true ? { adetSabit: true } : {}),
+    etiket: null, ...(d.adetSabit === true ? { adetSabit: true } : {}), ...(cikis && d.kaynak === 'urun' ? { urunCikisi: true } : {}),
   };
 }
 // 4699: fason siparişi (no, firma, adet); fiyat yoktur.
@@ -2776,6 +2776,16 @@ export function fasonaIsi(g: FasonGidisGirdisi, nereden: string | null = 'Depo')
     isEmriId: g.isEmriId, fasonGidisi: true, fasonda: g.fasonda, ...(bekliyor ? { fasonBekliyor: true } : {}),
   };
 }
+// 4746: firmada duran parçanın dönüşü siparişe ya da sevkiyat kalemine bağlı olmasa da depo işidir; "Kabul et" mal kabulü o fason işiyle açar.
+export function fasondanDonecekIsi(g: Pick<FasonGidisGirdisi, 'isEmriId' | 'emirNo' | 'malzemeAd' | 'firmaAd' | 'siparisler' | 'fasonda'>): (IsSatiri & FasonEsi) | null {
+  if (g.fasonda <= 0) return null;
+  return {
+    anahtar: `fasonda:${String(g.isEmriId)}`, tur: 'fason', no: fasonSiparisNo(g.siparisler) ?? g.emirNo, ozet: 'Fasondan dönecek',
+    malzeme: g.malzemeAd, miktar: String(g.fasonda), birim: 'adet', nereden: fasonFirmasi(g.firmaAd, g.siparisler), nereye: 'Depo',
+    aciklama: fasonSiparisMetni(g.siparisler), durum: 'Fasonda', ton: 'bilgi', zaman: null, eylemler: [{ anahtar: 'kabul-et', kayitId: null }], etiket: null,
+    isEmriId: g.isEmriId, fasonDonecek: true,
+  };
+}
 const fasonaOzeti = (fasonda: number | undefined): string => (fasonda === undefined || fasonda === 0 ? 'Fasona gidecek' : `Fasona gidecek, ${String(fasonda)} adet fasonda`);
 // 4699: depoda son çıkış bekleyen fason gidişi de siparişini ve firmasını taşır; adımın öteki gidişiyle aynı bilgi.
 export const fasonSevkIsi = (s: IsSatiri, g: Pick<FasonGidisGirdisi, 'firmaAd' | 'siparisler' | 'fasonda'>): IsSatiri & FasonEsi => ({
@@ -2787,11 +2797,13 @@ export const fasonSevkIsi = (s: IsSatiri, g: Pick<FasonGidisGirdisi, 'firmaAd' |
 // olan eylemidir; gidiş yapılınca dönüş bugünkü satırıyla kalır. İş emri boş ya da eşi olmayan satır değişmez. Satırın emri ve projesi
 // gidişinkidir (ikisi aynı iş emrinin emri). 4699: firmada parça varken aynı satırdan dönüş de kabul edilir; hiç parça gitmemişken
 // kabul düğmesi yoktur (fasonda bilinmiyorsa dönüş satırı olduğu gibi kalır).
-export interface FasonEsi { isEmriId?: number | null; fasonGidisi?: boolean; fasonda?: number; fasonBekliyor?: boolean; malzemeId?: number | null }
+// 4746: fasonDonecek, firmadaki parçanın kendi satırıdır; dönüşü siparişte ya da sevkiyatta satır olarak duruyorsa ikinci satır olmaz.
+export interface FasonEsi { isEmriId?: number | null; fasonGidisi?: boolean; fasonda?: number; fasonBekliyor?: boolean; fasonDonecek?: boolean; malzemeId?: number | null }
 export function fasonSatirlariniBirlestir<T extends IsSatiri & FasonEsi>(tumu: readonly T[]): T[] {
   // 4699: erken bırakılmış gidiş hiç üretilmemişken de son çıkış listesindedir; adımın "bekliyor" satırı onun yanında ikinci satır olmaz.
   const gidisli = new Set(tumu.flatMap((s) => (s.fasonGidisi === true && s.fasonBekliyor !== true && s.isEmriId != null ? [s.isEmriId] : [])));
-  const satirlar = tumu.filter((s) => s.fasonBekliyor !== true || s.isEmriId == null || !gidisli.has(s.isEmriId));
+  const donuslu = new Set(tumu.flatMap((s) => (s.fasonDonecek !== true && s.isEmriId != null && (s.anahtar.startsWith('siparis:') || s.anahtar.startsWith('sevk:')) && s.fasonGidisi !== true ? [s.isEmriId] : [])));
+  const satirlar = tumu.filter((s) => s.isEmriId == null || ((s.fasonBekliyor !== true || !gidisli.has(s.isEmriId)) && (s.fasonDonecek !== true || !donuslu.has(s.isEmriId))));
   // Risk (D1 bakışı): parçalı gidiş ya da bölünmüş dönüşte (iş emrinde birden çok gidiş ya da dönüş) satırlar olduğu gibi kalır;
   // birleşme yalnız tam bir gidiş ve tam bir dönüş olduğunda, ki hiçbir kalemin eylemi kaybolmasın.
   const donusler = new Map<number, T[]>();

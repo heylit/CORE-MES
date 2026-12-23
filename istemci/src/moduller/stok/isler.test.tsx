@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AcikSiparisSatiri, IsKutusuCevabi, MalzemeIstegi, ParcaHazirlaCevabi, RafaYerlestirCevabi, UretimeVerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { EYLEM, inceleHedefi } from './Isler.tsx';
+import { EYLEM, PENCERE_PARAMETRELERI, inceleHedefi } from './Isler.tsx';
 import { islerCevabi, isSatiri } from './isler-ornek.ts';
 import { DEPOCU, OKUYUCU, ac, json, ornekTeslim, sunucuKur } from './test-ortak.tsx';
 
@@ -487,6 +487,12 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     expect(EYLEM['sevk-et'].hedef(gidis, 55)).toMatchObject({ birak: { fason: { kalemId: 55, birak: null } } });
     expect(EYLEM['sevk-et'].hedef(gidis, null)).toEqual({ pencere: 'sevk' });
     expect(EYLEM['sevk-et'].hedef(s('sevk:41'), 41)).toEqual({ pencere: 'sevk' });
+    // 4746: ürün çıkışı da adet penceresini açar, siparişsiz fason dönüşü mal kabulü fason işiyle; pencere kapanınca adresi temizlenir.
+    const urunHedefi = EYLEM['sevk-et'].hedef({ ...s('sevk:41'), urunCikisi: true }, 41);
+    expect(urunHedefi).toMatchObject({ birak: { fason: { kalemId: 41, birak: null, urun: true } } });
+    expect((urunHedefi as { birak: { fason: object } }).birak.fason).not.toHaveProperty('siparis');
+    expect(EYLEM['kabul-et'].hedef(s('fasonda:70'), null)).toEqual({ pencere: 'mal-kabul', ek: { fasonIsEmri: '70' } });
+    expect(PENCERE_PARAMETRELERI).toContain('fasonIsEmri');
     expect(EYLEM['transfer-et'].hedef(s('toplama:3'), 3)).toEqual({ pencere: 'transfer' });
     expect(EYLEM['teslim-et'].hedef(s('istek:5'), 5)).toEqual({ pencere: 'teslim', ek: { istek: '5' } });
     expect(EYLEM['teslim-et'].hedef(s('istek:5'), null)).toBeNull();

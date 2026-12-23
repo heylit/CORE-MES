@@ -695,25 +695,46 @@ export function sevkSatiri(k: DepoSevkSatiri): Satir {
 // depocu durmaz, dönüş siparişsiz yazılır. Adet kalemin kalanıdır, firmada kalanı geçmez.
 export function fasonSevkSatiri(k: DepoSevkSatiri, is: FasonIsi, acikSiparisler: readonly AcikSiparisSatiri[]): Satir {
   const { sevkKalemiId, sevkEtiketi } = sevkSatiri(k);
-  const siparisler = acikSiparisler.filter((x) => x.isEmriId === is.isEmriId && x.malzemeTur === 'hizmet');
   const firmada = fasonOnerilenAdet(is);
-  const kalan = k.adet === null ? firmada : String(Math.max(0, Math.min(Number(firmada), Number(k.adet) - Number(k.kabulAdet ?? 0))));
+  return { ...fasonIsiSatiri(is, acikSiparisler, k.adet === null ? firmada : String(Math.max(0, Math.min(Number(firmada), Number(k.adet) - Number(k.kabulAdet ?? 0))))), sevkKalemiId, sevkEtiketi };
+}
+// 4746: sevkiyat kalemi olmayan dönüş, yalnız fason işiyle (Depo işleri "Fasondan dönecek" satırı).
+export function fasonIsiSatiri(is: FasonIsi, acikSiparisler: readonly AcikSiparisSatiri[], kalan = fasonOnerilenAdet(is)): Satir {
+  const siparisler = acikSiparisler.filter((x) => x.isEmriId === is.isEmriId && x.malzemeTur === 'hizmet');
   return {
     ...(siparisler.length === 1 ? siparistenSatir(bosSatir(), siparisler[0]!) : bosSatir()), ...fasonIsiAlanlari(is),
-    miktar: kalan === '0' ? '' : kalan, bekleyenFasonIsi: '', sevkKalemiId, sevkEtiketi,
+    miktar: kalan === '0' ? '' : kalan, bekleyenFasonIsi: '',
   };
+}
+function useFasonIsi(isEmriId: number | null) {
+  const isler = useQuery({
+    queryKey: anahtarlar.liste('fason-isleri', { isEmriId: String(isEmriId) }), enabled: isEmriId !== null,
+    queryFn: () => api.get<FasonIsleriCevabi>(`/stok/fason-isleri?isEmriId=${String(isEmriId)}`),
+  });
+  const siparisler = useQuery({ queryKey: anahtarlar.liste('acik-siparis-satirlari', {}), enabled: isEmriId !== null, queryFn: () => api.get<AcikSiparisSatirlariCevabi>('/stok/acik-siparis-satirlari') });
+  return { isler, siparisler, is: isler.data?.isler.find((x) => x.isEmriId === isEmriId) };
+}
+const FASON_ISI_KAPALI = 'Fason işi açık değil: adımı tamamlanmış ya da emri kapanmış olabilir.';
+// `?fasonIsEmri=` tek başına: sevkiyat kalemi ve seçilmiş siparişi olmayan dönüş.
+function FasonIsiKalemi({ isEmriId, doldur }: { isEmriId: number; doldur: (s: Satir) => void }) {
+  const { isler, siparisler, is } = useFasonIsi(isEmriId);
+  const [dolduruldu, setDolduruldu] = useState(false);
+  useEffect(() => {
+    if (!is || !siparisler.data || dolduruldu) return;
+    setDolduruldu(true);
+    doldur(fasonIsiSatiri(is, siparisler.data.satirlar));
+  }, [is, siparisler.data]);
+  const hatali = [isler, siparisler].find((x) => x.isError);
+  if (hatali && !dolduruldu) return <DurumKutusu durum="hata" mesaj={hataMetni(hatali.error)} yenile={() => void hatali.refetch()} />;
+  if (dolduruldu || !isler.data || is) return null;
+  return <p className="tc-stok-tam tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{FASON_ISI_KAPALI}</p>;
 }
 function SevkKalemi({ kalemId, doldur }: { kalemId: number; doldur: (s: Satir, satinAlma: boolean) => void }) {
   const l = useDepoSevk();
   const [dolduruldu, setDolduruldu] = useState(false);
   const k = l.data?.find((x) => x.kalemId === kalemId && x.is === 'kabul');
   const isEmriId = k?.kaynak === 'fason-donus' ? k.isEmriId : null;
-  const isler = useQuery({
-    queryKey: anahtarlar.liste('fason-isleri', { isEmriId: String(isEmriId) }), enabled: isEmriId !== null,
-    queryFn: () => api.get<FasonIsleriCevabi>(`/stok/fason-isleri?isEmriId=${String(isEmriId)}`),
-  });
-  const siparisler = useQuery({ queryKey: anahtarlar.liste('acik-siparis-satirlari', {}), enabled: isEmriId !== null, queryFn: () => api.get<AcikSiparisSatirlariCevabi>('/stok/acik-siparis-satirlari') });
-  const is = isler.data?.isler.find((x) => x.isEmriId === isEmriId);
+  const { isler, siparisler, is } = useFasonIsi(isEmriId);
   useEffect(() => {
     if (!k || dolduruldu) return;
     if (isEmriId === null) {
@@ -728,7 +749,7 @@ function SevkKalemi({ kalemId, doldur }: { kalemId: number; doldur: (s: Satir, s
   if (hatali && !dolduruldu) return <DurumKutusu durum="hata" mesaj={hataMetni(hatali.error)} yenile={() => void hatali.refetch()} />;
   if (dolduruldu || !l.data) return null;
   if (k && (isEmriId === null || !isler.data || is)) return null;
-  return <p className="tc-stok-tam tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{k ? 'Fason işi açık değil: adımı tamamlanmış ya da emri kapanmış olabilir.' : 'Sevkiyat kalemi kabul beklemiyor: kabul edilmiş ya da tetiği geri alınmış olabilir.'}</p>;
+  return <p className="tc-stok-tam tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{k ? FASON_ISI_KAPALI : 'Sevkiyat kalemi kabul beklemiyor: kabul edilmiş ya da tetiği geri alınmış olabilir.'}</p>;
 }
 
 // Fason işiyle açılan mal kabul adresi (2426, yer imi): `?fasonIsEmri=&siparisSatiri=&konum=`. Hizmet sipariş satırı, firmanın fason kutusu ve
@@ -920,6 +941,9 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
             {Number.isInteger(fasonIsEmri) && fasonIsEmri > 0 && Number.isInteger(fasonSiparis) && fasonSiparis > 0 && (
               <FasonSiparisi siparisSatirId={fasonSiparis} konumId={Number.isInteger(fasonKonum) && fasonKonum > 0 ? fasonKonum : null} isEmriId={fasonIsEmri}
                 doldur={(s) => { taslak.dolduruluyor(); setTur('satin_alma'); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), s]); }} />
+            )}
+            {Number.isInteger(fasonIsEmri) && fasonIsEmri > 0 && !(fasonSiparis > 0) && (
+              <FasonIsiKalemi isEmriId={fasonIsEmri} doldur={(s) => { taslak.dolduruluyor(); setTur('satin_alma'); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), s]); }} />
             )}
             {Number.isInteger(emirId) && emirId > 0 && <EmirEksikleri emirId={emirId} doldur={(l) => { taslak.dolduruluyor(); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), ...l]); }} />}
             {siparisSatirId !== undefined && <SiparisSatiriDoldur id={siparisSatirId} doldur={(x) => { taslak.dolduruluyor(); setTur('satin_alma'); setSatirlar((m) => [...m.filter((y) => !bosMu(y)), siparistenSatir(bosSatir(), x)]); }} />}
