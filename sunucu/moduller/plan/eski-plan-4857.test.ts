@@ -3,7 +3,7 @@ import { describe, mock, test } from 'node:test';
 import type { CanliyaAlOnizlemesiCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { DegerlendirmeDurumuCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { DK, ms, ortam, saatiSabitle, SABIT_AN, satirlari } from './gecis-zinciri-ortak.test.ts';
-import { planEskiligi, yazimAni } from './planlama-kurallar.ts';
+import { baslamamisUyarisi, planEskiligi, yazimAni } from './planlama-kurallar.ts';
 
 // 4857: plan kurulduktan sonra beklemişse canlıya yazılan saatler Kokpit'tekinden ayrılır. Önizleme bunu söyler, plan gönderilmez; "Planı
 // güncelle" (bütün işler yeniden planlanır) sonrası iki ekran aynı saattedir. Veriler uydurmadır.
@@ -112,7 +112,9 @@ describe('plan (gerçek PostgreSQL): eskimiş plan önce güncellenir (4857)', (
       await planiKaydet({ ...plan, ops }, ek);
       const yeni = await degerlendir({}, UYGULA);
       assert.equal(yeni.ops[id]!.S, is.S, 'iş yerinde kaldı');
-      assert.equal((await onizle(await planiKaydet(yeni, ek))).planEskidi, null);
+      const oz = await onizle(await planiKaydet(yeni, ek));
+      assert.equal(oz.planEskidi, null);
+      assert.equal((oz.uyarilar ?? []).filter((u) => /^Kokpit'te başlamış görünüyor, sahada sürmüyor: \S.* OP \d+\. Canlıda şimdiden başlar/.test(u)).length, 1, JSON.stringify(oz.uyarilar));
     }
   });
 });
@@ -130,6 +132,14 @@ describe('plan eskiliği (4857)', () => {
     assert.deepEqual(bak(30, l), { adet: 1, baslangic: new Date(SABIT_AN).toISOString(), dakika: 30 });
     assert.equal(bak(60, l)?.adet, 2);
     assert.equal(bak(60, l, ['1'], ['ORN-2|10']), null);
+  });
+  test('başlamış duran iş adıyla söylenir; süren, kilitli ve saati gelmemiş iş söylenmez, üçten çoğu sayıyla yazılır', () => {
+    const l = ['1', '2', '3', '4', '5'].map((k) => ({ ...is(k, 10), basladi: true }));
+    const bak2 = (dk: number, kilitli: string[] = [], calisan: string[] = [], x = l) => baslamamisUyarisi(SABIT_AN + dk * DK, BAS, x, new Set(kilitli), new Set(calisan));
+    assert.match(bak2(60)[0]!, /ORN-1 OP 10, ORN-2 OP 10, ORN-3 OP 10 ve 2 iş daha\./);
+    assert.match(bak2(60, ['1', '2'], ['ORN-3|10', 'ORN-4|10'])[0]!, /sürmüyor: ORN-5 OP 10\. /);
+    assert.deepEqual(bak2(0), []);
+    assert.deepEqual(bak2(60, [], [], [is('1', 10) as never]), []);
   });
   test('bölünmüş adımda kilit payındır: kilitli pay sayılmaz, kilitsiz pay sayılır', () => {
     const pay = (no: number) => ({ ...is('1', 10), parca: { no, adet: 15 } });

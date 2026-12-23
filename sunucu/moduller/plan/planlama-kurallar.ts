@@ -377,6 +377,14 @@ export function planEskiligi(
   const ilk = Math.min(...l);
   return { adet: l.length, baslangic: new Date(ilk).toISOString(), dakika: Math.round((simdi - ilk) / 60_000) };
 }
+// Başlangıcı Kokpit'te kalmış, sahada başlamamış iş güncellemeyle düzelmez; plan engellenmez, canlıda kayacağı söylenir.
+const ADI_YAZILAN = 3;
+export function baslamamisUyarisi(an: number, baslangic: string, isler: readonly Pick<CalismaIsi, 'k' | 'anahtar' | 'S' | 'basladi' | 'parca'>[], kilitler: ReadonlySet<string>, calisanlar: ReadonlySet<string>): string[] {
+  const l = [...new Set(isler.filter((i) => i.basladi === true && !kilitler.has(isKimligi(i)) && !calisanlar.has(i.anahtar) && Date.parse(planAni(baslangic, i.S)) < an).map((i) => i.anahtar))];
+  if (l.length === 0) return [];
+  const adlar = `${l.slice(0, ADI_YAZILAN).map(opMetni).join(', ')}${l.length > ADI_YAZILAN ? ` ve ${String(l.length - ADI_YAZILAN)} iş daha` : ''}`;
+  return [`Kokpit'te başlamış görünüyor, sahada sürmüyor: ${adlar}. Canlıda şimdiden başlar, arkasındaki işler de kayar.`];
+}
 export const eskiPlanUyarisi = (e: PlanEskiligi): string => `Plan eskidi: başlama saati geçmiş ${String(e.adet)} iş başlamadı. Önce planı güncelleyin; hiçbir şey gönderilmedi.`;
 
 // 503 a: yazılacak işler plan modülünün kuyruk diliyle (sayfanın soKuyruklari): kaynak başına çalışmadaki başlangıç sırasıyla, kuyruğun
