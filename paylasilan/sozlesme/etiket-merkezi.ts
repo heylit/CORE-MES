@@ -387,3 +387,15 @@ export const atlaGovdesi = z.object({
 export const atlaCevabi = z.object({ atlanan: z.number().int() });
 export type AtlaGovdesi = z.infer<typeof atlaGovdesi>;
 export type AtlaCevabi = z.infer<typeof atlaCevabi>;
+
+// 4871: tek arama ve okutma kutusu. Okutmak basmaz, yalnız bulur; birden çok tür uyarsa hepsi listelenir. Kayıt yoksa neden yazılıdır.
+export const BUL_SINIRI = 8;
+export const bulSorgusu = z.object({ q: z.string().trim().min(2, 'En az iki harf ya da rakam yazın.').max(300) });
+export const bulunanSemasi = z.object({
+  tur: z.enum(KAYIT_TURLERI), id: z.number().int(), baslik: z.string(), ayrinti: z.string(),
+  // Basılmış sayılan son basım; yoksa null.
+  basim: z.string().nullable(),
+});
+export const bulCevabi = z.object({ kayitlar: z.array(bulunanSemasi), neden: z.string().nullable() });
+export type Bulunan = z.infer<typeof bulunanSemasi>;
+export type BulCevabi = z.infer<typeof bulCevabi>;

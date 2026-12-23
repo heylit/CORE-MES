@@ -65,3 +65,30 @@ export const etiketRefakatVerilisleri = (db: Db, baslangic: string): Promise<Eti
     WHERE r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL AND (p.id IS NOT NULL OR r.lot_no IS NOT NULL)
       AND o.zaman >= $1::timestamptz
     ORDER BY o.zaman DESC, r.id DESC LIMIT ${String(EN_COK)}`, [baslangic]);
+
+// 4871: Etiket Merkezi'nin tek arama kutusu. Numarası metne uyan ya da verilen emirlere ait, etiketi basılabilen kayıtlar. Üretim lotuna
+// bağlı partinin kâğıdı malzeme kartıdır, lot etiketi değil; iptal ve birleşmiş kart, iptal teslim gelmez. Tür başına en çok `sinir` satır.
+export interface EtiketAdayi {
+  tur: 'lot' | 'malzeme-karti' | 'refakat-partisi' | 'teslim' | 'uretim-etiketi' | 'konum' | 'istasyon';
+  id: number; no: string | null; ad: string | null; malzemeId: number | null; uretimEmriId: number | null; sira: number | null;
+}
+const ADAY = (tur: EtiketAdayi['tur'], id: string, no: string, alanlar: { ad?: string; malzeme?: string; emir?: string; sira?: string }, kaynak: string, kosul: string, zaman: string, emirKosulu = ''): string => {
+  const uyar = `(public.arama_sade(${no}) LIKE $2${alanlar.ad ? ` OR public.arama_sade(${alanlar.ad}) LIKE $2` : ''}${alanlar.emir ? ` OR (${alanlar.emir} = ANY($4::int[])${emirKosulu})` : ''})`;
+  return `(SELECT '${tur}'::text AS tur, ${id}::int AS id, ${no} AS no, ${alanlar.ad ?? 'NULL::text'} AS ad, ${alanlar.malzeme ?? 'NULL::int'} AS "malzemeId", ${alanlar.emir ?? 'NULL::int'} AS "uretimEmriId",
+     ${alanlar.sira ?? 'NULL::int'} AS sira, (public.arama_sade(${no}) = $1) AS tam
+     FROM ${kaynak} WHERE ${kosul} AND ${uyar} ORDER BY (public.arama_sade(${no}) = $1) DESC NULLS LAST, ${zaman} LIMIT $3)`;
+};
+const ADAYLAR = [
+  ADAY('malzeme-karti', 'r.id', 'r.lot_no', { malzeme: 'r.malzeme_id', emir: 'r.uretim_emri_id', sira: 'r.sira' }, 'stok_refakat_partisi r', "r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL AND r.lot_no IS NOT NULL", 'r.id DESC'),
+  ADAY('refakat-partisi', 'r.id', 'p.lot_no', { malzeme: 'r.malzeme_id', emir: 'r.uretim_emri_id', sira: 'r.sira' }, 'stok_refakat_partisi r JOIN stok_parti p ON p.id = r.parti_id', "r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL AND r.lot_no IS NULL", 'r.id DESC'),
+  ADAY('teslim', 't.id', 't.no', { malzeme: 't.malzeme_id', emir: 't.uretim_emri_id' }, 'stok_teslim t', "t.durum <> 'iptal'", 't.id DESC', " AND t.durum = 'yolda'"),
+  ADAY('uretim-etiketi', 'e.id', 'e.no', { malzeme: 'e.malzeme_id', emir: 'e.uretim_emri_id' }, 'stok_uretim_etiketi e', 'true', 'e.id DESC'),
+  ADAY('lot', 'p.id', 'p.lot_no', { malzeme: 'p.malzeme_id' }, 'stok_parti p', 'p.lot_no IS NOT NULL AND p.refakat_partisi_id IS NULL', 'p.id DESC'),
+  ADAY('istasyon', 'k.istasyon_id', 'k.kod', { ad: 'k.ad' }, 'stok_konum k', 'k.aktif AND k.istasyon_id IS NOT NULL', 'k.kod'),
+  ADAY('konum', 'k.id', 'k.kod', { ad: 'k.ad' }, 'stok_konum k', 'k.aktif AND k.istasyon_id IS NULL', 'k.kod'),
+];
+export const etiketAdaylari = (db: Db, a: { sade: string; desen: string; emirIdler: readonly number[]; sinir: number }): Promise<EtiketAdayi[]> =>
+  db.sorgu(`SELECT tur, id, no, ad, "malzemeId", "uretimEmriId", sira FROM (${ADAYLAR.join(' UNION ALL ')}) x ORDER BY tam DESC NULLS LAST`, [a.sade, a.desen, a.sinir, [...a.emirIdler]]);
+// Üretim lotuna bağlı partinin kartı; bağlı değilse ya da lot yoksa null.
+export const partininKarti = async (db: Db, lotNo: string): Promise<number | null> =>
+  (await db.tek<{ id: number }>('SELECT r.id FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE p.lot_no = $1', [lotNo]))?.id ?? null;
