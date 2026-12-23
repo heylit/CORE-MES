@@ -23,7 +23,7 @@ export interface MalzemeFisiHam {
 const MALZEME_FISI_SECIMI = `SELECT f.id, f.tur, f.uretim_emri_id AS "uretimEmriId", ${zamanMetni('f.acilis')} AS acilis, f.degisiklik,
   ${zamanMetni('f.degisiklik_zamani')} AS "degisiklikZamani", ${zamanMetni('f.gonderim_istegi')} AS "gonderimIstegi", f.surum FROM stok_malzeme_fisi f`;
 export const MALZEME_FISI_SIRALAMASI: SiralamaTanimi<'acilis'> = { sutunlar: { acilis: 'f.acilis' }, ikincil: 'f.id', varsayilan: { sutun: 'f.acilis', yon: 'azalan' } };
-export interface MalzemeFisiSuzgeci { tur?: MalzemeFisiTuru | undefined; uretimEmriId?: number | undefined; idler?: readonly number[] | undefined; malzemeId?: number | undefined }
+export interface MalzemeFisiSuzgeci { tur?: MalzemeFisiTuru | undefined; uretimEmriId?: number | undefined; idler?: readonly number[] | undefined; malzemeId?: number | undefined; haric?: readonly number[] | undefined }
 // 4760: devreye alma fişi yalnız emrin Fişler sekmesindedir; Belgeler listesi ve kimlikle okuma görmez.
 const DEVREYE_DISI = 'f.devreye_alma_id IS NULL';
 function malzemeFisiKosulu(s: MalzemeFisiSuzgeci, ilk: number): { sql: string; degerler: unknown[] } {
@@ -34,8 +34,13 @@ function malzemeFisiKosulu(s: MalzemeFisiSuzgeci, ilk: number): { sql: string; d
   if (s.uretimEmriId !== undefined) ekle((n) => `f.uretim_emri_id = $${n}`, s.uretimEmriId);
   if (s.idler !== undefined) ekle((n) => `f.id = ANY($${n}::int[])`, [...s.idler]);
   if (s.malzemeId !== undefined) ekle((n) => belgeMalzemeKosulu("'fis'", 'f.id', n), s.malzemeId);
+  if (s.haric !== undefined) ekle((n) => `f.id <> ALL($${n}::int[])`, [...s.haric]);
   return { sql: `WHERE ${kosullar.join(' AND ')}`, degerler };
 }
+// 4927: hiç işlenmemiş fiş: açıldığından beri değişmemiş, hareketi ve gönderim isteği yok. Hurda ve Logo izi burada bilinmez, serviste ayrılır.
+export const islenmemisFisler = (db: Db): Promise<MalzemeFisiHam[]> =>
+  db.sorgu(`${MALZEME_FISI_SECIMI} WHERE ${DEVREYE_DISI} AND f.degisiklik = 0 AND f.gonderim_istegi IS NULL
+    AND NOT EXISTS (SELECT 1 FROM stok_malzeme_fisi_hareketi l WHERE l.fis_id = f.id)`);
 export const malzemeFisiSay = async (db: Db, s: MalzemeFisiSuzgeci): Promise<number> => {
   const k = malzemeFisiKosulu(s, 1);
   return (await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM stok_malzeme_fisi f ${k.sql}`, k.degerler))?.toplam ?? 0;
@@ -72,13 +77,14 @@ const LISTE_FISI_BIRLESIMI = `(SELECT 'fis'::text AS kaynak, f.id, f.acilis FROM
   UNION ALL SELECT 'teslim_fisi'::text, t.id, t.zaman FROM stok_fis t
   UNION ALL SELECT 'toplama'::text, l.id, l.acilis FROM stok_toplama l
   UNION ALL SELECT 'hareket_fisi'::text, h.id, h.zaman FROM stok_hareket_fisi h) b
-  WHERE (($1::text IS NULL AND b.kaynak <> 'hareket_fisi') OR b.kaynak = $1) AND ($4::int IS NULL OR ${belgeMalzemeKosulu('b.kaynak', 'b.id', 4)})`;
+  WHERE (($1::text IS NULL AND b.kaynak <> 'hareket_fisi') OR b.kaynak = $1) AND ($4::int IS NULL OR ${belgeMalzemeKosulu('b.kaynak', 'b.id', 4)})
+  AND (b.kaynak <> 'fis' OR b.id <> ALL($5::int[]))`;
 export const LISTE_FISI_SIRALAMASI: SiralamaTanimi<'acilis'> = { sutunlar: { acilis: 'b.acilis' }, ikincil: 'b.id', varsayilan: { sutun: 'b.acilis', yon: 'azalan' } };
 // Sayımda $2 ve $3 kullanılmaz; malzeme $4 olarak listeyle aynı yerde kalsın diye boş geçilir.
-export const listeFisiSay = async (db: Db, kaynak: ListeFisiAnahtari['kaynak'] | null, malzemeId: number | null = null): Promise<number> =>
-  (await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM ${LISTE_FISI_BIRLESIMI} AND $2::int IS NULL AND $3::int IS NULL`, [kaynak, null, null, malzemeId]))?.toplam ?? 0;
-export const listeFisleri = (db: Db, kaynak: ListeFisiAnahtari['kaynak'] | null, sira: SiralamaIstegi<'acilis'>, d: Dilim, malzemeId: number | null = null): Promise<ListeFisiAnahtari[]> =>
-  db.sorgu(`SELECT b.kaynak, b.id FROM ${LISTE_FISI_BIRLESIMI} ORDER BY ${siralamaSql(LISTE_FISI_SIRALAMASI, sira)}, b.kaynak LIMIT $2 OFFSET $3`, [kaynak, d.sinir, d.atla, malzemeId]);
+export const listeFisiSay = async (db: Db, kaynak: ListeFisiAnahtari['kaynak'] | null, malzemeId: number | null = null, haric: readonly number[] = []): Promise<number> =>
+  (await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM ${LISTE_FISI_BIRLESIMI} AND $2::int IS NULL AND $3::int IS NULL`, [kaynak, null, null, malzemeId, [...haric]]))?.toplam ?? 0;
+export const listeFisleri = (db: Db, kaynak: ListeFisiAnahtari['kaynak'] | null, sira: SiralamaIstegi<'acilis'>, d: Dilim, malzemeId: number | null = null, haric: readonly number[] = []): Promise<ListeFisiAnahtari[]> =>
+  db.sorgu(`SELECT b.kaynak, b.id FROM ${LISTE_FISI_BIRLESIMI} ORDER BY ${siralamaSql(LISTE_FISI_SIRALAMASI, sira)}, b.kaynak LIMIT $2 OFFSET $3`, [kaynak, d.sinir, d.atla, malzemeId, [...haric]]);
 // Numarayla bulunan belgelerden yalnız malzemenin satırı olanlar (4470 malzeme içi Belgeler).
 export const malzemeninBelgeleri = async (db: Db, l: readonly ListeFisiAnahtari[], malzemeId: number): Promise<ListeFisiAnahtari[]> => {
   if (l.length === 0) return [];

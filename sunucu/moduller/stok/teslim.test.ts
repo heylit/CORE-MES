@@ -24,6 +24,7 @@ import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, bakiyeDegistir, c
 import { etiketTeslimleri, stokAkisKayitlari, teslimEtiketleri } from './disari.ts';
 import { emirlerinNetSarfi, emirMalzemeFisleri, emrinRefakatKartlari, istasyonKonumlari, istasyonLotKarari, malzemeStokDurumlari, numuneKarariYansit, numuneTeslimi } from './disari.ts';
 import { satirlariOlc } from './servis/uretim.ts';
+import { toplamaKapat } from './servis/toplama.ts';
 import * as sorgular from './sorgular.ts';
 import { BASLATMA_KARTI_BASKA, BASLATMA_KARTI_YOK, KARTSIZ_BASLATMA, bindenMetin } from './kurallar.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
@@ -1973,6 +1974,103 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.match(red.govde.mesaj, /iptal edildi; malzeme istenmez/);
   });
 
+  // 4927: emri hazırlık listesi sürerken kapanan istek.
+  const kapanisKur = async () => {
+    const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
+    const a = await istasyon();
+    const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`TL49-${sira}`]))!.id;
+    const makine = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`TL49M-${a.id}`, 'Tezgah', a.id]))!.id;
+    if (!kisiler.has('planlama_proje')) await kisiEkle('planlama_proje', 'planlama_proje');
+    const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
+    await malKabul(hm, '40');
+    return {
+      hm, a, iptalEt: (e: number) => o().vt.tx((db) => emirIptalEt(db, planlamaci, e)),
+      emirAc: async () => (await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, { projeId: denemeProjeId, malzemeNo: mm, adet: 5, teslim: null, kaynakRotaRevizyonId: await revizyon(mm), isEmirleri: [{
+        sira: 1, opNo: 10, ad: 'Adım 1', operasyonTipiId: tip, kaynak: { tur: 'makine', id: makine }, ayarSuresiDk: '10', birimSureDk: '1',
+        terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: [{ malzemeNo: hm, miktar: '1' }],
+      }] }))).uretimEmriId,
+      istekAc: async (e: number | null) => malzemeIstegiCevabi.parse((await istek('operator', 'POST', '/stok/malzeme-istekleri/ac', {
+        malzemeId: hm, miktar: '2', istasyonId: a.id, uretimEmriId: e, not: null, kaynakKimligi: randomUUID(),
+      })).govde).istek,
+      oku: async (id: number) => malzemeIstegiCevabi.parse((await istek('depo', 'GET', `/stok/malzeme-istekleri/${id}`)).govde).istek,
+      listeAc: async (idler: number[]) => {
+        const y = await istek('depo', 'POST', '/stok/toplamalar', { ad: 'Kapanış denemesi', istekIdler: idler, hedef: { istasyonId: a.id } });
+        assert.equal(y.durum, 200, JSON.stringify(y.govde));
+        return toplamaAyrintiCevabi.parse(y.govde);
+      },
+      kapat: (t: { id: number; surum: number }, durum: 'bitti' | 'iptal') => istek<ToplamaAyrintiCevabi & Hata>('depo', 'POST', `/stok/toplamalar/${t.id}/kapat`, { surum: t.surum, durum }),
+    };
+  };
+  test('4927: liste sürerken emri kapanan istek liste kapanınca iptal olur ve cevapta söylenir; emri açık ya da emirsiz olan bugünkü gibi kalır', async () => {
+    const d = await kapanisKur();
+    for (const durum of ['iptal', 'bitti'] as const) {
+      const [kapanan, suren] = [await d.emirAc(), await d.emirAc()];
+      const istekler = [await d.istekAc(kapanan), await d.istekAc(suren), await d.istekAc(null)];
+      const t = await d.listeAc(istekler.map((i) => i.id));
+      await d.iptalEt(kapanan);
+      assert.equal((await d.oku(istekler[0]!.id)).durum, 'hazirlaniyor', 'liste sürerken istek listenindir');
+      const k = await d.kapat(t.toplama, durum);
+      assert.equal(k.durum, 200, JSON.stringify(k.govde));
+      assert.deepEqual(k.govde.dusenIstekler?.map((i) => i.no), [istekler[0]!.no]);
+      assert.ok(k.govde.dusenIstekler?.[0]?.emirNo);
+      assert.deepEqual(await Promise.all(istekler.map(async (i) => { const x = await d.oku(i.id); return [x.durum, x.toplamaId]; })), [['iptal', null], ['hazirlaniyor', null], ['hazirlaniyor', null]], durum);
+    }
+  });
+  test('4927: kapanışı geri alınan emrin isteği liste kapanınca iptal olmaz (emrin o anki durumu)', async () => {
+    const d = await kapanisKur();
+    const e = await d.emirAc();
+    const i = await d.istekAc(e);
+    const t = await d.listeAc([i.id]);
+    await d.iptalEt(e);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli', iptal = NULL WHERE id = $1", [e]);
+    const k = await d.kapat(t.toplama, 'iptal');
+    assert.deepEqual([k.durum, k.govde.dusenIstekler, (await d.oku(i.id)).durum], [200, [], 'hazirlaniyor']);
+  });
+  test('4927: kapanan emrin kısmen karşılanan isteğine kalan istek açılmaz (listede ve teslim almada); açık emirde açılır', async () => {
+    const d = await kapanisKur();
+    const kalanlar = async (e: number) => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_malzeme_istegi WHERE uretim_emri_id = $1', [e]))!.n;
+    for (const kapanir of [true, false]) {
+      const e = await d.emirAc();
+      const i = await d.istekAc(e);
+      const t = await d.listeAc([i.id]);
+      const topla = await istek<ToplamaAyrintiCevabi & Hata>('depo', 'POST', `/stok/toplamalar/${t.toplama.id}/adimlar/${t.adimlar[0]!.id}/topla`, { surum: t.toplama.surum, miktar: '1' });
+      assert.equal(topla.durum, 200, JSON.stringify(topla.govde));
+      if (kapanir) await d.iptalEt(e);
+      const k = await d.kapat(topla.govde.toplama, 'bitti');
+      assert.equal(k.durum, 200, JSON.stringify(k.govde));
+      assert.deepEqual([(await d.oku(i.id)).durum, await kalanlar(e)], ['teslim', kapanir ? 1 : 2]);
+    }
+    // Emri kapanmadan önce açık bırakılmış istek (bugünkü kayıtlar): yoldaki teslimin bir kısmı alınınca kalanı açılmaz.
+    const e = await d.emirAc();
+    const i = await d.istekAc(e);
+    const g = await gonder('depo', { malzemeId: d.hm, miktar: '2', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: d.a.id }, istekId: i.id, refakatPartisiId: await kartAc(e, d.hm) });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [e]);
+    const al = await istek<Hata>('operator', 'POST', `/stok/teslimler/${g.govde.teslim.id}/teslim-al`, { surum: g.govde.teslim.surum, alinan: '1' });
+    assert.equal(al.durum, 200, JSON.stringify(al.govde));
+    assert.deepEqual([(await d.oku(i.id)).durum, await kalanlar(e)], ['teslim', 1]);
+  });
+  test('4927: emir ile liste aynı anda kapanınca sıra ne olursa olsun istek açık kalmaz', async () => {
+    const d = await kapanisKur();
+    const depocu = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('depo')!)))!;
+    for (const once of ['emir', 'liste'] as const) {
+      const e = await d.emirAc();
+      const i = await d.istekAc(e);
+      const t = await d.listeAc([i.id]);
+      const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
+      let oteki: Promise<unknown> | undefined;
+      await o().vt.tx(async (db) => {
+        if (once === 'emir') { await emirIptalEt(db, planlamaci, e); oteki = d.kapat(t.toplama, 'iptal'); } else {
+          await toplamaKapat(db, depocu, t.toplama.id, { surum: t.toplama.surum, durum: 'iptal' });
+          oteki = d.iptalEt(e);
+        }
+        await kilitteBekleyenler(o().vt, (await db.tek<{ p: number }>('SELECT pg_backend_pid() AS p'))!.p, 1);
+      });
+      await oteki;
+      assert.equal((await d.oku(i.id)).durum, 'iptal', `${once} önce`);
+    }
+  });
+
   test('kart 3716: emri iptal olan emrin yoldaki teslimi, kart açıkken de iptalken de teslim alınır', async () => {
     const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
     const a = await istasyon();
@@ -3217,6 +3315,9 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(ayrinti.hedef?.konumId, istKonum);
     assert.deepEqual(ayrinti.kalemler.map((k) => k.istenen), ['7'], 'aynı malzemenin istekleri tek kalem');
     assert.deepEqual(ayrinti.istekler.map((x) => x.durum), ['hazirlaniyor', 'hazirlaniyor']);
+    // 4927: listenin özeti malzemeyi söyler (Depo işleri satırı buradan yazar).
+    const ozet = (await istek<{ satirlar: ToplamaAyrintiCevabi['toplama'][] }>('depo', 'GET', '/stok/toplamalar?durum=topluyor&sayfaBoyu=200')).govde.satirlar.find((x) => x.id === ayrinti.toplama.id)!;
+    assert.deepEqual([ozet.malzemeSayisi, ozet.malzemeAd === null, ozet.istenen], [1, false, '7.000']);
     // STK-H1: listedeki istek başka listeye girmez, tek başına teslim edilmez.
     assert.equal((await liste('depo', { istekIdler: [i1.id], hedef: { istasyonId: a.id } })).durum, 409);
     assert.equal((await gonder('depo', { malzemeId: h, miktar: '3', kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, istekId: i1.id })).durum, 400);
