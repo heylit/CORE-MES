@@ -14,7 +14,7 @@ import { Sahne } from '../sahne/Sahne.tsx';
 import { akisModu, useAkisModu } from '../akis-modu.tsx';
 import { KartAkisi } from './KartAkisi.tsx';
 import type { Kalem } from '../veri/tipler.ts';
-import { emirSec, emirler, hazirlikKaydi, kurulumTamam, seciliEmir, useCncYetkisi } from '../veri.ts';
+import { emirSec, emirler, hazirlikKaydi, kisiEylemi, kurulumTamam, seciliEmir, useCncYetkisi } from '../veri.ts';
 import { carkBasildi, carkBirak, carkBirakildi, carkCikti, carkCiz, carkKaydi, sonKartaIn } from './cark.ts';
 import { exportCSV, exportJSON, printSheet } from './disa-aktarim.ts';
 import { onizlemeBirak, onizlemeCiz, onizlemeSurukle } from './onizleme.ts';
@@ -166,7 +166,7 @@ function KurulumKarti({ meta }: { meta: boolean }) {
           return (
             <button type="button" key={p} ref={on ? aktif : undefined} className={`tc-ck-trow${on ? ' tc-ck-on' : ''}${secili(`T${String(p + 1)}`)}`} aria-current={on ? 'step' : undefined} onClick={() => { git(ri); }}>
               <span className="tc-ck-tn">T{pad2(p + 1)}</span>
-              <span className="tc-ck-tt">{t.name}<small>{eksik && <><Simge ad="alert" boyut="k" /> stok yetersiz · </>}{sub}</small></span>
+              <span className="tc-ck-tt">{t.name}<small title={eksik ? `stok yetersiz · ${sub}` : sub}>{eksik && <><Simge ad="alert" boyut="k" /> stok yetersiz · </>}{sub}</small></span>
               <span className="tc-ck-tc">{cd?.warn ? <Simge ad="alert" boyut="k" /> : cdt}</span>
             </button>
           );
@@ -347,8 +347,8 @@ export function Kurulum() {
       if (e.shiftKey && Math.abs(dx) < Math.abs(dy)) { dx = dy; dy = 0; }
       if (Math.abs(dx) > Math.abs(dy)) { accX += dx; accY = 0; } else { accY += dy; accX = 0; }
       const now = performance.now(); if (now - lastStep < 85) return;
-      if (Math.abs(accY) >= 40) { goRow(K.active + (accY > 0 ? 1 : -1)); accY = 0; lastStep = now; }
-      else if (Math.abs(accX) >= 40) { moveOpt(accX > 0 ? 1 : -1); accX = 0; lastStep = now; }
+      if (Math.abs(accY) >= 40) { goRow(K.active + (accY > 0 ? 1 : -1)); accY = 0; lastStep = now; kisiEylemi(); }
+      else if (Math.abs(accX) >= 40) { moveOpt(accX > 0 ? 1 : -1); accX = 0; lastStep = now; kisiEylemi(); }
     };
     el.addEventListener('wheel', tekerlek, { passive: false });
     return () => { el.removeEventListener('wheel', tekerlek); };
