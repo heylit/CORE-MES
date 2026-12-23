@@ -59,7 +59,7 @@ export {
 } from './sorgular/uretim/sorgular.ts';
 export { type EmirParcaYeri, emirlerinParcaYerleri, URETIM_SAYIMI } from './sorgular/uretim/sorgular.ts';
 export { type FirmadakiStok, firmalardakiStok } from './sorgular/uretim/sorgular.ts';
-export { type AcikEksi, emrinAcikEksileri, type LotsuzCikis, type LotsuzUrun, emrinLotsuzCikislari, emrinEksiYerleri, satirdakiOtekiNetler, kilitBeklemesiniSinirla, elleCikanlar, type ElleCikan, ileriGidenler, type IleriGidenIstegi, emrinLotsuzUrunleri } from './sorgular/uretim/sorgular.ts';
+export { type AcikEksi, emirlerinAcikEksileri, type LotsuzCikis, type LotsuzUrun, birimLotsuzCikislari, emirlerinEksiYerleri, satirdakiOtekiNetler, kilitBeklemesiniSinirla, elleCikanlar, type ElleCikan, ileriGidenler, type IleriGidenIstegi, birimLotsuzUrunleri } from './sorgular/uretim/sorgular.ts';
 export { emirlerinKullanilamayani } from './sorgular/uretim/sorgular.ts';
 export { kollarinAldigi, konumdakiEmirSerbesti, LOT_REDDI, LOT_REDDI_KALKTI, lotReddiKalanlari, lotReddiNetleri } from './sorgular/lot-reddi/sorgular.ts';
 // 4638: ayrı satırda; uzun ithal listesi her trende çakışmasın.
@@ -110,7 +110,7 @@ export {
 } from './sorgular/fason-gkk/sorgular.ts';
 export {
   type UretimEtiketiAnahtari, type UretimEtiketiHam, type AcikEtiketPayi, type UretimEtiketiYeni, uretimEtiketiSatiriniKilitle, uretimEtiketiKaynaktan, etiketUretimEtiketleri,
-  uretimEtiketleriBul, sonUretimEtiketi, satirinAcikEtiketPaylari, konumunAcikEtiketPaylari, konumEmirUretimEtiketleri, type KonumEmirEtiketi, uretimEtiketiYaz, uretimEtiketiTeslimeBagla, teslimEtiketBaglari,
+  uretimEtiketleriBul, sonUretimEtiketi, satirinAcikEtiketPaylari, lotsuzSatirinAcikEtiketleri, konumunAcikEtiketPaylari, konumEmirUretimEtiketleri, type KonumEmirEtiketi, uretimEtiketiYaz, uretimEtiketiTeslimeBagla, teslimEtiketBaglari,
 } from './sorgular/uretim-etiketi/sorgular.ts';
 export {
   type AcilisSayimiHam, type AcilisKapsamTuru, acilisDepoKilidi, depodakiAcikSayimlar, kumeyleKesisenSayimlar, rafinKonumlari, acilisRafi, haritaGozKonumlari, konumluHaritaGozleri, bolumDepolari, haritaRafAcikSayimlari,
