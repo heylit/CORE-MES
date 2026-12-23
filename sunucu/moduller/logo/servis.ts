@@ -5,7 +5,7 @@ import { LOGO_AYARLARI } from '#paylasilan/ayarlar/logo.ts';
 import { LOGO_CRM_DENETIM_SINIRI } from '#paylasilan/sozlesme/logo-gecisi-sabitleri.ts';
 import type { BirimSetleriCevabi, LogoBaglanabilirTur, LogoBelgeAramaCevabi, LogoBelgeAramaTuru, LogoCariHazirlikCevabi, LogoCrmCevabi, LogoCrmDenetimiCevabi, LogoCrmKodCevabi, LogoBaglantiDurumu, LogoGidenIzlemeCevabi, LogoRozetCevabi, LogoRozetTuru, LogoHazirlikCevabi, LogoKontrolCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 import { LOGO_BAGLANABILIR_TURLER, LOGO_MALZEME_ARAMA_EN_AZ, LOGO_MALZEME_ARAMA_EN_COK, LOGO_MALZEME_ARAMA_SONUCU } from '#paylasilan/sozlesme/logo.ts';
-import type { FisGonderimSekli, LogoFisBilgisi, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
+import type { DevreyeLogoFisi, FisGonderimSekli, LogoFisBilgisi, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
 import { modulAyariDegistir, sistemAyariOku } from '../ayarlar/disari.ts';
 import { firmaOzeti, firmaOzetleri, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import { talepLogoKayitNolari } from '../satin-alma/disari.ts';
@@ -22,12 +22,13 @@ import { donemYazimi, gorulmemisDonemMi, ilkDonemBaslangici, type LogoDonemi } f
 import { donemBaslangiclari } from './otomatik-alma/sorgular.ts';
 import {
   BELIRSIZ_BEKLEME_MS, ANAHTAR_REDDI_NE_YAPMALI, BEKLEYEN_ELLE_NE_YAPMALI, elleOneAlinabilirMi, SONUCU_BILINMIYOR, bekletmeGovdesi, denemeZamaniMi, durduMu, durduNeYapmali, GIDEN_NE_YAPMALI, gidenBelgeAdi, gidenIzlemeDurumu, kontrolEdilebilirMi, KONTROL_NE_YAPMALI, kartBekliyorMetni, logodaOlmayanKartlar, TALEP_HIZMET_ILETISI, TALEP_HIZMET_DENETIM_YOLU, talepHizmetDenetiminiAyikla, hizmetDenetimKarari, talepHizmetliMi, hizmetTalebiOncusu, ilkHizmetTalebiBekleniyor, HIZMET_KARSILAMA_ILETISI, eklemeGovdesi, kodCakismasiMetni, guncellemeEslemesi, HIZMET_ALANLARI, kapatmaGovdesi, karsilamaGovdesi, karsilamaKaydiBul, malzemeGuncellemeGovdesi, siparisGuncellemeGovdesi, talepGovdesi, satirEslemesi, siparisGovdesi, gecerliBirimSetleri, geriCekilmeMs, kopruBeklemesi, siparisDurumuAyardan, SIPARIS_DURUM_AYARI, hizmetGovdesi, HIZMET_AYARI, MALZEME_GONDERIM_AYARI, kartEylemi, kirp, KUYRUK_SINIRI,
+  devreyeBelgesiMi, devreyeFisiDurumu, devreyeFisiMi, devreyeSekli,
   FATURA_TUR_SINIRI, FATURA_YENIDEN_OKUMA_MS, FIS_GONDERIM_AYARI, gonderimSekli, LOGO_FIS_TURLERI, logoFisDurumu, STOK_FISI_LOGO_TURU, stokFisindenLogoFisi, kontrolAdiminiYorumla, listeOkunmaliMi, malzemeFisiGovdesi, malzemeFisiOzeti, eskiEmirFisiNo, FIS_NO_EN_COK, logoFisNumarasi, OKUMA_HATA_BEKLEME_MS, LOGO_AKISLARI, LOGO_KONTROL_ADIMLARI, logoAkisDurumu, satisSiparisiGovdesi, satisTeklifiGovdesi, teklifsizSatisSiparisiGovdesi, TEKLIFSIZ_SIPARIS_KAPALI, TEKLIF_GONDERILMEYECEK_NEDENI,
   belgeStokKodlari, CARI_ARAMA_EN_AZ, CARI_ARAMA_EN_COK, logoKodlarinaCevir, sayfaliOkumaSirasi,
 } from './kurallar.ts';
 import type { GidenIzlemeDurumu, OkumaBasarisizligi, LogoCari, LogoKullanimSatiri, LogoMalzemeKarti, LogoHizmetKarti, LogoStokSatiri, Sayfa } from './kurallar.ts';
 import { LOGO_MESGUL_ILETISI, MALZEME_ARAMA_KUYRUK, aramaAnahtari, atilacakAnahtarlar, kisiGidisleri, kisiSiniriDolu, onbellekTaze } from './kurallar.ts';
-import type { FisDurumSorusu, GonderilecekKarsilama, GonderilecekMalzemeFisi, StokFisi, StokFisSatiri, GonderilecekSatisSiparisi, GonderilecekSatisTeklifi, GonderilecekSiparis, GonderilecekTalep, GuncellenecekSiparisSatiri, HizmetYonu, KopruSonucu } from './kurallar.ts';
+import type { DevreyeFisiBilgisi, DevreyeFisiSorusu, LogoyaGidenFis, FisDurumSorusu, GonderilecekKarsilama, GonderilecekMalzemeFisi, StokFisi, StokFisSatiri, GonderilecekSatisSiparisi, GonderilecekSatisTeklifi, GonderilecekSiparis, GonderilecekTalep, GuncellenecekSiparisSatiri, HizmetYonu, KopruSonucu } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { otomatikAlinanlar } from './otomatik-alma/sorgular.ts';
 import { BELGE_ARAMA_GIDEN_TURU, BELGE_ARAMA_TURU, gonderilemiyorDurumu, crmDurumu, crmKodlari, crmSorguyuKeser, crmSorunu, seciliCrmEngeli, crmSorulurMu, PROJE_AYARI, ROZET_BELGELERI, belgeRozetDurumu, teklifBeklerkenSiparisRozeti, bekleyenTaze, projeBekliyorMetni, projeBekliyorNedeni, projeliGovde, satisSiparisiProjesi } from './kurallar.ts';
@@ -1436,6 +1437,8 @@ export async function duranlariYenidenGonder(
   let sirada = 0;
   for (const b of belgeler) {
     if (!s.belgeTuruMu(b.belge)) throw gecersiz(`Bilinmeyen belge türü: ${b.belge}`);
+    // Devreye alma fişi yalnız kendi ekranından gider (4760): düzeltilmiş ya da vazgeçilmiş fiş buradan sıraya dönmez.
+    if (devreyeBelgesiMi(b.belge)) throw gecersiz(DEVREYE_NE_YAPMALI);
     if (b.islem === 'pasif' && b.belge !== 'malzeme' && b.belge !== 'hizmet') throw gecersiz('Pasife alma yalnız malzeme ve hizmet kartındadır.');
     if (await gidenYenidenGonder(db, { belge: b.belge, no: b.no, islem: b.islem }, simdi)) sirada += 1;
   }
@@ -1446,6 +1449,7 @@ export async function duranlariYenidenGonder(
 const IZLEME_SINIRI = 500;
 // 3315 madde 7: proje kodu açıldıktan sonra değişmez; kart kaydedilince proje kendiliğinden yeniden gider.
 const PROJE_DURDU_NE_YAPMALI = 'Logo reddetti. Proje kartını düzeltip kaydedin; yeniden gider (ya da "Yeniden gönder").';
+const DEVREYE_NE_YAPMALI = 'Üretim emrinin Fişler sekmesinde nedeni düzeltip yeniden gönderin.';
 export async function gidenIzleme(db: Db, simdi: Date): Promise<LogoGidenIzlemeCevabi> {
   const satirlar = await s.gidenIzlemeSatirlari(db, IZLEME_SINIRI + 1);
   const kesildi = satirlar.length > IZLEME_SINIRI;
@@ -1454,10 +1458,10 @@ export async function gidenIzleme(db: Db, simdi: Date): Promise<LogoGidenIzlemeC
     const durum = gidenIzlemeDurumu(g);
     return {
       belge: g.belgeTuru, belgeAdi: gidenBelgeAdi(g.belgeTuru, g.islem), no: g.belgeNo, islem: g.islem, durum, neden: g.sonHata,
-      neYapmali: kontrolEdilebilirMi(g) ? KONTROL_NE_YAPMALI : durum === 'durdu' ? (g.belgeTuru === 'proje' ? PROJE_DURDU_NE_YAPMALI : durduNeYapmali(g.sonHata))
+      neYapmali: devreyeBelgesiMi(g.belgeTuru) && durum !== 'sirada' ? DEVREYE_NE_YAPMALI : kontrolEdilebilirMi(g) ? KONTROL_NE_YAPMALI : durum === 'durdu' ? (g.belgeTuru === 'proje' ? PROJE_DURDU_NE_YAPMALI : durduNeYapmali(g.sonHata))
         : durum === 'yeniden-denenecek' && g.sonSonuc === 'yetkisiz' ? ANAHTAR_REDDI_NE_YAPMALI
         : durum === 'yeniden-denenecek' && elleOneAlinabilirMi(g.sonSonuc) ? BEKLEYEN_ELLE_NE_YAPMALI : GIDEN_NE_YAPMALI[durum],
-      yenidenGonderilebilir: !kontrolEdilebilirMi(g) && (durum === 'durdu' || (durum === 'yeniden-denenecek' && elleOneAlinabilirMi(g.sonSonuc))),
+      yenidenGonderilebilir: !devreyeBelgesiMi(g.belgeTuru) && !kontrolEdilebilirMi(g) && (durum === 'durdu' || (durum === 'yeniden-denenecek' && elleOneAlinabilirMi(g.sonSonuc))),
       kontrolEdilebilir: kontrolEdilebilirMi(g), denemeSayisi: g.denemeSayisi,
       sonDeneme: zaman(g.sonDeneme), sonrakiDeneme: durum === 'durdu' ? null : zaman(g.sonrakiDeneme),
     };
@@ -1860,7 +1864,7 @@ export interface MalzemeFisiTurOrtami extends TurOrtami {
 }
 
 // Stoğun disari.ts işlevleri (bağ isler.ts'te). Fişin sahibi stoktur; Logo değişiklik akışını izler ve satırları gönderim anında okur.
-export interface StokFisDegisikligi { id: number; tur: MalzemeFisiTuru; uretimEmriId: number | null; degisiklik: number; degisiklikZamani: string; gonderimIstegi: string | null }
+export interface StokFisDegisikligi { id: number; tur: LogoyaGidenFis; uretimEmriId: number | null; degisiklik: number; degisiklikZamani: string; gonderimIstegi: string | null }
 export interface StokFisKaynaklari {
   degisiklikler(db: Db, a: { zaman: string | null; id: number; sinir: number }): Promise<StokFisDegisikligi[]>;
   fisler(db: Db, idler: readonly number[]): Promise<Map<number, StokFisi & { uretimEmriId: number | null }>>;
@@ -1874,11 +1878,13 @@ export interface StokFisKaynaklari {
 const FIS_AKISI_ORTUSME_MS = 2 * 60_000;
 const FIS_AKISI_SAYFASI = 500;
 
-const fisSekilleri = async (db: Db): Promise<Record<MalzemeFisiTuru, FisGonderimSekli>> => {
-  const sekil = {} as Record<MalzemeFisiTuru, FisGonderimSekli>;
+const fisSekilleri = async (db: Db): Promise<Record<LogoyaGidenFis, FisGonderimSekli>> => {
+  const sekil = {} as Record<LogoyaGidenFis, FisGonderimSekli>;
   for (const [tur, anahtar] of Object.entries(FIS_GONDERIM_AYARI) as [MalzemeFisiTuru, (typeof FIS_GONDERIM_AYARI)[MalzemeFisiTuru]][]) {
     sekil[tur] = gonderimSekli(await sistemAyariOku(db, anahtar));
   }
+  sekil.devreye_sarf = devreyeSekli(sekil.sarf);
+  sekil.devreye_giris = devreyeSekli(sekil.uretim_girisi);
   return sekil;
 };
 const fisKanaliAcik = async (db: Db): Promise<boolean> =>
@@ -1902,7 +1908,8 @@ export async function fisDegisiklikleriniAl(db: Db, k: StokFisKaynaklari): Promi
       await s.fisDegisikligiYaz(db, tur, d.id, d.degisiklik);
       if (d.gonderimIstegi !== null) await s.fisIstegiYaz(db, tur, d.id, d.gonderimIstegi);
       if (fireKapali && d.tur === 'fire' && d.uretimEmriId !== null) fireEmirleri.add(d.uretimEmriId);
-      enBuyuk = Math.max(enBuyuk, d.id);
+      // Devreye alma fişi istekle gelir, sırası öteki fişlerin izlemeye alındığını göstermez.
+      if (!devreyeFisiMi(d.tur)) enBuyuk = Math.max(enBuyuk, d.id);
     }
     // Örtüşme penceresinde yeniden okunan fire fişi sarfı boşuna işaretleyebilir; sonuç aynı satırlarla eşitlenir, istek gitmez.
     for (const f of await k.emirFisleri(db, [...fireEmirleri])) if (f.tur === 'sarf') await s.fisIsaretle(db, 'sarf-fisi', f.id);
@@ -1923,7 +1930,7 @@ export function stokMalzemeFisiKaynagi(k: StokFisKaynaklari): MalzemeFisiKaynagi
       await fisDegisiklikleriniAl(db, k);
       const sekil = await fisSekilleri(db);
       const turler = (s2: FisGonderimSekli): FisTuru[] =>
-        (Object.keys(sekil) as MalzemeFisiTuru[]).filter((t) => sekil[t] === s2).map((t) => STOK_FISI_LOGO_TURU[t]);
+        (Object.keys(sekil) as LogoyaGidenFis[]).filter((t) => sekil[t] === s2).map((t) => STOK_FISI_LOGO_TURU[t]);
       const kuyruk = await s.malzemeFisiKuyrugu(db, { otomatik: turler('otomatik'), elle: turler('elle'), sinir });
       if (kuyruk.length === 0) return [];
       const fisler = await k.fisler(db, kuyruk.map((x) => x.id));
@@ -1970,6 +1977,30 @@ export async function malzemeFisiLogoDurumlari(
     sekil: sekil[q.tur], fireSekli: sekil.fire, kanalAcik, enBuyukFisId,
   })]));
 }
+
+// 4760 D4: devreye alma fişlerinin Logo durumu ve düğmeleri. Engel gönderilmeden söylenir: kartı Logo'da olmayan ya da gövdesi kurulamayan fiş.
+export interface DevreyeFisiHali extends DevreyeFisiSorusu { no: string; tarih: string; saat: string; emirNo: string | null; satirlar: readonly StokFisSatiri[] }
+export async function devreyeFisiDurumlari(db: Db, fisler: readonly DevreyeFisiHali[]): Promise<Map<number, DevreyeFisiBilgisi>> {
+  if (fisler.length === 0) return new Map();
+  const sekil = await fisSekilleri(db);
+  const kanalAcik = await fisKanaliAcik(db);
+  const giden = await s.fisGidenDurumlari(db, fisler.map((f) => ({ tur: STOK_FISI_LOGO_TURU[f.tur], id: f.id })));
+  const eksik = new Set((await satirKartlari(db, { satirlar: fisler.flatMap((f) => f.satirlar.flatMap((x) => (x.stokKodu === null ? [] : [{ stokKodu: x.stokKodu }]))) })).eksik);
+  const engeli = (f: DevreyeFisiHali): string | null => {
+    const fis = stokFisindenLogoFisi(f);
+    if (fis === null) return null;
+    const r = malzemeFisiGovdesi(fis);
+    if ('hata' in r) return `${r.hata} Fiş Logo'ya gönderilemez.`;
+    const yok = [...new Set(fis.satirlar.map((x) => x.stokKodu).filter((k) => eksik.has(k)))];
+    return yok.length === 0 ? null : `Logo'da kartı olmayan malzeme: ${yok.slice(0, 5).join(', ')}${yok.length > 5 ? ` ve ${String(yok.length - 5)} kart daha` : ''}. Kart Logo'ya gidince gönderilir.`;
+  };
+  return new Map(fisler.map((f) => {
+    const tur = STOK_FISI_LOGO_TURU[f.tur];
+    return [f.id, devreyeFisiDurumu(f, giden.get(`${tur}:${f.id}`) ?? null, { sekil: sekil[f.tur], kanalAcik, engel: engeli(f), bekleme: kartBekleyenBelgeler.get(kartKaydiAnahtari(tur, f.id))?.ileti ?? null })];
+  }));
+}
+export const devreyeFisiIstegindenVazgec = (db: Db, g: { tur: DevreyeLogoFisi; id: number; istek: string; logodakiDurur: boolean }): Promise<boolean> =>
+  s.fisIstegindenVazgec(db, STOK_FISI_LOGO_TURU[g.tur], g.id, g.istek, g.logodakiDurur);
 
 // Açmada fişi numarayla arama yok: kalkan yalnız niyet ve belirsiz beklemedir (hizmet kartıyla aynı). Sonucu bilinmeyen istekten sonra
 // kendiliğinden yeniden gönderilmez; Logo'da kontrol istenir. Turda en çok bir yazma isteği.
@@ -2022,7 +2053,9 @@ async function malzemeFisiHazirla(db: Db, o: MalzemeFisiTurOrtami): Promise<TurS
     if (eylem === 'gonder' && !taze) return basarisiz('reddedildi', SONUCU_BILINMIYOR, undefined)(db);
     if (eylem === 'niyet-yaz') {
       const niyet = o.saat();
-      await s.niyetYaz(db, f.tur, f.id, niyet);
+      if (devreyeBelgesiMi(f.tur)) {
+        if (!(await s.istekliNiyetYaz(db, f.tur, f.id, niyet))) continue;
+      } else await s.niyetYaz(db, f.tur, f.id, niyet);
       o.bellek.niyetler.set(anahtar, niyet.getTime());
       return { tur: 'malzeme-fisi-niyet', no: f.id };
     }

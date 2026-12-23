@@ -9,6 +9,7 @@ import {
   ayrilmisEngeli, BITMIS_KONUMU_OLMAZ, BITMIS_KONUMU_OLMAYAN, type KaynakAdayi, kaynaktanSec, miktarinAdedi, onFarki, yerindeDegilEngeli,
 } from '../devreye-alma-kurallar.ts';
 import { binde, bindenMetin, birikimliMiktar, elleSarfMahsubu, type GelenOrani, ihtiyacToplami, sktGecmisMi } from '../kurallar.ts';
+import { devreyeGonderiminiKapat, devreyeLogoUyarilari } from '../devreye-fisi.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasonYariParcasi } from './dis-akis.ts';
 import { tersCevir } from './hareket.ts';
@@ -37,10 +38,10 @@ export const DEVREYE_STOK_DEGISTI = 'Stok bu sırada değişti, yeniden bakın.'
 interface OnParca { opNo: number; malzemeId: number; statuId: number | null; acilmamis: boolean; miktar: string; bolen?: number; oran?: GelenOrani }
 
 // Konumu hiç açılmamış istasyonda stok yoktur; 0 hiçbir konumla eşleşmez.
-const istasyonKonumu = async (db: Db, istasyonId: number | null): Promise<number> => (istasyonId === null ? null : await sorgular.istasyonKonumu(db, istasyonId)) ?? 0;
+export const istasyonKonumu = async (db: Db, istasyonId: number | null): Promise<number> => (istasyonId === null ? null : await sorgular.istasyonKonumu(db, istasyonId)) ?? 0;
 
 type Yer = KaynakAdayi & { alinan: bigint; malzemeId: number; statuId: number | null };
-async function yerAdlari(db: Db, yerler: readonly KaynakAdayi[]): Promise<(x: KaynakAdayi) => Girdi['adaylar'][number]> {
+export async function yerAdlari(db: Db, yerler: readonly KaynakAdayi[]): Promise<(x: KaynakAdayi) => Girdi['adaylar'][number]> {
   const e = await sorgular.konumPartiEtiketleri(db, yerler.map((x) => x.konumId), yerler.flatMap((x) => (x.partiId === null ? [] : [x.partiId])));
   return (x) => ({
     konumId: x.konumId, konum: e.konumlar.get(x.konumId) ?? String(x.konumId), partiId: x.partiId, lotNo: x.partiId === null ? null : e.partiler.get(x.partiId)?.lotNo ?? null,
@@ -53,7 +54,7 @@ async function kaynakSatirlari(db: Db, secilen: readonly Yer[]): Promise<Kaynak[
 }
 
 // Kullanılabilir adaylar (tüketim sırasıyla); son kullanma tarihi geçmiş lot müdür onayı ister, önerilmez.
-async function adaylar(db: Db, g: { malzemeId: number; statuId: number | null; konumId: number; uretimEmriId: number; heryer: boolean }): Promise<KaynakAdayi[]> {
+export async function girdiAdaylari(db: Db, g: { malzemeId: number; statuId: number | null; konumId: number; uretimEmriId: number; heryer: boolean }): Promise<KaynakAdayi[]> {
   const l = await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, g.konumId, g.uretimEmriId, g.heryer);
   const { partiler } = await sorgular.konumPartiEtiketleri(db, [], l.flatMap((x) => (x.partiId === null ? [] : [x.partiId])));
   return l.filter((x) => x.partiId === null || !sktGecmisMi(partiler.get(x.partiId)?.sonKullanma ?? null, sktBugun()))
@@ -116,7 +117,7 @@ async function girdiSatirlari(db: Db, g: Istek): Promise<Girdi[]> {
     cekilen.set(s.malzemeId, { elle: c.elle - verilen, net: c.net + istenen });
     // Kişi yer seçtiyse yalnız oradan alınır; seçilen yer yetmezse eksik görünür, başka yere geçilmez.
     const secili = g.secim.girdiler.get(`${String(s.isEmriId)}:${String(s.malzemeId)}`)?.yer ?? null;
-    const hepsi = (await adaylar(db, { malzemeId: s.malzemeId, statuId: null, konumId: await istasyonKonumu(db, istasyonId), uretimEmriId: g.uretimEmriId, heryer: false }))
+    const hepsi = (await girdiAdaylari(db, { malzemeId: s.malzemeId, statuId: null, konumId: await istasyonKonumu(db, istasyonId), uretimEmriId: g.uretimEmriId, heryer: false }))
       .map((x) => ({ ...x, malzemeId: s.malzemeId, statuId: null, serbest: x.serbest - (harcanan.get(`${String(x.konumId)}:${String(x.partiId)}`) ?? 0n) })).filter((x) => x.serbest > 0n);
     const l = secili === null ? hepsi : hepsi.filter((x) => x.konumId === secili.konumId && x.partiId === secili.partiId);
     const alinmis = ayrilan.get(s.malzemeId) ?? 0n;
@@ -234,7 +235,7 @@ async function onSatiri(
   for (const y of yerler) {
     if (y.acilmamis || kalan <= 0n) continue;
     const tavan = await statuNeti(db, g.uretimEmriId, y);
-    const k = kaynaktanSec(await adaylar(db, { malzemeId: y.malzemeId, statuId: y.statuId, konumId: await istasyonKonumu(db, o.istasyonId), uretimEmriId: g.uretimEmriId, heryer: true }), kalan, tavan > 0n ? tavan : 0n);
+    const k = kaynaktanSec(await girdiAdaylari(db, { malzemeId: y.malzemeId, statuId: y.statuId, konumId: await istasyonKonumu(db, o.istasyonId), uretimEmriId: g.uretimEmriId, heryer: true }), kalan, tavan > 0n ? tavan : 0n);
     secilen.push(...k.secilen.map((x) => ({ ...x, malzemeId: y.malzemeId, statuId: y.statuId })));
     kalan = k.eksik;
   }
@@ -368,11 +369,16 @@ async function geriAlmaHesabi(db: Db, hareketler: readonly Hareket[], almaZamani
   const donenler = [...new Set(hareketler.flatMap((h) => (h.tur === 'cikis' && h.statuId === null ? [h.malzemeId] : [])))];
   const sayilanlar = [...await sorgular.malzemeSayimTarihleri(db, donenler)].flatMap(([id, t]) =>
     (t.sonSayim !== null && Date.parse(t.sonSayim) > Date.parse(almaZamani) ? [{ malzeme: adi(id), sonSayim: t.sonSayim }] : []));
-  return { engeller, rezerveBilinmiyor: hareketler.some((h) => h.tur === 'cikis' && h.rezerve === null), sayilanlar };
+  return { engeller, uyarilar: [], rezerveBilinmiyor: hareketler.some((h) => h.tur === 'cikis' && h.rezerve === null), sayilanlar };
 }
-export const devreyeStokGeriAlmaHesabi: DevreyeStokGeriAlmaCozucusu = async (db, g) => geriAlmaHesabi(db, await sorgular.devreyeHareketleri(db, g.devreyeAlmaId), g.almaZamani);
+export const devreyeStokGeriAlmaHesabi: DevreyeStokGeriAlmaCozucusu = async (db, g) => {
+  const stok = await geriAlmaHesabi(db, await sorgular.devreyeHareketleri(db, g.devreyeAlmaId), g.almaZamani);
+  const logo = await devreyeLogoUyarilari(db, g.devreyeAlmaId);
+  return { ...stok, engeller: [...stok.engeller, ...logo.engeller], uyarilar: logo.uyarilar };
+};
 
 export const devreyeStokGeriAl: DevreyeStokGeriAlicisi = async (db, g) => {
+  await devreyeGonderiminiKapat(db, (await sorgular.almaninDevreyeFisleri(db, g.devreyeAlmaId)).map((f) => f.id), true);
   const okunan = await sorgular.devreyeHareketleri(db, g.devreyeAlmaId);
   for (const id of [...new Set(okunan.map((h) => h.malzemeId))].sort((a, b) => a - b)) await sorgular.rezerveKilidi(db, id);
   await siraliKilitle(db, ...okunan.map(yeri));

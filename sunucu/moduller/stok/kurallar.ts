@@ -2505,12 +2505,13 @@ export function rezerveYazani(neden: string | null): HareketYazani {
 }
 const LOGO_KOTULUK: Record<LogoFisDurumu, number> = { hata: 4, bekliyor: 3, bilinmiyor: 2, gonderildi: 1, gonderilmez: 0 };
 // Kart başına özet: emrin fişleri (sarf, üretimden giriş, fire emirle birlikte açılır, 294 c) hareketi olmasa da kartta numarasıyla durur.
-// Toplam yalnız tek birimde; birim karışık ya da satır yoksa null. Birden çok Logo fişinde en kötü durum gösterilir; teslim ve devreye alma Logo'ya gitmez.
+// Toplam yalnız tek birimde; birim karışık ya da satır yoksa null. Birden çok Logo fişinde en kötü durum gösterilir; teslim Logo'ya gitmez.
 export function emirFisKartlari(
   hareketler: readonly { tur: EmirFisKarti; belgeNo: string | null; miktar: string; birim: string | null; zaman: string }[],
   fisler: readonly { tur: string; no: string; logo: LogoFisDurumu }[],
 ): EmirFisKartiCevabi[] {
-  // Devreye alma kartı yalnız devreye alınmış emirde gelir; toplamı yoktur (düşülen hammadde ile giren parça toplanmaz).
+  // Devreye alma kartı yalnız devreye alınmış emirde gelir; toplamı yoktur (düşülen hammadde ile giren parça toplanmaz). Logo durumu da yoktur:
+  // her fiş ayrı gönderilir, tek rozet ötekiler için yanlış olurdu; fiş başına durum kendi listesindedir.
   return EMIR_FIS_KARTLARI.filter((tur) => tur !== 'devreye' || hareketler.some((h) => h.tur === tur)).map((tur) => {
     const satir = hareketler.filter((h) => h.tur === tur);
     const kendiFisleri = fisler.filter((f) => f.tur === tur);

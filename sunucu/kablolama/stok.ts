@@ -22,6 +22,8 @@ export function stokBaglari(): Bag[] {
     bag('parça revizyonu -> stok partisi', stok.parcaRevizyonuCozucusu, yururluktekiParcaRevizyonlari),
     bag('logo durumu -> stok malzeme fişi', stok.malzemeFisiLogoCozucusu, logo.malzemeFisiLogoDurumlari),
     bag('SmartES devreye almada girilmeyen bitmiş parça -> stok üretim girişi sınırı (4760)', stok.girmeyenBitmisCozucusu, girmeyenBitmisler),
+    bag('logo durumu -> stok devreye alma fişi (4760)', stok.devreyeLogoCozucusu, logo.devreyeFisiDurumlari),
+    bag('bekleyen logo gönderimi -> stok devreye alma fişi (4760)', stok.devreyeLogoVazgecici, logo.devreyeFisiIstegindenVazgec),
     bag('logo ambar stok aynası -> stok açılış sayımı farkı (4596)', stok.acilisLogoAynaCozucusu, logo.logoAmbarStokAynasi),
     bag('etiket basımı -> stok açılış sayımı basılmamış etiket (4596 M10)', stok.acilisBasimCozucusu, etiketMerkezi.acilisBasilmisSatirlar),
     bag('etiket basımı -> stok üretim lotunun malzeme kartı basıldı mı (4706)', stok.malzemeKartiBasimCozucusu, etiketMerkezi.kartiBasilmisLotlar),

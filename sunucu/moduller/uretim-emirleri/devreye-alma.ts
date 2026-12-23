@@ -64,8 +64,8 @@ export async function devreyeStoguYaz(db: Db, g: DevreyeStokYazimi): Promise<voi
   await stokYazicisi(db, g);
 }
 // Devreye almanın geri alınmamış stok hareketlerinin geri alması. engeller: parça yerinde değil ya da başka emre ayrılmış; rezerveBilinmiyor:
-// çıkışta ayrılandan ne düştüğü yazılmamış eski kayıt; sayilanlar: devreye almadan sonra depoda sayılmış, geri dönecek malzemeler.
-export interface DevreyeStokGeriAlmaHesabi { engeller: string[]; rezerveBilinmiyor: boolean; sayilanlar: { malzeme: string; sonSayim: string }[] }
+// çıkışta ayrılandan ne düştüğü yazılmamış eski kayıt; uyarilar: Logo'ya gitmiş fişler; sayilanlar: devreye almadan sonra depoda sayılmış, geri dönecek malzemeler.
+export interface DevreyeStokGeriAlmaHesabi { engeller: string[]; uyarilar: string[]; rezerveBilinmiyor: boolean; sayilanlar: { malzeme: string; sonSayim: string }[] }
 export type DevreyeStokGeriAlmaCozucusu = (db: Db, g: { devreyeAlmaId: number; almaZamani: string }) => Promise<DevreyeStokGeriAlmaHesabi>;
 let stokGeriAlmaCozucusu: DevreyeStokGeriAlmaCozucusu | null = null;
 export function devreyeStokGeriAlmaCozucusuKaydet(c: DevreyeStokGeriAlmaCozucusu | null): void { stokGeriAlmaCozucusu = c; }
