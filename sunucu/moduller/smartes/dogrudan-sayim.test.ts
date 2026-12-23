@@ -17,6 +17,7 @@ import { DOGRUDAN_SINIRI, dogrudanKayitAni, eksiFarkBekler, listeKayitlari, ONAY
 import { listeYaz } from './sorgular.ts';
 import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc, tamamlayanAlanlari } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
+import { smartesTarihi } from './soap.ts';
 import { adetOnaylari, gonderimTuru, hareketleriYaz, kaliteAmbarTuru, listeTuru, okumaTuru, sayimlariYaz, sayimYazilamamaNedeni, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
@@ -850,5 +851,34 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     await ret(hareket('yedek_kisi'), [true], 'smartes_hareket_yedek_kisi');
     await ret(hareket('is_emri_id'), [0], 'smartes_hareket_is_emri_id');
     await ret(hareket('smartes_kullanici_adi'), ['x'.repeat(201)], 'smartes_hareket_smartes_kullanici_adi');
+  });
+
+  describe('4874 aktarımın açılış anı', () => {
+    const AYAR = 'smartes.sayim-aktarimi';
+    const damga = async () => (await vt().tek<{ acilis: Date | null }>('SELECT acilis FROM smartes_sayim_aktarimi'))!.acilis;
+    // Ayar gerçek saatle damgalanır; okuma turunun saati ona eşlenir.
+    const degistir = async (deger: boolean) => { await ayar(AYAR, deger); simdi = Date.now(); };
+    const basla = (dk: number) => ({ ACTIVITY: '1', START_DATETIME: smartesTarihi(new Date(simdi + dk * 60_000)) });
+
+    test('ayar açıldıktan sonra, ilk okumadan önce başlayan satırın adedi bir kez yazılır; önce başlamış satır girmez', { todo: 'düzeltme bekliyor' }, async () => {
+      const [k, eski] = [await kur(), await kur()];
+      await degistir(false);
+      await oku([]);
+      await degistir(true);
+      const [yeniBas, eskiBas] = [basla(1), basla(-10)];
+      for (let i = 0; i < 2; i++) await oku([satir(k, 9701, 9, yeniBas), satir(eski, 9702, 4, eskiBas)]);
+      assert.deepEqual([await toplam(k), await toplam(eski)], [9, 0]);
+    });
+
+    test('kapatıp okuma olmadan yeniden açınca kapalıyken başlamış satır girmez', { todo: 'düzeltme bekliyor' }, async () => {
+      const k = await kur();
+      await degistir(false);
+      await sahip().sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-01-01'");
+      const bas = basla(-1);
+      await degistir(true);
+      await oku([satir(k, 9703, 6, bas)]);
+      assert.deepEqual([await toplam(k), await kuyruk(9703)], [0, []]);
+      assert.notEqual((await damga())?.toISOString(), '2026-01-01T00:00:00.000Z');
+    });
   });
 });
