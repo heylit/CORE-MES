@@ -4,6 +4,7 @@ import {
   kisilerCevabi, kurulumCevabi, olcuAletleriCevabi, silCevabi, silGovdesi, sorguCevabi, sorguParametresi, yazGovdesi,
 } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import { eksikler } from './eksikler/servis.ts';
+import { soruUclari } from './sorular/uclar.ts';
 import { belgeOku, belgeSil, belgeYaz, ben, damga, ekOku, ekYukle, kilitle, kisiler, kurulum, olcuAletleri, sorgu } from './servis.ts';
 
 // Çerçevedeki prototipin depo çağrıları bu uçlara gelir (istemci/src/moduller/denetim-hazirlik/kopru.ts). Her yazma uçtan geçer:
@@ -11,6 +12,7 @@ import { belgeOku, belgeSil, belgeYaz, ben, damga, ekOku, ekYukle, kilitle, kisi
 const OKUMA = { biri: ['denetim-hazirlik.oku', 'denetim-hazirlik.yaz'] } as const;
 
 export const uclar = [
+  ...soruUclari,
   uc({
     yontem: 'GET',
     yol: '/denetim-hazirlik/ben',
