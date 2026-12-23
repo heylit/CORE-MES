@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { EksikSatiri } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import {
-  ORNEK_PROFIL_ADI, belgeDurumlari, defteriOku, defterSatirlari, faaliyetSatirlari, gorulemeyenler, kalibrasyonSatirlari, okunamadiSatiri, tedarikciSatirlari, uygunsuzlukSatirlari,
+  ORNEK_PROFIL_ADI, belgeDurumlari, defteriOku, defterSatirlari, faaliyetSatirlari, gorulemeyenler, icDenetimleriEkle, kalibrasyonSatirlari, okunamadiSatiri, tedarikciSatirlari, uygunsuzlukSatirlari,
 } from './kurallar.ts';
 
 const BUGUN = '2030-01-15';
@@ -113,6 +113,19 @@ describe('denetim eksikleri: denetim defteri', () => {
     assert.deepEqual(icOzet(['2029-12', '2030-05'], [acik('s1', '2029-12-15')]), [['ic-denetim-acik-kalan', 'eksik', 'Örnek Üretim 15.12.2029 tarihinde başladı']]);
     assert.deepEqual(icOzet(['2030-05'], [acik('silinen', '2029-05-02'), acik('s2', '2029-04-01')]), [
       ['ic-denetim-acik-kalan', 'eksik', 'Örnek Satın Alma 01.04.2029 tarihinde başladı; Eski ad 02.05.2029 tarihinde başladı'],
+    ]);
+  });
+
+  test('programda yürütülen denetim eski kaydın yanında sayılır: geçmiş ayın planı eksik, süren görünür, biten yalnız planı kanıtlar', () => {
+    const eski = defteriOku(kayit({}), BUGUN);
+    assert.ok(eski);
+    const d = (id: number, planTarihi: string, durum: 'planli' | 'suruyor' | 'bitti', baslamaGunu: string | null = null) => ({ no: `DNT-2030-00${String(id)}`, bolum: 'Örnek Bölüm', planTarihi, durum, baslamaGunu });
+    const satirlar = (l: ReturnType<typeof d>[]) => ozet(defterSatirlari(icDenetimleriEkle(eski, l, BUGUN), BUGUN));
+    assert.deepEqual(satirlar([]), [['ic-denetim-plansiz', 'gorulemiyor', '']]);
+    assert.deepEqual(satirlar([d(1, '2030-01-05', 'bitti', '2030-01-05'), d(2, '2030-02-01', 'planli')]), [['ic-denetim-suresinde', 'tamam', '']]);
+    assert.deepEqual(satirlar([d(1, '2029-12-20', 'planli'), d(2, '2030-01-20', 'planli'), d(3, '2030-01-10', 'suruyor', '2030-01-12')]), [
+      ['ic-denetim-geciken', 'eksik', 'DNT-2030-001 Örnek Bölüm 12.2029'], ['ic-denetim-bu-ay', 'yaklasan', 'DNT-2030-002 Örnek Bölüm 01.2030'],
+      ['ic-denetim-suren', 'yaklasan', 'DNT-2030-003 Örnek Bölüm 12.01.2030 tarihinde başladı'],
     ]);
   });
 
