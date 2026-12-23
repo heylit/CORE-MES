@@ -29,7 +29,7 @@ const binlige = (m: string): bigint => (onBinde(m) + 5n) / 10n;
 // malzemesi, yapılamayan işin nedeni, malzemenin yeri ve siparişler eklenir. Okunamayan kaynak bildirilir, sıfır uydurulmaz.
 export async function emirDetayi(db: Db, k: Kullanici, emirId: number, gunluk?: Gunluk, okuyucular?: Parameters<typeof uretimEmriIsleri>[4]): Promise<EmirDetayiCevabi> {
   const l = await uretimEmriIsleri(db, k, gunluk, undefined, okuyucular, emirId);
-  const satir = l.satirlar[0];
+  const satir = l.satirlar.find((s) => s.emirId === emirId);
   const [emir] = await emirYoluEmirleri(db, [emirId]);
   if (satir === undefined || emir === undefined) throw bulunamadi('Emir açık değil ya da depo işi kalmadı.');
   const okunamayanlar: Okunamayan[] = [...l.okunamayanlar];

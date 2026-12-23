@@ -56,7 +56,7 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     }));
     await giris(ad);
   }
-  async function kart(tur: 'hammadde' | 'yarimamul'): Promise<number> {
+  async function kart(tur: 'hammadde' | 'yarimamul' | 'ticari_mal'): Promise<number> {
     sira += 1;
     await o().sahip.sorgu('INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ($1, 0) ON CONFLICT (onek) DO NOTHING', ['BIS-DNM-']);
     return (await o().sahip.tek<{ no: number }>(
@@ -464,16 +464,17 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
   }
 
   test('4746 D4: açılan satır her adımın malzemesini ayrı yazar; depoda olmayan ama siparişte olan malzemede düğme yerine neden var', async () => {
-    const [hm, takilan] = [await kart('hammadde'), await kart('yarimamul')];
+    const [hm, takilan, conta] = [await kart('hammadde'), await kart('yarimamul'), await kart('ticari_mal')];
     const ist = await istasyon();
-    const emir = await emirAc(await kart('yarimamul'), 4, ist.makine, [{ malzemeNo: hm, miktar: '2' }], { adimSayisi: 2, ikinciBilesenler: [{ malzemeNo: takilan, miktar: '1' }] });
+    const emir = await emirAc(await kart('yarimamul'), 4, ist.makine, [{ malzemeNo: hm, miktar: '2' }], { adimSayisi: 2, ikinciBilesenler: [{ malzemeNo: takilan, miktar: '1' }, { malzemeNo: conta, miktar: '2' }] });
     await malKabul(hm, '20');
+    await malKabul(conta, '8');
     const no = await siparisVer(emir.id, takilan, '4', '2099-03-04');
     const d = await detayi(emir.id);
     assert.deepEqual(d.adimlar.map((a) => a.isEmriId), emir.adimlar);
     assert.deepEqual(d.adimlar[0]!.malzemeler.map((m) => [m.malzemeId, m.ihtiyac, m.verilen, m.durum, m.eylem, m.neden]), [[hm, '8', '0', 'Malzeme bekliyor', 'malzeme-hazirla', null]]);
     assert.deepEqual(d.adimlar[1]!.malzemeler.map((m) => [m.malzemeId, m.ihtiyac, m.durum, m.ton, m.eylem, m.neden]),
-      [[takilan, '4', 'Depoda yok', 'pasif', null, `Depoda yok. Sipariş ${no} bekleniyor, termin 04.03.2099.`]]);
+      [[takilan, '4', 'Depoda yok', 'pasif', null, `Depoda yok. Sipariş ${no} bekleniyor, termin 04.03.2099.`], [conta, '8', 'Malzeme bekliyor', 'bilgi', 'malzeme-hazirla', null]]);
     assert.deepEqual(d.adimlar[1]!.yapilamayan, [{ eylem: 'parca-hazirla', neden: 'OP 10 henüz parça bitirmedi.' }]);
     assert.deepEqual(d.sevk, { durum: 'Bekliyor', ton: 'pasif', isler: [], yapilamayan: [{ eylem: 'sevk-et', neden: 'Biten ürün yok.' }] });
     // Malzeme gelince aynı satır düğmesini alır; OP 20'nin malzemesi OP 10 beklenmeden elle istenir, öteki malzemeye istek açılmaz.
@@ -483,13 +484,13 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     assert.equal(h.durum, 200, JSON.stringify(h.govde));
     assert.equal(h.govde.istekler.length, 1);
     const s = await detayi(emir.id);
-    assert.deepEqual(s.adimlar[1]!.malzemeler.map((m) => [m.eylem, m.istek?.id]), [['teslim-et', h.govde.istekler[0]!.id]]);
+    assert.deepEqual(s.adimlar[1]!.malzemeler.map((m) => [m.eylem, m.istek?.id]), [['teslim-et', h.govde.istekler[0]!.id], ['malzeme-hazirla', undefined]]);
     assert.deepEqual(s.adimlar[0]!.malzemeler.map((m) => [m.eylem, m.istek]), [['malzeme-hazirla', null]], 'OP 10 etkilenmez');
     const olmayan = await istek<{ hata: string }>('depo', 'POST', `/stok/uretim-emirleri/${emir.id}/malzeme-hazirla`, { kaynakKimligi: randomUUID(), opNo: 90 });
     assert.equal(olmayan.durum, 422, JSON.stringify(olmayan.govde));
     // İstek açma yetkisi olmayan Malzeme hazırla almaz, teslim edebilir; olmayan düğmenin nedeni de yazılmaz.
     const dar = await detayi(emir.id, 'sevkiyat');
-    assert.deepEqual(dar.adimlar.flatMap((a) => a.malzemeler.map((m) => [m.eylem, m.neden])), [[null, null], ['teslim-et', null]]);
+    assert.deepEqual(dar.adimlar.flatMap((a) => a.malzemeler.map((m) => [m.eylem, m.neden])), [[null, null], ['teslim-et', null], [null, null]]);
   });
 
   test('4746 D4: malzeme nerede (depodaki lotlar) ve siparişler (müşteri, malzeme) miktar, kalan ve terminle; fiyat yok, bitmiş ya da olmayan emir 404', async () => {
@@ -527,6 +528,7 @@ describe('4655 D1 stok: üretim emri işleri (gerçek PostgreSQL)', () => {
     const d = await o().vt.okumaTx(async (db) => servis.emirDetayi(db, await oturumKisisi('depo'), emir.id, undefined, { ...servis.IS_OKUYUCULARI, sevk: bozuk }));
     assert.deepEqual(d.okunamayanlar, ['depo']);
     assert.deepEqual([...d.adimlar.flatMap((a) => a.yapilamayan), ...d.sevk.yapilamayan], []);
-    assert.equal((await detayi(emir.id)).adimlar[1]!.yapilamayan.length, 1);
+    const okunan = (await detayi(emir.id)).adimlar;
+    assert.deepEqual([okunan.map((a) => a.isEmriId), okunan[1]!.yapilamayan.length], [emir.adimlar, 1], 'yalnız istenen emrin adımları');
   });
 });
