@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { rfqListesiSorgusu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import { birlesikSiparisSorgusu, type LogoBekleyenBelge } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { siparisListesiSorgusu, teklifListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import type { SiparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
@@ -11,6 +12,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import * as siparisler from './disari.ts';
 import { rfqListesi } from './rfq-servis.ts';
+import { bekleyenLogoBelgeleriOkuyucuKaydet, birlesikSiparisListesi, siparisLogoEksigiOkuyucuKaydet } from './servis.ts';
 
 // 4814 D2a: satış siparişi, teklif ve RFQ listeleri her izinli sütunda sunucuda, bütün listede sıralanır.
 describe('siparisler listelerinin sıralaması (gerçek PostgreSQL)', () => {
@@ -86,6 +88,34 @@ describe('siparisler listelerinin sıralaması (gerçek PostgreSQL)', () => {
     const kullanicisiz = (s: SiparisListesiSorgusu) => o().vt.tx(async (db) => (await siparisler.siparisListesi(db, siparisListesiSorgusu.parse(s))).satirlar.map((x) => x.no));
     assert.equal((await kullanicisiz({})).length, 3);
     assert.deepEqual(await kullanicisiz({ sirala: 'no', yon: 'artan' }), ['ORN-1', 'ORN-2', 'ORN-10']);
+  });
+
+  test('birleşik liste: henüz sipariş olmamış Logo belgesi de siparişlerle tek sırada dizilir (4763)', async () => {
+    const belge = (logoKayitNo: number, logoNo: string, e: Partial<LogoBekleyenBelge>): LogoBekleyenBelge => ({
+      logoKayitNo, no: null, logoNo, tarih: '2026-12-03', termin: null, hal: 'eksik', nedenler: [], cariKodu: null, cariAdi: null, coreFirma: null,
+      eksik: { malzeme: 1, satir: 0, eklenecek: 0, fiyat: 0, firma: false, termin: false, diger: false }, musteriSiparisNo: null, net: null, paraBirimi: null, kalemler: [], ...e,
+    });
+    bekleyenLogoBelgeleriOkuyucuKaydet(async () => ({ senkronOncesi: 0, belgeler: [
+      belge(701, 'ORN-3', { coreFirma: { id: firmalar[1]!, ad: 'ORN Çelik' }, cariAdi: 'ORN Zümrüt', net: '100', paraBirimi: 'TRY' }),
+      belge(702, 'ORN-20', { cariAdi: 'ORN Demir', hal: 'oneri' }),
+      belge(703, 'ORN-4', { cariAdi: 'ORN Elma', hal: 'iptal', net: '75', paraBirimi: 'USD', termin: '2026-12-30' }),
+    ] }));
+    siparisLogoEksigiOkuyucuKaydet(async () => new Map());
+    const liste = (s: object, kim: Kullanici = kisi) => o().vt.tx((db) => birlesikSiparisListesi(db, birlesikSiparisSorgusu.parse(s), kim.islemler.includes('siparisler.fiyat-oku'), kim));
+    const nolar = async (sirala: string, yon = 'artan') => (await liste({ sirala, yon })).satirlar.map((x) => (x.kaynak === 'logo' ? x.logoNo : x.no));
+    assert.deepEqual(await nolar('no'), ['ORN-1', 'ORN-2', 'ORN-3', 'ORN-4', 'ORN-10', 'ORN-20']);
+    assert.deepEqual(await nolar('firma'), ['ORN-1', 'ORN-3', 'ORN-2', 'ORN-20', 'ORN-4', 'ORN-10'], 'Cam, Çelik, Çelik, Demir, Elma, Zımba: CORE firması varsa onun adı, yoksa cari adı');
+    assert.deepEqual(await nolar('firma', 'azalan'), ['ORN-10', 'ORN-4', 'ORN-20', 'ORN-2', 'ORN-3', 'ORN-1']);
+    assert.deepEqual(await nolar('durum'), ['ORN-3', 'ORN-20', 'ORN-2', 'ORN-10', 'ORN-4', 'ORN-1'], 'eksik, öneri, taslak, onaylı, iptaller');
+    assert.deepEqual(await nolar('tutar'), ['ORN-3', 'ORN-10', 'ORN-1', 'ORN-2', 'ORN-4', 'ORN-20'], '100, 108, 1440 TRY; 60, 75 USD; tutarı okunamayan sonda');
+    assert.deepEqual(await nolar('tutar', 'azalan'), ['ORN-4', 'ORN-2', 'ORN-1', 'ORN-10', 'ORN-3', 'ORN-20']);
+    assert.deepEqual((await nolar('termin')).slice(0, 2), ['ORN-4', 'ORN-2']);
+    for (const yon of ['artan', 'azalan']) assert.deepEqual((await nolar('termin', yon)).slice(-2).sort(), ['ORN-20', 'ORN-3'], `terminsiz sonda (${yon})`);
+    await assert.rejects(liste({ sirala: 'tutar' }, { ...kisi, islemler: ['siparisler.oku'] }), (h: unknown) => h instanceof UygulamaHatasi && h.durum === 403);
+    await siralamaSayfalariniDene(birlesikSiparisSorgusu.shape.sirala.unwrap().options, [...siparisIdleri, -701, -702, -703], async (s) => {
+      const l = await liste(s);
+      return { ...l, satirlar: l.satirlar.map((x) => ({ id: x.kaynak === 'logo' ? -x.logoKayitNo : x.id })) };
+    });
   });
 
   test('teklif ve RFQ: firma ada göre; boş tarih iki yönde de sonda', async () => {

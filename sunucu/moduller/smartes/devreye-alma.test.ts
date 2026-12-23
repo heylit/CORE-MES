@@ -1931,7 +1931,7 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     const hepsi = (await listesi()).satirlar;
     assert.ok(hepsi.length >= 2);
     const degerler: Record<string, (x: (typeof hepsi)[number]) => string | number> = {
-      emir: (x) => x.emirNo, smartes: (x) => x.smartesNo ?? '', fark: (x) => x.fark, gecmis: (x) => x.gecmis, durum: (x) => (x.engel !== null ? 2 : x.kalan ? 1 : 0),
+      emir: (x) => x.emirNo, smartes: (x) => x.smartesNo ?? '', fark: (x) => x.fark, gecmis: (x) => x.gecmis, durum: (x) => (x.onayBekliyor ? 2 : x.engel !== null ? 3 : x.kalan ? 1 : 0),
     };
     for (const [alan, deger] of Object.entries(degerler)) {
       const beklenen = hepsi.map(deger).sort((a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : turkceKarsilastir(String(a), String(b))));

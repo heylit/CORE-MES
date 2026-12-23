@@ -96,7 +96,7 @@ test('sıralama: sütun türü Türkçe harmanlamayı, boş değerin yerini ve b
   };
   assert.equal(siralamaSql(tanim, { sirala: 'ad' }), 'k.ad COLLATE public.tr ASC, k.id ASC');
   assert.equal(siralamaSql(tanim, { sirala: 'termin', yon: 'azalan' }), 'k.termin DESC NULLS LAST, k.id DESC');
-  assert.equal(siralamaSql(tanim, { sirala: 'tutar', yon: 'azalan' }), 'k.para DESC, k.tutar DESC NULLS LAST, k.id DESC');
+  assert.equal(siralamaSql(tanim, { sirala: 'tutar', yon: 'azalan' }), 'k.para DESC NULLS LAST, k.tutar DESC NULLS LAST, k.id DESC');
 });
 
 test('sıralama: yetki isteyen sütun işlemi olmayana 403, kullanıcısız çağrıya tanım hatası; öteki sütunlar kullanıcısız çalışır (4814)', () => {
