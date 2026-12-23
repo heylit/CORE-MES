@@ -282,4 +282,4 @@ button.tc-pyq-psb-kart:focus-visible { outline: var(--cizgi) solid var(--ink); o
 /* 4818: kilitli işin taşınmama nedeni ve etkide geç kalan emirler. */
 .tc-pyq-psb-kilit { color: var(--muted); font-size: var(--yazi-xs); white-space: normal; }
 @media (min-width: 768px) { .tc-pyq-psb-tablo .tc-pyq-psb-kilit { display: block; width: calc(var(--b-6) * 5); } }
-.tc-pyq-ps-etki > .tc-pyq-ps-gec { align-items: center; color: var(--d-gec); font-size: var(--yazi-s); }
+.tc-pyq-ps-etki > .tc-pyq-ps-gec { flex-wrap: nowrap; align-items: center; color: var(--d-gec); font-size: var(--yazi-s); }
