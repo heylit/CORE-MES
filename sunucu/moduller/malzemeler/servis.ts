@@ -890,6 +890,11 @@ export type KartKullanimiOkuyuculari = () => Readonly<Record<string, KartKullani
 let kartKullanimOkuyuculari: KartKullanimiOkuyuculari = () => ({});
 // Kart onayını dinleyen (ters yön, ADR 0006): bağ kablolamadadır. Dinleyici kendi satır sorununu kaydeder, onayı düşürmez.
 export type KartOnayiDinleyicisi = (db: Db, kullanici: Kullanici, malzemeId: number) => Promise<void>;
+// 4763: Logo kartının CORE karşılığı oluştu (alındı, bağlandı, eşlendi); bu kodu bekleyen Logo belgeleri aynı işlemde haber alır.
+export type LogoKartiHazirDinleyicisi = (db: Db, logoKodu: string) => Promise<void>;
+let logoKartiHazir: LogoKartiHazirDinleyicisi = async () => {};
+export function logoKartiHazirDinleyicisiKaydet(d: LogoKartiHazirDinleyicisi): void { logoKartiHazir = d; }
+
 let kartOnayiDinleyicisi: KartOnayiDinleyicisi = async () => {};
 export function kartOnayiDinleyicisiKaydet(d: KartOnayiDinleyicisi): void { kartOnayiDinleyicisi = d; }
 export function kartKullanimiCozucusuKaydet(okuyucular: KartKullanimiOkuyuculari): void { kartKullanimOkuyuculari = okuyucular; }
@@ -1522,6 +1527,7 @@ async function logodanKartAlIc(
   await s.logoKaydiYaz(db, kimlik, { kayitNo: String(ref), kartTuru: k.kartTuru === null ? null : String(k.kartTuru), birimSeti: k.birimSeti }, { surum: null, kisiId: kullanici.id });
   const eslendi = r.stokKodu !== k.kod;
   if (eslendi && eskiKod === null) await logoEslemeYazici(db, { stokKodu: r.stokKodu, logoKodu: k.kod, logoKayitNo: ref });
+  await logoKartiHazir(db, k.kod);
   return { id: kimlik, stok_kodu: r.stokKodu, eslendi, erp };
 }
 
@@ -1571,6 +1577,7 @@ async function logoKartiBaglaIc(
   }
   const erp = await s.erpKoduDoldur(db, tmi.kimlik, k.kod, kullanici.id);
   if (!erp) throw bulunamadi('Kart bulunamadı.');
+  await logoKartiHazir(db, k.kod);
   return { id: tmi.kimlik, surum: erp.surum, kod: k.kod, erp: { sonuc: erp.sonuc, mevcut: erp.mevcut } };
 }
 
@@ -1596,6 +1603,7 @@ export async function logoKartiEslestir(db: Db, kullanici: Kullanici, ref: numbe
   await kisitKorumali(ESLEME_KISITLARI, () => logoEslemeYazici!(db, { stokKodu: core!.stokKodu, logoKodu: k.kod, logoKayitNo: ref }));
   const erp = await s.erpKoduDoldur(db, core!.kimlik, k.kod, kullanici.id);
   if (!erp) throw bulunamadi('Kart bulunamadı.');
+  await logoKartiHazir(db, k.kod);
   return { id: core!.kimlik, stok_kodu: core!.stokKodu, logo_kodu: k.kod, surum: erp.surum };
 }
 const ESLEME_KISITLARI = {

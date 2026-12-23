@@ -3,7 +3,8 @@ import { cakisma } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { SiparisAyrintisi, SiparisEkleVerisi, TeklifAyrintisi, TeklifEkleVerisi } from '#paylasilan/sozlesme/siparisler.ts';
-import { durumDegistir, siparisEkle } from './servis.ts';
+import { kalemEklemeReddi } from './kurallar.ts';
+import { durumDegistir, type EklenecekKalem, siparisAyrintisi, siparisEkle, siparisKalemEkle, siparisKilitliAyrinti } from './servis.ts';
 import { surumVer, teklifEkle } from './teklif-servis.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -17,11 +18,11 @@ export type LogoYeri = { firma: number; donem: number | null } | null;
 export async function logodanSiparisAc(
   db: Db, kullanici: Kullanici,
   g: {
-    siparis: SiparisEkleVerisi; logoKayitNo: string; logoYeri?: LogoYeri; satirKayitNolari: readonly number[]; onayla: boolean; projeKodu?: string; projeId?: number;
+    siparis: SiparisEkleVerisi; ayrilanNo?: string | undefined; logoKayitNo: string; logoYeri?: LogoYeri; satirKayitNolari: readonly number[]; onayla: boolean; projeKodu?: string; projeId?: number;
   },
 ): Promise<{ siparis: SiparisAyrintisi; siraId: number }> {
   // Taslak açılan sipariş bugünkü gibi "onay bekleyen sipariş" bildirimini gönderir; onaylı açılanda bildirim yok.
-  const acilan = await siparisEkle(db, kullanici, g.siparis, true, null, g.onayla);
+  const acilan = await siparisEkle(db, kullanici, { ...g.siparis, ayrilanNo: g.ayrilanNo }, true, null, g.onayla);
   const refler = Object.fromEntries(acilan.satirlar.map((s, i) => [String(s.id), String(g.satirKayitNolari[i])]));
   const sira = await kisitKorumali({ siparisler_logo_gonderim_alinan_kayit: LOGODAN_ALINMIS }, () => sorgular.logodanAlinanSiraYaz(db, acilan.id, g.logoKayitNo, refler, g.logoYeri ?? null));
   if (sira === null) throw cakisma(LOGODAN_ALINMIS);
@@ -29,6 +30,60 @@ export async function logodanSiparisAc(
   const onay = { surum: acilan.surum, ...(g.projeKodu === undefined ? {} : { projeKodu: g.projeKodu }), ...(g.projeId === undefined ? {} : { projeId: g.projeId }) };
   const siparis = await durumDegistir(db, kullanici, acilan.id, 'onayla', onay);
   return { siparis, siraId: sira.id };
+}
+
+// 4763: Logo'dan alınmış siparişin satır ekleme bilgisi: tuttuğu tek KDV oranı ve para birimi.
+export interface LogodanAlinanSiparis { siparisId: number; siparisNo: string; kdvOrani: string; paraBirimi: string }
+export async function logodanAlinanSiparis(db: Db, siparisId: number): Promise<LogodanAlinanSiparis> {
+  const s = await siparisAyrintisi(db, siparisId);
+  return { siparisId: s.id, siparisNo: s.no, kdvOrani: s.kdvOrani, paraBirimi: s.paraBirimi };
+}
+
+export const LOGODAN_SATIR_ILETILERI = {
+  onayBekler: 'Sipariş onaylı; "Siparişe ekle" ile eklenir.',
+  elleFarkli: (kod: string, core: string, logo: string) => `Malzeme ${kod} siparişe elle eklenmiş, miktarı farklı (CORE ${core}, Logo ${logo}); eşitlenince satır tamamlanır.`,
+  gerekce: 'Logo\'daki eksik satır tamamlandı.',
+} as const;
+export interface LogoSiparisSatiri { logoKayitNo: number; kod: string; kalem: EklenecekKalem }
+export type LogoSatirSonucu = { logoKayitNo: number; sonuc: 'eklendi' | 'bagli' } | { logoKayitNo: number; sonuc: 'bekliyor'; neden: string };
+
+// 4763 (Risk K1): eksiği giderilen Logo satırları açılmış siparişe eklenir. Önce sipariş, sonra bağ satırı kilitlenir; bağlı satır ikinci kez
+// eklenmez. Kişi aynı malzemeyi siparişe elle eklediyse miktarı aynı olan kalem satıra bağlanır, ikinci kalem açılmaz. Onaylı siparişe yalnız
+// `onayliya` ile (onay yetkisini ucu denetler) eklenir. bagli: işlem sonunda siparişte olan Logo satırları. logoMalzemeleri: belgenin her Logo satırının CORE kartı.
+export async function logodanSatirEkle(
+  db: Db, kullanici: Kullanici, siparisId: number, satirlar: readonly LogoSiparisSatiri[], logoMalzemeleri: ReadonlyMap<number, number>, onayliya: boolean,
+): Promise<{ bagli: ReadonlySet<number>; sonuclar: LogoSatirSonucu[] }> {
+  const siparis = await siparisKilitliAyrinti(db, siparisId);
+  const bag = await sorgular.logodanAlinanBaglar(db, siparisId);
+  if (bag === null) throw cakisma('Sipariş Logo\'dan alınmamış; Logo satırı eklenmez.');
+  const bagli = new Set(Object.values(bag.satir_refleri));
+  const kapali = kalemEklemeReddi(siparis.durum, siparis.arsiv != null);
+  // Logo'dan gelmemiş kalemler: malzemesi bağlı bir Logo satırında olmayanlar.
+  const logodanGelen = new Set([...logoMalzemeleri].flatMap(([ref, no]) => (bagli.has(String(ref)) ? [no] : [])));
+  const elle = siparis.satirlar.filter((k) => !logodanGelen.has(k.malzemeNo));
+  const refler: Record<string, string> = {};
+  const eklenecek: LogoSiparisSatiri[] = [];
+  const sonuclar = satirlar.map((x): LogoSatirSonucu => {
+    if (bagli.has(String(x.logoKayitNo))) return { logoKayitNo: x.logoKayitNo, sonuc: 'bagli' };
+    const elleKalemler = elle.filter((k) => k.malzemeNo === x.kalem.malzemeNo && refler[String(k.id)] === undefined);
+    const ayni = elleKalemler.find((k) => Number(k.miktar) === Number(x.kalem.miktar));
+    if (ayni !== undefined) {
+      refler[String(ayni.id)] = String(x.logoKayitNo);
+      return { logoKayitNo: x.logoKayitNo, sonuc: 'bagli' };
+    }
+    const bekliyor = (neden: string): LogoSatirSonucu => ({ logoKayitNo: x.logoKayitNo, sonuc: 'bekliyor', neden });
+    if (kapali !== null) return bekliyor(kapali);
+    if (elleKalemler[0] !== undefined) return bekliyor(LOGODAN_SATIR_ILETILERI.elleFarkli(x.kod, elleKalemler[0].miktar, x.kalem.miktar));
+    if (siparis.durum === 'onayli' && !onayliya) return bekliyor(LOGODAN_SATIR_ILETILERI.onayBekler);
+    eklenecek.push(x);
+    return { logoKayitNo: x.logoKayitNo, sonuc: 'eklendi' };
+  });
+  if (eklenecek.length > 0) {
+    const idler = await siparisKalemEkle(db, kullanici, siparisId, eklenecek.map((x) => x.kalem), LOGODAN_SATIR_ILETILERI.gerekce);
+    idler.forEach((id, i) => { refler[String(id)] = String(eklenecek[i]!.logoKayitNo); });
+  }
+  if (Object.keys(refler).length > 0) await sorgular.logodanAlinanBagEkle(db, bag.id, refler);
+  return { bagli: new Set([...bagli, ...Object.values(refler)].map(Number)), sonuclar };
 }
 
 // Önizleme: aynı firmada aynı müşteri sipariş no'lu CORE siparişi (siparisler_siparis_musteri_no_tekil açılışı reddederdi).

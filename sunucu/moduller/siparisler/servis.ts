@@ -23,7 +23,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { siparisEpostasi } from './satis-epostasi-kurallar.ts';
 import {
   FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
-  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
+  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, kalemEklemeReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
   BAGLI_KALEM_PROJESI, EMIRLI_MUSTERI_DEGISMEZ,
 } from './kurallar.ts';
 import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
@@ -205,6 +205,8 @@ const kayitliTicariSart = (m: SiparisKilidi) => ({ cezaOraniGun: m.gecikme_ceza_
 type EklenecekSiparis = Omit<SiparisEkleVerisi, 'satirlar'> & {
   satirlar: (SiparisEkleVerisi['satirlar'][number] & { teklifBirimi?: TeklifBirimi | null })[];
   devralinanProjeler?: { baslik: number | null; kalemler: readonly (number | null)[] } | undefined;
+  // 4763: belge beklerken ayrılmış numara; bu arada kullanıldıysa sipariş yeni numara alır.
+  ayrilanNo?: string | undefined;
 };
 
 // 4612 a: siparişin projesinin adı verilmezse müşterinin sipariş numarası, yoksa siparişin numarası; kalem ayrı projesi kalem sırasıyla.
@@ -213,6 +215,11 @@ const kalemProjeAdlari = <T extends { projeId?: number | null | undefined; ayriP
 
 // SIP-EP-1 (4686): siparişin e-posta ayrıntısı; işlemi yapan kişinin adıyla.
 const siparisEpostaEki = async (db: Db, kullanici: Kullanici, s: SiparisAyrintisi) => ({ ayrinti: siparisEpostasi(s, (await kisiAdlari(db, [kullanici.id])).get(kullanici.id) ?? null) });
+
+const yeniSiparisNo = (db: Db, firmaKodu: string | null): Promise<string> =>
+  numaraAl(db, 'siparisler.siparis-no', { alanlar: { FIRMA: firmaKodu }, varMi: (n) => sorgular.siparisNoVarMi(db, n) });
+// 4763: Logo'dan eksik gelen siparişe kaydı açılmadan numara ayrılır (varsayılan firma koduyla, siparişlerin ortak sayacından).
+export const siparisNoAyir = async (db: Db): Promise<string> => yeniSiparisNo(db, await firmaKoduSecimi(db, undefined, 'firmaKodu', null));
 
 export async function siparisEkle(
   db: Db, kullanici: Kullanici, g: EklenecekSiparis, fiyatYazar = true, devralinanFirmaKodu: string | null = null, bildirimsiz = false,
@@ -223,7 +230,8 @@ export async function siparisEkle(
   const satirlar = await kalemleriDenetle(db, { ...g, satirlar: await kalemBirimleriniUygula(db, g.satirlar) });
   // 3399 a: seçilmediyse varsayılan kod; numara bu kodla verilir.
   const firmaKodu = await firmaKoduSecimi(db, g.firmaKodu, 'firmaKodu', devralinanFirmaKodu);
-  const no = await numaraAl(db, 'siparisler.siparis-no', { alanlar: { FIRMA: firmaKodu }, varMi: (n) => sorgular.siparisNoVarMi(db, n) });
+  const ayrilan = g.ayrilanNo === undefined || await sorgular.siparisNoVarMi(db, g.ayrilanNo) ? null : g.ayrilanNo;
+  const no = ayrilan ?? await yeniSiparisNo(db, firmaKodu);
   const id = await kisitKorumali(KISITLAR, () => sorgular.siparisEkle(db, no, { ...baslik(g), firmaKodu }, kullanici.id));
   const projeler = g.devralinanProjeler !== undefined && g.devralinanProjeler.baslik !== null
     ? { baslik: g.devralinanProjeler.baslik, kalemler: satirlar.map((_, i) => g.devralinanProjeler?.kalemler[i] ?? g.devralinanProjeler?.baslik ?? null) }
@@ -395,6 +403,66 @@ export async function durumDegistir(
     eposta: await siparisEpostaEki(db, kullanici, sonuc),
   });
   return sonuc;
+}
+
+// 4763: açılmış siparişin sonuna kalem eklenir (Logo'da olup eksiği sonradan giderilen satır). Var olan kalemlere dokunulmaz. Onaylı siparişte
+// ekleme yeni sürüm yazar ve onaydaki olaylar yeniden koşar (tekrarlanabilir): kalemin emri açılır, tahsilat yeni tutarla yazılır.
+// Kapanmış ve iptal siparişe eklenmez. Döner: eklenen kalemlerin kimlikleri, verilen sırayla.
+export interface EklenecekKalem { malzemeNo: number; miktar: string; birimFiyat: string | null; termin: string | null; aciklama: string | null }
+export async function siparisKalemEkle(db: Db, kullanici: Kullanici, id: number, yeniler: readonly EklenecekKalem[], gerekce: string): Promise<number[]> {
+  const mevcut = await kilitle(db, id);
+  const ret = kalemEklemeReddi(mevcut.durum, mevcut.arsivde);
+  if (ret !== null) throw gecersiz(ret);
+  const once = await siparisAyrintisi(db, id);
+  const onayli = mevcut.durum === 'onayli';
+  const fiyatRet = onayli ? fiyatEksikReddi(yeniler) : null;
+  if (fiyatRet !== null) throw cakisma(fiyatRet);
+  const g = siparisEkleGovdesi.parse({
+    firmaId: once.firmaId, siparisTarihi: once.siparisTarihi, termin: once.termin, paraBirimi: once.paraBirimi, kdvOrani: once.kdvOrani, satirlar: yeniler,
+  });
+  const denetli = await kalemleriDenetle(db, { ...g, satirlar: await kalemBirimleriniUygula(db, g.satirlar) });
+  const tasma = tutarTasmaReddi(once.kdvOrani, [...once.satirlar, ...denetli]);
+  if (tasma !== null) throw dogrulama(tasma.mesaj, tasma.alan);
+  const projeler = await satisProjeleriniKur(db, kullanici.id, {
+    firmaId: once.firmaId, belgeAdi: once.musteriSiparisNo ?? once.no, satirlar: kalemProjeAdlari(g.satirlar),
+  }, { baslikProjesi: mevcut.proje_id, kalemler: new Set() });
+  if (projeler.baslik !== mevcut.proje_id) await sorgular.siparisProjeYaz(db, id, projeler.baslik);
+  await sorgular.kalemleriSonaEkle(db, id, denetli.map((s, i) => ({ ...s, projeId: projeler.kalemler[i] ?? null })));
+  await sorgular.surumIlerlet(db, id, kullanici.id);
+  await siparisProjeleriniBagla(db, id, [projeler.baslik, ...projeler.kalemler], kullanici.id);
+  const eskiler = new Set(once.satirlar.map((k) => k.id));
+  const eklenen = (await siparisAyrintisi(db, id)).satirlar.filter((k) => !eskiler.has(k.id));
+  if (onayli) {
+    await sorgular.revizyonEkle(db, {
+      siparisId: id, gerekce, kisiId: kullanici.id, onceki: once,
+      degisiklikler: eklenen.map((k) => ({
+        alan: 'kalem', kalemSira: k.sira, eski: null, yeni: [k.malzemeKodu, k.miktar, k.birim].filter((x) => x !== null).join(' '), fiyat: false,
+      })),
+    });
+    await siparisOnaylandiBildir(db, { siparisId: id, kullanici });
+  }
+  await siparisDegistiBildir(db, { siparisId: id, kullanici });
+  if (onayli) await tahsilatiFinansaYaz(db, kullanici.id, id);
+  return eklenen.map((k) => k.id);
+}
+
+// 4763: kaydı açmadan önce firma ve kalemlerin siparişe girip giremeyeceği (siparisEkle'nin aynı kuralları); atmaz, nedeni döner.
+export async function siparisRetleri(
+  db: Db, firmaId: number | null, kalemler: readonly { malzemeNo: number; miktar: string }[],
+): Promise<{ firma: string | null; kalemler: (string | null)[] }> {
+  const nolar = kalemler.map((k) => k.malzemeNo);
+  const kartlar = await malzemeOzetleri(db, nolar);
+  const revizyonlar = await revizyonBilgileri(db, nolar);
+  const taslaklar = await logoTaslakKartDurumlari(db, nolar);
+  return {
+    firma: firmaId === null ? null : firmaReddi(await firmaOzeti(db, firmaId), firmaId, null),
+    kalemler: kalemler.map((k) => {
+      const kart = kartlar.get(k.malzemeNo) ?? null;
+      const r = kalemRevizyonu(k.malzemeNo, revizyonlar.get(k.malzemeNo));
+      return malzemeReddi(kart, taslaklar.get(k.malzemeNo) ?? null) ?? miktarReddi(kart?.birim ?? null, k.miktar)
+        ?? eskiRevizyonReddi(r === null ? null : { ...r, kod: kart?.kod ?? null }, null, false);
+    }),
+  };
 }
 
 // 3425 a: iptal edilmiş sipariş arşive kalkar ya da geri gelir; durum, iptal nedeni, tahsilat ve emirler değişmez.

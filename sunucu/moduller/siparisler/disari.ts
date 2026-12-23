@@ -63,6 +63,9 @@ export type { SiparislerLogoSiparisi, SiparislerLogoSonucu, SiparislerLogoTeklif
 export { logoBaglamaSirasi, logoSirasiniGeriAl, logoSiparisTeklifSiralari } from './logo-gonderim.ts';
 // 4174: Logo'da açılmış satış siparişini onaylı ve Logo kaydına bağlı alma (Logo modülü çağırır; yetki onun ucunda).
 export { LOGODAN_ALINMIS, logodanSiparisAc, logodanTeklifAc, musteriNoluSiparisler } from './logodan-alma.ts';
+// 4763: eksik gelen Logo siparişine numara ayırma, açmadan önce ret nedenleri ve açılmış siparişe tamamlanan satırı ekleme.
+export { logodanAlinanSiparis, logodanSatirEkle, type LogoSatirSonucu, type LogoSiparisSatiri } from './logodan-alma.ts';
+export { siparisNoAyir, siparisRetleri } from './servis.ts';
 // 4422 D2 (Logo senkronu, çift sayım koruması): CORE'da bu numaralı sipariş var mı; Logo sırası kimliklerinin siparişlerinin firmaları.
 export { logoSiraFirmalari, logoTeklifSiraFirmalari, siparisNoVarMi, teklifNoVarMi } from './sorgular.ts';
 // 4515 R1: Logo'dan geçmiş fiş alınırken aynı firmanın açık kaydında aynı kart ve miktar (olası çift sayım).
