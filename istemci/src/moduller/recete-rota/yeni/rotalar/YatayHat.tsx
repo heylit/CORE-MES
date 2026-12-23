@@ -306,7 +306,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
         <div className="tc-rr1-hat-cubuk">
           {/* 4631: seçili adımın hızlı satırı yerine operasyon seçimi (4688: açılır liste); istasyon ve süre alttaki panelin temel satırındadır. */}
           {duzen ? <OperasyonSeridi r={r} yer={{ urunId: kok.id, sonraId: paletYeri?.id ?? null }} hedef={paletHedefi} ekle={paletEkle} />
-            : <span className="tc-rr1-ipucu tc-rr1-hat-surukipucu"><Simge ad="sort" boyut="k" /> Değiştirmek için Düzenle&apos;ye bas.</span>}
+            : <span className="tc-rr1-ipucu tc-rr1-hat-surukipucu"><Simge ad="lock" boyut="k" /> {r.duzen.kilitNedeni(kok.id)}</span>}
           <HatHaritasi hat={kap} hatId={hatId} kutular={haritaKutulari} kolon={Math.max(1, y.kolonSayisi)} satir={Math.max(1, ymBantlari.length + y.seritler.length)}
             imza={`${String(liste.length)}|${String(ymBantlari.length)}`} />
         </div>

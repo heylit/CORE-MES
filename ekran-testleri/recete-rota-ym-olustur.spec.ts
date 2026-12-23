@@ -13,8 +13,6 @@ test.describe('4352 rotadan YM kartı oluştur', () => {
     await sema.getByRole('button', { name: 'Akış şeması' }).click();
     const kutu = sema.locator('.tc-rr1-opbox').first();
     await expect(kutu).toBeVisible({ timeout: 15_000 });
-    const duzenle = sema.getByRole('button', { name: 'Düzenle', exact: true });
-    if (await duzenle.count()) await duzenle.click();
     await kutu.click();
     await sema.getByRole('button', { name: 'Düzenleme paneli', exact: true }).click();
     const panel = sema.getByRole('complementary', { name: 'Düzenleme paneli' });

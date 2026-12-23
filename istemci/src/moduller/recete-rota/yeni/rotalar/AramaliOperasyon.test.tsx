@@ -26,8 +26,6 @@ const kur = (istasyonsuz = false, pasif = false) => {
 const adimPaneli = async () => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
-  const dugme = within(bolge).queryByRole('button', { name: 'Düzenle' });
-  if (dugme) fireEvent.click(dugme);
   fireEvent.click((await within(bolge).findAllByRole('button', { name: 'OP 10 Tornalama' }))[0]!);
   return within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
 };

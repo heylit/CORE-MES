@@ -127,6 +127,15 @@
   font-size: var(--yazi-xs); font-weight: 600; padding: 0 var(--b-1); border-radius: var(--yari-1); color: var(--uyari-ink);
   background: color-mix(in srgb, var(--uyari) 16%, var(--panel-solid)); border: 1px solid var(--uyari);
 }
+/* 4878: ilk değişikliğin açtığı taslağın bandı; uyarı değil, durum bilgisidir. */
+.tc-rr1-tbant {
+  padding: var(--b-1) var(--b-2); border-radius: var(--yari-1); border: var(--cizgi-ince) solid var(--hold);
+  background: color-mix(in srgb, var(--hold) 12%, var(--panel-solid)); color: var(--ink); font-size: var(--yazi-s);
+}
+.tc-rr1-tbant > .tc-simge { flex: none; }
+.tc-rr1-tbant-metin { flex: 1; min-width: 0; }
+.tc-rr1-uy-metin { min-width: 0; }
+.tc-rr1-uy-eylem { display: flex; flex-wrap: wrap; gap: var(--b-1); margin-top: var(--b-1); }
 .tc-rr1-rv-status { gap: var(--b-1) var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
 .tc-rr1-rv-status .tc-rr1-ipucu { margin: 0; }
 /* 3482 a: saat simgesi metnin ilk satırında kalır; metin kendi içinde kırılır. */
@@ -963,7 +972,11 @@
 
 .tc-rr1-ss { display: flex; flex-direction: column; gap: var(--b-2); background: var(--panel); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); padding: var(--b-2) var(--b-3); }
 .tc-rr1-ss-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); font-size: var(--yazi-s); }
-.tc-rr1-ss-baslik { display: inline-flex; align-items: center; gap: var(--b-1); font-weight: 700; }
+.tc-rr1-ss-baslik {
+  display: inline-flex; align-items: center; gap: var(--b-1); min-height: var(--dokunma); padding: 0 var(--b-1); border: 0; background: none; color: inherit;
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+.tc-rr1-ss-baslik[aria-expanded="true"] > .tc-simge:first-child { transform: rotate(90deg); }
 .tc-rr1-ss-ozet { color: var(--muted); }
 .tc-rr1-ss-ozet b { color: var(--ink); }
 .tc-rr1-ss-lejant { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); margin-left: auto; font-size: var(--yazi-xs); color: var(--muted); }

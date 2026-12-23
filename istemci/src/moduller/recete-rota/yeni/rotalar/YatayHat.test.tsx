@@ -1,17 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, OKUYAN, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
+// 4878: süre şeridi açılışta tek satırdır; bu dosya açık şeridi sınar.
+beforeEach(() => { try { localStorage.setItem('tc-rr1-sure-seridi', '1'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 // 3248: ürün ve rotalar yatay hatla açılır. Üstte süre şeridi, ortada soldan sağa hat (dal kendi şeridinde), altta seçilen öğenin
 // düzenleme alanı tam genişlikte. Veriler uydurmadır.
-const bolumAc = async (duzenle = true) => {
+const bolumAc = async () => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hatli')).not.toBeNull(); });
-  const d = within(bolge).queryByRole('button', { name: 'Düzenle' });
-  if (duzenle && d) fireEvent.click(d);
   return bolge;
 };
 const dalli = () => [
@@ -34,7 +34,7 @@ describe('3248 yatay hat ekranı', () => {
   it('açılış yatay hattır: süre şeridi, hat ve düzenleme alanı birlikte; eski dikey şema düğmeyle açılır', async () => {
     kur();
     rrAc('/recete-rota/schema');
-    const bolge = await bolumAc(false);
+    const bolge = await bolumAc();
     expect(within(bolge).getByRole('button', { name: /Yatay hat/ }).getAttribute('aria-pressed')).toBe('true');
     const serit = within(bolge).getByRole('region', { name: 'Süre şeridi' });
     expect(within(serit).getByText('Ana hat')).toBeTruthy();
@@ -80,7 +80,7 @@ describe('3248 yatay hat ekranı', () => {
   it('yalnız okuyan kişide ekleme düğmeleri yoktur, bağlılık değiştirilemez', async () => {
     sunucuKur(OKUYAN, { durum: rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3, dalli())]) });
     rrAc('/recete-rota/schema');
-    const bolge = await bolumAc(false);
+    const bolge = await bolumAc();
     const hat = within(bolge).getByRole('group', { name: 'Yatay hat' });
     expect(within(hat).queryByRole('button', { name: /ardına adım ekle/ })).toBeNull();
     expect(within(hat).queryByRole('button', { name: /Giren/ })).toBeNull();
@@ -96,7 +96,7 @@ describe('4528 yatay hatta operasyon kodu tür içinde sayılır', () => {
     d.opdefs = [...(d.opdefs ?? []), { id: '22', code: 'FRZ', abbr: 'F', name: 'Frezeleme', group: 'talasli', groupName: 'Talaşlı', stationId: '31', setup: 30, cycle: 5, aktif: true }];
     sunucuKur(YONETICI, { durum: d });
     rrAc('/recete-rota/schema');
-    const bolge = await bolumAc(false);
+    const bolge = await bolumAc();
     const hat = within(bolge).getByRole('group', { name: 'Yatay hat' });
     const bar = (ad: string) => within(hat).getByRole('button', { name: ad }).querySelector('.tc-rr1-hk-bar')?.textContent;
     expect([bar('OP 10 Tornalama'), bar('OP 20 Frezeleme'), bar('OP 30 Tornalama')]).toEqual(['T10OP 10', 'F10OP 20', 'T20OP 30']);

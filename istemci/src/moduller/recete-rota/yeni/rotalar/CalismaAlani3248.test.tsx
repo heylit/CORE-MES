@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
+// 4878: süre şeridi açılışta tek satırdır; bu dosya açık şeridi sınar.
+beforeEach(() => { try { localStorage.setItem('tc-rr1-sure-seridi', '1'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 // 3248-2: yatay hatta bağımsız dal, yarı mamul akışı, kendi şeridinde sürükle-bırak ve mini harita. Veriler uydurmadır.
@@ -11,8 +13,6 @@ type Govde = { adimlar: { opNo: number | null; dal: string | null; birlesen: str
 const bolumAc = async () => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-hatli')).not.toBeNull(); });
-  const d = within(bolge).queryByRole('button', { name: 'Düzenle' });
-  if (d) fireEvent.click(d);
   return bolge;
 };
 // Ana hat OP 10, 20; Dal A OP 30 (OP 20 ardından); ana hat OP 40 (yarı mamul YM-0013 girer) ve OP 50 (A'yı birleştirir).

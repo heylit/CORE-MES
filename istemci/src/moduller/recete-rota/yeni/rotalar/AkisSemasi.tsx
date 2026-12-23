@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi, miktar as miktarMetni } from '../bicim.ts';
 import {
-  operasyonKodu, adimArkasinaTasi, adimBirlesen, adimCarpani, adimDali, adimOnculleri, adimSil, adimSurukle, kolaEkle, akisKarti, adimSuresi, bagimlilikYaz, fasonMu, kartBasligi, kartBirimi, sirali, sonrakiBagimlilik, statuNo, adimAdi,
+  operasyonKodu, adimArkasinaTasi, adimBirlesen, adimCarpani, adimDali, adimOnculleri, adimSurukle, kolaEkle, akisKarti, adimSuresi, bagimlilikYaz, fasonMu, kartBasligi, kartBirimi, sirali, sonrakiBagimlilik, statuNo, adimAdi,
   tuketilenAdimlar, turKisa, yeniAdim, type Adim, type Dugum, type Malzeme,
 } from './kurallar.ts';
 import { dalBilgileri, dalCarpaniYaz, dalYerlesimi, fasonTuruAdi, islemSuresiBos, kolaTasi, type DalBilgisi } from './kurallar.ts';
@@ -301,7 +301,7 @@ function Kolon({ r, d, ust, kok }: { r: RotaEkrani; d: Dugum; ust: string | null
               <Simge ad="plus" boyut="k" /> {son ? 'Adım ekle' : 'Araya adım'}
             </button>
             <button type="button" className="tc-rr1-ib tc-rr1-ib-sil" title="Adımı sil" aria-label={`${adimAdi(a)} sil`}
-              onClick={() => { r.duzen.degistir(d.id, (l) => adimSil(l, a.id), `OP ${String(statuNo(a))} silindi`); }}>
+              onClick={() => { r.duzen.adimiSil(d.id, a); }}>
               <Simge ad="trash" boyut="k" />
             </button>
           </div>

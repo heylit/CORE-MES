@@ -13,7 +13,7 @@ const kart = (id: string, code: string, type: 'yari' | 'mamul' | 'ham', aktif = 
   id, kayitNo: Number(id), code, name: `${code} adı`, type, unit: 'adet', cost: null, stock: null, min: null, aktif, kategori: null, kategoriAdi: null, girdiOlabilir: true,
 });
 
-function durum(status: 'taslak' | 'yururlukte' = 'taslak', ciktiId: string | null = null) {
+function durum(status: 'taslak' | 'onay' = 'taslak', ciktiId: string | null = null) {
   const steps = [adimOrnegi({ ciktiId }), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, ins: [], ciktiId: null })];
   const d = rotaDurumu([revizyonOrnegi('72', 'B', status, 4, steps)]);
   const kendiRotasi = { ...revizyonOrnegi('90', 'A', 'taslak', 1, [adimOrnegi()]), itemId: '16' };
@@ -28,11 +28,9 @@ const kur = (d = durum()) => sunucuKur(YONETICI, {
   durum: d,
   yazmalar: { 'POST /rota/revizyonlar/72/kaydet': () => json(200, { id: 72, durum: 'taslak', surum: 5 }) },
 });
-const adimPaneli = async (ad = 'OP 10 Tornalama', duzenle = true) => {
+const adimPaneli = async (ad = 'OP 10 Tornalama') => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
-  const dugme = within(bolge).queryByRole('button', { name: 'Düzenle' });
-  if (duzenle && dugme) fireEvent.click(dugme);
   fireEvent.click((await within(bolge).findAllByRole('button', { name: ad }))[0]!);
   const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
   // 3844 a: çıktı alanı Malzeme sekmesindedir.
@@ -91,10 +89,10 @@ describe('3320 a ara adımın çıktısı malzeme listesinden', () => {
     expect(kayitlar(istekler)[0]?.govde).toMatchObject({ adimlar: [{ ciktiMalzemeId: null }, { ciktiMalzemeId: null }] });
   }, 30000);
 
-  it('görüntüleme kipinde seçim salt okunur; seçili kart gösterilir', async () => {
-    kur(durum('yururlukte', '14'));
+  it('onay bekleyen revizyonda seçim salt okunur; seçili kart gösterilir', async () => {
+    kur(durum('onay', '14'));
     rrAc('/recete-rota/schema');
-    const panel = await adimPaneli('OP 10 Tornalama', false);
+    const panel = await adimPaneli();
     expect(within(panel).getAllByText('ORN-YM-0101').length).toBeGreaterThan(0);
     expect(within(panel).queryByLabelText('Çıktı malzemesi')).toBeNull();
     expect(within(panel).queryByRole('button', { name: 'Çıktıyı kaldır, statülü ara hâle dön' })).toBeNull();
@@ -128,15 +126,15 @@ describe('3320 a ara adımın çıktısı malzeme listesinden', () => {
     expect(q.get('donus')).toBe('/recete-rota/schema?urun=11&adim=o10');
   }, 30000);
 
-  it('çıktı seçiliyken ya da görüntüleme kipinde "YM kartı oluştur" yok', async () => {
+  it('çıktı seçiliyken ya da revizyon onaydayken "YM kartı oluştur" yok', async () => {
     kur(durum('taslak', '14'));
     rrAc('/recete-rota/schema');
     const panel = await adimPaneli();
     expect(within(panel).queryByRole('button', { name: 'YM kartı oluştur' })).toBeNull();
     cleanup();
-    kur(durum('yururlukte'));
+    kur(durum('onay'));
     rrAc('/recete-rota/schema');
-    const salt = await adimPaneli('OP 10 Tornalama', false);
+    const salt = await adimPaneli();
     expect(within(salt).queryByRole('button', { name: 'YM kartı oluştur' })).toBeNull();
   }, 30000);
 });

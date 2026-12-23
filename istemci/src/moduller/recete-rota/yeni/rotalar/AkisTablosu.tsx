@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi, miktar as miktarMetni } from '../bicim.ts';
 import {
-  operasyonKodu, adimCarpani, adimDali, dalBilgileri, dalEtiketi, dalHatasi, kolaEkle, adimGuncelle, adimSil, adimSuresi, adimSurukle, agacKur, akisKarti, bagimlilikYaz, degisimOrani, fasonMu, fasonTuruAdi, islemSuresiBos, istasyonYaz, kartBasligi,
+  operasyonKodu, adimCarpani, adimDali, dalBilgileri, dalEtiketi, dalHatasi, kolaEkle, adimGuncelle, adimSuresi, adimSurukle, agacKur, akisKarti, bagimlilikYaz, degisimOrani, fasonMu, fasonTuruAdi, islemSuresiBos, istasyonYaz, kartBasligi,
   operasyonYaz, sirali, sonrakiBagimlilik, statuNo, adimAdi, sureYaz, tuketilenAdimlar, turKisa, yeniAdim, type Adim, type Dugum, type Malzeme,
 } from './kurallar.ts';
 import { bagMetni, fasonAdi, renkSinifi, AramaliSecimAlani, operasyonSecenekleri, SayiAlani, SecimAlani, type RotaEkrani, SURE_EN_COK } from './ortak.tsx';
@@ -191,7 +191,7 @@ function RotaBolumu({ r, s, kokMu, sira }: { r: RotaEkrani; s: Sira; kokMu: bool
                   <Simge ad="down" boyut="k" />
                 </button>
                 <button type="button" className="tc-rr1-ib tc-rr1-ib-sil" aria-label={`${adimAdi(a)} sil`}
-                  onClick={() => { r.duzen.degistir(urunId, (l) => adimSil(l, a.id), `OP ${String(statuNo(a))} silindi`); }}>
+                  onClick={() => { r.duzen.adimiSil(urunId, a); }}>
                   <Simge ad="x" boyut="k" />
                 </button>
               </span>
