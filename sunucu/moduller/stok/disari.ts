@@ -5,8 +5,9 @@ import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.t
 import type { Hareket, KaliteDurumu, MalzemeIstegiAcGirdisi, MalzemeIstegiDurumu, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
 import { binde, bindenMetin, planaSayilirMi, revizyonUyusmuyor, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { emirlerinBirlesmisKollari, isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
+import { emirlerinBirlesmisKollari, emirlerinKatildigi, isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
 import * as servis from './servis.ts';
+import { kollarinLotlari } from './servis/kol-emri.ts';
 import * as sorgular from './sorgular.ts';
 import * as malzemeFisi from './malzeme-fisi.ts';
 import * as kapanis from './kapanis.ts';
@@ -395,7 +396,11 @@ export interface RefakatKartiOzeti {
 }
 export async function emrinRefakatKartlari(db: Db, uretimEmriId: number, istasyonId: number | null): Promise<RefakatKartiOzeti[]> {
   const { partiler } = await servis.emrinRefakatPartileri(db, uretimEmriId);
-  const acik = partiler.filter((r) => r.durum === 'acik' && r.birlestigi === null);
+  // 4753: katılmış kolun lotu (rework'ten dönen -W) emrin kartları arasındadır; kolda geçtiği adımlarda yeniden sayılmaz.
+  const kolLotlari = await kollarinLotlari(db, uretimEmriId);
+  const katildigi = await emirlerinKatildigi(db, kolLotlari.map((l) => l.kolEmriId));
+  const katildigiOp = new Map(kolLotlari.map((l) => [l.id, katildigi.get(l.kolEmriId)?.opNo ?? null]));
+  const acik = [...partiler.filter((r) => r.durum === 'acik' && r.birlestigi === null), ...await servis.refakatPartileriCevir(db, kolLotlari)];
   const burada = istasyonId === null ? new Set<number>() : await sorgular.istasyondaSatiriOlanKartlar(db, acik.map((r) => r.id), istasyonId);
   // Sınır üretim emirlerinin hesabıdır (Soru 136 a); haritada olmayan kartta (adımsız emir) sayılan ve sınır null kalır.
   const kolda = acik.length === 0 ? new Map<number, number>() : await sorgular.kollardakiAdetler(db, acik.map((r) => r.id));
@@ -403,7 +408,7 @@ export async function emrinRefakatKartlari(db: Db, uretimEmriId: number, istasyo
   const lotlar = new Set((await sorgular.refakatPartileriBul(db, acik.map((r) => r.id))).filter((r) => r.uretimLotNo !== null).map((r) => r.id));
   const sayim = acik.length === 0 ? new Map<number, { sayilan: number; sinir: number | null; dagilim: KartDagilimi | null }>()
     : await refakatKartiSayimlari(db, uretimEmriId, istasyonId, acik.map((r) => ({
-      id: r.id, malzemeNo: r.malzemeId, verilen: lotlar.has(r.id) ? null : r.verilen, adet: r.adet, kolda: kolda.get(r.id) ?? 0,
+      id: r.id, malzemeNo: r.malzemeId, verilen: lotlar.has(r.id) ? null : r.verilen, adet: r.adet, kolda: kolda.get(r.id) ?? 0, katildigiOpNo: katildigiOp.get(r.id) ?? null,
     })));
   return acik.map((r) => ({
     id: r.id, etiket: r.etiket, qr: r.qr, durum: r.durum, lotNo: r.lotNo, malzemeNo: r.malzemeId, malzemeKod: r.malzemeKod, malzemeAd: r.malzemeAd, birim: r.birim, verilen: r.verilen,

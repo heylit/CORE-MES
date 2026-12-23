@@ -4,6 +4,7 @@ import { emirDurumlari, emirlerinBirlesmisKollari } from '../../uretim-emirleri/
 import { binde, bindenMetin, emirsizStatuPaylari, type EmirPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
+import { emirleriyle } from './kol-emri.ts';
 import { emirNoDe, emirNoHaritasi } from './ortak.ts';
 
 // Bakiye numeric(14,3) metni gibi üç haneli yazılır: serbest ve yolda bakiye satırıyla aynı biçimde döner.
@@ -14,7 +15,7 @@ export function ucHane(b: bigint): string {
 // Yoldaki teslim kaynağında ayrılmıştır (kart #1410): konumdaki satırlar serbest miktarla verilir, yoldaki ayrıca yazılır.
 export async function konumdakiSerbest(db: Db, konumId: number): Promise<(BakiyeHam & { yolda: string })[]> {
   const yolda = await sorgular.konumdakiYoldaAyrilanlar(db, konumId);
-  return (await sorgular.konumBakiyeleri(db, konumId)).flatMap((x) => {
+  return (await emirleriyle(db, await sorgular.konumBakiyeleri(db, konumId))).flatMap((x) => {
     const y = binde(yolda.find((t) => t.malzemeId === x.malzemeId && t.partiId === x.partiId && t.statuId === x.statuId && t.kaliteDurumu === x.kaliteDurumu)?.miktar ?? '0');
     const serbest = binde(x.miktar) - y;
     return binde(x.miktar) > 0n ? [{ ...x, miktar: ucHane(serbest > 0n ? serbest : 0n), yolda: ucHane(y) }] : [];

@@ -431,6 +431,19 @@ export function birlesmisKollar(db: Db, emirIdleri: readonly number[]): Promise<
   );
 }
 
+// Emre birleşmiş kolun bugün sürdüğü emir (iç içe birleşmede sonuncusu) ve ona katıldığı adım; birleşmemiş emir listede yoktur.
+export function katildigiEmirler(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; emirId: number; opNo: number | null }[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `WITH RECURSIVE z(id, emir_id, op_no, derinlik) AS (
+       SELECT id, birlestigi_emir_id, birlesme_op_no, 1 FROM uretim_emri WHERE id = ANY($1::int[]) AND birlestigi_emir_id IS NOT NULL
+       UNION ALL SELECT z.id, e.birlestigi_emir_id, e.birlesme_op_no, z.derinlik + 1 FROM z JOIN uretim_emri e ON e.id = z.emir_id
+                  WHERE e.birlestigi_emir_id IS NOT NULL AND z.derinlik < 20)
+     SELECT DISTINCT ON (id) id, emir_id AS "emirId", op_no AS "opNo" FROM z ORDER BY id, derinlik DESC`,
+    [[...new Set(emirIdleri)]],
+  );
+}
+
 export async function ustEmirVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM uretim_emri WHERE id = $1', [id])) !== null;
 }

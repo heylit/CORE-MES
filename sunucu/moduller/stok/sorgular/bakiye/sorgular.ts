@@ -244,6 +244,9 @@ export const refakatStokPartileri = async (db: Db, kartlar: readonly number[]): 
     `SELECT parti_id AS id FROM stok_refakat_partisi WHERE id = ANY($1::int[]) AND parti_id IS NOT NULL
      UNION SELECT id FROM stok_parti WHERE refakat_partisi_id = ANY($1::int[])`, [kartlar],
   )).map((r) => r.id);
+// 4753: numaralı lotların kendi partileri; ayrıldıkları mal kabul lotu (parti_id) dışarıda.
+export const lotlarinKendiPartileri = async (db: Db, lotlar: readonly number[]): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>('SELECT id FROM stok_parti WHERE refakat_partisi_id = ANY($1::int[])', [lotlar])).map((r) => r.id);
 // Partinin kaynağı (Soru 126 b): mal kabul lotu (emirsiz) ya da kartla sayılmış üretim partisi; ikisi de değilse kartsız emir partisi.
 export const partiKaynagi = (db: Db, id: number): Promise<{ uretimEmriId: number | null; refakatPartisiId: number | null; malzemeId: number } | null> =>
   db.tek('SELECT uretim_emri_id AS "uretimEmriId", refakat_partisi_id AS "refakatPartisiId", malzeme_id AS "malzemeId" FROM stok_parti WHERE id = $1', [id]);

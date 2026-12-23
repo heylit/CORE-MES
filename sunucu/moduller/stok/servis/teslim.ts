@@ -42,6 +42,7 @@ import * as malzemeFisi from '../malzeme-fisi.ts';
 import type { BakiyeHam, IstekHam, RefakatPartisiHam, TeslimHam } from '../sorgular.ts';
 import { zeminDurumu, say, anaDepo } from './depo.ts';
 import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, tersCevir } from './hareket.ts';
+import { katildigiEmir, kollarinLotlari, lotuEmriyle } from './kol-emri.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
 import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
@@ -992,7 +993,8 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
       // Refakat kartı (kart #123): veren için lotun alabileceği yerleri, alan için kendisine o kartla yoldaki teslimleri taşır (Soru 118 a).
       // Lot bekleyen (istisna) kartın lotu yok: okutma ekranı onu Dal 8'de gösterir; burada kod tanınmaz.
       // Soru 128: kartın satırları her okutana gelir; istisna kartı (lotsuz) da okutulur, alınacak yeri yoktur.
-      const r = await lotunGuncelKarti(db, Number(t.deger));
+      const lot = await lotunGuncelKarti(db, Number(t.deger));
+      const r = lot === null ? null : await lotuEmriyle(db, lot);
       // 4620 D3: üretim lotunda okunan parti lotun kendi hammadde partisidir; yoksa (lotsuz kaynak, ya da henüz yok) yerler boş kalır,
       // kaynak lota (r.partiId, LT) düşülmez: yoksa LT'nin kalanı lot stoğu gibi görünür ve Teslim et yanlış partiden yazar (Risk D3 koşul 1).
       const lotId = r === null ? null : r.uretimLotNo === null ? r.partiId : await sorgular.uretimLotuHmPartisi(db, r.id, r.malzemeId);
@@ -1118,7 +1120,9 @@ export async function teslimBaslatmaKarti(db: Db, k: Kullanici, g: { kod: string
   if (engel !== null) throw dogrulama(engel, 'kod');
   const kartlar = (await sorgular.emrinRefakatPartileri(db, g.uretimEmriId)).filter((r) => r.durum === 'acik' && r.birlestigiRefakatPartisiId === null);
   const partininKarti = ts.partiId === null ? null : (await sorgular.partiKaynagi(db, ts.partiId))?.refakatPartisiId ?? null;
-  const sec = teslimdenKart(ts.partiId, kartlar, partininKarti === null ? null : (await sorgular.etkinRefakatPartisiBul(db, partininKarti))?.id ?? null);
+  const etkinKart = partininKarti === null ? null : (await sorgular.etkinRefakatPartisiBul(db, partininKarti))?.id ?? null;
+  kartlar.push(...(await kollarinLotlari(db, g.uretimEmriId)).filter((l) => l.id === etkinKart));
+  const sec = teslimdenKart(ts.partiId, kartlar, etkinKart);
   if (sec === 'birden') throw dogrulama(`Bu emrin ${String(kartlar.filter((r) => r.partiId !== null).length)} malzeme kartı var; hangisiyle çalışıldığını kartı okutarak seçin.`, 'kod');
   if (sec === null) throw dogrulama('Bu emrin açık malzeme kartı yok; depo malzemeyi emre versin ya da iş kartsız başlatılsın.', 'kod');
   const r = (await refakatPartileriCevir(db, kartlar.filter((x) => x.id === sec.id)))[0]!;
@@ -1399,7 +1403,7 @@ export async function istekKabulEt(db: Db, k: Kullanici, id: number, g: IstekKab
     partiId = p.partiId;
   }
   // K2: başka emrin partisi bu isteğe gönderilmez.
-  const partiEmri = partiId === null ? null : (await sorgular.partiBul(db, partiId))?.uretimEmriId ?? null;
+  const partiEmri = partiId === null ? null : await katildigiEmir(db, (await sorgular.partiBul(db, partiId))?.uretimEmriId ?? null);
   if (partiEmri !== null && partiEmri !== i.uretimEmriId) throw dogrulama('Bu parti başka bir emrin; isteğe gönderilmez.', 'partiId');
   const miktar = bindenMetin(binde(g.miktar));
   await surumluGuncelle({
@@ -1499,7 +1503,7 @@ export async function okutarakAl(db: Db, k: Kullanici, g: OkutarakAlGovdesi): Pr
   const hedefIstasyon = await istasyonGetir(db, Number(g.istasyonId));
   if (!hedefIstasyon || !hedefIstasyon.aktif) throw dogrulama('İstasyon bulunamadı ya da pasif.', 'istasyonId');
   kapsamDisiysaReddet(await kapsamOku(db, k.id), hedefIstasyon.isMerkeziId);
-  const partiEmriId = partiId === null ? null : (await sorgular.partiBul(db, partiId))?.uretimEmriId ?? null;
+  const partiEmriId = partiId === null ? null : await katildigiEmir(db, (await sorgular.partiBul(db, partiId))?.uretimEmriId ?? null);
   const uretimEmriId = g.uretimEmriId === undefined || g.uretimEmriId === null ? partiEmriId : Number(g.uretimEmriId);
   if (uretimEmriId !== null && uretimEmriId !== partiEmriId) await istenebilirEmir(db, uretimEmriId);
   const engel = okutarakAlmaEngeli({ kalite: 'serbest', partiEmriId, uretimEmriId, kaynakIstasyonId: yer.istasyonId, hedefIstasyonId: hedefIstasyon.id });

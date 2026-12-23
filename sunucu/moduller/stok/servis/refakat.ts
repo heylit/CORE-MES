@@ -17,6 +17,7 @@ import { seriEklemeleri } from '../kurallar.ts';
 import { SERI_SATIR_SINIRI, type SeriEkleKomutu, type SeriListeCevabi, type SeriListelerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
 import { LOT_AKISI_ESKI_YOL } from '../uretim-lotu-kurallar.ts';
+import { lotlariEmriyle, lotuEmriyle } from './kol-emri.ts';
 import { korumali, emirNoDe, emirNoHaritasi, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
 import { type UretimYazimi, rezerveDegistir } from './uretim.ts';
 
@@ -47,13 +48,13 @@ export async function refakatPartileriCevir(db: Db, satirlar: RefakatPartisiHam[
 export async function refakatPartisiOku(db: Db, id: number): Promise<RefakatPartisiCevabi> {
   const r = await sorgular.refakatPartisiBul(db, id);
   if (!r) throw bulunamadi('Malzeme kartı bulunamadı.');
-  return { refakat: (await refakatPartileriCevir(db, [r]))[0]! };
+  return { refakat: (await refakatPartileriCevir(db, [await lotuEmriyle(db, r)]))[0]! };
 }
 // Refakat kartları sayfası (kart #708, 3716): emrin özeti bir kez okunur (basım denetimi yok; iptal emrin kartı da listelenir); aynı emrin
 // kartları ürünü paylaşır. Okunamayan emir yalnız kendi satırını boşaltır. Sırayla: işlemdeki tek bağlantıda sorgular eşzamanlı koşamaz.
 export async function refakatKartlari(db: Db, durum: 'acik' | 'tumu', malzemeId: number | null = null): Promise<RefakatKartlariCevabi> {
   const satirlar = await sorgular.refakatKartlariListe(db, durum === 'tumu', REFAKAT_KARTLARI_SINIRI + 1, malzemeId);
-  const kartlar = await refakatPartileriCevir(db, satirlar.slice(0, REFAKAT_KARTLARI_SINIRI));
+  const kartlar = await refakatPartileriCevir(db, await lotlariEmriyle(db, satirlar.slice(0, REFAKAT_KARTLARI_SINIRI)));
   const emirler = new Map<number, Awaited<ReturnType<typeof refakatEmirOzeti>>>();
   for (const id of new Set(kartlar.map((k) => k.uretimEmriId))) emirler.set(id, await refakatEmirOzeti(db, id));
   return {
@@ -228,7 +229,7 @@ export async function refakatIzi(db: Db, id: number): Promise<RefakatIziCevabi> 
   const { ciktilar, sevkCikislari } = await kartlarinCiktiVeSevkleri(db, soy);
   const cevir = (l: RefakatPartisiHam[]) => refakatPartileriCevir(db, l);
   return {
-    refakat: (await cevir([r]))[0]!, ustler: await cevir(ustler), altlar: await cevir(altlar), birlesenler: await cevir(birlesenler), ayniLot: await cevir(ayniLot),
+    refakat: (await cevir([await lotuEmriyle(db, r)]))[0]!, ustler: await cevir(ustler), altlar: await cevir(altlar), birlesenler: await cevir(birlesenler), ayniLot: await cevir(ayniLot),
     ciktilar, sevkler: sevkCikislari,
   };
 }
