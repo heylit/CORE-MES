@@ -46,6 +46,8 @@ export interface KarantinaKarariIstegi {
   // 4620 D7c2: rework parçasının hatalı adımı yeniden geçtiği adım (kolda kolun aynı OP'si, emir yolunda tekrar adımı); -W bu adımın
   // girdisi kadar payla doğar.
   tekrarIsEmriId: number | null;
+  // 4823: parçanın hatalı bulunduğu adım ve istasyonu; kabul, şartlı kabul ve rework oradaki lot reddini stokta kaldırır.
+  parcaninAdimi: { isEmriId: number; istasyonId: number | null };
 }
 type LotOzeti = { id: number; lotNo: string };
 // kaynak: -K'nin ayrıldığı lot (hatalı parçanın lotu); hurda kararında hammadde ondan düşer.
@@ -215,6 +217,7 @@ export async function hataliKarariVer(
     hataliKaydiId: kayit.id, uretimEmriId: kayit.uretimEmriId, ustEmirId: (await s.ustEmirBul(db, kayit.uretimEmriId))?.ustEmirId ?? null,
     adet: kayit.adet, zaman: kayit.zaman, karar: g.karar, kisiId, hedefEmirId: hedef.id,
     tekrarIsEmriId: g.karar !== 'rework' ? null : await tekrarAdimi(db, kayit, hedef.id),
+    parcaninAdimi: { isEmriId: kayit.isEmriId, istasyonId: parcaIstasyonu },
   });
   await s.isEmriBaslat(db, kalite.id, an);
   let uyari: string | null = null;

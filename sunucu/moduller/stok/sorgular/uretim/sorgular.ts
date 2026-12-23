@@ -136,7 +136,7 @@ export const emrinDepodakiKonumlari = async (db: Db, malzemeId: number, statuId:
       GROUP BY b.konum_id ORDER BY min(b.ilk_giris), b.konum_id`, [malzemeId, statuId, uretimEmriId, [...RAFA_HEDEF_TURLERI], depoIstasyonlari])).map((x) => x.k);
 // 4685: malzemenin emirli hareketleriyle yerlere giren eksi çıkan, emrin yoldaki teslimi düşülmüş ($1 malzemeler). Geri alma satırı emrini ve
 // ters yönünü taşıdığından kendiliğinden düşer. Satın alma lotundaki parçanın emri yalnız hareketlerinden bilinir.
-const EMIRLI_AKIS_SQL = `
+export const EMIRLI_AKIS_SQL = `
        SELECT h.id, h.malzeme_id AS malzeme, h.uretim_emri_id AS emir, h.hedef_konum_id AS konum, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.hedef_statu_id AS statu,
               COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar AS m
          FROM stok_hareketi h WHERE h.malzeme_id = ANY($1::int[]) AND h.uretim_emri_id IS NOT NULL AND h.hedef_konum_id IS NOT NULL
@@ -154,6 +154,34 @@ export const yerdekiEmirNetleri = (
     `SELECT a.emir AS "uretimEmriId", sum(a.m)::text AS net FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.konum = $2 AND a.parti IS NOT DISTINCT FROM $3 AND a.statu IS NOT DISTINCT FROM $4 AND a.kalite = $5
       GROUP BY a.emir HAVING sum(a.m) > 0 ORDER BY min(a.id), a.emir`, [[b.malzemeId], b.konumId, b.partiId, b.statuId, b.kaliteDurumu]);
+// 4823: emirlerin statülü ayrılanından düşülecek pay: kullanılamayan (red, karar bekleyen) parçası, malzeme ve statü başına, bütün konumlarda.
+// Emrin partisinde partinin kendisi. Emirsiz partide emrin o partideki kullanılamayan neti; kaliteyi emirsiz bir hareket değiştirdiyse (parti
+// kararı) net serbestte kalır, o zaman emrin partideki netinin kullanılabilir kalanı aşan kısmı. Partinin kullanılamayanını aşmaz. Emri yazılmadan
+// çıkan kullanılamayan parça (iade) ayrılanı düşürmediğinden burada durmaya devam eder.
+export interface EmirKullanilamayani { malzemeId: number; statuId: number; uretimEmriId: number; miktar: string }
+export const emirlerinKullanilamayani = (db: Db, malzemeIdler: readonly number[], emirler: readonly number[]): Promise<EmirKullanilamayani[]> =>
+  db.sorgu(
+    `WITH k AS (
+       SELECT y.malzeme, y.statu, y.parti, p.uretim_emri_id AS emir, sum(y.acik) AS acik, sum(y.kapali) AS kapali FROM (
+         SELECT b.malzeme_id AS malzeme, b.statu_id AS statu, b.parti_id AS parti, CASE WHEN b.${KULLANILABILIR_SQL} THEN b.miktar ELSE 0 END AS acik,
+                CASE WHEN b.${KULLANILABILIR_SQL} THEN 0 ELSE b.miktar END AS kapali
+           FROM stok_bakiye b WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id IS NOT NULL AND b.miktar > 0
+         UNION ALL
+         SELECT h.malzeme_id, h.kaynak_statu_id, h.parti_id, 0, h.miktar FROM stok_hareketi h
+          WHERE h.malzeme_id = ANY($1::int[]) AND h.tur = 'cikis' AND h.uretim_emri_id IS NULL AND h.kaynak_statu_id IS NOT NULL
+            AND h.kaynak_kalite_durumu IN ('red', 'karar_bekliyor') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)) y
+         LEFT JOIN stok_parti p ON p.id = y.parti
+        GROUP BY 1, 2, 3, 4 HAVING sum(y.kapali) > 0),
+     n AS (
+       SELECT a.emir, a.malzeme, a.statu, a.parti, sum(a.m) AS hepsi, COALESCE(sum(a.m) FILTER (WHERE a.kalite IN ('red', 'karar_bekliyor')), 0) AS kapali
+         FROM (${EMIRLI_AKIS_SQL}) a
+        WHERE (SELECT count(*) FROM k WHERE k.emir IS NULL) > 0 AND a.id IS NOT NULL AND a.emir = ANY($2::int[]) AND a.statu IS NOT NULL GROUP BY 1, 2, 3, 4)
+     SELECT x.malzeme AS "malzemeId", x.statu AS "statuId", x.emir AS "uretimEmriId", sum(x.m)::text AS miktar FROM (
+       SELECT k.malzeme, k.statu, k.emir, k.kapali AS m FROM k WHERE k.emir = ANY($2::int[])
+       UNION ALL
+       SELECT k.malzeme, k.statu, n.emir, LEAST(k.kapali, GREATEST(n.kapali, n.hepsi - k.acik))
+         FROM k JOIN n ON n.malzeme = k.malzeme AND n.statu = k.statu AND n.parti IS NOT DISTINCT FROM k.parti WHERE k.emir IS NULL) x
+      WHERE x.m > 0 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [malzemeIdler, emirler]);
 // Emrin depodaki serbest payı, konum ve parti başına (en eski giriş önce): raf ve zemin gibi kalıcı yerler ile depo istasyonları. Pay net
 // kadardır; bakiyeyi ve yoldaki teslimlere ayrılanı çağıran düşer.
 export const emrinDepodakiPaylari = (
@@ -381,7 +409,7 @@ export const uretimGirdiKaynaklari = (
         AND (b.konum_id = $3 OR ($2::int IS NULL AND k.tur NOT IN ('istasyon', 'uretim_cikisi', 'fason', 'yolda', ${AYRILMIS_SQL}))
              OR ($2::int IS NOT NULL AND k.tur = 'kabul') OR ($4 AND k.tur IN ('istasyon', 'uretim_cikisi'))
              OR ($4 AND $2::int IS NOT NULL AND k.tur IN (${DEPO_YERI_SQL})))
-      ORDER BY (b.konum_id = $3) DESC, (p.uretim_emri_id IS NOT NULL AND (p.uretim_emri_id = $5 OR p.uretim_emri_id = ANY($7::int[]))) DESC, b.ilk_giris, b.id`,
+      ORDER BY (b.konum_id = $3) DESC, (p.uretim_emri_id IS NOT NULL AND (p.uretim_emri_id = $5 OR p.uretim_emri_id = ANY($7::int[]))) DESC, b.ilk_giris, (b.kalite_durumu = 'red'), b.id`,
     [malzemeId, statuId, istasyonKonumId, digerIstasyonlar, uretimEmriId, tumKalite, kollar]);
 // 4620 D7c: kolda kalite kararının üst lot kartı; yalnız kartın partileri, istasyonda, her kalitede (hurda payı gibi). Emir süzgeci yok:
 // çağıran kartı denetler (sayimKarti ustLotu).
@@ -393,7 +421,7 @@ Promise<{ konumId: number; partiId: number | null; partiEmriId: number | null; d
                                   AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
        FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND b.konum_id = $3 AND b.parti_id = ANY($4::bigint[]) AND b.miktar > 0
-      ORDER BY b.ilk_giris, b.id`, [malzemeId, statuId, konumId, [...partiler]]);
+      ORDER BY b.ilk_giris, (b.kalite_durumu = 'red'), b.id`, [malzemeId, statuId, konumId, [...partiler]]);
 // Gözde bir partinin (lotsuzda lotsuz bakiyenin) red ve karar bekleyen toplamı, her statüde (16.1: eksi onayı kaliteyi aşmaz).
 export const gozdekiKullanilamazKalite = (db: Db, malzemeId: number, konumId: number, partiId: number | null): Promise<{ kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
   db.sorgu(

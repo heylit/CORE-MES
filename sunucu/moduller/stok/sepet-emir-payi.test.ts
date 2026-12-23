@@ -522,6 +522,8 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'sayilan'] as const) desc
     await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - 5 WHERE malzeme_id = $1 AND statu_id = $2', [hm, statu.get(10)]);
     await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, $5, 5, now())",
       [hm, x.ist.konum, lot, statu.get(neden === 'başka statüde' ? 20 : 10), neden === 'karar bekliyor' ? 'karar_bekliyor' : 'serbest']);
+    // Karar bekleyen 5 parça kendi ayrılanını da düşürür (4823); emre serbestteki 5 de ayrılmıştır.
+    if (neden === 'karar bekliyor') await rezervYaz(x, 10);
     const pay = istasyonSepetiCevabi.parse((await istek('yonetici', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${String(x.ist.id)}`)).govde).satirlar
       .filter((r) => r.malzemeId === hm && r.statuId === statu.get(10) && r.partiId === x.parti).map((r) => [r.uretimEmriId, Number(r.miktar)]);
     assert.deepEqual(pay, [[x.id, 5]]);

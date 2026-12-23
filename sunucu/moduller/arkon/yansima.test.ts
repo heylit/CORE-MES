@@ -4661,6 +4661,49 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual([redSonucu?.govde.lotKarari.kayit['karar'], redSonucu?.govde.lotKarari.kayit['redde']], ['Ret', '0']);
   });
 
+  // 4823: terminalden verilen ret, istasyonda duran girdiyi redde geçirir; damga gerçek adettir. Bölünmüş işte her parça kendi lotudur: girdiden
+  // aranan, o parçanın terminalde sayılmamış kalanıdır.
+  test('4823: terminaldeki lot reddi istasyondaki parçayı redde geçirir; tekrar gönderim ikinci hareket yazmaz; bölünmüş işte yalnız o parçanın lotu', async () => {
+    const kur = async () => {
+      const r = await rotaliEmirKur({ girdi: true });
+      const ie2 = (await isEmriIdleri(r.emirId))[1]!;
+      await ortam!.sahip.sorgu("UPDATE istasyon SET tip = 'kalite' WHERE id = $1", [r.ikinciId]);
+      // Emrin girdi kartı ürün kartından hemen sonra açılır.
+      const hm = (await ortam!.sahip.tek<{ no: number }>("SELECT min(no)::int AS no FROM malzeme_katalog_karti WHERE tur = 'hammadde' AND no > $1", [r.kart]))!.no;
+      const konum = (await ortam!.sahip.tek<{ id: number }>('SELECT id FROM stok_konum WHERE istasyon_id = $1', [r.ikinciId])
+        ?? await ortam!.sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id) SELECT id, 'IST-' || $1::int, 'istasyon', $1::int FROM stok_depo WHERE kod = 'ANA' RETURNING id", [r.ikinciId]))!.id;
+      const parti = (await ortam!.sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, lot_no, uretim_emri_id, acan_kisi_id) VALUES ($1, $2, $3, $4) RETURNING id', [hm, `ORN-4823-${r.emirId}`, r.emirId, yoneticiId]))!.id;
+      await ortam!.sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris) VALUES ($1, $2, $3, 20, now())", [hm, konum, parti]);
+      return { r, ie2, hm };
+    };
+    const stok = async (hm: number) => (await ortam!.sahip.sorgu<{ s: string }>("SELECT kalite_durumu || '=' || miktar::float AS s FROM stok_bakiye WHERE malzeme_id = $1 AND miktar <> 0 ORDER BY 1", [hm])).map((x) => x.s).join(' ');
+    const reddet = async (kimlik: string) => {
+      const lotKarari = { karar: 'ret', bulunan: { Kritik: 0, Majör: 5, Minör: null }, not: 'çapak', at: 3 };
+      for (let n = 0; n < 2; n += 1) {
+        const c = await istek(yonetici, 'POST', `/arkon/belgeler/results/${kimlik}/yaz`, { taban: null, govde: { id: kimlik, meas: {}, pins: [], lotKarari }, kaynak: 'lk' });
+        assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      }
+      return (await vt().tek<{ redde: string }>("SELECT govde->'lotKarari'->'kayit'->>'redde' AS redde FROM arkon_belge WHERE depo = 'results' AND kimlik = $1", [kimlik]))?.redde;
+    };
+    const butun = await kur();
+    await yayinla(ieKimligi(butun.ie2));
+    assert.equal(await reddet(ieKimligi(butun.ie2)), '20');
+    assert.equal(await stok(butun.hm), 'red=20');
+
+    const b = await kur();
+    const m = (await makinesi(b.ie2)).id;
+    await ortam!.sahip.sorgu(
+      `INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis) VALUES
+       ($1, 1, 12, $2, now() + interval '40 minutes', now() + interval '50 minutes'), ($1, 2, 8, $2, now() + interval '50 minutes', now() + interval '60 minutes')`, [b.ie2, m]);
+    const [p1, p2] = [`${ieKimligi(b.ie2)}-p1`, `${ieKimligi(b.ie2)}-p2`];
+    await yayinla(p1, p2);
+    assert.equal((await ekle(operator, 'counts', { cid: cid(), pkgId: p1, kind: 'good', delta: 4, machine: b.r.ikinci })).durum, 200);
+    assert.equal(await reddet(p2), '8');
+    assert.equal(await stok(b.hm), 'red=8 serbest=12');
+    assert.equal(await reddet(p1), '8', "12 parçanın 4'ü sayılmıştı");
+    assert.equal(await stok(b.hm), 'red=16 serbest=4');
+  });
+
   // 4367: opun Kalite Merkezi AQL lot kuralı terminalin lot planını ve lot kararını belirler; kuralsız op genel ayarda kalır.
   // 20 adet: genel ayar (II, majör 1,0) n 13, Ac 0; kural (II, majör ve minör 6,5) n 8, Ac 1. Majör 1 kusur kuralla Kabul, genelle Ret olurdu.
   test('4367: kalite istasyonunun lot planı ve lot kararı opun AQL kuralından; kuralsız op genel ayarda', async () => {

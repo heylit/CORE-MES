@@ -13,6 +13,7 @@ export * from './servis/toplama.ts';
 export * from './servis/uretim.ts';
 export * from './servis/rezerve-paylastir.ts';
 export * from './servis/dis-akis.ts';
+export * from './servis/lot-reddi.ts';
 export * from './servis/fason-gkk.ts';
 export * from './servis/refakat.ts';
 export * from './servis/kabul-satirlari.ts';
