@@ -94,13 +94,13 @@ describe('İK v3: Mesailerim ve bordro onayı (gerçek PostgreSQL, gerçek giri�
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
-  test('IK-30, IK-31, IK-35: çalışan yalnız kendi devam ve mesai kayıtlarını görür; yönetici ekibininkini görmez; yazamaz', async () => {
+  test('IK-30, IK-31, IK-35: çalışan yalnız kendi devam ve mesai kayıtlarını görür; yönetici yalnız ekibinin onay bekleyen mesaisini görür (IK-91); yazamaz', async () => {
     const opr = await veri(c.opr);
     assert.deepEqual(opr.kayitlar.filter((k) => k.tur === 'att').map((k) => k.kimlik).sort(), ['att_a1', 'att_a2']);
     const a2 = opr.kayitlar.find((k) => k.kimlik === 'att_a2')!;
     assert.deepEqual({ tur: a2.govde['tur'], saat: a2.govde['saat'], onay: a2.govde['onay'] }, { tur: 'Fazla mesai', saat: 2, onay: 'Beklemede' }, 'IK-33: onay durumu gelir');
     const mud = await veri(c.mud);
-    assert.deepEqual(mud.kayitlar.filter((k) => k.tur === 'att').map((k) => k.kimlik), ['att_m1'], 'IK-35: ekibin mesaisi görünmez');
+    assert.deepEqual(mud.kayitlar.filter((k) => k.tur === 'att').map((k) => k.kimlik).sort(), ['att_a2', 'att_m1'], 'onaylı mesai görünmez');
     assert.deepEqual((await veri(c.opr2)).kayitlar.filter((k) => k.tur === 'att').map((k) => k.kimlik), ['att_b1']);
     // Personel kaydı eşleşmeyen kişi hiçbir mesai kaydı görmez.
     const eslesmeyen = await girisYap('v3-bos', 'operator', kim.yon);

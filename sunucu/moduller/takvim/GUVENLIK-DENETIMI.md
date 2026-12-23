@@ -8,4 +8,4 @@ Yazma ucu yok (1161 a). Tek okuma ucu; kaynaklar yalnız kaynak modülün `disar
 
 Rol dağılımı (4426 a, b): `sayfa.takvim` ve `takvim.oku` yerleşik rollerden yalnız Planlama ve Proje ile Planlama Müdürü'ndedir (göç 20261212224800, `araclar/yetki-beklentisi/takvim.ts`); izinli test "4426 a, b" (ek işlemsiz giriş, kaynaklar yöneticininkinin alt kümesi).
 
-Başkasının adı yalnız izin kaynağında ve yalnız `ik.oku` ya da `ik.izin-oku` olana döner.
+Başkasının adı yalnız izin kaynağında ve yalnız `ik.oku` ya da `ik.izin-oku` olana döner. İznin türünü `ik.oku` olan ve kişinin kendisi görür; kişinin yöneticisi rapor dışındaki türü, öteki okuyan yalnız "İzinli" görür (IK-90).

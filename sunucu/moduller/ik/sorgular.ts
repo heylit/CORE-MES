@@ -619,10 +619,11 @@ export async function kesinlesmisPersoneller(db: Db, donem: string): Promise<Set
 // gecti: bitiş günü bugünden (tesis günü) önce.
 // kisiId verilirse yalnız o kişiye bağlı personelin izinleri (ik_personel.kisi_id).
 export function takvimIzinSatirlari(db: Db, baslangic: string, bitis: string, kisiId: number | null): Promise<{
+  personel: string; kisi_id: number | null;
   kimlik: string; tur: string; baslangic: string; bitis: string; gun: string | null; durum: string; ad: string; soyad: string; gecti: boolean;
 }[]> {
   return db.sorgu(
-    `SELECT i.kimlik, i.tur, i.baslangic, i.bitis, i.gun, i.durum, p.ad, p.soyad, i.bitis < current_date AS gecti
+    `SELECT i.kimlik, i.tur, i.baslangic, i.bitis, i.gun, i.durum, p.kimlik AS personel, p.kisi_id, p.ad, p.soyad, i.bitis < current_date AS gecti
        FROM ik_izin i JOIN ik_personel p ON p.no = i.personel_no
       WHERE NOT i.iptal AND NOT p.iptal AND i.durum NOT IN ('Reddedildi', 'İptal') AND i.baslangic <= $2::date AND i.bitis >= $1::date
         AND ($3::int IS NULL OR p.kisi_id = $3::int)

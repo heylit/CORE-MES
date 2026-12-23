@@ -181,6 +181,20 @@ describe('P6 Onaylar, Ekip ve İzin takvimi', () => {
     expect(yazmalar[0]?.govde).toEqual({ durum: 'Onaylandı', surum: 3 });
   });
 
+  it('yönetici ekibinin bekleyen mesaisini ve kadro talebini kendi uçlarıyla onaylar (IK-91)', async () => {
+    const v = mudur();
+    const ek: IkKayit[] = [
+      { kimlik: 'att_k', tur: 'att', surum: 2, govde: { id: 'att_k', kind: 'att', empId: 'emp_b', tarih: '2026-10-20', tur: 'Fazla mesai', saat: 2, onay: 'Beklemede' } },
+      { kimlik: 'job_k', tur: 'job', surum: 4, govde: { id: 'job_k', kind: 'job', baslik: 'Örnek Kadro', adet: 1, talepEdenId: 'emp_b', durum: 'Onay bekliyor' } },
+    ];
+    const { yazmalar } = ikAc('/ik-islemlerim/onaylar', { kullanici: { ...MUDUR, islemler: [...MUDUR.islemler, 'ik.devam-onay', 'ik.pozisyon-onay'] }, veri: { ...v, kayitlar: [...v.kayitlar.filter((k) => k.tur !== 'att' && k.tur !== 'job'), ...ek] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Mesaiyi onayla' }));
+    await waitFor(() => { expect(yazmalar.map((y) => y.yol)).toEqual(['/ik/devam/att_k/onay']); });
+    expect(yazmalar[0]?.govde).toEqual({ durum: 'Onaylandı', surum: 2 });
+    fireEvent.click(await screen.findByRole('button', { name: 'Kadroyu onayla' }));
+    await waitFor(() => { expect(yazmalar[1]).toMatchObject({ yol: '/ik/pozisyonlar/job_k/onayla', govde: { surum: 4 } }); });
+  });
+
   it('e-postadaki Onayla ve Reddet talep satırına odaklanıp düğmeyi gösterir; düğme odak almaz (tek Enter karar vermesin), karar kendiliğinden verilmez (3431 a)', async () => {
     const kaydir = vi.fn();
     Element.prototype.scrollIntoView = kaydir;
