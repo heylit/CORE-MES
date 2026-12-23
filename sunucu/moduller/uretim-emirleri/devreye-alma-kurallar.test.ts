@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { adimGecmisleri, type GecmisNeti, onFarklari, sonSayilanAdim } from './devreye-alma-kurallar.ts';
+import { adimGecmisleri, farkGeriAlmaDenetimi, type GecmisNeti, onFarklari, sonSayilanAdim } from './devreye-alma-kurallar.ts';
 import type { TabanAdimi } from './smartes-tabani-kurallar.ts';
 
 // 4760: SmartES'te ilerlemiş emrin stoğa yansımamış geçmişi. m: sayılan adım, f: fason, k: dış kontrol adımı.
@@ -29,5 +29,16 @@ describe('devreye alma: adım geçmişi ve önünde bekleyen (4760)', () => {
     assert.deepEqual(farklar(r, netler([1, 50], [3, 20])), [[30, 10, 30]]);
     assert.equal(sonSayilanAdim(r)?.opNo, 30);
     assert.equal(sonSayilanAdim([]), undefined);
+  });
+  test('farkın geri alınması: adımın bugünkü adedinden çoksa durur (bitmiş adımda kapanış adedi de sınırdır); sınırda ve önü eksiye düşende durmaz, çelişkiyi yazar', () => {
+    const hal = (...l: [saglam: number, kapanis: number | null, islenen: number][]) => rota(...l.map(() => 'm' as const)).map((a, i) => ({ ...a, saglam: l[i]![0], kapanis: l[i]![1], islenen: l[i]![2] }));
+    const bak = (l: [number, number | null, number][], ...f: [number, number][]) => farkGeriAlmaDenetimi(hal(...l), new Map(f));
+    assert.deepEqual(bak([[25, null, 0]], [1, 25]), { engeller: [], uyarilar: [] });
+    assert.deepEqual(bak([[24, null, 0]], [1, 25]).engeller, ['OP 10 adedi 24; devreye almanın eklediği 25 geri alınamaz. Adet arada düzeltilmiş.']);
+    assert.match(bak([[125, 20, 0]], [1, 25]).engeller[0]!, /OP 10 adedi 20/);
+    assert.deepEqual(bak([[125, null, 0], [110, null, 110]], [1, 25]), { engeller: [], uyarilar: ['OP 10 adedi 100 olur; OP 20 ise 110 parça almış görünür.'] });
+    // Farkı iki adım da geri veriyorsa ikisi de iner; öncülüne dokunulmayan adım uyarı vermez.
+    assert.deepEqual(bak([[125, null, 0], [125, null, 125]], [1, 25], [2, 25]).uyarilar, []);
+    assert.deepEqual(bak([[50, null, 0], [60, null, 60]], [2, 5]).uyarilar, []);
   });
 });

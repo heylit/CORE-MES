@@ -4,19 +4,21 @@ import { bulunamadi, cakisma, dogrulama, UygulamaHatasi, yetkiYok } from '#cekir
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type {
-  DevreyeAdimi, DevreyeKayitlariCevabi, DevreyeListeCevabi, DevreyeListeSatiri, DevreyeOnizlemesi, DevreyeSayimCevabi, DevreyeSecimi, devreyeYazGovdesi,
+  DevreyeAdimi, DevreyeKayitlariCevabi, DevreyeListeCevabi, DevreyeListeSatiri, DevreyeOnizlemesi, DevreyeSayimCevabi, DevreyeSecimi,
+  DevreyeGeriAlGovdesi, DevreyeGeriAlmaOnizlemesi, devreyeYazGovdesi,
 } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import type { z } from 'zod';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
-  adimSaglamlari, devreyeEmirleri, devreyeEmriKilitle, devreyeFarkYaz, devreyeStoguYaz, devreyeStogu, isEmriPlanBilgileri, type DevreyeEmriKaydi, type DevreyeSatirSecimi,
+  adimSaglamlari, devreyeEmirleri, devreyeEmriKilitle, devreyeFarkGeriAl, devreyeFarkGeriAlmaHesabi, devreyeFarkYaz, devreyeStogu, devreyeStogunuGeriAl, devreyeStoguYaz, devreyeStokGeriAlmaHesabi, isEmriPlanBilgileri, type DevreyeEmriKaydi, type DevreyeSatirSecimi,
 } from '../uretim-emirleri/disari.ts';
-import { farkSecimi, girdiSecimi, onSecimi, sayimFarki, TABAN_YOK, yetmeyenIletisi } from './devreye-alma-kurallar.ts';
+import { bitmisSecimi, farkSecimi, girdiSecimi, onSecimi, sayimFarki, TABAN_YOK, yetmeyenIletisi } from './devreye-alma-kurallar.ts';
 import { sayimlariYaz } from './servis.ts';
 import { dogrudanKaynaklari } from './sorgular.ts';
 import {
-  acikSayimlar, type DevreyeAynaSatiri, devreyeAlmaYaz, devreyeAynasi, devreyeBekleyenleri, devreyeKayitlari, type DevreyeSatiri, emrinDurumSatirlari, kapananGirdiler, sonDevreyeAlmalar,
+  acikSayimlar, type DevreyeAynaSatiri, devreyeAlmaYaz, devreyeAynasi, devreyeBekleyenleri, devreyeGeriAlmaYaz, type DevreyeKaydiHam, devreyeKayitlari, type DevreyeSatiri, emrinDurumSatirlari,
+  kapananBitmis, kapananGirdiler, sonDevreyeAlmalar,
 } from './sorgular/devreye-alma/sorgular.ts';
 
 // 4760: SmartES'te ilerlemiş emrin CORE'a eşitlenmesi: önizleme, onaylanan satırların yazımı ve takılı sayımların yeniden denenmesi. SmartES'e
@@ -28,6 +30,12 @@ export const DEVREYE_SECIM_GECERSIZ = 'Seçim okunamadı: aynı satır iki kez g
 export const DEVREYE_DEGISTI = 'Liste değişti, yeniden bakın. Hiçbir şey yazılmadı.';
 export const DEVREYE_BOS = 'Yazılacak satır seçilmedi.';
 export const DEVREYE_HAMMADDE_SEC = 'Hammadde için “düş” ya da “düşme” seçin.';
+export const DEVREYE_BITMIS_SEC = 'Bitmiş parça için “gir” ya da “girme” seçin.';
+export const DEVREYE_GERI_ALINAMAZ = 'Devreye alma geri alınamaz: emir açık değil (bitmiş, iptal, arşivde ya da partilere dağıtılmış).';
+export const DEVREYE_GERI_ALINACAK_YOK = 'Bu emirde geri alınacak devreye alma yok.';
+export const DEVREYE_SON_DEGIL = 'Yalnız emrin son devreye alması geri alınır; sayfayı yenileyin.';
+export const DEVREYE_SAYIM_ONAYI = 'Dönecek malzeme devreye almadan sonra sayılmış; “rafta olduğunu biliyorum” kutusunu işaretleyin.';
+export const REZERVE_BILINMIYOR = 'Bu kayıt, emre ayrılandan ne düştüğü yazılmadan önce yapılmış; emre ayrılan miktar geri gelmez, gerekirse elle ayırın.';
 
 async function yoneticiDenetle(db: Db, k: Kullanici): Promise<void> {
   if (!(await kisininRolleri(db, k.id)).some((r) => r.yonetici)) throw yetkiYok(DEVREYE_YALNIZ_YONETICI);
@@ -55,6 +63,11 @@ async function emirFarklari(db: Db, emirler: readonly DevreyeEmriKaydi[]): Promi
   }));
 }
 
+// Son sayılan adımdan (ardında fason yoksa) çıkmış geçmiş adet.
+const bitmisGecmisi = (e: DevreyeEmriKaydi): number => {
+  const son = e.adimlar.findLast((a) => a.sayilir || a.fason);
+  return son === undefined || son.fason ? 0 : e.gecmis.get(son.id)?.saglam ?? 0;
+};
 const gecmisToplami = (e: DevreyeEmriKaydi): number => [...e.gecmis.values()].reduce((n, x) => n + x.saglam + x.hurda, 0);
 const yazilabilir = (a: AdimFarki | undefined): number => (a === undefined || a.engel !== null || a.fark === null || a.fark <= 0 ? 0 : a.fark);
 
@@ -71,9 +84,9 @@ export async function devreyeListesi(db: Db, k: Kullanici, g: { sayfa: number; s
     const f = farklar.get(e.emir.id)!;
     const adimlar = [...f.adimlar.values()];
     const fark = adimlar.reduce((n, a) => n + yazilabilir(a), 0);
-    // Devreye alınmış emir, önerisi eksik bırakıldıysa ya da geçmiş adedi sonradan değiştiyse yeniden listelenir.
+    // Devreye alınmış emir, önerisi eksik bırakıldıysa, geçmiş adedi sonradan değiştiyse ya da bitmiş parçası hiç sorulmadıysa yeniden listelenir.
     const alma = almalar.get(e.emir.id);
-    const kalan = alma !== undefined && (alma.kalan || alma.gecmisAdet !== gecmisToplami(e));
+    const kalan = alma !== undefined && (alma.kalan || alma.gecmisAdet !== gecmisToplami(e) || (!alma.bitmisSoruldu && bitmisGecmisi(e) > 0));
     const enCok = (sayilar: number[]): number => Math.max(0, ...sayilar);
     const gecmis = alma === undefined || kalan ? enCok([enCok([...e.gecmis.values()].map((x) => x.saglam + x.hurda)) - enCok(e.adimlar.map((a) => kapananlar.get(a.id) ?? 0))]) : 0;
     const engel = f.tabansiz ? TABAN_YOK : adimlar.find((a) => a.engel !== null)?.engel ?? null;
@@ -105,6 +118,7 @@ function ozetle(h: Omit<Hesap, 'ozet' | 'kayit' | 'farklar'>): string {
     h.engel, h.adimlar.map((a) => [a.isEmriId, a.smartes, a.core, a.bekleyen, a.secilen, a.engel]),
     s?.girdiler.map((x) => [x.isEmriId, x.malzemeId, x.onerilen, x.adet, x.miktar, x.eksik, x.engel, x.kaynaklar.map((k) => [k.konumId, k.partiId, k.miktar])]) ?? [],
     s?.onler.map((x) => [x.isEmriId, x.oncekiOpNo, x.malzemeId, x.statuId, x.istasyonId, x.yon, x.onerilen, x.adet, x.miktar, x.yetmeyen, x.engel, x.kaynaklar.map((k) => [k.konumId, k.partiId, k.miktar])]) ?? [],
+    s === null || s.bitmis === null ? null : [s.bitmis.isEmriId, s.bitmis.onerilen, s.bitmis.adet, s.bitmis.konumId, s.bitmis.istasyonId, s.bitmis.engel],
   ])).digest('hex');
 }
 
@@ -119,7 +133,9 @@ async function hesapla(db: Db, kayit: DevreyeEmriKaydi, secim: DevreyeSecimi): P
   let stok: StokHesabi | null = null;
   if (!f.tabansiz) {
     const kapanan = new Map((await kapananGirdiler(db, kayit.adimlar.map((a) => a.id))).map((x) => [`${String(x.isEmriId)}:${String(x.malzemeId)}`, x.adet]));
-    stok = await devreyeStogu(db, kayit, { farklar, kapanan, girdiler, onler } satisfies DevreyeSatirSecimi & { farklar: Map<number, number> });
+    stok = await devreyeStogu(db, kayit, {
+      farklar, kapanan, girdiler, onler, kapananBitmis: await kapananBitmis(db, kayit.emir.id), bitmis: bitmisSecimi(secim.bitmis ?? ''),
+    } satisfies DevreyeSatirSecimi & { farklar: Map<number, number> });
   }
   const ortak = { adimlar, engel: f.tabansiz ? TABAN_YOK : stok?.neden ?? null, stok };
   return { ...ortak, kayit, farklar, ozet: ozetle(ortak) };
@@ -135,8 +151,8 @@ export async function devreyeOnizlemesi(db: Db, k: Kullanici, uretimEmriId: numb
   return {
     uretimEmriId, emirNo: kayit.emir.no, smartesNo: kayit.emir.smartesNo, urunKod: urun?.kod ?? null, urunAd: urun?.ad ?? null, adet: kayit.emir.adet, adimlar, engel, ozet,
     girdiler: h?.girdiler.map((x) => ({ ...x, ...adim(x.isEmriId) })) ?? [], araParcalar: h?.onler.map((x) => ({ ...x, ...adim(x.isEmriId) })) ?? [],
-    bitmis: h === null || h.bitmis === null || kayit.emir.malzemeNo === null ? null
-      : { ...h.bitmis, ...adim(h.bitmis.isEmriId), malzemeId: kayit.emir.malzemeNo, kod: urun?.kod ?? null, ad: urun?.ad ?? null, birim: urun?.birim ?? null },
+    bitmis: h === null || h.bitmis === null ? null
+      : { ...h.bitmis, ...adim(h.bitmis.isEmriId), kod: urun?.kod ?? null, ad: urun?.ad ?? null, birim: urun?.birim ?? null },
   };
 }
 
@@ -154,29 +170,71 @@ export async function devreyeYaz(db: Db, k: Kullanici, uretimEmriId: number, g: 
   if (h.ozet !== g.ozet) throw cakisma(DEVREYE_DEGISTI);
   const girdiler = (h.stok?.girdiler ?? []).filter((x) => x.engel === null && x.adet > 0);
   const onler = (h.stok?.onler ?? []).filter((x) => x.engel === null && x.adet !== null && x.adet > 0);
+  const bitmis = h.stok?.bitmis != null && h.stok.bitmis.engel === null && h.stok.bitmis.adet > 0 ? h.stok.bitmis : null;
   const farklar = new Map([...h.farklar].filter(([, adet]) => adet > 0));
-  if (farklar.size + girdiler.length + onler.length === 0) throw dogrulama(DEVREYE_BOS);
+  if (farklar.size + girdiler.length + onler.length === 0 && bitmis === null) throw dogrulama(DEVREYE_BOS);
   if (girdiler.length > 0 && g.hammadde === null) throw dogrulama(DEVREYE_HAMMADDE_SEC, 'hammadde');
+  if (bitmis !== null && g.bitmisKarari === null) throw dogrulama(DEVREYE_BITMIS_SEC, 'bitmisKarari');
+  const giren = g.bitmisKarari === 'gir' ? bitmis : null;
   const dusulen = g.hammadde === 'dus' ? girdiler : [];
   const op = new Map(kayit.adimlar.map((a) => [a.id, a.opNo]));
   for (const x of dusulen) if (x.eksik !== null) throw cakisma(yetmeyenIletisi({ opNo: op.get(x.isEmriId)!, ad: x.kod ?? x.ad ?? 'hammadde', eksik: x.eksik, birim: x.birim }));
   for (const x of onler) if (x.yetmeyen !== null) throw cakisma(yetmeyenIletisi({ opNo: op.get(x.isEmriId)!, ad: x.statuAd ?? x.kod ?? x.ad ?? 'ara parça', eksik: x.yetmeyen, birim: x.birim }));
 
   const satirlar: DevreyeSatiri[] = [
-    ...[...farklar].map(([isEmriId, adet]) => ({ tur: 'fark' as const, isEmriId, malzemeId: null, oncekiOpNo: null, adet, onerilen: h.adimlar.find((a) => a.isEmriId === isEmriId)!.fark, miktar: null })),
-    ...girdiler.map((x) => ({ tur: 'girdi' as const, isEmriId: x.isEmriId, malzemeId: x.malzemeId, oncekiOpNo: null, adet: x.adet, onerilen: x.onerilen, miktar: x.miktar })),
-    ...onler.map((x) => ({ tur: x.yon, isEmriId: x.isEmriId, malzemeId: x.malzemeId, oncekiOpNo: x.oncekiOpNo, adet: x.adet!, onerilen: x.onerilen, miktar: x.miktar })),
+    ...[...farklar].map(([isEmriId, adet]) => ({ tur: 'fark' as const, isEmriId, malzemeId: null, oncekiOpNo: null, adet, onerilen: h.adimlar.find((a) => a.isEmriId === isEmriId)!.fark, miktar: null, konumId: null })),
+    ...girdiler.map((x) => ({ tur: 'girdi' as const, isEmriId: x.isEmriId, malzemeId: x.malzemeId, oncekiOpNo: null, adet: x.adet, onerilen: x.onerilen, miktar: x.miktar, konumId: null })),
+    ...onler.map((x) => ({ tur: x.yon, isEmriId: x.isEmriId, malzemeId: x.malzemeId, oncekiOpNo: x.oncekiOpNo, adet: x.adet!, onerilen: x.onerilen, miktar: x.miktar, konumId: null })),
+    ...(bitmis === null ? [] : [{ tur: 'bitmis' as const, isEmriId: bitmis.isEmriId, malzemeId: bitmis.malzemeId, oncekiOpNo: null, adet: bitmis.adet, onerilen: bitmis.onerilen, miktar: bitmis.miktar, konumId: giren?.konumId ?? null }]),
   ];
   // Yazılmayan sayım farkı burada sayılmaz: liste onu her açılışta kendisi hesaplar.
   const kalan = (h.stok?.girdiler ?? []).some((x) => x.engel === null && x.adet < x.onerilen)
-    || (h.stok?.onler ?? []).some((x) => x.engel === null && x.onerilen !== null && (x.adet ?? 0) < x.onerilen);
+    || (h.stok?.onler ?? []).some((x) => x.engel === null && x.onerilen !== null && (x.adet ?? 0) < x.onerilen)
+    || (h.stok?.bitmis != null && h.stok.bitmis.engel === null && h.stok.bitmis.adet < h.stok.bitmis.onerilen);
   const id = await devreyeAlmaYaz(db, {
-    uretimEmriId, kisiId: k.id, gerekce: g.gerekce, hammadde: girdiler.length > 0 ? g.hammadde : null, kalan,
+    uretimEmriId, kisiId: k.id, gerekce: g.gerekce, hammadde: girdiler.length > 0 ? g.hammadde : null, bitmisKarari: bitmis === null ? null : g.bitmisKarari, kalan,
     gecmisAdet: gecmisToplami(kayit) + [...farklar.values()].reduce((n, x) => n + x, 0), satirlar,
   });
   await devreyeFarkYaz(db, { uretimEmriId, kisiId: k.id, farklar });
-  await devreyeStoguYaz(db, { uretimEmriId, devreyeAlmaId: id, kisiId: k.id, girdiler: dusulen, onler });
+  await devreyeStoguYaz(db, { uretimEmriId, devreyeAlmaId: id, kisiId: k.id, girdiler: dusulen, onler, bitmis: giren });
   return { id, emirNo: kayit.emir.no, satirSayisi: satirlar.length };
+}
+
+// ---- Geri alma ---------------------------------------------------------------------------------------------------------------------
+const farklariOf = (a: DevreyeKaydiHam): Map<number, number> => new Map(a.satirlar.flatMap((x) => (x.tur === 'fark' ? [[x.isEmriId, x.adet] as const] : [])));
+const sonAlma = async (db: Db, uretimEmriId: number): Promise<DevreyeKaydiHam | undefined> => (await devreyeKayitlari(db, uretimEmriId)).find((x) => x.geriAlma === null);
+
+// Geri alma penceresi: ne durdurur, neye dikkat edilir. Hiçbir şey yazmaz.
+export async function devreyeGeriAlmaOnizle(db: Db, k: Kullanici, uretimEmriId: number): Promise<DevreyeGeriAlmaOnizlemesi> {
+  await yoneticiDenetle(db, k);
+  const kayit = (await devreyeEmirleri(db, [uretimEmriId]))[0];
+  if (kayit === undefined) throw cakisma(DEVREYE_GERI_ALINAMAZ);
+  const alma = await sonAlma(db, uretimEmriId);
+  if (alma === undefined) throw bulunamadi(DEVREYE_GERI_ALINACAK_YOK);
+  const fark = await devreyeFarkGeriAlmaHesabi(db, { uretimEmriId, farklar: farklariOf(alma) });
+  const stok = await devreyeStokGeriAlmaHesabi(db, { devreyeAlmaId: alma.id, almaZamani: alma.zaman });
+  return {
+    devreyeAlmaId: alma.id, emirNo: kayit.emir.no, engeller: [...fark.engeller, ...stok.engeller], uyarilar: [...(stok.rezerveBilinmiyor ? [REZERVE_BILINMIYOR] : []), ...fark.uyarilar], sayilanlar: stok.sayilanlar,
+  };
+}
+
+// Emrin son devreye almasının yazdığı her şey tek işlemde geri alınır; biri geri alınamazsa hiçbiri yazılmaz. Alma kaydı durur, karara
+// bağladığı adetler yeniden önerilir.
+export async function devreyeGeriAl(db: Db, k: Kullanici, uretimEmriId: number, g: DevreyeGeriAlGovdesi): Promise<{ id: number; emirNo: string }> {
+  await yoneticiDenetle(db, k);
+  const kayit = await devreyeEmriKilitle(db, uretimEmriId);
+  if (kayit === null) throw cakisma(DEVREYE_GERI_ALINAMAZ);
+  const alma = await sonAlma(db, uretimEmriId);
+  if (alma === undefined || alma.id !== g.devreyeAlmaId) throw cakisma(DEVREYE_SON_DEGIL);
+  const farklar = farklariOf(alma);
+  const { engeller } = await devreyeFarkGeriAlmaHesabi(db, { uretimEmriId, farklar });
+  if (engeller[0] !== undefined) throw cakisma(engeller[0]);
+  const { sayilanlar } = await devreyeStokGeriAlmaHesabi(db, { devreyeAlmaId: alma.id, almaZamani: alma.zaman });
+  if (sayilanlar.length > 0 && !g.sayimOnayi) throw dogrulama(DEVREYE_SAYIM_ONAYI, 'sayimOnayi');
+  await devreyeGeriAlmaYaz(db, { devreyeAlmaId: alma.id, kisiId: k.id, gerekce: g.gerekce });
+  await devreyeFarkGeriAl(db, { uretimEmriId, kisiId: k.id, farklar });
+  await devreyeStogunuGeriAl(db, { devreyeAlmaId: alma.id, uretimEmriId, almaZamani: alma.zaman, kisiId: k.id, aciklama: `Devreye alma geri alındı · emir ${kayit.emir.no}` });
+  return { id: alma.id, emirNo: kayit.emir.no };
 }
 
 const BEKLEME_METNI: Record<string, string> = {
@@ -210,9 +268,10 @@ export async function devreyeIzi(db: Db, uretimEmriId: number): Promise<DevreyeK
   const hepsi = kayitlar.flatMap((x) => x.satirlar);
   const adimlar = await isEmriPlanBilgileri(db, [...new Set(hepsi.map((x) => x.isEmriId))]);
   const malzemeler = await malzemeOzetleri(db, [...new Set(hepsi.flatMap((x) => (x.malzemeId === null ? [] : [x.malzemeId])))]);
-  const kisiler = await kisiAdlari(db, [...new Set(kayitlar.map((x) => x.kisiId))]);
+  const kisiler = await kisiAdlari(db, [...new Set(kayitlar.flatMap((x) => [x.kisiId, ...(x.geriAlma === null ? [] : [x.geriAlma.kisiId])]))]);
   return { kayitlar: kayitlar.map((x) => ({
-    id: x.id, zaman: x.zaman, kisiAd: kisiler.get(x.kisiId) ?? null, gerekce: x.gerekce, hammadde: x.hammadde,
+    id: x.id, zaman: x.zaman, kisiAd: kisiler.get(x.kisiId) ?? null, gerekce: x.gerekce, hammadde: x.hammadde, bitmisKarari: x.bitmisKarari,
+    geriAlma: x.geriAlma === null ? null : { zaman: x.geriAlma.zaman, kisiAd: kisiler.get(x.geriAlma.kisiId) ?? null, gerekce: x.geriAlma.gerekce },
     satirlar: x.satirlar.map((y) => {
       const m = malzemeler.get(y.malzemeId ?? 0);
       return { tur: y.tur, opNo: adimlar.get(y.isEmriId)!.opNo, oncekiOpNo: y.oncekiOpNo, adet: y.adet, miktar: y.miktar === null ? null : String(Number(y.miktar)), malzeme: m?.kod ?? m?.ad ?? null, birim: m?.birim ?? null };

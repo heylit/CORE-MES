@@ -43,6 +43,13 @@ export function onSecimi(metin: string): Map<string, number> | null {
   return m.size === satirlar.length ? m : null;
 }
 
+// "adet[:konum]"; boş metin seçim yapılmadı demektir.
+export function bitmisSecimi(metin: string): { adet: number; konumId: number | null } | null {
+  if (metin === '') return null;
+  const [adet, konum] = metin.split(':').map(Number);
+  return { adet: adet!, konumId: konum ?? null };
+}
+
 // Yetmeyen satırın iletisi: ne kadar eksik olduğu yazılmadan reddedilmez.
 export const yetmeyenIletisi = (g: { opNo: number; ad: string; eksik: string; birim: string | null }): string =>
   `OP ${String(g.opNo)} · ${g.ad}: CORE stoğunda ${g.eksik.replace('.', ',')}${g.birim === null ? '' : ` ${g.birim}`} eksik. Hiçbir şey yazılmadı.`;

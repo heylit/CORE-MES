@@ -710,8 +710,10 @@ export {
 export type { SmartesTabani } from './smartes-tabani-kurallar.ts';
 // 4760: SmartES'te ilerlemiş emrin devreye alınması; stok hesabı çözücüsünü ve yazıcısını stok bağlar.
 export {
-  devreyeEmirleri, devreyeEmriKilitle, devreyeFarkYaz, devreyeStogu, devreyeStoguYaz, devreyeStokCozucusuKaydet as devreyeStokCozucusu, devreyeStokYazicisiKaydet as devreyeStokYazicisi,
-  type DevreyeEmriKaydi, type DevreyeSatirSecimi, type DevreyeStokYazimi, type DevreyeStokHesabi, type DevreyeStokIstegi,
+  devreyeEmirleri, devreyeEmriKilitle, devreyeFarkGeriAl, devreyeFarkGeriAlmaHesabi, devreyeFarkYaz, devreyeStogu, devreyeStogunuGeriAl, devreyeStoguYaz, devreyeStokGeriAlmaHesabi,
+  devreyeStokCozucusuKaydet as devreyeStokCozucusu, devreyeStokYazicisiKaydet as devreyeStokYazicisi, devreyeStokGeriAlicisiKaydet as devreyeStokGeriAlicisi, devreyeStokKilidiKaydet as devreyeStokKilidi,
+  devreyeStokGeriAlmaCozucusuKaydet as devreyeStokGeriAlmaCozucusu,
+  type DevreyeEmriKaydi, type DevreyeSatirSecimi, type DevreyeStokGeriAlicisi, type DevreyeStokGeriAlmaCozucusu, type DevreyeStokGeriAlmaHesabi, type DevreyeStokYazimi, type DevreyeStokHesabi, type DevreyeStokIstegi,
 } from './devreye-alma.ts';
 // 4695 D5: öncülsüz adıma giren hammaddeyi stok bilir.
 export const ilkGirenCozucusu = (c: isEmri.IlkGirenCozucusu | null): void => { isEmri.ilkGirenCozucusuKaydet(c); };

@@ -35,3 +35,24 @@ export function onFarklari<T extends TabanAdimi>(adimlar: readonly T[], gecmis: 
 
 // Parça sırasının son sayılan adımı: çıktısı emrin ürünüdür.
 export const sonSayilanAdim = <T extends TabanAdimi>(adimlar: readonly T[]): T | undefined => adimlar.filter((a) => !kontrolAdimiMi(a)).at(-1);
+export const SON_ADIM_BELIRSIZ = 'Son sayılan adımın ardında adım var; bitmiş parça elle bakılmalı, bu ekrandan girilmez.';
+
+// Sayım farkının geri alınması. saglam: adımın bugünkü net sağlamı; kapanis: bitmiş adımın kapanış adedi; islenen: adımın öncülünden aldığı
+// parça (sayılan ya da fasona giden).
+export interface GeriAlinacakAdim extends TabanAdimi { opNo: number; saglam: number; kapanis: number | null; islenen: number }
+export function farkGeriAlmaDenetimi(adimlar: readonly GeriAlinacakAdim[], farklar: ReadonlyMap<number, number>): { engeller: string[]; uyarilar: string[] } {
+  const op = (a: { opNo: number }): string => `OP ${String(a.opNo)}`;
+  const engeller = adimlar.flatMap((a) => {
+    const fark = farklar.get(a.id) ?? 0;
+    const olan = Math.min(a.saglam, a.kapanis ?? a.saglam);
+    return fark <= olan ? [] : [`${op(a)} adedi ${String(olan)}; devreye almanın eklediği ${String(fark)} geri alınamaz. Adet arada düzeltilmiş.`];
+  });
+  const kalan = (a: GeriAlinacakAdim): number => a.saglam - (farklar.get(a.id) ?? 0);
+  const uyarilar = adimlar.flatMap((a, i) => {
+    const oncul = tabanOnculu(adimlar, i);
+    if (oncul === undefined || !farklar.has(oncul.id) || kontrolAdimiMi(a)) return [];
+    const islenen = a.islenen - (farklar.get(a.id) ?? 0);
+    return islenen <= kalan(oncul) ? [] : [`${op(oncul)} adedi ${String(kalan(oncul))} olur; ${op(a)} ise ${String(islenen)} parça almış görünür.`];
+  });
+  return { engeller, uyarilar };
+}

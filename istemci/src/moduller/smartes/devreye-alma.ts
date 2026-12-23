@@ -1,6 +1,7 @@
 import type {
-  DevreyeAraParca, DevreyeGirdisi, DevreyeHammadde, DevreyeKaydi, DevreyeKaynagi, DevreyeOnizlemesi, DevreyeSayimCevabi, DevreyeYazGovdesi,
+  DevreyeAraParca, DevreyeBitmisKarari, DevreyeBitmisParca, DevreyeGirdisi, DevreyeHammadde, DevreyeKaydi, DevreyeKaynagi, DevreyeOnizlemesi, DevreyeSayimCevabi, DevreyeYazGovdesi,
 } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
+import type { KonumTuru } from '#paylasilan/sozlesme/stok.ts';
 import { zamanMetni } from './gosterim.ts';
 
 // 4760: devreye almanın seçimi, istek metni ve ekran cümleleri (saf).
@@ -8,8 +9,13 @@ import { zamanMetni } from './gosterim.ts';
 // Kişinin sayım farkı seçimi: adım -> hesaba katılacak adet. null: seçim yapılmadı, sunucu yazılabilir farkların tamamını katar.
 export type FarkSecimi = ReadonlyMap<number, number> | null;
 // Önerisi değiştirilen stok satırları. yer: "konum:lot", null ise öneri sırası.
-export interface DevreyeSecimi { farklar: FarkSecimi; girdiler: ReadonlyMap<string, { adet: number; yer: string | null }>; onler: ReadonlyMap<string, number> }
-export const BOS_SECIM: DevreyeSecimi = { farklar: null, girdiler: new Map(), onler: new Map() };
+export interface DevreyeSecimi { farklar: FarkSecimi; girdiler: ReadonlyMap<string, { adet: number; yer: string | null }>; onler: ReadonlyMap<string, number>; bitmis: BitmisSecimi | null }
+// konum null: son adımın istasyonu.
+export interface BitmisSecimi { adet: number; konum: { id: number; etiket: string } | null }
+export const BOS_SECIM: DevreyeSecimi = { farklar: null, girdiler: new Map(), onler: new Map(), bitmis: null };
+// Yazmadan önce cevaplanan iki soru; null: cevaplanmadı.
+export interface DevreyeCevaplari { hammadde: DevreyeHammadde | null; bitmis: DevreyeBitmisKarari | null }
+export const CEVAPSIZ: DevreyeCevaplari = { hammadde: null, bitmis: null };
 
 export const girdiAnahtari = (g: { isEmriId: number; malzemeId: number }): string => `${String(g.isEmriId)}:${String(g.malzemeId)}`;
 export const onAnahtari = (a: { isEmriId: number; oncekiOpNo: number }): string => `${String(a.isEmriId)}:${String(a.oncekiOpNo)}`;
@@ -17,17 +23,19 @@ export const onAnahtari = (a: { isEmriId: number; oncekiOpNo: number }): string 
 const farkMetni = (s: ReadonlyMap<number, number>): string => [...s].filter(([, adet]) => adet > 0).map(([id, adet]) => `${String(id)}:${String(adet)}`).join(',');
 const girdiMetni = (s: DevreyeSecimi): string => [...s.girdiler].map(([a, x]) => `${a}:${String(x.adet)}${x.yer === null ? '' : `:${x.yer}`}`).join(',');
 const onMetni = (s: DevreyeSecimi): string => [...s.onler].map(([a, adet]) => `${a}:${String(adet)}`).join(',');
+const bitmisMetni = ({ bitmis }: DevreyeSecimi): string => (bitmis === null ? '' : `${String(bitmis.adet)}${bitmis.konum === null ? '' : `:${String(bitmis.konum.id)}`}`);
 
 export function secimSorgusu(s: DevreyeSecimi): string {
   const parcalar = [
     ...(s.farklar === null ? [] : [`farklar=${farkMetni(s.farklar)}`]), ...(s.girdiler.size === 0 ? [] : [`girdiler=${girdiMetni(s)}`]), ...(s.onler.size === 0 ? [] : [`onler=${onMetni(s)}`]),
+    ...(s.bitmis === null ? [] : [`bitmis=${bitmisMetni(s)}`]),
   ];
   return parcalar.length === 0 ? '' : `?${parcalar.join('&')}`;
 }
 // Yazma isteği ekranda görünen seçimi açıkça taşır; özet, sunucunun aynı şeyi yazdığını denetler.
-export const yazGovdesi = (d: DevreyeOnizlemesi, s: DevreyeSecimi, hammadde: DevreyeHammadde | null, gerekce: string): DevreyeYazGovdesi => ({
-  farklar: farkMetni(new Map(d.adimlar.map((a) => [a.isEmriId, a.secilen]))), girdiler: girdiMetni(s), onler: onMetni(s), ozet: d.ozet,
-  hammadde: yazilacakGirdiler(d).length === 0 ? null : hammadde, gerekce,
+export const yazGovdesi = (d: DevreyeOnizlemesi, s: DevreyeSecimi, cevap: DevreyeCevaplari, gerekce: string): DevreyeYazGovdesi => ({
+  farklar: farkMetni(new Map(d.adimlar.map((a) => [a.isEmriId, a.secilen]))), girdiler: girdiMetni(s), onler: onMetni(s), bitmis: bitmisMetni(s), ozet: d.ozet,
+  hammadde: yazilacakGirdiler(d).length === 0 ? null : cevap.hammadde, bitmisKarari: yazilacakBitmis(d) === null ? null : cevap.bitmis, gerekce,
 });
 
 export const secilebilir = (a: DevreyeOnizlemesi['adimlar'][number]): boolean => a.engel === null && a.fark !== null && a.fark > 0;
@@ -77,16 +85,28 @@ export const onNotlari = (a: DevreyeAraParca): string[] => [
   ...(a.yetmeyen === null ? [] : [`${birimli(a.yetmeyen, a.birim)} CORE stoğunda bulunamadı.`]), ...a.uyarilar,
 ];
 
+// Sunucunun bitmiş parçada reddettiği konum türleri seçicide çıkmaz; seçili yer aramada bulunmasa da listede kalır.
+const BITMIS_KONUMU_OLMAYAN: readonly KonumTuru[] = ['karantina', 'hurda', 'yolda', 'fason', 'kabul', 'kisi'];
+export function bitmisYerleri(satirlar: readonly { id: number; kod: string; ad: string | null; tur: KonumTuru }[], secili: BitmisSecimi['konum']): { deger: string; baslik: string }[] {
+  const l = satirlar.filter((k) => !BITMIS_KONUMU_OLMAYAN.includes(k.tur)).map((k) => ({ deger: String(k.id), baslik: k.ad === null ? k.kod : `${k.kod} · ${k.ad}` }));
+  return secili === null || l.some((x) => x.deger === String(secili.id)) ? l : [{ deger: String(secili.id), baslik: secili.etiket }, ...l];
+}
+export const bitmisNotlari = (b: DevreyeBitmisParca): string[] => [
+  ...(b.engel === null ? [] : [b.engel]), ...(b.girilmis === 0 ? [] : [`${sayi(b.girilmis)} parça depoya zaten girmiş, düşüldü.`]),
+];
+
 // ---- Yazma -------------------------------------------------------------------------------------------------------------------------
 export const yazilacakGirdiler = (d: DevreyeOnizlemesi): DevreyeGirdisi[] => d.girdiler.filter((g) => g.engel === null && g.adet > 0);
 const yazilacakOnler = (d: DevreyeOnizlemesi): (DevreyeAraParca & { adet: number })[] => d.araParcalar.flatMap((a) => (a.engel === null && a.adet !== null && a.adet > 0 ? [{ ...a, adet: a.adet }] : []));
+export const yazilacakBitmis = (d: DevreyeOnizlemesi): DevreyeBitmisParca | null => (d.bitmis !== null && d.bitmis.engel === null && d.bitmis.adet > 0 ? d.bitmis : null);
 
 // Yazmayı durduran ilk neden; yoksa null.
-export function yazmaEngeli(d: DevreyeOnizlemesi, hammadde: DevreyeHammadde | null): string | null {
+export function yazmaEngeli(d: DevreyeOnizlemesi, { hammadde, bitmis }: DevreyeCevaplari): string | null {
   const girdiler = yazilacakGirdiler(d);
   const onler = yazilacakOnler(d);
-  if (girdiler.length + onler.length === 0 && d.adimlar.every((a) => a.secilen === 0)) return 'Yazılacak satır yok.';
+  if (girdiler.length + onler.length === 0 && yazilacakBitmis(d) === null && d.adimlar.every((a) => a.secilen === 0)) return 'Yazılacak satır yok.';
   if (girdiler.length > 0 && hammadde === null) return 'Hammadde sorusunu cevaplayın.';
+  if (yazilacakBitmis(d) !== null && bitmis === null) return 'Bitmiş parça sorusunu cevaplayın.';
   const g = hammadde === 'dus' ? girdiler.find((x) => x.eksik !== null) : undefined;
   if (g !== undefined) return `OP ${String(g.opNo)} hammaddesi yetmiyor: ${birimli(g.eksik ?? '', g.birim)} eksik. Adedi azaltın ya da satırı çıkarın.`;
   const a = onler.find((x) => x.yetmeyen !== null);
@@ -94,7 +114,8 @@ export function yazmaEngeli(d: DevreyeOnizlemesi, hammadde: DevreyeHammadde | nu
 }
 
 // Onay penceresinin düz cümleleri: basınca tam olarak ne yazılacağı.
-export function yazmaOzeti(d: DevreyeOnizlemesi, hammadde: DevreyeHammadde | null): string[] {
+export function yazmaOzeti(d: DevreyeOnizlemesi, { hammadde, bitmis }: DevreyeCevaplari): string[] {
+  const b = yazilacakBitmis(d);
   return [
     ...d.adimlar.filter((a) => a.secilen > 0).map((a) => `OP ${String(a.opNo)} adedine ${sayi(a.secilen)} eklenecek.`),
     ...yazilacakGirdiler(d).map((g) => (hammadde === 'dus'
@@ -102,6 +123,8 @@ export function yazmaOzeti(d: DevreyeOnizlemesi, hammadde: DevreyeHammadde | nul
       : `${malzemeMetni(g)} düşülmeyecek; OP ${String(g.opNo)} için ${sayi(g.adet)} adet bir daha önerilmeyecek.`)),
     ...yazilacakOnler(d).map((a) => (a.yon === 'eksik'
       ? `${a.konum ?? ''} istasyonuna ${sayi(a.adet)} ara parça girecek (OP ${String(a.opNo)} önü).` : `OP ${String(a.opNo)} önünden ${sayi(a.adet)} fazla ara parça düşülecek.`)),
+    ...(b === null ? [] : [bitmis === 'gir' ? `${sayi(b.adet)} bitmiş parça ${malzemeMetni(b)} depoya girecek: ${b.konum ?? ''}.`
+      : `${sayi(b.adet)} bitmiş parça ${malzemeMetni(b)} depoya girmeyecek ve bir daha önerilmeyecek.`]),
   ];
 }
 
@@ -113,8 +136,10 @@ export function kayitSatirlari(k: DevreyeKaydi): string[] {
   return k.satirlar.map((x) => {
     const op = `OP ${String(x.opNo)}`;
     if (x.tur === 'fark') return `${op} adedine ${sayi(x.adet)} eklendi.`;
+    if (x.tur === 'bitmis') return `${op}: ${sayi(x.adet)} bitmiş parça ${k.bitmisKarari === 'gir' ? 'depoya girdi' : 'depoya girilmedi (zaten kayıtlı ya da sevk edilmiş)'}.`;
     const malzeme = `${x.miktar === null ? '' : `${birimli(x.miktar, x.birim)} `}${x.malzeme ?? ''}`.trim();
     if (x.tur === 'girdi') return k.hammadde === 'dus' ? `${op}: ${sayi(x.adet)} adet için ${malzeme} düşüldü.` : `${op}: ${sayi(x.adet)} adetlik hammadde düşülmedi (depo sayılmış).`;
     return `${op} önü${x.tur === 'eksik' ? 'ne' : 'nden'} ${sayi(x.adet)} ara parça ${x.tur === 'eksik' ? 'girdi' : 'düşüldü'}.`;
   });
 }
+export const geriAlmaMetni = (g: NonNullable<DevreyeKaydi['geriAlma']>): string => `Geri alındı: ${zamanMetni(g.zaman)} · ${g.kisiAd ?? 'kişi okunamadı'} · ${g.gerekce}`;
