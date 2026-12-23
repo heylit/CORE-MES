@@ -257,10 +257,11 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     SRV.silinir = useMem ? silinecekler(bekleyen.map(([k, oge]) => ({ oge, diskte: kuyrukDiskte && typeof k === 'number' }))) : 'yok';
     return bekleyen.length;
   };
-  // Reddedilen belge yazımı sessiz kalmaz: kayıt düşer, ekranlar KAYIT_REDDI_OLAYI ile iletiyi gösterir.
-  function belgeRedBildir(store: string, id: string, e: any): void {
+  // Reddedilen belge yazımı sessiz kalmaz: kayıt düşer, ekranlar KAYIT_REDDI_OLAYI ile iletiyi gösterir. `kararAt`: düşen yazım lot kararını
+  // taşıyordu; aynı belgenin ilerleme yazımının reddi kararın reddi değildir (4907).
+  function belgeRedBildir(store: string, id: string, e: any, karar?: unknown): void {
     console.warn('sunucu belge yazımını reddetti', store, id, e && e.message);
-    try { window.dispatchEvent(new CustomEvent(KAYIT_REDDI_OLAYI, { detail: { store, id, msg: (e && e.message) || '' } })); } catch (x) {}
+    try { window.dispatchEvent(new CustomEvent(KAYIT_REDDI_OLAYI, { detail: { store, id, msg: (e && e.message) || '', ...(karar === undefined ? {} : { kararAt: (karar as { at?: unknown }).at }) } })); } catch (x) {}
   }
   async function gonder(item: OutboxItem, uid: string | undefined, is: () => Promise<unknown>): Promise<void> {
     const k = await L.add('outbox', Object.assign({ at: Date.now(), uid }, item)).catch(() => null) as Key | null;
@@ -271,7 +272,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     catch (e: any) {
       if (gonderimSonucu(e) === 'kuyruk') return;
       await L.del('outbox', k).catch(() => {});
-      if (item.op === 'put') belgeRedBildir(item.store, item.id, e);
+      if (item.op === 'put') belgeRedBildir(item.store, item.id, e, item.karar);
       throw e;
     } finally { yolda.delete(k); const once = SRV.silinir, n = await bekleyenSay(); if (n !== SRV.pending || once !== SRV.silinir) { SRV.pending = n; emit(); } }
   }
@@ -353,7 +354,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
           if (gonderimSonucu(e) === 'kuyruk') throw e;
           console.warn('sunucu kaydı reddetti', it, e.message);
           if (!(it.op === 'log' && it.yeniden)) { try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: { store: it.store, id: it.id, kind: it.kind, row: it.row, msg: e.message, ...(it.op === 'log' ? { cid: it.row.cid, bekledi: true } : {}) } })); } catch (x) {} }
-          if (it.op === 'put') belgeRedBildir(it.store, it.id, e);
+          if (it.op === 'put') belgeRedBildir(it.store, it.id, e, it.karar);
           // Bekleyen üretim kaydının reddi düşmez: kişi yeniden deneyene ya da vazgeçene kadar kuyrukta kalır (kayıt sunucuda yazılmadı).
           if (it.op === 'log') { await L.put('outbox', Object.assign({}, it, { red: { ileti: String(e.message || ''), at: Date.now(), yazildi: false, yenidenDenendi: !!it.yeniden } }), k); karar++; continue; }
         }

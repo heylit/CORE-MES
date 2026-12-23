@@ -136,7 +136,7 @@ describe('4718 lot Kabul\'ü adıma sağlam yazar', () => {
     cleanup();
     const e = kur();
     await kabul(e);
-    act(() => { window.dispatchEvent(new CustomEvent(KAYIT_REDDI_OLAYI, { detail: { store: 'results', msg: 'x' } })); });
+    act(() => { window.dispatchEvent(new CustomEvent(KAYIT_REDDI_OLAYI, { detail: { store: 'results', msg: 'x', kararAt: e.sonuc().lotKarari?.['at'] } })); });
     await e.kaydet('Kabul');
     expect(e.yaz).not.toHaveBeenCalled();
   });
