@@ -28,7 +28,9 @@ export interface TasimaGirdisi {
 export interface TasimaSatiri { isId: string; tezgah: string; S: number; C: number; eskiTezgah: string; eskiS: number; tur: 'tasinan' | 'itilen' | 'cekilen' }
 // bolme: payın taşınması adımın elle bölme kaydını da yazar (3791): kayıt payların adedi ve tezgâhıdır, taşınan payın tezgâhı yenidir.
 export interface PayBolmesi { adim: string; kayit: { adet: number; m: string }[] }
-export type TasimaSonucu = { gecerli: true; ileti: string | null; isler: TasimaSatiri[]; bolme?: PayBolmesi } | { gecerli: false; ileti: string; isler: [] };
+// yerler: yeri değişen her iş, kilitlenmeyen fason adım da içinde; aynı komutta ardından gelen taşımanın hesabı buradan sürer (4836).
+export type YeniYer = TasimaYeri & { isId: string; tezgah: string };
+export type TasimaSonucu = { gecerli: true; ileti: string | null; isler: TasimaSatiri[]; yerler?: YeniYer[]; bolme?: PayBolmesi } | { gecerli: false; ileti: string; isler: [] };
 
 const E = 1e-6;
 const ADIM = 0.25;
@@ -197,5 +199,6 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
     const i = g.isler.get(id)!;
     return { isId: id, tezgah: y.m, S: y.S, C: y.C, eskiTezgah: i.m, eskiS: i.S, tur: y.tur };
   }).filter((r) => !g.isler.get(r.isId)!.fas && (r.tur === 'tasinan' || Math.abs(r.S - r.eskiS) > E || r.tezgah !== r.eskiTezgah));
-  return { gecerli: true, ileti: notlar.length > 0 ? `${notlar.join('; ')}.` : null, isler };
+  const yerler = [...yeni].map(([id, y]) => ({ isId: id, tezgah: y.m, S: y.S, C: y.C, lot1: y.lot1 }));
+  return { gecerli: true, ileti: notlar.length > 0 ? `${notlar.join('; ')}.` : null, isler, yerler };
 }

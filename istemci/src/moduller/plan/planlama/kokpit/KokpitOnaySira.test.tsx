@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { CanliyaAlOnizlemesiCevabi } from '#paylasilan/sozlesme/plan.ts';
+import { ISLERI_KAYDIR_EN_COK } from '#paylasilan/sozlesme/planlama-atolye-sabitleri.ts';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import { api, ApiHatasi } from '../../../../ortak/veri/api.ts';
 import { PLANLAMA_ISLEMI } from '../../planlama-menusu.ts';
@@ -23,7 +24,7 @@ saatiSabitle(ornekCalisma);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); otomatikUygulaSifirla(); planKurSifirla(); });
 
 const ONIZLEME = '/plan/planlama-calismasi/gonderme-onizlemesi';
-const IS_TASI = '/plan/planlama-calismasi/is-tasi';
+const ISLERI_KAYDIR = '/plan/planlama-calismasi/isleri-kaydir';
 const guncelCalisma = (kapali: string[] = []) => { const c = ornekCalisma(); return c.plan ? { ...c, kapali, plan: { ...c.plan, dataVer: c.dataVer } } : c; };
 const [K1, K2] = Object.keys(guncelCalisma().plan?.ops ?? {}) as [string, string];
 
@@ -46,14 +47,14 @@ function sunucu(onizleme: CanliyaAlOnizlemesiCevabi | ApiHatasi, tasiSonuclari: 
   vi.spyOn(api, 'get').mockImplementation(((yol: string) => (yol === '/plan/surum' ? Promise.resolve({ planSurumu: 4, sonCanliyaAlma: null }) : Promise.reject(new Error('yok')))) as never);
   return vi.spyOn(api, 'post').mockImplementation(((yol: string) => {
     if (yol === ONIZLEME) return onizleme instanceof ApiHatasi ? Promise.reject(onizleme) : Promise.resolve(onizleme);
-    if (yol === IS_TASI) { const r = kalan.shift() ?? null; return r ? Promise.reject(r) : Promise.resolve({ calismaSurumu: 5 + (tasiSonuclari.length - kalan.length), oncekiSurum: 4, ileti: null }); }
+    if (yol === ISLERI_KAYDIR) { const r = kalan.shift() ?? null; return r ? Promise.reject(r) : Promise.resolve({ calismaSurumu: 5 + (tasiSonuclari.length - kalan.length), oncekiSurum: 4, ileti: null }); }
     if (yol === GERI_AL) return Promise.resolve({ calismaSurumu: 9, donulenSurum: 4 });
     return Promise.reject(new Error(`beklenmeyen istek ${yol}`));
   }) as never);
 }
-function sayfayiAc(kapali: string[] = [], islemler: string[] = ['plan.kilitle'], guncel = true, ek: { locks?: Record<string, unknown>; kayit?: unknown; degistir?: CalismaKomutu['degistir'] } = {}) {
+function sayfayiAc(kapali: string[] = [], islemler: string[] = ['plan.kilitle'], guncel = true, ek: { locks?: Record<string, unknown>; kayit?: unknown; degistir?: CalismaKomutu['degistir']; kaydet?: () => Promise<number | null> } = {}) {
   const geriAl = vi.fn(() => true);
-  const komut = { degistir: ek.degistir ?? (() => false), geriAl, geriAlinabilir: () => true, geriAdimlari: () => [], geriDon: () => true, kaydet: () => Promise.resolve(4), komutBasladi: vi.fn(), komutDustu: vi.fn() } as unknown as CalismaKomutu;
+  const komut = { degistir: ek.degistir ?? (() => false), geriAl, geriAlinabilir: () => true, geriAdimlari: () => [], geriDon: () => true, kaydet: ek.kaydet ?? (() => Promise.resolve(4)), komutBasladi: vi.fn(), komutDustu: vi.fn() } as unknown as CalismaKomutu;
   const yenile = vi.fn();
   const depo = { ben: { kisi: { ad: 'ORN-Planlamaci' } }, durum: null, planSurumu: { planSurumu: 3, sonCanliyaAlma: null, bayat: null }, senaryolar: { canli: null, canliSurum: 3, senaryolar: [] }, calismaSurumu: 4, receteRotaKaydi: ek.kayit ?? null } as unknown as PlanlamaDeposu;
   render(
@@ -92,9 +93,9 @@ describe('onay sayfası: gönderme öncesi sıra denetimi (3669)', () => {
     const { geriAl, yenile, komut } = sayfayiAc();
     fireEvent.click(await screen.findByRole('button', { name: "OP 70'i kaydır" }, { timeout: 5000 }));
     await waitFor(() => expect(yenile).toHaveBeenCalled());
-    const tasi = post.mock.calls.filter((x) => x[0] === IS_TASI);
+    const tasi = post.mock.calls.filter((x) => x[0] === ISLERI_KAYDIR);
     expect(tasi).toHaveLength(1);
-    expect(tasi[0]![1]).toMatchObject({ isId: K2, calismaSurumu: 4 });
+    expect(tasi[0]![1]).toMatchObject({ calismaSurumu: 4, adimlar: [{ isId: K2 }] });
     expect(komut.komutBasladi).toHaveBeenCalledOnce();
     fireEvent.click(await screen.findByRole('button', { name: 'Geri al' }));
     expect(geriAl).toHaveBeenCalledOnce();
@@ -183,18 +184,91 @@ describe('onay sayfası: gönderme öncesi sıra denetimi (3669)', () => {
     expect(uyari.textContent).toContain('Kilitli adımı kaydırmak plan kilitleme yetkisi ister.');
   });
 
-  it('iki adımlı kaydırmada ikincisi reddedilirse birincisi geri alınır; Geri al ve özet görünmez', async () => {
+  // 4836: sunucunun sürüm denetimi taklit edilir (atolye-komutlari.ts uygula): eski sürümle gelen yazma 409 alır, her yazma sürümü artırır.
+  it.each([2, 3])('%i kilitli adım tek düğmeyle kayar; sunucu sürümü her yazmada artırsa da reddedilmez', async (n) => {
+    const kler = Object.keys(guncelCalisma().plan?.ops ?? {}).slice(0, n);
+    const adimlar = kler.map((k, i) => ({ ...ONERI.adimlar[0]!, isEmriId: 20 + i, opNo: 70 + i * 10, k }));
+    const post = sunucu(veri({ ihlaller: adimlar.map((a) => ({ ...IHLAL, isEmriId: a.isEmriId, opNo: a.opNo, k: a.k })), oneri: { ...ONERI, adimlar } }));
+    const cevap = post.getMockImplementation()!;
+    let surum = 4;
+    post.mockImplementation(((yol: string, govde: { calismaSurumu: number }) => {
+      if (yol !== ISLERI_KAYDIR) return cevap(yol);
+      if (govde.calismaSurumu !== surum) return Promise.reject(new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Kayıt bu arada değişti.' }));
+      surum += 1;
+      return Promise.resolve({ calismaSurumu: surum, oncekiSurum: surum - 1, ileti: 'OP 90 ileri itildi.' });
+    }) as never);
+    const { yenile, komut } = sayfayiAc();
+    fireEvent.click(await screen.findByRole('button', { name: kaydirmaDugmesi(adimlar) }, { timeout: 5000 }));
+    await waitFor(() => expect(yenile).toHaveBeenCalledOnce());
+    expect(komut.komutDustu).not.toHaveBeenCalled();
+    expect(await screen.findByText('Kilitli adımlar kaydırıldı; plan yeniden diziliyor. OP 90 ileri itildi.')).toBeTruthy();
+    expect(post.mock.calls.some((x) => x[0] === GERI_AL)).toBe(false);
+  });
+
+  it('iki adımlı kaydırma reddedilirse tek istek gider, geri alma istenmez; iletide sunucunun nedeni okunur, Geri al ve özet görünmez', async () => {
     const iki = { ...ONERI, adimlar: [ONERI.adimlar[0]!, { ...ONERI.adimlar[0]!, isEmriId: 10, opNo: 80, k: K1 }] };
     const ihlal2 = { ...IHLAL, isEmriId: 10, opNo: 80, k: K1 };
-    const post = sunucu(veri({ ihlaller: [IHLAL, ihlal2], oneri: iki }), [null, new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Sunucu reddetti.' })]);
-    const { komut } = sayfayiAc();
+    const post = sunucu(veri({ ihlaller: [IHLAL, ihlal2], oneri: iki }), [new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Biten iş taşınamaz.' })]);
+    const { komut, yenile } = sayfayiAc();
     fireEvent.click(await screen.findByRole('button', { name: "OP 70 ve OP 80'i kaydır" }, { timeout: 5000 }));
-    await waitFor(() => expect(post.mock.calls.filter((x) => x[0] === GERI_AL).length).toBe(1));
-    expect(post.mock.calls.filter((x) => x[0] === IS_TASI)).toHaveLength(2);
-    expect(post.mock.calls.find((x) => x[0] === GERI_AL)![1]).toEqual({ calismaSurumu: 6 });
+    expect(await screen.findByText('Kaydırma yapılmadı, plan değişmedi: Biten iş taşınamaz.')).toBeTruthy();
+    const giden = post.mock.calls.filter((x) => x[0] === ISLERI_KAYDIR);
+    expect(giden).toHaveLength(1);
+    expect(giden[0]![1]).toMatchObject({ calismaSurumu: 4, adimlar: [{ isId: K2 }, { isId: K1 }] });
+    expect(post.mock.calls.some((x) => x[0] === GERI_AL)).toBe(false);
     expect(komut.komutDustu).toHaveBeenCalledOnce();
-    expect(await screen.findByText(/yazılan 1 adım geri alındı/)).toBeTruthy();
+    expect(yenile).not.toHaveBeenCalled();
     expect(document.querySelector('.tc-pym-pa-kaydirildi')).toBeNull();
+  });
+
+  const kaydirDugmesi = () => screen.findByRole('button', { name: "OP 70'i kaydır" }, { timeout: 5000 });
+  const kaydirmalar = (post: ReturnType<typeof sunucu>) => post.mock.calls.filter((x) => x[0] === ISLERI_KAYDIR);
+
+  it('kaydırma önce bir kez kaydeder, isteği kaydetmenin döndürdüğü sürümle atar; art arda tıklama ikinci istek atmaz', async () => {
+    const post = sunucu(veri({ ihlaller: [IHLAL], oneri: ONERI }));
+    const kaydet = vi.fn(() => Promise.resolve(17));
+    const { yenile } = sayfayiAc([], ['plan.kilitle'], true, { kaydet });
+    const d = await kaydirDugmesi();
+    // Sıra denetimi de önce kaydeder; yalnız kaydırmanın kaydetmesi sayılır.
+    kaydet.mockClear();
+    fireEvent.click(d); fireEvent.click(d);
+    await waitFor(() => expect(yenile).toHaveBeenCalledOnce());
+    expect(kaydet).toHaveBeenCalledOnce();
+    expect(kaydirmalar(post).map((x) => (x[1] as { calismaSurumu: number }).calismaSurumu)).toEqual([17]);
+  });
+
+  it('çalışma kaydedilemezse kaydırma isteği gitmez, neden yazılır ve düğme yeniden açılır', async () => {
+    const post = sunucu(veri({ ihlaller: [IHLAL], oneri: ONERI }));
+    const kaydet = vi.fn<() => Promise<number | null>>(() => Promise.resolve(4));
+    const { komut } = sayfayiAc([], ['plan.kilitle'], true, { kaydet });
+    const d = await kaydirDugmesi();
+    kaydet.mockResolvedValue(null);
+    fireEvent.click(d);
+    expect(await screen.findByText('Kaydırılamadı: çalışma kaydedilemedi; sayfayı yenileyip yeniden deneyin.')).toBeTruthy();
+    expect(kaydirmalar(post)).toHaveLength(0);
+    expect(komut.komutDustu).toHaveBeenCalledOnce();
+    await waitFor(async () => expect((await kaydirDugmesi()).hasAttribute('disabled')).toBe(false));
+  });
+
+  it('hiçbir adımın yeri değişmediyse "kaydırıldı" denmez, Geri al ve özet çizilmez', async () => {
+    const post = sunucu(veri({ ihlaller: [IHLAL], oneri: ONERI }));
+    const cevap = post.getMockImplementation()!;
+    post.mockImplementation(((yol: string) => (yol === ISLERI_KAYDIR ? Promise.resolve({ calismaSurumu: 4, oncekiSurum: 4, ileti: null }) : cevap(yol))) as never);
+    const { komut } = sayfayiAc();
+    fireEvent.click(await kaydirDugmesi());
+    expect(await screen.findByText("Hiçbir adımın yeri değişmedi, plan aynı; Kokpit'te elle taşıyın.")).toBeTruthy();
+    expect(screen.queryByText(/Kilitli adımlar kaydırıldı/)).toBeNull();
+    expect(document.querySelector('.tc-pym-pa-kaydirildi')).toBeNull();
+    expect(komut.komutDustu).toHaveBeenCalledOnce();
+  });
+
+  it('öneri bir komutun sınırını aşarsa istek atılmaz; elle taşınacağı yazılır', async () => {
+    const adimlar = Array.from({ length: ISLERI_KAYDIR_EN_COK + 1 }, () => ONERI.adimlar[0]!);
+    const post = sunucu(veri({ ihlaller: [IHLAL], oneri: { ...ONERI, adimlar } }));
+    sayfayiAc();
+    fireEvent.click(await screen.findByRole('button', { name: kaydirmaDugmesi(adimlar) }, { timeout: 5000 }));
+    expect(await screen.findByText("Tek seferde en çok 20 adım kaydırılır, öneride 21 adım var; Kokpit'te elle taşıyın.")).toBeTruthy();
+    expect(kaydirmalar(post)).toHaveLength(0);
   });
 
   it('kapalı kısıt varken kalıcı satır adlarını yazar, fazlası +N ile açılır; kayıtlı listeden farklıysa uyarır', async () => {
@@ -481,19 +555,40 @@ describe('canlıya al: kilit yerinde kalan işle çakışınca iki çare (3793-2
     expect(screen.queryByText(/Sıra denetimi alınamadı/)).toBeNull();
     expect(screen.getByText('Kilitli adım yerinde kalan işle üst üste; önce kilidi arkasına alın ya da kaldırın.')).toBeTruthy();
     expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(true);
-    expect(post.mock.calls.filter((x) => x[0] === IS_TASI)).toHaveLength(0);
+    expect(post.mock.calls.filter((x) => x[0] === ISLERI_KAYDIR)).toHaveLength(0);
     fireEvent.click(within(kart).getByRole('button', { name: /^Arkasına al \(/ }));
-    expect(post.mock.calls.filter((x) => x[0] === IS_TASI)).toHaveLength(0);
+    expect(post.mock.calls.filter((x) => x[0] === ISLERI_KAYDIR)).toHaveLength(0);
     const pencere = await screen.findByRole('dialog');
     expect(pencere.textContent).toContain('Geri al ile döner');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Taşı' }));
     await waitFor(() => expect(yenile).toHaveBeenCalled());
-    const tasi = post.mock.calls.filter((x) => x[0] === IS_TASI);
+    const tasi = post.mock.calls.filter((x) => x[0] === ISLERI_KAYDIR);
     expect(tasi).toHaveLength(1);
     const c = guncelCalisma();
-    expect(tasi[0]![1]).toMatchObject({ isId: K2, tezgah: tezgahi(), baslangic: saatOku(c.D, '2026-10-21 08:30')! + 0.25 });
+    expect(tasi[0]![1]).toMatchObject({ calismaSurumu: 4, adimlar: [{ isId: K2, tezgah: tezgahi(), baslangic: saatOku(c.D, '2026-10-21 08:30')! + 0.25 }] });
     fireEvent.click(await screen.findByRole('button', { name: 'Geri al' }));
     expect(geriAl).toHaveBeenCalledOnce();
+  });
+
+  // 4836: iki hata yeri (kaydır, arkasına al) aynı iletiyi okur; neden sunucudan gelir, cevap gelmediyse "plan değişmedi" denmez.
+  it.each([
+    [new ApiHatasi(400, { kod: 'DOGRULAMA', mesaj: 'İş geçmiş bir saate taşınamaz.' }), /^Kaydırma yapılmadı, plan değişmedi: İş geçmiş bir saate taşınamaz\.$/],
+    [new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Kayıt bu arada değişti.' }), /^Kaydırma yapılmadı, plan değişmedi: Kayıt bu arada değişti\.$/],
+    [new TypeError('Failed to fetch'), /^Kaydırılamadı: /],
+  ])('kaydır ve arkasına al ret nedenini yazar: %s', async (hata, ileti) => {
+    for (const yer of ['kaydir', 'arkasina'] as const) {
+      const post = sunucu(yer === 'kaydir' ? veri({ ihlaller: [IHLAL], oneri: ONERI }) : cakisma());
+      const cevap = post.getMockImplementation()!;
+      post.mockImplementation(((yol: string) => (yol === ISLERI_KAYDIR ? Promise.reject(hata) : cevap(yol))) as never);
+      sayfayiAc([], ['plan.kilitle'], true, yer === 'kaydir' ? {} : { locks: kilit(), kayit: KAYIT });
+      if (yer === 'kaydir') fireEvent.click(await screen.findByRole('button', { name: "OP 70'i kaydır" }, { timeout: 5000 }));
+      else {
+        fireEvent.click(within(await screen.findByRole('group', { name: 'Kilit çakışması' }, { timeout: 5000 })).getByRole('button', { name: /^Arkasına al \(/ }));
+        fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Taşı' }));
+      }
+      expect(await screen.findByText(ileti, {}, { timeout: 5000 }), yer).toBeTruthy();
+      cleanup();
+    }
   });
 
   it('"Kilidi kaldır" onaylanınca kilit çalışmadan kalkar; vazgeçilirse hiçbir şey yazılmaz', async () => {

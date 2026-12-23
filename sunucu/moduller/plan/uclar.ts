@@ -21,12 +21,12 @@ import { planAnaliziCevabi } from '#paylasilan/sozlesme/plan-analiz.ts';
 import { dunkuPlanCevabi, dunkuPlanSorgusu } from '#paylasilan/sozlesme/plan-dunle.ts';
 import { emirParametresi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  atolyeKomutuCevabi, ekMesaiEkleGovdesi, isTasiGovdesi, isTasiOnizlemeSorgusu, isTasiOnizlemesiCevabi, olayEkleGovdesi, planaAlGovdesi, planaAlOnizlemeSorgusu,
+  atolyeKomutuCevabi, ekMesaiEkleGovdesi, isleriKaydirGovdesi, isTasiGovdesi, isTasiOnizlemeSorgusu, isTasiOnizlemesiCevabi, olayEkleGovdesi, planaAlGovdesi, planaAlOnizlemeSorgusu,
   planaAlOnizlemesiCevabi,
 } from '#paylasilan/sozlesme/planlama-atolye.ts';
 import { kayitlarCevabi, silCevabi, yazCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { PLAN_OKUMA_ISLEMLERI } from './kurallar.ts';
-import { ekMesaiyiEkle, emriPlanaAl, isiTasi, isTasiOnizlemesi, olayiEkle, planaAlOnizlemesi } from './atolye-komutlari.ts';
+import { ekMesaiyiEkle, emriPlanaAl, isiTasi, isleriKaydir, isTasiOnizlemesi, olayiEkle, planaAlOnizlemesi } from './atolye-komutlari.ts';
 import { calismaGeriAl, calismaOnizlemesi, calismaTaslagi, calismayiCanliyaAl, calismayiOnayaGonder, canliFarki, tabanVeCanli, taslaktanCalismaya } from './calisma-plani.ts';
 import { degerlendirmeBaslat, degerlendirmeDurumu } from './degerlendirme.ts';
 import { dunkuPlan } from './dunle.ts';
@@ -304,6 +304,9 @@ export const uclar = [
   // sürükle-bırak (1981 b) işi kilitler; olay motorun olay listesine girer. Plan bir sonraki uygulamada değişir.
   uc({ yontem: 'POST', yol: '/plan/planlama-calismasi/is-tasi', yetki: 'plan.yaz', tekrarKorumali: true, govde: isTasiGovdesi, cevap: atolyeKomutuCevabi,
     isle: ({ db, kullanici, govde }) => isiTasi(db, kullanici, govde) }),
+  // 4836: birden çok işin taşınması; hepsi ya da hiçbiri. Yetki tek taşımayla aynıdır.
+  uc({ yontem: 'POST', yol: '/plan/planlama-calismasi/isleri-kaydir', yetki: 'plan.yaz', tekrarKorumali: true, govde: isleriKaydirGovdesi, cevap: atolyeKomutuCevabi,
+    isle: ({ db, kullanici, govde }) => isleriKaydir(db, kullanici, govde) }),
   uc({ yontem: 'GET', yol: '/plan/planlama-calismasi/is-tasi-onizlemesi', yetki: 'plan.yaz', sorgu: isTasiOnizlemeSorgusu, cevap: isTasiOnizlemesiCevabi,
     isle: ({ db, kullanici, sorgu }) => isTasiOnizlemesi(db, kullanici, sorgu) }),
   // 3151: planda yeri olmayan emir plana alınır (ilk adım tezgâha ve saate kilitlenir); önizlemesi yazmaz. Yetki taşımayla aynıdır.

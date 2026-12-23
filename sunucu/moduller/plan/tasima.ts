@@ -1,4 +1,4 @@
-import { tasimaTakvimi } from './plan-girdisi.ts';
+import { tasimaTakvimi, type TasimaTakvimi } from './plan-girdisi.ts';
 import { surenIs, surenKalani } from './atolye-komutlari-kurallar.ts';
 import { tasimaItmesi, type BagTuru, type PayBolmesi, type TasimaIsi, type TasimaSonucu } from './tasima-kurallar.ts';
 
@@ -40,14 +40,28 @@ export function payBolmesi(calisma: Nesne, g: { isId: string; tezgah: string }):
   if (String(r.m) !== g.tezgah && nesne(gc) && gc.S != null && gc.C == null && kardesTezgahi) return KARDES_TEZGAHI;
   return ayni ? null : { adim, kayit };
 }
-export function tasimaHesabi(calisma1: Nesne, simdi: number, g: { isId: string; tezgah: string; baslangic: number }): TasimaSonucu {
+type Tasima = { isId: string; tezgah: string; baslangic: number };
+type TakvimAl = (calisma: Nesne, simdi: number) => TasimaTakvimi;
+export const tasimaHesabi = (calisma: Nesne, simdi: number, g: Tasima): TasimaSonucu => hesapla(calisma, simdi, g, tasimaTakvimi);
+// 4836: art arda taşımaların hesabı. Takvimi kurmak pahalıdır (bütün işlerin derlemesi); derleme kilitlerden yalnız hangi adımın kilitli
+// olduğuna, bir de bölme kaydına ve w'ye (durdurulanlar, elle sıralar) bakar. Bunlar değişmedikçe kurulan takvim yeniden kullanılır.
+export function tasimaHesaplayici(kur: TakvimAl = tasimaTakvimi): (calisma: Nesne, simdi: number, g: Tasima) => TasimaSonucu {
+  let son: { anahtar: string; takvim: TasimaTakvimi } | null = null;
+  const al: TakvimAl = (c, simdi) => {
+    const anahtar = JSON.stringify([simdi, Object.keys(nesne(c.locks) ? c.locks : {}).sort(), c.elleBol ?? null, c.w ?? null]);
+    if (son?.anahtar !== anahtar) son = { anahtar, takvim: kur(c, simdi) };
+    return son.takvim;
+  };
+  return (c, simdi, g) => hesapla(c, simdi, g, al);
+}
+function hesapla(calisma1: Nesne, simdi: number, g: Tasima, takvimAl: TakvimAl): TasimaSonucu {
   const bolme = payBolmesi(calisma1, g);
   if (typeof bolme === 'string') return { gecerli: false, ileti: bolme, isler: [] };
   const calisma0 = bolme === null ? calisma1 : { ...calisma1, elleBol: { ...(nesne(calisma1.elleBol) ? calisma1.elleBol : {}), [bolme.adim]: bolme.kayit } };
-  const sonuc = pay0(calisma0, simdi, g);
+  const sonuc = pay0(calisma0, simdi, g, takvimAl);
   return bolme !== null && sonuc.gecerli ? { ...sonuc, bolme } : sonuc;
 }
-function pay0(calisma0: Nesne, simdi: number, g: { isId: string; tezgah: string; baslangic: number }): TasimaSonucu {
+function pay0(calisma0: Nesne, simdi: number, g: Tasima, takvimAl: TakvimAl): TasimaSonucu {
   const plan = nesne(calisma0.plan) ? calisma0.plan : null;
   const ops = plan !== null && nesne(plan.ops) ? plan.ops : {};
   const tasinan = ops[g.isId];
@@ -60,7 +74,7 @@ function pay0(calisma0: Nesne, simdi: number, g: { isId: string; tezgah: string;
   }
   const w0 = nesne(calisma0.w) ? calisma0.w : {};
   const calisma = durdur ? { ...calisma0, w: { ...w0, durdurulan: { ...(nesne(w0.durdurulan) ? w0.durdurulan : {}), [g.isId]: 1 } } } : calisma0;
-  const t = tasimaTakvimi(calisma, simdi);
+  const t = takvimAl(calisma, simdi);
   // Saati geçmiş, başlamamış iş (3414): varsayılan çalışıyor sayılır ve yerinde kalır; çalışma ayarı açıksa öteki adımlarla birlikte kayar.
   const gerideTasinir = nesne(calisma.w) && calisma.w.gerideTasinir === true;
   const isler = new Map<string, TasimaIsi>();

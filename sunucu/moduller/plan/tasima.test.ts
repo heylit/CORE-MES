@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { tasimaHesabi } from './tasima.ts';
-import { tasimaDenetimi } from './atolye-komutlari-kurallar.ts';
+import { planAni } from './planlama-kurallar.ts';
+import { tasimaTakvimi } from './plan-girdisi.ts';
+import { tasimaHesabi, tasimaHesaplayici } from './tasima.ts';
+import { isleriKaydir, tasimaDenetimi } from './atolye-komutlari-kurallar.ts';
 
 // 2790: taşıma hesabı motorun takvimiyle (vardiya 08:00-16:00, hafta içi; eksen pazartesi 00:00). Adım 2 adet x 60 dk = 2 sa. Veriler uydurmadır.
 const GUN = ['pzt', 'sal', 'car', 'per', 'cum', 'cmt', 'paz'];
@@ -64,6 +66,85 @@ describe('taşıma hesabı motorun takvimiyle (2790)', () => {
     // Başlamış iş itilmez: önüne bırakılan iş arkasına oturur.
     const bas = calisma('b', { 'S1.10': op('S1', 'T1', 8), 'S1.20': op('S1', 'T2', 10), 'S2.10': op('S2', 'T2', 33, { act: 1 }) });
     assert.deepEqual(ozet(tasimaHesabi(bas, 8, { isId: 'S1.20', tezgah: 'T2', baslangic: 33 })), { 'S1.20': ['T2', 35, 37, 'tasinan'] });
+  });
+
+  test('TH-16 (4836): öncül ve ardıl birlikte kayar; ardıl istenen saatte öncülden önce kalıyorsa onun bitişine oturur, öncül geri çekilmez', () => {
+    const KISI = { kim: 'Deneme Planlamaci', sayfa: 'Planlama atölyesi', t: Date.parse(planAni('2026-01-05', 8)) };
+    const c = calisma('b', { 'S1.10': op('S1', 'T1', 8), 'S1.20': op('S1', 'T2', 10) }, { locks: { 'S1.10': { m: 'T1', S: 8 }, 'S1.20': { m: 'T2', S: 10 } } });
+    const kaydir = (S10: number, S20: number) => {
+      const r = isleriKaydir(c, [{ isId: 'S1.10', tezgah: 'T1', baslangic: S10 }, { isId: 'S1.20', tezgah: 'T2', baslangic: S20 }], KISI, tasimaHesabi);
+      assert.ok('deger' in r, JSON.stringify(r));
+      return r.deger.locks;
+    };
+    assert.deepEqual(kaydir(10, 12), { 'S1.10': { m: 'T1', S: 10 }, 'S1.20': { m: 'T2', S: 12 } });
+    // Ardıl gerekenden geç istenmiştir: öncülün taşınması onu eski yerinden hesaplayıp erkene almaz.
+    assert.deepEqual(kaydir(10, 13), { 'S1.10': { m: 'T1', S: 10 }, 'S1.20': { m: 'T2', S: 13 } });
+    // Öncül salı 09:00'da (33) biter; ardıl 08:00 (32) istenmiştir.
+    assert.deepEqual(kaydir(15, 32), { 'S1.10': { m: 'T1', S: 15 }, 'S1.20': { m: 'T2', S: 33 } });
+  });
+
+  test('TH-17 (4836): aynı tezgâhta arka arkaya duran kilitli işler birlikte ileri kayar; öndeki arkadakinin eski yerine çarpıp geçe kalmaz', () => {
+    const KISI = { kim: 'Deneme Planlamaci', sayfa: 'Planlama atölyesi', t: Date.parse(planAni('2026-01-05', 8)) };
+    const c = calisma('b', { 'S1.20': op('S1', 'T2', 8), 'S2.10': op('S2', 'T2', 10) }, { locks: { 'S1.20': { m: 'T2', S: 8 }, 'S2.10': { m: 'T2', S: 10 } } });
+    const r = isleriKaydir(c, [{ isId: 'S1.20', tezgah: 'T2', baslangic: 11 }, { isId: 'S2.10', tezgah: 'T2', baslangic: 13 }], KISI, tasimaHesabi);
+    assert.ok('deger' in r, JSON.stringify(r));
+    assert.deepEqual(r.deger.locks, { 'S1.20': { m: 'T2', S: 11 }, 'S2.10': { m: 'T2', S: 13 } });
+  });
+
+  test('TH-18 (4836): tutarlı öneri aynen yazılır: kısa iş ileri kayan uzun işin eski yerine oturur (Risk K1)', () => {
+    const KISI = { kim: 'Deneme Planlamaci', sayfa: 'Planlama atölyesi', t: Date.parse(planAni('2026-01-05', 8)) };
+    // S1.20 08:00-10:00, S2.10 10:00-14:00 (4 adet, 4 sa); öneri 11:00-13:00 ve salı 08:00.
+    const c = calisma('b', { 'S1.20': op('S1', 'T2', 8), 'S2.10': op('S2', 'T2', 10, { C: 14 }) }, { locks: { 'S1.20': { m: 'T2', S: 8 }, 'S2.10': { m: 'T2', S: 10 } } });
+    c.D.siparisler[1]!.adet = 4;
+    const r = isleriKaydir(c, [{ isId: 'S1.20', tezgah: 'T2', baslangic: 11 }, { isId: 'S2.10', tezgah: 'T2', baslangic: 32 }], KISI, tasimaHesaplayici());
+    assert.ok('deger' in r, JSON.stringify(r));
+    assert.deepEqual(r.deger.locks, { 'S1.20': { m: 'T2', S: 11 }, 'S2.10': { m: 'T2', S: 32 } });
+  });
+
+  test('TH-19 (4836): sonraki adım öncekinin yeni ilk devir partisini görür: örtülü bağda ardıl ona yaslanır; sıra fark etmez', () => {
+    const KISI = { kim: 'Deneme Planlamaci', sayfa: 'Planlama atölyesi', t: Date.parse(planAni('2026-01-05', 8)) };
+    const c = calisma('o', { 'S1.10': op('S1', 'T1', 8), 'S1.20': op('S1', 'T2', 9) }, { locks: { 'S1.10': { m: 'T1', S: 8 }, 'S1.20': { m: 'T2', S: 9 } } });
+    // Öncül 15:00'te başlar, ilk partisi 16:00'da (salı 08:00) hazır; ardıl aynı saatte istenir ve önce işlenir.
+    for (const l of [[['S1.10', 'T1', 15], ['S1.20', 'T2', 15]], [['S1.20', 'T2', 15], ['S1.10', 'T1', 15]]] as const) {
+      const r = isleriKaydir(c, l.map(([isId, tezgah, baslangic]) => ({ isId, tezgah, baslangic })), KISI, tasimaHesaplayici());
+      assert.ok('deger' in r, JSON.stringify(r));
+      assert.deepEqual(r.deger.locks, { 'S1.10': { m: 'T1', S: 15 }, 'S1.20': { m: 'T2', S: 32 } });
+    }
+  });
+
+  test('TH-21 (4836): iki süren iş tek komutta durdurulur; tek geri dönüş farkı durdurulanı komuttan önceki hâle alır; sahada çalışan adım komutu düşürür', () => {
+    const KISI = { kim: 'Deneme Planlamaci', sayfa: 'Planlama atölyesi', t: Date.parse(planAni('2026-01-05', 8)) };
+    const c = calisma('b', { 'S1.10': op('S1', 'T1', 8, { act: 1 }), 'S2.10': op('S2', 'T2', 8, { act: 1 }) }, { w: { famK: 0.3, mat: 'uyari', dondurma: 0, durdurulan: { 'S9.10': 1 } } });
+    const l = [{ isId: 'S1.10', tezgah: 'T1', baslangic: 12 }, { isId: 'S2.10', tezgah: 'T2', baslangic: 12 }];
+    const r = isleriKaydir(c, l, KISI, tasimaHesaplayici());
+    assert.ok('deger' in r, JSON.stringify(r));
+    assert.deepEqual((r.deger.w as { durdurulan: unknown }).durdurulan, { 'S9.10': 1, 'S1.10': 1, 'S2.10': 1 });
+    const geri = (r.deger.bekleyen as { geri: { yol: string[]; id: string; once?: unknown }[] }[])[0]!.geri;
+    assert.deepEqual(geri.filter((g) => g.yol[0] === 'w'), [{ yol: ['w'], id: 'durdurulan', once: { 'S9.10': 1 } }]);
+    const sahada = isleriKaydir({ ...c, gercek: { 'S1.10': { S: 8, C: null, sunucu: 1 } } }, l, KISI, tasimaHesaplayici());
+    assert.ok('hata' in sahada && sahada.reddedilen === 'S1.10');
+    assert.match(sahada.hata.ileti, /Adım sahada çalışıyor/);
+  });
+
+  test('TH-22 (4836): başka emrin kilitli işinin içine düşen adım onun arkasına oturur; komutta olmayan o işin kilidi değişmez', () => {
+    const KISI = { kim: 'Deneme Planlamaci', sayfa: 'Planlama atölyesi', t: Date.parse(planAni('2026-01-05', 8)) };
+    const kilit = { 'S1.10': { m: 'T1', S: 8 }, 'S1.20': { m: 'T2', S: 10 }, 'S2.10': { m: 'T2', S: 12 } };
+    const c = calisma('b', { 'S1.10': op('S1', 'T1', 8), 'S1.20': op('S1', 'T2', 10), 'S2.10': op('S2', 'T2', 12) }, { locks: kilit });
+    const r = isleriKaydir(c, [{ isId: 'S1.10', tezgah: 'T1', baslangic: 10 }, { isId: 'S1.20', tezgah: 'T2', baslangic: 13 }], KISI, tasimaHesaplayici());
+    assert.ok('deger' in r, JSON.stringify(r));
+    assert.deepEqual(r.deger.locks, { ...kilit, 'S1.10': { m: 'T1', S: 10 }, 'S1.20': { m: 'T2', S: 14 } });
+  });
+
+  test('TH-20 (4836): komut boyunca takvim bir kez kurulur; kilitli adım kümesi değişince yeniden kurulur', () => {
+    let n = 0;
+    const h = tasimaHesaplayici((c, s) => { n++; return tasimaTakvimi(c, s); });
+    const c = calisma('b', { 'S1.10': op('S1', 'T1', 8), 'S1.20': op('S1', 'T2', 10) }, { locks: { 'S1.10': { m: 'T1', S: 8 }, 'S1.20': { m: 'T2', S: 10 } } });
+    const g = { isId: 'S1.20', tezgah: 'T2', baslangic: 12 };
+    assert.deepEqual(h(c, 8, g), tasimaHesabi(c, 8, g));
+    h({ ...c, locks: { ...c.locks, 'S1.20': { m: 'T2', S: 12 } } }, 8, g);
+    assert.equal(n, 1);
+    h({ ...c, locks: {} }, 8, g);
+    assert.equal(n, 2);
   });
 
   test('TH-04: donuk bölgedeki ardıl kımıldamaz; taşımanın tamamı yapılmaz', () => {

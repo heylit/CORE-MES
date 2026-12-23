@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { isTasi } from './atolye-komutlari-kurallar.ts';
+import { isleriKaydirGovdesi } from '#paylasilan/sozlesme/planlama-atolye.ts';
+import { isleriKaydir, isTasi } from './atolye-komutlari-kurallar.ts';
 import { calismaIsleri } from './planlama-kurallar.ts';
-import { KARDES_TEZGAHI, tasimaHesabi } from './tasima.ts';
+import { KARDES_TEZGAHI, tasimaHesabi, tasimaHesaplayici } from './tasima.ts';
 
 const GUN = ['pzt', 'sal', 'car', 'per', 'cum', 'cmt', 'paz'];
 const adim = (k: string, tezgahlar: string[], ek: Record<string, unknown> = {}) => ({ k, ad: `OP ${k}`, tezgahlar: tezgahlar.map((id) => ({ id, cevrim: 60, ayar: 0 })), transfer: 1, bag: [], ...ek });
@@ -49,6 +50,17 @@ describe('bölünmüş adımın payını taşıma (3791)', () => {
     const d = yazilan(isTasi(c, { isId: 'S1.10~2', tezgah: 'T3', baslangic: 12 }, KISI, tasimaHesabi));
     assert.deepEqual(d.elleBol, { 'S1.10': [{ adet: 2, m: 'T1' }, { adet: 2, m: 'T3' }] });
     assert.deepEqual(d.locks, { 'S1.10': { m: 'T1', S: 20 }, 'S1.10~2': { m: 'T3', S: 12 } });
+  });
+
+  test('4836: adımın iki payı tek komutta kayar: ikisi de kendi tezgâhında kilitlenir, bölme kaydı aynı kalır; ret payın kimliğini söyler', () => {
+    const c = calisma(elleOps, { elleBol: bol });
+    const l = [{ isId: 'S1.10', tezgah: 'T1', baslangic: 12 }, { isId: 'S1.10~2', tezgah: 'T2', baslangic: 12 }];
+    assert.ok(isleriKaydirGovdesi.safeParse({ calismaSurumu: 1, adimlar: l }).success);
+    const d = yazilan(isleriKaydir(c, l, KISI, tasimaHesaplayici()));
+    assert.deepEqual(d.locks, { 'S1.10': { m: 'T1', S: 12 }, 'S1.10~2': { m: 'T2', S: 12 } });
+    assert.deepEqual(d.elleBol, bol);
+    const r = isleriKaydir(c, [l[0]!, { ...l[1]!, tezgah: 'T9' }], KISI, tasimaHesaplayici());
+    assert.ok('hata' in r && r.reddedilen === 'S1.10~2');
   });
 
   test('rotada paralel böl payı taşınınca bölme elle bölmeye döner (kayıt yoksa kilit adımı tek parçaya indirirdi)', () => {
