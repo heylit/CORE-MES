@@ -27,7 +27,7 @@ import { PARCA_ARTIK_YOK, FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, FA
 import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { FASON_GIDIS_ASIMI, FASON_SIRASI_DEGIL, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARET_YETKISI, GIDIS_FIRMASI_ISARETSIZ } from '../uretim-emirleri/disari.ts';
 import { alimYansit, fasonGidisDurumlari } from '../sevkiyat/disari.ts';
-import { emirlerinMalzemeFisleri, malzemeFisiDegisiklikleri } from './disari.ts';
+import { emirlerinMalzemeFisleri, karantinadanBirak, malzemeFisiDegisiklikleri, partiKaliteDurumuYap } from './disari.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
@@ -2019,6 +2019,32 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       adimStatusuCozucusuKaydet(async () => null);
       adimCiktisiCozucusuKaydet(async () => null);
     }
+  });
+
+  test('4825: fasondan dönen red parça NCR kapanınca firmaya değil mal kabul alanına çıkar; eski karantina girişinin yerine de dönmez', async () => {
+    const f = await fasonFirmaKur(false);
+    const krn = await karantina();
+    const e = await surenEmir(f.firmaId);
+    await e.uret(5);
+    assert.equal((await terminal(e.id, 'bitir', {})).durum, 200);
+    const yerler = async () => (await o().sahip.sorgu<{ id: number; tur: string; kalite: string; m: number; parti: number }>(
+      `SELECT k.id, k.tur, b.kalite_durumu AS kalite, b.miktar::float8 AS m, b.parti_id AS parti FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_parti p ON p.id = b.parti_id
+        WHERE p.uretim_emri_id = $1 AND b.miktar > 0 ORDER BY k.tur, b.kalite_durumu`, [e.id]));
+    const dokum = async () => (await yerler()).map((x) => [x.tur, x.kalite, x.m]);
+    const [ilk] = await yerler();
+    const birak = (hedefKonumId: number | null) => o().vt.tx((db) => karantinadanBirak(db, yoneticiId, { partiId: ilk!.parti, hedefKonumId, aciklama: 'ORN kapanış' }));
+    // Parti fasondan önce bir kez karantinaya girip eski yerine dönmüştür: hedefsiz bırakma bugünkü gibi eski yerine döner.
+    const t = await istek('depo', 'POST', '/stok/tasima', { malzemeId: urunNo, partiId: ilk!.parti, kaynakKonumId: ilk!.id, hedefKonumId: krn, miktar: '1' });
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    assert.deepEqual((await birak(null)).map((x) => x.hedefKonumId), [ilk!.id]);
+
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 5 })).durum, 200);
+    assert.equal((await fasonKabulu((await hizmetSiparisi(f.firmaId)).siparisSatirId, urunNo, 5, e.fasonIsEmriId)).durum, 200);
+    await o().vt.tx((db) => partiKaliteDurumuYap(db, yoneticiId, { partiId: ilk!.parti, hedef: 'red', aciklama: 'ORN karar', enCok: '2' }));
+    assert.equal((await istek('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(e.fasonIsEmriId)}/karar`, { serbest: 3 })).durum, 200);
+    assert.deepEqual(await dokum(), [['kabul', 'serbest', 3], ['karantina', 'red', 2]]);
+    await birak(null);
+    assert.deepEqual(await dokum(), [['kabul', 'red', 2], ['kabul', 'serbest', 3]]);
   });
 
   test('4746: fasondan kısmen dönen parça iki listede "Malzeme hazırla" işidir; karar bekleyen düğmesizdir; az verilince kalan satırda durur', async () => {

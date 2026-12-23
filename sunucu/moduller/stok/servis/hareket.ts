@@ -14,12 +14,12 @@ import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, DOGRUDAN_SEVK_GERI_ALMA, bindenMetin, dusumKarari, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
   cikisKaliteKarari, kaliteDegisimiEngeli, kaliteKarariHareketiMi, karantinaEngeli, gozTamSayildiMi, eksiKaliteEngeli, statuKartEngeli, sevkTeslimIsi, faturaliSevkEngeli, sevkCikisEngeli,
-  sktGecmisMi, SKT_GECMIS_ONAY_GEREKLI, sifirlamaKartEngeli,
+  sktGecmisMi, SKT_GECMIS_ONAY_GEREKLI, sifirlamaKartEngeli, firmaKonumuMu,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
-import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
+import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, kabulKonumu, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
 import { kalanKimligi } from './teslim.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
@@ -269,7 +269,7 @@ export async function partilerinRedBakiyeleri(db: Db, partiIdler: readonly numbe
 // Denetim #15: karantinadan serbest bırakma yalnız Kalite Merkezi kararıyla (stok/disari); depo karantinadaki parçayı yalnız imha eder.
 // Partinin karantina konumlarındaki bakiyesi statü ve kalitesi korunarak hedefe geçer (kaliteyi Kalite Merkezi ayrıca yazar); yoldaki
 // teslime ayrılan dokunulmaz. Hedef verilmezse her karantina satırı partinin o karantinaya geldiği konuma döner (MRB kapanışında
-// kullanıcıya ek adım yok); biri bilinmiyorsa hiçbir şey yazılmadan reddedilir. Bırakılacak bakiye yoksa boş dizi. Yetkiyi çağıran korur.
+// kullanıcıya ek adım yok), fasondan geldiyse mal kabul alanına; biri bilinmiyorsa hiçbir şey yazılmadan reddedilir. Bırakılacak bakiye yoksa boş dizi. Yetkiyi çağıran korur.
 export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: number; hedefKonumId?: number | null; aciklama: string; miktar?: string; kaliteDurumu?: KaliteDurumu }):
   Promise<{ konumId: number; hedefKonumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; hareketId: number }[]> {
   const sonuc: { konumId: number; hedefKonumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; hareketId: number }[] = [];
@@ -279,7 +279,9 @@ export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: nu
   for (const s of await sorgular.partininKarantinaBakiyeleri(db, g.partiId)) {
     // 320 a: kalite verilirse aynı karantinadaki başka kalitedeki bakiye ne taşınır ne aşım hesabına girer.
     if (g.kaliteDurumu !== undefined && s.kaliteDurumu !== g.kaliteDurumu) continue;
-    const hedefKonumId = g.hedefKonumId ?? await sorgular.karantinaOncesiKonumu(db, g.partiId, s.konumId);
+    const onceki = g.hedefKonumId == null ? await sorgular.karantinaOncesiKonumu(db, g.partiId, s.konumId) : null;
+    // 4825: fasondan dönen parça firmaya geri yazılmaz, mal kabul alanına çıkar (GKK kabulündeki yer).
+    const hedefKonumId = g.hedefKonumId ?? (onceki !== null && firmaKonumuMu(onceki.tur) ? await kabulKonumu(db) : onceki?.id ?? null);
     if (hedefKonumId === null) throw gecersiz('Partinin karantinadan önceki konumu bilinmiyor; serbest bırakılacak konumu seçin.');
     satirlar.push({ ...s, hedefKonumId });
   }

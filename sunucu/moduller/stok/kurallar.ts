@@ -90,6 +90,8 @@ export function uretimGirisiKesirEngeli(miktar: string, tamSayili: boolean): str
 // STK-9 a: sayim vadesi stoklu her konumu kapsar (zemin, karantina, kabul...). Fason firmadaki ve yoldaki mal atolyede fiziksel
 // olarak sayilamaz; vadeye girmez.
 export const SAYIM_DISI_KONUMLAR = ['fason', 'yolda'] as const satisfies readonly KonumTuru[];
+// Parçanın firmada ya da firmaya giderken durduğu konum.
+export const firmaKonumuMu = (tur: KonumTuru): boolean => tur === 'fason' || tur === 'yolda';
 // 4604 D4 (kart S3 a): mal kabul yalnız Fabrika Haritası'ndaki mal kabul alanına yazılır; alan yoksa durur (lot kimliksiz yerde kalmasın).
 export const MAL_KABUL_ALANI_YOK = 'Mal kabul alanı tanımlanmamış; Fabrika Haritası\'nda mal kabul alanı çizin.';
 export const HARITADA_KABUL_YOK_UYARISI = 'Fabrika Haritası\'nda mal kabul alanı yok; mal kabul duracak.';
