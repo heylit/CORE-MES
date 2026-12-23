@@ -34,8 +34,8 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
   const { bildir } = useBildirim();
   const yonlendir = useNavigate();
   const cikisYap = (s: DepoSevkSatiri) => {
-    // 4708: fason gidişinde adet pencerede yazılır.
-    if (s.kaynak === 'fason') { fason.ac(sevkSatirindanGonderim(s)); return; }
+    // 4708, 4746: fason gidişinde ve ürün çıkışında adet pencerede yazılır.
+    if (s.kaynak === 'fason' || s.kaynak === 'urun') { fason.ac(sevkSatirindanGonderim(s)); return; }
     cikis.mutate({ kalemId: s.kalemId }, {
       onSuccess: (c) => {
         bildir('tamam', `Son çıkış yapıldı${s.firmaAd ? ` · ${s.firmaAd}` : ''}.`);

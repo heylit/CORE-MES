@@ -287,7 +287,8 @@ export const uclar = [
       return belgeRozetleri(db, sorgu.tur, sorgu.id, new Date());
     },
   }),
-  // 3359 ek: teklifi ya da satış siparişini görebilen okur; Logo'ya yazmaz.
+  // 3359 ek: teklifi ya da satış siparişini görebilen okur; Logo'ya yazmaz. GET olduğu halde okuduğu CRM durumunu saklar: müşteri
+  // araması yardımcıya sormadan bu kopyayı gösterir, tek okuma da onu tazeler (cari-crm).
   uc({
     yontem: 'GET',
     yol: '/logo/cari-hazirligi',
@@ -296,12 +297,12 @@ export const uclar = [
     sorgu: logoCariHazirlikSorgusu,
     cevap: logoCariHazirlikCevabi,
     isle: async ({ db, sorgu }) => {
-      const c = await cariHazirligi({ tx: (f) => f(db) }, ortamKoprusu, sorgu.firma);
+      const c = await cariHazirligi({ tx: (f) => f(db) }, ortamKoprusu, sorgu.firma, sorgu.siparis);
       if (c === null) throw bulunamadi('Firma bulunamadı.');
       return c;
     },
   }),
-  // 3359 a: firmayı görebilen okur; Logo'ya yazmaz.
+  // 3359 a: firmayı görebilen okur; Logo'ya yazmaz, okunan durum yukarıdaki gibi saklanır.
   uc({
     yontem: 'GET',
     yol: '/logo/cari-crm',

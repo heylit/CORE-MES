@@ -1,7 +1,7 @@
 // Stok iş kuralları: saf fonksiyon ve sabitler; veritabanı ve saat yok. Kural numaraları ON-PAKET-stok (DEP-).
 import type { KatalogTuru } from '#paylasilan/sozlesme/malzemeler.ts';
 import { ACIK_EMIR_DURUMLARI, type KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { cm1Coz, kimlikKodu } from '#paylasilan/etiket-kodu.ts';
+import { cm1Coz, kimlikKodu, tarihMetni } from '#paylasilan/etiket-kodu.ts';
 import { kodTuru, okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
 import { FASON_SIPARISI_YOK } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { ELLE_KONUM_TURLERI, EMIR_FIS_KARTLARI, HAREKET_YAZANLARI, type EmirFisKarti, type EmirFisKartiCevabi, type HareketYazani, type FisGonderimSekli, type LogoFisDurumu, type MalzemeFisiTuru, type KaliteDurumu, type KoduDegisenKonum, type KonumTuru, type MalzemeIstegiDurumu, type TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
@@ -569,7 +569,7 @@ export function stoksuzStatuler(statuler: readonly StatuOzeti[], kartKodu: strin
 // Değer = her kartın pozitif toplamı x birim fiyat (TRY; servis ağırlıklı ortalama alış fiyatını verir). Fiyatı (ya da TRY karşılığı) olmayan stoklu kart değere katılmaz,
 // sayılır; hiç fiyatlı kart yoksa değer null (sıfır uydurulmaz). Hesap tam sayıyla: miktar binde, fiyat on binde, sonuç kuruşa yarım yukarı.
 const FIYAT = /^(\d+)(?:\.(\d+))?$/;
-function onBinde(fiyat: string): bigint {
+export function onBinde(fiyat: string): bigint {
   const p = FIYAT.exec(fiyat.trim());
   if (!p) throw new Error(`Fiyat biçimi geçersiz: ${fiyat}`);
   const ondalik = (p[2] ?? '').padEnd(5, '0');
@@ -939,16 +939,17 @@ export function teslimAlmaEngeli(gonderenBenMi: boolean, alan: TeslimAlani, bask
 
 // STK-T5: isteğe bağlı teslimi depo gönderir; istek kapanmamış, malzemesi aynı ve hedefi isteğin istasyonudur.
 // İstasyonsuz istek kişiye teslim edilir; stok konumu olmadığı için teslimle değil istekteki "teslim edildi" ile kapanır.
-// STK-H3: istek yolda bir teslimle karşılanıyorsa ikinci teslim açılmaz; açık bir hazırlık listesindeyse liste karşılar.
+// STK-H3: isteğin tamamı yoldaki ve alınan teslimlerle karşılanıyorsa yeni teslim açılmaz, eksik gönderildiyse kalanı gönderilir (4746);
+// açık bir hazırlık listesindeyse liste karşılar.
 export function istekliTeslimEngeli(
   istek: { durum: MalzemeIstegiDurumu; malzemeId: number; istasyonId: number | null; toplamaNo?: string | null; toplamaDurumu?: string | null },
-  teslim: { malzemeId: number; hedefIstasyonId: number | null; depoIslemi: boolean; yoldaVar?: boolean },
+  teslim: { malzemeId: number; hedefIstasyonId: number | null; depoIslemi: boolean; kalan?: bigint },
 ): string | null {
   if (!teslim.depoIslemi) return 'İsteği yalnız depo karşılar.';
   if (!ISTEK_GECIS_KAYNAKLARI.teslim.includes(istek.durum)) return 'İstek kapandı; teslim bağlanamaz.';
   // 4620 D2: hazırlanan isteği yalnız kendi üretim lotu karşılar (lotsuz ikinci teslim çift sayar).
   if (istek.durum === 'hazirlandi') return 'İsteğin üretim lotu hazırlandı; teslim lotla yapılır.';
-  if (teslim.yoldaVar) return 'Bu istek için yolda bir teslim var; istasyon alınca ya da reddedince yenisi gönderilir.';
+  if (teslim.kalan !== undefined && teslim.kalan <= 0n) return 'İsteğin tamamı yolda ya da alındı; istasyon eksik alır ya da reddederse kalanı gönderilir.';
   const liste = istekListeEngeli(istek);
   if (liste) return liste;
   if (istek.malzemeId !== teslim.malzemeId) return 'Teslim edilen malzeme istenenle aynı değil.';
@@ -1000,6 +1001,14 @@ export function istekKalani(istenen: string, karsilanan: string): string | null 
   const k = binde(istenen) - binde(karsilanan);
   return k > 0n ? bindenMetin(k) : null;
 }
+// 4746: isteğe daha gönderilebilecek miktar; yoldaki de alınan da isteği karşılar.
+export const istegeKalan = (istenen: string, t: { yolda: string; alinan: string }): bigint => binde(istenen) - binde(t.yolda) - binde(t.alinan);
+// Bir kısmı yolda olan isteğin kalanı; tamamı yoldaysa null (depo için iş bitmiştir).
+export function yoldaKismi(istenen: string, t: { yolda: string; alinan: string }): { yolda: string; kalan: string } | null {
+  const kalan = istegeKalan(istenen, t);
+  return kalan > 0n ? { yolda: bindenMetin(binde(t.yolda)), kalan: bindenMetin(kalan) } : null;
+}
+const kismiMetni = (k: { yolda: string; kalan: string }): string => `${k.yolda} yolda, ${k.kalan} kaldı`;
 // Yoldaki teslim kaynağında ayrılmıştır (kart #1410): gönderilen ya da kullanılan miktar bakiyeden yoldakiler düşülünce kalanı aşamaz;
 // yoksa aynı parça iki kez gönderilir ve hata ancak alan teslim alırken çıkar.
 export function serbestMiktarEngeli(bakiye: string, yolda: string, miktar: string, eylem: string): string | null {
@@ -2609,13 +2618,15 @@ export function kartLotuSec(lotlar: readonly { id: number; uretimEmriId: number 
 export const bosIsler = (): IslerCevabi => ({
   satirlar: [], sayilar: Object.fromEntries(IS_TURLERI.map((t) => [t, 0])) as IslerCevabi['sayilar'], okunamayanlar: [],
 });
-export const IS_KAYNAKLARI = ['siparis', 'sevk', 'fasona', 'rafa', 'istek', 'toplama', 'teslim', 'sayim', 'sayim-farki', 'defter', 'pano'] as const;
+export const IS_KAYNAKLARI = ['siparis', 'sevk', 'urun-sevki', 'fasona', 'parca', 'rafa', 'istek', 'toplama', 'teslim', 'sayim', 'sayim-farki', 'defter', 'pano'] as const;
 export type IsKaynagi = (typeof IS_KAYNAKLARI)[number];
 // Kaynağın okuma işlemi; null: /stok/isler'in kendi okuma yetkisi yeter (kaynak ucu da OKUMA ister).
 export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
   siparis: ['stok.giris', 'plan.planlama-oku'],
   sevk: ['stok.cikis', 'stok.giris'],
+  'urun-sevki': null,
   fasona: null,
+  parca: null,
   rafa: null,
   istek: null,
   toplama: null,
@@ -2627,7 +2638,7 @@ export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
 };
 // Kaynak okunamazsa "okunamadı" diye gösterilecek türler.
 export const IS_KAYNAK_TURLERI: Record<IsKaynagi, readonly IsTuru[]> = {
-  siparis: ['mal_kabul', 'fason'], sevk: ['sevk'], fasona: ['fason'], rafa: ['mal_kabul'], istek: ['istek'], toplama: ['transfer'], teslim: ['teslim'], sayim: ['sayim'],
+  siparis: ['mal_kabul', 'fason'], sevk: ['sevk'], 'urun-sevki': ['sevk'], fasona: ['fason'], parca: ['transfer'], rafa: ['mal_kabul'], istek: ['istek'], toplama: ['transfer'], teslim: ['teslim'], sayim: ['sayim'],
   'sayim-farki': ['sayim'], defter: ['uyari'], pano: ['fason', 'uyari'],
 };
 export const isKaynagiOkunurMu = (k: IsKaynagi, islemler: readonly string[]): boolean => {
@@ -2640,19 +2651,20 @@ export function isEylemiIslemleri(tur: IsTuru, eylem: IsEylemiAnahtari): readonl
   if (eylem === 'sevk-et') return ['stok.cikis'];
   if (eylem === 'transfer-et' || eylem === 'teslim-et' || eylem === 'rafa-yerlestir' || eylem === 'uretime-ver') return ['stok.transfer'];
   if (eylem === 'say') return ['stok.sayim'];
-  if (eylem === 'malzeme-hazirla' || eylem === 'fasona-gonder') return ['stok.transfer'];
+  if (eylem === 'malzeme-hazirla' || eylem === 'parca-hazirla' || eylem === 'fasona-gonder' || eylem === 'sevkiyata-birak') return ['stok.transfer'];
   return null;
 }
 // 4638 D3 (Risk 2): "Malzeme hazırla" istek açar ve hazırlar; iki yetki birlikte gerekir (uç ikisini ayrı denetler).
-const EYLEMIN_EK_ISLEMI: Partial<Record<IsEylemiAnahtari, string>> = { 'malzeme-hazirla': 'stok.istek', 'uretime-ver': 'stok.istek' };
+const EYLEMIN_EK_ISLEMI: Partial<Record<IsEylemiAnahtari, string>> = { 'malzeme-hazirla': 'stok.istek', 'parca-hazirla': 'stok.istek', 'uretime-ver': 'stok.istek' };
+export function isEylemiYetkisiVarMi(tur: IsTuru, eylem: IsEylemiAnahtari, islemler: readonly string[]): boolean {
+  const g = isEylemiIslemleri(tur, eylem);
+  const ek = EYLEMIN_EK_ISLEMI[eylem];
+  return (g === null || g.some((i) => islemler.includes(i))) && (ek === undefined || islemler.includes(ek));
+}
 export function isEylemleriniSuz(s: IsSatiri, islemler: readonly string[]): IsSatiri {
-  const eylemler = s.eylemler.filter((e) => {
-    const g = isEylemiIslemleri(s.tur, e.anahtar);
-    const ek = EYLEMIN_EK_ISLEMI[e.anahtar];
-    return (g === null || g.some((i) => islemler.includes(i))) && (ek === undefined || islemler.includes(ek));
-  });
+  const eylemler = s.eylemler.filter((e) => isEylemiYetkisiVarMi(s.tur, e.anahtar, islemler));
   // 4699: bırakma anahtarı yalnız düğmesiyle birlikte gider.
-  return { ...s, eylemler, ...(s.birak == null || eylemler.some((e) => e.anahtar === 'fasona-gonder') ? {} : { birak: null }) };
+  return { ...s, eylemler, ...(s.birak == null || eylemler.some((e) => e.anahtar === 'fasona-gonder' || e.anahtar === 'sevkiyata-birak') ? {} : { birak: null }) };
 }
 
 type IsSiparisi = Pick<AcikSiparisSatiri, 'id' | 'siparisNo' | 'tedarikciAdi' | 'kalemAdi' | 'kalanMiktar' | 'birim' | 'beklenenTeslim' | 'isEmriId' | 'emirNo'> & { talepNo?: string; uretimEmriId?: number | null };
@@ -2670,15 +2682,75 @@ export function siparisIsi(a: IsSiparisi, bugun: string): IsSatiri {
     etiket: null,
   };
 }
-export function sevkIsi(d: DepoSevkSatiri): IsSatiri {
+// 4708: dönüş siparişin satırından ya da Üretim akışından da kabul edilir; o yol kalemi seçmez. İşin firmada kalanından fazlasını bekleyen
+// dönüş kalemleri eskiden yeniye kabul edilmiş sayılır, bekleyeni kalmayan düşer. Kalanı bilinmeyen iş (fasonda'da yok) olduğu gibi kalır.
+export function bekleyenDonusler<T extends Pick<DepoSevkSatiri, 'is' | 'kaynak' | 'isEmriId' | 'adet' | 'kabulAdet'>>(satirlar: readonly T[], fasonda: ReadonlyMap<number, number>): T[] {
+  const acik = (d: T): number | null =>
+    d.is === 'kabul' && d.kaynak === 'fason-donus' && d.isEmriId !== null && d.adet !== null && fasonda.has(d.isEmriId) ? Number(d.adet) - Number(d.kabulAdet ?? 0) : null;
+  const fazla = new Map([...fasonda].map(([isEmriId, kalan]) => [isEmriId, -kalan]));
+  for (const d of satirlar) if (acik(d) !== null) fazla.set(d.isEmriId!, fazla.get(d.isEmriId!)! + acik(d)!);
+  return satirlar.flatMap((d) => {
+    const bekleyen = acik(d);
+    if (bekleyen === null) return [d];
+    const donmus = Math.min(bekleyen, Math.max(0, fazla.get(d.isEmriId!)!));
+    if (donmus === 0) return [d];
+    fazla.set(d.isEmriId!, fazla.get(d.isEmriId!)! - donmus);
+    return donmus === bekleyen ? [] : [{ ...d, kabulAdet: String(Number(d.kabulAdet ?? 0) + donmus) }];
+  });
+}
+// 4746: parçanın durduğu yer. Kullanılamayan kalite (karar bekleyen, red) yanında yazar; yoldaki teslime ayrılan kısım "kaynak › hedef"
+// diye ayrı yerdir. Aynı yerin adetleri toplanır; hiç yer bulunamazsa yer uydurulmaz. birAdet: bir parçanın stoktaki miktarı (kg, metre).
+export interface ParcaYeri { yer: string; kalite: KaliteDurumu; miktar: string; yolda: string; hedef: string | null; birAdet?: number }
+export const YERI_BILINMIYOR = 'Yeri bilinmiyor';
+const YER_KALITESI: Partial<Record<KaliteDurumu, string>> = { karar_bekliyor: ' (kalite kararı bekliyor)', red: ' (red)' };
+export function parcaYerleri(l: readonly ParcaYeri[]): { yer: string; adet: number }[] {
+  return konumlariTopla(l.flatMap((p) => {
+    const yolda = binde(p.yolda) < binde(p.miktar) ? binde(p.yolda) : binde(p.miktar);
+    const ek = YER_KALITESI[p.kalite] ?? '';
+    const adet = (m: bigint): number => Math.round(Number(m) / (p.birAdet ?? 1)) / 1000;
+    return [
+      { yer: `${p.yer}${ek}`, adet: adet(binde(p.miktar) - yolda) },
+      { yer: `${p.yer} › ${p.hedef ?? 'Yolda'}${ek}`, adet: adet(yolda) },
+    ];
+  }));
+}
+export const yerMetni = (l: readonly ParcaYeri[]): string =>
+  parcaYerleri(l).map((k) => `${k.yer} ${String(k.adet).replace('.', ',')}`).join(' · ') || YERI_BILINMIYOR;
+// Fason adımı parçanın hâlini değiştirmiyorsa dönen ile gidecek aynı görünür. Kabuldeki parça ancak başka yerdekiler gidecek adede
+// yetmiyorsa gidecektir; depocu dönmüş parçayı yeniden göndermesin.
+export function gidecekYerleri<T extends ParcaYeri & { konumTur: string }>(l: readonly T[], gidecek: number): T[] {
+  const disarida = l.filter((p) => p.konumTur !== 'kabul');
+  const adet = disarida.reduce((t, p) => t + Number(p.miktar) / (p.birAdet ?? 1), 0);
+  return adet + 0.001 >= gidecek ? disarida : [...l];
+}
+export interface UrunSevkiGirdisi {
+  kalemId: number; emirNo: string; malzemeAd: string | null; adet: string | null; firmaAd: string | null; siparisNo: string | null;
+  asama: 'birakilir' | 'sevkiyatta'; birak: string | null; planGunu: string | null; bekliyor: string | null;
+}
+// 4746: biten ürün son çıkış listesine düşene kadar da depo işidir: önce bırakılır, sonra sevkiyatı bekler (düğmesiz).
+export function urunSevkiIsi(u: UrunSevkiGirdisi, nereden: string): IsSatiri {
+  const birakilir = u.asama === 'birakilir';
+  return {
+    anahtar: `urun-sevki:${String(u.kalemId)}`, tur: 'sevk', no: u.emirNo, ozet: birakilir ? 'Biten ürün sevkiyata bırakılacak' : 'Biten ürün sevkiyatı bekliyor',
+    malzeme: u.malzemeAd, miktar: u.adet === null ? null : String(Number(u.adet)), birim: 'adet', nereden, nereye: u.firmaAd,
+    aciklama: [
+      u.siparisNo === null ? 'Siparişe bağlı değil.' : `Sipariş ${u.siparisNo}.`,
+      ...(birakilir ? [] : [u.planGunu === null ? 'Araç planlanmadı.' : `Sevk günü ${u.planGunu}.`]),
+    ].join(' '),
+    durum: birakilir ? 'Bırakılacak' : 'Sevk bekliyor', ton: birakilir ? 'bilgi' : 'pasif', zaman: u.bekliyor,
+    eylemler: u.birak === null ? [] : [{ anahtar: 'sevkiyata-birak', kayitId: null }], birak: u.birak, etiket: null,
+  };
+}
+// nereden: çıkacak parçanın gerçek yeri; emre bağlı olmayan çıkışta (sipariş kalemi, elle iş) yer çıkışta seçilir.
+export function sevkIsi(d: DepoSevkSatiri, nereden = 'Depo'): IsSatiri {
   const cikis = d.is === 'cikis';
   return {
     anahtar: `sevk:${d.kalemId}`, tur: 'sevk', no: d.emirNo ?? `Kalem ${d.kalemId}`, ozet: cikis ? 'Depodan çıkacak' : 'Depoya kabul edilecek',
-    malzeme: d.malzemeAd, miktar: d.adet, birim: null, nereden: cikis ? 'Depo' : d.firmaAd, nereye: cikis ? d.firmaAd : 'Depo',
+    malzeme: d.malzemeAd, miktar: d.adet, birim: null, nereden: cikis ? nereden : d.firmaAd, nereye: cikis ? d.firmaAd : 'Depo',
     aciklama: cikis ? 'Sevkiyat tetikledi; çıkış bu satırdan yazılır.' : 'Gelen kalem mal kabul belgesiyle kapanır.',
     durum: d.erken ? 'Erken' : 'Bekliyor', ton: d.erken ? 'uyari' : 'bilgi', zaman: d.tetiklendi,
     eylemler: cikis ? [{ anahtar: 'sevk-et', kayitId: d.kalemId }] : [{ anahtar: 'kabul-et', kayitId: d.siparisSatirId }],
-    etiket: null, ...(d.adetSabit === true ? { adetSabit: true } : {}),
+    etiket: null, ...(d.adetSabit === true ? { adetSabit: true } : {}), ...(cikis && d.kaynak === 'urun' ? { urunCikisi: true } : {}),
   };
 }
 // 4699: fason siparişi (no, firma, adet); fiyat yoktur.
@@ -2700,16 +2772,26 @@ const FASON_GIDIS_DURUMU = {
 // 4699: önceki adımın ürettiği sağlamdan gönderilmeyen kadarı "Fasona gidecek" satırıdır; sipariş yoksa da görünür. Depoda son çıkış
 // bekleyen kısım sevk listesinin satırıdır, burada ikinci satır olmaz. Hiç parça gitmemiş ve henüz üretilmemiş adımda satır yalnız
 // siparişin dönüş satırıyla birleşmek içindir (fasonBekliyor).
-export function fasonaIsi(g: FasonGidisGirdisi): (IsSatiri & FasonEsi) | null {
+export function fasonaIsi(g: FasonGidisGirdisi, nereden: string | null = 'Depo'): (IsSatiri & FasonEsi) | null {
   const bekliyor = g.gidecek === 0 && g.gonderilen === 0;
   if (!bekliyor && (g.gidecek === 0 || g.asama === null || g.asama === 'depoda')) return null;
   const d = bekliyor ? { durum: 'Üretim bekliyor', ton: 'pasif' as const } : FASON_GIDIS_DURUMU[g.asama as keyof typeof FASON_GIDIS_DURUMU];
   return {
     anahtar: `fasona:${String(g.isEmriId)}`, tur: 'fason', no: fasonSiparisNo(g.siparisler) ?? g.emirNo, ozet: fasonaOzeti(g.fasonda),
-    malzeme: g.malzemeAd, miktar: bekliyor ? null : String(g.gidecek), birim: bekliyor ? null : 'adet', nereden: 'Depo', nereye: fasonFirmasi(g.firmaAd, g.siparisler),
+    malzeme: g.malzemeAd, miktar: bekliyor ? null : String(g.gidecek), birim: bekliyor ? null : 'adet', nereden, nereye: fasonFirmasi(g.firmaAd, g.siparisler),
     aciklama: fasonSiparisMetni(g.siparisler), durum: d.durum, ton: d.ton, zaman: null,
     eylemler: g.birak === null ? [] : [{ anahtar: 'fasona-gonder', kayitId: null }], birak: g.birak, etiket: null,
     isEmriId: g.isEmriId, fasonGidisi: true, fasonda: g.fasonda, ...(bekliyor ? { fasonBekliyor: true } : {}),
+  };
+}
+// 4746: firmada duran parçanın dönüşü siparişe ya da sevkiyat kalemine bağlı olmasa da depo işidir; "Kabul et" mal kabulü o fason işiyle açar.
+export function fasondanDonecekIsi(g: Pick<FasonGidisGirdisi, 'isEmriId' | 'emirNo' | 'malzemeAd' | 'firmaAd' | 'siparisler' | 'fasonda'>): (IsSatiri & FasonEsi) | null {
+  if (g.fasonda <= 0) return null;
+  return {
+    anahtar: `fasonda:${String(g.isEmriId)}`, tur: 'fason', no: fasonSiparisNo(g.siparisler) ?? g.emirNo, ozet: 'Fasondan dönecek',
+    malzeme: g.malzemeAd, miktar: String(g.fasonda), birim: 'adet', nereden: fasonFirmasi(g.firmaAd, g.siparisler), nereye: 'Depo',
+    aciklama: fasonSiparisMetni(g.siparisler), durum: 'Fasonda', ton: 'bilgi', zaman: null, eylemler: [{ anahtar: 'kabul-et', kayitId: null }], etiket: null,
+    isEmriId: g.isEmriId, fasonDonecek: true,
   };
 }
 const fasonaOzeti = (fasonda: number | undefined): string => (fasonda === undefined || fasonda === 0 ? 'Fasona gidecek' : `Fasona gidecek, ${String(fasonda)} adet fasonda`);
@@ -2723,11 +2805,13 @@ export const fasonSevkIsi = (s: IsSatiri, g: Pick<FasonGidisGirdisi, 'firmaAd' |
 // olan eylemidir; gidiş yapılınca dönüş bugünkü satırıyla kalır. İş emri boş ya da eşi olmayan satır değişmez. Satırın emri ve projesi
 // gidişinkidir (ikisi aynı iş emrinin emri). 4699: firmada parça varken aynı satırdan dönüş de kabul edilir; hiç parça gitmemişken
 // kabul düğmesi yoktur (fasonda bilinmiyorsa dönüş satırı olduğu gibi kalır).
-export interface FasonEsi { isEmriId?: number | null; fasonGidisi?: boolean; fasonda?: number; fasonBekliyor?: boolean; malzemeId?: number | null }
+// 4746: fasonDonecek, firmadaki parçanın kendi satırıdır; dönüşü siparişte ya da sevkiyatta satır olarak duruyorsa ikinci satır olmaz.
+export interface FasonEsi { isEmriId?: number | null; fasonGidisi?: boolean; fasonda?: number; fasonBekliyor?: boolean; fasonDonecek?: boolean; malzemeId?: number | null }
 export function fasonSatirlariniBirlestir<T extends IsSatiri & FasonEsi>(tumu: readonly T[]): T[] {
   // 4699: erken bırakılmış gidiş hiç üretilmemişken de son çıkış listesindedir; adımın "bekliyor" satırı onun yanında ikinci satır olmaz.
   const gidisli = new Set(tumu.flatMap((s) => (s.fasonGidisi === true && s.fasonBekliyor !== true && s.isEmriId != null ? [s.isEmriId] : [])));
-  const satirlar = tumu.filter((s) => s.fasonBekliyor !== true || s.isEmriId == null || !gidisli.has(s.isEmriId));
+  const donuslu = new Set(tumu.flatMap((s) => (s.fasonDonecek !== true && s.isEmriId != null && (s.anahtar.startsWith('siparis:') || s.anahtar.startsWith('sevk:')) && s.fasonGidisi !== true ? [s.isEmriId] : [])));
+  const satirlar = tumu.filter((s) => s.isEmriId == null || ((s.fasonBekliyor !== true || !gidisli.has(s.isEmriId)) && (s.fasonDonecek !== true || !donuslu.has(s.isEmriId))));
   // Risk (D1 bakışı): parçalı gidiş ya da bölünmüş dönüşte (iş emrinde birden çok gidiş ya da dönüş) satırlar olduğu gibi kalır;
   // birleşme yalnız tam bir gidiş ve tam bir dönüş olduğunda, ki hiçbir kalemin eylemi kaybolmasın.
   const donusler = new Map<number, T[]>();
@@ -2756,7 +2840,7 @@ export function fasonSatirlariniBirlestir<T extends IsSatiri & FasonEsi>(tumu: r
       ...s, anahtar: `fason:${String(s.isEmriId)}`, tur: 'fason', no: d.no, ozet: fasonda > 0 ? fasonaOzeti(fasonda) : 'Fasona gidecek, dönüşü bu satırdan', malzeme: s.malzeme ?? d.malzeme,
       // 4661 D3: gidişte parçanın adı yoksa satır hizmetin adını taşır, işlenen malzeme altında kalır.
       malzemeId: s.malzemeId ?? d.malzemeId ?? null, islenen: (s.malzeme === null ? d.islenen : s.islenen) ?? null,
-      nereden: 'Depo', nereye: d.nereden ?? s.nereye, aciklama: `${fasonda > 0 ? `${String(fasonda)} adet fasonda` : 'Önce gönderilir'}; dönüş ${donus}`,
+      nereye: d.nereden ?? s.nereye, aciklama: `${fasonda > 0 ? `${String(fasonda)} adet fasonda` : 'Önce gönderilir'}; dönüş ${donus}`,
       durum: s.tur === 'fason' ? s.durum : 'Gidecek', ton: s.ton,
       eylemler: fasonda > 0 ? [...s.eylemler, ...d.eylemler] : s.eylemler,
     });
@@ -2764,14 +2848,16 @@ export function fasonSatirlariniBirlestir<T extends IsSatiri & FasonEsi>(tumu: r
   return l;
 }
 // Depo işi olan istek: açık ya da stok yok ve yolda teslimi yok; iş kutusunun "teslim bekleyen istek" sayısıyla aynı koşul.
-export const istekDepoIsiMi = (i: Pick<MalzemeIstegi, 'durum' | 'yoldaTeslim'>): boolean =>
-  (i.durum === 'acik' || i.durum === 'stok_yok') && (i.yoldaTeslim ?? null) === null;
+export const istekDepoIsiMi = (i: Pick<MalzemeIstegi, 'durum' | 'yoldaTeslim' | 'yoldaKismi'>): boolean =>
+  (i.durum === 'acik' || i.durum === 'stok_yok') && ((i.yoldaTeslim ?? null) === null || (i.yoldaKismi ?? null) !== null);
 export function istekIsi(i: MalzemeIstegi): IsSatiri {
+  const kismi = i.yoldaKismi ?? null;
+  const metin = i.aciklama ?? (i.durum === 'stok_yok' ? 'Açılışta stok istenenden azdı.' : 'Hazırlanıp teslim edilecek.');
   return {
     anahtar: `istek:${i.id}`, tur: 'istek', no: i.no, ozet: i.istasyonAd ? `${i.istasyonAd} istiyor` : 'Malzeme istendi',
-    malzeme: i.malzemeAd, miktar: i.miktar, birim: null, nereden: 'Depo', nereye: i.istasyonAd,
-    aciklama: i.aciklama ?? (i.durum === 'stok_yok' ? 'Açılışta stok istenenden azdı.' : 'Hazırlanıp teslim edilecek.'),
-    durum: i.durum === 'stok_yok' ? 'Stok yok' : 'Açık', ton: i.durum === 'stok_yok' ? 'uyari' : 'bilgi', zaman: i.acilis,
+    malzeme: i.malzemeAd, miktar: kismi?.kalan ?? i.miktar, birim: null, nereden: 'Depo', nereye: i.istasyonAd,
+    aciklama: kismi === null ? metin : `${kismiMetni(kismi)}. ${metin}`,
+    durum: kismi !== null ? 'Kısmen yolda' : i.durum === 'stok_yok' ? 'Stok yok' : 'Açık', ton: i.durum === 'stok_yok' ? 'uyari' : 'bilgi', zaman: i.acilis,
     eylemler: [{ anahtar: 'teslim-et', kayitId: i.id }],
     etiket: null,
   };
@@ -2908,6 +2994,114 @@ export function emirlereBol(miktar: bigint, netler: readonly { uretimEmriId: num
 }
 // 4685: Nereden listesinde adım statüsündeki parçanın depodaki yeri görünür ama seçilmez: malzeme isteği statü taşımaz, depo ham malzeme gönderir.
 export const DEPODAKI_ADIM_PARCASI = 'Depoda; depocu teslimle gönderir';
+// 4746: depoda duran, sıradaki adımını bekleyen emir parçası (fasondan dönen, rafa konan). Depodaki yerler rafın yerleri, kabul alanı,
+// karantina ve serbest ara alandır; deponun kendi istasyonu ayrıca verilir.
+const PARCANIN_DEPO_YERLERI: readonly KonumTuru[] = [...RAFA_HEDEF_TURLERI, 'kabul', 'karantina', 'ara_alan'];
+export const parcaDepodaMi = (konumTur: KonumTuru, depoIstasyonunda: boolean): boolean => PARCANIN_DEPO_YERLERI.includes(konumTur) || (konumTur === 'istasyon' && depoIstasyonunda);
+export interface ParcaAdimi {
+  isEmriId: number; opNo: number; ad: string; istasyonId: number | null; acik: boolean;
+  // Adımın önceki adımdan aldığı parçalar ve bir adet için stoktaki miktarı (binde).
+  girdiler: readonly { malzemeId: number; statuId: number | null; birAdet: bigint }[];
+  // Fason adımda: gidecek ve gidişi yazılıp depodan çıkmamış adet; istasyon adımında null.
+  fasonaAyrilan: number | null;
+}
+export interface DepodakiParca { malzemeId: number; statuId: number | null; kalite: KaliteDurumu; konumTur: KonumTuru; istasyonId: number | null; miktar: bigint; yolda: bigint }
+// Emrin depodaki parçalarının sıradaki istasyon adımı ve gönderilebilecek payı. Fasona gidecek parça burada iş olmaz ("Fasona gönder"
+// satırıdır). Fason parçanın statüsünü değiştirmediyse dönen ile gidecek aynı görünür: gidecek kadarı ayrılır, artan sıradaki adımındır;
+// kabul alanındaki parça dönen sayılır, ayrılan önce öteki yerlerden düşer. Zaten adımın istasyonunda duran parça iş değildir.
+export function parcaHedefleri<P extends DepodakiParca, A extends ParcaAdimi>(parcalar: readonly P[], adimlar: readonly A[]): { parca: P; adim: A; birAdet: bigint; pay: bigint }[] {
+  const anahtar = (x: { malzemeId: number; statuId: number | null }): string => `${String(x.malzemeId)}:${String(x.statuId)}`;
+  const gruplar = new Map<string, P[]>();
+  for (const p of parcalar) {
+    if (p.kalite !== 'serbest' && p.kalite !== 'sartli') continue;
+    gruplar.set(anahtar(p), [...(gruplar.get(anahtar(p)) ?? []), p]);
+  }
+  const sonuc: { parca: P; adim: A; birAdet: bigint; pay: bigint }[] = [];
+  for (const [k, l] of gruplar) {
+    let ayrilan = 0n;
+    let hedef: { adim: A; birAdet: bigint } | null = null;
+    // İstasyonu olmayan adım (fason dönüşünün giriş kalite kontrolü) yalnız ardından aynı parçayı alan istasyon adımı yoksa hedeftir.
+    for (const adim of adimlar) {
+      const girdi = adim.acik ? adim.girdiler.find((g) => anahtar(g) === k) : undefined;
+      if (girdi === undefined) continue;
+      if (adim.fasonaAyrilan === null) {
+        if (hedef === null || adim.istasyonId !== null) hedef = { adim, birAdet: girdi.birAdet };
+        if (adim.istasyonId !== null) break;
+        continue;
+      }
+      hedef = null;
+      ayrilan += BigInt(Math.max(0, adim.fasonaAyrilan)) * girdi.birAdet;
+    }
+    if (hedef === null) continue;
+    for (const parca of [...l].sort((a, b) => Number(a.konumTur === 'kabul') - Number(b.konumTur === 'kabul'))) {
+      const serbest = parca.miktar - parca.yolda;
+      if (serbest <= 0n) continue;
+      const dusen = serbest < ayrilan ? serbest : ayrilan;
+      ayrilan -= dusen;
+      if (serbest > dusen && !(parca.istasyonId !== null && parca.istasyonId === hedef.adim.istasyonId)) sonuc.push({ parca, ...hedef, pay: serbest - dusen });
+    }
+  }
+  return sonuc;
+}
+// Kalite kararını bekleyen parçanın karardan sonraki adımı (yalnız gösterim); son adımdan çıkan parçada null.
+export function karardanSonrakiAdim<A extends ParcaAdimi>(parca: { malzemeId: number; statuId: number | null }, adimlar: readonly A[]): A | null {
+  const uyan = adimlar.filter((a) => a.acik && a.fasonaAyrilan === null && a.girdiler.some((g) => g.malzemeId === parca.malzemeId && g.statuId === parca.statuId));
+  return uyan.find((a) => a.istasyonId !== null) ?? uyan[0] ?? null;
+}
+export interface ParcaIsiGirdisi {
+  emirId: number; emirNo: string; bakiyeId: number; malzemeAd: string | null; adet: string; yolda: string | null; yer: string; partiId: number | null; lotNo: string | null;
+  kalite: KaliteDurumu; konumaGelis: string | null; opNo: number | null; adimAd: string | null; istasyonAd: string | null;
+  // Parça bu yerden rafa da kalkabilir (rafaKaynakEngeli yok): satırda ikinci düğme olur, ayrı "Rafa yerleştir" satırı açılmaz.
+  rafaKalkar: boolean;
+}
+export const PARCA_ISTASYONU_YOK = 'Adımın istasyonu seçilmemiş; planlama istasyonu seçince gönderilir.';
+export function parcaIsi(p: ParcaIsiGirdisi): IsSatiri {
+  const kararda = p.kalite === 'karar_bekliyor';
+  const adim = p.opNo === null ? null : `OP ${String(p.opNo)}${p.adimAd === null ? '' : ` ${p.adimAd}`}`;
+  const gider = !kararda && p.istasyonAd !== null;
+  return {
+    anahtar: `parca:${String(p.bakiyeId)}:${String(p.emirId)}`, tur: 'transfer', no: p.emirNo,
+    ozet: kararda ? 'Parça kalite kararı bekliyor' : 'Parça sıradaki adıma verilecek', malzeme: p.malzemeAd, miktar: p.adet, birim: 'adet', nereden: p.yer, nereye: p.istasyonAd,
+    aciklama: [
+      adim === null ? 'Rotanın son adımı bitti.' : `Sıradaki adım ${adim}.`,
+      ...(kararda ? ['Karardan sonra hazırlanır.'] : p.istasyonAd === null ? [PARCA_ISTASYONU_YOK] : []),
+      ...(p.yolda === null ? [] : [`${p.yolda.replace('.', ',')} adet yolda.`]),
+      ...(p.kalite === 'sartli' ? ['Şartlı parça, istasyonda da şartlı kalır.'] : []),
+    ].join(' '),
+    durum: kararda ? 'Kararda' : gider ? 'Hazırlanacak' : 'İstasyon bekliyor', ton: gider ? 'bilgi' : 'pasif', zaman: p.konumaGelis,
+    eylemler: kararda ? [] : [
+      ...(gider ? [{ anahtar: 'parca-hazirla' as const, kayitId: p.bakiyeId }] : []), ...(p.rafaKalkar ? [{ anahtar: 'rafa-yerlestir' as const, kayitId: p.bakiyeId }] : []),
+    ],
+    etiket: p.partiId === null || p.lotNo === null ? null : { partiId: p.partiId, no: p.lotNo }, lotKalite: p.kalite,
+  };
+}
+export const PARCA_ARTIK_YOK = 'Bu parça artık bu yerde bu emrin sıradaki adımını beklemiyor; listeyi yenileyin.';
+export function parcaHazirlaEngeli(aday: { istasyonId: number | null; adet: bigint } | undefined, istenen: bigint): string | null {
+  if (aday === undefined) return PARCA_ARTIK_YOK;
+  if (aday.istasyonId === null) return PARCA_ISTASYONU_YOK;
+  return istenen > aday.adet ? `Emrin burada gönderilebilecek ${bindenMetin(aday.adet)} adedi var; fazlası gönderilmez.` : null;
+}
+// Emrin payı kaç parça: stoktaki miktar yukarı yuvarlandığı için (kg, metre) en yakın tam adet; bir adetten azsa olduğu gibi.
+export function payAdedi(pay: bigint, birAdet: bigint): bigint {
+  const adet = (pay * 1000n + birAdet / 2n) / birAdet;
+  const tam = ((adet + 500n) / 1000n) * 1000n;
+  return tam === 0n ? adet : tam;
+}
+// İstenen adedin stoktaki miktarı; tamamı isteniyorsa payın kendisi (yuvarlama artığı yerde kalmaz), hiçbir durumda payı aşmaz.
+export function adedinMiktari(istenen: bigint, aday: { adet: bigint; pay: bigint; birAdet: bigint }): bigint {
+  const miktar = (istenen * aday.birAdet) / 1000n;
+  return istenen === aday.adet || miktar > aday.pay ? aday.pay : miktar;
+}
+// Aynı yerdeki lotun "Rafa yerleştir" satırı, tamamı düğmeli parça satırlarındaysa düşer (düğmesi o satırlardadır); artan varsa kalır.
+export function rafaSatirlariniSadelestir<T extends Pick<IsSatiri, 'anahtar' | 'miktar'> & { parcaMiktari?: bigint }>(l: readonly T[]): T[] {
+  const parcada = new Map<string, bigint>();
+  for (const s of l) {
+    if (s.parcaMiktari === undefined) continue;
+    const rafa = `rafa:${s.anahtar.split(':')[1]!}`;
+    parcada.set(rafa, (parcada.get(rafa) ?? 0n) + s.parcaMiktari);
+  }
+  return l.filter((s) => !parcada.has(s.anahtar) || s.miktar === null || parcada.get(s.anahtar)! < binde(s.miktar));
+}
 // Bugünkü iş kutusunun sayıları: tek tek kaydı başka listede olan uyarılar özet satırı olur (sayı 0 ise satır yok).
 export function panoIsleri(k: Pick<IsKutusuCevabi, 'eksiBakiye' | 'kritik' | 'logoFarki' | 'logoHatasi' | 'fasondaEksik'>): IsSatiri[] {
   const ozet = (anahtar: string, tur: IsTuru, sayi: number, ozetMetni: string, aciklama: string, ton: IsSatiri['ton'], eylemler: IsSatiri['eylemler']): IsSatiri[] =>
@@ -3078,14 +3272,101 @@ export function acilisTekrarKarari(a: { secim: 'ilk' | 'ikinci'; taban: string; 
 
 // ---- 4638 D3: emir satırı (emrin ilk hammadde adımının malzeme işi) --------------------------------------------------------------
 // İlk hammadde adımı: hammadde bileşeni olan en küçük OP; o OP'nin hammaddeleri ve brüt ihtiyacı (tamamlamadaki yuvarlamayla).
-export function ilkHmAdimi(satirlar: readonly { malzemeNo: number; opNo: number | null; brut: string }[], hammaddeMi: (malzemeId: number) => boolean): { opNo: number; ihtiyac: Map<number, bigint> } | null {
-  const hm = satirlar.filter((x) => x.opNo !== null && hammaddeMi(x.malzemeNo));
-  if (hm.length === 0) return null;
-  const opNo = Math.min(...hm.map((x) => x.opNo!));
-  return { opNo, ihtiyac: ihtiyacToplami(hm.filter((x) => x.opNo === opNo).map((x) => ({ malzemeId: x.malzemeNo, brut: x.brut }))) };
+export interface MalzemeAdimi { opNo: number; ihtiyac: Map<number, bigint> }
+export const ilkHmAdimi = (satirlar: readonly { malzemeNo: number; opNo: number | null; brut: string }[], hammaddeMi: (malzemeId: number) => boolean): MalzemeAdimi | null =>
+  malzemeAdimlari(satirlar, hammaddeMi)[0] ?? null;
+// 4746: malzeme isteyen bütün adımlar, OP sırasıyla.
+export function malzemeAdimlari(satirlar: readonly { malzemeNo: number; opNo: number | null; brut: string }[], verilirMi: (malzemeId: number) => boolean): MalzemeAdimi[] {
+  const l = satirlar.filter((x) => x.opNo !== null && verilirMi(x.malzemeNo));
+  return [...new Set(l.map((x) => x.opNo!))].sort((a, b) => a - b)
+    .map((opNo) => ({ opNo, ihtiyac: ihtiyacToplami(l.filter((x) => x.opNo === opNo).map((x) => ({ malzemeId: x.malzemeNo, brut: x.brut }))) }));
+}
+// Depodan istasyona verilen kart türleri; hizmet, demirbaş ve sarf adıma verilmez (ilk adım kuralı yalnız hammaddeye bakar).
+export const ADIMA_VERILEN_TURLER: ReadonlySet<string> = new Set(['hammadde', 'yarimamul', 'ticari_mal']);
+// Emre verilen toplam, malzemeyi isteyen adımlara OP sırasıyla sayılır: önceki adımların ihtiyacından artan bu adımındır.
+export function adimaVerilen(verilen: bigint, adimlar: readonly MalzemeAdimi[], opNo: number, malzemeId: number): bigint {
+  const artan = verilen - adimlar.filter((a) => a.opNo < opNo).reduce((t, a) => t + (a.ihtiyac.get(malzemeId) ?? 0n), 0n);
+  return artan > 0n ? artan : 0n;
+}
+// Aynı malzemeyi birden çok adım istiyorsa istek, istasyonu tutan adımındır; tutan yoksa ilkinindir.
+export function istegiAdiminMi(istek: { malzemeId: number; istasyonId: number | null }, adimlar: readonly { opNo: number; istasyonId: number | null; ihtiyac: ReadonlyMap<number, bigint> }[], opNo: number): boolean {
+  const adaylar = adimlar.filter((a) => a.ihtiyac.has(istek.malzemeId));
+  return (adaylar.find((a) => a.istasyonId !== null && a.istasyonId === istek.istasyonId) ?? adaylar[0])?.opNo === opNo;
+}
+// Depoda verilecek serbest malzeme yokken istek açmak ancak satın almaya haber vermek içindir; malzeme zaten karantinada ya da siparişteyse
+// hazırlanacak bir şey yoktur, neden yazılır. Depo ve satın alma bilgisi okunmadıysa engel yazılmaz.
+export function malzemeEngeli(g: { serbest: bigint; karantinada: bigint; birim: string | null; siparis: { no: string | null; termin: string | null } | null }): string | null {
+  if (g.serbest > 0n) return null;
+  const miktar = `${bindenMetin(g.karantinada).replace('.', ',')}${g.birim === null ? '' : ` ${g.birim}`}`;
+  const siparis = g.siparis === null ? null : `Sipariş ${g.siparis.no ?? 'numarasız'} bekleniyor${g.siparis.termin === null ? '' : `, termin ${tarihMetni(g.siparis.termin)}`}.`;
+  const parcalar = [g.karantinada > 0n ? `Karantinada ${miktar}, kalite kararı bekliyor.` : null, siparis].filter((x) => x !== null);
+  return parcalar.length === 0 ? null : (g.karantinada > 0n ? parcalar : ['Depoda yok.', ...parcalar]).join(' ');
 }
 // V2 (Risk 1): adıma verilen, emre teslim alınan ile net sarfın büyüğüdür; toplam değil (teslim edilip sarf edilen iki kez sayılmaz).
 export const emreVerilen = (teslimAlinan: bigint, netSarf: bigint): bigint => (teslimAlinan > netSarf ? teslimAlinan : netSarf);
+// 4746: bölünen emre verilen malzeme partilerindir, depo yeniden vermez. Üstün kendi ihtiyacından artanı (dağıtılmış üst kaydın kendi
+// ihtiyacı yoktur) doğrudan partilerine kimlik sırasıyla, her birine eksiği kadar geçer; toplam verilen artmaz. İptal parti pay almaz.
+// Emrin ayrıntısında bir malzemenin satırı: listedeki emir satırıyla aynı kural (emirIsi), tek malzeme için.
+export function adimMalzemesiIsi(g: Omit<EmirIsiGirdisi, 'malzemeler'>, m: EmirMalzemesi, islemler: readonly string[]): { durum: string; ton: EmirYoluTonu; eylem: 'malzeme-hazirla' | 'teslim-et' | null; neden: string | null } | null {
+  const is = emirIsi({ ...g, malzemeler: [m] });
+  if (is === null) return null;
+  const e = is.eylemler[0]?.anahtar;
+  const yetkili = isEylemleriniSuz(is, islemler).eylemler.length > 0;
+  const eylem = yetkili && (e === 'malzeme-hazirla' || e === 'teslim-et') ? e : null;
+  const neden = e !== undefined ? null : is.durum === 'Depoda yok' ? m.engel ?? null : is.durum === 'Ana emirde istendi' ? 'Bölünmeden önce ana emre açılan istekle verilecek.' : null;
+  return { durum: is.durum, ton: is.ton === 'uyari' ? 'uyari' : neden !== null ? 'pasif' : 'bilgi', eylem, neden };
+}
+// 4746: emrin adımında elle yapılabilecek depo işlerinden o an yapılamayanlar ve nedeni. Yapılabilen iş (Depo işleri satırı) burada yoktur.
+export interface AdimEngeliGirdisi {
+  fason: boolean; tamam: boolean; firmaVar: boolean; onceki: { opNo: number; hazir: number | null } | null; fasonda: number; eylemler: ReadonlySet<string>;
+  // Adımın işi var ama kişiye düğmesi gelmedi (yetki): iş yok denmez.
+  dugmesizIs: boolean; islemler: readonly string[];
+}
+export function adimEngelleri(a: AdimEngeliGirdisi): { eylem: 'parca-hazirla' | 'fasona-gonder' | 'kabul-et'; neden: string }[] {
+  if (a.tamam || a.dugmesizIs) return [];
+  const parcaYok = a.onceki !== null && !((a.onceki.hazir ?? 0) > 0) ? `OP ${String(a.onceki.opNo)} henüz parça bitirmedi.` : null;
+  const yetkili = (e: 'parca-hazirla' | 'fasona-gonder' | 'kabul-et') => isEylemiYetkisiVarMi(a.fason ? 'fason' : 'transfer', e, a.islemler);
+  if (!a.fason) return a.onceki === null || a.eylemler.has('parca-hazirla') || !yetkili('parca-hazirla') ? [] : [{ eylem: 'parca-hazirla', neden: parcaYok ?? 'Depoda bu operasyonu bekleyen parça yok.' }];
+  return [
+    ...(a.eylemler.has('fasona-gonder') || a.eylemler.has('sevk-et') || !yetkili('fasona-gonder') ? []
+      : [{ eylem: 'fasona-gonder' as const, neden: parcaYok ?? (a.firmaVar ? 'Gidecek parça yok.' : 'Fason firması seçilmedi.') }]),
+    ...(a.eylemler.has('kabul-et') || a.fasonda > 0 || !yetkili('kabul-et') ? [] : [{ eylem: 'kabul-et' as const, neden: 'Firmada parça yok.' }]),
+  ];
+}
+// Ürün sevkinin nedeni: emir sürerken üretilen parçayı erken bırakmak gerekçe ister, planlamanın işidir.
+export function sevkEngeli(g: { isVar: boolean; tamamlandi: boolean; uretilen: number | null; emirBitti: boolean; islemler: readonly string[] }): { eylem: 'sevk-et'; neden: string }[] {
+  if (g.isVar || g.tamamlandi || !isEylemiYetkisiVarMi('sevk', 'sevk-et', g.islemler)) return [];
+  return [{ eylem: 'sevk-et', neden: !((g.uretilen ?? 0) > 0) ? 'Biten ürün yok.' : g.emirBitti ? 'Depodan çıkacak ürün yok.' : 'Emir bitince sevk edilir; erken çıkışı planlama bırakır.' }];
+}
+// Emre bağlı siparişin durumu; gelen bilinmiyorsa kalan da bilinmez. Satışta gelen, müşteriye gidendir.
+export function emirSiparisiDurumu(s: { tur: 'satis' | 'malzeme' | 'fason'; miktar: bigint | null; gelen: bigint | null; kapali: boolean; termin: string | null }, bugun: string): { kalan: bigint | null; durum: string; ton: EmirYoluTonu } {
+  const kalan = s.miktar === null || s.gelen === null ? null : s.miktar > s.gelen ? s.miktar - s.gelen : 0n;
+  if (kalan === 0n) return { kalan, durum: s.tur === 'satis' ? 'Sevk edildi' : 'Tamamlandı', ton: 'tamam' };
+  if (s.kapali) return { kalan, durum: 'Kapatıldı', ton: 'pasif' };
+  const gecikti = s.termin !== null && s.termin < bugun;
+  const kismi = s.gelen !== null && s.gelen > 0n;
+  const durum = kismi ? (s.tur === 'satis' ? 'Kısmi gitti' : 'Kısmi geldi') : s.tur === 'satis' ? 'Sevk bekliyor' : 'Bekleniyor';
+  return { kalan, durum: gecikti ? `${durum}, gecikti` : durum, ton: gecikti ? 'hata' : kismi ? 'uyari' : 'bilgi' };
+}
+export interface BolunenEmir { id: number; ustId: number | null; ustKayit: boolean; iptal: boolean; ihtiyac: bigint; verilen: bigint }
+export function bolunenVerilenler(l: readonly BolunenEmir[]): Map<number, bigint> {
+  const kimlikler = new Set(l.map((e) => e.id));
+  const sonuc = new Map(l.map((e) => [e.id, e.verilen]));
+  const sirali = [...l].sort((a, b) => a.id - b.id);
+  const paylastir = (ust: BolunenEmir): void => {
+    let artan = sonuc.get(ust.id)! - (ust.ustKayit || ust.iptal ? 0n : ust.ihtiyac);
+    for (const p of sirali.filter((e) => e.ustId === ust.id)) {
+      const eksik = p.iptal ? 0n : p.ihtiyac - p.verilen;
+      const pay = artan <= 0n || eksik <= 0n ? 0n : artan < eksik ? artan : eksik;
+      artan -= pay;
+      sonuc.set(p.id, p.verilen + pay);
+      sonuc.set(ust.id, sonuc.get(ust.id)! - pay);
+      paylastir(p);
+    }
+  };
+  for (const kok of sirali.filter((e) => e.ustId === null || !kimlikler.has(e.ustId))) paylastir(kok);
+  return sonuc;
+}
 // 4695 D5: ilk adıma giren parça sayısı: her hammaddenin net teslimi / parça başı miktarı (aşağı yuvarlanır), en az geleni sınırdır. Miktarların
 // ikisi de kartın stok birimindedir. Bir hammaddenin kaydı yoksa ya da eksikse giren bilinmez (null).
 export function ilkAdimaGiren(
@@ -3102,11 +3383,13 @@ export function ilkAdimaGiren(
   }
   return enAz === null || enAz === 0n ? null : Number(enAz);
 }
-export interface EmirMalzemesi { malzemeId: number; ad: string | null; birim: string | null; ihtiyac: bigint; verilen: bigint; rezerve: bigint }
+// engel: depoda verilecek serbest malzeme yok ve nedeni belli (malzemeEngeli). ustteIstenen: bölünmeden önce ana emre açılmış isteklerden bu partiye düşen, daha verilmemiş miktar.
+export interface EmirMalzemesi { malzemeId: number; ad: string | null; birim: string | null; ihtiyac: bigint; verilen: bigint; rezerve: bigint; ustteIstenen?: bigint; engel?: string | null }
 export interface EmirIsiGirdisi {
   emirId: number; emirNo: string; acilma: string; opNo: number; istasyonAd: string | null; malzemeler: readonly EmirMalzemesi[];
   // Emrin ilk adım malzemelerinden açık (teslim edilmemiş, iptal edilmemiş) ilk istek.
-  istek: { id: number; durum: MalzemeIstegiDurumu } | null;
+  // yolda ve kalan: isteğe gönderilmiş, teslim alınmamış miktar ve gönderilecek kalan.
+  istek: { id: number; durum: MalzemeIstegiDurumu; yolda?: bigint; kalan?: bigint } | null;
   rezerveFisNo: string | null;
   // 4638 D4: ilk adım malzemelerinin satın alması (talep ya da açık sipariş); yoksa boş.
   tedarik?: readonly EmirTedarigi[];
@@ -3128,16 +3411,22 @@ export function emirIsi(g: EmirIsiGirdisi): IsSatiri | null {
   if (eksikler.length === 0) return null;
   const tek = g.malzemeler.length === 1 ? g.malzemeler[0]! : null;
   const rezerve = g.malzemeler.reduce((a, m) => a + m.rezerve, 0n);
-  const durum = g.istek !== null ? ISTEKLI_DURUM[g.istek.durum] ?? 'İstek açık' : rezerve > 0n ? 'Rezerve var' : 'Malzeme bekliyor';
-  const verilenMetni = tek === null ? `${eksikler.length} malzeme bekliyor` : `Verilen ${bindenMetin(tek.verilen)}`;
+  const yolda = g.istek?.yolda ?? 0n;
+  const kalan = g.istek?.kalan ?? 0n;
+  const yoldaMetni = yolda === 0n ? '' : kalan > 0n ? ` · ${kismiMetni({ yolda: bindenMetin(yolda), kalan: bindenMetin(kalan) })}` : ` · ${bindenMetin(yolda)} yolda`;
+  // Bölünmeden önce ana emre açılan istek eksiği karşılıyorsa parti ayrıca istemez; o istek kendi satırında teslim edilir.
+  const ustte = g.istek === null && eksikler.every((m) => (m.ustteIstenen ?? 0n) >= m.ihtiyac - m.verilen);
+  const engelli = g.istek === null && !ustte && eksikler.every((m) => (m.engel ?? null) !== null);
+  const durum = yolda > 0n ? (kalan > 0n ? 'Kısmen yolda' : 'Yolda') : g.istek !== null ? ISTEKLI_DURUM[g.istek.durum] ?? 'İstek açık' : ustte ? 'Ana emirde istendi' : engelli ? 'Depoda yok' : rezerve > 0n ? 'Rezerve var' : 'Malzeme bekliyor';
+  const verilenMetni = tek === null ? eksikler.length < g.malzemeler.length ? `Eksik: ${eksikler.map((m) => m.ad ?? '—').join(', ')}` : `${eksikler.length} malzeme bekliyor` : `Verilen ${bindenMetin(tek.verilen)}`;
   const rezerveMetni = rezerve === 0n ? '' : tek === null ? ' · Rezerve var' : ` · Rezerve ${bindenMetin(tek.rezerve)}${tek.birim ? ` ${tek.birim}` : ''}`;
   return {
     anahtar: `emir:${g.emirId}`, tur: 'uretim', no: g.emirNo, ozet: `İlk HM adımı OP ${g.opNo}`,
-    malzeme: tek === null ? `${g.malzemeler.length} malzeme` : tek.ad, miktar: tek === null ? null : bindenMetin(tek.ihtiyac), birim: tek?.birim ?? null,
+    malzeme: tek !== null ? tek.ad : eksikler.length < g.malzemeler.length ? eksikler.map((m) => m.ad ?? '—').join(', ') : `${g.malzemeler.length} malzeme`, miktar: tek === null ? null : bindenMetin(tek.ihtiyac), birim: tek?.birim ?? null,
     nereden: 'Depo', nereye: g.istasyonAd,
-    aciklama: `${verilenMetni}${rezerveMetni}${g.rezerveFisNo === null ? '' : ` (${g.rezerveFisNo})`}${(g.tedarik ?? []).length === 0 ? '' : ` · ${tedarikMetni(g.tedarik!)}`}.`,
+    aciklama: `${verilenMetni}${yoldaMetni}${rezerveMetni}${g.rezerveFisNo === null ? '' : ` (${g.rezerveFisNo})`}${(g.tedarik ?? []).length === 0 ? '' : ` · ${tedarikMetni(g.tedarik!)}`}.`,
     durum, ton: g.istek?.durum === 'stok_yok' ? 'uyari' : 'bilgi', zaman: g.acilma,
-    eylemler: g.istek === null ? [{ anahtar: 'malzeme-hazirla', kayitId: g.emirId }] : [{ anahtar: 'teslim-et', kayitId: g.istek.id }],
+    eylemler: ustte || engelli ? [] : g.istek === null ? [{ anahtar: 'malzeme-hazirla', kayitId: g.emirId }] : yolda > 0n && kalan <= 0n ? [] : [{ anahtar: 'teslim-et', kayitId: g.istek.id }],
     etiket: null,
   };
 }
@@ -3183,7 +3472,7 @@ export function emirYoluAsamasi(g: {
   // Emrin depodan çıkacak ürün sevki işi var (Depo işleri satırı); sevk durumu okunamasa da aşama sevktir (Sevk et düğmesiyle tutarlı).
   sevkIsi?: boolean;
 }): { tur: 'malzeme' | 'fason' | 'sevk' | 'uretim'; metin: string; ton: EmirYoluTonu } {
-  if (g.malzeme?.bekliyor) return { tur: 'malzeme', metin: `Malzeme: ${g.malzeme.durum}`, ton: g.malzeme.ton };
+  if (g.malzeme?.bekliyor) return { tur: 'malzeme', metin: g.malzeme.durum === 'Malzeme bekliyor' ? g.malzeme.durum : `Malzeme: ${g.malzeme.durum}`, ton: g.malzeme.ton };
   const f = g.adimlar.find((a) => a.fason && (a.durum === 'Fasonda' || a.durum === 'Gidecek'));
   if (f !== undefined) return { tur: 'fason', metin: `Fason: ${f.durumMetni ?? f.durum}`, ton: f.ton };
   if (g.sevk !== null && g.sevk.durum !== 'Tamamlandı') return { tur: 'sevk', metin: `Sevk: ${g.sevk.durum}`, ton: g.sevk.ton };

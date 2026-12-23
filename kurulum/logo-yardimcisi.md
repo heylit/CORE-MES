@@ -373,6 +373,9 @@ Hepsi yalnız `GET` ve yalnız SQL `SELECT`; Logo'ya hiç yazmaz, COM oturumu ku
 - `GET /api/Material/{kod}/lastPurchases`: en yeni alış faturası satırları, en çok 10; alışı olmayan kart boş dizi.
 - `GET /api/Arp/search?q={metin}`: kullanımdaki (`ACTIVE = 0`) cariler kodda ya da ünvanda (içinde, `LIKE` özel karakterleri kaçırılır) ya da vergi /
   T.C. kimlik numarasında (tam) aranır; en az 3, en çok 100 karakter, en çok 20 sonuç.
+- `GET /api/Arp/crmCodes`: kullanımdaki (`LG_CSTVND.ACTIVE = 0`) bir CRM satış müşterisine bağlı bütün cari kodları tek okumada (4764):
+  `{ codes, count }`, kod sırasıyla; bağ koşulu `SalesOffer/customer` ile aynıdır, yalnız okur. CORE teklifte müşteri ararken gösterdiği CRM
+  durumunu cari listesiyle aynı sıklıkta buradan saklar. Eski yardımcıda uç yoktur (404); aramada durum "CRM bilinmiyor" görünür.
 - `GET /api/Document/search?type={project|salesOrder|purchaseOrder|salesOffer|demand}&q={metin}&days={gün}`: belge araması (3360 a). Başlıkta
   (fiş no, belge no, cari kodu ve ünvanı, açıklama, proje kodu ve adı) ve satırda (malzeme ya da hizmet kodu ve adı, satır açıklaması; talepte
   satır türüne göre malzeme ya da hizmet kodu ve adı) içinde arar; `q` 3-100 karakter, `days` 1-3650 (varsayılan 365; projede yok sayılır), en çok 50 belge, belge başına en çok

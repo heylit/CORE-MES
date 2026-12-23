@@ -14,6 +14,7 @@ import { tezgahIstemcisiKur } from './istemci.ts';
 import { sahteMtconnectAc } from './sahte-mtconnect.ts';
 import type { SahteMtconnect } from './sahte-mtconnect.ts';
 import { ayrinti, durum, okumaTuru, yeniTurBellegi, zamanlanmisTur } from './servis.ts';
+import { enEskiGecmisParcasiniSil, eskiGecmisParcasiniSil } from './sorgular.ts';
 import type { TurBellegi } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -550,6 +551,28 @@ describe('tezgah bağlantısı denemesi (kart 3373, gerçek PostgreSQL)', () => 
       const bosluk = await vt().tek<{ z: Date }>("SELECT zaman AS z FROM tezgah_veri_boslugu WHERE neden = 'satir-siniri'");
       assert.ok(bosluk !== null && eski !== null && bosluk.z.getTime() <= eski.en.getTime(), 'boşluk kalan en eski kayıttan önce biter');
       assert.equal((await istek('POST', '/ayarlar/tezgah-baglantisi.satir-siniri/degistir', { deger: 2_000_000 })).statusCode, 200);
+    });
+
+    // 4765: her test başındaki DELETE sayfaları bırakır; kendiliğinden ANALYZE o an "0 satır" yazarsa `id IN (alt sorgu)` iç içe
+    // döngüye düşüp dakikalar sürüyordu (CI'da 57014). Silme istatistikten bağımsız hızlı kalmalı.
+    test('temizlik silmeleri, tablo boşken alınmış istatistikle de 150.000 satırda süre sınırına takılmaz', async () => {
+      await vt().sorgu(
+        `INSERT INTO tezgah_deger_gecmisi (cihaz_adi, data_item_id, sira, zaman, deger)
+         SELECT 'ORN-T01', 'bos', n, $1::timestamptz - n * interval '1 second', n::text FROM generate_series(1, 5000) n`, [new Date(simdi)]);
+      await vt().sorgu('DELETE FROM tezgah_deger_gecmisi');
+      await ortam!.sahip.sorgu('ANALYZE tezgah_deger_gecmisi');
+      assert.equal((await ortam!.sahip.tek<{ n: number }>("SELECT reltuples::int AS n FROM pg_class WHERE oid = 'tezgah_deger_gecmisi'::regclass"))?.n, 0);
+      await vt().sorgu(
+        `INSERT INTO tezgah_deger_gecmisi (cihaz_adi, data_item_id, sira, zaman, deger)
+         SELECT 'ORN-T01', 'ek', n, $1::timestamptz - interval '30 hours' - n * interval '0.5 second', n::text FROM generate_series(1, 150000) n`, [new Date(simdi)]);
+      const sonuc = await vt().tx(async (db) => {
+        await db.sorgu("SET LOCAL statement_timeout = '3s'");
+        const yas = await eskiGecmisParcasiniSil(db, new Date(simdi - 24 * 3_600_000), 10_000);
+        const sinir = await enEskiGecmisParcasiniSil(db, 10_000);
+        return { yas, sinir: sinir.silinen };
+      });
+      assert.deepEqual(sonuc, { yas: 10_000, sinir: 10_000 });
+      assert.equal(await say('tezgah_deger_gecmisi'), 130_000);
     });
 
     test('temizlik 10.000 satırlık parçalarla yapılır: tek turda en çok bütçe kadar silinir, kalanı sonraki turda sürer', async () => {

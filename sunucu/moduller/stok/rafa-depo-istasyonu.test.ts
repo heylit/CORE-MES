@@ -7,7 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { IstasyonTipi } from '#paylasilan/sozlesme/istasyonlar.ts';
-import { isMalzemeleriCevabi, islerCevabi, rafaYerlestirCevabi, type HareketCevabi, type TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { isMalzemeleriCevabi, islerCevabi, rafaYerlestirCevabi, uretimEmriIsleriCevabi, type HareketCevabi, type TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -373,5 +373,32 @@ describe('stok: depo istasyonundan rafa yerleştirme (gerçek PostgreSQL)', { ti
 
     await teslimEt(e, 3, e.ist.id, raf);
     assert.deepEqual([await bakiye(raf), await bakiye(e.ist.konum)], [0, 3], 'statülü parça raftan istasyona gider');
+  });
+  test('4746: fasona gidecek parçanın yeri iki listede de aynıdır: istasyon, yoldaki teslim ve raf ayrı yazar, adetlerin yeri adımında görünür', async () => {
+    hm = await kart('hammadde');
+    const e = await emir(5);
+    const kod = async (id: number) => (await o().vt.tek<{ kod: string }>('SELECT kod FROM stok_konum WHERE id = $1', [id]))!.kod;
+    const [ist, depoKodu] = [await kod(e.ist.konum), await kod(depoYeri)];
+    const oku = async () => {
+      const depo = islerCevabi.parse((await istek('depo', 'GET', '/stok/isler')).govde).satirlar.find((x) => x.anahtar === `fasona:${String(e.adimlar[1])}`);
+      const emirSatiri = uretimEmriIsleriCevabi.parse((await istek('depo', 'GET', '/stok/uretim-emri-isleri')).govde).satirlar.find((x) => x.emirId === e.id)!;
+      const fasonAdimi = emirSatiri.operasyonlar.find((x) => x.opNo === 20)!;
+      return { nereden: [depo?.nereden, fasonAdimi.isler[0]?.nereden], op10: emirSatiri.operasyonlar.find((x) => x.opNo === 10)!.konumlar, emir: emirSatiri.konumlar };
+    };
+    const ilk = await oku();
+    assert.deepEqual([ilk.nereden, ilk.op10, ilk.emir], [[`${ist} 5`, `${ist} 5`], [{ yer: ist, adet: 5 }], [{ yer: ist, adet: 5 }]]);
+    // Yoldaki teslim: parça hâlâ gönderenin yerindedir, gideceği yer yanında yazar.
+    const g = await istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: hm, miktar: '3', statuId: statu.get(10), partiId: e.parti, kaynak: { konumId: e.ist.konum }, hedef: { istasyonId: depoIstasyonu }, uretimEmriId: e.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID(),
+    });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.deepEqual((await oku()).nereden, [`${ist} 2 · ${ist} › ${depoKodu} 3`, `${ist} 2 · ${ist} › ${depoKodu} 3`]);
+    assert.equal((await istek('alan', 'POST', `/stok/teslimler/${String(g.govde.teslim.id)}/teslim-al`, { surum: g.govde.teslim.surum, alinan: '3' })).durum, 200);
+    const raf = await goz();
+    assert.equal((await yerlestir(await bakiyeId(depoYeri), raf, 3)).durum, 200);
+    const rafKodu = await kod(raf);
+    const son = await oku();
+    assert.deepEqual(son.nereden, [`${ist} 2 · ${rafKodu} 3`, `${ist} 2 · ${rafKodu} 3`]);
+    assert.deepEqual(son.op10, [{ yer: ist, adet: 2 }, { yer: rafKodu, adet: 3 }]);
   });
 });

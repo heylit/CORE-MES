@@ -4,7 +4,7 @@ import {
   KARNE_SINIF_ALT_SINIRLARI, LOT_KARARLARI, LOT_KARAR_PUANI, TESLIM_TOLERANS_GUNU,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type {
-  FaaliyetTuru, FirmaKimligi, FirmaTuru, SiniflandirmaYazimi, KarneAgirliklari, KarneBileseni, KarneBilesenGrubu, KarneBilesenSatiri, KarneOlayKaynagi, KarneOzeti, KarneSinifi, LogoCariEslesmesi, LogoCariOnerisi, LotKarari,
+  FaaliyetTuru, FirmaCrmDurumu, FirmaKimligi, FirmaTuru, SiniflandirmaYazimi, KarneAgirliklari, KarneBileseni, KarneBilesenGrubu, KarneBilesenSatiri, KarneOlayKaynagi, KarneOzeti, KarneSinifi, LogoCariEslesmesi, LogoCariOnerisi, LotKarari,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 
 // Müşteri ve tedarikçi iş kuralları (saf). Numara (MT-n) KURAL-TEST.md ile aynıdır; finanstan gelenlerin eski numarası parantezde.
@@ -75,6 +75,11 @@ export function durumGecisiHatasi(aktif: boolean, hedef: FirmaDurumu): string | 
 export function turKapsami(tur: FirmaTuru | undefined): FirmaTuru[] | null {
   if (tur === undefined) return null;
   return tur === 'ikisi' ? ['ikisi'] : [tur, 'ikisi'];
+}
+
+// 4764: haritada olmayan kod "yok" sayılmaz; Logo'ya sorulmamış ya da cari yeni olabilir.
+export function firmaCrmDurumu(logoCariKodu: string | null, durumlar: ReadonlyMap<string, 'var' | 'yok'>): FirmaCrmDurumu {
+  return (logoCariKodu ?? '').trim() === '' ? 'cari-yok' : durumlar.get(logoCariKodu ?? '') ?? 'bilinmiyor';
 }
 
 // MT-3 (FNS-49): arama en çok 50 satır döndürür; daha büyük istek reddedilmez, sınıra çekilir.

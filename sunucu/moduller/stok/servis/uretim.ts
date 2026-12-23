@@ -28,7 +28,7 @@ import type { ParcaninAdimi } from '../../uretim-emirleri/disari.ts';
 import type { RezerveSecimi } from '../kurallar.ts';
 import {
   binde, bindenMetin, cikisOnerisi, stoklanirMi, partiSec, ihtiyacToplami, kalanSarf, tamamlamaEngeli, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, istekAcilisDurumu, sayimArtisPlani, sayimAzalisPlani,
-  istekliTeslimEngeli, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar,
+  istekliTeslimEngeli, istegeKalan, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar,
   kalanAdimAdedi, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, type GelenOrani, type ReceteGirdisi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
   rezerveSiniri, havuzAkisi, havuzPayi, istasyondanBeklenen, statuAkisi, type ElleVerilen, type HavuzAkisi, havuzGeriPayi, enKotuKalite, girdiSec, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, KARTSIZ_BASLATMA, baslatmaKartiEngeli, baslatmaEksikUyarisi,
   rezerveSecimi, sahipsizStatuluHesapla, refakatEtiketi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli, kartFazlaNotu, kartPayliSatir,
@@ -318,7 +318,8 @@ const beklenenTasinanlar = async (db: Db, malzemeNo: number, bilgi: AdimBilgisi 
   (bilgi === null || bilgi.zincirDisi ? [] : tasinanGirdileri(db, malzemeNo, bilgi, uretimEmriId));
 // 4698: emrin parçası stokta hangi birimle durur. Ara adımın statüsündeki parça taşınan malzemenin biriminde (kg, metre) durur; bir parça
 // `birAdet` kadardır. Adımın çıktı kartı ve emrin ürünü bir parça için birdir. Çok adım tek okumada çözülür, bitmiş adım da sayılır.
-export interface ParcaBirimi { malzemeId: number; statuId: number | null; birAdet: number }
+// opNo: parçanın son bitirdiği adım (4746, Adetlerin yeri).
+export interface ParcaBirimi { malzemeId: number; statuId: number | null; birAdet: number; opNo: number | null }
 export async function emirlerinParcaBirimleri(db: Db, uretimEmriIdleri: readonly number[]): Promise<Map<number, ParcaBirimi[]>> {
   const isEmirleri = await emirlerinIsEmriIdleri(db, uretimEmriIdleri);
   await adimlariHazirla(db, [...isEmirleri.values()].flat());
@@ -348,18 +349,19 @@ async function emrinParcaBirimleri(db: Db, uretimEmriId: number, isEmriIdleri: r
   const malzemeNo = (await adimOkumasi.emirOzeti(db, uretimEmriId))?.malzemeNo ?? null;
   if (malzemeNo === null) return [];
   const l = new Map<string, ParcaBirimi>();
-  const ekle = (malzemeId: number, statuId: number | null, birAdet: number) => { if (birAdet > 0) l.set(`${malzemeId}:${statuId ?? ''}`, { malzemeId, statuId, birAdet }); };
-  ekle(malzemeNo, null, 1);
+  const ekle = (malzemeId: number, statuId: number | null, birAdet: number, opNo: number | null) => { if (birAdet > 0) l.set(`${malzemeId}:${statuId ?? ''}`, { malzemeId, statuId, birAdet, opNo }); };
+  ekle(malzemeNo, null, 1, null);
   for (const id of isEmriIdleri) {
     const bilgi = await adimBilgisi(db, id);
-    if (bilgi === null || bilgi.sonAdim) continue;
+    if (bilgi === null) continue;
+    if (bilgi.sonAdim) { ekle(malzemeNo, null, 1, bilgi.opNo); continue; }
     const { tasinan: duzTasinan, cikti } = await adimTasinani(db, malzemeNo, bilgi, uretimEmriId);
     const c = await cikti(bilgi.opNo);
-    if (c !== null) { ekle(c, null, 1); continue; }
+    if (c !== null) { ekle(c, null, 1, bilgi.opNo); continue; }
     const dalli = await dalliTasima(db, malzemeNo, bilgi, uretimEmriId);
     const tasinan = dalli === null ? duzTasinan : dalli.tasinan;
     const statuId = tasinanStatusu === null ? null : await tasinanStatusu(db, { malzemeNo, opNo: bilgi.opNo, uretimEmriId });
-    if (tasinan !== null && typeof statuId === 'number') ekle(tasinan.malzemeNo, statuId, Number(tasinan.miktar) / Math.max(1, tasinan.bolen ?? 1));
+    if (tasinan !== null && typeof statuId === 'number') ekle(tasinan.malzemeNo, statuId, Number(tasinan.miktar) / Math.max(1, tasinan.bolen ?? 1), bilgi.opNo);
   }
   return [...l.values()];
 }
@@ -859,10 +861,13 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     const istek = await sorgular.istekBul(db, istekId, true);
     if (!istek) throw dogrulama('Malzeme isteği bulunamadı.', 'istekId');
     const hedefIstasyonId = 'istasyonId' in g.hedef ? Number(g.hedef.istasyonId) : null;
-    const engel = istekliTeslimEngeli(istek, { malzemeId, hedefIstasyonId, depoIslemi: islemVarMi(k, 'stok.transfer'), yoldaVar: !bolunenParca && await sorgular.yoldaTeslimVarMi(db, istekId) });
+    // Yoldaki ve alınan kilitten sonra okunur: eşzamanlı iki teslim aynı kalanı görmez.
+    const onceki = await sorgular.istegeTeslimler(db, istekId);
+    const engel = istekliTeslimEngeli(istek, { malzemeId, hedefIstasyonId, depoIslemi: islemVarMi(k, 'stok.transfer'), ...(bolunenParca ? {} : { kalan: istegeKalan(istek.miktar, onceki) }) });
     if (engel) throw dogrulama(engel, 'istekId');
     if (refakat && istek.uretimEmriId !== null && istek.uretimEmriId !== kartEmri) throw dogrulama('Malzeme isteği malzeme kartının emrine ait değil.', 'refakatPartisiId');
-    const fazla = istenenFazlaNotu(istek.miktar, g.miktar);
+    // Toplam istenenle karşılaştırılır: fazlalık notu isteği aşan gönderimde yazar.
+    const fazla = istenenFazlaNotu(istek.miktar, bindenMetin(binde(onceki.yolda) + binde(onceki.alinan) + binde(g.miktar)));
     if (fazla) aciklama = (aciklama === null ? fazla : `${aciklama} · ${fazla}`).slice(0, 200);
     uretimEmriId ??= istek.uretimEmriId;
   }
@@ -1159,7 +1164,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
 // (yeniden gönderilir). İstek bu arada iptal edildiyse teslim yine geçerlidir; istek olduğu gibi kalır.
 async function istegiTeslimlerleKapat(db: Db, kisiId: number, istek: IstekHam): Promise<void> {
   const t = await sorgular.istegeTeslimler(db, istek.id);
-  if (t.yolda || binde(t.alinan) <= 0n || istekGecisEngeli(istek.durum, 'teslim') !== null) return;
+  if (binde(t.yolda) > 0n || binde(t.alinan) <= 0n || istekGecisEngeli(istek.durum, 'teslim') !== null) return;
   const karsilanan = bindenMetin(binde(t.alinan));
   await sorgular.istekGecir(db, istek.id, istek.surum, { kaynaklar: ISTEK_GECIS_KAYNAKLARI.teslim, durum: 'teslim', karsilanan, kapatanKisiId: kisiId });
   await kalaniAc(db, istek, karsilanan);

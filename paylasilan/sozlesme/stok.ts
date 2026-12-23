@@ -761,8 +761,8 @@ export const depoSevkSatiri = z.object({
 export type DepoSevkSatiri = z.output<typeof depoSevkSatiri>;
 export const depoSevkCevabi = z.object({ satirlar: z.array(depoSevkSatiri) });
 export type DepoSevkCevabi = z.output<typeof depoSevkCevabi>;
-// 4699, 4708: fason gidişinde gönderilecek adet (gidecekten az olabilir, kalan sonraki gidiştir); verilmezse o an gidecek adet yazılır.
-// Öteki kalemlerde okunmaz.
+// 4699, 4708, 4746: fason gidişinde ve ürün çıkışında çıkacak adet (gidecekten az olabilir, kalan sonraki çıkıştır); verilmezse o an
+// gidecek adet yazılır. Öteki kalemler bölünmez; farklı adet reddedilir.
 export const depoCikisGovdesi = z.object({ adet: z.number().int().positive().optional() }).strict().optional();
 export type DepoCikisGovdesi = z.input<typeof depoCikisGovdesi>;
 // Erken çıkışta (945 a) stok yetmezse çıkış durmaz: eldeki kadar çıkar, eksik uyarıyla döner. Erken olmayanda eksik reddedilir.
@@ -956,6 +956,16 @@ export const uretimeVerCevabi = z.object({
 });
 export type UretimeVerCevabi = z.output<typeof uretimeVerCevabi>;
 export type RafaYerlestirCevabi = z.output<typeof rafaYerlestirCevabi>;
+// 4746: depodaki emir parçasını (fasondan dönen, rafa konan) sıradaki adımın istasyonuna verme. Yol kimliği bakiye satırıdır; aynı satırda
+// birden çok emrin parçası durabildiği için emir ayrıca verilir. Adım ve istasyon rotadan gelir, istemci göndermez.
+export const parcaHazirlaSorgusu = z.object({ emir: kimlik });
+export const parcaHazirlaCevabi = z.object({
+  bakiyeId: z.number().int(), emirId: z.number().int(), emirNo: z.string(), malzemeAd: z.string().nullable(), lotNo: z.string().nullable(), yer: z.string(),
+  kaliteDurumu: z.enum(KALITE_DURUMLARI), adet: ondalikMetinSemasi, opNo: z.number().int(), adimAd: z.string(), istasyonAd: z.string().nullable(), engel: z.string().nullable(),
+});
+export type ParcaHazirlaCevabi = z.output<typeof parcaHazirlaCevabi>;
+export const parcaHazirlaGovdesi = z.object({ bakiyeId: kimlik, emirId: kimlik, adet: miktarSemasi, kaynakKimligi: z.string().trim().min(3).max(80) });
+export type ParcaHazirlaGovdesi = z.input<typeof parcaHazirlaGovdesi>;
 // Statü değişimi (#1108, STK-S1): aynı konumda kaynak statüden hedef statüye transfer hareketi; null serbesttir. Eksiye düşmez.
 export const statuDegistirGovdesi = z.object({
   malzemeId: kimlik,
@@ -1480,6 +1490,8 @@ export const malzemeIstegi = z.object({
   toplamaId: z.number().int().nullable(), toplamaNo: z.string().nullable(),
   // İsteğe gönderilmiş, henüz teslim alınmamış teslim: istek açık kalır ama depo için iş bitmiştir (Akış A provası D1).
   yoldaTeslim: z.object({ id: z.number().int(), no: z.string() }).nullable().optional(),
+  // 4746: bir kısmı yolda olan isteğin yoldaki ve gönderilecek kalan miktarı; tamamı yoldaysa ya da yolda teslim yoksa null.
+  yoldaKismi: z.object({ yolda: ondalikMetinSemasi, kalan: ondalikMetinSemasi }).nullable().optional(),
   // Soru 96 a: istek bir istasyondan istendiyse o istasyon (depoya düşmez); reddedildiyse nedeni.
   kaynakIstasyonId: z.number().int().nullable().optional(), kaynakIstasyonAd: z.string().nullable().optional(), redNedeni: z.string().nullable().optional(),
 });
@@ -1528,7 +1540,10 @@ export const istekAcGovdesi = z.object({
 export type IstekAcGovdesi = z.input<typeof istekAcGovdesi>;
 // 4638 D3: depo emir satırından "Malzeme hazırla": emrin ilk hammadde adımı için istek açılır ve hazırlanır (tek işlem). Kimlik istemcinin
 // her basışta ürettiği anahtardır; aynı anahtarla tekrar aynı istekleri döner, iptalden sonra yeni basış yeni istek açar.
-export const emirMalzemeHazirlaGovdesi = z.object({ kaynakKimligi: z.string().trim().min(3).max(80) });
+// 4746: adım verilirse o adımın, malzeme de verilirse yalnız o malzemenin isteği açılır; verilmezse ilk hammadde adımının.
+export const emirMalzemeHazirlaGovdesi = z.object({
+  kaynakKimligi: z.string().trim().min(3).max(80), opNo: z.number().int().positive().optional(), malzemeId: z.number().int().positive().optional(),
+});
 export type EmirMalzemeHazirlaGovdesi = z.input<typeof emirMalzemeHazirlaGovdesi>;
 export const emirMalzemeHazirlaCevabi = z.object({ istekler: z.array(z.object({ id: z.number().int(), no: z.string(), malzemeId: z.number().int() })) });
 export type EmirMalzemeHazirlaCevabi = z.output<typeof emirMalzemeHazirlaCevabi>;
@@ -2497,7 +2512,7 @@ export type GozOzetleriCevabi = z.output<typeof gozOzetleriCevabi>;
 // 4638 D3: 'uretim' emrin ilk hammadde adımının malzeme işidir (emir satırı); emre bağlı istek, fason ve sipariş satırları altında durur.
 export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari', 'uretim'] as const;
 export type IsTuru = (typeof IS_TURLERI)[number];
-export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder'] as const;
+export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder', 'sevkiyata-birak', 'parca-hazirla'] as const;
 export type IsEylemiAnahtari = (typeof IS_EYLEMLERI)[number];
 export const IS_TONLARI = ['bilgi', 'uyari', 'hata', 'tamam', 'pasif'] as const;
 export const islerCevabi = z.object({
@@ -2526,10 +2541,12 @@ export const islerCevabi = z.object({
     lotKalite: z.enum(KALITE_DURUMLARI).nullable().optional(),
     // 4661 D3: fason (hizmet) satırında işlenen malzemenin kodu ve adı (Mal kabul'deki "İşlenen malzeme" ile aynı kaynak); öbür işte null.
     islenen: z.string().nullable().optional(),
-    // 4699: 'fasona-gonder' eyleminin sevkiyata bırakma anahtarı (serbest-birak); bırakılacak parçası olmayan işte null.
+    // 4699, 4746: 'fasona-gonder' ve 'sevkiyata-birak' eylemlerinin sevkiyata bırakma anahtarı (serbest-birak); bırakılacak parçası olmayan işte null.
     birak: z.string().nullable().optional(),
     // 4708: 'sevk-et' eylemindeki fason gidişinin adedi değiştirilemez (depoSevkSatiri.adetSabit).
     adetSabit: z.boolean().optional(),
+    // 4746: 'sevk-et' biten ürünün son çıkışıdır; pencerede çıkacak adet yazılır.
+    urunCikisi: z.boolean().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),
@@ -2605,6 +2622,8 @@ export const uretimLotuSatiri = z.object({
   sonAdim: z.object({ opNo: z.number().int(), ad: z.string() }).nullable(),
   // Birleşmiş lotun üstleri farklı adımdaysa son adım belirsizdir (sonAdim null); sayımsız lottan ayrı yazılır.
   sonAdimBelirsiz: z.boolean(),
+  // 4771: lot başka emre devredildiyse (durum 'birlesti', soy 'devir') devraldığı lotun numarası; öteki lotlarda null.
+  devredildigi: z.string().nullable(),
 });
 export type UretimLotuSatiri = z.output<typeof uretimLotuSatiri>;
 
@@ -2717,12 +2736,39 @@ export const emirYoluSatiri = z.object({
     // D2: adımın Depo işlerindeki satırları (fason gidişi ve dönüşü); eylemleri ve kaydı Depo işleriyle aynıdır, yetkiye göre süzülür.
     isler: islerCevabi.shape.satirlar,
   })),
-  // D2: emrin adıma bağlı olmayan depo işleri (ürün sevki); yetkiye göre süzülür.
+  // D2, 4746: emrin adıma bağlı olmayan depo işleri (ürünü sevkiyata bırakma ve sevk); yetkiye göre süzülür.
   isler: islerCevabi.shape.satirlar,
-  // D4: depo ürün kalemini sevkiyatı beklemeden bırakabilir: serbest bırakma komutunun anahtarı; yalnız stok.transfer olana, hazırsa.
-  // Fason gidişi adımın işindedir (4699, 'fasona-gonder').
-  birak: z.string().nullable(),
 });
 export type EmirYoluSatiri = z.output<typeof emirYoluSatiri>;
 export const uretimEmriIsleriCevabi = z.object({ satirlar: z.array(emirYoluSatiri), okunamayanlar: z.array(z.enum(['malzeme', 'siparis', 'sevk', 'konum', 'depo'])) });
 export type UretimEmriIsleriCevabi = z.output<typeof uretimEmriIsleriCevabi>;
+// 4746: Üretim emri işlerinde bir emrin ayrıntısı: adım adım yapılacak işler, malzemenin ve parçanın yeri, siparişler. Fiyat yoktur.
+// Elle yapılacak iş o an yapılamıyorsa nedeniyle döner; ekran gizlemez, soluk çizer.
+const yapilamayanIs = z.object({ eylem: z.enum(IS_EYLEMLERI), neden: z.string() });
+export const emirDetayiCevabi = z.object({
+  emirId: z.number().int(),
+  adimlar: z.array(z.object({
+    isEmriId: z.number().int(),
+    // Adıma verilecek malzemeler (hepsi verilen gelmez). `eylem` yoksa `neden` yazar; yolda bekleyende ikisi de boştur.
+    malzemeler: z.array(z.object({
+      malzemeId: z.number().int(), ad: z.string().nullable(), birim: z.string().nullable(), ihtiyac: ondalikMetinSemasi, verilen: ondalikMetinSemasi, rezerve: ondalikMetinSemasi,
+      durum: z.string(), ton: emirYoluTonu, istek: z.object({ id: z.number().int(), no: z.string() }).nullable(),
+      eylem: z.enum(['malzeme-hazirla', 'teslim-et']).nullable(), neden: z.string().nullable(),
+    })),
+    // Adımın Depo işlerindeki satırları: aynı kayıt, aynı eylem.
+    isler: islerCevabi.shape.satirlar, yapilamayan: z.array(yapilamayanIs),
+  })),
+  sevk: z.object({ durum: z.string(), ton: emirYoluTonu, isler: islerCevabi.shape.satirlar, yapilamayan: z.array(yapilamayanIs) }),
+  // Emre verilmiş malzeme ve emrin parçaları, durdukları yer başına; eksik malzemenin depodaki lotları da (verildi: false). Yoldaki miktar
+  // gönderen yerin içindedir.
+  malzemeler: z.array(z.object({
+    anahtar: z.string(), ad: z.string().nullable(), hal: z.string(), yer: z.string(), lotNo: z.string().nullable(), miktar: ondalikMetinSemasi, birim: z.string().nullable(),
+    kalite: z.enum(KALITE_DURUMLARI), yolda: ondalikMetinSemasi.nullable(), verildi: z.boolean(),
+  })),
+  siparisler: z.array(z.object({
+    anahtar: z.string(), tur: z.enum(['satis', 'malzeme', 'fason']), no: z.string().nullable(), firma: z.string().nullable(), kalem: z.string().nullable(), birim: z.string().nullable(),
+    miktar: ondalikMetinSemasi.nullable(), gelen: ondalikMetinSemasi.nullable(), kalan: ondalikMetinSemasi.nullable(), termin: z.string().nullable(), durum: z.string(), ton: emirYoluTonu,
+  })),
+  okunamayanlar: uretimEmriIsleriCevabi.shape.okunamayanlar,
+});
+export type EmirDetayiCevabi = z.output<typeof emirDetayiCevabi>;

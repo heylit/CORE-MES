@@ -1,14 +1,27 @@
+import { useEffect, useRef } from 'react';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
+import { sayi } from '../cekirdek/bicim.ts';
+import { hedefiSifirMi } from './kurallar.ts';
+import type { Is } from './tipler.ts';
 
-// Telefonda İşler'den başka işe dokununca tam ekranın üstünde önizleme grubu: ekrandaki iş değişmez; Dön ya da Bu işe geç.
-export function SiraOnizleme({ don, gec, sayac }: { don: () => void; gec: () => void; sayac: { acik: number; sira: string } }) {
+// Telefonda İşler'den başka işe dokununca tam ekranın üstünde seçilen işin kısa kartı: ekrandaki iş değişmez; Dön ya da Bu işe geç. Altındaki
+// kart ve düğmeler ekrandaki işindir; seçilenin adı yazmazsa ikisi karışır.
+export function SiraOnizleme({ is, don, gec, sayac }: { is: Is; don: () => void; gec: () => void; sayac: string }) {
+  const ad = is.part || is.no;
+  const kart = useRef<HTMLElement>(null);
+  // Uzun listenin altından seçilince görünüm aşağıda kalır; kart ekranın dışında açılmasın.
+  useEffect(() => { kart.current?.scrollIntoView?.({ block: 'start' }); }, [is.id]);
   return (
-    <span className="tc-ay1-sira-eylem" role="group" aria-label="Önizleme · ekrandaki iş değişmez" title="Önizleme · ekrandaki iş değişmez">
-      <Dugme simge="back" onClick={don} aria-label="Ekrandakine dön" title="Ekrandakine dön">
-        <span className="tc-ay1-sira-eylem-yazi">Ekrandakine dön</span><span className="tc-ay1-sira-eylem-kisa" aria-hidden="true">Dön</span>
-      </Dugme>
-      <Dugme tur="birincil" simge="next" onClick={gec}>Bu işe geç</Dugme>
-      <small className="tc-ay1-sira-eylem-not"><Simge ad="eye" boyut="k" /><span>Önizleme</span><span className="tc-ay1-mono tc-ay1-sira-eylem-sayac"><span className="tc-ay1-sira-eylem-yazi">{sayac.acik} iş · </span>{sayac.sira}</span></small>
-    </span>
+    <section ref={kart} className="tc-ik tc-ik-onizleme" aria-label={`Önizleme: ${ad}`}>
+      <div className="tc-ik-bas">
+        <small className="tc-ik-onizleme-not"><Simge ad="eye" boyut="k" /><b>Önizleme</b><span className="tc-ay1-mono">{sayac}</span></small>
+        <b className="tc-ik-ad">{ad}</b>
+        <span className="tc-ik-ikincil"><span className="tc-ay1-mono">{is.no}</span>{is.op ? <span>{is.op}</span> : null}{is.target > 0 || hedefiSifirMi(is) ? <span>{sayi(is.target)} adet</span> : null}</span>
+      </div>
+      <div className="tc-ik-onizleme-eylem">
+        <Dugme simge="back" onClick={don} aria-label="Ekrandakine dön" title="Ekrandakine dön">Dön</Dugme>
+        <Dugme tur="birincil" simge="next" onClick={gec}>Bu işe geç</Dugme>
+      </div>
+    </section>
   );
 }

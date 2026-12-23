@@ -5,13 +5,14 @@ import type { SiparisAyrintisi, SiparisSatiri } from '#paylasilan/sozlesme/sipar
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import {
   AsamaSeridi, BilgiListesi, GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Kart, KilitliDeger, KilitliSutunNotu, KlasorBaglantisi, OnayPenceresi, Rozet, SayfaBasligi as TamBaslik, Sekmeler, Tablo, YETKI_ADI,
-  useBildirim, type MenuOgesi, type Sekme, type Sutun, LogoRozeti, useLogoRozetleri,
+  useBildirim, type MenuOgesi, type Sekme, type Sutun, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BAGLI_ROZETI, SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, zamanMetni } from './gorunum.ts';
 import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
+import { SiparisCrmUyarisi, SiparisLogoRozeti } from './MusteriCrm.tsx';
 import { SiparisCarpani } from './SiparisCarpani.tsx';
 import { SiparisProjeleri } from './SiparisProjeleri.tsx';
 import { AkisTablosu, AsamaRozeti, adimlar, useSiparisAkisi } from './SiparisAkisi.tsx';
@@ -274,6 +275,7 @@ export function SiparisAyrinti() {
   ];
   const secili = sekmeler.some((x) => x.anahtar === bolum) ? bolum : 'kalemler';
   const kilitli = <KilitliDeger yetki={YETKI_ADI.siparisFiyati} />;
+  const logoda = logo.hazir || logo.hata ? logo.durum(id)?.durum === 'logoda' : null;
 
   return (
     <section className="tc-sp tc-sp-ic">
@@ -288,8 +290,8 @@ export function SiparisAyrinti() {
             {s.durum === 'taslak' && emreBagliVar && <Rozet ton="uyari" gorunum="cizgi">Onay geri alındı</Rozet>}
             {fiyatGorur && s.durum === 'taslak' && fiyatsizKalem > 0 && <Rozet ton="hata" gorunum="cizgi">{`${fiyatsizKalem} kalemin fiyatı yok`}</Rozet>}
             {fiyatGorur && s.durum === 'taslak' && sifirFiyatliKalem > 0 && <Rozet ton="uyari" gorunum="cizgi">{`${sifirFiyatliKalem} kalemin fiyatı 0`}</Rozet>}
-            <LogoRozeti bilgi={logo.durum(id)} hata={logo.hata} baslik />
-            <LogoCariHazirligi firmaId={s.firmaId} logoda={logo.hazir || logo.hata ? logo.durum(id)?.durum === 'logoda' : null} crm={false} />
+            <SiparisLogoRozeti bilgi={logo.durum(id)} hata={logo.hata} firmaId={s.firmaId} siparisId={id} logoda={logoda} />
+            <LogoCariHazirligi firmaId={s.firmaId} siparisId={id} logoda={logoda} crm={false} />
             <LogoBagi tur="satis-siparisi" id={id} bilgi={logo.durum(id)} />
             {s.topluYukleme === true && <Rozet ton="pasif">Excel'den yüklendi</Rozet>}
             {s.logoBaglanacak === true && logo.durum(id)?.durum !== 'logoda' && <Rozet ton="bilgi">Logo'ya bağlanacak</Rozet>}
@@ -337,6 +339,7 @@ export function SiparisAyrinti() {
               : [['Onay', s.onayZamani === null ? null : zamanMetni(s.onayZamani)] as const]),
         ]} />
       </div>
+      {s.durum !== 'iptal' && !arsivde && <SiparisCrmUyarisi firmaId={s.firmaId} siparisId={id} logoda={logoda} />}
       {s.durum === 'taslak' && (
         <p className="tc-sp-ipucu" role="status">
           <strong>Taslak sipariş</strong>{' '}

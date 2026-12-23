@@ -884,6 +884,7 @@ namespace LogoYardimcisi
         }
 
         public string SatisMusterisiKodu(string cariKod) { return SatisMusterileri(cariKod).Kodlar.FirstOrDefault(); }
+        public List<string> CrmCarileri() { return CrmMusterileri.Keys.OrderBy(x => x, StringComparer.Ordinal).ToList(); }
         public SatisMusterileri SatisMusterileri(string cariKod)
         {
             var m = new SatisMusterileri();

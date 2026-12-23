@@ -77,7 +77,7 @@ const isOrnegi = (emirId: number, eksik: string) => ({
   }],
 });
 const EMIR_YOLU = (emirId: number) => ({
-  emirId, emirNo: `ORN-UE-${String(emirId)}`, urun: 'ORN Flanş', firma: null, adet: 10, uretilen: null, asama: { tur: 'malzeme', metin: 'Malzeme: Malzeme bekliyor', ton: 'bilgi' },
+  emirId, emirNo: `ORN-UE-${String(emirId)}`, urun: 'ORN Flanş', firma: null, adet: 10, uretilen: null, asama: { tur: 'malzeme', metin: 'Malzeme bekliyor', ton: 'bilgi' },
   siradaki: { anahtar: 'malzeme-hazirla', kayitId: emirId }, konumlar: [], sevk: null, operasyonlar: [], isler: [], birak: null,
   malzeme: { opNo: 10, istasyon: 'ORN-IST-1', durum: 'Malzeme bekliyor', ton: 'bilgi', kalemler: [{ ad: 'ORN çubuk', birim: 'kg', ihtiyac: '12.5', verilen: '0', rezerve: '0' }], rezerveFisNo: null, istek: null, siparis: null },
 });

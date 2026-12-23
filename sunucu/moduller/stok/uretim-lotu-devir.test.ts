@@ -285,6 +285,8 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     const liste = uretimLotlariCevabi.parse((await istek('depo', 'GET', '/stok/uretim-lotlari')).govde).lotlar;
     assert.equal(liste.find((l) => l.id === r.yeni.id)?.sonAdim?.opNo, 20);
     assert.equal(liste.find((l) => l.id === x.ul.id)?.durum, 'birlesti');
+    // 4771: listede devredilen eski lot devraldığı lotu gösterir ("Devredildi (<yeni lot>)"); yeni lot devredilmemiştir.
+    assert.deepEqual([liste.find((l) => l.id === x.ul.id)?.devredildigi, liste.find((l) => l.id === r.yeni.id)?.devredildigi], [r.yeni.lotNo, null]);
     const soy = (await istek<{ birlestigi: { lotNo: string } | null; satirlar: { tur: string }[] }>('depo', 'GET', `/stok/uretim-lotlari/${String(x.ul.id)}/soy`)).govde;
     assert.deepEqual([soy.birlestigi?.lotNo, soy.satirlar.map((s) => s.tur)], [r.yeni.lotNo, ['devir']]);
   });

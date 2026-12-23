@@ -44,6 +44,7 @@ describe('4655 T1: emir yolu kuralları', () => {
     const fasonda = { fason: true, durum: 'Fasonda', ton: 'uyari' as const };
     const sevk = { durum: 'Yolda', ton: 'uyari' as const };
     assert.deepEqual(emirYoluAsamasi({ malzeme: m, adimlar: [fasonda], sevk }), { tur: 'malzeme', metin: 'Malzeme: Rezerve var', ton: 'bilgi' });
+    assert.equal(emirYoluAsamasi({ malzeme: { ...m, durum: 'Malzeme bekliyor' }, adimlar: [], sevk: null }).metin, 'Malzeme bekliyor', 'söz yinelenmez');
     assert.deepEqual(emirYoluAsamasi({ malzeme: { ...m, bekliyor: false }, adimlar: [fasonda], sevk }), { tur: 'fason', metin: 'Fason: Fasonda', ton: 'uyari' });
     assert.deepEqual(emirYoluAsamasi({ malzeme: null, adimlar: [{ fason: true, durum: 'Döndü', ton: 'tamam' }], sevk }), { tur: 'sevk', metin: 'Sevk: Yolda', ton: 'uyari' });
     assert.equal(emirYoluAsamasi({ malzeme: null, adimlar: [{ fason: false, durum: 'Fasonda', ton: 'uyari' }], sevk: null }).tur, 'uretim', 'içerideki adım fason sayılmaz');

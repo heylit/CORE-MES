@@ -19,6 +19,7 @@ import { KontrolListesi } from './KontrolListesi.tsx';
 import { MuayeneBelgeleri } from './MuayeneBelgeleri.tsx';
 import { gonderilmezMetni, SMARTES_DURUM_ADI } from './SmartesRozeti.tsx';
 import { fasonMu, yerMetni } from './UretimYerleri.tsx';
+import { AdimYazilamayani } from './YazilamayanSayim.tsx';
 
 // Satırın hemen altında açılan ayrıntı (3581): solda Hazırlık (eksik ve uyarılı maddeler, kaynak, elle değiştirme), sağda Durum ve
 // Kontrol listesi. Elle işlemler eskisiyle aynı komutlar ve yetkilerdir; burada yalnız tek yerde toplanır.
@@ -220,6 +221,7 @@ function DurumKutusuAcilim({ g }: { g: AcilimGirdisi }) {
           <span>{sm.neden}</span>
         </div>
       )}
+      {sm?.yazilamayan != null && <AdimYazilamayani yazilamayan={sm.yazilamayan} />}
       {g.ek}
       {g.yazilir && yaziyor && (
         <div className="tc-at-elle-kutu">
