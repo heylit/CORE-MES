@@ -1765,7 +1765,8 @@ export function adimAdetleri(
   const sirasi = new Map(sirali.flatMap((a) => (a.id === undefined ? [] : [[a.id, a.sira] as const])));
   for (const [i, a] of sirali.entries()) {
     const carpan = a.adetCarpani ?? 1;
-    const t = (taban(a.sira) - katilaninYaptigi(katilanlar, a.sira)) * carpan;
+    // Kesirli çarpanda (alt düğümün kök başına adedi) taban tam parçaya yukarı yuvarlanır: yarım parça işlenmez, eksik istenmez.
+    const t = Math.ceil((taban(a.sira) - katilaninYaptigi(katilanlar, a.sira)) * carpan - 1e-9);
     const onculSiralari = a.onculler == null
       ? (i === 0 ? [] : [sirali[i - 1]!.sira])
       : a.onculler.flatMap((o) => { const s = sirasi.get(o.id); return s === undefined ? [] : [s]; });
@@ -2450,6 +2451,13 @@ export const uyarilariBirlestir = (...uyarilar: readonly (string | null)[]): str
 // yalnız kol açmadan emirde kalan hatalı girer, yoksa iki kez düşülür.
 export interface AdimSayimi { saglam: number; kararBekliyor: number; hurda: number; hataliEmirde: number }
 export const adimTuketimi = (s: AdimSayimi | undefined): number => (s === undefined ? 0 : s.saglam + s.kararBekliyor + s.hurda + s.hataliEmirde);
+
+// 4772: adımda daha işlenecek adet. raftaHatali: kalite kararı bekleyen ya da red kararlı hatalı parça; adımda işlenmiş sayılır ama stok
+// hareketi yazılmamıştır, malzemesi istasyonun stoğunda görünür ve kalan işe yetmez. Kararı bekleyenin önceki adımdan gelen parçası
+// kola ayrılıdır; redde kol kapanır, parça sahipsiz kalır ve yeniden emrin alabileceği görünür (redHatali).
+export interface AdimKalani { kalan: number; raftaHatali: number; redHatali: number }
+export const adimKalani = (hedef: number, s: (AdimSayimi & { kalitede: number; hataliRed: number }) | undefined): AdimKalani =>
+  ({ kalan: Math.max(0, hedef - adimTuketimi(s)), raftaHatali: (s?.kalitede ?? 0) + (s?.hataliRed ?? 0), redHatali: s?.hataliRed ?? 0 });
 
 // 4695 D5: adımın giren sınırı, insanın saydığı gibi: kola ayrılan hatalı iki tarafta da görünür (giren 11, 9 sağlam + 2 hatalı). İlk
 // adımda giren teslim alınan hammaddedir ve kola ayrılan ondan düşmez; öncüllü adımda adimaGiren kolu düşmüştür, geri eklenir.
