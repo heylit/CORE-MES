@@ -14,11 +14,11 @@ export interface DSatir {
   terminSiparisin: boolean;
   ilk: { qty: number; unit: string; price: number | null; exp: string; note: string };
 }
-export interface DBaslik { payDays: number; kdv: string; teslimYeri: string; tedarikciNotu: string; icNot: string }
+export interface DBaslik { payDays: number; kdv: string; teslimYeri: string; teslimSekli: string; tedarikciNotu: string; icNot: string }
 export interface DTaslak {
   talepId: string; quoteId: string; etiket: string; firma: string; currency: Currency; no: number; siparisTarihi: string;
   satirlar: DSatir[]; baslik: DBaslik; ilkBaslik: DBaslik; gerekce: string; teyitKisi: string; teyitTarihi: string;
-  /** Logo'da irsaliyeli: miktar, fiyat, termin, iptal, vade ve KDV kilitli; notlar ve teslim yeri açık. */
+  /** Logo'da irsaliyeli: miktar, fiyat, termin, iptal, vade ve KDV kilitli; notlar, teslim yeri ve teslim şekli açık. */
   irsaliyeli: boolean;
   /** Kapatılmış ya da iptal kuyruğundaki sipariş: pencere salt okunur, neden yazılır. */
   kapali: string | null;
@@ -30,7 +30,7 @@ export interface DTahmin { ogeler: DOge[]; nedenler: string[]; once: number | nu
 
 export const ALAN_ADLARI: Record<SiparisDegisikligiOgesi["alan"], string> = {
   miktar: "Miktar", birim: "Birim", birimFiyat: "Birim fiyat", termin: "Termin", not: "Satır notu", iptal: "Satır iptali",
-  vadeGun: "Ödeme şartı (vade gün)", kdvOrani: "KDV oranı", teslimYeri: "Teslim yeri", tedarikciNotu: "Tedarikçiye not", icNot: "İç not",
+  vadeGun: "Ödeme şartı (vade gün)", kdvOrani: "KDV oranı", teslimYeri: "Teslim yeri", teslimSekli: "Teslim şekli", tedarikciNotu: "Tedarikçiye not", icNot: "İç not",
 };
 const KAPALI_SIPARIS = "Kalanı kapatılmış ya da iptal kuyruğundaki sipariş değişmez.";
 
@@ -56,7 +56,7 @@ export function degisiklikTaslagiKur(r: PurchaseRequest, quoteId: string): DTasl
     const note = l.note ?? "";
     return { itemId: l.itemId, name: it?.name ?? "Kalem", qty, unit, price, exp, note, received: l.received ?? 0, iptal: false, terminSiparisin: !l.expectedDate, ilk: { qty, unit, price, exp, note } };
   });
-  const baslik: DBaslik = { payDays: o.q.payDays ?? 0, kdv: g?.kdvOrani ?? "", teslimYeri: ord.teslimYeri ?? "", tedarikciNotu: ord.tedarikciNotu ?? "", icNot: ord.icNot ?? "" };
+  const baslik: DBaslik = { payDays: o.q.payDays ?? 0, kdv: g?.kdvOrani ?? "", teslimYeri: ord.teslimYeri ?? "", teslimSekli: (o.q.deliveryTerm ?? "").trim(), tedarikciNotu: ord.tedarikciNotu ?? "", icNot: ord.icNot ?? "" };
   const logo = o.logo;
   return {
     talepId: r.id, quoteId, etiket: siparisEtiketi(o) || "Sipariş", firma: supName(o.q), currency: o.q.currency, no: g?.no ?? 0, siparisTarihi: o.orderDate,
@@ -96,6 +96,7 @@ export function degisiklikTahmini(t: DTaslak): DTahmin {
   if (b.payDays !== i.payDays) { ogeler.push({ alan: "vadeGun", ad: null, once: String(i.payDays), sonra: String(b.payDays), onayaDusurur: true }); nedenler.push(`Ödeme şartı: vade ${i.payDays} → ${b.payDays} gün`); }
   if (b.kdv !== i.kdv) ogeler.push({ alan: "kdvOrani", ad: null, once: i.kdv || null, sonra: b.kdv || null, onayaDusurur: false });
   if (b.teslimYeri !== i.teslimYeri) ogeler.push({ alan: "teslimYeri", ad: null, once: i.teslimYeri, sonra: b.teslimYeri, onayaDusurur: false });
+  if (b.teslimSekli.trim() !== i.teslimSekli) ogeler.push({ alan: "teslimSekli", ad: null, once: i.teslimSekli, sonra: b.teslimSekli.trim(), onayaDusurur: false });
   if (b.tedarikciNotu !== i.tedarikciNotu) ogeler.push({ alan: "tedarikciNotu", ad: null, once: i.tedarikciNotu, sonra: b.tedarikciNotu, onayaDusurur: false });
   if (b.icNot !== i.icNot) ogeler.push({ alan: "icNot", ad: null, once: i.icNot, sonra: b.icNot, onayaDusurur: false });
   const once = tutarOf(t.satirlar.map((s) => ({ qty: s.ilk.qty, price: s.ilk.price })));
@@ -131,7 +132,7 @@ export function degisiklikGovdesi(t: DTaslak): Omit<SiparisDegistirGovdesi, "sur
     satirlar: t.satirlar.map((s) => ({
       kalemId: s.itemId, miktar: ond(s.qty), birim: s.unit, birimFiyat: ond(s.price ?? 0), beklenenTeslim: s.terminSiparisin && s.exp === s.ilk.exp ? null : s.exp || null, notlar: s.note, iptal: s.iptal,
     })),
-    baslik: { vadeGun: t.baslik.payDays, kdvOrani: t.baslik.kdv ? t.baslik.kdv.replace(",", ".") : null, teslimYeri: t.baslik.teslimYeri, tedarikciNotu: t.baslik.tedarikciNotu, icNot: t.baslik.icNot },
+    baslik: { vadeGun: t.baslik.payDays, kdvOrani: t.baslik.kdv ? t.baslik.kdv.replace(",", ".") : null, teslimYeri: t.baslik.teslimYeri, teslimSekli: t.baslik.teslimSekli.trim(), tedarikciNotu: t.baslik.tedarikciNotu, icNot: t.baslik.icNot },
     gerekce: t.gerekce.trim(), teyitKisi: t.teyitKisi.trim(), teyitTarihi: t.teyitTarihi || null,
   };
 }

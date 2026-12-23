@@ -7,13 +7,14 @@ import { onaylayabilir } from '../merkez/roles.ts';
 import {
   degisiklikGovdesi, degisiklikHatalari, degisiklikTahmini, degisiklikTaslagiKur, type DSatir, type DTaslak,
 } from '../merkez/siparis-degistir.ts';
+import { siparisSekliKorunur, yonteminSekli } from '../merkez/teslim-sekli.ts';
 import { SIPARIS_PENCERESI, siparisDuzenleKapat } from '../merkez/siparis-penceresi.ts';
 import { clone, fmtDate, money, numIn, parseNum } from '../merkez/util.ts';
 import { Bolum, PB_ADI, Sabit, odakla } from './SiparisVerPenceresi.tsx';
 import './siparis-ver.css';
 
 // 4467 (kullanıcı 14.12 07:06): siparişin içindeki "Siparişi düzenle" sayfanın altında panel değil, sipariş formunun aynı düzeninde
-// üstte penceredir. Üst bilgiler (dış sipariş no, sipariş tarihi) bugünkü sipariş bilgisi kaydıyla; satırlar, vade, KDV, teslim yeri
+// üstte penceredir. Üst bilgiler (dış sipariş no, sipariş tarihi) bugünkü sipariş bilgisi kaydıyla; satırlar, vade, KDV, teslim yeri, teslim şekli
 // ve notlar bugünkü sipariş değişikliği komutuyla (POST /siparis-degistir: gerekçe zorunlu, miktar artışı ve vade değişimi onaya
 // düşer, Logo'da irsaliyeli siparişte miktar/fiyat/termin kilitli). Kurallar ve kesin sınıf sunucudadır; pencere yalnız tahmin gösterir.
 export function SiparisDuzenlePenceresi() {
@@ -36,10 +37,21 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
   const [tarih, tarihYaz] = useState(ust?.orderDate ?? '');
   const ustDegisti = poNo !== (ust?.poNo ?? '') || tarih !== (ust?.orderDate ?? '');
   const degis = (f: () => void) => { f(); yenile(); };
+  const ro = t.kapali !== null;
+  // Yöntem Kaydet'le yazılır: hemen yazılsaydı talebin sürümü artar, pencere yeniden kurulur ve girilenler silinirdi.
+  const kayitliYontem = r.teslimYontemi ?? 'firma_getirir';
+  const [yontem, yontemYaz] = useState(kayitliYontem);
+  const yontemDegisti = yontem !== kayitliYontem;
+  // Logo'dan alınan siparişte sunucu yalnız termin ve notu değiştirir; şekil orada yöntemi izlemez.
+  const sekilKilitli = ro || o?.logo?.logodanAlindi === true;
+  const sekilKorunur = siparisSekliKorunur(t.baslik.teslimSekli, t.ilkBaslik.teslimSekli);
+  const yontemSec = (yeni: typeof kayitliYontem) => {
+    yontemYaz(yeni);
+    if (!sekilKilitli && !sekilKorunur) t.baslik.teslimSekli = yeni === kayitliYontem ? t.ilkBaslik.teslimSekli : yonteminSekli(yeni, t.ilkBaslik.teslimSekli);
+  };
   const x = degisiklikTahmini(t);
   const hatalar = degisiklikHatalari(t);
   const hatali = new Set(denendi ? hatalar.map((h) => h.alan) : []);
-  const ro = t.kapali !== null;
   const kilit = t.irsaliyeli || ro;
   const sup = o ? S.suppliers[o.supplierId] : undefined;
   const onayaGider = x.nedenler.length > 0;
@@ -47,7 +59,7 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
 
   const kaydet = async () => {
     denendiYaz(true);
-    if (!satirDegisti && !ustDegisti) return;
+    if (!satirDegisti && !ustDegisti && !yontemDegisti) return;
     if (satirDegisti && hatalar.length) { odakla(hatalar[0]!.alan); return; }
     gonderiliyorYaz(true);
     if (ustDegisti && a) {
@@ -59,9 +71,9 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
     }
     if (satirDegisti) {
       const sonuc = await backend.siparisDegistir(r.id, degisiklikGovdesi(t));
-      gonderiliyorYaz(false);
-      if (!sonuc) return;
+      if (!sonuc) { gonderiliyorYaz(false); return; }
     }
+    if (yontemDegisti && !(await backend.teslimYontemi(r.id, yontem))) { gonderiliyorYaz(false); return; }
     gonderiliyorYaz(false);
     siparisDuzenleKapat();
   };
@@ -132,7 +144,7 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
       {denendi && satirDegisti && hatalar.some((h) => h.alan !== 'sd-gerekce') && (
         <ul className="sa-sv-hatalar" role="alert">{hatalar.filter((h) => h.alan !== 'sd-gerekce').map((h) => <li key={h.alan + h.ileti}><Simge ad="alert" boyut="k" /> {h.ileti}</li>)}</ul>
       )}
-      {denendi && !satirDegisti && !ustDegisti && <p className="sa-sv-onay" role="status">Değişiklik yok.</p>}
+      {denendi && !satirDegisti && !ustDegisti && !yontemDegisti && <p className="sa-sv-onay" role="status">Değişiklik yok.</p>}
       {satirDegisti && (
         <p className="sa-sv-onay" aria-live="polite">
           <Rozet ton={onayaGider ? 'uyari' : 'tamam'}>{onayaGider ? (onaylayabilir() && settings().dortGoz === false ? 'dört gözsüz' : 'onaya gider') : 'onaysız, izli'}</Rozet>{' '}
@@ -150,7 +162,7 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
   const govde = (
     <div className="sa-sv sa-sv-a">
       {ro && <p className="sa-sv-onay" role="note"><Rozet ton="hata">salt okunur</Rozet> {t.kapali}</p>}
-      {t.irsaliyeli && <p className="sa-sv-onay" role="note"><Rozet ton="uyari">Logo'da irsaliyeli</Rozet> Miktar, fiyat, termin, satır iptali, vade ve KDV değişmez; yalnız notlar ve teslim yeri.</p>}
+      {t.irsaliyeli && <p className="sa-sv-onay" role="note"><Rozet ton="uyari">Logo'da irsaliyeli</Rozet> Miktar, fiyat, termin, satır iptali, vade ve KDV değişmez; yalnız notlar, teslim yeri ve teslim şekli.</p>}
       <Bolum baslik="Sipariş" not={<Rozet ton="bilgi" gorunum="cizgi">{`R${String(t.no)}`}</Rozet>}>
         <Sabit etiket="Sipariş no" deger={o?.orderNo || ''} />
         <Girdi etiket="Sipariş tarihi" type="date" value={tarih} disabled={ro} onChange={(e) => { tarihYaz(e.target.value); }} />
@@ -172,9 +184,13 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
           onChange={(e) => degis(() => { t.baslik.kdv = e.target.value.trim(); })} />
         <Sabit etiket="Beklenen teslim" deger={o?.expectedDate ? fmtDate(o.expectedDate) : ''} />
         <div className="sa-sv-iki"><Girdi etiket="Teslim yeri" name="sd-yer" maxLength={200} value={t.baslik.teslimYeri} disabled={ro} onChange={(e) => degis(() => { t.baslik.teslimYeri = e.target.value; })} /></div>
-        <Secim etiket="Teslim yöntemi" value={r.teslimYontemi ?? 'firma_getirir'} disabled={ro}
+        <Secim etiket="Teslim yöntemi" value={yontem} disabled={ro}
           secenekler={[{ deger: 'firma_getirir', baslik: 'Tedarikçi getirir' }, { deger: 'biz_alacagiz', baslik: 'Biz alacağız' }]}
-          onChange={(e) => { void backend.teslimYontemi(r.id, e.target.value as 'firma_getirir' | 'biz_alacagiz'); }} />
+          onChange={(e) => { yontemSec(e.target.value as typeof kayitliYontem); }} />
+        <Girdi etiket="Teslim şekli" name="sd-sekil" maxLength={200} value={t.baslik.teslimSekli} disabled={sekilKilitli} placeholder="Örn. DAP"
+          {...(t.baslik.teslimSekli.trim() !== t.ilkBaslik.teslimSekli ? { className: 'sa-sv-degisti' } : {})}
+          {...(!sekilKilitli && sekilKorunur ? { ipucu: 'Elle yazıldı; yöntem değişince değişmez.' } : {})}
+          onChange={(e) => degis(() => { t.baslik.teslimSekli = e.target.value; })} />
       </Bolum>
       {kalemler}
       <div className="sa-sv-alt">
@@ -185,7 +201,7 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
         </div>
         <div className="sa-sv-notlar">
           <CokSatir name="sd-gerekce" etiket="Gerekçe" required={satirDegisti} maxLength={500} rows={2} value={t.gerekce} disabled={ro}
-            ipucu="Satır, vade, KDV, teslim yeri ya da not değişikliğinde zorunlu; geçmişe yazılır"
+            ipucu="Satır, vade, KDV, teslim yeri, teslim şekli ya da not değişikliğinde zorunlu; geçmişe yazılır"
             {...(hatali.has('sd-gerekce') ? { hata: 'Gerekçe zorunlu.' } : {})} onChange={(e) => degis(() => { t.gerekce = e.target.value; })} />
           <Girdi etiket="Tedarikçi teyidi" maxLength={200} value={t.teyitKisi} disabled={ro} placeholder="Örn. telefon, satış temsilcisi" onChange={(e) => degis(() => { t.teyitKisi = e.target.value; })} />
           <Girdi etiket="Teyit tarihi" type="date" value={t.teyitTarihi} disabled={ro} onChange={(e) => degis(() => { t.teyitTarihi = e.target.value; })} />

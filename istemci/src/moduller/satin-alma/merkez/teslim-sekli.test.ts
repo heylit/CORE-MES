@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DELIVERY } from './constants.ts';
-import { sekilElleYazildi, teslimSekliSecenekleri, yonteminSekli } from './teslim-sekli.ts';
+import { sekilElleYazildi, siparisSekliKorunur, teslimSekliSecenekleri, yonteminSekli } from './teslim-sekli.ts';
 
 describe('teslim şekli seçimi', () => {
   it('değer doluyken bile bütün seçenekler listede durur ve değer seçili gelir', () => {
@@ -31,6 +31,11 @@ describe('teslim yönteminin şekli (4801)', () => {
   it('yalnız kullanıcının kendi cümlesi elle yazılmış sayılır', () => {
     expect(sekilElleYazildi('ORN rampada teslim', 'DAP')).toBe(true);
     for (const x of [undefined, '', ' ', 'DAP', 'Fabrikamıza teslim', ...DELIVERY]) expect(sekilElleYazildi(x, 'DAP')).toBe(false);
+  });
+  it('verilmiş siparişte kayıtlı şekil bilinen terim taşımıyorsa elle yazılmıştır, korunur (4811)', () => {
+    expect(siparisSekliKorunur('ORN rampada teslim', 'ORN rampada teslim')).toBe(true);
+    expect(siparisSekliKorunur('ORN rampada DAP', 'DAP')).toBe(true);
+    for (const x of ['', 'DAP', 'FCA ORN liman', 'Fabrikamıza teslim', ...DELIVERY]) expect(siparisSekliKorunur(x, x)).toBe(false);
   });
 });
 

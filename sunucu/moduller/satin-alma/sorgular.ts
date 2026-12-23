@@ -2799,6 +2799,9 @@ export async function teklifFiyatlariYaz(db: Db, talepId: string, teklifId: stri
 export async function teklifVadesiYaz(db: Db, talepId: string, teklifId: string, vadeGun: number): Promise<void> {
   await db.sorgu('UPDATE satin_alma_teklif SET vade_gun = $3 WHERE talep_id = $1 AND id = $2', [talepId, teklifId, vadeGun]);
 }
+export async function teklifTeslimSekliYaz(db: Db, talepId: string, teklifId: string, teslimSekli: string): Promise<void> {
+  await db.sorgu('UPDATE satin_alma_teklif SET teslim_sekli = $3 WHERE talep_id = $1 AND id = $2', [talepId, teklifId, teslimSekli]);
+}
 // Başlık alanları yazılır ve değişiklik numarası bir artar; yeni numara döner.
 export async function siparisBasligiYaz(db: Db, talepId: string, teklifId: string,
   b: { kdvOrani: string | null; teslimYeri: string; tedarikciNotu: string; icNot: string }): Promise<number> {
