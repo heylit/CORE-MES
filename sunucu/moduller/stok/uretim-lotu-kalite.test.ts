@@ -16,7 +16,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { type HataliLotSecimi, sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirBitir, emirSayim, hataliKarariVer, hataliKayitlari, hataliLotlariCozucusuKaydet, isEmriKaynagiYaz, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
-import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimStatusuCozucusuKaydet, karantinaAdetFarki, reworkPayiYok } from './servis.ts';
 import { kilitlenmedeYinele } from '#cekirdek/kilitlenme.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
@@ -330,6 +330,25 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     const negatif = await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE parti_id = $1 AND miktar < 0', [x.ulParti]);
     assert.equal(negatif!.n, 0);
     assert.equal((await fireler(x.ulParti)).length, 1);
+  });
+
+  // 4742: birleşmeyecek kolda (hata son operasyonda) da karar üst emri stoktan önce kilitler. Karar stoğu beklerken üstün sayımı araya girer;
+  // sıra ters olsaydı sayım emri tutup stoğu, karar stoğu tutup emri beklerdi.
+  for (const k of ['hurda', 'kabul', 'rework'] as const) test(`4742 kilit sırası: kolda ${k} kararı stoğu beklerken üst emrin sayımı gelir; ikisi de yazılır, parça bir kez düşer`, async () => {
+    const x = await koldaHatali();
+    const once = Number(await partiBakiyesi(x.ulParti));
+    let kararSonucu: Promise<unknown> | undefined;
+    let sayim: ReturnType<typeof terminal> | undefined;
+    await o().vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM stok_bakiye WHERE parti_id = $1 FOR UPDATE', [x.ulParti]);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      kararSonucu = karar(x.h.kayit, k).then(() => 'yazıldı', String);
+      await kilitteBekleyenler(o().sahip, pid, 1);
+      sayim = terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: x.ul.id }).catch((h: unknown) => ({ durum: 0, mesaj: String(h), uyari: null }));
+      await kilitteBekleyenler(o().sahip, pid, 2);
+    });
+    assert.deepEqual([await kararSonucu, (await sayim!).durum, (await sayim!).mesaj], ['yazıldı', 200, null]);
+    assert.equal(Number(await partiBakiyesi(x.ulParti)), once - 2);
   });
 
   // D7c2 (Risk D7c2 madde 8 koşul 1-4; Test D7c2 tablosu): rework kararında -W hatalı parçanın payıyla doğar.

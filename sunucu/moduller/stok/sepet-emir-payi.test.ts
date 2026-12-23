@@ -15,7 +15,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirArsiveAl, emirBaslat, emirBitir, emirSayim, operatorTerminaliyle, smartesSayimi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, emirBirlestiYansit, sepetSatiriniBul, uretimGirdiUyarisi } from './servis.ts';
 import { TESLIM_EMIR_SECIMI } from './servis/rezerv-emri.ts';
 
@@ -462,23 +462,15 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     assert.deepEqual(l.map((x) => x.p), [y.parti]);
   });
 
-  // İki iş de stoğu okuyup kilitte bekler; bakiye kilidi ancak ikisi de beklerken bırakılır. Yalnız bu kilidin (zincirle) beklettiği bağlantılar
-  // sayılır: aynı kümede koşan öteki testlerin bekleyenleri kilidi erken bıraktırır, işler sıraya girer ve ikisi de haklı olarak geçerdi.
+  // İki iş de stoğu okuyup kilitte bekler; bakiye kilidi ancak ikisi de beklerken bırakılır. Erken bırakılsa işler
+  // sıraya girer ve ikisi de haklı olarak geçerdi.
   const kilitteBulustur = async <T>(isler: () => Promise<T>[]): Promise<PromiseSettledResult<T>[]> => {
     let sonuclar: Promise<PromiseSettledResult<T>[]> | undefined;
     await o().vt.tx(async (db) => {
       await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 FOR UPDATE', [hm]);
       const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
       sonuclar = Promise.allSettled(isler());
-      for (let i = 0; i < 800; i += 1) {
-        const n = await o().sahip.tek<{ n: number }>(
-          `WITH RECURSIVE bekleyen AS (SELECT DISTINCT pid, pg_blocking_pids(pid) AS engel FROM pg_locks WHERE NOT granted),
-             zincir AS (SELECT pid FROM bekleyen WHERE $1 = ANY(engel) UNION SELECT b.pid FROM bekleyen b JOIN zincir z ON z.pid = ANY(b.engel))
-           SELECT count(*)::int AS n FROM zincir`, [pid]);
-        if (n!.n >= 2) return;
-        await new Promise((r) => { setTimeout(r, 25); });
-      }
-      throw new Error('iki iş kilitte buluşmadı');
+      await kilitteBekleyenler(o().sahip, pid, 2);
     });
     return sonuclar!;
   };

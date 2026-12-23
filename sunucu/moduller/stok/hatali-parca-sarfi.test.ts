@@ -18,7 +18,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import {
   acikEmirKimlikleri, adimUretimBilgileri, adimUretimBilgisi, emirBaslat, emirBitir, emirSayim, hataliKarariVer, isEmriKaynagiYaz, operatorTerminaliyle, planlanacakIsEmirleri, uretimEmriAc,
 } from '../uretim-emirleri/disari.ts';
-import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { emirIptalYansit, emirlerinNetSarfi, stokMiktarlari } from './disari.ts';
 import { ilkAdimaGiren } from './kurallar.ts';
 import { adimStatusuCozucusuKaydet, rezerveKaldir, statuDegistir } from './servis.ts';
@@ -78,6 +78,10 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     const makine = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`KMK${sira}`, 'Tezgah', ist]))!.id;
     return { id: ist, makine };
   }
+  const makineEkle = async (istasyonId: number): Promise<number> => {
+    sira += 1;
+    return (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`KMK${sira}`, 'Tezgah', istasyonId]))!.id;
+  };
   const revizyonlar = new Map<number, number>();
   async function emirAc(mm: number, hm: number | number[] | null, makine: number, adimSayisi = 2, miktar = '1'): Promise<number> {
     const bilesenler = (hm === null ? [] : Array.isArray(hm) ? hm : [hm]).map((no) => ({ malzemeNo: no, miktar }));
@@ -532,6 +536,29 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     await baslat(x.e); await bitir(x.e, 10);
     assert.deepEqual(await sonuc(x, [x.e, h.kol]), { sarf: ['10.000', '0'], istasyonda: [{ statu: null, m: '2.000' }], mamul: '10.000' }, 'statüde parça kalmaz');
     assert.deepEqual(await ayrilan(x, [x.e, h.kol]), []);
+  });
+
+  test('4742 kilit sırası: birleşmeyen kolun son bitişi stoğu beklerken üst emrin sayımı gelir; ikisi de yazılır, hammadde bir kez düşer', async () => {
+    const x = await hazirla({ adim: 1 });
+    await baslat(x.e);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 5 })).durum, 200);
+    const h = await hatali(x.e, 1);
+    await karar(h.kayit, 'rework');
+    await bekleyenlereMakine(h.kol, await makineEkle(x.a.id));
+    await baslat(h.kol); await bitir(h.kol, 1);
+    await baslat(h.kol);
+    let bitis: Promise<unknown> | undefined;
+    let sayim: ReturnType<typeof terminal> | undefined;
+    await o().vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 FOR UPDATE', [x.hm]);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      bitis = bitir(h.kol, 1).then(() => 'bitti', String);
+      await kilitteBekleyenler(o().sahip, pid, 1);
+      sayim = terminal(x.e, { tur: 'saglam', adet: 1 }).catch((n: unknown) => ({ durum: 0, mesaj: String(n), uyari: null }));
+      await kilitteBekleyenler(o().sahip, pid, 2);
+    });
+    assert.deepEqual([await bitis, (await sayim!).durum, (await sayim!).mesaj], ['bitti', 200, null]);
+    assert.deepEqual(await sonuc(x, [x.e, h.kol]), { sarf: ['6.000', '1.000'], istasyonda: [{ statu: null, m: '5.000' }], mamul: '7.000' });
   });
 
   test('D2 planlama bölmesi (OP20\'de 3, OP30\'da birleşir, statülü): OP10 parçası kola geçer, kol çevirir, birleşmede üste döner; ana OP30 durmaz', async () => {

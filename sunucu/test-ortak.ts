@@ -15,3 +15,17 @@ export async function malKabulAlaniCiz(db: Db, kod = 'TEST-KABUL'): Promise<{ sa
   if (bag.length !== 1) throw new Error('malKabulAlaniCiz: KABUL konumu bulunamadı.');
   return { salonId: salon.id, alanId: alan.id };
 }
+
+// Verilen bağlantının kilidini (doğrudan ya da öndeki bekleyen üzerinden) bekleyen bağlantı sayısı `adet` olana kadar bekler. Kümedeki bütün
+// bekleyenler sayılmaz: aynı anda koşan öteki testlerin beklemesi kilidi erken bıraktırır ve yarış hiç kurulmazdı.
+export async function kilitteBekleyenler(db: Pick<Db, 'tek'>, pid: number, adet: number): Promise<void> {
+  for (let i = 0; i < 800; i += 1) {
+    const s = await db.tek<{ n: number }>(
+      `WITH RECURSIVE bekleyen AS (SELECT DISTINCT pid, pg_blocking_pids(pid) AS engel FROM pg_locks WHERE NOT granted),
+         zincir AS (SELECT pid FROM bekleyen WHERE $1 = ANY(engel) UNION SELECT b.pid FROM bekleyen b JOIN zincir z ON z.pid = ANY(b.engel))
+       SELECT count(*)::int AS n FROM zincir`, [pid]);
+    if (s!.n >= adet) return;
+    await new Promise((r) => { setTimeout(r, 25); });
+  }
+  throw new Error(`${String(adet)} iş kilitte buluşmadı`);
+}
