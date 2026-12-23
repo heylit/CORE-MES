@@ -7,7 +7,9 @@ const TEMIZLIK_YOLU = '../../../../arkon/web/src/data/yerel-temizlik.ts';
 interface Depo {
   init(): Promise<unknown>;
   kipKur(k: 'ortak' | 'kisisel'): Promise<void>;
-  status(): { memory: boolean; kip: string | null };
+  status(): { memory: boolean; kip: string | null; pending: number; baskasi: number; silinir: string };
+  Log: { add(tur: string, satir: Record<string, unknown>, onceki?: number): Promise<unknown>; bekleyenler(): Promise<{ tur: string; satir: Record<string, unknown>; durum: string; onceki?: number; neden: string | null; yenidenDenenir: boolean; anahtar: unknown }[]>; kararCoz(a: unknown, yol: string): Promise<boolean> };
+  Server: { flush(): Promise<void> };
   DB: { put(s: string, v: unknown, k?: string): Promise<void>; del(s: string, k: string): Promise<void> };
   Cache: { put(k: string, v: unknown): Promise<void> };
   Auth: { logout(): Promise<void>; login(id: string, pin: string): Promise<unknown> };
@@ -96,6 +98,7 @@ function fetchKur(): void {
     if (url.pathname === '/api/logout') return don(200, { ok: true });
     if (url.pathname === '/api/login') return don(200, { token: 't2', user: { id: '1', name: 'Ali', role: 'prep', wcs: [] } });
     if (url.pathname.startsWith('/api/doc/pkgs/') && yontem === 'PUT') return don(200, { u: 1 });
+    if (url.pathname === '/api/log/counts') return don(200, { ok: true });
     return don(404, null);
   }));
 }
@@ -270,5 +273,90 @@ describe('Cihaz kipine göre yerel veri (karar 738 a, kart #739)', () => {
     expect(await bekleyenKuyrukVar(sahte.indexedDB)).toBe(false);
     sahte.depolar.get('outbox')!.kayit.set(1, { op: 'put', store: 'pkgs', id: 'p1' });
     expect(await bekleyenKuyrukVar(sahte.indexedDB)).toBe(true);
+  });
+});
+
+describe('Kişisel cihazda gönderilmemiş üretim kaydı (4754)', () => {
+  const SAAT = 3600e3;
+  const disk = () => [...(sahte.depolar.get('outbox')?.kayit.values() ?? [])] as { op: string; kind: string; uid: string; row: Record<string, unknown> }[];
+  const SAYIM = { kind: 'good', delta: 1, pkgId: 'tmi-ie-1', orderNo: 'ORN-UE-1' };
+  const gidenler = () => istekler.filter((i) => i.yol === '/api/log/counts').flatMap((i) => i.govde as { cid: string; delta: number }[]);
+  const yenile = async () => { vi.resetModules(); return depo('kisisel'); };
+  const kopukSay = async () => { const d = await depo('kisisel'); sunucuAcik = false; await d.Log.add('counts', SAYIM, 23); return d; };
+
+  it('bağlantı yokken basılan sayım yenilemeden sonra durur, bir kez gider ve cihazdan silinir; belge ve kişi adı cihaza yazılmaz', async () => {
+    const d = await kopukSay();
+    expect(d.status()).toMatchObject({ memory: true, pending: 1, silinir: 'yok' });
+    await d.DB.put('pkgs', { id: 'p9', no: 'belge' });
+    await vi.waitFor(() => expect(d.status()).toMatchObject({ pending: 2, silinir: 'belge' }));
+    expect(disk().map((o) => [o.op, o.kind, o.uid, o.row['delta'], 'userName' in o.row])).toEqual([['log', 'counts', '1', 1, false]]);
+    expect(sahte.depolar.get('pkgs')!.kayit.size + sahte.depolar.get('log_counts')!.kayit.size).toBe(0);
+
+    const y = await yenile();
+    expect((await y.Log.bekleyenler()).map((k) => [k.tur, k.satir['delta'], k.onceki, k.neden])).toEqual([['counts', 1, 23, null]]);
+    expect(y.status()).toMatchObject({ memory: true, pending: 1, silinir: 'yok' });
+    sunucuAcik = true;
+    await vi.waitFor(async () => { await y.Server.flush(); expect(gidenler().map((x) => x.delta)).toEqual([1]); });
+    // Basılmadan önceki sayı (23) yalnız cihazdadır, isteğe girmez.
+    expect(gidenler().filter((x) => 'onceki' in x || Object.values(x).includes(23 as never))).toEqual([]);
+    await vi.waitFor(() => expect(y.status().pending).toBe(0));
+    expect(disk()).toEqual([]);
+    expect(y.status().pending).toBe(0);
+    expect(await (await yenile()).Log.bekleyenler()).toEqual([]);
+  });
+
+  it('bağlantı varken gönderilen sayım cihazda iz bırakmaz', async () => {
+    const d = await depo('kisisel');
+    await d.Log.add('counts', SAYIM);
+    expect(gidenler()).toHaveLength(1);
+    expect(disk()).toEqual([]);
+  });
+
+  it('başka kişi girerse kayıt onun oturumuyla gitmez, sahibini bekler', async () => {
+    await kopukSay();
+    sunucuAcik = true;
+    localStorage.setItem('arkon:session', JSON.stringify({ token: 't2', srv: 'http://sunucu.test', user: { id: '2', name: 'Veli', role: 'prep' } }));
+    vi.resetModules();
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', async (g: string, a?: RequestInit) => (new URL(g).pathname === '/api/me' ? new Response(JSON.stringify({ id: '2', name: 'Veli', role: 'prep', wcs: [], active: true }), { status: 200 }) : asil(g, a)));
+    const d = await depo('kisisel');
+    await d.Server.flush();
+    expect(gidenler()).toEqual([]);
+    expect(d.status().baskasi).toBe(1);
+    expect(disk()).toHaveLength(1);
+  });
+
+  it('24 saatten uzun bekleyen kayıt gönderilmez, karar bekleyen olarak kalır; çözülünce cihazdan silinir', async () => {
+    await kopukSay();
+    const [anahtar, oge] = [...sahte.depolar.get('outbox')!.kayit.entries()][0]!;
+    const yaslandir = (saat: number) => sahte.depolar.get('outbox')!.kayit.set(anahtar, { ...(oge as object), at: Date.now() - saat * SAAT });
+    const retler: unknown[] = [];
+    const dinle = (e: Event) => { retler.push((e as CustomEvent).detail); };
+    window.addEventListener('arkon-rejected', dinle);
+    try {
+      yaslandir(25);
+      sunucuAcik = true;
+      const d = await yenile();
+      await vi.waitFor(() => expect(retler).toHaveLength(1));
+      await d.Server.flush();
+      expect(gidenler()).toEqual([]);
+      const [k] = await d.Log.bekleyenler();
+      expect(k).toMatchObject({ durum: 'karar', yenidenDenenir: false });
+      expect(k!.neden).toContain('24 saat');
+      expect(retler).toEqual([expect.objectContaining({ kind: 'counts', bekledi: true, row: expect.objectContaining({ delta: 1 }) })]);
+      expect(await (await yenile()).Log.bekleyenler()).toMatchObject([{ durum: 'karar' }]);
+      expect(await d.Log.kararCoz(k!.anahtar, 'vazgec')).toBe(true);
+      expect(disk()).toEqual([]);
+      yaslandir(23);
+      await yenile();
+      await vi.waitFor(() => expect(gidenler()).toHaveLength(1));
+    } finally { window.removeEventListener('arkon-rejected', dinle); }
+  });
+
+  it('cihaz deposu açılamazsa kayıt bellekte sürer ve silineceği bildirilir', async () => {
+    vi.stubGlobal('indexedDB', { open() { throw new Error('kapalı'); } });
+    const d = await kopukSay();
+    expect(d.status()).toMatchObject({ pending: 1, silinir: 'hepsi' });
+    expect(await d.Log.bekleyenler()).toHaveLength(1);
   });
 });

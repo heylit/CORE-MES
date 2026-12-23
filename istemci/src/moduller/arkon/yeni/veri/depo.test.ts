@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ArkonKisi } from '#paylasilan/sozlesme/arkon.ts';
 import type { Istemci } from '../../baglanti.ts';
-import { cihazKipiniBul, depoModulu, depoyuBaslat, type ArkonDeposu } from './depo.ts';
+import { cihazKipiniBul, depoModulu, depoyuBaslat, kapanisSorusuKur, type ArkonDeposu, type ArkonDurumu } from './depo.ts';
 import { tasiyiciYap } from './tasiyici.ts';
 
 // Gerçek Arkon veri katmanı (store.ts) taşıyıcıyla, pencerenin fetch'i olmadan. Cihaz deposu testte yoktur (bellek kipi).
@@ -105,5 +105,20 @@ describe('Cihaz kipi (karar 738 a)', () => {
     expect(d.status()).toMatchObject({ kip: 'kisisel', memory: true, mode: 'server' });
     // Kişisel cihazda önceki veri silinse de oturum yeniden yazılır: kişi girişli kalır.
     expect(d.Auth.current()?.id).toBe('k1');
+  });
+});
+
+describe('sayfa kapanırken bekleyen kayıt (4754)', () => {
+  it('bekleyenin bir kısmı yalnız bellekteyse tarayıcı sorar; saklanıyorsa ya da bekleyen yoksa sormaz', () => {
+    let d: Partial<ArkonDurumu> = { silinir: 'belge', mode: 'server', pending: 1 };
+    const depo = { status: () => d as ArkonDurumu };
+    const sorar = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
+    kapanisSorusuKur(depo);
+    kapanisSorusuKur(depo);
+    expect(sorar()).toBe(true);
+    for (const yeni of [{ pending: 0 }, { silinir: 'yok' as const }, { mode: 'local' as const }]) {
+      d = { silinir: 'hepsi', mode: 'server', pending: 1, ...yeni };
+      expect(sorar(), JSON.stringify(yeni)).toBe(false);
+    }
   });
 });

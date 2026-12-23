@@ -197,6 +197,21 @@ describe('4727 işin CORE’daki hâli', () => {
     expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy();
   }, 40000);
 
+  it('başlatma kaydı gitmeden ve sonuç belgesi hiç yazılmadan yeniden açılırsa da iş çalışıyor açılır (4754, kayıtsız cihaz)', async () => {
+    const { h, istekler } = kur();
+    h.kartlar = [KART];
+    h.hal = 'queued';
+    await ac(istekler);
+    h.kopuk = true;
+    fireEvent.click(durum().getByRole('button', { name: /Başlat/ }));
+    await waitFor(() => { expect(yazilanSonuclar(istekler)).toHaveLength(1); }, ARA);
+    cleanup();
+    await bekle(300);
+    h.sonuc = null;
+    await ac(istekler);
+    expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy();
+  }, 40000);
+
   it('aynı emrin öteki adımının hâli ekrandaki işe yazılmaz, kendininki yazılır', async () => {
     const { h, istekler } = kur();
     h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 0, scrap: 0, state: 'running' };
