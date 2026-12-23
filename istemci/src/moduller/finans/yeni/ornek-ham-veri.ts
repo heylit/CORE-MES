@@ -72,8 +72,8 @@ export function ornekHamVeri(): FinansHamVerisi {
       { id: 3, paraBirimi: 'TRY', gecerlilikBaslangic: '2027-01-01', aylikYuzde: '2.0', olusturma: Z },
     ],
     duzenliOdemeler: [
-      { id: 1, ad: 'Kira', kategori: 'kira', firmaId: null, hesapId: 1, paraBirimi: 'TRY', tutar: '8000.00', kdvOrani: '0', ayinGunu: 5, aktif: true, surum: 1 },
-      { id: 2, ad: 'Eski', kategori: 'enerji', firmaId: null, hesapId: null, paraBirimi: 'TRY', tutar: '100.00', kdvOrani: '20', ayinGunu: 1, aktif: false, surum: 1 },
+      { id: 1, ad: 'Kira', kategori: 'kira', firmaId: null, hesapId: 1, paraBirimi: 'TRY', tutar: '8000.00', kdvOrani: '0', ayinGunu: 5, aktif: true, olusturma: Z, surum: 1 },
+      { id: 2, ad: 'Eski', kategori: 'enerji', firmaId: null, hesapId: null, paraBirimi: 'TRY', tutar: '100.00', kdvOrani: '20', ayinGunu: 1, aktif: false, olusturma: Z, surum: 1 },
     ],
     butce: [
       { kategori: 'kira', baslangicAyi: '2026-01-01', aylikTutar: '7000.00', surum: 1 },

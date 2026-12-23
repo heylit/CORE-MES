@@ -1,5 +1,5 @@
 import type { CekDurumu } from '../akislar.ts';
-import { addDays, diffDays, fmtD, fmtDY, gross, pad, sum, type FinansMotoru, type Islem } from '../motor.ts';
+import { addDays, diffDays, duzenliGunu, fmtD, fmtDY, gross, sum, ymAdd, ymLong, type FinansMotoru, type Islem } from '../motor.ts';
 
 // Ana sayfanın "Yapılacaklar" kutusu (prototip inbox): geciken ve yaklaşan tahsilat ve ödemeler firma başına, takipteki
 // çekler, bu haftanın düzenli ödemeleri ve 30 gün içindeki vergi günleri. Grup 0 gecikmiş, 1 bu hafta, 2 otuz gün içinde.
@@ -8,7 +8,7 @@ export type Eylem =
   | { tur: 'tahsilat' | 'odeme'; etiket: string; party: string; birincil?: true }
   | { tur: 'hesap'; etiket: string; party: string; yon: 'gelir' | 'gider' }
   | { tur: 'cek'; etiket: string; cekId: number; durum: CekDurumu; birincil?: true; tehlike?: true }
-  | { tur: 'duzenli'; etiket: string; duzenliId: number; birincil?: true }
+  | { tur: 'duzenli'; etiket: string; duzenliId: number; gun: string; birincil?: true }
   | { tur: 'vergi'; etiket: string };
 
 export interface IsKalemi {
@@ -73,16 +73,23 @@ export function yapilacaklar(motor: FinansMotoru): IsKalemi[] {
       });
     }
   }
-  const ym = bugun.slice(0, 7);
   for (const r of s.recurring) {
-    const d = ym + '-' + pad(Math.min(Number(r.day) || 1, 28));
-    if (d >= bugun && d <= w7 && !motor.recPaidIn(r, ym)) {
-      items.push({
-        g: 1, date: d, kind: 'out', baslik: r.name, alt: `Düzenli ödeme · ayın ${r.day}. günü`, tutar: Number(r.amount) || 0,
-        eylemler: r._duzenliId === undefined ? [] : [{ tur: 'duzenli', etiket: 'Ödendi', duzenliId: r._duzenliId, birincil: true }],
-      });
+    // Dövizli ödemenin belgesi kurla elle girilir; sunucu tek dokunuşu kabul etmez.
+    const dovizli = r.paraBirimi !== undefined && r.paraBirimi !== 'TRY';
+    const not = r.kursuz ? ` · ${r.paraBirimi} kuru girilmedi` : dovizli ? ' · dövizli, faturasını girin' : '';
+    const kalem = (g: 0 | 1, date: string, alt: string): IsKalemi => ({
+      g, date, kind: 'out', baslik: g === 0 ? `${r.name} ödendi mi?` : r.name, alt: alt + not, tutar: Number(r.amount) || 0,
+      eylemler: r._duzenliId === undefined || dovizli ? [] : [{ tur: 'duzenli', etiket: 'Ödendi', duzenliId: r._duzenliId, gun: date, birincil: true }],
+    });
+    const gecikme = motor.duzenliGecikmesi(r);
+    if (gecikme !== null) items.push(kalem(0, gecikme, `Düzenli ödeme · vade ${fmtD(gecikme)}`));
+    for (const ym of [bugun.slice(0, 7), ymAdd(bugun.slice(0, 7), 1)]) {
+      const d = duzenliGunu(r, ym);
+      if (d >= bugun && d <= w7 && !motor.recPaidIn(r, ym)) items.push(kalem(1, d, `Düzenli ödeme · ayın ${r.day}. günü`));
     }
   }
+  const kdv = motor.kdvGecikmesi();
+  if (kdv) items.push({ g: 0, date: kdv.gun, kind: 'tax', baslik: 'KDV ödendi mi?', alt: `Son gün ${fmtDY(kdv.gun)} · dönem ${ymLong(kdv.donem)}`, tutar: kdv.tutar, eylemler: [{ tur: 'vergi', etiket: 'Takvim' }] });
   for (const e of motor.taxCalendar(30)) {
     items.push({ g: diffDays(e.date, bugun) <= 7 ? 1 : 2, date: e.date, kind: 'tax', baslik: e.name, alt: `Son gün ${fmtDY(e.date)} · dönem ${e.per}`, tutar: e.amount || 0, eylemler: [{ tur: 'vergi', etiket: 'Takvim' }] });
   }

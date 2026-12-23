@@ -75,6 +75,13 @@ describe('Nakit planı', () => {
     expect(within(ozet).getByText('13 hafta giriş').parentElement!.textContent).toBe(once);
   });
 
+  it('4941: kuru girilmemiş düzenli ödeme plana katılmaz, sayısı yazılır', () => {
+    const ham = ornekHamVeri();
+    ham.duzenliOdemeler = [{ ...ham.duzenliOdemeler[0]!, paraBirimi: 'CHF' }];
+    ekranAc(NakitPlani, OKUR, finansKur(ham));
+    expect(screen.getByText('Kuru girilmeyen 1 düzenli ödeme plana katılmadı.')).toBeTruthy();
+  });
+
   it('kayıt yoksa tahmin yerine bilgi', () => {
     const ham = ornekHamVeri();
     ham.belgeler = []; ham.odemeler = []; ham.dagitimlar = []; ham.mahsuplar = [];
