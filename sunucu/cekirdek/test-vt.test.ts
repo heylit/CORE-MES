@@ -234,6 +234,44 @@ describe('test şemasını göç sonrası duruma döndürme (gerçek PostgreSQL)
     return JSON.stringify({ parcalar, diziler });
   };
 
+  // Atlanan test Windows işinde kırmızıdır: kurucu yoksa aynı test eski yolu denetler. Eski yolda bu bölümün kurduğu ortama bakılır:
+  // bütün göçleri bir kez daha uygulayıp silmek Windows CI'da 44-109 sn sürüyor, yavaş makinede 120 sn sınırını aşıyordu.
+  test('kurucu varsa her dosya kendi kopyasını alır (göçler uygulanmış, uygulama kullanıcısı şemayı değiştiremez, kaldırınca kopya silinir); yoksa eski yolla kendi şemasını alır (gerçek PostgreSQL)',
+    { timeout: 120_000 }, async () => {
+      if (kurucuOku() === null) {
+        const o = acik();
+        const satir = await o.vt.tek<{ veritabani: string; sema: string }>('SELECT current_database() AS veritabani, current_schema() AS sema');
+        assert.equal(satir?.veritabani, ayarOku().pgTestVeritabani);
+        assert.match(satir?.sema ?? '', /^t_sifirla_/);
+        assert.equal(o.sema, satir?.sema);
+        return;
+      }
+      const [a, b] = await Promise.all([testVeritabaniKur('sablon_a'), testVeritabaniKur('sablon_b')]);
+      try {
+        assert.notEqual(a.ayar.pg.veritabani, b.ayar.pg.veritabani);
+        assert.equal(a.sema, SABLON_SEMASI);
+        const gocSayisi = async (o: TestVeritabani): Promise<number> => Number((await o.vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM goc_kaydi'))?.n);
+        assert.ok(await gocSayisi(a) > 0);
+        assert.equal(await gocSayisi(a), await gocSayisi(b));
+        await a.sahip.sorgu('CREATE TABLE yalniz_a (x int)');
+        assert.equal((await b.vt.tek<{ var: boolean }>("SELECT to_regclass('yalniz_a') IS NOT NULL AS var"))?.var, false);
+        await assert.rejects(a.vt.sorgu('CREATE TABLE olmamali (x int)'), (h: unknown) => (h as { code?: string }).code === '42501');
+        // Şema adı değiştiren testler (yedek geri yükleme) göç kullanıcısının veritabanında CREATE hakkını ister.
+        await a.sahip.sorgu(`ALTER SCHEMA ${SABLON_SEMASI} RENAME TO t_gecici`);
+        await a.sahip.sorgu(`ALTER SCHEMA t_gecici RENAME TO ${SABLON_SEMASI}`);
+      } finally {
+        await a.kaldir();
+        await b.kaldir();
+      }
+      const yoklayici = await testSemasiAc('sablon_yokla');
+      try {
+        const kalan = await yoklayici.sahip.tek<{ n: string }>('SELECT count(*)::text AS n FROM pg_database WHERE datname = ANY($1)', [[a.ayar.pg.veritabani, b.ayar.pg.veritabani]]);
+        assert.equal(kalan?.n, '0');
+      } finally {
+        await yoklayici.kaldir();
+      }
+    });
+
   test('testin yazdığı, sildiği ve ilerlettiği her şey geri alınır; tohum satırları ve dizi değerleri göç sonrasıyla aynıdır', async () => {
     const { vt, sahip } = acik();
     const ilk = await durum();
@@ -319,45 +357,4 @@ describe('şablondan test veritabanı (4671)', () => {
       rmSync(klasor, { recursive: true, force: true });
     }
   });
-
-  // Atlanan test Windows işinde kırmızıdır: kurucu yoksa aynı test eski yolu denetler.
-  test('kurucu varsa her dosya kendi kopyasını alır (göçler uygulanmış, uygulama kullanıcısı şemayı değiştiremez, kaldırınca kopya silinir); yoksa eski yolla kendi şemasını alır (gerçek PostgreSQL)',
-    { timeout: 120_000 }, async () => {
-      if (kurucuOku() === null) {
-        const o = await testVeritabaniKur('eski_yol');
-        try {
-          const satir = await o.vt.tek<{ veritabani: string; sema: string }>('SELECT current_database() AS veritabani, current_schema() AS sema');
-          assert.equal(satir?.veritabani, ayarOku().pgTestVeritabani);
-          assert.match(satir?.sema ?? '', /^t_eski_yol_/);
-          assert.equal(o.sema, satir?.sema);
-        } finally {
-          await o.kaldir();
-        }
-        return;
-      }
-      const [a, b] = await Promise.all([testVeritabaniKur('sablon_a'), testVeritabaniKur('sablon_b')]);
-      try {
-        assert.notEqual(a.ayar.pg.veritabani, b.ayar.pg.veritabani);
-        assert.equal(a.sema, SABLON_SEMASI);
-        const gocSayisi = async (o: TestVeritabani): Promise<number> => Number((await o.vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM goc_kaydi'))?.n);
-        assert.ok(await gocSayisi(a) > 0);
-        assert.equal(await gocSayisi(a), await gocSayisi(b));
-        await a.sahip.sorgu('CREATE TABLE yalniz_a (x int)');
-        assert.equal((await b.vt.tek<{ var: boolean }>("SELECT to_regclass('yalniz_a') IS NOT NULL AS var"))?.var, false);
-        await assert.rejects(a.vt.sorgu('CREATE TABLE olmamali (x int)'), (h: unknown) => (h as { code?: string }).code === '42501');
-        // Şema adı değiştiren testler (yedek geri yükleme) göç kullanıcısının veritabanında CREATE hakkını ister.
-        await a.sahip.sorgu(`ALTER SCHEMA ${SABLON_SEMASI} RENAME TO t_gecici`);
-        await a.sahip.sorgu(`ALTER SCHEMA t_gecici RENAME TO ${SABLON_SEMASI}`);
-      } finally {
-        await a.kaldir();
-        await b.kaldir();
-      }
-      const yoklayici = await testSemasiAc('sablon_yokla');
-      try {
-        const kalan = await yoklayici.sahip.tek<{ n: string }>('SELECT count(*)::text AS n FROM pg_database WHERE datname = ANY($1)', [[a.ayar.pg.veritabani, b.ayar.pg.veritabani]]);
-        assert.equal(kalan?.n, '0');
-      } finally {
-        await yoklayici.kaldir();
-      }
-    });
 });

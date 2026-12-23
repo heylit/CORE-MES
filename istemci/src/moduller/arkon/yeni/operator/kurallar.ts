@@ -65,12 +65,12 @@ const acilisIyisi = (yerel: number | undefined, p: Pkg | null | undefined): numb
 
 // 4754: bu cihazda gönderilmeyi bekleyen sayımlar. Sonuç belgesi gecikmeli yazılır; sayfa erken yenilenince basılan adet belgede yoktur ama
 // kayıt kuyruktadır ve CORE'a gidecektir: ekran onu göstermezse operatör ikinci kez girer. Karar bekleyenin adedi ekrandan zaten düşmüştür.
-export interface BekleyenSayim { pkgId: string; tur: 'good' | 'scrap'; fark: number; at: number }
+export interface BekleyenSayim { pkgId: string; tur: 'good' | 'scrap'; fark: number; at: number; onceki?: number }
 export const gitmemisSayimVar = (kuyruk: Parameters<typeof bekleyenSayimlar>[0], pkgId: string | null): boolean => bekleyenSayimlar(kuyruk).some((b) => b.pkgId === pkgId);
-export const bekleyenSayimlar = (kuyruk: readonly { tur: string; satir: Record<string, unknown>; durum: string }[]): BekleyenSayim[] =>
-  kuyruk.flatMap(({ tur, satir: x, durum }) => (tur === 'counts' && (durum === 'bekliyor' || durum === 'gonderiliyor') && typeof x['pkgId'] === 'string'
+export const bekleyenSayimlar = (kuyruk: readonly { tur: string; satir: Record<string, unknown>; durum: string; onceki?: number }[]): BekleyenSayim[] =>
+  kuyruk.flatMap(({ tur, satir: x, durum, onceki }) => (tur === 'counts' && (durum === 'bekliyor' || durum === 'gonderiliyor') && typeof x['pkgId'] === 'string'
     && (x['kind'] === 'good' || x['kind'] === 'scrap') && Number.isSafeInteger(x['delta']) && typeof x['at'] === 'number'
-    ? [{ pkgId: x['pkgId'], tur: x['kind'], fark: x['delta'] as number, at: x['at'] }] : []));
+    ? [{ pkgId: x['pkgId'], tur: x['kind'], fark: x['delta'] as number, at: x['at'], ...(onceki === undefined ? {} : { onceki }) }] : []));
 
 // Belgeden sonra basılan bekleyen adet belgeye eklenir, CORE'un sayısına eklenmez: sunucu kaydı yazmış ama cevabı kaybolmuş olabilir, toplansa
 // aynı parça iki kez görünürdü. Azaltmada büyük olandan düşülür: CORE henüz azalmadıysa sayı yukarıda kalmasın.
@@ -78,8 +78,13 @@ export function acilisSayisi(belge: number, core: number, bekleyen: number): num
   return bekleyen > 0 ? Math.max(belge + bekleyen, core) : Math.max(0, Math.max(belge, core) + bekleyen);
 }
 function acilisSayilari(x: { good?: number; scrap?: number }, belgeAni: number | null, p: Pkg, bekleyen: readonly BekleyenSayim[]): { good: number; scrap: number } {
-  const topla = (tur: BekleyenSayim['tur']) => bekleyen.reduce((t, b) => (b.pkgId === p.id && b.tur === tur && (belgeAni === null || b.at > belgeAni) ? t + b.fark : t), 0);
-  return { good: acilisSayisi(x.good || 0, sunucuSaglami(p) ?? 0, topla('good')), scrap: acilisSayisi(x.scrap || 0, 0, topla('scrap')) };
+  // İlk bekleyen basılırken ekrandaki sayı biliniyorsa belgenin yerine geçer: belge ondan geride kalmış olabilir (CORE öndeyken bekleyen
+  // adet CORE'un içindeymiş gibi görünürdü).
+  const say = (tur: BekleyenSayim['tur'], belge: number, core: number) => {
+    const b = bekleyen.filter((y) => y.pkgId === p.id && y.tur === tur && (belgeAni === null || y.at > belgeAni));
+    return acilisSayisi(b[0]?.onceki ?? belge, core, b.reduce((t, y) => t + y.fark, 0));
+  };
+  return { good: say('good', x.good || 0, sunucuSaglami(p) ?? 0), scrap: say('scrap', x.scrap || 0, 0) };
 }
 
 // Kuyruk boşalınca CORE'dan yeniden okunacak iş: yalnız sayısını CORE'un tuttuğu. CORE'un tutmadığı sayı ve hurda sonuç belgesinde eskidir;
@@ -100,6 +105,14 @@ export function coreHali(r: Pick<Result, 'state'> | null | undefined, p: Pkg | n
   return hal as Is['state'];
 }
 
+// Gönderilmeyi bekleyen son durum kaydı, iş başına: sonuç belgesinden yeniyse iş o hâlle açılır. Kayıtsız cihazda belge sayfayla birlikte
+// silinir, kayıt kalır (4754); eski hâl görünürse operatör aynı düğmeye ikinci kez basar.
+export interface BekleyenHal { hal: Is['state']; at: number }
+const KAYITLI_HALLER: readonly unknown[] = ['running', 'paused', 'stopped', 'setup', 'done'];
+export const bekleyenHaller = (kuyruk: Parameters<typeof bekleyenSayimlar>[0]): Map<string, BekleyenHal> =>
+  new Map(kuyruk.flatMap(({ tur, satir: x, durum }): [string, BekleyenHal][] => (tur === 'events' && (durum === 'bekliyor' || durum === 'gonderiliyor')
+    && typeof x['pkgId'] === 'string' && KAYITLI_HALLER.includes(x['state']) && typeof x['at'] === 'number' ? [[x['pkgId'], { hal: x['state'] as Is['state'], at: x['at'] }]] : [])));
+
 // İstasyonun paketleri ekrandaki işlerle birleşir (operator.ts mergePkgs). Önizlemede yalnız önizlenen paket görünür, sonuç okunmaz.
 // 4059 a: biten iş vardiya bitene kadar listede görünür, vardiya değişince listeden kalkar; kayıt silinmez. Bitiş anı işin sonucunun son
 // yazımıdır (bitirince yazılır). Sonucu olmayan biten iş (emir CORE'da kapandı, bu istasyonda sayılmadı) bu vardiyaya ait sayılmaz.
@@ -118,7 +131,7 @@ export function gercekSonuc(r: Result | undefined, p: Pick<Pkg, 'tmi'>): Result 
 export function paketleriBirlestir(
   liste: readonly Is[], paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>> | null, istasyon: string, onizleme: string | null,
   vardiyaBasi: number | null = null, makine: string | null = null, gitmemis: ReadonlySet<string> = new Set(),
-  bekleyen: readonly BekleyenSayim[] = [],
+  bekleyen: readonly BekleyenSayim[] = [], haller: ReadonlyMap<string, BekleyenHal> = new Map(),
 ): Is[] {
   const benim = onizleme ? paketler.filter((p) => p.id === onizleme) : istasyonPaketleri(paketler, istasyon);
   let cikti: Is[] = liste.filter((x) => !x.pkg || benim.some((p) => p.id === x.pkg?.id));
@@ -126,8 +139,10 @@ export function paketleriBirlestir(
     const i = cikti.findIndex((x) => (x.pkg && x.pkg.id === p.id) || (!x.pkg && x.no === p.no));
     const taban = { no: p.no, part: p.part, op: p.op, due: p.due || '—', urgent: p.priority === 'urgent', target: p.target, cycle: p.cycle, pkg: p };
     const r = !onizleme && sonuclar ? gercekSonuc(sonuclar[p.id], p) : undefined;
-    const hal = onizleme ? null : coreHali(r, p, gitmemis.has(p.id));
-    const acilis = (x: { good?: number; scrap?: number }) => acilisSayilari(x, typeof r?.at === 'number' ? r.at : null, p, bekleyen);
+    const belgeAni = typeof r?.at === 'number' ? r.at : null;
+    const b = haller.get(p.id);
+    const hal = onizleme ? null : b && (belgeAni === null || b.at > belgeAni) ? b.hal : coreHali(r, p, gitmemis.has(p.id));
+    const acilis = (x: { good?: number; scrap?: number }) => acilisSayilari(x, belgeAni, p, bekleyen);
     if (i >= 0) {
       const once = cikti[i]!;
       cikti[i] = {

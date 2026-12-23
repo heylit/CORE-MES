@@ -255,3 +255,27 @@ button.tc-pyq-psb-kart:focus-visible { outline: var(--cizgi) solid var(--ink); o
 /* İstasyon grup başlığı: ad ile tezgâh sayısı arasında boşluk (is-gorunumu.css bu bakışta yüklenmeyebilir). */
 .tc-pyq-psb-tablo .tc-pyq-ig-grup-bas { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-2); }
 .tc-pyq-psb-tablo .tc-pyq-ig-grup-bas small { color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
+
+.tc-pyq-psb-sutun[data-uzerinde] { outline: var(--cizgi-kalin) dashed var(--run); outline-offset: calc(var(--cizgi-kalin) * -1); }
+.tc-pyq-psb-bilgi { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); color: var(--muted); font-size: var(--yazi-xs); }
+.tc-pyq-psb-bilgi > small { display: inline-flex; align-items: center; gap: var(--b-1); font-size: inherit; }
+.tc-pyq-psb-tablo .tc-pyq-psb-bilgi { flex-basis: auto; }
+.tc-pyq-psb-yuk { display: inline-flex; align-items: center; gap: var(--b-1); white-space: nowrap; }
+.tc-pyq-psb-yuk > i { position: relative; width: calc(var(--b-6) * 1.5); height: var(--b-1); overflow: hidden; border-radius: var(--yari-tam); background: var(--edge2); }
+.tc-pyq-psb-yuk > i::before { content: ""; position: absolute; inset: 0; transform: scaleX(var(--oran, 0)); transform-origin: left; background: var(--run); }
+.tc-pyq-psb-yuk[data-dolu] > i::before { background: var(--d-gec); }
+.tc-pyq-psb-uyari { color: var(--d-risk); }
+.tc-pyq-km-cubuk[data-uyari] { outline: var(--cizgi-kalin) solid var(--d-risk); }
+.tc-pyq-psb-sutun:has(.tc-pyq-psb-bilgi):not(:has(.tc-pyq-psb-kart)) { flex-basis: calc(var(--b-6) * 6); }
+/* İstasyon grubu: adı, grup ekranda kaldıkça solda durur. */
+.tc-pyq-psb-kanban[data-gruplu] { gap: var(--b-4); }
+.tc-pyq-psb-grup { display: flex; flex: none; flex-direction: column; gap: var(--b-1); min-height: 0; }
+.tc-pyq-psb-grup > h3 { margin: 0; border-block-end: var(--cizgi-kalin) solid var(--edge2); font-size: var(--yazi-s); }
+.tc-pyq-psb-grup > h3 > span { position: sticky; inset-inline-start: 0; display: inline-flex; align-items: baseline; gap: var(--b-2); padding-block: var(--b-1); white-space: nowrap; }
+.tc-pyq-psb-grup > h3 small { color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
+.tc-pyq-psb-grup > div { display: flex; flex: 1 1 auto; gap: var(--b-2); min-height: 0; }
+.tc-pyq-psb-grup .tc-pyq-psb-sutun { width: calc(var(--b-6) * 8); flex: none; }
+.tc-pyq-psb-grup .tc-pyq-psb-sutun:not(:has(.tc-pyq-psb-kart)) { width: calc(var(--b-6) * 6); }
+.tc-pyq-psb-grup .tc-pyq-psb-sutun > header { align-items: flex-start; }
+.tc-pyq-psb-grup .tc-pyq-psb-sutun > header > b { flex: 1 1 0; }
+.tc-pyq-psb-tablo .tc-pyq-ig-grup-bas > b { display: inline-flex; align-items: center; gap: var(--b-1); }

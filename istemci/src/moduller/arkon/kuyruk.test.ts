@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bekleyenKararla, kararKuyrukta, karariAyir, kayitsizKarar, kuyrukGonderilir } from '../../../../arkon/web/src/data/kuyruk.ts';
+import { bekleyenKararla, kararKuyrukta, karariAyir, kayitsizKarar, KISISEL_KUYRUK_SURESI_MS, kuyrukGonderilir, silinecekler, suresiGecti } from '../../../../arkon/web/src/data/kuyruk.ts';
 
 // Arkon'un gönderim kuyruğu (arkon/web/src/data/store.ts flush): ortak tablette kişi değişince öteki kişinin öğesi gönderilmez.
 describe('Arkon gönderim kuyruğu sahibi', () => {
@@ -41,5 +41,22 @@ describe('Arkon gönderim kuyruğunda bekleyen lot kararı', () => {
   });
   it('sunucunun kaydettiği karar kuyruktakiyle değişmez', () => {
     expect(bekleyenKararla({ lotKarari: kayitli }, [oge({ karar: 'ret', at: 2 })], 'P1')).toEqual({ lotKarari: kayitli });
+  });
+});
+
+describe('Kayıtsız cihazda bekleyenler (4754)', () => {
+  const log = (kind: string) => ({ op: 'log', kind, at: 0 });
+  const belge = { op: 'put', store: 'results', at: 0 };
+  it('24 saat kuralı yalnız üretim kaydına uygulanır; belge yazımı ne kadar beklerse beklesin gönderilir', () => {
+    const gec = KISISEL_KUYRUK_SURESI_MS + 1;
+    expect([log('events'), log('counts'), log('meas'), log('audit'), belge].map((o) => suresiGecti(o, gec))).toEqual([true, true, true, false, false]);
+    expect(suresiGecti(log('counts'), KISISEL_KUYRUK_SURESI_MS)).toBe(false);
+  });
+  it('sayfa kapanınca silinecek: bellekteki üretim kaydı varsa hepsi, yalnız belge varsa belge, hepsi cihazdaysa hiçbiri', () => {
+    const b = (oge: object, diskte: boolean) => ({ oge, diskte });
+    expect(silinecekler([])).toBe('yok');
+    expect(silinecekler([b(log('counts'), true)])).toBe('yok');
+    expect(silinecekler([b(log('counts'), true), b(belge, false)])).toBe('belge');
+    expect(silinecekler([b(belge, false), b(log('meas'), false)])).toBe('hepsi');
   });
 });

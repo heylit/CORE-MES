@@ -22,6 +22,7 @@ import { elleBol, teslimGonder } from './servis.ts';
 import { lotunEmriniKilitle } from './servis/kol-emri.ts';
 import { lotunSonSarfi, tuketenLot } from './sorgular.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
+import { HATALI_LOTLA_CALISILMAZ } from './uretim-lotu-kurallar.ts';
 
 // 4706 D3 (KURGU G1-G12): üretim lotunun kâğıdı malzeme kartıdır. Bir lot, bir hareket, bir kâğıt: kartla giden teslimin ayrı etiketi
 // beklemez, kâğıdı basılmış lot yeniden istenmez. Etiket Merkezi bağı test ön yüklemesinde kuruludur (araclar/kablolama-yukle.ts).
@@ -589,6 +590,31 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) SELECT $1, id, $3, $4, $5, now() FROM stok_konum WHERE istasyon_id = $2", [x.hm, x.c.id, x.lt.id, x.s20, miktar]);
   const ayrilmamis = async (x: KolSahnesi) => (await o().vt.tek<{ m: number }>(
     'SELECT COALESCE(sum(b.miktar), 0)::float8 AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.parti_id = $1 AND b.statu_id = $2 AND k.istasyon_id = $3', [x.lt.id, x.s20, x.c.id]))!.m;
+
+  test('4750 ve 4753 birlikte: emre katılmış kolun -W lotuyla çalışılır, hatalı lotuyla çalışılmaz', async () => {
+    const x = await koldanDonenLot();
+    const satirlar = [[x.ana.etiket, 8, 30, x.e], [x.w.etiket, 2, 30, x.e]];
+    assert.deepEqual((await sepetler(x.c.id, x.e)).bekleyen, satirlar);
+    await al((await lotGonder(x, x.w.id, '2')).teslim, '2');
+    // Lotların ayrıldığı mal kabul lotu da istasyonda.
+    await ayrilmamisKoy(x, 1);
+    const hatali = (await o().vt.tek<{ id: number; etiket: string }>('SELECT id::int, lot_no AS etiket FROM stok_refakat_partisi WHERE lot_no = $1', [`${x.lot.lotNo}-H`]))!;
+    const burada = (await terminalKartlari(x.e, x.c.id)).filter((k) => k.burada).map((k) => k.etiket);
+    assert.deepEqual([burada.includes(x.w.etiket), burada.includes(hatali.etiket)], [true, false]);
+    const ret = HATALI_LOTLA_CALISILMAZ('rework');
+    await assert.rejects(basla(x.e, hatali.id), (h: Error) => { assert.ok(h.message.includes(ret), h.message); return true; });
+    await basla(x.e, x.w.id);
+    await assert.rejects(say(x.e, hatali.id, 1), (h: Error) => { assert.ok(h.message.includes(ret), h.message); return true; });
+    await say(x.e, x.w.id, 2);
+    assert.deepEqual([await lotStogu(x), await ayrilmamis(x)], [[[x.ana.etiket, x.b.id, 8]], 1], 'yalnız dönen lot düştü');
+  });
+
+  test('4750 ve 4753 birlikte: kol dönmüşken ana emrin işlenmemiş hammaddesi ilk istasyonda durur, sonraki istasyonun sepetine girmez', async () => {
+    const x = await koldanDonenLot(true);
+    await verVeAl(x.e, x.hm, x.a.id, '3');
+    assert.deepEqual((await sepetler(x.a.id, x.e)).cikan.map((s) => s[1]), [3], 'ham ilk istasyondadır');
+    assert.deepEqual((await sepetler(x.b.id, x.e)).bekleyen, []);
+  });
 
   test("4753: koldan dönen lot ana emrin Çıkan'ında, sonraki istasyonun Gelen'inde ve iki istasyonun kart listesindedir", async () => {
     const x = await koldanDonenLot();
