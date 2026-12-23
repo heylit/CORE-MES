@@ -29,6 +29,9 @@ function Bolum({ baslik, children }: { baslik: string; children: ReactNode }) {
   return <section aria-label={baslik}><h3>{baslik}</h3>{children}</section>;
 }
 const durumRozeti = (s: Pick<Satir, 'is' | 'ust'>) => { const d = durumu(s); return d === null ? null : <Rozet ton={DURUM[d]!.ton}>{DURUM[d]!.ad}</Rozet>; };
+// Karar bekleyen parça kalite oranına girmez; adedi oranın yanında yazılır.
+const kaliteMetni = (o: ReturnType<typeof makineBilgisi>['oee']): string =>
+  [yuzde(o?.kalite), (o?.kararBekleyen ?? 0) > 0 ? `${String(o!.kararBekleyen)} parça karar bekliyor` : null].filter((x) => x !== null).join(' · ');
 const hedefMetni = (s: Satir): string | null => (s.hedef === null ? null : `${String(s.hedef.yapilan)} / ${s.hedef.planlanan === null ? '—' : String(s.hedef.planlanan)}`);
 // Sıra tek yerde, Kuyruk sekmesinde değişir.
 function SiraBagi() {
@@ -77,7 +80,7 @@ export function MakinePenceresi({ c, s, simdi, kapat, isAc }: { c: UretimPanosuC
         <Bolum baslik="Şu an">
           <Alanlar l={[
             ['Durum', durumRozeti(s)], ['Süre', gecenSure(d?.beri ?? null, simdi)], ['Neden', d?.neden], ['Operatör', m.kisiler.map((k) => k.ad).join(', ')], ['Yapılan / hedef', hedefMetni(s)],
-            ['Bugün hatalı', d?.bugunHatali], ['OEE', yuzde(b.oee?.oee)], ['Kullanılabilirlik', yuzde(b.oee?.kullanilabilirlik)], ['Performans', yuzde(b.oee?.performans)], ['Kalite', yuzde(b.oee?.kalite)],
+            ['Bugün hatalı', d?.bugunHatali], ['OEE', yuzde(b.oee?.oee)], ['Kullanılabilirlik', yuzde(b.oee?.kullanilabilirlik)], ['Performans', yuzde(b.oee?.performans)], ['Kalite', kaliteMetni(b.oee)],
             ['Planlı duruş', d?.planliDurus ? `${d.planliDurus.baslik} · ${gunSaat(d.planliDurus.baslangic) ?? ''} – ${gunSaat(d.planliDurus.bitis) ?? ''}` : null],
             ['Açık çağrı', b.cagrilar.length === 0 ? null : b.cagrilar.map((x) => `${ekipAdi(x.ekip)} ${gecenSure(x.acilis, simdi) ?? ''}`).join(', ')],
           ]} />

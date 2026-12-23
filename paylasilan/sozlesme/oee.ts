@@ -29,6 +29,8 @@ export const oeeOlcusuSemasi = z.object({
   hurda: z.number().int(),
   // Kalite kararıyla reddedilen adet; hurda gibi kalite kaybıdır.
   red: z.number().int(),
+  // Kalite kararı bekleyen adet: kalite oranına girmez, oranın yanında söylenir.
+  kararBekleyen: z.number().int(),
   // Birim süresi olmayan iş emrinde üretilen sağlam: standart süreye girmez, OEE'yi eksik gösterir.
   suresizSaglam: z.number().int(),
   // Vardiya takvimi dışında (vardiya dışı, mola, planlı duruş) çalışma ve sayım: OEE'ye girmez, ayrıca gösterilir.

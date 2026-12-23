@@ -217,12 +217,12 @@ describe('üretim panosu (gerçek PostgreSQL)', () => {
     assert.deepEqual(p.makine!.oee.makineler.map((m) => [m.makineId, m.kalite]), oee.map((m) => [m.id, m.kalite]));
   });
 
-  test('OEE: OEE sayfasını görmeyen Pano rolü yalnız dört oranı alır', async () => {
+  test('OEE: OEE sayfasını görmeyen Pano rolü yalnız dört oranı ve karar bekleyen adedi alır', async () => {
     const { cerez: k } = await kisiKur('oeesiz', ['arkon.kalite', 'sayfa.arkon']);
     const ham = await oku<UretimPanosuCevabi>('/arkon/uretim-panosu', k);
     assert.equal((await cagir(k, `/oee?baslangic=${ham.tarih}&bitis=${ham.tarih}`)).statusCode, 403);
     assert.ok(ham.makine!.oee.makineler.length > 0);
-    for (const m of ham.makine!.oee.makineler) assert.deepEqual(Object.keys(m).sort(), ['kalite', 'kullanilabilirlik', 'makineId', 'oee', 'performans']);
+    for (const m of ham.makine!.oee.makineler) assert.deepEqual(Object.keys(m).sort(), ['kalite', 'kararBekleyen', 'kullanilabilirlik', 'makineId', 'oee', 'performans']);
     assert.deepEqual(Object.keys(ham.makine!.oee.tesis).sort(), ['kalite', 'kullanilabilirlik', 'oee', 'performans']);
   });
 

@@ -214,13 +214,15 @@ describe('oee (gerçek PostgreSQL)', () => {
          VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz, $5)`, [emir, isEmri, istasyonA, m3, yoneticiId, an(b), an(e)]);
     }
     const hurdaNedeni = (await sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('OE-H', 'Ölçü dışı', 981) RETURNING id"))!.id;
-    const sayim = (tur: 'saglam' | 'hurda' | 'red', adet: number, saat: string) => sahip.sorgu(
+    const sayim = (tur: 'saglam' | 'hurda' | 'red' | 'karar_bekliyor', adet: number, saat: string) => sahip.sorgu(
       `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, zaman, is_emri_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, $9)`,
       [emir, yoneticiId, istasyonA, tur, adet, tur === 'hurda' ? hurdaNedeni : null, tur === 'red', an(saat), isEmri]);
     await sayim('saglam', 40, '10:00');
     await sayim('hurda', 2, '10:30');
     await sayim('red', 3, '10:30');
+    await sayim('karar_bekliyor', 6, '10:45');
+    await sayim('karar_bekliyor', 9, '18:30');
     await sayim('saglam', 30, '18:00');
 
     const g = await sayisal();
@@ -230,11 +232,13 @@ describe('oee (gerçek PostgreSQL)', () => {
     assert.equal(m.standartDk, 60);
     assert.deepEqual([m.saglam, m.hurda, m.red], [40, 2, 3]);
     assert.equal(m.kalite, 0.8889);
+    assert.equal(m.kararBekleyen, 6, '4804: vardiya içinde karar bekleyen orana girmez, yanında döner');
     assert.equal(m.oee, 0.125);
     assert.equal(m.veriEksik, false, 'vardiya dışı çalışma makineyi veri eksik yapmaz');
     assert.deepEqual(m.vardiyaDisi, { calismaDk: 120, standartDk: 45, saglam: 30, hurda: 0, red: 0 });
     const ist = g.istasyonlar.find((i) => i.id === istasyonA)!;
     assert.equal(ist.red, 3);
+    assert.equal(ist.kararBekleyen, 6);
     assert.equal(ist.vardiyaDisi.saglam, 30);
   });
 
@@ -246,8 +250,9 @@ describe('oee (gerçek PostgreSQL)', () => {
     const p = (await vt().tx((db) => panoOeesi(db, panocu, simdi)))!;
     const dort = (o: { oee: number | null; kullanilabilirlik: number | null; performans: number | null; kalite: number | null }) =>
       ({ oee: o.oee, kullanilabilirlik: o.kullanilabilirlik, performans: o.performans, kalite: o.kalite });
-    assert.deepEqual(p, { tesis: dort(g.tesis), makineler: g.makineler.map((m) => ({ makineId: m.id, ...dort(m) })) });
+    assert.deepEqual(p, { tesis: dort(g.tesis), makineler: g.makineler.map((m) => ({ makineId: m.id, kararBekleyen: m.kararBekleyen, ...dort(m) })) });
     assert.equal(p.makineler.find((m) => m.makineId === makineler[2])!.kalite, 0.8889);
+    assert.equal(p.makineler.find((m) => m.makineId === makineler[2])!.kararBekleyen, 6);
     assert.equal(await vt().tx((db) => panoOeesi(db, { ...yonetici, islemler: ['oee.oku' as const, 'terminal.uret' as const] }, simdi)), null);
   });
 
