@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { TUR_TASARIMLARI } from '#paylasilan/etiket-sabitleri.ts';
 import type { BaglantiTuru, SablonlarCevabi, Yazici, YaziciDili, YazicilarCevabi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { hataIletisi, api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { BuCihaz } from './BuCihaz.tsx';
+import { BAS_ISLEMI } from './HizliBas.tsx';
+import { VarsayilanOlcu } from './VarsayilanOlcu.tsx';
 import './etiket-merkezi.css';
 
 const BAGLANTI_ADLARI: Record<BaglantiTuru, string> = { ag: 'Ağ (sunucu doğrudan gönderir)', dosya: 'Dosya (USB ya da Windows yazıcısı)' };
@@ -66,9 +69,9 @@ export function Yazicilar() {
   const liste = useQuery({ queryKey: anahtarlar.yazicilar, queryFn: () => api.get<YazicilarCevabi>('/etiket-merkezi/yazicilar') });
   const secenekler = useQuery({ queryKey: anahtarlar.sablonlar, queryFn: () => api.get<SablonlarCevabi>('/etiket-merkezi/sablonlar') });
   const [form, setForm] = useState<Yazici | 'yeni' | null>(null);
-  if (liste.isPending || secenekler.isPending) return <Kart baslik="Yazıcılar"><DurumKutusu durum="yukleniyor" /></Kart>;
+  if (liste.isPending || secenekler.isPending) return <Kart baslik="Tanımlı yazıcılar"><DurumKutusu durum="yukleniyor" /></Kart>;
   if (liste.isError || secenekler.isError) {
-    return <Kart baslik="Yazıcılar"><DurumKutusu durum="hata" yenile={() => { void liste.refetch(); void secenekler.refetch(); }} /></Kart>;
+    return <Kart baslik="Tanımlı yazıcılar"><DurumKutusu durum="hata" yenile={() => { void liste.refetch(); void secenekler.refetch(); }} /></Kart>;
   }
   const usbAcik = liste.data.usbBaski;
   const dilAdi = (d: YaziciDili) => secenekler.data.secenekler.diller.find((x) => x.deger === d)?.ad ?? d;
@@ -81,22 +84,17 @@ export function Yazicilar() {
     {
       anahtar: 'islem', baslik: '', csv: () => '',
       hucre: (y: Yazici) => (
-        <div className="tc-etk-dugmeler">
-          <Link to="/etiket-merkezi/deneme"><Dugme simge="printer">Deneme bas</Dugme></Link>
-          {yazabilir && <Dugme simge="edit" onClick={() => setForm(y)}>Düzenle</Dugme>}
-        </div>
+        yazabilir ? <Dugme simge="edit" aria-label={`${y.ad} düzenle`} onClick={() => setForm(y)}>Düzenle</Dugme> : null
       ),
     },
   ];
   const { dogrudanBaski } = liste.data;
   return (
-    <Kart baslik="Yazıcılar">
+    <Kart baslik="Tanımlı yazıcılar">
+      <div className="tc-etk-form">
       <p className="tc-etk-not">
         <Rozet ton={dogrudanBaski.acik ? 'tamam' : 'pasif'}>{dogrudanBaski.acik ? 'Doğrudan baskı açık' : 'Doğrudan baskı kapalı'}</Rozet>{' '}
-        {dogrudanBaski.neden ?? 'Ağ yazıcısına sunucu doğrudan gönderir; dosya yazıcısında komut dosyası indirilir.'}{' '}
-        {usbAcik
-          ? 'Bu bilgisayara USB ile takılı yazıcı Etiket bas\'ta "USB, bu bilgisayar" ile basar ve tek dokunuşa atanabilir; tanımı olmayan yazıcıya "Windows yazdırma" ile basılır.'
-          : 'Tanımı olmayan yazıcıya Etiket bas\'ta "Windows yazdırma" ile basılır; bu tek dokunuşa atanamaz.'}
+        {dogrudanBaski.neden ?? 'Ağ yazıcısına sunucu doğrudan gönderir; dosya yazıcısında komut dosyası indirilir.'}
       </p>
       {form !== null && (
         <YaziciFormu key={form === 'yeni' ? 'yeni' : form.id} yazici={form === 'yeni' ? null : form} secenekler={secenekler.data.secenekler} kapat={() => setForm(null)} />
@@ -105,6 +103,35 @@ export function Yazicilar() {
         <div className="tc-etk-dugmeler"><Dugme tur="birincil" simge="plus" onClick={() => setForm('yeni')}>Yazıcı ekle</Dugme></div>
       )}
       <Tablo etiket="Yazıcılar" sutunlar={sutunlar} satirlar={liste.data.yazicilar} satirAnahtari={(y) => y.id} bosMesaj="Tanımlı yazıcı yok." />
+      </div>
     </Kart>
+  );
+}
+
+// 3306 a: etiketin bütün cihazlardaki varsayılan ölçüsü. Seyrek iştir, sayfanın altında kapalı durur.
+function EtiketOlculeri() {
+  const sablonlar = useQuery({ queryKey: anahtarlar.sablonlar, queryFn: () => api.get<SablonlarCevabi>('/etiket-merkezi/sablonlar') });
+  const kullanilan = new Set<string>(Object.values(TUR_TASARIMLARI).flatMap((t) => Object.values(t)));
+  const liste = (sablonlar.data?.sablonlar ?? []).filter((s) => kullanilan.has(s.anahtar) && s.tur !== 'deneme');
+  const [anahtar, setAnahtar] = useState('');
+  const s = liste.find((x) => x.anahtar === anahtar) ?? null;
+  return (
+    <AcilirBolum baslik="Etiketin varsayılan ölçüsünü değiştir">
+      <div className="tc-etk-form">
+        <Secim etiket="Etiket" value={anahtar} onChange={(e) => setAnahtar(e.target.value)} secenekler={[{ deger: '', baslik: 'Seçin' }, ...liste.map((x) => ({ deger: x.anahtar, baslik: x.ad }))]} />
+        {s && <VarsayilanOlcu key={s.anahtar} sablon={s} yazar />}
+      </div>
+    </AcilirBolum>
+  );
+}
+
+export function YaziciSayfasi() {
+  const islemler = useOturum().data?.islemler ?? [];
+  return (
+    <div className="tc-etk-sayfa">
+      {islemler.includes(BAS_ISLEMI) && <BuCihaz />}
+      <Yazicilar />
+      {islemler.includes('etiket-merkezi.sablon-yaz') && <EtiketOlculeri />}
+    </div>
   );
 }

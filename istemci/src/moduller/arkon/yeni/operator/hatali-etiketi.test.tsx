@@ -47,11 +47,11 @@ describe('hatalı ayrılınca etiketler (4694)', () => {
     ]);
   });
 
-  it('kart yazıcısı seçili değilse yalnız hatalı etiketi basılır, kart Basılacaklar\'da bekler', async () => {
+  it('4871: yazıcı ölçü başınadır; hatalı etiketi için seçilen yazıcı aynı rulodan kartı da basar', async () => {
     cihazYazicisiKaydet('hatali-parca', yazici('hatali-parca-100x50'));
     const { bas, baskilar } = await kur(['etiket-merkezi.bas']);
-    expect(bas(CEVAP)).toBe("Etiket gönderiliyor: UL-2600007-H hatalı · Etiket Basılacaklar'da (yazıcı seçili değil): UL-2600007-A sağlam");
-    await waitFor(() => { expect(baskilar).toHaveLength(1); });
+    expect(bas(CEVAP)).toBe('Etiket gönderiliyor: UL-2600007-H hatalı, UL-2600007-A sağlam');
+    await waitFor(() => { expect(baskilar.map((b) => b.yol)).toEqual(['/etiket-merkezi/sablonlar/hatali-parca-100x50/bas', '/etiket-merkezi/sablonlar/teslim-100x50/bas']); });
   });
 
   it('numara değişmediyse kart basılmaz; lotsuz işte hatalı etiketi yine çıkar; izin yoksa hiçbiri basılmaz', async () => {
@@ -73,7 +73,7 @@ describe('hatalı ayrılınca etiketler (4694)', () => {
     const { bas } = await kur(['etiket-merkezi.bas'], (yol) => (yol.includes('hatali-parca')
       ? new Response(JSON.stringify({ kod: 'YETKI_YOK', mesaj: 'Yalnız malzeme etiketini basabilirsiniz.' }), { status: 403 }) : GITTI()));
     expect(bas(CEVAP)).not.toMatch(/basıldı|yazıcıda/);
-    expect(await screen.findByText("Etiket (UL-2600007-H hatalı) basılmadı, Basılacaklar'da bekliyor. Yalnız malzeme etiketini basabilirsiniz.")).toBeTruthy();
+    expect(await screen.findByText("Etiket (UL-2600007-H hatalı) basılmadı: Yalnız malzeme etiketini basabilirsiniz. Basılacaklar'da bekliyor.")).toBeTruthy();
     expect(screen.getByText('Etiket basıldı: UL-2600007-A sağlam')).toBeTruthy();
   });
 
@@ -82,11 +82,26 @@ describe('hatalı ayrılınca etiketler (4694)', () => {
     const tek = { ...CEVAP, saglamLotu: null };
     const hatali = await kur(['etiket-merkezi.bas'], () => json({ baskiId: 1, sonuc: 'hata', ileti: 'Yazıcıya ulaşılamadı.' }));
     hatali.bas(tek);
-    expect(await screen.findByText("Etiket (UL-2600007-H hatalı) basılmadı, Basılacaklar'da bekliyor. Yazıcıya ulaşılamadı.")).toBeTruthy();
+    expect(await screen.findByText("Etiket (UL-2600007-H hatalı) basılmadı: Yazıcıya ulaşılamadı. Basılacaklar'da bekliyor.")).toBeTruthy();
     cleanup();
     const kopuk = await kur(['etiket-merkezi.bas'], () => { throw new TypeError('kopuk'); });
     kopuk.bas(tek);
     expect(await screen.findByText('Etiket (UL-2600007-H hatalı) çıktı mı bilinmiyor, yazıcıya bakın.')).toBeTruthy();
     expect(screen.queryByText(/basılmadı|basıldı/)).toBeNull();
+  });
+
+  it('yazıcıdan süresinde cevap gelmezse "basılmadı" demez, sonuç bilinmiyor der', async () => {
+    cihazYazicisiKaydet('hatali-parca', yazici('hatali-parca-100x50'));
+    const { bas } = await kur(['etiket-merkezi.bas']);
+    vi.stubGlobal('fetch', (_: string, istek?: RequestInit) => new Promise<Response>((_coz, reddet) => {
+      istek?.signal?.addEventListener('abort', () => { reddet(new DOMException('kesildi', 'AbortError')); });
+    }));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    try {
+      bas({ ...CEVAP, saglamLotu: null });
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(await screen.findByText('Etiket (UL-2600007-H hatalı) çıktı mı bilinmiyor, yazıcıya bakın.')).toBeTruthy();
+      expect(screen.queryByText(/basılmadı|basıldı/)).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 });

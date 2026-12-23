@@ -1,7 +1,6 @@
 import { useId } from 'react';
 import { KUTU, simgeCizimi, type KaroTuru, type PiktogramAdi, type Sekil } from '#paylasilan/etiket-piktogramlari.ts';
 import type { CiktiCevabi, OnizlemeOgesi, KOD_KENAR_MODUL as QrKenar, SATIR_ARALIGI as SatirAraligi } from '#paylasilan/sozlesme/etiket-merkezi.ts';
-import { mmOzniteligi } from './gercek-boyut.ts';
 
 // Sözleşmeden değer ithal edilmez; değer değişirse tip uyuşmaz ve derleme durur.
 const SATIR_ARALIGI: typeof SatirAraligi = 1.2;
@@ -84,12 +83,7 @@ export function EtiketCizimi({ genislik, yukseklik, ad, ogeler, sinif, boyut }: 
   );
 }
 
-// gercek verilince etiket ekranda mm ölçüsüyle (1:1) çizilir; olcek ekranın kalibrasyonudur. Verilmezse alana sığdırılır.
-export function Onizleme({ cikti, gercek }: { cikti: CiktiCevabi; gercek?: { olcek: number | null } }) {
+export function Onizleme({ cikti }: { cikti: CiktiCevabi }) {
   const { genislik, yukseklik, ad } = cikti.sablon;
-  const boyut = gercek ? { width: mmOzniteligi(genislik, gercek.olcek), height: mmOzniteligi(yukseklik, gercek.olcek) } : undefined;
-  return (
-    <EtiketCizimi genislik={genislik} yukseklik={yukseklik} ad={`${ad} önizleme`} ogeler={cikti.onizleme}
-      sinif={gercek ? 'tc-etk-onizleme-gercek' : 'tc-etk-onizleme'} boyut={boyut} />
-  );
+  return <EtiketCizimi genislik={genislik} yukseklik={yukseklik} ad={`${ad} önizleme`} ogeler={cikti.onizleme} sinif="tc-etk-onizleme" />;
 }

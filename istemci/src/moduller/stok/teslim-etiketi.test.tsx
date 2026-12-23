@@ -108,7 +108,7 @@ describe('4404 Etiket bas ve teslim et', () => {
     };
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><Bitir /></BildirimSaglayici></QueryClientProvider>);
     fireEvent.click(await screen.findByRole('button', { name: 'bitir' }));
-    expect(await screen.findByText("Hazırlık bitti. Malzeme kartı (UL-2600001) basılmadı, Basılacaklar'da bekliyor. Yazıcıya ulaşılamadı.")).toBeTruthy();
+    expect(await screen.findByText("Hazırlık bitti. Malzeme kartı (UL-2600001) basılmadı: Yazıcıya ulaşılamadı. Basılacaklar'da bekliyor.")).toBeTruthy();
     expect(screen.queryByText(/basıldı/)).toBeNull();
   });
 
@@ -134,7 +134,7 @@ describe('4404 Etiket bas ve teslim et', () => {
     await waitFor(() => expect(basimlar(istekler)).toHaveLength(1));
     expect(screen.queryByText(/Etiket basıldı/)).toBeNull();
     cevapla(json(200, { baskiId: 1, sonuc: 'hata', ileti: 'Yazıcıya ulaşılamadı.' }));
-    expect(await screen.findByText("Teslim açıldı · TS-000124; etiket basılmadı, Basılacaklar'da bekliyor. Yazıcıya ulaşılamadı.")).toBeTruthy();
+    expect(await screen.findByText("Etiket basılmadı: Yazıcıya ulaşılamadı. Basılacaklar'da bekliyor. Teslim açıldı · TS-000124.")).toBeTruthy();
     expect(screen.queryByText(/gönderiliyor/)).toBeNull();
     fireEvent.click(await dugme());
     await onayla();
@@ -147,13 +147,13 @@ describe('4404 Etiket bas ve teslim et', () => {
     ac(BASAN, () => json(200, { teslim: depoya }), undefined, () => json(200, { baskiId: 1, sonuc: 'hata', ileti: null }));
     fireEvent.click(await dugme());
     await onayla();
-    expect(await screen.findByText('Teslim açıldı · TS-000124; etiket basılmadı.')).toBeTruthy();
+    expect(await screen.findByText('Etiket basılmadı. Teslim açıldı · TS-000124.')).toBeTruthy();
     cleanup();
     basilanTeslimleriSifirla();
     const istekler = ac(BASAN, undefined, undefined, () => { throw new TypeError('kopuk'); });
     fireEvent.click(await dugme());
     await onayla();
-    expect(await screen.findByText('Teslim açıldı · TS-000124; etiket çıktı mı bilinmiyor, yazıcıya bakın.')).toBeTruthy();
+    expect(await screen.findByText('Etiket çıktı mı bilinmiyor, yazıcıya bakın. Teslim açıldı · TS-000124.')).toBeTruthy();
     fireEvent.click(await dugme());
     await onayla();
     expect(await screen.findByText('Teslim açıldı · TS-000124')).toBeTruthy();
@@ -212,6 +212,20 @@ describe('4404 Etiket bas ve teslim et', () => {
     fireEvent.click(await dugme());
     await onayla();
     expect(await screen.findByText('Teslim açıldı · TS-000124, TS-000125')).toBeTruthy();
+    expect(basimlar(istekler)).toHaveLength(2);
+  });
+
+  it('4891: lotun kartı basılmazsa ileti "basıldı" demez, nedeni yazar; yinelemede kart yeniden gönderilir', async () => {
+    yazicisiVar();
+    let sira = 0;
+    const istekler = ac(BASAN, () => json(200, { teslim: LOTLU(false) }), undefined, () => json(200, sira++ === 0 ? { baskiId: 1, sonuc: 'hata', ileti: 'Yazıcıya ulaşılamadı.' } : { baskiId: 2, sonuc: 'gonderildi', ileti: null }));
+    fireEvent.click(await dugme());
+    await onayla();
+    expect(await screen.findByText("Malzeme kartı (UL-2600001) basılmadı: Yazıcıya ulaşılamadı. Basılacaklar'da bekliyor. Teslim açıldı · TS-000124.")).toBeTruthy();
+    expect(screen.queryByText(/Etiket basıldı/)).toBeNull();
+    fireEvent.click(await dugme());
+    await onayla();
+    expect(await screen.findByText('Etiket basıldı · TS-000124 · malzeme kartı UL-2600001')).toBeTruthy();
     expect(basimlar(istekler)).toHaveLength(2);
   });
 

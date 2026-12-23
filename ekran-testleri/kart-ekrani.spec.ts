@@ -130,11 +130,12 @@ test.describe('Okut penceresinden Etiket Merkezi', () => {
   test.use({ hesap: 'ornek.yonetici' });
   const merkezOnde = async (page: Page) => {
     await expect(page).toHaveURL(/\/etiket-merkezi/);
-    // Etiket Merkezi seçilen kaydı kendi "Bas" penceresinde açar; açık tek pencere odur ve ekranın ortasında o durur.
-    const bas = page.getByRole('dialog', { name: /^Bas · 1 kayıt/ });
-    await expect(bas).toBeVisible();
-    await expect(page.getByRole('dialog')).toHaveCount(1);
-    expect(await bas.evaluate((e) => e.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2)))).toBe(true);
+    // Kayıt seçili gelir: geniş ekranda sağdaki "Seçili etiket" bölümünde, dar ekranda tek açık pencere olan "Etiket"te; ikisi de üstü örtülmeden durur.
+    const dar = (page.viewportSize()?.width ?? 0) < 900;
+    const secili = dar ? page.getByRole('dialog', { name: 'Etiket' }) : page.getByRole('complementary', { name: 'Seçili etiket' });
+    await expect(secili).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(dar ? 1 : 0);
+    expect(await secili.evaluate((e) => { const k = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(k.x + k.width / 2, k.y + 20)); })).toBe(true);
   };
 
   test('4704: refakat kartı penceresinden basmaya gidince iki pencere de kapanır', async ({ page, ac }) => {

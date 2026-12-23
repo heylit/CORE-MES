@@ -5,11 +5,13 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { bul } from './bul.ts';
 
 // 4404 tur 3 a (Risk k6): Etiket Merkezi okuması olmayan, yalnız basma işlemi olan kişi (operatör) yalnız malzeme etiketini (teslim kaydı)
 // ve hatalı parça etiketini (4891 a) basar, indirir, yazdırır ve atlar; başka kayıt türü ve kayıtsız deneme etiketi 403 alır. "Çıkmadı" yalnız kendi baskısında.
@@ -121,10 +123,19 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
     assert.equal(kod, await bas('okur'));
     const at = await yaz('dar', '/etiket-merkezi/bekleyenler/atla', kayit);
     assert.equal(at.statusCode, 403, at.body);
-    for (const yol of ['/etiket-merkezi/bekleyenler', `/etiket-merkezi/sablonlar/hatali-parca-100x100/kayit-cikti?dil=zpl&dpi=203&tur=hatali-parca&id=${String(hataliId)}`]) {
+    for (const yol of ['/etiket-merkezi/bekleyenler', '/etiket-merkezi/bul?q=TS-1', `/etiket-merkezi/sablonlar/hatali-parca-100x100/kayit-cikti?dil=zpl&dpi=203&tur=hatali-parca&id=${String(hataliId)}`]) {
       assert.equal((await app.inject({ method: 'GET', url: `/api${yol}`, headers: { cookie: cerez.get('dar') ?? '' } })).statusCode, 403, yol);
     }
     assert.equal((await yaz('okur', '/etiket-merkezi/bekleyenler/atla', kayit)).statusCode, 200);
+  });
+
+  test('4871: emri göremeyen kişi emrin etiketlerini ne numarayla ne okutarak bulur; emri gören bulur', async () => {
+    const h = (await o().vt.tek<{ emir: number; no: string }>('SELECT h.uretim_emri_id AS emir, e.emir_no AS no FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emri e ON e.id = h.uretim_emri_id WHERE h.id = $1', [hataliId]))!;
+    const ara = async (islemler: string[], q: string) => (await o().vt.tx((db) => bul(db, { id: 1, ad: 'Örnek', islemler } as unknown as Kullanici, q))).kayitlar.map((k) => k.tur);
+    for (const q of [h.no, `UE:${String(h.emir)}`]) {
+      assert.deepEqual(await ara(['etiket-merkezi.oku'], q), [], q);
+      assert.ok((await ara(['etiket-merkezi.oku', 'sayfa.uretim-emirleri'], q)).includes('hatali-parca'), q);
+    }
   });
 
   test('başka kayıt türü ve kayıtsız deneme: bas, indir, yazdır ve atla 403; okuması olan aynı istekte 403 almaz', async () => {

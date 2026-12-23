@@ -21,9 +21,12 @@ const YAZICI_HATASI = "Yazıcıyı kontrol edin ya da Etiket Merkezi'nden başka
 // Yazıcının cevabı (4891). belirsiz: istek süresi doldu ya da bağlantı koptu; etiket çıkmış olabilir, "basılmadı" denmez.
 export type BasimSonucu = { durum: 'gitti' | 'gitmedi' | 'belirsiz'; neden: string | null };
 
-// Gitmeyen etiketin tek cümlesi; bekler: kayıt Basılacaklar listesindedir.
-export const basilmadiMetni = (ne: string, s: BasimSonucu, bekler = true): string =>
-  (s.durum === 'belirsiz' ? `${ne} çıktı mı bilinmiyor, yazıcıya bakın.` : `${ne} basılmadı${bekler ? ", Basılacaklar'da bekliyor" : ''}.${s.neden === null ? '' : ` ${s.neden}`}`);
+// Gitmeyen etiketin iletisi; bekler: kayıt Basılacaklar listesindedir. Neden başta durur: telefonda büyük yazıda iletinin sonu kesilir.
+export function basilmadiMetni(ne: string, s: BasimSonucu, bekler = true): string {
+  if (s.durum === 'belirsiz') return `${ne} çıktı mı bilinmiyor, yazıcıya bakın.`;
+  const neden = s.neden === null ? '.' : `: ${s.neden.replace(/[.\s]*$/, '')}.`;
+  return `${ne} basılmadı${neden}${bekler ? " Basılacaklar'da bekliyor." : ''}`;
+}
 
 // eksik (3584): yazici null ise nedeni; 'yetki' basma işlemi yok, 'yazici' bu cihazda bu türün varsayılanı yok. bas'ın sonuc geri
 // çağrısı her parçanın sonucunu verir (true: yazıcıya gitti); çağıran ekran kendi durumunu (örn. bekleyen sayısı) buna göre düşürür.

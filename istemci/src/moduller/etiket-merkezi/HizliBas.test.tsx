@@ -43,7 +43,7 @@ describe('doğrudan basım adedi', () => {
   });
 
   it('lot etiketi tek adet kalır', async () => {
-    cihazYazicisiKaydet('lot', { yaziciId: 4, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'lot-100x50', sablonAd: 'Lot 100x50' });
+    cihazYazicisiKaydet('lot', { yaziciId: 4, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'malzeme-etiketi-100x50', sablonAd: 'Lot 100x50' });
     const govdeler = sunucuKur();
     ciz('lot');
     fireEvent.click(await screen.findByRole('button', { name: 'Bas' }));
@@ -53,7 +53,7 @@ describe('doğrudan basım adedi', () => {
 
 // 2953 c + 2916 a: USB'ye atanmış tür indirme ucundan komutu alır (yetki ve defter sunucuda) ve bu bilgisayarda eşleşmiş aygıta aktarır.
 describe('doğrudan basım USB yolu (3025)', () => {
-  const ARGOX = { yaziciId: 2, yaziciAd: 'Argox masa', sablonAnahtar: 'lot-100x50', sablonAd: 'Lot 100x50', baglanti: 'usb' as const };
+  const ARGOX = { yaziciId: 2, yaziciAd: 'Argox masa', sablonAnahtar: 'malzeme-etiketi-100x50', sablonAd: 'Lot 100x50', baglanti: 'usb' as const };
   const usbKur = (aygitlar: unknown[]) => {
     vi.stubGlobal('isSecureContext', true);
     Object.defineProperty(navigator, 'usb', { value: { getDevices: async () => aygitlar, requestDevice: async () => null }, configurable: true });
@@ -89,7 +89,7 @@ describe('doğrudan basım USB yolu (3025)', () => {
     ciz('mal-kabul');
     fireEvent.click(await screen.findByRole('button', { name: 'Bas' }));
     expect(await screen.findByText('Etiketler gönderildi: Argox masa.')).toBeTruthy();
-    expect(yollar).toEqual(['/etiket-merkezi/sablonlar/lot-100x50/indir']);
+    expect(yollar).toEqual(['/etiket-merkezi/sablonlar/malzeme-etiketi-100x50/indir']);
     expect(a.giden).toEqual(['\nN\nP1\n']);
   });
 
