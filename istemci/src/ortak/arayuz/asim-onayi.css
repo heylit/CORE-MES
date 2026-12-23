@@ -1,0 +1,11 @@
+.tc-asim { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-asim-aciklama, .tc-asim-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-asim-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-3); }
+.tc-asim-satir { display: grid; gap: var(--b-2); min-width: 0; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); }
+.tc-asim-ad { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-2); align-items: baseline; overflow-wrap: anywhere; }
+.tc-asim-ad span { color: var(--muted); font-size: var(--yazi-s); }
+.tc-asim-sayilar { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-2); }
+.tc-asim-sayilar dt { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-asim-sayilar dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tc-asim-sayilar [data-fazla] dd { color: var(--stop); font-weight: 700; }
+@media (max-width: 479px) { .tc-asim-sayilar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -7,6 +7,7 @@ interface Ozellikler {
   baslik: string;
   children?: ReactNode;
   onayMetni?: string;
+  vazgecMetni?: string;
   tehlikeli?: boolean;
   yukleniyor?: boolean;
   onayla: () => void;
@@ -15,7 +16,7 @@ interface Ozellikler {
 
 // Odak ilk olarak Vazgeç'e düşer: Enter ile yanlışlıkla onay verilmez.
 export function OnayPenceresi({
-  acik, baslik, children, onayMetni = 'Onayla', tehlikeli = false, yukleniyor = false, onayla, vazgec,
+  acik, baslik, children, onayMetni = 'Onayla', vazgecMetni = 'Vazgeç', tehlikeli = false, yukleniyor = false, onayla, vazgec,
 }: Ozellikler) {
   return (
     <Pencere
@@ -24,7 +25,7 @@ export function OnayPenceresi({
       baslik={baslik}
       alt={(
         <>
-          <Dugme onClick={vazgec} disabled={yukleniyor} data-ilk-odak>Vazgeç</Dugme>
+          <Dugme onClick={vazgec} disabled={yukleniyor} data-ilk-odak>{vazgecMetni}</Dugme>
           <Dugme tur={tehlikeli ? 'tehlike' : 'birincil'} onClick={onayla} yukleniyor={yukleniyor}>{onayMetni}</Dugme>
         </>
       )}
