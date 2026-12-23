@@ -2780,6 +2780,40 @@ export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: s
   return [...alinan].map(([k, miktar]) => ({ ...k, miktar }));
 }
 
+// 4883: sağlam sayı istasyondan ayrılmış parçanın altına inemez. Miktarlar binde, malzeme biriminde; adetler binde.
+// emirler: emir ve katılmış kolları. paylar: konumda bu hâlde her emrin payı. duran: konumda emrin görebildiği bakiye; aynı lottaki başka
+// emrin payı ondan düşülür. Emirsiz taşıma payları bozabildiğinden emrin kendi payı ile "başkasından kalan"ın büyüğü alınır.
+// Sayımı stoğa hiç yansımamış kısım engel olmaz. Döner null: geçer. ayrilan: istasyondan ayrılmış adet (yukarı yuvarlanır); buradan:
+// işlemenin bir kısmı başka istasyonda, bu istasyondan en çok bu kadar geri alınır.
+export type AyrilanSiniri = { ayrilan: bigint } | { buradan: bigint };
+export function ayrilanSiniri(g: {
+  emirler: readonly number[]; paylar: readonly { uretimEmriId: number; miktar: bigint }[]; duran: bigint;
+  cevrilen: readonly { burada: boolean; miktar: bigint }[]; istenen: bigint; azalis: { adet: bigint; kalan: bigint };
+}): AyrilanSiniri | null {
+  if (g.istenen <= 0n || g.azalis.adet <= 0n) return null;
+  const toplam = (l: readonly { miktar: bigint }[]): bigint => l.reduce((t, x) => t + x.miktar, 0n);
+  const benim = (id: number): boolean => g.emirler.includes(id);
+  const pay = toplam(g.paylar.filter((p) => benim(p.uretimEmriId)));
+  const baskasi = toplam(g.paylar.filter((p) => !benim(p.uretimEmriId) && p.miktar > 0n));
+  const enCok = pay > g.duran - baskasi ? pay : g.duran - baskasi;
+  const eldeki = enCok <= 0n ? 0n : enAzi(enCok, g.duran);
+  const sayilan = g.istenen * (g.azalis.kalan + g.azalis.adet) / g.azalis.adet;
+  const yansiyan = enAzi(sayilan, toplam(g.cevrilen));
+  const gereken = g.istenen - (sayilan - yansiyan);
+  if (gereken <= eldeki) return null;
+  const adede = (m: bigint, yukari: boolean): bigint => (m * g.azalis.adet + (yukari ? g.istenen * 1000n - 1n : 0n)) / (g.istenen * 1000n);
+  const baskaYerde = toplam(g.cevrilen.filter((x) => !x.burada && x.miktar > 0n));
+  if (baskaYerde > 0n && gereken > yansiyan - baskaYerde) return { buradan: adede(eldeki, false) };
+  return { ayrilan: adede(yansiyan - baskaYerde - eldeki, true) };
+}
+const opOnEki = (opNo: number | null): string => (opNo === null ? '' : `OP ${String(opNo)}: `);
+export const ayrilanEngeli = (opNo: number | null, s: AyrilanSiniri): string => opOnEki(opNo) + ('buradan' in s
+  ? `bu istasyondan en çok ${String(s.buradan)} adet geri alınabilir; kalanını sayıldığı istasyondan geri alın.`
+  : `${String(s.ayrilan)} adet bu istasyondan ayrıldı (gönderildi, sonraki adımda sayıldı ya da hurdaya ayrıldı); sayı bunun altına düşürülemez.`);
+export const ayrilanUyarisi = (opNo: number | null, s: AyrilanSiniri): string => ('buradan' in s
+  ? `${opOnEki(opNo)}işlenen parçanın bir kısmı başka istasyonda; stokta işlenmiş kaldı.`
+  : `${opOnEki(opNo)}${String(s.ayrilan)} adet istasyondan ayrıldığı için stokta işlenmiş kaldı.`);
+
 // 4492: hurda ve sarf geri almada emrin onaylı eksi partisiz çıkışı, yerinde (konum, statü) partisiz bakiye hâlâ eksiyken önce geri alınır;
 // öne alınan miktar yer başına açık eksiyi aşmaz (Risk U2: kimliksiz artı stok doğmaz). Adımlar sırayla geri alınır; son adım kalan
 // çıkışlar ve kalan miktardır (bugünkü sıra, en yeniden).
