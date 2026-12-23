@@ -15,12 +15,13 @@ export function ilkParcaOlcuOzeti(e: Pick<Emir, 'olcu'>): { metin: string; ton: 
 
 export const ilkParcaPeriyodikBekliyor = (e: Pick<Emir, 'bekledigi'>): boolean => e.bekledigi === 'periyodik';
 export const PERIYODIK_BEKLER = 'Periyodik numune kararını bekliyor';
+export const PERIYODIK_YERI = 'Karar, Üretim Terminali\'nin kalite istasyonunda "Numune ve lot" sekmesinde verilir.';
 
 // Onay, ölçülen parçayı değil karar bekleyen bütün adedi sağlama geçirir; onaylayan ikisini yan yana görür.
 export function ilkParcaOnayMetni(e: Pick<Emir, 'kararBekleyenAdet' | 'olcu'>): string {
   const ozet = ilkParcaOlcuOzeti(e);
   return [
-    `Onayla ${String(e.kararBekleyenAdet)} parça sağlam olur.`,
+    `Onayla ${String(e.kararBekleyenAdet)} parça sağlam olur${(e.olcu?.girilen ?? 0) > 0 && e.kararBekleyenAdet > 1 ? '; ölçüler yalnız ilk parçanındır' : ''}.`,
     ...(ozet === null ? [] : [`İlk parça: ${ozet.metin}.`]),
     ...(e.olcu?.olcen ? [`Ölçen: ${e.olcu.olcen}.`] : []),
   ].join(' ');

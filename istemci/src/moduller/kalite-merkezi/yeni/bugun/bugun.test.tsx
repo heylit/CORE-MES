@@ -216,7 +216,7 @@ describe('İlk parça kararı', () => {
     expect(await screen.findByText('3/5 ölçü')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
     const pencere = within(await screen.findByRole('dialog', { name: 'İlk parça onayı' }));
-    expect(pencere.getByText(/Onayla 6 parça sağlam olur\. İlk parça: 3\/5 ölçü\. Ölçen: Örnek Kaliteci\./)).toBeTruthy();
+    expect(pencere.getByText(/Onayla 6 parça sağlam olur; ölçüler yalnız ilk parçanındır\. İlk parça: 3\/5 ölçü\. Ölçen: Örnek Kaliteci\./)).toBeTruthy();
     fireEvent.click(pencere.getByRole('button', { name: 'Gerekçeyle onayla' }));
     expect(await screen.findByText('Gerekçe yazın.')).toBeTruthy();
     expect(s.yazmalar).toEqual([]);
@@ -232,6 +232,7 @@ describe('İlk parça kararı', () => {
   it('4901: periyodik kararı bekleyen satırda düğme yoktur, nedeni yazar; uyarılı onayda uyarı görünür', async () => {
     ac(MUHENDIS, {}, olculu({}, { bekledigi: 'periyodik' }));
     expect(await screen.findByText('Periyodik numune kararını bekliyor')).toBeTruthy();
+    expect(screen.getByText(/"Numune ve lot" sekmesinde verilir/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
     cleanup();
     ac(MUHENDIS, {}, olculu({}), { kayitlar: [] }, () => json(200, { adet: 0, uyari: 'Parçalar periyodik kararı bekler.' }));

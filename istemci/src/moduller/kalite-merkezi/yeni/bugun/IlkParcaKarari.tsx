@@ -5,7 +5,7 @@ import type { KmIlkParcaBekleyenCevabi, KmIlkParcaCevabi, KmIlkParcaGovdesi } fr
 import { CokSatir, Dugme, OnayPenceresi, Rozet, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
-import { ilkParcaGerekceIster, ilkParcaOlcuOzeti, ilkParcaOnayMetni, ilkParcaPeriyodikBekliyor, PERIYODIK_BEKLER } from '../../ilk-parca-olcusu.ts';
+import { ilkParcaGerekceIster, ilkParcaOlcuOzeti, ilkParcaOnayMetni, ilkParcaPeriyodikBekliyor, PERIYODIK_BEKLER, PERIYODIK_YERI } from '../../ilk-parca-olcusu.ts';
 import { parcaRevMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
 
 type Emir = KmIlkParcaBekleyenCevabi['emirler'][number];
@@ -61,7 +61,7 @@ export function useIlkParcaKarari(etkin: boolean) {
     </span>
   ));
   const olcuRozeti = (e: Emir) => {
-    if (ilkParcaPeriyodikBekliyor(e)) return <Rozet ton="uyari">{PERIYODIK_BEKLER}</Rozet>;
+    if (ilkParcaPeriyodikBekliyor(e)) return <><Rozet ton="uyari">{PERIYODIK_BEKLER}</Rozet><small className="tc-km1-soluk">{PERIYODIK_YERI}</small></>;
     const ozet = ilkParcaOlcuOzeti(e);
     return ozet && <Rozet ton={OZET_TONU[ozet.ton]}>{ozet.metin}</Rozet>;
   };

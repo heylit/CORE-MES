@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Dugme, Orb, Simge, type MakineDurumu } from '../../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../../ortak/veri/api.ts';
-import { kararEksigi, useKaliteKarari, type KaliteKuyrugu } from '../../../../kalite-merkezi/disari.ts';
+import { ilkParcaPeriyodikBekliyor, kararEksigi, PERIYODIK_YERI, useKaliteKarari, type KaliteKuyrugu } from '../../../../kalite-merkezi/disari.ts';
 import { useArkon } from '../../veri/baglam.ts';
 import { bosGerekce, gerekceNotu, KararGerekcesi, type Gerekce } from './KararGerekcesi.tsx';
 import {
@@ -86,9 +86,11 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
   if (gkkBekliyor(oge) && oge.tur === 'giris') return <GirisKontrolu oge={oge} soyle={soyle} />;
   return (
     <div className="tc-kt-karar">
-      <div className="tc-kt-ozet">
+      {/* İlk parçanın gerekçe adımında özet yer açar: "yaz" düğmesi kaydırmadan görünür. */}
+      {gerekceAcik && oge.tur === 'ilk' ? null : <div className="tc-kt-ozet">
         {ozet.satirlar.map((s) => <div key={s.ad} data-ton={s.ton}><small>{s.ad}</small><b className="tc-ay1-mono">{s.deger}</b></div>)}
-      </div>
+      </div>}
+      {oge.tur === 'ilk' && ilkParcaPeriyodikBekliyor(oge.kayit) ? <p className="tc-ay1-soluk">{PERIYODIK_YERI}</p> : null}
       {gerekceAcik && secili ? (
         <KararGerekcesi secenek={secili} ilkParca={oge.tur === 'ilk'} kusurlar={kusurlar} gerekce={gerekce} degistir={gerekceYaz} />
       ) : (

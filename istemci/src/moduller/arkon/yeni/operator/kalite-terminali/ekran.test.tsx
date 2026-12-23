@@ -104,6 +104,7 @@ describe('kalite terminali sekmeleri', () => {
     ac();
     fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
     expect(await screen.findByText('Periyodik numune kararını bekliyor')).toBeTruthy();
+    expect(screen.getByText(/"Numune ve lot" sekmesinde verilir/)).toBeTruthy();
     expect(screen.queryByRole('radio', { name: /Onay|Red/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Kararı yaz/ })).toBeNull();
   });
