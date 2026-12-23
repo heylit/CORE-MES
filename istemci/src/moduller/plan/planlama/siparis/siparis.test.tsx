@@ -45,6 +45,19 @@ describe('P2 Siparişler', () => {
     expect(istekler.filter((i) => i.includes('/carpan'))).toEqual([]);
   }, 20000);
 
+  it('plana alınmamış sipariş haritadan önce ayrı listede durur ve emrine götürür (4948)', async () => {
+    const deger = structuredClone(CALISMA_DEGERI);
+    (deger.D.siparisler as Record<string, unknown>[]).push(...[31, 32, 33, 34, 35, 36].map((id) => ({ id: String(id), urun: 'U1', adet: 400, termin: '2099-01-01 17:00', havuz: true })));
+    sunucuKur({ ...YONETICI, islemler: [...YONETICI.islemler, 'sayfa.uretim-emirleri' as Islem] }, [{ ...KAYIT[0]!, deger }]);
+    ac('/plan/ysiparis');
+    await parca('ysiparis');
+    const liste = screen.getByRole('heading', { name: 'Planda olmayan siparişler (6)' }).closest('section')!;
+    expect(liste.compareDocumentPosition(screen.getByRole('region', { name: 'Isı haritası' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(liste).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['31', '32', '33', '34', '35'].map((x) => `/uretim-emirleri/${x}`));
+    fireEvent.click(within(liste).getByRole('button', { name: /Hepsini göster/ }));
+    expect(within(liste).getAllByRole('link')).toHaveLength(6);
+  }, 20000);
+
   it('Esc açılımı kapatır, odak hücreye döner', async () => {
     sunucuKur(YONETICI, KAYIT);
     ac('/plan/ysiparis');

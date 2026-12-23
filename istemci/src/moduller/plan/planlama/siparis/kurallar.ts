@@ -3,6 +3,7 @@ import { DURUM_ADI, DURUM_TONU, tedarikciAdi, type AlimPlaniSatiri } from '../ma
 import type { ExtraAlanlar, Fasoncu, Malzeme, PlanVerisi, PlanlamaCalismasi, RotaAdimi, Siparis } from '../tipler.ts';
 import { adimAdi, fasonAdimGunu, planDisi, sureAdedi } from '../tipler.ts';
 import { isAdi, type EmirNo } from '../ortak/emir-no.ts';
+import { planDisiOzeti, planDisiTerminYazisi } from './plan-disi.ts';
 
 // P2'nin saf hesapları (205 a): Siparişler, Terminler ve Termin ve kâr görünümlerinin kayıtlı plandan ve çalışmanın verisinden çıkan değerleri.
 // Kaynak bugünkü çerçevedir: zv-termin, zw-denge, zz25-sade-takvim, zz29-gorsel, zz30-isi, zr-agirlik ve motor/durum.betik, engine.betik
@@ -148,13 +149,14 @@ export interface SiparisSatiri extends IsiSatiri { s: Siparis; T: number | null;
 export interface SiparisIsisi { sutunlar: IsiSutunu[]; satirlar: SiparisSatiri[]; ust: UstDurum }
 
 // Sipariş × hafta, termin riski (zz30-isi ISI.ysiparis.veri).
-// emirNo: satırın ekrandaki adı (iş emri no); verilmezse kimlik.
-export function siparisIsisi(c: PlanlamaCalismasi, p: KayitliPlan, emirNo: EmirNo = (j) => j): SiparisIsisi {
+// emirNo: satırın ekrandaki adı (iş emri no); verilmezse kimlik. gercekSimdi: plana alınmamış siparişin termini buna göre yakın sayılır.
+// biten: işi tamamlanan emirler; planda yerleri kalmadığı için "plana sığmadı" sayılmazlar.
+export function siparisIsisi(c: PlanlamaCalismasi, p: KayitliPlan, emirNo: EmirNo = (j) => j, gercekSimdi = simdi(c), biten: ReadonlySet<string> = new Set()): SiparisIsisi {
   const D = c.D; const now = simdi(c); const H = haftaSutunlari(D, now, 8);
   const bas: Record<string, number> = {};
   for (const r of Object.values(p.ops)) if (bas[r.job] == null || r.S < bas[r.job]!) bas[r.job] = r.S;
   const satirlar: SiparisSatiri[] = [];
-  for (const s of plandaki(D)) {
+  for (const s of plandaki(D).filter((x) => !biten.has(x.id))) {
     const J = p.J[s.id]; const due = saatOku(D, s.termin); const h: Record<string, IsiHucresi> = {};
     const T = J ? J.T : null; const C = J ? J.C : null; const gec = T != null && T > 0.05;
     if (C != null && bas[s.id] != null) for (let b = H.b(bas[s.id]!); b <= H.b(gec && due != null ? due : C); b++) hucreKoy(h, `w${b}`, { is: true, etiket: 'üretimde' });
@@ -168,10 +170,13 @@ export function siparisIsisi(c: PlanlamaCalismasi, p: KayitliPlan, emirNo: EmirN
   satirlar.sort((a, b) => Number(b.C == null) - Number(a.C == null) || (b.T ?? 0) - (a.T ?? 0) || (a.due ?? 1e12) - (b.due ?? 1e12));
   const gecL = satirlar.filter((r) => r.T != null && r.T > 0.05); const top = gecL.reduce((a, r) => a + r.T!, 0); const en = gecL[0];
   const yok = satirlar.filter((r) => r.C == null && r.due != null);
-  const metin = en ? `En koyu satır ${en.ad}: termin ${gunYaz(D, en.due)}, plan ${gunYaz(D, en.C)} bitiriyor, ${saat(en.T)} geç. ${gecL.length} sipariş geç, toplam kayma ${saat(top)}${yok.length ? `; ${yok.length} sipariş plana sığmadı` : ''}.`
-    : yok.length ? `${yok.length} sipariş plana sığmadı; diğerleri termininde bitiyor.` : `Bütün ${satirlar.length} sipariş termininde bitiyor.`;
-  const ton = en || yok.length ? (en && (kademe(en.T) ?? 0) >= 3 ? 'hata' : 'uyari') : 'tamam';
-  return { sutunlar: H.l, satirlar, ust: { ton, simge: en ? 'alert' : 'check', metin } };
+  const disi = planDisiOzeti(D, gercekSimdi); const disiNot = planDisiTerminYazisi(disi);
+  const disiMetni = disi.siparisler.length ? `; planda olmayan ${disi.siparisler.length} sipariş var${disiNot ? ` (${disiNot})` : ''}` : '';
+  const metin = en ? `En koyu satır ${en.ad}: termin ${gunYaz(D, en.due)}, plan ${gunYaz(D, en.C)} bitiriyor, ${saat(en.T)} geç. ${gecL.length} sipariş geç, toplam kayma ${saat(top)}${yok.length ? `; ${yok.length} sipariş plana sığmadı` : ''}${disiMetni}.`
+    : yok.length ? `${yok.length} sipariş plana sığmadı; plandaki diğerleri termininde bitiyor${disiMetni}.`
+      : disiMetni ? `Plandaki ${satirlar.length} sipariş termininde bitiyor${disiMetni}.` : `Bütün ${satirlar.length} sipariş termininde bitiyor.`;
+  const ton = en || yok.length || disi.siparisler.length ? (en && (kademe(en.T) ?? 0) >= 3 ? 'hata' : 'uyari') : 'tamam';
+  return { sutunlar: H.l, satirlar, ust: { ton, simge: en || disi.siparisler.length ? 'alert' : 'check', metin } };
 }
 
 // Satırın açılımındaki neden ve bilgi (ISI.ysiparis.acilim). Termin Üretim emirlerinden gelir (222 a): değiştirme yolu orasıdır.

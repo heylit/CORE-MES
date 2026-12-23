@@ -28,6 +28,20 @@ describe('plan şeridinin durum ışığı', () => {
     }
   });
 
+  it('plana alınmamış siparişin sayısı ve yakın termini yazar, listesini açar; yakın termin varken ışık yeşil yanmaz (4948)', () => {
+    const git = vi.fn();
+    const seritle = (termin: string, kisa: string) => render(<Cubuk plan guncel planYaz nabiz={nabiz(0)} nabizAcik={false} nabizAc={() => {}} ozeteGit={() => {}} refSec={null} sabitle={null} sabitAd={null}
+      planDisi={{ sayi: 6, termin, kisa, ac: git }} />);
+    seritle("1'inin termini 7 gün içinde", '1 yakın termin');
+    expect(isik().getAttribute('data-isik')).toBe('dikkat');
+    fireEvent.click(cubuk().getByRole('button', { name: /6\s*planda değil · 1 yakın termin/ }));
+    expect(git).toHaveBeenCalledTimes(1);
+    cleanup();
+    seritle('', '');
+    expect(isik().getAttribute('data-isik')).toBe('iyi');
+    expect(cubuk().getByRole('button', { name: /6\s*planda değil$/ })).toBeTruthy();
+  });
+
   it('plan yokken ışık sönüktür ve şerit açılmaz (reddedilen)', () => {
     const ac = vi.fn();
     ciz({ plan: false, nabizAc: ac });
