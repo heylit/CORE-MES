@@ -1,0 +1,30 @@
+.tc-cz-sahne-kap { position: relative; min-width: 0; container-type: inline-size; }
+.tc-cz-sahne-olcu { cursor: crosshair; }
+/* Altta ince şerit: model ortada kalır, ölçü onu örtmez. */
+.tc-cz-olcu {
+  position: absolute; inset-block-end: var(--b-2); inset-inline: var(--b-2);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); padding: var(--b-2) var(--b-3);
+  background: var(--panel-solid); color: var(--ink); border: 1px solid var(--edge); border-radius: var(--yari-1);
+}
+.tc-cz-olcu .tc-dugme { flex: none; }
+.tc-cz-olcu-govde { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-4); min-inline-size: 0; }
+.tc-cz-olcu-secim { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--b-1); font-size: var(--yazi-s); }
+.tc-cz-olcu-secim li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-2); }
+.tc-cz-olcu-secim li::before { content: ''; inline-size: var(--b-3); block-size: var(--b-3); border-radius: 50%; background: var(--sahne3b-vurgu); }
+.tc-cz-olcu-secim li[data-sira='2']::before { background: var(--sahne3b-turuncu); }
+.tc-cz-olcu-ana { margin: 0; display: grid; }
+.tc-cz-olcu-ana span { font-size: var(--yazi-xs); color: var(--muted); }
+.tc-cz-olcu-ana b { font-size: var(--yazi-l); }
+.tc-cz-olcu-ayrinti { margin: 0; display: flex; flex-wrap: wrap; gap: 0 var(--b-3); font-size: var(--yazi-xs); }
+.tc-cz-olcu-ayrinti div { display: flex; gap: var(--b-1); }
+.tc-cz-olcu-ayrinti dt { color: var(--muted); }
+.tc-cz-olcu-ayrinti dd { margin: 0; }
+.tc-cz-olcu-not { margin: 0; font-size: var(--yazi-xs); color: var(--muted); }
+.tc-cz-olcu-etiket {
+  position: absolute; inset-block-start: 0; inset-inline-start: 0; translate: calc(var(--e-x, 0px) - 50%) calc(var(--e-y, 0px) - 150%); pointer-events: none;
+  padding: 0 var(--b-2); background: var(--panel-solid); color: var(--ink); border: 1px solid var(--edge); border-radius: var(--yari-1); font-size: var(--yazi-s);
+}
+/* Dar ekranda (ve büyük yazıda) kutu modelin altına iner: üstünde kalırsa modeli kapatır ve tıklamayı engeller. */
+@container (max-width: 30rem) {
+  .tc-cz-olcu { position: static; margin-block-start: var(--b-2); flex-wrap: wrap; }
+}

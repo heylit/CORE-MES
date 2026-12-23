@@ -1,4 +1,5 @@
 import occtimportjs from 'occt-import-js';
+import { MODEL_AYARI } from './model-ayari.ts';
 
 // STEP ve IGES ayrı iş parçacığında üçgenlenir: büyük modelde ekran donmaz. Dosya bu cihazda kalır; özgün dosya sunucuda
 // değişmeden durur, burada üretilen ağ yalnız görüntü içindir.
@@ -31,15 +32,12 @@ interface Isci {
 }
 const isci = self as unknown as Isci;
 
-// Görüntü için orta ayrıntı: model kutusunun binde biri.
-const AYAR = { linearUnit: 'millimeter', linearDeflectionType: 'bounding_box_ratio', linearDeflection: 0.001, angularDeflection: 0.5 } as const;
-
 isci.onmessage = (o) => {
   void (async () => {
     try {
       const occt = await occtimportjs({ locateFile: () => o.data.wasm });
       const icerik = new Uint8Array(o.data.veri);
-      const s = o.data.bicim === 'step' ? occt.ReadStepFile(icerik, AYAR) : occt.ReadIgesFile(icerik, AYAR);
+      const s = o.data.bicim === 'step' ? occt.ReadStepFile(icerik, MODEL_AYARI) : occt.ReadIgesFile(icerik, MODEL_AYARI);
       if (!s.success || s.meshes.length === 0) {
         isci.postMessage({ hata: 'Dosya okunamadı ya da içinde katı model yok.' });
         return;
