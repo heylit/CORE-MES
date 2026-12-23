@@ -383,71 +383,81 @@ export const hazirlikYarimdanAz = (o: Pick<Is, 'hazirlik'>): boolean => !!o.hazi
 type GorevIsi = Is & { _skip?: boolean };
 
 export const BOS_ISTASYON = { t: 'Bu istasyonda iş yok', d: 'Hazırlıktan bu istasyona paket gönderilince burada görünür · istasyonu değiştirmek için üst çubuktaki adına dokun' };
-export function siradakiGorev(o: GorevIsi | null | undefined, D: KontrolTakvimi, siradaki: Is | null | undefined, ilk: IlkParcaDurumu | undefined, simdi: number): Gorev | null {
+export type GorevTuru = 'bos' | 'firin' | 'kit' | 'lot' | 'ret' | 'numunede' | 'hazirlik' | 'ilkSay' | 'bitti' | 'durus' | 'takim' | 'olc' | 'numune'
+  | 'kararda' | 'devam' | 'basla' | 'ilkGonder' | 'ilkOnay' | 'sonraki' | 'surer';
+const HIC: ReadonlySet<GorevTuru> = new Set();
+export const siradakiGorev = (o: GorevIsi | null | undefined, D: KontrolTakvimi, siradaki: Is | null | undefined, ilk: IlkParcaDurumu | undefined, simdi: number): Gorev | null =>
+  gorevSec(o, D, siradaki, ilk, simdi, HIC)?.[1] ?? null;
+// atla: önce söylenmiş görevler; aynı kurallar bir sonrakini verir (simdi.ts bütün görevleri böyle toplar).
+export function gorevSec(
+  o: GorevIsi | null | undefined, D: KontrolTakvimi, siradaki: Is | null | undefined, ilk: IlkParcaDurumu | undefined, simdi: number, atla: ReadonlySet<GorevTuru>,
+): [GorevTuru, Gorev] | null {
   if (!o) return null;
-  if (o.empty) return { tone: 'idle', icon: 'layers', ...BOS_ISTASYON, quiet: true };
+  if (o.empty) return atla.has('bos') ? null : ['bos', { tone: 'idle', icon: 'layers', ...BOS_ISTASYON, quiet: true }];
   const RL = isKurallari(o.pkg);
   const tur = isTuru(o.pkg);
   const sr = (o.sr || {}) as { rack?: { stage?: string; t0: number; n: number }; insp?: { ok: boolean }[] };
   const ayar = istasyonAyari(o.pkg);
   if (o.state === 'running' || o.state === 'setup' || o.state === 'paused') {
-    if (tur === 'boya' && sr.rack && sr.rack.stage === 'oven' && simdi - sr.rack.t0 >= ayar.cureMin * 60000) return { tone: 'hazard', icon: 'thermometer', t: 'Fırın süresi doldu', d: `${sr.rack.n} parçalık askıyı çıkar`, act: 'st', btn: 'Boya paneli', pulse: true };
-    if (tur === 'depo' && (ayar.items || []).length && o.good >= ayar.items.length) return { tone: 'run', icon: 'check', t: 'Toplama tamamlandı', d: 'Kiti teslim et ve işi bitir', act: 'finish', btn: 'Bitir' };
-    if (tur === 'kalite' && (sr.insp || []).length >= ayar.n) {
+    if (!atla.has('firin') && tur === 'boya' && sr.rack && sr.rack.stage === 'oven' && simdi - sr.rack.t0 >= ayar.cureMin * 60000) return ['firin', { tone: 'hazard', icon: 'thermometer', t: 'Fırın süresi doldu', d: `${sr.rack.n} parçalık askıyı çıkar`, act: 'st', btn: 'Boya paneli', pulse: true }];
+    if (!atla.has('kit') && (tur === 'depo' && (ayar.items || []).length && o.good >= ayar.items.length)) return ['kit', { tone: 'run', icon: 'check', t: 'Toplama tamamlandı', d: 'Kiti teslim et ve işi bitir', act: 'finish', btn: 'Bitir' }];
+    if (!atla.has('lot') && tur === 'kalite' && (sr.insp || []).length >= ayar.n) {
       const red = (sr.insp || []).filter((r) => !r.ok).length;
       const kabul = red <= ayar.ac;
-      return { tone: kabul ? 'run' : 'stop', icon: kabul ? 'check' : 'x', t: `Lot kararı: ${kabul ? 'KABUL' : 'RED'}`, d: `${red} red / ${(sr.insp || []).length} numune · işi bitir`, act: 'finish', btn: 'Bitir' };
+      return ['lot', { tone: kabul ? 'run' : 'stop', icon: kabul ? 'check' : 'x', t: `Lot kararı: ${kabul ? 'KABUL' : 'RED'}`, d: `${red} red / ${(sr.insp || []).length} numune · işi bitir`, act: 'finish', btn: 'Bitir' }];
     }
   }
   const ilkKapi = ilkParcaKapisi(o);
   const asinan = RL.prod.tools.find((t) => o.good - ((o.toolsAt || {})[t.id] || 0) >= t.life);
   const karar = o.lastDecision;
-  if (karar && karar.status === 'rejected' && karar.km && !karar.ack) return { tone: 'hazard', icon: 'alert', t: karar.note ?? '', d: KALITE_MERKEZI_RET_UYARISI, act: 'ack', btn: 'Anladım', key: 'kmret' };
-  if (karar && karar.status === 'rejected' && !karar.ack) return { tone: 'stop', icon: 'x', t: `Kalite RED · ${karar.bad}`, d: `${karar.note ? `${karar.note} · ` : ''}Makineyi durdur, düzelt ve yeni numune gönder`, act: 'stop', btn: 'Durdur', act2: 'ack', btn2: 'Anladım', pulse: true, key: 'rej' };
-  if (o.pendingReq) {
+  if (!atla.has('ret') && karar && karar.status === 'rejected' && karar.km && !karar.ack) return ['ret', { tone: 'hazard', icon: 'alert', t: karar.note ?? '', d: KALITE_MERKEZI_RET_UYARISI, act: 'ack', btn: 'Anladım', key: 'kmret' }];
+  if (!atla.has('ret') && karar && karar.status === 'rejected' && !karar.ack) return ['ret', { tone: 'stop', icon: 'x', t: `Kalite RED · ${karar.bad}`, d: `${karar.note ? `${karar.note} · ` : ''}Makineyi durdur, düzelt ve yeni numune gönder`, act: 'stop', btn: 'Durdur', act2: 'ack', btn2: 'Anladım', pulse: true, key: 'rej' }];
+  if (!atla.has('numunede') && o.pendingReq) {
     const ek = ilk && ilk.acik
       ? (ilk.yeniden ? ' · üretim uyarıyla sürer, karar gelene kadar sağlam sayılmaz' : ` · üretim sürer, sağlam parçalar Kalite Merkezi kararını bekler${kararBekleyenEki(ilk)}`)
       : ' · üretim devam edebilir';
-    return { tone: 'done', icon: 'target', t: `Numune kalitede · ${(o.pendingItems || []).length} ölçü`, d: `Bekleme ${sure((simdi - (o.pendingAt ?? simdi)) / 1000).slice(3)}${ek}`, act: null, quiet: true, key: 'pend' };
+    return ['numunede', { tone: 'done', icon: 'target', t: `Numune kalitede · ${(o.pendingItems || []).length} ölçü`, d: `Bekleme ${sure((simdi - (o.pendingAt ?? simdi)) / 1000).slice(3)}${ek}`, act: null, quiet: true, key: 'pend' }];
   }
   // İlk parça Başlat'tan sonra üretilir, önce sağlam sayılır sonra kaliteye gider: numune stoktan teslim edilir.
-  if (ilk && ilk.acik && ilkKapi.length && o.state === 'setup') return { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'Hazırlık bitince başlat · ilk parçayı say ve kaliteye gönder', act: 'start', btn: 'Başlat' };
-  if (ilk && ilk.acik && ilk.sayilan < 1 && o.state === 'running') return { tone: 'hazard', icon: 'plus', t: 'İlk parçayı say', d: 'İlk parça bitince İyi +1 · sonra kaliteye gönder', act: null, quiet: true, key: 'ilk' };
+  if (!atla.has('hazirlik') && ilk && ilk.acik && ilkKapi.length && o.state === 'setup') return ['hazirlik', { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'Hazırlık bitince başlat · ilk parçayı say ve kaliteye gönder', act: 'start', btn: 'Başlat' }];
+  if (!atla.has('ilkSay') && ilk && ilk.acik && ilk.sayilan < 1 && o.state === 'running') return ['ilkSay', { tone: 'hazard', icon: 'plus', t: 'İlk parçayı say', d: 'İlk parça bitince İyi +1 · sonra kaliteye gönder', act: null, quiet: true, key: 'ilk' }];
   const kalanDk = kalanAdet(o.target, o.good, o.scrap) * (o.cycle || 30) / 60;
   const nx = D.next ? `Sıradaki kontrol: ${D.next.b.nom} · ${D.next.v} ${D.next.u} sonra${D.next.who ? ` · ${D.next.who === 'op' ? 'sen ölçeceksin' : 'kaliteye'}` : ''}` : null;
-  if (o.state === 'done') return { tone: 'done', icon: 'next', t: 'Sıradaki işe geç', d: siradaki ? `${siradaki.no} · ${siradaki.part}${hazirlikEki(siradaki)}` : 'Kuyrukta iş yok', act: 'next', btn: 'Geç' };
-  if (o.state === 'stopped') return { tone: 'stop', icon: 'rotate', t: 'Makine duruşta', d: 'Sorun giderildiyse yeniden başlat · yardım gerekiyorsa çağrı aç', act: 'restart', btn: 'Yeniden başlat', act2: 'call', btn2: 'Çağrı' };
-  if (asinan && o.state !== 'queued') return { tone: 'stop', icon: 'tool', t: `Takım ömrü doldu · ${asinan.name}`, d: `${sayi(asinan.life)} parça işlendi · takımı değiştir, ofseti doğrula`, act: 'tool', btn: 'Değiştirildi', toolId: asinan.id, key: `tool:${asinan.id}:${(o.toolsAt || {})[asinan.id] || 0}` };
+  if (o.state === 'done') return atla.has('bitti') ? null : ['bitti', { tone: 'done', icon: 'next', t: 'Sıradaki işe geç', d: siradaki ? `${siradaki.no} · ${siradaki.part}${hazirlikEki(siradaki)}` : 'Kuyrukta iş yok', act: 'next', btn: 'Geç' }];
+  if (!atla.has('durus') && o.state === 'stopped') return ['durus', { tone: 'stop', icon: 'rotate', t: 'Makine duruşta', d: 'Sorun giderildiyse yeniden başlat · yardım gerekiyorsa çağrı aç', act: 'restart', btn: 'Yeniden başlat', act2: 'call', btn2: 'Çağrı' }];
+  if (!atla.has('takim') && asinan && o.state !== 'queued') return ['takim', { tone: 'stop', icon: 'tool', t: `Takım ömrü doldu · ${asinan.name}`, d: `${sayi(asinan.life)} parça işlendi · takımı değiştir, ofseti doğrula`, act: 'tool', btn: 'Değiştirildi', toolId: asinan.id, key: `tool:${asinan.id}:${(o.toolsAt || {})[asinan.id] || 0}` }];
   const qd = D.due.filter((b) => D.who[b.id] !== 'op');
   const od = D.due.filter((b) => D.who[b.id] === 'op');
   const ilkUc = (l: PlanItem[]) => l.map((x) => x.nom).slice(0, 3).join(', ') + (l.length > 3 ? '…' : '');
-  if (!qd.length && od.length) {
+  if (!atla.has('olc') && od.length && (!qd.length || atla.has('numune'))) {
     const kritik = od.some((x) => x.crit);
-    return { tone: kritik ? 'stop' : 'run', icon: 'ruler', t: `Ölçüm sırası sende · ${ilkUc(od)}`, d: `${kritik ? 'KRİTİK · ' : ''}${D.why[od[0]!.id] || ''} · resimde balona dokun, değeri gir · ${od.length} ölçü`, act: 'measure', btn: 'Ölç', id: od[0]!.id, pulse: true, key: 'opdue' };
+    return ['olc', { tone: kritik ? 'stop' : 'run', icon: 'ruler', t: `Ölçüm sırası sende · ${ilkUc(od)}`, d: `${kritik ? 'KRİTİK · ' : ''}${D.why[od[0]!.id] || ''} · resimde balona dokun, değeri gir · ${od.length} ölçü`, act: 'measure', btn: 'Ölç', id: od[0]!.id, pulse: true, key: 'opdue' }];
   }
-  if (D.due.length) {
+  if (!atla.has('numune') && qd.length) {
     const b = qd[0]!;
     const kritik = qd.some((x) => x.crit);
-    return { tone: kritik ? 'stop' : 'hazard', icon: 'target', t: `${ilkKapi.some((x) => x.id === b.id) ? 'İlk parça numunesi · ' : 'Numune zamanı · '}${ilkUc(qd)}`, d: `${kritik ? 'KRİTİK · ' : ''}Parçayı al, kaliteye gönder · ${qd.length} ölçü`, act: 'sample', btn: 'Kaliteye gönder', pulse: true, key: 'due' };
+    return ['numune', { tone: kritik ? 'stop' : 'hazard', icon: 'target', t: `${ilkKapi.some((x) => x.id === b.id) ? 'İlk parça numunesi · ' : 'Numune zamanı · '}${ilkUc(qd)}`, d: `${kritik ? 'KRİTİK · ' : ''}Parçayı al, kaliteye gönder · ${qd.length} ölçü`, act: 'sample', btn: 'Kaliteye gönder', pulse: true, key: 'due' }];
   }
-  if (ilk && ilk.tmi && ilk.sayilan > 0 && o.state === 'running') return { tone: 'hazard', icon: 'target', t: ILK_PARCA_KARAR_BEKLIYOR_ILETISI, d: `Üretim sürer · ilk parça kararı Kalite Merkezi'nde verilir${kararBekleyenEki(ilk)}`, act: null, quiet: true, key: 'kbt' };
-  if (ilk && ilk.acik && !ilk.yeniden && ilk.sayilan > 1 && o.state === 'running') return { tone: 'hazard', icon: 'target', t: ILK_PARCA_KARAR_BEKLIYOR_ILETISI, d: `Üretim sürer · kalite kararıyla sağlama ya da redde geçer${kararBekleyenEki(ilk)}`, act: null, quiet: true, key: 'kb' };
-  if (o.state === 'paused') return { tone: 'hold', icon: 'play', t: 'İş duraklatıldı', d: `Hazır olduğunda devam et${nx ? ` · ${nx}` : ''}`, act: 'resume', btn: 'Devam et' };
+  if (!atla.has('kararda') && ilk && ilk.tmi && ilk.sayilan > 0 && o.state === 'running') return ['kararda', { tone: 'hazard', icon: 'target', t: ILK_PARCA_KARAR_BEKLIYOR_ILETISI, d: `Üretim sürer · ilk parça kararı Kalite Merkezi'nde verilir${kararBekleyenEki(ilk)}`, act: null, quiet: true, key: 'kbt' }];
+  if (!atla.has('kararda') && ilk && ilk.acik && !ilk.yeniden && ilk.sayilan > 1 && o.state === 'running') return ['kararda', { tone: 'hazard', icon: 'target', t: ILK_PARCA_KARAR_BEKLIYOR_ILETISI, d: `Üretim sürer · kalite kararıyla sağlama ya da redde geçer${kararBekleyenEki(ilk)}`, act: null, quiet: true, key: 'kb' }];
+  if (!atla.has('devam') && o.state === 'paused') return ['devam', { tone: 'hold', icon: 'play', t: 'İş duraklatıldı', d: `Hazır olduğunda devam et${nx ? ` · ${nx}` : ''}`, act: 'resume', btn: 'Devam et' }];
   if (o.state === 'queued') {
-    return ilkKapi.length
+    if (atla.has('basla')) return null;
+    return ['basla', ilkKapi.length
       ? { tone: 'hazard', icon: 'wrench', t: 'Hazırlığa başla', d: `İlk parça Başlat'tan sonra kaliteye gider · ${ilkKapi.length} ölçü`, act: 'setup', btn: 'Hazırlığa geç' }
-      : { tone: 'run', icon: 'play', t: 'İşi başlat', d: o.pkg ? `Paket hazır · Rev ${o.pkg.rev}` : 'Hazır olduğunda başlat', act: 'start', btn: 'Başlat' };
+      : { tone: 'run', icon: 'play', t: 'İşi başlat', d: o.pkg ? `Paket hazır · Rev ${o.pkg.rev}` : 'Hazır olduğunda başlat', act: 'start', btn: 'Başlat' }];
   }
   if (o.state === 'setup') {
-    if (ilkKapi.length) return { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'İlk parçayı işle, sonra kaliteye gönder', act: 'sample', btn: 'İlk parçayı gönder' };
+    if (atla.has('hazirlik') || atla.has('ilkGonder') || atla.has('ilkOnay')) return null;
+    if (ilkKapi.length) return ['ilkGonder', { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'İlk parçayı işle, sonra kaliteye gönder', act: 'sample', btn: 'İlk parçayı gönder' }];
     // 4650: "onaylandı" yalnız kayıtlı Kalite Merkezi onayıyla (yeniden ilk parça istenmemişse) yazılır; ölçü listesinin boş olması onay
     // değildir (planda ilk parça ölçüsü yok ya da karar CORE'da bekleniyor olabilir).
-    if (ilkParcaKarari(o.pkg) === 'onay' && !yenidenIlkParcaAcik(o.pkg)) return { tone: 'run', icon: 'check', t: 'İlk parça onaylandı', d: 'Kalite onayı geldi · üretime geçebilirsin', act: 'start', btn: 'Üretime geç' };
-    if (ilk && (ilk.acik || ilk.tmi)) return { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'Hazırlık bitince başlat · ilk parçayı say, kalite kararını bekle', act: 'start', btn: 'Başlat' };
-    return { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'Hazırlık bitince üretime geç', act: 'start', btn: 'Üretime geç' };
+    if (ilkParcaKarari(o.pkg) === 'onay' && !yenidenIlkParcaAcik(o.pkg)) return ['ilkOnay', { tone: 'run', icon: 'check', t: 'İlk parça onaylandı', d: 'Kalite onayı geldi · üretime geçebilirsin', act: 'start', btn: 'Üretime geç' }];
+    if (ilk && (ilk.acik || ilk.tmi)) return ['hazirlik', { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'Hazırlık bitince başlat · ilk parçayı say, kalite kararını bekle', act: 'start', btn: 'Başlat' }];
+    return ['hazirlik', { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'Hazırlık bitince üretime geç', act: 'start', btn: 'Üretime geç' }];
   }
-  if (siradaki && kalanDk < 45) return { tone: 'done', icon: 'layers', t: 'Sıradaki işe hazırlan', d: `${siradaki.no} · ${siradaki.part} · ${Math.round(kalanDk)} dk sonra${hazirlikEki(siradaki)}`, act: 'prepnext', btn: 'Hazırla', dismiss: true, key: 'prep' };
-  return { tone: 'run', icon: 'gauge', t: 'Üretim sürüyor', d: nx || 'Planlı kontrol yok', act: siradaki ? 'prepnext' : null, btn: siradaki ? 'Sonraki iş' : null, quiet: true };
+  if (!atla.has('sonraki') && siradaki && kalanDk < 45) return ['sonraki', { tone: 'done', icon: 'layers', t: 'Sıradaki işe hazırlan', d: `${siradaki.no} · ${siradaki.part} · ${Math.round(kalanDk)} dk sonra${hazirlikEki(siradaki)}`, act: 'prepnext', btn: 'Hazırla', dismiss: true, key: 'prep' }];
+  return ['surer', { tone: 'run', icon: 'gauge', t: 'Üretim sürüyor', d: nx || 'Planlı kontrol yok', act: siradaki ? 'prepnext' : null, btn: siradaki ? 'Sonraki iş' : null, quiet: true }];
 }
 
 /* ── uyarılar (operator.ts wKey, dueWarns) ── */
