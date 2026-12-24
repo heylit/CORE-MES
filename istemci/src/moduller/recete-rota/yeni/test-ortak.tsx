@@ -145,6 +145,7 @@ export function rrAc(adres = '/recete-rota') {
             <Route path="/taleplerim" element={<GidilenAdres />} />
             {/* 4352: "YM kartı oluştur" Malzeme Ekle'ye adresle gider. */}
             <Route path="/malzemeler/yeni" element={<GidilenAdres />} />
+            <Route path="/malzemeler" element={<GidilenAdres />} />
             <Route path="*" element={<p>Başka sayfa</p>} />
           </Routes>
         </MemoryRouter>
