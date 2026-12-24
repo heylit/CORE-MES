@@ -747,7 +747,7 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
       const [a1, a2, a3] = [await adim(1), await adim(2), await adim(3)];
       const kayit = (await o().sahip.tek<{ id: number }>(
         `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, rework_is_emri_id, hurda_nedeni_id, adet, kisi_id)
-         VALUES ($1, $2, $1, $3, $4, $5, 1, $6) RETURNING id`, [e, a1, a2, a3, neden, yoneticiId]))!.id;
+         VALUES ($1, $2, $1, $3, $4, $5, 3, $6) RETURNING id`, [e, a1, a2, a3, neden, yoneticiId]))!.id;
       const ul = (await o().sahip.tek<{ id: number }>(
         'INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet) VALUES ($1, 1, $2, $3, $4, 5) RETURNING id', [e, await malzeme(), yoneticiId, no]))!.id;
       const k = (await o().sahip.tek<{ id: number }>(
@@ -756,6 +756,19 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
       return { emir: e, k, kayit };
     };
     const deneme = await kLotlu('UL-2699001');
+    // 4877: bir kısmına karar verilmiş kayıt ve bölünen lotun yerine geçen lot da kendi emriyle silinir.
+    const bolme = deneme.emir;
+    const a4 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, kisi_id) VALUES ($1, 4, 40, $2, 'ORN-OP', $3) RETURNING id", [bolme, tip, yoneticiId]))!.id;
+    const ayrilan = (await o().sahip.tx(async (db) => {
+      await db.sorgu('UPDATE uretim_emirleri_hatali_kaydi SET adet = 1, ilk_adet = 3 WHERE id = $1', [deneme.kayit]);
+      return db.tek<{ id: number }>(
+        `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, rework_is_emri_id, hurda_nedeni_id, adet, kisi_id, bolunen_kayit_id)
+         SELECT uretim_emri_id, is_emri_id, hedef_emir_id, $2, NULL, hurda_nedeni_id, 2, kisi_id, id FROM uretim_emirleri_hatali_kaydi WHERE id = $1 RETURNING id`, [deneme.kayit, a4]);
+    }))!.id;
+    await o().sahip.sorgu(
+      `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet, kok_refakat_partisi_id, ek, bolunen_refakat_partisi_id)
+       SELECT uretim_emri_id, 3, malzeme_id, acan_kisi_id, 'UL-2699001-K2', 1, kok_refakat_partisi_id, 'K2', id FROM stok_refakat_partisi WHERE id = $1`, [deneme.k]);
     const gercek = await kLotlu('UL-2699002');
     const secim: TemizlikKoku[] = [{ tur: 'uretim_emri', kimlik: deneme.emir }];
     await isaretle(secim);
@@ -763,7 +776,7 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     assert.deepEqual(sonuc.kokler.map((k) => k.kilitler), [[]], JSON.stringify(sonuc.kokler));
     const c = await temizleIstegi(yonetici, { secim, ozet: sonuc.ozet, yedekAdi: await yedekKoy(), onay: 'TEMIZLE', parola: PAROLA });
     assert.equal(c.statusCode, 200, c.body);
-    assert.deepEqual([await varMi('stok_refakat_partisi', 'id', deneme.k), await varMi('uretim_emirleri_hatali_kaydi', 'id', deneme.kayit)], [false, false]);
+    assert.deepEqual([await varMi('stok_refakat_partisi', 'id', deneme.k), await varMi('uretim_emirleri_hatali_kaydi', 'id', deneme.kayit), await varMi('uretim_emirleri_hatali_kaydi', 'id', ayrilan)], [false, false, false]);
     assert.deepEqual([await varMi('stok_refakat_partisi', 'id', gercek.k), await varMi('uretim_emirleri_hatali_kaydi', 'id', gercek.kayit)], [true, true]);
   });
 

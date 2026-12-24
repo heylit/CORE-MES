@@ -523,6 +523,38 @@ describe('kısmi kalite kararı (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('KB-6: kısmi karar ile emrin arşive alınması aynı anda: kilitlenme yok, yalnız önce giren yazılır', async () => {
+    for (const once of [true, false]) {
+      const x = await calisan('kol');
+      const bes = await hatali(x, 5);
+      const surum = (await o().vt.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [x.e]))!.surum;
+      const kismi = () => kararIste(bes, 'hurda', { adet: 2, beklenenAdet: 5 });
+      const arsiv = () => istek<Hata>('planlama_proje', 'POST', `/adimli-emirler/${x.e}/arsive-al`, { surum, onay: true });
+      let ikisi: Promise<[Cevap<unknown>, Cevap<unknown>]> | undefined;
+      await o().vt.tx(async (db) => {
+        await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [x.e]);
+        const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+        const bir = once ? kismi() : arsiv();
+        await kilitteBekleyenler(o().sahip, pid, 1);
+        const iki = once ? arsiv() : kismi();
+        await kilitteBekleyenler(o().sahip, pid, 2);
+        ikisi = Promise.all([bir, iki]);
+      });
+      assert.deepEqual((await ikisi!).map((r) => r.durum), [200, 409]);
+      assert.deepEqual((await kayitlar(x.e)).map((k) => [k.adet, k.karar]), once ? [[3, null], [2, 'hurda']] : [[5, null]]);
+      assert.equal((await emirDurumu(x.e)).durum === 'iptal', !once);
+    }
+  });
+
+  test('KB-10: son operasyonda 2 kabul edilince kalan 3 karar beklerken emir bitmez; kararı verilince biter', async () => {
+    const x = await calisan('kok', 1);
+    const bes = await hatali(x, 5);
+    await kararVer(bes, 'kabul', { adet: 2, beklenenAdet: 5 });
+    assert.equal((await emirDurumu(x.e)).durum, 'planli');
+    await kararVer(bes, 'hurda', { beklenenAdet: 3 });
+    assert.equal((await emirDurumu(x.e)).durum, 'bitti');
+  });
+
   test('KB-12: veritabanı adedi artırmaz, sıfırlamaz, karşılıksız ya da kararlı satırda azaltmaz; bölünme bağı sonradan yazılmaz', async () => {
     const x = await calisan('kol');
     const bes = await hatali(x, 5);
