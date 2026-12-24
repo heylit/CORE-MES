@@ -13,6 +13,8 @@ export interface OlcuGirisiOzellikleri {
   kaydet: (k: OlcuKarari) => void;
   // Verilirse sınır dışı ölçü doğrulanınca kayıttan sonra çağrılır: ölçülen parça işten ayrılır. Metin ölçüyü ve sınırını yazar.
   parcayiAyir?: ((metin: string) => void) | undefined;
+  // Sorudaki değer yanlış yazılmış çıktı (silindi ya da öneriyle değişti): çağıran ilk değeri ölçüm saymadan saklar.
+  duzeltildi?: ((ilk: number | string) => void) | undefined;
   odaklan?: boolean;
 }
 
@@ -22,7 +24,7 @@ const CIFT_BASIS_MS = 400;
 let sonBasis = Number.NEGATIVE_INFINITY;
 const erkenBasis = (): boolean => performance.now() - sonBasis < CIFT_BASIS_MS;
 
-export function OlcuGirisi({ olcu, engel, kaydet, parcayiAyir, odaklan = false }: OlcuGirisiOzellikleri) {
+export function OlcuGirisi({ olcu, engel, kaydet, parcayiAyir, duzeltildi, odaklan = false }: OlcuGirisiOzellikleri) {
   const [deger, degerYaz] = useState('');
   const [soru, soruYaz] = useState<{ v: number | string; alt: number | null } | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
@@ -36,6 +38,7 @@ export function OlcuGirisi({ olcu, engel, kaydet, parcayiAyir, odaklan = false }
     const neden = engel();
     if (neden !== null) { hataYaz(neden); return false; }
     sonBasis = performance.now();
+    if (soru && k.v !== soru.v) duzeltildi?.(soru.v);
     hataYaz(null); soruYaz(null); degerYaz('');
     kaydet(k);
     return true;
@@ -57,6 +60,7 @@ export function OlcuGirisi({ olcu, engel, kaydet, parcayiAyir, odaklan = false }
   const yanlis = () => {
     if (erkenBasis()) return;
     sonBasis = performance.now();
+    if (soru) duzeltildi?.(soru.v);
     soruYaz(null); hataYaz(null); degerYaz(''); yenidenYaz(true);
   };
 

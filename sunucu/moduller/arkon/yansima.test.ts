@@ -2405,6 +2405,11 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual([await coreSaglami(ie1!), await defter(k), (await sonucBelgesi(k))?.['good']], [4, 4, 4]);
     assert.equal((await sayilmisiAyir(r.emirId, { isEmriId: ie1, adet: 5 })).durum, 400, 'sayılandan fazla');
     assert.deepEqual([await coreSaglami(ie1!), await defter(k), (await sonucBelgesi(k))?.['good']], [4, 4, 4]);
+    // Sonucu henüz yazılmamış işte, emrin eski paketinde belge kalmışsa da düşme sayımın yapıldığı defterdedir.
+    const emirPaketi = `tmi-ue-${String(r.emirId)}`;
+    await ortam!.sahip.sorgu("UPDATE arkon_belge SET kimlik = $2 WHERE depo = 'results' AND kimlik = $1", [k, emirPaketi]);
+    assert.equal((await sayilmisiAyir(r.emirId, { isEmriId: ie1, adet: 1 })).durum, 200);
+    assert.deepEqual([await coreSaglami(ie1!), await defter(k), (await sonucBelgesi(emirPaketi))?.['good']], [3, 3, 4]);
   });
 
   test('4870 bölünmüş iş: yalnız ayrılan parçanın defteri düşer; adedi dolmuş parçada ayırdıktan sonra +1 yazılır', async () => {

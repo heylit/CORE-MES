@@ -23,6 +23,7 @@ export interface OlcuListesiOzellikleri {
   yaz: (m: Record<number, Meas>) => void;
   bildir: (mesaj: string, uygun: boolean) => void;
   parcayiAyir?: ((metin: string) => void) | undefined;
+  duzeltildi?: ((id: number, ilk: number | string) => void) | undefined;
 }
 
 export function OlcuListesi(p: OlcuListesiOzellikleri) {
@@ -59,7 +60,7 @@ export function OlcuListesi(p: OlcuListesiOzellikleri) {
 
 const olcuAlti = (b: PlanItem): string => [b.tol, b.gauge ? null : ondalikYazi(sinirYazisi(b)), b.tool, b.crit ? 'KRİTİK' : null].filter(Boolean).join(' · ');
 
-function OlcuGovdesi({ b, operator, olcumler, aletler, saltOkunur, yaz, bildir, parcayiAyir, sonra }: OlcuListesiOzellikleri & { b: PlanItem; operator: boolean; sonra: (ok: boolean) => void }) {
+function OlcuGovdesi({ b, operator, olcumler, aletler, saltOkunur, yaz, bildir, parcayiAyir, duzeltildi, sonra }: OlcuListesiOzellikleri & { b: PlanItem; operator: boolean; sonra: (ok: boolean) => void }) {
   if (!operator) return <p className="tc-ay1-olculer-govde">Bu ölçü <b>kalite istasyonunda</b> yapılır{b.freq ? ` · ${b.freq}` : ''}.</p>;
   if (saltOkunur) return null;
   const aletiAl = () => seciliAlet(aletler, b.tool, yerel.oku(aletSecimAnahtari(b.tool)), Date.now());
@@ -73,7 +74,7 @@ function OlcuGovdesi({ b, operator, olcumler, aletler, saltOkunur, yaz, bildir, 
   return (
     <div className="tc-ay1-olculer-govde">
       <Suspense fallback={null}><AletSecimi aletler={aletler} tool={b.tool} onSec={() => undefined} /></Suspense>
-      <OlcuGirisi olcu={b} engel={() => (aletiAl() ? null : ALET_ZORUNLU_ILETISI + (b.tool ? ` · ${b.tool}` : ''))} kaydet={kaydet} parcayiAyir={parcayiAyir} odaklan />
+      <OlcuGirisi olcu={b} engel={() => (aletiAl() ? null : ALET_ZORUNLU_ILETISI + (b.tool ? ` · ${b.tool}` : ''))} kaydet={kaydet} parcayiAyir={parcayiAyir} duzeltildi={(v) => duzeltildi?.(b.id, v)} odaklan />
     </div>
   );
 }

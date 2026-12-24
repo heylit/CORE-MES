@@ -158,4 +158,30 @@ describe('OlcuGirisi', () => {
     expect(p.kaydet).not.toHaveBeenCalled();
     expect(screen.getByText(engel)).toBeTruthy();
   });
+
+  it('yanlış yazılan ilk değer çağırana verilir; öneri seçilince önce iz, sonra ölçüm; doğrulanan değer iz bırakmaz (4870)', () => {
+    const sira: unknown[] = [];
+    const duzeltildi = vi.fn((v: number | string) => { sira.push(['iz', v]); });
+    kur({ duzeltildi, kaydet: (k) => { sira.push(['ölçüm', k.v]); } });
+    yaz('20,3'); bas('Yanlış yazdım');
+    saat += 1000;
+    yaz('2002'); bas('20,02 yaz');
+    saat += 1000;
+    yaz('20,3'); bas('Doğru, kaydet');
+    expect(sira).toEqual([['iz', 20.3], ['iz', 2002], ['ölçüm', 20.02], ['ölçüm', 20.3]]);
+  });
+
+  it('mastarda yanlış basış da iz bırakır; ölçü aleti yoksa öneri ne iz ne ölçüm yazar (4870)', () => {
+    let engel: string | null = null;
+    const duzeltildi = vi.fn();
+    kur({ olcu: { min: null, max: null, gauge: true }, duzeltildi });
+    hemenBas('Geçmez'); bas('Yanlış bastım');
+    expect(duzeltildi).toHaveBeenCalledTimes(1);
+    cleanup();
+    saat += 1000;
+    const p = kur({ duzeltildi, engel: () => engel });
+    yaz('2002'); engel = 'Ölçü aleti yok'; bas('20,02 yaz');
+    expect(duzeltildi).toHaveBeenCalledTimes(1);
+    expect(p.kaydet).not.toHaveBeenCalled();
+  });
 });

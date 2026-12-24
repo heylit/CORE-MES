@@ -903,10 +903,11 @@ describe('A1 Üretim Terminali ikinci hatalı (4740)', () => {
 });
 
 describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
-  it('genişte Şimdi satırındaki "Ölç" teknik resmin olduğu pencereyi açar', async () => {
-    const plan = [{ id: 1, nom: 'Ø20', tol: '±0.05', min: 19.95, max: 20.05, tool: '', m: 'man', x: 0, y: 0 }];
+  it('genişte Şimdi satırındaki "Ölç" teknik resmin olduğu pencereyi açar; yanlış yazılan ve geri alınan ölçü iz bırakır', async () => {
+    const plan = [{ id: 1, nom: 'Ø20', tol: '±0.05', min: 19.95, max: 20.05, tool: 'Kumpas', m: 'man', x: 0, y: 0 }];
     const paket = { ...PAKET, id: 'tmi-ie-96', no: 'UE-DENEME-96', target: 9, plan, samp: [{ id: 's1', who: ['op'], items: [1], when: 'every', n: 1 }], tmi: { emirId: 96, isEmriId: 96, hatali: 0, saglam: 1 } };
-    sunucuKur(ISTASYONLU, { belgeler: {
+    const istekler = sunucuKur(ISTASYONLU, { belgeler: {
+      gauges: [{ kimlik: 'g1', surum: 1, govde: { id: 'g1', no: 'ORN-KMP-01', type: 'Kumpas', last: Date.now(), interval: 365 } }],
       pkgs: [{ kimlik: paket.id, surum: 1, govde: paket }],
       results: [{ kimlik: paket.id, surum: 1, govde: { id: paket.id, no: paket.no, state: 'running', good: 1, scrap: 0, meas: {}, pins: [], at: Date.now() } }],
       kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }],
@@ -918,6 +919,27 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     const p = within(await screen.findByRole('dialog', { name: /UE-DENEME-96/ }, { timeout: 10000 }));
     expect(p.getByRole('tab', { name: /Teknik resim/ }).getAttribute('aria-selected')).toBe('true');
     expect(await p.findByRole('toolbar', { name: 'Teknik resim araçları' }, { timeout: 10000 })).toBeTruthy();
+
+    // Düzeltme izi: yanlış yazılan değer ölçüm sayılmadan hemen yazılır; sonraki ölçüm ve geri alma onu düşürmez.
+    type Belge = { meas: Record<string, { v: number }>; olcuIzleri: Record<string, { olcu: number; ad: string; v: number; neden: string }> };
+    const son = () => istekler.filter((i) => i.yol === '/arkon/belgeler/results/tmi-ie-96/yaz').map((i) => (i.govde as { govde: Belge }).govde).at(-1);
+    const izler = () => Object.values(son()?.olcuIzleri ?? {}).map((x) => [x.olcu, x.ad, x.v, x.neden]);
+    const bekle = () => new Promise((r) => setTimeout(r, 450));
+    const yaz = async (v: string) => { fireEvent.change(await p.findByLabelText('Ölçülen değer', {}, { timeout: 5000 }), { target: { value: v } }); fireEvent.click(p.getByRole('button', { name: 'Kaydet' })); await bekle(); };
+    const olcuyuAc = async () => { if (!document.querySelector('.tc-ay5-olcum')) fireEvent.click(p.getByRole('button', { name: 'Ölçüm listesi' })); fireEvent.click(await waitFor(() => { const b = document.querySelector('.tc-ay5-olcum'); expect(b).toBeTruthy(); return b!; })); };
+    await olcuyuAc();
+    fireEvent.change(await p.findByLabelText('Ölçü aleti: Kumpas'), { target: { value: 'g1' } });
+    await yaz('20,3');
+    fireEvent.click(p.getByRole('button', { name: 'Yanlış yazdım' }));
+    await waitFor(() => { expect(izler()).toEqual([[1, 'Ø20', 20.3, 'yanlis-yazim']]); }, { timeout: 5000 });
+    expect(son()?.meas).toEqual({});
+    await bekle();
+    await yaz('20,01');
+    await waitFor(() => { expect(son()?.meas['1']?.v).toBe(20.01); }, { timeout: 5000 });
+    expect(izler()).toHaveLength(1);
+    fireEvent.click(await screen.findByRole('button', { name: /Geri al/ }, { timeout: 5000 }));
+    await waitFor(() => { expect(izler()).toEqual([[1, 'Ø20', 20.3, 'yanlis-yazim'], [1, 'Ø20', 20.01, 'geri-alindi']]); }, { timeout: 5000 });
+    expect(son()?.meas).toEqual({});
   }, 40000);
 
   it('"İyi sayılmıştı" ile ayrılan parça ekrandaki iyi sayısından bir kez düşer, sayım kaydı gönderilmez; yeniden açılınca sayı aynıdır', async () => {
