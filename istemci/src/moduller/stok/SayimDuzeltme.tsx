@@ -13,6 +13,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarGirdisi, miktarMetni, SAYIM_KAYNAGI, SIFIRLAMA_NEDENI, zamanMetni } from './gorunum.ts';
 import { MalzemeSecici, useMalzemeOzeti } from './MalzemeSecici.tsx';
+import { serbestSatirMi } from './okutarak-sayim.ts';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { farkMetni, SayimOnayPaneli, TekKisiRozeti, useSayimFarklari, useSayimOnaylayani } from './SayimOnaylari.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
@@ -72,7 +73,7 @@ function GozSay() {
     return c;
   }, 'Sayım kaydedildi.', temizle);
   // Sayım yalnız serbest stoğu sayar (STK-S3): statüdeki ya da kalitesi serbest olmayan satır sayıma girmez.
-  const sistem: SayimSatiri[] = (k.data?.bakiyeler ?? []).filter((b) => b.statuId === null && (b.kaliteDurumu ?? 'serbest') === 'serbest')
+  const sistem: SayimSatiri[] = (k.data?.bakiyeler ?? []).filter(serbestSatirMi)
     .map((b) => ({ malzemeId: b.malzemeId, malzemeAd: b.malzemeAd ?? `Kart ${b.malzemeId}`, partiId: b.partiId, partiEtiketi: b.partiEtiketi, kayitYok: false }));
   const satirlar = [...sistem, ...ekler];
   const ekle = () => {

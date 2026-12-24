@@ -365,6 +365,13 @@ export function sayimFarki(sistem: string, sayilan: string): SayimFarki {
   if (fark === 0n) return { tur: 'yok' };
   return fark > 0n ? { tur: 'sayim_fazla', miktar: bindenMetin(fark) } : { tur: 'sayim_eksik', miktar: bindenMetin(-fark) };
 }
+// 5003: sayım yalnız serbest stoğu sayar. Gözde işlem görmüş ya da kalitesi serbest olmayan parça varken çıkan fazla o parçanın kendisi olabilir;
+// yazılırsa aynı parça stokta iki kez durur. Eksik ve eksi satırı kapatan 0 yazılabilir: orada ikinci kez yazılacak parça yoktur.
+export const sayimFazlasiEngeli = (ad: string): string =>
+  `${ad}: gözde işlem görmüş ya da kalite kararı bekleyen parçası var ya da az önce çıktı; bu ekran yalnız serbest parçayı sayar, fazlası yazılmaz. O parçaları katmadan yeniden sayın. Serbest parça gerçekten fazlaysa bu satırı boş bırakın ya da öteki parçayı başka göze taşıyıp 10 dakika sonra sayın.`;
+export const SAYIM_FAZLASI_ONAY_ENGELI = 'Sayılan fazla, gözdeki işlem görmüş ya da kalite kararı bekleyen parça olabilir; onaylanırsa aynı parça stoğa ikinci kez yazılır. Farkı reddedip gözü yeniden saydırın.';
+export const ayniSatirIkiKezMi = (satirlar: readonly { malzemeId: number; partiId: number | null }[]): boolean =>
+  new Set(satirlar.map((s) => `${String(s.malzemeId)}:${String(s.partiId ?? '')}`)).size !== satirlar.length;
 // 1279 a: farkın sistem miktarına oranı deponun eşiğini (yüzde, iki ondalık) aşarsa fark onaya gider. Sistemde artı stok yoksa oran
 // tanımsızdır: her fark onaya gider. Eşik 0 her farkı onaya gönderir; eşiğe eşit fark onaysız yazılır.
 export function sayimOnayaGiderMi(sistem: string, sayilan: string, esikYuzde: string): boolean {
