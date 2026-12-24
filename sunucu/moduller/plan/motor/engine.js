@@ -1325,7 +1325,7 @@ function evaluate(plan,st,ref,fast){
   for(const jid in cx.jobs){const j=cx.jobs[jid];let C=-Infinity,mc=0,sc=0,fc=0,miss=[],nOps=0,nIn=0,uE=0;
     for(const o of j.ops){nOps++;const r=plan.ops[o.id];if(!r)continue;nIn++;C=Math.max(C,r.C);
       if(r.ufukDisi>0){uE+=r.ufukDisi;if(!fast)warn.push({t:'ufuk',j:jid,txt:`${jid}: ${o.id} planlama ufkundan sonra bitiyor (${fmtDT(cx.D,r.C)}); ufuk bu emir için uzadı, ufuk sonrasında ${Math.round(r.ufukDisi*10)/10} sa çalışma`});}
-      if(r.fas){if(r.cost==null)miss.push('fason fiyatı');else fc+=r.cost;if(r.m==='@'+A.fasonTalas)fas++;}
+      if(r.fas){if(r.cost!=null)fc+=r.cost;else if(!satinAlinmazHatMi(cx.FS[String(r.m).slice(1)]))miss.push('fason fiyatı');if(r.m==='@'+A.fasonTalas)fas++;}
       else{const M=cx.M[r.m];if(M.ucret==null)miss.push(r.m+' saat ücreti');else{mc+=r.run*(1-(M.pay||0))*M.ucret;sc+=r.su*(M.ucret+(+A.ayarciUcret||0));}}
       suH+=r.su;if(r.su>0&&!r.done)suN++;if(r.famHit)famN++;
       /* 3488: elle kilitlenen (kilit) ama başlamamış adım da malzemeden önce başlıyorsa uyarılır; motor kilidi malzemeye göre kaydırmaz */

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { degerlendirmeSonucu } from '#paylasilan/sozlesme/planlama.ts';
+import { degerlendirmeYap } from './degerlendirme.ts';
 import { cozumGirdisi, planGirdisi } from './plan-girdisi.ts';
 import { motorYukle } from './plan-motoru.ts';
 
@@ -129,6 +131,12 @@ describe('4981: alt parça adımının emirdeki yeri', () => {
     const y = yer(20, { stationId: null, setup: null, cycle: null, kontrolDisi: true, terminGun: 4, gecenGun: 1 }), x = kokpit(y).ops['1-Y1.20']!, c = canli(y);
     assert.deepEqual([x.m, x.C - x.S], ['@~dis-kontrol', 72]);
     assert.deepEqual([c.adim('1-Y1', 20).tezgahlar, c.gun('1-Y1', 20)], [[], 3]);
+  });
+
+  test('fasondaki alt parça adımında eski alanlar (fasonId, terminGun) da gelir; yer alanı esastır: tahmin günü ve bekleme geçer', () => {
+    const o = kokpit({ 20: { fasonId: '7', terminGun: null, yer: { fasonId: '7', terminGun: null, stationId: null, setup: null, cycle: null, tahminGun: 5, bekleme: 600 } } }).ops, x = o['1-Y1.20']!;
+    assert.deepEqual([x.m, x.C - x.S], ['@7', 120]);
+    assert.ok(o['1-Y1.30']!.S >= x.C + 10);
   });
 
   test('K5: emirde değişen bekleme ardılı bekletir; kaldırılan bekleme bekletmez', () => {
@@ -279,6 +287,19 @@ describe('4984: alt parçada biten adımın yeri ve dış kontrolde geçen gün'
     for (const [gecenGun, saat] of [[undefined, 96], [3, 24], [9, 0]] as const) {
       const y = yer(20, { stationId: null, setup: null, cycle: null, kontrolDisi: true, terminGun: 4, ...(gecenGun === undefined ? {} : { gecenGun }) });
       for (const [ad, o] of [['Kokpit', kokpit(y).ops], ['canlı', canli(y).coz()]] as const) assert.equal(o['1-Y1.20']!.C - o['1-Y1.20']!.S, saat, `${ad} ${String(gecenGun)}`);
+    }
+  });
+
+  test('"Planı güncelle" ve "Baştan kur" da alt parçada geçen günü düşer', async () => {
+    const kontrol = (gecenGun: number) => yer(20, { stationId: null, setup: null, cycle: null, kontrolDisi: true, terminGun: 4, gecenGun });
+    const ilk = kokpit(kontrol(1)), c = { ...ilk.S, plan: { ops: ilk.ops, fail: [], J: {}, dataVer: ilk.S.dataVer } };
+    for (const isler of [['1-Y1'], ['*']]) {
+      const r = await degerlendirmeYap({ calisma: c, kayit: KAYIT, kaynak: kaynak(kontrol(3)), bugun: '2026-10-19', istek: { tur: 'plan-uygula', isler } }, Date.parse('2026-10-19T05:00:00Z'));
+      assert.ok(r && !('hata' in r), JSON.stringify(r));
+      const s = degerlendirmeSonucu.parse(r.sonuc);
+      if (s.tur !== 'plan-uygula') return assert.fail(s.tur);
+      const x = (s.plan as unknown as { ops: Record<string, Is> }).ops['1-Y1.20']!;
+      assert.equal(x.C - x.S, 24, isler[0]);
     }
   });
 });

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { describe, test } from 'node:test';
 import { degerlendirmeSonucu } from '#paylasilan/sozlesme/planlama.ts';
-import { degerlendirmeYap } from './degerlendirme.ts';
+import { degerlendirmeKodu, degerlendirmeYap } from './degerlendirme.ts';
 import { cozumGirdisi, planGirdisi } from './plan-girdisi.ts';
 import { motorYukle } from './plan-motoru.ts';
 import { emirRotasi } from './istasyon-sirasi-kurallar.ts';
@@ -312,12 +313,23 @@ describe('4984: biten adımın maliyeti ve dış kontrolde geçen gün', () => {
   const fiyatli = (): Alan => calisma({ D: { ...(calisma()['D'] as Alan),
     tezgahlar: [['100', '10', 60], ['200', '20', 120], ['300', '30', 600]].map(([id, grup, ucret]) => ({ id, grup, ucret })), fasoncular: [{ id: '7', fiyat: 25 }] } });
   interface Maliyet { mc: number; sc: number; fc: number; miss: string[] }
-  function maliyet(d: Durum): Maliyet {
+  function degerle(d: Durum): { st: unknown; plan: Alan } {
     const g = planGirdisi({ calisma: fiyatli(), kayit: KAYIT, kaynak: kaynak(d), bugun: '2026-10-19' });
     assert.ok(g);
-    const m = motorYukle(), e = m.evaluate(m.schedule(g.st, 'dagit', null), g.st, null, false) as { J: Record<string, Maliyet> };
-    const { mc, sc, fc, miss } = JSON.parse(JSON.stringify(e.J['1'])) as Maliyet;
+    const m = motorYukle(), plan = m.schedule(g.st, 'dagit', null), e = m.evaluate(plan, g.st, null, false) as Alan;
+    return { st: g.st, plan: { ...(plan as Alan), J: e['J'] } };
+  }
+  function maliyet(d: Durum): Maliyet {
+    const J = degerle(d).plan['J'] as Record<string, Maliyet>;
+    const { mc, sc, fc, miss } = JSON.parse(JSON.stringify(J['1'])) as Maliyet;
     return { mc, sc, fc, miss: miss.filter((x) => x !== 'gelir') };
+  }
+  // Plan seçeneklerini kârına göre sıralayan hesap (pdOzet) fason bedelini ayrıca toplar.
+  function secenekKari(d: Durum): unknown {
+    const b = vm.createContext({ ...degerle(d), self: {} });
+    vm.runInContext(`${degerlendirmeKodu()}\nS = st;`, b);
+    const { fas, eksik } = JSON.parse(vm.runInContext("JSON.stringify(pdOzet(plan, st).sip['1'])", b) as string) as { fas: number; eksik: string[] };
+    return [fas, eksik.filter((x) => x === 'fason fiyatı')];
   }
   const bitti = { opStatus: { '1|root|1': 'tamam', '1|root|2': 'tamam' } };
   const basta = { opStatus: { '1|root|1': 'tamam' } };
@@ -341,6 +353,12 @@ describe('4984: biten adımın maliyeti ve dış kontrolde geçen gün', () => {
     assert.deepEqual(maliyet({ ...bitti, opBitenYer: { '1|root|2': x } }), { mc: 240, sc: 0, fc: 0, miss: [] });
     const rotada = { rotalar: { ...ROTALAR, 50: [adim('50', 10, '10', 30), adim('50', 20, null, 0, { kontrolDisi: true, terminGun: 4 }), adim('50', 30, '10', 30)] } };
     assert.deepEqual(maliyet({ ...bitti, ...rotada }), { mc: 240, sc: 0, fc: 0, miss: [] });
+    // Plandayken de aynı: satın alınmayan hattın fiyatı aranmaz. Fiyatsız firma ise eksiktir.
+    const sayi = (d: Durum, beklenen: unknown): void => { const { fc, miss } = maliyet(d); assert.deepEqual([fc, miss], beklenen); assert.deepEqual(secenekKari(d), beklenen); };
+    sayi({ ...basta, opYer: { '1|root|2': x } }, [0, []]);
+    sayi({ ...basta, ...rotada }, [0, []]);
+    sayi({ ...basta, opYer: { '1|root|2': yer({ fasonId: '7', terminGun: 2, bekleme: 600 }) } }, [100, []]);
+    sayi({ ...basta, opYer: { '1|root|2': yer({ fasonId: '8', terminGun: 2 }) } }, [0, ['fason fiyatı']]);
   });
 
   test('K4: adım bitince yalnız maliyet yeri taşınır; öteki adımlar ve plan değişmez', () => {
@@ -376,6 +394,19 @@ describe('4984: biten adımın maliyeti ve dış kontrolde geçen gün', () => {
     assert.equal(iki.S.dataVer, bir.S.dataVer);
     assert.equal(JSON.stringify(iki.S.D).includes('gecen'), false);
     assert.equal(iki.ops['1.20']!.C - iki.ops['1.20']!.S, 48);
+  });
+
+  test('günü boş dış kontrolde geçen gün motorun gününden düşer; gün kesirli olabilir; dondurulan adımda da düşer', () => {
+    const kontrol = (x: Alan): Durum => ({ ...basta, opYer: { '1|root|2': yer({ kontrolDisi: true, ...x }) } });
+    assert.deepEqual([{}, { gecenGun: 3 }, { gecenGun: 8 }, { terminGun: 4, gecenGun: 0.5 }].map((x) => sure(kontrol(x))), [168, 96, 0, 84]);
+    const x = kokpit(DIS(3), calisma({ locks: { '1.20': { m: '@~dis-kontrol', S: 34, gun: 1 } } })).ops['1.20']!;
+    assert.deepEqual([x.S, x.C], [34, 58]);
+  });
+
+  test('bitirme geri alınınca adım emirdeki yerine döner; fiyatı olmayan firmada biten adımın maliyeti eksik kalır', () => {
+    const once = kokpit({ ...basta, opYer: { '1|root|2': FASONDA } }), bitince = kokpit({ ...bitti, opBitenYer: { '1|root|2': FASONDA } }, once.S);
+    assert.deepEqual(kokpit({ ...basta, opYer: { '1|root|2': FASONDA } }, bitince.S).ops, once.ops);
+    assert.deepEqual(maliyet({ ...bitti, opBitenYer: { '1|root|2': yer({ fasonId: '8', terminGun: 2 }) } }).miss, ['fason fiyatı']);
   });
 
   test('K10: reçetede dış kontrol olan ve emirde değişmeyen adımda da düşer', () => {
