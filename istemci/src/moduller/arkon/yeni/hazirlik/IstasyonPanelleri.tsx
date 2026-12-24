@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType, type FormEvent } from 'react';
 import { Dugme, Qr, Simge } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import { IS_TANIMI_YOK_ILETISI, SeriSiniriSeridi, sonNumaraIletisi, tanimOzeti, useMarkalamaSorulari, useTerminalMarkalama, type TerminalMarkalamaIsi } from '../../../markalama/disari.ts';
+import { IS_TANIMI_YOK_ILETISI, SeriSiniriSeridi, sonNumaraIletisi, sonSaglam, tanimOzeti, useMarkalamaSorulari, useTerminalMarkalama, type TerminalMarkalamaIsi } from '../../../markalama/disari.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { sayimKartAlani } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
 import { YOK, sayi } from '../cekirdek/bicim.ts';
@@ -198,6 +198,8 @@ export function MarkaPaneli({ api }: PanelOzellikleri) {
     },
     hata: (h) => { bip('nok'); api.soyle(hataIletisi(h, 'Seri verilemedi.'), 'stop'); },
     acilirken: () => api.sonIleti(null),
+    onceki: sonSaglam(m.veri?.sonSeriler),
+    yenidenYazildi: (b) => { bip('ok'); api.sonIleti(`${b.seriNo} yeniden yazıldı, sayım değişmedi`, 'run'); },
   });
   if (is === null) return <div className="tc-ay2-panel tc-ay2-marka"><p className="tc-ay2-soluk">Bu iş CORE emrine bağlı değil; seri verilmez.</p></div>;
   if (m.okunuyor) return <div className="tc-ay2-panel tc-ay2-marka"><p className="tc-ay2-soluk">Markalama bilgisi okunuyor…</p></div>;
@@ -242,7 +244,7 @@ export function MarkaPaneli({ api }: PanelOzellikleri) {
       {sorular.pencere}
       <div className="tc-ay2-marka-eylem">
         <Dugme boyut="ana" simge="check" disabled={kapali} yukleniyor={m.markalaniyor === 'iyi'} onClick={() => sorular.markala('iyi')}>Markalandı</Dugme>
-        <Dugme boyut="ana" tur="tehlike" simge="trash" disabled={kapali} yukleniyor={m.markalaniyor === 'hatali'} onClick={() => sorular.markala('hatali')}>Hatalı · hurda</Dugme>
+        <Dugme boyut="ana" tur="tehlike" simge="alert" disabled={kapali || m.yenileniyor} yukleniyor={m.markalaniyor === 'hatali'} onClick={() => sorular.markala('hatali')}>Hatalı markalama</Dugme>
         {tanim.dogrulama ? <Dugme boyut="ana" tur="ikincil" simge="scan" disabled={!m.yazabilir || m.dogrulaniyor} onClick={dogrula}>Doğrula</Dugme> : null}
         <Dugme boyut="ana" tur="ikincil" simge="download" disabled={sonIyi === null} onClick={() => { if (sonIyi) etiketYazdir([etiketSvg(sonIyi.seriNo, paket, oz.yer ?? '')]); }}>Etiket</Dugme>
       </div>

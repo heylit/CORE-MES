@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { AlanGovdesi } from '#paylasilan/sozlesme/markalama.ts';
 import {
   alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, hurdaOnSecimi, tanimAdimi, yalnizSeriKarari, revizyonAnahtari, isoHafta, kapsamAnahtari, normalHatasi, olcuHatasi, sablonHatasi, sablonCakismasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec,
-  adetMetni, aralikKesintiliMi, sevkSuzgecindenGecer, asimNotu, hataliNedeniHatasi, HATALI_NEDEN_GEREKLI, seriAsimi, seriSiniri,
+  adetMetni, aralikKesintiliMi, sevkSuzgecindenGecer, asimNotu, hataliNedeniHatasi, HATALI_NEDEN_GEREKLI, numaraDegistiHatasi, seriAsimi, seriSiniri, yenidenYazimHatasi,
 } from './kurallar.ts';
 import type { SablonAdayi, TanimAdayi } from './kurallar.ts';
 
@@ -35,6 +35,14 @@ describe('markalama kuralları', () => {
       }
     }
     assert.equal(asimNotu(d({ giren: null, verilen: 10 }), 'Fazla üretildi'), 'Sınır aşıldı (emir 10, gelen bilinmiyor, verilen 10): Fazla üretildi');
+  });
+
+  test('MRK-23: yeniden yazım hurdayla birlikte girilmez; parçadaki numara sıradaki numara olmalıdır', () => {
+    assert.equal(yenidenYazimHatasi('iyi', {}), null);
+    assert.equal(yenidenYazimHatasi('hatali', null), null);
+    assert.match(yenidenYazimHatasi('hatali', {}) ?? '', /ikisi birlikte girilmez/);
+    assert.equal(numaraDegistiHatasi('ORN-5', 'ORN-5'), null);
+    assert.equal(numaraDegistiHatasi('ORN-5', 'ORN-6'), 'Sıradaki numara değişti: parçada ORN-5, şimdi ORN-6. Numara verilmedi; vazgeçin ve parçayı ORN-6 numarasıyla yeniden yazın.');
   });
 
   test('MRK-18: hatalı markalama hurda nedeni ister, sağlam numara neden taşımaz', () => {

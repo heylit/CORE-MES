@@ -255,6 +255,12 @@ export function seriAsimi(x: SeriSiniri, sonuc: 'iyi' | 'hatali'): string | null
   return sonuc === 'iyi' && x.iyi >= x.emirAdedi ? `Emrin adedi ${x.emirAdedi}, ${x.iyi} sağlam numara verildi.` : null;
 }
 
+// MRK-23: yeniden yazım numarayı sağlam parçaya verir; hatalı sonuçla birlikte gelmez, parçadaki numara sıradaki numara olmalıdır.
+export const yenidenYazimHatasi = (sonuc: 'iyi' | 'hatali', yenidenYazim: object | null): string | null =>
+  sonuc === 'hatali' && yenidenYazim !== null ? 'Parça ya yeniden yazılmıştır ya da hurdadır; ikisi birlikte girilmez.' : null;
+export const numaraDegistiHatasi = (parcadaki: string, siradaki: string): string | null =>
+  parcadaki === siradaki ? null : `Sıradaki numara değişti: parçada ${parcadaki}, şimdi ${siradaki}. Numara verilmedi; vazgeçin ve parçayı ${siradaki} numarasıyla yeniden yazın.`;
+
 export const asimNotu = (x: SeriSiniri, gerekce: string): string =>
   `Sınır aşıldı (emir ${x.emirAdedi}, gelen ${x.giren ?? 'bilinmiyor'}, verilen ${x.verilen}): ${gerekce}`;
 

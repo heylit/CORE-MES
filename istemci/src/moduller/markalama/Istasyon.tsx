@@ -17,7 +17,7 @@ import { BIRIM_DURUMLARI, DURUM_ADLARI, DURUM_TONLARI, YONTEM_ADLARI } from './a
 import { anahtarlar } from './anahtarlar.ts';
 import { EmirArama, OperasyonListesi } from './IsSecimi.tsx';
 import { IS_TANIMI_YOK_ILETISI } from './TerminalMarkalama.ts';
-import { SeriSiniriSeridi, sonNumaraIletisi, useMarkalamaSorulari, type MarkalamaIstegi } from './MarkalamaSorulari.tsx';
+import { SeriSiniriSeridi, sonNumaraIletisi, sonSaglam, useMarkalamaSorulari, type MarkalamaIstegi } from './MarkalamaSorulari.tsx';
 import { ModelPaneli } from './ModelPaneli.tsx';
 import { yaziOlculeri } from './taslak.ts';
 import './markalama.css';
@@ -90,6 +90,11 @@ function Calisma({ tanim, emirId, istasyonId, yazabilir }: {
       sonBildirim.current = bildir(b.uyari !== null ? 'uyari' : b.durum === 'hurda' ? 'bilgi' : 'tamam', sonNumaraIletisi(b));
     },
     hata: hataYaz,
+    onceki: sonSaglam(birimler.data?.birimler),
+    yenidenYazildi: (b) => {
+      sonYaz(b);
+      sonBildirim.current = bildir('tamam', `${b.seriNo} yeniden yazıldı, sayım değişmedi`);
+    },
   });
   const istasyonBekliyor = istasyonId === null;
   const kodVar = tanim.alanlar.some((a) => a.kodTuru !== 'yok');

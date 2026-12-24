@@ -8,7 +8,7 @@ export const KOD_TURLERI = ['yok', 'qr', 'datamatrix'] as const;
 export const ICERIKLER = ['seri', 'sabit'] as const;
 export const SAYAC_KAPSAMLARI = ['malzeme', 'emir', 'yil'] as const;
 export const BIRIM_DURUMLARI = ['saglam', 'red', 'rework', 'hurda'] as const;
-export const BIRIM_OLAYLARI = ['markalandi', 'hatali_markalama', 'dogrulandi', 'red', 'rework', 'kabul', 'hurda'] as const;
+export const BIRIM_OLAYLARI = ['markalandi', 'hatali_markalama', 'yeniden_yazildi', 'dogrulandi', 'red', 'rework', 'kabul', 'hurda'] as const;
 // Hurdaya ayrılan parça emre yazılamadıysa nedeni.
 export const HURDA_YAZILMAMA_NEDENLERI = ['emir-kapali', 'dagitilmis', 'kol', 'kilitli', 'smartes', 'yazilamiyor'] as const;
 // Birimin durumunu değiştiren komutlar; markalama ve doğrulama ayrı uçtur.
@@ -176,6 +176,7 @@ export const isTanimiCevabi = z.object({
   emir: emirSecimiSemasi,
 });
 
+const yenidenYazimNedeni = metin(100);
 export const markalaGovdesi = z.object({
   tanimId: id,
   uretimEmriId: id,
@@ -188,7 +189,11 @@ export const markalaGovdesi = z.object({
   refakatPartisiId: id.nullable().prefault(null),
   // Emrin adedi ya da gelen parça aşılıyorsa sunucu 409 ile sorar; gerekçeyle yeniden gönderilen istek geçer.
   asimGerekcesi: metin(150).nullable().prefault(null),
+  // Hatalı yazılan parça aynı numarayla yeniden yazıldı. seriNo: parçadaki numara; sıradaki numara bu değilse verilmez.
+  yenidenYazim: z.object({ neden: yenidenYazimNedeni, seriNo: metin(80) }).nullable().prefault(null),
 });
+// Numarası daha önce verilmiş parça için; numara vermez, sayıma dokunmaz.
+export const yenidenYazildiGovdesi = z.object({ neden: yenidenYazimNedeni, ...beklenenSurum });
 
 // Operasyonun seri durumu. giren: önceki adımın sağlamı, ilk adımda emirden giren. onayBekleyen: önceki adımda ilk parça kararı bekleyen.
 // verilen: bu operasyonda numara verilmiş bütün birimler; iyi: hurda dışındakiler. kalan eksiyse o kadar fazla verilmiştir.
@@ -357,6 +362,7 @@ export type IstasyonOperasyonlariCevabi = z.output<typeof istasyonOperasyonlariC
 export type IsTanimiDurumu = (typeof IS_TANIMI_DURUMLARI)[number];
 export type IsTanimiCevabi = z.output<typeof isTanimiCevabi>;
 export type DogrulaGovdesi = z.output<typeof dogrulaGovdesi>;
+export type YenidenYazildiGovdesi = z.output<typeof yenidenYazildiGovdesi>;
 export type DurumGovdesi = z.output<typeof durumGovdesi>;
 export type MarkalamaBirimi = z.output<typeof birimSemasi>;
 // 4527: markalanan malzemeler; satır bir emirde bir markalama tanımıdır. Sevk ve hammadde lotu okuma anında birleşir, yazılmaz.

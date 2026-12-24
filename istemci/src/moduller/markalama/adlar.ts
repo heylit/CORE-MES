@@ -15,7 +15,7 @@ export const KAPSAM_ADLARI: Readonly<Record<SayacKapsami, string>> = {
 export const DURUM_ADLARI: Readonly<Record<BirimDurumu, string>> = { saglam: 'Sağlam', red: 'Red', rework: 'Rework', hurda: 'Hurda' };
 export const DURUM_TONLARI: Readonly<Record<BirimDurumu, RozetTonu>> = { saglam: 'tamam', red: 'uyari', rework: 'bilgi', hurda: 'hata' };
 export const OLAY_ADLARI: Readonly<Record<BirimOlayi, string>> = {
-  markalandi: 'Markalandı', hatali_markalama: 'Hatalı markalama', dogrulandi: 'Doğrulandı', red: 'Red', rework: 'Rework\'e gönderildi',
+  markalandi: 'Markalandı', hatali_markalama: 'Hatalı markalama', yeniden_yazildi: 'Yeniden yazıldı', dogrulandi: 'Doğrulandı', red: 'Red', rework: 'Rework\'e gönderildi',
   kabul: 'Kabul edildi', hurda: 'Hurdaya ayrıldı',
 };
 export const HURDA_YAZILMAMA_ADLARI: Readonly<Record<HurdaYazilmamaNedeni, string>> = {

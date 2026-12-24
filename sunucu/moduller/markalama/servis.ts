@@ -7,7 +7,7 @@ import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { cm1Coz } from '#paylasilan/etiket-kodu.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
-  BirimAyrintisi, BirimDurumu, BirimlerCevabi, DogrulaGovdesi, DurumGovdesi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi,
+  BirimAyrintisi, BirimDurumu, BirimlerCevabi, DogrulaGovdesi, DurumGovdesi, YenidenYazildiGovdesi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi,
   MarkalaCevabi, MarkalaGovdesi, MarkalamaBirimi, SeriSiniri, MarkalamaTanimi, IstasyonOperasyonlariCevabi, OnizlemeCevabi, OperasyonlarCevabi, TanimAktiflikGovdesi, TanimEkleGovdesi,
   TanimEmirleriCevabi, TanimKaydetGovdesi, TanimlarCevabi, MarkalananMalzeme, MarkalananMalzemeSorgusuCikti, MarkalananMalzemelerCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
@@ -23,7 +23,7 @@ import { acikEmirler, emirAdimlari, emirNolari, isEmriOperasyonKimlikleri, marka
 import {
   alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, kapsamAnahtari, normalHatasi, olcuHatasi, revizyonAnahtari,
   sablonCakismasi, sablonHatasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec, aralikKesintiliMi, sevkSuzgecindenGecer, DONEM_GUNLERI, adetMetni,
-  asimNotu, hataliNedeniHatasi, tanimAdimi, seriAsimi, seriSiniri, sonrakiSeri,
+  asimNotu, hataliNedeniHatasi, tanimAdimi, numaraDegistiHatasi, seriAsimi, seriSiniri, sonrakiSeri, yenidenYazimHatasi,
 } from './kurallar.ts';
 import type { SablonAdayi, TanimSecimi } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -475,6 +475,8 @@ export async function onizleme(db: Db, tanimId: number, emirId: number | null): 
 export async function markala(db: Db, kullanici: Kullanici, g: MarkalaGovdesi): Promise<MarkalaCevabi> {
   const nedenHatasi = hataliNedeniHatasi(g.sonuc, g.hurdaNedeniId);
   if (nedenHatasi !== null) throw dogrulama(nedenHatasi, 'hurdaNedeniId');
+  const yazimHatasi = yenidenYazimHatasi(g.sonuc, g.yenidenYazim);
+  if (yazimHatasi !== null) throw dogrulama(yazimHatasi, 'yenidenYazim');
   const t = await varOlanTanim(db, g.tanimId);
   if (!t.aktif) throw gecersiz('Bu markalama tanımı pasif; seri verilmez.');
   const alanlar = (await s.alanlariOku(db, [t.id])).get(t.id) ?? [];
@@ -490,11 +492,14 @@ export async function markala(db: Db, kullanici: Kullanici, g: MarkalaGovdesi): 
   if (istasyon.tip !== 'markalama') throw dogrulama('Bu istasyon markalama istasyonu değil; seri verilmez.', 'istasyonId');
   const gun = tesisGunu(Date.now());
   const sira = await s.sayaciArtir(db, t.malzemeId, kapsamAnahtari(t.sayacKapsami, g.uretimEmriId, gun), t.baslangicSirasi);
+  const seriNo = seriNoUret(t.seriSablonu, { parca: k.parca, emir: k.emirNo, gun }, sira);
+  // Yeniden yazım sürerken başka istasyon numara almış ya da gün değişmiş olabilir; parçadaki numara kayıttakinden ayrılmasın.
+  const numaraHatasi = g.yenidenYazim === null ? null : numaraDegistiHatasi(g.yenidenYazim.seriNo, seriNo);
+  if (numaraHatasi !== null) throw cakisma(numaraHatasi);
   // Sayaç satırı kilitlendikten sonra okunur: iki istasyon son parçaya aynı anda numara alamaz. Ret bütün işlemi geri alır, sayaç ilerlemez.
   const { giris, sinir } = await operasyonSiniri(db, t, emir);
   const asim = seriAsimi(sinir, g.sonuc);
   if (asim !== null && g.asimGerekcesi === null) throw cakisma(asim, { seriAsimi: sinir });
-  const seriNo = seriNoUret(t.seriSablonu, { parca: k.parca, emir: k.emirNo, gun }, sira);
   const uzunluk = seriUzunlukHatasi(seriNo);
   if (uzunluk !== null) throw gecersiz(uzunluk);
   const iyi = g.sonuc === 'iyi';
@@ -506,6 +511,7 @@ export async function markala(db: Db, kullanici: Kullanici, g: MarkalaGovdesi): 
     }, kullanici.id),
   );
   await s.olayYaz(db, birim.id, iyi ? 'markalandi' : 'hatali_markalama', kullanici.id, { aciklama: asim === null || g.asimGerekcesi === null ? null : asimNotu(sinir, g.asimGerekcesi) });
+  if (g.yenidenYazim !== null) await s.olayYaz(db, birim.id, 'yeniden_yazildi', kullanici.id, { aciklama: g.yenidenYazim.neden });
   const verilen = sinir.verilen + 1;
   if (g.hurdaNedeniId === null) return { ...birim, uyari: null, verilen };
   // Hurda emrin sayımıdır (telafi ve stok oradan okur); ikinci bir hurda hesabı tutulmaz.
@@ -526,6 +532,18 @@ export async function dogrula(db: Db, kullanici: Kullanici, g: DogrulaGovdesi): 
   const yeni = await s.birimDogrulandi(db, birim.id);
   if (yeni === null) throw bulunamadi(BIRIM_YOK);
   await s.olayYaz(db, birim.id, 'dogrulandi', kullanici.id);
+  return yeni;
+}
+
+// MRK-23: numarası verilmiş parçanın markası yeniden yazıldı. Durum ve sayım değişmez; red, rework ve hurda kendi yollarından yürür.
+export async function yenidenYazildi(db: Db, kullanici: Kullanici, id: number, g: YenidenYazildiGovdesi): Promise<MarkalamaBirimi> {
+  const birim = await s.birimOku(db, id, true);
+  if (birim === null) throw bulunamadi(BIRIM_YOK);
+  if (birim.surum !== g.surum) throw eskiSurum();
+  if (birim.durum !== 'saglam') throw gecersizGecis(birim.durum);
+  const yeni = await s.birimYenidenYazildi(db, id);
+  if (yeni === null) throw bulunamadi(BIRIM_YOK);
+  await s.olayYaz(db, id, 'yeniden_yazildi', kullanici.id, { aciklama: g.neden });
   return yeni;
 }
 
