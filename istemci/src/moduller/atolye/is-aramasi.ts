@@ -28,9 +28,10 @@ function derece(sorgu: string, metinler: readonly string[]): number | null {
   return d.length === 0 ? null : Math.min(...d);
 }
 
-type EmirYeri = { id: number; ad: string; hal: 'uretimde' | 'sirada' } | { id: null; ad: 'Taslak' | 'Fasonda' | 'İstasyonu belli değil' };
+type EmirYeri = { id: number; ad: string; hal: 'uretimde' | 'sirada' } | { id: null; ad: 'Taslak' | 'Fasonda ya da kalitede' | 'İstasyonu belli değil' };
 
-// Çalışan adımı olan emir o adımların yerindedir (akışlı emir aynı anda birkaç yerde olabilir); istasyonsuz çalışan adım fasondadır.
+// Çalışan adımı olan emir o adımların yerindedir (akışlı emir aynı anda birkaç yerde olabilir); istasyonsuz çalışan adım fasondadır ya da
+// fason dönüşünün giriş kalitesindedir (liste ikisini ayırmaz).
 // Çalışan adımı yoksa iş sıradaki istasyonunu bekler; emir başlamış olsa da orada üretilmiyordur. Yalnız adımsız (iş emirsiz) emir
 // başlayınca kendi istasyonunda üretilir.
 function emrinYerleri(e: IzlemeEmri): EmirYeri[] {
@@ -38,7 +39,7 @@ function emrinYerleri(e: IzlemeEmri): EmirYeri[] {
   const suren = (e.acikAdimlar ?? []).filter((a) => a.durum === 'calisiyor');
   if (suren.length > 0) {
     const tekil = new Map(suren.map((a) => [a.istasyon?.id ?? null, a.istasyon]));
-    return [...tekil.values()].map((i) => (i ? { id: i.id, ad: i.ad, hal: 'uretimde' } : { id: null, ad: 'Fasonda' }));
+    return [...tekil.values()].map((i) => (i ? { id: i.id, ad: i.ad, hal: 'uretimde' } : { id: null, ad: 'Fasonda ya da kalitede' }));
   }
   if (e.istasyon === null) return [{ id: null, ad: 'İstasyonu belli değil' }];
   return [{ id: e.istasyon.id, ad: e.istasyon.ad, hal: e.durum === 'basladi' && (e.malzemeNo ?? null) === null ? 'uretimde' : 'sirada' }];

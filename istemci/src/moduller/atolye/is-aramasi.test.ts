@@ -42,12 +42,12 @@ describe('haritada iş araması', () => {
     expect(isAra('orn-e-1', [emir(1, { istasyon: { id: 44, ad: 'Yeni tezgah' } })], bolumler)).toMatchObject([{ yer: null, alt: 'Üretimde · haritada yeri yok' }]);
   });
 
-  it('4963: istasyonu olmayan açık iş adıyla bulunur ama seçilemez: fasonda, istasyonu belli değil ya da taslak', () => {
+  it('4963: istasyonu olmayan açık iş adıyla bulunur ama seçilemez: fasonda ya da kalitede, istasyonu belli değil ya da taslak', () => {
     const l = isAra('mil', [
       emir(1, { istasyon: null, acikAdimlar: [adim(null, 'calisiyor')] }), emir(2, { istasyon: null, durum: 'planli' }), emir(3, { istasyon: null, durum: 'taslak' }),
     ], bolumler);
     expect(l.map((s) => [s.etiket, s.ayrinti, s.alt, s.yer])).toEqual([
-      ['ORN-E-1', 'Örnek mil · Fasonda', 'Haritada gösterilemez', null],
+      ['ORN-E-1', 'Örnek mil · Fasonda ya da kalitede', 'Haritada gösterilemez', null],
       ['ORN-E-2', 'Örnek mil · İstasyonu belli değil', 'Haritada gösterilemez', null],
       ['ORN-E-3', 'Örnek mil · Taslak', 'Haritada gösterilemez', null],
     ]);

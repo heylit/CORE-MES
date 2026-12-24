@@ -85,6 +85,7 @@ type Arac =
 
 const HIZA_SIRASI: HizaAdimi[] = ['olcek', 'yon', 'kose', 'salon'];
 const YAPISMA_PIKSEL = 10;
+const UYARI_SURESI_MS = 15_000;
 // Ortak saydamlık okunamazsa (yetki yok, sunucu yanıtı gelmedi) ayarın varsayılanı (%70) kullanılır.
 const SAYDAMLIK_YEDEGI = 0.7;
 // Seçmek için basmak öğeyi oynatmasın: imleç bu kadar piksel kaymadan sürükleme başlamaz (parmakta daha geniş).
@@ -95,7 +96,7 @@ const donusAl = (t: Taslak, anahtar: string): number =>
   [...t.istasyonlar, ...t.makineler, ...t.raflar, ...t.alanlar].find((o) => o.anahtar === anahtar)?.donus ?? 0;
 
 export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Ozellikler) {
-  const { bildir } = useBildirim();
+  const { bildir, kaldir: bildirimKaldir } = useBildirim();
   const oturum = useOturum();
   const stokOkur = oturum.data?.islemler.some(stokOkurMu) === true;
   // Kayıttan sonraki eşleme raf, konum ya da depo haritası eyleminden biriyle koşar (stok ucundaki kümeyle aynı).
@@ -319,8 +320,11 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
 
   // Bulgu anahtarları gönderilen gövdenin sırasına göredir; kayıt sürerken taslak değişse de o sırayla eşlenir.
   const gonderilenEslesme = useRef<Map<string, string>>(new Map());
+  // Ret bildirimi kendiliğinden kapanmaz; sonraki kayıt denemesinde geçersizdir, kaldırılır.
+  const retBildirimi = useRef<number | null>(null);
   // Fabrikada her öğe ortasının düştüğü bölüme yazılır; hiçbir bölümün içinde olmayan öğe gönderilmeden işaretlenir.
   const kaydet = useMutation({
+    onMutate: () => { if (retBildirimi.current !== null) bildirimKaldir(retBildirimi.current); retBildirimi.current = null; },
     mutationFn: async (): Promise<{ uyarilar: KayitCevabi['uyarilar']; eslesme: Map<string, string>; koduDegisenler: KoduDegisenYer[] } | null> => {
       if (salonId === null) {
         const h = fabrikaGovdesi(t);
@@ -352,8 +356,8 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
       void istemci.invalidateQueries({ queryKey: ['atolye', 'goz-kalemleri'] });
       const uyarilar = bulgulariEsle(sonuc.uyarilar, sonuc.eslesme);
       bildir('tamam', fabrikaMi ? 'Fabrika planı kaydedildi.' : 'Yerleşim kaydedildi.');
-      // Uyarı kaydı engellemez (giriş noktası, yürüyüş yolu); kullanıcı hangi öğe olduğunu görür.
-      for (const u of uyarilar) bildir('bilgi', `${u.kural}: ${u.mesaj}`);
+      // Uyarı kaydı engellemez (giriş noktası, yürüyüş yolu, binişen istasyon); birkaç öğe kodu okunacak kadar ekranda kalır.
+      for (const u of uyarilar) bildir('uyari', `${u.kural}: ${u.mesaj}`, { sure: UYARI_SURESI_MS });
       if (stokOkur) void stokEslemeDurumu().then((d) => { const m = d && stokEslemeIletisi(d, stokTanimlar); if (m) bildir('bilgi', m); });
       kaydedildi(sonuc.koduDegisenler);
     },
@@ -362,7 +366,7 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
         const ihlaller = bulgulariEsle((hata.govde.ayrinti as IhlalAyrintisi).ihlaller ?? [], gonderilenEslesme.current);
         bulgularYaz({ ihlaller, uyarilar: [] });
         bulguAcikYaz(true);
-        bildir('hata', `${ihlaller.length} kural ihlali; işaretli öğeleri düzeltin.`);
+        retBildirimi.current = bildir('hata', `${ihlaller.length} kural ihlali; işaretli öğeleri düzeltin.`);
         return;
       }
       if (hata instanceof ApiHatasi && hata.durum === 409 && hata.govde.ayrinti && typeof hata.govde.ayrinti === 'object' && 'guncelSurum' in hata.govde.ayrinti) {
