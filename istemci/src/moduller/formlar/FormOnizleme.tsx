@@ -87,7 +87,7 @@ export function FormOgeleri({ ogeler }: { ogeler: readonly Oge[] }) {
             <h3 className={yinelenen[i] === true ? 'tc-gizli-etiket' : 'tc-frm-oge-baslik'}>
               {no !== null && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
               {o.baslik}
-              {(o.tur === 'alan' || o.tur === 'bagli-alan') && o.zorunlu && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
+              {'zorunlu' in o && o.zorunlu === true && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
             </h3>
             {o.ipucu && <p className="tc-frm-soluk">{o.ipucu}</p>}
             {parca && o.tur === 'izgara' ? <Yaklasinca satir={o.satir}><OgeGovdesi oge={o} /></Yaklasinca> : <OgeGovdesi oge={o} />}

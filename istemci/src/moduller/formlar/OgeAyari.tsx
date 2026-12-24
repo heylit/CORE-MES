@@ -59,7 +59,10 @@ export function OgeAyari({ oge, yaz }: { oge: Oge; yaz: (o: Oge) => void }) {
       {oge.tur === 'imza-kutulari' && <SatirListesi etiket="Kim imzalar" ipucu="Her satıra bir kişi ya da görev, en çok 6." degerler={oge.roller} yaz={(roller) => yaz({ ...oge, roller })} />}
       {oge.tur === 'sabit-metin' && <CokSatir etiket="Yazı" rows={6} value={oge.metin} onChange={(e) => yaz({ ...oge, metin: e.target.value })} />}
       {oge.tur === 'ek' && (
-        <Secim etiket="En çok dosya" secenekler={Array.from({ length: 10 }, (_, i) => ({ deger: String(i + 1), baslik: String(i + 1) }))} value={String(oge.enCok)} onChange={(e) => yaz({ ...oge, enCok: Number(e.target.value) })} />
+        <>
+          <Secim etiket="En çok dosya" secenekler={Array.from({ length: 10 }, (_, i) => ({ deger: String(i + 1), baslik: String(i + 1) }))} value={String(oge.enCok)} onChange={(e) => yaz({ ...oge, enCok: Number(e.target.value) })} />
+          <IsaretKutusu etiket="Zorunlu (en az bir dosya)" checked={oge.zorunlu === true} onChange={(e) => yaz({ ...oge, zorunlu: e.target.checked })} />
+        </>
       )}
       {oge.tur === 'tablo' && <Sutunlar oge={oge} yaz={yaz} />}
       {oge.tur === 'izgara' && <p className="tc-frm-soluk">{`${String(oge.satir)} satır, ${String(oge.sutun)} sütun. Hücreler hazır formdan gelir ve burada değiştirilmez.`}</p>}

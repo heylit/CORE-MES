@@ -53,6 +53,29 @@ describe('ortak PDF parçası (3902-3)', () => {
     expect(metin).not.toMatch(/https?:\/\//);
   });
 
+  // 4886 D2b: forma eklenen fotoğraflar. Sayfa içeriğindeki `Do` sayısı çizilen resimdir.
+  it('on resim sayfalara bölünür, satır ortadan kesilmez; okunamayan resmin yerinde yazı durur', async () => {
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (h) => h.charCodeAt(0));
+    const resimler = [
+      ...Array.from({ length: 10 }, (_, i) => ({ ad: `R${String(i)}z`, resim: { tur: 'png' as const, veri: png } })),
+      { ad: 'BozukAd', resim: { tur: 'jpg' as const, veri: new Uint8Array([1, 2, 3]) } }, { ad: 'YokAd', resim: null },
+    ];
+    const pdf = await PDFDocument.load(await belgePdf({ baslik: 'ORN', bolumler: [{ tur: 'paragraf', metin: Array.from({ length: 25 }, () => 'satir').join('\n') }, { tur: 'resimler', resimler }], imzalar: ['A'] }, 'yerlesik'));
+    const sayfalar = pdf.getPages().map((s) => {
+      const c = s.node.Contents();
+      const akislar = c instanceof PDFArray ? c.asArray().map((r) => pdf.context.lookup(r)) : [c];
+      return akislar.map((a) => (a instanceof PDFRawStream ? new TextDecoder('latin1').decode(decodePDFRawStream(a).decode()) : '')).join('\n');
+    });
+    const cizilen = sayfalar.map((x) => x.match(/ Do\b/g)?.length ?? 0);
+    expect(cizilen.reduce((t, n) => t + n, 0)).toBe(10);
+    expect(cizilen.length).toBe(2);
+    expect((cizilen[0] ?? 0) % 3).toBe(0);
+    const onaltilik = (m: string) => [...m].map((h) => h.charCodeAt(0).toString(16).toUpperCase()).join('');
+    const butun = sayfalar.join('').toUpperCase();
+    for (const ad of ['R0z', 'R9z', 'BozukAd', 'YokAd']) expect(butun).toContain(onaltilik(ad));
+    expect(butun.split(onaltilik('Resim okunamad')).length - 1).toBe(2);
+  });
+
   // 4886: birleşik hücreli kâğıt tablosu. Çizilen dikdörtgenlerin yüksekliği toplamı hücrenin boyudur; yazı sayfa sonunda kaybolmaz.
   it('ızgara sayfaya bölünür, birleşik hücrenin yazısı sonraki sayfada sürer; A3 yatay kâğıt', async () => {
     const satir = (s: number) => [

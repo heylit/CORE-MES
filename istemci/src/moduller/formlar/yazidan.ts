@@ -130,7 +130,8 @@ export function satirdanOge(ham: string, siraNoKalir = false): Oge | null {
     case 'metin': case 'cok-satir': case 'tarih': case 'saat': case 'evet-hayir': return ipuclu(alan(tahmin.tur));
     case 'kisi': case 'firma': case 'is-emri': case 'malzeme': case 'istasyon': case 'olcu-aleti':
       return ipuclu({ ...ortak, tur: 'bagli-alan', kaynak: tahmin.tur, zorunlu, yarim: true });
-    case 'ek': case 'puan-tablosu': case 'faaliyet-tablosu': return ipuclu({ ...bosOge(tahmin.tur), ...ortak });
+    case 'ek': return ipuclu({ ...ortak, tur: 'ek', enCok: 3, ...(zorunlu && { zorunlu }) });
+    case 'puan-tablosu': case 'faaliyet-tablosu': return ipuclu({ ...bosOge(tahmin.tur), ...ortak });
     case 'secim': case 'coklu': case 'bolum-basligi': case 'sabit-metin': return ipuclu(alan('metin'));
   }
 }

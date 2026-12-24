@@ -230,6 +230,22 @@ export async function olayYaz(db: Db, kayitId: number, olay: KayitOlayi, kisiId:
   await db.sorgu(`INSERT INTO formlar_kayit_olayi (kayit_id, olay, kisi_id, neden) VALUES ($1, $2, $3, $4)`, [kayitId, olay, kisiId, neden]);
 }
 
+export async function ekOlayiYaz(db: Db, kayitId: number, olay: 'ek-ekledi' | 'ek-sildi', kisiId: number, oge: string, ad: string): Promise<void> {
+  await db.sorgu('INSERT INTO formlar_kayit_olayi (kayit_id, olay, kisi_id, ek_oge, ek_ad) VALUES ($1, $2, $3, $4, $5)', [kayitId, olay, kisiId, oge, ad]);
+}
+
+// İlk onaya göndermeden önceki ekleme ve silmeler hazırlığın parçasıdır, geçmişte gösterilmez.
+export interface EkOlayiSatiri { olay: 'ek-ekledi' | 'ek-sildi'; ek_oge: string; ek_ad: string; kisi_id: number; zaman: string }
+export function ekOlaylari(db: Db, kayitId: number): Promise<EkOlayiSatiri[]> {
+  return db.sorgu(
+    `SELECT olay, ek_oge, ek_ad, kisi_id, ${zamanMetni('zaman')} AS zaman FROM formlar_kayit_olayi
+      WHERE kayit_id = $1 AND olay IN ('ek-ekledi', 'ek-sildi')
+        AND id > (SELECT min(id) FROM formlar_kayit_olayi WHERE kayit_id = $1 AND olay = 'onaya-gonderdi')
+      ORDER BY id`,
+    [kayitId],
+  );
+}
+
 export function sonGeriGonderme(db: Db, kayitId: number): Promise<{ neden: string | null; kisi_id: number; zaman: string } | null> {
   return db.tek(
     `SELECT neden, kisi_id, ${zamanMetni('zaman')} AS zaman FROM formlar_kayit_olayi

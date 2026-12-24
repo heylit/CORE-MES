@@ -4,7 +4,7 @@ import { Dugme, Girdi, IsaretKutusu, Simge } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle } from '../belge-merkezi/disari.ts';
-import { FOTO_KABUL, fotografHazirla } from './foto-hazirla.ts';
+import { FOTO_KABUL, fotografHazirla } from '../../ortak/veri/foto-hazirla.ts';
 
 // 3249-2 a: Adım Durumu'nun türlü kontrol adımları ve ofisten kanıt. Komutları AdimDurumu.tsx
 // gönderir (aynı kanca, aynı "Geri al"); bu dosya yalnız görünüm ve girdi tutar.

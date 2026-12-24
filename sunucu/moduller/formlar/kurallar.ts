@@ -26,7 +26,8 @@ const bosMu = (c: OgeCevabi | undefined) =>
   c === undefined || ('deger' in c && (c.deger === null || c.deger.trim() === '')) || ('bagli' in c && c.bagli === null);
 
 // Onaya gönderirken bütün kurallar; taslak kaydederken yalnız biçim (tam = false).
-export function cevapHatalari(icerik: SablonIcerigi, cevaplar: Record<string, OgeCevabi>, tam: boolean): CevapHatasi[] {
+// `ekSayilari`: öğe anahtarı -> kayda bağlı dosya sayısı; ek cevapla gelmez.
+export function cevapHatalari(icerik: SablonIcerigi, cevaplar: Record<string, OgeCevabi>, tam: boolean, ekSayilari: ReadonlyMap<string, number> = new Map()): CevapHatasi[] {
   const hatalar: CevapHatasi[] = [];
   const ogeler = new Map<string, Oge>(icerik.ogeler.map((o) => [o.anahtar, o]));
   for (const anahtar of Object.keys(cevaplar)) {
@@ -51,6 +52,8 @@ export function cevapHatalari(icerik: SablonIcerigi, cevaplar: Record<string, Og
       hatalar.push({ anahtar, mesaj: `${oge.baslik}: satır ya da sütun sayısı uymuyor.` });
     } else if (oge.tur === 'tablo' && 'satirlar' in c && !basiliSatirlarUyar(oge, c.satirlar)) {
       hatalar.push({ anahtar, mesaj: `${oge.baslik}: basılı satır değiştirilemez.` });
+    } else if (oge.tur === 'ek' && 'ekler' in c && c.ekler.length > 0) {
+      hatalar.push({ anahtar, mesaj: `${oge.baslik}: dosya cevapla yazılmaz.` });
     } else if (oge.tur === 'izgara' && 'hucreler' in c) {
       const acik = doldurulanHucreler(oge);
       if (Object.keys(c.hucreler).some((h) => !acik.has(h))) hatalar.push({ anahtar, mesaj: `${oge.baslik}: doldurulmayan hücreye yazılamaz.` });
@@ -60,6 +63,7 @@ export function cevapHatalari(icerik: SablonIcerigi, cevaplar: Record<string, Og
   for (const oge of icerik.ogeler) {
     const c = cevaplar[oge.anahtar];
     if ((oge.tur === 'alan' || oge.tur === 'bagli-alan') && oge.zorunlu && bosMu(c)) hatalar.push({ anahtar: oge.anahtar, mesaj: `${oge.baslik} zorunlu.` });
+    if (oge.tur === 'ek' && oge.zorunlu === true && (ekSayilari.get(oge.anahtar) ?? 0) === 0) hatalar.push({ anahtar: oge.anahtar, mesaj: `${oge.baslik}: en az bir dosya ekleyin.` });
     if (oge.tur === 'kontrol-maddeleri') {
       const m = c !== undefined && 'maddeler' in c ? c.maddeler : [];
       oge.maddeler.forEach((madde, i) => {
@@ -88,6 +92,13 @@ function cevapTuruUyar(oge: Oge, c: OgeCevabi): boolean {
     case 'izgara': return 'hucreler' in c;
     case 'sabit-metin': case 'bolum-basligi': case 'imza-kutulari': return false;
   }
+}
+
+// Ek yalnız şablonun ek öğesine bağlanır ve öğenin "en çok" sayısını aşmaz.
+export function ekReddi(icerik: SablonIcerigi, ogeAnahtari: string, bagliSayi: number): string | null {
+  const oge = icerik.ogeler.find((o) => o.anahtar === ogeAnahtari);
+  if (oge?.tur !== 'ek') return 'Bu alana dosya eklenmez.';
+  return bagliSayi >= oge.enCok ? `${oge.baslik}: en çok ${String(oge.enCok)} dosya eklenir.` : null;
 }
 
 export type KayitDurumu = 'taslak' | 'onay-bekliyor' | 'geri-gonderildi' | 'onaylandi';

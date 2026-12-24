@@ -2,17 +2,18 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
-import type { DenetimSecimi } from '#cekirdek/uc.ts';
+import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { baglamSemasi, ogeCevabiSemasi, sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
 import type {
   FormAraCevabi, FormAyariCevabi, FormAyariVerisi, SablonAlCevabi, SablonAlVerisi, TasarimRolleriCevabi, OrtakDosyaCevabi, KategoriEkleVerisi, KategoriKaydetVerisi, KategorilerCevabi, NumaraCevabi,
-  KayitBaglami, KayitCevabi, KayitGeriGonderVerisi, KayitListesiCevabi, SecimAraCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi, SablonEkleVerisi, TemelSablonlarCevabi,
+  FormEki, FormEkiVerisi, FormEkleriCevabi, KayitBaglami, KayitCevabi, KayitGeriGonderVerisi, KayitListesiCevabi, SecimAraCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi, SablonEkleVerisi, TemelSablonlarCevabi,
 } from '#paylasilan/sozlesme/formlar.ts';
 import { basDeseni, icindeDeseni, aramaSade, type KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
-import { kisiselBolumMu, type BagliKaynak } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import { FORM_EKI_AZAMI_BAYT, FORM_EKI_TURLERI, kisiselBolumMu, type BagliKaynak } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
+import { dosyaTutamagi } from '../dosya/disari.ts';
 import { formBolumuAdiniEsitle, formBolumuneDosyaEkle } from '../ortak-dosyalar/disari.ts';
 import { kayitAramaKaynaklari as istasyonKaynaklari } from '../istasyonlar/disari.ts';
 import { kayitAramaKaynaklari as olcuAletiKaynaklari } from '../kalibrasyon/disari.ts';
@@ -20,7 +21,7 @@ import { kayitAramaKaynaklari as kisiKaynaklari } from '../kisiler/disari.ts';
 import { kayitAramaKaynaklari as firmaKaynaklari } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari, kisininRolleri, rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
-  KATEGORI_YOK, KAYIT_YOK, KISISEL_ONAYLAYAN, bolumNotu, bosHucreSayisi, okuyanGenisler, SABLON_YOK, numaraBasi, ortakDosyaAdi, siradakiNumara, baglamCevaplari, cevapHatalari, dolduranRolReddi, kayitOkur, onayReddi, sablonKayitlariniOkur, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi,
+  KATEGORI_YOK, KAYIT_YOK, KISISEL_ONAYLAYAN, bolumNotu, bosHucreSayisi, okuyanGenisler, SABLON_YOK, numaraBasi, ortakDosyaAdi, siradakiNumara, baglamCevaplari, cevapHatalari, dolduranRolReddi, kayitOkur, onayReddi, sablonKayitlariniOkur, secimKaynagi, secimSatiri, doldurmaReddi, ekReddi, sablonHatalari, satirSonuclari, yazmaReddi,
 } from './kurallar.ts';
 import type { FormOkuru, SablonGorunurlugu } from './kurallar.ts';
 import { onayBekliyorBildir, onaySonucuBildir } from './onay-bildirimi.ts';
@@ -349,7 +350,7 @@ export async function kayitGetir(db: Db, k: Kullanici, id: number): Promise<Kayi
   return {
     id: r.id, no: r.no, durum: r.durum,
     sablon: { sablonId: v.sablon_id, surumId: v.surum_id, kod: v.kod, ad: v.ad, kategori: v.kategori, yon: v.yon, revNo: v.rev_no, revTarihi: v.rev_tarihi, icerik },
-    cevaplar, olcumSonuclari: olcumSonuclari(icerik, cevaplar),
+    cevaplar, ...(await kayitEkleri(db, r.id, icerik)), olcumSonuclari: olcumSonuclari(icerik, cevaplar),
     hazirlayan: kisi(r.hazirlayan_id), olusturma: r.olusturma, guncelleme: r.guncelleme, onaylayan: kisi(r.onaylayan_id), onayZamani: r.onay_zamani,
     yazabilir: islemVarMi(k, 'formlar.doldur') && yazmaReddi(r.durum, r.hazirlayan_id, k.id) === null && dolduranRed(rol) === null,
     onaylayabilir: islemVarMi(k, 'formlar.onayla') && onayReddi(r.durum, r.hazirlayan_id, k.id, rol.roller, rol.onaylayan, rol.yonetici) === null,
@@ -407,8 +408,8 @@ async function yazmaKapisi(db: Db, k: Kullanici, r: sorgular.KayitSatiri) {
   return v;
 }
 
-function cevaplariDenetle(icerik: SablonIcerigi, cevaplar: KayitYazVerisi['cevaplar'], tam: boolean): void {
-  const hatalar = cevapHatalari(icerik, cevaplar, tam);
+function cevaplariDenetle(icerik: SablonIcerigi, cevaplar: KayitYazVerisi['cevaplar'], tam: boolean, ekSayilari?: ReadonlyMap<string, number>): void {
+  const hatalar = cevapHatalari(icerik, cevaplar, tam, ekSayilari);
   if (hatalar.length > 0) throw dogrulama(hatalar.map((h) => h.mesaj).join(' '), 'cevaplar', hatalar);
 }
 
@@ -430,7 +431,8 @@ export async function kayitKaydet(db: Db, k: Kullanici, id: number, g: KayitYazV
 export async function kayitOnayaGonder(db: Db, k: Kullanici, id: number, g: KayitYazVerisi): Promise<KayitCevabi> {
   const r = await okunanKayit(db, k, await sorgular.kayitKilitle(db, id));
   const v = await yazmaKapisi(db, k, r);
-  cevaplariDenetle(icerikOku(v.icerik), g.cevaplar, true);
+  const icerik = icerikOku(v.icerik);
+  cevaplariDenetle(icerik, g.cevaplar, true, await ekSayilari(db, id, icerik));
   await surumluGuncelle({
     guncelle: () => sorgular.onayaGonder(db, id, g.cevaplar, g.surum),
     varMi: () => sorgular.kayitVarMi(db, id),
@@ -440,6 +442,67 @@ export async function kayitOnayaGonder(db: Db, k: Kullanici, id: number, g: Kayi
   const roller = await sorgular.sablonRolleri(db, v.sablon_id);
   await onayBekliyorBildir(db, r, v.ad, roller?.onaylayan_roller ?? []);
   return kayitGetir(db, k, id);
+}
+
+// ---- Kayıt eki (4886 D2b) ----
+// Bağ kaydın ve öğenin adresindedir: dosya yalnız o öğede görünür, başka kaydın ucundan akmaz. Ekleme ve silme kaydı kilitler;
+// sayı sınırı ve onaya gönderme aynı anda gelen istekle yarışmaz. Kaydın sürümü değişmez: ekrandaki yazılmamış cevaplar korunur.
+const ekTutamagi = dosyaTutamagi('formlar');
+const EK_SINIRI = { turler: FORM_EKI_TURLERI, azamiBayt: FORM_EKI_AZAMI_BAYT };
+const EK_YOK = 'Dosya bulunamadı.';
+const ekKaydi = (kayitId: number, oge: string) => `kayit:${String(kayitId)}:${oge}`;
+const ekTuruMu = (t: string): t is FormEki['tur'] => (FORM_EKI_TURLERI as readonly string[]).includes(t);
+
+async function ekSayilari(db: Db, kayitId: number, icerik: SablonIcerigi): Promise<Map<string, number>> {
+  const ogeler = icerik.ogeler.filter((o) => o.tur === 'ek').map((o) => o.anahtar);
+  const sayilar = await ekTutamagi.bagSayilari(db, ogeler.map((o) => ekKaydi(kayitId, o)));
+  return new Map(ogeler.map((o) => [o, sayilar.get(ekKaydi(kayitId, o)) ?? 0]));
+}
+
+async function kayitEkleri(db: Db, kayitId: number, icerik: SablonIcerigi): Promise<FormEkleriCevabi> {
+  const sayilar = await ekSayilari(db, kayitId, icerik);
+  if (sayilar.size === 0) return { ekler: {}, ekGecmisi: [] };
+  const bagli = [];
+  for (const [oge, sayi] of sayilar) if (sayi > 0) bagli.push({ oge, dosyalar: await ekTutamagi.bagliDosyalar(db, ekKaydi(kayitId, oge)) });
+  const olaylar = await sorgular.ekOlaylari(db, kayitId);
+  const adlar = await kisiAdlari(db, [...new Set([...bagli.flatMap((b) => b.dosyalar.map((d) => d.ekleyenId)), ...olaylar.map((o) => o.kisi_id)])]);
+  const kisi = (id: number) => ({ id, ad: adlar.get(id) ?? '—' });
+  return {
+    ekler: Object.fromEntries(bagli.map(({ oge, dosyalar }) => [oge, dosyalar.map((d): FormEki => {
+      if (!ekTuruMu(d.tur)) throw new Error(`Form ekinde beklenmeyen dosya türü: ${d.tur}`);
+      return { ozet: d.ozet, ad: d.ad, boyut: d.boyut, tur: d.tur, ekleyen: kisi(d.ekleyenId), zaman: d.zaman };
+    })])),
+    ekGecmisi: olaylar.map((o) => ({ olay: o.olay, oge: o.ek_oge, ad: o.ek_ad, kisi: kisi(o.kisi_id), zaman: o.zaman })),
+  };
+}
+
+// Yinelenen istek (cevabı kaybolan ekleme) aynı dosyayı ikinci kez saymaz ve geçmişe ikinci satır yazmaz.
+export async function kayitEkiEkle(db: Db, k: Kullanici, id: number, g: FormEkiVerisi): Promise<FormEkleriCevabi> {
+  const r = await okunanKayit(db, k, await sorgular.kayitKilitle(db, id));
+  const icerik = icerikOku((await yazmaKapisi(db, k, r)).icerik);
+  const adres = ekKaydi(id, g.oge);
+  if ((await ekTutamagi.bagliOlanlar(db, adres, [g.ozet])).length === 0) {
+    const red = ekReddi(icerik, g.oge, (await ekSayilari(db, id, icerik)).get(g.oge) ?? 0);
+    if (red !== null) throw dogrulama(red, 'oge');
+    await ekTutamagi.dosyaBagla(db, k, { ozet: g.ozet, kayit: adres, ad: g.ad, belgeTuru: null }, EK_SINIRI);
+    await sorgular.ekOlayiYaz(db, id, 'ek-ekledi', k.id, g.oge, g.ad);
+  }
+  return kayitEkleri(db, id, icerik);
+}
+
+export async function kayitEkiKaldir(db: Db, k: Kullanici, id: number, oge: string, ozet: string): Promise<FormEkleriCevabi> {
+  const r = await okunanKayit(db, k, await sorgular.kayitKilitle(db, id));
+  const icerik = icerikOku((await yazmaKapisi(db, k, r)).icerik);
+  for (const d of await ekTutamagi.bagKaldir(db, ekKaydi(id, oge), ozet)) await sorgular.ekOlayiYaz(db, id, 'ek-sildi', k.id, oge, d.ad);
+  return kayitEkleri(db, id, icerik);
+}
+
+// Eki kaydı okuyabilen açar (4893); okuyamayan "bulunamadı" alır.
+export async function kayitEkiDosyasi(db: Db, k: Kullanici, id: number, oge: string, ozet: string): Promise<IkiliCevap> {
+  await okunanKayit(db, k, await sorgular.kayit(db, id));
+  const dosya = await ekTutamagi.dosyaAkisi(db, ekKaydi(id, oge), ozet);
+  if (dosya === null) throw bulunamadi(EK_YOK);
+  return dosya;
 }
 
 // Onaylayan kapısı: onay bekleyen form, kendi hazırladığı değil, şablonun güncel onaylayan rolleri.
