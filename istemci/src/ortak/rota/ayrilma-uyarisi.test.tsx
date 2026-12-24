@@ -147,6 +147,15 @@ describe('kaydedilmemiş değişiklikte tarayıcının Geri düğmesi', () => {
     expect(soru()?.textContent).toContain('Kaydedilmedi: Not.');
   });
 
+  it('soru açıkken kartla kişi değişirse soru kapanır', async () => {
+    yaz('Fiyat', '41');
+    await adim(-1);
+    expect(soru()).not.toBeNull();
+    act(() => { anaSayfayaDon(); });
+    await waitFor(() => { expect(yer()).toBe('/'); });
+    expect(soru()).toBeNull();
+  });
+
   it('değişiklik yokken ve kaydedip dönerken sormaz', async () => {
     await adim(-1);
     expect(yer()).toBe('/liste');

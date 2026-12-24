@@ -71,6 +71,8 @@ export function AyrilmaKorumasi() {
         izinliSira.current = null;
         geriAlinan.current = null;
         window.clearTimeout(zaman);
+        // Açık soru, terk edilen sayfanındır; yeni sayfaya (ve yeni kişiye) kalmaz.
+        bekleyenYaz(null);
         sira.current = yeni;
         return;
       }
