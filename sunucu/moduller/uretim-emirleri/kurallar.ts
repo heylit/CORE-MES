@@ -426,6 +426,7 @@ export const fasonGonderilecekVar = (kalan: number): string =>
   `Fasona gönderilecek ${String(kalan)} parça var; hepsi gidip dönmeden fason adımı tamamlanmaz.`;
 export const FASON_BITTI = 'Bu fason iş emri tamamlandı; gidiş ve dönüş yazılmaz.';
 export const FASON_GIDIS_ASIMI = 'Gönderilen toplam, fasona gönderilebilecek adedi aşar.';
+export const FASON_BIRLESTIRME_TASINMAZ = 'Bu fason adımı dalları birleştiriyor; dalların parçası stoktan firmaya geçmiyor, dönüşü de yazılamaz. Gidiş yazılmadı. Yeni açılacak işlerin rotasına fasondan önce atölyede bir birleştirme adımı koyun; emre sonradan eklenen adım dalları birleştirmez.';
 export const FASON_DONUS_ASIMI = 'Dönen toplam, gönderilen adedi aşar.';
 export const FASON_DONUSSUZ = 'Fasondan dönüş yazılmadan iş emri tamamlanmaz.';
 export const FASON_DISARIDA = 'Fasonda parça var; hepsi dönmeden iş emri tamamlanmaz.';
