@@ -2,16 +2,17 @@ import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import type { DevreyeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
-import { AYRILMIS_KONUM_TURLERI, KULLANILABILIR_KALITE, TAKIM_YERI_TURLERI, hareketinFisBagi } from '../../kurallar.ts';
+import { AYRILMIS_KONUM_TURLERI, KULLANILABILIR_KALITE, SERBEST_YERLER, TAKIM_YERI_TURLERI, hareketinFisBagi } from '../../kurallar.ts';
 import type { HareketYeni } from '../bakiye/sorgular.ts';
 
 // Sabit tür adları; kullanıcı girdisi değildir.
 export const TAKIM_YERI_SQL = TAKIM_YERI_TURLERI.map((t) => `'${t}'`).join(', ');
 export const AYRILMIS_SQL = AYRILMIS_KONUM_TURLERI.map((t) => `'${t}'`).join(', ');
 export const KULLANILABILIR_SQL = `kalite_durumu IN (${KULLANILABILIR_KALITE.map((t) => `'${t}'`).join(', ')})`;
-// Serbest stok (4889): statüsüz, kullanılabilir kalitede ve hurda konumunda olmayan bakiye. Stok ekranı, kritik sayıları, MRP, reçete seçicisi,
-// ve 360 bu tek tanımı okur. Öteki konumlar (karantina, sevkiyat, yolda, fason) sayılır; emre ayırmanın sınırı daha dardır (statuToplami).
-export const SERBEST_BAKIYE_SQL = (b: string, k: string): string => `(${b}.statu_id IS NULL AND ${b}.${KULLANILABILIR_SQL} AND ${k}.tur <> 'hurda')`;
+const SERBEST_YER_SQL = Object.entries(SERBEST_YERLER).flatMap(([tur, sayilir]) => (sayilir ? [`'${tur}'`] : [])).join(', ');
+// Serbest stok (4889): statüsüz, kullanılabilir kalitede ve yeri sayılan (SERBEST_YERLER: depo ve istasyon) bakiye. Stok ekranı, kritik sayıları,
+// MRP, reçete seçicisi ve 360 bu tek tanımı okur. Emre ayırmanın sınırı ayrıdır (statuToplami): fasondaki malzeme orada sayılır.
+export const SERBEST_BAKIYE_SQL = (b: string, k: string): string => `(${b}.statu_id IS NULL AND ${b}.${KULLANILABILIR_SQL} AND ${k}.tur IN (${SERBEST_YER_SQL}))`;
 export const SERBEST_MIKTAR_SQL = (b: string, k: string): string => `CASE WHEN ${SERBEST_BAKIYE_SQL(b, k)} THEN ${b}.miktar ELSE 0 END`;
 // Kartın serbest stoğu; bakiyesi yoksa 0. malzeme: kartı veren SQL ifadesi.
 export const SERBEST_TOPLAM_SQL = (malzeme: string): string =>

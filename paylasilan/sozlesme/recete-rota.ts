@@ -65,6 +65,8 @@ export const durumMalzemeSemasi = z.object({
   cost: z.null(),
   // Serbest (statüsüz) stok: statülü miktar üretimdeki yarı parçadır, statülü kartlarda görünür. Stoku ve kritik seviyesi olmayan kartta null.
   stock: sayiAlani,
+  // 4889: açık işlerin adıyla fasonda duran miktar; serbestte sayılmaz, plan arz olarak okur. Yoksa ya da stok okuma yetkisi yoksa alan gelmez.
+  disarida: z.number().optional(),
   min: sayiAlani,
   aktif: z.boolean(),
   kategori: z.string().nullable(),
@@ -450,8 +452,9 @@ export const EMIR_SATIN_ALMA_ASAMALARI = ['on_talep', 'talep', 'siparis'] as con
 export const ihtiyacSatinAlmaSemasi = z.object({
   asama: z.enum(EMIR_SATIN_ALMA_ASAMALARI), no: z.string().nullable(), talepDurumu: z.enum(TALEP_DURUMLARI).nullable(), termin: z.string().nullable(),
 });
+// disaridan: stoktan'ın işlerin fasonda duran malzemesinden karşılanan kısmı (4889).
 export const malzemeIhtiyaciSatiri = z.object({
-  ...ihtiyacKarti, brut: z.string(), verilen: z.string(), stoktan: z.string(), alinacak: z.string(),
+  ...ihtiyacKarti, brut: z.string(), verilen: z.string(), stoktan: z.string(), disaridan: z.string(), alinacak: z.string(),
   rezerve: z.string().nullable(), satinAlma: ihtiyacSatinAlmaSemasi.nullable(),
 });
 export const malzemeIhtiyaciCevabi = z.object({

@@ -1,4 +1,4 @@
-// 4889: "serbest" tek tanımdır; hurda konumundaki sayılmaz, öteki konumlar sayılır. Veriler uydurmadır (ORN-).
+// 4889, 5002: "serbest" tek tanımdır; yalnız depodaki ve istasyondaki yerler sayılır (SERBEST_YERLER). Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
@@ -83,16 +83,17 @@ describe('serbest stok tanımı (4889; gerçek PostgreSQL)', () => {
 
   test('K3, K6-K10: hangi konum ve kalite sayılır', async () => {
     const durumlar: [KonumTuru, KaliteDurumu, boolean][] = [
-      ['karantina', 'serbest', true], ['karantina', 'karar_bekliyor', false], ['hurda', 'serbest', false], ['hurda', 'sartli', false], ['sevkiyat', 'serbest', true],
+      ['karantina', 'serbest', false], ['karantina', 'karar_bekliyor', false], ['hurda', 'serbest', false], ['hurda', 'sartli', false], ['sevkiyat', 'serbest', false],
       ['raf_gozu', 'red', false], ['raf_gozu', 'karar_bekliyor', false], ['raf_gozu', 'sartli', true], ['raf_gozu', 'serbest', true], ['istasyon', 'serbest', true],
-      ['ara_alan', 'serbest', true], ['fason', 'serbest', true], ['yolda', 'serbest', true], ['uretim_cikisi', 'serbest', true], ['depo_zemini', 'serbest', true], ['kabul', 'serbest', true],
+      ['ara_alan', 'serbest', true], ['fason', 'serbest', false], ['yolda', 'serbest', false], ['fason', 'sartli', false], ['uretim_cikisi', 'serbest', true], ['depo_zemini', 'serbest', true], ['kabul', 'serbest', true],
       ['oda', 'serbest', true], ['cam_oda', 'serbest', true], ['bolge', 'serbest', true], ['palet', 'serbest', true], ['kisi', 'serbest', true],
     ];
     for (const [tur, kalite, sayilir] of durumlar) {
       const hm = await kart('hammadde');
       await bakiye(hm, await konum(tur, tur === 'yolda' || tur === 'fason' ? await firmaAc() : null), 7, { kalite });
       assert.deepEqual([await serbest(hm), await toplam(hm)], [sayilir ? 7 : 0, 7], `${tur} ${kalite}`);
-      const ayrilabilir = sayilir && tur !== 'karantina' && tur !== 'sevkiyat';
+      // Fasondaki ve yoldaki malzeme serbest değildir ama işine ayrılmış kalabilir.
+      const ayrilabilir = sayilir || tur === 'fason' || tur === 'yolda';
       assert.equal(Number(await tx((db) => sorgular.statuToplami(db, hm, null))), ayrilabilir ? 7 : 0, `emre ayırma: ${tur} ${kalite}`);
     }
     const hm = await kart('hammadde');
@@ -117,18 +118,18 @@ describe('serbest stok tanımı (4889; gerçek PostgreSQL)', () => {
     assert.deepEqual([oneri.yeterli, Number(oneri.mevcut)], [false, 30]);
   });
 
-  test('K5: sevk kutusundaki ve müşteriye yola çıkan ürün sayılır; teslim edilince düşer', async () => {
+  test('F4: sevk kutusundaki ve müşteriye yola çıkan ürün serbest değildir; toplamda teslim edilene dek durur', async () => {
     await yeniFreze();
     const e = await emirAc(10);
     const urun = (await o().vt.tek<{ no: number }>('SELECT malzeme_no AS no FROM uretim_emri WHERE id = $1', [e.id]))!.no;
     const firmaId = await firmaAc();
     await bakiye(urun, await konum('sevkiyat'), 10, { parti: await parti(urun, { emir: e.id }) });
     await bakiye(urun, await konum('raf_gozu'), 1);
-    assert.equal(await serbest(urun), 11);
+    assert.deepEqual([await serbest(urun), await toplam(urun)], [1, 11]);
     const sevk = { isId: 990_001, uretimEmriId: e.id, adet: '10', firmaId };
     const gecis = (onceki: SevkIsDurumu, yeni: SevkIsDurumu) => tx((db) => urunSevkiYansit(db, { satirlar: [sevk], onceki, yeni, kisiId: kisiler.get('yonetici')! }));
     await gecis('planlandi', 'yolda');
-    assert.deepEqual([await serbest(urun), await toplam(urun)], [11, 11]);
+    assert.deepEqual([await serbest(urun), await toplam(urun)], [1, 11]);
     await gecis('yolda', 'tamamlandi');
     assert.deepEqual([await serbest(urun), await toplam(urun)], [1, 1]);
   });
@@ -161,7 +162,7 @@ describe('serbest stok tanımı (4889; gerçek PostgreSQL)', () => {
         const miktar = sec([1, 2.5, 7, 12]);
         await bakiye(m, konumId, miktar, { parti: await parti(m), kalite, statu: hal });
         hepsi += miktar;
-        if (hal === null && (kalite === 'serbest' || kalite === 'sartli') && konumTuru !== 'hurda') beklenen += miktar;
+        if (hal === null && (kalite === 'serbest' || kalite === 'sartli') && !['hurda', 'karantina', 'sevkiyat', 'fason', 'yolda'].includes(konumTuru)) beklenen += miktar;
       }
       assert.equal(await serbest(m), beklenen);
       const once = (await kritikler()).sayi;

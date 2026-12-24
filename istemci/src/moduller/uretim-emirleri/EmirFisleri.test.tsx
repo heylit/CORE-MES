@@ -31,7 +31,7 @@ const cevap = (dolu: boolean): EmirFisleriCevabi => ({
 const mrp: MrpIhtiyaciCevabi = {
   hesaplanan: '2030-01-02T08:00:00Z', stokGorunur: false, satinAlmaGorunur: false, urunsuzEmir: 0,
   satirlar: [{
-    malzeme: { id: 7, kod: 'ORN-HM-01', ad: 'Örnek çubuk', tur: 'hammadde', birim: 'adet' }, brut: 10, serbest: null, acikSiparis: null, net: null, emniyetPayi: null,
+    malzeme: { id: 7, kod: 'ORN-HM-01', ad: 'Örnek çubuk', tur: 'hammadde', birim: 'adet' }, brut: 10, serbest: null, disarida: null, acikSiparis: null, net: null, emniyetPayi: null,
     ihtiyacTarihi: '2030-01-05', eksikTarihi: null, emirler: ['ORN-E1'], acilanlar: [], acildi: false, revizyon: null, hazirLotlar: [],
   }],
 };

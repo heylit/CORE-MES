@@ -7,7 +7,7 @@ import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { urunAgaci, yururluktekiRevizyonId } from '../rota/disari.ts';
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
-import { artanIhtiyacParcalari, ihtiyacaVerilen, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
+import { artanIhtiyacParcalari, ihtiyacaVerilen, islerinDisaridakiMalzemesi, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
 import { acikEmirCiktilari, acikEmirler, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type HazirLot, type LotAdayEmri, type MrpGirdisi, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
@@ -112,7 +112,7 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
   const dogrudan = [...new Set([...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((m) => m.malzemeNo)))];
   const kartlar = await malzemeOzetleri(db, dogrudan);
   const sahipsiz = await sahipsizLotlariOku(db, stokGorunur);
-  const temel: Omit<MrpGirdisi, 'agaclar' | 'serbest' | 'kritik' | 'gelisler'> = {
+  const temel: Omit<MrpGirdisi, 'agaclar' | 'serbest' | 'disarida' | 'kritik' | 'gelisler'> = {
     emirler: emirler.map((e) => ({ id: e.id, no: e.emirNo, baslama: e.baslama === null ? null : Date.parse(e.baslama) })),
     ihtiyaclar, sarflar: await ihtiyacaVerilen(db, emirler.map((e) => e.id)), baslangiclar, kartlar,
     uretimArzlari: await uretimArzlariOku(db, dogrudan, yerler),
@@ -120,10 +120,16 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
   };
   // 4620 D7d1 (8 a, Risk 3): mamul ve yarı mamulün sayılan serbesti burada, tek yerde ayarlanır; açılım, netleme ve emniyet payı aynı sayıyı görür.
   const revizyonlar = new Map<number, SerbestRevizyonOzeti>();
+  const disarida = new Map<number, string>();
   const stokOku = async (nolar: number[], turler: ReadonlyMap<number, { tur: string | null }> = new Map()) => {
     if (!stokGorunur) return new Map<number, { serbest: string; kritikSeviye: string | null }>();
     const durumlar = await malzemeStokDurumlari(db, nolar);
-    const kirilim = await serbestRevizyonlari(db, nolar.filter((no) => durumlar.has(no) && revizyonluTurMu(turler.get(no)?.tur)));
+    const revizyonlu = nolar.filter((no) => durumlar.has(no) && revizyonluTurMu(turler.get(no)?.tur));
+    const kirilim = await serbestRevizyonlari(db, revizyonlu);
+    // Serbesti olan kartın yürürlükteki revizyonu kırılımda okundu; yalnız serbesti hiç olmayan için ayrıca sorulur.
+    const yururlukte = async (idler: readonly number[]) => new Map([...kirilim].flatMap(([no, r]) => (r.yururlukte === null ? [] : [[no, r.yururlukte] as const]))
+      .concat([...await yururlukteParcaRevizyonlari(db, idler.filter((no) => revizyonlu.includes(no) && !kirilim.has(no)))]));
+    for (const [no, m] of await islerinDisaridakiMalzemesi(db, nolar, { yururlukte })) disarida.set(no, m);
     return new Map([...durumlar].map(([no, x]) => {
       const r = revizyonluSerbest(turler.get(no)?.tur, x.serbest, kirilim.get(no));
       if (r.revizyon !== null) revizyonlar.set(no, r.revizyon);
@@ -134,7 +140,7 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
   const stoklar = new Map(await stokOku(dogrudan, kartlar));
   const gelisler = satinAlmaGorunur ? await gelisOku(dogrudan) : null;
   const serbestler = () => new Map([...stoklar].map(([no, x]) => [no, x.serbest]));
-  const ilk = { ...temel, serbest: serbestler(), kritik: new Map(), gelisler };
+  const ilk = { ...temel, serbest: serbestler(), disarida, kritik: new Map(), gelisler };
 
   const { agaclar, agacLotlari } = await lotluAgaclar(db, acilacakUrunler(ilk), new Set(kartlar.keys()), yerler, agacLotAdaylari(sahipsiz, temel.hazirLotlar ?? []));
   const alt = [...new Set([...agaclar.values()].flatMap((m) => [...m.keys()]))].filter((no) => !kartlar.has(no));
@@ -147,7 +153,7 @@ export async function mrpIhtiyaci(db: Db, kullanici: Kullanici, simdi = Date.now
   const uyeler = [...new Set([...esdegerler.values()].flat())].filter((no) => !stoklar.has(no));
   for (const [no, x] of await stokOku(uyeler)) stoklar.set(no, x);
   const kritik = new Map([...stoklar].flatMap(([no, x]) => (x.kritikSeviye === null ? [] : [[no, x.kritikSeviye] as const])));
-  const satirlar = mrpSatirlari({ ...temel, kartlar: tumKartlar, serbest: serbestler(), kritik, gelisler, agaclar, esdegerler, agacLotlari });
+  const satirlar = mrpSatirlari({ ...temel, kartlar: tumKartlar, serbest: serbestler(), disarida, kritik, gelisler, agaclar, esdegerler, agacLotlari });
 
   const dugumler = [...new Set(satirlar.flatMap((x) => x.hazirLotlar.flatMap((h) => (h.dugumMalzemeId === null ? [] : [h.dugumMalzemeId]))))];
   for (const [no, x] of await malzemeOzetleri(db, dugumler.filter((no) => !tumKartlar.has(no)))) tumKartlar.set(no, x);

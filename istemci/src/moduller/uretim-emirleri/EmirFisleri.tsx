@@ -6,7 +6,7 @@ import { DevreyeDuzeltYuvasi, devreyeFisleriVarMi, DevreyeFisleriYuvasi, Dugme, 
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { lotNotlari, MrpNotlu, revizyonNotlari } from '../plan/disari.ts';
+import { lotNotlari, MrpNotlu, serbestNotlari } from '../plan/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
 
@@ -80,7 +80,7 @@ const MRP_SUTUNLARI: Sutun<MrpSatiri>[] = [
   { anahtar: 'brut', baslik: 'Brüt', hizala: 'sag', kirilmaz: true, hucre: (m) => <MrpNotlu deger={miktarMetni(m.brut, m.malzeme.birim)} notlar={lotNotlari(m)} /> },
   {
     anahtar: 'serbest', baslik: 'Serbest stok', hizala: 'sag', kirilmaz: true,
-    hucre: (m) => <MrpNotlu deger={miktarMetni(m.serbest, m.malzeme.birim)} notlar={revizyonNotlari(m)} />,
+    hucre: (m) => <MrpNotlu deger={miktarMetni(m.serbest, m.malzeme.birim)} notlar={serbestNotlari(m)} />,
   },
   { anahtar: 'siparis', baslik: 'Açık sipariş', hizala: 'sag', kirilmaz: true, hucre: (m) => miktarMetni(m.acikSiparis, m.malzeme.birim) },
   {

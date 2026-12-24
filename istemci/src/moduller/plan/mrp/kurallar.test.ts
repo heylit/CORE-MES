@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { gunMetni, lotNotlari, mrpOzeti, revizyonNotlari, sayiMetni, suz, turAdi, yetkiNotu, type MrpSatiri } from './kurallar.ts';
+import { gunMetni, lotNotlari, mrpOzeti, revizyonNotlari, sayiMetni, serbestNotlari, suz, turAdi, yetkiNotu, type MrpSatiri } from './kurallar.ts';
 
 // Malzeme ihtiyacı ekranının saf kuralları (1560). Veriler uydurmadır.
 
 const satir = (id: number, kod: string, ek: Partial<MrpSatiri> = {}): MrpSatiri => ({
-  malzeme: { id, kod, ad: `Malzeme ${kod}`, tur: 'hammadde', birim: 'kg' }, brut: 10, serbest: 0, acikSiparis: 0, net: 0, emniyetPayi: null,
+  malzeme: { id, kod, ad: `Malzeme ${kod}`, tur: 'hammadde', birim: 'kg' }, brut: 10, serbest: 0, disarida: 0, acikSiparis: 0, net: 0, emniyetPayi: null,
   ihtiyacTarihi: '2026-11-03', eksikTarihi: null, emirler: ['E-1'], acilanlar: [], acildi: false, revizyon: null, hazirLotlar: [], ...ek,
 });
 const RAPOR: MrpIhtiyaciCevabi = {
@@ -51,6 +51,12 @@ describe('malzeme ihtiyacı kuralları', () => {
     expect(revizyonNotlari(r(0, 0))).toEqual([]);
     expect(revizyonNotlari(r(4, 2, null))).toEqual([]);
     expect(revizyonNotlari({ revizyon: null })).toEqual([]);
+  });
+
+  it('4889: fasonda duran miktar notun başındadır; sıfırda ve yetkisizde (null) yazmaz', () => {
+    const revizyon = { yururlukte: 'C', farkli: 0, farkliRevizyonlar: [], bilinmiyor: 2 };
+    expect(serbestNotlari({ disarida: 2.5, revizyon })).toEqual(['Fasonda 2,5, sayıldı', 'Rev bilinmiyor 2, sayıldı']);
+    expect([serbestNotlari({ disarida: 0, revizyon: null }), serbestNotlari({ disarida: null, revizyon: null })]).toEqual([[], []]);
   });
 
   it('4620 D7d2a: hazır lot notu; düşülen "brütten düşüldü" ve OP ile, emir no ekte; şartlı ve belirsiz "düşülmedi"; lot yoksa not yok', () => {
