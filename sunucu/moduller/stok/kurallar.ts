@@ -1292,6 +1292,22 @@ export function etiketPayiDagit(teslim: bigint, acik: readonly { etiketId: numbe
 // 4822: teslim alınmadan sayılan parça (`eksi`: emrin duran açık eksisi) ayrılandan düşmüştür ama ürettiği satırda durur. Pay o kadar büyür;
 // emrin satırlardaki kendi netini aşan kısmı büyütmez (üretilmeden sayılan) ve yalnız kendi satırlarından alınır, öteki satırlara geçmez.
 export interface EmirPayi { uretimEmriId: number; miktar: bigint }
+// 4980: ayrılan kolun parçası geldiği emrin adıyla durur; kol onu kendi adıyla harcadığında satırdaki neti eksiye düşer. O kadarı, en yakınından
+// başlayarak geldiği emirlerin netinden gider. Onların netini aşan kısım kolun kendi eksisi olarak kalır.
+export function kolEksisiUstten(netler: ReadonlyMap<number, bigint>, ustleri: (emir: number) => readonly number[]): Map<number, bigint> {
+  const m = new Map(netler);
+  for (const kol of netler.keys()) {
+    for (const ust of ustleri(kol)) {
+      const eksi = -m.get(kol)!;
+      const duran = m.get(ust) ?? 0n;
+      const al = eksi < duran ? eksi : duran;
+      if (al <= 0n) continue;
+      m.set(kol, al - eksi);
+      m.set(ust, duran - al);
+    }
+  }
+  return m;
+}
 export function emirsizStatuPaylari(
   satirlar: readonly { id: number; miktar: bigint }[], rezervler: readonly (EmirPayi & { eksi?: bigint })[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
 ): Map<number, EmirPayi[]> {
@@ -1325,14 +1341,18 @@ export function emirsizStatuPaylari(
 
 // 4835: emirsiz lottaki şartlı satırın hareketleri sırayla okunur; emri yazılmamış çıkış da payları değiştirir. Üç torba tutulur: her emrin
 // kesin payı, kesin sahipsiz, belirsiz (hangi açık emrin olduğu bilinmeyen); toplamları satırın bakiyesidir, belirsiz ile sahipsiz tek
-// "emirsiz"dir. Emrin çıkışı kendi payından başlar; sonra sahipsiz, kapanmış emrin artığı, en son açık emirlerin payı gider.
+// "emirsiz"dir. Emrin çıkışı kendi payından başlar; kolda geldiği emirlerin payı (4980), sonra sahipsiz, kapanmış emrin artığı, en son açık
+// emirlerin payı gider.
 export interface SartliHareket { emirId: number | null; miktar: bigint }
-export function sartliHareketPaylari(hareketler: Iterable<SartliHareket>, kapali: ReadonlySet<number> = new Set()): { kesin: Map<number, bigint>; emirsiz: bigint } {
+export function sartliHareketPaylari(
+  hareketler: Iterable<SartliHareket>, kapali: ReadonlySet<number> = new Set(), ustleri: (emir: number) => readonly number[] = () => [],
+): { kesin: Map<number, bigint>; emirsiz: bigint } {
   const kesin = new Map<number, bigint>();
   let [sahipsiz, belirsiz, acik] = [0n, 0n, 0n];
   const enCok = (eldeki: bigint, istenen: bigint): bigint => (eldeki < istenen ? eldeki : istenen);
   // Kimin parçasının gittiği bilinmeyen çıkış: gruptaki her emirde en az kalabilecek olan kesindir, gerisi belirsizdir.
   const belirsizCikis = (grup: 'kapali' | 'acik', eldeki: bigint, m: bigint): { giden: bigint; belirsiz: bigint } => {
+    if (m === 0n) return { giden: 0n, belirsiz: eldeki };
     const emirler = [...kesin].filter(([e]) => kapali.has(e) === (grup === 'kapali'));
     const toplam = emirler.reduce((t, [, x]) => t + x, eldeki);
     const giden = enCok(toplam, m);
@@ -1353,10 +1373,11 @@ export function sartliHareketPaylari(hareketler: Iterable<SartliHareket>, kapali
       continue;
     }
     let kalan = -miktar;
-    if (emirId !== null) {
-      const kendi = enCok(kesin.get(emirId)!, kalan);
-      kesin.set(emirId, kesin.get(emirId)! - kendi);
-      kalan -= kendi;
+    for (const e of emirId === null ? [] : [emirId, ...ustleri(emirId)]) {
+      const pay = enCok(kesin.get(e) ?? 0n, kalan);
+      if (pay <= 0n) continue;
+      kesin.set(e, kesin.get(e)! - pay);
+      kalan -= pay;
     }
     const s = enCok(sahipsiz, kalan);
     sahipsiz -= s;
@@ -1726,6 +1747,31 @@ export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu
     if (k.kaliteDurumu === 'serbest') hak -= al;
   }
   return alinan;
+}
+
+// 4980: önce emrin kendi payı, sonra ayrılmamış kalan seçilir; aynı satırdan iki kez alınan tek hareketle düşer.
+export function satirBasinaTek<T extends { konumId: number; partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: bigint }>(alinan: readonly T[]): T[] {
+  const m = new Map<string, T>();
+  for (const x of alinan) {
+    const a = [x.konumId, x.partiId, x.kaliteDurumu].join(':');
+    const once = m.get(a);
+    m.set(a, once === undefined ? x : { ...once, miktar: once.miktar + x.miktar });
+  }
+  return [...m.values()];
+}
+// Sıralı paylardan istenen kadarı, satır (parti) başına tek kalem; arkasından satırların kalanı. eksik: paylarla karşılanmayan.
+export function oncelikliSec(paylar: readonly { partiId: number | null; miktar: bigint }[], istenen: bigint): { satirlar: { partiId: number | null; miktar: bigint }[]; eksik: bigint } {
+  const [secilen, artan] = [new Map<number | null, bigint>(), new Map<number | null, bigint>()];
+  const ekle = (m: Map<number | null, bigint>, partiId: number | null, x: bigint): void => { if (x > 0n) m.set(partiId, (m.get(partiId) ?? 0n) + x); };
+  let eksik = istenen > 0n ? istenen : 0n;
+  for (const { partiId, miktar } of paylar) {
+    const duran = miktar > 0n ? miktar : 0n;
+    const al = duran < eksik ? duran : eksik;
+    eksik -= al;
+    ekle(secilen, partiId, al);
+    ekle(artan, partiId, duran - al);
+  }
+  return { satirlar: [secilen, artan].flatMap((m) => [...m].map(([partiId, miktar]) => ({ partiId, miktar }))), eksik };
 }
 
 // 4865: doğrudan sayılan hurda adıma gelen parçadır; emrin gelen hâlde payı (yolda olsa da) varken sayılmış parçasına dokunulmaz. Payı aşan
@@ -2397,13 +2443,18 @@ export function kapanisIzlenebilirligi(kartlar: readonly { lotNo: string | null;
 export interface IstasyonEksisi { malzeme: string; konum: string; miktar: bigint; statulu: boolean; karsiliklar: readonly { konum: string; miktar: bigint }[] }
 // K-1 a: kalan sarf maddesi yoktur (tüketim fiilidir). K-2 a (1386): istasyonda emre ait artı bakiye kalmışsa madde eksiktir; bakiye depoya
 // taşıma ya da fire çıkışıyla (ikisi de fişli) kapatılır. Sağlamsız emirde giriş gerekmez ama istasyonda kalan bakiye yine kapatılır.
-export interface IstasyonArtisi { malzeme: string; konum: string; miktar: bigint; statulu: boolean }
+// bekleyen: başka işin henüz teslim almadan saydığı kadar; o iş teslim almadan taşınamaz (4975).
+export interface IstasyonArtisi { malzeme: string; konum: string; miktar: bigint; statulu: boolean; bekleyen?: { miktar: bigint; isler: readonly string[] } }
+const artiNotu = (x: IstasyonArtisi): string => {
+  const notlar = [...(x.statulu ? ['statülü'] : []), ...(x.bekleyen === undefined ? [] : [`${bindenMetin(x.bekleyen.miktar)} kadarı ${x.bekleyen.isler.join(', ')} teslim alınca taşınabilir`])];
+  return notlar.length === 0 ? '' : ` (${notlar.join('; ')})`;
+};
 export function kapanisStoguIslendi(g: {
   adet: number; saglamAdet: number | null; girilen: bigint; girmeyen?: number; istasyonEksileri: readonly IstasyonEksisi[]; istasyonArtilari: readonly IstasyonArtisi[];
 }): KapanisMaddeBilgisi {
   // 3992: statülü stok taşımaya ve çıkışa kapalıdır (STK-S3); kapatmanın ilk adımı statüyü serbeste çevirmektir, metin bunu söyler.
   const yol = g.istasyonArtilari.some((x) => x.statulu) ? 'statülüyü önce Stok > malzeme ayrıntısında Serbeste çevir ile Serbest\'e çevirin, sonra depoya taşıyın ya da fire çıkışı yapın' : 'depoya taşıyın ya da fire çıkışı yapın';
-  const artilar = g.istasyonArtilari.length === 0 ? [] : [`istasyonda kalan: ${g.istasyonArtilari.map((x) => `${x.konum} ${x.malzeme} ${bindenMetin(x.miktar)}${x.statulu ? ' (statülü)' : ''}`).join(', ')} (${yol})`];
+  const artilar = g.istasyonArtilari.length === 0 ? [] : [`istasyonda kalan: ${g.istasyonArtilari.map((x) => `${x.konum} ${x.malzeme} ${bindenMetin(x.miktar)}${artiNotu(x)}`).join(', ')} (${yol})`];
   if (g.saglamAdet === 0) return artilar.length === 0 ? { durum: 'gerekmez', ayrinti: 'Sağlam parça yok' } : { durum: 'eksik', ayrinti: ['Sağlam parça yok', ...artilar].join('; ') };
   const hedef = BigInt(g.saglamAdet ?? g.adet) * 1000n;
   const girmeyen = g.girmeyen ?? 0;
@@ -2864,7 +2915,10 @@ export function teslimEtiketAdimlari<A extends TeslimRotaAdimi>(
 
 // 4492: sayım düzeltmesi önce emrin eksiden çevirdiği partisiz payı geri çevirir; istasyondaki açık eksi kapanır, partili parça adım
 // statüsünde kalır. Pay partisiz satırların gerçek bakiyesini aşmaz (Risk U1: adım statüsünde kimliksiz eksi doğmaz); kalan bugünkü sırayla.
-export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: string }>(kaynaklar: readonly T[], istenen: bigint, eksiPayi: bigint): (T & { miktar: bigint })[] {
+// paylar (4989): önce kendi sırasıyla, her sınırda satırdan en çok o kadar alınır; kalan bugünkü sırayla.
+export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: string }>(
+  kaynaklar: readonly T[], istenen: bigint, eksiPayi: bigint, paylar: { sira: readonly T[]; sinirlar: readonly ((kaynak: T) => bigint)[] } = { sira: [], sinirlar: [] },
+): (T & { miktar: bigint })[] {
   const alinan = new Map<T, bigint>();
   let kalan = istenen;
   const al = (k: T, sinir: bigint): bigint => {
@@ -2876,8 +2930,16 @@ export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: s
   };
   let pay = enAzi(eksiPayi, istenen);
   for (const k of kaynaklar) if (k.partiId === null && pay > 0n) pay -= al(k, pay);
+  for (const sinir of paylar.sinirlar) for (const k of paylar.sira) al(k, sinir(k) - (alinan.get(k) ?? 0n));
   for (const k of kaynaklar) if (kalan > 0n) al(k, kalan);
   return [...alinan].map(([k, miktar]) => ({ ...k, miktar }));
+}
+
+// 4989: aynı lotta birden çok emrin parçası, ayrı kalite satırlarında durabilir. Geri çevrilen parça önce emrin satırdaki kendi payı, sonra geldiği
+// emirlerinki, sonra kimsenin olmayanıdır; öteki emirlerin kesin payına (kapanmış emrinki dahil) ancak bunlar yetmeyince geçilir.
+export function geriCevirmeSinirlari<T>(emir: number, ustler: readonly number[], satir: (kaynak: T) => { serbest: bigint; kesin: ReadonlyMap<number, bigint> }): ((kaynak: T) => bigint)[] {
+  const payi = (kaynak: T, emirler: readonly number[]): bigint => emirler.reduce((t, e) => t + (satir(kaynak).kesin.get(e) ?? 0n), 0n);
+  return [(k) => payi(k, [emir]), (k) => payi(k, [emir, ...ustler]), (k) => satir(k).serbest - payi(k, [...satir(k).kesin.keys()].filter((e) => e !== emir && !ustler.includes(e)))];
 }
 
 // 4883: sağlam sayı istasyondan ayrılmış parçanın altına inemez. Miktarlar binde, malzeme biriminde; adetler binde.
@@ -2885,24 +2947,28 @@ export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: s
 // emrin payı ondan düşülür. Emirsiz taşıma payları bozabildiğinden emrin kendi payı ile "başkasından kalan"ın büyüğü alınır.
 // Sayımı stoğa hiç yansımamış kısım engel olmaz. Döner null: geçer. ayrilan: istasyondan ayrılmış adet (yukarı yuvarlanır); buradan:
 // işlemenin bir kısmı başka istasyonda, bu istasyondan en çok bu kadar geri alınır.
+// konumdakiPay: emrin orada duran parçası; geri çevirme de bunu aşmaz (yansımamış sayım, aynı lottaki öteki emrin parçasını geri çevirmez).
+interface KonumPaylari { emirler: readonly number[]; paylar: readonly { uretimEmriId: number; miktar: bigint }[]; duran: bigint }
+const miktarlar = (l: readonly { miktar: bigint }[]): bigint => l.reduce((t, x) => t + x.miktar, 0n);
+export function konumdakiPay(g: KonumPaylari): bigint {
+  const benim = (id: number): boolean => g.emirler.includes(id);
+  const pay = miktarlar(g.paylar.filter((p) => benim(p.uretimEmriId)));
+  const baskasi = miktarlar(g.paylar.filter((p) => !benim(p.uretimEmriId) && p.miktar > 0n));
+  const enCok = pay > g.duran - baskasi ? pay : g.duran - baskasi;
+  return enCok <= 0n ? 0n : enAzi(enCok, g.duran);
+}
 export type AyrilanSiniri = { ayrilan: bigint } | { buradan: bigint };
-export function ayrilanSiniri(g: {
-  emirler: readonly number[]; paylar: readonly { uretimEmriId: number; miktar: bigint }[]; duran: bigint;
+export function ayrilanSiniri(g: KonumPaylari & {
   cevrilen: readonly { burada: boolean; miktar: bigint }[]; istenen: bigint; azalis: { adet: bigint; kalan: bigint };
 }): AyrilanSiniri | null {
   if (g.istenen <= 0n || g.azalis.adet <= 0n) return null;
-  const toplam = (l: readonly { miktar: bigint }[]): bigint => l.reduce((t, x) => t + x.miktar, 0n);
-  const benim = (id: number): boolean => g.emirler.includes(id);
-  const pay = toplam(g.paylar.filter((p) => benim(p.uretimEmriId)));
-  const baskasi = toplam(g.paylar.filter((p) => !benim(p.uretimEmriId) && p.miktar > 0n));
-  const enCok = pay > g.duran - baskasi ? pay : g.duran - baskasi;
-  const eldeki = enCok <= 0n ? 0n : enAzi(enCok, g.duran);
+  const eldeki = konumdakiPay(g);
   const sayilan = g.istenen * (g.azalis.kalan + g.azalis.adet) / g.azalis.adet;
-  const yansiyan = enAzi(sayilan, toplam(g.cevrilen));
+  const yansiyan = enAzi(sayilan, miktarlar(g.cevrilen));
   const gereken = g.istenen - (sayilan - yansiyan);
   if (gereken <= eldeki) return null;
   const adede = (m: bigint, yukari: boolean): bigint => (m * g.azalis.adet + (yukari ? g.istenen * 1000n - 1n : 0n)) / (g.istenen * 1000n);
-  const baskaYerde = toplam(g.cevrilen.filter((x) => !x.burada && x.miktar > 0n));
+  const baskaYerde = miktarlar(g.cevrilen.filter((x) => !x.burada && x.miktar > 0n));
   if (baskaYerde > 0n && gereken > yansiyan - baskaYerde) return { buradan: adede(eldeki, false) };
   return { ayrilan: adede(yansiyan - baskaYerde - eldeki, true) };
 }
@@ -2956,6 +3022,60 @@ export const lotsuzSatirAcigi = (s: { bakiye: bigint; kendi: bigint; oteki: bigi
   return acik > 0n ? acik : 0n;
 };
 
+// 4975: ortak lotsuz satırda her emrin açık eksisi. Satırın bakiyesi yalnız toplamı söyler: bir emrin duran parçası ötekinin eksisini gizler.
+// Toplam açık, ailelerin duran parçası eksi bakiyedir (emirsiz giriş, ör. sayım fazlası, kapatır); eski emirden başlayarak düşülür. Emrinki ne
+// kendi eksi netini ne ailesinin açığını aşar: kolun ya da üstün orada duran parçası ailenin eksisini karşılar. netler: katılmış kolunki
+// katıldığı emirde toplanmış.
+export function lotsuzSatirEksileri(bakiye: bigint, netler: ReadonlyMap<number, bigint>, ustleri: (emir: number) => readonly number[]): Map<number, bigint> {
+  const kendi = kolEksisiUstten(netler, ustleri);
+  const kok = (emir: number): number => ustleri(emir).at(-1) ?? emir;
+  const aileler = new Map<number, bigint>();
+  for (const [emir, net] of kendi) aileler.set(kok(emir), (aileler.get(kok(emir)) ?? 0n) + net);
+  let kalan = [...aileler.values()].reduce((t, x) => (x > 0n ? t + x : t), 0n) - bakiye;
+  const eksiler = new Map<number, bigint>();
+  for (const [emir, net] of [...kendi].sort(([a], [b]) => a - b)) {
+    const acik = enAzi(enAzi(-net, -aileler.get(kok(emir))!), kalan);
+    if (acik <= 0n) continue;
+    eksiler.set(emir, acik);
+    aileler.set(kok(emir), aileler.get(kok(emir))! + acik);
+    kalan -= acik;
+  }
+  return eksiler;
+}
+// 4975: kapanan emrin istasyondaki eksisini aynı yerdeki öteki satırlar (lotlu ya da başka kalite) karşılar: parça geldi, eksi satır durur. Ailenin
+// kendi parçası yalnız onun eksisini karşılar, başka emrinki karşılamaz; kimsenin olmayan (emirsiz gelmiş lot) eski emirden başlayarak dağıtılır.
+export function karsilanmayanEksiler(
+  eksiler: ReadonlyMap<number, bigint>, satirlar: readonly { bakiye: bigint; netler: ReadonlyMap<number, bigint> }[], kok: (emir: number) => number,
+): Map<number, bigint> {
+  const kalan = new Map([...eksiler].sort(([a], [b]) => a - b));
+  let sahipsiz = 0n;
+  for (const s of satirlar) {
+    const aileler = new Map<number, bigint>();
+    for (const [emir, net] of s.netler) aileler.set(kok(emir), (aileler.get(kok(emir)) ?? 0n) + net);
+    let artan = s.bakiye;
+    for (const net of aileler.values()) if (net > 0n) artan -= net;
+    if (artan > 0n) sahipsiz += artan;
+    for (const [emir, eksi] of kalan) {
+      const al = enAzi(enAzi(eksi, aileler.get(kok(emir)) ?? 0n), s.bakiye);
+      if (al <= 0n) continue;
+      kalan.set(emir, eksi - al);
+      aileler.set(kok(emir), aileler.get(kok(emir))! - al);
+    }
+  }
+  for (const [emir, eksi] of kalan) {
+    const al = enAzi(eksi, sahipsiz);
+    if (al <= 0n) continue;
+    kalan.set(emir, eksi - al);
+    sahipsiz -= al;
+  }
+  return new Map([...kalan].filter(([, eksi]) => eksi > 0n));
+}
+
+// 5000: kapanmış işin parçası yalnız sonraki istasyondaki eksisini kapatmak için gönderilir ya da alınır.
+export const kapaliIsIletisi = (durum: 'bitti' | 'iptal', pay: bigint): string => {
+  const is = durum === 'bitti' ? 'Bu iş bitti' : 'Bu iş iptal edildi';
+  return pay === 0n ? `${is}; buradaki parça onun eksiğini kapatmaz.` : `${is}; eksiğini kapatmak için buradan en çok ${bindenMetin(pay)} gönderilir.`;
+};
 // 4475: depo emrin seçilen adımına teslim eder. Adım o emrin olmalı ve teslim yeri adımın istasyonu olmalı; ikisi tutmazsa etiket
 // yanlış adımı yazardı (kayıt bozulur). Bitmiş adıma teslim engel değildir (ekran uyarır); iptal edilmiş adımda iş yapılmaz.
 // İstasyonsuz adımda yer denetlenmez.

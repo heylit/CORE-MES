@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteKarari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { LotSoyuBagi } from './lot-siniri-kurallar.ts';
 
 // 4694: hatalı parçayı işleyen adım; hurda, kabul ve şartlı kabul kararı verir. Sayım kalite adımınındır ama parça o adımın yerinde ve
 // hâlindedir. sonAdim: parça bu adımdan çıkınca emrin ürünü olur (karar anında emirdeki rework ve tekrar adımları adımdan sonra durur).
@@ -191,11 +192,17 @@ export const lotluSayimMi = (db: Db, g: Parameters<LotluSayimCozucusu>[1]): Prom
 // öteki kanallarda en eski lot ve iz). Bağlı değilse (lotsuz kurulum) verilen kart aynen kalır.
 export interface SayimEmriLotu { lotlu: boolean; emirler: number[]; tasinanMalzeme: number | null }
 export type SayimEmriCozucusu = (db: Db, uretimEmriId: number) => Promise<SayimEmriLotu>;
-export type SayimLotuCozucusu = (db: Db, g: { emir: SayimEmriLotu; uretimEmriId: number; istasyonId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean }) =>
-  Promise<{ refakatPartisiId: number | null; uyari: string | null }>;
+export type SayimLotuCozucusu = (db: Db, g: { emir: SayimEmriLotu; uretimEmriId: number; istasyonId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean; yeten?: (adaylar: readonly number[]) => Promise<number | null> }) =>
+  Promise<{ refakatPartisiId: number | null; uyari: string | null; yetmedi?: true }>;
 let sayimEmriCozucusu: SayimEmriCozucusu | null = null;
 let sayimLotuCozucusu: SayimLotuCozucusu | null = null;
 export function sayimEmriCozucusuKaydet(c: SayimEmriCozucusu | null): void { sayimEmriCozucusu = c; }
 export function sayimLotuCozucusuKaydet(c: SayimLotuCozucusu | null): void { sayimLotuCozucusu = c; }
 export const sayimLotuBagli = (): { emir: SayimEmriCozucusu; lot: SayimLotuCozucusu } | null =>
   sayimEmriCozucusu === null || sayimLotuCozucusu === null ? null : { emir: sayimEmriCozucusu, lot: sayimLotuCozucusu };
+
+// Eksi sayımın lot sınırı: lotun soyunu stok verir (numarasız kartta null, sınır yok). Bağlı değilse (lotsuz kurulum) sınır uygulanmaz.
+export type LotSoyuCozucusu = (db: Db, g: { uretimEmriId: number; isEmriId: number; lotId: number; kartlar: readonly number[] }) => Promise<LotSoyuBagi[] | null>;
+let lotSoyuCozucusu: LotSoyuCozucusu | null = null;
+export function lotSoyuCozucusuKaydet(c: LotSoyuCozucusu | null): void { lotSoyuCozucusu = c; }
+export const lotSoyu = (db: Db, g: Parameters<LotSoyuCozucusu>[1]): Promise<LotSoyuBagi[] | null> => (lotSoyuCozucusu === null ? Promise.resolve(null) : lotSoyuCozucusu(db, g));

@@ -301,7 +301,7 @@ async function yariParcayiTasi(
   for (const k of d.kaynaklar) {
     const kaynak = typeof k === 'number' ? k : k.konumId;
     const satirlar: Omit<ParcaSatiri, 'konumId'>[] = typeof k === 'number'
-      ? await fasonYariSatirlari(db, k, p, d, d.kaliteler) : [k];
+      ? await fasonYariSatirlari(db, k, p, d, d.kaliteler, kalan) : [k];
     for (const b of satirlar) {
       if (kalan === 0n) return { tasinan: d.miktar, sartli, sonHareketId, lotlar, lotsuz };
       const bos = binde(b.miktar) - binde(b.ayrilan);

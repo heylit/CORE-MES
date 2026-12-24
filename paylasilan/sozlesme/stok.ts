@@ -1841,6 +1841,8 @@ export const malzemeMiktarlariCevabi = z.object({
 });
 export type MalzemeMiktarlariCevabi = z.output<typeof malzemeMiktarlariCevabi>;
 export type MalzemeMiktari = MalzemeMiktarlariCevabi['satirlar'][number];
+// 5000: satırın emri kapanmıştır; parçası sonraki istasyondaki eksisini kapatacağı için görünür.
+const kapaliIs = z.enum(['bitti', 'iptal']);
 // Teslim et: seçilen yerdeki stok (malzeme, parti, statü); yalnız kişinin gönderebildiği yer okunur.
 export const yerdekiStokSorgusu = z.object({ istasyonId: kimlik.optional(), konumId: kimlik.optional() })
   .refine((v) => (v.istasyonId === undefined) !== (v.konumId === undefined), 'İstasyon ya da konum verin.');
@@ -1849,7 +1851,7 @@ export const yerdekiStokCevabi = z.object({
     malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(),
     statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(), miktar: ondalikMetinSemasi,
     // 4494 D1: satırın emri (partiden ya da 4481 D2 rezerv payından); gönderim bununla yapılır.
-    uretimEmriId: z.number().int().nullable().optional(), emirNo: z.string().nullable().optional(), rezervPayi: z.boolean().optional(),
+    uretimEmriId: z.number().int().nullable().optional(), emirNo: z.string().nullable().optional(), rezervPayi: z.boolean().optional(), kapaliIs: kapaliIs.optional(),
   })),
 });
 export type YerdekiStokCevabi = z.output<typeof yerdekiStokCevabi>;
@@ -1951,6 +1953,7 @@ export const istasyonSepetiCevabi = z.object({
     sonEtiketId: z.number().int().optional(),
     // 4481 D2: satırın emri partiden değil emrin rezervinden (emirsiz partinin payı); gönderim emirle yazılır.
     rezervPayi: z.boolean().optional(),
+    kapaliIs: kapaliIs.optional(),
     // 4700: satır emrin burada ürettiğinden az gösteriyorsa payın geçtiği öteki konumlar; fark yoksa gelmez.
     baskaYerde: z.array(z.object({ konumKod: z.string(), miktar: ondalikMetinSemasi })).optional(),
     // 4698: teslim.birAdet ve teslim.birim ile aynı; miktarlar stok biriminde kalır, ekran adet yazar ve okur ya da birimi yazar.

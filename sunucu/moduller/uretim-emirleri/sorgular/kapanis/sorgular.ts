@@ -335,8 +335,9 @@ export const bolunmeAilesi = (db: Db, emirId: number): Promise<{ emirId: number;
        FROM b JOIN uretim_emri e ON e.id = b.id ORDER BY b.id, b.derinlik DESC`, [emirId]);
 
 // 4746: verilen emirlerden bölünmüş olanların aileleri (üst, partiler, partinin partileri), tek sorguda; bölünmemiş emir gelmez.
-// kollariyla (4822): kolu verilmemiş en üst emrin ailesi de gelir.
-export interface BolunmeUyesi { id: number; ustId: number | null; ustKayit: boolean; iptal: boolean }
+// kollariyla (4822): kolu verilmemiş en üst emrin ailesi de gelir. ayrildigi* (4980): hatalı ayrılan kolun parçasının geldiği emir (kardeş kolda
+// üst emir değildir) ve ayrıldığı adımın istasyonu; öteki kollarda null.
+export interface BolunmeUyesi { id: number; ustId: number | null; ustKayit: boolean; iptal: boolean; ayrildigiEmirId: number | null; ayrildigiIstasyonId: number | null }
 export const bolunmeAileleri = (db: Db, emirIdleri: readonly number[], kollariyla = false): Promise<BolunmeUyesi[]> =>
   emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
     `WITH RECURSIVE a(id) AS (
@@ -346,7 +347,13 @@ export const bolunmeAileleri = (db: Db, emirIdleri: readonly number[], kollariyl
          SELECT e.ust_emir_id AS id FROM uretim_emri e WHERE e.id = a.id AND e.ust_emir_id IS NOT NULL
          UNION ALL
          SELECT e.id FROM uretim_emri e WHERE e.ust_emir_id = a.id) k)
-     SELECT e.id, e.ust_emir_id AS "ustId", e.ust_kayit AS "ustKayit", e.durum = 'iptal' AS iptal FROM a JOIN uretim_emri e ON e.id = a.id ORDER BY e.id`, [[...new Set(emirIdleri)], kollariyla]);
+     SELECT e.id, e.ust_emir_id AS "ustId", e.ust_kayit AS "ustKayit", e.durum = 'iptal' AS iptal, h.emir AS "ayrildigiEmirId", h.istasyon AS "ayrildigiIstasyonId"
+       FROM a JOIN uretim_emri e ON e.id = a.id
+       LEFT JOIN (
+         SELECT DISTINCT ON (x.hedef_emir_id) x.hedef_emir_id AS kol, x.uretim_emri_id AS emir, i.istasyon_id AS istasyon
+           FROM uretim_emirleri_hatali_kaydi x JOIN uretim_emirleri_is_emri i ON i.id = x.is_emri_id
+          WHERE x.hedef_emir_id IN (SELECT a.id FROM a) AND x.uretim_emri_id <> x.hedef_emir_id AND x.iptal_zamani IS NULL ORDER BY x.hedef_emir_id, x.id) h ON h.kol = e.id
+      ORDER BY e.id`, [[...new Set(emirIdleri)], kollariyla]);
 
 // 4694: inceleme yazılırken satır paylaşımlı kilitlenir: karar (FOR UPDATE) inceleme bitene kadar bekler, önce gelen karar burada görünür.
 export function hataliKaydiDurumuKilitle(db: Db, id: number): Promise<{ kararli: boolean; iptal: boolean } | null> {

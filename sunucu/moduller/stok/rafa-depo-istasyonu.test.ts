@@ -19,6 +19,7 @@ import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimNeredenYerleri } from './disari.ts';
 import { DEPODAKI_ADIM_PARCASI, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED } from './kurallar.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, kaliteDegistir } from './servis.ts';
+import { istasyonArtilari } from './servis/lotsuz-eksi.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -200,7 +201,7 @@ describe('stok: depo istasyonundan rafa yerleştirme (gerçek PostgreSQL)', { ti
     assert.deepEqual([await bakiye(depoYeri), await bakiye(raf), await bakiye(raf, null)], [0, 5, 0], 'statü korunur');
     assert.deepEqual(await paylar(y.govde.hareketIdler), [[e.id, 5]], 'hareket emri taşır');
     assert.equal(await rafaSatiri(id), undefined, 'yerleşen parça listeden düşer');
-    assert.deepEqual((await o().vt.tx((db) => sorgular.emirlerinIstasyonArtilari(db, [e.id]))).filter((x) => x.konumKod === `IST-${String(depoIstasyonu)}`), [], 'emrin depo istasyonunda kalanı yok');
+    assert.deepEqual((await o().vt.tx((db) => istasyonArtilari(db, [e.id]))).filter((x) => x.konumKod === `IST-${String(depoIstasyonu)}`), [], 'emrin depo istasyonunda kalanı yok');
     // Depoların Logo ambarı atanmamış ya da aynıysa Logo ambar fişi doğmaz.
     assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_malzeme_fisi_hareketi WHERE hareket_id = ANY($1::bigint[])', [y.govde.hareketIdler]))!.n, 0);
     // Üretim akışında parça raftaki yerinde görünür; istek statü taşımadığı için seçilmez.

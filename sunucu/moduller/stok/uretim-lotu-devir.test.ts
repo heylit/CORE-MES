@@ -302,6 +302,48 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     assert.deepEqual(await rezerve(x.b), [{ m: x.hm, s: null, r: '6.000' }, { m: x.hm, s: x.statu.get(20)!, r: '4.000' }]);
   });
 
+  const geriAc = async (e: number) => {
+    await o().sahip.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'basladi', iptal = NULL WHERE id = $1", [e]);
+    await o().sahip.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+  };
+  test('4919 devirden sonra eksi sayım: yeni emirde sayılan kadar; eski emir geri açılsa da devredilen lottan düşülmez', async () => {
+    const x = await kurulum({ sonOp: 10 });
+    const yeni = (await bagla(x.ul.id, x.b)).govde.yeni.id;
+    // Eski emir geri açılır: parçalar artık öteki emrindir, eski karttaki 6 sayım elde değildir.
+    await geriAc(x.e);
+    const YOK = 'Bu lotta bu adımda sayılmış parça yok; doğru lotu seçin.';
+    const once = [await satirSayilari(), await sayimlar(x.e)];
+    assert.deepEqual(await terminal(x.e, { tur: 'saglam', adet: -1, refakatPartisiId: x.ul.id }), { durum: 409, mesaj: YOK, uyari: null });
+    assert.deepEqual([await satirSayilari(), await sayimlar(x.e)], once, 'ret bir şey yazmaz');
+    await bitir(x.e, 6);
+    await emirDurumu(x.e, 'iptal');
+    // Hedef emirde başka lotun sayımı olsa da devredilen lot bu emirde sayılmamıştır.
+    const ikinci = await istasyondaLot('4', { ...x, e: x.b }, 3);
+    await baslat(x.b, ikinci.ul.id);
+    assert.equal((await terminal(x.b, { tur: 'saglam', adet: 3, refakatPartisiId: ikinci.ul.id })).durum, 200);
+    assert.deepEqual(await terminal(x.b, { tur: 'saglam', adet: -1, refakatPartisiId: yeni }), { durum: 409, mesaj: YOK, uyari: null });
+    await bitir(x.b, 3);
+    await baslat(x.b, yeni);
+    assert.equal((await terminal(x.b, { tur: 'saglam', adet: 2, refakatPartisiId: yeni })).mesaj, null);
+    assert.equal((await terminal(x.b, { tur: 'saglam', adet: 1, refakatPartisiId: ikinci.ul.id })).mesaj, null);
+    assert.equal((await terminal(x.b, { tur: 'saglam', adet: -3, refakatPartisiId: yeni })).mesaj, 'Bu lotta sayılmış 2 parça var. Fazlası başka lotta sayılmış; doğru lotu seçin.');
+    assert.equal((await terminal(x.b, { tur: 'saglam', adet: -2, refakatPartisiId: yeni })).mesaj, null);
+  });
+
+  test('4919 devir ile hedef emrin eksi sayımı aynı anda: kilitlenmez, ikisi de tamamlanır', async () => {
+    const x = await kurulum({ sonOp: 10 });
+    await geriAc(x.e);
+    await bitir(x.e, 6);
+    await emirDurumu(x.e, 'iptal');
+    const ikinci = await istasyondaLot('4', { ...x, e: x.b }, 3);
+    await baslat(x.b, ikinci.ul.id);
+    assert.equal((await terminal(x.b, { tur: 'saglam', adet: 3, refakatPartisiId: ikinci.ul.id })).mesaj, null);
+    const [d, c] = await Promise.all([terminal(x.b, { tur: 'saglam', adet: -1, refakatPartisiId: ikinci.ul.id }), bagla(x.ul.id, x.b)]);
+    assert.deepEqual([d.mesaj, c.durum], [null, 200]);
+    assert.equal((await terminal(x.b, { tur: 'saglam', adet: -1, refakatPartisiId: c.govde.yeni.id })).durum, 409);
+  });
+
   test('T2 bitmiş emrin lotu ve OP10\'da kalan lot (iki adımlı): 200; sonOp 10, hedef taslak/planlı açık', async () => {
     const x = await kurulum({ durum: 'bitti', sonOp: 10 });
     const c = await bagla(x.ul.id, x.b);
