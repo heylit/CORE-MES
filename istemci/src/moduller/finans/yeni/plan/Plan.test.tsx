@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { VergiBeyaniSatiri } from '#paylasilan/sozlesme/finans.ts';
-import { ornekHamVeri } from '../ornek-ham-veri.ts';
+import { belge, ornekHamVeri } from '../ornek-ham-veri.ts';
 import { json, sunucuKur, YAZAN } from '../test-ortak.tsx';
 import { Butce, NakitPlani, VergiTakvimi } from './index.tsx';
 import { finansiKur } from '../veri.ts';
@@ -54,6 +54,23 @@ describe('Nakit planı', () => {
     ekranAc(NakitPlani, OKUR, beklenenli());
     expect(await screen.findByText('Beklenen tahsilatlar okunamadı.')).toBeTruthy();
     expect(screen.getByRole('table', { name: 'Siparişten beklenen ödemeler' })).toBeTruthy();
+  });
+
+  it('satış geçmişi üç aydan azsa yeni satış anahtarı kapalıdır ve iki görünüm nedenini yazar; üç ayda açılır', () => {
+    const AZ = /Satış geçmişi üç aydan az; tahmine yeni satış ve alım katılmadı/;
+    const anahtar = () => screen.getByRole('checkbox', { name: /Yeni satış ve alımları da kat/ }) as HTMLInputElement;
+    ekranAc(NakitPlani, OKUR);
+    expect(screen.getByText(AZ)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hafta hafta plan' }));
+    expect([anahtar().checked, anahtar().disabled]).toEqual([false, true]);
+    expect(screen.getByText(AZ)).toBeTruthy();
+    cleanup();
+    const ham = ornekHamVeri();
+    ham.belgeler = [...ham.belgeler, belge({ id: 91, belgeTarihi: '2026-07-10', vade: '2026-08-10' }), belge({ id: 92, belgeTarihi: '2026-08-10' })];
+    ekranAc(NakitPlani, OKUR, finansKur(ham));
+    expect(screen.queryByText(AZ)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hafta hafta plan' }));
+    expect([anahtar().checked, anahtar().disabled]).toEqual([true, false]);
   });
 
   it('hafta hafta: 13 hafta, siparişten sütunu; varsayım değişince plan yeniden hesaplanır; satır kalemleri açar', () => {

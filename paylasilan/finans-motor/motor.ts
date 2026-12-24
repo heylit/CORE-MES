@@ -677,8 +677,8 @@ export function finansMotoru(baslangic?: string) {
     for (const t of openItems('gelir')) { const overdue = t.due < TODAY; put(overdue ? addDays(TODAY, 14 + delay) : addDays(t.due, delay), gross(t) * (overdue ? collect : 1), 'Tahsilat: ' + t.party); }
     for (const q of state.cheques) if (q.dir === 'alinan' && ['portfoy', 'tahsilde'].includes(q.status) && q.due >= TODAY) put(q.due, q.amount * (1 - risk), q.kind + ' tahsili: ' + String(q.party));
     fixedFlows(put);
-    if (sc.newBiz) {
-      const p = salesProfile();
+    const p = sc.newBiz ? salesProfile() : null;
+    if (p?.yeniSatis) {
       const spread = (amt: number, lag: number, sign: number, label: string): void => {
         const acc = new Array<number>(13).fill(0);
         for (let j = 0; j < 13; j++) for (let k = -2; k <= 2; k++) { const t = j + lag + k; if (t >= 0 && t < 13) acc[t] = acc[t]! + amt / 5; }
@@ -749,15 +749,16 @@ export function finansMotoru(baslangic?: string) {
     const wk = new Array<number>(26).fill(0);
     for (const t of state.tx) { const pay = satisPayi(t), d = pay ? diffDays(TODAY, t.date) : -1; if (d >= 0 && d < 182) { const i = Math.floor(d / 7); wk[i] = wk[i]! + pay * gross(t); } }
     const m = mean(wk), sd = Math.sqrt(mean(wk.map((x) => (x - m) ** 2)));
-    // Satış geçmişi 3 aydan azsa kullanıcının girdiği "beklenen aylık satış" varsayımı kullanılır.
+    // Satış geçmişi 3 aydan azsa kullanıcının girdiği "beklenen aylık satış" varsayımı kullanılır; o da yoksa birkaç faturadan 13 haftalık
+    // satış türetilmez: yeni satış ve ona bağlı alım tahmine girmez (yeniSatis false).
     const histMonths = new Set(state.tx.filter((t) => satisPayi(t) === 1 && t.date <= TODAY).map((t) => t.date.slice(0, 7))).size;
     const exp = Number(state.company.expSales) || 0, lowData = histMonths < 3;
     if (lowData && exp > 0) {
       return { wkSales: exp * 1.2 / 4.345, varRatio: salesG > 0 ? varG / salesG : 0.35, term: Number(state.company.expTerm) || 30, collectDays: Number(state.company.expTerm) || 30,
-        payDays: paidP.length ? payDays : 30, delays, cv: 0.35, grossFactor: 1.2, lowData, assumed: true, histMonths };
+        payDays: paidP.length ? payDays : 30, delays, cv: 0.35, grossFactor: 1.2, lowData, assumed: true, histMonths, yeniSatis: true };
     }
     return { wkSales, varRatio: salesG > 0 ? varG / salesG : 0.35, term, collectDays, payDays, delays, cv: m > 0 ? sd / m : 0.5,
-      grossFactor: salesG > 0 && salesNet > 0 ? salesG / salesNet : 1.2, lowData, assumed: false, histMonths };
+      grossFactor: salesG > 0 && salesNet > 0 ? salesG / salesNet : 1.2, lowData, assumed: false, histMonths, yeniSatis: !lowData };
   }
   function taxCalendar(daysAhead = 75): { date: string; name: string; per: string; amount?: number | undefined }[] {
     const ev: { date: string; name: string; per: string; amount?: number | undefined }[] = [];
@@ -877,7 +878,7 @@ export function finansMotoru(baslangic?: string) {
     });
     const chq = state.cheques.filter((q) => q.dir === 'alinan' && ['portfoy', 'tahsilde'].includes(q.status) && q.due >= TODAY);
     const nextMonth = hf && !p.assumed ? hf.fc[0]!.v * p.grossFactor / 4.345 : p.wkSales;
-    const wkMean = Math.max(0, nextMonth || p.wkSales), sig = Math.sqrt(Math.log(1 + Math.min(p.cv, 1.5) ** 2));
+    const wkMean = p.yeniSatis ? Math.max(0, nextMonth || p.wkSales) : 0, sig = Math.sqrt(Math.log(1 + Math.min(p.cv, 1.5) ** 2));
     const startCash = cashToday();
     const closes = Array.from({ length: 13 }, () => new Float64Array(N)), mins = new Float64Array(N);
     for (let s = 0; s < N; s++) {

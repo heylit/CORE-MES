@@ -32,6 +32,8 @@ export function grades(B: Karne): Record<'cash' | 'sales' | 'ar' | 'cust', Not> 
 
 export type MonteCarlo = ReturnType<FinansMotoru['monteCarlo']>;
 
+export const YENI_SATIS_YOK = 'Satış geçmişi üç aydan az; tahmine yeni satış ve alım katılmadı.';
+
 // Nakit yelpazesinin verisi (prototip fanDatasets): bantlar alttan üste, ortanca, eşik ve en düşük hafta.
 // Grafik bunları sırayla çizer: p90 ve p10 arası açık, p75 ve p25 arası koyu dolgu; renkler tasarım değişkeninden.
 export interface Yelpaze {
