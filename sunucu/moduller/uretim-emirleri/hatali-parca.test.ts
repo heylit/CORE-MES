@@ -1106,6 +1106,13 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       await z.say(1, undefined, true);
       assert.equal((await z.ayir(1, z.b)).durum, 200, 'lotu yazılmamış sayım ayrılır');
 
+      // Lotun sağlamı yeterken lotu yazılmamış bekleyene dokunulmaz: kalite onu reddederse ayrılan parça lotta sağlam kalırdı.
+      const v = await kur();
+      await v.say(1, undefined, true);
+      await v.say(2, v.b, false);
+      assert.equal((await v.ayir(1, v.b)).durum, 200);
+      assert.deepEqual(await v.net(), { '- karar_bekliyor': 1, [`${v.b} saglam`]: 1 });
+
       // Bekleyen sayım eski kartta (a), lotun numarası değişti, bugün b: aynı lottur, ayrılır.
       const w = await kur();
       await w.say(1, w.a, true);
