@@ -5,10 +5,11 @@ import { useForm } from '../../../../ortak/veri/form.ts';
 import { EslemeBaglantisi } from '../../fatura-esleme/EslemeBaglantisi.tsx';
 import { belgeToplami } from '#paylasilan/finans-motor/kdv.ts';
 import { tl, YOK } from '../bicim.ts';
-import type { Belge, Odeme } from '../donustur.ts';
+import { ButceAlanlari } from '../ButceAlanlari.tsx';
+import { KAT_KOD, type Belge, type Odeme } from '../donustur.ts';
 import { useFinansKomutu, type FinansVerisi, type FinansYetkisi } from '../veri.ts';
 import {
-  belgeIptalKomutu, iptalUyarisi, cariIpucu, cariOnerileri, duzeltIlkDegerleri, duzeltKomutu, kategoriSecenekleri, kdvKilitli, kdvSecenekleri, NO_EN_COK, noKilidi, noVar, odemeIptalKomutu,
+  belgeIptalKomutu, butceVar, iptalUyarisi, cariIpucu, cariOnerileri, duzeltIlkDegerleri, duzeltKomutu, kategoriSecenekleri, kdvKilitli, kdvSecenekleri, NO_EN_COK, noKilidi, noVar, odemeIptalKomutu,
   tutarKilitli, type DuzeltDegerleri,
 } from './kurallar-duzelt.ts';
 
@@ -16,7 +17,7 @@ import {
 // avans ya da ödeme satırı düzenleme formu açmaz (Soru 844/4). İptal finans.iptal ister; asıl denetim uçtadır.
 
 const SUNUCU_ALANLARI: Record<string, keyof DuzeltDegerleri> = {
-  belgeNo: 'no', belgeTarihi: 'date', vade: 'due', tutar: 'amount', aciklama: 'desc', firmaId: 'party', kategori: 'cat', kdvOrani: 'kdv',
+  belgeNo: 'no', belgeTarihi: 'date', vade: 'due', tutar: 'amount', aciklama: 'desc', firmaId: 'party', kategori: 'cat', kdvOrani: 'kdv', butceBirimNo: 'birim', butceKalemi: 'kalem',
 };
 
 export function KayitPenceresi({ txId, finans, yetki, kapat }: { txId: string; finans: FinansVerisi; yetki: FinansYetkisi; kapat: () => void }) {
@@ -78,6 +79,7 @@ export function BelgeDuzelt({ belge: b, finans, yetki, kapat, yeniNo }: { belge:
         )}
         <Girdi etiket="Belge tarihi" type="date" required {...form.alan('date')} />
         <Secim etiket="Kategori" secenekler={kategoriSecenekleri(b).map((k) => ({ deger: k, baslik: k }))} {...form.alan('cat')} />
+        {butceVar(b) && <ButceAlanlari kategori={KAT_KOD[d.cat] ?? b.kategori} birim={d.birim} kalem={d.kalem} degis={form.degistir} hata={form.hata} />}
         {b.firmaId !== null && (
           <>
             <Girdi

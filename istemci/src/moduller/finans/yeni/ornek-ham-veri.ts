@@ -9,7 +9,7 @@ export const belge = (o: Partial<FinansHamVerisi['belgeler'][number]> & { id: nu
   yon: 'gelir', tur: 'fatura', kategori: 'urun_satisi', firmaId: 1, belgeNo: null, aciklama: null, belgeTarihi: '2026-09-10', vade: '2026-10-10',
   paraBirimi: 'TRY', kur: '1', tutar: '1000.00', kdvOrani: '20', tevkifatPay: null, tevkifatPayda: null, kdvTutari: '200.00', tevkifatTutari: '0.00',
   toplam: '1200.00', toplamTl: '1200.00', kapanan: '0.00', kalan: '1200.00', durum: 'acik', kaynak: 'elle', logoKayitNo: null, logoEsleme: null,
-  duzenliOdemeId: null, iptalNedeni: null, siparisId: null, sevkiyatIsiId: null, sevkKalemiId: null, iadeBelgeId: null, satinAlmaSiparisi: null, olusturma: Z, surum: 1, ...o,
+  duzenliOdemeId: null, iptalNedeni: null, siparisId: null, sevkiyatIsiId: null, sevkKalemiId: null, iadeBelgeId: null, satinAlmaSiparisi: null, butceBirimNo: null, butceKalemi: null, olusturma: Z, surum: 1, ...o,
 });
 export const odeme = (o: Partial<FinansHamVerisi['odemeler'][number]> & { id: number }): FinansHamVerisi['odemeler'][number] => ({
   yon: 'gelir', firmaId: 1, tarih: '2026-09-20', yontem: 'banka', hesapId: 1, cekId: null, paraBirimi: 'TRY', kur: '1', tutar: '600.00', tutarTl: '600.00',
@@ -72,8 +72,8 @@ export function ornekHamVeri(): FinansHamVerisi {
       { id: 3, paraBirimi: 'TRY', gecerlilikBaslangic: '2027-01-01', aylikYuzde: '2.0', olusturma: Z },
     ],
     duzenliOdemeler: [
-      { id: 1, ad: 'Kira', kategori: 'kira', firmaId: null, hesapId: 1, paraBirimi: 'TRY', tutar: '8000.00', kdvOrani: '0', ayinGunu: 5, aktif: true, olusturma: Z, surum: 1 },
-      { id: 2, ad: 'Eski', kategori: 'enerji', firmaId: null, hesapId: null, paraBirimi: 'TRY', tutar: '100.00', kdvOrani: '20', ayinGunu: 1, aktif: false, olusturma: Z, surum: 1 },
+      { id: 1, ad: 'Kira', kategori: 'kira', firmaId: null, hesapId: 1, paraBirimi: 'TRY', tutar: '8000.00', kdvOrani: '0', ayinGunu: 5, aktif: true, butceBirimNo: null, butceKalemi: null, olusturma: Z, surum: 1 },
+      { id: 2, ad: 'Eski', kategori: 'enerji', firmaId: null, hesapId: null, paraBirimi: 'TRY', tutar: '100.00', kdvOrani: '20', ayinGunu: 1, aktif: false, butceBirimNo: null, butceKalemi: null, olusturma: Z, surum: 1 },
     ],
     butce: [
       { kategori: 'kira', baslangicAyi: '2026-01-01', aylikTutar: '7000.00', surum: 1 },

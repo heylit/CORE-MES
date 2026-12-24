@@ -43,6 +43,7 @@ const BELGE = `b.id, b.yon, b.tur, b.kategori, b.firma_id AS "firmaId", b.belge_
   b.siparis_id AS "siparisId", b.sevkiyat_isi_id AS "sevkiyatIsiId", b.sevk_kalemi_id AS "sevkKalemiId", b.iade_belge_id AS "iadeBelgeId",
   CASE WHEN b.satin_alma_talep_id IS NULL THEN NULL
        ELSE json_build_object('talepId', b.satin_alma_talep_id, 'teklifId', b.satin_alma_teklif_id) END AS "satinAlmaSiparisi",
+  b.butce_birim_no AS "butceBirimNo", b.butce_kalemi AS "butceKalemi",
   ${zamanMetni('b.olusturma')} AS olusturma, b.surum`;
 const ODEME = `o.id, o.yon, o.firma_id AS "firmaId", ${tarihMetni('o.tarih')} AS tarih, o.yontem, o.hesap_id AS "hesapId", o.cek_id AS "cekId",
   rtrim(o.para_birimi) AS "paraBirimi", o.kur, o.tutar, o.tutar_tl AS "tutarTl",
@@ -64,7 +65,7 @@ const HESAP = `id, ad, tur, rtrim(para_birimi) AS "paraBirimi", acilis_bakiyesi 
 const VIRMAN = `id, kaynak_hesap_id AS "kaynakHesapId", hedef_hesap_id AS "hedefHesapId", ${tarihMetni('tarih')} AS tarih, tutar, aciklama,
   iptal_zamani IS NOT NULL AS iptal, surum`;
 const DUZENLI = `id, ad, kategori, firma_id AS "firmaId", hesap_id AS "hesapId", rtrim(para_birimi) AS "paraBirimi", tutar, kdv_orani AS "kdvOrani",
-  ayin_gunu AS "ayinGunu", aktif, ${zamanMetni('olusturma')} AS olusturma, surum`;
+  ayin_gunu AS "ayinGunu", aktif, butce_birim_no AS "butceBirimNo", butce_kalemi AS "butceKalemi", ${zamanMetni('olusturma')} AS olusturma, surum`;
 const AYAR = `sirket_adi AS "sirketAdi", sektor, nakit_esigi AS "nakitEsigi", beklenen_aylik_satis AS "beklenenAylikSatis",
   beklenen_tahsil_gunu AS "beklenenTahsilGunu", risk_toleransi AS "riskToleransi", simulasyon_sayisi AS "simulasyonSayisi",
   cek_karsiliksiz_olasiligi AS "cekKarsiliksizOlasiligi", batik_gunu AS "batikGunu", anomali_esigi AS "anomaliEsigi",
@@ -166,9 +167,9 @@ export const duzenliFaturaAdaylari = (db: Db, g: { firmaId: number; donemGunu: s
       AND (date_trunc('month', b.belge_tarihi::timestamp) = date_trunc('month', $2::date::timestamp) OR date_trunc('month', b.vade::timestamp) = date_trunc('month', $2::date::timestamp))
     ORDER BY abs(b.toplam_tl - $3::numeric), b.id`,
   [g.firmaId, g.donemGunu, g.tutar]);
-export const belgeDuzenliBagla = (db: Db, id: number, duzenliId: number, kisi: number) => db.tek<{ id: number }>(
-  `UPDATE finans_belge SET duzenli_odeme_id = $2, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
-    WHERE id = $1 AND duzenli_odeme_id IS NULL AND durum <> 'iptal' RETURNING id`, [id, duzenliId, kisi]);
+export const belgeDuzenliBagla = (db: Db, id: number, duzenliId: number, butce: { butceBirimNo: number | null; butceKalemi: string | null }, kisi: number) => db.tek<{ id: number }>(
+  `UPDATE finans_belge SET duzenli_odeme_id = $2, guncelleyen_id = $3, butce_birim_no = $4, butce_kalemi = $5, guncelleme = now(), surum = surum + 1
+    WHERE id = $1 AND duzenli_odeme_id IS NULL AND durum <> 'iptal' RETURNING id`, [id, duzenliId, kisi, butce.butceBirimNo, butce.butceKalemi]);
 export const ayarGetir = <T>(db: Db, kilit = false) => db.tek<T>(`SELECT ${AYAR} FROM finans_ayar WHERE id = 1${kilit ? ' FOR UPDATE' : ''}`);
 export const dagilimGetir = (db: Db, id: number) => db.tek<{ id: number; odemeId: number; belgeId: number; odemeTutari: string; iptal: boolean }>(`SELECT ${DAGILIM} FROM finans_odeme_dagilimi WHERE id = $1 FOR UPDATE`, [id]);
 export const kdvOranlari = (db: Db) => db.sorgu<{ oran: string; gecerlilikBaslangic: string; gecerlilikBitis: string | null }>(
@@ -198,22 +199,23 @@ export interface BelgeYazimi {
   yon: string; tur: string; kategori: string; firmaId: number | null; belgeNo: string | null; aciklama: string | null; belgeTarihi: string; vade: string;
   paraBirimi: string; kur: string; tutar: string; kdvOrani: string; tevkifatPay: number | null; tevkifatPayda: number | null; duzenliOdemeId?: number | null;
   siparisId?: number | null; sevkiyatIsiId?: number | null; sevkKalemiId?: number | null; iadeBelgeId?: number | null;
+  butceBirimNo: number | null; butceKalemi: string | null;
 }
 export async function belgeEkle(db: Db, b: BelgeYazimi, kisi: number): Promise<number> {
   const s = await db.tek<{ id: number }>(
     `INSERT INTO finans_belge (yon, tur, kategori, firma_id, belge_no, aciklama, belge_tarihi, vade, para_birimi, kur, tutar, kdv_orani,
-       tevkifat_pay, tevkifat_payda, duzenli_odeme_id, siparis_id, sevkiyat_isi_id, iade_belge_id, olusturan_id, sevk_kalemi_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
+       tevkifat_pay, tevkifat_payda, duzenli_odeme_id, siparis_id, sevkiyat_isi_id, iade_belge_id, olusturan_id, sevk_kalemi_id, butce_birim_no, butce_kalemi)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22) RETURNING id`,
     [b.yon, b.tur, b.kategori, b.firmaId, b.belgeNo, b.aciklama, b.belgeTarihi, b.vade, b.paraBirimi, b.kur, b.tutar, b.kdvOrani,
-      b.tevkifatPay, b.tevkifatPayda, b.duzenliOdemeId ?? null, b.siparisId ?? null, b.sevkiyatIsiId ?? null, b.iadeBelgeId ?? null, kisi, b.sevkKalemiId ?? null]);
+      b.tevkifatPay, b.tevkifatPayda, b.duzenliOdemeId ?? null, b.siparisId ?? null, b.sevkiyatIsiId ?? null, b.iadeBelgeId ?? null, kisi, b.sevkKalemiId ?? null, b.butceBirimNo, b.butceKalemi]);
   return (s as { id: number }).id;
 }
 export function belgeGuncelle(db: Db, id: number, surum: number, b: Omit<BelgeYazimi, 'yon' | 'tur'>, kisi: number) {
   return db.tek<{ id: number }>(
     `UPDATE finans_belge SET kategori = $3, firma_id = $4, belge_no = $5, aciklama = $6, belge_tarihi = $7, vade = $8, para_birimi = $9, kur = $10,
-       tutar = $11, kdv_orani = $12, tevkifat_pay = $13, tevkifat_payda = $14, guncelleyen_id = $15, guncelleme = now(), surum = surum + 1
+       tutar = $11, kdv_orani = $12, tevkifat_pay = $13, tevkifat_payda = $14, guncelleyen_id = $15, butce_birim_no = $16, butce_kalemi = $17, guncelleme = now(), surum = surum + 1
      WHERE id = $1 AND surum = $2 RETURNING id`,
-    [id, surum, b.kategori, b.firmaId, b.belgeNo, b.aciklama, b.belgeTarihi, b.vade, b.paraBirimi, b.kur, b.tutar, b.kdvOrani, b.tevkifatPay, b.tevkifatPayda, kisi]);
+    [id, surum, b.kategori, b.firmaId, b.belgeNo, b.aciklama, b.belgeTarihi, b.vade, b.paraBirimi, b.kur, b.tutar, b.kdvOrani, b.tevkifatPay, b.tevkifatPayda, kisi, b.butceBirimNo, b.butceKalemi]);
 }
 export function belgeIptalYaz(db: Db, id: number, surum: number, neden: string | null, kisi: number) {
   return db.tek<{ id: number }>(
@@ -549,15 +551,16 @@ export const kdvOraniEkle = (db: Db, oran: string, baslangic: string, kisi: numb
 export const kdvOraniKapat = (db: Db, oran: string, baslangic: string, bitis: string, surum: number) =>
   db.tek<{ surum: number }>('UPDATE finans_kdv_orani SET gecerlilik_bitis = $3, surum = surum + 1 WHERE oran = $1 AND gecerlilik_baslangic = $2 AND surum = $4 RETURNING surum', [oran, baslangic, bitis, surum]);
 export const kdvOraniVarMi = async (db: Db, oran: string, baslangic: string) => (await db.tek('SELECT 1 FROM finans_kdv_orani WHERE oran = $1 AND gecerlilik_baslangic = $2', [oran, baslangic])) !== null;
-export interface DuzenliYazimi { ad: string; kategori: string; firmaId: number | null; hesapId: number | null; paraBirimi: string; tutar: string; kdvOrani: string; ayinGunu: number; aktif: boolean }
+export interface DuzenliYazimi { ad: string; kategori: string; firmaId: number | null; hesapId: number | null; paraBirimi: string; tutar: string; kdvOrani: string; ayinGunu: number; aktif: boolean; butceBirimNo: number | null; butceKalemi: string | null }
 export async function duzenliEkle(db: Db, d: DuzenliYazimi, kisi: number): Promise<number> {
-  const s = await db.tek<{ id: number }>(`INSERT INTO finans_duzenli_odeme (ad, kategori, firma_id, hesap_id, para_birimi, tutar, kdv_orani, ayin_gunu, aktif, olusturan_id)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`, [d.ad, d.kategori, d.firmaId, d.hesapId, d.paraBirimi, d.tutar, d.kdvOrani, d.ayinGunu, d.aktif, kisi]);
+  const s = await db.tek<{ id: number }>(`INSERT INTO finans_duzenli_odeme (ad, kategori, firma_id, hesap_id, para_birimi, tutar, kdv_orani, ayin_gunu, aktif, olusturan_id, butce_birim_no, butce_kalemi)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+  [d.ad, d.kategori, d.firmaId, d.hesapId, d.paraBirimi, d.tutar, d.kdvOrani, d.ayinGunu, d.aktif, kisi, d.butceBirimNo, d.butceKalemi]);
   return (s as { id: number }).id;
 }
 export const duzenliGuncelle = (db: Db, id: number, surum: number, d: DuzenliYazimi) =>
-  db.tek<{ id: number }>(`UPDATE finans_duzenli_odeme SET ad = $3, kategori = $4, firma_id = $5, hesap_id = $6, para_birimi = $7, tutar = $8, kdv_orani = $9, ayin_gunu = $10, aktif = $11, surum = surum + 1
-    WHERE id = $1 AND surum = $2 RETURNING id`, [id, surum, d.ad, d.kategori, d.firmaId, d.hesapId, d.paraBirimi, d.tutar, d.kdvOrani, d.ayinGunu, d.aktif]);
+  db.tek<{ id: number }>(`UPDATE finans_duzenli_odeme SET ad = $3, kategori = $4, firma_id = $5, hesap_id = $6, para_birimi = $7, tutar = $8, kdv_orani = $9, ayin_gunu = $10, aktif = $11, butce_birim_no = $12, butce_kalemi = $13, surum = surum + 1
+    WHERE id = $1 AND surum = $2 RETURNING id`, [id, surum, d.ad, d.kategori, d.firmaId, d.hesapId, d.paraBirimi, d.tutar, d.kdvOrani, d.ayinGunu, d.aktif, d.butceBirimNo, d.butceKalemi]);
 export const butceYaz = (db: Db, b: { kategori: string; baslangicAyi: string; aylikTutar: string }, kisi: number) =>
   db.tek(`INSERT INTO finans_butce (kategori, baslangic_ayi, aylik_tutar, olusturan_id) VALUES ($1, $2, $3, $4)
     ON CONFLICT (kategori, baslangic_ayi) DO UPDATE SET aylik_tutar = EXCLUDED.aylik_tutar, surum = finans_butce.surum + 1 RETURNING kategori`, [b.kategori, b.baslangicAyi, b.aylikTutar, kisi]);

@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import type {
-  amortismanCevabi, Belge, beklenenOdemelerCevabi, butceSatiri, Cek as SunucuCeki, dagilimSemasi, duzenliOdemeSemasi, esitlemeSemasi,
+  amortismanCevabi, Belge, beklenenOdemelerCevabi, ButceGiderKalemi, butceSatiri, Cek as SunucuCeki, dagilimSemasi, duzenliOdemeSemasi, esitlemeSemasi,
   faizSatiri, hesapSemasi, kapanisSatiri, kdvOraniSatiri, KurFaizOzeti, kurSatiri, mahsupSemasi, Odeme, oneriDurumuSatiri, ayarSemasi,
   SabitKiymetSatiri, skorSatiri, virmanSemasi,
 } from '#paylasilan/sozlesme/finans.ts';
@@ -69,6 +69,13 @@ export const KAT = {
 } as const;
 export type KategoriKodu = keyof typeof KAT;
 export const KAT_KOD: Record<string, KategoriKodu> = Object.fromEntries(Object.entries(KAT).map(([k, v]) => [v, k as KategoriKodu]));
+// 4947 madde 22: gider kategorisinin yıllık bütçedeki kalemi. Eğitim, bakım ve yatırım kategoriden çıkmaz, belgede seçilir.
+// KDV ödemesi ve kredi anaparası gider değildir; listede olmadıkları için kalemleri yoktur.
+const KATEGORI_KALEMI: Partial<Record<string, ButceGiderKalemi>> = {
+  mal_alimi: 'uretim_maliyeti', personel: 'personel', sgk_stopaj: 'personel', kira: 'genel_yonetim', enerji: 'genel_yonetim', lojistik: 'genel_yonetim',
+  pazarlama: 'genel_yonetim', faiz: 'genel_yonetim', diger_gider: 'genel_yonetim', kur_farki_gideri: 'genel_yonetim',
+};
+export const kategoriKalemi = (kategori: string): ButceGiderKalemi | null => KATEGORI_KALEMI[kategori] ?? null;
 export const HESAP_TURU_ADI: Record<Hesap['tur'], string> = { kasa: 'Kasa', banka: 'Banka', kredi_karti: 'Kredi kartı' };
 export const TEVKIFATLAR: readonly (readonly [string, string])[] = [['', 'Tevkifat yok'], ['2/10', '2/10'], ['3/10', '3/10'], ['4/10', '4/10'], ['5/10', '5/10'], ['7/10', '7/10'], ['9/10', '9/10']];
 

@@ -13,8 +13,9 @@ import {
   firmaEtiketleri, gecerliKdvOranlari, OLAY_KATEGORILERI, OLAYLAR, olayTarafi, paraBirimleri, planAlloc, planOzeti, takiptekiCekler, vadeVarsayilani,
   type AkisDegerleri, type CekDurumu, type KomutSonucu, type OdemeSekli, type OlayTuru,
 } from './akislar.ts';
+import { ButceAlanlari } from './ButceAlanlari.tsx';
 import { kisaTarih, kurusluMetin, paraMetni, tl } from './bicim.ts';
-import { firmaEtiketi, HESAP_TURU_ADI, sayi, TEVKIFATLAR, yuvarla, type Hesap, type HazirVeri, type SunucuCeki } from './donustur.ts';
+import { firmaEtiketi, HESAP_TURU_ADI, KAT_KOD, sayi, TEVKIFATLAR, yuvarla, type Hesap, type HazirVeri, type SunucuCeki } from './donustur.ts';
 import { kdvDahildenNet, kdvTutari } from '#paylasilan/finans-motor/kdv.ts';
 import { addDays, diffDays, gross, ymLong } from './motor.ts';
 import { OlaySecici } from './OlaySecici.tsx';
@@ -23,7 +24,7 @@ import { satisSevkleriOku, satisSiparisleriOku, useFinansKomutu, useFinansYetkis
 // Sunucunun alan adı formdakiyle aynı değil: hata ilgili alanın altına düşsün diye çevrilir.
 const SUNUCU_ALANLARI: Record<string, keyof AkisDegerleri> = {
   firmaId: 'party', tutar: 'amount', belgeTarihi: 'date', tarih: 'date', vade: 'due', kdvOrani: 'kdv', hesapId: 'hesap', kur: 'pbKur', aciklama: 'desc', belgeNo: 'fno',
-  siparisId: 'siparis', sevkiyatIsiId: 'sevk', sevkKalemiId: 'sevk', gercekBakiye: 'gercek', neden: 'aciklama', kaynakHesapId: 'kaynak', hedefHesapId: 'hedef', satisTutari: 'satisTutari', alisTutari: 'alisTutari',
+  butceBirimNo: 'birim', butceKalemi: 'kalem', siparisId: 'siparis', sevkiyatIsiId: 'sevk', sevkKalemiId: 'sevk', gercekBakiye: 'gercek', neden: 'aciklama', kaynakHesapId: 'kaynak', hedefHesapId: 'hedef', satisTutari: 'satisTutari', alisTutari: 'alisTutari',
 };
 
 // Ön denetim iletisinin form hatalarındaki yeri: hiçbir alana bağlı değildir.
@@ -252,6 +253,7 @@ function FaturaAlanlari(p: GovdeOzellikleri) {
       <IsaretKutusu etiket="Girdiğim tutar KDV dahil" checked={d.incl} onChange={(e) => dg({ incl: e.target.checked })} />
       {a > 0 && d.kdv !== '' && <p className="tc-fy-not">KDV hariç {kurusluMetin(net, d.pb)} · KDV dahil {kurusluMetin(net + kdvMetni, d.pb)}</p>}
       {Math.abs(logoFarki) > 1 && <p className="tc-fy-not"><Rozet ton="uyari">Logo toplamından farklı</Rozet> Form Logo'dan {kurusluMetin(Math.abs(logoFarki) / 100, d.pb)} {logoFarki > 0 ? 'fazla' : 'eksik'}. Tutarı ve KDV oranını denetleyin.</p>}
+      {side === 'gider' && <ButceAlanlari kategori={KAT_KOD[d.cat] ?? ''} birim={d.birim} kalem={d.kalem} degis={dg} hata={hata} />}
       {tur === 'satis' && a > 0 && <SiparisAsimi d={d} firmaId={firmaId} toplam={net + kdvMetni} />}
       <Serit etiket={side === 'gelir' ? 'Para ne zaman geliyor?' : 'Ne zaman ödenecek?'} secenekler={yontemler} secili={d.method} sec={(method) => elleDegistir({ method })} />
       {d.method === 'vadeli' && (
@@ -429,6 +431,7 @@ function SabitAlanlari(p: GovdeOzellikleri) {
         : <Girdi etiket="Tutar" type="number" min="0" step="0.01" inputMode="decimal" value={d.amount} hata={hata('amount')} onChange={(e) => dg({ amount: e.target.value })} />}
       <Girdi etiket="Ödeme tarihi" type="date" value={d.date} hata={hata('date')} onChange={(e) => dg({ date: e.target.value })} />
       <Secim etiket="Hesap" value={d.hesap} hata={hata('hesap')} bosSecenek="Hesap seçin" secenekler={hesapSecenekleri(V)} onChange={(e) => dg({ hesap: e.target.value })} />
+      {d.cat !== 'kredi' && <ButceAlanlari kategori={KAT_KOD[d.cat] ?? ''} birim={d.birim} kalem={d.kalem} degis={dg} hata={hata} />}
       <Girdi etiket="Açıklama" value={d.desc} placeholder="Örn. ayın maaşları" onChange={(e) => dg({ desc: e.target.value })} />
     </div>
   );

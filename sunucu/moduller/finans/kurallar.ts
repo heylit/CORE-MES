@@ -2,6 +2,7 @@ import type { FirmaTuru } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { durumKur, verileriHazirla, yuvarla, type FinansHamVerisi, type FirmaCekirdegi } from '#paylasilan/finans-motor/donustur.ts';
 import { kdvDahildenNet, olcekli } from '#paylasilan/finans-motor/kdv.ts';
 import { finansMotoru } from '#paylasilan/finans-motor/motor.ts';
+import { BUTCE_DISI_KATEGORILER, type ButceGiderKalemi } from '#paylasilan/sozlesme/finans.ts';
 import { aylikFaizdenGunluk, gunlukFaizdenAylik } from '#paylasilan/sozlesme/finansman.ts';
 
 // Finans iş kuralları (saf). Numara (FNS-n) ON-PAKET-finans ve KURAL-TEST.md ile aynıdır.
@@ -214,6 +215,17 @@ export function belgeDuzeltmeHatasi(b: BelgeKilitDurumu, paraAlaniDegisti: boole
   if (kurus(b.kapanan) > 0) return 'Kapanmış ya da kısmen kapanmış belgenin tutar, KDV, tevkifat, para birimi, kur, tarih ve firması değişmez; önce ödemesini iptal edin.';
   if (b.kaynak === 'logo' || b.logoEsleme === 'eslesti') return 'Logo\'dan gelen ya da Logo ile eşleşmiş belgenin bu alanları elle değişmez.';
   return null;
+}
+
+// 4947 madde 22: birim ve bütçe kalemi yalnız gerçekleşen gidere yazılır. İadeninki asıl faturadan okunur; iki yerde durursa ayrışır.
+export interface ButceAlanlari { butceBirimNo: number | null; butceKalemi: ButceGiderKalemi | null }
+export const butceAlaniOlurMu = (b: { yon: Yon; tur: string; kategori: string }): boolean =>
+  b.yon === 'gider' && b.tur !== 'iade' && !(BUTCE_DISI_KATEGORILER as readonly string[]).includes(b.kategori);
+export function butceAlaniHatasi(b: { yon: Yon; tur: string; kategori: string }, a: ButceAlanlari): string | null {
+  if ((a.butceBirimNo === null && a.butceKalemi === null) || butceAlaniOlurMu(b)) return null;
+  if (b.tur === 'iade') return 'İade faturası asıl faturanın birimini ve bütçe kalemini kullanır; ayrıca yazılmaz.';
+  if (b.yon === 'gelir') return 'Birim ve bütçe kalemi yalnız gider belgesine yazılır.';
+  return 'KDV ödemesi ve kredi anaparası bütçeye girmez; birim ve bütçe kalemi yazılmaz.';
 }
 
 // K-9: dağıtım satırı belgenin para biriminde kapanan ve ödemenin para biriminde ödenen tutarı ve aradaki kuru taşır.

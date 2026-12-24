@@ -13,7 +13,7 @@ import * as sorgular from './sorgular.ts';
 export type BirimCozucusu = (db: Db) => Promise<{ no: number; ad: string }[]>;
 let birimCozucusu: BirimCozucusu | null = null;
 export const birimCozucusuKaydet = (c: BirimCozucusu | null): void => { birimCozucusu = c; };
-const birimler = async (db: Db) => (birimCozucusu === null ? [] : birimCozucusu(db));
+export const birimler = async (db: Db): Promise<{ no: number; ad: string }[]> => (birimCozucusu === null ? [] : birimCozucusu(db));
 
 const KISITLAR = {
   finans_yil_butcesi_tekil: 'Bu yılın bütçesi az önce açıldı; sayfa yenilendi.',
