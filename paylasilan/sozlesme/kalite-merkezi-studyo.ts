@@ -375,6 +375,8 @@ export const kmNumuneCevabi = z.object({ numune: kmNumune });
 export const kmNumuneKarariGovdesi = z.object({
   karar: z.enum(KM_NUMUNE_KARARLARI),
   not: z.string().trim().min(1).max(500).nullish(),
+  // 4877: ekranda görülen en yeni ölçü; arada yeni ölçü girildiyse karar yazılmaz.
+  sonOlcumId: z.number().int().positive().max(2147483647).nullable().optional(),
 });
 
 export type KmBalon = z.output<typeof kmBalon>;

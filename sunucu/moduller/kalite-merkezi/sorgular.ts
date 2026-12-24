@@ -387,6 +387,10 @@ export function numune(db: Db, id: number): Promise<NumuneSatiri | null> {
   return db.tek(`${NUMUNE_SECIMI} WHERE n.id = $1`, [id]);
 }
 
+export function numuneler(db: Db, idler: readonly number[]): Promise<NumuneSatiri[]> {
+  return db.sorgu(`${NUMUNE_SECIMI} WHERE n.id = ANY($1::bigint[]) ORDER BY n.istendi, n.id`, [idler]);
+}
+
 // Kararsız numuneler eskiden yeniye; emir verilirse yalnız o emrin (kararlılar dahil) son numuneleri, yeniden eskiye.
 export function acikNumuneler(db: Db, sinir: number): Promise<NumuneSatiri[]> {
   return db.sorgu(`${NUMUNE_SECIMI} WHERE k.numune_id IS NULL ORDER BY n.istendi, n.id LIMIT $1`, [sinir]);

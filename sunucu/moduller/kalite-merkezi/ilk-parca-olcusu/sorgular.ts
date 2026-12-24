@@ -16,7 +16,7 @@ const donemde = (id: string, zaman: string) => `(d.zaman IS NULL OR CASE WHEN d.
 export function donemOlcumleri(db: Db, adimlar: readonly BekleyenAdimAnahtari[]): Promise<(IlkParcaOlcumu & { isEmriId: number })[]> {
   return db.sorgu(
     `SELECT DISTINCT ON (a.is_emri_id, o.balon_id, n.op_no) a.is_emri_id AS "isEmriId", o.balon_id AS "balonId", o.id::int AS id, o.deger::text AS deger, o.nitel,
-            n.op_no AS "numuneOpNo", o.kisi_id AS "kisiId"
+            n.op_no AS "numuneOpNo", o.kisi_id AS "kisiId", to_json(o.zaman) #>> '{}' AS zaman, o.kaynak
        ${DONEM}
        JOIN kalite_merkezi_olcum o ON o.uretim_emri_id = a.emir_id AND ${donemde('o.id', 'o.zaman')}
        LEFT JOIN kalite_merkezi_numune n ON n.id = o.numune_id

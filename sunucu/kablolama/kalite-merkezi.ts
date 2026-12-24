@@ -1,4 +1,4 @@
-import { adimKapilari as arkonAdimKapilari } from '../moduller/arkon/disari.ts';
+import { acikNumuneIstekleri as arkonAcikNumuneIstekleri, adimKapilari as arkonAdimKapilari } from '../moduller/arkon/disari.ts';
 import { kontrolPlaniKapisi as degisiklikKontrolPlaniKapisi, malzemeninDegisiklikleri } from '../moduller/degisiklik-yonetimi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import {
@@ -11,6 +11,7 @@ import { bag } from './bag.ts';
 export function kaliteMerkeziBaglari(): Bag[] {
   return [
     bag('arkon periyodik numune kapısı -> kalite ilk parça kararı', kaliteMerkezi.adimKapilariCozucusuKaydet, arkonAdimKapilari),
+    bag('arkon açık numune istekleri -> kalite ölçüm işleri', kaliteMerkezi.acikIstekCozucusuKaydet, arkonAcikNumuneIstekleri),
     bag('değişiklik ECO kapısı -> kontrol planı yayını', kaliteMerkezi.kontrolPlaniKapisiKaydet, degisiklikKontrolPlaniKapisi),
     bag('proses PFMEA -> kalite kontrol planı', kaliteMerkezi.pfmeaKaynagiCozucusu, prosesPfmeaKontrolKaynagi),
     bag('proses parça dosyası -> kalite PPAP dosyası', kaliteMerkezi.ppapProsesCozucusuKaydet, prosesParcaDosyasi),

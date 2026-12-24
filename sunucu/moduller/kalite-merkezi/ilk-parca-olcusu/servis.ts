@@ -6,7 +6,7 @@ import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { yururlukteOperasyonlar } from '../../rota/disari.ts';
 import { eskiRevizyonlar } from '../kurallar.ts';
 import { parcalarinNumunePlanlari, resimBalonlari, resimGruplari } from '../sorgular.ts';
-import { ilkParcaOlcuDurumu, onayEngeli, type IlkParcaOlcusu, type IlkParcaResmi, type OlcusuzOnayKipi } from './kurallar.ts';
+import { ilkParcaOlcuDurumu, onayEngeli, type IlkParcaOlcuGirdisi, type IlkParcaOlcusu, type IlkParcaResmi, type OlcusuzOnayKipi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 export interface OlculecekAdim { uretimEmriId: number; isEmriId: number | null; opNo: number | null; malzemeNo: number | null }
@@ -22,10 +22,13 @@ export async function olcusuzOnayKipi(db: Db): Promise<OlcusuzOnayKipi> {
 export const emrinSonOlcumu = sorgular.emrinSonOlcumu;
 
 // Adımların ölçü durumu, verilen sırayla; adım sayısından bağımsız sayıda sorgu.
-export async function ilkParcaOlculeri(db: Db, adimlar: readonly OlculecekAdim[]): Promise<IlkParcaOlcusu[]> {
+export const ilkParcaOlculeri = async (db: Db, adimlar: readonly OlculecekAdim[]): Promise<IlkParcaOlcusu[]> =>
+  (await ilkParcaGirdileri(db, adimlar)).map(ilkParcaOlcuDurumu);
+
+export async function ilkParcaGirdileri(db: Db, adimlar: readonly OlculecekAdim[]): Promise<IlkParcaOlcuGirdisi[]> {
   const olculen = adimlar.flatMap((a) => (a.isEmriId === null || a.malzemeNo === null ? [] : [{ uretimEmriId: a.uretimEmriId, isEmriId: a.isEmriId, malzemeNo: a.malzemeNo }]));
   const nolar = [...new Set(olculen.map((a) => a.malzemeNo))];
-  if (nolar.length === 0) return adimlar.map(() => ilkParcaOlcuDurumu({ opNo: null, kurallar: [], resimler: [], opNolari: [], olcumler: [], numuneBalonlari: [] }));
+  if (nolar.length === 0) return adimlar.map(() => ({ opNo: null, kurallar: [], resimler: [], opNolari: [], olcumler: [], numuneBalonlari: [] }));
   const operasyonlar = await yururlukteOperasyonlar(db, nolar);
   const opNo = new Map(operasyonlar.map((o): [number, number] => [o.operasyonId, o.opNo]));
   const planlar = (await parcalarinNumunePlanlari(db, nolar)).map((p) => ({ ...p, opNo: (p.operasyonId === null ? undefined : opNo.get(p.operasyonId)) ?? p.opNo }));
@@ -40,7 +43,7 @@ export async function ilkParcaOlculeri(db: Db, adimlar: readonly OlculecekAdim[]
   }))]));
   const olcumler = await sorgular.donemOlcumleri(db, olculen);
   const numuneler = await sorgular.donemNumuneleri(db, olculen);
-  return adimlar.map((a) => ilkParcaOlcuDurumu({
+  return adimlar.map((a) => ({
     opNo: a.isEmriId === null || a.malzemeNo === null ? null : a.opNo,
     kurallar: planlar.filter((p) => p.malzemeNo === a.malzemeNo && p.opNo === a.opNo).flatMap((p) => kurallarSemasi.parse(p.kurallar)),
     resimler: (a.malzemeNo === null ? undefined : resimler.get(a.malzemeNo)) ?? [],
