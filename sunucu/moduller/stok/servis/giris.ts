@@ -14,7 +14,7 @@ import { gkkGerekenKartlar, malzemeBirimDonusumleri, malzemeKullanilabilirMi, ma
 import { siparisSatirlari, siparisSatirlarininEmri, siparisSatirlarininRezerveSecimi, siparisNetTeslimleri, stokBirimiBasinaKg, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl, type TeslimDuzeltmesi, type SiparisSatiri as SiparisSatiriOkuma } from '../../satin-alma/disari.ts';
 import { depoKabulunuGeriAl } from '../../sevkiyat/disari.ts';
 import { projeAdlari } from '../../projeler/disari.ts';
-import { fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinProjeleri, isEmriOzetleri, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
+import { fasonEmirleriniKilitle, fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinProjeleri, isEmriOzetleri, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, duzeltmeEngeli, partiDenetimi, partiEtiketi, partiGereksinimi, stoklanirMi, siparisBagiEngeli, siparisMalzemeEngeli, malKabulSatirTuru, farkliKartOnayiGerekir, fasonDonusKonumuEngeli,
   karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, girisKontroluDuzeltmeEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
@@ -47,6 +47,8 @@ async function malKabulSatirlariniYaz(
 ): Promise<number[]> {
   const kisiId = k.id;
   if (tur === 'iade') await iadeSevkleriniKilitle(db, satirlar);
+  // Fason dönüşü emri kilitler: birden çok işin dönüşü tek belgedeyse emirler satır sırasıyla değil, baştan kimlik sırasıyla kilitlenir.
+  await fasonEmirleriniKilitle(db, satirlar.flatMap((s) => (s.fasonIsi === undefined ? [] : [Number(s.fasonIsi.isEmriId)])));
   // 4604 D4 (kart S3 a): yazılacak satırı olan her mal kabul (satın alma, fason dönüşü, iade, düzeltme) haritadaki alanı ister; satırda
   // konum seçilmiş olsa da. Satırsız düzeltme (belgeyi iptal) istemez.
   const kabul = satirlar.some((s) => binde(s.miktar) !== 0n) ? await malKabulAlani(db) : null;
