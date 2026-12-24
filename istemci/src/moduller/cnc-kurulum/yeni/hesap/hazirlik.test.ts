@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { durumKur } from '../depo.ts';
+import { durumKur, state } from '../depo.ts';
 import {
-  denemeBitti, gkodKur, hamKaynagiKur, PR, prAllSig, prChecks, prIsDone, PS, prSeq, prSig, prStk, prSuggest, prToolNote, type GkodProgrami,
+  denemeBitti, gkodKur, hamKaynagiKur, PR, prAllSig, prChecks, prIsDone, PS, prSeq, prSig, prStk, prSuggest, prToolNote, prKaynak, prProgAdi, type GkodProgrami,
 } from './hazirlik.ts';
 
 const SATIRLAR = [
@@ -25,11 +25,11 @@ const ORNEK = 'ornek program metni';
 beforeAll(() => {
   gkodKur({
     gParse: () => structuredClone(PROGRAM), tStation: (T) => T,
-    SAMPLE_HEID: ORNEK, SAMPLE_ISO: `${ORNEK} iso`,
   });
 });
 beforeEach(() => {
   durumKur(null, null);
+  state['gsimText'] = { name: 'ORN.H', text: ORNEK };
   PR.seq = []; PR.at = 0; PR.prog = null; PR.progKey = ''; PR.magP = null; PR.q = {};
   hamKaynagiKur(() => null);
   denemeBitti(false);
@@ -76,6 +76,19 @@ describe('hazırlık imzaları', () => {
     expect(prIsDone({ key: 'trial', g: 'trial' })).toBe(false);
     denemeBitti(true);
     expect(prIsDone({ key: 'trial', g: 'trial' })).toBe(true);
+  });
+});
+
+describe('program kaynağı (4957)', () => {
+  it('yüklenen dosya yoksa program girilmemiştir; eski örnek program seçimi girilmiş sayılmaz', () => {
+    expect(prKaynak()).toBe('cur');
+    expect(prProgAdi()).toBe('ORN.H');
+    delete state['gsimText'];
+    for (const eski of ['', 'sh', 'si', 'cur']) { PS().src = eski; expect(prKaynak()).toBeNull(); }
+    expect(prSeq().map((s) => s.key)).not.toContain('T1');
+    expect(prProgAdi()).toBe('Program girilmedi');
+    PS().src = 'none';
+    expect(prKaynak()).toBe('none');
   });
 });
 
