@@ -27,7 +27,7 @@ export async function hazirlikGerekmezIsaretle(db: Db, kisiId: number, v: { emri
   for (const g of gorevler) {
     if ((await sorgular.hazirlikGoreviniGerekmezKapat(db, g.id, kisiId)) === null) continue;
     await sorgular.gorevOlayiEkle(db, g.id, 'iptal', kisiId, `${GEREKMEZ_ONEKI}${gerekce}`);
-    await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(g.id) });
+    await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(g.id), karar: { sonuc: 'geri-cekildi', kisiId } });
     await atamaKapat(db, g.id);
     await kademeBildirimleriniKapat(db, g.id);
     iptal += 1;
