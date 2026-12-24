@@ -121,6 +121,22 @@ describe('Satış siparişleri listesinin ayrıntıları (5045)', () => {
 });
 
 describe('Kaydın kaynağı (5050)', () => {
+  it.each([
+    ['/siparisler', 'birlesik', { siparisler: [siparis(11, { proje: GOVDE, odemeKosulu: 'ORN peşin', aciklama: 'ORN not' })] }, 'SS-2026-0011', ['kaynak', 'musteriSiparisNo', 'proje', 'odemeKosulu', 'aciklama']],
+    ['/siparisler/teklifler', 'teklifler/birlesik', { teklifler: [teklif(11, { proje: GOVDE, tutar: '10.00', siparisNo: 'SS-1', musteriSiparisNo: 'ORN-PO-1', musteriRfqNo: 'ORN-R-1' })] }, 'TK-2026-0011',
+      ['kaynak', 'proje', 'tutar', 'siparis', 'musteriSiparisNo', 'musteriRfqNo']],
+  ])('%s: yeni sütunların başlığına basınca sıra sunucudan istenir (4814)', async (adres, uc, veri, no, alanlar) => {
+    const istekler = ciz(adres, FIYATLI, veri);
+    await screen.findByText(no);
+    for (const alan of alanlar) {
+      const dugme = document.querySelector<HTMLElement>(`th[data-sutun="${alan}"] .tc-tablo-sirala`);
+      expect(dugme, alan).not.toBeNull();
+      fireEvent.click(dugme!);
+      await waitFor(() => expect(istekler.filter((y) => y.startsWith(`/siparisler/${uc}?`)).at(-1)).toContain(`sirala=${alan}`));
+      await screen.findByText(no);
+    }
+  });
+
   it('teklif numarasının yanındaki dar ekran işareti yalnız Logo\'dan gelen teklifte vardır', async () => {
     ciz('/siparisler/teklifler', FIYATLI, { teklifler: [teklif(11, { logodanAlindi: true }), teklif(12, { logodanAlindi: false })] });
     await screen.findByText(/^TK-2026-0012/);

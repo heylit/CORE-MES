@@ -99,7 +99,7 @@ describe('siparisler listelerinin sıralaması (gerçek PostgreSQL)', () => {
   test('birleşik liste: henüz sipariş olmamış Logo belgesi de siparişlerle tek sırada dizilir (4763)', async () => {
     bekleyenLogoBelgeleriOkuyucuKaydet(async () => ({ senkronOncesi: 0, belgeler: [
       belge(701, 'ORN-3', { coreFirma: { id: firmalar[1]!, ad: 'ORN Çelik' }, cariAdi: 'ORN Zümrüt', net: '100', paraBirimi: 'TRY' }),
-      belge(702, 'ORN-20', { cariAdi: 'ORN Demir', hal: 'oneri' }),
+      belge(702, 'ORN-20', { cariAdi: 'ORN Demir', hal: 'oneri', musteriSiparisNo: 'ORN-PO-1' }),
       belge(703, 'ORN-4', { cariAdi: 'ORN Elma', hal: 'iptal', net: '75', paraBirimi: 'USD', termin: '2026-12-30' }),
     ] }));
     siparisLogoEksigiOkuyucuKaydet(async () => new Map());
@@ -113,6 +113,8 @@ describe('siparisler listelerinin sıralaması (gerçek PostgreSQL)', () => {
     assert.deepEqual(await nolar('tutar', 'azalan'), ['ORN-4', 'ORN-2', 'ORN-1', 'ORN-10', 'ORN-3', 'ORN-20']);
     assert.deepEqual((await nolar('termin')).slice(0, 2), ['ORN-4', 'ORN-2']);
     for (const yon of ['artan', 'azalan']) assert.deepEqual((await nolar('termin', yon)).slice(-2).sort(), ['ORN-20', 'ORN-3'], `terminsiz sonda (${yon})`);
+    assert.deepEqual((await nolar('kaynak')).slice(3).sort(), ['ORN-20', 'ORN-3', 'ORN-4'], 'bekleyen belge Logo\'dan sayılır');
+    for (const yon of ['artan', 'azalan']) assert.equal((await nolar('musteriSiparisNo', yon))[0], 'ORN-20', `belgenin müşteri numarası (${yon})`);
     await assert.rejects(liste({ sirala: 'tutar' }, { ...kisi, islemler: ['siparisler.oku'] }), (h: unknown) => h instanceof UygulamaHatasi && h.durum === 403);
     await siralamaSayfalariniDene(birlesikSiparisSorgusu.shape.sirala.unwrap().options, [...siparisIdleri, -701, -702, -703], async (s) => {
       const l = await liste(s);
@@ -122,11 +124,11 @@ describe('siparisler listelerinin sıralaması (gerçek PostgreSQL)', () => {
 
   test('birleşik teklif listesi: henüz teklif olmamış Logo teklifi de tekliflerle tek sırada dizilir (4763)', async () => {
     bekleyenLogoBelgeleriOkuyucuKaydet(async () => ({ senkronOncesi: 0, belgeler: [
-      belge(801, 'ORN-3', { coreFirma: { id: firmalar[1]!, ad: 'ORN Çelik' }, cariAdi: 'ORN Zümrüt', termin: '2026-12-30' }),
-      belge(802, 'ORN-20', { cariAdi: 'ORN Demir', tarih: '2020-12-04' }),
+      belge(801, 'ORN-3', { coreFirma: { id: firmalar[1]!, ad: 'ORN Çelik' }, cariAdi: 'ORN Zümrüt', termin: '2026-12-30', net: '100', paraBirimi: 'TRY' }),
+      belge(802, 'ORN-20', { cariAdi: 'ORN Demir', tarih: '2020-12-04', musteriSiparisNo: 'ORN-PO-1' }),
     ] }));
     siparisLogoEksigiOkuyucuKaydet(async () => new Map());
-    const liste = (s: object) => o().vt.tx((db) => birlesikTeklifListesi(db, birlesikTeklifSorgusu.parse(s), true));
+    const liste = (s: object) => o().vt.tx((db) => birlesikTeklifListesi(db, birlesikTeklifSorgusu.parse(s), true, kisi));
     const nolar = async (sirala: string, yon = 'artan') => (await liste({ sirala, yon })).satirlar.map((x) => (x.kaynak === 'logo' ? x.logoNo : x.no));
     assert.deepEqual(await nolar('no'), ['ORN-1', 'ORN-2', 'ORN-3', 'ORN-10', 'ORN-20']);
     assert.deepEqual(await nolar('firma'), ['ORN-1', 'ORN-3', 'ORN-2', 'ORN-20', 'ORN-10'], 'Cam, Çelik, Çelik, Demir, Zımba');
@@ -135,6 +137,11 @@ describe('siparisler listelerinin sıralaması (gerçek PostgreSQL)', () => {
     assert.deepEqual((await nolar('olusturma')).slice(0, 2), ['ORN-3', 'ORN-20'], 'Logo belgesinin açılışı kendi tarihidir');
     assert.deepEqual((await nolar('istenen')).slice(0, 3), ['ORN-3', 'ORN-2', 'ORN-1']);
     for (const yon of ['artan', 'azalan']) assert.deepEqual((await nolar('istenen', yon)).slice(-2).sort(), ['ORN-10', 'ORN-20'], `tarihsiz sonda (${yon})`);
+    assert.deepEqual((await nolar('kaynak')).slice(3).sort(), ['ORN-20', 'ORN-3']);
+    for (const yon of ['artan', 'azalan']) {
+      assert.equal((await nolar('tutar', yon))[0], 'ORN-3', `belgenin tutarı (${yon})`);
+      assert.equal((await nolar('musteriSiparisNo', yon))[0], 'ORN-20', `belgenin müşteri numarası (${yon})`);
+    }
     await o().sahip.sorgu("INSERT INTO siparisler_teklif_surumu (teklif_id, surum_no, olusturan_id) VALUES ($1, 1, $2)", [teklifIdleri[1], kisi.id]);
     for (const yon of ['artan', 'azalan']) assert.equal((await nolar('surum', yon))[0], 'ORN-2', `sürümü olmayan sonda (${yon})`);
     await siralamaSayfalariniDene(birlesikTeklifSorgusu.shape.sirala.unwrap().options, [...teklifIdleri, -801, -802], async (s) => {
@@ -157,7 +164,7 @@ describe('siparisler listelerinin sıralaması (gerçek PostgreSQL)', () => {
     await siralamaSayfalariniDene(siparisListesiSorgusu.shape.sirala.unwrap().options, siparisIdleri,
       (s) => o().vt.tx((db) => siparisler.siparisListesi(db, siparisListesiSorgusu.parse(s), kisi)));
     await siralamaSayfalariniDene(teklifListesiSorgusu.shape.sirala.unwrap().options, teklifIdleri,
-      (s) => o().vt.tx((db) => siparisler.teklifListesi(db, teklifListesiSorgusu.parse(s))));
+      (s) => o().vt.tx((db) => siparisler.teklifListesi(db, teklifListesiSorgusu.parse(s), kisi)));
     await siralamaSayfalariniDene(rfqListesiSorgusu.shape.sirala.unwrap().options, rfqIdleri,
       (s) => o().vt.tx((db) => rfqListesi(db, rfqListesiSorgusu.parse(s))));
     for (const sirala of ['malzeme', 'constructor', 's.no; DROP TABLE siparisler_siparis']) {

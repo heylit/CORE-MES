@@ -261,6 +261,57 @@ describe('siparisler liste araması (gerçek PostgreSQL, gerçek giriş)', () =>
     assert.equal((await oku(yonetici, '/siparisler/birlesik?kaynak=baska')).statusCode, 400);
   });
 
+  test('4814 yeni sütunlar düz ve birleşik listede aynı sıralanır; boş değer iki yönde de sonda; tutar kabul edilen sürümündür ve fiyat işlemi ister', async () => {
+    const f = await firma('Deneme Sıra Firması');
+    const proje = (ad: string): Promise<Proje> => tamam(gonder('/projeler', { ad, kategori: 'PRJ', firmaId: f }));
+    const [zimba, cizgi] = [await proje('Deneme Zımba'), await proje('Deneme Çizgi')];
+    const kisi = { id: yoneticiId, ad: 'Deneme Kişi', islemler: [...ISLEMLER] };
+    const s1 = (await o().vt.tx((db) => logodanSiparisAc(db, kisi, {
+      siparis: logodanSiparisGovdesi.parse({ firmaId: f, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-15'), kdvOrani: '20', musteriSiparisNo: 'ORN-S-10', satirlar: [kalem(mil)] }),
+      logoKayitNo: '9301', satirKayitNolari: [93011], onayla: false }))).siparis;
+    const s2 = await siparisAc(f, { musteriSiparisNo: 'ORN-S-2', satirlar: [kalem(mil)] });
+    const s3 = await siparisAc(f, { satirlar: [kalem(mil)] });
+    for (const [x, p, odeme, aciklama] of [[s1, zimba.id, 'Peşin', 'Çelik'], [s2, cizgi.id, null, 'Zımba'], [s3, null, '30 gün', 'Cam']] as const) {
+      await o().sahip.sorgu('UPDATE siparisler_siparis SET proje_id = $2, odeme_kosulu = $3, aciklama = $4 WHERE id = $1', [x.id, p, odeme, aciklama]);
+    }
+    // Teklifler ayrı firmadadır: siparişe dönüşenler sipariş sırasına karışmaz.
+    const g = await firma('Deneme Sıra Teklif');
+    const teklifi = (ad: string) => teklifAc(g, { baslik: ad, satirlar: [{ malzemeNo: mil, tanim: 'Deneme', miktar: '1' }] });
+    const [ilk, t3, orta] = [await teklifi('Deneme bir'), await teklifi('Deneme üç'), await teklifi('Deneme iki')];
+    const ver = (x: TeklifAyrintisi, fiyat: string) => komut(x, 'surum-ver', { fiyatlar: [{ satirId: x.satirlar[0]!.id, birimFiyat: fiyat }] });
+    const donustur = async (x: TeklifAyrintisi, no: string): Promise<TeklifAyrintisi> => {
+      await tamam(gonder(`/siparisler/teklifler/${x.id}/siparise-donustur`, { surum: x.surum, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-20'), kdvOrani: '20', musteriSiparisNo: no }));
+      return x;
+    };
+    const t1 = await donustur(await komut(await ver(ilk, '90'), 'kabul', { surumNo: 1 }), 'ORN-S-10');
+    const t2 = await donustur(await komut(await ver(await ver(orta, '1200'), '5'), 'kabul', { surumNo: 1 }), 'ORN-S-2');
+    const rfq = async (no: string) => (await tamam<{ id: number }>(gonder('/siparisler/rfq/ekle', { firmaId: g, musteriRfqNo: no, konu: 'Deneme', kalemler: [{ tanim: 'Deneme', miktar: '1' }] }))).id;
+    for (const [x, p, r] of [[t1, zimba.id, await rfq('ORN-R-10')], [t2, cizgi.id, await rfq('ORN-R-2')], [t3, null, null]] as const) {
+      await o().sahip.sorgu('UPDATE siparisler_teklif SET proje_id = $2, rfq_id = $3 WHERE id = $1', [x.id, p, r]);
+    }
+
+    const sira = async (yol: string, firmaId: number, adlar: ReadonlyMap<number, number>, sirala: string, yon: string): Promise<(number | undefined)[]> =>
+      (await tamam<{ satirlar: { id: number }[] }>(oku(yonetici, `${yol}?firmaId=${firmaId}&sirala=${sirala}&yon=${yon}`))).satirlar.map((x) => adlar.get(x.id));
+    const siparisSirasi = new Map([[s1.id, 1], [s2.id, 2], [s3.id, 3]]);
+    const teklifSirasi = new Map([[t1.id, 1], [t2.id, 2], [t3.id, 3]]);
+    for (const [yollar, firmaId, adlar, beklenen] of [
+      [['/siparisler', '/siparisler/birlesik'], f, siparisSirasi, {
+        musteriSiparisNo: [[2, 1, 3], [1, 2, 3]], proje: [[2, 1, 3], [1, 2, 3]], odemeKosulu: [[3, 1, 2], [1, 3, 2]], aciklama: [[3, 1, 2], [2, 1, 3]], kaynak: [[2, 3, 1], [1, 3, 2]],
+      }],
+      [['/siparisler/teklifler', '/siparisler/teklifler/birlesik'], g, teklifSirasi, {
+        tutar: [[1, 2, 3], [2, 1, 3]], proje: [[2, 1, 3], [1, 2, 3]], siparis: [[1, 2, 3], [2, 1, 3]], musteriSiparisNo: [[2, 1, 3], [1, 2, 3]], musteriRfqNo: [[2, 1, 3], [1, 2, 3]],
+      }],
+    ] as const) {
+      for (const yol of yollar) {
+        for (const [alan, [artan, azalan]] of Object.entries(beklenen)) {
+          assert.deepEqual([await sira(yol, firmaId, adlar, alan, 'artan'), await sira(yol, firmaId, adlar, alan, 'azalan')], [artan, azalan], `${yol} ${alan}`);
+        }
+      }
+    }
+    const fiyatsiz = await girisYap(['siparisler.oku']);
+    for (const yol of ['/siparisler/teklifler', '/siparisler/teklifler/birlesik']) assert.equal((await oku(fiyatsiz, `${yol}?sirala=tutar`)).statusCode, 403, yol);
+  });
+
   test('T12 CORE\'a girmemiş Logo belgesi aynı kuralla aranır; CORE firmasının adı da', () => {
     const belge = {
       no: 'ORN-SS-1', logoNo: 'ORN-LG-1', cariKodu: 'ORN-C-1', cariAdi: 'Deneme cari', coreFirma: { id: 1, ad: 'Deneme Işık' }, musteriSiparisNo: 'ORN-PO-5',

@@ -31,7 +31,7 @@ import { talepSatisBirimi, teklifBirimleriniUygula, teklifFiyatBirimleri } from 
 import { teklifSurumuBelgeIzi } from './rfq-belgeleri.ts';
 import { logoBekleyenleri, siparisAyrintisi, siparisEkle, siparisRevizeEt } from './servis.ts';
 import { siparisEpostasi, teklifEpostasi } from './satis-epostasi-kurallar.ts';
-import { eslesenBelgeler, eslesenTeklifler } from './liste-arama.ts';
+import { eslesenBelgeler, eslesenTeklifler, projeAdSirasi } from './liste-arama.ts';
 import * as sorgular from './sorgular.ts';
 import { satisTaslagiHazirla, satisTaslagiYaz, yerTutaniKaldir } from './teklif-deneme.ts';
 import {
@@ -61,12 +61,14 @@ async function cevir(db: Db, satirlar: TeklifBaslikSatiri[]): Promise<Teklif[]> 
   }));
 }
 
-export async function teklifListesi(db: Db, sorgu: TeklifListesiSuzgeci): Promise<SayfaliListe<Teklif>> {
+// `kullanici` yalnız tutara göre sıralamada gerekir; başka modüllerin okuması onsuz çağırır.
+export async function teklifListesi(db: Db, sorgu: TeklifListesiSuzgeci, kullanici?: Kullanici): Promise<SayfaliListe<Teklif>> {
   const suzgec = { eslesen: await eslesenTeklifler(db, sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, arsiv: sorgu.arsiv === 'evet', malzemeNo: sorgu.malzemeNo ?? null };
   const firmaSirasi = sorgu.sirala === 'firma' ? await firmaAdSirasi(db) : [];
+  const projeSirasi = sorgu.sirala === 'proje' ? await projeAdSirasi(db, 'teklif') : [];
   return sayfaliListe(sorgu, {
     say: () => sorgular.teklifSay(db, suzgec),
-    satirlar: async (dilim) => cevir(db, await sorgular.teklifSatirlari(db, suzgec, sorgu, { firmaSirasi }, dilim)),
+    satirlar: async (dilim) => cevir(db, await sorgular.teklifSatirlari(db, suzgec, sorgu, { firmaSirasi, projeSirasi, kullanici }, dilim)),
   });
 }
 
@@ -99,7 +101,7 @@ async function listeBilgileriyle(db: Db, teklifler: readonly Teklif[], fiyatGoru
 }
 
 // 4763 S6: teklifler ile eksiği yüzünden henüz teklif olmamış Logo teklifleri tek listede (satış siparişlerindeki kural).
-export async function birlesikTeklifListesi(db: Db, sorgu: BirlesikTeklifSuzgeci, fiyatGorur: boolean): Promise<BirlesikTeklifCevabi> {
+export async function birlesikTeklifListesi(db: Db, sorgu: BirlesikTeklifSuzgeci, fiyatGorur: boolean, kullanici: Kullanici): Promise<BirlesikTeklifCevabi> {
   const suzgec = { eslesen: await eslesenTeklifler(db, sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, arsiv: sorgu.arsiv === 'evet', malzemeNo: null };
   const { belgeler, senkronOncesi, eksikler } = await logoBekleyenleri(db, 'satis-teklifi', { ara: '', firmaId: suzgec.firmaId, fiyatGorur });
   const sekmede = sorgu.kaynak !== 'core' && bekleyenTeklifSekmede(suzgec.durum, suzgec.arsiv) ? eslesenBelgeler(belgeler, sorgu.ara) : [];
@@ -107,13 +109,15 @@ export async function birlesikTeklifListesi(db: Db, sorgu: BirlesikTeklifSuzgeci
     suzgec, logodan: sorgu.kaynak === undefined ? null : sorgu.kaynak === 'logo', tekliflerDahil: kume !== 'cift-sayim', degisenler: kume === 'eksik' ? [...eksikler.keys()] : null,
     belgeler: sekmede.filter((b) => kume === null || bekleyenKumede(b, kume)).map((b) => ({
       logoKayitNo: b.logoKayitNo, no: b.no ?? b.logoNo, tarih: b.tarih, termin: b.termin, hal: b.hal, firmaId: b.coreFirma?.id ?? null, firma: b.cariAdi ?? b.cariKodu,
+      tutar: b.net, paraBirimi: b.paraBirimi, musteriSiparisNo: b.musteriSiparisNo,
     })),
   });
   const secilen = kaynak(sorgu.kume ?? null);
   const firmalar = sorgu.sirala === 'firma' ? await firmaAdlari(db, await firmaAdSirasi(db)) : new Map<number, string>();
+  const projeSirasi = sorgu.sirala === 'proje' ? await projeAdSirasi(db, 'teklif') : [];
   const liste = await sayfaliListe(sorgu, {
     say: () => sorgular.birlesikTeklifSay(db, secilen),
-    satirlar: (dilim) => sorgular.birlesikTeklifAnahtarlari(db, secilen, sorgu, firmalar, dilim),
+    satirlar: (dilim) => sorgular.birlesikTeklifAnahtarlari(db, secilen, sorgu, { firmalar, projeSirasi, kullanici }, dilim),
   });
   const basliklar = await cevir(db, await sorgular.tekliflerKimlikle(db, liste.satirlar.filter((a) => a > 0)));
   const teklifler = new Map((await listeBilgileriyle(db, basliklar, fiyatGorur)).map((t) => [t.id, t]));

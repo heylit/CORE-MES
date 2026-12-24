@@ -31,7 +31,7 @@ import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreB
 import type { DurumKomutu, RevizyonDegisikligi, RevizyonHali } from './kurallar.ts';
 import { siparisDegistiBildir, siparisIptalEdildiBildir, siparisRevizeEdildiBildir, siparisOnaylandiBildir, siparisOnayiGeriAlindiBildir } from './siparis-olaylari.ts';
 import { kalemBirimleriniUygula, kalemSiparisBirimi, korunanBirimFiyatlari, revizyonBirimleriniUygula, type TeklifBirimi } from './birim-servis.ts';
-import { eslesenBelgeler, eslesenSiparisler } from './liste-arama.ts';
+import { eslesenBelgeler, eslesenSiparisler, projeAdSirasi } from './liste-arama.ts';
 import * as sorgular from './sorgular.ts';
 import type { BaslikAlanlari, SiparisKilidi, KalemSatiri, SiparisSatiri as BaslikSatiri } from './sorgular.ts';
 import { birakilanProjeler, projeBilgileri, projeOzeti, satisProjeleriniKur, silinenTeklifProjeleri, siparisProjeleriniBagla } from './teklif-projesi.ts';
@@ -113,9 +113,10 @@ export async function siparisListesi(db: Db, sorgu: SiparisListesiSuzgeci, kulla
     arsiv: sorgu.arsiv === undefined ? null : sorgu.arsiv === 'evet', malzemeNo: sorgu.malzemeNo ?? null,
   };
   const firmaSirasi = sorgu.sirala === 'firma' ? await firmaAdSirasi(db) : [];
+  const projeSirasi = sorgu.sirala === 'proje' ? await projeAdSirasi(db, 'siparis') : [];
   return sayfaliListe(sorgu, {
     say: () => sorgular.siparisSay(db, suzgec),
-    satirlar: async (dilim) => cevir(db, await sorgular.siparisSatirlari(db, suzgec, sorgu, { firmaSirasi, kullanici }, dilim)),
+    satirlar: async (dilim) => cevir(db, await sorgular.siparisSatirlari(db, suzgec, sorgu, { firmaSirasi, projeSirasi, kullanici }, dilim)),
   });
 }
 
@@ -174,14 +175,15 @@ export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzge
     suzgec, logodan: sorgu.kaynak === undefined ? null : sorgu.kaynak === 'logo', siparislerDahil: kume === null || kume === 'eksik', eksikliler: kume === 'eksik' ? [...eksikler.keys()] : null,
     belgeler: sekmede.filter((b) => kume === null || bekleyenKumede(b, kume)).map((b) => ({
       logoKayitNo: b.logoKayitNo, no: b.no ?? b.logoNo, tarih: b.tarih, termin: b.termin, hal: b.hal, tutar: b.net, paraBirimi: b.paraBirimi,
-      firmaId: b.coreFirma?.id ?? null, firma: b.cariAdi ?? b.cariKodu,
+      firmaId: b.coreFirma?.id ?? null, firma: b.cariAdi ?? b.cariKodu, musteriSiparisNo: b.musteriSiparisNo,
     })),
   });
   const secilen = kaynak(sorgu.kume ?? null);
   const firmalar = sorgu.sirala === 'firma' ? await firmaAdlari(db, await firmaAdSirasi(db)) : new Map<number, string>();
+  const projeSirasi = sorgu.sirala === 'proje' ? await projeAdSirasi(db, 'siparis') : [];
   const liste = await sayfaliListe(sorgu, {
     say: () => sorgular.birlesikSay(db, secilen),
-    satirlar: (dilim) => sorgular.birlesikAnahtarlar(db, secilen, sorgu, { firmalar, kullanici }, dilim),
+    satirlar: (dilim) => sorgular.birlesikAnahtarlar(db, secilen, sorgu, { firmalar, projeSirasi, kullanici }, dilim),
   });
   const idler = liste.satirlar.filter((a) => a > 0);
   const siparisler = new Map((await kalemleriyle(db, await cevir(db, await sorgular.siparislerKimlikle(db, idler)))).map((s) => [s.id, s]));
