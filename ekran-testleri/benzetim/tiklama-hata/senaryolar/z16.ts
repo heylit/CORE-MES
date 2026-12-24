@@ -58,7 +58,7 @@ export const z16: TiklamaSenaryosu = {
       await tikla('Sıradaki işe geç', dugme(t.sayfa, /Sıradaki işe geç/));
       await t.sayfa.waitForTimeout(1_500);
       await s.esit('Geçince ekrandaki operasyon', 10, () => t.op(), 0);
-      await bekleGorunsun('Beklenen fason adım', t.sayfa.getByText(/önceki adımı bekliyor · Op 20 .*\(fason\)/).first());
+      await bekleGorunsun('Beklenen fason adım', t.sayfa.getByText(/Op 20 .*\(fason\) bekleniyor/).first());
       await s.esit('OP 25 başlama saati', null, async () => (await baslamaSaatleri(i, emirId))[25] ?? null, 0);
     });
     await s.adim(SON, async () => {

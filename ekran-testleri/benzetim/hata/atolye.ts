@@ -348,8 +348,9 @@ export class Atolye {
     await this.kayit(rol, `OP ${String(is.opNo)}: ${adet > 0 ? '+' : ''}${String(adet)} sağlam`, 'counts', this.satir(is, { kind: 'good', delta: adet, ...(kart === null ? {} : { refakatPartisiId: kart }) }));
   }
 
+  // Ölçüsü tanımlı olmayan parçanın bekleyen sayımı yalnız gerekçeyle onaylanır (4901).
   async ilkParca(e: Emir, is: IsEmri): Promise<void> {
-    await this.tamam(KALITE, `OP ${String(is.opNo)}: ilk parça onayı`, 'POST', `/api/kalite-merkezi/ilk-parca/${String(e.id)}/karar`, { karar: 'onay', isEmriId: is.id });
+    await this.tamam(KALITE, `OP ${String(is.opNo)}: ilk parça onayı`, 'POST', `/api/kalite-merkezi/ilk-parca/${String(e.id)}/karar`, { karar: 'onay', isEmriId: is.id, gerekce: 'Benzetim: kontrol planı yok' });
   }
 
   async bitir(is: IsEmri, rol: Hesap = OPERATOR): Promise<void> {

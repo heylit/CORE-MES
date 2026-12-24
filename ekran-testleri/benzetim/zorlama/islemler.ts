@@ -214,7 +214,7 @@ export const ISLEMLER: readonly Islem[] = [
     ad: 'ilk-parca-karari', uc: 'POST /kalite-merkezi/ilk-parca/:uretimEmriId/karar', agirlik: 3,
     istek({ d }, s) {
       const x = kat(calisan(d), eleman(s, 0));
-      return x === null ? null : { hesap: KALITE, yontem: 'POST', yol: `/api/kalite-merkezi/ilk-parca/${metin(x.e.id)}/karar`, govde: { karar: eleman(s, 1) % 10 === 9 ? 'ret' : 'onay', isEmriId: x.i.id } };
+      return x === null ? null : { hesap: KALITE, yontem: 'POST', yol: `/api/kalite-merkezi/ilk-parca/${metin(x.e.id)}/karar`, govde: { karar: eleman(s, 1) % 10 === 9 ? 'ret' : 'onay', isEmriId: x.i.id, gerekce: 'Benzetim: kontrol planı yok' } };
     },
   },
   {
