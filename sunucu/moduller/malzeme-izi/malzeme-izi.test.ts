@@ -8,6 +8,7 @@ import { malzeme360Cevabi, malzemeAramaCevabi } from '#paylasilan/sozlesme/malze
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { malzemeAra } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { degerGrubuToplamlari } from '../stok/disari.ts';
 
@@ -107,5 +108,27 @@ describe('malzeme-izi uçları (gerçek PostgreSQL)', () => {
     const v = malzeme360Cevabi.parse((await oku('yonetici', `/malzeme-izi/malzemeler/${String(a)}`)).govde);
     assert.deepEqual(v.stok?.gruplar, [{ grup: 'kullanilabilir', miktar: '5' }, { grup: 'hurda', miktar: '2' }]);
     assert.equal(v.stok?.toplam, '7.000');
+  });
+
+  test('MIZ-U5 giriş listesinde stoğu olan önce gelir, içinde kod sırası sürer; bakiyesi olmayan null; sayfa ve toplam değişmez (4927)', async () => {
+    const nolar: number[] = [];
+    for (const [i, ad] of ['a', 'b', 'c', 'd'].entries()) nolar.push((await kart(`miz-srl-${ad}`, 'hammadde', 40 + i, `Sırala ${ad}`))!.no);
+    const [a, b, c, dd] = nolar as [number, number, number, number];
+    const kabul = (await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const hurda = (await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'MIZ-HURDA'"))!.id;
+    const bakiye = (m: number, konum: number, miktar: string) => o().sahip.sorgu(
+      'INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) VALUES ($1, $2, $3, now())', [m, konum, miktar]);
+    await bakiye(b, kabul, '3');
+    await bakiye(dd, kabul, '-2');
+    // Toplamı sıfırlanan ya da eksiye düşen malzeme stoklu sayılmaz.
+    await bakiye(c, kabul, '1');
+    await bakiye(c, hurda, '-1');
+    const l = malzemeAramaCevabi.parse((await oku('yonetici', `/malzeme-izi/malzemeler?metin=${encodeURIComponent('Sırala')}`)).govde);
+    assert.deepEqual(l.satirlar.map((s) => [s.id, s.stok === null ? null : Number(s.stok)]), [[b, 3], [a, null], [c, 0], [dd, -2]]);
+    assert.equal(l.toplam, 4);
+    // Süzmez, yalnız sıralar: iki sayfada her kart bir kez gelir. Sıra istemeyen çağıran stok kodu sırasını görür.
+    const sayfalar = await Promise.all([1, 2].map((sayfa) => malzemeAra(o().vt, { metin: 'Sırala', once: [b, dd], sayfa, sayfaBoyu: 2 })));
+    assert.deepEqual(sayfalar.map((s) => s.satirlar.map((x) => x.id)), [[b, dd], [a, c]]);
+    assert.deepEqual((await malzemeAra(o().vt, { metin: 'Sırala', sayfa: 1 })).satirlar.map((x) => x.id), nolar);
   });
 });
