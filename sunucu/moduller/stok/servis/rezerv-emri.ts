@@ -342,7 +342,11 @@ export async function kaynakPaylari(db: Db, kaynaklar: readonly EmirsizKaynak[])
 export async function emrinSatirPayi(db: Db, malzemeId: number, statuId: number, uretimEmriId: number, k: { konumId: number; partiId: number | null; kalite: KaliteDurumu }): Promise<bigint> {
   const satir = (await konumdakiSerbest(db, k.konumId)).filter((x) => x.malzemeId === malzemeId && x.partiId === k.partiId && x.statuId === statuId && x.kaliteDurumu === k.kalite);
   if (satir.length === 0) return 0n;
-  return (await emirsizSatirlariBol(db, satir)).reduce((t, x) => (x.uretimEmriId === uretimEmriId ? t + binde(x.miktar) : t), 0n);
+  const burada = (await emirsizSatirlariBol(db, satir)).reduce((t, x) => (x.uretimEmriId === uretimEmriId ? t + binde(x.miktar) : t), 0n);
+  if (burada <= 0n) return 0n;
+  // Kendi lotu ayrılmasa da işin satırında görünür; ayrılanı kaldırılmış ya da kapanmış işin payı yoktur.
+  const { pay } = await emrinStatuPayi(db, malzemeId, statuId, uretimEmriId);
+  return pay < burada ? pay : burada;
 }
 
 export const SARTLI_PAY_DEGISTI = 'Şartlı parçanın payı az önce değişti; yeniden deneyin.';

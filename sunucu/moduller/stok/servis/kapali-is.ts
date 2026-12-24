@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
-import { binde, kapaliIsHamIletisi } from '../kurallar.ts';
+import { binde, kapaliIsFazlaIletisi, kapaliIsHamIletisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
 import { emirAilesi } from './kol-emri.ts';
@@ -154,6 +154,13 @@ export async function kapaliIseHamGider(db: Db, t: { malzemeId: number; uretimEm
   if (eksik === null) return false;
   if (t.miktar > eksik) throw dogrulama(kapaliIsHamIletisi(durum, eksik), 'miktar');
   return true;
+}
+// Teslim alırken onaylanan fazla da eksiyi aşmaz; aşarsa istasyonda sahipsiz hammadde kalırdı. Teslimin kendisi yoldakilerin içindedir.
+export async function kapaliIsFazlaAlmaz(db: Db, t: { malzemeId: number; uretimEmriId: number | null; hedefKonumId: number; miktar: string }, alinan: bigint): Promise<void> {
+  const durum = t.uretimEmriId === null ? undefined : (await emirDurumlari(db, [t.uretimEmriId])).get(t.uretimEmriId);
+  if (t.uretimEmriId === null || (durum !== 'bitti' && durum !== 'iptal')) return;
+  const kalan = await kapaliIsinHamEksisi(db, t.malzemeId, t.uretimEmriId, t.hedefKonumId) ?? 0n;
+  if (alinan > binde(t.miktar) + kalan) throw dogrulama(kapaliIsFazlaIletisi(durum, binde(t.miktar) + kalan), 'miktar');
 }
 // Deponun hammadde satırında, o hammaddeden eksisi duran kapanmış işler kendi satırıyla görünür (5000 ile aynı). Lotu kişi seçer: her satır, tek başına
 // verebileceği kadarını gösterir; aynı eksi iki satırda görünse de sunucu bir kez kabul eder.
