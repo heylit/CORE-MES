@@ -264,6 +264,9 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
   const kontrolAdimlari = ayrinti.data?.adimlar ?? [];
   const malzemeNo = emir?.malzemeNo ?? null;
   const resim = useKucukResimler('malzemeler', malzemeNo === null ? [] : [malzemeNo]);
+  // Emrin sabit çizimi varsa resim ondan gelir: kartın yeni çizimi değil, üretilen parça görünür. Önizlemesi yoksa resim kutusu boş kalır.
+  const sabitRevizyonId = emir?.parcaCizimRevizyonId ?? null;
+  const emrinResmi = sabitRevizyonId !== null ? { revizyonId: sabitRevizyonId } : malzemeNo === null ? null : resim.get(malzemeNo);
   const sekmeHam = adres.get('sekme');
   // Açılış sekmesi emrin durumuna göre: üretimi biten emirde iş stok ve kapanıştadır, öncesinde adımlardadır.
   const acilis: SekmeAdi = emir?.durum === 'bitti' ? 'stok' : 'adimlar';
@@ -325,7 +328,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
       {emir && ayrinti.data && (
         <>
           <header className="tc-emir-bas">
-            {malzemeNo !== null && <KucukResimKutusu resim={resim.get(malzemeNo)} ad={emir.parcaAd} boy="orta" />}
+            {malzemeNo !== null && <KucukResimKutusu resim={emrinResmi} ad={emir.parcaAd} boy="orta" />}
             <div className="tc-emir-bas-metin">
               <div className="tc-emir-bas-no">
                 <h2>{emir.emirNo}</h2>

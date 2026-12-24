@@ -4,13 +4,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { BelgeAyrintisi, BelgeListesiCevabi, BelgeSatiri, MalzemeBelgeleriCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts';
+import type { BelgeAyrintisi, BelgeListesiCevabi, BelgeSatiri, MalzemeBelgeleriCevabi, YayinEtkisiCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { CerceveSayacBaglami } from '../../ortak/rota/cerceve-sayaclari.ts';
 import { gorunenKomutlar } from '../../ortak/rota/komutlar.ts';
 import { IKINCI_MENULER, SAYFALAR } from '#paylasilan/sayfalar.ts';
 import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { Belgeler } from './Belgeler.tsx';
+import { rotalar } from './rotalar.tsx';
 import { komutlar } from './komutlar.ts';
 import { BelgeSayfasi } from './BelgeSayfasi.tsx';
 import { PdfDuzenleyici } from './duzenle/PdfDuzenleyici.tsx';
@@ -96,8 +97,7 @@ function ac(adres: string) {
             <Route path="/cizimler/arsiv" element={<Belgeler arsiv />} />
             <Route path="/cizimler/teknik-resim" element={<Belgeler tur="teknik-resim" />} />
             <Route path="/cizimler/3b-model" element={<Belgeler tur="3b-model" />} />
-            <Route path="/cizimler/sertifika" element={<Belgeler tur="sertifika" />} />
-            <Route path="/cizimler/irsaliye" element={<Belgeler tur="irsaliye" />} />
+            {rotalar.filter((r) => /diger|sertifika|irsaliye|kroki/.test(r.yol)).map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}
             <Route path="/cizimler/belge/:id" element={<BelgeSayfasi />} />
             <Route path="/cizimler/belge/:id/duzenle/:revizyonId" element={<PdfDuzenleyici />} />
           </Routes>
@@ -295,20 +295,81 @@ describe('cizimler ekranları', () => {
     expect(gorunen(OKUR)).toEqual([]);
   });
 
-  it('CZ-16: 3B bölümü Makineler 3B ve Malzemeler 3B sekmeleriyle açılır; sekme sorguya makine süzgecini yazar, öbür bölümlerde sekme yok', async () => {
+  it('CZ-16, 4951: 3B bölümü parça modelleriyle açılır, makineler ikinci sekmededir; sekme sorguya makine süzgecini yazar, öbür bölümlerde sekme yok', async () => {
     const cagrilar = sunucuKur(YAZAR);
     ac('/cizimler/3b-model');
-    const makine = await screen.findByRole('tab', { name: /Makineler 3B/ });
-    expect(makine.getAttribute('aria-selected')).toBe('true');
-    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('tur=3b-model') && c.yol.includes('makine=evet'))).toBe(true); });
-    fireEvent.click(screen.getByRole('tab', { name: /Malzemeler 3B/ }));
+    const malzeme = await screen.findByRole('tab', { name: /Malzemeler 3B/ });
+    expect(malzeme.getAttribute('aria-selected')).toBe('true');
     await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('tur=3b-model') && c.yol.includes('makine=hayir'))).toBe(true); });
+    fireEvent.click(screen.getByRole('tab', { name: /Makineler 3B/ }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('tur=3b-model') && c.yol.includes('makine=evet'))).toBe(true); });
     cleanup();
     const ikinci = sunucuKur(YAZAR);
     ac('/cizimler/teknik-resim');
     await screen.findByRole('button', { name: /Yeni belge/ });
     expect(screen.queryByRole('tab', { name: /Makineler 3B/ })).toBeNull();
     expect(ikinci.some((c) => c.yol.includes('makine='))).toBe(false);
+  });
+
+  it('4951: az kullanılan türler tek maddede sekmelidir; eski tür adresi sekmesine gider, sekme sorguyu değiştirir', async () => {
+    const cagrilar = sunucuKur(YAZAR);
+    ac('/cizimler/kroki');
+    expect((await screen.findByRole('tab', { name: /Kroki/ })).getAttribute('aria-selected')).toBe('true');
+    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('tur=kroki'))).toBe(true); });
+    fireEvent.click(screen.getByRole('tab', { name: /Rapor/ }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('tur=rapor'))).toBe(true); });
+    const menu = JSON.stringify(IKINCI_MENULER);
+    expect([menu.includes('"/cizimler/digerleri"'), menu.includes('"/cizimler/kroki"')]).toEqual([true, false]);
+  });
+
+  it('4951: eski "Diğer" adresi kendi sekmesine gider, sorgusu korunur', async () => {
+    const cagrilar = sunucuKur(YAZAR);
+    ac('/cizimler/diger?yeni=1');
+    expect((await screen.findByRole('tab', { name: /^Diğer/ })).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByRole('dialog', { name: 'Yeni belge' })).toBeTruthy();
+    await waitFor(() => { expect(cagrilar.some((c) => c.yol.includes('tur=diger'))).toBe(true); });
+  });
+
+  const yayinPenceresi = async (belge: BelgeAyrintisi, etki: YayinEtkisiCevabi | null) => {
+    sunucuKur(YAYINCI);
+    const temel = vi.mocked(fetch);
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      const yol = adres.replace('/api', '');
+      if (yol === '/cizimler/7') return json(200, belge);
+      if (yol === '/cizimler/7/revizyonlar/12/yayin-etkisi') return etki === null ? json(500, { kod: 'HATA', mesaj: 'Okunamadı.' }) : json(200, etki);
+      return temel(adres, ayar);
+    }));
+    ac('/cizimler/belge/7');
+    fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
+    return within(await screen.findByRole('dialog'));
+  };
+
+  it('4951: yayın penceresi eski çizimde kalan emirleri numara ve revizyonla, revizyonu seçilmemişleri ayrı yazar; yayın yine yapılabilir', async () => {
+    const p = await yayinPenceresi(AYRINTI, {
+      eskideKalan: [{ emirId: 3, emirNo: 'UE-DNM-00003', revizyon: '00' }, { emirId: 5, emirNo: 'UE-DNM-00005', revizyon: null }],
+      secilmemis: [{ emirId: 4, emirNo: 'UE-DNM-00004' }],
+    });
+    expect(await p.findByText('2 açık emir eski çizimde kalır')).toBeTruthy();
+    expect(p.getByRole('link', { name: 'UE-DNM-00003' }).closest('li')?.textContent).toBe('UE-DNM-00003 · Rev\u00a000');
+    expect(p.getByRole('link', { name: 'UE-DNM-00005' }).closest('li')?.textContent).toBe('UE-DNM-00005 · revizyon kodu yok');
+    expect(p.getByText('1 açık emirde parça revizyonu seçilmemiş')).toBeTruthy();
+    expect(p.getByText(/eskiye düşer/)).toBeTruthy();
+    expect((p.getByRole('button', { name: 'Yayınla' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('4951: ilk yayında "eskiye düşer" yazmaz; malzemesi olmayan çizim uyarır; emirler okunamazsa bunu söyler', async () => {
+    const p = await yayinPenceresi({ ...AYRINTI, baglar: [], revizyonlar: AYRINTI.revizyonlar.filter((r) => r.id === 12) }, null);
+    expect(p.queryByText(/eskiye düşer/)).toBeNull();
+    expect(p.getByText(/ilk yayını/)).toBeTruthy();
+    expect(p.getByText('Malzemeye bağlı değil')).toBeTruthy();
+    expect(await p.findByText(/Açık üretim emirleri okunamadı/)).toBeTruthy();
+  });
+
+  it('4951: makineye bağlı 3B model malzeme istemez', async () => {
+    const [bag] = AYRINTI.baglar;
+    const p = await yayinPenceresi({ ...AYRINTI, tur: '3b-model', baglar: [{ ...bag!, hedefModul: 'istasyonlar', hedefId: 5 }] }, { eskideKalan: [], secilmemis: [] });
+    expect(await p.findByText('Bu çizimle süren açık üretim emri yok.')).toBeTruthy();
+    expect(p.queryByText('Malzemeye bağlı değil')).toBeNull();
   });
 
   it('ayrıntı yayındaki revizyonu gösterir; yayınlama yalnız yayınlama yetkisiyle', async () => {
@@ -452,7 +513,7 @@ describe('cizimler ekranları', () => {
     await waitFor(() => { expect(within(pencere).queryByText(/Bu makine fabrika haritasında yok/)).toBeNull(); });
   });
 
-  it('malzemeye bağla: stok kodu ya da adla aranır, aktif kart seçilir ve kart no gönderilir', async () => {
+  it('yeni belge (4951) ve malzemeye bağla: stok kodu ya da adla aranır, aktif kart seçilir ve kart no gönderilir', async () => {
     const cagrilar = sunucuKur(YAZAR);
     const temel = vi.mocked(fetch);
     vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
@@ -463,8 +524,28 @@ describe('cizimler ekranları', () => {
         const hepsi = [{ id: 8, kod: 'HM-DNM-00002', ad: 'Deneme çubuk', birim: 'KG' }, { id: 9, kod: 'MM-DNM-00001', ad: 'Deneme flanş', birim: 'AD' }];
         return json(200, { malzemeler: hepsi.filter((m) => `${m.kod} ${m.ad}`.toLocaleLowerCase('tr').includes(ara.toLocaleLowerCase('tr'))) });
       }
+      if (yol === '/dosyalar/eksikler') return json(200, { eksikler: [] });
+      if (yol.startsWith('/cizimler/ayni-dosya?')) return json(200, { yerler: [] });
+      if (yol === '/cizimler' && ayar?.method === 'POST') { cagrilar.push({ yontem: 'POST', yol, govde: JSON.parse(ayar.body as string) }); return json(200, AYRINTI); }
       return temel(adres, ayar);
     }));
+    ac('/cizimler?yeni=1');
+    const yeni = await screen.findByRole('dialog');
+    expect(within(yeni).getByLabelText('Bağlanacak malzeme kartı')).toBeTruthy();
+    fireEvent.change(within(yeni).getByLabelText(/^Belge adı/), { target: { value: 'Deneme çubuk resmi' } });
+    fireEvent.change(yeni.querySelector('input[type=file]')!, { target: { files: [Object.defineProperty(new File(['%PDF-'], 'cubuk.pdf', { type: 'application/pdf' }), 'arrayBuffer', { configurable: true, value: async () => new TextEncoder().encode('%PDF-').buffer })] } });
+    const kart = within(yeni).getByLabelText('Bağlanacak malzeme kartı') as HTMLSelectElement;
+    await waitFor(() => { expect(kart.options.length).toBe(3); });
+    fireEvent.change(kart, { target: { value: '9' } });
+    // Arama seçili kartı listeden düşürünce seçim de düşer.
+    fireEvent.change(within(yeni).getByLabelText('Malzeme ara'), { target: { value: 'HM-DNM' } });
+    await waitFor(() => { expect(kart.options.length).toBe(2); });
+    await waitFor(() => { expect(kart.value).toBe(''); });
+    fireEvent.change(kart, { target: { value: '8' } });
+    fireEvent.click(within(yeni).getByRole('button', { name: 'Yükle' }));
+    await waitFor(() => { expect(cagrilar.find((c) => c.yontem === 'POST' && c.yol === '/cizimler')?.govde).toMatchObject({ ad: 'Deneme çubuk resmi', malzemeNo: 8 }); });
+    cleanup();
+    cagrilar.length = 0;
     ac('/cizimler/belge/7');
     fireEvent.click(await screen.findByRole('button', { name: 'Malzemeye bağla' }));
     const pencere = await screen.findByRole('dialog');
