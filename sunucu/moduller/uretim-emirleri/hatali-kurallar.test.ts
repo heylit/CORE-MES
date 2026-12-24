@@ -83,16 +83,26 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
 
   test('1045 b: emir yalnız kendi kalite adımı hurda ya da redle sağlamsız kapandıysa durur', () => {
     const adimlar = [
-      { id: 1, sira: 1, durum: 'tamam', saglamAdet: 0 }, { id: 2, sira: 2, durum: 'tamam', saglamAdet: 0 }, { id: 3, sira: 3, durum: 'bekliyor', saglamAdet: null },
+      { id: 1, sira: 1, opNo: 10, durum: 'tamam', saglamAdet: 0 }, { id: 2, sira: 2, opNo: 20, durum: 'tamam', saglamAdet: 0 }, { id: 3, sira: 3, opNo: 30, durum: 'bekliyor', saglamAdet: null },
     ];
     const kayit = (karar: string | null, hedefEmirId = 7) => ({ uretimEmriId: 7, hedefEmirId, kaliteIsEmriId: 2, karar });
-    assert.equal(hataliDurduMu(adimlar, [kayit('red')]), true);
-    assert.equal(hataliDurduMu(adimlar, [kayit('hurda')], 3), true);
-    assert.equal(hataliDurduMu(adimlar, [kayit('hurda')], 1), false);
-    assert.equal(hataliDurduMu(adimlar, [kayit('rework')]), false);
-    assert.equal(hataliDurduMu(adimlar, [kayit(null)]), false);
-    assert.equal(hataliDurduMu(adimlar, [kayit('red', 8)]), false, 'kolda karar ana emri durdurmaz');
-    assert.equal(hataliDurduMu([...adimlar.slice(0, 2), { id: 3, sira: 3, durum: 'calisiyor', saglamAdet: null }], [kayit('red')]), false);
+    assert.equal(hataliDurduMu(adimlar, [kayit('red')], []), true);
+    assert.equal(hataliDurduMu(adimlar, [kayit('hurda')], [], 3), true);
+    assert.equal(hataliDurduMu(adimlar, [kayit('hurda')], [], 1), false);
+    assert.equal(hataliDurduMu(adimlar, [kayit('rework')], []), false);
+    assert.equal(hataliDurduMu(adimlar, [kayit(null)], []), false);
+    assert.equal(hataliDurduMu(adimlar, [kayit('red', 8)], []), false, 'kolda karar ana emri durdurmaz');
+    assert.equal(hataliDurduMu([...adimlar.slice(0, 2), { id: 3, sira: 3, opNo: 30, durum: 'calisiyor', saglamAdet: null }], [kayit('red')], []), false);
+  });
+
+  test('5015: koldan parça gelecek adım ve ondan öncekiler durmaz; geçilmiş adımda katılmış kol durmayı kaldırmaz', () => {
+    const adimlar = [
+      { id: 2, sira: 2, opNo: 25, durum: 'tamam', saglamAdet: 0 }, { id: 3, sira: 3, opNo: 30, durum: 'bekliyor', saglamAdet: null }, { id: 4, sira: 4, opNo: 40, durum: 'bekliyor', saglamAdet: null },
+    ];
+    const kayit = [{ uretimEmriId: 7, hedefEmirId: 7, kaliteIsEmriId: 2, karar: 'hurda' }];
+    assert.equal(hataliDurduMu(adimlar, kayit, [30]), false);
+    assert.equal(hataliDurduMu(adimlar, kayit, [40], 3), false, 'OP 40\'ta katılacak kol, OP 30 başlamazsa yolda kalırdı');
+    assert.equal(hataliDurduMu(adimlar, kayit, [20, 25]), true);
   });
 
   test('4019 hataliMakinesi: pay verilirse payın makinesi, yoksa adımın ataması; kişi payında kişinin açık makinesi, başkasınınki değil', () => {
