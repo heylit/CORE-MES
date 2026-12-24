@@ -10,9 +10,10 @@ const EN_AZ_KARAKTER = 3;
 const HARF = /\p{L}/u;
 const DEGISTIRICI = new Set(['Shift', 'CapsLock', 'AltGraph']);
 
+// `data-okutma-ayir`: okutma kutusunun içindeki yazı alanı; etiket oraya da yazılmaz.
 function sayiKutusu(hedef: EventTarget | null): HTMLInputElement | null {
   if (!(hedef instanceof HTMLInputElement)) return null;
-  return hedef.type === 'number' || ['numeric', 'decimal'].includes(hedef.getAttribute('inputmode') ?? '') ? hedef : null;
+  return hedef.dataset['okutmaAyir'] !== undefined || hedef.type === 'number' || ['numeric', 'decimal'].includes(hedef.getAttribute('inputmode') ?? '') ? hedef : null;
 }
 
 // React kendi değer izleyicisini kullanır; değişikliği görmesi için yerel ayarlayıcı ve input olayı gerekir.

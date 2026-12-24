@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IsMalzemeleriCevabi, IstasyonSepetiSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { gonderParcasi, isimKur, siradakiMalzeme, type IsimVerisi, type Parca } from './isim-kurallar.ts';
+import { gonderParcasi, isimKur, okutulanParcalar, siradakiMalzeme, type IsimVerisi, type Parca } from './isim-kurallar.ts';
 import { parcaNotu } from './isim-metinleri.ts';
 import { ornekTeslim } from './test-ortak.tsx';
 
@@ -102,5 +102,15 @@ describe('4868 İşim: Gönder ve kaybolmaması gerekenler', () => {
     const onceki = { ...s({ malzemeId: 7, statuId: 1, miktar: '5.000' }), kaynak: { id: 2, kod: 'IST-2', ad: 'Torna' } };
     const cekli = kur({ isler: [is([m({ malzemeId: 8 }), m({ tasinan: true })])], gelecek: [onceki] });
     expect(siradakiMalzeme(cekli), 'önceki istasyonda duran, depodan istemekten önce').toMatchObject({ hal: 'is', eylem: 'cek' });
+  });
+});
+
+describe('4868 okutulan etiketin satırı', () => {
+  const malzeme = (partiId: number | null) => ({ tur: 'malzeme' as const, malzeme: { id: 9, kod: null, ad: null, birim: null }, parti: partiId === null ? null : { id: partiId, etiket: 'ORN-L' }, yerler: [] });
+  const parcalari = [gonderParcasi(s()), gonderParcasi(s({ partiId: 6 })), gonderParcasi(s({ malzemeId: 10 }))];
+  it('lot yazıyorsa yalnız o lotun satırı, yazmıyorsa malzemenin bütün satırları', () => {
+    expect(okutulanParcalar(malzeme(6), parcalari)).toEqual([parcalari[1]]);
+    expect(okutulanParcalar(malzeme(null), parcalari)).toEqual(parcalari.slice(0, 2));
+    expect(okutulanParcalar({ tur: 'bilinmiyor', kod: 'ORN' }, parcalari)).toEqual([]);
   });
 });

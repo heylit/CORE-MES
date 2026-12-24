@@ -1,6 +1,9 @@
+import type { TeslimYeri } from '#paylasilan/sozlesme/stok.ts';
+
 // Kontrol kutusunun saf kuralları (4843). `imza`, kişinin gördüğü sayı ve yer dışında komutu değiştiren bilgidir (gelen teslimin miktarı gibi).
 // `uyari`: not uyarı renginde yazar. `engel`: satır bu hâliyle yazılamaz; nedeni satırda yazar, onay kapanır.
-export interface KontrolSatiri { anahtar: string; ad: string; is: string | null; miktar: string; nereden: string; nereye: string; not?: string | null; imza?: string; engel?: string | null; uyari?: boolean }
+// `hedefYer`: `nereye`nin kendisi; yer etiketi okutulunca satırı bu onaylar. Yer seçilmediyse null.
+export interface KontrolSatiri { anahtar: string; ad: string; is: string | null; miktar: string; nereden: string; nereye: string; not?: string | null; imza?: string; engel?: string | null; uyari?: boolean; hedefYer?: TeslimYeri | null }
 // `yaz` satırın kendi komutudur; kimlik kutu açılırken satıra verilir ve yeniden denemede değişmez, cevabı yitirilen yazı ikinci kez işlenmez.
 export interface KontrolIsi extends KontrolSatiri { yaz: (kimlik: string) => Promise<unknown> }
 export type KontrolFarki = { tur: 'yok' | 'degisti'; metin: string };
