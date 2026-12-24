@@ -146,7 +146,8 @@ describe('4710 emir sayfasında Emri düzenle', () => {
 
   it('adet engeli sunucunun nedeniyle yazılır; adet penceresi olmayan görünümde yolu söylenir', async () => {
     sayfa(YAZAR, () => adimli(), { 'GET /adimli-emirler/5/adet-onizleme': engel('OP 20 terminalde.') });
-    await waitFor(async () => { expect(kilitli(await emirPenceresi(), 'Adet', 'OP 20 terminalde.').textContent).toBe('40'); });
+    const engelli = await emirPenceresi();
+    await waitFor(() => { expect(kilitli(engelli, 'Adet', 'OP 20 terminalde.').textContent).toBe('40'); });
     cleanup(); vi.unstubAllGlobals();
     sayfa(YAZAR, () => adimli(), {}, null);
     expect(kilitli(await emirPenceresi(), 'Adet', 'Adet, Reçete ve Rota okuma yetkisiyle emir sayfasından değişir.')).toBeTruthy();
