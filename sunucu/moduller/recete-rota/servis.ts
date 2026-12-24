@@ -24,7 +24,7 @@ import { ADIM_YERI_TURLERI, durumRevizyonlari, patlatmaDugumleri, patlatmaRevizy
 import type { AraHalCozumu, DurumRotaRevizyonu, OpNumaralariDizildi } from '../rota/disari.ts';
 import type { malzemeAra } from '../malzemeler/disari.ts';
 import { aktifMalzemelerSinirli, malzemeOzetleri, olcuBirimleri } from '../malzemeler/disari.ts';
-import { emirlerinNetSarfi, emrinRezerveleri, malzemeStokDurumlari, sonHareketler, statuluStoklar, statuStoklari, stokMiktarlari, turdekiAktifKonumlar } from '../stok/disari.ts';
+import { emirlereVerilen, emrinRezerveleri, malzemeStokDurumlari, sonHareketler, statuluStoklar, statuStoklari, stokMiktarlari, turdekiAktifKonumlar } from '../stok/disari.ts';
 import { takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import {
   adimCiktisiBul, adimKimligi, araStokHavuzuKur, bagFarklari, emirMalzemeIhtiyaclari, bagiDegisenUrunler, jsondanSatirlar, degerBicimeUyarMi, emirleriCevir, adimAdetleriCevir, hareketleriCevir, isMerkeziCevir, malzemeMaliyetHaritasi, maliyetCevir,
@@ -364,7 +364,7 @@ export async function malzemeIhtiyaci(db: Db, kullanici: Kullanici, emirId?: num
   const sonuclar = emirMalzemeIhtiyaclari({
     durum: d,
     kopyalar: await emirlerinMalzemeIhtiyaci(db, kayitlar),
-    sarflar: await emirlerinNetSarfi(db, kayitlar),
+    sarflar: await emirlereVerilen(db, kayitlar),
     araStok: stokGorunur ? araStokHavuzuKur(statuler, await statuluStoklar(db, statuKartlari)) : new Map(),
   }).filter((x) => emirId === undefined || x.emirId === emirId);
   const kartlar = await malzemeOzetleri(db, [...new Set(sonuclar.flatMap((x) => [...x.hammadde.map((h) => h.malzemeNo), ...x.yanUrun.map((y) => y.malzemeNo)]))]);

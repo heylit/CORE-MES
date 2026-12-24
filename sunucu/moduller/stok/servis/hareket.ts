@@ -29,6 +29,7 @@ import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts
 import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, kabulKonumu, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { karantinadakiFasonPaylari } from './fason-gkk.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
+import { elleGeriAlmayla, elleVerilebilirMi } from './elle-payi.ts';
 import { kalanKimligi } from './teslim.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
 
@@ -76,6 +77,7 @@ export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu): Promise<
   const karantina = karantinaEngeli(konum.tur, { cikisNedeni: g.cikisNedeni });
   if (karantina) throw gecersiz(karantina);
   await sarfEmriDenetle(db, kisiId, g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId));
+  await elleVerilebilirMi(db, g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId), g.cikisNedeni);
   const p = await kaynakPartisi(db, malzemeId, konumId, g.partiId === undefined ? undefined : g.partiId === null ? null : Number(g.partiId), 'partiId', kalite);
   await karantinadakiIadeDenetle(db, konum.tur, p.partiId);
   const sktNotu = await sktGecmisDenetle(db, p.partiId, g.sktOnay === true);
@@ -673,7 +675,8 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
   });
 }
 export async function geriAl(db: Db, kisiId: number, hareketId: number, g: { eksiOnay?: boolean | undefined; aciklama?: string | null | undefined }): Promise<HareketCevabi> {
-  const id = await tersCevir(db, kisiId, hareketId, g.eksiOnay === true, g.aciklama ?? null, false, true);
+  const eski = await sorgular.hareketBul(db, hareketId);
+  const id = await elleGeriAlmayla(db, kisiId, eski === null ? [] : [eski], () => tersCevir(db, kisiId, hareketId, g.eksiOnay === true, g.aciklama ?? null, false, true));
   const h = await sorgular.hareketBul(db, id);
   return { hareketIdler: [id], onayliEksi: h?.onayliEksi ?? false };
 }
@@ -685,11 +688,13 @@ export async function topluGeriAl(db: Db, kisiId: number, g: TopluGeriAlKomutu):
   const yazilan: number[] = [];
   const hareketler: NonNullable<Awaited<ReturnType<typeof sorgular.hareketBul>>>[] = [];
   for (const id of idler) { const h = await sorgular.hareketBul(db, id); if (h) hareketler.push(h); }
-  await siraliKilitle(db, ...hareketler.flatMap((h) => [
-    { malzemeId: h.malzemeId, konumId: h.kaynakKonumId, partiId: h.partiId, statuId: h.kaynakStatuId },
-    { malzemeId: h.malzemeId, konumId: h.hedefKonumId, partiId: h.partiId, statuId: h.hedefStatuId },
-  ]));
-  for (const id of [...idler].sort((a, b) => b - a)) yazilan.push(await tersCevir(db, kisiId, id, g.eksiOnay === true, g.aciklama ?? null, false, true));
+  await elleGeriAlmayla(db, kisiId, hareketler, async () => {
+    await siraliKilitle(db, ...hareketler.flatMap((h) => [
+      { malzemeId: h.malzemeId, konumId: h.kaynakKonumId, partiId: h.partiId, statuId: h.kaynakStatuId },
+      { malzemeId: h.malzemeId, konumId: h.hedefKonumId, partiId: h.partiId, statuId: h.hedefStatuId },
+    ]));
+    for (const id of [...idler].sort((a, b) => b - a)) yazilan.push(await tersCevir(db, kisiId, id, g.eksiOnay === true, g.aciklama ?? null, false, true));
+  });
   // İşlem tek bağlantıdadır: sorgular sırayla gider (pg aynı istemcide eşzamanlı sorguyu reddedecek).
   let onayliEksi = false;
   for (const id of yazilan) if ((await sorgular.hareketBul(db, id))?.onayliEksi === true) { onayliEksi = true; break; }
