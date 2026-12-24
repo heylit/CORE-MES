@@ -8,7 +8,7 @@ import { acikTalepler } from './adim-durumu.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
 import { EMIR_YOK, ZINCIR_LISTE_DEGISTI, acikEmirIhlali, zincirIptalIhlali, zincirListesiAyni } from './kurallar.ts';
 import type { ZincirDugumu } from './kurallar.ts';
-import { adimliIptal } from './is-emri-servis.ts';
+import { adimliIptal, iptaldeUstuKilitle } from './is-emri-servis.ts';
 import { smartesKapanisEngeli } from './smartes-kapanis.ts';
 import { kapatilabilirTalepler, talepleriKapat, talepleriOnceKilitle } from './talep-kapatma.ts';
 import type { KapatilacakTalep } from './talep-kapatma.ts';
@@ -63,13 +63,14 @@ export async function iptalOnizleme(db: Db, id: number): Promise<IptalOnizlemeCe
   };
 }
 
-// Tek işlem (uç): kök ve açık alt ağaç kilitlenir (kök, sonra kimlik sırasıyla), ağaç yeniden okunur; araya alt emir girdiyse ya da pencerenin
+// Tek işlem (uç): kökün üstü, kök ve açık alt ağaç kilitlenir (altlar kimlik sırasıyla), ağaç yeniden okunur; araya alt emir girdiyse ya da pencerenin
 // gördüğünden farklıysa 409 ve hiçbiri iptal olmaz. Önce yapraklar, sonra kök iptal yazılır; her biri iptal olayını yayar (stok rezerve ve depo
 // istekleri, plan bayat işareti, hazırlık görevleri). Dinleyici hatası bütün iptali geri alır.
 export async function altlariylaIptal(db: Db, kullanici: Kullanici, id: number, g: { surum: number; altEmirIdleri: readonly number[]; talepler?: readonly KapatilacakTalep[] }): Promise<void> {
   if (!islemVarMi(kullanici, YETKI)) throw yetkiYok();
   const talepler = g.talepler ?? [];
   await talepleriOnceKilitle(db, talepler);
+  await iptaldeUstuKilitle(db, id);
   const once = await acikAltlar(db, id);
   const kok = await s.ustEmirBul(db, id, true);
   if (kok === null || kok.malzemeNo === null) throw bulunamadi(EMIR_YOK);
