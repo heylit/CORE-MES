@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { BekleyenAlisFaturasi } from '#paylasilan/sozlesme/logo.ts';
 import { akisKomutu, bosDegerler, type AkisDegerleri } from '../akislar.ts';
 import { ornekHamVeri } from '../ornek-ham-veri.ts';
+import '../test-bolumler.ts';
 import { finansAc, json, OKUYAN, sunucuKur, YAZAN } from '../test-ortak.tsx';
 import { finansiKur } from '../veri.ts';
 import { kayitDegerleri, kayitEngeli, kdvOraniBul, numarasizMetni } from './kurallar.ts';

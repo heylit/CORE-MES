@@ -1,12 +1,12 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { csvIndir } from '../../../ortak/veri/csv.ts';
 import { belge, ornekHamVeri } from './ornek-ham-veri.ts';
+import './test-bolumler.ts';
 import { finansAc, komutToplayici, OKUYAN, sunucuKur, YAZAN } from './test-ortak.tsx';
 import { finansiKur } from './veri.ts';
 
 vi.mock('../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
-beforeAll(async () => { await Promise.all([import('./kayitlar/index.tsx'), import('./raporlar/index.tsx')]); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.mocked(csvIndir).mockClear(); });
 
 // Açıklaması olan belgenin numarası motorun açıklamasında yoktur: numara yalnız ekranın belgeden okumasıyla bulunur.

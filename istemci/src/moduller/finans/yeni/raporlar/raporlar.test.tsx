@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
+import '../test-bolumler.ts';
 import { finansAc, json, OKUYAN, sunucuKur, YAZAN, type Istek } from '../test-ortak.tsx';
 
 // Raporların ekran testleri: her yazma düğmesi için izinli ve reddedilen (gizli) görünüm; her yazma kendi ucuna tek istek.
