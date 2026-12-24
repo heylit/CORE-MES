@@ -7,6 +7,8 @@ export { ozet } from './servis.ts';
 export { ilkParcaKarari } from './servis.ts';
 // 4901: bekleyenin ilk parça mı periyodik numune kararını mı beklediğini terminal modülü söyler (kablolama).
 export { adimKapilariCozucusuKaydet, type AdimKapilari } from './ilk-parca-olcusu/servis.ts';
+// 4877: açık numunenin ilk parça mı periyodik mi olduğunu terminal modülü söyler (kablolama).
+export { acikIstekCozucusuKaydet } from './olcum-isleri/servis.ts';
 // Arkon'un ilk parça kapısı kararı buradan okur (denetim #12): emir başına son karar; kararsız emir haritada yoktur. Yetki denetlemez.
 export { adimIlkParcaKararlari, ilkParcaKararlari } from './servis.ts';
 // 3689-2: ilk parça onayının tek kaynağı numune planıdır. Arkon ilk parça kapısını ve sayım kilidini parça ve OP başına buradan okur;

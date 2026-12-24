@@ -18,6 +18,8 @@ import {
   STUDYO_ILETILER, balonPlaniReddi, grupPlaniReddi, karakteristikPlaniReddi, tepkiPlaniReddi, kapanmisEmirReddi, eskiRevizyonlar, balonYeriReddi, numuneDurumu, numuneIstegiReddi, numuneKarariReddi, numunePlaniReddi, olcumIstegiReddi, plandanIlkParca, olcumSonucu, prosesKarakteristigiReddi, studyoResimTuru, kontrolPlaniIcerigi, icerikMetni,
 } from './kurallar.ts';
 import type { MuayeneAqlAyari, StudyoIletisi } from './kurallar.ts';
+import { enYeni } from './ilk-parca-olcusu/kurallar.ts';
+import { OLCUMLER_DEGISTI, goruntuEskiMi } from './olcum-isleri/kurallar.ts';
 import { bugunkuOpNo, type RotaOperasyonu } from './numune-plani/kurallar.ts';
 import { isEmriPlanlari, parcaPlanlari, type ParcaPlani, type PlanAdimi } from './numune-plani/servis.ts';
 import * as sorgular from './sorgular.ts';
@@ -482,6 +484,10 @@ export async function emirNumuneleri(db: Db, uretimEmriId: number): Promise<KmNu
   return numunelerCevabi(db, await sorgular.emirNumuneleri(db, uretimEmriId, NUMUNE_SINIRI));
 }
 
+export async function numuneleriOku(db: Db, idler: readonly number[]): Promise<KmNumune[]> {
+  return idler.length === 0 ? [] : numunelerCevabi(db, await sorgular.numuneler(db, idler));
+}
+
 export async function numuneOku(db: Db, numuneId: number): Promise<KmNumune> {
   const n = await sorgular.numune(db, numuneId);
   if (n === null) throw bulunamadi(STUDYO_ILETILER.numuneYok);
@@ -547,12 +553,14 @@ export async function olcumYaz(db: Db, kisiId: number, kaynak: KmOlcumKaynagi, g
 }
 
 // Numunenin tek kararı vardır (600 a: kararın sahibi Kalite Merkezi'dir). Kural Arkon kalite istasyonunun düğmeleriyle aynıdır.
-export async function numuneKarari(db: Db, kisiId: number, numuneId: number, karar: KmNumuneKarari, not: string | null): Promise<KmNumune> {
+export async function numuneKarari(db: Db, kisiId: number, numuneId: number, karar: KmNumuneKarari, not: string | null, gorulenOlcumId?: number | null): Promise<KmNumune> {
   if (!(await sorgular.numuneKilitle(db, numuneId))) throw bulunamadi(STUDYO_ILETILER.numuneYok);
   const n = (await sorgular.numune(db, numuneId))!;
   await kapanmisEmreYazma(db, n.uretimEmriId);
   if (n.karar !== null) throw cakisma(STUDYO_ILETILER.kararVar);
-  const red = numuneKarariReddi(karar, not, n.balonlar, await sorgular.numuneOlcumleri(db, [numuneId]));
+  const olcumler = await sorgular.numuneOlcumleri(db, [numuneId]);
+  if (goruntuEskiMi(gorulenOlcumId, enYeni(olcumler))) throw cakisma(OLCUMLER_DEGISTI);
+  const red = numuneKarariReddi(karar, not, n.balonlar, olcumler);
   if (red !== null) throw ret(red, red === 'redGerekcesiz' ? 'not' : 'karar');
   if (!(await sorgular.numuneKarariYaz(db, { numuneId, karar, not, kisiId }))) throw cakisma(STUDYO_ILETILER.kararVar);
   return numuneOku(db, numuneId);
