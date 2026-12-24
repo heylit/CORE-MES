@@ -153,6 +153,22 @@ export const duzenliGetir = <T>(db: Db, id: number, kilit = false) => db.tek<T>(
 export const duzenliAydaOdendiMi = async (db: Db, id: number, tarih: string) => (await db.tek<{ var: boolean }>(
   `SELECT EXISTS (SELECT 1 FROM finans_belge WHERE duzenli_odeme_id = $1 AND durum <> 'iptal'
      AND date_trunc('month', belge_tarihi::timestamp) = date_trunc('month', $2::date::timestamp)) AS var`, [id, tarih]))?.var === true;
+// 5001: "Ödendi" denirken firmanın o dönemde kayıtlı, düzenli ödemeye bağlı olmayan gider belgeleri. Dönem, belge ya da vade ayıdır:
+// ay sonunda kesilip sonraki ay ödenen fatura da görünsün. Tutarı en yakın olan önde.
+export const duzenliFaturaAdaylari = (db: Db, g: { firmaId: number; donemGunu: string; tutar: string }) => db.sorgu<{
+  id: number; belgeNo: string | null; aciklama: string | null; belgeTarihi: string; vade: string; paraBirimi: string; toplam: string; kalan: string; ayniAy: boolean;
+}>(
+  `SELECT b.id, b.belge_no AS "belgeNo", b.aciklama, ${tarihMetni('b.belge_tarihi')} AS "belgeTarihi", ${tarihMetni('b.vade')} AS vade, rtrim(b.para_birimi) AS "paraBirimi",
+          b.toplam::text AS toplam, (b.toplam - finans_belge_kapanan(b.id))::text AS kalan,
+          date_trunc('month', b.belge_tarihi::timestamp) = date_trunc('month', $2::date::timestamp) AS "ayniAy"
+     FROM finans_belge b
+    WHERE b.firma_id = $1 AND b.yon = 'gider' AND b.tur <> 'iade' AND b.durum <> 'iptal' AND b.duzenli_odeme_id IS NULL
+      AND (date_trunc('month', b.belge_tarihi::timestamp) = date_trunc('month', $2::date::timestamp) OR date_trunc('month', b.vade::timestamp) = date_trunc('month', $2::date::timestamp))
+    ORDER BY abs(b.toplam_tl - $3::numeric), b.id`,
+  [g.firmaId, g.donemGunu, g.tutar]);
+export const belgeDuzenliBagla = (db: Db, id: number, duzenliId: number, kisi: number) => db.tek<{ id: number }>(
+  `UPDATE finans_belge SET duzenli_odeme_id = $2, guncelleyen_id = $3, guncelleme = now(), surum = surum + 1
+    WHERE id = $1 AND duzenli_odeme_id IS NULL AND durum <> 'iptal' RETURNING id`, [id, duzenliId, kisi]);
 export const ayarGetir = <T>(db: Db, kilit = false) => db.tek<T>(`SELECT ${AYAR} FROM finans_ayar WHERE id = 1${kilit ? ' FOR UPDATE' : ''}`);
 export const dagilimGetir = (db: Db, id: number) => db.tek<{ id: number; odemeId: number; belgeId: number; odemeTutari: string; iptal: boolean }>(`SELECT ${DAGILIM} FROM finans_odeme_dagilimi WHERE id = $1 FOR UPDATE`, [id]);
 export const kdvOranlari = (db: Db) => db.sorgu<{ oran: string; gecerlilikBaslangic: string; gecerlilikBitis: string | null }>(

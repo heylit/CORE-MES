@@ -52,7 +52,10 @@ export interface Komut {
   govde: unknown;
   tekrar: boolean;
   basari: string;
+  // Düzenli ödemenin faturası sorulurken kişinin neyi, hangi hesaptan ödediğini görmesi için; sunucuya gitmez.
+  odenen?: OdenenDuzenli;
 }
+export interface OdenenDuzenli { ad: string; firma: string | null; hesap: string; tutar: number; paraBirimi: string; kdvli: boolean }
 // `alan` verilirse ileti o alanın altında çıkar ve form oraya kayar; verilmezse formun genel iletisidir.
 export type KomutSonucu = { komutlar: Komut[] } | { hata: string; alan?: 'kdv' | 'due' };
 
@@ -386,8 +389,10 @@ export function duzenliOdendiKomutu(V: HazirVeri, motor: FinansMotoru, duzenliId
   // Belge bugünün tarihini taşır; yalnız başka bir dönem ödeniyorsa o dönemin gününü.
   const donemGunu = gun === undefined ? gecikme : gun < motor.bugun || gun.slice(0, 7) !== motor.bugun.slice(0, 7) || gecikme !== null ? gun : null;
   return tek({
-    uc: 'POST /finans/duzenli-odemeler/:id/odendi', parametre: { id: dz.id }, tekrar: true, basari: `${dz.ad} ödendi (${h.ad}).`,
+    uc: 'POST /finans/duzenli-odemeler/:id/odendi', parametre: { id: dz.id }, tekrar: true, basari: `${dz.ad} bu dönem için ödendi yazıldı.`,
     govde: { tarih: motor.bugun, ...(donemGunu === null ? {} : { donemGunu }), hesapId: h.id, yontem: NAKIT_YONTEMI[h.tur] },
+    // Tanımın tutarı KDV dahildir (ödenen tutar).
+    odenen: { ad: dz.ad, firma: firmaEtiketi(V, dz.firmaId), hesap: h.ad, tutar: sayi(dz.tutar), paraBirimi: dz.paraBirimi, kdvli: sayi(dz.kdvOrani) > 0 },
   });
 }
 

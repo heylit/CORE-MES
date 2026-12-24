@@ -39,6 +39,7 @@ Dosyalar: `sunucu/moduller/finans/kurallar.test.ts` (saf, 15), `para.test.ts` (g
 | FNS-31 eşitleme yalnız eklenir | `finans_bakiye_esitleme_yalniz_ekleme` | para: "FNS-29, FNS-31, FNS-32, FNS-59" |
 | FNS-32 pasif hesaba hareket yok; bakiyeli hesap pasife alınmaz | `finans_pasif_hesap` + servis | kurallar: "FNS-32, FNS-59"; para: "FNS-29, ..." |
 | FNS-33 düzenli ödeme ödendi | servis | para: "FNS-33" |
+| FNS-33 (5001) o dönemde firmanın kayıtlı, bağsız gider belgesi varsa "Ödendi" durur ve adayları verir; seçilen belge bağlanır, yalnız görülen kalanı ödenir, yeni gider açılmaz; ayrı gider görülen adaylarla onaylanır | `duzenliFaturasi`, `duzenliFaturaEngeli`, `finans_belge_duzenli_donem` | duzenli-fatura |
 | S-10 düzenli ödeme bir ayda bir kez (iptal edilen belge ayı boşaltır) | `finans_belge_duzenli_donem` + servis kilidi | para: "S-10" |
 | B-003 KDV dahil tutardan net tam kuruşla; oluşamayan toplam reddedilir | `kdvDahildenNet` | kurallar: "B-003"; para: "B-003" |
 | FNS-34 açılış belgesi kâr/zarara girmez; vadesi geçmiş olabilir | `finans_belge_vade` (açılış istisnası) | para: "FNS-3, FNS-34, FNS-37" (kâr/zarar dışı tutma ekranda: UYUM-BORCU) |

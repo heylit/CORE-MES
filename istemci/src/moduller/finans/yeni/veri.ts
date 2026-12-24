@@ -1,13 +1,13 @@
 import { createContext, useContext, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { KayitUyarisi, OnayTalebi, SatisSevkleriCevabi, SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
+import type { DuzenliFaturaAdayi, KayitUyarisi, OnayTalebi, SatisSevkleriCevabi, SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
 import type { BekleyenAlisFaturalariCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { KurumCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { yolKur } from '../../../ortak/veri/uc-cagrisi.ts';
 import { useYetki, type Yetki } from '../../../ortak/veri/yetki.ts';
-import type { Komut } from './akislar.ts';
+import type { Komut, OdenenDuzenli } from './akislar.ts';
 import { durumKur, verileriHazirla, type FinansHamVerisi, type HazirVeri } from './donustur.ts';
 import { finansMotoru, type FinansMotoru } from './motor.ts';
 
@@ -122,7 +122,16 @@ function uyarilariCikar(hata: unknown): KayitUyarisi[] {
   const uyarilar = ayrinti && typeof ayrinti === 'object' && 'uyarilar' in ayrinti ? ayrinti.uyarilar : null;
   return Array.isArray(uyarilar) ? uyarilar as KayitUyarisi[] : [];
 }
-export async function uyariliGonder(k: Komut, sor: UyariSor | null, istekKimligi?: string): Promise<{ sonuc: unknown } | { hata: unknown; komut: Komut }> {
+// 5001: "Ödendi" denirken firmanın kayıtlı faturası varsa kişi onu seçer (bağlanır, kalanı ödenir) ya da ayrı gider der. null: vazgeçti.
+export type FaturaSec = (adaylar: readonly DuzenliFaturaAdayi[], odenen: OdenenDuzenli | null) => Promise<DuzenliFaturaAdayi | 'ayri' | null>;
+export const FaturaSecBaglami = createContext<FaturaSec | null>(null);
+const DUZENLI_ODENDI_UCU = 'POST /finans/duzenli-odemeler/:id/odendi';
+function faturaAdaylari(hata: unknown, k: Komut): DuzenliFaturaAdayi[] {
+  const ayrinti = k.uc === DUZENLI_ODENDI_UCU && hata instanceof ApiHatasi ? hata.govde.ayrinti : null;
+  const adaylar = ayrinti && typeof ayrinti === 'object' && 'duzenliFaturalar' in ayrinti ? ayrinti.duzenliFaturalar : null;
+  return Array.isArray(adaylar) ? adaylar as DuzenliFaturaAdayi[] : [];
+}
+export async function uyariliGonder(k: Komut, sor: UyariSor | null, istekKimligi?: string, faturaSec: FaturaSec | null = null): Promise<{ sonuc: unknown } | { hata: unknown; komut: Komut }> {
   const onaylanan: string[] = [];
   let komut = k;
   for (;;) {
@@ -130,7 +139,16 @@ export async function uyariliGonder(k: Komut, sor: UyariSor | null, istekKimligi
       return { sonuc: await komutGonder(komut, istekKimligi) };
     } catch (hata) {
       const yeni = uyarilariCikar(hata).filter((u) => !onaylanan.includes(u.anahtar));
-      if (yeni.length === 0 || sor === null || !await sor(yeni)) return { hata, komut };
+      const adaylar = faturaAdaylari(hata, k);
+      if (yeni.length > 0 && adaylar.length > 0 && faturaSec !== null) {
+        const secim = await faturaSec(adaylar, k.odenen ?? null);
+        if (secim === null) return { hata, komut };
+        if (secim !== 'ayri') {
+          k = { ...k, govde: { ...(k.govde as Record<string, unknown>), fatura: { id: secim.id, kalan: Number(secim.kalan) } } };
+          komut = k;
+          continue;
+        }
+      } else if (yeni.length === 0 || sor === null || !await sor(yeni)) return { hata, komut };
       onaylanan.push(...yeni.map((u) => u.anahtar));
       komut = { ...k, govde: { ...(k.govde as Record<string, unknown>), onaylananUyarilar: [...onaylanan] } };
     }
@@ -142,11 +160,12 @@ export function useFinansKomutu() {
   const istemci = useQueryClient();
   const onayIste = useContext(OnayIstegiBaglami);
   const uyariSor = useContext(UyariBaglami);
+  const faturaSec = useContext(FaturaSecBaglami);
   return useMutation({
     mutationFn: async ({ komutlar, istekKimligi }: { komutlar: readonly Komut[]; istekKimligi?: string }) => {
       const sonuclar: unknown[] = [];
       for (const [i, k] of komutlar.entries()) {
-        const c = await uyariliGonder(k, uyariSor, i === 0 ? istekKimligi : undefined);
+        const c = await uyariliGonder(k, uyariSor, i === 0 ? istekKimligi : undefined, faturaSec);
         if ('hata' in c) {
           const istek = onayIstegiCikar(c.hata, c.komut);
           if (istek && onayIste) onayIste(istek);

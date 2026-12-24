@@ -114,6 +114,9 @@ describe('çekin durumu ve düzenli ödeme', () => {
     const [k] = komutlar(duzenliOdendiKomutu(V, motor, 1));
     expect(k!.uc).toBe('POST /finans/duzenli-odemeler/:id/odendi');
     expect(k!.govde).toMatchObject({ tarih: BUGUN, hesapId: 1, yontem: 'banka' });
+    const dz = V.duzenliById.get(1)!;
+    const kdvli = duzenliOdendiKomutu({ ...V, duzenliById: new Map([[1, { ...dz, tutar: '120.00', kdvOrani: '20.00' }]]) }, motor, 1);
+    expect(komutlar(kdvli)[0]!.odenen).toEqual({ ad: dz.ad, firma: null, hesap: V.hesapById.get(1)!.ad, tutar: 120, paraBirimi: 'TRY', kdvli: true });
   });
 });
 

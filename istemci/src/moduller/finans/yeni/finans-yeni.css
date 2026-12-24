@@ -32,6 +32,11 @@
 }
 .tc-fy-fatura { cursor: pointer; }
 .tc-fy-satir > :first-child, .tc-fy-fatura > span { min-width: 0; overflow-wrap: anywhere; }
+/* Metin kalan yeri doldurur; yoksa kısa satırın yazısı sağa kayar. */
+.tc-fy-fatura > span { flex: 1; }
+.tc-fy-fatura[data-kapali] { cursor: default; color: var(--muted); }
+.tc-fy-odenen { margin: 0; }
+.tc-fy-odenen > :last-child { flex: none; text-align: end; }
 .tc-fy-fatura > span > small, .tc-fy-satir > span > small { display: block; }
 /* Tutarlar satırdan satıra aynı hizada; ada yer kalmayınca tutar ve düğme alt satıra iner. */
 .tc-fy-odeme { flex-wrap: wrap; }

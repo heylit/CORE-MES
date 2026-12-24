@@ -225,7 +225,7 @@ export const paraUclari = [
   uc({ yontem: 'POST', yol: '/finans/duzenli-odemeler/:id/guncelle', yetki: 'finans.duzenli-odeme', parametre: kimlikParametresi, govde: duzenliOdemeGuncelleGovdesi, cevap: zod.object({ duzenli: duzenliOdemeSemasi }),
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ duzenli: await servis.duzenliGuncelle(db, kullanici, parametre.id, govde, denetimEki) as zod.output<typeof duzenliOdemeSemasi> }) }),
   uc({ yontem: 'POST', yol: '/finans/duzenli-odemeler/:id/odendi', yetki: 'finans.yaz', tekrarKorumali: true, parametre: kimlikParametresi, govde: duzenliOdendiGovdesi, cevap: belgeCevabi,
-    isle: async ({ db, kullanici, parametre, govde }) => ({ belge: await servis.duzenliOdendi(db, kullanici, parametre.id, govde) }) }),
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ belge: await servis.duzenliOdendi(db, kullanici, parametre.id, govde, denetimEki) }) }),
   uc({ yontem: 'POST', yol: '/finans/butce/belirle', yetki: 'finans.ayar', govde: butceGovdesi, cevap: anahtarCevap, isle: ({ db, kullanici, govde }) => servis.butceBelirle(db, kullanici, govde) }),
   uc({ yontem: 'POST', yol: '/finans/ayar/guncelle', yetki: 'finans.ayar', govde: ayarGuncelleGovdesi, cevap: ayarCevabi,
     isle: async ({ db, kullanici, govde, denetimEki }) => ({ ayar: await servis.ayarGuncelle(db, kullanici, govde, denetimEki) as zod.output<typeof ayarCevabi>['ayar'] }) }),
