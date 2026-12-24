@@ -5,7 +5,7 @@ import {
 import { FormPenceresi, Girdi, IsaretKutusu, Rozet, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { ImzaKutusu } from '../ortak/ImzaKutusu.tsx';
-import { kararUcu, kosulMetni, topluOnaylanabilir, tutarMetni } from './emir-adimlari.ts';
+import { birDahaBaslamaz, kararUcu, kosulMetni, topluOnaylanabilir, tutarMetni } from './emir-adimlari.ts';
 import { useEmirKomutu, useTalep } from './emir-veri.ts';
 
 // Prototipin signDlg pencereleri: her onay imzalıdır (imzalayan, anlam, açıklama); kişi ve zaman sunucuda yazılır.
@@ -92,7 +92,7 @@ function EtkiOzeti({ etki }: { etki: TalepCevabi['etki'] }) {
     <>
       <p className="dy-not">
         <b>{etki.emirler.length}</b> emir etkilenecek (etki analizine göre): {say('otomatik')} otomatik uygulanır, {say('onayli')} onay bekler,
-        {' '}{say('mrb')} MRB kararına gider ve karar verilene kadar karantinaya alınır.
+        {' '}{say('mrb')} MRB kararına gider. Kararı bekleyen emir atölyede başlatılamaz; çalışan adım kesilmez.
       </p>
       {etki.emirler.length > 0 && (
         <div className="tc-tablo-kap">
@@ -160,10 +160,16 @@ export function KararPenceresi({ emir, kapat, istek }: Ortak & { istek: KararIst
         </dd>
         {sapmaReferansi && <><dt>Sapma referansı</dt><dd>{sapmaReferansi}</dd></>}
       </dl>
+      <BirDahaBaslamaz adet={birDahaBaslamaz([{ hedef: karar.hedef, kod }])} />
       <ImzaKutusu anlam={mrb ? IMZA_ANLAMLARI.mrb_karar : IMZA_ANLAMLARI.karar} aciklama={form.degerler.aciklama}
         degistir={(aciklama) => form.degistir({ aciklama })} hata={form.hata('aciklama')} />
     </FormPenceresi>
   );
+}
+
+// 4943: kararı "yeniden oluştur" ya da "hurdaya ayır" olan emir atölyede bir daha başlatılamaz; karar geri alınamadığından önce söylenir.
+function BirDahaBaslamaz({ adet }: { adet: number }) {
+  return adet === 0 ? null : <p className="dy-not dy-not-uyari">{adet} emir bir daha başlatılamaz; iptal edip (başlamışsa arşive alıp) yenisini açmanız gerekir.</p>;
 }
 
 export function TopluKararPenceresi({ emir, kapat }: Ortak) {
@@ -188,6 +194,7 @@ export function TopluKararPenceresi({ emir, kapat }: Ortak) {
           </tbody>
         </table>
       </div>
+      <BirDahaBaslamaz adet={birDahaBaslamaz(liste.map((k) => ({ hedef: k.hedef, kod: k.onerilenKod })))} />
       <dl className="dy-imza">
         <dt>İmzanın anlamı</dt><dd>{IMZA_ANLAMLARI.toplu_karar}</dd>
         <dt>Zaman</dt><dd>Kayıt anında sunucu saatiyle</dd>

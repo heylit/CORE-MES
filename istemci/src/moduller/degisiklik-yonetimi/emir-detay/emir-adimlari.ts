@@ -1,6 +1,6 @@
 import type { EmirCevabi, KararSatiri } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import {
-  kapatilabilirMi, mrbKarariMi, type Cevap, type EmirDurumu, type GecmisOlayi, type KapanisKosulu, type KararKodu,
+  kapatilabilirMi, mrbKarariMi, type Cevap, type EmirDurumu, type GecmisOlayi, type KapanisKosulu, type KararHedefi, type KararKodu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 
 // ECO detayının ekran kuralları (prototipin pEco ve ecoDefaultTab'ı). İş kuralı sunucudadır; burada yalnız gösterim.
@@ -49,6 +49,10 @@ export function topluOnaylanabilir(kararlar: readonly KararSatiri[]): KararSatir
 }
 
 // Kapatma düğmesi sunucuyla aynı kuralla açılır: bütün koşullar tamam olmalı (K16 a).
+// 4943: bu kararlardan sonra atölyede bir daha başlamayacak üretim emri sayısı.
+export const birDahaBaslamaz = (kararlar: readonly { hedef: KararHedefi; kod: KararKodu }[]): number =>
+  kararlar.filter((k) => k.hedef === 'emir' && (k.kod === 'yeniden_olustur' || k.kod === 'hurda')).length;
+
 export const kapatilabilir = (emir: Pick<EmirCevabi, 'kapanisKosullari'>): boolean => kapatilabilirMi(emir.kapanisKosullari);
 // ECN teyidi bekleyen bölüm sayısı; ECN kaydı yoksa 0 (3832).
 export const bekleyenEcn = (emir: Pick<EmirCevabi, 'ecn'>): number => emir.ecn?.teyitler.filter((t) => t.hal !== 'uygulandi').length ?? 0;

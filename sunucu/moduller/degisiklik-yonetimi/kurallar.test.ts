@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { ecnAsilabilirMi, kapatilabilirMi, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import {
-  benimGorevimMi, cevrimIsGunu, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, faiGereksinimi, gorevSuresi, ilkParcaTuru, isGunuFarki,
+  kararinEmreEtkisi, benimGorevimMi, cevrimIsGunu, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, faiGereksinimi, gorevSuresi, ilkParcaTuru, isGunuFarki,
   ecnBolumOnerisi, ecnTeyitHatasi, izinliKodlar, kapanisKarari, kapanisKosullari, kararBolumleri, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, seriUyumu, siparisKarariOner, stokKarariOner, talepAdimiUygunMu,
   talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi, eskiRevizyonuBul, ogeEksigi, yeniKonfigurasyon, rotaOgesiEksigi,
 } from './kurallar.ts';
@@ -309,5 +309,15 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.equal(rotaOgesiEksigi([{ tur: 'rota', eskiRevizyonId: null, yeniRevizyonId: 99 }], kunyeler, 1), 'Rota revizyonu bulunamadı.');
     assert.equal(rotaOgesiEksigi([{ tur: 'rota', eskiRevizyonId: 21, yeniRevizyonId: 31 }], kunyeler, 1), 'Rota revizyonu bu kalemin parçasına ait değil.');
     assert.equal(rotaOgesiEksigi([{ tur: 'cizim', eskiRevizyonId: null, yeniRevizyonId: 99 }], kunyeler, 1), null);
+  });
+});
+
+describe('4943 kararın üretim emrine etkisi', () => {
+  test('verilmemiş ve ertelenen karar bekletir; hurda ve yeniden oluştur kalıcıdır; öbür kararlar emri serbest bırakır', () => {
+    assert.equal(kararinEmreEtkisi(null), 'bekliyor');
+    assert.equal(kararinEmreEtkisi('beklet'), 'bekliyor');
+    assert.equal(kararinEmreEtkisi('hurda'), 'hurda');
+    assert.equal(kararinEmreEtkisi('yeniden_olustur'), 'yeniden');
+    for (const kod of ['kalanlari_gecir', 'eskiyle_tamamla', 'eskiyle_tamamla_sapma', 'rework', 'islem_yok', 'eski_yedek'] as const) assert.equal(kararinEmreEtkisi(kod), 'serbest', kod);
   });
 });

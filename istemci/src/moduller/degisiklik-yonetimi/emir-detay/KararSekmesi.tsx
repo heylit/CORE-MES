@@ -61,7 +61,7 @@ export function KararSekmesi({ emir }: { emir: EmirCevabi }) {
         </div>
         <p className="dy-not dy-silik">
           <b>Otomatik</b>: frozen zone dışında, fiziksel iş yok, termin kaymıyor. <b>Onaylı</b>: Planlama veya Kalite onaylar. <b>MRB</b> ve uygunsuz ürün
-          doğuran kararlar (sapma, rework, yedek, hurda): Kalite. Karar bekleyen emirler koruyucu karantinadadır.
+          doğuran kararlar (sapma, rework, yedek, hurda): Kalite. Kararı bekleyen emir atölyede başlatılamaz; çalışan adım kesilmez, durursa karar verilmeden sürmez.
         </p>
       </Kart>
       {pencere?.tur === 'tek' && <KararPenceresi emir={emir} kapat={() => pencereYaz(null)} istek={pencere} />}
@@ -91,10 +91,10 @@ function KararSecimi({ emir, karar, ac }: { emir: EmirCevabi; karar: KararSatiri
   const izinli = yetki.var(uc === 'mrb-karar' ? 'degisiklik-yonetimi.mrb-karar' : 'degisiklik-yonetimi.karar-ver');
   const ver = () => {
     if (kod === 'eskiyle_tamamla_sapma' && !sapma.trim()) { hataYaz('Sapma için onay referansını yazın.'); return; }
-    // Erteleme imza istemez (prototip): emir karantinada kalır.
+    // Erteleme imza istemez (prototip): karar verilmemiş sayılır, emir durmaya devam eder.
     if (kod === 'beklet') {
       ertele.mutate({ kararId: karar.id, kod, sapmaReferansi: null, aciklama: null, surum: emir.surum }, {
-        onSuccess: () => bildir('tamam', 'Karar ertelendi; emir karantinada kalıyor.'),
+        onSuccess: () => bildir('tamam', karar.hedef === 'emir' ? 'Karar ertelendi; emir karar verilene kadar başlatılamaz.' : 'Karar ertelendi.'),
         onError: (h) => bildir('hata', hataIletisi(h, 'Karar ertelenemedi.')),
       });
       return;

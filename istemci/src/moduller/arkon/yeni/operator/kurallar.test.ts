@@ -251,6 +251,11 @@ describe('3050 a: beklemedeki emir terminalde', () => {
     const g = bekletmeGorevi(baslat, 'Malzeme bekleniyor');
     expect(g).toMatchObject({ t: 'Emir beklemede', act: null, quiet: true });
     expect(g?.d).toContain('Malzeme bekleniyor');
+    expect(g?.d).toContain('bekletmeyi emri düzenleyen kaldırır');
+    // 4943: değişiklik emri kararını kimse terminalden kaldıramaz; verilmiş kararda emir üretilmez.
+    expect(bekletmeGorevi(baslat, 'Değişiklik emri kararı bekleniyor (ECO-0001)')?.d)
+      .toBe('Değişiklik emri kararı bekleniyor (ECO-0001) · adım başlatılamaz; kararı yetkili Değişiklik Yönetimi’nde verir');
+    expect(bekletmeGorevi(baslat, 'Değişiklik emri kararı: hurdaya ayrılacak (ECO-0001)')?.d).toContain('bu emir üretilmeyecek, planlamaya haber verin');
     expect(bekletmeGorevi(baslat, null)).toBe(baslat);
     const devam = siradakiGorev(is({ state: 'paused' }), BOS, null, undefined, 0);
     expect(bekletmeGorevi(devam, 'Diğer')?.act).toBeNull();
@@ -262,6 +267,9 @@ describe('3050 a: beklemedeki emir terminalde', () => {
     expect(n).toContain('Malzeme bekleniyor (ORN-LOT gelmedi)');
     expect(n).toMatch(/^Başlatılamaz/);
     expect(bekletmeNotu('paused', 'Kalite kararı bekleniyor', true)).toContain('Kalite kararı bekleniyor');
+    expect(n).toMatch(/\. Bekletmeyi emri düzenleyen kaldırır\.$/);
+    expect(bekletmeNotu('queued', 'Değişiklik emri kararı bekleniyor (ECO-0001)', true))
+      .toBe('Başlatılamaz, emir beklemede: Değişiklik emri kararı bekleniyor (ECO-0001). Kararı yetkili Değişiklik Yönetimi’nde verir.');
     expect(bekletmeNotu('queued', 'Malzeme bekleniyor', false)).toBeNull();
     expect(bekletmeNotu('running', 'Malzeme bekleniyor', true)).toBeNull();
     expect(bekletmeNotu('queued', null, true)).toBeNull();

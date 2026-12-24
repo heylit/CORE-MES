@@ -162,6 +162,27 @@ describe('ECO detay', () => {
     expect(komutlar(istekler)[1]).toMatchObject({ yol: '/degisiklik-yonetimi/emirler/7/mrb-karar', govde: { kararId: 32, kod: 'hurda' } });
   });
 
+  it('4943: "yeniden oluştur" ve "hurdaya ayır" kararı imzalanmadan emrin bir daha başlatılamayacağı yazar; stokta ve başka kararda yazmaz', async () => {
+    const UYARI = '1 emir bir daha başlatılamaz; iptal edip (başlamışsa arşive alıp) yenisini açmanız gerekir.';
+    const yeniden = { ...KARAR_ONAYLI, id: 33, hedefId: 502, hedefEtiketi: 'UE-502', onerilenKod: 'yeniden_olustur' as const, izinliKodlar: ['yeniden_olustur', 'beklet'] as KararSatiri['izinliKodlar'] };
+    sunucuKur({ ...EMIR, durum: 'karar', kararlar: [KARAR_ONAYLI, KARAR_MRB, yeniden] });
+    ac();
+    const satirlar = within(await screen.findByRole('table', { name: 'Disposition kararları' })).getAllByRole('row');
+    const goster = async (satir: HTMLElement) => {
+      fireEvent.click(await within(satir).findByRole('button', { name: 'Karar ver' }));
+      const pencere = await screen.findByRole('dialog');
+      const var_ = within(pencere).queryByText(UYARI) !== null;
+      fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+      await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+      return var_;
+    };
+    expect(await goster(satirlar[1]!)).toBe(false);
+    expect(await goster(satirlar[2]!)).toBe(false);
+    expect(await goster(satirlar[3]!)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Yetkimdeki önerileri onayla (2)' }));
+    expect(within(await screen.findByRole('dialog')).getByText(UYARI)).toBeTruthy();
+  });
+
   it('sapma referansı yazılmadan sapma kararı açılmaz; erteleme imzasız gider', async () => {
     const istekler = sunucuKur({ ...EMIR, durum: 'karar', kararlar: [KARAR_ONAYLI] });
     ac();

@@ -754,6 +754,12 @@ export function emirNolariGetir(db: Db, idler: readonly number[]): Promise<{ id:
 export interface EtkilenenEmirSatiri {
   id: number; emirNo: string; malzemeNo: number; durum: 'taslak' | 'planli' | 'basladi'; baslangic: string | null; basladi: boolean; fasonda: boolean;
 }
+export function malzemelerinAcikEmirleriniKilitle(db: Db, malzemeNolari: readonly number[]): Promise<unknown> {
+  return db.sorgu(
+    `SELECT id FROM uretim_emri WHERE malzeme_no = ANY($1::int[]) AND durum IN ('taslak', 'planli', 'basladi') AND NOT ust_kayit
+      ORDER BY id FOR UPDATE`, [[...malzemeNolari]],
+  );
+}
 export function malzemelerinAcikEmirleriGetir(db: Db, malzemeNolari: readonly number[]): Promise<EtkilenenEmirSatiri[]> {
   return db.sorgu(
     `SELECT e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.durum, ${TARIH('e.baslangic')} AS baslangic,

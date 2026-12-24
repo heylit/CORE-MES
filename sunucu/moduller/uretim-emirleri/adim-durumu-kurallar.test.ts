@@ -42,7 +42,7 @@ describe('uretim-emirleri adım durumu kuralları (2893)', () => {
     assert.equal(adimSistemStatusu(g({ beklemeBitisi: null })).statu, 'baslayabilir');
     assert.equal(adimSistemStatusu(g({ beklemeBitisi: an, oncekiBekleniyor: true })).statu, 'onceki', 'paralel öncül bitmediyse önce o beklenir');
     assert.deepEqual(adimSistemStatusu(g({ beklemeBitisi: an }, [['cnc', 'eksik']])), { statu: 'program', nedenler: ['NC program eksik'] });
-    assert.equal(adimSistemStatusu(g({ beklemeBitisi: an, bekletme: 'kalite' })).statu, 'beklemede');
+    assert.equal(adimSistemStatusu(g({ beklemeBitisi: an, bekletme: 'Kalite' })).statu, 'beklemede');
     assert.equal(adimSistemStatusu(g({ beklemeBitisi: an, durum: 'calisiyor', calisma: 'calisiyor' })).statu, 'uretimde', 'erken başlatılan adım kendi hâlini söyler');
   });
 
@@ -65,12 +65,12 @@ describe('uretim-emirleri adım durumu kuralları (2893)', () => {
   });
 
   test('3050 a: beklemedeki emirde başlamamış adım "Beklemede"; çalışan, fasondaki ve biten adım kendi hâlinde', () => {
-    assert.deepEqual(adimSistemStatusu(g({ bekletme: 'malzeme' }, [['cnc', 'eksik']])),
+    assert.deepEqual(adimSistemStatusu(g({ bekletme: 'Malzeme bekleniyor' }, [['cnc', 'eksik']])),
       { statu: 'beklemede', nedenler: ['Emir beklemede: Malzeme bekleniyor', 'NC program eksik'] });
-    assert.equal(adimSistemStatusu(g({ bekletme: 'kalite', oncekiBekleniyor: true })).statu, 'beklemede');
-    assert.equal(adimSistemStatusu(g({ bekletme: 'kalite', durum: 'calisiyor', calisma: 'durakli' })).statu, 'duraklatildi');
-    assert.equal(adimSistemStatusu(g({ bekletme: 'kalite', fasonda: true })).statu, 'fasonda');
-    assert.equal(adimSistemStatusu(g({ bekletme: 'kalite', durum: 'tamam' })).statu, 'bitti');
+    assert.equal(adimSistemStatusu(g({ bekletme: 'Kalite', oncekiBekleniyor: true })).statu, 'beklemede');
+    assert.equal(adimSistemStatusu(g({ bekletme: 'Kalite', durum: 'calisiyor', calisma: 'durakli' })).statu, 'duraklatildi');
+    assert.equal(adimSistemStatusu(g({ bekletme: 'Kalite', fasonda: true })).statu, 'fasonda');
+    assert.equal(adimSistemStatusu(g({ bekletme: 'Kalite', durum: 'tamam' })).statu, 'bitti');
     // 4694: kararı bekleyen kalite adımı hazırlık eksiğini ya da "Başlayabilir"i göstermez; kapanınca bitti.
     assert.deepEqual(adimSistemStatusu(g({ kaliteKarari: true }, [['cnc', 'eksik']])), { statu: 'beklemede', nedenler: [KALITE_KARARI_BEKLENIYOR] });
     assert.equal(adimSistemStatusu(g({ kaliteKarari: true, durum: 'tamam' })).statu, 'bitti');

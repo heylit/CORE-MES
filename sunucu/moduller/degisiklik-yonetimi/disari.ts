@@ -1,5 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
-import { sonKonfigurasyon } from './sorgular.ts';
+import type { DegisiklikKarari } from '../uretim-emirleri/disari.ts';
+import { kararinEmreEtkisi } from './kurallar.ts';
+import { sonKonfigurasyon, uretimEmriKararlari } from './sorgular.ts';
 
 // 1647: malzemenin yürürlükteki parça revizyonu (son konfigürasyon). Revizyonu olmayan malzeme haritada yoktur. Stok partisi ve satın
 // alma sipariş satırı açılışta bunu yazar; bağı kablolama.ts kurar. Yetki denetlemez.
@@ -28,3 +30,6 @@ export {
 } from './servis.ts';
 // 4944: ECO kapanışının seri kanıtı markalamadan; bağı kablolama kurar.
 export { seriOzetiCozucusuKaydet, type SeriOzetiCozucusu } from './kapanis-kaniti.ts';
+// 4943: kararı bekleyen üretim emri atölyede durur; üretim emirleri bunu çözücüyle okur, bağı kablolama kurar. Yetki denetlemez.
+export const uretimEmirlerininKararlari = async (db: Db, uretimEmriIdleri: readonly number[]): Promise<DegisiklikKarari[]> =>
+  (await uretimEmriKararlari(db, uretimEmriIdleri)).map(({ verilenKod, ...k }) => ({ ...k, etki: kararinEmreEtkisi(verilenKod) }));

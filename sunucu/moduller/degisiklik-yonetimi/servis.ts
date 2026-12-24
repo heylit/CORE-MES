@@ -18,7 +18,7 @@ import { malzemelerinParcaCizimleri, malzemeninModelRevizyonlari, malzemeninTekn
 import { durumRevizyonlari as rotaRevizyonlari, revizyonKunyeleri as rotaRevizyonKunyeleri, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { malzemePartiBakiyeleri, partiGirisZamanlari } from '../stok/disari.ts';
-import { emirNolari as uretimEmriNolari, malzemelerinAcikEmirleri, malzemeninSonEmirleri } from '../uretim-emirleri/disari.ts';
+import { emirNolari as uretimEmriNolari, malzemelerinAcikEmirleri, malzemelerinAcikEmirleriniKilitle, malzemeninSonEmirleri } from '../uretim-emirleri/disari.ts';
 import type { EtkilenenEmir as UretimdekiEmir } from '../uretim-emirleri/disari.ts';
 import {
   MRB_KODU_LISTESI, PARAMETRE_ILETISI, belgeUyumu, benimGorevimMi, eskiRevizyonuBul, ncOgeSurumleri, ogeEksigi, yeniKonfigurasyon, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, gorevSuresi,
@@ -524,6 +524,8 @@ export async function yayinla(
     if (tur !== null) await s.ilkParcaEkle(db, id, k.id, tur);
   }
   const konfigurasyonlar = await konfigurasyonlariYaz(db, e, kalemler, kullanici.id);
+  // Emir kilidi beklenirken başlatılan emir "başlamış" okunur; kilitten sonra gelen başlatma yayının kararını görür.
+  await malzemelerinAcikEmirleriniKilitle(db, kalemler.map((k) => k.malzemeId));
   const kaynak = await etkiCozucusu(db, { malzemeIdleri: kalemler.map((k) => k.malzemeId), gecerlilik });
   const kararlar = kaynak === null ? [] : await kararlariOner(db, e, kalemler, gecerlilik, kaynak, kullanici.id);
   const bekleyenKarar = kararlar.filter((k) => !k.verildi).length;

@@ -40,12 +40,12 @@ const ADIM_DURUMU_SEKMESI = { anahtar: 'adim-durumu', baslik: 'Adım durumu', si
 const smartesSekmesi = (sayi: number) => ({ anahtar: 'smartes', baslik: 'SmartES’te eksik', simge: 'alert', sayi }) as const;
 
 // Emrin şu an nerede olduğu (3039): çalışan adım, yoksa sıradaki açık adım; istasyon ve duruş nedeni yanında. Adım bilgisi yoksa çizgi.
-// Beklemedeki emirde (3050 a) önce bekletmenin nedeni ve bekleten kişi yazılır.
+// Beklemedeki emirde (3050 a) önce bekletmenin nedeni ve bekleten kişi yazılır; değişiklik emri kararında (4943) bekleten kişi yoktur.
 function suAnMetni(e: IzlemeEmri): ReactNode {
   const b = e.bekletme;
   if (b) {
     const sure = beklemeSuresi(b);
-    return <><span className="tc-emir-hurda">Beklemede: {beklemeNedeniKisa(b)}</span><small className="tc-emir-alt-satir">{b.kisi.ad}{sure && ` · ${sure}`}</small></>;
+    return <><span className="tc-emir-hurda">Beklemede: {beklemeNedeniKisa(b)}</span>{b.neden !== 'degisiklik' && <small className="tc-emir-alt-satir">{b.kisi.ad}{sure && ` · ${sure}`}</small>}</>;
   }
   const c = e.canli;
   if (c?.isEmri) {

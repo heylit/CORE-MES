@@ -523,7 +523,7 @@ async function isEmriTaslaklari(
     const adim = acikAdimi(g.isEmri);
     const smartes = smartesAlani(g.istasyon?.id ?? null, g.makineKodu);
     const bekleyen = emirler.get(g.isEmri.uretimEmriId)?.bekletme;
-    const bekletme = bekleyen ? BEKLEME_NEDENI_ADLARI[bekleyen.neden] : null;
+    const bekletme = bekleyen ? bekleyen.ad ?? BEKLEME_NEDENI_ADLARI[bekleyen.neden] : null;
     const paket = halAlaniniEkle(smartesCalismaAlaniniEkle(calisilanMakinelerAlaniniEkle(adayMakineleriAlaniniEkle(sayimKaynagiAlaniniEkle(bekletmeAlaniniEkle(saglamAlaniniEkle(hataliAlaniniEkle(eksiAlaniniEkle(kuyrukAlanlariniEkle(govde, { kuyruk: kuyrukSirasi, planSaati: saatler.get(kimlik) ?? null }), adim?.eksik),
       adim?.hataliAdet ?? hatali(g.isEmri.uretimEmriId, g.isEmri.id)), g.parca ? null : saglamlar.get(g.isEmri.id)), bekletme), smartes.smartes, smartes.makineler), adayKodlari(g)), calisilanKodlari(g)), smartesCalismasi(g.isEmri.id)), g.parca ? null : adim ?? (emirler.get(g.isEmri.uretimEmriId)?.acikAdimlar === undefined ? null : BASLAMAMIS_ADIM));
     sonuc.set(kimlik, bitisiYazilmamis.has(kimlik) ? bitisYazilmadiAlaniniEkle(paket, adim?.calisma) : paket);

@@ -375,6 +375,19 @@ export function emirKararlari(db: Db, emirId: number): Promise<KararSatiriHam[]>
   return db.sorgu<KararSatiriHam>(`SELECT ${KARAR_SECIMI} FROM degisiklik_yonetimi_karar WHERE emir_id = $1 ORDER BY id`, [emirId]);
 }
 
+// 4943: verilen üretim emirlerinin yayınlanmış ECO'lardaki kararları; kisiId ECO'yu yayınlayandır.
+export function uretimEmriKararlari(db: Db, uretimEmriIdleri: readonly number[]): Promise<{ uretimEmriId: number; no: string; yayin: string; kisiId: number; verilenKod: KararKodu | null }[]> {
+  return db.sorgu(
+    `SELECT k.hedef_id AS "uretimEmriId", e.no, ${zamanMetni('e.yayin_zamani')} AS yayin, k.verilen_kod AS "verilenKod",
+            COALESCE((SELECT g.kisi_id FROM degisiklik_yonetimi_gecmis g WHERE g.emir_id = e.id AND g.olay = 'yayinlandi' ORDER BY g.id DESC LIMIT 1),
+              e.koordinator_kisi_id) AS "kisiId"
+       FROM degisiklik_yonetimi_karar k JOIN degisiklik_yonetimi_emir e ON e.id = k.emir_id
+      WHERE k.hedef = 'emir' AND k.hedef_id = ANY($1::int[]) AND e.yayin_zamani IS NOT NULL
+      ORDER BY k.id`,
+    [[...uretimEmriIdleri]],
+  );
+}
+
 // Karar bir kez verilir: verilmiş satır yeniden yazılmaz.
 export function kararVer(
   db: Db, g: { emirId: number; kararId: number; kod: KararKodu; kisiId: number; sapmaReferansi: string | null; not: string | null },

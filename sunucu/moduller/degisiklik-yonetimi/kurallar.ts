@@ -157,6 +157,11 @@ export function stokKarariOner(sinif: Sinif): KararOnerisi {
     : { kod: 'islem_yok', mod: 'otomatik', gerekce: 'Değiştirilebilir; stok kullanılabilir.' };
 }
 
+// 4943: kararın üretim emrine etkisi. Karar verilmeden emir atölyede durur ("beklet" karar değildir, satır karar bekler).
+export type KararinEmreEtkisi = 'bekliyor' | 'hurda' | 'yeniden' | 'serbest';
+export const kararinEmreEtkisi = (verilen: KararKodu | null): KararinEmreEtkisi =>
+  verilen === null || verilen === 'beklet' ? 'bekliyor' : verilen === 'hurda' ? 'hurda' : verilen === 'yeniden_olustur' ? 'yeniden' : 'serbest';
+
 // DY-25: açık satın alma sipariş satırı (yoldaki malzeme) için öneri (1647). Değiştirilemez değişiklikte yoldaki eski revizyon yeni
 // konfigürasyona hizmet etmez: tedarikçiyle revizyon değişikliği ya da iptal MRB'de kararlaştırılır. Öteki sınıflarda olduğu gibi kullanılır.
 export function siparisKarariOner(sinif: Sinif): KararOnerisi {

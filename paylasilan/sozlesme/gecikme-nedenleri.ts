@@ -18,6 +18,6 @@ export const gecikmeNedeniMi = (d: string): d is GecikmeNedeni => (GECIKME_NEDEN
 
 // Emrin bekleme nedeninden öneri (emir bekleme kaynakları). "Teslim edilmedi" ve "Diğer" bir kök neden söylemez: öneri yok.
 const BEKLEMEDEN: Partial<Record<BeklemeNedeni, GecikmeNedeni>> = {
-  malzeme: 'malzeme', fason: 'fason', kalite: 'kalite', takim: 'makine', muhendislik: 'muhendislik', musteri: 'musteri',
+  malzeme: 'malzeme', fason: 'fason', kalite: 'kalite', takim: 'makine', muhendislik: 'muhendislik', musteri: 'musteri', degisiklik: 'muhendislik',
 };
 export const beklemedenGecikmeNedeni = (b: BeklemeNedeni): GecikmeNedeni | null => BEKLEMEDEN[b] ?? null;

@@ -5,9 +5,9 @@ import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ATLAMA_METNI, kalemKarari } from '#paylasilan/sozlesme/adim-matrisi-kurali.ts';
-import { ADIM_STATULERI, BEKLEME_NEDENI_ADLARI, ELLE_DEGISMEZ_MADDELER, ELLE_YAZILAN_STATULER } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ADIM_STATULERI, ELLE_DEGISMEZ_MADDELER, ELLE_YAZILAN_STATULER } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
-  AdimDurumuCevabi, AdimMatrisiCevabi, AdimStatusu, BeklemeNedeni, CalismaDurumu, StatuTopluCevabi, StatuTopluGovdesi, StatuTopluSonucu, AdimDurumuTerminalCevabi, AdimTedariki, ElleStatuGovdesi, HazirlikElleEksikGovdesi, HazirlikMaddesi, HazirlikOnayiGovdesi,
+  AdimDurumuCevabi, AdimMatrisiCevabi, AdimStatusu, CalismaDurumu, StatuTopluCevabi, StatuTopluGovdesi, StatuTopluSonucu, AdimDurumuTerminalCevabi, AdimTedariki, ElleStatuGovdesi, HazirlikElleEksikGovdesi, HazirlikMaddesi, HazirlikOnayiGovdesi,
   HazirlikOnayiKaldirGovdesi, HazirlikTopluGovdesi, SonDurum, SonDurumGecmisiCevabi, SonDurumGovdesi,
   OpSablonFarkiGovdesi, OpSablonFarkiKaldirGovdesi, OpSablonFarklariCevabi, ListeEkleGovdesi, ListeKaldirGovdesi, ListeIsaretleGovdesi, ListeKontrolu,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -25,6 +25,7 @@ import {
 } from './kurallar.ts';
 import type { HazirlikHali } from './kurallar.ts';
 import * as s from './sorgular.ts';
+import { emirBeklemeleri } from './karar-bekleyen.ts';
 import { kymTipiId } from './is-emri-servis.ts';
 import { emirlerinIlerlemesi, emrinIlerlemesi, planBaslangiclari } from './servis.ts';
 
@@ -124,8 +125,8 @@ const FOTO_SINIRI = { turler: ['png', 'jpeg', 'webp'] as const, azamiBayt: 10 * 
 
 // Tabloda statü serbest metindir (liste sonradan değişebilir); listede olmayan eski değer 'diger' okunur.
 const ACIK = new Set(['planli', 'basladi']);
-const emrinBekletmesi = async (db: Db, emirId: number, durum: string): Promise<BeklemeNedeni | null> =>
-  ACIK.has(durum) ? (await s.aktifBekletmeler(db, [emirId]))[0]?.neden ?? null : null;
+const emrinBekletmesi = async (db: Db, emirId: number, durum: string): Promise<string | null> =>
+  ACIK.has(durum) ? (await emirBeklemeleri(db, [emirId]))[0]?.ad ?? null : null;
 const statuOku = (x: string): AdimStatusu => (ADIM_STATULERI as readonly string[]).includes(x) ? x as AdimStatusu : 'diger';
 
 // Adım Durumu (2893): emrin her iş emri için sistem statüsü, açık elle statü, açık elle onaylar ve geçmiş. Elle statü sistem statüsü
@@ -136,7 +137,8 @@ interface SistemHesabi {
   calisma: ReadonlyMap<number, CalismaDurumu | null>;
   haller: Awaited<ReturnType<typeof isEmriHazirliklari>>;
   tedarik: ReadonlyMap<number, AdimTedariki[]>;
-  bekletme: BeklemeNedeni | null;
+  // Bekleme nedeninin adı; beklemeyen emirde null.
+  bekletme: string | null;
   sistem: ReadonlyMap<number, { statu: AdimStatusu; nedenler: string[] }>;
 }
 async function sistemHesabi(db: Db, emirId: number, durum: string): Promise<SistemHesabi> {
@@ -151,7 +153,7 @@ async function sistemHesaplari(db: Db, emirler: readonly { id: number; durum: st
   const fason = new Map((await s.fasondakiAdetler(db, idler)).map((h) => [h.isEmriId, h.adet]));
   const haller = await emirlerinHazirliklari(db, new Map([...adimlar].map(([id, l]) => [id, l.map((i) => i.id)])));
   const tedarik = await adimTedarikleri(db, adimlar);
-  const bekletmeler = new Map((await s.aktifBekletmeler(db, emirler.filter((e) => ACIK.has(e.durum)).map((e) => e.id))).map((b) => [b.uretimEmriId, b.neden]));
+  const bekletmeler = new Map((await emirBeklemeleri(db, emirler.filter((e) => ACIK.has(e.durum)).map((e) => e.id))).map((b) => [b.uretimEmriId, b.ad]));
   const kalite = await s.acikKaliteAdimlari(db, idler);
   const simdi = Date.now();
   return new Map([...adimlar].map(([id, isEmirleri]) => [id, emrinHesabi(isEmirleri, { calisma, fason, haller, tedarik, kalite, bekletme: bekletmeler.get(id) ?? null, simdi })]));
@@ -252,7 +254,7 @@ export async function adimDurumuTerminal(db: Db, emirId: number): Promise<AdimDu
   const bekletme = await emrinBekletmesi(db, emirId, d.durum);
   const yer = await adimYerleri(db, emirId);
   return {
-    emirId, bekletme: bekletme === null ? null : BEKLEME_NEDENI_ADLARI[bekletme],
+    emirId, bekletme,
     adimlar: d.adimlar.map((a) => ({
       isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, statu: a.elle?.statu ?? a.sistemStatusu, elle: a.elle !== null, yuzde: a.yuzde, nedenler: a.nedenler,
       tedarik: TEDARIK_GORUNEN.has(a.elle?.statu ?? a.sistemStatusu) ? a.tedarik : [],

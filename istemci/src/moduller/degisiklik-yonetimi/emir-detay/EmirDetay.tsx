@@ -139,7 +139,7 @@ function Siradaki({ emir, sec, ac }: { emir: EmirCevabi; sec: (s: EmirSekmesi) =
       const n = bekleyenKararlar(emir.kararlar).length;
       return (
         <SiradakiAdim tur="bekliyor" baslik={`Sıradaki adım: ${n} disposition kararı`}
-          aciklama="Kararı bekleyen emirler karantinada tutulur; atölyede başlatılamaz.">
+          aciklama="Kararı bekleyen emir atölyede başlatılamaz. Çalışan adım kesilmez; durursa karar verilmeden sürmez.">
           <Dugme tur="birincil" simge="next" onClick={() => sec('karar')}>Kararlara git</Dugme>
         </SiradakiAdim>
       );

@@ -1,5 +1,5 @@
 import { KADEME_KAYNAKLARI, type KademeKaynagi } from '#paylasilan/sozlesme/kademe-sabitleri.ts';
-import { BEKLEME_NEDENI_ADLARI, BEKLEME_NEDENLERI, type BeklemeNedeni } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { BEKLEME_NEDENI_ADLARI, ELLE_BEKLEME_NEDENLERI, type BeklemeNedeni } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 
 // 3416-1 a (İş Akışı v4.7): bekletilen emir kademeli uyarıya girer; süre neden başınadır. Hiçbir bekleme süresiz kalmasın diye
 // kendi süresi olmayan nedenler de "aynı nedenle süren" kaynağına girer.
@@ -8,7 +8,8 @@ import { BEKLEME_NEDENI_ADLARI, BEKLEME_NEDENLERI, type BeklemeNedeni } from '#p
 export const NEDEN_KAYNAKLARI: Readonly<Record<BeklemeNedeni, KademeKaynagi | null>> = {
   malzeme: 'uretim-emirleri.bekleme-malzeme', fason: 'uretim-emirleri.bekleme-fason', takim: 'uretim-emirleri.bekleme-takim',
   kalite: 'uretim-emirleri.bekleme-kalite', muhendislik: 'uretim-emirleri.bekleme-muhendislik', teslim: 'uretim-emirleri.bekleme-teslim',
-  musteri: null, diger: null,
+  // Karar beklemesi bekletme defterinde değildir; kademeli uyarısı yoktur (4943).
+  musteri: null, diger: null, degisiklik: null,
 };
 export const SUREN_BEKLEME_KAYNAGI = 'uretim-emirleri.bekleme-suruyor' satisfies KademeKaynagi;
 // Aynı neden bu kadar iş günü sürünce yöneticiye çıkar (v4.7 "tekrar ekseni").
@@ -18,7 +19,7 @@ export const SUREN_BEKLEME_GUNU = 2;
 // ikinci uyarı aynı güne düşerdi. Bekleme sayacında Yöneticide, k3 + k4 - 1'inci iş günüdür (bildirim gerekenKademeler); saat
 // biriminde k3 saati en çok bu kadar iş gününe yayılır (3418 a).
 export function beklemeSuruyorNedenleri(): BeklemeNedeni[] {
-  return BEKLEME_NEDENLERI.filter((n) => {
+  return ELLE_BEKLEME_NEDENLERI.filter((n) => {
     const k = NEDEN_KAYNAKLARI[n];
     if (k === null) return true;
     const v = KADEME_KAYNAKLARI[k].varsayilan;

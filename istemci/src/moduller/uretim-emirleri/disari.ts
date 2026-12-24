@@ -30,7 +30,7 @@ export {
   HEDEF_ASIMI_AYARI, KARTSIZ_BASLATMA_AYARI, TALIMAT_EKSIGI_AYARI, MAKINE_AYRIMI_AYARI, EMIR_MAKINESI_DISI_AYARI, OTOMATIK_ISTEK_AYARI, FAZLA_SAYIM_STOGU_AYARI, ONCEKI_HATALI_AYARI, ONCEKI_TESLIM_AYARI, oncekiTeslimGecerMi, kartsizSorarakMi, terminalKipi, useTerminalKurallari, useTerminalKuraliYaz,
   type TerminalKipi,
 } from './terminal-kurallari.ts';
-export { bekletmeBaslatmayiKapatir } from './Bekletme.tsx';
+export { bekletmeBaslatmayiKapatir, degisiklikBeklemesi } from './Bekletme.tsx';
 // 4320 D3: emir açma formu seçilen parçanın uygulanmalı notlarını gösterir; işaretliler açılan emrin onayı olarak yazılır.
 export { AcilisDersSeridi, useAcilisDersleri, type AcilisDersleri } from './DersSeridi.tsx';
 // 4322 a: Kalite Merkezi hurda ve red kararından sonra telafi açılışına emir sayfasının penceresiyle gider (tek pencere, tek kural).
