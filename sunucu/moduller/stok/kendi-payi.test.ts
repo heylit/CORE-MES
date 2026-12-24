@@ -6,6 +6,7 @@ import { emirSayim } from '../uretim-emirleri/disari.ts';
 import { kapaliEmirOrtami } from './kapali-emir-ortak.test.ts';
 import type { Emir, Teslim, Yer } from './karar-eksisi-ortak.test.ts';
 import { girdiSec } from './kurallar.ts';
+import { kaliteDegistir } from './servis/hareket.ts';
 
 test('5059 girdiSec: hak yalnız ortak parçayı sınırlar; kendi payından alınan ortak hakkı da azaltır', () => {
   const sec = (l: readonly [number, boolean][], istenen: number, hak: number) =>
@@ -19,7 +20,7 @@ test('5059 girdiSec: hak yalnız ortak parçayı sınırlar; kendi payından al�
 // 5059: A teslim almadan fazla sayıp eksiye düşer; hâlin toplamı o kadar azalır. B ile C, kendilerine ayrılmış ve gerçekten duran parçalarını yine
 // sayar ve gönderir. Rota: OP 10 torna, OP 20 freze. Veriler uydurmadır (ORN-).
 describe('stok: başka işin eksisi işin kendi payını azaltmaz (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { yer, alindi, almadanSay, ayrilan, bakiye, basla, bitir, denge, emirAc, gecti, isAc, istasyon, istek, kisi, kolAyir, lotAc, makineEkle, o, rezerve, say, tx, yeniFreze, yolla } = kapaliEmirOrtami('stokkendipayi');
+  const { yer, alindi, almadanSay, ayrilan, bakiye, basla, bitir, denge, emirAc, gecti, isAc, istasyon, istek, kisi, kisiler, kolAyir, lotAc, makineEkle, o, rezerve, say, statu, tx, yeniFreze, yolla } = kapaliEmirOrtami('stokkendipayi');
   // Emrin frezeden çıkışları: [lotlu, lotsuz].
   const cikan = async (e: Emir): Promise<[number, number]> => {
     const r = await o().vt.tek<{ l: number; s: number }>(`SELECT COALESCE(sum(miktar) FILTER (WHERE parti_id IS NOT NULL), 0)::float AS l, COALESCE(sum(miktar) FILTER (WHERE parti_id IS NULL), 0)::float AS s
@@ -135,6 +136,30 @@ describe('stok: başka işin eksisi işin kendi payını azaltmaz (gerçek Postg
       assert.deepEqual([await cikan(b), await cikan(c), (await frezede(l))[0]], [[3, 0], [1, 2], 0], once);
       await yeniFreze();
     }
+  });
+  test('K18: B nin parçasının biri karar bekliyorsa o parça kendi payı değildir', async () => {
+    const { b, c, l } = await kur();
+    await tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, { malzemeId: yer.hm, konumId: yer.freze.konum, partiId: l, statuId: statu.get(10)!, uretimEmriId: b.id, kaynak: 'serbest', hedef: 'karar_bekliyor', miktar: 1000n, aciklama: 'ORN' }));
+    assert.equal(await bakiye(yer.freze.konum, l), 5);
+    await almadanSay(c, 3);
+    assert.deepEqual([await cikan(c), await bakiye(yer.freze.konum, l)], [[3, 0], 2]);
+  });
+  test('K20: B nin parçası iki lottaysa ikisi de lotuyla sayılır', async () => {
+    const ist = await istasyon('talasli');
+    const [l1, l2] = [await lotAc(ist.konum, 4), await lotAc(ist.konum, 5)];
+    const a = await isAc(2, ist, l1, [1]);
+    const b = await isAc(5, ist, l1, [3, 2]);
+    const c = await isAc(3, ist, l2);
+    await alindi(await gecti(yolla(b.id, 3, l1, { istasyonId: ist.id })), 3);
+    await alindi(await gecti(yolla(b.id, 2, l2, { istasyonId: ist.id })), 2);
+    await alindi(await gecti(yolla(c.id, 3, l2, { istasyonId: ist.id })), 3);
+    await almadanSay(a, 2);
+    await basla(b.id);
+    await say(b.id, 4);
+    await say(b.id, 1);
+    await almadanSay(c, 3);
+    assert.deepEqual([await cikan(b), await cikan(c), await bakiye(yer.freze.konum, null)], [[5, 0], [3, 0], -2]);
+    await denge();
   });
   test('K10: B ile C aynı anda sayar, ikisi de kendi üçünü alır', async () => {
     const { b, c, l } = await kur();
