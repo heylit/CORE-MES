@@ -135,15 +135,8 @@ export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = n
       </>}
     >
       <p className="tc-ay1-soluk">Parça işten ayrılır ve kalite istasyonuna gider; rework, hurda ya da red kararını kalite verir.</p>
-      {bos ? <p className="tc-ay1-soluk">{bos}</p> : null}
-      <div className="tc-ay1-nedenler" role="radiogroup" aria-label="Hata nedeni">
-        {L.map((r) => (
-          <button key={r.code} type="button" role="radio" aria-checked={kod === r.code} className="tc-ay1-neden" data-durum="durdu"
-            data-onerilen={kod === r.code || undefined} onClick={() => kodYaz(r.code)}>
-            <span className="tc-ay1-neden-simge"><Simge ad="alert" /></span><b>{r.l}</b><code>{r.code === son ? 'son seçilen' : r.code}</code>
-          </button>
-        ))}
-      </div>
+      {olcu === null ? null : <p><span className="tc-ay1-ust-yazi">Sınır dışı ölçü</span> <b className="tc-ay1-mono">{olcu}</b></p>}
+      {/* Seçim iyi sayısını değiştirir: uzun neden listesinin altında ekran dışında kalmasın. */}
       {sayilmis === null || sayilmis.iyi <= 0 ? null : (
         <div className="tc-ay1-nedenler tc-ay1-lotlar" role="radiogroup" aria-label="Parça sayıldı mı?">
           {([[false, 'Henüz sayılmadı', enCok === null ? 'İyi sayısı değişmez' : `Sayılmamış ${String(enCok)} adet`], [true, 'İyi sayılmıştı', sayilmis.engel ?? `İyi ${String(sayilmis.iyi)}, sayıdan düşer`]] as const).map(([s, ad, alt]) => (
@@ -154,6 +147,15 @@ export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = n
           ))}
         </div>
       )}
+      {bos ? <p className="tc-ay1-soluk">{bos}</p> : null}
+      <div className="tc-ay1-nedenler" role="radiogroup" aria-label="Hata nedeni">
+        {L.map((r) => (
+          <button key={r.code} type="button" role="radio" aria-checked={kod === r.code} className="tc-ay1-neden" data-durum="durdu"
+            data-onerilen={kod === r.code || undefined} onClick={() => kodYaz(r.code)}>
+            <span className="tc-ay1-neden-simge"><Simge ad="alert" /></span><b>{r.l}</b><code>{r.code === son ? 'son seçilen' : r.code}</code>
+          </button>
+        ))}
+      </div>
       <div className="tc-ay1-toplu-satir">
         <label className="tc-ay1-toplu-alan" data-tur="hurda">
           <span className="tc-ay1-ust-yazi">Adet</span>

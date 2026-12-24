@@ -903,6 +903,23 @@ describe('A1 Üretim Terminali ikinci hatalı (4740)', () => {
 });
 
 describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
+  it('genişte Şimdi satırındaki "Ölç" teknik resmin olduğu pencereyi açar', async () => {
+    const plan = [{ id: 1, nom: 'Ø20', tol: '±0.05', min: 19.95, max: 20.05, tool: '', m: 'man', x: 0, y: 0 }];
+    const paket = { ...PAKET, id: 'tmi-ie-96', no: 'UE-DENEME-96', target: 9, plan, samp: [{ id: 's1', who: ['op'], items: [1], when: 'every', n: 1 }], tmi: { emirId: 96, isEmriId: 96, hatali: 0, saglam: 1 } };
+    sunucuKur(ISTASYONLU, { belgeler: {
+      pkgs: [{ kimlik: paket.id, surum: 1, govde: paket }],
+      results: [{ kimlik: paket.id, surum: 1, govde: { id: paket.id, no: paket.no, state: 'running', good: 1, scrap: 0, meas: {}, pins: [], at: Date.now() } }],
+      kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }],
+    } });
+    arkonAc('/uretim-terminali');
+    expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-96/ })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ölç' }, { timeout: 10000 }));
+    const p = within(await screen.findByRole('dialog', { name: /UE-DENEME-96/ }, { timeout: 10000 }));
+    expect(p.getByRole('tab', { name: /Teknik resim/ }).getAttribute('aria-selected')).toBe('true');
+    expect(await p.findByRole('toolbar', { name: 'Teknik resim araçları' }, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+
   it('"İyi sayılmıştı" ile ayrılan parça ekrandaki iyi sayısından bir kez düşer, sayım kaydı gönderilmez; yeniden açılınca sayı aynıdır', async () => {
     const paket = { kimlik: 'tmi-ie-97', surum: 1, govde: { ...PAKET, id: 'tmi-ie-97', no: 'UE-DENEME-97', target: 9, tmi: { emirId: 97, isEmriId: 97, hatali: 0, saglam: 5 } } };
     const belge = { kimlik: 'tmi-ie-97', surum: 1, govde: { id: 'tmi-ie-97', no: 'UE-DENEME-97', state: 'running', good: 5, scrap: 0, meas: {}, pins: [], at: Date.now() } };
