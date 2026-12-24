@@ -9,7 +9,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar } from './gorunum.ts';
 import { HizliIslem, SatirEylemleri, type HizliIslemTuru } from './HizliIslem.tsx';
 import { MalzemeSekmeleri } from './MalzemeSekmeleri.tsx';
-import { GIZLENEBILIR, SutunSecici, malzemeSutunlari, useSutunSecimi, type GizlenebilirSutun } from './MalzemeTablosu.tsx';
+import { GIZLENEBILIR, malzemeSutunlari, useListeAraclari, useSutunSecimi, type GizlenebilirSutun } from './MalzemeTablosu.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import { SayfaBasi, hataMetni, useIslem } from './ortak.tsx';
 import './stok.css';
@@ -93,6 +93,7 @@ export function TurListesi({ liste }: { liste: StokTurListesi }) {
   const [sekme, setSekme] = useState<Sekme>('');
   const [hizli, setHizli] = useState<{ m: TurListesiSatiri; tur: HizliIslemTuru } | null>(null);
   const secim = useSutunSecimi();
+  const araclar = useListeAraclari(secim);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const l = useQuery({ queryKey: [...anahtarlar.hepsi, 'tur-listesi', liste], queryFn: () => api.get<TurListesiCevabi>(`/stok/tur-listeleri/${liste}`) });
   const bugun = l.data?.bugun ?? '';
@@ -124,7 +125,7 @@ export function TurListesi({ liste }: { liste: StokTurListesi }) {
       <MalzemeSekmeleri secili={liste} metin={arama} />
       <Kart>
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} /> : (
-          <StokIzgarasi anahtar={`stok:tur:${liste}`} etiket={baslik} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
+          <StokIzgarasi anahtar={`stok:tur:${liste}`} kip="kayit" etiket={baslik} sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(m) => m.malzemeId} mesgul={l.isPending}
             satirSec={(m) => { void yonlendir(`/stok/malzemeler/${m.malzemeId}`); }} siralama={siralama} siralamaDegistir={siralamaYaz} butunListe
             gizle={(a) => { if (GIZLENEBILIR.some((g) => g.anahtar === a) && !secim.gizli.has(a)) secim.degistir(a as GizlenebilirSutun); }}
             gorunumler={{
@@ -135,10 +136,11 @@ export function TurListesi({ liste }: { liste: StokTurListesi }) {
             bosMesaj={`Bu listede kart yok. Kartı Malzeme Kataloğu'nda "${KATEGORI_ADI[liste]}" kategorisiyle açın.`}
             arac={{
               arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Ad, stok kodu ya da alan değeri' },
-              sag: <SutunSecici {...secim} />,
+              ...araclar.arac,
             }} />
         )}
       </Kart>
+      {araclar.pencere}
       {hizli && <HizliIslem tur={hizli.tur} m={hizli.m} kapat={() => setHizli(null)} />}
     </section>
   );

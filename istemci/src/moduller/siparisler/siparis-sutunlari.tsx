@@ -77,7 +77,7 @@ const SUTUNLAR: Sutun<Siparis>[] = [
       </span>
     ),
   },
-  { anahtar: 'firma', baslik: 'Firma', sirala: true, hucre: (s) => s.firmaAd ?? `Firma ${s.firmaId}` },
+  { anahtar: 'firma', kartta: true, baslik: 'Firma', sirala: true, hucre: (s) => s.firmaAd ?? `Firma ${s.firmaId}` },
   { anahtar: 'firmaKodu', baslik: 'Firma kodu', sirala: true, kirilmaz: true, hucre: (s) => s.firmaKodu ?? '—' },
   { anahtar: 'musteriSiparisNo', baslik: 'Müşteri sipariş no', sirala: true, kirilmaz: true, kartta: true, hucre: (s) => s.musteriSiparisNo ?? '—' },
   { anahtar: 'proje', baslik: 'Proje', sirala: true, kartta: true, hucre: (s) => projeHucresi(s.proje, s.kalemler, [s.musteriSiparisNo, s.no]), csv: (s) => projeAdi(s.proje) },
@@ -86,6 +86,7 @@ const SUTUNLAR: Sutun<Siparis>[] = [
   { anahtar: 'siparisTarihi', baslik: 'Tarih', sirala: true, kirilmaz: true, hucre: (s) => tarihMetni(s.siparisTarihi) },
   {
     anahtar: 'termin',
+    kartta: true,
     baslik: 'Termin',
     sirala: true,
     csv: (s) => (s.termin === null ? '' : tarihMetni(s.termin)),
@@ -100,7 +101,7 @@ const SUTUNLAR: Sutun<Siparis>[] = [
       );
     },
   },
-  { anahtar: 'tutar', baslik: 'Tutar (KDV dahil)', sirala: true, hizala: 'sag', kirilmaz: true, hucre: (s) => paraMetni(s.genelToplam, s.paraBirimi) },
+  { anahtar: 'tutar', kartta: true, baslik: 'Tutar (KDV dahil)', sirala: true, hizala: 'sag', kirilmaz: true, hucre: (s) => paraMetni(s.genelToplam, s.paraBirimi) },
   { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (s) => <Rozet ton={SIPARIS_DURUMU[s.durum].ton}>{SIPARIS_DURUMU[s.durum].etiket}</Rozet> },
 ];
 
@@ -154,11 +155,11 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, fazlad
   const tek = (s: Siparis): SiparisListeKalemi | null => (s.kalemler?.length === 1 ? s.kalemler[0] ?? null : null);
   const kalemSutunlari: Sutun<Siparis>[] = [
     {
-      anahtar: 'kalem', baslik: 'Kalem', kes: true,
+      anahtar: 'kalem', kartta: true, baslik: 'Kalem', kes: true,
       hucre: (s) => { const k = tek(s); return k !== null ? kalemAdi(k) : kalemSayisiHucresi(ara, (s.kalemler ?? []).map((x) => ({ ad: kalemAdi(x), aranan: [[x.malzemeKodu, x.malzemeAdi]], proje: x.proje }))); },
       csv: (s) => { const k = tek(s); return k !== null ? kalemAdi(k) : s.kalemler === undefined || s.kalemler.length === 0 ? '' : `${String(s.kalemler.length)} kalem`; },
     },
-    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (s) => { const k = tek(s); return k === null ? null : kalemMiktari(k); } },
+    { anahtar: 'miktar', kartta: true, baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (s) => { const k = tek(s); return k === null ? null : kalemMiktari(k); } },
     { anahtar: 'birimFiyat', baslik: 'Birim fiyat', hizala: 'sag', kirilmaz: true, hucre: (s) => { const k = tek(s); return k === null ? null : kalemFiyati(k, s.paraBirimi); } },
     {
       anahtar: 'sevk', baslik: 'Sevk edilen', hizala: 'sag', kirilmaz: true,
@@ -205,7 +206,7 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, fazlad
     },
   };
   const durumSutunu: Sutun<Siparis> = {
-    anahtar: 'durum', baslik: 'Durum', sirala: true, kartTamSatir: true,
+    anahtar: 'durum', baslik: 'Durum', sirala: true,
     hucre: (s) => (
       <span className="tc-sp-parti-cipleri">
         <Rozet ton={SIPARIS_DURUMU[s.durum].ton}>{SIPARIS_DURUMU[s.durum].etiket}</Rozet>
@@ -224,7 +225,7 @@ export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, fazlad
     <EksikDugmesi no={satirNo(s)} metin={metin} ipucu={ipucu} ac={() => { eksigiAc(s); }} />
   );
   const eksikSutunu: Sutun<Siparis> = {
-    anahtar: 'eksik', baslik: 'Eksik', bossaGizle: true, kirilmaz: true, csv: eksikMetni,
+    anahtar: 'eksik', kartta: true, baslik: 'Eksik', bossaGizle: true, kirilmaz: true, csv: eksikMetni,
     hucre: (s) => {
       const metin = eksikHucreMetni(s.eksik);
       const ipucu = logoPenceresiIpucu(s.eksik);

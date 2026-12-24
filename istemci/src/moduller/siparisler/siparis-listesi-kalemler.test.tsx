@@ -72,6 +72,21 @@ function ciz(islemler: Islem[], satirlar: SiparisListeSatiri[], asamalar: (yol: 
 const satir = (metin: string) => within(screen.getAllByRole('row').find((r) => r.textContent?.includes(metin))!);
 
 describe('Satış siparişleri kalem kalem (4457 D4)', () => {
+  it('telefonda sipariş karttır: firma, kalem, miktar, termin ve tutar görünür, kalemler kartın altında açılır (4867)', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    ciz(FIYATLI, [COK, TEK]);
+    const kart = (await screen.findByText('SS-2026-0012')).closest('tr')!;
+    expect(kart.closest('.tc-tablo-kap')?.getAttribute('data-kip')).toBe('kart');
+    const gorunen = (tr: HTMLElement) => [...tr.querySelectorAll('td[data-baslik]:not([data-kart-gizli])')].map((h) => h.getAttribute('data-baslik')).filter(Boolean);
+    expect(gorunen(kart)).toEqual(expect.arrayContaining(['Sipariş', 'Firma', 'Kalem', 'Miktar', 'Termin', 'Durum', 'Tutar (KDV dahil)']));
+    expect(gorunen(kart)).not.toContain('Tarih');
+    const cok = screen.getByText('SS-2026-0011').closest('tr')!;
+    fireEvent.click(cok.querySelector('.tc-tablo-ac button')!);
+    const kalemler = document.querySelectorAll<HTMLElement>('tr[data-alt-satir]');
+    expect(kalemler).toHaveLength(3);
+    expect(kalemler[0]?.querySelector('td[data-baslik="Kalem"]:not([data-kart-gizli])')?.textContent).toBe('ORN-KOD-1 · ORN Parça 1');
+  });
+
   it('tek kalemli sipariş satırında kalem, sipariş birimiyle miktar ve fiyat, sevk edilen ve kalan; açılacak alt satır yok', async () => {
     ciz(FIYATLI, [TEK]);
     await screen.findByText('SS-2026-0012');

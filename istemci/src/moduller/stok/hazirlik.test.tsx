@@ -71,6 +71,29 @@ describe('Hazırlık: malzeme istekleri', () => {
     }));
   });
 
+  it('telefonda istek karttır: başlıkta seçim ve no, malzeme, miktar, yer ve Teslim et yana kaydırmadan görünür', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    sunucuKur(DEPOCU, {
+      'GET /stok/malzeme-istekleri': () => json(200, liste([ISTEK, LISTEDE])),
+      'GET /stok/toplamalar': () => json(200, BOS_LISTELER),
+    });
+    ac('/stok/hazirlik');
+    const kart = (await screen.findByText('MI-000031')).closest('tr')!;
+    expect(kart.closest('.tc-tablo-kap')?.getAttribute('data-kip')).toBe('kart');
+    const gorunur = (b: string) => kart.querySelector(`td[data-baslik="${b}"]:not([data-kart-gizli])`);
+    expect(within(gorunur('İstek') as HTMLElement).getByRole('checkbox', { name: 'MI-000031 seç' })).toBeTruthy();
+    expect(gorunur('Malzeme')?.textContent).toBe('Deneme sac');
+    expect(gorunur('Miktar')?.textContent).toBe('3');
+    expect(gorunur('Nereye')?.textContent).toBe('Torna 1');
+    expect(gorunur('Açılış')).toBeNull();
+    expect(within(kart).getAllByRole('button', { name: 'Teslim et' })).toHaveLength(1);
+    const listede = screen.getByText('MI-000033').closest('tr')!;
+    expect(within(listede).queryByRole('checkbox')).toBeNull();
+    expect(within(listede).queryByRole('button', { name: 'Teslim et' })).toBeNull();
+    fireEvent.click(within(kart).getByRole('button', { name: 'Teslim et' }));
+    expect(await icPencere()).toBeTruthy();
+  });
+
   it('Akış A provası D1: yolda teslimi olan istek "Yolda" görünür, yeniden teslim edilemez', async () => {
     sunucuKur(DEPOCU, {
       'GET /stok/malzeme-istekleri': () => json(200, liste([{ ...KISIYE, istasyonId: 4, istasyonAd: 'Torna 1', yoldaTeslim: { id: 7, no: 'TS-000007' } }, ISTEK])),
