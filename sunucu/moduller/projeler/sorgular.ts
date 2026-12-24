@@ -1464,7 +1464,7 @@ export function kabulSuresiDolanlar(db: Db): Promise<{ id: number; proje_id: num
         WHERE kabul_son < current_date AND durum = 'yapilacak' AND sorumlu_kisi_id IS NOT NULL AND ustlenilen_rol_id IS NOT NULL
         ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED)
      UPDATE projeler_gorev g SET sorumlu_kisi_id = NULL, yapan_rol_id = d.ustlenilen_rol_id, ustlenilen_rol_id = NULL, kabul_son = NULL,
-            guncelleme = now(), surum = g.surum + 1
+            guncelleyen_id = NULL, guncelleme = now(), surum = g.surum + 1
        FROM dolan d WHERE g.id = d.id
      RETURNING g.id, g.proje_id, d.sorumlu_kisi_id AS kisi_id, d.ustlenilen_rol_id AS rol_id`,
   );

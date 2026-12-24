@@ -129,6 +129,11 @@ describe('Projeler', () => {
     expect(yer('Kategori')).toBeGreaterThan(yer('Açan / düzenleyen'));
     // Sütun eklenince geniş ekranda satırlar karta dönmesin: tablo yana kayar.
     expect(screen.getByRole('table', { name: 'Projeler' }).closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
+    // Tablet ve telefonda kart kalır.
+    cleanup();
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    ac();
+    expect((await screen.findByRole('table', { name: 'Projeler' })).closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(false);
   });
 
   it('4612 a: Sonuç sütunu teklifin sonucunu ve numarasını gösterir; teklifsiz projede çizgi', async () => {

@@ -10,6 +10,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { kabulSuresiDolanlariDusur } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
 const ACILIS = '2026-12-01T10:00:00+03:00';
@@ -72,5 +73,16 @@ describe('projeler: listelerde kaydı açan ve son düzenleyen (5047; gerçek Po
     assert.deepEqual(yonetim.gorevler.map((x) => [x.ad, x.iz]), beklenenler);
     const benim = gorevlerimCevabi.parse(await oku('/projeler/gorevlerim/liste')).gorevler;
     assert.deepEqual(new Map(benim.map((x) => [x.ad, x.iz])), new Map(beklenenler as [string, KayitIzi][]));
+  });
+
+  test('PRJ-57: düzenlenmiş görevin kabul süresi dolunca onu role sistem taşır; önceki düzenleyenin adı kalmaz, zamanı yazılır', async () => {
+    const { vt, sahip } = ortam!;
+    await sahip.sorgu("UPDATE projeler_gorev SET kabul_son = current_date - 1, ustlenilen_rol_id = (SELECT min(id) FROM rol) WHERE ad = 'ORN düzenlenmiş'");
+    assert.equal(await vt.tx((db) => kabulSuresiDolanlariDusur(db)), 1);
+    const yonetim = projeYonetimiCevabi.parse(await oku(`/projeler/${String(projeId)}/yonetim`));
+    const iz = yonetim.gorevler.find((x) => x.ad === 'ORN düzenlenmiş')?.iz;
+    assert.deepEqual(iz?.acan, acan);
+    assert.equal(iz?.duzenleyen?.ad, null);
+    assert.notEqual(iz?.duzenleyen?.zaman ?? DUZENLEME, DUZENLEME);
   });
 });

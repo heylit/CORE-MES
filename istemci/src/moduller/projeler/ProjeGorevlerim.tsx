@@ -95,6 +95,9 @@ export function ProjeGorevlerim() {
   // Sütun kümesi süzgece ve sekmeye göre oynamaz: gruplu görünümde kişinin listesinde en az bir hazırlık görevi varsa sade düzen açıktır; hazırlık dışı görevde proje kodu
   // Görev hücresinde soluk metindir.
   const sade = grupluMu && hepsi.some((g) => hazirlikEmriNo(g) !== null);
+  const bitis: Sutun<GorevlerimSatiri> = { anahtar: 'bitis', baslik: 'Bitiş', mono: true, kirilmaz: true, hucre: (g) => (
+    <span className={gorevGecikiyor(g, gun) ? 'tc-prj-gec' : undefined}>{tarihMetni(g.planBitis)}</span>
+  ), csv: (g) => g.planBitis };
   const sutunlar: Sutun<GorevlerimSatiri>[] = [
     { anahtar: 'ad', baslik: 'Görev', hucre: (g) => (
       <span>{g.ad}{sade && hazirlikEmriNo(g) === null && <span className="tc-prj-soluk"> · {g.projeKod ?? projesizKaynak(g)}</span>}<span className="tc-prj-soluk"> · {TUR_METNI[g.tur]}</span>{g.kabulSon !== null && g.durum === 'yapilacak' && <> <Rozet ton="uyari">Kabul için son gün {tarihMetni(g.kabulSon)}</Rozet></>}{apqpRiski(g) && <> <Rozet ton="uyari">APQP riski</Rozet><span className="tc-prj-soluk"> {g.riskNotu}</span></>}</span>
@@ -104,14 +107,12 @@ export function ProjeGorevlerim() {
     ...(sade
       ? [{ anahtar: 'yapan', baslik: 'Yapan · kontrol', hucre: (g: GorevlerimSatiri) => (
         <span><YapanMetni g={g} />{(g.kontrolKisiAd !== null || g.kontrolRolAd !== null) && <span className="tc-prj-soluk"> · kontrol {atamaMetni(g.kontrolKisiAd, g.kontrolRolAd)}</span>}</span>
-      ), csv: (g: GorevlerimSatiri) => atamaMetni(g.sorumluAd, g.yapanRolAd) } satisfies Sutun<GorevlerimSatiri>]
+      ), csv: (g: GorevlerimSatiri) => atamaMetni(g.sorumluAd, g.yapanRolAd) } satisfies Sutun<GorevlerimSatiri>, bitis]
       : [
         { anahtar: 'yapan', baslik: 'Yapan', hucre: (g: GorevlerimSatiri) => <YapanMetni g={g} />, csv: (g: GorevlerimSatiri) => atamaMetni(g.sorumluAd, g.yapanRolAd) } satisfies Sutun<GorevlerimSatiri>,
+        bitis,
         { anahtar: 'kontrol', baslik: 'Kontrol eden', kirilmaz: true, hucre: (g: GorevlerimSatiri) => atamaMetni(g.kontrolKisiAd, g.kontrolRolAd, 'Yok') } satisfies Sutun<GorevlerimSatiri>,
       ]),
-    { anahtar: 'bitis', baslik: 'Bitiş', mono: true, kirilmaz: true, hucre: (g) => (
-      <span className={gorevGecikiyor(g, gun) ? 'tc-prj-gec' : undefined}>{tarihMetni(g.planBitis)}</span>
-    ), csv: (g) => g.planBitis },
     { anahtar: 'ilerleme', baslik: 'İlerleme', hucre: (g) => <GorevIlerlemesi g={g} />, csv: (g) => String(g.ilerleme) },
     { anahtar: 'durum', baslik: 'Durum', sabit: 'sag', hucre: (g) => (g.adimToplam > 0 && g.adimYapilan === g.adimToplam && (g.durum === 'yapilacak' || g.durum === 'suruyor')
       ? <Rozet ton="bilgi">Adımlar tamam</Rozet>

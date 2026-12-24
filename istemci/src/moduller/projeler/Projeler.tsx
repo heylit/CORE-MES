@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type { Proje, ProjeDurumu, ProjeKategorisi, ProjeListesiCevabi, ProjeListesiSorgusu, StatuListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { PROJE_KATEGORILERI, PROJE_KATEGORI_KODLARI, kategoriAdi } from '#paylasilan/sozlesme/proje-kategorileri.ts';
 import {
-  Dugme, DurumKutusu, IsaretKutusu, KademeRozeti, Kart, LOGO_DURUM_ADI, LogoRozeti, Rozet, Secim, Sekmeler, Tablo, kayitIziSutunu, useLogoRozetleri, useTelefon, type Sekme, type Sutun,
+  Dugme, DurumKutusu, IsaretKutusu, KademeRozeti, Kart, LOGO_DURUM_ADI, LogoRozeti, Rozet, Secim, Sekmeler, Tablo, kayitIziSutunu, useListeKipi, useLogoRozetleri, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
@@ -56,7 +56,7 @@ export function Projeler() {
   const yazabilir = oturum.data?.islemler.includes('projeler.yaz') === true;
   const dagitir = oturum.data?.islemler.includes(GOREV_ISLEMI) === true;
   const yonlendir = useNavigate();
-  const telefon = useTelefon();
+  const kip = useListeKipi();
   // 4611: "Logo'da ara" kalktı; Logo'daki projeler "Logo'da eksik" sekmesinde ortak tabloda, satırda Al/Bağla (projeler.yaz).
   const [logoSekme, logoSekmeYaz] = useState(false);
   const logoEksik = logoProjeEksikSayisi(useLogoProjeOzeti().data);
@@ -134,8 +134,8 @@ export function Projeler() {
             <div className="tc-prj-liste-tablo">
               <Tablo
                 etiket="Projeler"
-                // Sütunlar 1280'e sığmayınca satırlar karta dönmesin: telefon dışında tablo kalır, yana kayar.
-                kip={telefon ? 'uyarlanir' : 'kaydir'}
+                // Sütunlar 1280'e sığmayınca satırlar karta dönmesin: geniş ekranda tablo kalır, yana kayar.
+                kip={kip}
                 sutunlar={sutunlar}
                 satirlar={l.data?.satirlar ?? []}
                 satirAnahtari={(p) => p.id}
