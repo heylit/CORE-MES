@@ -991,12 +991,13 @@ export const fasonaTasinan = async (db: Db, uretimEmriId: number, malzemeId: num
     [uretimEmriId, malzemeId, yoldaKonumId]))?.m ?? '0';
 // Fason adımının dönüşlerinde firmadan şartlı kalitede çıkıp karantinaya giren toplam: GKK görevi bir sonraki dönüşte tazelenir, karar
 // bekleyen önceki şartlı parça metinden düşmesin.
-export const sartliDonenToplami = async (db: Db, uretimEmriId: number, malzemeId: number, aciklama: string): Promise<string> =>
+// statuId verilirse yalnız o hâldeki parça (birleştirmede iki dal aynı karttan olabilir).
+export const sartliDonenToplami = async (db: Db, uretimEmriId: number, malzemeId: number, aciklama: string, statuId?: number | null): Promise<string> =>
   (await db.tek<{ m: string }>(
     `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
       WHERE h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.aciklama = $3 AND k.firma_id IS NOT NULL
-        AND h.kaynak_kalite_durumu = 'sartli' AND h.hedef_kalite_durumu = 'karar_bekliyor' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`,
-    [uretimEmriId, malzemeId, aciklama]))?.m ?? '0';
+        AND ($4::boolean OR h.kaynak_statu_id IS NOT DISTINCT FROM $5::int) AND h.kaynak_kalite_durumu = 'sartli' AND h.hedef_kalite_durumu = 'karar_bekliyor' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`,
+    [uretimEmriId, malzemeId, aciklama, statuId === undefined, statuId ?? null]))?.m ?? '0';
 // 4746: yazılmış fason gidişinin parçayı aldığı yer. Kayıtta parça firmanın Yolda'sına geçer; depodan çıkana kadar durduğu yer burasıdır.
 export const fasonGidisKaynaklari = (db: Db, emirIdleri: readonly number[], gidisIdleri: readonly number[]): Promise<{ gidisId: number; yer: string }[]> => db.sorgu(
   `SELECT DISTINCT g.id::int AS "gidisId", COALESCE(k.ad, k.kod) AS yer
