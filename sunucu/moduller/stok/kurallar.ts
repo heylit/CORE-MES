@@ -1355,6 +1355,7 @@ export function sartliHareketPaylari(
   const enCok = (eldeki: bigint, istenen: bigint): bigint => (eldeki < istenen ? eldeki : istenen);
   // Kimin parçasının gittiği bilinmeyen çıkış: gruptaki her emirde en az kalabilecek olan kesindir, gerisi belirsizdir.
   const belirsizCikis = (grup: 'kapali' | 'acik', eldeki: bigint, m: bigint): { giden: bigint; belirsiz: bigint } => {
+    if (m === 0n) return { giden: 0n, belirsiz: eldeki };
     const emirler = [...kesin].filter(([e]) => kapali.has(e) === (grup === 'kapali'));
     const toplam = emirler.reduce((t, [, x]) => t + x, eldeki);
     const giden = enCok(toplam, m);
