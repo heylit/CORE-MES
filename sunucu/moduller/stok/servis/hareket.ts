@@ -388,7 +388,7 @@ export async function emirMalzemeFisleri(db: Db, emirIdler: readonly number[]): 
 export async function sayimYap(db: Db, kullanici: Kullanici, g: SayimKomutu, gunluk?: Gunluk): Promise<SayimCevabi> {
   const kisiId = kullanici.id;
   const konumId = Number(g.konumId);
-  const konum = await aktifKonum(db, konumId, 'konumId');
+  const konum = await aktifKonum(db, konumId, 'konumId', true);
   const satirlar = g.satirlar.map((s) => ({
     malzemeId: Number(s.malzemeId), partiId: s.partiId === null ? null : Number(s.partiId), statuId: s.statuId === null || s.statuId === undefined ? null : Number(s.statuId),
     kaliteDurumu: s.kaliteDurumu ?? 'serbest' as const, sayilan: s.sayilanMiktar, beklenen: s.beklenenMiktar, beklenenYolda: s.beklenenYolda,
@@ -552,7 +552,7 @@ export async function sayimFarkiOnayYaz(db: Db, kisiId: number, id: number, g: {
     const on = await sorgular.sayimFarkiBul(db, id, false);
     if (on?.kaynak === 'sifirlama') await sorgular.rezerveKilidi(db, on.malzemeId);
     const f = await bekleyenSayimFarki(db, kisiId, id);
-    await aktifKonum(db, f.konumId, 'id');
+    await aktifKonum(db, f.konumId, 'id', true);
     if (f.kaynak === 'sifirlama') {
       const r = await sorgular.rezerveler(db, [f.malzemeId]);
       const nolar = await emirNoHaritasi(db, r.map((x) => x.uretimEmriId));

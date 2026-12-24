@@ -5,8 +5,12 @@ import { HAREKET_TURLERI, KONUM_TURLERI } from './stok.ts';
 export const TAKIM_SINIFLARI = ['kesici-uc', 'freze', 'matkap', 'rayba', 'tutucu', 'olcu-ucu', 'diger'] as const;
 // ISO 513 iş parçası malzeme grupları: çelik, paslanmaz, dökme demir, demir dışı, süper alaşım/titanyum, sertleştirilmiş.
 export const MALZEME_GRUPLARI = ['P', 'M', 'K', 'N', 'S', 'H'] as const;
-export const TAKIM_KONUMLARI = ['raf', 'tezgah', 'kisi', 'bileme', 'ara', 'hurda'] as const;
+export const TAKIM_KONUMLARI = ['raf', 'tezgah', 'kisi', 'bekler', 'bileme', 'ara', 'hurda'] as const;
 export const IADE_DURUMLARI = ['saglam', 'asinmis', 'kirik'] as const;
+export const IADE_SONUCLARI = ['bileme', 'hurda'] as const;
+// Takımhane'nin elden taşıması (4968): kaynakta eski kaydın durduğu ara alan da vardır, hedefte yoktur.
+export const TASIMA_KAYNAKLARI = ['bekler', 'bileme', 'ara', 'hurda'] as const;
+export const TASIMA_HEDEFLERI = ['bekler', 'bileme', 'raf', 'hurda'] as const;
 export const LISTE_DURUMLARI = ['rafta', 'ayrildi', 'yolda', 'tezgahta', 'eksik'] as const;
 export const IZLEME_TURLERI = ['adet', 'tekil'] as const;
 
@@ -15,11 +19,17 @@ export const konumDagilimiSemasi = z.object({
   raf: z.number().int().nullable(),
   tezgah: z.number().int().nullable(),
   kisi: z.number().int().nullable(),
+  // Aşınmış iadenin bileme beklediği yer; bileme: bilemedeki (aparatta bakımdaki) adet.
+  bekler: z.number().int().nullable(),
   bileme: z.number().int().nullable(),
   ara: z.number().int().nullable(),
 });
 
 export type KonumDagilimi = z.infer<typeof konumDagilimiSemasi>;
+
+// Bileme, ara alan ve hurdadan Takımhane'nin taşıyabileceği adet.
+const tasinabilirSemasi = z.object({ konumKimligi: z.number().int(), yer: z.enum(TASIMA_KAYNAKLARI), adet: z.number().int() });
+export type Tasinabilir = z.infer<typeof tasinabilirSemasi>;
 
 export const takimSatiriSemasi = z.object({
   kartKimlik: z.number().int(),
@@ -36,6 +46,11 @@ export const takimSatiriSemasi = z.object({
   rafKodu: z.string().nullable(),
   konumlar: konumDagilimiSemasi,
   toplam: z.number().int(),
+  // Raftan hemen alınabilecek adet: statüsüz, serbest kalite, gönderilip alınmamış adet düşülmüş. Kritik seviye bununla karşılaştırılır.
+  kullanilabilir: z.number().int(),
+  // Rafta, yolda, tezgâhta ve kişide duran sağlam adet; aşınmış, bilemedeki, karar bekleyen ve red sayılmaz.
+  saglam: z.number().int(),
+  tasinabilir: z.array(tasinabilirSemasi),
   kritikSeviye: z.number().int().nullable(),
   // 3762: kartın bağlı olduğu CNC kütüphane kalemi (yoksa eski TKM kartı, kütüphaneye bağlanmamış).
   kutuphaneKimligi: z.string().nullable(),
@@ -88,9 +103,21 @@ export const iadeGovdesi = z.object({
   konumKimligi: z.number().int().positive(),
   adet: z.number().int().positive().max(1000),
   durum: z.enum(IADE_DURUMLARI),
+  // Aşınmış ve kırıkta zorunlu; kuralı ve iletisi Stok'tadır (iadeEngeli).
   neden: z.string().trim().max(200).nullable().prefault(null),
+  sonuc: z.enum(IADE_SONUCLARI).nullable().prefault(null),
   istekKimligi: z.string().trim().min(3).max(80),
-}).refine((g) => g.durum !== 'kirik' || (g.neden !== null && g.neden !== ''), { message: 'Kırık iade için neden yazılır.', path: ['neden'] });
+});
+export const tasimaGovdesi = z.object({
+  kartKimlik: z.number().int().positive(),
+  konumKimligi: z.number().int().positive(),
+  adet: z.number().int().positive().max(1000),
+  hedef: z.enum(TASIMA_HEDEFLERI),
+  // Rafa alırken göz; verilmezse takımın bilinen gözü.
+  hedefKonumKimligi: z.number().int().positive().nullable().prefault(null),
+  istekKimligi: z.string().trim().min(3).max(80),
+});
+export type TasimaGovdesi = z.infer<typeof tasimaGovdesi>;
 
 export type IadeGovdesi = z.infer<typeof iadeGovdesi>;
 
@@ -121,6 +148,8 @@ export const takimHareketiSemasi = z.object({
   emirNo: z.string().nullable(),
   kisiAd: z.string().nullable(),
   geriAlindi: z.boolean(),
+  // İade edenin seçimi; eski iadede sonuç boştur.
+  iade: z.object({ durum: z.enum(IADE_DURUMLARI), neden: z.string().nullable(), sonuc: z.enum(IADE_SONUCLARI).nullable() }).nullable(),
   kaynak: hareketUcu,
   hedef: hareketUcu,
 });
@@ -291,6 +320,7 @@ export const aparatSatiriSemasi = z.object({
   // Kişide ve kapanmış emre ait tezgâhta duran aparat: iadesi beklenir.
   bekleyenIade: z.number().int(),
   rafKodu: z.string().nullable(),
+  tasinabilir: z.array(tasinabilirSemasi),
 });
 export type AparatSatiri = z.infer<typeof aparatSatiriSemasi>;
 

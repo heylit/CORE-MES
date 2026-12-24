@@ -10,17 +10,17 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EmirAparatlari } from './Aparat.tsx';
-import { AcikTeslimler, CikisFormu, IadePenceresi } from './CikisIade.tsx';
+import { AcikTeslimler, CikisFormu, IadePenceresi, type IadeKaydi } from './CikisIade.tsx';
 import { kutuphaneRaflari, referansKatalogu } from '../cnc-kurulum/disari.ts';
 import { EmirListesi, type EmirSuzgeci } from './EmirListesi.tsx';
 import { EmirTakimDuzenleyici, EmirTakimlari } from './EmirTakimlari.tsx';
 import { aparatSatiri, kartTeslimleri } from './envanter.ts';
 import { useGenis } from './genis.ts';
-import { type IadeDurumu } from './gosterim.ts';
 import { BAGSIZ_RAF, kutuphaneSatirlari, type KutuphaneSatiri } from './kutuphane.ts';
 import { kartliReferansRaflari } from './referans.ts';
 import { BaglaPenceresi, GirisPenceresi, KartAcPenceresi, KutuphaneListesi, type PencereTuru } from './Kutuphane.tsx';
 import { BekleyenIadeCipi, KonumOzeti, KritikListe } from './Parcalar.tsx';
+import { useTasima } from './Tasima.tsx';
 import { TopluGiris } from './Toplu.tsx';
 import { TakimAyrinti } from './TakimAyrinti.tsx';
 import './takimhane.css';
@@ -34,6 +34,7 @@ function useTakimlar() {
 const aparatTakim = (a: AparatCevabi['satirlar'][number]): TakimSatiri => ({
   kartKimlik: a.kartKimlik, kod: a.kod, ad: a.ad, kategori: 'Aparat', sinif: 'diger', capMm: null, kesiciSayisi: null, isoKodu: null, malzemeGruplari: [],
   yenidenBilenir: false, izleme: 'adet', rafKodu: a.rafKodu, konumlar: a.konumlar, toplam: a.toplam, kritikSeviye: null,
+  kullanilabilir: a.serbest, saglam: (a.konumlar.raf ?? 0) + (a.konumlar.tezgah ?? 0) + (a.konumlar.kisi ?? 0), tasinabilir: a.tasinabilir,
   kutuphaneKimligi: null, kartDurumu: 'aktif', gozler: [], omurYuzde: null,
 });
 
@@ -56,10 +57,10 @@ function useTeslim({ cikti, alindi }: { cikti: (g: CikisGirdisi) => void; alindi
     onError: (h) => { bildirim.bildir('hata', hataIletisi(h, 'Çıkış kaydedilemedi.')); },
   });
   const iadeAl = useMutation({
-    mutationFn: (g: { teslim: AcikTeslim; adet: number; durum: IadeDurumu; neden: string }) => {
+    mutationFn: (g: IadeKaydi & { teslim: AcikTeslim }) => {
       const istekKimligi = yeniIstekKimligi();
       return api.post('/takimhane/iade', {
-        kartKimlik: g.teslim.kartKimlik, konumKimligi: g.teslim.konumKimligi, adet: g.adet, durum: g.durum, neden: g.neden === '' ? null : g.neden, istekKimligi,
+        kartKimlik: g.teslim.kartKimlik, konumKimligi: g.teslim.konumKimligi, adet: g.adet, durum: g.durum, neden: g.neden, sonuc: g.sonuc, istekKimligi,
       }, { istekKimligi });
     },
     onSuccess: () => { alindi(); bildirim.bildir('tamam', 'İade alındı.'); yenile(); },
@@ -102,6 +103,7 @@ export function useTeslimPencereleri(yetkili: boolean) {
   const teslimler = teslimSorgusu.data?.teslimler ?? [];
   const bekliyor = secenekler.isPending || takimSorgusu.isPending || aparatSorgusu.isPending;
   const hata = secenekler.error ?? takimSorgusu.error ?? aparatSorgusu.error;
+  const iadeKarti = iade === null ? null : tumu.find((x) => x.kartKimlik === iade.kartKimlik) ?? null;
   const formTakimlari = cikis?.takimlar ?? tumu;
   const pencereler = (
     <>
@@ -123,6 +125,7 @@ export function useTeslimPencereleri(yetkili: boolean) {
       </Pencere>
       <IadePenceresi
         key={iade === null ? 'kapali' : `${String(iade.konumKimligi)}-${String(iade.kartKimlik)}`} teslim={iade}
+        aparat={iadeKarti?.kategori === 'Aparat'} yenidenBilenir={iadeKarti?.yenidenBilenir ?? true}
         kapat={() => { iadeYaz(null); }} onayla={(g) => { if (iade) iadeAl.mutate({ teslim: iade, ...g }); }}
       />
     </>
@@ -169,6 +172,7 @@ export function TakimhaneGenel() {
   const aparat = useQuery({ queryKey: anahtarlar.aparat, queryFn: () => api.get<AparatCevabi>('/takimhane/aparat') });
   const teslimYetkisi = yetki.var('takimhane.cikis-iade');
   const t = useTeslimPencereleri(teslimYetkisi);
+  const tasima = useTasima();
   const git = useNavigate();
   // 4090-5: kart -> listesinde olduğu ilk gönderilmemiş açık emir (satırdaki Hazırla oraya gider).
   const hazirlanacaklar = useQuery({ queryKey: anahtarlar.hazirlanacaklar, enabled: teslimYetkisi, queryFn: () => api.get<HazirlanacaklarCevabi>('/takimhane/hazirlanacaklar') });
@@ -215,7 +219,7 @@ export function TakimhaneGenel() {
     acikYaz(satirlar.find((s) => s.takim?.kartKimlik === k.kartKimlik)
       ?? { anahtar: `t:${String(k.kartKimlik)}`, raf: BAGSIZ_RAF, rafAnahtari: null, kimlik: null, ad: k.ad, kod: k.kod, takim: k, ornek: false });
   };
-  const islem = { teslimler, teslimEt: t.teslimEt, teslimAl: t.teslimAl };
+  const islem = { teslimler, teslimEt: t.teslimEt, teslimAl: t.teslimAl, tasi: tasima.tasi };
   return (
     <div className="tc-tkm-yigin">
       <SayfaBasligi
@@ -240,6 +244,7 @@ export function TakimhaneGenel() {
         <TakimAyrinti satir={seciliSatir} ozelKalemler={k.ozelKalemler} kapat={() => { acikYaz(null); }} islem={islem} yerinde={genis} />
       </div>
       {t.pencereler}
+      {tasima.pencere}
       {/* Açılış ve sayım toplu girişi (3762): Excel satır satır ön izlenir; boş göz açılış, dolu göz kör sayım. Tek satır için listedeki düğme. */}
       <Pencere acik={toplu} kapat={() => { topluYaz(false); }} baslik="Excel'den açılış ve sayım" tur="orta">
         {toplu && <TopluGiris kalemler={satirlar} />}

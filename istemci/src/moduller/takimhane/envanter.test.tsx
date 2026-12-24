@@ -1,20 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { AcikTeslim, TakimHareketi, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TakimhaneGenel } from './Ekranlar.tsx';
 import { aparatSatiri, kartTeslimleri, sureMetni, teslimAlinir, teslimEdilir, uzunTeslim } from './envanter.ts';
-import { gozGelisi, hareketOlayi } from './gecmis.ts';
-import { satirDurumu, satirEylemi } from './kutuphane.ts';
+import { gozGelisi, hareketOlayi, iadeMetni } from './gecmis.ts';
+import { satirDurumu, satirEylemi, suz } from './kutuphane.ts';
 
 const SIMDI = new Date('2026-12-01T12:00:00Z');
 const takim = (t: Partial<TakimSatiri> = {}): TakimSatiri => ({
   kartKimlik: 1, kod: 'SF-ORN-00001', ad: 'ORN Freze 10', kategori: 'Kütüphane', sinif: 'freze', capMm: null, kesiciSayisi: 4, isoKodu: null, malzemeGruplari: [],
-  yenidenBilenir: false, izleme: 'adet', rafKodu: null, konumlar: { raf: 4, tezgah: 2, kisi: 1, bileme: null, ara: null }, toplam: 7, kritikSeviye: null,
+  yenidenBilenir: false, izleme: 'adet', rafKodu: null, konumlar: { raf: 4, tezgah: 2, kisi: 1, bekler: null, bileme: null, ara: null }, toplam: 7, kritikSeviye: null, kullanilabilir: 4, saglam: 7, tasinabilir: [],
   kutuphaneKimligi: null, kartDurumu: 'aktif', gozler: [{ konumKimligi: 11, kod: 'ORN-TH-A1-03', adet: 4 }], omurYuzde: null, ...t,
 });
 const teslim = (t: Partial<AcikTeslim> = {}): AcikTeslim => ({
@@ -24,15 +25,15 @@ const RAF = { kod: 'ORN-TH-A1-03', ad: null, tur: 'raf_gozu' } as const;
 const ARA = { kod: 'ORN-ARA', ad: 'Ara alan', tur: 'ara_alan' } as const;
 const KISI = { kod: 'KSI-3', ad: 'ORN Kişi A', tur: 'kisi' } as const;
 const hareket = (h: Partial<TakimHareketi> = {}): TakimHareketi => ({
-  id: 1, zaman: '2026-11-29T08:00:00Z', tur: 'transfer', adet: 1, emirNo: null, kisiAd: 'ORN Depocu', geriAlindi: false, kaynak: RAF, hedef: ARA, ...h,
+  id: 1, zaman: '2026-11-29T08:00:00Z', tur: 'transfer', adet: 1, emirNo: null, kisiAd: 'ORN Depocu', geriAlindi: false, iade: null, kaynak: RAF, hedef: ARA, ...h,
 });
-const aparat = { kartKimlik: 50, kod: 'AP-ORN-0003', ad: 'ORN Mengene 125', konumlar: { raf: null, tezgah: 1, kisi: null, bileme: null, ara: null }, toplam: 1, ayrilan: 0, serbest: 0, bekleyenIade: 0, rafKodu: null };
+const aparat = { kartKimlik: 50, kod: 'AP-ORN-0003', ad: 'ORN Mengene 125', konumlar: { raf: null, tezgah: 1, kisi: null, bekler: null, bileme: null, ara: null }, toplam: 1, ayrilan: 0, serbest: 0, bekleyenIade: 0, rafKodu: null, tasinabilir: [] };
 
 function Adres() { const l = useLocation(); return <output aria-label="Adres">{l.pathname + l.search}</output>; }
 function ac(islemler: string[], takimlar: TakimSatiri[], teslimler: AcikTeslim[], bekleyenIade = 0, hareketler: TakimHareketi[] = [], hazirlanacak: { id: number; emirNo: string; kartlar: number[] }[] = []) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   istemci.setQueryData(ortakAnahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler });
-  istemci.setQueryData(anahtarlar.ozet, { kalem: 1, adet: 7, kritik: 0, sifir: 0, esiksiz: 1, konumlar: { raf: 4, tezgah: 3, kisi: 1, bileme: null, ara: null }, bekleyenIade, kategoriler: [] });
+  istemci.setQueryData(anahtarlar.ozet, { kalem: 1, adet: 7, kritik: 0, sifir: 0, esiksiz: 1, konumlar: { raf: 4, tezgah: 3, kisi: 1, bekler: null, bileme: null, ara: null }, bekleyenIade, kategoriler: [] });
   istemci.setQueryData(anahtarlar.takimlar, { takimlar });
   istemci.setQueryData(anahtarlar.kutuphane, { ozelKalemler: [] });
   istemci.setQueryData(anahtarlar.aparat, { konumlar: aparat.konumlar, bekleyenIade: 0, satirlar: [aparat], karsilastirma: [] });
@@ -46,15 +47,15 @@ function genisEkran(genis: boolean) {
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: genis, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
 }
 const satir = (ad: string) => within(screen.getByRole('table')).getAllByText(ad)[0]!.closest('tr')!;
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('Takımhane envanteri (4090)', () => {
   it('teslim et yalnız rafta adet ve aktif kartta; teslim al yalnız kişide ya da tezgâhta adet varken', () => {
     expect(teslimEdilir(takim())).toBe(true);
-    expect(teslimEdilir(takim({ konumlar: { raf: 0, tezgah: 2, kisi: null, bileme: null, ara: null } }))).toBe(false);
+    expect(teslimEdilir(takim({ konumlar: { raf: 0, tezgah: 2, kisi: null, bekler: null, bileme: null, ara: null } }))).toBe(false);
     expect(teslimEdilir(takim({ kartDurumu: 'onayda' }))).toBe(false);
     expect(teslimAlinir(takim())).toBe(true);
-    expect(teslimAlinir(takim({ konumlar: { raf: 4, tezgah: null, kisi: 0, bileme: 1, ara: null } }))).toBe(false);
+    expect(teslimAlinir(takim({ konumlar: { raf: 4, tezgah: null, kisi: 0, bekler: null, bileme: 1, ara: null } }))).toBe(false);
   });
 
   it('ne zamandır: dakika, saat, gün; bilinmeyen zaman uydurulmaz; 3 gün ve üstü uzun teslimdir', () => {
@@ -82,7 +83,7 @@ describe('Takımhane envanteri (4090)', () => {
 
   it('satırda teslim et ve teslim al yalnız yetkiyle ve yapılabilen işte görünür; aparat da listede', () => {
     genisEkran(true);
-    ac(['sayfa.takimhane', 'takimhane.cikis-iade'], [takim(), takim({ kartKimlik: 2, kod: 'SF-ORN-00002', ad: 'ORN Matkap 8', konumlar: { raf: 3, tezgah: null, kisi: null, bileme: null, ara: null } })], [teslim()]);
+    ac(['sayfa.takimhane', 'takimhane.cikis-iade'], [takim(), takim({ kartKimlik: 2, kod: 'SF-ORN-00002', ad: 'ORN Matkap 8', konumlar: { raf: 3, tezgah: null, kisi: null, bekler: null, bileme: null, ara: null } })], [teslim()]);
     expect(within(satir('ORN Freze 10')).getByRole('button', { name: 'Teslim et' })).toBeTruthy();
     expect(within(satir('ORN Freze 10')).getByRole('button', { name: 'Teslim al' })).toBeTruthy();
     expect(within(satir('ORN Matkap 8')).queryByRole('button', { name: 'Teslim al' })).toBeNull();
@@ -247,5 +248,63 @@ describe('Takımhane envanteri (4090)', () => {
     cleanup();
     ac(['sayfa.takimhane', 'takimhane.cikis-iade'], [takim()], []);
     expect(screen.queryByRole('button', { name: /Excel'den giriş/ })).toBeNull();
+  });
+
+  describe('4968: bileme bekleyen, bilemedeki ve hurdadaki takım', () => {
+    const YER = [{ konumKimligi: 71, yer: 'bekler', adet: 3 }, { konumKimligi: 72, yer: 'bileme', adet: 2 }, { konumKimligi: 73, yer: 'hurda', adet: 1 }] as const;
+    const bilenecek = takim({ gozler: [], konumlar: { raf: null, tezgah: null, kisi: null, bekler: 3, bileme: 2, ara: null }, toplam: 5, saglam: 0, kullanilabilir: 0, kritikSeviye: 1, tasinabilir: [...YER] });
+    const yerler = () => within(screen.getByRole('list', { name: 'Bileme ve hurda' })).getAllByRole('listitem');
+
+    it('yetkili kişi her yer için sıradaki işi görür, adet kısmi olabilir; istek doğru yere gider', async () => {
+      const post = vi.spyOn(api, 'post').mockResolvedValue({});
+      ac(['takimhane.cikis-iade'], [bilenecek], []);
+      fireEvent.click(satir('ORN Freze 10'));
+      expect(yerler().map((l) => within(l).getAllByRole('button')[0]!.textContent)).toEqual(['Bilemeye gönder', 'Rafa al', 'Bileme bekleyene al']);
+      fireEvent.click(within(yerler()[0]!).getByRole('button', { name: 'Bilemeye gönder' }));
+      const pencere = screen.getByRole('dialog', { name: /Taşı/ });
+      fireEvent.change(within(pencere).getByLabelText('Adet'), { target: { value: '4' } });
+      expect((within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.change(within(pencere).getByLabelText('Adet'), { target: { value: '2' } });
+      fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+      await waitFor(() => { expect(post).toHaveBeenCalled(); });
+      expect(post.mock.calls[0]?.[0]).toBe('/takimhane/tasima');
+      expect(post.mock.calls[0]?.[1]).toMatchObject({ kartKimlik: bilenecek.kartKimlik, konumKimligi: 71, adet: 2, hedef: 'bileme', hedefKonumKimligi: null });
+    });
+
+    it('rafı bilinmeyen takım rafa alınırken göz seçilmeden onaylanmaz', async () => {
+      vi.spyOn(api, 'get').mockImplementation((yol) => (yol.includes('raf-gozleri') ? Promise.resolve({ gozler: [{ konumKimligi: 9, kod: 'ORN-R9', dolu: false }] } as never) : new Promise(() => {})));
+      const post = vi.spyOn(api, 'post').mockResolvedValue({});
+      ac(['takimhane.cikis-iade'], [bilenecek], []);
+      fireEvent.click(satir('ORN Freze 10'));
+      fireEvent.click(within(yerler()[1]!).getByRole('button', { name: 'Rafa al' }));
+      const pencere = screen.getByRole('dialog', { name: /Taşı/ });
+      const onay = within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement;
+      expect(onay.disabled).toBe(true);
+      expect(within(pencere).getByText('Raf gözü seçin.')).toBeTruthy();
+      fireEvent.click(await within(pencere).findByRole('button', { name: /ORN-R9/ }));
+      fireEvent.click(onay);
+      await waitFor(() => { expect(post).toHaveBeenCalled(); });
+      expect(post.mock.calls[0]?.[1]).toMatchObject({ konumKimligi: 72, adet: 2, hedef: 'raf', hedefKonumKimligi: 9 });
+    });
+
+    it('yetkisi olmayan kişi yerleri görür, düğme görmez', () => {
+      ac([], [bilenecek], []);
+      fireEvent.click(satir('ORN Freze 10'));
+      expect(yerler()).toHaveLength(3);
+      expect(yerler().flatMap((l) => within(l).queryAllByRole('button'))).toEqual([]);
+    });
+
+    it('geçmişte neden ve sonuç okunur; eski iadede sonuç yazılmaz', () => {
+      expect(iadeMetni({ durum: 'asinmis', neden: 'Çarpma', sonuc: 'bileme' }, false)).toBe('Aşınmış · Çarpma · Bilenecek');
+      expect(iadeMetni({ durum: 'asinmis', neden: 'Çarpma', sonuc: 'bileme' }, true)).toBe('Aşınmış · Çarpma · Bakıma ayrılacak');
+      expect(iadeMetni({ durum: 'kirik', neden: 'ORN neden', sonuc: null }, false)).toBe('Kırık · ORN neden');
+    });
+
+    it('Bileme süzgeci bekleyeni ve bilemedekini getirir', () => {
+      const s = (t: TakimSatiri) => ({ anahtar: String(t.kartKimlik), raf: 'ORN', rafAnahtari: null, kimlik: 'x', ad: t.ad, kod: t.kod, takim: t, ornek: false });
+      const bos = { raf: null, tezgah: null, kisi: null, bekler: null, bileme: null, ara: null };
+      const liste = [takim({ kartKimlik: 1 }), takim({ kartKimlik: 2, konumlar: { ...bos, bekler: 1 } }), takim({ kartKimlik: 3, konumlar: { ...bos, bileme: 1 } })].map(s);
+      expect(suz(liste, { suzgec: 'bileme', raf: '', ara: '' }).map((x) => x.anahtar)).toEqual(['2', '3']);
+    });
   });
 });

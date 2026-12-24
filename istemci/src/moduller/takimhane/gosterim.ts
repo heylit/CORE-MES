@@ -1,24 +1,38 @@
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
-import type { APARAT_ASAMALARI, APARAT_DURUMLARI, APARAT_UYUM_DURUMLARI, IADE_DURUMLARI, LISTE_DURUMLARI, TAKIM_KONUMLARI, TAKIM_SINIFLARI, EmirTakimDurumu, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
+import type { APARAT_ASAMALARI, APARAT_DURUMLARI, APARAT_UYUM_DURUMLARI, IADE_DURUMLARI, IADE_SONUCLARI, LISTE_DURUMLARI, TAKIM_KONUMLARI, TAKIM_SINIFLARI, TASIMA_HEDEFLERI, TASIMA_KAYNAKLARI, EmirTakimDurumu, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 
 export type IadeDurumu = (typeof IADE_DURUMLARI)[number];
 export const IADE_SIRASI = ['saglam', 'asinmis', 'kirik'] as const satisfies readonly IadeDurumu[];
 export type Konum = (typeof TAKIM_KONUMLARI)[number];
 
 export const KONUM_ADI: Record<Konum, string> = {
-  raf: 'Rafta', tezgah: 'Tezgâhta', kisi: 'Kişide', bileme: 'Bilemede', ara: 'Ara alan', hurda: 'Hurda',
+  raf: 'Rafta', tezgah: 'Tezgâhta', kisi: 'Kişide', bekler: 'Bileme bekliyor', bileme: 'Bilemede', ara: 'Ara alan', hurda: 'Hurda',
 };
 export const KONUM_SIMGESI: Record<Konum, SimgeAdi> = {
-  raf: 'box', tezgah: 'cpu', kisi: 'user', bileme: 'rotate', ara: 'alert', hurda: 'trash',
+  raf: 'box', tezgah: 'cpu', kisi: 'user', bekler: 'clock', bileme: 'rotate', ara: 'alert', hurda: 'trash',
 };
+// Aparat bilemeye değil bakıma gider; yer aynıdır, yalnız adı değişir.
+export const konumAdi = (k: Konum, aparat: boolean): string => (aparat && k === 'bekler' ? 'Bakım bekliyor' : aparat && k === 'bileme' ? 'Bakımda' : KONUM_ADI[k]);
+export type TasimaHedefi = (typeof TASIMA_HEDEFLERI)[number];
+export const tasimaAdi = (h: TasimaHedefi, aparat: boolean): string =>
+  ({ bekler: aparat ? 'Bakım bekleyene al' : 'Bileme bekleyene al', bileme: aparat ? 'Bakıma gönder' : 'Bilemeye gönder', raf: 'Rafa al', hurda: 'Hurdaya ayır' })[h];
+// İlk hedef o yerden beklenen sonraki iştir; ötekiler yanlış seçimi düzeltmeye de yarar.
+export const tasimaHedefleri = (yer: (typeof TASIMA_KAYNAKLARI)[number]): readonly [TasimaHedefi, TasimaHedefi, ...TasimaHedefi[]] =>
+  yer === 'bekler' ? ['bileme', 'raf', 'hurda'] : yer === 'bileme' ? ['raf', 'bekler', 'hurda'] : yer === 'ara' ? ['bileme', 'raf', 'hurda', 'bekler'] : ['bekler', 'raf', 'bileme'];
 export const SINIF_ADI: Record<(typeof TAKIM_SINIFLARI)[number], string> = {
   'kesici-uc': 'Kesici uç', freze: 'Freze', matkap: 'Matkap', rayba: 'Rayba', tutucu: 'Tutucu', 'olcu-ucu': 'Ölçü ucu', diger: 'Diğer',
 };
 export const IADE_ADI: Record<IadeDurumu, string> = { saglam: 'Sağlam', asinmis: 'Aşınmış', kirik: 'Kırık' };
 export const IADE_ACIKLAMASI: Record<IadeDurumu, string> = {
-  saglam: 'Rafa döner', asinmis: 'Ara alana gider; bile, kullan ya da hurda kararı verilir', kirik: 'Hurdaya gider; neden yazılır',
+  saglam: 'Rafa döner', asinmis: 'Neden ve sonuç seçilir', kirik: 'Neden ve sonuç seçilir',
 };
+export type IadeSonucu = (typeof IADE_SONUCLARI)[number];
+export const iadeSonucuAdi = (s: IadeSonucu, aparat = false): string => (s === 'hurda' ? 'Hurda' : aparat ? 'Bakıma ayrılacak' : 'Bilenecek');
+export const iadeSonucuAciklamasi = (s: IadeSonucu, aparat = false): string => (s === 'hurda' ? 'Hurdaya gider' : `${konumAdi('bekler', aparat)} yerine gider`);
+// İlk seçili sonuç; iade eden değiştirebilir.
+export const ILK_SONUC: Record<IadeDurumu, IadeSonucu | null> = { saglam: null, asinmis: 'bileme', kirik: 'hurda' };
+export const IADE_NEDENLERI = ['Normal aşınma', 'Çarpma', 'Yanlış kesme değeri', 'Malzeme sertliği'] as const;
 export const LISTE_DURUMU_ADI: Record<(typeof LISTE_DURUMLARI)[number], string> = {
   rafta: 'Rafta', ayrildi: 'Ayrıldı', yolda: 'Yolda', tezgahta: 'Tezgâhta', eksik: 'Eksik',
 };
@@ -35,15 +49,18 @@ export const EMIR_DURUMU_TONU: Record<EmirTakimDurumu, RozetTonu> = {
 
 export type StokDurumu = 'sifir' | 'kritik' | 'yeterli' | 'esiksiz';
 
-// Sipariş noktası girilmemişse (kritikSeviye null) durum uydurulmaz; yalnız sıfır bilinir.
-export function stokDurumu(t: Pick<TakimSatiri, 'toplam' | 'kritikSeviye'>): StokDurumu {
-  if (t.toplam <= 0) return 'sifir';
+// Sunucudaki kuralın aynısı: eşik raftan hemen alınabilecek adetle karşılaştırılır, tezgâhtaki takım başka işe verilemez. Eşik yoksa durum uydurulmaz.
+export function stokDurumu(t: Pick<TakimSatiri, 'saglam' | 'kullanilabilir' | 'kritikSeviye'>): StokDurumu {
+  if (t.saglam <= 0) return 'sifir';
   if (t.kritikSeviye === null) return 'esiksiz';
-  return t.toplam <= t.kritikSeviye ? 'kritik' : 'yeterli';
+  return t.kullanilabilir <= t.kritikSeviye ? 'kritik' : 'yeterli';
 }
 export const STOK_DURUMU_ADI: Record<StokDurumu, string> = { sifir: 'Stok yok', kritik: 'Kritik', yeterli: 'Yeterli', esiksiz: 'Eşik yok' };
 export const STOK_DURUMU_TONU: Record<StokDurumu, RozetTonu> = { sifir: 'hata', kritik: 'uyari', yeterli: 'tamam', esiksiz: 'pasif' };
 
+// "Rafta 0 / eşik 4": uyarının neye baktığı yanında yazar.
+export const esikMetni = (t: Pick<TakimSatiri, 'kullanilabilir' | 'kritikSeviye'>): string =>
+  t.kritikSeviye === null ? `Rafta ${String(t.kullanilabilir)}` : `Rafta ${String(t.kullanilabilir)} / eşik ${String(t.kritikSeviye)}`;
 export const adetMetni = (n: number | null) => (n === null ? '—' : n.toLocaleString('tr-TR'));
 
 // Aparat (3651): çipler Takımhane'nin emir listesiyle birebir aynı adı taşır (Ayrıldı, Tezgâhta, Eksik); yalnız aparata özgü olanlar eklenir.

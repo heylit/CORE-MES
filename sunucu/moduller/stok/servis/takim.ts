@@ -1,15 +1,19 @@
 import type { Db } from '#cekirdek/db.ts';
 import { createHash } from 'node:crypto';
 import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { BaslangicSatirDenetimi, CikisNedeni, HareketTuru, KonumTuru, SayimCevabi, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { iadeAdediEngeli, iadeEngeli, iadeHedefTuru, type IadeDurumu } from '../kurallar.ts';
+import {
+  TAKIM_TASIMA_KAYNAKLARI, iadeAdediEngeli, iadeEngeli, iadeHedefTuru, takimTasinabilir, type IadeDurumu, type IadeSonucu, type TakimTasimaHedefi, type TakimTasimaKaynagi,
+} from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { baslangicDenetle, baslangicYukle } from './baslangic.ts';
 import { anaDepo } from './depo.ts';
 import { hareketleriCevir } from './ortak.ts';
 import { sayimYap } from './hareket.ts';
+import { teslimOku } from './teslim.ts';
 import { teslimGonder } from './uretim.ts';
 
 // 3613 Takımhane: kişi konumu (zimmet), takım çıkışı ve iadesi. Bakiye tek defterdedir; çıkış ve iade mevcut teslim akışının üstüne oturur.
@@ -43,22 +47,82 @@ export async function takimCikisi(db: Db, k: Kullanici, g: TakimCikisi): Promise
   }, false, true);
 }
 
+// Takımhane'nin kendi yerleri ilk ihtiyaçta açılır, pasifse yeniden etkin olur: iade yer tanımı bekletmez (4968).
+const TAKIM_YERI = {
+  bileme_bekler: { kod: 'TKM-BILEME-BEKLER', ad: 'Bileme bekliyor' }, bilemede: { kod: 'TKM-BILEMEDE', ad: 'Bilemede' }, hurda: { kod: 'TKM-HURDA', ad: 'Takım hurdası' },
+} as const;
+async function takimYeri(db: Db, tur: keyof typeof TAKIM_YERI): Promise<number> {
+  // Tanımlı hurda alanı varsa o kullanılır; Takımhane kendi yerini yalnız hiç yokken açar.
+  const acik = tur === 'hurda' ? await sorgular.ilkAktifKonum(db, 'hurda') : null;
+  if (acik !== null) return acik;
+  await islemKilidiAl(db, `takim-yeri:${tur}`);
+  const id = await sorgular.takimYeriSagla(db, { depoId: await anaDepo(db), tur, ...TAKIM_YERI[tur] });
+  if (id === null) throw cakisma(`${TAKIM_YERI[tur].kod} kodlu konum başka türde açılmış; Stok > Konumlar'dan kodunu değiştirin.`);
+  return id;
+}
+// Aynı komut ikinci kez gelirse ilk kaydı döner; adet ve yer yeniden denetlenmez, ilk kaydın neden ve sonucu değişmez.
+export async function yazilmisKomut(db: Db, k: Kullanici, kaynakKimligi: string): Promise<TeslimCevabi | null> {
+  const [ilk, ...kalan] = await sorgular.komutunTeslimleri(db, `kisi:${String(k.id)}:${kaynakKimligi}`.slice(0, 120));
+  if (ilk === undefined) return null;
+  const ek: TeslimCevabi['teslim'][] = [];
+  for (const id of kalan) ek.push((await teslimOku(db, id)).teslim);
+  return { ...(await teslimOku(db, ilk)), ...(ek.length > 0 ? { ekTeslimler: ek } : {}) };
+}
+
 // `uretimEmriId`: iadenin hangi emrin çıkışından döndüğü (aparat, kart 3651); çıkıştaki emirle eşleşince emrin dışarıdaki adedi düşer.
-export interface TakimIadesi { malzemeId: number; konumId: number; adet: number; durum: IadeDurumu; neden: string | null; kaynakKimligi: string; uretimEmriId?: number | null }
-// Depo iadeyi elden alır: kayıt anında kapanır (bırakma), hedef iade durumuna göre raf, ara alan ya da hurda olur.
+export interface TakimIadesi {
+  malzemeId: number; konumId: number; adet: number; durum: IadeDurumu; neden: string | null; sonuc: IadeSonucu | null; kaynakKimligi: string; uretimEmriId?: number | null;
+}
+// Depo iadeyi elden alır: kayıt anında kapanır (bırakma). Sağlam takım rafa, ötekiler kişinin seçtiği sonuca göre bileme bekleyene ya da hurdaya gider.
 export async function takimIadesi(db: Db, k: Kullanici, g: TakimIadesi): Promise<TeslimCevabi> {
   const yetkili = takimYetkilisi(k);
-  const engel = iadeEngeli(g.durum, g.neden) ?? iadeAdediEngeli(g.adet, Number.MAX_SAFE_INTEGER);
-  if (engel !== null) throw dogrulama(engel, g.durum === 'kirik' && (g.neden ?? '').trim() === '' ? 'neden' : 'adet');
-  const tur = iadeHedefTuru(g.durum);
-  const hedef = tur === 'raf_gozu' ? await sorgular.malzemeRafKonumu(db, g.malzemeId) : await sorgular.ilkAktifKonum(db, tur);
-  if (hedef === null) throw dogrulama(tur === 'raf_gozu' ? 'Bu takımın raf konumu yok; iade rafa alınamaz.' : `Hedef konum yok (${tur}); önce stok tanımlarından açılır.`, 'durum');
+  const engel = iadeEngeli(g.durum, g.neden, g.sonuc);
+  if (engel !== null) throw dogrulama(engel.ileti, engel.alan);
+  const adetEngeli = iadeAdediEngeli(g.adet, Number.MAX_SAFE_INTEGER);
+  if (adetEngeli !== null) throw dogrulama(adetEngeli, 'adet');
+  const tur = iadeHedefTuru(g.sonuc);
+  const hedef = tur === 'raf_gozu' ? await sorgular.malzemeRafKonumu(db, g.malzemeId) : await takimYeri(db, tur);
+  if (hedef === null) throw dogrulama('Bu takımın raf konumu yok; iade rafa alınamaz.', 'durum');
   const cevap = await teslimGonder(db, yetkili, {
     malzemeId: g.malzemeId, miktar: String(g.adet), statuId: null, kaynak: { konumId: g.konumId }, hedef: { konumId: hedef },
     uretimEmriId: g.uretimEmriId ?? null, kaynakKimligi: g.kaynakKimligi, birak: true, not: `Takımhane iadesi (${g.durum})`,
   }, false, true);
-  await sorgular.teslimIadeDurumuYaz(db, cevap.teslim.id, g.durum, g.durum === 'kirik' ? g.neden!.trim() : null);
+  await sorgular.teslimIadeDurumuYaz(db, [cevap.teslim, ...cevap.ekTeslimler ?? []].map((t) => t.id), { durum: g.durum, neden: g.durum === 'saglam' ? null : g.neden!.trim(), sonuc: g.sonuc });
   return cevap;
+}
+
+export interface TakimYeri { malzemeId: number; konumId: number; tur: TakimTasimaKaynagi; adet: number }
+// Takımın Takımhane'den taşınabilecek adedi, yer yer (bileme bekliyor, bilemede, eski kayıtta ara alan, hurda).
+export async function tasinabilirTakimlar(db: Db, malzemeIdler: readonly number[]): Promise<TakimYeri[]> {
+  const giden = new Map((await sorgular.takimHurdaGidenleri(db, malzemeIdler)).map((g) => [`${String(g.malzemeId)}|${String(g.konumId)}`, Number(g.miktar)]));
+  return (await sorgular.takimYerleri(db, malzemeIdler, TAKIM_TASIMA_KAYNAKLARI)).flatMap((y): TakimYeri[] => {
+    const tur = y.tur as TakimTasimaKaynagi;
+    const adet = takimTasinabilir(tur, Math.floor(Number(y.miktar)), giden.get(`${String(y.malzemeId)}|${String(y.konumId)}`) ?? 0);
+    return adet > 0 ? [{ malzemeId: y.malzemeId, konumId: y.konumId, tur, adet }] : [];
+  });
+}
+export interface TakimTasimasi { malzemeId: number; konumId: number; adet: number; hedef: TakimTasimaHedefi; hedefKonumId: number | null; kaynakKimligi: string }
+// Yanlış seçim ters yöne taşımayla düzelir; iki kayıt da geçmişte durur. Aynı takımın taşımaları sıraya girer: hurda sınırı iki kez kullanılmaz.
+export async function takimTasi(db: Db, k: Kullanici, g: TakimTasimasi): Promise<TeslimCevabi> {
+  const yetkili = takimYetkilisi(k);
+  await islemKilidiAl(db, `takim-tasima:${String(g.malzemeId)}`);
+  const onceki = await yazilmisKomut(db, k, g.kaynakKimligi);
+  if (onceki !== null) return onceki;
+  const yer = (await tasinabilirTakimlar(db, [g.malzemeId])).find((y) => y.konumId === g.konumId);
+  if (yer === undefined) throw dogrulama('Bu yerde taşınacak takım yok.', 'konumKimligi');
+  if (yer.tur === g.hedef) throw dogrulama('Takım zaten bu yerde.', 'hedef');
+  const engel = iadeAdediEngeli(g.adet, Number.MAX_SAFE_INTEGER) ?? (g.adet > yer.adet ? `Bu yerden en çok ${String(yer.adet)} adet taşınır.` : null);
+  if (engel !== null) throw dogrulama(engel, 'adet');
+  let hedef: number | null;
+  if (g.hedef !== 'raf_gozu') hedef = await takimYeri(db, g.hedef);
+  else if (g.hedefKonumId === null) hedef = await sorgular.malzemeRafKonumu(db, g.malzemeId);
+  else if ((await sorgular.rafGozuMu(db, g.hedefKonumId)) === null) throw dogrulama('Seçilen yer aktif bir raf gözü değil.', 'hedefKonumKimligi');
+  else hedef = g.hedefKonumId;
+  if (hedef === null) throw dogrulama('Bu takımın raf gözü bilinmiyor; gözü seçin.', 'hedefKonumKimligi');
+  return teslimGonder(db, yetkili, {
+    malzemeId: g.malzemeId, miktar: String(g.adet), statuId: null, kaynak: { konumId: g.konumId }, hedef: { konumId: hedef },
+    uretimEmriId: null, kaynakKimligi: g.kaynakKimligi, birak: true, not: 'Takımhane taşıması',
+  }, false, true);
 }
 
 async function secilenGoz(db: Db, malzemeId: number, konumId: number): Promise<number> {
@@ -165,19 +229,20 @@ export async function takimTopluYaz(db: Db, k: Kullanici, g: { satirlar: readonl
 export interface KartHareketiUcu { kod: string; ad: string | null; tur: KonumTuru }
 export interface KartHareketi {
   id: number; zaman: string; tur: HareketTuru; miktar: string; emirNo: string | null; kisiAd: string | null; cikisNedeni: CikisNedeni | null;
-  geriAlindi: boolean; kaynak: KartHareketiUcu | null; hedef: KartHareketiUcu | null;
+  iade: { durum: IadeDurumu; neden: string | null; sonuc: IadeSonucu | null } | null; geriAlindi: boolean; kaynak: KartHareketiUcu | null; hedef: KartHareketiUcu | null;
 }
 export async function kartHareketleri(db: Db, malzemeId: number, sinir: number): Promise<KartHareketi[]> {
   const ham = await sorgular.hareketler(db, { malzemeId }, { sirala: 'zaman', yon: 'azalan' }, { sinir: Math.min(Math.max(1, Math.trunc(sinir)), 50), atla: 0 });
   const cevrik = new Map((await hareketleriCevir(db, ham)).map((h) => [h.id, h]));
   const idler = [...new Set(ham.flatMap((h) => [h.kaynakKonumId, h.hedefKonumId]).filter((x): x is number => x !== null))];
   const uclar = new Map((await sorgular.teslimUclari(db, idler)).map((u) => [u.konumId, u]));
+  const iadeler = new Map((await sorgular.hareketIadeleri(db, ham.map((h) => h.id))).map((i) => [i.hareketId, { durum: i.durum, neden: i.neden, sonuc: i.sonuc }]));
   const uc = (id: number | null): KartHareketiUcu | null => {
     const u = id === null ? undefined : uclar.get(id);
     return u === undefined ? null : { kod: u.kod, ad: u.ad, tur: u.tur };
   };
   return ham.map((h) => ({
     id: h.id, zaman: h.zaman, tur: h.tur, miktar: h.miktar, emirNo: cevrik.get(h.id)?.emirNo ?? null, kisiAd: cevrik.get(h.id)?.kisiAd ?? null,
-    cikisNedeni: h.cikisNedeni, geriAlindi: h.geriAlindi, kaynak: uc(h.kaynakKonumId), hedef: uc(h.hedefKonumId),
+    cikisNedeni: h.cikisNedeni, iade: iadeler.get(h.id) ?? null, geriAlindi: h.geriAlindi, kaynak: uc(h.kaynakKonumId), hedef: uc(h.hedefKonumId),
   }));
 }
