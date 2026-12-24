@@ -243,7 +243,9 @@ describe('4877 D2b: hatalı partinin bir kısmına karar', () => {
     bas(p2, 'Minör');
     await waitFor(() => { expect(kapali(p2, 'Kabul: 3 adet')).toBe(false); });
     bas(p2, 'Kabul: 3 adet');
-    await panel('Hatalı parça · ORN-UE-0002 · Op 20');
+    const p3 = await panel('Hatalı parça · ORN-UE-0002 · Op 20');
+    // 4871: kabul edilen parçaya yeni etiket basılmaz; eskisi üstünde kalmasın.
+    expect(within(p3).getByText(/3 adet kabul edildi, NCR-\d{4}-\d{4} açıldı\. Parçadaki hatalı etiketini sökün$/)).toBeTruthy();
     expect(adresler(s)).toEqual(['hatali/1/karar', 'hatali/1/karar']);
     expect(s.yazmalar[0]!.govde).toMatchObject({ karar: 'hurda', adet: 2, beklenenAdet: 5 });
     expect(s.yazmalar[1]!.govde).toMatchObject({ karar: 'kabul', beklenenAdet: 3 });
@@ -282,7 +284,7 @@ describe('4877 D2b: hatalı partinin bir kısmına karar', () => {
     adetYaz(p, '2');
     bas(p, 'Hurda: 2 adet');
     fireEvent.click(await screen.findByRole('button', { name: 'Etiketleri bas' }));
-    expect(await screen.findByText(/Etiket basılmadı, Basılacaklar'da bekliyor/)).toBeTruthy();
+    expect(await screen.findByText("Etiket basılmadı: Kâğıt bitti. Basılacaklar'da bekliyor.")).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Etiketleri bas' }));
     expect(await screen.findByText('Etiket basıldı')).toBeTruthy();
     expect(s.yazmalar.map((y) => y.yol.split('/').at(-1))).toEqual(['karar', 'etiket', 'etiket']);
