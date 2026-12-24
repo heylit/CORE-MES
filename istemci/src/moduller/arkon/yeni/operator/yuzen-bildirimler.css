@@ -4,7 +4,6 @@
 .tc-ay1-yuzen-yuva { position: absolute; z-index: var(--z-ust); inset-inline: 0; inset-block-start: 0; min-block-size: 100%; display: grid; align-items: center; pointer-events: none; }
 .tc-ay1-yuzen-yuva:has(.tc-ay1-yuzen) { align-items: start; }
 .tc-ay1-yuzen-yuva > .tc-ay1-yuzen { inline-size: min(100%, var(--cekmece-genis)); }
-.tc-ay1-dar > .tc-ay1-yuzen-yuva > .tc-ay1-yuzen { inline-size: 100%; }
 /* Çubuğun altına taşan satır sayfanın arkasında kalmaz; kart çubuğun renklerini taşır (çubuk yazı değişkenlerini açık renge çevirir). */
 .tc-kabuk-ust:has(.tc-ay1-yuzen) { z-index: var(--z-ust); }
 .tc-kabuk-ust .tc-ay1-yuzen-kart { background: color-mix(in srgb, var(--c) 24%, var(--kusak)); }
@@ -39,6 +38,8 @@ body:has(.tc-ay1-kabukta) > .tc-perde:not(:has(.tc-pencere-tam)), body:has(> .tc
 }
 /* Telefonda çubuk dardır: uzun ret dört satıra kadar okunur, kart iş kartının durum satırına iner. Büyük yazıda dördüncü satır iş adını örter. */
 .tc-ay1-dar > .tc-ay1-yuzen-yuva { container-type: inline-size; }
+/* Kart çubuğun altına indiğinde Çağır'ın dokunma alanına değmez. */
+.tc-ay1-dar > .tc-ay1-yuzen-yuva > .tc-ay1-yuzen { inline-size: calc(100% - var(--b-2)); }
 .tc-ay1-dar .tc-ay1-yuzen-kart:not(:has(> .tc-ay1-yuzen-eylem)) > .tc-ay1-yuzen-metin > span { -webkit-line-clamp: 4; line-clamp: 4; }
 @container (max-inline-size: 13rem) {
   .tc-ay1-dar .tc-ay1-yuzen-kart:not(:has(> .tc-ay1-yuzen-eylem)) > .tc-ay1-yuzen-metin > span { -webkit-line-clamp: 3; line-clamp: 3; }
