@@ -4,7 +4,7 @@ import { kural } from '../kural.ts';
 // Yalnız işin parçası (statülü, serbest). Artan hammadde istasyonda kalabilir, biten ürün teslim edilmeyi bekler. Emrin gerekenden fazla
 // parçası açıklanabiliyorsa o kadarı ihlal değildir: reddedilen hatalı parça (hareketi yazılmaz, serbest durur), iptal edilen kolun parçası ve
 // kapanmış başka emrin artığından alınan. Artığı aynı satırda başka emir kullandıysa parça orada durmuyordur; kullanımın yerinde olup
-// olmadığına K6 bakar.
+// olmadığına K6 bakar. Açıklanan parça sessiz geçilmez, yeriyle nota yazılır: emrin kendi parçası başka yerde unutulmuş olabilir.
 type Satir = { yer: string; emir: string; durum: string; miktar: string; pay: string };
 
 // Aynı satırda kapanmış emrin artığı, başka emrin oradan fazla aldığıyla karşılıklı düşer. Biten emirlerin sıfırlanmayan satırları döner;
@@ -41,6 +41,7 @@ export default kural({
       ),
       fazla AS (
         SELECT r.ana_id, h.adet FROM uretim_emirleri_hatali_kaydi h JOIN rota_isi r ON r.id = h.is_emri_id WHERE h.karar = 'red' AND h.iptal_zamani IS NULL
+          AND NOT EXISTS (SELECT FROM uretim_emri e WHERE e.id = h.uretim_emri_id AND e.durum = 'iptal' AND e.ust_emir_id IS NOT NULL AND e.birlestigi_emir_id IS NULL)
         UNION ALL SELECT f.ana_id, e.adet FROM uretim_emri e JOIN aile f ON f.emir_id = e.id WHERE e.durum = 'iptal' AND e.ust_emir_id IS NOT NULL AND e.birlestigi_emir_id IS NULL
       )
       SELECT ${YER('n')} AS yer, (SELECT e.emir_no FROM uretim_emri e WHERE e.id = n.ana_id) AS emir, n.durum, trim_scale(n.miktar)::text AS miktar,
@@ -49,16 +50,19 @@ export default kural({
     const [say] = await vt.sorgu<{ n: number }>("SELECT count(*)::int AS n FROM uretim_emri WHERE durum = 'bitti'");
     const { kalan, alinan } = artiklariDus(satirlar);
     const paylar = new Map(satirlar.map((s) => [s.emir, Number(s.pay) + (alinan.get(s.emir) ?? 0)]));
+    const notlar: string[] = [];
     const kalanlar = kalan.filter((s) => {
       const pay = paylar.get(s.emir) ?? 0;
       const miktar = Number(s.miktar);
       if (miktar < 0 || miktar > pay) return true;
       paylar.set(s.emir, pay - miktar);
+      notlar.push(`emir ${s.emir}, ${s.yer}: ${s.miktar} açıklandı (ret, iptal edilen kol ya da kapanmış işin artığı)`);
       return false;
     });
     return {
       denetlenen: say?.n ?? 0, birim: 'biten emir',
       bulgular: kalanlar.map((s) => ({ yer: `emir ${s.emir}, ${s.yer}`, beklenen: '0', gelen: s.miktar })),
+      ...(notlar.length > 0 ? { notlar } : {}),
     };
   },
 });

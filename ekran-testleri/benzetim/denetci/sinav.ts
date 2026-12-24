@@ -51,6 +51,7 @@ export async function sinavYap(b: pg.Client): Promise<SinavSonucu[]> {
       const vt = golgeliVt(b, tablolar);
       const yanan: Record<string, Bulgu[]> = {};
       const sessiz: string[] = [];
+      const notFarki: string[] = [];
       // Örnek cevaplar bozulmamış veriye göredir: sunucuyu okuyan kural yalnız cevabı yazılı durumda koşar.
       for (const k of kurallar.filter((x) => x.sunucu !== true || d.cevap !== undefined)) {
         const s = await kuraliKos(k, vt, (yol) => {
@@ -60,9 +61,11 @@ export async function sinavYap(b: pg.Client): Promise<SinavSonucu[]> {
         if (s.sonuc === 'ihlal') yanan[k.no] = s.bulgular;
         else if (s.sonuc === 'kosmadi') yanan[k.no] = [{ yer: 'sorgu', beklenen: 'koşar', gelen: s.ileti ?? '' }];
         else if (s.sonuc === 'denenmedi') sessiz.push(k.no);
+        const not = d.not?.[k.no];
+        if (not !== undefined && s.ileti !== not) notFarki.push(`${k.no} notu: beklenen ${not} | gelen ${s.ileti ?? 'yok'}`);
       }
-      const ayni = JSON.stringify(yanan) === JSON.stringify(d.yanan) && sessiz.length === 0;
-      sonuclar.push({ ad: d.ad, gecti: ayni, ileti: ayni ? null : `beklenen ${JSON.stringify(d.yanan)}\n    gelen ${JSON.stringify(yanan)}${sessiz.length > 0 ? `\n    denenmedi: ${sessiz.join(', ')}` : ''}` });
+      const ayni = JSON.stringify(yanan) === JSON.stringify(d.yanan) && sessiz.length === 0 && notFarki.length === 0;
+      sonuclar.push({ ad: d.ad, gecti: ayni, ileti: ayni ? null : `beklenen ${JSON.stringify(d.yanan)}\n    gelen ${JSON.stringify(yanan)}${sessiz.length > 0 ? `\n    denenmedi: ${sessiz.join(', ')}` : ''}${notFarki.map((x) => `\n    ${x}`).join('')}` });
     } finally {
       await b.query('ROLLBACK');
     }
