@@ -9,7 +9,8 @@ import { numaraAl } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirNolari, emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, eksiKapanisiMi, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, teslimAdimiBul } from '../kurallar.ts';
+import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, teslimAdimiBul } from '../kurallar.ts';
+import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam, BelgeTablosu, HareketHam, HareketYeni } from '../sorgular.ts';
@@ -103,12 +104,13 @@ export async function hareketleriCevir(db: Db, satirlar: HareketHam[]): Promise<
   const kartlar = await malzemeOzetleri(db, satirlar.map((h) => h.malzemeId));
   const kisiler = await kisiAdlari(db, [...new Set(satirlar.map((h) => h.kisiId))]);
   const nolar = await emirNoHaritasi(db, satirlar.flatMap((h) => [h.partiEmirId, h.uretimEmriId]));
+  const kapanislar = await geriAlinmazKapanislar(db, satirlar);
   return satirlar.map((h) => ({
     id: h.id, zaman: h.zaman, tur: h.tur, malzemeId: h.malzemeId, malzemeAd: ad.get(h.malzemeId) ?? null, partiId: h.partiId,
     partiEtiketi: h.partiId === null ? null : partiEtiketi({ lotNo: h.lotNo, tedarikciPartiNo: h.tedarikciPartiNo, dokumNo: h.dokumNo, uretimEmriId: h.partiEmirId }, emirNoDe(nolar, h.partiEmirId)),
     kaynakKonumKod: h.kaynakKonumKod, hedefKonumKod: h.hedefKonumKod, miktar: h.miktar, onayliEksi: h.onayliEksi, girisKaynagi: h.girisKaynagi, baslangicBelgeNo: h.baslangicBelgeNo,
     cikisNedeni: h.cikisNedeni, uretimEmriId: h.uretimEmriId, emirNo: emirNoDe(nolar, h.uretimEmriId), geriAlinanId: h.geriAlinanId, geriAlindi: h.geriAlindi, fisId: h.fisId, fisNo: h.fisNo,
-    hareketFisiId: h.hareketFisiId, hareketFisiNo: h.hareketFisiNo, otomatik: h.akis !== null || eksiKapanisiMi(h.aciklama),
+    hareketFisiId: h.hareketFisiId, hareketFisiNo: h.hareketFisiNo, otomatik: h.akis !== null || kapanislar.has(h.id),
     kisiAd: kisiler.get(h.kisiId) ?? null, aciklama: h.aciklama, kaynakStatuId: h.kaynakStatuId, hedefStatuId: h.hedefStatuId,
     kaynakKaliteDurumu: h.kaynakKaliteDurumu, hedefKaliteDurumu: h.hedefKaliteDurumu,
     is: h.is, birim: kartlar.get(h.malzemeId)?.birim ?? null, malKabulId: h.malKabulId, malKabulNo: h.malKabulNo,

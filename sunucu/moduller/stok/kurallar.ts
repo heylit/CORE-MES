@@ -442,6 +442,7 @@ export function sayilmisTeslimEngeli(g: { miktar: string; parca: boolean; birim:
   if (g.yol === null) return `${ne} bu yerde aynı lotla durmuyor; önce sonraki hareketi geri alın.`;
   return `${ne} ${g.yol.emirNo} OP ${String(g.yol.opNo)} sayımında. ${dusurmeYolu(g.yol)}, sonra teslimi geri alın.`;
 }
+export const ELLE_CIKIS_DURUYOR = 'Bu taşıma, elle yazılan çıkışın lotunu yerine getirdi; önce o çıkışı geri alın.';
 // teslimli: kapanış teslim alınınca yazılmıştır; ilerleyen parçanın kapanışında geri alınacak teslim yoktur.
 export function eksiKapanisiEngeli(aciklama: string | null, yol: SayimDusmesi | null): string {
   const bas = 'Bu hareketi eksi kapatma yazdı, geri alınmaz ve düzeltilmez.';
