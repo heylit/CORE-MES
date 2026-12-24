@@ -86,6 +86,11 @@ export const yilinAlimButcesi = (db: Db, yil: number): Promise<YilinButcesi | nu
 export const yilinPersonelButcesi = (db: Db, yil: number): Promise<YilinButcesi | null> => onayliYilinBirimleri(db, yil, ['personel']);
 
 const BUTCE_KILIDI = 'finans-yil-butcesi-onayi';
+// Bütçeden alım onaylayan işlemler sıraya girer: ikincisi kalanı birincinin tutarı düşülmüş okur. Bütçe onayı da onları bekler.
+export async function alimiButceKilitle(db: Db): Promise<void> {
+  await islemKilidiAl(db, 'finans-butceden-alim-onayi');
+  await ortakIslemKilidiAl(db, BUTCE_KILIDI);
+}
 export const eskiTutarKapaliYili = async (db: Db, yildan: number): Promise<number | null> => eskiTutarKapaliYil((await sorgular.onayliYillar(db)).map((y) => y.yil), yildan);
 export const eskiTutarKapali = (yil: number) => cakisma(`${yil} bütçesi onaylandı; eski bütçe tutarı değişmez. Tutar Finans > Bütçe'deki yıl bütçesinden okunur.`);
 // Eski tutarı yazan her komut önce bunu çağırır: onay sürerken yazan bekler ve onaylı yılı görür, yazma sürerken onaylayan bekler.
