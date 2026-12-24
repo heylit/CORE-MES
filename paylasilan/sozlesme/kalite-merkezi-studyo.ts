@@ -84,8 +84,11 @@ export const kmBalonGrubu = z.object({
 
 // 3970 a: kontrol planının proses karakteristiği satırı (balonsuz proses parametresi). Bağ PFMEA zincirinin parça içindeki kararlı
 // numarasıyladır (zincirNo); zincir PFMEA'dan silinmişse satır kalır.
-export const kmProsesKarakteristigi = z.object({
-  opNo: z.number().int().positive().max(9999),
+// 4999: satır operasyona kimliğiyle bağlıdır; rota yeniden dizilince operasyonunda kalır. Kimliği boş satır (hangi operasyona yazıldığı kesin
+// bilinmeyen eski satır) hiçbir operasyonun sayılmaz; kayitliOpNo yazıldığı numaradır.
+export const kmProsesSatiri = z.object({
+  operasyonId: z.number().int().positive().max(2147483647).nullable(),
+  kayitliOpNo: z.number().int().positive().max(9999),
   karakteristik: z.string().trim().min(1).max(120),
   spesifikasyon: z.string().trim().min(1).max(120).nullable(),
   olcum: z.string().trim().min(1).max(120).nullable(),
@@ -94,6 +97,8 @@ export const kmProsesKarakteristigi = z.object({
   tepki: z.string().trim().min(1).max(300).nullable(),
   zincirNo: z.number().int().positive().max(2147483647).nullable(),
 });
+// opNo: operasyonun yürürlükteki rotadaki bugünkü numarası; operasyon rotada değilse ya da bilinmiyorsa boş.
+export const kmProsesKarakteristigi = kmProsesSatiri.extend({ opNo: z.number().int().positive().nullable() });
 
 export const kmResim = z.object({
   id: z.number().int(),
@@ -144,12 +149,16 @@ export const kmNumuneKurali = z.object({
   aql: kmAqlAyari.optional(),
 }).refine((k) => (k.ne === 'her' || k.ne === 'sure') === (k.n !== undefined), 'Her n parça ve süre kuralında n verilir, ötekilerde verilmez.')
   .refine((k) => (k.ne === 'aql') === (k.aql !== undefined), 'AQL ayarı yalnız AQL lot kuralında verilir.');
-export const kmNumunePlani = z.object({ opNo: z.number().int().positive(), kurallar: z.array(kmNumuneKurali).max(50), surum: z.number().int().positive() });
+// operasyonId: sunucu hep gönderir; planın bağlı olduğu operasyon (numarası rotada hiç verilmemiş eski planda boş).
+export const kmNumunePlani = z.object({
+  opNo: z.number().int().positive(), operasyonId: z.number().int().nullable().optional(), kurallar: z.array(kmNumuneKurali).max(50), surum: z.number().int().positive(),
+});
 
 // `alinmamis`: malzeme kartına Çizim Merkezi'nde bağlı, yayındaki PDF ve 3B modelden parçaya hiç alınmamışların sayısı (1993 a); kaldırılan sayılmaz.
 // 3693: `operasyonlar` yürürlükteki rotanın operasyonlarıdır (grup atama listesi); kimlik gizli operasyon kimliği, opNo rotanın bugünkü numarasıdır.
 export const kmStudyoParcaCevabi = z.object({
-  resimler: z.array(kmResim), numunePlanlari: z.array(kmNumunePlani), alinmamis: z.number().int().nonnegative(),
+  // bagsizNumunePlanlari (4999): operasyonu rotada olmayan ve yazıldığı OP numarasını bugün başka operasyon taşıyan planlar; opNo o eski numaradır.
+  resimler: z.array(kmResim), numunePlanlari: z.array(kmNumunePlani), bagsizNumunePlanlari: z.array(kmNumunePlani).optional(), alinmamis: z.number().int().nonnegative(),
   operasyonlar: z.array(z.object({ operasyonId: z.number().int(), opNo: z.number().int(), ad: z.string().optional() })).optional(),
 });
 // Kartına bağlı yayındaki belgeler parçaya alınır; parçadan elle kaldırılmış revizyon geri getirilmez (1993 a).
@@ -276,7 +285,7 @@ export const kmKontrolTablosuGovdesi = z.object({
   asama: z.enum(KM_KONTROL_ASAMALARI).nullable(),
   tepkiler: z.array(kmTepkiGirdisi).max(500),
   // 3970 a: verilirse resmin bütün proses karakteristiği listesidir; verilmezse satırlar değişmez.
-  prosesKarakteristikleri: z.array(kmProsesKarakteristigi).max(500).optional(),
+  prosesKarakteristikleri: z.array(kmProsesSatiri).max(500).optional(),
 });
 
 // 3998-4: kontrol planını yayınla; ekranda görülen tablo ve plan sürümüyle (arada değiştiyse 409).
@@ -319,7 +328,11 @@ export const kmBalonCevabi = z.object({ balon: kmBalon });
 
 // Numune planı parça ve operasyon başınadır; yeni plan sürümsüz (null), var olan planın sürümüyle yazılır.
 export const kmStudyoPlanParametresi = z.object({ malzemeNo: kimlik, opNo: kimlik });
-export const kmNumunePlaniGovdesi = z.object({ surum: z.number().int().positive().max(2147483647).nullable(), kurallar: z.array(kmNumuneKurali).max(50) });
+// operasyonId (4999): ekrandaki operasyon; ekran açıkken rota yeniden dizildiyse plan başka operasyona yazılmaz.
+export const kmNumunePlaniGovdesi = z.object({
+  surum: z.number().int().positive().max(2147483647).nullable(), kurallar: z.array(kmNumuneKurali).max(50),
+  operasyonId: z.number().int().positive().max(2147483647).optional(),
+});
 
 export const kmOlcum = z.object({
   id: z.number().int(),
@@ -375,6 +388,8 @@ export const kmNumuneCevabi = z.object({ numune: kmNumune });
 export const kmNumuneKarariGovdesi = z.object({
   karar: z.enum(KM_NUMUNE_KARARLARI),
   not: z.string().trim().min(1).max(500).nullish(),
+  // 4877: ekranda görülen en yeni ölçü; arada yeni ölçü girildiyse karar yazılmaz.
+  sonOlcumId: z.number().int().positive().max(2147483647).nullable().optional(),
 });
 
 export type KmBalon = z.output<typeof kmBalon>;
@@ -389,6 +404,7 @@ export type KmPlanKopyalaGovdesi = z.input<typeof kmPlanKopyalaGovdesi>;
 export type KmKarakteristiklerGovdesi = z.input<typeof kmKarakteristiklerGovdesi>;
 export type KmKarakteristikSinifi = (typeof KM_KARAKTERISTIK_SINIFLARI)[number];
 export type KmKontrolTablosuGovdesi = z.input<typeof kmKontrolTablosuGovdesi>;
+export type KmProsesSatiri = z.output<typeof kmProsesSatiri>;
 export type KmProsesKarakteristigi = z.output<typeof kmProsesKarakteristigi>;
 export type KmPfmeaZinciri = z.output<typeof kmPfmeaZinciri>;
 export type KmPfmeaKaynagi = z.output<typeof kmPfmeaKaynagi>;
@@ -416,6 +432,7 @@ export type KmOlcumVerisi = z.output<typeof kmOlcumGovdesi>;
 export type KmNumune = z.output<typeof kmNumune>;
 export type KmNumunelerCevabi = z.output<typeof kmNumunelerCevabi>;
 export type KmNumuneKarari = (typeof KM_NUMUNE_KARARLARI)[number];
+export type KmNumuneCevabi = z.output<typeof kmNumuneCevabi>;
 export type KmNumuneIsteGovdesi = z.input<typeof kmNumuneIsteGovdesi>;
 export type KmNumuneIstegi = z.output<typeof kmNumuneIsteGovdesi>;
 export type KmNumuneKarariGovdesi = z.input<typeof kmNumuneKarariGovdesi>;

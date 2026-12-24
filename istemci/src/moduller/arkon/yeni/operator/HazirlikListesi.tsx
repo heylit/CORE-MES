@@ -89,6 +89,32 @@ export function HazirlikListesi({ satirlar, baslik, zaman, yenile, cagir }: {
   cagir: ((ekip: (typeof CAGRI_EKIPLERI)[number], not: string) => void) | null;
 }) {
   const o = hazirlikOzeti(satirlar);
+  const satir = (x: HazirlikSatiri) => {
+    const h = gorunum(x); const b = HAZIRLIK_MADDE_BILGISI[x.madde]; const ekip = CAGRI_EKIPLERI.find((e) => e.k === EKIP) ?? null;
+    let ac: string | null = null;
+    if (x.hal === 'eksik' && x.uyarir) ac = `${x.etki === 'sor' ? 'Eksik; başlatırken gerekçe sorulur' : 'Eksik, ama iş başlar; uyarıdır'}. Sorumlu: ${b.sahip}.`;
+    else if (x.hal === 'eksik') ac = `Tamamlanmadan bu iş emri başlamaz${x.muafTutulur ? '; müdür emir ayrıntısında gerekçeyle muaf tutabilir' : ''}. Sorumlu: ${b.sahip}.`;
+    if (x.hal === 'tamam') ac = `Sistem doğruladı · ${b.sahip}`;
+    if (x.hal === 'bilinmiyor') ac = 'Sistem bu maddeyi henüz denetlemiyor; başlatmayı durdurmaz.';
+    return (
+      <li key={x.madde} data-ton={h.ton} data-hal={x.hal}>
+        <Simge ad={h.simge} />
+        <span className="tc-ay1-hz-ad"><b>{b.ad}</b><span className="tc-ay1-hz-hal">{h.ad}</span><small>{x.isEmriDuzeyi ? 'bu iş emri' : 'emir geneli'}</small></span>
+        {ac ? <span className="tc-ay1-hz-ac">{ac}</span> : null}
+        {x.muaf ? (
+          <span className="tc-ay1-hz-muaf"><Simge ad="lock" boyut="k" />
+            <span>Müdür muaf tuttu · {x.muaf.kisiAdi ?? 'kişi okunamadı'} · {tarih(x.muaf.zaman)}<br />Gerekçe: {x.muaf.gerekce}</span>
+          </span>
+        ) : null}
+        {x.hal === 'eksik' && cagir && ekip ? (
+          <span className="tc-ay1-hz-eylem">
+            <button type="button" className="tc-ay1-hz-lnk" onClick={() => cagir(ekip, `Hazırlık eksik: ${b.ad}`)}><Simge ad="bell" boyut="k" />Sorumluya haber ver</button>
+          </span>
+        ) : null}
+      </li>
+    );
+  };
+  const gerekmeyen = satirlar.filter((x) => x.hal === 'gerekmez');
   return (
     <section className="tc-ay1-hz" aria-label="Hazırlık">
       <div className="tc-ay1-hz-bas">
@@ -96,33 +122,9 @@ export function HazirlikListesi({ satirlar, baslik, zaman, yenile, cagir }: {
         <span className="tc-ay1-hz-cip" data-ton={o.ton} data-sakin=""><Simge ad={o.simge} boyut="k" /><span>{o.metin}</span></span>
       </div>
       <ul>
-        {satirlar.map((x) => {
-          const h = gorunum(x); const b = HAZIRLIK_MADDE_BILGISI[x.madde]; const ekip = CAGRI_EKIPLERI.find((e) => e.k === EKIP) ?? null;
-          let ac: string | null = null;
-          if (x.hal === 'eksik' && x.uyarir) ac = `${x.etki === 'sor' ? 'Eksik; başlatırken gerekçe sorulur' : 'Eksik, ama iş başlar; uyarıdır'}. Sorumlu: ${b.sahip}.`;
-          else if (x.hal === 'eksik') ac = `Tamamlanmadan bu iş emri başlamaz${x.muafTutulur ? '; müdür emir ayrıntısında gerekçeyle muaf tutabilir' : ''}. Sorumlu: ${b.sahip}.`;
-          if (x.hal === 'tamam') ac = `Sistem doğruladı · ${b.sahip}`;
-          if (x.hal === 'gerekmez') ac = 'Bu iş emrinde gerekmiyor.';
-          if (x.hal === 'bilinmiyor') ac = 'Sistem bu maddeyi henüz denetlemiyor; başlatmayı durdurmaz.';
-          return (
-            <li key={x.madde} data-ton={h.ton} data-hal={x.hal}>
-              <Simge ad={h.simge} />
-              <span className="tc-ay1-hz-ad"><b>{b.ad}</b><span className="tc-ay1-hz-hal">{h.ad}</span><small>{x.isEmriDuzeyi ? 'bu iş emri' : 'emir geneli'}</small></span>
-              {ac ? <span className="tc-ay1-hz-ac">{ac}</span> : null}
-              {x.muaf ? (
-                <span className="tc-ay1-hz-muaf"><Simge ad="lock" boyut="k" />
-                  <span>Müdür muaf tuttu · {x.muaf.kisiAdi ?? 'kişi okunamadı'} · {tarih(x.muaf.zaman)}<br />Gerekçe: {x.muaf.gerekce}</span>
-                </span>
-              ) : null}
-              {x.hal === 'eksik' && cagir && ekip ? (
-                <span className="tc-ay1-hz-eylem">
-                  <button type="button" className="tc-ay1-hz-lnk" onClick={() => cagir(ekip, `Hazırlık eksik: ${b.ad}`)}><Simge ad="bell" boyut="k" />Sorumluya haber ver</button>
-                </span>
-              ) : null}
-            </li>
-          );
-        })}
+        {satirlar.filter((x) => x.hal !== 'gerekmez').map(satir)}
       </ul>
+      {gerekmeyen.length ? <details className="tc-ay1-hz-gerekmez"><summary><Simge ad="chev-right" boyut="k" />Gerekmeyen · {gerekmeyen.length}</summary><ul>{gerekmeyen.map(satir)}</ul></details> : null}
       <div className="tc-ay1-hz-alt">
         <span>Yalnız sistemin doğruladığı maddeler · muafiyet emir ayrıntısında, yalnız müdür verir</span>
         <button type="button" className="tc-ay1-hz-lnk" onClick={yenile}><Simge ad="rotate" boyut="k" />Yenile{zaman ? ` · ${saat(zaman)}` : ''}</button>

@@ -82,6 +82,10 @@ export const iadeKarariBekleyenCozucusu = (c: servis.IadeKarariBekleyenCozucusu 
 export const acikSikayetCozucusu = (c: servis.AcikSikayetCozucusu | null): void => servis.acikSikayetCozucusuKaydet(c);
 export const iadeSikayetBagiCozucusu = (c: servis.IadeSikayetBagiCozucusu | null): void => servis.iadeSikayetBagiCozucusuKaydet(c);
 export type { IadeSatiri, IadeUygunsuzlugu, MusteriIadesiOlayi } from './servis.ts';
+// 4890: satın alınıp gelmiş, girişte kalite kararı bekleyen miktar (kart -> numeric metin); bekleyeni olmayan kart haritada yoktur. İade
+// gelişi satın alınan mal değildir, sayılmaz. Yetkiyi çağıran korur.
+export const girisKontroluBekleyenleri = async (db: Db): Promise<Map<number, string>> =>
+  new Map((await sorgular.girisKontroluBekleyenToplamlari(db, ['satin_alma', 'diger'])).map((x) => [x.malzemeId, x.bekleyen]));
 // 4686: kontrol satırının mal kabul belgesi ve kontrol satırları; belge kilitlenir (belge, sonra lot). Yetkiyi çağıran korur.
 export { gkkBelgesi } from './servis/gkk-bildirimi.ts';
 // 3809: fason dönüşünün GKK'sı (karantinada karar bekleyen, fason adımı başına) ve Kalite Merkezi'nin adet kararı (serbest ve şartlı
@@ -327,6 +331,8 @@ export const hataliKayitLotlari = (db: Db, idler: readonly number[]): ReturnType
 export const karantinaAyir = (db: Db, g: servis.KarantinaIstegi): ReturnType<typeof servis.karantinaAyir> => akistan(db, 'terminal', () => servis.karantinaAyir(db, g));
 // 4637 D6: hatalı kaydı iptali -K lotunu iptal eder (stok yazılmaz); çağıranın işleminde.
 export const karantinaIptal = (db: Db, g: { hataliKaydiId: number; kisiId: number }): ReturnType<typeof servis.karantinaIptal> => akistan(db, 'terminal', () => servis.karantinaIptal(db, g));
+// 4877: kısmi kararda hatalı lotu ikiye bölünür (stok yazılmaz); çağıranın işleminde.
+export const karantinaBol = (db: Db, g: Parameters<typeof servis.karantinaBol>[1]): Promise<void> => akistan(db, 'kalite', () => servis.karantinaBol(db, g));
 // 4620 D5d: Kalite Merkezi kararı -K lotunu kapatır, hurdada -H, reworkte -W doğurur; çağıranın işleminde, kalite sayımından önce.
 export const karantinaKarari = (db: Db, g: servis.KarantinaKarariIstegi): ReturnType<typeof servis.karantinaKarari> => akistan(db, 'kalite', () => servis.karantinaKarari(db, g));
 // İlk parça kararı (131 b): emrin karar bekleyen parçası serbest ya da red olur.

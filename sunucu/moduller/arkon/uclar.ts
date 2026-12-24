@@ -32,7 +32,7 @@ const ARKON_SAYFASI = { biri: ARKON_SAYFA_ISLEMLERI } as const;
 const SON_OLAY_OKUMA = { biri: [...ARKON_SAYFASI.biri, 'sayfa.atolye'] } as const;
 // Anomali panosunu görenler: hazırlık, planlama ve yönetici (kart #1149 kararı).
 // Amir de okur (2421-4 a): eksik işi sahada kapatan odur; kişi adları yine arkon.anomali-kisi ister.
-// 4640: Günlük hedef Üretim sayfasında Pano'nun yanında sekmedir; uç Pano sekmesinin işlem kapısını ister, yeni işlem yoktur.
+// 4640: Günlük hedef Raporlar'ın sekmesidir; uç Pano sekmesinin işlem kapısını ister, yeni işlem yoktur.
 const GUNLUK_HEDEF_OKUMA = { biri: [ARKON_SEKME_KAPILARI.pano.islem, ...ARKON_SEKME_KAPILARI.pano.veya] } as const;
 const ANOMALI_OKUMA = { biri: ['arkon.hazirlik', 'arkon.planlama', 'arkon.amir', 'arkon.yonetici'] } as const;
 // İş emrine özel hazırlık maddesi (2227-1 b): Arkon rolüne değil işleme bağlıdır. Hazırlık ve yönetici yazar, planlama da okur.

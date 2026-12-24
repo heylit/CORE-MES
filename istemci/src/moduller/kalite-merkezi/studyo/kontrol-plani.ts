@@ -1,10 +1,10 @@
 import type {
   KmOlcuBirimi,
   KmBalon, KmBalonlarGovdesi, KmKontrolAsamasi, KmKontrolTablosuGovdesi, KmNumuneKurali, KmNumunePlani, KmPfmeaKaynagi,
-  KmPfmeaZinciri, KmProsesKarakteristigi, KmResim,
+  KmPfmeaZinciri, KmProsesKarakteristigi, KmProsesSatiri, KmResim,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { OLCU_TURU_ADI } from '../../../ortak/cizim/okuma.ts';
-import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
+import { operasyonMetni, opunPlani, type RotaOperasyonu } from './gruplar.ts';
 import { ozelSinifMi } from './matris.ts';
 import { olceniOku, OLCENLER, ZAMANLAR } from './numune-plani.ts';
 
@@ -62,7 +62,7 @@ export function kontrolPlaniKur(resim: KmResim, rota: readonly RotaOperasyonu[],
   }
   return [...resim.balonlar].sort((a, b) => a.no - b.no).map((b): KontrolSatiri => {
     const kontrolEden = [...(kontrol.get(b.no) ?? [])].sort((x, y) => x.opNo - y.opNo);
-    const numune = kontrolEden.flatMap((o) => (planlar.find((p) => p.opNo === o.opNo)?.kurallar ?? [])
+    const numune = kontrolEden.flatMap((o) => (opunPlani(planlar, o)?.kurallar ?? [])
       .filter((k) => kuralKapsar(k, b)).map((k) => `Op ${String(o.opNo)}: ${kuralMetni(k)}`));
     const olusturan = b.olusturanOperasyonId ?? null;
     return {
@@ -134,11 +134,20 @@ export const prosesZincirleri = (pfmea: KmPfmeaKaynagi | null): KmPfmeaZinciri[]
 // Düzenleme taslağı: aşama, balon numarasıyla tepki metni ve proses satırları. Boş metin satır taşımaz (sunucuda tepki kalkar); adı boş
 // proses satırı gönderilmez.
 export interface ProsesTaslagi {
-  anahtar: number; opNo: string; karakteristik: string; spesifikasyon: string; olcum: string; numune: string; siklik: string; tepki: string; zincirNo: string;
+  anahtar: number; operasyon: string; kayitliOpNo: number; karakteristik: string; spesifikasyon: string; olcum: string; numune: string; siklik: string; tepki: string; zincirNo: string;
 }
 export interface KontrolTaslagi { asama: KmKontrolAsamasi | null; tepkiler: Record<number, string>; proses: ProsesTaslagi[]; balonlar: Record<number, BalonTaslagi> }
+// Operasyon hücresinin değeri: operasyonun kimliği; kimliği bilinmeyen eski satırda yazıldığı numara.
+export const operasyonDegeri = (p: Pick<KmProsesKarakteristigi, 'operasyonId' | 'kayitliOpNo'>): string => (p.operasyonId === null ? `no-${String(p.kayitliOpNo)}` : String(p.operasyonId));
+// Operasyonu bilinmeyen ya da yürürlükteki rotada olmayan satır; öteki operasyonun adıyla gösterilmez.
+export const prosesOperasyonMetni = (p: Pick<KmProsesKarakteristigi, 'operasyonId' | 'kayitliOpNo'>, rota: readonly RotaOperasyonu[]): { metin: string; bagli: boolean } => {
+  const o = rota.find((x) => x.operasyonId === p.operasyonId);
+  if (o) return { metin: operasyonMetni(o), bagli: true };
+  return { metin: `${p.operasyonId === null ? 'Belirsiz' : 'Rotada yok'} (eski Op ${String(p.kayitliOpNo)})`, bagli: false };
+};
 export const prosesTaslagi = (p: Partial<KmProsesKarakteristigi>, anahtar: number): ProsesTaslagi => ({
-  anahtar, opNo: p.opNo === undefined ? '' : String(p.opNo), karakteristik: p.karakteristik ?? '', spesifikasyon: p.spesifikasyon ?? '', olcum: p.olcum ?? '',
+  anahtar, operasyon: p.operasyonId === undefined || p.kayitliOpNo === undefined ? '' : operasyonDegeri({ operasyonId: p.operasyonId, kayitliOpNo: p.kayitliOpNo }),
+  kayitliOpNo: p.kayitliOpNo ?? 0, karakteristik: p.karakteristik ?? '', spesifikasyon: p.spesifikasyon ?? '', olcum: p.olcum ?? '',
   numune: p.numune ?? '', siklik: p.siklik ?? '', tepki: p.tepki ?? '', zincirNo: p.zincirNo == null ? '' : String(p.zincirNo),
 });
 export const kontrolTaslagiKur = (resim: KmResim): KontrolTaslagi => ({
@@ -148,10 +157,10 @@ export const kontrolTaslagiKur = (resim: KmResim): KontrolTaslagi => ({
   balonlar: Object.fromEntries(resim.balonlar.map((b) => [b.no, balonTaslagiKur(b)])),
 });
 const metinVeyaNull = (v: string): string | null => (v.trim() === '' ? null : v.trim());
-export const prosesGovdesi = (t: readonly ProsesTaslagi[]): KmProsesKarakteristigi[] => t
-  .filter((p) => p.karakteristik.trim() !== '' && p.opNo !== '')
+export const prosesGovdesi = (t: readonly ProsesTaslagi[]): KmProsesSatiri[] => t
+  .filter((p) => p.karakteristik.trim() !== '' && p.operasyon !== '')
   .map((p) => ({
-    opNo: Number(p.opNo), karakteristik: p.karakteristik.trim(), spesifikasyon: metinVeyaNull(p.spesifikasyon), olcum: metinVeyaNull(p.olcum),
+    operasyonId: p.operasyon.startsWith('no-') ? null : Number(p.operasyon), kayitliOpNo: p.kayitliOpNo, karakteristik: p.karakteristik.trim(), spesifikasyon: metinVeyaNull(p.spesifikasyon), olcum: metinVeyaNull(p.olcum),
     numune: metinVeyaNull(p.numune), siklik: metinVeyaNull(p.siklik), tepki: metinVeyaNull(p.tepki), zincirNo: p.zincirNo === '' ? null : Number(p.zincirNo),
   }));
 export const kontrolGovdesi = (resim: KmResim, t: KontrolTaslagi): KmKontrolTablosuGovdesi => ({

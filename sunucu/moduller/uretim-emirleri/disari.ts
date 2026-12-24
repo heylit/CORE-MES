@@ -23,7 +23,7 @@ import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
   tasinanGirdiGetir, birlesmisKollar, katildigiEmirler, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ihtiyaciBitenEmirleriGetir, yeniBitenEmirleriGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, isEmriMakineAdetleriGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir, durusSureleriGetir, hurdaNedeniAdetleriGetir, istasyonlarinAcikIsleriGetir, type IstasyonAcikIsi,
-  bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineIsDurumlariGetir, makineSayimAnlariGetir, istasyonSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
+  bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, istasyonSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir, plansizDurusAraliklari as plansizDurusAraliklariGetir, makineIsDurumlariGetir,
 } from './sorgular.ts';
 import type {
   AkisEmirSatiri, AkisFasonSatiri, AkisIsEmriSatiri, AkisOlaySatiri, AkisSayimSatiri, BitenIsEmriSatiri, EmirSatiri, EtkilenenEmirSatiri, AcikDurusSatiri, IsEmriZamanSatiri, IstasyonSayimAniSatiri, KisiAcikIsSatiri, MakinedekiIsSatiri, KisiIsEmriSatiri, SayimKirilimi,
@@ -984,7 +984,7 @@ export const kisininAcikIsleri = (db: Db, kisiId: number): Promise<KisiAcikIsSat
 export { hurdaSayimDinle, kaliteKarariDinle, saglamSayimDinle, stokYansimasiDinle } from './sayim-olayi.ts';
 export { hataliLotlariCozucusuKaydet, type HataliLotlariCozucusu } from './hatali-parca.ts';
 export { fasonGkkReddiCozucusuKaydet, type FasonGkkReddiCozucusu } from './telafi.ts';
-export { karantinaCozucusuKaydet, karantinaIptalCozucusuKaydet, karantinaKarariCozucusuKaydet, type KarantinaCozucusu, type KarantinaIstegi, type KarantinaKarariCozucusu, type KarantinaKarariIstegi } from './hatali-parca.ts';
+export { karantinaCozucusuKaydet, karantinaBolmeCozucusuKaydet, karantinaIptalCozucusuKaydet, karantinaKarariCozucusuKaydet, type KarantinaCozucusu, type KarantinaIstegi, type KarantinaKarariCozucusu, type KarantinaKarariIstegi } from './hatali-parca.ts';
 export type { LotSoyuBagi } from './lot-siniri-kurallar.ts';
 export { lotSoyuCozucusuKaydet, lotluSayimCozucusuKaydet, sayimEmriCozucusuKaydet, sayimLotuCozucusuKaydet, type LotluSayimCozucusu, type SayimEmriCozucusu, type SayimLotuCozucusu } from './sayim-olayi.ts';
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.
@@ -1144,6 +1144,9 @@ export async function istasyonDurusSureleri(db: Db, istasyonIdleri: readonly num
   if (istasyonIdleri.length === 0) return new Map();
   return new Map((await istasyonDuruslariGetir(db, istasyonIdleri, baslangic, bitis)).map((r) => [r.istasyonId, r.saniye]));
 }
+// Üretim panosu (4714): istasyonların plansız duruş aralıkları, pencereye kırpılmış. Yetki denetlemez, çağıran korur.
+export const plansizDurusAraliklari = async (db: Db, istasyonIdleri: readonly number[], baslangic: string, bitis: string): Promise<{ istasyonId: number; baslangic: string; bitis: string }[]> =>
+  (istasyonIdleri.length === 0 ? [] : plansizDurusAraliklariGetir(db, istasyonIdleri, baslangic, bitis));
 // Toplantı girdisi (3863): istasyonlarda şu an süren duruşlar; yetki denetlemez, çağıran korur.
 export type { AcikDurusSatiri as AcikDurus } from './sorgular.ts';
 export async function acikDuruslar(db: Db, istasyonIdleri: readonly number[]): Promise<AcikDurusSatiri[]> {

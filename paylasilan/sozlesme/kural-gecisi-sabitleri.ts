@@ -130,3 +130,8 @@ export const TERMINAL_URETIM_SIRASINDA: readonly TerminalEtkiAyari[] = [
   'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi', 'uretim-emirleri.terminal-kisi-karti',
   'uretim-emirleri.terminal-malzeme-yok', 'uretim-emirleri.terminal-ilk-parca-bitirme', 'uretim-emirleri.terminal-lotta-hurda',
 ];
+
+// 4988: hatalı ayrılan parçanın önceki operasyonda sayılmamış adedi ve yazısı. Sunucunun sorusu, geçiş defteri, terminal ve kalite aynı sözü söyler.
+// gelmedi: önceki operasyon fasondur ya da kalite kararı bekliyor; "sayımında yok" demek yanlış olurdu.
+export interface HataliSayilmayan { adet: number; opNo: number; gelmedi: boolean }
+export const sayilmayanMetni = (s: HataliSayilmayan): string => `OP ${String(s.opNo)} ${s.gelmedi ? 'adımından gelmedi' : 'sayımında yok'}: ${String(s.adet)} adet`;

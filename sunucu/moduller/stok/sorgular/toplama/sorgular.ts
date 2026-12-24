@@ -19,7 +19,7 @@ const SEPET_SECIMI = `SELECT s.id, s.malzeme_id AS "malzemeId", s.kaynak_konum_i
 export const sepetSatirlari = (db: Db, kisiId: number, kilit = false): Promise<SepetHam[]> =>
   db.sorgu(`${SEPET_SECIMI} WHERE s.kisi_id = $1 ORDER BY s.id${kilit ? ' FOR UPDATE OF s' : ''}`, [kisiId]);
 // Aynı satır yeniden eklenince miktar toplanır; yeni kart ve hedef verilmişse onlar geçer, verilmemişse eskisi kalır.
-// İstek (3924): satır zaten başka isteğe bağlıysa ya da bağsız miktar taşıyorsa bağ düşer (istek açık kalır, fazlası karşılanmış sayılmaz).
+// İstek tekilliğin parçasıdır: başka isteğe ya da isteksiz eklenen aynı lot kendi satırıdır, iki satırın bağı karışmaz.
 // `tavan` (lotlu satır): lotun gözdeki serbestinden bu satıra kalan. Aynı etiket ikinci kez okutulunca toplam bunu aşmaz (lot iki kez sayılmaz);
 // satır zaten tavanın üstündeyse (stok sonradan azaldı) eski miktar kalır, bırakırken sunucu yeniden denetler. Boşsa sınır yok.
 interface SepetEki { kisiId: number; miktar: string; refakatPartisiId: number | null; hedefKonumId: number | null; tavan: string | null; istekId: number | null }
@@ -29,17 +29,40 @@ export const sepeteEkle = async (db: Db, s: SepetEki & { malzemeId: number; kayn
      VALUES ($1, $2, $3, $4, LEAST($5::numeric, $8::numeric), $6, $7, $9)
      ON CONFLICT ON CONSTRAINT stok_sepet_satiri_tek DO UPDATE SET miktar = CASE WHEN $8::numeric IS NULL THEN stok_sepet_satiri.miktar + $5::numeric
          ELSE GREATEST(stok_sepet_satiri.miktar, LEAST(stok_sepet_satiri.miktar + $5::numeric, $8::numeric)) END,
-       hedef_konum_id = COALESCE(EXCLUDED.hedef_konum_id, stok_sepet_satiri.hedef_konum_id),
-       istek_id = CASE WHEN stok_sepet_satiri.istek_id IS NOT DISTINCT FROM EXCLUDED.istek_id THEN EXCLUDED.istek_id ELSE NULL END RETURNING id`,
+       hedef_konum_id = COALESCE(EXCLUDED.hedef_konum_id, stok_sepet_satiri.hedef_konum_id) RETURNING id`,
     [s.kisiId, s.malzemeId, s.kaynakKonumId, s.partiId, s.miktar, s.refakatPartisiId, s.hedefKonumId, s.tavan, s.istekId],
   ))!.id;
 // Kart tekilliğin parçasıdır: kartsız satıra kart bağlamak ve kartı birleşmiş satırı bulmak ON CONFLICT ile olmaz, satır numarasıyla olur.
-export const sepetSatirinaEkle = (db: Db, id: number, s: SepetEki): Promise<unknown> =>
+export const sepetSatirinaEkle = (db: Db, id: number, s: Omit<SepetEki, 'istekId'>): Promise<unknown> =>
   db.sorgu(
     `UPDATE stok_sepet_satiri SET miktar = CASE WHEN $4::numeric IS NULL THEN miktar + $3::numeric ELSE GREATEST(miktar, LEAST(miktar + $3::numeric, $4::numeric)) END,
-       refakat_partisi_id = COALESCE($5, refakat_partisi_id), hedef_konum_id = COALESCE($6, hedef_konum_id),
-       istek_id = CASE WHEN istek_id IS NOT DISTINCT FROM $7 THEN istek_id ELSE NULL END WHERE id = $1 AND kisi_id = $2`,
-    [id, s.kisiId, s.miktar, s.tavan, s.refakatPartisiId, s.hedefKonumId, s.istekId]);
+       refakat_partisi_id = COALESCE($5, refakat_partisi_id), hedef_konum_id = COALESCE($6, hedef_konum_id) WHERE id = $1 AND kisi_id = $2`,
+    [id, s.kisiId, s.miktar, s.tavan, s.refakatPartisiId, s.hedefKonumId]);
+// Depocunun arabası (4868): isteklere bağlı sepet satırları, bütün kişilerinki. İstek satırı kilitliyken okunur; arabaya alma, miktar
+// değiştirme, devralma ve bırakma önce isteği kilitlediği için toplam aynı anda iki kez kullanılmaz.
+export interface ArabaHam { satirId: number; istekId: number; kisiId: number; miktar: string; eklenme: string; konumId: number | null; konumKod: string | null; partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null }
+export const arabadakiler = (db: Db, istekIdler: readonly number[]): Promise<ArabaHam[]> =>
+  istekIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT s.id AS "satirId", s.istek_id AS "istekId", s.kisi_id AS "kisiId", s.miktar, ${zamanMetni('s.eklenme')} AS eklenme, s.kaynak_konum_id AS "konumId", k.kod AS "konumKod",
+            s.parti_id AS "partiId", p.lot_no AS "lotNo", p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", p.uretim_emri_id AS "partiEmirId"
+       FROM stok_sepet_satiri s LEFT JOIN stok_konum k ON k.id = s.kaynak_konum_id LEFT JOIN stok_parti p ON p.id = s.parti_id
+      WHERE s.istek_id = ANY($1::int[]) ORDER BY s.eklenme, s.id`, [[...istekIdler]]);
+export const sepetSatiriSahibi = (db: Db, id: number): Promise<{ kisiId: number; istekId: number | null } | null> =>
+  db.tek('SELECT kisi_id AS "kisiId", istek_id AS "istekId" FROM stok_sepet_satiri WHERE id = $1', [id]);
+export const sepetSatiriniDevret = (db: Db, id: number, eskiKisiId: number, yeniKisiId: number, miktar: string): Promise<{ id: number } | null> =>
+  db.tek('UPDATE stok_sepet_satiri SET kisi_id = $3, miktar = $4, eklenme = now() WHERE id = $1 AND kisi_id = $2 RETURNING id', [id, eskiKisiId, yeniKisiId, miktar]);
+// İsteğin ilk satırı arabaya girdikten sonra başkasının aynı isteğe açtığı teslim: bırakan o kadarını ikinci kez götürmez.
+export const baskasininSonradanGonderdigi = async (db: Db, istekId: number, kisiId: number): Promise<string> =>
+  (await db.tek<{ m: string }>(`SELECT COALESCE(sum(t.miktar), 0)::text AS m FROM stok_teslim t
+      WHERE t.istek_id = $1 AND t.durum IN ('yolda', 'teslim') AND t.gonderen_kisi_id <> $2
+        AND t.gonderim > (SELECT min(s.eklenme) FROM stok_sepet_satiri s WHERE s.istek_id = $1 AND s.kisi_id = $2)`, [istekId, kisiId]))!.m;
+// Götürülecek (4868): isteğin son teslimi reddedildiyse nedeni ve malın durduğu göz; sonra yeni teslim açıldıysa gelmez.
+export interface IstekReddiHam { istekId: number; neden: string | null; konumKod: string; miktar: string }
+export const sonRedler = (db: Db, istekIdler: readonly number[]): Promise<IstekReddiHam[]> =>
+  istekIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT x."istekId", x.neden, x."konumKod", x.miktar FROM (
+       SELECT DISTINCT ON (t.istek_id) t.istek_id AS "istekId", t.durum, t.red_nedeni AS neden, k.kod AS "konumKod", t.miktar
+         FROM stok_teslim t JOIN stok_konum k ON k.id = t.kaynak_konum_id WHERE t.istek_id = ANY($1::int[]) ORDER BY t.istek_id, t.id DESC) x WHERE x.durum = 'red'`, [[...istekIdler]]);
 // 3088: lotun gözdeki serbest miktarı, bütün statülerin toplamı (sepet satırı statü taşımaz); yoldaki teslimler düşülür. Lot orada yoksa null.
 export const lotunGozdekiSerbesti = async (db: Db, malzemeId: number, konumId: number, partiId: number): Promise<string | null> =>
   (await db.tek<{ serbest: string | null }>(
@@ -188,6 +211,9 @@ export const istekSay = async (db: Db, durum: string | undefined, istasyonlar: n
   (await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM stok_malzeme_istegi i WHERE ($1::text IS NULL OR i.durum = $1) AND ${ISTEK_KAPSAMI(2)}`, [durum ?? null, istasyonlar]))?.toplam ?? 0;
 export const istekler = (db: Db, durum: string | undefined, sira: SiralamaIstegi<'acilis'>, d: Dilim, istasyonlar: number[] | null = null): Promise<IstekHam[]> =>
   db.sorgu(`${ISTEK_SECIMI} WHERE ($1::text IS NULL OR i.durum = $1) AND ${ISTEK_KAPSAMI(4)} ORDER BY ${siralamaSql(ISTEK_SIRALAMASI, sira)} LIMIT $2 OFFSET $3`, [durum ?? null, d.sinir, d.atla, istasyonlar]);
+// Götürülecek (4868): bütün açık istekler tek okumayla, en eski önce.
+export const acikIstekler = (db: Db, istasyonlar: number[] | null, sinir: number): Promise<IstekHam[]> =>
+  db.sorgu(`${ISTEK_SECIMI} WHERE i.durum IN ('acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi') AND ${ISTEK_KAPSAMI(1)} ORDER BY i.acilis, i.id LIMIT $2`, [istasyonlar, sinir]);
 // Geçiş yalnız izinli kaynak durumdan yapılır; kapanışta kapatan kişi ve (teslimde) karşılanan yazılır.
 export const istekGecir = (db: Db, id: number, surum: number, g: { kaynaklar: readonly string[]; durum: MalzemeIstegiDurumu; karsilanan: string | null; kapatanKisiId: number | null }): Promise<{ id: number } | null> =>
   db.tek(

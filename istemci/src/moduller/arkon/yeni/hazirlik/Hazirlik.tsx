@@ -1,3 +1,4 @@
+import { paketOperasyonu } from '#paylasilan/km-operasyon.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Dugme, Ilerleme, Menu, Pencere, SabitEylem, Simge, useBildirim, type BildirimTonu, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
@@ -50,7 +51,7 @@ import { KuralSekmesi } from './KuralSekmesi.tsx';
 import { asilacakEksikler, durdurulanMaddeler, gonderilemezMetni, uyarilacakMaddeler, depoDoldurma,
   IS_TURLERI, isKurallari, SIKLIKLAR, TMI_KILIT, VARSAYILAN_AYARLAR, isTuru, numunePlani, numunePlaniYaz,
   olcumYontemi, kmBagsizUyarisiGerekir, paketDenetimi, planYokUyarisiGerekir, tmiIsEmri, yeniKimlik,
-  beklemeEki, planDisiEki, geriCekilebilir, HAZIR_ANAHTAR_PARCASI, isleyiciDamgala, ortakKaydiKullanilir, takipSuzgeciOku, type TakipSuzgeci,
+  beklemeEki, planDisiEki, geriCekilebilir, HAZIR_ANAHTAR_PARCASI, isleyiciDamgala, ortakKaydiKullanilir, takipSuzgeciOku, paketKartDurumu, sekmeHali, type SekmeHali, type TakipSuzgeci,
 } from './kurallar.ts';
 import { geriCekMetni, paketleriGeriCek } from './geri-cek.ts';
 import { HazirlikListesi } from '../operator/HazirlikListesi.tsx';
@@ -61,7 +62,8 @@ import { NumuneSekmesi } from './NumuneSekmesi.tsx';
 import { EksiklePenceresi } from './EksiklePenceresi.tsx';
 import type { EksikleGonderim } from '../../../../../../arkon/shared/model.ts';
 import { GeriCekPenceresi } from './GeriCekPenceresi.tsx';
-import { TakipTablosu } from './TakipTablosu.tsx';
+import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
+import { TakipTablosu, satirHali } from './TakipTablosu.tsx';
 import { BenzerPaketPenceresi, TopluBenzerPenceresi, TopluGonderPenceresi, topluDoldurmaPlani, type GonderimIlerlemesi, type TopluDoldurmaSatiri } from './TopluPencereler.tsx';
 import {
   GONDER_PARAMETRESI, benzerKopya, enIyiAday, gelecekler, gidecekMi, gonderimHali, gonderParametresiOku, icerikDolu, isinGonderilecekleri, topluGonderilebilir, varsayilanKopya,
@@ -69,6 +71,10 @@ import {
 } from './toplu.ts';
 import type { OpType, Pkg, PkgFile, PlanItem, Result, SampleRequest, Ton } from './tipler.ts';
 import './hazirlik.css';
+
+const SEKME_HALI: Readonly<Record<SekmeHali, { ad: string; simge: SimgeAdi }>> = {
+  tamam: { ad: 'Tamam', simge: 'check' }, bos: { ad: 'Boş', simge: 'minus' }, eksik: { ad: 'Eksik', simge: 'alert' }, yok: { ad: 'Denetimi yok', simge: 'minus' },
+};
 
 // Çizim parçası (A5) ağırdır; yalnız Dokümanlar ve Kontrol planı sekmesi açılınca yüklenir.
 const TeknikResim = lazy(async () => ({ default: (await import('../cizim/index.tsx')).TeknikResim }));
@@ -407,10 +413,10 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
       const f = await depo.Server.merkezdenAl(r.merkezBelgeId);
       // Elle eklenmiş dosyaya dokunulmaz: Kalite Merkezi resmi yanına eklenir, ana resim elle konan kalır.
       const elle = kmDosyaElle(p), k = elle ? { files: [...p.files.filter((x) => x.name !== f.name), f], primary: p.primary } : merkezDosyasiniKoy(p, f);
-      const opNo = typeof p.tmi?.opNo === 'number' ? p.tmi.opNo : null, plan = kmPlani(r, opNo);
+      const op = paketOperasyonu(p.tmi), plan = kmPlani(r, op);
       yama({
         files: k.files, primary: elle ? p.primary : f.name, plan, kmResim: { id: r.id, surum: r.surum }, partNo: p.partNo || r.ad,
-        ...otoKaynakYaz(p, 'plan', { kaynak: 'km', etiket: (otomatik ? 'Kendiliğinden alındı · ' : 'Elle alındı · ') + kmAlimEtiketi(r, opNo), at: Date.now(), by: benAdi() }),
+        ...otoKaynakYaz(p, 'plan', { kaynak: 'km', etiket: (otomatik ? 'Kendiliğinden alındı · ' : 'Elle alındı · ') + kmAlimEtiketi(r, op), at: Date.now(), by: benAdi() }),
       });
       soyle('“' + r.ad + '” Kalite Merkezi’nden alındı · ' + plan.length + ' kontrol noktası', 'run');
     } catch (e) { soyle('Kalite Merkezi resmi alınamadı: ' + (e instanceof Error ? e.message : String(e)), 'stop'); }
@@ -467,7 +473,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     if (!p || !duzenler || !kmParca.data || dosyaBekliyor || merkezMesgul || kmNumuneOtomatik.current.has(p.id)) return;
     // Resim alımı planı yeniden yazar; numune çevirisi (ölçü sıklığı etiketleri) onun bitmesini bekler.
     if (kmOtomatikKarari(p, kmParca.data.resimler)?.tur === 'al') return;
-    const plan = otomatikKmNumunesi(p, kmParca.data.numunePlanlari);
+    const plan = otomatikKmNumunesi(p, kmParca.data);
     if (plan === null) return;
     kmNumuneOtomatik.current.add(p.id);
     kmNumuneAl(plan);
@@ -499,10 +505,10 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     yama({ files, primary, ...(primary !== p.primary ? { plan: [], kmResim: null, ...kmElle(p) } : {}) });
   };
   const klasorSec = async () => {
-    if (!Folder || !Folder.supported) { soyle('Bu tarayıcı klasör erişimini desteklemiyor · paket dosyası kullan', 'hold'); return; }
+    if (!Folder || !Folder.supported) { soyle('Bu tarayıcı klasör erişimini desteklemiyor · paketi dosyaya indirip taşıyın', 'hold'); return; }
     try {
-      let h = klasor; if (h && !(await Folder.ready(h, true))) h = null;
-      if (!h) h = await Folder.pick();
+      // Bağlı klasörün düşen izni gönderirken istenir (yayinla); buradan her zaman yeni klasör seçilir.
+      const h = await Folder.pick();
       klasorYaz(h); klasorAdiYaz(h.name); soyle('Paylaşım klasörü bağlandı: ' + h.name, 'run');
     } catch (e) { if ((e as Error).name !== 'AbortError') soyle('Klasör bağlanamadı: ' + (e as Error).message, 'stop'); }
   };
@@ -657,10 +663,10 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
         const taze = (await depo.DB.get('pkgs', hedef.id).catch(() => undefined)) as Pkg | undefined;
         if (!taze || resim === null || !kmDoldurulabilir(taze)) { hatalar.push({ paket: ad, neden: 'paket bu arada değişti' }); continue; }
         const f = await depo.Server.merkezdenAl(resim.merkezBelgeId), k = merkezDosyasiniKoy(taze, f);
-        const opNo = typeof taze.tmi?.opNo === 'number' ? taze.tmi.opNo : null;
+        const op = paketOperasyonu(taze.tmi);
         const g: Pkg = {
-          ...taze, files: k.files, primary: f.name, plan: kmPlani(resim, opNo), kmResim: { id: resim.id, surum: resim.surum }, partNo: taze.partNo || resim.ad,
-          ...otoKaynakYaz(taze, 'plan', { kaynak: 'km', etiket: 'Kendiliğinden alındı · ' + kmAlimEtiketi(resim, opNo), at: Date.now(), by: benAdi() }), dirty: true, updatedAt: Date.now(),
+          ...taze, files: k.files, primary: f.name, plan: kmPlani(resim, op), kmResim: { id: resim.id, surum: resim.surum }, partNo: taze.partNo || resim.ad,
+          ...otoKaynakYaz(taze, 'plan', { kaynak: 'km', etiket: 'Kendiliğinden alındı · ' + kmAlimEtiketi(resim, op), at: Date.now(), by: benAdi() }), dirty: true, updatedAt: Date.now(),
         };
         await depo.DB.put('pkgs', g); doldu++; seciliYaz((c) => (c && c.id === g.id ? g : c));
       } catch (e) { hatalar.push({ paket: ad, neden: e instanceof Error ? e.message : 'resim dosyası alınamadı' }); }
@@ -682,11 +688,11 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
         if (!taze || resim === null || taze.status !== 'draft' || !kmPlanBagsiz(taze)) { hatalar.push({ paket: ad, neden: 'paket bu arada değişti' }); continue; }
         const f = await depo.Server.merkezdenAl(resim.merkezBelgeId);
         const elle = kmDosyaElle(taze), k = elle ? { files: [...taze.files.filter((x) => x.name !== f.name), f], primary: taze.primary } : merkezDosyasiniKoy(taze, f);
-        const opNo = typeof taze.tmi?.opNo === 'number' ? taze.tmi.opNo : null;
+        const op = paketOperasyonu(taze.tmi);
         const { kmNumune: _n, ...bagsiz } = taze as Pkg & { kmNumune?: unknown };
         const g: Pkg = {
-          ...bagsiz, files: k.files, primary: elle ? taze.primary : f.name, plan: kmPlani(resim, opNo), samp: [], kmResim: { id: resim.id, surum: resim.surum }, partNo: taze.partNo || resim.ad,
-          ...otoKaynakYaz(taze, 'plan', { kaynak: 'km', etiket: 'Yenilendi · ' + kmAlimEtiketi(resim, opNo), at: Date.now(), by: benAdi() }), dirty: true, updatedAt: Date.now(),
+          ...bagsiz, files: k.files, primary: elle ? taze.primary : f.name, plan: kmPlani(resim, op), samp: [], kmResim: { id: resim.id, surum: resim.surum }, partNo: taze.partNo || resim.ad,
+          ...otoKaynakYaz(taze, 'plan', { kaynak: 'km', etiket: 'Yenilendi · ' + kmAlimEtiketi(resim, op), at: Date.now(), by: benAdi() }), dirty: true, updatedAt: Date.now(),
         };
         await depo.DB.put('pkgs', g); doldu++; seciliYaz((c) => (c && c.id === g.id ? g : c));
       } catch (e) { hatalar.push({ paket: ad, neden: e instanceof Error ? e.message : 'resim dosyası alınamadı' }); }
@@ -740,8 +746,6 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
 
   const v = p ? paketDenetimi(p, tesis, gondermeEtkileri) : [];
   const asilacak = asilacakEksikler(v);
-  const tamam = (k: string) => v.filter((x) => x.k === k).every((x) => x.ok || x.soft);
-  const sekmeTamam = (k: string) => tamam(k) && (k !== 'docs' || tamam('plan'));
   const tur = p ? isTuru(p) : 'cnc';
   const talimat = useTalimatOkuma(p);
   const talimatN = talimatSayisi(talimat);
@@ -755,11 +759,17 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   // 4487: paket başlığındaki Diğer menüsü; yazma bugünkü pencerelerle aynı.
   const digerIslemler: MenuOgesi[] = p ? [
     ...(duzenler && p.status === 'draft' ? [{ anahtar: 'benzer', baslik: 'Benzer paketten al', simge: 'layers' as const, sec: () => benzerAcikYaz(true) }] : []),
-    ...(duzenler ? [{ anahtar: 'dosya', baslik: 'Paket dosyası uygula', simge: 'download' as const, sec: () => dosyaRef.current?.click() }] : []),
+    ...(duzenler ? [{ anahtar: 'dosya', baslik: 'Paket dosyası uygula', simge: 'upload' as const, sec: () => dosyaRef.current?.click() }] : []),
+    // Yedek gönderim yolları (4965): terminal ya da ağ kesilince; asıl yol "Terminale gönder" düğmesidir.
+    { anahtar: 'indir', baslik: 'Paketi dosyaya indir', simge: 'download' as const, sec: () => { void disaAktar(); } },
+    ...(yayinlar ? [{ anahtar: 'klasor', baslik: klasor ? 'Ağ klasörünü değiştir' : 'Ağ klasörü bağla', simge: 'layers' as const, sec: () => { void klasorSec(); } }] : []),
     ...(yayinlar && geriCekilebilir(p) ? [{ anahtar: 'cek', baslik: 'Operatörden geri çek', simge: 'rotate' as const, sec: () => takipOlaylari.geriCekSor([p], false) }] : []),
     ...(siler ? [{ anahtar: 'sil', baslik: 'Paketi sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => sekmeYaz('pub') }] : []),
   ] : [];
   const hzSecili = p ? paketHazirligi(hz.harita, p) : null;
+  // Başlıktaki hazırlık listedeki sayının aynısıdır; adım işaretleri ayrı ölçüdür ve sayılmaz.
+  const paketDurumu = p ? paketKartDurumu(p, res) : 'draft';
+  const paketHali = p ? satirHali(hz.harita, { anahtar: p.id, paket: p, sonuc: res ?? null, durum: paketDurumu, opNo: null, sira: 0, ad: p.op, bitti: paketDurumu === 'done' }) : null;
   // Paket listesi dosyasız gelir (kart #731): seçili paketin dosyaları burada baytlanır; dosya eklenip çıkınca yeniden.
   const seciliHazir = useHazirVeri(depo, p);
   const dosyaAnahtari = p ? p.id + ':' + p.files.map((f) => f.name + '#' + dosyaBoyu(f)).join(',') + ':' + (seciliHazir?.anahtar ?? '') : '';
@@ -800,12 +810,12 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   return (
     <div className="tc-ay2" data-duzen={duzenAcik ? '' : undefined}>
       {/* Üst bant kaldırıldı (kullanıcı 30.11): sayfanın adı kabuğun ikinci menüsünde seçili; tema profil menüsünde; ağ klasörü
-         paket ayrıntısındaki İletim kanalları kartında. Operatör ekranı kısayolu ve bağlantı durumu iş paketleri başlığında. */}
+         paketin Diğer menüsünde. Operatör ekranı kısayolu ve bağlantı durumu iş paketleri başlığında. */}
       <h2 className="tc-gizli-etiket">Üretim Terminali Hazırlık</h2>
       <div className="tc-ay2-govde">
         <aside className="tc-ay2-liste" aria-label="İş paketleri">
           <div className="tc-ay2-kb">
-            <b>İş paketleri</b><span className="tc-ay2-ust-yazi">{paketler.length} paket</span>
+            <b>İş paketleri</b>
             <span className="tc-ay2-kb-arac"><BaglantiDurumu yalnizSorunda /><Kisayollar kisayollar={HAZIRLIK_KISAYOLLARI} /></span>
           </div>
           <div className="tc-ay2-arama">
@@ -820,7 +830,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
             {duzenler ? (
               <>
                 <button type="button" className="tc-ay2-arac" data-birincil="" aria-label="Yeni paket" title="Yeni paket" onClick={yeni}><Simge ad="plus" /></button>
-                <button type="button" className="tc-ay2-arac" aria-label="Paket dosyası uygula" title="Paket dosyasını seçili pakete şablon olarak uygula" onClick={() => dosyaRef.current?.click()}><Simge ad="download" /></button>
+                <button type="button" className="tc-ay2-arac" aria-label="Paket dosyası uygula" title="Paket dosyasını seçili pakete şablon olarak uygula" onClick={() => dosyaRef.current?.click()}><Simge ad="upload" /></button>
               </>
             ) : null}
           </div>
@@ -884,10 +894,10 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
                 <p>{p.part || 'Parça adı girilmedi'} · {p.op} · {p.machine}</p>
               </div>
               <div className="tc-ay2-emir-sayilar">
-                <div className="tc-uh-ilerleme" title="Tamamlanan hazırlık sekmeleri">
+                <div className="tc-uh-ilerleme" title="Tamamlanan / gereken hazırlık maddesi; listedeki sayıyla aynı">
                   <span className="tc-ay2-ust-yazi">Hazırlık</span>
-                  <b>{SEKMELER.filter((t) => t.id !== 'pub' && sekmeTamam(t.id)).length} / {SEKMELER.length - 1}</b>
-                  <Ilerleme deger={SEKMELER.filter((t) => t.id !== 'pub' && sekmeTamam(t.id)).length} en={SEKMELER.length - 1} etiket="Hazırlık ilerlemesi" ton="tamam" ince />
+                  <b>{paketHali?.hazir ?? '—'} / {paketHali?.toplam ?? '—'}</b>
+                  {paketHali?.hazir != null && paketHali.toplam ? <Ilerleme deger={paketHali.hazir} en={paketHali.toplam} etiket="Hazırlık ilerlemesi" ton={paketHali.hazir < paketHali.toplam ? 'uyari' : 'tamam'} ince /> : null}
                 </div>
                 <div><span className="tc-ay2-ust-yazi">Hedef</span><b>{sayi(p.target || 0)}</b></div>
                 <Dugme tur="ikincil" simge="eye" onClick={() => { void onizle(); }}>Operatör gözüyle</Dugme>
@@ -899,11 +909,11 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
             <KmPlanBilgisi p={p} karar={kmKarari} okunamadi={kmOkunamadi} yetkisiz={kmYetkisiz} resimler={() => sekmeYaz('docs')} al={duzenler ? (r) => { void kmdenAl(r); } : undefined} />
             <ol ref={adimSeridi} className="tc-ay2-adimlar" aria-label="Hazırlık adımları">
               {SEKMELER.map((t) => {
-                const ok = t.id !== 'pub' && sekmeTamam(t.id);
+                const hal = t.id === 'pub' ? null : sekmeHali(v, t.id);
                 return (
                   <li key={t.id}>
-                    <button type="button" aria-current={sekme === t.id ? 'step' : undefined} data-tamam={ok ? '' : undefined} onClick={() => sekmeYaz(t.id)}>
-                      {t.id === 'pub' ? <Simge ad="next" boyut="k" /> : <span className="tc-ay2-adim-no" data-eksik={ok ? undefined : ''} title={ok ? 'Tamam' : 'Eksik'}>{ok ? <Simge ad="check" boyut="k" /> : <Simge ad="alert" boyut="k" />}<span className="tc-gizli-etiket">{ok ? 'Tamam' : 'Eksik'}</span></span>}{t.l}{t.id === 'steps' ? <em className="tc-ay2-rozet-ikili">{talimatN !== null ? `${String(talimatN)} talimat · ` : ''}{String(p.steps.length)} adım</em> : null}
+                    <button type="button" aria-current={sekme === t.id ? 'step' : undefined} data-tamam={hal === 'tamam' ? '' : undefined} onClick={() => sekmeYaz(t.id)}>
+                      {hal === null ? <Simge ad="next" boyut="k" /> : <span className="tc-ay2-adim-no" data-eksik={hal === 'eksik' ? '' : undefined} title={SEKME_HALI[hal].ad}><Simge ad={SEKME_HALI[hal].simge} boyut="k" /><span className="tc-gizli-etiket">{SEKME_HALI[hal].ad}</span></span>}{t.l}{t.id === 'steps' ? <em className="tc-ay2-rozet-ikili">{talimatN !== null ? `${String(talimatN)} talimat · ` : ''}{String(p.steps.length)} adım</em> : null}
                     </button>
                   </li>
                 );
@@ -1097,11 +1107,11 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
               ) : null}
               {sekme === 'st' ? <IstasyonDuzenleyici paket={p} yama={yama} /> : null}
               {sekme === 'rules' ? (() => {
-                const kmPlan = kmParca.data ? kmNumunePlani(p, kmParca.data.numunePlanlari) : null;
+                const kmPlan = kmParca.data ? kmNumunePlani(p, kmParca.data) : null;
                 return <KuralSekmesi paket={p} yama={yama} sonuc={res ?? null} ilkParca={kmSahibi(p) ? { durum: kmOkunur && kmParca.data ? kmNumuneDurumu(p, kmPlan) : null, plan: kmPlan, duzenler, al: kmNumuneAl } : null} />;
               })() : null}
               {sekme === 'samp' ? (() => {
-                const kmPlan = kmParca.data ? kmNumunePlani(p, kmParca.data.numunePlanlari) : null;
+                const kmPlan = kmParca.data ? kmNumunePlani(p, kmParca.data) : null;
                 return <NumuneSekmesi paket={p} yama={yama} km={kmSahibi(p) ? { durum: kmNumuneDurumu(p, kmPlan), plan: kmPlan, yukleniyor: kmOkunur && !kmParca.data, okunur: kmOkunur, duzenler, al: kmNumuneAl } : null} />;
               })() : null}
               {sekme === 'pub' ? (
@@ -1188,14 +1198,11 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
                       <Simge ad="gauge" /><div><b>Bu bilgisayardaki operatör ekranları</b><small>Anında · {p.status !== 'draft' ? 'iletildi' : 'gönderilince'}</small></div>
                       <Cip ton="run">Hazır</Cip>
                     </div>
-                    <div className="tc-ay2-kanal">
-                      <Simge ad="layers" /><div><b>Ağ klasörü</b><small>{klasor ? (klasorAdi ?? klasor.name) + ' · makine ekranları buradan alır' : 'Paylaşılan klasör seç (\\\\sunucu\\mes\\paketler gibi)'}</small></div>
-                      <Dugme tur="ikincil" onClick={() => { void klasorSec(); }}>{klasor ? 'Değiştir' : 'Bağla'}</Dugme>
-                    </div>
-                    <div className="tc-ay2-kanal">
-                      <Simge ad="download" /><div><b>Paket dosyası (.arkon)</b><small>USB veya e-posta ile taşı · operatör içe aktarır</small></div>
-                      <Dugme tur="ikincil" onClick={() => { void disaAktar(); }}>İndir</Dugme>
-                    </div>
+                    {klasor ? (
+                      <div className="tc-ay2-kanal">
+                        <Simge ad="layers" /><div><b>Ağ klasörü</b><small>{klasorAdi ?? klasor.name} · her gönderimde buraya da yazılır</small></div>
+                      </div>
+                    ) : null}
                     {p.status !== 'draft' && yayinlar ? <button type="button" className="tc-ay2-bag" data-ton="stop" onClick={() => geriSorYaz({ l: [p], toplu: false })}>Operatörden geri çek</button> : null}
                     {siler ? (
                       <button

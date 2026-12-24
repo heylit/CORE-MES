@@ -12,7 +12,7 @@ export {
 } from './sorgular/depo/sorgular.ts';
 export {
   bakiyeKilitle, dogrudanSevkMi, partileriBul, partininBakiyeleri, partininKarantinaBakiyeleri, partilerinRedBakiyeleri, karantinaOncesiKonumu, karantinaDisiKonumlar,
-  partilerinRedGirisleri, partilerinSayimdaBulunanRedi, hareketPartileri, type BakiyeAnahtari, bakiyeleriKilitle, bakiyeOku, konumBakiyeleri, malzemeBakiyeleri, lotsuzHalliMalzemeler, serbestBakiyeler,
+  partilerinRedGirisleri, partilerinSayimdaBulunanRedi, hareketPartileri, type BakiyeAnahtari, bakiyeleriKilitle, bakiyeOku, konumBakiyeleri, malzemeBakiyeleri, lotsuzHalliMalzemeler, serbestBakiyeler, serbestBakiyelerToplu, gozdenAyrilanlar,
   gozdekiPartiler, type BakiyeYeni, bakiyeEkle, bakiyeGuncelle, bakiyeSil, konumaGelisYenile, partiBul, lotNoylaParti, lotBakiyeleri, type LotEtiketiHam, malKabulLotEtiketleri,
   partiLotEtiketi, type MalzemeEtiketiHam, type MalzemeEtiketiKaynagi, malzemeEtiketleri, type PartiAnahtari, emirPartisiBul, partiAc, refakatCiktiPartisiBul, refakatCiktiPartisiAc, refakatStokPartileri, lotlarinKendiPartileri, partiKaynagi,
   refakatUretimiVar, lotNoVarMi, type PartiSuzgeci, PARTI_SIRALAMASI, partiSay, partiler, type HareketYeni, hareketYaz, akisAyarla, hareketBul,
@@ -22,7 +22,7 @@ export {
 export {
   type MalzemeStokHam, type MalzemeSuzgeci, MALZEME_SIRALAMASI, malzemeSay, malzemeStoklari, kartStoklari, malzemeStoku, type AyarHam, malzemeAyari,
   malzemeAmbalajlari, type AyarAlanlari, ayarAc, ayarGuncelle, konumAktifMi, kartBilgisiSay, kartBilgileri, ayarVarMi, ambalajlariYaz, type BelgeTablosu,
-  belgeNoVarMi, type GirisKontroluHam, girisKontroluSatirlari, malKabulAc, malKabulBul, satirinMalKabulu, malKabulSatiriYaz, type MalKabulSatirHam, malKabulSatirlari, type LotHedefiHam, enBuyukKabuller, lotHedefleri, type SiparisBagiHam, kabulSiparisBaglari,
+  belgeNoVarMi, type GirisKontroluHam, girisKontroluSatirlari, girisKontroluBekleyenToplamlari, malKabulAc, malKabulBul, satirinMalKabulu, malKabulSatiriYaz, type MalKabulSatirHam, malKabulSatirlari, type LotHedefiHam, enBuyukKabuller, lotHedefleri, type SiparisBagiHam, kabulSiparisBaglari,
   type MalKabulSuzgeci, MAL_KABUL_SIRALAMASI, malKabulSay, malKabuller, gozAdaylari, konumunRafOlcusu, stokluMalzemeToplamlari, degerGrubuMalzemeToplamlari,
   type AySonuToplami, aySonuMalzemeToplamlari, type DegerlemeAlisOlayiHam, degerlemeAlisOlaylari, panelSayilari, gunlukHareketler, kritikMalzemeler,
   malzemeKartiIzleri, kartStokHareketiSayisi, aylikTuketim, tuketimTarihleri, emirsizCikislar,
@@ -38,7 +38,7 @@ export {
   type EmirHareketiHam, emrinHareketleri, type EmirRezerveKaydi, emrinRezerveKayitlari, emrinRezerveToplamlari, emrinRezerveSatirlari, emirRezerveIstegiSil,
 } from './sorgular/emir/sorgular.ts';
 export {
-  type SepetHam, sepetSatirlari, sepeteEkle, sepetSatirinaEkle, lotunGozdekiSerbesti, sepetMiktari, sepettenSil, sepetSatirinaKartBagla, sepetiBosalt, fisAc, fisSatiriYaz, type FisHam, fisBul, FIS_SIRALAMASI, fisSay,
+  type SepetHam, sepetSatirlari, sepeteEkle, sepetSatirinaEkle, type ArabaHam, arabadakiler, sepetSatiriSahibi, sepetSatiriniDevret, baskasininSonradanGonderdigi, type IstekReddiHam, sonRedler, acikIstekler, lotunGozdekiSerbesti, sepetMiktari, sepettenSil, sepetSatirinaKartBagla, sepetiBosalt, fisAc, fisSatiriYaz, type FisHam, fisBul, FIS_SIRALAMASI, fisSay,
   fisler, fisinHareketleri, toplamaAc, toplamaKalemiYaz, toplamaAdimiYaz, konumRotaBilgisi, type ToplamaHam, toplamaBul, TOPLAMA_SIRALAMASI, toplamaSay,
   toplamalar, toplamaKalemleri, type AdimHam, toplamaAdimlari, adimBul, adimToplandi, toplamaSurumu, toplamaKapat, toplamaVarMi, toplamaHedefiYaz,
   konumIstasyonu, toplamaHedefi, toplamaIstegiBagla, toplamaIstekBaglariniSil, toplamaIstekBaginiSil, type IstekHam, toplamaIstekleri, yoldaTeslimleri,
@@ -138,7 +138,7 @@ export {
 } from './sorgular/acilis/sorgular.ts';
 export { type UretimLotuHam, uretimLotlariListe, emirLotAkisinda, emirAkisiYaz, emrinEskiKartiVar, uretimLotuNoVarMi, adimdanDoganLot, uretimLotuAc, lotPartisiAc, uretimLotuPartileri, hammaddeLotEmirleri, emirLotKilidi, uretimLotuKunyesi, uretimLotuHmPartisi, uretimLotuNoyla, uretimLotuYoldakiTeslimi, partininUretimLotu, hazirliktaLotKaldiMi,
   lotunKoku, type KokSayacHam, kokSayaclariKilitle, kokSayaclariYaz, cocukLotAc, soyYaz, lotunStokluPartileri, konumdakiEmirLotlari,
-  type KaliteKarariLotu, karantinaBagla, karantinaLotuBul, bagsizKarantinaLotlari, kaliteKarariYaz, karantinaIzVar,
+  type KaliteKarariLotu, karantinaBagla, karantinaBaginiCoz, bolunenLotuYaz, karantinaLotuBul, bagsizKarantinaLotlari, kaliteKarariYaz, karantinaIzVar,
   type BirlesmeLotuHam, birlesmeLotlari, lotPartileri, lotSoyu, type LotSoyuHam } from './sorgular/uretim-lotu/sorgular.ts';
 export { type UretimLotuStokHam, emirlerinAcikLotlari, uretimLotlariStogu, uretimLotlariYoldaki } from './sorgular/uretim-lotu/sorgular.ts';
 // 4620 D7a

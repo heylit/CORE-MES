@@ -83,7 +83,7 @@ export function EkMesaiPlani(o: PlanlamaEkranOzellikleri) {
     const EK = ekMesailer(c);
     const ekI = r.veri.ek[ck] ?? [];
     // 3920: tezgâhın o gün zaten çalıştığı vardiya ek mesai olmaz; açılacak ilk vardiya kapalı olanlardandır.
-    const vard = vardiyalar(D).find((v) => !EK.some((e) => e.m === r.k && e.gun === g && e.vardiya === v.id) && !normalVardiyadaMi(c, r.k, g, v.id))?.id;
+    const vard = vardiyalar(D, g).find((v) => !EK.some((e) => e.m === r.k && e.gun === g && e.vardiya === v.id) && !normalVardiyadaMi(c, r.k, g, v.id))?.id;
     const sec: NonNullable<Acilim['secenekler']> = [];
     const i = ekI[0];
     const ilkEk = i !== undefined ? EK[i] : undefined;

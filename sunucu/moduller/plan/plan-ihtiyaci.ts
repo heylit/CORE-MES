@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { planIhtiyaclariniYaz } from '../satin-alma/disari.ts';
-import { ihtiyacaVerilen, malzemeStokDurumlari } from '../stok/disari.ts';
+import { girisKontroluBekleyenleri, ihtiyacaVerilen, malzemeStokDurumlari } from '../stok/disari.ts';
 import { emirDurumlari, emirlerinMalzemeIhtiyaci, emirNolari, isEmriPlanBilgileri } from '../uretim-emirleri/disari.ts';
 import { arzliAgaclar, uretimArzlariOku } from './mrp.ts';
 import { acilacakUrunler, planIhtiyaclari, type PlanIhtiyaci } from './plan-ihtiyaci-kurallar.ts';
@@ -26,7 +26,15 @@ export async function canliPlanIhtiyaclari(db: Db): Promise<PlanIhtiyaci[]> {
   const nolar = await emirNolari(db, acik);
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, acik);
   const malzemeler = [...new Set([...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((m) => m.malzemeNo)))];
-  const serbestOku = async (nolar: number[]) => [...(await malzemeStokDurumlari(db, nolar))].map(([no, s]) => [no, s.serbest] as const);
+  // 4890: gelip girişte kalite kararı bekleyen miktar yeniden satın alınmaz (siparişi kapanmıştır); reddedilince buradan düşer, ihtiyaç döner.
+  const bekleyen = await girisKontroluBekleyenleri(db);
+  const serbestOku = async (nolar: number[]) => {
+    const stok = await malzemeStokDurumlari(db, nolar);
+    return nolar.flatMap((no) => {
+      const s = stok.get(no)?.serbest, b = bekleyen.get(no);
+      return s === undefined && b === undefined ? [] : [[no, b === undefined ? s! : String(Number(s ?? '0') + Number(b))] as const];
+    });
+  };
   const temel = {
     emirler: acik.map((id) => ({ id, no: nolar.get(id) ?? String(id) })),
     ihtiyaclar,

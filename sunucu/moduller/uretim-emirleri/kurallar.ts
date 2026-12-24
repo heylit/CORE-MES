@@ -1,5 +1,6 @@
 import { KONTROL_TIPI_KODU, donusKontroluOku, eskiKontrolAyariIletisi, fasonYolu, kontrolTipiEksikIletisi } from '#paylasilan/fason-kontrol.ts';
 import type { DonusKontrolu, FasonKontrol, FasonYolu, KontrolModeli } from '#paylasilan/fason-kontrol.ts';
+import { sayilmayanMetni, type HataliSayilmayan } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
@@ -2482,9 +2483,16 @@ export function bolunmusAdetAsimiUyarisi(adet: number, mevcut: number, fark: num
 }
 
 // 654 a: önceki adım, sonraki adımın saydığından az sağlamla bitirilirse reddedilmez, uyarır.
-export function eksiyleBitirmeUyarisi(kapanis: number, sonraki: { opNo: number; sayilan: number } | null): string | null {
-  if (sonraki === null || sonraki.sayilan <= kapanis) return null;
-  return `OP ${sonraki.opNo}'de bu adımdan ${sonraki.sayilan - kapanis} fazla parça sayıldı; eksi ${sonraki.sayilan - kapanis} kaldı.`;
+// ayrilan (4988): sonraki adımda kola ayrılan hatalı; sayılanın içinde değildir ama o da bu adımdan çıkmıştır.
+export function eksiyleBitirmeUyarisi(kapanis: number, sonraki: { opNo: number; sayilan: number; ayrilan?: number } | null, opNo: number | null = null): string | null {
+  if (sonraki === null) return null;
+  const fazla = Math.max(0, sonraki.sayilan - kapanis);
+  const ayrilan = Math.max(0, sonraki.sayilan + (sonraki.ayrilan ?? 0) - kapanis) - fazla;
+  const metinler = [
+    ...(fazla === 0 ? [] : [`OP ${sonraki.opNo}'de bu adımdan ${fazla} fazla parça sayıldı; eksi ${fazla} kaldı.`]),
+    ...(ayrilan === 0 ? [] : [`OP ${sonraki.opNo} hatalı ayırdı, ${opNo === null ? 'bu adımın' : `OP ${opNo}`} sayımında yok: ${ayrilan} adet.`]),
+  ];
+  return metinler.join(' ') || null;
 }
 
 // 2521 b: ilk parça kararı beklenirken sayılan parça varsa adım bitirilmez; Kalite Merkezi kararı (onay ya da ret) bekleyeni kapatır.
@@ -2540,11 +2548,11 @@ export function raftakiHatali(adimlar: readonly HataliIzi[]): RaftakiHatali {
 // 4695 D5: adımın giren sınırı, insanın saydığı gibi: kola ayrılan hatalı iki tarafta da görünür (giren 11, 9 sağlam + 2 hatalı). İlk
 // adımda giren teslim alınan hammaddedir ve kola ayrılan ondan düşmez; öncüllü adımda adimaGiren kolu düşmüştür, geri eklenir.
 // kesin: giren artık artmaz (öncüller bitti ya da ilk adımın teslimi hedefi karşılıyor); aşan her sayım sorulur, değilse iş başına bir kez.
-export interface GirenSiniri { giren: number | null; sayilan: number; kesin: boolean }
+export interface GirenSiniri { giren: number | null; sayilan: number; kesin: boolean; ilkAdim?: true }
 export const GIREN_BILINMIYOR: GirenSiniri = { giren: null, sayilan: 0, kesin: false };
 export function girenSiniri(g: { giren: number | null; ilkAdim: boolean; kesin: boolean }, sayim: (AdimSayimi & { hatali: number }) | undefined): GirenSiniri {
   const kolda = sayim === undefined ? 0 : sayim.hatali - sayim.hataliEmirde;
-  return { giren: g.giren === null ? null : g.ilkAdim ? g.giren : g.giren + kolda, sayilan: adimTuketimi(sayim) + kolda, kesin: g.kesin };
+  return { giren: g.giren === null ? null : g.ilkAdim ? g.giren : g.giren + kolda, sayilan: adimTuketimi(sayim) + kolda, kesin: g.kesin, ...(g.ilkAdim && g.giren !== null ? { ilkAdim: true } : {}) };
 }
 export const girenAsimi = (g: GirenSiniri): { giren: number; sayilan: number } | null =>
   (g.giren !== null && g.sayilan > g.giren ? { giren: g.giren, sayilan: g.sayilan } : null);
@@ -2565,13 +2573,45 @@ export function adimEksikleri(adimlar: readonly EksikAdimi[]): Map<number, numbe
 }
 
 // Emir eksi bakiyeyle biterse reddedilmez, uyarır (tasarım 639 §5 "Emir bitişi"); eksi iz sayım defterinde kalır.
-export function emirEksiUyarisi(adimlar: readonly { opNo: number; eksik: number | null }[]): string | null {
+export function emirEksiUyarisi(adimlar: readonly { opNo: number; eksik: number | null; onceki?: { opNo: number; gelmedi: boolean } | null }[]): string | null {
   const eksi = adimlar.filter((a) => a.eksik !== null && a.eksik < 0);
   if (eksi.length === 0) return null;
-  return `Emir eksi bakiyeyle bitti: ${eksi.map((a) => `OP ${a.opNo}'de ${-(a.eksik ?? 0)} fazla sayıldı`).join(', ')}.`;
+  return `Emir eksi bakiyeyle bitti: ${eksi.map((a) => {
+    const adet = -(a.eksik ?? 0);
+    return a.onceki == null ? `OP ${a.opNo}'de ${adet} fazla sayıldı` : `OP ${a.opNo} için ${sayilmayanMetni({ ...a.onceki, adet })}`;
+  }).join(', ')}.`;
 }
 
 /* ---------------- hatalı parça (1033 a, 1034, 1036 a, 4 a, 7 a) ---------------- */
+
+// 4988: hatalı ayrılan adedin önceki operasyonda sayılmamış payı: kayıttan sonraki aşım eksi kayıttan önceki. Önce sayılıp sonra hatalı çıkan
+// (sayimdan) parça aşımı değiştirmez. giren null: önceki operasyon yok ya da adım bağımsız.
+export function hataliSayilmayanPayi(g: { giren: number | null; tuketim: number; adet: number; sayimdan: boolean }): number {
+  if (g.giren === null || g.sayimdan) return 0;
+  return Math.max(0, g.tuketim + g.adet - g.giren) - Math.max(0, g.tuketim - g.giren);
+}
+// Bölünen kaydın payı da bölünür, toplam değişmez: kalan alabildiği kadarını tutar, artanı ayrılan taşır. Neden payı olana yazılır (kalanınki hiç
+// sıfırlanmaz). null: payı yazılmamış eski kayıt; iki yarısı da bilinmez kalır, 0 yazılırsa açık adet eksik görünür.
+export function sayilmayanBol(k: { sayilmayanAdet: number | null; sayilmayanNedeni: string | null }, kalan: number): { sayilmayanAdet: number | null; sayilmayanNedeni: string | null } {
+  if (k.sayilmayanAdet === null) return { sayilmayanAdet: null, sayilmayanNedeni: null };
+  const ayrilanin = k.sayilmayanAdet - Math.min(k.sayilmayanAdet, kalan);
+  return { sayilmayanAdet: ayrilanin, sayilmayanNedeni: ayrilanin > 0 ? k.sayilmayanNedeni : null };
+}
+// Adımda hâlâ açık olan aşım son kayıttan geriye dağıtılır; kayıt kendi payından çoğunu almaz. sayilmayan null: payı yazılmamış eski kayıt.
+// kok: bölünerek ayrılanın geldiği kayıt; ayrılan, sonradan yazılsa da geldiği kaydın sırasındadır, yoksa bölme uyarıyı başka kayıttan alırdı.
+export function hataliSayilmayanDagit(asim: number, kayitlar: readonly { id: number; kok: number; adet: number; sayilmayan: number | null }[]): Map<number, number> {
+  const sonuc = new Map<number, number>();
+  let kalan = asim;
+  for (const k of [...kayitlar].sort((a, b) => b.kok - a.kok || b.id - a.id)) {
+    const pay = Math.min(kalan, k.sayilmayan ?? k.adet);
+    if (pay <= 0) continue;
+    sonuc.set(k.id, pay);
+    kalan -= pay;
+  }
+  return sonuc;
+}
+export const hataliSayilmayanIletisi = (s: HataliSayilmayan): string =>
+  `${sayilmayanMetni(s)}. Ayırmak için nedenini yazın; neden kutusu açılmıyorsa sayfayı yenileyin.`;
 
 export const HATALI_ADIMSIZ = 'Hatalı parça yalnız adımlı emirde ayrılır.';
 export const HATALI_NEDEN_YOK = 'Hatalı nedeni bulunamadı ya da pasif; aktif bir neden seçin.';
@@ -2583,7 +2623,8 @@ export const HATALI_OP_YERI = 'Kalite ve rework adımlarına op numarası açıl
 export const HATALI_KALITE_TIPI_YOK = 'Kalite kararı adımı için aktif kalite (KAL) operasyon tipi yok; Operasyon Tipleri\'nden ekleyin.';
 // 1045 b: emrin kendisinde (4 a) bütün parça hurda ya da red olduysa emir durur. Ayrı durum yoktur: bekleyen adımın önceki adımı bu
 // kararın sağlamsız kalite adımıdır. adimId verilirse yalnız o adımın başlaması sorulur. besleyenOplar (5015): sağlamla katılmış ya da daha
-// katılacak kolların birleşme adımları; o adıma ya da ondan öncekine gelen parça varken emir durmaz, yoksa koldaki parça kaybolurdu.
+// katılacak kolların birleşme adımları; o adıma ya da onun öncüllerinden birine gelen parça varken emir durmaz, yoksa koldaki parça
+// kaybolurdu. Durmanın ardından 0 sağlamla geçilmiş adım zinciri koparmaz: ondan sonraki adımın da işleyecek parçası yoktur.
 export function hataliDurduMu(
   adimlar: readonly { id: number; sira: number; opNo: number; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null }[],
   kayitlar: readonly { uretimEmriId: number; hedefEmirId: number; kaliteIsEmriId: number; karar: string | null }[],
@@ -2592,11 +2633,17 @@ export function hataliDurduMu(
 ): boolean {
   const kok = new Set(kayitlar.filter((k) => k.hedefEmirId === k.uretimEmriId && (k.karar === 'hurda' || k.karar === 'red')).map((k) => k.kaliteIsEmriId));
   if (kok.size === 0) return false;
-  const besleyen = adimlar.filter((a) => a.durum === 'bekliyor' && besleyenOplar.includes(a.opNo));
+  const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
+  for (const a of sirali) {
+    if (a.durum === 'tamam' && (a.saglamAdet ?? 0) === 0 && !besleyenOplar.includes(a.opNo) && adetOnculleri(adimlar, a).some((o) => kok.has(o.id))) kok.add(a.id);
+  }
+  // Besleyen adım ve onun bütün öncülleri: parça oraya varabilsin diye başlayabilirler.
+  const acik = new Set(sirali.filter((a) => a.durum === 'bekliyor' && besleyenOplar.includes(a.opNo)).map((a) => a.id));
+  for (const a of [...sirali].reverse()) if (acik.has(a.id)) for (const o of adetOnculleri(adimlar, a)) acik.add(o.id);
   // Dallı rotada kalite adımının ardılı öncül listesinden bulunur (B-3); paralel dalın adımı durmaz.
   return adimlar.some((a) => {
     if (a.durum !== 'bekliyor' || (adimId !== undefined && a.id !== adimId)) return false;
-    if (besleyen.some((b) => b.sira >= a.sira)) return false;
+    if (acik.has(a.id)) return false;
     return adetOnculleri(adimlar, a).some((o) => o.durum === 'tamam' && (o.saglamAdet ?? 0) === 0 && kok.has(o.id));
   });
 }
@@ -2614,7 +2661,7 @@ export const HATALI_IPTAL_SURESI_DK = 15;
 export const HATALI_IPTAL_EDILMIS = 'Bu hatalı kaydı iptal edilmiş.';
 export const HATALI_IPTAL_KALITEDEN = 'Bu hatalı kaydı kaliteden düzeltilir.';
 export interface HataliIptalDurumu {
-  kayit: { id: number; kisiId: number; zaman: string; karar: string | null; iptalZamani: string | null; uretimEmriId: number; hedefEmirId: number };
+  kayit: { id: number; kisiId: number; zaman: string; karar: string | null; iptalZamani: string | null; uretimEmriId: number; hedefEmirId: number; ilkAdet?: number | null };
   kisiId: number;
   // Kişinin bu adımdaki iptalsiz son kaydı (sonHataliKaydi).
   sonKayitId: number | null;
@@ -2628,6 +2675,8 @@ export interface HataliIptalDurumu {
 export function hataliIptalIhlali(d: HataliIptalDurumu): string | null {
   const k = d.kayit;
   if (k.iptalZamani !== null) return HATALI_IPTAL_EDILMIS;
+  // 4877: kalite kaydın bir kısmına karar verdiyse kalanı da kaliteden düzeltilir.
+  if (k.ilkAdet != null) return HATALI_IPTAL_KALITEDEN;
   if (k.karar !== null || k.kisiId !== d.kisiId || d.sonKayitId !== k.id) return HATALI_IPTAL_KALITEDEN;
   // Kolun son adımındaki hatalının kolu, kolun kardeşidir (4735).
   const kendiKolu = d.kol !== null && d.kol.ustEmirId !== null && (d.kol.ustEmirId === k.uretimEmriId || d.kol.ustEmirId === d.ust?.ustEmirId);
@@ -2724,6 +2773,46 @@ export function hataliIhlali(d: BolmeDurumu, adimSira: number, adet: number, rot
 }
 
 export const hataliYolu = (d: BolmeDurumu, adimSira: number, adet: number): HataliYolu => (adet < eldekiAdet(d, adimSira) ? 'kol' : 'kok');
+
+// 4877: kararı bekleyen hatalı partinin bir kısmına karar. Ayrılan adet kendi koluna geçer; kalanı eski kayıtta kararını bekler.
+export const KISMI_ADET = 'Adet 1 ile kayıttaki adet arasında tam sayı olmalı.';
+export const KISMI_BEKLENEN = 'Kısmi kararda ekranda görülen adet de gönderilir.';
+export const KISMI_ROTASIZ = 'Rotasız emirde bütün adede tek karar verilir.';
+export const KISMI_ARSIVDE = 'Emir kapalı ya da iptal; bütün adede tek karar verilir.';
+export const KISMI_AYRILAMAZ = 'Parçanın adımları kayıttan sonra değişmiş; bütün adede tek karar verilir.';
+export const kalanAdetIletisi = (adet: number): string => `${String(adet)} adet kaldı; ekran yenilendi, kararı kalan adede göre yazın.`;
+
+// Ekranın gördüğü adet: bölünmüş kayda adedi görmeden karar yazılmaz.
+export function gorulenAdetIhlali(kayit: { adet: number; ilkAdet: number | null }, beklenen: number | null): string | null {
+  return beklenen === kayit.adet || (beklenen === null && kayit.ilkAdet === null) ? null : kalanAdetIletisi(kayit.adet);
+}
+
+// kolda: kayıt kendi kolunda (kol yolu); değilse hatalı adım emrin kendisindedir ve bitmiştir.
+export function kismiKararIhlali(
+  kayit: { adet: number; isEmriId: number }, hedef: { adet: number; durum: EmirDurumu; arsiv: boolean; kaynakRotaRevizyonId: number | null },
+  adimlar: readonly { id: number; sira: number; durum: IsEmriDurumu }[], adet: number, kolda: boolean,
+): string | null {
+  if (acikEmirIhlali(hedef.durum, hedef.arsiv) !== null) return KISMI_ARSIVDE;
+  if (hedef.kaynakRotaRevizyonId === null) return KISMI_ROTASIZ;
+  if (!Number.isInteger(adet) || adet < 1 || adet >= kayit.adet) return KISMI_ADET;
+  const hatali = adimlar.find((i) => i.id === kayit.isEmriId);
+  const sonraki = kolda ? adimlar : adimlar.filter((i) => hatali !== undefined && i.sira > hatali.sira);
+  // Emrin adedi kayıttan büyük olabilir (önceki operasyonun hurdası, geri katılan kol); kolunki kaydın adedidir.
+  const adetTutar = kolda ? hedef.adet === kayit.adet : hatali !== undefined && hedef.adet >= kayit.adet;
+  return !adetTutar || sonraki.some((i) => i.durum !== 'bekliyor') ? KISMI_AYRILAMAZ : null;
+}
+
+// Yeni kolun adımlarının okunduğu liste: hatalı kayıtların kalite, rework ve tekrar adımları (cikan) kola kopyalanmaz. Listede onlara bağlı
+// adımlar yerine geçtikleri hatalı adıma bağlanır; sıra yeniden dizilir (öncül, listesi olmayan adımda bir önceki sıradır).
+export function kismiKolKaynagi<T extends { id: number; sira: number; onculler: readonly { id: number }[] | null }>(
+  adimlar: readonly T[], cikan: ReadonlySet<number>, hataliAdimId: number | null, ilkSira = 1,
+): T[] {
+  return adimlar.filter((i) => !cikan.has(i.id)).sort((a, b) => a.sira - b.sira).map((i, n) => {
+    if (i.onculler === null) return { ...i, sira: ilkSira + n };
+    const onculler = i.onculler.flatMap((o) => (!cikan.has(o.id) ? [o] : hataliAdimId === null ? [] : [{ ...o, id: hataliAdimId }]));
+    return { ...i, sira: ilkSira + n, onculler: onculler.filter((o, k) => onculler.findIndex((x) => x.id === o.id) === k) };
+  });
+}
 
 // arsivdeKarar: hedef 2721 arşivindedir (iptal, kapanışı açık); 2731 b ile yalnız rework kapalıdır.
 export function hataliKarariIhlali(

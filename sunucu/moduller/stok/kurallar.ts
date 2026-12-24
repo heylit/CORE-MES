@@ -1021,7 +1021,7 @@ export function istekliTeslimEngeli(
   if (!ISTEK_GECIS_KAYNAKLARI.teslim.includes(istek.durum)) return 'İstek kapandı; teslim bağlanamaz.';
   // 4620 D2: hazırlanan isteği yalnız kendi üretim lotu karşılar (lotsuz ikinci teslim çift sayar).
   if (istek.durum === 'hazirlandi') return 'İsteğin üretim lotu hazırlandı; teslim lotla yapılır.';
-  if (teslim.kalan !== undefined && teslim.kalan <= 0n) return 'İsteğin tamamı yolda ya da alındı; istasyon eksik alır ya da reddederse kalanı gönderilir.';
+  if (teslim.kalan !== undefined && teslim.kalan <= 0n) return ISTEK_TAMAMI_GITTI;
   const liste = istekListeEngeli(istek);
   if (liste) return liste;
   if (istek.malzemeId !== teslim.malzemeId) return 'Teslim edilen malzeme istenenle aynı değil.';
@@ -1080,6 +1080,34 @@ export function yoldaKismi(istenen: string, t: { yolda: string; alinan: string }
   const kalan = istegeKalan(istenen, t);
   return kalan > 0n ? { yolda: bindenMetin(binde(t.yolda)), kalan: bindenMetin(kalan) } : null;
 }
+// 4868 depocunun arabası: istek satırı kilitliyken denetlenir. Başkasının arabasındaki pay ikinci kez alınmaz; başkası almadıysa istenenden
+// fazlası bugünkü gibi geçer ve teslimin notunda görünür (boydan verilen çubuk).
+export const ISTEK_TAMAMI_GITTI = 'İsteğin tamamı yolda ya da alındı; istasyon eksik alır ya da reddederse kalanı gönderilir.';
+export function arabayaAlmaEngeli(kalan: bigint, digerleri: readonly { kisiAd: string | null; miktar: string }[], kendiToplami: bigint): string | null {
+  if (kalan <= 0n) return ISTEK_TAMAMI_GITTI;
+  const digeri = digerleri.reduce((t, x) => t + binde(x.miktar), 0n);
+  if (digeri === 0n || kendiToplami + digeri <= kalan) return null;
+  const kisiler = new Map<string, bigint>();
+  for (const x of digerleri) kisiler.set(x.kisiAd ?? 'Başka depocu', (kisiler.get(x.kisiAd ?? 'Başka depocu') ?? 0n) + binde(x.miktar));
+  const alinabilir = kalan - digeri;
+  return `Arabada: ${[...kisiler].map(([ad, m]) => `${ad} ${bindenMetin(m)}`).join(', ')}. ${alinabilir > 0n ? `En çok ${bindenMetin(alinabilir)} alabilirsiniz.` : 'Götürülecek kalmadı.'}`;
+}
+// Bırakma: istek arabadayken başkası aynı isteğe gönderdiyse kalandan fazlası gitmez, aynı bırakmada önce giden satırlar da sayılır; kendi
+// fazlası yukarıdaki kuralla geçer.
+export function arabadanBirakmaEngeli(kalan: bigint, miktar: bigint, baskasiSonradan: bigint, birlikteGiden: bigint): string | null {
+  if (kalan <= 0n) return ISTEK_TAMAMI_GITTI;
+  const birakilabilir = kalan - birlikteGiden;
+  if (baskasiSonradan <= 0n || miktar <= birakilabilir) return null;
+  return birakilabilir <= 0n ? ISTEK_TAMAMI_GITTI : `Başkası bu isteğe ${bindenMetin(baskasiSonradan)} gönderdi; en çok ${bindenMetin(birakilabilir)} bırakılır.`;
+}
+// Devralma: isteğe bir şey gittiyse satır, gidenden ve öteki arabalardan kalana iner; hiç gitmediyse alanın bilerek aldığı fazla korunur.
+export function devralinacakMiktar(istenen: bigint, kalan: bigint, satir: bigint, digerArabalar: bigint): bigint {
+  if (kalan >= istenen) return satir;
+  const pay = kalan - digerArabalar;
+  return pay <= 0n ? 0n : satir < pay ? satir : pay;
+}
+export const ISTEK_KAPANDI_ARABADA = 'İstek kapandı; malzemeyi depoya bırakıp satırı arabadan çıkarın.';
+export const SATIR_BASKASINDA = 'Satır başkasına geçti; liste yenilendi.';
 const kismiMetni = (k: { yolda: string; kalan: string }): string => `${k.yolda} yolda, ${k.kalan} kaldı`;
 // Yoldaki teslim kaynağında ayrılmıştır (kart #1410): gönderilen ya da kullanılan miktar bakiyeden yoldakiler düşülünce kalanı aşamaz;
 // yoksa aynı parça iki kez gönderilir ve hata ancak alan teslim alırken çıkar.
@@ -2311,13 +2339,17 @@ export function refakatIptalEngeli(r: { durum: 'acik' | 'iptal'; verilen: string
   if (binde(r.verilen) > 0n) return 'Bu kartla teslim yapıldı; kart iptal edilemez.';
   return uretildi ? 'Bu kartla üretim sayıldı; kart iptal edilemez.' : null;
 }
+// 4877: iptal kart okutulunca denecek; bölünmüş hatalı lotunda bugün geçerli etiketler adetleriyle söylenir.
+export interface IptalKart { bolunenler?: readonly { lotNo: string; adet: number | null }[] | null }
+export const iptalKartIletisi = (r: IptalKart): string => ((r.bolunenler ?? []).length === 0 ? 'Malzeme kartı iptal edilmiş; geçerli kartı okutun.'
+  : `Bu etiket bölündü: ${r.bolunenler!.map((x) => (x.adet === null ? x.lotNo : `${x.lotNo} ${String(x.adet)} adet`)).join(', ')}. Yeni etiketi basın.`);
 // Sayım kartın emrine yazılır (#126); iptal kartla sayım olmaz. Kart yoksa sayım reddedilir (kimlik başka modülden gelir, FK yok).
 // Kol (alt parti) üst emrin kartıyla sayamaz; kola üst karttan alt parti kartı açılır.
-export function refakatSayimEngeli(r: { durum: 'acik' | 'iptal'; uretimEmriId: number } | null, uretimEmriId: number, ustEmirId: number | null = null): string | null {
+export function refakatSayimEngeli(r: { durum: 'acik' | 'iptal'; uretimEmriId: number } & IptalKart | null, uretimEmriId: number, ustEmirId: number | null = null): string | null {
   if (r === null) return 'Malzeme kartı bulunamadı.';
   if (r.uretimEmriId !== uretimEmriId && r.uretimEmriId === ustEmirId) return 'Bu kart üst partinin; bu alt parti için üst karttan alt parti kartı açın.';
   if (r.uretimEmriId !== uretimEmriId) return 'Bu malzeme kartı başka bir emrin; işin kartını okutun.';
-  return r.durum === 'iptal' ? 'Malzeme kartı iptal edilmiş; geçerli kartı okutun.' : null;
+  return r.durum === 'iptal' ? iptalKartIletisi(r) : null;
 }
 // Alt parti kartı üst karttan açılır: emir üst kartın emrinden bölünmüş, açık bir kol olmalı; üst kart açık ve birleşmemiş olmalı.
 export function refakatKolEngeli(
@@ -2332,10 +2364,10 @@ export function refakatKolEngeli(
 }
 // Kartla teslimde malzeme, lot ve emir karttan gelir; gövdede verilen farklıysa teslim reddedilir (yanlış kart ya da yanlış satır).
 export function refakatTeslimEngeli(
-  r: { durum: 'acik' | 'iptal'; malzemeId: number; partiId: number | null; uretimEmriId: number },
+  r: { durum: 'acik' | 'iptal'; malzemeId: number; partiId: number | null; uretimEmriId: number } & IptalKart,
   g: { malzemeId: number; partiId: number | null | undefined; uretimEmriId: number | null | undefined },
 ): string | null {
-  if (r.durum === 'iptal') return 'Malzeme kartı iptal edilmiş; geçerli kartı okutun.';
+  if (r.durum === 'iptal') return iptalKartIletisi(r);
   if (r.partiId === null) return 'Bu kart lot bekliyor; kartla teslimden önce depo kartı lota bağlar.';
   if (g.malzemeId !== r.malzemeId) return 'Malzeme malzeme kartındakiyle aynı değil.';
   if (g.partiId !== undefined && g.partiId !== null && g.partiId !== r.partiId) return 'Lot malzeme kartındakiyle aynı değil.';
@@ -2406,11 +2438,11 @@ export function lotlariSec(adaylar: readonly LotAdayi[], tasinanMalzeme: number 
 }
 export function baslatmaKartiEngeli(g: {
   refakatPartisiId: number | null; gerekce: string | null;
-  kart: { durum: 'acik' | 'iptal'; uretimEmriId: number } | null; uretimEmriId: number; yakinEmirler: readonly number[];
+  kart: { durum: 'acik' | 'iptal'; uretimEmriId: number } & IptalKart | null; uretimEmriId: number; yakinEmirler: readonly number[];
 }): string | null {
   if (g.gerekce !== null || g.refakatPartisiId === null) return null;
   if (g.kart === null) return BASLATMA_KARTI_YOK;
-  if (g.kart.durum !== 'acik') return BASLATMA_KARTI_KAPALI;
+  if (g.kart.durum !== 'acik') return (g.kart.bolunenler ?? []).length > 0 ? iptalKartIletisi(g.kart) : BASLATMA_KARTI_KAPALI;
   return g.kart.uretimEmriId === g.uretimEmriId || g.yakinEmirler.includes(g.kart.uretimEmriId) ? null : BASLATMA_KARTI_BASKA;
 }
 

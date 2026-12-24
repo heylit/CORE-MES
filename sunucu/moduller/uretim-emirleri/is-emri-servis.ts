@@ -41,7 +41,7 @@ import {
   grupla,
   adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisAsimi, fasonGidisAsimMetni, fasonGidisIhlali, fasonTamamIhlali, FASON_GIDIS_ASIMI,
   gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, isEmriDuzenlemeIhlali, emirDuzenlemeIhlali, emirKilitleri, isEmriKilitleri, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, kalemTermini, kalemProjesiFarkiUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
-  BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, dagitimKatilacakKol, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
+  BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_PLANI_KOLDA, HATALI_EMIR_DURDU, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, dagitimKatilacakKol, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SMARTESE_BAGLI, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri, katilanKollar, katilaninYaptigi,
   adimEksigi, adimKalani, adimTuketimi, raftakiHatali, hedefiSifirlayanOp, GIREN_BILINMIYOR, girenAsimi, girenSiniri, reworkAdimiIhlali, reworkTermini, adimArdillari, adimOnculleri, fasonSirasindaMi, fasonGidisAcikMi, siradakiFasonEngeli, fasonaGidenAltinaIhlali, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali, birlesmeKaymasi,
@@ -1650,6 +1650,32 @@ async function adimGirisHaritasi(db: Db, emir: { id: number; adet: number }, hep
 const onculleriBitti = (hepsi: readonly IsEmriSatiri[], i: IsEmriSatiri): boolean =>
   (i.onculler === null ? [oncekiAdim(hepsi, i)] : adimOnculleri(hepsi, i).map((o) => o.adim)).every((o) => o === undefined || o.durum === 'tamam');
 
+// 4988: adıma giren, adımın tükettiği ve parçayı en az veren öncül. Öncülü olmayan ya da bağımsız adımda null. Okunan adımlar birden çok emrin
+// olabilir; sorgu sayısı adım sayısıyla artmaz.
+export interface OncekiAdim { opNo: number; gelmedi: boolean }
+export interface AdimAcigi { giren: number; tuketim: number; onceki: OncekiAdim }
+export async function adimAciklari(db: Db, hepsi: readonly IsEmriSatiri[], yalniz: readonly IsEmriSatiri[]): Promise<Map<number, AdimAcigi>> {
+  const sonuc = new Map<number, AdimAcigi>();
+  const emirde = grupla(hepsi, (i) => i.uretimEmriId);
+  const oncullu = yalniz.filter((i) => i.bagimlilik !== 'bagimsiz').map((i) => {
+    const kendi = emirde.get(i.uretimEmriId) ?? [];
+    return { i, kendi, onculler: i.onculler === null ? [oncekiAdim(kendi, i)].filter((o) => o !== undefined) : adimOnculleri(kendi, i).map((o) => o.adim) };
+  }).filter((x) => x.onculler.length > 0);
+  if (oncullu.length === 0) return sonuc;
+  const okuma = topluGirenOkumasi(db, hepsi);
+  const sayac = new Map((await s.adimSayaclariGetir(db, oncullu.flatMap((x) => [x.i.id, ...x.onculler.map((o) => o.id)]))).map((x) => [x.isEmriId, x]));
+  const gkk = await okuma.gkkTipi();
+  for (const { i, kendi, onculler } of oncullu) {
+    const giren = await adimaGiren(db, i.uretimEmriId, kendi, i, undefined, okuma);
+    if (giren === null) continue;
+    const verdigi = (o: IsEmriSatiri): number => onculdenGelen(o.durum === 'tamam' ? (o.saglamAdet ?? 0) : (sayac.get(o.id)?.saglam ?? 0), o, i);
+    const o = onculler.reduce((a, b) => (verdigi(b) <= verdigi(a) ? b : a));
+    const gelmedi = fasonMu(o) || o.tur === 'ek' || gkkAdimiMi(o, gkk) || (sayac.get(o.id)?.kararBekliyor ?? 0) > 0;
+    sonuc.set(i.id, { giren, tuketim: adimTuketimi(sayac.get(i.id)), onceki: { opNo: o.opNo, gelmedi } });
+  }
+  return sonuc;
+}
+
 // 4695 D5: öncülü olmayan adıma giren, emre teslim alınan hammaddedir; onu stok bilir (kablolama bağlar, bağlı değilse bilinmez).
 export type IlkGirenCozucusu = (db: Db, g: { uretimEmriId: number; bilesenler: readonly { malzemeId: number; miktar: string }[] }) => Promise<{ giren: number; ilkAlim: string } | null>;
 let ilkGirenCozucusu: IlkGirenCozucusu | null = null;
@@ -2440,6 +2466,17 @@ export async function kilitliEmriBol(
   return altEmirId;
 }
 
+// 4877: kararı bekleyen hatalı partinin bir kısmı kendi koluna ayrılır. Hatalı adım bitmiş ya da kaynak kolun kendisi olabildiği için
+// bolmeIhlali'nin yerine çağıranın denetimi geçer (kismiKararIhlali); kaynak: kolun alacağı adımların okunduğu liste (kismiKolKaynagi).
+export async function hataliKolAyir(
+  db: Db, kisiId: number, e: UstEmirSatiri, kaynak: readonly IsEmriSatiri[], g: { adimSira: number; adet: number; birlesmeOpNo: number | null; kardes: boolean },
+): Promise<number> {
+  const kolEmirId = await altPartiyiAc(db, kisiId, e, kaynak, { ...g, ilkKaynak: 'istasyon' });
+  if ((await s.adetYaz(db, e.id, e.adet - g.adet, e.surum)) === null) throw eskiSurum();
+  await emirBolunduBildir(db, { uretimEmriId: e.id, kolEmirId, adet: g.adet, kisiId });
+  return kolEmirId;
+}
+
 // Alt partiyi (ya da kolu) açar ve adımlarını kopyalar; ana emrin adedine dokunmaz (çağıran yazar).
 async function altPartiyiAc(
   db: Db, acanId: number, e: UstEmirSatiri, kendi: readonly IsEmriSatiri[],
@@ -2887,7 +2924,7 @@ export async function kolAdimiBaslarMi(
 }
 
 async function kolBaslamaEngeli(
-  db: Db, e: Pick<UstEmirSatiri, 'id' | 'ustEmirId' | 'bolunmeSira'>, isEmri: Pick<IsEmriSatiri, 'opNo' | 'bagimlilik'>,
+  db: Db, e: Pick<UstEmirSatiri, 'id' | 'ustEmirId' | 'bolunmeSira'>, isEmri: Pick<IsEmriSatiri, 'id' | 'opNo' | 'bagimlilik'>,
 ): Promise<ReturnType<typeof hataliKolBeklemesi>> {
   const ust = e.ustEmirId === null ? null : await s.ustEmirBul(db, e.ustEmirId);
   const ustIsEmirleri = ust === null || ust.durum === 'iptal' ? null : await s.isEmirleriGetir(db, [ust.id]);
@@ -2895,6 +2932,14 @@ async function kolBaslamaEngeli(
   if (ihlal !== null) return { ihlal, gecilebilir: null };
   const kollar = await birlesecekKollar(db, e.id);
   if (kollar.length === 0) return null;
+  // 5015: emirde işlenecek parça kalmadıysa (kalanı hurda ya da red) adım yalnız kolun getireceği parçayla yapılır; ayar ve akışlı bağ bunu
+  // geçmez, yoksa adım 0 parçayla biter.
+  if (isEmri.bagimlilik !== 'bagimsiz' && kollar.some((k) => k.birlesmeOpNo === isEmri.opNo)) {
+    const kendi = await s.isEmirleriGetir(db, [e.id]);
+    const adim = kendi.find((i) => i.id === isEmri.id);
+    const giren = adim === undefined || !onculleriBitti(kendi, adim) ? null : await adimaGiren(db, e.id, kendi, adim);
+    if (giren !== null && giren <= 0) return { ihlal: await hataliDurdu(db, e.id, isEmri.id) ? HATALI_EMIR_DURDU : BIRLESME_BEKLENIYOR, gecilebilir: null };
+  }
   const kararlar = new Map((await hataliKolKararlari(db, kollar.map((k) => k.id))).map((k) => [k.kolId, k.karar]));
   return hataliKolBeklemesi(isEmri, kollar.map((k) => ({
     birlesmeOpNo: k.birlesmeOpNo, adet: k.adet, hatali: !kararlar.has(k.id) ? null : kararlar.get(k.id) === 'rework' ? 'rework' : 'karar',

@@ -16,9 +16,10 @@ import { OlaySatiri } from '../pano/OlaySatiri.tsx';
 import { PlanliDuruslar } from '../pano/PlanliDuruslar.tsx';
 import { Secmeli, useSoyle } from '../pano/ortak.tsx';
 import { sayfaAdresi } from '../adresler.ts';
+import { planKuyruguSaltMi } from '../cekirdek/yetki.ts';
 import { useArkon, useBelgeler } from '../veri/baglam.ts';
-import { gecenSure, isPaketiMi, makineBilgisi, oranDisi, yapilanYok, yuzde, type Satir } from './kurallar.ts';
-import { DURUM, HAL, Hal, PAKET, durumu, ekipAdi, gunSaat, makineAdlari, satirAdi } from './sutunlar.tsx';
+import { gecenSure, isPaketiMi, oranDisi, planliDurusu, ustBilgisi, yapilanYok, YERSIZ, yuzde, type Satir, type YerBilgisi } from './kurallar.ts';
+import { DURUM, HAL, Hal, PAKET, durumu, durusNedeni, ekipAdi, gunSaat, hedefNotu, makineAdlari, satirAdi, vardiyaMetni } from './sutunlar.tsx';
 
 // 4714: satırın penceresi. Tabloda sığmayan ayrıntı ve o makinenin ya da işin işlemleri buradadır; kayıtlar Bakım sayfasınınkidir.
 function Alanlar({ l }: { l: readonly (readonly [string, ReactNode])[] }) {
@@ -30,13 +31,15 @@ function Bolum({ baslik, children }: { baslik: string; children: ReactNode }) {
 }
 const durumRozeti = (s: Pick<Satir, 'is' | 'ust'>) => { const d = durumu(s); return d === null ? null : <Rozet ton={DURUM[d]!.ton}>{DURUM[d]!.ad}</Rozet>; };
 // Karar bekleyen parça kalite oranına girmez; adedi oranın yanında yazılır.
-const kaliteMetni = (o: ReturnType<typeof makineBilgisi>['oee']): string =>
+const kaliteMetni = (o: YerBilgisi['oee']): string =>
   [yuzde(o?.kalite), (o?.kararBekleyen ?? 0) > 0 ? `${String(o!.kararBekleyen)} parça karar bekliyor` : null].filter((x) => x !== null).join(' · ');
-const hedefMetni = (s: Satir): string | null => (s.hedef === null ? null : [...(yapilanYok(s.hedef) ? [] : [`${String(s.hedef.yapilan)} / ${s.hedef.planlanan === null ? '—' : String(s.hedef.planlanan)}`]), ...oranDisi(s.hedef)].join(' · '));
-// Sıra tek yerde, Kuyruk sekmesinde değişir.
+const hedefMetni = (s: Satir): string | null => (s.hedef === null ? null : [...(yapilanYok(s.hedef) ? [] : [`${String(s.hedef.yapilan)} / ${s.hedef.planlanan === null ? '—' : String(s.hedef.planlanan)}`]), ...oranDisi(s.hedef), ...(hedefNotu(s.hedef) === null ? [] : [hedefNotu(s.hedef)!])].join(' · '));
+// Sıra tek yerde, Sıra sekmesinde değişir.
 function SiraBagi() {
-  const { acilabilir } = useArkon();
-  return acilabilir('planlama') ? <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={sayfaAdresi('planlama')}><Simge ad="list" boyut="k" />Sırayı değiştir</Link> : null;
+  const { acilabilir, sayfaGorunur } = useArkon();
+  const islemler = useOturum().data?.islemler ?? [];
+  // Yalnız Kuyruk yetkisiyle gören sırayı değiştiremez.
+  return acilabilir('planlama') && !planKuyruguSaltMi(islemler, sayfaGorunur('planlama')) ? <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={sayfaAdresi('planlama')}><Simge ad="list" boyut="k" />Sırayı değiştir</Link> : null;
 }
 
 function BakimKayitlari({ makine }: { makine: { kod: string; istasyon: string } }) {
@@ -58,7 +61,7 @@ function Olaylar({ sapma, isEmriId }: { sapma: Sapma; isEmriId?: number }) {
 // İşe bağlı olmayan olay (güncel olmayan plan, geciken emir, kayıtsız istasyon) tabloda satır bulamaz; hepsi burada görünür.
 export function SapmaPenceresi({ sapma, kapat }: { sapma: Sapma; kapat: () => void }) {
   const bolumler = [
-    { baslik: 'Eksik işler', adet: sapma.eksikIsler.length, bos: 'Plan gerisi, kayıtsız gün, yarım ya da geciken iş yok.', l: { olaylar: [], eksikIsler: sapma.eksikIsler } },
+    { baslik: 'Plan ve kayıt eksikleri', adet: sapma.eksikIsler.length, bos: 'Plan gerisi, kayıtsız gün, yarım ya da geciken iş yok.', l: { olaylar: [], eksikIsler: sapma.eksikIsler } },
     { baslik: 'Zaman', adet: sapma.olaylar.length, bos: 'Geç giriş, girdi gecikmesi ya da teslim riski yok.', l: { olaylar: sapma.olaylar, eksikIsler: [] } },
   ];
   return (
@@ -70,23 +73,41 @@ export function SapmaPenceresi({ sapma, kapat }: { sapma: Sapma; kapat: () => vo
   );
 }
 
-export function MakinePenceresi({ c, s, simdi, kapat, isAc }: { c: UretimPanosuCevabi; s: Satir; simdi: number; kapat: () => void; isAc: (isEmriId: number) => void }) {
-  const m = s.ust.makine!;
-  const b = makineBilgisi(c, m);
-  const d = s.ust.durum;
+function Cagrilar({ l, simdi }: { l: YerBilgisi['cagrilar']; simdi: number }) {
   return (
-    <Pencere acik kapat={kapat} tur="yan" baslik={`${m.kod} · ${m.ad}`}>
+    <ul className="tc-up-maddeler">
+      {l.map((x) => (
+        <li key={x.id}>
+          <span className="tc-up-cagri">
+            <b>{ekipAdi(x.ekip)}</b>{x.not === null ? null : <span>{x.not}</span>}
+            <small>{[x.acan === null ? null : `Açan ${x.acan}`, x.ustlenildi ? `Üstlenen ${x.ustlenen ?? 'bilinmiyor'}` : 'Üstlenilmedi'].filter(Boolean).join(' · ')}</small>
+          </span>
+          <span><Hal ton={x.yukseltildi ? 'stop' : 'hold'} simge="bell">{gecenSure(x.acilis, simdi)}{x.yukseltildi ? ', yükseltildi' : ''}</Hal></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Makinenin ya da makinesiz istasyonun penceresi.
+export function MakinePenceresi({ c, s, simdi, kapat, isAc }: { c: UretimPanosuCevabi; s: Satir; simdi: number; kapat: () => void; isAc: (isEmriId: number) => void }) {
+  const m = s.ust.makine;
+  const b = ustBilgisi(c, s.ust)!;
+  const d = s.ust.durum;
+  const durus = planliDurusu(s.ust);
+  return (
+    <Pencere acik kapat={kapat} tur="yan" baslik={`${s.ust.kod} · ${m?.ad ?? s.ust.istasyon!.ad}`}>
       <div className="tc-up-ayrinti">
-        <Bolum baslik="Şu an">
+        {m === null && durus === null ? null : <Bolum baslik="Şu an">
           <Alanlar l={[
-            ['Durum', durumRozeti(s)], ['Süre', gecenSure(d?.beri ?? null, simdi)], ['Neden', d?.neden], ['Operatör', m.kisiler.map((k) => k.ad).join(', ')], ['Yapılan / hedef', hedefMetni(s)],
+            ['Durum', durumRozeti(s)], ['Süre', gecenSure(d?.beri ?? null, simdi)], ['Neden', durusNedeni(s)], ['Operatör', m?.kisiler.map((k) => k.ad).join(', ')], ['Yapılan / hedef', hedefMetni(s)], ['Vardiya', vardiyaMetni(s.ust.kaynak)],
             ['Bugün hatalı', d?.bugunHatali], ['OEE', yuzde(b.oee?.oee)], ['Kullanılabilirlik', yuzde(b.oee?.kullanilabilirlik)], ['Performans', yuzde(b.oee?.performans)], ['Kalite', kaliteMetni(b.oee)],
-            ['Planlı duruş', d?.planliDurus ? `${d.planliDurus.baslik} · ${gunSaat(d.planliDurus.baslangic) ?? ''} – ${gunSaat(d.planliDurus.bitis) ?? ''}` : null],
-            ['Açık çağrı', b.cagrilar.length === 0 ? null : b.cagrilar.map((x) => `${ekipAdi(x.ekip)} ${gecenSure(x.acilis, simdi) ?? ''}`).join(', ')],
+            ['Planlı duruş', durus === null ? null : `${durus.baslik} · ${gunSaat(durus.baslangic) ?? ''} – ${gunSaat(durus.bitis) ?? ''}`],
           ]} />
-        </Bolum>
-        <Bolum baslik="Sıradaki işler">
-          {s.ust.isler.length === 0 ? <p className="tc-up-not">Bu makinede iş yok.</p> : (
+        </Bolum>}
+        {b.cagrilar.length === 0 ? null : <Bolum baslik="Açık çağrılar"><Cagrilar l={b.cagrilar} simdi={simdi} /></Bolum>}
+        {s.ust.istasyon?.id === YERSIZ ? null : <Bolum baslik="Sıradaki işler">
+          {s.ust.isler.length === 0 ? <p className="tc-up-not">{m === null ? 'Bu istasyonda' : 'Bu makinede'} iş yok.</p> : (
             <ol className="tc-up-sira">
               {s.ust.isler.map((i) => (
                 <li key={i.isEmriId}><button type="button" onClick={() => isAc(i.isEmriId)}><b className="tc-up-mono">{i.emirNo}</b> OP {i.opNo} · {i.parcaAd ?? i.opAd}</button>{durumRozeti({ is: i, ust: s.ust })}</li>
@@ -94,8 +115,8 @@ export function MakinePenceresi({ c, s, simdi, kapat, isAc }: { c: UretimPanosuC
             </ol>
           )}
           <div className="tc-up-dugmeler"><SiraBagi /></div>
-        </Bolum>
-        {c.bakim === null ? null : <BakimKayitlari makine={{ kod: m.kod, istasyon: m.istasyon }} />}
+        </Bolum>}
+        {c.bakim === null || m === null ? null : <BakimKayitlari makine={{ kod: m.kod, istasyon: m.istasyon }} />}
       </div>
     </Pencere>
   );

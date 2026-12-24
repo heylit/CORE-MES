@@ -443,7 +443,7 @@ describe('Kontrol planı penceresi (3848-3)', () => {
   });
 
   it('3970 a: PFMEA bağlıysa yöntem ve zincir canlı okunur; proses satırı ve karşılıksız riskli zincir eksik olarak görünür', async () => {
-    const r = resim({ prosesKarakteristikleri: [{ opNo: 10, karakteristik: 'ORN- fırın sıcaklığı', spesifikasyon: null, olcum: null, numune: '1', siklik: 'Her parti', tepki: 'ORN- partiyi ayır', zincirNo: 3 }] });
+    const r = resim({ prosesKarakteristikleri: [{ operasyonId: 101, kayitliOpNo: 10, opNo: 10, karakteristik: 'ORN- fırın sıcaklığı', spesifikasyon: null, olcum: null, numune: '1', siklik: 'Her parti', tepki: 'ORN- partiyi ayır', zincirNo: 3 }] });
     const z = { opNo: 10, etki: null, siddet: null, neden: null, onleme: null, tespit: null } as const;
     const s = secenek(r);
     s.studyo = { ...s.studyo, pfmea: { 7: { bagli: true, pfmea: { surum: 1, yayinliRevizyon: 2, zincirler: [
@@ -499,8 +499,25 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     await waitFor(() => {
       expect(sunucu.yazmalar.find((y) => y.yol === '/kalite-merkezi/studyo/resimler/1/kontrol-tablosu')?.govde).toEqual({
         surum: 5, planSurum: 3, asama: 'prototip', tepkiler: [{ no: 1, tepki: TEPKI }],
-        prosesKarakteristikleri: [{ opNo: 10, karakteristik: 'ORN- takım aşınması', spesifikasyon: null, olcum: null, numune: '5', siklik: null, tepki: 'ORN- takımı değiştir', zincirNo: 4 }],
+        prosesKarakteristikleri: [{ operasyonId: 101, kayitliOpNo: 10, karakteristik: 'ORN- takım aşınması', spesifikasyon: null, olcum: null, numune: '5', siklik: null, tepki: 'ORN- takımı değiştir', zincirNo: 4 }],
       });
+    });
+  });
+
+  it('4999: operasyonu belirsiz satır başka operasyonun adıyla görünmez, kaydedince korunur; operasyon seçilince bağlanır', async () => {
+    const satir = { karakteristik: 'ORN- takım ömrü', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: null };
+    const belirsiz = { ...satir, operasyonId: null, kayitliOpNo: 10, opNo: null };
+    const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ prosesKarakteristikleri: [belirsiz, { ...belirsiz, karakteristik: 'ORN- basınç' }] })));
+    const p = await ac();
+    expect(within(p).getAllByText('Belirsiz (eski Op 10)').length).toBeGreaterThan(0);
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    hucreYaz(p, 'Proses satırı 1 Numune', '2');
+    hucreYaz(p, 'Proses satırı 2 Operasyon', '101');
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => {
+      expect(s.yazmalar.find((y) => y.yol.endsWith('/kontrol-tablosu'))?.govde).toMatchObject({ prosesKarakteristikleri: [
+        { ...satir, numune: '2', operasyonId: null, kayitliOpNo: 10 }, { ...satir, karakteristik: 'ORN- basınç', operasyonId: 101 },
+      ] });
     });
   });
 
