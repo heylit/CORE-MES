@@ -581,6 +581,27 @@ describe('recete-rota emir dilimi (gerçek PostgreSQL)', () => {
     assert.deepEqual(Object.keys(c.opYer ?? {}).filter((k) => k.startsWith('2|')), ['2|root|3'], 'kolun OP30\'u rotanın 3. adımı');
   });
 
+  test('5006: iş emri sırası ana emirdekiyle süren parti kaymaz; yeri ana emirdeki op numarasından gelir', () => {
+    const temel = {
+      malzemeNo: 1, adet: 5, baslangic: null, teslim: null, oncelik: 3, aciklama: null, durum: 'planli' as const, emirTuru: 'seri', acilma: '2030-01-01T00:00:00Z',
+      bitis: null, birlestigiEmirId: null, surum: 1, kaynakRotaRevizyonId: 8,
+    };
+    const adim = (sira: number, opNo: number, durum: 'bekliyor' | 'tamam', tur: 'rota' | 'rework' = 'rota') => ({
+      sira, opNo, durum, saglamAdet: null, canliAdet: null, ad: 'A', operasyonTipiId: 1, istasyonId: 4, ayarSuresiDk: '5', birimSureDk: '2', tur,
+    });
+    const ana: EmirKaydi = { ...temel, id: 1, emirNo: 'A', ustEmirId: null, bolunmeSira: null, birlesmeOpNo: null,
+      isEmirleri: [adim(1, 10, 'tamam'), adim(2, 20, 'bekliyor'), adim(3, 30, 'bekliyor'), adim(4, 40, 'bekliyor')] };
+    const parti: EmirKaydi = { ...temel, id: 2, emirNo: 'A/1', ustEmirId: 1, bolunmeSira: 2, birlesmeOpNo: null,
+      isEmirleri: [adim(2, 20, 'tamam'), adim(3, 30, 'bekliyor'), adim(4, 40, 'bekliyor')] };
+    // Partiden 3. sıradan ayrılan parti ve partinin aynı yerden (bölünme sırası 2) ayrılan ama OP30'dan başlayan kardeşi; önde rework.
+    const torun: EmirKaydi = { ...temel, id: 3, emirNo: 'A/1/1', ustEmirId: 2, bolunmeSira: 3, birlesmeOpNo: null, isEmirleri: [adim(3, 30, 'tamam'), adim(4, 40, 'bekliyor')] };
+    const kardes: EmirKaydi = { ...temel, id: 4, emirNo: 'A/2', ustEmirId: 1, bolunmeSira: 2, birlesmeOpNo: 40, isEmirleri: [adim(3, 25, 'tamam', 'rework'), adim(4, 30, 'tamam')] };
+    const c = emirleriCevir([kardes, torun, parti, ana]);
+    assert.deepEqual(Object.fromEntries(c.orders.map((x) => [x.id, x.kol])), { 1: null, 2: { n: 1, m: 5 }, 3: { n: 2, m: 5 }, 4: { n: 2, m: 4 } });
+    assert.deepEqual(c.opStatus, { '1|root|1': 'tamam', '2|root|2': 'tamam', '3|root|3': 'tamam', '4|root|3': 'tamam' });
+    assert.deepEqual(emirleriCevir([parti]).opStatus, { '2|root|2': 'tamam' }, 'ana emri okunmayan parti kendi sırasında kalır');
+  });
+
   test('EMR-7: rotasız emir (revizyonsuz) kendi iş emirlerini adım olarak taşır; rotalı emirde alan yoktur', () => {
     const temel = {
       malzemeNo: 1, adet: 5, baslangic: null, teslim: null, oncelik: 3, aciklama: null, durum: 'planli' as const, emirTuru: 'seri', acilma: '2030-01-01T00:00:00Z',
