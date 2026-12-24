@@ -73,10 +73,11 @@ test('reddedilen: canlı, geliştirme ya da ortamı okunamayan sunucuda açılma
 });
 
 test('reddedilen: bir kapı doluysa açılmış olanlar oturumla açık kalmaz', async (t) => {
-  const uygulama = createServer((_i, c) => { c.setHeader('set-cookie', 'oturum=x'); c.end('{}'); });
-  const hedef = { port: await dinle(uygulama) };
+  // Windows kapıları artan sırayla verir: dolu kapı önce açılır ki ondan önceki iki kapı uygulamanınki olmasın.
   const dolu = createServer();
   const ucuncu = await dinle(dolu);
+  const uygulama = createServer((_i, c) => { c.setHeader('set-cookie', 'oturum=x'); c.end('{}'); });
+  const hedef = { port: await dinle(uygulama) };
   t.after(() => { uygulama.close(); dolu.close(); });
   await assert.rejects(kapilariAc(hedef, 'x', ucuncu - 3), /EADDRINUSE/);
   for (const port of [ucuncu - 2, ucuncu - 1]) await assert.rejects(fetch(adres(port)), `${String(port)} açık kaldı`);
