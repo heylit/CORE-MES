@@ -13,14 +13,14 @@ const bos = { raf: null, tezgah: null, kisi: null, bekler: null, bileme: null, a
 
 async function sahteTakim(page: Page): Promise<void> {
   await page.route('**/api/takimhane/takimlar', async (r) => {
-    const c = await r.fetch();
     const ornek: TakimSatiri = {
       kartKimlik: 9001, kod: 'SF-ORN-90001', ad: 'ORN Karbür parmak freze Ø10 uzun boy', kategori: 'Freze', sinif: 'freze', capMm: '10', kesiciSayisi: 4, isoKodu: null, malzemeGruplari: ['P'],
       yenidenBilenir: false, izleme: 'adet', rafKodu: null, konumlar: { ...bos, tezgah: 3, bekler: 3, bileme: 2 }, toplam: 8, kullanilabilir: 0, saglam: 3, kritikSeviye: 4,
       tasinabilir: [{ konumKimligi: 71, yer: 'bekler', adet: 3 }, { konumKimligi: 72, yer: 'bileme', adet: 2 }, { konumKimligi: 73, yer: 'hurda', adet: 1 }],
       kutuphaneKimligi: null, kartDurumu: 'aktif', gozler: [], omurYuzde: null,
     };
-    await r.fulfill({ response: c, json: { takimlar: [ornek, ...(await c.json() as { takimlar: TakimSatiri[] }).takimlar] } });
+    // "Önce bunlar" ilk üç takımı gösterir; öteki testlerin rafta bitirdiği takımlar örneği dışarıda bırakmasın.
+    await r.fulfill({ json: { takimlar: [ornek] } });
   });
   await page.route('**/api/takimhane/ozet', async (r) => {
     const c = await r.fetch();
