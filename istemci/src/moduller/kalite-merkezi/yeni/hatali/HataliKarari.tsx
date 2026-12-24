@@ -11,7 +11,7 @@ import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, type PanelAkisi 
 import { yeniKimlik } from '../veri.ts';
 import { EtiketDugmesi } from './EtiketDugmesi.tsx';
 import {
-  CIDDIYETLER, HATALI_KARARLI_ANAHTARI, HATALI_KOKU, KARAR_ADI, KARAR_SONUCU, KOK_NEDEN_ADI, eksikBirakir, hataliKayitAnahtari, kararAdedi, kararEtkisi, kararSecenekleri, makineMetni,
+  CIDDIYETLER, HATALI_KARARLI_ANAHTARI, HATALI_KOKU, KARAR_ADI, KARAR_SONUCU, KOK_NEDEN_ADI, eksikBirakir, hataliKayitAnahtari, kararAdedi, kararEtkisi, kararSecenekleri, makineMetni, sokmeUyarisi,
   type Ciddiyet, type HataliKarari as Karar,
 } from './ortak.ts';
 
@@ -39,7 +39,7 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
       void istemci.invalidateQueries({ queryKey: hataliKayitAnahtari(k.id), refetchType: 'none' });
       void istemci.invalidateQueries({ queryKey: HATALI_KARARLI_ANAHTARI });
       const ileti = `${k.uretimEmri.emirNo}: ${String(c.kayit.adet)} adet ${KARAR_SONUCU[g.karar]}, ${c.ncrNo} açıldı`;
-      const uyari = c.uyari ? `. ${c.uyari}` : '';
+      const uyari = [sokmeUyarisi(g.karar), c.uyari].map((m) => (m ? `. ${m}` : '')).join('');
       if (c.kalan) {
         const { kayitId, adet: kalan } = c.kalan;
         istemci.setQueryData<KmHataliIncelemeCevabi>(hataliKayitAnahtari(kayitId), (e) => e && { ...e, kayit: { ...e.kayit, adet: kalan } });
