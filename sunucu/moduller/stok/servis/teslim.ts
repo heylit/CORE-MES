@@ -1415,7 +1415,8 @@ async function istasyondakiAdimlarinGirdileri(db: Db, emirId: number, istasyonId
 async function emrinAdimGirdileri(db: Db, emirId: number): Promise<{ opNo: number; malzemeler: number[] }[]> {
   const [ilk] = (await emirlerinIsEmriIdleri(db, [emirId])).get(emirId) ?? [];
   const adimlar = ilk === undefined ? [] : (await adimUretimBilgileri(db, [ilk])).get(ilk)?.emirAdimlari ?? [];
-  return adimlar.map((a) => ({ opNo: a.opNo, malzemeler: a.girdiler.map((g) => g.malzemeNo) }));
+  // Üst emirde yapılmış dalın (miras) girdisi bu emre teslim edilmez.
+  return adimlar.filter((a) => a.miras === undefined).map((a) => ({ opNo: a.opNo, malzemeler: a.girdiler.map((g) => g.malzemeNo) }));
 }
 export async function bekleyenSepet(db: Db, k: Kullanici, istasyonId: number): Promise<GelecekSepetCevabi> {
   return { satirlar: await satirlariOlc(db, (await gelecekSepet(db, k, istasyonId)).satirlar) };

@@ -6,6 +6,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { AsimlarCevabi, Emir, EmirDurumu, KaliteKarari, KartEmri, KatilimCevabi, RefakatKartiCevabi, SayimKaydi, SureOzetiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ACIK_EMIR_DURUMLARI, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { adimlardanGorunum, hazirligiKapatanEmir, kontrolAdimiMi, SAYIM_DUZELTME_ISLEMI, ustKaydinOzeti } from './kurallar.ts';
+import { mirasOnculleri, stokZinciri, type StokZinciriAdimi } from './stok-zinciri-kurallar.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { hataliKaydet } from './hatali-parca.ts';
 import type { HataliCevabi, HataliKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -21,8 +22,8 @@ import './is-olayi-bildirimi.ts';
 import { elleSayimVar as elleSayimVarOku, emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTakvimSatirlariOku, type CalisilanMakine, calisilanMakineleriGetir } from './sorgular.ts';
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
-  adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
-  tasinanGirdiGetir, birlesmisKollar, katildigiEmirler, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ihtiyaciBitenEmirleriGetir, yeniBitenEmirleriGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, isEmriMakineAdetleriGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir, durusSureleriGetir, hurdaNedeniAdetleriGetir, istasyonlarinAcikIsleriGetir, type IstasyonAcikIsi,
+  adimGirdileriGetir, adimUretimSatiriGetir, zincirAdimlariGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
+  tasinanGirdiGetir, birlesmisKollar, katildigiEmirler, ustKayitAtalariGetir, ustKayitlarinPartileri, emirBul, emirleriGetir, emirDurumlariGetir, ihtiyaciBitenEmirleriGetir, yeniBitenEmirleriGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, isEmriMakineAdetleriGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir, durusSureleriGetir, hurdaNedeniAdetleriGetir, istasyonlarinAcikIsleriGetir, type IstasyonAcikIsi,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, istasyonSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir, plansizDurusAraliklari as plansizDurusAraliklariGetir, makineIsDurumlariGetir,
 } from './sorgular.ts';
 import type {
@@ -1051,7 +1052,8 @@ export interface AdimUretimBilgisi {
   onculOpNolari: number[] | null;
   // Emrin bütün adımları sırayla; stok her dalın taşıdığı malzemeyi bundan çözer (dal: Reçete ve Rota statü kuralındaki dal geçişi).
   // adetCarpani: 1257 a dal çarpanı (boş: 1); birleştirmede gelen parça adedi adimAdetleri'ndeki oranla.
-  emirAdimlari: { opNo: number; dal: string | null; adetCarpani: number | null; onculOpNolari: number[] | null; girdiler: { malzemeNo: number; miktar: string }[] }[];
+  // Bölünmüş dallı işte zincir üst emirde yapılmış adımlarla başlar (miras; 5019).
+  emirAdimlari: StokZinciriAdimi[];
   sonAdim: boolean;
   // 4641 D3: hatalı parçanın kalite ya da rework adımı; sağlam sayımı stok yazmaz (parçanın hâli değişmez), hurdası yazar.
   zincirDisi: boolean;
@@ -1067,9 +1069,10 @@ export async function adimUretimBilgisi(db: Db, isEmriId: number): Promise<AdimU
   const adim = hepsi.find((i) => i.id === isEmriId);
   const fason = adim === undefined ? null : await isEmri.gkkFasonuBul(db, hepsi, adim);
   const { girdiIsEmriId, ...b } = a;
+  const emirAdimlari = stokZinciri(await zincirAdimlariGetir(db, [a.uretimEmriId]), isEmriId);
   return {
-    ...b, girdiler: await adimGirdileriGetir(db, girdiIsEmriId), tasinan: await tasinanGirdiGetir(db, a.uretimEmriId), gkkFasonIsEmriId: fason?.id ?? null,
-    emirAdimlari: await emirAdimZinciriGetir(db, a.uretimEmriId),
+    ...b, onculOpNolari: emirAdimlari.find((x) => x.opNo === a.opNo)?.onculOpNolari ?? null, girdiler: await adimGirdileriGetir(db, girdiIsEmriId), tasinan: await tasinanGirdiGetir(db, a.uretimEmriId), gkkFasonIsEmriId: fason?.id ?? null,
+    emirAdimlari,
   };
 }
 
@@ -1077,8 +1080,8 @@ export async function adimUretimBilgisi(db: Db, isEmriId: number): Promise<AdimU
 // çözer. Anahtar emir içindeki op numarasıdır; tek katmanlı emirde harita boştur. Yetki denetlemez.
 // dugumSonu: alt düğümün son adımı; çıktısı düğümün malzemesidir ve tüketen üst adıma gider (1482 a).
 export interface AdimDugumu { dugum: string; malzemeNo: number; kaynakOpNo: number; birimCarpani: string; dugumSonu: boolean }
-export async function emirDugumleri(db: Db, uretimEmriId: number): Promise<Map<number, AdimDugumu>> {
-  return new Map((await dugumleriGetir(db, [uretimEmriId])).map((d) => [d.opNo, { dugum: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani, dugumSonu: d.dugumSonu }]));
+export async function emirDugumleri(db: Db, uretimEmriId: number, zincirle = false): Promise<Map<number, AdimDugumu>> {
+  return (await isEmri.emirlerinDugumleri(db, [uretimEmriId], zincirle)).get(uretimEmriId) ?? new Map<number, AdimDugumu>();
 }
 // 4335: stok, emrin sarfında ve fason dönüşünü almasında üste birleşmiş kolların partisini de emrinki sayar (kolun parçası birleşmede
 // üstte sürer). Yetki denetlemez.
@@ -1095,6 +1098,12 @@ export const emirlerinKatildigi = async (db: Db, emirIdleri: readonly number[]):
 export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle, emriStoktanOnceKilitle, ustleriyleStoktanOnceKilitle, ustleriPaylas } from './sorgular/ust-emir/sorgular.ts';
 // Stok lot izi: düşümü başka emirde kalan (bölünen, birleşen) parçanın emirleri. Yetki denetlemez.
 export { parcaninEmirleri } from './sorgular.ts';
+// 5019: bölünen işin adımına parçasını üst emirden veren öncül adımlar. Bölünmemiş ya da doğrusal rotalı işte boştur.
+export async function usttenGelenOnculler(db: Db, adimlar: readonly { isEmriId: number; uretimEmriId: number }[]): Promise<{ isEmriId: number; oncul: { isEmriId: number; uretimEmriId: number } }[]> {
+  if (adimlar.length === 0) return [];
+  const satirlar = await zincirAdimlariGetir(db, adimlar.map((a) => a.uretimEmriId));
+  return adimlar.flatMap((a) => mirasOnculleri(satirlar.filter((z) => z.kokEmirId === a.uretimEmriId), a.isEmriId).map((oncul) => ({ isEmriId: a.isEmriId, oncul })));
+}
 // 1868: adimUretimBilgisi ve emirDugumleri'nin toplu biçimi (stok Teslim al, istasyondaki her adım için tek okuma).
 export const { adimUretimBilgileri, emirlerinDugumleri, emirlerinAdimIstasyonlari, emirlerinTasinanGirdisi } = isEmri;
 
