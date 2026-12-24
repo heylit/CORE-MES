@@ -16,8 +16,8 @@ export const ORNEK_PARCA: ProsesParcaCevabi = {
     { anahtar: 'ilk-parca', durum: 'gerekmez', ozet: 'Açık emir yok', sahip: 'Kalite Merkezi', yol: '/kalite-merkezi' },
   ],
   operasyonlar: [
-    { opNo: 10, ad: 'Torna', fason: false, tezgah: 'ORN-T1', ayarSuresiDk: '30.00', birimSureDk: '6.5000', gercek: { ortancaDk: '7.2', n: 4 }, karakteristik: 3, talimat: true, numunePlani: true, olusan: 3, kontrolEdilen: 2 },
-    { opNo: 20, ad: 'Freze', fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: '11.0000', gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 1 },
+    { operasyonId: 1, opNo: 10, ad: 'Torna', fason: false, tezgah: 'ORN-T1', ayarSuresiDk: '30.00', birimSureDk: '6.5000', gercek: { ortancaDk: '7.2', n: 4 }, karakteristik: 3, talimat: true, numunePlani: true, olusan: 3, kontrolEdilen: 2 },
+    { operasyonId: 2, opNo: 20, ad: 'Freze', fason: false, tezgah: null, ayarSuresiDk: null, birimSureDk: '11.0000', gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 1 },
   ],
   revizyonlar: [{ kod: 'C', durum: 'yururlukte' }, { kod: 'B', durum: 'eski' }],
   seciliRevizyon: 'C',

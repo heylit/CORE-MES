@@ -6,7 +6,7 @@ import { CokSatir, Dugme, OnayPenceresi, Rozet, Simge, useBildirim } from '../..
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { AP, bosOperasyonlar, kontrolPlaniAdaylari, sonYayin, yayinKapisi } from './pfmea.ts';
+import { AP, belirsizSayisi, bosOperasyonlar, kontrolPlaniAdaylari, rotaAdimlari, satirOpEtiketi, sonYayin, yayinKapisi } from './pfmea.ts';
 import { KONTROL_PLANI_YOLU, PFMEA_YAZDIR_YOLU } from './yollar.ts';
 
 type Pfmea = NonNullable<PfmeaCevabi['pfmea']>;
@@ -27,8 +27,10 @@ export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir, gerekcele
   const [istekKimligi, istekKimligiYaz] = useState(yeniIstekKimligi);
   const bos = bosOperasyonlar(operasyonlar, pfmea);
   // Son yayının gerekçesi önerilir: bilerek boş bırakılan operasyona her revizyonda yeniden yazılmaz.
-  const gerekce = (opNo: number): string => gerekceler.get(opNo) ?? pfmea.bosOperasyonlar.find((b) => b.opNo === opNo)?.gerekce ?? '';
-  const gerekceEksik = bos.some((o) => gerekce(o.opNo).trim() === '');
+  const gerekce = (operasyonId: number): string => gerekceler.get(operasyonId) ?? pfmea.bosOperasyonlar.find((b) => b.operasyonId === operasyonId)?.gerekce ?? '';
+  const belirsiz = belirsizSayisi(pfmea);
+  const adimlar = rotaAdimlari(operasyonlar, pfmea);
+  const gerekceEksik = bos.some((o) => gerekce(o.operasyonId).trim() === '');
   const kapi = [...yayinKapisi(pfmea), { metin: 'Her operasyonda hata zinciri ya da gerekçe', tamam: !gerekceEksik }];
   const kapiTamam = kapi.every((k) => k.tamam);
   const son = sonYayin(pfmea);
@@ -37,7 +39,7 @@ export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir, gerekcele
 
   const yayinla = async () => {
     gonderiliyorYaz(true);
-    const govde: PfmeaYayinlaGovdesi = { surum: pfmea.surum, bosOperasyonlar: bos.map((o) => ({ opNo: o.opNo, gerekce: gerekce(o.opNo).trim() })) };
+    const govde: PfmeaYayinlaGovdesi = { surum: pfmea.surum, bosOperasyonlar: bos.map((o) => ({ operasyonId: o.operasyonId, gerekce: gerekce(o.operasyonId).trim() })) };
     try {
       const c = await tekrarKorumaliGonder((deneme) => api.post<{ revizyon: number }>(`/proses/pfmea/${String(no)}/yayinla`, govde, {
         istekKimligi: deneme.istekKimligi, zamanAsimiMs: deneme.zamanAsimiMs, ...(deneme.sinyal ? { sinyal: deneme.sinyal } : {}),
@@ -67,9 +69,14 @@ export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir, gerekcele
         </ul>
         {yazabilir && !guncel && bos.length > 0 && (
           <div className="tc-proses-pf-gerekceler">
+            {belirsiz > 0 && (
+              <p className="tc-proses-uyari" data-ton="uyari">
+                <Simge ad="alert" />{`${String(belirsiz)} zincirin operasyonu belirsiz; hiçbir operasyonu doldurmaz ve belgede ayrı basılır. Gerekçe yazmadan önce zinciri operasyonuna bağlayın.`}
+              </p>
+            )}
             {bos.map((o) => (
-              <CokSatir key={o.opNo} etiket={`OP ${String(o.opNo)} · ${o.ad}: neden hata zinciri yok?`} rows={2} maxLength={300} required value={gerekce(o.opNo)}
-                onChange={(e) => { gerekcelerYaz(new Map(gerekceler).set(o.opNo, e.target.value)); }} />
+              <CokSatir key={o.operasyonId} etiket={`OP ${String(o.opNo)} · ${o.ad}: neden hata zinciri yok?`} rows={2} maxLength={300} required value={gerekce(o.operasyonId)}
+                onChange={(e) => { gerekcelerYaz(new Map(gerekceler).set(o.operasyonId, e.target.value)); }} />
             ))}
           </div>
         )}
@@ -112,7 +119,7 @@ export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir, gerekcele
           <ul className="tc-proses-pf-adaylar">
             {adaylar.map(({ satir: s, neden }) => (
               <li key={s.sira}>
-                <span>{s.opNo === null ? 'Operasyonsuz' : `OP ${String(s.opNo)}`} · {s.hataTuru}</span>
+                <span>{satirOpEtiketi(s, adimlar)} · {s.hataTuru}</span>
                 <small>{neden}</small>
                 {s.oncelik !== null && <Rozet ton={AP[s.oncelik].ton}>{AP[s.oncelik].metin}</Rozet>}
               </li>
