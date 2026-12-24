@@ -208,6 +208,14 @@ describe('Aynı emrin iki adımı kuyrukta (639f)', () => {
     expect(makine.map((m) => m.querySelector('path')?.getAttribute('d'))).toEqual([SIMGELER.cpu, SIMGELER.alert]);
   });
 
+  it('sıranın nedeni sıradaki işte tam, ötekilerde kısa yazar; nedeni bilinmeyen kartta satır yok (4870 T5b)', () => {
+    const isler = [adim('tmi-ie-10', 'Op 10', 'queued'), adim('tmi-ie-20', 'Op 20', 'queued'), adim('tmi-ie-30', 'Op 30', 'queued')];
+    const neden = { uzun: 'Hazırlık öne aldı (planda 3.)', kisa: 'Planda 3. · öne alındı' };
+    const { container } = render(<IsKuyrugu isler={isler} aktif={0} sec={() => {}} siradaki="tmi-ie-10" onde={null} kartlar={[]} kartla={null}
+      nedenler={new Map([[isler[0]!, neden], [isler[1]!, neden]])} />);
+    expect([...container.querySelectorAll('.tc-ay1-is')].map((k) => k.querySelector('.tc-ay1-is-neden')?.textContent ?? null)).toEqual([neden.uzun, neden.kisa, null]);
+  });
+
   it('4212: eksikle gönderilen paketin kartında "Eksikle gönderildi"; sonraki tam sürümde ve biten işte yok', () => {
     const paketli = (id: string, op: string, state: string, history: unknown[]) => ({ ...adim(id, op, state), pkg: { id, rev: 'A', history } as never });
     const ek = { v: 1, at: 1, by: 'ORN', eksikle: { m: ['Ana teknik resim seçildi'], g: 'ORN gerekçe' } };

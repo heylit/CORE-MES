@@ -171,7 +171,8 @@ describe('telefonda Malzeme ve Gönder İşim\'in içindedir (M1, M4)', () => {
     for (const [w, h] of [[360, 780], [1280, 800]] as const) {
       boy(w, h);
       ac([]);
-      fireEvent.click(await screen.findByRole('button', { name: 'Malzeme' }, uzun));
+      // Telefonda düğme bekleyen satır sayısını da yazar.
+      fireEvent.click(await screen.findByRole('button', { name: w === 360 ? 'Malzeme (1)' : 'Malzeme' }, uzun));
       expect(await screen.findByText('Başlamış iş yok.', undefined, uzun)).toBeTruthy();
       expect(within(screen.getByRole('region', { name: 'Diğer' })).getByText('Örnek mil')).toBeTruthy();
       cleanup(); window.localStorage.clear(); window.sessionStorage.clear();

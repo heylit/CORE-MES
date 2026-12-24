@@ -38,7 +38,7 @@ const yok = <span className="tc-ay1-ia-yok" aria-label="Yok">—</span>;
 export const rotaOzeti = (r: RotaCevabi | null | undefined): string | null =>
   r && r.adimlar.length ? `${String(r.adimlar.filter((a) => a.statu === 'bitti').length)}/${String(r.adimlar.length)}` : null;
 
-export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec, kapat, onizleme, benim, sekme, sekmeYaz, aktif, rotaIsi, bildirim }: {
+export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec, kapat, onizleme, benim, sekme, sekmeYaz, aktif, rotaIsi, bildirim, neden }: {
   istasyon: string;
   sekme: AyrintiSekmesi;
   sekmeYaz: (s: AyrintiSekmesi) => void;
@@ -52,6 +52,8 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
   ekranda: number;
   siradaki: string | undefined;
   yer: (i: number) => IsYeriBilgisi;
+  // Açık işin neden bu sırada olduğu; bilinmiyorsa null.
+  neden: (i: number) => string | null;
   // Ekrandaki emrin rotası terminalde zaten okunmuştur; öteki emirler bilgi panelinin okuduğu uçtan pencere açıkken bir kez okunur.
   rota: { emirId: number | null; v: RotaCevabi | null };
   // Ekrandaki işi i yapar; bugünkü geçiş sorusu Operator'dadır. Pencere önce kapanır.
@@ -89,6 +91,7 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
             {/* 4212: sıra şeridi kalkınca (4637 F) eksikle gönderilen iş işaretini iş tablosunda taşır. */}
             {s.is.state !== 'done' && eksikleGonderildi(s.is.pkg) ? <span className="tc-ay1-etiket" data-durum="ayar">Eksikle gönderildi</span> : null}
             {k === secili ? <span className="tc-gizli-etiket"> · seçili</span> : null}
+            {neden(s.i) === null ? null : <span className="tc-ay1-is-neden">{neden(s.i)}</span>}
           </span>
         );
       },

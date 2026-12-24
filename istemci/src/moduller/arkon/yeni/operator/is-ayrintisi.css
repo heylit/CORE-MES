@@ -4,6 +4,7 @@
 .tc-ay1-ia-ipucu { display: flex; align-items: center; gap: var(--b-2); margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-ay1-ia-no { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
 .tc-ay1-ia-no .tc-ay1-etiket { white-space: nowrap; }
+.tc-ay1-ia-no .tc-ay1-is-neden { flex-basis: 100%; }
 .tc-ay1-ia-iki { display: flex; flex-direction: column; gap: var(--b-1); }
 .tc-ay1-ia-iki small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-ay1-ia-op-alt { display: none; }
@@ -128,3 +129,13 @@ button.tc-ay1-sira-ust { min-height: var(--dokunma); padding: 0; border: 0; back
 /* 4646 Arayüz: tabloda durum düğme değil, düz rozet (tıklanmaz). */
 .tc-ay1-rs .tc-tablo .tc-ay1-hz-cip { min-block-size: 0; padding: var(--b-1) var(--b-2); font-weight: 600; font-size: var(--yazi-s); }
 .tc-sp-tup-eksik { color: var(--hold); font-size: var(--yazi-xs); font-weight: 600; margin-inline-start: var(--b-1); }
+
+/* Bildirdiklerim: ne bildirildi ve saati üstte, sonucu altında. */
+.tc-ay1-bildirdiklerim { display: grid; gap: var(--b-2); min-width: 0; }
+.tc-ay1-bildirdiklerim > :is(h3, p) { margin: 0; font-size: var(--yazi-s); color: var(--muted); }
+.tc-ay1-bildirdiklerim > ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.tc-ay1-bildirdiklerim li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--b-1) var(--b-2); align-items: baseline; padding-block: var(--b-2); border-block-start: thin solid var(--edge); }
+.tc-ay1-bildirdiklerim li > b { min-width: 0; font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-ay1-bildirdiklerim time { color: var(--muted); font-size: var(--yazi-xs); white-space: nowrap; }
+.tc-ay1-bildirdiklerim-sonuc { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-ay1-bildirdiklerim-sonuc > small { min-width: 0; color: var(--muted); font-size: var(--yazi-xs); overflow-wrap: anywhere; }

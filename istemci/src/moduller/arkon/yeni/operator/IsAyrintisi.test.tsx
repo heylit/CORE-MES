@@ -35,6 +35,7 @@ function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'be
   render(
     <IsAyrintisi istasyon="ORN-TORNA-1" isler={ISLER} ekranda={0} siradaki="pk-UE-ORN-51" rota={{ emirId: 9904, v: EKRAN_ROTASI }}
       yer={(i) => ({ istasyon: 'ORN-TORNA-1', makine: i === 3 ? null : 'ORN-CNC-01', makineAd: null })}
+      neden={(i) => (ISLER[i]?.no === 'UE-ORN-51' ? 'Planda 2. · başlangıç 14:30' : null)}
       gec={(i) => olan.push(`gec:${String(i)}`)} kapat={() => olan.push('kapat')} onizleme={ek.onizleme ?? false}
       sekme={ek.sekme ?? 'isler'} sekmeYaz={(x) => olan.push(`sekme:${x}`)}
       aktif={{
@@ -58,6 +59,7 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     expect(sira.every((x, i) => x >= 0 && (i === 0 || x > sira[i - 1]!))).toBe(true);
     expect(satir('UE-ORN-50').textContent).toContain('Ekranda');
     expect(satir('UE-ORN-51').textContent).toContain('Sıradaki');
+    expect(satir('UE-ORN-51').textContent).toContain('Planda 2. · başlangıç 14:30');
     expect(satir('UE-ORN-52').textContent).toContain('Acil');
     expect(within(satir('UE-ORN-52')).getByText('Seçilmedi')).toBeTruthy();
     expect(within(satir('UE-ORN-51')).getByText('12 / 60')).toBeTruthy();
