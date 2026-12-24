@@ -101,6 +101,22 @@
 /* Uzakta kısa etiket: yalnız durum noktası ve kod. */
 .tc-atolye-etiket-kisa span { display: none; }
 .tc-atolye-etiket-odakta { display: none; }
+/* Binişen istasyonların ortak etiketi: iki ad yan yana, daha çoğunda "+N"; açılınca bütün adlar alt alta. */
+.tc-atolye-etiket-kume { padding: 0; gap: 0; cursor: default; }
+.tc-atolye-etiket-kume button {
+  display: inline-flex; align-items: center; gap: var(--b-1); padding: var(--pay-ince) var(--b-2); border: 0; border-radius: inherit;
+  background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.tc-atolye-etiket-kume button + button { border-left: 1px solid var(--edge2); border-radius: 0; }
+.tc-atolye-etiket-kume button:focus-visible { outline: var(--pay-ince) solid var(--hazard); outline-offset: calc(var(--pay-ince) * -1); }
+.tc-atolye-kume-ac > * + * { padding-left: var(--b-2); border-left: 1px solid var(--edge2); }
+.tc-atolye-etiket-kume .tc-atolye-kume-ac { gap: var(--b-2); }
+@media (pointer: coarse) { .tc-atolye-etiket-kume button { min-height: var(--dokunma-yogun); } }
+.tc-atolye-etiket .tc-atolye-kume-ac > .tc-atolye-kume-ad { display: inline-flex; align-items: center; gap: var(--b-1); color: inherit; }
+.tc-atolye-kume-ad-secili b { text-decoration: underline; text-decoration-color: var(--hazard); text-decoration-thickness: var(--pay-ince); }
+.tc-atolye-etiket-kume-acik { flex-direction: column; align-items: stretch; z-index: var(--z-sahne-ust); max-height: min(calc(var(--dokunma) * 5), 100%); overflow-y: auto; box-shadow: var(--shadow); }
+.tc-atolye-etiket-kume-acik button { flex: none; min-height: var(--dokunma); padding: 0 var(--b-3); }
+.tc-atolye-etiket-kume-acik button + button { border-left: 0; border-top: 1px solid var(--edge); }
 
 /* Öğe kartı: geniş ekranda sahnenin üstünde, dar ekranda altında. */
 .tc-atolye-kart {
@@ -233,7 +249,7 @@
 .tc-plan-raf[data-aktif="false"] polygon { stroke-dasharray: var(--kesik-kisa); }
 .tc-plan-bolme { stroke: var(--sahne-raf); stroke-width: var(--cizgi-ince); }
 .tc-plan-istasyon > polygon { fill: var(--panel-solid); stroke: var(--sig, var(--ink)); stroke-width: var(--pay-ince); }
-.tc-plan-istasyon[data-aktif="false"] { opacity: var(--saydam-50); }
+.tc-plan-istasyon[data-aktif="false"], .tc-plan-istasyon-adi[data-aktif="false"] { opacity: var(--saydam-50); }
 /* Makinesi yerleşik istasyon: makinelerin arkasında kesik çerçeve. */
 .tc-plan-istasyon.tc-plan-cerceve > polygon { fill: none; stroke: var(--muted); stroke-dasharray: var(--kesik-uzun); }
 /* Düzenlerken çerçevenin içi de tutulur (yalnız kesik kenarı değil); makineler üstte çizildiği için onları örtmez. */
@@ -621,8 +637,8 @@
 .tc-ikiz-notlar { padding: 0 var(--b-3); }
 .tc-ikiz-notlar:empty { display: none; }
 .tc-ikiz-ipucu {
-  position: absolute; left: min(calc(var(--x, 0px) + var(--b-3)), calc(100% - var(--cekmece-genis))); top: max(var(--b-2), calc(var(--y, 0px) - var(--b-6) * 2));
-  z-index: var(--z-ust); pointer-events: none; display: flex; flex-direction: column; gap: var(--b-1); max-width: var(--cekmece-genis);
+  position: absolute; left: max(var(--b-2), min(calc(var(--x, 0px) + var(--b-3)), calc(100% - var(--cekmece-genis)))); top: max(var(--b-2), calc(var(--y, 0px) - var(--b-6) * 2));
+  z-index: var(--z-ust); pointer-events: none; display: flex; flex-direction: column; gap: var(--b-1); max-width: min(var(--cekmece-genis), calc(100% - var(--b-4)));
   padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); background: var(--panel-solid); border: 1px solid var(--edge2); box-shadow: var(--shadow);
   font-size: var(--yazi-xs); animation: tc-ikiz-belir var(--sure-kisa) ease-out;
 }

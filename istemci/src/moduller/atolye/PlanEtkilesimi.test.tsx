@@ -255,4 +255,16 @@ describe('plan düzenleyici etkileşimi (2122)', () => {
     expect(within(duzen).getByRole('heading', { name: /Açık geçiş · S1/ })).toBeTruthy();
     expect(within(duzen).getByText('S2 · İkinci bölüm ile bağlar.')).toBeTruthy();
   });
+
+  it('ATL-47 binişen istasyonların kodları planda alt alta yazılır, binişmeyen yerinde kalır', () => {
+    sunucuKur();
+    const ist = YERLESIM.istasyonYerleri[0]!;
+    const yer = (istasyonId: number, kod: string, x: string) => ({ ...ist, istasyonId, kod, x });
+    goster({ ...YERLESIM, istasyonYerleri: [yer(6, 'A-1', '12.00'), yer(7, 'A-2', '12.50'), yer(8, 'A-3', '20.00')] });
+    const plan = screen.getByRole('img', { name: /plan/i });
+    const y = (kod: string) => within(plan).getByText(kod);
+    expect(y('A-2').getAttribute('x')).toBe(y('A-1').getAttribute('x'));
+    expect(Number(y('A-2').getAttribute('y')) - Number(y('A-1').getAttribute('y'))).toBeGreaterThan(0.42);
+    expect(y('A-3').getAttribute('y')).toBe(y('A-1').getAttribute('y'));
+  });
 });
