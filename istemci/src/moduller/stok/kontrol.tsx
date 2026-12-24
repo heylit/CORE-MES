@@ -22,7 +22,7 @@ const komutu = (x: KontrolIsi): string => JSON.stringify([x.anahtar, x.is, x.mik
 export interface KalanSatir { anahtar: string; ad: string; metin: string }
 export function useKontrol({ baslik, dugme, isler, bitti, kapandi, ust, satir }: {
   baslik: string; dugme: string; isler: readonly KontrolIsi[]; bitti?: (yazilan: number) => void; kapandi?: (kalanlar: KalanSatir[]) => void;
-  ust?: ReactNode; satir?: (x: KontrolIsi, kilitli: boolean) => { sayi: ReactNode; alt: ReactNode };
+  ust?: ReactNode; satir?: (x: KontrolIsi, kilitli: boolean, satirSayisi: number) => { sayi: ReactNode; alt: ReactNode };
 }) {
   const istemci = useQueryClient();
   const [acik, setAcik] = useState<Acik | null>(null);
@@ -142,7 +142,7 @@ export function useKontrol({ baslik, dugme, isler, bitti, kapandi, ust, satir }:
         {gosterilen.map((x) => {
           const s = sonuclar.get(x.anahtar);
           const f = farklar.get(x.anahtar);
-          const ek = s?.durum === 'yazildi' || f ? undefined : satir?.(x, suruyor || s?.durum === 'belirsiz');
+          const ek = s?.durum === 'yazildi' || f ? undefined : satir?.(x, suruyor || s?.durum === 'belirsiz', gosterilen.length);
           return (
             <li key={x.anahtar} data-durum={s?.durum} data-engel={x.engel != null && s?.durum !== 'yazildi' ? '' : undefined}>
               <span className="tc-stok-kontrol-ne"><strong>{x.ad}</strong>{x.is && <small>{x.is}</small>}</span>

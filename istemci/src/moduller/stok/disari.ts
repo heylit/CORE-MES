@@ -169,6 +169,10 @@ export function useTerminalKartOkutmasi(istasyonKodu: string | null): TerminalKa
 // 4868: okutunca açılan onay kutusu; terminale bağlanınca kartiAl ve etiketiAl kalkar.
 export { useTeslimOnayi, type OkutmaCevabi } from './teslim-onayi.tsx';
 export type { OkunanIs, TeslimSonucu } from './teslim-onayi-kurallar.ts';
+// 4868 D1c: İşim ekranının Malzeme, Gönder ve Diğer bölümü ile sıradaki malzeme işi; okutma ve onay kutusu içindedir.
+export { useIsim, type IsimIstemi } from './Isim.tsx';
+export { parcaAdi, parcaMiktari } from './isim-metinleri.ts';
+export type { SiradakiMalzeme } from './isim-kurallar.ts';
 export { BEKLEYEN_SAYFA_BOYU, TerminalMalKabul, useBekleyenKabulSayisi } from './TerminalMalKabul.tsx';
 export { FasonKabulOnayi, SatinAlmaKabulu, kabulKalani, useKabulIsleri, useKabulLotlari, type KabulIsi, type KabulLotu } from './TerminalKabul.tsx';
 export type { YazilanKabul } from './PanelMalKabul.tsx';

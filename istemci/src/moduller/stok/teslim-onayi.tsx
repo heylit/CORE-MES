@@ -8,9 +8,10 @@ import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
 import type { KontrolIsi } from './kontrol-kurallar.ts';
 import { useKontrol, type KalanSatir } from './kontrol.tsx';
 import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
-import { adetGirdisi, kutuAdi } from './parca-adedi.ts';
+import { adetGirdisi } from './parca-adedi.ts';
+import { SayiKutusu } from './SayiKutusu.tsx';
 import { teslimAlIsi } from './sepet-satirlari.tsx';
-import { kutuSayisi, okutmaKarari, sayiAdimi, teslimSonucu, type EtiketAnahtari, type OkunanIs, type OkutmaKarari, type TeslimSonucu } from './teslim-onayi-kurallar.ts';
+import { kutuSayisi, okutmaKarari, teslimSonucu, type EtiketAnahtari, type OkunanIs, type OkutmaKarari, type TeslimSonucu } from './teslim-onayi-kurallar.ts';
 
 // Okutulan etiketin cevabı. `kutu` dışında hiçbir hâlde kayıt yazılmaz ve kutu açılmaz.
 export type OkutmaCevabi =
@@ -24,7 +25,7 @@ export type OkutmaCevabi =
   | { hal: 'okunamadi'; ileti: string };
 
 type KutuKarari = Extract<OkutmaKarari, { tur: 'kutu' }>;
-interface Kutu extends KutuKarari { acildi: number }
+interface Kutu extends KutuKarari { acildi: number; dokunma?: boolean }
 // Teslim kutusu en çok bu kadar gelen okur; dolu listede olmayan teslim kapanmış sayılmaz.
 const GELEN_SINIRI = 100;
 const SERIT_SURESI = 5_000;
@@ -32,9 +33,9 @@ const anahtari = (t: Teslim): string => `t${String(t.id)}`;
 
 // Terminalde okutulan malzeme kartı ya da teslim etiketi kendiliğinden teslim almaz (4868, kullanıcı): bu istasyona yoldaki teslimler sayısıyla
 // gösterilir, kişi sayıyı düzeltir, almayacağını nedeniyle geri çevirir ve onaylar. `bitti` yalnız bir şey alındıysa, kutu kapanınca bir kez
-// çağrılır ve gerçekten alınanları taşır.
-export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string | null; bitti: (s: TeslimSonucu) => void }): {
-  okut: (kod: string) => Promise<OkutmaCevabi>; acik: boolean; pencere: ReactNode; kapat: () => void;
+// çağrılır ve gerçekten alınanları taşır. `dokunma`: kutuyu etiket değil satırın düğmesi açtı; terminal başka işe geçmez.
+export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string | null; bitti: (s: TeslimSonucu, kaynak: 'okutma' | 'dokunma') => void }): {
+  okut: (kod: string) => Promise<OkutmaCevabi>; sor: (teslimler: readonly Teslim[]) => void; acik: boolean; pencere: ReactNode; kapat: () => void;
 } {
   const yetkili = useIslem('stok.istek');
   const kisiId = useOturum().data?.id ?? null;
@@ -89,7 +90,7 @@ export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string |
     setKutu(null); setSayilar({}); setRed(null); setSerit(null);
     if (k === null || alinan.length === 0) return;
     const sonuc = teslimSonucu(k, alinan, kalanlar.map((x) => `${k.teslimler.find((t) => anahtari(t) === x.anahtar)?.no ?? x.ad}: ${x.metin}`), yarida);
-    void kartli(k.is, k.anahtar).then((is) => { bittiRef.current({ ...sonuc, kart: is.kart }); });
+    void kartli(k.is, k.anahtar).then((is) => { bittiRef.current({ ...sonuc, kart: is.kart }, k.dokunma === true ? 'dokunma' : 'okutma'); });
   };
 
   const redGonder = async (t: Teslim, neden: string) => {
@@ -113,17 +114,11 @@ export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string |
   const satir = (x: KontrolIsi, kilitli: boolean) => {
     const t = kutu?.teslimler.map((y) => teslimi(y.id)!).find((y) => anahtari(y) === x.anahtar);
     if (!t) return { sayi: null, alt: null };
-    const ad = t.malzemeAd ?? t.no, girdi = girdisi(t), eksi = sayiAdimi(girdi, -1, t), arti = sayiAdimi(girdi, 1, t);
+    const ad = t.malzemeAd ?? t.no, girdi = girdisi(t);
     const redde = red?.id === t.id ? red : null;
     const kapali = kilitli || redde !== null;
     return {
-      sayi: (
-        <span className="tc-stok-onay-sayi" role="group" aria-label={`${ad}, alınan sayı`}>
-          <Dugme simge="minus" aria-label="Azalt" disabled={kapali || eksi === null} onClick={() => { if (eksi !== null) yaz(t, eksi); }} />
-          <Girdi etiket={kutuAdi('Gelen', t)} inputMode="decimal" autoComplete="off" disabled={kapali} value={girdi} onChange={(o) => yaz(t, o.target.value)} />
-          <Dugme simge="plus" aria-label="Artır" disabled={kapali || arti === null} onClick={() => { if (arti !== null) yaz(t, arti); }} />
-        </span>
-      ),
+      sayi: <SayiKutusu ad={`${ad}, alınan sayı`} on="Gelen" x={t} girdi={girdi} kapali={kapali} yaz={(g) => yaz(t, g)} />,
       alt: redde === null ? (
         <span className="tc-stok-onay-alt">
           <Dugme simge="x" disabled={kilitli} aria-label={`${ad}: Almıyorum`} onClick={() => redAc(t, true)}>Almıyorum</Dugme>
@@ -155,6 +150,18 @@ export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string |
   kimRef.current = kim;
   useEffect(() => zorlaKapat, [kim]);
 
+  const kutuyuAc = (yeni: Kutu) => {
+    kutuRef.current = yeni;
+    setKutu(yeni);
+    sor(yeni.teslimler.map((t) => satiri(t, adetGirdisi(t.miktar, t), null)));
+  };
+  // Satırın düğmesi okutmayla aynı kutuyu açar.
+  const dokun = (teslimler: readonly Teslim[]) => {
+    const ilk = teslimler[0];
+    if (ilk === undefined || kutuRef.current !== null) return;
+    kutuyuAc({ tur: 'kutu', teslimler: [...teslimler], gelmeyen: 0, is: { kart: { id: null, etiket: ilk.no, uretimEmriId: ilk.uretimEmriId }, buradakiMalzemeler: [] }, anahtar: null, acildi: Date.now(), dokunma: true });
+  };
+
   const oku = async (kod: string): Promise<OkutmaCevabi> => {
     if (kutuRef.current !== null) { setSerit('Okutulan etiket işlenmedi: önce bu teslimi onayla ya da vazgeç.'); return { hal: 'kutu' }; }
     const basla = kimRef.current;
@@ -168,10 +175,7 @@ export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string |
       const karar = okutmaKarari(c, k.istasyonlar.find((i) => i.kod === istasyonKodu)?.id ?? null);
       if (karar.tur === 'benim-degil') return { hal: 'benim-degil' };
       if (karar.tur === 'yolda-yok') return { hal: 'yolda-yok', is: karar.is === null ? null : await kartli(karar.is, karar.anahtar), ileti: karar.ileti };
-      const yeni: Kutu = { ...karar, acildi };
-      kutuRef.current = yeni;
-      setKutu(yeni);
-      sor(karar.teslimler.map((t) => satiri(t, adetGirdisi(t.miktar, t), null)));
+      kutuyuAc({ ...karar, acildi });
       return { hal: 'kutu' };
     } catch (h) { return h instanceof AgHatasi ? { hal: 'baglanti-yok' } : { hal: 'okunamadi', ileti: hataMetni(h) }; }
   };
@@ -183,5 +187,5 @@ export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string |
     sira.current = is;
     return is;
   };
-  return { okut, acik: kontrol.acik, pencere: kontrol.pencere, kapat: zorlaKapat };
+  return { okut, sor: dokun, acik: kontrol.acik, pencere: kontrol.pencere, kapat: zorlaKapat };
 }

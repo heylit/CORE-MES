@@ -50,14 +50,19 @@ export function okutmaKarari(c: OkutCozCevabi, istasyonId: number | null): Okutm
 
 export interface KutuSayisi { miktar: string; engel: string | null; not: string | null; fazla: boolean }
 const sayi = (girdi: string): number => (girdi.trim() === '' ? NaN : Number(miktarGirdisi(girdi)));
-const adetMi = (t: Teslim): boolean => (t.birAdet !== undefined || t.birim === undefined) && Number.isInteger(sayi(adetGirdisi(t.miktar, t)));
+// Teslim ya da sepet satırı: sayısı düzeltilen her şey.
+export type Sayilan = Pick<Teslim, 'miktar' | 'birAdet' | 'birim'>;
+const adetMi = (t: Sayilan): boolean => (t.birAdet !== undefined || t.birim === undefined) && Number.isInteger(sayi(adetGirdisi(t.miktar, t)));
 // Kutudaki sayının stok miktarı. Yazılamayacak sayıda onay kapanır ve nedeni yazar; sayı kendiliğinden düzeltilmez.
-export function kutuSayisi(girdi: string, t: Teslim): KutuSayisi {
+function sayiEngeli(girdi: string, t: Sayilan, sifir: string): string | null {
   const n = sayi(girdi);
-  const kapali = (engel: string): KutuSayisi => ({ miktar: t.miktar, engel, not: null, fazla: false });
-  if (!Number.isFinite(n)) return kapali('Sayıyı yazın.');
-  if (n <= 0) return kapali('Hiç gelmediyse Almıyorum deyin.');
-  if (adetMi(t) && !Number.isInteger(n)) return kapali('Adet tam sayı olmalı.');
+  if (!Number.isFinite(n)) return 'Sayıyı yazın.';
+  if (n <= 0) return sifir;
+  return adetMi(t) && !Number.isInteger(n) ? 'Adet tam sayı olmalı.' : null;
+}
+export function kutuSayisi(girdi: string, t: Sayilan): KutuSayisi {
+  const engel = sayiEngeli(girdi, t, 'Hiç gelmediyse Almıyorum deyin.');
+  if (engel !== null) return { miktar: t.miktar, engel, not: null, fazla: false };
   const miktar = stokMiktari(girdi, t.miktar, t);
   const fark = Math.round((Number(miktar) - Number(t.miktar)) * 1000) / 1000;
   if (fark === 0) return { miktar: t.miktar, engel: null, not: null, fazla: false };
@@ -68,8 +73,16 @@ export function kutuSayisi(girdi: string, t: Teslim): KutuSayisi {
       : `Gönderilen ${adetMetni(t.miktar, t)}; ${farki} gönderende kalır.`,
   };
 }
+// Duran parçanın taşınacak sayısı: orada olandan fazlası taşınamaz.
+export function tasinanSayi(girdi: string, x: Sayilan, nerede: string): { miktar: string; engel: string | null } {
+  const engel = sayiEngeli(girdi, x, 'Sayı sıfır olamaz; vazgeçeceksen Vazgeç de.');
+  if (engel !== null) return { miktar: x.miktar, engel };
+  const miktar = stokMiktari(girdi, x.miktar, x);
+  if (Number(miktar) === Number(x.miktar)) return { miktar: x.miktar, engel: null };
+  return Number(miktar) > Number(x.miktar) ? { miktar, engel: `${nerede} ${adetMetni(x.miktar, x)} var, fazlası taşınamaz.` } : { miktar, engel: null };
+}
 // Eksi ve artı düğmesi: 1 ile gönderilen arasında kalır, sınırda null (sönük). Fazlası yalnız yazılarak girilir.
-export function sayiAdimi(girdi: string, yon: -1 | 1, t: Teslim): string | null {
+export function sayiAdimi(girdi: string, yon: -1 | 1, t: Sayilan): string | null {
   const n = sayi(girdi), enCok = sayi(adetGirdisi(t.miktar, t));
   if (!Number.isFinite(n)) return null;
   const y = Math.round((n + yon) * 1000) / 1000;

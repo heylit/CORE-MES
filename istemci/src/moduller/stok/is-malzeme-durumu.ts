@@ -6,6 +6,8 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 // Terminaldeki işin malzeme çipi ile panelin "Bu iş" bölümü (618, karar 615-1 b) aynı sayımı kullanır; ikisi farklı şey söylemesin.
 // Anahtarlar panelinkilerle aynıdır: panelde alınan ya da istenen malzeme çipi de yeniler.
 export const TESLIM_KUTUSU = ['stok', 'teslim-kutusu'] as const;
+export const istasyonSepetiAnahtari = (istasyonId: number) => [...TESLIM_KUTUSU, 'sepet', istasyonId] as const;
+export const gelecekSepetAnahtari = (istasyonId: number) => [...TESLIM_KUTUSU, 'gelecek', istasyonId] as const;
 export const isMalzemeleriAnahtari = (istasyonId: number) => [...TESLIM_KUTUSU, 'is-malzemeleri', istasyonId] as const;
 
 export interface IsMalzemeDurumu {

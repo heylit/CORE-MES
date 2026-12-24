@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { acEkran, json, kontrolKutusu, onayla, ornekTeslim, sunucuKur, type Istek } from './test-ortak.tsx';
+import { OTURUM_BITTI } from '../../ortak/veri/api.ts';
 import { useTeslimOnayi, type OkutmaCevabi } from './teslim-onayi.tsx';
 import type { TeslimSonucu } from './teslim-onayi-kurallar.ts';
 
@@ -42,7 +43,7 @@ async function kur(ek: Yollar = {}, kisi = OPERATOR): Promise<Istek[]> {
     ...ek,
   });
   acEkran(<Terminal />);
-  tazele = () => { document.dispatchEvent(new Event('visibilitychange')); };
+  tazele = () => { document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); };
   await waitFor(() => { expect(istekler.some((i) => i.yol === (kisi.islemler.length > 0 ? '/stok/teslim-kutusu' : '/oturum'))).toBe(true); });
   await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
   return istekler;
@@ -184,7 +185,10 @@ describe('4868 okutunca onay kutusu', () => {
     const i = await kur();
     await oku('RP:12');
     yolda = [t(1), t(2)];
+    const okuma = () => i.filter((x) => x.yol === '/stok/teslim-kutusu').length, once = okuma();
     act(() => { tazele(); });
+    await waitFor(() => { expect(okuma(), 'liste kutu açıkken yeniden okundu').toBeGreaterThan(once); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
     expect(await oku('RP:12')).toEqual({ hal: 'kutu' });
     const kutu = await kontrolKutusu();
     expect(within(kutu).getByText(/Okutulan etiket işlenmedi/)).toBeTruthy();
@@ -223,5 +227,72 @@ describe('4868 okutunca onay kutusu', () => {
     expect(yazilan(i)).toHaveLength(1);
     await waitFor(() => { expect(bitti).toHaveBeenCalledTimes(1); });
     expect(bitti.mock.calls[0]![0]).toMatchObject({ alinanTeslimIdler: [1], tamam: false });
+  });
+
+  it('kişi değişince kutu kayıtsız kapanır (madde 25)', async () => {
+    const kisi = { ...OPERATOR };
+    const i = await kur({}, kisi);
+    await oku('TS:1');
+    await kontrolKutusu();
+    kisi.id = 10;
+    act(() => { window.dispatchEvent(new Event(OTURUM_BITTI)); });
+    await kapandi();
+    expect([yazilan(i), bitti.mock.calls]).toEqual([[], []]);
+  });
+
+  it('etiket okunurken istasyon değişirse kutu yeni istasyonda açılmaz', async () => {
+    let cevapla: () => void = () => undefined;
+    await kur({ 'GET /stok/teslim-kutusu/kod-coz?kod=TS%3A1': () => new Promise((r) => { cevapla = () => { r(json(200, { tur: 'teslim', kod: 'TS:1', teslim: t(1), eylem: 'teslim-al', guncel: null, adim: null })); }; }) });
+    let c: Promise<OkutmaCevabi> | undefined;
+    await act(async () => { c = okut('TS:1'); await Promise.resolve(); });
+    act(() => { istasyonSec('IST-4'); });
+    await act(async () => { cevapla(); await c; });
+    expect(await c).toMatchObject({ hal: 'okunamadi' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('teslim al cevabı gelmezse sonuç bilinmiyor yazar, satır değiştirilemez; yeniden deneme aynı sayıyla gider (madde 18)', async () => {
+    let kopuk = true;
+    const i = await kur({ 'POST /stok/teslimler/1/teslim-al': () => (kopuk ? Promise.reject(new TypeError('ağ')) : json(200, { teslim: t(1) })) });
+    await oku('TS:1');
+    fireEvent.change(within(await satir(0)).getByRole('textbox', { name: 'Gelen adet' }), { target: { value: '18' } });
+    await onayla('Teslim al');
+    const s = within(await satir(0));
+    expect((await s.findByRole('alert', undefined, { timeout: 8000 })).textContent).toContain('Sonuç bilinmiyor');
+    expect(s.getByRole<HTMLInputElement>('textbox', { name: 'Gelen adet' }).disabled).toBe(true);
+    for (const ad of ['Azalt', 'Örnek 1: Almıyorum']) expect(s.getByRole<HTMLButtonElement>('button', { name: ad }).disabled, ad).toBe(true);
+    kopuk = false;
+    await onayla('Yeniden dene');
+    await kapandi();
+    expect(new Set(yazilan(i).map((x) => JSON.stringify(x)))).toEqual(new Set([JSON.stringify(['/stok/teslimler/1/teslim-al', { surum: 3, alinan: '18' }])]));
+    await waitFor(() => { expect(bitti).toHaveBeenCalledTimes(1); });
+    expect(bitti.mock.calls[0]![0]).toMatchObject({ alinanMiktar: '18', tamam: true });
+  }, 20_000);
+
+  it('Almıyorum reddedilirse nedeni kutuda yazar, yazılan neden silinmez; öteki satırda Almıyorum açılınca önceki satır yeniden onaylanır', async () => {
+    yolda = [t(1), t(2)];
+    await kur({ 'POST /stok/teslimler/1/reddet': () => hata(409, 'Teslim geri çekilmiş.') });
+    await oku('RP:12');
+    fireEvent.click(within(await satir(0)).getByRole('button', { name: 'Örnek 1: Almıyorum' }));
+    fireEvent.change(within(await satir(0)).getByRole('textbox', { name: 'Neden almıyorsun' }), { target: { value: 'ORN' } });
+    fireEvent.click(within(await satir(0)).getByRole('button', { name: 'Almıyorum, gönder' }));
+    expect(await within(await satir(0)).findByText('Teslim geri çekilmiş.')).toBeTruthy();
+    expect(within(await satir(0)).getByRole<HTMLInputElement>('textbox', { name: 'Neden almıyorsun' }).value).toBe('ORN');
+    fireEvent.click(within(await satir(1)).getByRole('button', { name: 'Örnek 2: Almıyorum' }));
+    fireEvent.click(within(await satir(1)).getByRole('button', { name: 'Alıyorum' }));
+    expect(within(await kontrolKutusu()).getByRole('button', { name: 'Teslim al (2)' })).toBeTruthy();
+  });
+
+  it('teslim kutusu dolu geldiyse listede görünmeyen teslim kapanmış sayılmaz', async () => {
+    const i = await kur({ 'GET /stok/teslim-kutusu/kod-coz?kod=TS%3A1': () => json(200, { tur: 'teslim', kod: 'TS:1', teslim: t(1), eylem: 'teslim-al', guncel: null, adim: null }) });
+    await oku('TS:1');
+    yolda = Array.from({ length: 100 }, (_, n) => t(100 + n));
+    const once = i.filter((x) => x.yol === '/stok/teslim-kutusu').length;
+    act(() => { tazele(); });
+    await waitFor(() => { expect(i.filter((x) => x.yol === '/stok/teslim-kutusu').length).toBeGreaterThan(once); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+    await onayla('Teslim al');
+    await kapandi();
+    expect(yazilan(i)).toEqual([['/stok/teslimler/1/teslim-al', { surum: 3, alinan: '20.000' }]]);
   });
 });
