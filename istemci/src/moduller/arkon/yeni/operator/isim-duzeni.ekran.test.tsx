@@ -234,7 +234,13 @@ describe('öteki sekmede görev (C13, E3)', () => {
     const iyiler = () => istekler.filter((i) => /\/belgeler\/results\/.*\/yaz$/.test(i.yol)).map((i) => (i.govde as { govde: { good?: number } }).govde.good);
     const pencere = () => screen.queryByRole('dialog', { name: 'Toplu giriş' });
     const pencereAc = async () => {
-      fireEvent.click((await screen.findAllByRole('button', { name: /Toplu giriş/ }, { timeout: 10000 }))[0]!);
+      // İşin kaydı okunana dek düğme kapalı çizilir; kapalı düğmeye basış yok sayılır.
+      const dugme = await waitFor(() => {
+        const d = screen.getAllByRole('button', { name: /Toplu giriş/ })[0] as HTMLButtonElement;
+        expect(d.disabled).toBe(false);
+        return d;
+      }, { timeout: 10000 });
+      fireEvent.click(dugme);
       return within(await screen.findByRole('dialog', { name: 'Toplu giriş' }));
     };
     const deger = (p: Awaited<ReturnType<typeof pencereAc>>) => (p.getByLabelText('Toplu sağlam') as HTMLInputElement).value;

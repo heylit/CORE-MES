@@ -25,7 +25,7 @@ export const DENETIM_TABLO_ADLARI: Readonly<Record<string, string>> = {
   stok_bakiye: 'Stok bakiyesi', stok_konum: 'Stok konumu', stok_malzeme_ayari: 'Malzeme stok ayarı', stok_parti_son_kullanma: 'Partinin son kullanma tarihi',
   uretim_emri: 'Üretim emri', uretim_emirleri_is_emri: 'İş emri',
   vardiya: 'Vardiya', vardiya_departman: 'Bölüm vardiyası', vardiya_fazla_mesai: 'Fazla mesai', vardiya_fazla_mesai_kisi: 'Fazla mesai kişisi',
-  vardiya_gunu: 'Vardiya günü', vardiya_kisi: 'Kişi vardiyası', vardiya_matrisi: 'İş merkezi vardiyası', vardiya_molasi: 'Vardiya molası',
+  vardiya_gunu: 'Vardiya günü', vardiya_ileri_degisiklik: 'Bekleyen vardiya değişikliği', vardiya_kisi: 'Kişi vardiyası', vardiya_matrisi: 'İş merkezi vardiyası', vardiya_molasi: 'Vardiya molası',
   vardiya_planli_durus: 'Planlı duruş', vardiya_takvim_gunu: 'Takvim günü', vardiya_varsayilani: 'Varsayılan vardiya',
 };
 
@@ -61,11 +61,11 @@ const ALAN_ADLARI: Readonly<Record<string, string>> = {
   gonderme: 'Onaya gönderme', gorev: 'Görev', gorunum_kodu: 'Görünüm', goz_derinligi: 'Göz derinliği', goz_genisligi: 'Göz genişliği', goz_id: 'Göz',
   goz_sayisi: 'Göz sayısı', grup_id: 'Grup', gun: 'Gün', guncelleme: 'Güncelleme zamanı', guncelleyen_id: 'Güncelleyen', guncelleyen_kisi_id: 'Güncelleyen',
   gunler: 'Günler', harf: 'Revizyon', hazirlayan_id: 'Hazırlayan', hazirlik_dk: 'Hazırlık (dk)', hesap_turu: 'Hesap türü', hizmet_yonu: 'Hizmet yönü',
-  ic_not: 'İç not', icerik: 'İçerik', id: 'Kayıt no', il: 'İl', ilce: 'İlçe', ilgili_kisi: 'İlgili kişi', ilk_giris: 'İlk giriş', ilk_parca: 'İlk parça onayı',
+  hedef_id: 'Değişen kayıt', ic_not: 'İç not', icerik: 'İçerik', id: 'Kayıt no', il: 'İl', ilce: 'İlçe', ilgili_kisi: 'İlgili kişi', ilk_giris: 'İlk giriş', ilk_gun: 'İlk gün', ilk_parca: 'İlk parça onayı',
   iptal: 'İptal', iptal_eden_kisi_id: 'İptal eden', iptal_etme: 'İptal zamanı', iptal_kisi_id: 'İptal eden', iptal_nedeni: 'İptal nedeni', iptal_zamani: 'İptal zamanı',
   is_emri_id: 'İş emri', is_merkezi_id: 'İş merkezi', islem: 'Yetki', islem_suresi_dk: 'İşlem süresi (dk)', istasyon_id: 'İstasyon', istenen_tarih: 'İstenen tarih',
-  kalem_id: 'Talep kalemi', kalite: 'Kalite', kalite_adi: 'Malzeme kalitesi', kalite_durumu: 'Kalite durumu', kalite_notu: 'Kalite notu', kapasite_id: 'Aparat kapasitesi',
-  kapasite_kaynagi: 'Kapasite kaynağı', kapsam: 'Kapsam', karar: 'Karar', karar_aciklamasi: 'Karar açıklaması', karar_nedeni: 'Karar nedeni', karar_veren_id: 'Karar veren',
+  kalem_id: 'Talep kalemi', kalite: 'Kalite', kalite_adi: 'Malzeme kalitesi', kalite_durumu: 'Kalite durumu', kalite_notu: 'Kalite notu', kapandi: 'Kapanma zamanı', kapasite_id: 'Aparat kapasitesi',
+  kapasite_kaynagi: 'Kapasite kaynağı', kapatan_id: 'Kapatan', kapsam: 'Kapsam', karar: 'Karar', karar_aciklamasi: 'Karar açıklaması', karar_nedeni: 'Karar nedeni', karar_veren_id: 'Karar veren',
   karar_zamani: 'Karar zamanı', karsilama: 'Karşılama', kart_id: 'Ortak alternatif kartı', kat_no: 'Kat no', kat_sayisi: 'Kat sayısı', kat_yukseklikleri: 'Kat yükseklikleri',
   kategori: 'Kategori', kategori_id: 'Kategori', kategori_kodu: 'Kategori', kategori_turu: 'Kategori türü', katsayi: 'Katsayı', kaydeden_kisi_id: 'Kaydeden',
   kaydedildi: 'Kayıt zamanı', kayit: 'Kart bilgisi', kayit_zamani: 'Kayıt zamanı', kaynak: 'Kaynak', kaynak_kimligi: 'Kaynak', kaynak_on_rota_id: 'Kaynak ön rota',
