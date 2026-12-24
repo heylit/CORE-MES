@@ -159,7 +159,7 @@ describe('Günlük hedef (4640)', () => {
     const istekler = sunucuKur(KUYRUKCU, { uclar: { 'GET /arkon/gunluk-hedefler': CEVAP } });
     arkonAc('/arkon/uretim?bolum=hedef');
     const b = await bolum('Üretim');
-    await waitFor(() => { expect(b.querySelector('[data-bolum]')?.getAttribute('data-bolum')).toBe('kuyruk'); }, { timeout: 10000 });
+    await waitFor(() => { expect(b.querySelector('[data-bolum]')?.getAttribute('data-bolum')).toBe('is-panosu'); }, { timeout: 10000 });
     expect(within(b).queryByRole('region', { name: 'Günlük hedef' })).toBeNull();
     expect(istekler.filter((i) => i.yol === '/arkon/gunluk-hedefler')).toEqual([]);
   }, 20000);

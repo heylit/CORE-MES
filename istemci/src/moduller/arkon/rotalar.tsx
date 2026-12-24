@@ -8,7 +8,7 @@ import './cikis-temizligi.ts';
 const HazirlikDurumuAdresi = () => <Navigate replace to="/adim-durumu" />;
 // 4487: kalkan sayfaların adresi yeni sayfanın sekmesine gider; sorgu ve işaret korunur (sunucu bildirimleri eski adresi verir).
 export const TASINAN_ADRESLER: Readonly<Record<string, string>> = {
-  '/arkon/pano': '/arkon/uretim?bolum=pano', '/arkon/planlama': '/arkon/uretim?bolum=kuyruk', '/kuyruk': '/arkon/uretim?bolum=kuyruk',
+  '/arkon/pano': '/arkon/uretim?bolum=tablo', '/arkon/planlama': '/arkon/uretim?bolum=kuyruk', '/kuyruk': '/arkon/uretim?bolum=kuyruk',
   '/arkon/anomali': '/arkon/uretim?bolum=sapmalar', '/arkon/bakim': '/arkon/uretim?bolum=bakim',
   '/arkon/kalite': '/arkon/hazirlik', '/arkon/tmi-yansimalari': '/arkon/raporlar?bolum=aktarim',
 };

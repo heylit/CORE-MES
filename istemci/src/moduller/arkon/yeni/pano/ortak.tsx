@@ -177,3 +177,12 @@ export function useTvModu(): [boolean, () => void] {
   };
   return [tv, tvDegistir];
 }
+
+export function VardiyaTanimsiz() {
+  return (
+    <div className="tc-ay3-ozet-kutu" role="status">
+      <span className="tc-ay3-uyari"><Simge ad="alert" /> Vardiya tanımsız</span>
+      <small>Aktif vardiya tanımlanmadığı için OEE ve vardiya süresi gösterilmiyor. Yönetici Ayarlar › Vardiyalar&apos;dan tanımlar.</small>
+    </div>
+  );
+}

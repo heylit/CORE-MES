@@ -520,22 +520,25 @@ const duvarYaz = (baslangic: string, dk: number): string => {
   const g = Math.floor(dk / 1440), k = dk - g * 1440, iki = (n: number) => String(n).padStart(2, '0');
   return `${tarihEkle(baslangic, g)} ${iki(Math.floor(k / 60))}:${iki(k % 60)}`;
 };
-export async function makinePlanliDuruslari(db: Db, aralik: TakvimAraligiGirdisi): Promise<MakineDurusu[]> {
+export const makinePlanliDuruslari = async (db: Db, aralik: TakvimAraligiGirdisi): Promise<MakineDurusu[]> => (await panoPlanliDuruslari(db, [], aralik)).makineler;
+
+// Üretim panosu (4714): makinelerin ve verilen istasyonların planlı duruşları tek okumada.
+export type IstasyonDurusu = Omit<MakineDurusu, 'makineId'> & { istasyonId: number };
+export async function panoPlanliDuruslari(db: Db, istasyonIdleri: readonly number[], aralik: TakvimAraligiGirdisi): Promise<{ makineler: MakineDurusu[]; istasyonlar: IstasyonDurusu[] }> {
   const gunSayisi = araligiDenetle(aralik);
   const duruslar = await s.takvimDuruslari(db, aralik.baslangic, gunSayisi);
-  if (duruslar.length === 0) return [];
+  if (duruslar.length === 0) return { makineler: [], istasyonlar: [] };
   const merkezi = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i.isMerkeziId]));
-  const sonuc: MakineDurusu[] = [];
-  for (const m of await aktifMakineler(db)) {
-    const isMerkeziId = m.istasyonId === null ? null : merkezi.get(m.istasyonId) ?? null;
-    if (isMerkeziId === null) continue;
-    for (const d of kaynagaUyanlar(duruslar, isMerkeziId, m.istasyonId)) {
-      for (const a of durusAraliklari(d, aralik.baslangic, gunSayisi)) {
-        sonuc.push({ makineId: m.id, durusId: d.id, baslik: d.baslik, bas: duvarYaz(aralik.baslangic, a.bas), bit: duvarYaz(aralik.baslangic, a.bit) });
-      }
-    }
-  }
-  return sonuc;
+  const istasyonunki = (istasyonId: number | null): Omit<MakineDurusu, 'makineId'>[] => {
+    const isMerkeziId = istasyonId === null ? null : merkezi.get(istasyonId) ?? null;
+    if (isMerkeziId === null) return [];
+    return kaynagaUyanlar(duruslar, isMerkeziId, istasyonId).flatMap((d) => durusAraliklari(d, aralik.baslangic, gunSayisi)
+      .map((a) => ({ durusId: d.id, baslik: d.baslik, bas: duvarYaz(aralik.baslangic, a.bas), bit: duvarYaz(aralik.baslangic, a.bit) })));
+  };
+  return {
+    makineler: (await aktifMakineler(db)).flatMap((m) => istasyonunki(m.istasyonId).map((d) => ({ makineId: m.id, ...d }))),
+    istasyonlar: istasyonIdleri.flatMap((istasyonId) => istasyonunki(istasyonId).map((d) => ({ istasyonId, ...d }))),
+  };
 }
 
 // 1970 a: ataması olmayan kişi, bugün yetkin olduğu istasyonun iş merkezinin takvimini alır (vardiyası varsa yalnız o vardiya). Planlama
