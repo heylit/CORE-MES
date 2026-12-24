@@ -187,7 +187,8 @@ describe('İK yeni ekran: aramadan doğrudan form (1617 a)', () => {
   it('Toplu zam bordroya geçip formu, Personel aktar personele geçip aktarmayı açar', async () => {
     await ara('/ik', 'Toplu ücret güncelle');
     expect(await screen.findByRole('dialog', { name: 'Toplu ücret güncelleme' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Bordro', selected: true })).toBeTruthy();
+    // Bordro parçası ilk kez açılıyorsa gezinme pencereden sonra biter.
+    expect(await screen.findByRole('tab', { name: 'Bordro', selected: true })).toBeTruthy();
     cleanup();
     await ara('/ik', 'Personel aktar');
     expect(await screen.findByRole('tab', { name: 'Personel', selected: true })).toBeTruthy();
