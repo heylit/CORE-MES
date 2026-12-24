@@ -110,12 +110,14 @@ const DEGISIKLIK_SUTUNLARI: readonly Sutun<DegisiklikSatiri>[] = [
     anahtar: 'kayit', baslik: 'Kayıt',
     hucre: (d) => {
       const yol = kayitYolu(d);
-      return yol === null ? kayitAdi(d) : <Link to={yol} onClick={(o) => { o.stopPropagation(); }}>{kayitAdi(d)}</Link>;
+      return yol === null ? kayitAdi(d) : <Link to={yol} className="tc-denetim-bag" onClick={(o) => { o.stopPropagation(); }}>{kayitAdi(d)}</Link>;
     },
   },
   { anahtar: 'islem', baslik: 'İşlem', hucre: (d) => ISLEM_ADLARI[d.islem] },
   { anahtar: 'alanlar', baslik: 'Alanlar', hucre: alanMetni },
 ];
+
+const YONETICI_ISLEMLERI = 'Yönetici işlemleri';
 
 // Sunucu ters aralığı 400 ile reddeder; istek gönderilmez, alan hatası söylenir (tarih alanının min/max'ı elle yazımı durdurmaz).
 const TERS_TARIH = 'Bitiş tarihi başlangıçtan önce olamaz.';
@@ -198,8 +200,6 @@ export function DenetimKaydi() {
   const tersTarih = tersTarihMi(suzgec);
   const [suzgecAcik, suzgecAcikYaz] = useState(false);
   const suzgecKimligi = useId();
-  // Öteki görünümün süzgeci bu listeyi daraltmaz, sayılmaz.
-  const doluSuzgec = [suzgec.kisi, suzgec.baslangic, suzgec.bitis, ...(komutlar ? [suzgec.modul, suzgec.komut] : [suzgec.tablo])].filter((d) => d !== '').length;
   const sorgu = sorguKur(suzgec, sayfa, yon);
   const dSorgu = degisiklikSorgusuKur(suzgec, sayfa, yon, komutlar ? null : kayitSuzgeci?.metin ?? null);
   const secenekler = useQuery({ queryKey: anahtarlar.suzgecler, queryFn: () => cagri.get('/denetim-kayitlari/suzgecler'), enabled: komutlar });
@@ -223,6 +223,15 @@ export function DenetimKaydi() {
   // Oturum gelmeden yetki bilinmez; o sürede "yetkiniz yok" yazılmaz.
   const icerikOkur = oturum.data ? oturum.data.islemler.includes('denetim.govde-oku') : null;
   const kisiSecenekleri = (komutlar ? secenekler.data?.kisiler : dSecenekler.data?.kisiler) ?? [];
+  // Öteki görünümün süzgeci bu listeyi daraltmaz, sayılmaz.
+  const suzulenler = [
+    suzgec.kisi === '' ? null : kisiSecenekleri.find((k) => String(k.id) === suzgec.kisi)?.ad ?? 'Kişi',
+    suzgec.baslangic === '' ? null : `Başlangıç ${tarihMetni(suzgec.baslangic) ?? suzgec.baslangic}`,
+    suzgec.bitis === '' ? null : `Bitiş ${tarihMetni(suzgec.bitis) ?? suzgec.bitis}`,
+    ...(komutlar
+      ? [suzgec.modul === '' ? null : suzgec.modul === YONETIM_MODULLERI ? YONETICI_ISLEMLERI : grupAdi(suzgec.modul), suzgec.komut === '' ? null : suzgec.komut]
+      : [suzgec.tablo === '' ? null : denetimTabloAdi(suzgec.tablo)]),
+  ].filter((s) => s !== null);
 
   return (
     <Kart baslik="Denetim Kaydı">
@@ -242,8 +251,9 @@ export function DenetimKaydi() {
           />
           {/* Yalnız telefonda görünür (denetim.css): süzgeçler kapalı gelir, liste ilk ekranda başlar. */}
           <Dugme simge="search" className="tc-denetim-suzgec-ac" aria-expanded={suzgecAcik} aria-controls={suzgecKimligi} onClick={() => { suzgecAcikYaz(!suzgecAcik); }}>
-            {doluSuzgec === 0 ? 'Süzgeçler' : `Süzgeçler (${String(doluSuzgec)})`}
+            {suzulenler.length === 0 ? 'Süzgeçler' : `Süzgeçler (${String(suzulenler.length)})`}
           </Dugme>
+          {!suzgecAcik && suzulenler.length > 0 && <p className="tc-denetim-suzulen">Süzülen: {suzulenler.join(' · ')}</p>}
         </div>
         <div id={suzgecKimligi} className={suzgecAcik ? 'tc-denetim-suzgec' : 'tc-denetim-suzgec tc-denetim-suzgec-kapali'}>
           <Secim
@@ -255,7 +265,7 @@ export function DenetimKaydi() {
           {komutlar && (
             <Secim
               etiket="Modül" bosSecenek="Hepsi" value={suzgec.modul} onChange={(e) => degistir({ modul: e.target.value })}
-              secenekler={[{ deger: YONETIM_MODULLERI, baslik: 'Yönetici işlemleri' }, ...(secenekler.data?.moduller ?? []).map((m) => ({ deger: m, baslik: grupAdi(m) }))]}
+              secenekler={[{ deger: YONETIM_MODULLERI, baslik: YONETICI_ISLEMLERI }, ...(secenekler.data?.moduller ?? []).map((m) => ({ deger: m, baslik: grupAdi(m) }))]}
             />
           )}
           {komutlar ? (
@@ -331,7 +341,7 @@ function DegisiklikAyrintisi({ degisiklik, icerikOkur }: { degisiklik: Degisikli
         <dt>Zaman</dt><dd>{zaman(degisiklik.zaman)}</dd>
         <dt>Kişi</dt><dd>{degistirenMetni(degisiklik)}</dd>
         <dt>Kayıt türü</dt><dd>{denetimTabloAdi(degisiklik.tablo)}</dd>
-        <dt>Kayıt</dt><dd>{yol === null ? kayitAdi(degisiklik) : <Link to={yol}>{kayitAdi(degisiklik)}</Link>}</dd>
+        <dt>Kayıt</dt><dd>{yol === null ? kayitAdi(degisiklik) : <Link to={yol} className="tc-denetim-bag">{kayitAdi(degisiklik)}</Link>}</dd>
         <dt>İşlem</dt><dd>{ISLEM_ADLARI[degisiklik.islem]}</dd>
       </dl>
       {icerikOkur === null && <DurumKutusu durum="yukleniyor" />}

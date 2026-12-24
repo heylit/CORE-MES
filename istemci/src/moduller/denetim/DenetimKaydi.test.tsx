@@ -252,6 +252,10 @@ describe('DenetimKaydi', () => {
     expect(dugme.getAttribute('aria-expanded')).toBe('true');
     fireEvent.change(screen.getByLabelText('Başlangıç'), { target: { value: '2026-10-01' } });
     expect(screen.getByRole('button', { name: 'Süzgeçler (1)' })).toBeTruthy();
+    // Kapalıyken neyin süzüldüğü yazılır.
+    expect(screen.queryByText(/^Süzülen:/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeçler (1)' }));
+    expect(screen.getByText('Süzülen: Başlangıç 01.10.2026')).toBeTruthy();
   });
 
   it('4970 GUV-3: adresteki modül kümesi listeyi süzülmüş açar; okunamayan değer süzgeçsiz açılır', async () => {
@@ -261,6 +265,7 @@ describe('DenetimKaydi', () => {
     const modul = () => new URL(yollar.filter((y) => y.startsWith('/denetim-kayitlari?')).at(-1) ?? '', 'http://x').searchParams.get('modul');
     expect(modul()).toBe('ayarlar,guvenlik,imza-yetkileri,kisiler');
     expect((screen.getByLabelText('Modül') as HTMLSelectElement).selectedOptions[0]?.textContent).toBe('Yönetici işlemleri');
+    expect(screen.getByText('Süzülen: Yönetici işlemleri')).toBeTruthy();
     cleanup();
     ac('/denetim?modul=%3Cb%3E');
     await screen.findByRole('table', { name: 'Denetim kayıtları' });
