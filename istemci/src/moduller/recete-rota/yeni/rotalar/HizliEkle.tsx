@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Simge, useAcilirKonum } from '../../../../ortak/arayuz/index.ts';
 import { hizliAdim, hizliCozumle, hizliOneriler, type Adim, type Operasyon } from './kurallar.ts';
 import { sayi } from '../bicim.ts';
-import { sayiAlaniHatasi, SURE_EN_COK } from './ortak.tsx';
+import { sayiAlaniHatasi, SURE_EN_COK, TERMIN_EN_COK_GUN } from './ortak.tsx';
 import { yeniKimlik } from './useRotaDuzeni.ts';
 
 // Adımın süresiyle birlikte tek satırda yazılması: "FRZ 30 5" + Enter. Kutu açık ve odakta kalır, adımlar art arda yazılır. Süre
@@ -23,7 +23,11 @@ export function HizliEkle({ operasyonlar, hedef, ekle }: {
   const hata = c.aranan === '' ? (metin.trim() === '' ? null : 'Önce operasyonu yaz: FRZ 30 5.')
     : oneriler.length === 0 ? 'Katalogda uyan operasyon yok.'
       : c.sayilar.length > (c.fason ? 1 : 2) ? (c.fason ? 'Fasonda tek sayı yazılır: termin gün.' : 'En çok iki sayı yazılır: hazırlık dk ve işlem dk.')
-        : c.sayilar.map((x) => sayiAlaniHatasi(x, SURE_EN_COK, false, c.fason)).find((x) => x !== null) ?? null;
+        : c.sayilar.map((x, i) => {
+          // İşlem süresi sıfır olan adımı sunucu almaz; hazırlık sıfır olabilir.
+          const h = sayiAlaniHatasi(x, c.fason ? TERMIN_EN_COK_GUN : SURE_EN_COK, !c.fason && i === 1, c.fason);
+          return h === null ? null : `${c.fason ? 'Termin gün' : i === 0 ? 'Hazırlık dk' : 'İşlem dk'}: ${h}`;
+        }).find((x) => x !== null) ?? null;
   const ozet = (op: Operasyon): string => {
     const a = hizliAdim(op, c, '');
     if (c.fason) return `${op.name}, dış üretim, termin ${a.terminGun === null ? 'boş' : `${sayi(a.terminGun)} gün`}`;
@@ -55,7 +59,7 @@ export function HizliEkle({ operasyonlar, hedef, ekle }: {
           onFocus={() => { setOdakta(true); }} onBlur={() => { setOdakta(false); }} />
       </span>
       <small id={`${kimlik}-ipucu`} aria-live="polite" className={hata === null ? 'tc-rr1-ipucu' : 'tc-rr1-hata'}>
-        {hata ?? (secili ? `${hedef}: ${ozet(secili)}` : `${hedef} eklenir: operasyon, hazırlık dk, işlem dk. Fason için: ISI fason 5`)}
+        {hata ?? (secili ? `${hedef}: ${ozet(secili)}. Enter ya da öneriye dokun.` : `${hedef} eklenir: operasyon, hazırlık dk, işlem dk. Fason için: ISI fason 5`)}
       </small>
       {acik && createPortal(
         <ul ref={katman} id={kimlik} role="listbox" aria-label="Operasyon önerileri" className="tc-acilir-katman tc-rr1-hizli-liste">

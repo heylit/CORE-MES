@@ -70,6 +70,8 @@ export function fasonAdi(firmalar: readonly { id: string; code: string | null; n
 // Sayı alanı: yazarken yerel kalır, alandan çıkınca ya da Enter ile işlenir (her tuşta taslak yazılmaz). Boş metin null'dır.
 // Bu alanların hepsi süre, miktar ya da yüzdedir: eksi kabul edilmez. Geçersiz girdi silinmez ve yazılmaz; altında nedeni görünür.
 export const SURE_EN_COK = 99_999;
+// Sahibinin sınırı (sozlesme/rota.ts AZAMI_TERMIN_GUN); aşan termini ve beklemeyi sahibi 400 ile reddeder.
+export const TERMIN_EN_COK_GUN = 365;
 
 // pozitif: alan boş ya da sıfır olamaz (sunucu miktarı sıfırdan büyük ister); boş bırakılan alana 0 yazılmaz (B-2484-6).
 export function sayiAlaniHatasi(metin: string, enCok?: number, pozitif = false, tamSayi = false): string | null {
