@@ -1,0 +1,75 @@
+import { adetMiktari, tasinanAdet, binde, bindenMetin } from './kurallar.ts';
+
+// 5010: emre elle verilen malzemenin (üretime sarf) bölünen işe geçen payı. Saf hesap; miktarlar binde.
+export interface EllePayi { kaynakEmirId: number; hedefEmirId: number; malzemeId: number; statuId: number | null; geri: boolean; miktar: bigint }
+
+const sifirdan = (x: bigint): bigint => (x > 0n ? x : 0n);
+const enAzi = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+
+// Emrin (üste ya da kardeşine katılmış kollarıyla tek birim) payları, parçanın geçtiği hâl başına (statü, null: hammadde): gelen, bölündüğü
+// işlerden net aldığı; giden, kendinden bölünenlere net verdiği. Birimin içindeki satırlar sayılmaz: katılan kolun payı artık birimindir.
+export function birimPaylari(emirler: readonly number[], paylar: readonly EllePayi[]): { gelen: Map<number | null, bigint>; giden: Map<number | null, bigint> } {
+  const icinde = new Set(emirler);
+  const gelen = new Map<number | null, bigint>(), giden = new Map<number | null, bigint>();
+  const ekle = (m: Map<number | null, bigint>, s: number | null, x: bigint) => { m.set(s, (m.get(s) ?? 0n) + x); };
+  for (const p of paylar) {
+    const k = icinde.has(p.kaynakEmirId), h = icinde.has(p.hedefEmirId);
+    if (k === h) continue;
+    if (p.geri) ekle(h ? giden : gelen, p.statuId, -p.miktar);
+    else ekle(h ? gelen : giden, p.statuId, p.miktar);
+  }
+  return { gelen, giden };
+}
+export const payToplami = (paylar: ReadonlyMap<number | null, bigint>): bigint => [...paylar.values()].reduce((t, x) => t + x, 0n);
+
+// Bölmede stoktan beklenen önce bölünür, elle payı parçanın ihtiyacından kalandır: iki ayrı yuvarlama bir partide 0,001 eksik bırakırdı.
+// ayrica: ana işte kalan ihtiyaç (kolda; stoktaki parça önce kola gider). Elle verilenin ihtiyacı aşan kısmı ana işte kalır.
+// Pay stok birimi hassasiyetindedir (adette tam sayı); hiçbir parça ihtiyacını aşan pay almaz. Yuvarlamadan artan sondan başa birer birim verilir.
+export function ellePaylariBol(
+  g: { ihtiyaclar: readonly bigint[]; agirliklar: readonly number[]; elle: bigint; ayrica: bigint; tamSayi: boolean },
+): { elle: bigint; stok: bigint }[] {
+  const toplam = g.ihtiyaclar.reduce((t, x) => t + x, 0n);
+  const stok = enAzi(toplam, sifirdan(toplam + g.ayrica - sifirdan(g.elle)));
+  const agirlik = g.agirliklar.reduce((t, a) => t + BigInt(a), 0n);
+  const adim = g.tamSayi ? 1000n : 1n;
+  const paylar = g.ihtiyaclar.map((n, i) => (agirlik <= 0n ? 0n : enAzi(n, ((stok * BigInt(g.agirliklar[i] ?? 0)) / agirlik / adim) * adim)));
+  let artan = stok - paylar.reduce((t, x) => t + x, 0n);
+  while (artan > 0n) {
+    for (let i = paylar.length - 1; i >= 0 && artan > 0n; i -= 1) {
+      const ek = enAzi(enAzi(adim, artan), g.ihtiyaclar[i]! - paylar[i]!);
+      paylar[i] = paylar[i]! + ek;
+      artan -= ek;
+    }
+  }
+  return paylar.map((s, i) => ({ elle: g.ihtiyaclar[i]! - s, stok: s }));
+}
+
+// Planlamanın "emre verilen"i: net sarf, bölmede geçen payla (bölünende artı, bölündüğü işte eksi); toplam değişmez.
+export function emreVerilenler(
+  sarflar: readonly { emirId: number; malzemeId: number; miktar: string }[], paylar: readonly { emirId: number; malzemeId: number; miktar: string }[],
+): { emirId: number; malzemeId: number; miktar: string }[] {
+  const sonuc = new Map(sarflar.map((s) => [`${String(s.emirId)}:${String(s.malzemeId)}`, { emirId: s.emirId, malzemeId: s.malzemeId, miktar: s.miktar }]));
+  for (const p of paylar) {
+    const anahtar = `${String(p.emirId)}:${String(p.malzemeId)}`;
+    sonuc.set(anahtar, { emirId: p.emirId, malzemeId: p.malzemeId, miktar: bindenMetin(binde(sonuc.get(anahtar)?.miktar ?? '0') + binde(p.miktar)) });
+  }
+  return [...sonuc.values()];
+}
+
+// Miktar kaynaklardan sırayla, her birinden en çok verebileceği kadar alınır.
+export function siraylaAl(miktar: bigint, kaynaklar: readonly { emirId: number; olan: bigint }[]): { emirId: number; miktar: bigint }[] {
+  let kalan = sifirdan(miktar);
+  return kaynaklar.flatMap((k) => {
+    const al = enAzi(kalan, sifirdan(k.olan));
+    kalan -= al;
+    return al > 0n ? [{ emirId: k.emirId, miktar: al }] : [];
+  });
+}
+// 5020: stokta bulunan, istenen adede yetmiyorsa elle verilenden eklenecek miktar. Yalnız adedi tamamlayan kadar eklenir: tam adet etmeyen
+// elle verilen işte kalır, stokta sahipsiz küsurat bırakmaz.
+export function elleTamamlama(g: { adet: bigint; birim: string; mevcut: bigint; olan: bigint; onceki?: bigint }): bigint {
+  const n = tasinanAdet(g.mevcut + sifirdan(g.olan), Number(g.adet / 1000n), g.birim, g.onceki);
+  return sifirdan(adetMiktari(BigInt(n) * 1000n, g.birim, 1, g.onceki) - g.mevcut);
+}
+export const ellePayiKullanildi = (kullananlar: readonly { emirNo: string; miktar: string }[]): string =>
+  `Bu malzeme bölünen işlerin sayımında kullanıldı (${kullananlar.map((k) => `${k.emirNo}: ${k.miktar}`).join(', ')}). Önce o işin sayımını azaltın ya da miktarı kullanılan kadar bırakacak biçimde düzeltin.`;

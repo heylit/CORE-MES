@@ -25,9 +25,9 @@ import { bildirimGonder } from '../../bildirim/disari.ts';
 import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar } from '../../uretim-emirleri/disari.ts';
+import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emirlerinKatildigi, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar } from '../../uretim-emirleri/disari.ts';
 import {
-  binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
+  binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli, kapananEmrinIstegiDuserMi,
   istekKalani, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, hammaddeninSonrakiYeri, kolunSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
   kartPayliSatir, LOT_YOLDA, SEPETTE_LOT_BITTI, sepetSatiriSec, islenenLotunAdimi, type KartKalani, planaSayilirMi,
@@ -37,6 +37,7 @@ import { hurdaLotuMu, islenmisLotMetni, kaliteLotuEngeli, uretimLotuSecenekleri 
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
+import { elleVerilebilirMi } from './elle-payi.ts';
 import { hareketinAkisTeslimi } from '../sorgular/uretim-akisi/sorgular.ts';
 import * as malzemeFisi from '../malzeme-fisi.ts';
 import type { BakiyeHam, IstekHam, RefakatPartisiHam, TeslimHam } from '../sorgular.ts';
@@ -44,7 +45,7 @@ import { zeminDurumu, say, anaDepo } from './depo.ts';
 import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, tersCevir } from './hareket.ts';
 import { emirleriyle, katildigiEmir, kollarinLotlari, lotuEmriyle } from './kol-emri.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
-import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
+import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, gozBakiyeleri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import { refakatPartileriCevir, refakatPartisiAc, refakatPartisiOku } from './refakat.ts';
 import { eksisiDuranKapaliIsler, kapaliEmrinPayi, kapaliIslerleBol } from './kapali-is.ts';
@@ -342,6 +343,7 @@ export async function stoktanDus(db: Db, kisiId: number, g: StoktanDusKomutu): P
   await sevkCikisiniDenetle(db, [...new Set(ayirmalar.map((a) => a.malzemeId))], g.cikisNedeni);
   const emir = g.uretimEmriId ?? null;
   await sarfEmriDenetle(db, kisiId, emir === null ? null : Number(emir));
+  await elleVerilebilirMi(db, emir === null ? null : Number(emir), g.cikisNedeni);
   return korumali(async () => {
     const hareketler: number[] = [];
     for (const a of ayirmalar) {
@@ -397,9 +399,9 @@ async function refakatCoz(db: Db, id: number): Promise<KodCozCevabi | null> {
 async function konumCoz(db: Db, kod: string): Promise<KodCozCevabi | null> {
   const k = await sorgular.konumKoduyla(db, kod);
   if (!k) return null;
-  const b = await sorgular.konumBakiyeleri(db, k.id);
+  const { sonHareketId, bakiyeler: b } = await gozBakiyeleri(db, k.id);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
-  return { tur: 'konum', konum: k, bakiyeler: b.map((x) => bakiyeSatiri(x, new Map(), nolar)) };
+  return { tur: 'konum', konum: k, sonHareketId, bakiyeler: b.map((x) => bakiyeSatiri(x, new Map(), nolar)) };
 }
 async function malzemeCoz(db: Db, no: number): Promise<KodCozCevabi | null> {
   const o = await malzemeOzeti(db, no);
@@ -580,9 +582,14 @@ async function istekTeslimEdildiBildir(db: Db, yapanKisiId: number, i: IstekHam,
 }
 // Kısmi karşılanan isteğin kalanı aynı kişiye, istasyona ve emre yeni istekle açılır; kimliği kapanan isteğe bağlıdır, ikinci kez açılmaz.
 export const kalanKimligi = (i: IstekHam): string => `${i.kaynakKimligi.slice(0, 100)}~k${i.id}`;
+// Emrin o anki durumu okunur: bitişi geri alınan emrin isteği yaşar (4927).
+export async function emriKapananIstekMi(db: Db, uretimEmriId: number | null): Promise<boolean> {
+  const e = uretimEmriId === null ? null : await uretimEmriOzeti(db, uretimEmriId);
+  return e !== null && kapananEmrinIstegiDuserMi(e, (await emirlerinKatildigi(db, [e.id])).get(e.id)?.emirId ?? null);
+}
 export async function kalaniAc(db: Db, i: IstekHam, karsilanan: string): Promise<void> {
   const miktar = istekKalani(i.miktar, karsilanan);
-  if (miktar === null) return;
+  if (miktar === null || await emriKapananIstekMi(db, i.uretimEmriId)) return;
   await sorgular.istekAc(db, {
     no: await belgeNo(db, 'stok.malzeme-istegi-no', 'stok_malzeme_istegi'), kaynakKimligi: kalanKimligi(i), malzemeId: i.malzemeId, miktar, istasyonId: i.istasyonId,
     uretimEmriId: i.uretimEmriId, aciklama: `${i.no} kalanı`, kisiId: i.kisiId, kaynakIstasyonId: i.kaynakIstasyonId,

@@ -16,6 +16,8 @@ export const stokMiktarlari = (db: Db, malzemeIdler: number[]): Promise<{ malzem
      COALESCE(sum(b.miktar) FILTER (WHERE k.tur IN ('raf_gozu', 'kabul', 'depo_zemini') AND b.statu_id IS NULL AND b.${KULLANILABILIR_SQL}), 0)::text AS kullanilabilir,
      COALESCE(sum(b.miktar) FILTER (WHERE k.tur = 'uretim_cikisi'), 0)::text AS uretimde
    FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = ANY($1::int[]) GROUP BY b.malzeme_id`, [malzemeIdler]);
+export const stoguOlanMalzemeler = async (db: Db): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>('SELECT malzeme_id AS id FROM stok_bakiye GROUP BY malzeme_id HAVING sum(miktar) > 0')).map((x) => x.id);
 // Kartın bütün konumlardaki toplamı ve kritik seviyesi; bakiyesi ve ayarı olmayan kart dönmez (Malzemeler listesiyle aynı kaynak).
 export const malzemeToplamlari = (db: Db, malzemeIdler: number[]): Promise<{ malzemeId: number; toplam: string; serbest: string; kritikSeviye: string | null }[]> => db.sorgu(
   `SELECT m.malzeme_id AS "malzemeId", t.toplam::text AS toplam, t.serbest::text AS serbest, a.kritik_seviye AS "kritikSeviye" ${MALZEME_KAYNAGI} WHERE m.malzeme_id = ANY($1::int[])`, [malzemeIdler]);
@@ -54,6 +56,22 @@ export const emirlerinZincirdekiMiktari = (db: Db, emirIdler: readonly number[])
      FROM stok_rezerve WHERE uretim_emri_id = ANY($1::int[]) AND statu_id IS NOT NULL
     GROUP BY 1, 2 HAVING sum(miktar) <> 0 ORDER BY 1, 2`,
   [[...emirIdler]]);
+// 5023: emrin ham malzemeden çektiği, malzeme başına net: ham hâlden yazılan sarf ve fire ile ham hâlden işlenmiş hâle geçen (geri dönen
+// düşülür); çeken iş emriyle, elle verilende null. Hareket, adımı yapan emirdedir: iş bölünüp parça başka emre geçse de çekilen orada kalır.
+export const emirlerinHamdanCekileni = (db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number; isEmriId: number | null; miktar: string }[]> => db.sorgu(
+  `SELECT a.uretim_emri_id AS "emirId", a.malzeme_id AS "malzemeId", a.is_emri_id AS "isEmriId",
+          sum((CASE WHEN h.id = a.id THEN 1 ELSE -1 END) * (CASE WHEN a.kaynak_statu_id IS NULL THEN 1 ELSE -1 END) * h.miktar)::text AS miktar
+     FROM stok_hareketi h JOIN stok_hareketi a ON a.id = COALESCE(h.geri_alinan_id, h.id)
+    WHERE a.uretim_emri_id = ANY($1::int[])
+      AND ((a.tur = 'cikis' AND a.cikis_nedeni IN ('uretime_sarf', 'fire') AND a.kaynak_statu_id IS NULL)
+        OR (a.tur = 'transfer' AND (a.kaynak_statu_id IS NULL) <> (a.hedef_statu_id IS NULL)))
+    GROUP BY 1, 2, 3 HAVING sum((CASE WHEN h.id = a.id THEN 1 ELSE -1 END) * (CASE WHEN a.kaynak_statu_id IS NULL THEN 1 ELSE -1 END) * h.miktar) <> 0
+    ORDER BY 1, 2, 3`, [[...emirIdler]]);
+// 5023: işlenmiş hâlde ayrılıp emir kapanınca kendiliğinden bırakılan miktar.
+export const emirlerinKapanistaBirakilani = (db: Db, emirIdler: readonly number[], neden: string): Promise<{ emirId: number; malzemeId: number; miktar: string }[]> => db.sorgu(
+  `SELECT uretim_emri_id AS "emirId", malzeme_id AS "malzemeId", sum(miktar)::text AS miktar FROM stok_rezerve_kaydi
+    WHERE uretim_emri_id = ANY($1::int[]) AND statu_id IS NOT NULL AND tur = 'kaldir' AND neden = $2
+    GROUP BY 1, 2 ORDER BY 1, 2`, [[...emirIdler], neden]);
 // 2547 a: statüdeki stok, malzeme, statü ve kalite başına (toplamı artı olan), bulunduğu konumların kodlarıyla. Emre ayrılanı ve redi
 // kurallar.sahipsizStatuluHesapla düşer (açık emir süzmesi uretim-emirlerinin durumuyla).
 // malzemeIdler verilirse yalnız o malzemeler (2610 a önizlemesi); verilmezse bütün statülü stok.

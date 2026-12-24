@@ -1,55 +1,104 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, SifirlamaNedeni } from '#paylasilan/sozlesme/stok.ts';
-import { DEFTER_FARKI_SECIMI } from '../ortak/sorgular.ts';
+import { DEFTER_FARKI_SECIMI, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
 
 // ---- Kör sayım ve sayım farkı onayı (1279 a, 1691 teyit) ------------------------------------------------------------------
 export const konumunSayimEsigi = async (db: Db, konumId: number): Promise<string> => (await db.tek<{ esik: string }>(
   'SELECT d.sayim_esik_yuzde::text AS esik FROM stok_konum k JOIN stok_depo d ON d.id = k.depo_id WHERE k.id = $1', [konumId]))?.esik ?? '0';
 export interface SayimFarkiYeni {
   konumId: number; malzemeId: number; partiId: number | null; sistemMiktar: string; sayilanMiktar: string; sayanKisiId: number;
+  // 4997: serbest dışındaki satır, sayım anındaki son hareket ve yalnız reddedilebilen fark; sıfırlamada verilmez.
+  statuId?: number | null; kaliteDurumu?: KaliteDurumu; sonHareketId?: number | null; yalnizRet?: boolean;
   // 3417 a: kartı sıfırlamada kaynak, neden ve açıklama; verilmezse göz sayımı.
   sifirlama?: { neden: SifirlamaNedeni; aciklama: string | null };
 }
 // Aynı gözde bekleyen fark varsa yazılmaz (null döner): ikinci sayım ilk farkın kararını bekler.
 export const sayimFarkiEkle = async (db: Db, f: SayimFarkiYeni): Promise<number | null> => (await db.tek<{ id: number }>(
-  `INSERT INTO stok_sayim_farki (konum_id, malzeme_id, parti_id, sistem_miktar, sayilan_miktar, sayan_kisi_id, kaynak, neden, aciklama)
-   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-   ON CONFLICT (konum_id, malzeme_id, (COALESCE(parti_id, 0))) WHERE durum = 'bekliyor' DO NOTHING RETURNING id`,
+  `INSERT INTO stok_sayim_farki (konum_id, malzeme_id, parti_id, sistem_miktar, sayilan_miktar, sayan_kisi_id, kaynak, neden, aciklama, statu_id, kalite_durumu, son_hareket_id, yalniz_ret)
+   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+   ON CONFLICT (konum_id, malzeme_id, (COALESCE(parti_id, 0)), (COALESCE(statu_id, 0)), kalite_durumu) WHERE durum = 'bekliyor' DO NOTHING RETURNING id`,
   [f.konumId, f.malzemeId, f.partiId, f.sistemMiktar, f.sayilanMiktar, f.sayanKisiId, f.sifirlama ? 'sifirlama' : 'sayim', f.sifirlama?.neden ?? null,
-    f.sifirlama?.aciklama ?? null]))?.id ?? null;
+    f.sifirlama?.aciklama ?? null, f.statuId ?? null, f.kaliteDurumu ?? 'serbest', f.sonHareketId ?? null, f.yalnizRet ?? false]))?.id ?? null;
 export interface SayimFarkiHam {
   id: number; konumId: number; konumKod: string; depoId: number; malzemeId: number; partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null;
   dokumNo: string | null; partiEmirId: number | null; sistemMiktar: string; sayilanMiktar: string; guncelMiktar: string; sayanKisiId: number; sayimZamani: string;
   durum: 'bekliyor' | 'onaylandi' | 'reddedildi'; kararKisiId: number | null; kararZamani: string | null; kararNotu: string | null; hareketId: number | null; surum: number;
   kaynak: 'sayim' | 'sifirlama'; neden: SifirlamaNedeni | null; aciklama: string | null;
-  dortGozsuz: boolean; baskaDurumda: boolean;
+  dortGozsuz: boolean; baskaDurumda: boolean; statuId: number | null; kaliteDurumu: KaliteDurumu; sonHareketId: number | null; yalnizRet: boolean;
 }
-// Güncel miktar sayımın eksenindedir (statüsüz, serbest): sayım yalnız o bakiyeyi sayar.
-// Sayım yalnız statüsüz serbest satırı sayar. Malzeme aynı gözde başka durumda da (statülü ya da kalitesi serbest olmayan) duruyorsa sayılan fazla
-// o parçanın kendisi olabilir. Lot biliniyorsa aynı lot ve lotsuz satır, bilinmiyorsa malzemenin bütün satırları bakılır; eksi satır parça değildir.
-// Sayımdan sonra çıkan ya da durumu değişen parça da sayılır. On dakika: kişi parçayı saymış, kaydetmeden parça gözden çıkmış olabilir. Bir
-// dakika: durumu gözde değiştiren işlem sayımdan önce başlayıp sonra yazmış olabilir (hareketin zamanı işlemin başıdır).
+// Güncel miktar farkın kendi satırındadır (statü ve kalite dahil); sayımda yola çıkan düşülür, sıfırlamada düşülmez.
+// Yalnız 4997'den önce açılmış fark içindir (son hareketi yok): o sayım statüyü ve kaliteyi bilmiyordu. Malzeme aynı gözde başka durumda da
+// duruyorsa sayılan fazla o parçanın kendisi olabilir. Lot biliniyorsa aynı lot ve lotsuz satır, bilinmiyorsa malzemenin bütün satırları
+// bakılır; eksi satır parça değildir. Sayımdan sonra çıkan ya da durumu değişen parça da sayılır. On dakika: kişi parçayı saymış, kaydetmeden
+// parça gözden çıkmış olabilir. Bir dakika: durumu gözde değiştiren işlem sayımdan önce başlayıp sonra yazmış olabilir.
 const baskaDurumVar = (malzeme: string, konum: string, parti: string, zaman: string): string => `(EXISTS (SELECT 1 FROM stok_bakiye b
       WHERE b.malzeme_id = ${malzeme} AND b.konum_id = ${konum} AND b.miktar > 0 AND (b.statu_id IS NOT NULL OR b.kalite_durumu <> 'serbest')
         AND (${parti} IS NULL OR b.parti_id IS NULL OR b.parti_id = ${parti}))
     OR EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.malzeme_id = ${malzeme} AND h.kaynak_konum_id = ${konum}
-        AND ((h.zaman >= COALESCE(${zaman}, now()) - interval '10 minutes' AND h.hedef_konum_id IS DISTINCT FROM ${konum}) OR h.zaman >= ${zaman} - interval '1 minute')
+        AND ((h.zaman >= ${zaman} - interval '10 minutes' AND h.hedef_konum_id IS DISTINCT FROM ${konum}) OR h.zaman >= ${zaman} - interval '1 minute')
         AND (h.kaynak_statu_id IS NOT NULL OR COALESCE(h.kaynak_kalite_durumu, 'serbest') <> 'serbest')
         AND (${parti} IS NULL OR h.parti_id IS NULL OR h.parti_id = ${parti})))`;
 const SAYIM_FARKI_SECIMI = `SELECT f.id, f.konum_id AS "konumId", k.kod AS "konumKod", k.depo_id AS "depoId", f.malzeme_id AS "malzemeId", f.parti_id AS "partiId",
   p.lot_no AS "lotNo", p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", p.uretim_emri_id AS "partiEmirId",
   f.sistem_miktar::text AS "sistemMiktar", f.sayilan_miktar::text AS "sayilanMiktar",
-  COALESCE((SELECT b.miktar FROM stok_bakiye b WHERE b.malzeme_id = f.malzeme_id AND b.konum_id = f.konum_id AND b.parti_id IS NOT DISTINCT FROM f.parti_id
-    AND b.statu_id IS NULL AND b.kalite_durumu = 'serbest'), 0)::text AS "guncelMiktar",
+  (COALESCE((SELECT b.miktar FROM stok_bakiye b WHERE b.malzeme_id = f.malzeme_id AND b.konum_id = f.konum_id AND b.parti_id IS NOT DISTINCT FROM f.parti_id
+    AND b.statu_id IS NOT DISTINCT FROM f.statu_id AND b.kalite_durumu = f.kalite_durumu), 0)
+   - CASE WHEN f.kaynak = 'sayim' THEN COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = f.konum_id
+       AND t.malzeme_id = f.malzeme_id AND t.parti_id IS NOT DISTINCT FROM f.parti_id AND t.statu_id IS NOT DISTINCT FROM f.statu_id
+       AND t.kalite_durumu = f.kalite_durumu), 0) ELSE 0 END)::text AS "guncelMiktar",
   f.sayan_kisi_id AS "sayanKisiId", ${zamanMetni('f.sayim_zamani')} AS "sayimZamani", f.durum, f.karar_kisi_id AS "kararKisiId",
   ${zamanMetni('f.karar_zamani')} AS "kararZamani", f.karar_notu AS "kararNotu", f.hareket_id AS "hareketId", f.surum,
   f.kaynak, f.neden, f.aciklama, f.dort_gozsuz AS "dortGozsuz",
-  (f.durum = 'bekliyor' AND NOT (f.sayilan_miktar = 0 AND f.sistem_miktar < 0) AND ${baskaDurumVar('f.malzeme_id', 'f.konum_id', 'f.parti_id', 'f.sayim_zamani')}) AS "baskaDurumda"
+  f.statu_id AS "statuId", f.kalite_durumu AS "kaliteDurumu", f.son_hareket_id::int AS "sonHareketId", f.yalniz_ret AS "yalnizRet",
+  (f.durum = 'bekliyor' AND f.kaynak = 'sayim' AND f.son_hareket_id IS NULL AND NOT (f.sayilan_miktar = 0 AND f.sistem_miktar < 0)
+    AND ${baskaDurumVar('f.malzeme_id', 'f.konum_id', 'f.parti_id', 'f.sayim_zamani')}) AS "baskaDurumda"
   FROM stok_sayim_farki f JOIN stok_konum k ON k.id = f.konum_id LEFT JOIN stok_parti p ON p.id = f.parti_id`;
-// Sayım yazılırken `sayimZamani` verilmez: gözdeki durum kilit altındadır, yalnız az önce çıkan parçaya bakılır.
-export const gozdeBaskaDurumVar = async (db: Db, g: { malzemeId: number; konumId: number; partiId: number | null }, sayimZamani: string | null = null): Promise<boolean> =>
-  (await db.tek<{ v: boolean }>(`SELECT ${baskaDurumVar('$1', '$2', '$3::bigint', '$4::timestamptz')} AS v`, [g.malzemeId, g.konumId, g.partiId, sayimZamani]))!.v;
+export const gozdeBaskaDurumVar = async (db: Db, g: { malzemeId: number; konumId: number; partiId: number | null; sayimZamani: string }): Promise<boolean> =>
+  (await db.tek<{ v: boolean }>(`SELECT ${baskaDurumVar('$1', '$2', '$3::bigint', '$4::timestamptz')} AS v`, [g.malzemeId, g.konumId, g.partiId, g.sayimZamani]))!.v;
+// Kişi sayarken lotun işlem görmüş ya da serbest olmayan parçası gözde hareket görmüş mü: girmiş, çıkmış ya da durumu değişmiş. Ekran okuduğu
+// son hareketi göndermezse son on dakikada gözden çıkan parçaya bakılır.
+export const sayarkenDegistiMi = async (db: Db, g: { malzemeId: number; konumId: number; partiId: number | null; okunanHareketId: number | null }): Promise<boolean> =>
+  (await db.tek<{ v: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.malzeme_id = $1
+        AND ($3::bigint IS NULL OR h.parti_id IS NULL OR h.parti_id = $3::bigint OR h.hedef_parti_id = $3::bigint)
+        AND ((h.kaynak_konum_id = $2 AND (h.kaynak_statu_id IS NOT NULL OR COALESCE(h.kaynak_kalite_durumu, 'serbest') <> 'serbest')
+              AND (h.id > $4::bigint OR ($4::bigint IS NULL AND h.hedef_konum_id IS DISTINCT FROM $2 AND h.zaman >= now() - interval '10 minutes')))
+          OR (h.hedef_konum_id = $2 AND h.id > $4::bigint AND (h.hedef_statu_id IS NOT NULL OR COALESCE(h.hedef_kalite_durumu, 'serbest') <> 'serbest')))) AS v`,
+    [g.malzemeId, g.konumId, g.partiId, g.okunanHareketId]))!.v;
+// Gözde sayılan malzemelerin bütün satırları kimlik sırasıyla kilitlenir: kalite kararı ve teslim aynı satırları bekler.
+export const gozunSatirlariniKilitle = (db: Db, konumId: number, malzemeIdler: readonly number[]): Promise<unknown[]> =>
+  db.sorgu('SELECT id FROM stok_bakiye WHERE konum_id = $1 AND malzeme_id = ANY($2::int[]) ORDER BY id FOR UPDATE', [konumId, [...malzemeIdler]]);
+export const sonHareketKimligi = async (db: Db): Promise<number> => (await db.tek<{ id: number }>('SELECT COALESCE(max(id), 0)::int AS id FROM stok_hareketi'))!.id;
+// Sayımdan sonra satırın kendisine ya da satırdan kalite kararı: kaynağı ile hedefinin kalitesi farklı her hareket (karantinadan çıkış ve
+// bunların geri alınması dahil).
+export const sonrakiKaliteKarariVarMi = async (db: Db, f: { konumId: number; malzemeId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; sonHareketId: number }): Promise<boolean> =>
+  (await db.tek<{ v: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.id > $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id IS NOT NULL AND h.hedef_konum_id IS NOT NULL
+        AND COALESCE(h.kaynak_kalite_durumu, 'serbest') <> COALESCE(h.hedef_kalite_durumu, 'serbest')
+        AND ((h.kaynak_konum_id = $3 AND h.parti_id IS NOT DISTINCT FROM $4 AND h.kaynak_statu_id IS NOT DISTINCT FROM $5 AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $6)
+          OR (h.hedef_konum_id = $3 AND COALESCE(h.hedef_parti_id, h.parti_id) IS NOT DISTINCT FROM $4 AND h.hedef_statu_id IS NOT DISTINCT FROM $5 AND COALESCE(h.hedef_kalite_durumu, 'serbest') = $6))) AS v`,
+    [f.sonHareketId, f.malzemeId, f.konumId, f.partiId, f.statuId, f.kaliteDurumu]))!.v;
+// Onaylayana: lotların son 90 gündeki, geri alınmamış sayım hareketleri ve red ya da kararı bekleyen bakiyeleri.
+export interface LotSayimHareketi { malzemeId: number; partiId: number; konumId: number; konumKod: string; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; fazla: boolean; tarih: string }
+export const lotlarinSayimHareketleri = (db: Db, partiIdler: readonly number[]): Promise<LotSayimHareketi[]> => partiIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+  `SELECT h.malzeme_id AS "malzemeId", h.parti_id AS "partiId", k.id AS "konumId", k.kod AS "konumKod", COALESCE(h.hedef_statu_id, h.kaynak_statu_id) AS "statuId",
+     COALESCE(h.hedef_kalite_durumu, h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu", h.miktar::text AS miktar, h.tur = 'sayim_fazla' AS fazla,
+     to_char(h.zaman AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY') AS tarih
+     FROM stok_hareketi h JOIN stok_konum k ON k.id = COALESCE(h.hedef_konum_id, h.kaynak_konum_id)
+    WHERE h.parti_id = ANY($1::bigint[]) AND h.tur IN ('sayim_fazla', 'sayim_eksik') AND h.zaman >= now() - interval '90 days'
+      AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+    ORDER BY h.id DESC LIMIT 200`, [[...partiIdler]]);
+export interface LotKararliBakiyesi { malzemeId: number; partiId: number; konumKod: string; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }
+export const lotlarinKararliBakiyeleri = (db: Db, partiIdler: readonly number[]): Promise<LotKararliBakiyesi[]> => partiIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+  `SELECT b.malzeme_id AS "malzemeId", b.parti_id AS "partiId", k.kod AS "konumKod", b.statu_id AS "statuId", b.kalite_durumu AS "kaliteDurumu", b.miktar::text AS miktar
+     FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+    WHERE b.parti_id = ANY($1::bigint[]) AND b.kalite_durumu IN ('red', 'karar_bekliyor') AND b.miktar > 0 ORDER BY k.kod, b.id`, [[...partiIdler]]);
+// Bekleyen farkların gözünde aynı parçadan (lot, statü ve kalite) yola çıkan miktar.
+export const farklarinYoldakisi = (db: Db, farkIdler: readonly number[]): Promise<{ id: number; miktar: string }[]> => farkIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+  `SELECT f.id, sum(t.miktar)::text AS miktar FROM stok_sayim_farki f JOIN stok_teslim t ON t.durum = 'yolda' AND t.kaynak_konum_id = f.konum_id AND t.malzeme_id = f.malzeme_id
+      AND (f.parti_id IS NULL OR t.parti_id IS NULL OR t.parti_id = f.parti_id)
+    WHERE f.id = ANY($1::bigint[]) GROUP BY f.id`, [[...farkIdler]]);
 // Bekleyenlerin hepsi ve karara bağlanan son 50 fark.
 export const sayimFarklari = (db: Db): Promise<SayimFarkiHam[]> => db.sorgu(
   `(${SAYIM_FARKI_SECIMI} WHERE f.durum = 'bekliyor' ORDER BY f.id)
@@ -121,11 +170,13 @@ export const sifirlamaBakiyeleri = (db: Db, malzemeId: number): Promise<Sifirlam
      FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id JOIN stok_depo d ON d.id = k.depo_id LEFT JOIN stok_parti p ON p.id = b.parti_id
     WHERE b.malzeme_id = $1 AND b.miktar <> 0 AND k.aktif
     ORDER BY d.kod, k.kod, b.parti_id NULLS FIRST, b.statu_id NULLS FIRST, b.kalite_durumu`, [malzemeId]);
-// Kartın onay bekleyen farkları: aynı gözde ikinci fark açılmaz.
+// Kartın serbest satırlarında onay bekleyen farklar: aynı satırda ikinci fark açılmaz; başka durumdaki parçanın farkı serbesti durdurmaz.
 export const bekleyenFarkAnahtarlari = (db: Db, malzemeId: number): Promise<{ konumId: number; partiId: number | null }[]> => db.sorgu(
-  `SELECT konum_id AS "konumId", parti_id AS "partiId" FROM stok_sayim_farki WHERE malzeme_id = $1 AND durum = 'bekliyor'`, [malzemeId]);
+  `SELECT konum_id AS "konumId", parti_id AS "partiId" FROM stok_sayim_farki WHERE malzeme_id = $1 AND durum = 'bekliyor'
+     AND statu_id IS NULL AND kalite_durumu = 'serbest'`, [malzemeId]);
 export const bekleyenFarklar = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; konumId: number; partiId: number | null }[]> => db.sorgu(
-  `SELECT malzeme_id AS "malzemeId", konum_id AS "konumId", parti_id AS "partiId" FROM stok_sayim_farki WHERE malzeme_id = ANY($1::bigint[]) AND durum = 'bekliyor'`, [malzemeIdler]);
+  `SELECT malzeme_id AS "malzemeId", konum_id AS "konumId", parti_id AS "partiId" FROM stok_sayim_farki WHERE malzeme_id = ANY($1::bigint[]) AND durum = 'bekliyor'
+     AND statu_id IS NULL AND kalite_durumu = 'serbest'`, [malzemeIdler]);
 // Açık "stoktan karşıla" istekleri (3398-2).
 export const acikAyirmaIstekleri = (db: Db, malzemeId: number): Promise<{ id: number; talepNo: string; miktar: string }[]> => db.sorgu(
   `SELECT id, talep_no AS "talepNo", miktar::text AS miktar FROM stok_ayirma_istegi WHERE malzeme_id = $1 AND durum IN ('bekliyor', 'ayrildi') ORDER BY id`, [malzemeId]);
@@ -133,6 +184,7 @@ export interface SonDuzeltmeHam {
   hareketId: number; fisNo: string | null; zaman: string; tur: 'sayim_fazla' | 'sayim_eksik'; konumId: number; konumKod: string; malzemeId: number; partiId: number | null;
   lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null; miktar: string; kaynak: 'sayim' | 'sifirlama';
   neden: SifirlamaNedeni | null; sayanKisiId: number; onaylayanKisiId: number | null; geriAlindi: boolean; dortGozsuz: boolean;
+  statuId: number | null; kaliteDurumu: KaliteDurumu;
 }
 // Son günlerin sayım fazlası ve eksiği hareketleri. Fark kaydı olanın sayanı fark kaydından, onaylayanı hareketin kişisidir; eşik içinde
 // onaysız yazılan sayımın sayanı hareketin kişisidir, onaylayanı yoktur. sinir + 1 satır okunur: fazlası "kesildi" demektir.
@@ -143,8 +195,31 @@ export const sonDuzeltmeler = (db: Db, gun: number, sinir: number, malzemeId: nu
      h.parti_id AS "partiId", p.lot_no AS "lotNo", p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", p.uretim_emri_id AS "partiEmirId",
      h.miktar::text AS miktar, COALESCE(sf.kaynak, 'sayim') AS kaynak, sf.neden, COALESCE(sf.sayan_kisi_id, h.kisi_id) AS "sayanKisiId",
      CASE WHEN sf.id IS NULL THEN NULL ELSE h.kisi_id END AS "onaylayanKisiId",
-     EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AS "geriAlindi", COALESCE(sf.dort_gozsuz, false) AS "dortGozsuz"
+     EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AS "geriAlindi", COALESCE(sf.dort_gozsuz, false) AS "dortGozsuz",
+     COALESCE(h.hedef_statu_id, h.kaynak_statu_id) AS "statuId", COALESCE(h.hedef_kalite_durumu, h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu"
      FROM stok_hareketi h JOIN stok_konum k ON k.id = COALESCE(h.hedef_konum_id, h.kaynak_konum_id) LEFT JOIN stok_parti p ON p.id = h.parti_id
      LEFT JOIN stok_sayim_farki sf ON sf.hareket_id = h.id
     WHERE h.tur IN ('sayim_fazla', 'sayim_eksik') AND h.zaman >= now() - make_interval(days => $1) AND ($3::int IS NULL OR h.malzeme_id = $3)
     ORDER BY h.zaman DESC, h.id DESC LIMIT $2`, [gun, sinir + 1, malzemeId]);
+
+// 4927: sayım listesinin bakiyeleri, tesiste duran her satır (karantina, red ve istasyon dahil). Teslime çıkmış miktar kaynak gözünde artık
+// durmadığı için düşülür. ayrilabilir: satır emre ayırmaya girer (statuToplami ile aynı yerler, kullanılabilir kalite). Belge: lotun
+// düzeltilmemiş son mal kabulü; başlangıç stoğu mal kabul sayılmaz.
+export interface SayimListesiHam {
+  malzemeId: number; konumKod: string; statuId: number | null; lotNo: string | null; miktar: string; malKabulNo: string | null; ayrilabilir: boolean;
+}
+export const sayimListesiBakiyeleri = (db: Db): Promise<SayimListesiHam[]> => db.sorgu(
+  `SELECT x.malzeme_id AS "malzemeId", x.kod AS "konumKod", x.statu_id AS "statuId", p.lot_no AS "lotNo", x.miktar::text AS miktar, x.ayrilabilir,
+          (SELECT m.no FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
+            WHERE s.parti_id = x.parti_id AND m.tur <> 'baslangic' AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id)
+            ORDER BY s.id DESC LIMIT 1) AS "malKabulNo"
+     FROM (SELECT b.malzeme_id, k.kod, b.statu_id, b.parti_id,
+                  k.tur NOT IN ('hurda', 'karantina', 'sevkiyat') AND b.${KULLANILABILIR_SQL} AS ayrilabilir,
+                  sum(b.miktar) - CASE WHEN b.${KULLANILABILIR_SQL} THEN COALESCE((SELECT sum(t.miktar) FROM stok_teslim t
+                    WHERE t.durum = 'yolda' AND t.malzeme_id = b.malzeme_id AND t.kaynak_konum_id = k.id AND t.parti_id IS NOT DISTINCT FROM b.parti_id
+                      AND t.statu_id IS NOT DISTINCT FROM b.statu_id), 0) ELSE 0 END AS miktar
+             FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+            WHERE k.tur NOT IN ('fason', 'yolda')
+            GROUP BY b.malzeme_id, k.id, k.kod, k.tur, b.statu_id, b.parti_id, b.${KULLANILABILIR_SQL}) x
+     LEFT JOIN stok_parti p ON p.id = x.parti_id
+    WHERE x.miktar > 0 ORDER BY x.kod, x.malzeme_id, p.lot_no, x.statu_id`);

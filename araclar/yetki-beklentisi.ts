@@ -24,6 +24,7 @@ import { KALITE_MERKEZI } from './yetki-beklentisi/kalite-merkezi.ts';
 import { KISILER } from './yetki-beklentisi/kisiler.ts';
 import { KUYRUK } from './yetki-beklentisi/kuyruk.ts';
 import { LOGO } from './yetki-beklentisi/logo.ts';
+import { MALZEME_IZI } from './yetki-beklentisi/malzeme-izi.ts';
 import { MALZEMELER } from './yetki-beklentisi/malzemeler.ts';
 import { MARKALAMA } from './yetki-beklentisi/markalama.ts';
 import { MATRIS } from './yetki-beklentisi/matris.ts';
@@ -95,6 +96,7 @@ export const ROL_PARCALARI: Readonly<Record<string, RolParcasi>> = {
   kisiler: KISILER,
   kuyruk: KUYRUK,
   logo: LOGO,
+  'malzeme-izi': MALZEME_IZI,
   malzemeler: MALZEMELER,
   markalama: MARKALAMA,
   matris: MATRIS,

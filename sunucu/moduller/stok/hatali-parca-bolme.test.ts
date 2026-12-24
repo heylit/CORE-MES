@@ -459,10 +459,13 @@ describe('stok: hatalı parça ara adımda, bölünen ve geri alınan kolda (ger
       assert.equal((await istek('depo', 'POST', `/stok/toplamalar/${String(hammadde.toplama.id)}/kapat`, { surum: hammadde.toplama.surum, durum: 'iptal' })).durum, 200);
       assert.ok(await o().vt.tek('SELECT 1 AS v FROM stok_uretim_lotu_emri WHERE uretim_emri_id = $1', [kol]), 'ön koşul: kol lot akışında');
       const listede = await istekAc(x, kol, '2', sarf);
-      await listeAc([listede], { istasyonId: x.a.id });
+      const liste = await listeAc([listede], { istasyonId: x.a.id });
       const g = await geriAl(x.e, kol);
       assert.equal(g.durum, 200, JSON.stringify(g.govde));
       assert.equal(await istekDurumu(listede), 'hazirlaniyor');
+      // 4927: parti elle üstüne döndü; listeden çıkan isteği açık kalmaz.
+      assert.equal((await istek('depo', 'POST', `/stok/toplamalar/${String(liste.toplama.id)}/kapat`, { surum: liste.toplama.surum, durum: 'iptal' })).durum, 200);
+      assert.equal(await istekDurumu(listede), 'iptal');
     } finally { await akis(false); }
   });
 

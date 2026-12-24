@@ -7,22 +7,30 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type { ToplamaAcKomutu, ToplamaAyrintiCevabi, ToplamalarListesi, ToplamaOzeti } from '#paylasilan/sozlesme/stok.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { malzemeOzeti } from '../../malzemeler/disari.ts';
+import { emirNolari, lotBirlesmesiIcinEmirleriKilitle } from '../../uretim-emirleri/disari.ts';
+import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { binde, bindenMetin, cikisOnerisi, partiEtiketi, rotaSirala, ISTEK_GECIS_KAYNAKLARI, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { IstekHam } from '../sorgular.ts';
 import { dusumDenetle } from './hareket.ts';
 import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
-import { ISTASYON_ISTEGI, kalaniAc, istekIstasyonlari, istekKapsaminiDenetle, istasyonKonumuBul, toplamaHedefiGoster, type IstekKisisi } from './teslim.ts';
+import { emriKapananIstekMi, ISTASYON_ISTEGI, kalaniAc, istekIstasyonlari, istekKapsaminiDenetle, istasyonKonumuBul, toplamaHedefiGoster, type IstekKisisi } from './teslim.ts';
 import { rezerveyiAsmasin } from './uretim.ts';
 import { LOT_HEDEFI_ISTASYON, LOT_KARISIK_LISTE } from '../uretim-lotu-kurallar.ts';
 import { hazirliktaDogur, lotluIstekMi } from './uretim-lotu.ts';
 
 // ---- Toplama (DEP-42 rota, DEP-56 adım toplanınca çıkış) -----------------------------------------------------------------
-async function toplamaOzetiCevir(db: Db, t: sorgular.ToplamaHam): Promise<ToplamaOzeti> {
-  const { kisiId, kapatanKisiId, ...geri } = t;
-  const ad = await kisiAdlari(db, kapatanKisiId === null ? [kisiId] : [kisiId, kapatanKisiId]);
-  return { ...geri, kisiAd: ad.get(kisiId) ?? null, kapatanKisiAd: kapatanKisiId === null ? null : ad.get(kapatanKisiId) ?? null };
+async function toplamaOzetleriCevir(db: Db, l: readonly sorgular.ToplamaHam[]): Promise<ToplamaOzeti[]> {
+  const ad = await kisiAdlari(db, [...new Set(l.flatMap((t) => (t.kapatanKisiId === null ? [t.kisiId] : [t.kisiId, t.kapatanKisiId])))]);
+  const kartlar = await malzemeOzetleri(db, [...new Set(l.flatMap((t) => (t.ilkMalzemeId === null ? [] : [t.ilkMalzemeId])))]);
+  return l.map(({ kisiId, kapatanKisiId, ilkMalzemeId, ilkIstenen, ...t }) => {
+    const kart = ilkMalzemeId === null ? undefined : kartlar.get(ilkMalzemeId);
+    const tek = t.malzemeSayisi === 1;
+    return {
+      ...t, kisiAd: ad.get(kisiId) ?? null, kapatanKisiAd: kapatanKisiId === null ? null : ad.get(kapatanKisiId) ?? null,
+      malzemeAd: kart?.ad ?? kart?.kod ?? null, istenen: tek ? ilkIstenen : null, birim: tek ? kart?.birim ?? null : null,
+    };
+  });
 }
 // Hazırlık listesi (toplama ve istek birleşik): kalemler elle ya da isteklerden gelir. İstekleri karşılayan liste bir teslim
 // yerine toplanır; istekler listeye bağlanır ve hazırlanıyor olur.
@@ -114,7 +122,7 @@ export async function toplamaAyrintisi(db: Db, id: number): Promise<ToplamaAyrin
   const ad = await adlar(db, kalemler.map((k) => k.malzemeId));
   const nolar = await emirNoHaritasi(db, adimlar.map((a) => a.partiEmirId));
   return {
-    toplama: await toplamaOzetiCevir(db, t),
+    toplama: (await toplamaOzetleriCevir(db, [t]))[0]!,
     kalemler: kalemler.map((k) => ({ ...k, malzemeAd: ad.get(k.malzemeId) ?? null, istenen: bindenMetin(binde(k.istenen)), eksik: bindenMetin(binde(k.eksik)) })),
     adimlar: adimlar.map((a) => ({
       id: a.id, sira: a.sira, malzemeId: a.malzemeId, malzemeAd: ad.get(a.malzemeId) ?? null, konumId: a.konumId, konumKod: a.konumKod, partiId: a.partiId,
@@ -130,11 +138,7 @@ export async function toplamaAyrintisi(db: Db, id: number): Promise<ToplamaAyrin
 export async function toplamaListesi(db: Db, k: IstekKisisi, s: ToplamalarListesi): Promise<SayfaliListe<ToplamaOzeti>> {
   const istasyonlar = await istekIstasyonlari(db, k);
   const l = await sayfaliListe(s, { say: () => sorgular.toplamaSay(db, s.durum, istasyonlar), satirlar: (d) => sorgular.toplamalar(db, s.durum, s, d, istasyonlar) });
-  const kisiler = await kisiAdlari(db, [...new Set(l.satirlar.flatMap((t) => (t.kapatanKisiId === null ? [t.kisiId] : [t.kisiId, t.kapatanKisiId])))]);
-  return {
-    ...l,
-    satirlar: l.satirlar.map(({ kisiId, kapatanKisiId, ...t }) => ({ ...t, kisiAd: kisiler.get(kisiId) ?? null, kapatanKisiAd: kapatanKisiId === null ? null : kisiler.get(kapatanKisiId) ?? null })),
-  };
+  return { ...l, satirlar: await toplamaOzetleriCevir(db, l.satirlar) };
 }
 // Adım toplanınca hedefli listede mal o gözden hedefe taşınır, hedefsiz listede gözden sevk çıkışı yazılır. Miktar kısmi olabilir
 // (STK-H2). Liste sürümü artar, iki kişi aynı adımı toplayamaz.
@@ -169,7 +173,7 @@ export async function adimTopla(db: Db, k: IstekKisisi, toplamaId: number, adimI
 }
 // ST4 a: listeyi açan ya da `stok.toplama` işlemi olan başka biri kapatır (yetki uçta); kapatan kişi listede tutulur.
 // Biten listede toplanan, bağlı isteklere dağıtılır ve karşılanan istek teslim olur (STK-H4); karşılanmayan istek listeden çıkar,
-// açık kalır. İptal edilen listenin istekleri listeden çıkar. 4620 D2: lotlu istek teslim değil hazırlandı olur ve karşılanan miktar
+// açık kalır. İptal edilen listenin istekleri listeden çıkar. Emri bu arada kapanan istek açık kalmaz, iptal olur (4927). 4620 D2: lotlu istek teslim değil hazırlandı olur ve karşılanan miktar
 // toplanan adımlardan üretim lotu doğurur (madde 11a); lotlu liste depoda biter, hedefsiz lotlu liste olmaz.
 export async function toplamaKapat(db: Db, k: IstekKisisi, id: number, g: { surum: number; durum: 'bitti' | 'iptal' }): Promise<ToplamaAyrintiCevabi> {
   const kisiId = k.id;
@@ -177,9 +181,23 @@ export async function toplamaKapat(db: Db, k: IstekKisisi, id: number, g: { suru
   if (t) await toplamaKapsaminiDenetle(db, k, id);
   if (t && t.durum !== 'topluyor') throw cakisma('Liste zaten kapalı.');
   await surumluGuncelle({ guncelle: () => sorgular.toplamaKapat(db, id, g.surum, g.durum, kisiId), varMi: () => sorgular.toplamaVarMi(db, id), bulunamadiIletisi: 'Toplama listesi bulunamadı.' });
+  // Emir önce, istek sonra: emir iptali de bu sırayla kilitler. Kalan istek açılırken emir yeniden kilitlenir; ters sıra kilitlenmeye düşer.
+  const emirler = new Set((await sorgular.toplamaIstekleri(db, id)).flatMap((i) => (i.uretimEmriId === null ? [] : [i.uretimEmriId])));
+  await lotBirlesmesiIcinEmirleriKilitle(db, [...emirler]);
   const acik = (await sorgular.toplamaIstekleri(db, id, true)).filter((i) => ISTEK_GECIS_KAYNAKLARI.teslim.includes(i.durum));
+  const dusenler: IstekHam[] = [];
+  const listedenCikar = async (i: IstekHam) => {
+    await sorgular.toplamaIstekBaginiSil(db, i.id);
+    if (!(await emriKapananIstekMi(db, i.uretimEmriId))) return;
+    if (!(await sorgular.istekGecir(db, i.id, i.surum, { kaynaklar: ISTEK_GECIS_KAYNAKLARI.iptal, durum: 'iptal', karsilanan: null, kapatanKisiId: kisiId }))) throw cakisma(`${i.no} değişti; yenileyin.`);
+    dusenler.push(i);
+  };
+  const cevap = async (): Promise<ToplamaAyrintiCevabi> => {
+    const nolar = await emirNolari(db, dusenler.flatMap((i) => (i.uretimEmriId === null ? [] : [i.uretimEmriId])));
+    return { ...await toplamaAyrintisi(db, id), dusenIstekler: dusenler.map((i) => ({ no: i.no, emirNo: nolar.get(i.uretimEmriId!) ?? null })) };
+  };
   if (g.durum === 'iptal') {
-    for (const i of acik) await sorgular.toplamaIstekBaginiSil(db, i.id);
+    for (const i of acik) await listedenCikar(i);
   } else if (acik.length > 0) {
     const toplanan = new Map<number, bigint>();
     for (const a of await sorgular.toplamaAdimlari(db, id)) if (a.toplanan !== null) toplanan.set(a.malzemeId, (toplanan.get(a.malzemeId) ?? 0n) + binde(a.toplanan));
@@ -187,7 +205,7 @@ export async function toplamaKapat(db: Db, k: IstekKisisi, id: number, g: { suru
     const lotIstekleri: { istekId: number; malzemeId: number; uretimEmriId: number; karsilanan: bigint }[] = [];
     for (const i of acik) {
       const karsilanan = karsilama.get(i.id);
-      if (karsilanan === undefined) { await sorgular.toplamaIstekBaginiSil(db, i.id); continue; }
+      if (karsilanan === undefined) { await listedenCikar(i); continue; }
       const lotlu = await lotluIstekMi(db, kisiId, i, false);
       if (lotlu) lotIstekleri.push({ istekId: i.id, malzemeId: i.malzemeId, uretimEmriId: i.uretimEmriId!, karsilanan: binde(karsilanan) });
       if (!(await sorgular.istekGecir(db, i.id, i.surum, { kaynaklar: ISTEK_GECIS_KAYNAKLARI.teslim, durum: lotlu ? 'hazirlandi' : 'teslim', karsilanan, kapatanKisiId: lotlu ? null : kisiId }))) {
@@ -200,8 +218,8 @@ export async function toplamaKapat(db: Db, k: IstekKisisi, id: number, g: { suru
       if (hedef === null) throw cakisma('Üretim lotu hazırlığı bir depo konumunda biter; listenin teslim yeri yok.');
       const adimlar = (await sorgular.toplamaAdimlari(db, id)).flatMap((a) => (a.toplanan === null ? [] : [{ adimId: a.id, malzemeId: a.malzemeId, partiId: a.partiId, toplanan: binde(a.toplanan) }]));
       const doganlar = await hazirliktaDogur(db, kisiId, { konumId: hedef.konumId, adimlar, istekler: lotIstekleri });
-      return { ...await toplamaAyrintisi(db, id), acilanKartlar: doganlar.map((l) => ({ id: l.id, etiket: l.lotNo, uretimLotu: true as const })) };
+      return { ...await cevap(), acilanKartlar: doganlar.map((l) => ({ id: l.id, etiket: l.lotNo, uretimLotu: true as const })) };
     }
   }
-  return toplamaAyrintisi(db, id);
+  return cevap();
 }
