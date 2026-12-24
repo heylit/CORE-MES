@@ -566,8 +566,8 @@ async function halineGetir(db: Db, y: Getirme, z: ElleZinciri, havuz: number | n
       malzemeId: z.malzemeId, statuId: havuz, kaynakEmirId: z.uretimEmriId, hedefEmirId: u.emirId, miktar: lotToplami(alinanLotlar), geri: true, neden: 'Fasona giden parça stoğa alındı', kisiId: y.kisiId,
     }]);
   }
-  // Parça gelmiş hâliyle bekleyen işe hammadde olarak verilen, o hâle bu işte geçer.
-  if (havuz !== null) lotlar.push(...await cevir(db, y, z, await elleCikislariniGeriAl(db, y, z, miktar - lotToplami(lotlar)), null, havuz));
+  // Parça gelmiş hâliyle bekleyen işe hammadde olarak verilen (üst işten geçen dahil: kabul edilen hatalı parça), o hâle bu işte geçer.
+  if (havuz !== null) lotlar.push(...await cevir(db, y, z, await halineGetir(db, y, z, null, miktar - lotToplami(lotlar)), null, havuz));
   return lotlar;
 }
 // Üst işin elle verileninden gelen parça onun ayrılanına girer; işe devredilir (bölmedeki gibi).

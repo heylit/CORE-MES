@@ -7,7 +7,7 @@ import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 // yoktur. 9 adet, hammadde OP10'da 5 kg, OP20 fason. Veriler uydurmadır.
 describe('5067 kabul edilen hatalı parçanın fasona gidişi (gerçek PostgreSQL)', () => {
   const t = fasonOrtami('stok_kabul_fason_gidis');
-  const { o, kim, tx, istek, isKur, makineVer, basla, sayimYaz, bitir, gidis, donusYazildi, tamamla, gidisDuzelt, firmada, sonaErdir } = t;
+  const { o, kim, tx, istek, isKur, verildi, makineVer, basla, sayimYaz, bitir, say, gidis, donusYazildi, tamamla, gidisDuzelt, firmada, sonaErdir } = t;
   const sahip = () => o().sahip;
   const hataliYaz = async (e: number, adet: number): Promise<{ kayitId: number; kolAcildi: boolean }> => {
     const h = await istek<{ kayitId: number; kolAcildi: boolean }>('operator', 'POST', `/uretim-emirleri/${e}/hatali`, { hurdaNedeniKodu: 'EP-H', adet });
@@ -30,8 +30,9 @@ describe('5067 kabul edilen hatalı parçanın fasona gidişi (gerçek PostgreSQ
   for (const kanal of ['ret', 'terminal'] as const) describe(`${kanal} kanalı`, () => {
     t.kanaliAyarla(kanal);
 
-    for (const k of ['kabul', 'sartli_kabul'] as const) test(`K1: bütün parçalar hatalı, karar ${k}`, async () => {
+    for (const k of ['kabul', 'sartli_kabul'] as const) for (const elle of ['0', '10', '45']) test(`K1: bütün parçalar hatalı, karar ${k}, elle ${elle} kg`, async () => {
       const x = await isKur();
+      if (elle !== '0') await verildi(x.k, elle);
       await hepsiHatali(x, k);
       assert.equal(await gidis(x, 9), 0);
       assert.deepEqual(await firmada(x), [[10, 45]]);
@@ -40,8 +41,9 @@ describe('5067 kabul edilen hatalı parçanın fasona gidişi (gerçek PostgreSQ
       await sonaErdir(x, 9);
     });
 
-    test('K2: ana işin fason adımı bittikten sonra 2 parça kabul edilir', async () => {
+    for (const elle of ['0', '10', '45']) test(`K2: ana işin fason adımı bittikten sonra 2 parça kabul edilir, elle ${elle} kg`, async () => {
       const x = await isKur();
+      if (elle !== '0') await verildi(x.k, elle);
       await basla(x.k.id);
       await sayimYaz(x.k.id, 6);
       const h = await hataliYaz(x.k.id, 2);
