@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { kilitteBekleyenler } from '../../test-ortak.ts';
+import { kollarinDallari } from '../uretim-emirleri/disari.ts';
 import { teslimAl } from './servis/uretim.ts';
 import { kararEksisiOrtami, type Emir, type Teslim } from './karar-eksisi-ortak.test.ts';
 
 // 4917: hammaddesi teslim alınmadan sayılan işte parçanın bir kısmı kolda (fason, vardiya, hatalı ayrılan) ilerler; üst emrin hammadde eksisi
 // kolun parçasıyla da kapanır. Rota: OP 10 torna, OP 20 freze, OP 30. Hammadde lotu depodadır. Veriler uydurmadır (ORN-).
 describe('stok: üst emrin eksisi kolun parçasıyla kapanır (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { yer, alindi, basla, bitir, denge, dondu, emirAc, fasonFirma, fasondanDondu, girisKarari, gonder, hareketleri, istek, kisi, kisiler, kismiFason, kolAyir, o, olur, op10, say, statu, surumu, tx, urunuGonder, yeniFreze } = kararEksisiOrtami('stokkoleksisi');
+  const { yer, alindi, ayir, basla, bitir, denge, dondu, emirAc, fasonFirma, fasondanDondu, girisKarari, gonder, hareketleri, istek, kisi, kisiler, kismiFason, kolAyir, o, olur, op10, say, statu, surumu, tx, urunuGonder, yeniFreze } = kararEksisiOrtami('stokkoleksisi');
 
   // Hammadde istasyona yolda, `adet` parça sayılmış: istasyonda hammadde lotsuz eksi, OP 10 parçası lotsuz.
   const hammaddesizSay = async (adet: number, teslimler: readonly number[] = [adet], adimlar: 3 | 4 = 3): Promise<{ e: Emir; t: Teslim[] }> => {
@@ -168,6 +169,18 @@ describe('stok: üst emrin eksisi kolun parçasıyla kapanır (gerçek PostgreSQ
     await alindi(t[0]!, 4);
     const s = await resim(e);
     assert.deepEqual([s.ham, s.parca.every((x) => x[3] === 'lotlu')], [[0, 0], true]);
+  });
+  test('kolun hatalı ayırdığı parça yeni kolda dururken lot gelir: o parça da lotuna kavuşur', async () => {
+    const { e, t } = await hammaddesizSay(4);
+    const kol = await vardiyaKolu(e, 2, 1);
+    const { kol: yeni } = await ayir(kol, 1);
+    // Kolun son adımında ayrılan parçanın kolu üste bağlıdır; parçayı ilk kol getirdiği için pay yine ilk kolun dalından düşer.
+    assert.equal((await o().vt.tek<{ u: number }>('SELECT ust_emir_id AS u FROM uretim_emri WHERE id = $1', [yeni]))!.u, e.id);
+    assert.deepEqual(await tx((db) => kollarinDallari(db, [e.id])), [{ emirId: kol, dalId: kol }, { emirId: yeni, dalId: kol }]);
+    await alindi(t[0]!, 4);
+    const s = await resim(e);
+    assert.deepEqual([s.ham, s.parca.filter((x) => x[3] === 'lotsuz')], [[0, 0], []]);
+    await denge();
   });
   test('K10: kolun hurda ettiği parçanın çıkışı kolun adıyla lotlanır', async () => {
     const hurda = await hammaddesizSay(4);

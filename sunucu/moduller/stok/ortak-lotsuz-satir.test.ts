@@ -12,7 +12,7 @@ import * as sorgular from './sorgular.ts';
 // 4940: iki emrin lotsuz parçası aynı istasyonda, aynı satırda durur. A parçasını (OP 10) teslim almadan OP 20'de saymış, eksiye düşmüştür;
 // C, hammaddesi gelmeden OP 10'da saydığı lotsuz parçasını aynı istasyona getirmiştir. Veriler uydurmadır (ORN-).
 describe('stok: ortak lotsuz satırda iki emrin parçası (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { yer, alindi, ayir, basla, bitir, denge, emirAc, gonder, istek, kisi, kisiler, kolAyir, makineEkle, o, olur, op10, op30, say, statu, surumu, tx, yeniFreze } = kararEksisiOrtami('stokortaklotsuz');
+  const { yer, alindi, ayir, basla, bitir, denge, emirAc, gonder, istasyon, istek, kisi, kisiler, kolAyir, makineEkle, o, olur, op10, op30, say, statu, surumu, tx, urunuGonder, yeniFreze } = kararEksisiOrtami('stokortaklotsuz');
 
   // Aynı istasyonda aynı anda birden çok iş açık kalabilsin.
   const ayriMakine = async (id: number): Promise<unknown> => o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE uretim_emri_id = $1 AND op_no IN (20, 30)', [id, await makineEkle(yer.freze.id)]);
@@ -170,6 +170,34 @@ describe('stok: ortak lotsuz satırda iki emrin parçası (gerçek PostgreSQL)',
     assert.deepEqual([(await net(x.a.e)).op10, (await net(x.a.e)).op20, await net(x.c.e)], [[0, 0], [0, 0], YERINDE(3)]);
     const l = await o().vt.sorgu("SELECT parti_id IS NOT NULL AS l, sum(miktar)::int AS m FROM stok_hareketi h WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND tur = 'cikis' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) GROUP BY 1", [yer.hm, x.a.e.id]);
     assert.deepEqual(l, [{ l: true, m: 2 }]);
+  });
+  test('ürünü yoldayken son adımda sarf edilmiş emrin çıkışı, öteki emrin aynı satırdaki ürünüyle gelmiş sayılmaz', async () => {
+    await yeniFreze();
+    const son = await istasyon('talasli');
+    const urunu = async (id: number, adet: number): Promise<Teslim> => { await bitir(id); return urunuGonder(id, adet, son); };
+    const sayan = async (adet: number): Promise<{ e: Emir; t: Teslim }> => {
+      const e = await emirAc(adet, { op30: son });
+      await op10(e, adet);
+      const t = await gonder(e, adet);
+      await ayriMakine(e.id);
+      await basla(e.id);
+      await say(e.id, adet);
+      return { e, t };
+    };
+    const a = await sayan(2);
+    const yolda = await urunu(a.e.id, 2);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE uretim_emri_id = $1 AND op_no = 30', [a.e.id, son.makine]);
+    await basla(a.e.id);
+    await say(a.e.id, 2);
+    const d = await sayan(3);
+    await alindi(await urunu(d.e.id, 3), 3);
+    const sonda = async (): Promise<number> => Number((await o().vt.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id IS NULL', [yer.hm, son.konum]))!.m);
+    assert.equal(await sonda(), 1);
+    await alindi(a.t, 2);
+    assert.deepEqual([(await net(a.e)).op10, await sonda()], [[2, -2], 1]);
+    await alindi(yolda, 2);
+    assert.deepEqual([(await net(a.e)).op10, (await net(a.e)).op20, await sonda()], [[0, 0], [0, 0], 3]);
+    await denge();
   });
   test('K16: A nın sayımı düşürülünce önce örtülü eksi azalır; lotlu ürünü ve C nin parçası yerinde kalır', async () => {
     await yeniFreze();
