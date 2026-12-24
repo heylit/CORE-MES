@@ -49,7 +49,7 @@ export async function toplantiGoreviKapat(db: Db, kisiId: number, aksiyonId: num
   } else {
     await sorgular.gorevIptal(db, g.id, kisiId, g.surum);
     await sorgular.gorevOlayiEkle(db, g.id, 'iptal', kisiId, AKSIYON_IPTAL_GEREKCESI);
-    await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(g.id) });
+    await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(g.id), karar: { sonuc: 'geri-cekildi', kisiId } });
   }
   await atamaKapat(db, g.id);
   await kademeBildirimleriniKapat(db, g.id);

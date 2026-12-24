@@ -17,6 +17,7 @@ import { ornekTckn } from './ornek-veri.ts';
 import { motorKur } from '#paylasilan/ik-motor/arayuz.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 type Govde = Record<string, unknown>;
@@ -475,15 +476,18 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.ok((await acikSayisi('leave_bl1') ?? 0) > 0);
     await tamam<IkYazCevabi>(c.yon, 'POST', '/ik/izinler/leave_bl1/karar', { durum: 'Onaylandı', surum: duzeltilen.kayit.surum });
     assert.equal(await acikSayisi('leave_bl1'), 0, 'karar verilen talebin onay bildirimi kapandı');
+    assert.deepEqual(await onayKarari(vt(), 'ik.izin-onay-bekliyor', 'leave_bl1'), ['onaylandi', kim.yon, null]);
     const silinecek = await kaydet(c.uzm, 'izinler', izin('leave_bl3', 'emp_bl', 'Beklemede', { baslangic: gunSonra(izinBasi, 14), bitis: gunSonra(izinBasi, 14), gun: 1 }));
     assert.ok((await acikSayisi('leave_bl3') ?? 0) > 0);
     await tamam<IkYazCevabi>(c.uzm, 'POST', '/ik/izinler/leave_bl3/iptal', { surum: silinecek.kayit.surum });
     assert.equal(await acikSayisi('leave_bl3'), 0, 'iptal edilen talebin onay bildirimi kapandı');
+    assert.deepEqual(await onayKarari(vt(), 'ik.izin-onay-bekliyor', 'leave_bl3'), ['geri-cekildi', kim.uzm, null]);
     // Düzeltme: yönetici bekleyen talebi kayıt formundan Reddedildi'ye çekince de onay işi kapanır.
     await kaydet(c.uzm, 'izinler', izin('leave_bl4', 'emp_bl', 'Beklemede', { baslangic: gunSonra(izinBasi, 21), bitis: gunSonra(izinBasi, 21), gun: 1 }));
     assert.ok((await acikSayisi('leave_bl4') ?? 0) > 0);
     await kaydet(c.yon, 'izinler', izin('leave_bl4', 'emp_bl', 'Reddedildi', { baslangic: gunSonra(izinBasi, 21), bitis: gunSonra(izinBasi, 21), gun: 1 }));
     assert.equal(await acikSayisi('leave_bl4'), 0, 'düzeltmeyle karara çekilen talebin onay bildirimi kapandı');
+    assert.deepEqual(await onayKarari(vt(), 'ik.izin-onay-bekliyor', 'leave_bl4'), ['reddedildi', kim.yon, null]);
     await kaydet(c.yon, 'izinler', izin('leave_bl2', 'emp_bl', 'Onaylandı', { baslangic: gunSonra(izinBasi, 7), bitis: gunSonra(izinBasi, 7), gun: 1 }));
     assert.deepEqual(await bildirimler('leave_bl2'), [], 'onay beklemeyen izin bildirim açmaz');
   });

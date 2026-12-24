@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { onayKarari } from '../../test-ortak.ts';
 import { sartliFasonOrtami, type Cevap, type Emir, type EmirGirdisi } from './sartli-fason-ortak.test.ts';
 
 // 4825: firmadaki parça kalitesine bakılmadan sayılır; red parça karantinaya red döner, yeni karar beklemez. GKK'lı fasonun iki düzeni:
@@ -119,6 +120,7 @@ for (const paket of ['donus', 'ortak'] as const) describe(`stok: firmada red ola
         // Uygunsuzluk miktarı lotun ilk bulunan satırlarından düşer; karar önce verildiyse yalnız karar bekleyen 2 adet kalmıştır.
         const k = await karantinada(e);
         assert.deepEqual([k.karar_bekliyor ?? 0, await acikGorev(e)], [0, 0], once);
+        assert.equal((await onayKarari(o().vt, 'stok.fason-gkk-bekliyor', `fason-gkk:${String(e.id)}:20`))?.[0], 'kapandi', once);
         assert.deepEqual(await adimi(e.op20), once === 'ncr' ? { durum: 'tamam', saglam: 0, kabul: 0 } : { durum: 'tamam', saglam: 3, kabul: 3 }, once);
       }
       await denge();

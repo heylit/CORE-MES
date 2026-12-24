@@ -404,8 +404,10 @@ async function yaz(db: Db, kullanici: Kullanici, g: YazGirdisi, d: Durum): Promi
     const haber = izinOnayBildirimi(onceki, kayit.govde, adHaritasi(d).get(String(kayit.govde['empId'])) ?? '');
     if (haber) await bildirimGonder(db, { tur: 'ik.izin-onay-bekliyor', kayitNo: null, ...haber, yol: `/ik-islemlerim/onaylar?talep=${encodeURIComponent(g.kimlik)}`, kaynakKimlik: g.kimlik, haric: kullanici.id,
       alanlar: olayAlanlari('ik.izin-onay-bekliyor', { izin_turu: kayit.govde['tur'], gun: kayit.govde['gun'] }) });
-    if (izinOnayKapanirMi(onceki, kayit.govde)) await bildirimKapat(db, { tur: 'ik.izin-onay-bekliyor', kaynakKimlik: g.kimlik });
     const karar = izinKarari(onceki, kayit.govde);
+    if (izinOnayKapanirMi(onceki, kayit.govde)) {
+      await bildirimKapat(db, { tur: 'ik.izin-onay-bekliyor', kaynakKimlik: g.kimlik, karar: { sonuc: karar ?? 'geri-cekildi', kisiId: kullanici.id } });
+    }
     const sahibi = d.harita.get(String(kayit.govde['empId']))?.govde['kisiId'];
     if (karar !== null && typeof sahibi === 'number') {
       await bildirimGonder(db, {
@@ -488,7 +490,7 @@ export async function iptalEt(db: Db, kullanici: Kullanici, alan: IkAlani, kimli
   const kayit = kayitKur(iptal);
   d.harita.set(kimlik, kayit);
   if (tur === 'emp') await ozluguKisiyeIt(db, kullanici, kayitli.govde, null);
-  if (tur === 'leave') await bildirimKapat(db, { tur: 'ik.izin-onay-bekliyor', kaynakKimlik: kimlik });
+  if (tur === 'leave') await bildirimKapat(db, { tur: 'ik.izin-onay-bekliyor', kaynakKimlik: kimlik, karar: { sonuc: 'geri-cekildi', kisiId: kullanici.id } });
   const gecmis = await s.gecmisYaz(db, { kimlik, tur, islem: 'sil', etiket: etiket(tur, kayitli.govde, adHaritasi(d)), degisiklikler: [], notu: null, kisiId: kullanici.id });
   return yazCevabi(db, { kayit, gecmis }, d);
 }

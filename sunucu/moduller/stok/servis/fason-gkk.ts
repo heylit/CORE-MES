@@ -91,7 +91,7 @@ export async function fasonDonusunuIsle(db: Db, kisiId: number, isEmriId: number
   // Arkasında ayrı GKK adımı olan fasonda karar bekleyen kalmasa da GKK adımını fasonun tamamlanması kapatır.
   if (is.durum !== 'tamam' && !(await karantinaGkkAdimiMi(db, isEmriId))) return;
   await fasonGkkKarariniIsle(db, kisiId, isEmriId, { saglamToplam: d.kabulAdet, bekleyen: d.bekleyenAdet });
-  if (d.bekleyenAdet === 0) await bildirimKapat(db, { tur: FASON_GKK_GOREVI, kaynakKimlik: fasonGkkKaynagi(is.uretimEmriId, is.opNo) });
+  if (d.bekleyenAdet === 0) await bildirimKapat(db, { tur: FASON_GKK_GOREVI, kaynakKimlik: fasonGkkKaynagi(is.uretimEmriId, is.opNo), karar: { sonuc: 'kapandi', kisiId } });
 }
 // 4825: partilerin karantinaya döndüğü, hesabı açık fason adımları.
 export async function partilerinFasonAdimlari(db: Db, partiIdler: readonly number[]): Promise<number[]> {
@@ -189,7 +189,7 @@ export async function fasonGkkKarari(db: Db, kisiId: number, g: { isEmriId: numb
     await bakiyeDegistir(db, { ...anahtar, konumId: hedefKonum, kaliteDurumu: g.sonuc, fark: miktar, ilkGiris: onceki?.ilkGiris ?? null });
   }
   const kalanAdet = bekleyenAdet - g.adet;
-  if (kalanAdet <= 0) await bildirimKapat(db, { tur: FASON_GKK_GOREVI, kaynakKimlik: fasonGkkKaynagi(is.uretimEmriId, is.opNo) });
+  if (kalanAdet <= 0) await bildirimKapat(db, { tur: FASON_GKK_GOREVI, kaynakKimlik: fasonGkkKaynagi(is.uretimEmriId, is.opNo), karar: { sonuc: 'kapandi', kisiId } });
   // Adımın sağlamı: bu adımın bütün dönüşlerinde serbest ve şartlı kararlanan (stok defterinden, kararın kendisi dahil).
   const kabul = await saglamToplami(db, is.uretimEmriId, is.opNo, await sorgular.fasonGkkAnahtarlari(db, is.uretimEmriId, is.opNo));
   return { uretimEmriId: is.uretimEmriId, opNo: is.opNo, bekleyenAdet: kalanAdet, kabulAdet: fasonAdedi(kabul, adetBasina) ?? 0, hareketIdler };

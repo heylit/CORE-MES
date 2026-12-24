@@ -3900,7 +3900,7 @@ async function kardesleriKapat(db: Db, k: Kullanici, id: number, taban: number):
     if (t.durum === 'onayda') {
       await s.senaryoDurumYaz(db, t.id, 'onayda', 'acik');
       await s.onayKaydiEkle(db, t.id, 'onaydan_cek', k.id, null);
-      await onayBekliyorKapat(db, t.id);
+      await onayBekliyorKapat(db, t.id, k.id, 'geri-cekildi');
     }
     await s.senaryoKapat(db, t.id, 'vazgecildi', k.id);
   }
@@ -3982,7 +3982,7 @@ export async function onaydanCek(db: Db, k: Kullanici, id: number, surum: number
   await s.senaryoDurumYaz(db, id, 'onayda', 'acik');
   await s.onayKaydiEkle(db, id, 'onaydan_cek', k.id, null);
   await s.defterYaz(db, k.id, [onayDefterSatiri('onaydan-cekildi', x)]);
-  await onayBekliyorKapat(db, id);
+  await onayBekliyorKapat(db, id, k.id, 'geri-cekildi');
   return senaryolar(db, k);
 }
 

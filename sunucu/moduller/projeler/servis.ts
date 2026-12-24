@@ -692,7 +692,7 @@ export async function gorevOnayla(db: Db, kullanici: Kullanici, gorevId: number,
   await akisYaz(db, gorevId, () => sorgular.gorevOnayla(db, gorevId, k.kisiId, g.surum));
   await sorgular.gorevOlayiEkle(db, gorevId, 'onay', k.kisiId, null);
   await toplantiGoreviBildir(db, gorevId, mevcut.durum, 'bitti');
-  await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId) });
+  await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId), karar: { sonuc: 'onaylandi', kisiId: k.kisiId } });
   // 3478: onaylanan görevi bitiren haber alır (olay varsayılan kapalı).
   const bitiren = (await sorgular.sonBitirenler(db, [gorevId])).get(gorevId)?.kisiId ?? null;
   if (bitiren !== null) {
@@ -709,7 +709,7 @@ export async function gorevGeriGonder(db: Db, kullanici: Kullanici, gorevId: num
   const { g: mevcut, k } = await kontrolHazirla(db, kullanici, gorevId);
   await akisYaz(db, gorevId, () => sorgular.gorevGeriGonder(db, gorevId, k.kisiId, g.surum));
   await sorgular.gorevOlayiEkle(db, gorevId, 'geri', k.kisiId, g.gerekce);
-  await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId) });
+  await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId), karar: { sonuc: 'reddedildi', kisiId: k.kisiId } });
   await atamaBildir(db, mevcut.proje_id, [{ sorumluKisiId: mevcut.sorumlu_kisi_id, yapanRolId: null }], k.kisiId, gorevId);
   return gorevAyrintisi(db, kullanici, gorevId);
 }
@@ -755,7 +755,7 @@ async function gorevIptalYaz(db: Db, kullanici: Kullanici, gorevId: number, suru
 async function gorevIptalUygula(db: Db, kisiId: number, gorevId: number, surum: number, gerekce: string): Promise<void> {
   await akisYaz(db, gorevId, () => sorgular.gorevIptal(db, gorevId, kisiId, surum));
   await sorgular.gorevOlayiEkle(db, gorevId, 'iptal', kisiId, gerekce);
-  await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId) });
+  await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId), karar: { sonuc: 'geri-cekildi', kisiId } });
   await atamaKapat(db, gorevId);
   await kademeBildirimleriniKapat(db, gorevId);
 }
