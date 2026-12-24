@@ -4,7 +4,7 @@ import { uc } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
-  aracCevabi, aracGovdesi, aracGuncelleGovdesi, araclarCevabi, aramaCevabi, aramaSorgusu, bekleyenBolCevabi, bekleyenBolGovdesi, bekleyenKaldirCevabi, bekleyenlerCevabi, belgeNolariCevabi, belgeNolariGovdesi, dagitGovdesi, gunPlaniCevabi, haritaCevabi, idParametresi, isCevabi,
+  aracCevabi, aracGovdesi, aracGuncelleGovdesi, araclarCevabi, aramaCevabi, aramaSorgusu, bekleyenBolCevabi, bekleyenBolGovdesi, bekleyenKaldirCevabi, bekleyenlerCevabi, belgeNolariCevabi, belgeNolariGovdesi, dagitGovdesi, durakPaletiGovdesi, gunPlaniCevabi, haritaCevabi, idParametresi, isCevabi,
   isBelgeNoGovdesi, isDurumuGovdesi, isGovdesi, isGuncelleGovdesi, iseCevirGovdesi, kaydetGovdesi, firmaAramaCevabi, firmaAramaSorgusu, konumOnerisiCevabi, konumOnerisiSorgusu, noktaCevabi, noktaGovdesi, noktaGuncelleGovdesi, noktalarCevabi, onayGovdesi, ozetCevabi, tarihParametresi, tekRotaCevabi, tekRotaSorgusu,
   trafikCevabi, trafikSorgusu, urunSevkleriCevabi, urunSevkleriSorgusu, elleKalemGovdesi, kalemCevabi, serbestBirakCevabi, serbestBirakGovdesi, tasimaGovdesi,
   tumIslerCevabi, tumIslerSorgusu, haftaCevabi, haftaSorgusu, planaAlCevabi, planaAlGovdesi, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
@@ -178,6 +178,10 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     uc({
       yontem: 'POST', yol: '/sevkiyat/isler/belge-no', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, govde: belgeNolariGovdesi, cevap: belgeNolariCevabi,
       isle: async ({ db, govde }) => ({ isler: await servis.belgeNolariYaz(db, govde.isler) }),
+    }),
+    uc({
+      yontem: 'POST', yol: '/sevkiyat/isler/durak-paleti', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, govde: durakPaletiGovdesi, cevap: belgeNolariCevabi,
+      isle: async ({ db, govde }) => ({ isler: await servis.durakPaletiYaz(db, govde) }),
     }),
     uc({
       yontem: 'POST', yol: '/sevkiyat/isler/:id/iptal-et', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: idParametresi, cevap: isCevabi,

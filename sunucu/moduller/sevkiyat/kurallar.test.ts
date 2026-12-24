@@ -51,10 +51,11 @@ test('SVK-11: al-bırak iki ayrı nokta arasındadır: ikisi de zorunlu ve farkl
   assert.deepEqual(alanlar({ tur: 'aktarma', alisNoktasiId: null, birakisNoktasiId: null }), ['alisNoktasiId', 'birakisNoktasiId']);
 });
 
-test('SVK-13: yük: ağırlık ya da paletten en az biri sıfırdan büyük; eksi ve kesirli palet yok', () => {
+test('SVK-13: yük bilinmeyebilir (boş) ya da sıfır yazılabilir; eksi ve kesirli palet yok', () => {
   assert.deepEqual(alanlar({ agirlikKilogram: 0, paletSayisi: 1 }), []);
   assert.deepEqual(alanlar({ agirlikKilogram: 50, paletSayisi: 0 }), []);
-  assert.deepEqual(alanlar({ agirlikKilogram: 0, paletSayisi: 0 }), ['agirlikKilogram']);
+  assert.deepEqual(alanlar({ agirlikKilogram: 0, paletSayisi: 0 }), []);
+  assert.deepEqual(alanlar({ agirlikKilogram: null, paletSayisi: null }), []);
   assert.deepEqual(alanlar({ agirlikKilogram: -1 }), ['agirlikKilogram']);
   assert.deepEqual(alanlar({ paletSayisi: 1.5 }), ['agirlikKilogram']);
 });

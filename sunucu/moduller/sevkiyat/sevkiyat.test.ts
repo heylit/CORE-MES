@@ -217,10 +217,10 @@ test('kural ihlalinin ayrıntısı şema doğrulamasıyla aynı biçimdedir: { a
   });
 });
 
-test('SVK-12: iş: fabrika nokta olarak seçilmez; tür ile nokta uyumu ve yük kuralı veritabanında da korunur', async () => {
+test('SVK-12: iş: fabrika nokta olarak seçilmez; tür ile nokta uyumu ve eksi yük veritabanında da korunur', async () => {
   await assert.rejects(tx((db) => servis.isEkle(db, { ...BOS_IS, tarih: '2026-10-07', tur: 'teslimat', birakisNoktasiId: fabrikaId })), hata('DOGRULAMA'));
   await assert.rejects(tx((db) => sorgu.isEkle(db, { ...BOS_IS, tarih: '2026-10-07', tur: 'teslimat' })), kisit('sevkiyat_isi_noktalar'));
-  await assert.rejects(tx((db) => sorgu.isEkle(db, { ...BOS_IS, tarih: '2026-10-07', tur: 'teslimat', birakisNoktasiId: a, agirlikKilogram: 0, paletSayisi: 0 })), kisit('sevkiyat_isi_yuk'));
+  await assert.rejects(tx((db) => sorgu.isEkle(db, { ...BOS_IS, tarih: '2026-10-07', tur: 'teslimat', birakisNoktasiId: a, agirlikKilogram: -1, paletSayisi: 0 })), kisit('sevkiyat_isi_agirlik_kilogram_check'));
   await assert.rejects(tx((db) => sorgu.isEkle(db, { ...BOS_IS, tarih: '2026-10-07', tur: 'aktarma', alisNoktasiId: a, birakisNoktasiId: a })), kisit('sevkiyat_isi_noktalar'));
   await assert.rejects(tx((db) => sorgu.isEkle(db, { ...BOS_IS, tarih: '2026-10-07', tur: 'teslimat', birakisNoktasiId: a, birakisEnErken: '12:00', birakisEnGec: '09:00' })), kisit('sevkiyat_isi_birakis_araligi'));
   await assert.rejects(tx((db) => sorgu.isEkle(db, { ...BOS_IS, tarih: '2026-10-07', tur: 'teslimat', birakisNoktasiId: a, alisEnErken: '09:00', alisEnGec: '10:00' })), kisit('sevkiyat_isi_alis_araligi_turu'));

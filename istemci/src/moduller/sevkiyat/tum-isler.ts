@@ -172,15 +172,15 @@ export const KALEM_SAHIBI: Record<KalemKaynagi, string> = {
   urun: 'uretim-emirleri.duzenle', fason: 'uretim-emirleri.fason', 'fason-donus': 'uretim-emirleri.fason', alim: 'satin-alma.yaz', elle: 'sevkiyat.is-yaz', siparis: 'sevkiyat.is-yaz',
 };
 
-// 4085 a: havuzdaki kalem Sevk taleplerinden doğrudan güne alınır (Hazırla adımının "güne ekle"siyle aynı uç ve aynı varsayılan yük:
-// 1 palet, ağırlık 0; planlayıcı satırdan düzeltir). Noktası olmayan, havuzda olmayan ya da kalemsiz satır alınmaz.
+// 4085 a: havuzdaki kalem Sevk taleplerinden doğrudan güne alınır (Hazırla adımının "güne ekle"siyle aynı uç; yük
+// bilinmez ve boş kalır, planlayıcı paleti durakta girer). Noktası olmayan, havuzda olmayan ya da kalemsiz satır alınmaz.
 export function guneAlGovdesi(r: TumIsSatiri, tarih: string): IsGovdesi | null {
   if (r.asama !== 'havuzda' || r.kalemId === null || r.noktaId === null || r.is !== null) return null;
   const gidis = r.yon === 'gidis';
   const ad = r.malzemeAd ?? r.aciklama ?? (r.malzemeNo === null ? null : `Malzeme ${r.malzemeNo}`);
   return {
     tarih, tur: gidis ? 'teslimat' : 'alim', alisNoktasiId: gidis ? null : r.noktaId, birakisNoktasiId: gidis ? r.noktaId : null,
-    agirlikKilogram: 0, paletSayisi: 1, durakSuresiDakika: null, alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null,
+    agirlikKilogram: null, paletSayisi: null, durakSuresiDakika: null, alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null,
     belgeNo: null, aciklama: [ad, r.emirNo ?? r.siparisNo].filter(Boolean).join(' · ') || null, sabitAracId: null,
   };
 }

@@ -53,6 +53,14 @@ describe('Yükle adımı ekranı (Test T6)', () => {
     expect(screen.queryByRole('button', { name: 'Çıkış yap' })).toBeNull();
   });
 
+  it('4935: ortak duraktaki her satır kendi yükünü yazar', async () => {
+    kur();
+    ac(true, { 1: { agirlikKilogram: null, paletSayisi: 2 }, 3: { agirlikKilogram: '40', paletSayisi: null } });
+    const duraklar = within(await screen.findByRole('region', { name: 'Kamyonet 1' })).getAllByRole('listitem');
+    expect(duraklar[2]!.textContent).toContain('ağırlık bilinmiyor · 2 palet');
+    expect(duraklar[3]!.textContent).toContain('40 kg · palet bilinmiyor');
+  });
+
   it('çıkış bekleyen durakta "Çıkış yap" depo çıkışını ister; tamamlanmış ve alım durağında irsaliye düğmesi yok; yoldaki durağın irsaliye no\'su sürümle yazılır', async () => {
     const istekler = kur();
     ac(true);

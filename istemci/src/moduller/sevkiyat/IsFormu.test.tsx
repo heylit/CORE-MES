@@ -17,6 +17,10 @@ describe('sabitAracUyarisi (sabit aracın kapasitesini aşan yük formda uyarıl
     expect(sabitAracUyarisi(taslak('1500', '4'), [ARAC])).toBeUndefined();
     expect(sabitAracUyarisi(taslak('3000', '6', ''), [ARAC])).toBeUndefined();
   });
+  it('4935: boş ağırlık ve palet "sığıyor" demek değildir; bilinen kısım aşıyorsa yine uyarır', () => {
+    expect(sabitAracUyarisi(taslak('', ''), [ARAC])).toBeUndefined();
+    expect(sabitAracUyarisi(taslak('', '6'), [ARAC])).toContain('(4 palet)');
+  });
   it('kg ya da palet aşınca aşılan sınırı yazar', () => {
     expect(sabitAracUyarisi(taslak('3000', '1'), [ARAC])).toBe('Deneme Kamyonet kapasitesini aşıyor (1.500 kg); bu araçla dağıtılamaz, iş havuzda kalır.');
     expect(sabitAracUyarisi(taslak('3000', '6'), [ARAC])).toBe('Deneme Kamyonet kapasitesini aşıyor (1.500 kg, 4 palet); bu araçla dağıtılamaz, iş havuzda kalır.');
