@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { baglananYili, gerceklesmeRaporu, gideriBol, sapmaDurumu, type GiderBelgesi, type RaporGirdisi } from './kurallar.ts';
+import { baglananYili, gerceklesmeRaporu, gideriBol, nedenBekleyenler, raporKapsami, sapmaDurumu, satirinNotu, type GiderBelgesi, type RaporGirdisi, type SapmaNotuKaydi } from './kurallar.ts';
 
 const belge = (ek: Partial<GiderBelgesi> = {}): GiderBelgesi => ({ ay: 3, tutar: '100.00', kur: '1', iade: false, birimNo: 7, kalem: 'egitim', dagilim: null, ...ek });
 
@@ -73,4 +73,28 @@ test('gerceklesmeRaporu: birim raporunda başka birim ve gelir yok; personel gö
   assert.deepEqual(r, gerceklesmeRaporu({ ...g, kapsam: { birim: 1, personel: false }, butce: g.butce.filter((b) => b.kalem !== 'personel'), giderler: g.giderler.filter((x) => x.kalem !== 'personel') }));
   assert.equal(r.giderToplami.birikimli.gerceklesen, 1900);
   assert.equal(gerceklesmeRaporu({ ...g, kapsam: { birim: null, personel: true } }).giderToplami.birikimli.gerceklesen, 30);
+});
+
+test('raporKapsami: tam gören her birimi, müdür yalnız kendi birimini personel hariç görür; seçim yoksa ilk birimi açılır', () => {
+  assert.deepEqual(raporKapsami({ tam: true, birimler: [] }, undefined), { birim: 'hepsi', personel: true });
+  assert.deepEqual(raporKapsami({ tam: true, birimler: [] }, null), { birim: null, personel: true });
+  const mudur = { tam: false, birimler: [4, 9] };
+  assert.deepEqual([undefined, 9].map((x) => raporKapsami(mudur, x)), [{ birim: 4, personel: false }, { birim: 9, personel: false }]);
+  assert.deepEqual([raporKapsami(mudur, 'hepsi'), raporKapsami(mudur, null), raporKapsami(mudur, 5), raporKapsami({ tam: false, birimler: [] }, undefined)], [null, null, null, null]);
+});
+
+test('satirinNotu ve nedenBekleyenler: son not geçerlidir; önceki ayın notu görünür ama nedeni bekletir; tutar değişince eski tutara göredir', () => {
+  const asan = (ay: number, kurus = 4000) => {
+    const r = gerceklesmeRaporu({ ...g, ay, giderler: [{ birimNo: 1, kalem: 'uretim_maliyeti', ay: 1, kurus }] });
+    return { r, s: kalem(r, 'uretim_maliyeti')! };
+  };
+  const not = (ay: number, ek: Partial<SapmaNotuKaydi> = {}): SapmaNotuKaydi & { m: string } => ({ m: `not ${ay}`, ay, birim: 'hepsi', kalem: 'uretim_maliyeti', butceKurus: 2000, gerceklesenKurus: 4000, ...ek });
+  const { r, s } = asan(2), bekleyen = (l: SapmaNotuKaydi[]) => nedenBekleyenler(r.satirlar, l, 'hepsi', 2).map((x) => x.kalem);
+  assert.equal(satirinNotu([], 'hepsi', 2, s), null);
+  assert.deepEqual([satirinNotu([not(1), { ...not(2), m: 'yeni' }, not(2)], 'hepsi', 2, s)?.m, satirinNotu([not(3), not(1)], 'hepsi', 2, s)?.m], ['yeni', 'not 1']);
+  assert.equal(satirinNotu([not(2, { birim: 1 }), not(2, { birim: null }), not(2, { kalem: 'egitim' })], 'hepsi', 2, s), null, 'başka kapsamın ve kalemin notu');
+  assert.deepEqual([not(2), not(2, { gerceklesenKurus: 3999 }), not(2, { butceKurus: 1 }), not(1, { butceKurus: 1 })].map((n) => satirinNotu([n], 'hepsi', 2, s)!.eskiTutar), [false, true, true, false]);
+  // Gelirin eksiği ocakta kaldı, ay bittiği için o da neden bekler.
+  assert.deepEqual([bekleyen([]), bekleyen([not(1)]), bekleyen([not(2)])], [['gelir', 'uretim_maliyeti'], ['gelir', 'uretim_maliyeti'], ['gelir']]);
+  assert.deepEqual(nedenBekleyenler(asan(2, 2200).r.satirlar, [], 'hepsi', 2).map((x) => x.kalem), ['gelir']);
 });

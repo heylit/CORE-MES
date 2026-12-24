@@ -1,15 +1,15 @@
 import { uc } from '#cekirdek/uc.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { firmaCevabi, firmaDurumGovdesi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
-import { kimlikParametresi, tedarikciAlacagiCevabi, tedarikciAlacagiDurumGovdesi, tedarikciAlacaklariCevabi } from '#paylasilan/sozlesme/finans.ts';
+import { kimlikParametresi, type BelgeCevabi, tedarikciAlacagiCevabi, tedarikciAlacagiDurumGovdesi, tedarikciAlacaklariCevabi } from '#paylasilan/sozlesme/finans.ts';
 import * as genelGider from './genel-gider/servis.ts';
 import * as servis from './servis.ts';
 import { maliyetKaldir } from './maliyet-kaldir/servis.ts';
 import { malzemeMaliyetleri } from './malzeme-maliyet/servis.ts';
 import { saatlikMaliyetler } from './saatlik-maliyet/servis.ts';
 import * as yilButcesi from './yil-butcesi/servis.ts';
-import { butceRaporu } from './butce-raporu/servis.ts';
-import { butceBirimleriCevabi, butceRaporuCevabi, butceRaporuSorgusu, gecerliButceCevabi, yilButcesiAcGovdesi, yilButcesiCevabi, yilButcesiDurumGovdesi, yilButcesiGeriGonderGovdesi, yilButcesiHucreleriGovdesi, yilButcesiOnaylaGovdesi, yilButcesiParametresi, yilButcesiSorgusu, yilButcesiYazmaCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import { butceRaporu, raporKapsamiOku, sapmaNotuYaz } from './butce-raporu/servis.ts';
+import { butceBirimleriCevabi, butceRaporuCevabi, butceRaporuKapsamiCevabi, butceRaporuSorgusu, gecerliButceCevabi, sapmaNotuGovdesi, sapmaNotuYazmaCevabi, yilButcesiAcGovdesi, yilButcesiCevabi, yilButcesiDurumGovdesi, yilButcesiGeriGonderGovdesi, yilButcesiHucreleriGovdesi, yilButcesiOnaylaGovdesi, yilButcesiParametresi, yilButcesiSorgusu, yilButcesiYazmaCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { z as zod } from 'zod';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
@@ -22,6 +22,7 @@ import {
   maliyetCevabi, maliyetKaldirCevabi, maliyetKaldirGovdesi, maliyetKaldirParametresi, maliyetListesiCevabi, saatlikMaliyetListesiCevabi, saatlikMaliyetTuruParametresi, malzemeMaliyetListesiCevabi, maliyetTuruParametresi, maliyetYazGovdesi, amortismanCevabi, sabitKiymetCevabi, sabitKiymetEkleGovdesi, sabitKiymetGuncelleGovdesi, sabitKiymetListesiCevabi, sabitKiymetPasifGovdesi, makineIdParametresi, makineSabitKiymetleriCevabi,
   skorListesiCevabi, vergiBeyaniGovdesi, vergiBeyaniSorgusu, vergiBeyanlariCevabi, topluAktarCevabi, topluAktarGovdesi, virmanEkleGovdesi, virmanListesiCevabi, virmanSemasi,
 } from '#paylasilan/sozlesme/finans.ts';
+import { butceninTamaminiGorurMu, personelBirimiGizle } from './kurallar.ts';
 import type { ListeAdi } from './sorgular.ts';
 
 // Firma kartı musteri-tedarikci modülündedir (kart #1164). Aktiflik geçişi burada kalır: pasife almayı finansın açık kayıtları
@@ -60,11 +61,16 @@ const oku = (yol: string, ad: ListeAdi, cevap: zod.ZodTypeAny) => uc({
   yontem: 'GET', yol, yetki: 'finans.oku', sorgu: finansListeSorgusu, cevap,
   isle: ({ db, sorgu }) => servis.listele(db, ad, sorgu),
 });
+type Okuyan = { islemler: readonly string[] };
+const gizle = <T extends Parameters<typeof personelBirimiGizle>[1]>(k: Okuyan, b: T): T => personelBirimiGizle(butceninTamaminiGorurMu(k.islemler), b);
+const satirlariGizle = <T extends Parameters<typeof personelBirimiGizle>[1], L extends { satirlar: T[] }>(k: Okuyan, l: L & { satirlar: T[] }): L => ({ ...l, satirlar: l.satirlar.map((b) => gizle(k, b)) });
 const surumGovdesi = zod.object({ surum: zod.number().int().min(1) });
 const anahtarCevap = zod.object({}).passthrough();
 
 export const paraUclari = [
-  oku('/finans/belgeler', 'belge', belgeListesiCevabi),
+  // Personel kaleminin birimi yalnız bütün bütçeyi görene gider (4947 madde 22).
+  uc({ yontem: 'GET', yol: '/finans/belgeler', yetki: 'finans.oku', sorgu: finansListeSorgusu, cevap: belgeListesiCevabi,
+    isle: async ({ db, kullanici, sorgu }) => satirlariGizle(kullanici, await servis.listele<BelgeCevabi['belge']>(db, 'belge', sorgu)) }),
   oku('/finans/odemeler', 'odeme', odemeListesiCevabi),
   oku('/finans/dagitimlar', 'dagilim', dagilimListesiCevabi),
   oku('/finans/mahsuplar', 'mahsup', mahsupListesiCevabi),
@@ -76,7 +82,8 @@ export const paraUclari = [
   oku('/finans/faizler', 'faiz', faizListesiCevabi),
   oku('/finans/kur-ciftleri', 'kurCifti', kurCiftiListesiCevabi),
   oku('/finans/oranlar', 'oran', oranListesiCevabi),
-  oku('/finans/duzenli-odemeler', 'duzenli', duzenliOdemeListesiCevabi),
+  uc({ yontem: 'GET', yol: '/finans/duzenli-odemeler', yetki: 'finans.oku', sorgu: finansListeSorgusu, cevap: duzenliOdemeListesiCevabi,
+    isle: async ({ db, kullanici, sorgu }) => satirlariGizle(kullanici, await servis.listele<zod.output<typeof duzenliOdemeSemasi>>(db, 'duzenli', sorgu)) }),
   oku('/finans/bakiye-esitlemeleri', 'esitleme', esitlemeListesiCevabi),
   oku('/finans/oneri-durumlari', 'oneri', oneriListesiCevabi),
   oku('/finans/kapanis', 'kapanis', kapanisListesiCevabi),
@@ -119,11 +126,11 @@ export const paraUclari = [
 
   // ---- belge ----
   uc({ yontem: 'POST', yol: '/finans/belgeler/ekle', yetki: 'finans.yaz', tekrarKorumali: true, govde: belgeEkleGovdesi, cevap: belgeCevabi,
-    isle: async ({ db, kullanici, govde }) => ({ belge: await servis.belgeEkle(db, kullanici, govde) }) }),
+    isle: async ({ db, kullanici, govde }) => ({ belge: gizle(kullanici, await servis.belgeEkle(db, kullanici, govde)) }) }),
   uc({ yontem: 'POST', yol: '/finans/belgeler/:id/duzelt', yetki: 'finans.yaz', parametre: kimlikParametresi, govde: belgeDuzeltGovdesi, cevap: belgeCevabi,
-    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ belge: await servis.belgeDuzelt(db, kullanici, parametre.id, govde, denetimEki) }) }),
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ belge: gizle(kullanici, await servis.belgeDuzelt(db, kullanici, parametre.id, govde, denetimEki)) }) }),
   uc({ yontem: 'POST', yol: '/finans/belgeler/:id/iptal', yetki: 'finans.iptal', parametre: kimlikParametresi, govde: iptalGovdesi, cevap: belgeCevabi,
-    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ belge: await servis.belgeIptal(db, kullanici, parametre.id, govde, denetimEki) }) }),
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ belge: gizle(kullanici, await servis.belgeIptal(db, kullanici, parametre.id, govde, denetimEki)) }) }),
 
   // ---- ödeme, dağıtım, mahsup ----
   uc({ yontem: 'POST', yol: '/finans/odemeler/ekle', yetki: 'finans.yaz', tekrarKorumali: true, govde: odemeEkleGovdesi, cevap: odemeCevabi,
@@ -133,7 +140,10 @@ export const paraUclari = [
   uc({ yontem: 'POST', yol: '/finans/odemeler/:id/iptal', yetki: 'finans.iptal', parametre: kimlikParametresi, govde: iptalGovdesi, cevap: odemeCevabi,
     isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ odeme: await servis.odemeIptal(db, kullanici, parametre.id, govde, denetimEki) }) }),
   uc({ yontem: 'POST', yol: '/finans/dagitimlar/:id/iptal', yetki: 'finans.iptal', parametre: kimlikParametresi, govde: onayliBosGovdesi, cevap: zod.object({ belge: belgeCevabi.shape.belge, odeme: odemeCevabi.shape.odeme }),
-    isle: ({ db, kullanici, parametre, govde, denetimEki }) => servis.dagilimIptalEt(db, kullanici, parametre.id, govde, denetimEki) }),
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => {
+      const sonuc = await servis.dagilimIptalEt(db, kullanici, parametre.id, govde, denetimEki);
+      return { ...sonuc, belge: gizle(kullanici, sonuc.belge) };
+    } }),
   uc({ yontem: 'POST', yol: '/finans/mahsuplar/ekle', yetki: 'finans.yaz', tekrarKorumali: true, govde: mahsupEkleGovdesi, cevap: mahsupCevabi,
     isle: async ({ db, kullanici, govde }) => ({ mahsup: await servis.mahsupEkle(db, kullanici, govde) as zod.output<typeof mahsupCevabi>['mahsup'] }) }),
   uc({ yontem: 'POST', yol: '/finans/mahsuplar/:id/iptal', yetki: 'finans.iptal', parametre: kimlikParametresi, govde: onayliSurumGovdesi, cevap: mahsupCevabi,
@@ -223,11 +233,11 @@ export const paraUclari = [
   uc({ yontem: 'POST', yol: '/finans/kdv-oranlari/ekle', yetki: 'finans.oran-yaz', govde: kdvOraniEkleGovdesi, cevap: anahtarCevap, isle: ({ db, kullanici, govde }) => servis.kdvOraniEkle(db, kullanici, govde) }),
   uc({ yontem: 'POST', yol: '/finans/kdv-oranlari/kapat', yetki: 'finans.oran-yaz', govde: kdvOraniKapatGovdesi, cevap: anahtarCevap, isle: ({ db, kullanici, govde }) => servis.kdvOraniKapat(db, kullanici, govde) }),
   uc({ yontem: 'POST', yol: '/finans/duzenli-odemeler/ekle', yetki: 'finans.duzenli-odeme', tekrarKorumali: true, govde: duzenliOdemeGovdesi, cevap: zod.object({ duzenli: duzenliOdemeSemasi }),
-    isle: async ({ db, kullanici, govde }) => ({ duzenli: await servis.duzenliEkle(db, kullanici, govde) as zod.output<typeof duzenliOdemeSemasi> }) }),
+    isle: async ({ db, kullanici, govde }) => ({ duzenli: gizle(kullanici, await servis.duzenliEkle(db, kullanici, govde) as zod.output<typeof duzenliOdemeSemasi>) }) }),
   uc({ yontem: 'POST', yol: '/finans/duzenli-odemeler/:id/guncelle', yetki: 'finans.duzenli-odeme', parametre: kimlikParametresi, govde: duzenliOdemeGuncelleGovdesi, cevap: zod.object({ duzenli: duzenliOdemeSemasi }),
-    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ duzenli: await servis.duzenliGuncelle(db, kullanici, parametre.id, govde, denetimEki) as zod.output<typeof duzenliOdemeSemasi> }) }),
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ duzenli: gizle(kullanici, await servis.duzenliGuncelle(db, kullanici, parametre.id, govde, denetimEki) as zod.output<typeof duzenliOdemeSemasi>) }) }),
   uc({ yontem: 'POST', yol: '/finans/duzenli-odemeler/:id/odendi', yetki: 'finans.yaz', tekrarKorumali: true, parametre: kimlikParametresi, govde: duzenliOdendiGovdesi, cevap: belgeCevabi,
-    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ belge: await servis.duzenliOdendi(db, kullanici, parametre.id, govde, denetimEki) }) }),
+    isle: async ({ db, kullanici, parametre, govde, denetimEki }) => ({ belge: gizle(kullanici, await servis.duzenliOdendi(db, kullanici, parametre.id, govde, denetimEki)) }) }),
   uc({ yontem: 'POST', yol: '/finans/butce/belirle', yetki: 'finans.ayar', govde: butceGovdesi, cevap: anahtarCevap, isle: ({ db, kullanici, govde }) => servis.butceBelirle(db, kullanici, govde) }),
   uc({ yontem: 'POST', yol: '/finans/ayar/guncelle', yetki: 'finans.ayar', govde: ayarGuncelleGovdesi, cevap: ayarCevabi,
     isle: async ({ db, kullanici, govde, denetimEki }) => ({ ayar: await servis.ayarGuncelle(db, kullanici, govde, denetimEki) as zod.output<typeof ayarCevabi>['ayar'] }) }),
@@ -270,13 +280,18 @@ export const paraUclari = [
 
 // 4947 madde 22: yıllık bütçe. Taslağı yalnız giren ve onaylayan görür; hesaplar yalnız geçerli (onaylı) bütçeyi okur.
 const BUTCE_OKUMA = { biri: ['finans.butce-yaz', 'finans.butce-onayla'] } as const;
+const RAPOR_OKUMA = { biri: ['finans.butce-yaz', 'finans.butce-onayla', 'finans.oku'] } as const;
 const yilButcesiUclari = [
   uc({ yontem: 'GET', yol: '/finans/butce-birimleri', yetki: 'finans.oku', cevap: butceBirimleriCevabi,
     isle: async ({ db }) => ({ birimler: (await yilButcesi.birimler(db)).map(({ no, ad }) => ({ no, ad })) }) }),
   uc({ yontem: 'GET', yol: '/finans/gecerli-butce', yetki: 'finans.oku', cevap: gecerliButceCevabi, isle: ({ db }) => yilButcesi.gecerliButce(db, tesisGunu(new Date())) }),
   uc({ yontem: 'GET', yol: '/finans/yil-butcesi', yetki: BUTCE_OKUMA, sorgu: yilButcesiSorgusu, cevap: yilButcesiCevabi, isle: ({ db, sorgu }) => yilButcesi.yilButcesi(db, sorgu.yil) }),
-  uc({ yontem: 'GET', yol: '/finans/butce-raporu', yetki: BUTCE_OKUMA, sorgu: butceRaporuSorgusu, cevap: butceRaporuCevabi,
-    isle: ({ db, sorgu }) => butceRaporu(db, { yil: sorgu.yil, ay: sorgu.ay, kapsam: { birim: sorgu.birim, personel: true }, bugun: tesisGunu(new Date()) }) }),
+  // Birim müdürü finans.oku ile yalnız kendi birimini, personel hariç görür; kapsamı servis denetler.
+  uc({ yontem: 'GET', yol: '/finans/butce-raporu', yetki: RAPOR_OKUMA, sorgu: butceRaporuSorgusu, cevap: butceRaporuCevabi,
+    isle: ({ db, kullanici, sorgu }) => butceRaporu(db, kullanici, { yil: sorgu.yil, ay: sorgu.ay, birim: sorgu.birim, bugun: tesisGunu(new Date()) }) }),
+  uc({ yontem: 'GET', yol: '/finans/butce-raporu/kapsam', yetki: RAPOR_OKUMA, cevap: butceRaporuKapsamiCevabi, isle: ({ db, kullanici }) => raporKapsamiOku(db, kullanici) }),
+  uc({ yontem: 'POST', yol: '/finans/butce-raporu/sapma-notu', yetki: RAPOR_OKUMA, tekrarKorumali: true, govde: sapmaNotuGovdesi, cevap: sapmaNotuYazmaCevabi,
+    isle: ({ db, kullanici, govde }) => sapmaNotuYaz(db, kullanici, { ...govde, bugun: tesisGunu(new Date()) }) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/ac', yetki: 'finans.butce-yaz', tekrarKorumali: true, govde: yilButcesiAcGovdesi, cevap: yilButcesiYazmaCevabi,
     isle: ({ db, kullanici, govde }) => yilButcesi.yilButcesiAc(db, kullanici, govde.yil) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/tutarlar', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiHucreleriGovdesi, cevap: yilButcesiYazmaCevabi,

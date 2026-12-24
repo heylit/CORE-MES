@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
-import { zamanSemasi } from '../zaman.ts';
+import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { BUTCE_GIDER_KALEMLERI, BUTCE_KALEMLERI, negatifOlmayanTutar } from './finans.ts';
 
 // 4947 madde 22: yıllık bütçe, birim (İK departmanı) ve kalem başına aylık TL tutar. Birim boşsa "Şirket geneli".
@@ -72,7 +72,15 @@ export type YilButcesiOlayi = (typeof YIL_BUTCESI_OLAYLARI)[number];
 // Aylık gerçekleşme raporu. Birim: 'hepsi' bütün birimler, 'genel' birimi yazılmamış gider ve "Şirket geneli" bütçesi, sayı departman.
 export const butceRaporuSorgusu = z.object({
   yil: z.coerce.number().pipe(yil), ay: z.coerce.number().pipe(ay),
-  birim: z.union([z.literal('hepsi'), z.literal('genel').transform(() => null), z.coerce.number().int().positive()]).default('hepsi'),
+  // Gelmezse okuyanın kapsamının başı: hepsini görende bütün birimler, birim müdüründe ilk birimi.
+  birim: z.union([z.literal('hepsi'), z.literal('genel').transform(() => null), z.coerce.number().int().positive()]).optional(),
+});
+// Notun kapsamı raporun birim seçimidir; tutarlar yazıldığı andaki birikimli bütçe ve gerçekleşendir.
+const raporBirimi = z.union([z.literal('hepsi'), z.number().int()]).nullable();
+export const sapmaNotuSemasi = z.object({
+  ay: z.number().int(), neden: z.string(), onlem: z.string().nullable(), butce: numerik, gerceklesen: numerik, kisi: kisiSemasi, zaman: zamanSemasi,
+  // Notun ayı raporunkiyle aynı olup tutarı sonradan değiştiyse.
+  eskiTutar: z.boolean(),
 });
 const donem = { butce: numerik.nullable(), gerceklesen: numerik, sapma: numerik.nullable() };
 export const butceRaporuSatiri = z.object({
@@ -80,14 +88,32 @@ export const butceRaporuSatiri = z.object({
   kalem: z.enum(YIL_BUTCESI_KALEMLERI).nullable(),
   ay: z.object(donem), birikimli: z.object({ ...donem, oran: z.number().nullable(), sinirAsildi: z.boolean() }),
   baglanan: numerik, yillikButce: numerik.nullable(), tahmin: numerik, butcesizAy: z.number().int(),
+  sapmaNotu: sapmaNotuSemasi.nullable(),
 });
+export type SapmaNotu = z.output<typeof sapmaNotuSemasi>;
+export const sapmaNotuGovdesi = z.object({
+  yil, ay, birim: z.union([z.literal('hepsi'), z.number().int().positive()]).nullable(), kalem: z.enum(YIL_BUTCESI_KALEMLERI),
+  neden: z.string().trim().min(3, 'Neden en az 3 karakter olmalı.').max(500), onlem: z.string().trim().min(3, 'Önlem en az 3 karakter olmalı.').max(500).nullable(),
+});
+export const sapmaNotuYazmaCevabi = z.object({ id: z.number().int() });
+// Birim müdürü yalnız yöneticisi olduğu departmanları, personel hariç görür; `tam` bütün birimleri görendir.
+export const butceRaporuKapsamiCevabi = z.object({ tam: z.boolean(), birimler: z.array(z.object({ no: z.number().int(), ad: z.string() })) });
+export type ButceRaporuKapsami = z.output<typeof butceRaporuKapsamiCevabi>;
+// Notta sayılan fatura ve sipariş satırları; her nottan en çok `NOT_KAYDI_SINIRI` satır, tutarı büyük olan önce.
+export const NOT_KAYDI_SINIRI = 200;
+export const RAPOR_NOTLARI = ['siparistenDagitilan', 'siparisiBagsiz', 'faturasiEksik', 'faturasiBaglanmamis', 'sonrakiYil', 'hesaplanamayan'] as const;
+const notKaydi = z.object({ not: z.enum(RAPOR_NOTLARI), no: z.string().nullable(), firma: z.string().nullable(), tarih: tarihSemasi.nullable(), tutar: numerik.nullable() });
 const adetliTutar = z.object({ adet: z.number().int(), tutar: numerik });
 export const butceRaporuCevabi = z.object({
-  yil: z.number().int(), ay: z.number().int(), birim: z.union([z.literal('hepsi'), z.number().int()]).nullable(), personelHaric: z.boolean(),
+  yil: z.number().int(), ay: z.number().int(), birim: raporBirimi, personelHaric: z.boolean(), notYazar: z.boolean(),
   birimler: z.array(z.object({ no: z.number().int(), ad: z.string() })),
   // Boş: yılın onaylı bütçesi yok, rapor çizilmez.
   kaynak: z.object({ surumNo: z.number().int(), onay: zamanSemasi }).nullable(),
   satirlar: z.array(butceRaporuSatiri), giderToplami: butceRaporuSatiri.nullable(),
   notlar: z.object({ siparistenDagitilan: z.number().int(), siparisiBagsiz: adetliTutar, faturasiBaglanmamis: adetliTutar, faturasiEksik: adetliTutar, sonrakiYil: adetliTutar, hesaplanamayan: z.number().int(), yaklasik: z.number().int(), eslenmemisBirim: z.number().int() }).nullable(),
+  // Yalnız bütün birimleri görene gelir; birim müdüründe boştur.
+  notKayitlari: z.array(notKaydi),
+  // Sınırı aşan, bu ay için nedeni yazılmamış satırlar; bütün birimler görünümünde birimlerinki de.
+  nedenBekleyen: z.array(z.object({ birim: raporBirimi, kalem: z.enum(YIL_BUTCESI_KALEMLERI) })),
 });
 export type ButceRaporuCevabi = z.output<typeof butceRaporuCevabi>;

@@ -67,8 +67,10 @@ describe('4947 madde 22: gider belgesinde birim ve bütçe kalemi (gerçek Postg
     const c = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
     cerez.set('yonetici', String(c.headers['set-cookie']).split(';')[0] ?? '');
     const firmaIslemleri = ['musteri-tedarikci.oku', 'musteri-tedarikci.yaz'];
-    await girisliKisi('muhasebe', ['sayfa.finans', 'finans.oku', 'finans.yaz', 'finans.iptal', 'finans.cek-yonet', 'finans.hesap-yonet', 'finans.duzenli-odeme', 'finans.ayar', ...firmaIslemleri]);
+    await girisliKisi('muhasebe', ['sayfa.finans', 'finans.oku', 'finans.yaz', 'finans.iptal', 'finans.cek-yonet', 'finans.hesap-yonet', 'finans.duzenli-odeme', 'finans.ayar', 'finans.butce-yaz', ...firmaIslemleri]);
+    await girisliKisi('yazan', ['sayfa.finans', 'finans.oku', 'finans.yaz', 'finans.duzenli-odeme']);
     await girisliKisi('okuyan', ['sayfa.finans', 'finans.oku']);
+    await girisliKisi('iptalci', ['sayfa.finans', 'finans.oku', 'finans.iptal']);
     birim = await departman('ORN Bakım');
     oteki = await departman('ORN Kalite');
     birimCozucusuKaydet((db) => db.sorgu<{ no: number; ad: string }>('SELECT no, ad FROM ik_departman WHERE NOT iptal ORDER BY no'));
@@ -108,6 +110,28 @@ describe('4947 madde 22: gider belgesinde birim ve bütçe kalemi (gerçek Postg
     const f = tamam(await ekle({ tur: 'faturasiz', kategori: 'personel', butceBirimNo: birim, butceKalemi: 'personel' })).belge;
     assert.deepEqual(alan(tamam(await duzelt(f, { kategori: 'kdv_vergi' })).belge), [null, null]);
     await assert.rejects(vt().sorgu("UPDATE finans_belge SET butce_kalemi = 'egitim' WHERE id = $1", [iade.id]), /finans_belge_butce_yalniz_gider/);
+  });
+
+  test('personel kaleminin birimi bütçeyi görmeyene boş gider: belge ve düzenli ödeme, liste ve yazma cevabı; onun kaydı birimi silmez', async () => {
+    const kayitli = async (id: number) => tamam(await istek<{ satirlar: Belge[] }>('muhasebe', 'GET', '/finans/belgeler?sayfaBoyu=200')).satirlar.find((x) => x.id === id)!;
+    const gorulen = async (yol: string, id: number) => tamam(await istek<{ satirlar: Belge[] }>('okuyan', 'GET', `${yol}?sayfaBoyu=200`)).satirlar.find((x) => x.id === id)!.butceBirimNo;
+    const sgk = tamam(await ekle({ tur: 'faturasiz', kategori: 'sgk_stopaj', butceBirimNo: birim })).belge;
+    const secili = tamam(await ekle({ kategori: 'diger_gider', butceBirimNo: birim, butceKalemi: 'personel' })).belge;
+    const egitim = tamam(await ekle({ tur: 'faturasiz', kategori: 'personel', butceBirimNo: birim, butceKalemi: 'egitim' })).belge;
+    const d = tamam(await yaz<{ duzenli: { id: number; surum: number } }>('/finans/duzenli-odemeler/ekle', { ad: 'ORN Maaş', kategori: 'personel', firmaId: null, tutar: 50, ayinGunu: 10, butceBirimNo: birim })).duzenli;
+    assert.deepEqual([await gorulen('/finans/belgeler', sgk.id), await gorulen('/finans/belgeler', secili.id), await gorulen('/finans/belgeler', egitim.id), await gorulen('/finans/duzenli-odemeler', d.id)], [null, null, birim, null]);
+
+    const govde = { firmaId: sgk.firmaId, kategori: sgk.kategori, belgeNo: null, belgeTarihi: TARIH, vade: sgk.vade, paraBirimi: 'TRY', tutar: 100, kdvOrani: 0, surum: sgk.surum, aciklama: 'ORN', butceBirimNo: null };
+    const y = tamam(await yaz<{ belge: Belge }>(`/finans/belgeler/${sgk.id}/duzelt`, govde, 'yazan')).belge;
+    assert.deepEqual([y.aciklama, y.butceBirimNo, (await kayitli(sgk.id)).butceBirimNo], ['ORN', null, birim]);
+    tamam(await yaz(`/finans/belgeler/${sgk.id}/duzelt`, { ...govde, surum: y.surum }));
+    assert.equal((await kayitli(sgk.id)).butceBirimNo, null, 'bütçeyi gören boşaltabilir');
+    const dy = tamam(await yaz<{ duzenli: { butceBirimNo: number | null } }>(`/finans/duzenli-odemeler/${d.id}/guncelle`, { ad: 'ORN Maaş', kategori: 'personel', firmaId: null, tutar: 60, ayinGunu: 10, butceBirimNo: null, surum: d.surum }, 'yazan')).duzenli;
+    const odenen = tamam(await yaz<{ belge: Belge }>(`/finans/duzenli-odemeler/${d.id}/odendi`, { tarih: TARIH, hesapId: await hesap(), yontem: 'banka' }, 'yazan')).belge;
+    assert.deepEqual([dy.butceBirimNo, odenen.butceBirimNo, (await kayitli(odenen.id)).butceBirimNo], [null, null, birim]);
+    const dagitim = (await vt().tek<{ id: number }>('SELECT id FROM finans_odeme_dagilimi WHERE belge_id = $1', [odenen.id]))!.id;
+    const acilan = tamam(await yaz<{ belge: Belge }>(`/finans/dagitimlar/${dagitim}/iptal`, {}, 'iptalci')).belge;
+    assert.deepEqual([acilan.id, acilan.butceBirimNo, (await kayitli(odenen.id)).butceBirimNo], [odenen.id, null, birim], 'dağıtım iptalinin cevabı');
   });
 
   test('yeni yazılan birim açık departmandır; belgede duran birim departman kapatılsa da düzeltmeyi durdurmaz', async () => {

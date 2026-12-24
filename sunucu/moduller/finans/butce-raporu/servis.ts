@@ -1,12 +1,17 @@
 import type { Db } from '#cekirdek/db.ts';
+import { gecersiz, yetkiYok } from '#cekirdek/hata.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
 import { KAT, kategoriKalemi, type KategoriKodu } from '#paylasilan/finans-motor/donustur.ts';
 import { catInfo } from '#paylasilan/finans-motor/motor.ts';
 import { BUTCE_DISI_KATEGORILER } from '#paylasilan/sozlesme/finans.ts';
-import type { ButceRaporuCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import { NOT_KAYDI_SINIRI, type ButceRaporuCevabi, type ButceRaporuKapsami, type YilButcesiKalemi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import { kisiAdlari } from '../../kisiler/disari.ts';
+import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
+import { butceninTamaminiGorurMu } from '../kurallar.ts';
 import { birimler } from '../yil-butcesi/servis.ts';
 import { hucreler, onayliYillar } from '../yil-butcesi/sorgular.ts';
 import { alimDagilimi } from './alim-dagilimi.ts';
-import { baglananYili, gerceklesmeRaporu, gideriBol, type BaglananPayi, type GiderPayi, type Kapsam, type RaporSatiri } from './kurallar.ts';
+import { baglananYili, gerceklesmeRaporu, gideriBol, nedenBekleyenler, raporKapsami, satirinNotu, type BaglananPayi, type GiderPayi, type Kapsam, type Rapor, type RaporSatiri, type SapmaNotuKaydi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 const kurus = (t: string): number => Math.round(Number(t) * 100);
@@ -14,58 +19,121 @@ const tl = (k: number): string => (k / 100).toFixed(2);
 const tlVarsa = (k: number | null): string | null => (k === null ? null : tl(k));
 const butceDisi = (kategori: string): boolean => (BUTCE_DISI_KATEGORILER as readonly string[]).includes(kategori);
 
-function satirCevabi(s: RaporSatiri): NonNullable<ButceRaporuCevabi['giderToplami']> {
+type SatirNotu = ButceRaporuCevabi['satirlar'][number]['sapmaNotu'];
+function satirCevabi(s: RaporSatiri, sapmaNotu: SatirNotu): NonNullable<ButceRaporuCevabi['giderToplami']> {
   return {
     kalem: s.kalem, ay: { butce: tlVarsa(s.ay.butce), gerceklesen: tl(s.ay.gerceklesen), sapma: tlVarsa(s.ay.sapma) },
     birikimli: { butce: tlVarsa(s.birikimli.butce), gerceklesen: tl(s.birikimli.gerceklesen), sapma: tlVarsa(s.birikimli.sapma), oran: s.birikimli.oran, sinirAsildi: s.birikimli.sinirAsildi },
-    baglanan: tl(s.baglanan), yillikButce: tlVarsa(s.yillikButce), tahmin: tl(s.tahmin), butcesizAy: s.butcesizAy,
+    baglanan: tl(s.baglanan), yillikButce: tlVarsa(s.yillikButce), tahmin: tl(s.tahmin), butcesizAy: s.butcesizAy, sapmaNotu,
   };
 }
 
-export async function butceRaporu(db: Db, g: { yil: number; ay: number; kapsam: Kapsam; bugun: string }): Promise<ButceRaporuCevabi> {
-  const onayli = (await onayliYillar(db)).find((y) => y.yil === g.yil);
-  const birimListesi = await birimler(db);
-  const bas = { yil: g.yil, ay: g.ay, birim: g.kapsam.birim, personelHaric: !g.kapsam.personel, birimler: birimListesi };
-  if (onayli === undefined) return { ...bas, kaynak: null, satirlar: [], giderToplami: null, notlar: null };
+// Departmanın yöneticisi İK'dadır; finans İK'yı ithal etmez, kablolamadan gelir.
+export type YonetilenBirimCozucusu = (db: Db, kisiId: number) => Promise<{ no: number; ad: string }[]>;
+let yonetilenCozucu: YonetilenBirimCozucusu | null = null;
+export const yonetilenBirimCozucusuKaydet = (c: YonetilenBirimCozucusu | null): void => { yonetilenCozucu = c; };
+export async function raporKapsamiOku(db: Db, k: Kullanici): Promise<ButceRaporuKapsami> {
+  if (butceninTamaminiGorurMu(k.islemler)) return { tam: true, birimler: await birimler(db) };
+  return { tam: false, birimler: yonetilenCozucu === null ? [] : await yonetilenCozucu(db, k.id) };
+}
+const BIRIM_KAPALI = 'Bu birimin bütçe sonucunu görme yetkiniz yok; birim müdürü yalnız kendi birimini görür.';
+async function kapsamAl(db: Db, k: Kullanici, istenen: Kapsam['birim'] | undefined): Promise<{ goren: ButceRaporuKapsami; kapsam: Kapsam }> {
+  const goren = await raporKapsamiOku(db, k);
+  const kapsam = raporKapsami({ tam: goren.tam, birimler: goren.birimler.map((x) => x.no) }, istenen);
+  if (kapsam === null) throw yetkiYok(BIRIM_KAPALI);
+  return { goren, kapsam };
+}
+// Nedeni bütçeyi giren her birime, müdür yalnız kendi birimine yazar; onaylayan okur.
+const notYazarMi = (goren: ButceRaporuKapsami, k: Kullanici): boolean => !goren.tam || k.islemler.includes('finans.butce-yaz');
 
+interface Donem { yil: number; ay: number; bugun: string }
+// Yılın bütün kaydı bir kez okunur; hangi kapsamın raporu olduğunu `rapor` seçer.
+async function yilinVerisi(db: Db, g: Donem, butceId: number) {
   const dagilim = await alimDagilimi(db, g.bugun);
   const belgeler = await sorgular.yilBelgeleri(db, g.yil);
   const giderler: GiderPayi[] = [], gelirler: { ay: number; kurus: number }[] = [];
-  const kapsamda = (birimNo: number | null): boolean => g.kapsam.birim === 'hepsi' || birimNo === g.kapsam.birim;
-  let siparistenDagitilan = 0;
+  const dagitilanlar: { belge: sorgular.YilBelgesi; paylar: GiderPayi[] }[] = [];
   for (const b of belgeler) {
     const kalem = b.kalem ?? kategoriKalemi(b.kategori);
     if (b.yon === 'gider' && !butceDisi(b.kategori)) {
       const d = dagilim.paylar.get(b.asilId) ?? null;
       const paylar = gideriBol({ ...b, kalem, dagilim: d });
       giderler.push(...paylar);
-      if ((d?.kaynak === 'siparis' || d?.kaynak === 'kismi') && b.ay <= g.ay && paylar.some((p) => kapsamda(p.birimNo))) siparistenDagitilan += 1;
+      if (d?.kaynak === 'siparis' || d?.kaynak === 'kismi') dagitilanlar.push({ belge: b, paylar });
     } else if (b.yon === 'gelir' && catInfo('gelir', KAT[b.kategori as KategoriKodu]).satis) {
       const [p] = gideriBol({ ...b, kalem: null, dagilim: null });
       if (p) gelirler.push({ ay: p.ay, kurus: p.kurus });
     }
   }
+  const yilinBaglananlari = dagilim.baglananlar.filter((x) => baglananYili(x, g.bugun) === g.yil);
+  const baglananlar: BaglananPayi[] = yilinBaglananlari.flatMap((x) => (x.durum === 'acik' && x.tl !== null ? [{ birimNo: x.birimNo, kalem: x.kalem, kurus: x.tl }] : []));
+  const butce = (await hucreler(db, butceId)).map((h) => ({ birimNo: h.birimNo, kalem: h.kalem, ay: h.ay, kurus: kurus(h.tutar) }));
+  return { dagilim, belgeler, dagitilanlar, yilinBaglananlari, rapor: (kapsam: Kapsam): Rapor => gerceklesmeRaporu({ ...g, kapsam, giderler, gelirler, baglananlar, butce }) };
+}
 
-  const yilinki = dagilim.baglananlar.filter((x) => baglananYili(x, g.bugun) === g.yil), sonraki = dagilim.baglananlar.filter((x) => baglananYili(x, g.bugun) > g.yil && kapsamda(x.birimNo));
-  const acik = yilinki.filter((x) => x.durum === 'acik'), icindeki = yilinki.filter((x) => kapsamda(x.birimNo));
+type NotKaydi = ButceRaporuCevabi['notKayitlari'][number];
+interface NottakiKayit { firmaId: number | null; no: string | null; tarih: string | null; kurus: number | null }
+async function notKayitlari(db: Db, notlar: readonly (readonly [NotKaydi['not'], readonly NottakiKayit[]])[]): Promise<NotKaydi[]> {
+  const secilen = notlar.map(([not, l]) => [not, [...l].sort((a, b) => (b.kurus ?? 0) - (a.kurus ?? 0)).slice(0, NOT_KAYDI_SINIRI)] as const);
+  const firmalar = await firmaAdlari(db, [...new Set(secilen.flatMap(([, l]) => l.flatMap((x) => (x.firmaId === null ? [] : [x.firmaId]))))]);
+  return secilen.flatMap(([not, l]) => l.map((x) => ({ not, no: x.no, firma: x.firmaId === null ? null : firmalar.get(x.firmaId) ?? null, tarih: x.tarih, tutar: tlVarsa(x.kurus) })));
+}
+
+type OkunanNot = sorgular.SapmaNotuSatiri & SapmaNotuKaydi;
+const notlariOku = async (db: Db, g: Donem): Promise<OkunanNot[]> =>
+  (await sorgular.sapmaNotlari(db, g.yil, g.ay)).map((n) => ({ ...n, butceKurus: kurus(n.butce), gerceklesenKurus: kurus(n.gerceklesen) }));
+
+export async function butceRaporu(db: Db, k: Kullanici, g: Donem & { birim: Kapsam['birim'] | undefined }): Promise<ButceRaporuCevabi> {
+  const { goren, kapsam } = await kapsamAl(db, k, g.birim);
+  const onayli = (await onayliYillar(db)).find((y) => y.yil === g.yil);
+  const bas = { yil: g.yil, ay: g.ay, birim: kapsam.birim, personelHaric: !kapsam.personel, notYazar: notYazarMi(goren, k), birimler: goren.birimler };
+  if (onayli === undefined) return { ...bas, kaynak: null, satirlar: [], giderToplami: null, notlar: null, notKayitlari: [], nedenBekleyen: [] };
+
+  const v = await yilinVerisi(db, g, onayli.id);
+  const kapsamda = (birimNo: number | null): boolean => kapsam.birim === 'hepsi' || birimNo === kapsam.birim;
+  const icindeki = v.yilinBaglananlari.filter((x) => kapsamda(x.birimNo)), sonraki = v.dagilim.baglananlar.filter((x) => baglananYili(x, g.bugun) > g.yil && kapsamda(x.birimNo));
   const eski = icindeki.filter((x) => x.durum === 'faturasi_baglanmamis'), eksik = icindeki.filter((x) => x.faturasiEksik);
-  const baglananlar: BaglananPayi[] = acik.flatMap((x) => (x.tl === null ? [] : [{ birimNo: x.birimNo, kalem: x.kalem, kurus: x.tl }]));
-  const acikFirmalar = new Set(acik.map((x) => x.firmaId));
-  const bagsiz = belgeler.filter((b) => !b.iade && !b.siparisli && b.kategori === 'mal_alimi' && b.firmaId !== null && acikFirmalar.has(b.firmaId) && b.ay <= g.ay && kapsamda(b.birimNo));
-  const r = gerceklesmeRaporu({
-    yil: g.yil, ay: g.ay, bugun: g.bugun, kapsam: g.kapsam, giderler, gelirler, baglananlar,
-    butce: (await hucreler(db, onayli.id)).map((h) => ({ birimNo: h.birimNo, kalem: h.kalem, ay: h.ay, kurus: kurus(h.tutar) })),
-  });
+  const acikFirmalar = new Set(v.yilinBaglananlari.filter((x) => x.durum === 'acik').map((x) => x.firmaId));
+  const bagsiz = v.belgeler.filter((b) => !b.iade && !b.siparisli && b.kategori === 'mal_alimi' && b.firmaId !== null && acikFirmalar.has(b.firmaId) && b.ay <= g.ay && kapsamda(b.birimNo) && (kapsam.personel || b.kalem !== 'personel'));
+  const dagitilan = v.dagitilanlar.filter((d) => d.belge.ay <= g.ay && d.paylar.some((p) => kapsamda(p.birimNo)));
+  const belgeKaydi = (b: sorgular.YilBelgesi): NottakiKayit => ({ firmaId: b.firmaId, no: b.belgeNo, tarih: b.tarih, kurus: gideriBol({ ...b, dagilim: null })[0]?.kurus ?? 0 });
+  const siparisKaydi = (x: (typeof icindeki)[number]): NottakiKayit => ({ firmaId: x.firmaId, no: x.siparisNo, tarih: x.termin, kurus: x.tl });
+  const kursuz = icindeki.filter((x) => x.tl === null);
+
+  const r = v.rapor(kapsam), notlar = await notlariOku(db, g);
+  const adlar = await kisiAdlari(db, notlar.map((n) => n.kisiId));
+  const satirNotu = (s: RaporSatiri): SatirNotu => {
+    const n = satirinNotu(notlar, kapsam.birim, g.ay, s);
+    return n && { ay: n.ay, neden: n.neden, onlem: n.onlem, butce: n.butce, gerceklesen: n.gerceklesen, kisi: { id: n.kisiId, ad: adlar.get(n.kisiId) ?? null }, zaman: n.zaman, eskiTutar: n.eskiTutar };
+  };
+  const altKapsamlar: Kapsam['birim'][] = kapsam.birim === 'hepsi' ? ['hepsi', null, ...goren.birimler.map((x) => x.no)] : [kapsam.birim];
   return {
-    ...bas, kaynak: { surumNo: onayli.surumNo, onay: onayli.onay }, satirlar: r.satirlar.map(satirCevabi), giderToplami: satirCevabi(r.giderToplami),
+    ...bas, kaynak: { surumNo: onayli.surumNo, onay: onayli.onay }, satirlar: r.satirlar.map((s) => satirCevabi(s, satirNotu(s))), giderToplami: satirCevabi(r.giderToplami, null),
     notlar: {
-      siparistenDagitilan,
+      siparistenDagitilan: dagitilan.length,
       siparisiBagsiz: { adet: bagsiz.length, tutar: tl(bagsiz.reduce((t, b) => t + gideriBol({ ...b, dagilim: null })[0]!.kurus, 0)) },
       faturasiBaglanmamis: { adet: eski.length, tutar: tl(eski.reduce((t, x) => t + (x.tl ?? 0), 0)) },
       faturasiEksik: { adet: eksik.length, tutar: tl(eksik.reduce((t, x) => t + (x.tl ?? 0), 0)) },
       sonrakiYil: { adet: sonraki.length, tutar: tl(sonraki.reduce((t, x) => t + (x.tl ?? 0), 0)) },
-      hesaplanamayan: icindeki.filter((x) => x.tl === null).length, yaklasik: icindeki.filter((x) => x.tl !== null && x.yaklasik).length,
-      eslenmemisBirim: kapsamda(null) ? dagilim.eslenmemisBirim : 0,
+      hesaplanamayan: kursuz.length, yaklasik: icindeki.filter((x) => x.tl !== null && x.yaklasik).length,
+      eslenmemisBirim: kapsamda(null) ? v.dagilim.eslenmemisBirim : 0,
     },
+    notKayitlari: goren.tam ? await notKayitlari(db, [
+      ['siparistenDagitilan', dagitilan.map((d) => belgeKaydi(d.belge))], ['siparisiBagsiz', bagsiz.map(belgeKaydi)],
+      ['faturasiEksik', eksik.map(siparisKaydi)], ['faturasiBaglanmamis', eski.map(siparisKaydi)], ['sonrakiYil', sonraki.map(siparisKaydi)], ['hesaplanamayan', kursuz.map(siparisKaydi)],
+    ]) : [],
+    nedenBekleyen: altKapsamlar.flatMap((birim) => nedenBekleyenler(birim === kapsam.birim ? r.satirlar : v.rapor({ ...kapsam, birim }).satirlar, notlar, birim, g.ay)),
   };
+}
+
+// Tutarları kişi yollamaz: not, kaydedildiği andaki rapora yazılır.
+export async function sapmaNotuYaz(db: Db, k: Kullanici, g: Donem & { birim: Kapsam['birim']; kalem: YilButcesiKalemi; neden: string; onlem: string | null }): Promise<{ id: number }> {
+  const { goren, kapsam } = await kapsamAl(db, k, g.birim);
+  if (!notYazarMi(goren, k)) throw yetkiYok('Sapma nedenini bütçeyi giren ya da birimin müdürü yazar.');
+  if (!kapsam.personel && g.kalem === 'personel') throw yetkiYok('Personel kaleminin nedenini yalnız bütçeyi giren yazar.');
+  const onayli = (await onayliYillar(db)).find((y) => y.yil === g.yil);
+  if (onayli === undefined) throw gecersiz(`${g.yil} için onaylı yıl bütçesi yok.`);
+  const satir = (await yilinVerisi(db, g, onayli.id)).rapor(kapsam).satirlar.find((s) => s.kalem === g.kalem);
+  if (!satir || !satir.birikimli.sinirAsildi || satir.birikimli.butce === null) throw gecersiz('Bu kalem artık sınırı aşmıyor; sayfayı yenileyin.');
+  return (await sorgular.sapmaNotuEkle(db, { ...g, butceId: onayli.id, butce: tl(satir.birikimli.butce), gerceklesen: tl(satir.birikimli.gerceklesen) }, k.id))!;
 }

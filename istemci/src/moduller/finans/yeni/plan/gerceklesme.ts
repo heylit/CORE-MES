@@ -1,7 +1,8 @@
-import type { ButceRaporuCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import type { ButceRaporuCevabi, SapmaNotu, YilButcesiKalemi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { CsvDegeri } from '../../../../ortak/veri/csv.ts';
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
-import { sayiMetni, tl } from '../bicim.ts';
+import { sayiMetni, tarih, tl } from '../bicim.ts';
 import { AY_ADLARI, kalemAdi, yilSecenekleri } from './yil-butcesi.ts';
 
 export type RaporSatiri = ButceRaporuCevabi['satirlar'][number];
@@ -35,17 +36,39 @@ export function satirDurumu(s: RaporSatiri): { ad: string; ton: RozetTonu } | nu
 export const oranMetni = (oran: number | null): string => (oran === null ? '' : `${oran < 0 ? '-' : ''}%${sayiMetni(Math.abs(oran), 1)}`);
 
 const CSV_BASLIKLARI = [
-  'Kalem', 'Ay bütçesi', 'Ay gerçekleşeni', 'Ay sapması', 'Yılbaşından beri bütçe', 'Yılbaşından beri gerçekleşen', 'Yılbaşından beri sapma', 'Sapma (%)', 'Bağlanan', 'Yıllık bütçe', 'Yıl sonu tahmini', 'Durum',
+  'Kalem', 'Ay bütçesi', 'Ay gerçekleşeni', 'Ay sapması', 'Yılbaşından beri bütçe', 'Yılbaşından beri gerçekleşen', 'Yılbaşından beri sapma', 'Sapma (%)', 'Bağlanan', 'Yıllık bütçe', 'Yıl sonu tahmini', 'Durum', 'Neden', 'Önlem',
 ] as const;
 export function raporCsv(r: ButceRaporuCevabi): { basliklar: readonly string[]; satirlar: CsvDegeri[][] } {
   const sayi = (t: string | null): number | null => (t === null ? null : Number(t));
   const satir = (s: RaporSatiri, ad: string): CsvDegeri[] => [
     ad, sayi(s.ay.butce), sayi(s.ay.gerceklesen), sayi(s.ay.sapma), sayi(s.birikimli.butce), sayi(s.birikimli.gerceklesen), sayi(s.birikimli.sapma), s.birikimli.oran,
     sayi(s.baglanan), sayi(s.yillikButce), sayi(s.tahmin), satirDurumu(s)?.ad ?? '',
+    s.sapmaNotu === null ? '' : `${s.sapmaNotu.ay === r.ay ? '' : `${AY_ADLARI[s.sapmaNotu.ay - 1]!}: `}${s.sapmaNotu.neden}`, s.sapmaNotu?.onlem ?? '',
   ];
   return { basliklar: CSV_BASLIKLARI, satirlar: [...r.satirlar.map((s) => satir(s, satirAdi(s))), ...(r.giderToplami ? [satir(r.giderToplami, TOPLAM_ADI)] : [])] };
 }
 
+// Açıklaması tabloda yazan kalemin kısa adı.
+export const kisaKalemAdi = (k: YilButcesiKalemi): string => kalemAdi(k).split(' (')[0]!;
+// Nedeni istenen ya da yazılmış kalemler; önceki ayın notu görünür ama bu ay yine neden bekler.
+export const nedenSatirlari = (r: ButceRaporuCevabi): { kalem: YilButcesiKalemi; satir: RaporSatiri; bekliyor: boolean }[] =>
+  r.satirlar.flatMap((s) => (s.kalem !== null && (s.birikimli.sinirAsildi || s.sapmaNotu !== null) ? [{ kalem: s.kalem, satir: s, bekliyor: r.nedenBekleyen.some((b) => b.birim === r.birim && b.kalem === s.kalem) }] : []));
+export function bekleyenBirimler(r: ButceRaporuCevabi): { birim: number | null; kalemler: YilButcesiKalemi[] }[] {
+  const l = new Map<number | null, YilButcesiKalemi[]>();
+  for (const b of r.nedenBekleyen) if (b.birim !== r.birim && b.birim !== 'hepsi') l.set(b.birim, [...l.get(b.birim) ?? [], b.kalem]);
+  return [...l].map(([birim, kalemler]) => ({ birim, kalemler }));
+}
+export const notYazani = (n: SapmaNotu, ay: number): string => [
+  `${n.kisi.ad ?? 'Bilinmeyen kişi'}, ${tarih(tesisGunu(Date.parse(n.zaman)))}`,
+  ...(n.ay === ay ? [] : [`${AY_ADLARI[n.ay - 1]!} ayı için yazıldı`]),
+  ...(n.eskiTutar ? [`eski tutara göre: gerçekleşen ${tl(Number(n.gerceklesen))}, bütçe ${tl(Number(n.butce))}`] : []),
+].join('; ');
+
+// Sırası not sırasıdır (`raporNotlari`).
+export const NOT_KAYDI_ADLARI: Record<ButceRaporuCevabi['notKayitlari'][number]['not'], string> = {
+  siparistenDagitilan: 'Satırları tam eşlenmemiş fatura', siparisiBagsiz: 'Siparişe bağlanmamış fatura', faturasiEksik: 'Faturası eksik olabilecek sipariş',
+  faturasiBaglanmamis: 'Teslim alınmış, faturası bağlanmamış sipariş', sonrakiYil: 'Teslimi sonraki yıla kalan sipariş', hesaplanamayan: 'Kuru olmayan sipariş',
+};
 // Rapordaki sayının neyi içerip içermediği: yalnız sıfırdan büyük olan yazılır.
 export function raporNotlari(r: ButceRaporuCevabi): string[] {
   const n = r.notlar;

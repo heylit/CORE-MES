@@ -56,6 +56,7 @@ export {
 } from './genel-gider/servis.ts';
 // 4947 madde 22: bütçenin birimleri İK departmanlarıdır; liste kablolamada bağlanır, finans İK'yı ithal etmez.
 export { alimDagilimiCozucusuKaydet as alimDagilimiCozucusu } from './butce-raporu/alim-dagilimi.ts';
+export { yonetilenBirimCozucusuKaydet as yonetilenBirimCozucusu } from './butce-raporu/servis.ts';
 export { birimCozucusuKaydet as butceBirimCozucusu } from './yil-butcesi/servis.ts';
 // Tek bütçenin öteki okuyucuları: satın alma birimleri ve İK departmanı. Eski tutarını yazan modül önce `eskiTutarYazimi`nı çağırır.
 export { eskiTutarKapali, eskiTutarKapaliYili, eskiTutarYazimi, onayIsiKaydet as butceOnayIsi, yilinAlimButcesi, yilinPersonelButcesi, type YilinButcesi } from './yil-butcesi/servis.ts';

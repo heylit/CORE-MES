@@ -1,5 +1,5 @@
 import type { FirmaTuru } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
-import { durumKur, verileriHazirla, yuvarla, type FinansHamVerisi, type FirmaCekirdegi } from '#paylasilan/finans-motor/donustur.ts';
+import { durumKur, kategoriKalemi, verileriHazirla, yuvarla, type FinansHamVerisi, type FirmaCekirdegi } from '#paylasilan/finans-motor/donustur.ts';
 import { kdvDahildenNet, olcekli } from '#paylasilan/finans-motor/kdv.ts';
 import { finansMotoru } from '#paylasilan/finans-motor/motor.ts';
 import { BUTCE_DISI_KATEGORILER, type ButceGiderKalemi } from '#paylasilan/sozlesme/finans.ts';
@@ -227,6 +227,15 @@ export function butceAlaniHatasi(b: { yon: Yon; tur: string; kategori: string },
   if (b.yon === 'gelir') return 'Birim ve bütçe kalemi yalnız gider belgesine yazılır.';
   return 'KDV ödemesi ve kredi anaparası bütçeye girmez; birim ve bütçe kalemi yazılmaz.';
 }
+
+// Birim başına personel gideri yalnız bütün bütçeyi görene açıktır: ötekine giden belge ve düzenli ödemede personel kaleminin birimi boştur,
+// yoksa belgeler birime göre toplanıp raporda gizlenen tutar bulunurdu.
+export const butceninTamaminiGorurMu = (islemler: readonly string[]): boolean => islemler.includes('finans.butce-yaz') || islemler.includes('finans.butce-onayla');
+const personelGideriMi = (b: { kategori: string; butceKalemi: ButceGiderKalemi | null }): boolean => (b.butceKalemi ?? kategoriKalemi(b.kategori)) === 'personel';
+export const personelBirimiGizle = <T extends ButceAlanlari & { kategori: string }>(tam: boolean, b: T): T => (tam || !personelGideriMi(b) ? b : { ...b, butceBirimNo: null });
+// Gizli birimi boş gören yazarsa kayıttaki birim silinmez.
+export const birimiKoru = (tam: boolean, eski: (ButceAlanlari & { kategori: string }) | null, gelen: number | null | undefined): number | null | undefined =>
+  (!tam && gelen === null && eski !== null && personelGideriMi(eski) ? undefined : gelen);
 
 // K-9: dağıtım satırı belgenin para biriminde kapanan ve ödemenin para biriminde ödenen tutarı ve aradaki kuru taşır.
 // Aynı para biriminde kur 1, iki tutar eşittir; farklı para biriminde kur zorunludur ve ödenen = kapanan x kur.
