@@ -20,7 +20,7 @@ export function BilgiSatiri({ b, secim = SECIM_KAPALI, acildi, arsivle = true, e
   };
   const kunye = b.yayin === null ? null : `${YAYIN_TURU[b.yayin.tur].ad}, ${b.yayin.gonderen ?? 'Bildirim merkezi'}`;
   return (
-    <li className="bm-is" data-yeni={b.okundu === null ? '' : undefined}>
+    <li className="bm-is" data-yeni={b.okundu === null ? '' : undefined} data-yapildi={etiket === 'Yapıldı' ? '' : undefined}>
       <div className="bm-satir">
         {secim.acik && <SecimKutusu etiket={`Seç: ${b.baslik}`} durum={secimDurumu(secim, [b.id])} degistir={(a) => secim.degistir([b.id], a)} />}
         <button type="button" className="bm-ac" onClick={ac} aria-label={`${b.baslik}${b.okundu === null ? ', okunmamış' : ''}`}>
