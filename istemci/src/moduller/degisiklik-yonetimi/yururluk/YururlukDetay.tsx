@@ -21,6 +21,8 @@ const DEGISEN_SUTUNLARI: readonly Sutun<YururlukDegiseni & { sira: number }>[] =
   { anahtar: 'eski', baslik: 'Eski', hucre: (d) => d.eski ?? '—', csv: (d) => d.eski ?? '' },
   { anahtar: 'yeni', baslik: 'Yeni', hucre: (d) => <strong>{d.yeni ?? '—'}</strong>, csv: (d) => d.yeni ?? '' },
 ];
+// NC programının başlık alanlarında yer yoktur; bütün satırlar yersizse sütun boş durmaz.
+const YERSIZ_SUTUNLAR = DEGISEN_SUTUNLARI.filter((s) => s.anahtar !== 'yer');
 
 function KabulPenceresi({ kayit, ad, kapat }: { kayit: YururlukKaydiCevabi; ad: string; kapat: () => void }) {
   const { bildir } = useBildirim();
@@ -125,7 +127,7 @@ export function YururlukDetay() {
       )}
       <Kart baslik="Ne değişti">
         <Tablo
-          etiket="Ne değişti" sutunlar={DEGISEN_SUTUNLARI} satirlar={satirlar.map((d, sira) => ({ ...d, sira }))} satirAnahtari={(d) => d.sira}
+          etiket="Ne değişti" sutunlar={satirlar.some((d) => d.yer !== null) ? DEGISEN_SUTUNLARI : YERSIZ_SUTUNLAR} satirlar={satirlar.map((d, sira) => ({ ...d, sira }))} satirAnahtari={(d) => d.sira}
           bosMesaj="Eski ve yeni değer kayıtlı değil."
         />
         {toplam > satirlar.length && <p className="tc-dy-kucuk tc-dy-soluk">{`${toplam} değişikliğin ilk ${satirlar.length} tanesi.`}</p>}

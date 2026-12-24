@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { YURURLUK_TURLERI, yururlukTuruMetni } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { YururlukKaydiCevabi, YururlukKaydiSatiri, YururlukKayitlariCevabi, YururlukUyarisi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { revizyonGecisi } from './YururlukKutusu.tsx';
 import { OKUR, YONETICI, ac, adres, json, kurul, sunucuKur } from '../test-ortak.tsx';
 import { useYururlukOnayi, yururlukEngeli } from '../../../ortak/yururluk/YururlukUyarisi.tsx';
 
@@ -60,12 +61,28 @@ describe('4952 Bugün sayfasında emirsiz yürürlük kutusu', () => {
   });
 });
 
+describe('4952 revizyon geçişi', () => {
+  it.each([
+    ['00', '01', '00 → 01'], [null, 'Rev 1', 'Rev 1'],
+    ['ORN-1.H sürüm 2', 'ORN-1.H sürüm 4', 'ORN-1.H sürüm 2 → sürüm 4'],
+    ['ORN-1.H sürüm 2', 'ORN-2.H sürüm 4', 'ORN-1.H sürüm 2 → ORN-2.H sürüm 4'],
+    ['OP 10 sürüm 2', 'OP 20 sürüm 3', 'OP 10 sürüm 2 → OP 20 sürüm 3'],
+  ])('%s ve %s', (eskiRevizyon, revizyon, beklenen) => { expect(revizyonGecisi({ eskiRevizyon, revizyon })).toBe(beklenen); });
+});
+
 describe('4952 emirsiz yürürlük kaydı', () => {
   const YOL = '/degisiklik-yonetimi/degisiklikler/emirsiz/5';
   const kur = (govde: () => YururlukKaydiCevabi, kisi = YONETICI) => sunucuKur(kisi, (yol, yontem) => {
     if (yontem === 'GET' && yol === '/degisiklik-yonetimi/yururluk-kayitlari/5') return json(200, govde());
     if (yontem === 'POST' && yol.startsWith('/degisiklik-yonetimi/yururluk-kayitlari/5/')) return json(200, govde());
     return undefined;
+  });
+
+  it('hiçbir satırda yer yoksa Yer sütunu çıkmaz', async () => {
+    kur(() => kayit({ degisenler: { toplam: 1, satirlar: [{ yer: null, alan: 'Çevrim süresi', eski: '14.2', yeni: '11.7' }] } }));
+    ac(YOL);
+    const tablo = await screen.findByRole('table', { name: 'Ne değişti' });
+    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Alan', 'Eski', 'Yeni']);
   });
 
   it('bekleyen kayıtta üretimin beklemediği yazar; birim kendi satırını kayıt ucuna imzalar', async () => {

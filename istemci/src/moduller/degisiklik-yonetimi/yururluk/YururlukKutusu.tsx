@@ -9,12 +9,18 @@ import { zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from '../anahtarlar.ts';
 import { KOK, malzemeMetni, YururlukHalRozeti, yururlukYolu } from '../gosterim.tsx';
 
-export const revizyonGecisi = (k: Pick<YururlukKaydiSatiri, 'eskiRevizyon' | 'revizyon'>): string => (k.eskiRevizyon === null ? k.revizyon : `${k.eskiRevizyon} → ${k.revizyon}`);
+// Sürümlenen türün etiketi kaydın adıyla başlar ("ORN-1.H sürüm 4"); ad değişmediyse bir kez yazılır.
+const SURUM_EKI = / sürüm \d+$/;
+export function revizyonGecisi({ eskiRevizyon: eski, revizyon: yeni }: Pick<YururlukKaydiSatiri, 'eskiRevizyon' | 'revizyon'>): string {
+  if (eski === null) return yeni;
+  const ek = SURUM_EKI.exec(yeni)?.[0];
+  return `${eski} → ${ek !== undefined && eski.replace(SURUM_EKI, '') === yeni.replace(SURUM_EKI, '') ? ek.trim() : yeni}`;
+}
 const parcalar = (k: YururlukKaydiSatiri): string => k.malzemeler.map(malzemeMetni).join(', ');
 
 const SUTUNLAR: readonly Sutun<YururlukKaydiSatiri>[] = [
   { anahtar: 'parca', baslik: 'Parça', hucre: (k) => <div><strong className="tc-dy-mono">{parcalar(k)}</strong><div className="tc-dy-kucuk tc-dy-soluk">{YURURLUK_TURU_ADLARI[k.tur]}</div></div>, csv: parcalar },
-  { anahtar: 'revizyon', baslik: 'Revizyon', hucre: revizyonGecisi, mono: true, kirilmaz: true },
+  { anahtar: 'revizyon', baslik: 'Revizyon', hucre: revizyonGecisi, mono: true },
   { anahtar: 'alan', baslik: 'Yürürlüğe alan', hucre: (k) => <div>{k.alan.kisiAdi ?? '—'}<div className="tc-dy-kucuk tc-dy-soluk">{zamanMetni(k.alan.zaman)}</div></div>, csv: (k) => k.alan.kisiAdi ?? '' },
   {
     anahtar: 'hal', baslik: 'Durum', csv: (k) => k.hal,
