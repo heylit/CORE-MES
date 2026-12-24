@@ -207,17 +207,20 @@ export function personelSuz(liste: readonly Personel[], s: PersonelSuzgeci, b: S
   });
 }
 
-export type PersonelSiraAlani = 'ad' | 'sicil' | 'dept' | 'giris' | 'izin';
+export type PersonelSiraAlani = 'ad' | 'sicil' | 'dept' | 'giris' | 'izin' | 'kidem' | 'durum';
 
 export function personelSirala(
   liste: readonly Personel[], alan: PersonelSiraAlani, yon: 'artan' | 'azalan',
-  b: { departmanAdi: (id: string | undefined) => string; kalanIzin?: (p: Personel) => number | null },
+  b: { departmanAdi: (id: string | undefined) => string; kalanIzin?: (p: Personel) => number | null; durum?: (p: Personel) => string },
 ): Personel[] {
   const anahtar = (p: Personel): string | number => {
     switch (alan) {
       case 'sicil': return Number.parseInt(p.sicilNo ?? '', 10) || 0;
       case 'dept': return b.departmanAdi(p.departmanId);
       case 'giris': return p.iseGiris ?? '';
+      // Kıdem işe girişin tersidir: en eski giren en kıdemli.
+      case 'kidem': return p.iseGiris ? -Date.parse(p.iseGiris) : Number.NEGATIVE_INFINITY;
+      case 'durum': return b.durum?.(p) ?? '';
       case 'izin': return b.kalanIzin?.(p) ?? Number.NEGATIVE_INFINITY;
       case 'ad':
       default: return adSoyadMetni(p);

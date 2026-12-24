@@ -56,7 +56,7 @@ const OPERASYONLAR: OperasyonlarCevabi = {
   ],
 };
 
-interface SunucuSecenekleri { isTanimi?: IsTanimiCevabi; operasyonlar?: OperasyonlarCevabi }
+interface SunucuSecenekleri { isTanimi?: IsTanimiCevabi; operasyonlar?: OperasyonlarCevabi; markalananToplam?: number }
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -127,7 +127,7 @@ function sunucuKur(
     if (yol === '/markalama/emirler/5/ozet?tanimId=7') {
       return json(200, { uretimEmriId: 5, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 1 }, dogrulanan: 3 } satisfies EmirOzetiCevabi);
     }
-    if (yol.startsWith('/markalama/markalanan-malzemeler?')) return json(200, MARKALANANLAR);
+    if (yol.startsWith('/markalama/markalanan-malzemeler?')) return json(200, { ...MARKALANANLAR, toplam: secenek.markalananToplam ?? MARKALANANLAR.toplam });
     if (yol.startsWith('/markalama/birimler?') || yol === '/markalama/birimler') return json(200, { birimler: [birim({ durum: birimDurumu })] } satisfies BirimlerCevabi);
     if (yol === '/markalama/birimler/markala') return json(200, birim());
     if (yol === '/markalama/birimler/31') {
@@ -510,6 +510,17 @@ describe('Hatalı markalama', () => {
 const serilereGec = async (): Promise<void> => { fireEvent.click(await screen.findByRole('tab', { name: /Seriler/ })); };
 
 describe('Seri izleme', () => {
+  it('4814: markalanan malzemeler sunucuda dizilir; ikinci sayfadan birinciye döner', async () => {
+    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], { markalananToplam: 120 });
+    ac(<Izleme />);
+    await screen.findByText('UE-DNM-1');
+    const son = () => cagrilar.filter((c) => c.yol.startsWith('/markalama/markalanan-malzemeler?')).at(-1)?.yol.split('?')[1];
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
+    await waitFor(() => expect(son()).toBe('donem=30&sevk=hepsi&sayfa=2&sayfaBoyu=50'));
+    fireEvent.click(document.querySelector('[data-sutun="adet"] .tc-tablo-sirala')!);
+    await waitFor(() => expect(son()).toBe('donem=30&sevk=hepsi&sayfa=1&sayfaBoyu=50&sirala=adet&yon=artan'));
+  });
+
   it('4527: açılış markalanan malzemelerdir; sevk durumu, bölünmüş sevk, sevksiz ve kesintili aralık görünür', async () => {
     const cagrilar = sunucuKur(YONETICI);
     ac(<Izleme />);

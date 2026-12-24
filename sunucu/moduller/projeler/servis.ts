@@ -21,7 +21,7 @@ import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { bildirimGonder, bildirimKapat, kararMetni, enYuksekKademeler } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kisiAdlari, kisiSecenekleri as kisiListesi, kisininRolleri, rolSecenekleri as rolListesi, rollerdekiKisiler } from '../kisiler/disari.ts';
-import { firmaAdlari, firmaAra, firmaKisaltmasi, firmaOzeti, firmaVarMi } from '../musteri-tedarikci/disari.ts';
+import { firmaAdlari, firmaAdSirasi, firmaAra, firmaKisaltmasi, firmaOzeti, firmaVarMi } from '../musteri-tedarikci/disari.ts';
 import { projeTeklifSonuclari, siparisAyrintisi, siparisKilitliAyrinti, siparisListesi } from '../siparisler/disari.ts';
 import {
   FIRMA_YOK, GOREV_YOK, SIPARISSIZ_BAGLANMAZ, acilisBitisi, bitisBaglaReddi, KILOMETRE_TASI_YOK, KOD_KULLANILIYOR, ONCEKI_DONGU, PROJE_ARSIVDE_DEGIL, PROJE_YOK, STATU_YOK, aramaKalibi, butce, firmaReddi,
@@ -82,9 +82,10 @@ export async function projeListesi(db: Db, sorgu: ProjeListesiSuzgeci, maliyetGo
   const suzgec = {
     kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, statuId: sorgu.statuId ?? null, kategori: sorgu.kategori ?? null, arsiv: sorgu.arsiv === '1',
   };
+  const firmaSirasi = sorgu.sirala === 'firma' ? await firmaAdSirasi(db) : [];
   return sayfaliListe(sorgu, {
     say: () => sorgular.projeSay(db, suzgec),
-    satirlar: async (dilim) => cevir(db, await sorgular.projeSatirlari(db, suzgec, sorgu, dilim), maliyetGorur),
+    satirlar: async (dilim) => cevir(db, await sorgular.projeSatirlari(db, suzgec, sorgu, firmaSirasi, dilim), maliyetGorur),
   });
 }
 

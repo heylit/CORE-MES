@@ -384,6 +384,12 @@ describe('Logo\'dan cari arama ve alma (gerçek PostgreSQL, sahte köprü)', () 
     assert.deepEqual([suzulen.govde.uyan, suzulen.govde.satirlar.map((s) => s.kod), suzulen.govde.sayilar.tumu], [1, ['LCB.003'], 5]);
     const aranan = await liste('yazan', `?ara=${encodeURIComponent('LCB İKİ')}`);
     assert.deepEqual(aranan.govde.satirlar.map((s) => s.kod), ['LCB.002']);
+    // 4814: sıra bütün listede; "Tümünü seç" de görünen sırayı izler.
+    const sirali = async (s: string) => (await liste('yazan', `?sirala=${s}`)).govde.satirlar.map((x) => x.kod);
+    assert.deepEqual(await sirali('logo&yon=azalan'), [uzun, 'LCB.004', 'LCB.003', 'LCB.002', 'LCB.001']);
+    assert.deepEqual(await sirali('core'), ['LCB.003', 'LCB.001', 'LCB.002', 'LCB.004', uzun]);
+    assert.deepEqual((await liste('yazan', '?sirala=core')).govde.secilebilir.map((s) => s.kod), ['LCB.003', 'LCB.001']);
+    assert.equal((await liste('yazan', '?sirala=islem')).durum, 400);
     assert.equal((await liste('yazan', '?ara=L')).durum, 400);
     assert.deepEqual(cagrilar, []);
     logoCariAynasiKaydet(null);
