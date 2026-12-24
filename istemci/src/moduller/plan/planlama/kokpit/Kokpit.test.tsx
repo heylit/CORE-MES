@@ -119,6 +119,9 @@ describe('Kokpit', () => {
     expect(document.querySelector('[data-is="2.20"]')?.hasAttribute('data-sabit')).toBe(false);
     expect(document.querySelector('[data-is="2.20"]')?.getAttribute('aria-label')).toContain('sürüyor, taşınırsa durdurulur');
     expect(document.querySelector('[data-is="2.30"]')?.hasAttribute('data-sabit')).toBe(true);
+    // Günler süren işin bitişi günüyle, gün içinde bitenin yalnız saatiyle yazar (4950 PL-5).
+    expect(document.querySelector('[data-is="2.30"]')?.getAttribute('aria-label')).toMatch(/ · \d\d\.\d\d \S+ \d\d:\d\d – \d\d\.\d\d \S+ \d\d:\d\d · /);
+    expect(is?.getAttribute('aria-label')).toMatch(/ · \d\d\.\d\d \S+ \d\d:\d\d – \d\d:\d\d · /);
   });
 
   it('durdurulup taşınan iş sahada sürerken çubuk adında "terminalde durdurulmayı bekliyor" yazar (3414-7 a)', () => {

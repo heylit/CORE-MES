@@ -5,6 +5,7 @@ import { adimKimligi, adimPaylari, aqlYazisi, durumYazisi, payIlerlemeYazisi, pa
 import { HazirlikAyrintisi, HazirlikCipi } from './HazirlikPanosu.tsx';
 import { isHazirligi, useHazirlik } from './hazirlik.ts';
 import { ilerlemeOzeti, komsuOzeti, tezgahSecenekleri, type AdimSayimi, type TasimaTahmini } from './pano.ts';
+import { bitisYazisi } from './tablo.ts';
 
 // 3663, 3808: adım bilgi panosu. Seçili adımda çubuğun altında 3 satırlık küçük kart (kip "kart"; "Ayrıntı" ile sağ kenarda tam içerik, kip "kenar"), telefonda alt sayfa (kip "sayfa":
 // 3 satırla başlar, "Ayrıntı" ile tam içeriğe genişler), sürüklerken sabit köşede (kip "surukle", fareyi tutmaz). Pano bilgidir: düğmeleri yalnız kartı kapatmak, ayrıntıyı açmak ve
@@ -27,7 +28,6 @@ export interface AdimPanosuOzellikleri {
   yerlestir?: (el: HTMLElement | null) => void;
 }
 
-const saatYaz = (zaman: (t: number) => string, t: number): string => zaman(t).slice(-5);
 // Küçük kartta hafta günü kısaltması yazılmaz ("20.10 Sal 08:00" -> "20.10 08:00"); çubuk ipucunda tam yazılır.
 const gunsuz = (z: string): string => z.replace(/ \p{L}{2,4} (?=\d)/u, ' ');
 
@@ -92,7 +92,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
           </div>
           <div className="tc-pyq-pano-sat" data-pano="zaman">
             <Simge ad="clock" boyut="k" />
-            <span>{gunsuz(zaman(x.S))} – {saatYaz(zaman, x.C)}</span>
+            <span>{gunsuz(zaman(x.S))} – {bitisYazisi(zaman, x.S, x.C)}</span>
             <small>{sureYaz(x.C - x.S)}{aqlY && <span data-pano-aql-ici=""> · <b data-pano-aql={aqlY.normal ? undefined : 'siki'}>{aqlY.kisa}</b></span>} · {kod(x.m)} · {e.adet} adet</small>
           </div>
           {aqlY && (
@@ -129,8 +129,8 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
           <dt>Zaman</dt>
           <dd>
             {surukle
-              ? <>{zaman(hedef.tahmin.yeniS)} – {saatYaz(zaman, hedef.tahmin.yeniC)} <small>({Math.abs(fark) < 0.01 ? 'aynı saat' : `${sureYaz(fark)} ${fark < 0 ? 'erken' : 'geç'}`})</small></>
-              : <>{zaman(x.S)} – {saatYaz(zaman, x.C)} <small>({sureYaz(x.C - x.S)} · {kod(x.m)})</small></>}
+              ? <>{zaman(hedef.tahmin.yeniS)} – {bitisYazisi(zaman, hedef.tahmin.yeniS, hedef.tahmin.yeniC)} <small>({Math.abs(fark) < 0.01 ? 'aynı saat' : `${sureYaz(fark)} ${fark < 0 ? 'erken' : 'geç'}`})</small></>
+              : <>{zaman(x.S)} – {bitisYazisi(zaman, x.S, x.C)} <small>({sureYaz(x.C - x.S)} · {kod(x.m)})</small></>}
           </dd>
         </div>
         {aql && aqlY && (
@@ -152,8 +152,8 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
               </>
             ) : (
               <>
-                {komsu.once ? <>Önce <b>{komsu.once.ad}</b> {saatYaz(zaman, komsu.once.bitis)}'de biter</> : 'İlk adım'}
-                {komsu.sonra ? <> · sonra <b>{komsu.sonra.ad}</b> {saatYaz(zaman, komsu.sonra.baslangic)}'de başlar</> : ' · son adım'}
+                {komsu.once ? <>Önce <b>{komsu.once.ad}</b> {bitisYazisi(zaman, x.S, komsu.once.bitis)}'de biter</> : 'İlk adım'}
+                {komsu.sonra ? <> · sonra <b>{komsu.sonra.ad}</b> {bitisYazisi(zaman, x.C, komsu.sonra.baslangic)}'de başlar</> : ' · son adım'}
                 {komsu.pay !== null && <small data-pano="termin" data-d={e.durum}>{komsu.pay < -0.01 ? `Termin ${sureYaz(-komsu.pay)} aşılıyor` : `Termin payı ${sureYaz(komsu.pay)}`} · {durumYazisi(e)}</small>}
               </>
             )}

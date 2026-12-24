@@ -67,6 +67,8 @@ describe('komşu adımlar ve taşıma tahmini', () => {
   it('öncül bitmeden başlayan yer ihlaldir, neden yazılır; çakışma yoksa cümle yalnız termin payıdır', () => {
     const t = tasimaTahmini(m, e, m.isler['E.20']!, 'T2', 10, saat);
     expect(t.ihlal).toBe("Önceki adım (Tornalama) 12:00'de bitiyor; bu adım ondan önce başlayamaz.");
+    const gunlu = (x: number): string => `0${String(1 + Math.floor(x / 11))}.01 Pzt ${saat(x)}`;
+    expect(tasimaTahmini(m, e, m.isler['E.20']!, 'T2', 10, gunlu).ihlal).toContain("(Tornalama) 02.01 Pzt 12:00'de bitiyor");
     const iyi = tasimaTahmini(m, e, m.isler['E.20']!, 'T1', 14, saat);
     expect([iyi.itilen, iyi.ihlal]).toEqual([0, null]);
   });

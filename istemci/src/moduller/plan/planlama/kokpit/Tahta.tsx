@@ -1762,7 +1762,7 @@ export function Tahta(o: TahtaOzellikleri) {
         const x = m.isler[tasinan.id], e = x ? emir.get(x.job) : undefined;
         if (!x || !e) return null;
         const tezgah = goz === 'T' ? hedef.satir : x.m;
-        const tahmin = tasimaTahmini(m, e, x, tezgah, hedef.S, (t) => zaman(t).slice(-5));
+        const tahmin = tasimaTahmini(m, e, x, tezgah, hedef.S, zaman);
         const sunucu = etkiNe !== null && etkiNe.gecerli;
         const etki = sunucu ? etkiCumlesi(etkiNe, zaman, m.simdi).replace(/^ · /, '') : tahminCumlesi(tahmin);
         const neden = !hedef.gecerli ? 'Bu tezgâh adımın uygun tezgâhı değil.' : etkiNe?.gecerli === false ? etkiNe.ileti ?? 'Sunucu bu yere bırakmayı kabul etmez.' : null;
