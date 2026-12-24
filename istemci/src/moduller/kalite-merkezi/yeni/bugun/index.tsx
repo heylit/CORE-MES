@@ -72,7 +72,7 @@ const ilkAnahtari = (e: IlkParcaEmri): string => `ilk:${ilkParcaAnahtari(e)}`;
 const gunFarki = (zaman: string): number => Math.max(0, Math.floor((Date.now() - Date.parse(zaman)) / 86_400_000));
 
 const SUTUNLAR: Sutun<BugunSatiri>[] = [
-  { anahtar: 'oncelik', baslik: 'Öncelik', kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => oncelikOf(s.oncelik).ad,
+  { anahtar: 'oncelik', baslik: 'Öncelik', siraDegeri: (s) => s.oncelik, kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => oncelikOf(s.oncelik).ad,
     hucre: (s) => <Rozet ton={oncelikOf(s.oncelik).ton}>{oncelikOf(s.oncelik).ad}</Rozet> },
   { anahtar: 'kategori', baslik: 'Kategori', sirala: true, kartta: true, csv: (s) => [kategori(s.kategori).ad, s.altTur].filter(Boolean).join(': '),
     suzgecMetni: (s) => kategori(s.kategori).ad,
@@ -89,7 +89,7 @@ const SUTUNLAR: Sutun<BugunSatiri>[] = [
   { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, hucre: (s) => s.miktar },
   { anahtar: 'kisi', baslik: 'Kişi / sorumlu', sirala: true, kes: true, hucre: (s) => s.kisi },
   { anahtar: 'tarih', baslik: 'Tarih', kirilmaz: true, sirala: true, csv: (s) => s.tarih, hucre: (s) => s.tarih },
-  { anahtar: 'gun', baslik: 'Bekleme / termin', kirilmaz: true, sirala: true, kartta: true, csv: (s) => s.gunEtiketi, hucre: (s) => s.gunEtiketi },
+  { anahtar: 'gun', baslik: 'Bekleme / termin', siraDegeri: (s) => s.gun, kirilmaz: true, sirala: true, kartta: true, csv: (s) => s.gunEtiketi, hucre: (s) => s.gunEtiketi },
   { anahtar: 'ayrinti', baslik: 'Ayrıntı', kes: true, hucre: (s) => s.ayrinti },
 ];
 
