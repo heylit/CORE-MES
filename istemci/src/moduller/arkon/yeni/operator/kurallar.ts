@@ -736,6 +736,18 @@ export function kararOzeti(rq: NumuneSonucu, plan: readonly PlanItem[]): { kotuM
   return { kotuMetni, olcumler };
 }
 
+// Ölçümün Geri al'ı yalnız o yazımın değiştirdiği ölçüleri döndürür: arada kalitenin ya da başka cihazın yazdığı değer kalır.
+export function olcumuGeriAl(simdiki: Record<string, Meas>, once: Record<string, Meas>, yazilan: Record<string, Meas>): { olcumler: Record<string, Meas>; geriAlinan: string[] } {
+  const ayni = (a: Meas | undefined, b: Meas | undefined) => a === b || (a !== undefined && b !== undefined && a.v === b.v && a.at === b.at && a.who === b.who && a.dev === b.dev);
+  const olcumler = { ...simdiki }, geriAlinan: string[] = [];
+  for (const k of new Set([...Object.keys(once), ...Object.keys(yazilan)])) {
+    if (ayni(once[k], yazilan[k]) || !ayni(simdiki[k], yazilan[k])) continue;
+    if (yazilan[k]) geriAlinan.push(k);
+    if (once[k]) olcumler[k] = once[k]; else delete olcumler[k];
+  }
+  return { olcumler, geriAlinan };
+}
+
 /* ── hurda uyarısı (doScrap) ── */
 export function hurdaUyarisi(o: Pick<Is, 'good' | 'scrap'>, kurallar: { scrapPct: number; scrapMin: number }, sonHurdalar: readonly number[]): { tur: 'oran'; oran: number } | { tur: 'artis'; adet: number } | null {
   const toplam = o.good + o.scrap + 1;

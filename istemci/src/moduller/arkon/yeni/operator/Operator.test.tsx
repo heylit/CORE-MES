@@ -948,6 +948,49 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     expect([son()?.meas, son()?.good, ekrandaki()]).toEqual([{}, 2, 2]);
   }, 40000);
 
+  it('ölçümden sonra kalite reddi gelince ölçümün Geri al\'ı kalkar; operatörün ve kalitenin ölçüsü iş sonucunda kalır', async () => {
+    const plan = [{ id: 1, nom: 'Ø20', tol: '±0.05', min: 19.95, max: 20.05, tool: 'Kumpas', m: 'man', x: 0, y: 0 }, { id: 2, nom: '30', tol: '±0.1', min: 29.9, max: 30.1, tool: 'Kumpas', m: 'man', x: 0, y: 0 }];
+    const paket = { ...PAKET, id: 'tmi-ie-94', no: 'UE-DENEME-94', target: 9, plan, samp: [{ id: 's1', who: ['op'], items: [1], when: 'every', n: 1 }], tmi: { emirId: 94, isEmriId: 94, hatali: 0, saglam: 3 } };
+    const talepler: { kimlik: string; surum: number; govde: unknown }[] = [];
+    const istekler = sunucuKur(ISTASYONLU, { belgeler: {
+      gauges: [{ kimlik: 'g1', surum: 1, govde: { id: 'g1', no: 'ORN-KMP-01', type: 'Kumpas', last: Date.now(), interval: 365 } }],
+      pkgs: [{ kimlik: paket.id, surum: 1, govde: paket }],
+      results: [{ kimlik: paket.id, surum: 1, govde: { id: paket.id, no: paket.no, state: 'running', good: 3, scrap: 0, meas: {}, pins: [], at: Date.now() } }],
+      requests: talepler,
+      kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }],
+    } });
+    arkonAc('/uretim-terminali');
+    expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-94/ })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const ekrandaki = () => Number(document.querySelector('.tc-sp-sayi')?.textContent);
+    await waitFor(() => { expect(ekrandaki()).toBe(3); }, { timeout: 10000 });
+    fireEvent.click(await screen.findByRole('button', { name: 'Ölç' }, { timeout: 10000 }));
+    const p = within(await screen.findByRole('dialog', { name: /UE-DENEME-94/ }, { timeout: 10000 }));
+    expect(p.getByRole('tab', { name: /Teknik resim/ }).getAttribute('aria-selected')).toBe('true');
+    expect(await p.findByRole('toolbar', { name: 'Teknik resim araçları' }, { timeout: 10000 })).toBeTruthy();
+
+    type Belge = { good: number; meas: Record<string, { v: number }> };
+    const son = () => istekler.filter((i) => i.yol === '/arkon/belgeler/results/tmi-ie-94/yaz').map((i) => (i.govde as { govde: Belge }).govde).at(-1);
+    const bekle = () => new Promise((r) => setTimeout(r, 450));
+    const yaz = async (v: string) => { fireEvent.change(await p.findByLabelText('Ölçülen değer', {}, { timeout: 5000 }), { target: { value: v } }); fireEvent.click(p.getByRole('button', { name: 'Kaydet' })); await bekle(); };
+    const olcuyuAc = async () => { if (!document.querySelector('.tc-ay5-olcum')) fireEvent.click(p.getByRole('button', { name: 'Ölçüm listesi' })); fireEvent.click(await waitFor(() => { const b = document.querySelector('.tc-ay5-olcum'); expect(b).toBeTruthy(); return b!; })); };
+    await olcuyuAc();
+    fireEvent.change(await p.findByLabelText('Ölçü aleti: Kumpas'), { target: { value: 'g1' } });
+    await yaz('20,01');
+    await waitFor(() => { expect(son()?.meas['1']?.v).toBe(20.01); }, { timeout: 5000 });
+    expect((await screen.findAllByRole('button', { name: /Geri al/, hidden: true })).length).toBeGreaterThan(0);
+    const kanal = new BroadcastChannel('arkon-mes');
+    try {
+      talepler.push({ kimlik: 'rq-94', surum: 1, govde: { id: 'rq-94', pkgId: paket.id, no: paket.no, at: Date.now() - 60_000, status: 'rejected', items: [2], results: { 2: { v: 30.4, ok: false, who: 'q', at: Date.now() } } } });
+      kanal.postMessage({ type: '$db', store: 'requests', id: 'rq-94', mid: 'talep-94' });
+      kanal.postMessage({ type: 'sample-result', reqId: 'rq-94', id: paket.id, no: paket.no, status: 'rejected', machine: 'IST-1', mid: 'ret-94' });
+      expect((await screen.findAllByText(/Kalite RED/, {}, { timeout: 5000 })).length).toBeGreaterThan(0);
+    } finally { kanal.close(); }
+    expect(screen.queryAllByRole('button', { name: /Geri al/, hidden: true })).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'İyi parça eksi bir', hidden: true }));
+    await waitFor(() => { expect([son()?.good, son()?.meas['1']?.v, son()?.meas['2']?.v]).toEqual([2, 20.01, 30.4]); }, { timeout: 5000 });
+  }, 40000);
+
   const sayilmisIs = (id: number, kv: { kimlik: string; surum: number; govde: unknown }[] = []) => {
     const no = `UE-DENEME-${String(id)}`, kimlik = `tmi-ie-${String(id)}`;
     sunucuKur(ISTASYONLU, { belgeler: {

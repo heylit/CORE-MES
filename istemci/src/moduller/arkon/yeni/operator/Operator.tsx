@@ -84,7 +84,7 @@ import { BAGLANTISIZ_TESLIM, etiketinYerelKarti, KART_DEGIL_ILETISI, KART_YOK_IL
 import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
 import {
   DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, eksikTakimTabanlari, hazirlikMetni,
-  bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, NUMUNE_KART_TESLIMI_OLAYI, ilkParcaKalemleri, ilkParcaKapisi, uzakKendiligindenAcilir, isSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni, kararOzeti, kontrolTakvimi, mobilGorunumler, numuneAraligi, etkinIsSirasi, bekleyenHaller, bekleyenSayimlar, gitmemisSayimVar, kuyrukSonrasiOkunur, bittiIsaretiniKaldir, paketleriBirlestir, simgeSec, bekletmeGorevi, bekletmeNotu, BEKLEMEDE_KAPALI,
+  bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, NUMUNE_KART_TESLIMI_OLAYI, ilkParcaKalemleri, ilkParcaKapisi, uzakKendiligindenAcilir, isSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni, kararOzeti, olcumuGeriAl, kontrolTakvimi, mobilGorunumler, numuneAraligi, etkinIsSirasi, bekleyenHaller, bekleyenSayimlar, gitmemisSayimVar, kuyrukSonrasiOkunur, bittiIsaretiniKaldir, paketleriBirlestir, simgeSec, bekletmeGorevi, bekletmeNotu, BEKLEMEDE_KAPALI,
   sonucBelgesi, takimUyarilari, tonAdi, uyariAnahtari, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, sayilmamisAdet, sayimKaydiKimligi, sayimsizBitirme, fazlaMetni, FAZLA_ARTI, HEDEF_DOLDU_BITIR, PARCA_YOK_BITIR, hedefiSifirMi, hedefDoluMu, tmiIlkParcaGerekli,
   type EkranSekmesi,
   hataliNedenleri, hataliUstSiniri, hedefteDuranHatali, sekmeKarari,
@@ -607,8 +607,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       if (QR.nok === 'call') {
         const k = CAGRI_EKIPLERI.find((c) => c.k === 'kalite');
         if (k) L.startCall?.(k);
-        say(`Kalite RED · kalite çağrıldı · ${kotuMetni}`, 'x', 'stop');
-      } else say(`Kalite RED · ${kotuMetni}`, 'x', 'stop', { action: { l: 'Durdur', fn: () => ovYaz('reason') } });
+        say(`Kalite RED · kalite çağrıldı · ${kotuMetni}`, 'x', 'stop', { islem: true });
+      } else say(`Kalite RED · ${kotuMetni}`, 'x', 'stop', { islem: true, action: { l: 'Durdur', fn: () => ovYaz('reason') } });
     } else {
       bip('ok');
       say(rq.status === 'deviation' ? 'Sapma izni ile onaylandı' : `Kalite onayladı · ${rq.items.length} ölçü uygun`, 'check', 'run');
@@ -1142,10 +1142,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     // Listeyi sıfırlamak da kaydedilmiş ölçüyü geri almaktır.
     for (const [k, x] of Object.entries(once)) if (!(k in nm)) olcuIziEkle(Number(k), x.v, 'geri-alindi');
     yaz(nm);
-    const yazilan = Object.entries(nm).filter(([k, x]) => x !== once[k]);
-    olcumGeri.current = () => { for (const [k, x] of yazilan) olcuIziEkle(Number(k), x.v, 'geri-alindi'); yaz(once); say('Ölçüm geri alındı', 'rotate', 'idle', { islem: true });
+    olcumGeri.current = () => {
+      const { olcumler, geriAlinan } = olcumuGeriAl(guncelIs().meas ?? {}, once, nm);
+      for (const k of geriAlinan) olcuIziEkle(Number(k), nm[k]!.v, 'geri-alindi');
+      yaz(olcumler);
+      say('Ölçüm geri alındı', 'rotate', 'idle', { islem: true });
       // Açık Hatalı penceresi geri alınan ölçüyü anmaz.
-      if (yazilan.some(([k]) => Number(k) === ayrilanOlcu.current)) { ayrilanOlcu.current = null; hataliOlcuYaz(null); }
+      if (geriAlinan.some((k) => Number(k) === ayrilanOlcu.current)) { ayrilanOlcu.current = null; hataliOlcuYaz(null); }
     };
   };
   const olcumBildir = (mesaj: string, uygun: boolean) => {
@@ -1800,7 +1803,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     depo.Bus.send({ type: 'sample', reqId: req.id, no: o.no, machine: MACHINE, reason });
     patch(yeniNumuneYamasi(req));
     bip('call');
-    if (kmBagsizPlan(o.pkg.plan)) { say(bagsizNumuneBildirimi(items.length, gonderimMetni(gonderim), ilkParcaKalemleri(o).some((k) => items.some((b) => b.id === k.id))), 'alert', 'hold'); return; }
+    if (kmBagsizPlan(o.pkg.plan)) { say(bagsizNumuneBildirimi(items.length, gonderimMetni(gonderim), ilkParcaKalemleri(o).some((k) => items.some((b) => b.id === k.id))), 'alert', 'hold', { islem: true }); return; }
     say(numuneGonderildiBildirimi(items.length, gonderimMetni(gonderim)), 'truck', 'hold', { islem: true });
   };
   // Lot sorusu ve onu doğuran giriş: gerekçe ya da toplu girişten gelen hatalıda pencere kapalıdır, soru girilenle açılır.
