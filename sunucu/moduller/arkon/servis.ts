@@ -3309,7 +3309,7 @@ async function anomaliHesapla(
   const kaynakIlgili = (tur: string, id: number): boolean => darMakineler === null || dar === undefined || (tur === 'kisi' ? dar.has(id) : tur === 'makine' && darMakineler.has(id));
   const ilgiliIsler = darMakineler === null ? isEmirleri : isEmirleri.filter((i) => i.kaynak !== null && kaynakIlgili(i.kaynak.tur, i.kaynak.id));
 
-  const canli = new Map((await canliSira(db, ilgiliIsler.map((i) => i.id))).yerlesimler.map((y) => [y.isEmriId, y]));
+  const canli = new Map((await canliSira(db, isEmirleri.map((i) => i.id))).yerlesimler.map((y) => [y.isEmriId, y]));
 
   const araliklar = (tur: 'makine' | 'kisi', id: number): Promise<NetAralik[] | null> => gt.araliklar({ tur, id }, tarih);
   // Etkin süreler bütün işler için tek turda okunur: iş başına okuma istasyon sayısıyla büyüyordu (yük raporu).
@@ -3366,7 +3366,10 @@ async function anomaliHesapla(
     });
   }
   // Gün kaydındaki iş emri bugünkü hesapta yoksa (gün içinde bitti ya da plandan çıktı) kaydedilen beklenen kalır.
-  const kayitli = (await sorgular.anomaliSatirlari(db, tarih, tarih, ['is_emri']))
+  const gunKaydi = await sorgular.anomaliSatirlari(db, tarih, tarih, ['is_emri']);
+  // Günün planındaki bütün iş emirleri: kapsamdan ve `dar`dan bağımsızdır, yoksa başka istasyonda planlı iş kişide plan dışı görünürdü (4962).
+  const plandakiler = [...new Set([...canli.keys(), ...gunKaydi.map((r) => r.kimlik)])];
+  const kayitli = gunKaydi
     .filter((r) => r.kaynakTur !== null && r.kaynakId !== null && r.istasyonId !== null && istasyonById.has(r.istasyonId) && kaynakIlgili(r.kaynakTur, r.kaynakId));
   const kayitliById = new Map(kayitli.map((r) => [r.kimlik, r]));
   const birlesik = isEmriBeklenenBirlestir(new Map(hesaplanan.map((h) => [h.isEmriId, h.beklenen])), new Map(kayitli.map((r) => [r.kimlik, r.beklenen])));
@@ -3412,23 +3415,26 @@ async function anomaliHesapla(
   const makineHamlari = new Map([...makineIsleri].map(([id, isler]) => [id, toplamlar(isler)]));
   const kisiHamlari = new Map([...kisiIsleri].map(([id, isler]) => [id, toplamlar(isler)]));
   const makineUretimi = dar === undefined ? await aralikAdetleri(db, 'makine', [...makineHamlari.keys()], gunBasiMetni, gunSonu) : new Map<number, { saglam: number; hurda: number }>();
+  const makinePlanli = dar === undefined ? await aralikAdetleri(db, 'makine', [...makineHamlari.keys()], gunBasiMetni, gunSonu, plandakiler) : new Map<number, { saglam: number }>();
   const makineler: AnomaliMakineSatiri[] = [...(dar === undefined ? makineHamlari : [])].flatMap(([makineId, ham]) => {
     const makine = makineById.get(makineId);
     const istasyonId = makineIstasyonu(makineId);
     if (istasyonId === null) return [];
+    const { uretilen, planDisi } = planliUretim(makineUretimi.get(makineId)?.saglam ?? 0, makinePlanli.get(makineId)?.saglam ?? 0);
     const k = kaynakKarsilastir({
-      beklenen: ham.beklenen, uretilen: makineUretimi.get(makineId)?.saglam ?? 0,
+      beklenen: ham.beklenen, uretilen,
       izinli: makineIzinliMi(makinedekiler.get(makineId) ?? [], izinli), toleransYuzde: esikler.adetToleransYuzde,
     });
     return [{
       makineId, kod: makine?.kod ?? `#${makineId}`, ad: makine?.ad ?? '', istasyonId, beklenen: yuvarlaVeyaBos(k.beklenen), uretilen: k.uretilen,
-      hurda: makineUretimi.get(makineId)?.hurda ?? 0, fark: yuvarlaVeyaBos(k.fark), durum: k.durum,
+      hurda: makineUretimi.get(makineId)?.hurda ?? 0, planDisi, fark: yuvarlaVeyaBos(k.fark), durum: k.durum,
     }];
   }).sort((a, b) => a.kod.localeCompare(b.kod));
 
   const kisiKimlikleri = new Set([...kisiHamlari.keys(), ...kisininMakineleri.keys()]);
   const adlar = dar === undefined ? await kisiAdlari(db, [...kisiKimlikleri]) : new Map<number, string>();
   const kisiUretimi = await aralikAdetleri(db, 'kisi', [...kisiKimlikleri], gunBasiMetni, gunSonu);
+  const kisiPlanli = await aralikAdetleri(db, 'kisi', [...kisiKimlikleri], gunBasiMetni, gunSonu, plandakiler);
   const standart = dar === undefined ? await standartSureler(db, [...kisiKimlikleri], gunBasiMetni, gunSonu) : new Map<number, { standartSaniye: number }>();
   const katilim = dar === undefined ? await katilimSureleri(db, [...kisiKimlikleri], gunBasiMetni, gunSonu) : new Map<number, number>();
   const kisiOlcumleri = new Map([...kisiKimlikleri].map((k) => [k, {
@@ -3450,11 +3456,11 @@ async function anomaliHesapla(
       makineSirasi.map((m) => ({ beklenen: makineHamlari.get(m.makineId)?.beklenen ?? null, yuzde: m.yuzde, makineToplamYuzde: makineYuzdesi.get(m.makineId) ?? 0 })),
       kendi ? [kendi.beklenen] : [],
     );
-    const uretilen = kisiUretimi.get(kisiId)?.saglam ?? 0;
+    const { uretilen, planDisi } = planliUretim(kisiUretimi.get(kisiId)?.saglam ?? 0, kisiPlanli.get(kisiId)?.saglam ?? 0);
     const k = kaynakKarsilastir({ beklenen, uretilen, izinli: izinli.has(kisiId), toleransYuzde: esikler.adetToleransYuzde });
     const olcum = kisiOlcumleri.get(kisiId);
     return {
-      kisiId, ad: adlar.get(kisiId) ?? `Kişi ${kisiId}`, beklenen: yuvarlaVeyaBos(k.beklenen), uretilen: k.uretilen, hurda: kisiUretimi.get(kisiId)?.hurda ?? 0,
+      kisiId, ad: adlar.get(kisiId) ?? `Kişi ${kisiId}`, beklenen: yuvarlaVeyaBos(k.beklenen), uretilen: k.uretilen, hurda: kisiUretimi.get(kisiId)?.hurda ?? 0, planDisi,
       fark: yuvarlaVeyaBos(k.fark), durum: k.durum, performans: yuvarlaVeyaBos(performansOrani(olcum?.standartSn ?? null, olcum?.calisilanSn ?? null)),
       emekVerimi: yuvarlaVeyaBos(emek.get(kisiId)?.oran ?? null),
     };
@@ -3823,7 +3829,9 @@ export async function operatorOzeti(
     gunler.push({ tarih: t, saglam: g?.saglam ?? null, hurda: g?.hurda ?? null, ...plan });
   }
   const yediGun = tarihEkle(bugun, -6);
-  const basari = donemBasarisi(gunler.filter((g) => g.tarih >= baslangic));
+  // Bugünün beklenen adedi plandan geldiği için üretileni de plandaki işlerdendir (4962); geçmiş günün beklenen adedi zaten çalıştığı işlerdendir.
+  const basari = donemBasarisi(gunler.filter((g) => g.tarih >= baslangic)
+    .map((g) => (g.tarih === bugun && g.saglam !== null && kendi ? { ...g, saglam: kendi.uretilen } : g)));
 
   const standart = (await standartSureler(db, [kisiId], bas, bit)).get(kisiId);
   const isler = (await kisininIsEmirleri(db, kisiId, bas, bit)).map((i) => ({

@@ -317,6 +317,8 @@ export const anomaliMakineSatiri = z.object({
   beklenen: anomaliAdedi,
   uretilen: anomaliAdedi,
   hurda: anomaliAdedi,
+  // AR-AN-10, istasyon satırıyla aynı ayrım (4962): üretilen plandaki işlerin sağlamıdır, plan dışı orana ve farka girmez.
+  planDisi: anomaliAdedi,
   fark: anomaliFarki,
   durum: z.enum(ANOMALI_DURUMLARI),
 });
@@ -326,6 +328,7 @@ export const anomaliKisiSatiri = z.object({
   beklenen: anomaliAdedi,
   uretilen: anomaliAdedi,
   hurda: anomaliAdedi,
+  planDisi: anomaliAdedi,
   fark: anomaliFarki,
   durum: z.enum(ANOMALI_DURUMLARI),
   // AR-AN-6: üretilen sağlamın standart süresi / çalışılan süre; çalışma kaydı yoksa null.
@@ -574,7 +577,8 @@ export const anomaliIstatistikCevabi = z.object({
     planDisi: z.number().nonnegative().nullable(),
     isaretliIstasyon: z.number().int().nonnegative().nullable(),
   })),
-  // Plan dışı yalnız istasyon kırılımında ve toplamda vardır (AR-AN-10); iş emri sayımı olmayan eski kayıtta bilinmez, toplama girmez.
+  // Plan dışı yalnız istasyon kırılımında ve toplamda vardır (AR-AN-10); makine ve kişinin gün kaydı yalnız plandaki üretimi tutar (4962).
+  // Plan dışı, iş emri sayımı olmayan eski kayıtta bilinmez, toplama girmez.
   toplam: z.object({ ...donemOlcusu, planDisi: z.number().nonnegative(), kayitliGun: z.number().int().nonnegative() }),
   istasyonlar: z.array(z.object({ istasyonId: z.number().int().positive(), kod: z.string(), ad: z.string(), ...donemKirilimi, planDisi: z.number().nonnegative() })),
   makineler: z.array(z.object({ makineId: z.number().int().positive(), kod: z.string(), ad: z.string(), istasyonId: z.number().int().positive().nullable(), ...donemKirilimi })),

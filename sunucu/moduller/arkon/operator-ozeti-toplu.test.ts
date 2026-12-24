@@ -121,8 +121,8 @@ describe('arkon operatör özeti toplu okuma (gerçek PostgreSQL)', () => {
 
   // Sayım defteri yalnız eklenir; testte zamanı seçmek için sahip bağlantısıyla doğrudan yazılır (gün başından `saat` saat sonra).
   const sayimYaz = (emirId: number, kisiId: number, istasyonId: number, saat: number, adet: number): Promise<unknown> => sahip().sorgu(
-    `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, zaman)
-     VALUES ($1, $2, $3, 'saglam', $4, to_timestamp($5::double precision / 1000))`, [emirId, kisiId, istasyonId, adet, gunBasi + saat * SAAT]);
+    `INSERT INTO uretim_sayimi (emir_id, is_emri_id, kisi_id, istasyon_id, tur, adet, zaman)
+     VALUES ($1, (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1), $2, $3, 'saglam', $4, to_timestamp($5::double precision / 1000))`, [emirId, kisiId, istasyonId, adet, gunBasi + saat * SAAT]);
 
   const hesapla = (kisiId: number, sorgu: Parameters<typeof operatorOzeti>[2] = { donem: 'gun' }): Promise<OperatorOzetiCevabi> =>
     vt().tx(async (db) => operatorOzeti(db, (await kullaniciYukle(db, kisiId))!, sorgu, simdi));
@@ -257,11 +257,11 @@ const BEKLENEN = {
   "verim": null,
   "isler": [
     {
-      "isEmriId": null,
+      "isEmriId": "isEmriId#0",
       "emirNo": "ANM",
       "parca": "ANM · Anomali",
-      "opNo": null,
-      "adimAdi": null,
+      "opNo": 10,
+      "adimAdi": "Adım 1",
       "durum": "bekliyor",
       "saglam": 20,
       "hurda": null,
@@ -315,8 +315,8 @@ const BEKLENEN = {
     }
   ],
   "emekVerimi": {
-    "oran": 0,
-    "standartSn": 0,
+    "oran": 0.07,
+    "standartSn": 2400,
     "mesaiSn": 36000
   },
   "yetkiler": {
