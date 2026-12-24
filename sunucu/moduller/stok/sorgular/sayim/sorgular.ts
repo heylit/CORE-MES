@@ -239,9 +239,10 @@ export const parcaninBekleyenTeslimiVarMi = async (db: Db, a: SatirAnahtari & { 
       AND ($3::bigint IS NULL OR t.parti_id IS NULL OR t.parti_id = $3::bigint)
       AND (cardinality($4::int[]) = 0 OR t.uretim_emri_id IS NULL OR t.uretim_emri_id = ANY($4::int[]) OR t.kaynak_konum_id = $5)) AS v`,
   [a.malzemeId, a.statuId, a.partiId, [...a.emirler], a.konumId]))!.v;
-// İşlerin başka yerde duran aynı parçası (firmadaki ve yoldaki hariç): teslim alınınca eksiyi kapatır.
+// İşlerin başka yerde duran aynı parçası (firmadaki, yoldaki ve reddedilen hariç): teslim alınınca eksiyi kapatır. Kararı bekleyen parça da serbest
+// bırakılıp gelebilir.
 export const parcaninBaskaYeri = (db: Db, a: SatirAnahtari & { emirler: readonly number[] }): Promise<{ uretimEmriId: number; konumKod: string }[]> => db.sorgu(
   `SELECT a.emir AS "uretimEmriId", k.kod AS "konumKod" FROM (${EMIRLI_AKIS_SQL}) a JOIN stok_konum k ON k.id = a.konum AND k.tur NOT IN ('fason', 'yolda')
      JOIN stok_bakiye b ON b.malzeme_id = a.malzeme AND b.konum_id = a.konum AND b.parti_id IS NOT DISTINCT FROM a.parti AND b.statu_id IS NOT DISTINCT FROM a.statu AND b.kalite_durumu = a.kalite AND b.miktar > 0
-    WHERE a.konum <> $2 AND a.statu IS NOT DISTINCT FROM $3 AND a.kalite = 'serbest' AND a.emir = ANY($4::int[]) AND ($5::bigint IS NULL OR a.parti = $5::bigint)
+    WHERE a.konum <> $2 AND a.statu IS NOT DISTINCT FROM $3 AND a.kalite <> 'red' AND a.emir = ANY($4::int[]) AND ($5::bigint IS NULL OR a.parti = $5::bigint)
     GROUP BY a.emir, k.kod, a.parti HAVING sum(a.m) > 0 ORDER BY a.emir, k.kod LIMIT 1`, [[a.malzemeId], a.konumId, a.statuId, [...a.emirler], a.partiId]);
