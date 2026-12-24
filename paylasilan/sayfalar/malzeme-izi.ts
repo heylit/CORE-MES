@@ -1,6 +1,6 @@
 import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 
-// Malzeme 360 (kart 1296, 1277 a): yalnız okur. Aşama 1'de sayfa işlemi yalnız yöneticidedir; roller bağlamada verilir.
+// Malzeme 360 (kart 1296, 1277 a): yalnız okur; fiyat bölümü ayrıca finans.oku ister. Sayfayı açan roller `kurulum/yetki-matrisi.md`'dedir.
 export const MALZEME_IZI_SAYFALARI = [
   { yol: '/malzeme-izi', islem: 'sayfa.malzeme-izi', baslik: 'Malzeme 360', simge: 'pallet', grup: 'Stok', sira: 30 },
 ] as const satisfies readonly SayfaTanimi[];
