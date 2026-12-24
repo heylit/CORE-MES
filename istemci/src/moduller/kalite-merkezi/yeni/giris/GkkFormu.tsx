@@ -140,6 +140,7 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
   const [onay, onayYaz] = useState(false);
   const [karar, kararYaz] = useState<Karar | ''>('');
   const [kararEksik, kararEksikYaz] = useState(false);
+  const [iadeYazili, iadeYaziliYaz] = useState(false);
 
   const yenile = () => {
     void istemci.invalidateQueries({ queryKey: GIRIS_ANAHTARI });
@@ -239,14 +240,19 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
   const kalan = bakilacak.filter((x) => x === 'bakilmadi').length;
   // Uygun değil denen madde önceden seçilmiş Kabul'ü bozar; kişi sonucu yeniden seçer.
   const maddeYaz = (d: MaddeSonucu) => { if (d === 'uygun_degil' && secilen === 'kabul') sonucYaz(null); };
+  // Sertifika eklenmemişken sertifikayı soran madde toplu düğmeyle uygun olmaz; kişi kendisi işaretler.
+  const topluIsaretlenir = (m: string): boolean => k.sertifikaVar || !m.toLocaleLowerCase('tr').includes('sertifika');
+  const topluKalan = kalan - (acik ? bolumler.flatMap((b) => b.maddeler).filter((m) => m.sonuc === 'bakilmadi' && !topluIsaretlenir(m.metin)).length : 0);
   const kalaniUygun = () => {
-    maddelerYaz((x) => ({ ...Object.fromEntries(iskelet.flatMap((b, bi) => b.liste.map((_, mi) => [anahtarOf(bi, mi), 'uygun' as const]))), ...bakilmislar(x) }));
+    maddelerYaz((x) => ({ ...Object.fromEntries(iskelet.flatMap((b, bi) => b.liste.flatMap((m, mi) => (topluIsaretlenir(m) ? [[anahtarOf(bi, mi), 'uygun' as const] as const] : [])))), ...bakilmislar(x) }));
     if (sablon?.gkk.islem) islemlerYaz((x) => ({ ...Object.fromEntries(a.islemler.map((ad) => [ad, 'uygun' as const])), ...bakilmislar(x) }));
   };
   const hataliSeri = sablon?.gkk.seri ? seriler.filter((s) => s.hatali).length : 0;
 
   const iade = k.iade === true;
-  const kabulOnerilir = acik && !iade && k.sertifikaVar && bakilacak.length > 0 && kalan === 0 && uygunDegil === 0 && hataliSeri === 0;
+  // Şablon ölçü istiyorsa ölçülmemiş satır da bakılmamış maddedir.
+  const olculmeyen = acik && sablon?.gkk.olcu ? olcumSatirlari.filter((o) => (olcumSonucu(o) ?? 'bakilmadi') === 'bakilmadi').length : 0;
+  const kabulOnerilir = acik && !iade && k.sertifikaVar && bakilacak.length > 0 && kalan === 0 && olculmeyen === 0 && uygunDegil === 0 && hataliSeri === 0;
   const sonuc = secilen ?? (kabulOnerilir ? 'kabul' : null);
   // Hatalı (ret ya da şartlı) miktar: kişi yazana kadar hatalı seri sayısı, yoksa şartlıda lotun tamamı.
   const onerilenHatali = sonuc === 'sartli' ? (hataliSeri > 0 ? String(hataliSeri) : lotMiktari.replace(',', '.')) : hataliSeri > 0 ? String(hataliSeri) : '';
@@ -304,7 +310,7 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
   let no = 0;
   const sira = () => { no += 1; return no; };
   const yazildi = (acik && (Object.keys(maddeler).length > 0 || Object.values(alanlar).some((x) => x.trim() !== '') || Object.values(kartOlcum).some(doluOlcum) || ekOlcum.length > 0
-    || Object.keys(islemler).length > 0 || seriler.length > 0 || gkkNotu.trim() !== '')) || gerekce.trim() !== '';
+    || Object.keys(islemler).length > 0 || seriler.length > 0 || gkkNotu.trim() !== '' || secilen !== null || hataliGirdi !== null)) || gerekce.trim() !== '' || (!acik && k.durum === 'karar_bekliyor' && (karar !== '' || iadeYazili));
   const olcumAciklama = acik
     ? `${String(olcumSatirlari.length)} satır${olcumDisi > 0 ? `, ${String(olcumDisi)} uygun değil` : ''}. Kartın ölçüleri ve eklenen karakteristikler.`
     : olcumSatirlari.length === 0 ? 'Ölçüm girilmedi.' : `${String(olcumSatirlari.length)} ölçüm${olcumDisi > 0 ? `, ${String(olcumDisi)} uygun değil` : ''}.`;
@@ -313,8 +319,10 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
     ? <Dugme tur={sonuc === 'ret' ? 'tehlike' : 'birincil'} simge="check" disabled={bekliyor || kilitli} yukleniyor={gkk.isPending} onClick={gkkKaydet}>GKK'yı kaydet</Dugme>
     : k.durum === 'karar_bekliyor' && !k.iadeKarari
       ? <Dugme tur={karar === 'red' ? 'tehlike' : 'birincil'} disabled={bekliyor || kilitli} yukleniyor={kararVer.isPending} onClick={kararYazdir}>Kararı yaz</Dugme>
-      : null;
-  const altMetin = !acik ? null : sonuc !== null ? `${ozet}.${kararli ? ' Uygunsuzluk kaydı açılır.' : ''}` : kalan > 0 ? `${String(kalan)} maddeye bakılmadı.` : 'Sonuç seçin.';
+      : k.durum === 'kapandi' && bitti !== undefined
+        ? <Dugme tur="birincil" disabled={bekliyor} onClick={() => { void bitti({ ileti: `${k.gkkNo ?? k.malKabulNo}: girişi başkası bitirdi` }); }}>Sıradaki iş</Dugme>
+        : null;
+  const altMetin = !acik ? null : sonuc !== null ? `${ozet}.${kararli ? ' Uygunsuzluk kaydı açılır.' : ''}` : kalan > 0 ? `${String(kalan)} maddeye bakılmadı.` : olculmeyen > 0 ? `${String(olculmeyen)} ölçü girilmedi; sonucu siz seçin.` : 'Sonuç seçin.';
   const form = (
     <div className="tc-km-gkk-form">
       <div className="tc-km-gkk-form-ust">
@@ -386,8 +394,8 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
             : kayitli === null
               ? <p className="tc-km-gkk-soluk">Kontrol maddeleri girilmedi.</p>
               : <p><b className="tc-km-gkk-mono">{kayitli.sablon.kod}</b> rev {kayitli.sablon.rev || '00'} · {kayitli.sablon.ad}</p>}
-          {acik && !k.sertifikaVar && !iade && <Bant ton="uyari" rol="note">Sertifika eklenmemiş; sonucu kendiniz seçin.</Bant>}
-          {kalan > 1 && <span><Dugme simge="check" onClick={kalaniUygun}>Kalan {kalan} maddeyi uygun işaretle</Dugme></span>}
+          {acik && !k.sertifikaVar && !iade && <Bant ton="uyari" rol="note">Sertifika eklenmemiş; sertifika maddelerini ve sonucu kendiniz seçin.</Bant>}
+          {topluKalan > 1 && <span><Dugme simge="check" onClick={kalaniUygun}>Kalan {topluKalan} maddeyi uygun işaretle</Dugme></span>}
           {bolumler.map((b, bi) => (
             <SablonBolumu
               key={`${String(bi)}-${b.baslik}`} b={b} kilitli={!acik}
@@ -481,7 +489,7 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
             <IadeKararlari iade={k.iadeKarari} birim={k.birim ?? 'adet'} />
           </FormBolumu>
         )}
-        {k.durum === 'karar_bekliyor' && k.iadeKarari && <IadeKarari k={k} iade={k.iadeKarari} gonder={gonder} yazildi={bitir} hata={hata} ilkNo={sira} />}
+        {k.durum === 'karar_bekliyor' && k.iadeKarari && <IadeKarari k={k} iade={k.iadeKarari} gonder={gonder} yazildi={bitir} hata={hata} ilkNo={sira} yazili={iadeYaziliYaz} />}
 
         {k.durum === 'karar_bekliyor' && !k.iadeKarari && (
           <FormBolumu no={sira()} baslik="Hatalı için kalite kararı" aciklama={`${miktarMetni(k.hataliMiktar)} ${birim} hatalı. Karar geri alınamaz; aynı işlemde NCR açılır.`}>

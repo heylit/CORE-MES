@@ -6,7 +6,7 @@ import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import { YOK, zamanKisa } from '../bicim.ts';
-import { SonIs, useAcilisKilidi, useKapatmaSorusu, type PanelAkisi } from '../is-akisi.tsx';
+import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
 import { GIRIS_KAYITLARI_ANAHTARI, fasonKararIhlali, miktarMetni } from './ortak.ts';
 
 type Alan = 'serbest' | 'sartli' | 'red';
@@ -21,6 +21,7 @@ const sayi = (m: string): number => (m.trim() === '' ? 0 : Number(m));
 // adet sonraki adıma girdi olur; bekleyen kalmayınca emrin GKK adımı kendiliğinden kapanır (sunucu).
 export function FasonKarari({ satir, kapat, bitti }: { satir: KmFasonGkkSatiri; kapat: () => void; bitti?: PanelAkisi['bitti'] }) {
   const kilitli = useAcilisKilidi();
+  const tek = useTekYazim();
   const istemci = useQueryClient();
   const formKimligi = useId();
   const [degerler, degerYaz] = useState<Record<Alan, string>>({ serbest: '', sartli: '', red: '' });
@@ -44,9 +45,10 @@ export function FasonKarari({ satir, kapat, bitti }: { satir: KmFasonGkkSatiri; 
       await Promise.all([istemci.invalidateQueries({ queryKey: GIRIS_ANAHTARI }), istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI })]);
       kapat();
     },
+    onSettled: tek.birak,
   });
   const gonder = () => {
-    if (ihlal !== null || kilitli || yaz.isPending) return;
+    if (ihlal !== null || kilitli || !tek.al()) return;
     yaz.mutate({ ...adetler, not: not.trim() === '' ? null : not.trim() });
   };
   const ozetId = `${formKimligi}-ozet`;

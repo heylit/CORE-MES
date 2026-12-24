@@ -225,7 +225,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
     const sonraki = gecis.kuyruk.find((x) => satirlar.some((s) => s.anahtar === x && s.panel !== undefined));
     if (sonraki !== undefined) { acikYaz({ anahtar: sonraki, son: gecis.son }); return; }
     acikYaz(null);
-    bildir(gecis.son.ton ?? 'tamam', `${gecis.son.ileti}. Bu listede sırada iş kalmadı.`);
+    bildir(gecis.son.ton ?? 'tamam', `${gecis.son.ileti}. Burada bitirilecek başka iş kalmadı.`);
     if (gecis.son.ek !== undefined) kalanIsYaz(gecis.son);
   }, [gecis]);
   // Panel açıkken yenilenen satır panele de yansır; listeden düşen satır açıldığı hâliyle kalır, yazılan silinmez.

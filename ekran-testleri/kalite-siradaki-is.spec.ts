@@ -89,6 +89,9 @@ for (const buyuk of [false, true]) {
     const gkk = page.getByRole('dialog', { name: 'Giriş kontrolü · ORN-MK-0001' });
     await expect(gkk.getByText(/maddeye bakılmadı/)).toBeInViewport({ ratio: 1 });
     await gkk.getByRole('button', { name: /^Kalan \d+ maddeyi uygun işaretle$/ }).click();
+    // Kart ölçüsü girilmediği için Kabul seçili gelmez.
+    await expect(gkk.getByText('1 ölçü girilmedi; sonucu siz seçin.')).toBeInViewport({ ratio: 1 });
+    await gkk.getByRole('button', { name: /^Kabul/ }).click();
     await expect(gkk.getByText('120 kg kabul.')).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
     await gkk.getByRole('button', { name: "GKK'yı kaydet" }).click();
@@ -100,7 +103,7 @@ for (const buyuk of [false, true]) {
     expect((await tasmaOlc(page)).belge).toBe(0);
     await fason.getByRole('button', { name: 'Kararı yaz (24 adet)' }).click();
 
-    await expect(page.getByText(/Bu listede sırada iş kalmadı/)).toBeVisible();
+    await expect(page.getByText(/Burada bitirilecek başka iş kalmadı/)).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(kararlar).toEqual([
       { is: 'hatali 1', karar: 'hurda', ciddiyet: 'Majör' }, { is: 'hatali 2', karar: 'rework', ciddiyet: 'Minör' },

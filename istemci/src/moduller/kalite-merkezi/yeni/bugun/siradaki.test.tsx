@@ -33,7 +33,7 @@ const EMIR: KmIlkParcaBekleyenCevabi['emirler'][number] = {
   olcu: { durum: 'tam', beklenen: 0, girilen: 0, sinirDisi: 0, gerekceGerekli: false, olcen: null, sonOlcumId: 90 },
 };
 
-interface Durum { hatalilar?: KmHataliSatiri[]; giris?: KmGirisKaydi[]; fason?: KmFasonGkkSatiri[]; emirler?: typeof EMIR[]; kararOncesi?: (v: Durum) => Response | null }
+interface Durum { ayrinti?: KmGirisAyrintisi; hatalilar?: KmHataliSatiri[]; giris?: KmGirisKaydi[]; fason?: KmFasonGkkSatiri[]; emirler?: typeof EMIR[]; kararOncesi?: (v: Durum) => Response | null }
 // Karar yazılınca kayıt listeden düşer; `kararOncesi` araya giren öteki kişidir.
 function ac(v: Durum, ekIslem: string[] = []) {
   const s = kmAc('', { ...MUHENDIS, kullanici: { ...MUHENDIS.kullanici, islemler: [...MUHENDIS.kullanici.islemler, ...ekIslem] } } as TestKullanicisi, {}, {
@@ -51,7 +51,8 @@ function ac(v: Durum, ekIslem: string[] = []) {
       }
       if (yol === '/kalite-merkezi/hatali/bekleyenler') return json(200, { kayitlar: (v.hatalilar ?? []).filter((x) => x.karar === null) });
       if (yol === '/kalite-merkezi/giris/bekleyenler') return json(200, { kayitlar: (v.giris ?? []).filter((x) => x.durum !== 'kapandi'), fason: v.fason ?? [], kaynakta: [] });
-      if (yol === '/kalite-merkezi/giris/11') return json(200, { kayit: v.giris![0], ayrinti: AYRINTI });
+      if (yol === '/kalite-merkezi/giris/11') return json(200, { kayit: v.giris![0], ayrinti: v.ayrinti ?? AYRINTI });
+      if (yol === '/kalite-merkezi/giris/11/iade-karari') return yaz(() => ({ kayit: v.giris![0], ayrinti: AYRINTI }));
       if (yol === '/kalite-merkezi/giris/11/gkk') {
         return yaz(() => { v.giris = [{ ...GKK, durum: 'kapandi', gkkNo: 'GKK-2026-0002', kabulMiktar: '10.000', hataliMiktar: '0.000' }]; return { kayit: v.giris[0], ayrinti: AYRINTI }; });
       }
@@ -95,7 +96,7 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
     bas(p2, 'Minör');
     await waitFor(() => { expect(kapali(p2, 'Rework: 3 adet')).toBe(false); });
     bas(p2, 'Rework: 3 adet');
-    expect(await screen.findByText(/ORN-UE-0002: 3 adet reworke gönderildi.*Bu listede sırada iş kalmadı/)).toBeTruthy();
+    expect(await screen.findByText(/ORN-UE-0002: 3 adet reworke gönderildi.*Burada bitirilecek başka iş kalmadı/)).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(adresler(s)).toEqual(['hatali/1/karar', 'hatali/2/karar']);
   });
@@ -232,7 +233,9 @@ describe('gelen malzeme ve dış işlem dönüşü', () => {
     let p = await panel('Giriş kontrolü · MK-0001');
     bas(p, /^Kalan \d+ maddeyi/);
     expect(kabul(p)).toBe('false');
-    expect(within(p).getByText('Sertifika eklenmemiş; sonucu kendiniz seçin.')).toBeTruthy();
+    const sertifikaMaddesi = within(p).getByRole('group', { name: 'Malzeme sertifikası var; kalite ve standart kartla aynı' });
+    expect(within(sertifikaMaddesi).getByRole('button', { name: 'Uygun' }).getAttribute('aria-pressed')).toBe('false');
+    expect(within(p).getByText('Sertifika eklenmemiş; sertifika maddelerini ve sonucu kendiniz seçin.')).toBeTruthy();
     cleanup();
     ac({ giris: [GKK] });
     await satirdanAc('MK-0001', 'GKK yap');
@@ -245,6 +248,82 @@ describe('gelen malzeme ve dış işlem dönüşü', () => {
     expect(within(p).getByText('Sonuç seçin.')).toBeTruthy();
     // Bakılan maddeler sorulmadan silinmez.
     bas(p, 'Kapat');
+    await panel('Karar yazılmadı');
+  });
+});
+
+describe('gelen malzemede ölçü, çift dokunuş ve yazılan değer', () => {
+  const IADE: KmGirisKaydi = {
+    ...GKK, siparisNo: null, tedarikciAdi: null, iade: true, durum: 'karar_bekliyor', kabulMiktar: '5.000', hataliMiktar: '5.000', iadeKarari: { bekleyen: '5.000', yenidenIslenen: '0', ozet: null, satirlar: [] },
+  };
+  const iadeYaz = async () => {
+    const s = ac({ giris: [IADE] });
+    await satirdanAc('MK-0001', 'Karar ver');
+    const p = await panel('Giriş kontrolü · MK-0001');
+    fireEvent.change(within(p).getByRole('combobox', { name: /^Karar/ }), { target: { value: 'hurda' } });
+    fireEvent.change(within(p).getByRole('textbox', { name: /^Miktar/ }), { target: { value: '2' } });
+    fireEvent.change(within(p).getByRole('textbox', { name: /^Gerekçe/ }), { target: { value: 'Deneme' } });
+    return { s, p };
+  };
+  // Üstteki çarpı; altta aynı adlı düğme de olabilir.
+  const kapat = (p: HTMLElement) => { fireEvent.click(within(p).getAllByRole('button', { name: 'Kapat' })[0]!); };
+  const ciftBas = async (s: ReturnType<typeof ac>, d: HTMLElement) => {
+    act(() => { d.click(); d.click(); });
+    await waitFor(() => { expect(s.yazmalar.length).toBeGreaterThan(0); });
+    await act(() => new Promise((r) => { setTimeout(r, 50); }));
+  };
+
+  it('kart ölçüsü girilmeden Kabul seçili gelmez; ölçü sınır içindeyse gelir', async () => {
+    ac({ giris: [GKK], ayrinti: { ...AYRINTI, olculer: [{ ad: 'Kalınlık', deger: '10 mm' }] } });
+    await satirdanAc('MK-0001', 'GKK yap');
+    const p = await panel('Giriş kontrolü · MK-0001');
+    bas(p, /^Kalan \d+ maddeyi/);
+    const kabul = () => within(p).getByRole('button', { name: /^Kabul/ }).getAttribute('aria-pressed');
+    expect(kabul()).toBe('false');
+    expect(within(p).getByText('1 ölçü girilmedi; sonucu siz seçin.')).toBeTruthy();
+    for (const [ad, deger] of [['alt sınır', '9'], ['üst sınır', '11'], ['ölçülen', '10']]) fireEvent.change(within(p).getByLabelText(`Kalınlık ${ad!}`), { target: { value: deger } });
+    expect(kabul()).toBe('true');
+  });
+
+  it('girişi başkası bitirdiyse kayıt salt okunur görünür ve sıradaki işe geçilir', async () => {
+    ac({
+      giris: [GKK], fason: [FASON],
+      kararOncesi: (v) => { v.giris = [{ ...GKK, durum: 'kapandi', gkkNo: 'GKK-2026-0009', kabulMiktar: '10.000', hataliMiktar: '0.000' }]; return json(409, { kod: 'CAKISMA', mesaj: 'Yazılmış.' }); },
+    });
+    await satirdanAc('MK-0001', 'GKK yap');
+    const p = await panel('Giriş kontrolü · MK-0001');
+    bas(p, /^Kalan \d+ maddeyi/);
+    bas(p, "GKK'yı kaydet");
+    bas(await panel("GKK'yı kaydet"), 'Kaydet');
+    await within(p).findByText('GKK-2026-0009');
+    bas(p, 'Sıradaki iş');
+    await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
+  });
+
+  it('iade kararı ve dış işlem kararı çift dokunuşta bir kez gider', async () => {
+    const { s, p } = await iadeYaz();
+    bas(p, 'Kararı yaz');
+    await ciftBas(s, within(await panel('Kararı yaz')).getByRole('button', { name: 'Kararı yaz' }));
+    expect(adresler(s)).toEqual(['giris/11/iade-karari']);
+    cleanup();
+    const s2 = ac({ fason: [FASON] });
+    await satirdanAc('ORN-UE-0007 · Op 30', 'Karar ver');
+    const f = await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
+    bas(f, 'Tamamı serbest (10)');
+    await ciftBas(s2, within(f).getByRole('button', { name: 'Kararı yaz (10 adet)' }));
+    expect(adresler(s2)).toEqual(['giris/fason/71/karar']);
+  });
+
+  it('yazılan iade kararı ve seçilen ret miktarı sorulmadan silinmez', async () => {
+    kapat((await iadeYaz()).p);
+    await panel('Karar yazılmadı');
+    cleanup();
+    ac({ giris: [GKK] });
+    await satirdanAc('MK-0001', 'GKK yap');
+    const p = await panel('Giriş kontrolü · MK-0001');
+    bas(p, /^Kısmi/);
+    fireEvent.change(within(p).getByLabelText(/^Ret/), { target: { value: '3' } });
+    kapat(p);
     await panel('Karar yazılmadı');
   });
 });
