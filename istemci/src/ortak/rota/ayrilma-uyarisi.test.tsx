@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter, Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { anaSayfayaDon } from '../veri/kart-degistir.ts';
-import { AyrilmaKorumasi, SayfaGezinmesi, kirliAdlar, useAyrilmaUyarisi, useSorarakAyril } from './ayrilma-uyarisi.tsx';
+import { AyrilmaKorumasi, SayfaGezinmesi, kirliAdlar, useAyrilmaUyarisi, useSorarakCik } from './ayrilma-uyarisi.tsx';
 
 function Form({ ad }: { ad: string }) {
   const [deger, degerYaz] = useState('');
@@ -224,7 +224,7 @@ describe('kabuğun kendi bağlantıları', () => {
   const cikti = vi.fn();
   function Kabuk() {
     const gezin = useNavigate();
-    const ayril = useSorarakAyril();
+    const cik = useSorarakCik();
     return (
       <>
         <Link to="/liste">Menü liste</Link>
@@ -232,7 +232,7 @@ describe('kabuğun kendi bağlantıları', () => {
         <Link to="/form?no=2">Menü başka kayıt</Link>
         <button type="button" onClick={() => { void gezin('/son', { replace: true }); }}>Arama son</button>
         <button type="button" onClick={() => { void gezin('/form'); }}>Arama form</button>
-        <button type="button" onClick={() => { ayril(cikti); }}>Çıkış yap</button>
+        <button type="button" onClick={() => { cik(cikti); }}>Çıkış yap</button>
       </>
     );
   }
@@ -317,7 +317,8 @@ describe('kabuğun kendi bağlantıları', () => {
     yaz('Fiyat', '41');
     bas('Çıkış yap');
     expect(cikti).not.toHaveBeenCalled();
-    tikla('Kaydetmeden geç');
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Fiyat. Çıkarsanız yazdıklarınız silinir.');
+    tikla('Kaydetmeden çık');
     expect(cikti).toHaveBeenCalledTimes(1);
     yaz('Fiyat', '');
     bas('Çıkış yap');
