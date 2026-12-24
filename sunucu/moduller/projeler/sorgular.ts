@@ -640,6 +640,11 @@ export function gorevAtamalari(db: Db, gorevIdleri: readonly number[]): Promise<
   return gorevIdleri.length === 0 ? Promise.resolve([]) : db.sorgu<GorevSatiri>(`${GOREV_SECIMI} WHERE id = ANY($1::int[])`, [gorevIdleri]);
 }
 
+// Tek sırayla kilitler: aynı görevleri alan iki yazma birbirini kilitlemez.
+export function gorevAtamalariKilitli(db: Db, gorevIdleri: readonly number[]): Promise<GorevSatiri[]> {
+  return gorevIdleri.length === 0 ? Promise.resolve([]) : db.sorgu<GorevSatiri>(`${GOREV_SECIMI} WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE`, [gorevIdleri]);
+}
+
 // Görevi son bitiren kişi ve bu "bitti"den beri geçen tam gün: kontrol kuralı (yapan kontrol edemez, yedek süresi) bunu kullanır.
 export async function sonBitirenler(db: Db, gorevIdleri: readonly number[]): Promise<Map<number, { kisiId: number; gun: number }>> {
   if (gorevIdleri.length === 0) return new Map();
