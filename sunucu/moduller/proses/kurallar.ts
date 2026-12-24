@@ -477,7 +477,7 @@ export function pfmeaYapiReddi(
   if (islevler.some((i) => i.balonNo !== null && !balonNolari.has(i.balonNo))) {
     return { ileti: 'Karakteristik (balon) parçanın Kalite Merkezi resimlerinde yok.', alan: 'islevler' };
   }
-  if (zincirler.some((z) => z.nedenIsOgesiSira !== null && z.opNo !== null && oge.has(z.nedenIsOgesiSira) && oge.get(z.nedenIsOgesiSira) !== operasyonAnahtari(z))) {
+  if (zincirler.some((z) => z.nedenIsOgesiSira !== null && operasyonAnahtari(z) !== null && oge.has(z.nedenIsOgesiSira) && oge.get(z.nedenIsOgesiSira) !== operasyonAnahtari(z))) {
     return { ileti: 'Hata zincirinin nedeni olan iş öğesi başka operasyona taşınamaz.', alan: 'isOgeleri' };
   }
   return null;
@@ -490,7 +490,7 @@ export function zincirOgeReddi(zincirler: readonly (OperasyonBagi & { nedenIsOge
     if (z.nedenIsOgesiSira === null) continue;
     const op = oge.get(z.nedenIsOgesiSira);
     if (op === undefined) return { ileti: 'Nedenin iş öğesi yapıda yok.', alan: 'satirlar' };
-    if (z.opNo !== null && op !== operasyonAnahtari(z)) return { ileti: 'Nedenin iş öğesi zincirle aynı operasyonda olmalı.', alan: 'satirlar' };
+    if (operasyonAnahtari(z) !== null && op !== operasyonAnahtari(z)) return { ileti: 'Nedenin iş öğesi zincirle aynı operasyonda olmalı.', alan: 'satirlar' };
   }
   return null;
 }

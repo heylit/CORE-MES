@@ -213,7 +213,7 @@ function Rota({ adimlar, pfmea, yazabilir, yapi, bagla }: {
               <span className="tc-proses-pf-adim-no">{a.durum === 'kalkan' ? 'OP —' : adimNo(a)}</span>
               {yazabilir && a.durum !== 'belirsiz' && <Dugme simge="layers" aria-label={`${a.durum === 'rotada' ? adimNo(a) : a.ad} yapı ve işlev`} title="Yapı ve işlev" onClick={() => { yapi(a); }} />}
             </span>
-            <b className="tc-proses-pf-adim-ad" title={a.ad}>{a.ad}</b>
+            <b className="tc-proses-pf-adim-ad" title={a.ad}>{a.durum === 'belirsiz' ? 'Operasyonu belirsiz' : a.ad}</b>
             <span className="tc-proses-pf-adim-alt" title={a.tezgah ?? undefined}>{a.fason ? 'Dış işlem' : a.durum === 'kalkan' ? 'Rotadan kalktı' : a.durum === 'belirsiz' ? 'Yeri bilinmiyor' : (a.tezgah ?? 'Kaynak yok')}</span>
             <span className="tc-proses-pf-adim-alt">{oge} öğe · {islev} işlev</span>
             <span className="tc-proses-pf-adim-say">
