@@ -1583,10 +1583,9 @@ const birimOku = (birim: string): { onBinde: bigint; payda: bigint } => {
   return { onBinde: onBindeOku(miktar), payda: BigInt(payda) };
 };
 export const birimSayisi = (birim: string): number => { const b = birimOku(birim); return Number(b.onBinde) / 10000 / Number(b.payda); };
-const birimMetni = (onBinde: bigint, payda: bigint): string => {
-  const m = (x: bigint): string => `${String(x / 10000n)}.${String(x % 10000n).padStart(4, '0')}`;
-  return onBinde % payda === 0n ? m(onBinde / payda) : `${m(onBinde)}/${String(payda)}`;
-};
+const onBindeMetni = (x: bigint): string => `${String(x / 10000n)}.${String(x % 10000n).padStart(4, '0')}`;
+const birimMetni = (onBinde: bigint, payda: bigint): string =>
+  (onBinde % payda === 0n ? onBindeMetni(onBinde / payda) : `${onBindeMetni(onBinde)}/${String(payda)}`);
 // Adımın bir adedine öncülden giren stok miktarı: reçete miktarı, dal çarpanı bölenine bölünür, öncülle adımın çarpan oranıyla çarpılır.
 export const gelenBirimi = (miktar: string, bolen: number | undefined, oran: GelenOrani | undefined): string =>
   birimMetni(onBindeOku(miktar) * BigInt(oran?.pay ?? 1), BigInt(Math.max(1, bolen ?? 1)) * BigInt(oran?.payda ?? 1));
@@ -1713,6 +1712,11 @@ export const gelenOrani = (oncul: { adetCarpani?: number | null }, adim: { adetC
   ({ pay: oncul.adetCarpani ?? 1, payda: adim.adetCarpani ?? 1 });
 export const oranliAdet = (adet: bigint, oran: GelenOrani | undefined): bigint =>
   (oran === undefined ? adet : (adet * BigInt(oran.pay)) / BigInt(oran.payda));
+// Öncülün bir adedindeki miktar, adımın bir adedine: çarpan değiştiyse oranla çarpılır, payda bölene geçer; miktar yuvarlanmaz.
+export function oranliGirdi(p: { miktar: string; bolen?: number }, oran: GelenOrani): { miktar: string; bolen?: number } {
+  if (oran.pay === oran.payda) return { miktar: p.miktar, ...(p.bolen === undefined ? {} : { bolen: p.bolen }) };
+  return { miktar: onBindeMetni(onBindeOku(p.miktar) * BigInt(oran.pay)), bolen: (p.bolen ?? 1) * oran.payda };
+}
 export type TasimaKaynagi =
   | { tur: 'ilk'; girdi: ReceteGirdisi | null }
   | { tur: 'oncul'; opNo: number }
