@@ -4,7 +4,11 @@ import type {
   KonumAyrintiCevabi, KonumlarCevabi, SayimFarki, SayimFarklariCevabi, SifirlamaAdaylariCevabi, SifirlamaSatiri, SonDuzeltmelerCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
+import type * as CsvModulu from '../../ortak/veri/csv.ts';
 import { DEPOCU, ac, json, sunucuKur } from './test-ortak.tsx';
+
+const csvIndirSahte = vi.hoisted(() => vi.fn());
+vi.mock('../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<typeof CsvModulu>(), csvIndir: csvIndirSahte }));
 
 // Sayım ve düzeltme sayfası (3417 a).
 const ONAYCI: Kullanici = { id: 7, ad: 'Deneme Müdür', islemler: ['sayfa.stok', 'stok.sayim', 'stok.sayim-onayla'] };
@@ -186,5 +190,30 @@ describe('Sayım ve düzeltme sayfası (3417 a)', () => {
     for (const metin of ['SE-000012', 'Kayıp', 'Deneme Depocu', 'Deneme Müdür']) expect(within(tablo).getByText(metin)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Dönem'), { target: { value: '7' } });
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/sayim-duzeltmeleri?gun=7')).toBe(true));
+  });
+
+  it('4927 sayım listesi: form sütun sırasıyla iner, boş depoda dosya inmez; Göz say sekmesinde düğme yoktur', async () => {
+    const bos = { satirlar: [] };
+    const dolu = { satirlar: [{
+      parcaAdi: 'Deneme flanş', raf: 'A-01-1', miktar: '70.500', malzemeCinsi: 'S235', olcu: 'Ø20×2000 mm', emirNo: 'ORN-1, ORN-2', malKabulNo: 'MK-ORN-1', proje: null, musteri: null,
+      birim: 'kg', lotNo: '000123', stokKodu: 'ORN-HM-0921',
+    }] };
+    let cevap: object = bos;
+    csvIndirSahte.mockClear();
+    sunucuKur(DEPOCU, { 'GET /stok/konumlar': () => json(200, KONUMLAR), 'GET /stok/sayim-duzeltmeleri': () => json(200, SON), 'GET /stok/sayim-listesi': () => json(200, cevap) });
+    ac('/stok/sayim-duzeltme');
+    await screen.findByRole('tab', { name: /Göz say/ });
+    expect(screen.queryByRole('button', { name: /Sayım listesi/ })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Son düzeltmeler' }));
+    const dugme = await screen.findByRole('button', { name: 'Sayım listesi (form düzeni)' });
+    fireEvent.click(dugme);
+    await screen.findByText('Depoda hammadde yok.');
+    expect(csvIndirSahte).not.toHaveBeenCalled();
+    cevap = dolu;
+    fireEvent.click(dugme);
+    await waitFor(() => expect(csvIndirSahte).toHaveBeenCalledTimes(1));
+    expect(csvIndirSahte.mock.calls[0]).toEqual(['ham-malzeme-sayim-listesi',
+      ['Parça adı', 'Raf', 'Adet', 'Malzeme cinsi', 'Stok ölçüleri', 'İş emri no (malzemeye ayrılan)', 'GMR no', 'Proje', 'Müşteri', 'Birim', 'Lot', 'Stok kodu'],
+      [['Deneme flanş', 'A-01-1', 70.5, 'S235', 'Ø20×2000 mm', 'ORN-1, ORN-2', 'MK-ORN-1', null, null, 'kg', '000123', 'ORN-HM-0921']]]);
   });
 });
