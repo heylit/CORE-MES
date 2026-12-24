@@ -106,6 +106,14 @@ describe('stok: kapanmış işin hammadde eksisi (gerçek PostgreSQL)', { timeou
     await olur(istek('yonetici', 'POST', `/stok/teslimler/${String(t.id)}/iptal-et`, { surum: t.surum }));
     assert.deepEqual(await kartlar(e.id), ['acik']);
   });
+  test('K21: kesirli eksik son grama kadar gönderilir, binde biri fazlası gitmez', async () => {
+    const e = await kapanan(3);
+    await alindi(await gecti(yolla(e, '1.667')), '1.667');
+    await ret(yolla(e, '1.334'), /en çok 1\.333 gönderilir/);
+    await alindi(await gecti(yolla(e, '1.333')), '1.333');
+    assert.deepEqual(await ham(e.ist), [0, 0]);
+    await denge();
+  });
   test('K7: başka işe ayrılmış hammadde gönderilmez', async () => {
     const e = await kapanan(3);
     const b = await isAc(38, e.ist, e.parti);
