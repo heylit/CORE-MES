@@ -25,10 +25,13 @@ Durum: kabul edildi (05-06.10.2026). Kullanıcının tek tek onayladığı çeki
    transaction; havuz boyutu (`TMIV2_PG_HAVUZ`, 100 kullanıcıda 30 önerilir). Okuma transaction'ı (GET) kendi kısa
    sınırıyla açılır (`TMIV2_PG_OKUMA_SURE_MS`, sorgu sınırından büyük olamaz): kilitli tabloyu okuyan istek bağlantıyı
    tutup ilgisiz ekranları bekletmez (11.10.2026, kart #485, denetim S-05; önce havuz sabit 10'du, okuma sorgu
-   sınırındaydı). Göçte sorgu süre sınırı yoktur.
+   sınırındaydı). Göçte sorgu süre sınırı yoktur. Zamanlanmış işlerin havuzu ayrıdır ve iş sayısıyla büyümez: aynı anda en
+   çok 24 tur, modül başına en çok 5 tur koşar, havuz 49'dur; iki havuz PostgreSQL varsayılanına (100) sığar. Açılışta iki
+   havuz sunucunun izin verdiği bağlantıyla karşılaştırılır, yetmiyorsa günlüğe uyarı yazılır (kart 4908).
 7. **Doluluk ve geçici veritabanı hatası.** Havuz doluyken sıra süresi dolan istek 503 `MESGUL` alır: "Sistem şu an
-   meşgul, birkaç saniye sonra tekrar deneyin." Sorgu ya da kilit bekleme süre aşımı (57014, 55P03) da 503 `MESGUL`
-   alır; sunucuya ulaşılamama ve istek sırasında kopan bağlantı 503 `VERITABANI_YOK` alır: "Veritabanına ulaşılamıyor,
+   meşgul, birkaç saniye sonra tekrar deneyin." Sorgu ya da kilit bekleme süre aşımı (57014, 55P03) ve
+   PostgreSQL bağlantı sınırının dolması (53300, kart 4908) da 503 `MESGUL` alır; sunucuya ulaşılamama ve istek
+   sırasında kopan bağlantı 503 `VERITABANI_YOK` alır: "Veritabanına ulaşılamıyor,
    birkaç saniye sonra tekrar deneyin." İkisi günlüğe uyarı olarak yazılır (11.10.2026, kart #485, denetim S-08; önce
    500 `SUNUCU` idi). Öteki her beklenmeyen hata 500 `SUNUCU` kalır; emin olunamayan durum 500 sayılır (sağlam
    bağlantıda sürücünün attığı hata dahil). Doluluk günlüğe dakikada en çok bir uyarıyla yazılır.
