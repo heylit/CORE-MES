@@ -149,5 +149,12 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     assert.equal(bilinenAcik({ kural: 'K5', yer: 'emir 4, HM-BNZ-00001, IST-8, statü OP 20' }, kol)?.kart, 4979);
     assert.equal(bilinenAcik({ kural: 'K5', yer: 'emir 3, HM-BNZ-00001, IST-7, lot LT-000006, statü OP 10' }, kol)?.kart, 4980);
     assert.equal(bilinenAcik({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, serbest' }, kol), null);
+    for (const d of kayitliDiziler()) {
+      const b = bilinenAcik(d, new Set(d.dizi.map((a) => a.islem)), d.kart);
+      assert.ok(b === null || String(b.kart) === d.kart, `${d.ad}: kapanmış ${String(d.kart)} başka kartın arkasında kalır`);
+    }
+    const donen = kayitliDiziler().find((d) => d.kart === '4940');
+    assert.ok(donen);
+    assert.equal(bilinenAcik(donen, new Set(donen.dizi.map((a) => a.islem)), donen.kart), null);
   });
 });
