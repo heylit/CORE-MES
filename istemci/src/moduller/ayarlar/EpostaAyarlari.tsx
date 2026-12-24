@@ -20,6 +20,7 @@ import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useKurallar } from './BildirimKurallari.tsx';
 import type { AyarListesiEki } from './SistemAyarlari.tsx';
 import { BelgeEpostasi } from './BelgeEpostasi.tsx';
+import { useAyrilma } from './kaydedilmemis.tsx';
 import { ANAHTAR, SIMGE } from './eposta-ortak.ts';
 import { ILK_OLAY, OlaySablonListesi, OlaySablonu } from './OlaySablonlari.tsx';
 import './eposta.css';
@@ -50,9 +51,10 @@ const zaman = (deger: string) => new Date(deger).toLocaleString('tr-TR', { dateS
 
 export function EpostaAyarlari({ gonderimAyarlari, belgeAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) => ReactNode; belgeAyarlari?: (ek: AyarListesiEki) => ReactNode }) {
   const [secili, setSecili] = useState<EpostaSekmesi>('sablonlar');
+  const ayril = useAyrilma();
   return (
     <div className="tc-eposta">
-      <Sekmeler etiket="E-posta" sekmeler={SEKMELER} secili={secili} sec={setSecili} />
+      <Sekmeler etiket="E-posta" sekmeler={SEKMELER} secili={secili} sec={(s) => { ayril(() => { setSecili(s); }); }} />
       <div className="tc-ayar-bolum" role="tabpanel" aria-label={SEKMELER.find((s) => s.anahtar === secili)?.baslik}>
         {secili === 'sablonlar' && <EpostaSablonlari />}
         {secili === 'belge' && <BelgeEpostasi ayarlar={belgeAyarlari ?? (() => null)} />}
