@@ -98,12 +98,12 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
   test('4695 D5 ilk adım: giren teslim alınan hammaddedir; kola ayrılan hatalı da sayılır, bir fazlada uyarı çıkar, -1 ile kalkar', async () => {
     const x = await hazirla({ adim: 2 });
     const [op10] = await adimlari(x.e);
-    assert.deepEqual(await sinir(x.e, op10!), { giren: 12, sayilan: 0, kesin: true });
+    assert.deepEqual(await sinir(x.e, op10!), { giren: 12, sayilan: 0, kesin: true, ilkAdim: true });
     await baslat(x.e);
     assert.equal((await terminal(x.e, { tur: 'saglam', adet: 8 })).durum, 200);
     assert.equal((await hatali(x.e, 2)).kolAcildi, true);
     await terminal(x.e, { tur: 'saglam', adet: 2 }, false);
-    assert.deepEqual(await sinir(x.e, op10!), { giren: 12, sayilan: 12, kesin: true });
+    assert.deepEqual(await sinir(x.e, op10!), { giren: 12, sayilan: 12, kesin: true, ilkAdim: true });
     assert.deepEqual(await asimlar(x.e), [null, null]);
     assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1 })).durum, 200);
     assert.deepEqual((await asimlar(x.e))[0], { giren: 12, sayilan: 13 });
