@@ -171,6 +171,10 @@ describe('Bildirim Merkezi: Bilgin olsun ve Geçmiş (4875 a)', () => {
     expect(screen.getByRole('region', { name: 'Daha önce' })).toBeTruthy();
     fireEvent.click(within(bugun).getByRole('button', { name: /3 kayıt/ }));
     expect(within(bugun).getByText('ORN-Bilgi 3')).toBeTruthy();
+    cleanup();
+    const yayin = { id: 1, tur: 'duyuru', simge: 'bell', gonderen: 'ORN Gönderen', gorselVar: false, geriCekildi: null } satisfies Bildirim['yayin'];
+    ac('/bildirim-merkezi?sekme=bilgi', merkez([], [B(7, { tur: 'bildirim.yayin', yayin }), B(8, { tur: 'bildirim.yayin', yayin }), B(9, { tur: 'bildirim.yayin', yayin })]));
+    expect(within(await screen.findByRole('region', { name: 'Bugün' })).getAllByRole('listitem')).toHaveLength(3);
   });
 
   it('"Tümünü okundu yap" yalnız bilgiyi okur; bekleyen sekmesinde yoktur; süzgeç sunucuya gider', async () => {
