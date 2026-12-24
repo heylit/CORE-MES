@@ -8,24 +8,20 @@ import { KAYIT_TURU_SIRASI, type KayitTuru } from '../kayit-aramasi.ts';
 // her şablonda sabittir; şablon yalnız aradaki öğeleri tanımlar. Yayınlanan sürüm değişmez; kayıt hangi sürümle doldurulduysa onu anar.
 
 import {
-  ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, GIZLILIK_DERECELERI, IZGARA_ROLLERI, KAGIT_BOYLARI, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI,
+  ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, GIZLILIK_DERECELERI, IZGARA_ROLLERI, IZGARA_SATIR_EN_COK, IZGARA_SUTUN_EN_COK, KAGIT_BOYLARI, KAYIT_DURUMLARI, MADDE_CEVAPLARI, MADDE_EN_COK,
+  OGE_EN_COK, OGE_TURLERI, OGE_YAZI_SINIRI, SABLON_DURUMLARI, SAYFA_YONLERI, SECENEK_EN_COK, SUTUN_EN_COK, SUTUN_TURLERI,
 } from './formlar-sabitleri.ts';
 import { izgaraHatasi } from './formlar-izgara.ts';
 
+export { IZGARA_SATIR_EN_COK, IZGARA_SUTUN_EN_COK, MADDE_EN_COK, OGE_EN_COK, SECENEK_EN_COK, SUTUN_EN_COK } from './formlar-sabitleri.ts';
 export { ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, GIZLILIK_DERECELERI, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI };
 
-export const OGE_EN_COK = 200;
-export const MADDE_EN_COK = 60;
-export const SECENEK_EN_COK = 20;
-export const SUTUN_EN_COK = 20;
-export const IZGARA_SATIR_EN_COK = 200;
-export const IZGARA_SUTUN_EN_COK = 40;
 
 const metin = (azami: number) => z.string().trim().min(1, 'Boş olamaz.').max(azami, `En çok ${azami} karakter.`);
 const istege = (azami: number) => z.string().trim().max(azami, `En çok ${azami} karakter.`).nullish().transform((m) => (m ? m : null));
 const anahtar = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Anahtar küçük harf, rakam ve tire.').max(40, 'En çok 40 karakter.');
 
-const ortak = { anahtar, baslik: metin(120), ipucu: istege(200) };
+const ortak = { anahtar, baslik: metin(OGE_YAZI_SINIRI.baslik), ipucu: istege(OGE_YAZI_SINIRI.ipucu) };
 // 4102: yarım alan kâğıtta yanındaki yarım alanla aynı satıra oturur (iki sütunlu alan düzeni). Eski şablonlarda yoktur: yoksa tam satır.
 const yarim = z.boolean().optional();
 
@@ -35,40 +31,40 @@ const alanOgesi = z.object({
   tip: z.enum(ALAN_TIPLERI),
   zorunlu: z.boolean().prefault(false),
   yarim,
-  birim: istege(12),
-  secenekler: z.array(metin(60)).max(SECENEK_EN_COK, `En çok ${SECENEK_EN_COK} seçenek.`).prefault([]),
+  birim: istege(OGE_YAZI_SINIRI.birim),
+  secenekler: z.array(metin(OGE_YAZI_SINIRI.secenek)).max(SECENEK_EN_COK, `En çok ${SECENEK_EN_COK} seçenek.`).prefault([]),
 });
 const bagliAlanOgesi = z.object({ ...ortak, tur: z.literal('bagli-alan'), kaynak: z.enum(BAGLI_KAYNAKLAR), zorunlu: z.boolean().prefault(false), yarim });
 const kontrolMaddeleriOgesi = z.object({
   ...ortak,
   tur: z.literal('kontrol-maddeleri'),
-  maddeler: z.array(metin(200)).min(1, 'En az bir madde.').max(MADDE_EN_COK, `En çok ${MADDE_EN_COK} madde.`),
+  maddeler: z.array(metin(OGE_YAZI_SINIRI.madde)).min(1, 'En az bir madde.').max(MADDE_EN_COK, `En çok ${MADDE_EN_COK} madde.`),
   udVar: z.boolean().prefault(true),
 });
 const puanTablosuOgesi = z.object({
   ...ortak,
   tur: z.literal('puan-tablosu'),
-  olcutler: z.array(z.object({ ad: metin(120), agirlik: z.number().int().min(1).max(10) })).min(1).max(30),
+  olcutler: z.array(z.object({ ad: metin(OGE_YAZI_SINIRI.olcut), agirlik: z.number().int().min(1).max(10) })).min(1).max(OGE_YAZI_SINIRI.olcutSayisi),
   olcek: z.number().int().min(3).max(10).prefault(5),
   esik: z.number().min(0).nullish().transform((e) => e ?? null),
 });
 const tabloOgesi = z.object({
   ...ortak,
   tur: z.literal('tablo'),
-  sutunlar: z.array(z.object({ ad: metin(80), tur: z.enum(SUTUN_TURLERI) })).min(1).max(SUTUN_EN_COK, `En çok ${SUTUN_EN_COK} sütun.`),
+  sutunlar: z.array(z.object({ ad: metin(OGE_YAZI_SINIRI.sutun), tur: z.enum(SUTUN_TURLERI) })).min(1).max(SUTUN_EN_COK, `En çok ${SUTUN_EN_COK} sütun.`),
   satirEnCok: z.number().int().min(1).max(200).prefault(50),
   // Kâğıtta basılı satırlar: dolu hücre değişmez, boş hücre doldurulur. bosSatir kâğıttaki boş satır sayısıdır.
-  sabitSatirlar: z.array(z.array(z.string().max(300))).max(100, 'En çok 100 basılı satır.').optional(),
+  sabitSatirlar: z.array(z.array(z.string().max(OGE_YAZI_SINIRI.hucre))).max(OGE_YAZI_SINIRI.basiliSatir, `En çok ${OGE_YAZI_SINIRI.basiliSatir} basılı satır.`).optional(),
   bosSatir: z.number().int().min(0).max(100).optional(),
 }).refine((t) => (t.sabitSatirlar ?? []).every((s) => s.length === t.sutunlar.length), { message: 'Basılı satır sütun sayısına uymuyor.', path: ['sabitSatirlar'] })
   .refine((t) => (t.sabitSatirlar ?? []).length <= t.satirEnCok, { message: 'Basılı satır satır sınırını aşıyor.', path: ['sabitSatirlar'] });
 const faaliyetTablosuOgesi = z.object({ ...ortak, tur: z.literal('faaliyet-tablosu') });
-const sabitMetinOgesi = z.object({ ...ortak, tur: z.literal('sabit-metin'), metin: metin(4000) });
+const sabitMetinOgesi = z.object({ ...ortak, tur: z.literal('sabit-metin'), metin: metin(OGE_YAZI_SINIRI.metin) });
 const ekOgesi = z.object({ ...ortak, tur: z.literal('ek'), enCok: z.number().int().min(1).max(10).prefault(3) });
 // 4102: bölüm başlığı numaralıdır ("1.", "2."); ardındaki öğeler o bölümün içinde numaralanır ("1.1"). Cevap almaz.
 const bolumBasligiOgesi = z.object({ ...ortak, tur: z.literal('bolum-basligi') });
 // 4102: rol adlı imza kutuları (Hazırlayan, Kontrol eden, Onaylayan...); kâğıtta elle imzalanır, cevap almaz.
-const imzaKutulariOgesi = z.object({ ...ortak, tur: z.literal('imza-kutulari'), roller: z.array(metin(40)).min(1, 'En az bir imza.').max(6, 'En çok 6 imza.') });
+const imzaKutulariOgesi = z.object({ ...ortak, tur: z.literal('imza-kutulari'), roller: z.array(metin(OGE_YAZI_SINIRI.rol)).min(1, 'En az bir imza.').max(OGE_YAZI_SINIRI.rolSayisi, `En çok ${OGE_YAZI_SINIRI.rolSayisi} imza.`) });
 // Birleşik hücreli ızgara. Listede olmayan yer tek hücrelik doldurulan alandır (formlar-izgara.ts).
 const izgaraOgesi = z.object({
   ...ortak,

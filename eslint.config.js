@@ -76,6 +76,7 @@ const ZODSUZ = [
   'sozlesme/eposta-sabitleri',
   'sozlesme/finansman',
   'sozlesme/formlar-izgara',
+  'sozlesme/formlar-oge-siniri',
   'sozlesme/formlar-olcum',
   'sozlesme/formlar-paket',
   'sozlesme/formlar-sabitleri',
