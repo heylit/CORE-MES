@@ -1,8 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ayarlariOku, type ArkonAyarlari } from '../cekirdek/ayarlar.ts';
 import type { Plant, PlannedDown, Shift } from '../cekirdek/tipler.ts';
-import { cagrilariTopla, istasyonGorunumu, takvimle, terminCoz, uygunDilimler } from './kurallar.ts';
-import { planliNedenMi } from '../cekirdek/ayarlar.ts';
+import { cagrilariTopla, takvimle, terminCoz, uygunDilimler } from './kurallar.ts';
 
 // A3 hesapları eski ekranın hesaplarıyla aynı sonucu vermeli. Eski modül (arkon/web/src/app/pano-planlama.ts) gerçek haliyle yüklenir;
 // yalnız arayüz ve veri katmanı bağımlılıkları sahtedir. Ayarlar iki tarafa aynı sahte depodan okunur. Adlar uydurmadır.
@@ -85,14 +84,6 @@ describe('A3 hesapları eskisiyle aynı', () => {
     }));
     expect(cagrilariTopla(satirlar)).toEqual(eski.callsFrom(satirlar));
     expect(cagrilariTopla(null)).toEqual(eski.callsFrom(null));
-  });
-
-  it('istasyon durumu adı: planlı duruş, veri yok ve bilinen durumlar', () => {
-    for (const durum of ['running', 'stopped', 'paused', 'setup', 'queued', 'done', 'none', 'bilinmeyen']) {
-      for (const [neden, planli] of [[null, null], ['D-07', null], ['U-01', false], [null, true]] as const) {
-        expect(istasyonGorunumu(durum, neden, planli, (k) => planliNedenMi(a, k)).etiket).toBe(eski.stLook(durum, neden, planli).l);
-      }
-    }
   });
 
   it('termin metni aynı zamana çevrilir', () => {

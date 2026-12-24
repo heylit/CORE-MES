@@ -7,7 +7,7 @@ const AYRI_ADRES: Readonly<Partial<Record<string, string>>> = { operator: '/uret
 // Sekmeye dönen eski sayfanın adresi: sekmeli sayfa ve `bolum` (merkez/Merkezler.tsx BOLUM). Eski adresler de buraya yönlenir
 // (arkon/rotalar.tsx TASINAN_ADRESLER).
 export const SEKMEDEKI_SAYFA: Readonly<Partial<Record<string, string>>> = {
-  pano: `${KOK}/uretim?bolum=pano`, planlama: `${KOK}/uretim?bolum=kuyruk`, anomali: `${KOK}/uretim?bolum=sapmalar`,
+  pano: `${KOK}/uretim?bolum=tablo`, planlama: `${KOK}/uretim?bolum=kuyruk`, anomali: `${KOK}/uretim?bolum=sapmalar`,
   bakim: `${KOK}/uretim?bolum=bakim`,
 };
 export const sayfaAdresi = (sayfa: string, kimlik?: string | null): string =>

@@ -83,17 +83,18 @@ export function gunlukUretimGetir(db: Db, gun: number, gizli: readonly number[])
 // Durdurma, aynı emrin aynı adımındaki zamanca sonraki olayına (devam) ya da bitirme kaydına kadar sürer; ikisi de yoksa şimdiye
 // kadar. Paralel adımda (639) öteki adımın olayı bu adımın duruşunu kesmez.
 // Sıra kimlikle değil zamanla bulunur: sonradan eklenmiş geçmiş tarihli satır öncekini kısaltamaz.
+const DURUS_SONU = `LEAST(
+                      COALESCE((SELECT min(n.zaman) FROM uretim_olayi n WHERE n.emir_id = o.emir_id AND n.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
+                                     AND (n.zaman, n.id) > (o.zaman, o.id) AND n.olay <> 'ayar'), 'infinity'),
+                      COALESCE((SELECT min(k.zaman) FROM uretim_kaydi k WHERE k.emir_id = o.emir_id AND k.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
+                                     AND k.olay = 'bitir' AND k.zaman >= o.zaman), 'infinity'),
+                      clock_timestamp())`;
 export function durusSureleriGetir(db: Db, gun: number): Promise<{ nedenId: number; adet: number; dakika: string }[]> {
   return db.sorgu(
     `SELECT d.durus_nedeni_id AS "nedenId", count(*)::int AS adet,
             round(sum(extract(epoch FROM (d.son - d.zaman)) / 60)::numeric, 2)::text AS dakika
        FROM (SELECT o.durus_nedeni_id, o.zaman,
-                    LEAST(
-                      COALESCE((SELECT min(n.zaman) FROM uretim_olayi n WHERE n.emir_id = o.emir_id AND n.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
-                                     AND (n.zaman, n.id) > (o.zaman, o.id) AND n.olay <> 'ayar'), 'infinity'),
-                      COALESCE((SELECT min(k.zaman) FROM uretim_kaydi k WHERE k.emir_id = o.emir_id AND k.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
-                                     AND k.olay = 'bitir' AND k.zaman >= o.zaman), 'infinity'),
-                      clock_timestamp()) AS son
+                    ${DURUS_SONU} AS son
                FROM uretim_olayi_gecerli o
               WHERE o.olay = 'durdur' AND o.zaman >= (current_date - ($1::int - 1))::timestamptz) d
       GROUP BY d.durus_nedeni_id`,
@@ -171,16 +172,26 @@ export function istasyonDurusSureleri(
     `SELECT d.istasyon_id AS "istasyonId",
             round(sum(extract(epoch FROM (LEAST(d.son, $3::timestamptz) - GREATEST(d.zaman, $2::timestamptz)))))::int AS saniye
        FROM (SELECT o.istasyon_id, o.zaman,
-                    LEAST(
-                      COALESCE((SELECT min(n.zaman) FROM uretim_olayi n WHERE n.emir_id = o.emir_id AND n.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
-                                     AND (n.zaman, n.id) > (o.zaman, o.id) AND n.olay <> 'ayar'), 'infinity'),
-                      COALESCE((SELECT min(k.zaman) FROM uretim_kaydi k WHERE k.emir_id = o.emir_id AND k.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
-                                     AND k.olay = 'bitir' AND k.zaman >= o.zaman), 'infinity'),
-                      clock_timestamp()) AS son
+                    ${DURUS_SONU} AS son
                FROM uretim_olayi o
               WHERE o.olay = 'durdur' AND o.istasyon_id = ANY($1::int[]) AND o.zaman < $3::timestamptz) d
       WHERE d.son > $2::timestamptz
       GROUP BY d.istasyon_id`,
+    [[...istasyonIdleri], baslangic, bitis],
+  );
+}
+
+// Üretim panosu (4714): pencereyle kesişen plansız duruşlar, süreyle değil aralıkla (vardiya dışı kısmı çağıran düşer). Neden düzeltilmişse
+// düzeltilmiş nedenin türüne bakılır.
+export function plansizDurusAraliklari(db: Db, istasyonIdleri: readonly number[], baslangic: string, bitis: string): Promise<{ istasyonId: number; baslangic: string; bitis: string }[]> {
+  return db.sorgu(
+    `SELECT d.istasyon_id AS "istasyonId", ${ISO('GREATEST(d.zaman, $2::timestamptz)')} AS baslangic, ${ISO('LEAST(d.son, $3::timestamptz)')} AS bitis
+       FROM (SELECT o.istasyon_id, o.id, o.zaman, ${DURUS_SONU} AS son
+               FROM uretim_olayi_gecerli o
+               LEFT JOIN durus_nedeni dn ON dn.id = o.durus_nedeni_id
+              WHERE o.olay = 'durdur' AND o.istasyon_id = ANY($1::int[]) AND o.zaman < $3::timestamptz AND dn.kategori IS DISTINCT FROM 'planli') d
+      WHERE d.son > $2::timestamptz
+      ORDER BY d.zaman, d.id`,
     [[...istasyonIdleri], baslangic, bitis],
   );
 }

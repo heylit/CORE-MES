@@ -127,7 +127,7 @@ describe('4082: kökü yalnız veya işlemiyle görülen sayfa', () => {
   const arkon = IKINCI_MENU_TANIMLARI.find((t) => t.kok === '/arkon');
   const anahtarlar = (islemler: readonly string[]) => (arkon ? ikinciMenuyuSuz(arkon, islemler) : null)?.gruplar.flatMap((g) => g.maddeler.map((m) => m.anahtar)) ?? [];
 
-  // 4487: Plan Kuyruğu Üretim'in Kuyruk sekmesidir; sekmenin kendi kapısı istemci arkon/yeni/sayfalar.ts sekmeAcikMi'dedir.
+  // 4487: Sıra ve İş panosu Üretim'in sekmesidir; sekmenin kendi kapısı istemci arkon/yeni/sayfalar.ts sekmeAcikMi'dedir.
   it('operatör Üretim\'de yalnız Üretim\'i (Kuyruk sekmesi) görür; Ayarlar ve öteki maddeler görünmez', () => {
     expect(anahtarlar(['sayfa.kuyruk', 'sayfa.uretim-terminali', 'arkon.operator'])).toEqual(['uretim']);
   });

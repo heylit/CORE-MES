@@ -21,9 +21,9 @@ export const rehber: readonly SayfaRehberi[] = [
   },
   {
     yol: '/arkon',
-    ozet: 'İş paketi (resim, kontrol planı, adımlar) hazırlanıp operatöre gönderilir; pano, bakım ve raporlar buradadır.',
+    ozet: 'İş paketi (resim, kontrol planı, adımlar) hazırlanıp operatöre gönderilir; üretim tablosu, bakım ve raporlar buradadır.',
     nasil: [
-      'Başlığın altındaki sekmelerden bölümü seçin: Pano, Plan Kuyruğu, Üretim Terminali Hazırlık, Bakım, Raporlar.',
+      'Başlığın altındaki sekmelerden bölümü seçin: Üretim (Tablo, İş panosu, Sıra), Üretim Terminali Hazırlık, Raporlar.',
       '"Üretim Terminali Hazırlık"ta paketi seçin; teknik resmi ya da modeli ekleyin ("Çizim Merkezi\'nden ekle").',
       '"Kontrol planı"nda ölçüleri onaylayın, "Adım ekle" ile operasyon adımı ekleyin.',
       '"Gönderim öncesi kontrol"den geçin, "Önizle", sonra "Terminale gönder". Geri almak için "Operatörden geri çek".',
@@ -45,7 +45,7 @@ export const rehber: readonly SayfaRehberi[] = [
       'Kartlardaki "Acil", "Gecikecek", "Planlı duruşta" işaretlerine bakın.',
     ],
     sinirlar: [
-      'Sıra burada değiştirilemez; sıralama Üretim > Plan Kuyruğu\'nda plan yetkisiyle yapılır.',
+      'Sıra burada değiştirilemez; sıralama Üretim > Sıra\'da plan yetkisiyle yapılır.',
       'Tahmin kalan adet ve çevrim süresinden hesaplanır; vardiya, mola ve planlı duruşlar dahildir.',
     ],
     sozcukler: ['sıra', 'iş sırası', 'plan', 'tahmini bitiş'],

@@ -66,7 +66,7 @@ for (const [yol, menuAdi, madde] of SERITLI) {
     if (TEK_MADDELI.has(menuAdi) && (en < 768 || menuAdi === 'Üretim Terminali')) await expect(menu, yol).toBeHidden();
     else await expect(menu, yol).toBeVisible();
     await expect(menu.locator('[aria-current="page"]'), yol).toHaveText(new RegExp(`^${madde}`));
-    // Ekran kabuk menüsünün kopyasını sekme olarak çizmez. Üretim sayfasının kendi bölüm sekmeleri (Pano, Günlük hedef...) aynı adı taşır.
+    // Ekran kabuk menüsünün kopyasını sekme olarak çizmez. Üretim sayfasının kendi bölüm sekmeleri (Tablo, Günlük hedef...) aynı adı taşır.
     await expect(page.getByRole('tablist', { name: 'Üretim', exact: true }), yol).toHaveCount(yol === '/arkon/uretim' ? 1 : 0);
   });
 }

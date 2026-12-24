@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { LogEvent, Pkg, Plant, PlannedDown } from '../../../../../../arkon/shared/model.ts';
+import type { Pkg, PlannedDown } from '../../../../../../arkon/shared/model.ts';
 import { ILK_AYARLAR } from '../cekirdek/ayarlar.ts';
-import {
-  csvDosyaAdi, csvMetni, panoOzeti, durusHatasi, enCokUretim, enDusukOee, halkaYaylari, kartDurumu, karoSinifi, karoSiniflari, seritKonumu,
-  tasimaPlani, yeniDurus, type PanoKarosu,
-} from './kurallar.ts';
+import { csvDosyaAdi, csvMetni, durusHatasi, kartDurumu, seritKonumu, tasimaPlani, yeniDurus } from './kurallar.ts';
 
 // A3 kuralları: eskisinde ayrı işlev olmayan, ekran içinden çıkarılmış hesaplar. Adlar uydurmadır.
 
@@ -51,50 +48,5 @@ describe('A3 kuralları', () => {
     expect(y.to - y.from).toBe(2 * 3600e3);
     expect(seritKonumu(-1, 0)).toBe(0);
     expect(seritKonumu(7 * 864e5 * 2, 0)).toBe(100);
-  });
-
-  it('halka: dilimler yüzdeyle, aralarında boşlukla; ölçekte kalan boş, toplam sıfırsa yay yok', () => {
-    expect(halkaYaylari([{ deger: 3, renk: 'run' }, { deger: 1, renk: 'stop' }])).toEqual([
-      { renk: 'run', dizi: '74.40 25.60', kayma: '25.00' },
-      { renk: 'stop', dizi: '24.40 75.60', kayma: '-50.00' },
-    ]);
-    expect(halkaYaylari([{ deger: 5, renk: 'run' }, { deger: 0, renk: 'stop' }])).toEqual([{ renk: 'run', dizi: '100.00 0.00', kayma: '25.00' }]);
-    expect(halkaYaylari([{ deger: 0.68, renk: 'hazard' }], 1)).toEqual([{ renk: 'hazard', dizi: '68.00 32.00', kayma: '25.00' }]);
-    expect(halkaYaylari([{ deger: 0, renk: 'run' }])).toEqual([]);
-    expect(halkaYaylari([], 1)).toEqual([]);
-  });
-
-  it('istasyon sınıfı tek ve kesin: çalışan, plansız, planlı (pencere ya da planlı neden), diğer', () => {
-    const k = (state: string, etiket: string, dn = false) => ({ state, look: { durum: 'sirada', etiket }, dn: dn ? {} : null }) as unknown as PanoKarosu;
-    const liste = [k('running', 'Çalışıyor', true), k('stopped', 'Durdu'), k('stopped', 'Planlı duruş'), k('none', 'Veri yok', true), k('setup', 'Ayar')];
-    expect(liste.map(karoSinifi)).toEqual(['calisiyor', 'plansiz', 'planli', 'planli', 'diger']);
-    expect(karoSiniflari(liste)).toEqual({ calisiyor: 1, plansiz: 1, planli: 2, diger: 1 });
-  });
-
-  it('kısa listeler: verisi olmayan istasyon girmez, sıra ve adet', () => {
-    const k = (id: string, oee: number | null, good: number) => ({ s: { id }, c: { oee, good } }) as unknown as PanoKarosu;
-    const liste = [k('a', 0.8, 10), k('b', null, 0), k('c', 0.4, 30), k('d', 0.6, 20), k('e', 0.9, 5)];
-    expect(enDusukOee(liste).map((x) => x.s.id)).toEqual(['c', 'd', 'a']);
-    expect(enCokUretim(liste, 2).map((x) => x.s.id)).toEqual(['c', 'd']);
-  });
-});
-
-describe('pano özeti: veri yokken kullanılabilirlik', () => {
-  const tesis = { wcs: [{ id: 'W1', name: 'Merkez' }], sts: [{ id: 'S1', name: 'Tezgah', wc: 'W1' }], mcs: [] } as unknown as Plant;
-  const ayar = { ...ILK_AYARLAR, tesis };
-  const sh = { s: 0, e: 8 * 3_600_000, name: 'A', breaks: [], label: 'A', tanimsiz: false };
-  const veri = (ev: LogEvent[]) => ({ ev, cn: [], calls: [], pk: [], rs: {}, mt: [], sh, at: 0 });
-  const olay = (at: number, state: LogEvent['state']): LogEvent => ({ at, machine: 'S1', state } as unknown as LogEvent);
-
-  it('hiçbir istasyonun durum kaydı yoksa kullanılabilirlik boştur, sıfır değil', () => {
-    const o = panoOzeti(veri([]), 3_600_000, ayar, '');
-    expect(o.toplam.planned).toBeGreaterThan(0);
-    expect(o.A).toBeNull();
-    expect(o.oee).toBeNull();
-  });
-
-  it('durum kaydı varsa kullanılabilirlik hesaplanır; hiç çalışmadıysa sıfırdır', () => {
-    expect(panoOzeti(veri([olay(1, 'stopped')]), 3_600_000, ayar, '').A).toBe(0);
-    expect(panoOzeti(veri([olay(1, 'running')]), 3_600_000, ayar, '').A).toBeGreaterThan(0.99);
   });
 });

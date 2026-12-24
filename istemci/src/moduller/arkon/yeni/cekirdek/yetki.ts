@@ -44,3 +44,10 @@ export function ilkSayfa(kisi: Pick<User, 'role'> | null, matris: PermMatrix): s
 export function isMerkezinde(kisi: Pick<User, 'role' | 'wcs'> | null, isMerkezi: string | null | undefined): boolean {
   return !kisi || kisi.role === 'admin' || !(kisi.wcs && kisi.wcs.length) || !isMerkezi || kisi.wcs.includes(isMerkezi);
 }
+
+export const KUYRUK_ISLEMI = 'sayfa.kuyruk';
+// 4082: Sıra'yı Kuyruk yetkisiyle gören, Üretim Hazırlık sayfası (sayfa.arkon) ya da Arkon'da Sıra sayfa yetkisi
+// (page.plan) yoksa onun yerine iş panosunu görür (4705). Sıra ve istasyon yazımını yine sunucu arkon.kuyruk-sirala ve arkon.kuyruk-ata ile denetler.
+export function planKuyruguSaltMi(islemler: readonly string[], planSayfasiGorur: boolean): boolean {
+  return islemler.includes(KUYRUK_ISLEMI) && (!planSayfasiGorur || !islemler.includes('sayfa.arkon'));
+}

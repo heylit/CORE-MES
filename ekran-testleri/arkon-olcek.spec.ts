@@ -1,10 +1,12 @@
+import type { Page } from '@playwright/test';
 import { expect, test, YAZI_130 } from './ortak.ts';
 
+const tabloda = (page: Page) => page.getByRole('region', { name: 'Üretim tablosu' }).getByRole('table', { name: 'Üretim' });
+
 // 3944 (3934 b): Arkon ekranı ölçeklenmez; yazı tasarım değişkenlerinin boyutundadır.
-// 3935 a: telefonda pano özet kutuları tek şeritte yana kayar, tablo ilk ekrana yaklaşır; bant rozeti kesilmez.
 test('Arkon ölçeklenmez: kök zoom 1, tablo yazısı tasarım boyutunda', async ({ page, ac }) => {
-  await ac('/arkon/uretim?bolum=pano');
-  const tablo = page.getByRole('table', { name: 'İstasyonlar' });
+  await ac('/arkon/uretim?bolum=tablo');
+  const tablo = tabloda(page);
   await expect(tablo).toBeVisible({ timeout: 20_000 });
   const kok = await page.locator('.tc-ay').first().evaluate((e) => ({
     zoom: getComputedStyle(e).zoom,
@@ -16,57 +18,32 @@ test('Arkon ölçeklenmez: kök zoom 1, tablo yazısı tasarım boyutunda', asyn
 });
 
 for (const oran of [1, 1.3]) {
-  test(`Pano telefonda: özet tek şerit, saat şeridi kesilmez (yazı ${String(oran * 100)}%)`, async ({ page, ac }) => {
-    const en = page.viewportSize()?.width ?? 0;
-    test.skip(en >= 768, 'yalnız telefon genişliği');
-    await ac('/arkon/uretim?bolum=pano');
-    await expect(page.getByRole('table', { name: 'İstasyonlar' })).toBeVisible({ timeout: 20_000 });
-    if (oran !== 1) {
-      await page.evaluate((o) => {
-        const k = document.documentElement.style;
-        for (const [ad, px] of [['--yazi-xs', 12], ['--yazi-s', 14], ['--yazi-m', 16], ['--yazi-l', 18]] as const) k.setProperty(ad, `${String(px * o)}px`);
-      }, oran);
-    }
-    const serit = page.getByRole('group', { name: 'Vardiya özeti' });
-    const ustler = await serit.evaluate((e) => [...e.children].map((c) => Math.round(c.getBoundingClientRect().top)));
-    expect(ustler.length).toBeGreaterThan(1);
-    expect(new Set(ustler).size, 'özet kutuları tek satır').toBe(1);
-    const kayar = await serit.evaluate((e) => getComputedStyle(e).overflowX);
-    expect(kayar).toBe('auto');
-    // Pano Üretim'in sekmesidir: rozet yerine sekme adı görünür, şeridin saati kesilmez (4487 D4).
-    const saatTasmasi = await page.locator('.tc-uh-merkez-saat').evaluate((e) => e.scrollWidth - e.clientWidth);
-    expect(saatTasmasi, 'saat şeridi kesilmez').toBeLessThanOrEqual(0);
-    await expect(page.getByRole('tab', { name: 'Pano' })).toBeVisible();
-    // Belge yatay taşmaz.
-    const tasma = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(tasma).toBeLessThanOrEqual(0);
+  test(`Üretim telefonda: saat şeridi kesilmez, sekme adı görünür, belge taşmaz (yazı ${String(oran * 100)}%)`, async ({ page, ac }) => {
+    test.skip((page.viewportSize()?.width ?? 0) >= 768, 'yalnız telefon genişliği');
+    await ac('/arkon/uretim?bolum=tablo');
+    await expect(tabloda(page)).toBeVisible({ timeout: 20_000 });
+    if (oran !== 1) await page.addStyleTag({ content: YAZI_130 });
+    // Rozet yerine sekme adı görünür, şeridin saati kesilmez (4487 D4).
+    await expect.poll(() => page.locator('.tc-uh-merkez-saat').evaluate((e) => e.scrollWidth - e.clientWidth), { message: 'saat şeridi kesilmez' }).toBeLessThanOrEqual(0);
+    await expect(page.getByRole('tab', { name: 'Tablo' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 }
 
-// 3959 (Arayüz 3944-1 bakışı): özet başlığı kesilmez, tablette 3+3; tema düğmesi saatle aynı satırda (4487 D4: Üretim'in ortak şeridinde).
-test('Pano özet başlığı kesilmez; 768-1279 arası kutular 3+3; tema düğmesi saatle aynı satır', async ({ page, ac }) => {
+// 3959 (Arayüz 3944-1 bakışı): tema düğmesi saatle aynı satırda (4487 D4: Üretim'in ortak şeridinde).
+test('Üretim ortak şeridi: tema düğmesi saatle aynı satır, tablette saat bloğu vardiya adıyla genişlemez', async ({ page, ac }) => {
   const en = page.viewportSize()?.width ?? 0;
-  await ac('/arkon/uretim?bolum=pano');
-  await expect(page.getByRole('table', { name: 'İstasyonlar' })).toBeVisible({ timeout: 20_000 });
-  const serit = page.getByRole('group', { name: 'Vardiya özeti' });
-  const kesik = await serit.locator('.tc-ay3-ozet-ust').evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth).length);
-  expect(kesik, 'kesik özet başlığı').toBe(0);
-  if (en >= 768 && en < 1280) {
-    const ustler = await serit.evaluate((e) => [...e.children].map((c) => Math.round(c.getBoundingClientRect().top)));
-    const satir = new Map<number, number>();
-    for (const u of ustler) satir.set(u, (satir.get(u) ?? 0) + 1);
-    expect([...satir.values()], 'satır başına kutu').toEqual([3, 3]);
-  }
-  if (en >= 768) {
-    const bant = page.locator('.tc-uh-merkez-saat');
-    // Örnek veri vardiya dışıdır ("—"); uzun vardiya adı Arayüz ölçümündeki gibi elle yazılır.
-    await bant.locator('.tc-ay-saat small').evaluate((e) => { e.textContent = 'Vardiya Örnek Gündüz · 07:00-15:00'; });
-    const tema = await bant.getByRole('button', { name: 'Tema değiştir' }).boundingBox();
-    const saat = await bant.locator('.tc-ay-saat').boundingBox();
-    expect(tema && saat && Math.abs((tema.y + tema.height / 2) - (saat.y + saat.height / 2)) < saat.height).toBe(true);
-    // Tablette saat bloğu vardiya adıyla genişlemez (Arayüz 768 ölçümünde temayı alt satıra itiyordu).
-    if (en < 1024) expect(saat?.width ?? 0).toBeLessThanOrEqual(140);
-  }
+  test.skip(en < 768, 'telefonda şerit sarar');
+  await ac('/arkon/uretim?bolum=tablo');
+  await expect(tabloda(page)).toBeVisible({ timeout: 20_000 });
+  const bant = page.locator('.tc-uh-merkez-saat');
+  // Örnek veri vardiya dışıdır ("—"); uzun vardiya adı Arayüz ölçümündeki gibi elle yazılır.
+  await bant.locator('.tc-ay-saat small').evaluate((e) => { e.textContent = 'Vardiya Örnek Gündüz · 07:00-15:00'; });
+  const tema = await bant.getByRole('button', { name: 'Tema değiştir' }).boundingBox();
+  const saat = await bant.locator('.tc-ay-saat').boundingBox();
+  expect(tema && saat && Math.abs((tema.y + tema.height / 2) - (saat.y + saat.height / 2)) < saat.height).toBe(true);
+  // Arayüz 768 ölçümünde saat bloğu temayı alt satıra itiyordu.
+  if (en < 1024) expect(saat?.width ?? 0).toBeLessThanOrEqual(140);
 });
 
 test('Hazırlık sütun düğmesindeki gizli sayısı okunur boyutta', async ({ page, ac }) => {

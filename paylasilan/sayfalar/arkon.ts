@@ -3,7 +3,7 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 
 // Arkon MES tek sayfadır; Arkon'un kendi sayfaları bu sayfanın ikinci menüsündedir (/arkon/<sayfa>).
 export const ARKON_SAYFALARI = [
-  // Kuyruk yetkisi de açar (4082): sayfa.arkon'u olmayan (operatör) içinde yalnız salt okunur Plan Kuyruğu'nu görür.
+  // Kuyruk yetkisi de açar (4082): sayfa.arkon'u olmayan (operatör) içinde yalnız salt okunur iş panosunu görür.
   { yol: '/arkon', islem: 'sayfa.arkon', veya: ['sayfa.kuyruk'], baslik: 'Üretim', simge: 'cube', grup: 'Üretim', sira: 30 },
   // Arkon'un operatör ekranı ana menüde kendi adıyla: operatör Arkon MES menüsünden geçmeden açar.
   { yol: '/uretim-terminali', islem: 'sayfa.uretim-terminali', baslik: 'Üretim Terminali', simge: 'gauge', grup: 'Üretim', sira: 25 },

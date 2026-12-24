@@ -1,21 +1,14 @@
 import { kalanAdet } from '../../../../../../arkon/web/src/data/sayac-halkasi.ts';
-import { istasyonPaketleri, istasyonPlanOzeti, planOnce, tmiPlani, type PlanliPaket } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
+import { planOnce, tmiPlani, type PlanliPaket } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import { parcaNumarasi } from '../../../../../../arkon/web/src/data/parca.ts';
-import { anlikPencereler } from '../../../../../../arkon/web/src/data/vardiya-gunu.ts';
-import type { LogCall, LogCount, LogEvent, Maint, Pkg, Plant, PlannedDown, Result } from '../../../../../../arkon/shared/model.ts';
-import type { MakineDurumu } from '../../../../ortak/arayuz/index.ts';
+import type { LogCall, Pkg, Plant, PlannedDown, Result } from '../../../../../../arkon/shared/model.ts';
 import { formulKoru } from '../../../../ortak/veri/csv.ts';
 import { planliNedenMi, type ArkonAyarlari } from '../cekirdek/ayarlar.ts';
 import { gunAySaat, saat } from '../cekirdek/bicim.ts';
-import { oeeHesapla, type OeeSonucu } from '../cekirdek/oee.ts';
-import { IS_DURUMLARI, type IsDurumu } from '../cekirdek/sabitler.ts';
-import { aktif, isMerkeziBul, istasyonBul, istasyonListesi, type IstasyonSatiri } from '../cekirdek/tesis.ts';
-import {
-  anlikVardiya, durusGerceklesmeleri, durusPencereleri, siradakiDurus, suankiDurus, vardiyaPencereleri,
-  type AnlikVardiya, type DurusGerceklesmesi,
-} from '../cekirdek/vardiya.ts';
+import { aktif, isMerkeziBul, istasyonBul, istasyonListesi } from '../cekirdek/tesis.ts';
+import { durusGerceklesmeleri, durusPencereleri, vardiyaPencereleri } from '../cekirdek/vardiya.ts';
 
-// Pano, Plan Kuyruğu ve planlı duruş hesapları (pano-planlama.ts). Ekran yalnız bunları çağırır; eski işlevlerle eşitliği
+// Sıra ve planlı duruş hesapları (pano-planlama.ts). Ekran yalnız bunları çağırır; eski işlevlerle eşitliği
 // esitlik.test.ts sınar. Eski ekranda ayarlar modül değişkenindeydi, burada girdi olarak verilir.
 
 export type TakvimAyarlari = Pick<ArkonAyarlari, 'vardiyalar' | 'tatiller' | 'planliDuruslar' | 'tesis'>;
@@ -43,151 +36,13 @@ export function cagrilariTopla(satirlar: readonly CagriSatiri[] | null | undefin
   }
   return [...by.values()].filter((c) => c.open);
 }
-const ONIKI_SAAT = 12 * 3600e3;
-export const acikCagriMi = (c: Cagri, simdi: number): boolean => !c.done && !c.cancel && simdi - (c.open ?? 0) < ONIKI_SAAT;
-
-// ---- İstasyon durumu -------------------------------------------------------------------------------------------------
-export interface IstasyonGorunumu { durum: MakineDurumu; etiket: string }
-// Planlı nedenle duruş "Planlı duruş" yazar (rengi bitti); kaydı olmayan ya da bilinmeyen durum "Veri yok" (stLook).
-export function istasyonGorunumu(durum: string, neden: string | null | undefined, planli: boolean | null | undefined, planliMi: (k: string | null | undefined) => boolean): IstasyonGorunumu {
-  if (durum === 'stopped' && (planli || planliMi(neden))) return { durum: 'bitti', etiket: 'Planlı duruş' };
-  const d = Object.hasOwn(IS_DURUMLARI, durum) ? IS_DURUMLARI[durum as IsDurumu] : null;
-  if (durum === 'none' || d === null) return { durum: 'sirada', etiket: 'Veri yok' };
-  return { durum: d.durum, etiket: d.etiket };
-}
-
-// ---- Fabrika panosu --------------------------------------------------------------------------------------------------
-export interface PanoVerisi {
-  ev: LogEvent[]; cn: LogCount[]; calls: Cagri[]; pk: Pkg[]; rs: Record<string, Result>; mt: Maint[]; sh: AnlikVardiya; at: number;
-}
-export interface PanoKarosu {
-  s: IstasyonSatiri; last: LogEvent | null; state: string; pkg: Pkg | null; bekleyen: string | null; res: Result | null; c: OeeSonucu;
-  dn: DurusGerceklesmesi | null; nx: DurusGerceklesmesi | null; calls: Cagri[]; mts: Maint[]; look: IstasyonGorunumu; since: number | null; tanimsiz: boolean;
-}
-export interface PanoToplami { run: number; planned: number; ideal: number; good: number; scrap: number; stop: number }
-export interface PanoOzeti {
-  karolar: PanoKarosu[]; toplam: PanoToplami; A: number | null; P: number | null; Q: number | null; oee: number | null;
-  calisan: number; plansiz: number; planli: number; acikCagrilar: Cagri[]; yukseltilen: number;
-  gruplar: { wc: string; ad: string; karolar: PanoKarosu[] }[]; arizalar: Maint[]; yaklasanDuruslar: DurusGerceklesmesi[];
-}
 
 export const oeeOrtami = (a: TakvimAyarlari & Pick<ArkonAyarlari, 'durusNedenleri'>, istasyon: string) => ({
   planliMi: (k: string | null | undefined) => planliNedenMi(a, k),
   durusPencereleri: (f: number, t: number) => durusPencereleri(istasyon, f, t, a.planliDuruslar, a.tesis),
 });
-export const anlikVardiyasi = (a: Pick<ArkonAyarlari, 'vardiyalar' | 'tatiller'>, t: number): AnlikVardiya => anlikVardiya(t, a.vardiyalar, a.tatiller);
 
-const ariza = (m: Maint): m is Extract<Maint, { type: 'ariza' }> => m.type === 'ariza';
-const durusPlanli = (k: Pick<PanoKarosu, 'look'>): boolean => k.look.etiket === 'Planlı duruş';
-
-// BoardApp'in karo ve özet hesabı: iş merkezi süzgeci uygulanmış istasyonlar, vardiya OEE'si, çağrı ve arıza bayrakları.
-export function panoOzeti(d: PanoVerisi, simdi: number, a: TakvimAyarlari & Pick<ArkonAyarlari, 'durusNedenleri'>, wc: string): PanoOzeti {
-  const sts = istasyonListesi(a.tesis).filter((s) => !wc || s.wc === wc);
-  const karolar = sts.map((s): PanoKarosu => {
-    const ev = d.ev.filter((e) => e.machine === s.id);
-    const last = ev[ev.length - 1] ?? null;
-    const state = last ? last.state : 'none';
-    const pkg = (last && d.pk.find((p) => p.id === last.pkgId)) || istasyonPaketleri(d.pk, s.id)[0] || null;
-    const res = pkg ? d.rs[pkg.id] ?? null : null;
-    const cn = d.cn.filter((c) => c.machine === s.id);
-    const c = oeeHesapla({ ev, cn, from: d.sh.s, to: Math.min(simdi, d.sh.e), windows: anlikPencereler(d.sh) }, oeeOrtami(a, s.id));
-    const dn = suankiDurus(s.id, simdi, a.planliDuruslar, a.tesis);
-    const nx = dn ? null : siradakiDurus(s.id, simdi, a.planliDuruslar, a.tesis, 60 * 60e3);
-    return {
-      s, last, state, pkg, bekleyen: istasyonPlanOzeti(d.pk, s.id), res, c, dn, nx,
-      calls: d.calls.filter((x) => x.machine === s.id && acikCagriMi(x, simdi)),
-      mts: d.mt.filter((m) => ariza(m) && m.status !== 'done' && m.st === s.id),
-      look: istasyonGorunumu(state, last?.reason, last?.planned, (k) => planliNedenMi(a, k)),
-      since: last ? last.at : null, tanimsiz: !!d.sh.tanimsiz,
-    };
-  });
-  const toplam = karolar.reduce((t, k) => ({
-    run: t.run + k.c.run, planned: t.planned + k.c.planned, ideal: t.ideal + k.c.ideal, good: t.good + k.c.good, scrap: t.scrap + k.c.scrap, stop: t.stop + k.c.stopMs,
-  }), { run: 0, planned: 0, ideal: 0, good: 0, scrap: 0, stop: 0 });
-  // Hiçbir istasyonun durum kaydı yoksa çalışma süresi bilinmiyor: kullanılabilirlik 0 değil, boştur (CLAUDE.md kural 5).
-  const durumBilinen = karolar.some((k) => k.last !== null);
-  const A = durumBilinen && toplam.planned ? Math.min(1, toplam.run / toplam.planned) : null;
-  const P = toplam.run && toplam.ideal ? Math.min(1, toplam.ideal / toplam.run) : null;
-  const Q = toplam.good + toplam.scrap ? toplam.good / (toplam.good + toplam.scrap) : null;
-  const wcOf = (m: string | null | undefined) => istasyonBul(a.tesis, m ?? '').wc;
-  const acikCagrilar = d.calls.filter((x) => acikCagriMi(x, simdi) && (!wc || wcOf(x.machine) === wc)).sort((x, y) => (x.open ?? 0) - (y.open ?? 0));
-  const gruplar: PanoOzeti['gruplar'] = [];
-  for (const k of karolar) {
-    let g = gruplar.find((x) => x.wc === k.s.wc);
-    if (!g) { g = { wc: k.s.wc, ad: k.s.wcName || 'İş merkezi atanmamış', karolar: [] }; gruplar.push(g); }
-    g.karolar.push(k);
-  }
-  const yaklasan: DurusGerceklesmesi[] = [];
-  const gorulen = new Set<string>();
-  for (const s of sts) {
-    for (const w of durusPencereleri(s.id, simdi, simdi + 8 * 3600e3, a.planliDuruslar, a.tesis)) {
-      const k = w.d.id + String(w.s);
-      if (gorulen.has(k)) continue;
-      gorulen.add(k);
-      yaklasan.push(w);
-    }
-  }
-  yaklasan.sort((x, y) => x.s - y.s);
-  return {
-    karolar, toplam, A, P, Q, oee: A != null && P != null && Q != null ? A * P * Q : null,
-    calisan: karolar.filter((k) => k.state === 'running').length,
-    plansiz: karolar.filter((k) => k.state === 'stopped' && !durusPlanli(k)).length,
-    planli: karolar.filter((k) => k.dn || durusPlanli(k)).length,
-    acikCagrilar, yukseltilen: acikCagrilar.filter((c) => c.esc).length, gruplar,
-    arizalar: d.mt.filter((m) => ariza(m) && m.status !== 'done' && (!wc || wcOf(m.st) === wc)),
-    yaklasanDuruslar: yaklasan.slice(0, 8),
-  };
-}
-
-// ---- Pano grafikleri ---------------------------------------------------------------------------------------------------
-// İstasyon durumu halkası her istasyonu tek sınıfa koyar; toplam istasyon sayısını verir. Özet kartlarındaki sayılar ayrı
-// kalır (planlı duruş penceresindeki çalışan istasyon orada planlı da sayılır).
-export type KaroSinifi = 'calisiyor' | 'plansiz' | 'planli' | 'diger';
-export function karoSinifi(k: Pick<PanoKarosu, 'state' | 'dn' | 'look'>): KaroSinifi {
-  if (k.state === 'running') return 'calisiyor';
-  if (k.state === 'stopped' && !durusPlanli(k)) return 'plansiz';
-  if (k.dn || durusPlanli(k)) return 'planli';
-  return 'diger';
-}
-export function karoSiniflari(karolar: readonly Pick<PanoKarosu, 'state' | 'dn' | 'look'>[]): Record<KaroSinifi, number> {
-  const s: Record<KaroSinifi, number> = { calisiyor: 0, plansiz: 0, planli: 0, diger: 0 };
-  for (const k of karolar) s[karoSinifi(k)] += 1;
-  return s;
-}
-
-// Halka: çevresi 100 olan çemberde (r = 100 / 2π) her dilim yüzdesi kadar yay; dilimler arasında ince boşluk kalır.
-// Toplam sıfırsa yay çizilmez (boş halka), sıfır olan dilim atlanır. Ölçek verilirse (OEE için 1) dilimler ona göre çizilir,
-// kalan yer boş kalır.
-export const HALKA_YARICAP = 100 / (2 * Math.PI);
-const DILIM_ARASI = 0.6;
-export interface HalkaYayi { renk: Renk; dizi: string; kayma: string }
-export function halkaYaylari(dilimler: readonly { deger: number; renk: Renk }[], olcek?: number): HalkaYayi[] {
-  const toplam = olcek ?? dilimler.reduce((t, d) => t + Math.max(0, d.deger), 0);
-  if (!(toplam > 0)) return [];
-  const tekDilim = dilimler.filter((d) => d.deger > 0).length === 1;
-  let kayma = 25;
-  const yaylar: HalkaYayi[] = [];
-  for (const d of dilimler) {
-    if (!(d.deger > 0)) continue;
-    const pay = Math.min(100, (d.deger / toplam) * 100);
-    const yay = tekDilim ? pay : Math.max(0, pay - DILIM_ARASI);
-    yaylar.push({ renk: d.renk, dizi: `${yay.toFixed(2)} ${(100 - yay).toFixed(2)}`, kayma: kayma.toFixed(2) });
-    kayma -= pay;
-  }
-  return yaylar;
-}
-
-// Grafik kartlarının kısa listeleri: OEE'si en düşük ve vardiyada en çok iyi parça çıkaran istasyonlar (verisi olanlar).
-export const enDusukOee = (karolar: readonly PanoKarosu[], adet = 3): PanoKarosu[] =>
-  karolar.filter((k) => k.c.oee != null).sort((a, b) => (a.c.oee ?? 0) - (b.c.oee ?? 0)).slice(0, adet);
-export const enCokUretim = (karolar: readonly PanoKarosu[], adet = 3): PanoKarosu[] =>
-  karolar.filter((k) => k.c.good > 0).sort((a, b) => b.c.good - a.c.good).slice(0, adet);
-
-// Kapsam metni: Pano yaklaşan listesi ("bütün tesis", iş merkezi adı ya da istasyon kodu).
-export const kapsamKisa = (d: PlannedDown, a: Pick<ArkonAyarlari, 'tesis'>): string =>
-  d.scope === 'all' ? 'bütün tesis' : d.scope === 'wc' ? (isMerkeziBul(a.tesis, d.target)?.name ?? d.target) : d.target;
-
-// ---- Plan Kuyruğu ----------------------------------------------------------------------------------------------------
+// ---- Sıra ----------------------------------------------------------------------------------------------------
 /** Termin metnini zamana çevirir: "14:30", "05.10", "05.10.2026", "Yarın 16:00", "2026-10-05 14:00" (parseDue). */
 export function terminCoz(metin: unknown, taban?: number): number | null {
   const s0 = String(metin || '').trim();

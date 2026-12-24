@@ -149,7 +149,7 @@ describe('Arkon Hazırlık kuyruk sırası ve plan referansı', () => {
     expect(planFarkOzeti(r.values())).toEqual({ tur: 'farkli', metin: 'Planla 4 fark: 2 iş sırası farklı · 1 iş plan dışı · 1 iş plana yeni girdi' });
     const ayni = planReferanslari([a, b, c].map((p) => ({ ...p, tmi: { ...p.tmi, kuyruk: null } })));
     expect([...ayni.values()].map((x) => x.metin)).toEqual(['Planla aynı · 1.', 'Planla aynı · 2.', 'Planla aynı · 3.']);
-    expect(planFarkOzeti(ayni.values())).toEqual({ tur: 'ayni', metin: 'Kuyruk planla aynı sırada' });
+    expect(planFarkOzeti(ayni.values())).toEqual({ tur: 'ayni', metin: 'Sıra planla aynı' });
     expect(planFarkOzeti(planReferanslari([{ id: 'x', status: 'published' }]).values())).toBe(null);
   });
 

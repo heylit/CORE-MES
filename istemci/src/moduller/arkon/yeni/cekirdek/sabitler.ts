@@ -22,7 +22,7 @@ export const ROLLER: readonly (readonly [Role, string])[] = [
 export const ROL_ADLARI: Readonly<Record<Role, string>> = Object.fromEntries(ROLLER) as Record<Role, string>;
 
 export const YETKILER: readonly { g: string; k: Perm; l: string }[] = [
-  { g: 'Ekranlar', k: 'page.op', l: 'Operatör ekranı' }, { g: 'Ekranlar', k: 'page.board', l: 'Fabrika panosu' }, { g: 'Ekranlar', k: 'page.plan', l: 'Plan Kuyruğu' },
+  { g: 'Ekranlar', k: 'page.op', l: 'Operatör ekranı' }, { g: 'Ekranlar', k: 'page.board', l: 'Üretim tablosu' }, { g: 'Ekranlar', k: 'page.plan', l: 'Sıra ve iş panosu' },
   { g: 'Ekranlar', k: 'page.prep', l: 'Üretim Terminali Hazırlık' }, { g: 'Ekranlar', k: 'page.quality', l: 'Kalite istasyonu' }, { g: 'Ekranlar', k: 'page.maint', l: 'Bakım' },
   { g: 'Ekranlar', k: 'page.report', l: 'Raporlar' }, { g: 'Ekranlar', k: 'page.draw', l: 'Çizim stüdyosu' },
   { g: 'Üretim', k: 'prod.run', l: 'Üretimi başlat / durdur, parça say' }, { g: 'Üretim', k: 'prod.fix', l: 'Sayım düzeltme (−1, sayı gir)' },

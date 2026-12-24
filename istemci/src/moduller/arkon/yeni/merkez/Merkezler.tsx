@@ -31,7 +31,6 @@ export interface Bolum {
 const yukle = <M extends Record<string, unknown>>(f: () => Promise<M>, ad: keyof M & string) =>
   lazy(async () => ({ default: (await f())[ad] as ComponentType<ArkonEkranOzellikleri> }));
 const tablo = () => import('../uretim-panosu/UretimPanosu.tsx');
-const pano = () => import('../pano/PanoSayfasi.tsx');
 const kuyruk = () => import('../pano/PlanKuyrugu.tsx');
 const anomali = () => import('../pano/AnomaliSayfasi.tsx');
 const bakim = () => import('../kalite/BakimSayfasi.tsx');
@@ -40,13 +39,16 @@ const raporlar = () => import('../kalite/RaporlarSayfasi.tsx');
 const yansima = () => import('../../TmiYansimalari.tsx');
 
 const PlanKuyruguEkrani = yukle(kuyruk, 'PlanKuyruguSayfasi');
+const IsPanosuEkrani = yukle(kuyruk, 'IsPanosuSayfasi');
 const KuyrukEkrani = yukle(kuyruk, 'KuyrukSayfasi');
 
+const IS_PANOSU = 'is-panosu';
+const SIRA = 'kuyruk';
 export const URETIM_BOLUMLERI: readonly Bolum[] = [
   { anahtar: 'tablo', baslik: 'Tablo', simge: 'grid', ekran: yukle(tablo, 'UretimPanosu'), sayfa: 'pano', tesis: true },
-  { anahtar: 'pano', baslik: 'Pano', simge: 'gauge', ekran: yukle(pano, 'PanoSayfasi'), sayfa: 'pano', tesis: true },
   { anahtar: 'hedef', baslik: 'Günlük hedef', simge: 'target', ekran: yukle(hedef, 'GunlukHedef'), sayfa: 'pano', tesis: true },
-  { anahtar: 'kuyruk', baslik: 'Kuyruk', simge: 'list', ekran: PlanKuyruguEkrani, sayfa: 'planlama', tesis: true },
+  { anahtar: IS_PANOSU, baslik: 'İş panosu', simge: 'layers', ekran: IsPanosuEkrani, sayfa: 'planlama', tesis: true },
+  { anahtar: SIRA, baslik: 'Sıra', simge: 'list', ekran: PlanKuyruguEkrani, sayfa: 'planlama', tesis: true },
   { anahtar: 'sapmalar', baslik: 'Sapmalar', simge: 'alert', ekran: yukle(anomali, 'AnomaliSayfasi'), sayfa: 'anomali' },
   { anahtar: 'bakim', baslik: 'Bakım', simge: 'wrench', ekran: yukle(bakim, 'BakimSayfasi'), sayfa: 'bakim' },
 ];
@@ -58,10 +60,11 @@ export const RAPOR_BOLUMLERI: readonly Bolum[] = [
 export function useGorunenBolumler(bolumler: readonly Bolum[]): Bolum[] {
   const { sayfaGorunur } = useArkon();
   const islemler = useOturum().data?.islemler ?? [];
-  // Yalnız Kuyruk yetkisiyle gören (4082) operatörün iş panosunu görür (4705).
+  // Yalnız Kuyruk yetkisiyle gören (4082) Sıra'yı görmez, iş panosu kendi işleriyle açılır (4705).
   const kuyrukSalt = planKuyruguSaltMi(islemler, sayfaGorunur('planlama'));
   return bolumler.flatMap((b) => {
-    if (b.anahtar === 'kuyruk' && kuyrukSalt) return [{ ...b, ekran: KuyrukEkrani, tesis: false }];
+    if (kuyrukSalt && b.anahtar === SIRA) return [];
+    if (kuyrukSalt && b.anahtar === IS_PANOSU) return [{ ...b, ekran: KuyrukEkrani, tesis: false }];
     return sekmeAcikMi(b.sayfa, islemler, sayfaGorunur) ? [b] : [];
   });
 }
@@ -90,7 +93,8 @@ export function BolumluSayfa({ etiket, bolumler, ozellikler, serit }: { etiket: 
   const gorunen = useGorunenBolumler(bolumler);
   const [arama, aramaYaz] = useSearchParams();
   const istenen = arama.get(BOLUM);
-  const secili = gorunen.find((b) => b.anahtar === istenen) ?? gorunen[0];
+  // Sıra'nın adresi (/kuyruk yer imi) Sıra'yı görmeyen kişide iş panosunu açar.
+  const secili = gorunen.find((b) => b.anahtar === istenen) ?? (istenen === SIRA ? gorunen.find((b) => b.anahtar === IS_PANOSU) : undefined) ?? gorunen[0];
   if (secili === undefined) return <DurumKutusu durum="bos" mesaj="Bu sayfada size açık bölüm yok." />;
   const sec = (a: string) => aramaYaz((x) => { const y = new URLSearchParams(x); y.set(BOLUM, a); return y; });
   const Ekran = secili.ekran;

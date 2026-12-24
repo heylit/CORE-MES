@@ -12,7 +12,7 @@ Olcut bugun cercevede calisan davranistir; her fark "fark" satiri olarak DEVIR'e
 |---|---|---|---|---|---|
 | A1 | operator/ | `Operator`, `Onizleme` | operator, onizle | operator.ts, operator-parcalar.ts, bilesenler.ts, ozetim.ts | tc-ay1- |
 | A2 | hazirlik/ | `Hazirlik` | hazirlik | hazirlik.ts, kurallar.ts, istasyonlar.ts | tc-ay2- |
-| A3 | pano/ | `Kuyruk` (Pano, Plan Kuyrugu ve Anomali Uretim sekmesi: merkez/Merkezler.tsx) | pano, planlama, kuyruk, anomali | pano-planlama.ts, anomali.ts | tc-ay3- |
+| A3 | pano/ | `Kuyruk` (Tablo, Is panosu, Sira ve Anomali Uretim sekmesi: merkez/Merkezler.tsx) | pano, planlama, kuyruk, anomali | pano-planlama.ts, anomali.ts | tc-ay3- |
 | A4 | kalite/ | yok (Bakim ve Raporlar sekme: merkez/Merkezler.tsx sayfa dosyalarini yukler) | bakim, raporlar | kalite.ts, bakim-raporlar.ts, olcum-aleti-secimi.ts, giris-ayarlar-spc.ts (SPC bolumu) | tc-ay4- |
 | A5 | cizim/ | `Cizim` | cizim | cizim-studyosu.ts, teknik-resim.ts, pdf.ts, pdf-okuma.ts, ocr.ts, model-3b.ts, balon-yerlesimi.ts, cizim-merkezi.ts | tc-ay5- |
 | A6 | ayarlar/ | `Ayarlar`, `CagriBandi` | ayarlar (+ her sayfanin altindaki cagri bandi) | giris-ayarlar-spc.ts (Ayarlar, CallBanner), ayarlar-uretim.ts | tc-ay6- |

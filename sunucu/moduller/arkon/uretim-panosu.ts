@@ -9,8 +9,8 @@ import { adimIlkParcaKararlari } from '../kalite-merkezi/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { panoOeesi } from '../oee/disari.ts';
 import { canliPlan } from '../plan/disari.ts';
-import { emirlerinHazirliklari, hedefAdimlari, makineKullanimAraliklari, makinelerdekiIsler, makineSayimAnlari, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
-import { makinePlanliDuruslari } from '../vardiya/disari.ts';
+import { emirlerinHazirliklari, hedefAdimlari, makineKullanimAraliklari, makinelerdekiIsler, makineSayimAnlari, plansizDurusAraliklari, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
+import { calismaTakvimleri, panoPlanliDuruslari, takvimAnahtari, type MakineDurusu } from '../vardiya/disari.ts';
 import { anomaliOlaylari } from './anomali-zaman.ts';
 import { eksikIsler } from './eksik-is/servis.ts';
 import { gunlukHedefleri } from './gunluk-hedef.ts';
@@ -21,7 +21,7 @@ import { okuyabilirMi, tarihEkle } from './kurallar.ts';
 import { belgeler, ilkParcaIsteyenler, kayitlar, rolGerekli } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import {
-  acikCagrilar, bakimBolumuKur, bolumAcikMi, CAGRI_OMRU_MS, hazirlikSay, isDikkati, isSirasi, makineDikkati, makineDurumu, sapmaBolumuKur, siradakiPlanliDurus,
+  acikCagrilar, bakimBolumuKur, bolumAcikMi, CAGRI_OMRU_MS, hazirlikSay, isDikkati, isSirasi, istasyonDikkati, makineDikkati, makineDurumu, plansizDurusTopla, sapmaBolumuKur, siradakiPlanliDurus,
   type PanoBolumu, type PanoYerleri,
 } from './uretim-panosu-kurallar.ts';
 
@@ -78,17 +78,30 @@ export async function uretimPanosu(db: Db, kullanici: Kullanici, simdi: number =
   }).sort(isSirasi(kuyruk));
   const makineIsleri = new Map(makineIdleri.map((id) => [id, satirlar.filter((s) => s.makineler.includes(id))]));
 
+  const makineli = new Set(makineler.map((m) => m.istasyonId));
+  const makinesiz = [...istasyonById.values()].filter((i) => !makineli.has(i.id));
+  // Dünden başlar: gece yarısını aşan duruş bugün hâlâ sürüyor olabilir.
+  const duruslar = await panoPlanliDuruslari(db, makinesiz.map((i) => i.id), { baslangic: tarihEkle(tarih, -1), bitis: tarihEkle(tarih, 1) });
+
   const panoAcik = acik('pano');
   const hedefler = panoAcik ? await gunlukHedefleri(db, { tarih }, simdi) : null;
   const bolumler = {
-    makine: panoAcik ? await makineBolumu(db, kullanici, { simdi, tarih, makineIdleri, makineIsleri, adimById, yerler }) : null,
+    makine: panoAcik ? await makineBolumu(db, kullanici, { simdi, tarih, makineIdleri, makineIsleri, adimById, yerler, duruslar: duruslar.makineler }) : null,
     hedef: hedefler === null ? null : { kaynaklar: hedefler.kaynaklar.filter((k) => kapsamdaMi(kapsam, k.isMerkeziId)) },
     sapma: acik('sapma') ? sapmaBolumuKur((await anomaliOlaylari(db, kullanici, simdi)).olaylar, (await eksikIsler(db, kullanici, simdi)).olaylar) : null,
     hazirlik: acik('hazirlik') ? await hazirlikBolumu(db, isler.filter((i) => adimById.has(i.id)), istasyonById) : null,
     bakim: acik('bakim') && okuyabilirMi('maint', rol) ? bakimBolumuKur(await belgeler(db, kullanici, 'maint'), yerler, simdi) : null,
   };
+  const istasyonSatirlari = makinesiz.map((i) => ({
+    id: i.id, kod: i.kod, ad: i.ad, isler: satirlar.filter((s) => s.istasyonId === i.id && s.makineler.length === 0).map((s) => s.isEmriId),
+    planliDurus: panoAcik ? siradakiPlanliDurus(duruslar.istasyonlar.filter((d) => d.istasyonId === i.id), simdi) : null, aktif: i.aktif,
+  }));
   return {
     an: new Date(simdi).toISOString(), tarih,
+    // Pasif istasyon yalnız kapanmamış çağrısı, arızası ya da işi varsa görünür.
+    istasyonlar: istasyonSatirlari.map(({ aktif, ...i }) => ({ aktif, satir: { ...i, dikkat: istasyonDikkati(i, bolumler) } }))
+      .filter((x) => x.aktif || x.satir.dikkat !== null || x.satir.isler.length > 0).map((x) => x.satir)
+      .sort((a, b) => a.kod.localeCompare(b.kod, 'tr', { numeric: true })),
     makineler: makineler.map((m) => {
       const satir = { ...m, kisiler: atamalar.filter((a) => a.makineId === m.id).flatMap((a) => kisi(a.kisiId)), isler: makineIsleri.get(m.id)!.map((i) => i.isEmriId) };
       return { ...satir, dikkat: makineDikkati(satir, bolumler) };
@@ -99,13 +112,11 @@ export async function uretimPanosu(db: Db, kullanici: Kullanici, simdi: number =
 }
 
 async function makineBolumu(db: Db, kullanici: Kullanici, g: {
-  simdi: number; tarih: string; makineIdleri: readonly number[]; makineIsleri: ReadonlyMap<number, readonly Omit<PanoIsi, 'dikkat'>[]>; adimById: ReadonlyMap<number, TakipAdimOkumasi>; yerler: PanoYerleri;
+  simdi: number; tarih: string; makineIdleri: readonly number[]; makineIsleri: ReadonlyMap<number, readonly Omit<PanoIsi, 'dikkat'>[]>; adimById: ReadonlyMap<number, TakipAdimOkumasi>; yerler: PanoYerleri; duruslar: readonly MakineDurusu[];
 }): Promise<MakineBolumu> {
   const acikIs = await makinelerdekiIsler(db, g.makineIdleri);
   const kullanim = await makineKullanimAraliklari(db, g.makineIdleri, new Date(g.simdi - KULLANIM_GUNU * 86_400_000).toISOString(), new Date(g.simdi).toISOString());
   const hal = new Map((await makineDurumlari(db)).map((d) => [d.makineId, d.durum]));
-  // Dünden başlar: gece yarısını aşan duruş bugün hâlâ sürüyor olabilir.
-  const duruslar = await makinePlanliDuruslari(db, { baslangic: tarihEkle(g.tarih, -1), bitis: tarihEkle(g.tarih, 1) });
   const sayimlar = await makineSayimAnlari(db, g.makineIdleri, new Date(tesisGunBasi(g.tarih)).toISOString(), new Date(g.simdi).toISOString());
   const cagriKayitlari = await kayitlar(db, kullanici, 'calls', { baslangic: g.simdi - CAGRI_OMRU_MS });
   const oee = await panoOeesi(db, kullanici, g.simdi);
@@ -113,7 +124,7 @@ async function makineBolumu(db: Db, kullanici: Kullanici, g: {
   const bos = { oee: null, kullanilabilirlik: null, performans: null, kalite: null };
   return {
     durumlar: g.makineIdleri.map((makineId) => {
-      const planliDurus = siradakiPlanliDurus(duruslar.filter((d) => d.makineId === makineId), g.simdi);
+      const planliDurus = siradakiPlanliDurus(g.duruslar.filter((d) => d.makineId === makineId), g.simdi);
       return {
         makineId, planliDurus, hal: hal.get(makineId) ?? 'calisir', bugunHatali: (sayimlar.get(makineId) ?? []).reduce((t, s) => t + s.hurda + s.red, 0),
         ...makineDurumu({
@@ -124,7 +135,20 @@ async function makineBolumu(db: Db, kullanici: Kullanici, g: {
     }),
     oee: { tesis: oee?.tesis ?? bos, makineler: (oee?.makineler ?? []).filter((m) => gorunen.has(m.makineId)) },
     cagrilar: acikCagrilar(cagriKayitlari, g.yerler, g.simdi),
+    plansizDuruslar: await plansizDuruslar(db, [...g.yerler.istasyonMakineleri.keys()], g.tarih, g.simdi),
   };
+}
+
+async function plansizDuruslar(db: Db, istasyonIdleri: readonly number[], tarih: string, simdi: number): Promise<MakineBolumu['plansizDuruslar']> {
+  const aralik = (a: { baslangic: string; bitis: string }) => ({ bas: Date.parse(a.baslangic), bit: Date.parse(a.bitis) });
+  const duruslar = await plansizDurusAraliklari(db, istasyonIdleri, new Date(tesisGunBasi(tarih)).toISOString(), new Date(simdi).toISOString());
+  const kaynaklar = istasyonIdleri.map((id) => ({ tur: 'istasyon' as const, id }));
+  // Gece vardiyası dünün takvimindedir; bugüne düşen kısmı sayılır.
+  const takvimler = await calismaTakvimleri(db, kaynaklar, { baslangic: tarihEkle(tarih, -1), bitis: tarih });
+  return plansizDurusTopla(duruslar.map((d) => ({ istasyonId: d.istasyonId, ...aralik(d) })), new Map(kaynaklar.map((k) => {
+    const t = takvimler.get(takvimAnahtari(k)) ?? null;
+    return [k.id, t === null || t.vardiyaTanimli === false ? null : t.araliklar.map(aralik)];
+  })));
 }
 
 const paketDurumu = (d: string | null | undefined): HazirlikBolumu['isler'][number]['paket'] => PAKET_DURUMLARI.find((p) => p === d) ?? null;

@@ -8,7 +8,7 @@ export interface SayfaTanimi {
   yol: `/${string}`;
   islem: `sayfa.${string}`;
   // Sayfayı bunlardan biri de açar (4082). Kökü yalnız bunlarla gören kişi ikinci menüde yalnız bu işlemleri taşıyan maddeleri görür
-  // (`kokIslemleri`): Üretim Hazırlık'ı Kuyruk yetkisiyle gören operatör yalnız salt okunur Plan Kuyruğu'nu görür.
+  // (`kokIslemleri`): Üretim Hazırlık'ı Kuyruk yetkisiyle gören operatör yalnız salt okunur iş panosunu görür.
   veya?: readonly `sayfa.${string}`[];
   baslik: string;
   simge: string;

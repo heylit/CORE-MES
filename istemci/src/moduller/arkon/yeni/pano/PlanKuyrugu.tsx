@@ -21,8 +21,8 @@ import { PlanliDuruslar } from './PlanliDuruslar.tsx';
 import { KuyrukPanosu } from '../takip/KuyrukPanosu.tsx';
 import { SahaPenceresi, SahaRozeti, type SahaIstegi, type SahaSonucu } from './SahaAtamasi.tsx';
 
-// Plan Kuyruğu (pano-planlama.ts PlanApp, OrdersBoard): istasyon şeritleri, sıra, istasyon ataması, vardiya ve duruşa göre başlama ve bitiş
-// tahmini. Yalnız Kuyruk yetkisi olan (operatör) iş panosunu görür (4705); sıra ve istasyon yalnız Plan Kuyruğu'nda değişir.
+// Sıra (pano-planlama.ts PlanApp, OrdersBoard): istasyon şeritleri, sıra, istasyon ataması, vardiya ve duruşa göre başlama ve bitiş
+// tahmini. Yalnız Kuyruk yetkisi olan (operatör) iş panosunu görür (4705); sıra ve istasyon yalnız Sıra'da değişir.
 // TMI işinin sırası Üretim Hazırlık'ındır (kart 527, 519 1 c): operatör bu sırayı izler, canlı plan kartta ve şerit başında referans olarak görünür;
 // plan yalnız "Plana öner" ile taslağa gider.
 
@@ -31,22 +31,33 @@ const SONUC_ILETILERI = ['progress', 'result'] as const;
 
 export function PlanKuyruguSayfasi() {
   const { ayarlar } = useArkon();
-  const [sekme, sekmeYaz] = useYerelSecim<'orders' | 'board' | 'downs'>('planTab', 'orders');
+  // Cihazda kalmış başka değer (iş panosu ayrı sekme oldu) iş emirlerini açar.
+  const [kayitli, sekmeYaz] = useYerelSecim<'orders' | 'downs'>('planTab', 'orders');
+  const sekme = kayitli === 'downs' ? 'downs' : 'orders';
   const duruslar = ayarlar.planliDuruslar.filter((x) => x.active !== false).length;
   const ek = (
-    <Secmeli etiket="Plan Kuyruğu görünümü" deger={sekme} degistir={sekmeYaz}
-      secenekler={[{ k: 'orders', etiket: 'İş emirleri' }, { k: 'board', etiket: 'İş panosu' }, { k: 'downs', etiket: 'Planlı duruşlar', sayi: duruslar || null }]} />
+    <Secmeli etiket="Sıra görünümü" deger={sekme} degistir={sekmeYaz}
+      secenekler={[{ k: 'orders', etiket: 'İş emirleri' }, { k: 'downs', etiket: 'Planlı duruşlar', sayi: duruslar || null }]} />
   );
   return (
-    <SayfaCercevesi simge="list" baslik="Plan Kuyruğu" renk="hazard" ek={ek}>
-      {sekme === 'orders' ? <IsEmirleri /> : sekme === 'board' ? <KuyrukPanosu ilkKapsam="hepsi" merkezli /> : <PlanliDuruslar />}
+    <SayfaCercevesi simge="list" baslik="Sıra" renk="hazard" ek={ek}>
+      {sekme === 'orders' ? <IsEmirleri /> : <PlanliDuruslar />}
     </SayfaCercevesi>
   );
 }
 
+export function IsPanosuSayfasi() {
+  return (
+    <SayfaCercevesi simge="layers" baslik="İş panosu" renk="hazard">
+      <KuyrukPanosu ilkKapsam="hepsi" merkezli />
+    </SayfaCercevesi>
+  );
+}
+
+// Yalnız Kuyruk yetkisiyle görenin panosu: kendi işleriyle açılır.
 export function KuyrukSayfasi() {
   return (
-    <SayfaCercevesi simge="list" baslik="Kuyruk" renk="hazard">
+    <SayfaCercevesi simge="layers" baslik="İş panosu" renk="hazard">
       <KuyrukPanosu />
     </SayfaCercevesi>
   );
@@ -184,7 +195,7 @@ function IsEmirleri() {
   const planaOner = async (st: string) => {
     if (!izinli('plan.edit')) return;
     const istekler = planaOneriIstekleri(istasyonPaketleri(st).filter(kuyrukIsiMi));
-    if (!istekler.length) { soyle('Kuyruk planla aynı sırada', 'bilgi'); return; }
+    if (!istekler.length) { soyle('Sıra planla aynı', 'bilgi'); return; }
     for (const istek of istekler) {
       const r = await siralamayiGonder(istek, planSurumu, (g) => depo.Plan.sirala(g));
       if (r.sonuc !== 'yazildi') { soyle(r.ileti, 'hata'); if (r.yenile) await yenile(); return; }
