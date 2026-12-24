@@ -15,12 +15,16 @@ describe('uretim-emirleri: önceki operasyonda sayılmamış hatalı (gerçek Po
   interface Is { id: number; ie: number[] }
   const say = (e: Is, sira: number, adet: number) => tx((db) => emirSayim(db, op(), e.id, { tur: 'saglam', adet }, { isEmriId: e.ie[sira - 1]! }));
   const bitir = (e: Is, sira: number) => tx((db) => emirBitir(db, op(), e.id, undefined, undefined, e.ie[sira - 1]!));
+  const bekle = (opNo: number) => ({ opNo, tur: 'bekleyen' as const, devirAdedi: null });
   // OP 10 biter, OP 20 ve OP 30 aynı anda çalışır; OP 20'nin sağlamı op20 olur.
-  async function kur(adet: number, op20: number, g: { bagimsiz?: true } = {}): Promise<Is> {
+  async function kur(adet: number, op20: number, g: { bagimsiz?: true; ikiOncul?: true } = {}): Promise<Is> {
     const m = [(await istasyon()).makine, (await istasyon()).makine, (await istasyon()).makine];
     const r = await tx((db) => uretimEmriAc(db, kim('planlama_proje'), {
       malzemeNo: urunNo(), adet, teslim: null, kaynakRotaRevizyonId: rev(), projeId: projeId(),
-      isEmirleri: m.map((x, i) => adim(i + 1, x, i === 2 ? (g.bagimsiz ? { bagimlilik: 'bagimsiz' } : { bagimlilik: 'akisli', devirAdedi: 1 }) : {})),
+      isEmirleri: m.map((x, i) => adim(i + 1, x, {
+        ...(i !== 2 ? {} : g.bagimsiz ? { bagimlilik: 'bagimsiz' } : { bagimlilik: 'akisli', devirAdedi: 1 }),
+        ...(g.ikiOncul ? { onculler: [[], [bekle(10)], [bekle(10), { opNo: 20, tur: 'akisli' as const, devirAdedi: 1 }]][i]! } : {}),
+      })),
     }));
     const e = { id: r.uretimEmriId, ie: r.isEmriIdleri };
     await tx((db) => emirBaslat(db, op(), e.id));
@@ -140,6 +144,11 @@ describe('uretim-emirleri: önceki operasyonda sayılmamış hatalı (gerçek Po
     const id = await nedenli(e, 2);
     assert.equal((await istek('operator', 'POST', `/uretim-emirleri/${String(e.id)}/hatali-kayitlari/${String(id)}/iptal`)).durum, 200);
     assert.deepEqual([await liste(e), (await bitir(e, 2)).uyari], [[], null]);
+    // İptal edilenin payı ötekinden düşmez: açık kalan iki adet ilk kaydındır.
+    const b = await kur(5, 0);
+    const [k1, k2] = [await nedenli(b, 2), await nedenli(b, 2)];
+    assert.equal((await istek('operator', 'POST', `/uretim-emirleri/${String(b.id)}/hatali-kayitlari/${String(k2)}/iptal`)).durum, 200);
+    assert.deepEqual(await liste(b), [[k1, uyari(2)]]);
   });
 
   test('K16, K25: OP 20 biterken ve emir biterken OP 30 hatalısının sayılmadığı yazılır; sağlam için bugünkü uyarı ikilenmez', async () => {
@@ -192,6 +201,14 @@ describe('uretim-emirleri: önceki operasyonda sayılmamış hatalı (gerçek Po
       "INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, zaman, is_emri_id) SELECT $1, $2, istasyon_id, 'karar_bekliyor', 1, false, now(), id FROM uretim_emirleri_is_emri WHERE id = $3", [e.id, op().id, e.ie[1]]);
     const c = await ayir(e, 2);
     assert.match(c.govde.mesaj ?? '', /^OP 20 adımından gelmedi: 2 adet/);
+  });
+
+  test('K29: önceki operasyon fasonsa "gelmedi" denir; iki önceki operasyonda en az vereni yazar', async () => {
+    const e = await kur(4, 0);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = NULL, istasyon_id = NULL, ayar_suresi_dk = NULL, birim_sure_dk = NULL, fason_firmasiz = true WHERE id = $1', [e.ie[1]]);
+    assert.match((await ayir(e, 2)).govde.mesaj ?? '', /^OP 20 adımından gelmedi: 2 adet/);
+    const b = await kur(4, 1, { ikiOncul: true });
+    assert.deepEqual((await ayir(b, 2)).govde.ayrinti, { neden: 'onceki-operasyonda-sayilmadi', adet: 1, opNo: 20, gelmedi: false });
   });
 
   test('K30: listenin sorgu sayısı kayıt sayısıyla artmaz', async () => {
