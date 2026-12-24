@@ -1,7 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
-import { binde } from '../kurallar.ts';
+import { dogrulama } from '#cekirdek/hata.ts';
+import { binde, kapaliIsHamIletisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
 import { emirAilesi } from './kol-emri.ts';
@@ -134,5 +135,44 @@ export async function kapaliIslerleBol<T extends Bolunmus>(db: Db, bolum: readon
     }
     const son = l.map((x) => ({ ...x, miktar: ucHane(binde(x.miktar) - (azalan.get(x) ?? 0n)) })).filter((x) => binde(x.miktar) > 0n || binde(x.yolda) > 0n);
     return [...son.filter((x) => x.uretimEmriId !== null), ...isler, ...son.filter((x) => x.uretimEmriId === null)];
+  });
+}
+
+// 5060: bitmiş ya da iptal edilmiş işin istasyondaki hammadde eksisi; iş adına yola çıkmış olan düşülür. Eksisi hiçbir yerde yoksa null.
+async function kapaliIsinHamEksisi(db: Db, malzemeId: number, uretimEmriId: number, konumId: number): Promise<bigint | null> {
+  const eksiler = (await lotsuzEksiler(db, [malzemeId], { halsiz: true })).filter((x) => x.statuId === null && x.eksiler.has(uretimEmriId));
+  if (eksiler.length === 0) return null;
+  const eksi = eksiler.find((x) => x.konumId === konumId)?.eksiler.get(uretimEmriId) ?? 0n;
+  return art(eksi - binde((await sorgular.emrinGelecekHammaddesi(db, { malzemeId, konumId, uretimEmriId })).yolda));
+}
+// Depo kapanmış işe hammaddeyi yalnız istasyondaki eksisi kadar gönderir. true: iş kapalı, gönderim eksisini kapatır; false: iş açık ya da eksisi yok,
+// bugünkü kural geçerlidir. Rezerve kilidi altında yeniden çağrılır: aynı anda gönderen iki kişi aynı eksiye iki kez göndermez.
+export async function kapaliIseHamGider(db: Db, t: { malzemeId: number; uretimEmriId: number; hedefKonumId: number; miktar: bigint }): Promise<boolean> {
+  const durum = (await emirDurumlari(db, [t.uretimEmriId])).get(t.uretimEmriId);
+  if (durum !== 'bitti' && durum !== 'iptal') return false;
+  const eksik = await kapaliIsinHamEksisi(db, t.malzemeId, t.uretimEmriId, t.hedefKonumId);
+  if (eksik === null) return false;
+  if (t.miktar > eksik) throw dogrulama(kapaliIsHamIletisi(durum, eksik), 'miktar');
+  return true;
+}
+// Deponun hammadde satırında, o hammaddeden eksisi duran kapanmış işler kendi satırıyla görünür (5000 ile aynı). Lotu kişi seçer: her satır, tek başına
+// verebileceği kadarını gösterir; aynı eksi iki satırda görünse de sunucu bir kez kabul eder.
+export async function kapaliIslerinHammaddesiyle<T extends Bolunmus>(db: Db, bolum: readonly T[]): Promise<(T & { kapaliIs?: KapaliIs })[]> {
+  const uygun = (x: T): boolean => x.statuId === null && x.partiId !== null && x.kaliteDurumu === 'serbest' && x.uretimEmriId === null && binde(x.miktar) > 0n;
+  const malzemeler = [...new Set(bolum.filter(uygun).map((x) => x.malzemeId))];
+  const eksiler = (await lotsuzEksiler(db, malzemeler, { halsiz: true })).filter((x) => x.statuId === null);
+  if (eksiler.length === 0) return [...bolum];
+  const durumlar = await emirDurumlari(db, [...new Set(eksiler.flatMap((x) => [...x.eksiler.keys()]))]);
+  const acik = new Map<string, { malzemeId: number; id: number; durum: KapaliIs; eksik: bigint }>();
+  for (const x of eksiler) for (const id of x.eksiler.keys()) {
+    const durum = durumlar.get(id);
+    if (durum !== 'bitti' && durum !== 'iptal') continue;
+    const anahtar = `${String(x.malzemeId)}:${String(id)}`;
+    acik.set(anahtar, { malzemeId: x.malzemeId, id, durum, eksik: (acik.get(anahtar)?.eksik ?? 0n) + (await kapaliIsinHamEksisi(db, x.malzemeId, id, x.konumId) ?? 0n) });
+  }
+  return bolum.flatMap((x) => {
+    if (!uygun(x)) return [x];
+    const isler = [...acik.values()].filter((y) => y.malzemeId === x.malzemeId && y.eksik > 0n).sort((a, b) => a.id - b.id);
+    return [x, ...isler.map(({ id, durum, eksik }) => ({ ...x, uretimEmriId: id, miktar: ucHane(kucuk(eksik, binde(x.miktar))), yolda: ucHane(0n), rezervPayi: true, kapaliIs: durum }))];
   });
 }

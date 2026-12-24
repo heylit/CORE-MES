@@ -48,7 +48,7 @@ import { STOKLANIR_TURLER } from './malzeme.ts';
 import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, gozBakiyeleri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import { refakatPartileriCevir, refakatPartisiAc, refakatPartisiOku } from './refakat.ts';
-import { eksisiDuranKapaliIsler, kapaliEmrinPayi, kapaliIslerleBol } from './kapali-is.ts';
+import { eksisiDuranKapaliIsler, kapaliEmrinPayi, kapaliIslerinHammaddesiyle, kapaliIslerleBol } from './kapali-is.ts';
 import { emirsizSatirlariBol, konumdakiSerbest, sartliPayiniDenetle, ucHane } from './rezerv-emri.ts';
 import { kartKalanlari, kartPayiniDenetle, kartPaylari, numarasizLotluKart, type KartPayiOku } from './kart-payi.ts';
 import {
@@ -995,7 +995,8 @@ export async function yerdekiStok(db: Db, k: Kullanici, yer: TeslimYeri): Promis
     if ((await sorgular.konumBul(db, konumId))?.tur !== 'ara_alan' && !islemVarMi(k, 'stok.transfer')) throw yetkiYok();
   }
   if (konumId === null) return { satirlar: [] };
-  const b = await kapaliIslerleBol(db, await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId)));
+  const bolum = await kapaliIslerleBol(db, await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId)));
+  const b = 'istasyonId' in yer ? bolum : await kapaliIslerinHammaddesiyle(db, bolum);
   const kartlar = await malzemeOzetleri(db, [...new Set(b.map((x) => x.malzemeId))]);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
   return {
