@@ -404,6 +404,7 @@ test('4746: bölünen emre verilen malzeme partilerinindir; toplam artmaz, üst�
   assert.deepEqual(oku([e(1, null, 3n, 4n), e(2, 1, 2n, 0n)]), [3n, 1n], 'üstte kalanın ihtiyacı üstte durur');
   assert.deepEqual(oku([e(1, null, 4n, 4n, { ustKayit: true }), e(2, 1, 2n, 0n, { iptal: true }), e(3, 1, 2n, 1n)]), [3n, 0n, 2n]);
   assert.deepEqual(oku([e(1, null, 4n, 4n, { ustKayit: true }), e(2, 1, 4n, 0n, { ustKayit: true }), e(3, 2, 4n, 0n)]), [0n, 0n, 4n], 'partinin partisi');
+  assert.deepEqual(oku([{ ...e(1, null, 2n, 3n, { ustKayit: true }), cekilen: 2n }, e(2, 1, 2n, 0n)]), [2n, 1n], '5028: üstün dağıtılmadan önce kullandığı partiye geçmez');
 });
 
 test("4682: Üretime ver yalnız kabul alanındaki serbest ve statüsüz lotta; Rafa yerleştir önde kalır", () => {

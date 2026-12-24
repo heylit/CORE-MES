@@ -78,7 +78,7 @@ function adimMalzemeleri(a: IlkAdim | undefined, islemler: readonly string[]): E
     const is = adimMalzemesiIsi({ ...a.girdi, istek: siradaki === undefined ? null : { id: siradaki.id, durum: siradaki.durum, yolda: siradaki.yolda, kalan: siradaki.kalan } }, m, islemler);
     if (is === null) return [];
     return [{
-      malzemeId: m.malzemeId, ad: m.ad, birim: m.birim, ihtiyac: bindenMetin(m.ihtiyac), verilen: bindenMetin(m.verilen), rezerve: bindenMetin(m.rezerve),
+      malzemeId: m.malzemeId, ad: m.ad, birim: m.birim, ihtiyac: bindenMetin(m.ihtiyac), verilen: bindenMetin(m.verilen - (m.kapanan ?? 0n)), rezerve: bindenMetin(m.rezerve),
       durum: is.durum, ton: is.ton, istek: siradaki === undefined ? null : { id: siradaki.id, no: siradaki.no }, eylem: is.eylem, neden: is.neden,
     }];
   });

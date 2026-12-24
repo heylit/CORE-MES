@@ -3879,9 +3879,12 @@ export function malzemeAdimlari(satirlar: readonly { malzemeNo: number; opNo: nu
 }
 // Depodan istasyona verilen kart türleri; hizmet, demirbaş ve sarf adıma verilmez (ilk adım kuralı yalnız hammaddeye bakar).
 export const ADIMA_VERILEN_TURLER: ReadonlySet<string> = new Set(['hammadde', 'yarimamul', 'ticari_mal']);
-// Emre verilen toplam, malzemeyi isteyen adımlara OP sırasıyla sayılır: önceki adımların ihtiyacından artan bu adımındır.
+// Emre verilen toplam, malzemeyi isteyen adımlara OP sırasıyla sayılır: önceki adımların ihtiyacından artan bu adımındır,
+// ihtiyacını aşanı da aynı malzemeyi isteyen sonraki adıma kalır.
 export function adimaVerilen(verilen: bigint, adimlar: readonly MalzemeAdimi[], opNo: number, malzemeId: number): bigint {
   const artan = verilen - adimlar.filter((a) => a.opNo < opNo).reduce((t, a) => t + (a.ihtiyac.get(malzemeId) ?? 0n), 0n);
+  const kendi = adimlar.find((a) => a.opNo === opNo)?.ihtiyac.get(malzemeId) ?? 0n;
+  if (artan > kendi && adimlar.some((a) => a.opNo > opNo && a.ihtiyac.has(malzemeId))) return kendi;
   return artan > 0n ? artan : 0n;
 }
 // Aynı malzemeyi birden çok adım istiyorsa istek, istasyonu tutan adımındır; tutan yoksa ilkinindir.
@@ -3944,13 +3947,14 @@ export function emirSiparisiDurumu(s: { tur: 'satis' | 'malzeme' | 'fason'; mikt
   const durum = kismi ? (s.tur === 'satis' ? 'Kısmi gitti' : 'Kısmi geldi') : s.tur === 'satis' ? 'Sevk bekliyor' : 'Bekleniyor';
   return { kalan, durum: gecikti ? `${durum}, gecikti` : durum, ton: gecikti ? 'hata' : kismi ? 'uyari' : 'bilgi' };
 }
-export interface BolunenEmir { id: number; ustId: number | null; ustKayit: boolean; iptal: boolean; ihtiyac: bigint; verilen: bigint }
+// cekilen: emrin ağaçta çektiği (verilen-kurallar.ts); üstün dağıtılmadan önce kullandığı partisine geçmez.
+export interface BolunenEmir { id: number; ustId: number | null; ustKayit: boolean; iptal: boolean; ihtiyac: bigint; verilen: bigint; cekilen?: bigint }
 export function bolunenVerilenler(l: readonly BolunenEmir[]): Map<number, bigint> {
   const kimlikler = new Set(l.map((e) => e.id));
   const sonuc = new Map(l.map((e) => [e.id, e.verilen]));
   const sirali = [...l].sort((a, b) => a.id - b.id);
   const paylastir = (ust: BolunenEmir): void => {
-    let artan = sonuc.get(ust.id)! - (ust.ustKayit || ust.iptal ? 0n : ust.ihtiyac);
+    let artan = sonuc.get(ust.id)! - (ust.ustKayit || ust.iptal ? ust.cekilen ?? 0n : ust.ihtiyac);
     for (const p of sirali.filter((e) => e.ustId === ust.id)) {
       const eksik = p.iptal ? 0n : p.ihtiyac - p.verilen;
       const pay = artan <= 0n || eksik <= 0n ? 0n : artan < eksik ? artan : eksik;
@@ -3980,7 +3984,10 @@ export function ilkAdimaGiren(
   return enAz === null || enAz === 0n ? null : Number(enAz);
 }
 // engel: depoda verilecek serbest malzeme yok ve nedeni belli (malzemeEngeli). ustteIstenen: bölünmeden önce ana emre açılmış isteklerden bu partiye düşen, daha verilmemiş miktar.
-export interface EmirMalzemesi { malzemeId: number; ad: string | null; birim: string | null; ihtiyac: bigint; verilen: bigint; rezerve: bigint; ustteIstenen?: bigint; engel?: string | null }
+export interface EmirMalzemesi { malzemeId: number; ad: string | null; birim: string | null; ihtiyac: bigint; verilen: bigint; rezerve: bigint; ustteIstenen?: bigint; engel?: string | null;
+  // verilenin gerçekte verilmemiş, çeken adım bittiği için artık istenmeyen kısmı (kısa biten adım); ekranda verilen diye yazılmaz.
+  kapanan?: bigint;
+}
 export interface EmirIsiGirdisi {
   emirId: number; emirNo: string; acilma: string; opNo: number; istasyonAd: string | null; malzemeler: readonly EmirMalzemesi[];
   // Emrin ilk adım malzemelerinden açık (teslim edilmemiş, iptal edilmemiş) ilk istek.
@@ -4014,7 +4021,7 @@ export function emirIsi(g: EmirIsiGirdisi): IsSatiri | null {
   const ustte = g.istek === null && eksikler.every((m) => (m.ustteIstenen ?? 0n) >= m.ihtiyac - m.verilen);
   const engelli = g.istek === null && !ustte && eksikler.every((m) => (m.engel ?? null) !== null);
   const durum = yolda > 0n ? (kalan > 0n ? 'Kısmen yolda' : 'Yolda') : g.istek !== null ? ISTEKLI_DURUM[g.istek.durum] ?? 'İstek açık' : ustte ? 'Ana emirde istendi' : engelli ? 'Depoda yok' : rezerve > 0n ? 'Rezerve var' : 'Malzeme bekliyor';
-  const verilenMetni = tek === null ? eksikler.length < g.malzemeler.length ? `Eksik: ${eksikler.map((m) => m.ad ?? '—').join(', ')}` : `${eksikler.length} malzeme bekliyor` : `Verilen ${bindenMetin(tek.verilen)}`;
+  const verilenMetni = tek === null ? eksikler.length < g.malzemeler.length ? `Eksik: ${eksikler.map((m) => m.ad ?? '—').join(', ')}` : `${eksikler.length} malzeme bekliyor` : `Verilen ${bindenMetin(tek.verilen - (tek.kapanan ?? 0n))}`;
   const rezerveMetni = rezerve === 0n ? '' : tek === null ? ' · Rezerve var' : ` · Rezerve ${bindenMetin(tek.rezerve)}${tek.birim ? ` ${tek.birim}` : ''}`;
   return {
     anahtar: `emir:${g.emirId}`, tur: 'uretim', no: g.emirNo, ozet: `İlk HM adımı OP ${g.opNo}`,
