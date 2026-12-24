@@ -6,7 +6,7 @@ import {
   kisiIsMerkezleriCevabi, kisiIsMerkezleriGovdesi, kisiParametresi, kisiSecenekleriCevabi, makineGovdesi, makineGuncellemeGovdesi,
   makineKaydiSemasi, makineKisiSorgusu, makineKisileriCevabi, makineSorgusu, makinelerCevabi, operasyonTipiGovdesi, operasyonTipiGuncellemeGovdesi, operasyonTipiKaydiSemasi,
   operasyonTipleriCevabi, panoOzetiCevabi, pasifSorgusu, kisiYetkinligiCevabi, makineDurumlariCevabi, makineDurumuGovdesi, planAyarlariCevabi, planAyariGovdesi,
-  yetkinlikAyrintiGovdesi, yetkinlikGecmisiCevabi, yetkinlikGovdesi, yetkinlikParametresi, yetkinliklerCevabi, istasyonCokluEkleGovdesi, istasyonTopluKaydetGovdesi, istasyonTopluTasiGovdesi, topluKaydetCevabi, makineCokluEkleGovdesi, makineTopluDurumGovdesi,
+  istasyonYetkinlikAyrintiGovdesi, yetkinlikAyrintiGovdesi, yetkinlikGecmisiCevabi, yetkinlikGovdesi, yetkinlikParametresi, yetkinliklerCevabi, istasyonCokluEkleGovdesi, istasyonTopluKaydetGovdesi, istasyonTopluTasiGovdesi, topluKaydetCevabi, makineCokluEkleGovdesi, makineTopluDurumGovdesi,
   ayarYetkinligiBelirleGovdesi, ayarYetkinligiParametresi, makineTopluTasiGovdesi, topluAktiflikGovdesi, yetkinlikTopluGovdesi, makineYetkinlikGovdesi, tezgahSiniriGovdesi,
   aparatKapasiteleriCevabi, aparatKapasitesi, tesisSablonuSonucu, aparatKapasitesiGovdesi, aparatKapasitesiGuncellemeGovdesi, aparatKapasitesiSilmeGovdesi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
@@ -515,7 +515,7 @@ export const uclar = [
     yol: '/kisi-yetkinlikleri/:kisiId/istasyonlar/:istasyonId/ayrinti',
     yetki: 'istasyonlar.yetkinlik-yaz',
     parametre: yetkinlikParametresi,
-    govde: yetkinlikAyrintiGovdesi,
+    govde: istasyonYetkinlikAyrintiGovdesi,
     cevap: kisiYetkinligiCevabi,
     isle: ({ db, kullanici, parametre, govde }) => servis.yetkinlikAyrintisiYaz(db, kullanici, parametre.kisiId, parametre.istasyonId, govde),
   }),
