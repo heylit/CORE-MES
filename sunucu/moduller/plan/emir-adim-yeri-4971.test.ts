@@ -270,6 +270,20 @@ describe('4971: eski yerin kilidi ve boş süre', () => {
     assert.deepEqual(m('50', yer({ kontrolDisi: true, terminGun: 2 })), [[], '@~dis-kontrol', '100']);
   });
 
+  test('talaşlı fasona izinli tezgâh adımı talaş hattına kilitliyken orada kalır; başka fason hattının kilidi iş plansız bırakmadan düşer', () => {
+    const kilitli = (m: string): unknown[] => {
+      const g = planGirdisi({ calisma: calisma({ locks: { '1.20': { m, S: 34 } } }), kayit: KAYIT, kaynak: kaynak({}), bugun: '2026-10-19' });
+      assert.ok(g);
+      const D = (g.st as unknown as { D: { ayarlar: Alan; urunler: { rota: Alan[] }[] } }).D;
+      D.ayarlar = { ...D.ayarlar, fasonTalas: '8' };
+      for (const u of D.urunler) for (const o of u.rota) if (String(o['k']) === '20') o['fasonIzin'] = true;
+      const p = motorYukle().schedule(g.st, 'dagit', null) as unknown as { ops: Record<string, Is>; fail?: string[] };
+      return [[...(p.fail ?? [])], p.ops['1.20']?.m];
+    };
+    assert.deepEqual(kilitli('@8'), [[], '@8']);
+    assert.deepEqual(kilitli('@7'), [[], '200']);
+  });
+
   test('reçetede süresi boş adım emirde süre girilince plana girer', () => {
     const rotalar = { ...ROTALAR, 50: [adim('50', 10, '10', 30), adim('50', 20, '20', 0, { cycle: null, proc: null, chg: null }), adim('50', 30, '10', 30)] };
     assert.ok(kokpit({ rotalar }).fail.includes('1.20'));
