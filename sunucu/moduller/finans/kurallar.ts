@@ -597,3 +597,10 @@ export function onayDurumuHatasi(durum: string): string | null {
     default: return 'Onay talebinden vazgeçilmiş.';
   }
 }
+
+// 5001: düzenli ödemeye bağlanamayan fatura yine gösterilir (ikinci gider yazılmasın), neden bağlanmadığı ve ne yapılacağı yazılır.
+// Bağlanan belge kendi ayını kapatır (finans_belge_duzenli_donem); başka ayın faturası o ayı dolu gösterirdi.
+export function duzenliFaturaEngeli(ayniAy: boolean, paraBirimi: string): string | null {
+  if (paraBirimi !== 'TRY') return 'Dövizli fatura buradan kapanmaz; "Ödeme gir" ile kurunu yazarak ödeyin.';
+  return ayniAy ? null : 'Başka ayın tarihini taşıyor; bu ödemeninse "Ödeme gir" ile o faturayı ödeyin.';
+}

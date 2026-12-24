@@ -76,7 +76,7 @@ describe('bütçe satışı ve nakit planı, sunucu verisinden (gerçek PostgreS
     m = await motorKur();
     assert.equal(m.duzenliGecikmesi(r(m)), dun);
 
-    const ode = (tarih: string, donemGunu?: string) => tx((db, k) => servis.duzenliOdendi(db, k, d.id, duzenliOdendiGovdesi.parse({ tarih, ...(donemGunu === undefined ? {} : { donemGunu }), hesapId, yontem: 'banka' })));
+    const ode = (tarih: string, donemGunu?: string) => tx((db, k) => servis.duzenliOdendi(db, k, d.id, duzenliOdendiGovdesi.parse({ tarih, ...(donemGunu === undefined ? {} : { donemGunu }), hesapId, yontem: 'banka' }), () => {}));
     await assert.rejects(ode(once(17), dun), /en çok 15 gün önce/);
     const b = await ode(BUGUN, dun);
     assert.deepEqual([b.belgeTarihi, b.vade, b.durum], [dun, dun, 'kapandi']);
@@ -97,7 +97,7 @@ describe('bütçe satışı ve nakit planı, sunucu verisinden (gerçek PostgreS
     const hesapId = await kimlik("SELECT id FROM finans_hesap WHERE ad = 'ORNEK Banka TL'"), BU_AY = '2026-12-01', GELECEK = '2027-01-01', ERKEN = '2026-12-30';
     const d = await tx(async (db, k) => await servis.duzenliEkle(db, k, duzenliOdemeGovdesi.parse({ ad: 'ORNEK Aidat', kategori: 'sgk_stopaj', hesapId, tutar: 1000, ayinGunu: 1 })) as { id: number });
     await vt().sorgu("UPDATE finans_duzenli_odeme SET olusturma = '2026-11-20T09:00:00Z' WHERE id = $1", [d.id]);
-    const ode = (tarih: string, donemGunu?: string) => tx((db, k) => servis.duzenliOdendi(db, k, d.id, duzenliOdendiGovdesi.parse({ tarih, ...(donemGunu === undefined ? {} : { donemGunu }), hesapId, yontem: 'banka' })));
+    const ode = (tarih: string, donemGunu?: string) => tx((db, k) => servis.duzenliOdendi(db, k, d.id, duzenliOdendiGovdesi.parse({ tarih, ...(donemGunu === undefined ? {} : { donemGunu }), hesapId, yontem: 'banka' }), () => {}));
     await ode(BUGUN, BU_AY);
     mock.timers.setTime(Date.parse(`${ERKEN}T09:00:00Z`));
     const once0 = (await motorKur(ERKEN)).cashToday();

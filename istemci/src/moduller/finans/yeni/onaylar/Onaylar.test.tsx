@@ -4,7 +4,7 @@ import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { OnayTalebi } from '#paylasilan/sozlesme/finans.ts';
+import type { DuzenliFaturaAdayi, OnayTalebi } from '#paylasilan/sozlesme/finans.ts';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import { json, sunucuKur } from '../test-ortak.tsx';
 import { ekranAc, OKUR, tuvalsiz } from '../plan/test-yardim.tsx';
@@ -165,5 +165,64 @@ describe('kayıt uyarıları', () => {
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Onaylanan işlemi uygula' })).getByRole('button', { name: 'Uygula' }));
     fireEvent.click(within(await soru()).getByRole('button', { name: 'Yine de kaydet' }));
     await waitFor(() => expect(govdeler(istekler)).toEqual([[], ['a']]));
+  });
+});
+
+// 5001: düzenli ödemenin faturası zaten kayıtlıysa kişi faturayı seçer ya da ayrı gider der; ikisi de olmadan yazılmaz.
+describe('5001 düzenli ödemenin kayıtlı faturası', () => {
+  const UC = 'POST /finans/duzenli-odemeler/1/odendi';
+  const aday = (ek: Partial<DuzenliFaturaAdayi>): DuzenliFaturaAdayi => ({ id: 7, belgeNo: 'ORN-7', aciklama: null, belgeTarihi: '2026-10-03', vade: '2026-10-30', paraBirimi: 'TRY', toplam: '130.00', kalan: '130.00', engel: null, ...ek });
+  const ADAYLAR = [aday({}), aday({ id: 8, belgeNo: null, aciklama: 'ORN elektrik', toplam: '90.00', kalan: '0.00' }), aday({ id: 9, belgeNo: 'ORN-9', engel: 'Başka ayın tarihini taşıyor.' })];
+  function Odeyen() {
+    const komut = useFinansKomutu();
+    useEffect(() => { komut.mutate({ komutlar: [{ uc: 'POST /finans/duzenli-odemeler/:id/odendi', parametre: { id: 1 }, govde: { hesapId: 1 }, tekrar: true, basari: '', odenen: { ad: 'ORN Kira', firma: 'Deneme Firma', hesap: 'ORN Banka', paraBirimi: 'TRY', kdvli: true, tutar: 120 } }] }); }, []);
+    return <p>{komut.error?.message}</p>;
+  }
+  const baslat = async (son: () => Response = () => json(200, {})) => {
+    const istekler = sunucuKur(TALEP_EDEN, { [UC]: (g) => ('fatura' in (g as object) || onaylanan(g).length > 0 ? son()
+      : json(400, { kod: 'DOGRULAMA', mesaj: 'Faturası olabilir.', alan: 'onaylananUyarilar', ayrinti: { uyarilar: [{ anahtar: 'duzenli-fatura:9/3', ileti: 'Faturası olabilir.' }], duzenliFaturalar: ADAYLAR } })) });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><OnayIstegiSaglayici><Odeyen /></OnayIstegiSaglayici></BildirimSaglayici></QueryClientProvider>);
+    const p = within(await screen.findByRole('dialog', { name: 'Bu ödemenin faturası kayıtlı mı?' }));
+    return { p, govde: () => istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde) };
+  };
+  it('neyin ödendiği yazar: ad, firma, KDV dahil tutar; ayrı giderin tutarı ve hesabı da', async () => {
+    const { p } = await baslat();
+    for (const m of ['ORN Kira', 'Deneme Firma', '₺120,00', 'KDV dahil']) expect(p.getByText(m)).toBeTruthy();
+    expect(p.getByText('Yeni gider açılır, ORN Banka hesabından ₺120,00 ödenir.')).toBeTruthy();
+  });
+  it('hiçbiri seçili gelmez; seçilen fatura görülen kalanıyla gider; bağlanamayan seçilemez, nedeni yazar', async () => {
+    const { p, govde } = await baslat();
+    expect(p.getAllByRole('radio').map((r) => (r as HTMLInputElement).checked)).toEqual([false, false, false, false]);
+    expect((p.getByRole('button', { name: 'Faturayı öde ve bağla' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((p.getByRole('radio', { name: /ORN-9/ }) as HTMLInputElement).disabled).toBe(true);
+    expect(p.getByText('Başka ayın tarihini taşıyor.')).toBeTruthy();
+    fireEvent.click(p.getByRole('radio', { name: /ORN-7/ }));
+    expect(p.getByText('Seçilirse ORN Banka hesabından ₺130,00 ödenir.')).toBeTruthy();
+    fireEvent.click(p.getByRole('button', { name: 'Faturayı öde ve bağla' }));
+    await waitFor(() => expect(govde()).toEqual([{ hesapId: 1 }, { hesapId: 1, fatura: { id: 7, kalan: 130 } }]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+  it('ödenmiş faturada düğme "Faturaya bağla", para çıkmayacağı yazar; ayrı gider görülen uyarıyla gider', async () => {
+    const { p, govde } = await baslat();
+    fireEvent.click(p.getByRole('radio', { name: /ORN elektrik/ }));
+    expect(p.getByText(/hesaptan para çıkmaz/)).toBeTruthy();
+    expect(p.getByRole('button', { name: 'Faturaya bağla' })).toBeTruthy();
+    fireEvent.click(p.getByRole('radio', { name: /Hiçbiri/ }));
+    fireEvent.click(p.getByRole('button', { name: 'Ayrı gider yaz' }));
+    await waitFor(() => expect(govde()).toEqual([{ hesapId: 1 }, { hesapId: 1, onaylananUyarilar: ['duzenli-fatura:9/3'] }]));
+  });
+  it('geri dönülürse yeniden gönderilmez; seçimden sonra sınıra takılan komutun talebi seçilen faturayı taşır', async () => {
+    const ilk = await baslat();
+    fireEvent.click(ilk.p.getByRole('button', { name: 'Geri dön' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(ilk.govde()).toHaveLength(1);
+    expect(await screen.findByText('Faturası olabilir.')).toBeTruthy();
+    cleanup();
+    const { p } = await baslat(() => json(400, { kod: 'DOGRULAMA', mesaj: 'Onay ister.', alan: 'onayId', ayrinti: { onay: { tur: 'odeme', hedef: 'duzenli:1:odendi' } } }));
+    fireEvent.click(p.getByRole('radio', { name: /ORN-7/ }));
+    fireEvent.click(p.getByRole('button', { name: 'Faturayı öde ve bağla' }));
+    const onay = within(await screen.findByRole('dialog', { name: 'İkinci kişinin onayı gerekiyor' }));
+    expect(onay.getByText(/130/)).toBeTruthy();
   });
 });

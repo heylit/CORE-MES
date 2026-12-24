@@ -432,7 +432,13 @@ export const duzenliOdemeSemasi = z.object({
   paraBirimi: z.string(), tutar: numerik, kdvOrani: numerik, ayinGunu: z.number().int(), aktif: z.boolean(), olusturma: zamanSemasi, surum: surumSemasi,
 });
 // `donemGunu`: ödemenin ait olduğu gün (geç ödenen ayın son günü ya da erken ödenen sonraki ayın günü). Belge o günün tarihini, para hareketi `tarih`i taşır; boşsa ikisi aynıdır.
-export const duzenliOdendiGovdesi = z.object({ tarih: tarihSemasi, donemGunu: tarihSemasi.optional(), hesapId: kimlikSayisi, yontem: z.enum(NAKIT_YONTEMLERI), ...onayKimligi });
+// `fatura` (5001): bu ödemenin zaten kayıtlı faturası; yeni gider açılmaz, faturanın kalanı ödenir. `kalan` kişinin gördüğü tutardır, değiştiyse reddedilir.
+export const duzenliOdendiGovdesi = z.object({
+  tarih: tarihSemasi, donemGunu: tarihSemasi.optional(), hesapId: kimlikSayisi, yontem: z.enum(NAKIT_YONTEMLERI),
+  fatura: z.object({ id: kimlikSayisi, kalan: negatifOlmayanTutar }).optional(), ...onayKimligi, ...uyariOnayi,
+});
+// Aynı firmanın o dönemdeki kayıtlı gider belgesi; düzenli ödemenin faturası olabilir. `engel` doluysa bağlanmaz, nedeni yazılır.
+export interface DuzenliFaturaAdayi { id: number; belgeNo: string | null; aciklama: string | null; belgeTarihi: string; vade: string; paraBirimi: string; toplam: string; kalan: string; engel: string | null }
 export const butceGovdesi = z.object({ kategori: z.enum(BUTCE_KALEMLERI), baslangicAyi: tarihSemasi.refine((t) => t.endsWith('-01'), 'Dönem ayın ilk günüdür.'), aylikTutar: negatifOlmayanTutar });
 export const butceSatiri = z.object({ kategori: z.enum(BUTCE_KALEMLERI), baslangicAyi: tarihSemasi, aylikTutar: numerik, surum: surumSemasi });
 
