@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sayimEksisiOrtami } from './sayim-eksi-ortak.test.ts';
+import { kaliteDegistir } from './servis/hareket.ts';
 
 // 5013: eksiyi yazan bölünmüş işte bakılan aile (Risk koşul 1, A3) ve kapanışın yarışları (K15, H4). Veriler uydurmadır.
 describe('5013 bölünmüş işin eksi satırı ve yarışlar (gerçek PostgreSQL)', () => {
   const t = sayimEksisiOrtami('stok_sayim_eksi_aile');
-  const { alindi, ayrilan, basla, bekleyenler, bitir, denge, durumYaz, ekranda, eksili, emirAc, emirNo, frezede, gonder, isEmriNo, istek, kapali, kolAyir, makineEkle, o, olur, onayla, op10, op10Surer, say, saydir, sayVeOnayla, statu, surumu, uyar, yer } = t;
+  const { alindi, ayrilan, basla, bekleyenler, bitir, denge, durumYaz, ekranda, eksili, emirAc, emirNo, frezede, gonder, isEmriNo, istek, kapali, kisi, kolAyir, makineEkle, o, olur, onayla, op10, op10Surer, say, saydir, sayVeOnayla, statu, surumu, tx, uyar, yeniFreze, yer } = t;
   const tornayiBosalt = (konum: number) => o().sahip.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3', [yer.hm, konum, statu.get(10)]);
   const makineVer = async (id: number): Promise<void> => {
     for (const op of [10, 20, 30]) await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND op_no = $4', [id, await makineEkle(yer.freze.id), yer.freze.id, op]);
@@ -109,5 +110,36 @@ describe('5013 bölünmüş işin eksi satırı ve yarışlar (gerçek PostgreSQ
     assert.ok([200, 409].includes(x.durum) && y.durum < 500, JSON.stringify([x, y]));
     assert.equal((await denge()).toplam, x.durum === 200 ? '43.000' : '40.000');
     void alindi;
+  });
+
+  test('B1: satırı önceden sayımla kapatılmış iş, sonraki açık işin eksisini örtmez; o iş bitince sayılır', async () => {
+    await yeniFreze();
+    const say = () => sayVeOnayla([10, null, '0'], [20, null, '3']);
+    await kapali(3); await say();
+    const b = await eksili(2);
+    assert.match(await ekranda(), new RegExp(`^${await emirNo(b.id)} işinin parçası`));
+    uyar(await saydir([10, null, '0'], [20, null, '5']), 409, /sayılmaz/);
+    await alindi(await gonder(b, 2), 2);
+    assert.deepEqual(await frezede(), [[20, 'lotsuz', 3], [20, 'lotlu', 2]], 'gelen parça eksiyi kapatır, fazla parça kalmaz');
+    // Tersi: teslim gelmeden iş biter.
+    await yeniFreze();
+    await kapali(3); await say();
+    const c = await eksili(2);
+    await durumYaz(c.id, 'bitti');
+    assert.equal(await ekranda(), 'sayilir');
+    await sayVeOnayla([10, null, '0'], [20, null, '5']);
+    assert.deepEqual(await frezede(), [[20, 'lotsuz', 5]]);
+  });
+
+  test('B2: açık işin parçası başka yerde kalite kararı bekliyorsa ya da şartlıysa sayılmaz; reddedildiyse sayılır', async () => {
+    for (const hedef of ['karar_bekliyor', 'sartli', 'red'] as const) {
+      await yeniFreze();
+      const e = await eksili(3);
+      await tx(async (db) => kaliteDegistir(db, (await kisi('yonetici')).id, {
+        malzemeId: yer.hm, konumId: e.ist.konum, partiId: e.parti, statuId: statu.get(10)!, kaynak: 'serbest', hedef, miktar: 3000n, uretimEmriId: e.id, aciklama: 'ORN karar',
+      }));
+      if (hedef === 'red') assert.equal(await ekranda(), 'sayilir');
+      else assert.match(await ekranda(), new RegExp(`^${await emirNo(e.id)} işinin parçası`), hedef);
+    }
   });
 });

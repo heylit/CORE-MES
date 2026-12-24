@@ -1,4 +1,4 @@
-// Eksiye düşmüş işlem görmüş satırın sayımını ölçen testlerin (sayim-eksi, sayim-eksi-aile, sayim-eksi-yaris) ortak kurulumu. Rota: OP 10 torna,
+// Eksiye düşmüş işlem görmüş satırın sayımını ölçen testlerin (sayim-eksi, sayim-eksi-aile) ortak kurulumu. Rota: OP 10 torna,
 // OP 20 freze, OP 30. OP 10 hâli frezede teslim alınmadan sayılınca lotsuz eksiye düşer. Veriler uydurmadır.
 import assert from 'node:assert/strict';
 import { konumAyrintiCevabi, type KaliteDurumu, type KonumAyrintiCevabi, type SayimCevabi, type SayimFarklariCevabi, type TopluSayimOnayCevabi } from '#paylasilan/sozlesme/stok.ts';

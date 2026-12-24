@@ -6,24 +6,18 @@ import { EKSI_TESLIM_BEKLIYOR, eksiAdimBekliyor, eksiParcaBekliyor } from '../sa
 import * as sorgular from '../sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { emirAilesi } from './kol-emri.ts';
-import { lotsuzEksiler } from './lotsuz-eksi.ts';
 import { adimBilgisi } from './uretim.ts';
 
 // 5013: eksiye düşmüş işlem görmüş satır, kendiliğinden kapanma yolu kalmadıysa sayımla kapanır. Erken sayılırsa parça sonradan ikinci kez
 // stoğa girer; bu yüzden eksiyi yazan işlerden biri parçayı hâlâ getirebiliyorsa satır sayılmaz.
 export interface EksiSatiri extends SayimYigini { konumId: number }
 
-// Satırda açık eksisi olan işler. Elle hareketle eksiye düşmüş satırda iş yoktur.
-async function eksiyiYazanlar(db: Db, y: EksiSatiri): Promise<number[]> {
-  if (y.partiId === null && y.statuId !== null && y.kaliteDurumu === 'serbest') {
-    return (await lotsuzEksiler(db, [y.malzemeId])).filter((x) => x.konumId === y.konumId && x.statuId === y.statuId).flatMap((x) => [...x.eksiler.keys()]);
-  }
-  return sorgular.satirdaEksisiOlanlar(db, y);
-}
 interface Aile { yazanlar: number[]; getirenler: number[]; uyeler: number[] }
+// yazanlar: satırda neti eksi olan bütün işler. Eksi aralarında dağıtılmaz: sayımla kapatılmış işin neti eksi kalır, dağıtım ondan başlasa sonraki
+// açık işi örterdi. Elle hareketle eksiye düşmüş satırda iş yoktur.
 // getirenler: eksiyi yazan iş, parçasının geldiği üst işler ve bunların katıldığı işler. Alttaki kollar parçayı buradan alır, buraya getirmez.
 async function eksininAilesi(db: Db, y: EksiSatiri): Promise<Aile> {
-  const yazanlar = [...new Set(await eksiyiYazanlar(db, y))];
+  const yazanlar = await sorgular.satirdaEksisiOlanlar(db, y);
   if (yazanlar.length === 0) return { yazanlar, getirenler: [], uyeler: [] };
   const aile = await emirAilesi(db, yazanlar);
   const yukari = [...new Set(yazanlar.flatMap((e) => [e, ...aile.ustleri(e)]))];
