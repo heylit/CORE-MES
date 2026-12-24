@@ -1,7 +1,7 @@
 import { saatFarkli, yerFarki, type YerFarkiTuru } from '#paylasilan/plan-farki.ts';
 import type { CanliyaAlmaGecmisiCevabi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { TabanVeCanliCevabi } from '#paylasilan/sozlesme/planlama.ts';
-import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
+import { TESIS_SAAT_DILIMI, tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { siparisRotasi, type PlanlamaCalismasi, type PlanVerisi } from '../../tipler.ts';
 import { acikSaat, elleSayilari, saatOku, tabanMs, zamanTanisiYazisi, type Derleme, type FailNedeni, type OkunanPlan, type PlanIslemi } from '../kurallar.ts';
 import { emirKuyrugu, isAdi, type EmirNo } from '../../ortak/emir-no.ts';
@@ -656,7 +656,7 @@ export function paCalismaKontrol(guncel: boolean, yerlesmeyen: number, farkli: b
 export function zamanYaz(z: string | null | undefined): string {
   if (!z) return '—';
   const d = new Date(z);
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: TESIS_SAAT_DILIMI });
 }
 export function saatFarki(a: string | null, b: string | null): number | null {
   if (!a || !b) return null;

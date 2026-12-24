@@ -1,10 +1,8 @@
 import { useMemo } from 'react';
-import { Dugme } from '../../../../ortak/arayuz/index.ts';
 import { planGuncel } from '../durum.ts';
 import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import type { PlanlamaCalismasi, Tezgah } from '../tipler.ts';
 import { MesaiSayfasi } from './asil/MesaiSayfasi.tsx';
-import { MOTOR_KAPALI } from './asil/girdi.tsx';
 import { ekMesaiFormu } from './formlar.ts';
 import { ekMesaiKaldirYaz } from './yazmalar.ts';
 import {
@@ -92,7 +90,6 @@ export function EkMesaiPlani(o: PlanlamaEkranOzellikleri) {
     if (ilkEk && i !== undefined && yazabilir) {
       sec.push({ ad: `${ilkEk.vardiya} ek vardiyasını kaldır`, etki: 'Ek vardiya takvimden çıkar; plan yeniden kurulunca kullanılmaz.', simge: 'trash', yap: () => { ekMesaiKaldirYaz(yaz, i, `${r.ad} ${gAd} ${ilkEk.vardiya}`); } });
     }
-    sec.push({ ad: 'Önerileri hesapla', etki: '', simge: 'play', pasif: MOTOR_KAPALI });
     const kd = cel?.kd ?? 0;
     return {
       baslik: `${r.ad} · ${gAd}`, simge: 'clock', ton: kd >= 4 ? 'hata' : kd >= 3 ? 'uyari' : '',
@@ -105,7 +102,6 @@ export function EkMesaiPlani(o: PlanlamaEkranOzellikleri) {
   return (
     <IsiSayfasi
       ad="Ek mesai planı" simge="clock" veri={V} acilim={acilim} planEski={c !== null && c.plan !== null && !planGuncel(c)} iyilestir={o.yetki.planYaz}
-      ustEylem={yazabilir ? <Dugme simge="play" disabled title={MOTOR_KAPALI}>Önerileri hesapla</Dugme> : null}
       tum={c ? <MesaiSayfasi c={c} T={T} para={o.yetki.maliyetOku} yaz={yazabilir ? yaz : null} /> : null}
     />
   );

@@ -1,3 +1,4 @@
+import { TESIS_SAAT_DILIMI } from '#paylasilan/tesis-zamani.ts';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { planGuncel } from '../durum.ts';
@@ -95,7 +96,7 @@ function Tahta(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi }) {
   const dis = useContext(SeritYuvasi).dis ?? null;
   const [dgAcik, setDgAcik] = useState(false);
   const degisiklikListesi = useMemo(() => (p === null ? [] : degisiklikler({
-    m: modelKur(c, p, cx, emirNo), zaman: (t) => saatYaz(c.D, t), an: (ms) => new Date(ms).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }),
+    m: modelKur(c, p, cx, emirNo), zaman: (t) => saatYaz(c.D, t), an: (ms) => new Date(ms).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: TESIS_SAAT_DILIMI }),
     bekleyen: bekleyenDegisiklikleri(c, dis), olaylar: o.depo.planSurumu?.bayat?.olaylar ?? [],
   })), [c, p, cx, emirNo, dis, o.depo.planSurumu]);
   const veriSayisi = degisiklikListesi.filter((x) => x.baslik === 'veri').length;

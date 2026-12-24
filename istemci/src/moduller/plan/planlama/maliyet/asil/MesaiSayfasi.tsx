@@ -5,7 +5,7 @@ import {
   vardiyaSaati, ymAyar, type GunTuru, type Takvim,
 } from '../kurallar.ts';
 import { carpanYaz, ekMesaiKaldirYaz, kisiBazliYaz, kisiYilYaz, mesaiKarariBul, mesaiKararlari, mesaiKuralYaz, type MesaiKurali, type Yaz } from '../yazmalar.ts';
-import { Alan, AltNot, AsilKart, Kpi, MOTOR_KAPALI, Not, SayiGir, Segment } from './girdi.tsx';
+import { Alan, AltNot, AsilKart, Kpi, Not, SayiGir, Segment } from './girdi.tsx';
 
 // Ek mesai planının "Tüm satırlar"ı: bugünkü sayfanın kartları (zu-yan-sayfalar sMesaiPlani, zz6 msMesaiKartlar). Önerileri plan motoru
 // hesaplar; motor tarayıcıda yoktur, kart görünür ve düğmesi kapalıdır (357 b).
@@ -63,8 +63,7 @@ export function MesaiSayfasi({ c, T, para, yaz }: { c: PlanlamaCalismasi; T: Tak
           </table>
         </div>
       </AsilKart>
-      <AsilKart simge="target" baslik="Plan önerisi" eylem={<Dugme simge="play" disabled title={MOTOR_KAPALI}>Önerileri hesapla</Dugme>}>
-        <Not>Öneri için güncel plan gerekir. Plan, darboğaz tezgâhlara ek vardiya açmayı tek tek dener ve her birini motorla ölçer. {MOTOR_KAPALI}</Not>
+      <AsilKart simge="target" baslik="Ek mesai ne zaman kazandırır">
         <Not>Darboğaz tezgâhın 1 saatinin değeri, orada tamponsuz kalan geç işlerin gecikme bedelleri toplamıdır. Net kazanç = önlenen gecikme bedeli × plan dengesi çarpanı ({katYaz(pdDenge(D))}, Termin ve kâr sayfası) − mesai maliyeti − ayar ve işleme farkı; artıysa plan "açılsın" der. Kabul edilen mesai planın takvimine girer, plan yeniden çözülünce kullanılır. Reddedilen öneri tekrar gelmez{red ? ` (${String(red)} red)` : ''}.</Not>
       </AsilKart>
       <div className="tc-pyk-ms">

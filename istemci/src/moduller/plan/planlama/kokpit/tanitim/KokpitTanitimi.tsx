@@ -23,7 +23,7 @@ export const BOLGELER = [
   { ad: 'Sipariş kartları', metin: 'Açık siparişler sırasıyla dizilir. Bir kart seçince altında emirleri ve operasyonları açılır.' },
   { ad: 'Emirler ve operasyonlar', metin: 'Seçilen kartın emirleri. Yeri olmayan adım için "İleriye yerleştir" ya da "Teslimden geriye yerleştir".' },
   { ad: 'Tahta', metin: 'Tam genişlik plan: Tezgâh, Sipariş, Matris ya da 3B görünüm. Tezgâh görünümünde iş sürüklenip başka saate ya da tezgâha taşınır.' },
-  { ad: 'Taslak çubuğu', metin: 'Değişiklikler önce sizin taslağınızda durur. Geri al son değişikliği, Vazgeç bütün taslağı siler.' },
+  { ad: 'Taslak çubuğu', metin: 'Değişiklikler önce sizin taslağınızda durur. Geri al son değişikliği, Değişiklikleri sil bütün taslağı siler.' },
 ] as const;
 
 const FIILLER: readonly { ad: string; simge: SimgeAdi; ne: string; zaman: string; sahne: 'guncelle' | 'bastan' | 'yerlestir' }[] = [

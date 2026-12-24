@@ -168,6 +168,12 @@ describe('P3 saf hesaplar', () => {
     if (!y) throw new Error('fason işi yok');
     expect(y.T).toBe(64);
     expect(fasonDurumu(y)).toEqual(['Karşılıyor', 'tamam']);
+    const gec = (termin: string | null) => {
+      const g = ornekCalisma({ D: { fasonTermin: { 'S1.20': '2026-06-01 16:00' } } }); Object.assign(g.D.siparisler[0]!, { termin });
+      const z = fasonIsleri(g, isTanimlari(g, takvimKur(g)))[0]!;
+      return [z.enGec !== null, fasonDurumu(z)[0]];
+    };
+    expect([gec('2026-01-20 17:00'), gec(null)]).toEqual([[true, 'Siparişi geciktirir'], [false, 'Karşılıyor']]);
   });
 
   it('kayıtlı olaylar: süre sapması adımın süresini çarpar, sonraki olay ezer; fason gecikmesi dönüş tahminini uzatır', () => {
