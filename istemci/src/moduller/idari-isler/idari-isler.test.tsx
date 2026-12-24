@@ -53,7 +53,7 @@ const PANO = {
   yeni: { talepler: [YENI], toplam: 1 }, yapiliyor: { talepler: [YAPILIYOR], toplam: 1 }, kapanan: { talepler: [], toplam: 0 },
 } satisfies TalepPanosuCevabi;
 const YEMEK = {
-  tarih: '2026-10-19', bugun: '2026-10-19', kadro: 86, izinli: 7, fazlaMesai: 4, aksamYemegi: 11, son: null, gecmis: [{ tarih: '2026-10-17', hesaplanan: 84, sayi: 85, aksamYemegi: null }],
+  tarih: '2026-10-19', bugun: '2026-10-19', kadro: 86, vardiyasiz: 2, izinli: 7, fazlaMesai: 4, aksamYemegi: 11, son: null, gecmis: [{ tarih: '2026-10-17', hesaplanan: 84, sayi: 85, aksamYemegi: null }],
 } satisfies YemekGunuCevabi;
 const FILOCU: Kullanici = { ...IDARI, islemler: [...IDARI.islemler, 'idari-isler.filo-yaz'] };
 const YEMEKCI: Kullanici = { ...IDARI, islemler: [...IDARI.islemler, 'idari-isler.yemek-yaz'] };
@@ -348,6 +348,7 @@ describe('Yemek sayısı', () => {
       : undefined));
     ac('/idari-isler/yemek');
     expect(await screen.findByText('86')).toBeTruthy();
+    expect(screen.getByText('Bunun vardiyası seçilmemiş olanı').parentElement?.textContent).toContain('2');
     expect(screen.getByText('Henüz bildirilmedi')).toBeTruthy();
     expect(screen.getByText('+ 4')).toBeTruthy();
     expect(screen.getByText(/^Akşam yemeği/).parentElement?.textContent).toContain('11');

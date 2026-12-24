@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { GunlukMesaiCevabi, TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
@@ -16,15 +16,19 @@ import './vardiya.css';
 type Satir = GunlukMesaiCevabi['satirlar'][number];
 
 // K23 a: vardiyası seçilmemiş kişi kapasitede iş merkezinin bütün açık vardiyalarında sayılır (sunucu aynı kalır); kişinin mesaisi o
-// vardiyaların toplamı değildir, satır plan yerine "Vardiya seçin" der ve özetin mesai sayılarına girmez.
-const vardiyaBekler = (s: Satir): boolean => s.vardiyaId === null && s.plan !== null && s.plan.kapali === null;
+// vardiyaların toplamı değildir, satır plan yerine "Vardiya seçin" der ve özetin mesai sayılarına girmez. Yemek kadrosu aynı kişileri aynı
+// kuralla (o gün başlayan vardiyası olan) sayar ve seçilmemişleri ayrı satırda gösterir: iki ekranın sayısı tutar.
+const calisir = (s: Satir): boolean => s.plan !== null && s.plan.araliklar.length > 0;
+const vardiyaBekler = (s: Satir): boolean => s.vardiyaId === null && calisir(s);
 const planli = (s: Satir) => (vardiyaBekler(s) ? null : s.plan);
 
-function durum(s: Satir): { ton: RozetTonu; metin: string } {
+// Vardiyanın bittiği an saatle geçer; giriş kaydı tutulmadığı için "mesaide" denmez.
+function durum(s: Satir, simdi: number): { ton: RozetTonu; metin: string } {
   if (s.plan === null) return { ton: 'pasif', metin: 'İş merkezi yok' };
   if (s.plan.kapali) return { ton: 'uyari', metin: s.plan.kapali.ad ?? (s.plan.kapali.tur === 'tatil' ? 'Tatil' : 'Kapalı') };
   if (vardiyaBekler(s)) return { ton: 'uyari', metin: 'Vardiya seçin' };
-  if (s.plan.dakika > 0) return { ton: 'tamam', metin: 'Mesaide' };
+  const son = s.plan.araliklar.at(-1);
+  if (son !== undefined) return Date.parse(son.bitis) <= simdi ? { ton: 'pasif', metin: 'Vardiyası bitti' } : { ton: 'bilgi', metin: 'Planlı' };
   return { ton: 'pasif', metin: 'Vardiya yok' };
 }
 
@@ -44,7 +48,14 @@ function PersonelYok() {
   );
 }
 
+const DAKIKA_MS = 60_000;
+
 export function GunlukMesaiEkrani() {
+  const [simdi, simdiYaz] = useState(() => Date.now());
+  useEffect(() => {
+    const z = setInterval(() => simdiYaz(Date.now()), DAKIKA_MS);
+    return () => clearInterval(z);
+  }, []);
   const takvim = useQuery({ queryKey: anahtarlar.takvim, queryFn: () => api.get<TakvimCevabi>('/vardiya-takvimi') });
   const [secilen, tarihYaz] = useState('');
   const bugun = takvim.data?.bugun ?? '';
@@ -62,7 +73,7 @@ export function GunlukMesaiEkrani() {
   const merkezAdi = (id: number | null) => { const m = t.isMerkezleri.find((x) => x.id === id); return m ? `${m.kod} ${m.ad}` : '–'; };
   const vardiyaAdi = (id: number | null) => (id === null ? 'Seçilmedi' : t.vardiyalar.find((v) => v.id === id)?.ad ?? '–');
   const satirlar = mesai.data?.satirlar ?? [];
-  const calisan = satirlar.filter((s) => (planli(s)?.dakika ?? 0) > 0);
+  const calisan = satirlar.filter((s) => calisir(s) && !vardiyaBekler(s));
   const toplamDakika = calisan.reduce((n, s) => n + (planli(s)?.dakika ?? 0), 0);
   // Okuma gelmeden undefined (yükleniyor), personel yokken null (veri yok); sıfır yalnız gerçek sayımdır.
   const yok = mesai.data !== undefined && satirlar.length === 0;
@@ -74,7 +85,7 @@ export function GunlukMesaiEkrani() {
     { anahtar: 'giris', baslik: 'Plan giriş', mono: true, kirilmaz: true, hucre: (s) => { const a = planli(s)?.araliklar[0]; return a ? anMetni(a.baslangic, tarih) : '–'; } },
     { anahtar: 'cikis', baslik: 'Plan çıkış', mono: true, kirilmaz: true, hucre: (s) => { const a = planli(s)?.araliklar.at(-1); return a ? anMetni(a.bitis, tarih) : '–'; } },
     { anahtar: 'net', baslik: 'Net mesai', hizala: 'sag', mono: true, hucre: (s) => { const p = planli(s); return p && p.dakika > 0 ? `${saat(p.dakika)} sa` : '–'; } },
-    { anahtar: 'durum', baslik: 'Durum', hucre: (s) => { const d = durum(s); return <Rozet ton={d.ton}>{d.metin}</Rozet>; } },
+    { anahtar: 'durum', baslik: 'Durum', hucre: (s) => { const d = durum(s, simdi); return <Rozet ton={d.ton}>{d.metin}</Rozet>; } },
   ];
   const kapali = t.gunler.find((g) => g.tarih === tarih);
 
@@ -94,10 +105,10 @@ export function GunlukMesaiEkrani() {
         {mesai.isError ? <DurumKutusu durum="hata" yenile={() => { void mesai.refetch(); }} /> : (
           <>
             <div className="tc-vr-ozet">
-              <SayiKarti baslik="Mesaide" simge="user" sayi={sayi(calisan.length)} altMetin={mesai.data && !yok ? `${String(satirlar.length)} kişiden` : undefined} />
+              <SayiKarti baslik="Planlı" simge="user" sayi={sayi(calisan.length)} altMetin={mesai.data && !yok ? `${String(satirlar.length)} kişiden` : undefined} />
               <SayiKarti baslik="Planlı mesai" simge="clock" sayi={sayi(Math.round(toplamDakika / 6) / 10)} altMetin="saat, net" />
               <SayiKarti baslik="Vardiyası seçilmemiş" simge="alert" ton="uyari" yol="/vardiya/personel"
-                sayi={sayi(satirlar.filter((s) => s.vardiyaId === null).length)} altMetin="kişiyi ata" />
+                sayi={sayi(satirlar.filter(vardiyaBekler).length)} altMetin="kişiyi ata; yemek kadrosunda sayılır" />
               <SayiKarti baslik="İş merkezi yok" simge="gantt" ton="uyari" sayi={sayi(satirlar.filter((s) => s.plan === null).length)} altMetin="istasyonu bağlı değil" />
             </div>
             {yok ? <PersonelYok /> : (
@@ -105,7 +116,7 @@ export function GunlukMesaiEkrani() {
             )}
           </>
         )}
-        <p className="tc-vr-ipucu">Saatler plandır: kişinin vardiyası; molalar ve planlı duruşlar düşülür. Vardiyası seçilmemiş kişinin planı vardiya seçilince görünür. Gerçek giriş-çıkış kaydı henüz tutulmuyor.</p>
+        <p className="tc-vr-ipucu">Saatler plandır: kişinin vardiyası; molalar ve planlı duruşlar düşülür. "Planlı" kişinin içeride olduğunu göstermez. Vardiyası seçilmemiş kişinin planı vardiya seçilince görünür. Gerçek giriş-çıkış kaydı henüz tutulmuyor.</p>
       </section>
     </div>
   );

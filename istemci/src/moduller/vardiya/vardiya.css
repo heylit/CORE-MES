@@ -74,6 +74,33 @@
   .tc-vr-haftalik .tc-vr-vd { padding-inline: 0; letter-spacing: -.02em; }
 }
 
+/* Haftalık düzen: yedi gün ve haftalık toplam 1280'de yana kaymadan sığar; iş merkezi kodu ve adı iki satırdır. */
+.tc-vr-merkez { display: flex; flex-direction: column; min-inline-size: 0; overflow-wrap: anywhere; }
+.tc-vr-duzen tbody th { white-space: normal; }
+.tc-vr-duzen .tc-vr-hucre { flex-wrap: wrap; align-items: center; min-block-size: var(--dokunma); }
+.tc-vr-hucre-ac { inline-size: 100%; padding: var(--pay-ince); border: 1px solid transparent; border-radius: var(--b-1); background: none; color: inherit; font: inherit; cursor: pointer; }
+.tc-vr-hucre-ac:hover { border-color: var(--edge2); background: var(--panel2); }
+.tc-vr-acik { padding: var(--pay-ince) var(--b-1); border-radius: var(--b-1); background: var(--run); color: var(--on-sig); font-size: var(--yazi-xs); font-weight: 700; }
+.tc-vr-yok { color: var(--muted); }
+.tc-vr-hucre-liste { display: flex; flex-direction: column; gap: var(--b-1); margin: 0 0 var(--b-3); padding: 0; list-style: none; }
+.tc-vr-hucre-liste li { display: flex; align-items: center; justify-content: space-between; gap: var(--b-3); min-block-size: var(--dokunma); }
+@media (min-width: 1024px) {
+  .tc-vr-duzen { table-layout: fixed; inline-size: 100%; }
+  .tc-vr-duzen th:first-child { inline-size: 24%; }
+}
+@media (max-width: 1023px) {
+  .tc-vr-duzen tbody th { grid-column: 1 / 6; grid-row: 1; }
+  .tc-vr-duzen .tc-vr-hafta { grid-column: 6 / -1; grid-row: 1; align-self: center; text-align: right; }
+  .tc-vr-duzen .tc-vr-kopya { grid-column: 1 / -1; }
+  .tc-vr-duzen .tc-vr-hucre-ac { border-color: var(--edge); }
+}
+/* Telefonda yazı büyütülünce gün sütunu etiketin payını taşımaz: etiket sütunu doldurur, sığmazsa kırılır. */
+@media (max-width: 479px) {
+  .tc-vr-duzen td[data-gun] { padding-inline: var(--pay-ince); }
+  .tc-vr-duzen .tc-vr-hucre-ac { padding-inline: 0; }
+  .tc-vr-duzen .tc-vr-acik { inline-size: 100%; min-inline-size: 0; padding-inline: 0; overflow-wrap: anywhere; text-align: center; }
+}
+
 /* Günlük mesai */
 .tc-vr-ozet { display: grid; gap: var(--b-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--pano-kart-enaz)), 1fr)); }
 .tc-vr-ozet > * { min-width: 0; }

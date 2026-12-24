@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TakvimCevabi, Vardiya } from '#paylasilan/sozlesme/vardiya.ts';
-import { AcKapa, Dugme, Rozet, Simge } from '../../ortak/arayuz/index.ts';
+import { AcKapa, Dugme, Pencere, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BosVardiya } from './BosVardiya.tsx';
 import { SaatGirdisi, TarihGirdisi } from './ZamanAlani.tsx';
@@ -14,10 +14,36 @@ import { TopluMatris } from './TopluMatris.tsx';
 
 type Mola = { baslangic: string; bitis: string };
 
+type Hucre = { merkez: number; gun: number };
+
+// Hücrede yalnız açık vardiyalar durur; açma ve kapama hücreye basınca gelen pencerededir. Yedi gün ve haftalık toplam böyle yana
+// kaymadan sığar, yanlış vardiyaya basılmaz.
+function HucrePenceresi({ t, hucre, acik, y, kapat }: {
+  t: TakvimCevabi; hucre: Hucre; acik: (m: number, g: number, vid: number) => boolean; y: Yazici; kapat: () => void;
+}) {
+  const m = t.isMerkezleri.find((x) => x.id === hucre.merkez);
+  if (m === undefined) return null;
+  return (
+    <Pencere acik baslik={`${m.kod} ${m.ad} · ${GUNLER[hucre.gun - 1] ?? ''}`} kapat={kapat} alt={<Dugme tur="birincil" onClick={kapat}>Tamam</Dugme>}>
+      <ul className="tc-vr-hucre-liste">
+        {baslangicSirali(t.vardiyalar.filter((v) => v.aktif)).map((v) => (
+          <li key={v.id}>
+            <span><b>{v.ad}</b> <span className="tc-vr-sayi">{v.baslangic}–{v.bitis}</span></span>
+            <AcKapa etiket={`${m.kod} ${GUNLER[hucre.gun - 1] ?? ''} ${v.ad}`} acik={acik(m.id, hucre.gun, v.id)} disabled={y.isPending}
+              degistir={(yeni) => y.mutate({ yol: '/vardiya-matrisi/degistir', govde: { isMerkeziId: m.id, gun: hucre.gun, vardiyaId: v.id, acik: yeni } })} />
+          </li>
+        ))}
+      </ul>
+      <p className="tc-vr-ipucu">{y.taslak ? 'Değişiklik taslağa eklenir, kaydedince geçerli olur.' : 'Değişiklik hemen kaydedilir ve bugünün tamamına işler; dün ve öncesi değişmez.'} Yalnız seçilen günde başlayan vardiyalar listelenir.</p>
+    </Pencere>
+  );
+}
+
 function Matris({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yazici }) {
   const [secili, seciliYaz] = useState<ReadonlySet<number>>(new Set());
   const [reddedilen, reddedilenYaz] = useState<ReadonlySet<number>>(new Set());
   const [arama, aramaYaz] = useState('');
+  const [hucre, hucreYaz] = useState<Hucre | null>(null);
   const acik = (m: number, g: number, vid: number) => t.matris.some((x) => x.isMerkeziId === m && x.gun === g && x.vardiyaId === vid);
   const merkezler = t.isMerkezleri.filter((m) => m.aktif);
   const gorunen = merkezler.filter((m) => aramaUyar(arama, m.kod, m.ad));
@@ -46,7 +72,7 @@ function Matris({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yazici }) {
       </div>
       {merkezler.length === 0 ? <p className="tc-vr-ipucu">Aktif iş merkezi yok.</p> : (
         <div className="tc-vr-matris-kap">
-          <table className="tc-vr-matris tc-vr-haftalik">
+          <table className="tc-vr-matris tc-vr-haftalik tc-vr-duzen">
             <thead>
               <tr>
                 <th>İş merkezi</th>
@@ -61,24 +87,24 @@ function Matris({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yazici }) {
                     {yaz ? (
                       <label className="tc-vr-sec">
                         <input type="checkbox" checked={secili.has(m.id)} aria-label={`${m.kod} seç`} onChange={() => seciliYaz(degistir(secili, m.id))} />
-                        <span>{m.kod} <small>{m.ad}</small></span>
+                        <span className="tc-vr-merkez"><span>{m.kod}</span> <small>{m.ad}</small></span>
                       </label>
-                    ) : <>{m.kod} <small>{m.ad}</small></>}
+                    ) : <span className="tc-vr-merkez"><span>{m.kod}</span> <small>{m.ad}</small></span>}
                     {reddedilen.has(m.id) && <Rozet ton="hata">Yetkin yok, değişmedi</Rozet>}
                   </th>
-                  {GUNLER.map((g, i) => (
-                    <td key={g} data-gun={g}>
-                      <div className="tc-vr-hucre">
-                        {vardiyalar.map((v, j) => (
-                          <button key={v.id} type="button" className="tc-vr-vd" aria-pressed={acik(m.id, i + 1, v.id)} disabled={!yaz}
-                            aria-label={`${m.kod} ${g} ${v.ad}`} title={`${v.ad} ${v.baslangic}-${v.bitis}`}
-                            onClick={() => y.mutate({ yol: '/vardiya-matrisi/degistir', govde: { isMerkeziId: m.id, gun: i + 1, vardiyaId: v.id, acik: !acik(m.id, i + 1, v.id) } })}>
-                            {kisa[j]}
-                          </button>
-                        ))}
-                      </div>
-                    </td>
-                  ))}
+                  {GUNLER.map((g, i) => {
+                    const acikler = vardiyalar.map((v, j) => ({ v, kisa: kisa[j] })).filter(({ v }) => acik(m.id, i + 1, v.id));
+                    const icerik = acikler.length === 0 ? <span className="tc-vr-yok">–</span>
+                      : acikler.map(({ v, kisa: k }) => <span key={v.id} className="tc-vr-acik" title={`${v.ad} ${v.baslangic}-${v.bitis}`}>{k}</span>);
+                    const ad = `${m.kod} ${g}: ${acikler.length === 0 ? 'vardiya yok' : acikler.map(({ v }) => v.ad).join(', ')}`;
+                    return (
+                      <td key={g} data-gun={g}>
+                        {yaz
+                          ? <button type="button" className="tc-vr-hucre tc-vr-hucre-ac" aria-haspopup="dialog" aria-label={ad} onClick={() => hucreYaz({ merkez: m.id, gun: i + 1 })}>{icerik}</button>
+                          : <div className="tc-vr-hucre" role="img" aria-label={ad}>{icerik}</div>}
+                      </td>
+                    );
+                  })}
                   {!y.taslak && <td className="tc-vr-sayi tc-vr-hafta">{saat(m.haftalikDakika)} sa</td>}
                   {yaz && (
                     <td className="tc-vr-kopya">
@@ -98,9 +124,14 @@ function Matris({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yazici }) {
         <TopluMatris t={t} secili={seciliIdler} y={y} bitti={() => { seciliYaz(new Set()); reddedilenYaz(new Set()); }}
           reddedildi={(idler) => reddedilenYaz(new Set(idler))} />
       )}
+      {yaz && hucre !== null && <HucrePenceresi t={t} hucre={hucre} acik={acik} y={y} kapat={() => hucreYaz(null)} />}
       <p className="tc-vr-ipucu">
-        Hücredeki vardiyaya dokunarak o gün açıp kapatırsın. Birden çok iş merkezini birlikte değiştirmek için satırlarını işaretle; altta toplu düzenleme açılır.{' '}
-        {y.taslak ? '' : 'Değişiklik bugünün tamamına işler; dün ve öncesi değişmez. Hafta sütunu molalar düşülmüş net saattir. '}Resmî tatil ve kapalı günler tüm iş merkezlerinde vardiyayı sıfırlar.
+        {vardiyalar.map((v, j) => `${kisa[j] ?? ''}: ${v.ad} ${v.baslangic}–${v.bitis}`).join(' · ')}
+      </p>
+      <p className="tc-vr-ipucu">
+        {yaz && 'Vardiya açmak ya da kapatmak için güne bas. Birden çok iş merkezini birlikte değiştirmek için satırlarını işaretle; altta toplu düzenleme açılır. '}
+        {yaz && !y.taslak && 'Değişiklik bugünün tamamına işler; dün ve öncesi değişmez. '}
+        {!y.taslak && 'Hafta sütunu molalar düşülmüş net saattir. '}Resmî tatil ve kapalı günler tüm iş merkezlerinde vardiyayı sıfırlar.
       </p>
     </section>
   );

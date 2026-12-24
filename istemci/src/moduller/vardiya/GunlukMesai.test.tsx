@@ -1,11 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { GunlukMesaiCevabi, TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
+import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { GunlukMesaiEkrani } from './GunlukMesai.tsx';
+import { rotalar } from './rotalar.tsx';
 
 const TAKVIM: TakvimCevabi = {
   vardiyalar: [
@@ -59,7 +61,9 @@ function ac() {
 
 const satir = (ad: string) => screen.getByText(ad).closest('tr')!;
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+// Durum yazısı saate bakar: ekran seçilen günün sabahında açılır.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 9, 10, 9) }); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('Günlük mesai', () => {
   it('sunucunun bugününü açar; kişi, vardiya, plan giriş-çıkış ve net mesai satırda; gece vardiyası ertesi sabah biter', async () => {
@@ -69,11 +73,11 @@ describe('Günlük mesai', () => {
     expect(yollar).toContain('/gunluk-mesai?tarih=2026-10-10');
     expect(screen.getByRole('heading', { name: /10\.10\.2026 Cmt/ })).toBeTruthy();
     const g = within(satir('Deneme Gündüzcü'));
-    for (const metin of ['IM-A Deneme A', 'Gündüz', '08:00', '16:00', '7,5 sa', 'Mesaide']) expect(g.getByText(metin)).toBeTruthy();
+    for (const metin of ['IM-A Deneme A', 'Gündüz', '08:00', '16:00', '7,5 sa', 'Planlı']) expect(g.getByText(metin)).toBeTruthy();
     const gece = within(satir('Deneme Gececi'));
     for (const metin of ['22:00', '11.10 06:00', '8 sa']) expect(gece.getByText(metin)).toBeTruthy();
     expect(within(satir('Deneme Seçmeyen')).getByText('Seçilmedi')).toBeTruthy();
-    expect(within(satir('Deneme Seçmeyen')).getByText('Vardiya seçin')).toBeTruthy();
+    expect(within(satir('Deneme Seçmeyen')).getByText('Vardiya yok')).toBeTruthy();
     const hepsi = within(satir('Deneme Hepsi'));
     expect(hepsi.getByText('Vardiya seçin')).toBeTruthy();
     expect(hepsi.getAllByText('–')).toHaveLength(3);
@@ -81,18 +85,44 @@ describe('Günlük mesai', () => {
     expect(within(satir('Deneme Bağsız')).getByText('İş merkezi yok')).toBeTruthy();
   });
 
-  it('özet: mesaide olan, planlı saat, vardiyası seçilmemiş ve iş merkezi olmayan kişi sayısı', async () => {
+  it('özet: planlı kişi ve saat, o gün çalışacak ama vardiyası seçilmemiş ve iş merkezi olmayan kişi sayısı', async () => {
     sunucuKur();
     ac();
     await screen.findByText('Deneme Gündüzcü');
     const kart = (baslik: string) => [...document.querySelectorAll('.tc-vr-ozet .tc-sayi-karti')].find((k) => k.querySelector('.tc-sayi-baslik')?.textContent === baslik)!;
     const deger = (baslik: string) => kart(baslik).querySelector('.tc-sayi-deger')!.textContent;
-    expect(deger('Mesaide')).toBe('2');
+    expect(deger('Planlı')).toBe('2');
     expect(deger('Planlı mesai')).toBe('15,5');
-    expect(deger('Vardiyası seçilmemiş')).toBe('3');
+    expect(deger('Vardiyası seçilmemiş')).toBe('1');
     expect(deger('İş merkezi yok')).toBe('1');
     expect(kart('Vardiyası seçilmemiş').getAttribute('href')).toBe('/vardiya/personel');
     expect(screen.getByText(/Gerçek giriş-çıkış kaydı henüz tutulmuyor/)).toBeTruthy();
+  });
+
+  it('VAR-5: vardiya biterken "Planlı" yerine "Vardiyası bitti" yazar, gece vardiyası sürer; "Mesaide" hiç yazmaz', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date(2026, 9, 10, 15, 59, 30) });
+    sunucuKur();
+    ac();
+    expect(within((await screen.findByText('Deneme Gündüzcü')).closest('tr')!).getByText('Planlı')).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(within(satir('Deneme Gündüzcü')).getByText('Vardiyası bitti')).toBeTruthy();
+    expect(within(satir('Deneme Gececi')).getByText('Planlı')).toBeTruthy();
+    expect(screen.queryByText('Mesaide')).toBeNull();
+  });
+
+  it('VAR-8: /mesai Vardiya menüsündeki adrese yönlenir; Vardiya sayfasını göremeyen kişide ekranı kendi açar', async () => {
+    const adresAc = (islemler: string[]) => {
+      sunucuKur();
+      const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      istemci.setQueryData(ortakAnahtarlar.oturum, { id: 1, ad: 'Deneme Kişi', islemler });
+      const Mesai = rotalar.find((r) => r.yol === '/mesai')!.ekran;
+      render(<QueryClientProvider client={istemci}><MemoryRouter initialEntries={['/mesai']}><Routes><Route path="/mesai" element={<Mesai />} /><Route path="/vardiya/mesai" element={<p>tek adres</p>} /></Routes></MemoryRouter></QueryClientProvider>);
+    };
+    adresAc(['sayfa.mesai', 'sayfa.vardiya']);
+    expect(screen.getByText('tek adres')).toBeTruthy();
+    cleanup();
+    adresAc(['sayfa.mesai']);
+    expect(await screen.findByText('Deneme Gündüzcü')).toBeTruthy();
   });
 
   it('gün değişince o günü okur; tatil günü uyarı verir; Bugün düğmesi geri döner', async () => {

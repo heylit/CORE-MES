@@ -220,6 +220,10 @@ export async function vardiyaKadrosu(db: Db, tarih?: string): Promise<KadroSatir
   return kadroHesapla(await kadroAtamalari(db), kisiVardiyasi, acik);
 }
 
+// Kişi -> vardiya, verilen günün düzeninden: günlük mesai ile yemek sayısı vardiyası seçilmemiş kişiyi aynı kayıttan bilir.
+export const gununKisiVardiyalari = async (db: Db, tarih: string): Promise<ReadonlyMap<number, number>> =>
+  gununDuzeni(await duzenler(db, tarih), tarih).kisiVardiyasi;
+
 // Kişi payı (kart #1324) tek tanımla: iş merkezi başına kişinin istasyon, makine ve ekip atama yüzdelerinin toplamı, sent olarak.
 export async function isMerkeziKisiPaylari(db: Db): Promise<Map<number, Map<number, number>>> {
   const sonuc = new Map<number, Map<number, number>>();
@@ -473,7 +477,7 @@ export async function vardiyaPersoneli(db: Db, tarih?: string): Promise<VardiyaP
   const tumu = await kisiAtamalari(db);
   const istasyonMerkezi = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i.isMerkeziId]));
   const gun = tarih ?? await s.bugun(db);
-  const vardiyasi = gununDuzeni(await duzenler(db, gun), gun).kisiVardiyasi;
+  const vardiyasi = await gununKisiVardiyalari(db, gun);
   const idler = [...new Set([...tumu.istasyon, ...tumu.digerleri].map((a) => a.kisiId))];
   const adlar = await kisiAdlari(db, idler);
   const sonGun = await sonCalismaGunleri(db, idler);

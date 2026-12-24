@@ -19,7 +19,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/profil/gelenler', ekran: EskiGelenler },
   // Mini pano penceresi (3093 a): Hesap menüsü açar; panoyu üstte açan sayfa budur.
   { yol: MINI_PANO_YOLU, ekran: MiniPanoSayfasi },
-  // Tanıtım (3535 a): konu listesi ve seçilen konunun anlatımı; konu adreste (?konu=) durur. Profilim'in altındadır: her rol görür,
+  // Tanıtım (3535 a): konu listesi ve seçilen konunun anlatımı; konu adreste (?konu=) durur. Profilim'in altındadır; konular kişinin yetkisiyle süzülür,
   // ayrı sayfa yetkisi istemez (her menü sayfası kendi sayfa.<yol> işlemini ister). Hesap menüsündeki Tanıtım maddesi açar.
   { yol: TANITIM_YOLU, ekran: Tanitim },
   { yol: '/geri-bildirim', ekran: GeriBildirimMerkezi },
