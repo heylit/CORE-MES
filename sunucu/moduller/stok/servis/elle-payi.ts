@@ -186,9 +186,8 @@ async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g: { bil
     const adim = kendi.find((b) => b.opNo === a.opNo);
     const son = i === yolAdimlari.length - 1 && (yol?.birlesir === true || miras === null || adim?.sonAdim !== false);
     const cikti = !son && zincirde && await ciktiVar(a.opNo);
-    // Hatalı parçanın kalite ve rework adımı parçanın hâlini değiştirmez; hurdası parçanın geldiği hâlden çeker. İşin kendisindeki tekrar
-    // adımının sayımı hatalı adıma yazılır (sayilanlar), burada parçayı yeniden çevirmez.
-    let hedef: HavuzAdimi['hedef'] = son || cikti ? 'tuketim' : !zincirde ? null : adim !== undefined && (adim.zincirDisi || adim.yerineOpNo !== null) ? kaynak : await statuOf(a.opNo);
+    // Hatalı parçanın kalite ve rework adımı parçanın hâlini değiştirmez; hurdası parçanın geldiği hâlden çeker.
+    let hedef: HavuzAdimi['hedef'] = son || cikti ? 'tuketim' : !zincirde ? null : adim?.zincirDisi === true ? kaynak : await statuOf(a.opNo);
     // Son üretim adımının arkasında yalnız kontrol adımı varsa (eski kontrol modeli) parçayı son üretim adımı tüketir; hâli yoktur.
     if (g.fasonda === true && zincirde && hedef === null && kaynak !== null && await sonrakilerHalsiz(yolAdimlari.slice(i + 1))) hedef = 'tuketim';
     if (zincirde && hedef !== 'tuketim' && hedef !== kaynak) {
@@ -280,10 +279,6 @@ async function usttekiKullanilmayan(db: Db, z: ElleZinciri, havuz: number, urunN
 
 export const elleZinciri = (db: Db, uretimEmriId: number, urunNo: number, bilgi: AdimBilgisi): Promise<ElleZinciri | null> =>
   zinciriKur(db, uretimEmriId, urunNo, { bilgi, kilitle: true, yalnizOku: false });
-// Kabul kararının sayımı kalite adımına yazılır, karar kaydı stoktan sonra: hesap bu sayımı hatalı adımda da görsün.
-export function kabulSayiminiEkle(z: ElleZinciri | null, adet: bigint): void {
-  if (z !== null) sayimEkle(z.sayilan, z.opNo, { saglam: adet, hurda: 0n });
-}
 
 // Bu sayımın havuz payının mahsubu (ileri) ya da geri verilmeyecek kısmı (geri). Malzeme zincirin taşınanı değilse ya da bu adım o havuzdan
 // çekmiyorsa null: eski yol geçerlidir. Üst emrin elle verileninden karşılanan (ve geri almada ona dönen) kısım pay kaydıyla yazılır.
