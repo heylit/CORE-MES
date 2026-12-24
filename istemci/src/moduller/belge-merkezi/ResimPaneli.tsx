@@ -84,7 +84,7 @@ export interface MalzemeBelgesiGirdisi {
 // Küçük resim üretilemezse belge yine açılmış olur; ileti `kareHatasi`nda döner.
 export async function malzemeBelgesiYukle(
   no: number, dosya: File, g: MalzemeBelgesiGirdisi, ilerleme: (oran: number) => void = () => {},
-): Promise<{ cevap: MalzemeBelgeleriCevabi; kareHatasi: string | null; taslakKaldi: boolean }> {
+): Promise<{ cevap: MalzemeBelgeleriCevabi; revizyonId: number | null; kareHatasi: string | null; taslakKaldi: boolean }> {
   const veri = new Uint8Array(await dosya.arrayBuffer());
   const ozet = await dosyaYukle(veri, ilerleme);
   const govde: MalzemeBelgeEkleGovdesi = {
@@ -104,7 +104,7 @@ export async function malzemeBelgesiYukle(
       kareHatasi = e instanceof OnizlemeAtlandi ? e.message : hataIletisi(e, 'Küçük resim üretilemedi; belge eklendi.');
     }
   }
-  return { cevap, kareHatasi, taslakKaldi: g.tur === 'teknik-resim' && r?.durum === 'taslak' };
+  return { cevap, revizyonId: r?.id ?? null, kareHatasi, taslakKaldi: g.tur === 'teknik-resim' && r?.durum === 'taslak' };
 }
 
 // Yayındaki revizyonun ve taslak 3B modelin karesi yüklemede üretilir (1990 a); sunucu da aynı kuralla kabul eder.

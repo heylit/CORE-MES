@@ -10,6 +10,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { KOK } from './calismalar.ts';
 import { KatsayilarSekmesi } from './KatsayilarSekmesi.tsx';
 import { dakika } from './gorunum.ts';
+import './geometri.css';
 import {
   ASAMA_ADI, asamaSatirlari, egriNoktalari, GRUP_TURU_ADI, grupAdi, logEksen, logYer, type EgriKipi, type EgriNoktasi, type EgriSecimi, type KalibrasyonParcasi,
 } from './kalibrasyon.ts';
@@ -193,12 +194,12 @@ export function KalibrasyonSayfasi() {
                     )}
                   </>
                 )}
-                <p className="tc-g3b-soluk">
+                {noktalar.length > 0 && <div className="tc-g3b-ka-alt"><p className="tc-g3b-soluk">
                   Her malzeme grubunun kendi eğrisi ve çarpanı vardır. {kip === 'sonra' && k.aralik !== null ? `Yeşil bant: ${k.aralik.genis ? 'bütün parçalar (parça az)' : '%80 aralık'}. ` : ''}
                   Çarpı: dışarıda bırakılmış parça. Noktaya dokununca (ya da Tab ile) parça, tahmin ve gerçekleşen süre çıkar
-                  {yazar ? '; oradan "Dışarıda bırak / Geri al"' : ''}.{' '}
-                  <button type="button" className="tc-g3b-ka-bag" onClick={() => { tabloYaz(!tablo); }}>{tablo ? 'Eğri olarak göster' : 'Tablo olarak göster'}</button>
+                  {yazar ? '; oradan "Dışarıda bırak / Geri al"' : ''}.
                 </p>
+                <Dugme tur="ikincil" simge={tablo ? 'chart' : 'list'} onClick={() => { tabloYaz(!tablo); }}>{tablo ? 'Eğri olarak göster' : 'Tablo olarak göster'}</Dugme></div>}
               </Kart>
               <Carpanlar k={k} />
               </>)}

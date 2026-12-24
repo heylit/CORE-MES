@@ -16,12 +16,13 @@ import type {
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { BELGE_TURLERI, ONIZLEME_SINIRLARI } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { BagliDosya, DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
+import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { istasyonAdlari, istasyonGetir } from '../istasyonlar/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { kisiAdlari, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri, malzemeResimAnahtarlari } from '../malzemeler/disari.ts';
 import {
-  AZAMI_BAYT, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, malzemeBelgesiResimNo, malzemedenYayinda, menuAnahtari, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
+  AZAMI_BAYT, modelYayinBekliyorMu, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, malzemeBelgesiResimNo, malzemedenYayinda, menuAnahtari, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
   belgeSilmeReddi, cizimOkurMu, kartRevizyonu, kaynakEskiMi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinReddi,
 } from './kurallar.ts';
 import type { AdayBelge, KartAnahtari } from './kurallar.ts';
@@ -84,6 +85,29 @@ async function revizyonYaz(
   return revizyonId;
 }
 
+// 4966: yayını bekleyen 3B modelin görevi, belge başına tek. Yayınlayabilen kişinin eklediği model başkasına görev olmaz; bekleyiş bitince kapanır.
+const MODEL_YAYINI = 'belge-merkezi.model-yayin-bekliyor';
+async function modelYayinGorevi(db: Db, id: number, ekleyen: Kullanici | null): Promise<void> {
+  const b = await sorgular.belge(db, id);
+  if (b === null || b.tur !== '3b-model') return;
+  if (!modelYayinBekliyorMu(b.aktif, (await sorgular.revizyonlar(db, id)).map((r) => r.durum))) {
+    await bildirimKapat(db, { tur: MODEL_YAYINI, kaynakKimlik: kayitAnahtari(id) });
+    return;
+  }
+  if (ekleyen === null || islemVarMi(ekleyen, 'belge-merkezi.yayinla')) return;
+  const malzemeler = [...(await malzemeOzetleri(db, await bagliMalzemeler(db, id))).values()].map((m) => (m.ad ? `${m.kod} ${m.ad}` : m.kod));
+  await bildirimGonder(db, {
+    tur: MODEL_YAYINI, kayitNo: null, baslik: `3B model yayın bekliyor: ${malzemeler[0] ?? b.ad}`, metin: `${b.ad}. Yayınlanınca ölçülür ve atölyede geçerli olur.`,
+    yol: `/cizimler/belge/${String(id)}`, kaynakKimlik: kayitAnahtari(id), haric: ekleyen.id,
+  });
+}
+
+// Çizim ve model revizyonunu yayınlayabilen etkin kişilerin adları (4966): yayını bekleyene kimi beklediği yazılır.
+export async function yayinlayabilenler(db: Db): Promise<string[]> {
+  const idler = [...await kisilerinIslemleri(db)].filter(([, i]) => i.includes('belge-merkezi.yayinla')).map(([k]) => k);
+  return [...(await kisiAdlari(db, idler)).values()].sort((a, b) => a.localeCompare(b, 'tr'));
+}
+
 // 3468-2: türev bağının denetimi. Kaynak satırı kilitlenir: aynı anda kaynağın kendisi türev yapılamaz (tetikleyici son savunma).
 const TUREV_ISLETILERI = {
   belge_merkezi_turev_tek_seviye: { ileti: ILETILER.turevliBelge, alan: 'kaynakBelgeId' },
@@ -109,6 +133,7 @@ export async function belgeOlustur(db: Db, kullanici: Kullanici, g: BelgeOlustur
     ad: g.ad.trim(), tur: g.tur, aciklama: g.aciklama ?? null, resimNo: g.resimNo ?? null, kisiId: kullanici.id, turev,
   }));
   await revizyonYaz(db, kullanici, { id, tur: g.tur }, g, denetimEki);
+  await modelYayinGorevi(db, id, kullanici);
   return belgeAyrintisi(db, id);
 }
 
@@ -146,6 +171,7 @@ export async function belgeGuncelle(db: Db, id: number, g: BelgeGuncelleGovdesi)
 export async function belgeArsivi(db: Db, id: number, surum: number, aktif: boolean): Promise<BelgeAyrintisi> {
   await kilitliBelge(db, id);
   await surumluGuncelle({ guncelle: () => sorgular.belgeAktifligi(db, id, surum, aktif), varMi: () => sorgular.belgeVarMi(db, id) });
+  await modelYayinGorevi(db, id, null);
   return belgeAyrintisi(db, id);
 }
 
@@ -154,6 +180,7 @@ export async function revizyonEkle(db: Db, kullanici: Kullanici, id: number, g: 
   etkinOlmali(b);
   await surumuIlerlet(db, id, g.surum);
   await revizyonYaz(db, kullanici, b, g, denetimEki);
+  await modelYayinGorevi(db, id, kullanici);
   return belgeAyrintisi(db, id);
 }
 
@@ -167,6 +194,7 @@ export async function revizyonYayinla(db: Db, kullanici: Kullanici, id: number, 
   if (ret !== null) throw cakisma(ILETILER[ret]);
   if (b.tur === 'teknik-resim') await teknikResimKapisi(db, await bagliMalzemeler(db, id), b.tur, r);
   await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
+  await modelYayinGorevi(db, id, null);
   return belgeAyrintisi(db, id);
 }
 
@@ -214,6 +242,7 @@ export async function revizyonSil(db: Db, id: number, revizyonId: number, surum:
   for (const kalkan of await dosyaTutamak.bagKaldir(db, kayitAnahtari(id), r.ozet)) {
     denetimEki([{ ...denetimSatiri('kaldir', kalkan), revizyon: revizyonHarfi(r.sira) }]);
   }
+  await modelYayinGorevi(db, id, null);
   return belgeAyrintisi(db, id);
 }
 
@@ -233,6 +262,7 @@ export async function belgeSil(db: Db, id: number, surum: number, denetimEki: De
   if (ret !== null) throw cakisma(ILETILER[ret]);
   const baglar = await sorgular.baglar(db, id);
   await kisitKorumali(SILME_ISLETILERI, () => sorgular.belgeSil(db, id));
+  if (b.tur === '3b-model') await bildirimKapat(db, { tur: MODEL_YAYINI, kaynakKimlik: kayitAnahtari(id) });
   const kalkanlar = await dosyaTutamak.bagKaldir(db, kayitAnahtari(id), null);
   for (const r of revizyonlar) kalkanlar.push(...(await dosyaTutamak.bagKaldir(db, onizlemeKaydi(id, r.id), null)));
   denetimEki([
@@ -527,6 +557,7 @@ export async function malzemeBelgeEkle(
   const yayinlanir = await teknikResimKapisi(db, [no], g.tur, { id: revizyonId, sira: 1 }, true);
   if (yayinlanir && (malzemedenYayinda(g.tur) || await acilistaModelYayinda(db, no, g))) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
   await bagYaz(db, kullanici, id, 'malzemeler', no);
+  await modelYayinGorevi(db, id, kullanici);
   return malzemeBelgeleri(db, no);
 }
 
@@ -550,6 +581,7 @@ export async function malzemeRevizyonEkle(
     const yayinlanir = r === null || await teknikResimKapisi(db, await bagliMalzemeler(db, id), b.tur, r, true);
     if (yayinlanir) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
   }
+  await modelYayinGorevi(db, id, kullanici);
   return malzemeBelgeleri(db, no);
 }
 

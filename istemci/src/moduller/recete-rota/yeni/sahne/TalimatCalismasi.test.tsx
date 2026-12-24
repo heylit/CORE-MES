@@ -102,6 +102,7 @@ describe('3D Atölyesi > Talimat (4210 A)', () => {
     expect(s.map((r) => r.textContent)).toEqual(['10Talaşlı işlemeTalimat yok3B sahne yok3B stüdyo', '20MontajSürüm 4Taslak 53B: 2 adım · 3 parça3B stüdyo']);
     expect(screen.getByText(/rota rev C/).textContent).toBe('ORN-MNT-104 · rota rev C (yürürlükte)');
     expect(yollar).toContain('/rota/revizyonlar/31');
+    expect(screen.getByText(/^Operatör yayınlanan sürümü görür/).textContent).toContain('Taslağı operatör görmez.');
     expect(yollar.filter((y) => y.includes('revizyonId'))).toEqual([]);
   });
 

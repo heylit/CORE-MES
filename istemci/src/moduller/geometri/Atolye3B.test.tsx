@@ -323,7 +323,7 @@ describe('3D Atölyesi', () => {
     expect(screen.queryByRole('button', { name: /Yeniden hesapla/ })).toBeNull();
   });
 
-  it('3028: taslak model "Taslak" rozetiyle listelenir; seçilince adı ve "Yayınla" görünür, yayın belgenin sürümüyle gider', async () => {
+  it('3028: taslak model "Yayın bekliyor" rozetiyle listelenir; seçilince adı ve "Yayınla" görünür, yayın belgenin sürümüyle gider', async () => {
     const TASLAK = { ...LISTE.satirlar[0]!, malzemeKodu: 'MLZ-0009', malzemeAdi: 'Deneme braket', belgeId: 9, belgeAdi: 'Model braket.step', revizyonId: 90, revKodu: null, durum: 'yok' as const, yayinda: false };
     const istekler = sunucuKur({
       'GET /oturum': oturum([...TUM_ISLEMLER, 'belge-merkezi.yaz', 'belge-merkezi.yayinla']),
@@ -334,9 +334,9 @@ describe('3D Atölyesi', () => {
     ac();
     expect(await screen.findByRole('button', { name: /Model ekle/ })).toBeTruthy();
     const satir = await screen.findByRole('button', { name: /MLZ-0009/ });
-    expect(within(satir).getByText('Taslak')).toBeTruthy();
+    expect(within(satir).getByText('Yayın bekliyor')).toBeTruthy();
     fireEvent.click(satir);
-    expect(await screen.findByText('Bu model taslak. Yayınlanınca ölçülür, atölyede ve rotada geçerli olur.')).toBeTruthy();
+    expect(await screen.findByText('Yayın bekliyor. Yayınlanınca ölçülür, atölyede ve rotada geçerli olur.')).toBeTruthy();
     const ayrinti = screen.getByRole('region', { name: 'Model ayrıntısı' });
     expect(within(ayrinti).getByText('Kodsuz revizyon · Model braket.step')).toBeTruthy();
     expect(istekler.some((i) => i.yol.startsWith('/geometri/analizler/90'))).toBe(false);
@@ -356,6 +356,25 @@ describe('3D Atölyesi', () => {
     expect(await within(ayrinti).findByText('Yayınlama yetkisi olan kişi yayınlar.')).toBeTruthy();
     expect(within(ayrinti).queryByRole('button', { name: /Yayınla/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Model ekle/ })).toBeNull();
+  });
+
+  it('4966: yayınlayamayan, adresten açtığı taslakta da kimin yayınlayacağını okur; uzun listede ilk beş ad, boş listede ne yapacağı yazar', async () => {
+    const TASLAK = { ...LISTE.satirlar[0]!, malzemeKodu: 'MLZ-0009', belgeId: 9, belgeAdi: 'Model braket.step', revizyonId: 90, durum: 'yok' as const, yayinda: false };
+    const metin = async (yayinlayanlar: string[]) => {
+      const istekler = sunucuKur({
+        'GET /oturum': oturum(['sayfa.geometri', 'geometri.oku', 'belge-merkezi.yaz']),
+        'GET /geometri/modeller': () => json(200, { ...LISTE, satirlar: [TASLAK], toplam: 1, yayinlayanlar }),
+      });
+      ac('/geometri?rev=90');
+      const p = await screen.findByText(/^Yayınlayabilecek kişiler|^Yayınlama yetkisi olan etkin/);
+      expect(screen.queryByRole('button', { name: /Yayınla/ })).toBeNull();
+      expect(istekler.some((i) => i.yontem !== 'GET')).toBe(false);
+      cleanup();
+      return p.textContent;
+    };
+    expect(await metin(['Deneme Bir', 'Deneme İki'])).toBe('Yayınlayabilecek kişiler: Deneme Bir, Deneme İki.');
+    expect(await metin(['A', 'B', 'C', 'D', 'E', 'F', 'G'])).toBe('Yayınlayabilecek kişiler: A, B, C, D, E ve 2 kişi daha.');
+    expect(await metin([])).toBe('Yayınlama yetkisi olan etkin kişi yok; sistem yöneticisine haber verin.');
   });
 
   it('3028: "Model ekle" malzeme seçicisinin istediği belge-merkezi.yaz ile görünür; yalnız malzemeler.yaz olana görünmez', async () => {

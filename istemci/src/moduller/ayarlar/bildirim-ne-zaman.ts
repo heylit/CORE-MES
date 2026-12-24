@@ -38,6 +38,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'satin-alma.hatirlatma-teslim-gecikti': 'Siparişin teslim tarihi geçince',
   'satin-alma.hatirlatma-teslim-gecikti-yonetici': 'Teslim gecikmesi sürünce, yöneticiye',
   'satin-alma.hatirlatma-kg-fiyati-eskidi': 'Kg fiyatı ayardaki günden uzun güncellenmeyince',
+  'belge-merkezi.model-yayin-bekliyor': 'Yayınlama yetkisi olmayan kişi 3B model ekleyince',
   'malzemeler.kart-onay-bekliyor': 'Malzeme kartı onaya gönderilince',
   'malzemeler.degisiklik-talebi-bekliyor': 'Aktif malzeme kartına değişiklik talebi yazılınca',
   'malzemeler.kart-reddedildi': 'Malzeme kartı reddedilince, kartı açana',

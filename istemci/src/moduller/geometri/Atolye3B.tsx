@@ -41,7 +41,7 @@ async function ikiliOku(yol: string, sinyal?: AbortSignal): Promise<Uint8Array> 
 const yetkiyse = (hata: unknown, ekran: string): string =>
   hata instanceof ApiHatasi && hata.durum === 403 ? '3D Atölyesi için yetkiniz yok.' : hataIletisi(hata, ekran);
 
-function ModelListesi({ secili, sec, bulundu }: { secili: number | null; sec: (s: GeometriModelSatiri) => void; bulundu: (s: GeometriModelSatiri) => void }) {
+function ModelListesi({ secili, sec, bulundu }: { secili: number | null; sec: (s: GeometriModelSatiri) => void; bulundu: (s: GeometriModelSatiri, yayinlayanlar: readonly string[] | undefined) => void }) {
   const [sayfa, sayfaYaz] = useState(1);
   const [ara, araYaz] = useState('');
   const [durum, durumYaz] = useState('');
@@ -61,7 +61,8 @@ function ModelListesi({ secili, sec, bulundu }: { secili: number | null; sec: (s
   const kareler = useKucukResimler('malzemeler', sorgu.data?.satirlar.map((s) => s.malzemeNo) ?? []);
   // Adresten ya da saklanan seçimden açılan model tıklanmadan seçilir; satırı listede görünürse başlığa verilir.
   const bulunan = sorgu.data?.satirlar.find((s) => s.revizyonId === secili) ?? null;
-  useEffect(() => { if (bulunan !== null) bulundu(bulunan); }, [bulunan, bulundu]);
+  const yayinlayanlar = sorgu.data?.yayinlayanlar;
+  useEffect(() => { if (bulunan !== null) bulundu(bulunan, yayinlayanlar); }, [bulunan, yayinlayanlar, bulundu]);
   return (
     <section className="tc-g3b-liste" aria-label="Modeller">
       <div className="tc-g3b-suzgec">
@@ -87,7 +88,7 @@ function ModelListesi({ secili, sec, bulundu }: { secili: number | null; sec: (s
                           <span>{s.malzemeAdi ?? s.belgeAdi}</span>
                           <span className="tc-g3b-soluk">{s.revKodu ? `Rev ${s.revKodu}` : 'Kodsuz revizyon'} · {s.dosyaTuru.toUpperCase()}{s.malzemeAdi === null ? '' : ` · ${s.belgeAdi}`}</span>
                         </span>
-                        {s.yayinda === false ? <Rozet ton="uyari">Taslak</Rozet> : <Rozet ton={DURUM_TONU[s.durum]}>{DURUM_ADI[s.durum]}</Rozet>}
+                        {s.yayinda === false ? <Rozet ton="uyari">Yayın bekliyor</Rozet> : <Rozet ton={DURUM_TONU[s.durum]}>{DURUM_ADI[s.durum]}</Rozet>}
                       </button>
                     </li>
                   ))}
@@ -535,7 +536,7 @@ function ModelAyrintisi({ satir, revizyonId, yonlendir, calisma }: {
     return <DurumKutusu durum="hata" mesaj={yetkiyse(analiz.error, 'Analiz okunamadı.')} />;
   }
   return (
-    <div className="tc-g3b-ayrinti">
+    <div className="tc-g3b-ayrinti" data-calisma={calisma}>
       {satir && (
         <p className="tc-g3b-baslik">
           <strong>{satir.malzemeKodu}</strong> {satir.malzemeAdi ?? ''} <span className="tc-g3b-soluk">{satir.revKodu ? `Rev ${satir.revKodu}` : 'Kodsuz revizyon'} · {satir.belgeAdi}</span>
@@ -615,9 +616,10 @@ export function Atolye3B() {
   const { ekler } = useModelYetkisi();
   const [ekleAcik, ekleAcikYaz] = useState(false);
   const sec = (s: GeometriModelSatiri) => { bosaldiYaz(false); satirYaz(s); adresYaz({ rev: String(s.revizyonId) }); };
-  // Tıklanmadan açılan modelin listedeki satırı yalnız başlıktaki kısa yol içindir; ayrıntının açılışını değiştirmez.
+  // Tıklanmadan açılan modelin listedeki satırı: başlıktaki kısa yol ve yayın bekleyen modelin ayrıntısı bundan bilinir.
   const [bulunan, bulunanYaz] = useState<GeometriModelSatiri | null>(null);
-  const bulundu = useCallback((s: GeometriModelSatiri) => { bulunanYaz(s); }, []);
+  const [yayinlayanlar, yayinlayanlarYaz] = useState<readonly string[] | undefined>(undefined);
+  const bulundu = useCallback((s: GeometriModelSatiri, adlar: readonly string[] | undefined) => { bulunanYaz(s); yayinlayanlarYaz(adlar); }, []);
   const yonlendir = useCallback((rev: number) => { satirYaz(null); adresYaz({ rev: String(rev) }, { replace: true }); }, [adresYaz]);
   useEffect(() => {
     if (revizyonId === null) return;
@@ -626,14 +628,14 @@ export function Atolye3B() {
   }, [revizyonId, adrestekiRev, adresYaz]);
   if (calisma === null) return <Navigate to={`${KOK}${search}`} replace />;
   const c = CALISMALAR[calisma];
-  const taslak = satir !== null && satir.revizyonId === revizyonId && satir.yayinda === false ? satir : null;
   const seciliSatir = [satir, bulunan].find((x) => x !== null && x.revizyonId === revizyonId) ?? null;
+  const taslak = seciliSatir?.yayinda === false ? seciliSatir : null;
   return (
     <div className="tc-g3b">
       <SayfaBasligi baslik="3D Atölyesi" simge="expand" alt={`${c.baslik}: ${c.alt}`}
         {...(seciliSatir === null ? {} : { ek: <StudyoKisayolu satir={seciliSatir} /> })}
         {...(ekler ? { birincil: { etiket: 'Model ekle', simge: 'plus' as const, yap: () => { ekleAcikYaz(true); } } } : {})} />
-      {ekleAcik && <ModelEkle kapat={() => { ekleAcikYaz(false); }} eklendi={() => undefined} />}
+      {ekleAcik && <ModelEkle kapat={() => { ekleAcikYaz(false); }} eklendi={(yeni) => { if (yeni !== null) { bosaldiYaz(false); satirYaz(null); adresYaz({ rev: String(yeni) }); } }} />}
       <div className={`tc-g3b-izgara${revizyonId === null ? '' : ' tc-g3b-secili'}`}>
         <ModelListesi secili={revizyonId} sec={sec} bulundu={bulundu} />
         <section className="tc-g3b-sag" aria-label="Model ayrıntısı">
@@ -641,7 +643,7 @@ export function Atolye3B() {
             <>
               <Dugme tur="ikincil" simge="chev-left" className="tc-g3b-geri" onClick={() => { sonRevYaz(null); bosaldiYaz(true); satirYaz(null); adresYaz({}); }}>Listeye dön</Dugme>
               {taslak !== null
-                ? <TaslakModel satir={taslak} yayinlandi={() => { satirYaz({ ...taslak, yayinda: true, durum: 'yok' }); }} />
+                ? <TaslakModel satir={taslak} yayinlayanlar={yayinlayanlar} yayinlandi={() => { satirYaz({ ...taslak, yayinda: true, durum: 'yok' }); }} />
                 : <ModelAyrintisi key={revizyonId} revizyonId={revizyonId} satir={satir?.revizyonId === revizyonId ? satir : null} yonlendir={yonlendir} calisma={calisma} />}
             </>
           )}

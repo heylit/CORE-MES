@@ -47,3 +47,4 @@ Model dosyası `test-ortak.ts` ile üretilen sentetik kutudur (gerçek parça de
 | Benzer malzemeler: durumlar, seçili model (kapak, yoksa son revizyon), aynı dosya %100, kendisi ve analizsiz kart aday değil | `imza.test.ts` doldurma bloğu |
 | Özellik özeti (4406): parça tipi süre katsayısıyla aynı ayrım; delik ölçüsü gruptan, ölçüsü bilinmeyen null; iç radyüs yalnız içbükey; pah ve havşa (kademe dahil) sayısı | `ozet.test.ts` saf blok |
 | Özellik özeti durumları: model yok, analiz bekliyor, analiz hatalı, tanıma yok (özet null, 0 değil; Risk k1), tamam; seçili model (kapak, yoksa son revizyon) | `ozet.test.ts` PG bloğu |
+| Yayın bekleyen model kimi bekliyor (4966): yayınlayabilenlerin adı yalnız yayınlayamayana ve sayfasında taslak varken verilir | `yuzey.test.ts` `GEO-YZ-A6 ...`; ekran `Atolye3B.test.tsx` `4966: ...` |

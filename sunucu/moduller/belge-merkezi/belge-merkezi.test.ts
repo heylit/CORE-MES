@@ -14,7 +14,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
   belgeAcVeBagla, kaydaBagla, kaydaBagliBelgeler, kayitlaraBagliBelgeler, kayitlaraBagliYayindakiBelgeler, kayittakiBelgeDosyasi, kayittanKaldir, revizyonKodlari, yayindakiBelgeDosyasi, yayindakiBelgeler,
-  kayitlarinKucukResimleri, yayindakiOnizleme, yayindakiOnizlemeKaresi,
+  kayitlarinKucukResimleri, yayindakiOnizleme, yayindakiOnizlemeKaresi, yayinlayabilenler,
 } from './disari.ts';
 import { ILETILER } from './kurallar.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
@@ -1000,6 +1000,55 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       c = await malzemeBelgesiEkle(malzemeci, ikinci, 'fotograf', png(), { acilis: true });
       assert.equal(c.json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.tur === 'fotograf')?.revizyonlar[0]?.durum, 'yayinda', 'işaret öteki türleri değiştirmez');
       assert.equal((await malzemeBelgesiEkle(operator, ikinci, '3b-model', step(), { acilis: true })).statusCode, 403, 'yetki değişmez');
+    });
+
+    test('4966: yayınlayamayanın eklediği 3B model, belge başına bir görev olarak yalnız yayınlayabilenlere gider; yayın, arşiv ve silme görevi kapatır', async () => {
+      const no = await kartAc();
+      type Gorev = { baslik: string; metin: string; acik: boolean };
+      const gorevler = (o: Oturum, belgeId: number) => vt().sorgu<Gorev>(
+        "SELECT baslik, metin, okundu IS NULL AS acik FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = 'belge-merkezi.model-yayin-bekliyor' AND yol = $2 ORDER BY id", [o.id, `/cizimler/belge/${String(belgeId)}`]);
+      const modelEkle = async (o: Oturum, kart = no): Promise<{ id: number; surum: number; revizyonId: number }> => {
+        const c = await malzemeBelgesiEkle(o, kart, '3b-model', step());
+        assert.equal(c.statusCode, 200, c.body);
+        const b = c.json<MalzemeBelgeleriCevabi>().belgeler.filter((x) => x.tur === '3b-model').sort((x, y) => y.id - x.id)[0];
+        assert.ok(b?.revizyonlar[0]);
+        return { id: b.id, surum: b.surum, revizyonId: b.revizyonlar[0].id };
+      };
+      const acikMi = async (id: number) => (await gorevler(yonetici, id)).map((g) => g.acik);
+
+      const m = await modelEkle(malzemeci);
+      const [g] = await gorevler(yonetici, m.id);
+      assert.match(g?.baslik ?? '', /^3B model yayın bekliyor: YM-DNM-\d+/);
+      assert.deepEqual([g?.metin, g?.acik], ['Deneme 3b-model. Yayınlanınca ölçülür ve atölyede geçerli olur.', true]);
+      assert.equal((await gorevler(ikinciYonetici, m.id)).length, 1, 'yayınlayabilen herkes görür');
+      for (const o of [malzemeci, operator]) assert.deepEqual(await gorevler(o, m.id), [], 'yayınlayamayana görev gitmez');
+
+      // İkinci sürüm aynı görevi tazeler; yayın hepsini kapatır.
+      const rev = await gonder(malzemeci, `/cizimler/malzemeler/${no}/belgeler/${m.id}/revizyon-ekle`, { ozet: await yukle(malzemeci, step()), dosyaAdi: 'b.step', surum: m.surum });
+      assert.equal(rev.statusCode, 200, rev.body);
+      const son = rev.json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.id === m.id)!;
+      assert.deepEqual(await acikMi(m.id), [true]);
+      const yayin = await gonder(yonetici, `/cizimler/${m.id}/revizyonlar/${son.revizyonlar[0]!.id}/yayinla`, { surum: son.surum });
+      assert.equal(yayin.statusCode, 200, yayin.body);
+      assert.deepEqual([await acikMi(m.id), (await gorevler(ikinciYonetici, m.id)).map((x) => x.acik)], [[false], [false]]);
+
+      // Yayınlayabilenin eklediği model ve çizim başkasına görev olmaz.
+      const kendi = await modelEkle(yonetici, await kartAc());
+      assert.deepEqual([await gorevler(yonetici, kendi.id), await gorevler(ikinciYonetici, kendi.id)], [[], []]);
+
+      const arsiv = await modelEkle(malzemeci, await kartAc());
+      assert.deepEqual(await acikMi(arsiv.id), [true]);
+      assert.equal((await gonder(yonetici, `/cizimler/${arsiv.id}/arsivle`, { surum: arsiv.surum })).statusCode, 200);
+      assert.deepEqual(await acikMi(arsiv.id), [false], 'arşivdeki belge yayın beklemez');
+
+      const silinen = await modelEkle(malzemeci, await kartAc());
+      const kaldir = await gonder(yonetici, `/cizimler/${silinen.id}/sil`, { surum: silinen.surum });
+      assert.equal(kaldir.statusCode, 200, kaldir.body);
+      assert.deepEqual(await acikMi(silinen.id), [false], 'silinen belgenin görevi kalmaz');
+
+      const adlar = await vt().tx((db) => yayinlayabilenler(db));
+      assert.ok(adlar.includes('Deneme cizim-1') && adlar.includes('Deneme cizim-2'));
+      assert.ok(!adlar.includes('Deneme cizim-3'), 'yayınlayamayan listede yok');
     });
 
     test('CZ-21 (3242): numarasız eklenen teknik resim ve 3B model kartın teknik resim no\'sunu alır, girilen numara geçer, foto almaz; cevap kartın numarasını taşır', async () => {

@@ -108,6 +108,10 @@ const ELLE_TANIMLI_TURLER = {
   'satin-alma.hatirlatma-teslim-gecikti': { baslik: 'Siparişin teslimi gecikti', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: true } },
   'satin-alma.hatirlatma-teslim-gecikti-yonetici': { baslik: 'Siparişin teslimi gecikti (yönetici)', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.ayar'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: true } },
   'satin-alma.hatirlatma-kg-fiyati-eskidi': { baslik: 'Kg fiyatı eskidi', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/kg-fiyatlari', varsayilan: { mesaj: false, eposta: false } },
+  // 4966: yayınlama yetkisi olmayanın eklediği 3B model yayını bekler (3028 b). Görevdir: yayınlanınca, silinince ya da belge arşive alınınca kapanır.
+  'belge-merkezi.model-yayin-bekliyor': {
+    baslik: '3B model yayın bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['belge-merkezi.yayinla'], yol: '/cizimler', varsayilan: { mesaj: false, eposta: false },
+  },
   'malzemeler.kart-onay-bekliyor': { baslik: 'Malzeme kartı onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['malzemeler.onayla'], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: true } },
   // 4628 a: aktif karttaki değişiklik talebi onaycının görevidir (Onaylar); talep uygulanınca, reddedilince ya da geri çekilince kapanır.
   'malzemeler.degisiklik-talebi-bekliyor': {

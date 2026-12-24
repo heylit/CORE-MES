@@ -80,7 +80,10 @@ export const geometriModelSatiri = z.object({
   yayinda: z.boolean().optional(),
 });
 export type GeometriModelSatiri = z.output<typeof geometriModelSatiri>;
-export const geometriModelListeCevabi = listeCevapSemasi(geometriModelSatiri);
+export const geometriModelListeCevabi = listeCevapSemasi(geometriModelSatiri).extend({
+  // Sayfada yayını bekleyen model varsa ve okuyan yayınlayamıyorsa: yayınlayabilecek kişilerin adları (4966).
+  yayinlayanlar: z.array(z.string()).optional(),
+});
 export type GeometriModelListeCevabi = z.output<typeof geometriModelListeCevabi>;
 
 // Eski bağlantı: revizyon yayından düştüyse aynı belgenin bugün listede olan revizyonu; yoksa null.

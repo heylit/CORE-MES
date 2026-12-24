@@ -300,6 +300,12 @@ describe('geometri: yüzey işaretleri (gerçek PostgreSQL, gerçek giriş, ger�
       assert.equal(await satir(kim, '?durum=yok'), undefined, 'durum süzgecinde taslak yok');
     }
     for (const kim of ['okur', 'boyaci']) assert.equal(await satir(kim), undefined, `${kim} taslağı görmez`);
+    // 4966: yalnız yayınlayamayan ve sayfasında yayın bekleyen model olan kişi kimin yayınlayacağını okur.
+    const yayinlayanlar = async (kim: string, sorgu = '') => geometriModelListeCevabi.parse(tamam(await istek(kim, 'GET', `/geometri/modeller${sorgu}`))).yayinlayanlar;
+    const yayinciAdi = await o().vt.tek<{ ad: string }>("SELECT ad FROM kisi WHERE kullanici_adi = 'yayinci'");
+    const adlar = await yayinlayanlar('taslakci');
+    assert.ok(yayinciAdi !== null && adlar?.includes(yayinciAdi.ad), 'yayınlayabilenin adı yazar');
+    assert.deepEqual([adlar?.some((x) => /taslakci/i.test(x)), await yayinlayanlar('yayinci'), await yayinlayanlar('okur'), await yayinlayanlar('taslakci', '?durum=yok')], [false, undefined, undefined, undefined]);
 
     await tur();
     for (const yol of [

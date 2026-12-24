@@ -403,7 +403,7 @@ function StudyoGovdesi({
         <div className="tc-sh-model">
           {modeller.length > 0
             ? <Secim etiket="Montaj modeli" value={modelId === null ? '' : String(modelId)} onChange={(e) => { modelYaz(Number(e.target.value)); kirliYaz(true); }}
-              secenekler={modeller.map((m) => ({ deger: String(m.revizyonId), baslik: `${m.belgeAdi} · rev ${m.revKodu ?? m.harf}` }))} />
+              secenekler={modeller.map((m) => ({ deger: String(m.revizyonId), baslik: `${m.belgeAdi} · ${m.revKodu ? `Rev ${m.revKodu}` : 'Kodsuz revizyon'}` }))} />
             : <p className="tc-sh-not">{modelHatasi ?? 'Bu ürünün Belge Merkezi\'nde yayında 3B modeli yok. Önce montaj STEP dosyasını ürüne bağlayın.'}</p>}
         </div>
         <p className="tc-sh-not" role="status">{oncekidenMi ? `Sürüm ${String(yayindaki)} için sahne yok; önceki sürümün sahnesinden başlandı. ${durum}` : durum}</p>

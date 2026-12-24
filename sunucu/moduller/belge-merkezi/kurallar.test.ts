@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { BELGE_TURLERI } from '#paylasilan/sozlesme/belge-merkezi.ts';
+import type { RevizyonDurumu } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { AdayBelge, AdayRevizyon } from './kurallar.ts';
 import {
-  ILETILER, IZINLI_DOSYA_TURLERI, anahtarMetni, kartRevizyonu, kucukResimSec, malzemeBelgesiResimNo, malzemedenYayinda, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinReddi,
+  ILETILER, IZINLI_DOSYA_TURLERI, anahtarMetni, kartRevizyonu, kucukResimSec, malzemeBelgesiResimNo, malzemedenYayinda, modelYayinBekliyorMu, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinReddi,
 } from './kurallar.ts';
 
 test('CZ-04 revizyon harfi sıradan türer: A..Z, sonra AA, AB; sıfır ve eksi reddedilir', () => {
@@ -17,6 +18,11 @@ test('CZ-05 yayındaki revizyon yeniden yayınlanmaz; taslak ve eski yayınlanı
   assert.equal(yayinReddi('yayinda'), 'zatenYayinda');
   assert.equal(yayinReddi('taslak'), null);
   assert.equal(yayinReddi('eski'), null);
+});
+
+test('4966: model, en yeni revizyonu taslaksa ve belge etkinse yayın bekler; yayındakinden sonra eklenen taslak da bekler', () => {
+  assert.deepEqual([['taslak'], ['taslak', 'yayinda'], ['yayinda', 'taslak'], ['yayinda', 'eski'], []].map((d) => modelYayinBekliyorMu(true, d as RevizyonDurumu[])), [true, true, false, false, false]);
+  assert.equal(modelYayinBekliyorMu(false, ['taslak']), false);
 });
 
 test('CZ-07 yalnız taslak silinir ve son revizyon silinmez', () => {
