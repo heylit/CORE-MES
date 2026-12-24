@@ -1374,14 +1374,3 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 .tc-isim-toplu > .tc-dugme { flex: 1 1 14rem; min-block-size: var(--dokunma-ana); }
 .tc-isim-bolum > h4 { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-m); }
 .tc-isim-bolum > .tc-dugme { min-block-size: var(--dokunma); justify-self: start; }
-/* Son okutma tek satır: sesin düğmesi panelin üst satırındadır, yer listenindir. */
-.tc-depo-okuyucu .tc-kod-okuyucu-serit-ust, .tc-depo-okuyucu .tc-kod-okuyucu-serit-bos, .tc-depo-okuyucu .tc-kod-okuyucu-serit li:not(:first-child) { display: none; }
-/* Okutmanın ne yaptığını ya da neden yapmadığını yalnız bu satır söyler; kesilmez. */
-.tc-depo-okuyucu .tc-kod-okuyucu-serit li { flex-basis: 100%; max-inline-size: none; }
-.tc-depo-okuyucu .tc-kod-okuyucu-serit li > span:last-child { overflow: visible; font-size: var(--yazi-s); white-space: normal; overflow-wrap: anywhere; }
-.tc-depo-yer-bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2) var(--b-3); }
-.tc-depo-yer-bas > h4 { display: flex; align-items: center; gap: var(--b-2); min-inline-size: 0; margin: 0; font-size: var(--yazi-l); overflow-wrap: anywhere; }
-.tc-depo-yer-bas > .tc-dugme { min-block-size: var(--dokunma-ana); }
-.tc-depo-secim > li { display: grid; gap: var(--b-1); }
-.tc-depo-secim .tc-dugme { min-block-size: var(--dokunma-ana); white-space: normal; }
-.tc-depo-secim small { color: var(--muted); font-size: var(--yazi-s); }
