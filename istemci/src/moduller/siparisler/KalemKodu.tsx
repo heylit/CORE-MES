@@ -22,6 +22,8 @@ interface Ozellikler {
   birak?: () => void;
   // Enter: odak miktara geçer, kod arkada çözülür.
   ilerle: () => void;
+  // Excel'den birden çok satır; true dönerse kutuya yazılmaz.
+  cokluYapistir?: (metin: string) => boolean;
   yururluktekiniSec?: boolean;
   zorunlu?: boolean;
   // Ad kutusu onay bekleyen kartı zaten yazıyorsa false: uyarı aynı kalemde yinelenmez.
@@ -31,7 +33,7 @@ interface Ozellikler {
 
 // Malzeme kodu kutusu: yapıştırılan ya da yazılıp kutudan çıkılan kod tam eşleşirse kart kendiliğinden seçilir.
 // Yarım kod kart seçmez (4606): eşleşme yoksa yazılan kalır, kutu bunu söyler ve form kaydı durdurur.
-export function KalemKodu({ etiket, kart, yazilan, yaz, sec, birak, ilerle, yururluktekiniSec = false, zorunlu = false, onayNotu = true, hata }: Ozellikler) {
+export function KalemKodu({ etiket, kart, yazilan, yaz, sec, birak, ilerle, cokluYapistir, yururluktekiniSec = false, zorunlu = false, onayNotu = true, hata }: Ozellikler) {
   const metin = yazilan ?? kart?.kod ?? '';
   const arama = useKartAramasi({ metin, aranmaz: yazilan === null || ayniKod(kart?.kod, metin), kart, sec, yururluktekiniSec });
   const [sonuc, sonucYaz] = useState<{ kod: string; ileti: string } | null>(null);
@@ -49,6 +51,8 @@ export function KalemKodu({ etiket, kart, yazilan, yaz, sec, birak, ilerle, yuru
       .then((s) => { if (s === 'yok' || s === 'birden-cok') sonucYaz({ kod: kod.trim(), ileti: ILETI[s] }); })
       .catch(() => { if (gecerli()) sonucYaz({ kod: kod.trim(), ileti: ILETI.hata }); });
   };
+  // Yapıştırılan tablodan gelen kalem kodu yazılı doğar; kart arkada çözülür.
+  useEffect(() => { if (yazilan !== null) coz(yazilan); }, []);
   const ileti = yazilan !== null && sonuc !== null && sonuc.kod === yazilan.trim() ? sonuc.ileti : hata;
   return (
     <>
@@ -61,6 +65,7 @@ export function KalemKodu({ etiket, kart, yazilan, yaz, sec, birak, ilerle, yuru
         metin={metin}
         yaz={(m) => { yaz(m); }}
         yapistirildi={(m) => { yaz(m); sonYazilan.current = m; coz(m); }}
+        {...(cokluYapistir === undefined ? {} : { hamYapistir: cokluYapistir })}
         girildi={() => {
           // Bağlantı hatasından sonra aynı koda Enter yeniden dener.
           if (sonuc?.ileti === ILETI.hata && yazilan !== null) coz(yazilan); else ilerle();

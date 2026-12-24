@@ -6,6 +6,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { FirmaSecimCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { BirimSecenekleriCevabi, MalzemeSecenegi, MalzemeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { yapistirilanKalemler } from './kalem-yapistir.ts';
 import { KART_ONAY_IPUCU } from './MalzemeSecici.tsx';
 import { rotalar } from './rotalar.tsx';
 
@@ -25,12 +26,12 @@ const FIRMALAR = { firmalar: [{ id: 7, kod: 'ORN-7', ad: 'ORN Musteri', tur: 'mu
 const YANIT = (kod: number, govde: unknown) => new Response(JSON.stringify(govde), { status: kod });
 const YAZAR: Islem[] = ['sayfa.siparisler', 'siparisler.oku', 'siparisler.yaz', 'siparisler.fiyat-oku', 'siparisler.rfq-yaz'];
 
-interface Ayar { beklet?: Record<string, Promise<void>>; hatali?: Set<string> }
-function kur({ beklet = {}, hatali = new Set() }: Ayar = {}) {
+interface Ayar { beklet?: Record<string, Promise<void>>; hatali?: Set<string>; islemler?: Islem[] }
+function kur({ beklet = {}, hatali = new Set(), islemler = YAZAR }: Ayar = {}) {
   const yazmalar: { yol: string; govde: { satirlar: Record<string, unknown>[] } }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, s?: RequestInit) => {
     const yol = adres.replace('/api', '');
-    if (yol === '/oturum') return YANIT(200, { kullanici: { id: 3, ad: 'ORN Yazar', islemler: YAZAR } });
+    if (yol === '/oturum') return YANIT(200, { kullanici: { id: 3, ad: 'ORN Yazar', islemler } });
     if (s?.method === 'POST') { yazmalar.push({ yol, govde: JSON.parse(String(s.body)) as never }); return YANIT(409, { kod: 'CAKISMA', mesaj: 'deneme' }); }
     if (yol.startsWith('/musteri-tedarikci/firmalar/secim')) return YANIT(200, FIRMALAR);
     if (yol.startsWith('/siparisler/rfq?')) return YANIT(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 });
@@ -374,5 +375,73 @@ describe('5044 teklif ve RFQ kaleminde malzeme kodu', () => {
     await waitFor(() => expect(alan(/^Kalem 1 tanım/).value).toBe('Ad ORN-KILO'));
     odakla(kutu(1)); yaz(kutu(1), ''); tabla(1);
     await waitFor(() => expect(alan(/^Kalem 1 birim( \*)?$/).value).toBe('kg'));
+  });
+});
+
+describe('5044 D4: Excel\'den kalem yapıştırma', () => {
+  const tablo = (o: HTMLElement, metin: string) => fireEvent.paste(o, { clipboardData: { getData: () => metin } });
+  const acSiparis = async () => { ac('/siparisler/yeni'); await screen.findByRole('combobox', { name: /^Kalem 1 malzeme kodu/ }); };
+  const kalemSayisi = () => document.querySelectorAll('.tc-kt-kalem').length;
+
+  it('T33: tek hücre olağan yapıştırmadır; boş satır kalem açmaz, yalnız formun para birimi silinir', () => {
+    expect(yapistirilanKalemler('ORN-A100', 'TRY')).toBeNull();
+    expect(yapistirilanKalemler('ORN-A100\r\n', 'TRY')).toBeNull();
+    expect(yapistirilanKalemler('ORN-A100\t5\t₺1.250,50\r\n\r\n ORN-A200 \t1 000\t12 EUR\r\n\t\t\r\n', 'TRY')).toEqual([
+      { kod: 'ORN-A100', miktar: '5', fiyat: '1.250,50' }, { kod: 'ORN-A200', miktar: '1000', fiyat: '12EUR' },
+    ]);
+  });
+
+  it('T32: üç satır üç kalem olur, kartlar çözülür, odak ilk miktarda; bulunmayan kod kendi satırında işaretlidir', async () => {
+    kur();
+    await acSiparis();
+    odakla(kutu(1));
+    expect(tablo(kutu(1), 'ORN-A100\t5\t10,5\nORN-YOK\t6\t\nORN-A300\t7\t12')).toBe(false);
+    await waitFor(() => expect(alan(/^Kalem 3 malzeme adı/).value).toBe('Ad ORN-A300'));
+    expect(kalemSayisi()).toBe(3);
+    expect([1, 2, 3].map((i) => [kutu(i).value, alan(new RegExp(`^Kalem ${String(i)} miktar`)).value, alan(new RegExp(`^Kalem ${String(i)} birim fiyat`)).value]))
+      .toEqual([['ORN-A100', '5', '10,5'], ['ORN-YOK', '6', ''], ['ORN-A300', '7', '12']]);
+    expect(alan(/^Kalem 1 malzeme adı/).value).toBe('Ad ORN-A100');
+    await waitFor(() => expect(kutu(2).getAttribute('aria-invalid')).toBe('true'));
+    expect([kutu(1).getAttribute('aria-invalid'), kutu(3).getAttribute('aria-invalid')]).not.toContain('true');
+    expect(etkinAd()).toMatch(/^Kalem 1 miktar/);
+  });
+
+  it('T33: okunamayan ve belirsiz sayı işaretlenir, kayıt gitmez', async () => {
+    const yazmalar = kur();
+    await acSiparis();
+    tablo(kutu(1), 'ORN-A100\tabc\t12 EUR\nORN-A200\t1.250\t');
+    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    expect(await screen.findAllByText('Sayı okunamadı; yalnız rakam yazın.')).toHaveLength(2);
+    expect(screen.getByText(/Noktanın binlik mi ondalık mı/)).toBeTruthy();
+    expect(yazmalar).toHaveLength(0);
+  });
+
+  it('T34: dolu kalem ezilmez, yapıştırılanlar altına girer; 200 sınırını aşan yapıştırma hiç eklenmez ve söylenir', async () => {
+    kur();
+    await acSiparis();
+    kodGir(1, 'ORN-A100');
+    await waitFor(() => expect(kutu(1).value).toBe('ORN-A100'));
+    yaz(alan(/^Kalem 1 miktar/), '9');
+    tablo(kutu(1), 'ORN-A200\t1\nORN-A300\t2');
+    expect([kalemSayisi(), kutu(1).value, alan(/^Kalem 1 miktar/).value, kutu(2).value, kutu(3).value]).toEqual([3, 'ORN-A100', '9', 'ORN-A200', 'ORN-A300']);
+    tablo(kutu(1), Array.from({ length: 198 }, () => 'ORN-A200\t1').join('\n'));
+    expect(await screen.findByText('En çok 200 kalem olabilir; yapıştırılan 198 satırla 201 oluyor. Hiçbiri eklenmedi.')).toBeTruthy();
+    expect(kalemSayisi()).toBe(3);
+  });
+
+  it('T34: fiyat yetkisi olmayan kişide fiyat sütunu yok sayılır', async () => {
+    const yazmalar = kur({ islemler: YAZAR.filter((x) => x !== 'siparisler.fiyat-oku') });
+    ac('/siparisler/teklifler/yeni');
+    await screen.findByRole('combobox', { name: /^Kalem 1 malzeme kodu/ });
+    tablo(kutu(1), 'ORN-A100\t4\t99');
+    await waitFor(() => expect(alan(/^Kalem 1 tanım/).value).toBe('Ad ORN-A100'));
+    const musteri = screen.getByRole('combobox', { name: /^Müşteri/ });
+    odakla(musteri); yaz(musteri, 'ORN');
+    fireEvent.click(await screen.findByRole('option', { name: /ORN Musteri/ }));
+    yaz(alan(/^Konu/), 'ORN ihtiyac');
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi aç' }));
+    await waitFor(() => expect(yazmalar).toHaveLength(1));
+    expect(JSON.stringify(yazmalar[0]?.govde)).not.toContain('99');
+    expect(yazmalar[0]?.govde.satirlar[0]).toMatchObject({ malzemeNo: 100, miktar: '4' });
   });
 });

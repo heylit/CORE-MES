@@ -11,6 +11,8 @@ export interface KalemKlavyesi {
   miktaraGec: (i: number) => void;
   // Kart seçilince, çizimden sonra miktara geçer.
   secildi: (i: number) => void;
+  // Yapıştırılan kalemler çizilince ilkinin miktarına geçer (yapıştırılan kutu artık yoktur).
+  miktaraOdakla: (i: number) => void;
 }
 
 interface Girdiler {
@@ -24,19 +26,20 @@ interface Girdiler {
 // Kalemler fareye dokunmadan yazılır: Enter formu göndermez, sonraki kaleme geçer; dolu son kalemde yeni kalem açar.
 export function useKalemKlavyesi({ adet, kalemEkle, bosMu }: Girdiler): KalemKlavyesi {
   const kap = useRef<HTMLDivElement>(null);
-  const odakla = useRef<'son' | number | null>(null);
+  const odakla = useRef<'son' | number | { kalem: number } | null>(null);
   // Odak o kalemin kod ya da ad kutusunda değilse kişi başka alana geçmiştir; yerinde kalır.
+  const miktar = (kalem: HTMLElement | undefined) => kalem?.querySelector<HTMLElement>('[data-sutun="miktar"] input:not(:disabled)')?.focus();
   const miktaraGec = (i: number) => {
     const kalem = kalemler(kap.current)[i];
     const etkin = document.activeElement;
     if (kalem === undefined || !kalem.contains(etkin) || etkin?.closest('.tc-sp-arama') == null) return;
-    kalem.querySelector<HTMLElement>('[data-sutun="miktar"] input:not(:disabled)')?.focus();
+    miktar(kalem);
   };
   useLayoutEffect(() => {
     const hedef = odakla.current;
     if (hedef === null) return;
     odakla.current = null;
-    if (hedef === 'son') ilkAlan(kalemler(kap.current).at(-1))?.focus(); else miktaraGec(hedef);
+    if (hedef === 'son') ilkAlan(kalemler(kap.current).at(-1))?.focus(); else if (typeof hedef === 'number') miktaraGec(hedef); else miktar(kalemler(kap.current)[hedef.kalem]);
   });
   const ekle = () => { if (kalemEkle === null) return; odakla.current = 'son'; kalemEkle(); };
   return {
@@ -44,6 +47,7 @@ export function useKalemKlavyesi({ adet, kalemEkle, bosMu }: Girdiler): KalemKla
     ekle,
     miktaraGec,
     secildi: (i) => { odakla.current = i; },
+    miktaraOdakla: (i) => { odakla.current = { kalem: i }; },
     tusa: (o) => {
       const hedef = o.target;
       // Kalemin açtığı pencere body'dedir; olayı buraya da kabarır, orada Enter pencerenindir.
