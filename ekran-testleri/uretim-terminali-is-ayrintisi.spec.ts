@@ -44,7 +44,7 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
   test('İşler tabloyu açar; satır yalnız seçer; Bu işe geç ekrandaki işi değiştirir', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
-    const dar = bilgi.project.name === 'g360';
+    const dar = bilgi.project.name !== 'g1280';
     const ac1 = dar ? isKarti(page) : ritim(page, /^İşler/);
     const tabloyuAc = async () => { await ac1.click(); if (dar) await sekmeSec(page, /İşler/); };
     await expect(ac1).toBeVisible({ timeout: 15_000 });

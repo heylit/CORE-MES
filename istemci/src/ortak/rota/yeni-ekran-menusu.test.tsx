@@ -130,7 +130,7 @@ describe('eski görünümü kalkan yeni ekran (541, 1392 a)', () => {
 
   it('kişi menüsünde eski ya da yeni görünüm geçişi yoktur, yöneticide de', () => {
     for (const islemler of [ISLEMLER, ISLEMLER.filter((i) => i !== YENI_EKRAN_ISLEMI)]) {
-      for (const adres of ['/kuyruk', '/uretim-terminali', '/arkon/pano', '/plan/sevkiyat', '/recete-rota/stock']) {
+      for (const adres of ['/kuyruk', '/uretim-terminali', '/arkon/pano', '/plan/sevkiyat', '/recete-rota/sureler']) {
         adreste(adres, islemler);
         const maddeler = hesapMaddeleri();
         expect(maddeler, adres).not.toContain('Eski görünüm');

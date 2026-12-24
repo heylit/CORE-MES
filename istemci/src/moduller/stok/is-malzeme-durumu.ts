@@ -6,14 +6,16 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 // Terminaldeki işin malzeme çipi ile panelin "Bu iş" bölümü (618, karar 615-1 b) aynı sayımı kullanır; ikisi farklı şey söylemesin.
 // Anahtarlar panelinkilerle aynıdır: panelde alınan ya da istenen malzeme çipi de yeniler.
 export const TESLIM_KUTUSU = ['stok', 'teslim-kutusu'] as const;
+export const istasyonSepetiAnahtari = (istasyonId: number) => [...TESLIM_KUTUSU, 'sepet', istasyonId] as const;
+export const gelecekSepetAnahtari = (istasyonId: number) => [...TESLIM_KUTUSU, 'gelecek', istasyonId] as const;
 export const isMalzemeleriAnahtari = (istasyonId: number) => [...TESLIM_KUTUSU, 'is-malzemeleri', istasyonId] as const;
 
 export interface IsMalzemeDurumu {
   // İşin bu istasyondaki stoklanan girdi sayısı; 0 ise rotada girdi yok, çip gösterilmez.
   girdi: number;
-  // Kalan iş için yetmeyen ve açık isteği olmayan girdiler.
+  // Kalan iş için yetmeyen, açık isteği olmayan ve yoldakinin de karşılamadığı girdiler.
   eksik: number;
-  // İstenmiş, henüz teslim edilmemiş girdiler.
+  // İstenmiş ya da eksiği yolda olan, henüz teslim alınmamış girdiler.
   istendi: number;
   // Bu emir için bu istasyona yolda olan, teslim alınmayı bekleyen teslimler.
   gelen: number;
@@ -31,10 +33,10 @@ type IsMalzemesi = IsMalzemeleriCevabi['isler'][number]['malzemeler'][number];
 export const eldekiMalzeme = (m: Pick<IsMalzemesi, 'istasyonda' | 'emreVerilen'>): number => Number(m.istasyonda) + Number(m.emreVerilen ?? '0');
 export const malzemeYetiyor = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen'>): boolean => Number(m.gereken) <= eldekiMalzeme(m) + 1e-9;
 
-// Sunucunun yazacağı miktarlar (isMalzemesiIste): istek eksik kadardır; başka yerden alma oradaki kadarla sınırlıdır.
-export const isteMiktari = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen'>): string =>
-  (Math.max(0, Math.round((Number(m.gereken) - eldekiMalzeme(m)) * 1000)) / 1000).toFixed(3);
-export function yerdenAlinacak(m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yerler'>, konumId: number, buEmrin: boolean | null): string {
+// Sunucunun yazacağı miktarlar (isMalzemesiIste): istek, eldekiyle yoldakinin karşılamadığı kadardır; başka yerden alma oradaki kadarla sınırlıdır.
+export const isteMiktari = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yolda'>): string =>
+  (Math.max(0, Math.round((Number(m.gereken) - eldekiMalzeme(m) - Number(m.yolda ?? '0')) * 1000)) / 1000).toFixed(3);
+export function yerdenAlinacak(m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yolda' | 'yerler'>, konumId: number, buEmrin: boolean | null): string {
   const orada = m.yerler.filter((y) => y.konumId === konumId && (buEmrin === null || y.buEmrin === buEmrin)).reduce((t, y) => t + Number(y.miktar), 0);
   return Math.min(Number(isteMiktari(m)), Math.round(orada * 1000) / 1000).toFixed(3);
 }
@@ -48,7 +50,7 @@ export function isMalzemeDurumu(c: IsMalzemeleriCevabi, gelenler: readonly Tesli
   let istendi = 0;
   for (const m of malzemeler) {
     if (malzemeYetiyor(m)) continue;
-    if (m.istek !== null && acikIstek(m.istek.durum)) istendi++;
+    if ((m.istek !== null && acikIstek(m.istek.durum)) || Number(isteMiktari(m)) === 0) istendi++;
     else eksik++;
   }
   const gelen = gelenler.filter((t) => t.durum === 'yolda' && t.uretimEmriId === uretimEmriId && t.hedef.istasyonId === istasyonId).length;
@@ -86,7 +88,7 @@ export function baslatmaMalzemesi(c: IsMalzemeleriCevabi | null | undefined, ure
   const eksikler = c.isler.filter((x) => x.uretimEmriId === uretimEmriId && x.siradaki === true)
     .flatMap((x) => x.malzemeler).filter((m) => m.eksik && !(m.tasinan && m.yerler.length === 0));
   if (eksikler.length === 0) return { hal: 'tamam' };
-  const istendi = eksikler.filter((m) => m.istek !== null && (acikIstek(m.istek.durum) || m.istek.yoldaTeslim != null)).length;
+  const istendi = eksikler.filter((m) => (m.istek !== null && (acikIstek(m.istek.durum) || m.istek.yoldaTeslim != null)) || Number(isteMiktari(m)) === 0).length;
   return { hal: 'eksik', eksik: eksikler.length - istendi, istendi };
 }
 export function baslatmaMalzemesiMetni(d: BaslatmaMalzemesi): string | null {

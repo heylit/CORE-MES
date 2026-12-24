@@ -21,6 +21,14 @@ export const adimBasligi = (a: { opNo: number; ad: string }): string => `OP ${St
 export const emirSecenekBasligi = (e: { no: string; parca: string | null; adet: number }): string =>
   [e.no, e.parca, `${String(e.adet)} adet`].filter((x) => x !== null && x !== '').join(' · ');
 
+// 4809: Emir hücresine yazılan metin: listeden seçilen başlık ya da yalnız emir no. Büyük küçük harf ayrılmaz, noktalama ayrılır:
+// numaradan "/" ve "-" atılırsa iki ayrı emir (…1/12 ile …11/2) aynı metne düşer.
+export function yazilanEmir<T extends { no: string; parca: string | null; adet: number }>(metin: string, emirler: readonly T[]): T | undefined {
+  const duz = (x: string) => x.trim().toLocaleLowerCase('tr');
+  const m = duz(metin);
+  return emirler.find((e) => duz(e.no) === m) ?? emirler.find((e) => duz(emirSecenekBasligi(e)) === m);
+}
+
 // "08:30" bugün; "05.12 08:30" bu yıl; "05.12.2026 08:30" tam. Saat tarayıcının saat dilimindedir. Okunamazsa null.
 export function zamanCoz(metin: string, simdi: Date): string | null {
   const m = /^\s*(?:(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\s+)?(\d{1,2})[:.](\d{2})\s*$/.exec(metin);

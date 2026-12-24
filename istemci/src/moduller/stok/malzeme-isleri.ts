@@ -1,7 +1,7 @@
 import type { GelecekSepetCevabi, IsMalzemeleriCevabi, MalzemeIstegi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { KontrolIsi } from './kontrol-kurallar.ts';
-import { acikIstek, isteMiktari, malzemeYetiyor } from './is-malzeme-durumu.ts';
+import { acikIstek, eldekiMalzeme, isteMiktari, malzemeYetiyor } from './is-malzeme-durumu.ts';
 
 // Okut'un malzeme ekranları iş iş gruplanır (4843, kullanıcı A'yı seçti): operatörde satır iş, depocuda gideceği ya da geldiği yerdir. Büyük
 // kart satır açılınca çizilir; satır, basınca yazılacak malzemeyi ve sayısını kendi üstünde söyler.
@@ -73,10 +73,10 @@ export function durumSayilari(g: IsGrubu): { durum: string; ton: RozetTonu; sayi
   return l.length > 1 ? l.filter((x) => x.durum !== BURADA) : l;
 }
 
-export const BURADA = 'Burada', EKSIK = 'Eksik', ISTENDI = 'İstendi', GELDI = 'Geldi', HAZIR = 'Hazır';
+export const BURADA = 'Burada', EKSIK = 'Eksik', ISTENDI = 'İstendi', GELDI = 'Geldi', HAZIR = 'Hazır', YOLDA = 'Yolda';
 export function gelenBolumleri<C>(gruplar: readonly IsGrubu<C>[]): IsBolumu<C>[] {
   const geldi = (g: IsGrubu) => g.kartlar.some((k) => k.eylem === 'al');
-  const eksik = (g: IsGrubu) => g.kartlar.some((k) => k.durum === EKSIK || k.durum === ISTENDI);
+  const eksik = (g: IsGrubu) => g.kartlar.some((k) => k.durum === EKSIK || k.durum === ISTENDI || k.durum === YOLDA);
   const oteki = gruplar.filter((g) => !g.simdi);
   // Tek iş varsa kapalı bölüm onu iki dokunuş geriye atar.
   const kapali = gruplar.length > 1;
@@ -91,12 +91,14 @@ export function gelenBolumleri<C>(gruplar: readonly IsGrubu<C>[]): IsBolumu<C>[]
 type Is = IsMalzemeleriCevabi['isler'][number];
 type IsMalzemesi = Is['malzemeler'][number];
 // İşin girdisinin hâli. Gelen teslim ya da önceki istasyonda bekleyen parça eksiği karşılıyorsa girdi ayrıca gösterilmez: aynı malzeme için hem
-// "Teslim al" hem "İste" çıkmasın. Yoldaki yalnız bir kısmını karşılıyorsa ikisi de durur; istenen miktar sunucudaki gibi yoldakini düşmez.
-export function girdiHali(m: IsMalzemesi, uretimEmriId: number, gelenler: readonly Teslim[], bekleyenler: GelecekSepetCevabi['satirlar']): { hal: 'tamam' | 'gelende' | 'istendi' | 'eksik'; yolda: number } {
+// "Teslim al" hem "İste" çıkmasın. Yoldaki yalnız bir kısmını karşılıyorsa ikisi de durur; istenen miktar yoldakini düşer (isteMiktari).
+// Eksiği karşılayan teslim bu kişinin gelenlerinde görünmeyebilir (birleşmiş emrin başka kolu, başka alıcı): girdi `yolda` diye durur, istenmez.
+export function girdiHali(m: IsMalzemesi, uretimEmriId: number, gelenler: readonly Teslim[], bekleyenler: GelecekSepetCevabi['satirlar']): { hal: 'tamam' | 'gelende' | 'istendi' | 'yolda' | 'eksik'; yolda: number } {
   const yolda = [...gelenler, ...bekleyenler].filter((x) => x.uretimEmriId === uretimEmriId && x.malzemeId === m.malzemeId).reduce((t, x) => t + Number(x.miktar), 0);
   if (malzemeYetiyor(m)) return { hal: 'tamam', yolda };
-  if (yolda > 0 && yolda + 1e-9 >= Number(isteMiktari(m))) return { hal: 'gelende', yolda };
-  return { hal: m.istek !== null && acikIstek(m.istek.durum) ? 'istendi' : 'eksik', yolda };
+  if (yolda > 0 && yolda + 1e-9 >= Number(m.gereken) - eldekiMalzeme(m)) return { hal: 'gelende', yolda };
+  if (m.istek !== null && acikIstek(m.istek.durum)) return { hal: 'istendi', yolda };
+  return { hal: Number(isteMiktari(m)) === 0 ? 'yolda' : 'eksik', yolda };
 }
 
 // Depo isteği buradan teslim edilir mi (Hazırlık'taki "Teslim et" ile aynı koşul): hazırlanan ya da toplama listesindeki isteğin lotu doğmuştur,

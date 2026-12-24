@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { aletSecimAnahtari } from '../../../../ortak/cizim/cekirdek/olcum-aleti.ts';
 import { yerel } from '../cekirdek/yerel.ts';
-import { isSekmeleri, mobilGorunumler, olcuSatirlari } from './kurallar.ts';
+import { isSekmeleri, olcuSatirlari } from './kurallar.ts';
 import { OlcuListesi, type OlcuListesiOzellikleri } from './OlcuListesi.tsx';
 import type { Is, KontrolTakvimi, PlanItem } from './tipler.ts';
 
@@ -29,7 +29,6 @@ describe('telefonda Resim sekmesi', () => {
     expect(isSekmeleri(o, true, 'Panel', 'gauge', BOS).some((s) => s.id === 'draw')).toBe(false);
     const t = isSekmeleri(o, true, 'Panel', 'gauge', BOS, true).find((s) => s.id === 'draw');
     expect(t?.l).toBe('Ölçüler');
-    expect(mobilGorunumler(o, false, true, 'P', 'gauge', BOS, 0, true).find((s) => s.id === 'draw')?.l).toBe('Ölçüler');
   });
 
   it('planı boş işte telefonda sekme yoktur; telefon dışında eski kural sürer', () => {

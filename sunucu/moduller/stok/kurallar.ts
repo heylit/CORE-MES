@@ -1423,8 +1423,16 @@ export function birikimliMiktar(adetBinde: bigint, onceki: bigint, birimMiktar: 
   const o = oranliAdet(onceki > 0n ? onceki : 0n, oran);
   return adetMiktari(oranliAdet((onceki > 0n ? onceki : 0n) + adetBinde, oran) - o, birimMiktar, bolen, o);
 }
+// İşin girdisinden istenecek ya da başka yerden alınacak miktar (4868): yolda gelen de düşer, aynı malzeme iki kez istenmez. eldeki yolda sayılmadan
+// yetiyorsa sıfırdır; yoldaKarsiliyor eksiği yalnız yoldakinin kapattığını söyler.
+export function istenecekGirdi(m: { gereken: string; istasyonda: string; emreVerilen?: string | undefined; yolda?: string | undefined }): { miktar: bigint; yoldaKarsiliyor: boolean } {
+  const eldeOlmayan = binde(m.gereken) - binde(m.emreVerilen ?? '0') - binde(m.istasyonda);
+  const miktar = eldeOlmayan - binde(m.yolda ?? '0');
+  return { miktar: miktar > 0n ? miktar : 0n, yoldaKarsiliyor: eldeOlmayan > 0n && miktar <= 0n };
+}
 // İş malzemesi istenemez: kalan iş yok ya da karşılanmış. Hurdaya giden parça kalandan düşer (4772); yerine malzeme genel istekle istenir.
-export function isMalzemesiYeterli(kalanAdet: number, emreVerilen: boolean): string {
+export function isMalzemesiYeterli(kalanAdet: number, emreVerilen: boolean, yoldaBekleyen = false): string {
+  if (kalanAdet > 0 && yoldaBekleyen) return 'Kalan işin malzemesi yolda; istek gerekmez, önce geleni teslim alın.';
   const neden = kalanAdet === 0 ? 'Bu adımda işlenecek parça kalmadı.' : emreVerilen ? 'Kalan işin malzemesi emre verilmiş ya da istasyonda; istek gerekmez.' : 'Kalan iş için istasyonda yeterli var.';
   return `${neden} Hurda yerine malzeme gerekiyorsa Malzeme iste'den ayrıca isteyin.`;
 }

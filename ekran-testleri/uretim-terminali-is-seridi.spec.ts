@@ -39,13 +39,13 @@ async function kartAc(page: Page, genislik: number, veri: Veri, buyuk: boolean, 
 
 const satirSay = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].filter((k) => k.width > 1).map((k) => Math.round(k.top / 4))).size; };
 
-async function kesilmez(kart: Locator): Promise<void> {
+async function kesilmez(kart: Locator, alanlar: readonly string[]): Promise<void> {
   await expect(async () => {
     const olcu = await kart.locator('.tc-ik-alan').evaluateAll((l) => l.map((a) => {
       const e = a.querySelector<HTMLElement>(':scope > small')!, v = a.querySelector<HTMLElement>(':scope > :is(b, h2)')!;
       return { ad: e.textContent, yatay: v.scrollWidth - v.clientWidth, dikey: v.scrollHeight - v.clientHeight, etiket: e.scrollWidth - e.clientWidth, top: Math.round(e.getBoundingClientRect().top) };
     }));
-    expect(olcu.map((o) => o.ad)).toEqual(['Üretim emri', 'Operasyon', 'Hedef']);
+    expect(olcu.map((o) => o.ad)).toEqual(alanlar);
     for (const o of olcu) {
       expect(o.yatay, `${o.ad ?? ''} değeri yatayda kesiliyor`).toBeLessThanOrEqual(1);
       expect(o.dikey, `${o.ad ?? ''} değeri dikeyde kesiliyor`).toBeLessThanOrEqual(2);
@@ -71,7 +71,8 @@ test.describe('iş kartı', () => {
     test(`${String(d.genislik)} genişlikte ${d.veri} veride${d.buyuk ? ' %130 yazıda' : ''} değer, kod ve etiket kesilmez`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
       const kart = await kartAc(page, d.genislik, d.veri, d.buyuk, ac);
-      await kesilmez(kart);
+      // 4870: dik tablet telefonla aynı düzendedir; hedef sayaçta, adım sırası operasyonun yanında yazar.
+      await kesilmez(kart, d.genislik < 1024 ? ['Üretim emri', 'Operasyon · adım 1/1'] : ['Üretim emri', 'Operasyon', 'Hedef']);
       expect(await kart.locator('.tc-ik-alan h2').evaluate(satirSay), 'emir no bölünüyor').toBe(1);
       expect(await kart.locator('.tc-ik-ad').evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), 'parça adı').toBeLessThanOrEqual(2.1);
       if (d.veri === 'uzun') { await expect(kart).toContainText('Rev 01'); await expect(kart).not.toContainText('Rev Rev'); }

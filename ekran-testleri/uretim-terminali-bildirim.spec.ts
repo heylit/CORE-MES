@@ -43,18 +43,21 @@ const rihtim = (page: Page) => page.getByRole('navigation', { name: 'Açılır s
 const YERINDE = '.tc-ay1-f-sag button, .tc-ay1-sayac, .tc-sp-alan, .tc-ay1-simdi, .tc-ik, .tc-ay1-acilir-sekmeler button, .tc-ay1-alt button, .tc-ay1-tuslar button';
 const yerler = (page: Page) => page.locator(YERINDE).evaluateAll((l) => l.filter((e) => !e.closest('.tc-ay1-geri-al')).map((e) => {
   const r = e.getBoundingClientRect();
-  return `${(e.getAttribute('aria-label') ?? e.className).slice(0, 40)} ${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}`;
+  // Sekmenin adı bildirim sayısını da söyler; yer karşılaştırmasında sayı değil yer ölçülür.
+  return `${(e.getAttribute('aria-label') ?? e.className).replace(/, \d+ bildirim$/, '').slice(0, 40)} ${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}`;
 }));
 // Sayfadaki görünür her düğme (4749: Teslim al, Teslim et, Etiket ve Çağır da). Büyük iki yüzeyde (telefonda işin adı, sayı düzeltme) alt
 // kenar örtülebilir; yazıları açık kalır. 4870: kartın tek yeri üst çubuktur; orada istasyon, makine, kişi, çağrı çipi ve zilin üstüne gelir, Çağır,
-// Okut ve hesap açık kalır.
+// Okut ve hesap açık kalır. Çağır da üst çubuktaysa kart alttaki alanda yer tutar ve hiçbir düğmeyi örtmez. Kayan görünümün alttaki alanın
+// altında kalan parçası ekranda değildir: yalnız ekranda görünen parça örtülmüş sayılır.
 const tusUstunde = (page: Page) => page.locator('.tc-ay1-yuzen-kart, .tc-bildirimler > .tc-bildirim').evaluateAll((l) => l.flatMap((k) => {
-  const a = k.getBoundingClientRect();
+  const a = k.getBoundingClientRect(), cubukta = !!k.closest('.tc-ay1-kabukta');
   const yuzey: Record<string, string> = { 'tc-ik-parca': '.tc-ik-ad', 'tc-sp-govde': '.tc-sp-sayi' };
-  return [...document.querySelectorAll('button, a[href]')].filter((t) => !t.closest('.tc-ay1-yuzen, .tc-bildirimler'))
-    .filter((t) => !t.closest('.tc-ay1-kabukta') || /^Çağır/.test((t.textContent ?? '').trim())).filter((t) => {
+  return [...document.querySelectorAll('button, a[href], input, select, textarea')].filter((t) => !t.closest('.tc-ay1-yuzen, .tc-bildirimler'))
+    .filter((t) => !cubukta || !t.closest('.tc-ay1-kabukta') || /^Çağır/.test((t.textContent ?? '').trim())).filter((t) => {
     const b = (t.querySelector(yuzey[t.className] ?? ':not(*)') ?? t).getBoundingClientRect();
-    return b.width > 0 && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const alt = Math.min(b.bottom, t.closest('.tc-ay1-gorunum')?.getBoundingClientRect().bottom ?? Infinity);
+    return b.width > 0 && a.left < b.right - 1 && b.left < a.right - 1 && a.top < alt - 1 && b.top < a.bottom - 1;
   }).map((t) => t.getAttribute('aria-label') ?? t.textContent ?? '');
 }));
 
@@ -227,6 +230,25 @@ test.describe('bildirim yerleşimi oynatmaz (4696)', () => {
     });
   }
 
+  // 4870 C11: Çağır üst çubuktayken kart alttaki alanda yer tutar; hiçbir düğmenin (üst çubuk dahil) ve ölçü kutusunun üstüne gelmez.
+  for (const buyuk of [false, true]) test(`İşim dışındaki görünümlerde ret kartı düğme ve ölçü kutusu örtmez${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name === 'g1280', 'sekmeler yalnız dar düzende');
+    if (buyuk) await yazi130(page);
+    await calisan(page, true);
+    await ac('/uretim-terminali');
+    const arti = page.getByRole('button', { name: /İyi \+1/ }).first();
+    await expect(arti).toBeEnabled({ timeout: 15_000 });
+    await arti.click();
+    const kart = page.locator('.tc-ay1-yuzen-kart', { hasText: RET });
+    await expect(kart).toBeVisible();
+    for (const ad of ['Resim ve ölçü', 'Sıradaki']) {
+      await page.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: new RegExp(`^${ad}`) }).click();
+      await expect(kart).toBeInViewport({ ratio: 1 });
+      expect(await tusUstunde(page), ad).toEqual([]);
+      await expect(page.getByRole('button', { name: 'Çağır' }).filter({ visible: true }).first(), ad).toBeVisible();
+    }
+  });
+
   test('Geri al çıkınca ve kalkınca tuşlar yerinde; Geri al hiçbir tuşa binmez', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'Geri al tuş sütununda yalnız geniş düzendedir');
     await calisan(page, false);
@@ -269,9 +291,9 @@ test.describe('kalite istasyonunda bildirim (4749)', () => {
     const kart = page.locator('.tc-ay1-yuzen-kart', { hasText: RET });
     await expect(kart).toBeInViewport({ ratio: 1 });
     expect(await tusUstunde(page), 'kart düğmenin üstünde').toEqual([]);
-    // Genişte sol alan kayan karar formudur (Kabul, Red, giriş alanları); kart ona hiç binmez. Telefonda sayfa kayar, altta kalan alan
-    // kaydırınca açılır.
-    if (bilgi.project.name !== 'g360') {
+    // Genişte sol alan kayan karar formudur (Kabul, Red, giriş alanları); kart ona hiç binmez. Telefonda ve dik tablette sayfa kayar, altta kalan
+    // alan kaydırınca açılır.
+    if (bilgi.project.name === 'g1280') {
       const [k, sol] = await Promise.all([kart.boundingBox(), page.locator('.tc-ay1-f-sol').boundingBox()]);
       if (!k || !sol) throw new Error('kart ya da sol alan ölçülemedi');
       expect(k.y + k.height, 'kart karar formunun üstünde').toBeLessThanOrEqual(sol.y);

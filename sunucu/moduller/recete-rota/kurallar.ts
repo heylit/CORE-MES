@@ -320,6 +320,8 @@ export interface EmirKaydi {
   // Adım alanları rotasız emrin adımlarını göstermek içindir (uretim-emirleri B13).
   isEmirleri: readonly {
     sira: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; saglamAdet: number | null; canliAdet: number | null;
+    // Çalışan adımın sağlam dışındaki sayımı; yoksa alan yok.
+    canliDiger?: { hurda: number; kararBekliyor: number; red: number } | undefined;
     ad: string; operasyonTipiId: number; istasyonId: number | null; ayarSuresiDk: string | null; birimSureDk: string | null;
     // Emirdeki üretim yeri (UE-URY): kaynak fason ise adım dışarıda yapılır; termin yalnız fasonda dolu.
     kaynak?: { tur: string; id: number } | null; terminGun?: number | null;
@@ -350,7 +352,7 @@ const kokAdimiMi = (i: EmirKaydi['isEmirleri'][number]): boolean => i.dugum == n
 // kolun yeri yine sıradan değil, adımın kolun rota adımları arasındaki sırasından bulunur (701).
 // 1476-D: çok katmanlı emirde alt düğüm adımları kökten önce sıralanır ve kökün rotasında yer almaz; kök adımın yeri yalnız kökün rota
 // adımları arasındaki sırasıdır. Alt düğüm adımı kendi düğümüyle gider (dugumleriCevir).
-function rotaYeri(e: EmirKaydi, sira: number, kol: { n: number } | null = null): number | null {
+export function rotaYeri(e: EmirKaydi, sira: number, kol: { n: number } | null = null): number | null {
   if (e.kaynakRotaRevizyonId === null) return sira;
   const i = e.isEmirleri.find((x) => x.sira === sira);
   if (i !== undefined && (ekAdimMi(i) || !kokAdimiMi(i))) return null;

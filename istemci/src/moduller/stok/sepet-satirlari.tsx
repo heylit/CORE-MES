@@ -41,7 +41,7 @@ export function GelenTeslim({ t, bitti, sade = false }: { t: Teslim; bitti?: () 
   const [redAcik, setRedAcik] = useState(false);
   const [neden, setNeden] = useState('');
   const al = useStokKomutu((g: TeslimAlGovdesi) => korumaliPost(`/stok/teslimler/${t.id}/teslim-al`, g), `${t.no} teslim alındı.`, bitti);
-  const red = useStokKomutu((g: TeslimReddetGovdesi) => api.post(`/stok/teslimler/${t.id}/reddet`, g), `${t.no} reddedildi.`, bitti);
+  const red = useStokKomutu((g: TeslimReddetGovdesi) => korumaliPost(`/stok/teslimler/${t.id}/reddet`, g), `${t.no} reddedildi.`, bitti);
   const sayilan = stokMiktari(alinan, t.miktar, t);
   const fazla = alinan.trim() !== '' && Number.isFinite(Number(sayilan)) && Number(sayilan) > Number(t.miktar) ? Math.round((Number(sayilan) - Number(t.miktar)) * 1000) / 1000 : null;
   const duzeltilen = duzeltAcik && alinan.trim() !== '';
@@ -330,27 +330,30 @@ export const gonderIsi = (x: IstasyonSepetiSatiri, miktar: string, nereden: stri
   not: miktar === x.miktar ? null : `Burada ${adetMetni(x.miktar, x)} var`,
 });
 
-const yerDegeri = (y: TeslimYeri): string => ('istasyonId' in y ? `i:${y.istasyonId}` : `k:${y.konumId}`);
-function yerCoz(deger: string): TeslimYeri | null {
+export const yerDegeri = (y: TeslimYeri): string => ('istasyonId' in y ? `i:${y.istasyonId}` : `k:${y.konumId}`);
+export function yerCoz(deger: string): TeslimYeri | null {
   const m = /^([ik]):(\d+)$/.exec(deger);
   if (!m) return null;
   return m[1] === 'i' ? { istasyonId: Number(m[2]) } : { konumId: Number(m[2]) };
 }
 
-function useYerAdi(deger: string, sonraki: IstasyonSepetiSatiri['sonraki']): string {
-  const yetkili = useIslem('stok.istek');
-  const kutu = useQuery({ queryKey: TESLIM_KUTUSU, queryFn: () => api.get<TeslimKutusuCevabi>('/stok/teslim-kutusu'), enabled: yetkili, retry: false }).data;
+export function yerAdi(kutu: TeslimKutusuCevabi | undefined, deger: string, sonraki: IstasyonSepetiSatiri['sonraki']): string {
   const y = yerCoz(deger);
   if (y === null) return '';
   if ('istasyonId' in y) return y.istasyonId === sonraki?.istasyonId ? sonraki.ad : kutu?.hedefIstasyonlar.find((i) => i.id === y.istasyonId)?.ad ?? 'Seçilen istasyon';
   const k = [...(kutu?.depoKonumlari ?? []), ...(kutu?.araAlanlar ?? [])].find((i) => i.id === y.konumId);
   return k?.ad ?? k?.kod ?? 'Seçilen yer';
 }
+function useYerAdi(deger: string, sonraki: IstasyonSepetiSatiri['sonraki']): string {
+  const yetkili = useIslem('stok.istek');
+  const kutu = useQuery({ queryKey: TESLIM_KUTUSU, queryFn: () => api.get<TeslimKutusuCevabi>('/stok/teslim-kutusu'), enabled: yetkili, retry: false }).data;
+  return yerAdi(kutu, deger, sonraki);
+}
 
 // 4404: seçenekler teslim kutusunun hedefleridir (bugünkü Teslim et'in listesi: aktif istasyonlar, ara alanlar, depo); gerisini sunucu
 // denetler. Kutu okunamazsa yalnız rotadaki sonraki istasyon kalır. Rota dışı yer engellenmez (Uyarıyla geç): satır altında söylenir ve
 // etikette SONRAKİ olarak seçilen yer basılır.
-function TeslimYeriSecimi({ istasyonId, sonraki, value, onChange }: {
+export function TeslimYeriSecimi({ istasyonId, sonraki, value, onChange }: {
   istasyonId: number; sonraki: IstasyonSepetiSatiri['sonraki']; value: string; onChange: (deger: string) => void;
 }) {
   const yetkili = useIslem('stok.istek');

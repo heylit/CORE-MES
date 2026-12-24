@@ -344,7 +344,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
 // Depocu tek kutudan malzeme, tedarikçi, emir ve projeyle arar. Emir talebin ya da kalemin kaynak talebinin emridir, fason
 // satırında iş emrinin emri. Satır sayısından bağımsız sabit sayıda toplu okuma (N+1 yok).
 // 3332: kartın stok birimi, stok biriminin kg'ı, parça ağırlığı ve alış birimi; olmayan kart haritada yok. İki toplu okuma.
-async function kartDonusumBilgileri(db: Db, nolar: number[]): Promise<Map<number, KartDonusumBilgisi>> {
+export async function kartDonusumBilgileri(db: Db, nolar: number[]): Promise<Map<number, KartDonusumBilgisi>> {
   const agirliklar = await malzemeMaliyetBilgileri(db, nolar);
   const alislar = await malzemeBirimDonusumleri(db, nolar);
   return new Map([...agirliklar].map(([no, b]) => {

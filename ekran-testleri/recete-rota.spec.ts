@@ -5,7 +5,7 @@ import { ADRES, expect, test } from './ortak.ts';
 test.use({ hesap: 'ornek.yonetici' });
 
 test('ikinci menüden bölümler arasında geçilir', async ({ page, ag, ac }) => {
-  await ac('/recete-rota/stock');
+  await ac('/recete-rota/sureler');
   const menu = page.getByRole('navigation', { name: 'Reçete ve Rota menüsü' });
   // Planlama ayrı sayfadır (658 b): Reçete ve Rota menüsünde planlama maddesi yoktur.
   await expect(menu.locator('a[href="/recete-rota/plan"]')).toHaveCount(0);

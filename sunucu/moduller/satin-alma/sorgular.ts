@@ -1449,6 +1449,30 @@ export async function teslimEkle(db: Db, t: { siparisSatirId: number; malKabulSa
     [t.siparisSatirId, t.malKabulSatirId, t.miktar, t.kisiId, t.stokMiktar, t.an]);
 }
 
+// 4839: mal kabul satırlarının net teslimi (sipariş ve stok biriminde), siparişin toplamı ve düzeltmeye engel olan durumu. Neti sıfır olan (geri alınmış) satır gelmez.
+export interface TeslimKaydi {
+  malKabulSatirId: number; siparisSatirId: number; net: string; stokNet: string; siparisTeslimi: string; talepDurumu: string; kapali: boolean; ayriliyor: boolean; faturali: boolean;
+  // Teslimin kayıt sayısı: 1 ise asıl kayıt olduğu gibi duruyor.
+  kayitSayisi: number;
+}
+export function teslimKayitlariOku(db: Db, malKabulSatirIdleri: readonly number[]): Promise<TeslimKaydi[]> {
+  return db.sorgu<TeslimKaydi>(
+    `SELECT x.mk::int AS "malKabulSatirId", s.id AS "siparisSatirId", x.net::text AS net, x.stok_net::text AS "stokNet", tt.toplam::text AS "siparisTeslimi",
+            t.durum AS "talepDurumu", p.logo_kapatma_durumu IS NOT NULL AS kapali, coalesce(g.durum = 'acik' AND g.logo_iptal_durumu IS NOT NULL, false) AS ayriliyor, x.sayi AS "kayitSayisi",
+            EXISTS (SELECT 1 FROM satin_alma_fatura_eslemesi e WHERE e.siparis_satiri_id = s.id AND e.kaldirilma IS NULL) AS faturali
+       FROM (SELECT mal_kabul_satiri_id AS mk, siparis_satiri_id AS ss, sum(miktar) AS net, sum(coalesce(stok_miktar, miktar)) AS stok_net, count(*)::int AS sayi FROM satin_alma_teslim
+              WHERE mal_kabul_satiri_id = ANY($1::bigint[]) GROUP BY 1, 2 HAVING sum(miktar) <> 0) x
+       JOIN satin_alma_siparis_satiri s ON s.id = x.ss
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_talep t ON t.id = s.talep_id
+       LEFT JOIN satin_alma_siparis_grubu g ON g.id = p.grup_id
+       JOIN LATERAL (SELECT sum(miktar) AS toplam FROM satin_alma_teslim WHERE siparis_satiri_id = s.id) tt ON true
+      ORDER BY x.mk, s.id`, [malKabulSatirIdleri]);
+}
+// Teslim yazan her yolun kilidi (teslimHedefiKilitle) talep satırıdır; birden çok sipariş kimlik sırasıyla kilitlenir.
+export const siparisTalepleriniKilitle = async (db: Db, siparisSatirIdleri: readonly number[]): Promise<string[]> => (await db.sorgu<{ id: string }>(
+  `SELECT id FROM satin_alma_talep WHERE id IN (SELECT talep_id FROM satin_alma_siparis_satiri WHERE id = ANY($1::int[])) ORDER BY id FOR UPDATE`, [siparisSatirIdleri])).map((r) => r.id);
+
 // Kart 1474: tedarikçi karnesine giden teslim olayının kaynağı. Firma siparişin teklifinden (kayıtsız tedarikçide null); net teslim
 // satırın bütün teslimlerinden, son zaman geri alınmamış mal kabullerdendir. 3711 (Risk, öneriyle): termin ilk söz verilen gündür; "Siparişi değiştir" ile ileri alınan
 // tarih tedarikçiyi aklamaz. İlk söz, satırın uygulanmış ilk termin değişikliğindeki "önce" değeridir (satırın kendi tarihi yoksa başlığınki);

@@ -24,6 +24,7 @@ import { NumaraKurallari } from './NumaraKurallari.tsx';
 import { OrtakCihazlar } from './OrtakCihazlar.tsx';
 import { SayfaAyarlari } from './SayfaAyarlari.tsx';
 import { VeriTemizleme } from './VeriTemizleme.tsx';
+import { EskiKayitlar } from './EskiKayitlar.tsx';
 import { Yedekler } from './Yedekler.tsx';
 import { FirmaKodlari } from './FirmaKodlari.tsx';
 import { KurumLogosu, SurumBilgisi } from './KurumAyarlari.tsx';
@@ -466,7 +467,7 @@ function Formlar({ ekranlar }: { ekranlar: readonly AyarEkrani[] }) {
   );
 }
 
-type SayfaSekmesi = 'genel' | 'gorunum' | 'sayfalar' | 'onay' | 'firma' | 'numara' | 'formlar' | 'baglanti' | 'eposta' | 'moduller' | 'guncelleme' | 'yedek' | 'temizlik' | 'cihazlar';
+type SayfaSekmesi = 'genel' | 'gorunum' | 'sayfalar' | 'onay' | 'firma' | 'numara' | 'formlar' | 'baglanti' | 'eposta' | 'moduller' | 'guncelleme' | 'yedek' | 'temizlik' | 'eski-kayitlar' | 'cihazlar';
 
 const SEKMELER: readonly Sekme<SayfaSekmesi>[] = [
   { anahtar: 'genel', baslik: 'Genel', simge: 'gear' },
@@ -482,6 +483,7 @@ const SEKMELER: readonly Sekme<SayfaSekmesi>[] = [
   { anahtar: 'guncelleme', baslik: 'Güncelleme', simge: 'download' },
   { anahtar: 'yedek', baslik: 'Yedekler', simge: 'box' },
   { anahtar: 'temizlik', baslik: 'Veri temizleme', simge: 'trash' },
+  { anahtar: 'eski-kayitlar', baslik: 'Eski kayıtlar', simge: 'edit' },
   { anahtar: 'cihazlar', baslik: 'Ortak cihazlar', simge: 'laptop' },
 ];
 
@@ -516,7 +518,7 @@ export function SistemAyarlari({ ekranlar = ayarEkranlari }: { ekranlar?: readon
   // E-posta sekmesi yalnız e-postayı yönetebilene çıkar; göremeyen ayar yazarı gönderim ayarlarını Genel'de bulur.
   const epostaYonetir = islemler.includes('bildirim.eposta-yonet');
   const sekmeler = SEKMELER.filter((s) => (s.anahtar !== 'moduller' || moduller.length > 0) && (s.anahtar !== 'formlar' || formEkranlari.length > 0)
-    && (s.anahtar !== 'guncelleme' || guncelleyebilir) && (s.anahtar !== 'yedek' || yedekleyebilir) && (s.anahtar !== 'temizlik' || temizleyebilir)
+    && (s.anahtar !== 'guncelleme' || guncelleyebilir) && (s.anahtar !== 'yedek' || yedekleyebilir) && ((s.anahtar !== 'temizlik' && s.anahtar !== 'eski-kayitlar') || temizleyebilir)
     && (s.anahtar !== 'cihazlar' || cihazKaydedebilir) && (s.anahtar !== 'eposta' || epostaYonetir));
   // Başka ekranlardan `?sekme=onay` gibi bağlantıyla doğrudan sekmeye gelinir; geçersiz ad Genel'e düşer.
   const istenen = useSearchParams()[0].get('sekme');
@@ -567,6 +569,7 @@ export function SistemAyarlari({ ekranlar = ayarEkranlari }: { ekranlar?: readon
         {gecerli === 'guncelleme' && <Guncelleme />}
         {gecerli === 'yedek' && <Yedekler />}
         {gecerli === 'temizlik' && <VeriTemizleme />}
+        {gecerli === 'eski-kayitlar' && <EskiKayitlar />}
         {gecerli === 'cihazlar' && <OrtakCihazlar />}
       </div>
     </div>

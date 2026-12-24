@@ -26,7 +26,7 @@ async function kur(page: Page, tmi: Record<string, unknown>): Promise<void> {
   await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: { gelen: { bekleyen: [], yolda: [] }, cikan: [], edilen: [] } }));
 }
 const satir = (page: Page) => page.locator('.tc-ay1-yuzen-kart').first();
-const darMi = (ad: string) => ad === 'g360';
+const darMi = (ad: string) => ad !== 'g1280';
 
 test.describe('Üretim Terminali SmartES çalışması (4623 B3)', () => {
   test.use({ hesap: 'ornek.operator1' });

@@ -2052,6 +2052,8 @@ export const isMalzemeleriCevabi = z.object({
       birAdet: ondalikMetinSemasi, gereken: ondalikMetinSemasi, istasyonda: ondalikMetinSemasi, eksik: z.boolean(),
       // Gerekenin emre elle verilenden (üretime sarf) karşılanan payı; istasyon bakiyesinde değildir. Yoksa alan gelmez.
       emreVerilen: ondalikMetinSemasi.optional(),
+      // Bu emir için bu istasyona yolda, alınmamış miktar; istek onu düşer (4868). Yoksa alan gelmez.
+      yolda: ondalikMetinSemasi.optional(),
       yerler: uretimHazirligiCevabi.shape.eksikler.element.shape.yerler,
       istek: uretimHazirligiCevabi.shape.eksikler.element.shape.istek,
       // Önceki adımın parçası: depodan istenmez, yalnız bulunduğu istasyondan alınır.
@@ -2176,6 +2178,23 @@ export const sahipsizStatuluCevabi = z.object({
   })),
 });
 export type SahipsizStatuluCevabi = z.output<typeof sahipsizStatuluCevabi>;
+// 4967 RT-1: depodaki statülü miktar ile emirlere göre süreçte bekleyen miktar, ürün ve OP başına. Bilinmeyen miktar null'dır. depoda redi
+// saymaz, karar bekleyeni sayar (kararBekleyen ayrıca verilir). emirGorunur false ise çağıranın emir okuma yetkisi yoktur: emir miktarı,
+// fark, emirler ve kaynak emir gelmez. elleVerilen: emre elle verildiği için depoda görünmeyen miktar; farktan
+// düşülmüştür. neden: statüsü bilinen satırda emir tarafının neden hesaplanamadığı.
+export const statuluKarsilastirmaCevabi = z.object({
+  emirGorunur: z.boolean(),
+  satirlar: z.array(z.object({
+    anahtar: z.string(), malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
+    urunKod: z.string().nullable(), opNo: z.number().int().nullable(), statuler: z.array(z.string()),
+    depoda: ondalikMetinSemasi.nullable(), emirlere: ondalikMetinSemasi.nullable(), fark: ondalikMetinSemasi.nullable(),
+    sahipsiz: ondalikMetinSemasi.nullable(), kararBekleyen: ondalikMetinSemasi.nullable(), elleVerilen: ondalikMetinSemasi.nullable(),
+    neden: z.enum(['rotada-yok', 'alt-parca', 'dal']).nullable(),
+    emirler: z.array(z.object({ id: z.number().int(), no: z.string(), miktar: ondalikMetinSemasi })),
+    kaynakEmir: z.object({ id: z.number().int(), no: z.string().nullable() }).nullable(), sonHareket: zamanSemasi.nullable(),
+  })),
+});
+export type StatuluKarsilastirmaCevabi = z.output<typeof statuluKarsilastirmaCevabi>;
 export const rezerveEtGovdesi = z.object({ malzemeId: kimlik, statuId: kimlik, uretimEmriId: kimlik, miktar: miktarSemasi });
 export type RezerveEtGovdesi = z.input<typeof rezerveEtGovdesi>;
 export type RezerveEtKomutu = z.output<typeof rezerveEtGovdesi>;

@@ -9,7 +9,7 @@ import {
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
-  adetMiktari, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
+  adetMiktari, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
@@ -1220,6 +1220,16 @@ describe('4772: iş malzemesi istenemez iletisi', () => {
     assert.match(isMalzemesiYeterli(0, false), /^Bu adımda işlenecek parça kalmadı\. Hurda yerine .*Malzeme iste/);
     assert.match(isMalzemesiYeterli(3, false), /^Kalan iş için istasyonda yeterli var\. Hurda yerine/);
     assert.match(isMalzemesiYeterli(3, true), /^Kalan işin malzemesi emre verilmiş ya da istasyonda; istek gerekmez\./);
+    assert.match(isMalzemesiYeterli(3, true, true), /^Kalan işin malzemesi yolda; .*teslim alın\.$/);
+    assert.match(isMalzemesiYeterli(0, false, true), /^Bu adımda işlenecek parça kalmadı/);
+  });
+  test('4868: istenecek miktar gerekenden istasyondaki, emre verilen ve yolda olan düşülerek bulunur, sıfırın altına inmez', () => {
+    const m = { gereken: '40', istasyonda: '10' };
+    assert.deepEqual(istenecekGirdi(m), { miktar: 30_000n, yoldaKarsiliyor: false });
+    assert.deepEqual(istenecekGirdi({ ...m, yolda: '15.000' }), { miktar: 15_000n, yoldaKarsiliyor: false });
+    assert.deepEqual(istenecekGirdi({ ...m, emreVerilen: '5', yolda: '15' }), { miktar: 10_000n, yoldaKarsiliyor: false });
+    for (const yolda of ['30', '42']) assert.deepEqual(istenecekGirdi({ ...m, yolda }), { miktar: 0n, yoldaKarsiliyor: true });
+    assert.deepEqual(istenecekGirdi({ ...m, istasyonda: '40', yolda: '5' }), { miktar: 0n, yoldaKarsiliyor: false }, 'eldeki yetiyorsa yoldaki sebep değildir');
   });
 });
 
