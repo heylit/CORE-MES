@@ -9,7 +9,7 @@ import { TEKLIF_DURUMU, miktarMetni, paraMetni, tarihMetni } from './gorunum.ts'
 import { SayfaBasligi } from './SayfaBasligi.tsx';
 import { TalepKademeleri, type TalepSonucu } from './TalepKademeleri.tsx';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
-import { iskontoOnayiBekler, kabulSonrasiMi, surumVerilir } from './surum-kosullari.ts';
+import { kabulSonrasiMi, onayNedenleri, surumOnayiBekler, surumVerilir } from './surum-kosullari.ts';
 import { TerminFiyat } from './TerminFiyat.tsx';
 import { useOdemeListeleri } from './OdemeSecici.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
@@ -89,7 +89,8 @@ function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; tek
 
   if (verilen !== null) {
     const son = verilen.surumler.at(-1) ?? null;
-    const bekler = verilen.durum === 'onay-bekliyor' || iskontoOnayiBekler(verilen);
+    const bekleyenler = son === null || !surumOnayiBekler(verilen) ? [] : onayNedenleri(son, verilen.paraBirimi);
+    const bekler = verilen.durum === 'onay-bekliyor' || surumOnayiBekler(verilen);
     return (
       <section className="tc-sp">
         <SayfaBasligi baslik={`Teklif ver: ${verilen.no}`} alt={verilen.baslik} geriYol={teklifYolu} geriMetni="Teklife dön" />
@@ -98,7 +99,7 @@ function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; tek
             <p className={bekler ? 'tc-sp-bildirim tc-sp-bildirim-uyari' : 'tc-sp-bildirim tc-sp-bildirim-tamam'} role="status">
               <strong>{`Sürüm ${String(verilen.sonSurumNo ?? '')} ${bekler ? 'onay bekliyor' : 'verildi'}`}</strong>
               {bekler
-                ? ' İskonto ya da termin onayı verilince teklif müşteriye gider; teklif formu onaydan sonra alınır.'
+                ? `${bekleyenler.length === 0 ? '' : ` Neden: ${bekleyenler.join('; ')}.`} Onay verilince teklif müşteriye gider; teklif formu onaydan sonra alınır.`
                 : ` ${son === null ? '' : `Tutar ${paraMetni(son.toplam, verilen.paraBirimi)}${son.iskontoOrani === null ? '' : `, iskonto %${miktarMetni(son.iskontoOrani)}`}. `}Teklif formunu yazdırın ya da PDF alın.`}
               {kabulSonrasiMi(verilen) && ` Kabul edilen sürüm ${String(verilen.kabulSurumu ?? '')}${verilen.durum === 'siparis' ? ' ve sipariş' : ''} yerinde kalır; müşteri yeni sürümü kabul edince teklifte kaydedin.`}
             </p>

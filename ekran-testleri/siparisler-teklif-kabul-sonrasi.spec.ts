@@ -34,6 +34,8 @@ async function siparisliTeklif(page: Page): Promise<Kurulum> {
   const d = await post<{ teklif: Teklif }>(page, `/siparisler/teklifler/${String(t.id)}/siparise-donustur`, { surum: t.surum, siparisTarihi: bugun, termin: sonra, kdvOrani: '20', musteriSiparisNo: null });
   t = d.teklif;
   t = await post<Teklif>(page, `/siparisler/teklifler/${String(t.id)}/surum-ver`, { surum: t.surum, fiyatlar: fiyat('8'), kdvOrani: '20', odemeKosulu: '45 gün' });
+  // %20 fiyat indirimi müdür onayı ister (4935); onaysız sürüm kabul edilmez.
+  t = await post<Teklif>(page, `/siparisler/teklifler/${String(t.id)}/iskonto-onayla`, { surum: t.surum });
   t = await post<Teklif>(page, `/siparisler/teklifler/${String(t.id)}/kabul`, { surum: t.surum, surumNo: 2 });
   return { teklif: t, siparisTarihi: bugun, termin: sonra, malzemeNo: kart!.no };
 }

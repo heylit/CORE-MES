@@ -284,7 +284,7 @@ describe('verilmiş teklifi düzenleme (gerçek PostgreSQL, gerçek giriş)', ()
     assert.equal((await komut<{ mesaj: string }>(t, 'kabul', { surumNo: 2 }, 422)).mesaj, KABUL_KALEMLERI_FARKLI);
     assert.deepEqual(await dokum(t.id), once);
     t = await komut(t, 'surum-ver', { fiyatlar: t.satirlar.map((s) => ({ satirId: s.id, birimFiyat: '9' })), ...KOSUL });
-    t = await komut(t, 'kabul', { surumNo: 3 });
+    t = await komut(await komut(t, 'iskonto-onayla', {}), 'kabul', { surumNo: 3 });
     const s = await siparisi(d.siparisId);
     assert.equal((await gonder(`/siparisler/${d.siparisId}/onayla`, { surum: s.surum })).statusCode, 200);
     const u = await komut<SiparisDonusumCevabi>(t, 'siparise-uygula', { siparisSurum: (await siparisi(d.siparisId)).surum, surumNo: 3, gerekce: 'Deneme fiyatı' });

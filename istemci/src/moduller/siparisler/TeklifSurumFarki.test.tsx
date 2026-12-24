@@ -9,7 +9,7 @@ import { TeklifSurumu } from './TeklifSurumu.tsx';
 const SURUM1 = {
   surumNo: 1, iskontoOrani: '0.00', teslimGun: 30, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2026-11-20', aciklama: null, olusturma: '2026-11-12T10:20:00+03:00',
   fiyatlar: [{ satirId: 11, birimFiyat: '120.0000', iskontoluFiyat: '120.0000', tutar: '24000.00', birimFiyati: null }], toplam: '24000.00',
-  kdvOrani: '20.00', kdvTutari: '4800.00', genelToplam: '28800.00', iskontoOnaylayan: null, iskontoOnayAni: null,
+  kdvOrani: '20.00', kdvTutari: '4800.00', genelToplam: '28800.00', iskontoOnaylayan: null, iskontoOnayAni: null, onay: { gerekir: false, indirim: null, tutar: null },
 } satisfies TeklifAyrintiCevabi['surumler'][number];
 const SURUM2 = {
   ...SURUM1, surumNo: 2, iskontoOrani: '5.00', teslimGun: 25,

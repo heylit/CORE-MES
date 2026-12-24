@@ -17,7 +17,7 @@ export const useOnaylayabilir = (): boolean => useIslemVar('siparisler.onayla');
 export const useRfqYazar = (): boolean => useIslemVar('siparisler.rfq-yaz');
 export const useRfqDegerlendirir = (): boolean => useIslemVar('siparisler.rfq-degerlendir');
 export const useRfqKararVerir = (): boolean => useIslemVar('siparisler.rfq-karar');
-// 291 a: eşiği aşan teklif iskontosunu yalnız müdür onaylar.
+// 291 a, 4935: onay isteyen teklif sürümünü (iskonto, fiyat indirimi, tutar) yalnız müdür onaylar.
 export const useIskontoOnaylar = (): boolean => useIslemVar('siparisler.iskonto-onayla');
 // 180: fiyat, tutar ve teklif sürümü yalnız fiyatı görene; sunucu da bu alanları boş döner.
 export const useFiyatGorur = (): boolean => useIslemVar('siparisler.fiyat-oku');

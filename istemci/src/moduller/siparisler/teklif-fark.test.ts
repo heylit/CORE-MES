@@ -6,7 +6,7 @@ import { farkVarMi, surumFarki } from './teklif-fark.ts';
 const S1: Surum = {
   surumNo: 1, iskontoOrani: '0.00', teslimGun: 30, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2026-11-20', aciklama: 'İlk fiyat', olusturma: '2026-11-12T10:20:00+03:00',
   fiyatlar: [{ satirId: 1, birimFiyat: '120.0000', iskontoluFiyat: '120.0000', tutar: '24000.00', birimFiyati: null }, { satirId: 2, birimFiyat: '45.5000', iskontoluFiyat: '45.5000', tutar: '22750.00', birimFiyati: null }],
-  toplam: '46750.00', kdvOrani: '20.00', kdvTutari: '9350.00', genelToplam: '56100.00', iskontoOnaylayan: null, iskontoOnayAni: null,
+  toplam: '46750.00', kdvOrani: '20.00', kdvTutari: '9350.00', genelToplam: '56100.00', iskontoOnaylayan: null, iskontoOnayAni: null, onay: { gerekir: false, indirim: null, tutar: null },
 };
 const S2: Surum = {
   ...S1, surumNo: 2, iskontoOrani: '5.00', teslimGun: 25, odemeKosulu: '45 gün', aciklama: 'Son fiyat',

@@ -31,7 +31,7 @@ export const SIPARIS_ASAMASI: Readonly<Partial<Record<SiparisAsamasi, { etiket: 
   faturalandi: { etiket: 'Faturalandı', ton: 'tamam' },
 };
 
-// 291 a: sözleşmedeki ISKONTO_ONAY_ESIGI (istemci sözleşmeden değer ithal etmez); sınırı sunucu uygular, ekran yalnız haber verir.
+// 291 a: sözleşmedeki ISKONTO_ONAY_ESIGI (istemci sözleşmeden değer ithal etmez); sınırı sunucu uygular, ekran yalnız yazar.
 export const ISKONTO_ONAY_ESIGI = 10;
 
 // SIP-4 a: sözleşmedeki para birimi listesi (satın almayla aynı); denetimi sunucu yapar. Liste öncesi kayıtta duran kod, kullanıcı

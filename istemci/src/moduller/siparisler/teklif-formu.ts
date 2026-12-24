@@ -11,7 +11,7 @@ export const FORM_SOZLERI = {
     tel: 'Tel', ilgili: 'İlgili', vergi: 'Vergi no', termin: 'Termin', unvan: 'Ünvan', adres: 'Adres', konu: 'Konu', kod: 'Kod', aciklama: 'Açıklama',
     birim: 'Birim', yerlilik: 'Yerlilik', dokumanNo: 'Doküman no', yayin: 'Yayın tarihi', revTarihi: 'Rev. tarihi', revNo: 'Rev. no', vergiDairesi: 'Vergi dairesi', tur: 'Tür',
     satisTeklifi: 'Satış teklifi', firmaOnayi: 'FİRMA ONAYI / COMPANY CONFIRMATION', musteriOnayi: 'MÜŞTERİ ONAYI / CUSTOMER CONFIRMATION',
-    gizlilikDerecesi: 'Gizlilik derecesi', gizlilik: 'TASNİF DIŞI', teklifiVeren: 'Teklifi veren', odemeVeFiyat: 'Ödeme ve fiyat',
+    onayBekler: 'ONAY BEKLİYOR', onaysizVerilmez: 'Bu sürüm onaylanmadı; müşteriye verilmez.', gizlilikDerecesi: 'Gizlilik derecesi', gizlilik: 'TASNİF DIŞI', teklifiVeren: 'Teklifi veren', odemeVeFiyat: 'Ödeme ve fiyat',
     teslimatVeReferans: 'Teslimat ve referans', kdvOrani: 'KDV %', teslimTarihi: 'Teslim tarihi', isk: 'isk.', teklifSartlari: 'Teklif şartları',
     hazirlayan: 'Hazırlayan', onaylayan: 'Onaylayan', musteriOnayiKisa: 'Müşteri onayı', imza: 'İmza', adSoyadTarih: 'Ad Soyad / Tarih', kaseImza: 'Kaşe / İmza',
     olusturan: 'Bu doküman {KURUM} tarafından oluşturulmuştur.', kontrolsuzKopya: 'KONTROLSÜZ KOPYA',
@@ -31,7 +31,7 @@ export const FORM_SOZLERI = {
     tel: 'Tel', ilgili: 'Attn.', vergi: 'Tax no', termin: 'Due date', unvan: 'Name', adres: 'Address', konu: 'Subject', kod: 'Code', aciklama: 'Description',
     birim: 'Unit', yerlilik: 'Local content', dokumanNo: 'Document no', yayin: 'Issue date', revTarihi: 'Rev. date', revNo: 'Rev. no', vergiDairesi: 'Tax office', tur: 'Type',
     satisTeklifi: 'Sales quotation', firmaOnayi: 'COMPANY CONFIRMATION', musteriOnayi: 'CUSTOMER CONFIRMATION',
-    gizlilikDerecesi: 'Classification', gizlilik: 'UNCLASSIFIED', teklifiVeren: 'Offered by', odemeVeFiyat: 'Payment and price',
+    onayBekler: 'PENDING APPROVAL', onaysizVerilmez: 'This version is not approved; not to be given to the customer.', gizlilikDerecesi: 'Classification', gizlilik: 'UNCLASSIFIED', teklifiVeren: 'Offered by', odemeVeFiyat: 'Payment and price',
     teslimatVeReferans: 'Delivery and reference', kdvOrani: 'VAT %', teslimTarihi: 'Delivery date', isk: 'disc.', teklifSartlari: 'Terms of offer',
     hazirlayan: 'Prepared by', onaylayan: 'Approved by', musteriOnayiKisa: 'Customer approval', imza: 'Signature', adSoyadTarih: 'Name / Date', kaseImza: 'Stamp / Signature',
     olusturan: 'This document was issued by {KURUM}.', kontrolsuzKopya: 'UNCONTROLLED COPY',
@@ -61,7 +61,9 @@ export interface FormVerisi {
   musteri: { ad: string | null; adres: string | null; vergiDairesi: string | null; vergiNo: string | null };
   ilgili: string;
   toplam: { araToplam: string; iskontoTutari: string; kdvHaric: string; kdvOrani: string; kdvTutari: string; genelToplam: string } | null;
-  // 4422: "Onaylayan" imzası; sürümün iskonto onayını veren kişi, onay yoksa boş.
+  // Onayı bekleyen sürümün formu yalnız içeride okunur; kâğıtta müşteriye verilmeyeceği basılır.
+  onayBekler?: boolean;
+  // 4422: "Onaylayan" imzası; sürümün onayını veren kişi, onay yoksa boş.
   onaylayan?: string | null;
   // 4575: "Teklifi veren" ve "Hazırlayan" kutularında teklifi açan kişi; müşteri referansı bağlı RFQ'daki müşteri RFQ numarası.
   hazirlayan?: string | null;

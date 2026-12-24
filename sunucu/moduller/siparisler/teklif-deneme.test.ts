@@ -12,7 +12,8 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { satisTaslagiKilitleri, teklifDenemeCozucusu } from './disari.ts';
 import type { TeklifDenemeGirdisi, TeklifDenemeSonucu } from './disari.ts';
-import { DENENECEK_KALEM_YOK, ONAYLANACAK_ISKONTO_YOK, TERMIN_DENEMESI_YOK } from './kurallar.ts';
+import { DENENECEK_KALEM_YOK, ONAYLANACAK_SURUM_YOK, TERMIN_DENEMESI_YOK } from './kurallar.ts';
+import { ESKI_SURUM_TERMINI_BILINMIYOR, SURUM_ONAYSIZ_GITMEZ } from './teklif-onay-kurallari.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -265,7 +266,7 @@ describe('siparisler teklif termin ve fiyat denemesi (gerçek PostgreSQL, gerçe
     assert.deepEqual(bildirim, [{ baslik: `Termin onayı bekleyen teklif: ${t.no}` }]);
     await komut(t, 'kabul', { surumNo: 2 }, 422);
     const iskonto = await gonder(yonetici, `/siparisler/teklifler/${t.id}/iskonto-onayla`, { surum: t.surum });
-    assert.equal(iskonto.json<{ mesaj: string }>().mesaj, ONAYLANACAK_ISKONTO_YOK);
+    assert.equal(iskonto.json<{ mesaj: string }>().mesaj, ONAYLANACAK_SURUM_YOK);
     assert.equal((await gonder(operator, `/siparisler/teklifler/${t.id}/termin-onayla`, { surum: t.surum })).statusCode, 403);
     await komut({ ...t, surum: t.surum - 1 }, 'termin-onayla', {}, 409, planlama.cerez);
     t = await komut(t, 'termin-onayla', {}, 200, planlama.cerez);
@@ -378,6 +379,24 @@ describe('siparisler teklif termin ve fiyat denemesi (gerçek PostgreSQL, gerçe
     assert.equal(u.durum, 'onay-bekliyor');
     u = await komut(u, 'iskonto-onayla', {});
     assert.equal(u.durum, 'verildi');
+  });
+
+  test('TKL-26 tutar ve termin onayı birlikte aranır; termini onaya düşmüş teklifte yalnız son ve kabul edilen sürüm e-postayla gider', async () => {
+    const sinir = async (deger: number | null) => assert.equal((await gonder(yonetici, '/ayarlar/siparisler.teklif-onay-siniri/degistir', { deger })).statusCode, 200);
+    const engel = async (t: TeklifAyrintisi, surumNo: number) =>
+      (await oku(yonetici, `/siparisler/teklifler/${t.id}/eposta?surumNo=${surumNo}`)).json<{ engel: string | null }>().engel;
+    let t = await teklifAc();
+    geciktirir = true;
+    await sinir(1);
+    t = await komut(t, 'surum-ver', satisSurumu(t, '2099-07-05'));
+    await sinir(null);
+    assert.deepEqual([t.durum, t.surumler[0]?.onay?.gerekir, t.surumler[0]?.onay?.tutar?.sinir], ['onay-bekliyor', true, '1.00']);
+    t = await komut(t, 'iskonto-onayla', {});
+    assert.deepEqual([t.durum, await engel(t, 1)], ['onay-bekliyor', SURUM_ONAYSIZ_GITMEZ]);
+    t = await komut(t, 'surum-ver', { fiyatlar: t.surumler[0]?.fiyatlar.map((f) => ({ satirId: f.satirId, birimFiyat: f.birimFiyat })), iskontoOrani: '0' });
+    assert.equal(t.durum, 'verildi');
+    assert.equal(await engel(t, 1), ESKI_SURUM_TERMINI_BILINMIYOR);
+    assert.ok(![SURUM_ONAYSIZ_GITMEZ, ESKI_SURUM_TERMINI_BILINMIYOR].includes(await engel(t, 2) ?? ''));
   });
 
   test('TKL-22 (273) termin dört göz açıkken sürümü veren kendi terminini onaylayamaz (422); başka yetkili onaylar; kapalıyken veren de onaylar', async () => {

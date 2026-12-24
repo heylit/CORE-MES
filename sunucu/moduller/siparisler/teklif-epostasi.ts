@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { BELGE_EK_TOPLAM_EN_COK, belgeSablonuDoldur, type BelgeDegerleri } from '#paylasilan/sozlesme/belge-eposta-sabitleri.ts';
 import type { TeklifEpostasiGecmisiCevabi, TeklifEpostasiGovdesi, TeklifEpostasiHazirligiCevabi, TeklifEpostasiTaslagiCevabi } from '#paylasilan/sozlesme/siparisler-teklif-epostasi.ts';
@@ -10,6 +10,8 @@ import { firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { gecerliliksizMetin, teklifEpostasiCc } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import { kurumBilgisi } from './teklif-formu.ts';
+import { ESKI_SURUM_TERMINI_BILINMIYOR, SURUM_ONAYSIZ_GITMEZ } from './teklif-onay-kurallari.ts';
+import { onayBekler } from './teklif-servis.ts';
 
 // 4516 a: satış teklifini müşteriye e-postayla gönderme. Kime müşteri kartındaki adresle dolu gelir, pencerede değiştirilebilir; şablon
 // Sistem Ayarları > Belge e-postası > Satış teklifi'ndedir. Teklif PDF'i istemcinin ekrandaki formla çizip yüklediği dosyadır; yüklenen
@@ -28,12 +30,21 @@ const satisNedeni = (neden: string | null): string =>
 
 const gunMetni = (iso: string | null): string | null => (iso === null ? null : `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`);
 
+// Gönderilecek sürümün onay engeli. İskonto, indirim ve tutar onayı her sürümde ayrı durur. Termin onayı yalnız son sürümde izlenir: termini onaya
+// düşmüş teklifte, son ve kabul edilen dışındaki sürümün termini onaylandı mı bilinmez.
+async function onayEngeli(db: Db, teklif: sorgular.TeklifBaslikSatiri, surum: sorgular.TeklifSurumSatiri): Promise<string | null> {
+  const son = surum.surum_no === teklif.son_surum_no;
+  if (onayBekler(surum) || (son && teklif.durum === 'onay-bekliyor')) return SURUM_ONAYSIZ_GITMEZ;
+  if (son || surum.surum_no === teklif.kabul_surumu) return null;
+  return (await sorgular.terminOnayaDustuMu(db, teklif.id)) ? ESKI_SURUM_TERMINI_BILINMIYOR : null;
+}
+
 async function teklifVeSurum(db: Db, teklifId: number, surumNo: number) {
   const teklif = await sorgular.teklifGetir(db, teklifId);
   if (teklif === null) throw bulunamadi(TEKLIF_YOK);
   const surum = (await sorgular.teklifSurumleri(db, teklifId)).find((v) => v.surum_no === surumNo);
   if (surum === undefined) throw bulunamadi('Teklif sürümü bulunamadı.');
-  return { teklif, surum };
+  return { teklif, surum, engel: await onayEngeli(db, teklif, surum) };
 }
 
 async function oku(akis: AsyncIterable<Buffer>): Promise<Buffer> {
@@ -43,7 +54,7 @@ async function oku(akis: AsyncIterable<Buffer>): Promise<Buffer> {
 }
 
 export async function teklifEpostasiHazirlik(db: Db, k: Kullanici, teklifId: number, surumNo: number): Promise<TeklifEpostasiHazirligiCevabi> {
-  const { teklif, surum } = await teklifVeSurum(db, teklifId, surumNo);
+  const { teklif, surum, engel: onayRet } = await teklifVeSurum(db, teklifId, surumNo);
   const h = await belgeEpostasiHazirligi(db, k.id);
   const firma = await firmaOzeti(db, teklif.firma_id);
   const sablon = await belgeSablonuIcerigi(db, TUR);
@@ -51,7 +62,7 @@ export async function teklifEpostasiHazirlik(db: Db, k: Kullanici, teklifId: num
     '{teklif no}': `${teklif.no} · Sürüm ${String(surum.surum_no)}`, '{müşteri}': firma?.ad ?? null, '{geçerlilik}': gunMetni(surum.gecerlilik),
     '{gönderen}': k.ad, '{kurum}': (await kurumBilgisi(db)).unvan,
   };
-  const engel = !islemVarMi(k, 'siparisler.yaz') ? 'Teklifi yalnız satışta yazan kişi gönderir.'
+  const engel = !islemVarMi(k, 'siparisler.yaz') ? 'Teklifi yalnız satışta yazan kişi gönderir.' : onayRet !== null ? onayRet
     : !h.ozellik.acik ? satisNedeni(h.ozellik.neden) : !h.hesapVar ? 'Önce Profilim > E-posta hesabı\'nda parolanızı girin.' : null;
   return {
     acik: h.ozellik.acik, engel, hesapVar: h.hesapVar, alanAdlari: h.alanAdlari, firma: firma?.ad ?? '', kime: firma?.ePosta?.trim() || null,
@@ -66,8 +77,9 @@ type Ek = { ad: string; icerik: Buffer; kaynak: 'belge' | 'sablon' | 'yuklenen' 
 
 // Taslak ve gönderim aynı ekleri aynı kuralla toplar.
 async function iletiTopla(db: Db, k: Kullanici, teklifId: number, g: TeklifEpostasiGovdesi) {
-  const { teklif } = await teklifVeSurum(db, teklifId, g.surumNo);
+  const { teklif, engel } = await teklifVeSurum(db, teklifId, g.surumNo);
   if (teklif.arsiv_an !== null) throw cakisma('Teklif arşivde; e-postası gönderilmez.');
+  if (engel !== null) throw gecersiz(engel);
   const firma = await firmaOzeti(db, teklif.firma_id);
   const sablon = await belgeSablonuIcerigi(db, TUR);
   const ekler: Ek[] = [];

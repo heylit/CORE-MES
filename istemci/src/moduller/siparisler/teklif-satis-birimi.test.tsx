@@ -139,7 +139,7 @@ describe('4341: sürüm farkı ve form satış biriminde', () => {
   const surum = (no: number, temel: string, girilen: string | null): TeklifSurumuCevabi => ({
     surumNo: no, iskontoOrani: '0.00', teslimGun: 14, terminTarihi: null, odemeKosulu: null, gecerlilik: null, aciklama: null, olusturma: '2026-10-02T09:00:00+03:00',
     fiyatlar: [{ satirId: 11, birimFiyat: temel, iskontoluFiyat: temel, tutar: '5000.00', birimFiyati: girilen }], toplam: '5000.00',
-    kdvOrani: null, kdvTutari: null, genelToplam: null, iskontoOnaylayan: null, iskontoOnayAni: null,
+    kdvOrani: null, kdvTutari: null, genelToplam: null, iskontoOnaylayan: null, iskontoOnayAni: null, onay: { gerekir: false, indirim: null, tutar: null },
   });
   it('fiyat farkı girilen (satış birimindeki) fiyatla yazılır', () => {
     const f = surumFarki(surum(1, '125.0000', '1250.0000'), surum(2, '130.0000', '1300.0000'), true);

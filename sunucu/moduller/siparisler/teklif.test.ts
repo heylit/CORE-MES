@@ -344,6 +344,8 @@ describe('siparisler teklif (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.match(ret.body, /kosullar\.gerekce/);
     t = await komut(t, 'duzenle', duzenle('0', { gerekce: 'Garanti işi' }));
     assert.deepEqual([t.sonSurumNo, t.not], [2, 'Sürüm 2 uyarıyla verildi. Gerekçe: Garanti işi']);
+    // Fiyatı sıfıra indirmek müdür onayı ister (TKL-26); kabul gerekçeyi yeniden sormaz.
+    t = await komut(t, 'iskonto-onayla', {});
     t = await komut(t, 'kabul', { surumNo: 2 });
     assert.deepEqual([t.durum, t.not], ['kabul', 'Sürüm 2 uyarıyla verildi. Gerekçe: Garanti işi']);
   });
@@ -418,7 +420,7 @@ describe('siparisler teklif (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(t.surumler.map((v) => [v.iskontoOnaylayan, v.iskontoOnayAni]), [[null, null]]);
     const bildirim = await o().sahip.sorgu<{ baslik: string }>(
       "SELECT baslik FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = 'siparisler.iskonto-onay-bekliyor' AND yol = $2", [mudur.id, `/siparisler/teklifler/${t.id}`]);
-    assert.deepEqual(bildirim, [{ baslik: `İskonto onayı bekleyen teklif: ${t.no}` }]);
+    assert.deepEqual(bildirim, [{ baslik: `Onay bekleyen teklif: ${t.no}` }]);
     await komut(t, 'kabul', { surumNo: 1 }, 422);
     await komut(t, 'revizyon-iste', { not: 'Deneme' }, 422);
     assert.equal((await gonder(planlama, `/siparisler/teklifler/${t.id}/iskonto-onayla`, { surum: t.surum })).statusCode, 403);
