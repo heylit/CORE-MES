@@ -16,8 +16,9 @@ describe('uretim-emirleri: önceki operasyonda sayılmamış hatalı (gerçek Po
   const say = (e: Is, sira: number, adet: number) => tx((db) => emirSayim(db, op(), e.id, { tur: 'saglam', adet }, { isEmriId: e.ie[sira - 1]! }));
   const bitir = (e: Is, sira: number) => tx((db) => emirBitir(db, op(), e.id, undefined, undefined, e.ie[sira - 1]!));
   const bekle = (opNo: number) => ({ opNo, tur: 'bekleyen' as const, devirAdedi: null });
+  const op30Baslat = (e: Is) => tx((db) => emirBaslat(db, op(), e.id, undefined, undefined, e.ie[2]!));
   // OP 10 biter, OP 20 ve OP 30 aynı anda çalışır; OP 20'nin sağlamı op20 olur.
-  async function kur(adet: number, op20: number, g: { bagimsiz?: true; ikiOncul?: true } = {}): Promise<Is> {
+  async function kur(adet: number, op20: number, g: { bagimsiz?: true; ikiOncul?: true; op30Bekler?: true } = {}): Promise<Is> {
     const m = [(await istasyon()).makine, (await istasyon()).makine, (await istasyon()).makine];
     const r = await tx((db) => uretimEmriAc(db, kim('planlama_proje'), {
       malzemeNo: urunNo(), adet, teslim: null, kaynakRotaRevizyonId: rev(), projeId: projeId(),
@@ -34,7 +35,7 @@ describe('uretim-emirleri: önceki operasyonda sayılmamış hatalı (gerçek Po
     await bitir(e, 1);
     await tx((db) => emirBaslat(db, op(), e.id, undefined, undefined, e.ie[1]!));
     await say(e, 2, 1);
-    await tx((db) => emirBaslat(db, op(), e.id, undefined, undefined, e.ie[2]!));
+    if (g.op30Bekler !== true) await op30Baslat(e);
     if (op20 !== 1) await say(e, 2, op20 - 1);
     return e;
   }
@@ -213,6 +214,19 @@ describe('uretim-emirleri: önceki operasyonda sayılmamış hatalı (gerçek Po
     assert.match((await ayir(e, 2)).govde.mesaj ?? '', /^OP 20 adımından gelmedi: 2 adet/);
     const b = await kur(4, 1, { ikiOncul: true });
     assert.deepEqual((await ayir(b, 2)).govde.ayrinti, { neden: 'onceki-operasyonda-sayilmadi', adet: 1, opNo: 20, gelmedi: false });
+  });
+
+  test('K19: OP 20 kolundan katılan sağlam sayılmış kabul edilir; yalnız fazlası sorulur', async () => {
+    const e = await kur(6, 1, { op30Bekler: true });
+    const h = await ayir(e, 2, {}, 2);
+    assert.equal(h.durum, 200, JSON.stringify(h.govde));
+    await op30Baslat(e);
+    assert.equal((await ayir(e, 3)).govde.ayrinti?.adet, 2, 'kol karar beklerken parça gelmemiştir');
+    await tx((db) => hataliKarariVer(db, yonetici(), h.govde.kayitId, { karar: 'kabul', not: null, ncrKimlik: null }));
+    const c = await ayir(e, 3);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await satir(c.govde.kayitId), { a: 0, n: null });
+    assert.equal((await ayir(e, 1)).govde.ayrinti?.adet, 1);
   });
 
   test('K30: listenin sorgu sayısı kayıt sayısıyla artmaz', async () => {
