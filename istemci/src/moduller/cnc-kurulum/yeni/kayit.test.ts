@@ -152,20 +152,23 @@ describe('KayitYazici', () => {
     it('aynı alanı başkası da değiştirdiyse değer ekranda kalır, kendiliğinden yazılmaz; kişi yeniden değiştirince güncel sürümle yazılır', async () => {
       const yazilan: Record<string, unknown>[] = [];
       const isle = vi.fn(async (tip: string, veri: unknown) => {
-        if (tip === 'kayitlar') return { kayitlar: [{ anahtar: ANAHTAR, bicim: 'json', deger: { material: 'c45', inv: { T1: { qty: 5 }, T2: { qty: 3 } } }, surum: 11, ortakSurum: 11, emirSurum: 5 }] };
+        if (tip === 'kayitlar') return { kayitlar: [{ anahtar: ANAHTAR, bicim: 'json', deger: { material: 'ti', inv: { T1: { qty: 1 }, T2: { qty: 3 } } }, surum: 11, ortakSurum: 11, emirSurum: 5 }] };
         yazilan.push(veri as Record<string, unknown>);
         if (yazilan.length === 1) throw cakisma('ALAN_CAKISMASI');
         return { kayit: { surum: 12, ortakSurum: 12, emirSurum: 5 } };
       });
       const baskasi = vi.fn();
       const { y, uyarilar } = kur({ isle, durumAnahtari: ANAHTAR, baskasi }, ILK);
-      await yazdir(y, { material: 'c45', inv: { T1: { qty: 0 }, T2: { qty: 2 } } });
+      await yazdir(y, { material: 'al', inv: { T1: { qty: 1 }, T2: { qty: 2 } } });
       await vi.advanceTimersByTimeAsync(20000);
       expect(uyarilar).toEqual([ALAN_ILETISI]);
       expect(yazilan).toHaveLength(1);
       expect(baskasi).toHaveBeenCalledWith([{ alan: ['inv', 'T2'], eski: { qty: 2 }, deger: { qty: 3 } }]);
+      // İlgisiz kayıt çakışan alanı göndermez: ötekinin değeri habersiz silinmez.
       await yazdir(y, { material: 'al', inv: { T1: { qty: 0 }, T2: { qty: 3 } } });
-      expect(yazilan[1]).toMatchObject({ ortak: { surum: 11, alanlar: [['material'], ['inv', 'T1']] } });
+      expect(yazilan[1]).toMatchObject({ deger: { material: 'ti' }, ortak: { surum: 11, alanlar: [['inv', 'T1']] } });
+      await yazdir(y, { material: 'cu', inv: { T1: { qty: 0 }, T2: { qty: 3 } } });
+      expect(yazilan[2]).toMatchObject({ deger: { material: 'cu' }, ortak: { surum: 12, alanlar: [['material']] } });
     });
 
     it('iş emri başka sekmede değiştiyse sunucunun iletisi gösterilir ve yazma durur', async () => {
