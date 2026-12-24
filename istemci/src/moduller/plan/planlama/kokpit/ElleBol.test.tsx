@@ -16,8 +16,9 @@ const M = {
   tezgahlar: [{ id: 'ORN-F1', kod: 'F1', ad: '', fason: false }, { id: 'ORN-F2', kod: 'F2', ad: '', fason: false }, { id: 'ORN-F3', kod: 'F3', ad: '', fason: false }],
 } as unknown as Pick<KokpitModeli, 'isler' | 'emirler' | 'tezgahlar'>;
 
-function kur({ yazabilir = true, kayitli = null as { adet: number; m: string }[] | null, parca = null as number | null } = {}) {
+function kur({ yazabilir = true, kayitli = null as { adet: number; m: string }[] | null, parca = null as number | null, adimAdedi = null as number | null } = {}) {
   const c = ornekCalisma() as unknown as PlanlamaCalismasi;
+  if (adimAdedi !== null) Object.assign(c.D, { opAdet: { 'ORN-1.20': adimAdedi } });
   if (kayitli !== null) (c as unknown as Record<string, unknown>)['elleBol'] = { 'ORN-1.20': kayitli };
   const { t, yazilan } = sahteTaslak(c.dataVer);
   const kapat = vi.fn();
@@ -58,6 +59,15 @@ describe('Kokpit adımı elle böl (3488 c)', () => {
     expect(t.degerlendir).toHaveBeenCalledWith({ tur: 'plan-uygula', isler: ['ORN-1'] });
     fireEvent.click(within(etki).getByRole('button', { name: 'Uygula' }));
     await vi.waitFor(() => { expect(t.dizmeyiYaz).toHaveBeenCalledWith('ORN-is'); });
+  });
+
+  it('önceki adımda hurda çıkan adım kalan adediyle bölünür; sunucu emrin adediyle kurulan bölmeyi reddederdi', async () => {
+    const { yazilan, panel } = kur({ adimAdedi: 7 });
+    expect(adetler(panel).map((x) => x.value)).toEqual(['4', '3']);
+    expect(panel.querySelector('[data-toplam]')?.textContent).toMatch(/^Toplam 7 \/ 7 adet/);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Etkisini gör' }));
+    await screen.findByRole('region', { name: 'Bölmenin etkisi' });
+    expect(yazilan).toEqual([{ tur: 'elle-bol', isId: 'ORN-1.20', paylar: [{ adet: 4, tezgah: 'ORN-F1' }, { adet: 3, tezgah: 'ORN-F2' }] }]);
   });
 
   it('kayıtlı bölme yazar ve formu doldurur; Bölmeyi kaldır silme komutunu yazar; en çok altı parça; üçüncü parçadan sonra Sil çıkar', async () => {

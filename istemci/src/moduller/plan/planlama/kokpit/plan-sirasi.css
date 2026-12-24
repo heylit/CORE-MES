@@ -62,6 +62,8 @@
   .tc-pyq-ps-liste .tc-tablo-kap[data-kaydir] tbody td:is([data-sutun="tut"], [data-sutun="sec"]) { position: static; border-right: 0; }
   .tc-pyq-ps-liste .tc-tablo-kap[data-kaydir] thead th:is([data-sutun="tut"], [data-sutun="sec"]) { left: auto !important; z-index: 2; border-right: 0; }
   .tc-pyq-ps-liste .tc-tablo-kap[data-kaydir] tr > [data-sutun="emir"] { left: var(--dokunma) !important; }
+  /* Tablo menüsü düğmesi ilk iki sütunun üstünde durur; kaydırınca başlığın yazısını örtmez. */
+  .tc-pyq-ps-liste .tc-tablo-kap[data-kaydir] thead th[data-sutun="emir"] { padding-left: var(--b-6); }
 }
 .tc-pyq-ps-ana { display: block; max-width: calc(var(--b-6) * 8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-pyq-ps-liste .tc-tablo-kap[data-kompakt] td:has(> .tc-tablo-yok) { display: none; }

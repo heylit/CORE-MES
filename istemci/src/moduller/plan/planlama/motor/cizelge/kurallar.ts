@@ -392,7 +392,7 @@ export function ikincilAyrintisi(c: PlanlamaCalismasi, p: OkunanPlan, cx: Derlem
 }
 
 // Adımın adedi: adım başına girilen adet (opAdet) yoksa siparişin adedi.
-function adimAdedi(D: PlanVerisi, id: string, siparis: number): number {
+export function adimAdedi(D: PlanVerisi, id: string, siparis: number): number {
   const x = D.opAdet && typeof D.opAdet === 'object' ? (D.opAdet as Record<string, unknown>)[id] : undefined;
   return x != null && Number.isFinite(Number(x)) ? Number(x) : siparis;
 }
