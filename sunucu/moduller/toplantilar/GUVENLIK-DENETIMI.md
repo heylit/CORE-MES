@@ -13,7 +13,7 @@ Bütün yazma uçları `toplantilar.yaz`; rol dağılımı yapılmadı, işlem y
 | POST /toplantilar/:id/iptal | toplantilar.yaz | TOP-2, neden zorunlu | iptal, katılımcıya bildirim | ikinci iptal 409 |
 | POST /toplantilar/:id/yapildi | toplantilar.yaz | TOP-3 | başlamış toplantı | başlamamış 400 |
 | POST /toplantilar/:id/kararlar, /aksiyonlar | toplantilar.yaz | TOP-4; karar yalnız eklenir (tetikleyici) | yazılır | iptalde 409, katılımcı 403 |
-| POST /toplantilar/:id/aksiyonlar/:aksiyonId/durum | toplantilar.yaz | sürüm | bitti | uc-yetkisi |
+| POST /toplantilar/:id/aksiyonlar/:aksiyonId/durum | toplantilar.yaz | sürüm; TOP-28: aksiyonun açık görevi de kapanır (ayrıca `projeler.gorev-yaz` istenmez, aksiyonu kapatabilen görevini de kapatır), kontrol edeni olan ve kanıtı eksik görev kapanmaz | bitti, görevi de biter | uc-yetkisi; kontrollü ve kanıtsız görev 409 |
 | POST /toplantilar/:id/aksiyonlar/:aksiyonId/gorev | toplantilar.yaz | TOP-5, sürüm ve tekil dizin; proje açık olmalı | görev açılır | projesiz 409, ikinci çevirme 409 |
 | GET /toplantilar/:id/cizimler | biri: sayfa.cizimler, belge-merkezi.oku (CIZIM_GOREN_ISLEMLER) | TOP-6 + TOP-22; uç Çizim Merkezi okuma işlemi ister (ADR 0007 madde 4: oturum listesine girmez); servis ayrıca belge-merkezi/disari ile denetler | okuyan katılımcı görür | çizim işlemi olmayan 403 (ekran istek atmaz, yetki cümlesi), yabancı 403 |
 | GET /toplantilar/:id/cizim-secici | toplantilar.yaz | TOP-22; arama ve öneri belge-merkezi/disari ile okuyana göre süzülür | konu emrinin parça çizimi önerilir | okuma işlemi olmayan 403, uc-yetkisi |

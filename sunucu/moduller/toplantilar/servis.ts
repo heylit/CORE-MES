@@ -16,12 +16,12 @@ import { bildirimGonder, bildirimKapat, epostaGiderMi } from '../bildirim/disari
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { kayitAramaKaynaklari as malzemeKaynaklari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaAra, firmaOzeti } from '../musteri-tedarikci/disari.ts';
-import { gorunenGorevIdleri, projeGetir, projeSecenekleri, toplantiAksiyonGorevleri, toplantiAksiyonundanGorevAc } from '../projeler/disari.ts';
+import { gorunenGorevIdleri, projeGetir, projeSecenekleri, toplantiAksiyonGorevleri, toplantiAksiyonundanGorevAc, toplantiGoreviKapat, toplantiGoreviKilitle } from '../projeler/disari.ts';
 import { kayitAramaKaynaklari as siparisKaynaklari, siparisAyrintisi, rfqAra, rfqKonuOzeti, rfqMaddeleri, rfqMaddeYaz, rfqMaddeYetkisi } from '../siparisler/disari.ts';
 import { acikEmirler, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { girdileriOku, rfqBloklariniCanliOku } from './girdiler.ts';
 import {
-  BASKASININ_NOTU, BASLAMADI, GUNDEMDE_YOK, IPTAL_EDILDI, PLANLANMADI, TEK_GUN, TUTANAK_KAPALI, baslamisMi, degisiklikOzeti, goreveCevirmeReddi,
+  aksiyonDurumuReddi, BASKASININ_NOTU, BASLAMADI, GUNDEMDE_YOK, IPTAL_EDILDI, PLANLANMADI, TEK_GUN, TUTANAK_KAPALI, baslamisMi, degisiklikOzeti, goreveCevirmeReddi,
   goruntulerMi, goruntuyuSuz, hazirlikKaynaklari, hazirlikSatirlariniSuz, gorenKisi, oncekiKaynaklari, oncekiSatirlariniSuz, gorevTarihleri, gundemSirasiGecerliMi, hatirlatmaBasligi, ilgiliListesi, katilimciFarki, konuSutunlari, notDegistirirMi, yeniIlgililer, RFQ_DURUM_ADI,
   notYazilirMi, oncekiGun, planlandiMi, tekGunMu, zamanAraligi, gundemRfqReddi, yeniRfqMaddeleri, rfqDegisirMi, rfqYazabilirMi, rfqTutanakNotu,
   RFQ_MADDESI_BAGSIZ, RFQ_MADDESI_DEGISTI, RFQ_MADDESI_YAZILMAZ, RFQ_MADDESI_YOK,
@@ -484,12 +484,18 @@ async function aksiyonKilitli(db: Db, toplantiId: number, aksiyonId: number): Pr
 
 export async function aksiyonDurumuYaz(db: Db, k: Kullanici, id: number, aksiyonId: number, g: { durum: AksiyonDurumu; surum: number }): Promise<Toplanti> {
   const t = await kilitli(db, k, id);
+  const gorev = await toplantiGoreviKilitle(db, aksiyonId);
   await aksiyonKilitli(db, id, aksiyonId);
+  const ret = aksiyonDurumuReddi(g.durum, gorev?.durum ?? null);
+  if (ret !== null) throw cakisma(ret);
   await surumluGuncelle({
     guncelle: () => s.aksiyonDurumYaz(db, aksiyonId, g.durum, g.surum),
     varMi: async () => (await s.aksiyonKilitle(db, id, aksiyonId)) !== null, bulunamadiIletisi: AKSIYON_YOK,
   });
-  if (g.durum !== 'acik') await aksiyonBildirimleriniKapat(db, aksiyonId);
+  if (g.durum !== 'acik') {
+    await toplantiGoreviKapat(db, k.id, aksiyonId, g.durum);
+    await aksiyonBildirimleriniKapat(db, aksiyonId);
+  }
   return ayrintiKur(db, k, t);
 }
 
@@ -497,6 +503,18 @@ async function aksiyonBildirimleriniKapat(db: Db, aksiyonId: number): Promise<vo
   for (const tur of ['toplantilar.aksiyon', 'toplantilar.aksiyon-yaklasti', 'toplantilar.aksiyon-gecikti'] as const) {
     await bildirimKapat(db, { tur, kaynakKimlik: String(aksiyonId) });
   }
+}
+
+// TOP-28: aksiyon görevini izler (projeler olayı; sunucu/kablolama/projeler.ts).
+export async function aksiyonuGoreveEsitle(db: Db, o: { aksiyonId: number; bitti: boolean }): Promise<void> {
+  if ((await s.aksiyonuGoreveEsitle(db, o.aksiyonId, o.bitti)) !== null && o.bitti) await aksiyonBildirimleriniKapat(db, o.aksiyonId);
+}
+
+// Görevi 4973'ten önce bitmiş, kendisi açık kalmış aksiyonlar saatlik işte kapanır.
+export async function bitenGorevlerinAksiyonlariniKapat(db: Db): Promise<number> {
+  const biten = [...await toplantiAksiyonGorevleri(db, await s.acikAksiyonIdleri(db))].filter(([, g]) => g.durum === 'bitti').map(([id]) => id);
+  for (const aksiyonId of biten) await aksiyonuGoreveEsitle(db, { aksiyonId, bitti: true });
+  return biten.length;
 }
 
 // Hatırlatma işi (isler.ts): yarın son tarihli ve gecikmiş açık aksiyonun sorumlusuna birer kez bildirim (3842 a).

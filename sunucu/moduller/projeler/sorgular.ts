@@ -1028,6 +1028,12 @@ export async function pfmeaGorevYaz(db: Db, id: number, g: PfmeaGorevYazimi, kis
     [id, g.ad, g.aciklama, g.sorumluKisiId, g.planBitis, kisiId],
   );
 }
+export async function gorevinToplantiAksiyonu(db: Db, gorevId: number): Promise<number | null> {
+  return (await db.tek<{ aksiyonId: number | null }>('SELECT toplanti_aksiyon_id AS "aksiyonId" FROM projeler_gorev WHERE id = $1', [gorevId]))?.aksiyonId ?? null;
+}
+export function toplantiGoreviKilitli(db: Db, aksiyonId: number): Promise<GorevSatiri | null> {
+  return db.tek<GorevSatiri>(`${GOREV_SECIMI} WHERE toplanti_aksiyon_id = $1 AND durum <> 'iptal' FOR UPDATE`, [aksiyonId]);
+}
 
 // --- 3458: görevin adımları ve notları ---
 
