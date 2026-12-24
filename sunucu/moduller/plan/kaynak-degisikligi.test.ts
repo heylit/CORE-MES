@@ -101,14 +101,14 @@ describe('kaynak değişikliği (1962)', () => {
   test('4950 PL-6: malzeme fiyatını göremeyen okuyucunun açılışı planı eskitmez; fiyat dışı fark ve fiyat görenin farkı eskitir', () => {
     const KAYIT2 = { ...KAYIT, items: [...KAYIT.items, { id: '60', code: 'HM-1', name: 'Ornek cubuk', type: 'ham', unit: 'kg' }] };
     const fiyat = (tl: number) => [{ kod: '60', finansFiyati: tl, alisFiyati: null, kg: null }];
-    const k = (malzemeFiyatlari: unknown, malzemeFiyatiGizli: boolean, termin: string | null = null) => ({ ...kaynak(), ek: { malzemeFiyatlari, malzemeFiyatiGizli, tedarikTerminleri: [{ kod: '60', termin, surum: 1, aciklama: null }] } });
-    let S = oku(ILK, k(fiyat(80), false), KAYIT2).S;
-    for (let i = 0; i < 3; i++) S = oku(S, k(fiyat(80), false), KAYIT2).S;
-    const gizli = oku(S, k(null, true), KAYIT2);
+    const k = (malzemeFiyatlari: unknown, termin: string | null = null) => ({ ...kaynak(), ek: { malzemeFiyatlari, tedarikTerminleri: [{ kod: '60', termin, surum: 1, aciklama: null }] } });
+    let S = oku(ILK, k(fiyat(80)), KAYIT2).S;
+    for (let i = 0; i < 3; i++) S = oku(S, k(fiyat(80)), KAYIT2).S;
+    const gizli = oku(S, k(null), KAYIT2);
     assert.equal(gizli.kaynakDegisikligi, null, JSON.stringify(gizli.kaynakDegisikligi));
     assert.equal(gizli.S['dataVer'], S['dataVer']);
-    assert.deepEqual(oku(S, k(null, true, '2026-10-25'), KAYIT2).kaynakDegisikligi?.alanlar, ['malzemeler']);
-    assert.deepEqual(oku(S, k(fiyat(90), false), KAYIT2).kaynakDegisikligi?.alanlar, ['malzemeler']);
+    assert.deepEqual(oku(S, k(null, '2026-10-25'), KAYIT2).kaynakDegisikligi?.alanlar, ['malzemeler']);
+    assert.deepEqual(oku(S, k(fiyat(90)), KAYIT2).kaynakDegisikligi?.alanlar, ['malzemeler']);
   });
 
   test('B-2500-4: araya giren tezgâh ötekileri değişmiş göstermez; fark kimlikle yazılır', () => {
