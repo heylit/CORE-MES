@@ -787,14 +787,14 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 
 | Rol | Ad | Sayfalar | İşlemler |
 |---|---|---|---|
-| `mudur` | Müdür | `sayfa.stok` | `stok.giris` `stok.cikis` `stok.transfer` `stok.sayim` `stok.tanim` `stok.konum-yaz` `stok.raf-yaz` `stok.harita-yaz` `stok.malzeme-ayari` `stok.geri-al` `stok.eksi-onayla` `stok.skt-onayla` `stok.sayim-onayla` `stok.toplama` `stok.istek` `stok.statu-degistir` |
-| `genel_mudur` | Genel Müdür | `sayfa.stok` | `stok.cikis` `stok.eksi-onayla` `stok.geri-al` `stok.giris` `stok.istek` `stok.sayim` `stok.sayim-onayla` `stok.skt-onayla` `stok.statu-degistir` `stok.tanim` `stok.konum-yaz` `stok.raf-yaz` `stok.harita-yaz` `stok.malzeme-ayari` `stok.toplama` `stok.transfer` |
-| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.stok` | `stok.cikis` `stok.eksi-onayla` `stok.geri-al` `stok.giris` `stok.istek` `stok.sayim` `stok.sayim-onayla` `stok.skt-onayla` `stok.statu-degistir` `stok.tanim` `stok.konum-yaz` `stok.raf-yaz` `stok.harita-yaz` `stok.malzeme-ayari` `stok.toplama` `stok.transfer` |
-| `planlama_muduru` | Planlama Müdürü | `sayfa.stok` | `stok.istek` `stok.toplama` `stok.fason-donus` |
+| `mudur` | Müdür | `sayfa.stok` | `stok.giris` `stok.cikis` `stok.transfer` `stok.sayim` `stok.tanim` `stok.konum-yaz` `stok.raf-yaz` `stok.harita-yaz` `stok.malzeme-ayari` `stok.geri-al` `stok.eksi-onayla` `stok.skt-onayla` `stok.sayim-onayla` `stok.toplama` `stok.istek` `stok.statu-degistir` `stok.artan-ver` |
+| `genel_mudur` | Genel Müdür | `sayfa.stok` | `stok.cikis` `stok.eksi-onayla` `stok.geri-al` `stok.giris` `stok.istek` `stok.sayim` `stok.sayim-onayla` `stok.skt-onayla` `stok.statu-degistir` `stok.tanim` `stok.konum-yaz` `stok.raf-yaz` `stok.harita-yaz` `stok.malzeme-ayari` `stok.toplama` `stok.transfer` `stok.artan-ver` |
+| `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.stok` | `stok.cikis` `stok.eksi-onayla` `stok.geri-al` `stok.giris` `stok.istek` `stok.sayim` `stok.sayim-onayla` `stok.skt-onayla` `stok.statu-degistir` `stok.tanim` `stok.konum-yaz` `stok.raf-yaz` `stok.harita-yaz` `stok.malzeme-ayari` `stok.toplama` `stok.transfer` `stok.artan-ver` |
+| `planlama_muduru` | Planlama Müdürü | `sayfa.stok` | `stok.istek` `stok.toplama` `stok.fason-donus` `stok.artan-ver` |
 | `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.stok` | `stok.istek` |
 | `takimhane_operatoru` | Takımhane Operatörü | `sayfa.stok` | - |
-| `uretim_muduru` | Üretim Müdürü | `sayfa.stok` | `stok.istek` `stok.fason-donus` |
-| `planlama_proje` | Planlama ve Proje | `sayfa.stok` | `stok.toplama` `stok.istek` `stok.fason-donus` |
+| `uretim_muduru` | Üretim Müdürü | `sayfa.stok` | `stok.istek` `stok.fason-donus` `stok.artan-ver` |
+| `planlama_proje` | Planlama ve Proje | `sayfa.stok` | `stok.toplama` `stok.istek` `stok.fason-donus` `stok.artan-ver` |
 | `kalite` | Kalite | `sayfa.stok` | `stok.istek` |
 | `cam` | CAM | - | `stok.istek` |
 | `proses_muhendisi` | Proses Mühendisi | - | `stok.istek` |
@@ -952,7 +952,7 @@ Tabloda hiçbir rolde geçmeyen kayıtlı işlem de yalnız yöneticidedir.
   düşüm onayı (`stok.eksi-onayla`) yalnız müdürdedir (1387 a); depo kendi hareketini geri alamaz. Terminalin ve akışların otomatik eksisi onay istemez.
   Son kullanma tarihi geçmiş lotun çıkışını onaylama ve lotun SKT düzeltmesi (`stok.skt-onayla`) yalnız müdürdedir (2099-5 a, teyit).
   Sayım farkı onayı (`stok.sayim-onayla`) yalnız müdürdedir (1279 a, 1691 teyit): deponun eşiğini aşan kör sayım farkını sayandan başka kişi onaylar.
-  Akışın (terminal, fason, sevk, kalite, CNC, emir) yazdığı hareket Stok Merkezi'nden geri alınmaz, yalnız yazan akış geri alır (1388 a). Planlama yalnız toplama yapar. Toplamayı açan kişi ya da `stok.toplama` taşıyan başkası kapatır.
+  Akışın (terminal, fason, sevk, kalite, CNC, emir) yazdığı hareket Stok Merkezi'nden geri alınmaz, yalnız yazan akış geri alır (1388 a). Planlama yalnız toplama yapar ve bitmiş işten artan parçayı başka işe verir (`stok.artan-ver`, 4985); bu yetki üretim müdüründe ve müdürlerde de vardır, depoda yoktur. Toplamayı açan kişi ya da `stok.toplama` taşıyan başkası kapatır.
 - Firma kartı finans rakamlarından ayrı açılır ve Müşteriler ve Tedarikçiler sayfasındadır (kart #1164): satın alma ve planlama firma kartını okur ve yazar, rakam görmez (`finans.oku` yok);
   depo firma kartını yalnız okur ve finans sayfası almaz.
 - Satın alma talebini satın almacı yürütür, tedarikçi ve ayarları yazar; onay (`satin-alma.onayla` `satin-alma.oneri-gonder`) yalnız müdür ve Satın Alma Müdürü'ndedir (2177-1), muhasebe yalnız okur.
