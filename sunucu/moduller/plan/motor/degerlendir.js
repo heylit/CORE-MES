@@ -246,6 +246,7 @@ function ymSipMaliyet(s, p, cx, W, MP) {
   if (!p || !cx) return null; const A = cx.A; const ops = Object.values(p.ops).filter(r => r.job === s.id); if (!ops.length) return null;
   let isl = 0, ayar = 0, fas = 0, gg = 0; const eksik = []; const tek = ggTek();
   for (const r of ops) {
+    if (r.fas && satinAlinmazHatMi(cx.FS[String(r.m).slice(1)])) continue;
     if (r.fas) { const t = ymFasonTL(cx, r); if (t == null) eksik.push('fason fiyatı'); else fas += t; continue; }
     const M = cx.M[r.m]; if (!M || M.ucret == null) { eksik.push(r.m + ' saat maliyeti'); continue; }
     isl += r.run * (1 - (M.pay || 0)) * M.ucret; ayar += r.su * (M.ucret + (+A.ayarciUcret || 0)); if (gg != null) gg = tek == null ? null : gg + (r.run + r.su) * tek;
