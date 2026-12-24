@@ -81,8 +81,11 @@ export const damgaCevabi = z.object({ damga: z.number().int() });
 export const kisiSemasi = z.object({ id: z.number().int(), ad: z.string() });
 export const benCevabi = z.object({
   kisi: kisiSemasi,
+  // Eski denetim kaydına yazma ve onu yönetme; kayıt salt okunurdur (4881 D2c).
   yazabilir: z.boolean(),
   yonetici: z.boolean(),
+  // İç denetim, soru listeleri ve belge denetimlerine yazma.
+  denetimYazabilir: z.boolean(),
   // Prototipin boş depoda açılması için gereken başlangıç belgeleri eksikse true (yönetici kurar).
   kurulumGerekli: z.boolean(),
 });
