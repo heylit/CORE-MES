@@ -36,7 +36,7 @@ import { projeAdlari } from '../projeler/disari.ts';
 import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisilerinIslemleri, kisilerinRolIslemleri, kullaniciYukle } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, uretimGirdiUyarisi, yenidenSunulanLotuKabulEt } from '../stok/disari.ts';
-import { bekleyenSiralar, canliSira, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
+import { bekleyenSiralar, canliSira, canliYerlerAraligi, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
 import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonGetir, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
 import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../vardiya/disari.ts';
 import { genelIzinTuru, izinliKisiler, kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni } from '../ik/disari.ts';
@@ -3274,6 +3274,7 @@ interface IsEmriAnomalisi {
 
 interface AnomaliHesabi {
   cevap: AnomaliCevabi & { kisiler: AnomaliKisiSatiri[] };
+  // Yalnız günün planındaki işler; gün kaydına yazılır.
   isEmirleri: IsEmriAnomalisi[];
   kisiIstasyonlari: Map<number, number | null>;
   kisiOlcumleri: Map<number, { standartSn: number | null; calisilanSn: number | null }>;
@@ -3367,8 +3368,16 @@ async function anomaliHesapla(
   }
   // Gün kaydındaki iş emri bugünkü hesapta yoksa (gün içinde bitti ya da plandan çıktı) kaydedilen beklenen kalır.
   const gunKaydi = await sorgular.anomaliSatirlari(db, tarih, tarih, ['is_emri']);
-  // Günün planındaki bütün iş emirleri: kapsamdan ve `dar`dan bağımsızdır, yoksa başka istasyonda planlı iş kişide plan dışı görünürdü (4962).
-  const plandakiler = [...new Set([...canli.keys(), ...gunKaydi.map((r) => r.kimlik)])];
+  // Günün planındaki bütün iş emirleri, Günlük hedef'in kuralıyla (4978): o gün plan yeri olan ya da gün başı planında veya gün kaydında olan.
+  // Başka güne planlı iş bugün üretilirse bugünün açığını kapatmaz. Gün, gece vardiyası sürdükçe uzar. Kapsamdan ve `dar`dan bağımsızdır, yoksa
+  // başka istasyonda planlı iş kişide plan dışı görünürdü (4962).
+  const planSonu = Math.max(tesisGunBasi(gunEkle(tarih, 1)), Date.parse(gunSonu));
+  const plandakiler = [...new Set([
+    ...(await canliYerlerAraligi(db, new Date(gunBasi), new Date(planSonu))).map((y) => y.isEmriId),
+    ...(await sorgular.gunlukHedefKayitlari(db, tarih)).filter((k) => k.tur === 'planlanan').map((k) => k.isEmriId),
+    ...gunKaydi.map((r) => r.kimlik),
+  ])];
+  const planda = new Set(plandakiler);
   const kayitli = gunKaydi
     .filter((r) => r.kaynakTur !== null && r.kaynakId !== null && r.istasyonId !== null && istasyonById.has(r.istasyonId) && kaynakIlgili(r.kaynakTur, r.kaynakId));
   const kayitliById = new Map(kayitli.map((r) => [r.kimlik, r]));
@@ -3484,7 +3493,7 @@ async function anomaliHesapla(
     // AR-AN-10: üretilen plandaki iş emirlerinin (izinli kaynaktakiler dahil) sayımıdır; geri kalan sayım plan dışıdır.
     const istasyonToplami = istasyonUretimi.get(istasyonId)?.saglam ?? 0;
     istasyonToplamlari.set(istasyonId, istasyonToplami);
-    const { uretilen, planDisi } = planliUretim(istasyonToplami, (istasyonIsleri.get(istasyonId) ?? []).reduce((t, s) => t + (islenenIsEmirleri.get(s.isEmriId)?.saglam ?? 0), 0));
+    const { uretilen, planDisi } = planliUretim(istasyonToplami, (istasyonIsleri.get(istasyonId) ?? []).filter((s) => planda.has(s.isEmriId)).reduce((t, s) => t + (islenenIsEmirleri.get(s.isEmriId)?.saglam ?? 0), 0));
     // AR-AN-1: son girişten (yoksa gün başından) beri yalnız planlı pencerelerin net aktif dakikası; kaynaklardan birinin vardiyası bilinmiyorsa süre bilinmez.
     const planli = katkilar.map((x) => x.planli);
     const sonGirisMetni = sonGirisMetinleri.get(istasyonId);
@@ -3516,7 +3525,7 @@ async function anomaliHesapla(
       },
       istasyonlar: istasyonlarSatiri, makineler, kisiler, atlanan,
     },
-    isEmirleri: tumIsler,
+    isEmirleri: tumIsler.filter((s) => planda.has(s.isEmriId)),
     kisiIstasyonlari: new Map([...kisiKimlikleri].map((k) => [k, kisiKaynakIstasyonu.get(k) ?? kisiIstasyonu.get(k) ?? null])),
     kisiOlcumleri,
     istasyonIsaretleri,
