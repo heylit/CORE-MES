@@ -44,7 +44,8 @@ export default senaryo({
 
 async function akis(a: Atolye, taklit: SmartesTaklidi): Promise<void> {
   const ayar = (anahtar: string, deger: unknown): Promise<unknown> => a.tamam(YONETICI, `${anahtar} ayarı`, 'POST', `/api/ayarlar/${anahtar}/degistir`, { deger });
-  const ist = await a.istasyonlar(['torna', 'freze']);
+  // Kullanılmış tezgâhta eski emirlerin adımı bekleyebilir; istasyon SmartES'e geçince o da gider ve cevap yanlış iş emrine verilir.
+  const ist = await a.istasyonlar(['torna', 'freze'], { yeni: true });
   const p = await a.parca(ist);
   const kisi = Number(alan(await a.oku(OPERATOR, '/api/oturum'), 'kullanici', 'id'));
   taklit.tablolar.set('OperationList', ['TRN', 'FRZ'].flatMap((t) => ['10', '20'].map((n) => ({ CODE: t + n, NAME: 'BNZ' }))));
@@ -53,7 +54,6 @@ async function akis(a: Atolye, taklit: SmartesTaklidi): Promise<void> {
   await ayar('smartes.sayim-aktarimi', true);
   const [torna] = ist;
   if (torna === undefined) throw new Error('istasyon yok');
-  a.tut(torna);
   const [istKodu, makineKodu] = [a.kod('sist'), a.kod('smak')];
   await a.tamam(YONETICI, 'istasyonu SmartES koduna eşle', 'POST', '/api/smartes/eslemeler/ata', { tur: 'istasyon', tmiId: torna.id, smartesKod: istKodu, surum: null });
   await a.tamam(YONETICI, 'tezgâhı SmartES koduna eşle', 'POST', '/api/smartes/eslemeler/ata', { tur: 'makine', tmiId: torna.makineId, smartesKod: makineKodu, surum: null });
