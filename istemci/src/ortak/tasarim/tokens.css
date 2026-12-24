@@ -142,7 +142,7 @@
   /* Yazı rem: tarayıcının yazı boyu ayarını izler (4234); 16 px kökte 12/14/16/18/24/28 px. */
   --yazi-xs: 0.75rem; --yazi-s: 0.875rem; --yazi-m: 1rem; --yazi-l: 1.125rem; --yazi-xl: 1.5rem; --yazi-baslik: 1.75rem;
   --dokunma: 44px; --dokunma-ana: 56px; --kart-baslik-enaz: 7rem;
-  --menu-genis: 248px; --menu-sabit: 200px; --menu-satir: 36px; --menu-serit: 72px; --ikinci-sutun: 200px; --alt-cubuk: 64px; --ust-cubuk: 56px;
+  --menu-genis: 248px; --menu-sabit: 200px; --menu-satir: 36px; --menu-serit: 72px; --ikinci-sutun: 200px; --alt-yazi: min(var(--yazi-xs), 3.7vw); --alt-cubuk: max(64px, calc(35px + 2.4 * var(--alt-yazi))); --ust-cubuk: 56px;
   --ikinci-vurgu: 4px; --arama-genis: 360px; --pano-kart-enaz: 240px;
   --pencere-genis: 520px; --pencere-buyuk: 1200px; --cekmece-genis: 440px; --bildirim-genis: 380px;
   --acilir-enaz: 200px; --acilir-encok: 320px; --tablo-sutun-encok: 320px;
