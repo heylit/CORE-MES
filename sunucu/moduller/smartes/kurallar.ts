@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { SMARTES_LISTE_TURLERI, SMARTES_OKUMA_KAYNAKLARI } from '#paylasilan/sozlesme/smartes.ts';
 import type { SMARTES_KOD_NEDENLERI, SmartesEslemeTuru, SmartesMakineDurumu } from '#paylasilan/sozlesme/smartes.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import type { AdimYonetimi } from '../uretim-emirleri/disari.ts';
+import { devirSiniri } from './devralma-kurallar.ts';
 import { BOS_DEGER, mantiksal, metinAlani, tamSayi, tarihAlani } from './soap.ts';
 import type { ParametreDegeri, Parametreler, TabloSatiri } from './soap.ts';
 
@@ -1911,6 +1913,49 @@ export function adetOnayFarklari(
 // İstasyon SmartES'e geçtiği andan önce başlamış satır kuyruğa girmez (o üretim terminalden sayılmıştır); başlangıcı gelmeyen satır da girmez.
 export function onayaGirerMi(baslangic: Date | null, gecerlilik: Date): boolean {
   return baslangic !== null && baslangic.getTime() >= gecerlilik.getTime();
+}
+
+// Satırın sayımının alt sınırı; ondan önce başlamış satırın adedi girmez, null: hiçbir satırınki girmez. Sayım ve "Aktarım açılırken süren
+// işler" listesi (4894) aynı karardan beslenir. izli: aktarımı daha önce başlamış satırda anahtarın açılışı sınır değildir (4874).
+// yonetim: devralınan emirde sınır devralma anıdır, "Durdur"da hiçbir satır girmez (4850). makineBelirsiz: makinesi eşlenmemiş ve istasyonun makineleri farklı kaynaktan üretiyor.
+export function sayimSiniri(g: {
+  aktarim: Date; izli: boolean; smartesEmri: { senkron: Date | null; tabanAcilista: boolean; yonetim: AdimYonetimi | null } | null; makineBelirsiz: boolean;
+  etkin: { kaynak: string; gecerlilik: Date | null };
+}): Date | null {
+  let sinir = g.izli ? new Date(0) : g.aktarim;
+  if (g.smartesEmri !== null) {
+    const { senkron, tabanAcilista, yonetim } = g.smartesEmri;
+    if (senkron === null) return null;
+    if (tabanAcilista || senkron.getTime() > sinir.getTime()) sinir = senkron;
+    const devir = yonetim === null ? sinir : devirSiniri(yonetim, sinir);
+    if (devir === null) return null;
+    sinir = devir;
+  }
+  if (g.makineBelirsiz) return null;
+  // 4248 K2: Terminal + SmartES'te satır da aktarılır; çalışmayı terminal başlattıysa komut sahip kuralıyla reddedilir.
+  if (g.etkin.kaynak !== 'smartes' && g.etkin.kaynak !== 'ikisi') return null;
+  return g.etkin.gecerlilik !== null && g.etkin.gecerlilik.getTime() > sinir.getTime() ? g.etkin.gecerlilik : sinir;
+}
+
+// Makineleri istasyondan farklı kaynaktan üreten istasyonlar.
+export function karisikIstasyonlar(g: {
+  istasyonlar: readonly { id: number; kaynak: string }[]; makineler: readonly { istasyonId: number | null; kaynak: string | null }[];
+}): Set<number> {
+  const kaynak = new Map(g.istasyonlar.map((i) => [i.id, i.kaynak]));
+  return new Set(g.makineler.flatMap((m) => (m.istasyonId !== null && m.kaynak !== null && m.kaynak !== (kaynak.get(m.istasyonId) ?? 'terminal') ? [m.istasyonId] : [])));
+}
+
+// 4894: sınırdan önce başlamış, sınırdan sonra da çalıştığı bilinen satır. Bitmemiş satırda bilinen son an son okumadır; sınırdan beri
+// okunmamış satırın sürüp sürmediği bilinmez. Adetsiz bitmiş satırın girilecek parçası yoktur.
+export const SUREN_IS_PENCERESI_MS = 30 * 86_400_000;
+export const surenIsBitis = (k: { bitti: boolean; bitis: Date | null; sonOkuma: Date }): Date | null => k.bitis ?? (k.bitti ? k.sonOkuma : null);
+export function surenIsMi(
+  k: { baslangic: Date; bitti: boolean; bitis: Date | null; sonOkuma: Date; saglam: number | null; red: number | null }, sinir: Date, simdi: Date,
+): boolean {
+  const bitis = surenIsBitis(k);
+  if (bitis !== null && k.saglam === 0 && (k.red ?? 0) === 0) return false;
+  const sonAn = (bitis ?? k.sonOkuma).getTime();
+  return !onayaGirerMi(k.baslangic, sinir) && sonAn >= sinir.getTime() && sonAn >= simdi.getTime() - SUREN_IS_PENCERESI_MS;
 }
 
 // 3760: fire adının eşlemesindeki sonuç onay türüdür; eşlenmemiş ad hurda sayılır (onayı eşleme ister).

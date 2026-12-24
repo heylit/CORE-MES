@@ -525,6 +525,28 @@ export const adetOnaySorgusu = z.object({
 });
 export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark', 'terminal-isi'] as const;
 
+// 4894: sayım aktarımı açılmadan (ya da istasyon SmartES'e geçmeden) önce başlamış, sonrasında da çalışmış işler; adetleri CORE'a girmez.
+export const surenIslerCevabi = z.object({
+  // Bütün satırlar; liste en yeni başlayan 200 satırla sınırlıdır.
+  toplam: z.number().int().nonnegative(),
+  satirlar: z.array(z.object({
+    smartesId: z.number().int(),
+    isEmriNo: z.string(),
+    emirId: z.number().int().nullable(),
+    emirNo: z.string().nullable(),
+    opNo: z.number().int().nullable(),
+    istasyonKodu: z.string().nullable(),
+    makineKodu: z.string().nullable(),
+    baslangic: zamanSemasi,
+    // Sürüyorsa null.
+    bitis: zamanSemasi.nullable(),
+    smartesSaglam: z.number().int().nullable(),
+    // Sınırdan sonra terminalden, elle ya da geçmiş girişle yazılan sağlam; giriş yoksa ya da iş emri eşleşmediyse null.
+    coredaGirilen: z.number().int().nullable(),
+  })),
+});
+export type SurenIslerCevabi = z.output<typeof surenIslerCevabi>;
+
 export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   id: z.number().int(),
   smartesId: z.number().int(),

@@ -44,7 +44,7 @@ import {
   hesapParametreleri, OEE_PENCERESI_GUN, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, zorlaOkunabilirMi, adetOnayFarklari, ONAY_ILETILERI, SAYIM_AKTARIMI_AYARI,
   SAYIM_YAZIMI_AYARI, sayimYazimiKipi, eksiFarkBekler, dogrudanKayitAni, yaslanmisAn, DOGRUDAN_SINIRI, beklemisSayimMi, CAKISAN_GORUNUR_MS, SAYIM_ISLENIS_METNI, type SayimIslenisi, type SayimYazimiKipi,
   sayimYazilamamaTuru, type SayimYazilamamaTuru, yazilamayanOzetleri, type YazilamayanOzeti,
-  onayaGirerMi, koddanTekKayit, kullaniciCoz, smartesYedekKisiNotu, yazimKisisi, ESLENMEMIS_KISI_AYARI, parametreAdlariniUydur, aktarimPlani, HAREKET_ILETILERI, ADIM_YENIDEN_ACILDI_TURU, bitisiOnce, eskiSatirMi, yenidenAcilmaMetni, yeniHareketler, hurdaOnayTuru, hamMakineOrnegi, hamOrnekEkle,
+  onayaGirerMi, sayimSiniri, karisikIstasyonlar, koddanTekKayit, kullaniciCoz, smartesYedekKisiNotu, yazimKisisi, ESLENMEMIS_KISI_AYARI, parametreAdlariniUydur, aktarimPlani, HAREKET_ILETILERI, ADIM_YENIDEN_ACILDI_TURU, bitisiOnce, eskiSatirMi, yenidenAcilmaMetni, yeniHareketler, hurdaOnayTuru, hamMakineOrnegi, hamOrnekEkle,
   type HamMakineOrnegi,
   acikSureler, SURE_PARAMETRELERI, eskiGonderimOku, NUMARA_METODU, numaraEslesmesi, numaraParametreleri, smartesIsEmriSatiriOku, ESKI_BICIM_IMI, eskiBicimOzetMi, kodParametreleri, SURE_AYARI, gonderimAdDenetimi, mevcutSureleriOku, ozetteSureVarMi, servisSirasinaDiz, SIFIR_SURELER, BOS_SURELER,
 } from './kurallar.ts';
@@ -59,7 +59,7 @@ import type {
 import { smartesTarihi } from './soap.ts';
 import type { Parametreler, TabloCevabi, TabloSatiri, WsdlParametresi, WsdlTanimi } from './soap.ts';
 import * as s from './sorgular.ts';
-import { devirSiniri, esitlemedenOnceMi, hareketKapanmasi, kapanmaNedeni } from './devralma-kurallar.ts';
+import { esitlemedenOnceMi, hareketKapanmasi, kapanmaNedeni } from './devralma-kurallar.ts';
 import { devreyeDurumlari } from './devreye-alma-farklari.ts';
 import { adimAynasiniPaylas, hareketiKapat, kapaliSayimEkle, sayimiKapat } from './sorgular/devralma/sorgular.ts';
 import { eksiHurdayiTelafidenDus, kapananiTelafidenDus, sayimiTelafiyleYaz } from './telafi-dus.ts';
@@ -2660,9 +2660,7 @@ export async function makineBulgulari(db: Db, istemci: SmartesIstemcisi | null, 
 // 3760: geçerlilik satırın makinesinde çözülür (makine eşlemesi; makine "istasyona uy" ya da eşlenmemişse istasyonun kaynağı). Etkin
 // kaynak SmartES değilse null. Değeri, makinenin (ya da istasyonun) SmartES'e geçtiği an ile anahtarın açılışından geç olanıdır.
 async function karisikIstasyon(db: Db, istasyonId: number): Promise<boolean> {
-  const secim = await uretimKaynakSecimleri(db, [istasyonId]);
-  const ist = secim.istasyonlar[0]?.kaynak ?? 'terminal';
-  return secim.makineler.some((m) => m.kaynak !== null && m.kaynak !== ist);
+  return karisikIstasyonlar(await uretimKaynakSecimleri(db, [istasyonId])).has(istasyonId);
 }
 
 // 4531 D3c: SmartES'ten alınan emirde ayrıca senkronun açılış anından (ilk tam okuma) önce başlamış kayıt girmez: o üretim emrin
@@ -2676,29 +2674,20 @@ async function aktarimGecerliligi(
 ): Promise<Date | null> {
   const aktarim = await aktarimAcilisi(db);
   if (aktarim === null) return null;
-  let acilis = await izliMi(aktarim) ? new Date(0) : aktarim;
+  const izli = await izliMi(aktarim);
   const yonetim = ie === null ? null : await adimYonetimi(db, ie.id);
-  if (ie !== null && yonetim !== null) {
-    const senkron = (await s.aynaOkumaDurumu(db)).acilisAni;
-    if (senkron === null) return null;
-    acilis = (await s.adimTabaniAcilistaMi(db, ie.id)) || senkron.getTime() > acilis.getTime() ? senkron : acilis;
-    const sinir = devirSiniri(yonetim, acilis);
-    if (sinir === null) return null;
-    acilis = sinir;
-  }
+  const smartesEmri = ie !== null && yonetim !== null
+    ? { senkron: (await s.aynaOkumaDurumu(db)).acilisAni, tabanAcilista: (await s.tabaniAcilistaAdimlar(db, [ie.id])).has(ie.id), yonetim } : null;
   const makineId = makineKodu === null ? null : koddanTekKayit(await s.eslemeler(db, 'makine'), makineKodu);
   // Makine kodu eşlenmemişse satırın hangi makinede olduğu bilinmez: makineleri farklı kaynaktan üreten istasyonda istasyonun kaynağına
   // düşmek terminalle çift sayım açar; satır aktarılmaz, makine eşlenince sonraki okumada girer.
-  if (makineKodu !== null && makineId === null && await karisikIstasyon(db, istasyonId)) return null;
-  const etkin = (await uretimKaynaklari(db, [istasyonId])).etkin(istasyonId, makineId);
-  // 4248 K2: Terminal + SmartES'te satır da aktarılır; çalışmayı terminal başlattıysa komut sahip kuralıyla reddedilir.
-  if (etkin.kaynak !== 'smartes' && etkin.kaynak !== 'ikisi') return null;
-  return etkin.gecerlilik !== null && etkin.gecerlilik.getTime() > acilis.getTime() ? etkin.gecerlilik : acilis;
+  const makineBelirsiz = makineKodu !== null && makineId === null && await karisikIstasyon(db, istasyonId);
+  return sayimSiniri({ aktarim, izli, smartesEmri, makineBelirsiz, etkin: (await uretimKaynaklari(db, [istasyonId])).etkin(istasyonId, makineId) });
 }
 
 // 4874: açılışı ayar değişikliği kendi işleminde yazar (aktarimAcilisiniYaz); okuma turu yalnız okur. Kayıtlı an yoksa (ayar dinleyicisiz
 // yazılmış) ayarın son değişme anı geçer: aktarım sessizce durmaz.
-async function aktarimAcilisi(db: Db): Promise<Date | null> {
+export async function aktarimAcilisi(db: Db): Promise<Date | null> {
   if (!(await sistemAyariOku(db, SAYIM_AKTARIMI_AYARI))) return null;
   const kayitli = await s.aktarimAcilisiOku(db);
   if (kayitli !== null) return kayitli;
@@ -2712,7 +2701,7 @@ export async function aktarimAcilisiniYaz(db: Db, olay: { anahtar: string }): Pr
 
 // Açılıştan önce başlamış satırın izi sorulur; sonra başlayan zaten içeridedir.
 const satirIzi = (db: Db, k: { smartesId: number; baslangic: Date | null }) => async (acilis: Date): Promise<boolean> =>
-  k.baslangic !== null && k.baslangic.getTime() < acilis.getTime() && await s.aktarimIziVar(db, k.smartesId);
+  k.baslangic !== null && k.baslangic.getTime() < acilis.getTime() && (await s.aktarimIziOlanlar(db, [k.smartesId])).size > 0;
 const kuyrukta = (): Promise<boolean> => Promise.resolve(true);
 
 // 4874: adet, aktarımın kapalı olduğu süreyi de kapsayan bir aralıkta üretilmiş ve o aralıkta aynı adıma terminalden ya da elle adet

@@ -8,6 +8,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { useGenis } from './genis.ts';
 import { YOK, zamanMetni } from './gosterim.ts';
+import { SurenIsler } from './SurenIsler.tsx';
 import './smartes.css';
 
 type OnaySatiri = AdetOnaylariCevabi['satirlar'][number];
@@ -249,6 +250,7 @@ export function OnayBekleyenler() {
         </div>
       </Kart>
       {emir === null && yazilamayanKarti}
+      <SurenIsler />
       {(cakisanlar.length > 0 || cakisan.isError) && (
         <Kart baslik="Elle girişle çakışabilecek sayımlar">
           <div className="tc-smartes tc-ob">

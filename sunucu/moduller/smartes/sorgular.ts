@@ -1212,11 +1212,13 @@ export async function aktarimSirasiAl(db: Db): Promise<void> {
   await db.sorgu('SELECT 1 FROM smartes_sayim_aktarimi FOR NO KEY UPDATE');
 }
 
-// 4874: satırın aktarımı daha önce başlamış mı (kuyruğa girmiş adedi ya da hareketi var mı).
-export async function aktarimIziVar(db: Db, smartesId: number): Promise<boolean> {
-  const r = await db.tek<{ var: boolean }>(
-    'SELECT EXISTS (SELECT 1 FROM smartes_hareket WHERE smartes_id = $1) OR EXISTS (SELECT 1 FROM smartes_adet_onayi WHERE smartes_id = $1) AS var', [smartesId]);
-  return r?.var ?? false;
+// 4874: aktarımı daha önce başlamış satırlar (kuyruğa girmiş adedi ya da hareketi olanlar).
+export async function aktarimIziOlanlar(db: Db, smartesIdleri: readonly number[]): Promise<Set<number>> {
+  if (smartesIdleri.length === 0) return new Set();
+  const r = await db.sorgu<{ id: number }>(
+    `SELECT x.id::float8 AS id FROM unnest($1::bigint[]) AS x (id)
+      WHERE EXISTS (SELECT 1 FROM smartes_hareket h WHERE h.smartes_id = x.id) OR EXISTS (SELECT 1 FROM smartes_adet_onayi o WHERE o.smartes_id = x.id)`, [smartesIdleri]);
+  return new Set(r.map((x) => x.id));
 }
 
 // Red kaydının anında o iş emrinin (ve makinenin) çalışan satırı: andan önce başlayanların en yenisi.
@@ -1226,13 +1228,30 @@ export function andakiIsSatiri(db: Db, isEmriNo: string, makineKodu: string | nu
       WHERE is_emri_no = $1 AND ($2::text IS NULL OR makine_kodu = $2) AND baslangic <= $3 ORDER BY baslangic DESC, smartes_id DESC LIMIT 1`, [isEmriNo, makineKodu, an]);
 }
 
-// 4619: adıma bağlı bütün ayna satırları alınmış ve tabanı senkron açılışındaki değerle yazılmışsa true. Tabanı yazılmamış adım (ör. başlamış
+// 4619: bağlı bütün ayna satırları alınmış ve tabanı senkron açılışındaki değerle yazılmış adımlar. Tabanı yazılmamış adım (ör. başlamış
 // adıma elle bağ) bağdan önce CORE'da sayılmıştır: orada bugünkü sınır kalır.
-export async function adimTabaniAcilistaMi(db: Db, isEmriId: number): Promise<boolean> {
-  const r = await db.tek<{ evet: boolean }>(
-    `SELECT count(*) > 0 AND bool_and(durum = 'alindi' AND taban_yazilan IS NOT NULL AND taban_yazilan = taban_uretilen) AS evet
-       FROM smartes_is_emri WHERE adim_id = $1`, [isEmriId]);
-  return r?.evet === true;
+export async function tabaniAcilistaAdimlar(db: Db, isEmriIdleri: readonly number[]): Promise<Set<number>> {
+  if (isEmriIdleri.length === 0) return new Set();
+  const r = await db.sorgu<{ id: number }>(
+    `SELECT adim_id AS id FROM smartes_is_emri WHERE adim_id = ANY($1::int[])
+      GROUP BY adim_id HAVING bool_and(durum = 'alindi' AND taban_yazilan IS NOT NULL AND taban_yazilan = taban_uretilen)`, [isEmriIdleri]);
+  return new Set(r.map((x) => x.id));
+}
+
+// 4894: başlangıcı bilinen, enEski'den sonra okunmuş ya da bitmiş satırlar, CORE iş emriyle (no ve operasyondan tek karşılığı varsa).
+export interface SurenIsAdayi {
+  smartesId: number; isEmriNo: string; isEmriId: number | null; istasyonKodu: string | null; makineKodu: string | null;
+  baslangic: Date; bitis: Date | null; bitti: boolean; sonOkuma: Date; saglam: number | null; red: number | null;
+}
+export function surenIsAdaylari(db: Db, enEski: Date): Promise<SurenIsAdayi[]> {
+  return db.sorgu<SurenIsAdayi>(
+    `SELECT d.smartes_id::float8 AS "smartesId", d.is_emri_no AS "isEmriNo", g.is_emri_id AS "isEmriId", d.istasyon_kodu AS "istasyonKodu", d.makine_kodu AS "makineKodu",
+            d.baslangic, d.bitis, coalesce(d.bitti, false) AS bitti, d.son_okuma AS "sonOkuma", d.saglam, d.red
+       FROM smartes_is_emri_durumu d ${TEK_GIDEN}
+      WHERE d.is_emri_no IS NOT NULL AND d.baslangic IS NOT NULL AND coalesce(d.bitis, d.son_okuma) >= $1
+      ORDER BY d.baslangic DESC, d.smartes_id DESC`,
+    [enEski],
+  );
 }
 
 // Okunan satırın CORE iş emri: no tek iş emrine çıkıyorsa o, değilse null (onay listesindeki eşleşmeyle aynı kural).

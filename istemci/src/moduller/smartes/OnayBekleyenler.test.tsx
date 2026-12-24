@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { AdetKarariCevabi, AdetOnaylariCevabi, SayimYenidenDeneCevabi } from '#paylasilan/sozlesme/smartes.ts';
+import type { AdetKarariCevabi, AdetOnaylariCevabi, SayimYenidenDeneCevabi, SurenIslerCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OnayBekleyenler } from './OnayBekleyenler.tsx';
 
@@ -41,6 +41,7 @@ function ac(kullanici: Kullanici, bekleyen: AdetOnaylariCevabi = BEKLEYEN, yazil
     if (yol.startsWith('/smartes/adet-onaylari?gorunum=karar')) return json(200, KARARLAR);
     if (yol.startsWith('/smartes/adet-onaylari?gorunum=yazilamayan')) return json(200, yazilamayan);
     if (yol.startsWith('/smartes/adet-onaylari?gorunum=cakisan')) return json(200, cakisan);
+    if (yol === '/smartes/suren-isler') return json(200, { toplam: 0, satirlar: [] } satisfies SurenIslerCevabi);
     if (yol === '/smartes/adet-onaylari/yeniden-dene') return json(200, { yazilan: 1, bekleyen: 0, hatali: 1 } satisfies SayimYenidenDeneCevabi);
     if (yol === '/smartes/adet-onaylari/onayla') return json(200, { islenen: 1, hatalar: [] } satisfies AdetKarariCevabi);
     if (yol === '/smartes/adet-onaylari/reddet') return json(200, { islenen: 1, hatalar: [] } satisfies AdetKarariCevabi);
