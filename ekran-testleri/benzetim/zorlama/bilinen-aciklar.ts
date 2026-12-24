@@ -14,12 +14,8 @@ export interface BilinenAcik {
 }
 
 export const BILINEN_ACIKLAR: readonly BilinenAcik[] = [
-  { kart: 4982, kural: 'K3', yer: /^emir \d+, OP \d+$/, islemler: [['say-geri', 'sayimi-duzelt'], ['sepetten-cek']], ne: 'önceki istasyondan doğrudan sayılan parça ayrılmış sayılmıyor, sayı onun altına iniyor' },
   { kart: 4979, kural: 'K1', yer: /^HM-.*, statü OP \d+, serbest$/, islemler: [['kismi-fason']], ne: 'fasondan dönen kol parçası üst emrin eksisine teslim edilemiyor' },
   { kart: 4979, kural: 'K5', yer: /^emir \d+, HM-(?!.*, lot ).*, statü OP \d+$/, islemler: [['kismi-fason']], ne: 'fasondan dönen kol parçası üst emrin eksisine teslim edilemiyor' },
-  // Aynı lottaki pay yanlış emre yazılınca iki emir birbirinin lotunu harcar: kapanışta K5, parça dururken K6.
-  { kart: 4980, kural: 'K5', yer: /, lot /, islemler: [['hatali-ayir', 'kismi-fason', 'emir-bol']], ne: 'bölünen işin payı satırda yanlış yazılıyor' },
-  { kart: 4980, kural: 'K6', yer: /, lot /, islemler: [['hatali-ayir', 'kismi-fason', 'emir-bol']], ne: 'bölünen işin payı satırda yanlış yazılıyor' },
   { kart: 4988, kural: 'K11', yer: /^emir \d+$/, beklenen: 'her operasyonda sağlam sayım', islemler: [['hatali-ayir'], ['hatali-karar'], ['bitir']], ne: 'sağlam sayımı olmayan operasyon kapanıyor, sonraki adımda ayrılıp kabul edilen parça sevk ediliyor' },
 ];
 
