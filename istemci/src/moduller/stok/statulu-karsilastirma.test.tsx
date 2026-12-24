@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { StatuluKarsilastirmaCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { karsilastirmaSirala, type KarsilastirmaSatiri } from './karsilastirma.ts';
+import type { KarsilastirmaSatiri } from './karsilastirma.ts';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // 4967 RT-1: Sahipsiz statülü stok sayfasındaki "Depo ve emir karşılaştırması" bölümü. Veriler uydurmadır.
@@ -89,12 +89,23 @@ describe('Depo ve emir karşılaştırması (4967 RT-1)', () => {
 });
 
 describe('Karşılaştırma sıralaması', () => {
-  const l = [satir('a', { fark: '1.000', sonHareket: '2026-11-02T00:00:00.000Z' }), satir('b', { fark: null }), satir('c', { fark: '-10.000', sonHareket: '2026-11-05T00:00:00.000Z' })];
-  const sira = (alan: string, yon: 'artan' | 'azalan') => karsilastirmaSirala(l, { alan, yon }).map((s) => s.anahtar);
-  it('fark büyüklüğüyle sıralanır; boş değer her yönde sondadır; sıralama yoksa sunucunun sırası durur', () => {
-    expect(sira('fark', 'azalan')).toEqual(['c', 'a', 'b']);
-    expect(sira('fark', 'artan')).toEqual(['a', 'c', 'b']);
-    expect(sira('sonHareket', 'azalan')).toEqual(['c', 'a', 'b']);
-    expect(karsilastirmaSirala(l, null).map((s) => s.anahtar)).toEqual(['a', 'b', 'c']);
+  it('fark büyüklüğüyle, tarih zamanla, miktar sayıyla sıralanır; boş değer her yönde sondadır; üçüncü basış sunucunun sırasını getirir', async () => {
+    kur(() => json(200, {
+      emirGorunur: true,
+      satirlar: [
+        satir('a', { fark: '1.000', depoda: '950.000', sonHareket: '2026-11-02T00:00:00.000Z' }), satir('b', { fark: null, depoda: '12.500' }),
+        satir('c', { fark: '-10.000', depoda: '1250.000', sonHareket: '2026-11-05T00:00:00.000Z' }),
+      ],
+    }));
+    ac('/stok/malzemeler?gorunum=sahipsiz');
+    const tablo = await screen.findByRole('table', { name: AD });
+    const sira = () => [...tablo.querySelectorAll('tbody tr[data-satir]')].map((t) => t.getAttribute('data-satir'));
+    const bas = (sutun: string) => { fireEvent.click(tablo.querySelector(`[data-sutun="${sutun}"] .tc-tablo-sirala`)!); return sira(); };
+    expect(sira()).toEqual(['a', 'b', 'c']);
+    expect(bas('fark')).toEqual(['a', 'c', 'b']);
+    expect(bas('fark')).toEqual(['c', 'a', 'b']);
+    expect(bas('fark')).toEqual(['a', 'b', 'c']);
+    expect(bas('sonHareket')).toEqual(['a', 'c', 'b']);
+    expect(bas('depoda')).toEqual(['b', 'a', 'c']);
   });
 });
