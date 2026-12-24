@@ -137,9 +137,9 @@ export function onizlemeBoyutReddi(dosyalar: readonly { tur: DosyaTuru; boyut: n
   return dosyalar.reduce((t, d) => t + d.boyut, 0) > ONIZLEME_SINIRLARI.toplamBayt ? 'onizlemeToplamBuyuk' : null;
 }
 
-// CZ-18: malzeme kartından açılan belge. Foto ve teknik resim doğrudan yayına girer (1991 b): kartı yazan kişinin yüklediği PDF
-// atölyede geçerli revizyon olur. 3B model taslak girer, yayını `belge-merkezi.yayinla` sahibi merkezden yapar (1990 a).
-export const malzemedenYayinda = (tur: BelgeTuru): boolean => tur === 'fotograf' || tur === 'teknik-resim';
+// CZ-18: malzeme kartından açılan belge. Foto doğrudan yayına girer. Teknik resim yalnız yükleyen `belge-merkezi.yayinla` taşıyorsa
+// yayına girer (4951 a): yayındaki PDF atölyede geçerli revizyondur. 3B model taslak girer (1990 a). Taslağın yayınını merkez yapar.
+export const malzemedenYayinda = (tur: BelgeTuru, yayinlayabilir: boolean): boolean => tur === 'fotograf' || (tur === 'teknik-resim' && yayinlayabilir);
 
 // CZ-21: malzeme kartından açılan belgenin teknik resim no'su boşsa kartınkidir (3242); fotoğrafın numarası olmaz.
 export const malzemeBelgesiResimNo = (girilen: string | null | undefined, tur: BelgeTuru, kartResimNo: string | null | undefined): string | null =>
