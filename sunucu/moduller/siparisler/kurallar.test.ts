@@ -78,7 +78,7 @@ describe('siparisler kuralları (saf)', () => {
 
   test('4687 D2: kalem kümesi ekleme, çıkarma, sıra, kart, tanım, miktar, birim, yerlilik ve satış birimi değişince açılır; eşit sayı açmaz', () => {
     const k = (d: Partial<KarsilastirilanKalem> = {}): KarsilastirilanKalem => ({
-      malzemeNo: 1, tanim: 'ORN A', miktar: '40.000', birim: null, yerlilikOrani: '50.00', birimGirdisi: { siparisBirimiId: 7, miktar: '4.000', katsayi: '10.000000' }, ...d,
+      malzemeNo: 1, tanim: 'ORN A', miktar: '40.000', birim: null, yerlilikOrani: '50.00', birimGirdisi: { siparisBirimiId: 7, miktar: '4.000', katsayi: '10.000000' }, aciklama: null, musteriKodu: null, ...d,
     });
     const iki = k({ malzemeNo: 2, tanim: 'ORN B', birimGirdisi: null });
     const eski = [k(), iki];
@@ -91,6 +91,7 @@ describe('siparisler kuralları (saf)', () => {
       ['satış miktarı', [k({ birimGirdisi: { siparisBirimiId: 7, miktar: '5.000', katsayi: '10.000000' } }), iki]],
       ['katsayı', [k({ birimGirdisi: { siparisBirimiId: 7, miktar: '4.000', katsayi: '10.000001' } }), iki]],
       ['satış birimi kalkar', [k({ birimGirdisi: null }), iki]],
+      ['açıklama', [k({ aciklama: 'ORN eloksal' }), iki]], ['müşteri kodu', [k({ musteriKodu: 'ORN-MK' }), iki]],
     ];
     for (const [ad, yeni] of acar) assert.equal(kalemKumesiDegisir(eski, yeni), true, ad);
   });

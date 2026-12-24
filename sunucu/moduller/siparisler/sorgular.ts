@@ -800,13 +800,14 @@ export interface TalepSatiri {
   // 4341: satış biriminde girilen hal (üçü birlikte dolu ya da boş) ve birimin bugünkü adı.
   siparis_birimi_id: number | null; siparis_birimi_adi: string | null; birim_miktari: string | null; birim_katsayisi: string | null;
   proje_id: number | null;
+  aciklama: string | null; musteri_kodu: string | null;
   kalem_kumesi: number;
 }
 
 // Bütün kümelerin kalemleri; "gecerli" geçerli kümeyi ayırır, eski kümeler yalnız kendi sürümlerinin kaydıdır.
 export function butunTalepSatirlari(db: Db, teklifId: number): Promise<(TalepSatiri & { gecerli: boolean })[]> {
   return db.sorgu<TalepSatiri & { gecerli: boolean }>(
-    `SELECT r.id, r.teklif_id, r.sira, r.malzeme_no, r.tanim, r.miktar, r.birim, r.yerlilik_orani, r.proje_id, r.kalem_kumesi, r.kalem_kumesi = ${gecerliKume('t')} AS gecerli,
+    `SELECT r.id, r.teklif_id, r.sira, r.malzeme_no, r.tanim, r.miktar, r.birim, r.yerlilik_orani, r.proje_id, r.aciklama, r.musteri_kodu, r.kalem_kumesi, r.kalem_kumesi = ${gecerliKume('t')} AS gecerli,
             r.siparis_birimi_id, b.ad AS siparis_birimi_adi, r.birim_miktari::text AS birim_miktari, r.birim_katsayisi::text AS birim_katsayisi
        FROM siparisler_teklif_satiri r JOIN siparisler_teklif t ON t.id = r.teklif_id LEFT JOIN siparisler_siparis_birimi b ON b.id = r.siparis_birimi_id
       WHERE r.teklif_id = $1 ORDER BY r.kalem_kumesi, r.sira`, [teklifId],
@@ -820,6 +821,7 @@ export async function talepSatirlari(db: Db, teklifId: number): Promise<TalepSat
 export interface YazilacakTalepSatiri {
   malzemeNo: number | null; tanim: string; miktar: string; birim: string | null; yerlilikOrani: string | null;
   birimGirdisi: { siparisBirimiId: number; miktar: string; katsayi: string } | null;
+  aciklama: string | null; musteriKodu: string | null;
 }
 
 export async function talepSatirlariniYaz(
@@ -838,14 +840,15 @@ export async function talepSatirlariEkle(
   db: Db, teklifId: number, kalemKumesi: number, satirlar: readonly YazilacakTalepSatiri[], projeler: readonly (number | null)[],
 ): Promise<number[]> {
   const eklenen = await db.sorgu<{ id: number; sira: number }>(
-    `INSERT INTO siparisler_teklif_satiri (teklif_id, sira, malzeme_no, tanim, miktar, birim, yerlilik_orani, siparis_birimi_id, birim_miktari, birim_katsayisi, proje_id, kalem_kumesi)
-     SELECT $1, k.sira, k.malzeme_no, k.tanim, k.miktar, k.birim, k.yerlilik_orani, k.siparis_birimi_id, k.birim_miktari, k.birim_katsayisi, k.proje_id, $12
-       FROM unnest($2::int[], $3::int[], $4::text[], $5::numeric[], $6::text[], $7::numeric[], $8::int[], $9::numeric[], $10::numeric[], $11::int[])
-            AS k (sira, malzeme_no, tanim, miktar, birim, yerlilik_orani, siparis_birimi_id, birim_miktari, birim_katsayisi, proje_id)
+    `INSERT INTO siparisler_teklif_satiri (teklif_id, sira, malzeme_no, tanim, miktar, birim, yerlilik_orani, siparis_birimi_id, birim_miktari, birim_katsayisi, proje_id, aciklama, musteri_kodu, kalem_kumesi)
+     SELECT $1, k.sira, k.malzeme_no, k.tanim, k.miktar, k.birim, k.yerlilik_orani, k.siparis_birimi_id, k.birim_miktari, k.birim_katsayisi, k.proje_id, k.aciklama, k.musteri_kodu, $14
+       FROM unnest($2::int[], $3::int[], $4::text[], $5::numeric[], $6::text[], $7::numeric[], $8::int[], $9::numeric[], $10::numeric[], $11::int[], $12::text[], $13::text[])
+            AS k (sira, malzeme_no, tanim, miktar, birim, yerlilik_orani, siparis_birimi_id, birim_miktari, birim_katsayisi, proje_id, aciklama, musteri_kodu)
      RETURNING id, sira`,
     [teklifId, satirlar.map((_, i) => i + 1), satirlar.map((s) => s.malzemeNo), satirlar.map((s) => s.tanim), satirlar.map((s) => s.miktar),
       satirlar.map((s) => s.birim), satirlar.map((s) => s.yerlilikOrani), satirlar.map((s) => s.birimGirdisi?.siparisBirimiId ?? null),
-      satirlar.map((s) => s.birimGirdisi?.miktar ?? null), satirlar.map((s) => s.birimGirdisi?.katsayi ?? null), satirlar.map((_, i) => projeler[i] ?? null), kalemKumesi],
+      satirlar.map((s) => s.birimGirdisi?.miktar ?? null), satirlar.map((s) => s.birimGirdisi?.katsayi ?? null), satirlar.map((_, i) => projeler[i] ?? null),
+      satirlar.map((s) => s.aciklama), satirlar.map((s) => s.musteriKodu), kalemKumesi],
   );
   return eklenen.sort((x, y) => x.sira - y.sira).map((r) => r.id);
 }

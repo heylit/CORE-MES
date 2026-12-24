@@ -87,8 +87,9 @@ describe('Teklif sürüm farkı (3635)', () => {
     const sirali = fark([satir(11, 1, null, 'Burc', '5'), satir(12, 2, 51, 'Mil', '40'), satir(13, 3, 53, 'Pul', '7')], ['20', '10', '30']);
     expect([sirali.degisen, sirali.kalemler, sirali.siraDegisti, farkVarMi(sirali)]).toEqual([[], [], true, true]);
     expect(farkVarMi(fark(eski.map((s) => ({ ...s, id: s.id + 10 })), ['10', '20', '30']))).toBe(false);
-    // Yalnız tanımı, birimi ya da yerlilik oranı değişen kalem de "aynı" sayılmaz.
-    for (const yama of [{ tanim: 'Mil h7' }, { birim: 'kg' }, { yerlilikOrani: '60.00' }]) {
+    expect(farkVarMi(fark(eski.map((s) => ({ ...s, id: s.id + 10, aciklama: null, musteriKodu: null })), ['10', '20', '30']))).toBe(false);
+    // Yalnız tanımı, birimi, yerlilik oranı, açıklaması ya da müşteri kodu değişen kalem de "aynı" sayılmaz; hiç gelmeyen alan ile null aynıdır.
+    for (const yama of [{ tanim: 'Mil h7' }, { birim: 'kg' }, { yerlilikOrani: '60.00' }, { aciklama: 'ORN eloksal' }, { musteriKodu: 'ORN-MK' }]) {
       expect(fark(eski.map((s, i) => ({ ...s, id: s.id + 10, ...(i === 0 ? yama : {}) })), ['10', '20', '30']).degisen).toHaveLength(1);
     }
   });

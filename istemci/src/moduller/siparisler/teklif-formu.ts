@@ -17,7 +17,7 @@ export const FORM_SOZLERI = {
     olusturan: 'Bu doküman {KURUM} tarafından oluşturulmuştur.', kontrolsuzKopya: 'KONTROLSÜZ KOPYA',
     devam: 'Açıklama, şartlar ve onay sonraki sayfada',
     teklifTarihi: 'Teklif tarihi', gecerlilikTarihi: 'Geçerlilik tarihi', odemePlani: 'Ödeme planı', musteriReferansi: 'Müşteri referansı',
-    kalemBazinda: 'Kalem bazında, tabloda belirtilmiştir', satis: 'Satış', malzemeTanimKodu: 'Malzeme / hizmet tanımı ve kodu',
+    kalemBazinda: 'Kalem bazında, tabloda belirtilmiştir', satis: 'Satış', malzemeTanimKodu: 'Malzeme / hizmet tanımı ve kodu', musteriKodu: 'Müşteri kodu',
     // Satın alma formlarının alt uyarısıyla aynı metin (4537); kurum ünvanı yoksa "kurum" sözüyle kalır.
     altUyari: 'Bu doküman, {KURUM} tarafından oluşturulmuştur. Bu dokümanın tamamı veya bir kısmı {KURUM}’nin izni olmadan çoğaltılamaz, yayınlanamaz, '
       + 'içeriği açıklanamaz ve amacı dışında kullanılamaz. Bu doküman kaydedildiğinde ve/veya çıktı alındığında aksi belirtilmedikçe KONTROLSÜZ KOPYA '
@@ -37,7 +37,7 @@ export const FORM_SOZLERI = {
     olusturan: 'This document was issued by {KURUM}.', kontrolsuzKopya: 'UNCONTROLLED COPY',
     devam: 'Notes, terms and approval on the next page',
     teklifTarihi: 'Quotation date', gecerlilikTarihi: 'Valid until', odemePlani: 'Payment plan', musteriReferansi: 'Customer reference',
-    kalemBazinda: 'Per item, as stated in the table', satis: 'Sales', malzemeTanimKodu: 'Material / service description and code',
+    kalemBazinda: 'Per item, as stated in the table', satis: 'Sales', malzemeTanimKodu: 'Material / service description and code', musteriKodu: 'Customer part no',
     altUyari: 'This document was issued by {KURUM}. No part of it may be copied, published, disclosed or used for any other purpose without the permission of {KURUM}. '
       + 'Once saved or printed it is an UNCONTROLLED COPY unless stated otherwise. Check that it is current before use.',
     kurumuz: 'the company',
@@ -45,7 +45,10 @@ export const FORM_SOZLERI = {
 } as const satisfies Record<TeklifFormuDili, Record<string, string>>;
 
 // Formun basılan verisi (teklif, sürüm ve sunucunun form cevabından); tutarlar sunucudan metin gelir.
-export interface FormSatiri { id: number; kod: string | null; ad: string; miktar: string; birim: string | null; yerlilik: string | null; birimFiyat: string | null; iskontoluFiyat: string | null; tutar: string | null }
+export interface FormSatiri { id: number; kod: string | null; ad: string; miktar: string; birim: string | null; yerlilik: string | null; birimFiyat: string | null; iskontoluFiyat: string | null; tutar: string | null;
+  // 5044: kalemde yazılan açıklama ve müşterinin parça kodu; tanımın altında küçük yazılır.
+  aciklama?: string | null; musteriKodu?: string | null;
+}
 export interface FormVerisi {
   no: string;
   surumNo: number;

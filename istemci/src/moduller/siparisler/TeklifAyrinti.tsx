@@ -13,6 +13,7 @@ import { SiparisinLogoEksikleri } from '../logo/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TeklifBelgeleri } from './RfqBelgeleri.tsx';
 import { PLAN_TASLAGI_GORUNUMU, SIPARIS_DURUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kalanGun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI, teklifKapaliMi } from './gorunum.ts';
+import { KalemAdi } from './KalemAdi.tsx';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
 import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
 
@@ -173,7 +174,7 @@ export function TeklifAyrinti() {
   const projeDegisir = yazabilir && !arsivde && t.durum !== 'siparis';
   // 4457: talep kalemleri ve gösterilen sürümün fiyatları tek tabloda; kart seçimi tek satır (kod, ad, ara simgesi).
   const sutunlar: Sutun<Satir>[] = [
-    { anahtar: 'tanim', baslik: 'Kalem', hucre: (s) => s.tanim },
+    { anahtar: 'tanim', baslik: 'Kalem', hucre: (s) => <KalemAdi s={s} /> },
     {
       anahtar: 'kart',
       baslik: 'Malzeme kartı',
