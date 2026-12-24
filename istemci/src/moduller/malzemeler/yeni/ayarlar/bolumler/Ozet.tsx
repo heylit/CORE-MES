@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Dugme, OnayPenceresi } from '../../../../../ortak/arayuz/index.ts';
+import { AcilirBolum, Dugme, OnayPenceresi } from '../../../../../ortak/arayuz/index.ts';
 import type { Duzen } from '../duzen.ts';
 import { ekGizliMetni, iceAktar, kayitBicimi, ozetSayilari, tumunuSifirla } from '../islemler.ts';
 import { BolumBasligi, Kutu, dosyaIndir } from '../parcalar.tsx';
@@ -51,9 +51,16 @@ export function Ozet({ d }: { d: Duzen }) {
               ref={dosya} type="file" accept=".json,application/json" hidden aria-label="Ayar dosyası seç"
               onChange={(e) => { void iceAl(e.target.files?.[0]); }}
             />
-            <Dugme tur="tehlike" simge="rotate" onClick={() => sifirlaSorYaz(true)}>Tüm ayarları sıfırla</Dugme>
           </div>
         </Kutu>
+      )}
+      {!d.ro && (
+        <AcilirBolum baslik="Varsayılana dön" className="tc-ma-sifirla">
+          <p className="tc-ma-yardim">Bütün eklemeler ve gizlemeler silinir. Önce "Dışa aktar" ile yedek al.</p>
+          <div className="tc-ma-eylemler">
+            <Dugme tur="tehlike" simge="rotate" onClick={() => sifirlaSorYaz(true)}>Tüm ayarları sıfırla</Dugme>
+          </div>
+        </AcilirBolum>
       )}
       <OnayPenceresi
         acik={sifirlaSor} baslik="Tüm ayarları sıfırla" tehlikeli onayMetni="Sıfırla"

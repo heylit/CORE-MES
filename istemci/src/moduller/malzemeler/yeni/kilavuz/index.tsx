@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { AcilirBolum, Tablo, useTelefon, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { KatalogSimgesi } from '../ortak/KatalogSimgesi.tsx';
 import { OPT_ICON, ROLLER, TURLER, TUR_ICON, YETKI, YETKI_AD } from '../sabitler/index.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
@@ -134,7 +134,10 @@ export function Kilavuz(o: EkranOzellikleri) {
   );
 }
 
+// Telefonda bölümler kapalı başlar: on bölümün başlığı tek ekranda görünür, aranan bölüm açılır.
 function Bolum({ baslik, children }: { baslik: string; children: ReactNode }) {
+  const telefon = useTelefon();
+  if (telefon) return <AcilirBolum baslik={baslik} className="tc-ml-bolum tc-ml-acilir">{children}</AcilirBolum>;
   return (
     <section className="tc-ml-bolum">
       <h3>{baslik}</h3>
