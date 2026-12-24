@@ -43,15 +43,22 @@ const okundu = async (istekler: readonly Istek[]) => {
 };
 
 describe('finans ekranı: adresler ve açılış', () => {
-  it('kapı yoktur: sayfa işlemi olan okuyan menünün kökünde açılır; sekmeler ikinci menünün sırasıyla gelir', async () => {
+  it('kapı yoktur: sayfa işlemi olan okuyan menünün kökünde açılır; üstte gruplar, altta yalnız açık grubun sekmeleri gelir', async () => {
     const istekler = sunucuKur(OKUYAN);
     finansAc('/finans');
     await okundu(istekler);
     expect(screen.queryByText(YENI_EKRAN_ILETISI)).toBeNull();
     // Sekmedeki sayı (kritik öneri) ad sayılmaz.
-    const sekmeler = within(screen.getByRole('tablist', { name: 'Finans bölümleri' })).getAllByRole('tab').map((s) => s.textContent?.replace(/\d+ \(\d+\)$/, ''));
-    // Okuyan: Genel gider, Saatlik ve Malzeme maliyetleri (finans.maliyet-oku) ve Ayarlar (finans.ayar ya da tanım eylemleri) görünmez.
-    expect(sekmeler).toEqual(SEKMELER.filter((s) => !['genel-gider', 'saatlik-maliyet', 'malzeme-maliyet', 'ayarlar'].includes(s.anahtar)).map((s) => s.baslik));
+    const adlar = () => within(screen.getByRole('tablist', { name: 'Finans bölümleri' })).getAllByRole('tab').map((x) => x.textContent?.replace(/\d+ \(\d+\)$/, ''));
+    const gruplar = within(screen.getByRole('group', { name: 'Finans grupları' })).getAllByRole('button');
+    // Okuyan: Genel gider, Saatlik ve Malzeme maliyetleri (finans.maliyet-oku) ve Ayarlar (finans.ayar ya da tanım eylemleri) görünmez; o grup çizilmez.
+    expect(gruplar.map((g) => g.textContent?.replace(/ \(\d+\)$/, ''))).toEqual(['Kayıt', 'Nakit', 'Rapor']);
+    for (const [no, ilk] of [[0, 'Pano'], [1, 'Nakit planı'], [2, 'Durum ve öneriler']] as const) {
+      fireEvent.click(gruplar[no]!);
+      await acikBolum(ilk);
+      expect(gruplar.map((g) => g.getAttribute('aria-pressed'))).toEqual(gruplar.map((_, n) => String(n === no)));
+      expect(adlar()).toEqual(SEKMELER.filter((x) => x.grup === ['Kayıt', 'Nakit', 'Rapor'][no]).map((x) => x.baslik));
+    }
   });
 
   it('her bölüm menü maddesinin adresinde açılır; sekmeye tıklamak o adrese gider', async () => {
@@ -92,6 +99,9 @@ describe('finans ekranı: adresler ve açılış', () => {
     finansAc();
     await acikBolum('Firmalar');
     expect(screen.getByTestId('adres').textContent).toBe('/finans/firmalar');
+    // Tek grup, tek sekme: seçilecek bir şey yokken iki satır da çizilmez.
+    expect(screen.queryByRole('group', { name: 'Finans grupları' })).toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
     expect(istekler.some((i) => i.yol === '/finans/belgeler')).toBe(false);
   });
 
@@ -269,21 +279,18 @@ describe('finans ekranı: skor ve kritik öneri rozeti', () => {
   const A = ornek.motor.runAnalysis();
   const kritik = openFindings(ornek.motor, A).filter((f) => f.sev === 3).length;
 
-  it('başlıkta sağlık skoru notuyla durur ve Durum ve öneriler\'e götürür; kritik öneri sayısı o sekmededir', async () => {
+  it('veri yetersizse başlıkta skor rozeti çizilmez; kritik öneri sayısı grubun ve sekmenin üstündedir', async () => {
     const istekler = sunucuKur(OKUYAN);
     finansAc('/finans/kayitlar');
     await waitFor(() => expect(istekler.some((i) => i.yol === '/kurum')).toBe(true));
-    // Örnek veri az kayıtlıdır: başlık puanı değil "Yetersiz veri"yi gösterir, puan yalnız ipucundadır (3897).
     expect(A.yetersiz).toBe(true);
-    const bag = await screen.findByRole('link', { name: /Sağlık skoru · Yetersiz veri/ });
-    expect(bag.textContent).not.toMatch(/\d/);
-    expect(bag.getAttribute('title')).toContain(`Puan ön bilgidir (${String(A.score)})`);
     expect(kritik).toBeGreaterThan(0);
-    const durum = screen.getByRole('tab', { name: new RegExp('Durum ve öneriler') });
-    expect(durum.textContent).toContain(`(${kritik})`);
+    const grup = await screen.findByRole('button', { name: `Rapor, ${kritik} bekleyen` });
+    expect(screen.queryByRole('link', { name: /Sağlık skoru/ })).toBeNull();
     expect(screen.getByRole('tab', { name: /Kayıtlar/ }).textContent).not.toMatch(/\(\d+\)/);
-    fireEvent.click(bag);
+    fireEvent.click(grup);
     await acikBolum('Durum ve öneriler');
+    expect(screen.getByRole('tab', { name: /Durum ve öneriler/ }).textContent).toContain(`(${kritik})`);
   });
 
   it('skor yüzdelik notu prototip eşikleriyle tonlanır', () => {
@@ -301,7 +308,7 @@ describe('finans ekranı: skor ve kritik öneri rozeti', () => {
 describe('finans ekranı: kurulum uyarısı', () => {
   const kurulmamis = () => { const h = ornekHamVeri(); h.ayar = { ...h.ayar, kurulumTamam: false }; return h; };
 
-  it('kurulum yapılmadıysa Plan bölümlerinde uyarı çıkar; yöneten Ayarlar > İlk kurulum\'a gider', async () => {
+  it('kurulum yapılmadıysa Nakit grubunun bölümlerinde uyarı çıkar; yöneten Ayarlar > İlk kurulum\'a gider', async () => {
     const istekler = sunucuKur(YONETEN, {}, kurulmamis());
     finansAc('/finans/butce');
     await waitFor(() => expect(istekler.some((i) => i.yol === '/kurum')).toBe(true));

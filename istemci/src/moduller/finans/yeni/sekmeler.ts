@@ -108,12 +108,13 @@ export interface YeniSekme {
   // İşlemin yanında sekmeyi açan öteki işlemler (menüdeki `veya`; 3165 a: Ayarlar beş eylemden biriyle açılır).
   veya: readonly string[];
   yol: string;
-  // Menüdeki grubun başlığı (Plan, Raporlar, Sistem); ilk grubun başlığı yoktur.
-  grup: string | null;
+  // Menüdeki grubun başlığı ve anahtarı (grubun ilk maddesi): başlık değişse de anahtar aynı kalır.
+  grup: string;
+  grupAnahtari: SekmeAnahtari;
 }
-const gruplar = finansMenusu.gruplar as readonly { baslik?: string; maddeler: readonly Madde[] }[];
+const gruplar = finansMenusu.gruplar as readonly { baslik: string; maddeler: readonly Madde[] }[];
 export const SEKMELER: readonly YeniSekme[] = gruplar.flatMap((g) => g.maddeler.map((m) => ({
-  anahtar: m.anahtar, baslik: m.baslik, simge: m.simge as SimgeAdi, islem: m.islem, veya: 'veya' in m && Array.isArray(m.veya) ? (m.veya as readonly string[]) : [], yol: m.yol, grup: g.baslik ?? null,
+  anahtar: m.anahtar, baslik: m.baslik, simge: m.simge as SimgeAdi, islem: m.islem, veya: 'veya' in m && Array.isArray(m.veya) ? (m.veya as readonly string[]) : [], yol: m.yol, grup: g.baslik, grupAnahtari: g.maddeler[0]!.anahtar,
 })));
 // Sekme, kendi işlemi ya da `veya` listesindeki işlemlerden biriyle açılır.
 export const sekmeAcik = (s: YeniSekme, varMi: (islem: string) => boolean): boolean => varMi(s.islem) || s.veya.some(varMi);

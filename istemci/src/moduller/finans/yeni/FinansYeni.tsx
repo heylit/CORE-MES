@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { DurumKutusu, Rozet, SayfaBasligi, Sekmeler, type RozetTonu } from '../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Rozet, SayfaBasligi, Sekmeler, type RozetTonu } from '../../../ortak/arayuz/index.ts';
 import { useSayfaKomutlari } from '../../../ortak/rota/sayfa-komutlari.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { csvIndir } from '../../../ortak/veri/csv.ts';
@@ -13,7 +13,7 @@ import { Ayarlar } from './ayarlar/index.tsx';
 import { openFindings } from './gorunum.ts';
 import { KayitCekmecesi } from './KayitFormu.tsx';
 import { OnayIstegiSaglayici } from './onaylar/OnayIste.tsx';
-import { CSV_BASLIKLARI, kayitCsvSatirlari } from './kayitlar/kurallar.ts';
+import { CSV_BASLIKLARI, faturaNosu, kayitCsvSatirlari } from './kayitlar/kurallar.ts';
 import { finansKomutlari } from './sayfa-komutlari.ts';
 import { adrestenSekme, EKRANLAR, SAYAC_UCU, sekmeAcik, SEKMELER, VERISIZ, yeniYol, type SekmeAnahtari } from './sekmeler.ts';
 import { useFinansVerisi, useFinansYetkisi, type FinansVerisi, type FinansYetkisi } from './veri.ts';
@@ -90,7 +90,7 @@ function FinansYeniIci() {
     yetki, gorunen, secili: sekme.anahtar, V: finans?.V ?? null, kayitSayisi: finans?.motor.durum.tx.length ?? 0,
     git: (adres) => { void git(adres); },
     kayitGir: c.kayitGir,
-    excel: () => { if (finans) csvIndir('finans-kayitlar', CSV_BASLIKLARI, kayitCsvSatirlari(finans.motor.durum.tx)); },
+    excel: () => { if (finans) csvIndir('finans-kayitlar', CSV_BASLIKLARI, kayitCsvSatirlari(finans.motor.durum.tx, faturaNosu(finans.V))); },
     yazdir: () => { window.print(); },
   }) : null);
 
@@ -117,33 +117,43 @@ function FinansYeniIci() {
   const Ekran = EKRANLAR[sekme.anahtar].ekran;
   const veriBekler = yetki.oku && !VERISIZ.has(sekme.anahtar);
   const skor = A?.score ?? null;
+  // Yetersiz veride puan yazılmaz; nedeni Durum ve öneriler'dedir.
+  const skorYazilir = A !== null && skor !== null && !A.yetersiz;
+  const gruplar = [...new Set(gorunen.map((s) => s.grupAnahtari))].map((k) => gorunen.filter((s) => s.grupAnahtari === k));
+  const grubun = gorunen.filter((s) => s.grupAnahtari === sekme.grupAnahtari);
 
   return (
     <>
       <SayfaBasligi
         baslik={sekme.baslik}
         simge={sekme.simge}
-        {...(A && skor !== null ? {
+        {...(skorYazilir ? {
           alt: (
             <span className="tc-fy-skor">
-              {A.yetersiz ? (
-                <Link to={yeniYol('durum')} title={`Puan ön bilgidir (${String(skor)}): ${A.yetersizNeden}. Ayrıntılar için tıklayın.`}>
-                  <Rozet ton="uyari">Sağlık skoru · Yetersiz veri</Rozet>
-                </Link>
-              ) : (
-                <Link to={yeniYol('durum')} title="Finansal sağlık skoru: ayrıntılar için tıklayın">
-                  <Rozet ton={skorTonu(skor)}>Sağlık skoru {skor} · {A.grade}</Rozet>
-                </Link>
-              )}
+              <Link to={yeniYol('durum')} title="Finansal sağlık skoru: ayrıntılar için tıklayın">
+                <Rozet ton={skorTonu(skor)}>Sağlık skoru {skor} · {A.grade}</Rozet>
+              </Link>
             </span>
           ),
         } : {})}
         {...(yetki.yaz ? { birincil: { etiket: 'Kayıt gir', simge: 'plus', yap: () => c.kayitGir(), pasif: !finans } } : {})}
       />
-      {gorunen.length > 1 && (
+      {gruplar.length > 1 && (
+        <div className="tc-fy-gruplar" role="group" aria-label="Finans grupları">
+          {gruplar.map((g) => {
+            const ilk = g[0]!, sayi = g.reduce((t, s) => t + (sekmeSayisi(s.anahtar) ?? 0), 0);
+            return (
+              <Dugme key={ilk.grupAnahtari} {...(sayi > 0 ? { 'aria-label': `${ilk.grup}, ${sayi} bekleyen` } : {})} aria-pressed={ilk.grupAnahtari === sekme.grupAnahtari} onClick={() => { void git(ilk.yol); }}>
+                {ilk.grup}{sayi > 0 && <span className="tc-fy-grup-sayi"> ({sayi})</span>}
+              </Dugme>
+            );
+          })}
+        </div>
+      )}
+      {grubun.length > 1 && (
         <Sekmeler<SekmeAnahtari>
           etiket="Finans bölümleri"
-          sekmeler={gorunen.map((s) => {
+          sekmeler={grubun.map((s) => {
             const sayi = sekmeSayisi(s.anahtar);
             return { anahtar: s.anahtar, baslik: s.baslik, simge: s.simge, ...(sayi !== undefined ? { sayi } : {}) };
           })}
@@ -151,7 +161,7 @@ function FinansYeniIci() {
           sec={(a) => { void git(yeniYol(a)); }}
         />
       )}
-      {sekme.grup === 'Plan' && finans && <KurulumUyarisi finans={finans} yetki={yetki} />}
+      {sekme.grupAnahtari === 'nakit' && finans && <KurulumUyarisi finans={finans} yetki={yetki} />}
       <section className="tc-fy-icerik" aria-label={sekme.baslik}>
         {veriBekler && veri.isPending && <DurumKutusu durum="yukleniyor" />}
         {veriBekler && veri.isError && (

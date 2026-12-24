@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import { takvimKayitlari } from './disari.ts';
-import { esikKuru, faizSec, onayGerekliMi, pasifeAlmaEngeli, tahsilatSevki, vergiSonGunu, vergiTakvimi } from './kurallar.ts';
+import { finansMotoru } from '#paylasilan/finans-motor/motor.ts';
+import { esikKuru, faizSec, gunEkle, listelenenBeyanlar, onayGerekliMi, pasifeAlmaEngeli, tahsilatSevki, vergiSonGunu, vergiTakvimi } from './kurallar.ts';
 import {
   asiyorMu, belgeDuzeltmeHatasi, cekGecisiHatasi, dagitimHesapla, firmaEsle, firmaYonaUygunMu, geriAlinanDurum, hesapAcilisHatasi,
   hesapPasifHatasi, kdvOraniGecerliMi, mahsupTutarlari,
@@ -337,8 +338,39 @@ test('vergi takvimi (891): son gün hafta sonundan pazartesiye kayar, kısa ayda
   assert.deepEqual(vergiTakvimi('2026-12-31', '2027-01-26').map((v) => [v.tarih, v.donem]), [['2027-01-25', 'Aralık 2026'], ['2027-01-26', 'Aralık 2026']]);
 });
 
+// Aynı kural iki yerde yazılıdır (sunucu ve istemci motoru); biri değişince bu tablo düşer. Geçici vergi 7566 sayılı Kanun'la dört dönemdir.
+test('4947 vergi takvimi: sunucu ve istemci motoru aynı günleri verir; geçici vergi Şubat, Mayıs, Ağustos ve Kasım ayındadır', () => {
+  const gunler = vergiTakvimi('2026-01-01', '2026-12-31');
+  assert.deepEqual(gunler.filter((v) => v.kod === 'gecici-vergi').map((v) => [v.tarih, v.sonAy]), [
+    ['2026-02-17', '2025-12'], ['2026-05-18', '2026-03'], ['2026-08-17', '2026-06'], ['2026-11-17', '2026-09'],
+  ]);
+  assert.deepEqual(gunler.filter((v) => v.donem === 'Önceki yıl').map((v) => [v.kod, v.sonAy]), [['gelir-vergisi', '2025-12'], ['kurumlar-vergisi', '2025-12']]);
+  assert.equal(gunler.find((v) => v.kod === 'kdv' && v.tarih.startsWith('2026-01'))?.sonAy, '2025-12');
+  for (const bugun of ['2026-01-01', '2026-02-16', '2026-04-10', '2026-07-31', '2026-10-15', '2026-12-31']) {
+    const sirala = (l: readonly string[]) => [...l].sort();
+    const motor = finansMotoru(bugun).taxCalendar(75).map((e) => `${e.date} ${e.name}`);
+    assert.ok(motor.length > 0);
+    assert.deepEqual(sirala(motor), sirala(vergiTakvimi(bugun, gunEkle(bugun, 75)).map((v) => `${v.tarih} ${v.ad}`)), bugun);
+  }
+});
+
+test('4947: ilk kayıttan önce biten dönem geçmişte listelenmez; işaretli dönem ve gelecek son günler hep listelenir', () => {
+  const gunler = vergiTakvimi('2026-02-01', '2026-06-30');
+  const kodlar = (ilkAy: string | null, verilen: string[] = []) =>
+    listelenenBeyanlar(gunler, '2026-06-01', ilkAy, (v) => verilen.includes(`${v.tarih}-${v.kod}`)).filter((v) => v.tarih < '2026-06-01').map((v) => `${v.tarih}-${v.kod}`);
+  assert.deepEqual(kodlar(null), [], 'kayıt yoksa geçmiş dönem yoktur');
+  assert.deepEqual(kodlar(null, ['2026-02-17-gecici-vergi']), ['2026-02-17-gecici-vergi']);
+  // İlk kayıt Mart'ta: Mart'ta biten çeyrek listelenir, Şubat ayının ve önceki yılın beyanları listelenmez.
+  assert.deepEqual(kodlar('2026-03'), ['2026-04-27-kdv-tevkifat', '2026-04-27-muhtasar', '2026-04-28-kdv', '2026-05-18-gecici-vergi', '2026-05-25-kdv-tevkifat', '2026-05-26-muhtasar', '2026-05-28-kdv']);
+  assert.deepEqual(kodlar('2026-04').filter((k) => k.endsWith('gecici-vergi')), []);
+  assert.ok(kodlar('2025-12').includes('2026-04-30-kurumlar-vergisi'));
+  assert.equal(kodlar('2026-01').some((k) => k.includes('kurumlar') || k.includes('gelir-vergisi')), false);
+  assert.equal(listelenenBeyanlar(gunler, '2026-06-01', null, () => false).every((v) => v.tarih >= '2026-06-01'), true);
+  assert.ok(listelenenBeyanlar(gunler, '2026-05-28', null, () => false).some((v) => v.tarih === '2026-05-28'), 'son gün bugünse listelenir');
+});
+
 test('takvim (891, 1846 TKV-2 a): işaretsiz geçmiş son gün açık "Kaçırıldı", işaretli beyan "Verildi" ve kapanmış, gelecek "Son gün"', async () => {
-  const db = { sorgu: () => Promise.resolve([{ sonGun: '2026-11-26', kod: 'muhtasar', isaretleyenId: 1, isaretleme: '2026-11-26T10:00:00Z' }]) } as unknown as Db;
+  const db = { sorgu: () => Promise.resolve([{ sonGun: '2026-11-26', kod: 'muhtasar', isaretleyenId: 1, isaretleme: '2026-11-26T10:00:00Z' }]), tek: () => Promise.resolve({ ay: '2026-10' }) } as unknown as Db;
   assert.deepEqual(await takvimKayitlari(db, '2026-11-20', '2026-11-30', '2026-11-27'), [
     { kaynak: 'vergi', kimlik: '2026-11-25-kdv-tevkifat', tarih: '2026-11-25', no: null, baslik: "KDV tevkifatı (2 no'lu) beyanı ve ödemesi", ilgili: 'Dönem: Ekim 2026', durum: 'Kaçırıldı', bitti: false },
     { kaynak: 'vergi', kimlik: '2026-11-26-muhtasar', tarih: '2026-11-26', no: null, baslik: 'Muhtasar ve prim hizmet beyannamesi', ilgili: 'Dönem: Ekim 2026', durum: 'Verildi', bitti: true },

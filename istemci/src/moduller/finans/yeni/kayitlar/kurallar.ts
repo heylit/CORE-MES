@@ -1,5 +1,6 @@
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { kisaTarih } from '../bicim.ts';
+import type { HazirVeri } from '../donustur.ts';
 import { diffDays, gross, ymLong, type Islem } from '../motor.ts';
 import { mahsupKimligi } from '../firmalar/kurallar.ts';
 
@@ -27,12 +28,16 @@ export function suzgecSayilari(tx: readonly Islem[], bugun: string): Record<Kayi
   return s;
 }
 
-// Arama cari, açıklama ve kategoride, Türkçe küçük harfle.
-export function kayitlariSuz(tx: readonly Islem[], suzgec: KayitSuzgeci, arama: string, bugun: string): Islem[] {
+// Satırın fatura no'su belgesindendir; avans, ödeme ve mahsup satırında yoktur (null).
+export type FaturaNosu = (t: Islem) => string | null;
+export const faturaNosu = (V: HazirVeri): FaturaNosu => (t) => (t._belgeId === undefined ? null : V.belgeById.get(t._belgeId)?.belgeNo ?? null);
+
+// Arama cari, fatura no, açıklama ve kategoride, Türkçe küçük harfle.
+export function kayitlariSuz(tx: readonly Islem[], suzgec: KayitSuzgeci, arama: string, bugun: string, no: FaturaNosu): Islem[] {
   const q = arama.trim().toLocaleLowerCase('tr');
   return tx
     .filter((t) => suzgectenGecer(t, suzgec, bugun))
-    .filter((t) => !q || `${t.party} ${t.desc ?? ''} ${t.cat}`.toLocaleLowerCase('tr').includes(q))
+    .filter((t) => !q || `${t.party} ${no(t) ?? ''} ${t.desc ?? ''} ${t.cat}`.toLocaleLowerCase('tr').includes(q))
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
@@ -61,9 +66,9 @@ export const kategoriEtiketi = (t: Islem): string => (t.np ? (t.desc === 'Açıl
 export const isaretliTutar = (t: Islem): number => (t.type === 'gider' ? -1 : 1) * gross(t);
 
 // "Excel'e aktar": bütün kayıtlar, süzgeçsiz (prototipteki sütunlar). Tarih gg.aa.yyyy, tutar sayı.
-export const CSV_BASLIKLARI = ['Tarih', 'Tür', 'Kategori', 'Cari', 'Açıklama', 'KDV hariç', 'KDV %', 'KDV dahil', 'Vade', 'Durum', 'Ödeme tarihi'] as const;
+export const CSV_BASLIKLARI = ['Tarih', 'Tür', 'Kategori', 'Cari', 'Fatura no', 'Açıklama', 'KDV hariç', 'KDV %', 'KDV dahil', 'Vade', 'Durum', 'Ödeme tarihi'] as const;
 const gun = (s: string | null | undefined): string => (s ? s.split('-').reverse().join('.') : '');
 const DURUM_CSV = { acik: 'açık', odendi: 'ödendi', cek: 'çek' } as const;
-export function kayitCsvSatirlari(tx: readonly Islem[]): (string | number)[][] {
-  return tx.map((t) => [gun(t.date), t.type, t.cat, t.party, t.desc ?? '', t.amount, t.kdv ?? 0, Math.round(gross(t) * 100) / 100, gun(t.due), mahsupKimligi(t.id) !== null ? 'mahsup' : DURUM_CSV[t.status], gun(t.paidDate)]);
+export function kayitCsvSatirlari(tx: readonly Islem[], no: FaturaNosu): (string | number)[][] {
+  return tx.map((t) => [gun(t.date), t.type, t.cat, t.party, no(t) ?? '', t.desc ?? '', t.amount, t.kdv ?? 0, Math.round(gross(t) * 100) / 100, gun(t.due), mahsupKimligi(t.id) !== null ? 'mahsup' : DURUM_CSV[t.status], gun(t.paidDate)]);
 }

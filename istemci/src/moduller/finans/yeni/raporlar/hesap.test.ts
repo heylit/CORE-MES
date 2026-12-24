@@ -3,7 +3,7 @@ import { ornekHamVeri } from '../ornek-ham-veri.ts';
 import { finansiKur } from '../veri.ts';
 import { sum } from '../motor.ts';
 import {
-  basabas, bilancoGovdesi, ilgiliSekme, ilkKapanisAyi, KAPANIS_MADDELERI, kapanisAylari, kapanisIlerlemesi, kredi, gelirCsvSatirlari, gelirTablosu,
+  aracDegerleri, basabas, bilancoGovdesi, ilgiliSekme, ilkKapanisAyi, KAPANIS_MADDELERI, kapanisAylari, kapanisIlerlemesi, kredi, gelirCsvSatirlari, gelirTablosu,
   modelVar, oneriGovdesi, skorDurumu, yatirim,
 } from './hesap.ts';
 
@@ -79,5 +79,21 @@ describe('raporlar: saf hesaplar', () => {
     expect(KAPANIS_MADDELERI).toHaveLength(10);
     expect(kapanisIlerlemesi({ banka: true, kasa: false, yok: true })).toBe(1);
     expect(kapanisIlerlemesi(undefined)).toBe(0);
+  });
+});
+
+describe('karar araçlarının girdisi', () => {
+  const inv = { cost: '1000', cash: '600', years: '2', rate: '30', salvage: '0' };
+  it('yazılan 0 ile boş ayrıdır: hurda ve faiz 0 olabilir, fiyat ve tutar olamaz', () => {
+    expect(aracDegerleri('inv', inv)).toEqual({ degerler: { cost: 1000, cash: 600, years: 2, rate: 30, salvage: 0 } });
+    expect(aracDegerleri('inv', { ...inv, salvage: '' })).toEqual({ eksik: 'Hurda değerini yazın (yoksa 0).' });
+    expect(aracDegerleri('loan', { amount: '1200', rate: '0', months: '12' })).toEqual({ degerler: { amount: 1200, rate: 0, months: 12 } });
+    expect(aracDegerleri('be', { fixed: '10', price: '0', varCost: '1', units: '1' })).toEqual({ eksik: 'Birim satış fiyatını yazın.' });
+    expect(aracDegerleri('be', { fixed: '10', price: '5', varCost: '0', units: '1' })).toHaveProperty('degerler');
+  });
+  it('ömür ve vade tam sayı ve sınırlıdır', () => {
+    for (const years of ['0', '2.5', '51', '-1']) expect(aracDegerleri('inv', { ...inv, years })).toEqual({ eksik: 'Ekonomik ömrü yıl olarak yazın (1-50).' });
+    expect(aracDegerleri('loan', { amount: '1', rate: '1', months: '361' })).toHaveProperty('eksik');
+    expect(aracDegerleri('loan', { amount: '1', rate: '1', months: '360' })).toHaveProperty('degerler');
   });
 });

@@ -6,17 +6,24 @@ import { addDays, CATS, fmt, nf, sum, type FinansMotoru, type Islem } from '../m
 // Belge düzeltme ve iptal (prototipte tam kipin txForm ve İptal et yakalayıcıları). Saf: komutu kurar, göndermez.
 
 // Form belgenin kayıtlı değerleriyle açılır (Soru 844/1); yalnız uca giden alanlar formdadır (844/2).
-export interface DuzeltDegerleri { date: string; cat: string; party: string; desc: string; amount: string; kdv: string; due: string }
+export interface DuzeltDegerleri { no: string; date: string; cat: string; party: string; desc: string; amount: string; kdv: string; due: string }
 
 export const KDV_SECENEKLERI = [20, 10, 1, 0] as const;
 
 // Döviz belgesinde tutar, tevkifatlı belgede KDV oranı formda değişmez (gönderimde belgenin kendi değeri gider).
 export const tutarKilitli = (b: Belge): boolean => b.paraBirimi !== 'TRY';
 export const kdvKilitli = (b: Belge): boolean => b.tevkifatPay !== null;
+// Açılış ve faturasız giderin numarası yoktur. Ödemesi olan ya da Logo'daki belgeyle eşleşen numara değişmez; nedeni alanın altında yazar.
+export const NO_EN_COK = 16;
+export const noVar = (b: Belge): boolean => b.tur !== 'acilis' && b.tur !== 'faturasiz';
+export const noKilidi = (b: Belge): string | null => (
+  Number(b.kapanan) > 0 ? 'Ödemesi olan belgenin numarası değişmez; önce ödemesini iptal edin.'
+    : b.kaynak === 'logo' || b.logoEsleme === 'eslesti' ? 'Logo\'dan gelen ya da Logo ile eşleşen belgenin numarası değişmez.' : null
+);
 
 export function duzeltIlkDegerleri(V: HazirVeri, b: Belge): DuzeltDegerleri {
   return {
-    date: b.belgeTarihi, cat: KAT[b.kategori as KategoriKodu] ?? '', party: firmaEtiketi(V, b.firmaId) ?? '', desc: b.aciklama ?? '',
+    no: b.belgeNo ?? '', date: b.belgeTarihi, cat: KAT[b.kategori as KategoriKodu] ?? '', party: firmaEtiketi(V, b.firmaId) ?? '', desc: b.aciklama ?? '',
     amount: String(sayi(b.tutar)), kdv: String(sayi(b.kdvOrani)), due: b.vade,
   };
 }
@@ -46,8 +53,10 @@ export function duzeltKomutu(V: HazirVeri, b: Belge, d: DuzeltDegerleri): { komu
   if (!d.date) return { alan: 'date', hata: 'Belge tarihi gerekli.' };
   const tutar = tutarKilitli(b) ? sayi(b.tutar) : yuvarla(sayi(d.amount));
   if (!(tutar > 0)) return { alan: 'amount', hata: 'Tutar sıfırdan büyük olmalı.' };
+  const no = d.no.trim();
+  if (no.length > NO_EN_COK) return { alan: 'no', hata: `Fatura no en çok ${NO_EN_COK} karakter olabilir.` };
   const govde = {
-    kategori: KAT_KOD[d.cat] ?? b.kategori, firmaId, belgeNo: b.belgeNo, aciklama: d.desc.trim() || null, belgeTarihi: d.date, vade: d.due || d.date,
+    kategori: KAT_KOD[d.cat] ?? b.kategori, firmaId, belgeNo: noVar(b) && noKilidi(b) === null ? no || null : b.belgeNo, aciklama: d.desc.trim() || null, belgeTarihi: d.date, vade: d.due || d.date,
     paraBirimi: b.paraBirimi, kur: sayi(b.kur), tutar, kdvOrani: kdvKilitli(b) ? sayi(b.kdvOrani) : sayi(d.kdv),
     tevkifatPay: b.tevkifatPay, tevkifatPayda: b.tevkifatPayda, surum: b.surum,
   };

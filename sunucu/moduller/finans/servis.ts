@@ -15,7 +15,7 @@ import { onayBekliyorBildir, onayBekliyorKapat, onaySonucuBildir } from './onay-
 import type { OnayTuru, SatisSevkiSatiri } from './kurallar.ts';
 import { createHash } from 'node:crypto';
 import type { TedarikciAlacagi, TedarikciAlacaklariCevabi, TedarikciAlacagiDurumYazimi } from '#paylasilan/sozlesme/finans.ts';
-import { beyanIsaretHatasi, cekVadeHatasi, faizSec, gunlukSkorHesapla, ileriTarihHatasi, ILERI_BELGE_GUNU, kasaBakiyesiHatasi, kurEskiHatasi, ileriTarihliKurSirasi, pasifeAlmaEngeli, topluKurCiftiKarari, topluKurFaizKarari, vergiTakvimi } from './kurallar.ts';
+import { beyanIsaretHatasi, cekVadeHatasi, faizSec, gunlukSkorHesapla, ileriTarihHatasi, ILERI_BELGE_GUNU, kasaBakiyesiHatasi, kurEskiHatasi, ileriTarihliKurSirasi, listelenenBeyanlar, pasifeAlmaEngeli, topluKurCiftiKarari, topluKurFaizKarari, vergiTakvimi } from './kurallar.ts';
 import type { FinansHamVerisi, FirmaCekirdegi } from '#paylasilan/finans-motor/donustur.ts';
 import { ERKEN_ODEME_GUNU } from '#paylasilan/finans-motor/motor.ts';
 import {
@@ -1452,12 +1452,18 @@ export async function siparisFaturalari(db: Db, siparisIdler: readonly number[])
   return sonuc;
 }
 
+// Aralıkta listelenecek son günler ve "verildi" işaretleri; takvim ve Finans aynı listeyi gösterir.
+async function beyanGunleri(db: Db, baslangic: string, bitis: string, bugun: string) {
+  const isaretler = new Map((await sorgular.beyanlar(db, baslangic, bitis)).map((b) => [`${b.sonGun}-${b.kod}`, b]));
+  return { isaretler, gunler: listelenenBeyanlar(vergiTakvimi(baslangic, bitis), bugun, await sorgular.ilkKayitAyi(db), (v) => isaretler.has(`${v.tarih}-${v.kod}`)) };
+}
+
 // Takvim (891): aralıktaki vergi beyan ve ödeme son günleri. TKV-2 a (1846): "verildi" işaretli beyan kapanır; son günü geçmiş ve
 // işaretsiz beyan açık kalır ("Kaçırıldı", takvimde gecikmiş ve kırmızı). Yetki denetlemez; çağıran finans.oku'yu denetler.
 export async function takvimKayitlari(db: Db, baslangic: string, bitis: string, bugun = tesisGunu(new Date())): Promise<TakvimKaydi[]> {
-  const verilen = new Set((await sorgular.beyanlar(db, baslangic, bitis)).map((b) => `${b.sonGun}-${b.kod}`));
-  return vergiTakvimi(baslangic, bitis).map((v): TakvimKaydi => {
-    const verildi = verilen.has(`${v.tarih}-${v.kod}`);
+  const { gunler, isaretler } = await beyanGunleri(db, baslangic, bitis, bugun);
+  return gunler.map((v): TakvimKaydi => {
+    const verildi = isaretler.has(`${v.tarih}-${v.kod}`);
     return {
       kaynak: 'vergi', kimlik: `${v.tarih}-${v.kod}`, tarih: v.tarih, no: null, baslik: v.ad, ilgili: `Dönem: ${v.donem}`,
       durum: verildi ? 'Verildi' : v.tarih < bugun ? 'Kaçırıldı' : 'Son gün', bitti: verildi,
@@ -1467,11 +1473,11 @@ export async function takvimKayitlari(db: Db, baslangic: string, bitis: string, 
 
 // ---- Vergi beyanı (1846, TKV-2 a) ----
 // Aralıktaki son günler ve işaretleri; işareti koyanın adı kişiler modülünden.
-export async function vergiBeyanlari(db: Db, baslangic: string, bitis: string): Promise<{ satirlar: VergiBeyaniSatiri[] }> {
-  const isaretler = new Map((await sorgular.beyanlar(db, baslangic, bitis)).map((b) => [`${b.sonGun}-${b.kod}`, b]));
+export async function vergiBeyanlari(db: Db, baslangic: string, bitis: string, bugun: string): Promise<{ satirlar: VergiBeyaniSatiri[] }> {
+  const { gunler, isaretler } = await beyanGunleri(db, baslangic, bitis, bugun);
   const adlar = await kisiAdlari(db, [...isaretler.values()].map((b) => b.isaretleyenId));
   return {
-    satirlar: vergiTakvimi(baslangic, bitis).map((v) => {
+    satirlar: gunler.map((v) => {
       const b = isaretler.get(`${v.tarih}-${v.kod}`);
       return {
         sonGun: v.tarih, kod: v.kod as VergiBeyaniSatiri['kod'], ad: v.ad, donem: v.donem, verildi: b !== undefined,
