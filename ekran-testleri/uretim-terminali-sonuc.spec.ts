@@ -49,7 +49,8 @@ async function terminal(page: Page, ayar: { okur?: boolean } = {}): Promise<void
   await page.route('**/api/adimli-emirler/*/is-emirleri/*/giren-siniri', (r) => r.fulfill({ json: { giren: null, sayilan: 0, kesin: false } }));
   await page.route(/\/api\/uretim-emirleri\/\d+$/, (r) => r.fulfill({ json: { adimlar: [] } }));
 }
-const acSekme = async (page: Page, ad: RegExp) => { await page.getByRole('navigation', { name: /^(Terminal görünümleri|Açılır sekmeler)$/ }).filter({ visible: true }).getByRole('button', { name: ad }).click(); };
+// Seçilen görünüm işe bağlıdır: iş listesi gelmeden basılan sekme iş gelince düşer.
+const acSekme = async (page: Page, ad: RegExp) => { await expect(page.getByText('ORN yataklı flanş').filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 }); await page.getByRole('navigation', { name: /^(Terminal görünümleri|Açılır sekmeler)$/ }).filter({ visible: true }).getByRole('button', { name: ad }).click(); };
 const tasan = (page: Page, secici: string) => page.locator(secici).evaluateAll((l) => l.filter((e) => (e as HTMLElement).offsetParent !== null)
   .filter((e) => { const r = e.getBoundingClientRect(); return r.right > window.innerWidth + 0.5 || e.scrollWidth > e.clientWidth + 1; }).map((e) => (e.textContent ?? '').trim()));
 
@@ -61,10 +62,19 @@ test.describe('sıranın nedeni ve bildirilenin sonucu', () => {
       if (buyuk) await yazi130(page);
       await terminal(page);
       await ac('/uretim-terminali');
-      await expect(page.getByText('Kalite: 2 hatalı parça hurda (Ölçü dışı)').first()).toBeVisible({ timeout: 20_000 });
-      // Bir karar, bir üstlenilen çağrı: yüzen ileti ayrıca sayılmaz, okununca rozet kalkar.
+      // Bir karar, bir üstlenilen çağrı: yüzen ileti ayrıca sayılmaz, okununca rozet kalkar. İleti kendiliğinden kapanır; rozet onunla aynı anda okunur.
       const dugme = page.getByRole('navigation', { name: /^(Terminal görünümleri|Açılır sekmeler)$/ }).filter({ visible: true }).getByRole('button', { name: /^Bildirim/ });
-      await expect(dugme.locator('em')).toHaveText('2');
+      const rozetler = await dugme.evaluate((d) => new Promise<string[]>((coz) => {
+        const gorulen: string[] = [];
+        const bak = () => {
+          const ileti = [...document.querySelectorAll('[role="status"]')].some((e) => e.getAttribute('aria-label') === 'Kalite: 2 hatalı parça hurda (Ölçü dışı)');
+          if (ileti) gorulen.push(d.querySelector('em')?.textContent ?? '');
+          if (gorulen.length >= 20 || (gorulen.length > 0 && !ileti)) coz([...new Set(gorulen)]); else setTimeout(bak, 50);
+        };
+        bak();
+      }));
+      expect(rozetler).toContain('2');
+      expect(rozetler).not.toContain('3');
       await acSekme(page, /^Bildirim/);
       await expect(dugme.locator('em')).toHaveCount(0);
       const bolum = page.getByRole('region', { name: 'Bildirdiklerim' });
