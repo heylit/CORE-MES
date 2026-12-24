@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { GOZ_DEGISTI_NEDENI } from '#paylasilan/sayim-yigini.ts';
 import type {
   KonumAyrintiCevabi, KonumlarCevabi, SayimFarki, SayimFarklariCevabi, SifirlamaAdaylariCevabi, SifirlamaSatiri, SonDuzeltmelerCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
@@ -15,7 +16,7 @@ const ONAYCI: Kullanici = { id: 7, ad: 'Deneme Müdür', islemler: ['sayfa.stok'
 const YALNIZ_ONAYCI: Kullanici = { id: 8, ad: 'Deneme Onaycı', islemler: ['sayfa.stok', 'stok.sayim-onayla'] };
 const KONUM: KonumAyrintiCevabi = {
   konum: { id: 41, kod: 'A-01-1', tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 3 },
-  raf: null, haritaYeri: null, zemin: null, pasif: null,
+  raf: null, haritaYeri: null, zemin: null, pasif: null, sonHareketId: 90,
   bakiyeler: [{
     id: 501, malzemeId: 921, malzemeAd: 'Deneme flanş', konumId: 41, konumKod: 'A-01-1', partiId: 77, partiEtiketi: 'LOT-DENEME-77', miktar: '10.000',
     ilkGiris: '2026-10-28T09:00:00+03:00', ambalaj: null, statuId: null, kaliteDurumu: 'serbest',
@@ -39,7 +40,8 @@ const ADAYLAR: SifirlamaAdaylariCevabi = {
 const fark = (o: Partial<SayimFarki>): SayimFarki => ({
   id: 9, konumId: 41, konumKod: 'A-01-1', depoId: 1, malzemeId: 921, malzemeAd: 'Deneme flanş', partiId: 77, partiEtiketi: 'LOT-DENEME-77', sistemMiktar: '10.000',
   sayilanMiktar: '0.000', fark: '-10', guncelMiktar: '10.000', sayanKisiId: 5, sayanAd: 'Deneme Depocu', sayimZamani: '2026-11-18T09:00:00+03:00', durum: 'bekliyor',
-  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sifirlama', neden: 'kayip', aciklama: 'ORN açıklama', dortGozsuz: false, acikEmirNo: null, baskaDurumda: false, ...o,
+  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sifirlama', neden: 'kayip', aciklama: 'ORN açıklama', dortGozsuz: false, acikEmirNo: null, baskaDurumda: false,
+  statuId: null, kaliteDurumu: 'serbest', yalnizRet: false, ayiranlar: [], notlar: [], ...o,
 });
 const FARKLAR: SayimFarklariCevabi = {
   dortGoz: true,
@@ -50,7 +52,7 @@ const SON: SonDuzeltmelerCevabi = {
   kesildi: false,
   satirlar: [{
     hareketId: 70, fisNo: 'SE-000012', zaman: '2026-11-18T10:00:00+03:00', konumId: 41, konumKod: 'A-01-1', malzemeId: 921, malzemeAd: 'Deneme flanş', partiEtiketi: 'LOT-DENEME-77',
-    fark: '-10', kaynak: 'sifirlama', neden: 'kayip', sayanAd: 'Deneme Depocu', onaylayanAd: 'Deneme Müdür', geriAlindi: false, dortGozsuz: false,
+    fark: '-10', kaynak: 'sifirlama', neden: 'kayip', sayanAd: 'Deneme Depocu', onaylayanAd: 'Deneme Müdür', geriAlindi: false, dortGozsuz: false, statuId: null, kaliteDurumu: 'serbest',
   }],
 };
 const sekmeAdlari = () => within(screen.getByRole('tablist', { name: 'Sayım ve düzeltme' })).getAllByRole('tab').map((t) => t.textContent?.trim());
@@ -88,10 +90,10 @@ describe('Sayım ve düzeltme sayfası (3417 a)', () => {
     const tablo = await screen.findByRole('table', { name: 'Sayılacak satırlar' });
     expect(within(tablo).queryByText('10')).toBeNull();
     expect(within(tablo).queryByText('Sistemde')).toBeNull();
-    // Kör sayım yalnız serbest stoğu sayar (STK-S3): statüdeki ve kalite kararı bekleyen satır sayıma gelmez.
+    // 4997: işlem görmüş ve kalite kararı bekleyen satır da sayılır, durumu rozetle yazar; miktarı yazmaz.
     expect(within(tablo).getByLabelText('Sayılan Deneme flanş LOT-DENEME-77')).toBeTruthy();
-    expect(within(tablo).queryByText(/Deneme statülü mil/)).toBeNull();
-    expect(within(tablo).queryByText(/Deneme karantina burç/)).toBeNull();
+    expect(within(tablo).getByLabelText(/^Sayılan Deneme statülü mil LOT-DENEME-78 ./)).toBeTruthy();
+    expect(within(tablo).getByText('Karar bekliyor')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Sistemde olmayan malzeme ekle'), { target: { value: '930' } });
     const ekle = screen.getByRole('button', { name: /Sayıma ekle/ });
     await waitFor(() => expect((ekle as HTMLButtonElement).disabled).toBe(false));
@@ -101,8 +103,54 @@ describe('Sayım ve düzeltme sayfası (3417 a)', () => {
     fireEvent.change(within(tablo).getByLabelText('Sayılan Örnek eldiven'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: /Sayımı kaydet/ }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/sayim')?.govde).toEqual({
-      konumId: 41, satirlar: [{ malzemeId: 921, partiId: 77, sayilanMiktar: '9' }, { malzemeId: 930, partiId: null, sayilanMiktar: '3' }],
+      konumId: 41, okunanHareketId: 90, satirlar: [{ malzemeId: 921, partiId: 77, sayilanMiktar: '9' }, { malzemeId: 930, partiId: null, sayilanMiktar: '3' }],
     }));
+  });
+
+  it('4997: göz değiştiyse yeniden açma düğmesi basılınca, Vazgeç\'te ve başka göz seçilince kalkar', async () => {
+    sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, { ...KONUMLAR, satirlar: [...KONUMLAR.satirlar, { ...KONUMLAR.satirlar[0]!, id: 42, kod: 'B-02-1' }] }),
+      'GET /stok/konumlar/41': () => json(200, KONUM), 'GET /stok/konumlar/42': () => json(200, { ...KONUM, konum: { ...KONUM.konum, id: 42 } }),
+      'POST /stok/sayim': () => json(409, { kod: 'CAKISMA', mesaj: 'Deneme değişti', ayrinti: { neden: GOZ_DEGISTI_NEDENI } }),
+    });
+    ac('/stok/sayim-duzeltme?sekme=say');
+    await screen.findByRole('option', { name: /A-01-1/ });
+    fireEvent.change(screen.getByLabelText('Göz'), { target: { value: '41' } });
+    const birak: (() => void)[] = [
+      () => fireEvent.click(screen.getByRole('button', { name: 'Gözü yeniden aç' })),
+      () => fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' })),
+      () => fireEvent.change(screen.getByLabelText('Göz'), { target: { value: '42' } }),
+    ];
+    for (const b of birak) {
+      fireEvent.change(await screen.findByLabelText('Sayılan Deneme flanş LOT-DENEME-77'), { target: { value: '9' } });
+      fireEvent.click(screen.getByRole('button', { name: /Sayımı kaydet/ }));
+      await screen.findByRole('button', { name: 'Gözü yeniden aç' });
+      b();
+      expect((await screen.findByLabelText<HTMLInputElement>('Sayılan Deneme flanş LOT-DENEME-77')).value).toBe('');
+      expect(screen.queryByRole('button', { name: 'Gözü yeniden aç' })).toBeNull();
+    }
+  });
+
+  it('4997: malzeme bağlantısı yalnız malzemenin durduğu gözleri gösterir; tek gözse açar, hiç yoksa söyler', async () => {
+    const yer = { id: 1, malzemeId: 921, malzemeAd: 'Deneme flanş', konumId: 41, konumKod: 'A-01-1', konumAd: null };
+    let yerler = [yer];
+    sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, { ...KONUMLAR, satirlar: [...KONUMLAR.satirlar, { ...KONUMLAR.satirlar[0]!, id: 42, kod: 'B-02-1' }] }),
+      'GET /stok/konumlar/41': () => json(200, KONUM),
+      'GET /stok/konum-malzemeleri': () => json(200, { satirlar: yerler, toplam: yerler.length, sayfa: 1, sayfaBoyu: 200 }),
+      'GET /stok/malzemeler/921/ozet': () => json(200, { ozet: { ...OZET.ozet, id: 921, ad: 'Deneme flanş' } }),
+    });
+    ac('/stok/sayim-duzeltme?sekme=say&malzeme=921');
+    expect(await screen.findByRole('table', { name: 'Sayılacak satırlar' })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLSelectElement>('Göz').value).toBe('41');
+    expect(screen.queryByRole('option', { name: /B-02-1/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Bütün gözler' }));
+    expect(await screen.findByRole('option', { name: /B-02-1/ })).toBeTruthy();
+    cleanup();
+    yerler = [];
+    ac('/stok/sayim-duzeltme?sekme=say&malzeme=921');
+    expect(await screen.findByText(/Deneme flanş: hiçbir gözde stok yok\./)).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Sayılacak satırlar' })).toBeNull();
   });
 
   it('kartı sıfırla: engelli satır seçilemez, neden seçilmeden gitmez; gövde seçilen satırları beklenen miktarla taşır', async () => {

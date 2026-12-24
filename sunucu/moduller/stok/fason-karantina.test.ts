@@ -16,7 +16,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, fasonDonusuKaydet, fasonGkkKarariniIsle, kararliSayimiSonuclandir, testAcilisKontrolModeli, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { partiKaliteDurumuYap, uretimGirisi } from './servis.ts';
+import { konumAyrintisi, partiKaliteDurumuYap, sayimFarkiOnayla, sayimFarklari, sayimYap, uretimGirisi } from './servis.ts';
 import { DOGRUDAN_SEVK_GKK, fasonRedDondu } from './kurallar.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
@@ -226,6 +226,34 @@ describe('stok fason dönüşü karantina modelinde (4477 D2c; gerçek PostgreSQ
     await o().vt.tx((db) => fasonGkkKarariniIsle(db, yoneticiId, e.adimlar[1]!, { saglamToplam: 9, bekleyen: 0 }));
     await assert.rejects(o().vt.tx((db) => fasonGkkKarariniIsle(db, yoneticiId, e.adimlar[1]!, { saglamToplam: 11, bekleyen: 0 })), /aşıyor/);
     assert.deepEqual(await satir(e.adimlar[1]!), { durum: 'tamam', saglam: 9, kabul: 9 });
+  });
+
+  test('4997 K27: kontrol bekleyen dönüş karantinada eksik sayılınca kalan kadar karar verilir; fazla sayılan parça emrin sağlamına girmez', async () => {
+    const a = await firmaAc();
+    for (const [sayilan, girer] of [['9', 9], ['11', 10]] as const) {
+      const e = await emir(['m', 'f', 'm'], [a]);
+      const fason = e.adimlar[1]!;
+      assert.equal((await gidis(e.id, fason, 10)).durum, 200);
+      assert.equal((await kabul(a, fason, 10)).durum, 200);
+      await o().vt.tx(async (db) => {
+        const konumId = (await db.tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'karantina' LIMIT 1"))!.id;
+        const partiId = (await db.tek<{ id: number }>('SELECT id FROM stok_parti WHERE uretim_emri_id = $1', [e.id]))!.id;
+        const g = await konumAyrintisi(db, konumId);
+        const l = g.bakiyeler.filter((b) => b.malzemeId === urunNo && b.partiId === partiId && Number(b.miktar) > 0);
+        assert.deepEqual(l.map((b) => [b.kaliteDurumu, b.miktar]), [['karar_bekliyor', '10.000']]);
+        await sayimYap(db, kullanici('depo'), { konumId, okunanHareketId: g.sonHareketId, satirlar: l.map((b) => ({
+          malzemeId: b.malzemeId, partiId, statuId: b.statuId, kaliteDurumu: 'karar_bekliyor' as const, sayilanMiktar: sayilan, beklenenMiktar: b.miktar })) });
+        const f = (await sayimFarklari(db)).farklar.find((x) => x.partiId === partiId && x.durum === 'bekliyor')!;
+        await sayimFarkiOnayla(db, yoneticiId, f.id, { surum: f.surum });
+      });
+      assert.equal(await bakiye('k.tur', 'karantina', e.id, 'karar_bekliyor'), Number(sayilan));
+      const cok = await karar(fason, { serbest: girer + 1 });
+      assert.equal(cok.durum >= 400, true, `${sayilan} sayıldı, ${String(girer + 1)} için karar verilmez: ${JSON.stringify(cok.govde)}`);
+      const k = await karar(fason, { serbest: girer });
+      assert.equal(k.durum, 200, JSON.stringify(k.govde));
+      assert.equal((await satir(fason)).kabul, girer);
+      assert.equal((await eksikler(e.id))[2], girer);
+    }
   });
 
   // Test K16, K17: kısmi dönüşte (8/10) kararlar bitince fason kendiliğinden bitmez (2 adet dönmedi); kalan hurda yazılınca elle tamamlama

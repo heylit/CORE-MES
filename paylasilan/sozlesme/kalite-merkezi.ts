@@ -55,9 +55,9 @@ export const kmOnaylaGovdesi = kmYazGovdesi.extend({
   karantinaHedefKonumId: z.number().int().positive().nullish(),
   serbestMiktarlar: z.array(serbestMiktar).max(50).refine((l) => new Set(l.map((m) => m.partiId)).size === l.length, 'Her parti bir kez verilir.').optional(),
 });
-// Kapanışta serbest bırakılabilecek partiler ve red miktarları (kullanılabilir: yoldaki teslime ayrılan düşülmüş).
+// Kapanışta serbest bırakılabilecek partiler ve red miktarları (kullanılabilir: yoldaki teslime ayrılan düşülmüş). 4997: redin sayımda bulunan bölümü.
 export const kmKarantinaPartileriCevabi = z.object({
-  partiler: z.array(z.object({ partiId: z.number().int(), lotNo: z.string().nullable(), redMiktar: z.string() })),
+  partiler: z.array(z.object({ partiId: z.number().int(), lotNo: z.string().nullable(), redMiktar: z.string(), sayimdaBulunan: z.string().nullable() })),
 });
 export type KmKarantinaPartileriCevabi = z.output<typeof kmKarantinaPartileriCevabi>;
 // Serbest bırakılacak konum seçimi: karantina, hurda, fason ve yolda dışındaki aktif konumlar.

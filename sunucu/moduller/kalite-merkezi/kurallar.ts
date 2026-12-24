@@ -91,6 +91,8 @@ export const ILETILER = {
   serbestMiktarParti: 'Serbest bırakılan miktar bu NCR\'nin bırakabileceği bir partiye ait değil.',
   serbestMiktarSifir: 'Serbest bırakılan miktar sıfırdan büyük olmalı.',
   serbestMiktarAsim: 'Serbest bırakılan miktar partinin kullanılabilir red miktarını aşıyor.',
+  sayimdaBulunanBirakildi: 'Serbest bırakılan lotta sayımda bulunan parça da vardı; o parçayı denetleyin.',
+  karantinadaSayim: 'Parti karantinada kaldı: duran red parça sayımda bulunmuş, bu uygunsuzluğa bağlı değil; ayrıca karar verin.',
   karantinadaAcikNcr: 'Parti karantinada kaldı: başka açık NCR tutuyor.',
   dofKaynagi: 'DÖF kaynağı ya da kaynak anahtarı geçersiz.',
   dofBasligi: 'DÖF başlığı boş olamaz.',

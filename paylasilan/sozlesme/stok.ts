@@ -109,6 +109,8 @@ export const bakiyeSatiri = z.object({
   // 2224-2 b: bu konuma geliş (`stok_bakiye.konuma_gelis`, hareketten yenilenir); ilkGiris depoya ilk giriştir, transferde taşınır.
   // Giriş hareketi bulunmayan eski satırda null. İsteğe bağlı: bu şemayı kuran öteki modüllerin örnek verisi bozulmasın.
   konumaGelis: zamanSemasi.nullable().optional(),
+  // 4997: gözden gönderilmiş, karşıda alınmamış miktar (yalnız konum ayrıntısı ve göz okutma); yoksa alan gelmez.
+  yolda: ondalikMetinSemasi.optional(),
 });
 export type BakiyeSatiri = z.output<typeof bakiyeSatiri>;
 
@@ -266,7 +268,9 @@ export type GozOlcusu = z.output<typeof gozOlcusu>;
 // haritaYeri: bağlı gözün adresi (A12-03-2-1) ya da alanın adı; bağ yoksa null.
 export const konumAyrintiCevabi = z.object({ konum, raf: gozOlcusu.nullable(), bakiyeler: z.array(bakiyeSatiri), haritaYeri: z.string().nullable(), zemin: z.string().nullable(),
   // 4684: pasife alma; null: bu konum buradan kapanmaz (düğme yok). engel kapatmayı durdurur, uyari onayla geçilir.
-  pasif: z.object({ engel: z.string().nullable(), uyari: z.string().nullable() }).nullable() });
+  pasif: z.object({ engel: z.string().nullable(), uyari: z.string().nullable() }).nullable(),
+  // 4997: bu cevap okunmadan önceki son stok hareketi; sayım bunu geri gönderir, sayarken çıkan ya da kararı değişen parça böyle bulunur.
+  sonHareketId: z.number().int() });
 export type KonumAyrintiCevabi = z.output<typeof konumAyrintiCevabi>;
 // Konumdaki malzemeler (2224): bütün aktif konumlardaki artı bakiye, varsayılan sıra en uzun bekleyen önce.
 export const konumMalzemeleriSorgusu = z.object({
@@ -1073,7 +1077,14 @@ export const sayimGovdesi = z.object({
   konumId: kimlik,
   // Kör sayım (1279 a): beklenen miktar verilmezse sayan sistem miktarını görmeden saymıştır; sunucu kilit altında kendisi okur.
   // Verilirse arada stok değiştiyse 409 (DEP-16).
-  satirlar: z.array(z.object({ malzemeId: kimlik, partiId: buyukKimlik.nullable(), beklenenMiktar: z.string().trim().regex(/^-?\d{1,11}(\.\d{1,3})?$/).optional(), sayilanMiktar: sifirOlabilirMiktar })).max(200),
+  // 4997: statü ve kalite verilmezse satır statüsüz serbesttir. İşlem görmüş ya da serbest olmayan satırda ve onunla karışabilen satırda ekranın
+  // okuduğu miktar (kişiye gösterilmeden) zorunludur; gözden yola çıkmış parçası olan satırda yoldaki miktar da.
+  okunanHareketId: z.number().int().nonnegative().optional(),
+  satirlar: z.array(z.object({
+    malzemeId: kimlik, partiId: buyukKimlik.nullable(), statuId: kimlik.nullable().optional(), kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(),
+    beklenenMiktar: z.string().trim().regex(/^-?\d{1,11}(\.\d{1,3})?$/).optional(), beklenenYolda: z.string().trim().regex(/^\d{1,11}(\.\d{1,3})?$/).optional(),
+    sayilanMiktar: sifirOlabilirMiktar,
+  })).max(200),
 });
 export type SayimGovdesi = z.input<typeof sayimGovdesi>;
 export const geriAlGovdesi = z.object({ eksiOnay: z.boolean().optional(), aciklama: bosOlabilir(200) });
@@ -1120,6 +1131,9 @@ export const sayimFarki = z.object({
   acikEmirNo: z.string().nullable(),
   // 5003: malzeme aynı gözde işlem görmüş ya da kalitesi serbest olmayan durumda da duruyor (yalnız bekleyen farkta); fazla onaylanmaz.
   baskaDurumda: z.boolean(),
+  // 4997: sayılan satırın durumu (boş ve serbest: serbest stok); toplamı tutan fark yalnız reddedilir; notlar onaylayana (yalnız bekleyende).
+  statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI), yalnizRet: z.boolean(),
+  ayiranlar: z.array(z.object({ emirNo: z.string(), miktar: ondalikMetinSemasi })), notlar: z.array(z.string()),
 });
 export type SayimFarki = z.output<typeof sayimFarki>;
 export const sayimFarklariCevabi = z.object({
@@ -1185,7 +1199,7 @@ export const sonDuzeltmelerCevabi = z.object({
     hareketId: z.number().int(), fisNo: z.string().nullable(), zaman: zamanSemasi, konumId: z.number().int(), konumKod: z.string(), malzemeId: z.number().int(),
     malzemeAd: z.string().nullable(), partiEtiketi: z.string().nullable(), fark: ondalikMetinSemasi, kaynak: z.enum(SAYIM_FARKI_KAYNAKLARI),
     neden: z.enum(SIFIRLAMA_NEDENLERI).nullable(), sayanAd: z.string().nullable(), onaylayanAd: z.string().nullable(), geriAlindi: z.boolean(),
-    dortGozsuz: z.boolean(),
+    dortGozsuz: z.boolean(), statuId: z.number().int().nullable(), kaliteDurumu: z.enum(KALITE_DURUMLARI),
   })),
   // Liste en çok 500 satırdır; daha fazlası varsa true.
   kesildi: z.boolean(),
@@ -1496,7 +1510,8 @@ export const baslatmaKartiSorgusu = z.object({
 export const baslatmaKartiCevabi = z.object({ refakatPartisiId: z.number().int(), etiket: z.string(), teslimNo: z.string() });
 export type BaslatmaKartiCevabi = z.output<typeof baslatmaKartiCevabi>;
 export const kodCozCevabi = z.discriminatedUnion('tur', [
-  z.object({ tur: z.literal('konum'), konum, bakiyeler: z.array(bakiyeSatiri) }),
+  // sonHareketId (4997): sayım geri gönderir; konum ayrıntısındaki gibi.
+  z.object({ tur: z.literal('konum'), konum, bakiyeler: z.array(bakiyeSatiri), sonHareketId: z.number().int() }),
   z.object({ tur: z.literal('malzeme'), ozet: malzemeOzetiCevabi.shape.ozet, toplam: ondalikMetinSemasi, bakiyeler: z.array(bakiyeSatiri), kesit: malzemeKesiti.nullable() }),
   // Okutulan lot: bakiyeler yalnız o lotun gözleridir; düşüm o lottan yapılır.
   // Refakat kartı okutulunca lotun çözümüne kartın partisi eklenir; gözler lotun bütün gözleridir.

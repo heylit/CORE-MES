@@ -6,12 +6,14 @@ import { Link } from 'react-router-dom';
 import type {
   SayimEsigiGovdesi, SayimFarki, SayimFarkiOnayGovdesi, SayimFarkiRedGovdesi, SayimFarklariCevabi, TopluSayimOnayCevabi, TopluSayimOnayGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
+import { serbestYiginMi } from '#paylasilan/sayim-yigini.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarMetni, SAYIM_KAYNAGI, SIFIRLAMA_NEDENI, zamanMetni } from './gorunum.ts';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { DurumRozeti, useDurumAdi } from './SayimTablosu.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
 import './stok.css';
 
@@ -49,6 +51,15 @@ function RedPenceresi({ fark, kapat }: { fark: SayimFarki; kapat: () => void }) 
   );
 }
 
+// Onaylayanın karardan önce bilmesi gerekenler (4997); sunucu yalnız bekleyen farkta yazar.
+function FarkNotlari({ f }: { f: SayimFarki }) {
+  return (
+    <>
+      {f.ayiranlar.length > 0 && <span className="tc-stok-uyari-yazi">Ayıran: {f.ayiranlar.map((a) => `${a.emirNo} (${miktarMetni(a.miktar)})`).join(', ')}</span>}
+      {f.notlar.map((n) => <span key={n} className="tc-stok-uyari-yazi">{n}</span>)}
+    </>
+  );
+}
 // Kendi farkını onaylayan ikinci göz olmadan stoğu değiştirir: yazılacak satırları görmeden onay verilmez (4745).
 function KendiOnayi({ farklar, ben, yukleniyor, onayla, vazgec }: { farklar: readonly SayimFarki[]; ben: number | null; yukleniyor: boolean; onayla: () => void; vazgec: () => void }) {
   const kendi = farklar.filter((f) => f.sayanKisiId === ben).length;
@@ -61,7 +72,9 @@ function KendiOnayi({ farklar, ben, yukleniyor, onayla, vazgec }: { farklar: rea
             <strong>{f.malzemeAd ?? `Kart ${f.malzemeId}`}</strong>
             <span className="tc-stok-not">{f.konumKod} · {f.partiEtiketi ?? 'Parti bilinmiyor'}</span>
             <span>{f.fark.startsWith('-') ? `${miktarMetni(f.fark.slice(1))} düşecek` : `${miktarMetni(f.fark)} eklenecek`}</span>
+            <DurumRozeti statuId={f.statuId} kaliteDurumu={f.kaliteDurumu} />
             {f.acikEmirNo !== null && <span className="tc-stok-uyari-yazi">Bu lot {f.acikEmirNo} emrine ait ve emir açık.</span>}
+            <FarkNotlari f={f} />
           </li>
         ))}
       </ul>
@@ -92,6 +105,7 @@ export function SayimOnayPaneli() {
   const [secim, setSecim] = useState<Record<number, number>>({});
   const [kendiOnay, setKendiOnay] = useState<{ farklar: SayimFarki[]; toplu: boolean } | null>(null);
   const liste = useSayimFarklari();
+  const durumAdi = useDurumAdi();
   const { komut: onay } = useStokKomutu((f: SayimFarki) => korumaliPost(`/stok/sayim-farklari/${f.id}/onayla`, { surum: f.surum } satisfies SayimFarkiOnayGovdesi), 'Sayım farkı stoğa yazıldı.', () => setKendiOnay(null));
   // Her fark ayrı yazılır: reddedilenler bildirilir, ötekiler stoğa yazılmış olur.
   const { komut: toplu } = useStokKomutu(async (g: TopluSayimOnayGovdesi) => {
@@ -107,9 +121,9 @@ export function SayimOnayPaneli() {
   const bekleyen = liste.data.farklar.filter((f) => f.durum === 'bekliyor');
   const kendisi = (f: SayimFarki) => f.sayanKisiId === ben;
   const secilebilir = (f: SayimFarki) => onaylayabilir && (!liste.data.dortGoz || !kendisi(f));
-  // Sunucu bu fazlayı yazmaz: gözdeki işlem görmüş ya da kararı bekleyen parça sayılmış olabilir (5003).
-  const fazlasiOnaylanmaz = (f: SayimFarki) => f.baskaDurumda && f.kaynak === 'sayim' && !f.fark.startsWith('-');
-  const toplanir = (f: SayimFarki) => secilebilir(f) && !fazlasiOnaylanmaz(f);
+  // Sunucu bunları yazmaz: toplam aynı, parça başka durumdaysa (4997) ya da eski sayımın fazlası başka durumdaki parça olabilirse (5003).
+  const onaylanmaz = (f: SayimFarki) => f.yalnizRet || (f.baskaDurumda && f.kaynak === 'sayim' && !f.fark.startsWith('-'));
+  const toplanir = (f: SayimFarki) => secilebilir(f) && !onaylanmaz(f);
   const seciliOlanlar = bekleyen.filter((f) => secim[f.id] !== undefined && toplanir(f));
   const sec = (f: SayimFarki) => setSecim((x) => {
     const y = { ...x };
@@ -123,12 +137,14 @@ export function SayimOnayPaneli() {
   const bas: Sutun<SayimFarki>[] = [
     { anahtar: 'konum', baslik: 'Konum', mono: true, sabit: 'sol', hucre: (f) => <Link to={`/stok/konumlar/${f.konumId}`}>{f.konumKod}</Link>, csv: (f) => f.konumKod },
     {
-      anahtar: 'malzeme', baslik: 'Malzeme / parti', csv: (f) => `${f.malzemeAd ?? `Kart ${f.malzemeId}`} · ${f.partiEtiketi ?? 'Parti bilinmiyor'}`,
+      anahtar: 'malzeme', baslik: 'Malzeme / parti', csv: (f) => `${f.malzemeAd ?? `Kart ${f.malzemeId}`} · ${f.partiEtiketi ?? 'Parti bilinmiyor'}${serbestYiginMi(f) ? '' : ` · ${durumAdi(f)}`}`,
       hucre: (f) => (
         <span className="tc-stok-iki-satir">
           <Link to={`/stok/malzemeler/${f.malzemeId}`}>{f.malzemeAd ?? `Kart ${f.malzemeId}`}</Link>
           <span className="tc-stok-not">{f.partiEtiketi ?? 'Parti bilinmiyor'}</span>
-          {f.baskaDurumda && <span className="tc-stok-uyari-yazi">Gözde işlem görmüş ya da kararı bekleyen parçası var ya da sayım sırasında vardı; {fazlasiOnaylanmaz(f) ? 'onaylanmaz, reddedip yeniden saydırın.' : 'eksiği ona göre denetleyin.'}</span>}
+          <DurumRozeti statuId={f.statuId} kaliteDurumu={f.kaliteDurumu} />
+          <FarkNotlari f={f} />
+          {f.baskaDurumda && <span className="tc-stok-uyari-yazi">Gözde işlem görmüş ya da kararı bekleyen parçası var ya da sayım sırasında vardı; {onaylanmaz(f) ? 'onaylanmaz, reddedip yeniden saydırın.' : 'eksiği ona göre denetleyin.'}</span>}
         </span>
       ),
     },
@@ -172,7 +188,7 @@ export function SayimOnayPaneli() {
         <span className="tc-stok-iki-satir">
           {kendisi(f) && <Rozet ton="pasif">Kendi sayımınız</Rozet>}
           <span className="tc-stok-dugmeler">
-            <Dugme simge="check" disabled={fazlasiOnaylanmaz(f)} yukleniyor={onay.isPending && onay.variables?.id === f.id} onClick={() => (kendisi(f) ? setKendiOnay({ farklar: [f], toplu: false }) : onay.mutate(f))}>Onayla</Dugme>
+            <Dugme simge="check" disabled={onaylanmaz(f)} yukleniyor={onay.isPending && onay.variables?.id === f.id} onClick={() => (kendisi(f) ? setKendiOnay({ farklar: [f], toplu: false }) : onay.mutate(f))}>Onayla</Dugme>
             <Dugme simge="x" onClick={() => setRed(f)}>Reddet</Dugme>
           </span>
         </span>
@@ -206,7 +222,7 @@ export function SayimOnayPaneli() {
         <StokIzgarasi anahtar="stok:sayim-bekleyen" etiket="Onay bekleyen sayım farkları" sutunlar={bekleyenSutunlari} satirlar={bekleyen} satirAnahtari={(f) => f.id} bosMesaj="Onay bekleyen sayım farkı yok." />
       </Kart>
       <Kart baslik="Sayım eşiği">
-        <p className="tc-stok-not">Farkın sistem miktarına oranı eşiği aşarsa onaya gider. 0 her farkı onaya gönderir; sistemde stok yoksa fark her zaman onaya gider.{liste.data.dortGoz && ' Onay yetkisi olan kişinin kendi sayımı eşiğe bakılmadan onaya gider.'}</p>
+        <p className="tc-stok-not">Farkın sistem miktarına oranı eşiği aşarsa onaya gider. 0 her farkı onaya gönderir; sistemde stok yoksa fark her zaman onaya gider. İşlem görmüş ya da serbest olmayan parçanın her farkı eşiğe bakılmadan onaya gider.{liste.data.dortGoz && ' Onay yetkisi olan kişinin kendi sayımı eşiğe bakılmadan onaya gider.'}</p>
         <Tablo etiket="Sayım eşikleri" kip="kaydir" sutunlar={esikSutunlari} satirlar={liste.data.esikler} satirAnahtari={(e) => e.depoId} bosMesaj="Depo yok." />
       </Kart>
       <Kart baslik="Karara bağlananlar">

@@ -54,29 +54,40 @@ export const karantinaDisiKonumlar = (db: Db): Promise<{ id: number; kod: string
   db.sorgu("SELECT id, kod, ad, tur FROM stok_konum WHERE aktif AND tur NOT IN ('karantina', 'hurda', 'fason', 'yolda') ORDER BY kod, id");
 // Partinin şu anki red bakiyesini oluşturan redde giriş hareketleri: red bakiyesinin (hareket sırasıyla) en son sıfıra indiği andan
 // sonra parçayı red durumuna sokan, geri alınmamış hareketler. Red parçanın konum değiştirmesi giriş sayılmaz; boş kalite serbesttir.
-export async function partilerinRedGirisleri(db: Db, partiIdler: readonly number[]): Promise<Map<number, number[]>> {
-  if (partiIdler.length === 0) return new Map();
-  const idler = [...new Set(partiIdler)];
-  const l = await db.sorgu<{ partiId: string; id: string }>(
-    `WITH h AS (
-       SELECT h.id, h.parti_id,
+// 4997: sayım red kararı vermez, sayım fazlası giriş değildir; geri alınmış sayım, geri almasıyla birlikte hiç olmamış sayılır.
+const RED_DONEMI = `WITH h AS (
+       SELECT h.id, h.parti_id, h.tur, h.miktar,
               (h.hedef_konum_id IS NOT NULL AND coalesce(h.hedef_kalite_durumu, 'serbest') = 'red') AS hedef_red,
               (h.kaynak_konum_id IS NOT NULL AND coalesce(h.kaynak_kalite_durumu, 'serbest') = 'red') AS kaynak_red,
               sum(CASE WHEN h.hedef_konum_id IS NOT NULL AND coalesce(h.hedef_kalite_durumu, 'serbest') = 'red' THEN h.miktar ELSE 0 END
                 - CASE WHEN h.kaynak_konum_id IS NOT NULL AND coalesce(h.kaynak_kalite_durumu, 'serbest') = 'red' THEN h.miktar ELSE 0 END)
                 OVER (PARTITION BY h.parti_id ORDER BY h.id) AS red
-         FROM stok_hareketi h WHERE h.parti_id = ANY($1::bigint[])),
+         FROM stok_hareketi h WHERE h.parti_id = ANY($1::bigint[])
+          AND NOT (h.tur IN ('sayim_fazla', 'sayim_eksik') AND EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id))
+          AND NOT EXISTS (SELECT 1 FROM stok_hareketi e WHERE e.id = h.geri_alinan_id AND e.tur IN ('sayim_fazla', 'sayim_eksik'))),
      son_sifir AS (SELECT parti_id, max(id) FILTER (WHERE red <= 0) AS id FROM h GROUP BY parti_id),
-     simdiki AS (SELECT parti_id, sum(miktar) AS m FROM stok_bakiye WHERE parti_id = ANY($1::bigint[]) AND kalite_durumu = 'red' GROUP BY parti_id)
+     simdiki AS (SELECT parti_id, sum(miktar) AS m FROM stok_bakiye WHERE parti_id = ANY($1::bigint[]) AND kalite_durumu = 'red' GROUP BY parti_id)`;
+export async function partilerinRedGirisleri(db: Db, partiIdler: readonly number[]): Promise<Map<number, number[]>> {
+  if (partiIdler.length === 0) return new Map();
+  const idler = [...new Set(partiIdler)];
+  const l = await db.sorgu<{ partiId: string; id: string }>(
+    `${RED_DONEMI}
      SELECT h.parti_id AS "partiId", h.id
        FROM h JOIN son_sifir z ON z.parti_id = h.parti_id JOIN simdiki s ON s.parti_id = h.parti_id AND s.m > 0
-      WHERE h.id > coalesce(z.id, 0) AND h.hedef_red AND NOT h.kaynak_red
+      WHERE h.id > coalesce(z.id, 0) AND h.hedef_red AND NOT h.kaynak_red AND h.tur <> 'sayim_fazla'
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
       ORDER BY h.parti_id, h.id`, [idler]);
   const sonuc = new Map<number, number[]>(idler.map((p) => [p, []]));
   for (const x of l) sonuc.get(Number(x.partiId))!.push(Number(x.id));
   return sonuc;
 }
+// 4997: partinin şu anki redinde sayımda bulunmuş miktar (duran redi aşmaz); yoksa parti dönmez.
+export const partilerinSayimdaBulunanRedi = (db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; miktar: string }[]> =>
+  partiIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `${RED_DONEMI}
+     SELECT h.parti_id::int AS "partiId", trim_scale(least(sum(h.miktar), max(s.m)))::text AS miktar
+       FROM h JOIN son_sifir z ON z.parti_id = h.parti_id JOIN simdiki s ON s.parti_id = h.parti_id AND s.m > 0
+      WHERE h.id > coalesce(z.id, 0) AND h.hedef_red AND h.tur = 'sayim_fazla' GROUP BY h.parti_id ORDER BY h.parti_id`, [[...new Set(partiIdler)]]);
 export async function hareketPartileri(db: Db, hareketIdler: readonly number[]): Promise<Map<number, number>> {
   if (hareketIdler.length === 0) return new Map();
   const l = await db.sorgu<{ id: number; partiId: number }>(

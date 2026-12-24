@@ -5,14 +5,17 @@ import { okutmaDuzelt, type Komut } from '#paylasilan/kod-sozlugu.ts';
 import {
   CokSatir, DurumKutusu, Dugme, Kart, KodOkuyucu, KOMUT_YOK, OnayPenceresi, Pencere, Rozet, Simge, useBildirim, useOkuyucuKomutu, type KomutIsleyici, type KomutSonucu,
 } from '../../ortak/arayuz/index.ts';
+import { serbestYiginMi, yiginAnahtari } from '#paylasilan/sayim-yigini.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem } from './ortak.tsx';
 import {
-  aktarimKodlari, eksikMiktar, miktarDegistir, okutmaUygula, okutulmayanlar, SAYIM_BASI, sayimGovdesi,
+  aktarimKodlari, eksikMiktar, gozuBirak, miktarDegistir, okutmaUygula, okutulmayanlar, SAYIM_BASI, sayimGovdesi,
   type OkutmaSonucu, type SayimDurumu, type SonucTonu,
 } from './okutarak-sayim.ts';
 import { useOnayaGidenFark, useSayimOnaylayani } from './SayimOnaylari.tsx';
+import { DurumRozeti, gozDegistiMi, useDurumAdi } from './SayimTablosu.tsx';
+import { miktarMetni } from './gorunum.ts';
 import { okutmaSesi } from './okutma-sesi.ts';
 import './stok.css';
 
@@ -42,7 +45,9 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
   const [aktarim, setAktarim] = useState<string | null>(null);
   const [kayitOnayi, setKayitOnayi] = useState(false);
   const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [degisen, setDegisen] = useState<number | null>(null);
   const sonSatir = useRef<SonSatir | null>(null);
+  const durumAdi = useDurumAdi();
   useOkuyucuKomutu(kayitOnayi, (k: Komut) => {
     if (k.ad === 'EVET') { void kaydet(); return true; }
     if (k.ad === 'VAZGEC') { setKayitOnayi(false); return true; }
@@ -51,12 +56,12 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
   if (!sayabilir) return <DurumKutusu durum="hata" mesaj="Sayım için stok sayım yetkisi gerekir." />;
 
   // Okutmalar sırayla çözülür: göz okutmasının sonucu bir sonraki etiketin hangi göze yazılacağını belirler.
-  const cozVeUygula = async (ham: string): Promise<OkutmaSonucu> => {
+  const cozVeUygula = async (ham: string, aktarim = false): Promise<OkutmaSonucu> => {
     const kod = okutmaDuzelt(ham.trim());
     let r: { durum: SayimDurumu; sonuc: OkutmaSonucu };
     try {
       const c = await api.get<KodCozCevabi>(`/stok/kod-coz?kod=${encodeURIComponent(kod)}`);
-      r = okutmaUygula(durumRef.current, kod, c);
+      r = okutmaUygula(durumRef.current, kod, c, aktarim);
       if (r.sonuc.ton !== 'hata' && (c.tur === 'lot' || c.tur === 'malzeme') && r.durum.acik !== null) {
         sonSatir.current = { konumId: r.durum.acik, malzemeId: c.ozet.id, partiId: c.tur === 'lot' ? c.parti.id : undefined };
       }
@@ -79,7 +84,7 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
     setCozuluyor(true);
     setOnceki(durumRef.current);
     let hatali = 0;
-    for (const kod of kodlar) if ((await cozVeUygula(kod)).ton === 'hata') hatali += 1;
+    for (const kod of kodlar) if ((await cozVeUygula(kod, true)).ton === 'hata') hatali += 1;
     setCozuluyor(false);
     const s: OkutmaSonucu = hatali
       ? { ton: 'uyari', baslik: `${kodlar.length} okutma aktarıldı`, alt: `${hatali} kod eklenmedi; son okutmalarda kırmızı görünür.` }
@@ -93,7 +98,7 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
     setOnceki(null);
     setSonuc({ ton: 'uyari', baslik: 'Son okutma geri alındı', alt: 'Liste okutmadan önceki haline döndü.' });
   };
-  const vazgec = () => { setDurum(SAYIM_BASI); setOnceki(null); setSon([]); setSonuc(null); };
+  const vazgec = () => { setDurum(SAYIM_BASI); setOnceki(null); setSon([]); setSonuc(null); setDegisen(null); };
 
   const okutulmayan = durum.gozler.reduce((t, g) => t + okutulmayanlar(g).length, 0);
   const eksik = durum.gozler.reduce((t, g) => t + eksikMiktar(g).length, 0);
@@ -114,6 +119,7 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
     } catch (hata) {
       // Kaydedilen gözler listeden çıkar; hata veren göz ve sonrası yeniden gönderilebilir.
       setDurum({ gozler: kalan, acik: kalan.some((g) => g.konumId === durum.acik) ? durum.acik : null });
+      setDegisen(gozDegistiMi(hata) ? kalan[0]?.konumId ?? null : null);
       bildir('hata', `Göz ${kalan[0]?.kod ?? ''}: ${hataMetni(hata)}`);
     } finally {
       setKaydediliyor(false);
@@ -131,9 +137,11 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
   const satirMiktari = (k: Komut): KomutSonucu => {
     const ss = sonSatir.current;
     const g = ss ? durum.gozler.find((x) => x.konumId === ss.konumId) : undefined;
-    const i = ss && g ? g.satirlar.findIndex((x) => x.malzemeId === ss.malzemeId && (ss.partiId === undefined || x.partiId === ss.partiId)) : -1;
+    const uyan = ss && g ? g.satirlar.flatMap((x, n) => (x.malzemeId === ss.malzemeId && (ss.partiId === undefined || x.partiId === ss.partiId) ? [n] : [])) : [];
+    const i = uyan[0] ?? -1;
     const s = g?.satirlar[i];
     if (!g || !s) return uyari('Önce bir lot ya da malzeme okut');
+    if (uyan.length > 1) return uyari('Parçanın birden çok durumu var; adetleri satırına yaz');
     if (!('miktar' in k) && s.elle) return uyari(`${s.birim ?? 'Bu'} birimde miktar yazılır; Miktar kartını okut`);
     const yeni = 'miktar' in k ? k.miktar : Math.max(0, Number(s.miktar || '0') + (k.ad === 'ARTI' ? 1 : -1));
     setDurum(miktarDegistir(durum, g.konumId, i, String(yeni)));
@@ -189,23 +197,33 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
         const acik = g.konumId === durum.acik;
         const bos = okutulmayanlar(g).length;
         return (
-          <Kart key={g.konumId} baslik={g.kod} simge="target" sag={<Rozet ton={acik ? 'uyari' : 'bilgi'}>{acik ? 'Sayılıyor' : 'Okutuldu'}</Rozet>}>
+          <Kart key={g.konumId} baslik={g.kod} simge="target" sag={degisen === g.konumId
+            ? <Dugme simge="rotate" onClick={() => { setDurum(gozuBirak(durum, g.konumId)); setOnceki(null); setDegisen(null); setSonuc({ ton: 'uyari', baslik: `Göz ${g.kod} bırakıldı`, alt: 'Göz etiketini yeniden okut ve gözü baştan say.' }); }}>Yeniden say</Dugme>
+            : <Rozet ton={acik ? 'uyari' : 'bilgi'}>{acik ? 'Sayılıyor' : 'Okutuldu'}</Rozet>}>
             {g.satirlar.length === 0
               ? <p className="tc-stok-not">Bu gözde henüz okutma yok.</p>
               : (
                 <ul className="tc-stok-sayim-satirlar">
-                  {g.satirlar.map((s, i) => (
-                    <li key={`${s.malzemeId}-${s.partiId ?? ''}`}>
-                      <div className="tc-stok-ad"><strong>{s.malzemeAd ?? `Kart ${s.malzemeId}`}</strong><span>{s.partiEtiketi ? `Parti ${s.partiEtiketi}` : 'Parti bilinmiyor'}</span></div>
+                  {g.satirlar.map((s, i) => {
+                    const yolda = g.sistem.satirlar.find((x) => yiginAnahtari(x) === yiginAnahtari(s))?.yolda ?? null;
+                    const durumu = serbestYiginMi(s) ? '' : ` ${durumAdi(s)}`;
+                    return (
+                    <li key={yiginAnahtari(s)}>
+                      <div className="tc-stok-ad">
+                        <strong>{s.malzemeAd ?? `Kart ${s.malzemeId}`}</strong><span>{s.partiEtiketi ? `Parti ${s.partiEtiketi}` : 'Parti bilinmiyor'}{serbestYiginMi(s) && s.elle && g.satirlar.some((x) => x.malzemeId === s.malzemeId && !serbestYiginMi(x)) ? ' · Serbest' : ''}</span>
+                        <DurumRozeti statuId={s.statuId} kaliteDurumu={s.kaliteDurumu} />
+                        {yolda !== null && <span>{miktarMetni(yolda)} gönderildi, alınmadı; buradaysa sayma.</span>}
+                      </div>
                       <span className="tc-stok-sayim-adet">
                         <Dugme simge="minus" aria-label={`Bir azalt ${s.malzemeAd ?? ''}`} disabled={s.elle} onClick={() => setDurum(miktarDegistir(durum, g.konumId, i, String(Math.max(0, Number(s.miktar || '0') - 1))))} />
-                        <input className="tc-alan-kutu" inputMode="decimal" aria-label={`Sayılan ${s.malzemeAd ?? s.malzemeId}`} placeholder={s.birim ?? ''} value={s.miktar}
+                        <input className="tc-alan-kutu" inputMode="decimal" aria-label={`Sayılan ${s.malzemeAd ?? s.malzemeId}${durumu}`} placeholder={s.birim ?? ''} value={s.miktar}
                           onChange={(o) => setDurum(miktarDegistir(durum, g.konumId, i, o.target.value))} />
                         <Dugme simge="plus" aria-label={`Bir artır ${s.malzemeAd ?? ''}`} disabled={s.elle} onClick={() => setDurum(miktarDegistir(durum, g.konumId, i, String(Number(s.miktar || '0') + 1)))} />
                         <span className="tc-stok-not">{s.birim ?? ''}</span>
                       </span>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               )}
             {bos > 0 && !acik && <p className="tc-stok-not tc-stok-sayim-uyari"><Simge ad="alert" />Sistemde olup okutulmayan {bos} satır var; kaydedince 0 sayılır.</p>}

@@ -8,7 +8,7 @@ describe('Konumu pasife alma (139 a)', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
   const konum = (o: Partial<KonumAyrintiCevabi['konum']>, pasif: KonumAyrintiCevabi['pasif'] = { engel: null, uyari: null }): KonumAyrintiCevabi => ({
     konum: { id: 41, kod: 'FSN-02', tur: 'fason', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 0, haritaGozId: null, haritaAlanId: null, surum: 5, ...o },
-    raf: null, bakiyeler: [], haritaYeri: null, zemin: null, pasif,
+    raf: null, bakiyeler: [], haritaYeri: null, zemin: null, pasif, sonHareketId: 90,
   });
 
   it('elle konum onayla pasife alınır; gövde okunan sürümü taşır, vazgeçince istek gitmez', async () => {
