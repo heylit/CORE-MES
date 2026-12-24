@@ -1,11 +1,17 @@
 /* 4709 Çizgili görünüm: Adım durumu matrisinin düzeni ortak tabloda. Kart kipine dokunan iki kural sondadır, gerisi tablo kipindedir.
    tablo.css bu dosyayı `screen` ile alır: kâğıtta ve PDF'te çizgi, zemin ve dolu durum basılmaz. `:root` öneki, önceki parçaların
    (kayan tablo, yapışık başlık) aynı hücreye verdiği zemini ve çizgiyi geçmek içindir. */
+/* Modül ızgaranın bir çizgisini `--satir-cizgi` (satırın altı) ve `--sutun-cizgi` (hücrenin sonu) ile değiştirir; kendi kenarlığını
+   eklerse ızgarayla çift durur. */
 :root .tc-tablo-kap:not([data-kip]) { border: thin solid var(--edge); border-radius: var(--yari-2); background: var(--panel-solid); }
 :root .tc-tablo-kap:not([data-kip]) .tc-tablo { border-collapse: separate; border-spacing: 0; }
-:root .tc-tablo-kap:not([data-kip]) .tc-tablo > * > tr > :is(th, td) { border-bottom: thin solid var(--edge); border-inline-end: thin solid var(--edge); }
+:root .tc-tablo-kap:not([data-kip]) .tc-tablo > * > tr > :is(th, td) { border-bottom: var(--satir-cizgi, thin solid var(--edge)); border-inline-end: var(--sutun-cizgi, thin solid var(--edge)); }
 :root .tc-tablo-kap:not([data-kip]) .tc-tablo > * > tr > :is(th, td):last-child { border-inline-end: 0; }
 :root .tc-tablo-kap:not([data-kip]) .tc-tablo > tbody:last-child > tr:last-child > td { border-bottom: 0; }
+/* Sabit son sütunun sol çizgisi kayarken de görünür; önündeki hücrenin sağ çizgisi onunla çift dururdu. */
+:root .tc-tablo-kap[data-kaydir]:not([data-kip]) .tc-tablo > * > tr > :is(th, td):has(+ .tc-tablo-sabit-sag) { border-inline-end: 0; }
+/* Açılan satırın ayrıntısındaki tablo çerçeve almaz: dıştaki tablonun içindedir. */
+:root .tc-tablo-kap .tc-tablo-ayrinti .tc-tablo-kap:not([data-kip]) { border: 0; border-radius: 0; }
 
 /* Başlık şeridi. Yazı küçük kalır: büyüyen başlık, tam sığan tabloyu kart kipine düşürüyor ya da son sütundaki düğmeyi kaydırmaya bırakıyordu. */
 :root .tc-tablo-kap:not([data-kip]) .tc-tablo > thead > tr > th {
@@ -27,7 +33,7 @@
 :root th[data-boyutlaniyor] > .tc-tablo-genislik::after { border-inline-end-color: var(--hazard-ink); }
 
 /* Kimlik (ilk sütun) kalın çizgiyle ayrılır. */
-:root .tc-tablo-kap:not([data-kip]) .tc-tablo > * > tr > :is(th, td)[data-kimlik]:not(:last-child) { border-inline-end: var(--cizgi-orta) solid var(--edge); }
+:root .tc-tablo-kap:not([data-kip]) .tc-tablo > * > tr > :is(th, td)[data-kimlik]:not(:last-child) { border-inline-end: var(--cizgi) solid var(--edge); }
 :root .tc-tablo-kap:not([data-kip]) .tc-tablo > tbody > tr > td[data-kimlik],
 :root .tc-tablo-kap:not([data-kip]) .tc-tablo > tbody > tr > td[data-kimlik] :is(b, strong) { font-weight: 600; }
 /* `anywhere` hücrenin en dar halini tek harfe indirir: tablo sığmış sayılır, ad ya da sayı harf harf kırılır. */

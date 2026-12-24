@@ -16,8 +16,9 @@
 @media (min-width: 768px) { .tc-pencere:has(.sa-onay-pencere) { max-width: calc(var(--pencere-genis) * 1.25); } }
 /* 4661 D2: kendi kararını (talebini) onaylayana uyarı. */
 .sa-onay-kendi { margin: 0; font-weight: 600; color: var(--uyari-ink); }
-/* 4454: aynı onayın kalem satırları ardışık; yeni onay kalın çizgiyle başlar. */
-.sa-onay-bolum tbody tr[data-tur~="sa-onay-ilk"] > td { border-block-start: var(--cizgi-kalin) solid var(--edge2); }
+/* 4454: aynı onayın kalem satırları ardışık; yeni onay kalın çizgiyle başlar (ilki başlık şeridine dayanır). */
+.sa-onay-bolum tbody tr:has(+ tr[data-tur~="sa-onay-ilk"]) { --satir-cizgi: 0; }
+.sa-onay-bolum tbody tr + tr[data-tur~="sa-onay-ilk"] > td { border-block-start: var(--cizgi-kalin) solid var(--edge2); }
 /* Kalem adı yalnız telefon kartının başlığında; tabloda kendi sütunu var. */
 .sa-onay-no-kap { display: inline-flex; flex-direction: column; gap: var(--b-1); }
 .tc-tablo-kap:not([data-kip="kart"]) .sa-onay-kart-kalem { display: none; }

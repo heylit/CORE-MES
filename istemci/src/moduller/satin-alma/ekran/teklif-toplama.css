@@ -17,8 +17,8 @@
 .sa-tt-hucre [data-uyari], .sa-tt-hucre small[data-uyari] { color: var(--sa-warn); }
 .sa-tt-sartlar tr[data-tur~="vurgu"] th, .sa-tt-sartlar tr[data-tur~="vurgu"] td { font-weight: 600; }
 /* 4418 D9 ikinci tur: tek ortak tablo; kalem bloğu ölçüt satırlarından oluşur, blok içi çizgi silik, bloklar arası belirgin. */
-.sa-teklif-toplama tr[data-tur~="kalem"]:not([data-tur~="kalem-ilk"]) > * { border-top-color: transparent; }
-.sa-teklif-toplama tr[data-tur~="kalem-son"] > *, .sa-teklif-toplama tr[data-tur~="firma"] > * { border-bottom: var(--cizgi-kalin) solid var(--edge); }
+.sa-teklif-toplama tr[data-tur~="kalem"] { --satir-cizgi: thin solid transparent; }
+.sa-teklif-toplama tr:is([data-tur~="kalem-son"], [data-tur~="firma"], :has(+ tr[data-tur~="diger"])) { --satir-cizgi: var(--cizgi-kalin) solid var(--edge); }
 .sa-teklif-toplama tr[data-tur~="firma"] > *, .sa-teklif-toplama tr[data-tur~="genel-ilk"] > * { background: var(--panel2); }
 .sa-teklif-toplama tr[data-tur~="kalem"] > td:nth-child(2), .sa-teklif-toplama tr[data-tur~="genel"] > td:nth-child(2) { color: var(--muted); font-size: var(--yazi-s); }
 .sa-tt-karar { display: grid; gap: var(--b-2); grid-template-columns: minmax(0, 1fr) auto; align-items: start; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); }
@@ -52,7 +52,7 @@
 .sa-tt-taslak { display: grid; gap: var(--b-2); }
 .sa-tt-taslak-metin { margin: 0; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); white-space: pre-wrap; font: inherit; font-size: var(--yazi-s); }
 /* 4451: tedarikçi sütunları arasında dikey çizgi (madde 3); ölçüt ve kalem sütunu ilk tedarikçiden de ayrılır. */
-.sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :nth-child(n+3) { border-inline-start: var(--cizgi-kalin) solid var(--edge); }
+.sa-teklif-toplama .tc-tablo-kap[data-kaydir] tr > :nth-child(n+2) { --sutun-cizgi: var(--cizgi-kalin) solid var(--edge); }
 .sa-tt-firma-baslik { display: flex; gap: var(--b-2); align-items: center; justify-content: space-between; }
 /* 4532: Tedarikçi ekle ve Kayıtsız yan yana; dar sütunda alt alta, metin bölünmez. */
 .sa-tt-firma-ekle { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); }
@@ -61,7 +61,7 @@
 /* 4465: telefonda sabit Kalem sütunu daralır; "Tedarikçi" yazısı kesilmesin, ekle düğmesi alt satıra iner. */
 @media (max-width: 767px) { .sa-tt-firma-baslik { flex-wrap: wrap; white-space: normal; } }
 .sa-tt-gorunum { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; justify-content: space-between; }
-.sa-teklif-toplama tr[data-tur~="diger"] > * { background: var(--panel2); border-top: var(--cizgi-kalin) solid var(--edge); }
+.sa-teklif-toplama tr[data-tur~="diger"] > * { background: var(--panel2); }
 .sa-tt-diger { display: inline-flex; gap: var(--b-1); align-items: center; padding: var(--b-1) 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
 .sa-tt-diger:focus-visible { outline: var(--cizgi-kalin) solid var(--sa-signal); outline-offset: var(--cizgi-ince); }
 .sa-tt-kk-baslik { display: inline-flex; gap: var(--b-2); align-items: baseline; }

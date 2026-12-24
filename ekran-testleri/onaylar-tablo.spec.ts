@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { acilisCevabi, type Talebim, type TaleplerimCevabi, type Talep, type TalepOnayi, type TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
+import { ciftCizgiler } from './tablo-cizgi-olcu.ts';
 
 // 4436 a: Onaylar tek tablo; talep onayı satırında tek "İncele ve onayla" talebin sayfasını açar (4665). 4547, 4539: düğmeler son (İşlem) sütunda;
 // 1280'de ilk ekranda, 768-1023'te sütun satırla akar (ortak kural, Talepler gibi), telefonda kartın altında: kaydırınca görünür.
@@ -50,6 +51,7 @@ test.describe('4436 Onaylar tek tablo', () => {
     if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(incele).toBeInViewport();
     await expect(page.getByRole('button', { name: /^(Onayla|Reddet): ORN-ST-2026-4436$/ })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    expect(await ciftCizgiler(page.locator('.sa-onay-bolum .tc-tablo-kap').filter({ has: incele }))).toEqual([]);
     // 4585: 1280'de Durum rozeti sağa yapışık İşlem sütununun altında kalmaz (tablo kaydırılmadan tam görünür).
     if ((page.viewportSize()?.width ?? 0) >= 1280) {
       await page.locator('.sa-onay-bolum .tc-tablo-kap').evaluate((k) => { k.scrollLeft = 0; });
