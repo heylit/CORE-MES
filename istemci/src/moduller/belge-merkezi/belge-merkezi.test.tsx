@@ -1182,7 +1182,7 @@ describe('malzeme kartından teknik resim, yayınlama yetkisine göre (4951 a)',
     render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><ResimPaneli malzemeNo={41} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   }
   // jsdom dosyasında arrayBuffer yoktur.
-  const dosya = (ad: string) => Object.assign(new File(['x'], ad), { arrayBuffer: async () => new Uint8Array([0x25, 0x50, 0x44, 0x46]).buffer });
+  const dosya = (ad: string) => Object.defineProperty(new File(['x'], ad), 'arrayBuffer', { value: async () => new Uint8Array([0x25, 0x50, 0x44, 0x46]).buffer });
   const yukle = async (dosyaAdi: string) => {
     fireEvent.click(await screen.findByRole('button', { name: 'Dosya ekle' }));
     fireEvent.change(await screen.findByLabelText<HTMLInputElement>(/^Dosya/), { target: { files: [dosya(dosyaAdi)] } });
