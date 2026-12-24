@@ -139,6 +139,15 @@ describe('Vardiya', () => {
     ]);
   });
 
+  it('4933: hücre penceresi kullanımdan kaldırılmış vardiyayı listelemez', async () => {
+    const eski = { ...TAKVIM.vardiyalar[0]!, id: 3, ad: 'Eski vardiya', aktif: false };
+    sunucuKur(PLANLAMA, { 'GET /vardiya-takvimi': () => json(200, { ...TAKVIM, vardiyalar: [...TAKVIM.vardiyalar, eski] }) });
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'IM-A Pzt: Gündüz, Akşam' }));
+    const pencere = within(await screen.findByRole('dialog', { name: 'IM-A Deneme A · Pzt' }));
+    expect(pencere.getAllByRole('switch').map((d) => d.getAttribute('aria-label'))).toEqual(['IM-A Pzt Gündüz', 'IM-A Pzt Akşam']);
+  });
+
   it('4933: hücre penceresinde komut sürerken anahtarlar kapalıdır; reddedilen değişiklikte anahtar eski yerinde kalır, hata yazar', async () => {
     let bitir!: (y: Response) => void;
     const cagrilar = sunucuKur(PLANLAMA, { 'POST /vardiya-matrisi/degistir': () => new Promise<Response>((r) => { bitir = r; }) as unknown as Response });
