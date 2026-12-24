@@ -903,6 +903,7 @@ export type { EmirHurdasi } from './is-emri-servis.ts';
 export const fasonHareketiOzeti = isEmri.fasonHareketiOzeti;
 export const donmusFasonGidisleri = isEmri.donmusFasonGidisleri;
 export const fasonDonusuKaydet = isEmri.fasonDonusuKaydet;
+export const fasonFirmadaki = isEmri.fasonFirmadaki;
 // 3708: kaynağında muayene ve kontrolsüz geçişte fason adımını sonraki firmaya aktarım kaydıyla kapatır (stok hareketi yok).
 export const fasonAktarimiKaydet = isEmri.fasonAktarimiKaydet;
 export const fasonYoluOku = isEmri.fasonYoluOku;
@@ -920,7 +921,7 @@ export const karantinaGkkAdimiMi = isEmri.karantinaGkkAdimiMi;
 // kalmayınca adımı kapatır; kaynağında muayene onayı belge kapısından geçer ve 3708 kuralıyla adımı kapatır. Listeler Kalite Merkezi'nin
 // Giriş kontrolü ekranı içindir. Çağıranın transaction'ında yürür; fasonGkkKarariniIsle yetki denetlemez (çağıran korur).
 export {
-  fasonEmriniKilitle, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, kaynaktaMuayeneOnayla, kaynaktaMuayeneGorevleri, fasonGkkBaglamlari, fasonGkkAnahtari,
+  fasonEmriniKilitle, fasonEmirleriniKilitle, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, kaynaktaMuayeneOnayla, kaynaktaMuayeneGorevleri, fasonGkkBaglamlari, fasonGkkAnahtari,
   type KaynaktaMuayeneGorevi, type FasonGkkBaglami,
 } from './kontrol-adimi.ts';
 // Satın alma dış operasyonlar (#542 U3); yetki denetlemez, çağıran korur.
@@ -1326,7 +1327,7 @@ export { type AcikEmirCiktisi, acikEmirCiktilariGetir as acikEmirCiktilari } fro
 export { projeyeBagliEmirVarMi } from './sorgular.ts';
 
 // 4620 D7a: üretim lotlarının son biten adımı (sağlam sayımı artıda kalan, rota sırası en büyük adım); stok lot listesi okur.
-export { type LotSonAdimiHam, lotlarinSonAdimi } from './sorgular.ts';
+export { type LotSonAdimiHam, lotlarinSonAdimi, adimdakiLotSayimlari } from './sorgular.ts';
 
 // 4658 D2 (Risk): siparişi düzenlemeye açılan fason adımın firması boşalır ("firma bekleniyor"); yetki denetlemez, çağıran (satın alma) korur.
 export const fasonFirmasiniSiparisIptalindeBosalt = isEmri.fasonFirmasiniSiparisIptalindeBosalt;

@@ -48,6 +48,15 @@ export async function fasonEmriniKilitle(db: Db, fasonIsEmriId: number): Promise
   await s.ustleriPaylas(db, fason.uretimEmriId);
   await s.ustEmirBul(db, fason.uretimEmriId, true);
 }
+// Tek belgede birden çok fason işi: emirler ve bütün üstleri tek artan sırada, baştan aynı güçte kilitlenir. İş iş kilitlenseydi kol kendi
+// sırasında üstünü de alır, üstünden büyük kimlikli başka işi olan belgeyle ters düşerdi.
+export async function fasonEmirleriniKilitle(db: Db, fasonIsEmriIdleri: readonly number[]): Promise<void> {
+  const emirler = new Set<number>();
+  for (const id of new Set(fasonIsEmriIdleri)) {
+    for (let e = (await s.isEmriBul(db, id))?.uretimEmriId ?? null; e !== null && !emirler.has(e); e = (await s.ustEmirBul(db, e))?.ustEmirId ?? null) emirler.add(e);
+  }
+  for (const id of [...emirler].sort((a, b) => a - b)) await s.ustEmirBul(db, id, true);
+}
 
 // Fason GKK kararı (stok yazdıktan sonra, aynı işlemde): ilk karar adımı başlatır. Fason adımı tamamsa ve karar bekleyen kalmadıysa adım
 // biter; sağlamı adımın bütün serbest ve şartlı kararıdır (stok defterinden). Fason adımının arkasında otomatik GKK adımı yoksa (3809 öncesi emir) yazılacak bir şey yoktur.
