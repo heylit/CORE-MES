@@ -313,8 +313,8 @@ export interface AyarListesiEki {
   kaydedilince?: () => void;
 }
 
-function AyarListesi({ baslik, kategori, bossaGizle = false, ek = {}, not }: {
-  baslik: string; kategori: AyarKategorisi; bossaGizle?: boolean; ek?: AyarListesiEki; not?: ReactNode;
+function AyarListesi({ baslik, kategori, bossaGizle = false, ikincil = false, ek = {}, not }: {
+  baslik: string; kategori: AyarKategorisi; bossaGizle?: boolean; ikincil?: boolean; ek?: AyarListesiEki; not?: ReactNode;
 }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -342,6 +342,8 @@ function AyarListesi({ baslik, kategori, bossaGizle = false, ek = {}, not }: {
 
   const ayarlar = liste.data?.ayarlar.filter((a) => ayarKategorisi(a) === kategori);
   if (bossaGizle && (liste.isPending || ayarlar?.length === 0)) return null;
+  // Aynı sekmede aynı listeyi okuyan ilk kart hatayı zaten gösterir.
+  if (ikincil && liste.isError) return null;
   return (
     <Kart baslik={baslik} sag={ayarlar && <GecmisDugmesi kayitlar={ayarlar.map((a) => ({ tablo: 'ayar', anahtar: { anahtar: a.anahtar } }))} />}>
       {liste.isPending && <DurumKutusu durum="yukleniyor" />}
@@ -557,7 +559,7 @@ export function SistemAyarlari({ ekranlar = ayarEkranlari }: { ekranlar?: readon
         {gecerli === 'onay' && (
           <>
             <AyarListesi baslik="Onay kuralları" kategori="onay" />
-            <AyarListesi baslik="Değişiklik emri olmadan yürürlüğe giren revizyon" kategori="yururluk" bossaGizle not={<YururlukNotu />} />
+            <AyarListesi baslik="Değişiklik emri olmadan yürürlüğe giren revizyon" kategori="yururluk" bossaGizle ikincil not={<YururlukNotu />} />
           </>
         )}
         {gecerli === 'firma' && <FirmaKodlari yazar={islemler.includes('ayarlar.yaz')} />}
