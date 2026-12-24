@@ -30,7 +30,7 @@ test.describe('operatör', () => {
 
   // A0.3, T5 (uçtan uca test raporu 2026-10-25): iş yokken hedef uydurulmaz ve iş düğmeleri kapalıdır.
   test('A0.3: istasyonda iş yokken "İşi Başlat" kapalı, sayaç hedef ve kalan göstermez', async ({ page, ac }, bilgi) => {
-    test.skip(bilgi.project.name === 'g360', 'telefonda iş yokken İşi Başlat çizilmez');
+    test.skip(bilgi.project.name !== 'g1280', 'telefonda ve dik tablette iş yokken İşi Başlat çizilmez');
     await ac('/uretim-terminali');
     const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
     await expect(terminal.getByText('Bu istasyonda iş yok').first()).toBeVisible();

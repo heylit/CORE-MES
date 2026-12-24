@@ -270,9 +270,9 @@ test.describe('kalite istasyonunda bildirim (4749)', () => {
     const kart = page.locator('.tc-ay1-yuzen-kart', { hasText: RET });
     await expect(kart).toBeInViewport({ ratio: 1 });
     expect(await tusUstunde(page), 'kart düğmenin üstünde').toEqual([]);
-    // Genişte sol alan kayan karar formudur (Kabul, Red, giriş alanları); kart ona hiç binmez. Telefonda sayfa kayar, altta kalan alan
-    // kaydırınca açılır.
-    if (bilgi.project.name !== 'g360') {
+    // Genişte sol alan kayan karar formudur (Kabul, Red, giriş alanları); kart ona hiç binmez. Telefonda ve dik tablette sayfa kayar, altta kalan
+    // alan kaydırınca açılır.
+    if (bilgi.project.name === 'g1280') {
       const [k, sol] = await Promise.all([kart.boundingBox(), page.locator('.tc-ay1-f-sol').boundingBox()]);
       if (!k || !sol) throw new Error('kart ya da sol alan ölçülemedi');
       expect(k.y + k.height, 'kart karar formunun üstünde').toBeLessThanOrEqual(sol.y);

@@ -1,7 +1,7 @@
 import { expect, test, ustCubukCakisanlar, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
-// 4294 (sürüm 3 a), 4696 a: telefonda Üretim Terminali uygulama düzeni; dik tablet geniş düzendedir (dosyanın sonu). Paketler tarayıcıda uydurulur (ORN- sentetik).
+// 4294 (sürüm 3 a), 4696 a: telefonda Üretim Terminali uygulama düzeni; dik tablet aynı düzenin iki sütunudur (dosyanın sonu). Paketler tarayıcıda uydurulur (ORN- sentetik).
 test.use({ hesap: 'ornek.operator1' });
 
 const paket = (n: number) => ({
@@ -759,8 +759,8 @@ test.describe('tek tuş (M14)', () => {
   });
 });
 
-// 4696 a: dik tablet geniş düzendedir; solda iş, sayaç ve teslim, sağda tuşlar. Telefon düzeni orada parça adını ve hedefi saklıyordu.
-test.describe('dik tablet (4696 a)', () => {
+// 4870: dik tablet telefonla aynı dört sekmededir, İşim iki sütundur. Parça, emir, sayaç ve ana tuş ilk ekrandadır.
+test.describe('dik tablet (4870)', () => {
   test.beforeEach(({}, bilgi) => { test.skip(bilgi.project.name !== 'g768', 'yalnız dik tablet'); });
   async function tabletAc(page: Page, git: (yol: string) => Promise<void>, buyuk = false): Promise<void> {
     const t = String(Date.now());
@@ -774,32 +774,26 @@ test.describe('dik tablet (4696 a)', () => {
     await expect(page.locator('.tc-ik')).toContainText('Op 60', { timeout: 20_000 });
   }
 
-  for (const buyuk of [false, true]) test(`iş solda, tuşlar sağda; parça, emir, hedef, sayaç ve İyi +1 kaydırmadan görünür${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+  for (const buyuk of [false, true]) test(`dört sekme; parça, emir, sayaç ve İyi +1 kaydırmadan görünür, yazı taşmaz${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
     await tabletAc(page, git, buyuk);
-    await expect(page.locator('.tc-ay1-dar[data-uygulama]')).toHaveCount(0);
+    await expect(gezinme(page).getByRole('button')).toHaveText(['İşim', 'Resim ve ölçü', /^\d*Sıradaki$/, /^\d*Bildirim$/]);
     const kart = page.locator('.tc-ik');
-    for (const y of ['ORN FLANŞ', 'ORN-UE-00291', '40 adet']) await expect(kart.getByText(y, { exact: true })).toBeInViewport({ ratio: 1 });
-    const iyi = page.locator('.tc-ay1-f-sag').getByRole('button', { name: /İyi \+1/ });
-    await expect(iyi).toBeInViewport({ ratio: 1 });
+    for (const y of ['ORN FLANŞ', 'ORN-UE-00291']) await expect(kart.getByText(y, { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.tc-ay1-alt').getByRole('button', { name: /İyi \+1/ })).toBeInViewport({ ratio: 1 });
     await expect(page.locator('.tc-sp-sayi').first()).toBeInViewport({ ratio: 1 });
-    const [sol, sag] = [(await page.locator('.tc-ay1-f-sol').boundingBox())!, (await page.locator('.tc-ay1-f-sag').boundingBox())!];
-    expect(sol.x + sol.width, 'sütunlar üst üste binmez').toBeLessThanOrEqual(sag.x);
-    expect(sag.x + sag.width).toBeLessThanOrEqual(768);
-    // Kesilmesi bilinçli kutular (üç nokta) dışında hiçbir yazı kutusundan taşmaz.
-    const tasan = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.tc-ay1-f-sol *, .tc-ay1-f-sag *, .tc-ik *, .tc-ay1-ritim *')]
-      .filter((e) => getComputedStyle(e).overflowX === 'visible' && (e.textContent ?? '').trim() !== '' && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className}: ${e.textContent ?? ''}`));
+    // Kesilmesi bilinçli kutular (üç nokta) ve simgenin köşesine binen sayı rozeti dışında hiçbir yazı kutusundan taşmaz.
+    const tasan = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.tc-ay1-uretim *, .tc-ay1-alt *')]
+      .filter((e) => getComputedStyle(e).overflowX === 'visible' && !e.matches('.tc-ay1-is-adimi-simge, .tc-ay1-alt-simge') && (e.textContent ?? '').trim() !== '' && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className}: ${e.textContent ?? ''}`));
     expect(tasan).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 
-  test('Özetim ve Uzak mod rıhtımdaki Daha\'dan açılır', async ({ page, ac: git }) => {
+  test('Özetim ve Uzak mod Hesap menüsünden açılır', async ({ page, ac: git }) => {
     await tabletAc(page, git);
-    await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: 'Daha' }).click();
-    const daha = page.getByRole('dialog', { name: 'Diğer görünümler' });
-    await expect(daha.getByRole('button', { name: 'Uzak mod' })).toBeVisible();
-    await daha.getByRole('button', { name: 'Özetim' }).click();
-    await expect(daha).toHaveCount(0);
-    await expect(page.getByRole('dialog').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Hesap' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Uzak mod' })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Özetim' }).click();
+    await expect(page.getByText('Kendi özetin').first()).toBeVisible();
   });
 });
 
