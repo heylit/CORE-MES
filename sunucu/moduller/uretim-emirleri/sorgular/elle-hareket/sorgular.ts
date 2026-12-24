@@ -78,6 +78,14 @@ export function duzeltilecekSayim(db: Db, sayimId: number): Promise<Duzeltilecek
   );
 }
 
+// 5007: emirlerin sayımı duran adımları (düzeltmeler düşülmüş). smartes ve gecmis: adedin buradan düzeltilmeyen kısmı.
+export const sayilmisAdimlar = (db: Db, emirler: readonly number[]): Promise<{ uretimEmriId: number; isEmriId: number; adet: number; smartes: number; gecmis: number; kaliteAdimi: boolean }[]> =>
+  db.sorgu(
+    `SELECT s.emir_id AS "uretimEmriId", s.is_emri_id AS "isEmriId", sum(s.adet)::int AS adet,
+            COALESCE(sum(s.adet) FILTER (WHERE s.kaynak IN ('smartes', 'telafi')), 0)::int AS smartes, COALESCE(sum(s.adet) FILTER (WHERE s.kaynak = 'gecmis'), 0)::int AS gecmis,
+            EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi k WHERE k.kalite_is_emri_id = s.is_emri_id) AS "kaliteAdimi"
+       FROM uretim_sayimi s WHERE s.emir_id = ANY($1::int[]) AND s.is_emri_id IS NOT NULL GROUP BY s.emir_id, s.is_emri_id HAVING sum(s.adet) > 0`, [[...emirler]]);
+
 // Sayımın etkin adedi ve hurda nedeni: son düzeltmesi varsa onunki (yeni adet satırın türündedir), yoksa null (satırın kendisi).
 export function sayimSonDuzeltmesi(db: Db, sayimId: number): Promise<{ adet: number; hurdaNedeniId: number | null } | null> {
   return db.tek(

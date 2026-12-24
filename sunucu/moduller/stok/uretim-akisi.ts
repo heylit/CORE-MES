@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinBirlesmisKollari, emrinBirlesmisKollari } from '../uretim-emirleri/disari.ts';
-import { DEPODAKI_ADIM_PARCASI, RAFA_HEDEF_TURLERI, akisDuzeltBilgisi, binde, bindenMetin, parcaninCiktigiAdim } from './kurallar.ts';
+import { DEPODAKI_ADIM_PARCASI, RAFA_HEDEF_TURLERI, akisDuzeltBilgisi, binde, bindenMetin, eksiKapanisiMi, parcaninCiktigiAdim } from './kurallar.ts';
 import type { AkisDuzeltBilgisi } from './kurallar.ts';
 import { adimRotaYerleri } from './servis/rota-yeri.ts';
 import * as adimOkumasi from './servis/adim-okumasi.ts';
@@ -28,7 +28,7 @@ function satirDuzeltmesi(s: StokAkisKaynakSatiri): AkisDuzeltBilgisi | null {
     hareketId: s.hareketId, teslimId: s.teslimId, teslimDurumu: s.teslimDurumu,
     hareketTuru: s.tur === 'hareket' ? s.durum : s.hareketId !== null ? 'transfer' : null,
     cikisNedeni: s.cikisNedeni, girisKaynagi: s.girisKaynagi, statuDegisti: s.statuDegisti,
-    geriAlindi: s.geriAlindi, malKabulSatiriMi: s.malKabulSatiriMi, kaliteKarari: s.kaliteKarari,
+    geriAlindi: s.geriAlindi, malKabulSatiriMi: s.malKabulSatiriMi, kaliteKarari: s.kaliteKarari, eksiKapanisi: s.tur === 'hareket' && eksiKapanisiMi(s.neden),
   });
 }
 

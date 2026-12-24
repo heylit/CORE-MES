@@ -1464,6 +1464,7 @@ export async function sepettenCek(db: Db, k: Kullanici, g: SepettenCekGovdesi): 
     await serbestDenetle(db, x.malzemeId, kaynak, partiId, statuId, miktar, 'çekilemez', kaliteDurumu);
     if (x.uretimEmriId !== null) await sartliPayiniDenetle(db, { malzemeId: x.malzemeId, konumId: kaynak, partiId, statuId, kalite: kaliteDurumu, miktar: binde(miktar), uretimEmriId: x.uretimEmriId });
     if (x.uretimEmriId !== null) await rezerveyiAsmasin(db, x.malzemeId, statuId, x.uretimEmriId, binde(miktar), { yerDegistirir: { konumId: kaynak, partiId, kalite: kaliteDurumu } });
+    if (x.kapaliIs && x.uretimEmriId !== null && (await kapaliEmrinPayi(db, x.malzemeId, statuId ?? 0, x.uretimEmriId, { konumId: kaynak, partiId, kalite: kaliteDurumu }) ?? 0n) < binde(miktar)) throw dogrulama('Bu işin eksiği az önce kapandı; sayfayı yenileyin.', 'miktar');
     return teslimYaz(db, {
       no: await belgeNo(db, 'stok.teslim-no', 'stok_teslim'), kaynakKimligi, malzemeId: x.malzemeId, miktar, partiId, statuId, kaliteDurumu, kaynakKonumId: kaynak, hedefKonumId: hedef,
       uretimEmriId: x.uretimEmriId, istekId: null, aciklama: `Önceki istasyonun sepetinden çekildi · ${x.kaynak.ad}`.slice(0, 200), gonderenKisiId: k.id,
@@ -1822,7 +1823,7 @@ export async function akisTeslimiBaskaYere(db: Db, k: Kullanici, hareketId: numb
   await siraliKilitle(db, ...[t.kaynakKonumId, t.hedefKonumId, hedef].map((konumId) => ({ malzemeId: h.malzemeId, konumId, partiId: h.partiId, statuId: t.statuId, kaliteDurumu: kalite })));
   // Durum kilitten sonra okunur: aynı taşımayı aynı anda taşıyan ikinci istek ilkinin geri almasını görür.
   if ((await hareketinAkisTeslimi(db, hareketId))?.durum !== 'teslim') throw cakisma(BASKA_YERE_KAPALI);
-  await tersCevir(db, k.id, hareketId, g.eksiOnay === true, 'Başka yere taşındı', false, true);
+  await tersCevir(db, k.id, hareketId, g.eksiOnay === true, 'Başka yere taşındı', false, 'stok-merkezi');
   return teslimGonder(db, k, {
     malzemeId: h.malzemeId, miktar: h.miktar, partiId: h.partiId, statuId: t.statuId, kaliteDurumu: kalite, kaynak: { konumId: t.kaynakKonumId }, hedef: g.hedef,
     uretimEmriId: t.uretimEmriId, birak: true, not: null, kaynakKimligi: g.kaynakKimligi, akis: { isEmriId: t.kaynakIsEmriId, gerekce: g.gerekce ?? null },

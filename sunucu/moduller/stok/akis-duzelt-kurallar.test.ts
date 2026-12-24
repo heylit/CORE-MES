@@ -10,7 +10,7 @@ import type { AkisDuzeltGirdisi } from './kurallar.ts';
 // yoldaki teslim Hedefi düzelt + Geri çek; geri alma, geri alınmış, mal kabul, kalite kararı, sevk, sayım düzeltilmez.
 const g = (ek: Partial<AkisDuzeltGirdisi>): AkisDuzeltGirdisi => ({
   hareketId: 5, teslimId: null, teslimDurumu: null, hareketTuru: 'transfer', cikisNedeni: null, girisKaynagi: null, statuDegisti: false,
-  geriAlindi: false, malKabulSatiriMi: false, kaliteKarari: false, ...ek,
+  geriAlindi: false, malKabulSatiriMi: false, kaliteKarari: false, eksiKapanisi: false, ...ek,
 });
 
 test('T8: taşıma, alınmış teslim, sarf ve yoldaki teslim düzeltilir; eylemler türe göre', () => {
