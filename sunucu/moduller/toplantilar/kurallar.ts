@@ -36,6 +36,20 @@ export function aksiyonDurumuReddi(yeni: AksiyonDurumu, gorev: { durum: string; 
   return yeni === 'acik' ? null : GOREVI_BITTI_PROJESIZ;
 }
 
+// TOP-33 (4872 madde 3 a): yazma işlemi olmayan sorumlu yalnız kendi aksiyonunu, yalnız "Bitti" yapabilir; metin, tarih, iptal ve yeniden
+// açma düzenleyendedir. Görev başkasına devredildiyse onun işini kapatamaz: aksiyon görev bitince kapanır.
+export const kendiAksiyonuMu = (kisiId: number, sorumluKisiId: number, yeni: AksiyonDurumu): boolean => yeni === 'bitti' && kisiId === sorumluKisiId;
+export const BITIRILEMEZ_IPTAL = 'İptal edilen toplantının aksiyonu bitirilemez.';
+export const BITIRILEMEZ_KAPALI = 'Yalnız açık aksiyon bitirilir.';
+export const GOREV_BASKASINDA = 'Bu aksiyonun görevi başka kişide; görev bitince aksiyon da biter.';
+export function sorumluBitirmeReddi(
+  kisiId: number, d: { toplantiDurumu: ToplantiDurumu; aksiyonDurumu: AksiyonDurumu; gorev: { sorumluKisiId: number | null } | null },
+): string | null {
+  if (d.toplantiDurumu === 'iptal') return BITIRILEMEZ_IPTAL;
+  if (d.aksiyonDurumu !== 'acik') return BITIRILEMEZ_KAPALI;
+  return d.gorev !== null && d.gorev.sorumluKisiId !== kisiId ? GOREV_BASKASINDA : null;
+}
+
 // TOP-6 (3448-2 a): düzenleyen ve katılımcı kendi toplantısını görür; `toplantilar.oku` bütünü görür.
 export const goruntulerMi = (k: { id: number; islemler: readonly string[] }, duzenleyenId: number, katilimci: boolean): boolean =>
   k.islemler.includes('toplantilar.oku') || k.id === duzenleyenId || katilimci;

@@ -1015,9 +1015,9 @@ export async function toplantiGorevEkle(
   return satir.id;
 }
 // İptal edilen görev bağ sayılmaz: aksiyon yeniden göreve çevrilebilir (tekil dizin de iptali dışarıda bırakır).
-export function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly number[]): Promise<{ aksiyonId: number; id: number; durum: string; projeId: number | null; kontrolKisiId: number | null; kontrolRolId: number | null }[]> {
+export function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly number[]): Promise<{ aksiyonId: number; id: number; durum: string; sorumluKisiId: number | null; projeId: number | null; kontrolKisiId: number | null; kontrolRolId: number | null }[]> {
   return db.sorgu(
-    `SELECT toplanti_aksiyon_id AS "aksiyonId", id, durum, proje_id AS "projeId", kontrol_kisi_id AS "kontrolKisiId", kontrol_rol_id AS "kontrolRolId" FROM projeler_gorev
+    `SELECT toplanti_aksiyon_id AS "aksiyonId", id, durum, sorumlu_kisi_id AS "sorumluKisiId", proje_id AS "projeId", kontrol_kisi_id AS "kontrolKisiId", kontrol_rol_id AS "kontrolRolId" FROM projeler_gorev
       WHERE toplanti_aksiyon_id = ANY($1::int[]) AND durum <> 'iptal' ORDER BY id`,
     [aksiyonIdler],
   );
