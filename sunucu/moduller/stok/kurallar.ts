@@ -1754,8 +1754,10 @@ export function havuzPayi(g: { q: bigint; kota: bigint; cekilen: bigint; elleGec
 // payla (havuzPayi) görür. İstenenin istasyondan beklenen kısmı döner. Elle verilen yoksa ya da ihtiyaç bilinmiyorsa istenenin hepsi.
 // cekilen: havuzdan elle dışı net çekiş; sayilan: havuzdan çeken sayımların payı (bilinmiyorsa çekilen kadar); giren: önceki adımın statüsüne
 // gerçekte giren (orada duran parça elle verilenden sayılmaz, istasyondan beklenir).
-export interface ElleVerilen { elle: bigint; ihtiyac: bigint | null; cekilen: bigint; sayilan?: bigint; giren?: bigint }
+// aile (5010): bölünmüş işte sayımın kendi hesabından gelen kota ve elle verilenden karşılanabilecek (üst emirdeki kullanılmamış dahil).
+export interface ElleVerilen { elle: bigint; ihtiyac: bigint | null; cekilen: bigint; sayilan?: bigint; giren?: bigint; aile?: { kota: bigint; elleGecen: bigint } }
 export function istasyondanBeklenen(istenen: bigint, v: ElleVerilen | undefined): bigint {
+  if (v?.aile !== undefined) return istenen - havuzPayi({ q: istenen, ...v.aile, cekilen: v.cekilen, sayilanOnce: v.sayilan ?? v.cekilen });
   if (v === undefined || v.elle <= 0n || v.ihtiyac === null) return istenen;
   const kalan = sifirdan(v.ihtiyac - v.elle);
   const kota = v.giren !== undefined && v.giren > kalan ? v.giren : kalan;
