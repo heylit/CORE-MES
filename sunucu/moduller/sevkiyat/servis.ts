@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Db } from '#cekirdek/db.ts';
@@ -6,10 +7,11 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
-  Arac, AracGovdesi, AramaCevabi, BelgeNolariGovdesi, KonumOnerisiCevabi, NoktalarCevabi, Bekleyen, BekleyenBolCevabi, BekleyenBolGovdesi, FirmaSecenegi, DagitGovdesi, GunPlaniCevabi, Harita, IsDurumuGovdesi, IsGovdesi, Is, IsCevabi, KaydetGovdesi, Nokta, NoktaGovdesi,
+  Arac, AracGovdesi, AramaCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi, KonumOnerisiCevabi, NoktalarCevabi, Bekleyen, BekleyenBolCevabi, BekleyenBolGovdesi, FirmaSecenegi, DagitGovdesi, GunPlaniCevabi, Harita, IsDurumuGovdesi, IsGovdesi, Is, IsCevabi, KaydetGovdesi, Nokta, NoktaGovdesi,
   OzetCevabi, SoforKimligiDurumu, RotaHesabi, Tasima, TekRotaCevabi, TrafikCevabi, UrunSevki,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
-import { irsaliyeAnahtari, ortakOlmayanNumara } from '#paylasilan/sevk-duragi.ts';
+import { durakPaletiGecerli } from '#paylasilan/sevk-yuku.ts';
+import { duraklaraAyir, irsaliyeAnahtari, ortakOlmayanNumara } from '#paylasilan/sevk-duragi.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { kimlikCoz, kimlikGecerliMi, kimlikSifrele, KIMLIK_SAKLAMA_GUN } from './kimlik-sifre.ts';
 import { malzemeAdlari, malzemeOzetleri } from '../malzemeler/disari.ts';
@@ -103,7 +105,7 @@ function aracCevabi(a: AracSatiri): Arac {
 function isCevabi(i: IsSatiri): Is {
   return {
     id: i.id, tarih: i.tarih, tur: i.tur as IsTuru, alisNoktasiId: i.alisNoktasiId, birakisNoktasiId: i.birakisNoktasiId,
-    agirlikKilogram: i.agirlikKilogram, paletSayisi: i.paletSayisi, durakSuresiDakika: i.durakSuresiDakika,
+    agirlikKilogram: i.agirlikKilogram, paletSayisi: i.paletSayisi, durakPaleti: i.durakPaleti, durakSuresiDakika: i.durakSuresiDakika,
     alisEnErken: i.alisEnErken, alisEnGec: i.alisEnGec, birakisEnErken: i.birakisEnErken, birakisEnGec: i.birakisEnGec,
     belgeNo: i.belgeNo, aciklama: i.aciklama, sabitAracId: i.sabitAracId,
     istenenTarih: i.istenenTarih, durum: i.durum as IsDurumu, yapilamadiSayisi: i.yapilamadiSayisi, sonNot: i.sonNot, sonYapilamadiTarihi: i.sonYapilamadiTarihi, surum: i.surum,
@@ -118,7 +120,7 @@ function cozucuIsi(i: IsSatiri): CozucuIsi {
   return {
     anahtar: String(i.id), tur: i.tur as IsTuru,
     alisNoktasi: i.alisNoktasiId === null ? null : String(i.alisNoktasiId), birakisNoktasi: i.birakisNoktasiId === null ? null : String(i.birakisNoktasiId),
-    kilogram: Number(i.agirlikKilogram), palet: i.paletSayisi, durakSuresiDakika: i.durakSuresiDakika,
+    kilogram: i.agirlikKilogram === null ? null : Number(i.agirlikKilogram), palet: i.paletSayisi, durakPaleti: i.durakPaleti, durakSuresiDakika: i.durakSuresiDakika,
     alisPenceresi: pencere(i.alisEnErken, i.alisEnGec), birakisPenceresi: pencere(i.birakisEnErken, i.birakisEnGec),
     sabitArac: i.sabitAracId === null ? null : String(i.sabitAracId),
   };
@@ -410,11 +412,17 @@ export async function isGuncelle(db: Db, id: number, girdi: IsYazmaGirdisi & { s
   if (!isDuzenlenebilir(onceki.durum as IsDurumu)) throw gecersiz(DUZENLENEMEZ_IS);
   // Yapılamayıp havuza dönen iş o günün onaylı planında geçmiş olarak durur; düzenlemeyi yalnız taslak plan etkiler.
   const plan = await sorgu.planKilitle(db, onceki.tarih), planda = plan !== null && isDegistirilebilir(plan.onaylandi !== null) && await sorgu.isPlandaMi(db, plan.id, id);
+  // Durağın sayısı yalnız durağından değişir. Kalemlerinden biri ayrılmışsa o sayı artık bilinmiyordur; işin kendi sayısı yazılır ve durağın
+  // girişinden çıkar. Al-bırak işi durağın sayısına hiç girmez.
+  const girilen = onceki.durakPaleti, durakPaletiSil = girilen !== null && (girdi.tur === 'aktarma' || girdi.paletSayisi !== null);
+  if (girilen && plan && durakPaletiSil && girdi.tur !== 'aktarma' && (await planDuraklari(db, onceki.tarih, plan)).some((d) => durakPaletiGecerli(d, girilen))) {
+    throw gecersiz('Palet sayısı durağın tamamı için girilmiş; günün planında durağın Palet alanından değiştirin.');
+  }
   await isNoktalariniDenetle(db, girdi);
   // Formdaki tarih istenen gündür. Planda kalan iş planın gününde kalır; planından çıkan iş istenen güne döner.
   const cikar = plan !== null && planda && plandanCikarilmali({ tarih: onceki.istenenTarih, tur: onceki.tur }, girdi);
   const tarih = plan && planda && !cikar ? onceki.tarih : girdi.tarih;
-  const yeni = surumluYazildi(await sorgu.isGuncelle(db, id, girdi.surum, { ...girdi, tarih, istenenTarih: girdi.tarih }));
+  const yeni = surumluYazildi(await sorgu.isGuncelle(db, id, girdi.surum, { ...girdi, tarih, istenenTarih: girdi.tarih }, durakPaletiSil));
   if (plan && planda) {
     if (cikar) await sorgu.isiPlandanCikar(db, id);
     await sorgu.planSurumunuArtir(db, plan.id, plan.amac);
@@ -453,6 +461,36 @@ export async function belgeNolariYaz(db: Db, istek: BelgeNolariGovdesi['isler'])
     sonuc.push(isCevabi(i.belgeNo === x.belgeNo ? i : surumluYazildi(await sorgu.isBelgeNoYaz(db, x.id, x.surum, x.belgeNo))));
   }
   return sonuc;
+}
+// Kayıtlı planın durakları. Al-bırak işi iki durakta geçer; kendi sayısını taşır, durağın sayısına girmez.
+async function planDuraklari(db: Db, tarih: string, plan: NonNullable<Awaited<ReturnType<typeof sorgu.planKilitle>>>): Promise<Is[][]> {
+  const v = await gunVerisi(db, tarih, plan), gunIsleri = new Map(v.isler.map((i) => [i.id, isCevabi(i)]));
+  return v.rotalar.flatMap((r) => duraklaraAyir(r.ogeler, gunIsleri)).map((d) => d.isler.filter((i) => i.tur !== 'aktarma'));
+}
+// 4935: palet sayısı durağa bir kez girilir, işlerin hepsine ya da hiçbirine yazılır. Durak ekrandan değil kayıtlı plandan kurulur: eksik ya da
+// başka duraktan iş gelirse sayı yanlış kalemlere yazılırdı. Kilit sırası onayla aynıdır: önce günün planı, sonra işler.
+export async function durakPaletiYaz(db: Db, istek: DurakPaletiGovdesi): Promise<Is[]> {
+  const idler = istek.isler.map((x) => x.id).sort((a, b) => a - b);
+  const ilk = await sorgu.isGetir(db, idler[0]!);
+  if (!ilk || ilk.iptalEdildi) throw bulunamadi('İş bulunamadı ya da iptal edilmiş.');
+  const plan = await sorgu.planKilitle(db, ilk.tarih);
+  const isler = new Map((await sorgu.isleriKilitle(db, idler)).map((i) => [i.id, i]));
+  if (plan !== null && !planDegistirilebilir(plan.onaylandi)) throw gecersiz('Plan onaylı; palet sayısı değişmez. Önce onayı kaldırın.');
+  for (const x of istek.isler) {
+    const i = isler.get(x.id);
+    if (!i || i.iptalEdildi) throw bulunamadi('Duraktaki bir iş bulunamadı ya da iptal edilmiş. Sayfayı yenileyin.');
+    if (!isDuzenlenebilir(i.durum as IsDurumu)) throw gecersiz(DUZENLENEMEZ_IS);
+    if (i.surum !== x.surum || i.tarih !== ilk.tarih) throw cakisma(ARADA_DEGISTI);
+  }
+  const durak = plan === null ? undefined : (await planDuraklari(db, ilk.tarih, plan)).map((d) => d.map((i) => i.id)).find((d) => d.includes(idler[0]!));
+  if (plan === null || durak === undefined || durak.length !== idler.length || !durak.every((id) => isler.has(id))) {
+    throw dogrulama('Palet sayısı kayıtlı plandaki tek durağın bütün işlerine yazılır. Planı kaydedip sayfayı yenileyin.', 'isler');
+  }
+  const tek = idler.length === 1;
+  const yazilan = await sorgu.durakPaletiYaz(db, idler, tek ? istek.palet : null,
+    tek || istek.palet === null ? null : { grup: randomUUID(), toplam: istek.palet, kalem: idler.length });
+  await sorgu.planSurumunuArtir(db, plan.id, plan.amac);
+  return yazilan.sort((a, b) => a.id - b.id).map(isCevabi);
 }
 // 4935: ortak irsaliyenin öteki işi faturalıysa bu işin çıkışını geri almak ya da iptali durmaz, fatura elle düzeltilsin diye söylenir.
 export async function ortakIrsaliyeUyarisi(db: Db, isId: number | null): Promise<string[]> {
@@ -634,7 +672,7 @@ export async function emirBittiYansit(db: Db, olay: EmirBittiOlayi): Promise<voi
   });
 }
 
-// Fasona gönderim fabrikadan firmaya teslimat işi olarak gönderim gününün havuzuna düşer. Yük bilinmez: 1 palet yazılır, planlayıcı
+// Fasona gönderim fabrikadan firmaya teslimat işi olarak gönderim gününün havuzuna düşer. Yük bilinmez ve boş yazılır, planlayıcı
 // düzeltir. Firmanın sevkiyat noktası yoksa iş açılmaz, gönderim bekleme listesinde durur; gönderim reddedilmez. Dönüş iş açmaz:
 // dönüş, mal geldikten sonra girilir. Üretim akışından yazılan gidiş kendiliğinden serbest bırakılmış sayılır.
 export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Promise<void> {
@@ -679,7 +717,7 @@ export async function fasonTamamlandiYansit(db: Db, olay: FasonTamamlandiOlayi):
   await sorgu.fasonKalemleriniKapat(db, olay.isEmriId, olay.kisiId, 'hepsi');
 }
 const FASON_ISI = {
-  tur: 'teslimat', alisNoktasiId: null, agirlikKilogram: 0, paletSayisi: 1, durakSuresiDakika: null,
+  tur: 'teslimat', alisNoktasiId: null, agirlikKilogram: null, paletSayisi: null, durakSuresiDakika: null,
   alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, sabitAracId: null,
 } as const;
 
@@ -894,15 +932,15 @@ function rotaHesabi(paket: HaritaPaketi, v: GunVerisi, r: FiloRotasi): RotaHesab
   const fabrika = konum.get(String(v.fabrika!.id))!;
   return {
     cikis: r.cikis, donus: r.donus, kilometre: r.kilometre, surusDakika: r.surusDakika, beklemeDakika: r.beklemeDakika, maliyet: r.maliyet,
-    enCokKilogram: r.enCokKilogram, enCokPalet: r.enCokPalet, kesin: r.kesin, kurallaraUygun: r.kurallaraUygun, uyarilar: r.uyarilar,
+    enCokKilogram: r.enCokKilogram, enCokPalet: r.enCokPalet, bilinmeyenKilogram: r.bilinmeyenKilogram, bilinmeyenPalet: r.bilinmeyenPalet, kesin: r.kesin, kurallaraUygun: r.kurallaraUygun, uyarilar: r.uyarilar,
     duraklar: r.duraklar.map((d) => ({
       isId: d.is === null ? null : Number(d.is), alis: d.alis, noktaId: Number(d.nokta),
-      varis: d.varis, bekleme: d.bekleme, baslama: d.baslama, ayrilis: d.ayrilis, yukKilogram: d.yukKilogram, yukPalet: d.yukPalet, uyarilar: d.uyarilar,
+      varis: d.varis, bekleme: d.bekleme, baslama: d.baslama, ayrilis: d.ayrilis, yukKilogram: d.yukKilogram, yukPalet: d.yukPalet, bilinmeyenKilogram: d.bilinmeyenKilogram, bilinmeyenPalet: d.bilinmeyenPalet, uyarilar: d.uyarilar,
     })),
     seferler: r.seferler.map((s) => {
       const sira = s.noktalar.map((n) => konum.get(n)!);
       return {
-        baslangic: s.baslangic, cikis: s.cikis, bitis: s.bitis, noktaIdleri: s.noktalar.map(Number), durakSureleri: s.durakSureleri, yukKilogram: s.yukKilogram, yukPalet: s.yukPalet,
+        baslangic: s.baslangic, cikis: s.cikis, bitis: s.bitis, noktaIdleri: s.noktalar.map(Number), durakSureleri: s.durakSureleri, yukKilogram: s.yukKilogram, yukPalet: s.yukPalet, bilinmeyenKilogram: s.bilinmeyenKilogram, bilinmeyenPalet: s.bilinmeyenPalet,
         google: googleBaglantisi(sira, fabrika, true), yandex: yandexBaglantisi(sira, fabrika, true),
       };
     }),

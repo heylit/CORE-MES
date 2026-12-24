@@ -96,10 +96,14 @@ export const araclarCevabi = z.object({
 export const aracCevabi = z.object({ arac: aracSemasi });
 
 // ---------- işler ----------
+// Durağa bir kez girilen palet sayısı: aynı girişin işleri aynı `grup`u taşır (geçerliliği sevk-yuku.ts).
+export const durakPaletiSemasi = z.object({ grup: z.string(), toplam: z.number().int(), kalem: z.number().int() });
+export type DurakPaleti = z.infer<typeof durakPaletiSemasi>;
 export const isSemasi = z.object({
   id: z.number().int(), tarih, tur: IS_TURU,
   alisNoktasiId: z.number().int().nullable(), birakisNoktasiId: z.number().int().nullable(),
-  agirlikKilogram: ondalikMetinSemasi, paletSayisi: z.number().int(),
+  // Null: bilinmiyor. Sıfır kilo da bilinmiyor sayılır ve null gelir; sıfır palet bilinen değerdir.
+  agirlikKilogram: ondalikMetinSemasi.nullable(), paletSayisi: z.number().int().nullable(), durakPaleti: durakPaletiSemasi.nullable().optional(),
   durakSuresiDakika: z.number().int().nullable(),
   alisEnErken: saat.nullable(), alisEnGec: saat.nullable(), birakisEnErken: saat.nullable(), birakisEnGec: saat.nullable(),
   belgeNo: z.string().nullable(), aciklama: z.string().nullable(), sabitAracId: z.number().int().nullable(),
@@ -113,7 +117,7 @@ export const isSemasi = z.object({
 export const isGovdesi = z.object({
   tarih, tur: IS_TURU,
   alisNoktasiId: z.number().int().positive().nullable(), birakisNoktasiId: z.number().int().positive().nullable(),
-  agirlikKilogram: z.number().min(0).max(100000), paletSayisi: z.number().int().min(0).max(100),
+  agirlikKilogram: z.number().min(0).max(100000).nullable(), paletSayisi: z.number().int().min(0).max(100).nullable(),
   durakSuresiDakika: z.number().int().min(0).max(240).nullable(),
   alisEnErken: saat.nullable(), alisEnGec: saat.nullable(), birakisEnErken: saat.nullable(), birakisEnGec: saat.nullable(),
   belgeNo: bosOlabilir(60), aciklama: bosOlabilir(400), sabitAracId: z.number().int().positive().nullable(),
@@ -129,6 +133,13 @@ export const belgeNolariGovdesi = z.object({
 });
 export type BelgeNolariGovdesi = z.infer<typeof belgeNolariGovdesi>;
 export const belgeNolariCevabi = z.object({ isler: z.array(isSemasi) });
+// 4935: planda bir durağın bütün işleri; palet null ise sayı silinir (bilinmiyor).
+export const durakPaletiGovdesi = z.object({
+  isler: z.array(z.object({ id: z.number().int().positive(), surum: surumAlani })).min(1).max(200)
+    .refine((x) => new Set(x.map((i) => i.id)).size === x.length, 'Aynı iş bir istekte bir kez yazılır.'),
+  palet: z.number().int().min(0).max(100).nullable(),
+});
+export type DurakPaletiGovdesi = z.infer<typeof durakPaletiGovdesi>;
 export type BelgeNolariCevabi = z.infer<typeof belgeNolariCevabi>;
 // Sevk komutunun stok uyarıları (147 b: kalite durumu red parça uyarıyla sevke çıkar); yalnız durum komutu doldurur.
 const sevkUyarilari = z.array(z.string()).optional();
@@ -290,16 +301,17 @@ export const planDuragiSemasi = z.object({
   // null: fabrikaya ara dönüş
   isId: z.number().int().nullable(), alis: z.boolean(), noktaId: z.number().int(),
   varis: dakika, bekleme: z.number(), baslama: dakika, ayrilis: dakika,
-  yukKilogram: z.number(), yukPalet: z.number(), uyarilar: z.array(z.string()),
+  yukKilogram: z.number(), yukPalet: z.number(), bilinmeyenKilogram: z.number().int(), bilinmeyenPalet: z.number().int(), uyarilar: z.array(z.string()),
 });
 // baslangic: fabrikada yüklemenin başı; cikis: fabrikadan ayrılış. Ardışık aynı nokta tek satırdır; durakSureleri onunla hizalı.
 export const seferSemasi = z.object({
   baslangic: dakika, cikis: dakika, bitis: dakika, noktaIdleri: z.array(z.number().int()), durakSureleri: z.array(z.number()),
-  yukKilogram: z.number(), yukPalet: z.number(), google: z.string(), yandex: z.string(),
+  yukKilogram: z.number(), yukPalet: z.number(), bilinmeyenKilogram: z.number().int(), bilinmeyenPalet: z.number().int(), google: z.string(), yandex: z.string(),
 });
 export const rotaHesabiSemasi = z.object({
   cikis: dakika, donus: dakika, kilometre: z.number(), surusDakika: z.number(), beklemeDakika: z.number(), maliyet: z.number().nullable(),
-  enCokKilogram: z.number(), enCokPalet: z.number(), kesin: z.boolean(), kurallaraUygun: z.boolean(), uyarilar: z.array(z.string()),
+  // Yükler bilinen kısmın toplamıdır; bilinmeyen sayıları ağırlığı ve paleti yazılmamış kalemlerdir.
+  enCokKilogram: z.number(), enCokPalet: z.number(), bilinmeyenKilogram: z.number().int(), bilinmeyenPalet: z.number().int(), kesin: z.boolean(), kurallaraUygun: z.boolean(), uyarilar: z.array(z.string()),
   duraklar: z.array(planDuragiSemasi), seferler: z.array(seferSemasi),
   // Ayak başına [boylam, enlem] çizgisi.
   cizgi: z.array(z.array(z.tuple([z.number(), z.number()]))),

@@ -191,6 +191,10 @@
 .tc-sevkiyat-arac-yuk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-1) var(--b-3); font-size: var(--yazi-xs); color: var(--muted); }
 .tc-sevkiyat-olcer { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-items: center; gap: var(--b-2); }
 .tc-sevkiyat-olcer meter { width: 100%; }
+.tc-sevkiyat-olcer[data-eksik] { grid-column: 1 / -1; display: block; overflow-wrap: anywhere; }
+.tc-sevkiyat-durak-paleti { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); font-size: var(--yazi-xs); font-weight: 400; }
+.tc-sevkiyat-durak-paleti label { display: inline-flex; align-items: center; gap: var(--b-2); color: var(--muted); }
+.tc-sevkiyat-durak-paleti .tc-sevkiyat-kutu { width: calc(var(--b-6) * 2); text-align: center; }
 .tc-sevkiyat-uyari { display: block; color: var(--stop); font-size: var(--yazi-xs); font-weight: 600; }
 .tc-sevkiyat-duraklar { display: grid; gap: var(--b-1); }
 .tc-sevkiyat-durak {

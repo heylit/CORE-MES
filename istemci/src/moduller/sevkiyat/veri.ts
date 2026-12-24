@@ -1,9 +1,9 @@
 // Modülün sunucu çağrıları. Yazma komutu dönen gün planını önbelleğe koyar; ekran yeniden sormaz.
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
-  SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi,
+  SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi, DurakPaletiGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { IrsaliyeGonderimDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { DepoCikisCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -125,6 +125,18 @@ export function useIrsaliyeNolari() {
     onSuccess: () => { for (const anahtar of [['sevkiyat', 'plan'], ['sevkiyat', 'hafta']]) void istemci.invalidateQueries({ queryKey: anahtar }); },
   });
 }
+
+const DURAK_PALETI = ['sevkiyat', 'durak-paleti'] as const;
+// Durağın palet sayısı. Plan yeniden okunana kadar komut sürüyor sayılır: eski plan sürümüyle onay ya da sıralama gönderilmesin.
+export function useDurakPaleti() {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationKey: DURAK_PALETI,
+    mutationFn: (govde: DurakPaletiGovdesi) => korumaliPost<BelgeNolariCevabi>('/sevkiyat/isler/durak-paleti', govde),
+    onSettled: () => Promise.all([['sevkiyat', 'plan'], ['sevkiyat', 'hafta']].map((queryKey) => istemci.invalidateQueries({ queryKey }))),
+  });
+}
+export const useDurakPaletiYaziliyor = () => useIsMutating({ mutationKey: DURAK_PALETI }) > 0;
 
 // Bekleme listesi (kart #1310): biten ürün, noktası olmayan fason gönderimi ve alınacak malzeme; işe çevrilene kadar burada durur.
 export const useBekleyenler = () =>

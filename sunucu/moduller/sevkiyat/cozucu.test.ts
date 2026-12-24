@@ -4,6 +4,7 @@ import { aracOranlari, FABRIKA_YOLA_BAGLANMIYOR, filoPlani, NOKTA_YOLA_BAGLANMIY
 import { EN_COK_SEFER } from './kurallar.ts';
 import type { CozucuAraci, CozucuIsi, CozucuNoktasi, FiloSecenegi } from './cozucu.ts';
 import { izgaraYolVerisi } from './test-agi.ts';
+import { YUK_ORNEKLERI } from '#paylasilan/test-fiksturleri/sevk-yuku-ornekleri.ts';
 import { yolAgiKur } from './yol-agi.ts';
 
 const ag = yolAgiKur(izgaraYolVerisi());
@@ -190,4 +191,54 @@ test('fabrika ağa bağlanamıyorsa bütün işler atanamaz ve çözücü çökm
   const p = filoPlani(ag, { ...UZAK, anahtar: 'F' }, NOKTALAR, [is('t1'), is('t2', { birakisNoktasi: 'C' })], [arac('K1')], SECENEK);
   assert.deepEqual(p.atanamayan.map((a) => a.neden), [FABRIKA_YOLA_BAGLANMIYOR, FABRIKA_YOLA_BAGLANMIYOR]);
   assert.equal(p.rotalar.length, 0);
+});
+
+// 4935: örnek tablosu ekranın hesabıyla ortaktır (paylasilan/test-fiksturleri/sevk-yuku-ornekleri.ts).
+const ORNEK_NOKTALARI = new Map([[1, 'A'], [2, 'B'], [3, 'C']]);
+for (const o of YUK_ORNEKLERI) test(`4935 rota hesabının yükü: ${o.ad}`, () => {
+  const isler = o.isler.map((i) => is(String(i.id), {
+    tur: i.tur, alisNoktasi: ORNEK_NOKTALARI.get(i.alisNoktasiId ?? 0) ?? null, birakisNoktasi: ORNEK_NOKTALARI.get(i.birakisNoktasiId ?? 0) ?? null,
+    kilogram: i.agirlikKilogram === null ? null : Number(i.agirlikKilogram), palet: i.paletSayisi, durakPaleti: i.durakPaleti,
+  }));
+  const r = rotasi(coz(isler, [arac('K1', { kapasiteKilogram: 1000 })], { kip: 'degerlendir', baslangic: [{ arac: 'K1', ogeler: o.ogeler.map((x) => ('araDonus' in x ? x : { is: String(x.isId), alis: x.alis })) }] }), 'K1')!;
+  assert.deepEqual({ kilogram: r.enCokKilogram, palet: r.enCokPalet, bilinmeyenKilogram: r.bilinmeyenKilogram, bilinmeyenPalet: r.bilinmeyenPalet }, o.beklenen);
+  const uyarilar = [...r.uyarilar, ...r.duraklar.flatMap((d) => d.uyarilar)];
+  assert.equal(uyarilar.length > 0, o.uyari, uyarilar.join(' | '));
+  assert.equal(r.kurallaraUygun, !o.uyari, 'bilinmeyen yük tek başına uyarı değildir');
+});
+
+test('4935: kapasite uyarısı yalnız aşanı yazar; bilinmeyen kalem varsa sayı en az diye geçer', () => {
+  const uyarilar = (...isler: Partial<CozucuIsi>[]) => rotasi(coz(isler.map((g, i) => is(`t${i}`, g)), [arac('K1', { kapasiteKilogram: 1500 })], { kip: 'degerlendir', baslangic: [{ arac: 'K1', ogeler: isler.map((_, i) => ({ is: `t${i}`, alis: false })) }] }), 'K1')!.uyarilar;
+  const bas = '1. sefer yüklemesi kapasiteyi aşıyor: ';
+  assert.deepEqual(uyarilar({ kilogram: 1800.5, palet: 2 }), [`${bas}1.800,5 / 1.500 kg`]);
+  assert.deepEqual(uyarilar({ kilogram: 1800, palet: 2 }, { kilogram: null, palet: null }), [`${bas}en az 1.800 / 1.500 kg`]);
+  assert.deepEqual(uyarilar({ kilogram: null, palet: 5 }), [`${bas}5 / 4 palet`]);
+  assert.deepEqual(uyarilar({ kilogram: 1800, palet: 5 }, { kilogram: 10, palet: null }), [`${bas}1.810 / 1.500 kg, en az 5 / 4 palet`]);
+});
+
+test('4935: bilinmeyen yük yerleştirmeyi engellemez; bilinen kısmı sığmayan iş o araca verilmez', () => {
+  const p = coz([is('bos1', { kilogram: null, palet: null }), is('bos2', { kilogram: null, palet: null, birakisNoktasi: 'B' }), is('agir', { kilogram: 5000, palet: null, birakisNoktasi: 'C' })], [arac('K1', { kapasitePalet: 0 })]);
+  assert.deepEqual(p.atanamayan, [{ is: 'agir', neden: 'Hiçbir aracın kapasitesi yetmiyor' }]);
+  assert.deepEqual([rotasi(p, 'K1')!.bilinmeyenKilogram, rotasi(p, 'K1')!.bilinmeyenPalet], [2, 2]);
+});
+
+test('4935: durağın paleti dağıtımda bir kez sayılır; iki kalemlik durak 4 paletlik araca 3 paletle sığar', () => {
+  const g = { palet: null, durakPaleti: { grup: 'g', toplam: 3, kalem: 2 } };
+  const p = coz([is('t1', g), is('t2', g)], [arac('K1')]);
+  assert.deepEqual(p.atanamayan, []);
+  assert.deepEqual([rotasi(p, 'K1')!.enCokPalet, rotasi(p, 'K1')!.bilinmeyenPalet, rotasi(p, 'K1')!.seferler.length], [3, 0, 1]);
+  // Dağıtım da toplamı görür: 3 paletlik ikinci durak aynı sefere konmaz.
+  const iki = rotasi(coz([is('t1', g), is('t2', g), is('t3', { palet: 3, birakisNoktasi: 'B' })], [arac('K1')]), 'K1')!;
+  assert.deepEqual([iki.enCokPalet, iki.seferler.length, iki.kurallaraUygun], [3, 2, true]);
+});
+
+test('4935: ağırlığı ve paleti bilinmeyen teslimatın da yükleme süresi vardır', () => {
+  const sure = (g: Partial<CozucuIsi>) => {
+    const r = rotasi(coz([is('t', g)], [arac('K1')]), 'K1')!, d = r.duraklar[0]!;
+    // Sürüş, yükleme bitip araç çıkınca başlar; yol süresi saate bağlıdır.
+    assert.ok(Math.abs(r.surusDakika - (d.varis - r.seferler[0]!.cikis) - (r.donus - d.ayrilis)) < 0.01, `sürüş ${r.surusDakika}`);
+    return [r.yuklemeDakika, d.varis - r.seferler[0]!.baslangic];
+  };
+  assert.deepEqual(sure({ kilogram: null, palet: null }), sure({ kilogram: 100, palet: 1 }));
+  assert.deepEqual(sure({ kilogram: null, palet: 0 }), sure({ kilogram: 100, palet: 1 }));
 });
