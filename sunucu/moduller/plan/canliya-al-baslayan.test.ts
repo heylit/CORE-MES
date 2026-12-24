@@ -4,6 +4,7 @@ import { SONRADAN_BASLAYAN, type PlanCevabi, type SenaryolarCevabi } from '#payl
 import { kullaniciYukle } from '../kisiler/disari.ts';
 import { emirBaslat } from '../uretim-emirleri/disari.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
+import * as sorgular from './sorgular.ts';
 
 // 984 a: taslak açıkken terminalde başlayan işle taslakta aynı makinede çakışan iş varsa canlıya alma uyarır (409, ayrıntıda işler). Planlamacı
 // isterse çalışan iş şimdiye sabitlenir, kalan işler onun kalanından sonra yeniden dizilir ve plan canlıya alınır.
@@ -42,8 +43,11 @@ describe('plan (gerçek PostgreSQL): taslaktan sonra başlayan iş canlıya alma
     const g = red.json<{ ayrinti: { neden: string; isler: { emirNo: string; opNo: number }[] } }>();
     assert.deepEqual(g.ayrinti, { neden: SONRADAN_BASLAYAN, isler: [{ emirNo: yer(p0, e1!).emirNo, opNo: yer(p0, e1!).opNo }] });
 
+    // 4998 K11: sunucunun sabitlemesi planlamacının değişikliği değildir; taslağın çalışma sürümü kalır.
+    await vt().tx((db) => sorgular.calismaSurumuYaz(db, k.taslak, 4998));
     const tamamCevap = await canliyaAl(await planOku(k.taslak), { baslayanlar: 'sabitle' });
     assert.equal(tamamCevap.statusCode, 200, tamamCevap.body);
+    assert.equal((await vt().tek<{ s: number }>('SELECT calisma_surumu::float8 AS s FROM plan_senaryosu WHERE id = $1', [k.taslak]))!.s, 4998);
     const sonra = await planOku();
     const y1 = yer(sonra, e1!), y2 = yer(sonra, e2!);
     assert.equal(y1.durum, 'basladi');
