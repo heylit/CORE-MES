@@ -22,7 +22,7 @@ export function satinAlmaBaglari(): Bag[] {
     bag('stok tüketim serisi -> satın alma analizi', tuketimSerisiCozucusu, stok.tuketimSerisi),
     // 3437-3b-3b: alternatifli sipariş emrin bileşenini ikame etmeden önce emirde istenen karttan sarf ve ayırma olmadığını sorar.
     bag('stok emir kart kullanımı -> satın alma alternatif ikamesi', emirKartKullanimiCozucusu, async (db: Db, emirId: number, malzemeNo: number) => ({
-      netSarf: (await stok.emirlerinNetSarfi(db, [emirId])).find((x) => x.malzemeId === malzemeNo)?.miktar ?? '0',
+      netSarf: await stok.emirdeKullanilan(db, emirId, malzemeNo),
       rezerve: (await stok.emrinRezerveleri(db, emirId)).get(malzemeNo) ?? '0',
     })),
     bag('alım -> sevkiyat', alimDinle, sevkiyat.alimYansit),

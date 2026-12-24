@@ -8,6 +8,7 @@ import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
 import { acikEmirKimlikleri, bolunmeAileleri, emirlerinAdimIstasyonlari, emirlerinMalzemeIhtiyaci, hataliKolTekrarlari, type AcikEmirKimligi } from '../../uretim-emirleri/disari.ts';
 import { ADIMA_VERILEN_TURLER, adimaVerilen, binde, bindenMetin, bolunenVerilenler, emreVerilen, ilkAdimaGiren, ilkHmAdimi, istegeKalan, istegiAdiminMi, istekAcilisDurumu, malzemeAdimlari, malzemeEngeli, type EmirIsiGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { emirlereVerilen } from './elle-payi.ts';
 import { belgeNo } from './ortak.ts';
 import { depodakiMiktar, malzemeIstegiGecir } from './teslim.ts';
 import { emirlerinParcaBirimleri, type ParcaBirimi } from './uretim.ts';
@@ -39,7 +40,7 @@ async function malzemeAdimiOku(db: Db, emirler: readonly AcikEmirKimligi[], teda
   const kartlar = await malzemeOzetleri(db, [...new Set([...ihtiyaclar.values()].flatMap((l) => l.map((x) => x.malzemeNo)))]);
   const adimlar = await emirlerinAdimIstasyonlari(db, ids);
   const teslimler = await sorgular.emirlerinTeslimAlinani(db, okunan);
-  const sarflar = await sorgular.emirlerinNetSarfi(db, okunan);
+  const sarflar = await emirlereVerilen(db, okunan);
   const istekler = (await sorgular.emirIstekleri(db, okunan)).filter((i) => ACIK_ISTEK.includes(i.durum));
   const yoldaki = new Map((await sorgular.yoldaTeslimleri(db, istekler.map((i) => i.istekId))).map((t) => [t.istekId, t]));
   const fisler = new Map((await sorgular.emirlerinSonRezerveFisi(db, ids)).map((f) => [f.emirId, f.belgeNo]));
