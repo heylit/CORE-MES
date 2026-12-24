@@ -9,7 +9,7 @@ import { ADRES, expect, tasmaOlc, test, YAZI_130 } from './ortak.ts';
 test.use({ hesap: 'ornek.yonetici' });
 const SAHTE = 9001;
 const satir = (s: Partial<EmirTakimListesi['satirlar'][number]>): EmirTakimListesi['satirlar'][number] => ({
-  cep: 'T1', kod: 'SF-ORN-00001', ad: 'ORN Karbür parmak freze Ø10 uzun boy', adet: 2, durum: 'rafta', eksik: 0, gozler: [], ...s,
+  cep: 'T1', kod: 'SF-ORN-00001', ad: 'ORN Karbür parmak freze Ø10 uzun boy', adet: 2, durum: 'rafta', eksik: 0, gozler: [], baskaYerde: [], ...s,
 });
 const sahteListe = (hazirlik: EmirTakimListesi['hazirlik']): EmirTakimListesi => ({
   emirNo: 'ORN-UE-118', parca: 'ORN Flanş gövdesi', istasyon: 'ORN-CNC-02 Dik işleme', hazir: true, hazirlik,
@@ -19,6 +19,15 @@ const sahteListe = (hazirlik: EmirTakimListesi['hazirlik']): EmirTakimListesi =>
     satir({ cep: 'T3', kod: 'SF-ORN-00005', ad: 'ORN Pah kırıcı 90°', adet: 1, durum: 'tezgahta' }),
   ],
 });
+// Gönderimden sonra raftan alınacak satır kalmaz: verilen takım yoldadır.
+const gonderilmisListe = (hazirlik: EmirTakimListesi['hazirlik']): EmirTakimListesi => {
+  const l = sahteListe(hazirlik);
+  return { ...l, satirlar: l.satirlar.map((s) => (s.durum === 'rafta' ? { ...s, durum: 'yolda', gozler: [] } : s)) };
+};
+const eksikListe = (): EmirTakimListesi => {
+  const l = sahteListe(null);
+  return { ...l, hazir: false, satirlar: l.satirlar.map((s) => (s.cep === 'T3' ? { ...s, durum: 'eksik', eksik: 1, baskaYerde: [{ yer: 'ORN-CNC-05 Yatay işleme', adet: 1 }] } : s)) };
+};
 
 async function sahteEmir(page: Page, liste: () => EmirTakimListesi): Promise<void> {
   await page.route('**/api/takimhane/secenekler', async (r) => {
@@ -38,25 +47,26 @@ test('Hazırla görünümü: toplama gözü, Hazırlandı, tezgâha gönder ve g
     if (klasor) await page.screenshot({ path: `${klasor}/${ad}-${String(genislik)}.png`, fullPage: true });
   };
   let hazirlik: EmirTakimListesi['hazirlik'] = null;
-  await sahteEmir(page, () => sahteListe(hazirlik));
+  let ver = sahteListe;
+  await sahteEmir(page, () => ver(hazirlik));
   const bolum = page.getByRole('region', { name: 'ORN-UE-118 takım listesi' });
-  const tasmaYok = async (): Promise<void> => {
+  const tasmaYok = async (goz = 5): Promise<void> => {
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    await kirilmaz();
+    await kirilmaz(goz);
     if (genislik < 768) {
       await page.addStyleTag({ content: YAZI_130 });
       expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-      await kirilmaz();
+      await kirilmaz(goz);
       await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     }
   };
   // Göz kodu ortasından kırılmaz; hazırlık satırında simge metnin yanında kalır (dar ekranda %130 yazıda da).
-  const kirilmaz = async (): Promise<void> => {
+  const kirilmaz = async (goz: number): Promise<void> => {
     const bolunen = await bolum.evaluate((b) => [...b.querySelectorAll<HTMLElement>('.tc-tkm-goz-parca')]
       .filter((x) => x.offsetParent !== null && x.getClientRects().length > 1).map((x) => x.textContent));
     expect(bolunen).toEqual([]);
     // Sahte listede beş göz var: her biri ayrı, bölünmez parça olarak görünür.
-    expect(await bolum.evaluate((b) => [...b.querySelectorAll<HTMLElement>('.tc-tkm-goz-parca')].filter((x) => x.offsetParent !== null).length)).toBe(5);
+    expect(await bolum.evaluate((b) => [...b.querySelectorAll<HTMLElement>('.tc-tkm-goz-parca')].filter((x) => x.offsetParent !== null).length)).toBe(goz);
     const ayrik = await bolum.evaluate((b) => [...b.querySelectorAll<HTMLElement>('.tc-tkm-hazirlik li')].filter((li) => {
       const s = li.querySelector('svg'); const m = li.querySelector('.tc-tkm-hazirlik-metin');
       return s !== null && m !== null && s.getBoundingClientRect().bottom <= m.getBoundingClientRect().top + 1;
@@ -86,12 +96,23 @@ test('Hazırla görünümü: toplama gözü, Hazırlandı, tezgâha gönder ve g
   await resim('25-hazirla-gonder');
 
   hazirlik = { ...hazirlik, teslimEden: 'Örnek Depo', teslimEdildi: '2026-11-24T08:00:00.000Z', surum: 2 };
+  ver = gonderilmisListe;
   await page.reload();
   await expect(bolum.getByText('Tezgâha gönderildi')).toBeVisible();
   await expect(bolum.getByRole('list', { name: 'Hazırlık' }).getByText(/Gönderen Örnek Depo/)).toBeVisible();
   await expect(bolum.getByRole('button', { name: gonder })).toHaveCount(0);
-  await tasmaYok();
+  await expect(bolum.getByText('Yolda', { exact: true }).filter({ visible: true })).toHaveCount(2);
+  await tasmaYok(0);
   await resim('26-hazirla-gonderildi');
+
+  // Başka tezgâhta duran takım bu emre eksiktir; yeri satırda yazar, hazırlama düğmesi çıkmaz.
+  hazirlik = null;
+  ver = eksikListe;
+  await page.reload();
+  await expect(bolum.getByText('ORN-CNC-05 Yatay işleme: 1').filter({ visible: true })).toBeVisible();
+  await expect(bolum.getByRole('button', { name: 'Hazırlandı' })).toHaveCount(0);
+  await tasmaYok();
+  await resim('27-hazirla-eksik');
 
   // Envanter satırındaki eylem düğmeleri (Hazırla, Teslim et, Açılış) 1280 altında dokunma boyunda.
   if (genislik < 1280) {
