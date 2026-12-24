@@ -25,9 +25,9 @@ const HAM = 1, URUN = 2, STOK = 3;
 const KABUL = 1, RAF = 2, TORNA = 3, FREZE = 4, TASLAMA = 5, FIRMA = 6, SEVK = 7, KARANTINA = 8, YOLDA = 9;
 const IST_T = 1, IST_F = 2, IST_S = 3, IST_D = 4, IST_K = 5;
 const S = 'serbest', B = 'karar_bekliyor';
-const AN = '2026-01-05T08:00:00Z', SAYIM = '2026-01-05T11:00:00Z', GIDIS = '2026-01-05T12:00:00Z', DONUS = '2026-01-06T08:00:00Z';
-// Fasona gidiş hareket 17'dir; öncekiler o an yazılmıştır, sonrakiler değil.
-const hareketAni = (id: Deger | undefined): string => (Number(id) < 17 ? SAYIM : Number(id) === 17 ? GIDIS : DONUS);
+const AN = '2026-01-05T08:00:00Z', SAYIM = '2026-01-05T11:00:00Z', GIDIS = '2026-01-05T12:00:00Z', TASIMA = '2026-01-05T11:59:59.984Z', DONUS = '2026-01-06T08:00:00Z';
+// Fasona gidiş hareket 17'dir, saati gidiş kaydından biraz öncedir (işlemin başı); öncekiler o an yazılmıştır, sonrakiler değil.
+const hareketAni = (id: Deger | undefined): string => (Number(id) < 17 ? SAYIM : Number(id) === 17 ? TASIMA : DONUS);
 const TALEP = '00000000-0000-4000-8000-000000000001', TEKLIF = '00000000-0000-4000-8000-000000000002';
 const KALEM1 = '00000000-0000-4000-8000-000000000011', KALEM2 = '00000000-0000-4000-8000-000000000012';
 
@@ -72,7 +72,7 @@ export const ornekVeri = (): OrnekVeri => ({
     [14, 'cikis', URUN, 2, SEVK, null, null, null, S, null, 9, false, null, 'sevk', 1],
     [15, 'transfer', HAM, 1, RAF, TORNA, null, null, S, S, 25, false, null, null, 4],
     [16, 'transfer', HAM, 1, TORNA, TORNA, null, 3, S, S, 25, false, null, null, 4],
-    [17, 'transfer', HAM, 1, TORNA, FIRMA, 3, 3, S, S, 25, false, null, null, 4],
+    [17, 'transfer', HAM, 1, TORNA, FIRMA, 3, 3, S, S, 25, false, null, null, 4, null, null, 'Fason gönderimi · emir BNZ-2 · gidis 1'],
     [18, 'transfer', HAM, 1, FIRMA, KARANTINA, 3, 4, S, B, 20, false, null, null, 4, 42],
     [19, 'transfer', HAM, 1, KARANTINA, RAF, 4, 4, B, S, 20, false, null, null, 4, 42, null, 'Fason GKK kararı · emir BNZ-2 · OP 20'],
     [20, 'cikis', HAM, 1, FIRMA, null, 3, null, S, null, 2.5, false, null, 'fire', 4, 42],
