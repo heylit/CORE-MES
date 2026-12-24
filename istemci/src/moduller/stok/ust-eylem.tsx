@@ -683,6 +683,9 @@ function GelenIsleri({ gelenler, istasyonId, buIs }: { gelenler: Teslim[]; istas
   );
 }
 
+// Üretim lotunun etiketi emrini taşır ("LT-1 · Emir X"); aynı emir satırda ikinci kez yazılmaz, başka emrin parçasıysa ikisi de görünür.
+const lottaYazili = (s: { partiEtiketi: string | null; emirNo?: string | null | undefined }): boolean =>
+  s.emirNo != null && (s.partiEtiketi ?? '').split(' · ').includes(`Emir ${s.emirNo}`);
 const isBilgisi = (id: number | null, x: { urunAd?: string | null | undefined; emirNo?: string | null | undefined }) => ({ isId: id, isAd: x.urunAd ?? null, isNo: x.emirNo ?? null });
 // İşlerin girdileri (kart #1289): bitmemiş her adımın girdisi adım bitene kadar durur. Gelen teslimin karşıladığı girdi ayrıca çizilmez.
 function girdiKartlari(isler: IsMalzemeleriCevabi['isler'], istasyonId: number, buradaki: string, gelenler: readonly Teslim[], bekleyenler: GelecekSepetCevabi['satirlar']): MalzemeKartiCizimi[] {
@@ -856,7 +859,7 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
                 deger: String(i),
                 // 4660 (kart 2, b): başlık malzeme; altta biten adım ve hangi ürün için.
                 baslik: s.ad ?? s.kod ?? `#${s.malzemeId}`,
-                alt: [araStok(s.statuId)?.rozet ?? 'Serbest', ...(araStok(s.statuId) ? [urunSatiri(araStok(s.statuId)!)] : []), kaliteAdi(s.kaliteDurumu), s.partiEtiketi, s.emirNo].filter(Boolean).join(' · ') || null,
+                alt: [araStok(s.statuId)?.rozet ?? 'Serbest', ...(araStok(s.statuId) ? [urunSatiri(araStok(s.statuId)!)] : []), kaliteAdi(s.kaliteDurumu), s.partiEtiketi, lottaYazili(s) ? null : s.emirNo].filter(Boolean).join(' · ') || null,
                 sag: miktarMetni(s.miktar),
               }))}
               deger={satir}

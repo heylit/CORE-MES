@@ -3,7 +3,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import { islemleriBirlestir } from './kurallar.ts';
 import {
-  etkinKisiSecenekleri, kisiAra, kisiAdlariniBul, kisiGorevBul, kisiGorevleriniBul, kisiIslemSatirlari, kisiRolIslemSatirlari, kisininRolSatirlari, kullaniciAdindanKisiNo, rolBayrakSatirlari, rolKodSatirlari,
+  etkinKisiSecenekleri, kisiAra, kisiAdlariniBul, kisiGorevBul, kisiGorevleriniBul, kisiIslemSatirlari, kisiRolIslemSatirlari, kisininRolSatirlari, kullaniciAdindanKisiNo, rolBayrakSatirlari, rolIslemSatirlari, rolKodSatirlari,
   rollerdekiKisiSatirlari,
 } from './sorgular.ts';
 import { etkinVekaletSatirlari, etkinVekilNolari, vekaletVerenSatirlari } from './vekalet/sorgular.ts';
@@ -97,6 +97,11 @@ export async function kisiGorevleri(db: Db, idler: readonly number[]): Promise<M
 // Bütün roller (kimlik, kod, ad); ekip çağrısı yönlendirmesinin seçenekleri (298 a). Yetki denetlemez: çağıran uç denetler.
 export function rolSecenekleri(db: Db): Promise<{ id: number; kod: string; ad: string }[]> {
   return rolKodSatirlari(db);
+}
+
+// 5007: işlemlerin hepsini yetki matrisinde taşıyan rollerin adları (iletide "kim yapabilir"). Her şeyi yapan bayraklı rol yazılmaz.
+export async function islemleriTasiyanRoller(db: Db, islemler: readonly Islem[]): Promise<string[]> {
+  return (await rolIslemSatirlari(db)).filter((r) => !r.yonetici && islemler.every((i) => r.islemler.includes(i))).map((r) => r.ad);
 }
 
 // Rolü yabancı anahtarsız tutan modül (dizi sütunu, ayar metni) sayacını kablolamada bağlar; ekrandan rol silme bunları sorar (4692).
