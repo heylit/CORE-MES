@@ -525,15 +525,17 @@ async function kapanmisEmreYazma(db: Db, uretimEmriId: number): Promise<void> {
 }
 
 // Ölçümün adımı: verildiyse emrin ya da bölünme kollarının adımı olmalı; verilmediyse numunenin op numarasını taşıyan adım
-// (op numarası emirde tektir). Yoksa boş kalır.
+// (op numarası emirde tektir). Yoksa boş kalır. Başlamamış adım da yazılmaz: ölçüm değişmediği için o adım bir daha silinemez, rota yenileme,
+// emir kapatma ve hurda kararı takılırdı.
 async function olcumunAdimi(db: Db, uretimEmriId: number, isEmriId: number | undefined, opNo: number | null): Promise<number | null> {
   if (isEmriId !== undefined) {
-    const emirId = (await isEmriOzeti(db, isEmriId))?.uretimEmriId;
+    const adim = await isEmriOzeti(db, isEmriId);
+    const emirId = adim?.uretimEmriId;
     if (emirId === undefined) throw ret('isEmriEmirDisi', 'isEmriId');
     if (emirId !== uretimEmriId && !((await bolunmeAgaclari(db, [uretimEmriId])).get(uretimEmriId) ?? []).some((e) => e.id === emirId)) throw ret('isEmriEmirDisi', 'isEmriId');
-    return isEmriId;
+    return adim?.durum === 'bekliyor' ? null : isEmriId;
   }
-  return opNo === null ? null : (await emirAdimlari(db, [uretimEmriId])).find((a) => a.opNo === opNo)?.isEmriId ?? null;
+  return opNo === null ? null : (await emirAdimlari(db, [uretimEmriId])).find((a) => a.opNo === opNo && a.durum !== 'bekliyor')?.isEmriId ?? null;
 }
 
 // Ölçüm yalnız eklenir; uygunluk balonun sınırından sunucuda hesaplanır. Numuneye giren ölçü numunenin kilidini alır: aynı anda

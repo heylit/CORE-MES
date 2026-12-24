@@ -22,8 +22,8 @@ export const etkiOzeti = (e: Pick<KmAletEtkisi, 'olcum' | 'aletsiz' | 'oncekiKar
   return `Aleti yazılmamış ${String(e.aletsiz)} ölçüm`;
 };
 export const etkiAraligi = (e: Pick<KmAletEtkisi, 'oncekiUygun' | 'sonrakiUygun'>): string => {
-  const son = e.sonrakiUygun === null ? 'bugün' : trd(e.sonrakiUygun);
-  return e.oncekiUygun === null ? `${son} ve öncesi, daha önce uygun kaydı yok` : `${trd(e.oncekiUygun)} – ${son}`;
+  if (e.oncekiUygun === null) return `${e.sonrakiUygun === null ? 'Bugüne' : `${trd(e.sonrakiUygun)} gününe`} kadar, daha önce uygun kaydı yok`;
+  return `${trd(e.oncekiUygun)} – ${e.sonrakiUygun === null ? 'bugün' : trd(e.sonrakiUygun)}`;
 };
 
 // Gerekçe listelerin altındadır: uzun liste kısa açılır ki kutuya kaydırmadan yaklaşılsın. Sunucu sınır dışı olanları önce verir.

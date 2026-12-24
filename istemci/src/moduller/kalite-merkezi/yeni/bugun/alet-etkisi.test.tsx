@@ -39,7 +39,8 @@ describe('uygunsuz çıkan aletin ölçümleri', () => {
     expect(etkiOzeti({ ...ETKI, oncekiKarar: { gerekce: 'x', kisi: null, zaman: '2026-03-02T06:00:00Z' } })).toBe('Karardan sonra 2 ölçüm etkilendi');
     expect(etkiAraligi(ETKI)).toBe('10.01.2026 – bugün');
     expect(etkiAraligi({ ...ETKI, sonrakiUygun: '2026-03-03' })).toBe('10.01.2026 – 03.03.2026');
-    expect(etkiAraligi({ ...ETKI, oncekiUygun: null })).toBe('bugün ve öncesi, daha önce uygun kaydı yok');
+    expect(etkiAraligi({ ...ETKI, oncekiUygun: null })).toBe('Bugüne kadar, daha önce uygun kaydı yok');
+    expect(etkiAraligi({ ...ETKI, oncekiUygun: null, sonrakiUygun: '2026-03-03' })).toBe('03.03.2026 gününe kadar, daha önce uygun kaydı yok');
   });
 
   it('satır listede; panel iki ölçüm grubunu ayrı gösterir; gerekçesiz kapanmaz, görülen son ölçümle kapanır', async () => {

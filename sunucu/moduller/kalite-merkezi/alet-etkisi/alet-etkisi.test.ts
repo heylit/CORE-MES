@@ -179,6 +179,7 @@ describe('ölçümün izi ve uygunsuz çıkan alet (gerçek PostgreSQL, gerçek 
     const kolAdimi = (await o().sahip.tek<{ id: number }>(
       `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, kisi_id)
        SELECT $1, sira, op_no, operasyon_tipi_id, ad, kisi_id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $2 ORDER BY sira LIMIT 1 RETURNING id`, [kol, emir]))!.id;
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [kolAdimi]);
     const kabul = await yaz(kalite, olcumYolu, { ...govde, isEmriId: kolAdimi });
     assert.equal(kabul.statusCode, 200, kabul.body);
     assert.equal((await izler('is_emri_id = $1', [kolAdimi])).length, 1);
@@ -284,7 +285,7 @@ describe('ölçümün izi ve uygunsuz çıkan alet (gerçek PostgreSQL, gerçek 
     assert.equal(await etki(kayit), undefined);
   });
 
-  test('ölçümü olan bekleyen adım silinmez; ret ölçümü yeriyle ve sayısıyla söyler', async () => {
+  test('başlamamış adım ölçüme yazılmaz, ölçümü olsa da silinir; başlamış adım yazılır', async () => {
     // Rotası olmayan emrin adımı elle silinebilir.
     const rotasiz = (await o().sahip.tek<{ id: number }>(
       `INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, istasyon_id, malzeme_no)
@@ -295,10 +296,13 @@ describe('ölçümün izi ve uygunsuz çıkan alet (gerçek PostgreSQL, gerçek 
        RETURNING id AS "isEmriId", op_no AS "opNo"`, [rotasiz, emir]))!;
     const r = await yaz(kalite, olcumYolu, { uretimEmriId: rotasiz, isEmriId: adim.isEmriId, olcumler: [{ balonId: olcu, deger: '10' }] });
     assert.equal(r.statusCode, 200, r.body);
+    const n = await o().vt.tx((db) => numuneIste(db, yonId, { uretimEmriId: rotasiz, opNo: adim.opNo, balonlar: [olcu], neden: 'Her 20 parça' }));
+    assert.equal((await yaz(kalite, olcumYolu, { uretimEmriId: rotasiz, numuneId: n.id, olcumler: [{ balonId: olcu, deger: '10' }] })).statusCode, 200);
+    assert.deepEqual((await izler('uretim_emri_id = $1', [rotasiz])).map((x) => x.ie), [null, null]);
     const { surum } = (await o().vt.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [rotasiz]))!;
     const sil = await yaz(yonetici, `/adimli-emirler/${String(rotasiz)}/adim-sil`, { opNo: adim.opNo, surum });
-    assert.equal(sil.statusCode, 409, sil.body);
-    assert.match(String(ileti(sil)), /Kullanıldığı yerler: .*1/);
+    assert.equal(sil.statusCode, 200, sil.body);
+    assert.equal((await izler('uretim_emri_id = $1', [rotasiz])).length, 2, 'ölçüm kalır');
   });
 
   test('500 den çok ölçüm kırpılır ve kırpıldığı söylenir', async () => {

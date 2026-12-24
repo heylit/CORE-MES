@@ -4367,6 +4367,10 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
       { id: 3, freq: 'Her 10 parça' }, { id: 4, freq: 'Her 10 parça', kmBalon: mastar, gauge: true }, { id: 5, freq: 'Her 10 parça', kmBalon: 999999999 },
     ];
     assert.equal((await paketYaz(pkgId, null, { ...taslak, status: 'published', steps: [{ id: 's1' }], plan })).durum, 200);
+    // Adım terminalde başlamıştır; başlamamış adım ölçüme yazılmaz.
+    const basla = ieOlay(ie1!, 'running');
+    assert.equal((await ekle(operator, 'events', { ...basla, machine: r.ilk })).durum, 200);
+    assert.equal((await yansima(String(basla['cid'])))?.sonuc, 'yazildi');
     const istegiYaz = (cerez: string, kimlik: string, taban: number, govde: Record<string, unknown>) =>
       istek<{ surum: number }>(cerez, 'POST', `/arkon/belgeler/requests/${kimlik}/yaz`, { taban, govde, kaynak: 'y1' });
     const istegiOku = async (kimlik: string) => (await istek<{ belge: { surum: number; govde: Record<string, unknown> } }>(yonetici, 'GET', `/arkon/belgeler/requests/${kimlik}`)).govde.belge;

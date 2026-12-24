@@ -194,7 +194,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
     })),
     ...(aletler.data?.etkiler ?? []).map((e): BugunSatiri => ({
       anahtar: `alet:${String(e.kayitId)}`, oncelik: 1, kategori: 'kalibrasyon', altTur: 'Uygunsuz alet', baslik: aletMetni(e),
-      uyari: <Rozet ton="hata">{etkiOzeti(e)}</Rozet>, ayrinti: `Ölçüm aralığı ${etkiAraligi(e)}`,
+      uyari: <Rozet ton="hata">{etkiOzeti(e)}</Rozet>, ayrinti: `Ölçüm aralığı: ${etkiAraligi(e)}`,
       kayit: e.aletNo, parca: null, lot: null, miktar: null, kisi: null, tarih: trd(e.tarih), gun: gunFarki(e.tarih), gunEtiketi: `${String(gunFarki(e.tarih))} gün bekliyor`,
       islem: <span className="tc-km1-gorev-eylem"><Dugme tur="ikincil" onClick={() => { ac(`alet:${String(e.kayitId)}`); }}>Aç</Dugme></span>,
       panel: (a) => <AletEtkisiPaneli etki={e} kapatabilir={yetki.onayla} {...a} />,
