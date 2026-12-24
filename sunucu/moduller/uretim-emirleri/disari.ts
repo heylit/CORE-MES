@@ -1057,6 +1057,8 @@ export interface AdimUretimBilgisi {
   sonAdim: boolean;
   // 4641 D3: hatalı parçanın kalite ya da rework adımı; sağlam sayımı stok yazmaz (parçanın hâli değişmez), hurdası yazar.
   zincirDisi: boolean;
+  // Sayımı hatalı adımın yerine geçen adımda (kabul kararının kalite adımı, emirdeki tekrar adımı) hatalı adımın op numarası.
+  yerineOpNo: number | null;
   girdiler: { malzemeNo: number; miktar: string }[];
   tasinan: { malzemeNo: number; miktar: string } | null;
   // 1205: adım fason adımının arkasındaki GKK ise o fason iş emri (girdisi karantinadaki fason dönüşü), değilse null.

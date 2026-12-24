@@ -109,6 +109,10 @@ const statuOku = (db: Db, malzemeNo: number, uretimEmriId: number, yalnizOku: bo
   return s === 'acilmamis' ? -opNo : s;
 };
 
+const sayimEkle = (sayilan: ElleZinciri['sayilan'], opNo: number, s: { saglam: bigint; hurda: bigint }): void => {
+  const once = sayilan.get(opNo) ?? { saglam: 0n, hurda: 0n };
+  sayilan.set(opNo, { saglam: once.saglam + s.saglam, hurda: once.hurda + s.hurda });
+};
 async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMap<number, AdimBilgisi>): Promise<ElleZinciri['sayilan']> {
   const adetler = await aralikAdetleri(db, 'is_emri', [...bilgiler.keys()], '-infinity', 'infinity');
   const kararlar = [...(await adimKararSayaclari(db, birim)).values()].flat();
@@ -116,15 +120,15 @@ async function sayilanlar(db: Db, birim: readonly number[], bilgiler: ReadonlyMa
   for (const [id, bilgi] of bilgiler) {
     // Katılmış kolun kalite ve rework adımı birimin adımı değildir (op numarası çakışabilir); hurdası parçanın geldiği hâldendir: sonraki adımın.
     const yabanci = bilgi.zincirDisi && bilgi.uretimEmriId !== birim[0];
-    const opNo = !yabanci ? bilgi.opNo : bilgi.emirAdimlari.slice(bilgi.emirAdimlari.findIndex((a) => a.opNo === bilgi.opNo) + 1)
+    const opNo = !yabanci ? (bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo : bilgi.emirAdimlari.slice(bilgi.emirAdimlari.findIndex((a) => a.opNo === bilgi.opNo) + 1)
       .find((a) => ![...bilgiler.values()].some((b) => b.uretimEmriId === bilgi.uretimEmriId && b.opNo === a.opNo && b.zincirDisi))?.opNo ?? bilgi.opNo;
     const k = kararlar.find((x) => x.isEmriId === id);
     const a = adetler.get(id);
+    const saglam = BigInt((a?.saglam ?? 0) + (k?.kararBekliyor ?? 0) + (k?.red ?? 0)) * 1000n;
     // Aynı op numarasında birden çok iş emri (pay, katılan kol) toplanır.
-    const once = sayilan.get(opNo) ?? { saglam: 0n, hurda: 0n };
-    sayilan.set(opNo, {
-      saglam: once.saglam + (yabanci ? 0n : BigInt((a?.saglam ?? 0) + (k?.kararBekliyor ?? 0) + (k?.red ?? 0)) * 1000n), hurda: once.hurda + BigInt(a?.hurda ?? 0) * 1000n,
-    });
+    sayimEkle(sayilan, opNo, { saglam: bilgi.zincirDisi ? 0n : saglam, hurda: BigInt(a?.hurda ?? 0) * 1000n });
+    // Kabul edilen hatalı parça hatalı adımı kalite kararıyla geçti: sağlamı o adımındır (5058).
+    if (bilgi.zincirDisi && bilgi.yerineOpNo !== null) sayimEkle(sayilan, bilgi.yerineOpNo, { saglam, hurda: 0n });
   }
   return sayilan;
 }
@@ -182,8 +186,9 @@ async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g: { bil
     const adim = kendi.find((b) => b.opNo === a.opNo);
     const son = i === yolAdimlari.length - 1 && (yol?.birlesir === true || miras === null || adim?.sonAdim !== false);
     const cikti = !son && zincirde && await ciktiVar(a.opNo);
-    // Hatalı parçanın kalite ve rework adımı parçanın hâlini değiştirmez; hurdası parçanın geldiği hâlden çeker.
-    let hedef: HavuzAdimi['hedef'] = son || cikti ? 'tuketim' : !zincirde ? null : ustler.length > 0 && adim?.zincirDisi === true ? kaynak : await statuOf(a.opNo);
+    // Hatalı parçanın kalite ve rework adımı parçanın hâlini değiştirmez; hurdası parçanın geldiği hâlden çeker. İşin kendisindeki tekrar
+    // adımının sayımı hatalı adıma yazılır (sayilanlar), burada parçayı yeniden çevirmez.
+    let hedef: HavuzAdimi['hedef'] = son || cikti ? 'tuketim' : !zincirde ? null : adim !== undefined && (adim.zincirDisi || adim.yerineOpNo !== null) ? kaynak : await statuOf(a.opNo);
     // Son üretim adımının arkasında yalnız kontrol adımı varsa (eski kontrol modeli) parçayı son üretim adımı tüketir; hâli yoktur.
     if (g.fasonda === true && zincirde && hedef === null && kaynak !== null && await sonrakilerHalsiz(yolAdimlari.slice(i + 1))) hedef = 'tuketim';
     if (zincirde && hedef !== 'tuketim' && hedef !== kaynak) {
@@ -201,7 +206,7 @@ async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g: { bil
   if (miras !== null) { if (miras.havuz === null) ihtiyac += adetMiktari(await uretilecek(db, uretimEmriId), tasinan.miktar, tasinan.bolen); }
   else for (const c of cocuklar) if (await hamGecer(db, c.id, adimlar)) ihtiyac -= adetMiktari(await altiylaUretilecek(db, c.id), tasinan.miktar, tasinan.bolen);
   return {
-    uretimEmriId, malzemeId, tasinan, opNo: bilgi.opNo, ilkOpNo, adimlar, sayilan: await sayilanlar(db, birim, bilgiler), birim, ustler, cocuklu: cocuklar.length > 0,
+    uretimEmriId, malzemeId, tasinan, opNo: (bilgi.zincirDisi ? null : bilgi.yerineOpNo) ?? bilgi.opNo, ilkOpNo, adimlar, sayilan: await sayilanlar(db, birim, bilgiler), birim, ustler, cocuklu: cocuklar.length > 0,
     elle, ihtiyac: sifirdan(ihtiyac), fireli: sifirdan(ihtiyac + firePayi), gelen, giden, miras, dalOp: yol?.adimlar[0]!.opNo ?? null,
   };
 }
@@ -275,6 +280,10 @@ async function usttekiKullanilmayan(db: Db, z: ElleZinciri, havuz: number, urunN
 
 export const elleZinciri = (db: Db, uretimEmriId: number, urunNo: number, bilgi: AdimBilgisi): Promise<ElleZinciri | null> =>
   zinciriKur(db, uretimEmriId, urunNo, { bilgi, kilitle: true, yalnizOku: false });
+// Kabul kararının sayımı kalite adımına yazılır, karar kaydı stoktan sonra: hesap bu sayımı hatalı adımda da görsün.
+export function kabulSayiminiEkle(z: ElleZinciri | null, adet: bigint): void {
+  if (z !== null) sayimEkle(z.sayilan, z.opNo, { saglam: adet, hurda: 0n });
+}
 
 // Bu sayımın havuz payının mahsubu (ileri) ya da geri verilmeyecek kısmı (geri). Malzeme zincirin taşınanı değilse ya da bu adım o havuzdan
 // çekmiyorsa null: eski yol geçerlidir. Üst emrin elle verileninden karşılanan (ve geri almada ona dönen) kısım pay kaydıyla yazılır.
