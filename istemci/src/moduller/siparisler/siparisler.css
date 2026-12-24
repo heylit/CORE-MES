@@ -317,3 +317,14 @@
 @media (max-width: 1023px) {
   .tc-sp-sekme-govde .tc-kart { padding: 0; border: 0; background: none; box-shadow: none; border-radius: 0; }
 }
+/* Telefonda sipariş kartı: eksiği olmayan ya da çok kalemli siparişte Eksik ve Miktar satırı "girilmemiş" diye okunmasın. */
+[data-kompakt] .tc-tablo[aria-label="Satış siparişleri"] td[data-sutun="eksik"]:has(> .tc-tablo-yok),
+[data-kompakt] .tc-tablo[aria-label="Satış siparişleri"] td[data-sutun="miktar"]:has(> .tc-tablo-yok) { display: none; }
+/* Durum rozeti kart başlığının hemen altında durur; sütun sırasındaki yeri (terminden sonra) kartta geç kalıyordu. */
+[data-kompakt] .tc-tablo[aria-label="Satış siparişleri"] td[data-sutun="durum"][data-kart-rozet] { order: -1; }
+/* Tablodaki dar PDF sütunu ve tek satıra sığmayan müşteri sipariş no ile proje adı kartta tam okunur. */
+[data-kompakt] .tc-tablo td[data-sutun="pdf"] { inline-size: auto; }
+[data-kompakt] .tc-tablo td[data-sutun="pdf"] .tc-dugme { min-block-size: var(--dokunma); min-inline-size: var(--dokunma); }
+[data-kompakt] .tc-tablo[aria-label="Satış siparişleri"] td[data-sutun="musteriSiparisNo"],
+[data-kompakt] .tc-tablo[aria-label="Satış siparişleri"] .tc-sp-tek-satir,
+[data-kompakt] .tc-tablo[aria-label="Satış siparişleri"] .tc-sp-tek { max-inline-size: 100%; contain: none; white-space: normal; overflow-wrap: anywhere; }

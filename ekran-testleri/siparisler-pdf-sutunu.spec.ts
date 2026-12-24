@@ -14,7 +14,8 @@ test('Satış siparişleri: PDF sütunu görünür, satırın PDF\'i iner, liste
   const tablo = page.getByRole('table', { name: 'Satış siparişleri' });
   await expect(tablo).toBeVisible();
   const dugme = tablo.getByRole('button', { name: `${kayit.no} sipariş PDF` });
-  await expect(tablo.getByRole('columnheader', { name: 'PDF' })).toBeVisible();
+  // 4867: telefonda sipariş karttır, sütun başlığı çizilmez; düğme kartın içindedir.
+  if (page.viewportSize()!.width >= 768) await expect(tablo.getByRole('columnheader', { name: 'PDF' })).toBeVisible();
   if (page.viewportSize()!.width >= 1024) await expect(dugme).toBeInViewport();
   const inen = page.waitForEvent('download');
   await dugme.scrollIntoViewIfNeeded();

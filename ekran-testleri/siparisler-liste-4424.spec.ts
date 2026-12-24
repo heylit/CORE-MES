@@ -35,8 +35,14 @@ for (const l of LISTELER) {
       await expect(kutu).toBeVisible();
       expect((await kutu.boundingBox())!.width, 'arama kutusu yazılacak kadar geniş').toBeGreaterThanOrEqual(180);
     }
-    await page.getByRole('button', { name: `${l.ilk} sütunu` }).click();
-    await expect(page.getByRole('searchbox', { name: `${l.ilk} süzgeci` })).toBeFocused();
+    // 4867: satış siparişleri telefonda karttır; sütun başlığı olmadığı için süzgeç araç satırındaki düğmeyle açılır.
+    if (l.tur === 'siparis' && page.viewportSize()!.width < 768) {
+      await arac.getByRole('button', { name: 'Süzgeç', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: 'Sütun süzgeçleri' }).getByText(l.ilk, { exact: true })).toBeVisible();
+    } else {
+      await page.getByRole('button', { name: `${l.ilk} sütunu` }).click();
+      await expect(page.getByRole('searchbox', { name: `${l.ilk} süzgeci` })).toBeFocused();
+    }
     await page.keyboard.press('Escape');
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);

@@ -190,7 +190,7 @@ export function SiparisListesi() {
             etiket="Satış siparişleri"
             sutunlar={ekranSutunlari}
             satirlar={izgara.satirlar}
-            kip="kaydir"
+            kip="kayit"
             izgara={sunucuSuzgec}
             arac={{
               ...izgara.arac,
