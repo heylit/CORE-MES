@@ -16,6 +16,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { eksikBelgeEngeli } from './belge-epostasi.ts';
 import { hatirlatmaTalepleriOku, teklifIstegiGonderildi } from './sorgular.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 // 4425 E6 (KURGU Testler T1, T4, T9; Risk k1, k2): pencere ucu Kime'yi gövdeden ya da firma kartından alır (4452), belgeyi sunucuda üretir, gönderimi kuyruğa
 // alır; talep dosyası yalnız o talepten. Posta gönderimi E3 testinde; burada kuyruk satırı ve geçmiş.
@@ -119,6 +120,7 @@ describe('belge e-postası penceresi uçları 4425 E6 (gerçek PostgreSQL)', () 
     });
     kablola();
     ortam = await testVeritabaniKur('satin_alma_belge_eposta');
+    await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.

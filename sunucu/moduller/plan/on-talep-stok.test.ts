@@ -38,6 +38,8 @@ describe('plan ön talebi ve stok (4890, gerçek PostgreSQL)', () => {
     if (!hazir) {
       await durum().ortam!.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'satin-alma.talep-onayi', 'false', min(id) FROM kisi");
       firmaId = (await tamam<{ firma: { id: number } }>(c.yonetici, 'POST', '/musteri-tedarikci/firmalar/ekle', { ad: 'ORN Tedarikci', tur: 'tedarikci' })).firma.id;
+      // Onaylı olmayan tedarikçiye sipariş gerekçe ister (4872 madde 17 a); bu dosyanın konusu değildir.
+      await durum().ortam!.sahip.sorgu("INSERT INTO kalite_merkezi_td_durum (firma_id, durum, kaynak, gerekce, kisi_id) SELECT $1, 'onayli', 'elle', 'Deneme', min(id) FROM kisi", [firmaId]);
       const { ayarlar } = await tamam<{ ayarlar: { agirliklar: unknown; surum: number } }>(c.yonetici, 'GET', '/satin-alma-acilis');
       await tamam(c.yonetici, 'POST', '/satin-alma-ayarlari/kaydet', {
         sirket: '', agirliklar: ayarlar.agirliklar, gecerlilikGun: 15, enAzTeklif: 1, fiyatUyariYuzdesi: '10',

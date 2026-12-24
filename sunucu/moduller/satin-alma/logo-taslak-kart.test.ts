@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { ILETILER } from './kurallar.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 // 4533 a: Logo'dan alınmış, onay bekleyen kart talep kalemine girer; talep onayı, satın alma adımı (teklif, karar, onay), sipariş,
 // sipariş önerisi onayı, birleştirme ve parçalı onaya gönderme kart onaylanana kadar 409 ile durur. Onayda reddedilen kart girmez.
@@ -136,6 +137,7 @@ describe('4533: satın alma talebinde Logo taslağı kart (gerçek PostgreSQL)',
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_logo_taslak');
+    await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));

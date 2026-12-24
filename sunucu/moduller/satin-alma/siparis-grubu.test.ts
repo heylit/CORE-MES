@@ -16,6 +16,7 @@ import { coreSiparisiMi, logoyaGidecekKarsilamalar, logoyaGidecekSiparisGruplari
 import * as servis from './servis.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 // 4217-2 D2: sipariş grubu (birleştir, koşul retleri, ayır, hareket, CHECK, Logo kuyruğu, yetki).
 const PAROLA = 'dogru-parola-1';
@@ -93,6 +94,7 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_siparis_grubu');
+    await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));

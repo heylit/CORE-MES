@@ -39,13 +39,15 @@ const ACILIS: AcilisCevabi = {
 };
 const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200, headers: { 'content-type': 'application/json' } });
 let degistirReddi = false;
+// 4921: tedarikçinin değerlendirme durumu; undefined: durum okunamadı (403), 'yok': listede değerlendirmesiz.
+let tdCevabi: 'onayli' | 'aday' | 'askida' | 'yok' | undefined = 'onayli';
 let yontemReddi = false;
 const yontemIstekleri: unknown[] = [];
 const kayitlar: unknown[] = [];
 const kdvSorgulari: string[] = [];
 const bekle = () => new Promise((c) => { setTimeout(c, 50); });
 
-afterEach(() => { degistirReddi = false; yontemReddi = false; yontemIstekleri.length = 0; kayitlar.length = 0; kdvSorgulari.length = 0; });
+afterEach(() => { tdCevabi = 'onayli'; degistirReddi = false; yontemReddi = false; yontemIstekleri.length = 0; kayitlar.length = 0; kdvSorgulari.length = 0; });
 const acikKapatmalar: Array<() => void> = [];
 afterEach(() => { for (const k of acikKapatmalar.splice(0)) k(); vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; SIPARIS_PENCERESI.talepId = null; SIPARIS_PENCERESI.duzenle = null; V.siparis = null; V.page = 'dash'; V.id = null; V.tab = null; window.history.replaceState(null, '', '/'); });
 
@@ -55,6 +57,10 @@ async function bagla(gonderilen: unknown[] = [], once?: () => void, talep: Talep
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = String(adres).replace('/api', '');
     if (yol.endsWith('/siparis-ver')) { gonderilen.push(JSON.parse(String(istek?.body))); return json({ ...TALEP, durum: 'siparis_verildi', surum: 4 }); }
+    if (yol === '/kalite-merkezi/tedarikci-degerlendirmeleri') {
+      return tdCevabi === undefined ? new Response(JSON.stringify({ mesaj: 'Yetki yok' }), { status: 403, headers: { 'content-type': 'application/json' } })
+        : json({ firmalar: [{ id: 3, ad: 'ORN Tedarik', durum: tdCevabi === 'yok' ? null : tdCevabi }] });
+    }
     if (yol.startsWith('/satin-alma-kdv-secenekleri')) { kdvSorgulari.push(yol); return json({ genel: '20', oranlar: ['20', '10', '1', '0'] }); }
     if (yol.includes('/cizimler')) return json({ cizimler: [], kaldirilanlar: [] });
     if (yol.endsWith('/siparis-degistir')) {
@@ -138,6 +144,61 @@ describe('4467 sipariş penceresi', () => {
     expect(g.siparisler).toEqual([expect.objectContaining({ teklifId: QA, teslimYeri: 'ORN ambar', kdvOrani: null, kosul: null })]);
     expect(g.paylar).toEqual([expect.objectContaining({ kalemId: K1, miktar: '10', birimFiyat: '10' }), expect.objectContaining({ kalemId: K2, miktar: '4', birimFiyat: '5' })]);
     kapat();
+  });
+
+  // 4921 (4872 madde 17 a): onaylı olmayan tedarikçide uyarı ve zorunlu gerekçe; sipariş engellenmez.
+  const tedGerekce = () => pencere()!.querySelector<HTMLTextAreaElement>(`[name="sv-ted-gerekce-${QA}"]`) as unknown as HTMLInputElement | null;
+  const tedBolumu = () => pencere()!.querySelector('[aria-label="Tedarikçi"]')!;
+  const hazir = () => vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20'));
+  it.each([['aday', 'Aday', 'Bu tedarikçi onaylı değil (Aday).'], ['yok', 'Değerlendirme yok', 'Bu tedarikçinin değerlendirmesi yok.']] as const)(
+    '4921: %s tedarikçide uyarı çıkar, gerekçesiz istek gitmez, gerekçeyle sipariş gider', async (durum, rozet, uyari) => {
+      tdCevabi = durum;
+      const gonderilen: unknown[] = [];
+      const { kapat } = await bagla(gonderilen);
+      siparisVerAc(TALEP.id);
+      await hazir();
+      await vi.waitFor(() => expect(tedBolumu().querySelector('[role="note"]')?.textContent).toContain(uyari));
+      expect(tedBolumu().textContent).toContain(rozet);
+      reactYaz(tedGerekce()!, '   ');
+      bas(dugmesi(pencere()!, 'Siparişi ver')!);
+      await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-hatalar')?.textContent).toContain('ORN Tedarik: onaylı olmayan tedarikçiye sipariş gerekçesini yazın.'));
+      expect(document.activeElement).toBe(tedGerekce());
+      await bekle();
+      expect(gonderilen).toHaveLength(0);
+      reactYaz(tedGerekce()!, 'ORN tek kaynak ');
+      bas(dugmesi(pencere()!, 'Siparişi ver')!);
+      await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
+      expect((gonderilen[0] as { siparisler: { tedarikciGerekcesi: string }[] }).siparisler[0]!.tedarikciGerekcesi).toBe('ORN tek kaynak');
+      taslagiBirak(TALEP.id);
+      kapat();
+    });
+  it('4921: onaylı tedarikçide alan yok; Askıda uyarısı alan çizmez; durum okunamazsa alan isteğe bağlı', async () => {
+    const gonderilen: unknown[] = [];
+    const ilk = await bagla(gonderilen);
+    siparisVerAc(TALEP.id);
+    await hazir();
+    await vi.waitFor(() => expect(tedBolumu().textContent).toContain('Onaylı'));
+    expect([tedGerekce(), tedBolumu().querySelector('[role="note"]')]).toEqual([null, null]);
+    ilk.kapat();
+    SIPARIS_PENCERESI.talepId = null;
+    tdCevabi = 'askida';
+    const ikinci = await bagla(gonderilen);
+    siparisVerAc(TALEP.id);
+    await hazir();
+    await vi.waitFor(() => expect(tedBolumu().querySelector('[role="note"]')?.textContent).toContain('sipariş verilemez (Askıda)'));
+    expect(tedGerekce()).toBeNull();
+    ikinci.kapat();
+    SIPARIS_PENCERESI.talepId = null;
+    tdCevabi = undefined;
+    const ucuncu = await bagla(gonderilen);
+    siparisVerAc(TALEP.id);
+    await hazir();
+    await vi.waitFor(() => expect(tedBolumu().querySelector('[role="note"]')?.textContent).toContain('okunamadı'));
+    expect(tedGerekce()!.required).toBe(false);
+    bas(dugmesi(pencere()!, 'Siparişi ver')!);
+    await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
+    taslagiBirak(TALEP.id);
+    ucuncu.kapat();
   });
 
   it('eski sipariş adımı adresi (?bolum=order) sayfa değiştirmeden pencereyi açar', async () => {

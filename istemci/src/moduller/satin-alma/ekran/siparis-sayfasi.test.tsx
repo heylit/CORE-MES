@@ -98,6 +98,20 @@ const ozet = (kok: HTMLElement) => [...kok.querySelectorAll('.sa-ekran-siparis .
 const bolum = (kok: HTMLElement) => kok.querySelector<HTMLElement>('[data-sp-bolum]')!;
 
 describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
+  it('4921: onaylı olmayan tedarikçiye verilen siparişte durum, gerekçe, yazan ve zaman; onaylıda satır yok; fiyat görmeyende gerekçe metni yok', async () => {
+    const satir = (kok: HTMLElement) => [...kok.querySelectorAll('.sa-ekran-siparis .tc-bilgi-satir')].find((s) => s.querySelector('dt')?.textContent === 'Onaylı olmayan tedarikçi')?.querySelector('dd') ?? null;
+    const ile = (gerekce: string | null): Talep => ({ ...TALEP, karar: { ...TALEP.karar!, siparisler: [{ ...TALEP.karar!.siparisler[0]!,
+      onaysizTedarikci: { durum: 'aday', gerekce, kisiAdi: 'ORN Alıcı', zaman: new Date(2026, 9, 7, 14, 5).toISOString() } }] } });
+    const ilk = await siparisiAc({ talep: ile('ORN tek kaynak') });
+    expect([...satir(ilk.kok)!.querySelectorAll('.sa-sp-onaysiz > *')].map((x) => x.textContent)).toEqual(['Aday', 'ORN tek kaynak', 'ORN Alıcı, 07.10.2026 14:05']);
+    ilk.kapat();
+    const kilitli = await siparisiAc({ talep: ile(null) });
+    expect([...satir(kilitli.kok)!.querySelectorAll('.sa-sp-onaysiz > *')].map((x) => x.textContent)).toEqual(['Aday', 'ORN Alıcı, 07.10.2026 14:05']);
+    kilitli.kapat();
+    const onayli = await siparisiAc();
+    expect(satir(onayli.kok)).toBeNull();
+    onayli.kapat();
+  });
   it('başlıkta no, altında tedarikçi ve durum; özet kartları, bilgi, aşama şeridi ve beş sekme; açılışta Kalemler', async () => {
     const { kok, kapat } = await siparisiAc();
     // 4545: uzun firma adı başlığı kırmasın diye başlık yalnız sipariş no; tedarikçi alt satırda bir kez.

@@ -15,6 +15,7 @@ import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { logoyaGidecekSiparisler, logoyaIptalGidecekSiparisler, malzemeGelisTarihleri, siparisLogoIptalSonucu, siparisLogoSonucu, teslimIsle } from './disari.ts';
 import { SIPARIS_DUZENLEME_ILETILERI as I } from './kurallar.ts';
 import * as servis from './servis.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 // 4658 D2 (kart b; Risk plan 7 koşul, göç 6 koşul): siparişi verilmiş teklif "Düzenlemeye aç" ile değerlendirmeye döner; eski sipariş iptal
 // izine kopyalanıp kalkar, Logo'daki kaydın iptali izden gider ve iptal işlenmeden aynı talebin yeni siparişi Logo'ya gitmez.
@@ -96,6 +97,7 @@ describe('satin-alma siparişi verilmiş teklifi düzenlemeye aç 4658 D2 (gerç
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_siparis_duzenle');
+    await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));

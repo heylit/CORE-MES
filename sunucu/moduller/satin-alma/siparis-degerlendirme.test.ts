@@ -17,6 +17,7 @@ import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { BILDIRIM_TURLERI } from '#paylasilan/sozlesme/bildirim.ts';
 import { siparisAnlikPuanlari, siparisLogoSonucu, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl } from './disari.ts';
 import { degerlendirilmisSiparisVar, siparisiLogodanIsaretle } from './sorgular.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 // 4509 D2: sipariş değerlendirmesi uçları (gerçek PostgreSQL): bekliyor koşulları, puan, düzeltme ve sürüm, retler, yetki, Geçmiş, anlık puan.
 const PAROLA = 'dogru-parola-1';
@@ -116,6 +117,7 @@ describe('satin-alma sipariş değerlendirmesi 4509 (gerçek PostgreSQL)', () =>
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('satin_alma_siparis_degerlendirme');
+    await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));

@@ -14,6 +14,11 @@ import { belgeEpostasiAc, belgeEpostasiVar, belgePenceresiAc, belgePenceresiVar 
 import { siparisAc } from '../merkez/ui.ts';
 import { fmtDate, isNum, money, numIn, parseNum, todayStr } from '../merkez/util.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
+import { siparisIzni, siparisUyarisi, type SiparisIzni } from '../merkez/onaysiz-tedarikci.ts';
+import { DurumRozeti, TD_LISTE_ANAHTARI } from '../tedarikciler/degerlendirme/ortak.tsx';
+import type { TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
+import type { TdListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-td-uclari.ts';
+import { api } from '../../../ortak/veri/api.ts';
 import './siparis-ver.css';
 
 // 4467 (kullanıcı 14.12): sipariş formu talebin adım adım sayfasında değil, bulunulan sayfanın üstünde penceredir. Alanlar Satınalma
@@ -40,7 +45,7 @@ function Kabuk({ r, alt, children }: { r: PurchaseRequest; alt?: ReactNode; chil
   );
 }
 
-interface FirmaBilgisi { q: Quote | undefined; h: Baslik; ad: string; pb: Currency; vade: number; avans: number; iskonto: number; nakliye: number; eposta: string; cari: string; teslimSekli: string; vadeBaslangici: 'teslim' | 'siparis' }
+interface FirmaBilgisi { firmaId: string; q: Quote | undefined; h: Baslik; ad: string; pb: Currency; vade: number; avans: number; iskonto: number; nakliye: number; eposta: string; cari: string; teslimSekli: string; vadeBaslangici: 'teslim' | 'siparis' }
 type KosulAlani = 'avans' | 'vadeGun' | 'vadeBaslangici' | 'iskonto' | 'nakliye' | 'teslimSekli';
 const KOSUL_ADI: Record<KosulAlani, string> = { avans: 'avans', vadeGun: 'vade', vadeBaslangici: 'vade başlangıcı', iskonto: 'iskonto', nakliye: 'nakliye', teslimSekli: 'teslim şekli' };
 // Teklifteki koşul; siparişte girilen (h.kosul) onun yerine geçer.
@@ -63,7 +68,7 @@ function firmaBilgisi(r: PurchaseRequest, h: Baslik): FirmaBilgisi {
   const tk = teklifKosulu(r, h);
   const k = h.kosul ?? {};
   return {
-    q, h, ad: q ? supName(q) : h.yeni?.name || 'Başka firma', pb: q?.currency ?? h.yeni?.currency ?? 'TRY',
+    firmaId: sid, q, h, ad: q ? supName(q) : h.yeni?.name || 'Başka firma', pb: q?.currency ?? h.yeni?.currency ?? 'TRY',
     vade: h.yeni ? h.yeni.payDays : k.vadeGun ?? tk.vadeGun, avans: k.avans ?? tk.avans, iskonto: k.iskonto ?? tk.iskonto,
     nakliye: k.nakliye ?? tk.nakliye, eposta: sup?.email ?? '', cari: sup?.cariKodu ?? '', teslimSekli: k.teslimSekli ?? tk.teslimSekli,
     vadeBaslangici: k.vadeBaslangici ?? tk.vadeBaslangici,
@@ -118,6 +123,19 @@ function Govde({ r }: { r: PurchaseRequest }) {
   const oz = { ...ozTaban, onayGerekir: ozTaban.onayGerekir || kosulFarki.length > 0 };
   const firmalar = t.heads.map((h) => firmaBilgisi(r, h));
   const cokFirma = firmalar.length > 1;
+  // 4921 (4872 madde 17 a): onaylı olmayan ya da değerlendirmesi olmayan tedarikçide uyarı ve zorunlu gerekçe. Durum okunamazsa (yetki, ağ)
+  // alan zorunlu değildir; gerekçe gerekiyorsa sunucu söyler.
+  const tdSorgu = useQuery({ queryKey: TD_LISTE_ANAHTARI, queryFn: () => api.get<TdListeCevabi>('/kalite-merkezi/tedarikci-degerlendirmeleri'), ...SURE });
+  const td = Array.isArray(tdSorgu.data?.firmalar) ? new Map(tdSorgu.data.firmalar.map((f) => [String(f.id), f.durum])) : null;
+  // Kayıtlı olmayan firmanın değerlendirmesi olmaz; ona sipariş zaten verilmez (4661 a).
+  const tedarikciDurumu = (f: FirmaBilgisi): { izin: SiparisIzni; durum: TdDurumu | null | undefined } => {
+    if (!f.firmaId || (td === null && !tdSorgu.isError)) return { izin: 'serbest', durum: undefined };
+    const durum = td === null ? undefined : td.get(f.firmaId) ?? null;
+    return { izin: siparisIzni(durum), durum };
+  };
+  const gerekcesiz = firmalar.filter((f) => tedarikciDurumu(f).izin === 'gerekce' && !(f.h.tedarikciGerekcesi ?? '').trim());
+  const hatalar = [...oz.hatalar, ...gerekcesiz.map((f) => `${f.ad}: onaylı olmayan tedarikçiye sipariş gerekçesini yazın.`)];
+  const hataAlanlari = [...oz.hataAlanlari, ...gerekcesiz.map((f) => `sv-ted-gerekce-${f.h.quoteId}`)];
   const degis = (f: () => void) => { f(); yenile(); };
   const baslikYaz = (h: Baslik, alan: 'poNo' | 'orderDate' | 'teslimYeri' | 'tedarikciNotu' | 'icNot', v: string) => degis(() => { h[alan] = v; });
 
@@ -134,14 +152,16 @@ function Govde({ r }: { r: PurchaseRequest }) {
 
   const kaydet = () => {
     denendiYaz(true);
-    if (oz.hatalar.length) { const ilk = oz.hataAlanlari[0]; if (ilk) odakla(ilk); return; }
+    if (hatalar.length) { const ilk = hataAlanlari[0]; if (ilk) odakla(ilk); return; }
     if (oz.onayGerekir && !t.gerekce.trim()) { odakla('sv-gerekce'); return; }
     // Teslim yeri boş kalırsa formun ayarındaki teslim yeri yazılır (Sipariş Emri de onu basar).
     for (const h of t.heads) if (!h.teslimYeri.trim() && ayar?.teslimYeri) h.teslimYeri = ayar.teslimYeri;
+    // Gerekçe yalnız istendiği yerde gider: firma değişince ya da bu arada onaylanınca eski metin onaylayana görünmez.
+    if (td !== null) for (const f of firmalar) if (tedarikciDurumu(f).izin === 'serbest') delete f.h.tedarikciGerekcesi;
     gonderiliyorYaz(true);
     void backend.siparisVer(r.id, siparisGovdesi(r, t)).then((s) => {
       gonderiliyorYaz(false);
-      if (!s) return;
+      if (!s) { void tdSorgu.refetch(); return; }
       taslagiBirak(r.id);
       sonucYaz(s);
     });
@@ -216,6 +236,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
     const tp = toplam(f, t, kdv);
     const tl = oz.firmaTutari[h.quoteId];
     const degisen = degisenKosullar(r, h);
+    const tdDurum = tedarikciDurumu(f);
     const kosulYaz = <K extends KosulAlani>(k: K, v: NonNullable<Kosul[K]>) => degis(() => { h.kosul = { ...h.kosul, [k]: v }; });
     const sayiYaz = (k: 'avans' | 'vadeGun' | 'iskonto' | 'nakliye', v: string, ust: number) => kosulYaz(k, Math.min(ust, Math.max(0, parseNum(v) ?? 0)));
     const dk = (k: KosulAlani) => (degisen.includes(k) ? 'sa-sv-degisti' : undefined);
@@ -228,10 +249,22 @@ function Govde({ r }: { r: PurchaseRequest }) {
       </Bolum>
     );
     const tedarikci = (
-      <Bolum baslik="Tedarikçi" {...(h.yeni ? { not: <Rozet ton="uyari" gorunum="cizgi">onaylı kararda yok</Rozet> } : {})}>
+      <Bolum baslik="Tedarikçi" {...(h.yeni || tdDurum.durum !== undefined ? { not: (
+        <>{tdDurum.durum !== undefined && <DurumRozeti durum={tdDurum.durum} />}{h.yeni && <>{' '}<Rozet ton="uyari" gorunum="cizgi">onaylı kararda yok</Rozet></>}</>
+      ) } : {})}>
         <Sabit etiket="Firma" deger={f.ad} genis />
         <Sabit etiket="Cari kodu" deger={f.cari} />
         <Sabit etiket="E-posta" deger={f.eposta} />
+        {tdDurum.izin !== 'serbest' && (
+          <div className="sa-sv-tam">
+            <p className="sa-sv-onaysiz" role="note"><Simge ad="alert" boyut="k" /><span>{siparisUyarisi(tdDurum.durum)}</span></p>
+            {tdDurum.izin !== 'yasak' && (
+              <CokSatir name={`sv-ted-gerekce-${h.quoteId}`} etiket="Bu tedarikçiye sipariş gerekçesi" required={tdDurum.izin === 'gerekce'} maxLength={500} rows={2}
+                value={h.tedarikciGerekcesi ?? ''} onChange={(e) => degis(() => { h.tedarikciGerekcesi = e.target.value; })}
+                {...(denendi && gerekcesiz.includes(f) ? { hata: 'Gerekçe yazın.' } : { ipucu: 'Siparişte adınız ve saatle kalır, denetimde gösterilir.' })} />
+            )}
+          </div>
+        )}
       </Bolum>
     );
     const odeme = (
@@ -287,8 +320,8 @@ function Govde({ r }: { r: PurchaseRequest }) {
 
   const eylem = (
     <div className="sa-sv-eylem">
-      {denendi && oz.hatalar.length > 0 && (
-        <ul className="sa-sv-hatalar" role="alert">{oz.hatalar.map((x) => <li key={x}><Simge ad="alert" boyut="k" /> {x}</li>)}</ul>
+      {denendi && hatalar.length > 0 && (
+        <ul className="sa-sv-hatalar" role="alert">{hatalar.map((x) => <li key={x}><Simge ad="alert" boyut="k" /> {x}</li>)}</ul>
       )}
       {oz.onayGerekir && (
         <>

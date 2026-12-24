@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { siparisSatirlarininRezerveSecimi } from './disari.ts';
 import * as sorgu from './sorgular.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 // 4680: talep kaleminin "Emre rezerve et" işareti yazılır ve satın almanın hiçbir adımında kaybolmaz. Veriler uydurmadır.
 const PAROLA = 'dogru-parola-1';
@@ -80,6 +81,7 @@ describe('4680: talep kaleminde emre rezerve işareti (gerçek PostgreSQL)', () 
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('sa_talep_rezerve');
+    await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.
