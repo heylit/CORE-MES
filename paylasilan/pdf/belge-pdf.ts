@@ -13,7 +13,9 @@ export type BelgeBolumu =
   | { tur: 'liste'; satirlar: { etiket: string; deger: string; not?: string | null }[] }
   | { tur: 'tablo'; sutunlar: BelgeSutunu[]; satirlar: string[][]; toplamlar?: BelgeBilgisi[] }
   // Birleşik hücreli kâğıt tablosu: satırlardaki her hücre kendi satır (s) ve sütununu (k) söyler; paylar sütun genişliğinin oranıdır.
-  | { tur: 'izgara'; paylar: number[]; satirlar: IzgaraPdfHucresi[][] };
+  | { tur: 'izgara'; paylar: number[]; satirlar: IzgaraPdfHucresi[][] }
+  // Yan yana küçük resimler, altında adıyla. `resim` null ise (çağıran okuyamadı) yerinde "Resim okunamadı" yazar.
+  | { tur: 'resimler'; resimler: { ad: string; resim: BelgeLogosu | null }[] };
 export interface IzgaraPdfHucresi { s: number; k: number; ss: number; ks: number; metin: string; kalin: boolean }
 // Kâğıt başlığı (4016-4, şirket formları): her sayfanın üstünde logo, belge adı ve kimlik tablosu; son satır sayfa numarasıdır.
 // Logo yalnız PNG ya da JPEG gömülür; başka biçim çağıranda dönüştürülür ya da null verilir (yerine boş kutu çizilir).
@@ -246,6 +248,34 @@ function izgara(k: Kagit, b: Extract<BelgeBolumu, { tur: 'izgara' }>, ek = 0): v
   }
 }
 
+// Resimler dikey kâğıtta üç, yatayda dört sütundur; satır sayfaya sığmazsa bütün olarak sonraki sayfaya geçer.
+const RESIM_KUTUSU = { h: 120, bosluk: 8, adSatiri: 2 } as const;
+type GomuluResimler = ReadonlyMap<BelgeLogosu, PDFImage | null>;
+function resimler(k: Kagit, b: Extract<BelgeBolumu, { tur: 'resimler' }>, gomulu: GomuluResimler, ek = 0): void {
+  const sutun = k.boyut[0] > k.boyut[1] ? 4 : 3;
+  const g = (k.g - (sutun - 1) * RESIM_KUTUSU.bosluk) / sutun;
+  const satirBoyu = RESIM_KUTUSU.h + RESIM_KUTUSU.adSatiri * BOYUT.kucuk * SATIR + HUCRE;
+  for (let i = 0; i < b.resimler.length; i += sutun) {
+    k.yer(satirBoyu + HUCRE + (i + sutun >= b.resimler.length ? ek : 0));
+    k.y -= HUCRE;
+    b.resimler.slice(i, i + sutun).forEach((r, j) => {
+      const x = KENAR + j * (g + RESIM_KUTUSU.bosluk);
+      const resim = r.resim === null ? null : (gomulu.get(r.resim) ?? null);
+      k.sayfa.drawRectangle({ x, y: k.y - RESIM_KUTUSU.h, width: g, height: RESIM_KUTUSU.h, borderColor: CIZGI, borderWidth: 0.5 });
+      if (resim === null) k.sayfa.drawText(temizle('Resim okunamadı', k.normal), { x: x + HUCRE, y: k.y - RESIM_KUTUSU.h / 2, size: BOYUT.kucuk, font: k.normal, color: SOLUK });
+      else {
+        const olcek = Math.min((g - HUCRE) / resim.width, (RESIM_KUTUSU.h - HUCRE) / resim.height);
+        const [w, h] = [resim.width * olcek, resim.height * olcek];
+        k.sayfa.drawImage(resim, { x: x + (g - w) / 2, y: k.y - (RESIM_KUTUSU.h + h) / 2, width: w, height: h });
+      }
+      satirlaraBol(r.ad, k.normal, BOYUT.kucuk, g).slice(0, RESIM_KUTUSU.adSatiri).forEach((m, n) => {
+        k.sayfa.drawText(m, { x, y: k.y - RESIM_KUTUSU.h - BOYUT.kucuk * (1 + n * SATIR) - 2, size: BOYUT.kucuk, font: k.normal, color: SOLUK });
+      });
+    });
+    k.y -= satirBoyu;
+  }
+}
+
 const IMZA_YUKSEKLIGI = 60;
 const IMZA_BOSLUGU = 12;
 function imzalar(k: Kagit, adlar: readonly string[]): void {
@@ -281,6 +311,12 @@ async function logoGom(belge: PDFDocument, logo: BelgeLogosu): Promise<PDFImage 
     // Bozuk resim belgeyi düşürmez: yerine boş logo kutusu çizilir.
     return null;
   }
+}
+
+async function resimleriGom(belge: PDFDocument, bolumler: readonly BelgeBolumu[]): Promise<GomuluResimler> {
+  const gomulu = new Map<BelgeLogosu, PDFImage | null>();
+  for (const b of bolumler) if (b.tur === 'resimler') for (const { resim } of b.resimler) if (resim !== null) gomulu.set(resim, await logoGom(belge, resim));
+  return gomulu;
 }
 
 function kagitBasligiCiz(k: Kagit, s: PDFPage, b: KagitBasligi, logo: PDFImage | null, sayfaMetni: string): void {
@@ -341,7 +377,7 @@ function yeniBelge(baslik: string): Promise<PDFDocument> {
 }
 
 // Modelin gövdesini yeni sayfalardan başlayarak çizer; kâğıt başlığı ve sayfa numarası sonra, bütün sayfalar bilinince çizilir.
-function govdeCiz(belge: PDFDocument, normal: PDFFont, kalin: PDFFont, model: BelgeModeli, kagitBasligi: KagitBasligi | null, baslikCiz: boolean, bolumlu = false): Kagit {
+function govdeCiz(belge: PDFDocument, normal: PDFFont, kalin: PDFFont, model: BelgeModeli, gomulu: GomuluResimler, kagitBasligi: KagitBasligi | null, baslikCiz: boolean, bolumlu = false): Kagit {
   const [en, boy] = model.kagit === 'A3' ? A3 : A4;
   const boyut: [number, number] = model.yon === 'yatay' ? [boy, en] : [en, boy];
   const ust = kagitBasligi ? kagitBasligiYuksekligi(kagitBasligi, kalin, boyut[0] - 2 * KENAR) + 10 : 0;
@@ -370,6 +406,7 @@ function govdeCiz(belge: PDFDocument, normal: PDFFont, kalin: PDFFont, model: Be
       k.y -= 4;
     } else if (b.tur === 'liste') liste(k, b, ek);
     else if (b.tur === 'izgara') izgara(k, b, ek);
+    else if (b.tur === 'resimler') resimler(k, b, gomulu, ek);
     else tablo(k, b, ek);
   }
   if (model.imzalar && model.imzalar.length > 0) imzalar(k, model.imzalar);
@@ -418,7 +455,7 @@ export async function belgePdf(model: BelgeModeli, yaziTipleri: YaziTipleri | 'y
   const belge = await yeniBelge(model.baslik);
   const { normal, kalin } = await yaziTipleriniGom(belge, yaziTipleri);
   const kagitBasligi = model.kagitBasligi ?? null;
-  const k = govdeCiz(belge, normal, kalin, model, kagitBasligi, !kagitBasligi);
+  const k = govdeCiz(belge, normal, kalin, model, await resimleriGom(belge, model.bolumler), kagitBasligi, !kagitBasligi);
   const logo = kagitBasligi?.logo ? await logoGom(belge, kagitBasligi.logo) : null;
   damgala(k.sayfalar.map((sayfa) => ({ sayfa, damga: { kagit: k, kagitBasligi } })), normal, logo, model.altBilgi ?? null, null);
   return belge.save({ useObjectStreams: false });
@@ -482,7 +519,7 @@ export async function bolumluBelgePdf(b: BolumluBelge, yaziTipleri: YaziTipleri 
   for (const p of b.parcalar) {
     const ilk = sayfalar.length;
     if (p.tur === 'belge') {
-      const k = govdeCiz(belge, normal, kalin, p.model, kagitBasligi, true, true);
+      const k = govdeCiz(belge, normal, kalin, p.model, await resimleriGom(belge, p.model.bolumler), kagitBasligi, true, true);
       for (const sayfa of k.sayfalar) sayfalar.push({ sayfa, damga: { kagit: k, kagitBasligi } });
     } else if (p.tur === 'pdf') {
       const kaynak = await disPdfAc(p);
@@ -492,7 +529,7 @@ export async function bolumluBelgePdf(b: BolumluBelge, yaziTipleri: YaziTipleri 
       // Yatay resim yatay kâğıda konur: dikey sayfada küçük kalmasın.
       const resim = await logoGom(belge, p.resim);
       const yon = resim !== null && resim.width > resim.height ? 'yatay' : 'dikey';
-      const k = govdeCiz(belge, normal, kalin, { baslik: p.baslik, yon, bolumler: [] }, kagitBasligi, true);
+      const k = govdeCiz(belge, normal, kalin, { baslik: p.baslik, yon, bolumler: [] }, new Map(), kagitBasligi, true);
       const alan = { g: k.g, h: k.y - KENAR - BOYUT.kucuk * 2 };
       if (resim === null) k.paragraf('Resim okunamadı.', BOYUT.metin, normal, SOLUK);
       else {

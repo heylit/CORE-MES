@@ -28,6 +28,10 @@ export const SUTUN_TURLERI = ['metin', 'sayi', 'tarih', 'nominal', 'alt-tolerans
 const KISISEL_BOLUMLER = new Set(['İKY', 'IKY', 'İK', 'IK']);
 export const kisiselBolumMu = (bolumKodu: string): boolean => KISISEL_BOLUMLER.has(bolumKodu);
 
+// Doldurulan forma eklenen dosya: türü sunucu içerikten bulur.
+export const FORM_EKI_TURLERI = ['png', 'jpeg', 'webp', 'pdf'] as const;
+export const FORM_EKI_AZAMI_BAYT = 10 * 1024 * 1024;
+
 export const OGE_EN_COK = 200;
 export const MADDE_EN_COK = 60;
 export const SECENEK_EN_COK = 20;

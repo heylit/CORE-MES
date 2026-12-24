@@ -440,7 +440,6 @@ export function Olusturucu({ veri, bolum, ilkKaynak, sablonlar }: { veri: Sablon
                 </div>
                 {sorun !== null && <p className="tc-frm-hata">{sorun}</p>}
                 {o.ipucu !== null && !acik && <p className="tc-frm-soluk">{o.ipucu}</p>}
-                {o.tur === 'ek' && <p className="tc-frm-soluk">Fotoğraf ve dosya ekleme bir sonraki sürümde açılır; şimdilik bu alan doldurulamaz.</p>}
                 {acik && <OgeAyari key={turu(o)} oge={o} yaz={ogeYaz} />}
                 {(!acik || o.tur === 'izgara' || o.tur === 'tablo') && <Govde oge={o} parca={parca} />}
               </li>

@@ -61,7 +61,7 @@ const KAYIT = {
       ] },
     ] },
   },
-  cevaplar: {}, olcumSonuclari: {},
+  cevaplar: {}, olcumSonuclari: {}, ekler: {}, ekGecmisi: [],
   hazirlayan: { id: 4, ad: 'ORN-Kalite Teknikeri' }, olusturma: '2026-11-30T09:15:00+03:00', guncelleme: null, onaylayan: null, onayZamani: null,
   yazabilir: true, onaylayabilir: false, geriGonderme: null, baglam: null, surum: 1,
 } satisfies KayitCevabi;

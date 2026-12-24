@@ -262,7 +262,6 @@ describe('Yazarak form kurma (4886 D2)', () => {
     ac('/formlar/tasarim/3');
     await screen.findByRole('list', { name: 'Alanlar' });
     for (const y of ['Puan tablosu', 'Tablo', 'İmza', 'Fotoğraf', '# ORN-Sonuç']) ekle(y);
-    expect(screen.getByText(/şimdilik bu alan doldurulamaz/)).toBeTruthy();
     fireEvent.click(oge('Puan tablosu'));
     fireEvent.change(screen.getByRole('textbox', { name: /^Ölçütler/ }), { target: { value: 'ORN-Teslim; 1\nORN-Kalite; 10' } });
     expect((screen.getByRole('textbox', { name: /^Ölçütler/ }) as HTMLTextAreaElement).value).toBe('ORN-Teslim; 1\nORN-Kalite; 10');
@@ -276,6 +275,7 @@ describe('Yazarak form kurma (4886 D2)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /^Kim imzalar/ }), { target: { value: 'ORN-Hazırlayan\nORN-Onaylayan' } });
     fireEvent.click(oge('Fotoğraf'));
     fireEvent.change(screen.getByRole('combobox', { name: 'En çok dosya' }), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Zorunlu (en az bir dosya)' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Gizlilik derecesi' }), { target: { value: 'hizmete-ozel' } });
     fireEvent.change(screen.getByRole('combobox', { name: 'Sayfa' }), { target: { value: 'A3 yatay' } });
     expect(within(screen.getByRole('group', { name: 'Form başlığı' })).getByText('HİZMETE ÖZEL')).toBeTruthy();
@@ -290,7 +290,7 @@ describe('Yazarak form kurma (4886 D2)', () => {
     expect(g[0]).toMatchObject({ olcutler: [{ ad: 'ORN-Teslim', agirlik: 1 }, { ad: 'ORN-Kalite', agirlik: 10 }], olcek: 10, esik: 3.5 });
     expect(g[1]).toMatchObject({ sutunlar: [{ tur: 'metin' }, { tur: 'nominal' }, { tur: 'alt-tolerans' }, { tur: 'ust-tolerans' }, { tur: 'olculen' }] });
     expect(g[2]).toMatchObject({ roller: ['ORN-Hazırlayan', 'ORN-Onaylayan'] });
-    expect(g[3]).toMatchObject({ tur: 'ek', enCok: 5 });
+    expect(g[3]).toMatchObject({ tur: 'ek', enCok: 5, zorunlu: true });
     expect(g[4]).toMatchObject({ tur: 'bolum-basligi', baslik: 'ORN-Sonuç' });
   });
 
@@ -464,6 +464,24 @@ describe('Yazarak form kurma (4886 D2)', () => {
     fireEvent.click(dugme('Yayımla'));
     await waitFor(() => expect(s.yaz('/yayinla')).toHaveLength(2));
     expect(s.yaz('/yayinla')[1]?.kimlik).toBe(s.yaz('/yayinla')[0]?.kimlik);
+  });
+
+  it('yayımın cevabı kaybolunca sürüm bilgisi değiştirilirse yeni kimlikle gider', async () => {
+    let kopar = true;
+    const s = sunucu(TASARIM, (yol) => { if (!yol.endsWith('/yayinla') || !kopar) return null; kopar = false; return 'kopuk'; });
+    ac('/formlar/tasarim/3');
+    await screen.findByRole('list', { name: 'Alanlar' });
+    fireEvent.click(dugme('Yayımla'));
+    const p = await screen.findByRole('dialog');
+    const ozet = within(p).getByRole('textbox', { name: /Ne değişti/ });
+    fireEvent.change(ozet, { target: { value: 'ORN-Bir' } });
+    fireEvent.click(within(p).getByRole('button', { name: /^Yayımla/ }));
+    await waitFor(() => expect(s.yaz('/yayinla')).toHaveLength(1));
+    await waitFor(() => expect(within(p).getByRole('button', { name: /^Yayımla/ })).toHaveProperty('disabled', false));
+    fireEvent.change(ozet, { target: { value: 'ORN-İki' } });
+    fireEvent.click(within(p).getByRole('button', { name: /^Yayımla/ }));
+    await waitFor(() => expect(s.yaz('/yayinla')).toHaveLength(2));
+    expect(s.yaz('/yayinla')[1]?.kimlik).not.toBe(s.yaz('/yayinla')[0]?.kimlik);
   });
 
   it('basılı satırlı tabloda sütun silinince ve eklenince satırlar da uyar', async () => {

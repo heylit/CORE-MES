@@ -1,6 +1,6 @@
-import { uc } from '#cekirdek/uc.ts';
+import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import {
-  idParametresi, kayitAcGovdesi, kayitGeriGonderGovdesi, kayitOnaylaGovdesi, kayitCevabi, kayitListesiCevabi, kayitListesiSorgusu, kayitYazGovdesi, sablonArsivleGovdesi, sablonEkleGovdesi, sablonKaydetGovdesi, sablonListesiCevabi, sablonTasarimCevabi, sablonYayinlaGovdesi,
+  formEkiGovdesi, formEkiParametresi, formEkleriCevabi, idParametresi, kayitAcGovdesi, kayitGeriGonderGovdesi, kayitOnaylaGovdesi, kayitCevabi, kayitListesiCevabi, kayitListesiSorgusu, kayitYazGovdesi, sablonArsivleGovdesi, sablonEkleGovdesi, sablonKaydetGovdesi, sablonListesiCevabi, sablonTasarimCevabi, sablonYayinlaGovdesi,
   secimAraCevabi, secimAraSorgusu, yayinlanmisSablonCevabi,
   formAraCevabi, formAraSorgusu, sablonAlCevabi, sablonAlGovdesi, tasarimRolleriCevabi, revizyonParametresi, temelSablonlarCevabi, formAyariCevabi, formAyariGovdesi, ortakDosyaCevabi, ortakDosyaGovdesi, kategoriEkleGovdesi, kategoriKaydetGovdesi, kategorilerCevabi, numaraCevabi, numaraSorgusu,
 } from '#paylasilan/sozlesme/formlar.ts';
@@ -101,6 +101,32 @@ export const uclar = [
     sorgu: secimAraSorgusu,
     cevap: secimAraCevabi,
     isle: ({ db, kullanici, parametre, sorgu }) => servis.secimAra(db, kullanici, parametre.id, sorgu),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/formlar/kayitlar/:id/ek-ekle',
+    yetki: 'formlar.doldur',
+    tekrarKorumali: true,
+    parametre: idParametresi,
+    govde: formEkiGovdesi,
+    cevap: formEkleriCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.kayitEkiEkle(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/formlar/kayitlar/:id/ekler/:oge/:ozet/kaldir',
+    yetki: 'formlar.doldur',
+    parametre: formEkiParametresi,
+    cevap: formEkleriCevabi,
+    isle: ({ db, kullanici, parametre }) => servis.kayitEkiKaldir(db, kullanici, parametre.id, parametre.oge, parametre.ozet),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/formlar/kayitlar/:id/ekler/:oge/:ozet/dosya',
+    yetki: 'formlar.oku',
+    parametre: formEkiParametresi,
+    cevap: ikiliCevap,
+    isle: ({ db, kullanici, parametre }) => servis.kayitEkiDosyasi(db, kullanici, parametre.id, parametre.oge, parametre.ozet),
   }),
   uc({
     yontem: 'GET',

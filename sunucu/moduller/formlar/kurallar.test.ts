@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
-import { baglamCevaplari, cevapHatalari, ortakDosyaAdi, siradakiNumara, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, kayitOkur, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
+import { baglamCevaplari, cevapHatalari, ortakDosyaAdi, siradakiNumara, secimKaynagi, secimSatiri, doldurmaReddi, dolduranRolReddi, ekReddi, kayitOkur, olcumSonucu, onayReddi, puanOrtalamasi, sablonHatalari, satirSonuclari, sayiOku, yazmaReddi } from './kurallar.ts';
 import { TEMEL_SABLONLAR } from './temel-sablonlar.ts';
 
 const icerik = sablonIcerigiSemasi.parse({ ogeler: [
@@ -27,6 +27,20 @@ describe('formlar kuralları', () => {
     assert.equal(olcumSonucu('95', '-5', null, '96'), 'KABUL');
     assert.equal(olcumSonucu('40', null, null, '41'), null);
     assert.equal(olcumSonucu('40', '-0,1', '0,1', null), null);
+  });
+
+  test('ek yalnız ek alanına, en çok sayısına kadar; zorunluysa onaya gönderirken aranır', () => {
+    const ekli = sablonIcerigiSemasi.parse({ ogeler: [{ anahtar: 'foto', baslik: 'ORN-Foto', tur: 'ek', enCok: 2, zorunlu: true }, { anahtar: 'belge', baslik: 'ORN-Belge', tur: 'ek' }, { anahtar: 'not', baslik: 'Not', tur: 'alan', tip: 'metin' }] });
+    assert.equal(ekReddi(ekli, 'foto', 1), null);
+    assert.equal(ekReddi(ekli, 'foto', 2), 'ORN-Foto: en çok 2 dosya eklenir.');
+    assert.equal(ekReddi(ekli, 'not', 0), 'Bu alana dosya eklenmez.');
+    assert.deepEqual(cevapHatalari(ekli, {}, false), []);
+    assert.deepEqual(cevapHatalari(ekli, {}, true).map((h) => h.anahtar), ['foto']);
+    assert.deepEqual(cevapHatalari(ekli, {}, true, new Map([['foto', 1]])), []);
+    assert.deepEqual(cevapHatalari(ekli, { foto: { ekler: [] } }, false), []);
+    assert.equal(cevapHatalari(ekli, { foto: { ekler: [3] } }, false).length, 1);
+    // Eski formun içeriği okunup yazılınca değişmez: işaret kendiliğinden eklenmez.
+    assert.equal('zorunlu' in (ekli.ogeler[1] ?? {}), false);
   });
 
   test('puan ortalaması ağırlıklı, eksik puanda null', () => {
