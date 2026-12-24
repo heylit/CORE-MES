@@ -4,7 +4,7 @@ import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { planMetni } from './gorunum.ts';
 import { ucKatOrnegi } from '../rotalar/onizleme-ornegi.ts';
 import {
-  adimDurumu, aramaUyar, ayriEmirOzeti, cokKatmanGonderimi, kesilenSatirlar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, emirAdimlari, emirAgaci, ilerleme, partiBasinaDoldur, partiSayisiylaDoldur, dagitimToplamIletisi, isGunuEkle, kolAdimiSec,
+  adimDurumu, dagitimHedefi, aramaUyar, ayriEmirOzeti, cokKatmanGonderimi, kesilenSatirlar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, emirAdimlari, emirAgaci, ilerleme, partiBasinaDoldur, partiSayisiylaDoldur, dagitimToplamIletisi, isGunuEkle, kolAdimiSec,
   emirRotasi, partiRotaSecimi, yeniEmirAnaRotasi, emirTalepTaslagi, seriRotasiNotu, turRotasi, miktarOku, planOzeti, planSirasi, rotaFarki, seritNo, talepGunu, tamponDurumu, yeniOpNo, type Emir, sureOzetiNedenleri,
 } from './kurallar.ts';
 
