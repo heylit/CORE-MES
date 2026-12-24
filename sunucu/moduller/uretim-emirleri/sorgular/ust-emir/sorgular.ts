@@ -128,6 +128,18 @@ export function ustEmirlerBul(db: Db, idler: readonly number[]): Promise<UstEmir
   return db.sorgu<UstEmirSatiri>(`SELECT ${UST} FROM uretim_emri e WHERE e.id = ANY($1::int[]) ORDER BY e.id`, [[...idler]]);
 }
 
+// Verilen malzemelerin ya da çizimi verilen belgeye sabit olan açık emirler (4951). Ürünü olan emir arşivlenmez.
+export interface AcikEmirCizimi { id: number; emirNo: string; malzemeNo: number | null; belgeId: number | null; revizyonId: number | null; kod: string | null }
+export function acikEmirCizimleriniGetir(db: Db, belgeId: number, malzemeNolar: readonly number[]): Promise<AcikEmirCizimi[]> {
+  return db.sorgu<AcikEmirCizimi>(
+    `SELECT e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.parca_cizim_belge_id AS "belgeId", e.parca_cizim_revizyon_id AS "revizyonId", e.parca_revizyon_kodu AS kod
+       FROM uretim_emri e
+      WHERE e.durum IN ('taslak', 'planli', 'basladi') AND (e.parca_cizim_belge_id = $1 OR e.malzeme_no = ANY($2::int[]))
+      ORDER BY e.emir_no, e.id`,
+    [belgeId, [...malzemeNolar]],
+  );
+}
+
 export interface UstEmirYazisi {
   parcaNo: string;
   parcaAd: string;

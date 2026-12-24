@@ -8,6 +8,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { AdimliEmirAyrintisi, EmirAyrintiCevabi, IzlemeListeCevabi, ParcaRevizyonlariCevabi, RefakatKartiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { adimliEmirCevabi, emirAyrintiCevabi, izlemeListeCevabi, parcaRevizyonlariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { yayinEtkisiCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
@@ -283,6 +284,72 @@ describe('3755: üretim emrinde parça revizyonu (gerçek PostgreSQL)', () => {
     assert.deepEqual([yeni?.kod, yeni?.ayniKod], ['C', true]);
     const izleme = async (id: number) => emirAyrintiCevabi.parse((await istek('GET', `/uretim-emirleri/${id}`)).govde).emir.parcaCizimRevizyonId;
     assert.deepEqual([typeof await izleme(sabit), await izleme(cizimsiz)], ['number', null], 'ekran seçilmemişi kodsuzdan bununla ayırır');
+  });
+
+  test('4951: yayından önce açık emirler sorulur; sabit emir eski revizyonuyla, seçilmemiş emir ayrı döner; iptal emir gelmez, hiçbir şey yazılmaz', async () => {
+    const no = await kartAc('A');
+    const belge = await belgeBagla(no, 'teknik-resim', 'ORN yayın etkisi');
+    const revA = await revizyonYayinla(1, 'A', '2026-12-01T08:00:00Z', { belge });
+    const [sabit, secilmemis, iptal] = [await ac(no), await ac(no), await ac(no)];
+    await seciminiSil(secilmemis);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [iptal]);
+    await taslakEkle(belge, 2);
+    const revB = (await o().sahip.tek<{ id: number }>('SELECT id FROM belge_merkezi_revizyon WHERE belge_id = $1 AND sira = 2', [belge]))!.id;
+    const etki = async (b: number, r: number) => {
+      const c = await istek('GET', `/cizimler/${b}/revizyonlar/${r}/yayin-etkisi`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      const y = yayinEtkisiCevabi.parse(c.govde);
+      return [y.eskideKalan.map((e) => [e.emirId, e.revizyon]), y.secilmemis.map((e) => e.emirId)];
+    };
+    assert.deepEqual(await etki(belge, revB), [[[sabit, 'A']], [secilmemis]]);
+    assert.deepEqual(await etki(belge, revA), [[], [secilmemis]], 'emrin kendi revizyonu eskide kalan sayılmaz');
+    assert.deepEqual((await o().sahip.sorgu('SELECT id, durum FROM belge_merkezi_revizyon WHERE belge_id = $1 ORDER BY sira', [belge])), [{ id: revA, durum: 'yayinda' }, { id: revB, durum: 'taslak' }]);
+
+    // Karta sonradan bağlanan 3B model teknik resmin yerine geçmez: yayını bu emirleri etkilemez.
+    const model = await belgeBagla(no, '3b-model', 'ORN model');
+    await taslakEkle(model, 1);
+    const modelRev = (await o().sahip.tek<{ id: number }>('SELECT id FROM belge_merkezi_revizyon WHERE belge_id = $1', [model]))!.id;
+    assert.deepEqual(await etki(model, modelRev), [[], []]);
+    assert.equal((await istek('GET', `/cizimler/${model}/revizyonlar/${revB}/yayin-etkisi`)).durum, 404, 'revizyon başka belgenin');
+  });
+
+  test('4951: ilk yayında seçilmemiş emir, kartın başka belgesine ya da bağı kalkmış belgeye sabit emir ve başlamış emir de gelir; biten gelmez', async () => {
+    const etki = async (b: number, sira: number) => {
+      const r = (await o().sahip.tek<{ id: number }>('SELECT id FROM belge_merkezi_revizyon WHERE belge_id = $1 AND sira = $2', [b, sira]))!.id;
+      const y = yayinEtkisiCevabi.parse((await istek('GET', `/cizimler/${b}/revizyonlar/${r}/yayin-etkisi`)).govde);
+      return [y.eskideKalan.map((e) => [e.emirId, e.revizyon]), y.secilmemis.map((e) => e.emirId)];
+    };
+    const no = await kartAc('A');
+    const model = await belgeBagla(no, '3b-model', 'ORN sabit model');
+    await revizyonYayinla(1, 'R01', '2026-12-01T08:00:00Z', { belge: model });
+    const [modelde, basladi, bitti, bos] = [await ac(no), await ac(no), await ac(no), await ac(no)];
+    await seciminiSil(bos);
+    const merkez = (await o().sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('ORN-YE', 'ORN merkez') RETURNING id"))!.id;
+    const istasyon = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('ORN-YE-1', 'ORN istasyon', $1) RETURNING id", [merkez]))!.id;
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'basladi', baslama = now(), istasyon_id = $2 WHERE id = $1", [basladi, istasyon]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 3 WHERE id = $1", [bitti]);
+    const resim = await belgeBagla(no, 'teknik-resim', 'ORN ilk resim');
+    await taslakEkle(resim, 1);
+    assert.deepEqual(await etki(resim, 1), [[[modelde, '01'], [basladi, '01']], [bos]], 'ilk yayın kartın çizimini 3B modelden devralır');
+
+    await o().sahip.sorgu("DELETE FROM belge_merkezi_bag WHERE belge_id = $1", [model]);
+    await taslakEkle(model, 2);
+    assert.deepEqual(await etki(model, 2), [[[modelde, '01'], [basladi, '01']], []], 'bağı kalkmış belge kartın çizimi olamaz ama sabit emirleri vardır');
+  });
+
+  test('4951: emrin sayfasındaki resim emrin sabit revizyonundan gelir; seçilmemiş emirde o alan boştur', async () => {
+    const no = await kartAc('A');
+    const belge = await belgeBagla(no, 'teknik-resim', 'ORN emir resmi');
+    const revA = await revizyonYayinla(1, 'A', '2026-12-01T08:00:00Z', { belge });
+    const [sabit, secilmemis] = [await ac(no), await ac(no)];
+    await seciminiSil(secilmemis);
+    await revizyonYayinla(2, 'B', '2026-12-10T08:00:00Z', { belge });
+    const resimRevizyonu = async (id: number) => {
+      const c = await istek('GET', `/uretim-emirleri/${id}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return emirAyrintiCevabi.parse(c.govde).emir.parcaCizimRevizyonId;
+    };
+    assert.deepEqual([await resimRevizyonu(sabit), await resimRevizyonu(secilmemis)], [revA, null]);
   });
 
   test('göç: kod ve kaynak birlikte; kaynaksız kod yazılamaz', async () => {

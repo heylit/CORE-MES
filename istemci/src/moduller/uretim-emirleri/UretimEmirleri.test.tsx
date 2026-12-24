@@ -404,6 +404,14 @@ describe('malzeme resmi (kart #688)', () => {
     // 3039: resim emrin kimlik satırındadır.
     expect((await screen.findByRole('img', { name: 'Deneme mil' })).getAttribute('src')).toBe('/api/cizimler/kucuk-resim/6/0');
     cleanup();
+    // 4951: çizimi sabit emirde kartın yeni resmi (6) değil, emrin revizyonunun resmi görünür.
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri/1': () => json(200, { emir: { ...KARTLI, parcaRevizyonu: null, parcaCizimRevizyonId: 5 }, kayitlar: [] } satisfies EmirAyrintiCevabi),
+      'GET /cizimler/kucuk-resimler': () => resimler([{ hedefId: 40, belgeId: 2, revizyonId: 6, harf: 'B', kareSayisi: 8, revUyumu: true }]),
+    });
+    ac(ekran, '/uretim-emirleri/1');
+    expect((await screen.findByRole('img', { name: 'Deneme mil' })).getAttribute('src')).toBe('/api/cizimler/kucuk-resim/5/0');
+    cleanup();
     const istekler = sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => json(200, { emir: KARTSIZ, kayitlar: [] } satisfies EmirAyrintiCevabi) });
     ac(ekran, '/uretim-emirleri/2');
     expect(await screen.findByRole('heading', { name: 'EM-2' })).toBeTruthy();

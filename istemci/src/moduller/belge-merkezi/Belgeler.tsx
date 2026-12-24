@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { BelgeListesiCevabi, BelgeListesiSorgusu, BelgeSatiri, BelgeTuru, Kullanim } from '#paylasilan/sozlesme/belge-merkezi.ts';
@@ -10,7 +10,7 @@ import { revKoduMetni } from './revizyon-kodu.ts';
 import { useYetki } from './komut.ts';
 import { useMenuSayaclari } from './menu-sayaclari.ts';
 import { YeniBelge } from './formlar.tsx';
-import { KULLANIMLAR, KULLANIM_ADLARI, TUR_ADI, TUR_SIMGESI, zamanMetni } from './gosterim.ts';
+import { DIGER_TURLER, KULLANIMLAR, KULLANIM_ADLARI, TUR_ADI, TUR_SIMGESI, zamanMetni } from './gosterim.ts';
 import { KaynakEskiRozeti, KullanimRozeti } from './Turev.tsx';
 import './belge-merkezi.css';
 
@@ -58,12 +58,12 @@ const KULLANIM_SECENEKLERI = [
 ];
 
 const UC_B_SEKMELERI: Sekme<UcBSekmesi>[] = [
-  { anahtar: 'makine', baslik: 'Makineler 3B', simge: 'gear' },
   { anahtar: 'malzeme', baslik: 'Malzemeler 3B', simge: 'box' },
+  { anahtar: 'makine', baslik: 'Makineler 3B', simge: 'gear' },
 ];
 
 // Bölümü kabuğun ikinci menüsü seçer (paylasilan/sayfalar/belge-merkezi.ts): tür, bütün belgeler ya da arşiv.
-export function Belgeler({ tur, arsiv = false }: { tur?: BelgeTuru; arsiv?: boolean }) {
+export function Belgeler({ tur, arsiv = false, ust }: { tur?: BelgeTuru; arsiv?: boolean; ust?: ReactNode }) {
   const yonlendir = useNavigate();
   const { yazar } = useYetki();
   useMenuSayaclari();
@@ -79,7 +79,7 @@ export function Belgeler({ tur, arsiv = false }: { tur?: BelgeTuru; arsiv?: bool
     yeniYaz(false);
     if (komutla) { const p = new URLSearchParams(adres); p.delete('yeni'); adresYaz(p, { replace: true }); }
   };
-  const [ucB, ucBYaz] = useState<UcBSekmesi>('makine');
+  const [ucB, ucBYaz] = useState<UcBSekmesi>('malzeme');
   const ucBGorunumu = tur === '3b-model' && !arsiv;
   const liste = useListeDurumu({
     suzgecler: { ara: '', kullanim: '' as KullanimSuzgeci },
@@ -106,6 +106,7 @@ export function Belgeler({ tur, arsiv = false }: { tur?: BelgeTuru; arsiv?: bool
       sag={acabilir && <Dugme tur="birincil" simge="upload" onClick={() => { yeniYaz(true); }}>Yeni belge</Dugme>}
     >
       <div className="tc-cz-icerik">
+        {ust}
         {ucBGorunumu && <Sekmeler etiket="3B modeller" sekmeler={UC_B_SEKMELERI} secili={ucB} sec={(s) => { ucBYaz(s); liste.sayfaDegistir(1); }} />}
         <div className="tc-cz-suzgecler">
           <Girdi etiket="Ara" type="search" placeholder="Belge adı ya da resim no" value={liste.suzgecler.ara} onChange={(e) => { liste.suzgecDegistir({ ara: e.target.value }); }} />
@@ -132,4 +133,12 @@ export function Belgeler({ tur, arsiv = false }: { tur?: BelgeTuru; arsiv?: bool
       {pencereAcik && <YeniBelge ilkTur={tur ?? 'teknik-resim'} kapat={pencereyiKapat} />}
     </Kart>
   );
+}
+
+// Az kullanılan türler tek menü maddesindedir; seçili tür adrestedir (`?tur=`), tür değişince arama ve sayfa sıfırlanır.
+const DIGER_SEKMELERI: Sekme<BelgeTuru>[] = DIGER_TURLER.map((t) => ({ anahtar: t, baslik: TUR_ADI[t], simge: TUR_SIMGESI[t] }));
+export function DigerBelgeler() {
+  const [adres, adresYaz] = useSearchParams();
+  const tur = DIGER_TURLER.find((t) => t === adres.get('tur')) ?? 'makine';
+  return <Belgeler key={tur} tur={tur} ust={<Sekmeler etiket="Belge türü" sekmeler={DIGER_SEKMELERI} secili={tur} sec={(t) => { adresYaz({ tur: t }); }} />} />;
 }
