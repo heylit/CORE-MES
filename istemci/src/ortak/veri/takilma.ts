@@ -1,54 +1,128 @@
-// Takılma koruması (kart 2092, karar 2081-29): kare hızı art arda düşük kalırsa bir kez haber verir ve durur. Sekme
-// gizliyken ölçmez (tarayıcı kareyi zaten durdurur); açılışın ilk saniyeleri sayılmaz, yükleme anı her cihazda takılır.
+// Takılma koruması (kart 2092, karar 2081-29; ölçü kart 4995). Sade kip yalnız geçişleri ve cam bulanıklığını hafifletir;
+// bu yüzden yalnız geçiş oynarken ölçülür ve aynı cihazın geçiş bittikten hemen sonraki hızıyla karşılaştırılır. Kare
+// hızının tek başına düşük olması takılma değildir: uzak masaüstü ve pil tasarrufu hızı 30'da tutar. Veri işlerken geçen
+// uzun iş de sayılmaz, hareketi azaltmak onu kısaltmaz. Geçiş yokken kare istenmez.
 export const DUSUK_KARE_HIZI = 30;
-export const OLCU_PENCERESI_MS = 1000;
-export const ART_ARDA_PENCERE = 3;
+export const HAREKET_OLCUSU_MS = 3000;
+export const DURGUN_OLCUSU_MS = 1000;
+export const DURGUN_KUYRUK_MS = 400;
 export const ISINMA_MS = 5000;
+// Bundan uzun kare arası cihazın hızı değildir: sekme arka plandaydı ya da bilgisayar uyudu.
+export const KOPUKLUK_MS = 1000;
 
-export function kareHizi(kareSayisi: number, sureMs: number): number {
-  return sureMs <= 0 ? 0 : (kareSayisi * 1000) / sureMs;
-}
+export interface Olcu { kare: number; ms: number }
+interface Aralik { bas: number; son: number }
 
-interface Zamanlayici {
+export const kareHizi = (o: Olcu): number => (o.ms <= 0 ? 0 : (o.kare * 1000) / o.ms);
+
+// Geçişte hız hem 30'un altında hem durgun hızın yarısından azsa takılmadır.
+export const takiliyorMu = (hareket: Olcu, durgun: Olcu): boolean =>
+  kareHizi(hareket) < Math.min(DUSUK_KARE_HIZI, kareHizi(durgun) / 2);
+
+interface Ortam {
   kare: (geri: (an: number) => void) => number;
   iptal: (no: number) => void;
   simdi: () => number;
   gizli: () => boolean;
+  hareketVar: () => boolean;
+  hareketBaslayinca: (geri: () => void) => () => void;
+  uzunIsler: () => { al: () => Aralik[]; birak: () => void };
 }
 
-const TARAYICI: Zamanlayici = {
+// Süresiz süs (yükleniyor dönmesi, canlı nokta) geçiş değildir: sade kipte de sürer ve hiç bitmediği için durgun an bırakmaz.
+export const gecisMi = (a: Pick<Animation, 'playState' | 'effect'>): boolean => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity;
+
+const TARAYICI: Ortam = {
   kare: (g) => requestAnimationFrame(g),
   iptal: (n) => { cancelAnimationFrame(n); },
   simdi: () => performance.now(),
   gizli: () => document.visibilityState === 'hidden',
+  hareketVar: () => document.getAnimations().some(gecisMi),
+  hareketBaslayinca: (geri) => {
+    document.addEventListener('transitionrun', geri, true);
+    document.addEventListener('animationstart', geri, true);
+    return () => {
+      document.removeEventListener('transitionrun', geri, true);
+      document.removeEventListener('animationstart', geri, true);
+    };
+  },
+  uzunIsler: () => {
+    let isler: Aralik[] = [];
+    const ekle = (l: readonly PerformanceEntry[]) => { for (const e of l) isler.push({ bas: e.startTime, son: e.startTime + e.duration }); };
+    const izleyen = new PerformanceObserver((l) => { ekle(l.getEntries()); });
+    izleyen.observe({ type: 'longtask' });
+    return {
+      al: () => { ekle(izleyen.takeRecords()); const biten = isler; isler = []; return biten; },
+      birak: () => { izleyen.disconnect(); },
+    };
+  },
 };
 
-export function takilmaIzle(tetik: () => void, z: Zamanlayici = TARAYICI): () => void {
-  if (typeof requestAnimationFrame !== 'function' && z === TARAYICI) return () => undefined;
-  const bas = z.simdi();
-  let pencereBasi = bas + ISINMA_MS;
-  let kareler = 0;
-  let kotu = 0;
-  let son = bas;
-  let no = 0;
+// Uzun işi bildirmeyen tarayıcıda yavaşlığın nedeni ayrılamaz; yanlış uyarmaktansa hiç ölçülmez.
+function olculebilirMi(): boolean {
+  return typeof requestAnimationFrame === 'function' && typeof document.getAnimations === 'function'
+    && typeof PerformanceObserver === 'function' && (PerformanceObserver.supportedEntryTypes ?? []).includes('longtask');
+}
+
+export function takilmaIzle(tetik: () => void, o: Ortam = TARAYICI): () => void {
+  if (o === TARAYICI && !olculebilirMi()) return () => undefined;
+  const olcuBasi = o.simdi() + ISINMA_MS;
+  const isler = o.uzunIsler();
+  let hareket: Olcu = { kare: 0, ms: 0 };
+  let durgun: Olcu = { kare: 0, ms: 0 };
+  let araliklar: (Aralik & { hareketli: boolean })[] = [];
+  let son: number | null = null;
+  let sonHareket = 0;
+  let no: number | null = null;
   let bitti = false;
-  const adim = (an: number) => {
-    if (bitti) return;
-    // Uzun ara (sekme arka plandaydı, cihaz uyudu) ölçüyü bozar: pencere baştan başlar.
-    if (z.gizli() || an - son > OLCU_PENCERESI_MS) { pencereBasi = an; kareler = 0; kotu = 0; }
-    son = an;
-    if (an >= pencereBasi) {
-      kareler += 1;
-      const gecen = an - pencereBasi;
-      if (gecen >= OLCU_PENCERESI_MS) {
-        kotu = kareHizi(kareler, gecen) < DUSUK_KARE_HIZI ? kotu + 1 : 0;
-        pencereBasi = an;
-        kareler = 0;
-        if (kotu >= ART_ARDA_PENCERE) { bitti = true; tetik(); return; }
-      }
-    }
-    no = z.kare(adim);
+
+  const bitir = () => {
+    bitti = true;
+    if (no !== null) o.iptal(no);
+    no = null;
+    dinlemeyiBirak();
+    isler.birak();
   };
-  no = z.kare(adim);
-  return () => { bitti = true; z.iptal(no); };
+  const topla = () => {
+    const uzun = isler.al();
+    for (const a of araliklar) {
+      if (uzun.some((u) => u.bas < a.son && u.son > a.bas)) continue;
+      const hedef = a.hareketli ? hareket : durgun;
+      hedef.kare += 1;
+      hedef.ms += a.son - a.bas;
+    }
+    araliklar = [];
+    if (hareket.ms < HAREKET_OLCUSU_MS || durgun.ms < DURGUN_OLCUSU_MS) return;
+    const takildi = takiliyorMu(hareket, durgun);
+    hareket = { kare: 0, ms: 0 };
+    durgun = { kare: 0, ms: 0 };
+    if (takildi) { bitir(); tetik(); }
+  };
+  const adim = (an: number) => {
+    no = null;
+    if (bitti) return;
+    const hareketli = o.hareketVar();
+    if (hareketli) sonHareket = an;
+    if (son !== null && !o.gizli() && an > son && an - son <= KOPUKLUK_MS) araliklar.push({ bas: son, son: an, hareketli });
+    son = an;
+    if (an - sonHareket >= DURGUN_KUYRUK_MS) { son = null; topla(); return; }
+    no = o.kare(adim);
+  };
+  const dinlemeyiBirak = o.hareketBaslayinca(() => {
+    if (bitti || no !== null || o.gizli() || o.simdi() < olcuBasi) return;
+    sonHareket = o.simdi();
+    no = o.kare(adim);
+  });
+  return bitir;
+}
+
+const SOYLENDI_ANAHTARI = 'tmi-sade-soylendi';
+
+// Sayfa yenilenince koruma yeniden devreye girebilir; not aynı sekmede ikinci kez çıkmaz.
+export function ilkKezSoyle(): boolean {
+  try {
+    if (sessionStorage.getItem(SOYLENDI_ANAHTARI) !== null) return false;
+    sessionStorage.setItem(SOYLENDI_ANAHTARI, '1');
+  } catch { /* depolama kapalı: söylenir */ }
+  return true;
 }
