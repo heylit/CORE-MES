@@ -83,6 +83,57 @@ describe('emir malzeme ihtiyacı (2486-8, 461 b)', () => {
     assert.deepEqual([satir(cok, 100, 2), satir(cok, 101, 2)?.brut], [undefined, 6], 'artan YM sonraki emre');
   });
 
+  describe('5026: işin yaptığı kart hazır stok sayılmaz', () => {
+    type Kartlar = NonNullable<IhtiyacGirdisi['kartUretimi']>;
+    const uretim = (emirId: number, uretilen: number, ek: Partial<Kartlar['satirlar'][number]> = {}): Kartlar['satirlar'][number] =>
+      ({ emirId, opNo: 10, kartNo: 3, uretilen, elde: uretilen, disaridan: 0, bitti: false, ...ek });
+    // İki iş aynı üründen, 9'ar adet, OP10 çıktısı kart 3; ilk iş plan sırasında öndedir.
+    const brut = (stok: number | null, satirlar: Kartlar['satirlar'], ek: { belirsiz?: number[]; baskaUrun?: boolean; op20?: [stok: number, islerin: number] } = {}) => {
+      const r = emirMalzemeIhtiyaclari(girdi(
+        {
+          items: [kart(1, 'mamul'), kart(2, 'ham'), kart(3, 'yari', stok), kart(4, 'mamul')],
+          routes: { 1: [adim(1, 10, { ins: [{ itemId: '2', qty: 1, scrap: 0 }], ciktiId: '3' }), adim(1, 20, { ciktiId: null }), adim(1, 30, { ciktiId: null })], 4: [adim(4, 10)] },
+          orders: [emir(100, 1, 9, { priority: 1 }), emir(101, 1, 9), ...(ek.baskaUrun === true ? [emir(102, 4, 5)] : [])],
+        },
+        {
+          kopyalar: new Map([[100, [{ malzemeNo: 2, opNo: 10, brut: '9' }]], [101, [{ malzemeNo: 2, opNo: 10, brut: '9' }]], [102, [{ malzemeNo: 3, opNo: 10, brut: '5' }]]]),
+          araStok: new Map(ek.op20 === undefined ? [] : [['1|1-o20', ek.op20[0]]]),
+          kartUretimi: { satirlar, ara: ek.op20 === undefined ? [] : [{ malzemeNo: 1, opNo: 20, miktar: ek.op20[1] }], belirsiz: new Set(ek.belirsiz ?? []) },
+        },
+      ));
+      return [satir(r, 100, 2)?.brut ?? 0, satir(r, 101, 2)?.brut ?? 0, ...(ek.baskaUrun === true ? [satir(r, 102, 3)?.stoktan] : [])];
+    };
+    test('kendi parçası hiçbir işe hazır görünmez; sahipsiz kalan yapılmamış kısmı bir kez karşılar', () => {
+      assert.deepEqual(brut(4, [uretim(100, 4)]), [9, 9], 'K5 (T3): ikinci iş birincinin kartını saymaz');
+      assert.deepEqual(brut(7, [uretim(100, 4)]), [6, 9], 'sahipsiz 3');
+      assert.deepEqual(brut(12, [uretim(100, 4)]), [4, 6], 'sahipsiz 8: ilk işin yapmadığı 5, sonraki işe 3');
+      assert.deepEqual(brut(10, [uretim(100, 7, { bitti: true })]), [9, 6], 'biten adım sahipsiz almaz');
+    });
+    test('karttan sonraki adımda bekleyen parça da işindir; sahipsizi yapılmamış kısımdan düşer', () => {
+      assert.deepEqual(brut(0, [uretim(100, 4, { elde: 0 })], { op20: [4, 4] }), [9, 9]);
+      assert.deepEqual(brut(0, [uretim(100, 4, { elde: 0 })], { op20: [6, 4] }), [7, 9], 'sahipsiz 2');
+      assert.deepEqual(brut(0, [], { op20: [12, 0] }), [0, 6]);
+    });
+    test('T10 (K9): kart başka ürünün girdisiyse sahipsiz kart bir kez düşer', () => {
+      assert.deepEqual(brut(7, [uretim(101, 4)], { baskaUrun: true }), [6, 9, 0]);
+      assert.deepEqual(brut(15, [uretim(100, 4)], { baskaUrun: true }), [4, 3, 0]);
+    });
+    test('T6 (Risk 2): karar bekleyen parça serbestte değildir, sahipsiz kart hazır kalır', () => {
+      assert.deepEqual(brut(3, [uretim(100, 1, { elde: 0 })]), [6, 9]);
+    });
+    test('T8, T4: işin yapmadan kullandığı sahipsiz kart yeniden istenmez; başka açık işin yaptığıysa toplam ihtiyaç değişmez', () => {
+      assert.deepEqual(brut(0, [uretim(100, 0, { disaridan: 3 })]), [6, 9], 'sahipsiz 3 kullanıldı');
+      assert.deepEqual(brut(1, [uretim(100, 4), uretim(101, 0, { disaridan: 3 })]), [9, 9], 'birincinin 3 kartı kullanıldı');
+      assert.deepEqual(brut(2, [uretim(100, 4), uretim(101, 0, { disaridan: 3 })]), [9, 8], 'ikisi birincinin, biri sahipsizdi');
+    });
+    test('T7 (K11), bilinen sınır: açık işin kartı işlerin dışına çıktıysa sayı değişmez, eksiye düşmez', () => {
+      assert.deepEqual(brut(1, [uretim(100, 4)]), [9, 9]);
+    });
+    test('T9 (Risk 1): miktarı hesaplanamayan işin ürettiği kart hiçbir işe hazır görünmez', () => {
+      assert.deepEqual(brut(20, [], { belirsiz: [3] }), [9, 9]);
+    });
+  });
+
   test('kol emri ve kolu olan emir ara stok kullanmaz; çok katmanlı emrin düğüm ürünü yeniden açılmaz', () => {
     const r = emirMalzemeIhtiyaclari(girdi(
       {
