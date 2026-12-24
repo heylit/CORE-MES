@@ -193,7 +193,7 @@ describe('kalibrasyon (gerçek PostgreSQL)', () => {
     const uclar: ['GET' | 'POST', string, unknown?][] = [
       ['GET', '/olcu-aletleri'], ['GET', '/olcu-aletleri/ozet'], ['GET', '/olcu-aletleri/1'], ['GET', '/olcu-aleti-turleri'],
       ['POST', '/olcu-aletleri', {}], ['POST', '/olcu-aletleri/1/guncelle', {}], ['POST', '/olcu-aletleri/1/sil'],
-      ['POST', '/olcu-aletleri/1/kalibrasyon-kaydet', {}], ['POST', '/olcu-aletleri/1/kullanim-disi', {}],
+      ['POST', '/olcu-aletleri/1/kalibrasyon-kaydet', {}], ['POST', '/olcu-aletleri/1/kullanim-disi', {}], ['POST', '/olcu-aletleri/1/yeniden-kullanima-al', {}],
       ['POST', '/olcu-aletleri/1/kayitlar/1/iptal', {}],
       ['POST', '/olcu-aleti-turleri', {}], ['POST', '/olcu-aleti-turleri/1/guncelle', {}],
     ];
@@ -512,6 +512,59 @@ describe('kalibrasyon (gerçek PostgreSQL)', () => {
 
     assert.match(await kisit('UPDATE kalibrasyon_kaydi_iptal SET neden = $2 WHERE kayit_id = $1', [yanlisId, 'değişti']), /yalnız ekleme/);
     assert.match(await kisit('DELETE FROM kalibrasyon_kaydi_iptal WHERE kayit_id = $1', [yanlisId]), /yalnız ekleme/);
+  });
+
+  test('4977: yanlış uygunsuz kaydı iptal edilen alet yalnız geçerli uygun kaydı varsa komutla açılır; kendiliğinden açılmaz', async () => {
+    const ac = (id: number, kim = yonetici) => cagir(kim, 'POST', `/olcu-aletleri/${id}/yeniden-kullanima-al`);
+    const iptalEt = async (id: number, kayitId: number): Promise<AletAyrintiCevabi> => {
+      const c = await cagir(yonetici, 'POST', `/olcu-aletleri/${id}/kayitlar/${kayitId}/iptal`, { neden: 'Yanlış alete girildi' });
+      assert.equal(c.statusCode, 200, c.body);
+      return c.json<AletAyrintiCevabi>();
+    };
+    const RET = /geçerli uygun kaydı yok ya da başka nedenle kapatılmış/;
+    const reddedilir = async (id: number, neden: string) => {
+      const c = await ac(id);
+      assert.deepEqual([c.statusCode, RET.test(c.json().mesaj)], [409, true], `${neden}: ${c.body}`);
+      assert.deepEqual([(await ayrinti(id)).kullanimDisi, (await ayrinti(id)).yenidenKullanilabilir], [true, false], neden);
+    };
+
+    const alet = await aletAc({ periyotGun: 100 });
+    assert.equal((await kayitAt(alet.id, { tarih: gun(-20), sonuc: 'uygun' })).yenidenKullanilabilir, false);
+    const kullanimda = await ac(alet.id);
+    assert.deepEqual([kullanimda.statusCode, kullanimda.json().mesaj], [409, 'Alet zaten kullanımda.']);
+    const uygunsuz = await kayitAt(alet.id, { tarih: gun(-1), sonuc: 'uygunsuz' });
+    await reddedilir(alet.id, 'uygunsuz kayıt duruyor');
+    const iptalli = await iptalEt(alet.id, uygunsuz.sonKayitlar[0]?.id ?? 0);
+    assert.deepEqual([iptalli.kullanimDisi, iptalli.durum, iptalli.yenidenKullanilabilir], [true, 'kullanim-disi', true]);
+    assert.equal((await ac(alet.id, okur)).statusCode, 403);
+    const acilan = await ac(alet.id);
+    assert.equal(acilan.statusCode, 200, acilan.body);
+    const a = acilan.json<AletAyrintiCevabi>();
+    assert.deepEqual([a.kullanimDisi, a.kullanimDisiNedeni, a.durum, a.vade, a.kayitSayisi, a.yenidenKullanilabilir], [false, null, 'gecerli', gun(80), 2, false]);
+    assert.equal(a.surum > iptalli.surum, true);
+
+    const elle = await aletAc();
+    await kayitAt(elle.id, { tarih: gun(-20), sonuc: 'uygun' });
+    assert.equal((await cagir(yonetici, 'POST', `/olcu-aletleri/${elle.id}/kullanim-disi`, { neden: 'Yere düştü' })).statusCode, 200);
+    await reddedilir(elle.id, 'elle kapatılmış');
+    await iptalEt(elle.id, (await kayitAt(elle.id, { tarih: gun(-1), sonuc: 'uygunsuz' })).sonKayitlar[0]?.id ?? 0);
+    await reddedilir(elle.id, 'elle yazılan neden iptalden sonra da durur');
+
+    const vadesiGecmis = await aletAc({ periyotGun: 10 });
+    await kayitAt(vadesiGecmis.id, { tarih: gun(-20), sonuc: 'uygun' });
+    await iptalEt(vadesiGecmis.id, (await kayitAt(vadesiGecmis.id, { tarih: gun(-1), sonuc: 'uygunsuz' })).sonKayitlar[0]?.id ?? 0);
+    await reddedilir(vadesiGecmis.id, 'uygun kaydın vadesi geçmiş');
+
+    const kayitsiz = await aletAc();
+    await iptalEt(kayitsiz.id, (await kayitAt(kayitsiz.id, { tarih: gun(-1), sonuc: 'uygunsuz' })).sonKayitlar[0]?.id ?? 0);
+    await reddedilir(kayitsiz.id, 'uygun kayıt yok');
+
+    const ikili = await aletAc();
+    await kayitAt(ikili.id, { tarih: gun(-20), sonuc: 'uygun' });
+    await kayitAt(ikili.id, { tarih: gun(-5), sonuc: 'uygunsuz' });
+    await iptalEt(ikili.id, (await kayitAt(ikili.id, { tarih: gun(-1), sonuc: 'uygunsuz' })).sonKayitlar[0]?.id ?? 0);
+    await reddedilir(ikili.id, 'altta gerçek uygunsuz kayıt var');
+    assert.equal((await ac(99999)).statusCode, 404);
   });
 
   test('KL1: kalibrasyon kaydı girmiş kişinin satırı silinemez; kaydı olmayan kişi silinir', async () => {

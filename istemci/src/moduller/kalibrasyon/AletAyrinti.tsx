@@ -9,7 +9,7 @@ import { AletFormu, KalibrasyonFormu, KayitIptalFormu, KullanimDisiFormu } from 
 import { DURUM_TONU, SONUC_METNI, durumMetni, tarihMetni } from './gosterim.ts';
 import { useKomut } from './komut.ts';
 
-type Acik = 'kalibrasyon' | 'duzenle' | 'disi' | 'sil' | null;
+type Acik = 'kalibrasyon' | 'duzenle' | 'disi' | 'sil' | 'ac' | null;
 // Adresle açılabilen formlar (Ctrl K, 1230 a): form dolu açılır, kayıt yine formda onaylanır.
 export type AdresFormu = 'kalibrasyon' | 'duzenle';
 
@@ -20,6 +20,16 @@ function Silme({ alet, kapat, bitti }: { alet: AletAyrintiCevabi; kapat: () => v
   return (
     <OnayPenceresi acik baslik="Aleti sil" tehlikeli onayMetni="Sil" yukleniyor={komut.yukleniyor} onayla={() => { komut.gonder(); }} vazgec={kapat}>
       <p>{alet.no} silinecek. Bu işlem geri alınamaz.</p>
+      {komut.hata !== null && <p className="tc-kal-hata" role="alert">{komut.hata}</p>}
+    </OnayPenceresi>
+  );
+}
+
+function YenidenKullanim({ alet, kapat }: { alet: AletAyrintiCevabi; kapat: () => void }) {
+  const komut = useKomut<AletAyrintiCevabi>(`/olcu-aletleri/${alet.id}/yeniden-kullanima-al`, kapat, 'Alet açılamadı');
+  return (
+    <OnayPenceresi acik baslik="Aleti yeniden kullanıma al" onayMetni="Kullanıma al" yukleniyor={komut.yukleniyor} onayla={() => { komut.gonder(); }} vazgec={kapat}>
+      <p>{alet.no} yeniden ölçümde kullanılacak. Son uygun kalibrasyon: {tarihMetni(alet.sonKalibrasyon)}, vade: {tarihMetni(alet.vade)}.</p>
       {komut.hata !== null && <p className="tc-kal-hata" role="alert">{komut.hata}</p>}
     </OnayPenceresi>
   );
@@ -52,6 +62,7 @@ export function AletAyrinti({ id, yazabilir, turler, kapat, form = null, formKap
           <>
             {alet.kayitSayisi === 0 && <Dugme tur="tehlike" simge="trash" onClick={() => { acikYaz('sil'); }}>Sil</Dugme>}
             {!alet.kullanimDisi && <Dugme onClick={() => { acikYaz('disi'); }}>Kullanım dışı bırak</Dugme>}
+            {alet.yenidenKullanilabilir && <Dugme simge="check" onClick={() => { acikYaz('ac'); }}>Aleti yeniden kullanıma al</Dugme>}
             <Dugme simge="edit" onClick={() => { acikYaz('duzenle'); }}>Düzenle</Dugme>
             <Dugme tur="birincil" simge="check" onClick={() => { acikYaz('kalibrasyon'); }}>Kalibrasyon kaydet</Dugme>
           </>
@@ -100,7 +111,8 @@ export function AletAyrinti({ id, yazabilir, turler, kapat, form = null, formKap
           </>
         )}
       </Pencere>
-      {alet && acik === 'kalibrasyon' && <KalibrasyonFormu aletId={alet.id} aletNo={alet.no} kapat={kapatForm} />}
+      {alet && acik === 'kalibrasyon' && <KalibrasyonFormu aletId={alet.id} aletNo={alet.no} kayitlar={alet.sonKayitlar} kapat={kapatForm} />}
+      {alet && acik === 'ac' && <YenidenKullanim alet={alet} kapat={kapatForm} />}
       {alet && acik === 'disi' && <KullanimDisiFormu aletId={alet.id} aletNo={alet.no} kapat={kapatForm} />}
       {alet && acik === 'duzenle' && <AletFormu alet={alet} turler={turler} kapat={kapatForm} />}
       {alet && acik === 'sil' && <Silme alet={alet} kapat={kapatForm} bitti={kapat} />}

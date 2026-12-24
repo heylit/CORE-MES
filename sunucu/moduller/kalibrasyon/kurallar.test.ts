@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { kalibrasyonDurumu } from '#paylasilan/sozlesme/kalibrasyon-kurali.ts';
 import {
   UYGUNSUZ_NEDENI, aramayaUyar, belirleyenKayit, cokEskiTarihMi, gelecekTarihMi, gunEkle, gunFarki, kalibrasyonEtkisi, ozetSay,
-  olcumdeKullanilabilirMi, takvimdeMi, turdeGecerliAletVarMi, turet, vadeyeGoreSirala,
+  olcumdeKullanilabilirMi, takvimdeMi, turdeGecerliAletVarMi, turet, vadeyeGoreSirala, yenidenKullanilabilirMi,
 } from './kurallar.ts';
 import type { Alet } from '#paylasilan/sozlesme/kalibrasyon.ts';
 
@@ -158,5 +158,17 @@ describe('KAL-1: eski tarih sınırı', () => {
     assert.equal(cokEskiTarihMi(gunEkle(BUGUN, -3651), BUGUN), true);
     assert.equal(cokEskiTarihMi('0001-01-01', BUGUN), true);
     assert.equal(cokEskiTarihMi(BUGUN, BUGUN), false);
+  });
+
+  test('4977: alet yalnız iptal edilmiş uygunsuz kayıttan sonra ve kalan geçerli uygun kayıtla açılabilir', () => {
+    const g = {
+      kullanimDisi: true, neden: UYGUNSUZ_NEDENI, iptalEdilenUygunsuzVar: true, belirleyenSonuc: 'uygun', sonUygunTarih: '2026-12-01', periyotGun: 10, bugun: '2026-12-11',
+    } as const;
+    assert.equal(yenidenKullanilabilirMi(g), true, 'vade günü hâlâ geçerli');
+    const olmaz = [
+      { bugun: '2026-12-12' }, { kullanimDisi: false }, { neden: 'Yere düştü' }, { neden: null }, { iptalEdilenUygunsuzVar: false },
+      { belirleyenSonuc: 'uygunsuz' }, { belirleyenSonuc: null, sonUygunTarih: null },
+    ] as const;
+    for (const ek of olmaz) assert.equal(yenidenKullanilabilirMi({ ...g, ...ek }), false, JSON.stringify(ek));
   });
 });

@@ -15,6 +15,7 @@ yetki-1 bütün uçlarda oturumsuz 401 ve işlemsiz (operatör) 403 ölçer.
 | `POST /olcu-aletleri/:id/sil` | `kalibrasyon.yaz` | kaydı olan alet silinmez (KLB-S6) | KLB-S6 | yetki-1 (403), KLB-S6 (409) |
 | `POST /olcu-aletleri/:id/kalibrasyon-kaydet` | `kalibrasyon.yaz`; tekrar korumalı | aynı istek kimliği ikinci kayıt yazmaz, başlık zorunlu (KLB-S8); kişi sunucudan (KLB-07); gelecek tarih ret (KL3); durumu en yeni tarihli kayıt belirler (KL3); defter yalnız ekleme (KLB-11) | KLB-07, KL3, KLB-S8 | yetki-1 (403), KL3 (gelecek tarih 400), KLB-S8 (başlıksız 400, başka gövde reddi, okur 403) |
 | `POST /olcu-aletleri/:id/kullanim-disi` | `kalibrasyon.yaz` | neden zorunlu; zaten kullanım dışı ise çakışma (KLB-S7) | KLB-S7 | yetki-1 (403), KLB-S7 |
+| `POST /olcu-aletleri/:id/yeniden-kullanima-al` | `kalibrasyon.yaz` | yalnız iptal edilmiş uygunsuz kayıt, geçerli uygun kayıt ve uygunsuz nedeniyle kapalı alet; koşul kilit altında okunur (4977) | 4977 | yetki-1 (403), 4977 (409) |
 | `POST /olcu-aleti-turleri` | `kalibrasyon.yaz` | ad zorunlu ve tekil (KLB-S3) | KLB-S3 | yetki-1, yetki-2 (403), KLB-S3 (409) |
 | `POST /olcu-aleti-turleri/:id/guncelle` | `kalibrasyon.yaz` | ad tekil; pasif tür mevcut aleti bozmaz (KLB-S3) | KLB-S3 | yetki-1 (403), KLB-S3 |
 

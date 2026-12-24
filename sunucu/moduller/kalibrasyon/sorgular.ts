@@ -158,10 +158,17 @@ export async function kayitEkle(db: Db, k: KayitGirdisi): Promise<number> {
   return satir.id;
 }
 
-export function kayitSiralari(db: Db, aletId: number): Promise<{ id: number; tarih: string }[]> {
-  return db.sorgu<{ id: number; tarih: string }>(
-    `SELECT k.id, k.tarih::text AS tarih FROM kalibrasyon_kaydi k WHERE k.alet_id = $1 AND ${IPTAL_EDILMEMIS}`, [aletId],
+export function kayitSiralari(db: Db, aletId: number): Promise<{ id: number; tarih: string; sonuc: Sonuc }[]> {
+  return db.sorgu<{ id: number; tarih: string; sonuc: Sonuc }>(
+    `SELECT k.id, k.tarih::text AS tarih, k.sonuc FROM kalibrasyon_kaydi k WHERE k.alet_id = $1 AND ${IPTAL_EDILMEMIS}`, [aletId],
   );
+}
+
+export async function iptalEdilenUygunsuzVarMi(db: Db, aletId: number): Promise<boolean> {
+  return (await db.tek(
+    `SELECT 1 AS var FROM kalibrasyon_kaydi k JOIN kalibrasyon_kaydi_iptal i ON i.kayit_id = k.id
+      WHERE k.alet_id = $1 AND k.sonuc = 'uygunsuz' LIMIT 1`, [aletId],
+  )) !== null;
 }
 
 // Kayıt yalnız kendi aletinin altında bulunur; başka aletin kaydı "yok" sayılır.

@@ -13,6 +13,7 @@ export const rehber: readonly SayfaRehberi[] = [
     sinirlar: [
       'Kayıt girmek kalibrasyon yazma yetkisi ister; görmek herkese açıktır.',
       'Kalibrasyon kaydı olan alet silinmez, kullanım dışı bırakılır. Uygunsuz sonuç aleti kullanım dışı yapar.',
+      'Yanlış uygunsuz kaydı iptal edilince alet kendiliğinden açılmaz; geçerli uygun kaydı varsa "Aleti yeniden kullanıma al" ile açılır.',
       'İleri tarihli kayıt girilmez; vadeye 30 gün ya da daha az kalan alet "yaklaşan" sayılır.',
     ],
     sozcukler: ['kalibrasyon', 'ölçü aleti', 'mikrometre', 'kumpas', 'sertifika', 'vade'],
