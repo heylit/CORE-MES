@@ -282,6 +282,25 @@ describe('üretim panosu (gerçek PostgreSQL)', () => {
     ]);
   });
 
+  test('4714: biten payın eskimiş paketi "değişti" saydırmaz, süren payınki saydırır; payın durumu bütün işin yerine yazılmaz', async () => {
+    const y = await yerKur();
+    const [biten, suren] = [await emirAc(y), await emirAc(y)];
+    const kimlik = (e: Emir, ek: string) => `tmi-ie-${String(e.isEmriId)}${ek}`;
+    const yaz = (e: Emir, ek: string, govde: object) => tx((db) => sorgular.belgeYaz(db, 'pkgs', kimlik(e, ek), { id: kimlik(e, ek), ...govde }, 1, yonetici.id));
+    const sonuc = (e: Emir, ek: string, state: string) => tx((db) => sorgular.belgeYaz(db, 'results', kimlik(e, ek), { id: kimlik(e, ek), state }, 1, yonetici.id));
+    const cizimsiz = { status: 'published', dirty: false, from: 'tmi', files: [], malzemeCizimleri: [{ belgeId: 1 }] };
+    for (const e of [biten, suren]) {
+      await yaz(e, '', { status: 'draft' });
+      await yaz(e, '-p1', cizimsiz);
+      await yaz(e, '-p2', { status: 'published', dirty: false });
+    }
+    await sonuc(biten, '-p1', 'done');
+    await sonuc(biten, '-p2', 'running');
+    await sonuc(suren, '-p1', 'running');
+    const p = await pano();
+    assert.deepEqual([biten, suren].map((e) => p.hazirlik!.isler.find((i) => i.isEmriId === e.isEmriId)!).map((h) => [h.paket, h.gonderilecek]), [['draft', null], ['draft', 'cizimsiz']]);
+  });
+
   test('4714: istasyonu atanmamış açık iş yersiz gelir; biten gelmez, atanınca yerine geçer; hazırlık bölümü kapalı ya da kapsamı dar kişiye satırı da sayısı da gitmez', async () => {
     const y = await yerKur();
     const [e, biten, makineli] = [await emirAc(y), await emirAc(y), await emirAc(y)];

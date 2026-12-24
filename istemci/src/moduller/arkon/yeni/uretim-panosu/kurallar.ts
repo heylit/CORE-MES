@@ -202,7 +202,7 @@ export function kutudaMi(c: UretimPanosuCevabi, kutu: Kutu, gun: Gun = 'bugun'):
     const uyan = new Set(c.makineler.filter(f).map((m) => m.id));
     const istasyonlar = new Set([...c.istasyonlar.map((i) => i.id), YERSIZ].filter((id) => f({ id: null, istasyonId: id })));
     return (s: Satir): boolean => (s.ust.makine !== null ? uyan.has(s.ust.makine.id) : s.ust.istasyon !== null ? istasyonlar.has(s.ust.istasyon.id)
-      : s.is !== null && (s.is.makineler.some((id) => uyan.has(id)) || (s.is.makineler.length === 0 && istasyonlar.has(s.is.istasyonId ?? YERSIZ))));
+      : s.is !== null && (s.is.makineler.some((id) => uyan.has(id)) || (s.is.makineler.length === 0 && s.is.istasyonId !== null && istasyonlar.has(s.is.istasyonId))));
   };
   const durumu = (d: MakineDurumu['durum']) => { const l = new Set((c.makine?.durumlar ?? []).filter((x) => x.durum === d).map((x) => x.makineId)); return makine((m) => m.id !== null && l.has(m.id)); };
   if (kutu === 'calisan') return durumu('calisiyor');
@@ -213,13 +213,13 @@ export function kutudaMi(c: UretimPanosuCevabi, kutu: Kutu, gun: Gun = 'bugun'):
   return makine((m) => arizasi(c, m).length > 0 || (m.id !== null && (c.bakim?.planlar ?? []).some((p) => p.makineId === m.id && p.durum === 'gecikti')));
 }
 
-// Tablonun kutuyla süzülmüş satırları. Emir ve kişi bakışında işi olmayan yerin çağrısı satır bulamaz; kutunun saydığı çağrı eksik
-// listelenmesin diye o yerler kendi satırlarıyla eklenir.
+// Tablonun kutuyla süzülmüş satırları. Emir ve kişi bakışında işi olmayan yerin ve istasyonu tanınmayan kaydın çağrısı ya da arızası satır
+// bulamaz; kutunun saydığı kayıt eksik listelenmesin diye o yerler kendi satırlarıyla eklenir.
 export function kutuSatirlari(c: UretimPanosuCevabi, bakis: Bakis, kutu: Kutu | null, gun: Gun = 'bugun'): Satir[] {
   const l = satirlar(c, dallar(c, bakis));
   if (kutu === null) return l;
   const uyan = kutudaMi(c, kutu, gun);
-  return [...l.filter(uyan), ...(kutu === 'cagri' && bakis !== 'makine' ? satirlar(c, dallar(c, 'makine')).filter((s) => s.is === null && uyan(s)) : [])];
+  return [...l.filter(uyan), ...((kutu === 'cagri' || kutu === 'bakim') && bakis !== 'makine' ? dallar(c, 'makine').filter((u) => u.isler.length === 0 || u.istasyon?.id === YERSIZ).map(baslikSatiri).filter(uyan) : [])];
 }
 
 // alt: her satırı ayrı yazılır.
@@ -263,15 +263,16 @@ export function satirEylemi(c: UretimPanosuCevabi, s: Pick<Satir, 'is' | 'ust' |
   }
   const h = s.hazirlik;
   if (h === null || h.paket === 'done' || s.is.durum === 'tamam') return null;
-  if (s.is.durum !== 'bekliyor') return h.gonderilecek !== null && y.hazirlik && y.gonder ? 'gonder' : null;
+  // İstasyonu atanmamış iş terminale gidemez.
+  const gonderilir = y.hazirlik && y.gonder && s.is.istasyonId !== null;
+  if (s.is.durum !== 'bekliyor') return h.gonderilecek !== null && gonderilir ? 'gonder' : null;
   // "Terminale gönderildi" de bir maddedir: yalnız o eksikse iş hazırdır, sıradaki adım göndermektir. Terminalde yapılmayan işte (fason) gerekmez.
   const eksik = h.maddeler.some((m) => m.hal === 'eksik' && m.madde !== 'yayin');
   const gonderilmez = h.maddeler.some((m) => m.madde === 'yayin' && m.hal === 'gerekmez');
   if (eksik) return y.hazirlik ? 'hazirla' : null;
   if (gonderilmez) return null;
-  if (h.paket === 'published') return !y.gonder ? null : h.gonderilecek !== null && y.hazirlik ? 'gonder' : 'geri-cek';
-  // İstasyonu atanmamış iş terminale gidemez.
-  return !y.hazirlik ? null : y.gonder && h.paket === 'draft' && s.is.istasyonId !== null ? 'gonder' : 'hazirla';
+  if (h.paket === 'published') return !y.gonder ? null : h.gonderilecek !== null && gonderilir ? 'gonder' : 'geri-cek';
+  return !y.hazirlik ? null : gonderilir && h.paket === 'draft' ? 'gonder' : 'hazirla';
 }
 
 // İşin terminal paketleri: bütün iş ya da elle bölünmüş işin parçaları (-p1, -p2).

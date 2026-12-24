@@ -53,8 +53,9 @@ export function isEmriPaketPlanlari(db: Db, isEmriIdler: readonly number[]): Pro
     `SELECT substring(kimlik from '^tmi-ie-([0-9]+)')::int AS "isEmriId", kimlik ~ '-p[0-9]+$' AS parca, govde->>'status' AS durum,
             CASE WHEN kimlik ~ '-p[0-9]+$' THEN NULL ELSE govde->'plan' END AS plan, coalesce(govde->'dirty' = 'true'::jsonb, false) AS degisti,
             coalesce(govde->>'from' = 'tmi' AND coalesce(govde->'files', '[]'::jsonb) = '[]'::jsonb AND jsonb_path_exists(govde, '$.malzemeCizimleri[*]'), false) AS cizimsiz,
-            coalesce(jsonb_path_exists(govde, '$.history[last].uyari.m[*]'), false) AS uyari
-       FROM arkon_belge
+            coalesce(jsonb_path_exists(govde, '$.history[last].uyari.m[*]'), false) AS uyari,
+            EXISTS (SELECT 1 FROM arkon_belge s WHERE s.depo = 'results' AND s.kimlik = b.kimlik AND s.govde->>'state' = 'done') AS bitti
+       FROM arkon_belge b
       WHERE depo = 'pkgs' AND kimlik ~ '^tmi-ie-[0-9]+(-p[0-9]+)?$' AND substring(kimlik from '^tmi-ie-([0-9]+)') = ANY($1::text[])`,
     [isEmriIdler.map(String)],
   );
@@ -64,7 +65,7 @@ export function belge(db: Db, depo: ArkonDeposu, kimlik: string): Promise<BelgeS
   return db.tek<BelgeSatiri>(`SELECT ${BELGE} FROM arkon_belge WHERE depo = $1 AND kimlik = $2`, [depo, kimlik]);
 }
 
-export interface IsEmriPaketPlani { isEmriId: number; parca: boolean; durum: string | null; plan: unknown; degisti: boolean; cizimsiz: boolean; uyari: boolean }
+export interface IsEmriPaketPlani { isEmriId: number; parca: boolean; durum: string | null; plan: unknown; degisti: boolean; cizimsiz: boolean; uyari: boolean; bitti: boolean }
 
 // Yazmadan önce satır kilitlenir: aynı belgeye eşzamanlı ikinci yazım ilkinin sürümünü görerek karar verir.
 export async function surumKilitle(db: Db, depo: ArkonDeposu, kimlik: string): Promise<number | null> {

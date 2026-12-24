@@ -167,7 +167,8 @@ async function hazirlikBolumu(db: Db, isler: readonly AcikIs[], istasyonById: Re
   const haller = isler.length === 0 ? new Map() as Awaited<ReturnType<typeof emirlerinHazirliklari>> : await emirlerinHazirliklari(db, emirler);
   const kayitli = await sorgular.isEmriPaketPlanlari(db, idler);
   const paketler = new Map(kayitli.filter((p) => !p.parca).map((p) => [p.isEmriId, p]));
-  const gonderilenler = kayitli.filter((p) => p.durum === 'published');
+  // Biten payın paketi yeniden gönderilmez: eskimiş olması yapılacak iş değildir.
+  const gonderilenler = kayitli.filter((p) => p.durum === 'published' && !p.bitti);
   const cizimsiz = new Set(gonderilenler.filter((p) => p.cizimsiz).map((p) => p.isEmriId));
   const degisen = new Set(gonderilenler.filter((p) => p.degisti).map((p) => p.isEmriId));
   const uyariyla = new Set(gonderilenler.filter((p) => p.uyari).map((p) => p.isEmriId));

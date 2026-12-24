@@ -183,6 +183,13 @@ describe('Üretim tablosu (4714)', () => {
     expect(within(p).queryByRole('link', { name: 'Hazırlığı aç' })).toBeNull();
   }, 30000);
 
+  it('4714: hazırlığı okuyup değiştiremeyen müdürde eksik madde hücresi düğme değildir', async () => {
+    const mudur: Deneme = { rol: 'lead', kullanici: { id: 8, ad: 'Deneme Mudur', islemler: ['sayfa.arkon', 'arkon.amir', YENI_EKRAN_ISLEMI] } };
+    const { tablo } = await ac(ornekCevap(), '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=hazirlik', {}, mudur);
+    expect(satir(tablo, '2ORN-UE-2').textContent).toContain('Eksik');
+    expect(within(tablo).queryByRole('button', { name: /paketi aç$/ })).toBeNull();
+  }, 30000);
+
   it('Gönder, işi Hazırlık\'ın gönderme penceresine kimliğiyle taşır', async () => {
     const c = ornekCevap();
     const hazir = { ...c, hazirlik: { isler: c.hazirlik!.isler.map((h) => (h.isEmriId === 12 ? { ...h, maddeler: [{ madde: 'yayin' as const, hal: 'eksik' as const }], paket: 'draft' as const } : h)) } };

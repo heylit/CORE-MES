@@ -270,6 +270,11 @@ describe('işlem', () => {
     const suren = { ...is(11), hazirlik: { ...is(11).hazirlik!, gonderilecek: 'cizimsiz' as const } };
     expect(satirEylemi(c, suren, HEPSI)).toBe('gonder');
     expect(satirEylemi(c, suren, { ...HEPSI, gonder: false })).toBeNull();
+    expect(satirEylemi(c, suren, { ...HEPSI, hazirlik: false })).toBeNull();
+    // İstasyonu kalkmış iş terminale gidemez: beklerken geri çekilir, sürerken işlemi yoktur.
+    const yersiz = (s: Satir): Satir => ({ ...s, is: { ...s.is!, istasyonId: null, istasyon: null } });
+    expect(satirEylemi(c, yersiz(suren), HEPSI)).toBeNull();
+    expect(satirEylemi(c, yersiz({ ...suren, is: { ...suren.is!, durum: 'bekliyor' }, hazirlik: { ...suren.hazirlik!, paket: 'published', maddeler: [] } }), HEPSI)).toBe('geri-cek');
     expect(satirEylemi(c, { ...suren, is: { ...suren.is!, durum: 'tamam' } }, HEPSI)).toBeNull();
   });
   it('istasyonu atanmamış iş gönderilmez, hazırlanır', () => {
@@ -323,5 +328,22 @@ describe('yarın', () => {
   it('hedef bölümü kapalı kişide yarın da kapalıdır', () => {
     const k = ornekCevap(['hedef']);
     expect(yarinaCevir(k, c.hedef!.kaynaklar).hedef).toBeNull();
+  });
+});
+
+describe('istasyonu tanınmayan kayıt (4714)', () => {
+  const yersizIs = { ...c, isler: c.isler.map((i) => (i.isEmriId === 14 ? { ...i, istasyonId: null, istasyon: null } : i)) };
+  const x = {
+    ...yersizIs, makine: { ...c.makine!, cagrilar: [{ ...c.makine!.cagrilar[0]!, istasyonId: null, makineId: null }] },
+    bakim: { planlar: [], arizalar: [{ ...c.bakim!.arizalar[0]!, istasyonId: null, makineId: null }] },
+  };
+  it.each(['emir', 'kisi'] as const)('%s bakışında çağrı ve arıza kendi satırıyla görünür, ilgisiz istasyonsuz iş listelenmez', (b) => {
+    for (const k of ['cagri', 'bakim'] as const) {
+      expect(adlar(kutuSatirlari(x, b, k))).toEqual(['Yeri belli değil:-']);
+      expect(kutuSatirlari({ ...x, makine: { ...x.makine, cagrilar: [] }, bakim: { planlar: [], arizalar: [] } }, b, k)).toEqual([]);
+    }
+  });
+  it('işi olmayan makinenin geciken bakımı emir bakışında kendi satırıyla görünür', () => {
+    expect(adlar(kutuSatirlari(c, 'emir', 'bakim'))).toEqual(['ORN-UE-1:13', 'ORN-M3:-']);
   });
 });
