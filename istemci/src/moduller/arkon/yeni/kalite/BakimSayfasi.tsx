@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { LogEvent, Maint, PlannedDown } from '../../../../../../arkon/shared/model.ts';
 import { Dugme, Girdi, OnayPenceresi, Secim, Simge } from '../../../../ortak/arayuz/index.ts';
 import { dakika, dakikaMetni, gunAy, gunAySaat, yerelGirdi } from '../cekirdek/bicim.ts';
-import { aktif, istasyonBul, istasyonListesi } from '../cekirdek/tesis.ts';
+import { aktif, istasyonBul } from '../cekirdek/tesis.ts';
 import { belgeSil, belgeYaz, useArkon, useBelgeler, useSimdi } from '../veri/baglam.ts';
 import {
   Cip, IstasyonSecimi, SayfaCercevesi, Secmeli, csvIndir, gunlugeYaz, useSoyle, useYerelSecim, useYetkiDenetimi, yeniKimlik, type Soyle,
@@ -37,6 +37,8 @@ export function BakimSayfasi() {
 }
 
 type ArizaTaslagi = Ariza & { isNew?: boolean };
+// Formda seçilen "makine yok"; kayda boş makineyle yazılır.
+const ISTASYON_ARIZASI = '-';
 // Tek makine: Üretim tablosunun makine penceresi (4714) aynı kayıtları yalnız o makineyle açar. İstasyona yazılmış (makinesiz) arıza,
 // istasyonun her makinesinde görünür.
 export interface TekMakine { kod: string; istasyon: string }
@@ -50,7 +52,8 @@ export function Arizalar({ liste, yenile, soyle, makine }: { liste: Maint[]; yen
   const arizalar = liste.filter(arizaMi).filter((m) => makine === undefined || (m.mc ? m.mc === makine.kod : m.st === makine.istasyon)).sort((a, b) => b.openedAt - a.openedAt);
   const acik = arizalar.filter((m) => m.status !== 'done');
   const kapanan = arizalar.filter((m) => m.status === 'done' && (m.closedAt ?? 0) > simdi - gun * GUN);
-  const ilkMakine = (st: string) => istasyonBul(ayarlar.tesis, st).mcs[0]?.id ?? '';
+  // Tek makineli istasyonda makine bellidir, makinesiz istasyonda arıza istasyonundur; birden çoksa kişi seçer (makine ya da istasyon arızası).
+  const ilkMakine = (st: string): string => { const l = st ? istasyonBul(ayarlar.tesis, st).mcs : []; return l.length === 1 ? l[0]!.id : st && l.length === 0 ? ISTASYON_ARIZASI : ''; };
 
   const kaydet = async (m: Ariza, ek: Partial<Ariza>, ileti: string) => {
     const n: Ariza = { ...m, ...ek };
@@ -61,8 +64,8 @@ export function Arizalar({ liste, yenile, soyle, makine }: { liste: Maint[]; yen
     soyle(`Arıza kaydı: ${ileti}`);
   };
   const yeni = (): ArizaTaslagi => {
-    const st = makine?.istasyon ?? istasyonListesi(ayarlar.tesis)[0]?.id ?? '';
-    return { id: `ar-${Date.now()}`, isNew: true, type: 'ariza', st, mc: makine?.kod ?? ilkMakine(st), title: '', openedAt: Date.now(), openedBy: kisi?.name ?? '', status: 'open' };
+    // İstasyon hazır seçilmez: değiştirmeyi unutan arızayı yanlış makineye yazardı.
+    return { id: `ar-${Date.now()}`, isNew: true, type: 'ariza', st: makine?.istasyon ?? '', mc: makine?.kod ?? '', title: '', openedAt: Date.now(), openedBy: kisi?.name ?? '', status: 'open' };
   };
   const F = <K extends keyof ArizaTaslagi>(k: K, v: ArizaTaslagi[K]) => edYaz((e) => (e ? { ...e, [k]: v } : e));
 
@@ -71,16 +74,16 @@ export function Arizalar({ liste, yenile, soyle, makine }: { liste: Maint[]; yen
       onSubmit={(o) => {
         o.preventDefault();
         const { isNew, ...d } = e;
-        if (isNew) { if (d.title) void kaydet({ ...d, wc: istasyonBul(ayarlar.tesis, d.st).wc || null }, {}, 'açıldı'); return; }
+        if (isNew) { if (d.title && d.st && d.mc) void kaydet({ ...d, mc: d.mc === ISTASYON_ARIZASI ? '' : d.mc, wc: istasyonBul(ayarlar.tesis, d.st).wc || null }, {}, 'açıldı'); return; }
         if (d.cause) void kaydet(d, { status: 'done', closedAt: Date.now(), closedBy: kisi?.name ?? '', repairMs: Date.now() - (d.openedAt || Date.now()) }, 'kapatıldı');
       }}>
       <div className="tc-ay3-alanlar">
         {e.isNew ? (
           <>
-            {makine === undefined ? <label className="tc-alan"><span className="tc-alan-etiket">İstasyon</span><IstasyonSecimi deger={e.st} degistir={(v) => edYaz({ ...e, st: v, mc: ilkMakine(v) })} /></label> : null}
-            <Secim etiket="Makine" value={e.mc || ''} disabled={makine !== undefined} onChange={(o) => F('mc', o.target.value)}
-              secenekler={[{ deger: '', baslik: '—' }, ...istasyonBul(ayarlar.tesis, e.st).mcs.map((m) => ({ deger: m.id, baslik: `${m.id} · ${m.name}` }))]} />
-            <Girdi etiket="Arıza" value={e.title} onChange={(o) => F('title', o.target.value)} placeholder="örn. Hidrolik kaçak, ayna basıncı düşük" />
+            {makine === undefined ? <label className="tc-alan"><span className="tc-alan-etiket">İstasyon<span className="tc-alan-zorunlu" aria-hidden="true"> *</span></span><IstasyonSecimi deger={e.st} degistir={(v) => edYaz({ ...e, st: v, mc: ilkMakine(v) })} alan /></label> : null}
+            <Secim etiket="Makine" required value={e.mc || ''} disabled={makine !== undefined || !e.st} onChange={(o) => F('mc', o.target.value)}
+              secenekler={[{ deger: '', baslik: e.st ? 'Makine seç' : 'Önce istasyon seç' }, ...(e.st ? istasyonBul(ayarlar.tesis, e.st).mcs : []).map((m) => ({ deger: m.id, baslik: `${m.id} · ${m.name}` })), ...(e.st ? [{ deger: ISTASYON_ARIZASI, baslik: 'İstasyon arızası (makine yok)' }] : [])]} />
+            <Girdi etiket="Arıza" required value={e.title} onChange={(o) => F('title', o.target.value)} placeholder="örn. Hidrolik kaçak, ayna basıncı düşük" />
           </>
         ) : (
           <>
@@ -94,7 +97,7 @@ export function Arizalar({ liste, yenile, soyle, makine }: { liste: Maint[]; yen
       <div className="tc-ay3-dugmeler">
         <Dugme onClick={() => edYaz(null)}>Vazgeç</Dugme>
         {e.isNew
-          ? <Dugme type="submit" tur="birincil" simge="check" disabled={!e.title}>Arıza kaydı aç</Dugme>
+          ? <Dugme type="submit" tur="birincil" simge="check" disabled={!e.title || !e.st || !e.mc}>Arıza kaydı aç</Dugme>
           : <Dugme type="submit" tur="birincil" simge="check" disabled={!e.cause}>Kapat · makine hazır</Dugme>}
       </div>
     </form>

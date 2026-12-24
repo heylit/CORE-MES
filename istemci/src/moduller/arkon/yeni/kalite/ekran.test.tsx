@@ -15,7 +15,7 @@ const bolum = async (ad: string) => screen.findByRole('region', { name: ad }, { 
 const yazmalar = (l: Istek[]) => l.filter((i) => i.yontem === 'POST' && /\/(yaz|sil)$/.test(i.yol));
 const bekle = () => new Promise((r) => { setTimeout(r, 400); });
 
-const TESIS = { wcs: [{ id: 'W1', name: 'Talaşlı' }], sts: [{ id: 'S1', name: 'Torna', wc: 'W1', t: 'cnc' }], mcs: [{ id: 'M1', name: 'Tezgah', st: 'S1' }] };
+const TESIS = { wcs: [{ id: 'W1', name: 'Talaşlı' }], sts: [{ id: 'S1', name: 'Torna', wc: 'W1', t: 'cnc' }, { id: 'S2', name: 'Freze', wc: 'W1', t: 'cnc' }], mcs: [{ id: 'M1', name: 'Tezgah', st: 'S1' }, { id: 'M2', name: 'Tezgah 2', st: 'S2' }, { id: 'M3', name: 'Tezgah 3', st: 'S2' }] };
 const plan = [{ id: 1, nom: 'Ø20 h7', tol: 'h7', min: 19.979, max: 20, tool: 'Mikrometre' }];
 // kv belgeleri depoda { v } sarmalıyla durur (store.ts).
 const belgeler = {
@@ -55,6 +55,35 @@ describe('A4 sayfaları', () => {
     expect(within(b).getByRole('button', { name: /Yapıldı/ })).toBeTruthy();
   }, 30000);
 
+  it('4965: arıza kaydında istasyon hazır seçili gelmez, seçilmeden kaydedilmez; tek makineli istasyonda makine kendiliğinden gelir', async () => {
+    const istekler = sunucuKur(BAKIM, { belgeler });
+    arkonAc('/arkon/bakim');
+    const b = await bolum('Üretim');
+    fireEvent.click(await within(b).findByRole('button', { name: /Arıza kaydı aç/ }, { timeout: 10000 }));
+    const f = within(within(b).getByRole('form', { name: 'Yeni arıza' }));
+    const ist = f.getByLabelText<HTMLSelectElement>('İstasyon'), mak = f.getByLabelText<HTMLSelectElement>(/^Makine/), ac = f.getByRole<HTMLButtonElement>('button', { name: 'Arıza kaydı aç' });
+    expect([ist.value, mak.value]).toEqual(['', '']);
+    fireEvent.change(f.getByLabelText(/^Arıza/), { target: { value: 'ORN kaçak' } });
+    expect(ac.disabled).toBe(true);
+    fireEvent.submit(within(b).getByRole('form', { name: 'Yeni arıza' }));
+    await bekle();
+    expect(yazmalar(istekler)).toEqual([]);
+    fireEvent.change(ist, { target: { value: 'S1' } });
+    expect([mak.value, ac.disabled]).toEqual(['M1', false]);
+    // Çok makineli istasyonda makine ya da "istasyon arızası" seçilmeden kayıt açılmaz.
+    fireEvent.change(ist, { target: { value: 'S2' } });
+    expect([mak.value, ac.disabled]).toEqual(['', true]);
+    fireEvent.submit(within(b).getByRole('form', { name: 'Yeni arıza' }));
+    await bekle();
+    expect(yazmalar(istekler)).toEqual([]);
+    fireEvent.change(mak, { target: { value: [...mak.options].find((o) => o.text.startsWith('İstasyon arızası'))!.value } });
+    fireEvent.click(ac);
+    await waitFor(() => { expect(yazmalar(istekler).length).toBeGreaterThan(0); });
+    const govde = JSON.stringify(yazmalar(istekler));
+    expect(govde).toContain('ORN kaçak');
+    expect(govde).toMatch(/"mc":""/);
+  }, 20000);
+
   it('Bakım: kalite rolüne açık değildir, ilk açık sayfasına geçer (eski firstPage)', async () => {
     sunucuKur(KALITE, { belgeler });
     arkonAc('/arkon/bakim');
@@ -86,6 +115,19 @@ describe('A4 sayfaları', () => {
     const adresler = vi.mocked(fetch).mock.calls.map((c) => String(c[0])).filter((a) => a.includes('/oee/rapor'));
     expect(new URL(adresler.at(-1)!, 'http://tmi.yerel').searchParams.get('vardiya')).toBe('A');
     expect(adresler.at(-1)).toMatch(/sinirlar=\d+%2C\d+/);
+  }, 20000);
+
+  it('4965: çalışması, adedi ve duruşu olmayan istasyon %0 değil "Veri yok"; duruşu yazılı istasyonda %0 kalır', async () => {
+    const bos = { ...olcu(0, 0), hurda: 0, calismaDk: 0, kullanilabilirlik: 0, performans: null, kalite: null };
+    sunucuKur(YONETICI, { belgeler, uclar: { 'GET /oee/rapor': { ...raporCevabi, gunler: Array.from({ length: 7 }, () => bos), istasyonlar: [{ kod: 'S1', ...bos }] } } });
+    arkonAc('/arkon/raporlar');
+    const b = await bolum('Raporlar');
+    const satir = within(await within(b).findByRole('table', { name: 'İstasyonlar' }, { timeout: 10000 })).getAllByRole('row')[1]!;
+    expect(satir.textContent).toContain('Veri yok');
+    expect(satir.textContent).not.toContain('0%');
+    // Günlük çubukta da veri olmayan gün sıfır yazmaz.
+    const gunluk = within(b).getByRole('region', { name: 'OEE · günlük' });
+    expect(gunluk.textContent!.match(/—/g)?.length).toBeGreaterThanOrEqual(7);
   }, 20000);
 
   it('Raporlar: süzgeç değişince okuma düşerse eski sayı kalmaz; geç gelen eski cevap yeni süzgecin üstüne yazmaz', async () => {

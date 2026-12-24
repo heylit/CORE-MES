@@ -29,6 +29,9 @@ describe('A6 Ayarlar', () => {
     expect(await altSekmeler(b)).toEqual(['Genel', 'Tesis', 'Kişiler ve yetkiler', 'Üretim', 'Sistem']);
     expect(b.querySelector('.tc-ay-bant .tc-ay-saat')?.textContent, 'saat ve vardiya eski yerinde').toMatch(/^\d\d:\d\d\S/);
     expect(within(b).getByRole('heading', { name: 'Ekran modülleri' })).toBeTruthy();
+    expect(within(b).getByText('Performans modu')).toBeTruthy();
+    // 4965: yeni terminalin okumadığı anahtarlar gösterilmez.
+    expect(within(b).queryByText(/İş mili yükü|Otomatik parça sayımı/)).toBeNull();
     expect(within(b).getByRole('button', { name: /Çizim stüdyosunu aç/ })).toBeTruthy();
 
     fireEvent.click(within(b).getByRole('tab', { name: 'Tesis' }));

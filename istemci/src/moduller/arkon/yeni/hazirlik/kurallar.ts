@@ -339,7 +339,7 @@ export function numunePlaniYaz(p: Pick<Pkg, 'plan'>, rs: readonly NumuneKurali[]
 // 4212: `asilir` eksik, ayar açıkken gerekçeyle aşılabilir (işi tezgahta göstermeyen ya da stok/kalite kaydını bozan eksik aşılmaz).
 // 4471: `madde` gönderirken eksik bilgi satırıdır; karar ortak kuraldan (gonderme-kurallari.ts) ve Üretim kuralları satırının etkisinden gelir:
 // Durdurur aşılmaz, Gerekçeyle geç `asilir`, Uyarır `soft` (iş gider, sunucu eksikleri yayın geçmişine yazar).
-export interface Denetim { k: string; ok: boolean; l: string; d: string; soft?: boolean; asilir?: boolean; madde?: GondermeMaddesi; etki?: TerminalEtkisi }
+export interface Denetim { k: string; ok: boolean; l: string; d: string; soft?: boolean; asilir?: boolean; madde?: GondermeMaddesi; etki?: TerminalEtkisi; oneri?: true }
 export type GondermeEtkileri = Readonly<Partial<Record<GondermeMaddesi, TerminalEtkisi>>>;
 export function istasyonDenetimi(p: Pick<Pkg, 'st' | 'opType' | 'id' | 'target' | 'partNo' | 'part' | 'no' | 'rev'>): Denetim[] {
   const t = isTuru(p), c = istasyonAyari(p);
@@ -385,7 +385,7 @@ function hamDenetim(p: Pkg, tesis: Plant): Denetim[] {
       k: 'docs', madde: 'gonderme-resim', ok: !!p.primary, l: 'Ana teknik resim seçildi',
       d: pdf ? pdf.name : mdl ? mdl.name + ' (modelden resim)' : turlu ? 'İsteğe bağlı · bu iş türünde resim şart değil' : 'PDF veya 3B model ekle', soft: turlu,
     },
-    { k: 'docs', ok: !!mdl, l: '3B model eklendi', d: mdl ? mdl.name : 'İsteğe bağlı · STEP önerilir', soft: true },
+    { k: 'docs', ok: !!mdl, l: '3B model eklendi', d: mdl ? mdl.name : 'İsteğe bağlı · STEP önerilir', soft: true, oneri: true },
     {
       k: 'plan', madde: 'gonderme-plan', ok: p.plan.length > 0, l: 'Kontrol planı hazır',
       d: p.plan.length ? p.plan.length + ' nokta · ' + p.plan.filter((b) => b.crit).length + ' kritik'
@@ -400,6 +400,14 @@ function hamDenetim(p: Pkg, tesis: Plant): Denetim[] {
 
 // Durduran eksikler. Hepsi Gerekçeyle geç satırındaysa madde adları döner (sunucu eksikle satırında bu adları ister); biri bile aşılamazsa
 // ya da eksik yoksa null.
+// Hazırlık adımının işareti: göndermeyi durduran eksik `eksik`, durdurmayan eksik `bos`, denetimlerinin hepsi dolu olan
+// `tamam`; denetimi olmayan adım `yok`: yeşil gösterilmez. Öneri satırı (3B model) işareti değiştirmez.
+export type SekmeHali = 'tamam' | 'bos' | 'eksik' | 'yok';
+export function sekmeHali(v: readonly Denetim[], sekme: string): SekmeHali {
+  const l = v.filter((x) => !x.oneri && (x.k === sekme || (sekme === 'docs' && x.k === 'plan')));
+  if (l.some((x) => !x.ok && !x.soft)) return 'eksik';
+  return l.length === 0 ? 'yok' : l.every((x) => x.ok) ? 'tamam' : 'bos';
+}
 export const durduranlar = (v: readonly Denetim[]): Denetim[] => v.filter((x) => !x.ok && !x.soft);
 const maddeAdlari = (v: readonly Denetim[]): string[] => [...new Set(v.map((x) => (x.madde ? GONDERME_MADDE_ADI[x.madde] : x.l)))];
 export function asilacakEksikler(v: readonly Denetim[]): string[] | null {
@@ -416,9 +424,9 @@ export const gonderilemezMetni = (adlar: readonly string[]): string => `Gönderi
 // 4471: Uyarır satırıyla gidecek eksikler (gönderim penceresinde bilgi; sunucu aynı adları yayın geçmişine yazar).
 export const uyarilacakMaddeler = (v: readonly Denetim[]): string[] => maddeAdlari(v.filter((x) => !x.ok && x.soft && x.etki === 'gec'));
 // 4471: terminaldeki sürüm Uyarır satırıyla eksik gittiyse (son yayın satırında `uyari`) Takip süzgeci ve rozet; yeni tam sürüm düşürür.
-export const uyariylaGonderildi = (p: Pick<Pkg, 'history'> | undefined): boolean => {
+export const uyariylaGonderildi = (p: Pick<Pkg, 'history' | 'status'> | undefined): boolean => {
   const h = p?.history;
-  return !!h && h.length > 0 && (h[h.length - 1]!.uyari?.m.length ?? 0) > 0;
+  return p?.status !== 'draft' && !!h && h.length > 0 && (h[h.length - 1]!.uyari?.m.length ?? 0) > 0;
 };
 // 4212: işin terminaldeki sürümü eksikle gönderildiyse (son yayın satırında `eksikle` var) rozet gösterilir; yeni tam sürüm rozeti kaldırır.
 export const eksikleGonderildi = (p: Pick<Pkg, 'history'> | undefined): boolean => {

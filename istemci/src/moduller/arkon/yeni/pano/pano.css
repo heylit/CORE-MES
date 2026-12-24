@@ -140,6 +140,7 @@
 
 /* Anomali */
 .tc-ay3-anom { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--kuyruk-genis)), 1fr)); gap: var(--b-3); }
+.tc-ay3-anom > .tc-ay3-kutu { align-content: start; }
 .tc-ay3-anom-satir { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--b-2); padding: var(--b-2) 0; border-top: 1px solid var(--edge); }
 .tc-ay3-anom-sag { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); grid-column: 1 / -1; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-ay3-anom-ozet { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--kuyruk-genis)), 1fr)); gap: var(--b-3); }

@@ -62,6 +62,22 @@ interface KaynakPayi { kaynak: Kaynak; yer: PlanYeri[]; gunBasi?: { hedef: numbe
 const ayni = (a: Kaynak, b: Kaynak): boolean => a.tur === b.tur && a.id === b.id;
 const gunYerleri = (g: GunlukHedefGirdisi): PlanYeri[] => g.planYerleri.filter((y) => y.bitis > g.gunBasi && y.baslangic < g.gunSonu);
 
+// İşin bu kaynaktaki plan yerlerine göre şu ana kadar beklenen adet; hesaplanamayan yer 0 sayılır (geride denmez).
+function plandanBeklenen(g: GunlukHedefGirdisi, a: Adim, isEmriId: number, p: KaynakPayi): number {
+  const takvim = g.takvimler.get(kaynakAnahtari(p.kaynak)) ?? null;
+  if (takvim === null) return 0;
+  const onceki = g.oncekiIyi.get(isEmriId) ?? 0;
+  return p.yer.reduce((t, yer) => {
+    if (yer.baslangic >= g.an) return t;
+    const r = uretimHedefi({
+      pencereler: kes(kes(takvim, g.gunBasi, g.gunSonu), yer.baslangic, yer.bitis), baslama: Math.max(yer.baslangic, g.gunBasi),
+      kalanHazirlikDk: yer.baslangic >= g.gunBasi && onceki === 0 ? a.ayarDk : 0, cevrimSn: cevrimSn(a), cevrimdeParca: a.cevrimdeParca,
+      kalanAdet: yer.adet ?? Math.max(0, a.adet - onceki), an: g.an,
+    });
+    return t - (r.hedef === null ? 0 : r.planaGore ?? 0);
+  }, 0);
+}
+
 // İşin o günkü payları, kaynak başına: iş birden çok kaynakta görünse de (bölünmüş plan, plandakinden başka makinede çalışma) yapılan ve
 // kesin hedef kaynaklara paylaşılır, toplamları işin kendisini aşmaz. Yapılan sayımın makinesinden; makinesi bilinmeyen adet işin
 // çalıştığı kaynağa, o bilinmiyorsa ilk yere yazılır.
@@ -88,6 +104,12 @@ function isPaylari(g: GunlukHedefGirdisi, isEmriId: number, a: Adim, yerler: rea
   const asil = (a.kaynak === null ? undefined : paylar.find((p) => ayni(p.kaynak, a.kaynak!))) ?? paylar[0];
   if (asil !== undefined) asil.yapilan += kalanAdet;
 
+  // Plana göre: plandaki saatine göre şimdiye kadar beklenen adet; saati geçtiği hâlde başlamayan iş de geridedir.
+  const suAn = a.durum !== 'tamam' && a.durum !== 'iptal' && g.an >= g.gunBasi && g.an < g.gunSonu;
+  if (suAn) for (const p of paylar) {
+    const beklenen = plandanBeklenen(g, a, isEmriId, p);
+    if (beklenen > 0) p.planaGore = p.yapilan - beklenen;
+  }
   if (!basladi || a.baslama === null || a.baslama >= g.gunSonu) return paylar;
   // Kesin hedef: iş başlayınca kalan vardiyadan, hazırlık dahil (bugün başladıysa ve henüz iyi parça yoksa ayar süresi düşülür). İş plan
   // yerinden başka kaynakta çalışıyorsa yalnız çalıştığı kaynakta; bölünmüş işte her yerde kendi parçasıyla.
@@ -96,7 +118,7 @@ function isPaylari(g: GunlukHedefGirdisi, isEmriId: number, a: Adim, yerler: rea
   const yerinde = a.kaynak === null || yerler.length === 0 || yerler.some((y) => ayni(y.kaynak, a.kaynak!));
   let emrinKalani = Math.max(0, a.adet - onceki - toplam);
   for (const p of paylar) {
-    if (yerinde && yerler.length > 0 ? p.yer.length === 0 : a.kaynak !== null && !ayni(p.kaynak, a.kaynak)) continue;
+    if (yerinde && yerler.length > 0 ? p.yer.length === 0 : a.kaynak !== null && !ayni(p.kaynak, a.kaynak)) { p.planaGore = null; continue; }
     const takvim = g.takvimler.get(kaynakAnahtari(p.kaynak)) ?? null;
     if (takvim === null) continue;
     const parca = p.yer.length === 0 || p.yer.some((y) => y.adet === null) ? null : p.yer.reduce((t, y) => t + (y.adet ?? 0), 0);
@@ -108,7 +130,8 @@ function isPaylari(g: GunlukHedefGirdisi, isEmriId: number, a: Adim, yerler: rea
     });
     if (r.hedef === null) { p.kesinNedeni = r.iletisi; continue; }
     p.kesin = r.hedef;
-    p.planaGore = r.planaGore;
+    // İş plandan önce başlayınca canlı plan yerini ileri alabilir: başlamasına göre geride olan plana göre önde görünmesin.
+    if (r.planaGore !== null) p.planaGore = Math.min(r.planaGore, p.planaGore ?? r.planaGore);
     emrinKalani -= Math.max(0, r.hedef - p.yapilan);
   }
   return paylar;

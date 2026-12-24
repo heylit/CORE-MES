@@ -48,6 +48,14 @@ describe('Günlük hedef (4640)', () => {
     expect(istekler.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/arkon/gunluk'))).toEqual([]);
   }, 20000);
 
+  it('4965: bir iş başlayınca makinenin hedefi yalnız ona düşmez; bekleyen işin planlananı da hedeftedir', async () => {
+    const isler = [is({ planlanan: 10, kesin: 10, yapilan: 3, planaGore: 0 }), is({ isEmriId: 12, emirNo: 'ORN-UE-2', durum: 'bekliyor', baslama: null, planlanan: 125, kesin: null, yapilan: 0, planaGore: null })];
+    sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': { ...CEVAP, kaynaklar: [kaynak({ planlanan: 135, kesin: 10, yapilan: 3, planaGore: 0, isler })] } } });
+    arkonAc('/arkon/uretim?bolum=hedef');
+    const tablo = await within(await bolum('Günlük hedef')).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
+    expect(tablo.querySelector('.tc-gh-hedef')?.textContent).toBe('13510 kesin · plan 135');
+  }, 20000);
+
   it('4953: plan dışı işin adedi hedefle karşılaştırılmaz, satırda ve özette ayrı yazılır; hedefi yalnız iş listesindedir', async () => {
     const disi = is({ isEmriId: 12, emirNo: 'ORN-UE-2', planBaslangic: null, planBitis: null, planlanan: null, kesin: 95, yapilan: 90, planaGore: 40, planDisi: true });
     const cevap = { ...CEVAP, kaynaklar: [kaynak({ kesin: 179, yapilan: 92, planaGore: 36, isler: [is(), disi] }), kaynak({ id: 3, kod: 'ORN-M3', planlanan: null, kesin: 95, yapilan: 90, planaGore: 40, isler: [disi] })] };
