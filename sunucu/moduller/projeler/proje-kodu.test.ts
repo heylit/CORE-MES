@@ -139,7 +139,7 @@ describe('proje kodu ve kategori (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await oku('/projeler?kategori=XYZ')).statusCode, 400);
   });
 
-  test('PRJ-47 (4974) aynı kaydet isteği iki kez gelince tek proje açılır, ikisi de aynı projeyi alır; yeni istek yeni projedir', async () => {
+  test('PRJ-56 (4974) aynı kaydet isteği iki kez gelince tek proje açılır, ikisi de aynı projeyi alır; yeni istek yeni projedir', async () => {
     const say = async () => (await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM projeler_proje WHERE ad = 'ORN çift basış'"))?.n;
     const kimlik = randomUUID();
     const govde = { ad: 'ORN çift basış', kategori: 'IDR' };
@@ -149,6 +149,10 @@ describe('proje kodu ve kategori (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(await say(), 1);
     assert.equal((await gonder('/projeler', govde)).statusCode, 200);
     assert.equal(await say(), 2);
+    const duzeltilen = randomUUID();
+    assert.equal((await gonder('/projeler', { ...govde, kategori: 'XYZ' }, duzeltilen)).statusCode, 400);
+    assert.equal((await gonder('/projeler', govde, duzeltilen)).statusCode, 200, 'reddedilen istek kimliği kilitlemez, düzeltilen form geçer');
+    assert.equal(await say(), 3);
   });
 
   test('kategori ve kısaltma kısıtları veritabanında da durur', async () => {

@@ -5,7 +5,7 @@ import type { Proje, ProjeDurumu, SiparisProjeleriCevabi, SiparistenProjeGovdesi
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { yenidenDenenebilirMi, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { tarihMetni } from './gorunum.ts';
@@ -98,6 +98,8 @@ function ProjeAcmaFormu({ siparis, kapat }: { siparis: SiparisAyrintisi; kapat: 
   // Pencere tek kimlik taşır: çift basış ya da kopan bağlantıdan sonraki yeniden deneme ikinci projeyi açmaz.
   const [istekKimligi] = useState(yeniIstekKimligi);
   const suruyor = useRef(false);
+  // Sonucu bilinmeyen denemeden sonra gelen ret projenin açılmadığını göstermez.
+  const [acilmisOlabilir, acilmisOlabilirYaz] = useState(false);
   const komut = useMutation({
     mutationFn: () => api.post<Proje>(`/projeler/siparisten/${siparis.id}/ac`, {
       kod, ad, baslangic: baslangic || null, bitis: bitis || null, aciklama: aciklama || null,
@@ -106,6 +108,11 @@ function ProjeAcmaFormu({ siparis, kapat }: { siparis: SiparisAyrintisi; kapat: 
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparis.id) });
       bildir('tamam', `${p.kod} projesi açıldı.`);
       kapat();
+    },
+    onError: (h) => {
+      if (!yenidenDenenebilirMi(h)) return;
+      acilmisOlabilirYaz(true);
+      void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparis.id) });
     },
     onSettled: () => { suruyor.current = false; },
   });
@@ -141,7 +148,13 @@ function ProjeAcmaFormu({ siparis, kapat }: { siparis: SiparisAyrintisi; kapat: 
         <div className="tc-form-tam">
           <CokSatir etiket="Açıklama" value={aciklama} maxLength={1000} onChange={(e) => { aciklamaYaz(e.target.value); }} />
         </div>
-        {komut.isError && <p className="tc-form-tam" role="alert">{hataIletisi(komut.error, 'Proje açılamadı')}</p>}
+        {komut.isError && (
+          <p className="tc-form-tam tc-sp-hata" role="alert">
+            {acilmisOlabilir && !yenidenDenenebilirMi(komut.error)
+              ? 'Proje açılmış olabilir. Bu pencereyi kapatıp siparişin proje listesine bakın; yoksa yeniden açın.'
+              : hataIletisi(komut.error, 'Proje açılamadı')}
+          </p>
+        )}
       </form>
     </Pencere>
   );

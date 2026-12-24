@@ -1,5 +1,6 @@
 /* 4455: Onaylar ve Vekaletler (B Pano). */
 .tc-onay-sayfa { display: flex; flex-direction: column; gap: var(--b-4); }
+.tc-onay-vekalet-ac { margin-top: var(--b-3); }
 .tc-onay-not { color: var(--muted); font-size: var(--yazi-s); }
 .tc-onay-kayit { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
 /* 4663: "Siz gönderdiniz" rozeti yazı genişliğinde kalır. */

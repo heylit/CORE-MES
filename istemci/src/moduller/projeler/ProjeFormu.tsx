@@ -1,13 +1,14 @@
 import { useDeferredValue, useId, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import type {
-  FirmaSecenekleriCevabi, Proje, ProjeDurumu, ProjeGuncelleGovdesi, ProjeOlusturGovdesi, SablonSecenekleriCevabi, SiparisSecenekleriCevabi,
+  FirmaSecenekleriCevabi, Proje, ProjeDurumu, ProjeGuncelleGovdesi, ProjeOlusturGovdesi, SablonSecenekleriCevabi, SiparisProjeleriCevabi, SiparisSecenekleriCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
 import { GENEL_PROJE_EKI, MUSTERI_KATEGORISI, PROJE_KATEGORILERI, genelOlurMu, kategoriAdi, type ProjeKategorisi } from '#paylasilan/sozlesme/proje-kategorileri.ts';
 import { CokSatir, Dugme, Girdi, IsaretKutusu, Pencere, Secim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi } from '../../ortak/veri/firma-kodlari.tsx';
-import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { yenidenDenenebilirMi, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { DURUMLAR, DURUM_METNI, MALIYET_ISLEMI, tarihMetni } from './gosterim.ts';
@@ -64,6 +65,23 @@ function SiparisSecimi({ siparisId, hata, degistir }: {
         }}
       />
     </>
+  );
+}
+
+// Aynı siparişe ikinci proje açılabilir; işin iki projeye dağılmaması için var olanlar bağıyla gösterilir (PRO-3).
+function SiparisinProjeleri({ siparisId }: { siparisId: string }) {
+  const projeler = useQuery({
+    queryKey: anahtarlar.siparisinProjeleri(siparisId),
+    queryFn: () => api.get<SiparisProjeleriCevabi>(`/projeler/siparis/${siparisId}`),
+  });
+  const liste = projeler.data?.projeler ?? [];
+  if (liste.length === 0) return null;
+  return (
+    <p className="tc-form-tam tc-prj-uyari" role="status">
+      {'Bu siparişin projesi var: '}
+      {liste.map((p, i) => <span key={p.id}>{i > 0 && ', '}<Link to={`/projeler/${p.id}`}>{`${p.kod} ${p.ad}`}</Link></span>)}
+      {'. Yine de yeni proje açabilirsiniz.'}
+    </p>
   );
 }
 
@@ -133,6 +151,8 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
   // Kaydet de aynı isteği yineler. İşaret, düğme kapanmadan gelen ikinci basışı durdurur.
   const [istekKimligi] = useState(yeniIstekKimligi);
   const suruyor = useRef(false);
+  // Sonucu bilinmeyen denemeden sonra gelen ret (alan değiştiyse kimlik reddi) projenin açılmadığını göstermez.
+  const [acilmisOlabilir, acilmisOlabilirYaz] = useState(false);
   const komut = useMutation({
     mutationFn: () => (proje === null
       ? api.post<Proje>('/projeler', {
@@ -151,6 +171,12 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
       kapat();
       // Yeni projede ilk iş görev ve kilometre taşı yazmaktır; kullanıcı listede aramadan ayrıntıya geçer.
       if (proje === null) acildi?.(kayit, sablon === SABLONSUZ ? null : sablon);
+    },
+    onError: (h) => {
+      if (proje !== null || !yenidenDenenebilirMi(h)) return;
+      acilmisOlabilirYaz(true);
+      // Kişi listeye bakmaya yönlendirilir: eski listede görünmeyen proje ikinci kez açılmasın.
+      void istemci.invalidateQueries({ queryKey: anahtarlar.kok });
     },
     onSettled: () => { suruyor.current = false; },
   });
@@ -223,6 +249,7 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
           if (bitis === '' || bitis === termin) bitisYaz(t ?? '');
           terminYaz(t);
         }} />}
+        {proje === null && siparisId !== '' && <SiparisinProjeleri siparisId={siparisId} />}
         {proje === null && kategori === MUSTERI_KATEGORISI && siparisId === '' && (
           <FirmaSecimi firmaId={firmaId} firmaAd={null} hata={firmaHatasi} degistir={(id) => { firmaYaz(id); firmaHatasiYaz(undefined); }} />
         )}
@@ -260,7 +287,13 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
         <div className="tc-form-tam">
           <CokSatir etiket="Açıklama" value={aciklama} maxLength={1000} onChange={(e) => { aciklamaYaz(e.target.value); }} />
         </div>
-        {komut.isError && <p className="tc-form-tam tc-prj-hata" role="alert">{hataIletisi(komut.error, 'Proje kaydedilemedi')}</p>}
+        {komut.isError && (
+          <p className="tc-form-tam tc-prj-hata" role="alert">
+            {acilmisOlabilir && !yenidenDenenebilirMi(komut.error)
+              ? 'Proje açılmış olabilir. Bu pencereyi kapatıp Projeler listesine bakın; yoksa yeniden açın.'
+              : hataIletisi(komut.error, 'Proje kaydedilemedi')}
+          </p>
+        )}
       </form>
     </Pencere>
   );

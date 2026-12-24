@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { TakvimCevabi, TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { Takvim, TakvimKanban, TakvimTablo } from './Takvim.tsx';
@@ -154,6 +154,35 @@ describe('Takvim ekranı', () => {
     fireEvent.change(screen.getByPlaceholderText('No, firma, kişi ara'), { target: { value: 'CAGRI sirketi' } });
     expect(screen.getByText('Sipariş S-8')).toBeTruthy();
     expect(screen.queryByText('Sipariş S-1')).toBeNull();
+  });
+
+  it('TAK-3: arama ve gizlenen kaynak adrese yazılır, adresten açılır; bilinmeyen kaynak adı yok sayılır', async () => {
+    sunucuKur();
+    const Adres = () => <output data-testid="adres">{useLocation().search}</output>;
+    cizdir(<><TakvimTablo /><Adres /></>, '/takvim/tablo?gizle=vergi,yok');
+    expect(await screen.findByText('Sipariş S-7')).toBeTruthy();
+    expect(screen.queryByText('KDV beyannamesi')).toBeNull();
+    const kaynaklar = () => within(screen.getByRole('group', { name: 'Kaynaklar' }));
+    fireEvent.click(kaynaklar().getByText('Vergi beyanı'));
+    expect(screen.getByText('KDV beyannamesi')).toBeTruthy();
+    fireEvent.click(kaynaklar().getByText('Sipariş termini'));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'kdv' } });
+    const adres = new URLSearchParams(screen.getByTestId('adres').textContent);
+    expect([adres.get('gizle'), adres.get('ara')]).toEqual(['siparis', 'kdv']);
+    cleanup();
+    cizdir(<TakvimTablo />, `/takvim/tablo?${adres.toString()}`);
+    expect(await screen.findByText('KDV beyannamesi')).toBeTruthy();
+    expect(screen.queryByText('Sipariş S-7')).toBeNull();
+  });
+
+  it('TAK-3: menüden aramasız adrese gelince kutu boşalır', async () => {
+    sunucuKur();
+    cizdir(<><TakvimTablo /><Link to="/takvim/tablo">ORN menü</Link></>, '/takvim/tablo?ara=kdv');
+    expect(await screen.findByText('KDV beyannamesi')).toBeTruthy();
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('kdv');
+    fireEvent.click(screen.getByRole('link', { name: 'ORN menü' }));
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('Sipariş S-7')).toBeTruthy();
   });
 
   it('TKV-4: tablo metni Türkçe harf ve sayı sırasıyla dizer', async () => {

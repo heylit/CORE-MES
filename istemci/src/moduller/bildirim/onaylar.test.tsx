@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { OnaylarCevabi, OnaySatiri } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { BekleyenOnaylar, OnayGecmisi } from './Onaylar.tsx';
+import { BekleyenOnaylar, OnayGecmisi, OnayVekaletleri } from './Onaylar.tsx';
 import { rotalar } from './rotalar.tsx';
 
 // 4455 D1 (B Pano): modül kutuları, bekleyen tablo, satırdan kayda gidiş, boş durum. Veriler uydurmadır (ORN-).
@@ -110,12 +110,17 @@ describe('Onaylar ve Vekaletler, Bekleyen (4455 B Pano)', () => {
 
   it('satın alma onayı olmayan onaycıda vekalet listesi istenmez', async () => {
     const c = kur(<BekleyenOnaylar />, { bekleyen: [], islemler: ['malzemeler.onayla', 'sayfa.onaylar'] });
-    expect(await screen.findByText('Vekalet şimdilik yalnız satın alma onayı için verilebiliyor.')).toBeTruthy();
+    expect(await screen.findByText('Şimdilik yalnız satın alma onayı devredilir.')).toBeTruthy();
     expect(c.includes('/kisiler/vekaletler')).toBe(false);
   });
 });
 
 describe('Onaylar ve Vekaletler, Geçmiş (4455)', () => {
+  it('ONY-2: Vekaletler sekmesi yalnız satın alma onayının devredildiğini söyler', () => {
+    kur(<OnayVekaletleri />, {});
+    expect(screen.getByText(/Şimdilik yalnız satın alma onayı devredilir; öteki onaylar devredilmez\./)).toBeTruthy();
+  });
+
   it('dönem cipi gün sınırını gönderir; kararı bilinmeyen kapanış "Kapandı"', async () => {
     const c = kur(<OnayGecmisi />, { gecmis: [{ ...satir(9, 'malzemeler', 'ORN-MK-9 kartı', 5), kapandi: once(1) }] });
     expect((await screen.findAllByText('Kapandı')).length).toBeGreaterThan(0);

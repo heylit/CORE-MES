@@ -87,6 +87,12 @@ button.tc-prj-pano-kart { cursor: pointer; }
 @media (max-width: 767px) {
   .tc-prj-liste-tablo [data-kip="kart"] .tc-tablo td:is([data-baslik="Müşteri"], [data-baslik="Başlangıç"], [data-baslik="Bitiş"]) { display: none; }
 }
+.tc-prj-uyari { margin: 0; color: var(--hold); overflow-wrap: anywhere; }
+.tc-prj-uyari a { color: var(--ink); font-weight: 600; text-decoration: underline; }
+/* Dar bilgisayarda on bir sütun sığmayınca liste karta dönüyordu (PRO-4): bu sütunlar ayrıntıdadır, süzgeci araç satırındadır. */
+@media (min-width: 1024px) and (max-width: 1599px) {
+  .tc-prj-liste-tablo .tc-tablo :is(th, td):is([data-sutun="kategori"], [data-sutun="firmaKodu"], [data-sutun="baslangic"], [data-sutun="sonuc"]) { display: none; }
+}
 /* 3244: bitiş ve kalem termini yanında bağ işareti; sipariş kalemlerinde parti çipleri ve kalemden açılan emirler. */
 .tc-prj-logo-kod { font-family: var(--font-mono); user-select: all; }
 .tc-prj-logo-not { color: var(--muted); }

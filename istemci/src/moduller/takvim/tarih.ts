@@ -29,7 +29,9 @@ export const GUN_ADLARI = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'] as 
 
 const ayAdi = (t: string): string => AY_ADLARI[Number(t.slice(5, 7)) - 1] ?? '';
 export const gunNo = (t: string): number => Number(t.slice(8, 10));
-export const tarihMetni = (t: string): string => `${gunNo(t)} ${ayAdi(t).slice(0, 3)} ${GUN_ADLARI[haftaGunu(t)] ?? ''}`;
+// Yıl yalnız bugünün yılından farklıysa yazılır: iki yıl önceki gecikme bu yılınki sanılmasın (TAK-4).
+export const tarihMetni = (t: string, bugun: string): string =>
+  `${gunNo(t)} ${ayAdi(t).slice(0, 3)} ${t.slice(0, 4) === bugun.slice(0, 4) ? '' : `${t.slice(0, 4)} `}${GUN_ADLARI[haftaGunu(t)] ?? ''}`;
 export const ayBasligi = (t: string): string => `${ayAdi(t)} ${t.slice(0, 4)}`;
 export const haftaBasligi = (t: string): string => {
   const son = gunEkle(t, 6);

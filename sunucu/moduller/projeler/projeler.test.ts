@@ -287,7 +287,7 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
     });
   });
 
-  test('PRJ-47 (4974) siparişten proje açma isteği iki kez gelince tek proje açılır, ikincisi hata değil aynı projeyi alır', async () => {
+  test('PRJ-56 (4974) siparişten proje açma isteği iki kez gelince tek proje açılır, ikincisi hata değil aynı projeyi alır', async () => {
     const s = await siparisAc(await firmaAc('Deneme Çift Basış'), true);
     const istek = () => app.inject({
       method: 'POST', url: `/api/projeler/siparisten/${s.id}/ac`, payload: { kod: 'ORN.CIFT', ad: 'ORN çift basış' }, headers: { cookie: yonetici, 'istek-kimligi': kimlik },
