@@ -26,3 +26,9 @@ export const kararNakliEkle = (db: Db, emirId: number, g: KararGrubu, hedefKart:
      SELECT $1, $2, $3, 'karar_bekliyor', x.adet, true, $5::timestamptz, $4, x.kart, $8, $9::timestamptz, $10
        FROM (VALUES (-$6::int, $7::int), ($6::int, $11::int)) x (adet, kart)`,
     [emirId, g.kisiId, g.istasyonId, g.isEmriId, uretimAni, adet, g.refakatPartisiId, kararVerenId, kararAni, g.makineId, hedefKart]);
+
+// Adımda lotlara yazılmış sağlam (5020).
+export const adimdakiLotSayimlari = (db: Db, emirler: readonly number[], opNo: number): Promise<{ refakatPartisiId: number; saglam: number }[]> =>
+  db.sorgu(`SELECT s.refakat_partisi_id AS "refakatPartisiId", sum(s.adet)::int AS saglam FROM uretim_sayimi s JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
+     WHERE s.emir_id = ANY($1::int[]) AND i.op_no = $2 AND s.tur = 'saglam' AND s.refakat_partisi_id IS NOT NULL
+     GROUP BY 1 HAVING sum(s.adet) > 0 ORDER BY 1`, [emirler, opNo]);

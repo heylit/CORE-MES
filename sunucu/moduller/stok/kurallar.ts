@@ -1485,6 +1485,11 @@ export function tasinanAdet(tasinan: bigint, adet: number, birimMiktar: string):
   }
   return alt;
 }
+// Miktarın karşıladığı tam adet. Adedin miktarı toplamda yukarı yuvarlanır; bir adedin yuvarlanmışına bölmek kesirli birimde adet düşürür.
+export function tamAdetSayisi(miktar: bigint, birimMiktar: string): bigint {
+  const onBinde = onBindeOku(birimMiktar);
+  return miktar <= 0n || onBinde <= 0n ? 0n : (miktar * 10n) / onBinde;
+}
 export function adetMiktari(adetBinde: bigint, birimMiktar: string, bolen = 1, onceki = 0n): bigint {
   const b = BigInt(Math.max(1, bolen));
   const onBinde = onBindeOku(birimMiktar);
@@ -1950,7 +1955,9 @@ export const DOGRUDAN_SEVK_GKK = 'Arkasında GKK olan fason dönüşü önce kal
 export const DOGRUDAN_SEVK_HEDEF_YOK = 'Doğrudan sevk için sonraki adım firması seçili bir fason olmalı (yeni kontrol modelli emirde).';
 export const DOGRUDAN_SEVK_GERI_ALMA = 'Bu hareket firmadan firmaya doğrudan sevkin parçası; parça sonraki firmaya çıktığı için geri alınırsa konum eksiye düşer. Farkı Stok Merkezi\'nde hareketle düzeltin.';
 export const DOGRUDAN_SEVK_EKSIK = 'Girişin hepsi sonraki firmaya çıkarılamadı; doğrudan sevk yazılmadı.';
-export const FASON_DONUS_PARCA_GITMEDI = 'Bu işin gönderimi stoktan parça taşımadan yazılmış (gönderirken istasyonda parça yoktu); firmanın Yolda konumunda bu işin parçası yok. Dönüşten önce parça, fasona giden adımın statüsüyle firmanın Yolda konumunda olmalı: stoğa alıp oraya taşıyın; statüsü farklıysa statü değiştirme yetkisi olan kişi Stok Merkezi > malzeme sayfasında bakiye satırındaki "Statü değiştir" ile değiştirir.';
+// elleOlur: işin parçası hammaddenin işlenmiş hâliyse eksik malzemeyi işe vermek dönüşü açar; ilk adımı fason olan ve dallı işte açmaz.
+export const fasonDonusParcaGitmedi = (elleOlur: boolean): string =>
+  `Bu işin gönderimi stoktan parça taşımadan yazılmış (gönderirken istasyonda parça yoktu); firmada bu işin parçası yok.${elleOlur ? ' İşin hammaddesi eksik verildiyse Stok Merkezi\'nde "Üretime sarf" nedeniyle bu işe verin, dönüşü yeniden yazın.' : ''} Parça başka bir konumdaysa firmanın Yolda konumuna taşıyıp dönüşü yeniden yazın.`;
 // 4825: red dönen parça yeni kalite kararı beklemez; kişi onu sağlam parçayla karıştırmasın diye adedi söylenir.
 export const fasonRedDondu = (adet: number, dogrudanSevk: boolean): string =>
   `Dönen parçanın ${String(adet)} adedi red: karantinaya red girdi${dogrudanSevk ? ', sonraki firmaya gitmedi' : ''}. Kararı Kalite Merkezi'ndeki uygunsuzluk kaydındadır.`;

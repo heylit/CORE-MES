@@ -654,6 +654,12 @@ export function fasonDonusIslemleri(db: Db, isEmriIdleri: readonly number[]): Pr
     `SELECT id, is_emri_id AS "isEmriId", adet, xmin::text AS islem FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = ANY($1::int[]) AND yon = 'donus' ORDER BY id`,
     [[...isEmriIdleri]]);
 }
+// 5020: adımın duran gidişleri, eskiden yeniye: düzeltilmiş net adet ve stok taşımasını bulduran işlem ile an.
+export function acikFasonGidisleri(db: Db, isEmriId: number): Promise<{ id: number; net: number; islem: string; zaman: string }[]> {
+  return db.sorgu(
+    `SELECT f.id, (f.adet + COALESCE((SELECT sum(t.adet) FROM uretim_emirleri_fason_hareketi t WHERE t.ters_hareket_id = f.id), 0))::int AS net, f.xmin::text AS islem, ${ISO('f.zaman')} AS zaman
+       FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = $1 AND ${CANLI_GIDIS('f')} ORDER BY f.zaman, f.id`, [isEmriId]);
+}
 export async function fasonHareketiIslemi(db: Db, id: number): Promise<string | null> {
   return (await db.tek<{ x: string }>('SELECT xmin::text AS x FROM uretim_emirleri_fason_hareketi WHERE id = $1', [id]))?.x ?? null;
 }
