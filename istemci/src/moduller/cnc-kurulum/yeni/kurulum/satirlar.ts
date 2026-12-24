@@ -1,7 +1,7 @@
 import { save, state } from '../depo.ts';
 import { D, defaults } from '../durum.ts';
 import { clamp, pad2 } from '../bicim.ts';
-import { allCons, allGauges, allMachines, allMaterials, bt, byId, cust, dirtyUsage, machine, tkey, toolLib, tools, magaziniYaz } from '../secici.ts';
+import { allCons, allGauges, allMachines, allMaterials, bt, byId, cust, dirtyUsage, machine, tkey, toolLib, tools } from '../secici.ts';
 import type { Kalem } from '../veri/tipler.ts';
 import type { RenkAdi } from './renk.ts';
 
@@ -48,7 +48,7 @@ export function rowDefs(): CarkAdimi[] {
   const fix = D.FIX[tk].concat(cust('fix', tk)).filter((f) => !f.only || f.only === m.id), jaws = D.JAWS[tk].concat(cust('jaw', tk));
   const zero = D.ZERO[zg].concat(cust('meas', zg).filter((c) => c.kind.indexOf('z_') === 0)), wcs = D.WCS[m.ctrl];
   b.fixture = validFirst(fix, b.fixture); b.jaw = validFirst(jaws, b.jaw); b.zero = validFirst(zero, b.zero); state.wcs[m.ctrl] = validFirst(wcs, state.wcs[m.ctrl]);
-  out.push(single('machine', 'Tezgâh', 'TEZGÂH', 'vurgu', allMachines(), () => machine().id, (id) => { state.machine = id; }));
+  out.push(single('machine', 'Tezgâh', 'TEZGÂH', 'vurgu', allMachines(), () => state.machine, (id) => { state.machine = id; }));
   out.push(single('material', 'İş Parçası Malzemesi', 'MALZEME', 'mavi', allMaterials(), () => state.material, (id) => { state.material = id; }));
   out.push(single('fixture', 'Bağlama Aparatı', 'BAĞLAMA', 'acik-mavi', fix, () => bt().fixture, (id) => { bt().fixture = id; }));
   out.push(single('jaw', 'Çene / Destek', 'ÇENE · DESTEK', 'acik-mavi', jaws, () => bt().jaw, (id) => { bt().jaw = id; }));
@@ -56,8 +56,9 @@ export function rowDefs(): CarkAdimi[] {
   out.push(single('wcs', m.ctrl === 'heid' ? 'Referans Noktası (Preset)' : 'İş Koordinatı', 'KOORDİNAT', 'mor', wcs, () => state.wcs[machine().ctrl], (id) => { state.wcs[machine().ctrl] = id; }));
   out.push(single('coolant', 'Soğutma', 'SOĞUTMA', 'ok', D.COOL, () => state.coolant, (id) => { state.coolant = id; }));
   const lib = toolLib(m), unit = m.type === 'lathe' ? 'Taret İstasyonu ' : 'Takım Cebi ';
+  tools();
   for (let p = 0; p < m.pockets; p++) {
-    const d = single(`T${String(p + 1)}`, unit + String(p + 1), `TAKIM · T${pad2(p + 1)}`, 'vurgu', lib, () => tools()[p], (id) => { magaziniYaz()[p] = id; });
+    const d = single(`T${String(p + 1)}`, unit + String(p + 1), `TAKIM · T${pad2(p + 1)}`, 'vurgu', lib, () => tools()[p], (id) => { tools()[p] = id; });
     d.pocket = p; d.isTool = true; out.push(d);
   }
   out.push({ key: 'gauges', title: 'Ölçüm Aletleri', cat: 'ÖLÇÜM', col: 'sari', type: 'multi', options: allGauges(), list: () => state.gauges });

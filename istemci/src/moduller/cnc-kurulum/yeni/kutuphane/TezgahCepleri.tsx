@@ -109,7 +109,7 @@ export function TezgahCepleri({ resimli, yalnizSorunlu, seciliId, sec }: Ozellik
                 })}
               </div>
             )
-            : <p className="tc-cl-not">Bu tezgâhın magazini henüz girilmedi; Kurulum görünümünde cepler onaylanınca dolar.</p>}
+            : <p className="tc-cl-not">Bu tezgâhın magazini henüz girilmedi; Kurulum görünümünde tezgâh seçilince dolar.</p>}
         </section>
       ))}
     </div>

@@ -25,7 +25,7 @@ const veri = vi.hoisted(() => ({
   stokKartlari: vi.fn(async () => ({ kartlar: [{ malzemeId: 3, kod: 'SF-1', ad: 'Deneme kart' }], toplam: 1 })),
   stokKartiBagla: vi.fn(async () => undefined),
 }));
-vi.mock('../veri.ts', () => ({ useCncYetkisi: () => yetki.deger, kisiEylemi: () => undefined, ...veri }));
+vi.mock('../veri.ts', () => ({ useCncYetkisi: () => yetki.deger, ...veri }));
 
 const { Kutuphane } = await import('./Kutuphane.tsx');
 

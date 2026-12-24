@@ -1,6 +1,6 @@
 import { state } from '../depo.ts';
 import { esc, fmt, pad2 } from '../bicim.ts';
-import { allCons, allGauges, byId, machine, magazinGirildi, material, toolById, tools } from '../secici.ts';
+import { allCons, allGauges, byId, machine, material, toolById, tools } from '../secici.ts';
 import { cutData, holderOf } from '../hesap/kesme.ts';
 import type { IsMalzemesi, Tezgah } from '../veri/tipler.ts';
 import { download, fname } from '../indir.ts';
@@ -11,8 +11,6 @@ import { formulKoru } from '../../../../ortak/veri/csv.ts';
 
 export { esc };
 
-// Çıktı ekrandan ayrı okunur: girilmemiş magazinin takımları takılıymış gibi görünmesin.
-export const ONERI_NOTU = 'Magazin girilmedi; takımlar öneridir.';
 export interface KurulumAktarimi { m: Tezgah; mat: IsMalzemesi; gen: string[][]; tl: (string | number)[][]; g: string[]; c: string[] }
 
 export function rowsForExport(): KurulumAktarimi {
@@ -41,7 +39,6 @@ export function csvMetni(r: KurulumAktarimi, tarih: string): string {
   if (state.meta.stock) L.push(['Hammadde', state.meta.stock]);
   L.push([]);
   r.gen.forEach((x) => { L.push(x); }); L.push([]);
-  if (!magazinGirildi(r.m)) L.push([ONERI_NOTU]);
   L.push(['Cep', 'Takım', 'Kod', 'Tutucu', 'Ø (mm)', 'Z', 'Vc (m/dk)', 'n (dev/dk)', 'fz / f', 'F (mm/dk)', 'Not']);
   r.tl.forEach((x) => { L.push(x); }); L.push([]);
   L.push(['Ölçüm Aletleri', ...r.g]); L.push(['Sarf Malzemeleri', ...r.c]);
@@ -54,7 +51,7 @@ export function exportCSV(): void {
 
 export function exportJSON(): void {
   const r = rowsForExport();
-  download(fname('json'), JSON.stringify({ olusturma: new Date().toISOString(), meta: state.meta, tezgah: r.m, magazinGirildi: magazinGirildi(r.m), malzeme: r.mat.name, genel: r.gen, takimlar: r.tl, olcum: r.g, sarf: r.c, ham: state }, null, 2), 'application/json');
+  download(fname('json'), JSON.stringify({ olusturma: new Date().toISOString(), meta: state.meta, tezgah: r.m, malzeme: r.mat.name, genel: r.gen, takimlar: r.tl, olcum: r.g, sarf: r.c, ham: state }, null, 2), 'application/json');
 }
 
 // Yazdırma alanı: sayfanın geri kalanı yazdırmada gizlenir (kurulum.css), alan yazdırmadan sonra kalkar.
@@ -73,7 +70,7 @@ export function yazdir(html: string): void {
 export function kurulumKartiHtml(r: KurulumAktarimi, tarih: string): string {
   let h = `<h1>CNC Kurulum Kartı</h1><table class="pm"><tr><td>Parça No</td><td>${esc(state.meta.part)}</td><td>Program No</td><td>${esc(state.meta.prog)}</td><td>Operatör</td><td>${esc(state.meta.op)}</td><td>Tarih</td><td>${esc(tarih)}</td></tr>${state.meta.stock ? `<tr><td>Hammadde</td><td colspan="7">${esc(state.meta.stock)}</td></tr>` : ''}</table>`;
   h += `<h2>Genel</h2><table>${r.gen.map((x) => `<tr><th>${esc(x[0])}</th><td>${esc(x[1])}</td><td>${esc(x[2])}</td></tr>`).join('')}</table>`;
-  h += `<h2>Takım Listesi</h2>${magazinGirildi(r.m) ? '' : `<p>${ONERI_NOTU}</p>`}<table><tr><th>Cep</th><th>Takım</th><th>Kod</th><th>Tutucu</th><th>Ø</th><th>Z</th><th>Vc</th><th>n</th><th>fz/f</th><th>F</th><th>✓</th></tr>${r.tl.map((x) => `<tr>${x.slice(0, 10).map((v) => `<td>${esc(v)}</td>`).join('')}<td class="ck"></td></tr>`).join('')}</table>`;
+  h += `<h2>Takım Listesi</h2><table><tr><th>Cep</th><th>Takım</th><th>Kod</th><th>Tutucu</th><th>Ø</th><th>Z</th><th>Vc</th><th>n</th><th>fz/f</th><th>F</th><th>✓</th></tr>${r.tl.map((x) => `<tr>${x.slice(0, 10).map((v) => `<td>${esc(v)}</td>`).join('')}<td class="ck"></td></tr>`).join('')}</table>`;
   h += `<h2>Ölçüm Aletleri</h2><p>${esc(r.g.join(' · '))}</p><h2>Sarf Malzemeleri</h2><p>${esc(r.c.join(' · '))}</p><p class="pf">Kesme verileri başlangıç değeridir; takım üreticisi kataloğunu esas alın.</p>`;
   return h;
 }
