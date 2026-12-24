@@ -55,6 +55,18 @@ describe('calismayiGonder', () => {
     expect(g.senaryolar?.senaryolar[0]?.durum).toBe('canliya_alindi');
   });
 
+  it('4931: kapalı saate düşen iş reddinin işleri engelle birlikte taşınır; kabul edilenler yalnız canlıya almada gider', async () => {
+    const isler = [{ isEmriId: 41, emirNo: 'ORN-E-1', opNo: 10, kaynak: 'ORN-T1', baslangic: '2026-10-26T14:00:00Z', bitis: '2026-10-26T15:30:00Z' }];
+    sunucu({ [CANLI]: new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Kapalı saate düşen iş var.', ayrinti: { neden: 'kapali-saat', isler } }) });
+    const h = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef: 'canli' }).catch((e: unknown) => e);
+    expect(h).toBeInstanceOf(GonderHatasi);
+    expect(h).toMatchObject({ engel: 'kapali-saat', kapaliSaat: isler });
+    vi.restoreAllMocks();
+    const post = sunucu();
+    for (const hedef of ['canli', 'onay'] as const) await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef, kapaliSaatKabul: [41] });
+    expect(post.mock.calls.map((x) => (x[1] as { kapaliSaatKabul?: number[] }).kapaliSaatKabul)).toEqual([[41], undefined]);
+  });
+
   it('canlıya alma reddedilirse (dört göz) hiçbir şey yazılmaz; ileti planın onaya da gitmediğini söyler', async () => {
     const post = sunucu({ [CANLI]: new ApiHatasi(422, { kod: 'GECERSIZ', mesaj: 'Kendi gönderdiğiniz planı canlıya alamazsınız.' }) });
     const h = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef: 'canli' }).catch((e: unknown) => e);

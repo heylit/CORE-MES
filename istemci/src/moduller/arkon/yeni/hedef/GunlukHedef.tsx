@@ -8,14 +8,14 @@ import { hedefSayaci, type HedefToplami } from '#paylasilan/uretim-hedefi.ts';
 import { oranDisi, yapilanDegeri, yapilanYok } from '../uretim-panosu/kurallar.ts';
 import './hedef.css';
 
-// 4640: Üretim > Günlük hedef. Her makine ve kişi için o günkü canlı plana ve vardiyaya göre planlanan hedef, iş başlayınca hazırlık
+// 4640: Raporlar > Günlük hedef. Her makine ve kişi için o günkü canlı plana ve vardiyaya göre planlanan hedef, iş başlayınca hazırlık
 // dahil kalan vardiyadan kesinleşen hedef. Sayılar sunucuda ortak hesapla (paylasilan/uretim-hedefi.ts) çıkar; ekran yalnız gösterir.
 type Tur = 'makine' | 'kisi';
 const YOK = '—';
 const sayi = (n: number | null): string => (n === null ? YOK : n.toLocaleString('tr-TR'));
 const saat = (iso: string | null): string => (iso === null ? YOK : new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }));
 const sure = (dk: number | null): string => (dk === null ? YOK : `${(dk / 60).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sa`);
-// Gösterilen hedef: iş başladıysa kesin, başlamadıysa planlanan.
+// Gösterilen hedef iş başınadır: iş başladıysa kesin, başlamadıysa planlanan; satır ikisinin toplamıdır.
 const hedefi = (k: { kesin: number | null; planlanan: number | null }): number | null => k.kesin ?? k.planlanan;
 
 // Satırın hedefle karşılaştırılan sayıları: plan dışı iş ne hedefe ne yapılana girer, adedi ayrı yazılır.
@@ -38,7 +38,7 @@ function IsListesi({ k }: { k: KaynakHedefi }) {
     { anahtar: 'durum', baslik: 'Durum', hucre: (i) => <Rozet ton={DURUM[i.durum].ton}>{DURUM[i.durum].metin}</Rozet>, csv: (i) => DURUM[i.durum].metin },
     { anahtar: 'planlanan', baslik: 'Planlanan', hucre: (i) => sayi(i.planlanan), hizala: 'sag' },
     { anahtar: 'kesin', baslik: 'Kesin', hucre: (i) => (i.kesin === null && i.neden !== null ? <small className="tc-gh-yok">{i.neden}</small> : sayi(i.kesin)), hizala: 'sag' },
-    { anahtar: 'yapilan', baslik: 'Yapılan', hucre: (i) => sayi(i.yapilan), hizala: 'sag' },
+    { anahtar: 'yapilan', baslik: 'Yapılan', hucre: (i) => sayi(i.yapilan), hizala: 'sag', kartta: true },
   ];
   if (k.isler.length === 0) return <p className="tc-gh-bos"><Simge ad="clock" boyut="k" />{k.neden ?? 'Bu gün için canlı planda iş yok.'}</p>;
   return (
@@ -73,14 +73,14 @@ export function GunlukHedef() {
   const kayitli = veri.data?.hesap === 'kayit';
   const sutunlar = useMemo((): Sutun<HedefSatiri>[] => [
     { anahtar: 'kaynak', baslik: tur === 'makine' ? 'Makine' : 'Kişi', hucre: (k) => <span className="tc-gh-kaynak"><b>{k.tur === 'kisi' ? k.ad : k.kod}</b><small>{[k.tur === 'kisi' ? k.kod : k.ad, k.istasyon].filter(Boolean).join(' · ')}</small></span>, csv: (k) => `${k.kod} ${k.ad}`, sirala: true },
-    { anahtar: 'hedef', baslik: 'Hedef', hucre: (k) => <span className="tc-gh-hedef"><b>{sayi(hedefi(k.h))}</b><small>{k.h.kesin !== null ? `Kesin · plan ${sayi(k.h.planlanan)}` : k.h.planlanan !== null ? 'Planlanan' : ''}</small></span>, csv: (k) => hedefi(k.h), hizala: 'sag', sirala: true, kartta: true },
-    { anahtar: 'yapilan', baslik: 'Yapılan', hucre: (k) => { const h = hedefi(k.h); return <span className="tc-gh-yapilan">{h === null && yapilanYok(k.h) ? null : sayi(k.h.yapilan)}{h === null ? null : <Ilerleme deger={Math.max(0, k.h.yapilan)} en={Math.max(h, 1)} etiket={`${String(k.h.yapilan)} / ${String(h)}`} ton={k.h.planaGore !== null && k.h.planaGore < 0 ? 'hata' : 'calisiyor'} ince />}{oranDisi(k.h).map((x) => <small key={x}>{x}</small>)}</span>; }, csv: (k) => yapilanDegeri(k.h), hizala: 'sag', sirala: true, kartta: true },
+    { anahtar: 'hedef', baslik: 'Hedef', hucre: (k) => <span className="tc-gh-hedef"><b>{sayi(k.h.hedef)}</b><small>{k.h.kesin !== null ? `${k.h.kesin === k.h.hedef ? 'Kesin' : `${sayi(k.h.kesin)} kesin`} · plan ${sayi(k.h.planlanan)}` : k.h.planlanan !== null ? 'Planlanan' : ''}</small></span>, csv: (k) => k.h.hedef, hizala: 'sag', sirala: true, kartta: true },
+    { anahtar: 'yapilan', baslik: 'Yapılan', hucre: (k) => { const h = k.h.hedef; return <span className="tc-gh-yapilan">{h === null && yapilanYok(k.h) ? null : sayi(k.h.yapilan)}{h === null ? null : <Ilerleme deger={Math.max(0, k.h.yapilan)} en={Math.max(h, 1)} etiket={`${String(k.h.yapilan)} / ${String(h)}`} ton={k.h.planaGore !== null && k.h.planaGore < 0 ? 'hata' : 'calisiyor'} ince />}{oranDisi(k.h).map((x) => <small key={x}>{x}</small>)}</span>; }, csv: (k) => yapilanDegeri(k.h), hizala: 'sag', sirala: true, kartta: true },
     { anahtar: 'durum', baslik: 'Plana göre', hucre: (k) => <PlanaGore fark={k.h.planaGore} />, csv: (k) => k.h.planaGore, kartRozet: true },
     ...(kayitli ? [] : [simdiSutunu]),
     { anahtar: 'vardiya', baslik: 'Vardiya', hucre: (k) => (k.vardiya === null ? <small className="tc-gh-yok">{k.neden ?? 'Vardiya yok'}</small> : <span className="tc-gh-kaynak">{k.vardiya}<small>{sure(k.vardiyaDk)} net{k.doluluk === null ? '' : ` · %${String(Math.round(k.doluluk))} dolu`}</small></span>), csv: (k) => k.vardiya ?? '', kartta: false },
   ], [tur, kayitli]);
   const siraDegeri = useMemo(() => ({
-    kaynak: (k: HedefSatiri) => k.kod, hedef: (k: HedefSatiri) => hedefi(k.h), yapilan: (k: HedefSatiri) => k.h.yapilan,
+    kaynak: (k: HedefSatiri) => k.kod, hedef: (k: HedefSatiri) => k.h.hedef, yapilan: (k: HedefSatiri) => k.h.yapilan,
   }), []);
   const izgara = useIzgaraListesi({ anahtar: 'arkon-gunluk-hedef', sutunlar, satirlar, siraDegeri });
   const toplam = (f: (h: HedefToplami) => number | null): number | null => {
@@ -103,6 +103,7 @@ export function GunlukHedef() {
   );
   return (
     <section className="tc-gh" aria-label="Günlük hedef">
+      <h2 className="tc-gizli-etiket">Günlük hedef</h2>
       <dl className="tc-gh-ozet" aria-label="Günün hedefi">
         <div><dt>Planlanan</dt><dd>{bekliyor ? '…' : sayi(toplam((h) => h.planlanan))}</dd></div>
         <div><dt>Kesin hedef</dt><dd>{bekliyor ? '…' : sayi(toplam((h) => h.kesin))}</dd></div>

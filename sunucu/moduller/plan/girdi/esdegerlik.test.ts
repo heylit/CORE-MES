@@ -66,7 +66,11 @@ const durum = {
   },
 };
 const ek = {
-  takvim: { hafta: { 5: { 1: ['1', '2'], 2: ['1', '2'], 3: ['1'], 4: ['1'], 5: ['1'] } }, kisiVardiyasi: { 7: '1', 8: '1' } },
+  takvim: {
+    hafta: { 5: { 1: ['1', '2'], 2: ['1', '2'], 3: ['1'], 4: ['1'], 5: ['1'] } }, kisiVardiyasi: { 7: '1', 8: '1' },
+    donemler: [{ ilkGun: '2026-11-16', vardiyalar: durum.cal.shifts, hafta: { 5: { 1: ['1'], 2: ['1'] } }, kisiVardiyasi: { 7: '2', 8: '1' } }],
+    dunkuDuzen: { ilkGun: '2026-10-18', vardiyalar: durum.cal.shifts, hafta: { 5: { 0: ['2'] } }, kisiVardiyasi: { 7: '1', 8: '1' } },
+  },
   makineNotu: { 101: 'Ornek ariza notu' },
   kisiGorevi: { 7: 'Operatör', 8: 'Ayarcı' },
   kapasite: { baslangic: '2026-10-19', isMerkezleri: [], istasyonlar: [], kisiler: [{ id: '7', izinli: ['2026-10-21'], fazlaMesai: [], paylar: [] }] },

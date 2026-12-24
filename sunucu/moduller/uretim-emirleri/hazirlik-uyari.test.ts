@@ -244,8 +244,11 @@ describe('uretim-emirleri hazırlık, uyaran maddeler (2146-1 a, gerçek Postgre
       await o().vt.tx((db) => hazirlikElleEksik(db, mudur, id, ie1!, { madde: 'cizim', sistemHali: 'tamam', gerekce: 'Deneme gerekçesi' }));
       assert.deepEqual([await kapi(ie1!), await kapi(ie2!)], [true, false]);
       assert.deepEqual(await ekran('cizim'), [['eksik', 'durdur'], ['tamam', 'durdur']]);
+      await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET acik = false WHERE kod = 'rota'");
+      const kapaliHal = hazirlikCevabi.parse(await o().vt.okumaTx((db) => hazirlik(db, id))).isEmirleri.map((i) => i.emirMaddeleri!.find((m) => m.madde === 'rota')!.durum);
+      assert.deepEqual(kapaliHal, ['gerekmez', 'gerekmez'], 'kapatılan madde işarete bakmadan aranmaz');
     } finally {
-      await o().sahip.sorgu('UPDATE uretim_emirleri_hazirlik_maddesi SET etki = $1 WHERE kod = $2', [ilk, 'rota']);
+      await o().sahip.sorgu('UPDATE uretim_emirleri_hazirlik_maddesi SET etki = $1, acik = true WHERE kod = $2', [ilk, 'rota']);
       for (const [m, c] of oncekiler) hazirlikCozucusuKaydet(m, c);
     }
   });

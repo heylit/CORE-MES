@@ -5,13 +5,16 @@ import type {
 import type { HazirlikMaddesi, TerminalEtkisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 import type { PanoBolumleri } from '#paylasilan/uretim-hedefi.ts';
+import { araliklariBirlestir, kesisimDakika } from './kurallar.ts';
 
 // 4714: Üretim'in tek panosunun saf kuralları. Sayılar sahibi modüllerden gelir; burada yalnız birleştirilir, sıralanır ve sayılır.
 const kapi = (k: { islem: string; veya: readonly string[] }): readonly string[] => [k.islem, ...k.veya];
 
-// Bölümü açan işlemler: bugünkü ekranının kapısı. Hazırlık maddesi amire kapalıdır (HAZIRLIK_MADDESI_OKUMA ile aynı liste).
+// Bölümü açan işlemler: bugünkü ekranının kapısı. Hazırlık bölümünü, eksik maddeyi geçebilen müdürler de okur (4965): yazma yolları ve
+// Hazırlık sayfası kendi kapılarıyla kapalı kalır.
 export const PANO_BOLUM_ISLEMLERI = {
-  pano: kapi(ARKON_SEKME_KAPILARI.pano), sapma: kapi(ARKON_SEKME_KAPILARI.anomali), hazirlik: kapi(ARKON_SEKME_KAPILARI['hazirlik-isler']), bakim: kapi(ARKON_SEKME_KAPILARI.bakim),
+  pano: kapi(ARKON_SEKME_KAPILARI.pano), sapma: kapi(ARKON_SEKME_KAPILARI.anomali),
+  hazirlik: [...kapi(ARKON_SEKME_KAPILARI['hazirlik-isler']), 'uretim-emirleri.hazirlik-muaf'], bakim: kapi(ARKON_SEKME_KAPILARI.bakim),
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 export type PanoBolumu = keyof typeof PANO_BOLUM_ISLEMLERI;
 export const bolumAcikMi = (bolum: PanoBolumu, islemler: readonly string[]): boolean => PANO_BOLUM_ISLEMLERI[bolum].some((i) => islemler.includes(i));
@@ -63,6 +66,19 @@ export function siradakiPlanliDurus(duruslar: readonly { baslik: string; bas: st
   return ilk === undefined ? null : { baslik: ilk.baslik, baslangic: new Date(ilk.bas).toISOString(), bitis: new Date(ilk.bit).toISOString() };
 }
 
+/* ---------------- Plansız duruş süresi ---------------- */
+interface MsAraligi { bas: number; bit: number }
+// İstasyonun bugünkü plansız duruşu, yalnız vardiyası içinde: gece açık kalan duruş vardiya dışı saatleri saymaz. Aynı anda duran iki iş bir kez
+// sayılır. Vardiyası bilinmeyen (null) istasyonun süresi uydurulmaz.
+export function plansizDurusTopla(duruslar: readonly (MsAraligi & { istasyonId: number })[], calisma: ReadonlyMap<number, readonly MsAraligi[] | null>): MakineBolumu['plansizDuruslar'] {
+  return [...new Set(duruslar.map((d) => d.istasyonId))].flatMap((istasyonId) => {
+    const aralik = calisma.get(istasyonId) ?? null;
+    if (aralik === null) return [];
+    const dakika = Math.round(araliklariBirlestir(duruslar.filter((d) => d.istasyonId === istasyonId)).reduce((t, d) => t + kesisimDakika(aralik, d.bas, d.bit), 0));
+    return dakika > 0 ? [{ istasyonId, dakika }] : [];
+  });
+}
+
 /* ---------------- Çağrılar ---------------- */
 // Çağrı kayıtları çağrı başına toplanır (eski Pano'nun kuralı): açılışı görülmeyen, kapanan, iptal edilen ya da 12 saati geçen çağrı açık değildir.
 export const CAGRI_OMRU_MS = 12 * 3_600_000;
@@ -77,7 +93,7 @@ export function acikCagrilar(kayitlar: readonly CagriKaydi[], yerler: PanoYerler
     if (acilis === undefined || asama('done') !== undefined || asama('cancel') !== undefined || simdi - acilis.at >= CAGRI_OMRU_MS) return [];
     return [{
       id, ekip: metin(acilis.team) ?? '', ...kaydinYeri(yerler, acilis.machine, acilis.mc), acilis: new Date(acilis.at).toISOString(),
-      ustlenildi: asama('ack') !== undefined, yukseltildi: asama('esc') !== undefined, acan: metin(acilis.userName), not: metin(acilis.note),
+      ustlenildi: asama('ack') !== undefined, yukseltildi: asama('esc') !== undefined, acan: metin(acilis.userName), ustlenen: metin(asama('ack')?.userName), not: metin(acilis.note),
     }];
   }).sort((a, b) => a.acilis.localeCompare(b.acilis));
 }
@@ -155,6 +171,13 @@ export function isDikkati(isEmriId: number, b: Pick<PanoBolumleri, 'sapma' | 'ha
   const h = b.hazirlik?.isler.find((x) => x.isEmriId === isEmriId);
   if (h === undefined) return null;
   return h.eksik > 0 ? 'eksik' : h.uyari > 0 ? 'uyari' : h.ilkParca === 'bekliyor' ? 'ilk-parca' : null;
+}
+// Makinesiz istasyon: yalnız istasyona yazılmış kayıtlar.
+export function istasyonDikkati(i: { id: number; isler: readonly number[] }, b: Pick<PanoBolumleri, 'makine' | 'sapma' | 'bakim'>): (typeof MAKINE_DIKKATLERI)[number] | null {
+  const burada = (k: { istasyonId: number | null; makineId: number | null }): boolean => k.makineId === null && k.istasyonId === i.id;
+  if (b.bakim?.arizalar.some(burada)) return 'ariza';
+  if (b.sapma?.isler.some((x) => i.isler.includes(x.isEmriId))) return 'sapma';
+  return b.makine?.cagrilar.some(burada) ? 'cagri' : null;
 }
 export function makineDikkati(m: { id: number; isler: readonly number[] }, b: Pick<PanoBolumleri, 'makine' | 'sapma' | 'bakim'>): (typeof MAKINE_DIKKATLERI)[number] | null {
   if (b.makine?.durumlar.some((d) => d.makineId === m.id && d.hal === 'ariza')) return 'ariza';

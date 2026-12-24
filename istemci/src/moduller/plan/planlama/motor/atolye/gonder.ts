@@ -1,4 +1,4 @@
-import type { CanliDegistiAyrintisi, DortSaatAyrintisi, PlanSurumCevabi, SenaryolarCevabi, SonradanBaslayanAyrintisi } from '#paylasilan/sozlesme/plan.ts';
+import type { CanliDegistiAyrintisi, DortSaatAyrintisi, KapaliSaatAyrintisi, KapaliSaatIsi, PlanSurumCevabi, SenaryolarCevabi, SonradanBaslayanAyrintisi } from '#paylasilan/sozlesme/plan.ts';
 import type { EskiSurumAyrintisi } from '#paylasilan/hata.ts';
 import type { CalismaGeriAlCevabi, CalismaGonderSonucu, TaslaktanCalismayaCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/tesis-zamani.ts';
@@ -25,21 +25,25 @@ export interface GonderSonucu {
 
 export type GonderHedefi = 'onay' | 'canli';
 // Gönderme hiçbir şey yazılmadan durdu ve ekran ne yapacağını bilir: 'gerekce' 4 saat kuralı (990 a), 'canli-degisti' liste okunduktan sonra
-// canlı plan ilerledi (2311 S1), 'eski' ortak plan ya da taslak ilerledi: kişi yeni listeyi görmeden gönderemez.
-export type GonderEngeli = 'gerekce' | 'canli-degisti' | 'eski';
+// canlı plan ilerledi (2311 S1), 'eski' ortak plan ya da taslak ilerledi: kişi yeni listeyi görmeden gönderemez. 'kapali-saat' (4931) vardiya
+// düzenine göre kapalı saate düşen iş var; işler `kapaliSaat`tadır, kişi görüp kabul edebilir.
+export type GonderEngeli = 'gerekce' | 'canli-degisti' | 'eski' | 'kapali-saat';
 export class GonderHatasi extends Error {
   readonly engel: GonderEngeli | null;
-  constructor(mesaj: string, engel: GonderEngeli | null = null) { super(mesaj); this.engel = engel; }
+  readonly kapaliSaat: readonly KapaliSaatIsi[];
+  constructor(mesaj: string, engel: GonderEngeli | null = null, kapaliSaat: readonly KapaliSaatIsi[] = []) { super(mesaj); this.engel = engel; this.kapaliSaat = kapaliSaat; }
 }
 const CANLI_DEGISTI: CanliDegistiAyrintisi['neden'] = 'canli-degisti';
 const ESKI_SURUM: EskiSurumAyrintisi['neden'] = 'eski-surum';
 const DORT_SAAT: DortSaatAyrintisi['neden'] = 'dort-saat';
+const KAPALI_SAAT: KapaliSaatAyrintisi['neden'] = 'kapali-saat';
 const SONRADAN_BASLAYAN: SonradanBaslayanAyrintisi['neden'] = 'sonradan-baslayan';
 const nedeni = (h: unknown): unknown => (h instanceof ApiHatasi && h.durum === 409 ? (h.govde.ayrinti as { neden?: unknown } | null | undefined)?.neden : undefined);
 export const canliDegistiMi = (h: unknown): h is ApiHatasi => nedeni(h) === CANLI_DEGISTI;
 export const eskiSurumMu = (h: unknown): h is ApiHatasi => nedeni(h) === ESKI_SURUM;
 // 984 a: taslaktan sonra başlayan iş canlıya almayı durdurur; ekran çalışan işi sabitleyip yeniden dizmeyi sorar.
 export const sonradanBaslayanMi = (h: unknown): h is ApiHatasi => nedeni(h) === SONRADAN_BASLAYAN;
+export const kapaliSaatIsleri = (h: unknown): readonly KapaliSaatIsi[] | null => (nedeni(h) === KAPALI_SAAT ? ((h as ApiHatasi).govde.ayrinti as KapaliSaatAyrintisi).isler : null);
 export const gerekceIsterMi = (h: unknown): h is ApiHatasi =>
   nedeni(h) === DORT_SAAT && ((h as ApiHatasi).govde.ayrinti as Partial<DortSaatAyrintisi>).gerekceIle === true;
 
@@ -60,6 +64,8 @@ export async function calismayiGonder(a: {
   komut: CalismaKomutu; ad: string; not: string | null; gorulen: GorulenSurumler; hedef: GonderHedefi;
   // 4 saat kuralını aşma gerekçesi (yalnız canlıya almada).
   dortSaatGerekcesi?: string | null;
+  // Kişinin görüp kabul ettiği, kapalı saate düşen işler (yalnız canlıya almada).
+  kapaliSaatKabul?: readonly number[];
 }): Promise<GondermeCevabi> {
   const bas = a.hedef === 'canli' ? 'Plan canlıya alınamadı, onaya da gönderilmedi' : 'Plan onaya gönderilemedi';
   const { calismaSurumu, taslakSurumu, planSurumu } = a.gorulen;
@@ -69,13 +75,15 @@ export async function calismayiGonder(a: {
   const yol = a.hedef === 'canli' ? '/plan/planlama-calismasi/canliya-al' : '/plan/planlama-calismasi/onaya-gonder';
   const govde = {
     ad: a.ad, calismaSurumu, ...(taslakSurumu === null ? {} : { taslak: { surum: taslakSurumu } }), planSurumu, not: a.not,
-    ...(a.hedef === 'canli' ? { dortSaatGerekcesi: a.dortSaatGerekcesi ?? null } : {}),
+    ...(a.hedef === 'canli' ? { dortSaatGerekcesi: a.dortSaatGerekcesi ?? null, ...(a.kapaliSaatKabul?.length ? { kapaliSaatKabul: a.kapaliSaatKabul } : {}) } : {}),
   };
   let g: CalismaGonderSonucu;
   try {
     g = await tekrarKorumaliGonder((d) => api.post<CalismaGonderSonucu>(yol, govde, d));
   } catch (h) {
     if (a.hedef === 'canli' && gerekceIsterMi(h)) throw new GonderHatasi(`${bas}: ${sebep(h)}`, 'gerekce');
+    const kapaliSaat = kapaliSaatIsleri(h);
+    if (kapaliSaat !== null) throw new GonderHatasi(`${bas}: kapalı saate düşen iş var.`, 'kapali-saat', kapaliSaat);
     if (canliDegistiMi(h)) throw new GonderHatasi(`${bas}: bu arada canlı plan değişti.`, 'canli-degisti');
     // Eski sürüm üç sürümden biridir; canlı ilerlediyse kişiye kimin aldığı da söylenir.
     if (eskiSurumMu(h)) {
@@ -103,11 +111,11 @@ export const gonderOzeti = (g: Pick<GonderSonucu, 'yazilan' | 'atlanan' | 'yazil
 export const taslakAdi = (gun: string, kisi: string): string => `Onay ${gun.trim()} · ${kisi}`;
 
 // Ekranın çağrısı: planın adı ekranın verisinden kurulur.
-export function calismayiYolla(a: { o: PlanlamaEkranOzellikleri; c: PlanlamaCalismasi; gorulen: GorulenSurumler; hedef: GonderHedefi; not: string | null; dortSaatGerekcesi?: string | null }): Promise<GondermeCevabi> {
+export function calismayiYolla(a: { o: PlanlamaEkranOzellikleri; c: PlanlamaCalismasi; gorulen: GorulenSurumler; hedef: GonderHedefi; not: string | null; dortSaatGerekcesi?: string | null; kapaliSaatKabul?: readonly number[] }): Promise<GondermeCevabi> {
   const komut = a.o.komut;
   if (!komut) return Promise.reject(new GonderHatasi('Çalışma bu oturumda yazılamıyor; sayfayı yenileyin.'));
   return calismayiGonder({
-    komut, not: a.not, hedef: a.hedef, gorulen: a.gorulen, dortSaatGerekcesi: a.dortSaatGerekcesi ?? null,
+    komut, not: a.not, hedef: a.hedef, gorulen: a.gorulen, dortSaatGerekcesi: a.dortSaatGerekcesi ?? null, ...(a.kapaliSaatKabul ? { kapaliSaatKabul: a.kapaliSaatKabul } : {}),
     ad: taslakAdi(gunAdi(a.c.D, simdiSaati(a.c, Date.now())), a.o.depo.ben.kisi.ad),
   });
 }

@@ -5,6 +5,7 @@ import { TESIS_SAAT_DILIMI, tesisGunu, tesisSaati } from '#paylasilan/tesis-zama
 import { siparisRotasi, type PlanlamaCalismasi, type PlanVerisi } from '../../tipler.ts';
 import { acikSaat, elleSayilari, saatOku, tabanMs, zamanTanisiYazisi, type Derleme, type FailNedeni, type OkunanPlan, type PlanIslemi } from '../kurallar.ts';
 import { emirKuyrugu, isAdi, type EmirNo } from '../../ortak/emir-no.ts';
+import { vardiyaSaati } from '../../tezgah-takvimi.ts';
 import { ufukGunu } from '../../ufuk-olcegi.ts';
 import { gunBaslayanlar, gunDonuk, gunNumarasi } from '../cizelge/kurallar.ts';
 
@@ -564,19 +565,12 @@ export const paRedVar = (K: KontrolMaddesi[]): boolean => K.some((k) => k[0] ===
 // 7 günlük dilim, bütçe çalışmanın mesaiHafta'sı (yoksa 8). Senaryonunki sunucunun ekMesai'sinden. Bütçe 0 her yerde sınırsızdır (525 3 a).
 export const MESAI_HAFTA = 8;
 export interface EkMesaiOzeti { saat: number; butce: number; asildi: boolean }
-const saatDakika = (x: unknown): number => { const [h, m] = String(x).split(':').map(Number); return (h || 0) + (m || 0) / 60; };
-export function vardiyaSaati(D: PlanVerisi, id: string): number {
-  const v = (D.vardiyalar ?? []).find((x) => String(x.id) === id);
-  if (!v) return 0;
-  const h = saatDakika(v.bit) - saatDakika(v.bas);
-  return h <= 0 ? h + 24 : h;
-}
 export function calismaEkMesai(c: PlanlamaCalismasi): EkMesaiOzeti {
   const b = Number(c.param.mesaiHafta ?? MESAI_HAFTA); const butce = Number.isFinite(b) ? b : 0;
   const hafta: Record<number, number> = {}; let saat = 0;
   for (const e of c.ekMesai) {
     const gun = Number(e.gun); if (!Number.isFinite(gun)) continue;
-    const h = vardiyaSaati(c.D, String(e.vardiya)); saat += h;
+    const h = vardiyaSaati(c.D, String(e.vardiya), gun); saat += h;
     const k = Math.floor(gun / 7); hafta[k] = (hafta[k] ?? 0) + h;
   }
   return { saat, butce, asildi: butce > 0 && Object.values(hafta).some((h) => h > butce + 1e-9) };

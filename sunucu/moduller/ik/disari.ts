@@ -21,6 +21,9 @@ export async function resmiTatilGunleri(db: Db, baslangic: string, bitis: string
   return resmiTatilTarihleri((await resmiTatilListesi(db)) ?? [], baslangic, bitis);
 }
 
+// 4931: aralığa değen, bordrosu kesinleşmiş aylar (YYYY-AA); vardiya düzeltmesinin uyarısı. Yalnız ay döner. Yetki denetlemez.
+export { bordrosuKesinAylar } from './sorgular.ts';
+
 // W8 (18.1): işten çıkan kişi çıkış tarihinden sonra takvimde ve kapasitede yoktur; Vardiya bu tarihi buradan okur. Çıkış günü çalışma
 // günüdür (puantaj da yalnız sonrasını reddeder). Personel kaydı olmayan kişi haritada yoktur; çıkışı girilmemiş personel null. Tek sorgu,
 // boş dizide sorgu atılmaz. Yetki denetlemez.

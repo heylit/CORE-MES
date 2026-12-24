@@ -1287,6 +1287,9 @@ export const sepetEkleGovdesi = z.object({
 });
 export type SepetEkleGovdesi = z.input<typeof sepetEkleGovdesi>;
 export type SepetEkleKomutu = z.output<typeof sepetEkleGovdesi>;
+// 4868: başka depocunun arabasındaki isteğe bağlı satırı alan, gördüğü sahibi yazar; satır o arada el değiştirdiyse alınmaz.
+export const sepetDevralGovdesi = z.object({ kisiId: kimlik });
+export type SepetDevralGovdesi = z.input<typeof sepetDevralGovdesi>;
 export const sepetDegistirGovdesi = z.object({ miktar: miktarSemasi });
 export type SepetDegistirGovdesi = z.input<typeof sepetDegistirGovdesi>;
 // Taşı: satır başına hedef verilebilir; hedefi verilmeyen satır ortak hedefe gider. Her hedef için ayrı fiş yazılır.
@@ -1633,6 +1636,21 @@ export type MalzemeIstegi = z.output<typeof malzemeIstegi>;
 export const malzemeIstekleriSorgusu = z.object({ ...listeSorguAlanlari(['acilis']), durum: z.enum(MALZEME_ISTEGI_DURUMLARI).optional() });
 export type MalzemeIstekleriSorgusu = z.input<typeof malzemeIstekleriSorgusu>;
 export type MalzemeIstekleriListesi = z.output<typeof malzemeIstekleriSorgusu>;
+// 4868 Götürülecek: açık isteklerin tamamı tek okumayla. `kalan` arabada olmayan ve yola çıkmamış miktardır. Öneri yoksa `neden` söyler:
+// stokta hiç yok ya da olanın tamamı yolda ve arabalarda.
+export const goturulecekIstek = malzemeIstegi.extend({
+  kalan: ondalikMetinSemasi,
+  arabadakiler: z.array(z.object({
+    satirId: z.number().int(), kisiId: z.number().int(), kisiAd: z.string().nullable(), benim: z.boolean(), miktar: ondalikMetinSemasi, eklenme: zamanSemasi,
+    konumKod: z.string().nullable(), partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(),
+  })),
+  oneriler: z.array(z.object({ konumId: z.number().int(), konumKod: z.string(), partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(), miktar: ondalikMetinSemasi })),
+  neden: z.enum(['stok-yok', 'ayrilmis']).nullable(),
+  red: z.object({ neden: z.string().nullable(), konumKod: z.string(), miktar: ondalikMetinSemasi }).nullable(),
+});
+export type GoturulecekIstek = z.output<typeof goturulecekIstek>;
+export const goturulecekCevabi = z.object({ istekler: z.array(goturulecekIstek), yolda: z.number().int(), gizli: z.number().int() });
+export type GoturulecekCevabi = z.output<typeof goturulecekCevabi>;
 export const malzemeIstekleriCevabi = listeCevapSemasi(malzemeIstegi);
 export type MalzemeIstekleriCevabi = z.output<typeof malzemeIstekleriCevabi>;
 // Depo isteği teslim ederken emre giden malzemenin kartı açıldıysa `acilanKartlar` taşır.

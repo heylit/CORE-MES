@@ -196,6 +196,8 @@ export { fasonCikisCozucusuKaydet as fasonCikisCozucusu, fasonKabulCozucusuKayde
 // 4763: siparişin Logo'da kalmış satır sayısı (Logo tarafı; satın alma logoyu ithal etmez).
 export { logodaKalanSatirOkuyucuKaydet } from './belge-pdf.ts';
 export const planlananGidisCozucusu = (cozucu: servis.PlanlananGidisCozucusu): void => servis.planlananGidisCozucusuKaydet(cozucu);
+// 4890: planın malzeme eksiği okunduğu anda (kablolama plan/disari canliPlanIhtiyaclari ile bağlar).
+export const planIhtiyaciCozucusu = (cozucu: servis.PlanIhtiyaciCozucusu | null): void => servis.planIhtiyaciCozucusuKaydet(cozucu);
 export const fasonDonenKartCozucusu = (cozucu: servis.FasonDonenKartCozucusu): void => servis.fasonDonenKartCozucusuKaydet(cozucu);
 // 4658 D2: fason parçası tedarikçiye gönderilmiş siparişin iş emirleri (Düzenlemeye aç durur).
 export const fasonGidisiCozucusu = (cozucu: servis.FasonGidisiCozucusu): void => servis.fasonGidisiCozucusuKaydet(cozucu);

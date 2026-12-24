@@ -49,7 +49,10 @@
 .tc-up-yetki { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-up-cubuklu { display: grid; gap: var(--b-1); min-inline-size: calc(var(--b-6) * 1.4); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tc-up [data-kip='kart'] .tc-up-cubuklu { min-inline-size: calc(var(--b-6) * 1.4); justify-items: end; }
-.tc-up-cubuklu small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-up-hedef { display: grid; font-variant-numeric: tabular-nums; }
+.tc-up-hedef small { justify-self: end; max-inline-size: calc(var(--b-6) * 2); white-space: normal; }
+.tc-up-cagri { display: grid; gap: var(--b-1); min-width: 0; overflow-wrap: anywhere; }
+:is(.tc-up-hedef, .tc-up-cagri, .tc-up-cubuklu) small { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-up-cubuklu .tc-ilerleme { inline-size: 100%; }
 .tc-up-not { display: flex; align-items: start; gap: var(--b-1); margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-up-ayrinti { display: grid; gap: var(--b-5); min-width: 0; }

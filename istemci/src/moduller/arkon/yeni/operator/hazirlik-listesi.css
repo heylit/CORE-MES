@@ -19,6 +19,8 @@
 .tc-ay1-hz li > svg { color: var(--c); }
 .tc-ay1-hz li[data-ton="hata"] { background: color-mix(in srgb, var(--stop) 7%, transparent); }
 .tc-ay1-hz li[data-hal="gerekmez"] { opacity: .55; }
+.tc-ay1-hz-gerekmez summary { display: flex; gap: var(--b-1); align-items: center; min-block-size: var(--dokunma); color: var(--muted); font-size: var(--yazi-s); font-weight: 700; cursor: pointer; }
+.tc-ay1-hz-gerekmez[open] > summary .tc-simge { transform: rotate(90deg); }
 .tc-ay1-hz-ad { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-2); align-items: baseline; min-width: 0; }
 .tc-ay1-hz-hal { font-size: var(--yazi-s); font-weight: 700; color: var(--c); }
 .tc-ay1-hz li[data-ton="pasif"] .tc-ay1-hz-hal, .tc-ay1-hz-ad small, .tc-ay1-hz-ac, .tc-ay1-hz-alt { color: var(--muted); }
