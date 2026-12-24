@@ -45,13 +45,16 @@ export function SecimCubugu({ ozet: o, yetki, dar, gonder, cek, doldur, bitir }:
     ...(o.cek.length > 0 && !cekGorunur ? [{ anahtar: 'cek', baslik: `${String(o.cek.length)} işi geri çek`, simge: 'rotate' as const, ton: 'tehlike' as const, sec: () => cek(o.cek) }] : []),
     ...(yetki.duzenle ? DOLDURMA.map((x): MenuOgesi => ({ anahtar: x.islem, baslik: x.baslik, simge: x.simge, sec: () => doldur(x.islem, o.taslak), ...(o.taslak.length > 0 ? {} : { pasif: true, pasifNedeni: 'Seçilenlerde taslak yok' }) })) : []),
   ];
+  const bitirDugmesi = <Dugme simge="x" aria-label="Seçimi bitir" title="Seçimi bitir" onClick={bitir}>{dar ? undefined : 'Seçimi bitir'}</Dugme>;
   return (
-    <div className="tc-up-secim-cubugu" role="toolbar" aria-label="Seçilen işler">
+    <div className="tc-up-secim-cubugu" data-dar={dar ? '' : undefined} role="toolbar" aria-label="Seçilen işler">
       <span role="status">{fazla ? `En çok ${String(AZAMI_TOPLU_IS)} iş; ${String(o.fazla)} işi bırakın` : o.sayi === 0 ? 'İş seçin' : `${String(o.sayi)} iş seçili`}</span>
-      {o.gonder.length === 0 ? null : <Dugme tur="birincil" simge="next" disabled={fazla} onClick={() => gonder(o.gonder)}>{o.gonder.length} işi gönder</Dugme>}
+      {/* Telefonda sayının yanında durur ki gönder düğmesiyle tek satıra sığsın. */}
+      {dar ? bitirDugmesi : null}
+      {o.gonder.length === 0 ? null : <Dugme tur="birincil" {...(dar ? {} : { simge: 'next' as const })} disabled={fazla} onClick={() => gonder(o.gonder)}>{o.gonder.length} işi gönder</Dugme>}
       {cekGorunur ? <Dugme tur="tehlike" simge="rotate" disabled={fazla} onClick={() => cek(o.cek)}>{o.cek.length} işi geri çek</Dugme> : null}
       {o.sayi === 0 || diger.length === 0 ? null : <Menu etiket="Seçilen işler için diğer işlemler" ipucu="Diğer işlemler" pasif={fazla} ogeler={diger} />}
-      <Dugme simge="x" aria-label="Seçimi bitir" title="Seçimi bitir" onClick={bitir}>{dar ? undefined : 'Seçimi bitir'}</Dugme>
+      {dar ? null : bitirDugmesi}
     </div>
   );
 }
