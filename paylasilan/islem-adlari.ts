@@ -135,6 +135,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'logo.birim-seti-yaz': 'Logo birim setlerini düzenleme',
   'logo.siparis-duzelt': 'Logo\'da açılmış satın alma siparişini düzeltme',
   'logo.irsaliye-oku': 'Logo irsaliyelerini görme',
+  'logo.giden-oku': 'Logo\'ya gitmeyen kendi belgelerini görme',
   'musteri-tedarikci.oku': 'Müşteri ve tedarikçi kartlarını görme',
   'musteri-tedarikci.yaz': 'Müşteri ve tedarikçi kartı ekleme ve düzenleme',
   'musteri-tedarikci.karne-agirlik': 'Tedarikçi karnesi ağırlıklarını değiştirme',

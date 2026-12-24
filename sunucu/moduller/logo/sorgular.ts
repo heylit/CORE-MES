@@ -196,14 +196,15 @@ const IZLEME_ALANLARI = `belge_turu AS "belgeTuru", belge_no AS "belgeNo", denem
 const IZLEME_KOSULU = `(son_sonuc IS NULL OR son_sonuc NOT IN ('gonderildi', 'zaten-vardi'))`;
 // 4760: kişinin göndermediği ya da vazgeçtiği devreye alma fişi bekleyen belge değildir.
 const FIS_IZLEME_KOSULU = `${IZLEME_KOSULU} AND (belge_turu NOT IN ('devreye-sarf', 'devreye-giris') OR istek_bekliyor OR son_sonuc <> 'silindi')`;
-export function gidenIzlemeSatirlari(db: Db, sinir: number): Promise<GidenIzlemeSatiri[]> {
+// Tür verilirse sınırdan önce süzülür: başkasının belgeleri kişinin kendi belgesini listeden itmesin.
+export function gidenIzlemeSatirlari(db: Db, sinir: number, turler: readonly BelgeTuru[] | null = null): Promise<GidenIzlemeSatiri[]> {
   return db.sorgu<GidenIzlemeSatiri>(
     `SELECT * FROM (
        SELECT ${IZLEME_ALANLARI}, islem FROM logo_giden WHERE ${IZLEME_KOSULU}
        UNION ALL SELECT ${IZLEME_ALANLARI}, 'gonder' AS islem FROM logo_malzeme_fisi_giden WHERE ${FIS_IZLEME_KOSULU}
        UNION ALL SELECT ${IZLEME_ALANLARI}, 'gonder' AS islem FROM logo_irsaliye_giden WHERE ${IZLEME_KOSULU}
-     ) g ORDER BY "sonDeneme" NULLS FIRST, "belgeTuru", "belgeNo" LIMIT $1`,
-    [sinir],
+     ) g WHERE $2::text[] IS NULL OR "belgeTuru" = ANY($2) ORDER BY "sonDeneme" NULLS FIRST, "belgeTuru", "belgeNo" LIMIT $1`,
+    [sinir, turler],
   );
 }
 

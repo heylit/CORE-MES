@@ -3,7 +3,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { bulunamadi, yetkiYok } from '#cekirdek/hata.ts';
 import { uc } from '#cekirdek/uc.ts';
 import { disDuzeltmeCevabi, disDuzeltmelerCevabi, disSiparisCevabi, disSiparisDuzeltGovdesi, disSiparisSorgusu } from '#paylasilan/sozlesme/logo.ts';
-import { logoCariHazirlikCevabi, logoCariHazirlikSorgusu, logoCrmCevabi, logoCrmDenetimiCevabi, logoCrmKodCevabi, logoCrmKodSorgusu, logoCrmSorgusu, logoGidenIzlemeCevabi, logoProjeDurumuCevabi, logoRozetCevabi, logoRozetSorgusu, logoProjeParametresi, logoYenidenGonderCevabi, logoYenidenGonderGovdesi } from '#paylasilan/sozlesme/logo.ts';
+import { logoCariHazirlikCevabi, logoCariHazirlikSorgusu, logoCrmCevabi, logoCrmDenetimiCevabi, logoCrmKodCevabi, logoCrmKodSorgusu, logoCrmSorgusu, gitmeyenBelgelerCevabi, logoGidenIzlemeCevabi, logoProjeDurumuCevabi, logoRozetCevabi, logoRozetSorgusu, logoProjeParametresi, logoYenidenGonderCevabi, logoYenidenGonderGovdesi } from '#paylasilan/sozlesme/logo.ts';
 import { logoBelirsizKontrolCevabi, logoKontrolluGonderCevabi, logoKontrolluGonderGovdesi, logoBelirsizKontrolSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logoTekKayitCevabi, logoTekKayitGovdesi, logoTekKayitSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { tekKayitYaz } from './tek-kayit.ts';
@@ -54,7 +54,7 @@ import { FIYAT_GOREN_ISLEMLER as SATIN_ALMA_FIYAT_GOREN_ISLEMLER } from '../sati
 import { logoKartDurumlari } from '../malzemeler/disari.ts';
 import { logodaBelgeAra, logodaBelgeKontrol, logodaHizmetAra, logodaKontrolluGonder, logodaMalzemeAra, logodanTekKayitOku, logodanDisSiparisOku, logodanKartAlislari, logodanKartHareketleri, projeKurulumu } from './isler.ts';
 import {
-  BEKLEME_NEDENLERI, belgeRozetleri, cariCrmDurumlari, cariKodCrmDurumlari, cariHazirligi, crmDenetimi, birimSetiEkle, birimSetiKaldir, birimSetleriniGetir, duranlariYenidenGonder, gecisiBitir, gidenIzleme, hazirlik, kontrol, LOGO_ARAMA_KAPALI,
+  BEKLEME_NEDENLERI, belgeRozetleri, cariCrmDurumlari, cariKodCrmDurumlari, cariHazirligi, crmDenetimi, birimSetiEkle, birimSetiKaldir, birimSetleriniGetir, duranlariYenidenGonder, gecisiBitir, gidenIzleme, gitmeyenBelgeler, hazirlik, kontrol, LOGO_ARAMA_KAPALI,
   logoAramaSonucunuEkle, logoBelgeAramasiAcik, logoMalzemeAramasiAcik,
 } from './servis.ts';
 
@@ -283,6 +283,14 @@ export const uclar = [
     yetki: 'saglik.ayrinti-oku',
     cevap: logoGidenIzlemeCevabi,
     isle: ({ db, kullanici }) => gidenIzleme(db, new Date(), kullanici.islemler),
+  }),
+  // 4947 madde 23 a: satın alma ve muhasebe kendi gitmeyen belgelerini görür; yeniden gönderme uçları ayarlar.yaz'da kalır.
+  uc({
+    yontem: 'GET',
+    yol: '/logo/gitmeyen-belgeler',
+    yetki: 'logo.giden-oku',
+    cevap: gitmeyenBelgelerCevabi,
+    isle: ({ db, kullanici }) => gitmeyenBelgeler(db, new Date(), kullanici.islemler),
   }),
   // 3315: proje kartının Logo satırı; projeyi görebilen görür (yalnız durum ve CORE kodu, tutar yok).
   uc({

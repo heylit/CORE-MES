@@ -153,6 +153,24 @@ export const logoGidenIzlemeCevabi = z.object({
   kesildi: z.boolean(),
 });
 export type LogoGidenIzlemeCevabi = z.output<typeof logoGidenIzlemeCevabi>;
+// 4947 madde 23 a: Logo'ya gitmeyen belgelerden okuyanın düzeltebildikleri. Logo'nun ham hata metni, deneme bilgisi ve yeniden gönderme yoktur.
+export const GITMEYEN_NEDENLERI = ['cari', 'birim', 'kart', 'hizmet-yonu', 'belirsiz', 'diger'] as const;
+export const gitmeyenBelgelerCevabi = z.object({
+  belgeler: z.array(z.object({
+    belge: z.string(),
+    belgeAdi: z.string(),
+    no: z.number().int(),
+    islem: z.enum(['gonder', 'pasif']),
+    durum: z.enum(LOGO_GIDEN_IZLEME_DURUMLARI),
+    // Yalnız duran ya da Logo'ya yazılıp yazılmadığı bilinmeyen (belirsiz) belgede.
+    neden: z.enum(GITMEYEN_NEDENLERI).nullable(),
+    kayit: gidenBelgeKaydi.nullable(),
+    eksikKartlar: logoGidenIzlemeCevabi.shape.belgeler.element.shape.eksikKartlar,
+  }).strict()),
+  kesildi: z.boolean(),
+}).strict();
+export type GitmeyenBelgelerCevabi = z.output<typeof gitmeyenBelgelerCevabi>;
+export type GitmeyenNedeni = (typeof GITMEYEN_NEDENLERI)[number];
 export type LogoGidenIzlemeDurumu = (typeof LOGO_GIDEN_IZLEME_DURUMLARI)[number];
 
 export type LogoHazirlikCevabi = z.output<typeof logoHazirlikCevabi>;
