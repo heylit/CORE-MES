@@ -119,6 +119,10 @@ export const projeGuncelleGovdesi = z
     durum: projeDurumuSemasi,
     // PRJ-17: tamamlanmış ya da iptal projeyi yeniden aktife alırken zorunlu; sunucu denetler ve statü geçmişine yazar.
     yenidenAcmaGerekcesi: istege(500),
+    // PRJ-59: açık görevi olan proje tamamlanırken zorunlu; açık görevler bu gerekçeyle iptal edilir. En kısa uzunluğu sunucu denetler.
+    acikGorevIptalGerekcesi: istege(500),
+    // PRJ-59: kişinin formda gördüğü açık görevlerin damgası (yönetim cevabındaki `acikGorevDamgasi`); görmediği yeni görev iptal olmaz.
+    acikGorevDamgasi: z.string().max(64).optional(),
     // 3399 a: gönderilmezse kayıtlı kod kalır; null kodu kaldırır.
     firmaKodu: secilenFirmaKodu.optional(),
     ...beklenenSurum,
@@ -437,6 +441,10 @@ export const projeYonetimiCevabi = z.object({
   ilerleme: z.number().int().nullable(),
   // 3905: projede kişinin göremediği görev var mı; boş liste "görev yok" ya da "dağıtılmadı" diye okunmasın.
   gizliGorevVar: z.boolean(),
+  // PRJ-59: bitmemiş ve iptal edilmemiş görev sayısı, kişinin göremedikleri dahil; proje kapatılırken gösterilir.
+  acikGorevSayisi: z.number().int().optional(),
+  // O görevlerin kimliklerinin özeti: biri kapanıp biri eklenirse sayı aynı kalır, damga değişir. Kimlikler gösterilmez.
+  acikGorevDamgasi: z.string().optional(),
   // Statü penceresi için: yalnız etkin statüler ve serbest yazı izni.
   statuler: z.array(statuSemasi),
   serbestStatu: z.boolean(),
@@ -472,6 +480,8 @@ export type GeriCevirGovdesi = z.input<typeof geriCevirGovdesi>;
 // 3580: iptal gerekçeli bir olaydır; tekli ve toplu iptal aynı gerekçe kuralını kullanır (3-500 karakter).
 // 4141: 'sure' kişinin kabul süresi doldu, görev rolün havuzuna düştü (sunucu yazar; kişi, süresi dolan kişidir).
 export const GOREV_OLAYLARI = ['ustlen', 'basla', 'bitti', 'onay', 'geri', 'cevir', 'iptal', 'sure'] as const;
+// PRJ-59: 409'un nedeni; form listeyi yenileyip kişiden yeniden onay ister.
+export const ACIK_GOREVLER_DEGISTI = 'acik-gorevler-degisti';
 export const IPTAL_GEREKCE_EN_AZ = 3;
 export const IPTAL_GEREKCE_EN_COK = 500;
 export const TOPLU_IPTAL_EN_COK = 200;
