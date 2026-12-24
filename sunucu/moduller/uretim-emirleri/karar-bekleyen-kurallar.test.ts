@@ -5,7 +5,7 @@ import type { DegisiklikKarari, DurduranKarar, KararZinciri } from './karar-bekl
 
 const ERKEN = '2026-12-10T08:00:00+03:00';
 const GEC = '2026-12-12T08:00:00+03:00';
-const halka = (kaynakId: number, derinlik = 0, ek: Partial<KararZinciri> = {}): KararZinciri => ({ emirId: 1, kaynakId, derinlik, katilan: false, basladi: false, adet: 10, ...ek });
+const halka = (kaynakId: number, derinlik = 0, ek: Partial<KararZinciri> = {}): KararZinciri => ({ emirId: 1, kaynakId, derinlik, katilan: false, hedefId: null, basladi: false, adet: 10, ...ek });
 const karar = (etki: DegisiklikKarari['etki'], ek: Partial<DegisiklikKarari> = {}): DegisiklikKarari => ({ uretimEmriId: 1, no: 'ECO-0001', yayin: ERKEN, kisiId: 7, etki, ...ek });
 const ozet = (d: DurduranKarar | null) => (d === null ? null : [d.no, d.etki]);
 
@@ -38,13 +38,20 @@ describe('değişiklik emri kararıyla duran emir kuralları (4943)', () => {
   });
 
   test('K18: katılan kolun verilmiş kararı emri durdurmaz; hurda kararı değişiklik emri başına adediyle uyarı olur, emrin kendi kararı uyarı değildir', () => {
-    const zincir = [halka(1), halka(5, 1, { katilan: true, adet: 3 }), halka(6, 2, { katilan: true, adet: 2 })];
+    const zincir = [halka(1), halka(5, 1, { katilan: true, hedefId: 1, adet: 3 }), halka(6, 1, { katilan: true, hedefId: 1, adet: 2 })];
     const hurda = [karar('serbest'), karar('hurda', { uretimEmriId: 5 }), karar('hurda', { uretimEmriId: 6 }), karar('hurda', { uretimEmriId: 6, no: 'ECO-0002' })];
     assert.equal(durduranKarar(zincir, hurda), null);
     assert.deepEqual(katilanHurdaKararlari(zincir, hurda), [{ no: 'ECO-0001', adet: 5 }, { no: 'ECO-0002', adet: 2 }]);
     assert.deepEqual(katilanHurdaKararlari(zincir, [karar('hurda'), karar('bekliyor', { uretimEmriId: 5 })]), []);
     assert.equal(katilanHurdaMetni([]), null);
-    assert.equal(katilanHurdaMetni([{ no: 'ECO-0001', adet: 5 }]), 'Bu emre katılan 5 parça değişiklik emri kararıyla (ECO-0001) hurdaya ayrılacak. Sağlamlardan ayırıp hurda sayın.');
+    assert.equal(katilanHurdaMetni([{ no: 'ECO-0001', adet: 5 }]), 'Bu emre katılan 5 parça değişiklik emri kararıyla (ECO-0001) hurdaya ayrılacak. Henüz ayrılmadıysa sağlamlardan ayırıp hurda sayın.');
+  });
+
+  test('4952: kola katılmış kolun parçası iki kez sayılmaz; yalnız içteki hurdaysa kendi adedi yazar', () => {
+    // 7, 6'ya; 6, 5'e; 5 emre katıldı: 5'in 6 sağlamında 6'nın 4'ü, onda da 7'nin 1'i vardır.
+    const zincir = [halka(1), halka(5, 1, { katilan: true, hedefId: 1, adet: 6 }), halka(6, 2, { katilan: true, hedefId: 5, adet: 4 }), halka(7, 3, { katilan: true, hedefId: 6, adet: 1 })];
+    const adet = (...idler: number[]) => katilanHurdaKararlari(zincir, idler.map((id) => karar('hurda', { uretimEmriId: id })))[0]?.adet;
+    assert.deepEqual([adet(5, 6, 7), adet(6, 5), adet(5, 7), adet(6, 7), adet(7)], [6, 6, 6, 4, 1]);
   });
 
   test('K7, K17: yayından önce yapılmış iş yazılır; an verilmezse şimdi; geçmiş girişte gün yayının tesis gününden önce olmalı', () => {

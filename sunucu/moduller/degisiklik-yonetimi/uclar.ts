@@ -2,7 +2,7 @@ import { uc } from '#cekirdek/uc.ts';
 import { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
 import { ECN_BOLUM_ISLEMLERI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import {
-  ccbGovdesi, degisiklikListeCevabi, degisikliklerSorgusu, etkiOnizlemeCevabi, etkiOnizlemeSorgusu, ogeAdaylariCevabi, ecnTeyitGovdesi, emirCevabi, geriCekGovdesi, emirListeCevabi, emirlerSorgusu, faiOnayGovdesi, geriGonderGovdesi, gorevlerimCevabi, gorevlerimSorgusu, idParametresi,
+  ccbGovdesi, etkiAnaliziGovdesi, degisiklikListeCevabi, degisikliklerSorgusu, etkiOnizlemeCevabi, etkiOnizlemeSorgusu, ogeAdaylariCevabi, ecnTeyitGovdesi, emirCevabi, geriCekGovdesi, emirListeCevabi, emirlerSorgusu, faiOnayGovdesi, geriGonderGovdesi, gorevlerimCevabi, gorevlerimSorgusu, idParametresi,
   izlenebilirlikCevabi, izlenebilirlikSorgusu, kalemKaydetGovdesi, kapatGovdesi, kararGovdesi, konfigurasyonCevabi, malzemeParametresi,
   musteriOnayiGovdesi, olayListeCevabi, olaylarSorgusu, parcaAdaylariCevabi, parcaRevizyonlariCevabi, parcaAdaylariSorgusu, raporCevabi, raporSorgusu, seriListeCevabi, serilerSorgusu, siniflandirGovdesi,
   sonUrunlerCevabi, surumGovdesi, talepAcGovdesi, talepCevabi, talepListeCevabi, taleplerSorgusu, yayinlaGovdesi,
@@ -48,8 +48,8 @@ export const uclar = [
     cevap: talepCevabi, isle: ({ db, kullanici, parametre, govde }) => siniflandir(db, kullanici, parametre.id, govde),
   }),
   uc({
-    yontem: 'POST', yol: `${KOK}/talepler/:id/etki-analizi`, yetki: 'degisiklik-yonetimi.siniflandir', parametre: idParametresi, govde: surumGovdesi,
-    cevap: talepCevabi, isle: ({ db, kullanici, parametre, govde }) => etkiAnalizi(db, kullanici, parametre.id, govde.surum),
+    yontem: 'POST', yol: `${KOK}/talepler/:id/etki-analizi`, yetki: 'degisiklik-yonetimi.siniflandir', parametre: idParametresi, govde: etkiAnaliziGovdesi,
+    cevap: talepCevabi, isle: ({ db, kullanici, parametre, govde }) => etkiAnalizi(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'POST', yol: `${KOK}/talepler/:id/ccb`, yetki: 'degisiklik-yonetimi.ccb-karar', parametre: idParametresi, govde: ccbGovdesi,

@@ -69,13 +69,13 @@ export function Gorevlerim() {
         birincil={talepAcabilir ? { etiket: 'Yeni değişiklik talebi', simge: 'plus', yap: () => { yeniYaz(true); } } : undefined}
       />
       {s.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(s.error, 'Görevler alınamadı')} yenile={() => { void s.refetch(); }} />}
-      {/* Karantina, frozen zone, bekleyen ilk parça ve konfigürasyon uyumu sahibi modüllerden gelir; Aşama 1'de bağlı değil (null). */}
+      {/* Donmuş plan ve konfigürasyon uyumu sahibi modüllerden gelir; bağlı değil (null). */}
       <div className="tc-dy-sayilar">
         <SayiKarti baslik="Açık talep" simge="edit" sayi={s.data ? (hat.get('talep') ?? 0) : undefined} hata={s.isError} />
         <SayiKarti baslik="Açık değişiklik emri" simge="rotate" sayi={acikEmir} hata={s.isError} />
-        <SayiKarti baslik="Karantinadaki emir" simge="lock" sayi={null} ton="hata" altMetin="Üretim emirleri bağlanınca" />
-        <SayiKarti baslik="Frozen zone’daki emir" simge="clock" sayi={null} altMetin="Plan bağlanınca" />
-        <SayiKarti baslik="Bekleyen ilk parça kontrolü" simge="clipboard-check" sayi={null} ton="uyari" altMetin="Rota bağlanınca" />
+        <SayiKarti baslik="Karar bekleyen üretim emri" simge="lock" sayi={s.data?.bekletilenEmir} hata={s.isError} ton="hata" altMetin="Karar verilene kadar başlatılamaz" />
+        <SayiKarti baslik="Donmuş plandaki emir" simge="clock" sayi={null} altMetin="Plan bağlanınca" />
+        <SayiKarti baslik="Bekleyen ilk parça kontrolü" simge="clipboard-check" sayi={s.data?.bekleyenIlkParca} hata={s.isError} ton="uyari" />
         <SayiKarti baslik="Konfigürasyon uyumu" simge="layers" sayi={null} ton="hata" altMetin="Markalama bağlanınca" />
       </div>
       <div className="tc-dy-iki-bir">

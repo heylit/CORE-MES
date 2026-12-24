@@ -11,7 +11,8 @@ import { useEmirKomutu } from './emir-veri.ts';
 
 const CEVAP_SECENEKLERI = CEVAPLAR.map((c) => ({ deger: c, baslik: c === 'evet' ? 'Evet' : 'Hayır' }));
 const malzemeMetni = (k: EmirKalemi) => k.malzeme.kod ?? `Malzeme ${k.malzeme.malzemeId}`;
-const etiket = (bag: EmirKalemi['eskiCizimRevizyonu']) => bag?.etiket ?? (bag ? `#${bag.id}` : null);
+// İç kimlik gösterilmez: adı bulunamayan revizyon öyle söylenir.
+const etiket = (bag: EmirKalemi['eskiCizimRevizyonu']) => (bag === null ? null : bag.etiket ?? '(adı bulunamadı)');
 
 // Prototipin ecoRevTab ve itemSheet'i. Yeni çizim ve rota revizyonu sahibi modülde açılır, burada bağlanır (1121 a).
 export function RevizyonSekmesi({ emir }: { emir: EmirCevabi }) {
@@ -20,11 +21,7 @@ export function RevizyonSekmesi({ emir }: { emir: EmirCevabi }) {
       <Kart baslik="Etkilenen kalemler" simge="layers">
         <ul className="dy-liste">
           {emir.kalemler.map((k) => (
-            <li key={k.id}>
-              <span className="dy-kod">{malzemeMetni(k)}</span>
-              {etiket(k.eskiCizimRevizyonu) && <> rev <span className="dy-kod">{etiket(k.eskiCizimRevizyonu)}</span></>}
-              , yürürlükteki rota {etiket(k.eskiRotaRevizyonu) ?? '—'}
-            </li>
+            <li key={k.id}><span className="dy-kod">{malzemeMetni(k)}</span><YururluktekiRevizyonlar malzemeId={k.malzeme.malzemeId} /></li>
           ))}
         </ul>
         <p className="dy-not">Hazırlığı başlatınca yürürlükteki revizyonlar kaleme bağlanır. Taslak, yayınlanana kadar üretimi etkilemez.</p>
@@ -33,6 +30,14 @@ export function RevizyonSekmesi({ emir }: { emir: EmirCevabi }) {
   }
   if (emir.kalemler.length === 0) return <DurumKutusu durum="bos" mesaj="Bu değişiklik emrinde kalem yok." />;
   return <div className="dy-kalemler">{emir.kalemler.map((k) => <KalemKarti key={k.id} emir={emir} kalem={k} />)}</div>;
+}
+
+// Hazırlık başlamadan öğe seçilmemiştir; yürürlükteki çizim ve rota sahiplerinden okunur.
+function YururluktekiRevizyonlar({ malzemeId }: { malzemeId: number }) {
+  const adaylar = useOgeAdaylari(malzemeId, true);
+  if (adaylar.data === undefined) return null;
+  const metin = (tur: OgeTuru) => adaylar.data.turler.find((t) => t.tur === tur)?.yururlukte?.etiket ?? 'yok';
+  return <>: yürürlükteki teknik resim <span className="dy-kod">{metin('cizim')}</span>, rota <span className="dy-kod">{metin('rota')}</span></>;
 }
 
 interface KalemDegerleri {
@@ -154,7 +159,7 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
   const sonra = tasarim
     ? yeniNo ? <><span className="dy-kod">{kalem.yeniParcaNo ?? (d.yeniParcaNo || 'Yeni parça no')}</span> rev <span className="dy-kod">A</span></>
       : <><span className="dy-kod">{malzemeMetni(kalem)}</span> rev <span className="dy-kod">{etiket(kalem.yeniCizimRevizyonu) ?? 'bağlanacak'}</span></>
-    : <><span className="dy-kod">{malzemeMetni(kalem)}</span> rev <span className="dy-kod">{etiket(kalem.eskiCizimRevizyonu) ?? '—'}</span></>;
+    : <><span className="dy-kod">{malzemeMetni(kalem)}</span>{etiket(kalem.eskiCizimRevizyonu) && <> rev <span className="dy-kod">{etiket(kalem.eskiCizimRevizyonu)}</span></>}</>;
   const tur = !tasarim ? <Rozet>Rota revizyonu</Rozet> : yeniNo ? <Rozet ton="hata">Yeni parça numarası</Rozet> : <Rozet>Revizyon</Rozet>;
   const cevapSec = (alan: 'eskiYeniyeUyar' | 'yeniEskiyeUyar') => ({
     value: d[alan] ?? '', disabled: !duzenlenir, hata: form.hata(alan),
@@ -209,7 +214,7 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
                 // Kayıtlı yeni revizyon aday listesinde yoksa (sahibi bağlı değil ya da liste değişti) seçenek olarak kalır; seçim boş görünmez.
                 const kayitliYeni = kayitli?.yeni ?? null;
                 const secenekler = kayitliYeni === null || adaySecenekleri.some((x) => x.deger === String(kayitliYeni.id)) ? adaySecenekleri
-                  : [...adaySecenekleri, { deger: String(kayitliYeni.id), baslik: etiket(kayitliYeni) ?? `#${kayitliYeni.id}` }];
+                  : [...adaySecenekleri, { deger: String(kayitliYeni.id), baslik: etiket(kayitliYeni) ?? '' }];
                 return (
                   <tr key={t}>
                     <td>{OGE_TURU_ADLARI[t]}</td>
@@ -295,8 +300,6 @@ function KalemKarti({ emir, kalem }: { emir: EmirCevabi; kalem: EmirKalemi }) {
           </table>
         </div>
         {duzenlenir && <p className="dy-not">Yeni revizyon sahibi sayfada (Belge Merkezi, rota) taslak olarak açılır, burada seçilir. Yayında konfigürasyona yazılır.</p>}
-        <h3 className="dy-ara-baslik">MBOM ve rota karşılaştırması</h3>
-        <p className="dy-not">Bileşen ve operasyon farkları rota modülü bağlanınca burada gösterilir. Yeni çizim ve rota revizyonu sahibi modülde taslak olarak açılır ve bu kaleme bağlanır.</p>
         {duzenlenir && (
           <div className="dy-satir-sonu">
             <Dugme tur="birincil" type="submit" simge="check" yukleniyor={form.gonderiliyor}>Kalemi kaydet</Dugme>

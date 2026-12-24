@@ -88,14 +88,15 @@ export function BeklemeSeridi({ emirId, bilgi }: { emirId: number; bilgi: Beklet
   );
 }
 
-// 4943: emre katılmış kolun parçası için verilmiş hurda kararı emri durdurmaz; atölye parçaları ayırıncaya dek burada durur.
+// 4943: emre katılmış kolun parçası için verilmiş hurda kararı emri durdurmaz. Parçanın ayrılıp ayrılmadığı
+// sayımdan anlaşılmaz (hurda başka nedenle de sayılır): şerit emir kapanıncaya dek durur, metin ikinci kez saydırmaz.
 export function KatilanHurdaSeridi({ liste }: { liste: NonNullable<EmirAyrintiCevabi['katilanHurda']> }) {
   return (
     <section className="tc-emir-bekleme" role="status" aria-label="Hurdaya ayrılacak parçalar">
       <Simge ad="alert" />
       <div className="tc-emir-bekleme-metin">
         <b>Hurdaya ayrılacak parça: {liste.map((x) => `${x.adet} adet (${x.no})`).join(', ')}</b>
-        <span>Bu emre katılan partinin parçaları, değişiklik emri kararı. Sağlamlardan ayırıp hurda sayın.</span>
+        <span>Bu emre katılan partinin parçaları, değişiklik emri kararı. Henüz ayrılmadıysa sağlamlardan ayırıp hurda sayın.</span>
       </div>
     </section>
   );

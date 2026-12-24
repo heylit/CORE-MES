@@ -107,7 +107,7 @@ function KilitBandi({ veri, talepAc }: { veri: ParcaRevizyonlariCevabi; talepAc?
     <div className="tc-dy-kilit">
       <div className="tc-dy-kilit-ozet">
         {kilit === null
-          ? <><Rozet ton="pasif">Kilitli değil</Rozet><span className="tc-dy-soluk">Yürürlükteki revizyonlar kilitlenince sonraki değişiklik ECO ile gelir.</span></>
+          ? <><Rozet ton="pasif">Kilitli değil</Rozet><span className="tc-dy-soluk">Yürürlükteki revizyonlar kilitlenince sonraki değişiklik yalnız değişiklik emriyle gelir.</span></>
           : (
             <>
               <Rozet ton="tamam">K{kilit.sira} kilitli</Rozet>
@@ -136,7 +136,7 @@ function KilitBandi({ veri, talepAc }: { veri: ParcaRevizyonlariCevabi; talepAc?
         acik={onay} baslik="Konfigürasyonu kilitle" onayMetni="Kilitle" yukleniyor={komut.yukleniyor}
         onayla={() => komut.gonder({})} vazgec={() => onayYaz(false)}
       >
-        <p>Bugün yürürlükte olan revizyonlar K1 olarak kilitlenir. Kilit geri alınmaz; sonraki konfigürasyon yalnız ECO yayınıyla gelir.</p>
+        <p>Bugün yürürlükte olan revizyonlar K1 olarak kilitlenir. Kilit geri alınmaz; sonraki konfigürasyon yalnız değişiklik emri yayınlanınca gelir.</p>
         <ul className="tc-dy-kilit-liste">
           {girecek.map((s) => <li key={s.anahtar}><strong>{s.ad}</strong> <span className="mono">{s.yururlukte}</span></li>)}
         </ul>

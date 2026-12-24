@@ -4,9 +4,9 @@ import { ecnAsilabilirMi, kapatilabilirMi, sinifGerekcesiGerekir, geriCekilebili
 import {
   kararinEmreEtkisi, benimGorevimMi, cevrimIsGunu, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, faiGereksinimi, gorevSuresi, ilkParcaTuru, isGunuFarki,
   ecnBolumOnerisi, ecnTeyitHatasi, izinliKodlar, kapanisKarari, kapanisKosullari, kararBolumleri, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, seriUyumu, siparisKarariOner, stokKarariOner, talepAdimiUygunMu,
-  talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi, eskiRevizyonuBul, ogeEksigi, yeniKonfigurasyon, rotaOgesiEksigi,
+  talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi, eskiRevizyonuBul, etkiOzeti, yayiniIzlenirMi, ogeEksigi, yeniKonfigurasyon, rotaOgesiEksigi,
 } from './kurallar.ts';
-import type { EtkilenenEmir, KalemTaslagi, Konfigurasyon } from './kurallar.ts';
+import type { EtkilenenEmir, EtkiVerisi, KalemTaslagi, Konfigurasyon } from './kurallar.ts';
 
 const emir = (ek: Partial<EtkilenenEmir> = {}): EtkilenenEmir => ({
   durum: 'planli', basladi: false, donmus: false, seriAraligi: null, sonUrunu: false, baslangic: '2026-11-10', terminKayar: false, ...ek,
@@ -55,9 +55,30 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.equal(musteriOnayiIstenirMi('D1', null), true);
     assert.equal(musteriOnayiIstenirMi('D1', false), false);
     assert.equal(musteriOnayiIstenirMi('D2', true), false);
-    const etki = etkiAnaliziKur('P1', '2026-10-28T10:00:00+03:00');
-    assert.equal(etki.fai, 'kismi');
-    assert.deepEqual([etki.emirler, etki.stok, etki.sahada, etki.ustParcalar, etki.mrbAdayi], [null, null, null, null, null]);
+  });
+
+  test('DY-34: etki analizi emirleri, stoğu ve yoldaki malzemeyi önerisiyle yazar; kaynağı olmayan bölüm null kalır; müşteri onayı yalnız D1\'de açık kalır', () => {
+    const malzeme = { malzemeId: 1, kod: 'ORN-1', ad: 'Deneme' };
+    const satir = (id: number, e: EtkilenenEmir) => ({ uretimEmriId: id, emirNo: `ORN-UE-${id}`, malzeme, revizyon: 'A', adet: 10, emir: e });
+    const veri: EtkiVerisi = {
+      emirler: [satir(1, emir()), satir(2, emir({ durum: 'uretimde', basladi: true }))],
+      stok: [{ malzeme, revizyon: 'A', miktar: '5', lotNo: 'ORN-L1' }],
+      siparisler: [{ siparisNo: 'ORN-SA-1', malzeme, kalanMiktar: '3', birim: 'adet', beklenenTeslim: null }],
+      ncProgramlari: null,
+    };
+    const deger = { maliyetEtkisi: 'var', teslimatEtkisi: 'yok', etkiNotu: 'Deneme' } as const;
+    const [d1, p2] = (['D1', 'P2'] as const).map((s) => etkiAnaliziKur(s, '2026-10-28T10:00:00+03:00', veri, deger));
+    assert.deepEqual(d1!.emirler?.map((e) => [e.emirNo, e.adet, e.durum, e.onerilenKod, e.mod]),
+      [['ORN-UE-1', 10, 'Taslak', 'yeniden_olustur', 'otomatik'], ['ORN-UE-2', 10, 'Üretimde', 'beklet', 'mrb']]);
+    // Uygunsuzluk kararına gidenler: başlamış emir, eski stok ve yoldaki satır; P2'de hiçbiri.
+    assert.deepEqual([d1!.mrbAdayi, p2!.mrbAdayi, d1!.musteriOnayiGerekir, p2!.musteriOnayiGerekir, d1!.fai, p2!.fai], [3, 0, null, false, 'tam_ve_kismi', 'gerekmez']);
+    assert.deepEqual([d1!.ustParcalar, d1!.sahada, d1!.stoktakiSeri, d1!.ncProgramlari], [null, null, null, null]);
+    assert.deepEqual([d1!.stok, d1!.siparisler, d1!.maliyetEtkisi, d1!.teslimatEtkisi, d1!.etkiNotu], [[{ ...veri.stok[0], yer: null }], veri.siparisler, 'var', 'yok', 'Deneme']);
+    assert.equal(etkiOzeti(d1!), 'Etki analizi: 2 açık üretim emri, 1 stok kaydı, 1 açık satın alma satırı. Maliyet etkisi var, teslimat etkisi yok.');
+  });
+
+  test('DY-35: çizimi ayrıca yayınlama adımı yayından kapanışa kadar izlenir', () => {
+    assert.deepEqual((['revizyon_hazirlaniyor', 'yayina_hazir', 'karar', 'uygulamada', 'dogrulama', 'kapandi'] as const).map(yayiniIzlenirMi), [false, false, true, true, true, false]);
   });
 
   test('DY-6: değiştirilebilirlik iki yönde evet değilse yeni parça numarası; proseste hiç gerekmez; eksik cevapta bilinmez', () => {

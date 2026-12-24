@@ -18,11 +18,11 @@ const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['degisiklik
 
 const kisi = { kisiId: 1, kisiAdi: 'Deneme Proses', zaman: '2026-10-01T09:00:00+03:00' };
 const KARAR_ONAYLI: KararSatiri = {
-  id: 31, hedef: 'emir', hedefId: 501, hedefEtiketi: 'UE-501', onerilenKod: 'kalanlari_gecir', mod: 'onayli', gerekce: 'İlk operasyon bitti.',
+  id: 31, hedef: 'emir', hedefId: 501, hedefEtiketi: 'UE-501', hedefDurumu: 'planli', onerilenKod: 'kalanlari_gecir', mod: 'onayli', gerekce: 'İlk operasyon bitti.',
   izinliKodlar: ['kalanlari_gecir', 'beklet', 'eskiyle_tamamla_sapma'], verilenKod: null, veren: null, sapmaReferansi: null, not: null,
 };
 const KARAR_MRB: KararSatiri = {
-  ...KARAR_ONAYLI, id: 32, hedef: 'stok', hedefId: 77, hedefEtiketi: null, onerilenKod: 'hurda', mod: 'mrb', gerekce: 'Uyumsuz stok.',
+  ...KARAR_ONAYLI, id: 32, hedef: 'stok', hedefId: 77, hedefEtiketi: null, hedefDurumu: null, onerilenKod: 'hurda', mod: 'mrb', gerekce: 'Uyumsuz stok.',
   izinliKodlar: ['hurda', 'rework', 'beklet'],
 };
 const EMIR: EmirCevabi = {
@@ -34,8 +34,8 @@ const EMIR: EmirCevabi = {
     eskiYeniyeUyar: 'evet', yeniEskiyeUyar: 'evet', yeniParcaNoGerekir: false, yeniParcaNo: null, yeniParcaAdi: null, yeniParcaRevizyonu: null, ogeler: [], ozet: 'Delik büyüdü.',
   }],
   gecerlilik: null, kararlar: [], fai: [], kapanisKosullari: [], ecn: null, ecnOnerisi: ['uretim', 'kalite'], ecnAsilabilir: false, hurdaMaliyeti: null, reworkMaliyeti: null,
-  koordinator: kisi, kapanis: null,
-  gecmis: [{ ...kisi, olay: 'emir_acildi', imzaAnlami: null, aciklama: null, ozet: 'ECO açıldı' }],
+  koordinator: kisi, kapanis: null, yayinBekleyen: [],
+  gecmis: [{ ...kisi, olay: 'emir_acildi', imzaAnlami: null, aciklama: null, ozet: 'Emir açıldı' }],
   surum: 4,
 };
 const OLAYLAR: OlayListeCevabi = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 200 };
@@ -75,7 +75,7 @@ describe('ECO detay', () => {
     ac();
     const kunye = await screen.findByLabelText('Değişiklik emri künyesi');
     expect(within(kunye).getAllByText('ECO-0007').length).toBeGreaterThan(0);
-    expect(within(kunye).getByText('D2 Tasarım, Class II')).toBeTruthy();
+    expect(within(kunye).getByText('D2 Tasarım, Sınıf II')).toBeTruthy();
     expect(within(kunye).getByText('Belirlenmedi')).toBeTruthy();
     const asamalar = screen.getByRole('list', { name: 'Değişiklik emri aşamaları' });
     expect(within(asamalar).getByText('Yayın onayı').closest('li')?.getAttribute('aria-current')).toBe('step');
@@ -144,19 +144,19 @@ describe('ECO detay', () => {
   it('onaylı karar karar ucuna, MRB kararı mrb-karar ucuna imzayla gider; toplu onay yalnız MRB olmayanı sayar', async () => {
     const istekler = sunucuKur({ ...EMIR, durum: 'karar', kararlar: [KARAR_ONAYLI, KARAR_MRB] });
     ac();
-    const tablo = await screen.findByRole('table', { name: 'Disposition kararları' });
+    const tablo = await screen.findByRole('table', { name: 'Etki kararları' });
     expect(await screen.findByRole('button', { name: 'Yetkimdeki önerileri onayla (1)' })).toBeTruthy();
     const [, onayli, mrb] = within(tablo).getAllByRole('row');
     fireEvent.click(within(onayli!).getByRole('button', { name: 'Karar ver' }));
-    let pencere = await screen.findByRole('dialog', { name: 'Disposition onayı: Emir UE-501' });
+    let pencere = await screen.findByRole('dialog', { name: 'Etki kararı: Emir UE-501' });
     fireEvent.click(within(pencere).getByRole('button', { name: 'İmzala ve uygula' }));
     await waitFor(() => expect(komutlar(istekler)).toHaveLength(1));
     expect(komutlar(istekler)[0]).toMatchObject({ yol: '/degisiklik-yonetimi/emirler/7/karar', govde: { kararId: 31, kod: 'kalanlari_gecir', surum: 4 } });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     fireEvent.click(within(mrb!).getByRole('button', { name: 'Karar ver' }));
-    pencere = await screen.findByRole('dialog', { name: 'MRB kararı: Parti #77' });
-    expect(within(pencere).getByText('MRB kararını onaylıyorum')).toBeTruthy();
+    pencere = await screen.findByRole('dialog', { name: 'Uygunsuzluk kararı: Parti #77' });
+    expect(within(pencere).getByText('Uygunsuzluk kararını onaylıyorum')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'İmzala ve uygula' }));
     await waitFor(() => expect(komutlar(istekler)).toHaveLength(2));
     expect(komutlar(istekler)[1]).toMatchObject({ yol: '/degisiklik-yonetimi/emirler/7/mrb-karar', govde: { kararId: 32, kod: 'hurda' } });
@@ -167,7 +167,7 @@ describe('ECO detay', () => {
     const yeniden = { ...KARAR_ONAYLI, id: 33, hedefId: 502, hedefEtiketi: 'UE-502', onerilenKod: 'yeniden_olustur' as const, izinliKodlar: ['yeniden_olustur', 'beklet'] as KararSatiri['izinliKodlar'] };
     sunucuKur({ ...EMIR, durum: 'karar', kararlar: [KARAR_ONAYLI, KARAR_MRB, yeniden] });
     ac();
-    const satirlar = within(await screen.findByRole('table', { name: 'Disposition kararları' })).getAllByRole('row');
+    const satirlar = within(await screen.findByRole('table', { name: 'Etki kararları' })).getAllByRole('row');
     const goster = async (satir: HTMLElement) => {
       fireEvent.click(await within(satir).findByRole('button', { name: 'Karar ver' }));
       const pencere = await screen.findByRole('dialog');
@@ -186,7 +186,7 @@ describe('ECO detay', () => {
   it('sapma referansı yazılmadan sapma kararı açılmaz; erteleme imzasız gider', async () => {
     const istekler = sunucuKur({ ...EMIR, durum: 'karar', kararlar: [KARAR_ONAYLI] });
     ac();
-    const tablo = await screen.findByRole('table', { name: 'Disposition kararları' });
+    const tablo = await screen.findByRole('table', { name: 'Etki kararları' });
     const secim = within(tablo).getByLabelText('Emir UE-501 kararı');
     fireEvent.change(secim, { target: { value: 'eskiyle_tamamla_sapma' } });
     fireEvent.click(within(tablo).getByRole('button', { name: 'Karar ver' }));
@@ -202,7 +202,7 @@ describe('ECO detay', () => {
   it('karar-ver yetkisi MRB kararını açmaz; yetkisiz kişi yalnız okur', async () => {
     sunucuKur({ ...EMIR, durum: 'karar', kararlar: [KARAR_ONAYLI, KARAR_MRB] }, KARAR_VEREN);
     ac();
-    const tablo = await screen.findByRole('table', { name: 'Disposition kararları' });
+    const tablo = await screen.findByRole('table', { name: 'Etki kararları' });
     const [, onayli, mrb] = within(tablo).getAllByRole('row');
     await within(onayli!).findByRole('button', { name: 'Karar ver' });
     expect(within(mrb!).queryByRole('button', { name: 'Karar ver' })).toBeNull();
@@ -211,7 +211,7 @@ describe('ECO detay', () => {
 
     const istekler = sunucuKur({ ...EMIR, durum: 'karar', kararlar: [KARAR_ONAYLI] }, OKUYUCU);
     ac();
-    const okunan = await screen.findByRole('table', { name: 'Disposition kararları' });
+    const okunan = await screen.findByRole('table', { name: 'Etki kararları' });
     await waitFor(() => expect(istekler.some((i) => i.yol === '/oturum')).toBe(true));
     await screen.findByText('Kalanları yeni revizyona geçir');
     await new Promise((bitti) => { setTimeout(bitti, 0); });
@@ -222,7 +222,7 @@ describe('ECO detay', () => {
   it('etki kaynağı bağlı değilken boş karar listesi "etkilenen yok" demez', async () => {
     sunucuKur({ ...EMIR, durum: 'karar', kararlar: [], kapanisKosullari: [{ kosul: 'kararlar', durum: 'bilinmiyor', ayrinti: null }] });
     ac();
-    const tablo = await screen.findByRole('table', { name: 'Disposition kararları' });
+    const tablo = await screen.findByRole('table', { name: 'Etki kararları' });
     expect(within(tablo).getByText('Emir ve stok kaynağı bağlı değil; etkilenen hedef bilinmiyor.')).toBeTruthy();
     expect(within(tablo).queryByText('Etkilenen emir veya stok yok.')).toBeNull();
     expect(screen.getByText('Bağlı değil')).toBeTruthy();
@@ -232,26 +232,26 @@ describe('ECO detay', () => {
     const kosullar = [{ kosul: 'kararlar', durum: 'tamam', ayrinti: null }, { kosul: 'fai', durum: 'eksik', ayrinti: '1 FAI bekliyor' }] as const;
     sunucuKur({ ...EMIR, durum: 'dogrulama', kapanisKosullari: [...kosullar] });
     ac();
-    const dugmeler = await screen.findAllByRole('button', { name: 'ECO’yu kapat' });
+    const dugmeler = await screen.findAllByRole('button', { name: 'Değişiklik emrini kapat' });
     expect(dugmeler.every((d) => (d as HTMLButtonElement).disabled)).toBe(true);
     expect(screen.getByText('Açık')).toBeTruthy();
     cleanup();
 
     sunucuKur({ ...EMIR, durum: 'dogrulama', kapanisKosullari: [{ kosul: 'kararlar', durum: 'tamam', ayrinti: null }, { kosul: 'uyumsuz_seri', durum: 'bilinmiyor', ayrinti: null }] });
     ac();
-    const bagsiz = await screen.findAllByRole('button', { name: 'ECO’yu kapat' });
+    const bagsiz = await screen.findAllByRole('button', { name: 'Değişiklik emrini kapat' });
     expect(bagsiz.every((d) => (d as HTMLButtonElement).disabled)).toBe(true);
     expect(screen.getByText(/Kanıtı bulunamayan koşul var/)).toBeTruthy();
     cleanup();
 
     const istekler = sunucuKur({ ...EMIR, durum: 'dogrulama', kapanisKosullari: [{ kosul: 'kararlar', durum: 'tamam', ayrinti: null }, { kosul: 'uyumsuz_seri', durum: 'tamam', ayrinti: null }] });
     ac();
-    const [ilk] = await screen.findAllByRole('button', { name: 'ECO’yu kapat' });
+    const [ilk] = await screen.findAllByRole('button', { name: 'Değişiklik emrini kapat' });
     expect((ilk as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(ilk!);
     const pencere = await screen.findByRole('dialog', { name: 'Kapanış: ECO-0007' });
     expect(within(pencere).getByText(/Değişikliğin uygulandığını ve doğrulandığını onaylıyorum/)).toBeTruthy();
-    expect(within(pencere).getByText('Hurda —, rework —.')).toBeTruthy();
+    expect(within(pencere).getByText('Hurda —, yeniden işlem —.')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'İmzala ve kapat' }));
     await waitFor(() => expect(komutlar(istekler)).toEqual([{ yol: '/degisiklik-yonetimi/emirler/7/kapat', yontem: 'POST', govde: { aciklama: '', surum: 4 } }]));
   });
@@ -269,7 +269,7 @@ describe('ECO detay', () => {
     const kalite: Kullanici = { id: 4, ad: 'Deneme Kalite', islemler: ['degisiklik-yonetimi.ecn-teyit-kalite'] };
     const istekler = sunucuKur(ecnEmri, kalite);
     ac('/degisiklik-yonetimi/degisiklikler/emirler/7?sekme=ecn');
-    const tablo = await screen.findByRole('table', { name: 'ECN bölüm teyitleri' });
+    const tablo = await screen.findByRole('table', { name: 'Bölüm teyitleri' });
     expect(screen.getByText('0/2 uygulandı')).toBeTruthy();
     const uygula = await within(tablo).findByRole('button', { name: 'Uyguladım' });
     expect(within(tablo).getByText('Bu bölümün teyidini Üretim verir.')).toBeTruthy();
@@ -288,12 +288,12 @@ describe('ECO detay', () => {
     };
     const istekler = sunucuKur(asilabilir);
     ac();
-    const [kapatDugmesi] = await screen.findAllByRole('button', { name: 'ECO’yu kapat' });
+    const [kapatDugmesi] = await screen.findAllByRole('button', { name: 'Değişiklik emrini kapat' });
     expect((kapatDugmesi as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Gerekçeyle kapat' }));
-    const pencere = await screen.findByRole('dialog', { name: 'ECN teyidi eksikken kapanış: ECO-0007' });
+    const pencere = await screen.findByRole('dialog', { name: 'Bölüm teyidi eksikken kapanış: ECO-0007' });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Gerekçeyle imzala ve kapat' }));
-    expect(await within(pencere).findByText('ECN teyidi eksikken kapatmak için gerekçe yazın.')).toBeTruthy();
+    expect(await within(pencere).findByText('Bölüm teyidi eksikken kapatmak için gerekçe yazın.')).toBeTruthy();
     expect(komutlar(istekler)).toEqual([]);
     fireEvent.change(within(pencere).getByLabelText(/Gerekçe/), { target: { value: 'Bölüm toplantıda bilgilendirildi' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Gerekçeyle imzala ve kapat' }));
@@ -305,7 +305,7 @@ describe('ECO detay', () => {
     // Aşamayan (yönetici değil ya da başka engel var) düğmeyi görmez.
     sunucuKur({ ...asilabilir, ecnAsilabilir: false });
     ac();
-    await screen.findAllByRole('button', { name: 'ECO’yu kapat' });
+    await screen.findAllByRole('button', { name: 'Değişiklik emrini kapat' });
     expect(screen.queryByRole('button', { name: 'Gerekçeyle kapat' })).toBeNull();
   });
 
@@ -320,7 +320,7 @@ describe('ECO detay', () => {
       ] },
     }, hepsi);
     ac('/degisiklik-yonetimi/degisiklikler/emirler/7?sekme=ecn');
-    const tablo = await screen.findByRole('table', { name: 'ECN bölüm teyitleri' });
+    const tablo = await screen.findByRole('table', { name: 'Bölüm teyitleri' });
     await within(tablo).findByRole('button', { name: 'Okudum' });
     const satir = (ad: string) => within(tablo).getAllByRole('row').find((r) => within(r).queryByText(ad) !== null) as HTMLElement;
     expect(within(satir('Üretim')).getAllByRole('button').map((d) => d.textContent)).toEqual(['Okudum']);
@@ -331,13 +331,13 @@ describe('ECO detay', () => {
   it('ECN yayından önce yoktur; doğrulamada eksik ECN kapanışı açıklar (3832)', async () => {
     sunucuKur(EMIR);
     ac('/degisiklik-yonetimi/degisiklikler/emirler/7?sekme=ecn');
-    expect(await screen.findByText(/ECN yayında açılır/)).toBeTruthy();
+    expect(await screen.findByText(/Bildirim yayında açılır/)).toBeTruthy();
     cleanup();
 
     sunucuKur({ ...EMIR, durum: 'dogrulama', kapanisKosullari: [{ kosul: 'ecn', durum: 'eksik', ayrinti: '1 bölüm uygulamayı teyit etmedi.' }],
       ecn: { no: 'ECN-0007', teyitler: [{ bolum: 'uretim', hal: 'bekliyor', okuyan: null, uygulayan: null, aciklama: null }] } });
     ac();
-    expect(await screen.findByText(/1 bölüm ECN'yi uyguladığını teyit etmedi/)).toBeTruthy();
+    expect(await screen.findByText(/1 bölüm değişikliği uyguladığını teyit etmedi/)).toBeTruthy();
   });
 
   it('revizyon hazırlığında değiştirilebilirlik hayır olunca yeni parça numarası alanları açılır ve kalem kaydedilir', async () => {
@@ -435,6 +435,32 @@ describe('ECO detay', () => {
       { tur: 'markalama-tanimi', eskiRevizyonId: 80, yeniRevizyonId: 80, yeniSurum: 4 },
       { tur: 'markalama-tanimi', eskiRevizyonId: null, yeniRevizyonId: 81, yeniSurum: 2 },
     ]);
+  });
+
+  it('yayınlanmamış yeni revizyon kendi sayfasının bağlantısıyla yazar; yayınlanınca kutu yoktur (DY-35)', async () => {
+    const malzeme = { malzemeId: 41, kod: 'PRC-001', ad: 'Örnek parça' };
+    const goren: Kullanici = { ...YONETICI, islemler: [...HEPSI, 'sayfa.cizimler', 'sayfa.recete-rota'] };
+    sunucuKur({ ...EMIR, durum: 'uygulamada', yayinBekleyen: [
+      { kalemId: 11, malzeme, tur: 'cizim', etiket: 'C', belgeId: 60 }, { kalemId: 11, malzeme, tur: 'rota', etiket: null, belgeId: null },
+    ] }, goren);
+    ac();
+    const kutu = await screen.findByRole('region', { name: 'Yayınlanmamış revizyonlar' });
+    const satirlar = within(kutu).getAllByRole('listitem');
+    expect(satirlar[0]?.textContent).toMatch(/^PRC-001 .* rev C: henüz yayınlanmadı/);
+    await waitFor(() => { expect(within(kutu).getAllByRole('link').map((b) => b.getAttribute('href'))).toEqual(['/cizimler/belge/60', '/recete-rota/schema?urun=41']); });
+    cleanup();
+
+    sunucuKur({ ...EMIR, durum: 'uygulamada' });
+    ac();
+    await screen.findByLabelText('Değişiklik emri künyesi');
+    expect(screen.queryByRole('region', { name: 'Yayınlanmamış revizyonlar' })).toBeNull();
+  });
+
+  it('karar satırında hedefin bugünkü durumu yazar: başlamamış ve başlamış emir ayrılır', async () => {
+    sunucuKur({ ...EMIR, durum: 'karar', kararlar: [KARAR_ONAYLI, { ...KARAR_ONAYLI, id: 35, hedefId: 503, hedefDurumu: 'basladi' }] });
+    ac();
+    const satirlar = within(await screen.findByRole('table', { name: 'Etki kararları' })).getAllByRole('row').slice(1);
+    expect(satirlar.map((x) => within(x).getAllByRole('cell')[1]?.textContent)).toEqual(['Planlı', 'Üretimde']);
   });
 
   it('kayıt sekmesi geçmişi en yeni üstte ve yalnız bu emrin olaylarını gösterir', async () => {

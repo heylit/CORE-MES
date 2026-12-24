@@ -8,7 +8,7 @@ import {
 export const SEKMELER = ['rev', 'karar', 'fai', 'ecn', 'kayit'] as const;
 export type EmirSekmesi = (typeof SEKMELER)[number];
 
-export const ASAMALAR = ['Açıldı', 'Revizyon hazırlığı', 'Yayın onayı', 'Disposition', 'Uygulama ve FAI', 'Doğrulama', 'Kapandı'] as const;
+export const ASAMALAR = ['Açıldı', 'Revizyon hazırlığı', 'Yayın onayı', 'Etki kararları', 'Uygulama ve ilk parça', 'Doğrulama', 'Kapandı'] as const;
 
 // Kapandı aşamasının kendisi de biter: sıra aşama sayısını geçer, hepsi yeşil görünür.
 const ASAMA_SIRASI: Readonly<Record<EmirDurumu, number>> = {
@@ -60,9 +60,9 @@ export const bilinmeyenKosulVar = (emir: Pick<EmirCevabi, 'kapanisKosullari'>): 
 
 export function kosulMetni(kosul: KapanisKosulu, emir: Pick<EmirCevabi, 'gecerlilik'>): string {
   switch (kosul) {
-    case 'kararlar': return 'Tüm disposition kararları uygulandı';
-    case 'fai': return 'İlk parça kontrolleri (FAI) onaylandı';
-    case 'ecn': return 'Bölümler değişiklik bildirimini (ECN) uyguladı';
+    case 'kararlar': return 'Bütün etki kararları uygulandı';
+    case 'fai': return 'İlk parça kontrolleri onaylandı';
+    case 'ecn': return 'Bölümler değişiklik bildirimini uyguladı';
     case 'uyumsuz_seri': return 'Konfigürasyonu uyumsuz seri yok';
     case 'yeni_revizyonla_uretim':
       return emir.gecerlilik?.tur === 'seri'

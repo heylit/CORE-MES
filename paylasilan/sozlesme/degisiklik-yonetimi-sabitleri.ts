@@ -2,7 +2,7 @@
 // Sınıf: D1 tasarım Class I (değiştirilemez), D2 tasarım Class II, P1 proses (ilk parça ister), P2 proses (ilk parça istemez).
 export const SINIFLAR = ['D1', 'D2', 'P1', 'P2'] as const;
 export const SINIF_ADLARI: Readonly<Record<(typeof SINIFLAR)[number], string>> = {
-  D1: 'D1 Tasarım, Class I', D2: 'D2 Tasarım, Class II', P1: 'P1 Proses, FAI tetikler', P2: 'P2 Proses, FAI yok',
+  D1: 'D1 Tasarım, Sınıf I', D2: 'D2 Tasarım, Sınıf II', P1: 'P1 Proses, ilk parça kontrolü gerekir', P2: 'P2 Proses, ilk parça kontrolü gerekmez',
 };
 export const ACILIYETLER = ['normal', 'yuksek', 'acil'] as const;
 export const ACILIYET_ADLARI: Readonly<Record<(typeof ACILIYETLER)[number], string>> = { normal: 'Normal', yuksek: 'Yüksek', acil: 'Acil' };
@@ -20,19 +20,24 @@ export const SINIFLANDIRMA_SORU_METINLERI: Readonly<Record<(typeof SINIFLANDIRMA
 };
 export const CEVAPLAR = ['evet', 'hayir'] as const;
 
+// Etki analizini yapanın değerlendirmesi (TMI.KYS.FR.003 maliyet ve zaman etkisi). Bilinmeyen gizlenmez, kurul görür.
+export const ETKI_DEGERLERI = ['yok', 'var', 'bilinmiyor'] as const;
+export const ETKI_DEGERI_ADLARI: Readonly<Record<(typeof ETKI_DEGERLERI)[number], string>> = { yok: 'Yok', var: 'Var', bilinmiyor: 'Bilinmiyor' };
+export const ETKI_NOTU_ILETISI = 'Etki varsa ne kadar olduğunu açıklamaya yazın.';
+
 export const TALEP_DURUMLARI = ['gonderildi', 'analizde', 'ccb_bekliyor', 'musteri_onayi_bekliyor', 'onaylandi', 'emir_acildi', 'reddedildi', 'geri_cekildi'] as const;
 // DY-26: talebi yalnız açan, CCB kararından önce geri çeker; kararlı talep (onay, ret, ECO) geri çekilmez, iz bozulmasın.
 // İstemci düğmesi ve sunucu aynı listeyi kullanır.
 export const GERI_CEKILEBILIR_DURUMLAR = ['gonderildi', 'analizde', 'ccb_bekliyor'] as const satisfies readonly (typeof TALEP_DURUMLARI)[number][];
 export const geriCekilebilirMi = (durum: (typeof TALEP_DURUMLARI)[number]): boolean => (GERI_CEKILEBILIR_DURUMLAR as readonly string[]).includes(durum);
 export const TALEP_DURUM_ADLARI: Readonly<Record<(typeof TALEP_DURUMLARI)[number], string>> = {
-  gonderildi: 'Gönderildi', analizde: 'Etki analizi', ccb_bekliyor: 'CCB kararı', musteri_onayi_bekliyor: 'Müşteri onayı',
-  onaylandi: 'Onaylandı', emir_acildi: 'ECO açıldı', reddedildi: 'Reddedildi', geri_cekildi: 'Geri çekildi',
+  gonderildi: 'Gönderildi', analizde: 'Etki analizi', ccb_bekliyor: 'Kurul kararı', musteri_onayi_bekliyor: 'Müşteri onayı',
+  onaylandi: 'Onaylandı', emir_acildi: 'Emir açıldı', reddedildi: 'Reddedildi', geri_cekildi: 'Geri çekildi',
 };
 export const EMIR_DURUMLARI = ['acik', 'revizyon_hazirlaniyor', 'yayina_hazir', 'karar', 'uygulamada', 'dogrulama', 'kapandi'] as const;
 export const EMIR_DURUM_ADLARI: Readonly<Record<(typeof EMIR_DURUMLARI)[number], string>> = {
-  acik: 'Açıldı', revizyon_hazirlaniyor: 'Revizyon hazırlığı', yayina_hazir: 'Yayın onayı', karar: 'Disposition',
-  uygulamada: 'Uygulama ve FAI', dogrulama: 'Doğrulama', kapandi: 'Kapandı',
+  acik: 'Açıldı', revizyon_hazirlaniyor: 'Revizyon hazırlığı', yayina_hazir: 'Yayın onayı', karar: 'Etki kararları',
+  uygulamada: 'Uygulama ve ilk parça', dogrulama: 'Doğrulama', kapandi: 'Kapandı',
 };
 
 // Değişiklik emrinin etkilenebilen öğe türleri (1642, 1607 a): ürün tanımına giren ve revizyonu sahibi modülde tutulan nesneler.
@@ -44,6 +49,8 @@ export const OGE_TURU_ADLARI: Readonly<Record<(typeof OGE_TURLERI)[number], stri
   'kontrol-plani': 'Kontrol planı', 'nc-programi': 'NC programı', 'markalama-tanimi': 'Markalama tanımı', pfmea: 'PFMEA',
 };
 export const TEKIL_OGE_TURLERI = ['rota', 'pfmea', 'kontrol-plani'] as const satisfies readonly (typeof OGE_TURLERI)[number][];
+// Yayını kendi sayfasında yapılan ve atölyenin gördüğü revizyonu belirleyen türler; değişiklik yayınlanınca ayrıca izlenir.
+export const YAYINI_IZLENEN_OGELER = ['cizim', 'model-3b', 'rota'] as const satisfies readonly (typeof OGE_TURLERI)[number][];
 // 3998: parça revizyonları ekranının satır türleri öğe türleridir.
 export const BELGE_SATIR_TURLERI = OGE_TURLERI;
 export const BELGE_SATIR_ADLARI = OGE_TURU_ADLARI;
@@ -61,17 +68,23 @@ export const KARAR_KODLARI = [
 ] as const;
 export const KARAR_KODU_ADLARI: Readonly<Record<(typeof KARAR_KODLARI)[number], string>> = {
   yeniden_olustur: 'Yeni revizyonla yeniden oluştur', kalanlari_gecir: 'Kalanları yeni revizyona geçir',
-  eskiyle_tamamla: 'Eski revizyonla tamamla', eskiyle_tamamla_sapma: 'Eski revizyon + sapma', rework: 'Rework emri aç',
+  eskiyle_tamamla: 'Eski revizyonla tamamla', eskiyle_tamamla_sapma: 'Eski revizyon + sapma', rework: 'Yeniden işlem emri aç',
   eski_yedek: 'Eski konfigürasyon yedeği', hurda: 'Hurdaya ayır', beklet: 'Karantinada beklet', islem_yok: 'İşlem yok',
 };
 export const KARAR_MODLARI = ['otomatik', 'onayli', 'mrb'] as const;
-export const KARAR_MODU_ADLARI: Readonly<Record<(typeof KARAR_MODLARI)[number], string>> = { otomatik: 'Otomatik', onayli: 'Onaylı', mrb: 'MRB' };
+export const KARAR_MODU_ADLARI: Readonly<Record<(typeof KARAR_MODLARI)[number], string>> = { otomatik: 'Otomatik', onayli: 'Onaylı', mrb: 'Uygunsuzluk kararı' };
 // Hurda, rework, sapma ve yedek her zaman MRB kararıdır (1122 düzeltmesi: ayrı işlem).
 export const MRB_KODLARI = ['eskiyle_tamamla_sapma', 'rework', 'hurda', 'eski_yedek'] as const satisfies readonly (typeof KARAR_KODLARI)[number][];
 // Stok hedefi partidir; partisiz bakiye malzeme başına ayrı hedeftir; sipariş satırı yoldaki malzemedir (1647).
 export const KARAR_HEDEFLERI = ['emir', 'stok', 'partisiz_stok', 'siparis_satiri'] as const;
 export const KARAR_HEDEFI_ADLARI: Readonly<Record<(typeof KARAR_HEDEFLERI)[number], string>> = {
   emir: 'Emir', stok: 'Parti', partisiz_stok: 'Stok', siparis_satiri: 'Sipariş satırı',
+};
+
+// Kararın hedefi olan üretim emrinin durumu; sahibi Üretim Emirleri.
+export const HEDEF_DURUMLARI = ['taslak', 'planli', 'basladi', 'bitti', 'iptal'] as const;
+export const HEDEF_DURUMU_ADLARI: Readonly<Record<(typeof HEDEF_DURUMLARI)[number], string>> = {
+  taslak: 'Taslak', planli: 'Planlı', basladi: 'Üretimde', bitti: 'Bitti', iptal: 'İptal',
 };
 
 // Hangi işlemin (karar-ver ya da mrb-karar) kararı verdiğini istemci ve sunucu aynı yerden okur.
@@ -138,8 +151,8 @@ export const IMZA_ANLAMLARI = {
   ccb_ret: 'Reddediyorum',
   musteri_onayi: 'Müşteri onay belgesini doğruladım',
   yayinlandi: 'Yayın ve geçerliliği onaylıyorum',
-  karar: 'Disposition’ı onaylıyorum',
-  mrb_karar: 'MRB kararını onaylıyorum',
+  karar: 'Etki kararını onaylıyorum',
+  mrb_karar: 'Uygunsuzluk kararını onaylıyorum',
   toplu_karar: 'Sistem önerilerini onaylıyorum',
   fai_onaylandi: 'İlk parçanın tasarıma uygunluğunu onaylıyorum',
   kapandi: 'Değişikliğin uygulandığını ve doğrulandığını onaylıyorum',
@@ -147,12 +160,12 @@ export const IMZA_ANLAMLARI = {
 // ECO yalnız bütün koşullar kanıtlıyken kapanır (K16 a): kanıtı sistemde olmayan koşul ('bilinmiyor') da kapanışı engeller,
 // yoksa imza sistemde kanıtı olmayan uygulamayı onaylamış olur. İstemci düğmesi ve sunucu aynı kuralı kullanır.
 export const kapatilabilirMi = (kosullar: readonly { durum: (typeof KOSUL_HALLERI)[number] }[]): boolean => kosullar.every((k) => k.durum === 'tamam');
-export const KAPANIS_ENGELI = 'Kapanış koşullarının hepsi tamam olmadan ECO kapanmaz. Eksik koşulun nedeni kapanış listesinde yazar.';
+export const KAPANIS_ENGELI = 'Kapanış koşullarının hepsi tamam olmadan değişiklik emri kapanmaz. Eksik koşulun nedeni kapanış listesinde yazar.';
 // Yönetici aşması (3832, "Kapanmaz, yönetici aşar"): kalan tek engel ECN teyidiyse (eksik teyit ya da 3832'den önce yayınlanmış ECO'da
 // ECN kaydı yok) yalnız yönetici gerekçeyle kapatır. Öteki koşullar aşılmaz.
 export const ecnAsilabilirMi = (kosullar: readonly { kosul: string; durum: (typeof KOSUL_HALLERI)[number] }[]): boolean =>
   kosullar.some((k) => k.kosul === 'ecn' && k.durum !== 'tamam') && kosullar.every((k) => k.kosul === 'ecn' || k.durum === 'tamam');
-export const ECN_ASMA_GEREKCESI = 'ECN teyidi eksikken kapatmak için gerekçe yazın.';
+export const ECN_ASMA_GEREKCESI = 'Bölüm teyidi eksikken kapatmak için gerekçe yazın.';
 
 // İç olay günlüğü (1124 a): salt okunur, dışarı gönderilmez. `ilgili`, Aşama 2'de olayı işleyecek modüldür.
 export const OLAY_TURLERI = [
@@ -209,6 +222,7 @@ export type GecerlilikTuru = (typeof GECERLILIK_TURLERI)[number];
 export type KararKodu = (typeof KARAR_KODLARI)[number];
 export type KararModu = (typeof KARAR_MODLARI)[number];
 export type KararHedefi = (typeof KARAR_HEDEFLERI)[number];
+export type EtkiDegeri = (typeof ETKI_DEGERLERI)[number];
 export type FaiTuru = (typeof FAI_TURLERI)[number];
 export type FaiDurumu = (typeof FAI_DURUMLARI)[number];
 export type KapanisKosulu = (typeof KAPANIS_KOSULLARI)[number];

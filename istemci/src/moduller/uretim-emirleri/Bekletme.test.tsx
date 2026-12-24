@@ -109,6 +109,7 @@ describe('3050 bekletme: emir sayfası', () => {
     ac(ekran, '/uretim-emirleri/4');
     const serit = await screen.findByRole('status', { name: 'Hurdaya ayrılacak parçalar' });
     expect(serit.textContent).toContain('Hurdaya ayrılacak parça: 3 adet (ECO-0001)');
+    expect(serit.textContent).toContain('Henüz ayrılmadıysa');
     cleanup();
     ac(ekran, '/uretim-emirleri/1');
     await screen.findAllByText(/ORN-1/);

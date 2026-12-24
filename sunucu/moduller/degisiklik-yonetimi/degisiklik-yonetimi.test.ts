@@ -28,6 +28,7 @@ import type { EtkiCozucusu } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
 const K = '/degisiklik-yonetimi';
+const ETKISIZ = { maliyetEtkisi: 'yok', teslimatEtkisi: 'yok' };
 
 // Aşama 1'de işlemler yalnız yöneticidedir; görevler ayrılığı (DY-3) iki yöneticiyle sınanır. Tek işlemli roller uç başına yetkiyi sınar.
 describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
@@ -94,7 +95,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       ? { cizim: 'evet', fff: sinif === 'D1' ? 'evet' : 'hayir', proses: null, sure: null }
       : { cizim: 'hayir', fff: null, proses: sinif === 'P1' ? 'evet' : 'hayir', sure: sinif === 'P2' ? 'hayir' : null };
     t = await tamam(acan, 'POST', `${K}/talepler/${t.id}/siniflandir`, { sinif, aciliyet: 'yuksek', cevaplar: c, surum: t.surum });
-    t = await tamam(acan, 'POST', `${K}/talepler/${t.id}/etki-analizi`, { surum: t.surum });
+    t = await tamam(acan, 'POST', `${K}/talepler/${t.id}/etki-analizi`, { ...ETKISIZ, surum: t.surum });
     t = await tamam(onaylayan, 'POST', `${K}/talepler/${t.id}/ccb`, { karar: 'onay', surum: t.surum });
     if (t.durum === 'musteri_onayi_bekliyor') t = await tamam(onaylayan, 'POST', `${K}/talepler/${t.id}/musteri-onayi`, { referans: 'ONAY-1', surum: t.surum });
     return tamam<EmirCevabi>(acan, 'POST', `${K}/talepler/${t.id}/emir-ac`, { surum: t.surum });
@@ -215,7 +216,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
 
   test('DY-1, DY-2: sınıflandırma; süre değişikliği talep sayılmaz; adım sırası ve eski sürüm', async () => {
     const t = await talepAc();
-    await kod(acan, `${K}/talepler/${t.id}/etki-analizi`, { surum: t.surum }, 409, /aşamada/);
+    await kod(acan, `${K}/talepler/${t.id}/etki-analizi`, { ...ETKISIZ, surum: t.surum }, 409, /aşamada/);
     await kod(acan, `${K}/talepler/${t.id}/siniflandir`, {
       sinif: 'P2', aciliyet: 'normal', cevaplar: { cizim: 'hayir', fff: null, proses: 'hayir', sure: 'evet' }, surum: t.surum,
     }, 400, /planlama parametresi/);
@@ -229,19 +230,24 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     const f = await talepAc();
     const fs = await tamam<TalepCevabi>(acan, 'POST', `${K}/talepler/${f.id}/siniflandir`, { sinif: 'D2', aciliyet: 'normal', cevaplar, not: 'Uyum bozulmuyor', surum: f.surum });
     assert.equal(fs.sinif, 'D2');
-    assert.match(fs.gecmis.at(-1)?.ozet ?? '', /önerilen D1 Tasarım, Class I yerine/);
+    assert.match(fs.gecmis.at(-1)?.ozet ?? '', /önerilen D1 Tasarım, Sınıf I yerine/);
     await kod(acan, `${K}/talepler/${t.id}/siniflandir`, { sinif: 'D1', aciliyet: 'acil', cevaplar, surum: t.surum }, 409);
-    const e = await tamam<TalepCevabi>(acan, 'POST', `${K}/talepler/${t.id}/etki-analizi`, { surum: s.surum });
+    // DY-34: maliyet ve teslimat etkisi seçilmeden, etkisi olan da açıklamasız gönderilemez.
+    const etkiUcu = `${K}/talepler/${t.id}/etki-analizi`;
+    await kod(acan, etkiUcu, { surum: s.surum }, 400);
+    await kod(acan, etkiUcu, { maliyetEtkisi: 'var', teslimatEtkisi: 'yok', aciklama: ' ', surum: s.surum }, 400, /açıkla/i);
+    const e = await tamam<TalepCevabi>(acan, 'POST', etkiUcu, { maliyetEtkisi: 'var', teslimatEtkisi: 'bilinmiyor', aciklama: 'Yeni takım gerekir', surum: s.surum });
     assert.equal(e.durum, 'ccb_bekliyor');
     assert.equal(e.etki?.fai, 'tam_ve_kismi');
-    assert.equal(e.etki?.emirler, null);
+    assert.deepEqual([e.etki?.emirler, e.etki?.musteriOnayiGerekir, e.etki?.maliyetEtkisi, e.etki?.teslimatEtkisi, e.etki?.etkiNotu], [[], null, 'var', 'bilinmiyor', 'Yeni takım gerekir']);
+    assert.match(e.gecmis.at(-1)?.ozet ?? '', /^Etki analizi: 0 açık üretim emri.*Maliyet etkisi var, teslimat etkisi bilinmiyor\.$/);
     await kod(acan, `${K}/talepler/${t.id}/emir-ac`, { surum: e.surum }, 409);
   });
 
   test('DY-3, DY-5: açan kendi talebine CCB veremez; D1 onayı müşteri onayına gider; ret talebi kapatır', async () => {
     let t = await talepAc();
     t = await tamam(acan, 'POST', `${K}/talepler/${t.id}/siniflandir`, { sinif: 'D1', aciliyet: 'normal', cevaplar, surum: t.surum });
-    t = await tamam(acan, 'POST', `${K}/talepler/${t.id}/etki-analizi`, { surum: t.surum });
+    t = await tamam(acan, 'POST', `${K}/talepler/${t.id}/etki-analizi`, { ...ETKISIZ, surum: t.surum });
     await kod(acan, `${K}/talepler/${t.id}/ccb`, { karar: 'onay', surum: t.surum }, 403, /Görevler ayrılığı/);
     const onay = await tamam<TalepCevabi>(onaylayan, 'POST', `${K}/talepler/${t.id}/ccb`, { karar: 'onay', aciklama: 'Uygun', surum: t.surum });
     assert.equal(onay.durum, 'musteri_onayi_bekliyor');
@@ -253,7 +259,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
 
     let p = await talepAc();
     p = await tamam(acan, 'POST', `${K}/talepler/${p.id}/siniflandir`, { sinif: 'P2', aciliyet: 'normal', cevaplar: { cizim: 'hayir', fff: null, proses: 'hayir', sure: 'hayir' }, surum: p.surum });
-    p = await tamam(acan, 'POST', `${K}/talepler/${p.id}/etki-analizi`, { surum: p.surum });
+    p = await tamam(acan, 'POST', `${K}/talepler/${p.id}/etki-analizi`, { ...ETKISIZ, surum: p.surum });
     await kod(onaylayan, `${K}/talepler/${p.id}/ccb`, { karar: 'ret', surum: p.surum }, 400, /Ret gerekçesini/);
     await kod(onaylayan, `${K}/talepler/${p.id}/ccb`, { karar: 'ret', aciklama: '  ', surum: p.surum }, 400, /Ret gerekçesini/);
     const ret = await tamam<TalepCevabi>(onaylayan, 'POST', `${K}/talepler/${p.id}/ccb`, { karar: 'ret', aciklama: 'Gerek yok', surum: p.surum });
@@ -275,13 +281,13 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.deepEqual([geri.gecmis.at(-1)?.olay, geri.gecmis.at(-1)?.aciklama, geri.gecmis.at(-1)?.imzaAnlami], ['geri_cekildi', 'Yanlış parça seçildi', null]);
     const geriOlayi = await tamam<OlayListeCevabi>(acan, 'GET', `${K}/olaylar?tur=talep_geri_cekildi&ara=${geri.no}`);
     assert.deepEqual(geriOlayi.satirlar.map((o) => [o.kayitNo, o.alanlar.gerekce]), [[geri.no, 'Yanlış parça seçildi']]);
-    await kod(acan, `${K}/talepler/${g.id}/etki-analizi`, { surum: geri.surum }, 409);
+    await kod(acan, `${K}/talepler/${g.id}/etki-analizi`, { ...ETKISIZ, surum: geri.surum }, 409);
     assert.ok(!(await tamam<TalepListeCevabi>(acan, 'GET', `${K}/talepler`)).satirlar.some((s) => s.id === g.id));
     assert.ok((await tamam<TalepListeCevabi>(acan, 'GET', `${K}/talepler?kapsam=kapali`)).satirlar.some((s) => s.id === g.id));
     // D2 onayı doğrudan onaylanır.
     let d2 = await talepAc();
     d2 = await tamam(acan, 'POST', `${K}/talepler/${d2.id}/siniflandir`, { sinif: 'D2', aciliyet: 'normal', cevaplar: { ...cevaplar, fff: 'hayir' }, surum: d2.surum });
-    d2 = await tamam(acan, 'POST', `${K}/talepler/${d2.id}/etki-analizi`, { surum: d2.surum });
+    d2 = await tamam(acan, 'POST', `${K}/talepler/${d2.id}/etki-analizi`, { ...ETKISIZ, surum: d2.surum });
     assert.equal((await tamam<TalepCevabi>(onaylayan, 'POST', `${K}/talepler/${d2.id}/ccb`, { karar: 'onay', surum: d2.surum })).durum, 'onaylandi');
   });
 
@@ -298,7 +304,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       kalemId: k1.id, yeniCizimRevizyonuId: 11, yeniRotaRevizyonuId: 21, eskiYeniyeUyar: 'hayir', yeniEskiyeUyar: 'evet', ozet: 'Yeni flanş deseni', surum: x.surum,
     });
     assert.equal(x.kalemler[0]?.yeniParcaNoGerekir, true);
-    assert.deepEqual(x.kalemler[0]?.yeniRotaRevizyonu, { id: 21, etiket: null });
+    assert.deepEqual(x.kalemler[0]?.yeniRotaRevizyonu, { id: 21, etiket: 'B' });
     x = await tamam(acan, 'POST', `${K}/emirler/${e.id}/kalem-kaydet`, {
       kalemId: k2.id, yeniCizimRevizyonuId: 12, yeniRotaRevizyonuId: null, eskiYeniyeUyar: 'evet', yeniEskiyeUyar: 'evet', ozet: 'Pah eklendi', surum: x.surum,
     });
@@ -348,7 +354,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     x = await tamam(onaylayan, 'GET', `${K}/emirler/${e.id}`);
     assert.equal(x.durum, 'dogrulama');
     assert.equal(x.kapanis, null);
-    assert.match(x.gecmis.find((g) => g.olay === 'yayinlandi')?.ozet ?? '', /bağlı değil/);
+    assert.match(x.gecmis.find((g) => g.olay === 'yayinlandi')?.ozet ?? '', /^Değişiklik yayınlandı\. Geçerlilik: .*\. Bildirim ECN-/);
     assert.deepEqual(x.gecmis.map((g) => g.olay), [
       'emir_acildi', 'taslak_acildi', 'kalem_kaydedildi', 'kalem_kaydedildi', 'kalem_kaydedildi', 'yayina_gonderildi', 'geri_gonderildi',
       'yayina_gonderildi', 'yayinlandi', 'fai_onaylandi', 'fai_onaylandi', 'fai_tamam',
@@ -408,14 +414,14 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     await kod(kalite, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'uyguladim' }, 409, /Önce okudum/);
     // Görevlerim: bölümün işi kendi işlemini taşıyana düşer.
     const gorev = await tamam<GorevlerimCevabi>(takimhane, 'GET', `${K}/gorevlerim`);
-    assert.deepEqual(gorev.gorevler.filter((g) => g.id === x.id).map((g) => [g.adim, g.islem]), [['ECN Takımhane: okudum de', 'degisiklik-yonetimi.ecn-teyit-takimhane']]);
+    assert.deepEqual(gorev.gorevler.filter((g) => g.id === x.id).map((g) => [g.adim, g.islem]), [['Bildirim, Takımhane: okudum de', 'degisiklik-yonetimi.ecn-teyit-takimhane']]);
     x = await tamam(kalite, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'okudum', aciklama: 'Plan s6 dağıtıldı' });
     assert.ok(x.surum > ilkSurum, 'teyit emrin sürümünü artırır');
     const kt = x.ecn?.teyitler[0];
     assert.deepEqual([kt?.hal, kt?.uygulayan, kt?.aciklama], ['okundu', null, 'Plan s6 dağıtıldı']);
     assert.ok(kt?.okuyan !== null && kt?.okuyan !== undefined && kt.okuyan.kisiId > 0);
     await kod(kalite, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'okudum' }, 409, /zaten/);
-    assert.deepEqual((await tamam<GorevlerimCevabi>(kalite, 'GET', `${K}/gorevlerim`)).gorevler.filter((g) => g.id === x.id).map((g) => g.adim), ['ECN Kalite: uyguladım de']);
+    assert.deepEqual((await tamam<GorevlerimCevabi>(kalite, 'GET', `${K}/gorevlerim`)).gorevler.filter((g) => g.id === x.id).map((g) => g.adim), ['Bildirim, Kalite: uyguladım de']);
     x = await tamam(kalite, 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'uyguladim', aciklama: 'Ölçümde kullanılıyor' });
     assert.equal(x.ecn?.teyitler[0]?.aciklama, 'Plan s6 dağıtıldı / Ölçümde kullanılıyor', 'okuma notu ezilmez');
     await kod(kalite, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'uyguladim' }, 409, /zaten/);
@@ -530,20 +536,23 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     const b = await karar('mrb-karar', hedef(503), 'beklet', { aciklama: 'Toplantıda' });
     assert.equal(b.statusCode, 200, b.body);
     x = b.json<EmirCevabi>();
-    assert.deepEqual([hedef(503).verilenKod, hedef(503).not], [null, 'MRB toplantısına ertelendi: Toplantıda']);
+    assert.deepEqual([hedef(503).verilenKod, hedef(503).not], [null, 'Uygunsuzluk kararı için ertelendi: Toplantıda']);
     // Toplu onay 502 ve 504'ü verir, MRB kararı 503 bekler.
     x = await tamam(onaylayan, 'POST', `${K}/emirler/${e.id}/toplu-karar`, { surum: x.surum });
     assert.deepEqual([hedef(502).verilenKod, hedef(504).verilenKod, hedef(503).verilenKod, x.durum], ['yeniden_olustur', 'islem_yok', null, 'karar']);
     await kod(onaylayan, `${K}/emirler/${e.id}/toplu-karar`, { surum: x.surum }, 409, /bekleyen öneri yok/);
     const gorev = await tamam<GorevlerimCevabi>(onaylayan, 'GET', `${K}/gorevlerim`);
-    assert.ok(gorev.gorevler.some((g) => g.tur === 'emir' && g.id === e.id && /MRB kararı ver \(1\)/.test(g.adim)));
-    assert.equal((await tamam<GorevlerimCevabi>(tekIslemli.get('degisiklik-yonetimi.karar-ver') ?? '', 'GET', `${K}/gorevlerim`)).gorevler.some((g) => g.id === e.id && g.tur === 'emir' && /MRB/.test(g.adim)), false);
+    assert.ok(gorev.gorevler.some((g) => g.tur === 'emir' && g.id === e.id && /Uygunsuzluk kararı ver \(1\)/.test(g.adim)));
+    assert.equal((await tamam<GorevlerimCevabi>(tekIslemli.get('degisiklik-yonetimi.karar-ver') ?? '', 'GET', `${K}/gorevlerim`)).gorevler.some((g) => g.id === e.id && g.tur === 'emir' && /Uygunsuzluk/.test(g.adim)), false);
     const sapma = await karar('mrb-karar', hedef(503), 'eskiyle_tamamla_sapma', { sapmaReferansi: 'SAP-3' });
     assert.equal(sapma.statusCode, 200, sapma.body);
     x = sapma.json<EmirCevabi>();
     assert.deepEqual([hedef(503).verilenKod, hedef(503).sapmaReferansi, x.durum], ['eskiyle_tamamla_sapma', 'SAP-3', 'uygulamada']);
     assert.ok(x.gecmis.some((g) => g.olay === 'mrb_karar' && g.imzaAnlami === IMZA_ANLAMLARI.mrb_karar));
     assert.ok(x.gecmis.some((g) => g.olay === 'kararlar_tamam'));
+    // Geçmişte iç kimlik yazılmaz.
+    assert.deepEqual(x.gecmis.filter((g) => g.olay === 'mrb_karar' || g.olay === 'karar_ertelendi').map((g) => g.ozet),
+      ['Karar ertelendi: Emir (adı bulunamadı)', 'Karar: Emir (adı bulunamadı), Eski revizyon + sapma']);
     assert.equal(x.kapanisKosullari.find((k) => k.kosul === 'kararlar')?.durum, 'tamam');
     const olaylar = await tamam<OlayListeCevabi>(acan, 'GET', `${K}/olaylar?tur=sapma_acildi`);
     assert.ok(olaylar.satirlar.some((o) => o.kayitNo === x.no && o.ilgili === 'kalite-merkezi'));
@@ -600,10 +609,10 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     // Kendi talebinin CCB görevi açana düşmez, başka yöneticiye düşer.
     let c = await talepAc();
     c = await tamam(acan, 'POST', `${K}/talepler/${c.id}/siniflandir`, { sinif: 'D2', aciliyet: 'acil', cevaplar: { ...cevaplar, fff: 'hayir' }, surum: c.surum });
-    c = await tamam(acan, 'POST', `${K}/talepler/${c.id}/etki-analizi`, { surum: c.surum });
+    c = await tamam(acan, 'POST', `${K}/talepler/${c.id}/etki-analizi`, { ...ETKISIZ, surum: c.surum });
     const benim = await tamam<GorevlerimCevabi>(acan, 'GET', `${K}/gorevlerim`);
     assert.equal(benim.gorevler.some((g) => g.id === c.id && g.tur === 'talep'), false);
-    assert.ok((await tamam<GorevlerimCevabi>(onaylayan, 'GET', `${K}/gorevlerim`)).gorevler.some((g) => g.id === c.id && g.adim === 'CCB kararı ver'));
+    assert.ok((await tamam<GorevlerimCevabi>(onaylayan, 'GET', `${K}/gorevlerim`)).gorevler.some((g) => g.id === c.id && g.adim === 'Kurul kararı ver'));
     // 1146 b: ekip bütün bekleyen adımlar, adımı yapacak işlemle; iki sayı her iki kapsamda aynı.
     const ekip = await tamam<GorevlerimCevabi>(acan, 'GET', `${K}/gorevlerim?kapsam=ekip`);
     assert.ok(ekip.gorevler.some((g) => g.id === c.id && g.tur === 'talep' && g.islem === 'degisiklik-yonetimi.ccb-karar'));
@@ -828,11 +837,17 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
 
     // DY-25: kalemin rota revizyonu bu parçanındır.
     await vt().sorgu(
-      `INSERT INTO rota_revizyonu (id, malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme)
-       OVERRIDING SYSTEM VALUE VALUES (900101, $1, 'mamul', 'A', 'iptal', $2, $2, now())`,
+      `INSERT INTO rota_revizyonu (id, malzeme_id, malzeme_turu, harf, durum, acan_kisi_id)
+       OVERRIDING SYSTEM VALUE VALUES (900101, $1, 'mamul', 'A', 'taslak', $2)`,
       [parca, acanId],
     );
-    const e = await yayinaHazir(await emreKadar('P1', [parca]), { yeniRotaRevizyonuId: 900101 });
+    const oncekiSayi = await tamam<GorevlerimCevabi>(acan, 'GET', `${K}/gorevlerim`);
+    const acilan = await emreKadar('P1', [parca]);
+    // DY-34: kurul kararından önce açık emirler ve partisiz stok görünür; bitmiş ve iptal emir görünmez.
+    const etki = (await tamam<TalepCevabi>(acan, 'GET', `${K}/talepler/${acilan.talep?.id ?? 0}`)).etki;
+    assert.deepEqual(etki?.emirler?.map((y) => [y.uretimEmriId, y.adet, y.revizyon, y.durum]).sort((a, b) => Number(a[0]) - Number(b[0])), [[serbest, 4, null, 'Planlı'], [taslak, 4, null, 'Taslak']]);
+    assert.deepEqual([etki?.stok?.map((y) => [y.malzeme.malzemeId, y.miktar, y.lotNo]), etki?.siparisler, etki?.sahada], [[[parca, '5.000', null]], [], null]);
+    const e = await yayinaHazir(acilan, { yeniRotaRevizyonuId: 900101 });
     const x = await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'tarih', tarih: '2026-12-01' }, surum: e.surum });
     const hedef = (h: KararHedefi, id: number) => x.kararlar.find((k) => k.hedef === h && k.hedefId === id);
     assert.equal(x.kararlar.length, 3);
@@ -840,6 +855,14 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.deepEqual([hedef('emir', serbest)?.onerilenKod, hedef('emir', serbest)?.mod, hedef('emir', serbest)?.hedefEtiketi], ['yeniden_olustur', 'onayli', await emirNo(serbest)]);
     assert.deepEqual([hedef('emir', taslak)?.onerilenKod, hedef('emir', taslak)?.mod, hedef('emir', taslak)?.verilenKod], ['yeniden_olustur', 'onayli', null]);
     assert.match(hedef('emir', taslak)?.gerekce ?? '', /başlangıç yok/);
+    assert.deepEqual([hedef('emir', serbest)?.hedefDurumu, hedef('emir', taslak)?.hedefDurumu, hedef('partisiz_stok', parca)?.hedefDurumu], ['planli', 'taslak', null]);
+    // Görevlerim sayıları: başlatılamayan iki emir ve bu emrin ilk parçası eklenir.
+    const sayi = await tamam<GorevlerimCevabi>(acan, 'GET', `${K}/gorevlerim`);
+    assert.deepEqual([sayi.bekletilenEmir - oncekiSayi.bekletilenEmir, sayi.bekleyenIlkParca - oncekiSayi.bekleyenIlkParca], [2, 1]);
+    // DY-35: yürürlüğe hiç alınmamış yeni rota ayrıca yayınlanmayı bekler; hazırlıkta söylenmez.
+    assert.deepEqual([e.yayinBekleyen, x.yayinBekleyen.map((y) => [y.tur, y.malzeme.malzemeId, y.etiket, y.belgeId])], [[], [['rota', parca, 'A', null]]]);
+    await sahip.sorgu('UPDATE rota_revizyonu SET yururluge_alan_kisi_id = $1, yururluge_alma = now() WHERE id = 900101', [acanId]);
+    assert.deepEqual((await tamam<EmirCevabi>(acan, 'GET', `${K}/emirler/${e.id}`)).yayinBekleyen, []);
     // P1'de stok değiştirilebilir: otomatik "işlem yok". Partisiz bakiye malzeme başına tek hedef, etiketi malzeme kodu (1647).
     assert.deepEqual([hedef('partisiz_stok', parca)?.verilenKod, hedef('partisiz_stok', parca)?.mod], ['islem_yok', 'otomatik']);
     assert.match(hedef('partisiz_stok', parca)?.hedefEtiketi ?? '', /^DYE-/);
@@ -903,7 +926,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     const bos: EtkiCozucusu = async () => ({ emirler: [], stok: [], siparisSatirlari: [] });
     const kisi = { id: onaylayanId, ad: 'Deneme dy-onaylayan', islemler: [...DEGISIKLIK_YONETIMI_ISLEMLERI] };
     const cizim = { tur: 'cizim' as const, malzemeId: mil, revizyonId: 908001, etiket: 'Teknik resim Rev D', ilk: false };
-    const engel = (h: { durum: number; message: string }): boolean => h.durum === 400 && /yayına alınmış bir ECO'da yok/.test(h.message);
+    const engel = (h: { durum: number; message: string }): boolean => h.durum === 400 && /yayına alınmış bir değişiklik emrinde yok/.test(h.message);
     // Yayına girmemiş ECO'nun öğesi onaylı sayılmaz (bu test kişisi ECO yayın adımını rolle taşır: roller verilmiş).
     await assert.rejects(vt().tx((db) => ecoKapisi(db, cizim)), engel);
     await vt().tx((db) => yayinla(db, kisi, e.id, { gecerlilik: { tur: 'tum' }, surum: e.surum }, bos));
@@ -1166,7 +1189,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       const k2 = await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol);
       assert.deepEqual([satir(k2)?.kilitli, satir(k2)?.durum, satir(k2)?.bekleyenler], ['Rev 2', 'uyumlu', []]);
       kp = { ...kp, surumler: [{ ...kp.surumler[0]!, revizyon: 3 }, ...kp.surumler] };
-      assert.equal(satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.durum, 'sapma', 'ECO\'suz yeni yayın sapma');
+      assert.equal(satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.durum, 'sapma', 'değişiklik emri olmadan yeni yayın sapma');
       // Bağ yoksa satır bağlı değil (null; uydurma revizyon yok).
       kontrolPlaniCozucusuKaydet(null);
       assert.deepEqual([satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.bagli, satir(await tamam<ParcaRevizyonlariCevabi>(acan, 'GET', yol))?.yururlukte], [false, null]);
@@ -1241,7 +1264,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     }
   });
   // 4944: kapanışın iki koşulu gerçek üretim emri ve seri kaydından; markalama kablolamayla bağlıdır (araclar/kablolama-yukle).
-  async function kapanisParcasi(no: number): Promise<{ parca: number; rota: (harf: string) => Promise<number>; emir: (g: EmirGirdisi) => Promise<{ id: number; no: string }>; seri: (emirId: number, sira: number) => Promise<number> }> {
+  async function kapanisParcasi(no: number): Promise<{ parca: number; rota: (harf: string, yururlukte?: boolean) => Promise<number>; emir: (g: EmirGirdisi) => Promise<{ id: number; no: string }>; seri: (emirId: number, sira: number) => Promise<number> }> {
     const { sahip } = ortam!;
     const kimlik = `dyx-${no}`;
     await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('DYX-', 0) ON CONFLICT (onek) DO NOTHING");
@@ -1253,9 +1276,10 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     const tip = (await sahip.tek<{ id: number }>('SELECT id FROM istasyonlar_operasyon_tipi ORDER BY id LIMIT 1'))!.id;
     return {
       parca,
-      rota: async (harf) => (await sahip.tek<{ id: number }>(
-        `INSERT INTO rota_revizyonu (id, malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme)
-         OVERRIDING SYSTEM VALUE SELECT max(id) + 1, $1, 'mamul', $2, 'iptal', $3, $3, now() FROM rota_revizyonu RETURNING id`, [parca, harf, acanId]))!.id,
+      rota: async (harf, yururlukte = false) => (await sahip.tek<{ id: number }>(
+        `INSERT INTO rota_revizyonu (id, malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme, yururluge_alan_kisi_id, yururluge_alma)
+         OVERRIDING SYSTEM VALUE SELECT max(id) + 1, $1, 'mamul', $2, 'iptal', $3, $3, now(), CASE WHEN $4 THEN $3::int END, CASE WHEN $4 THEN now() END
+           FROM rota_revizyonu RETURNING id`, [parca, harf, acanId, yururlukte]))!.id,
       emir: async (g) => {
         const e = (await sahip.tek<{ id: number; no: string }>(
           `INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, malzeme_no, kaynak_rota_revizyonu_id) VALUES ('P-DYX', 'Deneme', 4, $1, $2, $3)
@@ -1319,7 +1343,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
   test('4944: seri eşiği emrin kararıdır; "geçir" kararlı emirde karardan sonraki eski seri uymaz, "eskiyle tamamla"da uyar; geçirilen emrin eski işi kanıt olmaz', async () => {
     const { sahip } = ortam!;
     const p = await kapanisParcasi(10);
-    const [a, b] = [await p.rota('A'), await p.rota('B')];
+    const a = await p.rota('A');
     const istasyon = (await sahip.tek<{ id: number }>(
       `WITH m AS (INSERT INTO is_merkezi (kod, ad) VALUES ('DYXM', 'Deneme Merkezi') RETURNING id)
        INSERT INTO istasyon (kod, ad, is_merkezi_id, tip) SELECT 'DYXI', 'Deneme İstasyonu', id, 'talasli' FROM m RETURNING id`))!.id;
@@ -1329,6 +1353,8 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       return x;
     };
     const [gecen, kalan] = [await acikEmir(), await acikEmir()];
+    // Yeni rota, emirler açılıp ilk işleri yapıldıktan sonra yürürlüğe girer.
+    const b = await p.rota('B', true);
     const e = await yayinaHazir(await emreKadar('P2', [p.parca]), { yeniRotaRevizyonuId: b });
     let x = await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: e.surum });
     // Yayınla karar arasında markalanan seriler.
@@ -1436,6 +1462,15 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     await sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'bekliyor', baslama = NULL, bitis = NULL, saglam_adet = NULL WHERE uretim_emri_id = $1", [iptal.id]);
     await sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [iptal.id]);
     assert.equal(kosul(await oku(), 'uyumsuz_seri')[0], 'tamam');
+    // İlk adımı bitip son adımı yapılmadan iptal edilen emirden de bitmiş parça çıkmamıştır.
+    const yarim = await bilesen.emir({ rota: a, bitti: false });
+    await sahip.sorgu(
+      `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad)
+       SELECT uretim_emri_id, 2, 20, operasyon_tipi_id, ad FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1`, [yarim.id]);
+    await besle(yarim.id, yeni.id);
+    assert.equal(kosul(await oku(), 'uyumsuz_seri')[0], 'eksik', 'açıkken');
+    await sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [yarim.id]);
+    assert.equal(kosul(await oku(), 'uyumsuz_seri')[0], 'tamam', 'iptal edilince');
     // Yeni revizyonlu bileşen emri açık ama hiç üretilmemiş: seri o emirden gelmemiştir.
     const beklenen = await urun.emir({ rota: urunRotasi });
     await urun.seri(beklenen.id, 3);
@@ -1493,8 +1528,12 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     const uretim = async () => kosul(await tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${e.id}`), 'yeni_revizyonla_uretim')[0];
     await cizimleAc(c1);
     assert.equal(await uretim(), 'eksik', 'yeni çizim taslak');
+    // DY-35: taslak çizim kendi sayfasında yayınlanana kadar listelenir.
+    const bekleyen = async () => (await tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${e.id}`)).yayinBekleyen.map((y) => [y.tur, y.belgeId, y.etiket !== null]);
+    assert.deepEqual(await bekleyen(), [['cizim', belge, true]]);
     await sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'eski' WHERE id = $1", [c1]);
     await yayinda(c2);
+    assert.deepEqual(await bekleyen(), []);
     assert.equal(await uretim(), 'eksik', 'biten iş eski çizimle');
     await cizimleAc(c2);
     assert.equal(await uretim(), 'tamam');
@@ -1527,7 +1566,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     const acik = await talepAc({ malzemeIdleri: [burc], baslik: 'ORN- açık talep' });
     let ret = await talepAc({ malzemeIdleri: [burc] });
     ret = await tamam(acan, 'POST', `${K}/talepler/${ret.id}/siniflandir`, { sinif: 'P2', aciliyet: 'normal', cevaplar: { cizim: 'hayir', fff: null, proses: 'hayir', sure: 'hayir' }, surum: ret.surum });
-    ret = await tamam(acan, 'POST', `${K}/talepler/${ret.id}/etki-analizi`, { surum: ret.surum });
+    ret = await tamam(acan, 'POST', `${K}/talepler/${ret.id}/etki-analizi`, { ...ETKISIZ, surum: ret.surum });
     await tamam(onaylayan, 'POST', `${K}/talepler/${ret.id}/ccb`, { karar: 'ret', aciklama: 'ORN- gerek yok', surum: ret.surum });
     const geri = await talepAc({ malzemeIdleri: [burc] });
     await tamam(acan, 'POST', `${K}/talepler/${geri.id}/geri-cek`, { aciklama: 'ORN- vazgeçildi', surum: geri.surum });

@@ -13,8 +13,8 @@ export interface DegisiklikKarari {
   etki: 'bekliyor' | 'hurda' | 'yeniden' | 'serbest';
 }
 
-// Emrin kendisi (derinlik 0), bölündüğü üst emirler (1, 2, ...) ve ona katılmış kollar.
-export interface KararZinciri { emirId: number; kaynakId: number; derinlik: number; katilan: boolean; basladi: boolean; adet: number }
+// Emrin kendisi (derinlik 0), bölündüğü üst emirler (1, 2, ...) ve ona katılmış kollar. hedefId: kolun katıldığı emir; adet: getirdiği sağlam.
+export interface KararZinciri { emirId: number; kaynakId: number; derinlik: number; katilan: boolean; hedefId: number | null; basladi: boolean; adet: number }
 
 export interface DurduranKarar {
   no: string;
@@ -49,16 +49,22 @@ export function durduranKarar(zincir: readonly KararZinciri[], kararlar: readonl
 }
 
 // Emre katılmış kollardan hurdaya ayrılması kararlaştırılanlar: parçası emrin sağlamına karışmıştır, atölye ayırır.
+// Kola katılmış kolun parçası kolun sağlamında da sayılıdır: ikisi de hurdaysa yalnız üstteki sayılır.
 export interface KatilanHurdaKarari { no: string; adet: number }
 export function katilanHurdaKararlari(zincir: readonly KararZinciri[], kararlar: readonly DegisiklikKarari[]): KatilanHurdaKarari[] {
   const kollar = zincir.filter((z) => z.katilan);
   return [...new Set(kararlar.map((k) => k.no))].sort().flatMap((no) => {
-    const adet = kollar.filter((z) => kararlar.some((k) => k.no === no && k.uretimEmriId === z.kaynakId && k.etki === 'hurda')).reduce((t, z) => t + z.adet, 0);
+    const hurda = new Set(kollar.filter((z) => kararlar.some((k) => k.no === no && k.uretimEmriId === z.kaynakId && k.etki === 'hurda')).map((z) => z.kaynakId));
+    const ustuHurda = (z: KararZinciri): boolean => {
+      const ust = kollar.find((x) => x.kaynakId === z.hedefId);
+      return ust !== undefined && (hurda.has(ust.kaynakId) || ustuHurda(ust));
+    };
+    const adet = kollar.filter((z) => hurda.has(z.kaynakId) && !ustuHurda(z)).reduce((t, z) => t + z.adet, 0);
     return adet === 0 ? [] : [{ no, adet }];
   });
 }
 export const katilanHurdaMetni = (l: readonly KatilanHurdaKarari[]): string | null =>
-  l.length === 0 ? null : l.map((x) => `Bu emre katılan ${String(x.adet)} parça değişiklik emri kararıyla (${x.no}) hurdaya ayrılacak. Sağlamlardan ayırıp hurda sayın.`).join(' ');
+  l.length === 0 ? null : l.map((x) => `Bu emre katılan ${String(x.adet)} parça değişiklik emri kararıyla (${x.no}) hurdaya ayrılacak. Henüz ayrılmadıysa sağlamlardan ayırıp hurda sayın.`).join(' ');
 
 const ON_EK = BEKLEME_NEDENI_ADLARI.degisiklik;
 // Terminal, liste ve hazırlık takibi bu adı gösterir; 360 px'te sığacak kadar kısadır.

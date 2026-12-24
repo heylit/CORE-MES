@@ -10,11 +10,11 @@ export const emirYolu = (id: number): string => `${KOK}/degisiklikler/emirler/${
 export const kayitYolu = (tur: 'talep' | 'emir', id: number): string => (tur === 'talep' ? talepYolu(id) : emirYolu(id));
 
 // Listelerdeki kısa sınıf adı; uzun ad (SINIF_ADLARI) form ve künyededir.
-export const SINIF_KISA: Readonly<Record<Sinif, string>> = { D1: 'Class I', D2: 'Class II', P1: 'Proses (FAI)', P2: 'Proses' };
+export const SINIF_KISA: Readonly<Record<Sinif, string>> = { D1: 'Sınıf I', D2: 'Sınıf II', P1: 'Proses (ilk parça)', P2: 'Proses' };
 export const sinifMetni = (s: Sinif | null): string => (s === null ? '—' : SINIF_KISA[s]);
 
 export const HAT_ADLARI: Readonly<Record<HatAsamasi, string>> = {
-  talep: 'Talep', revizyon: 'Revizyon hazırlığı', yayin: 'Yayın onayı', karar: 'Disposition', fai: 'Uygulama ve FAI', kapanis: 'Doğrulama',
+  talep: 'Talep', revizyon: 'Revizyon hazırlığı', yayin: 'Yayın onayı', karar: 'Etki kararları', fai: 'Uygulama ve ilk parça', kapanis: 'Doğrulama',
 };
 
 const TALEP_TONU: Readonly<Record<TalepDurumu, RozetTonu>> = {

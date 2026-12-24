@@ -11,7 +11,10 @@ import { KOK, talepYolu } from '../gosterim.tsx';
 
 // Prototipteki "Yalnızca süre veya tezgâh tercihi" seçeneği sınıf değildir: talep açılmaz, planlama parametresidir (1120 a).
 const PLANLAMA = 'planlama';
-type OnTip = Sinif | typeof PLANLAMA;
+// Boş değer "Bilmiyorum"dur: tahmin gönderilmez, sınıfı proses mühendisi verir.
+type OnTip = Sinif | typeof PLANLAMA | '';
+
+const ON_TIP_ACIKLAMASI = 'Tasarım: çizim ya da malzeme değişir; yeni parça eskisinin yerine takılamıyorsa Sınıf I, takılıyorsa Sınıf II. Proses: yalnız üretim yöntemi değişir. Emin değilseniz böyle bırakın.';
 
 // Konfigürasyon sayfasından açılınca parça seçili gelir (3832); arama listesinde görünmese de seçili satırı durur.
 export interface OnSeciliParca { malzemeId: number; etiket: string }
@@ -22,10 +25,11 @@ export function YeniTalep({ kapat, parca }: { kapat: () => void; parca?: OnSecil
   const [baslik, baslikYaz] = useState('');
   const [ara, araYaz] = useState('');
   const [secili, seciliYaz] = useState<readonly number[]>(parca ? [parca.malzemeId] : []);
-  const [onTip, onTipYaz] = useState<OnTip>('D1');
+  const [onTip, onTipYaz] = useState<OnTip>('');
   const [aciliyet, aciliyetYaz] = useState<Aciliyet>('normal');
   const [aciklama, aciklamaYaz] = useState('');
   const [yerelHata, yerelHataYaz] = useState<string | null>(null);
+  const [denendi, denendiYaz] = useState(false);
   const q = ara.trim();
   const adaylar = useQuery({
     queryKey: anahtarlar.parcaAdaylari(q),
@@ -44,7 +48,9 @@ export function YeniTalep({ kapat, parca }: { kapat: () => void; parca?: OnSecil
       return;
     }
     yerelHataYaz(null);
-    const govde: TalepAcGovdesi = { baslik, onSinif: onTip, aciliyet, malzemeIdleri: [...secili], aciklama };
+    denendiYaz(true);
+    if (baslik.trim() === '' || secili.length === 0) return;
+    const govde: TalepAcGovdesi = { baslik, onSinif: onTip === '' ? null : onTip, aciliyet, malzemeIdleri: [...secili], aciklama };
     komut.gonder(govde);
   };
   const hata = yerelHata ?? komut.hata;
@@ -61,7 +67,7 @@ export function YeniTalep({ kapat, parca }: { kapat: () => void; parca?: OnSecil
     >
       <div className="tc-dy-form">
         <p className="tc-dy-soluk">Talebi yetkisi olan açar. Sınıflandırmayı proses mühendisi yapar.</p>
-        <Girdi etiket="Başlık" value={baslik} onChange={(e) => { baslikYaz(e.target.value); }} maxLength={160} required />
+        <Girdi etiket="Başlık" value={baslik} onChange={(e) => { baslikYaz(e.target.value); }} maxLength={160} required hata={denendi && baslik.trim() === '' ? 'Başlık yazın.' : undefined} />
         <fieldset className="tc-dy-parcalar">
           <legend>Etkilenen parçalar</legend>
           <Girdi etiket="Parça ara" type="search" value={ara} onChange={(e) => { araYaz(e.target.value); }} placeholder="Stok kodu ya da ad" autoComplete="off" />
@@ -84,10 +90,11 @@ export function YeniTalep({ kapat, parca }: { kapat: () => void; parca?: OnSecil
             ))}
           </ul>
           {secili.length > 0 && <p className="tc-dy-kucuk">{secili.length} parça seçildi.</p>}
+          {denendi && secili.length === 0 && <p className="tc-dy-hata" role="alert">En az bir parça seçin.</p>}
         </fieldset>
         <div className="tc-dy-satir">
           <Secim
-            etiket="Ön tip" value={onTip} onChange={(e) => { onTipYaz(e.target.value as OnTip); }}
+            etiket="Ön tip" value={onTip} bosSecenek="Bilmiyorum" ipucu={ON_TIP_ACIKLAMASI} onChange={(e) => { onTipYaz(e.target.value as OnTip); }}
             secenekler={[...SINIFLAR.map((s) => ({ deger: s, baslik: SINIF_ADLARI[s] })), { deger: PLANLAMA, baslik: 'Yalnızca süre veya tezgâh tercihi' }]}
           />
           <Secim

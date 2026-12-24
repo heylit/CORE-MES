@@ -275,7 +275,7 @@ export async function ncProgramOnayla(db: Db, kisiId: number, id: number, surum:
   if (red !== null) throw dogrulama(red, 'durum');
   if (mevcut.malzemeId === null) throw dogrulama('Onay için parça kartı gerekir.', 'durum');
   if (!(await ecoKapisindanGecer(db, { tur: 'nc', malzemeId: mevcut.malzemeId, revizyonId: id, surum: surum + 1, etiket: `NC programı ${mevcut.ad}`,
-    ilk: !(await sorgular.ncSurumuVarMi(db, id)) }))) throw dogrulama('Bu NC sürümü yayına alınmış bir ECO\'da yok; önce Değişiklik Yönetimi\'nde ECO açın.', 'durum');
+    ilk: !(await sorgular.ncSurumuVarMi(db, id)) }))) throw dogrulama('Bu NC sürümü yayına alınmış bir değişiklik emrinde yok; önce Değişiklik Yönetimi\'nde değişiklik emri açın.', 'durum');
   const s = await sorgular.programOnayla(db, id, surum, kisiId);
   if (s === null) throw eskiSurum();
   await sorgular.ncSurumuYaz(db, id);
@@ -423,7 +423,7 @@ export async function pfmeaYayinla(db: Db, kisiId: number, malzemeNo: number, su
   const onceki = await sorgular.pfmeaYayinlari(db, malzemeNo);
   const revizyon = (onceki[0]?.revizyon ?? 0) + 1;
   if (!(await ecoKapisindanGecer(db, { tur: 'pfmea', malzemeId: malzemeNo, revizyonId: revizyon, surum, etiket: `PFMEA revizyon ${String(revizyon)}`, ilk: onceki.length === 0 }))) {
-    throw dogrulama('Bu PFMEA revizyonu yayına alınmış bir ECO\'da yok; önce Değişiklik Yönetimi\'nde ECO açın.', 'surum');
+    throw dogrulama('Bu PFMEA revizyonu yayına alınmış bir değişiklik emrinde yok; önce Değişiklik Yönetimi\'nde değişiklik emri açın.', 'surum');
   }
   const { yayinlar: _y, ...pfmea } = v.pfmea;
   const operasyonlar = (await yururlukteOperasyonlar(db, [malzemeNo])).map((o) => ({ opNo: o.kayitliOpNo, ad: o.ad }));

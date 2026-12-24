@@ -13,18 +13,18 @@ const satir = (o: Record<string, unknown>) => ({
 const LISTE = {
   satirlar: [
     satir({
-      tur: 'emir', id: 41, no: 'ECO-0041', ecnNo: null, baslik: 'Ø12 h7 tolerans daraltma', durum: 'karar', durumAdi: 'Disposition', asama: 5,
+      tur: 'emir', id: 41, no: 'ECO-0041', ecnNo: null, baslik: 'Ø12 h7 tolerans daraltma', durum: 'karar', durumAdi: 'Etki kararları', asama: 5,
       malzemeler: [malzeme(1, 'ORN-1042')], ogeler: [{ tur: 'cizim', eski: 'C', yeni: 'D' }, { tur: 'rota', eski: 'B', yeni: 'C' }],
-      siradaki: { adim: 'Disposition onayla (2)', islem: 'degisiklik-yonetimi.karar-ver', benim: true }, yasIsGunu: 2, hedefIsGunu: 3,
+      siradaki: { adim: 'Etki kararlarını onayla (2)', islem: 'degisiklik-yonetimi.karar-ver', benim: true }, yasIsGunu: 2, hedefIsGunu: 3,
       gecerlilik: { tur: 'seri', sonUrun: malzeme(9, 'ORN-9000'), ilkSeri: 120 }, bekleyenKarar: 4,
     }),
     satir({
-      tur: 'talep', id: 58, no: 'ECR-0058', baslik: 'Cıvata deliği Ø9 → Ø9,5', durum: 'ccb_bekliyor', durumAdi: 'CCB kararı', asama: 2, aciliyet: 'yuksek',
-      malzemeler: [malzeme(2, 'ORN-2210')], siradaki: { adim: 'CCB kararı ver', islem: 'degisiklik-yonetimi.ccb-karar', benim: true },
+      tur: 'talep', id: 58, no: 'ECR-0058', baslik: 'Cıvata deliği Ø9 → Ø9,5', durum: 'ccb_bekliyor', durumAdi: 'Kurul kararı', asama: 2, aciliyet: 'yuksek',
+      malzemeler: [malzeme(2, 'ORN-2210')], siradaki: { adim: 'Kurul kararı ver', islem: 'degisiklik-yonetimi.ccb-karar', benim: true },
       yasIsGunu: 6, hedefIsGunu: 3, gecikti: true,
     }),
     satir({
-      tur: 'emir', id: 39, no: 'ECO-0039', ecnNo: 'ECN-0039', baslik: 'Kontrol planına sertlik ölçümü', sinif: 'P2', durum: 'uygulamada', durumAdi: 'Uygulama ve FAI', asama: 5,
+      tur: 'emir', id: 39, no: 'ECO-0039', ecnNo: 'ECN-0039', baslik: 'Kontrol planına sertlik ölçümü', sinif: 'P2', durum: 'uygulamada', durumAdi: 'Uygulama ve ilk parça', asama: 5,
       malzemeler: [malzeme(4, 'ORN-4410')], ogeler: [{ tur: 'kontrol-plani', eski: null, yeni: null }],
       siradaki: { adim: 'ECN Kalite: uyguladım de', islem: 'degisiklik-yonetimi.ecn-teyit-kalite', benim: false }, yasIsGunu: 1, hedefIsGunu: 5,
       gecerlilik: { tur: 'tarih', tarih: '2026-12-01' },
@@ -80,7 +80,7 @@ test('talep, emir ve ECN tek listede; satır seçilince yan panel etkiyi ve sır
   await cek(page, 'liste', bilgi);
   await page.getByText('ECO-0041').first().click();
   const panel = page.getByRole('region', { name: 'ECO-0041 özeti' });
-  await expect(panel.getByText('Sıradaki: Disposition onayla (2)')).toBeVisible();
+  await expect(panel.getByText('Sıradaki: Etki kararlarını onayla (2)')).toBeVisible();
   await expect(panel.getByText('ORN-MO-77')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('sec')).toBe('emir-41');
   await panel.scrollIntoViewIfNeeded();

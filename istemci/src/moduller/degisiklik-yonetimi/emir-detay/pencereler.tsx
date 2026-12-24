@@ -44,7 +44,7 @@ export function YayinPenceresi({ emir, kapat, yayinlandi }: Ortak & { yayinlandi
         : d.tur === 'tarih' ? { tur: 'tarih', tarih: d.tarih } : { tur: 'tum' },
       aciklama: d.aciklama, surum: emir.surum, ecnBolumleri: [...d.bolumler],
     }),
-    basarili: () => { bildir('tamam', `${emir.no} yayını kaydedildi; ECN bölümlere gitti.`); yayinlandi(); },
+    basarili: () => { bildir('tamam', `${emir.no} yayınlandı; bildirim bölümlere gitti.`); yayinlandi(); },
   });
   const d = form.degerler;
   return (
@@ -57,7 +57,7 @@ export function YayinPenceresi({ emir, kapat, yayinlandi }: Ortak & { yayinlandi
         {d.tur === 'tarih' && <Girdi etiket="Tarih" type="date" {...form.alan('tarih')} />}
       </div>
       <fieldset className="dy-ecn-bolumler" aria-describedby="dy-ecn-bolum-notu">
-        <legend>Bildirim (ECN) gidecek bölümler</legend>
+        <legend>Bildirim gidecek bölümler</legend>
         {ECN_BOLUMLERI.map((b) => (
           <IsaretKutusu key={b} etiket={ECN_BOLUM_ADLARI[b]} checked={d.bolumler.includes(b)}
             onChange={(o) => form.degistir({ bolumler: o.target.checked ? ECN_BOLUMLERI.filter((x) => x === b || d.bolumler.includes(x)) : d.bolumler.filter((x) => x !== b) })} />
@@ -69,7 +69,7 @@ export function YayinPenceresi({ emir, kapat, yayinlandi }: Ortak & { yayinlandi
       </fieldset>
       <h3 className="dy-ara-baslik">Yayının etkisi</h3>
       <YayinEtkisi talepId={emir.talep?.id ?? null} />
-      <p className="dy-not dy-not-uyari">Yayın bugün yalnız kayıttır: çizim ve rota revizyonu sahibi modülde yayınlanmaz, açık emirler eski revizyonda kalır (bağlı değil).</p>
+      <p className="dy-not dy-not-uyari">Yeni çizim ve rota kendi sayfasında ayrıca yayınlanır; o güne kadar atölye eskisini görür. Bekleyenler yayından sonra bu sayfada listelenir. Açık üretim emirlerinin revizyonu kendiliğinden değişmez.</p>
       <ImzaKutusu anlam={IMZA_ANLAMLARI.yayinlandi} aciklama={d.aciklama} degistir={(aciklama) => form.degistir({ aciklama })} hata={form.hata('aciklama')} />
     </FormPenceresi>
   );
@@ -92,7 +92,7 @@ function EtkiOzeti({ etki }: { etki: TalepCevabi['etki'] }) {
     <>
       <p className="dy-not">
         <b>{etki.emirler.length}</b> emir etkilenecek (etki analizine göre): {say('otomatik')} otomatik uygulanır, {say('onayli')} onay bekler,
-        {' '}{say('mrb')} MRB kararına gider. Kararı bekleyen emir atölyede başlatılamaz; çalışan adım kesilmez.
+        {' '}{say('mrb')} tanesi uygunsuzluk kararına gider. Kararı bekleyen emir atölyede başlatılamaz; çalışan adım kesilmez.
       </p>
       {etki.emirler.length > 0 && (
         <div className="tc-tablo-kap">
@@ -149,7 +149,7 @@ export function KararPenceresi({ emir, kapat, istek }: Ortak & { istek: KararIst
     basarili: () => { bildir('tamam', `${hedefMetni(karar)}: ${KARAR_KODU_ADLARI[kod]}.`); kapat(); },
   });
   return (
-    <FormPenceresi acik kapat={kapat} baslik={`${mrb ? 'MRB kararı' : 'Disposition onayı'}: ${hedefMetni(karar)}`} form={form}
+    <FormPenceresi acik kapat={kapat} baslik={`${mrb ? 'Uygunsuzluk kararı' : 'Etki kararı'}: ${hedefMetni(karar)}`} form={form}
       kaydetMetni="İmzala ve uygula">
       <dl className="dy-tanim">
         <dt>Hedef</dt><dd>{hedefMetni(karar)}</dd>
@@ -210,14 +210,14 @@ export function FaiPenceresi({ emir, kapat, fai }: Ortak & { fai: FaiSarti }) {
   const ad = kalem?.malzeme.kod ?? `Kalem ${fai.kalemId}`;
   const form = useForm<{ aciklama: string }>({
     ilk: { aciklama: '' },
-    hataIletisi: 'FAI onaylanamadı.',
+    hataIletisi: 'İlk parça kontrolü onaylanamadı.',
     kaydet: (d) => onayla.mutateAsync({ faiId: fai.id, aciklama: d.aciklama, surum: emir.surum }),
-    basarili: () => { bildir('tamam', 'FAI onaylandı.'); kapat(); },
+    basarili: () => { bildir('tamam', 'İlk parça kontrolü onaylandı.'); kapat(); },
   });
   return (
     <FormPenceresi acik kapat={kapat} baslik={`İlk parça kontrolü: ${ad}`} form={form} kaydetMetni="İmzala ve onayla">
       <dl className="dy-tanim">
-        <dt>Tip</dt><dd>{fai.tur === 'tam' ? 'Tam FAI' : 'Kısmi FAI'}</dd>
+        <dt>Tip</dt><dd>{fai.tur === 'tam' ? 'Tam kontrol' : 'Kısmi kontrol'}</dd>
         <dt>Kanıt</dt><dd>{kanitMetni(fai.kanitVar)}</dd>
         <dt>Rapor</dt><dd>AS9102 Form 1, 2 ve 3</dd>
       </dl>
@@ -242,7 +242,7 @@ export function KapatPenceresi({ emir, kapat, ecnAsma = false }: Ortak & { ecnAs
     basarili: () => { bildir('tamam', `${emir.no} kapandı.`); kapat(); },
   });
   return (
-    <FormPenceresi acik kapat={kapat} baslik={ecnAsma ? `ECN teyidi eksikken kapanış: ${emir.no}` : `Kapanış: ${emir.no}`} form={form}
+    <FormPenceresi acik kapat={kapat} baslik={ecnAsma ? `Bölüm teyidi eksikken kapanış: ${emir.no}` : `Kapanış: ${emir.no}`} form={form}
       kaydetMetni={ecnAsma ? 'Gerekçeyle imzala ve kapat' : 'İmzala ve kapat'}>
       <KosulListesi emir={emir} />
       {ecnAsma && (
@@ -250,7 +250,7 @@ export function KapatPenceresi({ emir, kapat, ecnAsma = false }: Ortak & { ecnAs
           Teyit vermeyen bölümler değişikliği uyguladığını bildirmedi. Yönetici olarak kapatıyorsunuz; gerekçe ve adınız geçmişe yazılır, geri alınmaz.
         </p>
       )}
-      <p className="dy-not">Hurda {tutarMetni(emir.hurdaMaliyeti)}, rework {tutarMetni(emir.reworkMaliyeti)}.</p>
+      <p className="dy-not">Hurda {tutarMetni(emir.hurdaMaliyeti)}, yeniden işlem {tutarMetni(emir.reworkMaliyeti)}.</p>
       <ImzaKutusu anlam={IMZA_ANLAMLARI.kapandi} aciklama={form.degerler.aciklama} zorunlu={ecnAsma}
         degistir={(aciklama) => form.degistir({ aciklama })} hata={form.hata('aciklama')} />
     </FormPenceresi>

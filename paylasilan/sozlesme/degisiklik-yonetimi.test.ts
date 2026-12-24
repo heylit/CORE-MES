@@ -85,12 +85,12 @@ test('cevaplar: bağlı olmayan modül alanları null olabilir', () => {
     id: 1, no: 'E-1', baslik: 'x', sinif: 'D1', durum: 'karar', talep: null, musteriReferansi: null, kalemler: [],
     gecerlilik: { tur: 'seri', sonUrun: { malzemeId: 2, kod: null, ad: null }, ilkSeri: 34 },
     kararlar: [{
-      id: 1, hedef: 'stok', hedefId: 9, hedefEtiketi: null, onerilenKod: 'eski_yedek', mod: 'mrb', gerekce: 'x',
+      id: 1, hedef: 'stok', hedefId: 9, hedefEtiketi: null, hedefDurumu: null, onerilenKod: 'eski_yedek', mod: 'mrb', gerekce: 'x',
       izinliKodlar: ['eski_yedek', 'hurda'], verilenKod: null, veren: null, sapmaReferansi: null, not: null,
     }],
     fai: [{ id: 1, kalemId: 1, tur: 'tam', durum: 'bekliyor', kanitVar: null, onaylayan: null }],
     kapanisKosullari: [{ kosul: 'uyumsuz_seri', durum: 'bilinmiyor', ayrinti: null }], ecn: null, ecnOnerisi: ['uretim'], ecnAsilabilir: false,
-    hurdaMaliyeti: null, reworkMaliyeti: null, koordinator: kisi, kapanis: null, gecmis: [], surum: 4,
+    hurdaMaliyeti: null, reworkMaliyeti: null, yayinBekleyen: [], koordinator: kisi, kapanis: null, gecmis: [], surum: 4,
   }), true);
 });
 
@@ -206,7 +206,7 @@ test('görevlerim: kapsam varsayılanı benim; satır işlemi bekleyen adım iş
     tur: 'talep', id: 1, no: 'T-1', baslik: 'x', sinif: null, aciliyet: 'acil', adim: 'Sınıflandırma',
     islem: 'degisiklik-yonetimi.siniflandir', yasIsGunu: 2, hedefIsGunu: 1, gecikti: true,
   };
-  const cevap = { gorevler: [satir], benimSayisi: 1, ekipSayisi: 3, hat: [], kapanan90Gun: 0, sonKayitlar: [] };
+  const cevap = { gorevler: [satir], benimSayisi: 1, ekipSayisi: 3, hat: [], kapanan90Gun: 0, sonKayitlar: [], bekletilenEmir: 0, bekleyenIlkParca: 0 };
   assert.equal(gecer(gorevlerimCevabi, cevap), true);
   assert.equal(gecer(gorevlerimCevabi, { ...cevap, gorevler: [{ ...satir, islem: 'degisiklik-yonetimi.talep-ac' }] }), false);
   assert.equal(gecer(gorevlerimCevabi, { ...cevap, ekipSayisi: undefined }), false);

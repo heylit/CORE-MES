@@ -686,6 +686,16 @@ export async function kapanan90Gun(db: Db): Promise<number> {
   return r[0]?.adet ?? 0;
 }
 
+// Karar beklediği için atölyede başlatılamayan üretim emirleri (4943) ve onay bekleyen ilk parça kontrolleri.
+export async function bekleyenSayilari(db: Db): Promise<{ bekletilenEmir: number; bekleyenIlkParca: number }> {
+  const r = await db.tek<{ bekletilenEmir: number; bekleyenIlkParca: number }>(
+    `SELECT (SELECT count(DISTINCT k.hedef_id)::int FROM degisiklik_yonetimi_karar k JOIN degisiklik_yonetimi_emir e ON e.id = k.emir_id
+              WHERE k.hedef = 'emir' AND k.verilen_kod IS NULL AND ${EMIR_ACIK}) AS "bekletilenEmir",
+            (SELECT count(*)::int FROM degisiklik_yonetimi_ilk_parca f JOIN degisiklik_yonetimi_emir e ON e.id = f.emir_id
+              WHERE f.durum = 'bekliyor' AND ${EMIR_ACIK}) AS "bekleyenIlkParca"`);
+  return r ?? { bekletilenEmir: 0, bekleyenIlkParca: 0 };
+}
+
 // Aralıkta açılan emirlerin verilmiş kararları, moda göre.
 export function kararDagilimi(db: Db, baslangic: string, bitis: string): Promise<{ emirNo: string; otomatik: number; onayli: number; mrb: number }[]> {
   return db.sorgu(

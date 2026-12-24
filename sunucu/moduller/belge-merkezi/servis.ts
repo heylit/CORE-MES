@@ -641,14 +641,14 @@ export async function malzemelerinParcaCizimleri(db: Db, nolar: readonly number[
 
 // 3908: malzemeye bağlı teknik resimlerin bütün revizyonları (taslak dahil): ECO yeni revizyonu yayından önce seçer, yayın ECO
 // kapısından geçer. Birden çok teknik resim belgesi varsa etikette belge adı da yazar. Teknik resmi olmayan kartta boş. Yetki denetlemez.
-export interface TeknikResimRevizyonu { revizyonId: number; durum: 'taslak' | 'yayinda' | 'eski'; etiket: string }
+export interface TeknikResimRevizyonu { belgeId: number; revizyonId: number; durum: 'taslak' | 'yayinda' | 'eski'; etiket: string }
 export async function malzemeninTeknikResimleri(db: Db, malzemeId: number): Promise<TeknikResimRevizyonu[]> {
   const satirlar = await sorgular.malzemeninTeknikResimRevizyonlari(db, malzemeId);
   const kart = (await malzemeResimAnahtarlari(db, [malzemeId])).get(malzemeId);
   const cokBelge = new Set(satirlar.map((x) => x.belgeId)).size > 1;
   return satirlar.map((x) => {
     const kod = x.durum === 'taslak' ? `Taslak ${revizyonHarfi(x.sira)}` : `Rev ${revizyonKodu(x.antetRev, kart?.revizyon, x.durum) ?? revizyonHarfi(x.sira)}`;
-    return { revizyonId: x.revizyonId, durum: x.durum, etiket: cokBelge ? `${x.ad}: ${kod}` : kod };
+    return { belgeId: x.belgeId, revizyonId: x.revizyonId, durum: x.durum, etiket: cokBelge ? `${x.ad}: ${kod}` : kod };
   });
 }
 

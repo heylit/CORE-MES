@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Gecerlilik } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { malzemelerinParcaCizimleri, malzemeninTeknikResimleri } from '../belge-merkezi/disari.ts';
 import { malzemeAra } from '../malzemeler/disari.ts';
-import { revizyonRotalari } from '../rota/disari.ts';
+import { revizyonRotalari, revizyonYururlukleri } from '../rota/disari.ts';
 import { bilesenIzleri, malzemelerinUretimIzleri } from '../uretim-emirleri/disari.ts';
 import {
   SABITLENEN_OGELER, emirSerisiUyumu, gecirilmedi, kalemHali, kalemUretimKaniti, operasyonUretimKosulu, seriEsigi, seriGrubuUyumu, seriIsiSonraMi,
@@ -36,6 +36,7 @@ async function kanitKalemleri(
   const degisen = ogeler.filter((o) => o.yeniRevizyonId !== null);
   const rotaRevizyonlari = [...degisen.filter((o) => o.tur === 'rota').map((o) => o.yeniRevizyonId!), ...izler.flatMap((e) => e.rotaRevizyonId ?? [])];
   const rotaIdleri = degisen.some((o) => o.tur === 'rota') ? await revizyonRotalari(db, [...new Set(rotaRevizyonlari)]) : new Map<number, number>();
+  const yururluk = new Map([...await revizyonYururlukleri(db, [...rotaIdleri.keys()])].map(([id, r]) => [id, r.yururlugeAlma]));
   const cizimler = degisen.some((o) => o.tur === 'cizim') ? await malzemelerinParcaCizimleri(db, kalemler.map((k) => k.malzemeId)) : new Map();
   const sonuc: KanitKalemi[] = [];
   for (const k of kalemler) {
@@ -43,7 +44,7 @@ async function kanitKalemleri(
     for (const o of degisen.filter((x) => x.kalemId === k.id)) {
       const yeniId = o.yeniRevizyonId!;
       if (!SABITLENEN_OGELER.includes(o.tur)) kendi.push({ tip: 'zaman' });
-      else if (o.tur === 'rota') kendi.push({ tip: 'rota', yeniId, rotaIdleri });
+      else if (o.tur === 'rota') kendi.push({ tip: 'rota', yeniId, rotaIdleri, yururluk });
       else {
         const siralar = new Map<number, number>((cizimler.get(k.malzemeId)?.revizyonlar ?? []).map((r: { revizyonId: number; sira: number }) => [r.revizyonId, r.sira]));
         // Emre sabitlenen çizim kartın tek parça çizimidir; başka bir teknik resim değiştiyse ölçü yayınlanmış olması ve zamandır.

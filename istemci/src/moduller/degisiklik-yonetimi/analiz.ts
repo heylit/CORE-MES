@@ -101,10 +101,10 @@ export function malzemeEtiketi(m: { malzemeId: number; kod: string | null; ad: s
 
 // Aile ipliği: dört sütun soldan sağa (tasarım, planlama, emir, üretilen).
 export const IPLIK_KATMAN_ADLARI = {
-  tasarim: { baslik: 'Tasarım', alt: 'as-designed: parça revizyonları' },
-  planlama: { baslik: 'Planlama', alt: 'as-planned: MBOM ve rota' },
+  tasarim: { baslik: 'Tasarım', alt: 'parça revizyonları' },
+  planlama: { baslik: 'Planlama', alt: 'üretim reçetesi ve rota' },
   emir: { baslik: 'Üretim emri', alt: 'dondurulmuş kopya' },
-  uretim: { baslik: 'Üretilen', alt: 'as-built: seri ve stok' },
+  uretim: { baslik: 'Üretilen', alt: 'seri ve stok' },
 } as const satisfies Record<AileDugumu['katman'], { baslik: string; alt: string }>;
 const KATMANLAR = Object.keys(IPLIK_KATMAN_ADLARI) as AileDugumu['katman'][];
 
@@ -209,9 +209,9 @@ export const ondalikSayi = (d: string): number => Number(d);
 // Olay günlüğü (iç; dışarı gönderilmez).
 export const OLAY_TURU_ADLARI: Readonly<Record<OlayTuru, string>> = {
   talep_gonderildi: 'Talep gönderildi', etki_analizi: 'Etki analizi', musteri_onayi_istendi: 'Müşteri onayı istendi',
-  emir_acildi: 'ECO açıldı', revizyon_yayinlandi: 'Revizyon yayınlandı', gecerlilik: 'Geçerlilik', karar_onerildi: 'Karar önerildi',
-  emir_karari: 'Emir kararı', stok_karari: 'Stok kararı', emir_karantinada: 'Emir karantinada', rework_istendi: 'Rework istendi',
-  sapma_acildi: 'Sapma açıldı', fai_onaylandi: 'FAI onaylandı', emir_kapandi: 'ECO kapandı', talep_reddedildi: 'Talep reddedildi', talep_geri_cekildi: 'Talep geri çekildi', kayitsiz_yururluk: 'ECO\'suz yürürlük',
+  emir_acildi: 'Emir açıldı', revizyon_yayinlandi: 'Revizyon yayınlandı', gecerlilik: 'Geçerlilik', karar_onerildi: 'Karar önerildi',
+  emir_karari: 'Emir kararı', stok_karari: 'Stok kararı', emir_karantinada: 'Emir karantinada', rework_istendi: 'Yeniden işlem istendi',
+  sapma_acildi: 'Sapma açıldı', fai_onaylandi: 'İlk parça kontrolü onaylandı', emir_kapandi: 'Değişiklik emri kapandı', talep_reddedildi: 'Talep reddedildi', talep_geri_cekildi: 'Talep geri çekildi', kayitsiz_yururluk: 'Değişiklik emri olmadan yürürlük',
 };
 export const OLAY_ILGILI_ADLARI: Readonly<Record<OlayIlgilisi, string>> = {
   'uretim-emirleri': 'Üretim emirleri', rota: 'Rota', 'belge-merkezi': 'Belge Merkezi', malzemeler: 'Malzemeler', stok: 'Stok',

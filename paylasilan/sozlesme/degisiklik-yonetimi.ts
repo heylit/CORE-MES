@@ -4,9 +4,9 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import {
-  ACILIYETLER, BELGE_SATIR_TURLERI, BELGE_UYUM_HALLERI, CEVAPLAR, DEGISIKLIK_SUZGECLERI, EMIR_DURUMLARI, FAI_DURUMLARI, FAI_TURLERI, GECMIS_OLAYLARI, GOREV_ISLEMLERI, GOREV_KAPSAMLARI, HAT_ASAMALARI, IPLIK_HALLERI, IPLIK_KATMANLARI, KAPANIS_KOSULLARI, ECN_ADIMLARI, ECN_ASMA_GEREKCESI, ECN_BOLUMLERI, ECN_TEYIT_HALLERI,
+  ACILIYETLER, BELGE_SATIR_TURLERI, BELGE_UYUM_HALLERI, CEVAPLAR, DEGISIKLIK_SUZGECLERI, EMIR_DURUMLARI, ETKI_DEGERLERI, ETKI_NOTU_ILETISI, FAI_DURUMLARI, FAI_TURLERI, GECMIS_OLAYLARI, GOREV_ISLEMLERI, GOREV_KAPSAMLARI, HAT_ASAMALARI, IPLIK_HALLERI, IPLIK_KATMANLARI, KAPANIS_KOSULLARI, ECN_ADIMLARI, ECN_ASMA_GEREKCESI, ECN_BOLUMLERI, ECN_TEYIT_HALLERI,
   KARAR_HEDEFLERI, KARAR_KODLARI, KARAR_MODLARI, KILIT_KAYNAKLARI, KOSUL_HALLERI, LISTE_KAPSAMLARI, OGE_TURLERI, OLAY_ILGILILERI, OLAY_TURLERI, PARCA_HALLERI, SERI_DURUMLARI,
-  SINIFLAR, STOK_HALLERI, TALEP_DURUMLARI, TASARIM_OTORITELERI, UYUM_HALLERI,
+  HEDEF_DURUMLARI, SINIFLAR, STOK_HALLERI, TALEP_DURUMLARI, TASARIM_OTORITELERI, UYUM_HALLERI, YAYINI_IZLENEN_OGELER,
 } from './degisiklik-yonetimi-sabitleri.ts';
 
 export * from './degisiklik-yonetimi-sabitleri.ts';
@@ -22,7 +22,7 @@ export * from './degisiklik-yonetimi-sabitleri.ts';
 //   GET  /degisiklik-yonetimi/parca-adaylari                   talep-ac         parcaAdaylariSorgusu -> parcaAdaylariCevabi
 //   POST /degisiklik-yonetimi/talepler/ac                      talep-ac         talepAcGovdesi
 //   POST /degisiklik-yonetimi/talepler/:id/siniflandir         siniflandir      siniflandirGovdesi
-//   POST /degisiklik-yonetimi/talepler/:id/etki-analizi        siniflandir      surumGovdesi
+//   POST /degisiklik-yonetimi/talepler/:id/etki-analizi        siniflandir      etkiAnaliziGovdesi
 //   POST /degisiklik-yonetimi/talepler/:id/ccb                 ccb-karar        ccbGovdesi
 //   POST /degisiklik-yonetimi/talepler/:id/musteri-onayi       musteri-onayi    musteriOnayiGovdesi
 //   POST /degisiklik-yonetimi/talepler/:id/emir-ac             emir-ac          surumGovdesi -> emirCevabi
@@ -87,6 +87,10 @@ export const siniflandirmaCevaplari = z.object({
   cizim: cevap.nullable(), fff: cevap.nullable(), proses: cevap.nullable(), sure: cevap.nullable(),
 }).strict();
 export const siniflandirGovdesi = z.object({ sinif, aciliyet, cevaplar: siniflandirmaCevaplari, not: aciklama, surum: surumSemasi }).strict();
+// Emir, stok ve sipariş kayıttan okunur; maliyet ve teslimat etkisini analizi yapan yazar.
+export const etkiAnaliziGovdesi = z.object({
+  maliyetEtkisi: z.enum(ETKI_DEGERLERI, 'Maliyet etkisini seçin.'), teslimatEtkisi: z.enum(ETKI_DEGERLERI, 'Teslimat etkisini seçin.'), aciklama, surum: surumSemasi,
+}).strict().refine((g) => g.aciklama !== null || (g.maliyetEtkisi !== 'var' && g.teslimatEtkisi !== 'var'), { message: ETKI_NOTU_ILETISI, path: ['aciklama'] });
 export const ccbGovdesi = z.object({ karar: z.enum(['onay', 'ret']), aciklama, surum: surumSemasi }).strict();
 export const geriCekGovdesi = z.object({ aciklama: metin(1000, 'Geri çekme gerekçesini yazın.'), surum: surumSemasi }).strict();
 export const musteriOnayiGovdesi = z.object({ referans: metin(80, 'Müşteri onay numarasını yazın.'), aciklama, surum: surumSemasi }).strict();
@@ -166,7 +170,7 @@ export const etkiAnalizi = z.object({
   zaman: zamanSemasi,
   ustParcalar: z.array(malzemeOzeti).nullable(),
   emirler: z.array(etkiEmri).nullable(),
-  stok: z.array(z.object({ malzeme: malzemeOzeti, revizyon: z.string().nullable(), miktar: ondalikMetinSemasi, yer: z.string().nullable() })).nullable(),
+  stok: z.array(z.object({ malzeme: malzemeOzeti, revizyon: z.string().nullable(), miktar: ondalikMetinSemasi, yer: z.string().nullable(), lotNo: z.string().nullable().optional() })).nullable(),
   sahada: z.array(z.object({ malzeme: malzemeOzeti, revizyon: z.string().nullable(), adet: z.number().int().nonnegative() })).nullable(),
   ncProgramlari: z.array(z.string()).nullable(),
   fai: z.enum(['tam_ve_kismi', 'kismi', 'gerekmez']),
@@ -174,6 +178,13 @@ export const etkiAnalizi = z.object({
   // Bitmiş ve stokta duran seri sayısı.
   stoktakiSeri: z.number().int().nonnegative().nullable(),
   mrbAdayi: z.number().int().nonnegative().nullable(),
+  // Aşağıdakiler 4952 öncesi analizde yoktur. Yoldaki malzeme: açık satın alma satırları.
+  siparisler: z.array(z.object({
+    siparisNo: z.string(), malzeme: malzemeOzeti, kalanMiktar: ondalikMetinSemasi, birim: z.string(), beklenenTeslim: tarihSemasi.nullable(),
+  })).optional(),
+  maliyetEtkisi: z.enum(ETKI_DEGERLERI).optional(),
+  teslimatEtkisi: z.enum(ETKI_DEGERLERI).optional(),
+  etkiNotu: z.string().nullable().optional(),
 });
 // Yeni talepte parça seçimi; kod ve ad malzemelerden (bağlı değilse null).
 export const parcaAdaylariSorgusu = z.object({ ara: aramaMetni });
@@ -230,6 +241,8 @@ export const kararSatiri = z.object({
   id: KIMLIK, hedef: z.enum(KARAR_HEDEFLERI),
   // Hedef emir ise üretim emri, stok ise stok kaydı kimliği; etiket sahibi modülden (bağlı değilse null).
   hedefId: KIMLIK, hedefEtiketi: z.string().nullable(),
+  // Hedef üretim emriyse emrin bugünkü durumu; öteki hedeflerde null.
+  hedefDurumu: z.enum(HEDEF_DURUMLARI).nullable(),
   onerilenKod: kararKodu, mod: kararModu, gerekce: z.string(),
   // Uygulanabilir kodlar kurallar.ts'ten; verilen kod bu listede olmalı.
   izinliKodlar: z.array(kararKodu),
@@ -256,6 +269,10 @@ export const emirCevabi = z.object({
   kalemler: z.array(emirKalemi),
   gecerlilik: gecerlilikCevabi.nullable(),
   kararlar: z.array(kararSatiri),
+  // Yayınlanmış emrin kendi sayfasında henüz yayınlanmamış yeni çizim, model ve rota revizyonları: atölye o güne kadar eskisini görür.
+  yayinBekleyen: z.array(z.object({
+    kalemId: KIMLIK, malzeme: malzemeOzeti, tur: z.enum(YAYINI_IZLENEN_OGELER), etiket: z.string().nullable(), belgeId: KIMLIK.nullable(),
+  })),
   fai: z.array(faiSarti),
   kapanisKosullari: z.array(kapanisKosulu),
   ecn: ecnCevabi.nullable(),
@@ -355,6 +372,9 @@ export const gorevlerimCevabi = z.object({
   hat: z.array(z.object({ asama: z.enum(HAT_ASAMALARI), adet: z.number().int().nonnegative() })),
   // Son 90 tesis gününde kapanan değişiklik emri sayısı (1149 b).
   kapanan90Gun: z.number().int().nonnegative(),
+  // Karar beklediği için atölyede başlatılamayan üretim emri ve onay bekleyen ilk parça kontrolü sayısı.
+  bekletilenEmir: z.number().int().nonnegative(),
+  bekleyenIlkParca: z.number().int().nonnegative(),
   sonKayitlar: z.array(gecmisSatiri.extend({ tur: z.enum(['talep', 'emir']), id: KIMLIK, kayitNo: z.string() })),
 });
 
@@ -505,6 +525,7 @@ export const olayListeCevabi = listeCevapSemasi(olaySatiri);
 
 export type TalepAcGovdesi = z.input<typeof talepAcGovdesi>;
 export type SiniflandirGovdesi = z.input<typeof siniflandirGovdesi>;
+export type EtkiAnaliziGovdesi = z.input<typeof etkiAnaliziGovdesi>;
 export type CcbGovdesi = z.input<typeof ccbGovdesi>;
 export type GeriCekGovdesi = z.input<typeof geriCekGovdesi>;
 export type MusteriOnayiGovdesi = z.input<typeof musteriOnayiGovdesi>;

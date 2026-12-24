@@ -1,4 +1,4 @@
-import { ECN_BOLUMLERI, HEDEF_IS_GUNU, ecnAsilabilirMi, kapatilabilirMi, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ECN_BOLUMLERI, HEDEF_IS_GUNU, ecnAsilabilirMi, ETKI_DEGERI_ADLARI, kapatilabilirMi, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
   Aciliyet, Cevap, EcnBolumu, EmirDurumu, GorevIslemi, HatAsamasi, EtkiAnalizi, FaiTuru, Gecerlilik, KapanisKosulu, KararHedefi, KararKodu, KararModu, KosulHali, OgeTuru, Sinif,
   BelgeUyumHali, SiniflandirmaSorusu, TalepDurumu, UyumHali,
@@ -43,14 +43,6 @@ export function faiGereksinimi(sinif: Sinif): EtkiAnalizi['fai'] {
 // DY-5: CCB onayından sonra müşteri onayı D1'de istenir; müşteri yetkisini veren bağ yoksa (null) güvenli yön seçilir, istenir.
 export const musteriOnayiIstenirMi = (sinif: Sinif, musteriOnayiGerekir: boolean | null): boolean =>
   sinif === 'D1' && musteriOnayiGerekir !== false;
-
-// Aşama 1: bölümlerin sahibi modüller bağlı değil; bilinmeyen null'dır, boş dizi uydurulmaz.
-export function etkiAnaliziKur(sinif: Sinif, zaman: string): EtkiAnalizi {
-  return {
-    zaman, ustParcalar: null, emirler: null, stok: null, sahada: null, ncProgramlari: null,
-    fai: faiGereksinimi(sinif), musteriOnayiGerekir: null, stoktakiSeri: null, mrbAdayi: null,
-  };
-}
 
 // DY-6: değiştirilebilirlik iki yönde evet değilse yeni parça numarası gerekir; yalnız tasarım sınıfında sorulur. Cevap eksikse bilinmez.
 export function yeniParcaNoGerekirMi(sinif: Sinif, eskiYeniye: Cevap | null, yeniEskiye: Cevap | null): boolean | null {
@@ -124,16 +116,16 @@ export function emirKarariOner(sinif: Sinif, gecerlilik: Gecerlilik | null, e: E
   }
   if (e.durum === 'tamamlandi') {
     return d1
-      ? { kod: 'rework', mod: 'mrb', gerekce: 'Bitmiş ürün eski konfigürasyonda. MRB rework, yedek veya hurda kararı vermeli.' }
+      ? { kod: 'rework', mod: 'mrb', gerekce: 'Bitmiş ürün eski konfigürasyonda. Uygunsuzluk kararı gerekir: yeniden işlem, yedek veya hurda.' }
       : { kod: 'islem_yok', mod: sinif === 'P1' ? 'onayli' : 'otomatik', gerekce: 'Bitmiş ürün değiştirilebilir; olduğu gibi kullanılır.' };
   }
   if (e.durum === 'fasonda') {
     return guclu
-      ? { kod: 'beklet', mod: 'mrb', gerekce: 'Parçalar fasonda. Dönüşte karantina, karar MRB’de.' }
+      ? { kod: 'beklet', mod: 'mrb', gerekce: 'Parçalar fasonda. Dönüşte karantinaya alınır, uygunsuzluk kararı verilir.' }
       : { kod: 'eskiyle_tamamla', mod: 'onayli', gerekce: 'Fasondaki parça değiştirilebilir.' };
   }
   if (e.basladi) {
-    if (d1) return { kod: 'beklet', mod: 'mrb', gerekce: 'Fiziksel parça üretildi. MRB rework, sapma, yedek veya hurda kararı vermeli.' };
+    if (d1) return { kod: 'beklet', mod: 'mrb', gerekce: 'Fiziksel parça üretildi. Uygunsuzluk kararı gerekir: yeniden işlem, sapma, yedek veya hurda.' };
     if (sinif === 'D2') return { kod: 'eskiyle_tamamla', mod: 'onayli', gerekce: 'Değiştirilebilir değişiklik; başlamış emir eski revizyonla biter.' };
     return { kod: 'kalanlari_gecir', mod: sinif === 'P1' ? 'mrb' : 'onayli', gerekce: 'Biten operasyonlar eski rotada kalır, başlamamışlar yeni rotaya geçer.' };
   }
@@ -166,8 +158,41 @@ export const kararinEmreEtkisi = (verilen: KararKodu | null): KararinEmreEtkisi 
 // konfigürasyona hizmet etmez: tedarikçiyle revizyon değişikliği ya da iptal MRB'de kararlaştırılır. Öteki sınıflarda olduğu gibi kullanılır.
 export function siparisKarariOner(sinif: Sinif): KararOnerisi {
   return sinif === 'D1'
-    ? { kod: 'beklet', mod: 'mrb', gerekce: 'Yoldaki malzeme eski revizyonda. Tedarikçiyle revizyon değişikliği ya da iptal MRB’de kararlaştırılmalı.' }
+    ? { kod: 'beklet', mod: 'mrb', gerekce: 'Yoldaki malzeme eski revizyonda. Tedarikçiyle revizyon değişikliği ya da iptal uygunsuzluk kararıyla belirlenmeli.' }
     : { kod: 'islem_yok', mod: 'otomatik', gerekce: 'Değiştirilebilir; yoldaki malzeme kullanılabilir.' };
+}
+
+// DY-34: kurulun gördüğü etki. Emir, stok ve yoldaki malzeme kayıttan gelir; öneriler geçerlilik bilinmeden hesaplanır. Kaynağı olmayan
+// bölüm (üst montaj, sahadaki birim, bitmiş seri, donmuş plan) null'dır, boş dizi uydurulmaz. Müşteri onayı yalnız D1'de sorulur (DY-5).
+type Malzeme = EtkiAnalizi['ustParcalar'] extends readonly (infer M)[] | null ? M : never;
+export interface EtkiVerisi {
+  emirler: readonly { uretimEmriId: number; emirNo: string; malzeme: Malzeme; revizyon: string | null; adet: number; emir: EtkilenenEmir }[];
+  stok: readonly { malzeme: Malzeme; revizyon: string | null; miktar: string; lotNo: string | null }[];
+  siparisler: NonNullable<EtkiAnalizi['siparisler']>;
+  ncProgramlari: string[] | null;
+}
+export type EtkiDegerlendirmesi = Required<Pick<EtkiAnalizi, 'maliyetEtkisi' | 'teslimatEtkisi' | 'etkiNotu'>>;
+const EMIR_HALI_ADLARI: Readonly<Record<EtkilenenEmir['durum'], string>> = {
+  planli: 'Taslak', serbest: 'Planlı', uretimde: 'Üretimde', fasonda: 'Fasonda', tamamlandi: 'Bitti',
+};
+export function etkiAnaliziKur(sinif: Sinif, zaman: string, v: EtkiVerisi, d: EtkiDegerlendirmesi): EtkiAnalizi {
+  const emirler = v.emirler.map(({ emir, ...e }) => {
+    const oneri = emirKarariOner(sinif, null, emir);
+    return { ...e, durum: EMIR_HALI_ADLARI[emir.durum], donmus: null, seriAraligi: null, onerilenKod: oneri.kod, mod: oneri.mod, gerekce: oneri.gerekce };
+  });
+  const kurula = (oneri: KararOnerisi, adet: number): number => (oneri.mod === 'mrb' ? adet : 0);
+  return {
+    zaman, ustParcalar: null, emirler, sahada: null, stoktakiSeri: null, ncProgramlari: v.ncProgramlari,
+    stok: v.stok.map((x) => ({ ...x, yer: null })), siparisler: [...v.siparisler],
+    fai: faiGereksinimi(sinif), musteriOnayiGerekir: sinif === 'D1' ? null : false,
+    mrbAdayi: emirler.filter((e) => e.mod === 'mrb').length + kurula(stokKarariOner(sinif), v.stok.length) + kurula(siparisKarariOner(sinif), v.siparisler.length),
+    ...d,
+  };
+}
+export function etkiOzeti(e: Pick<EtkiAnalizi, 'emirler' | 'stok' | 'siparisler' | 'maliyetEtkisi' | 'teslimatEtkisi'>): string {
+  const etki = (d: EtkiAnalizi['maliyetEtkisi']): string => (d === undefined ? 'bilinmiyor' : ETKI_DEGERI_ADLARI[d].toLocaleLowerCase('tr'));
+  return `Etki analizi: ${e.emirler?.length ?? 0} açık üretim emri, ${e.stok?.length ?? 0} stok kaydı, ${e.siparisler?.length ?? 0} açık satın alma satırı. `
+    + `Maliyet etkisi ${etki(e.maliyetEtkisi)}, teslimat etkisi ${etki(e.teslimatEtkisi)}.`;
 }
 
 // DY-11: hedefe uygulanabilecek kodlar. Bitmiş emirde yeniden oluşturma ve geçirme yok; başlamış emir yeniden oluşturulmaz; yeni parça numarası
@@ -201,6 +226,9 @@ export function topluUygulanirMi(k: KararDurumu): boolean {
   return k.verilenKod === null && k.onerilenKod !== 'beklet' && !mrbKarariMi(k.mod, k.onerilenKod) && k.izinliKodlar.includes(k.onerilenKod);
 }
 
+// DY-35: değişiklik yayınlanınca kendi sayfasında yayınlanmamış yeni revizyon izlenir; yayınlanmadan ve kapandıktan sonra söylenmez.
+export const yayiniIzlenirMi = (durum: EmirDurumu): boolean => durum === 'karar' || durum === 'uygulamada' || durum === 'dogrulama';
+
 // DY-14: emir kendiliğinden ilerler: bütün kararlar verilince uygulamaya, bütün ilk parça şartları onaylanınca doğrulamaya.
 export function emirIlerler(durum: EmirDurumu, kararlarTamam: boolean, faiTamam: boolean): EmirDurumu {
   let d = durum;
@@ -230,7 +258,7 @@ export function kapanisKosullari(g: KapanisGirdisi): { kosul: KapanisKosulu; dur
     {
       kosul: 'ecn',
       durum: g.bekleyenEcn === null ? 'bilinmiyor' : g.bekleyenEcn > 0 ? 'eksik' : 'tamam',
-      ayrinti: g.bekleyenEcn === null ? 'ECN kaydı yok.' : g.bekleyenEcn > 0 ? `${g.bekleyenEcn} bölüm uygulamayı teyit etmedi.` : null,
+      ayrinti: g.bekleyenEcn === null ? 'Bildirim kaydı yok.' : g.bekleyenEcn > 0 ? `${g.bekleyenEcn} bölüm uygulamayı teyit etmedi.` : null,
     },
     { kosul: 'uyumsuz_seri', ...g.uyumsuzSeri },
     { kosul: 'yeni_revizyonla_uretim', ...g.yeniRevizyonlaUretim },
@@ -320,9 +348,9 @@ export function talepGorevi(durum: TalepDurumu): GorevAdimi | null {
   switch (durum) {
     case 'gonderildi': return { adim: 'Talebi sınıflandır', islem: 'degisiklik-yonetimi.siniflandir' };
     case 'analizde': return { adim: 'Etki analizini çalıştır', islem: 'degisiklik-yonetimi.siniflandir' };
-    case 'ccb_bekliyor': return { adim: 'CCB kararı ver', islem: 'degisiklik-yonetimi.ccb-karar' };
+    case 'ccb_bekliyor': return { adim: 'Kurul kararı ver', islem: 'degisiklik-yonetimi.ccb-karar' };
     case 'musteri_onayi_bekliyor': return { adim: 'Müşteri onayını kaydet', islem: 'degisiklik-yonetimi.musteri-onayi' };
-    case 'onaylandi': return { adim: 'ECO aç', islem: 'degisiklik-yonetimi.emir-ac' };
+    case 'onaylandi': return { adim: 'Değişiklik emri aç', islem: 'degisiklik-yonetimi.emir-ac' };
     case 'emir_acildi': case 'reddedildi': case 'geri_cekildi':
     default: return null;
   }
@@ -334,14 +362,14 @@ export function emirGorevleri(e: { durum: EmirDurumu; bekleyenKarar: number; bek
     case 'acik': return [{ adim: 'Revizyon hazırlığını başlat', islem: 'degisiklik-yonetimi.revizyon-hazirla' }];
     case 'revizyon_hazirlaniyor': return [{ adim: 'Yeni revizyonları hazırla', islem: 'degisiklik-yonetimi.revizyon-hazirla' }];
     case 'yayina_hazir': return [{ adim: 'Geçerliliği belirle ve yayınla', islem: 'degisiklik-yonetimi.yayinla' }];
-    case 'dogrulama': return [{ adim: 'ECO’yu kapat', islem: 'degisiklik-yonetimi.kapat' }];
+    case 'dogrulama': return [{ adim: 'Değişiklik emrini kapat', islem: 'degisiklik-yonetimi.kapat' }];
     case 'kapandi': return [];
     case 'karar': case 'uygulamada':
     default: break;
   }
   const adimlar: GorevAdimi[] = [];
-  if (e.bekleyenKarar > 0) adimlar.push({ adim: `Disposition onayla (${e.bekleyenKarar})`, islem: 'degisiklik-yonetimi.karar-ver' });
-  if (e.bekleyenMrb > 0) adimlar.push({ adim: `MRB kararı ver (${e.bekleyenMrb})`, islem: 'degisiklik-yonetimi.mrb-karar' });
+  if (e.bekleyenKarar > 0) adimlar.push({ adim: `Etki kararlarını onayla (${e.bekleyenKarar})`, islem: 'degisiklik-yonetimi.karar-ver' });
+  if (e.bekleyenMrb > 0) adimlar.push({ adim: `Uygunsuzluk kararı ver (${e.bekleyenMrb})`, islem: 'degisiklik-yonetimi.mrb-karar' });
   if (e.bekleyenFai > 0) adimlar.push({ adim: `İlk parça kontrolünü onayla (${e.bekleyenFai})`, islem: 'degisiklik-yonetimi.fai-onayla' });
   return adimlar;
 }
@@ -428,7 +456,7 @@ function markalamaOgeSurumu(
     if (yeni !== undefined) {
       if (yeniSurum === null) yeniSurum = yeni.surum;
       else if (yeniSurum !== yeni.surum && yeniSurum !== yeni.surum + 1) {
-        return { hata: `Markalama tanımının sürümü s${yeni.surum}; ECO bu sürümü ya da kaydedilince alacağı s${yeni.surum + 1}'i taşır. Öğeyi yeniden seçin.` };
+        return { hata: `Markalama tanımının sürümü s${yeni.surum}; değişiklik emri bu sürümü ya da kaydedilince alacağı s${yeni.surum + 1}'i taşır. Öğeyi yeniden seçin.` };
       }
     }
   }

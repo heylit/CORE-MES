@@ -25,7 +25,7 @@ export async function aktifBekletmeler(db: Db, emirIdleri: readonly number[]): P
 }
 
 // 4943: açık emir, bölündüğü aynı parçalı üst emirler ve ona katılmış kollar (kolun kolu da); basladi: o emrin adımı başlamış mı.
-// Malzemesiz emir değişiklik emrine girmez, gelmez.
+// Malzemesiz emir değişiklik emrine girmez, gelmez. adet: katılan kolun üste getirdiği sağlam (birlesenGelen'in ölçüsü), adım bitirmediyse adedi.
 export function kararZincirleri(db: Db, emirIdleri: readonly number[]): Promise<KararZinciri[]> {
   return db.sorgu<KararZinciri>(
     `WITH RECURSIVE acik(id) AS (
@@ -35,16 +35,17 @@ export function kararZincirleri(db: Db, emirIdleri: readonly number[]): Promise<
        UNION ALL
        SELECT y.emir_id, u.id, y.derinlik + 1 FROM yol y JOIN uretim_emri e ON e.id = y.id JOIN uretim_emri u ON u.id = e.ust_emir_id
         WHERE u.malzeme_no IS NOT DISTINCT FROM e.malzeme_no AND y.derinlik < 20
-     ), katilan(emir_id, id, derinlik) AS (
-       SELECT id, id, 0 FROM acik
+     ), katilan(emir_id, id, derinlik, hedef_id) AS (
+       SELECT id, id, 0, NULL::int FROM acik
        UNION ALL
-       SELECT k.emir_id, e.id, k.derinlik + 1 FROM katilan k JOIN uretim_emri e ON e.birlestigi_emir_id = k.id WHERE k.derinlik < 20
+       SELECT k.emir_id, e.id, k.derinlik + 1, k.id FROM katilan k JOIN uretim_emri e ON e.birlestigi_emir_id = k.id WHERE k.derinlik < 20
      )
-     SELECT x.emir_id AS "emirId", x.id AS "kaynakId", x.derinlik, x.katilan, e.adet,
+     SELECT x.emir_id AS "emirId", x.id AS "kaynakId", x.derinlik, x.katilan, x.hedef_id AS "hedefId",
+            coalesce((SELECT i.saglam_adet FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum = 'tamam' ORDER BY i.sira DESC LIMIT 1), e.adet) AS adet,
             (e.baslama IS NOT NULL OR EXISTS (
               SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.baslama IS NOT NULL)) AS basladi
-       FROM (SELECT emir_id, id, derinlik, false AS katilan FROM yol
-             UNION ALL SELECT emir_id, id, derinlik, true FROM katilan WHERE derinlik > 0) x
+       FROM (SELECT emir_id, id, derinlik, false AS katilan, NULL::int AS hedef_id FROM yol
+             UNION ALL SELECT emir_id, id, derinlik, true, hedef_id FROM katilan WHERE derinlik > 0) x
        JOIN uretim_emri e ON e.id = x.id
       ORDER BY x.emir_id, x.katilan, x.derinlik, x.id`,
     [[...emirIdleri]],

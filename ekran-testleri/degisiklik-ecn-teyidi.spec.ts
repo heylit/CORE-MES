@@ -33,7 +33,7 @@ test('başka bölümün teyit düğmesi görünmez, teyidi kimin vereceği yazar
   });
   await page.route('**/api/degisiklik-yonetimi/emirler/9042', (r) => r.fulfill({ json: EMIR }));
   await ac('/degisiklik-yonetimi/degisiklikler/emirler/9042?sekme=ecn');
-  const tablo = page.getByRole('table', { name: 'ECN bölüm teyitleri' });
+  const tablo = page.getByRole('table', { name: 'Bölüm teyitleri' });
   await expect(page.getByText('0/2 uygulandı')).toBeVisible();
   await expect(tablo.getByText('Bu bölümün teyidini Üretim verir.').filter({ visible: true }).first()).toBeVisible();
   await expect(tablo.getByText('Bu bölümün teyidini Kalite verir.')).toHaveCount(0);

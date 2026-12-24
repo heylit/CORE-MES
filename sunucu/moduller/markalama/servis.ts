@@ -62,7 +62,7 @@ export function markalamaEcoKapisiKaydet(k: MarkalamaEcoKapisi | null): () => vo
   ecoKapisi = k;
   return () => { ecoKapisi = onceki; };
 }
-export const ECO_KAPISI_ILETISI = 'Bu markalama tanımı sürümü yayına alınmış bir ECO\'da yok; önce Değişiklik Yönetimi\'nde ECO açın.';
+export const ECO_KAPISI_ILETISI = 'Bu markalama tanımı sürümü yayına alınmış bir değişiklik emrinde yok; önce Değişiklik Yönetimi\'nde değişiklik emri açın.';
 async function ecoKapisiniDenetle(db: Db, t: s.TanimSatiri, surum: number): Promise<void> {
   if (ecoKapisi === null) return;
   const gecti = await ecoKapisi(db, {

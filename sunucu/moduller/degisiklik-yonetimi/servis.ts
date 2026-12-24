@@ -4,8 +4,10 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { ACILIYET_ADLARI, BELGE_SATIR_ADLARI, EMIR_ASAMASI, EMIR_DURUM_ADLARI, TALEP_ASAMASI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, IMZA_ANLAMLARI, ecnNo, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, ecnAsilabilirMi, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ACILIYET_ADLARI, BELGE_SATIR_ADLARI, EMIR_ASAMASI, EMIR_DURUM_ADLARI, TALEP_ASAMASI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, IMZA_ANLAMLARI, ecnNo, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, ecnAsilabilirMi, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { YAYINI_IZLENEN_OGELER } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
+  EtkiAnaliziGovdesi,
   AcikDegisiklik, CcbGovdesi, DegisiklikListeCevabi, DegisiklikSatiri, DegisikliklerSorgusu, EtkiOnizlemeCevabi, OgeAdayi, OgeAdaylariCevabi, EcnBolumu, EcnTeyitGovdesi, EmirCevabi, EmirListeCevabi, EmirlerSorgusu, FaiOnayGovdesi, Gecerlilik, GecmisOlayi, GecmisSatiri,
   GeriGonderGovdesi, GorevKapsami, GorevSatiri, GorevlerimCevabi, HatAsamasi, IzlenebilirlikCevabi, IzlenebilirlikSorgusu, KalemKaydetGovdesi, KapatGovdesi,
   BelgeSatiri, KararGovdesi, KararHedefi, KonfigurasyonCevabi, ParcaRevizyonlariCevabi, MusteriOnayiGovdesi, OgeTuru, OlayListeCevabi, OlaylarSorgusu, ParcaAdaylariCevabi, RaporCevabi, GeriCekGovdesi,
@@ -16,16 +18,19 @@ import { kisiAdlari, kisilerinRolIslemleri, kisininRolleri } from '../kisiler/di
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemelerinParcaCizimleri, malzemeninModelRevizyonlari, malzemeninTeknikResimleri, type ModelRevizyonu } from '../belge-merkezi/disari.ts';
 import { durumRevizyonlari as rotaRevizyonlari, revizyonKunyeleri as rotaRevizyonKunyeleri, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
+import { revizyonYururlukleri as rotaYururlukleri } from '../rota/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { malzemePartiBakiyeleri, partiGirisZamanlari } from '../stok/disari.ts';
 import { emirNolari as uretimEmriNolari, malzemelerinAcikEmirleri, malzemelerinAcikEmirleriniKilitle, malzemeninSonEmirleri } from '../uretim-emirleri/disari.ts';
+import { emirDurumlari } from '../uretim-emirleri/disari.ts';
 import type { EtkilenenEmir as UretimdekiEmir } from '../uretim-emirleri/disari.ts';
 import {
   MRB_KODU_LISTESI, PARAMETRE_ILETISI, belgeUyumu, benimGorevimMi, eskiRevizyonuBul, ncOgeSurumleri, ogeEksigi, yeniKonfigurasyon, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, gorevSuresi,
   cevrimIsGunu, ecnBolumOnerisi, ecnTeyitHatasi, kararBolumleri, ilkParcaTuru, izinliKodlar, kapanisKarari, kapanisKosullari, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, siparisKarariOner, stokKarariOner, rotaOgesiEksigi,
   talepAdimiUygunMu, talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi,
 } from './kurallar.ts';
-import type { EMIR_ADIMLARI, EtkilenenEmir, OgeDegisikligi, TALEP_ADIMLARI } from './kurallar.ts';
+import { etkiOzeti, yayiniIzlenirMi } from './kurallar.ts';
+import type { EMIR_ADIMLARI, EtkilenenEmir, EtkiVerisi, OgeDegisikligi, TALEP_ADIMLARI } from './kurallar.ts';
 import { kapanisKaniti } from './kapanis-kaniti.ts';
 import * as s from './sorgular.ts';
 import type { EcnTeyitSatiri, EmirSatiri, GecmisSatiriHam, KararSatiriHam, OgeSatiri, TalepSatiri } from './sorgular.ts';
@@ -69,9 +74,11 @@ export async function talepCevabi(db: Db, id: number): Promise<TalepCevabi> {
   const gecmis = await s.talepGecmisi(db, id);
   const ozet = await malzemeOzetHaritasi(db, kalemler.map((k) => k.malzemeId));
   const acanAdi = (await kisiAdlari(db, [t.acanKisiId])).get(t.acanKisiId) ?? null;
+  const cizimler = await malzemelerinParcaCizimleri(db, kalemler.map((k) => k.malzemeId));
+  const yururluktekiCizim = (id: number): string | null => cizimler.get(id)?.revizyonlar.find((r) => r.durum === 'yayinda')?.revKodu ?? null;
   return {
     id: t.id, no: t.no, baslik: t.baslik, aciklama: t.aciklama, onSinif: t.onSinif, sinif: t.sinif, aciliyet: t.aciliyet, durum: t.durum,
-    malzemeler: kalemler.map((k) => ({ ...ozet(k.malzemeId), cizimRevizyonu: null, tasarimOtoritesi: null, sozlesmeKonfigurasyonu: null, kullanimYeri: null })),
+    malzemeler: kalemler.map((k) => ({ ...ozet(k.malzemeId), cizimRevizyonu: yururluktekiCizim(k.malzemeId), tasarimOtoritesi: null, sozlesmeKonfigurasyonu: null, kullanimYeri: null })),
     cevaplar: t.cevaplar, etki: t.etki, musteriReferansi: t.musteriReferansi,
     acan: { kisiId: t.acanKisiId, kisiAdi: acanAdi, zaman: t.acilis },
     emirId: await s.talebinEmri(db, id),
@@ -154,14 +161,32 @@ export async function siniflandir(db: Db, kullanici: Kullanici, id: number, g: S
   return talepCevabi(db, id);
 }
 
-export async function etkiAnalizi(db: Db, kullanici: Kullanici, id: number, surum: number): Promise<TalepCevabi> {
-  const t = await talepAdimi(db, id, surum, 'etkiAnalizi');
+// Talebin parçalarının açık emirleri, stoktaki partileri, yoldaki satırları ve NC programları sahiplerinden okunur.
+async function etkiVerisi(db: Db, malzemeIdleri: number[]): Promise<EtkiVerisi> {
+  const { emirler, partiler, siparisler } = await etkilenenler(db, malzemeIdleri);
+  const ozet = await malzemeOzetHaritasi(db, malzemeIdleri);
+  let ncProgramlari: string[] | null = null;
+  if (ncProgramCozucusu !== null) {
+    ncProgramlari = [];
+    for (const m of malzemeIdleri) for (const p of await ncProgramCozucusu(db, m)) if (p.durum !== 'eski') ncProgramlari.push(p.ad);
+  }
+  return {
+    emirler: emirler.map((u) => ({ uretimEmriId: u.id, emirNo: u.emirNo, malzeme: ozet(u.malzemeNo), revizyon: u.parcaRevizyonKodu, adet: u.adet, emir: etkilenenEmir(u, null) })),
+    stok: partiler.map((p) => ({ malzeme: ozet(p.malzemeId), revizyon: p.parcaRevizyonu, miktar: p.miktar, lotNo: p.lotNo })),
+    siparisler: siparisler.map((x) => ({ siparisNo: x.siparisNo, malzeme: ozet(x.malzemeNo!), kalanMiktar: x.kalanMiktar, birim: x.birim, beklenenTeslim: x.beklenenTeslim })),
+    ncProgramlari,
+  };
+}
+
+export async function etkiAnalizi(db: Db, kullanici: Kullanici, id: number, g: EtkiAnaliziGovdesi): Promise<TalepCevabi> {
+  const t = await talepAdimi(db, id, g.surum, 'etkiAnalizi');
   if (t.sinif === null) throw new Error('Analizdeki talebin sınıfı yok.');
-  const etki = etkiAnaliziKur(t.sinif, await s.simdi(db));
-  await talepYaz(db, t, surum, { durum: 'ccb_bekliyor', etki });
+  const malzemeler = [...new Set((await s.talepMalzemeleri(db, [id])).map((k) => k.malzemeId))];
+  const etki = etkiAnaliziKur(t.sinif, await s.simdi(db), await etkiVerisi(db, malzemeler),
+    { maliyetEtkisi: g.maliyetEtkisi, teslimatEtkisi: g.teslimatEtkisi, etkiNotu: g.aciklama ?? null });
+  await talepYaz(db, t, g.surum, { durum: 'ccb_bekliyor', etki });
   await s.gecmisEkle(db, {
-    talepId: id, olay: 'etki_analizi', kisiId: kullanici.id, imzaAnlami: null, aciklama: null,
-    ozet: 'Etki analizi: etkilenen emir ve stok kaynağı bağlı değil',
+    talepId: id, olay: 'etki_analizi', kisiId: kullanici.id, imzaAnlami: null, aciklama: g.aciklama ?? null, ozet: etkiOzeti(etki),
   });
   await s.olayEkle(db, { tur: 'etki_analizi', ilgili: null, kayitNo: t.no, alanlar: { fai: etki.fai } });
   return talepCevabi(db, id);
@@ -169,14 +194,14 @@ export async function etkiAnalizi(db: Db, kullanici: Kullanici, id: number, suru
 
 export async function ccbKarari(db: Db, kullanici: Kullanici, id: number, g: CcbGovdesi): Promise<TalepCevabi> {
   const t = await talepAdimi(db, id, g.surum, 'ccb');
-  if (kendiTalebiMi(t.acanKisiId, kullanici.id)) throw yetkiYok('Görevler ayrılığı: talebi açan kişi kendi talebine CCB kararı veremez.');
+  if (kendiTalebiMi(t.acanKisiId, kullanici.id)) throw yetkiYok('Görevler ayrılığı: talebi açan kişi kendi talebine kurul kararı veremez.');
   if (t.sinif === null || t.etki === null) throw new Error('CCB bekleyen talebin sınıfı ya da etki analizi yok.');
   const aciklama = g.aciklama ?? null;
   if (g.karar === 'ret') {
     // Gerekçesiz ret izlenemez; ekranın zorunlu alanı tek başına yetmez.
     if (aciklama === null) throw dogrulama('Ret gerekçesini yazın.', 'aciklama');
     await talepYaz(db, t, g.surum, { durum: 'reddedildi' });
-    await s.gecmisEkle(db, { talepId: id, olay: 'ccb_ret', kisiId: kullanici.id, imzaAnlami: imza('ccb_ret'), aciklama, ozet: 'CCB reddetti' });
+    await s.gecmisEkle(db, { talepId: id, olay: 'ccb_ret', kisiId: kullanici.id, imzaAnlami: imza('ccb_ret'), aciklama, ozet: 'Değişiklik kurulu reddetti' });
     await s.olayEkle(db, { tur: 'talep_reddedildi', ilgili: null, kayitNo: t.no, alanlar: { gerekce: aciklama } });
     return talepCevabi(db, id);
   }
@@ -184,7 +209,7 @@ export async function ccbKarari(db: Db, kullanici: Kullanici, id: number, g: Ccb
   await talepYaz(db, t, g.surum, { durum: musteri ? 'musteri_onayi_bekliyor' : 'onaylandi' });
   await s.gecmisEkle(db, {
     talepId: id, olay: 'ccb_onay', kisiId: kullanici.id, imzaAnlami: imza('ccb_onay'), aciklama,
-    ozet: musteri ? 'CCB onayladı. Müşteri onayı gerekiyor.' : 'CCB onayladı.',
+    ozet: musteri ? 'Değişiklik kurulu onayladı. Müşteri onayı gerekiyor.' : 'Değişiklik kurulu onayladı.',
   });
   if (musteri) await s.olayEkle(db, { tur: 'musteri_onayi_istendi', ilgili: null, kayitNo: t.no, alanlar: { sinif: t.sinif } });
   return talepCevabi(db, id);
@@ -196,7 +221,7 @@ export async function geriCek(db: Db, kullanici: Kullanici, id: number, g: GeriC
   if (t === null) throw bulunamadi(TALEP_YOK);
   if (t.surum !== g.surum) throw eskiSurum();
   if (!kendiTalebiMi(t.acanKisiId, kullanici.id)) throw yetkiYok('Talebi yalnız açan kişi geri çekebilir.');
-  if (!geriCekilebilirMi(t.durum)) throw cakisma(`Talep bu aşamada (${TALEP_DURUM_ADLARI[t.durum]}) geri çekilemez; CCB kararından sonra geri çekme yoktur.`);
+  if (!geriCekilebilirMi(t.durum)) throw cakisma(`Talep bu aşamada (${TALEP_DURUM_ADLARI[t.durum]}) geri çekilemez; kurul kararından sonra geri çekme yoktur.`);
   await talepYaz(db, t, g.surum, { durum: 'geri_cekildi' });
   await s.gecmisEkle(db, { talepId: id, olay: 'geri_cekildi', kisiId: kullanici.id, imzaAnlami: null, aciklama: g.aciklama, ozet: 'Talep geri çekildi' });
   await s.olayEkle(db, { tur: 'talep_geri_cekildi', ilgili: null, kayitNo: t.no, alanlar: { gerekce: g.aciklama } });
@@ -223,7 +248,7 @@ export async function emirAc(db: Db, kullanici: Kullanici, id: number, surum: nu
   const e = await s.emirGetir(db, emirId);
   if (e === null) throw new Error('Yazılan emir okunamadı.');
   await s.gecmisEkle(db, { talepId: id, olay: 'emir_acildi', kisiId: kullanici.id, imzaAnlami: null, aciklama: null, ozet: `${e.no} açıldı` });
-  await s.gecmisEkle(db, { emirId, olay: 'emir_acildi', kisiId: kullanici.id, imzaAnlami: null, aciklama: null, ozet: `ECO açıldı. Kaynak: ${t.no}` });
+  await s.gecmisEkle(db, { emirId, olay: 'emir_acildi', kisiId: kullanici.id, imzaAnlami: null, aciklama: null, ozet: `Değişiklik emri açıldı. Kaynak: ${t.no}` });
   await s.olayEkle(db, { tur: 'emir_acildi', ilgili: null, kayitNo: e.no, alanlar: { talep: t.no, sinif: e.sinif } });
   return emirCevabi(db, emirId, kullanici);
 }
@@ -271,7 +296,48 @@ async function kapanisDurumu(
   };
 }
 
-const revizyonBagi = (id: number | null): { id: number; etiket: string | null } | null => (id === null ? null : { id, etiket: null });
+// Değişiklik yayınlandı ama yeni çizimi, modeli ya da rotası kendi sayfasında yayınlanmadı: atölye o güne kadar eskisini görür. Çizimin
+// taslaktan çıkmış olması, rotanın bir kez yürürlüğe alınmış olması yeter; sonra gelen revizyon değişikliği taşır.
+async function yayinBekleyenler(
+  db: Db, e: EmirSatiri, kalemler: readonly s.KalemSatiri[], ogeler: readonly OgeSatiri[], ozet: (id: number) => MalzemeOzeti, etiket: OgeEtiketi,
+): Promise<EmirCevabi['yayinBekleyen']> {
+  if (!yayiniIzlenirMi(e.durum)) return [];
+  const yeniler = ogeler.flatMap((o) => {
+    const tur = YAYINI_IZLENEN_OGELER.find((x) => x === o.tur);
+    const kalem = kalemler.find((k) => k.id === o.kalemId);
+    return tur === undefined || kalem === undefined || o.yeniRevizyonId === null ? [] : [{ tur, kalem, id: o.yeniRevizyonId }];
+  });
+  const rotalar = await rotaYururlukleri(db, yeniler.filter((o) => o.tur === 'rota').map((o) => o.id));
+  const sonuc: EmirCevabi['yayinBekleyen'] = [];
+  for (const o of yeniler) {
+    const belge = o.tur === 'rota' ? undefined
+      : (await (o.tur === 'cizim' ? malzemeninTeknikResimleri : malzemeninModelRevizyonlari)(db, o.kalem.malzemeId)).find((r) => r.revizyonId === o.id);
+    const bekler = o.tur === 'rota' ? rotalar.has(o.id) && rotalar.get(o.id)?.yururlugeAlma === null : belge?.durum === 'taslak';
+    if (bekler) {
+      sonuc.push({
+        kalemId: o.kalem.id, malzeme: ozet(o.kalem.malzemeId), tur: o.tur, belgeId: belge?.belgeId ?? null,
+        etiket: etiket({ malzemeId: o.kalem.malzemeId, tur: o.tur, revizyonId: o.id }),
+      });
+    }
+  }
+  return sonuc;
+}
+
+type HedefBagi = Pick<KararSatiriHam, 'hedef' | 'hedefId'>;
+async function hedefEtiketleri(db: Db, kararlar: readonly HedefBagi[], ozet: (id: number) => MalzemeOzeti): Promise<(k: HedefBagi) => string | null> {
+  const kimlikler = (h: KararHedefi) => kararlar.filter((k) => k.hedef === h).map((k) => k.hedefId);
+  const emirEtiketleri = await uretimEmriNolari(db, kimlikler('emir'));
+  const partiEtiketleri = await partiGirisZamanlari(db, kimlikler('stok'));
+  const siparisEtiketleri = new Map((kimlikler('siparis_satiri').length === 0 ? [] : await siparisSatirlari(db, kimlikler('siparis_satiri'))).map((x) => [x.id, x.siparisNo]));
+  return (k) => {
+    switch (k.hedef) {
+      case 'emir': return emirEtiketleri.get(k.hedefId) ?? null;
+      case 'stok': return partiEtiketleri.get(k.hedefId)?.lotNo ?? null;
+      case 'siparis_satiri': return siparisEtiketleri.get(k.hedefId) ?? null;
+      case 'partisiz_stok': return ozet(k.hedefId).kod;
+    }
+  };
+}
 
 // Kullanıcı verilirse onun ECN aşma hakkı hesaplanır (yalnız yönetici); verilmezse aşma yok sayılır.
 export async function emirCevabi(db: Db, id: number, kullanici?: Kullanici): Promise<EmirCevabi> {
@@ -284,18 +350,16 @@ export async function emirCevabi(db: Db, id: number, kullanici?: Kullanici): Pro
   const gecmis = await s.emirGecmisi(db, id);
   const teyitler = await s.emirEcnTeyitleri(db, id);
   const ozet = await malzemeOzetHaritasi(db, [...kalemler.map((k) => k.malzemeId), ...(e.gecerlilikSonUrunId === null ? [] : [e.gecerlilikSonUrunId])]);
-  const kimlikler = (h: KararHedefi) => kararlar.filter((k) => k.hedef === h).map((k) => k.hedefId);
-  const emirEtiketleri = await uretimEmriNolari(db, kimlikler('emir'));
-  const partiEtiketleri = await partiGirisZamanlari(db, kimlikler('stok'));
-  const siparisEtiketleri = new Map((kimlikler('siparis_satiri').length === 0 ? [] : await siparisSatirlari(db, kimlikler('siparis_satiri'))).map((x) => [x.id, x.siparisNo]));
-  const hedefEtiketi = (k: KararSatiriHam): string | null => {
-    switch (k.hedef) {
-      case 'emir': return emirEtiketleri.get(k.hedefId) ?? null;
-      case 'stok': return partiEtiketleri.get(k.hedefId)?.lotNo ?? null;
-      case 'siparis_satiri': return siparisEtiketleri.get(k.hedefId) ?? null;
-      case 'partisiz_stok': return ozet(k.hedefId).kod;
-    }
+  const malzemeNo = new Map(kalemler.map((k) => [k.id, k.malzemeId]));
+  const etiket = await ogeEtiketleri(db, ogeler.flatMap((o) => [o.eskiRevizyonId, o.yeniRevizyonId].filter((x): x is number => x !== null)
+    .map((revizyonId) => ({ malzemeId: malzemeNo.get(o.kalemId) ?? 0, tur: o.tur, revizyonId }))));
+  const revizyonBagi = (o: OgeSatiri | undefined, uc: 'eski' | 'yeni') => {
+    const revizyonId = (uc === 'eski' ? o?.eskiRevizyonId : o?.yeniRevizyonId) ?? null;
+    return o === undefined || revizyonId === null ? null
+      : { id: revizyonId, etiket: etiket({ malzemeId: malzemeNo.get(o.kalemId) ?? 0, tur: o.tur, revizyonId, surum: uc === 'eski' ? o.eskiSurum : o.yeniSurum }) };
   };
+  const emirDurumu = await emirDurumlari(db, kararlar.filter((k) => k.hedef === 'emir').map((k) => k.hedefId));
+  const hedefEtiketi = await hedefEtiketleri(db, kararlar, ozet);
   const adlar = await kisiAdlari(db, [
     e.koordinatorKisiId, ...kararlar.flatMap((k) => k.verenKisiId ?? []), ...fai.flatMap((f) => f.onaylayanKisiId ?? []),
     ...teyitler.flatMap((t) => [t.okuyanKisiId, t.uygulayanKisiId].filter((x): x is number => x !== null)),
@@ -312,24 +376,25 @@ export async function emirCevabi(db: Db, id: number, kullanici?: Kullanici): Pro
       const ilk = (tur: OgeTuru) => kendi.find((o) => o.tur === tur);
       return {
         id: k.id, malzeme: ozet(k.malzemeId),
-        eskiCizimRevizyonu: revizyonBagi(ilk('cizim')?.eskiRevizyonId ?? null), yeniCizimRevizyonu: revizyonBagi(ilk('cizim')?.yeniRevizyonId ?? null),
-        eskiRotaRevizyonu: revizyonBagi(ilk('rota')?.eskiRevizyonId ?? null), yeniRotaRevizyonu: revizyonBagi(ilk('rota')?.yeniRevizyonId ?? null),
+        eskiCizimRevizyonu: revizyonBagi(ilk('cizim'), 'eski'), yeniCizimRevizyonu: revizyonBagi(ilk('cizim'), 'yeni'),
+        eskiRotaRevizyonu: revizyonBagi(ilk('rota'), 'eski'), yeniRotaRevizyonu: revizyonBagi(ilk('rota'), 'yeni'),
         eskiYeniyeUyar: k.eskiYeniyeUyar, yeniEskiyeUyar: k.yeniEskiyeUyar,
         yeniParcaNoGerekir: yeniParcaNoGerekirMi(e.sinif, k.eskiYeniyeUyar, k.yeniEskiyeUyar),
         yeniParcaNo: k.yeniParcaNo, yeniParcaAdi: k.yeniParcaAdi, yeniParcaRevizyonu: k.yeniParcaRevizyonu,
         ogeler: kendi.map((o) => ({
-          tur: o.tur, eski: revizyonBagi(o.eskiRevizyonId), yeni: revizyonBagi(o.yeniRevizyonId), eskiSurum: o.eskiSurum, yeniSurum: o.yeniSurum,
+          tur: o.tur, eski: revizyonBagi(o, 'eski'), yeni: revizyonBagi(o, 'yeni'), eskiSurum: o.eskiSurum, yeniSurum: o.yeniSurum,
         })),
         ozet: k.ozet,
       };
     }),
     gecerlilik: gecerlilikCevabi(e, ozet),
     kararlar: kararlar.map((k) => ({
-      id: k.id, hedef: k.hedef, hedefId: k.hedefId, hedefEtiketi: hedefEtiketi(k), onerilenKod: k.onerilenKod, mod: k.mod, gerekce: k.gerekce,
+      id: k.id, hedef: k.hedef, hedefId: k.hedefId, hedefEtiketi: hedefEtiketi(k), hedefDurumu: k.hedef === 'emir' ? emirDurumu.get(k.hedefId) ?? null : null, onerilenKod: k.onerilenKod, mod: k.mod, gerekce: k.gerekce,
       izinliKodlar: k.izinliKodlar, verilenKod: k.verilenKod,
       veren: k.verenKisiId === null || k.verilme === null ? null : kisi(k.verenKisiId, k.verilme),
       sapmaReferansi: k.sapmaReferansi, not: k.not,
     })),
+    yayinBekleyen: await yayinBekleyenler(db, e, kalemler, ogeler, ozet, etiket),
     fai: fai.map((f) => ({
       id: f.id, kalemId: f.kalemId, tur: f.tur, durum: f.durum, kanitVar: kalemKaniti.get(f.kalemId) ?? null,
       onaylayan: f.onaylayanKisiId === null || f.onayZamani === null ? null : kisi(f.onaylayanKisiId, f.onayZamani),
@@ -477,11 +542,11 @@ export const ETKI_KAYNAGI_BAGLI_DEGIL: EtkiCozucusu = async () => null;
 // 1644: üretim emri durumu karar tablosunun diline çevrilir. Taslak henüz serbest bırakılmamış öneridir; planlı emir serbesttir.
 // Donmuş bölge ve seri aralığı emirde tutulmuyor, termin kayması hesaplanmıyor (UYUM-BORCU 25): termin null olduğundan emir kararı
 // hiçbir zaman otomatik uygulanmaz.
-function etkilenenEmir(u: UretimdekiEmir, gecerlilik: Gecerlilik): EtkilenenEmir {
+function etkilenenEmir(u: UretimdekiEmir, gecerlilik: Gecerlilik | null): EtkilenenEmir {
   const durum: EtkilenenEmir['durum'] = u.fasonda ? 'fasonda' : u.durum === 'basladi' || u.basladi ? 'uretimde' : u.durum === 'planli' ? 'serbest' : 'planli';
   return {
     durum, basladi: u.basladi, donmus: false, seriAraligi: null,
-    sonUrunu: gecerlilik.tur === 'seri' && gecerlilik.sonUrunMalzemeId === u.malzemeNo,
+    sonUrunu: gecerlilik?.tur === 'seri' && gecerlilik.sonUrunMalzemeId === u.malzemeNo,
     baslangic: u.baslangic, terminKayar: null,
   };
 }
@@ -489,11 +554,15 @@ function etkilenenEmir(u: UretimdekiEmir, gecerlilik: Gecerlilik): EtkilenenEmir
 // Etkilenenler sahiplerinden okunur: malzemenin bitmemiş üretim emirleri, pozitif bakiyeli partileri (partisiz bakiye malzeme başına tek
 // hedef) ve açık satın alma sipariş satırları (1647). Bitmiş emrin ürünü stoktadır, ayrıca hedef olmaz. Fason hizmet satırı emrin
 // parçasıdır; emir hedefi onu kapsar.
-export const KAYNAKLARDAN_ETKI: EtkiCozucusu = async (db, g) => {
-  const malzemeler = new Set(g.malzemeIdleri);
-  const emirler = await malzemelerinAcikEmirleri(db, g.malzemeIdleri);
-  const partiler = await malzemePartiBakiyeleri(db, g.malzemeIdleri);
+async function etkilenenler(db: Db, malzemeIdleri: number[]) {
+  const malzemeler = new Set(malzemeIdleri);
+  const emirler = await malzemelerinAcikEmirleri(db, malzemeIdleri);
+  const partiler = await malzemePartiBakiyeleri(db, malzemeIdleri);
   const siparisler = (await siparisSatirlari(db)).filter((x) => x.isEmriId === null && x.malzemeNo !== null && malzemeler.has(x.malzemeNo));
+  return { emirler, partiler, siparisler };
+}
+export const KAYNAKLARDAN_ETKI: EtkiCozucusu = async (db, g) => {
+  const { emirler, partiler, siparisler } = await etkilenenler(db, g.malzemeIdleri);
   return {
     emirler: emirler.map((u) => ({ uretimEmriId: u.id, malzemeId: u.malzemeNo, emir: etkilenenEmir(u, g.gecerlilik) })),
     stok: partiler.map((p) => ({ partiId: p.partiId, malzemeId: p.malzemeId })),
@@ -547,9 +616,9 @@ export async function yayinla(
     kararKaynagiBagli: kaynak !== null, yayinlandi: true,
   });
   const ozetMetni = yayinOzeti(gecerlilik, sonUrunKodu);
-  // Yayın bugün yalnız kayıttır: çizim ve rota revizyonu sahibi modülde yayınlanmaz (UYUM-BORCU 3, 6); metin olmayanı söylemesin.
-  await emirGecmisiYaz(db, id, kullanici.id, 'yayinlandi', `Yayın kaydedildi; çizim ve rota revizyonu sahibi modülde ayrıca yayınlanır (bağlı değil). Geçerlilik: ${ozetMetni}. ${ecnNo(e.no)}: ${ecnBolumleri.map((b) => ECN_BOLUM_ADLARI[b]).join(', ')}`, g.aciklama ?? null);
-  if (kararlar.length > 0 && bekleyenKarar === 0) await emirGecmisiYaz(db, id, kullanici.id, 'kararlar_tamam', 'Tüm disposition kararları uygulandı');
+  // Yayın kayıttır: çizim ve rota revizyonu kendi sayfasında yayınlanır, bekleyeni emir sayfası listeler (yayinBekleyenler).
+  await emirGecmisiYaz(db, id, kullanici.id, 'yayinlandi', `Değişiklik yayınlandı. Geçerlilik: ${ozetMetni}. Bildirim ${ecnNo(e.no)}: ${ecnBolumleri.map((b) => ECN_BOLUM_ADLARI[b]).join(', ')}`, g.aciklama ?? null);
+  if (kararlar.length > 0 && bekleyenKarar === 0) await emirGecmisiYaz(db, id, kullanici.id, 'kararlar_tamam', 'Bütün etki kararları uygulandı');
   if (durum === 'dogrulama' && bekleyenFai === 0 && kalemler.length > 0) await emirGecmisiYaz(db, id, kullanici.id, 'fai_tamam', 'İlk parça kontrolü gerekmiyor');
   for (const k of kalemler) {
     const c = konfigurasyonlar.get(k.id);
@@ -656,7 +725,7 @@ async function kararSonrasi(db: Db, e: EmirSatiri, surum: number, kisiId: number
   const faiTamam = fai.every((f) => f.durum === 'onaylandi');
   const durum = emirIlerler(e.durum, kararlarTamam, faiTamam);
   await emirYaz(db, e, surum, { durum });
-  if (e.durum === 'karar' && durum !== 'karar') await emirGecmisiYaz(db, e.id, kisiId, 'kararlar_tamam', 'Tüm disposition kararları uygulandı');
+  if (e.durum === 'karar' && durum !== 'karar') await emirGecmisiYaz(db, e.id, kisiId, 'kararlar_tamam', 'Bütün etki kararları uygulandı');
   if (durum === 'dogrulama' && e.durum !== 'dogrulama') {
     await emirGecmisiYaz(db, e.id, kisiId, 'fai_tamam', fai.length > 0 ? 'İlk parça kontrolleri tamamlandı' : 'İlk parça kontrolü gerekmiyor');
   }
@@ -686,19 +755,21 @@ export async function kararVer(
   const gereken = kararIslemi(k.mod, g.kod);
   if (gereken !== islem) {
     throw yetkiYok(gereken === 'degisiklik-yonetimi.mrb-karar'
-      ? 'Bu karar MRB kararıdır; MRB kararı olarak verilir.'
-      : 'Bu karar MRB kararı değildir; disposition olarak verilir.');
+      ? 'Bu karar uygunsuzluk kararıdır; öyle verilir.'
+      : 'Bu karar uygunsuzluk kararı değildir; etki kararı olarak verilir.');
   }
   const aciklama = g.aciklama ?? null;
+  const ad = (await hedefEtiketleri(db, [k], await malzemeOzetHaritasi(db, k.hedef === 'partisiz_stok' ? [k.hedefId] : [])))(k);
+  const hedef = `${KARAR_HEDEFI_ADLARI[k.hedef]} ${ad ?? '(adı bulunamadı)'}`;
   if (g.kod === 'beklet') {
-    await s.kararNotuYaz(db, id, k.id, aciklama === null ? 'MRB toplantısına ertelendi' : `MRB toplantısına ertelendi: ${aciklama}`);
+    await s.kararNotuYaz(db, id, k.id, aciklama === null ? 'Uygunsuzluk kararı için ertelendi' : `Uygunsuzluk kararı için ertelendi: ${aciklama}`);
     await emirYaz(db, e, g.surum, { durum: e.durum });
-    await emirGecmisiYaz(db, id, kullanici.id, 'karar_ertelendi', `Karar ertelendi: ${k.hedef} ${k.hedefId}`, aciklama);
+    await emirGecmisiYaz(db, id, kullanici.id, 'karar_ertelendi', `Karar ertelendi: ${hedef}`, aciklama);
     return emirCevabi(db, id, kullanici);
   }
   await s.kararVer(db, { emirId: id, kararId: k.id, kod: g.kod, kisiId: kullanici.id, sapmaReferansi: g.sapmaReferansi ?? null, not: aciklama });
   const olay = islem === 'degisiklik-yonetimi.mrb-karar' ? 'mrb_karar' : 'karar';
-  await emirGecmisiYaz(db, id, kullanici.id, olay, `Disposition: ${k.hedef} ${k.hedefId} → ${KARAR_KODU_ADLARI[g.kod]}`, aciklama);
+  await emirGecmisiYaz(db, id, kullanici.id, olay, `Karar: ${hedef}, ${KARAR_KODU_ADLARI[g.kod]}`, aciklama);
   await kararOlayi(db, e, k, g.kod, kullanici.ad);
   await kararSonrasi(db, e, g.surum, kullanici.id);
   return emirCevabi(db, id, kullanici);
@@ -747,7 +818,7 @@ export async function kapat(db: Db, kullanici: Kullanici, id: number, g: KapatGo
   // Aşılan ECN'nin bekleyen görevi de kapanır: kapanmış ECO'da teyit verilmez (ECN_TEYIT_DURUMLARI).
   for (const t of await s.emirEcnTeyitleri(db, id)) await ecnBildirimiKapat(db, id, t.bolum);
   await emirGecmisiYaz(db, id, kullanici.id, 'kapandi',
-    asma ? `ECO kapandı; ${bekleyenEcnMetni(kosullar)} yönetici kararıyla aşıldı` : 'ECO kapandı', g.aciklama ?? null);
+    asma ? `Değişiklik emri kapandı; ${bekleyenEcnMetni(kosullar)} yönetici kararıyla aşıldı` : 'Değişiklik emri kapandı', g.aciklama ?? null);
   await s.olayEkle(db, { tur: 'emir_kapandi', ilgili: null, kayitNo: e.no, alanlar: asma ? { ecnAsildi: 'evet' } : {} });
   return emirCevabi(db, id, kullanici);
 }
@@ -757,7 +828,7 @@ export async function kapat(db: Db, kullanici: Kullanici, id: number, g: KapatGo
 const yoneticiMi = async (db: Db, kullanici: Kullanici): Promise<boolean> => (await kisininRolleri(db, kullanici.id)).some((r) => r.yonetici);
 const bekleyenEcnMetni = (kosullar: readonly { kosul: string; ayrinti: string | null }[]): string => {
   const ayrinti = kosullar.find((k) => k.kosul === 'ecn')?.ayrinti;
-  return ayrinti === 'ECN kaydı yok.' || ayrinti == null ? 'ECN kaydı yokken' : `ECN eksikken (${ayrinti.replace(/\.$/, '')})`;
+  return ayrinti === 'Bildirim kaydı yok.' || ayrinti == null ? 'Bildirim kaydı yokken' : `bölüm teyidi eksikken (${ayrinti.replace(/\.$/, '')})`;
 };
 
 // Yayından sonra, kapanışa kadar teyit verilir.
@@ -769,9 +840,9 @@ export async function ecnTeyit(db: Db, kullanici: Kullanici, id: number, g: EcnT
   if (!kullanici.islemler.includes(ECN_BOLUM_ISLEMLERI[g.bolum])) throw yetkiYok();
   const e = await s.emirKilitle(db, id);
   if (e === null) throw bulunamadi(EMIR_YOK);
-  if (!(ECN_TEYIT_DURUMLARI as readonly string[]).includes(e.durum)) throw cakisma('ECN teyidi yayından sonra, kapanışa kadar verilir.');
+  if (!(ECN_TEYIT_DURUMLARI as readonly string[]).includes(e.durum)) throw cakisma('Bölüm teyidi yayından sonra, kapanışa kadar verilir.');
   const t = (await s.emirEcnTeyitleri(db, id)).find((x) => x.bolum === g.bolum);
-  if (t === undefined) throw bulunamadi(`${ECN_BOLUM_ADLARI[g.bolum]} bu ECN'nin bölümleri arasında yok.`);
+  if (t === undefined) throw bulunamadi(`${ECN_BOLUM_ADLARI[g.bolum]} bu bildirimin bölümleri arasında yok.`);
   const hata = ecnTeyitHatasi(g.adim, { okundu: t.okundu !== null, uygulandi: t.uygulandi !== null });
   if (hata !== null) throw cakisma(hata);
   const yazildi = g.adim === 'okudum'
@@ -825,7 +896,7 @@ export async function gorevlerim(db: Db, kullanici: Kullanici, kapsam: GorevKaps
     }
     for (const b of e.ecnBekleyen) {
       const okundu = e.ecnOkunan.includes(b);
-      const g = { adim: `ECN ${ECN_BOLUM_ADLARI[b]}: ${okundu ? 'uyguladım de' : 'okudum de'}`, islem: ECN_BOLUM_ISLEMLERI[b] };
+      const g = { adim: `Bildirim, ${ECN_BOLUM_ADLARI[b]}: ${okundu ? 'uyguladım de' : 'okudum de'}`, islem: ECN_BOLUM_ISLEMLERI[b] };
       ekip.push({
         satir: { tur: 'emir', id: e.id, no: e.no, baslik: e.baslik, sinif: e.sinif, aciliyet: e.aciliyet, adim: g.adim, islem: g.islem, ...gorevSuresi(e.aciliyet, e.sonAdim ?? bugun, bugun) },
         benim: benimGorevimMi(g, kullanici.islemler, false),
@@ -847,6 +918,7 @@ export async function gorevlerim(db: Db, kullanici: Kullanici, kapsam: GorevKaps
     benimSayisi,
     ekipSayisi: ekip.length,
     kapanan90Gun: await s.kapanan90Gun(db),
+    ...await s.bekleyenSayilari(db),
     sonKayitlar: sonSatirlar.map((g, i) => {
       const ham = sonlar[i];
       if (ham === undefined) throw new Error('Geçmiş satırı eşlenemedi.');
@@ -861,15 +933,18 @@ export async function gorevlerim(db: Db, kullanici: Kullanici, kapsam: GorevKaps
 
 // Öğe etiketleri sahibi modülden: rota harfi (rota), çizim revizyon kodu (Belge Merkezi), NC adı ve sürümü (proses çözücüsü). Bağlı olmayan
 // türde ve bulunamayan kimlikte null.
-async function ogeEtiketleri(
-  db: Db, ogeler: readonly { malzemeId: number; tur: OgeTuru; revizyonId: number }[],
-): Promise<(o: { malzemeId: number; tur: OgeTuru; revizyonId: number | null; surum?: number | null }) => string | null> {
+type OgeEtiketi = (o: { malzemeId: number; tur: OgeTuru; revizyonId: number | null; surum?: number | null }) => string | null;
+async function ogeEtiketleri(db: Db, ogeler: readonly { malzemeId: number; tur: OgeTuru; revizyonId: number }[]): Promise<OgeEtiketi> {
   const rotaIdleri = [...new Set(ogeler.filter((o) => o.tur === 'rota').map((o) => o.revizyonId))];
   const rota = new Map(rotaIdleri.length === 0 ? [] : (await rotaRevizyonKunyeleri(db, rotaIdleri)).revizyonlar.map((k) => [k.id, k.harf]));
   const cizimMalzemeleri = [...new Set(ogeler.filter((o) => o.tur === 'cizim').map((o) => o.malzemeId))];
   const cizimler = cizimMalzemeleri.length === 0 ? new Map() : await malzemelerinParcaCizimleri(db, cizimMalzemeleri);
   const cizim = new Map<number, string>();
   for (const c of cizimler.values()) for (const r of c.revizyonlar) if (r.revKodu !== null) cizim.set(r.revizyonId, r.revKodu);
+  // Parça çiziminin yayınlanmış listesinde olmayan (taslak ya da ikinci teknik resim) revizyonun etiketi teknik resimlerden gelir.
+  for (const m of new Set(ogeler.filter((o) => o.tur === 'cizim' && !cizim.has(o.revizyonId)).map((o) => o.malzemeId))) {
+    for (const r of await malzemeninTeknikResimleri(db, m)) if (!cizim.has(r.revizyonId)) cizim.set(r.revizyonId, r.etiket.replace(/^(Rev|Taslak) /, ''));
+  }
   const model = new Map<number, ModelRevizyonu>();
   for (const m of new Set(ogeler.filter((o) => o.tur === 'model-3b').map((o) => o.malzemeId))) {
     for (const r of await malzemeninModelRevizyonlari(db, m)) model.set(r.revizyonId, r);
@@ -925,7 +1000,7 @@ export async function degisiklikler(db: Db, kullanici: Kullanici, q: Degisiklikl
     });
   }
   for (const e of emirler) {
-    const ecnAdimlari = e.ecnBekleyen.map((b) => ({ adim: `ECN ${ECN_BOLUM_ADLARI[b]}: ${e.ecnOkunan.includes(b) ? 'uyguladım de' : 'okudum de'}`, islem: ECN_BOLUM_ISLEMLERI[b] }));
+    const ecnAdimlari = e.ecnBekleyen.map((b) => ({ adim: `Bildirim, ${ECN_BOLUM_ADLARI[b]}: ${e.ecnOkunan.includes(b) ? 'uyguladım de' : 'okudum de'}`, islem: ECN_BOLUM_ISLEMLERI[b] }));
     const adimlar = [...emirGorevleri(e), ...ecnAdimlari];
     const benimki = adimlar.find((g) => benimGorevimMi(g, kullanici.islemler, false));
     const g = benimki ?? adimlar[0];
@@ -1348,7 +1423,7 @@ export async function parcaRevizyonlari(db: Db, malzemeId: number): Promise<Parc
 // Parça revizyonu yayındaki parça çiziminin kodudur (emre kopyalanan kodla aynı kaynak, 3755); yoksa boş.
 export async function ilkKilit(db: Db, kullanici: Kullanici, malzemeId: number): Promise<ParcaRevizyonlariCevabi> {
   await sonUrunOzeti(db, malzemeId);
-  if (await s.sonKonfigurasyon(db, malzemeId) !== null) throw cakisma('Parçanın kilitli konfigürasyonu var; değişiklik yalnız ECO ile yapılır.');
+  if (await s.sonKonfigurasyon(db, malzemeId) !== null) throw cakisma('Parçanın kilitli konfigürasyonu var; değişiklik yalnız değişiklik emriyle yapılır.');
   const ogeler = yururluktekiOgeler(await belgeKaynaklari(db, malzemeId));
   if (ogeler.length === 0) throw cakisma('Kilitlenecek yürürlükte belge yok: önce teknik resmi yayınlayın, rotayı ya da NC programını yürürlüğe alın.');
   const cizim = (await malzemelerinParcaCizimleri(db, [malzemeId])).get(malzemeId);
@@ -1415,7 +1490,7 @@ export const ecoKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): EcoKa
   if (await rollerVerildi(db)) {
     if (g.taslakta === true) return false;
     // Alanı yok: rota ve çizim ekranı iletiyi genel hata olarak gösterir.
-    throw dogrulama(`Bu ${OGE_ADI[g.tur]} revizyonu yayına alınmış bir ECO'da yok; önce Değişiklik Yönetimi'nde ECO açıp yayına alın.`);
+    throw dogrulama(`Bu ${OGE_ADI[g.tur]} revizyonu yayına alınmış bir değişiklik emrinde yok; önce Değişiklik Yönetimi'nde değişiklik emri açıp yayına alın.`);
   }
   await s.olayEkle(db, { tur: 'kayitsiz_yururluk', ilgili: g.tur === 'rota' ? 'rota' : 'belge-merkezi', kayitNo: g.etiket, alanlar: { malzemeId: String(g.malzemeId), revizyonId: String(g.revizyonId) } });
   return true;

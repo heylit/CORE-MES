@@ -116,7 +116,7 @@ describe('uretim-emirleri değişiklik emri kararı bekleyen emir (4943; gerçek
   async function ecoHazirla(p: Parca): Promise<EmirCevabi> {
     let t = await komut<TalepCevabi>('acan', '/talepler/ac', { baslik: 'Deneme değişiklik', aciliyet: 'normal', malzemeIdleri: [p.no] });
     t = await komut('acan', `/talepler/${t.id}/siniflandir`, { sinif: 'P2', aciliyet: 'normal', cevaplar: { cizim: 'hayir', fff: null, proses: 'hayir', sure: 'hayir' }, surum: t.surum });
-    t = await komut('acan', `/talepler/${t.id}/etki-analizi`, { surum: t.surum });
+    t = await komut('acan', `/talepler/${t.id}/etki-analizi`, { maliyetEtkisi: 'yok', teslimatEtkisi: 'yok', surum: t.surum });
     t = await komut('onaylayan', `/talepler/${t.id}/ccb`, { karar: 'onay', surum: t.surum });
     let e = await komut<EmirCevabi>('acan', `/talepler/${t.id}/emir-ac`, { surum: t.surum });
     e = await komut('acan', `/emirler/${e.id}/taslak-ac`, { surum: e.surum });
@@ -424,15 +424,16 @@ describe('uretim-emirleri değişiklik emri kararı bekleyen emir (4943; gerçek
       const c = await eco(p);
       await karar(c, ust.id, 'eskiyle_tamamla');
       if (once) await karar(c, kol, 'hurda');
-      await bitir(kol, kolAdim[1], 3);
+      // 3 parçalık kol 2 sağlamla katılır: üste gelen ve ayrılacak olan 2'dir.
+      await bitir(kol, kolAdim[1], 2);
       const ustAdim = await adimlar(ust.id);
       if (!once) {
         await durur(baslat(ust.id, ustAdim[0]), bekleniyor(c));
         await karar(c, kol, 'hurda');
       }
-      assert.match((await baslat(ust.id, ustAdim[0])).uyari ?? '', new RegExp(`3 parça değişiklik emri kararıyla \\(${c.no}\\) hurdaya ayrılacak`));
+      assert.match((await baslat(ust.id, ustAdim[0])).uyari ?? '', new RegExp(`katılan 2 parça değişiklik emri kararıyla \\(${c.no}\\) hurdaya ayrılacak`));
       const a = await tx((db) => emirAyrintisi(db, ust.id));
-      assert.deepEqual([a.emir.bekletme ?? null, a.katilanHurda], [null, [{ no: c.no, adet: 3 }]]);
+      assert.deepEqual([a.emir.bekletme ?? null, a.katilanHurda], [null, [{ no: c.no, adet: 2 }]]);
     }
   });
 
