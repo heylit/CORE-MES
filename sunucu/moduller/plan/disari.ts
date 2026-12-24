@@ -28,6 +28,8 @@ export async function canliPaylar(db: Db, isEmriIdleri: readonly number[]): Prom
 // ADR 0018: ortak plan motoru (Reçete ve Rota) asıl plana yazan komutlarda saatleri verir; bağı kablolama.ts kurar, kayıtsızken Motor A.
 export const planMotoruCozucusu = (cozucu: PlanMotoruCozucusu | null): void => planMotoruCozucusuKaydet(cozucu);
 export type { PlanMotoruCozucusu, PlanMotoruIstegi };
+// Canlı planın satın almaya yazılan malzeme ihtiyacı. Yetki denetlemez.
+export { canliPlanIhtiyaclari } from './plan-ihtiyaci.ts';
 export type { Kaynak } from './kurallar.ts';
 export { PLAN_OKUMA_ISLEMLERI } from './kurallar.ts';
 export type { YerlesimSatiri } from './sorgular.ts';

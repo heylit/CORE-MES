@@ -2,9 +2,9 @@ import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { planIhtiyaclariniYaz } from '../satin-alma/disari.ts';
-import { malzemeStokDurumlari } from '../stok/disari.ts';
+import { ihtiyacaVerilen, malzemeStokDurumlari } from '../stok/disari.ts';
 import { emirDurumlari, emirlerinMalzemeIhtiyaci, emirNolari, isEmriPlanBilgileri } from '../uretim-emirleri/disari.ts';
-import { arzliAgaclar, emreVerilenler, uretimArzlariOku } from './mrp.ts';
+import { arzliAgaclar, uretimArzlariOku } from './mrp.ts';
 import { acilacakUrunler, planIhtiyaclari, type PlanIhtiyaci } from './plan-ihtiyaci-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
 
@@ -30,7 +30,7 @@ export async function canliPlanIhtiyaclari(db: Db): Promise<PlanIhtiyaci[]> {
   const temel = {
     emirler: acik.map((id) => ({ id, no: nolar.get(id) ?? String(id) })),
     ihtiyaclar,
-    sarflar: await emreVerilenler(db, acik),
+    sarflar: await ihtiyacaVerilen(db, acik),
     baslangiclar,
     kartlar: await malzemeOzetleri(db, malzemeler),
     serbest: new Map(await serbestOku(malzemeler)),
