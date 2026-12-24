@@ -10,8 +10,8 @@ import { rotaYeri, type EmirKaydi } from './kurallar.ts';
 // adettir; stok bununla çevirir.
 export interface TasinanGirdi { malzemeNo: number; miktar: string }
 // miktar bekleyen adettir (uretilen eksi tuketilen). Stok üretimi, tüketimi ve hurdayı ayrı ayrı birikimli yuvarlar; çeviren bu yüzden üçünü
-// ayrı ister. kok: aynı ana emirden bölünen emirler ve sayıları (bölünme yuvarlama payı bırakır).
-export interface SurecEmri { id: number; no: string; miktar: number; uretilen: number[]; tuketilen: number[]; tasinan: TasinanGirdi; kok: { id: number; emirSayisi: number } }
+// ayrı ister. kok: ana emir ve ondan bölünen bütün emirler (bölünme yuvarlama payı bırakır; elle verilen girdi ana emirde kalır).
+export interface SurecEmri { id: number; no: string; miktar: number; uretilen: number[]; tuketilen: number[]; tasinan: TasinanGirdi; kok: { id: number; emirler: readonly number[] } }
 export interface SurecSatiri { malzemeNo: number; opNo: number; miktar: number; emirler: SurecEmri[] }
 // Miktarı buradan hesaplanamayan ürün ve OP'ler: alt parçalı emir (alt düğüm kökün rotasında sayılmaz,
 // kökte taşınan malzeme alt parçalara göre değişir) ve dallı rota (adet çarpanla büyür, taşınan malzeme birleşmede değişir). Sıfır yazılmaz.
@@ -52,8 +52,8 @@ export function surectekiMalzeme(d: {
     const ust = e.ustEmirId === null || yol.includes(e.ustEmirId) ? undefined : kayit.get(e.ustEmirId);
     return ust === undefined ? e.id : kokId(ust, [...yol, e.id]);
   };
-  const kokSayisi = new Map<number, number>();
-  for (const e of d.kayitlar) { const k = kokId(e); kokSayisi.set(k, (kokSayisi.get(k) ?? 0) + 1); }
+  const kokEmirleri = new Map<number, number[]>();
+  for (const e of d.kayitlar) { const k = kokId(e); kokEmirleri.set(k, [...(kokEmirleri.get(k) ?? []), e.id]); }
   for (const o of d.orders) {
     const e = kayit.get(o.kayitNo);
     // Üst kaydın adedi partilerindedir; aynı parça iki kez sayılmasın.
@@ -93,7 +93,7 @@ export function surectekiMalzeme(d: {
       const kendi = s.emirler.find((x) => x.id === e.id);
       const kok = kokId(e);
       if (kendi) { kendi.miktar += miktar; kendi.uretilen.push(uretilen); kendi.tuketilen.push(...tuketilen); }
-      else s.emirler.push({ id: e.id, no: e.emirNo, miktar, uretilen: [uretilen], tuketilen: [...tuketilen], tasinan: tasinan(opNo), kok: { id: kok, emirSayisi: kokSayisi.get(kok) ?? 1 } });
+      else s.emirler.push({ id: e.id, no: e.emirNo, miktar, uretilen: [uretilen], tuketilen: [...tuketilen], tasinan: tasinan(opNo), kok: { id: kok, emirler: kokEmirleri.get(kok) ?? [e.id] } });
       satir.set(k, s);
     };
     // Çıktıyı tüketen adım bağımsız olmayan ilk adımdır (bağımsız adım önceki adımın parçasını beklemez).
