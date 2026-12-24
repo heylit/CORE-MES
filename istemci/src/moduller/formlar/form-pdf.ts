@@ -1,4 +1,5 @@
 import { cokluAyir, puanOrtalamasi } from '#paylasilan/sozlesme/formlar-olcum.ts';
+import { kurallariUygula } from '#paylasilan/sozlesme/formlar-kural.ts';
 import { baslangicSatirlari, hucreAnahtari, izgaraSatirlari, izgaraSutunPaylari } from '#paylasilan/sozlesme/formlar-izgara.ts';
 import { KAYIT_TURLERI } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitCevabi, Oge, OgeCevabi, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
@@ -6,7 +7,7 @@ import { belgePdf, pdfDosyaAdi, pdfIndir, type BelgeBolumu, type BelgeLogosu, ty
 import { ikiliOku } from '../../ortak/veri/dosya-aktarimi.ts';
 import { resmiCiz } from '../../ortak/veri/foto-hazirla.ts';
 import { boyMetni, ekYolu } from './ekler.ts';
-import { GIZLILIK_ADI, KAYIT_DURUMU, ogeNumaralari, tarihMetni, yinelenenBasliklar, zamanMetni } from './gorunum.ts';
+import { GIZLILIK_ADI, KAYIT_DURUMU, hesapMetni, kosulMetni, ogeNumaralari, tarihMetni, yinelenenBasliklar, zamanMetni } from './gorunum.ts';
 
 // 4016-4: doldurulan formun kâğıdı. Başlık tablosu (logo, form adı, doküman no, rev, rev tarihi, sayfa) her sayfada; öğeler
 // ekrandaki sırayla numaralı; altta hazırlayan ve onaylayan imza kutuları. Onaylanmamış kayıtta durum bilgi satırında yazar.
@@ -128,9 +129,11 @@ export function kayitBelgesi(kayit: KayitCevabi, logo: BelgeLogosu | null, resim
   const bolumler: BelgeBolumu[] = [];
   const numaralar = ogeNumaralari(s.icerik.ogeler);
   const yinelenen = yinelenenBasliklar(s.icerik.ogeler);
+  const { gizli } = kurallariUygula(s.icerik.ogeler, kayit.cevaplar);
   for (const [i, o] of s.icerik.ogeler.entries()) {
+    if (gizli.has(o.anahtar)) continue;
     for (const b of ogeBolumleri(o, onEk(numaralar[i] ?? null), kayit.cevaplar[o.anahtar], kayit, resimler)) {
-      if (b.tur === 'baslik' && yinelenen[i] === true) continue;
+      if (b.tur === 'baslik' && yinelenen[i] === true && !gizli.has(s.icerik.ogeler[i - 1]?.anahtar ?? '')) continue;
       const onceki = bolumler.at(-1);
       if (b.tur === 'liste' && onceki?.tur === 'liste') onceki.satirlar.push(...b.satirlar);
       else bolumler.push(b);
@@ -214,6 +217,15 @@ export interface SablonKagidi {
   icerik: { ogeler: readonly Oge[]; gizlilik?: SablonIcerigi['gizlilik']; kagit?: SablonIcerigi['kagit'] };
 }
 const bosSatirlar = (n: number, sutun: number): string[][] => Array.from({ length: n }, () => Array.from({ length: sutun }, () => ''));
+// Boş kâğıtta hiçbir öğe gizlenmez: ne zaman doldurulacağı ve nasıl hesaplanacağı yazıyla durur.
+function kuralli(bolumler: BelgeBolumu[], oge: Oge, ogeler: readonly Oge[]): BelgeBolumu[] {
+  const kosul = kosulMetni(oge, ogeler);
+  const kural = [...(kosul === null ? [] : [`${kosul} doldurulur.`]), ...(oge.tur === 'alan' && oge.hesap != null ? [`Hesap: ${hesapMetni(oge.hesap, ogeler)}`] : [])].join(' ');
+  if (kural === '') return bolumler;
+  const ilk = bolumler[0];
+  if (ilk?.tur === 'liste') return [{ ...ilk, satirlar: ilk.satirlar.map((s) => ({ ...s, not: [s.not, kural].filter(Boolean).join(' · ') })) }];
+  return bolumler.toSpliced(ilk?.tur === 'baslik' ? 1 : 0, 0, { tur: 'paragraf', metin: kural });
+}
 function bosBolumler(oge: Oge, no: string): BelgeBolumu[] {
   const baslik: BelgeBolumu = { tur: 'baslik', metin: `${no}${oge.baslik}` };
   switch (oge.tur) {
@@ -255,7 +267,7 @@ export function sablonBelgesi(s: SablonKagidi, logo: BelgeLogosu | null): BelgeM
   const numaralar = ogeNumaralari(s.icerik.ogeler);
   const yinelenen = yinelenenBasliklar(s.icerik.ogeler);
   for (const [i, o] of s.icerik.ogeler.entries()) {
-    for (const b of bosBolumler(o, onEk(numaralar[i] ?? null))) {
+    for (const b of kuralli(bosBolumler(o, onEk(numaralar[i] ?? null)), o, s.icerik.ogeler)) {
       if (b.tur === 'baslik' && yinelenen[i] === true) continue;
       const onceki = bolumler.at(-1);
       if (b.tur === 'liste' && onceki?.tur === 'liste') onceki.satirlar.push(...b.satirlar);

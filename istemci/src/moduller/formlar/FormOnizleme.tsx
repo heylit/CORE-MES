@@ -1,7 +1,7 @@
 import type { Oge } from '#paylasilan/sozlesme/formlar.ts';
 import { baslangicSatirlari } from '#paylasilan/sozlesme/formlar-izgara.ts';
 import { Simge } from '../../ortak/arayuz/index.ts';
-import { ALAN_TIPI_ADI, KAYNAK_ADI, OGE_BILGISI, ogeNumaralari, yarimMi, yinelenenBasliklar } from './gorunum.ts';
+import { ALAN_TIPI_ADI, KAYNAK_ADI, OGE_BILGISI, hesapMetni, kosulMetni, ogeNumaralari, yarimMi, yinelenenBasliklar } from './gorunum.ts';
 import { Izgara, Yaklasinca, cokHucreli } from './Izgara.tsx';
 
 // Şablonun kâğıt düzeninde salt okunur görünümü (karar 4016 a: A kâğıt düzeni): başlıktan sonra öğeler sırayla, altta imza bloğu.
@@ -82,6 +82,7 @@ export function FormOgeleri({ ogeler }: { ogeler: readonly Oge[] }) {
     <ol className="tc-frm-ogeler">
       {ogeler.map((o, i) => {
         const no = numaralar[i] ?? null;
+        const kosul = kosulMetni(o, ogeler);
         return (
           <li key={o.anahtar} className={ogeSinifi(o)}>
             <h3 className={yinelenen[i] === true ? 'tc-gizli-etiket' : 'tc-frm-oge-baslik'}>
@@ -90,6 +91,8 @@ export function FormOgeleri({ ogeler }: { ogeler: readonly Oge[] }) {
               {'zorunlu' in o && o.zorunlu === true && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
             </h3>
             {o.ipucu && <p className="tc-frm-soluk">{o.ipucu}</p>}
+            {kosul !== null && <p className="tc-frm-soluk">{`${kosul} görünür.`}</p>}
+            {o.tur === 'alan' && o.hesap != null && <p className="tc-frm-soluk">{`Hesaplanır: ${hesapMetni(o.hesap, ogeler)}`}</p>}
             {parca && o.tur === 'izgara' ? <Yaklasinca satir={o.satir}><OgeGovdesi oge={o} /></Yaklasinca> : <OgeGovdesi oge={o} />}
           </li>
         );

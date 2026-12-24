@@ -24,6 +24,10 @@ export const MADDE_CEVAPLARI = ['uygun', 'uygun-degil', 'ud'] as const;
 // Tablo sütununun türü; `olculen` sütunu olan tabloda sonuç sunucuda nominal ve toleranstan hesaplanır.
 export const SUTUN_TURLERI = ['metin', 'sayi', 'tarih', 'nominal', 'alt-tolerans', 'ust-tolerans', 'olculen'] as const;
 
+// Sayı alanının hesabı.
+export const HESAP_ISLEMLERI = ['topla', 'ortalama', 'cikar', 'carp', 'bol', 'yuzde'] as const;
+export const HESAP_KAYNAGI_EN_COK = 20;
+
 // İnsan kaynakları bölümündeki form her zaman kişisel bilgilidir: açılan, taşınan ve orada eskiden duran. Bölümden çıkan formda işaret kalır.
 const KISISEL_BOLUMLER = new Set(['İKY', 'IKY', 'İK', 'IK']);
 export const kisiselBolumMu = (bolumKodu: string): boolean => KISISEL_BOLUMLER.has(bolumKodu);

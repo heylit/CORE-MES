@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { Oge, SablonOzeti, SablonTasarimCevabi, YayinlanmisSablonCevabi } from '#paylasilan/sozlesme/formlar.ts';
 import { kisiselBolumMu } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import { adlariIzle, kuralSorunu } from '#paylasilan/sozlesme/formlar-kural.ts';
 import { ogeSorunu } from '#paylasilan/sozlesme/formlar-oge-siniri.ts';
 import { kisaHucreler } from '#paylasilan/sozlesme/formlar-izgara.ts';
 import {
@@ -24,7 +25,7 @@ import { PdfOnizleme } from './PdfOnizleme.tsx';
 import { RevizyonPenceresi } from './RevizyonPenceresi.tsx';
 import { YayimPenceresi, type YayimBilgisi } from './YayimPenceresi.tsx';
 import { sablonPdf, type SablonKagidi } from './form-pdf.ts';
-import { SABLON_DURUMU, ogeNumaralari, siradakiRevNo, tarihMetni, yeniAnahtar, yinelenenBasliklar } from './gorunum.ts';
+import { SABLON_DURUMU, hesapMetni, kosulMetni, ogeNumaralari, siradakiRevNo, tarihMetni, yeniAnahtar, yinelenenBasliklar } from './gorunum.ts';
 import { turAdi, turu } from './oge.ts';
 import { ortakDosyaGondericisi } from './ortak-kayit.ts';
 import { govdeBoyu, satirdanOge, yazidanOgeler, type YazidanSonuc } from './yazidan.ts';
@@ -131,7 +132,11 @@ export function Olusturucu({ veri, bolum, ilkKaynak, sablonlar }: { veri: Sablon
 
   const bilgiYaz = (bilgi: KurulanBilgi) => { isYaz((k) => ({ ...k, bilgi })); hataYaz(null); };
   const ogelerYaz = (yeni: readonly Oge[], grup: string | null = null) => { isYaz((k) => icerikDegis(k, { ...k.icerik, ogeler: [...yeni] }, grup)); hataYaz(null); };
-  const ogeYaz = (o: Oge) => ogelerYaz(ogeler.map((x) => (x.anahtar === o.anahtar ? o : x)), `oge:${o.anahtar}`);
+  const ogeYaz = (o: Oge) => {
+    const eski = ogeler.find((x) => x.anahtar === o.anahtar);
+    if (eski !== undefined) ogelerYaz(adlariIzle(ogeler.map((x) => (x === eski ? o : x)), eski, o), `oge:${o.anahtar}`);
+  };
+  const sorunlar = useMemo(() => ogeler.map((o, i) => ogeSorunu(o) ?? kuralSorunu(ogeler, i)), [ogeler]);
   const ekle = (metin: string) => {
     const s = yazidanOgeler(metin, ogeler);
     isYaz((k) => ({ ...(s.ogeler.length === 0 ? k : icerikDegis(k, { ...k.icerik, ogeler: [...k.icerik.ogeler, ...s.ogeler] })), yazi: s.kalan.map((x) => x.yazi).join('\n') }));
@@ -222,8 +227,9 @@ export function Olusturucu({ veri, bolum, ilkKaynak, sablonlar }: { veri: Sablon
     const soyle = (m: string, git_?: () => void) => { hataYaz(m); git_?.(); return true; };
     if (is.bilgi.ad.trim() === '') return soyle('Forma bir ad yazın.', () => adKutu.current?.focus());
     if (is.bilgi.kategoriId === null) return soyle('Formun bölümünü seçin.');
-    const bozuk = ogeler.find((o) => ogeSorunu(o) !== null);
-    if (bozuk !== undefined) return soyle(`${bozuk.baslik.trim() === '' ? 'Adsız alan' : `"${bozuk.baslik.slice(0, 40)}"`}: ${ogeSorunu(bozuk) ?? ''}`, () => ac(bozuk.anahtar));
+    const bozukSira = sorunlar.findIndex((s) => s !== null);
+    const bozuk = ogeler[bozukSira];
+    if (bozuk !== undefined) return soyle(`${bozuk.baslik.trim() === '' ? 'Adsız alan' : `"${bozuk.baslik.slice(0, 40)}"`}: ${sorunlar[bozukSira] ?? ''}`, () => ac(bozuk.anahtar));
     if (govdeBoyu(ogeler) > 1_000_000) return soyle('Form kaydedilemeyecek kadar büyük; bazı alanları ayrı forma alın.');
     if (!yayim) return false;
     if (is.yazi.trim() !== '') return soyle('Yazı kutusunda eklenmemiş yazı var; ekleyin ya da silin.', () => yazKutu.current?.focus());
@@ -410,7 +416,8 @@ export function Olusturucu({ veri, bolum, ilkKaynak, sablonlar }: { veri: Sablon
         <ol ref={liste} className="tc-frm-ogeler" aria-label="Alanlar">
           {ogeler.map((o, i) => {
             const acik = o.anahtar === secili;
-            const sorun = ogeSorunu(o);
+            const sorun = sorunlar[i] ?? null;
+            const kosul = kosulMetni(o, ogeler);
             const ad = o.baslik.trim() === '' ? 'Adsız alan' : o.baslik;
             const no = numaralar[i] ?? null;
             const sinif = [ogeSinifi(o, 'tc-frm-kur-oge'), acik && 'tc-frm-kur-acik', suruk?.anahtar === o.anahtar && 'tc-frm-kur-suruk', suruk !== null && suruk.hedef === i && suruk.anahtar !== o.anahtar && 'tc-frm-kur-hedef'].filter(Boolean).join(' ');
@@ -440,7 +447,9 @@ export function Olusturucu({ veri, bolum, ilkKaynak, sablonlar }: { veri: Sablon
                 </div>
                 {sorun !== null && <p className="tc-frm-hata">{sorun}</p>}
                 {o.ipucu !== null && !acik && <p className="tc-frm-soluk">{o.ipucu}</p>}
-                {acik && <OgeAyari key={turu(o)} oge={o} yaz={ogeYaz} />}
+                {kosul !== null && !acik && <p className="tc-frm-soluk">{`${kosul} görünür.`}</p>}
+                {o.tur === 'alan' && o.hesap != null && !acik && <p className="tc-frm-soluk">{`Hesaplanır: ${hesapMetni(o.hesap, ogeler)}`}</p>}
+                {acik && <OgeAyari key={turu(o)} oge={o} ustteki={ogeler.slice(0, i)} yaz={ogeYaz} />}
                 {(!acik || o.tur === 'izgara' || o.tur === 'tablo') && <Govde oge={o} parca={parca} />}
               </li>
             );
