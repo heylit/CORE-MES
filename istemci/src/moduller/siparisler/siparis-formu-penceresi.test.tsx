@@ -107,6 +107,7 @@ describe('Sipariş formu penceresi (4516 M2)', () => {
     expect((kaydet as HTMLButtonElement).disabled).toBe(true);
     expect(within(pencere).queryByLabelText(/^Form başlığı/)).toBeNull();
     fireEvent.click(await within(pencere).findByRole('button', { name: 'Formu düzenle' }));
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.change(await within(pencere).findByLabelText(/^Form başlığı/), { target: { value: 'Özel sipariş onayı' } });
     expect(within(pencere).getByText('Kaydedilmedi')).toBeTruthy();
     expect(kirliAdlar()).toEqual(['Sipariş formu']);

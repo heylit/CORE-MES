@@ -138,6 +138,7 @@ describe('4001 yerinde düzenleme', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(within(kart).getByRole('button', { name: 'Formu doldur' }));
     alan = await screen.findByRole('form', { name: 'RFQ gereksinimleri' });
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.change(within(alan).getByLabelText(/^Teslim şekli/), { target: { value: 'DAP' } });
     expect(kirliAdlar()).toEqual(['RFQ gereksinimleri']);
     fireEvent.click(within(alan).getByRole('button', { name: 'Vazgeç' }));

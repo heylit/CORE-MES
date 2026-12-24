@@ -217,6 +217,7 @@ describe('Ürün durum etiketi Etiket Merkezi\'nden (1288, 1548)', () => {
     fireEvent.click((await kart('KF-08')).getByRole('button', { name: /Düzenle/ }));
     const kutu = await screen.findByLabelText('Terminalde doldurulur');
     expect((kutu as HTMLInputElement).checked).toBe(false);
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.click(kutu);
     expect(kirliAdlar()).toEqual(['Form tasarımı']);
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));

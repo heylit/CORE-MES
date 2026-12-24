@@ -441,7 +441,9 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     const kayitli: TalimatlarCevabi = { ...TALIMAT, taslak: { surum: 3, tabanSurum: 2, yazan: kisi, yazma: '2026-11-29T06:00:00.000Z', adimlar: TALIMAT.surumler[0]!.adimlar, koken: null } };
     kur(YAZAN, { talimat: kayitli });
     const pencere = await studyoAc('3B adım stüdyosu');
-    fireEvent.click(await within(pencere).findByRole('button', { name: '-X' }));
+    const eksen = await within(pencere).findByRole('button', { name: '-X' });
+    expect(kirliAdlar()).toEqual([]);
+    fireEvent.click(eksen);
     fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' }).find((d) => d.textContent !== 'Kapat')!);
     expect(kirliAdlar()).toEqual(['OP 10 talimatı']);
     expect(await screen.findByText('Stüdyodaki değişiklikler taslağa kaydedilmedi. Çıkarsanız kaybolur.')).toBeTruthy();
