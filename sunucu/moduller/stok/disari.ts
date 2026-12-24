@@ -702,3 +702,6 @@ export const istasyonlaraYoldaki = (db: Db, istasyonIdleri: readonly number[]): 
   (istasyonIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlaraYoldaki(db, istasyonIdleri));
 export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number[]): Promise<sorgular.IstasyondanCikanTeslim[]> =>
   (emirIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlardanEmirTeslimleri(db, emirIdleri));
+
+// 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

@@ -30,7 +30,7 @@ const SUZGEC = `FROM denetim_kaydi d
     AND ($3::date IS NULL OR d.zaman < $3::date + 1)
     AND ($4::text IS NULL OR d.yontem = $4)
     AND ($5::text IS NULL OR d.yol = $5)
-    AND ($6::text IS NULL OR d.modul = $6)
+    AND ($6::text IS NULL OR d.modul = ANY(string_to_array($6, ',')))
     AND ($7::text IS NULL OR d.yol ILIKE $7 ESCAPE '\\')`;
 
 // `ust` verilirse sayım o kadar satırda kesilir: büyük tabloda tam sayım bütün tabloyu okur.

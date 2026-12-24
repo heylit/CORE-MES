@@ -37,3 +37,6 @@ export type { LogoCariBilgisi } from './kurallar.ts';
 // 4466: kategori ağacı çözücüsü (malzemeler kablolamada bağlar) ve satın alma önerisi için firma kategorileri (yalnız tür|kod; yetki denetlemez).
 export { firmaKategoriAnahtarlari, kategoriAgaciCozucusuKaydet } from './servis.ts';
 export type { KategoriAgaciCozucusu } from './servis.ts';
+
+// 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';
