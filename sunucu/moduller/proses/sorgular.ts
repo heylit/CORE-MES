@@ -384,6 +384,13 @@ export function pfmeaYayini(db: Db, malzemeId: number, revizyon: number): Promis
   );
 }
 
+// Son yayının gerekçeleri; 4967 öncesi yayında alan yoktur.
+export async function sonYayinBosOperasyonlari(db: Db, malzemeId: number): Promise<{ opNo: number; gerekce: string }[]> {
+  return (await db.tek<{ liste: { opNo: number; gerekce: string }[] | null }>(
+    `SELECT icerik -> 'bosOperasyonlar' AS liste FROM proses_pfmea_yayin WHERE malzeme_id = $1 ORDER BY revizyon DESC LIMIT 1`, [malzemeId],
+  ))?.liste ?? [];
+}
+
 // Yayın PFMEA başlığını kilitler: araya giren kayıt yayın bitene kadar bekler, donan içerik tek sürümden okunur.
 export function pfmeaKilitle(db: Db, malzemeId: number): Promise<{ surum: number } | null> {
   return db.tek('SELECT surum FROM proses_pfmea WHERE malzeme_id = $1 FOR UPDATE', [malzemeId]);

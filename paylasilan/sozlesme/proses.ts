@@ -304,11 +304,13 @@ export const pfmeaIcerigi = z.object({
   kapsam: z.string().nullable(), baslangic: tarihSemasi.nullable(), hedefTarih: tarihSemasi.nullable(),
   ekip: z.array(pfmeaEkipUyesi), isOgeleri: z.array(pfmeaIsOgesi), islevler: z.array(pfmeaIslev),
 });
+// 4967: zinciri olmayan operasyon ancak gerekçesiyle yayınlanır; gerekçe revizyonla donar.
+const bosOperasyonGerekcesi = z.object({ opNo: z.number().int().positive().max(2147483647), gerekce: z.string().trim().min(1, 'Gerekçe yazılmalı.').max(300) });
 const pfmeaBalonu = z.object({ no: z.number().int(), nominal: z.string(), sinif: z.enum(['CC', 'KK', 'SC', 'IC']).nullable(), kritik: z.boolean() });
 export const pfmeaYayinOzeti = z.object({ revizyon: z.number().int(), pfmeaSurum: z.number().int(), yayin: zamanSemasi, yayinlayan: z.string().nullable() });
 export const pfmeaCevabi = z.object({
-  // Kayıt yoksa null (PFMEA başlatılmamış). Yayınlar yeniden eskiye.
-  pfmea: pfmeaIcerigi.extend({ yayinlar: z.array(pfmeaYayinOzeti) }).nullable(),
+  // Kayıt yoksa null (PFMEA başlatılmamış). Yayınlar yeniden eskiye; bosOperasyonlar son yayının gerekçeleridir, sonraki yayında öneri olur.
+  pfmea: pfmeaIcerigi.extend({ yayinlar: z.array(pfmeaYayinOzeti), bosOperasyonlar: z.array(bosOperasyonGerekcesi) }).nullable(),
   // Geçerli AP kuralları: yöneticinin ayar tablosu, boşsa varsayılan (apVarsayilan true).
   apKurallari: z.array(pfmeaApKurali),
   apVarsayilan: z.boolean(),
@@ -317,13 +319,16 @@ export const pfmeaCevabi = z.object({
 });
 
 /* PFMEA adım 7 (3923-4): yayın; içerik yayın anında donar (yazdırma ve denetim için). */
-export const pfmeaYayinlaGovdesi = z.object({ surum: surumSemasi });
+export const pfmeaYayinlaGovdesi = z.object({ surum: surumSemasi, bosOperasyonlar: z.array(bosOperasyonGerekcesi).max(200) });
 export const pfmeaYayinlaCevabi = z.object({ revizyon: z.number().int() });
 export const pfmeaYayinSorgusu = z.object({ malzemeNo: kimlik, revizyon: z.coerce.number().int().positive() });
 export const pfmeaYayinCevabi = pfmeaYayinOzeti.extend({
   malzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string().nullable() }),
   // bicim: donmuş içeriğin biçim sürümü; sözleşme değişince eski revizyonlar sunucuda çevrilerek okunur.
-  icerik: z.object({ bicim: z.literal(1), pfmea: pfmeaIcerigi, balonlar: z.array(pfmeaBalonu), operasyonlar: z.array(z.object({ opNo: z.number().int(), ad: z.string() })) }),
+  icerik: z.object({
+    bicim: z.literal(1), pfmea: pfmeaIcerigi, balonlar: z.array(pfmeaBalonu), operasyonlar: z.array(z.object({ opNo: z.number().int(), ad: z.string() })),
+    bosOperasyonlar: z.array(bosOperasyonGerekcesi.extend({ ad: z.string() })),
+  }),
 });
 export const pfmeaYazmaCevabi = z.object({ surum: z.number().int() });
 export const pfmeaApCevabi = z.object({ kurallar: z.array(pfmeaApKurali) });
@@ -340,6 +345,7 @@ export type PfmeaAksiyonu = z.output<typeof pfmeaAksiyonu>;
 export type PfmeaAksiyonKaydi = z.output<typeof pfmeaAksiyonKaydi>;
 export type PfmeaGorevDurumu = (typeof PFMEA_GOREV_DURUMLARI)[number];
 export type PfmeaYayinCevabi = z.output<typeof pfmeaYayinCevabi>;
+export type PfmeaBosOperasyon = z.output<typeof bosOperasyonGerekcesi>;
 export type PfmeaYayinlaGovdesi = z.input<typeof pfmeaYayinlaGovdesi>;
 export type PfmeaIcerigi = z.output<typeof pfmeaIcerigi>;
 export type PfmeaAksiyonDurumu = (typeof PFMEA_AKSIYON_DURUMLARI)[number];
