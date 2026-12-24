@@ -228,6 +228,21 @@ describe('4961 seri numarasıyla hurda (gerçek PostgreSQL)', () => {
     assert.deepEqual(satir, { neden });
   });
 
+  test('MRK-H21: yeniden yazılmış parça sonradan hurdaya ayrılınca hurda olağan yoldan bir kez yazılır', async () => {
+    const x = await kur({ sayilan: [5] });
+    const b = await seri(x);
+    const y = await istek<{ surum: number }>('yonetici', 'POST', `/markalama/birimler/${b.id}/yeniden-yazildi`, { neden: 'Silik', surum: b.surum });
+    assert.equal(y.durum, 200, y.ham);
+    assert.deepEqual(await sayilar(x), [[5, 0, 'calisiyor']]);
+    const stok = await urunStogu(x);
+    const guncel = { ...b, surum: y.govde.surum };
+    const k = await kontrol(guncel, x.ie[0]!, 'saglam');
+    const c = await hurdaYaz(guncel, yazim(x.ie[0]!, 'saglam', k.govde));
+    assert.equal(c.durum, 200, c.ham);
+    assert.deepEqual([await sayilar(x), await urunStogu(x)], [[[4, 1, 'calisiyor']], stok - 1]);
+    assert.deepEqual((await birim(b)).hurda, { opNo: 10, ayniSeriNo: null, yazilmamaNedeni: null });
+  });
+
   test('MRK-H2: hiç sayılmamış parça: yalnız hurda artar, sağlam eksiye düşmez', async () => {
     const x = await kur({ sayilan: [0] });
     const b = await seri(x);

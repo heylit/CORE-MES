@@ -2,11 +2,11 @@ import { uc } from '#cekirdek/uc.ts';
 import {
   birimAyrintisiCevabi, birimHurdaCevabi, birimHurdaGovdesi, hurdaKontrolCevabi, hurdaKontrolGovdesi, hurdaSecenekleriCevabi, birimSemasi, birimSorgusu, birimlerCevabi, dogrulaGovdesi, durumGovdesi, emirAraCevabi, emirAraSorgusu, emirOzetiCevabi,
   emirOzetiSorgusu, emirParametresi, idParametresi, istasyonOperasyonlariCevabi, isTanimiCevabi, isTanimiSorgusu, malzemeParametresi, operasyonlarCevabi, markalaCevabi, markalaGovdesi, onizlemeCevabi, onizlemeSorgusu, tanimAktiflikGovdesi, tanimEkleGovdesi, tanimKaydetGovdesi, tanimSemasi, tanimSorgusu,
-  tanimEmirleriCevabi, tanimlarCevabi, markalananMalzemeSorgusu, markalananMalzemelerCevabi,
+  tanimEmirleriCevabi, tanimlarCevabi, markalananMalzemeSorgusu, markalananMalzemelerCevabi, yenidenYazildiGovdesi,
 } from '#paylasilan/sozlesme/markalama.ts';
 import {
   birimGetir, birimler, dogrula, durumDegistir, emirAra, emirOperasyonlari, emirOzeti, isTanimi, istasyonOperasyonlari, malzemeOperasyonlari, markala, onizleme, tanimAktiflik, tanimEkle, tanimEmirleri, tanimGetir, tanimKaydet,
-  tanimlar, markalananMalzemeler,
+  tanimlar, markalananMalzemeler, yenidenYazildi,
 } from './servis.ts';
 import { birimHurda, hurdaKontrol, hurdaSecenekleri } from './seri-hurdasi.ts';
 
@@ -54,6 +54,11 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/markalama/birimler/dogrula', yetki: 'markalama.seri-ver', govde: dogrulaGovdesi, cevap: birimSemasi,
     isle: ({ db, kullanici, govde }) => dogrula(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/markalama/birimler/:id/yeniden-yazildi', yetki: 'markalama.seri-ver', tekrarKorumali: true, parametre: idParametresi,
+    govde: yenidenYazildiGovdesi, cevap: birimSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => yenidenYazildi(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'POST', yol: '/markalama/birimler/:id/durum', yetki: 'markalama.durum-yaz', parametre: idParametresi,

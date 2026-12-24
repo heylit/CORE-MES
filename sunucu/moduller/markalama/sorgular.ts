@@ -286,11 +286,12 @@ export async function emirSeriOzetleri(db: Db, emirler: readonly { uretimEmriId:
   );
 }
 
-// Markalayan ve son açıklama (gerekçe, hurda ya da red notu).
+const ACIKLAMA_METNI = "CASE WHEN o.olay = 'yeniden_yazildi' THEN 'Yeniden yazıldı: ' || o.aciklama ELSE o.aciklama END";
+// Markalayan ve birimin açıklamaları (gerekçe, yeniden yazım nedeni, hurda ya da red notu) yazılış sırasıyla.
 export function birimIzleri(db: Db, idler: readonly number[]): Promise<{ birimId: number; kisiId: number; aciklama: string | null }[]> {
   return idler.length === 0 ? Promise.resolve([]) : db.sorgu(
     `SELECT b.id AS "birimId", b.kisi_id AS "kisiId",
-        (SELECT o.aciklama FROM markalama_birim_olayi o WHERE o.birim_id = b.id AND o.aciklama IS NOT NULL ORDER BY o.id DESC LIMIT 1) AS aciklama
+        (SELECT string_agg(${ACIKLAMA_METNI}, ' · ' ORDER BY o.id) FROM markalama_birim_olayi o WHERE o.birim_id = b.id AND o.aciklama IS NOT NULL) AS aciklama
        FROM markalama_birimi b WHERE b.id = ANY($1::int[])`, [[...idler]]);
 }
 // Emir ve tanım başına markalayanlar ve yazılmış açıklamalar; ikisi de ilk geçtiği sıradadır.
@@ -299,8 +300,8 @@ export function grupIzleri(db: Db, emirIdleri: readonly number[]): Promise<{ ure
     `SELECT b.uretim_emri_id AS "uretimEmriId", b.tanim_id AS "tanimId",
         (SELECT array_agg(k.kisi_id ORDER BY k.ilk) FROM (SELECT x.kisi_id, min(x.id) AS ilk FROM markalama_birimi x
            WHERE x.uretim_emri_id = b.uretim_emri_id AND x.tanim_id = b.tanim_id GROUP BY x.kisi_id) k) AS kisiler,
-        COALESCE((SELECT array_agg(a.aciklama ORDER BY a.ilk) FROM (SELECT o.aciklama, min(o.id) AS ilk FROM markalama_birim_olayi o JOIN markalama_birimi x ON x.id = o.birim_id
-           WHERE x.uretim_emri_id = b.uretim_emri_id AND x.tanim_id = b.tanim_id AND o.aciklama IS NOT NULL GROUP BY o.aciklama) a), '{}') AS aciklamalar
+        COALESCE((SELECT array_agg(a.aciklama ORDER BY a.ilk) FROM (SELECT ${ACIKLAMA_METNI} AS aciklama, min(o.id) AS ilk FROM markalama_birim_olayi o JOIN markalama_birimi x ON x.id = o.birim_id
+           WHERE x.uretim_emri_id = b.uretim_emri_id AND x.tanim_id = b.tanim_id AND o.aciklama IS NOT NULL GROUP BY 1) a), '{}') AS aciklamalar
        FROM (SELECT DISTINCT uretim_emri_id, tanim_id FROM markalama_birimi WHERE uretim_emri_id = ANY($1::int[])) b`, [[...emirIdleri]]);
 }
 
@@ -325,6 +326,13 @@ export function birimDurumuYaz(db: Db, id: number, durum: BirimDurumu): Promise<
 export function birimDogrulandi(db: Db, id: number): Promise<MarkalamaBirimi | null> {
   return db.tek<MarkalamaBirimi>(
     `UPDATE markalama_birimi SET dogrulama_zamani = now(), surum = surum + 1 WHERE id = $1 RETURNING ${BIRIM_SUTUNLARI}`, [id],
+  );
+}
+
+// Marka değişti: önceki okutma yeni yazımı doğrulamaz.
+export function birimYenidenYazildi(db: Db, id: number): Promise<MarkalamaBirimi | null> {
+  return db.tek<MarkalamaBirimi>(
+    `UPDATE markalama_birimi SET dogrulama_zamani = NULL, surum = surum + 1 WHERE id = $1 RETURNING ${BIRIM_SUTUNLARI}`, [id],
   );
 }
 

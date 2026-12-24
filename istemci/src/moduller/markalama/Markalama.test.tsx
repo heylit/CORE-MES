@@ -57,6 +57,8 @@ const OPERASYONLAR: OperasyonlarCevabi = {
 };
 
 interface SunucuSecenekleri {
+  // Ret, sıradaki numara başka istasyona gittiği için olabilir: retten sonraki öngörü yenilenir.
+  retSonrasiNumara?: string;
   markalaRetleri?: HataGovdesi[]; isTanimi?: IsTanimiCevabi; operasyonlar?: OperasyonlarCevabi;
   hurda?: Partial<HurdaSecenekleriCevabi>; kontrol?: Partial<HurdaKontrolCevabi>; hurdaRetleri?: HataGovdesi[]; aktarilan?: number }
 
@@ -121,6 +123,7 @@ function sunucuKur(
   modelBelgeleri: MalzemeBelgeleriCevabi['belgeler'] = [], secenek: SunucuSecenekleri = {},
 ) {
   const cagrilar: Cagri[] = [];
+  let retlendi = false;
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     const yontem = istek?.method ?? 'GET';
@@ -131,7 +134,7 @@ function sunucuKur(
     if (yol === '/markalama/istasyon-operasyonlari') return json(200, ISTASYON_OPERASYONLARI);
     if (yol === '/markalama/tanimlar') return json(200, { tanimlar: [TANIM, { ...TANIM, id: 8, opNo: 50, seriSablonu: '{PARCA}-{SEQ:6}', aktif: false, model: { belgeId: 5, revizyon: 'A' } }] } satisfies TanimlarCevabi);
     if (yol === '/markalama/tanimlar/7/aktiflik') return json(200, { ...TANIM, aktif: false, surum: 4 });
-    if (yol.startsWith('/markalama/tanimlar/7/onizleme')) return json(200, { numaralar: ['ORN-A-00005', 'ORN-A-00006'] } satisfies OnizlemeCevabi);
+    if (yol.startsWith('/markalama/tanimlar/7/onizleme')) return json(200, { numaralar: retlendi && secenek.retSonrasiNumara !== undefined ? [secenek.retSonrasiNumara] : ['ORN-A-00005', 'ORN-A-00006'] } satisfies OnizlemeCevabi);
     if (yol.startsWith('/markalama/emir-ara?')) return json(200, { emirler: [EMIR] } satisfies EmirAraCevabi);
     if (yol.startsWith('/rota/malzeme-ara?')) {
       return json(200, { satirlar: [{ id: 11, stokKodu: 'ORN-MLZ-11', ad: 'Deneme parça', tur: 'mamul', stokBirimi: 'adet', onayDurumu: 'onayli' }], toplam: 1, sayfaBoyu: 20 } satisfies MalzemeAraCevabi);
@@ -151,7 +154,7 @@ function sunucuKur(
     }
     if (yol.startsWith('/markalama/markalanan-malzemeler?')) return json(200, MARKALANANLAR);
     if (yol.startsWith('/markalama/birimler?') || yol === '/markalama/birimler') return json(200, { birimler: [{ ...birim({ durum: birimDurumu }), revizyon: 'C', uretimLotlari: ['ORN-UL-1'], markalayan: 'Deneme Operatör', aciklama: null }] } satisfies BirimlerCevabi);
-    if (yol === '/markalama/birimler/markala') { const r = secenek.markalaRetleri?.shift(); return r ? json(409, r) : json(200, { ...birim(), uyari: null, verilen: 13 }); }
+    if (yol === '/markalama/birimler/markala') { const r = secenek.markalaRetleri?.shift(); retlendi ||= r !== undefined; return r ? json(409, r) : json(200, { ...birim(), uyari: null, verilen: 13 }); }
     if (yol === '/markalama/birimler/31') {
       return json(200, {
         ...birim({ durum: birimDurumu }), emirNo: 'UE-DNM-1', hurda: birimDurumu === 'hurda' ? { opNo: 40, ayniSeriNo: null, yazilmamaNedeni: null } : null,
@@ -167,6 +170,7 @@ function sunucuKur(
     if (yol === '/markalama/birimler/31/hurda' && yontem === 'GET') return json(200, { ...HURDA_SECENEKLERI, ...secenek.hurda });
     if (yol === '/markalama/birimler/31/hurda/kontrol') return json(200, { ...HURDA_KONTROLU, ...secenek.kontrol });
     if (yol === '/markalama/birimler/31/hurda') { const r = secenek.hurdaRetleri?.shift(); return r ? json(409, r) : json(200, { ...birim({ durum: 'hurda', surum: 2 }), uyarilar: [] } satisfies BirimHurdaCevabi); }
+    if (yol === '/markalama/birimler/31/yeniden-yazildi') return json(200, birim({ surum: 2 }));
     if (yol === '/markalama/birimler/31/durum') return json(200, birim({ durum: 'red', surum: 2 }));
     if (yol.startsWith('/hurda-nedenleri')) {
       return json(200, { nedenler: [{ id: 9, kod: 'H-01', ad: 'Deneme hurda', aktif: true, sira: 1, surum: 1 }], onerilenKod: 'H-02' } satisfies HurdaNedenleriCevabi);
@@ -385,7 +389,7 @@ describe('Markalama istasyonu', () => {
     fireEvent.click(screen.getByRole('button', { name: /Markalandı/ }));
     await waitFor(() => expect(cagrilar.some((c) => c.yol === '/markalama/birimler/markala')).toBe(true));
     const c = cagrilar.find((x) => x.yol === '/markalama/birimler/markala')!;
-    expect(c.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'iyi', hurdaNedeniId: null, asimGerekcesi: null, refakatPartisiId: null });
+    expect(c.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'iyi', hurdaNedeniId: null, asimGerekcesi: null, refakatPartisiId: null, yenidenYazim: null });
     expect(c.kimlik).toMatch(/^[0-9a-f-]{36}$/);
     expect(cagrilar.some((x) => x.yol === '/markalama/birimler?emirId=5&tanimId=7')).toBe(true);
     expect(await screen.findByText('4')).toBeTruthy();
@@ -528,12 +532,15 @@ describe('Hatalı markalama', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(markalar()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: /Hatalı markalama/ }));
-    const yak = within(await screen.findByRole('dialog')).getByRole('button', { name: /Numarayı yak/ });
+    await screen.findByRole('dialog');
+    expect(screen.queryByRole('button', { name: /Numarayı yak|kaydet/ })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /^Hurda/ }));
+    const yak = screen.getByRole('button', { name: /Numarayı yak/ });
     expect((yak as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(await screen.findByRole('button', { name: 'Deneme hurda' }));
     fireEvent.click(yak);
     await waitFor(() => expect(markalar()).toHaveLength(1));
-    expect(markalar()[0]!.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'hatali', hurdaNedeniId: 9, asimGerekcesi: null, refakatPartisiId: null });
+    expect(markalar()[0]!.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'hatali', hurdaNedeniId: 9, asimGerekcesi: null, refakatPartisiId: null, yenidenYazim: null });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
@@ -560,12 +567,75 @@ describe('Hatalı markalama', () => {
     await screen.findByRole('option', { name: /Lazer 1/ });
     fireEvent.change(screen.getByLabelText('Bu cihazın istasyonu'), { target: { value: '21' } });
     fireEvent.click(screen.getByRole('button', { name: /Hatalı markalama/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Hurda/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Deneme hurda' }));
     fireEvent.click(screen.getByRole('button', { name: /Numarayı yak/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Hatalının yerine' }));
     fireEvent.click(screen.getByRole('button', { name: /Yine de ver/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(cagrilar.filter((c) => c.yol === '/markalama/birimler/markala').at(-1)!.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'hatali', hurdaNedeniId: 9, asimGerekcesi: 'Hatalının yerine', refakatPartisiId: null });
+    expect(cagrilar.filter((c) => c.yol === '/markalama/birimler/markala').at(-1)!.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'hatali', hurdaNedeniId: 9, asimGerekcesi: 'Hatalının yerine', refakatPartisiId: null, yenidenYazim: null });
+  });
+
+  it('4959: yeniden yazılan parça penceredeki numarayla sağlam gider; seçim ve neden zorunlu, seçenek değişince neden silinir, aşım ve numara reddinde ikisi de korunur', async () => {
+    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], { retSonrasiNumara: 'ORN-A-00006', markalaRetleri: [
+      { kod: 'CAKISMA', mesaj: 'Sıradaki numara değişti: parçada ORN-A-00005, şimdi ORN-A-00006.' }, { kod: 'CAKISMA', mesaj: 'Emrin adedi 10, 12 numara verildi.', ayrinti: { seriAsimi: {} } },
+    ] });
+    ac(<Istasyon />);
+    await emirOkut();
+    await screen.findByText('ORN-A-00005', { selector: '.tc-mrk-buyuk' });
+    await screen.findByRole('option', { name: /Lazer 1/ });
+    fireEvent.change(screen.getByLabelText('Bu cihazın istasyonu'), { target: { value: '21' } });
+    fireEvent.click(screen.getByRole('button', { name: /Hatalı markalama/ }));
+    const sec = (ad: RegExp) => { fireEvent.click(screen.getByRole('button', { name: ad })); };
+    await screen.findByRole('dialog');
+    sec(/^Yeniden yazıldı.*ORN-A-00005/);
+    const kaydet = () => screen.getByRole<HTMLButtonElement>('button', { name: /Yeniden yazıldı, kaydet/ });
+    expect(kaydet().disabled).toBe(true);
+    sec(/^Silik$/);
+    expect(kaydet().disabled).toBe(false);
+    sec(/^Hurda/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Deneme hurda' }));
+    sec(/^Yeniden yazıldı/);
+    expect(kaydet().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Başka neden'), { target: { value: ' Deneme neden ' } });
+    const kaydir = vi.fn();
+    Element.prototype.scrollIntoView = kaydir;
+    fireEvent.click(kaydet());
+    const ret = await screen.findByText(/Sıradaki numara değişti/);
+    expect(ret.getAttribute('role')).toBe('alert');
+    expect(kaydir.mock.contexts).toEqual([ret]);
+    // Arkadaki öngörü yenilense de istek parçaya yazılmış numarayı taşır.
+    await screen.findByText('ORN-A-00006', { selector: '.tc-mrk-buyuk' });
+    await waitFor(() => expect(kaydet().disabled).toBe(false));
+    fireEvent.click(kaydet());
+    fireEvent.click(await screen.findByRole('button', { name: 'Fazla üretildi' }));
+    fireEvent.click(screen.getByRole('button', { name: /Yine de ver/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const govde = { tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'iyi', hurdaNedeniId: null, asimGerekcesi: null, refakatPartisiId: null, yenidenYazim: { neden: 'Deneme neden', seriNo: 'ORN-A-00005' } };
+    expect(cagrilar.filter((c) => c.yol === '/markalama/birimler/markala').map((c) => c.govde)).toEqual([govde, govde, { ...govde, asimGerekcesi: 'Fazla üretildi' }]);
+  });
+
+  it('4959: numarası verilmiş önceki parça yeniden yazılınca yalnız o birime kayıt gider, yeni numara istenmez', async () => {
+    const cagrilar = sunucuKur(YONETICI);
+    ac(<Istasyon />);
+    await emirOkut();
+    await screen.findByText('ORN-A-00005', { selector: '.tc-mrk-buyuk' });
+    await screen.findByRole('option', { name: /Lazer 1/ });
+    fireEvent.change(screen.getByLabelText('Bu cihazın istasyonu'), { target: { value: '21' } });
+    fireEvent.click(screen.getByRole('button', { name: /Hatalı markalama/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Hurda/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /Hatalı markalama/ }));
+    await screen.findByRole('dialog');
+    expect(screen.queryAllByRole('button', { pressed: true })).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /^Önceki parça yeniden yazıldı.*Numarası verilmiş: ORN-A-00005/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kayık' }));
+    fireEvent.click(screen.getByRole('button', { name: /Yeniden yazıldı, kaydet/ }));
+    expect(await screen.findByText('ORN-A-00005 yeniden yazıldı, sayım değişmedi')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(cagrilar.filter((c) => c.yol.endsWith('/yeniden-yazildi')).map((c) => [c.yol, c.govde])).toEqual([['/markalama/birimler/31/yeniden-yazildi', { neden: 'Kayık', surum: 1 }]]);
+    expect(cagrilar.some((c) => c.yol === '/markalama/birimler/markala')).toBe(false);
   });
 });
 

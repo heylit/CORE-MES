@@ -195,6 +195,7 @@ describe('markalama (gerçek PostgreSQL)', () => {
     assert.equal((await istek('gercek-gorevli', 'POST', '/markalama/birimler/dogrula', { tanimId: t.id, seriNo: b.govde.seriNo })).durum, 200);
     const durum = await istek('gercek-gorevli', 'POST', `/markalama/birimler/${b.govde.id}/durum`, { komut: 'red', aciklama: 'deneme', surum: b.govde.surum });
     assert.equal(durum.durum, 403);
+    assert.equal((await istek('kalite', 'POST', '/markalama/birimler/1/yeniden-yazildi', { neden: 'Silik', surum: 1 })).durum, 403, 'yeniden yazım numara verme yetkisidir');
   });
 
   test('MRK-U2: tanım şablonu, adım tekilliği ve sürüm denetlenir; 3B yer saklanır', async () => {

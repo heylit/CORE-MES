@@ -52,9 +52,10 @@ it('hatalı markalamada terminal sayım kaydı göndermez, sağlamda bir kez gö
   arkonAc('/uretim-terminali');
   expect(await screen.findByRole('heading', { name: /UE-DENEME-59/ }, ARA)).toBeTruthy();
   fireEvent.click((await screen.findAllByRole('button', { name: 'Markalama' }, ARA)).at(-1)!);
-  const hatali = await screen.findByRole('button', { name: 'Hatalı · hurda' }, ARA);
+  const hatali = await screen.findByRole('button', { name: 'Hatalı markalama' }, ARA);
   await waitFor(() => { expect((hatali as HTMLButtonElement).disabled).toBe(false); }, ARA);
   fireEvent.click(hatali);
+  fireEvent.click(await screen.findByRole('button', { name: /^Hurda/ }, ARA));
   fireEvent.click(await screen.findByRole('button', { name: 'Deneme hurda' }, ARA));
   fireEvent.click(screen.getByRole('button', { name: /Numarayı yak/ }));
   await waitFor(() => { expect(screen.queryByRole('button', { name: /Numarayı yak/ })).toBeNull(); }, ARA);

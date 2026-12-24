@@ -57,6 +57,8 @@ export const terminalAnahtari = (is: TerminalMarkalamaIsi) =>
 export interface TerminalMarkalama {
   veri: TerminalMarkalamaVerisi | undefined;
   okunuyor: boolean;
+  // Kayıttan sonra numaralar yeniden okunuyor: eski numarayla soru açılmasın.
+  yenileniyor: boolean;
   okumaHatasi: unknown;
   yazabilir: boolean;
   // Seri sunucuda sayaçtan doğar; ağ koparsa aynı istek kimliğiyle yeniden gider, çift dokunuş ikinci numarayı yakmaz.
@@ -105,6 +107,7 @@ export function useTerminalMarkalama(is: TerminalMarkalamaIsi | null, refakatPar
   return {
     veri: okuma.data,
     okunuyor: okuma.isPending && is !== null,
+    yenileniyor: okuma.isFetching,
     okumaHatasi: okuma.error,
     yazabilir,
     markala,
