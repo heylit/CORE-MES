@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
-import { CokSatir, Dugme, Pencere, Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, Pencere, Rozet, Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { SATIR_ROZETI, satirAdi, satirMetni, satirNotlari, type ButceSatiri } from '../merkez/onay-butcesi.ts';
 import '../talep/talep.css';
 import './onay.css';
 
@@ -18,10 +19,16 @@ const KALEM_SUTUNLARI: Sutun<PencereKalemi>[] = [
   { anahtar: 'kars', baslik: 'Karşılaştırma', kirilmaz: true, bossaGizle: true, kartta: true, hucre: (k) => k.kars ?? null },
 ];
 
+const BUTCE_TONU = { sigiyor: 'tamam', asiyor: 'hata', butcesiz: 'uyari', hesaplanamadi: 'hata' } as const satisfies Record<ButceSatiri['durum'], string>;
+/** 4947: alımın onaylı yıl bütçesindeki yeri, birim ve kalem başına bir satır. */
+export const butceOzeti = (satirlar: readonly ButceSatiri[]): OzetSatiri[] => satirlar.map((s) => ({
+  ad: 'Bütçe', deger: <>{satirAdi(s)} <Rozet ton={BUTCE_TONU[s.durum]}>{SATIR_ROZETI[s.durum].ad}</Rozet><br />{satirMetni(s)}{satirNotlari(s).map((n) => <span key={n}><br />{n}</span>)}</>,
+}));
+
 export function OnayOzeti({ satirlar }: { satirlar: readonly OzetSatiri[] }) {
   return (
     <dl className="sa-fiyat-ozeti">
-      {satirlar.map((s) => <div key={s.ad}><dt>{s.ad}</dt><dd className={s.sayi === true ? 'num' : undefined}>{s.deger}</dd></div>)}
+      {satirlar.map((s, i) => <div key={`${s.ad}:${String(i)}`}><dt>{s.ad}</dt><dd className={s.sayi === true ? 'num' : undefined}>{s.deger}</dd></div>)}
     </dl>
   );
 }

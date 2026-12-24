@@ -51,12 +51,17 @@ afterEach(() => { tdCevabi = 'onayli'; degistirReddi = false; yontemReddi = fals
 const acikKapatmalar: Array<() => void> = [];
 afterEach(() => { for (const k of acikKapatmalar.splice(0)) k(); vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; SIPARIS_PENCERESI.talepId = null; SIPARIS_PENCERESI.duzenle = null; V.siparis = null; V.page = 'dash'; V.id = null; V.tab = null; window.history.replaceState(null, '', '/'); });
 
+let butceyiAsar = false;
 async function bagla(gonderilen: unknown[] = [], once?: () => void, talep: Talep = TALEP) {
   testOturumuYaz(YAZAN_OTURUM);
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = String(adres).replace('/api', '');
-    if (yol.endsWith('/siparis-ver')) { gonderilen.push(JSON.parse(String(istek?.body))); return json({ ...TALEP, durum: 'siparis_verildi', surum: 4 }); }
+    if (yol.endsWith('/siparis-ver')) {
+      gonderilen.push(JSON.parse(String(istek?.body)));
+      if (butceyiAsar && (gonderilen.at(-1) as { gerekce: string }).gerekce === '') return new Response(JSON.stringify({ kod: 'DOGRULAMA', mesaj: 'Bu sipariş bütçeyi aşıyor ve onaya gidecek; gerekçe yazın.', alan: 'gerekce' }), { status: 400, headers: { 'content-type': 'application/json' } });
+      return json({ ...TALEP, durum: 'siparis_verildi', surum: 4 });
+    }
     if (yol === '/kalite-merkezi/tedarikci-degerlendirmeleri') {
       return tdCevabi === undefined ? new Response(JSON.stringify({ mesaj: 'Yetki yok' }), { status: 403, headers: { 'content-type': 'application/json' } })
         : json({ firmalar: [{ id: 3, ad: 'ORN Tedarik', durum: tdCevabi === 'yok' ? null : tdCevabi }] });
@@ -285,6 +290,25 @@ describe('4467 sipariş penceresi', () => {
     await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
     const g = gonderilen[0] as { gerekce: string; siparisler: { vadeBaslangici: string }[] };
     expect([g.gerekce, g.siparisler[0]!.vadeBaslangici]).toEqual(['ORN fiyat arttı', 'siparis']);
+    taslagiBirak(TALEP.id);
+    kapat();
+  });
+
+  it('4947: bütçeyi aşan siparişte sunucu gerekçe isteyince alan açılır, girilenler durur; gerekçeyle yeniden gider', async () => {
+    const gonderilen: unknown[] = [];
+    butceyiAsar = true;
+    const { kapat } = await bagla(gonderilen);
+    siparisVerAc(TALEP.id);
+    await vi.waitFor(() => expect(pencere()?.querySelector('.sa-sv-toplam')?.textContent).toContain('KDV %20'));
+    expect(pencere()!.querySelector('[name="sv-gerekce"]')).toBeNull();
+    bas(dugmesi(pencere()!, 'Siparişi ver')!);
+    await vi.waitFor(() => expect(pencere()?.querySelector('[name="sv-gerekce"]')).not.toBeNull());
+    expect(pencere()!.textContent).toContain('Onaylı bütçeyi aşıyor; Genel Müdür onaylar.');
+    await vi.waitFor(() => expect(dugmesi(pencere()!, 'Onaya gönder')).toBeTruthy());
+    reactYaz(pencere()!.querySelector<HTMLTextAreaElement>('[name="sv-gerekce"]') as unknown as HTMLInputElement, 'ORN acil');
+    bas(dugmesi(pencere()!, 'Onaya gönder')!);
+    await vi.waitFor(() => expect(gonderilen.map((g) => (g as { gerekce: string }).gerekce)).toEqual(['', 'ORN acil']));
+    butceyiAsar = false;
     taslagiBirak(TALEP.id);
     kapat();
   });

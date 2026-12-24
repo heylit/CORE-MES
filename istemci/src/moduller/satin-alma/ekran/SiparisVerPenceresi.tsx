@@ -109,6 +109,8 @@ function Govde({ r }: { r: PurchaseRequest }) {
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [denendi, denendiYaz] = useState(false);
   const [sonuc, sonucYaz] = useState<'verildi' | 'onayda' | null>(null);
+  // Aşımı yalnız sunucu hesaplar; gerekçe alanı onun cevabıyla açılır.
+  const [butceAsar, butceAsarYaz] = useState(false);
   // Sipariş Emri ayarı (teslim yeri) açılış verisiyle siparişi verene gelir; ayar yetkisi gerekmez.
   const ayar = S.istekFormu ? siparisEmriAyari(S.istekFormu.icerik) : null;
   const t = taslak(r);
@@ -120,7 +122,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
   const ozTaban = siparisOzeti(r, t);
   // D6 (Risk U4): vade ve avans değişimi onaya gider; iskonto ve nakliye TL toplamıyla onaylı tutar kuralına girer (U3); teslim şekli ve vade başlangıcı onaysız, izde.
   const kosulFarki = t.heads.flatMap((h) => degisenKosullar(r, h)).filter((k) => k === 'vadeGun' || k === 'avans');
-  const oz = { ...ozTaban, onayGerekir: ozTaban.onayGerekir || kosulFarki.length > 0 };
+  const oz = { ...ozTaban, onayGerekir: ozTaban.onayGerekir || kosulFarki.length > 0 || butceAsar };
   const firmalar = t.heads.map((h) => firmaBilgisi(r, h));
   const cokFirma = firmalar.length > 1;
   // 4921 (4872 madde 17 a): onaylı olmayan ya da değerlendirmesi olmayan tedarikçide uyarı ve zorunlu gerekçe. Durum okunamazsa (yetki, ağ)
@@ -165,6 +167,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
     void backend.siparisVer(r.id, siparisGovdesi(r, t)).then((s) => {
       gonderiliyorYaz(false);
       if (!s) { void tdSorgu.refetch(); return; }
+      if (s === 'gerekce') { butceAsarYaz(true); setTimeout(() => { odakla('sv-gerekce'); }, 0); return; }
       taslagiBirak(r.id);
       sonucYaz(s);
     });
@@ -328,9 +331,9 @@ function Govde({ r }: { r: PurchaseRequest }) {
       )}
       {oz.onayGerekir && (
         <>
-          <p className="sa-sv-onay" role="status"><Rozet ton="uyari">Onaya gider</Rozet> {oz.yeniFirmalar.length ? `${oz.yeniFirmalar.join(', ')} onaylı kararda yok.` : kosulFarki.length ? `Tekliften farklı ${[...new Set(kosulFarki)].map((k) => KOSUL_ADI[k]).join(', ')} onaya gider; iskonto ve nakliye onaylı tutarla karşılaştırılır.` : 'Onaylı tutarı aşıyor.'}</p>
+          <p className="sa-sv-onay" role="status"><Rozet ton="uyari">Onaya gider</Rozet> {oz.yeniFirmalar.length ? `${oz.yeniFirmalar.join(', ')} onaylı kararda yok.` : kosulFarki.length ? `Tekliften farklı ${[...new Set(kosulFarki)].map((k) => KOSUL_ADI[k]).join(', ')} onaya gider; iskonto ve nakliye onaylı tutarla karşılaştırılır.` : ozTaban.onayGerekir ? 'Onaylı tutarı aşıyor.' : 'Onaylı bütçeyi aşıyor; Genel Müdür onaylar.'}</p>
           <CokSatir name="sv-gerekce" etiket="Gerekçe" required maxLength={500} rows={2} value={t.gerekce} onChange={(e) => degis(() => { t.gerekce = e.target.value; })}
-            {...(denendi && !t.gerekce.trim() ? { hata: 'Onaya giden siparişte gerekçe yazın.' } : {})} />
+            {...(denendi && !t.gerekce.trim() ? { hata: butceAsar ? 'Sipariş bütçeyi aşıyor; gerekçe yazın.' : 'Onaya giden siparişte gerekçe yazın.' } : {})} />
         </>
       )}
       {t.yenilendi && <p className="sa-sv-onay" role="status"><Rozet ton="uyari">talep değişti</Rozet> Girdikleriniz korundu; satırları gözden geçirin.</p>}
