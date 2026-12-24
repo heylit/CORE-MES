@@ -20,7 +20,7 @@ function Plan({ no }: { no: number }) {
     queryKey: prosesAnahtarlari.pfmea(no),
     queryFn: () => api.get<PfmeaCevabi>(`/proses/pfmea?malzemeNo=${String(no)}`),
   });
-  const makineler = useMemo(() => makineHaritasi(pfmea.data?.pfmea?.isOgeleri ?? []), [pfmea.data]);
+  const makineler = useMemo(() => makineHaritasi(pfmea.data?.pfmea?.isOgeleri ?? [], parca.data?.operasyonlar ?? []), [pfmea.data, parca.data]);
   // Kalite Merkezi'ndeki sekme gibi güncel resim açılır; eski revizyonlar orada seçilir.
   const resimler = (parca.data?.resimler ?? []).filter((r) => r.aktif);
   const resim = resimler.find((r) => !r.eski) ?? resimler[0] ?? null;

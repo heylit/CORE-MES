@@ -12,20 +12,20 @@ const yayin = {
     bicim: 1,
     pfmea: {
       surum: 6, guncelleme: '2026-11-29T09:00:00.000Z', guncelleyen: 'ORN Proses', kapsam: 'ORN kapsam', baslangic: '2026-12-01', hedefTarih: '2026-12-20',
-      ekip: [{ ad: 'ORN Proses', gorev: 'Lider' }], isOgeleri: [{ sira: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01' }],
-      islevler: [{ sira: 1, opNo: 10, isOgesiSira: null, metin: 'Çapı işle', balonNo: 1 }],
+      ekip: [{ ad: 'ORN Proses', gorev: 'Lider' }], isOgeleri: [{ sira: 1, operasyonId: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01' }],
+      islevler: [{ sira: 1, operasyonId: 1, opNo: 10, isOgesiSira: null, metin: 'Çapı işle', balonNo: 1 }],
       satirlar: [{
-        sira: 1, zincirNo: 1, opNo: 10, islev: 'Çapı işle', hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, neden: 'Takım aşınması', olasilik: 4, onleme: 'Takım ömrü',
+        sira: 1, zincirNo: 1, operasyonId: 1, opNo: 10, islev: 'Çapı işle', hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, neden: 'Takım aşınması', olasilik: 4, onleme: 'Takım ömrü',
         tespit: 'Ölçüm', tespitPuani: 5, balonNo: 1, nedenIsOgesiSira: 1, gerekce: null, oncelik: 'yuksek', sonraSiddet: 9, sonraOlasilik: 2, sonraTespit: 3, sonraOncelik: 'orta',
         aksiyonlar: [{ tur: 'onleme', metin: 'ORN fikstür', sorumlu: 'ORN Proses', sorumluKisiId: null, gorevId: null, gorevDurumu: null, sonGun: null, durum: 'tamam', tamamlanma: '2026-12-05', kanit: 'ORN rapor' }],
       }, {
-        sira: 2, zincirNo: 2, opNo: 10, islev: null, hataTuru: 'Çapak', etki: null, siddet: 9, neden: null, olasilik: 2, onleme: null, tespit: null, tespitPuani: 2, balonNo: null,
+        sira: 2, zincirNo: 2, operasyonId: 1, opNo: 10, islev: null, hataTuru: 'Çapak', etki: null, siddet: 9, neden: null, olasilik: 2, onleme: null, tespit: null, tespitPuani: 2, balonNo: null,
         nedenIsOgesiSira: null, gerekce: 'ORN mevcut kontrol yeterli', oncelik: 'yuksek', sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, sonraOncelik: null, aksiyonlar: [],
       }],
     },
     balonlar: [{ no: 1, nominal: 'Ø42 H7', sinif: 'CC', kritik: false }],
-    operasyonlar: [{ opNo: 10, ad: 'Torna' }, { opNo: 20, ad: 'Yıkama' }],
-    bosOperasyonlar: [{ opNo: 20, ad: 'Yıkama', operasyonId: 2, gerekce: 'ORN yalnız temizlik' }],
+    operasyonlar: [{ operasyonId: 1, opNo: 10, ad: 'Torna', rotada: true }, { operasyonId: 2, opNo: 20, ad: 'Yıkama', rotada: true }],
+    bosOperasyonlar: [{ operasyonId: 2, opNo: 20, ad: 'Yıkama', gerekce: 'ORN yalnız temizlik' }],
   },
 } satisfies PfmeaYayinCevabi;
 
@@ -50,6 +50,25 @@ describe('PFMEA yazdırılabilir revizyon (3923-4)', () => {
     expect(screen.getByText('OP 20 Yıkama').closest('li')?.textContent).toContain('ORN yalnız temizlik');
     expect(screen.getByRole('button', { name: 'Yazdır' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'PFMEA sayfası' }).getAttribute('href')).toBe('/proses/pfmea?malzemeNo=7');
+  });
+  const ac = async (y: PfmeaYayinCevabi) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(y), { status: 200 })));
+    render(<MemoryRouter initialEntries={['/proses/pfmea/yazdir?malzemeNo=7&revizyon=2']}><QueryClientProvider client={new QueryClient()}><PfmeaYazdir /></QueryClientProvider></MemoryRouter>);
+    return within(await screen.findByRole('table')).getAllByRole('row').slice(1).map((r) => r.querySelector('td')!.textContent);
+  };
+  const [a, b] = yayin.icerik.pfmea.satirlar as [typeof yayin.icerik.pfmea.satirlar[0], typeof yayin.icerik.pfmea.satirlar[1]];
+  it('operasyon kimlikle yazılır: rotadan kalkan adıyla, belirsiz kendi adını almadan (4991)', async () => {
+    const y = { ...yayin, icerik: { ...yayin.icerik,
+      pfmea: { ...yayin.icerik.pfmea, satirlar: [{ ...a, operasyonId: 9, opNo: 10 }, { ...b, operasyonId: null, opNo: 10 }] },
+      operasyonlar: [...yayin.icerik.operasyonlar, { operasyonId: 9, opNo: 10, ad: 'Taşlama', rotada: false }] } };
+    expect(await ac(y)).toEqual(['Taşlama (rotada yok)', 'OP 10 · operasyonu belirsiz']);
+  });
+  it('kimlikten önce yayınlanmış revizyon o günkü numarasıyla basılır (4991)', async () => {
+    const kimliksiz = <T extends object>(l: readonly T[]) => l.map((x) => ({ ...x, operasyonId: null }));
+    const p = yayin.icerik.pfmea;
+    const y = { ...yayin, icerik: { ...yayin.icerik, operasyonlar: kimliksiz(yayin.icerik.operasyonlar),
+      pfmea: { ...p, satirlar: kimliksiz(p.satirlar), isOgeleri: kimliksiz(p.isOgeleri), islevler: kimliksiz(p.islevler) } } };
+    expect(await ac(y)).toEqual(['OP 10 Torna', 'OP 10 Torna']);
   });
   it('adreste revizyon yoksa istek gitmez', async () => {
     const f = vi.fn();
