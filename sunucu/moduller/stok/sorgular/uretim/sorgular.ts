@@ -848,6 +848,24 @@ export const emirlerinElleAkisi = (db: Db, uretimEmriIdler: readonly number[]): 
       WHERE ((h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id)
           OR (h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)))
       GROUP BY 1, 2, 3, 4, 5, 6`, [uretimEmriIdler]);
+// 4967: emrin hareketleriyle her statüye net giren miktar (statuId dolu) ve emre elle verilen girdi (statuId null, emrinStatusuzSarfi ile aynı
+// tanım). Elle yapılan statü değişikliği ve sayım düzeltmesi emir taşımaz, burada yoktur: emrin bildiği miktardan sapma olarak görünür.
+export const emirlerinStatuNeti = (db: Db, uretimEmriIdler: readonly number[], malzemeIdler: readonly number[]): Promise<{ uretimEmriId: number; malzemeId: number; statuId: number | null; miktar: string }[]> =>
+  db.sorgu(
+    `WITH h AS (
+       SELECT h.*, EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AS geri_alindi FROM stok_hareketi h
+        WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = ANY($2::int[]))
+     SELECT uretim_emri_id AS "uretimEmriId", malzeme_id AS "malzemeId", statu_id AS "statuId", sum(miktar)::text AS miktar FROM (
+       SELECT uretim_emri_id, malzeme_id, hedef_statu_id AS statu_id, miktar FROM h
+        WHERE hedef_statu_id IS NOT NULL AND kaynak_statu_id IS DISTINCT FROM hedef_statu_id AND (tur = 'transfer' OR (tur = 'giris' AND geri_alinan_id IS NULL AND NOT geri_alindi))
+       UNION ALL
+       SELECT uretim_emri_id, malzeme_id, kaynak_statu_id, -miktar FROM h
+        WHERE kaynak_statu_id IS NOT NULL
+          AND ((tur = 'transfer' AND kaynak_statu_id IS DISTINCT FROM hedef_statu_id) OR (tur = 'cikis' AND is_emri_id IS NOT NULL AND cikis_nedeni IN ('uretime_sarf', 'fire') AND NOT geri_alindi))
+       UNION ALL
+       SELECT uretim_emri_id, malzeme_id, NULL, miktar FROM h
+        WHERE tur = 'cikis' AND cikis_nedeni = 'uretime_sarf' AND is_emri_id IS NULL AND kaynak_statu_id IS NULL AND NOT geri_alindi) x
+      GROUP BY 1, 2, 3`, [uretimEmriIdler, malzemeIdler]);
 // Terminal hurdasının geri alınmamış fire çıkışları (en yenisi önce): hurda geri alınınca bunlar geri alınır. Fason fire'ı adımsızdır, karışmaz.
 // Yalnız aynı adımın (iş emri) çıkışları: başka adımın hurdası geri alınmaz (4231). Çıkış hangi yerden düştüyse oraya döner (4369:
 // taşınanın hurdası öncül istasyondan da düşebilir; yer listesi sonradan değişse de bulunur). Hurda yalnız adımla yazılır.
