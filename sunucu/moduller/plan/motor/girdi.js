@@ -923,8 +923,8 @@ function kaynakBirlestir(D0, kayit, kaynak, bugun) {
   /* Siparis bedelini goremeyen okuyucuda kaynak bedeli null verir, kayitta ise fiyat goren kisinin yazdigi deger kalir (yazma onu korur):
      karsilastirmada bedel alanlari sayilmazsa her acilis plani "degisti" diye eskitir ve veri surumunu artirir. */
   const bedelsiz = kaynak && kaynak.ek && kaynak.ek.siparisBedeliGizli === true;
-  /* Malzeme fiyatını göremeyen okuyucuda da aynıdır: kaynak fiyatı null verir, kayıttaki fiyat fiyat görenin yazdığıdır. */
-  const fiyatsiz = kaynak && kaynak.ek && kaynak.ek.malzemeFiyatiGizli === true;
+  /* Malzeme fiyatını göremeyen okuyucuda da aynıdır: fiyat listesi null gelir, kayıttaki fiyat fiyat görenin yazdığıdır. */
+  const fiyatsiz = kaynak && kaynak.ek && kaynak.ek.malzemeFiyatlari === null;
   const FIYAT_ALANLARI = ['birimFiyat', 'fiyatTahmini', 'kgRef'];
   const BEDEL_ALANLARI = ['gelir', 'cezaOran', 'cezaTavan', 'cezaGun'];
   const uygun = TMI_KAYNAK_ALANLARI.filter(a => D[a] !== undefined && !okunamayan.has(a) && !rrEsit(D[a], D0k[a]));
