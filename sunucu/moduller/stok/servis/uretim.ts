@@ -1544,11 +1544,8 @@ export type AdimBilgisi = Omit<NonNullable<Awaited<ReturnType<typeof adimUretimB
   emirAdimlari: (Omit<NonNullable<Awaited<ReturnType<typeof adimUretimBilgisi>>>['emirAdimlari'][number], 'girdiler'> & { girdiler: ReceteGirdisi[] })[];
 };
 export async function adimBilgisi(db: Db, isEmriId: number): Promise<AdimBilgisi | null> {
-  const okunan = adimOkumasi.okunanAdim(db, isEmriId);
-  if (okunan !== undefined) return bolenliBilgi(okunan, await adimOkumasi.emirDugumleri(db, okunan.uretimEmriId));
-  const b = await adimUretimBilgisi(db, isEmriId);
-  if (b === null) return null;
-  return bolenliBilgi(b, await emirDugumleri(db, b.uretimEmriId, true));
+  const b = adimOkumasi.okunanAdim(db, isEmriId) ?? await adimUretimBilgisi(db, isEmriId);
+  return b === null ? null : bolenliBilgi(b, await adimOkumasi.emirDugumleri(db, b.uretimEmriId));
 }
 // adimBilgisi'nin toplu biçimi (1868): iş emri sayısından bağımsız dört okuma.
 export async function adimBilgileri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, AdimBilgisi>> {

@@ -5,12 +5,41 @@ import { saltOkunurMu } from '../sorgular.ts';
 
 // Çok adımı birden çözen okumanın işlem belleği: adımlar, emirleri ve düğümleri baştan tek seferde okunur, taşınan parça ve plan hesabı
 // tek adımlık kodla bunlardan yürür. Olmasa sorgu sayısı adım sayısıyla büyür. Yalnız salt okunur işlemde doldurulur (yazma işleminde aynı
-// kayıt işlem içinde değişebilir) ve işlem nesnesine bağlıdır, işlem bitince düşer.
+// kayıt işlem içinde değişebilir) ve işlem nesnesine bağlıdır, işlem bitince düşer. Yazma işleminde yalnız cozumKapsaminda boş açar ve
+// sorulan emir, düğüm ve kart türü çağrı süresince saklanır.
 type Adim = Awaited<ReturnType<typeof adimUretimBilgileri>> extends Map<number, infer A> ? A : never;
 type Dugumler = Awaited<ReturnType<typeof emirDugumleriOku>>;
 type EmirOzeti = Awaited<ReturnType<typeof uretimEmriOzeti>>;
 interface AdimOkumasi { adimlar: Map<number, Adim>; emirler: Map<number, EmirOzeti>; dugumler: Map<number, Dugumler>; turler: Map<number, string> }
 const okumalar = new WeakMap<Db, AdimOkumasi>();
+
+// Sayımın stoğa yansıması aynı adımları defalarca çözer ve emrin ürününü, düğümlerini, kartı yazmaz. En dıştaki çağrı bitince ya da hata
+// verince bellek düşer: aynı işlemdeki sonraki çağrı güncel kaydı okur. Adımın üretim bilgisi (son adım, girdi) saklanmaz: hatalı kaydı ve
+// bölünme değiştirebilir. Rota ve statü çözümünün belleğini Reçete ve Rota tutar (kayıtsızken yalnız stoğunki açılır).
+export type CozumKapsami = <T>(db: Db, is: () => Promise<T>) => Promise<T>;
+let rotaKapsami: CozumKapsami = (_db, is) => is();
+export function cozumKapsamiKaydet(kapsam: CozumKapsami): void { rotaKapsami = kapsam; }
+const kapsamlar = new WeakMap<Db, { okuma: AdimOkumasi; acik: number }>();
+export async function cozumKapsaminda<T>(db: Db, is: () => Promise<T>): Promise<T> {
+  let kapsam = kapsamlar.get(db);
+  // Salt okunur işlemin baştan okunmuş belleği kendisinindir, kapsam ona dokunmaz.
+  if (kapsam === undefined && okumalar.has(db)) return rotaKapsami(db, is);
+  if (kapsam === undefined) {
+    kapsam = { okuma: { adimlar: new Map(), emirler: new Map(), dugumler: new Map(), turler: new Map() }, acik: 0 };
+    kapsamlar.set(db, kapsam);
+    okumalar.set(db, kapsam.okuma);
+  }
+  kapsam.acik += 1;
+  try {
+    return await rotaKapsami(db, is);
+  } finally {
+    kapsam.acik -= 1;
+    if (kapsam.acik === 0) {
+      kapsamlar.delete(db);
+      if (okumalar.get(db) === kapsam.okuma) okumalar.delete(db);
+    }
+  }
+}
 
 // Okunan adımların emirlerini döner; yazma işleminde boş.
 export async function adimlariOku(db: Db, isEmriIdleri: readonly number[]): Promise<number[]> {
@@ -32,11 +61,20 @@ export async function adimlariOku(db: Db, isEmriIdleri: readonly number[]): Prom
 }
 
 export const okunanAdim = (db: Db, isEmriId: number): Adim | undefined => okumalar.get(db)?.adimlar.get(isEmriId);
-export const emirDugumleri = async (db: Db, uretimEmriId: number): Promise<Dugumler> => okumalar.get(db)?.dugumler.get(uretimEmriId) ?? emirDugumleriOku(db, uretimEmriId, true);
-export const emirOzeti = async (db: Db, uretimEmriId: number): Promise<EmirOzeti> => {
-  const okunan = okumalar.get(db)?.emirler.get(uretimEmriId);
-  return okunan === undefined ? uretimEmriOzeti(db, uretimEmriId) : okunan;
-};
+export async function emirDugumleri(db: Db, uretimEmriId: number): Promise<Dugumler> {
+  const okuma = okumalar.get(db);
+  const dugumler = okuma?.dugumler.get(uretimEmriId) ?? await emirDugumleriOku(db, uretimEmriId, true);
+  okuma?.dugumler.set(uretimEmriId, dugumler);
+  return dugumler;
+}
+export async function emirOzeti(db: Db, uretimEmriId: number): Promise<EmirOzeti> {
+  const okuma = okumalar.get(db);
+  const okunan = okuma?.emirler.get(uretimEmriId);
+  if (okunan !== undefined) return okunan;
+  const emir = await uretimEmriOzeti(db, uretimEmriId);
+  okuma?.emirler.set(uretimEmriId, emir);
+  return emir;
+}
 export async function kartTuru(db: Db, malzemeId: number): Promise<string> {
   const okuma = okumalar.get(db);
   const okunan = okuma?.turler.get(malzemeId);

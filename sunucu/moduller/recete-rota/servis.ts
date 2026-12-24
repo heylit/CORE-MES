@@ -427,16 +427,35 @@ export const KAYNAK_OKUMA = {
 // kayıt yoksa sayım boş belgeyle yürür (rota ve bağ tablodan okunur); yoksa ara adımın çıktısı statüsüz stoğa düşer (B-2484-1).
 // Salt okunur işlemde sonuç işlem boyunca saklanır (3449): Teslim al listesi istasyondaki her adım ve önceki adım için statü ve çıktı sorar;
 // bellek olmadan her soru kaydı, rotayı, bağları ve kartları baştan okur. Bellek işlem nesnesine bağlıdır, işlem bitince
-// düşer. Yazma işleminde saklanmaz: aynı işlemde rota ya da bağ değişebilir.
+// düşer. Yazma işleminde saklanmaz: aynı işlemde rota ya da bağ değişebilir. Yalnız sayimCozumKapsaminda çağrı süresince saklar.
 const islemBellekleri = new WeakMap<Db, Promise<Map<string, Promise<unknown>> | null>>();
-function islemBellegi(db: Db): Promise<Map<string, Promise<unknown>> | null> {
+function saltOkunurBellek(db: Db): Promise<Map<string, Promise<unknown>> | null> {
   let bellek = islemBellekleri.get(db);
   if (bellek === undefined) {
-    bellek = sorgular.saltOkunurMu(db).then((salt) => (salt ? new Map<string, Promise<unknown>>() : null));
-    islemBellekleri.set(db, bellek);
+    const yeni = sorgular.saltOkunurMu(db).then((salt) => (salt ? new Map<string, Promise<unknown>>() : null));
+    bellek = yeni;
+    islemBellekleri.set(db, yeni);
+    // Hata saklanmaz: soru iptal olmuş kayıt noktasında sorulduysa geri dönüldükten sonra yeniden sorulur.
+    yeni.catch(() => { if (islemBellekleri.get(db) === yeni) islemBellekleri.delete(db); });
   }
   return bellek;
 }
+// Üretim sayımının stoğa yansıması (yazma işlemi) aynı adımların statüsünü ve çıktısını defalarca sorar. Yansıma rota, bağ, kart ve emir
+// tanımı yazmaz; girdiler çağrı süresince saklanır, en dıştaki çağrı bitince ya da hata verince düşer. Statü satırının kimliği saklanmaz:
+// satır çağrı içinde açılabilir. Salt okunur işlem kapsam içinde de kendi belleğini kullanır.
+const cozumKapsamlari = new WeakMap<Db, { bellek: Map<string, Promise<unknown>>; acik: number }>();
+export async function sayimCozumKapsaminda<T>(db: Db, is: () => Promise<T>): Promise<T> {
+  const kapsam = cozumKapsamlari.get(db) ?? { bellek: new Map<string, Promise<unknown>>(), acik: 0 };
+  cozumKapsamlari.set(db, kapsam);
+  kapsam.acik += 1;
+  try {
+    return await is();
+  } finally {
+    kapsam.acik -= 1;
+    if (kapsam.acik === 0) cozumKapsamlari.delete(db);
+  }
+}
+const islemBellegi = async (db: Db): Promise<Map<string, Promise<unknown>> | null> => await saltOkunurBellek(db) ?? cozumKapsamlari.get(db)?.bellek ?? null;
 async function islemdeBirKez<T>(db: Db, anahtar: string, hesapla: () => Promise<T>): Promise<T> {
   const bellek = await islemBellegi(db);
   if (bellek === null) return hesapla();
@@ -444,6 +463,8 @@ async function islemdeBirKez<T>(db: Db, anahtar: string, hesapla: () => Promise<
   if (onceki !== undefined) return onceki;
   const yeni = hesapla();
   bellek.set(anahtar, yeni);
+  // Hata saklanmaz: çağıran hatayı kayıt noktasında yutup sürerse aynı soru yeniden okunur.
+  yeni.catch(() => { if (bellek.get(anahtar) === yeni) bellek.delete(anahtar); });
   return yeni;
 }
 
@@ -530,7 +551,7 @@ async function statuKimligi(db: Db, kaynakAdim: string, revizyonId: number | nul
 // Çok emrin adım statüsünü ve çıktısını soracak okuma, emirleri baştan tek seferde okutur: yoksa her emir özetini, adımlarını, rotasını ve
 // statüsünü ayrı sorar ve sorgu sayısı emir sayısıyla büyür. İşlem belleğini doldurur; yazma işleminde bellek olmadığından bir şey yapmaz.
 export async function sayimCozumunuHazirla(db: Db, uretimEmriIdleri: readonly number[]): Promise<void> {
-  const bellek = await islemBellegi(db);
+  const bellek = await saltOkunurBellek(db);
   const yeni = [...new Set(uretimEmriIdleri)].filter((id) => bellek !== null && !bellek.has(emirOzetiAnahtari(id)));
   if (bellek === null || yeni.length === 0) return;
   const ozetler = await uretimEmriOzetleri(db, yeni);
