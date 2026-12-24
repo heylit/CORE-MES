@@ -11,6 +11,7 @@ import { BolumAyarlari } from './BolumAyarlari.tsx';
 import { ayarEkranlari } from './ayar-ekranlari.tsx';
 import { KaydaBagliFormlar } from './disari.ts';
 import { BOS_SATIR, kayitBelgesi, sablonBelgesi } from './form-pdf.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { bagliAdresi, bagliSecenekleri, ogeNumaralari, revizyonFarki, siradakiRevNo } from './gorunum.ts';
 
 // Yalnız Formlar bölümü yetkiye bakar; işlem listesi testte verilir (asıl denetim sunucudadır).
@@ -29,7 +30,7 @@ vi.mock('../../ortak/veri/yetki.ts', async (asil) => ({
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
 const LISTE = {
-  sablonlar: [{ id: 3, kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategori: 'Kalite', kategoriId: 1, durum: 'yayinda', yon: 'dikey', revNo: '03', revTarihi: '2026-09-12', guncelleme: null, surum: 4 }],
+  sablonlar: [{ id: 3, kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategori: 'Kalite', kategoriId: 1, durum: 'yayinda', yon: 'dikey', revNo: '03', revTarihi: '2026-09-12', guncelleme: null, surum: 4, doldurulur: true }],
 } satisfies SablonListesiCevabi;
 
 const TASARIM = {
@@ -308,13 +309,16 @@ describe('Ortak Formlar (4016)', () => {
   });
 
   it('kaydın sayfasındaki Formlar bölümü o kayda bağlı formları listeler ve yeni formu bağlamıyla açar', async () => {
-    const gonderilen: { adres: string; govde: unknown }[] = [];
+    const gonderilen: { adres: string; govde: unknown; kimlik: string | undefined }[] = [];
     const istenen: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
       istenen.push(adres);
       if (adres.startsWith('/api/formlar/kayitlar?')) return json(200, { kayitlar: [], dahaVar: false } satisfies KayitListesiCevabi);
-      if (adres.endsWith('/formlar/sablonlar')) return json(200, LISTE);
-      if (adres.endsWith('/kayit-ac')) { gonderilen.push({ adres, govde: JSON.parse(String(secenek?.body)) }); return json(200, { ...KAYIT, id: 8 }); }
+      if (adres.endsWith('/formlar/sablonlar')) return json(200, { sablonlar: [...LISTE.sablonlar, { ...LISTE.sablonlar[0], id: 4, ad: 'ORN-Yalnız kalite', doldurulur: false }] });
+      if (adres.endsWith('/kayit-ac')) {
+        gonderilen.push({ adres, govde: JSON.parse(String(secenek?.body)), kimlik: (secenek?.headers as Record<string, string> | undefined)?.[ISTEK_KIMLIGI_BASLIGI] });
+        if (gonderilen.length === 1) throw new TypeError('kesildi');
+         return json(200, { ...KAYIT, id: 8 }); }
       return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
     }));
     const baglam = { tur: 'emir' as const, id: 55, ad: 'ORN-E-0055' };
@@ -327,11 +331,39 @@ describe('Ortak Formlar (4016)', () => {
     );
     expect(await screen.findByText('Bu kayda bağlı form yok.')).toBeTruthy();
     expect(istenen).toContain('/api/formlar/kayitlar?baglamTur=emir&baglamId=55');
-    await screen.findByRole('option', { name: 'ORN-FR-021 · ORN-Giriş Kontrol Formu' });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Doldurulacak form' }), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Formu doldur' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Form ekle' }));
+    await screen.findByRole('list', { name: 'Doldurulabilen formlar' });
+    // Kişinin dolduramadığı form listede yoktur.
+    expect(screen.queryByText('ORN-Yalnız kalite')).toBeNull();
+    const ara = screen.getByRole('searchbox', { name: 'Form ara' });
+    fireEvent.change(ara, { target: { value: 'orn-yok' } });
+    expect(screen.getByText('Bu aramada form yok.')).toBeTruthy();
+    fireEvent.change(ara, { target: { value: 'GİRİŞ' } });
+    fireEvent.click(screen.getByRole('button', { name: /^ORN-Giriş Kontrol Formu/ }));
+    expect((await screen.findByRole('alert')).textContent).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^ORN-Giriş Kontrol Formu/ }));
     expect(await screen.findByText('kayıt sayfası')).toBeTruthy();
-    expect(gonderilen).toEqual([{ adres: '/api/formlar/sablonlar/3/kayit-ac', govde: { baglam } }]);
+    expect(gonderilen.map((g) => [g.adres, g.govde])).toEqual([['/api/formlar/sablonlar/3/kayit-ac', { baglam }], ['/api/formlar/sablonlar/3/kayit-ac', { baglam }]]);
+    // Cevabı kaybolan istek aynı kimlikle yinelenir: ikinci kayıt açılmaz.
+    expect(gonderilen[1]?.kimlik).toBe(gonderilen[0]?.kimlik);
+  });
+
+  it('düzenleme penceresindeki bölüm sayfadan ayrılmaz: form eklenir, yeni sekmede açılır', async () => {
+    const pencere = vi.fn();
+    let eklendi = false;
+    vi.stubGlobal('open', pencere);
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => json(200, adres.includes('/formlar/kayitlar') ? { kayitlar: eklendi ? [{ id: 8, no: 'FK-2026-0007', sablonId: 3, kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', revNo: '03', durum: 'taslak', hazirlayan: null, olusturma: '2026-12-24T08:00:00.000Z', guncelleme: null, baglam: null }] : [], dahaVar: false } : adres.endsWith('/kayit-ac') ? (eklendi = true, { ...KAYIT, id: 8 }) : LISTE)));
+    yetki.liste = ['formlar.oku', 'formlar.doldur'];
+    ac(<Routes><Route path="/" element={<KaydaBagliFormlar sayfadaKal baglam={{ tur: 'istasyon', id: 5, ad: 'ORN-T5' }} />} /></Routes>);
+    expect(await screen.findByText('İstasyonun formları: ORN-T5. Yeni sekmede açılır.')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Form ekle' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^ORN-Giriş Kontrol Formu/ }));
+    expect(await screen.findByText('FK-2026-0007 eklendi.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Doldur' }));
+    expect(pencere).toHaveBeenCalledWith('/formlar/kayitlar/8', '_blank', 'noopener');
+    // Eklenen form listede hemen görünür ve o da yeni sekmede açılır.
+    expect((await screen.findByRole('link', { name: /FK-2026-0007/ })).getAttribute('target')).toBe('_blank');
   });
 
   it('Formlar bölümü okuma yetkisi yoksa çizilmez ve istek atmaz; yalnız okuyana form açma yoktur', async () => {
@@ -347,7 +379,7 @@ describe('Ortak Formlar (4016)', () => {
     yetki.liste = ['formlar.oku'];
     ac(<KaydaBagliFormlar baglam={baglam} />);
     expect(await screen.findByText('Bu kayda bağlı form yok.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Formu doldur' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Form ekle' })).toBeNull();
   });
 });
 

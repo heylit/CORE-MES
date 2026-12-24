@@ -3,8 +3,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { SablonOzeti } from '#paylasilan/sozlesme/formlar.ts';
 import { DurumKutusu, Rozet, SayfaBasligi, Secim, Tablo, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
+import { sadelestir } from '../../ortak/veri/arama-metni.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
-import { SABLON_DURUMU, kucukHarf, listeOlabilir, tarihMetni } from './gorunum.ts';
+import { SABLON_DURUMU, listeOlabilir, tarihMetni } from './gorunum.ts';
 import { AdHucresi } from './AdHucresi.tsx';
 import { TopluAl } from './TopluAl.tsx';
 import { TopluYayin } from './TopluYayin.tsx';
@@ -50,9 +51,9 @@ export function FormListesi() {
   const durum = yazar ? adres.get('durum') ?? 'hepsi' : 'hepsi';
   const yazilar = useMemo(() => new Map((icerikte.data?.eslesenler ?? []).map((e) => [e.id, e.yazi])), [icerikte.data]);
   const liste = useMemo(() => {
-    const a = kucukHarf(aranan);
+    const a = sadelestir(aranan);
     return (sablonlar ?? [])
-      .filter((s) => (durum === 'hepsi' || s.durum === durum) && (a === '' || kucukHarf(`${s.kod} ${s.ad}`).includes(a) || yazilar.has(s.id)))
+      .filter((s) => (durum === 'hepsi' || s.durum === durum) && (a === '' || sadelestir(`${s.kod} ${s.ad}`).includes(a) || yazilar.has(s.id)))
       .toSorted((x, y) => x.kategori.localeCompare(y.kategori, 'tr') || x.kod.localeCompare(y.kod, 'tr', { numeric: true }));
   }, [sablonlar, durum, aranan, yazilar]);
   if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Formlar alınamadı')} yenile={() => { void q.refetch(); }} />;
@@ -68,7 +69,7 @@ export function FormListesi() {
   // Yayımlanmamış formun revizyonu kâğıttakidir.
   const rev = (s: SablonOzeti) => s.revNo ?? s.tasarim?.asilRevNo ?? null;
   const alt = (s: SablonOzeti) => {
-    const yazi = aranan !== '' && !kucukHarf(`${s.kod} ${s.ad}`).includes(kucukHarf(aranan)) ? yazilar.get(s.id) : undefined;
+    const yazi = aranan !== '' && !sadelestir(`${s.kod} ${s.ad}`).includes(sadelestir(aranan)) ? yazilar.get(s.id) : undefined;
     return [
       ...(telefon ? [`${s.kod}${rev(s) === null ? '' : ` · Rev ${String(rev(s))}`}`] : []),
       ...(s.tasarim?.kisisel === true ? ['Kişisel bilgi'] : []), ...(listeOlabilir(s) ? ['Liste olabilir'] : []),
