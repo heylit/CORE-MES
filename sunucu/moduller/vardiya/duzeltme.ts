@@ -12,7 +12,7 @@ import { isMerkezleri, istasyonlar } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { duzeltmeleriUygula, gunFarki, gununDuzeni, hedefleriPaketle, tarihEkle } from './kurallar.ts';
 import {
-  VARDIYA_KISITLARI, VARDIYA_YOK, duzeniSakla, duzenler, gunleriOku, hedefMerkezleriDenetle, kapsamiAl, kisilerinIsMerkezi, mesaiVardiyayaDeger, tesisGeneliDenetle, topluKapsamDisi,
+  VARDIYA_KISITLARI, VARDIYA_YOK, duzeniSakla, duzenler, gunleriOku, hedefMerkezleriDenetle, kapsamiAl, kisilerinIsMerkezi, mesaiVardiyayaDeger, satiriTabloyaYaz, tesisGeneliDenetle, topluKapsamDisi,
   vardiyaDenetle,
 } from './servis.ts';
 import * as s from './sorgular.ts';
@@ -41,7 +41,7 @@ async function kisiKapsamiDenetle(db: Db, kullanici: Kullanici, l: readonly Duze
 }
 
 // Yazılacak satırlar: hedefi ve değerindeki vardiyalar var olmalı, hepsi kişinin kapsamında olmalı.
-async function satirlariDenetle(db: Db, kullanici: Kullanici, l: readonly DuzeltmeSatiri[]): Promise<void> {
+export async function satirlariDenetle(db: Db, kullanici: Kullanici, l: readonly DuzeltmeSatiri[]): Promise<void> {
   yetkiDenetle(kullanici, l);
   if (l.some(tesisGeneli)) await tesisGeneliDenetle(db, kullanici);
   const merkezler = hedefler(l, 'matris');
@@ -82,25 +82,16 @@ async function bugunuYaz(db: Db, g: DuzeltmeGovdesi): Promise<void> {
   await s.matrisiKilitle(db);
   const vardiyalar = new Map((await s.vardiyalar(db)).map((v) => [v.id, v]));
   for (const x of g.satirlar) {
-    switch (x.tur) {
-      case 'vardiya': {
-        const surum = g.vardiyaSurumleri?.[String(x.hedefId)];
-        if (surum === undefined) throw dogrulama('Bugünkü vardiya saatini değiştirmek için okunan sürüm gerekir.', 'vardiyaSurumleri');
-        const { molalar, ...saatler } = x.deger;
-        await kisitKorumali(VARDIYA_KISITLARI, () => surumluGuncelle({
-          guncelle: () => s.vardiyaGuncelle(db, x.hedefId, { ad: vardiyalar.get(x.hedefId)!.ad, ...saatler, surum }),
-          varMi: () => s.vardiyaVarMi(db, x.hedefId),
-          bulunamadiIletisi: VARDIYA_YOK,
-        }));
-        await s.molalariYaz(db, x.hedefId, molalar);
-        break;
-      }
-      case 'matris': await s.matrisGununuYaz(db, x.hedefId, x.gun, x.deger); break;
-      case 'vardiya-gunu': await s.vardiyaGunuYaz(db, x.hedefId, x.gun, x.deger); break;
-      case 'kisi': await s.kisiVardiyasiYaz(db, x.hedefId, x.deger); break;
-      case 'departman': await s.departmanVardiyasiYaz(db, x.hedefId, x.deger); break;
-      case 'varsayilan': await s.varsayilanVardiyaYaz(db, x.deger); break;
-    }
+    if (x.tur !== 'vardiya') { await satiriTabloyaYaz(db, x); continue; }
+    const surum = g.vardiyaSurumleri?.[String(x.hedefId)];
+    if (surum === undefined) throw dogrulama('Bugünkü vardiya saatini değiştirmek için okunan sürüm gerekir.', 'vardiyaSurumleri');
+    const { molalar, ...saatler } = x.deger;
+    await kisitKorumali(VARDIYA_KISITLARI, () => surumluGuncelle({
+      guncelle: () => s.vardiyaGuncelle(db, x.hedefId, { ad: vardiyalar.get(x.hedefId)!.ad, ...saatler, surum }),
+      varMi: () => s.vardiyaVarMi(db, x.hedefId),
+      bulunamadiIletisi: VARDIYA_YOK,
+    }));
+    await s.molalariYaz(db, x.hedefId, molalar);
   }
 }
 
@@ -117,17 +108,22 @@ export async function duzeltmeYaz(db: Db, kullanici: Kullanici, g: DuzeltmeGovde
   return duzeltmeListesi(db, kullanici);
 }
 
-// Geri alma düzeltmeyle aynı şartı ister ve işlemin tamamınadır; silinmiş hedef geri almayı durdurmaz. Bugünkü düzene dokunmaz.
+// Geri alma, yazmayla aynı şartı ister; silinmiş hedef geri almayı durdurmaz.
+export async function geriAlmaDenetle(db: Db, kullanici: Kullanici, l: readonly DuzeltmeSatiri[]): Promise<void> {
+  yetkiDenetle(kullanici, l);
+  if (l.some(tesisGeneli)) await tesisGeneliDenetle(db, kullanici);
+  const kapsam = await kapsamiAl(db, kullanici);
+  const disi = hedefler(l, 'matris').filter((m) => !kapsamdaMi(kapsam, m));
+  if (disi.length) throw topluKapsamDisi({ isMerkeziIdleri: disi });
+  await kisiKapsamiDenetle(db, kullanici, l);
+}
+
+// Geri alma işlemin tamamınadır ve bugünkü düzene dokunmaz.
 export async function duzeltmeGeriAl(db: Db, kullanici: Kullanici, id: number, gerekce: string): Promise<DuzeltmeListesi> {
   await s.duzenGecmisiniKilitle(db);
   const d = await s.duzeltme(db, id);
   if (d === null) throw bulunamadi('Düzeltme bulunamadı.');
-  yetkiDenetle(kullanici, d.satirlar);
-  if (d.satirlar.some(tesisGeneli)) await tesisGeneliDenetle(db, kullanici);
-  const kapsam = await kapsamiAl(db, kullanici);
-  const disi = hedefler(d.satirlar, 'matris').filter((m) => !kapsamdaMi(kapsam, m));
-  if (disi.length) throw topluKapsamDisi({ isMerkeziIdleri: disi });
-  await kisiKapsamiDenetle(db, kullanici, d.satirlar);
+  await geriAlmaDenetle(db, kullanici, d.satirlar);
   if (d.iptal !== null) throw cakisma('Bu düzeltme zaten geri alınmış.');
   await s.duzeltmeIptalEkle(db, id, gerekce, kullanici.id);
   return duzeltmeListesi(db, kullanici);
