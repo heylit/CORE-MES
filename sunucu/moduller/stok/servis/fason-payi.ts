@@ -9,7 +9,8 @@ import { adimParcasininEmirleri, emrinAlabilecekleri, type AlinabilirPay } from 
 
 // 4758: fasona giden, firmadan dönen, aktarılan ve hurdaya düşen parça yalnız fason adımının emrinindir. Aynı kart ve statü bir istasyonda ya
 // da firmada başka emirle yan yana durabilir; satın alma lotunda emri partiden okunmaz.
-export interface FasonAdimi { uretimEmriId: number; isEmriId: number }
+// yalnizKendi (5051): onaylı fazla gönderimde parça, üst işin (ve orada payı duran kardeş partinin) payından alınmaz.
+export interface FasonAdimi { uretimEmriId: number; isEmriId: number; yalnizKendi?: true }
 interface Satir { partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string; pay: string }
 
 // Firmaya giriş ve çıkış hep emriyle yazılır: satırdan öteki emirlerin orada duranı düşülür. Emirsiz taşınan (elle düzeltme) alınabilir; öteki
@@ -25,7 +26,8 @@ export async function firmadakiPay(
 }
 export const kendiEmirleri = async (db: Db, a: FasonAdimi): Promise<number[]> => [a.uretimEmriId, ...await emrinBirlesmisKollari(db, a.uretimEmriId)];
 // Adımın parçasının partisi emrin, üste katılmış kollarının ya da (kolun ilk adımında) parçayı bırakan üst emrin olabilir.
-export const fasonPartiEmirleri = async (db: Db, a: FasonAdimi): Promise<number[]> => [a.uretimEmriId, ...await adimParcasininEmirleri(db, a.uretimEmriId, a.isEmriId)];
+export const fasonPartiEmirleri = async (db: Db, a: FasonAdimi): Promise<number[]> =>
+  a.yalnizKendi === true ? kendiEmirleri(db, a) : [a.uretimEmriId, ...await adimParcasininEmirleri(db, a.uretimEmriId, a.isEmriId)];
 
 // İstasyondan fasona giden kalite: serbest, sonra şartlı kabul. Karar bekleyen ve red parça girdili rotada fasona gitmez.
 export const FASON_KALITELERI: readonly KaliteDurumu[] = ['serbest', 'sartli'];
