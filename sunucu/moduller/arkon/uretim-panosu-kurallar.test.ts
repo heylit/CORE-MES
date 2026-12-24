@@ -48,6 +48,7 @@ describe('üretim panosu: bölüm kapıları', () => {
     assert.deepEqual(bolumler('arkon.kalite'), ['pano']);
     assert.deepEqual(bolumler('arkon.yonetici'), ['pano', 'sapma', 'hazirlik', 'bakim']);
     assert.deepEqual(bolumler('arkon.operator'), []);
+    assert.deepEqual(bolumler('uretim-emirleri.hazirlik-muaf'), ['hazirlik']);
     assert.deepEqual(bolumler('sayfa.kuyruk'), []);
   });
   test('ucun kapısını geçen her işlem Pano bölümünü açar', () => {

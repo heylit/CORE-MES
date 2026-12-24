@@ -10,9 +10,11 @@ import { araliklariBirlestir, kesisimDakika } from './kurallar.ts';
 // 4714: Üretim'in tek panosunun saf kuralları. Sayılar sahibi modüllerden gelir; burada yalnız birleştirilir, sıralanır ve sayılır.
 const kapi = (k: { islem: string; veya: readonly string[] }): readonly string[] => [k.islem, ...k.veya];
 
-// Bölümü açan işlemler: bugünkü ekranının kapısı. Hazırlık maddesi amire kapalıdır (HAZIRLIK_MADDESI_OKUMA ile aynı liste).
+// Bölümü açan işlemler: bugünkü ekranının kapısı. Hazırlık bölümünü, eksik maddeyi geçebilen müdürler de okur (4965): yazma yolları ve
+// Hazırlık sayfası kendi kapılarıyla kapalı kalır.
 export const PANO_BOLUM_ISLEMLERI = {
-  pano: kapi(ARKON_SEKME_KAPILARI.pano), sapma: kapi(ARKON_SEKME_KAPILARI.anomali), hazirlik: kapi(ARKON_SEKME_KAPILARI['hazirlik-isler']), bakim: kapi(ARKON_SEKME_KAPILARI.bakim),
+  pano: kapi(ARKON_SEKME_KAPILARI.pano), sapma: kapi(ARKON_SEKME_KAPILARI.anomali),
+  hazirlik: [...kapi(ARKON_SEKME_KAPILARI['hazirlik-isler']), 'uretim-emirleri.hazirlik-muaf'], bakim: kapi(ARKON_SEKME_KAPILARI.bakim),
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 export type PanoBolumu = keyof typeof PANO_BOLUM_ISLEMLERI;
 export const bolumAcikMi = (bolum: PanoBolumu, islemler: readonly string[]): boolean => PANO_BOLUM_ISLEMLERI[bolum].some((i) => islemler.includes(i));

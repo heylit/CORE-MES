@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
-import { arkonAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
+import { YENI_EKRAN_ISLEMI } from '../../../../ortak/rota/yeni-ekran.tsx';
+import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
 import { depoModulu } from '../veri/depo.ts';
 import { ornekCevap } from './ornek.ts';
 
 // 4714: Üretim > Tablo ekranı. Sayılar sunucudan gelir; ekran yalnız okur. Veri uydurmadır (ornek.ts).
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
-const ac = async (c: UretimPanosuCevabi = ornekCevap(), adres = '/arkon/uretim?bolum=tablo', sunucu: Parameters<typeof sunucuKur>[1] = {}) => {
-  const istekler = sunucuKur(YONETICI, { ...sunucu, uclar: { 'GET /arkon/uretim-panosu': c, ...sunucu?.uclar } });
+const ac = async (c: UretimPanosuCevabi = ornekCevap(), adres = '/arkon/uretim?bolum=tablo', sunucu: Parameters<typeof sunucuKur>[1] = {}, kisi: Deneme = YONETICI) => {
+  const istekler = sunucuKur(kisi, { ...sunucu, uclar: { 'GET /arkon/uretim-panosu': c, ...sunucu?.uclar } });
   arkonAc(adres);
   const b = await screen.findByRole('region', { name: 'Üretim tablosu' }, { timeout: 15000 });
   const tablo = await within(b).findByRole('table', { name: 'Üretim' }, { timeout: 15000 });
@@ -143,6 +144,20 @@ describe('Üretim tablosu (4714)', () => {
     expect(within(satir(tablo, '1ORN-UE-1')).queryByRole('button', { name: /Hazırla|Gönder|Geri çek/ })).toBeNull();
     fireEvent.click(within(satir(tablo, '2ORN-UE-2')).getByRole('button', { name: 'Hazırla: ORN-UE-2 OP 10' }));
     await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/arkon/hazirlik/tmi-ie-12'));
+  }, 30000);
+
+  // Bölüm müdürde dolu gelir; düğme ve bağlantıyı kapatan yalnız Hazırlık sayfasının kapısıdır.
+  it('4965: müdür hazırlığı ve eksik maddeyi görür; Hazırla, Gönder ve "Hazırlığı aç" çıkmaz', async () => {
+    const mudur: Deneme = { rol: 'lead', kullanici: { id: 8, ad: 'Deneme Mudur', islemler: ['sayfa.arkon', 'arkon.amir', 'uretim-emirleri.hazirlik-muaf', YENI_EKRAN_ISLEMI] } };
+    const { tablo } = await ac(ornekCevap(), undefined, { belgeler: BELGELER }, mudur);
+    const s = satir(tablo, '2ORN-UE-2');
+    const hucre = s.querySelectorAll('th, td')[basliklar(tablo).indexOf('Hazırlık') + 1]!;
+    expect(hucre.textContent).toMatch(/\d/);
+    expect(within(tablo).queryByRole('button', { name: /Hazırla|Gönder/ })).toBeNull();
+    fireEvent.click(s);
+    const p = await screen.findByRole('dialog', { name: 'ORN-UE-2 OP 10 · Freze' });
+    expect(within(p).getByText('Malzeme (girdi stoğu)').closest('li')!.textContent).toContain('Eksik');
+    expect(within(p).queryByRole('link', { name: 'Hazırlığı aç' })).toBeNull();
   }, 30000);
 
   it('Gönder, işi Hazırlık\'ın gönderme penceresine kimliğiyle taşır', async () => {
