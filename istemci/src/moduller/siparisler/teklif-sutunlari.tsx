@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Teklif } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BirlesikTeklifSatiri } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, type LogoRozetBilgisi, type Sutun } from '../../ortak/arayuz/index.ts';
+import { logoRozetAdi, LogoRozetHucresi, Rozet, type LogoRozetBilgisi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { eksikHucreMetni, eksikHucresi } from '../logo/disari.ts';
 import { TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, tarihMetni, zamanMetni } from './gorunum.ts';
 import { logoCsv, logoHucresi, logoSatiri, type LogoSatiri } from './logo-satiri.tsx';
@@ -60,7 +60,7 @@ export function teklifSutunlariKur({ satirlar, arsivde, logo, eksigiAc, pdf }: {
   const kodlu = !arsivde && satirlar.some((t) => t.kaynak === 'core' && t.firmaKodu !== null);
   const logoSutunu: Sutun<Teklif> = {
     anahtar: 'logo', baslik: 'Logo', suzgecsiz: true, hucre: (t) => <LogoRozetHucresi bilgi={logo.durum(t.id)} hata={logo.hata} />,
-    csv: (t) => { const d = logo.durum(t.id); return d === null ? '' : LOGO_DURUM_ADI[d.durum]; },
+    csv: (t) => { const d = logo.durum(t.id); return d === null ? '' : logoRozetAdi(d); },
   };
   const birlesik = (x: Sutun<Teklif>): Sutun<TeklifSatiri> => {
     const { csv, ...oteki } = x;

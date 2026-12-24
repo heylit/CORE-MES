@@ -184,7 +184,7 @@ describe('elle bağlama, sahte köprüyle (3360-2; gerçek PostgreSQL)', () => {
     assert.deepEqual(await giden('siparisler-teklifi', (await sira('teklif')).id), { son_sonuc: 'zaten-vardi', logo_kayit_no: '61', elle: true });
     const rozet = await istek('eb-satis-oku', 'GET', `/logo/belge-durumlari?tur=teklif&id=${String(teklifId)}`);
     assert.equal(rozet.durum, 200, JSON.stringify(rozet.govde));
-    assert.deepEqual((rozet.govde as LogoRozetCevabi).durumlar, [{ id: teklifId, durum: 'logoda', kayitNo: '61', neden: null, elle: true }]);
+    assert.deepEqual((rozet.govde as LogoRozetCevabi).durumlar, [{ id: teklifId, durum: 'logoda', kayitNo: '61', neden: null, elle: true, logodaki: null }]);
     await assert.rejects(bagla('teklif', teklifId, 61, 'ORN-BAG'), /zaten Logo'da \(kayıt 61\)/);
     const tekrar = await ara('teklif', 'ORN-BAG', teklifId);
     assert.match(tekrar.baglanacak?.engel ?? '', /zaten Logo'da/);

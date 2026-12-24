@@ -3,7 +3,7 @@ import type { SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { LogoRozetCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { SiparisListeKalemi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BirlesikSiparisSatiri } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, type LogoRozetBilgisi, type Sutun } from '../../ortak/arayuz/index.ts';
+import { logoRozetAdi, LogoRozetHucresi, Rozet, type LogoRozetBilgisi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { BEKLEYEN_HALI, EksikDugmesi, eksikHucreMetni, eksikOzeti, logoPenceresiIpucu } from '../logo/disari.ts';
 import { SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, terminMetni, zamanMetni } from './gorunum.ts';
@@ -201,7 +201,7 @@ export function sutunlariKur({ bakis, satirlar, fiyatGorur, arsivde, eksigiAc, p
   // 3344: Logo'ya gidiş rozeti.
   const logoSutunu: Sutun<Siparis> = {
     anahtar: 'logo', baslik: 'Logo', suzgecsiz: true, hucre: (s) => <LogoRozetHucresi bilgi={bakis.logo(s.id)} hata={bakis.logoHata} />,
-    csv: (s) => { const d = bakis.logo(s.id); return d === null ? '' : LOGO_DURUM_ADI[d.durum]; },
+    csv: (s) => { const d = bakis.logo(s.id); return d === null ? '' : logoRozetAdi(d); },
   };
   // 4763: neyin eksik olduğu; Logo'da kalan satır ya da bekleyen belgede düğme, eksiği tamamlama penceresini açar.
   const eksikDugmesi = (s: Satir, metin: string, ipucu: string | undefined): ReactNode => (

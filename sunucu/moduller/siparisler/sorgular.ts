@@ -1337,6 +1337,26 @@ export async function logoBasarisiYaz(db: Db, tur: 'teklif' | 'siparis', id: num
   )).length > 0;
 }
 
+// 4635: Logo'daki halle karşılaştırılacak CORE tarafı. Taslak düzenlenince silinen kalemin eski satır bağı okunmaz.
+export function siparisDurumlari(db: Db, idler: readonly number[]): Promise<{ id: number; durum: SiparisDurumu }[]> {
+  return db.sorgu('SELECT id, durum FROM siparisler_siparis WHERE id = ANY($1::int[])', [idler]);
+}
+export function siparisinLogoSatirBaglari(db: Db, siparisId: number): Promise<{ satirId: number; ref: string }[]> {
+  return db.sorgu(
+    `SELECT s.id AS "satirId", r.value AS ref FROM siparisler_logo_gonderim g CROSS JOIN LATERAL jsonb_each_text(g.satir_refleri) r
+       JOIN siparisler_siparis_satiri s ON s.id::text = r.key AND s.siparis_id = g.siparis_id
+      WHERE g.tur = 'siparis' AND g.siparis_id = $1 AND g.durum = 'gonderildi'`, [siparisId]);
+}
+export function logodakiTeklifSurumleri(db: Db, teklifIdler: readonly number[]): Promise<{
+  teklifId: number; kayitNo: string; surumNo: number; durum: TeklifDurumu; kabulSurumu: number | null; sonSurum: number;
+}[]> {
+  return db.sorgu(
+    `SELECT g.teklif_id AS "teklifId", g.logo_kayit_no AS "kayitNo", g.surum_no AS "surumNo", t.durum, t.kabul_surumu AS "kabulSurumu",
+            (SELECT max(v.surum_no) FROM siparisler_teklif_surumu v WHERE v.teklif_id = g.teklif_id)::int AS "sonSurum"
+       FROM siparisler_logo_gonderim g JOIN siparisler_teklif t ON t.id = g.teklif_id
+      WHERE g.tur = 'teklif' AND g.durum = 'gonderildi' AND g.logo_kayit_no IS NOT NULL AND g.teklif_id = ANY($1::int[])`, [teklifIdler]);
+}
+
 // 4153: satış teklifi gönderimi kapalıyken bekleyen teklif sırası Logo'ya hiç gitmeyecek diye işaretlenir; işaret anahtar açılınca kalkmaz.
 export async function teklifSiralariGonderilmeyecek(db: Db, idler: readonly number[]): Promise<void> {
   await db.sorgu(`UPDATE siparisler_logo_gonderim SET durum = 'gonderilmeyecek', hata = NULL

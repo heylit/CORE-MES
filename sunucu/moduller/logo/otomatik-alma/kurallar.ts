@@ -1,7 +1,7 @@
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { hataOzeti } from '#cekirdek/zamanlayici.ts';
 import type { AyarAnahtari } from '#paylasilan/ayarlar.ts';
-import type { LogoAlinamayanDurumu, LogoOtomatikAlmaTuru, LOGODAN_ALMA_SATIR_DURUMLARI } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoAlinamayanDurumu, LogodakiDurum, LogodakiHal, LogodakiSatir, LogoOtomatikAlmaTuru, LOGODAN_ALMA_SATIR_DURUMLARI } from '#paylasilan/sozlesme/logo.ts';
 import type { LogoBekleyenHali, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { DOVIZ_FIYATI_ILETILERI, logoBirimFiyati, LOGO_DOVIZ_TURLERI } from '../kurallar.ts';
 import type { LogoFiyatliSatir } from '../kurallar.ts';
@@ -147,6 +147,45 @@ export function satisSatirDurumlari(i: SatisSiparisiIcerigi): LogoSatirDurumu[] 
   return i.satirlar.map((x) => ({
     ref: x.logoKayitNo, kod: x.kod, miktar: x.miktar, sevkEdilen: x.sevkEdilen, kapali: x.kapali, iptal: x.iptal, onayDurumu: x.onayDurumu ?? null,
   }));
+}
+
+// 4635 D3: siparişin Logo'daki hali satırlarından çıkar. İptal satır sayılmaz; kapanan ya da bütünü sevk edilen satır kapalıdır. Satırı
+// okunmamış siparişte null (Logo'daki hali bilinmiyor).
+export const LOGO_SATIS_SEVK_EDILEMEZ = 2;
+type LogodakiOzet = Pick<LogodakiDurum, 'hal' | 'oneri' | 'sevkEdilemez'>;
+export function siparisinLogodakiHali(g: { yok: boolean; iptal: boolean | null; satirlar: readonly LogoSatirDurumu[] | null }): LogodakiOzet | null {
+  const duz = (hal: LogodakiHal): LogodakiOzet => ({ hal, oneri: 0, sevkEdilemez: 0 });
+  if (g.yok) return duz('yok');
+  if (g.iptal === true) return duz('iptal');
+  if (g.satirlar === null || g.satirlar.length === 0) return null;
+  const gecerli = g.satirlar.filter((x) => !x.iptal);
+  if (gecerli.length === 0) return duz('iptal');
+  const acik = gecerli.filter((x) => !x.kapali && !(Number(x.sevkEdilen) > 0 && Number(x.sevkEdilen) >= Number(x.miktar)));
+  if (acik.length === 0) return duz('kapandi');
+  const oneri = acik.filter((x) => x.onayDurumu === LOGO_SATIS_ONERI).length;
+  const sevkEdilemez = acik.filter((x) => x.onayDurumu === LOGO_SATIS_SEVK_EDILEMEZ).length;
+  const kismi = acik.length < gecerli.length || acik.some((x) => Number(x.sevkEdilen) > 0);
+  const hal = kismi ? 'kismi' : oneri === acik.length ? 'oneri' : sevkEdilemez === acik.length ? 'sevk-edilemez' : 'acik';
+  return { hal, oneri, sevkEdilemez };
+}
+export function siparisLogodanFarkli(core: 'taslak' | 'onayli' | 'kapandi' | 'iptal', hal: LogodakiHal): boolean {
+  const logodaBitti = hal === 'kapandi' || hal === 'iptal' || hal === 'yok';
+  return core === 'iptal' ? hal !== 'iptal' && hal !== 'yok' : core === 'kapandi' ? hal !== 'kapandi' : logodaBitti;
+}
+export function satirinLogoOnayi(onayDurumu: number | null): LogodakiSatir['onay'] {
+  return onayDurumu === LOGO_SATIS_ONERI ? 'oneri' : onayDurumu === LOGO_SATIS_SEVK_EDILEMEZ ? 'sevk-edilemez'
+    : onayDurumu === LOGO_SATIS_SEVK_EDILEBILIR ? 'sevk-edilebilir' : null;
+}
+
+// 4635 D4: teklifin Logo'daki onay durumu; tanınmayan kod null (uydurulmaz).
+const TEKLIF_HALI: Readonly<Record<number, LogodakiHal>> = { 0: 'teklif-oneri', 1: 'onay-bekliyor', 2: 'onaylanmadi', 4: 'onaylandi' };
+export function teklifinLogodakiHali(g: { yok: boolean; iptal: boolean | null; logoDurumu: number | null }): LogodakiHal | null {
+  return g.yok ? 'yok' : g.iptal === true ? 'iptal' : g.logoDurumu === null ? null : TEKLIF_HALI[g.logoDurumu] ?? null;
+}
+// beklenen: CORE'daki teklifin Logo'da olması gereken onay durumu (1, 2, 4). Öneri ve onay bekliyor ikisi de karar verilmemiş demektir.
+export function teklifLogodanFarkli(beklenen: 1 | 2 | 4, hal: LogodakiHal): boolean {
+  if (hal === 'iptal' || hal === 'yok') return beklenen !== 2;
+  return beklenen === 1 ? hal !== 'teklif-oneri' && hal !== 'onay-bekliyor' : hal !== (beklenen === 4 ? 'onaylandi' : 'onaylanmadi');
 }
 
 // 4635: başlıktaki Logo iptali (türler ek.iptal'e yazar); bilinmiyorsa null.
