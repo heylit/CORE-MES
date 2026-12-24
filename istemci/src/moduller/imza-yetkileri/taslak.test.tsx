@@ -192,3 +192,14 @@ describe('Taslak ekranı (4674 D3)', () => {
     expect(yazmalar).toEqual([{ yol: '/taslak/belge', govde: { taslakId: 7, surum: 5, belgeNo: 'ORN-BLG-2', belgeAdi: null, belgeSahibi: null, kurallar: ['ORN iki'] } }]);
   });
 });
+
+describe('taslağa götüren düğme (4974)', () => {
+  it('eksik iş varsa sayıyı söyler, yoksa "Taslağı aç" der', async () => {
+    kur(taslakKur([EKSIK, TUTARLI]), { yol: '/' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Taslakta 1 iş eksik, tamamla' }));
+    expect(await screen.findByText('ORN limitsiz iş')).toBeTruthy();
+    cleanup();
+    kur(taslakKur([TUTARLI]), { yol: '/' });
+    expect(await screen.findByRole('button', { name: 'Taslağı aç' })).toBeTruthy();
+  });
+});
