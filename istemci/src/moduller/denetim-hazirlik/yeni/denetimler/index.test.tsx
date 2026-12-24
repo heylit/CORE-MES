@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { CevapGovdesi, IcDenetimCevabi, IcDenetimlerCevabi, IcDenetimSorusu } from '#paylasilan/sozlesme/ic-denetimler.ts';
-import { baglamlaAc, sahteSunucu, YONETICI } from '../test-ortak.tsx';
+import type { Depo } from '../tipler.ts';
+import { baglamlaAc, ornekDepo, sahteSunucu, YONETICI } from '../test-ortak.tsx';
 import { IcDenetimler } from './index.tsx';
 import { bosForm, taslaklariSakla } from './kurallar.ts';
 
@@ -20,7 +21,7 @@ const PLANLI: IcDenetimCevabi = {
 const suren = (sorular: IcDenetimSorusu[]): IcDenetimCevabi => ({ ...PLANLI, durum: 'suruyor', baslama: '2030-01-15T09:00:00+03:00', surum: 2, soruSayisi: sorular.length, sorular });
 
 // Uçların bellekteki karşılığı: sürüm ve kapanış denetimi gerçek sunucudaki gibidir.
-function sunucu(ilk: IcDenetimCevabi | null = PLANLI, yazabilir = true) {
+function sunucu(ilk: IcDenetimCevabi | null = PLANLI, yazabilir = true, depo?: Depo) {
   let d = ilk;
   let kopuk = false;
   const gidenler: { yol: string; govde: unknown }[] = [];
@@ -30,7 +31,7 @@ function sunucu(ilk: IcDenetimCevabi | null = PLANLI, yazabilir = true) {
   });
   const tamam = (y: IcDenetimCevabi) => { d = { ...y, cevapSayisi: y.sorular.filter((s) => s.cevap).length }; return { durum: 200, govde: d }; };
   const cakisma = (neden: string, mesaj: string) => ({ durum: 409, govde: { kod: 'CAKISMA', mesaj, ayrinti: { neden } } });
-  sahteSunucu({ yazabilir, kullanici: yazabilir ? YONETICI : { ...YONETICI, islemler: ['sayfa.denetim-hazirlik', 'denetim-hazirlik.oku'] }, ek: (yontem, yol, g) => {
+  sahteSunucu({ ...(depo ? { depo } : {}), yazabilir, kullanici: yazabilir ? YONETICI : { ...YONETICI, islemler: ['sayfa.denetim-hazirlik', 'denetim-hazirlik.oku'] }, ek: (yontem, yol, g) => {
     if (!yol.startsWith(YOL)) return null;
     if (yontem === 'GET') return { durum: 200, govde: yol === YOL ? liste() : d };
     gidenler.push({ yol: yol.slice(YOL.length), govde: g });
@@ -285,5 +286,15 @@ describe('İç denetimler', () => {
     await denetimiAc();
     expect(screen.getByText(/Yazdığınız kaydedilmedi: Soru 1: Gözlem, "Yazılmayan"/)).toBeTruthy();
     expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('eski kayıtta bitmemiş denetim varsa söyler; bitmiş olanı saymaz', async () => {
+    const depo = ornekDepo();
+    const yarim = { id: 'r1', pid: 'p1', pname: 'ORN Süreç', date: '2029-12-01', aud: '', audId: '', done: false, items: [] };
+    depo.data[depo.active]!.ic.runs = [yarim, { ...yarim, id: 'r2', done: true }];
+    sunucu(null, true, depo);
+    await listeyiAc();
+    expect(screen.getByText(/Eski kayıtta bitmemiş 1 iç denetim var/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Eski kaydı aç' })).toBeTruthy();
   });
 });

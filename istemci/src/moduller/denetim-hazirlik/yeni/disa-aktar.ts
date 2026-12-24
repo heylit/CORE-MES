@@ -22,25 +22,31 @@ export function icsKatla(satir: string): string {
   return out.join('\r\n ');
 }
 
-export function icsOlayi(a: Denetim, profil: Profil, simdi: Date = new Date()): string[] {
+export interface TakvimOlayi { kimlik: string; baslik: string; aciklama: string; baslangic: string; bitis: string; sonGun: boolean }
+
+export function icsEtkinligi(o: TakvimOlayi, simdi: Date = new Date()): string[] {
   const damga = simdi.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const baslik = icsKacis(denetimBasligi(a, profil));
+  const baslik = icsKacis(o.baslik);
   const L = [
-    'BEGIN:VEVENT', `UID:${a.id}@denetim-hazirlik`, `DTSTAMP:${damga}`, `DTSTART;VALUE=DATE:${a.date.replace(/-/g, '')}`,
-    `DTEND;VALUE=DATE:${gunEkle(a.end || a.date, 1).replace(/-/g, '')}`, `SUMMARY:${baslik}`, `DESCRIPTION:${icsKacis(denetimAciklamasi(a))}`,
-    `TRANSP:${a.kind === 'deadline' ? 'TRANSPARENT' : 'OPAQUE'}`,
+    'BEGIN:VEVENT', `UID:${o.kimlik}@denetim-hazirlik`, `DTSTAMP:${damga}`, `DTSTART;VALUE=DATE:${o.baslangic.replace(/-/g, '')}`,
+    `DTEND;VALUE=DATE:${gunEkle(o.bitis, 1).replace(/-/g, '')}`, `SUMMARY:${baslik}`, `DESCRIPTION:${icsKacis(o.aciklama)}`,
+    `TRANSP:${o.sonGun ? 'TRANSPARENT' : 'OPAQUE'}`,
   ];
-  for (const tr of a.kind === 'deadline' ? ['-P3D', '-P1D'] : ['-P14D', '-P1D']) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${tr}`, `DESCRIPTION:${baslik}`, 'END:VALARM');
+  for (const tr of o.sonGun ? ['-P3D', '-P1D'] : ['-P14D', '-P1D']) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `TRIGGER:${tr}`, `DESCRIPTION:${baslik}`, 'END:VALARM');
   L.push('END:VEVENT');
   return L;
 }
 
-export function icsDosyasi(liste: readonly { a: Denetim; profil: Profil }[], simdi: Date = new Date()): string {
-  let L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Denetim Hazirlik//TR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
-  for (const o of liste) L = L.concat(icsOlayi(o.a, o.profil, simdi));
-  L.push('END:VCALENDAR');
+export function icsTakvimi(olaylar: readonly TakvimOlayi[], simdi: Date = new Date()): string {
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Denetim Hazirlik//TR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...olaylar.flatMap((o) => icsEtkinligi(o, simdi)), 'END:VCALENDAR'];
   return `${L.map(icsKatla).join('\r\n')}\r\n`;
 }
+
+const eskiOlay = (a: Denetim, profil: Profil): TakvimOlayi => ({
+  kimlik: a.id, baslik: denetimBasligi(a, profil), aciklama: denetimAciklamasi(a), baslangic: a.date, bitis: a.end || a.date, sonGun: a.kind === 'deadline',
+});
+export const icsOlayi = (a: Denetim, profil: Profil, simdi: Date = new Date()): string[] => icsEtkinligi(eskiOlay(a, profil), simdi);
+export const icsDosyasi = (liste: readonly { a: Denetim; profil: Profil }[], simdi: Date = new Date()): string => icsTakvimi(liste.map((o) => eskiOlay(o.a, o.profil)), simdi);
 
 export const guvenliAd = (v: string): string => v.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '-');
 

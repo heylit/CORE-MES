@@ -43,7 +43,8 @@ export interface DenetimBaglami {
   geriAl: () => void;
   geriAlinabilir: boolean;
   bildir: (metin: string, secenek?: { geriAl?: boolean; ton?: 'tamam' | 'bilgi' | 'hata' }) => void;
-  yetki: { yazabilir: boolean; yonetici: boolean };
+  // yazabilir ve yonetici eski kayıt içindir; iç denetim, soru listesi ve belge denetimi denetimYazabilir'e bakar.
+  yetki: { yazabilir: boolean; yonetici: boolean; denetimYazabilir: boolean };
   kayit: KayitDurumu;
   // Başkası önce yazdığı için kayda girmeyen değerler; `kayittaki` kaydın güncel hâlidir.
   cakismalar: readonly Cakisma[];
@@ -103,7 +104,7 @@ export function DenetimSaglayici({ yukleme, gorunum: kod, children }: Ozellikler
   const [yiginSurumu, yiginDegisti] = useState(0);
   const kisiId = yukleme.ben.kisi.id;
   const [ekran, ekranYaz] = useState<EkranDurumu>(() => ekranDurumuOku(kisiId, etkinProfil(yukleme.depo)));
-  const yetki = useMemo(() => ({ yazabilir: yukleme.ben.yazabilir, yonetici: yukleme.ben.yonetici }), [yukleme.ben]);
+  const yetki = useMemo(() => ({ yazabilir: yukleme.ben.yazabilir, yonetici: yukleme.ben.yonetici, denetimYazabilir: yukleme.ben.denetimYazabilir }), [yukleme.ben]);
 
   // Ekran firma adını Sistem Ayarları'ndan görür (1946 b); yazmalar ham depoya (simdiki) gider.
   const gorunen = useMemo(() => firmaAdiyla(depo, kurumAdi), [depo, kurumAdi]);

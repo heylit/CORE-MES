@@ -197,7 +197,7 @@ function ListeAyrintisi({ id, geri, departmanlar }: { id: number; geri: () => vo
       <Dugme simge="chev-left" onClick={geri}>Listelere dön</Dugme>
       <Kart
         baslik={l.ad} baslikEki={<DurumRozetleri l={l} />}
-        sag={yetki.yazabilir && <Dugme simge="edit" onClick={() => { acikYaz('liste'); }}>Listeyi düzenle</Dugme>}
+        sag={yetki.denetimYazabilir && <Dugme simge="edit" onClick={() => { acikYaz('liste'); }}>Listeyi düzenle</Dugme>}
       >
         <div className="tc-dhs-icerik">
           <p className="tc-dhs-not">{l.departman ? `Bölüm: ${l.departman.ad}` : 'Tek bölüme bağlı değil'}</p>
@@ -207,7 +207,7 @@ function ListeAyrintisi({ id, geri, departmanlar }: { id: number; geri: () => vo
               <SoruOkuma sorular={l.taslakSorular} etiket="Taslaktaki sorular" />
             </section>
           )}
-          {yetki.yazabilir && (
+          {yetki.denetimYazabilir && (
             <div className="tc-dhs-dugmeler">
               <Dugme tur={l.taslak?.soruSayisi ? 'ikincil' : 'birincil'} simge="edit" onClick={() => { acikYaz('taslak'); }}>{l.taslak ? 'Taslağı düzenle' : 'Yeni sürüm hazırla'}</Dugme>
               {l.taslak && l.taslak.soruSayisi > 0 && <Dugme tur="birincil" simge="check" onClick={() => { acikYaz('yayim'); }}>Yayımla</Dugme>}
@@ -252,7 +252,7 @@ export function SoruListeleri() {
     <div className="tc-dhs">
       <Kart
         baslik="Soru listeleri"
-        sag={yetki.yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz(true); }}>Yeni liste</Dugme>}
+        sag={yetki.denetimYazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz(true); }}>Yeni liste</Dugme>}
       >
         <div className="tc-dhs-icerik">
           <p className="tc-dhs-not">İç denetimde sorulacak sorular. Denetim, listenin yayındaki sürümüyle başlar.</p>

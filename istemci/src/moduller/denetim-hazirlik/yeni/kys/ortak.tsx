@@ -1,10 +1,12 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { CokSatir, Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { useDenetim } from '../baglam.tsx';
 import { rolAdi } from '../kurallar/kys.ts';
 import type { Kys, KysSekmesi } from '../tipler.ts';
+import { OLCU_ALETI_YOLU } from '../veri.ts';
 import type { RolSatiri } from './semalar.ts';
 
 // KYS sekmelerinin ortak küçük parçaları: alt sekme bağlantısı, olgunluk halkası, oran çubuğu, kişi önerisi listesi.
@@ -18,14 +20,16 @@ export const yuzdeTonu = (p: number | null): YuzdeTonu => (p === null ? 'soluk' 
 const ALT_SEKME_ADI: Record<string, string> = {
   gorev: 'Görev tanımları', surec: 'Süreçler', dosya: 'Dosyalama', rutin: 'Rutin görevler', blok: 'Yapı taşları', yol: 'Yol haritası',
 };
-const GORUNUM_ADI: Record<string, string> = { kontrol: 'Öz değerlendirme', takvim: 'Takvim', hazirlik: 'Hazırlık', kalib: 'Kalibrasyon' };
+const GORUNUM_ADI: Record<string, string> = { kontrol: 'Öz değerlendirme', takvim: 'Takvim', hazirlik: 'Hazırlık' };
 
 // kLink: "go:<görünüm>" başka bölüme, düz ad KYS alt sekmesine gider.
 export function KysBaglantisi({ hedef }: { hedef: string }) {
   const d = useDenetim();
+  const gezin = useNavigate();
   if (!hedef) return null;
+  if (hedef === 'go:kalib') return <Dugme className="tc-dhk-baglanti" onClick={() => { void gezin(OLCU_ALETI_YOLU); }}>Ölçü Aletleri<Simge ad="chev-right" boyut="k" /></Dugme>;
   if (hedef.startsWith('go:')) {
-    const v = hedef.slice(3) as 'kontrol' | 'takvim' | 'hazirlik' | 'kalib';
+    const v = hedef.slice(3) as 'kontrol' | 'takvim' | 'hazirlik';
     return <Dugme className="tc-dhk-baglanti" onClick={() => { d.git(v); }}>{GORUNUM_ADI[v] ?? v}<Simge ad="chev-right" boyut="k" /></Dugme>;
   }
   return <Dugme className="tc-dhk-baglanti" onClick={() => { d.git('kys', { kys: hedef as KysSekmesi }); }}>{ALT_SEKME_ADI[hedef] ?? hedef}<Simge ad="chev-right" boyut="k" /></Dugme>;

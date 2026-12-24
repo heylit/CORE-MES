@@ -3,7 +3,6 @@ import { KYSB } from '../icerik/kys-yapi.ts';
 import { PROGRAMLAR } from '../icerik/programlar.ts';
 import { bosProfil, depoOku, yeniDenetim } from '../normalize.ts';
 import type { Cihaz, Surec } from '../tipler.ts';
-import { bugunListesi, gecikmisSayisi } from './bugun.ts';
 import { haftalariKur } from './hafta.ts';
 import { icBaslat, icBitir, sahaBaslat, SAHA_SABLONLARI, icOtomatikPlan, icPlanSatirlari, icVadesiGelenler } from './ic-denetim.ts';
 import { cihazDurumu } from './kalibrasyon.ts';
@@ -113,19 +112,6 @@ describe('haftalık program', () => {
     expect(plan?.weeks.some((w) => w.cur)).toBe(true);
     if (plan) p.pw.iso9001.wkAnchor = plan.capa;
     expect(haftalariKur(kuralBaglami(p, 'iso9001'))?.capaDegisti).toBe(false);
-  });
-});
-
-describe('Bugün', () => {
-  it('geciken kalibrasyon ve geçmiş denetim "gec" grubundadır; menü sayısı bundan gelir', () => {
-    const p = bosProfil();
-    const a = yeniDenetim({ prog: 'iso9001', date: '2026-06-10' });
-    p.audits.push(a);
-    const kb = kuralBaglami(p, 'iso9001');
-    const liste = bugunListesi(kb, [cihaz({ last: '2025-01-01', nx: '2026-01-01' })]);
-    expect(liste.find((x) => x.src === 'Kalibrasyon')).toMatchObject({ g: 'gec', eylem: { tur: 'kalibrasyon', id: 'c1' } });
-    expect(liste.some((x) => x.g === 'gec' && x.t.includes('sonucu girilmedi'))).toBe(true);
-    expect(gecikmisSayisi(kb, [])).toBe(liste.filter((x) => x.g === 'gec' && x.src !== 'Kalibrasyon').length);
   });
 });
 
