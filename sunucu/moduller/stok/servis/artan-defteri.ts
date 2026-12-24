@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { kapananAileler } from '../../uretim-emirleri/disari.ts';
-import { artanPaylari, type ArtanDevri, type ArtanHareketi, type ArtanPayi } from '../artan-kurallar.ts';
+import { artanDokumu, type ArtanDevri, type ArtanHareketi, type ArtanDokumu, type ArtanPayi } from '../artan-kurallar.ts';
 import { binde } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirAilesi, emirleriyle } from './kol-emri.ts';
@@ -11,20 +11,30 @@ export type ArtanDefteri = (x: Yer) => readonly ArtanPayi[];
 const satirNo = (x: Yer): string => [x.malzemeId, x.statuId, x.konumId, x.partiId, x.kaliteDurumu ?? 'serbest'].join(':');
 const urunVeHal = (satir: string): string => satir.split(':', 2).join(':');
 
-export async function artanDefteri(db: Db, malzemeler: readonly number[]): Promise<ArtanDefteri> {
+// Bitmiş işlerden artanı ya da açık eksisi olan satırlar, yeriyle.
+export interface DokumSatiri extends ArtanDokumu { yer: sorgular.ArtanYeri }
+export async function artanDokumuOku(db: Db, malzemeler: readonly number[]): Promise<Map<string, DokumSatiri>> {
   const ham = malzemeler.length === 0 ? [] : await sorgular.artanHareketleri(db, [...new Set(malzemeler)]);
   const emirler = [...new Set(ham.flatMap((h) => [h.uretimEmriId ?? [], h.yeniEmirId ?? []].flat()))];
-  if (emirler.length === 0) return () => [];
+  if (emirler.length === 0) return new Map();
   // Emre katılmış kolun parçası katıldığı emrindir.
   const ana = new Map((await emirleriyle(db, emirler.map((e) => ({ asil: e, uretimEmriId: e })))).map((x) => [x.asil, x.uretimEmriId]));
   const kapananlar = await kapananAileler(db, [...ana.values()]);
-  if (kapananlar.length === 0) return () => [];
+  if (kapananlar.length === 0) return new Map();
   const { ustleri } = await emirAilesi(db, [...new Set(ana.values())]);
   const hareketler = ham.map((h): ArtanHareketi | ArtanDevri => {
     const [kaynak, hedef] = [h.kaynak, h.hedef].map((u) => (u === null ? null : satirNo({ malzemeId: h.malzemeId, ...u })));
     const emirId = h.uretimEmriId === null ? null : ana.get(h.uretimEmriId)!;
     return h.yeniEmirId === null ? { emirId, kaynak: kaynak!, hedef: hedef!, miktar: binde(h.miktar), eksi: h.eksi } : { satir: kaynak!, eskiEmirId: emirId!, yeniEmirId: ana.get(h.yeniEmirId)!, miktar: binde(h.miktar) };
   });
-  const paylar = artanPaylari(hareketler, kapananlar, urunVeHal, ustleri);
-  return (x) => (x.statuId === null ? [] : paylar.get(satirNo(x)) ?? []);
+  const yerler = new Map(ham.flatMap((h) => [h.kaynak, h.hedef].flatMap((u) => (u === null ? [] : [{ malzemeId: h.malzemeId, ...u }]))).map((y) => [satirNo(y), y]));
+  return new Map([...artanDokumu(hareketler, kapananlar, urunVeHal, ustleri)].map(([no, d]) => [no, { ...d, yer: yerler.get(no)! }]));
+}
+export const dokumunDefteri = (dokum: ReadonlyMap<string, DokumSatiri>): ArtanDefteri => (x) => (x.statuId === null ? [] : dokum.get(satirNo(x))?.paylar ?? []);
+export const artanDefteri = async (db: Db, malzemeler: readonly number[]): Promise<ArtanDefteri> => dokumunDefteri(await artanDokumuOku(db, malzemeler));
+// İşin operasyondaki açık eksisi. İş yazılmadan gelmiş parça lotsuz satırda eksiyi kapatmış görünür; sahibi bitmiş işse eksi açıktır, onu defter bilir.
+export async function defterdekiEksiler(db: Db, malzemeler: readonly number[]): Promise<(y: { malzemeId: number; statuId: number; uretimEmriId: number }) => bigint> {
+  const satirlar = [...(await artanDokumuOku(db, malzemeler)).values()];
+  return (y) => satirlar.filter((d) => d.yer.malzemeId === y.malzemeId && d.yer.statuId === y.statuId).flatMap((d) => d.eksiler)
+    .filter((e) => e.emirId === y.uretimEmriId).reduce((t, e) => t + e.miktar, 0n);
 }

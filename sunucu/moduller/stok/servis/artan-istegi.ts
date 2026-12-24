@@ -8,7 +8,8 @@ import { emirlerinBaskiRevizyonlari, emirlerinParcaRevizyonlari, uretimEmriOzetl
 import { artanDevirEngeli, artanYeriEngeli, CIZIMSIZ, type DevirIsi } from '../artan-kurallar.ts';
 import { bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { artanSatirlari } from './artan-kapisi.ts';
+import { defterdekiEksiler } from './artan-defteri.ts';
+import { verilecekArtanlar } from './artan-kapisi.ts';
 import { istasyonEksileri } from './lotsuz-eksi.ts';
 import { isMalzemeleri } from './uretim.ts';
 
@@ -32,7 +33,7 @@ export async function devirIsleri(db: Db, emirler: readonly number[]): Promise<M
 export interface ArtanBeklentisi { uretimEmriId: number; malzemeId: number; statuId: number }
 async function verilebilenler(db: Db, istenen: readonly ArtanBeklentisi[]): Promise<bigint[]> {
   if (istenen.length === 0) return [];
-  const satirlar = (await artanSatirlari(db, [...new Set(istenen.map((x) => x.malzemeId))])).filter((s) => s.artanlar.length > 0 && satirEngeli(s) === null);
+  const satirlar = (await verilecekArtanlar(db, [...new Set(istenen.map((x) => x.malzemeId))])).filter((s) => s.artanlar.length > 0 && satirEngeli(s) === null);
   if (satirlar.length === 0) return istenen.map(() => 0n);
   const isler = await devirIsleri(db, [...new Set([...satirlar.flatMap((s) => s.artanlar.map((a) => a.emirId)), ...istenen.map((x) => x.uretimEmriId)])]);
   return istenen.map((x) => satirlar.filter((s) => s.malzemeId === x.malzemeId && s.statuId === x.statuId).flatMap((s) => s.artanlar)
@@ -46,8 +47,10 @@ type ArtanBilgisi = NonNullable<IsMalzemeleriCevabi['isler'][number]['malzemeler
 export async function bekleyenArtanlar(db: Db, istenen: readonly (ArtanBeklentisi & { bekleniyor: boolean })[]): Promise<(ArtanBilgisi | null)[]> {
   const verilebilen = await verilebilenler(db, istenen);
   if (verilebilen.every((m) => m === 0n)) return istenen.map(() => null);
-  const eksiler = await istasyonEksileri(db, [...new Set(istenen.flatMap((x, n) => (x.bekleniyor || verilebilen[n] === 0n ? [] : [x.uretimEmriId])))]);
-  const olan = istenen.map((x, n) => (x.bekleniyor || eksiler.some((e) => e.uretimEmriId === x.uretimEmriId && e.malzemeId === x.malzemeId && e.statuId === x.statuId) ? verilebilen[n]! : 0n));
+  const sayanlar = istenen.filter((x, n) => !x.bekleniyor && verilebilen[n] !== 0n);
+  const eksiler = await istasyonEksileri(db, [...new Set(sayanlar.map((x) => x.uretimEmriId))]);
+  const defterde = await defterdekiEksiler(db, [...new Set(sayanlar.map((x) => x.malzemeId))]);
+  const olan = istenen.map((x, n) => (x.bekleniyor || defterde(x) > 0n || eksiler.some((e) => e.uretimEmriId === x.uretimEmriId && e.malzemeId === x.malzemeId && e.statuId === x.statuId) ? verilebilen[n]! : 0n));
   const istekler = await sorgular.emirlerinAcikArtanIstekleri(db, [...new Set(istenen.map((x) => x.uretimEmriId))]);
   return istenen.map((x, n) => (olan[n]! === 0n ? null : {
     miktar: bindenMetin(olan[n]!), statuId: x.statuId,

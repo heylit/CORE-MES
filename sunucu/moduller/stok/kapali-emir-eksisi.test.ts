@@ -247,11 +247,11 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
         const d = Reflect.get(h, ad, alici) as unknown;
         return typeof d !== 'function' ? d : (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') s += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
       } });
-      await rezerveyiAsmasin(sayan, yer.hm, statu.get(10)!, e, 1000n, yer2 ? { yerDegistirir: { konumId: ist.konum, partiId: l1, kalite: 'serbest' } } : {});
+      await rezerveyiAsmasin(sayan, yer.hm, statu.get(10)!, e, 1000n, { [yer2 ? 'yerDegistirir' : 'alinan']: { konumId: ist.konum, partiId: l1, kalite: 'serbest' } } as Parameters<typeof rezerveyiAsmasin>[5]);
       return s;
     };
     // Yerde bitmiş işin parçası dururken artanın hesabı (4985) sabit sayıda okuma ekler; sayı parçayla ve işle büyümez.
-    assert.deepEqual([await olc(b.id, true), await olc(b.id, false)], [9, 3]);
+    assert.deepEqual([await olc(b.id, true), await olc(b.id, false)], [9, 8]);
     await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND statu_id = $3', [yer.hm, b.id, statu.get(10)]);
     await ret(yolla(a.id, 2, l1, { istasyonId: ist.id }), 1);
     const t = await gecti(yolla(a.id, 1, l1, { istasyonId: ist.id }));
@@ -332,7 +332,7 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
   });
   test('E10: yer değiştirmeyen çıkışta bitmiş işin sınırı değişmez', async () => {
     const { a, ist, l1 } = await kapaliVeAcik();
-    await assert.rejects(rezerveyiAsmasin(o().vt, yer.hm, statu.get(10)!, a.id, 1000n), /ayrılmamış 0 var/u);
+    await assert.rejects(rezerveyiAsmasin(o().vt, yer.hm, statu.get(10)!, a.id, 1000n, { alinan: { konumId: ist.konum, partiId: l1, kalite: 'serbest' } }), /ayrılmamış 0 var/u);
     await rezerveyiAsmasin(o().vt, yer.hm, statu.get(10)!, a.id, 1000n, { yerDegistirir: { konumId: ist.konum, partiId: l1, kalite: 'serbest' } });
   });
   test('K11, Z1: iki ekran aynı anda gönderir; biri geçer, öteki işin parçası çıkmaz', async () => {

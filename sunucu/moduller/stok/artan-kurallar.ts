@@ -11,10 +11,13 @@ const kucuk = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 type Sahipler = Map<number | null, bigint>;
 interface Satir { duran: Sahipler; eksiler: Map<number, bigint>; acik: bigint }
 
+// eksiler: işlerin satırdaki açık eksisi; satırın bakiyesi o kadar parçayı gizler. Kolun eksisini oradaki üstünün, sonra (eski işten başlayarak)
+// kimsenin olmayan parça karşılar.
+export interface ArtanDokumu { paylar: ArtanPayi[]; eksiler: ArtanPayi[] }
 // kapananlar: ailesinde açık iş kalmamış kapalı işler, önce kapanan önde. grup: işin kendi eksisinin kapatabildiği satırlar (aynı ürün ve operasyon).
-export function artanPaylari(
+export function artanDokumu(
   hareketler: Iterable<ArtanHareketi | ArtanDevri>, kapananlar: readonly number[], grup: (satir: string) => string, ustleri: (emir: number) => readonly number[] = () => [],
-): Map<string, ArtanPayi[]> {
+): Map<string, ArtanDokumu> {
   const satirlar = new Map<string, Satir>();
   const satirOf = (a: string): Satir => {
     const s = satirlar.get(a) ?? { duran: new Map(), eksiler: new Map(), acik: 0n };
@@ -80,7 +83,24 @@ export function artanPaylari(
       for (const [b, y] of satirlar) if (b !== a && grup(b) === grup(a)) borc = al(y, e, borc, new Map());
     }
   }
-  return new Map([...satirlar].map(([a, s]) => [a, kapananlar.flatMap((emirId) => { const miktar = s.duran.get(emirId) ?? 0n; return miktar > 0n ? [{ emirId, miktar }] : []; })]));
+  return new Map([...satirlar].map(([a, s]) => [a, {
+    paylar: kapananlar.flatMap((emirId) => { const miktar = s.duran.get(emirId) ?? 0n; return miktar > 0n ? [{ emirId, miktar }] : []; }),
+    eksiler: acikEksiler(s, ustleri),
+  }]));
+}
+
+function acikEksiler(s: Satir, ustleri: (emir: number) => readonly number[]): ArtanPayi[] {
+  const duran = new Map(s.duran);
+  return [...s.eksiler].sort(([a], [b]) => a - b).flatMap(([emirId, eksi]) => {
+    let kalan = eksi;
+    for (const sahip of [...ustleri(emirId), null]) {
+      const m = kucuk(duran.get(sahip) ?? 0n, kalan);
+      if (m <= 0n) continue;
+      duran.set(sahip, duran.get(sahip)! - m);
+      kalan -= m;
+    }
+    return kalan > 0n ? [{ emirId, miktar: kalan }] : [];
+  });
 }
 
 // Orada duran, hiçbir açık işe ayrılmamış kadarı aşmayan artan; önce kapanan işin.

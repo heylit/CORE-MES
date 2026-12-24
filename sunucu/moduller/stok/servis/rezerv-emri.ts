@@ -146,10 +146,11 @@ const sartliAday = emirsizKalite('sartli');
 interface StatuPayi { malzemeId: number; statuId: number; uretimEmriId: number; pay: bigint; eksi: bigint }
 // 4975: lotsuz satırda bir emrin eksisi ötekinin parçasını gizler: paylaşılan miktar satırın gösterdiğiyle örttüğünün toplamıdır. Satır bütünüyle
 // örtülmüşse bakiye satırı yoktur, parçalar yine oradadır. Ekranda bölünen miktar kayıttaki kadar kalır.
-export function ortulenleriyle(satirlar: readonly BakiyeHam[], lotsuzlar: readonly LotsuzEksi[]): PaySatiri[] {
-  const satiri = (y: LotsuzEksi) => (x: PaySatiri): boolean => x.partiId === null && x.malzemeId === y.malzemeId && x.konumId === y.konumId && x.statuId === y.statuId;
+export type GizliSatir = Pick<LotsuzEksi, 'malzemeId' | 'konumId' | 'statuId' | 'ortulen'> & { konumKod?: string };
+export function ortulenleriyle(satirlar: readonly BakiyeHam[], lotsuzlar: readonly GizliSatir[]): PaySatiri[] {
+  const satiri = (y: GizliSatir) => (x: PaySatiri): boolean => x.partiId === null && x.malzemeId === y.malzemeId && x.konumId === y.konumId && x.statuId === y.statuId;
   const olan = satirlar.map((x) => { const y = lotsuzlar.find((l) => satiri(l)(x)); return y === undefined ? x : { ...x, miktar: ucHane(binde(x.miktar) + y.ortulen) }; });
-  return [...olan, ...lotsuzlar.flatMap((y, i) => (satirlar.some(satiri(y)) ? [] : [{ id: -1 - i, malzemeId: y.malzemeId, konumId: y.konumId, konumKod: y.konumKod, partiId: null, statuId: y.statuId, miktar: ucHane(y.ortulen) }]))];
+  return [...olan, ...lotsuzlar.flatMap((y, i) => (satirlar.some(satiri(y)) ? [] : [{ id: -1 - i, malzemeId: y.malzemeId, konumId: y.konumId, konumKod: y.konumKod ?? '', partiId: null, statuId: y.statuId, miktar: ucHane(y.ortulen) }]))];
 }
 export const eksiToplamlari = (yerler: readonly LotsuzEksi[]): Map<number, bigint> => {
   const m = new Map<number, bigint>();
@@ -240,8 +241,8 @@ function kollariUstLotundanKarsila(talepler: { uretimEmriId: number; miktar: big
   return verilen;
 }
 // Açık emirlerin malzemelerdeki payı; hiçbir emrin ayrılanı ya da açık eksisi yoksa null. toplamlar: emrin statüdeki bütün payı (kendi lotu
-// ve şartlı parçası dahil) ve duran açık eksisi. sartliMalzemeler: şartlı parçasının emirleri ayrıca okunacak malzemeler.
-async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemeler: Iterable<number> = [], defter?: ArtanDefteri): Promise<EmirPaylari | null> {
+// ve şartlı parçası dahil) ve duran açık eksisi. gizliler: lotsuz satırın örtülen miktarı buradan alınır. sartliMalzemeler: şartlı parçasının emirleri ayrıca okunacak malzemeler.
+async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemeler: Iterable<number> = [], defter?: ArtanDefteri, gizliler: readonly GizliSatir[] = []): Promise<EmirPaylari | null> {
   const kayitli = (await sorgular.rezerveler(db, malzemeler)).filter((r) => r.statuId !== null && binde(r.miktar) > 0n);
   const lotsuzlar = await lotsuzEksiler(db, malzemeler);
   const eksililer = lotsuzlar.flatMap(({ malzemeId, statuId, eksiler }) => [...eksiler.keys()].map((uretimEmriId) => ({ malzemeId, statuId: statuId!, uretimEmriId })));
@@ -279,7 +280,8 @@ async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemel
       // karşılamaz, eksinin ayrı duranı aşan kısmı emirsiz satırlardadır (4822).
       const ayriDuran = (e: number): bigint => hepsi.reduce((t, x) => (x.uretimEmriId === e && x.statuId === statuId && planaSayilirMi(x.kaliteDurumu) ? t + binde(x.miktar) : t),
         sartli.toplam(e, malzemeId, statuId));
-      const yerler = ortulenleriyle(serbest.filter(aday), burada);
+      const gizli = gizliler.filter((y) => y.malzemeId === malzemeId && y.statuId === statuId);
+      const yerler = ortulenleriyle(serbest.filter(aday), [...gizli, ...burada.filter((y) => !gizli.some((x) => x.konumId === y.konumId))]);
       const talepler = emirler.map((r) => {
         const [ayri, eksi] = [ayriDuran(r.uretimEmriId), eksiler.get(r.uretimEmriId) ?? 0n];
         return { uretimEmriId: r.uretimEmriId, miktar: r.ayrilan - (ayri > eksi ? ayri - eksi : 0n), eksi: eksi > ayri ? eksi - ayri : 0n };
@@ -316,6 +318,12 @@ export async function emrinDuranEksisi(db: Db, malzemeId: number, statuId: numbe
   const rezervler = (await sorgular.rezerveler(db, [malzemeId])).filter((r) => r.statuId === statuId && r.uretimEmriId === uretimEmriId && binde(r.miktar) > 0n);
   const fazlasi = x.pay - (await kullanilabilirRezervler(db, rezervler)).reduce((t, r) => t + binde(r.miktar), 0n);
   return { pay: x.pay, duranEksi: fazlasi <= 0n ? 0n : fazlasi < x.eksi ? fazlasi : x.eksi };
+}
+// 4985: eksinin artan parçayı gizlediği lotsuz satırlarda, gizlenen de sayılınca açık emirlerin orada duran (yola çıkmamış) payı.
+export async function gizliSatirlarinAcikPayi(db: Db, malzemeler: readonly number[], gizliler: readonly GizliSatir[]): Promise<(y: Pick<GizliSatir, 'malzemeId' | 'konumId' | 'statuId'>) => bigint> {
+  const c = malzemeler.length === 0 ? null : await emirPaylari(db, malzemeler, [], undefined, gizliler);
+  return (y) => (c?.dagitilan ?? []).filter((d) => d.yer.partiId === null && d.yer.malzemeId === y.malzemeId && d.yer.konumId === y.konumId && d.yer.statuId === y.statuId)
+    .reduce((t, { yer, pay }) => { const m = pay.miktar - c!.netler(yer, pay.uretimEmriId).yolda; return m > 0n ? t + m : t; }, 0n);
 }
 export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string }>(db: Db, satirlar: readonly T[], defter?: ArtanDefteri): Promise<(T & RezervPayi)[]> {
   const malzemeler = [...new Set(satirlar.filter(aday).map((x) => x.malzemeId))];

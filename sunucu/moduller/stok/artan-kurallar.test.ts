@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { artanDevirEngeli, artanPaylari, artanYeriEngeli, CIZIMSIZ, devirdeAyrilacak, durandanArtan, type ArtanDevri, type ArtanHareketi, type DevirIsi } from './artan-kurallar.ts';
+import { artanDevirEngeli, artanDokumu, artanYeriEngeli, CIZIMSIZ, devirdeAyrilacak, durandanArtan, type ArtanDevri, type ArtanHareketi, type DevirIsi } from './artan-kurallar.ts';
 
 // 4985: A (1) ve C (3) kapalı, B (2) açık iş; C, A'dan önce kapandı. Satır adı "yer:operasyon".
 const [A, B, C] = [1, 2, 3];
@@ -10,12 +10,19 @@ const hareket = (yer: string, [emirId, m, eksi]: H): ArtanHareketi => ({
 });
 const grup = (satir: string): string => satir.split(':')[1]!;
 const hesapla = (l: readonly (ArtanHareketi | ArtanDevri)[], kapananlar: readonly number[] = [C, A], ustleri?: (e: number) => readonly number[]) => {
-  const m = artanPaylari(l, kapananlar, grup, ustleri);
-  return (yer: string) => (m.get(yer) ?? []).map((x) => [x.emirId, x.miktar]);
+  const m = artanDokumu(l, kapananlar, grup, ustleri);
+  return (yer: string) => (m.get(yer)?.paylar ?? []).map((x) => [x.emirId, x.miktar]);
 };
 const pay = (l: readonly H[], kapananlar?: readonly number[]) => hesapla(l.map((x) => hareket('y:10', x)), kapananlar)('y:10');
 
 describe('4985 bitmiş işten artan parça', () => {
+  test('K1: satırın eksisi açık olan kadardır; işin kendi girişi onu kapatır', () => {
+    const eksi = (l: readonly H[]) => artanDokumu(l.map((x) => hareket('y:10', x)), [C, A], grup).get('y:10')!.eksiler;
+    assert.deepEqual([eksi([[A, 3n], [B, -1n]]), eksi([[A, 3n], [B, -3n, 'eksi']]), eksi([[A, 3n], [B, -3n, 'eksi'], [B, 2n]]), eksi([[A, 3n], [B, 1n], [B, -3n, 'eksi']])], [[], [{ emirId: B, miktar: 3n }], [{ emirId: B, miktar: 1n }], [{ emirId: B, miktar: 2n }]]);
+    assert.deepEqual(eksi([[A, 3n], [B, -3n, 'eksi'], [null, 2n]]), [{ emirId: B, miktar: 1n }], 'sayım fazlası eksiyi karşılar');
+    const ustlu = artanDokumu(([[4, -3n, 'eksi'], [B, 2n], [A, 3n]] as const).map((x) => hareket('y:10', x)), [C, A], grup, (e) => (e === 4 ? [B] : []));
+    assert.deepEqual([ustlu.get('y:10')!.eksiler, ustlu.get('y:10')!.paylar], [[{ emirId: 4, miktar: 1n }], [{ emirId: A, miktar: 3n }]], 'üstün parçası kolun eksisini karşılar');
+  });
   test('K1: başka işin eksisi artanı azaltmaz; kendi girişiyle kapanır', () => {
     assert.deepEqual(pay([[A, 3n], [B, -3n, 'eksi']]), [[A, 3n]]);
     assert.deepEqual(pay([[A, 3n], [B, -3n, 'eksi'], [B, 3n], [B, -1n]]), [[A, 2n]], 'kapanan eksiden sonra B kendi parçası olmadan harcadı');

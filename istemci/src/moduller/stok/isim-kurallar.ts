@@ -149,6 +149,8 @@ export function okutulanParcalar(c: OkutCozCevabi, parcalar: readonly Parca[]): 
   if (c.tur === 'teslim') return parcalar.filter((p) => p.kaynak.tur === 'teslim' && p.kaynak.t.id === c.teslim.id);
   if (c.tur !== 'malzeme') return [];
   return parcalar.filter(({ kaynak: k }) => {
+    // Artan parça bu işin değildir: okutmak onu işe almaz, Planlama verir.
+    if (k.tur === 'artan') return false;
     if (k.tur === 'girdi' || k.tur === 'kabul') return k.m.malzemeId === c.malzeme.id;
     const x = k.tur === 'teslim' ? k.t : k.x;
     return x.malzemeId === c.malzeme.id && (c.parti === null || x.partiId === c.parti.id);

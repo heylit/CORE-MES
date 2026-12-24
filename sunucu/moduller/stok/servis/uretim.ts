@@ -2778,6 +2778,10 @@ async function emrinHakki(db: Db, malzemeId: number, statuId: number, uretimEmri
 // Sarfta sınır değişmez. İki sınır ayrı iştir: emrinHakki başka işin eksisi yüzünden kesilen payı geri verir (5059), yerdekiPayiniAsmasin satırda
 // başka işe ayrılmış parçayı korur (5051). payiOkundu: çağıran satırdaki payı kendisi sınırlar (5051).
 // alinan: satırı kişinin değil işlemin seçtiği çıkış; o satırda başka işin artanı korunur (4985).
+// İşlenmiş parçayı bir işin adıyla çıkaran çağrı kaynağını yazmadan derlenmez: kaynaksız çağrıda artan denetimi atlanırdı.
+export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: null, uretimEmriId: number | null, miktar: bigint): Promise<void>;
+export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: null, miktar: bigint): Promise<void>;
+export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint, g: { yerDegistirir: KaynakSatiri; payiOkundu?: true } | { alinan: KaynakSatiri }): Promise<void>;
 export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint, g: { yerDegistirir?: KaynakSatiri; payiOkundu?: true; alinan?: KaynakSatiri } = {}): Promise<void> {
   // Denetim #35: aynı malzemenin iki eşzamanlı düşümü ayrılmamış miktarı birlikte okuyup ayrılanı yiyemez; ikinci, ilk işlem bitince okur.
   await sorgular.rezerveKilidi(db, malzemeId);

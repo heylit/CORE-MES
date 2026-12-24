@@ -55,6 +55,8 @@ describe('4868 İşim: malzemenin parçaları', () => {
     const g = kur({ isler: [is([artan(null)])] });
     expect(malzemeIsleri(g)).toEqual([]);
     expect(parcaNotu(g.girdiler[0]!.parcalar[1]!)).toBe('Bitmiş işten arttı; kullanmak için Planlama onayı gerekir');
+    const okutulan = okutulanParcalar({ tur: 'malzeme', malzeme: { id: 7, kod: null, ad: null, birim: null }, parti: null, yerler: [] }, g.girdiler[0]!.parcalar);
+    expect(ozet(okutulan), 'okutulan artan işe girmez').toEqual([['Önceki adımda', 30, null]]);
   });
   it('fasondan dönen parça mal kabulden alınır; oradaki, kalan sayıdan düşer', () => {
     const kabulde = (miktar: string) => m({ tasinan: true, yerler: [{ konum: 'Mal kabul', miktar, konumId: 70, istasyonId: null, tur: 'kabul', buEmrin: true }] });

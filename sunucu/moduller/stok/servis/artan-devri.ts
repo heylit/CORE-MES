@@ -10,7 +10,8 @@ import { artanDevirEngeli, devirdeAyrilacak } from '../artan-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { artanIstekleriniUzlastir, devirIsleri, satirEngeli } from './artan-istegi.ts';
-import { artanSatirlari } from './artan-kapisi.ts';
+import { defterdekiEksiler } from './artan-defteri.ts';
+import { verilecekArtanlar } from './artan-kapisi.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { paylaraBol } from './kol-emri.ts';
 import { emirNoDe, emirNoHaritasi, korumali, siraliKilitle } from './ortak.ts';
@@ -22,7 +23,7 @@ const SON_DEVIR_SAYISI = 20;
 
 // 4985: bitmiş ya da iptal edilmiş işten artan işlenmiş parçalar ve son onaylar.
 export async function artanParcalar(db: Db): Promise<ArtanParcalarCevabi> {
-  const satirlar = (await artanSatirlari(db, null)).filter((x) => x.artanlar.length > 0);
+  const satirlar = (await verilecekArtanlar(db, null)).filter((x) => x.artanlar.length > 0);
   const devirler = await sorgular.sonArtanDevirleri(db, SON_DEVIR_SAYISI);
   const kartlar = await malzemeOzetleri(db, [...new Set([...satirlar, ...devirler].map((x) => x.malzemeId))]);
   const nolar = await emirNoHaritasi(db, [...satirlar.flatMap((x) => x.artanlar.map((a) => a.emirId)), ...devirler.flatMap((d) => [d.eskiEmirId, d.yeniEmirId])]);
@@ -64,12 +65,18 @@ async function rotasindaMi(db: Db, emir: number, malzemeNo: number, statuId: num
   return false;
 }
 
+async function isinPayi(db: Db, y: { malzemeId: number; statuId: number }, uretimEmriId: number): Promise<{ pay: bigint; eksi: bigint }> {
+  const p = await emrinStatuPayi(db, y.malzemeId, y.statuId, uretimEmriId);
+  const defterde = (await defterdekiEksiler(db, [y.malzemeId]))({ ...y, uretimEmriId });
+  return { pay: p.pay, eksi: defterde > p.eksi ? defterde : p.eksi };
+}
+
 export async function artaniVer(db: Db, kisiId: number, g: ArtanVerKomutu): Promise<ArtanVerCevabi> {
   const yer = { malzemeId: g.malzemeId, konumId: g.konumId, partiId: g.partiId, statuId: g.statuId, kaliteDurumu: g.kaliteDurumu };
   const { eskiEmirId, uretimEmriId } = g;
   const miktar = binde(g.miktar);
   if (eskiEmirId === uretimEmriId) throw dogrulama('Parça zaten bu işin.', 'uretimEmriId');
-  const satir = async (): Promise<Awaited<ReturnType<typeof artanSatirlari>>[number] | undefined> => (await artanSatirlari(db, [yer.malzemeId]))
+  const satir = async (): Promise<Awaited<ReturnType<typeof verilecekArtanlar>>[number] | undefined> => (await verilecekArtanlar(db, [yer.malzemeId]))
     .find((s) => s.konumId === yer.konumId && s.partiId === yer.partiId && s.statuId === yer.statuId && s.kaliteDurumu === yer.kaliteDurumu);
   const artani = (s: Awaited<ReturnType<typeof satir>>): bigint => {
     const olan = s?.artanlar.find((a) => a.emirId === eskiEmirId)?.miktar ?? 0n;
@@ -96,7 +103,7 @@ export async function artaniVer(db: Db, kisiId: number, g: ArtanVerKomutu): Prom
     await siraliKilitle(db, yer);
     await sorgular.rezerveKilidi(db, yer.malzemeId);
     artani(await satir());
-    const once = { ayrilan: await ayrilani(db, yer, uretimEmriId), ...await emrinStatuPayi(db, yer.malzemeId, yer.statuId, uretimEmriId) };
+    const once = { ayrilan: await ayrilani(db, yer, uretimEmriId), ...await isinPayi(db, yer, uretimEmriId) };
     const devirId = await sorgular.artanDevriYaz(db, { ...yer, miktar: bindenMetin(miktar), eskiEmirId, yeniEmirId: uretimEmriId, kisiId });
     const ayrilacak = devirdeAyrilacak(miktar, once);
     if (ayrilacak > 0n) {
@@ -106,7 +113,7 @@ export async function artaniVer(db: Db, kisiId: number, g: ArtanVerKomutu): Prom
     }
     await ilerleyinceEksiyiKapat(db, kisiId, uretimEmriId, yer.malzemeId);
     await artanIstekleriniUzlastir(db, [yer.malzemeId], uretimEmriId);
-    return { devirId, eksiKalan: (await emrinStatuPayi(db, yer.malzemeId, yer.statuId, uretimEmriId)).eksi > 0n };
+    return { devirId, eksiKalan: (await isinPayi(db, yer, uretimEmriId)).eksi > 0n };
   });
 }
 
@@ -129,7 +136,7 @@ export async function artanDevriGeriAl(db: Db, kisiId: number, id: number): Prom
     if (isinki < miktar) {
       throw cakisma(`${yeniNo} bu parçayı kullandı ya da taşıdı: ${d.konumKod} yerinde ${bindenMetin(isinki)} parçası var, ${bindenMetin(miktar)} gerekir. Önce sayımı düşürün ya da parçayı geri getirin.`);
     }
-    const serbest = (await sorgular.halliSatirlar(db, [d.malzemeId])).find((s) => s.konumId === yer.konumId && s.partiId === yer.partiId && s.statuId === yer.statuId && s.kaliteDurumu === yer.kaliteDurumu);
+    const serbest = (await verilecekArtanlar(db, [d.malzemeId])).find((s) => s.konumId === yer.konumId && s.partiId === yer.partiId && s.statuId === yer.statuId && s.kaliteDurumu === yer.kaliteDurumu);
     if (serbest === undefined || binde(serbest.serbest) < miktar) throw cakisma('Parça yolda; önce teslimi geri çekin.');
     await sorgular.artanDevriYaz(db, { ...yer, miktar: d.miktar, eskiEmirId: d.yeniEmirId, yeniEmirId: d.eskiEmirId, geriAlinanId: id, kisiId });
     const r = { malzemeId: yer.malzemeId, statuId: yer.statuId, uretimEmriId: d.yeniEmirId };

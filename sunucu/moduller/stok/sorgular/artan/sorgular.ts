@@ -32,9 +32,10 @@ export const artanHareketleri = (db: Db, malzemeIdler: readonly number[]): Promi
       ORDER BY a.sira NULLS LAST, a.devir`, [malzemeIdler]);
 
 // Kullanılabilir hâlli satırlar; malzeme verilmezse bütün malzemeler. serbest: yoldaki teslim düşülmüş. Yolda, fasonda, sevk kutusunda ve hurda alanında
-// duran parça verilemez.
+// duran parça verilemez. ortulenler: lotsuz serbest satırda bir emrin eksisinin gizlediği parça; satır onunla okunur, bakiyesi sıfırsa da gelir.
+export interface OrtulenParca { malzemeId: number; konumId: number; statuId: number; miktar: string }
 export interface ArtanSatirHam extends ArtanYeri { konumKod: string; konumTuru: string; lotNo: string | null; uretimLotuId: number | null; partiEmriId: number | null; serbest: string }
-export const halliSatirlar = (db: Db, malzemeIdler: readonly number[] | null): Promise<ArtanSatirHam[]> =>
+export const halliSatirlar = (db: Db, malzemeIdler: readonly number[] | null, ortulenler: readonly OrtulenParca[] = []): Promise<ArtanSatirHam[]> =>
   db.sorgu(
     `SELECT x.* FROM (
        SELECT b.malzeme_id AS "malzemeId", b.konum_id AS "konumId", k.kod AS "konumKod", k.tur AS "konumTuru", b.parti_id::int AS "partiId", p.lot_no AS "lotNo", p.uretim_emri_id AS "partiEmriId",
@@ -42,9 +43,18 @@ export const halliSatirlar = (db: Db, malzemeIdler: readonly number[] | null): P
               b.statu_id AS "statuId", b.kalite_durumu AS "kaliteDurumu", b.ilk_giris, b.id,
               (b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                                     AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id = b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
-         FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
-        WHERE b.statu_id IS NOT NULL AND b.kalite_durumu IN ('serbest', 'sartli') AND b.miktar > 0 AND ($1::int[] IS NULL OR b.malzeme_id = ANY($1::int[]))) x
-      WHERE x.serbest::numeric > 0 ORDER BY x."malzemeId", x."statuId", x.ilk_giris, x.id`, [malzemeIdler === null ? null : [...malzemeIdler]]);
+         FROM (SELECT y.malzeme_id, y.konum_id, y.parti_id, y.statu_id, y.kalite_durumu, sum(y.miktar) AS miktar, min(y.ilk_giris) AS ilk_giris, min(y.id) AS id FROM (
+                 SELECT s.malzeme_id, s.konum_id, s.parti_id, s.statu_id, s.kalite_durumu, s.miktar, s.ilk_giris, s.id FROM stok_bakiye s
+                  WHERE s.statu_id IS NOT NULL AND s.kalite_durumu IN ('serbest', 'sartli') AND ($1::int[] IS NULL OR s.malzeme_id = ANY($1::int[]))
+                 UNION ALL
+                 SELECT o.malzeme, o.konum, NULL, o.statu, 'serbest', o.miktar, NULL, NULL FROM unnest($2::int[], $3::int[], $4::int[], $5::numeric[]) AS o(malzeme, konum, statu, miktar)) y
+                GROUP BY 1, 2, 3, 4, 5) b
+         JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id WHERE b.miktar > 0) x
+      WHERE x.serbest::numeric > 0 ORDER BY x."malzemeId", x."statuId", x.ilk_giris, x.id`,
+    [malzemeIdler === null ? null : [...malzemeIdler], ortulenler.map((o) => o.malzemeId), ortulenler.map((o) => o.konumId), ortulenler.map((o) => o.statuId), ortulenler.map((o) => o.miktar)]);
+// Hâlli parçası lotsuz eksiye düşmüş malzemeler: artan yalnız bunlarda gizlenebilir.
+export const halliEksiliMalzemeler = async (db: Db): Promise<number[]> => (await db.sorgu<{ m: number }>(
+  'SELECT DISTINCT malzeme_id AS m FROM stok_hareketi WHERE onayli_eksi AND parti_id IS NULL AND kaynak_statu_id IS NOT NULL ORDER BY 1')).map((x) => x.m);
 
 export interface DevirYeni extends ArtanYeri { miktar: string; eskiEmirId: number; yeniEmirId: number; geriAlinanId?: number; kisiId: number }
 export const artanDevriYaz = async (db: Db, d: DevirYeni): Promise<number> => (await db.tek<{ id: number }>(
