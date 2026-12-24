@@ -172,7 +172,7 @@ describe('4467 sipariş penceresi', () => {
       taslagiBirak(TALEP.id);
       kapat();
     });
-  it('4921: onaylı tedarikçide alan yok; Askıda uyarısı alan çizmez; durum okunamazsa alan isteğe bağlı', async () => {
+  it('4921: onaylı tedarikçide alan yok; Askıda alan çizilmez ve gönderilmez; durum okunamazsa alan isteğe bağlı', async () => {
     const gonderilen: unknown[] = [];
     const ilk = await bagla(gonderilen);
     siparisVerAc(TALEP.id);
@@ -187,6 +187,10 @@ describe('4467 sipariş penceresi', () => {
     await hazir();
     await vi.waitFor(() => expect(tedBolumu().querySelector('[role="note"]')?.textContent).toContain('sipariş verilemez (Askıda)'));
     expect(tedGerekce()).toBeNull();
+    bas(dugmesi(pencere()!, 'Siparişi ver')!);
+    await vi.waitFor(() => expect(pencere()!.textContent).toContain('ORN Tedarik: Bu tedarikçiye sipariş verilemez (Askıda).'));
+    expect(gonderilen).toEqual([]);
+    taslagiBirak(TALEP.id);
     ikinci.kapat();
     SIPARIS_PENCERESI.talepId = null;
     tdCevabi = undefined;

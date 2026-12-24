@@ -134,7 +134,8 @@ function Govde({ r }: { r: PurchaseRequest }) {
     return { izin: siparisIzni(durum), durum };
   };
   const gerekcesiz = firmalar.filter((f) => tedarikciDurumu(f).izin === 'gerekce' && !(f.h.tedarikciGerekcesi ?? '').trim());
-  const hatalar = [...oz.hatalar, ...gerekcesiz.map((f) => `${f.ad}: onaylı olmayan tedarikçiye sipariş gerekçesini yazın.`)];
+  const yasak = firmalar.filter((f) => tedarikciDurumu(f).izin === 'yasak');
+  const hatalar = [...oz.hatalar, ...yasak.map((f) => `${f.ad}: ${siparisUyarisi(tedarikciDurumu(f).durum) ?? ''}`), ...gerekcesiz.map((f) => `${f.ad}: onaylı olmayan tedarikçiye sipariş gerekçesini yazın.`)];
   const hataAlanlari = [...oz.hataAlanlari, ...gerekcesiz.map((f) => `sv-ted-gerekce-${f.h.quoteId}`)];
   const degis = (f: () => void) => { f(); yenile(); };
   const baslikYaz = (h: Baslik, alan: 'poNo' | 'orderDate' | 'teslimYeri' | 'tedarikciNotu' | 'icNot', v: string) => degis(() => { h[alan] = v; });
@@ -152,6 +153,8 @@ function Govde({ r }: { r: PurchaseRequest }) {
 
   const kaydet = () => {
     denendiYaz(true);
+    // Durum pencere açıkken değişmiş olabilir: verilemeyen tedarikçide yeniden okunur.
+    if (yasak.length) void tdSorgu.refetch();
     if (hatalar.length) { const ilk = hataAlanlari[0]; if (ilk) odakla(ilk); return; }
     if (oz.onayGerekir && !t.gerekce.trim()) { odakla('sv-gerekce'); return; }
     // Teslim yeri boş kalırsa formun ayarındaki teslim yeri yazılır (Sipariş Emri de onu basar).
@@ -257,7 +260,7 @@ function Govde({ r }: { r: PurchaseRequest }) {
         <Sabit etiket="E-posta" deger={f.eposta} />
         {tdDurum.izin !== 'serbest' && (
           <div className="sa-sv-tam">
-            <p className="sa-sv-onaysiz" role="note"><Simge ad="alert" boyut="k" /><span>{siparisUyarisi(tdDurum.durum)}</span></p>
+            <p className="sa-sv-onaysiz" data-izin={tdDurum.izin} role="note"><Simge ad="alert" boyut="k" /><span>{siparisUyarisi(tdDurum.durum)}</span></p>
             {tdDurum.izin !== 'yasak' && (
               <CokSatir name={`sv-ted-gerekce-${h.quoteId}`} etiket="Bu tedarikçiye sipariş gerekçesi" required={tdDurum.izin === 'gerekce'} maxLength={500} rows={2}
                 value={h.tedarikciGerekcesi ?? ''} onChange={(e) => degis(() => { h.tedarikciGerekcesi = e.target.value; })}

@@ -73,7 +73,7 @@ const sec = (olcut: string, deger: 'Uygun' | 'Uygun değil') =>
 const kaydetDugmesi = () => within(pencere()).getByRole('button', { name: /kaydet$/ }) as HTMLButtonElement;
 
 describe('4509 D4: Siparişler değerlendirme', () => {
-  it('4921: "Onaylı olmayan tedarikçi" sütunu yalnız böyle sipariş varken çizilir; durum ve gerekçe hücrede, yazan ve zaman ipucunda', () => {
+  it('4921: "Onaylı olmayan tedarikçi" sütunu yalnız böyle sipariş varken çizilir; durum hücrede, gerekçe, yazan ve zaman ipucunda', () => {
     ciz(['satin-alma.yaz']);
     expect(screen.queryByRole('columnheader', { name: /Onaylı olmayan tedarikçi/ })).toBeNull();
     cleanup();
@@ -81,8 +81,8 @@ describe('4509 D4: Siparişler değerlendirme', () => {
     bump();
     ciz(['satin-alma.yaz']);
     expect(screen.getByRole('columnheader', { name: /Onaylı olmayan tedarikçi/ })).toBeTruthy();
-    expect(within(satir('ORN-SP-6')).getByText('Aday: ORN tek kaynak').title).toBe('Aday: ORN tek kaynak (ORN Alıcı, 24.12.2026 09:05)');
-    expect(within(satir('ORN-SP-3')).queryByText(/ORN tek kaynak/)).toBeNull();
+    expect(within(satir('ORN-SP-6')).getByText('Aday').title).toBe('Aday: ORN tek kaynak (ORN Alıcı, 24.12.2026 09:05)');
+    expect(within(satir('ORN-SP-3')).queryByText('Aday')).toBeNull();
   });
 
   it('Durum seçiminde "Değerlendirme bekliyor 1"; seçilince yalnız bekleyen satır, uyarı rozeti ve Değerlendir düğmesi', () => {
