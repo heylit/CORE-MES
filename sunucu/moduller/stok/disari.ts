@@ -607,9 +607,11 @@ export type { AlanTeslimOlayi } from './sorgular.ts';
 export const alanTeslimOlaylari = (db: Db, malzemeIdler: readonly number[]) => sorgular.alanTeslimOlaylari(db, malzemeIdler);
 export const takimKonumTurToplamlari = (db: Db, malzemeIdler: readonly number[]) => sorgular.malzemeKonumTurToplamlari(db, malzemeIdler);
 export const kullanilabilirRafAdetleri = (db: Db, malzemeIdler: readonly number[]) => sorgular.kullanilabilirRafAdetleri(db, malzemeIdler);
-// Emir takım listesi (4958): raftan toplanabilecek adet ve emrin istasyonunda duran ya da oraya yolda olan adet.
+// Emir takım listesi (4958): raftan toplanabilecek adet, istasyonlarda duran ve henüz alınmamış adet.
 export const toplanabilirGozler = (db: Db, malzemeIdler: readonly number[]) => sorgular.toplanabilirGozler(db, malzemeIdler);
-export const istasyondakiTakimlar = (db: Db, malzemeIdler: readonly number[], istasyonId: number, emirId: number) => sorgular.istasyondakiTakimlar(db, malzemeIdler, istasyonId, emirId);
+export type { YoldakiTakim } from './sorgular.ts';
+export const istasyonTakimlari = (db: Db, malzemeIdler: readonly number[]) => sorgular.istasyonTakimlari(db, malzemeIdler);
+export const yoldakiTakimlar = (db: Db, malzemeIdler: readonly number[]) => sorgular.yoldakiTakimlar(db, malzemeIdler);
 export const alandakiTakimlar = (db: Db, malzemeIdler: readonly number[]) => sorgular.alandakiTakimlar(db, malzemeIdler);
 export const takimEsikleri = (db: Db, malzemeIdler: readonly number[]) => sorgular.takimEsikleri(db, malzemeIdler);
 export type { TakimCikisi, TakimIadesi } from './servis/takim.ts';

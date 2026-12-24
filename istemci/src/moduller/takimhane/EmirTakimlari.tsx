@@ -23,7 +23,7 @@ function DurumHucresi({ s }: { s: EmirTakimSatiri }) {
   return (
     <>
       <Rozet ton={LISTE_DURUMU_TONU[s.durum]}>{s.durum === 'eksik' ? `${LISTE_DURUMU_ADI.eksik}: ${String(s.eksik)} adet` : LISTE_DURUMU_ADI[s.durum]}</Rozet>
-      {s.baskaYerde.length > 0 && <span className="tc-tkm-baska-yer">{s.baskaYerde.map((b) => `${b.yer}: ${String(b.adet)}`).join(', ')}</span>}
+      {s.baskaYerde.length > 0 && <span className="tc-tkm-baska-yer">{`Başka yerde: ${s.baskaYerde.map((b) => `${b.yer}: ${String(b.adet)}`).join(', ')}`}</span>}
     </>
   );
 }
