@@ -229,10 +229,16 @@ describe('4888: vardiya düzeni bugün değişince geçmiş gün değişmez (ger
       const yemek = await oku<YemekGunuCevabi>(`/idari-isler/yemek?tarih=${tarih}`);
       return { mesai: mesai.satirlar.filter((x) => x.vardiyaId === null && (x.plan?.araliklar.length ?? 0) > 0).length, yemek: yemek.vardiyasiz, kadro: yemek.kadro };
     };
-    assert.deepEqual(await sayilar(dun), { mesai: 0, yemek: 0, kadro: 1 });
+    // Ofis çalışanı kadroya yalnız kendi iş gününde girer; hafta sonu girmez.
+    const kadro = async (tarih: string) => {
+      const ofis = (await vt().tx((db) => kisilerinIsGunleri(db, [ofisci], { baslangic: tarih, bitis: tarih }))).get(ofisci);
+      return ofis!.gunler.includes(tarih) ? 2 : 1;
+    };
+    const [dunku, bugunku] = [await kadro(dun), await kadro(bugun)];
+    assert.deepEqual(await sayilar(dun), { mesai: 0, yemek: 0, kadro: dunku });
     await komut(`/kisi-vardiyalari/${kisi}/belirle`, { vardiyaId: null });
-    assert.deepEqual(await sayilar(dun), { mesai: 0, yemek: 0, kadro: 1 });
-    assert.deepEqual(await sayilar(bugun), { mesai: 1, yemek: 1, kadro: 1 });
+    assert.deepEqual(await sayilar(dun), { mesai: 0, yemek: 0, kadro: dunku });
+    assert.deepEqual(await sayilar(bugun), { mesai: 1, yemek: 1, kadro: bugunku });
   });
 
   test('K7 (ofis): vardiyanın günleri, departman ve tesis varsayılanı bugün değişir, dünün iş günü değişmez', async () => {
