@@ -16,10 +16,13 @@ const ONAYLAYAN: FinansYetkisi = { ...OKUR, butceOnayla: true };
 const KISI = { id: 1, ad: 'Deneme Giren' };
 const h = (birimNo: number | null, kalem: YilButcesi['hucreler'][number]['kalem'], ay: number, tutar: string) => ({ birimNo, kalem, ay, tutar });
 const butce = (y: Partial<YilButcesi> = {}): YilButcesi => ({
-  id: 5, yil: 2027, surumNo: 1, durum: 'taslak', surum: 3, hazirlayan: KISI, olusturma: '2026-10-01T07:00:00.000Z', olaylar: [],
+  id: 5, yil: 2027, surumNo: 1, durum: 'taslak', tur: 'ilk', baslangicAyi: null, onceki: null, surum: 3, hazirlayan: KISI, olusturma: '2026-10-01T07:00:00.000Z', olaylar: [],
   hucreler: [h(null, 'personel', 1, '1000.00'), h(null, 'personel', 2, '0.00'), h(4, 'personel', 1, '250.50'), h(4, 'gelir', 1, '9000.00')], ...y,
 });
-const cevap = (b: YilButcesi | null, ek: Partial<YilButcesiCevabi> = {}): YilButcesiCevabi => ({ yil: 2027, butce: b, birimler: [{ no: 4, ad: 'Deneme Birim', kapali: false }], eskidenDolacak: 0, ...ek });
+const cevap = (b: YilButcesi | null, ek: Partial<YilButcesiCevabi> = {}): YilButcesiCevabi => ({
+  yil: 2027, butce: b, kullanilan: [], degisebilenIlkAy: 1, surumler: b === null ? [] : [{ surumNo: b.surumNo, durum: b.durum, tur: b.tur, baslangicAyi: b.baslangicAyi }], gecerliSurumNo: b?.durum === 'onayli' ? b.surumNo : null,
+  birimler: [{ no: 4, ad: 'Deneme Birim', kapali: false }], eskidenDolacak: 0, ...ek,
+});
 
 function sunucu(ilk: YilButcesiCevabi, yazma: (yol: string, govde: unknown) => { durum?: number; govde?: object; sonra?: YilButcesiCevabi } = () => ({})) {
   let simdiki = ilk;
@@ -219,6 +222,151 @@ describe('Yıl bütçesi ekranı (4947 madde 22)', () => {
   });
 });
 
+describe('Onaylı bütçeyi değiştirme (4947 dilim 7)', () => {
+  const SURUM1 = { surumNo: 1, durum: 'onayli', tur: 'ilk', baslangicAyi: null } as const;
+  const ONCEKI = { surumNo: 1, hucreler: [h(null, 'personel', 1, '1000.00'), h(null, 'personel', 8, '1000.00'), h(4, 'egitim', 9, '500.00')] };
+  const degisen = (y: Partial<YilButcesi> = {}, ek: Partial<YilButcesiCevabi> = {}) => {
+    const b = butce({ id: 6, surumNo: 2, tur: 'revizyon', baslangicAyi: 7, onceki: ONCEKI, hucreler: [h(null, 'personel', 1, '1000.00'), h(null, 'personel', 8, '1200.50'), h(4, 'egitim', 9, '300.00')], ...y });
+    return cevap(b, { surumler: [{ surumNo: 2, durum: b.durum, tur: b.tur, baslangicAyi: b.baslangicAyi }, SURUM1], gecerliSurumNo: 1, ...ek });
+  };
+  const onayli = (ek: Partial<YilButcesiCevabi> = {}) => cevap(butce({ durum: 'onayli' }), ek);
+
+  it('giren başlangıç ayını seçip değişiklik açar; onaylayan açamaz', async () => {
+    const yazmalar = sunucu(onayli(), () => ({ sonra: degisen() }));
+    await ac(GIREN);
+    fireEvent.click(screen.getByRole('button', { name: 'Bütçeyi değiştir' }));
+    const pencere = within(screen.getByRole('dialog'));
+    fireEvent.change(pencere.getByLabelText('Hangi aydan itibaren'), { target: { value: '7' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Yeni sürüm aç' }));
+    expect(await screen.findByText('Temmuz ayından itibaren değişiklik')).toBeTruthy();
+    expect(yazmalar).toEqual([{ yol: '/degisiklik', govde: { yil: 2027, tur: 'revizyon', baslangicAyi: 7 } }]);
+    cleanup();
+    sunucu(onayli());
+    await ac(ONAYLAYAN);
+    expect(screen.queryByRole('button', { name: 'Bütçeyi değiştir' })).toBeNull();
+  });
+
+  it('başlangıçtan önceki ay yazılmaz, değişen kutunun altında önceki tutar durur; aylara bölme yalnız kalan aylara yazar', async () => {
+    sunucu(degisen());
+    await ac(GIREN);
+    expect(screen.queryByLabelText('Personel, Haz')).toBeNull();
+    expect(kutu('Personel, Ağu').value).toBe('1.200,50');
+    expect(screen.getByText('Önce 1.000')).toBeTruthy();
+    fireEvent.change(kutu('Personel, Tem'), { target: { value: '5' } });
+    expect(screen.getByText('Önce boş')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Tutarı kalan aylara böl' })[1]!);
+    const pencere = within(screen.getByRole('dialog'));
+    fireEvent.change(pencere.getAllByRole('textbox')[0]!, { target: { value: '605' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Aylara böl' }));
+    expect(screen.getByText('6 tutar kaydedilmedi')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLSelectElement>('Sürüm').disabled).toBe(true);
+  });
+
+  it('ne değiştiğini, farkı ve kullanılan tutarın altına inen kalemi yazar; gerekçesiz gönderilmez', async () => {
+    const yazmalar = sunucu(degisen({}, { kullanilan: [{ birimNo: 4, kalem: 'egitim', tutar: '400.00' }, { birimNo: null, kalem: 'personel', tutar: '10.00' }] }));
+    await ac(GIREN);
+    const fark = within(screen.getByRole('region', { name: 'Ne değişiyor' })).getAllByRole('listitem').map((x) => x.textContent);
+    expect(fark).toEqual(['Şirket geneli, Personel₺2.200,50önce ₺2.000; +₺200,50', 'Deneme Birim, EğitimKullanılan tutarın altında: ₺400 kullanıldı₺300önce ₺500; -₺200']);
+    fireEvent.click(screen.getByRole('button', { name: 'Onaya gönder' }));
+    const pencere = within(screen.getByRole('dialog'));
+    expect(pencere.getByRole<HTMLButtonElement>('button', { name: 'Onaya gönder' }).disabled).toBe(true);
+    fireEvent.change(pencere.getByLabelText(/^Gerekçe/), { target: { value: 'Yeni işe alım' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Onaya gönder' }));
+    await waitFor(() => expect(yazmalar).toEqual([{ yol: '/6/gonder', govde: { surum: 3, gerekce: 'Yeni işe alım' } }]));
+  });
+
+  it('değişmemiş sürüm gönderilmez; yılın aynı toplamı aylar arasında kayarsa bu da yazar', async () => {
+    sunucu(degisen({ hucreler: ONCEKI.hucreler }));
+    await ac(GIREN);
+    expect(screen.getByText('Tutarlar sürüm 1 ile aynı.')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Onaya gönder' }).disabled).toBe(true);
+    cleanup();
+    sunucu(degisen({ hucreler: [h(null, 'personel', 1, '1000.00'), h(null, 'personel', 9, '1000.00'), h(4, 'egitim', 9, '500.00')] }));
+    await ac(GIREN);
+    expect(screen.getByText(/yıl toplamı aynı, aylar değişti/)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Onaya gönder' }).disabled).toBe(false);
+  });
+
+  it('değişiklikten vazgeçilir; bunun adı kaydedilmemiş tutarı bırakmaktan ayrıdır', async () => {
+    const yazmalar = sunucu(degisen(), () => ({ sonra: onayli() }));
+    await ac(GIREN);
+    fireEvent.click(screen.getByRole('button', { name: 'Değişiklikten vazgeç' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Değişiklikten vazgeç' }));
+    expect(await screen.findByRole('button', { name: 'Bütçeyi değiştir' })).toBeTruthy();
+    expect(yazmalar).toEqual([{ yol: '/6/vazgec', govde: { surum: 3 } }]);
+  });
+
+  it('onaylayan pencerede farkı ve gerekçeyi görür; onaylanınca hangi sürüme dönüleceği yazar', async () => {
+    const yazmalar = sunucu(degisen({ durum: 'onayda', olaylar: [{ islem: 'gonder', kisi: KISI, zaman: '2026-10-02T07:00:00.000Z', neden: 'Yeni işe alım' }] }));
+    await ac(ONAYLAYAN);
+    expect(screen.getByText(/Onaylanana kadar sürüm 1 geçerlidir/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    const pencere = within(screen.getByRole('dialog', { name: '2027 bütçesinin değişikliği onaylansın mı?' }));
+    expect(pencere.getAllByRole('listitem')).toHaveLength(2);
+    expect(pencere.getByText('Gerekçe: Yeni işe alım')).toBeTruthy();
+    expect(pencere.getByText(/sürüm 1 yeniden geçerli olur/)).toBeTruthy();
+    expect(pencere.queryByText(/Eski bütçe tutarları kilitlenir/)).toBeNull();
+    fireEvent.click(pencere.getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(yazmalar).toEqual([{ yol: '/6/onayla', govde: { surum: 3, not: null } }]));
+  });
+
+  it('sürüm seçilince o sürüm istenir; açık değişiklik varken geçerli sürümün onayı geri alınmaz ve ikinci değişiklik açılmaz', async () => {
+    sunucu(degisen());
+    await ac({ ...GIREN, butceOnayla: true });
+    sunucu(onayli({ surumler: degisen().surumler }));
+    fireEvent.change(screen.getByLabelText('Sürüm'), { target: { value: '1' } });
+    expect(await screen.findByText('Sürüm 2, taslak')).toBeTruthy();
+    expect(vi.mocked(fetch).mock.calls.map((c) => c[0])).toContain('/api/finans/yil-butcesi?yil=2027&surumNo=1');
+    expect(screen.getAllByRole('option').map((o) => o.textContent).filter((x) => /^\d:/.test(x ?? ''))).toEqual(['2: taslak, Temmuz ayından', '1: geçerli']);
+    for (const d of ['Bütçeyi değiştir', 'Onayı geri al']) expect(screen.queryByRole('button', { name: d })).toBeNull();
+  });
+
+  it('eski sürüm yalnız okunur; onayı geri alınan değişiklikten sonra önceki sürümün geçerli olduğu yazar', async () => {
+    const surumler = [{ surumNo: 2, durum: 'geri_alindi', tur: 'revizyon', baslangicAyi: 7 }, SURUM1] as const;
+    sunucu(degisen({ durum: 'geri_alindi', olaylar: [{ islem: 'onay_geri_al', kisi: KISI, zaman: '2026-10-02T07:00:00.000Z', neden: 'Deneme neden' }] }, { surumler: [...surumler] }));
+    await ac({ ...GIREN, butceOnayla: true });
+    expect(screen.getByText('Şimdi sürüm 1 geçerli.')).toBeTruthy();
+    for (const d of ['Yeni sürüm aç', 'Bütçeyi değiştir', 'Onayı geri al', 'Onaya gönder']) expect(screen.queryByRole('button', { name: d })).toBeNull();
+    cleanup();
+    sunucu(cevap(butce({ durum: 'onayli', surumNo: 2, tur: 'revizyon', baslangicAyi: 7, onceki: ONCEKI }), { surumler: [{ ...surumler[0], durum: 'onayli' }, SURUM1] }));
+    await ac(ONAYLAYAN);
+    fireEvent.click(screen.getByRole('button', { name: 'Onayı geri al' }));
+    expect(screen.getByText(/Ekranlar sürüm 1 tutarlarına döner/)).toBeTruthy();
+  });
+});
+
+describe('Yıl bütçesi değişikliğinde ay ve yıl dönümü', () => {
+  const acik = (durum: 'taslak' | 'onayda', degisebilenIlkAy: number | null) => {
+    const b = butce({ id: 6, surumNo: 2, durum, tur: 'revizyon', baslangicAyi: 6, onceki: { surumNo: 1, hucreler: [] } });
+    return cevap(b, { surumler: [{ surumNo: 2, durum, tur: 'revizyon', baslangicAyi: 6 }, { surumNo: 1, durum: 'onayli', tur: 'ilk', baslangicAyi: null }], gecerliSurumNo: 1, degisebilenIlkAy });
+  };
+  it('ay dönünce gönderilmez, başlangıç içinde bulunulan aya alınır', async () => {
+    const yazmalar = sunucu(acik('taslak', 8));
+    await ac(GIREN);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Onaya gönder' }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Başlangıcı Ağustos ayına al' }));
+    await waitFor(() => expect(yazmalar).toEqual([{ yol: '/6/baslangic', govde: { surum: 3 } }]));
+  });
+  it('onay beklerken ay dönerse onaylayan bitmiş ayların değişeceğini okur', async () => {
+    sunucu(acik('onayda', 8));
+    await ac(ONAYLAYAN);
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    expect(within(screen.getByRole('dialog')).getByText(/Bitmiş ayların tutarı da değişir \(Haziran ayından itibaren\)/)).toBeTruthy();
+  });
+  it('bitmiş yılda değişiklik açılmaz, açık kalandan yalnız vazgeçilir', async () => {
+    sunucu(acik('taslak', null));
+    await ac(GIREN);
+    expect(screen.getByText(/bu değişiklikten vazgeçin/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Başlangıcı/ })).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Değişiklikten vazgeç' }).disabled).toBe(false);
+    cleanup();
+    sunucu(cevap(butce({ durum: 'onayli' }), { degisebilenIlkAy: null }));
+    await ac(GIREN);
+    expect(screen.queryByRole('button', { name: 'Bütçeyi değiştir' })).toBeNull();
+  });
+});
+
 describe('Yıl bütçesi hesapları', () => {
   it('tutar okuma: virgül ondalık, nokta binlik; boş silme, sıfır tutardır', () => {
     expect(['', ' ', '0', '1.250', '12.500,5', '12500,50', '12.5', 'abc', '-5', '1,234'].map(tutarOku)).toEqual([null, null, 0, 1250, 12500.5, 12500.5, undefined, undefined, undefined, undefined]);
@@ -231,11 +379,15 @@ describe('Yıl bütçesi hesapları', () => {
   });
   it('aylara bölme toplamı korur, kuruş aralığa kalır', () => {
     for (const t of [0, 7, 1000, 1200, 999999.99]) {
-      const a = aylaraBol(t);
+      const a = aylaraBol(t).map((x) => x.tutar);
       expect(a).toHaveLength(12);
       expect(Math.round(a.reduce((x, y) => x + y, 0) * 100)).toBe(Math.round(t * 100));
       expect(a.every((x) => x >= 0)).toBe(true);
     }
+  });
+  it('kalan aylara bölme başlangıçtan önceye yazmaz', () => {
+    expect(aylaraBol(605, 7).map((x) => [x.ay, x.tutar])).toEqual([[7, 100], [8, 100], [9, 100], [10, 100], [11, 100], [12, 105]]);
+    expect(aylaraBol(9.5, 12)).toEqual([{ ay: 12, tutar: 9.5 }]);
   });
   it('toplam birimleri toplar; hiç tutarı olmayan kalem ve özet boştur', () => {
     const t = birimTutarlari(butce().hucreler, 'toplam');

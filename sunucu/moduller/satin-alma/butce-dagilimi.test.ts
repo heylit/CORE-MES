@@ -442,6 +442,24 @@ describe('4947 alımın bütçe dağılımı ve gerçekleşme raporu (gerçek Po
     assert.equal(await durum(), 200);
   });
 
+  test('açık bütçe değişikliğinde kullanılan tutar raporla aynıdır: gerçekleşen ve bağlanan; müdür görmez; vazgeçince boşalır', async () => {
+    const oku = async (kim = c.muhasebe) => tamam<YilButcesiCevabi>(await istek(kim, 'GET', `/finans/yil-butcesi?yil=${YIL}`));
+    const kendi = departman.dept_b!;
+    assert.deepEqual((await oku()).kullanilan, [], 'açık değişiklik yoksa hesaplanmaz');
+    const r = tamam<{ id: number; surum: number }>(await istek(c.muhasebe, 'POST', '/finans/yil-butcesi/degisiklik', { yil: YIL, tur: 'revizyon', baslangicAyi: 6 }));
+    const v = await oku();
+    assert.deepEqual([v.butce?.id, v.gecerliSurumNo === v.butce?.surumNo, v.degisebilenIlkAy], [r.id, false, 1]);
+    const rapor = tamam<ButceRaporuCevabi>(await istek(c.muhasebe, 'GET', `/finans/butce-raporu?yil=${YIL}&ay=12&birim=${kendi}`));
+    const kurus = (t: string | null | undefined) => Math.round(Number(t ?? 0) * 100);
+    const beklenen = rapor.satirlar.filter((x) => x.kalem !== 'gelir').map((x) => [String(x.kalem), kurus(x.birikimli.gerceklesen) + kurus(x.baglanan)] as const).filter(([, t]) => t !== 0);
+    assert.ok(beklenen.length > 1 && rapor.satirlar.some((x) => kurus(x.baglanan) > 0), 'gerçekleşen de bağlanan da denenir');
+    const okunan = new Map(v.kullanilan.filter((x) => x.birimNo === kendi).map((x) => [x.kalem as string, kurus(x.tutar)]));
+    for (const [kalem, t] of beklenen) assert.equal(okunan.get(kalem), t, kalem);
+    assert.equal((await istek(c.mudur, 'GET', `/finans/yil-butcesi?yil=${YIL}`)).statusCode, 403);
+    tamam(await istek(c.muhasebe, 'POST', `/finans/yil-butcesi/${r.id}/vazgec`, { surum: r.surum }));
+    assert.deepEqual((await oku()).kullanilan, []);
+  });
+
   test('sapma nedeni: sınırı aşan kaleme müdür kendi biriminde, bütçeyi giren her yerde yazar; onaylayan okur; not değişmez', async () => {
     const kendi = departman.dept_b!, yol = `/finans/butce-raporu?yil=${YIL}&ay=4`;
     const rapor = async (kim: string, birim: number | 'hepsi' = kendi) => tamam<ButceRaporuCevabi>(await istek(kim, 'GET', `${yol}&birim=${birim}`));

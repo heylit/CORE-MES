@@ -8,8 +8,8 @@ import { maliyetKaldir } from './maliyet-kaldir/servis.ts';
 import { malzemeMaliyetleri } from './malzeme-maliyet/servis.ts';
 import { saatlikMaliyetler } from './saatlik-maliyet/servis.ts';
 import * as yilButcesi from './yil-butcesi/servis.ts';
-import { butceRaporu, raporKapsamiOku, sapmaNotuYaz } from './butce-raporu/servis.ts';
-import { butceBirimleriCevabi, butceRaporuCevabi, butceRaporuKapsamiCevabi, butceRaporuSorgusu, gecerliButceCevabi, sapmaNotuGovdesi, sapmaNotuYazmaCevabi, yilButcesiAcGovdesi, yilButcesiCevabi, yilButcesiDurumGovdesi, yilButcesiGeriGonderGovdesi, yilButcesiHucreleriGovdesi, yilButcesiOnaylaGovdesi, yilButcesiParametresi, yilButcesiSorgusu, yilButcesiYazmaCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import { butceRaporu, raporKapsamiOku, sapmaNotuYaz, yilButcesiGorunumu } from './butce-raporu/servis.ts';
+import { butceBirimleriCevabi, butceRaporuCevabi, butceRaporuKapsamiCevabi, butceRaporuSorgusu, gecerliButceCevabi, sapmaNotuGovdesi, sapmaNotuYazmaCevabi, yilButcesiAcGovdesi, yilButcesiCevabi, yilButcesiDegisiklikGovdesi, yilButcesiDurumGovdesi, yilButcesiGeriGonderGovdesi, yilButcesiGonderGovdesi, yilButcesiHucreleriGovdesi, yilButcesiOnaylaGovdesi, yilButcesiParametresi, yilButcesiSorgusu, yilButcesiYazmaCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { z as zod } from 'zod';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
@@ -285,7 +285,7 @@ const yilButcesiUclari = [
   uc({ yontem: 'GET', yol: '/finans/butce-birimleri', yetki: 'finans.oku', cevap: butceBirimleriCevabi,
     isle: async ({ db }) => ({ birimler: (await yilButcesi.birimler(db)).map(({ no, ad }) => ({ no, ad })) }) }),
   uc({ yontem: 'GET', yol: '/finans/gecerli-butce', yetki: 'finans.oku', cevap: gecerliButceCevabi, isle: ({ db }) => yilButcesi.gecerliButce(db, tesisGunu(new Date())) }),
-  uc({ yontem: 'GET', yol: '/finans/yil-butcesi', yetki: BUTCE_OKUMA, sorgu: yilButcesiSorgusu, cevap: yilButcesiCevabi, isle: ({ db, sorgu }) => yilButcesi.yilButcesi(db, sorgu.yil) }),
+  uc({ yontem: 'GET', yol: '/finans/yil-butcesi', yetki: BUTCE_OKUMA, sorgu: yilButcesiSorgusu, cevap: yilButcesiCevabi, isle: ({ db, sorgu }) => yilButcesiGorunumu(db, sorgu.yil, sorgu.surumNo, tesisGunu(new Date())) }),
   // Birim müdürü finans.oku ile yalnız kendi birimini, personel hariç görür; kapsamı servis denetler.
   uc({ yontem: 'GET', yol: '/finans/butce-raporu', yetki: RAPOR_OKUMA, sorgu: butceRaporuSorgusu, cevap: butceRaporuCevabi,
     isle: ({ db, kullanici, sorgu }) => butceRaporu(db, kullanici, { yil: sorgu.yil, ay: sorgu.ay, birim: sorgu.birim, bugun: tesisGunu(new Date()) }) }),
@@ -294,12 +294,18 @@ const yilButcesiUclari = [
     isle: ({ db, kullanici, govde }) => sapmaNotuYaz(db, kullanici, { ...govde, bugun: tesisGunu(new Date()) }) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/ac', yetki: 'finans.butce-yaz', tekrarKorumali: true, govde: yilButcesiAcGovdesi, cevap: yilButcesiYazmaCevabi,
     isle: ({ db, kullanici, govde }) => yilButcesi.yilButcesiAc(db, kullanici, govde.yil) }),
+  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/degisiklik', yetki: 'finans.butce-yaz', tekrarKorumali: true, govde: yilButcesiDegisiklikGovdesi, cevap: yilButcesiYazmaCevabi,
+    isle: ({ db, kullanici, govde }) => yilButcesi.degisiklikAc(db, kullanici, govde, tesisGunu(new Date())) }),
+  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/baslangic', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiDurumGovdesi, cevap: yilButcesiYazmaCevabi,
+    isle: ({ db, parametre, govde }) => yilButcesi.baslangiciIlerlet(db, parametre.id, govde.surum, tesisGunu(new Date())) }),
+  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/vazgec', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiDurumGovdesi, cevap: yilButcesiYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'vazgec', null, tesisGunu(new Date())) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/tutarlar', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiHucreleriGovdesi, cevap: yilButcesiYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => yilButcesi.hucreleriYaz(db, kullanici, parametre.id, govde) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/eskiden-doldur', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiDurumGovdesi, cevap: yilButcesiYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => yilButcesi.eskidenDoldur(db, kullanici, parametre.id, govde.surum) }),
-  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/gonder', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiDurumGovdesi, cevap: yilButcesiYazmaCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'gonder', null, tesisGunu(new Date())) }),
+  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/gonder', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiGonderGovdesi, cevap: yilButcesiYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'gonder', govde.gerekce, tesisGunu(new Date())) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/geri-cek', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiDurumGovdesi, cevap: yilButcesiYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'geri_cek', null, tesisGunu(new Date())) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/geri-gonder', yetki: 'finans.butce-onayla', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiGeriGonderGovdesi, cevap: yilButcesiYazmaCevabi,

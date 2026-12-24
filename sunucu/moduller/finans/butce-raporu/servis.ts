@@ -4,11 +4,12 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { KAT, kategoriKalemi, type KategoriKodu } from '#paylasilan/finans-motor/donustur.ts';
 import { catInfo } from '#paylasilan/finans-motor/motor.ts';
 import { BUTCE_DISI_KATEGORILER } from '#paylasilan/sozlesme/finans.ts';
-import { NOT_KAYDI_SINIRI, type ButceRaporuCevabi, type ButceRaporuKapsami, type YilButcesiKalemi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import { NOT_KAYDI_SINIRI, type ButceRaporuCevabi, type ButceRaporuKapsami, type YilButcesiCevabi, type YilButcesiKalemi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { butceninTamaminiGorurMu } from '../kurallar.ts';
-import { birimler } from '../yil-butcesi/servis.ts';
+import { enErkenAy } from '../yil-butcesi/kurallar.ts';
+import { birimler, yilButcesi } from '../yil-butcesi/servis.ts';
 import { hucreler, onayliYillar } from '../yil-butcesi/sorgular.ts';
 import { alimDagilimi } from './alim-dagilimi.ts';
 import { baglananYili, gerceklesmeRaporu, gideriBol, nedenBekleyenler, raporKapsami, satirinNotu, type BaglananPayi, type GiderPayi, type Kapsam, type Rapor, type RaporSatiri, type SapmaNotuKaydi } from './kurallar.ts';
@@ -68,7 +69,7 @@ async function yilinVerisi(db: Db, g: Donem, butceId: number) {
   const yilinBaglananlari = dagilim.baglananlar.filter((x) => baglananYili(x, g.bugun) === g.yil);
   const baglananlar: BaglananPayi[] = yilinBaglananlari.flatMap((x) => (x.durum === 'acik' && x.tl !== null ? [{ birimNo: x.birimNo, kalem: x.kalem, kurus: x.tl }] : []));
   const butce = (await hucreler(db, butceId)).map((h) => ({ birimNo: h.birimNo, kalem: h.kalem, ay: h.ay, kurus: kurus(h.tutar) }));
-  return { dagilim, belgeler, dagitilanlar, yilinBaglananlari, rapor: (kapsam: Kapsam): Rapor => gerceklesmeRaporu({ ...g, kapsam, giderler, gelirler, baglananlar, butce }) };
+  return { dagilim, belgeler, dagitilanlar, giderler, yilinBaglananlari, rapor: (kapsam: Kapsam): Rapor => gerceklesmeRaporu({ ...g, kapsam, giderler, gelirler, baglananlar, butce }) };
 }
 
 type NotKaydi = ButceRaporuCevabi['notKayitlari'][number];
@@ -136,4 +137,19 @@ export async function sapmaNotuYaz(db: Db, k: Kullanici, g: Donem & { birim: Kap
   const satir = (await yilinVerisi(db, g, onayli.id)).rapor(kapsam).satirlar.find((s) => s.kalem === g.kalem);
   if (!satir || !satir.birikimli.sinirAsildi || satir.birikimli.butce === null) throw gecersiz('Bu kalem artık sınırı aşmıyor; sayfayı yenileyin.');
   return (await sorgular.sapmaNotuEkle(db, { ...g, butceId: onayli.id, butce: tl(satir.birikimli.butce), gerceklesen: tl(satir.birikimli.gerceklesen) }, k.id))!;
+}
+
+// Bütçesi değiştirilen birim ve kalemin yıl içinde kullanılmış tutarı: gerçekleşen ve bağlanan, raporla aynı kayıtlardan. Faturası
+// gecikmiş teslim de sayılır, parası harcanmıştır.
+export async function yilButcesiGorunumu(db: Db, yil: number, surumNo: number | undefined, bugun: string): Promise<YilButcesiCevabi> {
+  const g = { ...await yilButcesi(db, yil, surumNo), degisebilenIlkAy: enErkenAy(yil, bugun) };
+  const acikDegisiklik = g.butce !== null && g.butce.tur !== 'ilk' && (g.butce.durum === 'taslak' || g.butce.durum === 'onayda');
+  if (!acikDegisiklik) return { ...g, kullanilan: [] };
+  const v = await yilinVerisi(db, { yil, ay: 12, bugun }, g.butce!.id);
+  const toplam = new Map<string, Omit<GiderPayi, 'ay'>>();
+  for (const x of [...v.giderler, ...v.yilinBaglananlari.map((b) => ({ birimNo: b.birimNo, kalem: b.kalem, kurus: b.tl ?? 0 }))]) {
+    const a = `${x.birimNo ?? ''}:${x.kalem ?? ''}`;
+    toplam.set(a, { birimNo: x.birimNo, kalem: x.kalem, kurus: (toplam.get(a)?.kurus ?? 0) + x.kurus });
+  }
+  return { ...g, kullanilan: [...toplam.values()].flatMap((x) => (x.kalem === null ? [] : [{ birimNo: x.birimNo, kalem: x.kalem, tutar: tl(x.kurus) }])) };
 }

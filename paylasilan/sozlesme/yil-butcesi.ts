@@ -6,8 +6,10 @@ import { BUTCE_GIDER_KALEMLERI, BUTCE_KALEMLERI, negatifOlmayanTutar } from './f
 // 4947 madde 22: yıllık bütçe, birim (İK departmanı) ve kalem başına aylık TL tutar. Birim boşsa "Şirket geneli".
 export const YIL_BUTCESI_KALEMLERI = ['gelir', ...BUTCE_GIDER_KALEMLERI] as const;
 export type YilButcesiKalemi = (typeof YIL_BUTCESI_KALEMLERI)[number];
-export const YIL_BUTCESI_DURUMLARI = ['taslak', 'onayda', 'onayli', 'geri_alindi'] as const;
-export const YIL_BUTCESI_OLAYLARI = ['gonder', 'geri_cek', 'geri_gonder', 'onayla', 'onay_geri_al'] as const;
+export const YIL_BUTCESI_DURUMLARI = ['taslak', 'onayda', 'onayli', 'geri_alindi', 'vazgecildi'] as const;
+export const YIL_BUTCESI_OLAYLARI = ['gonder', 'geri_cek', 'geri_gonder', 'onayla', 'onay_geri_al', 'vazgec'] as const;
+// 'ilk' yılın bütçesidir; ötekiler onaylı bütçeyi başlangıç ayından itibaren değiştirir.
+export const YIL_BUTCESI_TURLERI = ['ilk', 'revizyon', 'aktarim', 'ek_odenek'] as const;
 export const ILK_BUTCE_YILI = 2027;
 export const SON_BUTCE_YILI = 2100;
 
@@ -16,8 +18,10 @@ const birimNo = z.number().int().positive().nullable();
 const ay = z.number().int().min(1).max(12);
 const yil = z.number().int().min(ILK_BUTCE_YILI, `Bütçe yılı en erken ${ILK_BUTCE_YILI} olur.`).max(SON_BUTCE_YILI);
 
-export const yilButcesiSorgusu = z.object({ yil: z.coerce.number().pipe(yil) });
+// Sürüm verilmezse açık (taslak ya da onayda) sürüm, yoksa geçerli olan gelir.
+export const yilButcesiSorgusu = z.object({ yil: z.coerce.number().pipe(yil), surumNo: z.coerce.number().int().positive().optional() });
 export const yilButcesiAcGovdesi = z.object({ yil });
+export const yilButcesiDegisiklikGovdesi = z.object({ yil, tur: z.enum(['revizyon']), baslangicAyi: ay });
 export const yilButcesiParametresi = z.object({ id: z.coerce.number().int().positive() });
 
 // `tutar: null` hücreyi boşaltır; sıfır ile boş ayrıdır (sıfır "harcanmayacak", boş "girilmedi").
@@ -29,20 +33,32 @@ export const yilButcesiHucreleriGovdesi = z.object({
     .refine((h) => new Set(h.map((x) => `${x.kalem}:${x.ay}`)).size === h.length, 'Aynı kalem ve ay bir kez gönderilir.'),
 });
 export const yilButcesiDurumGovdesi = z.object({ ...beklenenSurum });
+// Gerekçe yalnız onaylı bütçeyi değiştiren sürümde istenir.
+export const yilButcesiGonderGovdesi = z.object({ ...beklenenSurum, gerekce: z.string().trim().min(3, 'Gerekçe en az 3 karakter olmalı.').max(1000).nullable().default(null) });
 export const yilButcesiOnaylaGovdesi = z.object({ ...beklenenSurum, not: z.string().trim().min(3, 'Not en az 3 karakter olmalı.').max(300).nullable() });
 export const yilButcesiGeriGonderGovdesi = z.object({ ...beklenenSurum, neden: z.string().trim().min(3, 'Neden en az 3 karakter olmalı.').max(300) });
 
 const kisiSemasi = z.object({ id: z.number().int(), ad: z.string().nullable() });
+const surumBilgisi = { surumNo: z.number().int(), durum: z.enum(YIL_BUTCESI_DURUMLARI), tur: z.enum(YIL_BUTCESI_TURLERI), baslangicAyi: z.number().int().nullable() };
+const hucreSemasi = z.object({ birimNo: z.number().int().nullable(), kalem: z.enum(YIL_BUTCESI_KALEMLERI), ay: z.number().int(), tutar: numerik });
 export const yilButcesiSemasi = z.object({
-  id: z.number().int(), yil: z.number().int(), surumNo: z.number().int(), durum: z.enum(YIL_BUTCESI_DURUMLARI), surum: surumSemasi,
+  id: z.number().int(), yil: z.number().int(), ...surumBilgisi, surum: surumSemasi,
   hazirlayan: kisiSemasi, olusturma: zamanSemasi,
   // Son işlemler, yeniden eskiye; geri gönderme nedeni burada okunur.
   olaylar: z.array(z.object({ islem: z.enum(YIL_BUTCESI_OLAYLARI), kisi: kisiSemasi, zaman: zamanSemasi, neden: z.string().nullable() })),
-  hucreler: z.array(z.object({ birimNo: z.number().int().nullable(), kalem: z.enum(YIL_BUTCESI_KALEMLERI), ay: z.number().int(), tutar: numerik })),
+  hucreler: z.array(hucreSemasi),
+  // Yalnız onaylı bütçeyi değiştiren sürümde: üstüne açıldığı sürüm ve tutarları.
+  onceki: z.object({ surumNo: z.number().int(), hucreler: z.array(hucreSemasi) }).nullable(),
 });
 export const yilButcesiCevabi = z.object({
   yil: z.number().int(),
   butce: yilButcesiSemasi.nullable(),
+  // Yılın bütün sürümleri, yeniden eskiye; hesapların okuduğu sürüm `gecerliSurumNo`dur (onaylı sürüm yoksa boş).
+  surumler: z.array(z.object(surumBilgisi)), gecerliSurumNo: z.number().int().nullable(),
+  // Onaylı bütçenin değişebilen ilk ayı; yıl bittiyse boş.
+  degisebilenIlkAy: z.number().int().nullable(),
+  // Açık değişiklikte birim ve kalemin yıl içinde kullanılmış (gerçekleşen ve bağlanan) tutarı; öteki sürümlerde boştur.
+  kullanilan: z.array(z.object({ birimNo: z.number().int().nullable(), kalem: z.enum(BUTCE_GIDER_KALEMLERI), tutar: numerik })),
   // İK'nın geçerli departmanları; bütçede tutarı olup listeden kalkan departman adı bilinmeden de satırda kalır.
   birimler: z.array(z.object({ no: z.number().int(), ad: z.string(), kapali: z.boolean() })),
   // Eski aylık bütçeden "Şirket geneli"nin boş hücrelerine yazılabilecek hücre sayısı.
@@ -68,6 +84,7 @@ export type YilButcesiCevabi = z.output<typeof yilButcesiCevabi>;
 export type YilButcesi = z.output<typeof yilButcesiSemasi>;
 export type YilButcesiDurumu = (typeof YIL_BUTCESI_DURUMLARI)[number];
 export type YilButcesiOlayi = (typeof YIL_BUTCESI_OLAYLARI)[number];
+export type YilButcesiTuru = (typeof YIL_BUTCESI_TURLERI)[number];
 
 // Aylık gerçekleşme raporu. Birim: 'hepsi' bütün birimler, 'genel' birimi yazılmamış gider ve "Şirket geneli" bütçesi, sayı departman.
 export const butceRaporuSorgusu = z.object({

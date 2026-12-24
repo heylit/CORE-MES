@@ -4,10 +4,19 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 const KISI = { id: 1, ad: 'ORN Kişi' };
 const AYLAR = Array.from({ length: 12 }, (_, i) => i + 1);
 const CEVAP = {
-  yil: 2027, eskidenDolacak: 12, birimler: [{ no: 1, ad: 'ORN Üretim', kapali: false }],
+  yil: 2027, eskidenDolacak: 12, kullanilan: [], degisebilenIlkAy: 1, gecerliSurumNo: null, surumler: [{ surumNo: 1, durum: 'taslak', tur: 'ilk', baslangicAyi: null }], birimler: [{ no: 1, ad: 'ORN Üretim', kapali: false }],
   butce: {
-    id: 1, yil: 2027, surumNo: 1, durum: 'taslak', surum: 1, hazirlayan: KISI, olusturma: '2026-12-01T07:00:00.000Z', olaylar: [],
+    id: 1, yil: 2027, surumNo: 1, durum: 'taslak', tur: 'ilk', baslangicAyi: null, onceki: null, surum: 1, hazirlayan: KISI, olusturma: '2026-12-01T07:00:00.000Z', olaylar: [],
     hucreler: AYLAR.map((ay) => ({ birimNo: null, kalem: 'genel_yonetim', ay, tutar: '12345678.90' })),
+  },
+};
+const HUCRELER = CEVAP.butce.hucreler;
+const ILK = { surumNo: 1, durum: 'onayli', tur: 'ilk', baslangicAyi: null }, REVIZYON = { surumNo: 2, durum: 'taslak', tur: 'revizyon', baslangicAyi: 7 };
+const DEGISIKLIK = {
+  ...CEVAP, eskidenDolacak: 0, degisebilenIlkAy: 7, gecerliSurumNo: 1, surumler: [REVIZYON, ILK], kullanilan: [{ birimNo: 1, kalem: 'egitim', tutar: '45000.00' }],
+  butce: {
+    ...CEVAP.butce, id: 2, ...REVIZYON, onceki: { surumNo: 1, hucreler: [...HUCRELER, { birimNo: 1, kalem: 'egitim', ay: 9, tutar: '50000.00' }] },
+    hucreler: [...HUCRELER.map((h) => (h.ay < 7 ? h : { ...h, tutar: '13500000.00' })), { birimNo: 1, kalem: 'egitim', ay: 9, tutar: '30000.00' }],
   },
 };
 
@@ -25,6 +34,24 @@ test.describe('muhasebe', () => {
     await page.getByLabel(/^Genel yönetim.*, Oca$/).fill('5');
     await expect(page.getByRole('button', { name: 'Kaydet' })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    expect(ag.hatalar).toEqual([]);
+  });
+
+  test('değişiklikte bitmiş ay yazılmaz; fark listesi ve gerekçe penceresi bütün genişliklerde taşmaz', async ({ page, ag, ac }) => {
+    await page.route('**/api/finans/yil-butcesi?*', (r) => r.fulfill({ json: DEGISIKLIK }));
+    await ac('/finans/butce?gorunum=yil');
+    const fark = page.getByRole('region', { name: 'Ne değişiyor' });
+    await expect(fark.getByRole('listitem')).toHaveCount(2);
+    await expect(fark).toContainText('Kullanılan tutarın altında');
+    const kalem = page.locator('.tc-fc-yb-kalem').filter({ hasText: 'Genel yönetim' });
+    if (!await page.getByLabel(/^Genel yönetim.*, Ara$/).isVisible()) await kalem.locator('summary').click();
+    await expect(page.getByLabel(/^Genel yönetim.*, Haz$/)).toHaveCount(0);
+    await expect(page.getByLabel(/^Genel yönetim.*, Tem$/)).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'Onaya gönder' }).click();
+    const pencere = page.getByRole('dialog');
+    await expect(pencere.getByLabel(/^Gerekçe/)).toBeVisible();
+    expect(await pencere.evaluate((e) => e.scrollWidth - e.clientWidth), 'pencere yana taşmaz').toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);
   });
 });

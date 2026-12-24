@@ -1,6 +1,6 @@
 import type { ButceGiderKalemi } from '#paylasilan/sozlesme/finans.ts';
 import { GIDER_KALEMI_ADI } from '../donustur.ts';
-import type { YilButcesiKalemi, YilButcesi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import type { YilButcesi, YilButcesiCevabi, YilButcesiKalemi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 
 export const KALEMLER: readonly (readonly [YilButcesiKalemi, string])[] = [
   ['gelir', 'Gelir'], ...(Object.entries(GIDER_KALEMI_ADI) as [ButceGiderKalemi, string][]),
@@ -9,6 +9,7 @@ export const GIDER_KALEMLERI = KALEMLER.filter((k): k is readonly [ButceGiderKal
 export const kalemAdi = (k: YilButcesiKalemi): string => KALEMLER.find(([a]) => a === k)![1];
 export const AY_ADLARI = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'] as const;
 export const AYLAR = AY_ADLARI.map((_, i) => i + 1);
+export const uzunAy = (ay: number): string => new Date(Date.UTC(2000, ay - 1)).toLocaleString('tr-TR', { month: 'long', timeZone: 'UTC' });
 
 // Birim seçimi: 'toplam' bütün birimlerin toplamıdır ve yazılmaz; 'genel' Şirket geneli; öteki değer departman numarasıdır.
 export const TOPLAM = 'toplam';
@@ -59,11 +60,29 @@ export function okunmayanlar(taslak: ReadonlyMap<string, { metin: string }>): st
   return adlar.length <= 2 ? adlar.join('; ') : `${adlar.slice(0, 2).join('; ')} ve ${adlar.length - 2} tutar daha`;
 }
 
-// Yıllık tutar on iki aya tam liraya yuvarlanarak bölünür, artık aralığa yazılır: ayların toplamı yazılan tutarı verir.
-export function aylaraBol(yillik: number): number[] {
-  const ay = Math.floor(yillik / 12);
-  return AYLAR.map((a) => (a < 12 ? ay : Math.round((yillik - ay * 11) * 100) / 100));
+// Tutar yılın kalan aylarına tam liraya yuvarlanarak bölünür, artık aralığa yazılır: ayların toplamı yazılan tutarı verir.
+export function aylaraBol(toplam: number, ilkAy = 1): { ay: number; tutar: number }[] {
+  const adet = 13 - ilkAy, aylik = Math.floor(toplam / adet);
+  return AYLAR.filter((a) => a >= ilkAy).map((ay) => ({ ay, tutar: ay < 12 ? aylik : Math.round((toplam - aylik * (adet - 1)) * 100) / 100 }));
 }
+
+// Sürümün üstüne açıldığı bütçeden farkı, birim ve kalem başına. Yıl toplamı aynı kalıp aylar arasında kayan da farktır.
+export interface ButceFarki { birimNo: number | null; kalem: YilButcesiKalemi; eski: number | null; yeni: number | null; aylar: number[]; kullanilan: number | null }
+export function butceFarklari(b: YilButcesi, kullanilan: YilButcesiCevabi['kullanilan']): ButceFarki[] {
+  if (b.onceki === null) return [];
+  const eskiHucreler = b.onceki.hucreler;
+  const birimler = [...new Set([...eskiHucreler, ...b.hucreler].map((h) => h.birimNo))].sort((x, y) => (x ?? 0) - (y ?? 0));
+  return birimler.flatMap((birimNo) => {
+    const birim = birimNo === null ? GENEL : String(birimNo);
+    const eski = birimTutarlari(eskiHucreler, birim), yeni = birimTutarlari(b.hucreler, birim);
+    return KALEMLER.flatMap(([kalem]) => {
+      const aylar = AYLAR.filter((ay) => eski.get(hucreAnahtari(kalem, ay)) !== yeni.get(hucreAnahtari(kalem, ay)));
+      const k = kullanilan.find((x) => x.birimNo === birimNo && x.kalem === kalem);
+      return aylar.length === 0 ? [] : [{ birimNo, kalem, aylar, eski: kalemToplami(eski, kalem), yeni: kalemToplami(yeni, kalem), kullanilan: k === undefined ? null : Number(k.tutar) }];
+    });
+  });
+}
+export const kullanilaninAltinda = (f: ButceFarki): boolean => f.kullanilan !== null && f.kullanilan > (f.yeni ?? 0);
 
 // Bütçe genelde bir sonraki yıl için hazırlanır: eylülden sonra gelecek yıl açılır. İlk bütçe yılı 2027'dir (2026 eski kayıtla kapanır).
 const ILK_YIL = 2027;

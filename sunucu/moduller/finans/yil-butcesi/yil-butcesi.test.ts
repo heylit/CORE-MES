@@ -3,15 +3,16 @@ import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { Db } from '#cekirdek/db.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { GecerliButce, YilButcesiCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import type { GecerliButce, YilButcesiCevabi, YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
-import { birimCozucusuKaydet, gecerliButce } from './servis.ts';
+import { baslangiciIlerlet, birimCozucusuKaydet, degisiklikAc, durumDegistir, eskidenDoldur, gecerliButce, hucreleriYaz, yilButcesi, yilButcesiAc, yilinAlimButcesi } from './servis.ts';
 
 // Kişiler, departmanlar ve tutarlar uydurmadır.
 const PAROLA = 'dogru-parola-1';
@@ -265,5 +266,201 @@ describe('4947 madde 22: yıllık bütçe girişi (gerçek PostgreSQL)', () => {
     assert.equal((await yaz(`/${b.id}/tutarlar`, { surum: s.surum, birimNo: no, hucreler: [h('egitim', 2, 5)] })).durum, 400);
     s = tamam(await yaz(`/${b.id}/tutarlar`, { surum: s.surum, birimNo: no, hucreler: [h('egitim', 1, null)] }));
     assert.equal((await oku(yil)).butce!.hucreler.length, 0);
+  });
+
+  // Değişiklik kuralları saate bakar; komutlar servisten, günü verilerek çağrılır. Yıl hep 2027'den ileridir.
+  describe('onaylı bütçeyi değiştirme (dilim 7)', () => {
+    type Kim = 'giren' | 'onaylayan';
+    let giren = 0, onaylayan = 0;
+    const kisi = (id: number) => ({ id }) as Parameters<typeof degisiklikAc>[1];
+    before(async () => { [giren, onaylayan] = [await kisiNo('giren'), await kisiNo('onaylayan')]; });
+    const tx = <T>(is: (db: Db) => Promise<T>) => vt().tx(is);
+    const yazT = (b: { id: number; surum: number }, birimNo: number | null, hucreler: ReturnType<typeof h>[], kim = giren) =>
+      tx((db) => hucreleriYaz(db, kisi(kim), b.id, { surum: b.surum, birimNo, hucreler } as Parameters<typeof hucreleriYaz>[3]));
+    const durum = (b: { id: number; surum: number }, islem: YilButcesiOlayi, neden: string | null = null, kim: Kim = islem === 'onayla' || islem === 'onay_geri_al' ? 'onaylayan' : 'giren', bugun = `${yil}-06-15`) =>
+      tx((db) => durumDegistir(db, kisi(kim === 'giren' ? giren : onaylayan), b.id, b.surum, islem, neden, bugun));
+    const degisiklik = (baslangicAyi = 6, bugun = `${yil}-06-15`) => tx((db) => degisiklikAc(db, kisi(giren), { yil, tur: 'revizyon', baslangicAyi }, bugun));
+    const okunan = (surumNo?: number) => tx((db) => yilButcesi(db, yil, surumNo));
+    const hucre = async (birimNo: number | null, kalem: string, ay: number, surumNo?: number) => (await okunan(surumNo)).butce!.hucreler.find((x) => x.birimNo === birimNo && x.kalem === kalem && x.ay === ay)?.tutar ?? null;
+    // Her ay 100: şirket geneli personel; birimde eğitim 1 ve 7. ay 40.
+    async function onayliAc(): Promise<{ id: number; surum: number }> {
+      const b = await ac();
+      let s = await yazT(b, null, Array.from({ length: 12 }, (_, i) => h('personel', i + 1, 100)));
+      s = await yazT(s, birim, [h('egitim', 1, 40), h('egitim', 7, 40)]);
+      s = await durum(s, 'gonder');
+      return durum(s, 'onayla');
+    }
+
+    test('değişiklik onaylanana dek onaylı bütçe geçerli kalır; dört okuyucu da aynı sürümü okur; onayı geri alınınca önceki döner', async () => {
+      const b1 = await onayliAc();
+      const okuyucular = async () => {
+        const [rapor, gecerli, alim, sirket] = await tx(async (db) => [
+          await yilButcesi(db, yil), (await gecerliButce(db, `${yil}-06-15`)).yillar.find((y) => y.yil === yil), (await yilinAlimButcesi(db, yil))?.surumNo, await db.tek<{ id: number }>('SELECT finans_yil_butcesi_gecerlisi($1) AS id', [yil]),
+        ] as const);
+        return [rapor.gecerliSurumNo, gecerli?.surumNo, gecerli?.satirlar.find((x) => x.kalem === 'personel' && x.ay === 8)?.tutar, alim, sirket?.id];
+      };
+      const ilk = await okuyucular();
+      assert.deepEqual(ilk, [1, 1, '100.00', 1, b1.id]);
+      let r = await degisiklik();
+      assert.deepEqual([(await okunan()).butce?.surumNo, (await okunan()).butce?.tur, (await okunan()).butce?.baslangicAyi, (await okunan()).butce?.onceki?.surumNo], [2, 'revizyon', 6, 1], 'açık sürüm ekrana gelir');
+      assert.deepEqual((await okunan()).butce?.hucreler, (await okunan(1)).butce?.hucreler, 'kopya aynen gelir');
+      r = await yazT(r, null, [h('personel', 8, 175.5)]);
+      assert.deepEqual(await okuyucular(), ilk, 'taslak');
+      r = await durum(r, 'gonder', 'Yeni işe alım');
+      assert.deepEqual(await okuyucular(), ilk, 'onayda');
+      r = await durum(r, 'onayla');
+      assert.deepEqual(await okuyucular(), [2, 2, '175.50', 2, r.id]);
+      await assert.rejects(durum(b1, 'onay_geri_al', 'Deneme neden'), /daha yeni bir sürüm/, 'geçerli olmayanın onayı geri alınmaz');
+      await durum(r, 'onay_geri_al', 'Deneme neden');
+      assert.deepEqual(await okuyucular(), ilk, 'geri alındı');
+      assert.deepEqual((await okunan()).surumler.map((s) => [s.surumNo, s.durum]), [[2, 'geri_alindi'], [1, 'onayli']]);
+      assert.equal((await okunan()).butce?.surumNo, 1, 'açık sürüm yoksa geçerli olan gelir');
+    });
+
+    test('geçmiş ayın tutarı değişmez: serviste, veritabanında; önceki sürümle aynı satır geçer', async () => {
+      await onayliAc();
+      const r = await degisiklik();
+      await assert.rejects(yazT(r, null, [h('personel', 5, 1)]), /Başlangıç ayından önceki/);
+      await assert.rejects(yazT(r, birim, [h('egitim', 1, null)]), /Başlangıç ayından önceki/);
+      for (const sql of ["UPDATE finans_yil_butcesi_satiri SET tutar = 1 WHERE butce_id = $1 AND kalem = 'personel' AND ay = 5", "DELETE FROM finans_yil_butcesi_satiri WHERE butce_id = $1 AND kalem = 'egitim' AND ay = 1",
+        "INSERT INTO finans_yil_butcesi_satiri (butce_id, kalem, ay, tutar, yazan_id) SELECT $1, 'yatirim', 2, 1, hazirlayan_id FROM finans_yil_butcesi WHERE id = $1"]) await assert.rejects(vt().sorgu(sql, [r.id]), /önceki tutar değişmez/, sql);
+      await vt().sorgu("UPDATE finans_yil_butcesi_satiri SET tutar = 100 WHERE butce_id = $1 AND kalem = 'personel' AND ay = 5", [r.id]);
+      const y = await yazT(r, null, [h('personel', 6, 1)]);
+      assert.equal(await hucre(null, 'personel', 6), '1.00', 'içinde bulunulan ay değişir');
+      for (const sql of ['UPDATE finans_yil_butcesi SET baslangic_ayi = 3 WHERE id = $1', "UPDATE finans_yil_butcesi SET tur = 'ek_odenek' WHERE id = $1", 'UPDATE finans_yil_butcesi SET onceki_id = id WHERE id = $1']) await assert.rejects(vt().sorgu(sql, [y.id]), /./, sql);
+      await assert.rejects(degisiklik(), /Sürüm 2 henüz kapanmadı/);
+      await assert.rejects(tx((db) => yilButcesiAc(db, kisi(giren), yil)), /Bütçeyi değiştir/);
+    });
+
+    test('ay dönünce başlangıç ilerler: geçen ay geçerli tutara döner, sonrası korunur; ilerletmeden gönderilmez', async () => {
+      await onayliAc();
+      let r = await degisiklik();
+      r = await yazT(r, null, [h('personel', 6, 1), h('personel', 7, null), h('personel', 9, 900), h('yatirim', 7, 5)]);
+      r = await yazT(r, birim, [h('egitim', 7, 41)]);
+      const agustos = `${yil}-08-01`;
+      await assert.rejects(durum(r, 'gonder', 'Deneme gerekçe', 'giren', agustos), /başlangıcı ilerletin/);
+      await assert.rejects(tx((db) => baslangiciIlerlet(db, r.id, r.surum, `${yil}-06-30`)), /ilerletilecek ay yok/);
+      r = await tx((db) => baslangiciIlerlet(db, r.id, r.surum, agustos));
+      assert.deepEqual([(await okunan()).butce?.baslangicAyi, await hucre(null, 'personel', 6), await hucre(null, 'personel', 7), await hucre(null, 'yatirim', 7), await hucre(birim, 'egitim', 7), await hucre(null, 'personel', 9)], [8, '100.00', '100.00', null, '40.00', '900.00']);
+      r = await durum(r, 'gonder', 'Deneme gerekçe', 'giren', agustos);
+      assert.equal((await okunan()).butce?.durum, 'onayda');
+      r = await durum(r, 'onayla', null, 'onaylayan', `${yil}-09-02`);
+      assert.equal((await okunan()).gecerliSurumNo, 2, 'onay beklerken ay dönse de onaylanır');
+    });
+
+    test('gerekçe 3-1000 karakterdir (veritabanında da); değişmemiş sürüm gönderilmez', async () => {
+      await onayliAc();
+      let r = await degisiklik();
+      await assert.rejects(durum(r, 'gonder', 'Deneme gerekçe'), /Hiçbir tutar değişmemiş/);
+      r = await yazT(r, null, [h('personel', 6, 100), h('yatirim', 6, 0)]);
+      await assert.rejects(durum(r, 'gonder'), /gerekçesini/);
+      for (const g of [null, 'ab', 'x'.repeat(1001)]) await assert.rejects(olay(r.id, 'gonder', giren, g), /neden|gerekçesiz/, String(g?.length));
+      for (const [g, kod] of [['ab', 400], ['x'.repeat(1001), 400]] as const) assert.equal((await yaz(`/${r.id}/gonder`, { surum: r.surum, gerekce: g })).durum, kod);
+      r = await durum(r, 'gonder', 'x'.repeat(1000));
+      assert.equal((await okunan()).butce?.olaylar[0]?.neden?.length, 1000, 'boş hücreye sıfır yazmak değişikliktir');
+      await assert.rejects(durum(r, 'vazgec'), /önce geri çekin/);
+    });
+
+    test('vazgeçme: numara atlar, tutar taşınmaz; art arda iki vazgeçmeden sonra 4 açılır; ilk sürümün onayı geri alınınca yıl yeniden açılır', async () => {
+      let b1 = await onayliAc();
+      for (const no of [2, 3]) {
+        const r = await yazT(await degisiklik(), null, [h('personel', 8, 5)]);
+        assert.equal((await okunan()).butce?.surumNo, no);
+        await durum(r, 'vazgec');
+        await assert.rejects(vt().sorgu('UPDATE finans_yil_butcesi_satiri SET tutar = 1 WHERE butce_id = $1 AND ay > 6', [r.id]), /değişmez/);
+        await assert.rejects(olay(r.id, 'gonder', giren, 'Deneme'), /uygun değil/);
+      }
+      await assert.rejects(olay(b1.id, 'vazgec', giren), /uygun değil/, 'ilk bütçeden vazgeçilmez');
+      // Servisin kilidi olmasa da geçerli olmayanın üstündeki sürüm gönderilmez.
+      const kopuk = (await vt().tek<{ id: number }>("INSERT INTO finans_yil_butcesi (yil, surum_no, hazirlayan_id, tur, onceki_id, baslangic_ayi) SELECT yil, 9, $2, 'revizyon', 2147483647, 6 FROM finans_yil_butcesi WHERE id = $1 RETURNING id", [b1.id, giren]).catch((e: unknown) => String(e)));
+      assert.match(String(kopuk), /aynı yılın daha eski sürümü/);
+      b1 = await durum(b1, 'onay_geri_al', 'Deneme neden');
+      const y = await tx((db) => yilButcesiAc(db, kisi(giren), yil));
+      assert.deepEqual([(await okunan()).butce?.surumNo, (await okunan()).butce?.tur, (await okunan()).butce?.hucreler.length, await hucre(null, 'personel', 8)], [4, 'ilk', 14, '100.00']);
+      await durum(await durum(y, 'gonder'), 'onayla');
+      assert.equal((await okunan()).gecerliSurumNo, 4);
+    });
+
+    test('onayı geri alınan değişikliğin tutarı yenisine başlangıçtan sonrası için taşınır', async () => {
+      await onayliAc();
+      let r = await yazT(await degisiklik(), null, [h('personel', 6, 1), h('personel', 9, 900), h('personel', 10, null)]);
+      r = await durum(await durum(r, 'gonder', 'Deneme gerekçe'), 'onayla');
+      await durum(r, 'onay_geri_al', 'Deneme neden');
+      await degisiklik(8, `${yil}-08-03`);
+      assert.deepEqual([(await okunan()).butce?.surumNo, (await okunan()).butce?.onceki?.surumNo, await hucre(null, 'personel', 6), await hucre(null, 'personel', 9), await hucre(null, 'personel', 10)], [3, 1, '100.00', '900.00', null]);
+    });
+
+    test('yıl bitince açık değişiklik gönderilmez ve onaylanmaz, geri çekilip vazgeçilir', async () => {
+      await onayliAc();
+      const ocak = `${yil + 1}-01-01`;
+      let r = await yazT(await degisiklik(12, `${yil}-12-31`), null, [h('personel', 12, 5)]);
+      await assert.rejects(durum(r, 'gonder', 'Deneme gerekçe', 'giren', ocak), /bitti/);
+      await assert.rejects(tx((db) => baslangiciIlerlet(db, r.id, r.surum, ocak)), /bitti/);
+      r = await durum(r, 'gonder', 'Deneme gerekçe', 'giren', `${yil}-12-31`);
+      await assert.rejects(durum(r, 'onayla', null, 'onaylayan', ocak), /bitti/);
+      r = await durum(r, 'geri_cek', null, 'giren', ocak);
+      await durum(r, 'vazgec', null, 'giren', ocak);
+      assert.deepEqual([(await okunan()).butce?.surumNo, (await okunan()).gecerliSurumNo], [1, 1]);
+      await assert.rejects(degisiklik(12, ocak), /bitti/);
+    });
+
+    test('sürümde tutar yazan ve boşaltan, üstüne başkası yazsa da onaylayamaz', async () => {
+      await onayliAc();
+      const [yazan, bosaltan] = [await kisiNo('okuyan'), await kisiNo('sahit')];
+      let r = await yazT(await degisiklik(), null, [h('personel', 6, 7)], yazan);
+      r = await yazT(r, null, [h('personel', 7, null)], bosaltan);
+      r = await yazT(r, null, [h('personel', 6, 8), h('personel', 7, 9)]);
+      r = await durum(r, 'gonder', 'Deneme gerekçe');
+      for (const k of [yazan, bosaltan, giren]) await assert.rejects(tx((db) => durumDegistir(db, kisi(k), r.id, r.surum, 'onayla', null, `${yil}-06-15`)), /onaylayamaz/, String(k));
+      await assert.rejects(vt().sorgu('DELETE FROM finans_yil_butcesi_yazani WHERE butce_id = $1', [r.id]), /yalnız ekleme/);
+      await durum(r, 'onayla');
+    });
+
+    test('önceki sürüm geçerliliğini yitirince değişiklik gönderilmez ve onaylanmaz (veritabanında da)', async () => {
+      const b1 = await onayliAc();
+      const r = await yazT(await degisiklik(), null, [h('personel', 9, 5)]);
+      await assert.rejects(durum(b1, 'onay_geri_al', 'Deneme neden'), /önce o kapanmalı/);
+      await vt().sorgu("INSERT INTO finans_yil_butcesi_olayi (butce_id, islem, kisi_id, neden) VALUES ($1, 'onay_geri_al', $2, 'Deneme')", [b1.id, onaylayan]);
+      await assert.rejects(olay(r.id, 'gonder', giren, 'Deneme gerekçe'), /artık geçerli değil/);
+      await assert.rejects(durum(r, 'gonder', 'Deneme gerekçe'), /artık geçerli değil/);
+      await durum(r, 'vazgec');
+    });
+
+    test('eski tutarlardan doldurma değişiklikte kapalıdır', async () => {
+      await onayliAc();
+      const r = await degisiklik();
+      assert.equal((await okunan()).eskidenDolacak, 0);
+      await assert.rejects(tx((db) => eskidenDoldur(db, kisi(giren), r.id, r.surum)), /eski tutarlardan doldurulmaz/);
+    });
+
+    test('aynı anda iki açma, açma ile onayı geri alma, onay ile vazgeçme: tek açık sürüm ve kopuk olmayan zincir kalır', async () => {
+      const b1 = await onayliAc();
+      const sonuc = async (...p: Promise<unknown>[]) => (await Promise.allSettled(p)).map((x) => x.status).sort();
+      assert.deepEqual(await sonuc(degisiklik(), degisiklik()), ['fulfilled', 'rejected']);
+      let r = (await okunan()).butce!;
+      await durum(r, 'vazgec');
+      assert.deepEqual(await sonuc(degisiklik(), durum(b1, 'onay_geri_al', 'Deneme neden')), ['fulfilled', 'rejected']);
+      const son = await okunan();
+      assert.ok(son.gecerliSurumNo === null ? son.surumler.every((s) => s.durum !== 'taslak') : son.butce?.onceki?.surumNo === 1, 'açık değişiklik geçerli bütçesiz kalmaz');
+      await onayliAc();
+      r = (await yazT(await degisiklik(), null, [h('personel', 6, 7)]).then((s) => durum(s, 'gonder', 'Deneme gerekçe')).then(async () => (await okunan()).butce!));
+      assert.deepEqual(await sonuc(durum(r, 'onayla'), durum(r, 'geri_cek')), ['fulfilled', 'rejected']);
+    });
+
+    test('uçlar: değiştirme, ilerletme ve vazgeçme yalnız girenindir; sürüm seçilerek okunur, olmayan sürüm 404', async () => {
+      const b1 = await onayliAc();
+      const baslangicAyi = 12;
+      for (const [yol, govde] of [['/degisiklik', { yil, tur: 'revizyon', baslangicAyi }], [`/${b1.id}/baslangic`, { surum: 1 }], [`/${b1.id}/vazgec`, { surum: 1 }]] as const) assert.equal((await yaz(yol, govde, 'onaylayan')).durum, 403, yol);
+      assert.equal((await yaz('/degisiklik', { yil, tur: 'aktarim', baslangicAyi })).durum, 400);
+      const kimlik = randomUUID(), gonder = () => istek<{ id: number; surum: number }>('giren', 'POST', '/yil-butcesi/degisiklik', { yil, tur: 'revizyon', baslangicAyi }, kimlik);
+      const ilk = tamam(await gonder());
+      assert.deepEqual(tamam(await gonder()), ilk, 'aynı istek ikinci sürüm açmaz');
+      const r = await yazT(ilk, null, [h('personel', 12, 5)]);
+      assert.equal(tamam(await istek<YilButcesiCevabi>('onaylayan', 'GET', `/yil-butcesi?yil=${yil}&surumNo=1`)).butce?.id, b1.id);
+      assert.equal((await istek('giren', 'GET', `/yil-butcesi?yil=${yil}&surumNo=9`)).durum, 404);
+      assert.equal((await yaz(`/${r.id}/vazgec`, { surum: ilk.surum })).durum, 409, 'okunan sürüm eski');
+      assert.equal((await yaz(`/${r.id}/baslangic`, { surum: r.surum })).durum, 422);
+      tamam(await yaz(`/${r.id}/vazgec`, { surum: r.surum }));
+    });
   });
 });
