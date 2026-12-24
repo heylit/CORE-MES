@@ -345,17 +345,18 @@ export interface EmirKaydi {
 // Rotasız emrin (revizyonsuz) bütün adımları kendi adımlarıdır (adim-ekle 'ek' yazar); orada sıra adımın yeridir (rotasizAdimlariCevir).
 const ekAdimMi = (i: EmirKaydi['isEmirleri'][number]): boolean => (i.tur ?? 'rota') !== 'rota';
 const kokAdimiMi = (i: EmirKaydi['isEmirleri'][number]): boolean => i.dugum == null || i.dugum.ad === '0';
-// 701: kolun iş emri sırası 1'den başlar, ilk adımı ise rotanın n+1. adımıdır (n: ayrıldığı yer, kolCevir); kolun yeri n kadar kayar.
+// 701: kolun ilk adımı rotanın n+1. adımıdır (n: ayrıldığı yer, kolCevir). İş emri sırası yeni kolda ana emrin sırasından, ek adım girince 1'den
+// başlar; yer bu yüzden sıradan değil, adımın kolun rota adımları arasındaki sırasından bulunur.
 // 1476-D: çok katmanlı emirde alt düğüm adımları kökten önce sıralanır ve kökün rotasında yer almaz; kök adımın yeri yalnız kökün rota
 // adımları arasındaki sırasıdır. Alt düğüm adımı kendi düğümüyle gider (dugumleriCevir).
-function rotaYeri(e: EmirKaydi, sira: number, kolKaymasi = 0): number | null {
+function rotaYeri(e: EmirKaydi, sira: number, kol: { n: number } | null = null): number | null {
   if (e.kaynakRotaRevizyonId === null) return sira;
   const i = e.isEmirleri.find((x) => x.sira === sira);
   if (i !== undefined && (ekAdimMi(i) || !kokAdimiMi(i))) return null;
-  if (e.isEmirleri.some((x) => !kokAdimiMi(x))) {
-    return kolKaymasi + e.isEmirleri.filter((x) => x.sira <= sira && kokAdimiMi(x) && !ekAdimMi(x)).length;
+  if (kol !== null || e.isEmirleri.some((x) => !kokAdimiMi(x))) {
+    return (kol?.n ?? 0) + e.isEmirleri.filter((x) => x.sira <= sira && kokAdimiMi(x) && !ekAdimMi(x)).length;
   }
-  return kolKaymasi + sira - e.isEmirleri.filter((x) => x.sira < sira && ekAdimMi(x)).length;
+  return sira - e.isEmirleri.filter((x) => x.sira < sira && ekAdimMi(x)).length;
 }
 
 // 1476-D: çok katmanlı emrin alt düğümleri motorun montaj bağına (plan motor/girdi.betik): her düğüm kendi ürününün rotasıyla ayrı iş olur,
@@ -436,9 +437,10 @@ export function beslemeleriCevir(
   return sonuc;
 }
 
-function kolAyrilmaYeri(e: EmirKaydi, ana: EmirKaydi): number {
-  // Bölünme sırası ana emrin sırasıdır; önündeki ek adımlar rotada yer tutmaz.
+function kolAyrilmaYeri(e: EmirKaydi, ana: EmirKaydi, anaKolMu: boolean): number {
+  // Bölünme sırası ana emrin sırasıdır; önündeki ek adımlar rotada yer tutmaz. Ana emir kolsa sırası 1'den başlamayabilir (rotaYeri).
   const b = e.bolunmeSira ?? 1;
+  if (anaKolMu && ana.kaynakRotaRevizyonId !== null) return ana.isEmirleri.filter((x) => x.sira < b && kokAdimiMi(x) && !ekAdimMi(x)).length;
   return ana.kaynakRotaRevizyonId === null ? b - 1 : b - 1 - ana.isEmirleri.filter((x) => x.sira < b && ekAdimMi(x)).length;
 }
 
@@ -454,11 +456,11 @@ export function kolCevir(
 ): DurumEmirleri['orders'][number]['kol'] {
   if (ana === undefined || e.ustEmirId === null) return null;
   const kayma = anaKolu?.n ?? 0;
-  const yerel = kolAyrilmaYeri(e, ana);
+  const yerel = kolAyrilmaYeri(e, ana, anaKolu !== null);
   const n = kayma + yerel;
   if (e.birlesmeOpNo !== null) {
     const katilma = ana.isEmirleri.find((i) => i.opNo === e.birlesmeOpNo);
-    const m = katilma === undefined ? null : rotaYeri(ana, katilma.sira, kayma);
+    const m = katilma === undefined ? null : rotaYeri(ana, katilma.sira, anaKolu);
     return m === null ? null : { n, m };
   }
   return yerel > 0 || anaKolu !== null
@@ -534,9 +536,8 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
   const orders = emirler.map((e): DurumEmirleri['orders'][number] => {
     // Sayfa kolu kol (n, m) geçerliyse rotanın n+1. adımından kurar; kol değilse emir kendi sırasıyla rotanın başından yürür.
     const kol = kolu(e);
-    const kolKaymasi = kol?.n ?? 0;
     for (const i of e.isEmirleri) {
-      const yer = rotaYeri(e, i.sira, kolKaymasi);
+      const yer = rotaYeri(e, i.sira, kol);
       if (yer === null) continue;
       const anahtar = `${String(e.id)}|root|${String(yer)}`;
       // İptal adım (arşivlenen emir) rota görünümünde süren ya da biten sayılmaz.
