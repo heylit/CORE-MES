@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Islem } from '../islemler.ts';
-import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, listeSorguAlanlari, sayfaSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { kayitYoluMu } from '../sayfa-tanimi.ts';
 import { zamanSemasi } from '../zaman.ts';
@@ -662,7 +662,7 @@ export const bildirimYayinlaGovdesi = z.object({
 }).strict();
 
 export const bildirimYayinParametresi = z.object({ id: z.coerce.number<number>().pipe(KIMLIK) });
-export const bildirimYayinListeSorgusu = z.object({ ...sayfaSorguAlanlari });
+export const bildirimYayinListeSorgusu = z.object({ ...listeSorguAlanlari(['zaman']) });
 
 const kisiKunyesi = z.object({ id: z.number().int(), ad: z.string().nullable() });
 export const bildirimYayinSemasi = z.object({

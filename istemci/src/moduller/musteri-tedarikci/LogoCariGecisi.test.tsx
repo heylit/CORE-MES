@@ -167,6 +167,20 @@ describe('Logo geçişi cariler sekmesi (3474-1)', () => {
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/musteri-tedarikci/logo-cari/liste?suzgec=bagli'))).toBe(true));
   });
 
+  it('4814: sütun başlığı sırayı sunucuya sorar; ikinci sayfadan birinciye döner, ikinci basış yönü çevirir', async () => {
+    const istekler = sunucuKur(YAZAN, { ...LISTE, uyan: 120, sonrakiSayfa: 1 });
+    ciz();
+    await screen.findByRole('table', { name: 'Logo carileri' });
+    const son = () => istekler.filter((i) => i.yol.startsWith('/musteri-tedarikci/logo-cari/liste?')).at(-1)?.yol.split('?')[1];
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
+    await waitFor(() => expect(son()).toBe('suzgec=tumu&sayfa=1'));
+    const baslik = () => screen.getByRole('table', { name: 'Logo carileri' }).querySelector('[data-sutun="core"] .tc-tablo-sirala')!;
+    fireEvent.click(baslik());
+    await waitFor(() => expect(son()).toBe('suzgec=tumu&sayfa=0&sirala=core&yon=artan'));
+    fireEvent.click(baslik());
+    await waitFor(() => expect(son()).toBe('suzgec=tumu&sayfa=0&sirala=core&yon=azalan'));
+  });
+
   it('liste okuması kapalıysa uyarı ve Logo yönetimine bağlantı', async () => {
     sunucuKur(YAZAN, { ...LISTE, okuma: { acik: false, sonOkuma: null } });
     ciz();
