@@ -1,4 +1,5 @@
 import type { KmIsOlcusu, KmOlcumIsi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
+import type { KmOlcumGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { sinirMetni } from '../ppap/ppap-kurallari.ts';
 
@@ -46,4 +47,27 @@ export function numuneKararlari(is: Pick<KmOlcumIsi, 'beklenen' | 'girilen' | 's
 // Aynı adımın ilk parça satırı listedeyse numunesi ikinci satır olmaz: kararı da ölçüsü de o satırdadır.
 export function gosterilenOlcumIsleri(isler: readonly KmOlcumIsi[], ilkParcalar: readonly { uretimEmriId: number; opNo: number | null }[]): KmOlcumIsi[] {
   return isler.filter((i) => !(i.ilkParca && ilkParcalar.some((e) => e.uretimEmriId === i.uretimEmriId && (e.opNo === null || e.opNo === i.opNo))));
+}
+
+export type OlcumSatiri = KmOlcumGovdesi['olcumler'][number];
+const sinirsiz = (o: Pick<KmIsOlcusu, 'alt' | 'ust'>): boolean => o.alt === null && o.ust === null;
+const sinir = (m: string | null): number | null => (m === null ? null : Number(m));
+
+// Ortak ölçü girişinin beklediği biçim: sınırı olmayan ölçü mastardır, yalnız geçer / geçmez alır.
+export const girisOlcusu = (o: KmIsOlcusu) => ({ nom: o.nominal, gauge: sinirsiz(o), min: sinirsiz(o) ? 0 : sinir(o.alt), max: sinirsiz(o) ? 0 : sinir(o.ust) });
+export const olcumSatiri = (o: KmIsOlcusu, k: { v: number | string; ok: boolean }): OlcumSatiri =>
+  (sinirsiz(o) ? { balonId: o.balonId, nitel: k.ok ? 'gecer' : 'gecmez' } : { balonId: o.balonId, deger: String(k.v) });
+
+// `sonra` verilen ölçüden başlayarak ilk ölçülmemiş ölçü; sona gelince baştan bakılır. `girilen`: kaydı ekrana dönmemiş ölçüler.
+export function sonrakiEksik(olculer: readonly KmIsOlcusu[], sonra: number | null, girilen: ReadonlySet<number>): number | null {
+  const yer = olculer.findIndex((o) => o.balonId === sonra);
+  return [...olculer.slice(yer + 1), ...olculer.slice(0, Math.max(yer, 0))].find((o) => o.son === null && !girilen.has(o.balonId))?.balonId ?? null;
+}
+
+export type YazimDurumu = 'gidiyor' | 'yazildi' | 'hata';
+export function kayitEngeli(yarim: boolean, durumlar: readonly YazimDurumu[]): string | null {
+  const hatali = durumlar.filter((d) => d === 'hata').length;
+  if (hatali > 0) return `Kaydedilmemiş ölçü var: ${String(hatali)}`;
+  if (yarim) return 'Girdiğiniz ölçü henüz kaydedilmedi.';
+  return durumlar.length > 0 ? 'Ölçü kaydediliyor.' : null;
 }

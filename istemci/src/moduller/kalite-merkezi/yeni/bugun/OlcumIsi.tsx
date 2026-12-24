@@ -25,7 +25,7 @@ export function OlcumIsiPaneli({ is: satir, yazabilir, onaylayabilir, kapat }: {
     queryKey: [...OLCUM_ISLERI_ANAHTARI, satir.numuneId],
     queryFn: () => api.get<KmOlcumIsiCevabi>(`/kalite-merkezi/olcum-isleri/${String(satir.numuneId)}`), refetchInterval: YOKLAMA_MS, retry: false,
   });
-  const yenile = () => { void istemci.invalidateQueries({ queryKey: OLCUM_ISLERI_ANAHTARI }); };
+  const yenile = () => istemci.invalidateQueries({ queryKey: OLCUM_ISLERI_ANAHTARI });
   // Yenilenemeyen iş (kararı başkası verdi) eski değerlerle karar istemez.
   const veri = ayrinti.isError ? undefined : ayrinti.data;
   const is = veri?.is ?? satir;
@@ -35,8 +35,8 @@ export function OlcumIsiPaneli({ is: satir, yazabilir, onaylayabilir, kapat }: {
       { karar: secim, sonOlcumId: veri?.sonOlcumId ?? null, ...(gerekce === '' ? {} : { not: gerekce }) } satisfies KmNumuneKarariGovdesi,
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
     )),
-    onSuccess: (_c, { secim }) => { bildir('tamam', `${satir.emirNo} · Op ${String(satir.opNo)}: ${SONUC[secim]}`); yenile(); kapat(); },
-    onError: (h) => { bildir('hata', hataIletisi(h, 'Karar verilemedi.')); yenile(); },
+    onSuccess: (_c, { secim }) => { bildir('tamam', `${satir.emirNo} · Op ${String(satir.opNo)}: ${SONUC[secim]}`); void yenile(); kapat(); },
+    onError: (h) => { bildir('hata', hataIletisi(h, 'Karar verilemedi.')); void yenile(); },
   });
   const ozet = olcuOzeti(is);
   return (

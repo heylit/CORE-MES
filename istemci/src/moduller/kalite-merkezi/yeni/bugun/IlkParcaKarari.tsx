@@ -52,9 +52,7 @@ export function useIlkParcaKarari(etkin: boolean, yazabilir: boolean) {
     queryFn: () => api.get<KmIlkParcaBekleyenCevabi>('/kalite-merkezi/ilk-parca/bekleyenler'),
     refetchInterval: YOKLAMA_MS, enabled: etkin,
   });
-  const yenile = () => {
-    for (const queryKey of [ILK_PARCA_ANAHTARI, OLCULER_ANAHTARI, OLCUM_ISLERI_ANAHTARI]) void istemci.invalidateQueries({ queryKey });
-  };
+  const yenile = () => Promise.all([ILK_PARCA_ANAHTARI, OLCULER_ANAHTARI, OLCUM_ISLERI_ANAHTARI].map((queryKey) => istemci.invalidateQueries({ queryKey })));
   const karar = useMutation({
     // Karar tekrar korumalıdır: cevabı kaybolan gönderim aynı kimlikle yinelenir, deftere ikinci karar yazılmaz.
     mutationFn: ({ emir, secim, neden, gorulen }: { emir: Emir; secim: Karar; neden?: string; gorulen?: number | null | undefined }) => tekrarKorumaliGonder((d) => api.post<KmIlkParcaCevabi>(
@@ -67,10 +65,10 @@ export function useIlkParcaKarari(etkin: boolean, yazabilir: boolean) {
       if (cevap.uyari !== undefined) bildir('uyari', cevap.uyari);
       else bildir('tamam', `${secim === 'onay' ? 'İlk parça onaylandı' : 'İlk parça reddedildi'}: ${String(cevap.adet)} adet`);
       istemci.setQueryData<KmIlkParcaBekleyenCevabi>(ILK_PARCA_ANAHTARI, (o) => o && { emirler: o.emirler.filter((e) => satirAnahtari(e) !== satirAnahtari(emir)) });
-      yenile();
+      void yenile();
     },
     // Panel ve yazılan gerekçe açık kalır; liste ve ölçüler yenilenir, çünkü ret çoğunlukla ölçünün bu arada değişmesindendir.
-    onError: (h) => { bildir('hata', hataIletisi(h, 'Karar verilemedi.')); yenile(); },
+    onError: (h) => { bildir('hata', hataIletisi(h, 'Karar verilemedi.')); void yenile(); },
   });
   const bekleyen = karar.isPending ? satirAnahtari(karar.variables.emir) : null;
   const islem = (e: Emir) => (ilkParcaPeriyodikBekliyor(e) ? null : (
@@ -100,7 +98,7 @@ export function useIlkParcaKarari(etkin: boolean, yazabilir: boolean) {
 }
 
 function IlkParcaPaneli({ emir: e, yazabilir, yenile, kapat, yaziliyor, karar }: {
-  emir: Emir; yazabilir: boolean; yenile: () => void; kapat: () => void; yaziliyor: Karar | null; karar: (k: Karar, gerekce: string, gorulen: number | null | undefined) => void;
+  emir: Emir; yazabilir: boolean; yenile: () => Promise<unknown>; kapat: () => void; yaziliyor: Karar | null; karar: (k: Karar, gerekce: string, gorulen: number | null | undefined) => void;
 }) {
   const olcumYaz = useOlcumYaz();
   const olculer = useQuery({
