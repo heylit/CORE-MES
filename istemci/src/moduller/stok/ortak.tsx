@@ -4,6 +4,7 @@ import type { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import type { KabulAsimi, KaliteDurumu, MalKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { OnayPenceresi, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
 import { AraDugmesi, AramaPenceresi, useAramaKisayolu } from './Arama.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -38,6 +39,12 @@ export async function korumaliPost<T>(yol: string, govde: unknown): Promise<T> {
 
 export function useIslem(islem: Islem): boolean {
   return (useOturum().data?.islemler ?? []).includes(islem);
+}
+// Emir numarası; emir sayfasını açamayan kişide (depocu) düz yazıdır, bağlantı yetki hatasına götürmez.
+export function EmirBagi({ id, no }: { id: number; no: string | null }) {
+  const acar = useIslem('sayfa.uretim-emirleri');
+  const metin = no ?? `#${id}`;
+  return acar ? <Link className="tc-stok-bag" to={`/uretim-emirleri/${id}`}>{metin}</Link> : <>{metin}</>;
 }
 // Haritadan eşleme raf, konum ya da depo haritası eyleminden biriyle koşar (3165 a; sunucudaki ESLEME ile aynı).
 const ESLEME: readonly Islem[] = ['stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz'];
