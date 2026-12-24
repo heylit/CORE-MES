@@ -493,12 +493,27 @@ export function kisilerinCikisSatirlari(db: Db, kisiIdleri: readonly number[]): 
   );
 }
 
-// 4932: bugün çalışan personel, hesabı (kisi_id) olmasa da. Çıkış günü çalışma günüdür; çıkış tarihi yazılmamışsa durum belirler.
-export function calisanPersonelSatirlari(db: Db): Promise<{ no: number; kisiId: number | null; ad: string; sicilNo: string | null }[]> {
+export interface CalisanPersonelSatiri { no: number; kisiId: number | null; ad: string; sicilNo: string | null; departmanNo: number | null; iseGiris: string | null }
+
+// 4932: o gün (verilmezse bugün) çalışan personel, hesabı (kisi_id) olmasa da. Çıkış günü çalışma günüdür; çıkış tarihi yazılmamışsa durum belirler.
+export function calisanPersonelSatirlari(db: Db, tarih: string | null = null): Promise<CalisanPersonelSatiri[]> {
   return db.sorgu(
-    `SELECT no, kisi_id AS "kisiId", btrim(ad || ' ' || soyad) AS ad, nullif(btrim(sicil_no), '') AS "sicilNo" FROM ik_personel
-      WHERE NOT iptal AND (cikis_tarihi >= current_date OR (cikis_tarihi IS NULL AND durum IS DISTINCT FROM 'Ayrıldı'))
-      ORDER BY no`,
+    `SELECT p.no, p.kisi_id AS "kisiId", btrim(p.ad || ' ' || p.soyad) AS ad, nullif(btrim(p.sicil_no), '') AS "sicilNo", d.no AS "departmanNo", p.ise_giris AS "iseGiris"
+       FROM ik_personel p LEFT JOIN ik_departman d ON d.no = p.departman_no AND NOT d.iptal
+      WHERE NOT p.iptal AND (p.cikis_tarihi >= coalesce($1::date, current_date) OR (p.cikis_tarihi IS NULL AND p.durum IS DISTINCT FROM 'Ayrıldı'))
+      ORDER BY p.no`,
+    [tarih],
+  );
+}
+
+// 4956: hesabı olmayan personelin o günkü onaylı izni ve verilen türlerden devam kaydı (IK-54 ve IK-76'nın kişiye bağsız karşılığı).
+export function hesapsizGunKayitlari(db: Db, tarih: string, turler: readonly string[]): Promise<{ no: number; izinli: boolean; calismaKaydi: boolean }[]> {
+  return db.sorgu(
+    `SELECT p.no,
+            EXISTS (SELECT 1 FROM ik_izin i WHERE i.personel_no = p.no AND i.durum = 'Onaylandı' AND NOT i.iptal AND $1::date BETWEEN i.baslangic AND i.bitis) AS izinli,
+            EXISTS (SELECT 1 FROM ik_devam d WHERE d.personel_no = p.no AND d.tarih = $1::date AND NOT d.iptal AND d.tur = ANY($2::text[])) AS "calismaKaydi"
+       FROM ik_personel p WHERE p.kisi_id IS NULL AND NOT p.iptal ORDER BY p.no`,
+    [tarih, [...turler]],
   );
 }
 

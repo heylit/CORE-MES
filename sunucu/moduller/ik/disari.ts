@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { FAZLA_MESAI_TURLERI, resmiTatilTarihleri } from './kurallar.ts';
-import { departmanSatirlari, gunDevamKisiNolari, izinliKisiNolari, kisilerinCikisSatirlari, kisilerinDepartmanSatirlari, kisilerinIsEpostaSatirlari, resmiTatilListesi } from './sorgular.ts';
+import { calisanPersonelSatirlari, departmanSatirlari, gunDevamKisiNolari, hesapsizGunKayitlari, izinliKisiNolari, kisilerinCikisSatirlari, kisilerinDepartmanSatirlari, kisilerinIsEpostaSatirlari, resmiTatilListesi } from './sorgular.ts';
 
 // IK-54: o gün onaylı izinde ya da raporda olan kişilerin kimlikleri (kisi.id); anomali hesabında bu kişiler beklenene girmez.
 // Eşleme personel kartındaki "TMI kullanıcısı" alanıdır (ik_personel.kisi_id); bu alanı boş personelin izni sayılmaz.
@@ -35,6 +35,16 @@ export async function kisilerinCikisTarihleri(db: Db, kisiIdleri: readonly numbe
 
 // 4932: Nizamiye'nin acil durum yoklaması; yalnız ad ve sicil çıkar. Bağı kablolama kurar. Yetki denetlemez.
 export { calisanPersonelSatirlari as calisanPersonel } from './sorgular.ts';
+
+export interface HesapsizCalisan { no: number; ad: string; sicilNo: string | null; departmanNo: number | null; izinli: boolean; calismaKaydi: boolean }
+// 4956 (İdari İşler yemek sayısı): o gün çalışan, hesabı bağlı olmayan personel; aynı çalışan listesinden. Hesabı olan kişi IK-54 ve IK-76
+// işlevlerindedir, burada yoktur. `calismaKaydi`: o gün fazla mesai ya da tatil çalışması kaydı var, onay beklese de. Yetki denetlemez.
+export async function hesapsizCalisanlar(db: Db, tarih: string): Promise<HesapsizCalisan[]> {
+  const calisan = (await calisanPersonelSatirlari(db, tarih)).filter((p) => p.kisiId === null && (p.iseGiris === null || p.iseGiris <= tarih));
+  if (calisan.length === 0) return [];
+  const kayit = new Map((await hesapsizGunKayitlari(db, tarih, FAZLA_MESAI_TURLERI)).map((k) => [k.no, k]));
+  return calisan.map(({ no, ad, sicilNo, departmanNo }) => ({ no, ad, sicilNo, departmanNo, izinli: kayit.get(no)?.izinli ?? false, calismaKaydi: kayit.get(no)?.calismaKaydi ?? false }));
+}
 
 // 2452: Vardiya iş günü sorgusu kişinin departmanını (departman varsayılan vardiyası), vardiya ekranı departman listesini okur. Personel
 // kaydı olmayan kişi haritada yoktur; departmanı boş ya da iptal ise null. Tek sorgu, boş dizide sorgu atılmaz. Yetki denetlemez.
