@@ -7,6 +7,7 @@ import { LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, type LogoRozetBilgisi, type Su
 import { api } from '../../ortak/veri/api.ts';
 import { BEKLEYEN_HALI, EksikDugmesi, eksikHucreMetni, eksikOzeti, logoPenceresiIpucu } from '../logo/disari.ts';
 import { SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, terminMetni, zamanMetni } from './gorunum.ts';
+import { kalemSayisiHucresi, projeAdi, projeHucresi } from './liste-hucreleri.tsx';
 import { logoCsv, logoHucresi, logoKalemSatirlari, logoSatiri, type LogoSatiri } from './logo-satiri.tsx';
 import { AsamaRozeti } from './SiparisAkisi.tsx';
 
@@ -68,17 +69,20 @@ const SUTUNLAR: Sutun<Siparis>[] = [
     baslik: 'Sipariş',
     sirala: true,
     sabit: 'sol',
-    csv: (s) => [s.no, s.musteriSiparisNo].filter(Boolean).join(' '),
+    csv: (s) => s.no,
     hucre: (s) => (
       <span className="tc-sp-ad">
         <strong className="mono tc-sp-kod">{s.no}</strong>
-        {s.musteriSiparisNo && <span className="tc-sp-soluk tc-sp-tek" title={`Müşteri no: ${s.musteriSiparisNo}`}>Müşteri no: {s.musteriSiparisNo}</span>}
         {s.logoBaglanacak === true && <span className="tc-sp-soluk">Logo'ya bağlanacak</span>}
       </span>
     ),
   },
   { anahtar: 'firma', baslik: 'Firma', sirala: true, hucre: (s) => s.firmaAd ?? `Firma ${s.firmaId}` },
   { anahtar: 'firmaKodu', baslik: 'Firma kodu', sirala: true, kirilmaz: true, hucre: (s) => s.firmaKodu ?? '—' },
+  { anahtar: 'musteriSiparisNo', baslik: 'Müşteri sipariş no', kirilmaz: true, kartta: true, hucre: (s) => s.musteriSiparisNo ?? '—' },
+  { anahtar: 'proje', baslik: 'Proje', kartta: true, hucre: (s) => projeHucresi(s.proje, s.kalemler, [s.musteriSiparisNo, s.no]), csv: (s) => projeAdi(s.proje) },
+  { anahtar: 'odemeKosulu', baslik: 'Ödeme koşulu', bossaGizle: true, kes: true, hucre: (s) => s.odemeKosulu },
+  { anahtar: 'aciklama', baslik: 'Açıklama', bossaGizle: true, kes: true, hucre: (s) => s.aciklama },
   { anahtar: 'siparisTarihi', baslik: 'Tarih', sirala: true, kirilmaz: true, hucre: (s) => tarihMetni(s.siparisTarihi) },
   {
     anahtar: 'termin',
@@ -114,11 +118,11 @@ const ARSIV_SUTUNU: Sutun<Siparis> = {
 
 const eksikMetni = (s: Siparis): string => eksikHucreMetni(s.eksik) ?? '';
 const FIYATLI: ReadonlySet<string> = new Set(['tutar', 'birimFiyat']);
-// Önce eksik (4763), kalem, sevk ve termin; fiyat ve tarih sağda (ızgarada sıra kullanıcıya göre değişir).
-const SIRA = ['no', 'firma', 'firmaKodu', 'eksik', 'kalem', 'miktar', 'sevk', 'kalan', 'termin', 'durum', 'birimFiyat', 'tutar', 'siparisTarihi'];
+// Önce eksik (4763), kalem, durum, termin ve sevk; fiyat ve tarih sağda (ızgarada sıra kullanıcıya göre değişir).
+const SIRA = ['no', 'firma', 'firmaKodu', 'eksik', 'musteriSiparisNo', 'proje', 'kalem', 'durum', 'termin', 'miktar', 'sevk', 'kalan', 'birimFiyat', 'tutar', 'siparisTarihi', 'odemeKosulu', 'aciklama'];
 
-export function sutunlariKur({ bakis, satirlar, fiyatGorur, arsivde, eksigiAc, pdf }: {
-  bakis: Bakis; satirlar: readonly Satir[]; fiyatGorur: boolean; arsivde: boolean; eksigiAc: (s: Satir) => void; pdf: Sutun<Satir>;
+export function sutunlariKur({ bakis, satirlar, ara, fiyatGorur, arsivde, eksigiAc, pdf }: {
+  bakis: Bakis; satirlar: readonly Satir[]; ara: string; fiyatGorur: boolean; arsivde: boolean; eksigiAc: (s: Satir) => void; pdf: Sutun<Satir>;
 }): Sutun<Satir>[] {
   const asama = new Map((bakis.asamalar?.asamalar ?? []).map((a) => [a.siparisId, a]));
   const sevk = new Map((bakis.asamalar?.asamalar ?? []).flatMap((a) => (a.kalemler ?? []).map((k) => [k.satirId, k] as const)));
@@ -147,7 +151,8 @@ export function sutunlariKur({ bakis, satirlar, fiyatGorur, arsivde, eksigiAc, p
   const kalemSutunlari: Sutun<Siparis>[] = [
     {
       anahtar: 'kalem', baslik: 'Kalem', kes: true,
-      hucre: (s) => { const k = tek(s); return k !== null ? kalemAdi(k) : s.kalemler === undefined || s.kalemler.length === 0 ? null : `${String(s.kalemler.length)} kalem`; },
+      hucre: (s) => { const k = tek(s); return k !== null ? kalemAdi(k) : kalemSayisiHucresi(ara, (s.kalemler ?? []).map((x) => ({ ad: kalemAdi(x), aranan: [[x.malzemeKodu, x.malzemeAdi]], proje: x.proje }))); },
+      csv: (s) => { const k = tek(s); return k !== null ? kalemAdi(k) : s.kalemler === undefined || s.kalemler.length === 0 ? '' : `${String(s.kalemler.length)} kalem`; },
     },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (s) => { const k = tek(s); return k === null ? null : kalemMiktari(k); } },
     { anahtar: 'birimFiyat', baslik: 'Birim fiyat', hizala: 'sag', kirilmaz: true, hucre: (s) => { const k = tek(s); return k === null ? null : kalemFiyati(k, s.paraBirimi); } },
@@ -175,6 +180,7 @@ export function sutunlariKur({ bakis, satirlar, fiyatGorur, arsivde, eksigiAc, p
   const kalemHucresi: Record<string, (k: SiparisListeKalemi, s: Siparis) => ReactNode> = {
     no: (k) => <span className="tc-sp-soluk">{`${String(k.sira)}. kalem`}</span>,
     kalem: (k) => kalemAdi(k),
+    proje: (k, s) => (k.proje ? projeHucresi(k.proje, [], [s.musteriSiparisNo, s.no]) : null),
     miktar: (k) => kalemMiktari(k),
     birimFiyat: (k, s) => kalemFiyati(k, s.paraBirimi),
     // Kalem tutarı KDV hariçtir; sütun başlığı siparişin KDV dahil tutarını söyler, karışmasın diye "+ KDV" yazılır.
@@ -231,7 +237,7 @@ export function sutunlariKur({ bakis, satirlar, fiyatGorur, arsivde, eksigiAc, p
       suzgecMetni: undefined,
       hucre: (s) => {
         if (s.kaynak === 'core') return siparisHucresi(s);
-        if (x.anahtar !== 'eksik' || s.logoKalemi !== undefined) return logoHucresi(x.anahtar, s);
+        if (x.anahtar !== 'eksik' || s.logoKalemi !== undefined) return logoHucresi(x.anahtar, s, ara);
         return eksikDugmesi(s, eksikOzeti(s.eksik) ?? BEKLEYEN_HALI[s.hal].metin, s.nedenler.join('\n') || undefined);
       },
       csv: (s) => {

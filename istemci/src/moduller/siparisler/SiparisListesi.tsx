@@ -107,7 +107,7 @@ export function SiparisListesi() {
       .finally(() => { pdfMesgulYaz(null); });
   };
   const pdf = pdfSutunu<Satir>({ etiket: (s) => `${satirNo(s)} sipariş PDF`, ipucu: 'Sipariş formu (PDF)', ac: pdfIndir, mesgul: pdfMesgul });
-  const sutunlar = (bakis: Bakis, l: readonly Satir[]) => sutunlariKur({ bakis, satirlar: l, fiyatGorur, arsivde, eksigiAc: eksigiAcikYaz, pdf });
+  const sutunlar = (bakis: Bakis, l: readonly Satir[]) => sutunlariKur({ bakis, satirlar: l, ara: liste.suzgecler.ara, fiyatGorur, arsivde, eksigiAc: eksigiAcikYaz, pdf });
   const ekranSutunlari = sutunlar({ asamalar: asamalar.data, logo: logo.durum, logoHata: logo.hata }, satirlar);
   const izgara = useListeIzgarasi({
     anahtar: 'satis-siparisleri', etiket: 'Satış siparişleri', sutunlar: ekranSutunlari, satirlar,
@@ -126,7 +126,6 @@ export function SiparisListesi() {
   });
 
   const sunucuSuzgec = sunucuSuzgecli(izgara.izgara, {
-    ara: { sutun: 'no', deger: arama, degistir: aramaYaz },
     firma: { deger: firma, degistir: (f) => { firmaYaz(f); liste.sayfaDegistir(1); } },
   });
 
@@ -194,6 +193,7 @@ export function SiparisListesi() {
             izgara={sunucuSuzgec}
             arac={{
               ...izgara.arac,
+              arama: { deger: arama, degistir: aramaYaz, etiket: 'Siparişlerde ara', yerTutucu: 'Sipariş no, müşteri sipariş no, firma, malzeme, proje' },
               csv: { ad: 'satis-siparisleri', satirlar: izgara.satirlar, indir: () => { void csvAl(); } },
               sol,
             }}

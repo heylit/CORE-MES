@@ -3,6 +3,7 @@ import type { LogoAynaKalemi } from '#paylasilan/sozlesme/logo.ts';
 import type { BirlesikSiparisSatiri } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { LOGO_DURUM_ADI, Rozet } from '../../ortak/arayuz/index.ts';
 import { BEKLEYEN_HALI, KalemKarti, aynaParaMetni, eksikOzeti } from '../logo/disari.ts';
+import { kalemSayisiHucresi } from './liste-hucreleri.tsx';
 import { miktarMetni, tarihMetni, terminMetni } from './gorunum.ts';
 
 // 4763: henüz sipariş olmamış Logo belgesinin sipariş listesindeki satırı. Sipariş kimliği yoktur; satır anahtarı sunucudaki birleşik
@@ -24,27 +25,28 @@ export const logoFirmaAdi = (b: Pick<LogoSatiri, 'coreFirma' | 'cariAdi' | 'cari
 const tekten = (b: LogoSatiri, f: (k: LogoAynaKalemi) => string | null): string | null => { const k = tekKalem(b); return k === null ? null : f(k); };
 
 // Sütun anahtarına göre belge satırının hücresi; burada olmayan sütun (sevk, kalan, firma kodu, arşivleyen) boş kalır.
-const HUCRE: Readonly<Record<string, (b: LogoSatiri) => ReactNode>> = {
+const HUCRE: Readonly<Record<string, (b: LogoSatiri, ara: string) => ReactNode>> = {
   no: (b) => (
     <span className="tc-sp-ad">
       <strong className="mono tc-sp-kod">{b.no ?? b.logoNo}</strong>
       {b.no !== null && <span className="tc-sp-soluk tc-sp-tek" title={`Logo no: ${b.logoNo}`}>Logo no: {b.logoNo}</span>}
-      {b.musteriSiparisNo && <span className="tc-sp-soluk tc-sp-tek" title={`Müşteri no: ${b.musteriSiparisNo}`}>Müşteri no: {b.musteriSiparisNo}</span>}
     </span>
   ),
   firma: (b) => (b.coreFirma !== null ? b.coreFirma.ad : <span className="tc-sp-ad"><span>{logoFirmaAdi(b)}</span><span className="tc-sp-soluk">CORE'da yok</span></span>),
+  musteriSiparisNo: (b) => b.musteriSiparisNo ?? '—',
   siparisTarihi: (b) => tarihMetni(b.tarih),
   termin: belgeTermini,
   tutar: (b) => (b.net === null ? null : <span className="tc-sp-ad"><span>{aynaParaMetni(b.net, b.paraBirimi)}</span><span className="tc-sp-soluk">Logo tutarı</span></span>),
-  kalem: kalemMetni,
+  kalem: (b, ara) => (tekKalem(b) !== null ? kalemMetni(b) : kalemSayisiHucresi(ara, b.kalemler.map((k) => ({ ad: kalemAdi(k), aranan: [[k.kod, k.ad]] })))),
   miktar: (b) => tekten(b, kalemMiktari),
   birimFiyat: (b) => tekten(b, (k) => kalemFiyati(k, b)),
   durum: (b) => <Rozet ton={BEKLEYEN_HALI[b.hal].ton}>{BEKLEYEN_HALI[b.hal].metin}</Rozet>,
   logo: () => <Rozet ton="tamam">{LOGO_DURUM_ADI.logoda}</Rozet>,
 };
 const CSV: Readonly<Record<string, (b: LogoSatiri) => string>> = {
-  no: (b) => [b.no ?? b.logoNo, b.no === null ? null : `(Logo ${b.logoNo})`, b.musteriSiparisNo].filter(Boolean).join(' '),
+  no: (b) => [b.no ?? b.logoNo, b.no === null ? null : `(Logo ${b.logoNo})`].filter(Boolean).join(' '),
   firma: (b) => `${logoFirmaAdi(b)}${b.coreFirma === null ? ' (CORE\'da yok)' : ''}`,
+  musteriSiparisNo: (b) => b.musteriSiparisNo ?? '',
   siparisTarihi: (b) => tarihMetni(b.tarih),
   termin: (b) => (b.termin === null ? '' : tarihMetni(b.termin)),
   tutar: (b) => (b.net === null ? '' : `${aynaParaMetni(b.net, b.paraBirimi)} (Logo tutarı)`),
@@ -64,8 +66,8 @@ const KALEM: Readonly<Record<string, (k: LogoAynaKalemi, b: LogoSatiri, sira: nu
   eksik: (k) => (k.eksik === null ? null : <KalemKarti k={k} />),
 };
 
-export const logoHucresi = (anahtar: string, b: LogoSatiri): ReactNode =>
-  (b.logoKalemi !== undefined ? KALEM[anahtar]?.(b.logoKalemi.k, b, b.logoKalemi.sira) : HUCRE[anahtar]?.(b)) ?? null;
+export const logoHucresi = (anahtar: string, b: LogoSatiri, ara: string): ReactNode =>
+  (b.logoKalemi !== undefined ? KALEM[anahtar]?.(b.logoKalemi.k, b, b.logoKalemi.sira) : HUCRE[anahtar]?.(b, ara)) ?? null;
 export const logoCsv = (anahtar: string, b: LogoSatiri): string => CSV[anahtar]?.(b) ?? '';
 export const logoKalemSatirlari = (b: LogoSatiri): LogoSatiri[] | null =>
   (b.logoKalemi !== undefined || b.kalemler.length <= 1 ? null : b.kalemler.map((k, i) => ({ ...b, logoKalemi: { k, sira: i + 1 } })));

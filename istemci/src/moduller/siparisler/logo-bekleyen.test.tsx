@@ -264,7 +264,7 @@ describe('Satış siparişleri: eksik Logo belgesi listede (4763)', () => {
     const [, basliklar, satirlar] = vi.mocked(csvIndir).mock.calls[0]!;
     expect(satirlar).toHaveLength(4);
     const s = (ad: string) => satirlar[0]![basliklar.indexOf(ad)];
-    expect([s('Sipariş'), s('Eksik'), s('Durum'), s('Kalem'), s('Termin')]).toEqual(['SS-2026-0070 (Logo ORN-LS-701) ORN-PO-9', '2 malzeme, firma', 'Eksik belge', '3 kalem', '08.01.2027']);
+    expect([s('Sipariş'), s('Müşteri sipariş no'), s('Eksik'), s('Durum'), s('Kalem'), s('Termin')]).toEqual(['SS-2026-0070 (Logo ORN-LS-701)', 'ORN-PO-9', '2 malzeme, firma', 'Eksik belge', '3 kalem', '08.01.2027']);
     expect(satirlar[1]![basliklar.indexOf('Termin')]).toBe('');
   });
 
