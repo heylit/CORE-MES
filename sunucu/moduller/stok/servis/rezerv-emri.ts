@@ -255,6 +255,46 @@ async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemel
 // 4822: emrin statüdeki payı ve açık eksisi; yer değiştiren teslimin sınırı sepetin gösterdiği payla aynı yerden okunur.
 export const emrinStatuPayi = async (db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<{ pay: bigint; eksi: bigint }> =>
   (await emirPaylari(db, [malzemeId]))?.toplamlar.find((x) => x.statuId === statuId && x.uretimEmriId === uretimEmriId) ?? { pay: 0n, eksi: 0n };
+// 4979: kapanmış (bitmiş, iptal) emir açık emirlerin paylaşımına girmez ve sepette görünmez; yalnız statüde duran eksisini kapatacak kendi parçasını
+// taşıyabilir. Sınır iki yerden gelir: eksisi, yola çıkardığı düşülmüş (hangi satırdan çıkmışsa); gönderilen satırdaki kendi parçası, oradan yola
+// çıkardığı düşülmüş. Kendi parçası, geldiği emirlerin adıyla duran ve onların eksisine gerekmeyen kısmı da kapsar (4980). Açık emirlerin satırdaki
+// parçasına dokunulmaz: emirsiz giden parça emrin netinden düşmediği için net tek başına yetmez. Eksisini kapatan parça statünün toplamını
+// değiştirmez; bu yüzden toplam ayrılanla yeniden karşılaştırılmaz, yoksa başka emrin eksisi bu parçayı da tutardı.
+export interface KaynakSatiri { konumId: number; partiId: number | null; kalite: KaliteDurumu }
+export async function kapaliEmrinPayi(db: Db, malzemeId: number, statuId: number, uretimEmriId: number, k: KaynakSatiri): Promise<bigint> {
+  if (k.kalite !== 'serbest') return 0n;
+  const eksililer = [...new Set((await emirleriyle(db, await sorgular.eksiliEmirler(db, [malzemeId]))).filter((x) => x.statuId === statuId).map((x) => x.uretimEmriId))];
+  if (!eksililer.includes(uretimEmriId)) return 0n;
+  const durumlar = await emirDurumlari(db, eksililer);
+  const acikMi = (e: number): boolean => acikDurum(durumlar.get(e));
+  const kaynak = (await konumdakiSerbest(db, k.konumId)).filter((x) => x.malzemeId === malzemeId && x.partiId === k.partiId && x.statuId === statuId && x.kaliteDurumu === 'serbest');
+  if (kaynak.length === 0) return 0n;
+  const bolum = await emirsizSatirlariBol(db, kaynak);
+  const paylilar = bolum.flatMap((x) => (x.rezervPayi === true && x.uretimEmriId !== null ? [x.uretimEmriId] : []));
+  const aile = await emirAilesi(db, [...new Set([...eksililer, ...paylilar])]);
+  const netler = await emirNetleri(db, [malzemeId], [...new Set([...eksililer, ...paylilar, ...aile.uyeler])], aile.ustleri);
+  const satirlar = (await sorgular.malzemeBakiyeleri(db, malzemeId)).filter((x) => x.statuId === statuId && x.kaliteDurumu === 'serbest');
+  const art = (x: bigint): bigint => (x > 0n ? x : 0n);
+  const kucuk = (...l: bigint[]): bigint => l.reduce((a, b) => (b < a ? b : a));
+  // Aynı satırdaki eksiyi önce açık emirler alır: kapanmış emir okununca onların payı küçülmez.
+  const eksiler = new Map<number, bigint>();
+  for (const x of satirlar.filter((y) => y.partiId === null)) {
+    let duran = art(-binde(x.miktar));
+    for (const e of [...eksililer].sort((a, b) => Number(acikMi(b)) - Number(acikMi(a)) || a - b)) {
+      const m = kucuk(art(-netler(x, e).net), duran);
+      duran -= m;
+      eksiler.set(e, (eksiler.get(e) ?? 0n) + m);
+    }
+  }
+  const acigi = (e: number): bigint => art((eksiler.get(e) ?? 0n) - satirlar.reduce((t, x) => t + netler(x, e).yolda, 0n));
+  const satirdaki = (e: number, x: BakiyeHam = kaynak[0]!): bigint => { const { net, yolda } = netler(x, e); return art(net - yolda); };
+  const artani = (e: number): bigint => art(satirlar.reduce((t, x) => t + satirdaki(e, x), 0n) - acigi(e));
+  const kendi = aile.ustleri(uretimEmriId).reduce((t, ust) => t + kucuk(satirdaki(ust), artani(ust)), satirdaki(uretimEmriId));
+  // Açık emrin payı, ayrılanı kendi parçasını aşıyorsa kapanmış emrin parçasını da kapsar; korunan yalnız kendisininkidir (geldiği emirlerinki dahil).
+  const korunan = (x: BakiyeHam & RezervPayi): bigint => (x.rezervPayi === true ? kucuk(binde(x.miktar), [x.uretimEmriId!, ...aile.ustleri(x.uretimEmriId!)].reduce((t, e) => t + satirdaki(e), 0n)) : 0n);
+  const kalan = bolum.reduce((t, x) => t + binde(x.miktar) - korunan(x), 0n);
+  return kucuk(acigi(uretimEmriId), kendi, kalan);
+}
 export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string }>(db: Db, satirlar: readonly T[]): Promise<(T & RezervPayi)[]> {
   const malzemeler = [...new Set(satirlar.filter(aday).map((x) => x.malzemeId))];
   const sartliMalzemeler = new Set(satirlar.filter(sartliAday).map((x) => x.malzemeId));
