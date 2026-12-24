@@ -33,6 +33,8 @@ async function kur(ek: Yollar = {}, kisi = OPERATOR): Promise<Istek[]> {
   const istekler = sunucuKur(kisi, {
     'GET /stok/teslim-kutusu': () => json(200, { gelenler: yolda, istasyonlar: [{ id: 3, kod: 'IST-3', ad: 'Freze 3' }, { id: 4, kod: 'IST-4', ad: 'Freze 4' }], hedefIstasyonlar: [], depoKonumlari: [], araAlanlar: [] }),
     'GET /stok/teslim-kutusu/kod-coz?kod=TS%3A1': () => json(200, { tur: 'teslim', kod: 'TS:1', teslim: yolda[0] ?? t(1), eylem: yolda.length > 0 ? 'teslim-al' : 'isi-ac', guncel: null, adim: { opNo: 10, isEmriId: 7 } }),
+    'GET /stok/teslim-kutusu/kod-coz?kod=TS%3A2': () => json(200, { tur: 'teslim', kod: 'TS:2', teslim: t(2), eylem: 'teslim-al', guncel: null, adim: null }),
+    ...Object.fromEntries([3, 4].map((id) => [`GET /stok/teslim-kutusu/kod-coz?kod=LOC%3AIST-${String(id)}`, () => json(200, { tur: 'yer', yer: { ...uc(id), tur: 'istasyon' }, satirlar: null })])),
     'GET /stok/teslim-kutusu/kod-coz?kod=RP%3A12': () => json(200, { tur: 'malzeme', malzeme: { id: 901, kod: 'ORN-1', ad: 'Örnek', birim: 'adet' }, parti: null, yerler: [], gelenler: yolda, kartSatirlari: [], refakat: { id: 12, etiket: 'ORN-RP-12', uretimEmriId: 30 } }),
     'GET /stok/teslim-kutusu/kod-coz?kod=ORN': () => json(200, { tur: 'bilinmiyor', kod: 'ORN' }),
     'GET /stok/teslimler/baslatma-karti': () => json(200, { refakatPartisiId: 12, etiket: 'ORN-RP-12' }),
@@ -56,7 +58,7 @@ const satir = async (n: number) => within((await kontrolKutusu())).getAllByRole(
 describe('4868 okutunca onay kutusu', () => {
   it('okutmak yazmaz; onaylanınca bir kez yazılır, sonuç kartı ve kimlikleriyle bir kez bildirilir', async () => {
     const i = await kur();
-    expect(await oku('TS:1')).toEqual({ hal: 'kutu' });
+    expect(await oku('TS:1')).toEqual({ hal: 'kutu', ton: 'tamam' });
     await kontrolKutusu();
     expect([yazilan(i), kutuAcik]).toEqual([[], true]);
     await onayla('Teslim al');
@@ -181,7 +183,7 @@ describe('4868 okutunca onay kutusu', () => {
     expect(bitti).not.toHaveBeenCalled();
   });
 
-  it('kutu yalnız gösterdiği teslimi alır; açıkken yola çıkan yeni teslim ve yeni okutma kutuya karışmaz', async () => {
+  it('kutu yalnız gösterdiği teslimi alır; açıkken yola çıkan yeni teslim kendiliğinden kutuya girmez', async () => {
     const i = await kur();
     await oku('RP:12');
     yolda = [t(1), t(2)];
@@ -189,24 +191,167 @@ describe('4868 okutunca onay kutusu', () => {
     act(() => { tazele(); });
     await waitFor(() => { expect(okuma(), 'liste kutu açıkken yeniden okundu').toBeGreaterThan(once); });
     await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
-    expect(await oku('RP:12')).toEqual({ hal: 'kutu' });
-    const kutu = await kontrolKutusu();
-    expect(within(kutu).getByText(/Okutulan etiket işlenmedi/)).toBeTruthy();
-    fireEvent.click(within(kutu).getByRole('button', { name: 'Azalt' }));
-    fireEvent.click(within(kutu).getByRole('button', { name: 'Artır' }));
-    expect(within(kutu).queryByText(/Okutulan etiket işlenmedi/), 'satıra dokununca şerit kalkar').toBeNull();
-    expect(within(kutu).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(await kontrolKutusu()).getAllByRole('listitem')).toHaveLength(1);
     await onayla('Teslim al');
     await kapandi();
     expect(yazilan(i).map(([y]) => y)).toEqual(['/stok/teslimler/1/teslim-al']);
   });
 
-  it('art arda iki okutma: ikincisi ilk kutunun üstüne açılmaz', async () => {
+  it('hızlı okutulan ikinci malzeme ilk kutuya girer, birinci satıra yazılan sayı kalır; tek yer etiketi hepsini kaydeder', async () => {
+    yolda = [t(1), t(2)];
     const i = await kur();
     let c: OkutmaCevabi[] = [];
-    await act(async () => { c = await Promise.all([okut('TS:1'), okut('RP:12')]); });
-    expect(c).toEqual([{ hal: 'kutu' }, { hal: 'kutu' }]);
-    expect(i.filter((x) => x.yol.includes('kod-coz'))).toHaveLength(1);
+    await act(async () => { c = await Promise.all([okut('TS:1'), okut('TS:2')]); });
+    expect(c).toEqual([{ hal: 'kutu', ton: 'tamam' }, { hal: 'kutu', ton: 'tamam' }]);
+    const kutu = await kontrolKutusu();
+    expect(within(kutu).getByRole('status').textContent).toBe('Örnek 2 listeye eklendi.');
+    fireEvent.click(within(await satir(0)).getByRole('button', { name: 'Azalt' }));
+    expect(within(kutu).queryByText(/listeye eklendi/), 'satıra dokununca şerit kalkar').toBeNull();
+    expect(await oku('TS:2')).toEqual({ hal: 'kutu', ton: 'uyari' });
+    expect([within(kutu).getAllByRole('listitem').length, kutu.textContent]).toEqual([2, expect.stringContaining('zaten listede')]);
+    expect(await oku('LOC:IST-3')).toEqual({ hal: 'kutu', ton: 'tamam' });
+    await kapandi();
+    expect(yazilan(i)).toEqual([['/stok/teslimler/1/teslim-al', { surum: 3, alinan: '19' }], ['/stok/teslimler/2/teslim-al', { surum: 3, alinan: '20.000' }]]);
+    await waitFor(() => { expect(bitti.mock.calls[0]?.[0]).toMatchObject({ alinan: 2, alinanTeslimIdler: [1, 2], tamam: true, kart: { uretimEmriId: 30 } }); });
+  });
+
+  it('malzeme ve yer etiketi art arda okutulunca kaydeder; çift tetiklenen yer etiketi ikinci kez yazmaz ve uyarı vermez', async () => {
+    const i = await kur();
+    let c: OkutmaCevabi[] = [];
+    await act(async () => { c = await Promise.all([okut('TS:1'), okut('LOC:IST-3'), okut('LOC:IST-3')]); });
+    expect(c).toEqual([1, 2, 3].map(() => ({ hal: 'kutu', ton: 'tamam' })));
+    await kapandi();
+    expect(await oku('LOC:IST-3'), 'kamera kutu kapandıktan sonra da okur').toEqual({ hal: 'kutu', ton: 'tamam' });
+    expect(yazilan(i)).toHaveLength(1);
+  });
+
+  it('yanlış yer kaydetmez ve doğru yeri söyler; aynı malzeme etiketinin tekrarı kaydetmez', async () => {
+    const i = await kur();
+    await oku('TS:1');
+    expect(await oku('LOC:IST-4')).toEqual({ hal: 'kutu', ton: 'hata' });
+    expect(within(await kontrolKutusu()).getByRole('alert').textContent).toBe('Kaydedilmedi: Freze 4 yanlış yer. Gideceği yer: Freze 3.');
+    expect(await oku('TS:1')).toEqual({ hal: 'kutu', ton: 'uyari' });
+    expect(yazilan(i)).toEqual([]);
+  });
+
+  it('EVET kartı bu istasyona geleni onaylar, VAZGEÇ kapatır, başka komut işlenmez; kutu kapalıyken yer ve komut kayıt yazmaz', async () => {
+    const i = await kur();
+    expect([(await oku('CMD:EVET')).hal, (await oku('LOC:IST-3')).hal]).toEqual(['once-malzeme', 'once-malzeme']);
+    await oku('TS:1');
+    expect(await oku('CMD:ARTI')).toEqual({ hal: 'kutu', ton: 'hata' });
+    await oku('CMD:VAZGEC');
+    await kapandi();
+    expect(yazilan(i)).toEqual([]);
+    await oku('TS:1');
+    expect(await oku('CMD:EVET')).toEqual({ hal: 'kutu', ton: 'tamam' });
+    await kapandi();
+    expect(yazilan(i)).toHaveLength(1);
+  });
+
+  it('eksik satırda yer etiketi yazmaz; reddedilen yazıda kutu kalır', async () => {
+    const i = await kur({ 'POST /stok/teslimler/1/teslim-al': () => hata(409, 'Başkası aldı.') });
+    await oku('TS:1');
+    const alan = within(await satir(0)).getByRole('textbox', { name: 'Gelen adet' });
+    fireEvent.change(alan, { target: { value: '' } });
+    expect(await oku('LOC:IST-3')).toEqual({ hal: 'kutu', ton: 'uyari' });
+    expect((await kontrolKutusu()).textContent).toContain('önce satırı tamamla');
+    expect(yazilan(i)).toEqual([]);
+    fireEvent.change(alan, { target: { value: '20' } });
+    expect(await oku('LOC:IST-3')).toEqual({ hal: 'kutu', ton: 'hata' });
+    expect((await kontrolKutusu()).textContent).toContain('Başkası aldı.');
+  });
+
+  it('başka yere giden malzeme listeye girmez; kutu vazgeçilerek kapandıysa sıradaki okutma işlenmez', async () => {
+    let coz: () => void = () => undefined;
+    await kur({
+      'GET /stok/teslim-kutusu/kod-coz?kod=TS%3A2': () => json(200, { tur: 'teslim', kod: 'TS:2', teslim: t(2, { hedef: uc(4) }), eylem: 'teslim-al', guncel: null, adim: null }),
+      'GET /stok/teslim-kutusu/kod-coz?kod=LOT%3AX': () => new Promise((r) => { coz = () => { r(json(200, { tur: 'bilinmiyor', kod: 'LOT:X' })); }; }),
+    });
+    await oku('TS:1');
+    expect(await oku('TS:2')).toEqual({ hal: 'kutu', ton: 'hata' });
+    expect((await kontrolKutusu()).textContent).toContain('Listeye girmedi. TS-2: yolda, hedef Freze 4');
+    let c: Promise<OkutmaCevabi[]> = Promise.resolve([]);
+    await act(async () => { c = Promise.all([okut('LOT:X'), okut('TS:1')]); await Promise.resolve(); });
+    await onayla('Vazgeç');
+    await kapandi();
+    await act(async () => { coz(); await c; });
+    expect((await c)[1]).toEqual({ hal: 'okunamadi', ileti: 'Kutu kapandı, etiket işlenmedi; yeniden okut.' });
+    expect(kutuAcik).toBe(false);
+  });
+
+  it('kaydedilirken okutulan yeni malzeme kaybolmaz: kutu kapanınca yenisi açılır', async () => {
+    let bitir: () => void = () => undefined;
+    yolda = [t(1), t(2)];
+    const i = await kur({ 'POST /stok/teslimler/1/teslim-al': () => new Promise((r) => { bitir = () => { yolda = [t(2)]; r(json(200, { teslim: t(1) })); }; }) });
+    await oku('TS:1');
+    let c: Promise<OkutmaCevabi[]> = Promise.resolve([]);
+    await act(async () => { c = Promise.all([okut('LOC:IST-3'), okut('TS:2')]); await new Promise((r) => { setTimeout(r, 10); }); });
+    await act(async () => { bitir(); await c; });
+    expect(await c).toEqual([{ hal: 'kutu', ton: 'tamam' }, { hal: 'kutu', ton: 'tamam' }]);
+    expect(within(await kontrolKutusu()).getAllByRole('listitem').map((x) => x.textContent)).toEqual([expect.stringContaining('Örnek 2')]);
+    expect(yazilan(i)).toHaveLength(1);
+  });
+
+  it('liste okunduktan sonra yola çıkan teslim okutulunca eklenir; "artık listede değil" sayılmaz', async () => {
+    const i = await kur();
+    await oku('TS:1');
+    const okuma = () => i.filter((x) => x.yol === '/stok/teslim-kutusu').length, once = okuma();
+    act(() => { tazele(); });
+    await waitFor(() => { expect(okuma()).toBeGreaterThan(once); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+    await oku('TS:2');
+    const kutu = await kontrolKutusu();
+    expect(within(kutu).getAllByRole('listitem')).toHaveLength(2);
+    expect([kutu.textContent.includes('Artık bu listede değil'), within(kutu).queryByRole('button', { name: 'Teslim al (2)' })]).toEqual([false, expect.anything()]);
+  });
+
+  it('kutu kaydedilirken okutulan ikinci onay etiketi uyarı vermeden düşer', async () => {
+    const i = await kur();
+    await oku('TS:1');
+    let c: OkutmaCevabi[] = [];
+    await act(async () => { c = await Promise.all([okut('LOC:IST-3'), okut('CMD:EVET')]); });
+    expect(c).toEqual([{ hal: 'kutu', ton: 'tamam' }, { hal: 'kutu', ton: 'tamam' }]);
+    expect(yazilan(i)).toHaveLength(1);
+  });
+
+  it('dokunarak kaydedilirken okutulan malzeme kutuya girmez, yeniden okutulması istenir', async () => {
+    let bitir: () => void = () => undefined;
+    const i = await kur({ 'POST /stok/teslimler/1/teslim-al': () => new Promise((r) => { bitir = () => { r(json(200, { teslim: t(1) })); }; }) });
+    await oku('TS:1');
+    await onayla('Teslim al');
+    expect(await oku('TS:2')).toEqual({ hal: 'kutu', ton: 'uyari' });
+    expect((await kontrolKutusu()).textContent).toContain('Kaydediliyor; bitince yeniden okut.');
+    await act(async () => { bitir(); await Promise.resolve(); });
+    await kapandi();
+    expect(yazilan(i)).toHaveLength(1);
+  });
+
+  it('ilk okutulan listeden çıkarılırsa iş alınanın işidir', async () => {
+    await kur({ 'GET /stok/teslim-kutusu/kod-coz?kod=TS%3A2': () => json(200, { tur: 'teslim', kod: 'TS:2', teslim: t(2, { uretimEmriId: 31 }), eylem: 'teslim-al', guncel: null, adim: null }) });
+    await oku('TS:1');
+    await oku('TS:2');
+    fireEvent.click(within(await satir(0)).getByRole('button', { name: /Listeden çıkar/ }));
+    await onayla('Teslim al');
+    await waitFor(() => { expect(bitti.mock.calls[0]?.[0]).toMatchObject({ kart: { etiket: 'TS-2', uretimEmriId: 31 }, alinanTeslimIdler: [2] }); });
+  });
+
+  it('sırada bekleyen okutma, istasyon değiştiyse yeni istasyonda işlenmez', async () => {
+    let coz: () => void = () => undefined;
+    await kur({ 'GET /stok/teslim-kutusu/kod-coz?kod=TS%3A1': () => new Promise((r) => { coz = () => { r(json(200, { tur: 'teslim', kod: 'TS:1', teslim: t(1), eylem: 'teslim-al', guncel: null, adim: null })); }; }) });
+    let c: Promise<OkutmaCevabi[]> = Promise.resolve([]);
+    await act(async () => { c = Promise.all([okut('TS:1'), okut('RP:12')]); await Promise.resolve(); });
+    act(() => { istasyonSec('IST-4'); });
+    await act(async () => { coz(); await c; });
+    const DEGISTI = { hal: 'okunamadi', ileti: 'İstasyon ya da kişi değişti; etiketi yeniden okut.' };
+    expect(await c).toEqual([DEGISTI, DEGISTI]);
+  });
+
+  it('bağlantı yokken yer etiketi kaydetmez ve nedenini kutuda yazar', async () => {
+    const i = await kur({ 'GET /stok/teslim-kutusu/kod-coz?kod=LOC%3AIST-3': () => Promise.reject(new TypeError('ağ')) });
+    await oku('TS:1');
+    expect(await oku('LOC:IST-3')).toEqual({ hal: 'kutu', ton: 'hata' });
+    expect((await kontrolKutusu()).textContent).toContain('Bağlantı yok: okutma işlenmedi, kaydedilmedi.');
+    expect(yazilan(i)).toEqual([]);
   });
 
   it('istasyon değişince kutu kayıtsız kapanır; yazarken değişirse kalan satır gönderilmez, alınan tamam değil diye bildirilir', async () => {
@@ -294,5 +439,64 @@ describe('4868 okutunca onay kutusu', () => {
     await onayla('Teslim al');
     await kapandi();
     expect(yazilan(i)).toEqual([['/stok/teslimler/1/teslim-al', { surum: 3, alinan: '20.000' }]]);
+  });
+
+  const tazelenince = async (i: Istek[]) => {
+    const okuma = () => i.filter((x) => x.yol === '/stok/teslim-kutusu').length, once = okuma();
+    act(() => { tazele(); });
+    await waitFor(() => { expect(okuma()).toBeGreaterThan(once); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+  };
+  it('madde 15: kutu açıkken sayı değiştiyse yer etiketi yazmaz, yeni sayıyı gösterir; kutu okutmaya açık kalır, sonraki yer etiketi yenisini yazar', async () => {
+    const i = await kur();
+    await oku('TS:1');
+    yolda = [t(1, { miktar: '12.000', surum: 4 }), t(2)];
+    await tazelenince(i);
+    expect([await oku('LOC:IST-3'), await oku('TS:2')]).toEqual([{ hal: 'kutu', ton: 'uyari' }, { hal: 'kutu', ton: 'tamam' }]);
+    expect([yazilan(i), within(await kontrolKutusu()).getAllByRole('listitem').length]).toEqual([[], 2]);
+    expect(await oku('LOC:IST-3')).toEqual({ hal: 'kutu', ton: 'tamam' });
+    expect(yazilan(i)[0]).toEqual(['/stok/teslimler/1/teslim-al', { surum: 4, alinan: '12.000' }]);
+  });
+
+  it('madde 15: teslim o arada geri çekildiyse yer etiketi yazmaz; kutu nedeniyle açık kalır', async () => {
+    const i = await kur();
+    await oku('TS:1');
+    yolda = [];
+    await tazelenince(i);
+    expect(await oku('LOC:IST-3')).toEqual({ hal: 'kutu', ton: 'hata' });
+    expect((await kontrolKutusu()).textContent).toContain('Artık bu listede değil');
+    expect(yazilan(i)).toEqual([]);
+  });
+
+  it('listeden çıkarılıp yeniden okutulan teslim bir kez ve gönderilen sayısıyla döner', async () => {
+    yolda = [t(1), t(2)];
+    const i = await kur();
+    await oku('TS:1');
+    await oku('TS:2');
+    fireEvent.click(within(await satir(1)).getByRole('button', { name: 'Azalt' }));
+    fireEvent.click(within(await satir(1)).getByRole('button', { name: /Listeden çıkar/ }));
+    expect(await oku('TS:2')).toEqual({ hal: 'kutu', ton: 'tamam' });
+    expect(within(await satir(1)).getByRole<HTMLInputElement>('textbox', { name: 'Gelen adet' }).value).toBe('20');
+    expect(await oku('LOC:IST-3')).toEqual({ hal: 'kutu', ton: 'tamam' });
+    await kapandi();
+    expect(yazilan(i).map((x) => x[1])).toEqual([{ surum: 3, alinan: '20.000' }, { surum: 3, alinan: '20.000' }]);
+    await waitFor(() => { expect(bitti.mock.calls[0]?.[0]).toMatchObject({ alinan: 2, alinmayan: 0 }); });
+  });
+
+  it('kutu kapalıyken yinelenen yer etiketi başarı sayılmaz; kaydeden etiketin sessizliği 5 saniyedir; önceki kutunun şeridi yenisinde durmaz', async () => {
+    await kur();
+    for (const _ of [1, 2]) expect((await oku('LOC:IST-3')).hal).toBe('once-malzeme');
+    await oku('TS:1');
+    await oku('LOC:IST-4');
+    await onayla('Vazgeç');
+    await kapandi();
+    await oku('TS:1');
+    expect(within(await kontrolKutusu()).queryByText(/yanlış yer/)).toBeNull();
+    await oku('LOC:IST-3');
+    await kapandi();
+    const an = Date.now();
+    const saat = vi.spyOn(Date, 'now').mockImplementation(() => an + 6000);
+    expect((await oku('LOC:IST-3')).hal).toBe('once-malzeme');
+    saat.mockRestore();
   });
 });

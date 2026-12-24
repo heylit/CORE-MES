@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import type {
-  GelecekSepetCevabi, IsMalzemeleriCevabi, IsMalzemesiIsteGovdesi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, Teslim, TeslimCevabi, TeslimGonderGovdesi, TeslimKutusuCevabi,
+  GelecekSepetCevabi, IsMalzemeleriCevabi, IsMalzemesiIsteGovdesi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, OkutCozCevabi, Teslim, TeslimCevabi, TeslimGonderGovdesi, TeslimKutusuCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { AcilirBolum, Dugme, DurumKutusu, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, Dugme, DurumKutusu, okutmaSesi, Rozet, useBildirim, useMiktardaOkutma } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { gelecekSepetAnahtari, istasyonSepetiAnahtari, isMalzemeleriAnahtari, TESLIM_KUTUSU, yerdenAlinacak } from './is-malzeme-durumu.ts';
-import { isimKur, siradakiMalzeme, type GirdiBasligi, type IsimGorunumu, type Parca, type ParcaEylemi, type SiradakiMalzeme } from './isim-kurallar.ts';
+import { isimKur, okutulanParcalar, siradakiMalzeme, type GirdiBasligi, type IsimGorunumu, type Parca, type ParcaEylemi, type SiradakiMalzeme } from './isim-kurallar.ts';
 import { parcaAdi, parcaIsi, parcaMiktari, parcaNotu } from './isim-metinleri.ts';
 import { depodanIsteIsi, isKalemi, isteYolla } from './iste-isi.ts';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import { isMetni, type KontrolIsi } from './kontrol-kurallar.ts';
 import { useKontrol } from './kontrol.tsx';
+import { onayIpucu } from './kutu-okutma-kurallar.ts';
+import { useKutuOkutmasi, useOkutmaSirasi, useSerit, type Serit } from './kutu-okutma.tsx';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { adetGirdisi, adetMetni } from './parca-adedi.ts';
 import { SayiKutusu } from './SayiKutusu.tsx';
@@ -21,7 +24,7 @@ import { cekIsi, gonderIsi, TeslimYeriSecimi, useIstasyonAdi, useOncekiCek, yerA
 import { kaliteGovdesi } from './sepet-kalitesi.ts';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 import { tasinanSayi, type TeslimSonucu } from './teslim-onayi-kurallar.ts';
-import { useTeslimOnayi, type OkutmaCevabi } from './teslim-onayi.tsx';
+import { siraCevabi, useTeslimOnayi, type OkutmaCevabi } from './teslim-onayi.tsx';
 
 // `al` teslim onayının kutusunu açar; ötekiler aşağıdaki tek kutudan sorulur.
 type KutuEylemi = Exclude<ParcaEylemi, 'al'>;
@@ -94,7 +97,7 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
   const [eylem, setEylem] = useState<KutuEylemi>('gonder');
   const [sayilar, setSayilar] = useState<Readonly<Record<string, string>>>({});
   const [yerler, setYerler] = useState<Readonly<Record<string, string>>>({});
-  const [serit, setSerit] = useState(false);
+  const { serit, soyle } = useSerit();
   // Tek satırın iletisi komutun kendisindedir (ikinci onay isteyebilir); çok satırda tek toplu ileti verilir.
   const toplu = useRef(false);
   const gidenler = useRef<Teslim[]>([]);
@@ -117,24 +120,25 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
   const isi = (p: Parca, girdi: string | undefined, secilenYer: string | undefined): KontrolIsi | null => {
     const k = p.kaynak;
     if (p.eylem === null || p.eylem === 'al') return null;
-    if (k.tur === 'girdi') return { ...depodanIsteIsi(id, buradaki, k.is, k.m, (g) => iste.komut.mutateAsync(g)), anahtar: p.anahtar };
+    const burasi = { istasyonId: id };
+    if (k.tur === 'girdi') return { ...depodanIsteIsi(id, buradaki, k.is, k.m, (g) => iste.komut.mutateAsync(g)), anahtar: p.anahtar, hedefYer: burasi };
     if (k.tur === 'kabul') {
       const miktar = yerdenAlinacak(k.m, k.konumId, null);
       return {
-        ...isKalemi(k.is, k.m), anahtar: p.anahtar, miktar: parcaMiktari(p), nereden: k.konum, nereye: buradaki,
+        ...isKalemi(k.is, k.m), anahtar: p.anahtar, miktar: parcaMiktari(p), nereden: k.konum, nereye: buradaki, hedefYer: burasi,
         yaz: (kaynakKimligi) => kabulden.komut.mutateAsync({ istasyonId: id, uretimEmriId: k.is.uretimEmriId, opNo: k.is.opNo, malzemeId: k.m.malzemeId, kaynakKonumId: k.konumId, buEmrin: null, beklenenMiktar: miktar, kaynakKimligi }),
       };
     }
     if (k.tur === 'teslim') {
       const { t } = k;
-      return { anahtar: p.anahtar, ad: parcaAdi(p), is: isMetni(t), miktar: parcaMiktari(p), nereden: t.hedef.ad ?? t.hedef.kod, nereye: buradaki, yaz: () => iptal.komut.mutateAsync({ teslimId: t.id, surum: t.surum }) };
+      return { anahtar: p.anahtar, ad: parcaAdi(p), is: isMetni(t), miktar: parcaMiktari(p), nereden: t.hedef.ad ?? t.hedef.kod, nereye: buradaki, hedefYer: burasi, yaz: () => iptal.komut.mutateAsync({ teslimId: t.id, surum: t.surum }) };
     }
     const { x } = k;
     const s = tasinanSayi(girdi ?? adetGirdisi(x.miktar, x), x, k.tur === 'onceki' ? 'Orada' : 'Burada');
-    if (k.tur === 'onceki') return { ...cekIsi(k.x, s.miktar, buradaki, (kimlik) => cekYaz(k.x, s.miktar, kimlik)), anahtar: p.anahtar, engel: s.engel, ...(s.engel === null ? {} : { not: null }) };
+    if (k.tur === 'onceki') return { ...cekIsi(k.x, s.miktar, buradaki, (kimlik) => cekYaz(k.x, s.miktar, kimlik)), anahtar: p.anahtar, hedefYer: burasi, engel: s.engel, ...(s.engel === null ? {} : { not: null }) };
     const deger = hedefi(x, p.eylem, secilenYer), hedef = yerCoz(deger);
     return {
-      ...gonderIsi(x, s.miktar, buradaki, hedef === null ? 'Yer seçilmedi' : yerAdi(kutu, deger, x.sonraki)), anahtar: p.anahtar,
+      ...gonderIsi(x, s.miktar, buradaki, hedef === null ? 'Yer seçilmedi' : yerAdi(kutu, deger, x.sonraki)), anahtar: p.anahtar, hedefYer: hedef,
       ...(s.engel === null ? {} : { not: null }), engel: s.engel ?? (hedef === null ? 'Nereye gideceğini seç.' : null),
       // Geri verilen artan malzeme emirsiz gider; biten parça emriyle, sonraki istasyon onu emrinden bulur.
       yaz: (kaynakKimligi) => gonderim.komut.mutateAsync({
@@ -154,7 +158,7 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
     const { x } = p.kaynak, girdi = sayilar[p.anahtar] ?? adetGirdisi(x.miktar, x), e = p.eylem;
     const yaz = (g: string | undefined, s: string | undefined) => { const yeni = isi(p, g, s); if (yeni) kontrol.guncelle(yeni); };
     return {
-      sayi: <SayiKutusu ad={`${y.ad}, sayı`} on={e === 'cek' ? 'Alınan' : 'Giden'} x={x} girdi={girdi} kapali={kilitli} yaz={(g) => { setSerit(false); setSayilar((l) => ({ ...l, [p.anahtar]: g })); yaz(g, yerler[p.anahtar]); }} />,
+      sayi: <SayiKutusu ad={`${y.ad}, sayı`} on={e === 'cek' ? 'Alınan' : 'Giden'} x={x} girdi={girdi} kapali={kilitli} yaz={(g) => { soyle(null); setSayilar((l) => ({ ...l, [p.anahtar]: g })); yaz(g, yerler[p.anahtar]); }} />,
       alt: kilitli || (p.kaynak.tur === 'onceki' && !cikar) ? null : (
         <span className="tc-stok-onay-alt">
           {p.kaynak.tur === 'sepet' && <TeslimYeriSecimi istasyonId={id} sonraki={e === 'gonder' ? x.sonraki : null} value={hedefi(x, e, yerler[p.anahtar])} onChange={(s) => { setYerler((l) => ({ ...l, [p.anahtar]: s })); yaz(sayilar[p.anahtar], s); }} />}
@@ -165,12 +169,13 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
   };
   const kontrol = useKontrol({
     ...KUTU[eylem], satir, isler: parcalar.flatMap((p) => { const y = p.eylem === eylem ? isi(p, sayilar[p.anahtar], yerler[p.anahtar]) : null; return y === null ? [] : [y]; }),
-    ust: serit ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari tc-stok-onay-serit" role="status">Okutulan etiket işlenmedi: önce bunu onayla ya da vazgeç.</p> : null,
-    kapandi: () => { setSayilar({}); setYerler({}); setSerit(false); },
-    bitti: (n) => {
+    ust: serit, ipucu: onayIpucu,
+    kapandi: () => { setSayilar({}); setYerler({}); soyle(null); },
+    bitti: (n, kalan) => {
       if (!toplu.current) return;
       if (eylem === 'gonder' || eylem === 'geri') { etiketle(gidenler.current, { on: `${String(n)} satır gönderildi.` }); gidenler.current = []; } else if (eylem !== 'cek') bildir('tamam', `${String(n)} malzeme istendi.`);
-      toplu.current = false;
+      // Bir kısmı kendi yer etiketiyle gittiyse kalanlar yine tek iletiyle gider.
+      toplu.current = kalan > 1;
     },
   });
   // Kutu açıkken istasyon, kişi ya da iş değişirse kayıt yeni kişinin ya da işin adına yazılmaz.
@@ -189,11 +194,37 @@ export function useIsim({ istasyonKodu, uretimEmriId, opNo, bitti }: IsimIstemi)
     setEylem(e);
     kontrol.sor(l.flatMap((p) => { const y = isi(p, undefined, undefined); return y === null ? [] : [y]; }));
   };
-  const okut = (kod: string): Promise<OkutmaCevabi> => {
-    if (!kontrol.acik) return teslim.okut(kod);
-    setSerit(true);
-    return Promise.resolve({ hal: 'kutu' });
+  // Kutu açıkken okutulan malzeme aynı işin satırıysa ve aynı yere gidiyorsa listeye girer.
+  const ekle = (c: OkutCozCevabi): Serit => {
+    const kutuda = kontrol.satirlar();
+    const adaylar = okutulanParcalar(c, parcalar.filter((p) => p.eylem === eylem));
+    const p = adaylar[0];
+    if (p === undefined) return { ton: 'hata', metin: 'Kaydedilmedi: bu etiket bu kutuya ait değil. Önce kutudakini onayla ya da vazgeç.' };
+    if (adaylar.length > 1) return { ton: 'uyari', metin: `${parcaAdi(p)} birden çok satırda duruyor; kutuyu kapatıp satırından seç.` };
+    if (kutuda.some((x) => x.anahtar === p.anahtar)) return { ton: 'uyari', metin: `${parcaAdi(p)} zaten listede; sayısı değişmedi.` };
+    const y = isi(p, undefined, undefined)!;
+    if (!kutuda.some((x) => JSON.stringify(x.hedefYer) === JSON.stringify(y.hedefYer))) return { ton: 'hata', metin: `${parcaAdi(p)} listeye girmedi: ${y.nereye} yerine gidiyor.` };
+    let girdi = false;
+    flushSync(() => { girdi = kontrol.ekle([y]); });
+    if (!girdi) return { ton: 'uyari', metin: 'Kaydediliyor; bitince yeniden okut.' };
+    toplu.current = true;
+    return { ton: 'tamam', metin: `${parcaAdi(p)} listeye eklendi.` };
   };
+  const ekleRef = useRef(ekle);
+  ekleRef.current = ekle;
+  const kutudaOku = useKutuOkutmasi({ kontrol, istasyonId, ekle: (c) => ekleRef.current(c), soyle });
+  const teslimRef = useRef(teslim);
+  teslimRef.current = teslim;
+  const sirala = useOkutmaSirasi({
+    acikNo: () => kontrol.acikNo() ?? teslimRef.current.acikNo(), yazilarakKapandi: (no) => kontrol.yazilarakKapandi(no) || teslimRef.current.yazilarakKapandi(no), kim: `${istasyonKodu ?? ''}|${String(kisiId)}`,
+  });
+  const okut = (kod: string): Promise<OkutmaCevabi> => sirala(kod, async (k) => siraCevabi(k) ?? (kontrol.acikNo() === null ? teslimRef.current.okut(kod) : { hal: 'kutu', ton: await kutudaOku(kod) }));
+  // Kutudaki sayı ya da neden alanı odaktayken okutulan etiket alana yazılmaz, kutuya gelir. Öteki tuşları terminalin okuyucusu dinler.
+  useMiktardaOkutma((kod) => {
+    if (!teslim.acik && !kontrol.acik) return false;
+    void okut(kod).then((c) => { if (c.hal === 'kutu') okutmaSesi(c.ton); });
+    return true;
+  });
   const govde = (ciz: (g: IsimGorunumu) => ReactNode): ReactNode => {
     switch (okuma.hal) {
       case 'yetki-yok': return <p className="tc-stok-not">Malzeme alma ve gönderme yetkin yok.</p>;
