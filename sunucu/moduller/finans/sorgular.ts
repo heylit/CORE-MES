@@ -139,6 +139,15 @@ export const logoEslesmeBelgeleri = (db: Db, baslangic: string) => db.sorgu<Logo
      FROM finans_belge b WHERE b.tur IN ('fatura', 'iade') AND b.belge_no IS NOT NULL AND b.belge_tarihi >= $1::date ORDER BY b.belge_tarihi, b.id`,
   [baslangic],
 );
+// 4947 LOG-3: numarasız girilmiş alış faturaları; Logo faturası onlardan birinin kendisi olabilir. Düzenli ödemenin tarihi dönem günüdür,
+// fatura günü değildir: ay başından okunur ki pencerenin ilk ayı da bulunsun.
+export const numarasizAlisBelgeleri = (db: Db, baslangic: string) => db.sorgu<{ id: number; firmaId: number; belgeTarihi: string; paraBirimi: string; toplam: string; duzenli: boolean }>(
+  `SELECT id, firma_id AS "firmaId", ${tarihMetni('belge_tarihi')} AS "belgeTarihi", rtrim(para_birimi) AS "paraBirimi", (tutar + kdv_tutari)::text AS toplam,
+          duzenli_odeme_id IS NOT NULL AS duzenli
+     FROM finans_belge WHERE tur = 'fatura' AND yon = 'gider' AND durum <> 'iptal' AND belge_no IS NULL AND firma_id IS NOT NULL
+      AND belge_tarihi >= date_trunc('month', $1::timestamp)::date ORDER BY id`,
+  [baslangic],
+);
 
 export const duzenliGetir = <T>(db: Db, id: number, kilit = false) => db.tek<T>(`SELECT ${DUZENLI} FROM finans_duzenli_odeme WHERE id = $1${kilit ? ' FOR UPDATE' : ''}`, [id]);
 export const duzenliAydaOdendiMi = async (db: Db, id: number, tarih: string) => (await db.tek<{ var: boolean }>(

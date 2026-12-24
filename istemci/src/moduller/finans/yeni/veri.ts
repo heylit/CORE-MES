@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { KayitUyarisi, OnayTalebi, SatisSevkleriCevabi, SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
+import type { BekleyenAlisFaturalariCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { KurumCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
@@ -53,6 +54,13 @@ export async function finansVerisiOku(): Promise<FinansHamVerisi> {
   const sirketAdi = (await api.get<KurumCevabi>('/kurum')).ad.trim() || null;
   return { ...(listeler as unknown as Pick<FinansHamVerisi, ListeAdi>), ayar, amortisman, kurOzeti, beklenenOdemeler, sirketAdi };
 }
+
+// Logo'dan okunan, finansa girilmemiş alış faturaları (yetki finans.oku). Yapılacaklar'daki sayı ile Logo uyumu'ndaki liste aynı cevaptır; anahtarı
+// 'finans' ile başladığı için kayıttan sonra yeniden okunur.
+export const useBekleyenAlislar = (acik: boolean) => useQuery({
+  queryKey: ['finans', 'logo-uyum', 'bekleyen-alis'], enabled: acik,
+  queryFn: () => api.get<BekleyenAlisFaturalariCevabi>('/logo/bekleyen-alis-faturalari'),
+});
 
 export interface FinansVerisi {
   ham: FinansHamVerisi;

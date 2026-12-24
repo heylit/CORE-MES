@@ -44,11 +44,12 @@ function IptalDugmesi({ komutKur, kapat, uyari = null }: { komutKur: () => Retur
     : <Dugme simge="x" onClick={() => soruyorYaz(true)}>İptal et</Dugme>;
 }
 
-function BelgeDuzelt({ belge: b, finans, yetki, kapat }: { belge: Belge; finans: FinansVerisi; yetki: FinansYetkisi; kapat: () => void }) {
+// `yeniNo`: numarasız belgeye Logo'daki fatura no'su önerilir; kişi kaydeder.
+export function BelgeDuzelt({ belge: b, finans, yetki, kapat, yeniNo }: { belge: Belge; finans: FinansVerisi; yetki: FinansYetkisi; kapat: () => void; yeniNo?: string }) {
   const { V, motor } = finans;
   const komut = useFinansKomutu();
   const { bildir } = useBildirim();
-  const [ilk] = useState(() => duzeltIlkDegerleri(V, b));
+  const [ilk] = useState(() => { const x = duzeltIlkDegerleri(V, b); return yeniNo !== undefined && x.no === '' && noKilidi(b) === null ? { ...x, no: yeniNo } : x; });
   const form = useForm<DuzeltDegerleri, string>({
     ilk,
     hataIletisi: 'Belge düzeltilemedi.',
@@ -73,7 +74,7 @@ function BelgeDuzelt({ belge: b, finans, yetki, kapat }: { belge: Belge; finans:
       <div className="tc-fk-form">
         <p className="tc-fk-not">{gelir ? 'Gelir (satış)' : 'Gider (alış / ödeme)'}</p>
         {noVar(b) && (
-          <Girdi etiket="Fatura no" maxLength={NO_EN_COK} placeholder="İsteğe bağlı" disabled={noKilitli !== null} {...(noKilitli === null ? {} : { ipucu: noKilitli })} {...form.alan('no')} />
+          <Girdi etiket="Fatura no" maxLength={NO_EN_COK} placeholder="İsteğe bağlı" disabled={noKilitli !== null} {...(noKilitli !== null ? { ipucu: noKilitli } : yeniNo !== undefined ? { ipucu: 'Logo\'daki numara; kaydedince yazılır.' } : {})} {...form.alan('no')} />
         )}
         <Girdi etiket="Belge tarihi" type="date" required {...form.alan('date')} />
         <Secim etiket="Kategori" secenekler={kategoriSecenekleri(b).map((k) => ({ deger: k, baslik: k }))} {...form.alan('cat')} />

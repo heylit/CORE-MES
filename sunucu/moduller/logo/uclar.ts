@@ -12,8 +12,8 @@ import { teklifDurumlariListesi } from './teklif-durumu.ts';
 import { irsaliyeGonderimDurumuCevabi, irsaliyeGonderimDurumuSorgusu, irsaliyeCevabi, irsaliyeListesiCevabi, irsaliyeListesiSorgusu, irsaliyeParametresi, siparisLogoOzetiCevabi, siparisLogoOzetiSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { irsaliyeGetir, irsaliyeListesi } from './irsaliye.ts';
 import { irsaliyeGonderimDurumlari } from './irsaliye-durumu.ts';
-import { faturaEslesmeCevabi, faturaEslesmeSorgusu } from '#paylasilan/sozlesme/logo.ts';
-import { faturaEslesmeListesi } from './fatura-eslesme.ts';
+import { bekleyenAlisFaturalariCevabi, faturaEslesmeCevabi, faturaEslesmeSorgusu } from '#paylasilan/sozlesme/logo.ts';
+import { bekleyenAlisListesi, faturaEslesmeListesi } from './fatura-eslesme.ts';
 import { siparisLogoOzeti } from './siparis-ozeti.ts';
 import { belgeBagla, belgeBaginiKaldir } from './elle-bag.ts';
 import { logodanSiparisAl, logodanSiparisOnizle } from './logodan-alma.ts';
@@ -208,6 +208,14 @@ export const uclar = [
     sorgu: faturaEslesmeSorgusu,
     cevap: faturaEslesmeCevabi,
     isle: ({ db, sorgu }) => faturaEslesmeListesi(db, new Date(), sorgu),
+  }),
+  // 4947 LOG-3 a: finansa girilmeyi bekleyen alış faturaları (yalnız okuma; sayı ve liste aynı cevaptan).
+  uc({
+    yontem: 'GET',
+    yol: '/logo/bekleyen-alis-faturalari',
+    yetki: 'finans.oku',
+    cevap: bekleyenAlisFaturalariCevabi,
+    isle: ({ db }) => bekleyenAlisListesi(db, new Date()),
   }),
   // 3345 a: Logo irsaliyeleri, yalnız okuma (aynadan; Logo'ya istek atmaz). Fiyat ve tutar yalnız tek irsaliyede ve fiyat yetkisiyle.
   uc({

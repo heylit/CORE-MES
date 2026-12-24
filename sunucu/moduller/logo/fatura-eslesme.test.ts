@@ -5,12 +5,12 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { FaturaEslesmeCevabi } from '#paylasilan/sozlesme/logo.ts';
+import type { BekleyenAlisFaturalariCevabi, FaturaEslesmeCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { faturaEslesmeleri } from './kurallar.ts';
+import { bekleyenAlisFaturalari, faturaEslesmeleri, numarasizBelgeleriBul } from './kurallar.ts';
 import type { EslesmeFinansFaturasi, EslesmeLogoFaturasi } from './kurallar.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
@@ -81,6 +81,56 @@ describe('Logo fatura eşleşmesi: kurallar', () => {
     assert.deepEqual([alisIade.length, alisIade[0]?.durum, alisIade[0]?.yon], [1, 'eslesti', 'gelir']);
     assert.equal(faturaEslesmeleri([logo({ tur: 'satis' })], [finans({ yon: 'gelir' })])[0]?.durum, 'eslesti');
     assert.equal(faturaEslesmeleri([logo({ tur: 'alis-iade' })], [finans()]).map((x) => x.durum).includes('eslesti'), false, 'iade ile fatura karışmaz');
+  });
+});
+
+describe('Kayıt bekleyen alış faturaları: kurallar (4947 LOG-3)', () => {
+  const nolar = (l: EslesmeLogoFaturasi[], f: EslesmeFinansFaturasi[]) => bekleyenAlisFaturalari(faturaEslesmeleri(l, f)).map((x) => [x.cariKodu, x.faturaNo]);
+
+  test('yalnız finansta olmayan alış bekler: satış, iade ve Logo\'da iptal edilen girmez; finansta iptal edilen yeniden bekler; sıra tarihtir', () => {
+    const l = [
+      logo({ faturaNo: 'ORN-3', tarih: '2026-11-09' }), logo({ faturaNo: 'ORN-2', tarih: '2026-11-05' }), logo({ faturaNo: 'ORN-S', tur: 'satis' }), logo({ faturaNo: 'ORN-I', tur: 'alis-iade' }),
+      logo({ faturaNo: 'ORN-SI', tur: 'satis-iade' }), logo({ faturaNo: 'ORN-X', iptal: true }), logo(),
+    ];
+    assert.deepEqual(nolar(l, [finans()]).map((x) => x[1]), ['ORN-2', 'ORN-3']);
+    assert.deepEqual(nolar([logo()], [finans({ durum: 'iptal' })]).map((x) => x[1]), ['ORN-F-1'], 'iptal belge faturayı kapatmaz');
+  });
+
+  test('K7: kaydedilen belge firmanın Logo kodu yokken de, başka kodluyken de listeden düşer; günü ya da toplamı tutmalıdır', () => {
+    assert.deepEqual(nolar([logo()], [finans({ cariKodu: null })]), []);
+    assert.deepEqual(nolar([logo()], [finans({ cariKodu: 'ORN-C-9' })]), []);
+    assert.deepEqual(nolar([logo()], [finans({ cariKodu: 'ORN-C-9', tarih: '2026-11-06' })]), [], 'toplam tutuyor');
+    assert.deepEqual(nolar([logo()], [finans({ cariKodu: 'ORN-C-9', tutar: '900.00', kdvTutari: '180.00' })]), [], 'gün tutuyor');
+    for (const cariKodu of ['ORN-C-9', null]) {
+      assert.equal(nolar([logo()], [finans({ cariKodu, tarih: '2026-10-01', tutar: '5.00', kdvTutari: '1.00' })]).length, 1, 'numarası benzeyen başka belge borcu saklamaz');
+    }
+  });
+
+  test('bir belge bir faturayı düşürür: aynı numaralı iki tedarikçiden toplamı tutan gider, Logo\'da karşılığı olan belge ötekini saklamaz', () => {
+    const ikisi = [logo({ cariKodu: 'ORN-C-1', net: '500', kdv: '100', brut: '600' }), logo({ cariKodu: 'ORN-C-2' })];
+    assert.deepEqual(nolar(ikisi, [finans({ cariKodu: 'ORN-C-9' })]), [['ORN-C-1', 'ORN-F-1']]);
+    assert.deepEqual(nolar(ikisi, [finans({ cariKodu: 'ORN-C-2' })]), [['ORN-C-1', 'ORN-F-1']]);
+  });
+
+  test('numarasız belge: aynı firma, gün, para birimi ve toplam (1 kuruş); bir belge bir faturaya önerilir', () => {
+    const f = { firmaId: 7, tarih: '2026-11-04', paraBirimi: 'TRY', toplam: '1200' };
+    const b = { id: 3, firmaId: 7, belgeTarihi: '2026-11-04', paraBirimi: 'TRY', toplam: '1200.01', duzenli: false };
+    assert.deepEqual(numarasizBelgeleriBul([f, f], [b]), [3, null]);
+    for (const fark of [{ firmaId: 8 }, { belgeTarihi: '2026-11-05' }, { paraBirimi: 'EUR' }, { toplam: '1200.02' }]) assert.deepEqual(numarasizBelgeleriBul([f], [{ ...b, ...fark }]), [null], JSON.stringify(fark));
+    assert.deepEqual(numarasizBelgeleriBul([{ ...f, firmaId: null }], [b]), [null]);
+  });
+
+  test('düzenli ödeme belgesi: gün ve tutar farklı olsa da aynı ayda önerilir; önce tam tutan, sonra tutarı en yakın fatura alır', () => {
+    const f = { firmaId: 7, tarih: '2026-11-18', paraBirimi: 'TRY', toplam: '5400' };
+    const b = { id: 5, firmaId: 7, belgeTarihi: '2026-11-01', paraBirimi: 'TRY', toplam: '5400.00', duzenli: true };
+    assert.deepEqual(numarasizBelgeleriBul([f], [b]), [5]);
+    assert.deepEqual(numarasizBelgeleriBul([f], [{ ...b, toplam: '5000.00' }]), [5]);
+    for (const fark of [{ duzenli: false }, { firmaId: 8 }, { paraBirimi: 'EUR' }, { belgeTarihi: '2026-10-31' }, { belgeTarihi: '2025-11-01' }]) {
+      assert.deepEqual(numarasizBelgeleriBul([f], [{ ...b, ...fark }]), [null], JSON.stringify(fark));
+    }
+    assert.deepEqual(numarasizBelgeleriBul([{ ...f, toplam: '900' }, f], [{ ...b, toplam: '5000.00' }]), [null, 5]);
+    // Aynı günlü tam tutan belge, tutarı kuruşuna eşit düzenli ödemeden önce gelir.
+    assert.deepEqual(numarasizBelgeleriBul([f], [b, { ...b, id: 9, belgeTarihi: '2026-11-18', duzenli: false, toplam: '5400.01' }]), [9]);
   });
 });
 
@@ -191,5 +241,96 @@ describe('Logo fatura eşleşmesi: uç (gerçek PostgreSQL)', () => {
     const g = (await app.inject({ method: 'GET', url: '/api/logo/fatura-eslesme?gun=30', headers: { cookie: yonetici } })).json<FaturaEslesmeCevabi>();
     const s = g.satirlar.find((x) => x.faturaNo === 'ORN-II-1');
     assert.deepEqual([s?.durum, s?.yon, s?.iade, s?.farklar], ['eslesti', 'gelir', true, []]);
+  });
+
+  test('4947 LOG-3: bekleyen alış ucu; kaydedilince düşer, numarasız belge önerilir, okuma kapalıysa boş, hiçbir şey yazılmaz, yetki finans.oku', async () => {
+    const f = (await yaz('/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Bekleyen Tedarikçi', tur: 'ikisi' })).json<{ firma: { id: number } }>().firma.id;
+    await o().sahip.sorgu("UPDATE musteri_tedarikci_firma SET logo_cari_kodu = 'Orn-B-1' WHERE id = $1", [f]);
+    // saat-serbest: uç sunucunun bugününden geriye 12 aylık pencere okur; belge o pencerede olmalı.
+    const bugun = tesisGunu(new Date());
+    // saat-serbest: pencerenin 30 günden uzun olduğunu ölçen, bugüne göre 300 gün önceki satır.
+    const eskiGun = tesisGunu(new Date(Date.now() - 300 * 86_400_000));
+    const satir = (ref: number, no: string, cari: string, net: number, tur = 'alis', gun = bugun) => o().sahip.sorgu(
+      `INSERT INTO logo_fatura_baslik (firma, donem, logo_kayit_no, tur, fatura_no, tarih, cari_kodu, net, kdv, brut, iptal, okuma_zamani)
+       VALUES (1, 1, $1, $2, $3, $4::date, $5, $6, $7, $8, false, now())`, [ref, tur, no, gun, cari, net, net * 0.2, net * 1.2]);
+    await satir(701, 'ORN-BK-1', 'ORN-B-1', 1000);
+    await satir(702, 'ORN-BK-2', 'ORN-B-1', 700);
+    await satir(703, 'ORN-BK-3', 'ORN-B-YOK', 50);
+    await satir(704, 'ORN-BK-4', 'ORN-B-1', 10, 'alis-iade');
+    await satir(705, 'ORN-BK-5', 'ORN-B-1', 300);
+    await satir(706, 'ORN-BK-6', 'ORN-B-1', 400);
+    await satir(707, 'ORN-BK-7', 'ORN-B-1', 500);
+    await satir(708, 'ORN-BK-8', 'ORN-B-1', 700);
+    await satir(709, 'ORN-BK-0', 'ORN-B-1', 20, 'alis', eskiGun);
+    const oku = async (cookie = yonetici) => app.inject({ method: 'GET', url: '/api/logo/bekleyen-alis-faturalari', headers: { cookie } });
+    const bk = async () => (await oku()).json<BekleyenAlisFaturalariCevabi>().satirlar.filter((x) => x.faturaNo.startsWith('ORN-BK-'));
+    assert.deepEqual((await oku()).json<BekleyenAlisFaturalariCevabi>(), { satirlar: [], okumaAcik: false }, 'okuma kapalı: satır yok, hata yok');
+    assert.equal((await yaz('/ayarlar/logo.baglanti/degistir', { deger: true })).statusCode, 200);
+    assert.deepEqual((await oku()).json<BekleyenAlisFaturalariCevabi>(), { satirlar: [], okumaAcik: false }, 'bağlantı açık, fatura okuması kapalı: eski kopyadan satır yok');
+    assert.equal((await yaz('/ayarlar/logo.fatura-listesi-okumasi/degistir', { deger: true })).statusCode, 200);
+
+    // İptal belge ve satış belgesi aynı gün ve tutarda numarasız da olsa önerilmez.
+    const iptal = await yaz('/finans/belgeler/ekle', { yon: 'gider', kategori: 'mal_alimi', firmaId: f, belgeTarihi: bugun, vade: bugun, belgeNo: null, tutar: 400, kdvOrani: 20 });
+    assert.equal(iptal.statusCode, 200, iptal.body);
+    const { id: iptalId, surum } = iptal.json<{ belge: { id: number; surum: number } }>().belge;
+    assert.equal((await yaz(`/finans/belgeler/${String(iptalId)}/iptal`, { surum, neden: 'Deneme' })).statusCode, 200);
+    const satis = await yaz('/finans/belgeler/ekle', { yon: 'gelir', kategori: 'urun_satisi', firmaId: f, belgeTarihi: bugun, vade: bugun, belgeNo: null, tutar: 500, kdvOrani: 20 });
+    assert.equal(satis.statusCode, 200, satis.body);
+    const numarasiz = await yaz('/finans/belgeler/ekle', { yon: 'gider', kategori: 'mal_alimi', firmaId: f, belgeTarihi: bugun, vade: bugun, belgeNo: null, tutar: 700, kdvOrani: 20 });
+    assert.equal(numarasiz.statusCode, 200, numarasiz.body);
+    const numarasizId = numarasiz.json<{ belge: { id: number } }>().belge.id;
+    // Numarası olan başka belge aynı gün ve tutarda bile "numarasız kayıt" diye önerilmez.
+    assert.equal((await yaz('/finans/belgeler/ekle', { yon: 'gider', kategori: 'mal_alimi', firmaId: f, belgeTarihi: bugun, vade: bugun, belgeNo: 'ORN-BASKA', tutar: 300, kdvOrani: 20 })).statusCode, 200);
+    const say = async () => (await o().sahip.tek<{ n: string }>('SELECT count(*) AS n FROM finans_belge'))?.n;
+    const once = await say();
+    assert.deepEqual((await bk()).map((x) => [x.faturaNo, x.firmaId, x.numarasizBelgeId]), [
+      ['ORN-BK-0', f, null], ['ORN-BK-1', f, null], ['ORN-BK-2', f, numarasizId], ['ORN-BK-3', null, null], ['ORN-BK-5', f, null], ['ORN-BK-6', f, null], ['ORN-BK-7', f, null], ['ORN-BK-8', f, null],
+    ], 'numarasız belge yalnız bir faturaya önerilir');
+    assert.equal(await say(), once, 'okuma belge açmaz');
+
+    const kaydet = () => yaz('/finans/belgeler/ekle', { yon: 'gider', kategori: 'mal_alimi', firmaId: f, belgeTarihi: bugun, vade: bugun, belgeNo: 'ORN-BK-1', tutar: 1000, kdvOrani: 20 });
+    const iki = await Promise.all([kaydet(), kaydet()]);
+    assert.deepEqual(iki.map((c) => c.statusCode).sort(), [200, 409], 'iki kişi aynı satırdan kaydederse tek belge');
+    assert.deepEqual((await bk()).map((x) => x.faturaNo), ['ORN-BK-0', 'ORN-BK-2', 'ORN-BK-3', 'ORN-BK-5', 'ORN-BK-6', 'ORN-BK-7', 'ORN-BK-8']);
+
+    await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Logocu', kullaniciAdi: 'fe-bekleyen', parola: PAROLA }));
+    await o().vt.sorgu("INSERT INTO rol (kod, ad) VALUES ('fe_bekleyen', 'fe_bekleyen')");
+    await o().vt.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, unnest(ARRAY['sayfa.logo', 'ayarlar.yaz']) FROM rol WHERE kod = 'fe_bekleyen'");
+    await o().vt.sorgu("UPDATE kisi_rolu SET rol_id = (SELECT id FROM rol WHERE kod = 'fe_bekleyen') WHERE kisi_id = (SELECT max(id) FROM kisi)");
+    const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'fe-bekleyen', parola: PAROLA } });
+    assert.equal((await oku(String(giris.headers['set-cookie']).split(';')[0] ?? '')).statusCode, 403);
+  });
+
+  test('4947 LOG-3: ödendi denen düzenli ödeme ikinci kez borç olmaz; aynı ayın faturasına gün ve tutar farklı olsa da önerilir, numarası yazılınca fatura listeden düşer', async () => {
+    const f = (await yaz('/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Düzenli Tedarikçi', tur: 'tedarikci' })).json<{ firma: { id: number } }>().firma.id;
+    await o().sahip.sorgu("UPDATE musteri_tedarikci_firma SET logo_cari_kodu = 'ORN-D-1' WHERE id = $1", [f]);
+    for (const anahtar of ['logo.baglanti', 'logo.fatura-listesi-okumasi']) assert.equal((await yaz(`/ayarlar/${anahtar}/degistir`, { deger: true })).statusCode, 200, anahtar);
+    // saat-serbest: uç sunucunun bugününden geriye 12 aylık pencere okur; günler geçen aydandır, ay sınırına denk gelmez.
+    const [yil, ay] = tesisGunu(new Date()).split('-').map(Number) as [number, number];
+    const gecenAy = ay === 1 ? `${String(yil - 1)}-12` : `${String(yil)}-${String(ay - 1).padStart(2, '0')}`;
+    const hesap = await yaz('/finans/hesaplar/ekle', { ad: 'Deneme Banka', tur: 'banka', acilisBakiyesi: 100000, acilisTarihi: `${gecenAy}-01` });
+    assert.equal(hesap.statusCode, 200, hesap.body);
+    const odendi = async (ad: string, tutar: number, gun: string) => {
+      const d = await yaz('/finans/duzenli-odemeler/ekle', { ad, kategori: 'mal_alimi', firmaId: f, tutar, kdvOrani: 20, ayinGunu: Number(gun) });
+      assert.equal(d.statusCode, 200, d.body);
+      const b = await yaz(`/finans/duzenli-odemeler/${String(d.json<{ duzenli: { id: number } }>().duzenli.id)}/odendi`,
+        { tarih: `${gecenAy}-${gun}`, hesapId: hesap.json<{ hesap: { id: number } }>().hesap.id, yontem: 'banka' });
+      assert.equal(b.statusCode, 200, b.body);
+      return b.json<{ belge: { id: number; surum: number; belgeTarihi: string; vade: string; tutar: string } }>().belge;
+    };
+    const [kira, elektrik] = [await odendi('Deneme kira', 5400, '05'), await odendi('Deneme elektrik', 600, '10')];
+    const logo = (ref: number, no: string, gun: string, net: number) => o().sahip.sorgu(
+      `INSERT INTO logo_fatura_baslik (firma, donem, logo_kayit_no, tur, fatura_no, tarih, cari_kodu, net, kdv, brut, iptal, okuma_zamani)
+       VALUES (1, 1, $1, 'alis', $2, $3::date, 'ORN-D-1', $4, $5, $6, false, now())`, [ref, no, `${gecenAy}-${gun}`, net, net * 0.2, net * 1.2]);
+    await logo(801, 'ORN-DZ-1', '07', 4500);
+    await logo(802, 'ORN-DZ-2', '20', 600);
+    const bk = async () => (await app.inject({ method: 'GET', url: '/api/logo/bekleyen-alis-faturalari', headers: { cookie: yonetici } })).json<BekleyenAlisFaturalariCevabi>().satirlar
+      .filter((x) => x.faturaNo.startsWith('ORN-DZ-')).map((x) => [x.faturaNo, Number(x.toplam), x.numarasizBelgeId]);
+    assert.deepEqual(await bk(), [['ORN-DZ-1', 5400, kira.id], ['ORN-DZ-2', 720, elektrik.id]]);
+
+    const no = await yaz(`/finans/belgeler/${String(elektrik.id)}/duzelt`, { kategori: 'mal_alimi', firmaId: f, belgeNo: 'ORN-DZ-2', aciklama: 'Deneme elektrik', belgeTarihi: elektrik.belgeTarihi,
+      vade: elektrik.vade, paraBirimi: 'TRY', kur: 1, tutar: Number(elektrik.tutar), kdvOrani: 20, tevkifatPay: null, tevkifatPayda: null, surum: elektrik.surum });
+    assert.equal(no.statusCode, 200, `ödenmiş belgeye numara yazılır: ${no.body}`);
+    assert.deepEqual(await bk(), [['ORN-DZ-1', 5400, kira.id]]);
   });
 });

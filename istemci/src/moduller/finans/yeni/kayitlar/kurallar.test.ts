@@ -112,6 +112,10 @@ describe('Kayıtlar: düzeltme ve iptal komutu', () => {
       expect(noKilidi(kilitli)).toMatch(/numarası değişmez/);
       expect(no(kilitli, 'YENI')).toBe('S-1');
     }
+    // Ödenmiş ama numarasız belgenin (düzenli ödeme) numarası sonradan yazılır.
+    const odenmis = { ...acik, belgeNo: null, kapanan: '0.01' };
+    expect(noKilidi(odenmis)).toBeNull();
+    expect(no(odenmis, 'YENI')).toBe('YENI');
     for (const tur of ['acilis', 'faturasiz'] as const) {
       expect(noVar({ ...acik, tur })).toBe(false);
       expect(no({ ...acik, tur, belgeNo: null }, 'YENI')).toBeNull();

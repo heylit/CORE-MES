@@ -43,6 +43,13 @@
 .tc-fa-grup-baslik, .tc-fa-grup > summary { display: flex; align-items: center; gap: var(--b-2); margin: 0 0 var(--b-1); font-size: var(--yazi-s); font-weight: 700; }
 .tc-fa-grup > summary { min-height: var(--dokunma); cursor: pointer; }
 
+.tc-fa-bekleyen {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); margin-bottom: var(--b-3); padding: var(--b-2) var(--b-3);
+  border: thin solid var(--hold); border-radius: var(--yari-2);
+}
+.tc-fa-bekleyen > span { display: flex; flex: 1 1 14rem; flex-direction: column; min-width: 0; }
+.tc-fa-bekleyen small { color: var(--muted); }
+
 .tc-fa-is {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "tarih ana tutar" "eylem eylem eylem";
   align-items: center; column-gap: var(--b-3); row-gap: var(--b-1); padding: var(--b-2) 0; border-bottom: 1px solid var(--edge);
