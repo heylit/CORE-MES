@@ -30,7 +30,8 @@ import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, kabulKonumu, kon
 import { karantinadakiFasonPaylari } from './fason-gkk.ts';
 import { eksiKapanisiDenetle, teslimParcasiDenetle } from './geri-alma-engeli.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
-import { elleGeriAlmayla, elleVerilebilirMi } from './elle-payi.ts';
+import { elleGeriAlmayla } from './elle-geri-al.ts';
+import { elleVerilebilirMi } from './elle-payi.ts';
 import { eksiSahipleriniKilitle, eksiSatiriEngeli, eksininSahipleri } from './sayim-eksi.ts';
 import { kalanKimligi } from './teslim.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';

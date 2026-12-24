@@ -50,7 +50,7 @@ async function ustEmirleri(db: Db, uretimEmriId: number): Promise<number[]> {
   return sonuc;
 }
 export const birimi = async (db: Db, uretimEmriId: number): Promise<number[]> => [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)];
-async function birimPaylariOku(db: Db, birim: readonly number[], malzemeId: number): Promise<{ gelen: Map<number | null, bigint>; giden: Map<number | null, bigint> }> {
+export async function birimPaylariOku(db: Db, birim: readonly number[], malzemeId: number): Promise<{ gelen: Map<number | null, bigint>; giden: Map<number | null, bigint> }> {
   return birimPaylari(birim, (await sorgular.ellePaylari(db, birim, malzemeId)).map((p): EllePayi => ({ ...p, miktar: binde(p.miktar) })));
 }
 // Emre elle verilen hammadde ve bütün net sarfı (katılmış kolları ve bölmede geçen payıyla).
@@ -139,7 +139,7 @@ const dalEki = (z: ElleZinciri): { fasonda?: true; dalOp?: number } => (z.dalOp 
 // Dallı rotada elle verilen sayımda emir geneli birikimle düşülür (adimPlaniKur); hâl hâl hesap yalnız fasona giden parça için, o dalın
 // yolunda kurulur (5019 A4).
 // kilitle: yazan yol; verilmezse yalnız okur. opNo: hesabı isteyen adım (bilgi verilmezse emrin ilk adımı).
-async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g: { bilgi?: AdimBilgisi; malzemeId?: number; kilitle: boolean; yalnizOku: boolean; fasonda?: true; dalOp?: number }): Promise<ElleZinciri | null> {
+export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g: { bilgi?: AdimBilgisi; malzemeId?: number; kilitle: boolean; yalnizOku: boolean; fasonda?: true; dalOp?: number }): Promise<ElleZinciri | null> {
   if (g.bilgi !== undefined && ((g.bilgi.onculOpNolari !== null && g.fasonda !== true) || g.bilgi.tasinan === null)) return null;
   const birim = await birimi(db, uretimEmriId);
   const ustler = await ustEmirleri(db, uretimEmriId);
@@ -231,10 +231,10 @@ export function havuzSayilani(z: ElleZinciri, havuz: number | null): bigint {
   return t;
 }
 
-interface HavuzDurumu { kota: bigint; cekilen: bigint; sayilan: bigint; giren: bigint; gecen: bigint }
+export interface HavuzDurumu { kota: bigint; cekilen: bigint; sayilan: bigint; giren: bigint; gecen: bigint }
 // yalnizSayilan: elle giriş yolunda da yalnız besleyen adımın sayılmışı geçmiş sayılır.
 // kota: sayımın önce gerçek stoktan alacağı; gecen: ondan sonra elle verilenden karşılanabilecek (yalnız birimin kendisindeki).
-async function havuzDurumu(db: Db, z: ElleZinciri, havuz: number | null, yalnizSayilan = false): Promise<HavuzDurumu | null> {
+export async function havuzDurumu(db: Db, z: ElleZinciri, havuz: number | null, yalnizSayilan = false): Promise<HavuzDurumu | null> {
   const besleyen = havuz === null ? undefined : z.adimlar.find((a) => a.zincirde && a.hedef === havuz && a.kaynak !== havuz);
   const mirastan = besleyen === undefined && havuz !== null;
   if (mirastan && z.miras?.havuz !== havuz) return null;
@@ -258,7 +258,7 @@ async function havuzDurumu(db: Db, z: ElleZinciri, havuz: number | null, yalnizS
 }
 // Bölünen işin geldiği hâldeki elle verileni: sayımlarında üstten aldığı ve (kendi hammadde ihtiyacından artan) kendisine verilen.
 const mirasElle = (z: ElleZinciri, havuz: number): bigint => sifirdan(z.elle - z.ihtiyac) + (z.gelen.get(havuz) ?? 0n) - (z.giden.get(havuz) ?? 0n);
-const kullanilan = (d: HavuzDurumu): bigint => sifirdan(d.sayilan - enCok(d.cekilen, 0n));
+export const kullanilan = (d: HavuzDurumu): bigint => sifirdan(d.sayilan - enCok(d.cekilen, 0n));
 // Geri alınmış elle verilen parçaya geçmiş görünse de verilmez: emirde duran toplam (bölünenlere geçen düşülmüş) sınırdır.
 const kullanilmayan = (z: ElleZinciri, d: HavuzDurumu): bigint => {
   const eldeki = z.elle + payToplami(z.gelen) - (z.gelen.get(null) ?? 0n) - (payToplami(z.giden) - (z.giden.get(null) ?? 0n));
@@ -436,22 +436,9 @@ export async function elleVerilebilirMi(db: Db, uretimEmriId: number | null, cik
   await emriStoktanOnceKilitle(db, uretimEmriId);
   if ((await uretimEmriOzeti(db, uretimEmriId))?.ustKayit === true) throw cakisma(UST_KAYIT_ISLEM);
 }
-// Elle verileni azaltan işi (geri alma, miktar düzeltme) sarar: kilitler bakiyeden önce alınır, iş bitince bölünenlerin payı denetlenir.
-export async function elleGeriAlmayla<T>(
-  db: Db, kisiId: number, hareketler: readonly { tur: string; cikisNedeni: string | null; uretimEmriId: number | null; malzemeId: number }[], is: () => Promise<T>,
-): Promise<T> {
-  const sarflar = new Map(hareketler.flatMap((h) => (h.tur === 'cikis' && h.cikisNedeni === 'uretime_sarf' && h.uretimEmriId !== null
-    ? [[`${String(h.uretimEmriId)}:${String(h.malzemeId)}`, { uretimEmriId: h.uretimEmriId, malzemeId: h.malzemeId }] as const] : [])));
-  const emirler = [...new Set([...sarflar.values()].map((x) => x.uretimEmriId))].sort((a, b) => a - b);
-  for (const id of emirler) await emriStoktanOnceKilitle(db, id);
-  if (emirler.length > 0) await elleGeriAlmaKilidi(db, emirler);
-  const sonuc = await is();
-  for (const x of sarflar.values()) await ellePayiniGeriCek(db, { ...x, kisiId });
-  return sonuc;
-}
 // Elle verilenin geri alınması bakiyeden önce sıraya girer; bölünenler de kilitlenir (payı geri çekilebilir). Emir kilidi yetmez: geri alma ile
 // elle verme emri paylaşımlı kilitler, birbirini orada beklemez; biri bakiyeyi, öteki havuzu önce alsaydı karşılıklı beklerlerdi.
-async function elleGeriAlmaKilidi(db: Db, emirler: readonly number[]): Promise<void> {
+export async function elleGeriAlmaKilidi(db: Db, emirler: readonly number[]): Promise<void> {
   const hepsi = new Set(emirler);
   await elleHavuzuKilidi(db, emirler);
   for (let sinir = [...hepsi]; sinir.length > 0;) {
@@ -463,7 +450,7 @@ async function elleGeriAlmaKilidi(db: Db, emirler: readonly number[]): Promise<v
 }
 // Emre elle verilen azaldı: bölünenlere geçmiş pay açıkta kaldıysa en son bölünenden başlayarak kullanılmamış paylar geri çekilir; yetmezse geri
 // alma yazılmaz. Pay kaydı olmayan emirde bir şey değişmez.
-async function ellePayiniGeriCek(db: Db, g: { uretimEmriId: number; malzemeId: number; kisiId: number }): Promise<void> {
+export async function ellePayiniGeriCek(db: Db, g: { uretimEmriId: number; malzemeId: number; kisiId: number }): Promise<void> {
   const birim = await birimi(db, g.uretimEmriId);
   const { gelen, giden } = await birimPaylariOku(db, birim, g.malzemeId);
   if (payToplami(giden) <= 0n) return;
@@ -479,7 +466,7 @@ async function ellePayiniGeriCek(db: Db, g: { uretimEmriId: number; malzemeId: n
   const nolar = await emirNolari(db, kullananlar.map(([id]) => id));
   throw cakisma(ellePayiKullanildi(kullananlar.map(([id, m]) => ({ emirNo: nolar.get(id) ?? String(id), miktar: bindenMetin(m) }))));
 }
-async function bolunendenCek(db: Db, g: { uretimEmriId: number; malzemeId: number; kisiId: number; birim: readonly number[]; acik: bigint }): Promise<bigint> {
+export async function bolunendenCek(db: Db, g: { uretimEmriId: number; malzemeId: number; kisiId: number; birim: readonly number[]; acik: bigint }): Promise<bigint> {
   const paylar = new Map<string, { kaynak: number; hedef: number; miktar: bigint }>();
   for (const p of await sorgular.ellePaylari(db, g.birim, g.malzemeId)) {
     const [kaynak, hedef] = p.geri ? [p.hedefEmirId, p.kaynakEmirId] : [p.kaynakEmirId, p.hedefEmirId];
