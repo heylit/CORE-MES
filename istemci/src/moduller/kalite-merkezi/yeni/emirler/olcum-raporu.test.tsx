@@ -1,0 +1,104 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { KmOlcumRaporuCevabi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import { MUAYENECI, OKUYAN, kmAc, type TestKullanicisi } from '../test-ortak.tsx';
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+const satir = (no: number, ek: Partial<KmRaporSatiri> = {}): KmRaporSatiri => ({
+  balonId: 100 + no, no, resim: 'Mil resmi', revizyon: 'B', nominal: `Ø${String(no * 10)}`, alt: '9.95', ust: '10.05', kritik: false, adet: 1, enAz: '10.01', enCok: '10.01',
+  son: { deger: '10.01', nitel: null, uygun: true, kisi: 'Deneme Operatör', zaman: '2026-12-04T06:40:00.000Z', alet: 'ORN-KMP-03' }, ...ek,
+});
+const BELGE = { id: 5, no: 'OR-2026-0005', kisi: 'Deneme Kaliteci', zaman: '2026-12-05T06:40:00.000Z', neden: null, bekleyen: [] };
+const cevap = (ek: Partial<KmOlcumRaporuCevabi> = {}, satirlar = [satir(1, { adet: 3, enAz: '9.99', enCok: '10.2' }), satir(2, { son: null, adet: 0, enAz: null, enCok: null })]): KmOlcumRaporuCevabi => ({
+  rapor: { emirNo: 'UE-1', emirAdedi: 10, parcaNo: 'P-1', parcaAd: 'Deneme Mil', satirlar, olculmemis: 1, sinirDisi: 0, yanlisYazim: 1 },
+  bekleyen: [], kip: 'sor', damga: 'd1', belgeler: [], ...ek,
+});
+const EMIRLER = [
+  { kimlik: 'ue-1', no: 'UE-1', tip: 'İş emri' as const, acik: true, parcaNo: 'P-1', parcaAdi: 'Deneme Mil', miktar: 10, termin: null, firmaId: null, firmaAd: null },
+  { kimlik: 'sa-3', no: 'SP-3', tip: 'Satınalma siparişi' as const, acik: true, parcaNo: null, parcaAdi: null, miktar: null, termin: null, firmaId: 7, firmaAd: 'Deneme Tedarik' },
+];
+
+async function ac(ilk: KmOlcumRaporuCevabi, k: TestKullanicisi = MUAYENECI, yazim?: () => Response) {
+  let rapor = ilk;
+  const giden: unknown[] = [];
+  kmAc('is-emirleri', k, {}, { emirler: EMIRLER, uc: (yontem, yol, govde) => {
+    if (yol !== '/kalite-merkezi/belge-kaydi/olcum-raporu/1') return null;
+    if (yontem === 'GET') return new Response(JSON.stringify(rapor), { status: 200 });
+    giden.push(govde);
+    if (yazim) return yazim();
+    rapor = { ...rapor, belgeler: [BELGE, ...rapor.belgeler] };
+    return new Response(JSON.stringify({ belge: BELGE }), { status: 200 });
+  } });
+  fireEvent.click(await screen.findByText('UE-1'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Ölçüm raporu' }));
+  const panel = await screen.findByRole('dialog', { name: 'Ölçüm raporu · UE-1' });
+  return { panel, giden, degis: (r: KmOlcumRaporuCevabi) => { rapor = r; } };
+}
+const dugme = (panel: HTMLElement) => within(panel).findByRole<HTMLButtonElement>('button', { name: 'Raporu çıkar' });
+
+describe('Ölçüm raporu (4877 D4a)', () => {
+  it('ölçülen, aralık ve ölçülmeyen balon görünür; rapor görülen hâlin damgasıyla çıkar ve saklanan dosyaya bağlanır', async () => {
+    const { panel, giden } = await ac(cevap());
+    const tablo = await within(panel).findByRole('table', { name: 'Rapordaki ölçüler' });
+    expect(within(tablo).getByText('10,01')).toBeTruthy();
+    expect(within(tablo).getByText('3 ölçüm: 9,99 – 10,2')).toBeTruthy();
+    expect(within(tablo).getByText('Ölçülmedi')).toBeTruthy();
+    expect(within(panel).queryByRole('textbox')).toBeNull();
+    const d = await dugme(panel);
+    fireEvent.click(d); fireEvent.click(d);
+    const cikan = await within(panel).findByRole('table', { name: 'Çıkmış raporlar' });
+    expect(within(cikan).getByRole('link', { name: BELGE.no }).getAttribute('href')).toBe('/api/kalite-merkezi/belge-kaydi/5/pdf');
+    expect(within(panel).getByText('Rapor çıktı.')).toBeTruthy();
+    expect(giden).toEqual([{ damga: 'd1' }]);
+  });
+
+  it('karar bekleyen varken neden istenir ve gönderilir; Durdurur kipinde düğme kapalı, Uyarır kipinde neden sorulmaz', async () => {
+    const bekleyen = ['Op 20: 2 parça kalite kararı bekliyor'];
+    const sor = await ac(cevap({ bekleyen }));
+    expect(await within(sor.panel).findByText(bekleyen[0]!)).toBeTruthy();
+    expect((await dugme(sor.panel)).disabled).toBe(true);
+    fireEvent.change(within(sor.panel).getByRole('textbox', { name: /Çıkarma nedeni/ }), { target: { value: ' Müşteri istedi ' } });
+    fireEvent.click(await dugme(sor.panel));
+    await waitFor(() => { expect(sor.giden).toEqual([{ damga: 'd1', neden: 'Müşteri istedi' }]); });
+    cleanup();
+    const dur = await ac(cevap({ bekleyen, kip: 'durdur' }));
+    expect((await dugme(dur.panel)).disabled).toBe(true);
+    expect(within(dur.panel).queryByRole('textbox')).toBeNull();
+    expect(within(dur.panel).getByText('Karar bekleyenler bitmeden rapor çıkarılamaz.')).toBeTruthy();
+    cleanup();
+    const gec = await ac(cevap({ bekleyen, kip: 'gec' }));
+    expect((await dugme(gec.panel)).disabled).toBe(false);
+    expect(within(gec.panel).queryByRole('textbox')).toBeNull();
+  });
+
+  it('arada ölçüm değiştiyse sunucunun iletisi görünür, rapor yeniden okunur ve yazılan neden kalır', async () => {
+    const a = await ac(cevap({ bekleyen: ['1 numune karar bekliyor'] }), MUAYENECI, () => {
+      a.degis(cevap({ damga: 'd2', bekleyen: ['2 numune karar bekliyor'] }));
+      return new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'Rapor yenilendi' }), { status: 409 });
+    });
+    fireEvent.change(await within(a.panel).findByRole('textbox', { name: /Çıkarma nedeni/ }), { target: { value: 'Neden' } });
+    fireEvent.click(await dugme(a.panel));
+    expect(await within(a.panel).findByText('Rapor yenilendi')).toBeTruthy();
+    expect(await within(a.panel).findByText('2 numune karar bekliyor')).toBeTruthy();
+    expect(within(a.panel).getByRole<HTMLTextAreaElement>('textbox').value).toBe('Neden');
+  });
+
+  it('ölçüm yokken düğme kapalı; resim yokken yol gösterilir; okuyan çıkaramaz; satın alma siparişinde düğme yok', async () => {
+    const bos = await ac(cevap({}, [satir(1, { son: null, adet: 0 })]));
+    expect((await dugme(bos.panel)).disabled).toBe(true);
+    cleanup();
+    const resimsiz = await ac(cevap({}, []));
+    expect(await within(resimsiz.panel).findByText(/balonlanmış resmi yok/)).toBeTruthy();
+    expect(within(resimsiz.panel).queryByRole('button', { name: 'Raporu çıkar' })).toBeNull();
+    cleanup();
+    const okuyan = await ac(cevap({ belgeler: [BELGE] }), OKUYAN);
+    expect(await within(okuyan.panel).findByRole('link', { name: BELGE.no })).toBeTruthy();
+    expect(within(okuyan.panel).queryByRole('button', { name: 'Raporu çıkar' })).toBeNull();
+    cleanup();
+    kmAc('is-emirleri', MUAYENECI, {}, { emirler: EMIRLER });
+    fireEvent.click(await screen.findByText('SP-3'));
+    expect(await screen.findByRole('button', { name: 'Uygunsuzluk bildir' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ölçüm raporu' })).toBeNull();
+  });
+});
