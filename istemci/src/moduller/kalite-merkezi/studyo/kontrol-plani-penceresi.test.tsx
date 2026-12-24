@@ -509,7 +509,7 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     const belirsiz = { ...satir, operasyonId: null, kayitliOpNo: 10, opNo: null };
     const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ prosesKarakteristikleri: [belirsiz, { ...belirsiz, karakteristik: 'ORN- basınç' }] })));
     const p = await ac();
-    expect(within(p).getAllByText('Operasyonu belirsiz (eski Op 10)').length).toBeGreaterThan(0);
+    expect(within(p).getAllByText('Belirsiz (eski Op 10)').length).toBeGreaterThan(0);
     fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
     hucreYaz(p, 'Proses satırı 1 Numune', '2');
     hucreYaz(p, 'Proses satırı 2 Operasyon', '101');

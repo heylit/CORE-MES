@@ -143,7 +143,7 @@ export const operasyonDegeri = (p: Pick<KmProsesKarakteristigi, 'operasyonId' | 
 export const prosesOperasyonMetni = (p: Pick<KmProsesKarakteristigi, 'operasyonId' | 'kayitliOpNo'>, rota: readonly RotaOperasyonu[]): { metin: string; bagli: boolean } => {
   const o = rota.find((x) => x.operasyonId === p.operasyonId);
   if (o) return { metin: operasyonMetni(o), bagli: true };
-  return { metin: `${p.operasyonId === null ? 'Operasyonu belirsiz' : 'Operasyonu rotada yok'} (eski Op ${String(p.kayitliOpNo)})`, bagli: false };
+  return { metin: `${p.operasyonId === null ? 'Belirsiz' : 'Rotada yok'} (eski Op ${String(p.kayitliOpNo)})`, bagli: false };
 };
 export const prosesTaslagi = (p: Partial<KmProsesKarakteristigi>, anahtar: number): ProsesTaslagi => ({
   anahtar, operasyon: p.operasyonId === undefined || p.kayitliOpNo === undefined ? '' : operasyonDegeri({ operasyonId: p.operasyonId, kayitliOpNo: p.kayitliOpNo }),

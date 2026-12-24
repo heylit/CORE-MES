@@ -108,12 +108,12 @@ test.describe('yönetici', () => {
     });
     await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
     const p = await isSekmesi(page, 'Kontrol planı');
-    await expect(p.getByText('Operasyonu belirsiz (eski Op 20)').first()).toBeVisible();
+    await expect(p.getByText('Belirsiz (eski Op 20)').first()).toBeVisible();
     await expect(p.getByText(/hangi operasyona ait olduğu bilinmiyor/)).toBeInViewport();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-belirsiz.png'), fullPage: true });
     await p.getByRole('button', { name: 'Planı düzenle' }).click();
-    await expect(p.getByRole('button', { name: /^Proses satırı 2 Operasyon: Operasyonu belirsiz/ })).toBeVisible();
+    await expect(p.getByRole('button', { name: /^Proses satırı 2 Operasyon: Belirsiz/ })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma (düzenleme)').toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-belirsiz-duzenle.png'), fullPage: true });
     await p.getByRole('button', { name: 'Vazgeç' }).click();
