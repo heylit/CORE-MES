@@ -187,6 +187,12 @@ export async function kesinlesmisVarMi(db: Db, donem: string): Promise<boolean> 
   return (await db.tek('SELECT 1 AS var FROM ik_bordro WHERE donem = $1 AND NOT iptal LIMIT 1', [`${donem}-01`])) !== null;
 }
 
+export async function bordrosuKesinAylar(db: Db, ilkGun: string, sonGun: string): Promise<string[]> {
+  return (await db.sorgu<{ ay: string }>(
+    `SELECT DISTINCT to_char(donem, 'YYYY-MM') AS ay FROM ik_bordro
+      WHERE NOT iptal AND donem BETWEEN date_trunc('month', $1::date)::date AND $2::date ORDER BY ay`, [ilkGun, sonGun])).map((r) => r.ay);
+}
+
 // Aynı ayı iki kişi aynı anda kesinleştiremez; ayarları iki kişi aynı anda yazamaz.
 export async function anahtarKilitle(db: Db, anahtar: string): Promise<void> {
   await islemKilidiAl(db, anahtar);

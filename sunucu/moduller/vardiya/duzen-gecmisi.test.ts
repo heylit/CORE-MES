@@ -352,6 +352,20 @@ describe('4888: vardiya düzeni bugün değişince geçmiş gün değişmez (ger
     assert.equal(await sure(dun), 960);
   });
 
+  test('4931 K18f: geçmiş tarihli fazla mesai kişinin o günkü vardiyasıyla denetlenir', async () => {
+    await o().sahip.sorgu('INSERT INTO vardiya_kisi (kisi_id, vardiya_id) VALUES ($1, $2)', [kisi, gunduz]);
+    await komut(`/kisi-vardiyalari/${kisi}/belirle`, { vardiyaId: aksam });
+    const dene = async (tarih: string, baslangic: string, bitis: string) => (await app.inject({
+      method: 'POST', url: '/api/fazla-mesai', headers: { cookie: cerez, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() },
+      payload: { tarih, baslangic, bitis, kapsam: 'is-merkezi', isMerkeziId: merkez, kisiIdleri: [kisi] },
+    })).statusCode;
+    // Dün gündüz çalıştı, bugünden sonra akşam çalışıyor; dünün gecesi bugünün akşamına değmez.
+    assert.deepEqual([await dene(dun, '09:00', '10:00'), await dene(dun, '17:00', '18:00')], [400, 200]);
+    assert.deepEqual([await dene(bugun, '17:00', '18:00'), await dene(bugun, '09:00', '10:00')], [400, 200]);
+    await o().sahip.sorgu('DELETE FROM vardiya_fazla_mesai_kisi');
+    await o().sahip.sorgu('DELETE FROM vardiya_fazla_mesai');
+  });
+
   test('K11: ekran ve plan girdisi bugünkü düzeni verir', async () => {
     await aksamiYaz(false);
     assert.equal((await vt().tx(vardiyaMatrisi)).filter((m) => m.vardiyaId === aksam).length, 5);
@@ -372,8 +386,10 @@ describe('4888: vardiya düzeni bugün değişince geçmiş gün değişmez (ger
       '/vardiya-gunleri/degistir': () => ['/vardiya-gunleri/degistir', { vardiyaId: gunduz, gunler: [1] }],
       '/departman-vardiyalari/:departmanNo/belirle': () => [`/departman-vardiyalari/${departman}/belirle`, { vardiyaId: gunduz }],
       '/vardiya-varsayilani/belirle': () => ['/vardiya-varsayilani/belirle', { vardiyaId: gunduz }],
+      '/vardiya-duzeltmeleri': () => ['/vardiya-duzeltmeleri', { ilkGun: dun, sonGun: null, gerekce: 'ORN', satirlar: [{ tur: 'matris', hedefId: merkez, gun: 3, deger: [] }] }],
     };
-    const duzenDisi = /^\/(takvim-gunleri|planli-duruslar|fazla-mesai)(\/|$)/;
+    // Özet yazmaz, geri alma bugünkü düzene dokunmaz (VR-35).
+    const duzenDisi = /^\/(takvim-gunleri|planli-duruslar|fazla-mesai|vardiya-duzeltmeleri\/(ozet|:id))(\/|$)/;
     const yazanlar = uclar.filter((u) => u.yontem === 'POST' && !duzenDisi.test(u.yol)).map((u) => u.yol);
     assert.deepEqual([...yazanlar].sort(), Object.keys(govdeler).sort());
     for (const yol of yazanlar) {

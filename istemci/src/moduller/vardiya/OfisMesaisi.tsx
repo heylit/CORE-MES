@@ -4,9 +4,8 @@ import { DurumKutusu, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GUNLER, baslangicSirali } from './gosterim.ts';
-import type { useVardiyaYaz } from './komut.ts';
+import type { Yazici } from './komut.ts';
 
-type Yaz = ReturnType<typeof useVardiyaYaz>;
 type OfisKisisi = OfisMesaisiCevabi['personel'][number];
 
 // 2452: iş merkezine bağlı olmayan kişilerin (ofis) mesaisi. Kişinin vardiyası kişi seçiminden, yoksa departmanından, o da yoksa tesis
@@ -14,7 +13,7 @@ type OfisKisisi = OfisMesaisiCevabi['personel'][number];
 // üretim matrisinden çalışır ve vardiyası İstasyonlar > Personel'de yazılır (1927 a); bu listede yoktur.
 const YOK = '';
 
-export function OfisMesaisi({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
+export function OfisMesaisi({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yazici }) {
   const ofis = useQuery({ queryKey: anahtarlar.ofisMesaisi, queryFn: () => api.get<OfisMesaisiCevabi>('/vardiya-ofis') });
   const vardiyalar = baslangicSirali(t.vardiyalar.filter((v) => v.aktif));
   const secenekler = vardiyalar.map((v) => ({ deger: String(v.id), baslik: `${v.ad} ${v.baslangic}–${v.bitis}` }));
@@ -35,6 +34,8 @@ export function OfisMesaisi({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Y
     const tesis = vardiyaAdi(t.varsayilanVardiyaId ?? null);
     return tesis ? `${tesis} (tesis)` : `İK ayarı (${ikAyari})`;
   };
+  // Geçmiş düzeltilirken kişinin vardiyası seçilen günün düzeninden okunur; liste bugünküdür.
+  const kisiler = (ofis.data?.personel ?? []).map((p) => (y.taslak ? { ...p, vardiyaId: t.kisiVardiyalari.find((k) => k.kisiId === p.kisiId)?.vardiyaId ?? null } : p));
   const departmanAdi = (no: number | null) => ofis.data?.departmanlar.find((d) => d.no === no)?.ad ?? 'Departman yok';
   const sutunlar: Sutun<OfisKisisi>[] = [
     { anahtar: 'ad', baslik: 'Personel', hucre: (p) => <span className="tc-vr-ad">{p.ad}</span> },
@@ -98,7 +99,7 @@ export function OfisMesaisi({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Y
             </div>
           )}
           <h4>Ofis personeli</h4>
-          <Tablo etiket="Ofis personeli" sutunlar={sutunlar} satirlar={ofis.data.personel} satirAnahtari={(p) => p.kisiId}
+          <Tablo etiket="Ofis personeli" sutunlar={sutunlar} satirlar={kisiler} satirAnahtari={(p) => p.kisiId}
             bosMesaj="İstasyona atanmamış İK personeli yok" />
         </>
       )}

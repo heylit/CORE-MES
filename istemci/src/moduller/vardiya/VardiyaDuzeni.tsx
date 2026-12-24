@@ -8,14 +8,13 @@ import { SaatGirdisi, TarihGirdisi } from './ZamanAlani.tsx';
 import { GUNLER, baslangicSirali, kisaAdlar, saat, tarihMetni, yeniVardiyaAdi } from './gosterim.ts';
 import { IkiAdimli } from './IkiAdimli.tsx';
 import { OfisMesaisi } from './OfisMesaisi.tsx';
-import type { useVardiyaYaz } from './komut.ts';
+import type { Yazici } from './komut.ts';
 import { aramaUyar, degistir, hepsiniDegistir } from './secim.ts';
 import { TopluMatris } from './TopluMatris.tsx';
 
-type Yaz = ReturnType<typeof useVardiyaYaz>;
 type Mola = { baslangic: string; bitis: string };
 
-function Matris({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
+function Matris({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yazici }) {
   const [secili, seciliYaz] = useState<ReadonlySet<number>>(new Set());
   const [reddedilen, reddedilenYaz] = useState<ReadonlySet<number>>(new Set());
   const [arama, aramaYaz] = useState('');
@@ -51,7 +50,7 @@ function Matris({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
             <thead>
               <tr>
                 <th>İş merkezi</th>
-                {GUNLER.map((g) => <th key={g}>{g}</th>)}<th>Hafta</th>{yaz && <th><span className="tc-vr-gizli">Kopyala</span></th>}
+                {GUNLER.map((g) => <th key={g}>{g}</th>)}{!y.taslak && <th>Hafta</th>}{yaz && <th><span className="tc-vr-gizli">Kopyala</span></th>}
               </tr>
             </thead>
             <tbody>
@@ -80,7 +79,7 @@ function Matris({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
                       </div>
                     </td>
                   ))}
-                  <td className="tc-vr-sayi tc-vr-hafta">{saat(m.haftalikDakika)} sa</td>
+                  {!y.taslak && <td className="tc-vr-sayi tc-vr-hafta">{saat(m.haftalikDakika)} sa</td>}
                   {yaz && (
                     <td className="tc-vr-kopya">
                       {merkezler.length > 1 && (
@@ -100,8 +99,8 @@ function Matris({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
           reddedildi={(idler) => reddedilenYaz(new Set(idler))} />
       )}
       <p className="tc-vr-ipucu">
-        Hücredeki vardiyaya dokunarak o gün açıp kapatırsın. Birden çok iş merkezini birlikte değiştirmek için satırlarını işaretle; altta toplu düzenleme açılır.
-        Değişiklik bugünün tamamına işler; dün ve öncesi değişmez. Hafta sütunu molalar düşülmüş net saattir. Resmî tatil ve kapalı günler tüm iş merkezlerinde vardiyayı sıfırlar.
+        Hücredeki vardiyaya dokunarak o gün açıp kapatırsın. Birden çok iş merkezini birlikte değiştirmek için satırlarını işaretle; altta toplu düzenleme açılır.{' '}
+        {y.taslak ? '' : 'Değişiklik bugünün tamamına işler; dün ve öncesi değişmez. Hafta sütunu molalar düşülmüş net saattir. '}Resmî tatil ve kapalı günler tüm iş merkezlerinde vardiyayı sıfırlar.
       </p>
     </section>
   );
@@ -144,14 +143,14 @@ function MolaEkle({ ekle }: { ekle: (m: Mola) => void }) {
   );
 }
 
-function Saatler({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
+function Saatler({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yazici }) {
   const istemci = useQueryClient();
   const sira = useRef<Promise<unknown>>(Promise.resolve());
   // Güncelleme okunan sürümü taşır; gönderilmeyen alan boşalacağı için kaydın bütün alanları gider. Kayıtlar sırayla gider ve gövde
   // gönderim anındaki son hâlden kurulur: art arda iki alan değişince ikincisi eski sürümle 409 almaz, ilkini eski değerle ezmez.
   const guncelle = (v: Vardiya, p: Partial<{ ad: string; baslangic: string; bitis: string; molalar: Mola[]; aktif: boolean }>) => {
     sira.current = sira.current.then(() => {
-      const son = istemci.getQueryData<TakvimCevabi>(anahtarlar.takvim)?.vardiyalar.find((x) => x.id === v.id) ?? v;
+      const son = y.taslak ? v : istemci.getQueryData<TakvimCevabi>(anahtarlar.takvim)?.vardiyalar.find((x) => x.id === v.id) ?? v;
       return y.mutateAsync({ yol: `/vardiyalar/${v.id}/guncelle`, govde: { ad: son.ad, baslangic: son.baslangic, bitis: son.bitis, molalar: son.molalar, aktif: son.aktif, surum: son.surum, ...p } })
         .catch(() => undefined);
     });
@@ -159,16 +158,16 @@ function Saatler({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
   return (
     <section className="tc-vr-panel" aria-label="Vardiya saatleri ve molalar">
       <h3>Vardiya saatleri ve molalar</h3>
-      <p className="tc-vr-ipucu">Başlangıç ve bitiş saatini değiştir, molaları ekle. Kapasite molalar düşülmüş net süreyle hesaplanır. Bitiş başlangıçtan önceyse vardiya gece yarısını geçer ve başladığı güne sayılır. Değişiklik bugünün tamamına işler; dün ve öncesi değişmez.</p>
+      <p className="tc-vr-ipucu">Başlangıç ve bitiş saatini değiştir, molaları ekle. Kapasite molalar düşülmüş net süreyle hesaplanır. Bitiş başlangıçtan önceyse vardiya gece yarısını geçer ve başladığı güne sayılır.{y.taslak ? '' : ' Değişiklik bugünün tamamına işler; dün ve öncesi değişmez.'}</p>
       {t.vardiyalar.length === 0 && <p className="tc-vr-ipucu">Vardiya tanımlanmadı.</p>}
       <div className="tc-vr-kartlar">
         {baslangicSirali(t.vardiyalar).map((v) => (
           <div key={v.id} className="tc-vr-kart" aria-label={`${v.ad} vardiyası`}>
-            <AdAlani v={v} disabled={!yaz} kaydet={(ad) => guncelle(v, { ad })} />
+            <AdAlani v={v} disabled={!yaz || y.taslak === true} kaydet={(ad) => guncelle(v, { ad })} />
             <div className="tc-vr-satir">
               <SaatAlani etiket={`${v.ad} başlangıç`} deger={v.baslangic} disabled={!yaz} kaydet={(baslangic) => guncelle(v, { baslangic })} />
               <SaatAlani etiket={`${v.ad} bitiş`} deger={v.bitis} disabled={!yaz} kaydet={(bitis) => guncelle(v, { bitis })} />
-              <span className="tc-vr-sayi">{saat(v.netDakika)} sa net</span>
+              {!y.taslak && <span className="tc-vr-sayi">{saat(v.netDakika)} sa net</span>}
             </div>
             {v.molalar.map((m, i) => (
               <div key={`${m.baslangic}-${String(i)}`} className="tc-vr-satir">
@@ -187,7 +186,7 @@ function Saatler({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
           </div>
         ))}
       </div>
-      {yaz && (
+      {yaz && !y.taslak && (
         <div>
           <Dugme simge="plus" onClick={() => y.mutate({ yol: '/vardiyalar', tekrar: true, govde: { ad: yeniVardiyaAdi(t.vardiyalar.map((v) => v.ad)), baslangic: '08:00', bitis: '16:00', molalar: [] } })}>
             Vardiya
@@ -200,7 +199,7 @@ function Saatler({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
 
 // Soru 142 b, 160 a: resmî tatilin sahibi İK'dır; burada görünür ama değişmez. Vardiya yalnız kapalı gün ekler; kendi günlerini (142'den önce
 // girilmiş tatil dahil) siler.
-function Tatiller({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
+function Tatiller({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yazici }) {
   const [tarih, tarihYaz] = useState('');
   const [ad, adYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
@@ -247,7 +246,7 @@ function Tatiller({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
 
 // Rota sayfasının Kaynaklar > Vardiyalar sekmesi de bu düzeni gösterir (bağlamada rota buradan alır). yaz: vardiya tanımı ve kapalı gün
 // (`vardiya.yaz` ya da `vardiya.tanim-yaz`); matrisYaz: iş merkezi matrisi (yalnız `vardiya.yaz`, 2452-1 a). Ofis bölümü İK adresindedir.
-export function VardiyaDuzeni({ t, yaz, y, matrisYaz = yaz, ofis = false }: { t: TakvimCevabi; yaz: boolean; y: Yaz; matrisYaz?: boolean; ofis?: boolean }) {
+export function VardiyaDuzeni({ t, yaz, y, matrisYaz = yaz, ofis = false }: { t: TakvimCevabi; yaz: boolean; y: Yazici; matrisYaz?: boolean; ofis?: boolean }) {
   if (t.vardiyalar.length === 0) {
     return (
       <div className="tc-vr-sayfa">
@@ -261,7 +260,8 @@ export function VardiyaDuzeni({ t, yaz, y, matrisYaz = yaz, ofis = false }: { t:
       <Matris t={t} yaz={matrisYaz} y={y} />
       <Saatler t={t} yaz={yaz} y={y} />
       {ofis && <OfisMesaisi t={t} yaz={yaz} y={y} />}
-      <Tatiller t={t} yaz={yaz} y={y} />
+      {/* Kapalı günler zaten tarihlidir; geçmiş düzeltmede gösterilmez. */}
+      {!y.taslak && <Tatiller t={t} yaz={yaz} y={y} />}
     </div>
   );
 }
