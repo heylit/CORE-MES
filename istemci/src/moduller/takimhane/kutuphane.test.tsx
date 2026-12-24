@@ -12,7 +12,7 @@ import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 
 const takim = (t: Partial<TakimSatiri> = {}): TakimSatiri => ({
   kartKimlik: 1, kod: 'SF-TKM-00001', ad: 'ORN Freze 10', kategori: 'Kütüphane', sinif: 'freze', capMm: null, kesiciSayisi: null, isoKodu: null, malzemeGruplari: [],
-  yenidenBilenir: false, izleme: 'adet', rafKodu: null, konumlar: { raf: 6, tezgah: 2, kisi: null, bileme: null, ara: null }, toplam: 8, kritikSeviye: null,
+  yenidenBilenir: false, izleme: 'adet', rafKodu: null, konumlar: { raf: 6, tezgah: 2, kisi: null, bekler: null, bileme: null, ara: null }, toplam: 8, kritikSeviye: null, kullanilabilir: 6, saglam: 8, tasinabilir: [],
   kutuphaneKimligi: 'orn-pf-10', kartDurumu: 'aktif', gozler: [{ konumKimligi: 11, kod: 'ORN-TH-A1-03', adet: 6 }], omurYuzde: 72, ...t,
 });
 const raflar = [

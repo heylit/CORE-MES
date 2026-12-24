@@ -26,7 +26,7 @@ function ac(islemler: string[], teslimler: AcikTeslim[]) {
   istemci.setQueryData(ortakAnahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler });
   istemci.setQueryData(anahtarlar.acikTeslimler, { teslimler });
   istemci.setQueryData(anahtarlar.takimlar, { takimlar: [] });
-  istemci.setQueryData(anahtarlar.aparat, { konumlar: { raf: null, tezgah: null, kisi: null, bileme: null, ara: null }, bekleyenIade: 0, satirlar: [], karsilastirma: [] });
+  istemci.setQueryData(anahtarlar.aparat, { konumlar: { raf: null, tezgah: null, kisi: null, bekler: null, bileme: null, ara: null }, bekleyenIade: 0, satirlar: [], karsilastirma: [] });
   istemci.setQueryData([...anahtarlar.ozet, 'secenekler'], { kisiler: [], istasyonlar: [], emirler: [] });
   render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><YerlesimSayfasi /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }

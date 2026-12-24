@@ -28,6 +28,50 @@ export const kullanilabilirRafAdetleri = (db: Db, malzemeIdler: readonly number[
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
       WHERE b.malzeme_id = ANY($1::int[]) AND k.tur = 'raf_gozu' AND b.miktar > 0 AND ${SERBEST_BAKIYE_SQL('b', 'k')} GROUP BY b.malzeme_id`, [[...malzemeIdler]]);
 
+// Atölyede iş görebilecek adet: raf, tezgâh ve kişide duran serbest bakiye (gönderilip alınmamış adet kaynağında sayılır).
+export const saglamTakimAdetleri = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; miktar: string }[]> =>
+  malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT b.malzeme_id AS "malzemeId", sum(b.miktar)::text AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+      WHERE b.malzeme_id = ANY($1::int[]) AND k.tur IN ('raf_gozu', 'istasyon', 'kisi') AND b.miktar > 0 AND ${SERBEST_BAKIYE_SQL('b', 'k')} GROUP BY b.malzeme_id`, [[...malzemeIdler]]);
+
+// Emir için toplanabilecek raf adedi, göz göz (en doludan). Takım çıkışı yalnız statüsüz serbest kaliteden yapılır; ondan, o
+// gözden verilip henüz alınmamış adet düşülür (alan almadan bakiye rafta kalır; ikinci emre hazır sayılmasın).
+export const toplanabilirGozler = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; konumId: number; kod: string; miktar: string }[]> =>
+  malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `WITH raf AS (
+       SELECT b.malzeme_id, b.konum_id, sum(b.miktar) AS miktar FROM stok_bakiye b
+        WHERE b.malzeme_id = ANY($1::int[]) AND b.miktar > 0 AND b.statu_id IS NULL AND b.kalite_durumu = 'serbest' GROUP BY b.malzeme_id, b.konum_id),
+     yolda AS (
+       SELECT t.malzeme_id, t.kaynak_konum_id AS konum_id, sum(t.miktar) AS miktar FROM stok_teslim t
+        WHERE t.malzeme_id = ANY($1::int[]) AND t.durum = 'yolda' AND t.statu_id IS NULL AND t.kalite_durumu = 'serbest'
+        GROUP BY t.malzeme_id, t.kaynak_konum_id)
+     SELECT raf.malzeme_id AS "malzemeId", k.id AS "konumId", k.kod, (raf.miktar - coalesce(yolda.miktar, 0))::text AS miktar
+       FROM raf JOIN stok_konum k ON k.id = raf.konum_id AND k.tur = 'raf_gozu' AND k.aktif
+       LEFT JOIN yolda ON yolda.malzeme_id = raf.malzeme_id AND yolda.konum_id = raf.konum_id
+      WHERE raf.miktar > coalesce(yolda.miktar, 0) ORDER BY raf.malzeme_id, raf.miktar - coalesce(yolda.miktar, 0) DESC, k.kod`, [[...malzemeIdler]]);
+
+// İstasyonlarda duran kullanılabilir takım adedi.
+export const istasyonTakimlari = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; istasyonId: number; miktar: string }[]> =>
+  malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT b.malzeme_id AS "malzemeId", k.istasyon_id AS "istasyonId", sum(b.miktar)::text AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+      WHERE b.malzeme_id = ANY($1::int[]) AND k.tur = 'istasyon' AND k.istasyon_id IS NOT NULL AND b.miktar > 0 AND ${SERBEST_BAKIYE_SQL('b', 'k')}
+      GROUP BY b.malzeme_id, k.istasyon_id`, [[...malzemeIdler]]);
+// Verilip henüz alınmamış takım: alınana kadar bakiye kaynakta durur, bu yüzden kaynağın adedinden düşülür. Serbest olmayan
+// (statülü, karar bekleyen, reddedilen) teslim ayrı satırdır: kaynağın kullanılabilir adedinden düşülmez.
+export interface YoldakiTakim {
+  malzemeId: number; kaynakKonumId: number; kaynakIstasyonId: number | null; hedefTur: string; hedefAd: string | null; hedefIstasyonId: number | null; hedefKisiId: number | null;
+  emirId: number | null; serbest: boolean; miktar: string;
+}
+export const yoldakiTakimlar = (db: Db, malzemeIdler: readonly number[]): Promise<YoldakiTakim[]> =>
+  malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT t.malzeme_id AS "malzemeId", kk.id AS "kaynakKonumId", kk.istasyon_id AS "kaynakIstasyonId", hk.tur AS "hedefTur", hk.ad AS "hedefAd",
+            hk.istasyon_id AS "hedefIstasyonId", hk.kisi_id AS "hedefKisiId", t.uretim_emri_id AS "emirId",
+            ${SERBEST_BAKIYE_SQL('t', 'kk')} AS serbest, sum(t.miktar)::text AS miktar
+       FROM stok_teslim t JOIN stok_konum hk ON hk.id = t.hedef_konum_id JOIN stok_konum kk ON kk.id = t.kaynak_konum_id
+      WHERE t.malzeme_id = ANY($1::int[]) AND t.durum = 'yolda' AND (hk.tur IN ('kisi', 'istasyon') OR kk.tur IN ('kisi', 'istasyon'))
+      GROUP BY t.malzeme_id, kk.id, kk.istasyon_id, hk.id, hk.tur, hk.ad, hk.istasyon_id, hk.kisi_id, t.uretim_emri_id, serbest
+      ORDER BY t.malzeme_id, hk.id, serbest`, [[...malzemeIdler]]);
+
 export interface AlandakiTakim { malzemeId: number; konumId: number; konumTur: string; konumAd: string | null; kisiId: number | null; istasyonId: number | null; miktar: string; gelis: string | null }
 // Kişide ve istasyonda duran takım bakiyesi (teslimdekiler).
 export const alandakiTakimlar = (db: Db, malzemeIdler: readonly number[]): Promise<AlandakiTakim[]> =>
@@ -48,6 +92,33 @@ export const malzemeRafKonumu = async (db: Db, malzemeId: number): Promise<numbe
   ?? (await db.tek<{ id: number }>(
     `SELECT k.id FROM stok_teslim t JOIN stok_konum k ON k.id = t.kaynak_konum_id
       WHERE t.malzeme_id = $1 AND k.aktif AND k.tur = 'raf_gozu' ORDER BY t.id DESC LIMIT 1`, [malzemeId]))?.id ?? null;
+// Takımhane'nin kendi yeri: pasifse yeniden etkin olur, yoksa açılır; kodu başka türde kullanılmışsa null. Çağıran kilitler: kod tekilliği
+// ertelenebilir olduğundan ON CONFLICT kullanılamaz.
+export const takimYeriSagla = async (db: Db, k: { depoId: number; tur: string; kod: string; ad: string }): Promise<number | null> => {
+  const var0 = await db.tek<{ id: number; aktif: boolean }>("SELECT id, aktif FROM stok_konum WHERE tur = $2 AND (tur <> 'hurda' OR kod = $1)", [k.kod, k.tur]);
+  if (var0?.aktif === true) return var0.id;
+  if (var0 !== null) return (await db.tek<{ id: number }>('UPDATE stok_konum SET aktif = true, surum = surum + 1 WHERE id = $1 RETURNING id', [var0.id]))!.id;
+  return (await db.tek<{ id: number }>(
+    'INSERT INTO stok_konum (depo_id, kod, tur, ad) SELECT $1, $2, $3, $4 WHERE NOT EXISTS (SELECT 1 FROM stok_konum WHERE kod = $2) RETURNING id', [k.depoId, k.kod, k.tur, k.ad]))?.id ?? null;
+};
+// Takımın bileme, ara alan ve hurda konumlarında duran adedi; gönderilip alınmamış adet düşülmüş.
+export const takimYerleri = (db: Db, malzemeIdler: readonly number[], turler: readonly string[]): Promise<{ malzemeId: number; konumId: number; tur: string; miktar: string }[]> =>
+  malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT b.malzeme_id AS "malzemeId", k.id AS "konumId", k.tur, (sum(b.miktar) - coalesce((SELECT sum(t.miktar) FROM stok_teslim t
+              WHERE t.durum = 'yolda' AND t.kaynak_konum_id = k.id AND t.malzeme_id = b.malzeme_id AND t.statu_id IS NULL AND t.kalite_durumu = 'serbest'), 0))::text AS miktar
+       FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+      WHERE b.malzeme_id = ANY($1::int[]) AND k.tur = ANY($2::text[]) AND k.aktif AND b.miktar > 0 AND b.statu_id IS NULL AND b.kalite_durumu = 'serbest'
+      GROUP BY b.malzeme_id, k.id, k.tur ORDER BY b.malzeme_id, k.kod`, [[...malzemeIdler], [...turler]]);
+const TAKIMHANE_TESLIMI = "t.kaynak_kimligi ~ '^kisi:[0-9]+:tkm:(iade|tasi):' AND t.durum = 'teslim'";
+// Takımhane'nin hurdaya gönderip geri almadığı adet, hurda konumu başına. Hareketi geri alınan teslim iptaldir, sayılmaz.
+export const takimHurdaGidenleri = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; konumId: number; miktar: string }[]> =>
+  malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT u.malzeme_id AS "malzemeId", u.konum_id AS "konumId", sum(u.miktar)::text AS miktar
+       FROM (SELECT t.malzeme_id, t.hedef_konum_id AS konum_id, t.miktar FROM stok_teslim t WHERE t.malzeme_id = ANY($1::int[]) AND ${TAKIMHANE_TESLIMI}
+             UNION ALL
+             SELECT t.malzeme_id, t.kaynak_konum_id, -t.miktar FROM stok_teslim t WHERE t.malzeme_id = ANY($1::int[]) AND ${TAKIMHANE_TESLIMI}) u
+       JOIN stok_konum k ON k.id = u.konum_id AND k.tur = 'hurda'
+      GROUP BY u.malzeme_id, u.konum_id`, [[...malzemeIdler]]);
 export const ilkAktifKonum = async (db: Db, tur: string): Promise<number | null> =>
   (await db.tek<{ id: number }>('SELECT id FROM stok_konum WHERE aktif AND tur = $1 ORDER BY kod, id LIMIT 1', [tur]))?.id ?? null;
 // CNC takım değişiminde önce düşülecek: o istasyonun konumundaki serbest bakiye.
@@ -57,8 +128,17 @@ export const istasyonBakiyeleri = (db: Db, malzemeId: number, istasyonId: number
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
       WHERE b.malzeme_id = $1 AND k.tur = 'istasyon' AND k.istasyon_id = $2 AND b.miktar > 0 AND b.${KULLANILABILIR_SQL}
       ORDER BY b.ilk_giris, b.id`, [malzemeId, istasyonId]);
-export const teslimIadeDurumuYaz = (db: Db, teslimId: number, durum: string, neden: string | null): Promise<unknown[]> =>
-  db.sorgu('UPDATE stok_teslim SET iade_durumu = $2, iade_nedeni = $3 WHERE id = $1 RETURNING id', [teslimId, durum, neden]);
+export const teslimIadeDurumuYaz = (db: Db, teslimIdler: readonly number[], g: { durum: string; neden: string | null; sonuc: string | null }): Promise<unknown[]> =>
+  db.sorgu('UPDATE stok_teslim SET iade_durumu = $2, iade_nedeni = $3, iade_sonucu = $4 WHERE id = ANY($1::int[]) RETURNING id', [[...teslimIdler], g.durum, g.neden, g.sonuc]);
+// Bir komutun yazdığı teslimler: lotlara bölünen komutun parçaları :1, :2 ekini taşır.
+export const komutunTeslimleri = async (db: Db, kaynakKimligi: string): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>('SELECT id FROM stok_teslim WHERE kaynak_kimligi = ANY($1::text[]) ORDER BY id',
+    [[kaynakKimligi, ...Array.from({ length: 50 }, (_, i) => `${kaynakKimligi}:${String(i + 1)}`)]])).map((r) => r.id);
+export interface IadeBilgisi { hareketId: number; durum: 'saglam' | 'asinmis' | 'kirik'; neden: string | null; sonuc: 'bileme' | 'hurda' | null }
+export const hareketIadeleri = (db: Db, hareketIdler: readonly number[]): Promise<IadeBilgisi[]> =>
+  hareketIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT hareket_id AS "hareketId", iade_durumu AS durum, iade_nedeni AS neden, iade_sonucu AS sonuc FROM stok_teslim
+      WHERE hareket_id = ANY($1::bigint[]) AND iade_durumu IS NOT NULL`, [[...hareketIdler]]);
 // Takım kartının sipariş noktası ve en çok girişin yapıldığı rafın kodu (liste satırı).
 export const takimEsikleri = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; kritikSeviye: string | null; rafKodu: string | null }[]> =>
   malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(

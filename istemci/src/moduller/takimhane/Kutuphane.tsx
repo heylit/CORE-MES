@@ -7,7 +7,7 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import type { GirisCevabi, KartAcCevabi, RafGozleriCevabi, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { teslimAlinir, teslimEdilir } from './envanter.ts';
+import { bilemede, teslimAlinir, teslimEdilir } from './envanter.ts';
 import { useGenis } from './genis.ts';
 import { adetMetni } from './gosterim.ts';
 import { IkiGorunum, KompaktListe } from './KompaktListe.tsx';
@@ -95,7 +95,7 @@ export function KutuphaneListesi({ satirlar, satirSec, ac, hazirlanacak = BOS_KU
   const gorunen = liste.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU);
   const degisti = <T,>(yaz: (v: T) => void) => (v: T) => { yaz(v); sayfaYaz(1); };
   // 1024 altında (tablet) ortak Tablo sütun sabitlemez: ikincil sütunlar gizlenir ki satır eylemi kaydırmadan görünsün.
-  // Gizlenenler (raf gözü, bilemede, ömür) ayrıntıda durur; tezgâh ve kişi tek "Dışarıda" sütununda, durum kalemin altında.
+  // Gizlenenler (raf gözü, bileme, ömür) ayrıntıda durur; tezgâh ve kişi tek "Dışarıda" sütununda, durum kalemin altında.
   const genis = useGenis();
   const tumSutunlar: readonly Sutun<KutuphaneSatiri>[] = [
     {
@@ -111,7 +111,7 @@ export function KutuphaneListesi({ satirlar, satirSec, ac, hazirlanacak = BOS_KU
     { anahtar: 'raf', baslik: 'Rafta', hizala: 'sag', mono: true, hucre: (s) => (s.takim ? adetMetni(s.takim.konumlar.raf) : null) },
     { anahtar: 'tezgah', baslik: 'Tezgâhta', hizala: 'sag', mono: true, hucre: (s) => (s.takim ? adetMetni(s.takim.konumlar.tezgah) : null) },
     { anahtar: 'kisi', baslik: 'Kişide', hizala: 'sag', mono: true, hucre: (s) => (s.takim ? adetMetni(s.takim.konumlar.kisi) : null) },
-    { anahtar: 'bileme', baslik: 'Bilemede', hizala: 'sag', mono: true, hucre: (s) => (s.takim ? adetMetni(s.takim.konumlar.bileme) : null) },
+    { anahtar: 'bileme', baslik: 'Bileme', hizala: 'sag', mono: true, hucre: (s) => (s.takim ? adetMetni(bilemede(s.takim)) : null) },
     { anahtar: 'omur', baslik: 'Ömür', hizala: 'sag', mono: true, hucre: (s) => omurMetni(s.takim) },
     { anahtar: 'durum', baslik: 'Durum', kartTamSatir: true, hucre: (s) => <DurumRozeti s={s} /> },
     { anahtar: 'eylem', baslik: '', sabit: 'sag', csv: false, kartTamSatir: true, hucre: (s) => <SatirDugmesi s={s} ac={ac} hazirlanacak={hazirlanacak} simgeli /> },
@@ -182,7 +182,7 @@ export function KutuphaneListesi({ satirlar, satirSec, ac, hazirlanacak = BOS_KU
 }
 
 // Göz seçici: Stok'ta tanımlı aktif raf gözleri; bu takımın dolu olduğu gözler önce. Göz Stok > Raflar'da açılır.
-function GozSecici({ kartKimlik, secili, sec }: { kartKimlik: number; secili: number | null; sec: (konum: number, dolu: boolean, kod: string) => void }) {
+export function GozSecici({ kartKimlik, secili, sec }: { kartKimlik: number; secili: number | null; sec: (konum: number, dolu: boolean, kod: string) => void }) {
   const [ara, araYaz] = useState('');
   const gozler = useQuery({
     queryKey: anahtarlar.rafGozleri(kartKimlik, ara.trim()),

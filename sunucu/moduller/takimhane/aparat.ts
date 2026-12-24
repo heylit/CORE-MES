@@ -1,11 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
-import type { AparatCevabi, AparatKarsilastirma, AparatSatiri, EmirAparatCevabi, EmirAparatSatiri, KonumDagilimi } from '#paylasilan/sozlesme/takimhane.ts';
+import type { AparatCevabi, AparatKarsilastirma, AparatSatiri, EmirAparatCevabi, EmirAparatSatiri, KonumDagilimi, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 import { aparatKapasiteleri, istasyonAdlari } from '../istasyonlar/disari.ts';
 import { aletTurleri, gecerliAletVarMi } from '../kalibrasyon/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { isEmriAletIstekleri, isEmriKaynakIstekleri } from '../rota/disari.ts';
-import { emirAparatCikislari, konumlardakiMalzemeler, takimEsikleri, takimKonumTurToplamlari } from '../stok/disari.ts';
+import { emirAparatCikislari, konumlardakiMalzemeler, takimEsikleri, takimKonumTurToplamlari, tasinabilirTakimlar } from '../stok/disari.ts';
 import { acikEmirler, emirlerinIsEmriIdleri } from '../uretim-emirleri/disari.ts';
 import { aparatAyirmalari, aparatUyumu, bosDagilim, dagilimaEkle, konumGrubu, planKaydiMi, takimKoduMu, type AparatIstegi } from './kurallar.ts';
 
@@ -38,6 +38,20 @@ async function acikEmirIsEmirleri(db: Db): Promise<{ emirler: Awaited<ReturnType
   const isEmriEmri = new Map<number, number>();
   for (const [emirId, idler] of await emirlerinIsEmriIdleri(db, emirler.map((e) => e.id))) for (const i of idler) isEmriEmri.set(i, emirId);
   return { emirler, isEmriEmri };
+}
+
+// Açık emirler ve canlı plandaki en erken başlangıçları (plan yerleştirmediyse haritada yok).
+export async function acikEmirBaslangiclari(db: Db): Promise<{ emirler: Awaited<ReturnType<typeof acikEmirler>>; baslangiclar: Map<number, string> }> {
+  const { emirler, isEmriEmri } = await acikEmirIsEmirleri(db);
+  const baslangiclar = new Map<number, string>();
+  if (planOkuyucusu === null || isEmriEmri.size === 0) return { emirler, baslangiclar };
+  for (const p of await planOkuyucusu(db, [...isEmriEmri.keys()])) {
+    const emirId = isEmriEmri.get(p.isEmriId);
+    if (emirId === undefined) continue;
+    const once = baslangiclar.get(emirId);
+    if (once === undefined || Date.parse(p.baslangic) < Date.parse(once)) baslangiclar.set(emirId, p.baslangic);
+  }
+  return { emirler, baslangiclar };
 }
 
 // Çıkış, iade ve teslimdekiler bu kümedeki kartlarla çalışır (Takımhane'nin takım kümesi aparatı da kapsar); pencere ve stok hesabı gerekmez.
@@ -126,22 +140,32 @@ async function hesapla(db: Db): Promise<Hesap> {
   return { kartlar, dagilimlar, emirler, emirIsEmirleri: new Map([...isEmriEmri].reduce((m, [i, e]) => m.set(e, [...(m.get(e) ?? []), i]), new Map<number, number[]>())), istekler, sonuclar, bekleyenIade };
 }
 
+export async function tasinabilirYerler(db: Db, kartlar: readonly number[]): Promise<Map<number, TakimSatiri['tasinabilir']>> {
+  const sonuc = new Map<number, TakimSatiri['tasinabilir']>();
+  for (const y of await tasinabilirTakimlar(db, kartlar)) {
+    const yer = y.tur === 'hurda' ? 'hurda' : y.tur === 'bileme_bekler' ? 'bekler' : y.tur === 'bilemede' ? 'bileme' : 'ara';
+    sonuc.set(y.malzemeId, [...sonuc.get(y.malzemeId) ?? [], { konumKimligi: y.konumId, yer, adet: y.adet }]);
+  }
+  return sonuc;
+}
+
 export async function aparatCevabi(db: Db): Promise<AparatCevabi> {
   const h = await hesapla(db);
   const raflar = new Map((await takimEsikleri(db, h.kartlar.map((k) => k.id))).map((e) => [e.malzemeId, e.rafKodu]));
+  const tasinabilir = await tasinabilirYerler(db, h.kartlar.map((k) => k.id));
   const konumlar = bosDagilim();
   let bekleyenIade = 0;
   const ayrilanKart = new Map<number, number>();
   h.istekler.forEach((i, n) => ayrilanKart.set(i.kart.id, (ayrilanKart.get(i.kart.id) ?? 0) + h.sonuclar[n]!.ayrilan));
   const satirlar = h.kartlar.map((k): AparatSatiri => {
     const d = h.dagilimlar.get(k.id)!;
-    for (const g of ['raf', 'tezgah', 'kisi', 'bileme', 'ara'] as const) if (d[g] !== null) dagilimaEkle(konumlar, g, d[g]);
+    for (const g of ['raf', 'tezgah', 'kisi', 'bekler', 'bileme', 'ara'] as const) if (d[g] !== null) dagilimaEkle(konumlar, g, d[g]);
     const bekleyen = h.bekleyenIade.get(k.id) ?? 0;
     bekleyenIade += bekleyen;
     const ayrilan = ayrilanKart.get(k.id) ?? 0;
     return {
-      kartKimlik: k.id, kod: k.kod, ad: k.ad, konumlar: d, toplam: sayi(d.raf) + sayi(d.tezgah) + sayi(d.kisi) + sayi(d.bileme) + sayi(d.ara),
-      ayrilan, serbest: Math.max(0, sayi(d.raf) - ayrilan), bekleyenIade: bekleyen, rafKodu: raflar.get(k.id) ?? null,
+      kartKimlik: k.id, kod: k.kod, ad: k.ad, konumlar: d, toplam: sayi(d.raf) + sayi(d.tezgah) + sayi(d.kisi) + sayi(d.bekler) + sayi(d.bileme) + sayi(d.ara),
+      ayrilan, serbest: Math.max(0, sayi(d.raf) - ayrilan), bekleyenIade: bekleyen, rafKodu: raflar.get(k.id) ?? null, tasinabilir: tasinabilir.get(k.id) ?? [],
     };
   });
   const kapasiteler = (await aparatKapasiteleri(db)).filter((k) => k.tur === 'aparat' && h.kartlar.some((x) => x.id === k.aparatKartiId));
@@ -155,7 +179,7 @@ export async function aparatCevabi(db: Db): Promise<AparatCevabi> {
     const toplam = kartToplami.get(kart.id) ?? k.adet;
     return {
       kartKimlik: kart.id, kod: kart.kod, ad: kart.ad, istasyonKimligi: k.istasyonId, istasyon: k.istasyonId === null ? null : istasyonlar.get(k.istasyonId) ?? null,
-      planKapasitesi: k.adet, kartPlanToplami: toplam, stokta, bakimda: sayi(d.bileme), durum: aparatUyumu(toplam, stokta, sayi(d.bileme)),
+      planKapasitesi: k.adet, kartPlanToplami: toplam, stokta, bakimda: sayi(d.bekler) + sayi(d.bileme), durum: aparatUyumu(toplam, stokta, sayi(d.bekler) + sayi(d.bileme)),
     };
   }).sort((a, b) => a.kod.localeCompare(b.kod, 'tr') || (a.istasyon ?? '').localeCompare(b.istasyon ?? '', 'tr'));
   return { konumlar, bekleyenIade, satirlar, karsilastirma };

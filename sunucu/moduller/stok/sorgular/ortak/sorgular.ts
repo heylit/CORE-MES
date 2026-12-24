@@ -2,10 +2,11 @@ import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import type { DevreyeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
-import { AYRILMIS_KONUM_TURLERI, KULLANILABILIR_KALITE, hareketinFisBagi } from '../../kurallar.ts';
+import { AYRILMIS_KONUM_TURLERI, KULLANILABILIR_KALITE, TAKIM_YERI_TURLERI, hareketinFisBagi } from '../../kurallar.ts';
 import type { HareketYeni } from '../bakiye/sorgular.ts';
 
 // Sabit tür adları; kullanıcı girdisi değildir.
+export const TAKIM_YERI_SQL = TAKIM_YERI_TURLERI.map((t) => `'${t}'`).join(', ');
 export const AYRILMIS_SQL = AYRILMIS_KONUM_TURLERI.map((t) => `'${t}'`).join(', ');
 export const KULLANILABILIR_SQL = `kalite_durumu IN (${KULLANILABILIR_KALITE.map((t) => `'${t}'`).join(', ')})`;
 // Serbest stok (4889): statüsüz, kullanılabilir kalitede ve hurda konumunda olmayan bakiye. Stok ekranı, kritik sayıları, MRP, reçete seçicisi,

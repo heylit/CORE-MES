@@ -3,7 +3,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { aramaSade, basDeseni, icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import type { KaliteDurumu, KonumTuru, TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { SAYIM_DISI_KONUMLAR } from '../../kurallar.ts';
-import { KULLANILABILIR_SQL, S, TESLIM_SECIMI } from '../ortak/sorgular.ts';
+import { KULLANILABILIR_SQL, S, TAKIM_YERI_SQL, TESLIM_SECIMI } from '../ortak/sorgular.ts';
 import { KARTLA_GIDER } from '../uretim-lotu/sorgular.ts';
 
 // ---- Malzeme · Teslim (kart #1208) ----------------------------------------------------------------------------------------
@@ -95,7 +95,7 @@ export const emrinTeslimZinciri = (db: Db, uretimEmriId: number, haricPartiler: 
 export const teslimKaynaktan = (db: Db, kaynakKimligi: string): Promise<TeslimHam | null> => db.tek(`${TESLIM_SECIMI} WHERE t.kaynak_kimligi = $1`, [kaynakKimligi]);
 // Adında verilen sözcük geçen konumlar (istasyon konumu sayılmaz); tam ad eşleşmesini Türkçe harf kuralıyla çağıran yapar.
 export const adiGecenKonumlar = (db: Db, sozcuk: string): Promise<{ id: number; kod: string; ad: string; tur: KonumTuru }[]> =>
-  db.sorgu(`SELECT id, kod, ad, tur FROM stok_konum WHERE aktif AND tur <> 'istasyon' AND ${S('ad')} LIKE $1 ORDER BY id`, [icindeDeseni(sozcuk)]);
+  db.sorgu(`SELECT id, kod, ad, tur FROM stok_konum WHERE aktif AND tur NOT IN ('istasyon', ${TAKIM_YERI_SQL}) AND ${S('ad')} LIKE $1 ORDER BY id`, [icindeDeseni(sozcuk)]);
 // Teslim hedefi olabilen depo konumları: rafsız depo alanları (kabul, depo zemini); raf gözüne yerleştirme depo işidir.
 export const teslimDepoKonumlari = (db: Db): Promise<{ id: number; kod: string; ad: string | null }[]> =>
   db.sorgu("SELECT id, kod, ad FROM stok_konum WHERE aktif AND tur IN ('kabul', 'depo_zemini') ORDER BY kod");
