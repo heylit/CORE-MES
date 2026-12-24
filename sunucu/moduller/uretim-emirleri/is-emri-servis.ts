@@ -39,7 +39,7 @@ import { emrinHazirlikGorevleriniAc, isEmriHazirligiEkle } from './hazirlik-gore
 import { kalemTakviminiKilitle, siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
   grupla,
-  adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisAsimi, fasonGidisAsimMetni, fasonGidisIhlali, fasonTamamIhlali, FASON_GIDIS_ASIMI,
+  adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisAsimi, fasonGidisAsimMetni, fasonGidisIhlali, fasonTamamIhlali, FASON_BIRLESTIRME_TASINMAZ, FASON_GIDIS_ASIMI,
   gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, isEmriDuzenlemeIhlali, emirDuzenlemeIhlali, emirKilitleri, isEmriKilitleri, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, kalemTermini, kalemProjesiFarkiUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
   BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_PLANI_KOLDA, HATALI_EMIR_DURDU, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, dagitimKatilacakKol, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
@@ -1884,11 +1884,15 @@ export async function fasonGidisiKaydet(
   }
   const hareketId = await s.fasonHareketiEkle(db, { isEmriId, yon: 'gidis', adet, hurdaAdet: null, kisiId, an });
   const statuFasonu = rotaKontrollu(e.kontrolModeli) ? disKontrolunFasonu(hepsi, isEmri) : undefined;
+  const birlestirir = (isEmri.onculler?.length ?? 0) > 1;
   const olay: FasonHareketiOlayi = {
     hareketId, oncekiIsEmriId, kisiId, sevkKalemiId, ...(dogrudanSevk === undefined ? {} : { dogrudanSevk }), ...(statuFasonu === undefined ? {} : { statuOpNo: statuFasonu.opNo }),
-    ...(asim > 0 ? { asimEksi: asim } : {}), ...(gecmis.geriyeDonuk === true ? { geriyeDonuk: true } : {}),
+    ...(asim > 0 && !birlestirir ? { asimEksi: asim } : {}), ...(gecmis.geriyeDonuk === true ? { geriyeDonuk: true } : {}),
   };
   await fasonHareketiBildir(db, olay);
+  // 5057: birleştirmenin girdisi dalların ayrı parçalarıdır, stok bunları firmaya geçiremez. Yazılan gidiş ne dönebilir ne ekrandan geri
+  // alınabilir; bu yüzden 4000'deki gibi uyarıyla geçilmez.
+  if (birlestirir && (olay.tasinamayan ?? 0) > 0) throw cakisma(FASON_BIRLESTIRME_TASINMAZ);
   for (const g of engeller) {
     await s.kuralGecisiEkle(db, { uretimEmriId: emirId, isEmriId, kisiId, kural: g.kod, kip: 'elle', eylem: 'sayim', gerekce: null, ayrinti: g.metin.slice(0, 1000), makineIdleri: [] });
   }
