@@ -142,15 +142,15 @@ export const canliPlanAraligi = async (db: Db, baslangic: Date, bitis: Date): Pr
   (await canliAraliktakiIsler(db, baslangic, bitis)).map((x) => ({ isEmriId: x.isEmriId, makineId: x.makineId, baslangic: x.baslangic.toISOString() }));
 
 // 4640: aralıkla kesişen canlı plan yerleri, bölünmüş işte her parça ayrı yer (adet parçanın adedi; bölünmemişte null). Yetki denetlemez;
-// çağıran (Arkon Günlük hedef) kendi uç yetkisiyle okur.
+// çağıran (Arkon Günlük hedef) kendi uç yetkisiyle okur. `butunParcalar`: aralıktaki bölünmüş işin aralık dışında kalan parçaları da gelir.
 export interface CanliYer { isEmriId: number; kaynak: Kaynak; baslangic: Date; bitis: Date; adet: number | null }
-export async function canliYerlerAraligi(db: Db, baslangic: Date, bitis: Date): Promise<CanliYer[]> {
+export async function canliYerlerAraligi(db: Db, baslangic: Date, bitis: Date, butunParcalar = false): Promise<CanliYer[]> {
   const idler = [...new Set((await canliAraliktakiIsler(db, baslangic, bitis)).map((x) => x.isEmriId))];
   if (idler.length === 0) return [];
   return (await canliYerlesimleri(db, idler)).flatMap((y): CanliYer[] => (y.parcalar !== undefined && y.parcalar.length > 0
     ? y.parcalar.map((p) => ({ isEmriId: y.isEmriId, kaynak: p.kaynak, baslangic: p.baslangic, bitis: p.bitis, adet: p.adet }))
     : [{ isEmriId: y.isEmriId, kaynak: y.kaynak, baslangic: y.baslangic, bitis: y.bitis, adet: null }]))
-    .filter((y) => y.baslangic < bitis && y.bitis > baslangic);
+    .filter((y) => butunParcalar || (y.baslangic < bitis && y.bitis > baslangic));
 }
 
 // Sağlık izlemesi (3668-1): iş parçacığı hesaplarının sayaçları; bellekte, süreç yeniden açılınca sıfırlanır.

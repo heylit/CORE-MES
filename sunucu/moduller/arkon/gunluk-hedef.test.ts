@@ -272,6 +272,47 @@ describe('arkon günlük hedef (gerçek PostgreSQL)', () => {
     assert.equal(ikisi(kayitli).reduce((t, [, k]) => t + (k ?? 0), 0), 80);
   });
 
+  test('4987: bölünmüş işin dünkü üretimi kendi parçasından düşülür; dün biten parça bugün geride görünmez', async () => {
+    const [DUN, GUN] = ['2026-03-30', '2026-03-31'];
+    const [m1, m2] = [await makineKur(true), await makineKur(true)];
+    const is = await emirKur(m1.id, { adet: 80, plan: null });
+    await sahip().sorgu(
+      `INSERT INTO plan_yerlesimi (is_emri_id, makine_id, kisi_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, NULL, $3::timestamptz, $4::timestamptz, $5)`,
+      [is.isEmriId, m1.id, saat('08:00', DUN), saat('17:00', GUN), yoneticiId],
+    );
+    // Birinci parça dün başlar, bugün 08:40'ta biter; ikincisi bugündür.
+    for (const [no, adet, m, bas, bit] of [[1, 40, m1.id, saat('08:00', DUN), saat('08:40', GUN)], [2, 40, m2.id, saat('08:00', GUN), saat('17:00', GUN)]] as const) {
+      await sahip().sorgu('INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis) VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz)', [is.isEmriId, no, adet, m, bas, bit]);
+    }
+    await vt().tx(async (db) => emirBaslat(db, (await kullaniciYukle(db, yoneticiId))!, is.emirId, [m1.id], saat('08:00', DUN)));
+    await sayim(is.emirId, is.isEmriId, 'saglam', 40, saat('16:00', DUN));
+    const satirlar = async (gun: string, ss: string) => {
+      const r = await vt().tx((db) => gunlukHedefleri(db, { tarih: gun }, Date.parse(saat(ss, gun))));
+      return [m1.id, m2.id].map((id) => { const i = makineSatiri(r, id)!.isler[0]; return i === undefined ? null : [i.planlanan, i.kesin, i.planaGore]; });
+    };
+    const [biten, suren] = await satirlar(GUN, '10:00');
+    assert.deepEqual(biten, [0, 0, 0]);
+    // İkinci parça bütünüyle bugündedir: dünkü 40 adet ondan düşülmez.
+    assert.deepEqual(suren!.slice(0, 2), [40, 40]);
+  });
+
+  for (const [ad, birinci, ikinci, dunku, beklenen] of [
+    ['dün biten parçanın üretimi bugünkü parçadan düşülmez', ['2026-02-02', '08:00', '2026-02-02', '17:00'], ['2026-02-03', '08:00', '2026-02-03', '17:00'], 40, [undefined, 40]],
+    ['üretim, önce başlayan parçadan değil yapıldığı makinenin parçasından düşülür', ['2026-02-03', '08:00', '2026-02-03', '17:00'], ['2026-02-02', '08:00', '2026-02-03', '17:00'], 10, [30, 40]],
+  ] as const) test(`4987: ${ad}`, async () => {
+    const [m1, m2] = [await makineKur(true), await makineKur(true)];
+    const is = await emirKur(m1.id, { adet: 80, plan: null });
+    await sahip().sorgu('INSERT INTO plan_yerlesimi (is_emri_id, makine_id, kisi_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, NULL, $3::timestamptz, $4::timestamptz, $5)',
+      [is.isEmriId, m1.id, saat('08:00', '2026-02-02'), saat('17:00', '2026-02-03'), yoneticiId]);
+    for (const [no, m, [basGun, bas, bitGun, bit]] of [[1, m1.id, birinci], [2, m2.id, ikinci]] as const) {
+      await sahip().sorgu('INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis) VALUES ($1, $2, 40, $3, $4::timestamptz, $5::timestamptz)', [is.isEmriId, no, m, saat(bas, basGun), saat(bit, bitGun)]);
+    }
+    await vt().tx(async (db) => emirBaslat(db, (await kullaniciYukle(db, yoneticiId))!, is.emirId, [m1.id], saat('08:00', '2026-02-02')));
+    await sayim(is.emirId, is.isEmriId, 'saglam', dunku, saat('16:00', '2026-02-02'));
+    const r = await vt().tx((db) => gunlukHedefleri(db, { tarih: '2026-02-03' }, Date.parse(saat('10:00', '2026-02-03'))));
+    assert.deepEqual([m1.id, m2.id].map((id) => makineSatiri(r, id)!.isler[0]?.planlanan ?? undefined), beklenen);
+  });
+
   // 4640 D5 (Risk koşulları): gün başı görüntüsü bir kez, kesin ilk değer, okuma yazmaz, tablo yalnız eklenir.
   test('geçmiş gün kayıttan: plan taşınsa da gün başı sayısı ve iş bir kez; kesin ilk değer; okuma yazmaz; güncelleme ve silme yok', async () => {
     const GUN = '2026-03-17';
