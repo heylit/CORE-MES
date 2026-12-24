@@ -319,6 +319,10 @@ const ELLE_TANIMLI_TURLER = {
   'uretim-emirleri.emir-acildi': {
     baslik: 'Üretim emri açıldı', onem: 'bilgi', alanIslemler: ['uretim-emirleri.plana-al'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
   },
+  // 4895: siparişin adedi değişti; emir büyüdü, küçüldü, açıldı, iptal oldu ya da fazlası kaldı. Sürüm başına tek haber; fiyat yazmaz.
+  'uretim-emirleri.siparis-adedi-degisti': {
+    baslik: 'Sipariş adedi değişti', onem: 'uyari', alanIslemler: ['uretim-emirleri.duzenle'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
+  },
   'uretim-emirleri.emir-tamamlandi': {
     baslik: 'Üretim emri tamamlandı', onem: 'bilgi', alanIslemler: ['uretim-emirleri.plana-al'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
   },

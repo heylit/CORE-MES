@@ -142,6 +142,8 @@ export const KALEM_BASKA_SIPARISIN = 'Kalem bu siparişin değil.';
 export const KILITLI_KALEM_SILINMEZ = 'Emre, satın alma talebine ya da sevk işine bağlı kalem silinemez';
 export const KILITLI_KALEM_SIRASI = 'Emre, satın alma talebine ya da sevk işine bağlı kalemin sırası değişmez';
 export const KILITLI_KALEM_DEGISMEZ = 'Emre, satın alma talebine ya da sevk işine bağlı kalemde yalnız termin değişir';
+// 4895: adet onaylı siparişte, etkisi görülüp onaylanarak değişir; taslağı onay yetkisi olmayan da düzenler.
+export const kilitliKalemAdedi = (sira: number): string => `Kalem ${sira} emre, satın alma talebine ya da sevk işine bağlı. Adedi değiştirmek için siparişi onaylayın, sonra Düzenle (yeni sürüm).`;
 const sayiAyni = (a: string | null, b: string | null): boolean => {
   const n = (m: string) => { const [t = '0', k = ''] = m.trim().split('.'); return `${BigInt(t)}.${k.replace(/0+$/, '')}`; };
   return a === null || b === null ? a === b : n(a) === n(b);
@@ -174,6 +176,7 @@ export function kilitliKalemReddi(
       && partiler.length === k.partiler.length
       && partiler.every((p, j) => p.emirTuru === k.partiler[j]?.emirTuru && sayiAyni(p.adet, k.partiler[j]?.adet ?? null)
         && (p.rotaId ?? null) === (k.partiler[j]?.rotaId ?? null));
+    if (y.malzemeNo === k.malzemeNo && !sayiAyni(y.miktar, k.miktar)) return { mesaj: kilitliKalemAdedi(k.sira), alan: `satirlar.${i}.miktar` };
     if (!ayni) return { mesaj: `${KILITLI_KALEM_DEGISMEZ} (kalem ${k.sira}).`, alan: `satirlar.${i}` };
   }
   return null;
@@ -335,12 +338,13 @@ export function duzenlemeReddi(durum: SiparisDurumu): string | null {
 }
 
 // SIP-40 (3427-4 a): onaylı sipariş "Düzenle" ile yeni sürüm alır; her sürüm gerekçe, kişi ve değişiklik listesiyle yalnız eklenir.
-// Müşteri, para birimi, sipariş tarihi, kalem sayısı, kalem malzemesi ve miktarı değişmez: emir ve plan bunlarla açılmıştır; bunlar için
-// bugünkü yol onayı geri almaktır (VARSAYIM). Fiyat, termin, açıklama ve ticari şartlar değişir.
+// Müşteri, para birimi, sipariş tarihi, kalem sayısı ve kalem malzemesi değişmez: emir ve plan bunlarla açılmıştır; bunlar için yol onayı
+// geri almaktır. Fiyat, termin, açıklama, ticari şartlar ve etkisi onaylanan adet (4895) değişir.
 export const REVIZYON_YALNIZ_ONAYLI = 'Yalnız onaylı sipariş yeni sürümle düzenlenir.';
+export const REVIZYON_KAPANMIS = 'Kapatılmış sipariş düzenlenmez. Ek adet için yeni sipariş açın.';
 export const REVIZYON_DEGISIKLIK_YOK = 'Değişiklik yok; yeni sürüm açılmadı.';
 export const REVIZYON_SABIT_ALAN = 'Onaylı siparişte bu alan değişmez; değiştirmek için önce onayı geri alın.';
-export const REVIZYON_KALEM_SABIT = 'Onaylı siparişte kalem eklenmez, silinmez; malzeme ve miktar değişmez. Değiştirmek için önce onayı geri alın.';
+export const REVIZYON_KALEM_SABIT = 'Onaylı siparişte kalem eklenmez, silinmez; malzeme değişmez. Değiştirmek için önce onayı geri alın.';
 
 // 4763 S2 (saf): bekleyen Logo belgesinin hangi sekmede ve çipte görüneceği. Belge henüz sipariş değildir, taslak ya da onaylı sayılmaz.
 export const bekleyenSekmede = (b: { hal: LogoBekleyenHali }, durum: SiparisDurumu | null, arsivde: boolean): boolean =>
@@ -364,7 +368,8 @@ export const kalemEklemeReddi = (durum: SiparisDurumu, arsivde: boolean): string
   ((durum === 'taslak' || durum === 'onayli') && !arsivde ? null : KAPANMISA_KALEM_EKLENMEZ);
 
 export function revizyonReddi(durum: SiparisDurumu, arsivde: boolean): string | null {
-  return durum === 'onayli' && !arsivde ? null : REVIZYON_YALNIZ_ONAYLI;
+  if (durum === 'onayli' && !arsivde) return null;
+  return durum === 'kapandi' ? REVIZYON_KAPANMIS : REVIZYON_YALNIZ_ONAYLI;
 }
 
 export interface RevizyonBasligi {
@@ -373,18 +378,21 @@ export interface RevizyonBasligi {
 }
 export interface RevizyonKalemi {
   id: number; sira: number; malzemeNo: number; miktar: string; birimFiyat: string | null; termin: string | null; aciklama: string | null;
+  partiler?: string | null | undefined;
+  takvim?: string | null | undefined;
 }
+// partiler ve takvim: adetleriyle yazılmış metin; tek partili (tek teslimli) ya da partisiz (takvimsiz) kalemde null (miktar satırı yeter).
 export interface RevizyonHali { baslik: RevizyonBasligi; kalemler: readonly RevizyonKalemi[] }
 export interface RevizyonGirdisi {
   baslik: RevizyonBasligi;
-  kalemler: readonly { id?: number | undefined; malzemeNo: number; miktar: string; birimFiyat: string | null; termin: string | null; aciklama: string | null }[];
+  kalemler: readonly { id?: number | undefined; malzemeNo: number; miktar: string; birimFiyat: string | null; termin: string | null; aciklama: string | null; partiler?: string | null | undefined; takvim?: string | null | undefined }[];
 }
 export interface RevizyonDegisikligi { alan: string; kalemSira: number | null; eski: string | null; yeni: string | null; fiyat: boolean }
 
 const SABIT_BASLIK = ['firmaId', 'siparisTarihi', 'paraBirimi'] as const;
-const SAYI_ALANI = new Set(['kdvOrani', 'cezaOraniGun', 'cezaTavaniOrani', 'odemeVadesiGun', 'birimFiyat']);
+const SAYI_ALANI = new Set(['kdvOrani', 'cezaOraniGun', 'cezaTavaniOrani', 'odemeVadesiGun', 'birimFiyat', 'miktar']);
 const DEGISEN_BASLIK = ['musteriSiparisNo', 'termin', 'kdvOrani', 'odemeKosulu', 'aciklama', 'cezaOraniGun', 'cezaTavaniOrani', 'odemeVadesiGun'] as const;
-const KALEM_ALANI = ['birimFiyat', 'termin', 'aciklama'] as const;
+const KALEM_ALANI = ['miktar', 'birimFiyat', 'termin', 'aciklama'] as const;
 // 3401-2 a: ceza ve vade fiyat görme yetkisinin parçasıdır; geçmişte de değeri yalnız fiyat gören okur.
 const FIYAT_BASLIK_ALANI = new Set<string>(['cezaOraniGun', 'cezaTavaniOrani', 'odemeVadesiGun']);
 const revMetni = (v: string | number | null): string | null => (v === null ? null : String(v));
@@ -398,7 +406,7 @@ export function revizyonGirdiReddi(onceki: RevizyonHali, yeni: RevizyonGirdisi):
   if (yeni.kalemler.length !== onceki.kalemler.length) return { mesaj: REVIZYON_KALEM_SABIT, alan: 'satirlar' };
   for (const [i, k] of onceki.kalemler.entries()) {
     const y = yeni.kalemler[i];
-    if (y === undefined || y.id !== k.id || y.malzemeNo !== k.malzemeNo || !sayiAyni(y.miktar, k.miktar)) {
+    if (y === undefined || y.id !== k.id || y.malzemeNo !== k.malzemeNo) {
       return { mesaj: `${REVIZYON_KALEM_SABIT} (kalem ${k.sira}).`, alan: `satirlar.${i}` };
     }
   }
@@ -417,6 +425,9 @@ export function revizyonDegisiklikleri(onceki: RevizyonHali, yeni: RevizyonGirdi
     if (y === undefined) continue;
     for (const a of KALEM_ALANI) {
       if (!alanAyni(a, k[a], y[a])) sonuc.push({ alan: a, kalemSira: k.sira, eski: k[a], yeni: y[a], fiyat: a === 'birimFiyat' });
+    }
+    for (const a of ['partiler', 'takvim'] as const) {
+      if ((k[a] ?? null) !== (y[a] ?? null)) sonuc.push({ alan: a, kalemSira: k.sira, eski: k[a] ?? null, yeni: y[a] ?? null, fiyat: false });
     }
   }
   return sonuc;

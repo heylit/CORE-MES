@@ -316,3 +316,16 @@
 @media (max-width: 1023px) {
   .tc-sp-sekme-govde .tc-kart { padding: 0; border: 0; background: none; box-shadow: none; border-radius: 0; }
 }
+
+/* 4895: onaylı siparişte adet değişikliğinin etkisi, kalem kalem. */
+.tc-sp-etki { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-sp-etki > p { margin: 0; }
+.tc-sp-etki-kalemler { display: grid; gap: var(--b-3); margin: 0; padding: 0; list-style: none; }
+.tc-sp-etki-kalem { display: grid; gap: var(--b-2); min-width: 0; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); overflow-wrap: anywhere; }
+.tc-sp-etki-ad { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-2); min-width: 0; }
+.tc-sp-etki-adet { margin: 0; font-variant-numeric: tabular-nums; }
+.tc-sp-etki-liste { display: grid; gap: var(--b-1); margin: 0; padding-inline-start: var(--b-5); }
+.tc-sp-etki-iptal { color: var(--stop); }
+.tc-sp-etki-notlar { color: var(--muted); font-size: var(--yazi-s); }
+/* Onaylı siparişte partinin adedi: tür adı alanın etiketindedir. */
+.tc-sp-parti-adetleri { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 5)), 1fr)); gap: var(--b-2); min-width: 0; }

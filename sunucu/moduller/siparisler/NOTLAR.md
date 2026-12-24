@@ -24,3 +24,6 @@
 - 4341 D5: dönüşümde sipariş kaleminin satış birimi (`birim_katsayisi`) teklif satırının kopyasından gelir, tanımdan değil; satış birimindeki fiyat iskontosuz sürümde girilen fiyat, iskontoluda iskontolu fiyat x katsayı (tutar saparsa yalnız kalemin biriminde). Siparişe uygula Rev gövdesini satış biriminde kurar.
 - 5045: liste araması iki adımdır (`liste-arama.ts`): listede geçen firma, proje ve malzeme kimliklerinin adı sahibinden okunup eşlenir, sonra eşleşen kimliklerle kendi tablomuz aranır. Sahibin sınırlı arama ucu kullanılmaz (sınırı aşan eşleşme sessizce düşerdi). Fiyat ve serbest açıklama aranmaz.
 - VARSAYIM (5045): teklifte yalnız geçerli kalem kümesi (kabul edilen, yoksa son sürüm) aranır ve listelenir; eski sürümün kalemi bulunmaz.
+- 4895: adet etkisinin `ozet`'i kararın özetidir. Üretilen adet ve yeni emrin numarası bilerek girmez: girseydi her sayımda ve her denemede yeniden sorulurdu.
+- 4895: alt sınır satış satırı danışma kilidi (`sevkiyat-siparis-kalemi`) altında okunur; depo çıkışı aynı kilidi alır. Elle emir açma bu kilidi almaz: soruyla kayıt arasında elle açılan emir hesaba girmeyebilir (kabul edildi, fazla emir listede görünür).
+- 4895: teslim satırları arasında kayan adet yeni üretim açmaz, etki penceresinde yazar.

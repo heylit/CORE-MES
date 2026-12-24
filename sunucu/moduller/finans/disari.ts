@@ -13,6 +13,8 @@ export { acikSevkFaturaNolari } from './servis.ts';
 export { firmaPasifEngeli } from './servis.ts';
 // 2132c (karar 2132-1): satış siparişinden beklenen tahsilat; siparişlerin ucu yazar ve siler. Yetki denetlemez.
 export { beklenenTahsilatKaldir, beklenenTahsilatYaz } from './servis.ts';
+// 4895: siparişe bağlı satış faturalarının net tutarı (iade düşülür, iptal sayılmaz); sipariş adedi bunun altına inmez.
+export { siparisFaturalanani } from './sorgular.ts';
 export type { BeklenenTahsilatYazimi } from './servis.ts';
 // 911 b, 940 c: projeye bağlanan gider belgeleri ve seçicisi (tutar KDV hariç TL; FNS-48 yetkisi çağıranın ucundadır).
 export { giderBelgeleri, giderBelgesiSecenekleri } from './servis.ts';
