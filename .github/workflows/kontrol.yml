@@ -676,6 +676,9 @@ jobs:
       TMIV2_PG_BAGLANTI_SURE_MS: 30000
       TMIV2_PG_SORGU_SURE_MS: 30000
       TMIV2_PG_OKUMA_SURE_MS: 15000
+      # Test dosyaları göçlü şablon veritabanından kopyalanır (5018), Linux sunucu test işindeki gibi (4671).
+      TMIV2_TEST_SABLON_KULLANICI: tmiv2_test_kurucu
+      TMIV2_TEST_SABLON_PAROLA: tmiv2-kurucu
     defaults:
       run:
         shell: bash
@@ -724,6 +727,14 @@ jobs:
             -c "CREATE DATABASE $TMIV2_PG_TEST_DATABASE"
           "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
             -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
+      # Yalnız atılacak test sunucusunda: veritabanı açar ve atar, açık bağlantıyı kesebilir; tablo ve veri hakkı yoktur.
+      - name: Şablon kurucusu rolü
+        env:
+          PGPASSWORD: root
+        run: |
+          "$PGBIN/psql" -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "CREATE ROLE $TMIV2_TEST_SABLON_KULLANICI LOGIN CREATEDB PASSWORD '$TMIV2_TEST_SABLON_PAROLA'" \
+            -c "GRANT pg_signal_backend TO $TMIV2_TEST_SABLON_KULLANICI"
       # Çalıştırıcıdaki PostgreSQL 17'dir (2340); sürüm burada zorunlu tutulmaz, PG18 denetimi Linux sunucu test işindedir.
       # Hedef platformda boş veritabanına bütün göçler uygulanır; testler asıl veritabanı yokken koşsun diye sonra silinir.
       - name: Boş veritabanına bütün göçler (PostgreSQL sürümü yazdırılır)
