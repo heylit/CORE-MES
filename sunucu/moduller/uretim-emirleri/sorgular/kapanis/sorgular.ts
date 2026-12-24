@@ -177,9 +177,9 @@ export function adimKokleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ 
        FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.id WHERE z.derinlik > 0 ORDER BY z.adim, z.derinlik`, [[...isEmriIdleri]]);
 }
 
-// Hatalı parçanın kalite ya da rework adımının ait olduğu hatalı adım; öteki adımlarda null.
+// Kalite kararı adımının ait olduğu hatalı adım; öteki adımlarda null.
 export async function kararAdimininHatalisi(db: Db, isEmriId: number): Promise<number | null> {
-  return (await db.tek<{ id: number }>('SELECT is_emri_id AS id FROM uretim_emirleri_hatali_kaydi WHERE $1 IN (kalite_is_emri_id, rework_is_emri_id) LIMIT 1', [isEmriId]))?.id ?? null;
+  return (await db.tek<{ id: number }>('SELECT is_emri_id AS id FROM uretim_emirleri_hatali_kaydi WHERE kalite_is_emri_id = $1', [isEmriId]))?.id ?? null;
 }
 // 4852: verilen adımla aynı işi yapan adımlar: kendisi, bölünen adım, onun kollarındaki aynı operasyon ve hatalı partinin tekrar adımı.
 // Katılmış ve bitmiş kol da sayılır: kol katılınca sayımı ana emre yazılmaz. islenen: verilen adımın istasyonunda sayılan, hurda olmayan
