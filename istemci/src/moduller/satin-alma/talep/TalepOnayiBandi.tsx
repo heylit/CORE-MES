@@ -7,7 +7,8 @@ import { Link } from 'react-router-dom';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { eylemAdresi } from './eylem-adresi.ts';
 import { KENDI_TALEBI_METNI } from '../merkez/karar-onayi.ts';
-import { KararPenceresi, OnayOzeti } from '../onay/KararPenceresi.tsx';
+import { asiyorMu, ASIM_METNI, butceSatirlari, type ButceSatiri } from '../merkez/onay-butcesi.ts';
+import { butceOzeti, KararPenceresi, OnayOzeti } from '../onay/KararPenceresi.tsx';
 import { DURUM, SURE, anahtarlar, cagri } from './ortak.ts';
 
 // 4416 a: rozet sunucunun hesapladığı statüdür; reddedilen talep sahibindedir (ret notu yalnız sahibine gelir). Statü gelmezse saklanan durumun adı.
@@ -112,6 +113,11 @@ export function useFiyatOnayiPenceresi(): { ac: (t: Talebim, odak?: 'onay' | 're
     // Pencere yeniden açılınca saklanan eski tutar görünmez: her açılışta baştan okunur.
     enabled: fiyat, staleTime: 0, gcTime: 0,
   });
+  const butce = useQuery({
+    queryKey: ['satin-alma', 'onay-butcesi'], queryFn: () => cagri.get('/satin-alma-onay-butcesi', SURE), enabled: fiyat, staleTime: 0, gcTime: 0,
+  });
+  const butceSatir = butceSatirlari(butce.data ?? null, t?.id ?? '');
+  const engel = butce.data?.asimiOnaylar === false && butceSatir.some(asiyorMu) ? ASIM_METNI : null;
   const [not, notYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
   const karar = useMutation({
@@ -135,15 +141,15 @@ export function useFiyatOnayiPenceresi(): { ac: (t: Talebim, odak?: 'onay' | 're
     <KararPenceresi acik={t !== null} kapat={() => tYaz(null)} baslik={t ? `Fiyatı onayla: ${t.no.replaceAll('-', '\u2011')}` : 'Fiyatı onayla'}
       aciklama="Onaylanınca seçilen teklif siparişe hazır olur. Reddedilirse karar değerlendirmeye döner; not satın almacıya gider."
       konu={t && <><b>{t.baslik}</b>{t.talepEdenAdi ? ` · ${t.talepEdenAdi}` : ''}</>}
-      ozet={t && <FiyatOzeti yukleniyor={ozet.isFetching} veri={ozet.data ?? null} talep={t} />}
+      ozet={t && <FiyatOzeti yukleniyor={ozet.isFetching} veri={ozet.data ?? null} talep={t} butce={butceSatir} />}
       kalemler={(t?.kalemler ?? []).map((k) => ({ anahtar: k.id ?? k.ad, ad: k.ad, miktar: `${k.miktar ?? '–'} ${k.birim}` }))}
-      odak={odak} hazir={!ozet.isFetching} not={not} notYaz={notYaz} hata={hata} gidiyor={karar.isPending ? karar.variables.sonuc : null} ver={ver} />
+      uyari={engel} odak={odak} hazir={!ozet.isFetching && !butce.isFetching && engel === null} not={not} notYaz={notYaz} hata={hata} gidiyor={karar.isPending ? karar.variables.sonuc : null} ver={ver} />
   );
   return { ac: (x, o = 'onay') => { tYaz(x); odakYaz(o); notYaz(''); hataYaz(null); }, pencere };
 }
 
 type Degerlendirme = Awaited<ReturnType<typeof cagri.get<'/satin-alma-talepleri/:id/degerlendirme'>>>;
-function FiyatOzeti({ yukleniyor, veri, talep }: { yukleniyor: boolean; veri: Degerlendirme | null; talep: Talebim }) {
+function FiyatOzeti({ yukleniyor, veri, talep, butce }: { yukleniyor: boolean; veri: Degerlendirme | null; talep: Talebim; butce: readonly ButceSatiri[] }) {
   if (yukleniyor) return <p className="sa-talep-not">Teklifler okunuyor…</p>;
   if (!veri?.karar) return <p className="sa-talep-not">Kararın tutarı okunamadı. <Link className="sa-tl-bag" to={eylemAdresi(talep, 'onay')}>Karşılaştırmayı aç</Link></p>;
   const icerde = veri.teklifler.filter((q) => q.disarida === null && q.tlToplam !== null).map((q) => Number(q.tlToplam));
@@ -156,6 +162,7 @@ function FiyatOzeti({ yukleniyor, veri, talep }: { yukleniyor: boolean; veri: De
       { ad: 'En düşük teklif', sayi: true, deger: `${tl(enDusuk)}${fark !== null && fark > 0 ? ` (fark ${tl(String(fark)).replace(' ', '\u00a0')})` : ''}` },
       { ad: 'Teklif', deger: `${String(veri.teklifler.length)} firma` },
       ...(veri.karar.basamak ? [{ ad: 'Onay basamağı', deger: veri.karar.basamak }] : []),
+      ...butceOzeti(butce),
       { ad: 'Karşılaştırma', deger: <Link className="sa-tl-bag" to={eylemAdresi(talep, 'onay')}>Karşılaştırmayı aç</Link> },
     ]} />
   );
