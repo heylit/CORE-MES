@@ -5,8 +5,9 @@ import { sartliFasonOrtami, type Cevap, type Emir, type EmirGirdisi } from './sa
 
 // 4825: firmadaki parça kalitesine bakılmadan sayılır; red parça karantinaya red döner, yeni karar beklemez. GKK'lı fasonun iki düzeni:
 // 'karantina' (karar fason adımının kendisinde) ve 'eski' (arkasında ayrı GKK adımı).
-describe('stok: firmada red olan parçanın dönüşü (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { d, o, ekle, istek, kart, uretilen, cevir, firma, firmaKonumu, gonder, duzelt, olur, hizmetSiparisi, donus, muayene, yerde, istasyonda, denge, gorevMetni, oda, statu } = sartliFasonOrtami('stok_fason_red');
+// Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
+for (const paket of ['donus', 'ortak'] as const) describe(`stok: firmada red olan parçanın dönüşü, ${paket} (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  const { d, o, ekle, istek, kart, uretilen, cevir, firma, firmaKonumu, gonder, duzelt, olur, hizmetSiparisi, donus, muayene, yerde, istasyonda, denge, gorevMetni, oda, statu } = sartliFasonOrtami(`stok_fason_red_${paket}`);
 
   let sira = 0;
   type Adim = { durum: string; saglam: number | null; kabul: number | null };
@@ -32,6 +33,7 @@ describe('stok: firmada red olan parçanın dönüşü (gerçek PostgreSQL)', { 
       ...(serbestAdet === undefined ? {} : { serbestMiktarlar: [{ partiId: e.parti, miktar: String(serbestAdet * e.birim) }] }),
     });
   };
+  if (paket === 'donus') {
   for (const rota of ['girdili', 'girdisiz'] as const) {
     const birim = rota === 'girdili' ? 2.5 : 1;
     const x = (l: Partial<Record<KaliteDurumu, number>>) => Object.fromEntries(Object.entries(l).map(([k, n]) => [k, n * birim]));
@@ -244,7 +246,9 @@ describe('stok: firmada red olan parçanın dönüşü (gerçek PostgreSQL)', { 
       await denge();
     });
   }
+  }
 
+  if (paket === 'ortak') {
   for (const emirsiz of [false, true]) {
     test(`4825 T21: aynı lottan iki emir aynı firmadayken biri ötekinin red parçasını alamaz (${emirsiz ? 'uygunsuzluk lota' : 'karar emre'} yazılmış)`, async () => {
       const f = await firma();
@@ -360,4 +364,5 @@ describe('stok: firmada red olan parçanın dönüşü (gerçek PostgreSQL)', { 
     assert.deepEqual([d.durum, await donenler(e), await yerde(e, { tur: 'karantina' })], [409, [3, 0], { karar_bekliyor: 5, red: 2.5 }], JSON.stringify(d.govde));
     await denge();
   });
+  }
 });

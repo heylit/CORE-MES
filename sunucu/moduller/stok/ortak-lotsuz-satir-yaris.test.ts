@@ -8,8 +8,9 @@ import { ortakLotsuzOrtami } from './ortak-lotsuz-satir-ortak.test.ts';
 import { teslimAl } from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
 
-describe('stok: ortak lotsuz satırda aynı anda koşan işler (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { yer, alindi, basla, bitir, denge, emirAc, gonder, kisi, o, op10, say, statu, tx, lotsuzGetir, ortak, net, satir, ACIK, KAPALI, YERINDE, LOTLU, kollu, ustSayar, iptal, freze } = ortakLotsuzOrtami('stokortakyaris');
+// Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
+for (const paket of ['teslim', 'kol'] as const) describe(`stok: ortak lotsuz satırda aynı anda koşan işler, ${paket} (gerçek PostgreSQL)`, { timeout: 240_000 }, () => {
+  const { yer, alindi, basla, bitir, denge, emirAc, gonder, kisi, o, op10, say, statu, tx, lotsuzGetir, ortak, net, satir, ACIK, KAPALI, YERINDE, LOTLU, kollu, ustSayar, iptal, freze } = ortakLotsuzOrtami(`stokortakyaris_${paket}`);
 
   // Stok satırları tutulurken iki iş kilitte buluşur; sonra ikisi de koşar.
   const birlikte = async (isler: (() => Promise<unknown>)[]): Promise<void> => {
@@ -24,6 +25,7 @@ describe('stok: ortak lotsuz satırda aynı anda koşan işler (gerçek PostgreS
   };
   const al = async (t: Teslim, miktar: number): Promise<void> => { const alan = await kisi('yonetici'); await tx((db) => teslimAl(db, alan, t.id, { surum: t.surum, alinan: String(miktar) })); };
   const turlar = [0, 1, 2, 3, 4, 5, 6, 7];
+  if (paket === 'teslim') {
   test('K24a: satır yokken iki emrin kapanışı aynı anda; ikisi de kapanır', async () => {
     for (const i of turlar) {
       const x = await ortak(2, 2);
@@ -73,6 +75,9 @@ describe('stok: ortak lotsuz satırda aynı anda koşan işler (gerçek PostgreS
       await denge();
     }
   });
+  }
+
+  if (paket === 'kol') {
   test('birleşme planı olmayan kolun iptali ile üstün sayımı aynı anda; eksi bir kez kapanır, toplam doğru', async () => {
     // Bu iki iş ayrılanın taşınmasında birbirini kilitleyebilir (kapanıştan bağımsız): düşen iş, ekrandaki gibi yeniden denenir.
     const yinele = (f: () => Promise<unknown>) => async (): Promise<unknown> => { try { return await f(); } catch { return f(); } };
@@ -121,4 +126,5 @@ describe('stok: ortak lotsuz satırda aynı anda koşan işler (gerçek PostgreS
     };
     assert.equal(await olc(5), await olc(1));
   });
+  }
 });

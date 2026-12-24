@@ -26,7 +26,8 @@ import { SARTLI_OKUTULMAZ } from './servis/teslim.ts';
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T & { mesaj?: string } }
 
-describe('stok: şartlı kabul edilen parçanın teslimi (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
+// Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
+for (const paket of ['sepet', 'sayim'] as const) describe(`stok: şartlı kabul edilen parçanın teslimi, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   const cerezler = new Map<string, string>();
@@ -124,7 +125,7 @@ describe('stok: şartlı kabul edilen parçanın teslimi (gerçek PostgreSQL)', 
   };
 
   before(async () => {
-    ortam = await testVeritabaniKur('stok_sartli_teslim');
+    ortam = await testVeritabaniKur(`stok_sartli_teslim_${paket}`);
     await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     kisiler.set('yonetici', await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA })));
@@ -227,6 +228,7 @@ describe('stok: şartlı kabul edilen parçanın teslimi (gerçek PostgreSQL)', 
     freze = await istasyon('talasli');
   });
 
+  if (paket === 'sepet') {
   test('şartlı parça çıkan ve gelen listede serbest parçadan ayrı satırdır; karar beklerken ve red olunca çekilemez', async () => {
     const { e, kayit } = await ayir(9, 1, { hammadde: 30 });
     assert.deepEqual([await cikan(e), await gelen(e)], [[['serbest', 9]], [['serbest', 9]]]);
@@ -403,7 +405,9 @@ describe('stok: şartlı kabul edilen parçanın teslimi (gerçek PostgreSQL)', 
     await olur(cek(e, 2));
     assert.deepEqual([(await onizle()).govde.mesaj, await yerde(e.ist.konum)], [SARTLI_OKUTULMAZ, [0, 1]]);
   });
+  }
 
+  if (paket === 'sayim') {
   const op20 = (e: Emir) => ekle('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [e.id]);
   const terminalSay = async (e: Emir, adet: number): Promise<void> => {
     const operator = await kisi('operator');
@@ -655,4 +659,5 @@ describe('stok: şartlı kabul edilen parçanın teslimi (gerçek PostgreSQL)', 
     const iade = await o().vt.sorgu<{ m: string }>('SELECT miktar::text AS m FROM stok_teslim WHERE kaynak_kimligi = $1', [`itiraz:${String(t.id)}`]);
     assert.deepEqual(iade.map((x) => Number(x.m)), [1]);
   });
+  }
 });
