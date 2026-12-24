@@ -19,8 +19,8 @@ const cevap = (maliyetGorunur: boolean): OeeCevabi => ({
   isMerkezleri: [{ id: 1, kod: 'IM-A', ad: 'Deneme merkez', ...olcu() }],
   istasyonlar: [{ id: 2, kod: 'IS-A', ad: 'Deneme istasyon', isMerkeziId: 1, ...olcu({ suresizSaglam: 4 }) }],
   makineler: [
-    { id: 3, kod: 'M-1', ad: 'Deneme makine 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, standartAsildi: false, ...olcu({ oee: 0.5 }) },
-    { id: 4, kod: 'M-2', ad: 'Deneme makine 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, standartAsildi: false, ...olcu({ planliDk: null, oee: null, kisiPayi: null }) },
+    { id: 3, kod: 'M-1', ad: 'Deneme makine 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, vardiyaTanimli: true, standartAsildi: false, ...olcu({ oee: 0.5 }) },
+    { id: 4, kod: 'M-2', ad: 'Deneme makine 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, vardiyaTanimli: true, standartAsildi: false, ...olcu({ planliDk: null, oee: null, kisiPayi: null }) },
   ],
 });
 
@@ -67,8 +67,8 @@ describe('OEE ekranı', () => {
     donemiUnut();
     const c = cevap(true);
     c.makineler[0] = { ...c.makineler[0]!, kaynak: 'tezgah' };
-    c.makineler[1] = { ...c.makineler[1]!, kaynak: 'karma', veriBosluguDk: 90, standartAsildi: false };
-    c.makineler.push({ ...c.makineler[1]!, id: 5, kod: 'M-3', ad: 'Deneme makine 3', kaynak: 'terminal', veriBosluguDk: 0, standartAsildi: false });
+    c.makineler[1] = { ...c.makineler[1]!, kaynak: 'karma', veriBosluguDk: 90, vardiyaTanimli: true, standartAsildi: false };
+    c.makineler.push({ ...c.makineler[1]!, id: 5, kod: 'M-3', ad: 'Deneme makine 3', kaynak: 'terminal', veriBosluguDk: 0, vardiyaTanimli: true, standartAsildi: false });
     vi.unstubAllGlobals();
     sunucuKur(() => json(200, c));
     cizdir(<Oee />);

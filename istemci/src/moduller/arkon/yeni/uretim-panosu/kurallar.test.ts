@@ -98,6 +98,10 @@ describe('tesis seçimi', () => {
     expect(t.hedef!.kaynaklar.map((k) => k.ad)).toEqual(['ORN Kişi B']);
     expect(tesiseGore(c, null).ozet).toEqual(c.ozet);
     expect(tesiseGore(c, null).makine!.oee.tesis.oee).toBe(0.5);
+    const v = { ...c, makine: { ...c.makine!, oee: { ...c.makine!.oee, vardiyasiz: 2 } } };
+    const calisan = (x: typeof c) => kutuGorunumleri(x).find((k) => k.kutu === 'calisan')?.alt;
+    expect([calisan(v), calisan(c)]).toEqual(['OEE %50, vardiyasız 2 makine hesapta yok', 'OEE %50']);
+    expect(tesiseGore(v, (kod) => kod === 'ORN-S2').makine!.oee.vardiyasiz).toBe(0);
   });
   it('işe bağlı olmayan sapma: plan olayı her tesiste, emir olayı emrin işleri o tesisteyse durur', () => {
     const olay = (id: number, uretimEmriId: number | null) => ({

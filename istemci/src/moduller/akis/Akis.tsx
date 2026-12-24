@@ -10,14 +10,15 @@ import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { ustKayitAdetMetni } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { tarihMetni, tarihSaatMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
+import { TARIHLER_TUTMUYOR, tarihMetni, tarihSaatMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { BOLUM_ADLARI, BOLUM_SIRASI, eksen, parcalar, sureMetni, yolculukDagilimi, yuzdeMetni } from './gorunum.ts';
 import { AdimCubuklari, BilesimLejanti, bilesimBasligi, KilometreTaslari, SureCubugu } from './Bilesim.tsx';
 import './akis.css';
 
 type EmirSatiri = EmirListesiCevabi['satirlar'][number];
 
-const olcuMetni = (o: Olcu): string => (o.dk === null ? 'Veri yok' : `${sureMetni(o.dk)}${o.acik ? ' (sürüyor)' : ''}`);
+const olcuMetni = (o: Olcu): string => (o.ters === true ? TARIHLER_TUTMUYOR : o.dk === null ? 'Veri yok' : `${sureMetni(o.dk)}${o.acik ? ' (sürüyor)' : ''}`);
+const olcuCsv = (o: Olcu): string | number => (o.ters === true ? TARIHLER_TUTMUYOR : o.dk ?? '');
 
 const EMIR_SUTUNLARI: readonly Sutun<EmirSatiri>[] = [
   { anahtar: 'no', baslik: 'Emir', mono: true, kirilmaz: true, hucre: (e) => <Link to={`/akis/${String(e.id)}`}>{e.emirNo}</Link> },
@@ -26,9 +27,9 @@ const EMIR_SUTUNLARI: readonly Sutun<EmirSatiri>[] = [
   { anahtar: 'dagilim', baslik: 'Süre nereye gitti', kartta: true, kartTamSatir: true, suzgecsiz: true, csv: false,
     hucre: (e) => { const p = parcalar(e.ozet.dagilim); return p.length === 0 ? <span className="tc-akis-not">Zaman kaydı yok</span> : <SureCubugu parcalar={p} etiket={e.emirNo} />; } },
   { anahtar: 'uctanUca', baslik: 'Uçtan uca', hizala: 'sag', kirilmaz: true, kartta: true, suzgecsiz: true,
-    hucre: (e) => olcuMetni(e.ozet.uctanUca), csv: (e) => e.ozet.uctanUca.dk ?? '' },
+    hucre: (e) => olcuMetni(e.ozet.uctanUca), csv: (e) => olcuCsv(e.ozet.uctanUca) },
   { anahtar: 'uretimAkis', baslik: 'Üretim akışı', hizala: 'sag', kirilmaz: true, kartta: true, suzgecsiz: true,
-    hucre: (e) => olcuMetni(e.ozet.uretimAkis), csv: (e) => e.ozet.uretimAkis.dk ?? '' },
+    hucre: (e) => olcuMetni(e.ozet.uretimAkis), csv: (e) => olcuCsv(e.ozet.uretimAkis) },
   { anahtar: 'verim', baslik: 'Akış verimi', hizala: 'sag', kirilmaz: true, kartta: true, suzgecsiz: true,
     hucre: (e) => (e.ozet.akisVerimi === null ? '–' : yuzdeMetni(e.ozet.akisVerimi)), csv: (e) => e.ozet.akisVerimi ?? '' },
   { anahtar: 'enUzun', baslik: 'En uzun bekleme', kirilmaz: true, suzgecsiz: true,
@@ -136,7 +137,7 @@ const HAMMADDE_SUTUNLARI: readonly Sutun<HammaddePartisi>[] = [
   { anahtar: 'lot', baslik: 'Lot', mono: true, hucre: (h) => h.lotNo ?? `Parti ${String(h.partiId)}` },
   { anahtar: 'kabul', baslik: 'Mal kabul', kirilmaz: true, hucre: (h) => tarihSaatMetni(h.malKabul) },
   { anahtar: 'kullanim', baslik: 'İlk kullanım', kirilmaz: true, hucre: (h) => tarihSaatMetni(h.kullanim) },
-  { anahtar: 'bekleme', baslik: 'Depoda bekleme', hizala: 'sag', hucre: (h) => sureMetni(h.beklemeDk) },
+  { anahtar: 'bekleme', baslik: 'Depoda bekleme', hizala: 'sag', hucre: (h) => (h.ters === true ? TARIHLER_TUTMUYOR : sureMetni(h.beklemeDk)) },
 ];
 
 function Yolculuk({ a }: { a: EmirAkisiCevabi }) {

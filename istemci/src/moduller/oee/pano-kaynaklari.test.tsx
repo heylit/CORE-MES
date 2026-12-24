@@ -26,9 +26,11 @@ describe('oee grafikleri (kart 1773)', () => {
   });
 
   it('4804: karar bekleyen parça bileşen grafiğinin alt yazısında söylenir; yoksa yazılmaz', () => {
-    const c = (kararBekleyen: number) => ({ tesis: { kararBekleyen } }) as unknown as OeeCevabi;
+    const c = (kararBekleyen: number) => ({ tesis: { kararBekleyen }, makineler: [] }) as unknown as OeeCevabi;
     expect(bilesenAltYazisi(30, c(3))).toBe('Son 30 gün; OEE üçünün çarpımıdır; 3 parça karar bekliyor, kaliteye girmedi');
     expect(bilesenAltYazisi(30, c(0))).toBe('Son 30 gün; OEE üçünün çarpımıdır');
+    const vardiyasiz = { tesis: { kararBekleyen: 0 }, makineler: [{ kod: 'ORN-M1', vardiyaTanimli: true }, { kod: 'ORN-M2', vardiyaTanimli: false }] } as unknown as OeeCevabi;
+    expect(bilesenAltYazisi(30, vardiyasiz)).toBe('Son 30 gün; OEE üçünün çarpımıdır; vardiyasız 1 makine hesapta yok');
     expect(bilesenAltYazisi(30, undefined)).toBe('Son 30 gün; OEE üçünün çarpımıdır');
   });
 });

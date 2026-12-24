@@ -29,10 +29,10 @@ const cevap = (): OeeCevabi => ({
     { id: 6, kod: 'IS-B', ad: 'Freze hattı', isMerkeziId: 5, ...olcu({ oee: 0.9 }) },
   ],
   makineler: [
-    { id: 3, kod: 'M-1', ad: 'Torna 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, standartAsildi: false, ...olcu({ oee: 0.5, kullanilabilirlik: 0.55 }) },
-    { id: 4, kod: 'M-2', ad: 'Torna 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, standartAsildi: false, ...olcu({ oee: 0.9 }) },
-    { id: 7, kod: 'M-3', ad: 'Freze 1', istasyonId: 6, isMerkeziId: 5, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, standartAsildi: false, ...olcu({ oee: 0.7 }) },
-    { id: 8, kod: 'M-4', ad: 'Freze 2', istasyonId: 6, isMerkeziId: 5, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, standartAsildi: false, ...olcu({ veriEksik: true, oee: null, performans: null, teep: null }) },
+    { id: 3, kod: 'M-1', ad: 'Torna 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, vardiyaTanimli: true, standartAsildi: false, ...olcu({ oee: 0.5, kullanilabilirlik: 0.55 }) },
+    { id: 4, kod: 'M-2', ad: 'Torna 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, vardiyaTanimli: true, standartAsildi: false, ...olcu({ oee: 0.9 }) },
+    { id: 7, kod: 'M-3', ad: 'Freze 1', istasyonId: 6, isMerkeziId: 5, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, vardiyaTanimli: true, standartAsildi: false, ...olcu({ oee: 0.7 }) },
+    { id: 8, kod: 'M-4', ad: 'Freze 2', istasyonId: 6, isMerkeziId: 5, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, vardiyaTanimli: true, standartAsildi: false, ...olcu({ veriEksik: true, oee: null, performans: null, teep: null }) },
   ],
 });
 
@@ -49,6 +49,30 @@ describe('OEE tek sayfa (4084)', () => {
     const maddeler = IKINCI_MENU_TANIMLARI.find((t) => t.kok === '/oee')!.gruplar.flatMap((g) => g.maddeler);
     expect(maddeler.map((m) => m.yol)).toEqual(['/oee']);
     expect(rotalar.map((r) => r.yol)).toEqual(['/oee']);
+  });
+
+  it('OE-22: vardiyası girilmemiş makine üstte koduyla, satırında ve grup başlığında yazar; ortalama kartında veri eksik sayılmaz', async () => {
+    const c = cevap();
+    Object.assign(c.makineler[2]!, { vardiyaTanimli: false, planliDk: null, oee: null, performans: null, kullanilabilirlik: null, teep: null });
+    ciz(c);
+    expect(await screen.findByText('Vardiyası girilmemiş, hesaba girmedi: M-3.')).toBeTruthy();
+    const tablo = screen.getByRole('table', { name: 'Makineler' });
+    expect(within(within(tablo).getByText('M-3').closest('tr')!).getByText('Vardiyası yok')).toBeTruthy();
+    const baslik = within(tablo).getByText('IM-B Freze').closest('tr')!;
+    expect(baslik.textContent).toContain('Vardiyası yok: 1');
+    expect(baslik.textContent).toContain('Veri eksik: 1');
+    expect(within(tablo).getByText('IM-A Torna').closest('tr')!.textContent).not.toContain('Vardiyası yok');
+  });
+
+  it('OE-22: hepsi vardiyasızsa üst kartlarda adet ve süre sıfır yazmaz; çok makinede ilk beşi ve kalanın sayısı yazılır', async () => {
+    const c = cevap();
+    c.makineler = Array.from({ length: 8 }, (_, i) => ({ ...c.makineler[0]!, id: 100 + i, kod: `ORN-M${String(i + 1)}`, vardiyaTanimli: false, planliDk: null, oee: null }));
+    c.tesis = olcu({ planliDk: null, takvimDk: 0, calismaDk: 0, saglam: 0, hurda: 0, oee: null, kalite: null, performans: null, kullanilabilirlik: null, teep: null });
+    ciz(c);
+    expect(await screen.findByText('Vardiyası girilmemiş, hesaba girmedi: ORN-M1, ORN-M2, ORN-M3, ORN-M4, ORN-M5 ve 3 makine daha.')).toBeTruthy();
+    expect(screen.queryByText(/^0 sağlam/)).toBeNull();
+    expect(screen.queryByText(/0 makine-saat/)).toBeNull();
+    expect(screen.getAllByText('Hesaba giren makine yok')).toHaveLength(5);
   });
 
   it('ısı haritası: oran hücresi %85 ve üstü iyi, %60-85 orta, %60 altı zayıf tonla boyanır; TEEP boyanmaz', async () => {

@@ -7,6 +7,7 @@ import {
   blokGorurMu, devredenVardiya, goruntuyuSuz, isEtiketi, isleriAyir, mesajSatiri, oncekiKaynaklari, oncekiSatirlariniSuz, gundemSirasiGecerliMi, hatirlatmaBasligi, notDegistirirMi, notYazilirMi, oeeTonu, oncekiGun, sureMetni, yuzde, hazirlikGoruntuBlogu, hazirlikKaynaklari, hazirlikSatirlariniSuz, projeHazirlikBlogu, projesizHazirlikBlogu,
   rfqDosyaBlogu, rfqOnTeknikBlogu, rfqOzetBlogu, rfqsizBlok,
 } from './kurallar.ts';
+import { uretimBlogu } from './girdiler.ts';
 import type { GirdiBloguVerisi } from '#paylasilan/sozlesme/toplantilar.ts';
 
 test('TOP-1: toplantı tesis saatiyle aynı gün biter', () => {
@@ -248,4 +249,10 @@ test('TOP-21 (4057 a): RFQ bağı yalnız RFQ konusunda ve tek; önceki bağ yen
     "RFQ'ya yazıldı · Sertifika: Muayene belgesi (3.1)");
   assert.deepEqual([rfqDegisirMi({ deger: 'risk', not: null }, { deger: 'risk', not: null }), rfqDegisirMi({ deger: 'risk', not: null }, { deger: 'risk', not: 'x' })], [false, true]);
   assert.equal(rfqTutanakNotu({ etiket: 'Ödeme', deger: 'x', not: 'y'.repeat(2000), secenekler: [] }).length, 1000);
+});
+
+test('üretim girdisi bütün sayılanı yazar: vardiyası girilmemiş makinenin adedi orana girmese de toplantıda görünür (4924 D3)', () => {
+  const istasyon = { saglam: 0, hurda: 0, red: 0, sayilan: { saglam: 12, hurda: 5 } } as Parameters<typeof uretimBlogu>[0][number];
+  const b = uretimBlogu([istasyon, { ...istasyon, saglam: 80, sayilan: { saglam: 80, hurda: 3 } }]);
+  assert.deepEqual([b.ozet, ...b.satirlar.map((x) => x.deger)], ['92 sağlam', '92', '8', '%8']);
 });

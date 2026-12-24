@@ -1,4 +1,5 @@
 import type { AdimOlcusu, KartAkisiCevabi, KartAni, KartAniTuru, KartKonumuTuru, KartOzetleriCevabi, SureOzeti } from '#paylasilan/sozlesme/akis.ts';
+import { TARIHLER_TUTMUYOR } from '../../ortak/veri/zaman-metni.ts';
 
 // Refakat kartı sayfasının saf hesabı (kart #708): Akış Süresi'nin kart cevabından rotanın aşamalarını (lot, stok, operasyon, sırada
 // ve kapanış), lead dağılımını, özet kutularını ve iki tablonun satırlarını kurar. Saat girdidir (cevaptaki "şimdi"); sayılar
@@ -534,6 +535,7 @@ export function islemPlaniDk(d: KartAkisiCevabi): number | null {
   return l.every((x) => x === null) ? null : Math.round(l.reduce<number>((t, x) => t + (x ?? 0), 0));
 }
 
+export const leadMetni = (lead: KartAkisiCevabi['lead']): string => (lead.ters === true ? TARIHLER_TUTMUYOR : `${sureMetni(lead.dk)}${lead.acik ? ' (sürüyor)' : ''}`);
 export interface OzetKutusu { ad: string; deger: string; fark: string; ton: Ton }
 export function ozetKutulari(d: KartAkisiCevabi, dagilim: LeadDagilimi | null): OzetKutusu[] {
   const planLead = planLeadDk(d);
@@ -547,7 +549,7 @@ export function ozetKutulari(d: KartAkisiCevabi, dagilim: LeadDagilimi | null): 
   const malKabul = d.hammadde.reduce<number | null>((m, h) => (h.malKabul === null ? m : m === null ? an(h.malKabul) : Math.min(m, an(h.malKabul))), null);
   return [
     {
-      ad: 'Lead time · gerçek', deger: `${sureMetni(d.lead.dk)}${d.lead.acik ? ' (sürüyor)' : ''}`,
+      ad: 'Lead time · gerçek', deger: leadMetni(d.lead),
       // Açık kartın lead'i plana henüz ulaşmadıysa eksi yüzde yerine kalan süre: yüzde ancak lead kapanınca ya da planı aşınca anlamlıdır.
       fark: plan === null ? 'plan yok' : `${planLead === null ? 'işlem planı' : 'plan'} ${sureMetni(plan)}${leadFark === null ? ''
         : d.lead.acik && leadFark < 0 && d.lead.dk !== null ? ` · ${sureMetni(plan - d.lead.dk)} kaldı` : ` · ${farkMetni(leadFark)}`}`,

@@ -216,6 +216,21 @@ export async function partiGirisZamanlari(db: Db, partiIdler: number[]): Promise
   return new Map((await sorgular.partiGirisZamanlari(db, [...new Set(partiIdler)])).map(({ partiId, ...p }) => [partiId, p]));
 }
 
+// Üretim lotunun partisinin mal kabulle gelen kaynak partileri (akış süresi). Kaynağı olmayan parti haritada yoktur.
+export async function partiKaynaklari(db: Db, partiIdler: number[]): Promise<Map<number, number[]>> {
+  const kaynaklar = new Map<number, number[]>();
+  if (partiIdler.length === 0) return kaynaklar;
+  for (const k of await sorgular.partiKaynaklari(db, [...new Set(partiIdler)])) kaynaklar.set(k.partiId, [...(kaynaklar.get(k.partiId) ?? []), k.kaynakId]);
+  return kaynaklar;
+}
+
+// 4924 D3: elle üretim girişinin hammadde sorusu. Girişten önce çağrılır; dönen okuma, girişin yazdığı çıkışların partisini ayırır.
+export type { EmirHammaddesi } from './sorgular.ts';
+export async function hammaddeGirisiIzle(db: Db): Promise<(uretimEmriId: number, urunId: number) => Promise<sorgular.EmirHammaddesi[]>> {
+  const son = await sorgular.sonHareketId(db);
+  return (uretimEmriId, urunId) => sorgular.emrinHammaddeGirisleri(db, uretimEmriId, urunId, son);
+}
+
 // 3118: partinin tedarikçi parti no, döküm no ve sertifika no'su (Kalite Merkezi GKK formu). Olmayan parti haritada yoktur; yetki denetlemez.
 export interface PartiKimligi { tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null }
 export async function partiKimlikleri(db: Db, partiIdler: readonly number[]): Promise<Map<number, PartiKimligi>> {

@@ -5,6 +5,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { AsimlarCevabi, Emir, EmirDurumu, KaliteKarari, KartEmri, KatilimCevabi, RefakatKartiCevabi, SayimKaydi, SureOzetiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ACIK_EMIR_DURUMLARI, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { baslamaGunluMu } from './elle-hareket-kurallar.ts';
 import { adimlardanGorunum, hazirligiKapatanEmir, kontrolAdimiMi, SAYIM_DUZELTME_ISLEMI, ustKaydinOzeti } from './kurallar.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { hataliKaydet } from './hatali-parca.ts';
@@ -21,7 +22,7 @@ import './is-olayi-bildirimi.ts';
 import { elleSayimVar as elleSayimVarOku, emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTakvimSatirlariOku, type CalisilanMakine, calisilanMakineleriGetir } from './sorgular.ts';
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
-  adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir, akisKullanimlariGetir,
+  adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir, akisKullanimlariGetir, gunluBaslamalariGetir,
   tasinanGirdiGetir, birlesmisKollar, katildigiEmirler, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ihtiyaciBitenEmirleriGetir, yeniBitenEmirleriGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, isEmriMakineAdetleriGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir, durusSureleriGetir, hurdaNedeniAdetleriGetir, istasyonlarinAcikIsleriGetir, type IstasyonAcikIsi,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, istasyonSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir, makineDuruslariGetir,
 } from './sorgular.ts';
@@ -1029,6 +1030,8 @@ export interface EmirAkisKaydi {
   fason: AkisFasonSatiri[];
   // 4851: SmartES'in başlattığı adımın tezgâhta olmadığı aralıklar (süre özeti bunları düşer).
   tezgahsiz: { isEmriId: number; bas: string; bitis: string | null }[];
+  // Emrin başlamasını yalnız günüyle yazılmış bir giriş verdi (elle ya da Geçmiş giriş): saati bilinmez.
+  baslamaGunlu: boolean;
 }
 // İş emri süre özetinin saf hesabı: Akış Süresi refakat kartının adımdaki penceresini ve sayımlarını aynı kuralla ölçer (kart #708).
 export { isEmriSureOzeti as sureOzetiHesapla } from './kurallar.ts';
@@ -1044,6 +1047,7 @@ export async function emirAkisKaydi(db: Db, emirId: number): Promise<EmirAkisKay
     kullanimlar: await akisKullanimlariGetir(db, isEmirleri.map((i) => i.id)),
     sayimlar: await akisSayimlariGetir(db, emirId), fason: await akisFasonGetir(db, emirId),
     tezgahsiz: await tezgahsizAraliklarGetir(db, isEmirleri.map((i) => i.id)),
+    baslamaGunlu: baslamaGunluMu(baslama, await gunluBaslamalariGetir(db, emirId)),
   };
 }
 
@@ -1174,6 +1178,8 @@ export { SMARTES_CALISIYOR } from './servis.ts';
 export const sahaAtamasiCozucusu = (cozucu: servis.SahaAtamasiCozucusu | null): void => servis.sahaAtamasiCozucusuKaydet(cozucu);
 // 4248 E1: Arkon, elle giriş sağlamının ilk parça isteğini verir (kablolama.ts); kayıtsızsa emir başına eski kural (327 a).
 export { elleIlkParcaCozucusuKaydet as elleIlkParcaCozucusu } from './elle-hareket.ts';
+// 4924 D3: stok, emrin mal kabulle girmiş hammaddelerini verir (kablolama.ts); kayıtsızsa elle girişte hammadde sorusu yoktur.
+export { hammaddeGirisiCozucusuKaydet as hammaddeGirisiCozucusu } from './hammadde-once.ts';
 // 3784: saha ataması çalışan adımı aynı işlemde duraklatır; duruştaki adım CAKISMA. Kapsam ve kilit komutunkiyle aynıdır.
 export const atamaIcinDuraklat = (db: Db, kullanici: Kullanici, isEmriId: number) => servis.atamaIcinDuraklat(db, uretenKisi(kullanici), isEmriId);
 export const payIcinMakineyiBirak = (db: Db, kullanici: Kullanici, isEmriId: number, makineId: number) => servis.payIcinMakineyiBirak(db, uretenKisi(kullanici), isEmriId, makineId);

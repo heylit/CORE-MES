@@ -17,6 +17,7 @@ import { adimaGiren, adimliListe, emirdenGiren, fasonaGidenleKoru, fasonSayaclar
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
+import { hammaddeOnceSorusu } from './hammadde-once.ts';
 import { elleEngelIzleri, elleEngelleriyle, elleEngelNoktasi, elleEylemi } from './kural-gecisi.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import { ELLE_ENGEL_ADI, type ElleEngeli } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
@@ -104,6 +105,7 @@ export async function elleHareketYaz(
   const ilkParca = ilkParcaCozucusu === null ? undefined : await ilkParcaCozucusu(db, adim.id, adim.istasyonId);
   const aralik = zaman.aralik === null ? null : { bas: iso(zaman.aralik.bas), bit: iso(zaman.aralik.bit) };
   const kapsam = { adim: adim.id, makineId, ...(aralik === null ? { kullanimsiz: true } : {}) };
+  const hammaddeyiSor = await hammaddeOnceSorusu(db, { id, urunId: e.malzemeNo }, g);
   const uyarilar: (string | null)[] = [];
   let oneCekilen: string | null = null;
   let acikKaldi: string | null = null;
@@ -131,6 +133,7 @@ export async function elleHareketYaz(
       const saglam = { tur: 'saglam' as const, adet: g.saglam };
       uyarilar.push((await servis.kayitAniyla(db, sayimAni, () => servis.emirSayim(db, g.operatorId, id, saglam, { isEmriId: adim.id, ilkParca }), kapsam)).uyari);
     }
+    await hammaddeyiSor();
     if (secenek.bitir === true || once + g.saglam + g.hurda === giren) {
       const b = await kendiligindenBitir(db, g.operatorId, id, adim.id, sayimAni, kapsam);
       acikKaldi = b.acikKaldi;

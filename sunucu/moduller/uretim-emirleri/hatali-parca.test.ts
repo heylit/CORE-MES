@@ -25,6 +25,7 @@ import { hurdaSayimiYansitUyarili } from '../stok/disari.ts';
 import { elleHareketSecenekleri } from './elle-hareket.ts';
 import { adimaGiren, adimlariKoy, birlesmePlani, bolmeDurumu, fasonGidis, isEmirleriniYenile, kilitliEmriBol, partiKomutuReddi, partileriBirlestir, partiyiBol, reworkAdimiYaz } from './is-emri-servis.ts';
 import { emirKapat } from './kapanis.ts';
+import { haftaninSayimi } from './haftalik-rapor/sorgular.ts';
 import { bitisiGeriAl, emrinIlerlemesi } from './servis.ts';
 import { isEmirleriGetir, ustEmirBul } from './sorgular.ts';
 import {
@@ -500,13 +501,18 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.deepEqual(kolAdimi.get(30)?.onculler?.map((x) => x.id), [kolAdimi.get(20)?.id]);
   });
 
+  // saat-serbest: karar anını sunucu yazar.
+  const buSaat = async () => (await tx((db) => haftaninSayimi(db, new Date(Date.now() - 3_600_000), new Date(Date.now() + 3_600_000), []))).hurda;
   test('4694-1 a: kaymadan sonra hurda ve red kolun bütün açık adımlarını kapatır; emir 8 ile sürer', async () => {
     for (const karar of ['hurda', 'red'] as const) {
       const { id, kol, kayit } = await karariBekleyen(4);
       await akisli(id, 30);
       await adimiYap(id, 8);
       assert.equal(await birlesmeOpu(kol), 40);
+      const once = await buSaat();
       await tx((db) => hataliKarariVer(db, yonetici, kayit, { karar, not: null, ncrKimlik: null }));
+      // 4924 D3: hurda kararı verildiği anın haftasına girer, red girmez.
+      assert.deepEqual([(await buSaat()) - once], [karar === 'hurda' ? 2 : 0], karar);
       assert.deepEqual(await kolunOplari(kol), [[15, 'tamam']], karar);
       assert.deepEqual(await hedefleri(id), [[40, 8]], karar);
     }

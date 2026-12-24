@@ -76,6 +76,12 @@ describe('refakat kartının rotası (kart #708)', () => {
     expect(d.parcalar.reduce((s, p) => s + p.pay, 0)).toBeCloseTo(1);
   });
 
+  it('4924 D3: kart işin bitişinden sonra açıldıysa lead yerine "Tarihler tutmuyor" yazar, dağılım çizilmez', () => {
+    const ters = { ...ORNEK_AKIS, lead: { dk: null, acik: false, ters: true } };
+    expect(leadDagilimi(ters)).toBeNull();
+    expect(ozetKutulari(ters, null).slice(0, 2).map((k) => k.deger)).toEqual(['Tarihler tutmuyor', '—']);
+  });
+
   it('özet kutuları, cycle çubukları, süre özeti ve tekli dizi', () => {
     expect(kartAdedi(ORNEK_AKIS)).toBe(52);
     expect(islemPlaniDk(ORNEK_AKIS)).toBe(316);

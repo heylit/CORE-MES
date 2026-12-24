@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { GunluBaslama } from '../../elle-hareket-kurallar.ts';
 import type { AdimOnculu } from '../../kurallar.ts';
 import { DAL_VE_ONCUL, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import type { OlaySatiri } from '../emir/sorgular.ts';
@@ -33,6 +34,19 @@ export function akisEmriGetir(db: Db, emirId: number): Promise<AkisEmirSatiri | 
     `SELECT e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.adet, e.durum, ${ISO('e.acilma')} AS acilma,
             ${NULLU_ISO('e.baslama')} AS baslama, ${NULLU_ISO('e.bitis')} AS bitis, ${TARIH('e.teslim')} AS teslim
        FROM uretim_emri e WHERE e.id = $1`,
+    [emirId],
+  );
+}
+
+// Yalnız günüyle yazılmış girişlerin verdiği başlamalar (elle giriş ve geri alınmamış Geçmiş giriş).
+export function gunluBaslamalariGetir(db: Db, emirId: number): Promise<GunluBaslama[]> {
+  return db.sorgu<GunluBaslama>(
+    `SELECT ${TARIH('h.baslangic_gun')} AS "baslangicGun", ${NULLU_ISO('h.kayit_ani')} AS an FROM uretim_emirleri_elle_hareket h
+      WHERE h.uretim_emri_id = $1 AND h.tur = 'uretim' AND h.baslangic IS NULL AND (h.baslangic_gun IS NOT NULL OR h.bitis_gun IS NOT NULL)
+     UNION ALL
+     SELECT NULL, ${NULLU_ISO('i.baslama')} FROM uretim_emirleri_gecmis_giris x JOIN uretim_emirleri_is_emri i ON i.id = x.is_emri_id
+      WHERE x.uretim_emri_id = $1 AND x.geri_alinan_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_gecmis_giris y WHERE y.geri_alinan_id = x.id)`,
     [emirId],
   );
 }

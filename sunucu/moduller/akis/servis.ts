@@ -17,7 +17,7 @@ import { satisSatiriAcikTalepNolari } from '../satin-alma/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { receteRotaStatuleri } from '../recete-rota/disari.ts';
 import { emirlerinSevkDurumu, siparisinSevkleri } from '../sevkiyat/disari.ts';
-import { emrinAkisHareketleri, partiGirisZamanlari, refakatKartiKapsami, type AkisHareketi } from '../stok/disari.ts';
+import { emrinAkisHareketleri, partiGirisZamanlari, partiKaynaklari, refakatKartiKapsami, type AkisHareketi } from '../stok/disari.ts';
 import { adimliEmirListesi, emirAkisKaydi, emirlerinIsEmriIdleri, siparisSatirlarininEmirleri, sureOzetiHesapla, uretimEmriOzeti, ustKayitPartiOzetleri, type UretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
@@ -95,7 +95,9 @@ async function akisGirdisi(db: Db, id: number, kart: { id: number; partiIdler: r
   const tumHareketler = await emrinAkisHareketleri(db, id);
   const hareketler = kart === null ? tumHareketler : tumHareketler.filter((h) => h.partiId !== null && kart.partiIdler.includes(h.partiId));
   const sayimlar = kart === null ? kayit.sayimlar : kayit.sayimlar.filter((s) => s.refakatPartisiId === kart.id);
-  const partiler = await partiGirisZamanlari(db, tekil(hareketler.map((h) => h.partiId)));
+  const partiIdler = tekil(hareketler.map((h) => h.partiId));
+  const kaynaklar = await partiKaynaklari(db, partiIdler);
+  const partiler = await partiGirisZamanlari(db, [...partiIdler, ...[...kaynaklar.values()].flat()]);
   const sevkler = await emirlerinSevkDurumu(db, [id]);
   const statuler = await receteRotaStatuleri(db);
   const istasyonlar = await istasyonAdlari(db, tekil(kayit.isEmirleri.map((i) => i.istasyonId)));
@@ -108,7 +110,7 @@ async function akisGirdisi(db: Db, id: number, kart: { id: number; partiIdler: r
   }));
   const girdi: AkisGirdisi = {
     simdi,
-    emir: { id: emir.id, emirNo: emir.emirNo, malzemeNo: emir.malzemeNo, adet: emir.adet, durum: emir.durum, baslama: emir.baslama, teslim: emir.teslim },
+    emir: { id: emir.id, emirNo: emir.emirNo, malzemeNo: emir.malzemeNo, adet: emir.adet, durum: emir.durum, baslama: emir.baslama, teslim: emir.teslim, baslamaGunlu: kayit.baslamaGunlu },
     adimlar,
     birimSureler: new Map(adimlar.filter((a) => !a.fason).map((a) => [a.id, adimSureOzeti(kayit, a, simdi).netBirimDk])),
     olaylar: kayit.olaylar,
@@ -118,6 +120,7 @@ async function akisGirdisi(db: Db, id: number, kart: { id: number; partiIdler: r
     hareketler,
     statuler: new Map(statuler.map((s) => [s.id, { ad: s.ad, tur: s.tur }])),
     partiGirisleri: new Map([...partiler].map(([k, p]) => [k, { lotNo: p.lotNo, malKabul: p.malKabulZamani }])),
+    partiKaynaklari: kaynaklar,
     sevk: sevkAni(sevkler.get(id) ?? null),
     calisma: null,
   };

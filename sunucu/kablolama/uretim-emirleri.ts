@@ -143,6 +143,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('arkon saha ataması -> üretim emirleri başlatma', uretimEmirleri.sahaAtamasiCozucusu, arkon.sahaAtamasiHedefi),
     bag('arkon haftalık hedef -> haftalık rapor', uretimEmirleri.haftalikHedefCozucusu, arkon.haftalikHedef),
     bag('arkon ilk parça isteği -> üretim akışı elle giriş', uretimEmirleri.elleIlkParcaCozucusu, arkon.adimIlkParcaIstegi),
+    bag('stok hammadde girişi -> üretim akışı elle giriş', uretimEmirleri.hammaddeGirisiCozucusu, stok.hammaddeGirisiIzle),
     bag('rota, satın alma ve stok -> sipariş açılışı', (emirBaglari: typeof siparisEmirBaglari) => uretimEmirleri.siparisAcilisiCozuculeriKaydet({
       turunRotasi: rotaSiparisAcilisiRotasi, revizyonunRotasi: rotaRevizyonunRotasi, emreKopyala: rotaEmreKopyala, emirBaglari,
       rezervesiVar: async (db, emirId) => (await stok.emrinRezerveleri(db, emirId)).size > 0,

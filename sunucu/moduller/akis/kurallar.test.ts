@@ -23,8 +23,8 @@ const STATULER = new Map([[11, { ad: 'HM', tur: 'HM' as const }], [12, { ad: 'YM
 
 const girdi = (g: Partial<AkisGirdisi>): AkisGirdisi => ({
   simdi: z(SIMDI),
-  emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'basladi', baslama: null, teslim: null },
-  adimlar: [], birimSureler: new Map(), olaylar: [], kullanimlar: [], tezgahsiz: [], sayimlar: [], fason: [], hareketler: [], statuler: STATULER, partiGirisleri: new Map(), sevk: null, calisma: null,
+  emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'basladi', baslama: null, teslim: null, baslamaGunlu: false },
+  adimlar: [], birimSureler: new Map(), olaylar: [], kullanimlar: [], tezgahsiz: [], sayimlar: [], fason: [], hareketler: [], statuler: STATULER, partiGirisleri: new Map(), partiKaynaklari: new Map(), sevk: null, calisma: null,
   ...g,
 });
 
@@ -168,7 +168,7 @@ describe('AKS-3 / AKS-5 / AKS-6 emir akışı', () => {
   const adimlar = [adim({ id: 1, opNo: 10, bitis: z(300), birimSureDk: 5 }), adim({ id: 2, opNo: 20, fason: true, istasyon: null }), adim({ id: 3, opNo: 30, bitis: z(2000) })];
   // Emir başlaması Üretim Emirleri'nden gelir: ilk başlatma (30. dakika), hazırlık (0. dakika) değil (AKS-4 a).
   const temel = girdi({
-    emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'bitti', baslama: z(30), teslim: null },
+    emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'bitti', baslama: z(30), teslim: null, baslamaGunlu: false },
     adimlar,
     birimSureler: new Map([[1, 26.4], [3, 10]]),
     olaylar: [
@@ -283,7 +283,7 @@ describe('AKS-3 / AKS-5 / AKS-6 emir akışı', () => {
 
   test('hammadde: sarf yoksa HM statüsünden çevirme kullanım sayılır; mal kabulü bilinmeyen partide bekleme uydurulmaz', () => {
     const g = girdi({
-      emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'basladi', baslama: z(500), teslim: null },
+      emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'basladi', baslama: z(500), teslim: null, baslamaGunlu: false },
       adimlar: [adim({ id: 1, opNo: 10 })],
       olaylar: [{ isEmriId: 1, zaman: z(500), olay: 'baslat' }],
       hareketler: [
@@ -298,7 +298,7 @@ describe('AKS-3 / AKS-5 / AKS-6 emir akışı', () => {
 
   test('sürmekte olan emirde ölçüler şimdiye kadar açık; iptal emirde açık ölçü yok', () => {
     const acik = girdi({
-      emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'basladi', baslama: z(0), teslim: null },
+      emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'basladi', baslama: z(0), teslim: null, baslamaGunlu: false },
       adimlar: [adim({ id: 1, opNo: 10 })],
       olaylar: [{ isEmriId: 1, zaman: z(0), olay: 'baslat' }],
     });
@@ -429,7 +429,7 @@ describe('akış verimi ekrandaki sürelerden (AKS-5 a)', () => {
   const sn = (saniye: number): string => new Date(Date.UTC(2026, 0, 5, 8, 0) + saniye * 1000).toISOString();
   test('saniyelik kayıtta işleme ve akış "0 dk" iken verim yok; ölçülebilir sürede oran yuvarlanmış dakikalardan', () => {
     const kisa = girdi({
-      emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'bitti', baslama: sn(0), teslim: null },
+      emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'bitti', baslama: sn(0), teslim: null, baslamaGunlu: false },
       adimlar: [adim({ id: 1, opNo: 10, baslama: sn(0), bitis: sn(2) })],
     });
     const k = emirAkisi(kisa).olculer;
@@ -437,7 +437,7 @@ describe('akış verimi ekrandaki sürelerden (AKS-5 a)', () => {
     assert.equal(k.islemeToplamDk, 0);
     assert.equal(k.akisVerimi, null);
     const uzun = girdi({
-      emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'bitti', baslama: z(0), teslim: null },
+      emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'bitti', baslama: z(0), teslim: null, baslamaGunlu: false },
       adimlar: [adim({ id: 1, opNo: 10, baslama: z(0), bitis: z(30) }), adim({ id: 2, opNo: 20, baslama: z(60), bitis: z(100) })],
     });
     const u = emirAkisi(uzun).olculer;
@@ -596,5 +596,72 @@ describe('4494 D3 kartsız sayım', () => {
       [{ isEmriId: 7, saglam: 5, hurda: 1 }]);
     assert.deepEqual(kartsizSayimlar([say(7, 'saglam', 2, null), say(7, 'saglam', -2, null)]), [], 'düzeltmeyle sıfırlanan kartsız sayım yazılmaz');
     assert.deepEqual(kartsizSayimlar([]), []);
+  });
+});
+
+describe('AKS-15 ters sıra (4924)', () => {
+  const T = { dk: null, acik: false, ters: true };
+  const BOS = { dk: null, acik: false };
+  const sarf = (dkk: number, partiId = 7) => hareket({ zaman: z(dkk), tur: 'cikis', miktar: '1', malzemeId: 900, partiId, cikisNedeni: 'uretime_sarf' });
+  const kur = (malKabul: number, ek: { sevk?: AkisGirdisi['sevk']; durum?: string; gunlu?: boolean; ikinci?: number; sarflar?: AkisHareketi[] } = {}) => emirAkisi(girdi({
+    simdi: z(5000),
+    emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: ek.durum ?? 'basladi', baslama: z(100), teslim: null, baslamaGunlu: ek.gunlu ?? false },
+    adimlar: [adim({ id: 1, opNo: 10, baslama: z(100) })],
+    hareketler: ek.sarflar ?? [sarf(4000)],
+    partiGirisleri: new Map([[7, { lotNo: 'LT-1', malKabul: z(malKabul) }], ...(ek.ikinci === undefined ? [] : [[8, { lotNo: 'LT-2', malKabul: z(ek.ikinci) }] as const])]),
+    sevk: ek.sevk ?? null,
+  }));
+
+  test('mal kabul üretimin başlamasından sonraysa uçtan uca ve hammadde bekleme terstir, sürerken de; eşit an değildir', () => {
+    for (const s of [kur(101), kur(101, { sevk: { hazir: z(300), sevk: z(400) } })]) {
+      assert.deepEqual([s.olculer.uctanUca, s.olculer.hammaddeBekleme], [T, T]);
+      assert.deepEqual(s.hammadde.map((h) => [h.beklemeDk, h.ters]), [[null, true]]);
+      assert.equal(s.seritler.some((x) => x.anahtar === 'hammadde'), false);
+      assert.equal(s.damgalar.malKabul, z(101), 'an olduğu gibi kalır');
+      assert.equal(listeOzeti(s).dagilim.hammadde, null, 'toplama girmez');
+    }
+    assert.deepEqual([kur(100).olculer.hammaddeBekleme, kur(100).olculer.uctanUca], [{ dk: 0, acik: false }, { dk: 4900, acik: true }]);
+    assert.equal(kur(100).hammadde[0]!.ters, undefined);
+    assert.deepEqual(kur(101, { durum: 'iptal' }).olculer.uctanUca, BOS, 'iptal emirde sevk yoksa ölçü de yok');
+  });
+
+  test('sevk mal kabulden ya da hazırdan önceyse terstir', () => {
+    const s = kur(50, { sevk: { hazir: z(60), sevk: z(40) } }).olculer;
+    assert.deepEqual([s.uctanUca, s.sevkBekleme, s.hammaddeBekleme], [T, T, { dk: 50, acik: false }]);
+    assert.deepEqual(kur(50, { sevk: { hazir: z(60), sevk: z(60) } }).olculer.sevkBekleme, { dk: 0, acik: false });
+  });
+
+  test('yalnız günüyle bilinen başlamada aynı günün mal kabulü ters değildir, bekleme bilinmez; ertesi gün gelen terstir', () => {
+    for (const dkk of [50, 400]) {
+      const s = kur(dkk, { gunlu: true, sevk: { hazir: z(1000), sevk: z(1100) } });
+      assert.deepEqual([s.olculer.hammaddeBekleme, s.olculer.uctanUca], [BOS, { dk: 1100 - dkk, acik: false }]);
+      assert.deepEqual(s.hammadde.map((h) => [h.beklemeDk, h.ters]), [[null, undefined]]);
+      assert.equal(s.seritler.some((x) => x.anahtar === 'hammadde'), false);
+    }
+    assert.deepEqual(kur(1600, { gunlu: true }).olculer.hammaddeBekleme, T);
+  });
+
+  test('üretim sürerken gelen ikinci parti yalnız kendi sarfıyla ölçülür', () => {
+    const ikinci = (sarflar: AkisHareketi[]) => { const s = kur(0, { ikinci: 1000, sarflar }); const h = s.hammadde.find((x) => x.partiId === 8)!; return [s.olculer.uctanUca.ters, h.kullanim, h.beklemeDk, h.ters]; };
+    assert.deepEqual(ikinci([sarf(100), sarf(1300, 8)]), [undefined, z(1300), 300, undefined]);
+    assert.deepEqual(ikinci([sarf(100), sarf(900, 8)]), [undefined, z(900), null, true]);
+    assert.deepEqual(ikinci([sarf(100), hareket({ zaman: z(1100), tur: 'transfer', miktar: '1', malzemeId: 900, partiId: 8 })]), [undefined, null, null, undefined]);
+  });
+
+  test('üretim lotunun partisi dolduğu mal kabul partisiyle yazılır; sarfı o partinindir', () => {
+    const lotlu = (kaynak: number[]) => emirAkisi(girdi({
+      simdi: z(5000), emir: { id: 1, emirNo: 'UE-1', malzemeNo: 100, adet: 10, durum: 'basladi', baslama: z(100), teslim: null, baslamaGunlu: false },
+      adimlar: [adim({ id: 1, opNo: 10, baslama: z(100) })],
+      hareketler: [sarf(100), hareket({ zaman: z(850), tur: 'transfer', miktar: '1', malzemeId: 900, partiId: 8 }), sarf(900, 9)],
+      partiGirisleri: new Map([[7, { lotNo: 'LT-1', malKabul: z(0) }], [8, { lotNo: 'LT-2', malKabul: z(1000) }], [9, { lotNo: 'UL-9', malKabul: null }]]),
+      partiKaynaklari: new Map([[9, kaynak]]),
+    })).hammadde.map((h) => [h.lotNo, h.kullanim, h.ters]);
+    assert.deepEqual(lotlu([8]), [['LT-1', z(100), undefined], ['LT-2', z(900), true]]);
+    assert.deepEqual(lotlu([7, 8]), [['LT-1', z(100), undefined], ['LT-2', z(900), true]], 'birleşen lot iki kaynağa da yazılır');
+  });
+
+  test('kart işin bitişinden sonra açıldıysa lead terstir', () => {
+    const sevk = { zaman: z(40), tur: 'sevk' as const, isEmriId: null, opNo: null, yer: null, miktar: null, kim: null, neden: null };
+    assert.deepEqual(kartKonumu({ durum: 'acik', acilis: z(50) }, [sevk], [], z(100)).lead, T);
   });
 });

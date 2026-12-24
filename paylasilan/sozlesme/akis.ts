@@ -78,9 +78,12 @@ export const hammaddePartisiSemasi = z.object({
   // Partinin emirde ilk kullanılması: sarf, HM statüsünden çevirme ya da ilk adımın başlaması; hangisi önceyse.
   kullanim: zamanSemasi.nullable(),
   beklemeDk: dakika.nullable(),
+  // Mal kabul kullanımdan sonra: süre yoktur, ekran "Tarihler tutmuyor" yazar.
+  ters: z.boolean().optional(),
 });
 
-export const olcuSemasi = z.object({ dk: dakika.nullable(), acik: z.boolean() });
+// ters: ölçünün bitişi başlangıcından önce (dk null); "Tarihler tutmuyor" diye okunur, veri yok sayılmaz.
+export const olcuSemasi = z.object({ dk: dakika.nullable(), acik: z.boolean(), ters: z.boolean().optional() });
 
 // Parçayı izle (2224): emrin stok hareketleri konumlarıyla, zaman sırasıyla. Konumdan konuma yolu istemci çizer; aynı konumda kalan
 // statü ve kalite değişimi de listededir (kaynak ve hedef aynı). İstasyon konumunda `istasyon` istasyonun adıdır.

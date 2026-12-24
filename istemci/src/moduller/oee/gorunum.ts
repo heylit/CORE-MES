@@ -26,6 +26,19 @@ export function durusSatirlari(d: MakineSatiri['duruslar']): { ad: string; dk: n
   return kalan >= 1 ? [...satirlar, { ad: 'Öbür nedenler', dk: kalan }] : satirlar;
 }
 
+// OE-22: vardiyası girilmemiş makineler toplama girmez, kodlarıyla söylenir.
+export const vardiyasizlar = (veri: OeeCevabi): string[] => veri.makineler.filter((m) => !m.vardiyaTanimli).map((m) => m.kod);
+const ADI_YAZILAN = 5;
+export function vardiyasizCumlesi(kodlar: readonly string[]): string | null {
+  if (kodlar.length === 0) return null;
+  const kalan = kodlar.length - ADI_YAZILAN;
+  return `Vardiyası girilmemiş, hesaba girmedi: ${kodlar.slice(0, ADI_YAZILAN).join(', ')}${kalan > 0 ? ` ve ${kalan} makine daha` : ''}`;
+}
+export const vardiyasizNotu = (sayi: number): string => (sayi === 0 ? '' : `; vardiyasız ${sayi} makine hesapta yok`);
+
+// Toplama giren makine kalmadıysa üst düzeyin adet ve süreleri sıfır değil, boştur.
+export const hesabaGirenYok = (veri: OeeCevabi): boolean => veri.makineler.length > 0 && veri.makineler.every((m) => m.veriEksik || !m.vardiyaTanimli);
+
 // Isı haritası tonu yalnız renktir, hesaba girmez: %85 ve üstü iyi, %60 altı zayıf (yaygın OEE ölçüsü). Bilinmeyen değer renksizdir.
 // TEEP takvimin bütün saatine göredir, bu eşiklerle hep zayıf görünürdü: renklenmez.
 export type IsiTonu = 'iyi' | 'orta' | 'zayif';
