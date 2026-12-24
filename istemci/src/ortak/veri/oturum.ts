@@ -32,6 +32,12 @@ export function girisYonteminiHatirla(kullanici: Kullanici | null): void {
   }
 }
 
+// Açık oturumu kendi isteği dışında kapanan kişi (yönetici kapattı ya da süresi doldu) giriş ekranında nedenini görür. İşaret yalnız bu
+// sekmenin belleğindedir: yenilenen sayfada ve yeni girişte kalkar.
+let oturumKapandi = false;
+export const oturumKapandiMi = (): boolean => oturumKapandi;
+export function oturumKapandiYaz(kapandi: boolean): void { oturumKapandi = kapandi; }
+
 export function useOturum() {
   const istemci = useQueryClient();
   // Herhangi bir istek 401 dönerse oturum sunucuda bitmiştir; giriş ekranına düşmek için yeniden sorulur. Oturum düşünce açık
@@ -55,6 +61,7 @@ export function useOturum() {
       // Oturum bitince (401 ya da başka sekmede çıkış) önceki kullanıcının verisi önbellekte kalmaz: aynı tarayıcıda
       // sonra giren kişi, kendi verisi gelene kadar ötekinin kayıtlarını görmez. Oturum sorgusu kendi cevabıyla yazılır.
       if (kullanici === null) {
+        if (istemci.getQueryData<Kullanici | null>(anahtarlar.oturum)) oturumKapandiYaz(true);
         karsilamaSifirla();
         istemci.removeQueries({ predicate: (q) => q.queryKey[0] !== anahtarlar.oturum[0] });
         istemci.getMutationCache().clear();
