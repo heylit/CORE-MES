@@ -15,7 +15,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirArsiveAl, emirBaslat, emirBitir, emirSayim, operatorTerminaliyle, smartesSayimi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { lotuBagla } from './karar-eksisi-ortak.test.ts';
+import { lotuBagla, sahipsizBirak } from './karar-eksisi-ortak.test.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { alinabilirDonenler, hareketYaz } from './sorgular.ts';
 import { ilerleyinceEksiyiKapat } from './servis/eksi-kapat.ts';
@@ -168,6 +168,8 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
     const surum = await ekle('SELECT surum AS id FROM uretim_emri WHERE id = $1', [e.id]);
     await o().vt.tx((db) => emirArsiveAl(db, yonetici, e.id, surum));
   };
+  // İptal işin yerde kalan parçası hiçbir işin olmaz.
+  const sahipsizIptal = async (e: Emir): Promise<void> => { await iptalEt(e); await sahipsizBirak(o().vt, e.id, kisiler.get('yonetici')!); };
 
   before(async () => {
     ortam = await testVeritabaniKur(`stok_sepet_emir_payi_${paket}`);
@@ -378,7 +380,7 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
   test('payın aynı istasyondaki öteki lota geçen kısmı nota yazılmaz; o satır sepette zaten görünür', async () => {
     hm = await kart('hammadde');
     const eski = await emir(3);
-    await iptalEt(eski);
+    await sahipsizIptal(eski);
     const e = await emir(8, { ist: eski.ist });
     await emirsizTasi(e, 5);
     assert.deepEqual(await notAdetleri(e), [[3, undefined], [3, [2]]]);
@@ -455,7 +457,7 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
   test('hiçbir emre ayrılmamış kalan görünür ve alınır; kendi payıyla tek teslim yazılır', async () => {
     hm = await kart('hammadde');
     const eski = await emir(5, { hammadde: 20 });
-    await iptalEt(eski);
+    await sahipsizIptal(eski);
     const x = await emir(4, { ist: eski.ist, parti: eski.parti });
     const y = await emir(8, { ist: eski.ist, parti: eski.parti, sayilan: 6 });
     assert.deepEqual((await isMalzemesi(y)).yerler, [[y.ist.konum, true, 6], [y.ist.konum, false, 5]]);
@@ -468,12 +470,12 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
   test('istasyondan "bu emrin" denince yalnız pay, "emirsiz" denince yalnız kalan alınır', async () => {
     hm = await kart('hammadde');
     const eski = await emir(5, { hammadde: 20 });
-    await iptalEt(eski);
+    await sahipsizIptal(eski);
     const y = await emir(12, { ist: eski.ist, parti: eski.parti, sayilan: 6 });
     assert.equal((await al(y, false)).durum, 200);
     assert.deepEqual(await teslimler(y), [5]);
     const z = await emir(3, { hammadde: 20 });
-    await iptalEt(z);
+    await sahipsizIptal(z);
     const w = await emir(12, { ist: z.ist, parti: z.parti, sayilan: 2 });
     assert.equal((await al(w, true)).durum, 200);
     assert.deepEqual(await teslimler(w), [2]);
@@ -492,7 +494,7 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
   test('emirsiz kalanı aynı anda isteyen iki işten biri alır; üçüncü emrin parçasına dokunulmaz', async () => {
     hm = await kart('hammadde');
     const eski = await emir(5, { hammadde: 20 });
-    await iptalEt(eski);
+    await sahipsizIptal(eski);
     const x = await emir(5, { ist: eski.ist, parti: eski.parti });
     const [c, d] = [await emir(5, { ist: x.ist, parti: x.parti, baslamaz: true }), await emir(5, { ist: x.ist, parti: x.parti, baslamaz: true })];
     const ikisi = await kilitteBulustur(() => [al(c), al(d)]);
@@ -504,7 +506,7 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
   for (const lotu of ['emrin', 'katılmış kolun'] as const) test(`4768: ayrılanı kendi lotunda (${lotu}) duran emre emirsiz satırda pay yazılmaz; o parçayı öteki emir kullanır`, async () => {
     hm = await kart('hammadde');
     const eski = await emir(5, { hammadde: 20 });
-    await iptalEt(eski);
+    await sahipsizIptal(eski);
     const x = await emir(5, { ist: eski.ist, parti: eski.parti });
     const lotEmri = lotu === 'emrin' ? x : await emir(5, { ist: x.ist, parti: x.parti, baslamaz: true });
     if (lotEmri !== x) {
@@ -742,7 +744,7 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
     assert.equal((await al(x)).durum, 200);
     const eski = await emir(5, { ist: x.ist, parti: x.parti });
     assert.equal((await al(eski)).durum, 200);
-    await iptalEt(eski);
+    await sahipsizIptal(eski);
     const ortak = freze;
     const c = await emir(5, { ist: x.ist, parti: x.parti, ...g });
     await op20Baslat(c);
@@ -1096,7 +1098,7 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
     await yeniIstasyon();
     const firma = await fasonFirma();
     const eski = await emir(5);
-    await iptalEt(eski);
+    await sahipsizIptal(eski);
     const y = await emir(6, { ist: eski.ist });
     const yf = await kismiFason(y, 3, firma);
     assert.deepEqual(await fasonPaylari(y.ist.konum, yf, true), [], 'partisi emrin olması gereken parça emirsiz satırdan alınmaz');
@@ -2166,7 +2168,7 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
   const almadanSay = async (sayilan: number, g: { emirsiz?: number; tur?: 'saglam' | 'hurda'; yok?: true; uretilen?: number; bekler?: true; once?: (x: Emir, y: Emir) => Promise<void> } = {}) => {
     await yeniIstasyon();
     let kaynak: Pick<Emir, 'ist' | 'parti'> | undefined;
-    if (g.emirsiz !== 0) { const eski = await emir(g.emirsiz ?? 5, { hammadde: 60 }); await iptalEt(eski); kaynak = eski; }
+    if (g.emirsiz !== 0) { const eski = await emir(g.emirsiz ?? 5, { hammadde: 60 }); await sahipsizIptal(eski); kaynak = eski; }
     const x = await emir(6, { ...(kaynak ?? { hammadde: 60 }), ...(g.uretilen === undefined ? {} : { sayilan: g.uretilen }) });
     if (g.uretilen !== undefined) await o().vt.tx(async (db) => emirBitir(db, await kisi('operator'), x.id, undefined));
     sira += 1;

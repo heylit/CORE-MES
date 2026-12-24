@@ -5,7 +5,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirDurumlari, emirSayim, operatorTerminaliyle } from '../uretim-emirleri/disari.ts';
-import { kararEksisiOrtami, type Emir, type Yer } from './karar-eksisi-ortak.test.ts';
+import { kararEksisiOrtami, sahipsizBirak, type Emir, type Yer } from './karar-eksisi-ortak.test.ts';
 import * as sorgular from './sorgular.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 import { kartPaylari } from './servis/kart-payi.ts';
@@ -131,7 +131,7 @@ describe('stok: bölünen işin payı (gerçek PostgreSQL)', { timeout: 240_000 
     assert.deepEqual(await netler([a.id, kol]), [[l2, 2]]);
     assert.deepEqual([await paylar(l1), await paylar(l2)], [[[b.id, 1]], [[a.id, 2]]]);
     for (const id of [b.id, kol]) await durumYaz(id, 'bitti');
-    assert.deepEqual([await paylar(l1), await paylar(l2)], [[[null, 1]], [[a.id, 2]]], 'biten kolun harcadığı düşer; biten işin artığı ana işin payı olmaz');
+    assert.deepEqual([await paylar(l1), await paylar(l2)], [[[b.id, 1]], [[a.id, 2]]], 'biten kolun harcadığı düşer; biten işin artığı ana işin payı olmaz');
   });
   test('A6, E3: ana iş saymadan önce paylar satırların miktarına eşittir, her iş kendi lotunu görür', async () => {
     const { a, b, l1, l2 } = await frezede();
@@ -275,8 +275,10 @@ describe('stok: bölünen işin payı (gerçek PostgreSQL)', { timeout: 240_000 
     await denge();
   });
 
-  // İlk lotta kapanmış işin 1 parçası artmış, ikinci lotta A'nın 2 parçası daha var.
-  const artikli = async () => { const x = await frezede(); await durumYaz(x.b.id, 'iptal'); return x; };
+  // İş iptal olur, yerde kalan parçası hiçbir işin olmaz.
+  const sahipsizIptal = async (id: number): Promise<void> => { await durumYaz(id, 'iptal'); await sahipsizBirak(o().vt, id, kisiler.get('yonetici')!); };
+  // İlk lotta hiçbir işin olmayan 1 parça, ikinci lotta A'nın 2 parçası daha var.
+  const artikli = async () => { const x = await frezede(); await sahipsizIptal(x.b.id); return x; };
   for (const tur of ['saglam', 'hurda'] as const) {
     test(`C1, C2, C5, E15: önce iki lottaki kendi parçası biter, artık en son; satır başına tek hareket (${tur})`, async () => {
       const { a, l1, l2 } = await artikli();
@@ -301,7 +303,7 @@ describe('stok: bölünen işin payı (gerçek PostgreSQL)', { timeout: 240_000 
     await alindi(await gonder(a, 1, { partiId: l1 }), 1);
     await alindi(await gonder(b, 1, { partiId: l1 }), 1);
     await alindi(await gonder(a, 2, { partiId: l2 }), 2);
-    await durumYaz(b.id, 'iptal');
+    await sahipsizIptal(b.id);
     await basla(a.id);
     const once = await sonId();
     await say(a.id, 4);
@@ -314,7 +316,7 @@ describe('stok: bölünen işin payı (gerçek PostgreSQL)', { timeout: 240_000 
     await alindi(await gonder(a, 1, { partiId: l1 }), 1);
     await alindi(await gonder(b, 1, { partiId: l1 }), 1);
     await alindi(await gonder(a, 2, { partiId: l2 }), 2);
-    await durumYaz(b.id, 'iptal');
+    await sahipsizIptal(b.id);
     await basla(a.id);
     const once = await sonId();
     await say(a.id, 4, 'hurda');
@@ -328,7 +330,7 @@ describe('stok: bölünen işin payı (gerçek PostgreSQL)', { timeout: 240_000 
     for (const [e, n] of [[a, 2], [b, 1], [a, 2], [c, 1]] as const) await say(e.id, n);
     for (const e of [a, b, c]) await bitir(e.id);
     for (const [e, partiId, n] of [[a, l1, 1], [b, l1, 1], [a, l2, 2], [c, l2, 1]] as const) await alindi(await gonder(e, n, { partiId }), n);
-    for (const e of [b, c]) await durumYaz(e.id, 'iptal');
+    for (const e of [b, c]) await sahipsizIptal(e.id);
     await basla(a.id);
     assert.deepEqual(new Map(await kartla(a.id, 4, await ekle('SELECT id FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND parti_id = $2', [a.id, l2]))), new Map([[l2, 3], [l1, 1]]));
     assert.deepEqual([await paylar(l1), await paylar(l2)], [[[null, 1]], []]);
@@ -351,7 +353,7 @@ describe('stok: bölünen işin payı (gerçek PostgreSQL)', { timeout: 240_000 
   });
   test('C6: fasona da önce iki lottaki kendi parçası gider, artık en son', async () => {
     const { a, b, l1, l2, ist } = await ikiLot();
-    await durumYaz(b.id, 'iptal');
+    await sahipsizIptal(b.id);
     const firma = await fasonFirma();
     await kismiFason(a.id, 3, firma);
     const l = await o().vt.sorgu<{ p: number; m: string }>("SELECT b.parti_id AS p, b.miktar::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND k.firma_id IS NOT NULL AND b.miktar > 0 ORDER BY 1", [yer.hm]);
@@ -364,7 +366,7 @@ describe('stok: bölünen işin payı (gerçek PostgreSQL)', { timeout: 240_000 
     for (const [e, partiId, m] of [[a, l1, 2], [b, l1, 1], [a, l2, 2]] as const) {
       await tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, { malzemeId: yer.hm, konumId: ist.konum, partiId, statuId: statu.get(10)!, kaynak: 'serbest', hedef: 'sartli', miktar: BigInt(m * 1000), uretimEmriId: e.id, aciklama: 'ORN' }));
     }
-    await durumYaz(b.id, 'iptal');
+    await sahipsizIptal(b.id);
     assert.deepEqual([await paylar(l1, ist.konum, 'sartli'), await paylar(l2, ist.konum, 'sartli')], [[[a.id, 2], [null, 1]], [[a.id, 2]]]);
     await kismiFason(a.id, 3, await fasonFirma());
     const l = await o().vt.sorgu<{ p: number; m: string }>("SELECT b.parti_id AS p, b.miktar::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND k.firma_id IS NOT NULL AND b.miktar > 0 ORDER BY 1", [yer.hm]);
@@ -558,7 +560,7 @@ describe('stok: bölünen işin payı (gerçek PostgreSQL)', { timeout: 240_000 
     await durumYaz(b.id, 'iptal');
     await basla(kol);
     const k = await ayir(kol, 1);
-    assert.deepEqual([await paylar(l1), await paylar(l2)], [[[null, 1]], [[kol, 2], [k.kol, 1]]]);
+    assert.deepEqual([await paylar(l1), await paylar(l2)], [[[b.id, 1]], [[kol, 2], [k.kol, 1]]]);
   });
   test('Risk R6: teslim alınıp geri alınan parça teslim alınmış sayılmaz; kolunki tornada üretilenden ayrılır', async () => {
     const e = await emirAc(4);

@@ -28,6 +28,9 @@ export {
   malzemeKartiIzleri, kartStokHareketiSayisi, aylikTuketim, tuketimTarihleri, emirsizCikislar,
 } from './sorgular/malzeme/sorgular.ts';
 export {
+  artanHareketleri, type ArtanHareketiHam, type ArtanYeri, halliSatirlar, type ArtanSatirHam, artanDevriYaz, artanDevriBul, sonArtanDevirleri, type DevirHam,
+} from './sorgular/artan/sorgular.ts';
+export {
   iadeninAsilLotu, iadeSatirlari, type IadeLotuHam, type IadeSatiriHam, type IadeSevkiHam, lotEldekileri, lotunIadeleri, malzemeninSevkCikislari, partilerinIadeSatirlari, sevkCikislariBul,
   sevkCikislariniKilitle, sevkinIadeNolari,
 } from './sorgular/iade/sorgular.ts';

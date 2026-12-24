@@ -16,6 +16,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirArsiveAl, emirBaslat, emirBitir, emirSayim, hataliKarariVer, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { sahipsizBirak } from './karar-eksisi-ortak.test.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet } from './servis.ts';
 import { TESLIM_EMIR_SECIMI } from './servis/rezerv-emri.ts';
@@ -314,13 +315,16 @@ for (const paket of ['sepet', 'sayim'] as const) describe(`stok: şartlı kabul 
     assert.equal(pay.reduce((t, x) => t + Number(x[2]), 0), 10, JSON.stringify(pay));
   });
 
-  test('kapanan emrin şartlı artığı hiçbir emrin payı değildir, kaybolmaz; yeni emre kalanı kadar gönderilir', async () => {
+  test('kapanan emrin şartlı artığı hiçbir emrin payı değildir, kaybolmaz; onaysız gönderilmez (4985), sahipsizi yeni emre kalanı kadar gönderilir', async () => {
     const eski = await sartliEmir(1, 2);
     await iptalEt(eski);
     assert.deepEqual(await hepsi(eski.ist.id), [[null, 'serbest', 1], [null, 'sartli', 2]]);
+    const z = await emir(4, { ist: eski.ist, parti: eski.parti, baslamaz: true });
+    const artan = await gonder(z, 2, { ...SARTLI, hedef: { istasyonId: freze.id } });
+    assert.deepEqual([artan.durum, /işinden arttı; Planlama onayı gerekir/u.test(JSON.stringify(artan.govde))], [400, true]);
+    await sahipsizBirak(o().vt, eski.id, kisiler.get('yonetici')!);
     const y = await sartliEmir(3, 1, { ist: eski.ist, parti: eski.parti });
     assert.deepEqual((await hepsi(y.ist.id)).filter((x) => x[1] === 'sartli'), [[y.id, 'sartli', 1], [null, 'sartli', 2]]);
-    const z = await emir(4, { ist: eski.ist, parti: eski.parti, baslamaz: true });
     secimIster(await gonder(z, 3, { ...SARTLI, hedef: { istasyonId: freze.id } }));
     await kapat(await yolla(z, 2), 'teslim-al', { alinan: '2' });
     assert.deepEqual([await yerde(freze.konum), await hepsi(freze.id)], [[0, 2], [[z.id, 'sartli', 2]]]);

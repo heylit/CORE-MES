@@ -55,13 +55,13 @@ describe('malzeme ihtiyacı kuralları', () => {
 
   it('4620 D7d2a: hazır lot notu; düşülen "brütten düşüldü" ve OP ile, emir no ekte; şartlı ve belirsiz "düşülmedi"; lot yoksa not yok', () => {
     const h = { lotNo: 'UL-ORN-1', emirId: 1, emirNo: 'E-1', emirAdet: 100, opNo: 20, adet: 40, dusulen: 40, neden: null, dugum: null };
-    expect(lotNotlari({ hazirLotlar: [h] })).toEqual([{ metin: "UL-ORN-1 OP20'de 40 adet hazır, brütten düşüldü", ek: 'E-1' }]);
-    expect(lotNotlari({ hazirLotlar: [{ ...h, adet: 40, dusulen: 25 }] })).toEqual([{ metin: "UL-ORN-1 OP20'de 25 adet hazır, brütten düşüldü", ek: 'E-1' }]);
+    expect(lotNotlari({ hazirLotlar: [h] })).toEqual([{ metin: "UL-ORN-1 OP20'de 40 adet hazır, brütten düşüldü; Planlama onayı bekliyor", ek: 'E-1' }]);
+    expect(lotNotlari({ hazirLotlar: [{ ...h, adet: 40, dusulen: 25 }] })).toEqual([{ metin: "UL-ORN-1 OP20'de 25 adet hazır, brütten düşüldü; Planlama onayı bekliyor", ek: 'E-1' }]);
     expect(lotNotlari({ hazirLotlar: [{ ...h, dusulen: 0, neden: 'sartli' }] })).toEqual([{ metin: "UL-ORN-1 OP20'de 40 adet şartlı, düşülmedi", ek: 'E-1' }]);
     expect(lotNotlari({ hazirLotlar: [{ ...h, opNo: null, dusulen: 0, neden: 'belirsiz' }] })).toEqual([{ metin: 'UL-ORN-1 40 adet, son adımı belirsiz, düşülmedi', ek: 'E-1' }]);
     expect(lotNotlari({ hazirLotlar: [] })).toEqual([]);
     const agacta = { ...h, emirId: null, emirNo: null, emirAdet: null, dusulen: 6, adet: 6, dugum: { id: 9, kod: 'YM-1' } };
-    expect(lotNotlari({ hazirLotlar: [agacta] })).toEqual([{ metin: "UL-ORN-1 OP20'de 6 adet hazır, brütten düşüldü", ek: 'ağaçta (YM-1)' }]);
+    expect(lotNotlari({ hazirLotlar: [agacta] })).toEqual([{ metin: "UL-ORN-1 OP20'de 6 adet hazır, brütten düşüldü; Planlama onayı bekliyor", ek: 'ağaçta (YM-1)' }]);
     expect(lotNotlari({ hazirLotlar: [{ ...agacta, dugum: { id: 9, kod: null } }] })[0]?.ek).toBe('ağaçta');
     expect(lotNotlari({ malzeme: { id: 9 }, hazirLotlar: [agacta] })[0]?.ek, 'düğümün kendi satırında kendine atıf yok').toBe('ağaçta');
     expect(lotNotlari({ malzeme: { id: 10 }, hazirLotlar: [agacta] })[0]?.ek, 'yaprak satırında YM kodu kalır').toBe('ağaçta (YM-1)');
