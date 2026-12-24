@@ -5,6 +5,7 @@
  * ve küçük "Sipariş bilgileri" alanı. Firmanın beklenen teslimi en geç satır terminidir, girilmez. Kayıt tek komuttur (POST /siparis-ver); onaylı tutarı aşan ya da yeni firmaya
  * giden sipariş onaya düşer (S1 a), bunun kesin kararı sunucudadır; ekrandaki rozet tahmindir.
  */
+import { butceEngeli } from "./onay-butcesi.ts";
 import type { SiparisVerGovdesi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { Currency, PurchaseRequest, Quote, RequestItem } from "./tipler.ts";
 import { S } from "./store.ts";
@@ -474,8 +475,9 @@ export function siparisOnerisiHTML(r: PurchaseRequest, onaylayabilir: boolean, b
   const o = r.siparisOnerisi;
   if (!o) return "";
   return `<div class="callout stack" data-sa-siparis-onerisi><p><b>Sipariş onay bekliyor.</b> Öneren ${esc(o.onerenAdi)}. Tutar ${o.onayliTutar === null ? "–" : money(o.onayliTutar, "TRY", 0)} → ${o.yeniTutar === null ? "–" : money(o.yeniTutar, "TRY", 0)}${o.yeniFirmalar.length ? `; yeni firma: ${esc(o.yeniFirmalar.join(", "))}` : ""}. Gerekçe: ${esc(o.gerekce)}</p>
+    ${o.butceAsimi ? `<p class="small sa-oi-uyari" id="sp-butce-asimi"><b>${esc(o.butceAsimi)}</b></p>` : ""}
     ${siparisOnerisiSatirlariHTML(r)}
     ${onaylayabilir && !benimMi ? `<label class="f"><span>Not <small>— ret için zorunlu</small></span><input type="text" id="sp-oneri-not" maxlength="500" placeholder="Örn. fiyat yüksek, önce pazarlık"></label>
-    <div class="row"><button class="btn good" data-act="sp-oneri-onayla">Onayla ve siparişi ver</button><button class="btn bad" data-act="sp-oneri-reddet">Reddet</button></div>`
+    <div class="row"><button class="btn good" data-act="sp-oneri-onayla"${butceEngeli(r) ? ' disabled aria-describedby="sp-butce-asimi"' : ""}>Onayla ve siparişi ver</button><button class="btn bad" data-act="sp-oneri-reddet">Reddet</button></div>`
       : `<p class="small muted">${benimMi ? "Onay, onay yetkisi olan başka bir kişide." : "Onay, onay yetkisi olan kişide."} Onaylanana kadar sipariş verilmemiş sayılır.</p>`}</div>`;
 }
