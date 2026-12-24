@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { CevapGovdesi, IcDenetimCevabi, IcDenetimlerCevabi, IcDenetimSorusu } from '#paylasilan/sozlesme/ic-denetimler.ts';
 import { baglamlaAc, sahteSunucu, YONETICI } from '../test-ortak.tsx';
 import { IcDenetimler } from './index.tsx';
+import { bosForm, taslaklariSakla } from './kurallar.ts';
 
 afterEach(() => { cleanup(); sessionStorage.clear(); vi.unstubAllGlobals(); });
 
@@ -239,5 +240,50 @@ describe('İç denetimler', () => {
     bas('Kaydet');
     await screen.findByRole('heading', { name: 'Soru 2 / 2' });
     await waitFor(() => { expect(sessionStorage).toHaveLength(0); });
+  });
+  it('kayıt sürerken ara verilirse dönünce kişinin kendi cevabı araya girmiş gibi sorulmaz', async () => {
+    const s = sunucu(suren([soru(1), soru(2)]));
+    const asil = globalThis.fetch;
+    let birak = () => {};
+    const kapi = new Promise<void>((r) => { birak = r; });
+    vi.stubGlobal('fetch', async (...a: Parameters<typeof fetch>) => { const y = await asil(...a); if (String(a[0]).includes('/cevapla')) await kapi; return y; });
+    await denetimiAc();
+    bas('Uygun');
+    await waitFor(() => { expect(s.gidenler).toHaveLength(1); });
+    bas('Ara ver');
+    await screen.findByRole('heading', { name: 'Sıradaki denetimler' });
+    expect(sessionStorage).toHaveLength(1);
+    birak();
+    await waitFor(() => { expect(sessionStorage).toHaveLength(0); });
+    bas(/^Örnek Satın Alma ?D-11/);
+    expect(await screen.findByRole('button', { name: 'Soru 1: Uygun' })).toBeTruthy();
+  });
+
+  it('düzeltme, açıldığı andaki sürümle gider; yalnız "Benimkini yaz" yeni sürümün üstüne yazar', async () => {
+    const s = sunucu(suren([soru(1, cevapli('gozlem', BEN, 2)), soru(2)]));
+    await denetimiAc();
+    bas(/^Soru 1:/);
+    bas('Cevabı düzelt');
+    yaz(/^Ne görüldü/, 'Benim');
+    s.disaridan((d) => ({ ...d, sorular: [soru(1, cevapli('gozlem', BASKASI, 5)), soru(2)] }));
+    bas(/^Soru 2:/);
+    bas('Uygun');
+    await screen.findByRole('button', { name: 'Soru 2: Uygun' });
+    bas(/^Soru 1:/);
+    await screen.findByText(/Siz yazarken Deneme Başkası/);
+    bas('Kaydet');
+    await waitFor(() => { expect(s.gidenler).toHaveLength(2); });
+    await screen.findByText(/Siz yazarken Deneme Başkası/);
+    bas('Benimkini yaz');
+    await waitFor(() => { expect(s.gidenler).toHaveLength(3); });
+    expect(s.gidenler.slice(1).map((g) => (g.govde as CevapGovdesi).surum)).toEqual([2, 5]);
+  });
+
+  it('kapanan denetimin yazılmamış cevabı bir kez gösterilir, saklanmaz', async () => {
+    taslaklariSakla(BEN.id, 11, { 1: { ...bosForm('gozlem', '2030-01-15'), gorulen: 'Yazılmayan' } });
+    sunucu({ ...suren([soru(1)]), durum: 'bitti', bitis: '2030-01-15T12:00:00+03:00', bitiren: BASKASI });
+    await denetimiAc();
+    expect(screen.getByText(/Yazdığınız kaydedilmedi: Soru 1: Gözlem, "Yazılmayan"/)).toBeTruthy();
+    expect(sessionStorage).toHaveLength(0);
   });
 });

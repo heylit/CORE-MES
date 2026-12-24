@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IcDenetimSatiri } from '#paylasilan/sozlesme/ic-denetimler.ts';
-import { ayir, bosForm, cevaptanForm, denetciSecenekleri, denetimRozeti, govde, gunEkle, hatalari, listeOner, siradakiCevapsiz } from './kurallar.ts';
+import { ayir, bosForm, cevaptanForm, denetciSecenekleri, denetimRozeti, govde, gunEkle, hatalari, listeOner, siradakiCevapsiz, taslaklariOku, taslaklariSakla } from './kurallar.ts';
 
 const BUGUN = '2030-01-15';
 const satir = (ek: Partial<IcDenetimSatiri>): IcDenetimSatiri => ({
@@ -59,4 +59,12 @@ describe('iç denetim kuralları', () => {
   });
 
   it('gün ekleme ay ve yıl sonunu geçer', () => { expect(gunEkle('2029-12-15', 30)).toBe('2030-01-14'); });
+
+  it('taslak kişiye ve denetime bağlıdır', () => {
+    const t = { 1: { ...bosForm('gozlem', BUGUN), gorulen: 'Benim' } };
+    taslaklariSakla(5, 11, t);
+    expect([taslaklariOku(5, 11), taslaklariOku(6, 11), taslaklariOku(5, 12)]).toEqual([t, {}, {}]);
+    taslaklariSakla(5, 11, {});
+    expect(sessionStorage).toHaveLength(0);
+  });
 });
