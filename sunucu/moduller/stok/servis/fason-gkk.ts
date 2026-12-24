@@ -2,8 +2,8 @@ import { type Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { bildirimKapat } from '../../bildirim/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { emirAdimlari, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, fasonYoluOku, isEmriOzeti, karantinaGkkAdimiMi } from '../../uretim-emirleri/disari.ts';
-import { FASON_GKK_GOREVI, binde, bindenMetin, fasonAdedi, fasonGkkBekleyeni, fasonGkkKarariEngeli, fasonGkkKaynagi } from '../kurallar.ts';
+import { emirAdimlari, fasonFirmadaki, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, fasonYoluOku, isEmriOzeti, karantinaGkkAdimiMi } from '../../uretim-emirleri/disari.ts';
+import { FASON_GKK_GOREVI, FASON_OLCEK, binde, bindenMetin, fasonAdedi, fasonKusurati, gkkKararMiktari, fasonGkkBekleyeni, fasonGkkKarariEngeli, fasonGkkKaynagi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { fasonDonenKartlari, fasonDonusMiktari, fasonYariMiktari } from './dis-akis.ts';
 import { aktifKonum, bakiyeDegistir, hareket, kabulKonumu, siraliKilitle } from './ortak.ts';
@@ -44,7 +44,9 @@ export async function fasonGkkSatirlari(db: Db, a: { uretimEmriId?: number; opNo
   for (const { b, g, k, ...s } of secilen) {
     const fason = adimlar.find((x) => x.uretimEmriId === s.uretimEmriId && x.opNo === s.opNo && x.fason);
     if (fason === undefined) continue;
-    const adetBasina = await fasonDonusMiktari(db, fason.isEmriId, 1000n);
+    const adetBasina = await fasonDonusMiktari(db, fason.isEmriId, FASON_OLCEK);
+    // 5027: red kararından kalan yuvarlama küsuratı sonraki dönüşe eklenir, tek başına karar beklemez.
+    if (a.hepsi !== true && fasonKusurati(b, adetBasina)) continue;
     const m = kartlar.get(s.malzemeId);
     sonuc.push({
       ...s, fasonIsEmriId: fason.isEmriId, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, birim: m?.birim ?? null,
@@ -66,7 +68,7 @@ export async function fasonGkkDurumu(db: Db, isEmriId: number): Promise<{ bekley
   const anahtarlar = await sorgular.fasonGkkAnahtarlari(db, is.uretimEmriId, is.opNo);
   const bekleyen = anahtarlar.reduce((t, x) => t + fasonGkkBekleyeni(x.giren, x.kararlanan, x.bakiye), 0n);
   const kabul = await saglamToplami(db, is.uretimEmriId, is.opNo, anahtarlar);
-  const adetBasina = await fasonDonusMiktari(db, isEmriId, 1000n);
+  const adetBasina = await fasonDonusMiktari(db, isEmriId, FASON_OLCEK);
   return { bekleyenAdet: bekleyen === 0n ? 0 : fasonAdedi(bekleyen, adetBasina), kabulAdet: fasonAdedi(kabul, adetBasina) ?? 0 };
 }
 
@@ -82,7 +84,7 @@ export async function fasonDonusunuIsle(db: Db, kisiId: number, isEmriId: number
   if ((await fasonYoluOku(db, is.uretimEmriId, isEmriId)).malKabul === 'adet-hasar') {
     const red = await redDonenAdedi(db, is.uretimEmriId, is.opNo, isEmriId) ?? 0;
     if (red === 0) return;
-    const serbest = fasonAdedi(binde(await sorgular.fasonNcrSerbesti(db, is.uretimEmriId, is.opNo)), await fasonDonusMiktari(db, isEmriId, 1000n)) ?? 0;
+    const serbest = fasonAdedi(binde(await sorgular.fasonNcrSerbesti(db, is.uretimEmriId, is.opNo)), await fasonDonusMiktari(db, isEmriId, FASON_OLCEK)) ?? 0;
     await fasonSaglaminiYaz(db, isEmriId, red - serbest);
     return;
   }
@@ -128,7 +130,7 @@ export async function fasonGkkOzeti(db: Db, isEmriId: number): Promise<{
   if (is === null || is.kaynak?.tur !== 'fason') return { bekleyenAdet: null, serbest: null, sartli: null, red: null, redDonen: null, ncrSerbest: null, son: null };
   const { bekleyenAdet } = await fasonGkkDurumu(db, isEmriId);
   const kararlar = await sorgular.fasonGkkAdimKararlari(db, is.uretimEmriId, is.opNo);
-  const adetBasina = await fasonDonusMiktari(db, isEmriId, 1000n);
+  const adetBasina = await fasonDonusMiktari(db, isEmriId, FASON_OLCEK);
   const toplam = (h: FasonGkkSonucu): number | null => fasonAdedi(kararlar.filter((k) => k.hedef === h).reduce((t, k) => t + binde(k.miktar), 0n), adetBasina);
   const son = kararlar.at(-1);
   const redDonen = await redDonenAdedi(db, is.uretimEmriId, is.opNo, isEmriId);
@@ -162,14 +164,16 @@ export async function fasonGkkKarari(db: Db, kisiId: number, g: { isEmriId: numb
     if (b > 0n) bekleyenler.push({ x, b });
   }
   const toplam = bekleyenler.reduce((t, y) => t + y.b, 0n);
-  const adetBasina = await fasonDonusMiktari(db, g.isEmriId, 1000n);
+  const adetBasina = await fasonDonusMiktari(db, g.isEmriId, FASON_OLCEK);
   const bekleyenAdet = fasonAdedi(toplam, adetBasina);
   if (bekleyenAdet === null) throw cakisma('Fason dönüşünün adet başına miktarı bulunamadı (rota ya da emir değişmiş olabilir).');
   const engel = fasonGkkKarariEngeli(bekleyenAdet, g.adet);
   if (engel !== null) throw bekleyenAdet <= 0 ? cakisma(engel) : dogrulama(engel, 'adet');
-  // Son adet bekleyenin tamamını alır: adet başına miktarın yuvarlaması karantinada artık bırakmasın.
-  const istenen = g.adet === bekleyenAdet ? toplam : await fasonDonusMiktari(db, g.isEmriId, BigInt(g.adet) * 1000n);
-  if (istenen === null || istenen <= 0n || istenen > toplam) throw cakisma('Karar adedinin stok miktarı bekleyeni aşıyor.');
+  const istenen = gkkKararMiktari({
+    red: g.sonuc === 'red', adet: g.adet, bekleyenAdet, bekleyen: toplam, kabul: await saglamToplami(db, is.uretimEmriId, is.opNo, anahtarlar), olcekli: adetBasina!,
+    gelecekVar: (await fasonFirmadaki(db, g.isEmriId)).adet > 0,
+  });
+  if (istenen <= 0n || istenen > toplam) throw cakisma('Karar adedinin stok miktarı bekleyeni aşıyor.');
   const aciklama = kararAciklamasi(is.emirNo, is.opNo, g.not);
   let kalan = istenen;
   const hareketIdler: number[] = [];

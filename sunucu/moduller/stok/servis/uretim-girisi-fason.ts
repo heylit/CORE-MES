@@ -11,7 +11,7 @@ import * as sorgular from '../sorgular.ts';
 import {
   DONUS_FARKLI_KART, DONUS_KART_YOK, DONUS_SATIR_SEC, DONUS_SIPARISSIZ, DONUS_YETKISI, DONUS_BELGESI_BUGUN, donusSiparisi, donusSiparisAsimi,
 } from '../uretim-girisi-kurallar.ts';
-import { fasonDonenKartlari, fasonDonusMiktari, gidisHedefi } from './dis-akis.ts';
+import { fasonDonenKartlari, siradakiDonusMiktari, gidisHedefi } from './dis-akis.ts';
 import { fasonTeslimi, malKabulNosuAl, malKabulYap } from './giris.ts';
 
 // 4770 D3: tabloda yazılan fason dönüşü mal kabulle girer. Belge no sayacı mal kabuldeki gibi emirlerden önce kilitlenir; ters sıra iki
@@ -37,7 +37,7 @@ export async function donusYaz(db: Db, k: Kullanici, no: string | undefined, g: 
   if (satir !== undefined) {
     if (satir.uygulananMalzemeNo !== null && satir.uygulananMalzemeNo !== malzemeId) throw cakisma(DONUS_FARKLI_KART);
     const adet = BigInt(g.saglam) * 1000n;
-    const t = await fasonTeslimi(db, satir.birim, malzemeId, { adet, miktar: (await fasonDonusMiktari(db, g.isEmriId, adet)) ?? adet }, undefined, 'siparisSatirId');
+    const t = await fasonTeslimi(db, satir.birim, malzemeId, { adet, miktar: (await siradakiDonusMiktari(db, g.isEmriId, adet)) ?? adet }, undefined, 'siparisSatirId');
     baglanir = !('eksik' in t);
     if (!('eksik' in t) && binde(t.miktar) > binde(satir.kalanMiktar)) throw cakisma(donusSiparisAsimi(satir, t.miktar));
   }

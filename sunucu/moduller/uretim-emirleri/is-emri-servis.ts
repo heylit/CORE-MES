@@ -693,10 +693,16 @@ export function fasonOzeti(hareketler: readonly FasonHareketiSatiri[]) {
 // 4514 b: fason adımının sayım satırı yoktur; stok sınırında ardılına giren dönen sağlamdır (fason bitmeden de).
 export const fasonDonenSaglami = async (db: Db, isEmriId: number): Promise<number> => fasonOzeti(await s.fasonHareketleriGetir(db, [isEmriId])).donenSaglam;
 
-// 5020: firmaya yazılmış gidişler (net) ve firmada kalan adet: gidenden dönen ve hurda düşülür.
-export async function fasonFirmadaki(db: Db, isEmriId: number): Promise<{ adet: number; gidisler: { id: number; net: number; islem: string; zaman: string }[] }> {
-  const o = fasonOzeti(await s.fasonHareketleriGetir(db, [isEmriId]));
-  return { adet: Math.max(0, o.gonderilen - o.donenSaglam - o.donenHurda), gidisler: await s.acikFasonGidisleri(db, isEmriId) };
+// 5020: firmaya yazılmış gidişler (net) ve firmada kalan adet: gidenden dönen ve hurda düşülür. hareket: işin gidiş ve dönüş kaydı sayısı.
+export async function fasonFirmadaki(db: Db, isEmriId: number): Promise<{
+  adet: number; giden: number; saglam: number; hurda: number; hareket: number; gidisler: { id: number; net: number; islem: string; zaman: string }[];
+}> {
+  const hareketler = await s.fasonHareketleriGetir(db, [isEmriId]);
+  const o = fasonOzeti(hareketler);
+  return {
+    adet: Math.max(0, o.gonderilen - o.donenSaglam - o.donenHurda), giden: o.gonderilen, saglam: o.donenSaglam, hurda: o.donenHurda, hareket: hareketler.length,
+    gidisler: await s.acikFasonGidisleri(db, isEmriId),
+  };
 }
 
 // 3755: emre sabitlenen parça revizyonu; seçilmemiş emirde null.
