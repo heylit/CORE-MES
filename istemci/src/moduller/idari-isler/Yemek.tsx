@@ -4,7 +4,7 @@ import type { YemekBildirGovdesi, YemekGunuCevabi } from '#paylasilan/sozlesme/i
 import { Dugme, DurumKutusu, Girdi, Kart, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { SINIR, bugunTarihi, tarihMetni, zamanMetni } from './gorunum.ts';
+import { SINIR, bugunTarihi, gunAyMetni, zamanMetni } from './gorunum.ts';
 import { useIslemVar, useKorumaliGonderim, yazmaIletisi } from './yazma.ts';
 import './idari-isler.css';
 
@@ -138,7 +138,7 @@ function YemekHesabi({ gun, yenile }: { gun: YemekGunuCevabi; yenile: () => void
               {eksik.length > 0 && <p className="tc-ii-soluk">Eksik: {eksik.join(', ')}</p>}
               {hata !== null && <p className="tc-ii-hata" role="alert">{hata}</p>}
               <Dugme tur="birincil" simge="check" disabled={sayi === null || sayi < 0} yukleniyor={bekliyor} onClick={() => { void gonder(); }}>
-                {sayi === null ? 'Bildirildi olarak kaydet' : `${sayilar(sayi, gun.aksamYemegi)} bildirildi olarak kaydet`}
+                Bildirildi olarak kaydet
               </Dugme>
             </>
           )}
@@ -149,11 +149,11 @@ function YemekHesabi({ gun, yenile }: { gun: YemekGunuCevabi; yenile: () => void
             <p className="tc-ii-soluk">Kayıt yok.</p>
           ) : (
             <table className="tc-ii-tablo">
-              <thead><tr><th scope="col">Gün</th><th scope="col">Hesaplanan</th><th scope="col">Bildirilen</th><th scope="col">Akşam</th></tr></thead>
+              <thead><tr><th scope="col">Gün</th><th scope="col">Hesap</th><th scope="col">Öğle</th><th scope="col">Akşam</th></tr></thead>
               <tbody>
                 {gun.gecmis.map((g) => (
                   <tr key={g.tarih}>
-                    <td className="mono">{tarihMetni(g.tarih)}</td>
+                    <td className="mono">{gunAyMetni(g.tarih)}</td>
                     <td className="mono">{g.hesaplanan}</td>
                     <td className="mono">{g.sayi}</td>
                     <td className="mono">{g.aksamYemegi ?? '—'}</td>
