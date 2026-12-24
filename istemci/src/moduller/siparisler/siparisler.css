@@ -186,6 +186,7 @@
 
 /* 5044: kalem tek satırda; kutular dar, uzun değer üstüne gelince okunur. Ölçü kaptandır: dar kapta kalem karta döner. */
 .tc-spk-aciklama { color: var(--muted); font-size: var(--yazi-s); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-spk-ipucu { margin: var(--b-1) 0 0; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-spk-ek { margin: 0; padding-inline-start: calc(var(--b-5) + var(--b-1)); color: var(--muted); font-size: var(--yazi-xs); overflow-wrap: anywhere; }
 /* Klavyeyle geçilen kutu ya da düğme, yapışkan alt çubuğun ya da üst şeridin arkasında kalmasın. */
 :is(.tc-spk, .tc-sp-form) :is(.tc-alan-kutu, button) { scroll-margin-block: calc(var(--b-6) * 3) calc(var(--b-6) * 7); }

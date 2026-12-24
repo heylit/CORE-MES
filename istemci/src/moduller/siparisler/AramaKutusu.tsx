@@ -38,6 +38,8 @@ interface Ozellikler {
   kodKutusu?: boolean;
   // Yapıştırılan metin (kutunun yeni değeri) ve kutudan çıkış; odak listeye ya da `yan`a geçince çıkılmış sayılmaz.
   yapistirildi?: (metin: string) => void;
+  // Panodaki ham metin; true dönerse kutuya yazılmaz (birden çok satır kalem oldu).
+  hamYapistir?: (metin: string) => boolean;
   // Enter'a basılıp listeden seçilecek seçenek yokken; verilmezse Enter yalnız listeyi kapatır.
   girildi?: () => void;
   cikildi?: () => void;
@@ -55,7 +57,7 @@ export const enterSecenegi = (metin: string, secenekler: readonly AramaSecenegi[
   return uyan.length === 1 ? uyan[0] : undefined;
 };
 
-export function AramaKutusu({ etiket, metin, yaz, secenekler, sec, suzgec, not, hata, ipucu, zorunlu = false, placeholder, genis = false, bayat = false, yan, kodKutusu = false, yapistirildi, girildi, cikildi }: Ozellikler) {
+export function AramaKutusu({ etiket, metin, yaz, secenekler, sec, suzgec, not, hata, ipucu, zorunlu = false, placeholder, genis = false, bayat = false, yan, kodKutusu = false, yapistirildi, hamYapistir, girildi, cikildi }: Ozellikler) {
   const [acik, acikYaz] = useState(false);
   const [etkin, etkinYaz] = useState(0);
   // Vurgu: okla gelinen ya da farenin üstündeki seçenek. Enter yalnız okla geleni seçer; fare yalnız tıklamayla seçer.
@@ -144,6 +146,7 @@ export function AramaKutusu({ etiket, metin, yaz, secenekler, sec, suzgec, not, 
           if (yapistirma && yapistirildi !== undefined) yapistirildi(o.target.value); else yaz(o.target.value);
           etkinYaz(0); oklaGelindiYaz(false); acikYaz(true);
         }}
+        onPaste={(o) => { if (hamYapistir?.(o.clipboardData.getData('text/plain')) === true) o.preventDefault(); }}
         onFocus={() => acikYaz(true)}
         onKeyDown={(o) => {
           // İlk ok ilk seçeneği vurgular; sonrakiler gezer.

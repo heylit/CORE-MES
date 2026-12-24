@@ -16,8 +16,9 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import { useAdetOnayi } from './AdetEtkisiPenceresi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
-import { BAGLI_METNI, BAGLI_ROZETI, BELIRSIZ_SAYI, KARSILAMA_YOLU_ADLARI, belirsizSayi, bosYap, bugun, girdiMetni, gunEkle, gunSayisi, paraBirimiSecenekleri, sayiGirdisi, sifirFiyat, tutarMetni } from './gorunum.ts';
+import { BAGLI_METNI, BAGLI_ROZETI, BELIRSIZ_SAYI, KARSILAMA_YOLU_ADLARI, belirsizSayi, bosYap, bugun, girdiMetni, gunEkle, gunSayisi, paraBirimiSecenekleri, sayiGirdisi, sayiHatasi, sifirFiyat, tutarMetni } from './gorunum.ts';
 import { useKalemKlavyesi, useSatirYamasi } from './kalem-klavye.ts';
+import { YAPISTIRMA_IPUCU, useKalemYapistirma } from './kalem-yapistir.ts';
 import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemEki } from './KalemEki.tsx';
 import { KartArama } from './KartArama.tsx';
@@ -171,8 +172,9 @@ const dogrula = (yeniSurum: boolean, katsayi: (s: SatirDegeri) => number = () =>
     if (s.kod !== null && s.kod.trim() !== '') hata[`satirlar.${i}.kart`] = KOD_BAGLANMADI;
     else if (s.kart === null) hata[`satirlar.${i}.kart`] = 'Malzeme kartı seçin.';
     if (s.miktar.trim() === '') hata[`satirlar.${i}.miktar`] = 'Miktar zorunlu.';
-    else if (belirsizSayi(s.miktar)) hata[`satirlar.${i}.miktar`] = BELIRSIZ_SAYI;
-    if (belirsizSayi(s.birimFiyat)) hata[`satirlar.${i}.birimFiyat`] = BELIRSIZ_SAYI;
+    else { const h = sayiHatasi(s.miktar); if (h !== undefined) hata[`satirlar.${i}.miktar`] = h; }
+    const fiyatHatasi = sayiHatasi(s.birimFiyat);
+    if (fiyatHatasi !== undefined) hata[`satirlar.${i}.birimFiyat`] = fiyatHatasi;
     if (s.takvim.length > 0) {
       const alan = `satirlar.${i}.teslimTakvimi`;
       if (s.takvim.some((t) => t.adet.trim() === '' || t.termin === '')) hata[alan] = 'Her teslim satırına adet ve gün girin ya da satırı silin.';
@@ -393,9 +395,14 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
     klavye.secildi(i);
     satirDegistir(i, { ...(uretilmezKart(kart) && s.karsilama === 'uret' ? { karsilama: 'stok', partiler: [] } : {}), kart, kod: null, eskiOneri: eski ?? null });
   };
+  const bosMu = (i: number) => { const s = d.satirlar[i]; return s === undefined || (s.kart === null && (s.kod ?? '').trim() === '' && s.miktar.trim() === ''); };
   const klavye = useKalemKlavyesi({
     adet: d.satirlar.length, kalemEkle: yeniSurum ? null : () => form.degistir({ satirlar: [...d.satirlar, bosSatir()] }),
-    bosMu: (i) => { const s = d.satirlar[i]; return s === undefined || (s.kart === null && (s.kod ?? '').trim() === '' && s.miktar.trim() === ''); },
+    bosMu,
+  });
+  const yapistir = useKalemYapistirma({
+    satirlar: d.satirlar, yaz: (satirlar) => form.degistir({ satirlar }), bosMu, paraBirimi: d.paraBirimi, yerlesti: klavye.miktaraOdakla,
+    kur: (k) => ({ ...bosSatir(), kod: k.kod === '' ? null : k.kod, miktar: k.miktar, birimFiyat: fiyatGorur ? k.fiyat : '' }),
   });
   const projeAdi = (deger: string) => (deger === 'yeni' ? 'Ayrı yeni proje' : projeler.find((p) => p.deger === deger)?.baslik ?? '—');
   const geri = siparis === null ? '/siparisler' : `/siparisler/${siparis.id}`;
@@ -521,7 +528,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
               switch (sutun) {
                 case 'kod': return sabit ? <Girdi etiket={`Kalem ${i + 1} malzeme kodu`} readOnly value={s.kart?.kod ?? '—'} title={s.kart?.kod ?? undefined} /> : (
                   <KalemKodu
-                    etiket={`Kalem ${i + 1} malzeme kodu`} zorunlu yururluktekiniSec onayNotu={false} ilerle={() => klavye.miktaraGec(i)}
+                    etiket={`Kalem ${i + 1} malzeme kodu`} zorunlu yururluktekiniSec onayNotu={false} cokluYapistir={yapistir(i)} ilerle={() => klavye.miktaraGec(i)}
                     kart={s.kart} yazilan={s.kod} yaz={(kod) => satirDegistir(i, { kod })} sec={kartSec(i, s)}
                     {...(form.hata(`satirlar.${i}.kart`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.kart`) })}
                   />
@@ -719,6 +726,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
               );
             }}
           />
+          {!yeniSurum && <p className="tc-spk-ipucu">{YAPISTIRMA_IPUCU}</p>}
           </div>
         </section>
         <section className="tc-spf-bolum" aria-labelledby="siparis-sozlesme">

@@ -10,9 +10,10 @@ import { girilenFiyat, satisBirimiKisa } from './satis-birimi.ts';
 import { fiyatGirdisi, sonSurumKosullari } from './surum-kosullari.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { CubukHatasi, GonderimHatasi } from './GonderimHatasi.tsx';
-import { BELIRSIZ_SAYI, belirsizSayi, bosYap, girdiMetni, miktarMetni, paraBirimiSecenekleri, paraMetni, sayiGirdisi, tutarMetni } from './gorunum.ts';
+import { bosYap, girdiMetni, miktarMetni, paraBirimiSecenekleri, paraMetni, sayiGirdisi, sayiHatasi, tutarMetni } from './gorunum.ts';
 import { useKalemKlavyesi, useSatirYamasi } from './kalem-klavye.ts';
 import { KalemEki } from './KalemEki.tsx';
+import { YAPISTIRMA_IPUCU, useKalemYapistirma } from './kalem-yapistir.ts';
 import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { KartAciklamasi } from './KartAciklamasi.tsx';
@@ -143,9 +144,10 @@ function dogrula(d: Degerler, fiyatli: boolean, odemeListeleri: OdemeListeleri |
     // Malzemeden seçilen kalemde tanım isteğe bağlıdır: boşsa kartın adı gider.
     if (s.kart === null && s.tanim.trim() === '') hata[`satirlar.${i}.tanim`] = 'Malzeme seçin ya da tanımı yazın.';
     if (s.miktar.trim() === '') hata[`satirlar.${i}.miktar`] = 'Miktar zorunlu.';
-    else if (belirsizSayi(s.miktar)) hata[`satirlar.${i}.miktar`] = BELIRSIZ_SAYI;
+    else { const h = sayiHatasi(s.miktar); if (h !== undefined) hata[`satirlar.${i}.miktar`] = h; }
     if (s.yerlilik.trim() !== '' && !yerlilikGecerli(sayiGirdisi(s.yerlilik))) hata[`satirlar.${i}.yerlilikOrani`] = YERLILIK_HATASI;
-    if (fiyatli && s.birimFiyat.trim() !== '' && belirsizSayi(s.birimFiyat)) hata[`satirlar.${i}.birimFiyat`] = BELIRSIZ_SAYI;
+    const fiyatHatasi = fiyatli ? sayiHatasi(s.birimFiyat) : undefined;
+    if (fiyatHatasi !== undefined) hata[`satirlar.${i}.birimFiyat`] = fiyatHatasi;
   });
   return hata;
 }
@@ -338,9 +340,14 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
     klavye.secildi(i);
     satirDegistir(i, { kart, kod: null, siparisBirimiId: null, ...(tanimKalir ? {} : { tanim: kart.ad }) });
   };
+  const bosMu = (i: number) => { const s = d.satirlar[i]; return s === undefined || (s.kart === null && (s.kod ?? '').trim() === '' && s.tanim.trim() === '' && s.miktar.trim() === ''); };
   const klavye = useKalemKlavyesi({
     adet: d.satirlar.length, kalemEkle: () => form.degistir({ satirlar: [...d.satirlar, bosSatir()] }),
-    bosMu: (i) => { const s = d.satirlar[i]; return s === undefined || (s.kart === null && (s.kod ?? '').trim() === '' && s.tanim.trim() === '' && s.miktar.trim() === ''); },
+    bosMu,
+  });
+  const yapistir = useKalemYapistirma({
+    satirlar: d.satirlar, yaz: (satirlar) => form.degistir({ satirlar }), bosMu, paraBirimi: d.paraBirimi, yerlesti: klavye.miktaraOdakla,
+    kur: (k) => ({ ...bosSatir(), kod: k.kod === '' ? null : k.kod, miktar: k.miktar, birimFiyat: fiyatli ? k.fiyat : '' }),
   });
   // Yeni teklif yoğun çizilir: girilecekler 1280 genişlikte tek ekranda.
   const yogun = teklif === null || verilmis;
@@ -423,7 +430,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
               switch (sutun) {
                 case 'kod': return (
                   <KalemKodu
-                    etiket={`Kalem ${i + 1} malzeme kodu`}
+                    etiket={`Kalem ${i + 1} malzeme kodu`} cokluYapistir={yapistir(i)}
                     kart={s.kart} yazilan={s.kod} yaz={(kod) => satirDegistir(i, { kod })} sec={(kart) => kartSec(i, kart, true)} ilerle={() => klavye.miktaraGec(i)}
                     birak={() => satirDegistir(i, { kart: null, kod: null, siparisBirimiId: null, birim: s.kart?.birim ?? s.birim })}
                     {...(form.hata(`satirlar.${i}.kart`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.kart`) })}
@@ -510,6 +517,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
               }
             }}
           />
+          <p className="tc-spk-ipucu">{YAPISTIRMA_IPUCU}</p>
           </div>
         </FormBolumu>
       </section>
