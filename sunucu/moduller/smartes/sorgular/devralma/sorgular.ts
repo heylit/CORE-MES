@@ -57,11 +57,15 @@ export const kapanacaklar = (db: Db, adimIdleri: readonly number[], acilis: Date
           coalesce(sum(k.satir) FILTER (WHERE k.ne <> 'hareket'), 0)::int AS "sayimSatiri", coalesce(sum(k.satir) FILTER (WHERE k.ne = 'hareket'), 0)::int AS hareket
      FROM (${KAPANACAKLAR}) k GROUP BY k.is_emri_id`, [[...adimIdleri], acilis]);
 
+// Baştan alınan işin satırında açılış tabanına girmiş adet: kopmaya kadar okunan; o zamana kadar hiç okunmamışsa ilk okunanı.
+const TABANDAKI = `CASE WHEN e.taban_ani IS NULL OR y.baslangic >= e.taban_ani THEN 0 ELSE coalesce(
+       (SELECT sum(o.adet) FROM smartes_adet_onayi o WHERE o.smartes_id = y.smartes_id AND o.tur = 'saglam' AND o.olusma <= e.taban_ani),
+       (SELECT o.adet FROM smartes_adet_onayi o WHERE o.smartes_id = y.smartes_id AND o.tur = 'saglam' ORDER BY o.id LIMIT 1), y.saglam) END`;
 // SmartES'in adım için bildirdiği en yeni adet: açılış tabanı ile açılıştan sonra başlamış satırların toplamı. Ayna daha seyrek okunur.
 export async function okunanAdetler(db: Db, adimIdleri: readonly number[], acilis: Date): Promise<Map<number, number>> {
   return new Map((await db.sorgu<{ id: number; adet: number }>(
-    `SELECT e.adim_id AS id, (sum(e.taban_yazilan) + coalesce((SELECT sum(y.saglam) FROM (${DURUMLAR}) y WHERE y.is_emri_id = e.adim_id AND y.baslangic >= $2::timestamptz), 0))::int AS adet
-       FROM smartes_is_emri e WHERE e.adim_id = ANY($1::int[]) AND e.taban_yazilan IS NOT NULL GROUP BY e.adim_id`, [[...adimIdleri], acilis])).map((x) => [x.id, x.adet]));
+    `SELECT e.adim_id AS id, (sum(e.taban_yazilan) + coalesce((SELECT sum(y.saglam - ${TABANDAKI}) FROM (${DURUMLAR}) y WHERE y.is_emri_id = e.adim_id AND y.baslangic >= $2::timestamptz), 0))::int AS adet
+       FROM smartes_is_emri e WHERE e.adim_id = ANY($1::int[]) AND e.taban_yazilan IS NOT NULL GROUP BY e.adim_id, e.taban_ani`, [[...adimIdleri], acilis])).map((x) => [x.id, x.adet]));
 }
 
 // Satırlar kuyruguKilitle ile kilitlenmiş olmalıdır. Kuyruk satırların o anki adedine getirilir: yalnız sonraki artış fark olur.

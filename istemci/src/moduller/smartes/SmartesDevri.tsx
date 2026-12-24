@@ -1,24 +1,27 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import type { DevralmaAdedi, DevralmaAdimi, DevralmaOnizlemesi, SmartesSayimSecimi, YonetimKayitlariCevabi } from '#paylasilan/sozlesme/smartes-devralma.ts';
 import { Bant, CokSatir, Dugme, DurumKutusu, Pencere, Tablo, useBildirim, type MenuOgesi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { adimAdi, devralincaMetinleri, kalanAdet, sayimDegisinceMetinleri } from './smartes-devri.ts';
+import { KoparPenceresi } from './BagiKopar.tsx';
 import { YOK, zamanMetni } from './gosterim.ts';
 import './smartes.css';
 
 const GEREKCE_AZAMI = 200;
-type Acik = 'devral' | 'sayim' | null;
+type Acik = 'devral' | 'sayim' | 'kopar' | null;
 
 // 4850: emri yöneten sistemi değiştiren komutlar; yalnız yöneticinin İşlemler menüsündedir. yonetim null ise düğme yoktur.
 export function useSmartesDevri(emirId: number, yonetim: 'smartes' | 'core' | null) {
   const [acik, acikYaz] = useState<Acik>(null);
   const ogeler: MenuOgesi[] = yonetim === null ? [] : [yonetim === 'smartes'
     ? { anahtar: 'devral', baslik: "CORE'a devral", simge: 'download' as const, sec: () => { acikYaz('devral'); } }
-    : { anahtar: 'smartes-sayimi', baslik: 'SmartES sayımını değiştir', simge: 'rotate' as const, sec: () => { acikYaz('sayim'); } }];
-  return { ogeler, pencere: acik === null ? null : <DevirPenceresi emirId={emirId} tur={acik} kapat={() => { acikYaz(null); }} /> };
+    : { anahtar: 'smartes-sayimi', baslik: 'SmartES sayımını değiştir', simge: 'rotate' as const, sec: () => { acikYaz('sayim'); } },
+  { anahtar: 'bagi-kopar', baslik: 'Bağı kopar, baştan al', simge: 'rotate' as const, ton: 'tehlike' as const, sec: () => { acikYaz('kopar'); } }];
+  return { ogeler, pencere: acik === null ? null : acik === 'kopar' ? <KoparPenceresi emirId={emirId} kapat={() => { acikYaz(null); }} /> : <DevirPenceresi emirId={emirId} tur={acik} kapat={() => { acikYaz(null); }} /> };
 }
 
 function Soru<T extends string>({ ad, baslik, secenekler, secili, sec }: {
@@ -134,10 +137,38 @@ const KAYIT_SUTUNLARI: readonly Sutun<Kayit>[] = [
     hucre: (k) => <span className="tc-gd-islem">{yazilanlar(k).map((m, i) => (i === 0 ? <strong key={m}>{m}</strong> : <span key={m} className="tc-sm-not tc-sg-onarim-not">{m}</span>))}</span>,
   },
 ];
-// Emrin geçmişindeki devralma ve sayım değişiklikleri; hiç yapılmamışsa bölüm çıkmaz.
+type Kopma = YonetimKayitlariCevabi['kopmalar'][number];
+const kopmaSatirlari = (k: Kopma): string[] => [
+  ...(k.kapananSayim + k.kapananHareket > 0 ? [`Yazılmadan kapanan: ${String(k.kapananSayim)} kayıt (sayım ve fire), ${String(k.kapananHareket)} hareket`] : []),
+  ...k.adimlar.map((a) => `OP ${String(a.opNo)}: yeni emirde ${String(a.smartesAdet)}, eski emirde ${String(a.coreAdet)}${a.kapanan === 0 ? '' : `; yazılamamış ${String(a.kapanan)} kapandı`}${a.kapananFire === 0 ? '' : `; yazılamamış ${String(a.kapananFire)} fire kapandı`}`),
+];
+const kopmaSutunlari = (emirId: number): Sutun<Kopma>[] => [
+  { anahtar: 'zaman', baslik: 'Bağ koptu', sabit: 'sol', kirilmaz: true, hucre: (k) => zamanMetni(k.zaman) },
+  { anahtar: 'kisi', baslik: 'Kim', kartTamSatir: true, hucre: (k) => k.kisiAd ?? YOK },
+  { anahtar: 'gerekce', baslik: 'Gerekçe', kartTamSatir: true, hucre: (k) => k.gerekce },
+  {
+    anahtar: 'emir', baslik: 'Ne yapıldı', kartTamSatir: true, csv: (k) => [k.yeni.id === emirId ? `Yerine açıldığı emir ${k.eski.no}` : `Yerine açılan emir ${k.yeni.no}`, ...kopmaSatirlari(k)].join(' '),
+    hucre: (k) => {
+      const [metin, oteki] = k.yeni.id === emirId ? ['Yerine açıldığı emir', k.eski] : ['Yerine açılan emir', k.yeni];
+      return (
+        <span className="tc-gd-islem">
+          <strong>{metin}: <Link className="tc-sg-baglanti mono" to={`/uretim-emirleri/${String(oteki.id)}`}>{oteki.no}</Link></strong>
+          {kopmaSatirlari(k).map((m) => <span key={m} className="tc-sm-not tc-sg-onarim-not">{m}</span>)}
+        </span>
+      );
+    },
+  },
+];
+// Emrin geçmişindeki devralma, sayım değişikliği ve bağ koparma; hiç yapılmamışsa bölüm çıkmaz.
 export function YonetimKayitlari({ emirId }: { emirId: number }) {
   const kayitlar = useQuery({ queryKey: anahtarlar.yonetimKayitlari(emirId), queryFn: () => api.get<YonetimKayitlariCevabi>(`/smartes/devralma/${String(emirId)}/kayitlar`) });
   if (kayitlar.isError) return <Bant ton="uyari">{hataIletisi(kayitlar.error, 'Devralma kayıtları okunamadı')}</Bant>;
-  if (kayitlar.data === undefined || kayitlar.data.kayitlar.length === 0) return null;
-  return <Tablo etiket="SmartES yönetimi" sutunlar={KAYIT_SUTUNLARI} satirlar={kayitlar.data.kayitlar} satirAnahtari={(k) => k.zaman} />;
+  if (kayitlar.data === undefined) return null;
+  const d = kayitlar.data;
+  return (
+    <>
+      {d.kopmalar.length > 0 && <Tablo etiket="SmartES bağı" sutunlar={kopmaSutunlari(emirId)} satirlar={d.kopmalar} satirAnahtari={(k) => k.zaman} />}
+      {d.kayitlar.length > 0 && <Tablo etiket="SmartES yönetimi" sutunlar={KAYIT_SUTUNLARI} satirlar={d.kayitlar} satirAnahtari={(k) => k.zaman} />}
+    </>
+  );
 }

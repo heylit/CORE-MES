@@ -31,9 +31,9 @@ export async function calismaSahibiYaz(db: Db, g: { isEmriId: number; kaynak: 't
      ON CONFLICT (devir_id) DO NOTHING`, [g.isEmriId, g.kaynak, g.kisiId]);
 }
 
-export interface DevralmaEmri { id: number; no: string; smartesNo: string | null; acik: boolean; smartesten: boolean; devralindi: boolean; sayim: SmartesSayimi | null }
+export interface DevralmaEmri { id: number; no: string; smartesNo: string | null; malzemeNo: number | null; projeId: number | null; acik: boolean; smartesten: boolean; devralindi: boolean; sayim: SmartesSayimi | null }
 export const devralmaEmri = (db: Db, id: number): Promise<DevralmaEmri | null> => db.tek<DevralmaEmri>(
-  `SELECT e.id, e.emir_no AS no, e.smartes_no AS "smartesNo", e.durum IN ('planli', 'basladi') AND NOT e.arsiv AS acik, e.acilis_kaynagi IS NOT DISTINCT FROM 'smartes' AS smartesten,
+  `SELECT e.id, e.emir_no AS no, e.smartes_no AS "smartesNo", e.malzeme_no AS "malzemeNo", e.proje_id AS "projeId", e.durum IN ('planli', 'basladi') AND NOT e.arsiv AS acik, e.acilis_kaynagi IS NOT DISTINCT FROM 'smartes' AS smartesten,
           e.smartes_yonetim IS NOT DISTINCT FROM 'core' AS devralindi, e.smartes_sayimi AS sayim FROM uretim_emri e WHERE e.id = $1`, [id]);
 
 // smartes: açık çalışmayı SmartES sayıyor; suruyor: duruşta değil.

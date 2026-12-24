@@ -7,9 +7,9 @@ import type { DevralmaAdedi, DevralmaOnizlemesi, SmartesSayimSecimi, YonetimKayi
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { istasyonlar, makineler, uretimKaynaklari } from '../istasyonlar/disari.ts';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
-import { adimSaglamVeRedleri, type DevralmaKaydi, devralmaOku, yonetimiDevral, yonetimIzi } from '../uretim-emirleri/disari.ts';
+import { adimSaglamVeRedleri, type DevralmaKaydi, devralmaOku, kopmaIzleri, yonetimiDevral, yonetimIzi } from '../uretim-emirleri/disari.ts';
 import { ADET_YOK, ISTASYON_YOK, OKUMA_KAPALI, ortakPay } from './devralma-kurallar.ts';
-import { sayimFarki, TABAN_YOK } from './devreye-alma-kurallar.ts';
+import { GECMIS_OKUNUYOR, sayimFarki, SAYIM_ESKI, TABAN_YOK } from './devreye-alma-kurallar.ts';
 import { AYNA_AYARI, SAYIM_AKTARIMI_AYARI } from './kurallar.ts';
 import { alimGrubuKilidi, aynaOkumaDurumu } from './sorgular.ts';
 import { emrinGruplari, kapanacaklar, type KapanacakOzeti, kuyruguKapat, kuyruguKilitle, okunanAdetler } from './sorgular/devralma/sorgular.ts';
@@ -26,11 +26,11 @@ export const SAYIM_AYNI = "SmartES'ten üretim girişi zaten bu seçimde.";
 export const DEVRALMA_DEGISTI = 'Liste değişti, yeniden bakın. Hiçbir şey yazılmadı.';
 const ISTEK_NOTU = "Emir CORE'a devralındı.";
 
-async function yoneticiDenetle(db: Db, k: Kullanici): Promise<void> {
+export async function yoneticiDenetle(db: Db, k: Kullanici): Promise<void> {
   if (!(await kisininRolleri(db, k.id)).some((r) => r.yonetici)) throw yetkiYok(DEVRALMA_YALNIZ_YONETICI);
 }
 
-async function hesapla(db: Db, kayit: DevralmaKaydi, acilis: Date) {
+export async function hesapla(db: Db, kayit: DevralmaKaydi, acilis: Date) {
   const idler = kayit.adimlar.map((a) => a.id);
   const ayna = new Map((await devreyeAynasi(db, idler)).map((x) => [x.isEmriId, x]));
   const okunan = await okunanAdetler(db, idler, acilis);
@@ -68,8 +68,11 @@ async function hesapla(db: Db, kayit: DevralmaKaydi, acilis: Date) {
   const ozetle = (...ek: unknown[]): string => createHash('sha256').update(JSON.stringify([
     kayit.emir.devralindi, kayit.emir.sayim, kayit.adimlar.filter((a) => a.smartes).map((a) => [a.id, a.acikMakineler]), istek?.id ?? null, ...ek,
   ])).digest('hex');
+  // Adet okunuyor ama açılış ya da geçmiş sayım tamamlanmadıysa SmartES adedi kesin değildir.
+  const okumaEngeli = !okumaAcik ? OKUMA_KAPALI : tabansiz ? TABAN_YOK
+    : [...ayna.values()].some((x) => !x.gecmisBitti) ? [...ayna.values()].find((x) => x.gecmisHata !== null)?.gecmisHata ?? GECMIS_OKUNUYOR : [...ayna.values()].some((x) => !x.sayimGuncel) ? SAYIM_ESKI : null;
   return {
-    adimlar, istek, kapanan, ozetler: { kalsin: ozetle(), getir: ozetle(adimlar.map((a) => [a.isEmriId, a.eklenecek, a.engel])) },
+    adimlar, istek, kapanan, okumaEngeli, ozetler: { kalsin: ozetle(), getir: ozetle(adimlar.map((a) => [a.isEmriId, a.eklenecek, a.engel])) },
   };
 }
 
@@ -85,9 +88,9 @@ async function terminalsizYerler(db: Db, kayit: DevralmaKaydi, makineKodlari: Re
 }
 
 const baslamamislar = (kayit: DevralmaKaydi): number[] => kayit.adimlar.filter((a) => a.durum === 'bekliyor').map((a) => a.id);
-const hareketSayisi = (kapanan: readonly KapanacakOzeti[], kalanlar: readonly number[]): number =>
+export const hareketSayisi = (kapanan: readonly KapanacakOzeti[], kalanlar: readonly number[]): number =>
   kapanan.reduce((n, x) => (x.isEmriId !== null && kalanlar.includes(x.isEmriId) ? n : n + x.hareket), 0);
-const acilisAni = async (db: Db): Promise<Date> => (await aynaOkumaDurumu(db)).acilisAni ?? new Date();
+export const acilisAni = async (db: Db): Promise<Date> => (await aynaOkumaDurumu(db)).acilisAni ?? new Date();
 
 export async function devralmaOnizle(db: Db, k: Kullanici, uretimEmriId: number): Promise<DevralmaOnizlemesi> {
   await yoneticiDenetle(db, k);
@@ -103,6 +106,19 @@ export async function devralmaOnizle(db: Db, k: Kullanici, uretimEmriId: number)
     terminalsiz: await terminalsizYerler(db, kayit, kodlar),
     yazilamayan: h.kapanan.reduce((n, x) => n + x.sayimSatiri, 0), hareket: { durdur: hareketSayisi(h.kapanan, []), al: hareketSayisi(h.kapanan, baslamamislar(kayit)) }, bekleyenIstek: h.istek !== null, ozetler: h.ozetler,
   };
+}
+
+// Emir artık SmartES'in elinde değildir: onay bekleyen devreye alma isteği ve kapanacak sayımın telafisi kapanır.
+export async function bekleyenleriBirak(db: Db, k: Kullanici, h: Pick<Awaited<ReturnType<typeof hesapla>>, 'istek' | 'kapanan'>, not: string): Promise<void> {
+  if (h.istek !== null) {
+    const kendi = h.istek.hazirlayanId === k.id;
+    await devreyeIstegiKapat(db, { id: h.istek.id, durum: kendi ? 'geri_cekildi' : 'reddedildi', kisiId: k.id, not: kendi ? null : not, devreyeAlmaId: null });
+  }
+  for (const x of h.kapanan) {
+    if (x.isEmriId === null) continue;
+    await kapananiTelafidenDus(db, x.isEmriId, 'saglam', x.sayim);
+    await kapananiTelafidenDus(db, x.isEmriId, 'hurda', x.hurda);
+  }
 }
 
 interface Istek { tur: 'devral' | 'sayim'; sayim: SmartesSayimSecimi; adet: DevralmaAdedi | null; gerekce: string; ozet: string }
@@ -122,16 +138,8 @@ async function uygula(db: Db, k: Kullanici, uretimEmriId: number, g: Istek, saat
   const acilis = await acilisAni(db);
   const h = await hesapla(db, kayit, acilis);
   if (h.ozetler[g.adet === 'getir' ? 'getir' : 'kalsin'] !== g.ozet) throw cakisma(DEVRALMA_DEGISTI);
-  if (h.istek !== null) {
-    const kendi = h.istek.hazirlayanId === k.id;
-    await devreyeIstegiKapat(db, { id: h.istek.id, durum: kendi ? 'geri_cekildi' : 'reddedildi', kisiId: k.id, not: kendi ? null : ISTEK_NOTU, devreyeAlmaId: null });
-  }
+  await bekleyenleriBirak(db, k, h, ISTEK_NOTU);
   const zaman = saat();
-  for (const x of h.kapanan) {
-    if (x.isEmriId === null) continue;
-    await kapananiTelafidenDus(db, x.isEmriId, 'saglam', x.sayim);
-    await kapananiTelafidenDus(db, x.isEmriId, 'hurda', x.hurda);
-  }
   // SmartES sayımı sürerken CORE'da başlamamış adımın yazılamamış başlatması kapanmaz; kapansa sonraki sayımlar açık olmayan adıma düşerdi.
   const hareketiKalanlar = g.sayim === 'al' ? baslamamislar(kayit) : [];
   await kuyruguKapat(db, idler, { acilis, zaman, hareketiKalanlar });
@@ -156,7 +164,8 @@ export const sayimiDegistir = (db: Db, k: Kullanici, uretimEmriId: number, g: { 
 // Emri okuyan görür: kim, ne zaman, neden; adım adetleriyle.
 export async function yonetimKayitlari(db: Db, uretimEmriId: number): Promise<YonetimKayitlariCevabi> {
   const kayitlar = await yonetimIzi(db, uretimEmriId);
-  if (kayitlar.length === 0) return { kayitlar: [] };
-  const kisiler = await kisiAdlari(db, [...new Set(kayitlar.map((x) => x.kisiId))]);
-  return { kayitlar: kayitlar.map(({ kisiId, adimlar, ...x }) => ({ ...x, kisiAd: kisiler.get(kisiId) ?? null, adimlar: adimlar.map(({ isEmriId: _, ...a }) => a) })) };
+  const kopmalar = await kopmaIzleri(db, uretimEmriId);
+  if (kayitlar.length + kopmalar.length === 0) return { kayitlar: [], kopmalar: [] };
+  const kisiler = await kisiAdlari(db, [...new Set([...kayitlar, ...kopmalar].map((x) => x.kisiId))]);
+  return { kopmalar: kopmalar.map(({ kisiId, ...x }) => ({ ...x, kisiAd: kisiler.get(kisiId) ?? null })), kayitlar: kayitlar.map(({ kisiId, adimlar, ...x }) => ({ ...x, kisiAd: kisiler.get(kisiId) ?? null, adimlar: adimlar.map(({ isEmriId: _, ...a }) => a) })) };
 }
