@@ -6,6 +6,7 @@ import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Simge, Tablo, use
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
+import { useKaydedilmemis } from './kaydedilmemis.tsx';
 import './firma-kodlari.css';
 
 // 3399 a: kendi firmalarımızın kısa kodu. Kod verildikten sonra değişmez ve silinmez (eski numara ve stok kodları ona dayanır);
@@ -29,6 +30,8 @@ function FirmaKoduFormu({ form, bitti }: { form: Form; bitti: () => void }) {
     onSettled: () => istemci.invalidateQueries({ queryKey: anahtarlar.firmaKodlari }),
   });
   const temizKod = kod.trim().toUpperCase();
+  useKaydedilmemis(duzenle ? `Firma kodu ${duzenle.kod}` : 'Yeni firma kodu', kod !== (duzenle?.kod ?? '') || ad !== (duzenle?.ad ?? '')
+    || varsayilan !== (duzenle?.varsayilan ?? false) || aktif !== (duzenle?.aktif ?? true));
   const kodHatasi = duzenle || temizKod === '' || firmaKoduGecerliMi(temizKod) ? undefined : FIRMA_KODU_ILETISI;
   const hazir = ad.trim() !== '' && (duzenle !== null || firmaKoduGecerliMi(temizKod));
   const gonder = (olay: FormEvent) => { olay.preventDefault(); if (hazir) kaydet.mutate(); };
