@@ -5,26 +5,27 @@ import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type {
-  HataliCevabi, HataliIptalAdayiCevabi, HataliIptalCevabi, HataliKaydi, HataliKaydiOzeti, HataliKarari,
+  HataliCevabi, HataliIptalAdayiCevabi, HataliIptalCevabi, HataliKaydi, HataliKaydiOzeti, HataliKarari, HataliSayilmayanSorusu,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { sayilmayanMetni, type HataliSayilmayan } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { SABIT_HURDA_KODLARI, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { aktifIstasyonlar, makineler, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { baslatmaDenetle } from './baslatma-denetimi.ts';
 import { emirBittiBildir, isEmirleriDegistiBildir, kolGeriAlindiBildir, sayilmisAyrildiBildir } from './emir-olaylari.ts';
 import {
-  adimlariKoy, bekleyeniSil, bolmeDurumu, fasonaGidenleKoru, gkkHesabi, hataliDurdu, kilitliEmriBol, kolSonuysaKatil, siradakiIstasyonuYaz, ustuOnceKilitle,
+  adimAciklari, adimlariKoy, bekleyeniSil, bolmeDurumu, fasonaGidenleKoru, gkkHesabi, hataliDurdu, kilitliEmriBol, kolSonuysaKatil, siradakiIstasyonuYaz, ustuOnceKilitle,
 } from './is-emri-servis.ts';
 import type { EklenenAdim } from './is-emri-servis.ts';
 import {
   ADIM_ACIK_DEGIL, ADIM_SECILMELI, EMIR_YOK, FIRMA_HATALISI_GKK_DISI, firmaHatalisiIhlali, HATALI_ADET, HATALI_ADIMSIZ, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KALITE_TIPI_YOK, HATALI_INCELEME_KARARLI, HATALI_KAYIT_YOK,
-  HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, HATALI_NEDEN_YOK, HATALI_OP_YERI, HATALI_SAYILMAMIS, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliIhlali,
+  HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, HATALI_NEDEN_YOK, HATALI_OP_YERI, HATALI_SAYILMAMIS, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliIhlali, hataliSayilmayanDagit, hataliSayilmayanIletisi, hataliSayilmayanPayi,
   hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
 } from './kurallar.ts';
 import { adimLotlari } from './lot-siniri.ts';
 import { lottaSayilmisYetmez } from './lot-siniri-kurallar.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
-import { emirBitir, emirSayim, hataliYeri, sayiminLotu, sayimKanaliyla, smartesDenetimsiz } from './servis.ts';
+import { emirBitir, emirSayim, hataliYeri, sayiminLotu, sayimKanaliyla, smartesDenetimsiz, smartesKaynaginda } from './servis.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import { HATALI_LISTE_SINIRI, hataliAdimAdetleri, hataliKayitSayilari } from './sorgular/kapanis/sorgular.ts';
@@ -168,6 +169,9 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
     if (firma !== null) throw cakisma(firma);
   }
   const dususUyarisi = g.saglamdan === true ? await sayimdanDus(db, kisiId, emirId, { ...adim, istasyonId: adim.istasyonId }, g, makineId, duzeltebilir) : null;
+  const acik = (await adimAciklari(db, hepsi, [adim])).get(adim.id);
+  const sayilmayanAdet = acik === undefined ? 0 : hataliSayilmayanPayi({ giren: acik.giren, tuketim: acik.tuketim, adet: g.adet, sayimdan: g.saglamdan === true });
+  const sayilmayanNedeni = sayilmayanAdet > 0 ? g.sayilmayanNedeni?.trim() ?? null : null;
   const durum = await bolmeDurumu(db, e, hepsi, adim.sira);
   const ihlal = hataliIhlali(durum, adim.sira, g.adet, e.kaynakRotaRevizyonId !== null);
   if (ihlal === HATALI_ADET) throw dogrulama(ihlal, 'adet');
@@ -213,6 +217,7 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
   const kayitId = await s.hataliKaydiEkle(db, {
     uretimEmriId: emirId, isEmriId: adim.id, hedefEmirId, kaliteIsEmriId: kaliteId, reworkIsEmriId: reworkId, tekrarIsEmriId: tekrarId ?? null,
     hurdaNedeniId: neden.id, adet: g.adet, aciklama: g.aciklama, kisiId, makineId, an: await s.anAl(db),
+    sayilmayanAdet, sayilmayanNedeni,
   });
   if (g.saglamdan === true) {
     await sayilmisAyrildiBildir(db, { isEmriId: adim.id, uretimEmriId: emirId, payNo: g.payNo ?? null, adet: g.adet, hataliKaydiId: kayitId, kisiId });
@@ -221,6 +226,18 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
     uretimEmriId: emirId, ustEmirId: e.ustEmirId, isEmriId: adim.id, istasyonId: adim.istasyonId, kisiId, adet: g.adet, refakatPartisiId: g.refakatPartisiId ?? null,
     adimKartlari: await s.adimSayimKartlari(db, adim.id), hataliKaydiId: kayitId, lotSorulur: g.lotSorulur === true,
   });
+  // Soru en sonda: lot sorusu ve bütün retler önce gelir, reddedilecek kayıt için neden yazdırılmaz. Red işlemin tamamını geri alır.
+  if (sayilmayanAdet > 0 && acik !== undefined) {
+    const sayilmayan = { adet: sayilmayanAdet, ...acik.onceki };
+    if (sayilmayanNedeni !== null) {
+      await s.kuralGecisiEkle(db, {
+        uretimEmriId: emirId, isEmriId: adim.id, kisiId, kural: 'hedef-asimi', kip: 'sor', eylem: 'sayim', gerekce: sayilmayanNedeni,
+        ayrinti: `OP ${String(adim.opNo)} hatalı ayırma. ${sayilmayanMetni(sayilmayan)}.`, makineIdleri: [],
+      });
+    } else if (!smartesKaynaginda(db)) {
+      throw cakisma(hataliSayilmayanIletisi(sayilmayan), { neden: 'onceki-operasyonda-sayilmadi', ...sayilmayan } satisfies HataliSayilmayanSorusu);
+    }
+  }
   const hedef = await s.ustEmirBul(db, hedefEmirId);
   return {
     kayitId, hedefEmir: { id: hedefEmirId, emirNo: hedef?.emirNo ?? e.emirNo }, kolAcildi: yol === 'kol',
@@ -350,7 +367,26 @@ const makineOzeti = (id: number | null, makine: ReadonlyMap<number, { kod: strin
   return { id, kod: m?.kod ?? `#${id}`, ad: m?.ad ?? `#${id}` };
 };
 
+// 4988: kayıtların hâlâ açık olan sayılmayan adedi (kayıt kimliğiyle). Sorgu sayısı kayıtla artmaz.
+async function acikSayilmayanlar(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<Map<number, HataliSayilmayan>> {
+  const sonuc = new Map<number, HataliSayilmayan>();
+  const olabilir = satirlar.filter((r) => r.iptalZamani === null && r.sayilmayanAdet !== 0);
+  if (olabilir.length === 0) return sonuc;
+  const isEmriIdleri = new Set(olabilir.map((r) => r.isEmriId));
+  const hepsi = await s.isEmirleriGetir(db, [...new Set(olabilir.map((r) => r.uretimEmriId))]);
+  const aciklar = await adimAciklari(db, hepsi, hepsi.filter((i) => isEmriIdleri.has(i.id)));
+  const asanlar = [...aciklar].filter(([, a]) => a.tuketim > a.giren);
+  const paylar = await s.hataliPaylari(db, asanlar.map(([id]) => id));
+  for (const [id, a] of asanlar) {
+    for (const [kayit, adet] of hataliSayilmayanDagit(a.tuketim - a.giren, paylar.filter((p) => p.isEmriId === id))) sonuc.set(kayit, { adet, ...a.onceki });
+  }
+  return sonuc;
+}
+const sayilmayanOzeti = (r: HataliKaydiSatiri, acik: HataliSayilmayan | undefined): HataliKaydiOzeti['sayilmayan'] => (acik === undefined ? null
+  : { ...acik, neden: r.sayilmayanNedeni, nedenYok: r.sayilmayanNedeni !== null ? null : r.sayilmayanAdet === null ? 'eski' : 'smartes' });
+
 async function ozetle(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<HataliKaydiOzeti[]> {
+  const sayilmayan = await acikSayilmayanlar(db, satirlar);
   const nedenler = new Map((await hurdaNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n]));
   const kisiler = await kisiAdlari(db, [...new Set(satirlar.flatMap((r) => (r.kararKisiId === null ? [r.kisiId] : [r.kisiId, r.kararKisiId])))]);
   const makineIdleri = new Set(satirlar.flatMap((r) => (r.makineId === null ? [] : [r.makineId])));
@@ -367,7 +403,7 @@ async function ozetle(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<H
       kararKisi: r.kararKisiId === null ? null : { id: r.kararKisiId, ad: kisiler.get(r.kararKisiId) ?? null },
       kararZamani: r.kararZamani, kararNotu: r.kararNotu, ncrKimlik: r.ncrKimlik,
       arsivde: hataliArsivdeMi({ durum: r.hedefDurum, arsiv: r.hedefArsiv }, { durum: r.kokDurum, arsiv: r.kokArsiv }, r.kokKapanisVar),
-      lot: lotlar.get(r.id) ?? { karantina: null, dogan: null, kaynak: null },
+      lot: lotlar.get(r.id) ?? { karantina: null, dogan: null, kaynak: null }, sayilmayan: sayilmayanOzeti(r, sayilmayan.get(r.id)),
     };
   });
 }

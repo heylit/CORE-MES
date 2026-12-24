@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { sayilmayanMetni } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import type { HataliKokNedeni, KmHataliIncelemeCevabi, KmHataliIncelemeGovdesi, KmHataliKararCevabi, KmHataliKararGovdesi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import {
   CokSatir, DurumKutusu, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, GrupluSecim, OnayPenceresi, Rozet, Secim, Simge, useBildirim,
@@ -18,7 +19,7 @@ import { Bilgi, OlcumTablosu, olcumSonucu, type OlcumSatiri } from '../giris/Kon
 import { olcumSinirHatasi } from '../giris/ortak.ts';
 import {
   CIDDIYETLER, HATALI_KOKU, KARAR_ADI, KARAR_SONUCU, KARAR_TONU, KOK_NEDEN_ADI, adsizOlcumVar, eksikBirakir, gecmis, hataliKayitAnahtari, hataliPdfAdresi, incelemeBos, incelemeGovdesi, kararEtkisi,
-  kararSecenekleri, makineMetni, olcumSatirlari, type Ciddiyet, type HataliKarari,
+  kararSecenekleri, makineMetni, olcumSatirlari, sayilmayanNedeni, type Ciddiyet, type HataliKarari,
 } from './ortak.ts';
 
 // Sözleşmedeki KM_GKK_OLCUM_SINIRI (istemci paylaşılan sözleşmeyi yalnız tip olarak ithal eder).
@@ -141,6 +142,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const ayril = (git: () => void) => { if (degisti) cikisYaz(() => git); else git(); };
 
   const lotNo = k.lot?.karantina ?? null;
+  const sayilmayan = k.sayilmayan ?? null;
   const disi = olcumler.filter((x) => olcumSonucu(x) === 'uygun_degil').length;
   const olculen = olcumler.filter((x) => x.olculen.trim() !== '').length;
   const kimlik = String(k.id);
@@ -200,6 +202,9 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
             <Bilgi ad="Sağlamların lotu" deger={c.saglam?.lotNo ?? null} mono />
             <Bilgi ad="Lottaki sağlam" deger={c.saglam?.adet == null ? null : `${String(c.saglam.adet)} adet`} />
             <Bilgi ad="Reworkün lotu" deger={k.lot?.dogan ?? null} mono />
+            {sayilmayan !== null && (
+              <div className="tc-km-gkk-bilgi-genis"><dt>Önceki operasyon</dt><dd><Rozet ton="uyari">{sayilmayanMetni(sayilmayan)}</Rozet> {sayilmayanNedeni(sayilmayan)}</dd></div>
+            )}
             {k.aciklama && <div className="tc-km-gkk-bilgi-genis"><dt>Operatörün notu</dt><dd>{k.aciklama}</dd></div>}
           </dl>
         </FormBolumu>
@@ -303,6 +308,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
         onayla={kararYazdir} vazgec={() => { onayYaz(false); }}
       >
         {karar !== null && <p><b>{KARAR_ADI[karar]}</b>: {kararEtkisi(karar, k.adet)} Karar geri alınamaz; aynı işlemde NCR açılır{degisti ? ' ve inceleme kaydedilir' : ''}.</p>}
+        {sayilmayan !== null && <p>{sayilmayanMetni(sayilmayan)}. {sayilmayanNedeni(sayilmayan)}.</p>}
       </OnayPenceresi>
       <OnayPenceresi
         acik={cikis !== null} baslik="Kaydedilmemiş inceleme" onayMetni="Kaydetmeden çık" tehlikeli
