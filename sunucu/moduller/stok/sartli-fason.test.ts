@@ -521,8 +521,7 @@ describe('stok: şartlı kabul edilen parçanın fason gidiş ve dönüşü (ger
     await olur(istek('yonetici', 'POST', '/stok/fason-aktarimi', { isEmriId: h.op20, saglamAdet: 0, hurdaAdet: 1 }));
     await olur(duzelt(h, gh, 3));
     assert.deepEqual([await istasyonda(h), await yerde(h, { firma: f }, h.parti)], [{ serbest: 2.5 }, { serbest: 5 }], 'hurda geri gelecek adedi değiştirmez');
-    // Eksi lotsuz satırdadır, parça lotuyla döner; ikisi istasyonda ayrı satır kalır.
-    await denge(1);
+    await denge();
   });
 
   test('4844 T7: etiketsiz eski gidişin taşınmamış adedi de önce düşer; taşımanın gidişi bilinemiyorsa durur', async () => {

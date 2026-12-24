@@ -365,7 +365,8 @@ export async function yerdekiPayiniAsmasin(db: Db, t: { malzemeId: number; statu
     const yerler: Awaited<ReturnType<typeof serbestler>> = [];
     for (const konumId of konumlar) if (await sorgular.konumFirmasi(db, konumId) === null) yerler.push(...await serbestler(konumId));
     const kendi = (await emirsizSatirlariBol(db, yerler)).filter((x) => x.uretimEmriId === t.uretimEmriId).reduce((s, x) => s + binde(x.miktar), 0n);
-    const isin = buyuk(kendi + pay(null), aileninki - akraba);
+    const baskaYerde = yerler.filter((x) => x.konumId !== t.konumId).reduce((s, x) => s + buyuk(netler(x, t.uretimEmriId).net, 0n), 0n);
+    const isin = buyuk(buyuk(kendi - baskaYerde, 0n) + pay(null), aileninki - akraba);
     if (isin < sinir) sinir = isin;
   }
   if (t.miktar <= sinir) return;
