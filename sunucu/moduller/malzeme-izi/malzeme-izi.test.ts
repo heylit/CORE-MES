@@ -46,15 +46,16 @@ describe('malzeme-izi uçları (gerçek PostgreSQL)', () => {
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     await giris('yonetici');
-    // Depo rolündeki deneme kişisi: sayfa işlemi Aşama 1'de yalnız yöneticidedir.
-    const rol = await ortam.vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'depo'");
     const yoneticiRolu = await ortam.vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
-    await ortam.vt.tx(async (db) => {
-      const yeni = await yoneticiOlustur(db, { ad: 'Deneme Depocu', kullaniciAdi: 'depo', parola: PAROLA });
-      await rolAta(db, yoneticiId, yeni, rol!.id);
-      await rolAl(db, yoneticiId, yeni, yoneticiRolu!.id);
-    });
-    await giris('depo');
+    for (const kod of ['depo', 'operator']) {
+      const rol = await ortam.vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [kod]);
+      await ortam.vt.tx(async (db) => {
+        const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kod}`, kullaniciAdi: kod, parola: PAROLA });
+        await rolAta(db, yoneticiId, yeni, rol!.id);
+        await rolAl(db, yoneticiId, yeni, yoneticiRolu!.id);
+      });
+      await giris(kod);
+    }
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('MIZ-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
     kartNo = (await kart('miz-dnm-1', 'hammadde', 1, 'Deneme çubuk'))!.no;
     hizmetNo = (await kart('miz-dnm-2', 'hizmet', 2, 'Deneme hizmet'))!.no;
@@ -62,8 +63,8 @@ describe('malzeme-izi uçları (gerçek PostgreSQL)', () => {
   after(async () => { await ortam?.kaldir(); });
 
   test('MIZ-U1 sayfa işlemi olmayan 403; yönetici kartın 360\'ını fiyat bölümüyle okur; bakiyesiz kartta stok null', async () => {
-    assert.equal((await oku('depo', `/malzeme-izi/malzemeler/${String(kartNo)}`)).durum, 403);
-    assert.equal((await oku('depo', '/malzeme-izi/malzemeler')).durum, 403);
+    assert.equal((await oku('operator', `/malzeme-izi/malzemeler/${String(kartNo)}`)).durum, 403);
+    assert.equal((await oku('operator', '/malzeme-izi/malzemeler')).durum, 403);
     const c = await oku('yonetici', `/malzeme-izi/malzemeler/${String(kartNo)}`);
     assert.equal(c.durum, 200);
     const v = malzeme360Cevabi.parse(c.govde);
@@ -84,7 +85,6 @@ describe('malzeme-izi uçları (gerçek PostgreSQL)', () => {
   });
 
   test('MIZ-U3 sayfa işlemi olup finans.oku olmayan kişide fiyat sorulmaz, para null', async () => {
-    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'sayfa.malzeme-izi' FROM rol WHERE kod = 'depo' ON CONFLICT DO NOTHING");
     const c = await oku('depo', `/malzeme-izi/malzemeler/${String(kartNo)}`);
     assert.equal(c.durum, 200);
     const v = malzeme360Cevabi.parse(c.govde);
