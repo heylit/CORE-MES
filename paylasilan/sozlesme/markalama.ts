@@ -70,12 +70,13 @@ export const tanimEkleGovdesi = tanimAlanlari.extend({
   cizimRevizyonKodu: revizyonKodu.nullable().prefault(null),
   opNo: z.coerce.number<number>().int('Rota operasyon no tam sayı olmalı.').positive('Rota operasyon no 0\'dan büyük olmalı.').max(2147483647),
 });
-export const tanimKaydetGovdesi = tanimAlanlari.extend(beklenenSurum);
+// emirsizOnay: değişiklik emri olmayan sürüm uyarısını gören kişi sürdürdü (4952).
+export const tanimKaydetGovdesi = tanimAlanlari.extend({ ...beklenenSurum, emirsizOnay: z.boolean().optional() });
 
 export const tanimSorgusu = z.object({ malzemeId: id.optional() });
 
 // Pasif tanım listede kalır, seri vermez (istasyon seçiminde görünmez); geri etkinleştirilebilir.
-export const tanimAktiflikGovdesi = z.object({ aktif: z.boolean(), ...beklenenSurum });
+export const tanimAktiflikGovdesi = z.object({ aktif: z.boolean(), ...beklenenSurum, emirsizOnay: z.boolean().optional() });
 
 export const alanSemasi = z.object({
   sira: z.number().int(),

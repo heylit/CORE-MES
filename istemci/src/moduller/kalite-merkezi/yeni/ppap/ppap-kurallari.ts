@@ -120,6 +120,8 @@ const DY_OKUMA = [
   'degisiklik-yonetimi.mrb-karar', 'degisiklik-yonetimi.fai-onayla', 'degisiklik-yonetimi.kapat',
   'degisiklik-yonetimi.ecn-teyit-uretim', 'degisiklik-yonetimi.ecn-teyit-kalite', 'degisiklik-yonetimi.ecn-teyit-takimhane',
   'degisiklik-yonetimi.ecn-teyit-satin-alma', 'degisiklik-yonetimi.ecn-teyit-depo', 'degisiklik-yonetimi.konfigurasyon-kilitle',
+  'degisiklik-yonetimi.ccb-kalite', 'degisiklik-yonetimi.ccb-planlama', 'degisiklik-yonetimi.ccb-uretim', 'degisiklik-yonetimi.ccb-tasarim',
+  'degisiklik-yonetimi.oku',
 ] as const;
 const stokTam: [Exclude<(typeof STOK_ISLEMLERI)[number], (typeof STOK_OKUMA)[number]>] extends [never] ? true : never = true;
 const dyTam: [Exclude<(typeof DEGISIKLIK_YONETIMI_ISLEMLERI)[number], (typeof DY_OKUMA)[number]>] extends [never] ? true : never = true;

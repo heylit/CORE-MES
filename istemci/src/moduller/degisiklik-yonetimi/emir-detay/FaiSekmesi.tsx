@@ -14,7 +14,7 @@ export function FaiSekmesi({ emir, kapatAc }: { emir: EmirCevabi; kapatAc: () =>
   return (
     <div className="dy-iki-sutun">
       <Kart baslik="İlk parça kontrolü (AS9102)" simge="clipboard-check">
-        {emir.fai.length === 0 ? <p className="dy-not">Bu değişiklik için FAI gerekmiyor veya henüz yayınlanmadı.</p> : (
+        {emir.fai.length === 0 ? <p className="dy-not">Bu değişiklik için ilk parça kontrolü gerekmiyor veya henüz yayınlanmadı.</p> : (
           <div className="tc-tablo-kap">
             <table className="tc-tablo" aria-label="İlk parça kontrolleri">
               <thead><tr><th scope="col">Kalem</th><th scope="col">Rota ve tip</th><th scope="col">Kanıt</th><th scope="col">Durum</th></tr></thead>
@@ -24,14 +24,14 @@ export function FaiSekmesi({ emir, kapatAc }: { emir: EmirCevabi; kapatAc: () =>
                   return (
                     <tr key={f.id}>
                       <td className="dy-kod">{kalem?.malzeme.kod ?? `Kalem ${f.kalemId}`}</td>
-                      <td><span className="dy-kod">{kalem?.yeniRotaRevizyonu?.etiket ?? '—'}</span> {f.tur === 'tam' ? 'Tam FAI' : 'Kısmi FAI'}</td>
+                      <td>{kalem?.yeniRotaRevizyonu?.etiket && <>rota rev <span className="dy-kod">{kalem.yeniRotaRevizyonu.etiket}</span>, </>}{f.tur === 'tam' ? 'Tam kontrol' : 'Kısmi kontrol'}</td>
                       <td className={f.kanitVar ? undefined : 'dy-silik'}>{kanitMetni(f.kanitVar)}</td>
                       <td>
                         {f.durum === 'onaylandi' ? <><Rozet ton="tamam">Onaylandı</Rozet>
                           {f.onaylayan && <div className="dy-silik">{f.onaylayan.kisiAdi ?? 'Bilinmeyen kişi'}, {zamanMetni(f.onaylayan.zaman)}</div>}</>
                           : <Rozet>Bekliyor</Rozet>}
                         {f.durum === 'bekliyor' && onaylayan && (
-                          <Dugme disabled={f.kanitVar === false} onClick={() => seciliYaz(f)}>FAI onayla</Dugme>
+                          <Dugme disabled={f.kanitVar === false} onClick={() => seciliYaz(f)}>İlk parçayı onayla</Dugme>
                         )}
                       </td>
                     </tr>
@@ -42,8 +42,8 @@ export function FaiSekmesi({ emir, kapatAc }: { emir: EmirCevabi; kapatAc: () =>
           </div>
         )}
         <p className="dy-not dy-silik">
-          Yeni revizyonla ilk operasyon tamamlanınca o emirdeki sonraki operasyonlar FAI onayına kadar kilitlenir. Yeni parça numarasında tam,
-          revizyonda ve proses değişikliğinde kısmi FAI uygulanır.
+          Yeni revizyonla ilk operasyon tamamlanınca o emirdeki sonraki operasyonlar ilk parça onayına kadar kilitlenir. Yeni parça numarasında tam,
+          revizyonda ve proses değişikliğinde kısmi ilk parça kontrolü uygulanır.
         </p>
       </Kart>
       <Kart baslik="Kapanış kontrolü" simge="check">
@@ -51,7 +51,7 @@ export function FaiSekmesi({ emir, kapatAc }: { emir: EmirCevabi; kapatAc: () =>
         {/* Birincil kapatma sayfa üstündeki sıradaki adımdadır; burada aynı düğme ikincildir (tek birincil). */}
         {emir.durum === 'dogrulama' && yetki.var('degisiklik-yonetimi.kapat') && (
           <div className="dy-satir-sonu">
-            <Dugme tur="ikincil" simge="check" disabled={!kapatilabilir(emir)} onClick={kapatAc}>ECO’yu kapat</Dugme>
+            <Dugme tur="ikincil" simge="check" disabled={!kapatilabilir(emir)} onClick={kapatAc}>Değişiklik emrini kapat</Dugme>
           </div>
         )}
       </Kart>

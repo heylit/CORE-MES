@@ -114,7 +114,7 @@ const gecmisSutunlari: readonly Sutun<GecmisSatiri>[] = [
   },
   {
     // 3832: tam ECN emrin ECN sekmesinde; burada yalnız teyit sayısı ve bağlantı.
-    anahtar: 'ecn', baslik: 'ECN', kartta: true, bossaGizle: true,
+    anahtar: 'ecn', baslik: 'Bildirim', kartta: true, bossaGizle: true,
     hucre: (g) => (g.ecn === null || g.emirId === null ? '' : (
       <Link to={`${KOK}/degisiklikler/emirler/${g.emirId}?sekme=ecn`} className="tc-dy-emir-baglantisi">
         {`${g.ecn.uygulandi}/${g.ecn.toplam} bölüm uyguladı`}
@@ -251,12 +251,12 @@ export function Konfigurasyon() {
                       />
                     </Kart>
                   )}
-                <Kart baslik="Dijital iplik" simge="route" baslikEki={<span className="tc-dy-soluk">As-designed, as-planned, emir ve as-built zinciri</span>}>
+                <Kart baslik="Dijital iplik" simge="route" baslikEki={<span className="tc-dy-soluk">Tasarlanan, planlanan, emirdeki ve üretilen</span>}>
                   {sorgu.data.aileIpligi === null
                     ? <p className="tc-dy-bos">Ürün ailesinin ipliği bağlı değil (rota, üretim emri ya da seri kaydı).</p>
                     : <AileIpligiGrafigi iplik={sorgu.data.aileIpligi} baglanti={(h) => hedefYolu(sorgu.data.sonUrun.malzemeId, h)} />}
                 </Kart>
-                <Kart baslik="Yürürlükteki baseline" simge="list">
+                <Kart baslik="Yürürlükteki konfigürasyon" simge="list">
                   {sorgu.data.baseline === null
                     ? <p className="tc-dy-bos">Konfigürasyon öğeleri (revizyon, rota, NC programları) bağlı değil.</p>
                     : (
@@ -266,7 +266,7 @@ export function Konfigurasyon() {
                         )}
                         <div className="tc-dy-baseline">
                           <Tablo
-                            etiket="Yürürlükteki baseline" kip="kayit" sutunlar={baselineSutunlari(kurumAdi ?? 'Firma')} satirlar={sorgu.data.baseline}
+                            etiket="Yürürlükteki konfigürasyon" kip="kayit" sutunlar={baselineSutunlari(kurumAdi ?? 'Firma')} satirlar={sorgu.data.baseline}
                             satirAnahtari={(b) => b.malzeme.malzemeId} bosMesaj="Yayımlı konfigürasyon öğesi yok."
                           />
                         </div>

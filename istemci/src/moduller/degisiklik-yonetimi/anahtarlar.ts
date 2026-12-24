@@ -9,5 +9,7 @@ export const anahtarlar = {
   talep: (id: number) => ['degisiklik-yonetimi', 'talep', id] as const,
   emirler: (sorgu: Partial<EmirlerSorgusu>) => ['degisiklik-yonetimi', 'emirler', sorgu] as const,
   emir: (id: number) => ['degisiklik-yonetimi', 'emir', id] as const,
+  yururlukKayitlari: (sayfa: number) => ['degisiklik-yonetimi', 'yururluk-kayitlari', sayfa] as const,
+  yururlukKaydi: (id: number) => ['degisiklik-yonetimi', 'yururluk-kaydi', id] as const,
   parcaAdaylari: (ara: string) => ['degisiklik-yonetimi', 'parca-adaylari', ara] as const,
 };

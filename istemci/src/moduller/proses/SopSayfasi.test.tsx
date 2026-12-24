@@ -82,6 +82,7 @@ describe('Parça SOP sayfası (3957 1 b)', () => {
     expect(operasyonlar()[0]!.getAttribute('aria-pressed')).toBe('true');
     const adimlar = within(ayrinti(10)).getAllByRole('listitem');
     expect(adimlar.map((a) => a.textContent)).toEqual(['1Programı doğrulaOnayZorunluORN program', '2Parçayı bağla']);
+    expect(within(ayrinti(10)).getByText('Operatör bunu görür: yeni açılan emrin terminaline gelir.')).toBeTruthy();
   });
 
   it('operasyona dokununca talimatı açılır ve seçim adrese yazılır; emre gelen şablon, taslak ve boş talimat söylenir', async () => {
@@ -91,10 +92,12 @@ describe('Parça SOP sayfası (3957 1 b)', () => {
     fireEvent.click(operasyonlar()[1]!);
     expect(screen.getByRole('status', { name: 'adres' }).textContent).toBe('/proses/sop?malzemeNo=7&op=20');
     expect(within(ayrinti(20)).getByText('Taslak v1')).toBeTruthy();
+    expect(within(ayrinti(20)).getByText('Operatör bunu görür: yeni açılan emrin terminaline gelir. Taslağı yayınlanana kadar görmez.')).toBeTruthy();
     expect(within(ayrinti(20)).getByText(/emre varsayılan SOP'un adımları kopyalanır/)).toBeTruthy();
     expect(within(ayrinti(20)).getAllByRole('listitem')).toHaveLength(2);
     fireEvent.click(operasyonlar()[3]!);
     expect(within(ayrinti(40)).getByText(/Operatöre gidecek talimat yok/)).toBeTruthy();
+    expect(within(ayrinti(40)).queryByText(/Operatör bunu görür/)).toBeNull();
     fireEvent.click(within(ayrinti(40)).getByRole('button', { name: 'Operasyonlar' }));
     expect(screen.getByRole('status', { name: 'adres' }).textContent).toBe('/proses/sop?malzemeNo=7');
   });
@@ -112,6 +115,7 @@ describe('Parça SOP sayfası (3957 1 b)', () => {
     expect(within(ayrinti(40)).queryByRole('link')).toBeNull();
     fireEvent.click(within(ayrinti(40)).getByRole('button', { name: 'Talimat yaz' }));
     expect(within(ayrinti(40)).getByRole('group', { name: 'düzenleyici' }).textContent).toBe('7/40Bitir');
+    expect(within(ayrinti(40)).getByText('Operatör taslağı görmez; yayınlanınca yeni açılan emrin terminaline gelir.')).toBeTruthy();
     expect(within(ayrinti(40)).queryByText(/Operatöre gidecek talimat yok/)).toBeNull();
     fireEvent.click(within(ayrinti(40)).getByRole('button', { name: 'Bitir' }));
     expect(within(ayrinti(40)).getByRole('button', { name: 'Talimat yaz' })).toBeTruthy();

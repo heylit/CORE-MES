@@ -49,6 +49,8 @@ import * as sorgular from './sorgular.ts';
 import { bitisiGeriAlIhlali, GERI_AL_AYIRMA_KALKTI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
 import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla, yerineAcilaniSoyle } from './smartes-kaynagi.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
+import { emirBeklemeleri, emreKatilanHurdaKararlari, kararBeklemesiniDenetle, musteriOnayiBekleyenler } from './karar-bekleyen.ts';
+import { katilanHurdaMetni } from './karar-bekleyen-kurallar.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
 import type { AdimDurumSatiri, AdimSatiri, EmirSatiri, IsEmriSatiri, KararGrubu, KayitSatiri } from './sorgular.ts';
 
@@ -306,12 +308,13 @@ async function canliHaritasi(db: Db, satirlar: readonly EmirSatiri[]): Promise<M
 // 3050 a: beklemedeki emirlerin işareti (neden, not, kim, ne zaman); beklemeyen emir haritada yoktur.
 async function bekletmeHaritasi(db: Db, satirlar: readonly EmirSatiri[]): Promise<Map<number, Bekletme>> {
   const idler = satirlar.filter((s) => s.durum === 'planli' || s.durum === 'basladi').map((s) => s.id);
-  const aktif = await sorgular.aktifBekletmeler(db, idler);
+  // Emir kilitliyken okunur: elle bekletme ve değişiklik emri yayını da emri kilitler, aynı istekte değişmez. Başlatma denetimi hep taze okur.
+  const aktif = await onbellekte(db, `beklemeler:${idler.join()}`, () => emirBeklemeleri(db, idler));
   if (aktif.length === 0) return new Map();
   const adlar = await adlariAl(db);
-  const suren = await surenBeklemeler(db, aktif.map((b) => b.uretimEmriId));
+  const suren = await surenBeklemeler(db, aktif.filter((b) => b.neden !== 'degisiklik').map((b) => b.uretimEmriId));
   return new Map(aktif.map((b) => [b.uretimEmriId, {
-    neden: b.neden, not: b.not, kisi: adli(adlar.kisi, b.kisiId, 'Kişi'), zaman: b.zaman, isGunu: suren.get(b.uretimEmriId)?.isGunu ?? null,
+    neden: b.neden, ...(b.neden === 'degisiklik' ? { ad: b.ad } : {}), not: b.not, kisi: adli(adlar.kisi, b.kisiId, 'Kişi'), zaman: b.zaman, isGunu: suren.get(b.uretimEmriId)?.isGunu ?? null,
   }]));
 }
 
@@ -778,7 +781,9 @@ export async function emirAyrintisi(db: Db, id: number): Promise<EmirAyrintiCeva
   const bekletmeler = (await sorgular.bekletmeOlaylari(db, id)).map(({ kisiId, ...b }) => ({ ...b, kisi: adli(adlar.kisi, kisiId, 'Kişi') }));
   const partiOzeti = satir.ustKayit ? ustKaydinOzeti(await sorgular.ustKaydinPartileri(db, id)) : null;
   const adetDegisimleri = (await sorgular.adetDegisimleri(db, id)).map(({ kisiId, ...a }) => ({ ...a, kisi: adli(adlar.kisi, kisiId, 'Kişi') }));
-  return { emir, kayitlar, adimlar: await adimlariCevir(db, id), kolHurdasi, ilerleme: await emrinIlerlemesi(db, satir.id, satir.adet), bekletmeler, partiOzeti, adetDegisimleri };
+  return { emir, kayitlar, adimlar: await adimlariCevir(db, id), kolHurdasi, ilerleme: await emrinIlerlemesi(db, satir.id, satir.adet), bekletmeler, partiOzeti, adetDegisimleri, katilanHurda: await emreKatilanHurdaKararlari(db, id),
+    musteriOnayiBekleyen: emir.durum === 'bitti' || emir.durum === 'iptal' ? [] : await musteriOnayiBekleyenler(db, satir.malzemeNo),
+  };
 }
 
 /* ---------------- bekletme (3050 a) ---------------- */
@@ -807,6 +812,7 @@ export async function emirBekletmeKaldir(db: Db, kisiId: number, id: number): Pr
 // hareketi her etkide bugünkü gibi durur. Durdurur bugünkü ret. Gerekçeyle geç yalnız gerekçe penceresi olan girişte (başlat, devam,
 // devral; `gecis`) geçer; Uyarır'da iz 'gec' kipiyle yazılır: gecis varsa onun sonunda, yoksa (ayar) çağıran yazar. Bekletme kalkmaz.
 async function bekletmeyiDenetle(db: Db, id: number, gecis?: KuralGecisiDenetimi): Promise<string | null> {
+  await kararBeklemesiniDenetle(db, id, kayitAnlari.get(db) ?? null);
   const [aktif] = await sorgular.aktifBekletmeler(db, [id]);
   const ihlal = bekletmeBaslatmaIhlali(aktif?.zaman ?? null, kayitAnlari.get(db) ?? null);
   if (ihlal === null || aktif === undefined) return null;
@@ -1343,7 +1349,7 @@ export async function emirBaslat(
   if (!tezgahsizBaslayan.has(db)) await sorgular.katilimAc(db, id, isEmri?.id ?? null, kisiId, istasyonId, an);
   // Hazırlık denetiminden geçen ilk terminal başlatması; adımsız eski emir ve sonraki adımlar olay vermez.
   if (isEmri !== null && ilkBaslatma) await hazirlikTamamlandiBildir(db, { uretimEmriId: id, kisiId });
-  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(...denetim.uyarilar, siraUyarisi, beklemeUyarisi, bekletmeUyarisi, hataliUyarisi) };
+  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(...denetim.uyarilar, siraUyarisi, beklemeUyarisi, bekletmeUyarisi, hataliUyarisi, katilanHurdaMetni(await emreKatilanHurdaKararlari(db, id))) };
 }
 
 // Ayar başlamamış işte yazılır, istasyonu kilitlemez ve çalışma hâlini değiştirmez; sonraki başlatma ayarı kapatır.

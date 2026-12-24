@@ -180,7 +180,7 @@ test.describe('3D Atölyesi', () => {
     expect(beklenmeyen(ag.hatalar)).toEqual([]);
   });
 
-  test('taslak model (3028 b): "Taslak" rozetli satır, seçilince adı ve "Yayınla"; yayın sürümle gider; "Model ekle" yan pencereyi açar', async ({ page, ac, ag }) => {
+  test('taslak model (3028 b): "Yayın bekliyor" rozetli satır, seçilince adı ve "Yayınla"; yayın sürümle gider; "Model ekle" yan pencereyi açar', async ({ page, ac, ag }) => {
     await sunucu(page);
     const taslak = { ...satir(4, 'MM-ORN-00004', 'Örnek braket', 6, 'Model taslak', 60, 'A', null, 'yok'), yayinda: false };
     await page.route('**/api/geometri/modeller?*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...LISTE, satirlar: [taslak, ...LISTE.satirlar], toplam: 4 }) }));
@@ -191,11 +191,11 @@ test.describe('3D Atölyesi', () => {
     });
     await ac('/geometri');
     const s = page.locator('.tc-g3b-satir', { hasText: 'MM-ORN-00004' });
-    await expect(s.locator('.tc-rozet', { hasText: 'Taslak' })).toBeVisible();
+    await expect(s.locator('.tc-rozet', { hasText: 'Yayın bekliyor' })).toBeVisible();
     await s.click();
     const ayrinti = page.getByRole('region', { name: 'Model ayrıntısı' });
     await expect(ayrinti.getByText('Kodsuz revizyon · Model taslak')).toBeVisible();
-    await expect(ayrinti.getByText(/Bu model taslak/)).toBeVisible();
+    await expect(ayrinti.getByText(/Yayın bekliyor\. Yayınlanınca/)).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBe(0);
     // Yayından sonra seçili model ölçüm sırasına girer: analiz henüz yok, dosya boş.
     await page.route('**/api/geometri/analizler/60', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...ANALIZ, revizyonId: 60, belgeId: 6, durum: 'yok', is: null, analiz: null }) }));

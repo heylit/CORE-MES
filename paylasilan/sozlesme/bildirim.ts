@@ -108,6 +108,10 @@ const ELLE_TANIMLI_TURLER = {
   'satin-alma.hatirlatma-teslim-gecikti': { baslik: 'Siparişin teslimi gecikti', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: true } },
   'satin-alma.hatirlatma-teslim-gecikti-yonetici': { baslik: 'Siparişin teslimi gecikti (yönetici)', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.ayar'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: true } },
   'satin-alma.hatirlatma-kg-fiyati-eskidi': { baslik: 'Kg fiyatı eskidi', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/kg-fiyatlari', varsayilan: { mesaj: false, eposta: false } },
+  // 4966: yayınlama yetkisi olmayanın eklediği 3B model yayını bekler (3028 b). Görevdir: yayınlanınca, silinince ya da belge arşive alınınca kapanır.
+  'belge-merkezi.model-yayin-bekliyor': {
+    baslik: '3B model yayın bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['belge-merkezi.yayinla'], yol: '/cizimler', varsayilan: { mesaj: false, eposta: false },
+  },
   'malzemeler.kart-onay-bekliyor': { baslik: 'Malzeme kartı onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['malzemeler.onayla'], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: true } },
   // 4628 a: aktif karttaki değişiklik talebi onaycının görevidir (Onaylar); talep uygulanınca, reddedilince ya da geri çekilince kapanır.
   'malzemeler.degisiklik-talebi-bekliyor': {
@@ -407,22 +411,36 @@ const ELLE_TANIMLI_TURLER = {
     baslik: 'Geciken hazırlık görevleri günlük özeti', onem: 'uyari', alanIslemler: ['projeler.hazirlik-dagit'], yol: '/projeler',
     varsayilan: { mesaj: false, eposta: true },
   },
+  // 4952: kurula gelen talebin ve Uyarır ayarıyla emirsiz yürürlüğe giren revizyonun her birimine görev. Alıcı birimin o an imzalayabilen yetkilileri, yoksa sistem yöneticisidir (kayda bağlı);
+  // birim imzalayınca, reddedilince, talep geri çekilince ya da revizyon emirle yayınlanınca değişiklik yönetimi kapatır.
+  'degisiklik-yonetimi.kurul-kalite': {
+    baslik: 'Değişiklik Kalite ve Süreç imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-kalite'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'degisiklik-yonetimi.kurul-planlama': {
+    baslik: 'Değişiklik Proje ve Planlama imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-planlama'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'degisiklik-yonetimi.kurul-uretim': {
+    baslik: 'Değişiklik Üretim imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-uretim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'degisiklik-yonetimi.kurul-tasarim': {
+    baslik: 'Değişiklik Tasarım imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-tasarim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
   // 3856: yayınlanan ECN'nin her bölümüne görev; alıcı o bölümün teyit işlemini taşıyandır, yayınlayan almaz. Bölüm uyguladım deyince
   // ve ECO kapanınca değişiklik yönetimi kapatır. Bölüm başına ayrı tür: alıcıyı işlem seçer, bir bölümün işi ötekine düşmez.
   'degisiklik-yonetimi.ecn-uretim': {
-    baslik: 'ECN Üretim teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-uretim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Değişiklik bildirimi Üretim teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-uretim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
   },
   'degisiklik-yonetimi.ecn-kalite': {
-    baslik: 'ECN Kalite teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-kalite'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Değişiklik bildirimi Kalite teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-kalite'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
   },
   'degisiklik-yonetimi.ecn-takimhane': {
-    baslik: 'ECN Takımhane teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-takimhane'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Değişiklik bildirimi Takımhane teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-takimhane'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
   },
   'degisiklik-yonetimi.ecn-satin-alma': {
-    baslik: 'ECN Satın alma teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-satin-alma'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Değişiklik bildirimi Satın alma teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-satin-alma'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
   },
   'degisiklik-yonetimi.ecn-depo': {
-    baslik: 'ECN Depo teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-depo'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Değişiklik bildirimi Depo teyidini bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ecn-teyit-depo'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
   },
 } as const satisfies Record<string, BildirimTuruTanimi>;
 
@@ -549,7 +567,8 @@ const KAYDA_BAGLI_TURLER: readonly string[] = [
   'plan.taslak-onaylandi', 'plan.taslak-geri-gonderildi', 'rota.revizyon-onaylandi', 'rota.revizyon-geri-gonderildi', 'formlar.kayit-onay-bekliyor',
   'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi', 'finans.onaylandi', 'finans.reddedildi', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
   'stok.teslim-yolda', 'stok.teslim-alindi', 'stok.teslim-reddedildi', 'stok.istek-hazir', 'stok.istek-teslim-edildi',
-  'projeler.hazirlik-hatirlatma', 'projeler.hazirlik-gecikti', 'projeler.hazirlik-yoneticiye', 'projeler.hazirlik-devret', ...KADEME_TURLERI,
+  'projeler.hazirlik-hatirlatma', 'projeler.hazirlik-gecikti', 'projeler.hazirlik-yoneticiye', 'projeler.hazirlik-devret',
+  'degisiklik-yonetimi.kurul-kalite', 'degisiklik-yonetimi.kurul-planlama', 'degisiklik-yonetimi.kurul-uretim', 'degisiklik-yonetimi.kurul-tasarim', ...KADEME_TURLERI,
 ];
 // 3597 a: kayda bağlı türlerin çoğuna ek alıcı seçilir. Kayıttaki kişi (siparişi açan, görevi atanan) her durumda alır; seçim onun
 // yerine geçmez, ona eklenir. Seçilen kişi yalnız kaydı görebiliyorsa, yani buradaki işlemi taşıyorsa alır: ek alıcı başka

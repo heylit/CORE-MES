@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { cakisma } from '#cekirdek/hata.ts';
+import type { BelgeKapisiGirdisi } from '#paylasilan/yururluk-kapisi.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -11,7 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { parcaninNcProgramKunyeleri, parcaninNcSurumleri, prosesEcoKapisiKaydet, type ProsesEcoKapisiGirdisi } from './disari.ts';
+import { parcaninNcProgramKunyeleri, parcaninNcSurumleri, prosesEcoKapisiKaydet } from './disari.ts';
 import { ncPanoSatirlari } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -234,26 +236,26 @@ describe('proses: NC/CAM programı (gerçek PostgreSQL)', () => {
   test('3998-3 onaylanan sürüm donar: ECO kapısı onaydan önce sorulur (false 400, fırlatırsa iletisi), her onay değişmez kayıt; düzenlenip yeniden onaylanınca ikinci kayıt', async () => {
     const e = await tamam<{ id: number; surum: number }>('yonetici', 'POST', '/proses/nc-programlari/ekle', program({ ad: 'ORN1042_OP10_ECO.H' }));
     const onayla = `/proses/nc-programlari/${String(e.id)}/onayla`;
-    const sorulan: ProsesEcoKapisiGirdisi[] = [];
-    let geri = prosesEcoKapisiKaydet(async (_db, g) => { sorulan.push(g); return false; });
+    const sorulan: BelgeKapisiGirdisi[] = [];
+    let geri = prosesEcoKapisiKaydet(async (_db, g) => { sorulan.push(g); throw cakisma('ORN durduran kapı'); });
     try {
-      assert.equal((await istek('mudur', 'POST', onayla, { surum: e.surum })).durum, 400, 'kapı kapalıyken onay yok');
+      assert.equal((await istek('mudur', 'POST', onayla, { surum: e.surum })).durum, 409, 'kapı kapalıyken onay yok');
     } finally { geri(); }
     geri = prosesEcoKapisiKaydet(async () => { throw new Error('ORN kapı iletisi'); });
     try {
       assert.equal((await istek('mudur', 'POST', onayla, { surum: e.surum })).durum, 500, 'kapının hatası işlemi düşürür');
     } finally { geri(); }
-    assert.deepEqual(sorulan.map((g) => [g.tur, g.malzemeId, g.revizyonId, g.surum, g.ilk]), [['nc', parca, e.id, e.surum + 1, true]]);
+    assert.deepEqual(sorulan.map((g) => [g.tur, g.malzemeId, g.revizyonId, g.surum, g.eskiEtiket, g.etiket]), [['nc-programi', parca, e.id, e.surum + 1, null, `ORN1042_OP10_ECO.H sürüm ${String(e.surum + 1)}`]]);
     const kayitlar = () => o().vt.tx(async (db) => (await parcaninNcSurumleri(db, parca)).filter((x) => x.programId === e.id));
     assert.deepEqual(await kayitlar(), [], 'reddedilen onay kayıt bırakmaz');
 
-    geri = prosesEcoKapisiKaydet(async (_db, g) => { sorulan.push(g); return true; });
+    geri = prosesEcoKapisiKaydet(async (_db, g) => { sorulan.push(g); });
     try {
       const s1 = (await tamam<{ surum: number }>('mudur', 'POST', onayla, { surum: e.surum })).surum;
       const s2 = (await tamam<{ surum: number }>('yonetici', 'POST', `/proses/nc-programlari/${String(e.id)}/kaydet`,
         { ...program({ ad: 'ORN1042_OP10_ECO.H', takimlar: [] }), surum: s1 })).surum;
       const s3 = (await tamam<{ surum: number }>('mudur', 'POST', onayla, { surum: s2 })).surum;
-      assert.deepEqual(sorulan.slice(1).map((g) => [g.surum, g.ilk]), [[s1, true], [s3, false]]);
+      assert.deepEqual(sorulan.slice(1).map((g) => [g.surum, g.eskiEtiket]), [[s1, null], [s3, `ORN1042_OP10_ECO.H sürüm ${String(s1)}`]]);
       const k = await kayitlar();
       assert.deepEqual(k.map((x) => [x.surum, x.ad, x.takimSayisi, x.onay !== null]), [[s3, 'ORN1042_OP10_ECO.H', 0, true], [s1, 'ORN1042_OP10_ECO.H', 1, true]], 'yeni önce');
     } finally { geri(); }

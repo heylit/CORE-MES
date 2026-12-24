@@ -52,7 +52,7 @@ const BENZER: BenzerParcalarCevabi = {
 
 // 4406: kural önerisi; biçim sunucu cevabından (oneri.test.ts).
 const ONERI: OperasyonOnerileriCevabi = {
-  sekil: 'model-yok', kuralSayisi: 2, degerlendirilmeyen: 1,
+  sekil: 'model-yok', kuralSayisi: 2, degerlendirilmeyen: 1, bakilmayanlar: [{ neden: 'sekil', sayi: 1 }],
   oneriler: [
     { kuralId: 1, sira: 10, tanim: 'CNC torna', neden: 'Şartname notunda "ORN"', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna', grup: 'TAL', varsayilanIstasyonId: 1 } },
     { kuralId: 2, sira: 20, tanim: 'ORN sertleştirme', neden: 'Sertifika gereksinimi: FAI (AS9102)', operasyonTipi: { id: 4, kod: 'SRT', ad: 'Sertleştirme', grup: 'ISL', varsayilanIstasyonId: 1 } },

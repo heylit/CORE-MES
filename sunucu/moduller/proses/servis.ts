@@ -5,8 +5,10 @@ import type {
   NcKutuphaneCevabi, NcProgramCevabi, NcProgramYazmaCevabi, PfmeaAksiyonKaydi, PfmeaApKurali, PfmeaCevabi, ProsesNcProgrami, ProsesPanoCevabi, ProsesPanoHalkalariCevabi, ProsesPanoSatiri, ProsesParcaCevabi, ProsesRevizyonu, PfmeaYayinCevabi,
 } from '#paylasilan/sozlesme/proses.ts';
 import { pfmeaYayinCevabi } from '#paylasilan/sozlesme/proses.ts';
-import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramOnRotaBaglaGovdesi, ncProgramOperasyonGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaOperasyonTasiGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi, pfmeaYayinlaGovdesi } from '#paylasilan/sozlesme/proses.ts';
+import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramOnaylaGovdesi, ncProgramOnRotaBaglaGovdesi, ncProgramOperasyonGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaOperasyonTasiGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi, pfmeaYayinlaGovdesi } from '#paylasilan/sozlesme/proses.ts';
+import type { FarkSatiri } from '#paylasilan/icerik-farki.ts';
 import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
+import type { BelgeKapisi } from '#paylasilan/yururluk-kapisi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type {
   OnRotaAktarCevabi, OnRotaAktarimCevabi, OnRotaCevabi, OnRotaListeCevabi, OnRotaMaddeleriCevabi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaMaddeleriKaydetGovdesi,
@@ -29,6 +31,7 @@ import {
   revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaKritiklikReddi, onRotaMaddeReddi, onRotaNcGerekir, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
+import { ncSurumFarki, pfmeaYayinFarki } from './yururluk-kurallari.ts';
 import type { NcYeri, OperasyonBagi, OperasyonGirdisi } from './kurallar.ts';
 
 const ACIK_TASLAK = new Set(['taslak', 'onay_bekliyor', 'onayli']);
@@ -261,6 +264,7 @@ export async function ncProgramKaydet(db: Db, kisiId: number, id: number, govde:
     const s = await sorgular.programGuncelle(db, id, govde.surum, { ...yazim(govde, rev), durum: d.durum }, kisiId);
     if (s === null) throw eskiSurum();
     await sorgular.altlariYaz(db, id, govde.takimlar, govde.aparatlar);
+    await onayDustu(db, mevcut);
     return s;
   });
 }
@@ -295,6 +299,7 @@ export async function ncProgramOperasyonaBagla(
   return kisitKorumali(KISITLAR, async () => {
     const s = await sorgular.programOperasyonaBagla(db, id, govde.surum, { id: hedef.operasyonId, kayitliOpNo: hedef.kayitliOpNo }, kisiId);
     if (s === null) throw eskiSurum();
+    await onayDustu(db, mevcut);
     return s;
   });
 }
@@ -312,32 +317,53 @@ export async function ncProgramGetir(db: Db, id: number): Promise<NcProgramCevab
 }
 
 // Onay (3923-5): okunan sürüm onaylanır; onaylayan ve zaman saklanır.
-export async function ncProgramOnayla(db: Db, kisiId: number, id: number, surum: number): Promise<NcProgramYazmaCevabi> {
+export async function ncProgramOnayla(db: Db, kisiId: number, id: number, { surum, emirsizOnay }: ReturnType<typeof ncProgramOnaylaGovdesi.parse>): Promise<NcProgramYazmaCevabi> {
   const mevcut = await sorgular.programKilitle(db, id);
   if (mevcut === null) throw bulunamadi('NC programı bulunamadı.');
   if (mevcut.surum !== surum) throw eskiSurum();
   const red = ncOnayReddi(mevcut.durum) ?? ncOnayYeriReddi(mevcut, await ncDurumu(db, mevcut));
   if (red !== null) throw dogrulama(red, 'durum');
   if (mevcut.malzemeId === null) throw dogrulama('Onay için parça kartı gerekir.', 'durum');
-  if (!(await ecoKapisindanGecer(db, { tur: 'nc', malzemeId: mevcut.malzemeId, revizyonId: id, surum: surum + 1, etiket: `NC programı ${mevcut.ad}`,
-    ilk: !(await sorgular.ncSurumuVarMi(db, id)) }))) throw dogrulama('Bu NC sürümü yayına alınmış bir ECO\'da yok; önce Değişiklik Yönetimi\'nde ECO açın.', 'durum');
   const s = await sorgular.programOnayla(db, id, surum, kisiId);
   if (s === null) throw eskiSurum();
   await sorgular.ncSurumuYaz(db, id);
+  if (ecoKapisi !== null) {
+    const [yeni, eski] = await sorgular.sonNcSurumleri(db, id);
+    const surumAdi = (x: { ad: string; surum: number }): string => `${x.ad} sürüm ${String(x.surum)}`;
+    await ecoKapisi(db, {
+      tur: 'nc-programi', malzemeId: mevcut.malzemeId, revizyonId: id, surum: s.surum, inenIdler: [id], etiket: surumAdi(yeni!), eskiEtiket: eski === undefined ? null : surumAdi(eski),
+      kisiId, emirsizOnay: emirsizOnay === true, degisenler: () => ncDegisenleri(db, eski, yeni!),
+    });
+  }
   return s;
 }
 
-// ECO kapısı (3998-3; 3908): Değişiklik Yönetimi kablolamada bağlar (o modül prosesi ithal eder). Bağ yoksa kapı açıktır. Kapı false
-// dönerse işlem yapılmaz; fırlatırsa iletisi kullanıcıya gider.
-export interface ProsesEcoKapisiGirdisi { tur: 'nc' | 'pfmea'; malzemeId: number; revizyonId: number; surum: number | null; etiket: string; ilk: boolean }
-export type ProsesEcoKapisi = (db: Db, g: ProsesEcoKapisiGirdisi) => Promise<boolean>;
-let ecoKapisi: ProsesEcoKapisi | null = null;
-export function prosesEcoKapisiKaydet(k: ProsesEcoKapisi | null): () => void {
+async function ncDegisenleri(db: Db, eski: sorgular.NcSurumIcerigi | undefined, yeni: sorgular.NcSurumIcerigi): Promise<FarkSatiri[]> {
+  if (eski === undefined) return [];
+  const icerikler = [eski, yeni];
+  const kartlar = await malzemeOzetleri(db, icerikler.flatMap((x) => [...x.icerik.takimlar, ...x.icerik.aparatlar].map((t) => t.malzemeId)));
+  const makineler = await makineKodlari(db, icerikler.map((x) => x.icerik.program.makineId));
+  return ncSurumFarki(eski, yeni, { kart: (id) => kartlar.get(id)?.kod ?? null, makine: (id) => makineler.get(id) ?? null });
+}
+
+// ECO kapısı (3998-3; 4952): Değişiklik Yönetimi kablolamada bağlar.
+let ecoKapisi: BelgeKapisi<Db> | null = null;
+export function prosesEcoKapisiKaydet(k: BelgeKapisi<Db> | null): () => void {
   const onceki = ecoKapisi;
   ecoKapisi = k;
   return () => { ecoKapisi = onceki; };
 }
-const ecoKapisindanGecer = (db: Db, g: ProsesEcoKapisiGirdisi): Promise<boolean> => (ecoKapisi === null ? Promise.resolve(true) : ecoKapisi(db, g));
+// 4952: onaylı program düzenlenince ya da başka operasyona geçince onayı düşer; Değişiklik Yönetimi yürürlük kaydını buna göre kapatır.
+export type NcOnayiDinleyicisi = (db: Db, g: { malzemeId: number; programId: number }) => Promise<void>;
+let onayDinleyicisi: NcOnayiDinleyicisi | null = null;
+export function ncOnayiDusunceDinle(d: NcOnayiDinleyicisi | null): () => void {
+  const onceki = onayDinleyicisi;
+  onayDinleyicisi = d;
+  return () => { onayDinleyicisi = onceki; };
+}
+async function onayDustu(db: Db, onceki: Pick<sorgular.NcProgramKaydi, 'id' | 'durum' | 'malzemeId'>): Promise<void> {
+  if (onceki.durum === 'onayli' && onceki.malzemeId !== null) await onayDinleyicisi?.(db, { malzemeId: onceki.malzemeId, programId: onceki.id });
+}
 
 // Program kütüphanesi (3923-5): bütün parçaların programları, parça ve tezgâh adıyla; takım ve aparat ayrıntısı parça görünümündedir.
 export async function ncKutuphanesi(db: Db): Promise<NcKutuphaneCevabi> {
@@ -563,10 +589,6 @@ export async function pfmeaYayinla(db: Db, kisiId: number, malzemeNo: number, g:
   const bosRed = bosOperasyonReddi(rota, v.pfmea.satirlar, g.bosOperasyonlar);
   if (bosRed !== null) throw dogrulama(bosRed, 'bosOperasyonlar');
   const onceki = await sorgular.pfmeaYayinlari(db, malzemeNo);
-  const revizyon = (onceki[0]?.revizyon ?? 0) + 1;
-  if (!(await ecoKapisindanGecer(db, { tur: 'pfmea', malzemeId: malzemeNo, revizyonId: revizyon, surum, etiket: `PFMEA revizyon ${String(revizyon)}`, ilk: onceki.length === 0 }))) {
-    throw dogrulama('Bu PFMEA revizyonu yayına alınmış bir ECO\'da yok; önce Değişiklik Yönetimi\'nde ECO açın.', 'surum');
-  }
   const { yayinlar: _y, bosOperasyonlar: _b, rotadanKalkanlar, ...canli } = v.pfmea;
   // Görev bağı canlı kaydındır; yayın o günkü aksiyonu dondurur, görevi izlemez.
   const pfmea = { ...canli, satirlar: canli.satirlar.map((s) => ({ ...s, aksiyonlar: s.aksiyonlar.map((a) => ({ ...a, gorevId: null, gorevDurumu: null })) })) };
@@ -575,10 +597,20 @@ export async function pfmeaYayinla(db: Db, kisiId: number, malzemeNo: number, g:
     ...rotadanKalkanlar.map((o) => ({ opNo: o.opNo, ad: o.ad ?? '', operasyonId: o.operasyonId, rotada: false })),
   ];
   const bosOperasyonlar = rota.flatMap((o) => g.bosOperasyonlar.filter((b) => b.operasyonId === o.operasyonId).map((b) => ({ ...b, opNo: o.opNo, ad: o.ad })));
-  return kisitKorumali({
+  const icerik = { bicim: YAYIN_BICIMI, pfmea, balonlar: v.balonlar, operasyonlar, bosOperasyonlar };
+  const revizyon = await kisitKorumali({
     proses_pfmea_yayin_surum_tekil: { ileti: 'Bu PFMEA sürümü zaten yayınlandı.', alan: 'surum' },
     proses_pfmea_yayin_pkey: { ileti: 'Aynı anda başka bir yayın yapıldı; sayfayı yenileyin.', alan: 'surum' },
-  }, async () => ({ revizyon: await sorgular.pfmeaYayinYaz(db, malzemeNo, surum, kisiId, { bicim: YAYIN_BICIMI, pfmea, balonlar: v.balonlar, operasyonlar, bosOperasyonlar }) }));
+  }, () => sorgular.pfmeaYayinYaz(db, malzemeNo, surum, kisiId, icerik));
+  if (ecoKapisi !== null) {
+    const son = onceki[0]?.revizyon ?? null;
+    await ecoKapisi(db, {
+      tur: 'pfmea', malzemeId: malzemeNo, revizyonId: revizyon, surum: null, inenIdler: onceki.map((y) => y.revizyon), etiket: `Rev ${String(revizyon)}`,
+      eskiEtiket: son === null ? null : `Rev ${String(son)}`, kisiId, emirsizOnay: g.emirsizOnay === true,
+      degisenler: async () => (son === null ? [] : pfmeaYayinFarki(yayinIceriginiOku((await sorgular.pfmeaYayini(db, malzemeNo, son))!.icerik), yayinIceriginiOku(icerik))),
+    });
+  }
+  return { revizyon };
 }
 
 export async function pfmeaYayinGetir(db: Db, malzemeNo: number, revizyon: number): Promise<PfmeaYayinCevabi> {

@@ -7,6 +7,8 @@ import { ONAY_ISLEMLERI, type KendiGonderdi } from '#paylasilan/sozlesme/bildiri
 export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
   // Operatörün anlık izin çağrısı; kararı Adım Durumu'nda.
   'uretim-emirleri.kartsiz-izin-istendi',
+  // Kurul imzası (4952): birim başına, talebin kendi ekranında verilir.
+  'degisiklik-yonetimi.kurul-kalite', 'degisiklik-yonetimi.kurul-planlama', 'degisiklik-yonetimi.kurul-uretim', 'degisiklik-yonetimi.kurul-tasarim',
   // ECN bölüm teyidi; onay işlemi değil, kendi ekranında.
   'degisiklik-yonetimi.ecn-uretim', 'degisiklik-yonetimi.ecn-kalite', 'degisiklik-yonetimi.ecn-takimhane',
   'degisiklik-yonetimi.ecn-satin-alma', 'degisiklik-yonetimi.ecn-depo',
@@ -21,6 +23,8 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
   'satin-alma.siparis-bekliyor',
   // 4898: emri iptal edilen talebi kapatmak ya da sürdürmek satın almanın iş görevidir, onay değil.
   'satin-alma.emir-iptal',
+  // 4966: bekleyen 3B modeli yayınlamak kendi sayfasında verilen iş görevidir, onay değil; model yayınlanınca kapanır.
+  'belge-merkezi.model-yayin-bekliyor',
   // 4761: yazılamayan sayımın nedenini gidermek iş görevidir, onay değil; sayım yazılınca kapanır.
   'smartes.sayim-yazilamadi',
 ];

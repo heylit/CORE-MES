@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { useYururlukOnayi, yururlukEngeli } from '../../../../ortak/yururluk/YururlukUyarisi.tsx';
 import { RrHatasi, useRrKomutu, type KomutGovdesi, type RrDurumu, type RrVerisi } from '../veri.ts';
 import type { RrYetkisi } from '../yetki.ts';
 import {
@@ -90,6 +91,7 @@ export function useRotaDuzeni(
 ) {
   const komut = useRrKomutu();
   const { bildir } = useBildirim();
+  const yururlukOnayi = useYururlukOnayi((x) => (x instanceof RrHatasi ? x.cevap : null));
   const [, ciz] = useReducer((x: number) => x + 1, 0);
   // Komutun getirdiği durum, sorgu onu ekrana verene dek buradan okunur: yerel taslak silinince bir an eski rota çizilir, yeni eklenen
   // satır kaybolup geri gelir ve içindeki imleç düşerdi.
@@ -506,7 +508,16 @@ export function useRotaDuzeni(
     const tanim = EYLEMLER[e];
     setMesgul(true);
     try {
-      await gonder(tanim.ad, { revizyonId: Number(g.id), surum: g.surum, ...tanim.ek, ...(e === 'geriGonder' ? { neden: metin } : {}) });
+      const sonuc = await yururlukOnayi.sor((emirsizOnay) => gonder(tanim.ad, {
+        revizyonId: Number(g.id), surum: g.surum, ...tanim.ek, ...(e === 'geriGonder' ? { neden: metin } : {}), ...(emirsizOnay ? { emirsizOnay } : {}),
+      }));
+      if (sonuc === null) return false;
+      const engel = yururlukEngeli(sonuc.sonuc);
+      if (engel !== null) {
+        yururlukOnayi.onaylandiAmaDurdu(engel);
+        ciz();
+        return true;
+      }
     } catch (x) {
       const k = x instanceof RrHatasi ? x : null;
       const metin = `${tanim.baslik}: ${rotaHataMetni(k?.message ?? (x as Error).message, k?.alan ?? null, g.data.steps, opAdi)}`;
@@ -628,6 +639,7 @@ export function useRotaDuzeni(
     h, durum: d, mesgul, sonDegisiklik,
     revler: (id: string) => revler(id), gorulen, seciliRev, adimlar, taslakVar, duzenlenebilir, kilitNedeni, acilanTaslak,
     kayitHatasi: (id: string) => hatalar.current.get(id) ?? null,
+    yururlukPenceresi: yururlukOnayi.pencere,
     satirKimligi: (id: string, adimId: string) => satirAdi(id, gorulen(id)?.id ?? null, adimId),
     degistir, adimiSil, adimlariSil, yenidenDene, vazgec, tasi, tasimaOnayi, tasimaKarari, geriAl, geriAlinabilir, yinelenebilir, revSec, revEylemi, yeniTaslak, ilkRevizyonaCevir, kopyala, kaynakAdimlari, kaynakRev, urundenAl, sablonEkle, sablondanBasla,
     aktifRota, rotaSec,

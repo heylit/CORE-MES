@@ -13,7 +13,7 @@ import { emirAc } from './servis.ts';
 
 // Arkon kayıt ekleme bir istekte satır başına bir komut koşar; kişi kapsamı ve ad tabloları satır başına yeniden okunuyordu (yük testi 2026-10-18).
 // Komut önbelleğinde istek başına bir kez okunanlar (ayrıntı ilk testte).
-const ONBELLEKTE = 11;
+const ONBELLEKTE = 13;
 
 describe('uretim-emirleri komut önbelleği (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
@@ -119,7 +119,7 @@ describe('uretim-emirleri komut önbelleği (gerçek PostgreSQL)', () => {
       assert.equal(disarida[0], icerde[0], 'ilk komut aynı okumaları yapar');
       assert.equal(disarida[0], disarida[1], 'kapsam dışında artı sayımlar aynı sayıda sorgu atar');
       // İstasyon, kişinin rol ve iş merkezi kısıtı, istasyon ve kişi ad listeleri, sayımı SmartES'in yapıp yapmadığı, istasyonun ve makinelerin
-      // üretim kaynağı (4248 K2-3) ve emrin üretim lotu akışında olup olmadığı (4620 D7a: emir özeti ve akış): on bir okuma bir kez.
+      // üretim kaynağı (4248 K2-3) ve emrin üretim lotu akışında olup olmadığı (4620 D7a: emir özeti ve akış), emrin beklemesi (4943: karar zinciri ve elle bekletme): on üç okuma bir kez.
       assert.equal(icerde[1], disarida[1]! - ONBELLEKTE);
       // Eksi sayım kişinin işe katılımını da okur (185 a, 238 H4); bu okuma emre özgüdür, önbelleğe girmez.
       assert.equal(icerde[2]! - icerde[1]!, disarida[2]! - disarida[1]!);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { SEKIL_KOSULLARI } from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
 import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
@@ -283,6 +284,7 @@ describe('proses: operasyon kuralı parametresi ve tipi (4406, PRS-K2-1, PRS-K2-
     const dogru: [Parameters<typeof red>[0], number | null, string | null][] = [
       ['tip', null, 'donel'], ['delik-ld', 5, 'kor'], ['delik-cap-alti', 3, null], ['delik-cap-ustu', 20, null], ['dis-adayi', null, null],
       ['ic-radyus-alti', 0.5, null], ['pah', null, null], ['havsa', null, null], ['metin', null, 'ısıl'], ['sertifika', null, 'fai'],
+      ['cep', null, null], ['cep-derinlik-orani', 5, null], ['kanal', null, null], ['cevresel-kanal', null, null], ['isleme-yonu', 3, null], ['serbest-yuzey', 20, null],
     ];
     for (const [kosul, esik, deger] of dogru) {
       assert.equal(red(kosul, esik, deger), null, `${kosul} doğru parametreyle geçmeli`);
@@ -299,6 +301,11 @@ describe('proses: operasyon kuralı parametresi ve tipi (4406, PRS-K2-1, PRS-K2-
     assert.equal(red('delik-ld', 50, 'gecis'), null);
     assert.equal(red('delik-ld', 0.9, 'kor'), 'esik');
     assert.equal(red('delik-ld', 50.1, 'kor'), 'esik');
+    for (const [esik, beklenen] of [[2, null], [12, null], [1, 'esik'], [13, 'esik'], [2.5, 'esik']] as const) assert.equal(red('isleme-yonu', esik, null), beklenen, `yön ${String(esik)}`);
+    assert.equal(red('serbest-yuzey', 100, null), null);
+    assert.equal(red('serbest-yuzey', 100.1, null), 'esik');
+    assert.equal(red('cep-derinlik-orani', 100, null), null);
+    assert.equal(red('cep-derinlik-orani', 100.1, null), 'esik');
     assert.equal(red('metin', null, 'ı'), 'deger');
     assert.equal(red('metin', null, 'ıs'), null);
   });
@@ -316,9 +323,11 @@ describe('proses: operasyon kuralı parametresi ve tipi (4406, PRS-K2-1, PRS-K2-
 describe('proses: kuralın parçaya uyması (4406, PRS-K2-4)', () => {
   type Delik = { capMm: number | null; derinlikMm: number | null; gecis: boolean | null; ldOrani: number | null; disAdayi: string | null; adet: number };
   const delik = (x: Partial<Delik>): Delik => ({ capMm: 8, derinlikMm: 20, gecis: false, ldOrani: 2.5, disAdayi: null, adet: 1, ...x });
-  const sekil = (delikler: Delik[], ek: Partial<{ icRadyusEnKucukMm: number | null; pahSayisi: number; havsaSayisi: number }> = {}) => ({
-    tip: 'prizmatik' as const, ozellik: { delikler, icRadyusEnKucukMm: null, pahSayisi: 0, havsaSayisi: 0, ...ek },
+  const cepsiz: NonNullable<Parameters<typeof kuralEslesmesi>[1]['cep']> = { cepler: [], kanallar: [], cevreselKanallar: [], islemeYonu: 0 };
+  const sekil = (delikler: Delik[], ek: Partial<{ icRadyusEnKucukMm: number | null; pahSayisi: number; havsaSayisi: number }> = {}): Parameters<typeof kuralEslesmesi>[1] => ({
+    tip: 'prizmatik', ozellik: { delikler, icRadyusEnKucukMm: null, pahSayisi: 0, havsaSayisi: 0, ...ek }, tanima: 'guncel', cep: cepsiz, serbestYuzeyYuzde: 0,
   });
+  const yok: Parameters<typeof kuralEslesmesi>[1] = { tip: null, ozellik: null, tanima: null, cep: null, serbestYuzeyYuzde: null };
   const bos = { hamMalzeme: null, sartnameNotu: null, notlar: null };
   type K = Parameters<typeof kuralEslesmesi>[0];
   type S = Parameters<typeof kuralEslesmesi>[1];
@@ -363,13 +372,58 @@ describe('proses: kuralın parçaya uyması (4406, PRS-K2-4)', () => {
   });
 
   test('şekil verisi yoksa şekil kuralı değerlendirilmedi (tutmadı değil); tip ayrı okunur (Risk k1)', () => {
-    const yok = { tip: null, ozellik: null };
-    for (const kosul of ['delik-ld', 'delik-cap-alti', 'delik-cap-ustu', 'dis-adayi', 'ic-radyus-alti', 'pah', 'havsa', 'tip'] as const) {
-      assert.equal(es({ kosul, esik: 1, deger: 'kor' }, yok).tur, 'degerlendirilmedi', kosul);
+    for (const kosul of SEKIL_KOSULLARI) {
+      assert.deepEqual(es({ kosul, esik: 1, deger: 'kor' }, yok), { tur: 'degerlendirilmedi', neden: 'sekil' }, kosul);
     }
-    const tanimasiz = { tip: 'donel' as const, ozellik: null };
+    const tanimasiz = { ...yok, tip: 'donel' as const };
     assert.equal(es({ kosul: 'pah', esik: null, deger: null }, tanimasiz).tur, 'degerlendirilmedi');
     assert.equal(neden({ kosul: 'tip', esik: null, deger: 'donel' }, tanimasiz), 'Parça tipi dönel');
+  });
+
+  const cepli = (ek: Partial<typeof cepsiz>, tip: 'prizmatik' | 'donel' = 'prizmatik') => ({ ...sekil([]), tip, cep: { ...cepsiz, ...ek } });
+  const cep = (derinlikMm: number | null, koseRadyusuMm: number | null, x: Partial<(typeof cepsiz)['cepler'][number]> = {}) => ({ derinlikMm, koseRadyusuMm, keskin: false, kapali: true, delikIcinde: false, ...x });
+  const kosulu = (kosul: K['kosul'], esik: number | null = null): K => ({ kosul, esik, deger: null });
+
+  test('PRS-K4-1: cep, kanal ve çevresel kanal; neden en derin cebi ve en dar kanalı söyler; çevresel kanal yalnız dönel parçada', () => {
+    assert.equal(neden(kosulu('cep'), cepli({ cepler: [cep(10, 5), cep(24, 3)] })), 'Cep derinlik 24, köşe R3 (2 adet, en derini)');
+    assert.equal(neden(kosulu('cep'), cepli({ cepler: [cep(12, null, { keskin: true })] })), 'Cep derinlik 12, köşe keskin');
+    assert.equal(es(kosulu('cep'), cepli({})).tur, 'tutmadi');
+    const k = [{ genislikMm: 12, derinlikMm: 4, delikIcinde: false }, { genislikMm: 6, derinlikMm: 3.5, delikIcinde: false }];
+    assert.equal(neden(kosulu('kanal'), cepli({ kanallar: k })), 'Kanal 6 mm, derinlik 3,5 (2 adet, en darı)');
+    assert.equal(es(kosulu('kanal'), cepli({ cepler: [cep(10, 5)], cevreselKanallar: k })).tur, 'tutmadi');
+    assert.equal(neden(kosulu('cevresel-kanal'), cepli({ cevreselKanallar: [{ genislikMm: 2, derinlikMm: 1, delikIcinde: false }] }, 'donel')), 'Çevresel kanal 2 mm, derinlik 1');
+    assert.equal(neden(kosulu('kanal'), cepli({ kanallar: [{ genislikMm: 8, derinlikMm: 3.69, delikIcinde: true }] })), 'Kanal (delik içinde) 8 mm, derinlik 3,69');
+    assert.equal(neden(kosulu('cep'), cepli({ cepler: [cep(6, 2, { delikIcinde: true })] })), 'Cep (delik içinde) derinlik 6, köşe R2');
+    assert.equal(es(kosulu('cevresel-kanal'), cepli({ cevreselKanallar: k })).tur, 'tutmadi');
+  });
+
+  test('PRS-K4-2: cep derinliği / köşe radyüsü sınırda tutar; keskin köşe her eşikte tutar; ölçülemeyen cep "tutmadı" değildir', () => {
+    assert.equal(neden(kosulu('cep-derinlik-orani', 5), cepli({ cepler: [cep(25, 5), cep(10, 5)] })), 'Cep derinlik 25, köşe R5: oran 5 ≥ 5');
+    assert.equal(es(kosulu('cep-derinlik-orani', 5), cepli({ cepler: [cep(24.9, 5)] })).tur, 'tutmadi');
+    assert.equal(neden(kosulu('cep-derinlik-orani', 100), cepli({ cepler: [cep(12, null, { keskin: true })] })), 'Cep: derinlik 12, köşe keskin');
+    assert.deepEqual(es(kosulu('cep-derinlik-orani', 5), cepli({ cepler: [cep(10, 5), cep(null, 5)] })), { tur: 'degerlendirilmedi', neden: 'olcu' });
+    assert.deepEqual(es(kosulu('cep-derinlik-orani', 5), cepli({ cepler: [cep(30, null)] })), { tur: 'degerlendirilmedi', neden: 'olcu' });
+    assert.equal(es(kosulu('cep-derinlik-orani', 5), cepli({ cepler: [cep(30, null, { kapali: false })] })).tur, 'tutmadi', 'köşesi olmayan açık cep');
+    assert.equal(neden(kosulu('cep-derinlik-orani', 5), cepli({ cepler: [cep(null, 5), cep(30, 5)] })), 'Cep derinlik 30, köşe R5: oran 6 ≥ 5', 'tutan cep varsa ölçülemeyen engel olmaz');
+  });
+
+  test('PRS-K4-3: işleme yönü ve serbest yüzey sınırda tutar; serbest yüzey tanıma beklemez, IGES\'te bakılmaz', () => {
+    assert.equal(neden(kosulu('isleme-yonu', 3), cepli({ islemeYonu: 3 })), '3 işleme yönü (delik, cep, kanal) ≥ 3');
+    assert.equal(es(kosulu('isleme-yonu', 4), cepli({ islemeYonu: 3 })).tur, 'tutmadi');
+    const s = { ...sekil([]), tanima: 'bekliyor' as const, cep: null };
+    assert.equal(neden(kosulu('serbest-yuzey', 20), { ...s, serbestYuzeyYuzde: 20 }), 'Serbest yüzey %20 ≥ %20');
+    assert.equal(es(kosulu('serbest-yuzey', 20), { ...s, serbestYuzeyYuzde: 19.9 }).tur, 'tutmadi');
+    assert.deepEqual(es(kosulu('serbest-yuzey', 20), { ...s, serbestYuzeyYuzde: null }), { tur: 'degerlendirilmedi', neden: 'iges' });
+  });
+
+  test('PRS-K4-4: eski modelde ve düz yüzü olmayan modelde cep koşulları "tutmadı" değil bakılmadı; eski koşullar etkilenmez', () => {
+    for (const [tanima, beklenen] of [['bekliyor', 'yeniden-okunuyor'], ['okunamadi', 'okunamadi'], ['guncel', 'duz-yuz-yok']] as const) {
+      const s = { ...sekil([], { pahSayisi: 1 }), tanima, cep: null };
+      for (const kosul of ['cep', 'cep-derinlik-orani', 'kanal', 'cevresel-kanal', 'isleme-yonu'] as const) {
+        assert.deepEqual(es(kosulu(kosul, 2), s), { tur: 'degerlendirilmedi', neden: beklenen }, kosul);
+      }
+      assert.equal(neden(kosulu('pah'), s), '1 pah');
+    }
   });
 
   test('metin Türkçe harf ve büyük/küçük farkı gözetmez, ilk tutan alanı söyler; sertifika formdaki seçimden', () => {
@@ -377,7 +431,7 @@ describe('proses: kuralın parçaya uyması (4406, PRS-K2-4)', () => {
     assert.equal(neden({ kosul: 'metin', esik: null, deger: 'ısıl işlem' }, sekil([]), m), 'Şartname notunda "ısıl işlem"');
     assert.equal(neden({ kosul: 'metin', esik: null, deger: '42crmo4' }, sekil([]), m), 'Ham malzemede "42crmo4"');
     assert.equal(es({ kosul: 'metin', esik: null, deger: 'nitrasyon' }, sekil([]), m).tur, 'tutmadi');
-    assert.equal(neden({ kosul: 'metin', esik: null, deger: 'ısıl' }, { tip: null, ozellik: null }, m), 'Şartname notunda "ısıl"', 'metin şekilsiz de çalışır');
+    assert.equal(neden({ kosul: 'metin', esik: null, deger: 'ısıl' }, yok, m), 'Şartname notunda "ısıl"', 'metin şekilsiz de çalışır');
     assert.equal(neden({ kosul: 'sertifika', esik: null, deger: 'fai' }, sekil([]), bos, ['ppap', 'fai']), 'Sertifika gereksinimi: FAI (AS9102)');
     assert.equal(es({ kosul: 'sertifika', esik: null, deger: 'fai' }, sekil([]), bos, ['ppap']).tur, 'tutmadi');
   });

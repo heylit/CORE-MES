@@ -80,7 +80,10 @@ export const geometriModelSatiri = z.object({
   yayinda: z.boolean().optional(),
 });
 export type GeometriModelSatiri = z.output<typeof geometriModelSatiri>;
-export const geometriModelListeCevabi = listeCevapSemasi(geometriModelSatiri);
+export const geometriModelListeCevabi = listeCevapSemasi(geometriModelSatiri).extend({
+  // Sayfada yayını bekleyen model varsa ve okuyan yayınlayamıyorsa: yayınlayabilecek kişilerin adları (4966).
+  yayinlayanlar: z.array(z.string()).optional(),
+});
 export type GeometriModelListeCevabi = z.output<typeof geometriModelListeCevabi>;
 
 // Eski bağlantı: revizyon yayından düştüyse aynı belgenin bugün listede olan revizyonu; yoksa null.
@@ -101,7 +104,11 @@ export type GeometriAnalizCevabi = z.output<typeof geometriAnalizCevabi>;
 // Özellik tanıma (kart 2044; 1923 b): kesin B-rep yüzlerinden delik, kademe (havşa başı), havşa (koni), pah ve radyüs. Sonuç yalnız
 // öneridir; rotaya, karta ya da Kalite Merkezi'ne kendiliğinden yazılmaz. Türün taşımadığı ölçü null'dır. ust: bağlı olduğu deliğin
 // listedeki sırası (kademe ve havşa için). yuzler: özelliği oluşturan yüzlerin analizdeki sıra numaraları.
-export const GEOMETRI_OZELLIK_TURLERI = ['delik', 'kademe', 'havsa', 'pah', 'radyus'] as const;
+// Cep ve kanal türleri (4408): cep her yanı duvarlı, acik-cep en az bir yanı açık, kanal iki paralel duvar arası, cevresel-kanal dönel
+// parçada eksen çevresinde, basamak tek yanlı boşaltma. Süre tahmini ve şekil imzası yalnız ilk beş türü sayar.
+export const GEOMETRI_TEMEL_OZELLIK_TURLERI = ['delik', 'kademe', 'havsa', 'pah', 'radyus'] as const;
+export const GEOMETRI_CEP_TURLERI = ['cep', 'acik-cep', 'kanal', 'cevresel-kanal', 'basamak'] as const;
+export const GEOMETRI_OZELLIK_TURLERI = [...GEOMETRI_TEMEL_OZELLIK_TURLERI, ...GEOMETRI_CEP_TURLERI] as const;
 export type GeometriOzellikTuru = (typeof GEOMETRI_OZELLIK_TURLERI)[number];
 export const GEOMETRI_DELIK_DIPLERI = ['duz', 'matkap'] as const;
 export type GeometriDelikDibi = (typeof GEOMETRI_DELIK_DIPLERI)[number];
@@ -121,6 +128,8 @@ export const geometriOzellikSemasi = z.object({
   dip: z.enum(GEOMETRI_DELIK_DIPLERI).nullable(),
   // Radyüste: iç köşe (içbükey) ise true, dış kenar ise false.
   ic: z.boolean().nullable(),
+  // Cepte ve kanalda: duvarlar radyüssüz birleşiyorsa true (yaricapMm o zaman null); ölçülemeyen köşede ikisi de null ya da false kalır.
+  keskin: z.boolean().nullable(),
   // Delikte eksen girişten içeri doğrudur, konum girişteki eksen noktasıdır.
   eksen: yon3.nullable(),
   konum: yon3.nullable(),
@@ -128,11 +137,12 @@ export const geometriOzellikSemasi = z.object({
 });
 export type GeometriOzellik = z.output<typeof geometriOzellikSemasi>;
 // Tanıma yoksa (analiz yok, yüzler okunamadı ya da sınırı aştı) ozellikler null; tanındı ama özellik yoksa boş liste.
-// Grup (3281-1): aynı ölçüdeki üst düzey delik, pah ya da radyüs tek satırdır; her okumada kayıttan hesaplanır, yalnız öneridir.
+// Grup (3281-1): aynı ölçüdeki üst düzey delik, pah, radyüs, cep ya da kanal tek satırdır; her okumada kayıttan hesaplanır, yalnız öneridir.
 // siralar: gruptaki özelliklerin sıraları (ilki temsilcidir). Desen yalnız delikte: girişler eksene dik tek düzlemde ızgara, doğrusal
 // ya da eşit aralıklı daire ise; değilse 'daginik', delik dışında null. adimMm ızgarada birinci yön, adim2Mm ikinci yön; dairede
 // capMm flanş dairesi çapı, adimDerece açı adımı. disAdayi: delik çapı kılavuz matkabı tablosundaysa ölçü adı (yalnız aday).
-export const GEOMETRI_GRUP_TURLERI = ['delik', 'pah', 'radyus'] as const;
+export const GEOMETRI_GRUP_TURLERI = ['delik', 'pah', 'radyus', ...GEOMETRI_CEP_TURLERI] as const;
+export type GeometriGrupTuru = (typeof GEOMETRI_GRUP_TURLERI)[number];
 export const GEOMETRI_DESEN_TURLERI = ['izgara', 'dogrusal', 'daire', 'daginik'] as const;
 export type GeometriDesenTuru = (typeof GEOMETRI_DESEN_TURLERI)[number];
 export const geometriDesenSemasi = z.object({
@@ -155,9 +165,14 @@ export const geometriOzellikGrubuSemasi = z.object({
   ldOrani: z.number().nullable(),
 });
 export type GeometriOzellikGrubu = z.output<typeof geometriOzellikGrubuSemasi>;
+// Cep ve kanal bilgisi (4408): eski sürümle okunmuş model arka planda yeniden okunur; o zamana dek listede cep ve kanalın olmaması
+// "yok" demek değildir. okunamadi: yeniden okuma tükendi. ozellikler null ise null.
+export const GEOMETRI_TANIMA_DURUMLARI = ['guncel', 'bekliyor', 'okunamadi'] as const;
+export type GeometriTanimaDurumu = (typeof GEOMETRI_TANIMA_DURUMLARI)[number];
 export const geometriOzellikCevabi = z.object({
   revizyonId: z.number().int(),
   motor: z.string().nullable(),
+  tanima: z.enum(GEOMETRI_TANIMA_DURUMLARI).nullable(),
   ozellikler: z.array(geometriOzellikSemasi).nullable(),
   // ozellikler null ise null.
   gruplar: z.array(geometriOzellikGrubuSemasi).nullable(),

@@ -5,7 +5,7 @@ import type { StatulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { HamOnerisiCevabi, PatlatmaOnizlemeCevabi, SurelerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { SahipsizStatuluCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { api } from '../../../ortak/veri/api.ts';
+import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
 import { URETIM_EMIRLERI_ONBELLEGI } from '../../uretim-emirleri/disari.ts';
 import { IZINLI_KOMUTLAR, kopruHatasi, type KaynakEki, type KopruIsleyici, type PlanMotoru } from '../kopru.ts';
 
@@ -41,6 +41,8 @@ export class RrHatasi extends Error {
   readonly durum: number;
   readonly eskiSurum: boolean;
   readonly alan: string | null;
+  // Sunucunun hata cevabı; ayrıntısını yalnız sorusu olan ekran okur.
+  readonly cevap: { kod: string; ayrinti?: unknown } | null;
   constructor(hata: unknown) {
     const k = kopruHatasi(hata);
     super(k.hata);
@@ -48,6 +50,7 @@ export class RrHatasi extends Error {
     this.durum = k.durum;
     this.eskiSurum = k.eskiSurum === true;
     this.alan = k.alan ?? null;
+    this.cevap = hata instanceof ApiHatasi ? hata.govde : null;
   }
 }
 

@@ -80,20 +80,21 @@ export function yenidenKuyruga(db: Db, revizyonId: number, surum: number): Promi
 }
 
 export async function analizYaz(
-  db: Db, s: { revizyonId: number; belgeId: number; ozet: string; motor: string; olcum: Olcum; sureMs: number },
+  db: Db, s: { revizyonId: number; belgeId: number; ozet: string; motor: string; olcum: Olcum; sureMs: number; tanimaSurumu: number },
 ): Promise<void> {
   const o = s.olcum;
   await db.sorgu(
     `INSERT INTO geometri_analiz (revizyon_id, belge_id, ozet, motor, kutu_x_mm, kutu_y_mm, kutu_z_mm, obb_a_mm, obb_b_mm, obb_c_mm, cap_mm, obb_yon,
-       hacim_mm3, alan_mm2, govde_sayisi, kapali, ucgen_sayisi, hesap_suresi_ms)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $18, $11::numeric[], $12, $13, $14, $15, $16, $17)
+       hacim_mm3, alan_mm2, govde_sayisi, kapali, ucgen_sayisi, hesap_suresi_ms, tanima_surumu)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $18, $11::numeric[], $12, $13, $14, $15, $16, $17, $19)
      ON CONFLICT (revizyon_id) DO UPDATE SET belge_id = EXCLUDED.belge_id, ozet = EXCLUDED.ozet, motor = EXCLUDED.motor,
        kutu_x_mm = EXCLUDED.kutu_x_mm, kutu_y_mm = EXCLUDED.kutu_y_mm, kutu_z_mm = EXCLUDED.kutu_z_mm, obb_a_mm = EXCLUDED.obb_a_mm,
        obb_b_mm = EXCLUDED.obb_b_mm, obb_c_mm = EXCLUDED.obb_c_mm, cap_mm = EXCLUDED.cap_mm, obb_yon = EXCLUDED.obb_yon, hacim_mm3 = EXCLUDED.hacim_mm3,
        alan_mm2 = EXCLUDED.alan_mm2, govde_sayisi = EXCLUDED.govde_sayisi, kapali = EXCLUDED.kapali, ucgen_sayisi = EXCLUDED.ucgen_sayisi,
-       hesap_suresi_ms = EXCLUDED.hesap_suresi_ms, hesap_zamani = now()`,
+       hesap_suresi_ms = EXCLUDED.hesap_suresi_ms, tanima_surumu = EXCLUDED.tanima_surumu, tanima_denenen = NULL, tanima_deneme = 0,
+       hesap_zamani = now()`,
     [s.revizyonId, s.belgeId, s.ozet, s.motor, o.kutu.x, o.kutu.y, o.kutu.z, o.obb.a, o.obb.b, o.obb.c, o.obb.yon.flat(),
-      o.hacimMm3, o.alanMm2, o.govdeSayisi, o.kapali, o.ucgenSayisi, s.sureMs, o.obb.cap],
+      o.hacimMm3, o.alanMm2, o.govdeSayisi, o.kapali, o.ucgenSayisi, s.sureMs, o.obb.cap, s.tanimaSurumu],
   );
 }
 
@@ -116,20 +117,25 @@ export async function yuzlerYaz(db: Db, revizyonId: number, motor: string, yuzle
 // Özellikler yüzlerle aynı işlemde yenilenir; null (yüzler okunamadı) satırsız bırakır. ust 0 tabanlı yerdir, sıra 1'den.
 export async function ozelliklerYaz(db: Db, revizyonId: number, motor: string, ozellikler: readonly Ozellik[] | null): Promise<void> {
   await db.sorgu('DELETE FROM geometri_ozellik WHERE revizyon_id = $1', [revizyonId]);
-  if (ozellikler === null || ozellikler.length === 0) return;
+  if (ozellikler !== null) await ozellikEkle(db, revizyonId, motor, ozellikler);
+}
+
+async function ozellikEkle(db: Db, revizyonId: number, motor: string, ozellikler: readonly Ozellik[]): Promise<void> {
+  if (ozellikler.length === 0) return;
   const uc = (d: readonly number[] | null): string | null => (d === null ? null : `{${d.join(',')}}`);
   const o = ozellikler;
   await db.sorgu(
     `INSERT INTO geometri_ozellik (revizyon_id, sira, tur, ust_sira, cap_mm, yaricap_mm, derinlik_mm, aci_derece, genislik_mm, boy_mm, gecis, dip, ic,
-       eksen, konum, yuzler, motor)
+       keskin, eksen, konum, yuzler, motor)
      SELECT $1, u.sira, u.tur, u.ust, u.cap, u.yaricap, u.derinlik, u.aci, u.genislik, u.boy, u.gecis, u.dip, u.ic,
-            u.eksen::numeric[], u.konum::numeric[], u.yuzler::int[], $2
+            u.keskin, u.eksen::numeric[], u.konum::numeric[], u.yuzler::int[], $2
        FROM unnest($3::int[], $4::text[], $5::int[], $6::numeric[], $7::numeric[], $8::numeric[], $9::numeric[], $10::numeric[], $11::numeric[],
-                   $12::bool[], $13::text[], $14::bool[], $15::text[], $16::text[], $17::text[])
-         AS u(sira, tur, ust, cap, yaricap, derinlik, aci, genislik, boy, gecis, dip, ic, eksen, konum, yuzler)`,
+                   $12::bool[], $13::text[], $14::bool[], $15::text[], $16::text[], $17::text[], $18::bool[])
+         AS u(sira, tur, ust, cap, yaricap, derinlik, aci, genislik, boy, gecis, dip, ic, eksen, konum, yuzler, keskin)`,
     [revizyonId, motor, o.map((_, i) => i + 1), o.map((x) => x.tur), o.map((x) => (x.ust === null ? null : x.ust + 1)), o.map((x) => x.capMm),
       o.map((x) => x.yaricapMm), o.map((x) => x.derinlikMm), o.map((x) => x.aciDerece), o.map((x) => x.genislikMm), o.map((x) => x.boyMm),
-      o.map((x) => x.gecis), o.map((x) => x.dip), o.map((x) => x.ic), o.map((x) => uc(x.eksen)), o.map((x) => uc(x.konum)), o.map((x) => uc(x.yuzler))],
+      o.map((x) => x.gecis), o.map((x) => x.dip), o.map((x) => x.ic), o.map((x) => uc(x.eksen)), o.map((x) => uc(x.konum)), o.map((x) => uc(x.yuzler)),
+      o.map((x) => x.keskin)],
   );
 }
 
@@ -139,7 +145,7 @@ export function ozellikler(db: Db, revizyonId: number): Promise<OzellikSatiri[]>
   return db.sorgu<OzellikSatiri>(
     `SELECT sira, tur, ust_sira AS ust, cap_mm::float8 AS "capMm", yaricap_mm::float8 AS "yaricapMm", derinlik_mm::float8 AS "derinlikMm",
             aci_derece::float8 AS "aciDerece", genislik_mm::float8 AS "genislikMm", boy_mm::float8 AS "boyMm", gecis, dip, ic,
-            eksen::float8[] AS eksen, konum::float8[] AS konum, yuzler, motor
+            keskin, eksen::float8[] AS eksen, konum::float8[] AS konum, yuzler, motor
        FROM geometri_ozellik WHERE revizyon_id = $1 ORDER BY sira`,
     [revizyonId],
   );
@@ -167,6 +173,9 @@ export interface AnalizSatiri {
   kapali: boolean;
   ucgenSayisi: number;
   hesapSuresiMs: number;
+  tanimaSurumu: number;
+  tanimaDenenen: number | null;
+  tanimaDeneme: number;
   hesapZamani: string;
 }
 
@@ -175,10 +184,45 @@ export function analiz(db: Db, revizyonId: number): Promise<AnalizSatiri | null>
     `SELECT revizyon_id AS "revizyonId", ozet, motor, kutu_x_mm::float8 AS "kutuX", kutu_y_mm::float8 AS "kutuY", kutu_z_mm::float8 AS "kutuZ",
             obb_a_mm::float8 AS "obbA", obb_b_mm::float8 AS "obbB", obb_c_mm::float8 AS "obbC", cap_mm::float8 AS "capMm", obb_yon::float8[] AS "obbYon",
             hacim_mm3::float8 AS "hacimMm3", alan_mm2::float8 AS "alanMm2", govde_sayisi AS "govdeSayisi", kapali, ucgen_sayisi AS "ucgenSayisi",
-            hesap_suresi_ms AS "hesapSuresiMs", ${zamanMetni('hesap_zamani')} AS "hesapZamani"
+            hesap_suresi_ms AS "hesapSuresiMs", tanima_surumu AS "tanimaSurumu", tanima_denenen AS "tanimaDenenen", tanima_deneme AS "tanimaDeneme",
+            ${zamanMetni('hesap_zamani')} AS "hesapZamani"
        FROM geometri_analiz WHERE revizyon_id = $1`,
     [revizyonId],
   );
+}
+
+// ---------------- Eski modelin yeniden okunması (4408) ----------------
+
+export async function bekleyenIsVarMi(db: Db): Promise<boolean> {
+  return (await db.tek("SELECT 1 AS var FROM geometri_is WHERE durum <> 'bitti' AND durum <> 'hata' LIMIT 1")) !== null;
+}
+
+// Eski tanıma sürümüyle okunmuş, yüzleri kayıtlı ve denemesi tükenmemiş sıradaki model; en yeni revizyon önce.
+export function tanimaBekleyen(db: Db, revizyonIdler: readonly number[], surum: number, enCokDeneme: number): Promise<IsSatiri | null> {
+  return db.tek<IsSatiri>(
+    `SELECT ${IS_SECIMI} FROM geometri_is
+      WHERE revizyon_id = (
+        SELECT a.revizyon_id FROM geometri_analiz a JOIN geometri_is i ON i.revizyon_id = a.revizyon_id
+         WHERE a.revizyon_id = ANY($1::int[]) AND i.durum = 'bitti' AND i.ozet = a.ozet AND a.tanima_surumu < $2
+           AND (a.tanima_denenen IS DISTINCT FROM $2 OR a.tanima_deneme < $3)
+           AND EXISTS (SELECT 1 FROM geometri_yuz y WHERE y.revizyon_id = a.revizyon_id)
+         ORDER BY a.revizyon_id DESC LIMIT 1)`,
+    [revizyonIdler, surum, enCokDeneme],
+  );
+}
+
+// Okuma sürerken model yeniden hesaplatıldıysa (iş sürümü değişir) sonuç yazılmaz. İş satırı kilitlenir: yeni tur araya girmez.
+export async function isDegismedi(db: Db, id: number, surum: number): Promise<boolean> {
+  return (await db.tek("SELECT id FROM geometri_is WHERE id = $1 AND surum = $2 AND durum = 'bitti' FOR UPDATE", [id, surum])) !== null;
+}
+
+// hesap_zamani değişmez: şekil imzası bu tarihe bakar, yeniden okuma imzayı eskitmez.
+export async function tanimaSurumuYaz(db: Db, revizyonId: number, surum: number): Promise<void> {
+  await db.sorgu('UPDATE geometri_analiz SET tanima_surumu = $2, tanima_denenen = NULL, tanima_deneme = 0 WHERE revizyon_id = $1', [revizyonId, surum]);
+}
+
+export async function tanimaDenemesiYaz(db: Db, revizyonId: number, surum: number, denemeSayisi: number): Promise<void> {
+  await db.sorgu('UPDATE geometri_analiz SET tanima_denenen = $2, tanima_deneme = $3 WHERE revizyon_id = $1', [revizyonId, surum, denemeSayisi]);
 }
 
 // Montaj ağacı (kart 2109) analizle aynı işlemde yenilenir; null (kök yok, parça yok ya da düğüm sınırı aşıldı) satırsız bırakır.
@@ -409,6 +453,11 @@ export async function imzaYaz(
         OR (geometri_sekil_imzasi.imza_surumu = EXCLUDED.imza_surumu AND geometri_sekil_imzasi.analiz_zamani < EXCLUDED.analiz_zamani)`,
     [revizyonId, imzaSurumu, analizZamani, imza.donel, imza.kaba, imza.vektor],
   );
+}
+
+// İmzası silinen model sonraki imza turunda yeniden hesaplanır.
+export async function imzaSil(db: Db, revizyonId: number): Promise<void> {
+  await db.sorgu('DELETE FROM geometri_sekil_imzasi WHERE revizyon_id = $1', [revizyonId]);
 }
 
 export interface ImzaSatiri {

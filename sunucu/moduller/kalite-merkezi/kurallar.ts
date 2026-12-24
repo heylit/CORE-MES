@@ -955,7 +955,6 @@ export const STUDYO_ILETILER = {
   prosesTekrar: 'Aynı operasyonda aynı proses karakteristiği bir kez yazılır.',
   prosesZincirTekrar: 'Bir PFMEA zinciri kontrol planında tek proses karakteristiğine bağlanır.',
   kontrolPlaniDegismedi: 'Kontrol planı son yayından bu yana değişmedi; yeni revizyon açılmaz.',
-  kontrolPlaniKapisi: 'Kontrol planı yayını Değişiklik Yönetimi kapısından geçmedi.',
 } as const;
 export type StudyoIletisi = keyof typeof STUDYO_ILETILER;
 

@@ -67,3 +67,23 @@ describe('3755 emir sayfasında parça revizyonu', () => {
     expect(screen.queryByRole('status', SERIT)).toBeNull();
   });
 });
+
+describe('4952 müşteri onayından önce yürürlüğe giren revizyon', () => {
+  it('emir ayrıntısında bilgi şeridi parçayı ve talebi yazar; bekleyen yoksa şerit çıkmaz', async () => {
+    const BILGI = { name: 'Müşteri onayı bekleyen revizyon' };
+    const govde = (bekleyen: NonNullable<EmirAyrintiCevabi['musteriOnayiBekleyen']>) => json(200, { emir: TEMEL, kayitlar: [], musteriOnayiBekleyen: bekleyen } satisfies EmirAyrintiCevabi);
+    const uclar = (bekleyen: NonNullable<EmirAyrintiCevabi['musteriOnayiBekleyen']>) => ({
+      'GET /uretim-emirleri/2': () => govde(bekleyen), 'GET /adimli-emirler/parca-revizyonlari': () => json(200, LISTE),
+    });
+    sunucuKur(OKUYUCU, uclar([{ ad: 'Teknik resim 01', talepNo: 'ECR-0007' }] as never));
+    ac(ekran, '/uretim-emirleri/2');
+    const serit = await screen.findByRole('status', BILGI);
+    expect(within(serit).getByText('Müşteri onayı bekliyor: Teknik resim 01 (ECR-0007)')).toBeTruthy();
+    expect(within(serit).getByText(/Üretim durmaz\./)).toBeTruthy();
+    cleanup();
+    sunucuKur(OKUYUCU, uclar([]));
+    ac(ekran, '/uretim-emirleri/2');
+    await screen.findAllByText(/ORN-2/);
+    expect(screen.queryByRole('status', BILGI)).toBeNull();
+  });
+});

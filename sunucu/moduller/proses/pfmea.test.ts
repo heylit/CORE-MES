@@ -6,6 +6,8 @@ import type { FastifyInstance } from 'fastify';
 import { pfmeaGetir, pfmeaYayinGetir } from './servis.ts';
 import { modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
 import type { OrnekVeriTanimi } from '#cekirdek/ornek-veri.ts';
+import { cakisma } from '#cekirdek/hata.ts';
+import type { BelgeKapisiGirdisi } from '#paylasilan/yururluk-kapisi.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -13,7 +15,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { pfmeaCevabi, pfmeaYayinCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, type PfmeaAksiyonKaydi, type PfmeaAksiyonu, type PfmeaApKurali, type PfmeaCevabi, type PfmeaSatirGirdisi } from '#paylasilan/sozlesme/proses.ts';
 import type { AdimGirdisi, RevizyonAyrintisi, UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { denetimYaz } from '../denetim/disari.ts';
-import { parcaninPfmeaYayinlari, pfmeaKontrolKaynagi, prosesEcoKapisiKaydet, type ProsesEcoKapisiGirdisi } from './disari.ts';
+import { parcaninPfmeaYayinlari, pfmeaKontrolKaynagi, prosesEcoKapisiKaydet } from './disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
@@ -613,19 +615,19 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
       surum: p.surum, satirlar: p.satirlar.map((x) => satir({ hataTuru: x.hataTuru, zincirNo: x.zincirNo, gerekce: 'ORN gerekçe' })),
     })).surum;
     const yy = `/proses/pfmea/${String(parca)}/yayinla`;
-    const sorulan: ProsesEcoKapisiGirdisi[] = [];
-    let geri = prosesEcoKapisiKaydet(async (_db, g) => { sorulan.push(g); return false; });
+    const sorulan: BelgeKapisiGirdisi[] = [];
+    let geri = prosesEcoKapisiKaydet(async (_db, g) => { sorulan.push(g); throw cakisma('ORN durduran kapı'); });
     try {
-      assert.equal((await istek('proses', 'POST', yy, await yayinGovdesi(surum))).durum, 400);
+      assert.equal((await istek('proses', 'POST', yy, await yayinGovdesi(surum))).durum, 409);
     } finally { geri(); }
     assert.deepEqual(await o().vt.tx((db) => parcaninPfmeaYayinlari(db, parca)), once, 'reddedilen yayın kayıt bırakmaz');
-    geri = prosesEcoKapisiKaydet(async (_db, g) => { sorulan.push(g); return true; });
+    geri = prosesEcoKapisiKaydet(async (_db, g) => { sorulan.push(g); });
     try {
       const { revizyon } = await tamam<{ revizyon: number }>('proses', 'POST', yy, await yayinGovdesi(surum));
       const beklenen = (once[0]?.revizyon ?? 0) + 1;
       assert.equal(revizyon, beklenen);
-      assert.deepEqual(sorulan.map((g) => [g.tur, g.malzemeId, g.revizyonId, g.surum, g.ilk]),
-        [['pfmea', parca, beklenen, surum, once.length === 0], ['pfmea', parca, beklenen, surum, once.length === 0]]);
+      assert.deepEqual(sorulan.map((g) => [g.tur, g.malzemeId, g.revizyonId, g.surum, g.inenIdler, g.etiket]),
+        Array.from({ length: 2 }, () => ['pfmea', parca, beklenen, null, once.map((x) => x.revizyon), `Rev ${String(beklenen)}`]));
       const sonra = await o().vt.tx((db) => parcaninPfmeaYayinlari(db, parca));
       assert.deepEqual(sonra.map((x) => x.revizyon), [beklenen, ...once.map((x) => x.revizyon)]);
       assert.equal(sonra[0]?.pfmeaSurum, surum);

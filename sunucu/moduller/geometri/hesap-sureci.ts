@@ -59,15 +59,15 @@ interface Libcascade {
     MapShapes(s: Nesne, tur: string, m: SekilDizini): void;
     MapShapesAndAncestors(s: Nesne, tur: string, ata: string, m: AtaDizini): void;
   };
-  TopAbs_ShapeEnum: { TopAbs_FACE: string; TopAbs_EDGE: string; TopAbs_WIRE: string };
+  TopAbs_ShapeEnum: { TopAbs_FACE: string; TopAbs_EDGE: string; TopAbs_WIRE: string; TopAbs_VERTEX: string };
   NCollection_Sequence_TCollection_AsciiString: new () => AdDizisi;
   ShapeAnalysis_FreeBounds: new (s: Nesne, tolerans: number, kapaliBol: boolean, acikBol: boolean) => Nesne & { GetClosedWires(): Nesne; GetOpenWires(): Nesne };
   BRepCheck_Analyzer: new (s: Nesne, geometri: boolean, paralel: boolean, kesin: boolean) => Nesne & { IsValid(s: Nesne): boolean };
-  BRep_Tool: { Tolerance(k: Nesne): number; Degenerated(k: Nesne): boolean };
-  TopoDS: { Face(s: Nesne): Nesne & { Orientation(): unknown; IsSame(s: Nesne): boolean }; Edge(s: Nesne): Nesne };
+  BRep_Tool: { Tolerance(k: Nesne): number; Degenerated(k: Nesne): boolean; Pnt(k: Nesne): V3 };
+  TopoDS: { Face(s: Nesne): Nesne & { Orientation(): unknown; IsSame(s: Nesne): boolean }; Edge(s: Nesne): Nesne; Vertex(s: Nesne): Nesne };
   BRepAdaptor_Surface: new (y: Nesne, sinirli: boolean) => Yuzey;
   BRepLProp_SLProps: new (y: Yuzey, u: number, v: number, n: number, cozunurluk: number) => Nesne & { Normal(): V3; Value(): V3; IsNormalDefined(): boolean };
-  BRepTools: { UVBounds(y: Nesne): { UMin: number; UMax: number; VMin: number; VMax: number } };
+  BRepTools: { UVBounds(y: Nesne): { UMin: number; UMax: number; VMin: number; VMax: number }; OuterWire(y: Nesne): Nesne };
   ChFi3d: { DefineConnectType(k: Nesne, a: Nesne, b: Nesne, sinTol: number, duzelt: boolean): unknown };
   GProp_GProps: new () => Nesne & { Mass(): number };
   BRepGProp: {
@@ -217,6 +217,8 @@ function yuzleriOku(oc: Libcascade, sekil: Nesne): YuzSonucu | null {
     if (n > YUZ_EN_COK) return null;
     const yuzler: Yuz[] = [];
     const tanima: TanimaYuzu[] = [];
+    // Düzlem yüzün dış sınırındaki kenarlar; cep duvarını adadan ayırır.
+    const disKenarlar: (SekilDizini | null)[] = [];
     for (let i = 1; i <= n; i++) {
       const yuz = oc.TopoDS.Face(dizin.FindKey(i));
       const yuzey = new oc.BRepAdaptor_Surface(yuz, true);
@@ -249,7 +251,16 @@ function yuzleriOku(oc: Libcascade, sekil: Nesne): YuzSonucu | null {
         Object.assign(y, eksenOku(g.Axis()));
         birak(g);
       }
-      tanima.push(tanimaYuzu(oc, yuz, yuzey, y, ters));
+      tanima.push({ ...tanimaYuzu(oc, yuz, yuzey, y, ters), koseler: t === 'duzlem' || t === 'silindir' ? koseleriOku(oc, yuz) : [] });
+      let dis: SekilDizini | null = null;
+      if (t === 'duzlem') {
+        const tel = oc.BRepTools.OuterWire(yuz);
+        dis = new oc.NCollection_IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher();
+        oc.TopExp.MapShapes(tel, oc.TopAbs_ShapeEnum.TopAbs_EDGE, dis);
+        silinecek.push(dis);
+        birak(tel);
+      }
+      disKenarlar.push(dis);
       birak(ozellik, yuzey, yuz);
       yuzler.push(y);
     }
@@ -266,12 +277,30 @@ function yuzleriOku(oc: Libcascade, sekil: Nesne): YuzSonucu | null {
       const boy = new oc.GProp_GProps();
       oc.BRepGProp.LinearProperties(kenar, boy, false, false);
       const tur = KENAR_TURU[String(oc.ChFi3d.DefineConnectType(kenar, a, b, TEGET_SINUS, true))] ?? 'diger';
-      kenarlar.push({ a: dizin.FindIndex(a) - 1, b: dizin.FindIndex(b) - 1, tur, uzunlukMm: yuvarla(boy.Mass()) });
+      const ia = dizin.FindIndex(a) - 1, ib = dizin.FindIndex(b) - 1;
+      const disi = (j: number): boolean | undefined => { const d = disKenarlar[j]; return d == null ? undefined : d.FindIndex(kenar) > 0; };
+      kenarlar.push({ a: ia, b: ib, tur, uzunlukMm: yuvarla(boy.Mass()), disA: disi(ia), disB: disi(ib) });
       birak(boy, kenar, a, b);
     }
     return { yuzler, ozellikler: ozellikleriTani(tanima, kenarlar) };
   } finally {
     birak(...silinecek);
+  }
+}
+
+function koseleriOku(oc: Libcascade, yuz: Nesne): [number, number, number][] {
+  const dizin = new oc.NCollection_IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher();
+  try {
+    oc.TopExp.MapShapes(yuz, oc.TopAbs_ShapeEnum.TopAbs_VERTEX, dizin);
+    const noktalar: [number, number, number][] = [];
+    for (let i = 1; i <= dizin.Extent(); i++) {
+      const k = oc.TopoDS.Vertex(dizin.FindKey(i));
+      noktalar.push(ucDeger(oc.BRep_Tool.Pnt(k), 1e8));
+      birak(k);
+    }
+    return noktalar;
+  } finally {
+    birak(dizin);
   }
 }
 

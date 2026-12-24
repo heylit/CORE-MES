@@ -1,11 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import type { GeometriOzellik } from '#paylasilan/sozlesme/geometri.ts';
 import {
-  agYuzAlanlari, agYuzNormalleri, aralikMetni, cubukYeri, olcekUstu, islemAnahtari, m2Metni, PATLATMA_KATI, patlatmaKaymasi, pozitifSayi, sartnameSayisi, taslakAlanlari, tozKg,
+  cepMetni, agYuzAlanlari, agYuzNormalleri, aralikMetni, cubukYeri, olcekUstu, islemAnahtari, m2Metni, PATLATMA_KATI, patlatmaKaymasi, pozitifSayi, sartnameSayisi, taslakAlanlari, tozKg,
   ucgeninYuzu, yuzGruplari, yuzSirasiUyar, type TaslakIsaret, type Yon3,
   analizKatilari, BIRIM_EKSENLER, eksenAraliklari, hamKatisi, kapsayanDaire, donelMetni, formNedeni, stokOlcuMetni, talasYuzdesi,
 } from './gorunum.ts';
 import type { HamStokOnerisi } from '#paylasilan/sozlesme/geometri.ts';
+
+describe('cepMetni (4408)', () => {
+  const o = (x: Partial<GeometriOzellik> & Pick<GeometriOzellik, 'tur'>): GeometriOzellik => ({
+    sira: 1, ust: null, capMm: null, yaricapMm: null, derinlikMm: null, aciDerece: null, genislikMm: null, boyMm: null, gecis: null, dip: null, ic: null, keskin: null,
+    eksen: null, konum: null, yuzler: [1], ...x,
+  });
+  it('kanal genişliği, boyu ve köşesi; çevresel kanalda dip çapı ve yeri', () => {
+    expect(cepMetni(o({ tur: 'kanal', genislikMm: 8, derinlikMm: 4, boyMm: 60, eksen: [0, 0, 1], keskin: true }))).toEqual({
+      ust: 'Kanal 8 mm · derinlik 4 mm', alt: 'Alt yüz (Z) · boy 60 mm · köşe keskin',
+    });
+    expect(cepMetni(o({ tur: 'kanal', genislikMm: 8, derinlikMm: 3.69, boyMm: 40, ic: true, eksen: [0, 1, 0] })).alt).toBe('delik içinde · boy 40 mm');
+    expect(cepMetni(o({ tur: 'cevresel-kanal', genislikMm: 2, derinlikMm: 1.5, capMm: 27, ic: false, eksen: [0, 0, 1] }))).toEqual({
+      ust: 'Çevresel kanal 2 mm · derinlik 1,5 mm', alt: 'dış çapta · dip Ø27',
+    });
+  });
+  it('okunamayan ölçü yazılmaz; keskinliği bilinmeyen köşe keskin denmez', () => {
+    expect(cepMetni(o({ tur: 'acik-cep' }))).toEqual({ ust: 'Açık cep', alt: '' });
+  });
+});
 
 describe('patlatmaKaymasi (2139)', () => {
   it('sıfır oranda parça yerinde kalır', () => {
@@ -71,7 +90,7 @@ describe('boya ve maske, prototip v3 (2144d)', () => {
     { sira: 11, tur: 'torus' as const, ters: false, alanMm2: 40 },
   ];
   const oz = (o: Partial<GeometriOzellik> & Pick<GeometriOzellik, 'sira' | 'tur' | 'yuzler'>): GeometriOzellik => ({
-    ust: null, capMm: null, yaricapMm: null, derinlikMm: null, aciDerece: null, genislikMm: null, boyMm: null, gecis: null, dip: null, ic: null,
+    ust: null, capMm: null, yaricapMm: null, derinlikMm: null, aciDerece: null, genislikMm: null, boyMm: null, gecis: null, dip: null, ic: null, keskin: null,
     eksen: null, konum: null, ...o,
   });
   const ozellikler = [

@@ -77,7 +77,7 @@ function YiginGrafik({ satirlar }: { satirlar: readonly KararSatiri[] }) {
         {KARAR_MODLARI.map((m) => <li key={m}><span className="tc-dy-ornek" data-mod={m} />{KARAR_MODU_ADLARI[m]}</li>)}
       </ul>
       <div className="tc-dy-grafik">
-        <svg viewBox={`0 0 ${EN} ${boy}`} role="img" aria-label="Disposition modları">
+        <svg viewBox={`0 0 ${EN} ${boy}`} role="img" aria-label="Etki kararlarının veriliş yolu">
           {dolu.map((s, i) => {
             const toplam = s.otomatik + s.onayli + s.mrb;
             const ust = i * YIGIN_SATIR + 4;
@@ -105,7 +105,7 @@ function YiginGrafik({ satirlar }: { satirlar: readonly KararSatiri[] }) {
         <details className="tc-dy-grafik-tablo">
           <summary>Tablo olarak göster</summary>
           <table>
-            <thead><tr><th scope="col">ECO</th>{KARAR_MODLARI.map((m) => <th key={m} scope="col">{KARAR_MODU_ADLARI[m]}</th>)}</tr></thead>
+            <thead><tr><th scope="col">Değişiklik emri</th>{KARAR_MODLARI.map((m) => <th key={m} scope="col">{KARAR_MODU_ADLARI[m]}</th>)}</tr></thead>
             <tbody>{dolu.map((s) => <tr key={s.emirNo}><th scope="row">{s.emirNo}</th>{KARAR_MODLARI.map((m) => <td key={m} className="mono">{s[m]}</td>)}</tr>)}</tbody>
           </table>
         </details>
@@ -127,18 +127,18 @@ function Govde({ veri }: { veri: RaporCevabi }) {
   return (
     <>
       <div className="tc-dy-sayilar">
-        <SayiKarti baslik="Ortalama ECO çevrim süresi" simge="clock" metin={ortalama === null ? 'Veri yok' : `${sayi(ortalama)} iş günü`} />
-        <SayiKarti baslik="Kapanan ECO" simge="check" sayi={veri.cevrim.length} />
+        <SayiKarti baslik="Ortalama tamamlanma süresi" simge="clock" metin={ortalama === null ? 'Veri yok' : `${sayi(ortalama)} iş günü`} />
+        <SayiKarti baslik="Kapanan değişiklik emri" simge="check" sayi={veri.cevrim.length} />
         <SayiKarti baslik="Toplam değişiklik maliyeti" simge="lira" metin={toplamMaliyet === null ? 'Veri yok' : tlMetni(toplamMaliyet)} />
         <SayiKarti baslik="Engellenen NC denemesi" simge="lock" sayi={veri.engellenenNcDenemesi} />
       </div>
       <div className="tc-dy-bir-bir">
-        <Kart baslik="ECO çevrim süresi (iş günü)" simge="chart">
+        <Kart baslik="Değişiklik emri tamamlanma süresi (iş günü)" simge="chart">
           <CubukGrafik
-            baslik="ECO çevrim süresi"
+            baslik="Değişiklik emri tamamlanma süresi"
             cubuklar={veri.cevrim.map((c) => ({ etiket: kisaNo(c.emirNo), deger: c.isGunu, yazi: `${c.isGunu} iş günü`, alt: c.sinif }))}
           />
-          <p className="tc-dy-soluk">Hedef: proses ve Class II için 10, Class I için 20 iş günü (müşteri onay süresi hariç).</p>
+          <p className="tc-dy-soluk">Hedef: proses ve Sınıf II için 10, Sınıf I için 20 iş günü (müşteri onay süresi hariç).</p>
         </Kart>
         <Kart baslik="Rota revizyonu sayısı, son 180 gün" simge="route">
           {veri.rotaOlgunlugu === null ? <p className="tc-dy-bos">Rota revizyonları bağlı değil.</p> : (
@@ -149,11 +149,11 @@ function Govde({ veri }: { veri: RaporCevabi }) {
           )}
           <p className="tc-dy-soluk">Sık revizyon alan parça, rotası oturmamış parçadır. Süre düzeltmeleri bu sayıya girmez (planlama parametresi).</p>
         </Kart>
-        <Kart baslik="Disposition kararlarının modu" simge="layers">
+        <Kart baslik="Etki kararları nasıl verildi" simge="layers">
           <YiginGrafik satirlar={veri.kararDagilimi} />
-          <p className="tc-dy-soluk">Otomatik oranının yükselmesi, frozen zone ve kuralların doğru ayarlandığını gösterir.</p>
+          <p className="tc-dy-soluk">Otomatik oranının yükselmesi, donmuş plan aralığının ve kuralların doğru ayarlandığını gösterir.</p>
         </Kart>
-        <Kart baslik="Değişiklik kaynaklı hurda ve rework (TL)" simge="lira">
+        <Kart baslik="Değişiklik kaynaklı hurda ve yeniden işlem (TL)" simge="lira">
           {veri.hurdaMaliyeti === null && veri.reworkMaliyeti === null && maliyet.length === 0
             ? <p className="tc-dy-bos">Maliyet bağlı değil.</p>
             : <CubukGrafik baslik="Maliyet" cubuklar={maliyet} />}

@@ -1,11 +1,11 @@
 import type { EmirCevabi, FaiSarti, KararSatiri, TalepCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import {
-  ECN_ASMA_GEREKCESI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, IMZA_ANLAMLARI, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, KARAR_MODU_ADLARI, type EcnBolumu, type GecerlilikTuru, type KararKodu,
+  ECN_BOLUMLERI, ECN_BOLUM_ADLARI, GEREKCEYLE_KAPANIS_ILETISI, GEREKCEYLE_KAPANIS_IMZASI, IMZA_ANLAMLARI, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, KARAR_MODU_ADLARI, type EcnBolumu, type GecerlilikTuru, type KararKodu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import { FormPenceresi, Girdi, IsaretKutusu, Rozet, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { ImzaKutusu } from '../ortak/ImzaKutusu.tsx';
-import { kararUcu, kosulMetni, topluOnaylanabilir, tutarMetni } from './emir-adimlari.ts';
+import { birDahaBaslamaz, kararUcu, kosulMetni, topluOnaylanabilir, tutarMetni } from './emir-adimlari.ts';
 import { useEmirKomutu, useTalep } from './emir-veri.ts';
 
 // Prototipin signDlg pencereleri: her onay imzalıdır (imzalayan, anlam, açıklama); kişi ve zaman sunucuda yazılır.
@@ -44,7 +44,7 @@ export function YayinPenceresi({ emir, kapat, yayinlandi }: Ortak & { yayinlandi
         : d.tur === 'tarih' ? { tur: 'tarih', tarih: d.tarih } : { tur: 'tum' },
       aciklama: d.aciklama, surum: emir.surum, ecnBolumleri: [...d.bolumler],
     }),
-    basarili: () => { bildir('tamam', `${emir.no} yayını kaydedildi; ECN bölümlere gitti.`); yayinlandi(); },
+    basarili: () => { bildir('tamam', `${emir.no} yayınlandı; bildirim bölümlere gitti.`); yayinlandi(); },
   });
   const d = form.degerler;
   return (
@@ -57,7 +57,7 @@ export function YayinPenceresi({ emir, kapat, yayinlandi }: Ortak & { yayinlandi
         {d.tur === 'tarih' && <Girdi etiket="Tarih" type="date" {...form.alan('tarih')} />}
       </div>
       <fieldset className="dy-ecn-bolumler" aria-describedby="dy-ecn-bolum-notu">
-        <legend>Bildirim (ECN) gidecek bölümler</legend>
+        <legend>Bildirim gidecek bölümler</legend>
         {ECN_BOLUMLERI.map((b) => (
           <IsaretKutusu key={b} etiket={ECN_BOLUM_ADLARI[b]} checked={d.bolumler.includes(b)}
             onChange={(o) => form.degistir({ bolumler: o.target.checked ? ECN_BOLUMLERI.filter((x) => x === b || d.bolumler.includes(x)) : d.bolumler.filter((x) => x !== b) })} />
@@ -69,7 +69,7 @@ export function YayinPenceresi({ emir, kapat, yayinlandi }: Ortak & { yayinlandi
       </fieldset>
       <h3 className="dy-ara-baslik">Yayının etkisi</h3>
       <YayinEtkisi talepId={emir.talep?.id ?? null} />
-      <p className="dy-not dy-not-uyari">Yayın bugün yalnız kayıttır: çizim ve rota revizyonu sahibi modülde yayınlanmaz, açık emirler eski revizyonda kalır (bağlı değil).</p>
+      <p className="dy-not dy-not-uyari">Yeni çizim ve rota kendi sayfasında ayrıca yayınlanır; o güne kadar atölye eskisini görür. Bekleyenler yayından sonra bu sayfada listelenir. Açık üretim emirlerinin revizyonu kendiliğinden değişmez.</p>
       <ImzaKutusu anlam={IMZA_ANLAMLARI.yayinlandi} aciklama={d.aciklama} degistir={(aciklama) => form.degistir({ aciklama })} hata={form.hata('aciklama')} />
     </FormPenceresi>
   );
@@ -92,7 +92,7 @@ function EtkiOzeti({ etki }: { etki: TalepCevabi['etki'] }) {
     <>
       <p className="dy-not">
         <b>{etki.emirler.length}</b> emir etkilenecek (etki analizine göre): {say('otomatik')} otomatik uygulanır, {say('onayli')} onay bekler,
-        {' '}{say('mrb')} MRB kararına gider ve karar verilene kadar karantinaya alınır.
+        {' '}{say('mrb')} tanesi uygunsuzluk kararına gider. Kararı bekleyen emir atölyede başlatılamaz; çalışan adım kesilmez.
       </p>
       {etki.emirler.length > 0 && (
         <div className="tc-tablo-kap">
@@ -149,7 +149,7 @@ export function KararPenceresi({ emir, kapat, istek }: Ortak & { istek: KararIst
     basarili: () => { bildir('tamam', `${hedefMetni(karar)}: ${KARAR_KODU_ADLARI[kod]}.`); kapat(); },
   });
   return (
-    <FormPenceresi acik kapat={kapat} baslik={`${mrb ? 'MRB kararı' : 'Disposition onayı'}: ${hedefMetni(karar)}`} form={form}
+    <FormPenceresi acik kapat={kapat} baslik={`${mrb ? 'Uygunsuzluk kararı' : 'Etki kararı'}: ${hedefMetni(karar)}`} form={form}
       kaydetMetni="İmzala ve uygula">
       <dl className="dy-tanim">
         <dt>Hedef</dt><dd>{hedefMetni(karar)}</dd>
@@ -160,10 +160,16 @@ export function KararPenceresi({ emir, kapat, istek }: Ortak & { istek: KararIst
         </dd>
         {sapmaReferansi && <><dt>Sapma referansı</dt><dd>{sapmaReferansi}</dd></>}
       </dl>
+      <BirDahaBaslamaz adet={birDahaBaslamaz([{ hedef: karar.hedef, kod }])} />
       <ImzaKutusu anlam={mrb ? IMZA_ANLAMLARI.mrb_karar : IMZA_ANLAMLARI.karar} aciklama={form.degerler.aciklama}
         degistir={(aciklama) => form.degistir({ aciklama })} hata={form.hata('aciklama')} />
     </FormPenceresi>
   );
+}
+
+// 4943: kararı "yeniden oluştur" ya da "hurdaya ayır" olan emir atölyede bir daha başlatılamaz; karar geri alınamadığından önce söylenir.
+function BirDahaBaslamaz({ adet }: { adet: number }) {
+  return adet === 0 ? null : <p className="dy-not dy-not-uyari">{adet} emir bir daha başlatılamaz; iptal edip (başlamışsa arşive alıp) yenisini açmanız gerekir.</p>;
 }
 
 export function TopluKararPenceresi({ emir, kapat }: Ortak) {
@@ -188,6 +194,7 @@ export function TopluKararPenceresi({ emir, kapat }: Ortak) {
           </tbody>
         </table>
       </div>
+      <BirDahaBaslamaz adet={birDahaBaslamaz(liste.map((k) => ({ hedef: k.hedef, kod: k.onerilenKod })))} />
       <dl className="dy-imza">
         <dt>İmzanın anlamı</dt><dd>{IMZA_ANLAMLARI.toplu_karar}</dd>
         <dt>Zaman</dt><dd>Kayıt anında sunucu saatiyle</dd>
@@ -203,14 +210,14 @@ export function FaiPenceresi({ emir, kapat, fai }: Ortak & { fai: FaiSarti }) {
   const ad = kalem?.malzeme.kod ?? `Kalem ${fai.kalemId}`;
   const form = useForm<{ aciklama: string }>({
     ilk: { aciklama: '' },
-    hataIletisi: 'FAI onaylanamadı.',
+    hataIletisi: 'İlk parça kontrolü onaylanamadı.',
     kaydet: (d) => onayla.mutateAsync({ faiId: fai.id, aciklama: d.aciklama, surum: emir.surum }),
-    basarili: () => { bildir('tamam', 'FAI onaylandı.'); kapat(); },
+    basarili: () => { bildir('tamam', 'İlk parça kontrolü onaylandı.'); kapat(); },
   });
   return (
     <FormPenceresi acik kapat={kapat} baslik={`İlk parça kontrolü: ${ad}`} form={form} kaydetMetni="İmzala ve onayla">
       <dl className="dy-tanim">
-        <dt>Tip</dt><dd>{fai.tur === 'tam' ? 'Tam FAI' : 'Kısmi FAI'}</dd>
+        <dt>Tip</dt><dd>{fai.tur === 'tam' ? 'Tam kontrol' : 'Kısmi kontrol'}</dd>
         <dt>Kanıt</dt><dd>{kanitMetni(fai.kanitVar)}</dd>
         <dt>Rapor</dt><dd>AS9102 Form 1, 2 ve 3</dd>
       </dl>
@@ -223,28 +230,28 @@ export function FaiPenceresi({ emir, kapat, fai }: Ortak & { fai: FaiSarti }) {
 export const kanitMetni = (kanit: boolean | null) =>
   kanit === null ? 'Biten işlerin revizyonu kayıtlı değil' : kanit ? 'Yeni revizyonla operasyon tamamlandı' : 'Yeni revizyonla henüz üretim yok';
 
-// ecnAsma: ECN teyidi eksikken yöneticinin gerekçeyle kapatması (3832); gerekçe zorunlu, geçmişe "yönetici kararıyla aşıldı" yazılır.
-export function KapatPenceresi({ emir, kapat, ecnAsma = false }: Ortak & { ecnAsma?: boolean }) {
+// gerekceyle: bölüm teyidi eksikken ya da kanıt artık oluşamazken yöneticinin kapatması (3832, 4944 a); doğrulanmayan koşullar geçmişte kalır.
+export function KapatPenceresi({ emir, kapat, gerekceyle = false }: Ortak & { gerekceyle?: boolean }) {
   const kapatKomutu = useEmirKomutu(emir.id, 'kapat');
   const { bildir } = useBildirim();
   const form = useForm<{ aciklama: string }>({
     ilk: { aciklama: '' },
-    dogrula: (d): Record<string, string> => (!ecnAsma || d.aciklama.trim() ? {} : { aciklama: ECN_ASMA_GEREKCESI }),
+    dogrula: (d): Record<string, string> => (!gerekceyle || d.aciklama.trim() ? {} : { aciklama: GEREKCEYLE_KAPANIS_ILETISI }),
     hataIletisi: 'Değişiklik emri kapatılamadı.',
-    kaydet: (d) => kapatKomutu.mutateAsync({ aciklama: d.aciklama, ...(ecnAsma ? { ecnAsma: true } : {}), surum: emir.surum }),
+    kaydet: (d) => kapatKomutu.mutateAsync({ aciklama: d.aciklama, ...(gerekceyle ? { gerekceyle: true } : {}), surum: emir.surum }),
     basarili: () => { bildir('tamam', `${emir.no} kapandı.`); kapat(); },
   });
   return (
-    <FormPenceresi acik kapat={kapat} baslik={ecnAsma ? `ECN teyidi eksikken kapanış: ${emir.no}` : `Kapanış: ${emir.no}`} form={form}
-      kaydetMetni={ecnAsma ? 'Gerekçeyle imzala ve kapat' : 'İmzala ve kapat'}>
+    <FormPenceresi acik kapat={kapat} baslik={gerekceyle ? `Gerekçeyle kapanış: ${emir.no}` : `Kapanış: ${emir.no}`} form={form}
+      kaydetMetni={gerekceyle ? 'Gerekçeyle imzala ve kapat' : 'İmzala ve kapat'}>
       <KosulListesi emir={emir} />
-      {ecnAsma && (
+      {gerekceyle && (
         <p className="dy-not dy-not-uyari">
-          Teyit vermeyen bölümler değişikliği uyguladığını bildirmedi. Yönetici olarak kapatıyorsunuz; gerekçe ve adınız geçmişe yazılır, geri alınmaz.
+          Tamam olmayan koşullar doğrulanmadan kapanır ve geçmişte öyle kalır. Yönetici olarak kapatıyorsunuz; gerekçe ve adınız da yazılır, geri alınmaz.
         </p>
       )}
-      <p className="dy-not">Hurda {tutarMetni(emir.hurdaMaliyeti)}, rework {tutarMetni(emir.reworkMaliyeti)}.</p>
-      <ImzaKutusu anlam={IMZA_ANLAMLARI.kapandi} aciklama={form.degerler.aciklama} zorunlu={ecnAsma}
+      <p className="dy-not">Hurda {tutarMetni(emir.hurdaMaliyeti)}, yeniden işlem {tutarMetni(emir.reworkMaliyeti)}.</p>
+      <ImzaKutusu anlam={gerekceyle ? GEREKCEYLE_KAPANIS_IMZASI : IMZA_ANLAMLARI.kapandi} aciklama={form.degerler.aciklama} zorunlu={gerekceyle}
         degistir={(aciklama) => form.degistir({ aciklama })} hata={form.hata('aciklama')} />
     </FormPenceresi>
   );

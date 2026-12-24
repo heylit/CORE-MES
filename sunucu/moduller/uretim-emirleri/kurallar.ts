@@ -2976,7 +2976,8 @@ export interface AdimStatuGirdisi {
   // Adımın girdilerine (fason değil) ve fason iş emrine bağlı açık tedarik.
   tedarik: readonly AdimTedariki[];
   // 3050 a: emir beklemedeyse nedeni. Başlamamış ve fasonda olmayan adım "Beklemede" görünür; çalışan adım kendi hâlini söyler.
-  bekletme?: BeklemeNedeni | null;
+  // Emrin bekleme nedeninin adı.
+  bekletme?: string | null;
   // 4372: öncülün adımdan sonraki beklemesi sürüyorsa bitiş anı (ms); bitmiş ya da beklemesiz öncülde null.
   beklemeBitisi?: number | null;
   // 4694: hatalı parçanın kararı bekleyen kalite adımı; terminalden başlamaz, hazırlığı yoktur, Kalite Merkezi'nin kararıyla kapanır.
@@ -2999,7 +3000,7 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
   }
   if (g.fasonda) return { statu: 'fasonda', nedenler };
   if (g.kaliteKarari === true) return { statu: 'beklemede', nedenler: [KALITE_KARARI_BEKLENIYOR] };
-  if (g.bekletme != null) return { statu: 'beklemede', nedenler: [`Emir beklemede: ${BEKLEME_NEDENI_ADLARI[g.bekletme]}`, ...nedenler] };
+  if (g.bekletme != null) return { statu: 'beklemede', nedenler: [`Emir beklemede: ${g.bekletme}`, ...nedenler] };
   const hammadde = g.tedarik.filter((t) => !t.fason);
   const fasonTalebi = g.tedarik.filter((t) => t.fason && t.asama === 'talep');
   if (eksikler.includes('malzeme')) nedenler.push(...hammadde.map(tedarikNedeni));
@@ -3150,7 +3151,7 @@ export function hazirlikOnayiReddi(madde: HazirlikMaddesi, hal: HazirlikHali, ge
 export const BEKLETME_DURUMU = 'Yalnız planlı ya da üretimdeki emir bekletilir.';
 export const BEKLETME_VAR = 'Emir zaten beklemede.';
 export const BEKLETME_YOK = 'Emir beklemede değil.';
-export const EMIR_BEKLEMEDE_STATU = 'Emir beklemede; adımın statüsü elle yazılamaz. Önce bekletmeyi kaldırın.';
+export const EMIR_BEKLEMEDE_STATU = 'Emir beklemede; adımın statüsü elle yazılamaz. Bekleme kalkınca yazılır.';
 export const EMIR_BEKLEMEDE = 'Emir beklemede; adım başlatılamaz ve duraklamış adım devam ettirilemez. Emri düzenleyebilen kişi bekletmeyi kaldırır.';
 export function bekletmeIhlali(durum: EmirDurumu, beklemede: boolean): string | null {
   if (durum !== 'planli' && durum !== 'basladi') return BEKLETME_DURUMU;

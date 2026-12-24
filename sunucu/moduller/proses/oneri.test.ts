@@ -72,10 +72,11 @@ describe('proses: operasyon önerisi ucu (4406; gerçek PostgreSQL)', () => {
     return no;
   }
   type Belge = { id: number; ad: string; surum: number; revizyonlar: { id: number }[] };
-  interface Ozellik { tur: string; cap?: number | null; derinlik?: number | null; gecis?: boolean | null; yaricap?: number; ic?: boolean; ust?: number }
+  interface Ozellik { tur: string; cap?: number | null; derinlik?: number | null; gecis?: boolean | null; yaricap?: number; ic?: boolean; ust?: number; genislik?: number; keskin?: boolean; eksen?: string }
   // analiz: 'yok' yalnız yayınlı model; 'hata' analiz işi hatalı; 'yuzsuz' analiz var, yüz özeti yok (tanıma yapılmadı); dizi: tanınan özellikler.
   // eskiOzet: analiz satırı başka içeriğe ait (model dosyası değişti, eski analiz duruyor).
-  async function model(malzemeNo: number, analiz: 'yok' | 'hata' | 'yuzsuz' | Ozellik[], eskiOzet = false): Promise<void> {
+  // tanima: analizin tanıma sürümü (2 güncel); serbestAlan: altı düz yüze (600 mm²) eklenen bspline yüzün alanı.
+  async function model(malzemeNo: number, analiz: 'yok' | 'hata' | 'yuzsuz' | Ozellik[], eskiOzet = false, { tanima = 2, serbestAlan = 0 } = {}): Promise<void> {
     const icerik = Buffer.from(`ISO-10303-21;\n/* ORN ${String(malzemeNo)} */\nEND-ISO-10303-21;\n`);
     const ozet = createHash('sha256').update(icerik).digest('hex');
     await tamam('yonetici', 'POST', `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
@@ -92,17 +93,20 @@ describe('proses: operasyon önerisi ucu (4406; gerçek PostgreSQL)', () => {
     }
     await o().sahip.sorgu(
       `INSERT INTO geometri_analiz (revizyon_id, belge_id, ozet, motor, kutu_x_mm, kutu_y_mm, kutu_z_mm, obb_a_mm, obb_b_mm, obb_c_mm, cap_mm, obb_yon,
-         hacim_mm3, alan_mm2, govde_sayisi, kapali, ucgen_sayisi, hesap_suresi_ms)
-       VALUES ($1, $2, $3, 'deneme', 120, 80, 60, 120, 80, 60, 140, '{1,0,0,0,1,0,0,0,1}', 576000, 38400, 1, true, 12, 1)`, [rev, b.id, eskiOzet ? 'e'.repeat(64) : ozet]);
+         hacim_mm3, alan_mm2, govde_sayisi, kapali, ucgen_sayisi, hesap_suresi_ms, tanima_surumu)
+       VALUES ($1, $2, $3, 'deneme', 120, 80, 60, 120, 80, 60, 140, '{1,0,0,0,1,0,0,0,1}', 576000, 38400, 1, true, 12, 1, $4)`, [rev, b.id, eskiOzet ? 'e'.repeat(64) : ozet, tanima]);
     if (analiz === 'yuzsuz') return;
     await o().sahip.sorgu(
       `INSERT INTO geometri_yuz (revizyon_id, sira, tur, ters, alan_mm2, motor) SELECT $1, g, 'duzlem', false, 100, 'deneme' FROM generate_series(1, 6) g`, [rev]);
+    if (serbestAlan > 0) {
+      await o().sahip.sorgu(`INSERT INTO geometri_yuz (revizyon_id, sira, tur, ters, alan_mm2, motor) VALUES ($1, 7, 'bspline', false, $2, 'deneme')`, [rev, serbestAlan]);
+    }
     for (const [i, x] of analiz.entries()) {
       await o().sahip.sorgu(
-        `INSERT INTO geometri_ozellik (revizyon_id, sira, tur, ust_sira, cap_mm, yaricap_mm, derinlik_mm, gecis, ic, eksen, konum, yuzler, motor)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, '{1}', 'deneme')`,
+        `INSERT INTO geometri_ozellik (revizyon_id, sira, tur, ust_sira, cap_mm, yaricap_mm, derinlik_mm, gecis, ic, eksen, konum, genislik_mm, keskin, yuzler, motor)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, '{1}', 'deneme')`,
         [rev, i + 1, x.tur, x.ust ?? null, x.cap ?? null, x.yaricap ?? null, x.derinlik ?? null, x.gecis ?? null, x.ic ?? null,
-          x.tur === 'delik' ? '{0,0,-1}' : null, x.tur === 'delik' ? `{${String(10 * i)},0,60}` : null]);
+          x.eksen ?? (x.tur === 'delik' ? '{0,0,-1}' : null), x.tur === 'delik' ? `{${String(10 * i)},0,60}` : null, x.genislik ?? null, x.keskin ?? null]);
     }
   }
   const kural = (kosul: string, esik: number | null, deger: string | null, tipKodu: string, ek: Record<string, unknown> = {}) =>
@@ -140,7 +144,7 @@ describe('proses: operasyon önerisi ucu (4406; gerçek PostgreSQL)', () => {
     assert.equal((await istek('operator', 'GET', sorgu({}))).durum, 403);
     assert.equal((await istek('yok', 'GET', sorgu({}))).durum, 401);
     assert.equal((await istek('proses', 'GET', sorgu({ malzemeNo: 2147483000 }))).durum, 404);
-    assert.deepEqual(await oner(), { sekil: 'kartsiz', kuralSayisi: 0, degerlendirilmeyen: 0, oneriler: [] });
+    assert.deepEqual(await oner(), { sekil: 'kartsiz', kuralSayisi: 0, degerlendirilmeyen: 0, bakilmayanlar: [], oneriler: [] });
   });
 
   test('çok grup tek öneri (Test 1), aynı tip iki kural iki öneri (Test 2); sıra kural sırası; pasif kural ve pasif tipli kural öneri vermez', async () => {
@@ -203,6 +207,31 @@ describe('proses: operasyon önerisi ucu (4406; gerçek PostgreSQL)', () => {
       ['ISL', 'Islah', 'Notlarda "nitrasyon"'], ['KLV', 'ORN ilk parça ölçümü', 'Sertifika gereksinimi: FAI (AS9102)'],
     ]);
     assert.equal((await istek('proses', 'GET', sorgu({ sertifika: 'yok-boyle' }))).durum, 400);
+  });
+
+  test('PRS-K4 cep ve kanal koşulları uçtan: güncel modelde nedenle önerir; eski modelde yalnız yeni koşullar bakılmaz ve nedeni döner', async () => {
+    await o().sahip.sorgu('DELETE FROM proses_operasyon_kurali');
+    const cepler: Ozellik[] = [
+      { tur: 'pah' }, { tur: 'cep', derinlik: 30, yaricap: 5, keskin: false, eksen: '{0,0,-1}' }, { tur: 'kanal', derinlik: 4, genislik: 8, eksen: '{-1,0,0}' },
+      { tur: 'delik', cap: 6, derinlik: 10, gecis: false, eksen: '{0,-1,0}' },
+    ];
+    await model(await kartAc('cepli'), cepler, false, { serbestAlan: 200 });
+    await model(await kartAc('eskitanima'), [{ tur: 'pah' }], false, { tanima: 1 });
+    await kural('pah', null, null, 'CPK', { sira: 5 });
+    await kural('cep', null, null, 'FRZ', { sira: 10 });
+    await kural('cep-derinlik-orani', 6, null, 'FRZ', { sira: 20 });
+    await kural('kanal', null, null, 'FRZ', { sira: 30 });
+    await kural('isleme-yonu', 3, null, 'FRZ', { sira: 40 });
+    await kural('serbest-yuzey', 25, null, 'TST', { sira: 50 });
+    const c = await oner({ malzemeNo: kart.cepli! });
+    assert.deepEqual(c.bakilmayanlar, []);
+    assert.deepEqual(c.oneriler.map((x) => x.neden), [
+      '1 pah', 'Cep derinlik 30, köşe R5', 'Cep derinlik 30, köşe R5: oran 6 ≥ 6', 'Kanal 8 mm, derinlik 4', '3 işleme yönü (delik, cep, kanal) ≥ 3', 'Serbest yüzey %25 ≥ %25',
+    ]);
+    const e = await oner({ malzemeNo: kart.eskitanima! });
+    assert.deepEqual([e.sekil, e.degerlendirilmeyen, e.bakilmayanlar, e.oneriler.map((x) => x.neden)],
+      ['tamam', 4, [{ neden: 'yeniden-okunuyor', sayi: 4 }], ['1 pah']]);
+    assert.deepEqual((await oner({ malzemeNo: kart.modelsiz! })).bakilmayanlar, [{ neden: 'sekil', sayi: 6 }]);
   });
 
   test('öneri hiçbir şey yazmaz: kural ve ön rota tabloları değişmez', async () => {

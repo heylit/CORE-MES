@@ -13,7 +13,7 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { malzemeOzellikOzeti } from './disari.ts';
-import { ozellikSayimi, parcaTipi } from './kurallar.ts';
+import { cepSayimi, islemeYonuSayisi, ozellikGruplari, ozellikSayimi, parcaTipi, serbestYuzeyYuzdesi, YERLESIK_DIS_TABLOSU } from './kurallar.ts';
 import type { GrupOzelligi, OzellikGrubu } from './kurallar.ts';
 import { geometriTuru, kuyrugaTara } from './servis.ts';
 import { geometriSureci, geometriSureciKur } from './surec.ts';
@@ -24,7 +24,7 @@ import { delikliKutuStep, kutuStep } from './test-ortak.ts';
 // Risk k1: tanıma yapılmadıysa özet null ("değerlendirilmedi"); tanındı ve özellik yoksa sayılar 0 ve delik listesi boş.
 
 const oz = (sira: number, x: Partial<GrupOzelligi> & Pick<GrupOzelligi, 'tur'>): GrupOzelligi => ({
-  sira, ust: null, capMm: null, yaricapMm: null, derinlikMm: null, aciDerece: null, genislikMm: null, boyMm: null, gecis: null, dip: null, ic: null,
+  sira, ust: null, capMm: null, yaricapMm: null, derinlikMm: null, aciDerece: null, genislikMm: null, boyMm: null, gecis: null, dip: null, ic: null, keskin: null,
   eksen: null, konum: null, ...x,
 });
 const grup = (siralar: number[], x: Partial<OzellikGrubu> = {}): OzellikGrubu => ({
@@ -59,6 +59,53 @@ describe('geometri: özellik özeti saf kuralları (4406)', () => {
     assert.deepEqual([s.icRadyusEnKucukMm, s.pahSayisi, s.havsaSayisi], [1.2, 2, 2]);
     assert.deepEqual(ozellikSayimi([], []), { delikler: [], icRadyusEnKucukMm: null, pahSayisi: 0, havsaSayisi: 0 });
     assert.equal(ozellikSayimi([oz(1, { tur: 'radyus', yaricapMm: 3, ic: false })], []).icRadyusEnKucukMm, null, 'dış radyüs iç köşe değildir');
+  });
+
+  test('GEO-YN1 işleme yönü: delik, cep ve kanaldan; zıt yön ayrı, 1 dereceden yakın aynı; basamak, çevresel kanal ve radyüs sayılmaz', () => {
+    const egik = (d: number): number[] => { const a = (d * Math.PI) / 180; return [Math.sin(a), 0, -Math.cos(a)]; };
+    const y = (...e: Parameters<typeof oz>[1][]): number => islemeYonuSayisi(e.map((x, i) => oz(i + 1, x)));
+    assert.equal(y(), 0);
+    assert.equal(y({ tur: 'cep', eksen: [0, 0, -1] }, { tur: 'kanal', eksen: [0, 0, -1] }, { tur: 'acik-cep', eksen: [0, 0, 1] }, { tur: 'delik', gecis: false, eksen: [1, 0, 0] }), 3);
+    assert.equal(y({ tur: 'delik', gecis: false, eksen: egik(0) }, { tur: 'delik', gecis: false, eksen: egik(0.9) }), 1);
+    assert.equal(y({ tur: 'delik', gecis: false, eksen: egik(0) }, { tur: 'delik', gecis: false, eksen: egik(5) }), 2);
+    assert.equal(y({ tur: 'delik', gecis: false, eksen: [0, 0, 1] }, { tur: 'kanal', ic: true, eksen: [1, 0, 0] }, { tur: 'cep', ic: true, eksen: [0, 1, 0] }), 1, 'delik içindeki kanal ve cep');
+    assert.equal(y({ tur: 'basamak', eksen: [0, 0, -1] }, { tur: 'cevresel-kanal', eksen: [1, 0, 0] }, { tur: 'radyus', eksen: [0, 1, 0] }, { tur: 'cep', eksen: null }), 0);
+  });
+
+  test('GEO-YN2 düz geçiş deliği iki yandan delinir: sırası ne olursa olsun yeni yön eklemez; kademeli olan ekler', () => {
+    const gecis = oz(1, { tur: 'delik', gecis: true, eksen: [0, 0, 1] }), kor = oz(2, { tur: 'delik', gecis: false, eksen: [0, 0, -1] });
+    assert.equal(islemeYonuSayisi([gecis]), 1);
+    assert.equal(islemeYonuSayisi([gecis, kor]), 1);
+    assert.equal(islemeYonuSayisi([kor, gecis]), 1);
+    assert.equal(islemeYonuSayisi([gecis, kor, oz(3, { tur: 'kademe', ust: 1 })]), 2);
+    assert.equal(islemeYonuSayisi([kor, oz(4, { tur: 'delik', gecis: true, eksen: [1, 0, 0] }), oz(5, { tur: 'delik', gecis: true, eksen: [-1, 0, 0] })]), 2);
+  });
+
+  test('GEO-SY1 serbest yüzey payı alandan; dönel ve ekstrüzyon yüz sayılmaz; IGES\'te ve yüzsüz modelde bilinmez', () => {
+    const y = [{ tur: 'duzlem' as const, alanMm2: 700 }, { tur: 'bspline' as const, alanMm2: 150 }, { tur: 'bezier' as const, alanMm2: 50 }, { tur: 'ekstruzyon' as const, alanMm2: 100 }];
+    assert.equal(serbestYuzeyYuzdesi(y, 'step'), 20);
+    assert.equal(serbestYuzeyYuzdesi(y.slice(0, 1), 'step'), 0);
+    assert.equal(serbestYuzeyYuzdesi(y, 'iges'), null);
+    assert.equal(serbestYuzeyYuzdesi([], 'step'), null);
+  });
+
+  test('GEO-CP-OZ1 cep özeti: ölçüsü okunamayan null kalır; keskin köşe ve kapalı olma taşınır; aynı ölçüdeki cepler tek grup', () => {
+    const liste = [
+      oz(1, { tur: 'cep', derinlikMm: 20, yaricapMm: 4, genislikMm: 30, keskin: false, eksen: [0, 0, -1] }),
+      oz(2, { tur: 'cep', derinlikMm: 20, yaricapMm: 4, genislikMm: 30, keskin: false, eksen: [0, 0, -1] }),
+      oz(3, { tur: 'acik-cep', derinlikMm: null, keskin: true, eksen: [0, 0, -1] }), oz(4, { tur: 'kanal', genislikMm: 8, derinlikMm: 4, eksen: [0, 0, 1] }),
+      oz(5, { tur: 'cevresel-kanal', genislikMm: 2, derinlikMm: 1, ic: true }), oz(6, { tur: 'basamak', derinlikMm: 3 }),
+    ];
+    assert.deepEqual(cepSayimi(liste), {
+      cepler: [
+        { derinlikMm: 20, koseRadyusuMm: 4, keskin: false, kapali: true, delikIcinde: false },
+        { derinlikMm: 20, koseRadyusuMm: 4, keskin: false, kapali: true, delikIcinde: false },
+        { derinlikMm: null, koseRadyusuMm: null, keskin: true, kapali: false, delikIcinde: false },
+      ],
+      kanallar: [{ genislikMm: 8, derinlikMm: 4, delikIcinde: false }], cevreselKanallar: [{ genislikMm: 2, derinlikMm: 1, delikIcinde: true }], islemeYonu: 2,
+    });
+    assert.deepEqual(ozellikGruplari(liste, YERLESIK_DIS_TABLOSU).map((g) => [g.tur, g.adet]).sort(),
+      [['acik-cep', 1], ['basamak', 1], ['cep', 2], ['cevresel-kanal', 1], ['kanal', 1]]);
   });
 });
 
@@ -117,7 +164,9 @@ describe('geometri: malzemenin özellik özeti (4406; gerçek PostgreSQL)', () =
   });
 
   test('model yok, analiz bekliyor ve analiz hatalı ayrı durumlardır; özet ve tip null', async () => {
-    assert.deepEqual(await ozet(flans), { durum: 'model-yok', revizyonId: null, tip: null, ozellik: null });
+    assert.deepEqual(await ozet(flans), {
+      durum: 'model-yok', revizyonId: null, tip: null, ozellik: null, tanima: null, cep: null, serbestYuzeyYuzde: null,
+    });
     await modelEkle(mil, Buffer.from(await delikliKutuStep()), 'delikli.step');
     await modelEkle(levha, Buffer.from(kutuStep(30, 30, 30)), 'kup.step');
     const bekliyor = await ozet(mil);
@@ -143,6 +192,21 @@ describe('geometri: malzemenin özellik özeti (4406; gerçek PostgreSQL)', () =
     const duz = await ozet(burc);
     assert.equal(duz.durum, 'tamam');
     assert.deepEqual(duz.ozellik, { delikler: [], icRadyusEnKucukMm: null, pahSayisi: 0, havsaSayisi: 0 });
+    assert.deepEqual([duz.tanima, duz.serbestYuzeyYuzde, duz.cep], ['guncel', 0, { cepler: [], kanallar: [], cevreselKanallar: [], islemeYonu: 0 }]);
+    assert.equal(d.cep?.islemeYonu, 1, 'tek geçiş deliği bir yön');
+  });
+
+  test('4408: eski tanıma sürümünde cep özeti null ("cep yok" değil), delik özeti ve serbest yüzey durur', async () => {
+    const d = await ozet(burc);
+    await o().sahip.sorgu('UPDATE geometri_analiz SET tanima_surumu = 1 WHERE revizyon_id = $1', [d.revizyonId]);
+    const e = await ozet(burc);
+    assert.deepEqual([e.durum, e.tanima, e.cep, e.serbestYuzeyYuzde], ['tamam', 'bekliyor', null, 0]);
+    assert.notEqual(e.ozellik, null);
+    await o().sahip.sorgu('UPDATE geometri_analiz SET tanima_surumu = 2 WHERE revizyon_id = $1', [d.revizyonId]);
+    await o().sahip.sorgu("UPDATE geometri_yuz SET tur = 'bspline' WHERE revizyon_id = $1", [d.revizyonId]);
+    const s = await ozet(burc);
+    assert.deepEqual([s.tanima, s.cep, s.serbestYuzeyYuzde], ['guncel', null, 100], 'düzlem yüzü hiç olmayan dosyada da "cep yok" denmez');
+    await o().sahip.sorgu("UPDATE geometri_yuz SET tur = 'duzlem' WHERE revizyon_id = $1", [d.revizyonId]);
   });
 
   test('Risk k1: yüz özeti olmayan analizde tanıma yok sayılır; tip var, özet null (0 adet değil)', async () => {

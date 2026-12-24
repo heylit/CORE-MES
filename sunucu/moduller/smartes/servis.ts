@@ -72,7 +72,7 @@ import type { TanimKaynagi } from './tanim-kaynagi.ts';
 // 4549 D5
 import { makineKoduAlani } from './kurallar.ts';
 import { GECMIS_SAYIM_EMIR_SINIRI, GECMIS_SAYIM_TUR_SINIRI, gecmisSayimParametreleri, gecmisSayimPenceresi, gecmisSayimSirasi } from './kurallar.ts';
-import { adimSaglamlari, emirlerinIsEmriIdleri, isEmriAdayMakineleri, smartesEmriKapandiMi } from '../uretim-emirleri/disari.ts';
+import { adimSaglamlari, durduranKararIletisiMi, emirlerinIsEmriIdleri, kesinKararIletisiMi, isEmriAdayMakineleri, smartesEmriKapandiMi } from '../uretim-emirleri/disari.ts';
 
 // İş "bekliyor" dönerken sağlık ayrıntısında görünen nedenler: sabit metin, değer taşımaz.
 export const BEKLEME_NEDENLERI = {
@@ -3246,7 +3246,9 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
       const anahtar = `${String(h.smartesId)}:${String(h.sira)}`;
       const adim = h.adimId;
       const iz = (adim === null ? undefined : izler.get(adim)) ?? '-';
-      if (denenen.has(anahtar) || (h.durum === 'hata' && !secenek.yeniden && h.denemeIzi === iz)) continue;
+      // 4943: değişiklik emri kararını bekleyen hareket her turda yeniden denenir; karar verilince sırasıyla kendiliğinden yazılır. Verilmiş
+      // hurda ya da yeniden oluştur kararı geri alınmaz: ileti bir kez yazılır.
+      if (denenen.has(anahtar) || (h.durum === 'hata' && !secenek.yeniden && h.denemeIzi === iz && (h.hata === null || !durduranKararIletisiMi(h.hata) || kesinKararIletisiMi(h.hata)))) continue;
       denenen.add(anahtar);
       // 4677: kapanmış SmartES emrinin hareketi yazılmaz (hareket adet ve stok taşımaz).
       if (adim !== null && await smartesEmriKapandiMi(db, adim)) {
@@ -3311,7 +3313,7 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
         const ikiYerde = r.hata.message === sahipReddiMetni('terminal')
           || (h.tur === 'baslat' && r.hata.message === ADIM_BASLAMIS && await ikiYerdeMi(db, h));
         const ileti = ikiYerde ? HAREKET_ILETILERI.ikiYerde : r.hata.message || HAREKET_ILETILERI.bilinmeyen;
-        await s.hareketDurumuYaz(db, h.smartesId, h.sira, { durum: 'hata', hata: kirp(ileti) }, kullanici);
+        await s.hareketDurumuYaz(db, h.smartesId, h.sira, { durum: 'hata', hata: kirp(kesinKararIletisiMi(ileti) ? `${ileti} ${HAREKET_ILETILERI.kararliSayim}` : ileti) }, kullanici);
         await s.denemeIziYaz(db, h.smartesId, h.sira, iz);
         sonuc.hatali++;
       }

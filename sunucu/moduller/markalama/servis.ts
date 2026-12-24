@@ -14,6 +14,7 @@ import type {
 import { VARSAYILAN_SAYFA_BOYU, AZAMI_SAYFA_BOYU } from '#paylasilan/liste.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import type { BelgeKapisi } from '#paylasilan/yururluk-kapisi.ts';
 import { kaydaBagliBelgeler } from '../belge-merkezi/disari.ts';
 import { hurdaNedeniGetir } from '../durus-nedenleri/disari.ts';
 import { istasyonGetir, istasyonlar as istasyonListesi, makineler as makineListesi, operasyonTipleri } from '../istasyonlar/disari.ts';
@@ -26,6 +27,7 @@ import {
 } from './kurallar.ts';
 import type { SablonAdayi, TanimSecimi } from './kurallar.ts';
 import * as s from './sorgular.ts';
+import { tanimSurumFarki } from './yururluk-kurallari.ts';
 
 const TANIM_YOK = 'Markalama tanımı bulunamadı.';
 const BIRIM_YOK = 'Seri no bulunamadı.';
@@ -51,25 +53,24 @@ function yazmaCozucusu(): OperasyonCozucusu {
   return operasyonlar;
 }
 
-// ECO kapısı (3998-6; 3998 b): var olan tanımın yeni sürümü Değişiklik Yönetimi'ne sorulur; o modül kablolamada bağlar. Bağ yoksa
-// kapı açıktır. Kapı false dönerse yazım yapılmaz; fırlatırsa iletisi kullanıcıya gider. İlk: tanımın kayıtlı sürümü yokken.
-export interface MarkalamaEcoKapisiGirdisi { malzemeId: number; tanimId: number; surum: number; etiket: string; ilk: boolean }
-export type MarkalamaEcoKapisi = (db: Db, g: MarkalamaEcoKapisiGirdisi) => Promise<boolean>;
-let ecoKapisi: MarkalamaEcoKapisi | null = null;
+// ECO kapısı (3998-6; 4952): var olan tanımın yeni sürümü Değişiklik Yönetimi'ne sorulur; o modül kablolamada bağlar.
+let ecoKapisi: BelgeKapisi<Db> | null = null;
 // Önceki kapıyı geri koyan işlev döner (test kurup kaldırır).
-export function markalamaEcoKapisiKaydet(k: MarkalamaEcoKapisi | null): () => void {
+export function markalamaEcoKapisiKaydet(k: BelgeKapisi<Db> | null): () => void {
   const onceki = ecoKapisi;
   ecoKapisi = k;
   return () => { ecoKapisi = onceki; };
 }
-export const ECO_KAPISI_ILETISI = 'Bu markalama tanımı sürümü yayına alınmış bir ECO\'da yok; önce Değişiklik Yönetimi\'nde ECO açın.';
-async function ecoKapisiniDenetle(db: Db, t: s.TanimSatiri, surum: number): Promise<void> {
+// Yazılan sürümü dondurur ve kapıya sorar; tanım satırını yazım kilitlediği için aynı sürüm iki kez sorulmaz.
+async function surumuYururlugeAl(db: Db, kisiId: number, t: s.TanimSatiri, emirsizOnay: boolean | undefined): Promise<void> {
+  await s.tanimSurumuYaz(db, t.id);
   if (ecoKapisi === null) return;
-  const gecti = await ecoKapisi(db, {
-    malzemeId: t.malzemeId, tanimId: t.id, surum: surum + 1, etiket: `Markalama tanımı op ${String(t.opNo)} s${String(surum + 1)}`,
-    ilk: !(await s.tanimSurumuVarMi(db, t.id)),
+  const [yeni, eski] = await s.sonTanimSurumleri(db, t.id);
+  const surumAdi = (x: { opNo: number; surum: number }): string => `OP ${String(x.opNo)} sürüm ${String(x.surum)}`;
+  await ecoKapisi(db, {
+    tur: 'markalama-tanimi', malzemeId: t.malzemeId, revizyonId: t.id, surum: yeni!.surum, inenIdler: [t.id], etiket: surumAdi(yeni!), eskiEtiket: eski === undefined ? null : surumAdi(eski),
+    kisiId, emirsizOnay: emirsizOnay === true, degisenler: () => Promise.resolve(eski === undefined ? [] : tanimSurumFarki(eski.icerik, yeni!.icerik)),
   });
-  if (!gecti) throw dogrulama(ECO_KAPISI_ILETISI, 'surum');
 }
 
 async function tanimlariKur(db: Db, satirlar: s.TanimSatiri[]): Promise<MarkalamaTanimi[]> {
@@ -209,26 +210,24 @@ export async function tanimKaydet(db: Db, kullanici: Kullanici, id: number, g: T
   }
   await seriUzunluguDenetle(db, eski.malzemeId, g);
   if (g.baslangicSirasi !== eski.baslangicSirasi) await baslangiciUygula(db, eski.malzemeId, g);
-  if (g.surum === eski.surum) await ecoKapisiniDenetle(db, eski, g.surum);
   await surumluGuncelle({
     guncelle: () => s.tanimGuncelle(db, id, { ...yazim, surum: g.surum }, kullanici.id),
     varMi: () => s.tanimVarMi(db, id),
     bulunamadiIletisi: TANIM_YOK,
   });
   await s.alanlariYaz(db, id, g.alanlar);
-  await s.tanimSurumuYaz(db, id);
+  await surumuYururlugeAl(db, kullanici.id, eski, g.emirsizOnay);
   return tanimGetir(db, id);
 }
 
 export async function tanimAktiflik(db: Db, kullanici: Kullanici, id: number, g: TanimAktiflikGovdesi): Promise<MarkalamaTanimi> {
   const eski = await varOlanTanim(db, id);
-  if (g.surum === eski.surum) await ecoKapisiniDenetle(db, eski, g.surum);
   await surumluGuncelle({
     guncelle: () => s.tanimAktiflikYaz(db, id, g.aktif, g.surum, kullanici.id),
     varMi: () => s.tanimVarMi(db, id),
     bulunamadiIletisi: TANIM_YOK,
   });
-  await s.tanimSurumuYaz(db, id);
+  await surumuYururlugeAl(db, kullanici.id, eski, g.emirsizOnay);
   return tanimGetir(db, id);
 }
 

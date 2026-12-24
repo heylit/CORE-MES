@@ -49,9 +49,9 @@ describe('Raporlar', () => {
   it('sayı kartları: ortalama çevrim, kapanan, kayıpsız toplam maliyet; NC denemesi bağlı değilse veri yok', async () => {
     sunucuKur(() => json(200, rapor()));
     cizdir();
-    await screen.findByText('Ortalama ECO çevrim süresi');
-    expect(within(kart('Ortalama ECO çevrim süresi')).getByText('7,5 iş günü')).toBeTruthy();
-    expect(within(kart('Kapanan ECO')).getByText('2')).toBeTruthy();
+    await screen.findByText('Ortalama tamamlanma süresi');
+    expect(within(kart('Ortalama tamamlanma süresi')).getByText('7,5 iş günü')).toBeTruthy();
+    expect(within(kart('Kapanan değişiklik emri')).getByText('2')).toBeTruthy();
     expect(within(kart('Toplam değişiklik maliyeti')).getByText('100,30 TL')).toBeTruthy();
     expect(within(kart('Engellenen NC denemesi')).getByText('Veri yok')).toBeTruthy();
   });
@@ -59,10 +59,10 @@ describe('Raporlar', () => {
   it('grafikler ECO başına çizilir; kararsız ECO yığında, maliyetsiz ECO maliyette yer almaz', async () => {
     sunucuKur(() => json(200, rapor()));
     cizdir();
-    const yigin = await screen.findByRole('img', { name: 'Disposition modları' });
+    const yigin = await screen.findByRole('img', { name: 'Etki kararlarının veriliş yolu' });
     expect(within(yigin).getByText('ECO-0001')).toBeTruthy();
     expect(within(yigin).queryByText('ECO-0002')).toBeNull();
-    expect(screen.getByRole('img', { name: 'ECO çevrim süresi' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Değişiklik emri tamamlanma süresi' })).toBeTruthy();
     expect(within(screen.getByRole('img', { name: 'Rota revizyonu' })).getByText(/4 revizyon/)).toBeTruthy();
     const maliyet = screen.getByRole('table', { name: 'Maliyet' });
     expect(within(maliyet).getAllByRole('row')).toHaveLength(1);
@@ -72,13 +72,13 @@ describe('Raporlar', () => {
   it('kapanan ECO ve maliyet yoksa sıfır uydurmaz', async () => {
     sunucuKur(() => json(200, rapor({ cevrim: [], kararDagilimi: [], rotaOlgunlugu: null, maliyetler: [], hurdaMaliyeti: null, reworkMaliyeti: null, engellenenNcDenemesi: 0 })));
     cizdir();
-    await screen.findByText('Ortalama ECO çevrim süresi');
-    expect(within(kart('Ortalama ECO çevrim süresi')).getByText('Veri yok')).toBeTruthy();
+    await screen.findByText('Ortalama tamamlanma süresi');
+    expect(within(kart('Ortalama tamamlanma süresi')).getByText('Veri yok')).toBeTruthy();
     expect(within(kart('Toplam değişiklik maliyeti')).getByText('Veri yok')).toBeTruthy();
     expect(screen.getByText('Maliyet bağlı değil.')).toBeTruthy();
     expect(screen.getByText('Bu dönemde karar yok.')).toBeTruthy();
     expect(screen.getByText('Rota revizyonları bağlı değil.')).toBeTruthy();
-    expect(screen.queryByRole('img', { name: 'ECO çevrim süresi' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Değişiklik emri tamamlanma süresi' })).toBeNull();
   });
 
   it('alınamazsa hata gösterir', async () => {

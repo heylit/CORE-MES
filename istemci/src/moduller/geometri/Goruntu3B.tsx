@@ -256,6 +256,13 @@ function taraliMalzeme(olcek: number): MeshStandardMaterial {
 export type ResimAl = () => Promise<Blob | null>;
 
 // Yalnız bakmak içindir (döndür, yakınlaştır): ölçü sunucudan gelir, burada hesaplanmaz. Ayrı pakette iner (React.lazy).
+// Modeli saran küre görüntünün dar kenarına payla sığsın: yarıçapın en az üç katı, dar görüntüde daha uzak.
+const KENAR_PAYI = 1.08;
+export function kameraUzakligi(r: number, kamera: Pick<PerspectiveCamera, 'fov' | 'aspect'>): number {
+  const yatayYari = Math.atan(Math.tan((kamera.fov * Math.PI) / 360) * kamera.aspect);
+  return r * Math.max(3, KENAR_PAYI / Math.sin(yatayYari));
+}
+
 export default function Goruntu3B({ veri, bicim, vurgu = null, kutular = null, yuzBoyasi = null, arac = null, bilgi = null, resimAlici, onizleme = null }: {
   veri: Uint8Array; bicim: ModelBicimi; vurgu?: Vurgu | readonly Vurgu[] | null; kutular?: readonly ParcaKutusu[] | null; onizleme?: Onizleme | null;
   // Görüntünün üstünde araç çubuğu (solda fırça, sağda görünüm) ve altında bilgi satırı (2144 prototip v3).
@@ -309,7 +316,12 @@ export default function Goruntu3B({ veri, bicim, vurgu = null, kutular = null, y
     const boyutla = () => {
       const en = Math.max(1, el.clientWidth), boy = Math.max(1, el.clientHeight);
       cizer.setSize(en, boy, false);
+      const b = bakis.current, ilk = b === null ? 0 : kameraUzakligi(b.r, kamera);
       kamera.aspect = en / boy;
+      // Kişi yakınlaştırmadıysa görüntü daralınca model yine sığar.
+      if (b !== null && Math.abs(kamera.position.distanceTo(kontrol.target) / ilk - 1) < 0.01) {
+        kamera.position.sub(kontrol.target).setLength(kameraUzakligi(b.r, kamera)).add(kontrol.target);
+      }
       kamera.updateProjectionMatrix();
     };
     const gozcu = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(boyutla);
@@ -331,7 +343,7 @@ export default function Goruntu3B({ veri, bicim, vurgu = null, kutular = null, y
       const merkez = kutu.getCenter(new Vector3());
       const r = Math.max(1, kutu.getSize(new Vector3()).length() / 2);
       kontrol.target.copy(merkez);
-      kamera.position.copy(merkez).add(new Vector3(1.4, 1.0, 1.8).normalize().multiplyScalar(r * 3));
+      kamera.position.copy(merkez).add(new Vector3(1.4, 1.0, 1.8).normalize().multiplyScalar(kameraUzakligi(r, kamera)));
       kamera.near = r / 100;
       kamera.far = r * 100;
       kamera.updateProjectionMatrix();
@@ -418,7 +430,7 @@ export default function Goruntu3B({ veri, bicim, vurgu = null, kutular = null, y
     const yon = g === null ? b.kamera.position.clone().sub(b.kontrol.target) : new Vector3(...GORUNUMLER[g].yon);
     if (yon.lengthSq() === 0) yon.set(1, 1, 1);
     b.kontrol.target.copy(b.merkez);
-    b.kamera.position.copy(b.merkez).add(yon.normalize().multiplyScalar(b.r * 3));
+    b.kamera.position.copy(b.merkez).add(yon.normalize().multiplyScalar(kameraUzakligi(b.r, b.kamera)));
     b.kontrol.update();
   };
 

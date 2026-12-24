@@ -469,6 +469,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
           </div>
       </div>
       )}
+      {duzen.yururlukPenceresi}
       <OnayPenceresi
         acik={duzen.tasimaOnayi !== null} baslik="Dalın yeri değişsin mi?" onayMetni="Taşı" vazgec={() => { duzen.tasimaKarari(false); }}
         onayla={() => { duzen.tasimaKarari(true); }}

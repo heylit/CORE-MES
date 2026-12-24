@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ecnAsilabilirMi, kapatilabilirMi, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
+import { kapatilabilirMi, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import {
-  benimGorevimMi, cevrimIsGunu, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, faiGereksinimi, gorevSuresi, ilkParcaTuru, isGunuFarki,
-  ecnBolumOnerisi, ecnTeyitHatasi, izinliKodlar, kapanisKarari, kapanisKosullari, kararBolumleri, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, seriUyumu, siparisKarariOner, stokKarariOner, talepAdimiUygunMu,
-  talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi, eskiRevizyonuBul, ogeEksigi, yeniKonfigurasyon, rotaOgesiEksigi,
+  asilanKosullar, kararinEmreEtkisi, benimGorevimMi, cevrimIsGunu, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, faiGereksinimi, gorevSuresi, ilkParcaTuru, isGunuFarki,
+  ecnBolumOnerisi, ecnTeyitHatasi, gerekceyleKapanirMi, izinliKodlar, kapanisKarari, kapanisKosullari, kararBolumleri, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, seriUyumu, siparisKarariOner, stokKarariOner, talepAdimiUygunMu,
+  talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi, eskiRevizyonuBul, etkiOzeti, yayiniIzlenirMi, ogeEksigi, yeniKonfigurasyon, rotaOgesiEksigi, kurulDurumu, kurulGorevleri, kurulHakki, kurulImzaEngeli, kurulSonucu,
 } from './kurallar.ts';
-import type { EtkilenenEmir, KalemTaslagi, Konfigurasyon } from './kurallar.ts';
+import type { EtkilenenEmir, EtkiVerisi, KalemTaslagi, Konfigurasyon, KurulImzasi, KurulKisisi } from './kurallar.ts';
 
 const emir = (ek: Partial<EtkilenenEmir> = {}): EtkilenenEmir => ({
   durum: 'planli', basladi: false, donmus: false, seriAraligi: null, sonUrunu: false, baslangic: '2026-11-10', terminKayar: false, ...ek,
@@ -55,9 +55,30 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.equal(musteriOnayiIstenirMi('D1', null), true);
     assert.equal(musteriOnayiIstenirMi('D1', false), false);
     assert.equal(musteriOnayiIstenirMi('D2', true), false);
-    const etki = etkiAnaliziKur('P1', '2026-10-28T10:00:00+03:00');
-    assert.equal(etki.fai, 'kismi');
-    assert.deepEqual([etki.emirler, etki.stok, etki.sahada, etki.ustParcalar, etki.mrbAdayi], [null, null, null, null, null]);
+  });
+
+  test('DY-34: etki analizi emirleri, stoğu ve yoldaki malzemeyi önerisiyle yazar; kaynağı olmayan bölüm null kalır; müşteri onayı yalnız D1\'de açık kalır', () => {
+    const malzeme = { malzemeId: 1, kod: 'ORN-1', ad: 'Deneme' };
+    const satir = (id: number, e: EtkilenenEmir) => ({ uretimEmriId: id, emirNo: `ORN-UE-${id}`, malzeme, revizyon: 'A', adet: 10, emir: e });
+    const veri: EtkiVerisi = {
+      emirler: [satir(1, emir()), satir(2, emir({ durum: 'uretimde', basladi: true }))],
+      stok: [{ malzeme, revizyon: 'A', miktar: '5', lotNo: 'ORN-L1' }],
+      siparisler: [{ siparisNo: 'ORN-SA-1', malzeme, kalanMiktar: '3', birim: 'adet', beklenenTeslim: null }],
+      ncProgramlari: null,
+    };
+    const deger = { maliyetEtkisi: 'var', teslimatEtkisi: 'yok', etkiNotu: 'Deneme' } as const;
+    const [d1, p2] = (['D1', 'P2'] as const).map((s) => etkiAnaliziKur(s, '2026-10-28T10:00:00+03:00', veri, deger));
+    assert.deepEqual(d1!.emirler?.map((e) => [e.emirNo, e.adet, e.durum, e.onerilenKod, e.mod]),
+      [['ORN-UE-1', 10, 'Taslak', 'yeniden_olustur', 'otomatik'], ['ORN-UE-2', 10, 'Üretimde', 'beklet', 'mrb']]);
+    // Uygunsuzluk kararına gidenler: başlamış emir, eski stok ve yoldaki satır; P2'de hiçbiri.
+    assert.deepEqual([d1!.mrbAdayi, p2!.mrbAdayi, d1!.musteriOnayiGerekir, p2!.musteriOnayiGerekir, d1!.fai, p2!.fai], [3, 0, null, false, 'tam_ve_kismi', 'gerekmez']);
+    assert.deepEqual([d1!.ustParcalar, d1!.sahada, d1!.stoktakiSeri, d1!.ncProgramlari], [null, null, null, null]);
+    assert.deepEqual([d1!.stok, d1!.siparisler, d1!.maliyetEtkisi, d1!.teslimatEtkisi, d1!.etkiNotu], [[{ ...veri.stok[0], yer: null }], veri.siparisler, 'var', 'yok', 'Deneme']);
+    assert.equal(etkiOzeti(d1!), 'Etki analizi: 2 açık üretim emri, 1 stok kaydı, 1 açık satın alma satırı. Maliyet etkisi var, teslimat etkisi yok.');
+  });
+
+  test('DY-35: çizimi ayrıca yayınlama adımı yayından kapanışa kadar izlenir', () => {
+    assert.deepEqual((['revizyon_hazirlaniyor', 'yayina_hazir', 'karar', 'uygulamada', 'dogrulama', 'kapandi'] as const).map(yayiniIzlenirMi), [false, false, true, true, true, false]);
   });
 
   test('DY-6: değiştirilebilirlik iki yönde evet değilse yeni parça numarası; proseste hiç gerekmez; eksik cevapta bilinmez', () => {
@@ -201,21 +222,36 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.match(ecnTeyitHatasi('uyguladim', { okundu: true, uygulandi: true }) ?? '', /zaten/);
   });
 
-  test('DY-29: kalan tek engel ECN ise yalnız aşmayı isteyen yönetici kapatır; başka engel aşılmaz', () => {
-    const t = (kosul: string) => ({ kosul, durum: 'tamam' as const });
-    const ecnEksik = [t('kararlar'), t('fai'), { kosul: 'ecn', durum: 'eksik' as const }, t('uyumsuz_seri')];
-    const ecnYok = [t('kararlar'), { kosul: 'ecn', durum: 'bilinmiyor' as const }];
-    const faiEksik = [t('kararlar'), { kosul: 'fai', durum: 'eksik' as const }, { kosul: 'ecn', durum: 'eksik' as const }];
-    const seriBilinmiyor = [{ kosul: 'ecn', durum: 'eksik' as const }, { kosul: 'uyumsuz_seri', durum: 'bilinmiyor' as const }];
-    assert.equal(kapanisKarari([t('kararlar'), t('ecn')], { ecnAsma: false, yonetici: false }), 'kapanir');
-    assert.equal(kapanisKarari([t('kararlar'), t('ecn')], { ecnAsma: true, yonetici: false }), 'kapanir', 'engel yoksa aşma isteği zararsız');
-    assert.equal(kapanisKarari(ecnEksik, { ecnAsma: false, yonetici: true }), 'engel', 'yönetici de istemeden aşmaz');
-    assert.equal(kapanisKarari(ecnEksik, { ecnAsma: true, yonetici: false }), 'yetkisiz');
-    assert.equal(kapanisKarari(ecnEksik, { ecnAsma: true, yonetici: true }), 'asarak_kapanir');
-    assert.equal(kapanisKarari(ecnYok, { ecnAsma: true, yonetici: true }), 'asarak_kapanir', '3832 öncesi ECO');
-    assert.equal(kapanisKarari(faiEksik, { ecnAsma: true, yonetici: true }), 'engel');
-    assert.equal(kapanisKarari(seriBilinmiyor, { ecnAsma: true, yonetici: true }), 'engel');
-    assert.deepEqual([ecnAsilabilirMi(ecnEksik), ecnAsilabilirMi(faiEksik), ecnAsilabilirMi([t('ecn')])], [true, false, false]);
+  test('DY-29: kalan her engel ECN ya da oluşamayacak kanıtsa yalnız aşmayı isteyen yönetici kapatır; tamamlanabilecek koşul aşılmaz', () => {
+    const girdi = { kaynakBagli: true, bekleyenKarar: 0, bekleyenFai: 0, bekleyenEcn: 0, uyumsuzSeri: TAMAM, yeniRevizyonlaUretim: TAMAM };
+    const kur = (ek: Partial<Parameters<typeof kapanisKosullari>[0]> = {}) => kapanisKosullari({ ...girdi, ...ek });
+    const kilitli = { durum: 'eksik', ayrinti: 'x', asilabilir: true } as const;
+    const bilinmiyor = { durum: 'bilinmiyor', ayrinti: 'x', asilabilir: true } as const;
+    const beklenen = { durum: 'eksik', ayrinti: 'Yeni revizyonla biten operasyon yok.' } as const;
+    const [iste, isteme] = [{ gerekceyle: true, yonetici: true }, { gerekceyle: false, yonetici: true }];
+    assert.equal(kapanisKarari(kur(), { gerekceyle: false, yonetici: false }), 'kapanir');
+    assert.equal(kapanisKarari(kur(), { gerekceyle: true, yonetici: false }), 'kapanir', 'engel yoksa aşma isteği zararsız');
+    assert.equal(kapanisKarari(kur({ bekleyenEcn: 1 }), isteme), 'engel', 'yönetici de istemeden aşmaz');
+    assert.equal(kapanisKarari(kur({ bekleyenEcn: 1 }), { gerekceyle: true, yonetici: false }), 'yetkisiz');
+    const asilir = [kur({ bekleyenEcn: 1 }), kur({ bekleyenEcn: null }), kur({ uyumsuzSeri: kilitli }), kur({ uyumsuzSeri: bilinmiyor, yeniRevizyonlaUretim: bilinmiyor }), kur({ bekleyenEcn: 2, uyumsuzSeri: kilitli })];
+    assert.deepEqual(asilir.map((k) => kapanisKarari(k, iste)), asilir.map(() => 'asarak_kapanir'));
+    const asilmaz = [
+      kur({ bekleyenFai: 1, bekleyenEcn: 1 }), kur({ bekleyenKarar: 1, uyumsuzSeri: kilitli }), kur({ kaynakBagli: false }),
+      kur({ uyumsuzSeri: { durum: 'eksik', ayrinti: 'x', asilabilir: false } }), kur({ uyumsuzSeri: kilitli, yeniRevizyonlaUretim: beklenen }),
+    ];
+    assert.deepEqual(asilmaz.map((k) => kapanisKarari(k, iste)), asilmaz.map(() => 'engel'));
+    assert.equal(gerekceyleKapanirMi(kur()), false, 'engel yoksa gerekçeli kapanış önerilmez');
+  });
+
+  test('DY-29: aşılan koşullar kayda durumlarıyla geçer; özet geçmiş satırına sığar', () => {
+    const kosul = (ayrinti: string, kayit?: string) => ({ durum: 'eksik', ayrinti, asilabilir: true, ...(kayit === undefined ? {} : { kayit }) }) as const;
+    const g = { kaynakBagli: true, bekleyenKarar: 0, bekleyenFai: 0, bekleyenEcn: 1, yeniRevizyonlaUretim: TAMAM };
+    assert.deepEqual(asilanKosullar(kapanisKosullari({ ...g, uyumsuzSeri: kosul('Geçerliliğe uymayan seri var: UE-1. Kararı verilmiş.', 'Uymayan: UE-1, UE-2') })), {
+      ozet: 'Değişiklik emri kapandı; yönetici kararıyla aşıldı: bölüm teyidi (1 bölüm uygulamayı teyit etmedi), seri uygunluğu (Geçerliliğe uymayan seri var: UE-1)',
+      kayit: '1 bölüm uygulamayı teyit etmedi; Uymayan: UE-1, UE-2',
+    });
+    const uzun = asilanKosullar(kapanisKosullari({ ...g, uyumsuzSeri: kosul('U'.repeat(400)) }));
+    assert.deepEqual([uzun.ozet.length, uzun.ozet.endsWith('…'), uzun.kayit.includes('U'.repeat(400))], [300, true, true]);
   });
 
   test('DY-16: seri uyumu', () => {
@@ -240,18 +276,46 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.equal(cevrimIsGunu('2026-10-26', '2026-11-06', null), 9);
   });
 
-  test('DY-19: görev adımları ve hat aşaması; açan kişiye kendi CCB görevi düşmez', () => {
-    const ccb = talepGorevi('ccb_bekliyor');
-    assert.equal(ccb?.islem, 'degisiklik-yonetimi.ccb-karar');
+  test('DY-37, DY-38: birim yetkilisi, birim adına imza hakkı ve birim başına görev', () => {
+    const yetkiler = new Map([
+      [1, ['degisiklik-yonetimi.ccb-kalite']], [2, ['degisiklik-yonetimi.ccb-kalite', 'degisiklik-yonetimi.ccb-planlama']], [3, ['degisiklik-yonetimi.ccb-uretim']],
+    ]);
+    const talep = { acik: true, acanKisiId: 3, yetkiler };
+    const imza = (birim: 'kalite' | 'planlama' | 'uretim' | 'tasarim', kisiId: number, ek: Partial<KurulImzasi> = {}): KurulImzasi =>
+      ({ birim, karar: 'onay', kisiId, zaman: '2026-12-24T05:00:00Z', aciklama: null, yerine: false, ...ek });
+    const hal = (imzalar: KurulImzasi[], acik = true) => kurulDurumu({ ...talep, acik, imzalar }).map((x) => x.hal);
+    // Üretimin tek yetkilisi talebi açan; Tasarım'da kimse yok.
+    assert.deepEqual(hal([]), ['bekliyor', 'bekliyor', 'yetkilisiz', 'yetkilisiz']);
+    // Kalite'yi imzalayan 2, Planlama'nın tek yetkilisiydi; birim adına imza ise hakkı tüketmez.
+    assert.deepEqual(hal([imza('kalite', 2)]), ['onayladi', 'yetkilisiz', 'yetkilisiz', 'yetkilisiz']);
+    assert.deepEqual(hal([imza('tasarim', 2, { yerine: true, aciklama: 'ORN- yok' })]), ['bekliyor', 'bekliyor', 'yetkilisiz', 'onayladi']);
+    assert.deepEqual(hal([imza('kalite', 1, { karar: 'ret', aciklama: 'ORN- ret' })], false), ['reddetti', 'imzalanmadi', 'imzalanmadi', 'imzalanmadi']);
+
+    const kurul = kurulDurumu({ ...talep, imzalar: [imza('kalite', 1)] });
+    const yonetici = { id: 9, sistemYoneticisi: true, islemler: ['degisiklik-yonetimi.ccb-kalite', 'degisiklik-yonetimi.ccb-planlama', 'degisiklik-yonetimi.ccb-karar'] };
+    const haklar = (kisi: KurulKisisi) => kurul.map((x) => kurulHakki(x, kisi, 3));
+    assert.deepEqual(haklar(yonetici), [null, null, 'yerine', 'yerine']);
+    assert.deepEqual(haklar({ ...yonetici, sistemYoneticisi: false }), [null, null, null, null]);
+    assert.deepEqual(haklar({ ...yonetici, id: 3 }), [null, null, null, null]);
+    assert.deepEqual(haklar({ id: 2, sistemYoneticisi: false, islemler: [] }), [null, 'kendi', null, null]);
+    const engel = (birim: 'kalite' | 'planlama' | 'uretim' | 'tasarim', kisi: KurulKisisi) => kurulImzaEngeli(kurul, birim, kisi, 3)?.tur ?? null;
+    assert.deepEqual([engel('kalite', yonetici), engel('planlama', yonetici), engel('uretim', yonetici), engel('uretim', { ...yonetici, id: 3 })], ['cakisma', 'yetki', null, 'yetki']);
+    assert.match(kurulImzaEngeli(kurul, 'planlama', { id: 1, sistemYoneticisi: false, islemler: [] }, 3)?.ileti ?? '', /başka bir birim için imza verdiniz/);
+    assert.deepEqual(kurulGorevleri(kurul, yonetici, 3).map((x) => [x.islem, x.benim]), [
+      ['degisiklik-yonetimi.ccb-planlama', false], ['degisiklik-yonetimi.ccb-karar', true], ['degisiklik-yonetimi.ccb-karar', true],
+    ]);
+    assert.deepEqual([kurulSonucu([imza('kalite', 1)]), kurulSonucu([imza('kalite', 1), imza('uretim', 4, { karar: 'ret' })]),
+      kurulSonucu((['kalite', 'planlama', 'uretim', 'tasarim'] as const).map((b, i) => imza(b, i)))], [null, 'ret', 'onay']);
+  });
+
+  test('DY-19: görev adımları ve hat aşaması', () => {
+    // Kurulun adımı birim başınadır: DY-37, DY-38.
+    assert.equal(talepGorevi('ccb_bekliyor'), null);
     assert.equal(talepGorevi('reddedildi'), null);
     assert.equal(talepGorevi('geri_cekildi'), null);
-    // Ekipte görünür, ama açana kendi talebinin CCB adımı düşmez; öteki adım işlemi olanındır.
-    const islemler = ['degisiklik-yonetimi.ccb-karar', 'degisiklik-yonetimi.siniflandir'];
-    if (ccb === null) throw new Error('CCB adımı yok');
-    assert.equal(benimGorevimMi(ccb, islemler, true), false);
-    assert.equal(benimGorevimMi(ccb, islemler, false), true);
-    assert.equal(benimGorevimMi({ adim: 'x', islem: 'degisiklik-yonetimi.kapat' }, islemler, false), false);
-    assert.equal(benimGorevimMi({ adim: 'x', islem: 'degisiklik-yonetimi.siniflandir' }, islemler, true), true);
+    const islemler = ['degisiklik-yonetimi.siniflandir'];
+    assert.equal(benimGorevimMi({ adim: 'x', islem: 'degisiklik-yonetimi.kapat' }, islemler), false);
+    assert.equal(benimGorevimMi({ adim: 'x', islem: 'degisiklik-yonetimi.siniflandir' }, islemler), true);
     assert.deepEqual(emirGorevleri({ durum: 'karar', bekleyenKarar: 2, bekleyenMrb: 1, bekleyenFai: 0 }).map((g) => g.islem), [
       'degisiklik-yonetimi.karar-ver', 'degisiklik-yonetimi.mrb-karar',
     ]);
@@ -309,5 +373,15 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.equal(rotaOgesiEksigi([{ tur: 'rota', eskiRevizyonId: null, yeniRevizyonId: 99 }], kunyeler, 1), 'Rota revizyonu bulunamadı.');
     assert.equal(rotaOgesiEksigi([{ tur: 'rota', eskiRevizyonId: 21, yeniRevizyonId: 31 }], kunyeler, 1), 'Rota revizyonu bu kalemin parçasına ait değil.');
     assert.equal(rotaOgesiEksigi([{ tur: 'cizim', eskiRevizyonId: null, yeniRevizyonId: 99 }], kunyeler, 1), null);
+  });
+});
+
+describe('4943 kararın üretim emrine etkisi', () => {
+  test('verilmemiş ve ertelenen karar bekletir; hurda ve yeniden oluştur kalıcıdır; öbür kararlar emri serbest bırakır', () => {
+    assert.equal(kararinEmreEtkisi(null), 'bekliyor');
+    assert.equal(kararinEmreEtkisi('beklet'), 'bekliyor');
+    assert.equal(kararinEmreEtkisi('hurda'), 'hurda');
+    assert.equal(kararinEmreEtkisi('yeniden_olustur'), 'yeniden');
+    for (const kod of ['kalanlari_gecir', 'eskiyle_tamamla', 'eskiyle_tamamla_sapma', 'rework', 'islem_yok', 'eski_yedek'] as const) assert.equal(kararinEmreEtkisi(kod), 'serbest', kod);
   });
 });

@@ -12,6 +12,8 @@ const GOREVLER: GorevlerimCevabi = {
   ekipSayisi: 5,
   hat: [{ asama: 'talep', adet: 2 }, { asama: 'revizyon', adet: 1 }, { asama: 'karar', adet: 3 }],
   kapanan90Gun: 4,
+  bekletilenEmir: 2,
+  bekleyenIlkParca: 0,
   sonKayitlar: [{
     tur: 'emir', id: 9, kayitNo: 'ECO-0009', kisiId: 1, kisiAdi: 'Deneme Kalite', zaman: '2026-10-21T08:00:00Z', olay: 'yayinlandi',
     imzaAnlami: 'Yayın ve geçerliliği onaylıyorum', aciklama: null, ozet: 'Yayınlandı',
@@ -47,10 +49,13 @@ describe('Görevlerim', () => {
     await within(tablo).findByText('Talebi sınıflandır');
     expect(screen.getByText('Deneme Yönetici. 2 iş sizi bekliyor, 1 tanesi hedef süreyi aştı.')).toBeTruthy();
     expect(within(tablo).getByText('3 / 1 iş günü')).toBeTruthy();
-    // Karantina, frozen zone, ilk parça ve uyum sahibi modül bağlanınca gelir; sıfır uydurulmaz.
-    expect(screen.getAllByText('Veri yok')).toHaveLength(4);
+    // Donmuş plan ve uyum sahibi modül bağlanınca gelir; sıfır uydurulmaz. Bekleyen karar ve ilk parça kayıttan sayılır (DY-5).
+    expect(screen.getAllByText('Veri yok')).toHaveLength(2);
+    const kutu = (ad: string) => screen.getByText(ad).closest('.tc-sayi-govde') as HTMLElement;
+    expect(within(kutu('Karar bekleyen üretim emri')).getByText('2')).toBeTruthy();
+    expect(within(kutu('Bekleyen ilk parça kontrolü')).getByText('0')).toBeTruthy();
     const hat = screen.getByRole('list', { name: 'Değişiklik hattı' });
-    expect(within(hat).getByText('Disposition').previousElementSibling?.textContent).toBe('3');
+    expect(within(hat).getByText('Etki kararları').previousElementSibling?.textContent).toBe('3');
     expect(within(hat).getByText('Yayın onayı').previousElementSibling?.textContent).toBe('0');
     expect(within(hat).getByText('Kapandı (90 gün)').previousElementSibling?.textContent).toBe('4');
     expect(within(hat).getAllByRole('listitem')).toHaveLength(7);
@@ -127,12 +132,33 @@ describe('Yeni değişiklik talebi', () => {
     expect(gonderim?.istekKimligi).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it('eksik başlık ve parça kendi alanında yazar; ön tip seçilmezse tahmin gönderilmez', async () => {
+    const cagrilar = kur();
+    ac('/degisiklik-yonetimi');
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeni değişiklik talebi' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Yeni değişiklik talebi' });
+    const gonder = within(pencere).getByRole('button', { name: 'Talebi gönder' });
+    fireEvent.click(gonder);
+    expect(within(pencere).getByText('Başlık yazın.')).toBeTruthy();
+    expect(within(pencere).getByText('En az bir parça seçin.')).toBeTruthy();
+    expect(document.activeElement, 'ilk eksik alan').toBe(within(pencere).getByLabelText(/Başlık/));
+    expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
+    fireEvent.change(within(pencere).getByLabelText(/Başlık/), { target: { value: 'Pah ekle' } });
+    fireEvent.click(gonder);
+    expect(document.activeElement).toBe(within(pencere).getByLabelText('Parça ara'));
+    fireEvent.click(await within(pencere).findByLabelText('DNM-11 · Deneme flanş'));
+    expect((within(pencere).getByLabelText('Ön tip') as HTMLSelectElement).selectedOptions[0]?.textContent).toBe('Bilmiyorum');
+    fireEvent.click(gonder);
+    await waitFor(() => { expect(cagrilar.find((c) => c.yontem === 'POST')?.govde).toMatchObject({ onSinif: null, malzemeIdleri: [11] }); });
+  });
+
   it('çift tıklamada tek talep isteği gider', async () => {
     const cagrilar = kur();
     ac('/degisiklik-yonetimi');
     fireEvent.click(await screen.findByRole('button', { name: 'Yeni değişiklik talebi' }));
     const pencere = await screen.findByRole('dialog', { name: 'Yeni değişiklik talebi' });
     fireEvent.change(within(pencere).getByLabelText(/Başlık/), { target: { value: 'Pah ekle' } });
+    fireEvent.click(await within(pencere).findByLabelText('DNM-11 · Deneme flanş'));
     const dugme = within(pencere).getByRole('button', { name: 'Talebi gönder' });
     fireEvent.click(dugme);
     fireEvent.click(dugme);

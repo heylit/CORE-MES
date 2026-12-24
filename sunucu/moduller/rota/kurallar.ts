@@ -928,7 +928,7 @@ export interface FarkAdimi {
   bilesenler: readonly { ad: string; miktar: string }[];
 }
 
-const BAGIMLILIK_ADI: Record<Bagimlilik, string> = { bagimsiz: 'bağımsız', bekleyen: 'bekleyen', akisli: 'akışlı' };
+export const BAGIMLILIK_ADI: Record<Bagimlilik, string> = { bagimsiz: 'bağımsız', bekleyen: 'bekleyen', akisli: 'akışlı' };
 
 // Adımlar OP numarasıyla eşlenir: numara kalıcı olduğu için aynı numara aynı adımdır.
 export function revizyonFarki(eski: readonly FarkAdimi[], yeni: readonly FarkAdimi[]): string[] {

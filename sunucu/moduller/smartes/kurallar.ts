@@ -2536,6 +2536,8 @@ export const HAREKET_ILETILERI = {
   ikiYerde: 'İki yerde başlatıldı: çalışmayı terminal başlattı; SmartES hareketi yazılmadı.',
   kisiBitirdi: 'Adımı CORE’da bir kişi bitirdi; SmartES’in yeni satırı onu kendiliğinden açmaz.',
   eskiSatir: 'Adım bitmiş ve SmartES satırı 12 saatten eski ya da ardından yenisi açılmış; adım yeniden açılmaz.',
+  // 4943: değişiklik emriyle hurdaya ya da yeniden oluşturmaya ayrılmış emrin SmartES'te yapılmış işi.
+  kararliSayim: 'SmartES’te üretildiyse sayımını reddedin.',
 } as const;
 
 // 4915: biten adımı yalnız güncel satır açar: bitmiş satırda bitişe, açık satırda son okumaya bakılır.

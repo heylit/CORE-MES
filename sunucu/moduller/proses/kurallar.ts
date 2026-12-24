@@ -6,11 +6,13 @@ import type {
 import { AZAMI_AGAC_SEVIYESI } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { ON_ROTA_SERTIFIKA_ADLARI, ON_ROTA_SERTIFIKALARI, type OnRotaSertifikasi } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import { parcaAnahtari } from '#paylasilan/atolye-sabitleri.ts';
+import type { BakilmamaNedeni } from '#paylasilan/sozlesme/proses-kural.ts';
 import type { SureOnerisiSatiri } from '#paylasilan/sozlesme/proses-sure-onerisi.ts';
 import type { OnerilenKesme, TakimGereksinimi, TakimOnerisi } from '#paylasilan/sozlesme/proses-takim-onerisi.ts';
-import type { GeometriTipi, OzellikSayimi, OzetDeligi } from '../geometri/disari.ts';
+import type { CepSayimi, GeometriTanimaDurumu, GeometriTipi, OzellikSayimi, OzetCebi, OzetDeligi, OzetKanali } from '../geometri/disari.ts';
 import {
-  DEGERLI_KOSULLAR, ESIKLI_KOSULLAR, KURAL_DELIK_TURLERI, KURAL_METIN_EN_KISA, KURAL_PARCA_TIPLERI, type KuralKosulu,
+  DEGERLI_KOSULLAR, ESIKLI_KOSULLAR, KURAL_DELIK_TURLERI, KURAL_CEP_ORANI_EN_COK, KURAL_METIN_EN_KISA, KURAL_PARCA_TIPLERI,
+  KURAL_YON_EN_AZ, KURAL_YON_EN_COK, type KuralKosulu,
 } from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
 import { capliSinif, type KesmeMalzemeGrubu, type KesmeTakimSinifi } from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
 
@@ -766,6 +768,13 @@ export function kuralParametreReddi(k: KuralParametresi): { ileti: string; alan:
   if (esikli && k.esik === null) return { ileti: 'Bu koşul eşik ister.', alan: 'esik' };
   if (!esikli && k.esik !== null) return { ileti: 'Bu koşul eşik almaz.', alan: 'esik' };
   if (k.kosul === 'delik-ld' && k.esik !== null && (k.esik < 1 || k.esik > 50)) return { ileti: 'L/D eşiği 1 ile 50 arasında olmalı.', alan: 'esik' };
+  if (k.kosul === 'isleme-yonu' && k.esik !== null && (!Number.isInteger(k.esik) || k.esik < KURAL_YON_EN_AZ || k.esik > KURAL_YON_EN_COK)) {
+    return { ileti: `Yön sayısı ${String(KURAL_YON_EN_AZ)} ile ${String(KURAL_YON_EN_COK)} arasında tam sayı olmalı.`, alan: 'esik' };
+  }
+  if (k.kosul === 'serbest-yuzey' && k.esik !== null && k.esik > 100) return { ileti: 'Yüzde en çok 100 olabilir.', alan: 'esik' };
+  if (k.kosul === 'cep-derinlik-orani' && k.esik !== null && k.esik > KURAL_CEP_ORANI_EN_COK) {
+    return { ileti: `Oran en çok ${String(KURAL_CEP_ORANI_EN_COK)} olabilir.`, alan: 'esik' };
+  }
   if (degerli && k.deger === null) return { ileti: 'Bu koşul değer ister.', alan: 'deger' };
   if (!degerli && k.deger !== null) return { ileti: 'Bu koşul değer almaz.', alan: 'deger' };
   if (k.deger === null) return null;
@@ -792,9 +801,12 @@ export function kuralTipReddi(tipAktif: boolean | null, mevcut: { operasyonTipiI
 export interface OneriSekli {
   tip: GeometriTipi | null;
   ozellik: OzellikSayimi | null;
+  tanima: GeometriTanimaDurumu | null;
+  cep: CepSayimi | null;
+  serbestYuzeyYuzde: number | null;
 }
 export interface OneriMetinleri { hamMalzeme: string | null; sartnameNotu: string | null; notlar: string | null }
-export type KuralSonucu = { tur: 'tuttu'; neden: string } | { tur: 'tutmadi' } | { tur: 'degerlendirilmedi' };
+export type KuralSonucu = { tur: 'tuttu'; neden: string } | { tur: 'tutmadi' } | { tur: 'degerlendirilmedi'; neden: BakilmamaNedeni };
 
 const sayiMetni = (x: number, basamak = 2): string => x.toLocaleString('tr-TR', { maximumFractionDigits: basamak, useGrouping: false });
 const adetli = (adet: number): string => (adet > 1 ? ` (${String(adet)} adet)` : '');
@@ -808,11 +820,51 @@ function enUc<T>(liste: readonly T[], deger: (x: T) => number, buyuk: boolean): 
   return en;
 }
 
+const tuttu = (neden: string): KuralSonucu => ({ tur: 'tuttu', neden });
+const tutmadi: KuralSonucu = { tur: 'tutmadi' };
+const bakilmadi = (neden: BakilmamaNedeni): KuralSonucu => ({ tur: 'degerlendirilmedi', neden });
+
+const toplamAdet = (adet: number, uc: string): string => (adet > 1 ? ` (${String(adet)} adet, ${uc})` : '');
+const cepOlcusu = (x: OzetCebi): string => {
+  const p = [x.derinlikMm === null ? null : `derinlik ${sayiMetni(x.derinlikMm)}`, x.keskin ? 'köşe keskin' : x.koseRadyusuMm === null ? null : `köşe R${sayiMetni(x.koseRadyusuMm)}`]
+    .filter((m) => m !== null);
+  return p.length === 0 ? '' : ` ${p.join(', ')}`;
+};
+// Delik içindeki kanal broş, vargel ya da erozyon işi olabilir: kural tutar ama neden yerini söyler.
+const yeri = (x: { delikIcinde: boolean }): string => (x.delikIcinde ? ' (delik içinde)' : '');
+function kanalSonucu(ad: string, kanallar: readonly OzetKanali[]): KuralSonucu {
+  const d = enUc(kanallar, (x) => x.genislikMm ?? Infinity, false);
+  if (d === undefined) return tutmadi;
+  return tuttu(`${ad}${yeri(d)}${d.genislikMm === null ? '' : ` ${sayiMetni(d.genislikMm)} mm`}${d.derinlikMm === null ? '' : `, derinlik ${sayiMetni(d.derinlikMm)}`}${toplamAdet(kanallar.length, 'en darı')}`);
+}
+
+// Cep, kanal ve yön koşulları (4408): tanıma eski modelde yoksa sonuç "tutmadı" değil, nedeniyle bakılmadı.
+function cepKosulu(kosul: 'cep' | 'cep-derinlik-orani' | 'kanal' | 'cevresel-kanal' | 'isleme-yonu', esik: number, sekil: OneriSekli): KuralSonucu {
+  const c = sekil.cep;
+  if (c === null) return bakilmadi(sekil.tanima === 'okunamadi' ? 'okunamadi' : sekil.tanima === 'guncel' ? 'duz-yuz-yok' : 'yeniden-okunuyor');
+  switch (kosul) {
+    case 'cep': {
+      const d = enUc(c.cepler, (x) => x.derinlikMm ?? -1, true);
+      return d === undefined ? tutmadi : tuttu(`Cep${yeri(d)}${cepOlcusu(d)}${toplamAdet(c.cepler.length, 'en derini')}`);
+    }
+    case 'cep-derinlik-orani': {
+      // Köşesi olmayan açık cepte oran aranmaz; ölçüsü okunamayan cep "tutmadı" sayılmaz.
+      const oran = (x: OzetCebi): number | null => (x.derinlikMm === null || x.koseRadyusuMm === null || x.koseRadyusuMm <= 0 ? null : x.derinlikMm / x.koseRadyusuMm);
+      const keskin = c.cepler.find((x) => x.keskin);
+      if (keskin !== undefined) return tuttu(`Cep${yeri(keskin)}${keskin.derinlikMm === null ? '' : `: derinlik ${sayiMetni(keskin.derinlikMm)}`}, köşe keskin`);
+      const d = enUc(c.cepler.filter((x) => (oran(x) ?? 0) >= esik), (x) => oran(x) ?? 0, true);
+      if (d !== undefined) return tuttu(`Cep${yeri(d)}${cepOlcusu(d)}: oran ${sayiMetni(oran(d) ?? 0, 1)} ≥ ${sayiMetni(esik, 1)}`);
+      return c.cepler.some((x) => oran(x) === null && (x.kapali || x.koseRadyusuMm !== null)) ? bakilmadi('olcu') : tutmadi;
+    }
+    case 'kanal': return kanalSonucu('Kanal', c.kanallar);
+    case 'cevresel-kanal': return sekil.tip === 'donel' ? kanalSonucu('Çevresel kanal', c.cevreselKanallar) : tutmadi;
+    case 'isleme-yonu': return c.islemeYonu >= esik ? tuttu(`${String(c.islemeYonu)} işleme yönü (delik, cep, kanal) ≥ ${sayiMetni(esik)}`) : tutmadi;
+  }
+}
+
 export function kuralEslesmesi(
   k: { kosul: KuralKosulu; esik: number | null; deger: string | null }, sekil: OneriSekli, metinler: OneriMetinleri, sertifikalar: readonly string[],
 ): KuralSonucu {
-  const tuttu = (neden: string): KuralSonucu => ({ tur: 'tuttu', neden });
-  const tutmadi: KuralSonucu = { tur: 'tutmadi' };
   if (k.kosul === 'metin') {
     const aranan = parcaAnahtari(k.deger ?? '');
     if (aranan === '') return tutmadi;
@@ -824,11 +876,11 @@ export function kuralEslesmesi(
     return s !== null && sertifikalar.includes(s) ? tuttu(`Sertifika gereksinimi: ${ON_ROTA_SERTIFIKA_ADLARI[s] ?? s}`) : tutmadi;
   }
   if (k.kosul === 'tip') {
-    if (sekil.tip === null) return { tur: 'degerlendirilmedi' };
+    if (sekil.tip === null) return bakilmadi('sekil');
     return sekil.tip === k.deger ? tuttu(`Parça tipi ${PARCA_TIPI_ADI[sekil.tip]}`) : tutmadi;
   }
   const o = sekil.ozellik;
-  if (o === null) return { tur: 'degerlendirilmedi' };
+  if (o === null) return bakilmadi('sekil');
   const esik = k.esik ?? 0;
   switch (k.kosul) {
     case 'delik-ld': {
@@ -858,6 +910,18 @@ export function kuralEslesmesi(
       return o.pahSayisi > 0 ? tuttu(`${String(o.pahSayisi)} pah`) : tutmadi;
     case 'havsa':
       return o.havsaSayisi > 0 ? tuttu(`${String(o.havsaSayisi)} havşa ya da kademe`) : tutmadi;
+    case 'serbest-yuzey': {
+      // Şekil okunduysa pay yalnız IGES'te bilinmez.
+      const y = sekil.serbestYuzeyYuzde;
+      if (y === null) return bakilmadi('iges');
+      return y >= esik ? tuttu(`Serbest yüzey %${sayiMetni(y, 1)} ≥ %${sayiMetni(esik, 1)}`) : tutmadi;
+    }
+    case 'cep':
+    case 'cep-derinlik-orani':
+    case 'kanal':
+    case 'cevresel-kanal':
+    case 'isleme-yonu':
+      return cepKosulu(k.kosul, esik, sekil);
   }
 }
 

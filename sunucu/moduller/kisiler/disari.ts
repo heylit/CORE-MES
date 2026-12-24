@@ -61,6 +61,11 @@ export async function kisilerinIslemleri(db: Db): Promise<Map<number, Islem[]>> 
   return new Map((await kisiIslemSatirlari(db)).map((k) => [k.id, islemleriBirlestir(k.butun_islemler, k.islemler)]));
 }
 
+// Rolden ya da kişiye verilen ek işlemden gelen işlemler; bayraklı rolün "bütün işlemler"i sayılmaz (4952: kurulda birim yetkilisi).
+export async function kisilerinVerilenIslemleri(db: Db): Promise<Map<number, Islem[]>> {
+  return new Map((await kisiIslemSatirlari(db)).map((k) => [k.id, islemleriBirlestir(false, k.islemler)]));
+}
+
 // 4507 (Risk T2-1): işlem kişinin rolünde kendi satırıyla mı var. Bayraklı rolün "bütün işlemler"i ve kişiye verilen ek işlem sayılmaz.
 export async function rolIslemiVar(db: Db, kisiId: number, islem: Islem): Promise<boolean> {
   return (await kisiRolIslemSatirlari(db, kisiId)).some((k) => k.islemler.includes(islem));

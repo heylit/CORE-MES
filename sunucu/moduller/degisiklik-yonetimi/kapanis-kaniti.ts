@@ -2,11 +2,11 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Gecerlilik } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { malzemelerinParcaCizimleri, malzemeninTeknikResimleri } from '../belge-merkezi/disari.ts';
 import { malzemeAra } from '../malzemeler/disari.ts';
-import { revizyonRotalari } from '../rota/disari.ts';
+import { revizyonRotalari, revizyonYururlukleri } from '../rota/disari.ts';
 import { bilesenIzleri, malzemelerinUretimIzleri } from '../uretim-emirleri/disari.ts';
 import {
-  SABITLENEN_OGELER, emirSerisiUyumu, gecirilmedi, kalemHali, kalemUretimKaniti, operasyonUretimKosulu, seriEsigi, seriGrubuUyumu, seriIsiSonraMi,
-  seriUretimKosulu, sonUrunHali, uyumsuzSeriKosulu, yeniBeklenir,
+  SABITLENEN_OGELER, emirSerisiUyumu, eskideKalis, gecirilmedi, kalemHali, kalemUretimKaniti, operasyonUretimKosulu, seriEsigi, seriGrubuUyumu, seriIsiSonraMi,
+  seriUretimKosulu, sonUrunHali, uretilenBilesenler, uyumsuzSeriKosulu, yeniBeklenir,
 } from './kapanis-kurallari.ts';
 import type { EmirKarari, KanitKalemi, KanitOgesi, SeriOzeti, UretimIzi } from './kapanis-kurallari.ts';
 import type { KosulSonucu } from './kurallar.ts';
@@ -36,6 +36,7 @@ async function kanitKalemleri(
   const degisen = ogeler.filter((o) => o.yeniRevizyonId !== null);
   const rotaRevizyonlari = [...degisen.filter((o) => o.tur === 'rota').map((o) => o.yeniRevizyonId!), ...izler.flatMap((e) => e.rotaRevizyonId ?? [])];
   const rotaIdleri = degisen.some((o) => o.tur === 'rota') ? await revizyonRotalari(db, [...new Set(rotaRevizyonlari)]) : new Map<number, number>();
+  const yururluk = new Map([...await revizyonYururlukleri(db, [...rotaIdleri.keys()])].map(([id, r]) => [id, r.yururlugeAlma]));
   const cizimler = degisen.some((o) => o.tur === 'cizim') ? await malzemelerinParcaCizimleri(db, kalemler.map((k) => k.malzemeId)) : new Map();
   const sonuc: KanitKalemi[] = [];
   for (const k of kalemler) {
@@ -43,11 +44,12 @@ async function kanitKalemleri(
     for (const o of degisen.filter((x) => x.kalemId === k.id)) {
       const yeniId = o.yeniRevizyonId!;
       if (!SABITLENEN_OGELER.includes(o.tur)) kendi.push({ tip: 'zaman' });
-      else if (o.tur === 'rota') kendi.push({ tip: 'rota', yeniId, rotaIdleri });
+      else if (o.tur === 'rota') kendi.push({ tip: 'rota', yeniId, rotaIdleri, yururluk });
       else {
-        const siralar = new Map<number, number>((cizimler.get(k.malzemeId)?.revizyonlar ?? []).map((r: { revizyonId: number; sira: number }) => [r.revizyonId, r.sira]));
+        const revizyonlar: { revizyonId: number; sira: number; yayinlandi: string }[] = cizimler.get(k.malzemeId)?.revizyonlar ?? [];
+        const siralar = new Map(revizyonlar.map((r) => [r.revizyonId, r.sira]));
         // Emre sabitlenen çizim kartın tek parça çizimidir; başka bir teknik resim değiştiyse ölçü yayınlanmış olması ve zamandır.
-        if (siralar.has(yeniId)) kendi.push({ tip: 'cizim', yeniId, siralar });
+        if (siralar.has(yeniId)) kendi.push({ tip: 'cizim', yeniId, siralar, yayin: new Map(revizyonlar.map((r) => [r.revizyonId, r.yayinlandi])) });
         else {
           const taslak = (await malzemeninTeknikResimleri(db, k.malzemeId)).some((r) => r.revizyonId === yeniId && r.durum === 'taslak');
           kendi.push({ tip: taslak ? 'yayinlanmadi' : 'zaman' });
@@ -90,18 +92,25 @@ export async function kapanisKaniti(
     else kararlar.set(k.hedefId, { kod: k.verilenKod, verilme: k.verilme });
   }
 
+  const kilitliMi = (e: UretimIzi): boolean => kalemler.some((k) => k.yeniParca === null && k.malzemeId === e.malzemeNo && eskideKalis(k.ogeler, e) === 'gecirilemez');
+
   if (gecerlilik.tur === 'seri') {
     if (seriOzetiCozucusu === null) return { uyumsuzSeri: SERI_BAGLI_DEGIL, yeniRevizyonlaUretim: SERI_BAGLI_DEGIL, kalemKaniti };
     const ozetler = await seriOzetiCozucusu(db, sonUrunEmirleri.map((e) => ({ uretimEmriId: e.id, esik: yayin })));
     const gruplar = ozetler.flatMap((ozet) => {
       const e = sonUrunEmirleri.find((x) => x.id === ozet.uretimEmriId);
       if (e === undefined) return [];
-      return [{ ozet, e, bitti: e.bitti, hal: sonUrunHali(kalemler, e, bilesenler.filter((b) => b.emirId === e.id).map((b) => b.iz), ozet.sonra, yayin) }];
+      const kendiBilesenleri = bilesenler.filter((b) => b.emirId === e.id).map((b) => b.iz);
+      return [{
+        ozet, e, bitti: e.bitti, hal: sonUrunHali(kalemler, e, kendiBilesenleri, ozet.sonra, yayin),
+        kilitli: [e, ...uretilenBilesenler(kendiBilesenleri)].some(kilitliMi), suruyor: [e, ...kendiBilesenleri].some((iz) => iz.acik),
+      }];
     });
     return {
       uyumsuzSeri: uyumsuzSeriKosulu(gruplar.map((x) => ({
         emirNo: x.e.emirNo, sonuc: seriGrubuUyumu(x.ozet, x.hal, gecerlilik.ilkSeri, kararlar.get(x.e.id)?.kod === 'eskiyle_tamamla_sapma'),
         gecirilmedi: gecirilmedi(kararlar.get(x.e.id), kalemler.find((k) => k.malzemeId === x.e.malzemeNo)?.ogeler ?? [], x.e),
+        kilitli: x.kilitli, suruyor: x.suruyor,
       }))),
       yeniRevizyonlaUretim: seriUretimKosulu(gruplar, gecerlilik.ilkSeri),
       kalemKaniti,
@@ -122,7 +131,7 @@ export async function kapanisKaniti(
       const x = emirler.find(({ e }) => e.id === ozet.uretimEmriId);
       return x === undefined ? [] : [{
         emirNo: x.e.emirNo, sonuc: emirSerisiUyumu(ozet, kalemHali(x.kalem.ogeler, x.e, seriIsiSonraMi(ozet.sonra, x.e, yayin)), true),
-        gecirilmedi: gecirilmedi(kararlar.get(x.e.id), x.kalem.ogeler, x.e),
+        gecirilmedi: gecirilmedi(kararlar.get(x.e.id), x.kalem.ogeler, x.e), kilitli: kilitliMi(x.e), suruyor: x.e.acik,
       }];
     })),
     yeniRevizyonlaUretim,

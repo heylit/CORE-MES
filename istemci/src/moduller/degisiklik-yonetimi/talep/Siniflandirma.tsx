@@ -37,8 +37,9 @@ export function Siniflandirma({ talep }: { talep: TalepCevabi }) {
   const komut = useKomut(`${KOK}/talepler/${talep.id}/siniflandir`, () => {}, 'Talep sınıflandırılamadı');
   const sorular = gorunenSorular(cevaplar);
   const oneri = onerilenSinif(cevaplar);
-  // Seçim yapılmadıysa önerilen sınıf, öneri yoksa açanın ön tipi; o da yoksa D1 (prototipte listenin ilki).
-  const sinif = secilenSinif ?? (oneri !== null && oneri !== 'planlama' ? oneri : talep.onSinif ?? 'D1');
+  // Seçim yapılmadıysa önerilen sınıf, öneri yoksa açanın ön tipi; o da yoksa boş: en ağır sınıf kendiliğinden seçilmez.
+  const sinif = secilenSinif ?? (oneri !== null && oneri !== 'planlama' ? oneri : talep.onSinif);
+  const [sinifHatasi, sinifHatasiYaz] = useState<string | undefined>(undefined);
 
   const cevapla = (soru: SiniflandirmaSorusu, c: Cevap) => {
     cevaplarYaz((onceki) => {
@@ -48,8 +49,9 @@ export function Siniflandirma({ talep }: { talep: TalepCevabi }) {
     });
     secilenSinifYaz(null);
   };
-  const gerekceGerekir = sinifGerekcesiGerekir(cevaplar, sinif);
+  const gerekceGerekir = sinif !== null && sinifGerekcesiGerekir(cevaplar, sinif);
   const gonder = () => {
+    if (sinif === null) { sinifHatasiYaz('Soruları yanıtlayın ya da sınıfı seçin.'); return; }
     if (gerekceGerekir && not.trim() === '') { notHatasiYaz(SINIF_GEREKCESI_ILETISI); return; }
     notHatasiYaz(undefined);
     const govde: SiniflandirGovdesi = { sinif, aciliyet, cevaplar, not, surum: talep.surum };
@@ -60,7 +62,7 @@ export function Siniflandirma({ talep }: { talep: TalepCevabi }) {
     <Kart baslik="Sınıflandırma">
       <div className="tc-dy-form">
         <p className="tc-dy-soluk">
-          Sorular, değişikliğin tasarım mı, proses mi, yoksa yalnızca planlama verisi mi olduğunu ayırır. Planlama verisi (süre, tezgâh tercihi) ECO gerektirmez.
+          Sorular, değişikliğin tasarım mı, proses mi, yoksa yalnızca planlama verisi mi olduğunu ayırır. Planlama verisi (süre, tezgâh tercihi) değişiklik emri gerektirmez.
         </p>
         <ul className="tc-dy-sorular">
           {sorular.map((s) => (
@@ -72,13 +74,13 @@ export function Siniflandirma({ talep }: { talep: TalepCevabi }) {
         </ul>
         {oneri === 'planlama' && (
           <p className="tc-dy-not tc-dy-not-uyari">
-            Bu bir planlama parametresi değişikliği. ECO gerekmez; planlama parametresi olarak ilgili modülde sürümlenir.
+            Bu bir planlama parametresi değişikliği. Değişiklik emri gerekmez; planlama parametresi olarak ilgili modülde sürümlenir.
             Bu cevaplarla talep sınıflandırılamaz; cevaplar yanlışsa düzeltin.
           </p>
         )}
         {oneri !== null && oneri !== 'planlama' && <p className="tc-dy-not tc-dy-not-tamam">Önerilen sınıf: <strong>{SINIF_ADLARI[oneri]}</strong></p>}
         <div className="tc-dy-satir tc-dy-satir-alt">
-          <Secim etiket="Sınıf" value={sinif} onChange={(e) => { secilenSinifYaz(e.target.value as Sinif); }} secenekler={SINIFLAR.map((s) => ({ deger: s, baslik: SINIF_ADLARI[s] }))} />
+          <Secim etiket="Sınıf" value={sinif ?? ''} bosSecenek={sinif === null ? 'Seçin' : undefined} hata={sinif === null ? sinifHatasi : undefined} onChange={(e) => { secilenSinifYaz(e.target.value as Sinif); }} secenekler={SINIFLAR.map((s) => ({ deger: s, baslik: SINIF_ADLARI[s] }))} />
           <Secim etiket="Aciliyet" value={aciliyet} onChange={(e) => { aciliyetYaz(e.target.value as Aciliyet); }} secenekler={ACILIYETLER.map((a) => ({ deger: a, baslik: ACILIYET_ADLARI[a] }))} />
           <Girdi etiket={gerekceGerekir ? 'Gerekçe' : 'Not'} value={not} onChange={(e) => { notYaz(e.target.value); }}
             placeholder={gerekceGerekir ? 'Önerilenden farklı sınıfın nedeni' : 'İsteğe bağlı'} maxLength={1000} required={gerekceGerekir} hata={notHatasi} />

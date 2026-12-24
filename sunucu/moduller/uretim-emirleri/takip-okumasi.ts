@@ -1,5 +1,4 @@
 import type { Db } from '#cekirdek/db.ts';
-import { BEKLEME_NEDENI_ADLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { CalismaDurumu, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { durusNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { emirlerinHazirliklari } from './hazirlik.ts';
@@ -7,6 +6,7 @@ import { hazirlikMaddeTanimlari } from './hazirlik-maddeleri.ts';
 import { fasonOzeti } from './is-emri-servis.ts';
 import { adimOnculleri, adimTuketimi, baslatilabilirAdimlar, calismaDurumu, fasonMu, grupla } from './kurallar.ts';
 import * as s from './sorgular.ts';
+import { emirBeklemeleri } from './karar-bekleyen.ts';
 
 // 4705: operatörün iş panosu (Arkon) emrin bütün adımlarını tek seferde okur; sorgu sayısı emir sayısıyla büyümez. İptal adım gelmez.
 // Yetki ve kapsam denetlemez; çağıran denetler.
@@ -34,7 +34,7 @@ export async function takipAdimlari(db: Db, emirIdleri: readonly number[]): Prom
   if (idler.length === 0) return new Map();
   const satirlar = (await s.adimDurumlariGetir(db, idler)).filter((a) => a.durum !== 'iptal');
   const hareketler = grupla(await s.fasonHareketleriGetir(db, satirlar.filter(fasonMu).map((a) => a.id)), (h) => h.isEmriId);
-  const bekletmeler = new Map((await s.aktifBekletmeler(db, idler)).map((b) => [b.uretimEmriId, BEKLEME_NEDENI_ADLARI[b.neden]]));
+  const bekletmeler = new Map((await emirBeklemeleri(db, idler)).map((b) => [b.uretimEmriId, b.ad]));
   const durusNedeni = new Map((await s.sonOlaylariGetir(db, idler)).flatMap((o) => (o.olay === 'durdur' && o.durusNedeniId !== null ? [[o.emirId, o.durusNedeniId] as const] : [])));
   const nedenler = new Map(durusNedeni.size === 0 ? [] : (await durusNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n]));
   const simdi = Date.parse(await s.anAl(db));

@@ -153,7 +153,7 @@ function EmirPaneli({ id }: { id: number }) {
         <dt>Müşteri onayı</dt><dd className="tc-dy-mono">{d.musteriReferansi ?? '—'}</dd>
         <dt>Bekleyen karar</dt><dd>{d.kararlar.filter((k) => k.verilenKod === null).length}</dd>
         <dt>İlk parça</dt><dd>{d.fai.length === 0 ? '—' : `${d.fai.filter((f) => f.durum === 'bekliyor').length} bekliyor`}</dd>
-        <dt>ECN</dt><dd>{ecnBekleyen === null ? '—' : ecnBekleyen === 0 ? 'Bütün bölümler uyguladı' : `${ecnBekleyen} bölüm bekliyor`}</dd>
+        <dt>Bildirim</dt><dd>{ecnBekleyen === null ? '—' : ecnBekleyen === 0 ? 'Bütün bölümler uyguladı' : `${ecnBekleyen} bölüm bekliyor`}</dd>
         {d.kapanis !== null && <><dt>Kapanış</dt><dd>{tarihMetni(d.kapanis)}</dd></>}
       </dl>
     </>

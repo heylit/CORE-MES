@@ -37,7 +37,7 @@ const SAPMA_SUTUNLARI: readonly Sutun<SapmaSatiri>[] = [
 
 const STOK_HALI: Readonly<Record<StokHali, { ad: string; ton: RozetTonu }>> = {
   serbest: { ad: 'Serbest', ton: 'tamam' }, eski_yedek: { ad: 'Eski konfigürasyon yedeği', ton: 'pasif' },
-  hurda: { ad: 'Hurda', ton: 'hata' }, rework: { ad: 'Rework', ton: 'pasif' },
+  hurda: { ad: 'Hurda', ton: 'hata' }, rework: { ad: 'Yeniden işlem', ton: 'pasif' },
 };
 
 const STOK_SUTUNLARI: readonly Sutun<RevizyonStokSatiri>[] = [
@@ -159,7 +159,7 @@ export function Izlenebilirlik() {
     <div className="tc-dy">
       <SayfaBasligi
         baslik="İzlenebilirlik" simge="search"
-        alt="Seri bazlı as-built: üretildiği revizyon, mod seviyesi, bileşenler, fiilen çalışan NC programları ve sapmalar. Konfigürasyonu uyumsuz seri sevk edilemez."
+        alt="Seri bazında üretilen konfigürasyon: üretildiği revizyon, mod seviyesi, bileşenler, fiilen çalışan NC programları ve sapmalar. Konfigürasyonu uyumsuz seri sevk edilemez."
       />
       <div className="tc-dy-liste-ayrinti">
         <Kart baslik="Seriler" simge="list">

@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
-import type { OperasyonOnerileriCevabi, OperasyonOnerisi, operasyonOnerileriSorgusu } from '#paylasilan/sozlesme/proses-kural.ts';
+import { BAKILMAMA_NEDENLERI } from '#paylasilan/sozlesme/proses-kural.ts';
+import type { BakilmamaNedeni, OperasyonOnerileriCevabi, OperasyonOnerisi, operasyonOnerileriSorgusu } from '#paylasilan/sozlesme/proses-kural.ts';
 import { malzemeOzellikOzeti } from '../geometri/disari.ts';
 import { aktifIstasyonlar, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
@@ -13,12 +14,12 @@ type Sorgu = ReturnType<typeof operasyonOnerileriSorgusu.parse>;
 // kaydetmemiş olabilir). Şekil malzemenin seçili 3B modelinden; kartsız parçada yalnız metin ve sertifika kuralları değerlendirilir.
 // Sonuç saklanmaz, hiçbir şey yazılmaz. Pasif kural ve tipi kullanımdan kalkmış kural öneri vermez ve kural sayısına girmez.
 export async function operasyonOnerileri(db: Db, s: Sorgu): Promise<OperasyonOnerileriCevabi> {
-  let sekil: OneriSekli = { tip: null, ozellik: null };
+  let sekil: OneriSekli = { tip: null, ozellik: null, tanima: null, cep: null, serbestYuzeyYuzde: null };
   let sekilDurumu: OperasyonOnerileriCevabi['sekil'] = 'kartsiz';
   if (s.malzemeNo !== undefined) {
     if (!(await malzemeOzetleri(db, [s.malzemeNo])).has(s.malzemeNo)) throw bulunamadi('Malzeme kartı bulunamadı.');
     const g = await malzemeOzellikOzeti(db, s.malzemeNo);
-    sekil = { tip: g.tip, ozellik: g.ozellik };
+    sekil = { tip: g.tip, ozellik: g.ozellik, tanima: g.tanima, cep: g.cep, serbestYuzeyYuzde: g.serbestYuzeyYuzde };
     sekilDurumu = g.durum;
   }
   const tipler = new Map((await operasyonTipleri(db)).map((t) => [t.id, t]));
@@ -27,11 +28,11 @@ export async function operasyonOnerileri(db: Db, s: Sorgu): Promise<OperasyonOne
   const istasyonlar = new Set((await aktifIstasyonlar(db)).map((i) => i.id));
   const metinler = { hamMalzeme: s.hamMalzeme ?? null, sartnameNotu: s.sartnameNotu ?? null, notlar: s.notlar ?? null };
   const sertifikalar = s.sertifika === undefined ? [] : Array.isArray(s.sertifika) ? s.sertifika : [s.sertifika];
-  let degerlendirilmeyen = 0;
+  const bakilmayan = new Map<BakilmamaNedeni, number>();
   const oneriler: OperasyonOnerisi[] = [];
   for (const k of kurallar) {
     const sonuc = kuralEslesmesi({ kosul: k.kosul, esik: k.esik === null ? null : Number(k.esik), deger: k.deger }, sekil, metinler, sertifikalar);
-    if (sonuc.tur === 'degerlendirilmedi') degerlendirilmeyen += 1;
+    if (sonuc.tur === 'degerlendirilmedi') bakilmayan.set(sonuc.neden, (bakilmayan.get(sonuc.neden) ?? 0) + 1);
     if (sonuc.tur !== 'tuttu') continue;
     const t = tipler.get(k.operasyonTipiId)!;
     oneriler.push({
@@ -42,6 +43,9 @@ export async function operasyonOnerileri(db: Db, s: Sorgu): Promise<OperasyonOne
       },
     });
   }
-  return { sekil: sekilDurumu, kuralSayisi: kurallar.length, degerlendirilmeyen, oneriler };
+  const bakilmayanlar = BAKILMAMA_NEDENLERI.flatMap((neden) => { const sayi = bakilmayan.get(neden); return sayi === undefined ? [] : [{ neden, sayi }]; });
+  return {
+    sekil: sekilDurumu, kuralSayisi: kurallar.length, degerlendirilmeyen: bakilmayanlar.reduce((t, b) => t + b.sayi, 0), bakilmayanlar, oneriler,
+  };
 }
 

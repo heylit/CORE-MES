@@ -10,7 +10,7 @@ import { kosulCumlesi } from './operasyon-kurali.ts';
 import { OperasyonKuraliFormu } from './OperasyonKuraliFormu.tsx';
 import './proses.css';
 
-const ORNEKLER = ['Dönel parça → Torna', 'Kör delik L/D ≥ 5 → Derin delme', 'Diş adayı delik var → Kılavuz', 'Şartnamede "ısıl işlem" → Fason ısıl işlem'];
+const ORNEKLER = ['Dönel parça → Torna', 'Kör delik L/D ≥ 5 → Derin delme', 'Diş adayı delik var → Kılavuz', 'İşleme yönü ≥ 3 → 5 eksen freze', 'Şartnamede "ısıl işlem" → Fason ısıl işlem'];
 
 function sutunlar(yazabilir: boolean, duzenle: (k: OperasyonKurali) => void): Sutun<OperasyonKurali>[] {
   return [

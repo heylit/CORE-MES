@@ -24,6 +24,7 @@ export const BILDIRIM: RolParcasi = {
   satis: ['sayfa.bildirim-merkezi', 'sayfa.onaylar'],
   sevkiyat: ['sayfa.bildirim-merkezi'],
   takimhane_operatoru: ['sayfa.bildirim-merkezi'],
+  tasarim: ['sayfa.bildirim-merkezi'],
   uretim_muduru: ['sayfa.bildirim-merkezi', 'sayfa.onaylar'],
   vardiya_sorumlusu: ['sayfa.bildirim-merkezi', 'sayfa.onaylar'],
 };

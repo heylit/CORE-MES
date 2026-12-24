@@ -276,6 +276,42 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     expect(istekler.find((i) => i.yol === '/rota/revizyonlar/72/onayla')?.govde).toMatchObject({ yururlugeAl: true });
   }, 30000);
 
+  // 4952: revizyon hiçbir değişiklik emrinde değil. Durdurur ayarında onay yazılır, revizyon onaylı bekler.
+  const EMIRSIZ = { neden: 'emirsiz-yururluk', tur: 'rota-operasyon', malzemeler: [{ malzemeId: 41, kod: 'ORN-41', ad: null }], musteriOnayi: [] };
+  const onayaBasla = async () => {
+    const bolge = await bolumAc();
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'Onayla' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla ve yürürlüğe al' }));
+  };
+  it('4952: Uyarır ayarında rota onayı sorar; sürdürülünce onay işaretiyle yeniden gider', async () => {
+    const istekler = sunucuKur(YONETICI, {
+      durum: rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'onay', 2)]),
+      yazmalar: { 'POST /rota/revizyonlar/72/onayla': (g: unknown) => ((g as { emirsizOnay?: true }).emirsizOnay === true
+        ? json(200, { id: 72, durum: 'yururlukte', surum: 3 })
+        : json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Bu revizyon değişiklik emrinde yok.', ayrinti: { ...EMIRSIZ, kip: 'uyar' } })) },
+    });
+    rrAc('/recete-rota/schema');
+    await onayaBasla();
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Bu revizyon değişiklik emrinde yok' })).getByRole('button', { name: 'Yürürlüğe al' }));
+    await screen.findByText(/Rev B yürürlüğe girdi/);
+    const onaylar = istekler.filter((i) => i.yol === '/rota/revizyonlar/72/onayla').map((i) => i.govde as Record<string, unknown>);
+    expect(onaylar).toHaveLength(2);
+    expect(onaylar[0]).not.toHaveProperty('emirsizOnay');
+    expect(onaylar[1]).toMatchObject({ yururlugeAl: true, emirsizOnay: true });
+  }, 30000);
+
+  it('4952: Durdurur ayarında onay yazılır, yürürlüğe girdiği söylenmez', async () => {
+    const istekler = sunucuKur(YONETICI, {
+      durum: rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'onay', 2)]),
+      yazmalar: { 'POST /rota/revizyonlar/72/onayla': () => json(200, { id: 72, durum: 'onayli', surum: 3, yururlukEngeli: { ...EMIRSIZ, kip: 'durdur' } }) },
+    });
+    rrAc('/recete-rota/schema');
+    await onayaBasla();
+    expect(await screen.findByText(/Onayınız kaydedildi; revizyon onaylı bekliyor\./)).toBeTruthy();
+    expect(screen.queryByText(/yürürlüğe girdi\./)).toBeNull();
+    expect(istekler.filter((i) => i.yol === '/rota/revizyonlar/72/onayla')).toHaveLength(1);
+  }, 30000);
+
   it('4521: "Yalnızca onayla" Rota işlemleri menüsünden yürürlüğe almadan onaylar', async () => {
     const istekler = sunucuKur(YONETICI, {
       durum: rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3), revizyonOrnegi('72', 'B', 'onay', 2)]),

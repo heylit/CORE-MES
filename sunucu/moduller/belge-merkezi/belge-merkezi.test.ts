@@ -14,10 +14,10 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
   belgeAcVeBagla, kaydaBagla, kaydaBagliBelgeler, kayitlaraBagliBelgeler, kayitlaraBagliYayindakiBelgeler, kayittakiBelgeDosyasi, kayittanKaldir, revizyonKodlari, yayindakiBelgeDosyasi, yayindakiBelgeler,
-  kayitlarinKucukResimleri, yayindakiOnizleme, yayindakiOnizlemeKaresi,
+  kayitlarinKucukResimleri, yayindakiOnizleme, yayindakiOnizlemeKaresi, yayinlayabilenler,
 } from './disari.ts';
 import { ILETILER } from './kurallar.ts';
-import { dogrulama } from '#cekirdek/hata.ts';
+import { cakisma } from '#cekirdek/hata.ts';
 import { ecoKapisiKaydet, malzemelerinParcaCizimleri, malzemeninModelRevizyonlari, malzemeninTeknikResimleri, revizyonDosyasiIndir } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -1002,6 +1002,84 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.equal((await malzemeBelgesiEkle(operator, ikinci, '3b-model', step(), { acilis: true })).statusCode, 403, 'yetki değişmez');
     });
 
+    test('4966: yayınlayamayanın eklediği 3B model, belge başına bir görev olarak yalnız yayınlayabilenlere gider; yayın, arşiv ve silme görevi kapatır', async () => {
+      const no = await kartAc();
+      type Gorev = { baslik: string; metin: string; acik: boolean };
+      const gorevler = (o: Oturum, belgeId: number) => vt().sorgu<Gorev>(
+        "SELECT baslik, metin, okundu IS NULL AS acik FROM bildirim_kaydi WHERE kisi_id = $1 AND tur = 'belge-merkezi.model-yayin-bekliyor' AND yol = $2 ORDER BY id", [o.id, `/cizimler/belge/${String(belgeId)}`]);
+      const modelEkle = async (o: Oturum, kart = no): Promise<{ id: number; surum: number; revizyonId: number }> => {
+        const c = await malzemeBelgesiEkle(o, kart, '3b-model', step());
+        assert.equal(c.statusCode, 200, c.body);
+        const b = c.json<MalzemeBelgeleriCevabi>().belgeler.filter((x) => x.tur === '3b-model').sort((x, y) => y.id - x.id)[0];
+        assert.ok(b?.revizyonlar[0]);
+        return { id: b.id, surum: b.surum, revizyonId: b.revizyonlar[0].id };
+      };
+      const acikMi = async (id: number) => (await gorevler(yonetici, id)).map((g) => g.acik);
+
+      const m = await modelEkle(malzemeci);
+      const [g] = await gorevler(yonetici, m.id);
+      assert.match(g?.baslik ?? '', /^3B model yayın bekliyor: YM-DNM-\d+/);
+      assert.deepEqual([g?.metin, g?.acik], ['Deneme 3b-model. Yayınlanınca ölçülür ve atölyede geçerli olur.', true]);
+      assert.equal((await gorevler(ikinciYonetici, m.id)).length, 1, 'yayınlayabilen herkes görür');
+      for (const o of [malzemeci, operator]) assert.deepEqual(await gorevler(o, m.id), [], 'yayınlayamayana görev gitmez');
+
+      // İkinci sürüm aynı görevi tazeler; yayın hepsini kapatır.
+      const rev = await gonder(malzemeci, `/cizimler/malzemeler/${no}/belgeler/${m.id}/revizyon-ekle`, { ozet: await yukle(malzemeci, step()), dosyaAdi: 'b.step', surum: m.surum });
+      assert.equal(rev.statusCode, 200, rev.body);
+      const son = rev.json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.id === m.id)!;
+      assert.deepEqual(await acikMi(m.id), [true]);
+      const yayin = await gonder(yonetici, `/cizimler/${m.id}/revizyonlar/${son.revizyonlar[0]!.id}/yayinla`, { surum: son.surum });
+      assert.equal(yayin.statusCode, 200, yayin.body);
+      assert.deepEqual([await acikMi(m.id), (await gorevler(ikinciYonetici, m.id)).map((x) => x.acik)], [[false], [false]]);
+
+      // Yayınlayabilenin eklediği model ve çizim başkasına görev olmaz.
+      const kendi = await modelEkle(yonetici, await kartAc());
+      assert.deepEqual([await gorevler(yonetici, kendi.id), await gorevler(ikinciYonetici, kendi.id)], [[], []]);
+
+      const arsiv = await modelEkle(malzemeci, await kartAc());
+      assert.deepEqual(await acikMi(arsiv.id), [true]);
+      assert.equal((await gonder(yonetici, `/cizimler/${arsiv.id}/arsivle`, { surum: arsiv.surum })).statusCode, 200);
+      assert.deepEqual(await acikMi(arsiv.id), [false], 'arşivdeki belge yayın beklemez');
+
+      const silinen = await modelEkle(malzemeci, await kartAc());
+      const kaldir = await gonder(yonetici, `/cizimler/${silinen.id}/sil`, { surum: silinen.surum });
+      assert.equal(kaldir.statusCode, 200, kaldir.body);
+      assert.deepEqual(await acikMi(silinen.id), [false], 'silinen belgenin görevi kalmaz');
+
+      // Yayındaki modele yeni sürüm: görev ilk kez burada açılır; bekleyen taslak silinip yayındaki kalınca kapanır.
+      const ekRevizyon = async (o: Oturum, yol: string, surum: number): Promise<void> => {
+        const c = await gonder(o, `${yol}/revizyon-ekle`, { ozet: await yukle(o, step()), dosyaAdi: 'c.step', surum });
+        assert.equal(c.statusCode, 200, c.body);
+      };
+      const taslagiSil = async (id: number): Promise<void> => {
+        const b = (await oku(yonetici, `/cizimler/${id}`)).json<BelgeAyrintisi>();
+        const taslak = b.revizyonlar.find((r) => r.durum === 'taslak');
+        const c = await gonder(yonetici, `/cizimler/${id}/revizyonlar/${String(taslak?.id)}/sil`, { surum: b.surum });
+        assert.equal(c.statusCode, 200, c.body);
+      };
+      const yayinda = async (id: number): Promise<number> => (await oku(yonetici, `/cizimler/${id}`)).json<BelgeAyrintisi>().surum;
+      const karttan = await modelEkle(yonetici, no);
+      assert.equal((await gonder(yonetici, `/cizimler/${karttan.id}/revizyonlar/${karttan.revizyonId}/yayinla`, { surum: karttan.surum })).statusCode, 200);
+      await ekRevizyon(malzemeci, `/cizimler/malzemeler/${no}/belgeler/${karttan.id}`, await yayinda(karttan.id));
+      assert.deepEqual(await acikMi(karttan.id), [true], 'karttan yeni sürüm görevi açar');
+      await taslagiSil(karttan.id);
+      assert.deepEqual(await acikMi(karttan.id), [false], 'taslak silinince bekleyen kalmaz');
+
+      // Çizim Merkezi'nden eklenen model ve yeni sürüm de aynı görevi açar; malzemesi yoksa belgenin adı yazar.
+      const rol = await vt().tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('test_merkez_yazan', 'test_merkez_yazan') RETURNING id");
+      for (const islem of ['sayfa.cizimler', 'belge-merkezi.yaz']) await vt().sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [rol?.id, islem]);
+      const merkezYazan = await girisYap('test_merkez_yazan', yonetici.id);
+      const merkezden = await belgeAc(merkezYazan, '3b-model', step(), 'Bağsız deneme modeli');
+      assert.deepEqual((await gorevler(yonetici, merkezden.id)).map((x) => [x.baslik, x.acik]), [['3B model yayın bekliyor: Bağsız deneme modeli', true]]);
+      assert.equal((await gonder(yonetici, `/cizimler/${merkezden.id}/revizyonlar/${String(merkezden.revizyonlar[0]?.id)}/yayinla`, { surum: merkezden.surum })).statusCode, 200);
+      await ekRevizyon(merkezYazan, `/cizimler/${merkezden.id}`, await yayinda(merkezden.id));
+      assert.equal((await acikMi(merkezden.id)).at(-1), true, 'merkezden yeni sürüm görevi açar');
+
+      const adlar = await vt().tx((db) => yayinlayabilenler(db));
+      assert.ok(adlar.includes('Deneme cizim-1') && adlar.includes('Deneme cizim-2'));
+      assert.ok(!adlar.includes('Deneme cizim-3'), 'yayınlayamayan listede yok');
+    });
+
     test('CZ-21 (3242): numarasız eklenen teknik resim ve 3B model kartın teknik resim no\'sunu alır, girilen numara geçer, foto almaz; cevap kartın numarasını taşır', async () => {
       const no = await kartAc({ resim: 'ORN-3242-01', rev: 'B' });
       let c = await malzemeBelgesiEkle(malzemeci, no, 'teknik-resim', pdf(), { antetRev: 'B' });
@@ -1113,15 +1191,15 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.equal(new Set(r.map((x) => x.belgeId)).size, 2, 'teknik resim 3B listesine girmez');
     });
 
-    test('3908: kart ekranında teknik resim ECO kapısına sorulur (ilk resim ilk sayılır, sonrakiler ve ikinci belge sayılmaz); foto sorulmaz; engelde revizyon taslak kalır (3937-1 a), bağlama 400', async () => {
+    test('3908: kart ekranında teknik resim ECO kapısına sorulur (ilk resim ilk sayılır, sonrakiler ve ikinci belge sayılmaz); foto sorulmaz; durursa revizyon taslak kalır (3937-1 a), bağlama 409', async () => {
       const no = await kartAc();
       const sorulan: { malzemeId: number; ilk: boolean }[] = [];
       let engelle = false;
       const geri = ecoKapisiKaydet(async (_db, g) => {
-        sorulan.push({ malzemeId: g.malzemeId, ilk: g.ilk });
-        if (!engelle || g.ilk) return true;
-        if (g.taslakta === true) return false;
-        throw dogrulama('ECO yok');
+        sorulan.push(...g.malzemeler);
+        if (!engelle || g.malzemeler.every((m) => m.ilk)) return null;
+        if (g.dursa === 'don') return {};
+        throw cakisma('ECO yok');
       });
       try {
         const ilk = (await malzemeBelgesiEkle(malzemeci, no, 'teknik-resim', pdf())).json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.tur === 'teknik-resim');
@@ -1144,7 +1222,7 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
         const bagsiz = await belgeAc(yonetici, 'teknik-resim', pdf(), 'Bagsiz resim 3908');
         const yayinda = (await gonder(yonetici, `/cizimler/${bagsiz.id}/revizyonlar/${bagsiz.revizyonlar[0]?.id}/yayinla`, { surum: bagsiz.surum })).json<BelgeAyrintisi>();
         const bag = await gonder(yonetici, `/cizimler/${bagsiz.id}/bag-ekle`, { hedefModul: 'malzemeler', hedefId: no, surum: yayinda.surum });
-        assert.equal(bag.statusCode, 400, bag.body);
+        assert.equal(bag.statusCode, 409, bag.body);
         const bagli = (await oku(malzemeci, `/cizimler/malzemeler/${no}/belgeler`)).json<MalzemeBelgeleriCevabi>().belgeler.map((b) => b.id);
         assert.ok(!bagli.includes(bagsiz.id), 'engelde bağ kurulmaz');
       } finally {

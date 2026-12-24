@@ -128,6 +128,8 @@ function adim(a: Nesne): Nesne {
 
 const revizyonYolu = (girdi: Nesne, komut: string): string => `/rota/revizyonlar/${String(tamSayi(girdi['revizyonId'], 'revizyon'))}/${komut}`;
 const surumGovdesi = (girdi: Nesne): Nesne => ({ surum: tamSayi(girdi['surum'], 'sürüm') });
+// 4952: kişi emirsiz yürürlük uyarısını gördü ve sürdürdü.
+const emirsizOnay = (girdi: Nesne): Nesne => (girdi['emirsizOnay'] === true ? { emirsizOnay: true } : {});
 const basit = (komut: string): RotaKomutu => ({ hafif: true, hazirla: (g) => ({ yol: revizyonYolu(g, komut), govde: surumGovdesi(g) }) });
 const olcumYolu = (girdi: Nesne, ek: string): string => `/rota/adimlar/${String(tamSayi(girdi['adimId'], 'adım'))}/gerceklesen-sure${ek}`;
 // Ölçümün tür, makine ve okunan son satırı (169 c): okunanId ekranın gördüğü son satırdır, arada yazan varsa sahibi 409 döner.
@@ -167,7 +169,7 @@ export const ROTA_KOMUTLARI: Readonly<Record<string, RotaKomutu>> = {
     hafif: true,
     hazirla: (g) => ({ yol: revizyonYolu(g, 'geri-gonder'), govde: { ...surumGovdesi(g), neden: typeof g['neden'] === 'string' ? g['neden'].trim() : '' } }),
   },
-  'rota-yururluge-al': basit('yururluge-al'),
+  'rota-yururluge-al': { hafif: true, hazirla: (g) => ({ yol: revizyonYolu(g, 'yururluge-al'), govde: { ...surumGovdesi(g), ...emirsizOnay(g) } }) },
   'rota-iptal': basit('iptal'),
   // Süreler (169 c, 171 a): elle girilen değer ölçümdür, boş değer bekleyen ölçümü boşaltır; kabul ölçümü ürünün taslağına teorik süre
   // olarak yazar (değeri sahibi ölçüm satırından alır, ekran süre göndermez). İkisi de defter satırı yazdığı için tekrar korumalıdır.
@@ -184,6 +186,6 @@ export const ROTA_KOMUTLARI: Readonly<Record<string, RotaKomutu>> = {
   },
   'rota-onayla': {
     hafif: true,
-    hazirla: (g) => ({ yol: revizyonYolu(g, 'onayla'), govde: { ...surumGovdesi(g), yururlugeAl: g['yururlugeAl'] === true } }),
+    hazirla: (g) => ({ yol: revizyonYolu(g, 'onayla'), govde: { ...surumGovdesi(g), yururlugeAl: g['yururlugeAl'] === true, ...emirsizOnay(g) } }),
   },
 };

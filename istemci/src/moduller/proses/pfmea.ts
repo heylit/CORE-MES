@@ -1,13 +1,16 @@
-import type { PfmeaGorevDurumu, PfmeaAksiyonDurumu, PfmeaAksiyonu, PfmeaAksiyonTuru, PfmeaApKurali, PfmeaCevabi, PfmeaIsOgesiTuru, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
+import type { PfmeaGorevDurumu, PfmeaAksiyonDurumu, PfmeaAksiyonu, PfmeaAksiyonTuru, PfmeaApKurali, PfmeaCevabi, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
+import { AKSIYON_DURUMU_ADI, IS_OGESI_TURU, PFMEA_ONCELIGI_ADI } from '#paylasilan/pfmea.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
 // AP rozeti kelimedir (Arayüz tur 2 ORTA 3): kısaltma S/O/D ile karışmasın.
 export const AP: Record<PfmeaOnceligi, { metin: string; ton: RozetTonu }> = {
-  yuksek: { metin: 'Yüksek', ton: 'hata' },
-  orta: { metin: 'Orta', ton: 'uyari' },
-  dusuk: { metin: 'Düşük', ton: 'tamam' },
+  yuksek: { metin: PFMEA_ONCELIGI_ADI.yuksek, ton: 'hata' },
+  orta: { metin: PFMEA_ONCELIGI_ADI.orta, ton: 'uyari' },
+  dusuk: { metin: PFMEA_ONCELIGI_ADI.dusuk, ton: 'tamam' },
 };
 const SIRA: Record<PfmeaOnceligi, number> = { yuksek: 0, orta: 1, dusuk: 2 };
+
+export { IS_OGESI_TURU };
 
 export type PfmeaSuzgeci = 'oncelik' | 'yuksek' | 'acik' | 'fason' | 'hepsi';
 export const aksiyonAcik = (s: PfmeaSatiri): boolean => s.aksiyonlar.some((a) => a.durum === 'acik');
@@ -19,7 +22,7 @@ export const yuksekGerekcesiz = (s: PfmeaSatiri): boolean => s.oncelik === 'yuks
 export const yuksekAcikMi = (s: PfmeaSatiri): boolean => s.oncelik === 'yuksek' && (aksiyonAcik(s) || yuksekGerekcesiz(s));
 export const AKSIYON_TURU: Record<PfmeaAksiyonTuru, string> = { onleme: 'Önleme', tespit: 'Tespit' };
 export const AKSIYON_DURUMU: Record<PfmeaAksiyonDurumu, { metin: string; ton: RozetTonu }> = {
-  acik: { metin: 'Açık', ton: 'bilgi' }, tamam: { metin: 'Tamamlandı', ton: 'tamam' }, iptal: { metin: 'İptal', ton: 'pasif' },
+  acik: { metin: AKSIYON_DURUMU_ADI.acik, ton: 'bilgi' }, tamam: { metin: AKSIYON_DURUMU_ADI.tamam, ton: 'tamam' }, iptal: { metin: AKSIYON_DURUMU_ADI.iptal, ton: 'pasif' },
 };
 
 // "Öncelik" bütün satırları Yüksek önce dizer (öncelik hesaplanmayan sonda); öbürleri yalnız süzer, sıra kayıttaki gibi kalır.
@@ -92,9 +95,6 @@ export const opAnahtari = (x: { operasyonId: number | null; opNo: number | null 
 /* ---------------- Yedi adım (3923-2) ---------------- */
 
 type Pfmea = NonNullable<PfmeaCevabi['pfmea']>;
-export const IS_OGESI_TURU: Record<PfmeaIsOgesiTuru, string> = {
-  insan: 'İnsan', makine: 'Makine', malzeme: 'Malzeme', ortam: 'Ortam', metot: 'Metot', olcum: 'Ölçüm',
-};
 // Yeni öğe ve işlev sırası bütün yapıda tekildir ve değişmez (zincir nedeni sıraya bağlıdır).
 export const yeniSira = (xs: readonly { sira: number }[]): number => xs.reduce((m, x) => Math.max(m, x.sira), 0) + 1;
 

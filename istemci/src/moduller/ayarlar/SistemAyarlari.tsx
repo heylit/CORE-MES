@@ -1,4 +1,4 @@
-import { Fragment, useId, useState, type FormEvent } from 'react';
+import { Fragment, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { agAraligiHatasi } from '#paylasilan/ag-araligi.ts';
@@ -278,7 +278,7 @@ function AyarSatiri({ ayar, mesgul, degistir }: { ayar: Ayar; mesgul: boolean; d
   );
 }
 
-export type AyarKategorisi = 'genel' | 'konum' | 'onay' | 'logo' | 'smartes' | 'pdks' | 'numara' | 'arkon' | 'gorunum' | 'eposta' | 'belge-eposta' | 'mesai';
+export type AyarKategorisi = 'genel' | 'konum' | 'onay' | 'logo' | 'smartes' | 'pdks' | 'numara' | 'arkon' | 'gorunum' | 'eposta' | 'belge-eposta' | 'mesai' | 'yururluk';
 
 // Numara kalıpları türünden, ötekiler anahtardan ayrılır: dört göz ayarları `dort-goz` ile biter (modül adının ardından `.` ya da konu adının ardından `-`), dış bağlantıların (Logo,
 // SmartES) ayarları kendi adlarıyla başlar, PDKS kart okuyucu ayarı `nizamiye.pdks-` ile; hepsi Bağlantılar'da kendi alt sekmesine düşer. Arkon ayarları (üretim anomalisi eşikleri)
@@ -292,6 +292,8 @@ export function ayarKategorisi({ anahtar, tur }: { anahtar: string; tur: Ayar['t
   if (anahtar.startsWith('smartes.')) return 'smartes';
   if (anahtar.startsWith('nizamiye.pdks-')) return 'pdks';
   if (/[.-]dort-goz$/.test(anahtar)) return 'onay';
+  // 4952: yedi satır tek kartta, Onay kuralları sekmesindedir.
+  if (anahtar.startsWith('degisiklik-yonetimi.yururluk-')) return 'yururluk';
   if (anahtar.startsWith('arkon.')) return 'arkon';
   // E-posta gönderim ayarları E-posta sekmesinin Sunucu bölümündedir (3397).
   // Belge e-postası (4425) E-posta sekmesinin Belge e-postası bölümündedir.
@@ -312,7 +314,9 @@ export interface AyarListesiEki {
   kaydedilince?: () => void;
 }
 
-function AyarListesi({ baslik, kategori, bossaGizle = false, ek = {} }: { baslik: string; kategori: AyarKategorisi; bossaGizle?: boolean; ek?: AyarListesiEki }) {
+function AyarListesi({ baslik, kategori, bossaGizle = false, ikincil = false, ek = {}, not }: {
+  baslik: string; kategori: AyarKategorisi; bossaGizle?: boolean; ikincil?: boolean; ek?: AyarListesiEki; not?: ReactNode;
+}) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [bekleyen, setBekleyen] = useState<{ anahtar: string; deger: AyarDegeri; metin: string } | null>(null);
@@ -339,12 +343,15 @@ function AyarListesi({ baslik, kategori, bossaGizle = false, ek = {} }: { baslik
 
   const ayarlar = liste.data?.ayarlar.filter((a) => ayarKategorisi(a) === kategori);
   if (bossaGizle && (liste.isPending || ayarlar?.length === 0)) return null;
+  // Aynı sekmede aynı listeyi okuyan ilk kart hatayı zaten gösterir.
+  if (ikincil && liste.isError) return null;
   return (
     <Kart baslik={baslik} sag={ayarlar && <GecmisDugmesi kayitlar={ayarlar.map((a) => ({ tablo: 'ayar', anahtar: { anahtar: a.anahtar } }))} />}>
       {liste.isPending && <DurumKutusu durum="yukleniyor" />}
       {liste.isError && (
         <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Ayarlar alınamadı.')} yenile={() => { void liste.refetch(); }} />
       )}
+      {ayarlar && not}
       {ayarlar && (
         <ul className="tc-ayarlar" aria-label={baslik}>
           {ayarlar.map((ayar) => (
@@ -373,6 +380,16 @@ function AyarListesi({ baslik, kategori, bossaGizle = false, ek = {} }: { baslik
     </Kart>
   );
 }
+
+// Üç değerin anlamı satırlarda yinelenmesin diye kartın başında bir kez yazılır.
+const YururlukNotu = () => (
+  <ul className="tc-ayar-aciklama tc-ayar-kart-notu">
+    <li><strong>Durdurur:</strong> yürürlüğe girmez, önce değişiklik emri ister.</li>
+    <li><strong>Uyarır:</strong> sorar, sürdürülürse yürürlüğe girer; Kalite, Planlama, Üretim ve Tasarım onayı arkadan toplanır.</li>
+    <li><strong>Geçer:</strong> sormadan yürürlüğe girer.</li>
+    <li>Uyarır ve Geçer&apos;de kim, ne zaman, neyi değiştirdi kayda yazılır.</li>
+  </ul>
+);
 
 // 3737 a: Logo ve SmartES sayfasının "Tüm ayarlar" maddesi. Sistem Ayarları > Bağlantılar'daki listenin aynısıdır: aynı uç, aynı
 // eşzamanlılık denetimi (beklenen değer, 409); iki yerde açık kalan ekran birbirinin değerini ezmez.
@@ -542,7 +559,10 @@ export function SistemAyarlari({ ekranlar = ayarEkranlari }: { ekranlar?: readon
         {gecerli === 'gorunum' && <GorunumAyarlari />}
         {gecerli === 'sayfalar' && <SayfaAyarlari />}
         {gecerli === 'onay' && (
-          <AyarListesi baslik="Onay kuralları" kategori="onay" />
+          <>
+            <AyarListesi baslik="Onay kuralları" kategori="onay" />
+            <AyarListesi baslik="Değişiklik emri olmadan yürürlüğe giren revizyon" kategori="yururluk" bossaGizle ikincil not={<YururlukNotu />} />
+          </>
         )}
         {gecerli === 'firma' && <FirmaKodlari yazar={islemler.includes('ayarlar.yaz')} />}
         {gecerli === 'numara' && (

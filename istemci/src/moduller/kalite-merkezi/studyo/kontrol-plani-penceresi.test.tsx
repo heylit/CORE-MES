@@ -5,6 +5,7 @@ import { BildirimSaglayici } from '../../../ortak/arayuz/Bildirim.tsx';
 import { KontrolPlani } from './KontrolPlani.tsx';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { sablonYaz } from '../../../ortak/excel/kitap.ts';
+import { emirsizSoruyuDene } from '../../../ortak/yururluk/test-ortak.ts';
 import { kontrolPlaniExcel } from './kontrol-plani-excel.ts';
 import { kontrolPlaniKur } from './kontrol-plani.ts';
 import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmIsSekmesi } from '../yeni/test-ortak.tsx';
@@ -519,6 +520,22 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Kontrol planı yayınlansın mı?' })).getByRole('button', { name: 'Yayınla' }));
     await waitFor(() => {
       expect(s.yazmalar.find((y) => y.yol === '/kalite-merkezi/studyo/resimler/1/kontrol-plani/yayinla')?.govde).toEqual({ kontrolTablosuSurum: 5, planSurum: 3 });
+    });
+  });
+
+  it('4952: yayın emirsiz yürürlük uyarısını sorar', async () => {
+    const r = resim({ kontrolPlaniYayini: null });
+    const uc = (yontem: string, yol: string) => (yontem === 'POST' && yol.endsWith('/kontrol-plani/yayinla')
+      ? new Response(JSON.stringify({ resim: { ...r, kontrolPlaniYayini: { revizyon: 2, yayin: '2026-12-01T08:00:00.000Z', yayinlayan: null, guncel: true } } })) : null);
+    kmAc('resimler?parca=7', MUHENDIS, {}, { ...secenek(r), uc });
+    const p = await ac();
+    await emirsizSoruyuDene({
+      yolSonu: '/kalite-merkezi/studyo/resimler/1/kontrol-plani/yayinla', tur: 'kontrol-plani', basari: () => screen.queryByText('Kontrol planı Rev 2 yayınlandı.'),
+      gonder: async () => {
+        await waitFor(() => { expect((within(p).getByRole('button', { name: 'Yayınla' }) as HTMLButtonElement).disabled).toBe(false); });
+        fireEvent.click(within(p).getByRole('button', { name: 'Yayınla' }));
+        fireEvent.click(within(await screen.findByRole('dialog', { name: 'Kontrol planı yayınlansın mı?' })).getByRole('button', { name: 'Yayınla' }));
+      },
     });
   });
 

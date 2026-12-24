@@ -14,7 +14,8 @@ import { ayarDegistiDinle, modulAyariDegistir } from '../ayarlar/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesHareketi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { ADIM_ACIK_DEGIL, degisiklikKarariCozucusuKaydet, KAPANIS_KILITLI, kararliSayimiSonuclandir, MAKINE_ADIMDA_ACIK_DEGIL, smartesHareketi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import type { DegisiklikKarari } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { DOGRUDAN_SINIRI, dogrudanKayitAni, eksiFarkBekler, listeKayitlari, ONAY_ILETILERI, sayimYazilamamaTuru, sayimYazimiKipi, yaslanmisAn } from './kurallar.ts';
@@ -319,6 +320,53 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     assert.equal(iz?.durum, 'yazildi');
     assert.equal(await emirde(), null);
     assert.ok(yazilan!.zaman.getTime() > iz!.kaynak_ani!.getTime(), 'kayıt anı son olaya yaslandı');
+  });
+
+  test('4943 K8: değişiklik emri kararını bekleyen emrin başlatması kaybolmaz; karar verilince sayımı ve bitişiyle kendiliğinden yazılır; çalışan adımda duruş yazılır, devam bekler', async (t) => {
+    const [bekleyen, calisan] = [await kur(), await kur()];
+    let etki: DegisiklikKarari['etki'] = 'serbest';
+    const yayin = new Date(simdi - 60_000).toISOString();
+    const onceki = degisiklikKarariCozucusuKaydet((_db, idler) => Promise.resolve(
+      [bekleyen.emirId, calisan.emirId].filter((id) => idler.includes(id)).map((uretimEmriId) => ({ uretimEmriId, no: 'ECO-0001', yayin, kisiId: yoneticiId, etki }))));
+    t.after(() => { degisiklikKarariCozucusuKaydet(onceki); });
+    await baslat(calisan);
+    etki = 'bekliyor';
+    const hareket = async (smartesId: number, sira: number, tur: string) => {
+      simdi += 60_000;
+      await vt().sorgu("INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, olusma, smartes_kullanici) VALUES ($1, $2, $3, $4, 'bekliyor', $4, 'ORN-OP1')", [smartesId, sira, tur, new Date(simdi)]);
+    };
+    const tur = () => vt().tx((db) => hareketleriYaz(db, new Date(simdi)));
+    const iz = async (smartesId: number) => (await vt().sorgu<{ tur: string; durum: string; hata: string | null }>('SELECT tur, durum, hata FROM smartes_hareket WHERE smartes_id = $1 ORDER BY sira', [smartesId]));
+    const hal = async (smartesId: number) => (await iz(smartesId)).map((x) => [x.tur, x.durum]);
+
+    await oku([satir(bekleyen, 9851, 5), satir(calisan, 9852, 0)]);
+    await hareket(9851, 1, 'baslat');
+    await hareket(9851, 2, 'bitir');
+    await hareket(9852, 1, 'durdur');
+    await hareket(9852, 2, 'devam');
+    await hareket(9852, 3, 'bitir');
+    for (let i = 0; i < 2; i += 1) {
+      await tur();
+      assert.deepEqual([await hal(9851), await hal(9852)], [
+        [['baslat', 'hata'], ['bitir', 'bekliyor']], [['durdur', 'yazildi'], ['devam', 'hata'], ['bitir', 'bekliyor']]], `tur ${i + 1}`);
+    }
+    assert.match((await iz(9851))[0]?.hata ?? '', /^Değişiklik emri kararı bekleniyor \(ECO-0001\)\./);
+    assert.equal(await toplam(bekleyen), 0);
+    // Verilmiş "hurda" kararı kendiliğinden kalkmaz: satır sayımın nasıl kapanacağını söyler.
+    etki = 'hurda';
+    await tur();
+    assert.match((await iz(9851))[0]?.hata ?? '', /hurdaya ayrılacak \(ECO-0001\).*sayımını reddedin\.$/);
+    // Karar geri alınmaz: ileti bir kez yazılır, sonraki turlar satırı yeniden denemez. Düğme yine dener.
+    assert.equal((await tur()).hatali, 0);
+
+    etki = 'serbest';
+    await vt().tx((db) => hareketleriYaz(db, new Date(simdi), { yeniden: true }));
+    await vt().tx((db) => sayimlariYaz(db, new Date(simdi)));
+    await vt().tx((db) => kararliSayimiSonuclandir(db, yoneticiId, bekleyen.emirId, 'onay'));
+    await tur();
+    assert.deepEqual([await hal(9851), await hal(9852)], [
+      [['baslat', 'yazildi'], ['bitir', 'yazildi']], [['durdur', 'yazildi'], ['devam', 'yazildi'], ['bitir', 'yazildi']]]);
+    assert.equal(await toplam(bekleyen), 5);
   });
 
   test('4277 D2 Y13-Y15: Onayla kipinde onaya düşer; Doğrudan\'a geçince eski satır kendiliğinden yazılmaz, yalnız yeni fark yazılır; geri dönünce yazılmamış doğrudan satır onaylanır', async () => {

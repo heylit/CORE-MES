@@ -247,16 +247,19 @@ export const KAPANIS_SONUCLARI = ['tamamlandi', 'saglamsiz'] as const;
 // 3050 a: emri bekletmenin nedenleri. Bekletme emrin durumu değildir, üstünde bir işarettir (emrin durumu ve sayıları değişmez).
 // Mühendislik ve teslim edilmedi (3416-1 a): teslim edilmedi, parçanın içeride olup sonraki birime geçmediği beklemedir; kalite
 // beklemesinden ayrı sayılır ki üretimin beklemesi kaliteye yazılmasın.
-export const BEKLEME_NEDENLERI = ['malzeme', 'musteri', 'fason', 'kalite', 'takim', 'muhendislik', 'teslim', 'diger'] as const;
+export const ELLE_BEKLEME_NEDENLERI = ['malzeme', 'musteri', 'fason', 'kalite', 'takim', 'muhendislik', 'teslim', 'diger'] as const;
+// 'degisiklik' seçilmez ve yazılmaz (4943): değişiklik emrinin (ECO) emir kararından okunur, karar verilince kendiliğinden kalkar.
+export const BEKLEME_NEDENLERI = [...ELLE_BEKLEME_NEDENLERI, 'degisiklik'] as const;
 export type BeklemeNedeni = (typeof BEKLEME_NEDENLERI)[number];
 export const BEKLEME_NEDENI_ADLARI: Record<BeklemeNedeni, string> = {
   malzeme: 'Malzeme bekleniyor', musteri: 'Müşteri onayı bekleniyor', fason: 'Fason dönüşü bekleniyor', kalite: 'Kalite kararı bekleniyor',
   takim: 'Tezgah, takım ya da aparat bekleniyor', muhendislik: 'Mühendislik bilgisi ya da kararı bekleniyor',
-  teslim: 'Teslim edilmedi (parça içeride, sonraki birime geçmedi)', diger: 'Diğer',
+  teslim: 'Teslim edilmedi (parça içeride, sonraki birime geçmedi)', diger: 'Diğer', degisiklik: 'Değişiklik emri kararı',
 };
 // isGunu: aynı nedenle süren beklemenin (3416-1 a: yeniden bekletme sayacı sıfırlamaz) başından bugüne iş günü; tarih yoksa null.
-export const bekletmeSemasi = z.object({ neden: z.enum(BEKLEME_NEDENLERI), not: z.string().nullable(), kisi: adliKayit, zaman, isGunu: z.number().int().nullable().optional() });
-export const bekletGovdesi = z.object({ neden: z.enum(BEKLEME_NEDENLERI), not: z.string().trim().max(500).optional() }).strict();
+// ad: nedenin tam yazılışı, yalnız 'degisiklik'te dolu (kararın hâli ve ECO numarası).
+export const bekletmeSemasi = z.object({ neden: z.enum(BEKLEME_NEDENLERI), ad: z.string().optional(), not: z.string().nullable(), kisi: adliKayit, zaman, isGunu: z.number().int().nullable().optional() });
+export const bekletGovdesi = z.object({ neden: z.enum(ELLE_BEKLEME_NEDENLERI), not: z.string().trim().max(500).optional() }).strict();
 // Kayıt defterinde bekletme olayları ("Bekletildi", "Devam etti"); emrin kendi olay defterinden ayrıdır (istasyonsuz yazılır).
 export const bekletmeOlaySemasi = z.object({
   id: KIMLIK, olay: z.enum(['beklet', 'devam']), neden: z.enum(BEKLEME_NEDENLERI).nullable(), not: z.string().nullable(), kisi: adliKayit, zaman,
@@ -402,6 +405,10 @@ export const emirAyrintiCevabi = z.object({
   bekletmeler: z.array(bekletmeOlaySemasi).optional(),
   // 4474: adet değişimleri, eskiden yeniye. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
   adetDegisimleri: z.array(adetDegisimiOlaySemasi).optional(),
+  // 4943: emre katılmış kollardan değişiklik emrinin hurdaya ayırdığı parçalar, değişiklik emri başına. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
+  katilanHurda: z.array(z.object({ no: z.string(), adet: z.number().int().positive() })).optional(),
+  // 4952: müşteri onayı beklerken yürürlüğe girmiş revizyonların talepleri; onay gelince boşalır. Yalnız bilgidir, emri durdurmaz.
+  musteriOnayiBekleyen: z.array(z.object({ talepNo: z.string(), ad: z.string() })).optional(),
 });
 export const ILERLEME_ESASLARI = ['sure', 'adet', 'adim'] as const;
 const yuzdeSemasi = z.number().int().min(0).max(100);

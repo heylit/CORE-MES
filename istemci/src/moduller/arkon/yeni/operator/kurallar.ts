@@ -13,6 +13,7 @@ import type { AnlikVardiya } from '../cekirdek/vardiya.ts';
 import { cevrimSuresiSn, uretimHedefi, type UretimHedefi } from '#paylasilan/uretim-hedefi.ts';
 import { istasyonPaketleri, planOnce, sahaAtamasi, yedekSira, yedekSirayaGore } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import { SIMGELER, type SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
+import { degisiklikBeklemesi } from '../../../uretim-emirleri/disari.ts';
 import { dakikaMetni, sayi, sure } from '../cekirdek/bicim.ts';
 import type { IstasyonSatiri } from '../cekirdek/tesis.ts';
 import { araNumuneSikligi, isKurallari, istasyonAyari, isTuru, numuneEtiketi, numuneOlculeri, numunePlani, siradakiOlcen } from '../hazirlik/index.tsx';
@@ -529,15 +530,24 @@ export function durumDugmeleri(durum: string, beklemede = false): DurumDugmesi[]
   const l = durumDugmeleriHam(durum);
   return beklemede ? l.map((d) => (BEKLEMEDE_KAPALI.has(d.eylem) ? { ...d, kapali: true as const } : d)) : l;
 }
+// Beklemenin nasıl kalkacağı. Değişiklik emri kararını operatör de emri düzenleyen de kaldıramaz (4943).
+function beklemeCikisi(bekletme: string): string {
+  switch (degisiklikBeklemesi(bekletme)) {
+    case 'bekliyor': return 'kararı yetkili Değişiklik Yönetimi’nde verir';
+    case 'kesin': return 'bu emir üretilmeyecek, planlamaya haber verin';
+    case null: return 'bekletmeyi emri düzenleyen kaldırır';
+  }
+}
 // Beklemedeki emirde başlatan görev yerine bekletme görünür (sunucu da reddeder; ekran önce söyler).
 export function bekletmeGorevi(g: Gorev | null, bekletme: string | null | undefined): Gorev | null {
   if (!bekletme || g === null || !g.act || !BEKLEMEDE_KAPALI.has(g.act)) return g;
-  return { tone: 'hold', icon: 'pause', t: 'Emir beklemede', d: `${bekletme} · adım başlatılamaz; bekletmeyi emri düzenleyen kaldırır`, act: null, quiet: true, key: 'beklet' };
+  return { tone: 'hold', icon: 'pause', t: 'Emir beklemede', d: `${bekletme} · adım başlatılamaz; ${beklemeCikisi(bekletme)}`, act: null, quiet: true, key: 'beklet' };
 }
 // 4471 D2: kapalı başlatma düğmesinin nedeni düğmenin yanında tam yazar (bant ve durum etiketi darda kesilir).
 export function bekletmeNotu(durum: string, bekletme: string | null | undefined, kilitli: boolean): string | null {
   if (!kilitli || !bekletme || !durumDugmeleriHam(durum).some((d) => BEKLEMEDE_KAPALI.has(d.eylem))) return null;
-  return `Başlatılamaz, emir beklemede: ${bekletme}. Bekletmeyi emri düzenleyen kaldırır.`;
+  const cikis = beklemeCikisi(bekletme);
+  return `Başlatılamaz, emir beklemede: ${bekletme}. ${cikis.charAt(0).toLocaleUpperCase('tr')}${cikis.slice(1)}.`;
 }
 function durumDugmeleriHam(durum: string): DurumDugmesi[] {
   if (durum === 'queued') return [

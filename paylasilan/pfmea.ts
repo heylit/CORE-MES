@@ -1,5 +1,8 @@
 // PFMEA eylem önceliği (3848-2): sunucu kaydı hesaplar, form aynı kuralla girilen puanın önceliğini anında gösterir.
 export type PfmeaOnceligi = 'yuksek' | 'orta' | 'dusuk';
+export const PFMEA_ONCELIGI_ADI: Readonly<Record<PfmeaOnceligi, string>> = { yuksek: 'Yüksek', orta: 'Orta', dusuk: 'Düşük' };
+export const AKSIYON_DURUMU_ADI = { acik: 'Açık', tamam: 'Tamamlandı', iptal: 'İptal' } as const;
+export const IS_OGESI_TURU = { insan: 'İnsan', makine: 'Makine', malzeme: 'Malzeme', ortam: 'Ortam', metot: 'Metot', olcum: 'Ölçüm' } as const;
 export interface ApKurali { siddet: readonly [number, number]; olasilik: readonly [number, number]; tespit: readonly [number, number]; oncelik: PfmeaOnceligi }
 
 // S, O ve D'nin üçü de girilmişse kurallar sırayla denenir, aralıklara uyan ilk kural önceliği verir. Puan eksikse ya da kural

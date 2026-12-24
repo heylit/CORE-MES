@@ -99,11 +99,11 @@ const HAM: GeometriHamCevabi = {
 };
 const HAM_AYAR: GeometriHamCevabi = { ...HAM, payMm: 3, payKaynagi: 'ayar', enAz: { a: 46, b: 26, c: 16 } };
 const oz = (o: Partial<GeometriOzellik> & Pick<GeometriOzellik, 'sira' | 'tur'>): GeometriOzellik => ({
-  ust: null, capMm: null, yaricapMm: null, derinlikMm: null, aciDerece: null, genislikMm: null, boyMm: null, gecis: null, dip: null, ic: null,
+  ust: null, capMm: null, yaricapMm: null, derinlikMm: null, aciDerece: null, genislikMm: null, boyMm: null, gecis: null, dip: null, ic: null, keskin: null,
   eksen: null, konum: null, yuzler: [1], ...o,
 });
 const OZELLIK: GeometriOzellikCevabi = {
-  revizyonId: 41, motor: 'libcascade@3.1.0',
+  revizyonId: 41, motor: 'libcascade@3.1.0', tanima: 'guncel',
   ozellikler: [
     oz({ sira: 1, tur: 'delik', capMm: 10, derinlikMm: 20, gecis: true, eksen: [0, 0, -1], konum: [15, 15, 20] }),
     oz({ sira: 2, tur: 'havsa', ust: 1, capMm: 16, aciDerece: 90, derinlikMm: 3 }),
@@ -323,7 +323,7 @@ describe('3D Atölyesi', () => {
     expect(screen.queryByRole('button', { name: /Yeniden hesapla/ })).toBeNull();
   });
 
-  it('3028: taslak model "Taslak" rozetiyle listelenir; seçilince adı ve "Yayınla" görünür, yayın belgenin sürümüyle gider', async () => {
+  it('3028: taslak model "Yayın bekliyor" rozetiyle listelenir; seçilince adı ve "Yayınla" görünür, yayın belgenin sürümüyle gider', async () => {
     const TASLAK = { ...LISTE.satirlar[0]!, malzemeKodu: 'MLZ-0009', malzemeAdi: 'Deneme braket', belgeId: 9, belgeAdi: 'Model braket.step', revizyonId: 90, revKodu: null, durum: 'yok' as const, yayinda: false };
     const istekler = sunucuKur({
       'GET /oturum': oturum([...TUM_ISLEMLER, 'belge-merkezi.yaz', 'belge-merkezi.yayinla']),
@@ -334,9 +334,9 @@ describe('3D Atölyesi', () => {
     ac();
     expect(await screen.findByRole('button', { name: /Model ekle/ })).toBeTruthy();
     const satir = await screen.findByRole('button', { name: /MLZ-0009/ });
-    expect(within(satir).getByText('Taslak')).toBeTruthy();
+    expect(within(satir).getByText('Yayın bekliyor')).toBeTruthy();
     fireEvent.click(satir);
-    expect(await screen.findByText('Bu model taslak. Yayınlanınca ölçülür, atölyede ve rotada geçerli olur.')).toBeTruthy();
+    expect(await screen.findByText('Yayın bekliyor. Yayınlanınca ölçülür, atölyede ve rotada geçerli olur.')).toBeTruthy();
     const ayrinti = screen.getByRole('region', { name: 'Model ayrıntısı' });
     expect(within(ayrinti).getByText('Kodsuz revizyon · Model braket.step')).toBeTruthy();
     expect(istekler.some((i) => i.yol.startsWith('/geometri/analizler/90'))).toBe(false);
@@ -356,6 +356,25 @@ describe('3D Atölyesi', () => {
     expect(await within(ayrinti).findByText('Yayınlama yetkisi olan kişi yayınlar.')).toBeTruthy();
     expect(within(ayrinti).queryByRole('button', { name: /Yayınla/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Model ekle/ })).toBeNull();
+  });
+
+  it('4966: yayınlayamayan, adresten açtığı taslakta da kimin yayınlayacağını okur; uzun listede ilk beş ad, boş listede ne yapacağı yazar', async () => {
+    const TASLAK = { ...LISTE.satirlar[0]!, malzemeKodu: 'MLZ-0009', belgeId: 9, belgeAdi: 'Model braket.step', revizyonId: 90, durum: 'yok' as const, yayinda: false };
+    const metin = async (yayinlayanlar: string[]) => {
+      const istekler = sunucuKur({
+        'GET /oturum': oturum(['sayfa.geometri', 'geometri.oku', 'belge-merkezi.yaz']),
+        'GET /geometri/modeller': () => json(200, { ...LISTE, satirlar: [TASLAK], toplam: 1, yayinlayanlar }),
+      });
+      ac('/geometri?rev=90');
+      const p = await screen.findByText(/^Yayınlayabilecek kişiler|^Yayınlama yetkisi olan etkin/);
+      expect(screen.queryByRole('button', { name: /Yayınla/ })).toBeNull();
+      expect(istekler.some((i) => i.yontem !== 'GET')).toBe(false);
+      cleanup();
+      return p.textContent;
+    };
+    expect(await metin(['Deneme Bir', 'Deneme İki'])).toBe('Yayınlayabilecek kişiler: Deneme Bir, Deneme İki.');
+    expect(await metin(['A', 'B', 'C', 'D', 'E', 'F', 'G'])).toBe('Yayınlayabilecek kişiler: A, B, C, D, E ve 2 kişi daha.');
+    expect(await metin([])).toBe('Yayınlama yetkisi olan etkin kişi yok; sistem yöneticisine haber verin.');
   });
 
   it('3028: "Model ekle" malzeme seçicisinin istediği belge-merkezi.yaz ile görünür; yalnız malzemeler.yaz olana görünmez', async () => {
@@ -478,7 +497,7 @@ describe('3D Atölyesi', () => {
 
   it('3281-1: L/D 10 üstü grup derin delik uyarısı taşır ve özet sayısı uyarı görünümündedir', async () => {
     const derin: GeometriOzellikCevabi = {
-      revizyonId: 41, motor: 'libcascade@3.1.0',
+      revizyonId: 41, motor: 'libcascade@3.1.0', tanima: 'guncel',
       ozellikler: [oz({ sira: 1, tur: 'delik', capMm: 3, derinlikMm: 36, gecis: false, dip: 'matkap', aciDerece: 118, eksen: [0, 1, 0], konum: [60, 0, 10] })],
       gruplar: [{ tur: 'delik', adet: 1, siralar: [1], desen: { tur: 'daginik', capMm: null, adimMm: null, adim2Mm: null, adimDerece: null, satir: null, sutun: null }, disAdayi: null, ldOrani: 12 }],
     };
@@ -496,7 +515,7 @@ describe('3D Atölyesi', () => {
 
   it('3281-1: yalnız pah ve radyüs tanınan parçada başlık özellik sayısını yazar, delik sayıları çizilmez (sıfır uydurulmaz)', async () => {
     const kenar: GeometriOzellikCevabi = {
-      revizyonId: 41, motor: 'libcascade@3.1.0',
+      revizyonId: 41, motor: 'libcascade@3.1.0', tanima: 'guncel',
       ozellikler: [oz({ sira: 1, tur: 'pah', genislikMm: 2.1213, aciDerece: 45, boyMm: 20 }), oz({ sira: 2, tur: 'pah', genislikMm: 2.1213, aciDerece: 45, boyMm: 20 })],
       gruplar: [{ tur: 'pah', adet: 2, siralar: [1, 2], desen: null, disAdayi: null, ldOrani: null }],
     };
@@ -513,12 +532,46 @@ describe('3D Atölyesi', () => {
     expect(screen.queryByText('giriş yönü')).toBeNull();
   });
 
+  it('4408: cep ve kanal kendi başlığında ölçüsüyle; eski modelde yeniden okunuyor, okunamayanda okunamadı yazar ("yok" denmez)', async () => {
+    const kur = (c: GeometriOzellikCevabi) => {
+      sunucuKur({
+        'GET /geometri/modeller': () => json(200, LISTE),
+        'GET /geometri/analizler/41': () => json(200, ANALIZ),
+        'GET /geometri/modeller/41/dosya': DOSYA,
+        'GET /geometri/ozellikler/41': () => json(200, c),
+      });
+      ac('/geometri/ozellikler?rev=41');
+    };
+    const grup = (tur: GeometriOzellikCevabi['gruplar'] extends (infer G)[] | null ? G extends { tur: infer T } ? T : never : never, siralar: number[]) =>
+      ({ tur, adet: siralar.length, siralar, desen: null, disAdayi: null, ldOrani: null });
+    kur({
+      revizyonId: 41, motor: 'libcascade@3.1.0', tanima: 'guncel',
+      ozellikler: [
+        oz({ sira: 1, tur: 'cep', derinlikMm: 24, yaricapMm: 3, keskin: false, eksen: [0, 0, -1] }), oz({ sira: 2, tur: 'cep', derinlikMm: 24, yaricapMm: 3, keskin: false, eksen: [0, 0, -1] }),
+        oz({ sira: 3, tur: 'pah', genislikMm: 2.1213, aciDerece: 45, boyMm: 20 }),
+      ],
+      gruplar: [grup('cep', [1, 2]), grup('pah', [3])],
+    });
+    expect(await screen.findByRole('heading', { name: 'Cep ve kanal' })).toBeTruthy();
+    const satir = screen.getByText('Cep · derinlik 24 mm').closest('li')!;
+    expect(satir.textContent).toContain('Üst yüz (Z) · köşe R3');
+    expect(satir.textContent).toContain('× 2');
+    expect(screen.queryByText(/yeniden okunuyor/)).toBeNull();
+    cleanup();
+    kur({ revizyonId: 41, motor: 'libcascade@3.1.0', tanima: 'bekliyor', ozellikler: [oz({ sira: 1, tur: 'pah' })], gruplar: [grup('pah', [1])] });
+    expect(await screen.findByText(/^Cep ve kanal için model arka planda yeniden okunuyor/)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Cep ve kanal' })).toBeNull();
+    cleanup();
+    kur({ revizyonId: 41, motor: 'libcascade@3.1.0', tanima: 'okunamadi', ozellikler: [], gruplar: [] });
+    expect(await screen.findByText(/^Tanınan özellik yok\. Bu modelde cep ve kanal okunamadı/)).toBeTruthy();
+  });
+
   it('2044-2: yüzler okunamadıysa ve özellik yoksa ayrı ileti; hesap sürerken özellik okunmaz', async () => {
     sunucuKur({
       'GET /geometri/modeller': () => json(200, LISTE),
       'GET /geometri/analizler/41': () => json(200, ANALIZ),
       'GET /geometri/modeller/41/dosya': DOSYA,
-      'GET /geometri/ozellikler/41': () => json(200, { revizyonId: 41, motor: null, ozellikler: null, gruplar: null }),
+      'GET /geometri/ozellikler/41': () => json(200, { revizyonId: 41, motor: null, tanima: null, ozellikler: null, gruplar: null }),
     });
     ac('/geometri/ozellikler?rev=41');
     expect(await screen.findByText(/yüzleri okunamadı; özellik tanınamadı/)).toBeTruthy();
@@ -527,10 +580,10 @@ describe('3D Atölyesi', () => {
       'GET /geometri/modeller': () => json(200, LISTE),
       'GET /geometri/analizler/41': () => json(200, ANALIZ),
       'GET /geometri/modeller/41/dosya': DOSYA,
-      'GET /geometri/ozellikler/41': () => json(200, { revizyonId: 41, motor: 'libcascade@3.1.0', ozellikler: [], gruplar: [] }),
+      'GET /geometri/ozellikler/41': () => json(200, { revizyonId: 41, motor: 'libcascade@3.1.0', tanima: 'guncel', ozellikler: [], gruplar: [] }),
     });
     ac('/geometri/ozellikler?rev=41');
-    expect(await screen.findByText('Tanınan delik, pah ya da radyüs yok.')).toBeTruthy();
+    expect(await screen.findByText('Tanınan özellik yok.')).toBeTruthy();
     cleanup();
     const ikinci = sunucuKur({
       'GET /geometri/modeller': () => json(200, LISTE),

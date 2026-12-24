@@ -1,5 +1,5 @@
 import type {
-  GeometriDesen, GeometriDurumu, GeometriIsoGrubu, GeometriMontajDugumu, GeometriOzellik, GeometriOzellikGrubu, GeometriYuzeyAdimi, GeometriYuzeyCevabi, GeometriYuzeyIslemi, GeometriHamCevabi, HamStokOnerisi,
+  GEOMETRI_CEP_TURLERI, GeometriDesen, GeometriDurumu, GeometriIsoGrubu, GeometriMontajDugumu, GeometriOzellik, GeometriOzellikGrubu, GeometriTanimaDurumu, GeometriYuzeyAdimi, GeometriYuzeyCevabi, GeometriYuzeyIslemi, GeometriHamCevabi, HamStokOnerisi,
 } from '#paylasilan/sozlesme/geometri.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
@@ -112,6 +112,29 @@ export function radyusMetni(o: GeometriOzellik): { ust: string; alt: string } {
   const ust = `R${o.yaricapMm === null ? '' : uzunluk(o.yaricapMm)}${o.ic === null ? '' : o.ic ? ' iç köşe' : ' dış kenar'}`;
   return { ust, alt: o.boyMm === null ? '' : `Boy ${uzunluk(o.boyMm)} mm` };
 }
+
+// Cep ve kanal (4408): derinlik okunamadıysa yazılmaz; keskin köşe "ölçü yok"tan ayrıdır.
+export const CEP_TURU_ADI: Readonly<Record<(typeof GEOMETRI_CEP_TURLERI)[number], string>> = {
+  cep: 'Cep', 'acik-cep': 'Açık cep', kanal: 'Kanal', 'cevresel-kanal': 'Çevresel kanal', basamak: 'Basamak',
+};
+export const cepTuruMu = (t: string): t is keyof typeof CEP_TURU_ADI => Object.hasOwn(CEP_TURU_ADI, t);
+export function cepMetni(o: GeometriOzellik): { ust: string; alt: string } {
+  const ad = cepTuruMu(o.tur) ? CEP_TURU_ADI[o.tur] : '';
+  const ust = [`${ad}${o.genislikMm === null ? '' : ` ${uzunluk(o.genislikMm)} mm`}`, o.derinlikMm === null ? null : `derinlik ${uzunluk(o.derinlikMm)} mm`]
+    .filter((x) => x !== null).join(' · ');
+  const cevresel = o.tur === 'cevresel-kanal';
+  const alt = [
+    cevresel ? (o.ic === true ? 'delik içinde' : 'dış çapta') : o.ic === true ? 'delik içinde' : girisYuzu(o.eksen),
+    cevresel && o.capMm !== null ? `dip Ø${uzunluk(o.capMm)}` : null,
+    o.boyMm === null ? null : `boy ${uzunluk(o.boyMm)} mm`,
+    o.keskin === true ? 'köşe keskin' : o.yaricapMm === null ? null : `köşe R${uzunluk(o.yaricapMm)}`,
+  ].filter((x) => x !== null).join(' · ');
+  return { ust, alt };
+}
+export const TANIMA_NOTU: Readonly<Record<Exclude<GeometriTanimaDurumu, 'guncel'>, string>> = {
+  bekliyor: 'Cep ve kanal için model arka planda yeniden okunuyor; bitince burada görünür.',
+  okunamadi: 'Bu modelde cep ve kanal okunamadı; delik, pah ve radyüs eski okumadandır.',
+};
 
 // Gruplar (3281-1): desen rozeti, satır başlığı ve kartın üst özeti. Dağınık desende rozet yok.
 export function desenMetni(d: GeometriDesen | null): string | null {

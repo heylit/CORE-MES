@@ -1,5 +1,6 @@
 import * as arkon from '../moduller/arkon/disari.ts';
 import * as cncKurulum from '../moduller/cnc-kurulum/disari.ts';
+import { musteriOnayiBekleyenRevizyonlar, uretimEmirlerininKararlari } from '../moduller/degisiklik-yonetimi/disari.ts';
 import * as etiketMerkezi from '../moduller/etiket-merkezi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliKaynaklar, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
@@ -208,6 +209,9 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('girdi stoğu -> hazırlık uyarısı', uretimEmirleri.malzemeHazirlikCozucusu, stok.isEmriMalzemeHazirliklari),
     bag('takım ömrü -> hazırlık uyarısı', uretimEmirleri.takimHazirlikCozucusu, cncKurulum.isEmriTakimHazirliklari),
     bag('plandaki takım değişimi -> hazırlık uyarısı', uretimEmirleri.takimHazirlaCozucusu, (db: Db, idler: readonly number[]) => isEmriTakimHazirlaDurumlari(db, idler)),
+    bag('değişiklik emri kararı -> emir beklemesi', uretimEmirleri.degisiklikKarariCozucusuKaydet, uretimEmirlerininKararlari),
+    // 4952: müşteri onayı bekleyen revizyon -> emir sayfasının bilgi satırı.
+    bag('müşteri onayı bekleyen revizyon -> emir sayfası', uretimEmirleri.musteriOnayiCozucusuKaydet, musteriOnayiBekleyenRevizyonlar),
     bag('ölçüm -> kapanış', uretimEmirleri.olcumKapanisCozucusu, kaliteMerkezi.kapanisOlcumDurumlari),
     bag('NCR -> kapanış', uretimEmirleri.ncrKapanisCozucusu, kaliteMerkezi.kapanisNcrDurumlari),
     bag('izlenebilirlik -> kapanış', uretimEmirleri.izlenebilirlikKapanisCozucusu, stok.kapanisIzlenebilirlikDurumlari),

@@ -96,9 +96,9 @@ const YUZEY: GeometriYuzeyCevabi = {
   surum: 2, guncelleyen: { id: 9, ad: 'Deneme Kişi' }, guncelleme: '2026-11-05T14:10:00+03:00', tasima: null,
 };
 const OZELLIK: GeometriOzellikCevabi = {
-  revizyonId: 41, motor: 'libcascade@3.1.0',
+  revizyonId: 41, motor: 'libcascade@3.1.0', tanima: 'guncel',
   ozellikler: [{
-    sira: 1, tur: 'delik', ust: null, capMm: 8, yaricapMm: null, derinlikMm: 10, aciDerece: null, genislikMm: null, boyMm: null, gecis: true, dip: null, ic: null,
+    sira: 1, tur: 'delik', ust: null, capMm: 8, yaricapMm: null, derinlikMm: 10, aciDerece: null, genislikMm: null, boyMm: null, gecis: true, dip: null, ic: null, keskin: null,
     eksen: [0, 0, -1], konum: [20, 10, 10], yuzler: [3],
   }],
   gruplar: [{ tur: 'delik', adet: 1, siralar: [1], desen: { tur: 'daginik', capMm: null, adimMm: null, adim2Mm: null, adimDerece: null, satir: null, sutun: null }, disAdayi: null, ldOrani: 1.25 }],

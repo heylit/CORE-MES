@@ -12,7 +12,7 @@ const oneri = (kuralId: number, kod: string, tipId: number, neden: string): Oper
   kuralId, sira: kuralId * 10, tanim: `ORN ${kod}`, neden, operasyonTipi: { id: tipId, kod, ad: `ORN ${kod}`, grup: 'TAL', varsayilanIstasyonId: null },
 });
 const TAM: OperasyonOnerileriCevabi = {
-  sekil: 'tamam', kuralSayisi: 4, degerlendirilmeyen: 0,
+  sekil: 'tamam', kuralSayisi: 4, degerlendirilmeyen: 0, bakilmayanlar: [],
   oneriler: [oneri(1, 'TRN', 13, 'Parça tipi dönel'), oneri(2, 'DLM', 18, 'Kör delik Ø6, derinlik 48,6: L/D 8,1 ≥ 5'), oneri(3, 'KLV', 19, 'Diş adayı delik: M8 (4 adet)')],
 };
 const GIRDI: OneriGirdisi = { malzemeNo: 7, hamMalzeme: '', sartnameNotu: 'ORN ısıl işlem', notlar: '', sertifikalar: ['fai'] };
@@ -65,25 +65,45 @@ describe('Kurallardan öner penceresi (4406 D5)', () => {
   });
 
   it('kural hiç yoksa "Henüz kural yok" ve sayfaya bağlantı, Ekle pasif; uyan yoksa boş iletisi', async () => {
-    ac({ sekil: 'tamam', kuralSayisi: 0, degerlendirilmeyen: 0, oneriler: [] });
+    ac({ sekil: 'tamam', kuralSayisi: 0, degerlendirilmeyen: 0, bakilmayanlar: [], oneriler: [] });
     const p = within(await pencere());
     expect(await p.findByText(/Henüz operasyon kuralı yok/)).toBeTruthy();
     expect(p.getByRole('link', { name: 'Operasyon kurallarına git' }).getAttribute('href')).toBe('/proses/tanimlar');
     expect((p.getByRole('button', { name: 'Seçilenleri ekle' }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
-    ac({ sekil: 'tamam', kuralSayisi: 3, degerlendirilmeyen: 0, oneriler: [] });
+    ac({ sekil: 'tamam', kuralSayisi: 3, degerlendirilmeyen: 0, bakilmayanlar: [], oneriler: [] });
     expect(await within(await pencere()).findByText('Bu parçaya uyan kural yok.')).toBeTruthy();
   });
 
   it('şekil verisi yoksa nedenle uyarı ve değerlendirilmeyen kural sayısı; kartsız parçada malzemeNo gitmez', async () => {
-    const { adresler } = ac({ sekil: 'kartsiz', kuralSayisi: 3, degerlendirilmeyen: 2, oneriler: [oneri(4, 'ISL', 31, 'Şartname notunda "ısıl işlem"')] },
+    const { adresler } = ac({ sekil: 'kartsiz', kuralSayisi: 3, degerlendirilmeyen: 2, bakilmayanlar: [{ neden: 'sekil', sayi: 2 }], oneriler: [oneri(4, 'ISL', 31, 'Şartname notunda "ısıl işlem"')] },
       [], { ...GIRDI, malzemeNo: null, sartnameNotu: '', sertifikalar: [] });
     const p = within(await pencere());
     expect(await p.findByText('Parça kartı seçilmedi: 2 şekil kuralı değerlendirilmedi. Yalnız metin ve sertifika kuralları bakıldı.')).toBeTruthy();
     expect(adresler).toEqual(['/proses/operasyon-onerileri']);
     cleanup();
-    ac({ sekil: 'ozellik-yok', kuralSayisi: 3, degerlendirilmeyen: 1, oneriler: [] });
-    expect(await within(await pencere()).findByText(/^Modelde delik, pah ve radyüs tanınamadı: 1 şekil kuralı/)).toBeTruthy();
+    ac({ sekil: 'ozellik-yok', kuralSayisi: 3, degerlendirilmeyen: 1, bakilmayanlar: [{ neden: 'sekil', sayi: 1 }], oneriler: [] });
+    expect(await within(await pencere()).findByText(/^Modelin şekilleri tanınamadı: 1 şekil kuralı/)).toBeTruthy();
+  });
+
+  it('4408: model okundu ama bir kısım kurala bakılamadıysa her neden sayısıyla ayrı yazılır; tanınmayan şekiller altta durur', async () => {
+    ac({
+      ...TAM, kuralSayisi: 7, degerlendirilmeyen: 4, bakilmayanlar: [{ neden: 'yeniden-okunuyor', sayi: 2 }, { neden: 'iges', sayi: 1 }, { neden: 'duz-yuz-yok', sayi: 1 }],
+    });
+    const p = within(await pencere());
+    expect(await p.findByText('Model cep ve kanal için yeniden okunuyor: 2 kurala bakılamadı. Eski modeller sırayla okunur, birkaç saat sürebilir; daha sonra yeniden açın.')).toBeTruthy();
+    expect(p.getByText('IGES dosyasında serbest yüzey payı bilinmez: 1 kurala bakılamadı.')).toBeTruthy();
+    expect(p.getByText('Modelde düz yüz tanınmadı; cep ve kanal aranamadı: 1 kurala bakılamadı.')).toBeTruthy();
+    expect(p.getByText(/tabanı pahlı cep, T kanal, diş, tolerans ve yüzey pürüzlülüğü tanınmaz/)).toBeTruthy();
+    cleanup();
+    ac({ ...TAM, degerlendirilmeyen: 2, bakilmayanlar: [{ neden: 'okunamadi', sayi: 1 }, { neden: 'olcu', sayi: 1 }] });
+    const q = within(await pencere());
+    expect(await q.findByText('Bu modelde cep ve kanal okunamadı: 1 kurala bakılamadı.')).toBeTruthy();
+    expect(q.getByText('Cebin ölçüsü okunamadı: 1 kurala bakılamadı.')).toBeTruthy();
+    cleanup();
+    ac(TAM);
+    await within(await pencere()).findByText('Parça tipi dönel');
+    expect(screen.queryByText(/bakılamadı/)).toBeNull();
   });
 
   it('Risk k3: 59 operasyonlu ön rotada 3 öneriden 1 sığar; pencere sığmayanı söyler, düğme sığanı sayar', async () => {

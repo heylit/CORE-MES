@@ -137,6 +137,7 @@ function Adimlar({ urunId, revizyonId, adresRevizyonu, opAc }: {
           </table>
         </div>
       )}
+      <p className="tc-rr1-ipucu">Operatör yayınlanan sürümü görür: yayından sonra açılan emrin terminaline gelir. Taslağı operatör görmez.</p>
       <p className="tc-rr1-ipucu">Talimat metni ve kontrol noktaları Proses &gt; Parça SOP'si ve Reçete ve Rota'da da yazılır; üç yer aynı taslağı yazar.</p>
     </>
   );

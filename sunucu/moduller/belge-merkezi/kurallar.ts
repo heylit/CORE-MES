@@ -276,3 +276,6 @@ export const kaynakEskiMi = (kaynakDurumu: RevizyonDurumu): boolean => kaynakDur
 // 3571 K2: başka modülün seçicisi merkezin okuma işlemiyle (uçlardaki OKUMA ile aynı liste) açılır; yetkisiz kişiye liste de dönmez.
 export const CIZIM_OKUYAN_ISLEMLER = ['sayfa.cizimler', 'belge-merkezi.oku'] as const;
 export const cizimOkurMu = (islemler: readonly string[]): boolean => CIZIM_OKUYAN_ISLEMLER.some((i) => islemler.includes(i));
+
+// 4966: 3B modelin yayını bekliyor mu; revizyon durumları yeniden eskiye. Yayındakinden sonra eklenen taslak da bekler.
+export const modelYayinBekliyorMu = (aktif: boolean, durumlar: readonly RevizyonDurumu[]): boolean => aktif && durumlar[0] === 'taslak';

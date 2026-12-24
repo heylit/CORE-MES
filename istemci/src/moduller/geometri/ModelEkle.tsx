@@ -23,9 +23,10 @@ export function useModelYetkisi() {
 }
 
 // Model, malzeme kartına taslak olarak eklenir (1990 a: yayını yayınlama yetkisi olan yapar); malzeme kartındaki "Resimler > Ekle" ile aynı yükleme.
-export function ModelEkle({ kapat, eklendi }: { kapat: () => void; eklendi: (malzemeNo: number) => void }) {
+export function ModelEkle({ kapat, eklendi }: { kapat: () => void; eklendi: (revizyonId: number | null) => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  const { yayinlar } = useModelYetkisi();
   const [ara, araYaz] = useState('');
   const aranan = useDeferredValue(ara.trim());
   const [malzemeNo, malzemeYaz] = useState<number | null>(null);
@@ -43,10 +44,10 @@ export function ModelEkle({ kapat, eklendi }: { kapat: () => void; eklendi: (mal
   const komut = useMutation({
     mutationFn: (d: File) => malzemeBelgesiYukle(malzemeNo!, d, { tur: '3b-model', antetRev: antetRev.trim() || null }, ilerlemeYaz),
     onMutate: () => { hataYaz(null); ilerlemeYaz(0); },
-    onSuccess: async () => {
+    onSuccess: async ({ revizyonId }) => {
       await istemci.invalidateQueries({ queryKey: ['geometri', 'modeller'] });
-      bildir('bilgi', 'Model taslak olarak eklendi. Listede seçip "Yayınla" deyince ölçülür.');
-      eklendi(malzemeNo!);
+      bildir('bilgi', yayinlar ? 'Model eklendi, yayın bekliyor. "Yayınla" deyince ölçülür.' : 'Model eklendi, yayın bekliyor. Yayınlanınca ölçülür.');
+      eklendi(revizyonId);
       kapat();
     },
     onError: (e) => { ilerlemeYaz(null); hataYaz(e instanceof DosyaHatasi ? e.message : hataIletisi(e, 'Model eklenemedi.')); },
@@ -77,8 +78,14 @@ export function ModelEkle({ kapat, eklendi }: { kapat: () => void; eklendi: (mal
   );
 }
 
+// Uzun listede ilk adlar yeter: kişi birine ulaşsın diye yazılır.
+const AD_SINIRI = 5;
+export const yayinlayanMetni = (adlar: readonly string[]): string => (adlar.length === 0
+  ? 'Yayınlama yetkisi olan etkin kişi yok; sistem yöneticisine haber verin.'
+  : `Yayınlayabilecek kişiler: ${adlar.slice(0, AD_SINIRI).join(', ')}${adlar.length > AD_SINIRI ? ` ve ${String(adlar.length - AD_SINIRI)} kişi daha` : ''}.`);
+
 // Taslak model seçilince: ölçüm yayından sonradır. Yayınlama yetkisi olana düğme, olmayana kimin yayınlayacağı söylenir.
-export function TaslakModel({ satir, yayinlandi }: { satir: GeometriModelSatiri; yayinlandi: () => void }) {
+export function TaslakModel({ satir, yayinlayanlar, yayinlandi }: { satir: GeometriModelSatiri; yayinlayanlar: readonly string[] | undefined; yayinlandi: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const { yayinlar, merkezGorur } = useModelYetkisi();
@@ -99,11 +106,11 @@ export function TaslakModel({ satir, yayinlandi }: { satir: GeometriModelSatiri;
       <p className="tc-g3b-baslik">
         <strong>{satir.malzemeKodu}</strong> {satir.malzemeAdi ?? ''} <span className="tc-g3b-soluk">{satir.revKodu ? `Rev ${satir.revKodu}` : 'Kodsuz revizyon'} · {satir.belgeAdi}</span>
       </p>
-      <DurumKutusu durum="bos" mesaj="Bu model taslak. Yayınlanınca ölçülür, atölyede ve rotada geçerli olur." />
+      <DurumKutusu durum="bos" mesaj="Yayın bekliyor. Yayınlanınca ölçülür, atölyede ve rotada geçerli olur." />
       <div className="tc-g3b-taslak-eylem">
         {yayinlar
           ? <Dugme tur="birincil" simge="check" yukleniyor={komut.isPending} onClick={() => { komut.mutate(); }}>Yayınla</Dugme>
-          : <p className="tc-g3b-soluk">Yayınlama yetkisi olan kişi yayınlar.</p>}
+          : <p className="tc-g3b-yayinlayanlar">{yayinlayanlar === undefined ? 'Yayınlama yetkisi olan kişi yayınlar.' : yayinlayanMetni(yayinlayanlar)}</p>}
         {merkezGorur && <Link className="tc-g3b-bag" to={`/cizimler/belge/${String(satir.belgeId)}`}><Simge ad="fit" />Çizim Merkezi'nde aç</Link>}
       </div>
     </div>

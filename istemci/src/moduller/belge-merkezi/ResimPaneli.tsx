@@ -5,9 +5,10 @@ import type {
   MalzemeBelgeEkleGovdesi, MalzemeBelgeleriCevabi, MalzemeBelgesi, MalzemeBelgeTuru, MalzemeRevizyonEkleGovdesi, Revizyon,
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { useYururlukOnayi } from '../../ortak/yururluk/YururlukUyarisi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { revKoduMetni } from './revizyon-kodu.ts';
 import { DosyaHatasi, dosyaYukle } from './dosya-aktarimi.ts';
@@ -82,17 +83,30 @@ export interface MalzemeBelgesiGirdisi {
 
 // Kartın açılışında seçilen dosyalar kart ilk kaydedilince bununla gönderilir: yükler, belgeyi açar, küçük resmini üretir.
 // Küçük resim üretilemezse belge yine açılmış olur; ileti `kareHatasi`nda döner.
-export async function malzemeBelgesiYukle(
-  no: number, dosya: File, g: MalzemeBelgesiGirdisi, ilerleme: (oran: number) => void = () => {},
-): Promise<{ cevap: MalzemeBelgeleriCevabi; kareHatasi: string | null; taslakKaldi: boolean }> {
+interface YuklemeSonucu { cevap: MalzemeBelgeleriCevabi; revizyonId: number | null; kareHatasi: string | null; taslakKaldi: boolean }
+export async function malzemeBelgesiYukle(no: number, dosya: File, g: MalzemeBelgesiGirdisi, ilerleme: (oran: number) => void = () => {}): Promise<YuklemeSonucu> {
+  const sonuc = await sorarakYukle(no, dosya, g, ilerleme, (gonder) => gonder(false));
+  if (sonuc === null) throw new Error('Sorusuz yükleme sonuç döndürmedi.');
+  return sonuc;
+}
+
+// 4952: değişiklik emrinde olmayan teknik resimde komut önce kişiye sorulur; vazgeçilirse null döner ve belge açılmamıştır.
+// Reddedilen istek ile sürdürülen isteğin gövdesi farklıdır, her biri kendi kimliğiyle gider.
+type Soran = <T>(gonder: (emirsizOnay: boolean) => Promise<T>) => Promise<T | null>;
+const yururlukGovdesi = (h: unknown) => (h instanceof ApiHatasi ? h.govde : null);
+
+async function sorarakYukle(no: number, dosya: File, g: MalzemeBelgesiGirdisi, ilerleme: (oran: number) => void, sor: Soran): Promise<YuklemeSonucu | null> {
   const veri = new Uint8Array(await dosya.arrayBuffer());
   const ozet = await dosyaYukle(veri, ilerleme);
   const govde: MalzemeBelgeEkleGovdesi = {
     ad: g.ad?.trim() || adindan(dosya.name), tur: g.tur, resimNo: g.resimNo ?? null, antetRev: g.antetRev ?? null, not: g.not ?? null,
     ozet, dosyaAdi: dosya.name.slice(0, 120), ...(g.acilis ? { acilis: true } : {}),
   };
-  const istekKimligi = yeniIstekKimligi();
-  let cevap = await tekrarKorumaliGonder((deneme) => api.post<MalzemeBelgeleriCevabi>(`${kok(no)}/belge-ekle`, govde, deneme), { istekKimligi });
+  const eklenen = await sor((emirsizOnay) => tekrarKorumaliGonder(
+    (deneme) => api.post<MalzemeBelgeleriCevabi>(`${kok(no)}/belge-ekle`, emirsizOnay ? { ...govde, emirsizOnay } : govde, deneme), { istekKimligi: yeniIstekKimligi() },
+  ));
+  if (eklenen === null) return null;
+  let cevap = eklenen;
   let kareHatasi: string | null = null;
   const yeni = cevap.belgeler.find((b) => b.revizyonlar.some((r) => r.ozet === ozet));
   const r = yeni?.revizyonlar.find((x) => x.ozet === ozet);
@@ -104,7 +118,7 @@ export async function malzemeBelgesiYukle(
       kareHatasi = e instanceof OnizlemeAtlandi ? e.message : hataIletisi(e, 'Küçük resim üretilemedi; belge eklendi.');
     }
   }
-  return { cevap, kareHatasi, taslakKaldi: g.tur === 'teknik-resim' && r?.durum === 'taslak' };
+  return { cevap, revizyonId: r?.id ?? null, kareHatasi, taslakKaldi: g.tur === 'teknik-resim' && r?.durum === 'taslak' };
 }
 
 // Yayındaki revizyonun ve taslak 3B modelin karesi yüklemede üretilir (1990 a); sunucu da aynı kuralla kabul eder.
@@ -152,10 +166,13 @@ function BelgeEkle({ no, kartRev, kartResimNo, kapat }: { no: number; kartRev: s
   const [antetElle, antetElleYaz] = useState(false);
   const [ilerleme, ilerlemeYaz] = useState<number | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
+  const yururlukOnayi = useYururlukOnayi(yururlukGovdesi);
   const komut = useMutation({
-    mutationFn: (d: File) => malzemeBelgesiYukle(no, d, { tur, ad, ...antetAlanlari(tur, resimNo, antetRev) }, ilerlemeYaz),
+    mutationFn: (d: File) => sorarakYukle(no, d, { tur, ad, ...antetAlanlari(tur, resimNo, antetRev) }, ilerlemeYaz, yururlukOnayi.sor),
     onMutate: () => { hataYaz(null); ilerlemeYaz(0); },
-    onSuccess: async ({ kareHatasi, taslakKaldi }) => {
+    onSuccess: async (sonuc) => {
+      if (sonuc === null) { ilerlemeYaz(null); return; }
+      const { kareHatasi, taslakKaldi } = sonuc;
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
       const ileti = kareHatasi ?? (taslakKaldi ? ECO_TASLAK_ILETISI : YUKLEME_ILETISI[tur]);
       if (ileti !== null) bildir('bilgi', ileti, taslakKaldi && kareHatasi === null ? ECO_TASLAK_SURESI : undefined);
@@ -193,6 +210,7 @@ function BelgeEkle({ no, kartRev, kartResimNo, kapat }: { no: number; kartRev: s
         )}
         <Ilerleme oran={ilerleme} />
         {hata !== null && <p className="tc-cz-hata" role="alert">{hata}</p>}
+        {yururlukOnayi.pencere}
       </div>
     </Pencere>
   );
@@ -207,18 +225,26 @@ function RevizyonYukle({ no, belge, kartRev, kapat }: { no: number; belge: Malze
   const [kimlik, kimlikYaz] = useState(yeniIstekKimligi);
   const [hata, hataYaz] = useState<string | null>(null);
   const tur = belge.tur as MalzemeBelgeTuru;
+  const yururlukOnayi = useYururlukOnayi(yururlukGovdesi);
   const komut = useMutation({
     mutationFn: async (d: File) => {
       const veri = new Uint8Array(await d.arrayBuffer());
       const ozet = await dosyaYukle(veri, () => {});
       const govde: MalzemeRevizyonEkleGovdesi = { ozet, dosyaAdi: d.name.slice(0, 120), antetRev, not, surum: belge.surum };
-      const cevap = await tekrarKorumaliGonder((deneme) => api.post<MalzemeBelgeleriCevabi>(`${kok(no)}/belgeler/${belge.id}/revizyon-ekle`, govde, deneme), { istekKimligi: kimlik });
+      const cevap = await yururlukOnayi.sor((emirsizOnay) => tekrarKorumaliGonder(
+        (deneme) => api.post<MalzemeBelgeleriCevabi>(`${kok(no)}/belgeler/${belge.id}/revizyon-ekle`, emirsizOnay ? { ...govde, emirsizOnay } : govde, deneme),
+        { istekKimligi: emirsizOnay ? yeniIstekKimligi() : kimlik },
+      ));
+      if (cevap === null) return null;
       const r = cevap.belgeler.find((b) => b.id === belge.id)?.revizyonlar.find((x) => x.ozet === ozet);
       if (r && resimUretilir(belge, r)) await kareUret(no, belge.id, r, veri);
       return { taslakKaldi: tur === 'teknik-resim' && r?.durum === 'taslak' };
     },
     onMutate: () => { hataYaz(null); },
-    onSuccess: async ({ taslakKaldi }) => {
+    onSuccess: async (sonuc) => {
+      // Vazgeçilen istek reddedilmişti; aynı dosya yeniden gönderilirse yeni istektir.
+      if (sonuc === null) { kimlikYaz(yeniIstekKimligi()); return; }
+      const { taslakKaldi } = sonuc;
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
       if (taslakKaldi) bildir('bilgi', ECO_TASLAK_ILETISI, ECO_TASLAK_SURESI);
       else if (tur === 'teknik-resim') bildir('bilgi', 'Yeni revizyon yayına alındı; önceki revizyon eskidi.');
@@ -249,6 +275,7 @@ function RevizyonYukle({ no, belge, kartRev, kapat }: { no: number; belge: Malze
         <Girdi etiket="Revizyon kodu" value={antetRev} maxLength={20} onChange={(e) => { antetRevYaz(e.target.value); }} ipucu="Resmin antetindeki revizyon; kartın revizyonuyla karşılaştırılır." />
         <Girdi etiket="Revizyon notu" value={not} maxLength={300} onChange={(e) => { notYaz(e.target.value); }} />
         {hata !== null && <p className="tc-cz-hata" role="alert">{hata}</p>}
+        {yururlukOnayi.pencere}
       </div>
     </Pencere>
   );
@@ -273,6 +300,7 @@ export function ResimPaneli({ malzemeNo, tazele = 0 }: { malzemeNo: number; taze
   const [acik, acikYaz] = useState<'ekle' | { revizyon: MalzemeBelgesi } | null>(null);
   const [isleyen, isleyenYaz] = useState<number | null>(null);
   const [yenileme, yenilemeYaz] = useState(0);
+  const yururlukOnayi = useYururlukOnayi(yururlukGovdesi);
   const sorgu = useQuery({
     queryKey: anahtarlar.malzemeBelgeleri(malzemeNo),
     queryFn: () => api.get<MalzemeBelgeleriCevabi>(`${kok(malzemeNo)}/belgeler`),
@@ -396,7 +424,9 @@ export function ResimPaneli({ malzemeNo, tazele = 0 }: { malzemeNo: number; taze
                       <span className="tc-cz-rp-ad"><Simge ad={TUR_SIMGESI[o.tur]} />{o.ad}</span>
                       <Dugme
                         simge="plus" yukleniyor={isleyen === o.id} disabled={isleyen !== null}
-                        onClick={() => { void islem(o.id, () => api.post(`${kok(malzemeNo)}/belgeler/${o.id}/bagla`, { surum: o.surum }), 'Bağlanamadı'); }}
+                        onClick={() => { void islem(o.id, () => yururlukOnayi.sor(
+                          (emirsizOnay) => api.post(`${kok(malzemeNo)}/belgeler/${o.id}/bagla`, { surum: o.surum, ...(emirsizOnay ? { emirsizOnay } : {}) }),
+                        ), 'Bağlanamadı'); }}
                       >
                         Bağla
                       </Dugme>
@@ -407,6 +437,7 @@ export function ResimPaneli({ malzemeNo, tazele = 0 }: { malzemeNo: number; taze
             )}
           </div>
         )}
+      {yururlukOnayi.pencere}
       {acik === 'ekle' && <BelgeEkle no={malzemeNo} kartRev={sorgu.data?.kartRevizyon ?? null} kartResimNo={sorgu.data?.kartResimNo ?? null} kapat={() => { acikYaz(null); }} />}
       {acik !== null && acik !== 'ekle' && <RevizyonYukle no={malzemeNo} belge={acik.revizyon} kartRev={sorgu.data?.kartRevizyon ?? null} kapat={() => { acikYaz(null); }} />}
     </Kart>

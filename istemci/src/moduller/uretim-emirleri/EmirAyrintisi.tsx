@@ -25,7 +25,7 @@ import { SmartesEmirBasligi, emriYoneten } from './SmartesRozeti.tsx';
 import { Ilerleme } from './Ilerleme.tsx';
 import { Iplik } from './Iplik.tsx';
 import { SonDurumOzeti } from './SonDurum.tsx';
-import { BeklemeSeridi, BekletPenceresi, beklemeNedeni, beklemeSuresi, useBekletOgesi } from './Bekletme.tsx';
+import { BeklemeSeridi, BekletPenceresi, KatilanHurdaSeridi, MusteriOnayiSeridi, beklemeNedeni, beklemeSuresi, useBekletOgesi } from './Bekletme.tsx';
 import { RotaBekliyorSeridi } from './RotaBekliyor.tsx';
 import { BilgiSeridi } from './BilgiSeridi.tsx';
 import { EmirBilgileri } from './EmirBilgileri.tsx';
@@ -353,6 +353,8 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
           <TelafiBagi emir={emir} />
           <EmrinTerminOnerisi emirId={emir.id} />
           {bekleme && <BeklemeSeridi emirId={emir.id} bilgi={bekleme} />}
+          {(ayrinti.data.katilanHurda ?? []).length > 0 && <KatilanHurdaSeridi liste={ayrinti.data.katilanHurda ?? []} />}
+          {(ayrinti.data.musteriOnayiBekleyen ?? []).length > 0 && <MusteriOnayiSeridi liste={ayrinti.data.musteriOnayiBekleyen ?? []} />}
           {emir.rotaBekliyor === true && <RotaBekliyorSeridi emirId={emir.id} />}
           {emir.malzemeNo != null && emir.parcaRevizyonu !== undefined && (
             <ParcaRevizyonuSeridi

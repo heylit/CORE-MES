@@ -29,6 +29,7 @@ export const PROFIL: RolParcasi = {
   satis: ['sayfa.profil'],
   sevkiyat: ['sayfa.profil'],
   takimhane_operatoru: ['sayfa.profil'],
+  tasarim: ['sayfa.profil'],
   uretim_muduru: ['sayfa.profil'],
   vardiya_sorumlusu: ['sayfa.profil'],
 };

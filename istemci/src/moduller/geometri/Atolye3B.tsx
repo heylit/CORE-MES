@@ -16,7 +16,7 @@ import { CALISMALAR, calismaOku, calismaYolu, KOK, type CalismaAdi } from './cal
 import { MalzemeSecimi } from './MalzemeSecimi.tsx';
 import { useHamSecimi } from './ham-secimi.ts';
 import {
-  agirlikKg, analizKatilari, donelMetni, formNedeni, hamKatisi, agirlikMetni, LEVHA_NOTU, talasYuzdesi, bagliMetni, buyukSayi, delikMetni, delikOzeti, desenMetni, DURUM_ADI, DURUM_TONU, DURUMLAR, FORM_ADI, FORM_NEDENI_ADI, grupSatirlari, kutuMetni, LD_UYARI, pahMetni, radyusMetni, stokOlcuMetni, suruyorMu,
+  agirlikKg, analizKatilari, donelMetni, formNedeni, hamKatisi, agirlikMetni, LEVHA_NOTU, talasYuzdesi, bagliMetni, buyukSayi, cepMetni, cepTuruMu, delikMetni, delikOzeti, desenMetni, DURUM_ADI, DURUM_TONU, DURUMLAR, FORM_ADI, FORM_NEDENI_ADI, grupSatirlari, kutuMetni, LD_UYARI, pahMetni, radyusMetni, stokOlcuMetni, suruyorMu, TANIMA_NOTU,
   uzunluk, yogunlukBicimi, yogunlukOku, type GrupSatiri, type Yon3,
 } from './gorunum.ts';
 import type { Onizleme, ParcaKutusu, ResimAl, Vurgu, YuzDurumu } from './Goruntu3B.tsx';
@@ -41,7 +41,7 @@ async function ikiliOku(yol: string, sinyal?: AbortSignal): Promise<Uint8Array> 
 const yetkiyse = (hata: unknown, ekran: string): string =>
   hata instanceof ApiHatasi && hata.durum === 403 ? '3D Atölyesi için yetkiniz yok.' : hataIletisi(hata, ekran);
 
-function ModelListesi({ secili, sec, bulundu }: { secili: number | null; sec: (s: GeometriModelSatiri) => void; bulundu: (s: GeometriModelSatiri) => void }) {
+function ModelListesi({ secili, sec, bulundu }: { secili: number | null; sec: (s: GeometriModelSatiri) => void; bulundu: (s: GeometriModelSatiri, yayinlayanlar: readonly string[] | undefined) => void }) {
   const [sayfa, sayfaYaz] = useState(1);
   const [ara, araYaz] = useState('');
   const [durum, durumYaz] = useState('');
@@ -61,7 +61,8 @@ function ModelListesi({ secili, sec, bulundu }: { secili: number | null; sec: (s
   const kareler = useKucukResimler('malzemeler', sorgu.data?.satirlar.map((s) => s.malzemeNo) ?? []);
   // Adresten ya da saklanan seçimden açılan model tıklanmadan seçilir; satırı listede görünürse başlığa verilir.
   const bulunan = sorgu.data?.satirlar.find((s) => s.revizyonId === secili) ?? null;
-  useEffect(() => { if (bulunan !== null) bulundu(bulunan); }, [bulunan, bulundu]);
+  const yayinlayanlar = sorgu.data?.yayinlayanlar;
+  useEffect(() => { if (bulunan !== null) bulundu(bulunan, yayinlayanlar); }, [bulunan, yayinlayanlar, bulundu]);
   return (
     <section className="tc-g3b-liste" aria-label="Modeller">
       <div className="tc-g3b-suzgec">
@@ -87,7 +88,7 @@ function ModelListesi({ secili, sec, bulundu }: { secili: number | null; sec: (s
                           <span>{s.malzemeAdi ?? s.belgeAdi}</span>
                           <span className="tc-g3b-soluk">{s.revKodu ? `Rev ${s.revKodu}` : 'Kodsuz revizyon'} · {s.dosyaTuru.toUpperCase()}{s.malzemeAdi === null ? '' : ` · ${s.belgeAdi}`}</span>
                         </span>
-                        {s.yayinda === false ? <Rozet ton="uyari">Taslak</Rozet> : <Rozet ton={DURUM_TONU[s.durum]}>{DURUM_ADI[s.durum]}</Rozet>}
+                        {s.yayinda === false ? <Rozet ton="uyari">Yayın bekliyor</Rozet> : <Rozet ton={DURUM_TONU[s.durum]}>{DURUM_ADI[s.durum]}</Rozet>}
                       </button>
                     </li>
                   ))}
@@ -331,7 +332,7 @@ function HamKarti({ revizyonId, analizVar, hacimMm3, onizlemeYaz }: {
 
 // Özellikler (2044-2; 3281-1 A düzeni): sunucunun grupları satırdır (aynı ölçü ve yöndeki delikler tek satır, adet sağda); desen, diş adayı
 // ve derin delik rozeti; grup seçilince gruptaki bütün delikler modelde vurgulanır ve satır açılıp tek delikleri gösterir. Pah ve radyüs
-// gruplu bilgi satırıdır. Yalnız öneri. Analiz yenilenince (durum değişince) yeniden okunur.
+// gruplu bilgi satırıdır; cep ve kanal da (4408). Yalnız öneri. Analiz yenilenince (durum değişince) yeniden okunur.
 function OzellikKarti({ revizyonId, durum, secili, sec }: {
   revizyonId: number; durum: GeometriDurumu; secili: number | null; sec: (g: GrupSatiri | null) => void;
 }) {
@@ -344,7 +345,9 @@ function OzellikKarti({ revizyonId, durum, secili, sec }: {
   const oz = sorgu.data?.ozellikler ?? null;
   const satirlar = useMemo(() => (oz === null ? [] : grupSatirlari(oz, sorgu.data?.gruplar ?? [])), [oz, sorgu.data?.gruplar]);
   const delikler = satirlar.filter((g) => g.grup.tur === 'delik');
-  const kenarlar = satirlar.filter((g) => g.grup.tur !== 'delik');
+  const cepler = satirlar.filter((g) => cepTuruMu(g.grup.tur));
+  const kenarlar = satirlar.filter((g) => g.grup.tur === 'pah' || g.grup.tur === 'radyus');
+  const tanimaNotu = sorgu.data?.tanima === 'bekliyor' || sorgu.data?.tanima === 'okunamadi' ? TANIMA_NOTU[sorgu.data.tanima] : null;
   const ozet = delikOzeti(satirlar);
   const toplam = satirlar.reduce((a, g) => a + g.grup.adet, 0);
   return (
@@ -355,7 +358,7 @@ function OzellikKarti({ revizyonId, durum, secili, sec }: {
         : sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
           : sorgu.isError ? <DurumKutusu durum="hata" mesaj={yetkiyse(sorgu.error, 'Özellikler okunamadı.')} />
             : oz === null ? <p className="tc-g3b-soluk">Bu modelin yüzleri okunamadı; özellik tanınamadı. Ölçüler Analiz kartında.</p>
-              : satirlar.length === 0 ? <p className="tc-g3b-soluk">Tanınan delik, pah ya da radyüs yok.</p>
+              : satirlar.length === 0 ? <p className="tc-g3b-soluk">{`Tanınan özellik yok.${tanimaNotu === null ? '' : ` ${tanimaNotu}`}`}</p>
                 : (
                   <>
                     {delikler.length > 0 && (
@@ -416,6 +419,27 @@ function OzellikKarti({ revizyonId, durum, secili, sec }: {
                         </ul>
                       </>
                     )}
+                    {tanimaNotu !== null && <p className="tc-g3b-soluk tc-g3b-oz-not" role="status">{tanimaNotu}</p>}
+                    {cepler.length > 0 && (
+                      <>
+                        <h3 className="tc-g3b-oz-grup"><Simge ad="layers" /> Cep ve kanal</h3>
+                        <ul className="tc-g3b-oz-liste">
+                          {cepler.map((g) => {
+                            const m = cepMetni(g.ilk);
+                            return (
+                              <li key={g.ilk.sira} className="tc-g3b-oz-satir tc-g3b-oz-duz tc-g3b-oz-grupsatiri">
+                                <Simge ad="layers" />
+                                <span className="tc-g3b-oz-metin">
+                                  <strong>{m.ust}</strong>
+                                  {m.alt !== '' && <span className="tc-g3b-soluk">{m.alt}</span>}
+                                </span>
+                                <span className="tc-g3b-oz-adet">× {g.grup.adet}</span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </>
+                    )}
                     {kenarlar.length > 0 && (
                       <>
                         <h3 className="tc-g3b-oz-grup"><Simge ad="edit" /> Pah ve radyüs</h3>
@@ -437,7 +461,7 @@ function OzellikKarti({ revizyonId, durum, secili, sec }: {
                       </>
                     )}
                     <p className="tc-g3b-soluk tc-g3b-oz-not">
-                      Kesin yüzlerden tanındı; yalnız öneridir, rotaya ve karta yazılmaz. Diş STEP'te yoktur: "adayı" yalnız matkap çapından. Cep, kanal ve tolerans tanınmaz.
+                      Kesin yüzlerden tanındı; yalnız öneridir, rotaya ve karta yazılmaz. Diş STEP'te yoktur: "adayı" yalnız matkap çapından. Boydan boya, eğimli duvarlı ve tabanı pahlı cep, T kanal ve tolerans tanınmaz.
                     </p>
                   </>
                 )}
@@ -535,7 +559,7 @@ function ModelAyrintisi({ satir, revizyonId, yonlendir, calisma }: {
     return <DurumKutusu durum="hata" mesaj={yetkiyse(analiz.error, 'Analiz okunamadı.')} />;
   }
   return (
-    <div className="tc-g3b-ayrinti">
+    <div className="tc-g3b-ayrinti" data-calisma={calisma}>
       {satir && (
         <p className="tc-g3b-baslik">
           <strong>{satir.malzemeKodu}</strong> {satir.malzemeAdi ?? ''} <span className="tc-g3b-soluk">{satir.revKodu ? `Rev ${satir.revKodu}` : 'Kodsuz revizyon'} · {satir.belgeAdi}</span>
@@ -614,10 +638,13 @@ export function Atolye3B() {
   const [satir, satirYaz] = useState<GeometriModelSatiri | null>(null);
   const { ekler } = useModelYetkisi();
   const [ekleAcik, ekleAcikYaz] = useState(false);
+  // Eklenen model listenin başındadır; süzgeç ya da sayfa onu gizliyorsa kim yayınlayacağı bilinemez: liste baştan açılır.
+  const [listeNo, listeNoYaz] = useState(0);
   const sec = (s: GeometriModelSatiri) => { bosaldiYaz(false); satirYaz(s); adresYaz({ rev: String(s.revizyonId) }); };
-  // Tıklanmadan açılan modelin listedeki satırı yalnız başlıktaki kısa yol içindir; ayrıntının açılışını değiştirmez.
+  // Tıklanmadan açılan modelin listedeki satırı: başlıktaki kısa yol ve yayın bekleyen modelin ayrıntısı bundan bilinir.
   const [bulunan, bulunanYaz] = useState<GeometriModelSatiri | null>(null);
-  const bulundu = useCallback((s: GeometriModelSatiri) => { bulunanYaz(s); }, []);
+  const [yayinlayanlar, yayinlayanlarYaz] = useState<readonly string[] | undefined>(undefined);
+  const bulundu = useCallback((s: GeometriModelSatiri, adlar: readonly string[] | undefined) => { bulunanYaz(s); yayinlayanlarYaz(adlar); }, []);
   const yonlendir = useCallback((rev: number) => { satirYaz(null); adresYaz({ rev: String(rev) }, { replace: true }); }, [adresYaz]);
   useEffect(() => {
     if (revizyonId === null) return;
@@ -626,26 +653,28 @@ export function Atolye3B() {
   }, [revizyonId, adrestekiRev, adresYaz]);
   if (calisma === null) return <Navigate to={`${KOK}${search}`} replace />;
   const c = CALISMALAR[calisma];
-  const taslak = satir !== null && satir.revizyonId === revizyonId && satir.yayinda === false ? satir : null;
   const seciliSatir = [satir, bulunan].find((x) => x !== null && x.revizyonId === revizyonId) ?? null;
+  const taslak = seciliSatir?.yayinda === false ? seciliSatir : null;
   return (
     <div className="tc-g3b">
       <SayfaBasligi baslik="3D Atölyesi" simge="expand" alt={`${c.baslik}: ${c.alt}`}
         {...(seciliSatir === null ? {} : { ek: <StudyoKisayolu satir={seciliSatir} /> })}
         {...(ekler ? { birincil: { etiket: 'Model ekle', simge: 'plus' as const, yap: () => { ekleAcikYaz(true); } } } : {})} />
-      {ekleAcik && <ModelEkle kapat={() => { ekleAcikYaz(false); }} eklendi={() => undefined} />}
-      <div className={`tc-g3b-izgara${revizyonId === null ? '' : ' tc-g3b-secili'}`}>
-        <ModelListesi secili={revizyonId} sec={sec} bulundu={bulundu} />
-        <section className="tc-g3b-sag" aria-label="Model ayrıntısı">
-          {revizyonId === null ? <DurumKutusu durum="bos" mesaj="Soldan bir model seçin." /> : (
-            <>
-              <Dugme tur="ikincil" simge="chev-left" className="tc-g3b-geri" onClick={() => { sonRevYaz(null); bosaldiYaz(true); satirYaz(null); adresYaz({}); }}>Listeye dön</Dugme>
-              {taslak !== null
-                ? <TaslakModel satir={taslak} yayinlandi={() => { satirYaz({ ...taslak, yayinda: true, durum: 'yok' }); }} />
-                : <ModelAyrintisi key={revizyonId} revizyonId={revizyonId} satir={satir?.revizyonId === revizyonId ? satir : null} yonlendir={yonlendir} calisma={calisma} />}
-            </>
-          )}
-        </section>
+      {ekleAcik && <ModelEkle kapat={() => { ekleAcikYaz(false); }} eklendi={(yeni) => { if (yeni !== null) { listeNoYaz((n) => n + 1); bosaldiYaz(false); satirYaz(null); adresYaz({ rev: String(yeni) }); } }} />}
+      <div className="tc-g3b-kap">
+        <div className={`tc-g3b-izgara${revizyonId === null ? '' : ' tc-g3b-secili'}`}>
+          <ModelListesi key={listeNo} secili={revizyonId} sec={sec} bulundu={bulundu} />
+          <section className="tc-g3b-sag" aria-label="Model ayrıntısı">
+            {revizyonId === null ? <DurumKutusu durum="bos" mesaj="Soldan bir model seçin." /> : (
+              <>
+                <Dugme tur="ikincil" simge="chev-left" className="tc-g3b-geri" onClick={() => { sonRevYaz(null); bosaldiYaz(true); satirYaz(null); adresYaz({}); }}>Listeye dön</Dugme>
+                {taslak !== null
+                  ? <TaslakModel satir={taslak} yayinlayanlar={yayinlayanlar} yayinlandi={() => { satirYaz({ ...taslak, yayinda: true, durum: 'yok' }); }} />
+                  : <ModelAyrintisi key={revizyonId} revizyonId={revizyonId} satir={satir?.revizyonId === revizyonId ? satir : null} yonlendir={yonlendir} calisma={calisma} />}
+              </>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );

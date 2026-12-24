@@ -2,7 +2,7 @@ import type { IadeKararSatiri } from './iade-karari-kurallar.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { NcrAramaSatiri } from './kurallar.ts';
+import type { KontrolPlaniIcerigi, NcrAramaSatiri } from './kurallar.ts';
 import type { KmProsesKarakteristigi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { HataliKokNedeni } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
@@ -1094,6 +1094,12 @@ export function parcaninKontrolPlaniYayinlari(db: Db, malzemeNo: number): Promis
        FROM kalite_merkezi_kontrol_plani_yayin WHERE malzeme_no = $1 ORDER BY revizyon DESC`,
     [malzemeNo],
   );
+}
+
+export async function kontrolPlaniYayinIcerigi(db: Db, malzemeNo: number, revizyon: number): Promise<KontrolPlaniIcerigi> {
+  const y = await db.tek<{ icerik: KontrolPlaniIcerigi }>('SELECT icerik FROM kalite_merkezi_kontrol_plani_yayin WHERE malzeme_no = $1 AND revizyon = $2', [malzemeNo, revizyon]);
+  if (y === null) throw new Error(`Kontrol planı yayını okunamadı: ${String(malzemeNo)} Rev ${String(revizyon)}`);
+  return y.icerik;
 }
 
 export async function sonrakiYayinRevizyonu(db: Db, malzemeNo: number): Promise<number> {

@@ -5,7 +5,7 @@ import type {
   Aciliyet, EcnBolumu, EmirDurumu, EtkiAnalizi, FaiDurumu, FaiTuru, GecerlilikTuru, GecmisOlayi, KararHedefi, KararKodu, KararModu, ListeKapsami,
   KilitKaynagi, OgeTuru, OlayIlgilisi, OlayTuru, Sinif, TalepDurumu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import type { Cevaplar } from './kurallar.ts';
+import type { Cevaplar, KurulImzasi, KurulKonuTuru } from './kurallar.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
 // Değişiklik yönetiminin SQL'i. Her durum değiştiren yazma sürüm koşulludur ve ana satırın sürümünü artırır.
@@ -44,6 +44,29 @@ export function talepGetir(db: Db, id: number): Promise<TalepSatiri | null> {
 // Komut önce satırı kilitler: durum kuralı ve sürüm denetimi eşzamanlı komutla sırayla koşar.
 export function talepKilitle(db: Db, id: number): Promise<TalepSatiri | null> {
   return db.tek<TalepSatiri>(`SELECT ${TALEP_SECIMI} FROM degisiklik_yonetimi_talep t WHERE t.id = $1 FOR UPDATE`, [id]);
+}
+
+// İmza talebin sürümünü artırır: açık ekranlar yenisini okur, geri çekme eskimiş ekrandan geçmez.
+export async function talepSurumArtir(db: Db, id: number): Promise<void> {
+  await db.sorgu('UPDATE degisiklik_yonetimi_talep SET surum = surum + 1 WHERE id = $1', [id]);
+}
+
+export interface KurulImzaSatiri extends KurulImzasi { konuId: number }
+const IMZA_KONUSU: Readonly<Record<KurulKonuTuru, string>> = { talep: 'talep_id', yururluk: 'yururluk_kaydi_id' };
+
+export function kurulImzalari(db: Db, konu: KurulKonuTuru, idler: readonly number[]): Promise<KurulImzaSatiri[]> {
+  return db.sorgu<KurulImzaSatiri>(
+    `SELECT i.${IMZA_KONUSU[konu]} AS "konuId", i.birim, i.karar, i.kisi_id AS "kisiId", ${zamanMetni('i.zaman')} AS zaman, i.aciklama, i.yerine
+       FROM degisiklik_yonetimi_kurul_imzasi i WHERE i.${IMZA_KONUSU[konu]} = ANY($1::int[]) ORDER BY i.id`,
+    [idler],
+  );
+}
+
+export async function kurulImzasiEkle(db: Db, konu: KurulKonuTuru, id: number, i: Omit<KurulImzasi, 'zaman'>): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO degisiklik_yonetimi_kurul_imzasi (${IMZA_KONUSU[konu]}, birim, karar, kisi_id, aciklama, yerine) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [id, i.birim, i.karar, i.kisiId, i.aciklama, i.yerine],
+  );
 }
 
 export async function talepVarMi(db: Db, id: number): Promise<boolean> {
@@ -375,6 +398,19 @@ export function emirKararlari(db: Db, emirId: number): Promise<KararSatiriHam[]>
   return db.sorgu<KararSatiriHam>(`SELECT ${KARAR_SECIMI} FROM degisiklik_yonetimi_karar WHERE emir_id = $1 ORDER BY id`, [emirId]);
 }
 
+// 4943: verilen üretim emirlerinin yayınlanmış ECO'lardaki kararları; kisiId ECO'yu yayınlayandır.
+export function uretimEmriKararlari(db: Db, uretimEmriIdleri: readonly number[]): Promise<{ uretimEmriId: number; no: string; yayin: string; kisiId: number; verilenKod: KararKodu | null }[]> {
+  return db.sorgu(
+    `SELECT k.hedef_id AS "uretimEmriId", e.no, ${zamanMetni('e.yayin_zamani')} AS yayin, k.verilen_kod AS "verilenKod",
+            COALESCE((SELECT g.kisi_id FROM degisiklik_yonetimi_gecmis g WHERE g.emir_id = e.id AND g.olay = 'yayinlandi' ORDER BY g.id DESC LIMIT 1),
+              e.koordinator_kisi_id) AS "kisiId"
+       FROM degisiklik_yonetimi_karar k JOIN degisiklik_yonetimi_emir e ON e.id = k.emir_id
+      WHERE k.hedef = 'emir' AND k.hedef_id = ANY($1::int[]) AND e.yayin_zamani IS NOT NULL
+      ORDER BY k.id`,
+    [[...uretimEmriIdleri]],
+  );
+}
+
 // Karar bir kez verilir: verilmiş satır yeniden yazılmaz.
 export function kararVer(
   db: Db, g: { emirId: number; kararId: number; kod: KararKodu; kisiId: number; sapmaReferansi: string | null; not: string | null },
@@ -671,6 +707,16 @@ export async function kapanan90Gun(db: Db): Promise<number> {
     `SELECT count(*)::int AS adet FROM degisiklik_yonetimi_emir WHERE kapanis > current_date - 90 AND kapanis <= current_date`,
   );
   return r[0]?.adet ?? 0;
+}
+
+// Karar beklediği için atölyede başlatılamayan üretim emirleri (4943) ve onay bekleyen ilk parça kontrolleri.
+export async function bekleyenSayilari(db: Db): Promise<{ bekletilenEmir: number; bekleyenIlkParca: number }> {
+  const r = await db.tek<{ bekletilenEmir: number; bekleyenIlkParca: number }>(
+    `SELECT (SELECT count(DISTINCT k.hedef_id)::int FROM degisiklik_yonetimi_karar k JOIN degisiklik_yonetimi_emir e ON e.id = k.emir_id
+              WHERE k.hedef = 'emir' AND k.verilen_kod IS NULL AND ${EMIR_ACIK}) AS "bekletilenEmir",
+            (SELECT count(*)::int FROM degisiklik_yonetimi_ilk_parca f JOIN degisiklik_yonetimi_emir e ON e.id = f.emir_id
+              WHERE f.durum = 'bekliyor' AND ${EMIR_ACIK}) AS "bekleyenIlkParca"`);
+  return r ?? { bekletilenEmir: 0, bekleyenIlkParca: 0 };
 }
 
 // Aralıkta açılan emirlerin verilmiş kararları, moda göre.

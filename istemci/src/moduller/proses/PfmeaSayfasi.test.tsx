@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { emirsizSoruyuDene } from '../../ortak/yururluk/test-ortak.ts';
 import type { PfmeaCevabi, ProsesPanoCevabi, ProsesPanoSatiri, ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
 import { PfmeaSayfasi } from './PfmeaSayfasi.tsx';
 import { pfmeaListeSay, pfmeaListeSuz } from './pano.ts';
@@ -292,6 +293,21 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea/7/yayinla'); });
     expect(yollar.govdeler[0]).toEqual({ surum: 4, bosOperasyonlar: [{ operasyonId: 2, gerekce: 'ORN yalnız taşıma' }] });
     await vi.waitFor(() => { expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /OP 20 · Freze/ }).value, 'yayından sonra yazılan silinir').toBe(''); });
+  });
+
+  it('4952: yayın emirsiz yürürlük uyarısını sorar; vazgeçilince yazılan gerekçe durur', async () => {
+    sunucuKur({ ...dolu, pfmea: { ...dolu.pfmea!, satirlar: [{ ...zincir, gerekce: 'ORN gerekçe' }] } });
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: /OP 20 · Freze/ }), { target: { value: 'ORN yalnız taşıma' } });
+    await emirsizSoruyuDene({
+      yolSonu: '/proses/pfmea/7/yayinla', tur: 'pfmea', basari: () => screen.queryByText(/Rev 1 yayınlandı/),
+      gonder: async () => {
+        expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /OP 20 · Freze/ }).value).toBe('ORN yalnız taşıma');
+        fireEvent.click(screen.getByRole('button', { name: 'Rev 1 olarak yayınla' }));
+        fireEvent.click(within(await screen.findByRole('dialog', { name: 'PFMEA Rev 1 yayınla' })).getByRole('button', { name: 'Yayınla' }));
+      },
+    });
   });
 
   it('son yayının gerekçesi yeni yayında hazır gelir; okuyan rol alanı görmez (4967 PR-1)', async () => {

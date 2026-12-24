@@ -1726,6 +1726,7 @@ export interface BekleyenHareket {
   smartesId: number;
   sira: number;
   durum: 'bekliyor' | 'kisi-bekliyor' | 'hata';
+  hata: string | null;
   tur: 'ayar' | 'baslat' | 'duraklat' | 'devam' | 'durdur' | 'bitir';
   an: Date;
   aktiviteAdi: string | null;
@@ -1746,7 +1747,7 @@ export interface BekleyenHareket {
 // Satır başına yalnız sıradaki ilk bekleyen hareket: önceki yazılmadan sonraki yazılmaz. "hata"daki satır bekler (yeniden deneme ayrı).
 export function siradakiHareketler(db: Db, smartesId?: number): Promise<BekleyenHareket[]> {
   return db.sorgu<BekleyenHareket>(
-    `SELECT h.smartes_id AS "smartesId", h.sira, h.durum, h.tur, h.an, h.aktivite_adi AS "aktiviteAdi", h.deneme_izi AS "denemeIzi", g.is_emri_id AS "adimId", d.son_okuma AS "sonOkuma",
+    `SELECT h.smartes_id AS "smartesId", h.sira, h.durum, h.hata, h.tur, h.an, h.aktivite_adi AS "aktiviteAdi", h.deneme_izi AS "denemeIzi", g.is_emri_id AS "adimId", d.son_okuma AS "sonOkuma",
             h.smartes_kullanici AS "smartesKullanici", h.smartes_kullanici_adi AS "smartesKullaniciAdi", d.ham, d.is_emri_no AS "isEmriNo", d.operasyon_kodu AS "operasyonKodu", d.makine_kodu AS "makineKodu", d.baslangic
        FROM (SELECT DISTINCT ON (x.smartes_id) x.* FROM smartes_hareket x
               WHERE x.durum IN ('bekliyor', 'kisi-bekliyor', 'hata') AND ($1::bigint IS NULL OR x.smartes_id = $1)

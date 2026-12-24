@@ -24,6 +24,7 @@ export const FORMLAR: RolParcasi = {
   satis: ['sayfa.formlar', 'formlar.oku', 'formlar.doldur'],
   sevkiyat: ['sayfa.formlar', 'formlar.oku', 'formlar.doldur'],
   takimhane_operatoru: ['sayfa.formlar', 'formlar.oku', 'formlar.doldur'],
+  tasarim: ['sayfa.formlar', 'formlar.oku', 'formlar.doldur'],
   uretim_muduru: ['sayfa.formlar', 'formlar.oku', 'formlar.doldur', 'formlar.onayla'],
   vardiya_sorumlusu: ['sayfa.formlar', 'formlar.oku', 'formlar.doldur'],
 };

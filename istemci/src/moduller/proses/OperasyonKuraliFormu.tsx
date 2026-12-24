@@ -10,7 +10,7 @@ import { useForm, type FormDurumu } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { SERTIFIKA_ADI } from './on-rota.ts';
-import { DELIK_TURU_ADI, degerliMi, esikliMi, KOSUL_ADI, kosulCumlesi, TIP_ADI } from './operasyon-kurali.ts';
+import { DELIK_TURU_ADI, degerliMi, ESIK_ETIKETI, ESIK_IPUCU, esikHatasi, esikliMi, KOSUL_ADI, kosulCumlesi, TIP_ADI } from './operasyon-kurali.ts';
 
 export interface KuralDegerleri { sira: string; kosul: KuralKosulu; esik: string; deger: string; operasyonTipiId: string; tanim: string; aktif: boolean }
 
@@ -40,7 +40,7 @@ export function KuralAlanlari({ form, s, eskiTip, yeni }: {
     <div className="tc-proses-form-iki">
       <Secim etiket="Koşul" value={d.kosul} onChange={(e) => {
         const k = e.target.value as KuralKosulu;
-        form.degistir({ kosul: k, esik: esikliMi(k) ? d.esik : '', deger: degerliMi(k) ? VARSAYILAN_DEGER[k] ?? '' : '' });
+        form.degistir({ kosul: k, esik: esikliMi(k) && ESIK_ETIKETI[k] === ESIK_ETIKETI[d.kosul] ? d.esik : '', deger: degerliMi(k) ? VARSAYILAN_DEGER[k] ?? '' : '' });
       }} secenekler={KURAL_KOSULLARI.map((k) => ({ deger: k, baslik: KOSUL_ADI[k] }))} />
       {d.kosul === 'tip' && (
         <Secim etiket="Parça tipi" {...form.alan('deger')} secenekler={KURAL_PARCA_TIPLERI.map((k) => ({ deger: k, baslik: TIP_ADI[k] ?? k }))} />
@@ -52,7 +52,10 @@ export function KuralAlanlari({ form, s, eskiTip, yeni }: {
         <Secim etiket="Sertifika" {...form.alan('deger')} secenekler={ON_ROTA_SERTIFIKALARI.map((k) => ({ deger: k, baslik: SERTIFIKA_ADI[k] }))} />
       )}
       {d.kosul === 'metin' && <Girdi etiket="Aranan kelime" ipucu="Büyük/küçük harf ve Türkçe harf farkı gözetilmez" {...form.alan('deger')} />}
-      {esikliMi(d.kosul) && <Girdi etiket={d.kosul === 'delik-ld' ? 'L/D eşiği' : 'Eşik (mm)'} inputMode="decimal" {...form.alan('esik')} />}
+      {esikliMi(d.kosul) && (
+        <Girdi etiket={ESIK_ETIKETI[d.kosul] ?? 'Eşik (mm)'} {...(ESIK_IPUCU[d.kosul] === undefined ? {} : { ipucu: ESIK_IPUCU[d.kosul] })}
+          inputMode={d.kosul === 'isleme-yonu' ? 'numeric' : 'decimal'} {...form.alan('esik')} />
+      )}
       <Secim etiket="Önerilen operasyon tipi" {...form.alan('operasyonTipiId')} bosSecenek="Seçin"
         secenekler={[...tipler, ...(eskiVar ? [{ deger: String(eskiTip.id), baslik: `${eskiTip.kod} · ${eskiTip.ad ?? ''} (kullanımdan kalktı)` }] : [])]} />
       <Girdi etiket="Tanım" ipucu="Boşsa operasyon tipinin adı" {...form.alan('tanim')} />
@@ -75,12 +78,15 @@ export function useKuralFormu(kural: OperasyonKurali | null, sonrakiSira: number
   return useForm<KuralDegerleri, OperasyonKuraliYazmaCevabi>({
     ilk: kuralIlk(kural, sonrakiSira),
     hataIletisi: 'Kural kaydedilemedi.',
-    dogrula: (d) => ({
+    dogrula: (d) => {
+      const esikIletisi = esikliMi(d.kosul) ? esikHatasi(d.kosul, sayi(d.esik)) : null;
+      return {
       ...(d.operasyonTipiId === '' ? { operasyonTipiId: 'Operasyon tipi seçin.' } : {}),
-      ...(esikliMi(d.kosul) && !(sayi(d.esik) > 0) ? { esik: 'Sıfırdan büyük bir eşik girin.' } : {}),
+      ...(esikIletisi === null ? {} : { esik: esikIletisi }),
       ...(d.kosul === 'metin' && [...d.deger.trim()].length < KURAL_METIN_EN_KISA ? { deger: `En az ${String(KURAL_METIN_EN_KISA)} harf yazın.` } : {}),
       ...(!/^\d{1,4}$/.test(d.sira.trim()) || Number(d.sira) < 1 ? { sira: '1 ile 9999 arasında bir sıra girin.' } : {}),
-    }),
+      };
+    },
     kaydet: async (d) => {
       const govde = {
         sira: Number(d.sira), kosul: d.kosul, esik: esikliMi(d.kosul) ? sayi(d.esik) : null,

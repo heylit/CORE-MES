@@ -10,6 +10,7 @@ import {
   gecmisAdetIhlali, gecmisEmirIhlali, gecmisGeriAlIhlali, gecmisSiraIhlali, gecmisSmartesIhlali, gecmisTarihIhlali, gecmisZamanlari, type GecmisAdimDurumu, type GecmisEmir,
 } from './gecmis-giris-kurallar.ts';
 import { siradakiIstasyonuYaz } from './is-emri-servis.ts';
+import { gecmisGirisKarariniDenetle } from './karar-bekleyen.ts';
 import { smartesSahibiAdimlar } from './smartes-sahibi.ts';
 import { EMIR_YOK, UST_KAYIT_ISLEM, fasonMu, hurdaNedeniIhlali } from './kurallar.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
@@ -74,6 +75,8 @@ export async function gecmisGir(db: Db, kullanici: Kullanici, id: number, girdi:
     const n = hurdaNedeniIhlali(await hurdaNedeniGetir(db, a.hurdaNedeniId));
     if (n !== null) throw dogrulama(n, `adimlar.${String(i)}.hurdaNedeniId`);
   }
+  // 4943: karar bekleyen emre, başlaması yayının gününden önceki iş girilir; en geç başlayan adım ölçüdür.
+  await gecmisGirisKarariniDenetle(db, id, girilen.map((a) => a.baslama ?? girdi.baslama).sort().at(-1) ?? girdi.baslama);
   const operatorler = [...new Set(girilen.flatMap((a) => (a.operatorId === null ? [] : [a.operatorId])))];
   const bilinen = await kisiAdlari(db, operatorler);
   const yok = girilen.findIndex((a) => a.operatorId !== null && !bilinen.has(a.operatorId));

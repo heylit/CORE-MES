@@ -4,6 +4,8 @@ import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
 import type { OrnekVeriTanimi } from '#cekirdek/ornek-veri.ts';
+import { cakisma } from '#cekirdek/hata.ts';
+import type { BelgeKapisiGirdisi } from '#paylasilan/yururluk-kapisi.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -17,7 +19,6 @@ import { yururlukteOperasyonlar } from '../rota/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { STUDYO_ILETILER, type KontrolPlaniKaynagi, icerikMetni, kontrolPlaniIcerigi, prosesKarakteristigiReddi, tepkiPlaniReddi } from './kurallar.ts';
 import { kontrolPlaniKapisiKaydet, parcaninKontrolPlaniSurumleri, pfmeaKaynagiCozucusuKaydet, resimMerkezdenEkle } from './studyo.ts';
-import type { KontrolPlaniKapisiGirdisi } from './studyo.ts';
 
 // Kontrol planı tablosu (3848-3): resmin aşaması (prototip, ön seri, seri) ve balon başına tepki planı resim başına bütün yazılır;
 // öteki sütunlar balon, grup ve numune planından okunur.
@@ -364,18 +365,18 @@ describe('Kontrol planı tablosu (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('KM-S56 (3998-4) kapı: bağlıysa yayından önce sorulur (ilk yayın işaretli), reddederse defter yazılmaz; dışarı okuma yayınları ve bekleyen değişikliği verir', async () => {
     const r0 = await resimAc('Kapi resmi');
-    const sorulan: KontrolPlaniKapisiGirdisi[] = [];
+    const sorulan: BelgeKapisiGirdisi[] = [];
     let izin = false;
-    kontrolPlaniKapisiKaydet(async (_db, g) => { sorulan.push(g); return izin; });
+    kontrolPlaniKapisiKaydet(async (_db, g) => { sorulan.push(g); if (!izin) throw cakisma('ORN durduran kapı'); });
     try {
       const g = { kontrolTablosuSurum: r0.kontrolTablosuSurum, planSurum: r0.surum };
       const red = await yaz(kalite, yayinYolu(r0.id), g);
-      assert.deepEqual([red.statusCode, ileti(red)], [400, STUDYO_ILETILER.kontrolPlaniKapisi]);
+      assert.deepEqual([red.statusCode, ileti(red)], [409, 'ORN durduran kapı']);
       assert.equal((await resimOku(r0.id)).kontrolPlaniYayini, null, 'red defter yazmaz');
       izin = true;
       assert.equal((await yaz(kalite, yayinYolu(r0.id), g)).statusCode, 200);
       const son = sorulan.at(-1)!;
-      assert.deepEqual([son.malzemeId, son.resimId, son.ilk, son.etiket], [flans, r0.id, son.revizyon === 1, `Kontrol planı Rev ${String(son.revizyon)}`]);
+      assert.deepEqual([son.tur, son.malzemeId, son.surum, son.etiket], ['kontrol-plani', flans, null, `Rev ${String(son.revizyonId)}`]);
     } finally {
       kontrolPlaniKapisiKaydet(null);
     }
@@ -397,14 +398,14 @@ describe('Kontrol planı tablosu (gerçek PostgreSQL, gerçek giriş)', () => {
   test('KM-S57 (3998-4) yayınsız parçada ilk yayın kapıya ilk diye sorulur; eski revizyon ve kaldırılmış resim yayınlanmaz; eski resmin farkı bekleyen değişiklik sayılmaz', async () => {
     const burc = (await o().vt.tx((db) => ornekMalzemeNo(db, 'burc')))!;
     const a = await resimAc('Burc resmi', burc);
-    const sorulan: KontrolPlaniKapisiGirdisi[] = [];
-    kontrolPlaniKapisiKaydet(async (_db, g) => { sorulan.push(g); return true; });
+    const sorulan: BelgeKapisiGirdisi[] = [];
+    kontrolPlaniKapisiKaydet(async (_db, g) => { sorulan.push(g); });
     try {
       assert.equal((await yaz(kalite, yayinYolu(a.id), { kontrolTablosuSurum: a.kontrolTablosuSurum, planSurum: a.surum })).statusCode, 200);
     } finally {
       kontrolPlaniKapisiKaydet(null);
     }
-    assert.deepEqual(sorulan.map((g) => [g.malzemeId, g.revizyon, g.ilk]), [[burc, 1, true]]);
+    assert.deepEqual(sorulan.map((g) => [g.malzemeId, g.revizyonId, g.eskiEtiket, g.inenIdler]), [[burc, 1, null, []]]);
     const surumler = () => o().vt.tx((db) => parcaninKontrolPlaniSurumleri(db, burc));
     await o().sahip.sorgu("UPDATE kalite_merkezi_balon SET nominal = 'Ø99' WHERE resim_id = $1 AND no = 1", [a.id]);
     assert.equal((await surumler()).yayinlanmamisDegisiklik, true, 'güncel resmin farkı bekler');

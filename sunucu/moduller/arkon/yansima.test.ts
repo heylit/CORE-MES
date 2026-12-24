@@ -980,8 +980,11 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.ok(liste.includes(pk(acik1)) && liste.includes(pk(acik2)) && !liste.includes(pk(iptal)) && !liste.includes(pk(iptal2)));
     const tekTek = okunan.filter((q) => /FROM uretim_emri e WHERE e\.id = \$1/.test(q.sql)).map((q) => q.p[0]);
     assert.deepEqual(tekTek, [], `emir tek tek okundu: ${tekTek.join(',')}`);
-    const toplu = okunan.filter((q) => /FROM uretim_emri WHERE id = ANY/.test(q.sql));
+    const toplu = okunan.filter((q) => /SELECT id, durum FROM uretim_emri WHERE id = ANY/.test(q.sql));
     assert.equal(toplu.length, 1, 'kapanmış emirlerin durumu tek sorguda okunmalı');
+    // Değişiklik emri kararı (4943) açık emirlerin zincirinden okunur: paket başına değil, liste başına tek sorgu
+    const zincir = okunan.filter((q) => /WITH RECURSIVE acik\(id\)/.test(q.sql)).map((q) => q.p[0] as number[]).filter((idler) => idler.includes(acik1) || idler.includes(acik2));
+    assert.equal(zincir.length, 1, 'açık emirlerin karar zinciri tek sorguda okunmalı');
     const sorulan = (toplu[0]?.p[0] ?? []) as number[];
     assert.ok(sorulan.includes(iptal) && sorulan.includes(iptal2), `kapanmış emirler sorulmalı: ${sorulan.join(',')}`);
     assert.ok(!sorulan.includes(acik1) && !sorulan.includes(acik2), `açık emir soruldu: ${sorulan.join(',')}`);

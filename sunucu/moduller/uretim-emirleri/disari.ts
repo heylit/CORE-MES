@@ -11,7 +11,7 @@ import { hataliKaydet } from './hatali-parca.ts';
 import type { HataliCevabi, HataliKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import * as isEmri from './is-emri-servis.ts';
 import * as servis from './servis.ts';
-import * as sorgularBekletme from './sorgular/bekletme/sorgular.ts';
+import { emirBeklemeleri } from './karar-bekleyen.ts';
 import { elleDurdurmaNedeni as elleDurdurma, elleOnaylar, hazirlikCozucusuKaydet } from './hazirlik.ts';
 import type { HazirlikCozucusu } from './hazirlik.ts';
 import { kapanisCozucusuKaydet } from './kapanis.ts';
@@ -374,6 +374,9 @@ export async function malzemelerinAcikEmirleri(db: Db, malzemeNolari: readonly n
   const tekil = [...new Set(malzemeNolari)];
   return tekil.length === 0 ? [] : malzemelerinAcikEmirleriGetir(db, tekil);
 }
+
+// Değişiklik yönetimi (4943): yayın, etkilenen emirleri okumadan önce kilitler; aynı anda başlatılan emir ya başlamış okunur ya da kararı bekler.
+export { malzemelerinAcikEmirleriniKilitle } from './sorgular.ts';
 
 // Değişiklik yönetimi (4944): ECO kapanışının üretim kanıtı; yetki denetlemez, çağıran korur.
 export type { UretimIziSatiri as UretimIzi } from './sorgular.ts';
@@ -774,9 +777,12 @@ export const adimliEmirAyrintisi = isEmri.adimliAyrinti;
 export const dagitilmamisTakvimler = isEmri.dagitilmamisTakvimler;
 // Reçete ve Rota'nın emir ilerlemesi (kart #1185): iş emirlerinin durumu ve sağlam adedi; arşivdeki eski (adımsız) emir yoktur.
 export const emirDilimi = isEmri.emirDilimi;
+// 4943: değişiklik emri kararı bekleyen emir de beklemededir; çözücüsünü kablolama kurar.
+export { degisiklikKarariCozucusuKaydet, musteriOnayiCozucusuKaydet, type DegisiklikKarariCozucusu, type MusteriOnayiCozucusu } from './karar-bekleyen.ts';
+export { durduranKararIletisiMi, kesinKararIletisiMi, type DegisiklikKarari } from './karar-bekleyen-kurallar.ts';
 // 3050 a: verilen emirlerden bekletilmiş olanların kimlikleri (plan bekleyen emrin adımını yerinde tutar).
 export const bekleyenEmirler = async (db: Db, emirIdleri: readonly number[]): Promise<Set<number>> =>
-  new Set((await sorgularBekletme.aktifBekletmeler(db, emirIdleri)).map((b) => b.uretimEmriId));
+  new Set((await emirBeklemeleri(db, emirIdleri)).map((b) => b.uretimEmriId));
 export type { EmirDilimiSatiri } from './is-emri-servis.ts';
 
 // Plan (UE4, UE5, P6): planlanacak iş emirleri; kaynak, plan bilgisi, plana alma ve iptal komutları.

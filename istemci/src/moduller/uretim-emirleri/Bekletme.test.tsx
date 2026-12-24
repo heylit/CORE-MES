@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { Bekletme, Emir, EmirAyrintiCevabi, EmirlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Menu, type MenuOgesi } from '../../ortak/arayuz/index.ts';
 import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
-import { beklemeNedeniKisa, beklemeSuresi, bekletmeBaslatmayiKapatir } from './Bekletme.tsx';
+import { beklemeNedeniKisa, beklemeSuresi, bekletmeBaslatmayiKapatir, degisiklikBeklemesi } from './Bekletme.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 
@@ -80,6 +80,40 @@ describe('3050 bekletme: emir sayfası', () => {
     ac(ekran, '/uretim-emirleri/1');
     await screen.findByRole('list', { name: 'Emrin yaşam döngüsü' });
     expect(screen.getByText('Ek işlem yok')).toBeTruthy();
+  });
+
+  it('4943: değişiklik emri kararı adıyla ve ECO numarasıyla görünür; emri düzenleyen de "Devam ettir" görmez, nedenlerde seçilemez', async () => {
+    const ECO: Emir = { ...BEKLEYEN, bekletme: { ...BEKLETME, neden: 'degisiklik', ad: 'Değişiklik emri kararı bekleniyor (ECO-0001)', not: null } };
+    const istekler = sunucuKur(YAZAR, { 'GET /uretim-emirleri/2': () => ayrinti(ECO), 'GET /uretim-emirleri/1': () => ayrinti(PLANLI) });
+    ac(ekran, '/uretim-emirleri/2');
+    const serit = await screen.findByRole('status', { name: 'Emir beklemede' });
+    expect(serit.textContent).toContain('Değişiklik emri kararı bekleniyor (ECO-0001)');
+    // Yetki geldikten sonra bakılır; yoksa düğmenin yokluğu bir şey ölçmez.
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/oturum')).toBe(true); });
+    await new Promise((bitti) => { setTimeout(bitti, 0); });
+    expect(within(serit).queryByRole('button', { name: 'Devam ettir' })).toBeNull();
+    cleanup();
+    ac(ekran, '/uretim-emirleri/1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Emir işlemleri' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Beklet' }));
+    const nedenler = within(await screen.findByRole('dialog')).getAllByRole('option').map((o) => o.textContent);
+    expect(nedenler).toContain('Malzeme bekleniyor');
+    expect(nedenler.filter((n) => n?.startsWith('Değişiklik emri'))).toEqual([]);
+  });
+
+  it('4943: katılan kolun hurda kararı emir sayfasında adet ve değişiklik emri numarasıyla yazar; karar yoksa şerit yoktur', async () => {
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri/4': () => json(200, { emir: URETIMDE, kayitlar: [], katilanHurda: [{ no: 'ECO-0001', adet: 3 }] } satisfies EmirAyrintiCevabi),
+      'GET /uretim-emirleri/1': () => json(200, { emir: PLANLI, kayitlar: [], katilanHurda: [] } satisfies EmirAyrintiCevabi),
+    });
+    ac(ekran, '/uretim-emirleri/4');
+    const serit = await screen.findByRole('status', { name: 'Hurdaya ayrılacak parçalar' });
+    expect(serit.textContent).toContain('Hurdaya ayrılacak parça: 3 adet (ECO-0001)');
+    expect(serit.textContent).toContain('Henüz ayrılmadıysa');
+    cleanup();
+    ac(ekran, '/uretim-emirleri/1');
+    await screen.findAllByText(/ORN-1/);
+    expect(screen.queryByRole('status', { name: 'Hurdaya ayrılacak parçalar' })).toBeNull();
   });
 
   it('3207 a: "Devam ettir" yalnız bekletme eylemine bakar; öbür yedi eylemi olan görmez', async () => {
@@ -171,6 +205,7 @@ describe('bekleme süresi ve kısa neden (3416-1)', () => {
     expect(beklemeSuresi({ isGunu: null })).toBeNull();
     expect(beklemeNedeniKisa({ neden: 'teslim' })).toBe('Teslim edilmedi');
     expect(beklemeNedeniKisa({ neden: 'malzeme' })).toBe('Malzeme bekleniyor');
+    expect(beklemeNedeniKisa({ neden: 'degisiklik', ad: 'Değişiklik emri kararı bekleniyor (ECO-0001)' })).toBe('Değişiklik emri kararı bekleniyor (ECO-0001)');
   });
 });
 
@@ -208,6 +243,14 @@ describe('4471 D2 terminalde bekletme kilidi', () => {
     expect(bekletmeBaslatmayiKapatir(kurallar('sor'), 'Malzeme bekleniyor')).toBe(false);
     expect(bekletmeBaslatmayiKapatir(kurallar('gec'), 'Malzeme bekleniyor')).toBe(false);
     expect(bekletmeBaslatmayiKapatir(kurallar('gec'), 'Kalite kararı bekleniyor')).toBe(true);
+    expect(bekletmeBaslatmayiKapatir(kurallar('gec'), 'Değişiklik emri kararı bekleniyor (ECO-0001)')).toBe(true);
+    expect(bekletmeBaslatmayiKapatir(kurallar('sor'), 'Değişiklik emri kararı: hurdaya ayrılacak (ECO-0001)')).toBe(true);
     expect(bekletmeBaslatmayiKapatir(kurallar('durdur'), null)).toBe(false);
+  });
+  it('4943: değişiklik emri nedeni adından okunur; bekleyen karar ile verilmiş "üretilmeyecek" kararı ayrılır', () => {
+    expect(degisiklikBeklemesi('Değişiklik emri kararı bekleniyor (ECO-0001)')).toBe('bekliyor');
+    expect(degisiklikBeklemesi('Değişiklik emri kararı: yeniden oluşturulacak (ECO-0001)')).toBe('kesin');
+    expect(degisiklikBeklemesi('Malzeme bekleniyor')).toBeNull();
+    expect(degisiklikBeklemesi(null)).toBeNull();
   });
 });

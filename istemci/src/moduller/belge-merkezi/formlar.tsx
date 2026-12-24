@@ -6,8 +6,9 @@ import type {
   RevizyonEkleGovdesi, TurevBagGovdesi,
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { CokSatir, Dugme, Girdi, Pencere, Secim } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { useHaritadakiIstasyonlar } from '../atolye/disari.ts';
+import { useYururlukOnayi } from '../../ortak/yururluk/YururlukUyarisi.tsx';
 import { IstasyonSecimi } from '../istasyonlar/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AyniDosyaPenceresi } from './AyniDosya.tsx';
@@ -155,7 +156,8 @@ export function MalzemeBagla({ belge, kapat }: { belge: BelgeAyrintisi; kapat: (
   });
   const malzemeler = secenekler.data?.malzemeler ?? [];
   const secili = malzemeler.find((m) => m.id === malzemeId) ?? null;
-  const komut = useKomut(`/cizimler/${belge.id}/bag-ekle`, kapat, 'Bağ kurulamadı');
+  const yururlukOnayi = useYururlukOnayi((h) => (h instanceof ApiHatasi ? h.govde : null));
+  const komut = useKomut(`/cizimler/${belge.id}/bag-ekle`, kapat, 'Bağ kurulamadı', yururlukOnayi.sor);
   const govde = (hedefId: number): BagGovdesi => ({ hedefModul: 'malzemeler', hedefId, surum: belge.surum });
   const ipucu = secenekler.isError ? 'Malzeme listesi alınamadı.'
     : secenekler.isPending ? 'Kartlar aranıyor…'
@@ -179,6 +181,7 @@ export function MalzemeBagla({ belge, kapat }: { belge: BelgeAyrintisi; kapat: (
           ipucu={ipucu}
         />
         {komut.hata !== null && <p className="tc-cz-hata" role="alert">{komut.hata}</p>}
+        {yururlukOnayi.pencere}
       </div>
     </Pencere>
   );
