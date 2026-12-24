@@ -2,6 +2,7 @@ import { Fragment, memo, useCallback, useEffect, useId, useMemo, useState } from
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { cokluAyir, cokluBirlestir, puanOrtalamasi, satirSonuclari } from '#paylasilan/sozlesme/formlar-olcum.ts';
+import { kurallariUygula } from '#paylasilan/sozlesme/formlar-kural.ts';
 import { basiliMi, baslangicSatirlari } from '#paylasilan/sozlesme/formlar-izgara.ts';
 import { KAYIT_TURLERI } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitCevabi, Oge, OgeCevabi } from '#paylasilan/sozlesme/formlar.ts';
@@ -15,7 +16,7 @@ import { BagliSecici } from './BagliSecici.tsx';
 import { EkAlani } from './EkAlani.tsx';
 import { EkBaglami, useEkBaglami, useEkler } from './ekler.ts';
 import { formPdfIndir } from './form-pdf.ts';
-import { KAYIT_DURUMU, ogeNumaralari, yinelenenBasliklar, zamanMetni } from './gorunum.ts';
+import { KAYIT_DURUMU, hesapMetni, ogeNumaralari, yinelenenBasliklar, zamanMetni } from './gorunum.ts';
 import { Izgara, Yaklasinca, cokHucreli } from './Izgara.tsx';
 import { useKayit } from './veri.ts';
 import './formlar.css';
@@ -31,6 +32,7 @@ const metinVeyaBos = (m: string): string | null => (m.trim() === '' ? null : m);
 
 function AlanGirdisi({ oge, cevap, yaz, kapali, baslikId }: OgeOz<'alan'>) {
   const deger = degerOku(cevap);
+  if (oge.hesap != null) return <output className="tc-frm-kutu tc-frm-hesap" aria-labelledby={baslikId}>{deger === '' ? '—' : `${deger}${oge.birim ? ` ${oge.birim}` : ''}`}</output>;
   const yazDeger = (d: string | null) => yaz({ deger: d });
   const ortak = { 'aria-labelledby': baslikId, 'aria-required': oge.zorunlu || undefined, disabled: kapali, className: 'tc-alan-kutu' } as const;
   switch (oge.tip) {
@@ -278,8 +280,8 @@ function OgeGirdisi(p: { oge: Oge; cevap: OgeCevabi | undefined; yaz: (c: OgeCev
 
 type OgeYaz = (anahtar: string, c: OgeCevabi) => void;
 // Yalnız cevabı değişen öğe yeniden çizilir: yüzlerce öğeli formda her tuş bütün kâğıdı çizmesin.
-const DoldurmaOgesi = memo(function DoldurmaOgesi({ oge, cevap, no, yinelenen, parca, yaz, kapali, baslikId, kayitId }: {
-  oge: Oge; cevap: OgeCevabi | undefined; no: string | null; yinelenen: boolean; parca: boolean; yaz: OgeYaz; kapali: boolean; baslikId: string; kayitId: number;
+const DoldurmaOgesi = memo(function DoldurmaOgesi({ oge, cevap, no, hesap, yinelenen, parca, yaz, kapali, baslikId, kayitId }: {
+  oge: Oge; cevap: OgeCevabi | undefined; no: string | null; hesap: string | null; yinelenen: boolean; parca: boolean; yaz: OgeYaz; kapali: boolean; baslikId: string; kayitId: number;
 }) {
   const girdi = <OgeGirdisi oge={oge} cevap={cevap} yaz={(c) => yaz(oge.anahtar, c)} kapali={kapali} baslikId={baslikId} kayitId={kayitId} />;
   return (
@@ -290,18 +292,20 @@ const DoldurmaOgesi = memo(function DoldurmaOgesi({ oge, cevap, no, yinelenen, p
         {'zorunlu' in oge && oge.zorunlu === true && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
       </h3>
       {oge.ipucu && <p className="tc-frm-soluk">{oge.ipucu}</p>}
+      {hesap !== null && <p className="tc-frm-soluk">{`Hesaplanır: ${hesap}`}</p>}
       {parca && oge.tur === 'izgara' ? <Yaklasinca satir={oge.satir}>{girdi}</Yaklasinca> : girdi}
     </li>
   );
 });
 
-function DoldurmaOgeleri({ ogeler, cevaplar, yaz, kapali, kayitId }: { ogeler: readonly Oge[]; cevaplar: Cevaplar; yaz: OgeYaz; kapali: boolean; kayitId: number }) {
+// Koşulu tutmayan öğe çizilmez; ötekilerin numarası kâğıttaki gibi kalır.
+function DoldurmaOgeleri({ ogeler, cevaplar, gizli, yaz, kapali, kayitId }: { ogeler: readonly Oge[]; cevaplar: Cevaplar; gizli: ReadonlySet<string>; yaz: OgeYaz; kapali: boolean; kayitId: number }) {
   const kok = useId();
-  const duzen = useMemo(() => ({ numaralar: ogeNumaralari(ogeler), yinelenen: yinelenenBasliklar(ogeler), parca: cokHucreli(ogeler) }), [ogeler]);
+  const duzen = useMemo(() => ({ numaralar: ogeNumaralari(ogeler), yinelenen: yinelenenBasliklar(ogeler), parca: cokHucreli(ogeler), hesaplar: ogeler.map((o) => (o.tur === 'alan' && o.hesap != null ? hesapMetni(o.hesap, ogeler) : null)) }), [ogeler]);
   return (
     <ol className="tc-frm-ogeler">
-      {ogeler.map((o, i) => (
-        <DoldurmaOgesi key={o.anahtar} oge={o} cevap={cevaplar[o.anahtar]} no={duzen.numaralar[i] ?? null} yinelenen={duzen.yinelenen[i] === true} parca={duzen.parca}
+      {ogeler.map((o, i) => !gizli.has(o.anahtar) && (
+        <DoldurmaOgesi key={o.anahtar} oge={o} cevap={cevaplar[o.anahtar]} no={duzen.numaralar[i] ?? null} hesap={duzen.hesaplar[i] ?? null} yinelenen={duzen.yinelenen[i] === true && !gizli.has(ogeler[i - 1]?.anahtar ?? '')} parca={duzen.parca}
           yaz={yaz} kapali={kapali} baslikId={`${kok}-${o.anahtar}`} kayitId={kayitId} />
       ))}
     </ol>
@@ -311,8 +315,9 @@ function DoldurmaOgeleri({ ogeler, cevaplar, yaz, kapali, kayitId }: { ogeler: r
 // Kurulan form kaydedilmeden doldurularak denenir; yazılanlar hiçbir yere gitmez.
 export function DoldurmaDenemesi({ ogeler }: { ogeler: readonly Oge[] }) {
   const [cevaplar, cevaplarYaz] = useState<Cevaplar>({});
+  const kural = useMemo(() => kurallariUygula(ogeler, cevaplar), [ogeler, cevaplar]);
   const ogeYaz = useCallback<OgeYaz>((a, c) => cevaplarYaz((onceki) => ({ ...onceki, [a]: c })), []);
-  return <div className="tc-frm-kagit"><DoldurmaOgeleri ogeler={ogeler} cevaplar={cevaplar} kapali={false} kayitId={DENEME} yaz={ogeYaz} /></div>;
+  return <div className="tc-frm-kagit"><DoldurmaOgeleri ogeler={ogeler} cevaplar={kural.cevaplar} gizli={kural.gizli} kapali={false} kayitId={DENEME} yaz={ogeYaz} /></div>;
 }
 
 // Boş faaliyet satırı sözleşmede geçersizdir (faaliyet metni zorunlu); kaydederken düşer.
@@ -333,7 +338,9 @@ const ISLEM_ILETISI: Record<Islem, { tamam: string; hata: string }> = {
 function KayitFormu({ kayit, yazilmamis }: { kayit: KayitCevabi; yazilmamis: (v: boolean) => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  // Yazılanlar burada durur: seçim değişip geri dönünce gizlenen alanın yazısı kaybolmaz. Kurallar yalnız gösterilen ve gönderilene uygulanır.
   const [cevaplar, cevaplarYaz] = useState<Cevaplar>(kayit.cevaplar);
+  const kural = useMemo(() => kurallariUygula(kayit.sablon.icerik.ogeler, cevaplar), [kayit.sablon.icerik.ogeler, cevaplar]);
   const [hata, hataYaz] = useState<string | null>(null);
   // Geri gönderme nedeni sorulurken null değil.
   const [neden, nedenYaz] = useState<string | null>(null);
@@ -343,7 +350,7 @@ function KayitFormu({ kayit, yazilmamis }: { kayit: KayitCevabi; yazilmamis: (v:
   const islem = useMutation({
     mutationFn: (i: Islem) => {
       const yol = `/formlar/kayitlar/${String(kayit.id)}/${i}`;
-      if (i === 'kaydet' || i === 'onaya-gonder') return api.post<KayitCevabi>(yol, { cevaplar: gonderilecek(cevaplar), surum: kayit.surum });
+      if (i === 'kaydet' || i === 'onaya-gonder') return api.post<KayitCevabi>(yol, { cevaplar: gonderilecek(kural.cevaplar), surum: kayit.surum });
       if (i === 'geri-gonder') return api.post<KayitCevabi>(yol, { neden: neden ?? '', surum: kayit.surum });
       return api.post<KayitCevabi>(yol, { surum: kayit.surum });
     },
@@ -362,7 +369,7 @@ function KayitFormu({ kayit, yazilmamis }: { kayit: KayitCevabi; yazilmamis: (v:
   const kapali = !kayit.yazabilir;
   const bekleyen = islem.isPending ? islem.variables : null;
   // Yüklenirken kaydedilmez; eklenmeyen dosya fark edilmeden form onaya gitmez.
-  const yuklemeler = useEkBaglami()?.yuklemeler ?? [];
+  const yuklemeler = (useEkBaglami()?.yuklemeler ?? []).filter((y) => !kural.gizli.has(y.oge));
   const yukleniyor = yuklemeler.some((y) => y.hata === null);
   const eklenmeyen = yuklemeler.some((y) => y.hata !== null);
   return (
@@ -384,7 +391,7 @@ function KayitFormu({ kayit, yazilmamis }: { kayit: KayitCevabi; yazilmamis: (v:
             <Rozet ton={KAYIT_DURUMU[kayit.durum].ton}>{KAYIT_DURUMU[kayit.durum].ad}</Rozet>
             {kayit.baglam !== null && <span>{`${KAYIT_TURLERI[kayit.baglam.tur].ad}: ${kayit.baglam.ad}`}</span>}
           </p>
-          <DoldurmaOgeleri ogeler={s.icerik.ogeler} cevaplar={cevaplar} kapali={kapali} kayitId={kayit.id} yaz={ogeYaz} />
+          <DoldurmaOgeleri ogeler={s.icerik.ogeler} cevaplar={kural.cevaplar} gizli={kural.gizli} kapali={kapali} kayitId={kayit.id} yaz={ogeYaz} />
           <ImzaBlogu
             hazirlayan={kayit.hazirlayan === null ? null : `${kayit.hazirlayan.ad} · ${zamanMetni(kayit.olusturma)}`}
             onaylayan={kayit.onaylayan === null ? null : `${kayit.onaylayan.ad} · ${zamanMetni(kayit.onayZamani)}`}
