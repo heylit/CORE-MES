@@ -43,6 +43,16 @@ export interface EmirBolunduOlayi {
   kisiId: number;
 }
 
+// 5022: "Ayrı ilerler" deyince ana işin kalan adımları kola kopyalanır; katılma planı kurulunca (geri) kol onları yeniden bırakır. Stok, yalnız
+// bu adımların malzemesini iki iş arasında taşır. Kopyada plan yazıldıktan sonra, geride adımlar silinmeden önce bildirilir: ihtiyaç doğru okunsun.
+export interface KolAdimlariDegistiOlayi {
+  uretimEmriId: number;
+  kolEmirId: number;
+  opNolari: number[];
+  geri: boolean;
+  kisiId: number;
+}
+
 // 4641 D2 (Risk D2 kod): hatalı kaydı geri alınınca (Hatalı -1, 4637 D6) kol iptal yazılır ama emir iptal olayı verilmez (D6 koşul 5).
 // Bölmede kola geçen ayrılan üst emre döner; aynı işlemdedir.
 export interface KolGeriAlindiOlayi {
@@ -209,6 +219,7 @@ const acildi = kayit<EmirAcildiOlayi>();
 const birlesti = kayit<EmirBirlestiOlayi>();
 const dagitildi = kayit<EmirDagitildiOlayi>();
 const bolundu = kayit<EmirBolunduOlayi>();
+const kolAdimlari = kayit<KolAdimlariDegistiOlayi>();
 const kolGeri = kayit<KolGeriAlindiOlayi>();
 const hazirlik = kayit<HazirlikTamamlandiOlayi>();
 const kopyalandi = kayit<IsEmriKopyalandiOlayi>();
@@ -235,6 +246,8 @@ export const emirDagitildiDinle = dagitildi.dinle;
 export const emirDagitildiBildir = dagitildi.bildir;
 export const emirBolunduDinle = bolundu.dinle;
 export const emirBolunduBildir = bolundu.bildir;
+export const kolAdimlariDegistiDinle = kolAdimlari.dinle;
+export const kolAdimlariDegistiBildir = kolAdimlari.bildir;
 export const kolGeriAlindiDinle = kolGeri.dinle;
 export const kolGeriAlindiBildir = kolGeri.bildir;
 export const hazirlikTamamlandiDinle = hazirlik.dinle;

@@ -12,6 +12,16 @@ export const ellePayiYaz = (
 ): Promise<unknown> => db.sorgu(
   `INSERT INTO stok_elle_payi (malzeme_id, statu_id, kaynak_emir_id, hedef_emir_id, miktar, geri, neden, kisi_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
   [p.malzemeId, p.statuId, p.kaynakEmirId, p.hedefEmirId, p.miktar, p.geri, p.neden, p.kisiId]);
+// 5022: iki iş arasında verilen nedenlerle geçen hammadde payının neti (gidiş eksi dönüş).
+export const nedenliEllePayi = (db: Db, g: { kaynakEmirId: number; hedefEmirId: number; gidis: string; donus: string }): Promise<{ malzemeId: number; miktar: string }[]> => db.sorgu(
+  `SELECT malzeme_id AS "malzemeId", sum(CASE WHEN geri THEN -miktar ELSE miktar END)::text AS miktar FROM stok_elle_payi
+    WHERE statu_id IS NULL AND ((kaynak_emir_id = $1 AND hedef_emir_id = $2 AND NOT geri AND neden = $3) OR (kaynak_emir_id = $2 AND hedef_emir_id = $1 AND geri AND neden = $4))
+    GROUP BY 1 ORDER BY 1`, [g.kaynakEmirId, g.hedefEmirId, g.gidis, g.donus]);
+// 5022: emrin ayrılanında verilen nedenlerle gelen ve giden hammaddenin neti.
+export const nedenliAyrilan = (db: Db, g: { uretimEmriId: number; gidis: string; donus: string }): Promise<{ malzemeId: number; miktar: string }[]> => db.sorgu(
+  `SELECT malzeme_id AS "malzemeId", sum(CASE WHEN tur = 'ayir' THEN miktar ELSE -miktar END)::text AS miktar FROM stok_rezerve_kaydi
+    WHERE uretim_emri_id = $1 AND statu_id IS NULL AND ((tur = 'ayir' AND neden = $2) OR (tur = 'kaldir' AND neden = $3))
+    GROUP BY 1 ORDER BY 1`, [g.uretimEmriId, g.gidis, g.donus]);
 // Emirlere elle verilmiş (iş emirsiz, geri alınmamış üretime sarf) ya da pay olarak geçmiş malzemeler.
 export const elleMalzemeleri = (db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number }[]> => db.sorgu(
   `SELECT h.uretim_emri_id AS "emirId", h.malzeme_id AS "malzemeId" FROM stok_hareketi h
