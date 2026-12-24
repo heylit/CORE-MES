@@ -351,6 +351,15 @@ describe('tarih ve stok', () => {
     });
     expect(surectekiMalzeme(d).filter((x) => x.opNo === 10).map((x) => x.miktar)).toEqual([7]);
   });
+
+  it('5006: süreçteki malzeme bölünen partide de adımın rotadaki yerinden okunur', () => {
+    const o = emir('5', { qty: 6, rev: null, status: 'uretimde', kol: { n: 1, m: 5 } });
+    const d = durum([o], {
+      routes: { 1: { base: null, steps: [adim(10), adim(20), adim(30), adim(40)] } },
+      emirler: { orders: [o], opStatus: { '5|root|2': 'tamam' }, opProg: { '5|root|3': 2 } }, adimAdetleri: {},
+    });
+    expect(surectekiMalzeme(d).map((x) => [x.opNo, x.miktar])).toEqual([[20, 4], [30, 2]]);
+  });
 });
 
 describe('liste süzgeci ve arama (1101 a)', () => {
