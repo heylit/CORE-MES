@@ -15,7 +15,7 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uclar } from './uclar.ts';
 
-// 3448-2 a: okuma oturumla (kişinin kendi toplantısı, süzme serviste); bütün yazma uçları toplantilar.yaz.
+// 3448-2 a: okuma oturumla (kişinin kendi toplantısı, süzme serviste); yazma uçları toplantilar.yaz (aksiyon durumu dışında).
 const BEKLENEN: BeklenenYetkiler = {
   'GET /toplantilar': 'oturum',
   'GET /toplantilar/:id': 'oturum',
@@ -35,7 +35,8 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /toplantilar/:id/notlar/:notId/sil': 'toplantilar.yaz',
   'POST /toplantilar/:id/katilim': 'toplantilar.yaz',
   'POST /toplantilar/:id/aksiyonlar': 'toplantilar.yaz',
-  'POST /toplantilar/:id/aksiyonlar/:aksiyonId/durum': 'toplantilar.yaz',
+  // TOP-33: sorumlunun kendi aksiyonu; toplantilar.yaz denetimi serviste (toplantilar.test.ts "TOP-33").
+  'POST /toplantilar/:id/aksiyonlar/:aksiyonId/durum': 'oturum',
   'POST /toplantilar/:id/aksiyonlar/:aksiyonId/gorev': 'toplantilar.yaz',
   // 4129-2 (TOP-22): çizim listesi Çizim Merkezi okuma işlemiyle; ayrıntılı okuma denetimi serviste (belge-merkezi/disari).
   'GET /toplantilar/:id/cizimler': { biri: CIZIM_GOREN_ISLEMLER },

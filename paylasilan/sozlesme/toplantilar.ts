@@ -180,6 +180,8 @@ export const aksiyonSemasi = z.object({
   durum: z.enum(AKSIYON_DURUMLARI),
   // Aksiyondan açılan görev; yoksa null. toplantidanAcilir: bitmiş görev aksiyonla birlikte yeniden açılır (projesiz görev).
   gorev: z.object({ id: z.number().int(), durum: z.string(), toplantidanAcilir: z.boolean() }).nullable(),
+  // Okuyan "Bitti" yapabilir: düzenleme işlemi olan ya da aksiyonun sorumlusu (sunucu kararı).
+  bitirebilir: z.boolean(),
   surum: surumSemasi,
 });
 export type ToplantiAksiyonu = z.output<typeof aksiyonSemasi>;

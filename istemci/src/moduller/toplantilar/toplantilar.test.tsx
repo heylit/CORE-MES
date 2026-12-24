@@ -37,7 +37,7 @@ function toplanti(t: Partial<Toplanti> = {}): Toplanti {
     ilgililer: [{ tur: 'proje', id: 3, no: 'ORN-PRJ-0042', ad: 'ORN-Proje', durum: 'aktif', tarih: null, ana: true }],
     katilimcilar: [{ kisiId: 2, ad: 'ORN-Şef', zorunlu: true, katilim: null }, { kisiId: 4, ad: 'ORN-Uzman', zorunlu: false, katilim: null }],
     gundem: ['Açık aksiyonlar'], kararlar: [], notlar: [],
-    aksiyonlar: [{ id: 11, metin: 'Planı yayınla', sorumlu: { id: 2, ad: 'ORN-Şef' }, sonTarih: '2026-11-22', gundemSira: null, durum: 'acik', gorev: null, surum: 1 }],
+    aksiyonlar: [{ id: 11, metin: 'Planı yayınla', sorumlu: { id: 2, ad: 'ORN-Şef' }, sonTarih: '2026-11-22', gundemSira: null, durum: 'acik', gorev: null, bitirebilir: true, surum: 1 }],
     izinler: { yaz: true, gorevAc: true }, surum: 1, ...t,
   };
 }
@@ -194,9 +194,21 @@ describe('Toplantılar (3448)', () => {
     expect(screen.getByRole('button', { name: /Yapıldı işaretle/ })).toBeTruthy();
   });
 
-  it('yazma izni olmayan katılımcı düğme görmez', () => {
+  it('TOP-33: yazma izni olmayan sorumlu kendi aksiyonunda yalnız "Bitti" düğmesini görür ve bitirir', async () => {
+    const gonderilen: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+      if (init?.method === 'POST') gonderilen.push(`${new URL(adres, 'http://yerel').pathname.replace('/api', '')} ${String(init.body)}`);
+      return json(200, toplanti());
+    }));
     ac(<ToplantiGorunumu t={toplanti({ izinler: { yaz: false, gorevAc: false } })} eposta={false} />);
-    expect(screen.queryByRole('button', { name: /Değiştir|Karar ekle|Aksiyon ekle|Göreve çevir/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^İptal$|Göreve çevir|Yeniden aç|Aksiyon ekle/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Bitti' }));
+    await waitFor(() => expect(gonderilen).toEqual(['/toplantilar/7/aksiyonlar/11/durum {"durum":"bitti","surum":1}']));
+  });
+
+  it('yazma izni olmayan katılımcı düğme görmez', () => {
+    ac(<ToplantiGorunumu t={toplanti({ izinler: { yaz: false, gorevAc: false }, aksiyonlar: [{ ...toplanti().aksiyonlar[0]!, bitirebilir: false }] })} eposta={false} />);
+    expect(screen.queryByRole('button', { name: /Değiştir|Karar ekle|Aksiyon ekle|Göreve çevir|Bitti/ })).toBeNull();
     expect(screen.getByText('Zorunlu')).toBeTruthy();
     expect(screen.getByText('Bilgi için')).toBeTruthy();
   });

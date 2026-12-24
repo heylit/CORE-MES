@@ -88,8 +88,9 @@ export const uclar = [
     yontem: 'POST', yol: '/toplantilar/:id/aksiyonlar', yetki: 'toplantilar.yaz', tekrarKorumali: true, parametre: toplantiParametresi, govde: aksiyonEkleGovdesi,
     cevap: toplantiSemasi, isle: ({ db, kullanici, parametre, govde }) => aksiyonYaz(db, kullanici, parametre.id, govde),
   }),
+  // TOP-33: sorumlu kendi aksiyonunu işlemsiz bitirir; öteki her durum toplantilar.yaz ister (serviste).
   uc({
-    yontem: 'POST', yol: '/toplantilar/:id/aksiyonlar/:aksiyonId/durum', yetki: 'toplantilar.yaz', parametre: aksiyonParametresi, govde: aksiyonDurumGovdesi,
+    yontem: 'POST', yol: '/toplantilar/:id/aksiyonlar/:aksiyonId/durum', yetki: 'oturum', sahiplik: 'kendi', parametre: aksiyonParametresi, govde: aksiyonDurumGovdesi,
     cevap: toplantiSemasi, isle: ({ db, kullanici, parametre, govde }) => aksiyonDurumuYaz(db, kullanici, parametre.id, parametre.aksiyonId, govde),
   }),
   uc({
