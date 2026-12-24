@@ -9,7 +9,7 @@ export const BILDIRIM_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'E-posta gönderimi',
-    aciklama: 'Açıkken bildirimler seçili posta sunucusundan e-postayla da gider. Kapalıyken e-postalar kuyrukta birikir, gönderilmez. Sunucu adresi ortam değişkeninde yoksa açık olsa da gönderilmez.',
+    aciklama: 'Açıkken bildirimler seçili posta sunucusundan e-postayla da gider. Kapalıyken e-postalar kuyrukta birikir, gönderilmez. Sunucu adresi tanımlı değilse açık olsa da gönderilmez.',
   },
   // 4425: satın alma belgesi (Teklif Talep Formu, Sipariş Emri) gönderenin kendi posta hesabıyla, yalnız firma kartındaki adrese gider.
   'bildirim.belge-epostasi': {
@@ -25,7 +25,7 @@ export const BILDIRIM_AYARLARI = {
     varsayilan: 'dis-servis',
     secenekler: EPOSTA_KIPLERI.map((k) => ({ deger: k, etiket: EPOSTA_KIP_ADLARI[k] })),
     baslik: 'Posta sunucusu türü',
-    aciklama: 'Kurum içi sunucu ve yerel aktarıcı TMIV2_POSTA_SUNUCUSU adresini (kurum içi IP), dış posta servisi TMIV2_POSTA_DIS_SUNUCUSU adresini kullanır. Adresler sunucunun ortam ayarındadır; seçili türün adresi yoksa e-posta gönderilmez. Dış serviste TLS ve kullanıcı/parola zorunludur.',
+    aciklama: 'Her türün kendi adresi vardır; adresleri bilgi işlem sunucuya yazar. Seçili türün adresi yoksa e-posta gönderilmez. Dış serviste TLS ve kullanıcı/parola zorunludur.',
   },
   // 4686 (ADR 0015 ek 5): kurum içi sunucu ve yerel aktarıcıda ayrıntı her zaman yazılır; dış serviste yönetici açar.
   'bildirim.eposta-dis-ayrinti': {
@@ -41,7 +41,7 @@ export const BILDIRIM_AYARLARI = {
     varsayilan: 'CORE MES',
     enUzun: 60,
     baslik: 'E-posta gönderen adı',
-    aciklama: 'Alıcının posta programında "Kimden" olarak gördüğü ad. Gönderen adres sunucunun ortam ayarındadır.',
+    aciklama: 'Alıcının posta programında "Kimden" olarak gördüğü ad. Gönderen adresi bilgi işlem sunucuya yazar.',
   },
   'bildirim.eposta-gunluk-en-cok': {
     modul: 'bildirim',

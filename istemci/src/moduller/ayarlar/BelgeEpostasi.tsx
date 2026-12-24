@@ -11,6 +11,7 @@ import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OnayPenceresi,
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle } from '../../ortak/veri/dosya-aktarimi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { useAyrilma, useKaydedilmemis } from './kaydedilmemis.tsx';
 import type { AyarListesiEki } from './SistemAyarlari.tsx';
 import './eposta.css';
 
@@ -135,6 +136,7 @@ function ParolaPenceresi({ kisi, kapat }: { kisi: PostaHesapSatiri; kapat: () =>
 function Sablonlar() {
   const liste = useQuery({ queryKey: BELGE_ANAHTARI.sablonlar, queryFn: () => api.get<BelgeSablonlariCevabi>('/bildirimler/eposta/belge-sablonlari') });
   const [tur, turYaz] = useState<BelgeTuru>('teklif-talebi');
+  const ayril = useAyrilma();
   const secili = liste.data?.sablonlar.find((s) => s.tur === tur);
   return (
     <Kart baslik="Belge şablonları">
@@ -145,7 +147,7 @@ function Sablonlar() {
           <ul className="tc-eposta-sablon-listesi" aria-label="Belge türleri">
             {liste.data.sablonlar.map((s) => (
               <li key={s.tur}>
-                <Dugme tur={s.tur === tur ? 'birincil' : 'ikincil'} aria-pressed={s.tur === tur} onClick={() => { turYaz(s.tur); }}>{BELGE_TURU_ADLARI[s.tur]}</Dugme>
+                <Dugme tur={s.tur === tur ? 'birincil' : 'ikincil'} aria-pressed={s.tur === tur} onClick={() => { ayril(() => { turYaz(s.tur); }); }}>{BELGE_TURU_ADLARI[s.tur]}</Dugme>
               </li>
             ))}
           </ul>
@@ -169,6 +171,7 @@ function SablonFormu({ sablon, alanAdlari }: { sablon: BelgeSablonu; alanAdlari:
   const [silinecek, silinecekYaz] = useState<BelgeSablonuEki | null>(null);
   const yol = `/bildirimler/eposta/belge-sablonlari/${sablon.tur}`;
   const ad = BELGE_TURU_ADLARI[sablon.tur];
+  useKaydedilmemis(`${ad} şablonu`, konu !== sablon.konu || metin !== sablon.metin || ccMetni(ccListesi(cc)) !== ccMetni(sablon.cc));
   const yaz = (c: BelgeSablonlariCevabi) => { istemci.setQueryData(BELGE_ANAHTARI.sablonlar, c); };
   const kaydet = useMutation({
     mutationFn: () => api.post<BelgeSablonlariCevabi>(`${yol}/degistir`, { konu, metin, cc: ccListesi(cc), surum: sablon.surum } satisfies BelgeSablonuDegistirGovdesi),

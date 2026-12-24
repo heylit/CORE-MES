@@ -691,7 +691,7 @@ export function isSekmeleri(
   return l;
 }
 // 4637: genişte sağ kenardaki açılır sekmenin adı; resim sekmesi 3B modeli de açar (TeknikResim'in kendi 3B düğmesiyle).
-export const acilirSekmeAdi = (s: Pick<EkranSekmesi, 'id' | 'l'>): string => (s.id === 'draw' ? 'Teknik resim · 3B' : s.l);
+export const acilirSekmeAdi = (s: Pick<EkranSekmesi, 'id' | 'l'>): string => (s.id === 'draw' ? 'Resim ve ölçü' : s.l);
 // 4637: saatin altındaki "bitişe kalan"; vardiya tanımsız ya da dışındaysa (ya da bitmişse) yok.
 export function vardiyaKalaniMetni(v: Pick<AnlikVardiya, 'tanimsiz' | 'name' | 'e'>, simdi: number): string | null {
   if (v.tanimsiz || v.name === '—' || v.e <= simdi) return null;

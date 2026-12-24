@@ -520,7 +520,7 @@ describe('yüzen bildirimler (4696)', () => {
 
 describe('4637: açılır sekme adı ve vardiya bitişine kalan', () => {
   it('teknik resim sekmesi 3B modeli de adında taşır; öteki sekmeler adını korur', () => {
-    expect(acilirSekmeAdi({ id: 'draw', l: 'Teknik Resim' })).toBe('Teknik resim · 3B');
+    expect(acilirSekmeAdi({ id: 'draw', l: 'Teknik Resim' })).toBe('Resim ve ölçü');
     expect(acilirSekmeAdi({ id: 'tl', l: 'Talimatlar' })).toBe('Talimatlar');
   });
   it('vardiya bitişine kalan dakika; tanımsız, vardiya dışı ya da bitmiş vardiyada yok', () => {

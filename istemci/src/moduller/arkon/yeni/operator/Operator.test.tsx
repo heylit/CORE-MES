@@ -39,7 +39,7 @@ const ekran = async () => screen.findByRole('region', { name: 'Aktif iş emri' }
 const acilirDugme = async (ad: RegExp) => within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' }, { timeout: 10000 })).findByRole('button', { name: ad }, { timeout: 10000 });
 const acilirAc = async (ad: RegExp) => { fireEvent.click(await acilirDugme(ad)); };
 // 4637 F: sıra şeridi yok; işler alttaki rıhtımın "İşler" düğmesinden İş ayrıntısı penceresinde açılır.
-const islerPenceresi = async () => { await acilirAc(/^İşler/); return screen.findByRole('dialog', { name: /^İş ayrıntısı/ }, { timeout: 10000 }); };
+const islerPenceresi = async () => { await acilirAc(/^Sıradaki/); return screen.findByRole('dialog', { name: /^İş ayrıntısı/ }, { timeout: 10000 }); };
 const isSatirlari = (p: HTMLElement) => within(p).getAllByRole('row').filter((r) => /IE-/.test(r.textContent ?? ''));
 const baskaIseGec = async () => {
   const p = await islerPenceresi();
@@ -285,7 +285,7 @@ describe('A1 Üretim Terminali', () => {
     sunucuKur(ISTASYONLU, sunucu());
     arkonAc('/uretim-terminali');
     await ekran();
-    await acilirAc(/^Teknik resim/);
+    await acilirAc(/^Resim ve ölçü/);
     expect(await screen.findByRole('toolbar', { name: 'Teknik resim araçları' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.getAllByText('Doküman yok').length).toBeGreaterThan(0);
     expect(screen.queryByText('Bu bölüm hazırlanıyor')).toBeNull();
@@ -304,8 +304,9 @@ describe('A1 Üretim Terminali', () => {
   }, 40000);
 
   it('4212: genişte (1280) eksikle gönderilen iş İşler penceresinde "Eksikle gönderildi" işaretiyle görünür', async () => {
+    // Bu boyda sağdaki panel sığmaz, İşler penceredir.
     Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
-    Object.defineProperty(window, 'innerHeight', { value: 1000, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 700, configurable: true });
     try {
       const eksikli = { ...PAKET, id: 'pk-deneme-4212', no: 'IE-DENEME-4212', status: 'published', version: 1,
         history: [{ v: 1, rev: 'A', at: 1, by: 'ORN', st: 'IST-1', eksikle: { m: ['Ana teknik resim seçildi'], g: 'ORN gerekçe' } }] };
@@ -1022,7 +1023,7 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     await waitFor(() => { expect(ekrandaki()).toBe(3); }, { timeout: 10000 });
     fireEvent.click(await screen.findByRole('button', { name: 'Ölç' }, { timeout: 10000 }));
     const p = within(await screen.findByRole('dialog', { name: /UE-DENEME-96/ }, { timeout: 10000 }));
-    expect(p.getByRole('tab', { name: /Teknik resim/ }).getAttribute('aria-selected')).toBe('true');
+    expect(p.getByRole('tab', { name: /Resim ve ölçü/ }).getAttribute('aria-selected')).toBe('true');
     expect(await p.findByRole('toolbar', { name: 'Teknik resim araçları' }, { timeout: 10000 })).toBeTruthy();
 
     // Düzeltme izi: yanlış yazılan değer ölçüm sayılmadan hemen yazılır; sonraki ölçüm ve geri alma onu düşürmez.
@@ -1068,7 +1069,7 @@ describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
     await waitFor(() => { expect(ekrandaki()).toBe(3); }, { timeout: 10000 });
     fireEvent.click(await screen.findByRole('button', { name: 'Ölç' }, { timeout: 10000 }));
     const p = within(await screen.findByRole('dialog', { name: /UE-DENEME-94/ }, { timeout: 10000 }));
-    expect(p.getByRole('tab', { name: /Teknik resim/ }).getAttribute('aria-selected')).toBe('true');
+    expect(p.getByRole('tab', { name: /Resim ve ölçü/ }).getAttribute('aria-selected')).toBe('true');
     expect(await p.findByRole('toolbar', { name: 'Teknik resim araçları' }, { timeout: 10000 })).toBeTruthy();
 
     type Belge = { good: number; meas: Record<string, { v: number }> };

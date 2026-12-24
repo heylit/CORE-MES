@@ -149,7 +149,7 @@ describe('tek ileti yeri ve Geri al (4870 T2)', () => {
   it('ekrandaki iş değişince önceki işin Geri al\'ı kalkar; öteki işin sayısı değişmez', async () => {
     ac([paket(63), paket(64)]);
     await artiBas();
-    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' })).getByRole('button', { name: /^İşler/ }));
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' })).getByRole('button', { name: /^Sıradaki/ }));
     const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı/ }, { timeout: 10000 });
     fireEvent.click(await waitFor(() => { const tr = within(p).getAllByRole('row').find((r) => /UE-DENEME-64/.test(r.textContent ?? '')); expect(tr).toBeTruthy(); return tr!; }, { timeout: 10000 }));
     fireEvent.click(within(p).getByRole('button', { name: 'Bu işe geç' }));

@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { GeometriModelSatiri } from '#paylasilan/sozlesme/geometri.ts';
 import type { SahneAdimi, TalimatlarCevabi, TaslakSahnesi } from '#paylasilan/sozlesme/rota.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, OnayPenceresi, Pencere, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { dosyaYukle, girisVektoru, MontajOynatici as Sahne3B, type ParcaTasima, type SahneDenetimi } from '../../../belge-merkezi/disari.ts';
 import { AdimDuzenleyici, onizlemeAdresi } from '../sartnameler/AdimDuzenleyici.tsx';
@@ -108,6 +109,7 @@ function StudyoGovdesi({
   const [kirli, kirliYazHam] = useState(oncekidenMi);
   const kirliYaz = (k: boolean) => { kirliRef.current = k; kirliYazHam(k); };
   kirliRef.current = kirli;
+  useAyrilmaUyarisi(`OP ${String(opNo)} talimatı`, kirli);
   const [hata, hataYaz] = useState<string | null>(null);
   const kutular = useRef<ParcaKutusu[]>([]);
   const [parcaSayisi, parcaSayisiYaz] = useState(0);
