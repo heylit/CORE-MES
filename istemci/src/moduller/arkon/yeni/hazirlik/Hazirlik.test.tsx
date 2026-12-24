@@ -294,7 +294,7 @@ describe('A2 Hazırlık ekranı', () => {
     arkonAc(`/arkon/hazirlik/${PAKET.id}`);
     const d = await ekran();
     await waitFor(() => { expect(within(d).getByRole('heading', { level: 1 }).textContent).toContain('IE-DENEME-1'); }, { timeout: 10000 });
-    expect(await digerMenusu(d)).toEqual(['Benzer paketten al', 'Paket dosyası uygula', 'Paketi sil']);
+    expect(await digerMenusu(d)).toEqual(['Benzer paketten al', 'Paket dosyası uygula', 'Paketi dosyaya indir', 'Ağ klasörü bağla', 'Paketi sil']);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Paketi sil' }));
     await waitFor(() => { expect(adimlar(d).find((x) => x.ad === 'Gönderim')!.b.getAttribute('aria-current')).toBe('step'); });
   }, 40000);
@@ -305,19 +305,67 @@ describe('A2 Hazırlık ekranı', () => {
     arkonAc(`/arkon/hazirlik/${YAYINDA.id}`);
     let d = await ekran();
     await waitFor(() => { expect(within(d).getByRole('heading', { level: 1 }).textContent).toContain('IE-DENEME-36'); }, { timeout: 10000 });
-    expect(await digerMenusu(d)).toEqual(['Paket dosyası uygula', 'Operatörden geri çek']);
+    expect(await digerMenusu(d)).toEqual(['Paket dosyası uygula', 'Paketi dosyaya indir', 'Ağ klasörü bağla', 'Operatörden geri çek']);
     cleanup();
     sunucuKur(HAZIRLIKCI, yetkili(['pkg.edit'], YAYINDA));
     arkonAc(`/arkon/hazirlik/${YAYINDA.id}`);
     d = await ekran();
     await waitFor(() => { expect(within(d).getByRole('heading', { level: 1 }).textContent).toContain('IE-DENEME-36'); }, { timeout: 10000 });
-    expect(await digerMenusu(d)).toEqual(['Paket dosyası uygula']);
+    expect(await digerMenusu(d)).toEqual(['Paket dosyası uygula', 'Paketi dosyaya indir']);
     cleanup();
     sunucuKur(HAZIRLIKCI, yetkili([], YAYINDA));
     arkonAc(`/arkon/hazirlik/${YAYINDA.id}`);
     d = await ekran();
     await waitFor(() => { expect(within(d).getByRole('heading', { level: 1 }).textContent).toContain('IE-DENEME-36'); }, { timeout: 10000 });
-    expect(within(d).queryByRole('button', { name: 'Paket için diğer işlemler' })).toBeNull();
+    expect(await digerMenusu(d)).toEqual(['Paketi dosyaya indir']);
+  }, 60000);
+
+  it('4965 madde 31: ağ klasörü ve dosya Gönderim sekmesinde değil Diğer menüsünde; bağlanan klasöre gönderimde de yazılır', async () => {
+    const P = kopya('tmi-ue-39', 'IE-DENEME-39');
+    sunucuKur(YONETICI, sunucu([], P));
+    arkonAc(`/arkon/hazirlik/${P.id}`);
+    const d = await ekran();
+    await waitFor(() => { expect(within(d).getByRole('heading', { level: 1 }).textContent).toContain('IE-DENEME-39'); }, { timeout: 10000 });
+    const { Folder } = await depoModulu() as unknown as { Folder: Record<string, unknown> };
+    const eski = { ...Folder };
+    const klasore: string[] = [];
+    Object.assign(Folder, {
+      supported: true, pick: () => Promise.resolve({ name: 'deneme-klasor' }), ready: () => Promise.resolve(true),
+      write: (h: { name: string }, x: Pkg) => { klasore.push(h.name + '/' + x.no); return Promise.resolve(); },
+    });
+    try {
+      fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
+      const kanallar = await within(d).findByRole('region', { name: 'İletim kanalları' });
+      expect(within(kanallar).queryByText('Ağ klasörü')).toBeNull();
+      expect(within(kanallar).queryByRole('button', { name: 'İndir' })).toBeNull();
+      expect(within(kanallar).queryByText(/Paket dosyası/)).toBeNull();
+      await digerMenusu(d);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Ağ klasörü bağla' }));
+      expect(await within(kanallar).findByText(/deneme-klasor/)).toBeTruthy();
+      expect(await digerMenusu(d)).toContain('Ağ klasörünü değiştir');
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      fireEvent.click(within(d).getByRole('button', { name: 'Terminale gönder' }));
+      await waitFor(() => { expect(klasore).toEqual(['deneme-klasor/IE-DENEME-39']); }, { timeout: 10000 });
+    } finally { Object.assign(Folder, eski); }
+  }, 60000);
+
+  it('4965 madde 31: "Paketi dosyaya indir" seçili paketi dosya olarak verir, sunucuya yazmaz', async () => {
+    const P = { ...kopya('tmi-ue-40', 'IE-DENEME-40'), files: [], primary: null };
+    const istekler = sunucuKur(YONETICI, sunucu([], P));
+    arkonAc(`/arkon/hazirlik/${P.id}`);
+    const d = await ekran();
+    await waitFor(() => { expect(within(d).getByRole('heading', { level: 1 }).textContent).toContain('IE-DENEME-40'); }, { timeout: 10000 });
+    const inenler: string[] = [];
+    const tik = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function indi(this: HTMLAnchorElement) { inenler.push(this.download); });
+    const url = { c: URL.createObjectURL, r: URL.revokeObjectURL };
+    Object.assign(URL, { createObjectURL: () => 'blob:deneme', revokeObjectURL: () => undefined });
+    try {
+      await digerMenusu(d);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Paketi dosyaya indir' }));
+      await waitFor(() => { expect(inenler).toHaveLength(1); }, { timeout: 10000 });
+      expect(inenler[0]).toMatch(/IE-DENEME-40.*\.arkon$/);
+      expect(yazmalar(istekler, [P.id])).toEqual([]);
+    } finally { tik.mockRestore(); Object.assign(URL, { createObjectURL: url.c, revokeObjectURL: url.r }); }
   }, 60000);
 
   it('4487 T17: "Çizim ve kontrol planı" sekmesi Dokümanlar ve Kontrol planı içeriğinin ikisini de taşır', async () => {
