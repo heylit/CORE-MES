@@ -97,7 +97,7 @@
     "@types/react-dom": "^18.3.1",
     "@types/three": "0.186.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "eslint": "^10.12.0",
+    "eslint": "^10.17.0",
     "exceljs": "4.4.0",
     "jsdom": "^25.0.1",
     "jsqr": "1.4.0",
@@ -105,7 +105,7 @@
     "tesseract.js-core": "6.1.2",
     "three-147": "npm:three@0.147.0",
     "typescript": "^5.8.0",
-    "typescript-eslint": "^8.71.1",
+    "typescript-eslint": "^8.77.0",
     "typescript7": "npm:typescript@7.0.2",
     "vite": "^6.0.0",
     "vitest": "^4.1.12"
