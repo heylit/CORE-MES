@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ayrilanEngeli, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1640,6 +1640,15 @@ describe('emirsizStatuPaylari (4481 D2)', () => {
       assert.ok(toplam(yalniz, e) >= toplam(eksisiz, e));
     }
   });
+});
+
+test('4940 lotsuzSatirAcigi: satırın eksisi ya da ötekiler düşülünce kalan eksi, hangisi büyükse; en çok ailenin kendi eksisi', () => {
+  const acik = (bakiye: bigint, kendi: bigint, oteki: bigint) => lotsuzSatirAcigi({ bakiye, kendi, oteki });
+  assert.deepEqual([acik(-2n, -2n, 0n), acik(1n, -2n, 3n), acik(0n, -2n, 2n), acik(-1n, -3n, 2n)], [2n, 2n, 2n, 3n]);
+  // Sayım farkı: fazlası eksiyi kapatır, eksiği ailenin eksisini büyütmez.
+  assert.deepEqual([acik(0n, -2n, 0n), acik(3n, -2n, 3n), acik(2n, -2n, 3n), acik(0n, -2n, 3n), acik(-4n, -2n, 0n)], [0n, 0n, 1n, 2n, 2n]);
+  // Ötekilerin eksisi: satırda duran eksi kadarı açıktır; kendi eksisi olmayan ailenin açığı yoktur.
+  assert.deepEqual([acik(-5n, -5n, -5n), acik(0n, -5n, 0n), acik(-3n, 0n, -3n), acik(-3n, 2n, -5n)], [5n, 0n, 0n, 0n]);
 });
 
 describe('4492: sayım düzeltmesinde açık eksi önce kapanır', () => {

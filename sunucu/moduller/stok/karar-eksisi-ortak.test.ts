@@ -161,20 +161,58 @@ export function kararEksisiOrtami(onek: string) {
     await bitir(k.kol);
     await kolMakinesi(k.kol);
   };
-  const kolMakinesi = async (kol: number): Promise<void> => {
-    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND op_no = 20', [kol, await makineEkle(freze.id), freze.id]);
-    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1', [kol, freze.id]);
-    await girisSec(kol, freze.konum, freze.konum);
+  const kolMakinesi = async (kol: number, opNo = 20, ist = freze): Promise<void> => {
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND op_no = $4', [kol, await makineEkle(ist.id), ist.id, opNo]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1', [kol, ist.id]);
+    await girisSec(kol, ist.konum, freze.konum);
   };
-  const kolAyir = async (id: number, adet: number, birlesmeOpNo = 30): Promise<number> => {
-    const c = await olur(istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${String(id)}/bol`, { adimSira: 2, adet, surum: await surumu(id), birlesmeOpNo }));
-    await kolMakinesi(c.altEmirId);
+  const kolAyir = async (id: number, adet: number, birlesmeOpNo = 30, adimSira = 2, op10Yeri = freze): Promise<number> => {
+    const c = await olur(istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${String(id)}/bol`, { adimSira, adet, surum: await surumu(id), birlesmeOpNo }));
+    await kolMakinesi(c.altEmirId, adimSira * 10, op10Yeri);
     return c.altEmirId;
   };
   const gonder = async (e: Emir, miktar: number, g: Partial<TeslimGonderGovdesi> = {}): Promise<Teslim> => (await olur(istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder', {
     malzemeId: hm, miktar: String(miktar), statuId: statu.get(10), partiId: e.parti, kaynak: { istasyonId: e.ist.id }, hedef: { istasyonId: freze.id }, uretimEmriId: e.id,
     kartOnayi: true, not: null, kaynakKimligi: randomUUID(), ...g,
   }))).teslim;
+  const isEmriNo = (id: number, opNo: number) => ekle('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [id, opNo]);
+  // Fasoncu: firma ve stoktaki konumu.
+  const fasonFirma = async (): Promise<number> => {
+    const id = await ekle("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ($1, 'tedarikci', $2, true) RETURNING id", [`Deneme Fason ${String(sira += 1)}`, kisiler.get('yonetici')]);
+    await o().sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur, firma_id) SELECT id, 'FSN-' || $1::int, 'fason', $1::int FROM stok_depo WHERE kod = 'ANA'", [id]);
+    if (await o().sahip.tek("SELECT id FROM stok_konum WHERE tur = 'karantina' AND aktif LIMIT 1") === null) await o().sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-KE', 'karantina' FROM stok_depo WHERE kod = 'ANA'");
+    return id;
+  };
+  // OP 20'nin bir kısmı fasona ayrılır ve gönderilir; kolun kimliği döner.
+  const kismiFason = async (id: number, adet: number, firmaId: number, gitsin = true): Promise<number> => {
+    await olur(istek('yonetici', 'POST', `/adimli-emirler/${String(id)}/is-emirleri/${String(await isEmriNo(id, 20))}/kismi-fason`, { adet, firmaId, surum: await surumu(id) }));
+    const kol = await ekle('SELECT max(id)::int AS id FROM uretim_emri WHERE ust_emir_id = $1', [id]);
+    if (gitsin) await fasonaGonder(kol, adet);
+    return kol;
+  };
+  const fasonaGonder = async (kol: number, adet: number): Promise<void> => {
+    const g = await olur(istek<{ tasinamayan: number | null }>('yonetici', 'POST', `/adimli-emirler/${String(kol)}/is-emirleri/${String(await isEmriNo(kol, 20))}/fason-gidis`, { adet }));
+    assert.equal(g.tasinamayan, 0);
+  };
+  const fasondanDondu = async (kol: number, adet: number): Promise<Cevap> => {
+    const n = (sira += 1);
+    const sh = o().sahip;
+    const hizmet = await ekle(`INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id, hizmet_yonu)
+      VALUES ($1, 'hizmet', 'ORN-KE-', $2, 'aktif', $3, $4, $4, 'alinan') RETURNING no AS id`, [`orn-keh-${n}`, n, JSON.stringify({ id: `orn-keh-${n}`, com: { ad: 'Deneme kaplama' } }), kisiler.get('yonetici')]);
+    const [t, kl, tk, katalog] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await sh.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum) VALUES ($1, 2099, $2, 'Deneme talep', $3, $3, 'siparis_verildi')", [t, 90000 + n, kisiler.get('yonetici')]);
+    await sh.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [katalog, hizmet]);
+    await sh.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, katalog_id) VALUES ($1, $2, 1, 'Deneme kalem', $3)", [t, kl, katalog]);
+    await sh.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi) VALUES ($1, $2, 'TRY', current_date)", [t, tk]);
+    await sh.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', current_date)", [t]);
+    await sh.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id) VALUES ($1, $2)', [t, tk]);
+    const siparisSatirId = await ekle("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 10, 'adet') RETURNING id", [t, tk, kl]);
+    return istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: hm, miktar: String(adet), siparisSatirId, fasonIsi: { isEmriId: await isEmriNo(kol, 20) } }] });
+  };
+  const dondu = async (kol: number, adet: number): Promise<void> => { await olur(fasondanDondu(kol, adet)); };
+  const girisKarari = async (kol: number, k: Partial<Record<'serbest' | 'sartli' | 'red', number>>): Promise<void> => {
+    await olur(istek('yonetici', 'POST', `/kalite-merkezi/giris/fason/${String(await isEmriNo(kol, 20))}/karar`, { serbest: 0, sartli: 0, red: 0, not: null, ...k }));
+  };
   // OP 20'nin lotsuz ürünü ana emrin adıyla yola çıkar.
   const urunuGonder = (id: number, miktar: number, hedef: Yer, kaliteDurumu: 'serbest' | 'sartli' = 'serbest', kaynak = freze) =>
     gonder({ id, ist: kaynak, parti: 0 }, miktar, { statuId: statu.get(20)!, partiId: null, hedef: { istasyonId: hedef.id }, kaliteDurumu });
@@ -264,6 +302,6 @@ export function kararEksisiOrtami(onek: string) {
 
   return {
     yer: { get hm() { return hm; }, get depo() { return depo; }, get kalite() { return kalite; }, get freze() { return freze; } },
-    alindi, alinmadan, ayir, basla, bitir, denge, durum, ekle, emirAc, gonder, hareketleri, istasyon, istek, karar, kart, kisi, kisiler, kolAyir, makineEkle, o, olur, op10, op30, reworkYap, say, statu, tx, urunuGonder, yeniFreze,
+    alindi, alinmadan, ayir, basla, bitir, denge, dondu, durum, ekle, emirAc, fasonFirma, fasonaGonder, fasondanDondu, girisKarari, gonder, isEmriNo, kismiFason, surumu, hareketleri, istasyon, istek, karar, kart, kisi, kisiler, kolAyir, makineEkle, o, olur, op10, op30, reworkYap, say, statu, tx, urunuGonder, yeniFreze,
   };
 }

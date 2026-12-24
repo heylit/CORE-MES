@@ -2927,6 +2927,15 @@ export function eksiKapanisPayi(eksi: { miktar: bigint; teslimdenOnce: boolean }
   return { kaynaktan, alinandan: enAzi(eksi.miktar - kaynaktan, kalan.alinan) };
 }
 
+// 4940: ortak lotsuz satırda ailenin (emir ve bölünen kolları) açık eksisi: satırın kendi eksisi ya da öteki emirlerin neti (oteki) düşülünce
+// kalan eksi, hangisi büyükse; en çok ailenin kendi eksi neti. Öteki emrin parçası satırı yükseltir ama bu eksiyi kapatmaz; emirsiz giriş
+// (sayım fazlası) kapatır. Ötekilerin eksisi de düşülür, yoksa sayımla kapanmış eksi yeniden açık görünür.
+export const lotsuzSatirAcigi = (s: { bakiye: bigint; kendi: bigint; oteki: bigint }): bigint => {
+  const satirda = s.oteki > 0n ? s.oteki - s.bakiye : -s.bakiye;
+  const acik = enAzi(satirda, -s.kendi);
+  return acik > 0n ? acik : 0n;
+};
+
 // 4475: depo emrin seçilen adımına teslim eder. Adım o emrin olmalı ve teslim yeri adımın istasyonu olmalı; ikisi tutmazsa etiket
 // yanlış adımı yazardı (kayıt bozulur). Bitmiş adıma teslim engel değildir (ekran uyarır); iptal edilmiş adımda iş yapılmaz.
 // İstasyonsuz adımda yer denetlenmez.
