@@ -1303,18 +1303,70 @@ export function emirsizStatuPaylari(
     : [[x.id, [...paylar[i]!].map(([uretimEmriId, miktar]) => ({ uretimEmriId, miktar })).sort((a, b) => a.uretimEmriId - b.uretimEmriId)] as const])));
 }
 
-// Şartlı satırın emir payları: emrin orada duran şartlı parçası (net), yola çıkardığı düşülmüş. Paylar toplamı satırın serbestini aşmaz;
-// artan parça hiçbir emrin değildir.
-export function sartliSatirPaylari(serbest: bigint, netler: readonly { uretimEmriId: number; net: bigint; yolda: bigint }[]): EmirPayi[] {
-  let kalan = serbest;
-  const paylar: EmirPayi[] = [];
-  for (const n of [...netler].sort((a, b) => a.uretimEmriId - b.uretimEmriId)) {
-    const pay = n.net - n.yolda < kalan ? n.net - n.yolda : kalan;
-    if (pay <= 0n) continue;
-    kalan -= pay;
-    paylar.push({ uretimEmriId: n.uretimEmriId, miktar: pay });
+// 4835: emirsiz lottaki şartlı satırın hareketleri sırayla okunur; emri yazılmamış çıkış da payları değiştirir. Üç torba tutulur: her emrin
+// kesin payı, kesin sahipsiz, belirsiz (hangi açık emrin olduğu bilinmeyen); toplamları satırın bakiyesidir, belirsiz ile sahipsiz tek
+// "emirsiz"dir. Emrin çıkışı kendi payından başlar; sonra sahipsiz, kapanmış emrin artığı, en son açık emirlerin payı gider.
+export interface SartliHareket { emirId: number | null; miktar: bigint }
+export function sartliHareketPaylari(hareketler: Iterable<SartliHareket>, kapali: ReadonlySet<number> = new Set()): { kesin: Map<number, bigint>; emirsiz: bigint } {
+  const kesin = new Map<number, bigint>();
+  let [sahipsiz, belirsiz, acik] = [0n, 0n, 0n];
+  const enCok = (eldeki: bigint, istenen: bigint): bigint => (eldeki < istenen ? eldeki : istenen);
+  // Kimin parçasının gittiği bilinmeyen çıkış: gruptaki her emirde en az kalabilecek olan kesindir, gerisi belirsizdir.
+  const belirsizCikis = (grup: 'kapali' | 'acik', eldeki: bigint, m: bigint): { giden: bigint; belirsiz: bigint } => {
+    const emirler = [...kesin].filter(([e]) => kapali.has(e) === (grup === 'kapali'));
+    const toplam = emirler.reduce((t, [, x]) => t + x, eldeki);
+    const giden = enCok(toplam, m);
+    let kalan = toplam - giden;
+    if (giden > 0n) {
+      for (const [e, x] of emirler) kesin.set(e, x - enCok(x, giden));
+    }
+    for (const [e] of emirler) kalan -= kesin.get(e)!;
+    return { giden, belirsiz: kalan };
+  };
+  for (const { emirId, miktar } of hareketler) {
+    if (emirId !== null && !kesin.has(emirId)) kesin.set(emirId, 0n);
+    if (miktar >= 0n) {
+      const kapanan = enCok(acik, miktar);
+      acik -= kapanan;
+      if (emirId === null) sahipsiz += miktar - kapanan;
+      else kesin.set(emirId, kesin.get(emirId)! + miktar - kapanan);
+      continue;
+    }
+    let kalan = -miktar;
+    if (emirId !== null) {
+      const kendi = enCok(kesin.get(emirId)!, kalan);
+      kesin.set(emirId, kesin.get(emirId)! - kendi);
+      kalan -= kendi;
+    }
+    const s = enCok(sahipsiz, kalan);
+    sahipsiz -= s;
+    kalan -= s;
+    // Kapanmış emrin artığında kimin olduğu bilinmeyen pay hiçbir açık emrin değildir: sahipsizdir.
+    const k = belirsizCikis('kapali', 0n, kalan);
+    sahipsiz += k.belirsiz;
+    kalan -= k.giden;
+    if (emirId !== null) {
+      const b = enCok(belirsiz, kalan);
+      belirsiz -= b;
+      kalan -= b;
+    }
+    const a = belirsizCikis('acik', belirsiz, kalan);
+    belirsiz = a.belirsiz;
+    acik += kalan - a.giden;
   }
-  return paylar;
+  return { kesin, emirsiz: sahipsiz + belirsiz - acik };
+}
+// Payların satırın serbestini aşmayan hâli (bakiye ile hareketler ayrı okunur); artan parça hiçbir emrin değildir.
+export function sartliSatirPaylari(serbest: bigint, paylar: readonly EmirPayi[]): EmirPayi[] {
+  let kalan = serbest;
+  const sonuc: EmirPayi[] = [];
+  for (const p of [...paylar].sort((a, b) => a.uretimEmriId - b.uretimEmriId)) {
+    const miktar = p.miktar < kalan ? p.miktar : kalan;
+    if (miktar <= 0n) continue;
+    kalan -= miktar;
+    sonuc.push({ uretimEmriId: p.uretimEmriId, miktar });
+  }
+  return sonuc;
 }
 
 // ---- Terminal üretim girişi: adımın girdisi ve çıktısı ------------------------------------------------------------------------
@@ -1662,6 +1714,61 @@ export function kendiHaldenHurda(hurda: bigint, kalan: bigint, gelenPayi: bigint
   const asan = hurda - (gelenPayi > 0n ? gelenPayi : 0n);
   if (asan <= 0n) return 0n;
   return asan < kalan ? asan : kalan;
+}
+
+// 4866: ilk adıma gelen hammaddeden henüz sayılmamış olan. null: bilinmez; emir yola çıkandan fazlasını saymış, hammaddesi kayıtlara girmeden
+// işleniyordur. O durumda hurda da gelen hammaddedendir, sayılmış parça azalmaz.
+export const gelecekHamPayi = (yolda: bigint, eksi: bigint): bigint | null => (eksi > yolda ? null : yolda - eksi);
+
+// 4866: istasyondaki hâlsiz (hammadde) satırlar işlere bölünür. Sahip, birlikte bölünmüş emirlerin (aile) kimliğidir. Pay işin satıra
+// getirdiği eksi harcadığıdır; işin kalan ihtiyacını (null: bilinmez, sınır yok) satırların toplamında bir kez aşar. Paylar satırda duranı
+// aşarsa eski iş önce alır; hiçbir işin payı olmayan kalan ortaktır.
+// Kaliteyi emirsiz bir karar değiştirdiyse işin neti eski kalitede kalır: satırında karşılığı olmayan net aynı yer ve partinin (yer) öteki
+// kalitesinden alınır. Karar bekleyen ve red satır (kullanilir değil) yalnız kendi netini tutar, bölünmez ve ihtiyacı karşılamaz.
+export interface HamSatir { anahtar: string; yer: string; kullanilir: boolean; miktar: bigint; sahibi: number | null; netler: ReadonlyMap<number, bigint> }
+export interface HamPay { paylar: ReadonlyMap<number, bigint>; ortak: bigint }
+export function hamPaylari(satirlar: readonly HamSatir[], kalanIhtiyac: ReadonlyMap<number, bigint | null>): Map<string, HamPay> {
+  const kucuk = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+  const eskiOnce = (m: ReadonlyMap<number, bigint>): [number, bigint][] => [...m].sort(([a], [b]) => a - b);
+  const sinir = new Map(kalanIhtiyac);
+  const sinirdan = (is: number, m: bigint): bigint => {
+    const kalan = sinir.get(is) ?? null;
+    if (kalan === null) return m;
+    const al = kucuk(kalan, m);
+    sinir.set(is, kalan - al);
+    return al;
+  };
+  // İşin kendi lotu zaten yalnız onundur: ihtiyacını önce o karşılar.
+  for (const x of satirlar) if (x.kullanilir && x.sahibi !== null && x.miktar > 0n) sinirdan(x.sahibi, x.miktar);
+  const bolunen = satirlar.filter((x) => x.sahibi === null).map((x) => ({ ...x, kalan: x.miktar > 0n ? x.miktar : 0n, paylar: new Map<number, bigint>() }));
+  const artan = new Map<string, Map<number, bigint>>();
+  for (const x of bolunen) {
+    const a = artan.get(x.yer) ?? new Map<number, bigint>();
+    artan.set(x.yer, a);
+    let duran = x.kalan;
+    for (const [is, net] of eskiOnce(x.netler)) {
+      const m = net > 0n ? kucuk(net, duran) : 0n;
+      duran -= m;
+      if (net !== m) a.set(is, (a.get(is) ?? 0n) + net - m);
+      const pay = x.kullanilir ? sinirdan(is, m) : m;
+      if (pay > 0n) x.paylar.set(is, pay);
+      x.kalan -= pay;
+    }
+  }
+  for (const x of bolunen.filter((k) => k.kullanilir)) {
+    for (const [is, fazla] of eskiOnce(artan.get(x.yer)!)) {
+      const pay = fazla > 0n && x.kalan > 0n ? sinirdan(is, kucuk(fazla, x.kalan)) : 0n;
+      if (pay === 0n) continue;
+      artan.get(x.yer)!.set(is, fazla - pay);
+      x.paylar.set(is, (x.paylar.get(is) ?? 0n) + pay);
+      x.kalan -= pay;
+    }
+  }
+  const bolme = new Map(bolunen.map((x) => [x.anahtar, x]));
+  return new Map(satirlar.map((x): [string, HamPay] => {
+    const b = bolme.get(x.anahtar);
+    return [x.anahtar, b === undefined ? { paylar: new Map([[x.sahibi!, x.miktar > 0n ? x.miktar : 0n]]), ortak: 0n } : { paylar: b.paylar, ortak: b.kalan }];
+  }));
 }
 
 // Rezerve sınırı: emir statüdeki toplamdan başka emirlere ayrılanı kullanamaz; istenen bunun üstündeyse kalan kadarı.
@@ -2753,6 +2860,40 @@ export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: s
   return [...alinan].map(([k, miktar]) => ({ ...k, miktar }));
 }
 
+// 4883: sağlam sayı istasyondan ayrılmış parçanın altına inemez. Miktarlar binde, malzeme biriminde; adetler binde.
+// emirler: emir ve katılmış kolları. paylar: konumda bu hâlde her emrin payı. duran: konumda emrin görebildiği bakiye; aynı lottaki başka
+// emrin payı ondan düşülür. Emirsiz taşıma payları bozabildiğinden emrin kendi payı ile "başkasından kalan"ın büyüğü alınır.
+// Sayımı stoğa hiç yansımamış kısım engel olmaz. Döner null: geçer. ayrilan: istasyondan ayrılmış adet (yukarı yuvarlanır); buradan:
+// işlemenin bir kısmı başka istasyonda, bu istasyondan en çok bu kadar geri alınır.
+export type AyrilanSiniri = { ayrilan: bigint } | { buradan: bigint };
+export function ayrilanSiniri(g: {
+  emirler: readonly number[]; paylar: readonly { uretimEmriId: number; miktar: bigint }[]; duran: bigint;
+  cevrilen: readonly { burada: boolean; miktar: bigint }[]; istenen: bigint; azalis: { adet: bigint; kalan: bigint };
+}): AyrilanSiniri | null {
+  if (g.istenen <= 0n || g.azalis.adet <= 0n) return null;
+  const toplam = (l: readonly { miktar: bigint }[]): bigint => l.reduce((t, x) => t + x.miktar, 0n);
+  const benim = (id: number): boolean => g.emirler.includes(id);
+  const pay = toplam(g.paylar.filter((p) => benim(p.uretimEmriId)));
+  const baskasi = toplam(g.paylar.filter((p) => !benim(p.uretimEmriId) && p.miktar > 0n));
+  const enCok = pay > g.duran - baskasi ? pay : g.duran - baskasi;
+  const eldeki = enCok <= 0n ? 0n : enAzi(enCok, g.duran);
+  const sayilan = g.istenen * (g.azalis.kalan + g.azalis.adet) / g.azalis.adet;
+  const yansiyan = enAzi(sayilan, toplam(g.cevrilen));
+  const gereken = g.istenen - (sayilan - yansiyan);
+  if (gereken <= eldeki) return null;
+  const adede = (m: bigint, yukari: boolean): bigint => (m * g.azalis.adet + (yukari ? g.istenen * 1000n - 1n : 0n)) / (g.istenen * 1000n);
+  const baskaYerde = toplam(g.cevrilen.filter((x) => !x.burada && x.miktar > 0n));
+  if (baskaYerde > 0n && gereken > yansiyan - baskaYerde) return { buradan: adede(eldeki, false) };
+  return { ayrilan: adede(yansiyan - baskaYerde - eldeki, true) };
+}
+const opOnEki = (opNo: number | null): string => (opNo === null ? '' : `OP ${String(opNo)}: `);
+export const ayrilanEngeli = (opNo: number | null, s: AyrilanSiniri): string => opOnEki(opNo) + ('buradan' in s
+  ? `bu istasyondan en çok ${String(s.buradan)} adet geri alınabilir; kalanını sayıldığı istasyondan geri alın.`
+  : `${String(s.ayrilan)} adet bu istasyondan ayrıldı (gönderildi, sonraki adımda sayıldı ya da hurdaya ayrıldı); sayı bunun altına düşürülemez.`);
+export const ayrilanUyarisi = (opNo: number | null, s: AyrilanSiniri): string => ('buradan' in s
+  ? `${opOnEki(opNo)}işlenen parçanın bir kısmı başka istasyonda; stokta işlenmiş kaldı.`
+  : `${opOnEki(opNo)}${String(s.ayrilan)} adet istasyondan ayrıldığı için stokta işlenmiş kaldı.`);
+
 // 4492: hurda ve sarf geri almada emrin onaylı eksi partisiz çıkışı, yerinde (konum, statü) partisiz bakiye hâlâ eksiyken önce geri alınır;
 // öne alınan miktar yer başına açık eksiyi aşmaz (Risk U2: kimliksiz artı stok doğmaz). Adımlar sırayla geri alınır; son adım kalan
 // çıkışlar ve kalan miktardır (bugünkü sıra, en yeniden).
@@ -2785,6 +2926,15 @@ export function eksiKapanisPayi(eksi: { miktar: bigint; teslimdenOnce: boolean }
   const kaynaktan = eksi.teslimdenOnce ? enAzi(eksi.miktar, kalan.kaynakta) : 0n;
   return { kaynaktan, alinandan: enAzi(eksi.miktar - kaynaktan, kalan.alinan) };
 }
+
+// 4940: ortak lotsuz satırda ailenin (emir ve bölünen kolları) açık eksisi: satırın kendi eksisi ya da öteki emirlerin neti (oteki) düşülünce
+// kalan eksi, hangisi büyükse; en çok ailenin kendi eksi neti. Öteki emrin parçası satırı yükseltir ama bu eksiyi kapatmaz; emirsiz giriş
+// (sayım fazlası) kapatır. Ötekilerin eksisi de düşülür, yoksa sayımla kapanmış eksi yeniden açık görünür.
+export const lotsuzSatirAcigi = (s: { bakiye: bigint; kendi: bigint; oteki: bigint }): bigint => {
+  const satirda = s.oteki > 0n ? s.oteki - s.bakiye : -s.bakiye;
+  const acik = enAzi(satirda, -s.kendi);
+  return acik > 0n ? acik : 0n;
+};
 
 // 4475: depo emrin seçilen adımına teslim eder. Adım o emrin olmalı ve teslim yeri adımın istasyonu olmalı; ikisi tutmazsa etiket
 // yanlış adımı yazardı (kayıt bozulur). Bitmiş adıma teslim engel değildir (ekran uyarır); iptal edilmiş adımda iş yapılmaz.

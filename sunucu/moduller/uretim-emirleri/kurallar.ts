@@ -2567,6 +2567,7 @@ export const HATALI_ADIMSIZ = 'Hatalı parça yalnız adımlı emirde ayrılır.
 export const HATALI_NEDEN_YOK = 'Hatalı nedeni bulunamadı ya da pasif; aktif bir neden seçin.';
 export const HATALI_AYRILAMAZ = 'Sonraki adım başladığı için hatalı parça bu adımdan ayrılamıyor; planlamaya bildirin.';
 export const HATALI_ADET = 'Hatalı adet bu adımda henüz sayılmamış adedi aşamaz.';
+export const HATALI_SAYILMAMIS = 'Bu adımda o kadar sayılmış parça yok; parça henüz sayılmadıysa "Sayılmadı" seçin.';
 export const HATALI_ROTASIZ = 'Rotasız emirde hatalı parça yalnız adımdaki bütün parça hatalıysa ayrılır; planlamaya bildirin.';
 export const HATALI_OP_YERI = 'Kalite ve rework adımlarına op numarası açılamıyor: komşu adımların arasında boş numara yok; planlamaya bildirin.';
 export const HATALI_KALITE_TIPI_YOK = 'Kalite kararı adımı için aktif kalite (KAL) operasyon tipi yok; Operasyon Tipleri\'nden ekleyin.';

@@ -19,15 +19,15 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, dalBasiKalani, emirBaslat, emirBitir, emirDugumleri, emirSayim, hataliKolTekrarlari, isEmriKaynagiYaz, kararliSayimiSonuclandir, makineSayimAnlari, planPaylariCozucusu, planlanacakIsEmirleri, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
-import { hataliKarariVer, hataliKaydiIptal, karantinaCozucusuKaydet, karantinaKarariCozucusuKaydet } from './hatali-parca.ts';
-import { hurdaSayimDinle, lotluSayimCozucusuKaydet, saglamSayimDinle } from './sayim-olayi.ts';
+import { hataliKarariVer, hataliKaydet, hataliKaydiIptal, karantinaCozucusuKaydet, karantinaKarariCozucusuKaydet } from './hatali-parca.ts';
+import { hurdaSayimDinle, lotluSayimCozucusuKaydet, saglamSayimDinle, sayimEmriCozucusuKaydet, sayimLotuCozucusuKaydet } from './sayim-olayi.ts';
 import { hurdaSayimiYansitUyarili } from '../stok/disari.ts';
 import { elleHareketSecenekleri } from './elle-hareket.ts';
 import { adimaGiren, adimlariKoy, birlesmePlani, bolmeDurumu, fasonGidis, isEmirleriniYenile, kilitliEmriBol, partiKomutuReddi, partileriBirlestir, partiyiBol, reworkAdimiYaz } from './is-emri-servis.ts';
 import { bitisiGeriAl, emrinIlerlemesi } from './servis.ts';
 import { isEmirleriGetir, ustEmirBul } from './sorgular.ts';
 import {
-  ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, eldekiAdet, geriAlTamam, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, KAPSAM_DISI, KOL_ONCEKI_BITMEDI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ,
+  ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, eldekiAdet, geriAlTamam, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, HATALI_SAYILMAMIS, KAPSAM_DISI, KOL_ONCEKI_BITMEDI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ, SAYIM_KATILIMSIZ,
   KALITE_KARARI_BEKLENIYOR,
 } from './kurallar.ts';
 
@@ -848,6 +848,196 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.equal(ilk.statusCode, 200, ilk.body);
     assert.deepEqual(ikinci.json(), ilk.json(), 'aynı istek kimliği ikinci kolu açmaz');
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri WHERE ust_emir_id = $1', [id]))?.n, 1);
+  });
+
+  describe('4870: sayılmış parça hatalıya ayrılır', () => {
+    const sayaclari = (isEmriId: number) => o().sahip.tek<{ saglam: number; bekleyen: number; hatali: number }>(
+      `SELECT coalesce(sum(adet) FILTER (WHERE tur = 'saglam'), 0)::int AS saglam, coalesce(sum(adet) FILTER (WHERE tur = 'karar_bekliyor'), 0)::int AS bekleyen,
+              (SELECT coalesce(sum(adet), 0)::int FROM uretim_emirleri_hatali_kaydi WHERE is_emri_id = $1 AND iptal_zamani IS NULL) AS hatali
+         FROM uretim_sayimi WHERE is_emri_id = $1`, [isEmriId]);
+    const sayilmis = async (adet: number, sayilan: number) => {
+      const [a, b] = [await istasyon(), await istasyon()];
+      const { id, adimlar: [, ie] } = await ikinciAdimda(adet, [a.makine, b.makine]);
+      await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: sayilan }, { isEmriId: ie }));
+      return { id, ie: ie! };
+    };
+
+    test('sağlamdan bir düşer, hatalı bir artar; hedefi dolmuş adımda da geçer', async () => {
+      const { id, ie } = await sayilmis(10, 4);
+      const c = await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 1, saglamdan: true });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual(await sayaclari(ie), { saglam: 3, bekleyen: 0, hatali: 1 });
+      const dolu = await sayilmis(5, 5);
+      assert.equal((await hatali(dolu.id, { hurdaNedeniKodu: 'HP-TK', adet: 1 })).durum, 400, 'sayılmamış parça kalmadı');
+      const d = await hatali(dolu.id, { hurdaNedeniKodu: 'HP-TK', adet: 1, saglamdan: true });
+      assert.equal(d.durum, 200, JSON.stringify(d.govde));
+      assert.deepEqual(await sayaclari(dolu.ie), { saglam: 4, bekleyen: 0, hatali: 1 });
+    });
+
+    test('hatalı bölümü reddedilirse sayı değişmez; sayılandan fazlası reddedilir', async () => {
+      const { id, ie } = await sayilmis(6, 3);
+      for (const g of [{ hurdaNedeniKodu: 'HP-PAS', adet: 1 }, { hurdaNedeniKodu: 'HP-TK', adet: 4 }]) {
+        assert.equal((await hatali(id, { ...g, saglamdan: true })).durum, 400);
+      }
+      const fazla = await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 4, saglamdan: true });
+      assert.equal((fazla.govde as { mesaj?: string }).mesaj, HATALI_SAYILMAMIS);
+      karantinaCozucusuKaydet(() => Promise.reject(new Error('lot seçilmeli')));
+      try {
+        assert.ok((await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 1, saglamdan: true })).durum >= 400);
+      } finally { karantinaCozucusuKaydet(null); }
+      assert.deepEqual(await sayaclari(ie), { saglam: 3, bekleyen: 0, hatali: 0 });
+    });
+
+    test('aynı istek kimliği bir kez düşer', async () => {
+      const { id, ie } = await sayilmis(6, 3);
+      const kimlik = randomUUID();
+      const yolla = () => app.inject({
+        method: 'POST', url: `/api/uretim-emirleri/${id}/hatali`, headers: { cookie: cerezler.get('operator') ?? '', [ISTEK_KIMLIGI_BASLIGI]: kimlik },
+        payload: { hurdaNedeniKodu: 'HP-TK', adet: 1, saglamdan: true },
+      });
+      const [ilk, ikinci] = [await yolla(), await yolla()];
+      assert.equal(ilk.statusCode, 200, ilk.body);
+      assert.deepEqual(ikinci.json(), ilk.json());
+      assert.deepEqual(await sayaclari(ie), { saglam: 2, bekleyen: 0, hatali: 1 });
+    });
+
+    test('ilk parça kararı beklerken karar bekleyenden düşer, sağlam eksiye inmez', async () => {
+      const a = await istasyon();
+      const { id, adimlar: [ie] } = await ac(5, [a.makine]);
+      await tx((db) => emirBaslat(db, op(), id));
+      await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 2 }));
+      assert.deepEqual(await sayaclari(ie!), { saglam: 0, bekleyen: 2, hatali: 0 });
+      const c = await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 1, saglamdan: true });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual(await sayaclari(ie!), { saglam: 0, bekleyen: 1, hatali: 1 });
+    });
+
+    test('işe katılmamış ve düzeltme işlemi olmayan kişi sayılmış parçayı ayıramaz, sayılmamışı ayırır; işlemi olan ayırır', async () => {
+      const { id, ie } = await sayilmis(8, 4);
+      const g = { hurdaNedeniKodu: 'HP-TK', adet: 1, aciklama: null, isEmriId: ie };
+      await red(tx((db) => hataliKaydet(db, yoneticiId, id, { ...g, saglamdan: true }, false)), SAYIM_KATILIMSIZ);
+      assert.deepEqual(await sayaclari(ie), { saglam: 4, bekleyen: 0, hatali: 0 });
+      await tx((db) => hataliKaydet(db, yoneticiId, id, g, false));
+      await tx((db) => hataliKaydet(db, yoneticiId, id, { ...g, saglamdan: true }, true));
+      assert.deepEqual(await sayaclari(ie), { saglam: 3, bekleyen: 0, hatali: 2 });
+    });
+
+    test('sayım iki yerdeyken önce karar bekleyenden, kalanı sağlamdan düşer; toplam yetmezse reddedilir', async () => {
+      const { id, ie } = await sayilmis(8, 1);
+      await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 1 }, { isEmriId: ie, kararBekliyor: true }));
+      assert.deepEqual(await sayaclari(ie), { saglam: 1, bekleyen: 1, hatali: 0 });
+      assert.equal((await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 3, saglamdan: true })).durum, 400);
+      const c = await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 2, saglamdan: true });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual(await sayaclari(ie), { saglam: 0, bekleyen: 0, hatali: 2 });
+    });
+
+    test('planlanan makinede başlamamış, makinesiz ve iki makineli işte de ayrılır; eksi sayım hiç sayımı olmayan makineye yazılmaz', async () => {
+      const kur = async (basla: (a: number, b: number) => number[] | undefined, makine?: 'b', payNo?: number) => {
+        const [x, y] = [await istasyon(), await istasyon()];
+        const b = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`HPMK2-${y.ist}`, 'İkinci tezgah', y.ist]))!.id;
+        const e = await ac(6, [x.makine, y.makine]);
+        await tx((db) => emirBaslat(db, op(), e.id));
+        await tx((db) => emirSayim(db, op(), e.id, { tur: 'saglam', adet: 1 }));
+        await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, e.id, 'onay'));
+        await tx((db) => emirSayim(db, op(), e.id, { tur: 'saglam', adet: 5 }));
+        await tx((db) => emirBitir(db, op(), e.id));
+        await tx((db) => emirBaslat(db, op(), e.id, basla(y.makine, b)));
+        const ie = e.adimlar[1]!;
+        await tx((db) => emirSayim(db, op(), e.id, { tur: 'saglam', adet: 4, ...(makine ? { makineId: b } : {}) }, { isEmriId: ie }));
+        planPaylariCozucusu(payNo === undefined ? null : async () => new Map([[ie, [{ no: 1, adet: 3, makineId: y.makine, kisiId: null }, { no: 2, adet: 3, makineId: b, kisiId: null }]]]));
+        const c = await hatali(e.id, { hurdaNedeniKodu: 'HP-TK', adet: 1, saglamdan: true, ...(payNo === undefined ? {} : { payNo }) }).finally(() => { planPaylariCozucusu(null); });
+        assert.equal(c.durum, 200, JSON.stringify(c.govde));
+        const satirlar = await o().sahip.sorgu<{ adet: number; m: number | null }>('SELECT adet, makine_id AS m FROM uretim_sayimi WHERE is_emri_id = $1 ORDER BY id', [ie]);
+        return { a: y.makine, b, satirlar };
+      };
+      const baska = await kur((_a, b) => [b]);
+      assert.deepEqual(baska.satirlar, [{ adet: 4, m: baska.b }, { adet: -1, m: baska.b }]);
+      const makinesiz = await kur(() => []);
+      assert.deepEqual(makinesiz.satirlar, [{ adet: 4, m: null }, { adet: -1, m: null }]);
+      const ikili = await kur((a, b) => [a, b], 'b');
+      assert.deepEqual(ikili.satirlar, [{ adet: 4, m: ikili.b }, { adet: -1, m: null }]);
+      const payli = await kur((a, b) => [a, b], 'b', 2);
+      assert.deepEqual(payli.satirlar, [{ adet: 4, m: payli.b }, { adet: -1, m: payli.b }], 'verilen payın makinesi açıksa ona yazılır');
+    });
+
+    test('lotlu işte düşme ve ayırma aynı lottadır', async (t) => {
+      const bagi = uretimEmirleriBaglari().find((x) => x.ad === 'hatalı parça -> stok -K lotu');
+      assert.ok(bagi && !bagi.eksik, 'kablolamada -K bağı yok');
+      bagi.kur();
+      t.after(() => { karantinaCozucusuKaydet(null); });
+      const [a, b] = [await istasyon(), await istasyon()];
+      const { id, adimlar: [, ie] } = await ikinciAdimda(6, [a.makine, b.makine]);
+      const lotNo = `UL-26${String(80000 + id)}`;
+      const ul = (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet) VALUES ($1, 90, $2, $3, $4, 6) RETURNING id`,
+        [id, urunNo, yoneticiId, lotNo]))!.id;
+      await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 6, refakatPartisiId: ul }, { isEmriId: ie }));
+      const c = await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 2, refakatPartisiId: ul, saglamdan: true });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.equal(c.govde.karantinaLotu?.lotNo, `${lotNo}-H`);
+      assert.deepEqual((await o().sahip.sorgu<{ adet: number; lot: number | null }>(
+        'SELECT adet, refakat_partisi_id AS lot FROM uretim_sayimi WHERE is_emri_id = $1 ORDER BY id', [ie])), [{ adet: 6, lot: ul }, { adet: -2, lot: ul }]);
+    });
+
+    test('iki lotlu işte seçilen lottan düşer: başka lotun karar bekleyeni eksilmez, kalite reddi iki lotu da doğru bırakır', async () => {
+      const kur = async () => {
+        const { id, ie } = await sayilmis(12, 1);
+        const lotAc = async (sira: number) => (await o().sahip.tek<{ id: number }>(
+          `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet) VALUES ($1, $2, $3, $4, $5, 6) RETURNING id`,
+          [id, sira, urunNo, yoneticiId, `UL-26${String(70000 + id * 10 + sira - 90)}`]))!.id;
+        const say = (adet: number, lot: number | undefined, kararBekliyor: boolean) => tx((db) => emirSayim(
+          db, op(), id, { tur: 'saglam', adet, ...(lot === undefined ? {} : { refakatPartisiId: lot }) }, { isEmriId: ie, kararBekliyor }));
+        const net = async () => Object.fromEntries((await o().sahip.sorgu<{ k: string; n: number }>(
+          `SELECT coalesce(refakat_partisi_id::text, '-') || ' ' || tur AS k, sum(adet)::int AS n FROM uretim_sayimi WHERE is_emri_id = $1
+            GROUP BY refakat_partisi_id, tur HAVING sum(adet) <> 0`, [ie])).map((x) => [x.k, x.n]));
+        await say(-1, undefined, false);
+        const ayir = (adet: number, lot: number) => hatali(id, { hurdaNedeniKodu: 'HP-TK', adet, refakatPartisiId: lot, saglamdan: true });
+        return { id, a: await lotAc(90), b: await lotAc(91), say, net, ayir };
+      };
+      const x = await kur();
+      await x.say(1, x.a, true);
+      await x.say(3, x.b, false);
+      const c = await x.ayir(1, x.b);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual(await x.net(), { [`${x.a} karar_bekliyor`]: 1, [`${x.b} saglam`]: 2 });
+      await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, x.id, 'ret'));
+      assert.deepEqual(await x.net(), { [`${x.a} red`]: 1, [`${x.b} saglam`]: 2 });
+
+      const y = await kur();
+      await y.say(1, y.a, true);
+      const ret = await y.ayir(1, y.b);
+      assert.equal(ret.durum, 400);
+      assert.equal((ret.govde as { mesaj?: string }).mesaj, HATALI_SAYILMAMIS);
+      assert.equal((await y.ayir(1, y.a)).durum, 200);
+      assert.deepEqual(await y.net(), {});
+
+      const z = await kur();
+      await z.say(1, undefined, true);
+      assert.equal((await z.ayir(1, z.b)).durum, 200, 'lotu yazılmamış sayım ayrılır');
+
+      // Bekleyen sayım eski kartta (a), lot bugün b: aynı lottur, ayrılır.
+      const w = await kur();
+      await w.say(1, w.a, true);
+      sayimEmriCozucusuKaydet((_db, emir) => Promise.resolve({ lotlu: true, emirler: [emir], tasinanMalzeme: null }));
+      sayimLotuCozucusuKaydet((_db, g) => Promise.resolve({ refakatPartisiId: g.refakatPartisiId === w.a ? w.b : g.refakatPartisiId, uyari: null }));
+      try {
+        const d = await w.ayir(1, w.b);
+        assert.equal(d.durum, 200, JSON.stringify(d.govde));
+      } finally { sayimEmriCozucusuKaydet(null); sayimLotuCozucusuKaydet(null); }
+    });
+
+    test('geri alınan kayıt parçayı sayılmamışa döndürür; adım bitmişse ayrılmaz', async () => {
+      const { id, ie } = await sayilmis(6, 3);
+      const c = await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 1, saglamdan: true });
+      await tx((db) => hataliKaydiIptal(db, op().id, id, c.govde.kayitId));
+      assert.deepEqual(await sayaclari(ie), { saglam: 2, bekleyen: 0, hatali: 0 });
+      assert.equal((await ayrinti(id)).adet, 6);
+      await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 4 }, { isEmriId: ie }));
+      await tx((db) => emirBitir(db, op(), id));
+      assert.equal((await hatali(id, { isEmriId: ie, hurdaNedeniKodu: 'HP-TK', adet: 1, saglamdan: true })).durum, 409);
+      assert.deepEqual(await sayaclari(ie), { saglam: 6, bekleyen: 0, hatali: 0 });
+    });
   });
 
   // 4620 D5c (Test D5c bakışı): uç üzerinden uçtan uca. Kablolamadaki stok çözücüsü bağlı değilse -H doğmaz; bu test onu görür.

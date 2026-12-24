@@ -26,6 +26,7 @@ import * as adimOkumasi from './adim-okumasi.ts';
 import { aktifKonum, belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, uretimPartisi } from './ortak.ts';
 import { type FasonAdimi, FASON_KALITELERI, firmadakiPay, firmadakiYariSatirlari, fasonPartiEmirleri, fasonUrunSatirlari, fasonYariSatirlari, kendiEmirleri } from './fason-payi.ts';
 import { depoIstasyonlari } from './rafa.ts';
+import { sartliPaylari } from './sartli-pay.ts';
 import { istasyonKonumuBul } from './teslim.ts';
 import { adimlariHazirla, teslimiKapat, yoldaGoreviniKapat, kartOnce, adimStatusu, adimCiktisi, adimBilgisi, adimTasinani, dalliTasima, adimPlaniKur, statuTasi, uretimAdiminiYaz, rezerveDegistir, ustPayiniGecir } from './uretim.ts';
 
@@ -398,11 +399,20 @@ async function depodanTasi(
     if (kalan <= 0n) break;
     const kaynaklar = p.emirPartisi
       ? await sorgular.emrinDepodakiKonumlari(db, p.malzemeId, p.statuId, emirId, depolar, d.kaliteDurumu)
-      : await sorgular.emrinDepodakiPaylari(db, p.malzemeId, p.statuId, emirId, depolar, d.kaliteDurumu);
+      : await sartliPayla(db, p, emirId, d.kaliteDurumu, await sorgular.emrinDepodakiPaylari(db, p.malzemeId, p.statuId, emirId, depolar, d.kaliteDurumu));
     if (kaynaklar.length === 0) continue;
     kalan -= (await korumali(() => yariParcayiTasi(db, kisiId, p, { ...d, kaynaklar, miktar: kalan, kaliteler: [d.kaliteDurumu] }))).tasinan;
   }
   return d.miktar - kalan;
+}
+// Şartlı parçanın payı, emri yazılmamış çıkışı da gören hesabı aşmaz (4835).
+async function sartliPayla<T extends { konumId: number; partiId: number | null; pay: string }>(db: Db, p: YariParca, emirId: number, kalite: KaliteDurumu, kaynaklar: readonly T[]): Promise<T[]> {
+  if (kalite !== 'sartli' || p.statuId === null || kaynaklar.length === 0) return [...kaynaklar];
+  const { satirda } = await sartliPaylari(db, [p.malzemeId]);
+  return kaynaklar.map((k) => {
+    const paylar = satirda({ ...k, malzemeId: p.malzemeId, statuId: p.statuId });
+    return paylar === null ? k : { ...k, pay: bindenMetin(paylar.find((x) => x.uretimEmriId === emirId)?.duran ?? 0n) };
+  });
 }
 
 // Fason hareketinin emri stoğa ürün kartıyla girmişse (mamul, yarı mamul) kartı ve emir numarası; değilse null (stok izlemez).

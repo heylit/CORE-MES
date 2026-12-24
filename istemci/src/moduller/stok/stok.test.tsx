@@ -403,7 +403,7 @@ describe('Çıkış ve onaylı eksi', () => {
     });
     ac('/stok/malzemeler/901');
     const kirilim = await screen.findByRole('table', { name: 'Statü kırılımı' });
-    expect(within(kirilim).getByText('Serbest')).toBeTruthy();
+    expect(within(kirilim).getByText('Statüsüz')).toBeTruthy();
     expect(await within(kirilim).findByText('OP 10 ✓ Tornalama bitti · MM-950 için')).toBeTruthy();
     const bakiye = screen.getByRole('table', { name: 'Bakiye satırları' });
     const satir = within(bakiye).getByText('C-01-01').closest('tr')!;

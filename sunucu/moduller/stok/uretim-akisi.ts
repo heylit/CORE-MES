@@ -120,6 +120,9 @@ export async function adimYerOzetleri(db: Db, adimlar: readonly AdimAnahtari[]):
   const kollar = await emirlerinBirlesmisKollari(db, [...new Set(aranan.map((x) => x.a.uretimEmriId))]);
   const kaynaklar = await sorgular.uretimGirdiKaynaklariToplu(db, aranan.map(({ a, g, konumId }) => (
     { malzemeId: g.malzemeId, statuId: g.statuId, uretimEmriId: a.uretimEmriId, kollar: kollar.get(a.uretimEmriId) ?? [], istasyonKonumId: konumId })), 0, false, true);
+  // 4866: başka emir için getirilen hammadde bu adımın yeri değildir.
+  const ham = aranan.flatMap(({ a, g }, i) => (g.statuId === null ? [{ i, malzemeId: g.malzemeId, emirler: [a.uretimEmriId, ...(kollar.get(a.uretimEmriId) ?? [])], kaynaklar: kaynaklar[i]! }] : []));
+  (await servis.emreDusenHammadde(db, ham)).forEach((l, n) => { kaynaklar[ham[n]!.i] = l; });
   aranan.forEach(({ a, konumId }, i) => {
     if (kaynaklar[i]!.some((k) => k.konumId === konumId && binde(k.serbest) > 0n)) neredenler.set(a.isEmriId, konumId);
   });
@@ -164,6 +167,8 @@ export async function adimNeredenYerleri(db: Db, a: AdimAnahtari, g: AdimGirdisi
     satirlar = [...satirlar.filter((x) => x.konumId !== giris),
       ...(await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, giris, a.uretimEmriId, false, true, kollar)).filter((x) => x.konumId === giris)];
   }
+  // 4866: istasyonda başka emir için duran hammadde bu emrin alabileceği yer değildir.
+  if (g.statuId === null) satirlar = (await servis.emreDusenHammadde(db, [{ malzemeId: g.malzemeId, emirler: [a.uretimEmriId, ...kollar], kaynaklar: satirlar }]))[0]!;
   const toplam = new Map<number, { serbest: bigint; bekleyen: bigint; red: bigint }>();
   for (const x of satirlar) {
     const t = toplam.get(x.konumId) ?? { serbest: 0n, bekleyen: 0n, red: 0n };
