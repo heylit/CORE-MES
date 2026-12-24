@@ -1496,34 +1496,50 @@ describe('5027: kesirli birimde parça parça fason (saf)', () => {
   });
 
   test('GKK kararı: hangi dönüş ve karar sırası olursa olsun kabul edilen adet sonraki adımın istediğinden eksik gelmez', () => {
-    for (const birim of [B, '0.0333', '2.3456', '0.0127', '5']) for (const ilk of [2, 4, 7]) for (const redIlk of [0, 1, 2]) for (const redSon of [0, 1, 2]) {
+    for (const birim of [B, '0.0333', '2.3456', '0.0127', '5']) for (const ilk of [2, 4, 7]) for (const redIlk of [0, 1, 2]) for (const redSon of [0, 1, 2]) for (const acik of [false, true]) {
       const olcekli = adetMiktari(FASON_OLCEK, birim);
-      const d = { bekleyen: 0n, kabul: 0n, bekleyenAdet: 0, kabulAdet: 0 };
+      const d = { bekleyen: 0n, kabul: 0n, red: 0n, bekleyenAdet: 0, kabulAdet: 0 };
       const karar = (red: boolean, n: number, gelecekVar: boolean): void => {
         if (n === 0) return;
         assert.equal(fasonAdedi(d.bekleyen, olcekli), d.bekleyenAdet, `${birim} bekleyen`);
-        const m = gkkKararMiktari({ red, adet: n, bekleyenAdet: d.bekleyenAdet, bekleyen: d.bekleyen, kabul: d.kabul, olcekli, gelecekVar });
+        const m = gkkKararMiktari({ red, adet: n, bekleyenAdet: d.bekleyenAdet, bekleyen: d.bekleyen, kabul: d.kabul, oncekiRed: d.red, olcekli, gelecekVar });
         d.bekleyen -= m;
         d.bekleyenAdet -= n;
-        if (!red) { d.kabul += m; d.kabulAdet += n; }
+        if (red) d.red += m;
+        else { d.kabul += m; d.kabulAdet += n; }
       };
       const gelen = (n: number, once: number): void => { d.bekleyen += adetMiktari(adet(n), birim, 1, adet(once)); d.bekleyenAdet += n; };
       gelen(ilk, 0);
       karar(true, redIlk, true);
       karar(false, ilk - redIlk, true);
       gelen(9 - ilk, ilk);
-      karar(false, 9 - ilk - redSon, false);
-      karar(true, redSon, false);
-      const ad = `${birim} ${String(ilk)}/${String(redIlk)}/${String(redSon)}`;
-      assert.equal(d.bekleyen, 0n, ad);
+      karar(false, 9 - ilk - redSon, acik);
+      karar(true, redSon, acik);
+      const ad = `${birim} ${String(ilk)}/${String(redIlk)}/${String(redSon)}/${String(acik)}`;
+      assert.ok(d.bekleyen === 0n || (acik && fasonKusurati(d.bekleyen, olcekli)), ad);
+      assert.equal(fasonAdedi(d.red, olcekli), redIlk + redSon, ad);
       assert.equal(d.kabulAdet, 9 - redIlk - redSon, ad);
       const fark = d.kabul - adetMiktari(adet(d.kabulAdet), birim);
       assert.ok(fark >= 0n && fark <= 1n, `${ad}: ${String(fark)}`);
     }
   });
 
+  test('GKK kararı: tek tek red küçük birimde de adet düşürmez; bekleyen her karardan sonra doğru', () => {
+    for (const birim of [B, '0.0333', '0.0127', '0.0031']) for (const gelen of [9, 20]) {
+      const olcekli = adetMiktari(FASON_OLCEK, birim);
+      let bekleyen = adetMiktari(adet(gelen), birim);
+      let red = 0n;
+      for (let i = 1; i < gelen; i += 1) {
+        const m = gkkKararMiktari({ red: true, adet: 1, bekleyenAdet: gelen - i + 1, bekleyen, kabul: 0n, oncekiRed: red, olcekli, gelecekVar: true });
+        bekleyen -= m;
+        red += m;
+        assert.deepEqual([fasonAdedi(red, olcekli), fasonAdedi(bekleyen, olcekli)], [i, gelen - i], `${birim} ${String(gelen)}/${String(i)}`);
+      }
+    }
+  });
+
   test('GKK kabulü önceki kabulün yuvarlama fazlasını ya da eksiğini kapatır; bir parçalık farkı kendine saymaz', () => {
-    const g = { red: false, adet: 2, bekleyenAdet: 5, bekleyen: 1667n, olcekli: adetMiktari(FASON_OLCEK, B), gelecekVar: false };
+    const g = { red: false, adet: 2, bekleyenAdet: 5, bekleyen: 1667n, oncekiRed: 0n, olcekli: adetMiktari(FASON_OLCEK, B), gelecekVar: false };
     assert.equal(gkkKararMiktari({ ...g, kabul: 1000n }), 667n);
     assert.equal(gkkKararMiktari({ ...g, kabul: 1001n }), 666n);
     assert.equal(gkkKararMiktari({ ...g, kabul: 999n }), 668n);
