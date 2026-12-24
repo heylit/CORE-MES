@@ -1820,7 +1820,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual(sayimSatiri, [{ n: 0 }], 'sayım satırı da geri alındı');
     assert.equal((await istekler(e)).length, 1, 'aynı adım ve malzeme ikinci istek açmaz');
 
-    await malKabul(hm, '20');
+    await malKabul(hm, '10');
     const c = await istasyon();
     // Depodaki ilk 1 kg sayımda düşülmediği için kabulde iki lot var; teslim yeni lottan yapılır.
     const yeniLot = (await o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [hm]))!.id;
@@ -2050,24 +2050,40 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(al.durum, 200, JSON.stringify(al.govde));
     assert.deepEqual([(await d.oku(i.id)).durum, await kalanlar(e)], ['teslim', 1]);
   });
-  test('4927: emir ile liste aynı anda kapanınca sıra ne olursa olsun istek açık kalmaz', async () => {
+  test('4927: liste kapanırken önce emirler kilitlenir; emir iptaliyle iki sırada ve iki kapanışta yarışınca kilitlenme olmaz, açık istek kalmaz', async () => {
     const d = await kapanisKur();
+    const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
     const depocu = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('depo')!)))!;
-    for (const once of ['emir', 'liste'] as const) {
+    for (const durum of ['iptal', 'bitti'] as const) for (const once of ['emir', 'liste'] as const) {
       const e = await d.emirAc();
       const i = await d.istekAc(e);
       const t = await d.listeAc([i.id]);
-      const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
+      const topla = durum === 'iptal' ? null
+        : await istek<ToplamaAyrintiCevabi & Hata>('depo', 'POST', `/stok/toplamalar/${t.toplama.id}/adimlar/${t.adimlar[0]!.id}/topla`, { surum: t.toplama.surum, miktar: '1' });
+      if (topla) assert.equal(topla.durum, 200, JSON.stringify(topla.govde));
+      const liste = topla?.govde.toplama ?? t.toplama;
       let oteki: Promise<unknown> | undefined;
       await o().vt.tx(async (db) => {
-        if (once === 'emir') { await emirIptalEt(db, planlamaci, e); oteki = d.kapat(t.toplama, 'iptal'); } else {
-          await toplamaKapat(db, depocu, t.toplama.id, { surum: t.toplama.surum, durum: 'iptal' });
+        const bekleyeniGor = async () => kilitteBekleyenler(o().vt, (await db.tek<{ p: number }>('SELECT pg_backend_pid() AS p'))!.p, 1);
+        if (once === 'emir') {
+          await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [e]);
+          oteki = d.kapat(liste, durum);
+          await bekleyeniGor();
+          // Bekleyen kapanış isteği tutmuyor: iptal isteğe ulaşabilir. Tutuyorsa NOWAIT hata verir.
+          await db.sorgu('SELECT id FROM stok_malzeme_istegi WHERE id = $1 FOR UPDATE NOWAIT', [i.id]);
+          await emirIptalEt(db, planlamaci, e);
+        } else {
+          await toplamaKapat(db, depocu, liste.id, { surum: liste.surum, durum });
           oteki = d.iptalEt(e);
+          await bekleyeniGor();
         }
-        await kilitteBekleyenler(o().vt, (await db.tek<{ p: number }>('SELECT pg_backend_pid() AS p'))!.p, 1);
       });
-      await oteki;
-      assert.equal((await d.oku(i.id)).durum, 'iptal', `${once} önce`);
+      const sonuc = await oteki;
+      if (once === 'emir') assert.equal((sonuc as { durum: number }).durum, 200, JSON.stringify(sonuc));
+      const istekler = await o().vt.sorgu<{ durum: string }>('SELECT durum FROM stok_malzeme_istegi WHERE uretim_emri_id = $1 ORDER BY id', [e]);
+      // Kapanış önceyse kalan istek açılır ve emrin iptaliyle kapanır; iptal önceyse hiç açılmaz.
+      const beklenen = durum === 'iptal' ? ['iptal'] : once === 'emir' ? ['teslim'] : ['teslim', 'iptal'];
+      assert.deepEqual(istekler.map((x) => x.durum), beklenen, `${durum}, ${once} önce`);
     }
   });
 

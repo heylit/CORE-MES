@@ -21,7 +21,8 @@ import {
   rezerveSecimi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor, girisKontrolundenGecer, iadeSatiriEngeli, HEDEF_RAF_YALNIZ_GKK, RAFA_HEDEF_GECERSIZ, rafaHedefOlurMu,
 } from '../kurallar.ts';
 import { donusBaglanmadi, FASON_ISI_SIPARISTEN_FARKLI, fasonTeslimMiktari, malKabulDonusumu, siparisBagiBirimYok, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
-import { asimOnaylandi, kabulAsimiIletisi, kabulAsimlari, lotAnahtari, type DuzeltilenKabul, type KabulTeslimi } from '../kabul-asimi-kurallar.ts';
+import { bagsizSatirlar, miktarOnaylandi, olagandisiMiktarlar } from '../olagandisi-miktar-kurallar.ts';
+import { asimOnaylandi, kabulAsimiIletisi, kabulAsimlari, lotAnahtari, sadeMiktar, type DuzeltilenKabul, type KabulTeslimi } from '../kabul-asimi-kurallar.ts';
 import { girmeyenBitmis } from '../devreye-girmeyen.ts';
 import * as sorgular from '../sorgular.ts';
 import { dogrudanSevkCikisi, dogrudanSevkHedefiniDenetle, fasonIsindenDonus, sevkKalemiKabulu } from './dis-akis.ts';
@@ -209,6 +210,20 @@ async function kabulAsiminiDenetle(db: Db, teslimler: readonly KabulTeslimi[], o
   if (!asimOnaylandi(asimlar, onay ?? [])) throw onayGerekli(kabulAsimiIletisi(asimlar), { kabulAsimi: asimlar });
   return asimlar;
 }
+// 4927: siparişe, fason işine, sevk kalemine ya da iadenin sevkine bağlı olmayan satırın miktarını karşılaştıracak kayıt yoktur; malzemenin eski kabullerine göre
+// çok büyükse sorulur. Satırlar yazıldıktan sonra bakılır (önce doğrulama hataları görünür); bu belge ölçüye girmez.
+async function olagandisiMiktariDenetle(
+  db: Db, belgeId: number, satirlar: MalKabulDuzeltKomutu['satirlar'], onay: MalKabulKomutu['miktarOnayi'], duzeltilen: readonly { malzemeId: number; sayilanMiktar: string }[] = [],
+): Promise<void> {
+  const bagsiz = bagsizSatirlar(satirlar).map((s) => ({ malzemeId: Number(s.malzemeId), miktar: s.miktar }));
+  if (bagsiz.length === 0) return;
+  const olcu = new Map((await sorgular.enBuyukKabuller(db, [...new Set(bagsiz.map((s) => s.malzemeId))], belgeId)).map((x) => [x.malzemeId, x.miktar]));
+  const sorulan = olagandisiMiktarlar(bagsiz, olcu, duzeltilen.map((s) => ({ malzemeId: s.malzemeId, miktar: s.sayilanMiktar })));
+  if (miktarOnaylandi(sorulan, onay ?? [])) return;
+  const kartlar = await malzemeOzetleri(db, sorulan.map((s) => s.malzemeId));
+  const l = sorulan.map((s) => { const m = kartlar.get(s.malzemeId); return { ...s, ad: m?.ad ?? m?.kod ?? String(s.malzemeId), birim: m?.birim ?? null }; });
+  throw onayGerekli(`Mal kabul onay bekliyor. ${l.map((x) => `${x.ad}: yazılan ${sadeMiktar(x.miktar)}, bugüne dek en büyük kabul ${sadeMiktar(x.enBuyuk)}`).join('. ')}. Doğruysa onaylayarak kaydedin.`, { olagandisiMiktar: l });
+}
 // 4682 b: hedef raf yalnız GKK'ya giden kalemde seçilir (öbürünün yeri Konum alanıdır) ve rafa yerleştirmenin kabul edeceği bir yer olmalıdır.
 async function hedefRafiDenetle(db: Db, hedef: MalKabulKomutu['satirlar'][number]['hedefKonumId'], gkk: boolean, alan: string): Promise<number | null> {
   if (hedef === undefined) return null;
@@ -268,6 +283,7 @@ export async function malKabulYap(
   const hareketIdler = await malKabulSatirlariniYaz(db, id, g.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, null, teslimler, uyarilar, null, secenek.donus, musteriFirmaId);
   if (g.tur === 'iade') await iadeUygunsuzluklariniAc(db, k, girenler);
   await kabulAsiminiDenetle(db, teslimler, g.asimOnayi);
+  await olagandisiMiktariDenetle(db, id, g.satirlar, g.miktarOnayi);
   // Gelen serbest malzeme bekleyen emirlere sırayla ayrılır (fason dönüşü emrin kendi parçasıdır, ayrılmaz); talepte seçilen emir öne geçer,
   // talepte rezerve işareti kaldırılan emir bu kabulde ayırma almaz (4680).
   const serbest = g.satirlar.filter((x) => x.fason === undefined && x.fasonIsi === undefined);
@@ -335,6 +351,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
     await iadeUygunsuzluklariniAc(db, k, girenler);
   }
   await kabulAsiminiDenetle(db, teslimler, g.asimOnayi, { geriAlinan: duzeltme.geriAlinan, satirlar });
+  await olagandisiMiktariDenetle(db, yeni, g.satirlar, g.miktarOnayi, satirlar);
   await teslimDuzeltmesiniBitir(db, k, duzeltme);
   denetimiYaz(denetim, denetimEki);
   const belge = (await sorgular.malKabulBul(db, yeni))!;

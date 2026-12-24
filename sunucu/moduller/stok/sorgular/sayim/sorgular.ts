@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, SifirlamaNedeni } from '#paylasilan/sozlesme/stok.ts';
-import { DEFTER_FARKI_SECIMI } from '../ortak/sorgular.ts';
+import { DEFTER_FARKI_SECIMI, KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
 
 // ---- Kör sayım ve sayım farkı onayı (1279 a, 1691 teyit) ------------------------------------------------------------------
 export const konumunSayimEsigi = async (db: Db, konumId: number): Promise<string> => (await db.tek<{ esik: string }>(
@@ -148,3 +148,25 @@ export const sonDuzeltmeler = (db: Db, gun: number, sinir: number, malzemeId: nu
      LEFT JOIN stok_sayim_farki sf ON sf.hareket_id = h.id
     WHERE h.tur IN ('sayim_fazla', 'sayim_eksik') AND h.zaman >= now() - make_interval(days => $1) AND ($3::int IS NULL OR h.malzeme_id = $3)
     ORDER BY h.zaman DESC, h.id DESC LIMIT $2`, [gun, sinir + 1, malzemeId]);
+
+// 4927: sayım listesinin bakiyeleri, tesiste duran her satır (karantina, red ve istasyon dahil). Teslime çıkmış miktar kaynak gözünde artık
+// durmadığı için düşülür. ayrilabilir: satır emre ayırmaya girer (statuToplami ile aynı yerler, kullanılabilir kalite). Belge: lotun
+// düzeltilmemiş son mal kabulü; başlangıç stoğu mal kabul sayılmaz.
+export interface SayimListesiHam {
+  malzemeId: number; konumKod: string; statuId: number | null; lotNo: string | null; miktar: string; malKabulNo: string | null; ayrilabilir: boolean;
+}
+export const sayimListesiBakiyeleri = (db: Db): Promise<SayimListesiHam[]> => db.sorgu(
+  `SELECT x.malzeme_id AS "malzemeId", x.kod AS "konumKod", x.statu_id AS "statuId", p.lot_no AS "lotNo", x.miktar::text AS miktar, x.ayrilabilir,
+          (SELECT m.no FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
+            WHERE s.parti_id = x.parti_id AND m.tur <> 'baslangic' AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id)
+            ORDER BY s.id DESC LIMIT 1) AS "malKabulNo"
+     FROM (SELECT b.malzeme_id, k.kod, b.statu_id, b.parti_id,
+                  k.tur NOT IN ('hurda', 'karantina', 'sevkiyat') AND b.${KULLANILABILIR_SQL} AS ayrilabilir,
+                  sum(b.miktar) - CASE WHEN b.${KULLANILABILIR_SQL} THEN COALESCE((SELECT sum(t.miktar) FROM stok_teslim t
+                    WHERE t.durum = 'yolda' AND t.malzeme_id = b.malzeme_id AND t.kaynak_konum_id = k.id AND t.parti_id IS NOT DISTINCT FROM b.parti_id
+                      AND t.statu_id IS NOT DISTINCT FROM b.statu_id), 0) ELSE 0 END AS miktar
+             FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+            WHERE k.tur NOT IN ('fason', 'yolda')
+            GROUP BY b.malzeme_id, k.id, k.kod, k.tur, b.statu_id, b.parti_id, b.${KULLANILABILIR_SQL}) x
+     LEFT JOIN stok_parti p ON p.id = x.parti_id
+    WHERE x.miktar > 0 ORDER BY x.kod, x.malzeme_id, p.lot_no, x.statu_id`);

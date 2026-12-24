@@ -195,6 +195,32 @@ describe('stok: üretilen partinin malzemesi (gerçek PostgreSQL)', () => {
     assert.deepEqual([satir?.partiId, satir?.lotNo, satir?.miktar, satir?.malzemeId], [null, null, '2', hm]);
   });
 
+  test('parçanın kendi lotu yapıldığı malzeme sayılmaz; hareketi çok olan lotun ilk emri kaybolmaz; 200 partiyi aşan liste kesildiğini söyler', async () => {
+    const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
+    const [ilk, kalabalik] = [await basitEmir(), await basitEmir()];
+    const lot = await malKabul(hm, '10');
+    await cikis(hm, lot.id, '1', ilk);
+    const { partiId } = await uretimGirisi(ilk, mm, '1');
+    const dus = `INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, miktar, kaynak_konum_id, cikis_nedeni, uretim_emri_id, kisi_id)
+      SELECT 'cikis', $1, $2, 'kisi', 1, (SELECT id FROM stok_konum WHERE kod = 'KABUL'), 'uretime_sarf', $3, $4 FROM generate_series(1, $5::int)`;
+    await hareketKaydi(dus, [mm, partiId, ilk, kisiler.get('depo'), 1]);
+    assert.deepEqual(ozet(await iz(partiId)), [[lot.id, '1', 'emir', false]]);
+
+    await hareketKaydi(dus, [hm, lot.id, kalabalik, kisiler.get('depo'), 501]);
+    const ileri = await iz(lot.id);
+    assert.deepEqual([ileri.emirCiktilari.map((x) => x.partiId), ileri.emirCiktilariKesildi], [[partiId], false], 'emirler son 500 hareketten okunmaz');
+
+    await hareketKaydi(
+      `WITH e AS (INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) SELECT 'P-1', 'Deneme', 1, u.istasyon_id, $3 FROM uretim_emri u, generate_series(1, 200) WHERE u.id = $2 RETURNING id),
+         p AS (INSERT INTO stok_parti (malzeme_id, lot_no, uretim_emri_id, acan_kisi_id) SELECT $1, 'PIZ-COK-' || id, id, $3 FROM e RETURNING id, uretim_emri_id),
+         g AS (INSERT INTO stok_hareketi (tur, malzeme_id, miktar, parti_id, parti_secimi, hedef_konum_id, giris_kaynagi, uretim_emri_id, kisi_id)
+               SELECT 'giris', $1, 1, id, 'giris', (SELECT id FROM stok_konum WHERE kod = 'URETIM'), 'uretim', uretim_emri_id, $3 FROM p)
+       INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, miktar, kaynak_konum_id, cikis_nedeni, uretim_emri_id, kisi_id)
+       SELECT 'cikis', $4, $5, 'kisi', 1, (SELECT id FROM stok_konum WHERE kod = 'KABUL'), 'uretime_sarf', id, $3 FROM e`, [mm, kalabalik, kisiler.get('depo'), hm, lot.id]);
+    const cok = await iz(lot.id);
+    assert.deepEqual([cok.emirCiktilari.length, cok.emirCiktilariKesildi], [200, true]);
+  });
+
   test('bölünen ve birleşen emir: düşüm öteki emirde kalsa da lot görünür, iki yön tutar; başka ürünü üreten üst emir karışmaz', async () => {
     const [mm, hm, montaj] = [await kart('mamul'), await kart('hammadde'), await kart('mamul')];
     const { makine } = await istasyon();

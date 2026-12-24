@@ -10,7 +10,7 @@ import {
   depoRaflariGovdesi, gozOnerisiCevabi, rafaYerlestirCevabi, parcaHazirlaCevabi, parcaHazirlaGovdesi, parcaHazirlaSorgusu, rafaYerlestirGovdesi, uretimeVerCevabi, haritaEslemeCevabi, haritaOzetiCevabi, logoAmbarCevabi, logoAmbarGovdesi, kareKonumuGovdesi, zeminCevabi, gozStoklariSorgusu, gozStoklariCevabi, gozOzetleriCevabi, kimlikParametresi, konumAcGovdesi, panelCevabi, aylikStokDegeriCevabi, aylikStokDegeriSorgusu, stokDegeriCevabi, stokDegeriSorgusu, konumAyrintiCevabi, konumCevabi, konumDuzenleCevabi, konumDuzenleGovdesi, konumlarCevabi, konumlarSorgusu, konumMalzemeleriCevabi, konumMalzemeleriSorgusu, malzemeMiktarlariCevabi, malzemeMiktarlariSorgusu, malKabulAyrintiCevabi,
   iadeSevkleriCevabi, iadeSevkleriSorgusu, iadeSikayetleriCevabi, iadeSikayetleriSorgusu, malKabulCevabi, malKabulDuzeltGovdesi, malKabulGovdesi, malKabullerCevabi, malKabullerSorgusu, malzemeAyarGovdesi, malzemeAyrintiCevabi, malzemeKartBilgileriCevabi, partiBelgeParametresi, siparisIrsaliyeleriCevabi, siparisIrsaliyeleriSorgusu, sonPartilerCevabi, sonPartilerSorgusu,
   malzemelerCevabi, malzemelerSorgusu, malzemeOzetiCevabi, sayfaSorgusu, partiIziCevabi, partilerCevabi, partilerSorgusu, rafAcGovdesi,
-  rafCevabi, rafDuzenleCevabi, rafDuzenleGovdesi, raflarCevabi, raflarSorgusu, rafMatrisiCevabi, sayimCevabi, sayimEsigiGovdesi, sayimFarkiOnayGovdesi, sayimFarkiRedGovdesi, sayimFarklariCevabi, sayimGovdesi, surumGovdesi, konumPasifGovdesi, statuDegistirGovdesi, tasimaGovdesi, uretimGirisiGovdesi,
+  rafCevabi, rafDuzenleCevabi, rafDuzenleGovdesi, raflarCevabi, raflarSorgusu, rafMatrisiCevabi, sayimCevabi, sayimEsigiGovdesi, sayimFarkiOnayGovdesi, sayimFarkiRedGovdesi, sayimFarklariCevabi, sayimGovdesi, sayimListesiCevabi, surumGovdesi, konumPasifGovdesi, statuDegistirGovdesi, tasimaGovdesi, uretimGirisiGovdesi,
   emirFisleriCevabi, emirMalzemeHazirlaCevabi, emirMalzemeHazirlaGovdesi, rezerveEtGovdesi, rezerveKaldirGovdesi, rezervelerCevabi, sahipsizStatuluCevabi, statuluKarsilastirmaCevabi, sktDuzeltCevabi, sktDuzeltGovdesi, turListesiCevabi, turListesiParametresi,
   sifirlamaAdaylariCevabi, sifirlamaCevabi, sifirlamaGovdesi, sonDuzeltmelerCevabi, sonDuzeltmelerSorgusu, topluSayimOnayCevabi, topluSayimOnayGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
@@ -56,6 +56,7 @@ import { emrinFisleri } from './emir-fisleri.ts';
 import { devreyeFisiGonder, devreyeFisindenVazgec } from './devreye-fisi.ts';
 import { emirMalzemesiHazirla } from './servis/emir-isleri.ts';
 import { parcaHazirla, parcaHazirlaBilgisi } from './servis/parca-hazirla.ts';
+import { sayimListesi } from './servis/sayim-listesi.ts';
 import { uretimeVerBilgisi } from './servis/uretime-ver.ts';
 
 // ST5 a: stoğu stok sayfası ya da bir stok işlemi olan okur (ADR 0007). Menü sayacı kabuğundur, oturumla açık kalır.
@@ -306,6 +307,7 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/malzemeler/:id/sifirlama', yetki: 'stok.sayim', parametre: kimlikParametresi, cevap: sifirlamaAdaylariCevabi, isle: ({ db, parametre }) => s.sifirlamaAdaylari(db, parametre.id) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/sifirla', yetki: 'stok.sayim', govde: sifirlamaGovdesi, cevap: sifirlamaCevabi, isle: ({ db, kullanici, govde, gunluk }) => s.sifirla(db, kullanici.id, govde, gunluk) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/sayim-farklari/toplu-onayla', yetki: 'stok.sayim-onayla', govde: topluSayimOnayGovdesi, cevap: topluSayimOnayCevabi, isle: ({ db, kullanici, govde, gunluk }) => s.sayimFarklariniOnayla(db, kullanici.id, govde, gunluk) }),
+  uc({ yontem: 'GET', yol: '/stok/sayim-listesi', yetki: { biri: ['stok.sayim', 'stok.sayim-onayla'] }, cevap: sayimListesiCevabi, isle: ({ db, kullanici }) => sayimListesi(db, kullanici) }),
   uc({ yontem: 'GET', yol: '/stok/sayim-duzeltmeleri', yetki: { biri: ['stok.sayim', 'stok.sayim-onayla'] }, sorgu: sonDuzeltmelerSorgusu, cevap: sonDuzeltmelerCevabi, isle: ({ db, sorgu }) => s.sonDuzeltmeler(db, sorgu.gun, sorgu.malzemeId ?? null) }),
   // Gece defter karşılaştırması (1692 a): son turun farkları; eksi bakiye onayı gibi müdürün tutarlılık işidir.
   uc({ yontem: 'GET', yol: '/stok/defter-farklari', yetki: 'stok.eksi-onayla', cevap: defterFarklariCevabi, isle: ({ db }) => s.defterFarklari(db) }),

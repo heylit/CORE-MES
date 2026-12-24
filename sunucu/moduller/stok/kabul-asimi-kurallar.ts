@@ -63,8 +63,8 @@ export const asimOnaylandi = (asimlar: readonly KabulAsimi[], onay: readonly Asi
   && (a.fazla === null || (o.fazla !== null && olcekle(a.fazla, BASAMAK) <= olcekle(o.fazla, BASAMAK)))
   && (!a.tekrar || o.tekrar)));
 
-const sade = (x: string): string => (x.includes('.') ? x.replace(/0+$/, '').replace(/\.$/, '') : x).replace('.', ',');
+export const sadeMiktar = (x: string): string => (x.includes('.') ? x.replace(/0+$/, '').replace(/\.$/, '') : x).replace('.', ',');
 export function kabulAsimiIletisi(asimlar: readonly KabulAsimi[]): string {
-  const l = asimlar.map((a) => `${[a.siparisNo, a.kalemAdi].filter(Boolean).join(' ')}: ${a.fazla === null ? '' : `sipariş ${sade(a.siparis)}, daha önce alınan ${sade(a.onceki)}, bu belgede ${sade(a.simdiki)}, fazla ${sade(a.fazla)} ${a.birim}`}${a.fazla !== null && a.tekrar ? '; ' : ''}${a.tekrar ? 'aynı lot ve miktarla birden çok satırda' : ''}`);
+  const l = asimlar.map((a) => `${[a.siparisNo, a.kalemAdi].filter(Boolean).join(' ')}: ${a.fazla === null ? '' : `sipariş ${sadeMiktar(a.siparis)}, daha önce alınan ${sadeMiktar(a.onceki)}, bu belgede ${sadeMiktar(a.simdiki)}, fazla ${sadeMiktar(a.fazla)} ${a.birim}`}${a.fazla !== null && a.tekrar ? '; ' : ''}${a.tekrar ? 'aynı lot ve miktarla birden çok satırda' : ''}`);
   return `Mal kabul onay bekliyor. ${l.join('. ')}. Doğruysa onaylayarak kaydedin.`;
 }

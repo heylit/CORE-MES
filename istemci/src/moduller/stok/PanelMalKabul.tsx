@@ -1,6 +1,6 @@
 import { Suspense, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AsimOnayi, GozOnerisiCevabi, KodCozCevabi, MalKabulCevabi, MalzemeOzetiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { AsimOnayi, GozOnerisiCevabi, KodCozCevabi, MalKabulCevabi, MalzemeOzetiCevabi, MiktarOnayi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, KodOkuyucu, Pencere, useOkutmaGecmisi } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { MalzemeKesiti } from '../malzemeler/disari.ts';
@@ -9,6 +9,7 @@ import { BelirsizMiktarHatasi, belirsizMiktarVar } from './gorunum.ts';
 import { HizliMalKabul, kabulGovdesi, kopyaSayisi, type BekleyenGiris } from './HizliMalKabul.tsx';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
 import { KabulAsimiPenceresi, kabulAsimiBilgisi } from '../../ortak/arayuz/KabulAsimi.tsx';
+import { OlagandisiMiktarPenceresi, olagandisiMiktarBilgisi } from './OlagandisiMiktar.tsx';
 import { useStokKodCoz } from './OkutmaSonucu.tsx';
 import { hataMetni, korumaliPost } from './ortak.tsx';
 
@@ -71,8 +72,8 @@ function RafOkut({ b, kapat, bitti }: { b: BekleyenGiris; kapat: () => void; bit
   const [ileti, setIleti] = useState<string | null>(null);
   const oneri = useQuery({ queryKey: [...anahtarlar.hepsi, 'goz-onerisi', b.malzemeId], queryFn: () => api.get<GozOnerisiCevabi>(`/stok/malzemeler/${b.malzemeId}/goz-onerisi`) });
   const yaz = useMutation({
-    mutationFn: ({ konumId, asimOnayi }: { konumId: number; asimOnayi?: AsimOnayi[] }) => {
-      const govde = { ...kabulGovdesi(b, konumId), ...(asimOnayi ? { asimOnayi } : {}) };
+    mutationFn: ({ konumId, ...onaylar }: { konumId: number; asimOnayi?: AsimOnayi[]; miktarOnayi?: MiktarOnayi[] }) => {
+      const govde = { ...kabulGovdesi(b, konumId), ...onaylar };
       return belirsizMiktarVar(govde) ? Promise.reject(new BelirsizMiktarHatasi()) : korumaliPost<MalKabulCevabi>('/stok/mal-kabul', govde);
     },
     onSuccess: (c) => { void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); bitti(c.belge.id, c.belge.no, `${b.ad} × ${b.miktar} rafa girdi (${c.belge.no}).`); },
@@ -89,7 +90,8 @@ function RafOkut({ b, kapat, bitti }: { b: BekleyenGiris; kapat: () => void; bit
     },
   });
   const asimlar = kabulAsimiBilgisi(yaz.error);
-  const hata = coz.error ?? (asimlar ? null : yaz.error);
+  const buyuk = olagandisiMiktarBilgisi(yaz.error);
+  const hata = coz.error ?? (asimlar || buyuk ? null : yaz.error);
   return (
     <Pencere acik kapat={kapat} baslik="Rafı okut">
       <div className="tc-stok-form">
@@ -101,7 +103,9 @@ function RafOkut({ b, kapat, bitti }: { b: BekleyenGiris; kapat: () => void; bit
       </div>
       {/* Miktar bu pencerede değil arkadaki kabul formundadır: Düzelt oraya döner. */}
       <KabulAsimiPenceresi asimlar={asimlar} yukleniyor={yaz.isPending} vazgec={kapat}
-        onayla={(asimOnayi) => { if (yaz.variables) yaz.mutate({ konumId: yaz.variables.konumId, asimOnayi }); }} />
+        onayla={(asimOnayi) => { if (yaz.variables) yaz.mutate({ ...yaz.variables, asimOnayi }); }} />
+      <OlagandisiMiktarPenceresi satirlar={buyuk} yukleniyor={yaz.isPending} vazgec={kapat}
+        onayla={(miktarOnayi) => { if (yaz.variables) yaz.mutate({ ...yaz.variables, miktarOnayi }); }} />
     </Pencere>
   );
 }

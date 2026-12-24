@@ -340,7 +340,9 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("INSERT INTO stok_parti_son_kullanma (parti_id, son_kullanma, kisi_id) VALUES ($1, '2020-01-01', $2)", [g.kaynaklar[1]?.partiId, yoneticiId]);
     assert.deepEqual((await onizle(e)).girdiler[0]?.kaynaklar.map((k) => k.miktar), ['20', '25']);
     // Emrin 500'lük ihtiyacının 450'si elle verilmişse geriye 50 kalır: 100 adedin girdisinden 50'si düşülmüş sayılır.
-    await malKabul('450', depo);
+    await tamam(c.yazan, 'POST', '/stok/mal-kabul', {
+      tur: 'diger', satirlar: [{ malzemeId: hammadde, miktar: '450', konumId: depo }], miktarOnayi: [{ malzemeId: hammadde, miktar: '450' }],
+    });
     const parti = (await o().sahip.tek<{ id: number }>('SELECT parti_id::int AS id FROM stok_bakiye WHERE malzeme_id = $1 AND miktar = 450', [hammadde]))!.id;
     await tamam(c.yazan, 'POST', '/stok/cikis', { malzemeId: hammadde, konumId: depo, partiId: parti, miktar: '450', cikisNedeni: 'uretime_sarf', uretimEmriId: e.id });
     const v = (await onizle(e)).girdiler[0]!;

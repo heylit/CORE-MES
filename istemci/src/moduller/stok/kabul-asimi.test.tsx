@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import type { AcikSiparisSatiri, KabulAsimi, KodCozCevabi, MalKabulAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatiri, KabulAsimi, KodCozCevabi, MalKabulAyrintiCevabi, OlagandisiMiktar } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../ortak/veri/api.ts';
 import { HizliMalKabul } from './HizliMalKabul.tsx';
@@ -25,7 +25,7 @@ const asimCevabi = (l: KabulAsimi[]) => json(409, { kod: 'ONAY_GEREKLI', mesaj: 
 const BELGE = { id: 12, no: 'ORN-MK-12', tur: 'satin_alma', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-12-23T10:00:00+03:00', kisiAd: 'D', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null };
 const tamam = () => json(200, { belge: BELGE, hareketIdler: [1] });
 const bos = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
-type Govde = { satirlar: { miktar: string; parti: unknown }[]; irsaliyeNo?: string; eksiOnay?: boolean; asimOnayi?: unknown };
+type Govde = { satirlar: { miktar: string; parti: unknown }[]; irsaliyeNo?: string; eksiOnay?: boolean; asimOnayi?: unknown; miktarOnayi?: unknown };
 const kabuller = (l: Istek[], yol = '/stok/mal-kabul') => l.filter((i) => i.yontem === 'POST' && i.yol === yol).map((i) => i.govde as Govde);
 
 function kur(cevaplar: (() => Response | Promise<Response>)[], ek: Parameters<typeof sunucuKur>[1] = {}, kisi = DEPOCU) {
@@ -177,7 +177,7 @@ describe('4820 öteki mal kabul ekranları', () => {
     expect(kabuller(istekler)[1]!.asimOnayi).toEqual(asimOnaylari([ASIM]));
   });
 
-  const rafla = async (cevaplar: (() => Response)[]) => {
+  const rafla = async (cevaplar: (() => Response)[], sorulan = pencere) => {
     const istekler = kur(cevaplar, {
       'GET /stok/malzemeler/901/ozet': () => json(200, { ozet: MALZEME }),
       'GET /stok/malzemeler/901/goz-onerisi': () => json(200, { oneri: { konumId: 7, kod: 'A-02-01' } }),
@@ -186,7 +186,7 @@ describe('4820 öteki mal kabul ekranları', () => {
     fireEvent.change(await screen.findByLabelText(/Sayılan miktar/), { target: { value: '6' } });
     fireEvent.click(screen.getByRole('button', { name: 'Rafı okut' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Önerilen: A-02-01' }));
-    return { istekler, p: await pencere() };
+    return { istekler, p: await sorulan() };
   };
   it('rafı okut: onay aynı rafa yazar', async () => {
     const { istekler, p } = await rafla([() => asimCevabi([ASIM]), tamam]);
@@ -223,19 +223,87 @@ describe('4820 öteki mal kabul ekranları', () => {
     expect(l[2]).toMatchObject(l[0]!);
   });
 
-  it('belge düzeltmesi de sorar', async () => {
+  const duzeltmeKur = (soru: () => Response) => {
     const satir = { sira: 1, malzemeId: 901, malzemeAd: 'Deneme sac', sayilanMiktar: '6.000', partiId: 12, partiEtiketi: 'ORN-LT-1', partiBelgeleri: [], konumKod: 'KABUL', hareketId: 31, siparisSatirId: 41,
       fason: null, hedefKonum: null, logoDurumu: 'irsaliye_bekleniyor', logoIrsaliyeSatirNo: null, logoIrsaliyeMiktari: null, gkk: false } as unknown as MalKabulAyrintiCevabi['satirlar'][number];
     let n = 0;
     const istekler = kur([tamam], {
       'GET /stok/mal-kabuller/12': () => json(200, { belge: BELGE, satirlar: [satir] }),
-      'POST /stok/mal-kabuller/12/duzelt': () => (n++ === 0 ? asimCevabi([ASIM]) : tamam()),
+      'POST /stok/mal-kabuller/12/duzelt': () => (n++ === 0 ? soru() : tamam()),
     }, MUDUR);
     ac('/stok/mal-kabul/12');
+    return istekler;
+  };
+  it('belge düzeltmesi de sorar', async () => {
+    const istekler = duzeltmeKur(() => asimCevabi([ASIM]));
     fireEvent.click(await screen.findByRole('button', { name: 'Düzelt' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Düzeltme belgesi aç' }));
     bas(await pencere(), 'Yine de kaydet');
     await waitFor(() => expect(kabuller(istekler, '/stok/mal-kabuller/12/duzelt').map((g) => g.asimOnayi)).toEqual([undefined, asimOnaylari([ASIM])]));
+  });
+
+  // 4927: siparişsiz satırda alışılmıştan çok büyük miktar aynı yazma yollarında kendi penceresiyle sorulur.
+  const BUYUK: OlagandisiMiktar = { malzemeId: 901, ad: 'Deneme sac', birim: 'kg', miktar: '1000000.000', enBuyuk: '500.000' };
+  const MIKTAR_ONAYI = [{ malzemeId: 901, miktar: '1000000.000' }];
+  const buyukCevabi = (x = BUYUK) => json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Mal kabul onay bekliyor.', ayrinti: { olagandisiMiktar: [x] } });
+  const miktarPenceresi = () => screen.findByRole('dialog', { name: 'Miktar alışılmıştan çok büyük' });
+  const hizliGonder = async (bitti = vi.fn()) => {
+    ciz(<HizliMalKabul malzeme={MALZEME} konumId={7} siparisSatirId={41} bekleyenAc={() => {}} bitti={bitti} />);
+    fireEvent.change(await screen.findByLabelText(/Sayılan miktar/), { target: { value: '1000000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aktif konuma teslim al' }));
+    return bitti;
+  };
+
+  it('4927 pencere iki sayıyı birimiyle yazar, sipariş yazmaz; "Yine de kaydet" görülen miktarı onaylar, "Düzelt" yazılanı bırakır', async () => {
+    const istekler = kur([buyukCevabi, buyukCevabi, tamam]);
+    const bitti = await hizliGonder();
+    const p = await miktarPenceresi();
+    expect(within(p).getAllByRole('term').map((d) => d.textContent)).toEqual(['Bugüne dek en büyük kabul', 'Yazılan miktar']);
+    expect(sayilar(p)).toEqual(['500 kg', '1.000.000 kg']);
+    expect(screen.queryByRole('dialog', { name: YETERSIZ })).toBeNull();
+    bas(p, 'Düzelt');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(/onay bekliyor/)).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>(/Sayılan miktar/).value).toBe('1000000');
+    fireEvent.click(screen.getByRole('button', { name: 'Aktif konuma teslim al' }));
+    bas(await miktarPenceresi(), 'Yine de kaydet');
+    await waitFor(() => expect(bitti).toHaveBeenCalledTimes(1));
+    expect(kabuller(istekler).map((g) => g.miktarOnayi)).toEqual([undefined, undefined, MIKTAR_ONAYI]);
+  });
+
+  it('4927 sipariş aşımıyla art arda sorulunca ilk onay düşmez; bağlantı koparsa pencere açık kalır', async () => {
+    let kopuk = true;
+    const istekler = kur([() => asimCevabi([ASIM]), buyukCevabi, () => (kopuk ? json(503, null) : tamam())]);
+    const bitti = await hizliGonder();
+    bas(await pencere(), 'Yine de kaydet');
+    bas(await miktarPenceresi(), 'Yine de kaydet');
+    await screen.findByText(/Kaydedilemedi|yanıt|sunucu/i, { selector: '[role="alert"] *, [role="alert"]' }, { timeout: 9000 });
+    kopuk = false;
+    bas(await miktarPenceresi(), 'Yine de kaydet');
+    await waitFor(() => expect(bitti).toHaveBeenCalledTimes(1));
+    expect(kabuller(istekler).at(-1)).toMatchObject({ asimOnayi: asimOnaylari([ASIM]), miktarOnayi: MIKTAR_ONAYI });
+  }, 15_000);
+
+  it('4927 mal kabul formu soruyu hata gibi göstermez; rafı okut ve belge düzeltmesi de sorar', async () => {
+    let istekler = kur([buyukCevabi, tamam]);
+    await formuGonder();
+    const p = await miktarPenceresi();
+    expect(screen.queryByText('Mal kabul onay bekliyor.')).toBeNull();
+    bas(p, 'Yine de kaydet');
+    await screen.findByText('ORN-MK-12 kaydedildi.');
+    expect(kabuller(istekler).map((g) => g.miktarOnayi)).toEqual([undefined, MIKTAR_ONAYI]);
+    cleanup();
+    const raf = await rafla([buyukCevabi, tamam], miktarPenceresi);
+    expect(screen.queryByText('Mal kabul onay bekliyor.')).toBeNull();
+    bas(raf.p, 'Yine de kaydet');
+    await screen.findByText(/rafa girdi \(ORN-MK-12\)/);
+    expect(kabuller(raf.istekler)[1]).toEqual({ ...kabuller(raf.istekler)[0], miktarOnayi: MIKTAR_ONAYI });
+    cleanup();
+    istekler = duzeltmeKur(buyukCevabi);
+    fireEvent.click(await screen.findByRole('button', { name: 'Düzelt' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Düzeltme belgesi aç' }));
+    bas(await miktarPenceresi(), 'Yine de kaydet');
+    await waitFor(() => expect(kabuller(istekler, '/stok/mal-kabuller/12/duzelt').map((g) => g.miktarOnayi)).toEqual([undefined, MIKTAR_ONAYI]));
   });
 });
 

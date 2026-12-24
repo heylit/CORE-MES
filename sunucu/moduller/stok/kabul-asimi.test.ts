@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { kabulAsimiAyrintisi } from '#paylasilan/sozlesme/stok.ts';
+import { kabulAsimiAyrintisi, olagandisiMiktarAyrintisi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -231,5 +231,76 @@ describe('4820 mal kabulde sipariş aşımı onayı (gerçek PostgreSQL)', () =>
     assert.equal(await bozuk([{ siparisSatirId: 2147483000, fazla: '9', tekrar: true }, { siparisSatirId: ss, fazla: '-9', tekrar: false }]), 409);
     assert.equal(await stok(m), 0);
     yazildi(await kabul([satir('9')], [{ siparisSatirId: ss, fazla: '1', tekrar: false }, { siparisSatirId: ss, fazla: '2', tekrar: false }]));
+  });
+
+  // 4927: siparişsiz satır malzemenin eski kabulleriyle karşılaştırılır.
+  const bagsiz = (m: number, miktar: string) => ({ malzemeId: m, miktar, aciklama: 'ORN-deneme' });
+  const serbest = (satirlar: object[], ek: object = {}, secenek?: { kimlik?: string; ad?: string }) => post('/stok/mal-kabul', { tur: 'diger', satirlar, ...ek }, secenek);
+  const olagandisi = (c: Cevap) => {
+    assert.deepEqual([c.durum, c.govde.kod], [409, 'ONAY_GEREKLI'], JSON.stringify(c.govde));
+    return olagandisiMiktarAyrintisi.parse(c.govde.ayrinti).olagandisiMiktar;
+  };
+  const sayilari = (c: Cevap) => olagandisi(c).map((x) => [x.malzemeId, Number(x.miktar), Number(x.enBuyuk)]);
+  const miktarOnayi = (c: Cevap) => olagandisi(c).map((x) => ({ malzemeId: x.malzemeId, miktar: x.miktar }));
+
+  test('4927 siparişsiz satır: ilk kabul ve 10 kat sorulmaz; aşan onaysız hiçbir tabloya yazmaz, onaylanınca aynı kimlikle tek belge', async () => {
+    const m = await kart();
+    yazildi(await serbest([bagsiz(m, '50')]));
+    yazildi(await serbest([bagsiz(m, '20')]));
+    yazildi(await serbest(Array.from({ length: 6 }, () => bagsiz(m, '50'))));
+    const once = await sayimlar();
+    const kimlik = randomUUID();
+    const c = await serbest([bagsiz(m, '40'), bagsiz(m, '1000000')], {}, { kimlik });
+    assert.deepEqual(sayilari(c), [[m, 1000000, 50]]);
+    assert.match(c.govde.mesaj ?? '', /yazılan 1000000, bugüne dek en büyük kabul 50\./);
+    assert.equal(olagandisi(c)[0]!.birim, 'adet');
+    assert.deepEqual(await sayimlar(), once);
+    assert.deepEqual(sayilari(await serbest([bagsiz(m, '1000001')], { miktarOnayi: miktarOnayi(c) })), [[m, 1000001, 50]], 'onay görülen miktara kadardır');
+    const govde = [bagsiz(m, '40'), bagsiz(m, '1000000')];
+    const ilk = yazildi(await serbest(govde, { miktarOnayi: miktarOnayi(c) }, { kimlik }));
+    assert.equal(yazildi(await serbest(govde, { miktarOnayi: miktarOnayi(c) }, { kimlik })), ilk);
+    assert.equal(await stok(m), 50 + 20 + 300 + 40 + 1000000);
+    // Yanlış yazılmış giriş düzeltilince ölçü olmaktan çıkar.
+    yazildi(await duzelt(ilk, [bagsiz(m, '40') as unknown as Satir]));
+    assert.deepEqual(sayilari(await serbest([bagsiz(m, '501')])), [[m, 501, 50]]);
+  });
+
+  test('4927 ölçü: siparişli kabul sayılır; başlangıç stoğu, iade ve fason dönüşü sayılmaz', async () => {
+    const { m, satir } = await kalem('50');
+    yazildi(await kabul([satir('50')]));
+    assert.deepEqual(sayilari(await serbest([bagsiz(m, '501')])), [[m, 501, 50]]);
+    for (const [ad, sql] of [
+      ['başlangıç', "UPDATE stok_mal_kabul SET tur = 'baslangic' WHERE id = $1"],
+      ['iade', "UPDATE stok_mal_kabul SET tur = 'iade' WHERE id = $1"],
+      ['fason dönüşü', 'UPDATE stok_mal_kabul_satiri SET fason_cikis_hareket_id = hareket_id WHERE mal_kabul_id = $1'],
+    ] as const) {
+      // Fason dönüşü yalnız sipariş satırıyla yazılır.
+      const siparisli = ad === 'fason dönüşü' ? await kalem('1') : null;
+      const x = siparisli?.m ?? await kart();
+      const belge = yazildi(siparisli ? await kabul([siparisli.satir('1')]) : await serbest([bagsiz(x, '1')]));
+      await o().sahip.tx(async (db) => {
+        const tablolar = ['stok_mal_kabul', 'stok_mal_kabul_satiri'];
+        for (const t of tablolar) await db.sorgu(`ALTER TABLE ${t} DISABLE TRIGGER USER`);
+        await db.sorgu(sql, [belge]);
+        for (const t of tablolar) await db.sorgu(`ALTER TABLE ${t} ENABLE TRIGGER USER`);
+      });
+      yazildi(await serbest([bagsiz(x, '5000')]));
+      assert.equal(await stok(x), 5001, ad);
+    }
+  });
+
+  test('4927 düzeltme: yazılı miktar yeniden sorulmaz, büyüyen sorulur ve eski belge durur; siparişe bağlı satır sorulmaz', async () => {
+    const m = await kart();
+    yazildi(await serbest([bagsiz(m, '50')]));
+    const b = yazildi(await serbest([bagsiz(m, '60')]));
+    const c = await duzelt(b, [bagsiz(m, '6000') as unknown as Satir]);
+    assert.deepEqual(sayilari(c), [[m, 6000, 50]]);
+    assert.equal(await stok(m), 110);
+    const yeni = yazildi(await post(`/stok/mal-kabuller/${String(b)}/duzelt`, { satirlar: [bagsiz(m, '6000')], miktarOnayi: miktarOnayi(c) }));
+    yazildi(await duzelt(yeni, [bagsiz(m, '6000') as unknown as Satir]));
+    assert.equal(await stok(m), 6050);
+    const sip = await kalem('9000');
+    yazildi(await kabul([sip.satir('1')]));
+    yazildi(await kabul([sip.satir('8000')]));
   });
 });
