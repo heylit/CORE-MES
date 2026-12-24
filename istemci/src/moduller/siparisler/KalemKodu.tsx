@@ -24,12 +24,14 @@ interface Ozellikler {
   ilerle: () => void;
   yururluktekiniSec?: boolean;
   zorunlu?: boolean;
+  // Ad kutusu onay bekleyen kartı zaten yazıyorsa false: uyarı aynı kalemde yinelenmez.
+  onayNotu?: boolean;
   hata?: string;
 }
 
 // Malzeme kodu kutusu: yapıştırılan ya da yazılıp kutudan çıkılan kod tam eşleşirse kart kendiliğinden seçilir.
 // Yarım kod kart seçmez (4606): eşleşme yoksa yazılan kalır, kutu bunu söyler ve form kaydı durdurur.
-export function KalemKodu({ etiket, kart, yazilan, yaz, sec, birak, ilerle, yururluktekiniSec = false, zorunlu = false, hata }: Ozellikler) {
+export function KalemKodu({ etiket, kart, yazilan, yaz, sec, birak, ilerle, yururluktekiniSec = false, zorunlu = false, onayNotu = true, hata }: Ozellikler) {
   const metin = yazilan ?? kart?.kod ?? '';
   const arama = useKartAramasi({ metin, aranmaz: yazilan === null || ayniKod(kart?.kod, metin), kart, sec, yururluktekiniSec });
   const [sonuc, sonucYaz] = useState<{ kod: string; ileti: string } | null>(null);
@@ -75,7 +77,7 @@ export function KalemKodu({ etiket, kart, yazilan, yaz, sec, birak, ilerle, yuru
         {...(arama.durum === 'hata' ? { not: 'Kartlar alınamadı.' } : arama.durum === 'araniyor' ? { not: 'Aranıyor' } : arama.durum === 'yok' ? { not: 'CORE\'da satılabilir kart bulunamadı.' } : {})}
         yan={arama.logoBolumu}
         {...(ileti === undefined ? {} : { hata: ileti })}
-        {...(kart?.onayBekliyor === true && yazilan === null ? { ipucu: KART_ONAY_IPUCU } : {})}
+        {...(onayNotu && kart?.onayBekliyor === true && yazilan === null ? { ipucu: KART_ONAY_IPUCU } : {})}
       />
       {arama.logoPenceresi}
     </>
