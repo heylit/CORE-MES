@@ -31,13 +31,17 @@ type OkutmaDurumu = { tur: 'secildi'; emirNo: string; deger: string } | { tur: '
 // numara biçimi (UE-004512) açık emir listesinden eşlenir. Okutulamazsa liste yedek kalır. Sonuç yalnız emir hâlâ o iken gösterilir:
 // listeden başka emir seçilince ya da temizlenince okutma ipucu eskimez.
 // `okut`: Okut panelinde liste terminal seçicisidir (4593): emir no başlık, parça ikinci satır, adet sağda; aranır.
-export function EmirOkutSecici({ deger, degistir, etiketAd = 'Emir etiketini okutun', okut = false }: { deger: string; degistir: (v: string) => void; etiketAd?: string; okut?: boolean }) {
+// `ekler` (5000): açık olmadığı hâlde seçilebilen işler; bitmiş işin eksiğini kapatacak parça gönderilirken yalnız o iş eklenir.
+export interface EkEmir { id: number; emirNo: string; neden: string }
+export function EmirOkutSecici({ deger, degistir, etiketAd = 'Emir etiketini okutun', okut = false, ekler = [] }: {
+  deger: string; degistir: (v: string) => void; etiketAd?: string; okut?: boolean; ekler?: readonly EkEmir[];
+}) {
   const [durum, setDurum] = useState<OkutmaDurumu | null>(null);
   const e = useQuery({ queryKey: [...anahtarlar.hepsi, 'acik-emirler'], queryFn: () => api.get<EmirlerCevabi>('/uretim-emirleri') });
   const coz = (kod: string) => {
     const t = kodTuru(kod);
     if (t.tur !== 'uretim-emri') { setDurum({ tur: 'hata', ileti: 'Bu kod bir üretim emri etiketi değil. Aşağıdan seçin.', deger }); return; }
-    const acik = (e.data?.emirler ?? []).filter((x) => ACIK.includes(x.durum));
+    const acik = [...(e.data?.emirler ?? []).filter((x) => ACIK.includes(x.durum)), ...ekler];
     const bulunan = acik.find((x) => (t.bicim === 'kimlik' ? String(x.id) === t.deger : x.emirNo.toUpperCase() === t.deger));
     if (!bulunan) { setDurum({ tur: 'hata', ileti: e.data ? 'Bu emir açık emirler arasında yok. Aşağıdan seçin.' : 'Emirler yüklenemedi; aşağıdan seçin.', deger }); return; }
     degistir(String(bulunan.id));
@@ -52,7 +56,10 @@ export function EmirOkutSecici({ deger, degistir, etiketAd = 'Emir etiketini oku
       {gecerli?.tur === 'hata' && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{gecerli.ileti}</p>}
       {okut
         ? <OkutSecici etiket="Üretim emri" bos="Emir seçin" deger={deger} sec={degistir}
-          secenekler={(e.data?.emirler ?? []).filter((x) => ACIK.includes(x.durum)).map((x) => ({ deger: String(x.id), baslik: x.emirNo, alt: `${x.parcaNo} ${x.parcaAd}`, sag: `${x.adet} adet` }))}
+          secenekler={[
+            ...ekler.map((x) => ({ deger: String(x.id), baslik: x.emirNo, alt: x.neden })),
+            ...(e.data?.emirler ?? []).filter((x) => ACIK.includes(x.durum)).map((x) => ({ deger: String(x.id), baslik: x.emirNo, alt: `${x.parcaNo} ${x.parcaAd}`, sag: `${x.adet} adet` })),
+          ]}
           ipucu={e.isError ? 'Emirler alınamadı.' : e.isPending ? 'Emirler yükleniyor…' : null} />
         : <EmirSecici deger={deger} degistir={degistir} zorunlu />}
     </>
