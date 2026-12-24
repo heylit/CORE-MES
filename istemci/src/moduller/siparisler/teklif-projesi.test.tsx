@@ -100,7 +100,7 @@ describe('4612 a: teklifte proje', () => {
   it('yeni teklifte proje müşteri seçilmeden kapalı; seçimsiz kayıtta gövdede proje yok (sunucu yeni proje açar)', async () => {
     const istekler = sunucuKur(YAZAR);
     ac('/siparisler/teklifler/yeni');
-    const proje = await screen.findByLabelText(/^Proje$/) as HTMLSelectElement;
+    const proje = await screen.findByLabelText(/^Proje$/, { selector: 'select' }) as HTMLSelectElement;
     expect(proje.disabled).toBe(true);
     await musteriSec();
     await waitFor(() => expect(secenekMetinleri(proje)).toEqual(['Yeni proje (kod otomatik)', '26-ORN-001 · ORN set talebi', '26-ORN-003 · ORN diger is']));
@@ -120,7 +120,7 @@ describe('4612 a: teklifte proje', () => {
     const istekler = sunucuKur(YAZAR);
     ac('/siparisler/teklifler/yeni');
     await musteriSec();
-    const proje = await screen.findByLabelText(/^Proje$/) as HTMLSelectElement;
+    const proje = await screen.findByLabelText(/^Proje$/, { selector: 'select' }) as HTMLSelectElement;
     await waitFor(() => expect(secenekMetinleri(proje)).toHaveLength(3));
     fireEvent.change(proje, { target: { value: '33' } });
     fireEvent.change(screen.getByLabelText(/^Proje adı/), { target: { value: 'ORN yeni ad' } });
@@ -139,7 +139,7 @@ describe('4612 a: teklifte proje', () => {
     sunucuKur(YAZAR);
     ac('/siparisler/teklifler/yeni');
     await musteriSec();
-    const proje = await screen.findByLabelText(/^Proje$/) as HTMLSelectElement;
+    const proje = await screen.findByLabelText(/^Proje$/, { selector: 'select' }) as HTMLSelectElement;
     await waitFor(() => expect(secenekMetinleri(proje)).toHaveLength(3));
     fireEvent.change(proje, { target: { value: '33' } });
     fireEvent.change(screen.getByLabelText(/^Kalem 1 proje/), { target: { value: 'yeni' } });
@@ -151,7 +151,7 @@ describe('4612 a: teklifte proje', () => {
   it('düzenlemede kayıtlı proje ve listede olmayan kalem projesi seçili açılır; değiştirmeden kaydedince aynı projeler gider', async () => {
     const istekler = sunucuKur(YAZAR);
     ac('/siparisler/teklifler/21/duzenle');
-    const proje = await screen.findByLabelText(/^Proje$/) as HTMLSelectElement;
+    const proje = await screen.findByLabelText(/^Proje$/, { selector: 'select' }) as HTMLSelectElement;
     await waitFor(() => expect(proje.value).toBe('31'));
     expect((screen.getByLabelText(/^Kalem 1 proje/) as HTMLSelectElement).value).toBe('');
     const kalem2 = screen.getByLabelText(/^Kalem 2 proje/) as HTMLSelectElement;

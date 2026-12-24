@@ -116,10 +116,9 @@ export function useListeIzgarasi<S, E extends object>({
   };
 }
 
-// Arama sütun başlığındadır, liste üstünde ayrı arama satırı yoktur. `ara.sutun` sütununun süzgeci sunucu aramasıdır (bütün
-// kayıtlar); `firma` verilirse Firma sütununun süzgeci firma seçicisidir (sunucuda). Öbür sütunlar yüklü sayfada süzer (3903-2).
+// `ara` verilirse `ara.sutun` sütununun süzgeci sunucu aramasıdır (bütün kayıtlar); araması tablonun üstünde duran liste vermez. `firma` verilirse Firma sütununun süzgeci firma seçicisidir (sunucuda). Öbür sütunlar yüklü sayfada süzer (3903-2).
 export function sunucuSuzgecli(izgara: TabloIzgarasi, { ara, firma }: {
-  ara: { sutun: string; deger: string; degistir: (v: string) => void };
+  ara?: { sutun: string; deger: string; degistir: (v: string) => void };
   firma?: { deger: SecilenFirma | null; degistir: (f: SecilenFirma | null) => void };
 }): TabloIzgarasi {
   const sz = izgara.suzgec;
@@ -128,9 +127,9 @@ export function sunucuSuzgecli(izgara: TabloIzgarasi, { ara, firma }: {
     ...izgara,
     suzgec: {
       ...sz,
-      degerler: { ...sz.degerler, [ara.sutun]: ara.deger, ...(firma ? { firma: firma.deger?.ad ?? '' } : {}) },
+      degerler: { ...sz.degerler, ...(ara ? { [ara.sutun]: ara.deger } : {}), ...(firma ? { firma: firma.deger?.ad ?? '' } : {}) },
       degistir: (a, v) => {
-        if (a === ara.sutun) ara.degistir(v);
+        if (ara && a === ara.sutun) ara.degistir(v);
         else if (firma && a === 'firma') { if (v === '') firma.degistir(null); }
         else sz.degistir(a, v);
       },

@@ -18,7 +18,7 @@ import { LogoCipleri } from './LogoCipleri.tsx';
 import { SAYFA_BOYLARI, sunucuSuzgecli, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
 import { basilanSurum, pdfSutunu } from './pdf-sutunu.tsx';
-import { teklifKimlikleri, teklifNo, teklifSatiriYap, teklifSutunlariKur, type TeklifSatiri } from './teklif-sutunlari.tsx';
+import { teklifKalemSatiriMi, teklifKalemSatirlari, teklifKimlikleri, teklifNo, teklifSatirAnahtari, teklifSatiriYap, teklifSutunlariKur, type TeklifSatiri } from './teklif-sutunlari.tsx';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import './siparisler.css';
 
@@ -96,7 +96,7 @@ export function TeklifListesi() {
   const pdf = pdfSutunu<TeklifSatiri>({
     etiket: (t) => `${teklifNo(t)} teklif formu PDF`, ipucu: 'Teklif formu (PDF)', ac: formAc, mesgul: pdfMesgul, var: (t) => t.kaynak === 'core' && t.sonSurumNo !== null,
   });
-  const sutunlar = teklifSutunlariKur({ satirlar, arsivde, logo, eksigiAc: eksigiAcikYaz, pdf: fiyatGorur ? pdf : null });
+  const sutunlar = teklifSutunlariKur({ satirlar, ara: liste.suzgecler.ara, fiyatGorur, arsivde, logo, eksigiAc: eksigiAcikYaz, pdf: fiyatGorur ? pdf : null });
   const izgara = useListeIzgarasi({
     anahtar: 'teklifler', etiket: 'Teklifler', sutunlar, satirlar,
     siralama: liste.siralama, siralamaDegistir: liste.siralamaDegistir, sayfaBoyu: liste.sayfaBoyu, sayfaBoyuDegistir: liste.sayfaBoyuDegistir,
@@ -152,14 +152,16 @@ export function TeklifListesi() {
             satirlar={izgara.satirlar}
             kip="kaydir"
             izgara={sunucuSuzgecli(izgara.izgara, {
-              ara: { sutun: 'no', deger: arama, degistir: aramaYaz },
               firma: { deger: firma, degistir: (f) => { firmaYaz(f); liste.sayfaDegistir(1); } },
             })}
             arac={{
               ...izgara.arac,
+              arama: { deger: arama, degistir: aramaYaz, etiket: 'Tekliflerde ara', yerTutucu: 'Teklif no, konu, firma, malzeme, proje, sipariş no' },
               sol,
             }}
-            satirAnahtari={(t) => t.id}
+            satirAnahtari={teklifSatirAnahtari}
+            altSatirlar={teklifKalemSatirlari}
+            satirTuru={(t) => (teklifKalemSatiriMi(t) ? 'kalem' : undefined)}
             satirSec={(t) => { void gezin(satirAdresi(t)); }}
             mesgul={teklifler.isPending}
             bosMesaj={teklifler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Sütun süzgecine uyan teklif yok.' : arsivde ? 'Arşivde teklif yok.' : 'Bu süzgece uyan teklif yok.'}

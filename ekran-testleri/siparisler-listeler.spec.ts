@@ -5,7 +5,7 @@ import { oturumDosyasi } from './yollar.ts';
 
 // 3903-2: Satış siparişleri, Teklifler ve Satış RFQ listeleri malzeme kataloğu gibi veri ızgarasıdır: her genişlikte tablo
 // kalır (telefonda kart yok), ilk sütun yana kayarken yerinde durur, başlıkta sütun menüsü, süzgeç satırı ve kayıtlı görünüm
-// vardır; sayfa yatay taşmaz. 360'ta ilk kayıt satırı ilk ekranda görünür (arama ve firma sütun başlığındadır, 4424).
+// vardır; sayfa yatay taşmaz. 360'ta ilk kayıt satırı ilk ekranda görünür (firma süzgeci sütun başlığındadır, 4424).
 test.use({ hesap: 'ornek.yonetici' });
 
 const LISTELER = [

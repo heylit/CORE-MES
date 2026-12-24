@@ -65,7 +65,8 @@ export const SIRALAMA: SiralamaTanimi<SiparisSiralamasi> = {
 };
 
 export interface SiparisSuzgeci {
-  kalip: string | null;
+  // Aramaya uyan siparişler (liste-arama.ts); null süzmez.
+  eslesen: readonly number[] | null;
   durum: SiparisDurumu | null;
   firmaId: number | null;
   // Deneme işaretli sipariş listede sayılmaz ve görünmez (3395 madde 2).
@@ -76,11 +77,36 @@ export interface SiparisSuzgeci {
   malzemeNo: number | null;
 }
 
-const KOSUL = `WHERE ($1::text IS NULL OR s.no ILIKE $1 OR s.musteri_siparis_no ILIKE $1)
+const KOSUL = `WHERE ($1::int[] IS NULL OR s.id = ANY($1::int[]))
                  AND ($2::text IS NULL OR s.durum = $2) AND ($3::int IS NULL OR s.firma_id = $3) AND NOT (s.id = ANY($4::int[]))
                  AND ($5::boolean IS NULL OR (s.arsiv_an IS NOT NULL) = $5)
                  AND ($6::int IS NULL OR EXISTS (SELECT 1 FROM siparisler_siparis_satiri k WHERE k.siparis_id = s.id AND k.malzeme_no = $6))`;
-const kosulParametreleri = (s: SiparisSuzgeci): unknown[] => [s.kalip, s.durum, s.firmaId, [...s.gizli], s.arsiv, s.malzemeNo];
+const kosulParametreleri = (s: SiparisSuzgeci): unknown[] => [s.eslesen === null ? null : [...s.eslesen], s.durum, s.firmaId, [...s.gizli], s.arsiv, s.malzemeNo];
+
+// 5045: liste araması. Adaylar, listede geçen firma, proje ve malzeme kimlikleridir (adları sahiplerinden okunur); sonra adı uyan
+// kimlikler ile bu modülün kendi alanları (numaralar, konu, tanım) birlikte aranır. Teklifte yalnız geçerli kalemler aranır.
+export type AramaTuru = 'siparis' | 'teklif';
+export async function aramaAdaylari(db: Db, tur: AramaTuru): Promise<{ firmalar: number[]; projeler: number[]; malzemeler: number[] }> {
+  const [baslik, satir] = tur === 'siparis' ? ['siparisler_siparis', 'siparisler_siparis_satiri'] : ['siparisler_teklif', 'siparisler_teklif_satiri'];
+  return await db.tek<{ firmalar: number[]; projeler: number[]; malzemeler: number[] }>(
+    `SELECT ARRAY(SELECT DISTINCT firma_id FROM ${baslik}) AS firmalar,
+            ARRAY(SELECT proje_id FROM ${baslik} WHERE proje_id IS NOT NULL UNION SELECT proje_id FROM ${satir} WHERE proje_id IS NOT NULL) AS projeler,
+            ARRAY(SELECT DISTINCT malzeme_no FROM ${satir} WHERE malzeme_no IS NOT NULL) AS malzemeler`) ?? { firmalar: [], projeler: [], malzemeler: [] };
+}
+export interface AramaEslesmesi { desen: string; firmalar: readonly number[]; projeler: readonly number[]; malzemeler: readonly number[] }
+export async function aramayaUyanlar(db: Db, tur: AramaTuru, e: AramaEslesmesi): Promise<number[]> {
+  const uyar = (...alanlar: string[]): string => alanlar.map((a) => `public.arama_sade(${a}) LIKE $1`).join(' OR ');
+  const sql = tur === 'siparis'
+    ? `SELECT s.id FROM siparisler_siparis s
+        WHERE ${uyar('s.no', 's.musteri_siparis_no')} OR s.firma_id = ANY($2::int[]) OR s.proje_id = ANY($3::int[])
+           OR EXISTS (SELECT 1 FROM siparisler_siparis_satiri k WHERE k.siparis_id = s.id AND (k.proje_id = ANY($3::int[]) OR k.malzeme_no = ANY($4::int[])))`
+    : `SELECT t.id FROM siparisler_teklif t LEFT JOIN siparisler_rfq r ON r.id = t.rfq_id LEFT JOIN siparisler_siparis s ON s.id = t.siparis_id
+        WHERE ${uyar('t.no', 't.baslik', 'r.no', 'r.musteri_rfq_no', 's.no', 's.musteri_siparis_no')}
+           OR t.firma_id = ANY($2::int[]) OR t.proje_id = ANY($3::int[])
+           OR EXISTS (SELECT 1 FROM siparisler_teklif_satiri k WHERE k.teklif_id = t.id AND k.kalem_kumesi = ${gecerliKume('t')}
+                       AND (k.proje_id = ANY($3::int[]) OR k.malzeme_no = ANY($4::int[]) OR ${uyar('k.tanim')}))`;
+  return (await db.sorgu<{ id: number }>(sql, [e.desen, [...e.firmalar], [...e.projeler], [...e.malzemeler]])).map((r) => r.id);
+}
 
 export async function siparisSay(db: Db, s: SiparisSuzgeci): Promise<number> {
   const satir = await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM siparisler_siparis s ${KOSUL}`, kosulParametreleri(s));
@@ -537,13 +563,13 @@ export const TEKLIF_SIRALAMASI: SiralamaTanimi<TeklifSiralamasi> = {
   varsayilan: { sutun: 't.olusturma', yon: 'azalan' },
 };
 
-const TEKLIF_KOSULU = `WHERE ($1::text IS NULL OR t.no ILIKE $1 OR t.baslik ILIKE $1)
+const TEKLIF_KOSULU = `WHERE ($1::int[] IS NULL OR t.id = ANY($1::int[]))
                          AND ($2::text IS NULL OR t.durum = $2) AND ($3::int IS NULL OR t.firma_id = $3)
                          AND (t.arsiv_an IS NOT NULL) = $4
                          AND ($5::int IS NULL OR EXISTS (SELECT 1 FROM siparisler_teklif_satiri k WHERE k.teklif_id = t.id AND k.kalem_kumesi = ${gecerliKume('t')} AND k.malzeme_no = $5))`;
 // 3854: malzemeNo null süzmez; verilirse yalnız bu kartı talep satırında taşıyanlar.
-export interface TeklifSuzgeci { kalip: string | null; durum: TeklifDurumu | null; firmaId: number | null; arsiv: boolean; malzemeNo: number | null }
-const teklifParametreleri = (s: TeklifSuzgeci): unknown[] => [s.kalip, s.durum, s.firmaId, s.arsiv, s.malzemeNo];
+export interface TeklifSuzgeci { eslesen: readonly number[] | null; durum: TeklifDurumu | null; firmaId: number | null; arsiv: boolean; malzemeNo: number | null }
+const teklifParametreleri = (s: TeklifSuzgeci): unknown[] => [s.eslesen === null ? null : [...s.eslesen], s.durum, s.firmaId, s.arsiv, s.malzemeNo];
 
 export async function teklifSay(db: Db, s: TeklifSuzgeci): Promise<number> {
   const satir = await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM siparisler_teklif t ${TEKLIF_KOSULU}`, teklifParametreleri(s));
@@ -586,6 +612,26 @@ export async function birlesikTeklifAnahtarlari(db: Db, k: BirlesikTeklifKaynagi
 }
 export function tekliflerKimlikle(db: Db, idler: readonly number[]): Promise<TeklifBaslikSatiri[]> {
   return idler.length === 0 ? Promise.resolve([]) : db.sorgu<TeklifBaslikSatiri>(`${TEKLIF_SECIMI} WHERE t.id = ANY($1::int[])`, [idler]);
+}
+
+// Teklif listesinin satır bilgileri. Tutar geçerli sürümündür (kabul edilen, yoksa son), KDV hariç; sürümsüz teklifte null.
+export interface TeklifListeBilgisi { id: number; tutar: string | null; tutar_surumu: number | null; musteri_rfq_no: string | null; siparis_no: string | null; musteri_siparis_no: string | null }
+export function teklifListeBilgileri(db: Db, idler: readonly number[]): Promise<TeklifListeBilgisi[]> {
+  return idler.length === 0 ? Promise.resolve([]) : db.sorgu<TeklifListeBilgisi>(
+    `SELECT t.id, v.surum_no AS tutar_surumu, r.musteri_rfq_no, s.no AS siparis_no, s.musteri_siparis_no,
+            (SELECT sum(round(round(f.birim_fiyat * (100 - v.iskonto_orani) / 100, 4) * k.miktar, 2))::numeric(20,2)
+               FROM siparisler_teklif_fiyati f JOIN siparisler_teklif_satiri k ON k.id = f.satir_id WHERE f.surum_id = v.id) AS tutar
+       FROM siparisler_teklif t LEFT JOIN siparisler_rfq r ON r.id = t.rfq_id LEFT JOIN siparisler_siparis s ON s.id = t.siparis_id
+       LEFT JOIN LATERAL (SELECT x.id, x.surum_no, x.iskonto_orani FROM siparisler_teklif_surumu x
+                           WHERE x.teklif_id = t.id AND (t.kabul_surumu IS NULL OR x.surum_no = t.kabul_surumu) ORDER BY x.surum_no DESC LIMIT 1) v ON true
+      WHERE t.id = ANY($1::int[])`, [[...idler]]);
+}
+export function tekliflerinKalemleri(db: Db, idler: readonly number[]): Promise<TalepSatiri[]> {
+  return idler.length === 0 ? Promise.resolve([]) : db.sorgu<TalepSatiri>(
+    `SELECT r.id, r.teklif_id, r.sira, r.malzeme_no, r.tanim, r.miktar, r.birim, r.yerlilik_orani, r.proje_id, r.kalem_kumesi,
+            r.siparis_birimi_id, b.ad AS siparis_birimi_adi, r.birim_miktari::text AS birim_miktari, r.birim_katsayisi::text AS birim_katsayisi
+       FROM siparisler_teklif_satiri r JOIN siparisler_teklif t ON t.id = r.teklif_id LEFT JOIN siparisler_siparis_birimi b ON b.id = r.siparis_birimi_id
+      WHERE r.teklif_id = ANY($1::int[]) AND r.kalem_kumesi = ${gecerliKume('t')} ORDER BY r.teklif_id, r.sira`, [[...idler]]);
 }
 
 export function teklifDurumlariniBul(db: Db, idler: number[]): Promise<{ id: number; durum: TeklifDurumu }[]> {

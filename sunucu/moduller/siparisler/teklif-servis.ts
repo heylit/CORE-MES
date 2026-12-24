@@ -13,7 +13,7 @@ import type {
   SiparisDonusumVerisi, Teklif, TeklifArsivVerisi, TeklifAyrintisi, TeklifDurumu, TeklifDuzenleVerisi, TeklifEkleVerisi, TeklifFormuMetni, TeklifGuncelleVerisi, TeklifListesiSuzgeci,
   TeklifProjeSecenegi, TeklifProjeVerisi, TeklifSilmeCevabi, TeklifSiparisUygulaVerisi, TeklifSurumuVerisi,
 } from '#paylasilan/sozlesme/siparisler.ts';
-import { TEKLIF_KUMELERI, type BirlesikTeklifCevabi, type BirlesikTeklifSuzgeci, type TeklifKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import { TEKLIF_KUMELERI, type BirlesikTeklifCevabi, type BirlesikTeklifSuzgeci, type TeklifKumesi, type TeklifListeSatiri } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { firmaKoduSecimi, numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { bildirimGonder, bildirimKapat, kalanGun } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
@@ -22,7 +22,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { logoTaslakKartDurumlari, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, satisBirimleri } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import {
-  ARSIVDE_DEGIL, UYGULA_KALEM_UYUMSUZ, UYGULA_TERMINSIZ, arsivdeReddi, arsivReddi, silmeReddi, silmeYetkisiReddi, BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, ONAYLANACAK_ISKONTO_YOK, ONAYLANACAK_TERMIN_YOK, SURUM_YOK, TEKLIF_YOK, aramaKalibi, fiyatReddi, firmaReddi, iskontoOnayiGerekir,
+  ARSIVDE_DEGIL, UYGULA_KALEM_UYUMSUZ, UYGULA_TERMINSIZ, arsivdeReddi, arsivReddi, silmeReddi, silmeYetkisiReddi, BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, ONAYLANACAK_ISKONTO_YOK, ONAYLANACAK_TERMIN_YOK, SURUM_YOK, TEKLIF_YOK, fiyatReddi, firmaReddi, iskontoOnayiGerekir,
   formMetniReddi, kartBaglamaReddi, kartsizSatirReddi, malzemeReddi, miktarReddi, onayHedefi, talepDuzenlemeReddi, talepKalemi, dortGozReddi, surumHedefi, surumDurumu, kabulSonrasiMi, kabulSonrasiPlanReddi, yenidenKabulReddi, kabulKalemReddi, kalemKumesiDegisir, siparisUygulaReddi, teklifGecisReddi, teklifHedefi, kabulGeriAlmaReddi, kabulGeriAlmaHedefi,
   bekleyenKumede, bekleyenTeklifSekmede, siparisBirimiFiyati, teklifSatisFiyati,
 } from './kurallar.ts';
@@ -31,6 +31,7 @@ import { talepSatisBirimi, teklifBirimleriniUygula, teklifFiyatBirimleri } from 
 import { teklifSurumuBelgeIzi } from './rfq-belgeleri.ts';
 import { logoBekleyenleri, siparisAyrintisi, siparisEkle, siparisRevizeEt } from './servis.ts';
 import { siparisEpostasi, teklifEpostasi } from './satis-epostasi-kurallar.ts';
+import { eslesenBelgeler, eslesenTeklifler } from './liste-arama.ts';
 import * as sorgular from './sorgular.ts';
 import { satisTaslagiHazirla, satisTaslagiYaz, yerTutaniKaldir } from './teklif-deneme.ts';
 import {
@@ -61,18 +62,45 @@ async function cevir(db: Db, satirlar: TeklifBaslikSatiri[]): Promise<Teklif[]> 
 }
 
 export async function teklifListesi(db: Db, sorgu: TeklifListesiSuzgeci): Promise<SayfaliListe<Teklif>> {
-  const suzgec = { kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, arsiv: sorgu.arsiv === 'evet', malzemeNo: sorgu.malzemeNo ?? null };
+  const suzgec = { eslesen: await eslesenTeklifler(db, sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, arsiv: sorgu.arsiv === 'evet', malzemeNo: sorgu.malzemeNo ?? null };
   return sayfaliListe(sorgu, {
     say: () => sorgular.teklifSay(db, suzgec),
     satirlar: async (dilim) => cevir(db, await sorgular.teklifSatirlari(db, suzgec, sorgu, dilim)),
   });
 }
 
+// 5045: listede teklifin kalemleri, tutarı ve bağlı belgelerinin numaraları. Tutarı fiyatı görmeyene null.
+async function listeBilgileriyle(db: Db, teklifler: readonly Teklif[], fiyatGorur: boolean): Promise<TeklifListeSatiri[]> {
+  const idler = teklifler.map((t) => t.id);
+  const bilgiler = new Map((await sorgular.teklifListeBilgileri(db, idler)).map((b) => [b.id, b]));
+  const kalemler = await sorgular.tekliflerinKalemleri(db, idler);
+  const kartlar = await malzemeOzetleri(db, kalemler.flatMap((k) => (k.malzeme_no === null ? [] : [k.malzeme_no])));
+  const projeler = await projeBilgileri(db, kalemler.map((k) => k.proje_id));
+  const teklife = new Map<number, NonNullable<TeklifListeSatiri['kalemler']>>();
+  for (const k of kalemler) {
+    const kart = k.malzeme_no === null ? undefined : kartlar.get(k.malzeme_no);
+    const b = talepSatisBirimi(k);
+    const dizi = teklife.get(k.teklif_id) ?? [];
+    dizi.push({
+      id: k.id, sira: k.sira, malzemeKodu: kart?.kod ?? null, malzemeAdi: kart?.ad ?? null, tanim: k.tanim, birim: k.birim ?? kart?.birim ?? null, miktar: k.miktar,
+      siparisBirimi: b === null ? null : { ad: b.ad, miktar: b.miktar }, proje: k.proje_id === null ? null : projeOzeti(projeler.get(k.proje_id)),
+    });
+    teklife.set(k.teklif_id, dizi);
+  }
+  return teklifler.map((t) => {
+    const b = bilgiler.get(t.id);
+    return {
+      ...t, kalemler: teklife.get(t.id) ?? [], tutar: fiyatGorur ? (b?.tutar ?? null) : null, tutarSurumNo: b?.tutar_surumu ?? null,
+      musteriRfqNo: b?.musteri_rfq_no ?? null, siparisNo: b?.siparis_no ?? null, musteriSiparisNo: b?.musteri_siparis_no ?? null,
+    };
+  });
+}
+
 // 4763 S6: teklifler ile eksiği yüzünden henüz teklif olmamış Logo teklifleri tek listede (satış siparişlerindeki kural).
 export async function birlesikTeklifListesi(db: Db, sorgu: BirlesikTeklifSuzgeci, fiyatGorur: boolean): Promise<BirlesikTeklifCevabi> {
-  const suzgec = { kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, arsiv: sorgu.arsiv === 'evet', malzemeNo: null };
-  const { belgeler, senkronOncesi, eksikler } = await logoBekleyenleri(db, 'satis-teklifi', { ara: sorgu.ara ?? '', firmaId: suzgec.firmaId, fiyatGorur });
-  const sekmede = bekleyenTeklifSekmede(suzgec.durum, suzgec.arsiv) ? belgeler : [];
+  const suzgec = { eslesen: await eslesenTeklifler(db, sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, arsiv: sorgu.arsiv === 'evet', malzemeNo: null };
+  const { belgeler, senkronOncesi, eksikler } = await logoBekleyenleri(db, 'satis-teklifi', { ara: '', firmaId: suzgec.firmaId, fiyatGorur });
+  const sekmede = bekleyenTeklifSekmede(suzgec.durum, suzgec.arsiv) ? eslesenBelgeler(belgeler, sorgu.ara) : [];
   const kaynak = (kume: TeklifKumesi | null): sorgular.BirlesikTeklifKaynagi => ({
     suzgec, tekliflerDahil: kume !== 'cift-sayim', degisenler: kume === 'eksik' ? [...eksikler.keys()] : null,
     belgeler: sekmede.filter((b) => kume === null || bekleyenKumede(b, kume)).map((b) => ({ logoKayitNo: b.logoKayitNo, no: b.no ?? b.logoNo, tarih: b.tarih })),
@@ -82,7 +110,8 @@ export async function birlesikTeklifListesi(db: Db, sorgu: BirlesikTeklifSuzgeci
     say: () => sorgular.birlesikTeklifSay(db, secilen),
     satirlar: (dilim) => sorgular.birlesikTeklifAnahtarlari(db, secilen, sorgu, dilim),
   });
-  const teklifler = new Map((await cevir(db, await sorgular.tekliflerKimlikle(db, liste.satirlar.filter((a) => a > 0)))).map((t) => [t.id, t]));
+  const basliklar = await cevir(db, await sorgular.tekliflerKimlikle(db, liste.satirlar.filter((a) => a > 0)));
+  const teklifler = new Map((await listeBilgileriyle(db, basliklar, fiyatGorur)).map((t) => [t.id, t]));
   const bekleyen = new Map(sekmede.map((b) => [b.logoKayitNo, b]));
   const satirlar = liste.satirlar.flatMap((a): BirlesikTeklifCevabi['satirlar'] => {
     const b = bekleyen.get(-a);
