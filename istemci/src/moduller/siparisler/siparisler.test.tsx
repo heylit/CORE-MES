@@ -1151,11 +1151,14 @@ describe('Sipariş ayrıntısında projeler (176 a)', () => {
   });
 
   it('4974: "Projeyi aç"a çift basış tek istek gönderir; reddedilince yeniden basış aynı istek kimliğiyle gider', async () => {
-    const istekler = sunucuKur(PROJECI, (yontem, yol) => (yontem === 'POST' ? json(500, { kod: 'SUNUCU', mesaj: 'ORN hata' }) : projeler(yontem, yol)));
+    let cevap = () => json(500, { kod: 'SUNUCU', mesaj: 'ORN hata' });
+    const istekler = sunucuKur(PROJECI, (yontem, yol) => (yontem === 'POST' ? cevap() : projeler(yontem, yol)));
     ac('/siparisler/6');
     await sekmeAc('Proje ve emirler');
     fireEvent.click(await screen.findByRole('button', { name: 'Siparişten proje aç' }));
     const pencere = await screen.findByRole('dialog');
+    const listeSayisi = () => istekler.filter((i) => i.yontem === 'GET' && i.yol === '/projeler/siparis/5').length;
+    const once = listeSayisi();
     const form = pencere.querySelector('form')!;
     act(() => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -1163,11 +1166,18 @@ describe('Sipariş ayrıntısında projeler (176 a)', () => {
     });
     expect(await within(pencere).findByRole('alert')).toBeTruthy();
     expect(yazmalar(istekler)).toHaveLength(1);
+    await waitFor(() => expect(listeSayisi()).toBeGreaterThan(once));
     fireEvent.click(within(pencere).getByRole('button', { name: 'Projeyi aç' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(2));
     const [ilk, ikinci] = yazmalar(istekler).map((i) => i.baslik[ISTEK_KIMLIGI_BASLIGI]);
     expect(ilk).toMatch(/^[0-9a-f-]{36}$/);
     expect(ikinci).toBe(ilk);
+    expect(within(pencere).queryByText(/Proje açılmış olabilir/)).toBeNull();
+    cevap = () => json(422, { kod: 'GECERSIZ', mesaj: 'ORN kimlik reddi' });
+    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'Projeyi aç' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Projeyi aç' }));
+    expect(await within(pencere).findByText(/Proje açılmış olabilir/)).toBeTruthy();
+    expect(within(pencere).queryByText('ORN kimlik reddi')).toBeNull();
   });
 
   it('taslak siparişte proje açma düğmesi yoktur', async () => {
