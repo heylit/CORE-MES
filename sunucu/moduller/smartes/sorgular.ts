@@ -1,7 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { TabloSatiri } from './soap.ts';
-import type { Dilim } from '#cekirdek/liste.ts';
+import { siralamaSql } from '#cekirdek/liste.ts';
+import type { Dilim, SiralamaIstegi, SiralamaSutunu, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import type {
+  AlarmlarSorgusu, AmbarHareketleriSorgusu, DuruslarSorgusu, FireHareketleriSorgusu, IsEmriDurumlariSorgusu, KaliteOlcumleriSorgusu,
+} from '#paylasilan/sozlesme/smartes.ts';
 import type {
   AlarmKaydi, AmbarKaydi, CozulenKullanici, DurusKaydi, EslemeTuru, HareketIzi, YeniHareket, IlerlemeKaydi, IsEmriDurumuKaydi, KaliteKaydi, ListeKaydi, ListeTuru, MakineDurumu, MakineOkumasi,
   OkumaKaynagi, RedKaydi, TanimIzi, TanimKaydi, TanimTuru, CevrimKaydi, HesapTuru, OeeKaydi, AynaDurumu, AynaOkumaDurumu, AynaSatiri, AlimSatiri, KapanisSatiri, TezgahSatiri,
@@ -271,14 +275,28 @@ export function isEmriDurumuSay(db: Db): Promise<number> {
   return db.tek<{ n: number }>('SELECT count(*)::int AS n FROM smartes_is_emri_durumu').then((r) => r?.n ?? 0);
 }
 
-export function isEmriDurumuSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
+// SmartES'ten gelen kayıtta her alan boş olabilir; boş değer iki yönde de sondadır. Sıra verilmezse en yeni kayıt üsttedir.
+const gelenMetin = (sql: string): SiralamaSutunu => ({ sql, tur: 'metin', bosOlabilir: true });
+const gelenSayi = (sql: string): SiralamaSutunu => ({ sql, tur: 'sayi', bosOlabilir: true });
+const gelenZaman = (sql: string): SiralamaSutunu => ({ sql, tur: 'zaman', bosOlabilir: true });
+const GELEN_YER = gelenMetin("NULLIF(concat_ws(' · ', d.istasyon_kodu, d.makine_kodu), '')");
+type Alan<S extends { sirala?: string | undefined }> = NonNullable<S['sirala']>;
+
+const URETIM_SIRALAMASI: SiralamaTanimi<Alan<IsEmriDurumlariSorgusu>> = {
+  sutunlar: {
+    isEmriNo: gelenMetin('d.is_emri_no'), yer: GELEN_YER, operasyon: gelenMetin('d.operasyon_kodu'), saglam: gelenSayi('d.saglam'), red: gelenSayi('d.red'),
+    zaman: gelenZaman('d.baslangic'),
+  },
+  ikincil: 'd.smartes_id', varsayilan: { sutun: 'd.son_okuma', yon: 'azalan' },
+};
+export function isEmriDurumuSatirlari<T>(db: Db, siralama: SiralamaIstegi<Alan<IsEmriDurumlariSorgusu>>, d: Dilim): Promise<T[]> {
   return db.sorgu<T>(
     `SELECT smartes_id AS "smartesId", is_emri_no AS "isEmriNo", erp_id AS "erpId", istasyon_kodu AS "istasyonKodu", operasyon_kodu AS "operasyonKodu",
        makine_kodu AS "makineKodu", stok_no AS "stokNo", saglam, red, makine_saglam AS "makineSaglam", makine_red AS "makineRed",
        ${zamanMetni('baslangic')} AS baslangic, ${zamanMetni('bitis')} AS bitis, ${zamanMetni('son_okuma')} AS "sonOkuma",
        (SELECT o.durum FROM smartes_adet_onayi o WHERE o.smartes_id = d.smartes_id ORDER BY (o.durum = 'bekliyor') DESC, o.id DESC LIMIT 1) AS onay,
        ${baglanamamaSql()} AS baglanamadi
-     FROM smartes_is_emri_durumu d ORDER BY son_okuma DESC, smartes_id DESC LIMIT $1 OFFSET $2`,
+     FROM smartes_is_emri_durumu d ORDER BY ${siralamaSql(URETIM_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
 }
@@ -303,11 +321,18 @@ export function durusSay(db: Db): Promise<number> {
   return db.tek<{ n: number }>('SELECT count(*)::int AS n FROM smartes_durus').then((r) => r?.n ?? 0);
 }
 
-export function durusSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
+const DURUS_SIRALAMASI: SiralamaTanimi<Alan<DuruslarSorgusu>> = {
+  sutunlar: {
+    makine: gelenMetin('d.makine_kodu'), neden: gelenMetin('d.neden_kodu'), isEmriNo: gelenMetin('d.is_emri_no'),
+    baslangic: gelenZaman('d.baslangic'), bitis: gelenZaman('d.bitis'),
+  },
+  ikincil: 'd.smartes_id', varsayilan: { sutun: gelenZaman('d.baslangic'), yon: 'azalan' },
+};
+export function durusSatirlari<T>(db: Db, siralama: SiralamaIstegi<Alan<DuruslarSorgusu>>, d: Dilim): Promise<T[]> {
   return db.sorgu<T>(
     `SELECT smartes_id AS "smartesId", makine_kodu AS "makineKodu", neden_kodu AS "nedenKodu", is_emri_no AS "isEmriNo",
        ${zamanMetni('baslangic')} AS baslangic, ${zamanMetni('bitis')} AS bitis
-     FROM smartes_durus ORDER BY baslangic DESC NULLS LAST, smartes_id DESC LIMIT $1 OFFSET $2`,
+     FROM smartes_durus d ORDER BY ${siralamaSql(DURUS_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
 }
@@ -316,11 +341,18 @@ export function alarmSay(db: Db): Promise<number> {
   return db.tek<{ n: number }>('SELECT count(*)::int AS n FROM smartes_alarm').then((r) => r?.n ?? 0);
 }
 
-export function alarmSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
+const ALARM_SIRALAMASI: SiralamaTanimi<Alan<AlarmlarSorgusu>> = {
+  sutunlar: {
+    makine: gelenMetin('d.makine_kodu'), kod: gelenMetin('d.alarm_kodu'), aciklama: gelenMetin('d.aciklama'),
+    baslangic: gelenZaman('d.baslangic'), bitis: gelenZaman('d.bitis'),
+  },
+  ikincil: 'd.smartes_id', varsayilan: { sutun: gelenZaman('d.baslangic'), yon: 'azalan' },
+};
+export function alarmSatirlari<T>(db: Db, siralama: SiralamaIstegi<Alan<AlarmlarSorgusu>>, d: Dilim): Promise<T[]> {
   return db.sorgu<T>(
     `SELECT smartes_id AS "smartesId", makine_kodu AS "makineKodu", alarm_kodu AS "alarmKodu", aciklama,
        ${zamanMetni('baslangic')} AS baslangic, ${zamanMetni('bitis')} AS bitis
-     FROM smartes_alarm ORDER BY baslangic DESC NULLS LAST, smartes_id DESC LIMIT $1 OFFSET $2`,
+     FROM smartes_alarm d ORDER BY ${siralamaSql(ALARM_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
 }
@@ -938,11 +970,17 @@ export function redSay(db: Db): Promise<number> {
 }
 
 // Fire adı hareket satırında gelir (neden_kodu); ayrı açıklama geldiyse o gösterilir.
-export function redSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
+const FIRE_SIRALAMASI: SiralamaTanimi<Alan<FireHareketleriSorgusu>> = {
+  sutunlar: {
+    isEmriNo: gelenMetin('d.is_emri_no'), yer: GELEN_YER, neden: gelenMetin('COALESCE(d.neden, d.neden_kodu)'), adet: gelenSayi('d.adet'), zaman: gelenZaman('d.zaman'),
+  },
+  ikincil: 'd.smartes_id', varsayilan: { sutun: gelenZaman('d.zaman'), yon: 'azalan' },
+};
+export function redSatirlari<T>(db: Db, siralama: SiralamaIstegi<Alan<FireHareketleriSorgusu>>, d: Dilim): Promise<T[]> {
   return db.sorgu<T>(
     `SELECT smartes_id AS "smartesId", is_emri_no AS "isEmriNo", stok_no AS "stokNo", istasyon_kodu AS "istasyonKodu", makine_kodu AS "makineKodu",
        adet, COALESCE(neden, neden_kodu) AS neden, ${zamanMetni('zaman')} AS zaman
-     FROM smartes_red ORDER BY zaman DESC NULLS LAST, smartes_id DESC LIMIT $1 OFFSET $2`,
+     FROM smartes_red d ORDER BY ${siralamaSql(FIRE_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
 }
@@ -951,11 +989,18 @@ export function ambarSay(db: Db): Promise<number> {
   return db.tek<{ n: number }>('SELECT count(*)::int AS n FROM smartes_ambar_hareketi').then((r) => r?.n ?? 0);
 }
 
-export function ambarSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
+const AMBAR_SIRALAMASI: SiralamaTanimi<Alan<AmbarHareketleriSorgusu>> = {
+  sutunlar: {
+    isEmriNo: gelenMetin('d.is_emri_no'), stokNo: gelenMetin('d.stok_no'), ambar: gelenMetin('d.ambar_kodu'), tur: gelenMetin('d.hareket_turu'),
+    miktar: gelenSayi('d.miktar'), zaman: gelenZaman('d.zaman'),
+  },
+  ikincil: 'd.smartes_id', varsayilan: { sutun: gelenZaman('d.zaman'), yon: 'azalan' },
+};
+export function ambarSatirlari<T>(db: Db, siralama: SiralamaIstegi<Alan<AmbarHareketleriSorgusu>>, d: Dilim): Promise<T[]> {
   return db.sorgu<T>(
     `SELECT smartes_id AS "smartesId", is_emri_no AS "isEmriNo", stok_no AS "stokNo", ambar_kodu AS "ambarKodu", hareket_turu AS "hareketTuru",
        miktar::float8 AS miktar, ${zamanMetni('zaman')} AS zaman
-     FROM smartes_ambar_hareketi ORDER BY zaman DESC NULLS LAST, smartes_id DESC LIMIT $1 OFFSET $2`,
+     FROM smartes_ambar_hareketi d ORDER BY ${siralamaSql(AMBAR_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
 }
@@ -964,11 +1009,17 @@ export function kaliteSay(db: Db): Promise<number> {
   return db.tek<{ n: number }>('SELECT count(*)::int AS n FROM smartes_kalite_kontrol').then((r) => r?.n ?? 0);
 }
 
-export function kaliteSatirlari<T>(db: Db, d: Dilim): Promise<T[]> {
+const KALITE_SIRALAMASI: SiralamaTanimi<Alan<KaliteOlcumleriSorgusu>> = {
+  sutunlar: {
+    isEmriNo: gelenMetin('d.is_emri_no'), yer: GELEN_YER, olcum: gelenMetin('d.olcum_adi'), sonuc: gelenMetin('d.sonuc'), zaman: gelenZaman('d.zaman'),
+  },
+  ikincil: 'd.smartes_id', varsayilan: { sutun: gelenZaman('d.zaman'), yon: 'azalan' },
+};
+export function kaliteSatirlari<T>(db: Db, siralama: SiralamaIstegi<Alan<KaliteOlcumleriSorgusu>>, d: Dilim): Promise<T[]> {
   return db.sorgu<T>(
     `SELECT smartes_id AS "smartesId", is_emri_no AS "isEmriNo", stok_no AS "stokNo", istasyon_kodu AS "istasyonKodu", makine_kodu AS "makineKodu",
        olcum_adi AS "olcumAdi", olcum_degeri AS "olcumDegeri", sonuc, ${zamanMetni('zaman')} AS zaman
-     FROM smartes_kalite_kontrol ORDER BY zaman DESC NULLS LAST, smartes_id DESC LIMIT $1 OFFSET $2`,
+     FROM smartes_kalite_kontrol d ORDER BY ${siralamaSql(KALITE_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [d.sinir, d.atla],
   );
 }

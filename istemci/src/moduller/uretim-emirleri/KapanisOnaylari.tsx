@@ -7,6 +7,7 @@ import type {
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { CokSatir, Dugme, DurumKutusu, Kart, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
@@ -36,29 +37,33 @@ export function KapanisOnaylari() {
   const gorunum: Gorunum = secim ?? (onayci ? 'bekleyen' : 'acik');
   const [ara, araYaz] = useState('');
   const [sayfa, sayfaYaz] = useState(1);
+  const [sira, siraYaz] = useState<Siralama | null>(null);
   const asama: KapanisAsamasi | '' = gorunum === 'tamam' ? 'tamam' : gorunum === 'bekleyen' ? 'onay' : '';
+  // Tek onayı olan kişinin listesi sunucuda onun onayına göre süzülür; iki onayı da veren kişi onay bekleyen her kapanışı görür.
+  const onay: KapanisOnayi | null = gorunum !== 'bekleyen' || (onayVerir('kalite') && onayVerir('mudur')) ? null : onayVerir('kalite') ? 'kalite' : 'mudur';
   const liste = useQuery({
-    queryKey: anahtarlar.kapanislar(asama, ara.trim(), sayfa),
+    queryKey: anahtarlar.kapanislar(asama, ara.trim(), sayfa, onay, sira),
     queryFn: () => {
       const q = new URLSearchParams({ sayfa: String(sayfa) });
       if (asama !== '') q.set('asama', asama);
+      if (onay !== null) q.set('onay', onay);
       if (ara.trim() !== '') q.set('ara', ara.trim());
+      if (sira !== null) { q.set('sirala', sira.alan); q.set('yon', sira.yon); }
       return api.get<KapanisListeCevabi>(`${LISTE_UCU}?${q.toString()}`);
     },
     enabled: oturum.data !== undefined,
     placeholderData: (onceki) => onceki,
   });
   const sec = (id: number) => { adresYaz((a) => { const y = new URLSearchParams(a); y.set('emir', String(id)); return y; }, { replace: true }); };
-  const satirlar = (liste.data?.satirlar ?? []).filter((r) => gorunum !== 'bekleyen' || r.bekleyenOnaylar.some(onayVerir));
   const simdi = new Date();
   const sutunlar: Sutun<KapanisListeSatiri>[] = [
-    { anahtar: 'emir', baslik: 'Emir', mono: true, kirilmaz: true, hucre: (r) => (
+    { anahtar: 'emir', baslik: 'Emir', sirala: true, mono: true, kirilmaz: true, hucre: (r) => (
       <span className={r.uretimEmriId === secili ? 'tc-kapanis-secili' : undefined} aria-current={r.uretimEmriId === secili ? 'true' : undefined}>{r.emirNo}</span>
     ) },
-    { anahtar: 'parca', baslik: 'Parça', hucre: (r) => <>{r.urun.ad}{r.saglamAdet === 0 && <> <Rozet ton="uyari">Sağlamı yok</Rozet></>}</> },
-    { anahtar: 'adet', baslik: 'Sağlam / adet', hizala: 'sag', hucre: (r) => `${String(r.saglamAdet)} / ${String(r.adet)}` },
-    { anahtar: 'asama', baslik: 'Aşama', hucre: (r) => <Rozet ton={r.asama === 'tamam' ? 'tamam' : r.asama === 'belge' ? 'uyari' : 'bilgi'}>{kuyrukAsamasi(r)}</Rozet> },
-    { anahtar: 'bekleme', baslik: 'Bekleme', hizala: 'sag', hucre: (r) => (r.asama === 'tamam' ? null : `${String(beklemeGunu(r.bitis, simdi))} gün`) },
+    { anahtar: 'parca', baslik: 'Parça', sirala: true, hucre: (r) => <>{r.urun.ad}{r.saglamAdet === 0 && <> <Rozet ton="uyari">Sağlamı yok</Rozet></>}</> },
+    { anahtar: 'adet', baslik: 'Sağlam / adet', sirala: true, hizala: 'sag', hucre: (r) => `${String(r.saglamAdet)} / ${String(r.adet)}` },
+    { anahtar: 'asama', baslik: 'Aşama', sirala: true, hucre: (r) => <Rozet ton={r.asama === 'tamam' ? 'tamam' : r.asama === 'belge' ? 'uyari' : 'bilgi'}>{kuyrukAsamasi(r)}</Rozet> },
+    { anahtar: 'bekleme', baslik: 'Bekleme', sirala: gorunum !== 'tamam', hizala: 'sag', hucre: (r) => (r.asama === 'tamam' ? null : `${String(beklemeGunu(r.bitis, simdi))} gün`) },
   ];
   const suzgecler = [
     ...(onayci ? [{ deger: 'bekleyen', baslik: 'Onayımı bekleyen' }] : []),
@@ -76,17 +81,17 @@ export function KapanisOnaylari() {
         {liste.isPending && <DurumKutusu durum="yukleniyor" />}
         {liste.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Kapanışlar alınamadı.')} yenile={() => { void liste.refetch(); }} />}
         {liste.data && (
-          <Tablo etiket="Onay kuyruğu" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(r) => r.uretimEmriId}
+          <Tablo etiket="Onay kuyruğu" sutunlar={sutunlar} satirlar={liste.data.satirlar} satirAnahtari={(r) => r.uretimEmriId}
             satirSec={(r) => sec(r.uretimEmriId)} mesgul={liste.isPlaceholderData}
             bosMesaj={gorunum === 'bekleyen' ? 'Onayınızı bekleyen kapanış yok.' : 'Kapanış yok.'}
             arac={{
               arama: { deger: ara, degistir: (d) => { araYaz(d); sayfaYaz(1); }, etiket: 'Emir ara', yerTutucu: 'Emir no ya da parça' },
-              suzgec: { etiket: 'Kapanışlar', secenekler: suzgecler, secili: gorunum, sec: (d) => { gorunumYaz(d as Gorunum); sayfaYaz(1); } },
+              suzgec: { etiket: 'Kapanışlar', secenekler: suzgecler, secili: gorunum, sec: (d) => { gorunumYaz(d as Gorunum); sayfaYaz(1); siraYaz(null); } },
             }}
-            // "Onayımı bekleyen" sunucunun onay aşamasından kişinin rolüne göre süzülür; sayfa toplamı ona uymadığı için sayfalama yalnız öbür görünümlerdedir.
-            sayfalama={gorunum === 'bekleyen' ? undefined : { sayfa: liste.data.sayfa, sayfaBoyu: liste.data.sayfaBoyu, toplam: liste.data.toplam, degistir: sayfaYaz, etiket: 'Kapanış sayfaları' }} />
+            siralama={sira} siralamaDegistir={(s) => { siraYaz(s); sayfaYaz(1); }}
+            sayfalama={{ sayfa: liste.data.sayfa, sayfaBoyu: liste.data.sayfaBoyu, toplam: liste.data.toplam, degistir: sayfaYaz, etiket: 'Kapanış sayfaları' }} />
         )}
-        {satirlar.length > 0 && <p className="tc-emir-not">Satıra tıklayınca emrin kapanışı aşağıda açılır.</p>}
+        {liste.data !== undefined && liste.data.satirlar.length > 0 && <p className="tc-emir-not">Satıra tıklayınca emrin kapanışı aşağıda açılır.</p>}
       </Kart>
       {secili !== null && <SeciliKapanis id={secili} yetkili={yetkili} />}
     </div>

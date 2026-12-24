@@ -163,14 +163,14 @@ describe('4070 Üretim emirleri ızgarası', () => {
     expect(emirSirasi()).toEqual(['UE-S', 'UE-R']);
   });
 
-  it('Bitenler sunucuda sayfalıdır: sıralama ve süzgeç yoktur, sütunlar aynı düzendedir', async () => {
+  it('Bitenler sunucuda sayfalıdır: sıralama yalnız sunucunun dizdiği sütunlardadır, süzgeç yoktur, sütunlar aynı düzendedir', async () => {
     sunucuKur(OKUYUCU, {
       'GET /uretim-emirleri/bitenler': () => json(200, { satirlar: [BITMIS], toplam: 1, sayfa: 1, sayfaBoyu: 50 } satisfies BitenEmirlerCevabi),
     });
     ac(ekran, '/uretim-emirleri?gorunum=bitenler');
     await screen.findByText('UE-3');
     const tablo = screen.getByRole('table', { name: 'Biten üretim emirleri' });
-    expect(tablo.querySelectorAll('.tc-tablo-sirala')).toHaveLength(0);
+    expect([...tablo.querySelectorAll('.tc-tablo-sirala')].map((d) => d.textContent)).toEqual(['Emir no', 'Malzeme', 'Termin', 'Emir adedi', 'Biten adet']);
     expect(screen.queryByRole('button', { name: 'Süzgeç satırı' })).toBeNull();
     const satir = screen.getByText('UE-3').closest('tr')!;
     expect(satir.querySelector('td[data-baslik="Biten adet"]')?.textContent).toBe('9');
