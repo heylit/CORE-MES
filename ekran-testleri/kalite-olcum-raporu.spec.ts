@@ -42,7 +42,8 @@ for (const buyuk of [false, true]) {
     expect((await tasmaOlc(page)).belge).toBe(0);
     await panel.getByRole('textbox', { name: /Çıkarma nedeni/ }).fill('Müşteri sevkten önce istedi');
     await cikar.click();
-    await expect(panel.getByText('Rapor çıktı.')).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByText('Rapor çıktı')).toBeInViewport({ ratio: 1 });
+    await expect(cikar).toHaveCount(0);
     await expect(panel.getByRole('link', { name: 'OR-2026-0002' }).last()).toHaveAttribute('href', '/api/kalite-merkezi/belge-kaydi/2/pdf');
     expect(giden).toEqual([{ damga: 'd1', neden: 'Müşteri sevkten önce istedi' }]);
     expect((await tasmaOlc(page)).belge).toBe(0);

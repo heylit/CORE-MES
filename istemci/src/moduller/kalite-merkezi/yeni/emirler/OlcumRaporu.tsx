@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { raporAraligi, raporDegeri, raporSiniri, raporSonucu } from '#paylasilan/olcum-raporu.ts';
 import type { KmBelgeCikarCevabi, KmBelgeCikarGovdesi, KmBelgeKipi, KmCikanBelge, KmOlcumRaporuCevabi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
-import { Bant, BilgiListesi, CokSatir, DurumKutusu, Dugme, Pencere, Rozet, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Bant, BilgiListesi, CokSatir, DurumKutusu, Dugme, Pencere, Rozet, Simge, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
@@ -11,19 +11,19 @@ import { useKapatmaSorusu, useTekYazim } from '../is-akisi.tsx';
 const SONUC_TONU = (s: KmRaporSatiri) => (s.son === null ? 'pasif' : s.son.uygun ? 'tamam' : 'hata');
 const SUTUNLAR: Sutun<KmRaporSatiri>[] = [
   { anahtar: 'no', baslik: 'No', hucre: (s) => s.no, hizala: 'sag', mono: true },
-  { anahtar: 'olcu', baslik: 'Ölçü', hucre: (s) => <>{s.nominal}{s.kritik && <> <Rozet ton="uyari">Kritik</Rozet></>}<span className="tc-km2-iki">{[s.resim, s.revizyon === null ? '' : `Rev ${s.revizyon}`].filter(Boolean).join(', ')}</span></> },
+  { anahtar: 'olcu', baslik: 'Ölçü', hucre: (s) => <div>{s.nominal}{s.kritik && <> <Rozet ton="uyari">Kritik</Rozet></>}<span className="tc-km2-iki">{[s.resim, s.revizyon === null ? '' : `Rev ${s.revizyon}`].filter(Boolean).join(', ')}</span></div> },
   { anahtar: 'sinir', baslik: 'Sınır', hucre: raporSiniri, kirilmaz: true },
-  { anahtar: 'olculen', baslik: 'Ölçülen', hucre: (s) => <>{raporDegeri(s)}{s.adet > 1 && <span className="tc-km2-iki">{[`${String(s.adet)} ölçüm`, s.enAz === null ? '' : raporAraligi(s)].filter(Boolean).join(': ')}</span>}</>, kirilmaz: true },
-  { anahtar: 'olcen', baslik: 'Alet ve ölçen', hucre: (s) => (s.son === null ? '' : <>{s.son.alet ?? 'Alet yazılmamış'}<span className="tc-km2-iki">{[s.son.kisi, tarihSaatMetni(s.son.zaman)].filter(Boolean).join(', ')}</span></>) },
+  { anahtar: 'olculen', baslik: 'Ölçülen', hucre: (s) => <div>{raporDegeri(s)}{s.adet > 1 && <span className="tc-km2-iki">{[`${String(s.adet)} ölçüm`, s.enAz === null ? '' : raporAraligi(s)].filter(Boolean).join(': ')}</span>}</div>, kirilmaz: true },
+  { anahtar: 'olcen', baslik: 'Alet ve ölçen', hucre: (s) => (s.son === null ? '' : <div>{s.son.alet ?? 'Alet yazılmamış'}<span className="tc-km2-iki">{[s.son.kisi, tarihSaatMetni(s.son.zaman)].filter(Boolean).join(', ')}</span></div>) },
   { anahtar: 'sonuc', baslik: 'Sonuç', hucre: (s) => <Rozet ton={SONUC_TONU(s)}>{raporSonucu(s)}</Rozet> },
 ];
 
 function Baglanti({ belge }: { belge: KmCikanBelge }) {
-  return <a href={`/api/kalite-merkezi/belge-kaydi/${String(belge.id)}/pdf`} target="_blank" rel="noopener">{belge.no}</a>;
+  return <a className="tc-km-baglanti" href={`/api/kalite-merkezi/belge-kaydi/${String(belge.id)}/pdf`} target="_blank" rel="noopener"><Simge ad="file" />{belge.no}</a>;
 }
 const BELGE_SUTUNLARI: Sutun<KmCikanBelge>[] = [
   { anahtar: 'no', baslik: 'Rapor', hucre: (b) => <Baglanti belge={b} />, kirilmaz: true },
-  { anahtar: 'cikaran', baslik: 'Çıkaran', hucre: (b) => <>{b.kisi ?? '—'}<span className="tc-km2-iki">{tarihSaatMetni(b.zaman)}</span></> },
+  { anahtar: 'cikaran', baslik: 'Çıkaran', hucre: (b) => <div>{b.kisi ?? '—'}<span className="tc-km2-iki">{tarihSaatMetni(b.zaman)}</span></div> },
   { anahtar: 'neden', baslik: 'Bekleyen varken çıkarma nedeni', hucre: (b) => b.neden ?? '' },
 ];
 
@@ -55,12 +55,14 @@ export function OlcumRaporuPenceresi({ uretimEmriId, emirNo, cikarabilir, kapat 
   const cikis = useKapatmaSorusu(yazilan !== '', kapat);
   const durum = veri && cikarmaDurumu(veri, yazilan);
   const r = veri?.rapor;
-  const nedenIster = veri !== undefined && cikarabilir && veri.kip === 'sor' && veri.bekleyen.length > 0 && !r!.satirlar.every((s) => s.son === null);
+  // Çıkan raporun penceresi yeniden çıkarmaya çağırmaz; yenisi için pencere yeniden açılır.
+  const cikti = cikar.isSuccess;
+  const nedenIster = veri !== undefined && cikarabilir && !cikti && veri.kip === 'sor' && veri.bekleyen.length > 0 && !r!.satirlar.every((s) => s.son === null);
   return (
     <>
       <Pencere
         acik tur="yan" baslik={`Ölçüm raporu · ${emirNo}`} kapat={() => { if (!cikar.isPending) cikis.kapat(); }}
-        alt={veri && r!.satirlar.length > 0 && (cikarabilir ? (
+        alt={veri && r!.satirlar.length > 0 && !cikti && (cikarabilir ? (
           <>
             <p className="tc-km2-rapor-alt" role="status">{durum!.metin}</p>
             <Dugme
@@ -71,7 +73,7 @@ export function OlcumRaporuPenceresi({ uretimEmriId, emirNo, cikarabilir, kapat 
         ) : <p className="tc-km2-rapor-alt">Raporu kalite yazma ya da onay yetkisi olan kişi çıkarır.</p>)}
       >
         <div className="tc-km2-rapor">
-          {cikar.isSuccess && <Bant ton="tamam" eylem={<Baglanti belge={cikar.data.belge} />}>Rapor çıktı.</Bant>}
+          {cikar.isSuccess && <Bant ton="tamam" baslik="Rapor çıktı" eylem={<Baglanti belge={cikar.data.belge} />}>PDF saklandı; sonraki ölçümler bu raporu değiştirmez.</Bant>}
           {cikar.isError && <Bant ton="hata">{hataIletisi(cikar.error, 'Rapor çıkarılamadı; yeniden deneyin.')}</Bant>}
           {veri === undefined || r === undefined
             ? sorgu.isError ? <DurumKutusu durum="hata" hata={sorgu.error} yenile={() => { void sorgu.refetch(); }} /> : <DurumKutusu durum="yukleniyor" />
@@ -79,7 +81,7 @@ export function OlcumRaporuPenceresi({ uretimEmriId, emirNo, cikarabilir, kapat 
               ? <DurumKutusu durum="bos" mesaj="Bu parçanın balonlanmış resmi yok. Resim ve modeller'de resmi balonlayın." />
               : (
                 <>
-                  {veri.bekleyen.length > 0 && (
+                  {veri.bekleyen.length > 0 && !cikti && (
                     <Bant ton="uyari" rol="note" baslik="Bu emirde karar bekleyen var">
                       <ul className="tc-km2-rapor-bekleyen">{veri.bekleyen.map((b) => <li key={b}>{b}</li>)}</ul>
                     </Bant>

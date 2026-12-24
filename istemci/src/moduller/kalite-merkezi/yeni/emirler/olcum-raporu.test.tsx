@@ -49,7 +49,8 @@ describe('Ölçüm raporu (4877 D4a)', () => {
     fireEvent.click(d); fireEvent.click(d);
     const cikan = await within(panel).findByRole('table', { name: 'Çıkmış raporlar' });
     expect(within(cikan).getByRole('link', { name: BELGE.no }).getAttribute('href')).toBe('/api/kalite-merkezi/belge-kaydi/5/pdf');
-    expect(within(panel).getByText('Rapor çıktı.')).toBeTruthy();
+    expect(within(panel).getByText('Rapor çıktı')).toBeTruthy();
+    expect(within(panel).queryByRole('button', { name: 'Raporu çıkar' })).toBeNull();
     expect(giden).toEqual([{ damga: 'd1' }]);
   });
 
