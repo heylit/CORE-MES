@@ -146,7 +146,7 @@ describe('Emir sayfası: tek işlem menüsü (4710)', () => {
     }
     await sayfa({
       kullanici: yonetici, emir: { ...EMIR, durum: 'bitti', bitis: '2027-01-10T08:00:00+00:00', saglamAdet: 40 } as Emir, smartes: smartes('core-yonetir'), adres: '?sekme=kayitlar',
-      uclar: { 'GET /smartes/devralma/5/kayitlar': () => json(200, { kayitlar: [{ zaman: '2030-01-02T08:00:00Z', kisiAd: 'Örnek Kişi', tur: 'devral', sayim: 'durdur', adet: 'kalsin', gerekce: 'ORN gerekçe', kapananSayim: 0, kapananHareket: 0, adimlar: [] }], kopmalar: [] }) },
+      uclar: { 'GET /smartes/devralma/5/kayitlar': () => json(200, { kayitlar: [{ zaman: '2030-01-02T08:00:00Z', kisiAd: 'Örnek Kişi', tur: 'devral', sayim: 'durdur', adet: 'kalsin', gerekce: 'ORN gerekçe', kapananSayim: 0, kapananHareket: 0, adimlar: [] }], kopmalar: [], satirlar: [] }) },
     });
     expect((await screen.findByRole('table', { name: 'SmartES yönetimi' })).textContent).toContain('ORN gerekçe');
     expect(maddeler()).toEqual([]);

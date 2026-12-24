@@ -163,15 +163,28 @@ describe('4850 emrin geçmişinde devralma', () => {
       zaman: '2030-01-02T08:00:00Z', kisiAd: 'Örnek Kişi', tur: 'devral', sayim: 'durdur', adet: 'getir', gerekce: 'ORN gerekçe', kapananSayim: 3, kapananHareket: 4,
       adimlar: [{ opNo: 10, smartesAdet: 60, coreAdet: 50, eklenen: 10, kapanan: 8, kapananFire: 2, durduruldu: true, kalmaNedeni: null }, { opNo: 20, smartesAdet: null, coreAdet: 5, eklenen: 0, kapanan: 0, kapananFire: 0, durduruldu: false, kalmaNedeni: 'ORN neden' }],
     };
-    sunucu(() => json(200, { kayitlar: [kayit], kopmalar: [] }));
+    sunucu(() => json(200, { kayitlar: [kayit], kopmalar: [], satirlar: [] }));
     sar(<YonetimKayitlari emirId={7} />);
     const t = (await screen.findByRole('table', { name: 'SmartES yönetimi' })).textContent;
     for (const m of ['Örnek Kişi', 'ORN gerekçe', "CORE'a devralındı; SmartES sayımı durduruldu", '3 kayıt (sayım ve fire), 4 hareket', 'OP 10: SmartES 60, CORE 50; 10 geçmiş üretim eklendi; yazılamamış 8 kapandı; yazılamamış 2 fire kapandı; SmartES işi durduruldu', 'OP 20: SmartES —, CORE 5; CORE adedi kaldı: ORN neden']) expect(t).toContain(m);
     cleanup();
-    const c = sunucu(() => json(200, { kayitlar: [], kopmalar: [] }));
+    const c = sunucu(() => json(200, { kayitlar: [], kopmalar: [], satirlar: [] }));
     sar(<YonetimKayitlari emirId={7} />);
     await waitFor(() => { expect(c).toHaveLength(1); });
     expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('SmartES satırı: kapalı ve güncellenmeyen satır yalnız ne yapılacağını, güncellenen satır gönderimi ve gitmeme nedenini yazar', async () => {
+    const satir = { opNo: 10, smartesNo: 'ORN-SM-10', acik: true, guncellenir: false, adimKapali: true, sonGonderim: null, bekliyor: false, neden: null };
+    const halleri: [Partial<YonetimKayitlariCevabi['satirlar'][number]>, string][] = [
+      [{}, 'SmartES’teki satır açık, orada kapatın'], [{ adimKapali: false }, 'Açık; iş bitince SmartES’te kapatın'], [{ acik: false }, 'Kapalı'],
+      [{ guncellenir: true, bekliyor: true }, 'Değişiklik sıradaki gönderimde gider'], [{ guncellenir: true, neden: 'ORN neden' }, 'GönderilemediORN neden'], [{ guncellenir: true, adimKapali: false }, 'Açık; emir adedi ve kapanış SmartES’e gider'],
+      [{ guncellenir: true }, 'Açık; adımı SmartES bitirdi, iş tamamsa orada kapatın'], [{ acik: false, adimKapali: false }, 'Kapalı; iş sürecekse SmartES’te yeniden açın'],
+    ];
+    sunucu(() => json(200, { kayitlar: [], kopmalar: [], satirlar: halleri.map(([x], i) => ({ ...satir, ...x, opNo: (i + 1) * 10 })) }));
+    sar(<YonetimKayitlari emirId={7} />);
+    const satirlar = within(await screen.findByRole('table', { name: 'SmartES satırları' })).getAllByRole('row').slice(1);
+    halleri.forEach(([, m], i) => { expect(satirlar[i]!.textContent).toContain(m); });
   });
 
   it('bağı koparılan iki emir de ötekine bağlanır', async () => {
@@ -180,7 +193,7 @@ describe('4850 emrin geçmişinde devralma', () => {
       adimlar: [{ opNo: 10, smartesAdet: 60, coreAdet: 65, kapanan: 3, kapananFire: 0 }],
     };
     for (const [emirId, oteki] of [[7, 8], [8, 7]] as const) {
-      sunucu(() => json(200, { kayitlar: [], kopmalar: [kopma] }));
+      sunucu(() => json(200, { kayitlar: [], kopmalar: [kopma], satirlar: [] }));
       sar(<YonetimKayitlari emirId={emirId} />);
       const tablo = await screen.findByRole('table', { name: 'SmartES bağı' });
       expect(within(tablo).getByRole('link').getAttribute('href')).toBe(`/uretim-emirleri/${String(oteki)}`);

@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { DevreyeDurumu, DevreyeListeSatiri } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
-import { devralinanSayimlari, devreyeEmirleri, type DevreyeEmriKaydi } from '../uretim-emirleri/disari.ts';
+import { devralinanSayimlari, devreyeEmirleri, kisininYonettikleri, type DevreyeEmriKaydi } from '../uretim-emirleri/disari.ts';
 import { adimFarklari, type AdimFarki } from './adim-farki.ts';
 import { TABAN_YOK } from './devreye-alma-kurallar.ts';
 import { bekleyenIstekler, kapananGirdiler, sonDevreyeAlmalar } from './sorgular/devreye-alma/sorgular.ts';
@@ -11,11 +11,14 @@ export interface EmirFarklari { tabansiz: boolean; adimlar: Map<number, AdimFark
 // Emirlerin adım farkları; sorgu sayısı emir sayısıyla büyümez.
 export async function emirFarklari(db: Db, emirler: readonly DevreyeEmriKaydi[]): Promise<Map<number, EmirFarklari>> {
   const farklar = await adimFarklari(db, emirler.map((e) => e.adimlar.map((a) => a.id)));
-  const devralinan = await devralinanSayimlari(db, emirler.map((e) => e.emir.id));
+  const idler = emirler.map((e) => e.emir.id);
+  const [coreda, kisinin] = [await devralinanSayimlari(db, idler), await kisininYonettikleri(db, idler)];
   return new Map(emirler.map((e) => {
     // 4850: CORE'a devralınan emirde adet kişinin kararıdır; SmartES ile kalan fark yeniden önerilmez.
-    if (devralinan.has(e.emir.id)) return [e.emir.id, { tabansiz: false, adimlar: new Map(e.adimlar.map((a) => [a.id, { ...farklar.get(a.id)!, fark: null, engel: null }])) }];
-    const adimlar = new Map(e.adimlar.map((a) => [a.id, farklar.get(a.id)!]));
+    if (kisinin.has(e.emir.id)) return [e.emir.id, { tabansiz: false, adimlar: new Map(e.adimlar.map((a) => [a.id, { ...farklar.get(a.id)!, fark: null, engel: null }])) }];
+    // CORE yönetiminde açılan emirde terminal de sayar: CORE'un önde olması beklenen hâldir, engel değildir.
+    const onde = (a: AdimFarki): AdimFarki => (coreda.has(e.emir.id) && a.fark !== null && a.fark < 0 ? { ...a, fark: null, engel: null } : a);
+    const adimlar = new Map(e.adimlar.map((a) => [a.id, onde(farklar.get(a.id)!)]));
     return [e.emir.id, { tabansiz: [...adimlar.values()].some((a) => a.tabansiz), adimlar }];
   }));
 }

@@ -72,6 +72,12 @@ export const yonetimKayitlariCevabi = z.object({
       opNo: tam, smartesAdet: tam.nullable(), coreAdet: tam, eklenen: tam, kapanan: tam, kapananFire: tam, durduruldu: z.boolean(), kalmaNedeni: z.string().nullable(),
     })),
   })),
+  // Devralınmış emrin SmartES'teki satırları. acik: SmartES'te kapanmamış; guncellenir: adet ve kapanış SmartES'e gider (ayar açık, SmartES sayımı sürüyor).
+  satirlar: z.array(z.object({
+    opNo: tam, smartesNo: z.string(), acik: z.boolean(), guncellenir: z.boolean(), adimKapali: z.boolean(), sonGonderim: zamanSemasi.nullable(),
+    // Sıradaki gönderimde gidecek değişiklik var; neden: son denemenin gitmeme nedeni.
+    bekliyor: z.boolean(), neden: z.string().nullable(),
+  })),
   // Emrin SmartES bağı koparılıp baştan alındıysa: bu emir eski ya da yeni emirdir.
   kopmalar: z.array(z.object({
     zaman: zamanSemasi, kisiAd: z.string().nullable(), gerekce: z.string(), kapananSayim: tam, kapananHareket: tam,

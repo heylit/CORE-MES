@@ -7,14 +7,16 @@ import type { DevralmaAdedi, DevralmaOnizlemesi, SmartesSayimSecimi, YonetimKayi
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { istasyonlar, makineler, uretimKaynaklari } from '../istasyonlar/disari.ts';
 import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
-import { adimSaglamVeRedleri, type DevralmaKaydi, devralmaOku, kopmaIzleri, yonetimiDevral, yonetimIzi } from '../uretim-emirleri/disari.ts';
+import { adimSaglamVeRedleri, devralinanSmartesAdimlari, type DevralmaKaydi, devralmaOku, kopmaIzleri, yonetimiDevral, yonetimIzi } from '../uretim-emirleri/disari.ts';
 import { ADET_YOK, ISTASYON_YOK, OKUMA_KAPALI, ortakPay } from './devralma-kurallar.ts';
 import { GECMIS_OKUNUYOR, sayimFarki, SAYIM_ESKI, TABAN_YOK } from './devreye-alma-kurallar.ts';
 import { AYNA_AYARI, SAYIM_AKTARIMI_AYARI } from './kurallar.ts';
 import { alimGrubuKilidi, aynaOkumaDurumu } from './sorgular.ts';
 import { emrinGruplari, kapanacaklar, type KapanacakOzeti, kuyruguKapat, kuyruguKilitle, okunanAdetler } from './sorgular/devralma/sorgular.ts';
 import { bekleyenIstek, devreyeAynasi, devreyeBekleyenleri, devreyeIstegiKapat, yazilanSayimDuzeltmeleri } from './sorgular/devreye-alma/sorgular.ts';
+import { tabanYaz } from './sorgular/satir-guncelleme/sorgular.ts';
 import { telafiNetleri } from './sorgular/telafi/sorgular.ts';
+import { satirDurumlari } from './satir-guncelleme.ts';
 import { kapananiTelafidenDus } from './telafi-dus.ts';
 
 // 4850: SmartES'ten gelen emri CORE'a devralma ve devralınan emirde SmartES'ten üretim girişini durdurma ya da alma. SmartES'e hiçbir şey yazılmaz.
@@ -154,6 +156,8 @@ async function uygula(db: Db, k: Kullanici, uretimEmriId: number, g: Istek, saat
       kalmaNedeni: g.adet === 'getir' ? a.engel : null,
     })),
   });
+  // SmartES satırına sonradan gidecek adet, bu andaki emir adedinden hesaplanır.
+  if (g.tur === 'devral') await tabanYaz(db, await devralinanSmartesAdimlari(db, uretimEmriId));
   return { emirNo: kayit.emir.no };
 }
 export const devral = (db: Db, k: Kullanici, uretimEmriId: number, g: { sayim: SmartesSayimSecimi; adet: DevralmaAdedi; gerekce: string; ozet: string }, saat = () => new Date()): Promise<{ emirNo: string }> =>
@@ -165,7 +169,7 @@ export const sayimiDegistir = (db: Db, k: Kullanici, uretimEmriId: number, g: { 
 export async function yonetimKayitlari(db: Db, uretimEmriId: number): Promise<YonetimKayitlariCevabi> {
   const kayitlar = await yonetimIzi(db, uretimEmriId);
   const kopmalar = await kopmaIzleri(db, uretimEmriId);
-  if (kayitlar.length + kopmalar.length === 0) return { kayitlar: [], kopmalar: [] };
+  if (kayitlar.length + kopmalar.length === 0) return { kayitlar: [], kopmalar: [], satirlar: [] };
   const kisiler = await kisiAdlari(db, [...new Set([...kayitlar, ...kopmalar].map((x) => x.kisiId))]);
-  return { kopmalar: kopmalar.map(({ kisiId, ...x }) => ({ ...x, kisiAd: kisiler.get(kisiId) ?? null })), kayitlar: kayitlar.map(({ kisiId, adimlar, ...x }) => ({ ...x, kisiAd: kisiler.get(kisiId) ?? null, adimlar: adimlar.map(({ isEmriId: _, ...a }) => a) })) };
+  return { satirlar: await satirDurumlari(db, uretimEmriId), kopmalar: kopmalar.map(({ kisiId, ...x }) => ({ ...x, kisiAd: kisiler.get(kisiId) ?? null })), kayitlar: kayitlar.map(({ kisiId, adimlar, ...x }) => ({ ...x, kisiAd: kisiler.get(kisiId) ?? null, adimlar: adimlar.map(({ isEmriId: _, ...a }) => a) })) };
 }

@@ -7,7 +7,7 @@ import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { AdimGirdisi, KomutCevabi } from '#paylasilan/sozlesme/rota.ts';
-import type { KopmaOnizlemesi, YonetimKayitlariCevabi } from '#paylasilan/sozlesme/smartes-devralma.ts';
+import type { DevralmaOnizlemesi, KopmaOnizlemesi, YonetimKayitlariCevabi } from '#paylasilan/sozlesme/smartes-devralma.ts';
 import { type DevreyeOnizlemesi, devreyeYazGovdesi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import { smartesBaglari } from '../../kablolama/smartes.ts';
 import { uretimEmirleriBaglari } from '../../kablolama/uretim-emirleri.ts';
@@ -16,7 +16,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirDevam, emirSayim, KOPMA_KOLLU, KOPMA_SIPARISLI } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirDevam, emirSayim } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { DEVRALMA_DEGISTI, DEVRALMA_YALNIZ_YONETICI, devral as devralKomutu, devralmaOnizle } from './devralma.ts';
 import { OKUMA_KAPALI } from './devralma-kurallar.ts';
@@ -26,8 +26,9 @@ import { smartesIstemcisiKur } from './istemci.ts';
 import { FAZLA_ONAYI, kopar, KOPMA_COK_IS, kopmaOnizle } from './kopma.ts';
 import { listeKayitlari } from './kurallar.ts';
 import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc, type SahteCevap, type SahteSmartes } from './sahte-smartes.ts';
-import { alimTuru, kaliteAmbarTuru, okumaTuru, rotaAdimCozucusuKaydet, smartesEmriAciciKaydet, yeniBekleyenBellegi, YENIDEN_KAPALI, YENIDEN_KART_YOK, YENIDEN_SATIR_YOK, YENIDEN_YOK_SAYILDI, yeniOkumaBellegi, type TurOrtami } from './servis.ts';
+import { alimTuru, gonderimTuru, kaliteAmbarTuru, okumaTuru, rotaAdimCozucusuKaydet, smartesEmriAciciKaydet, yeniBekleyenBellegi, YENIDEN_KAPALI, YENIDEN_KART_YOK, YENIDEN_SATIR_YOK, YENIDEN_YOK_SAYILDI, yeniOkumaBellegi, type TurOrtami } from './servis.ts';
 import { smartesTarihi } from './soap.ts';
+import { kapanacakEmirler } from './emir-kapanisi.ts';
 import { listeYaz } from './sorgular.ts';
 
 // 4850: SmartES emrinin bağını koparıp aynı işi baştan alma. Emir gerçek alım turuyla açılır, sayım ve hareketler sahte SmartES'ten gerçek okuma
@@ -160,6 +161,7 @@ describe('4850 SmartES bağını koparıp baştan alma (gerçek PostgreSQL, saht
   };
 
   const YOL = (e: Emir) => `/smartes/devralma/${String(e.id)}`;
+  const devralOku = (e: Emir) => tamam<DevralmaOnizlemesi>('GET', YOL(e));
   const onizle = (e: Emir) => tamam<KopmaOnizlemesi>('GET', `${YOL(e)}/kopar`);
   const uctan = (e: Emir, g: { ozet: string; fazlaOnayi?: boolean; kim?: string; kimlik?: string }) =>
     istek<{ yeniEmirId: number; yeniEmirNo: string }>('POST', `${YOL(e)}/kopar`, { gerekce: 'ORN gerekçe', ozet: g.ozet, fazlaOnayi: g.fazlaOnayi ?? false }, g.kim, g.kimlik);
@@ -238,6 +240,7 @@ describe('4850 SmartES bağını koparıp baştan alma (gerçek PostgreSQL, saht
     for (const b of [...smartesBaglari(), ...uretimEmirleriBaglari().filter((x) => x.ad.endsWith('SmartES bağını koparma'))]) { assert.ok(!b.eksik, b.ad); b.kur(); }
     sahte = await sahteSmartesAc();
     for (const a of ['smartes.baglanti', 'smartes.sayim-aktarimi', 'smartes.is-emri-senkronu', 'smartes.kalite-ambar-okumasi']) await ayar(a, true);
+    await ayar('smartes.yeni-emir-sahibi', 'smartes');
     await ortam.sahip.sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-01-01'");
     await ata('kullanici', onayciId, 'ORN-OP1');
     await ortam.sahip.sorgu("INSERT INTO smartes_is_emri_okuma (tek, acilis_ani) VALUES (true, '2026-01-01T00:00:00Z') ON CONFLICT (tek) DO UPDATE SET acilis_ani = EXCLUDED.acilis_ani");
@@ -377,11 +380,11 @@ describe('4850 SmartES bağını koparıp baştan alma (gerçek PostgreSQL, saht
        VALUES ('ORN-KP-1', 'onayli', $1, current_date, current_date + 3, 20, $2, $2, now()) RETURNING id`, [firma, yoneticiId]);
     const satir = await no('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar) VALUES ($1, 1, $2, 10) RETURNING id', [siparis, s.kart]);
     await kilitsiz('uretim_emri', () => o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2 WHERE id = $1', [s.id, satir]));
-    await durur('satış siparişi', s, KOPMA_SIPARISLI, null);
+    await durur('satış siparişi', s, /^Emir satış siparişine bağlı/, null);
     const k = await al(await duzUrun());
     await kilitsiz('uretim_emri', () => o().sahip.sorgu(
       `INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no, ust_emir_id, bolunme_sira) VALUES ('ORN-KOL', 'ORN-P', 'ORN', 1, $1, $2, $3, $4, 1)`, [k.urun.a.istasyonId, yoneticiId, k.kart, k.id]));
-    await durur('kol', k, KOPMA_KOLLU, null);
+    await durur('kol', k, /^Emrin açık kolu ya da partisi var/, null);
     const a = await al(await duzUrun());
     await o().sahip.sorgu("UPDATE stok_bakiye SET kalite_durumu = 'karar_bekliyor' WHERE konum_id IN (SELECT id FROM stok_konum WHERE istasyon_id = $1) AND statu_id IS NOT NULL", [a.urun.b.istasyonId]);
     await durur('ara parça', a, /çıktısının 40.* kadarı kullanılabilir stokta değil/, 'stok');
@@ -427,6 +430,8 @@ describe('4850 SmartES bağını koparıp baştan alma (gerçek PostgreSQL, saht
     d.durusta = simdi;
     await oku(e);
     const y = await kopart(e);
+    // Sonraki okuma aynı duruşu kendisi de yazar: kopmanın sıraya aldığı ondan önce sınanır.
+    assert.deepEqual((await acikKayit(y)).sort(), ['baslat:bekliyor', 'durdur:bekliyor']);
     await oku(y);
     assert.deepEqual([await acikKayit(y), await tek("SELECT durum, (SELECT string_agg(olay, ',' ORDER BY id) FROM uretim_olayi o WHERE o.is_emri_id = i.id) AS olaylar FROM uretim_emirleri_is_emri i WHERE id = $1", [y.adimlar[0]!.id])],
       [[], { durum: 'calisiyor', olaylar: 'durdur' }]);
@@ -555,7 +560,7 @@ describe('4850 SmartES bağını koparıp baştan alma (gerçek PostgreSQL, saht
     });
     await tur;
     const y: Emir = { ...e, id: r.yeniEmirId, no: r.yeniEmirNo, adimlar: await adimlari(r.yeniEmirId) };
-    // Kopmadan önce başlamış, hiç okunmamış kayıt: adedi açılış adedinin içindedir.
+    // Kopmadan önce başlamış, hiç okunmamış kaydın ilk adedi açılış adedinde sayılır, yazılmaz: aynadan sonra başlamışsa eksik kalan adet Devreye alma farkında görünür.
     assert.deepEqual([await core(e), await core(y), await acikKayit(y)], [100, 100, []]);
     const s = await onizle(y);
     const iki = await Promise.all([uctan(y, { ozet: s.ozet }), uctan(y, { ozet: s.ozet })]);
@@ -611,5 +616,112 @@ describe('4850 SmartES bağını koparıp baştan alma (gerçek PostgreSQL, saht
       assert.deepEqual([await sonra, hm - await bakiye(hammadde), await araParca(e), (await emirHali(e.id)).durum],
         once === 'devreye' ? [null, 100, 80, 'iptal'] : [DEVREYE_EMIR_YOK, 0, 80, 'iptal'], once);
     }
+  });
+
+  // Dilim 5: SmartES'ten alınan emrin sahibi CORE.
+  const coreSahipli = async (is: () => Promise<void>): Promise<void> => {
+    await ayar('smartes.yeni-emir-sahibi', 'core');
+    try { await is(); } finally { await ayar('smartes.yeni-emir-sahibi', 'smartes'); }
+  };
+  const kaynak = (y: Yer, k: string) => o().sahip.sorgu('UPDATE istasyon SET sayim_kaynagi = $2 WHERE id = $1', [y.istasyonId, k]);
+
+  test('T20: sahibi CORE olan yeni emir SmartES\'in açılış adediyle açılır, sonraki sayımı bir kez alır; ayar var olan emri ve sahibi SmartES olanı değiştirmez', async () => {
+    const eski = await al(await duzUrun());
+    await coreSahipli(async () => {
+      const e = await al(await duzUrun());
+      assert.deepEqual([await coreler(e), (await devralOku(e)).devralindi, (await devralOku(e)).sayim, (await devralOku(eski)).devralindi], [[100, 60, 20], true, 'al', false]);
+      const d = ac(e);
+      await say(e, d, 10);
+      await say(e, d, 10);
+      assert.deepEqual([await coreler(e), await acikKayit(e)], [[110, 60, 20], []]);
+      await alimTuru(o().vt, turOrtami());
+      assert.equal(await core(e), 110, 'açılış adedi ikinci kez yazılmaz');
+      assert.deepEqual((await o().sahip.sorgu<{ c: number; s: number }>('SELECT core_taban AS c, smartes_taban AS s FROM smartes_satir_guncelleme WHERE is_emri_id = ANY($1::int[])', [e.adimlar.map((a) => a.id)])).map((x) => [x.c, x.s]),
+        [[500, 500], [500, 500], [500, 500]], 'SmartES satırına gidecek adet emrin açıldığı adetten hesaplanır');
+      const y = await kopart(e);
+      assert.deepEqual([await coreler(y), (await devralOku(y)).devralindi], [[110, 60, 20], true]);
+      await say(y, d, 15);
+      assert.deepEqual([await core(e), await core(y), await acikKayit(y)], [110, 115, []]);
+    });
+  });
+
+  test('SmartES\'te kapanan satır, dokunulmamış yeni emri kapatır; bağı koparılıp yeniden alınanı kapatmaz', async () => {
+    await coreSahipli(async () => {
+      const [e, dokunulmamis] = [await al(await duzUrun()), await al(await duzUrun())];
+      const y = await kopart(e);
+      await o().sahip.sorgu('UPDATE smartes_is_emri SET pasif = true WHERE adim_id = ANY($1::int[])', [[y, dokunulmamis].flatMap((x) => x.adimlar.map((a) => a.id))]);
+      const adaylar = await o().vt.tx((db) => kapanacakEmirler(db));
+      assert.deepEqual([adaylar.includes(dokunulmamis.id), adaylar.includes(y.id)], [true, false]);
+    });
+  });
+
+  test('T21, T22: iki kaynaklı makinede çalışmayı kim başlattıysa o sayar; öteki kanalın adedi ikinci kez yazılmaz', async () => {
+    await coreSahipli(async () => {
+      const e = await al(await duzUrun());
+      assert.equal(await terminalBaslat(e), null);
+      assert.equal(await terminalSay(e, 10), null);
+      const d = ac(e);
+      await say(e, d, 10);
+      await say(e, d, 12);
+      assert.deepEqual([await core(e), await acikKayit(e)], [110, []]);
+      const f = await al(await duzUrun());
+      const g = ac(f);
+      await say(f, g, 10);
+      assert.match(await terminalSay(f, 5) ?? '', /SmartES/);
+      const elle = await istek('POST', `/adimli-emirler/${String(f.id)}/elle-hareket`, {
+        isEmriId: f.adimlar[0]!.id, baslangic: null, bitis: new Date(simdi).toISOString(), saglam: 5, hurda: 0, hurdaNedeniId: null, operatorId: terminalciId, makineId: yeri(f, 0).makineId, not: null, engelOnayi: true, // saat-serbest: sahte saat
+      });
+      assert.match(`${String(elle.durum)} ${elle.ham}`, /^409 .*SmartES/);
+      await say(f, g, 20);
+      assert.deepEqual([await core(f), await acikKayit(f)], [120, []]);
+    });
+  });
+
+  test('T21: açılış adedi olan ama SmartES\'te çalışmayan emri terminal sürdürür', async () => {
+    await coreSahipli(async () => {
+      const e = await al(await duzUrun());
+      const ilk = await terminalBaslat(e);
+      assert.deepEqual([ilk === null ? null : await terminalDevam(e), await terminalSay(e, 5), await core(e)], [null, null, 105], ilk ?? '');
+      const d = ac(e);
+      await say(e, d, 5);
+      assert.deepEqual([await core(e), await acikKayit(e)], [105, []]);
+      assert.deepEqual((await devreye(e)).adimlar.map((x) => [x.fark, x.engel])[0], [0, null]);
+      assert.equal(await terminalSay(e, 4), null);
+      await oku(e);
+      assert.deepEqual((await devreye(e)).adimlar.map((x) => [x.fark, x.engel])[0], [null, null], 'terminalde önde olan adım engel sayılmaz');
+      await say(e, d, 12);
+      assert.deepEqual([(await devreye(e)).adimlar[0]!.fark, await core(e)], [3, 109], 'SmartES öne geçerse fark kendiliğinden yazılmaz, önerilir');
+    });
+  });
+
+  test('T23: yalnız SmartES sayan makinede terminal, yalnız terminal sayan makinede SmartES yazmaz', async () => {
+    await coreSahipli(async () => {
+      for (const [k, beklenen] of [['smartes', 110], ['terminal', 107]] as const) {
+        const u = await duzUrun();
+        await kaynak(u.a, k);
+        const e = await al(u);
+        if (k === 'terminal') assert.deepEqual([await terminalBaslat(e), await terminalSay(e, 7)], [null, null]);
+        else assert.match(await terminalBaslat(e) ?? '', /SmartES/);
+        await say(e, ac(e), 10);
+        assert.equal(await core(e), beklenen, k);
+        if (k === 'smartes') assert.match(await terminalSay(e, 7) ?? '', /SmartES/);
+        assert.equal(await core(e), beklenen, k);
+      }
+    });
+  });
+
+  test('T24: sahibi CORE olan emir için SmartES\'te iş emri açılmaz; ayar SmartES ise emir CORE\'da kilitlidir', async () => {
+    const kilitli = await al(await duzUrun());
+    assert.match(await terminalBaslat(kilitli) ?? '', /SmartES/);
+    await coreSahipli(async () => {
+      const e = await al(await duzUrun());
+      assert.equal(await terminalBaslat(e), null);
+      assert.equal(await terminalSay(e, 10), null);
+      sahte.isleyiciler.set('OperationList', () => tablo(DUZ.map(([CODE]) => ({ CODE, NAME: 'ORN' }))));
+      sahte.cagrilar.length = 0;
+      for (let i = 0; i < 3; i += 1) { simdi += 5 * DK; assert.equal((await gonderimTuru(o().vt, turOrtami())).tur, 'islendi'); }
+      assert.deepEqual(sahte.cagrilar.filter((c) => /Create|Update|Insert/i.test(c.metot)).map((c) => c.metot), []);
+      assert.deepEqual(await o().sahip.sorgu('SELECT durum, son_hata FROM smartes_giden WHERE is_emri_id = ANY($1::int[])', [e.adimlar.map((a) => a.id)]), []);
+    });
   });
 });

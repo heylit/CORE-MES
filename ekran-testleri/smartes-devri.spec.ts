@@ -60,7 +60,11 @@ async function sahte(page: Page, devralinmis: boolean, engelli = false) {
       return void r.fulfill({ json: { kopmalar: durum.kopan === null ? [] : [{
         zaman: AN, kisiAd: 'ORN Yönetici', gerekce: 'ORN baştan sayılacak', kapananSayim: 21, kapananHareket: 3, eski: { id: 999_999, no: 'ORN-UE-1' }, yeni: { id: uretimEmriId, no: 'ORN-UE-2' },
         adimlar: [{ opNo: 10, smartesAdet: 60, coreAdet: 40, kapanan: 20, kapananFire: 2 }, { opNo: 20, smartesAdet: 55, coreAdet: 70, kapanan: 0, kapananFire: 0 }],
-      }], kayitlar: !durum.devralindi ? [] : [{
+      }], satirlar: !durum.devralindi ? [] : [
+        { opNo: 10, smartesNo: 'ORN-SM-10', acik: false, guncellenir: true, adimKapali: true, sonGonderim: AN, bekliyor: false, neden: null },
+        { opNo: 20, smartesNo: 'ORN-SM-20', acik: true, guncellenir: true, adimKapali: false, sonGonderim: null, bekliyor: true, neden: 'SmartES\'te bu satır bulunamadı; yenisi açılmaz.' },
+        { opNo: 30, smartesNo: 'ORN-SM-30', acik: true, guncellenir: false, adimKapali: true, sonGonderim: null, bekliyor: false, neden: null },
+      ], kayitlar: !durum.devralindi ? [] : [{
         zaman: AN, kisiAd: 'ORN Yönetici', tur: 'devral', sayim: durum.sayim, adet: 'getir', gerekce: 'ORN adetler SmartES’te doğru', kapananSayim: 21, kapananHareket: 3,
         adimlar: [{ opNo: 10, smartesAdet: 60, coreAdet: 40, eklenen: 20, kapanan: 20, kapananFire: 2, durduruldu: true, kalmaNedeni: null }, { opNo: 30, smartesAdet: null, coreAdet: 10, eklenen: 0, kapanan: 0, kapananFire: 0, durduruldu: false, kalmaNedeni: 'SmartES adedi yok.' }],
       }] } });
@@ -135,8 +139,10 @@ test('devralınan emir: SmartES sayımı durdurulur, geçmişte devralma görün
   expect(yazmalar).toEqual([{ sayim: 'durdur', gerekce: 'ORN gerekçe', ozet: 'a'.repeat(64) }]);
   await page.goto(`${page.url().split('?')[0]!}?sekme=kayitlar`);
   await expect(page.getByRole('table', { name: 'SmartES yönetimi' })).toBeVisible();
-  await page.getByRole('table', { name: 'SmartES yönetimi' }).scrollIntoViewIfNeeded();
+  await page.getByRole('heading', { name: 'SmartES satırları' }).evaluate((x) => { x.scrollIntoView({ block: 'center' }); });
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await resim(page, 'satirlar');
+  await page.getByRole('table', { name: 'SmartES yönetimi' }).scrollIntoViewIfNeeded();
   await resim(page, 'gecmis');
   expect(ag.hatalar).toEqual([]);
 });

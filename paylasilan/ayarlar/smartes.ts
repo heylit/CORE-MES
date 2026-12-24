@@ -49,6 +49,19 @@ export const SMARTES_AYARLARI = {
     baslik: 'SmartES: proje gönderimi',
     aciklama: 'Açıkken projesi olan üretim emrinin iş emirleri SmartES\'e proje koduyla gider. Proje SmartES\'te yoksa önce proje açılır (kod ve adın ilk 50 karakteri); açılana kadar o emrin iş emirleri bekler. Açılınca projeli açık iş emirleri bir kez yeniden gönderilir; projesiz emirler değişmez.',
   },
+  'smartes.yeni-emir-sahibi': {
+    modul: 'smartes', tur: 'secim', varsayilan: 'core', secenekler: [{ deger: 'core', etiket: 'CORE' }, { deger: 'smartes', etiket: 'SmartES' }],
+    baslik: 'SmartES\'ten alınan emrin sahibi',
+    aciklama: 'CORE: SmartES\'ten yeni alınan emir CORE\'da düzenlenir, başlatılır ve bitirilir; SmartES\'in sayımı da gelmeye devam eder. SmartES: emir SmartES\'ten yönetilir, CORE\'da kilitlidir; yönetici isterse emir sayfasından devralır. Var olan emirler değişmez.',
+  },
+  // 4850: SmartES'in var olan satırı güncelleme çağrısına verdiği cevap canlıda denenmedi; denenene kadar kapalı gelir.
+  'smartes.devralinan-guncelleme': {
+    modul: 'smartes',
+    tur: 'boolean',
+    varsayilan: false,
+    baslik: 'SmartES: devralınan emrin satırını güncelleme',
+    aciklama: 'Açıkken CORE\'a devralınmış ve üretimi SmartES\'ten gelmeye devam eden emrin adedi değişince SmartES\'teki var olan satır güncellenir; adımı CORE\'da bir kişi bitirince ya da emir iptal olunca kapatılır. Bitişi SmartES\'ten gelen adımın satırı kapatılmaz. SmartES\'te elle değiştirilmiş adet ezilmez, yeni iş emri açılmaz, kapanmış satır yeniden açılmaz; gönderilemezse nedeni emrin Kayıtlar sekmesinde yazar. Kapalıyken satırı SmartES\'te elle kapatırsınız.',
+  },
   'smartes.makine-okumasi': {
     modul: 'smartes',
     tur: 'boolean',
