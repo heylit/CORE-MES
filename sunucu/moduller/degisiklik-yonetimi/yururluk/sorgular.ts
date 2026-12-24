@@ -105,7 +105,7 @@ export async function kayitEkle(db: Db, k: {
 }
 
 // Yürürlükten inen revizyonun parçaları işaretlenir, yürürlüğe girenin işareti kalkar; ardından reddedilmiş kayıtların hâli parçalarına uyar.
-export async function yururlukteOlaniYaz(db: Db, g: { ogeTuru: OgeTuru; girenId: number; inenId: number | null; malzemeIdleri: readonly number[] }): Promise<void> {
+export async function yururlukteOlaniYaz(db: Db, g: { ogeTuru: OgeTuru; girenId: number | null; inenId: number | null; malzemeIdleri: readonly number[] }): Promise<void> {
   const etkilenen = (await db.sorgu<{ kayitId: number }>(
     `UPDATE degisiklik_yonetimi_yururluk_parcasi SET yerine_zamani = CASE WHEN revizyon_id = $2 THEN NULL ELSE now() END
       WHERE oge_turu = $1 AND malzeme_id = ANY($4::int[])

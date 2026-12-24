@@ -99,6 +99,10 @@ export async function ecoKapisi(db: Db, g: YururlukKapisiGirdisi): Promise<Yurur
 }
 export type EcoKapisi = typeof ecoKapisi;
 
+// Teknik resim malzemeden kalkınca ya da arşive girince reddedilmiş kaydın işi o parçada biter; geri gelince sürer. Bağı kablolama kurar.
+export const cizimYururluguDegisti = (db: Db, g: { revizyonId: number; malzemeIdleri: readonly number[]; yururlukte: boolean }): Promise<void> =>
+  s.yururlukteOlaniYaz(db, { ogeTuru: 'cizim', girenId: g.yururlukte ? g.revizyonId : null, inenId: g.yururlukte ? null : g.revizyonId, malzemeIdleri: g.malzemeIdleri });
+
 /* ---------------- Kayıt ---------------- */
 
 async function kaydiAl(db: Db, id: number, kilitle = false): Promise<YururlukKaydi> {

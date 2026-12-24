@@ -565,6 +565,14 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
       assert.equal((await bagla({ emirsizOnay: true })).statusCode, 200);
       assert.deepEqual([await halleri(ucuncu), await halleri(ikinci)], [['bekliyor'], []]);
     });
+    // Bağı kaldırılıp yeniden kurulan resmin kaydı vardır: Durdurur'da da sorulmaz, ikinci kayıt açılmaz.
+    await ayarliyken('teknik-resim', 'durdur', async () => {
+      const surum = async () => (await oku('sistem', `/cizimler/${kaynak.id}`)).json<{ surum: number }>().surum;
+      const kaldir = await yaz('sistem', `/cizimler/${kaynak.id}/bag-kaldir`, { hedefModul: 'malzemeler', hedefId: ucuncu, surum: await surum() });
+      assert.equal(kaldir.statusCode, 200, kaldir.body);
+      const yeniden = await bagla({ surum: await surum() });
+      assert.deepEqual([yeniden.statusCode, await halleri(ucuncu)], [200, ['bekliyor']], yeniden.body);
+    });
   });
 
   test('A16, A27, A40: iki parçalı resim tek kayıt açar; reddedilen kayıt bir parçada yerine yenisi girse de öteki parça için açık kalır', async () => {
@@ -581,13 +589,26 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     assert.equal(await tekKayit(p2), id);
     await reddet(id);
     assert.deepEqual((await kayit(id)).malzemeler.map((m) => m.yururlukte), [true, true]);
-    // p1'de resmin yerine başka resim yürürlüğe girer: p2'de reddedilen resim sürüyor.
-    await o().sahip.sorgu('UPDATE degisiklik_yonetimi_yururluk_parcasi SET yerine_zamani = now() WHERE kayit_id = $1 AND malzeme_id = $2', [id, p1]);
+    const belge = async () => (await oku('sistem', `/cizimler/${b.id}`)).json<{ surum: number }>();
+    const belgeKomutu = async (ad: string, ek: object = {}) => {
+      const c = await yaz('sistem', `/cizimler/${b.id}/${ad}`, { surum: (await belge()).surum, ...ek });
+      assert.equal(c.statusCode, 200, c.body);
+    };
+    // Arşivdeki resim hiçbir parçada yürürlükte değildir; arşivden çıkınca reddedilen iş geri gelir.
+    await belgeKomutu('arsivle');
+    assert.deepEqual([(await kayit(id)).hal, await gorevler('planlama', id)], ['yerine_gecti', []]);
+    await belgeKomutu('arsivden-cikar');
+    assert.equal((await kayit(id)).hal, 'reddedildi');
+    // p1'den resim kaldırılır: p2'de reddedilen resim sürüyor.
+    await belgeKomutu('bag-kaldir', { hedefModul: 'malzemeler', hedefId: p1 });
     const x = await kayit(id);
     assert.deepEqual([x.hal, x.malzemeler.filter((m) => m.yururlukte).map((m) => m.malzemeId)], ['reddedildi', [p2]]);
     const gorev = (await oku('planlama', `${K}/gorevlerim`)).json<GorevlerimCevabi>().gorevler.find((g) => g.tur === 'yururluk' && g.id === id);
     const kod = (malzemeId: number): string => x.malzemeler.find((m) => m.malzemeId === malzemeId)?.kod ?? '';
     assert.ok(gorev?.baslik.includes(kod(p2)) && !gorev.baslik.includes(kod(p1)), gorev?.baslik);
+    // Yeniden bağlanınca aynı kayıt o parçada da yürürlüğe döner.
+    await belgeKomutu('bag-ekle', { hedefModul: 'malzemeler', hedefId: p1 });
+    assert.deepEqual([await tekKayit(p1), (await kayit(id)).malzemeler.map((m) => m.yururlukte)], [id, [true, true]]);
     b = resimler(0, await oku('sistem', `/cizimler/malzemeler/${p1}/belgeler`));
     assert.equal((await resimRevizyonu(p1, b)).statusCode, 200);
     assert.deepEqual([(await kayit(id)).hal, await gorevler('planlama', id)], ['yerine_gecti', []]);

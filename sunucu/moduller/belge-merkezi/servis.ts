@@ -169,9 +169,10 @@ export async function belgeGuncelle(db: Db, id: number, g: BelgeGuncelleGovdesi)
 }
 
 export async function belgeArsivi(db: Db, id: number, surum: number, aktif: boolean): Promise<BelgeAyrintisi> {
-  await kilitliBelge(db, id);
+  const b = await kilitliBelge(db, id);
   await surumluGuncelle({ guncelle: () => sorgular.belgeAktifligi(db, id, surum, aktif), varMi: () => sorgular.belgeVarMi(db, id) });
   await modelYayinGorevi(db, id, null);
+  await yururlukBildir(db, b, await bagliMalzemeler(db, id), aktif);
   return belgeAyrintisi(db, id);
 }
 
@@ -211,6 +212,20 @@ export function ecoKapisiKaydet(k: CizimEcoKapisi): () => void {
   const onceki = ecoKapisi;
   ecoKapisi = k;
   return () => { ecoKapisi = onceki; };
+}
+
+// 4952: teknik resmin yayındaki revizyonu bağ kaldırılınca ya da belge arşive alınınca o malzemelerde yürürlükten iner, arşivden çıkınca döner.
+export type CizimYururlukDinleyicisi = (db: Db, g: { revizyonId: number; malzemeIdleri: readonly number[]; yururlukte: boolean }) => Promise<void>;
+let yururlukDinleyicisi: CizimYururlukDinleyicisi | null = null;
+export function cizimYururluguDinle(d: CizimYururlukDinleyicisi): () => void {
+  const onceki = yururlukDinleyicisi;
+  yururlukDinleyicisi = d;
+  return () => { yururlukDinleyicisi = onceki; };
+}
+async function yururlukBildir(db: Db, b: { id: number; tur: BelgeTuru }, malzemeIdleri: readonly number[], yururlukte: boolean): Promise<void> {
+  if (yururlukDinleyicisi === null || b.tur !== 'teknik-resim' || malzemeIdleri.length === 0) return;
+  const yayinda = await sorgular.yayindakiRevizyon(db, b.id);
+  if (yayinda !== null) await yururlukDinleyicisi(db, { revizyonId: yayinda.id, malzemeIdleri, yururlukte });
 }
 
 const revizyonEtiketi = (r: { sira: number; antetRev: string | null }): string => r.antetRev ?? revizyonHarfi(r.sira);
@@ -380,9 +395,10 @@ export async function malzemeSecimi(db: Db, ara: string): Promise<MalzemeSecimiC
 export async function bagKaldir(db: Db, id: number, g: { hedefModul: BagModulu; hedefId: number; surum: number }): Promise<BelgeAyrintisi> {
   const red = merkezBagKaldirmaReddi(g.hedefModul);
   if (red !== null) throw dogrulama(red, 'hedefModul');
-  await kilitliBelge(db, id);
+  const b = await kilitliBelge(db, id);
   await surumuIlerlet(db, id, g.surum);
   if (!(await sorgular.bagSil(db, id, g.hedefModul, g.hedefId))) throw bulunamadi('Bağ bulunamadı.');
+  if (g.hedefModul === 'malzemeler') await yururlukBildir(db, b, [g.hedefId], false);
   return belgeAyrintisi(db, id);
 }
 
