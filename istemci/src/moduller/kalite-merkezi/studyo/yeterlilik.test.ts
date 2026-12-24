@@ -25,7 +25,7 @@ describe('Proses yeterliliği (3848-5)', () => {
     expect(b1.cp).toBeCloseTo(0.376, 3); expect(b1.cpk).toBeCloseTo(0.188, 3);
     expect(b1.pp).toBeCloseTo(0.57735, 4); expect(b1.ppk).toBeCloseTo(0.28868, 4);
     const b2 = s[0]!;
-    expect([b2.sinif, b2.cp, b2.pp, b2.tolerans]).toEqual(['CC', null, null, '≤ 10.1']);
+    expect([b2.sinif, b2.cp, b2.pp, b2.tolerans]).toEqual(['CC', null, null, '≤ 10,1']);
     expect(b2.cpk).toBeCloseTo(0.188, 3); expect(b2.ppk).toBeCloseTo(0.28868, 4);
     expect([s[2]!.durum, s[2]!.ppk]).toEqual(['sinir-yok', null]);
   });

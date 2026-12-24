@@ -58,7 +58,7 @@ export function yeterlilikKur(resim: { balonlar: readonly YeterlilikBalonu[] }, 
     const uzun = st.ort === undefined ? { c: null, k: null } : endeks(st.ort, st.ss, alt, ust);
     const sinif = b.sinif ?? (b.kritik ? 'Kritik' : null);
     return {
-      no: b.no, olcu: b.nominal, sinif, tolerans: toleransMetni(b), n: st.n, emirSayisi: o?.emirSayisi ?? 0, kirpildi: o?.kirpildi ?? false,
+      no: b.no, olcu: b.nominal, sinif, tolerans: b.tolerans || toleransMetni(b).replaceAll('.', ','), n: st.n, emirSayisi: o?.emirSayisi ?? 0, kirpildi: o?.kirpildi ?? false,
       ort: st.ort ?? null, cp: kisa.c, cpk: kisa.k, pp: uzun.c, ppk: uzun.k,
       durum: yeterlilikDurumu({ alt, ust, n: st.n, kontrolde: st.kontrolde, ppk: uzun.k }, e),
     };

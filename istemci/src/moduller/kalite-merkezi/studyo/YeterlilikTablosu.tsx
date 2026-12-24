@@ -22,7 +22,7 @@ const SUTUNLAR: readonly Sutun<YeterlilikSatiri>[] = [
 ];
 
 // 3848-5 proses yeterliliği (Cp/Cpk) tablosu: salt okuma. Resim ve modeller penceresi ile Ölçüm analizi aynı tabloyu gösterir.
-export function YeterlilikTablosu({ resim, satirSec }: { resim: KmResim; satirSec?: (s: YeterlilikSatiri) => void }) {
+export function YeterlilikTablosu({ resim, satirSec, secili = null }: { resim: KmResim; satirSec?: (s: YeterlilikSatiri) => void; secili?: number | null }) {
   const veri = useYeterlilik(resim.id);
   const e = veri.data?.esikler;
   const satirlar = veri.data ? yeterlilikKur(resim, veri.data.balonlar, veri.data.esikler) : [];
@@ -36,7 +36,7 @@ export function YeterlilikTablosu({ resim, satirSec }: { resim: KmResim; satirSe
       {veri.isError ? <DurumKutusu durum="hata" hata={veri.error} yenile={() => { void veri.refetch(); }} />
         : veri.isPending ? <DurumKutusu durum="yukleniyor" />
           : <Tablo etiket="Proses yeterliliği" kip="kayit" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok."
-            {...(satirSec ? { satirSec } : {})} arac={{ csv: { ad: `yeterlilik-${String(resim.id)}`, satirlar } }} />}
+            {...(satirSec ? { satirSec } : {})} satirTuru={(s) => (s.no === secili ? 'secili' : undefined)} arac={{ csv: { ad: `yeterlilik-${String(resim.id)}`, satirlar } }} />}
     </>
   );
 }
