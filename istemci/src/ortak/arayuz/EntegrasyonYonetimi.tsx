@@ -250,7 +250,7 @@ export function EntegrasyonYonetimi({ ad, kok, araclar }: Ozellikler) {
           <Dugme simge="rotate" aria-label="Yenile" yukleniyor={y.isFetching} onClick={() => { void y.refetch(); }} />
           {yazabilir && <Dugme simge="gauge" yukleniyor={test.isPending} disabled={!b.acik || !b.tanimli} onClick={() => test.mutate()}>Bağlantıyı test et</Dugme>}
           {yazabilir && (b.acik
-            ? <Dugme tur="tehlike" simge="x" disabled={ayarKilidi} onClick={() => setKesOnayi(true)}>Bağlantıyı kes</Dugme>
+            ? <Dugme simge="x" disabled={ayarKilidi} onClick={() => setKesOnayi(true)}>Bağlantıyı kes</Dugme>
             : <Dugme simge="bolt" disabled={ayarKilidi} onClick={() => ayar.mutate({ anahtar: b.anaAyar, deger: true, beklenen: false })}>Bağlantıyı aç</Dugme>)}
         </div>
         {b.sonTest?.ileti && <p className="tc-ey-not tc-ey-serit-tam">{b.sonTest.ileti}</p>}

@@ -68,6 +68,16 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     expect(await screen.findByText(/1 kayıt onaylandı ve üretim emrine işlendi/)).toBeTruthy();
   });
 
+  it('4969: bilgisayarda yana kayan tablodur, dar ekranda karar düğmeleri kartta kalır', async () => {
+    for (const genis of [true, false]) {
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: genis && q.includes('min-width: 1024px'), addEventListener: () => {}, removeEventListener: () => {} }));
+      ac(ONAYCI);
+      const tablo = await screen.findByRole('table', { name: 'Onay bekleyen SmartES kayıtları' });
+      expect(tablo.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(genis);
+      cleanup();
+    }
+  });
+
   it('red nedeni yazılmadan reddedilmez; nedenle reddedilir; son kararlar görünür', async () => {
     const cagrilar = ac(ONAYCI);
     expect(await screen.findByText('ORN neden', { exact: false })).toBeTruthy();
@@ -138,13 +148,13 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     const bekleyen = { satirlar: [
       satir({ id: 4, smartesId: 14, tur: 'hurda', adet: 2, dogrudan: true, bekleme: 'fire-eslenmedi', fireAdi: 'ORN Kırık', emirNo: 'ORN-UE-4' }),
       satir({ id: 5, smartesId: 15, adet: -11, duzeltme: true, dogrudan: true, bekleme: 'eksi-fark', emirNo: 'ORN-UE-5' }),
-    ], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'dogrudan' } as AdetOnaylariCevabi;
+    ], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'dogrudan', sayimIslenisi: 'ORN işleniş cümlesi.' } as AdetOnaylariCevabi;
     const yazilamayan = { satirlar: [
       satir({ id: 6, smartesId: 16, adet: 5, dogrudan: true, durum: 'hata', hata: 'Bu adım çalışmıyor; önce başlatın.', emirNo: 'ORN-UE-6' }),
       satir({ id: 7, smartesId: 17, adet: 3, dogrudan: true, bekleme: 'kisi-eslenmedi', emirNo: 'ORN-UE-7' }),
     ], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'dogrudan' } as AdetOnaylariCevabi;
     const cagrilar = ac(ONAYCI, bekleyen, yazilamayan);
-    expect(await screen.findByText(/SmartES sayımları onaysız, okunduğu turda üretim emrine ve stoğa yazılıyor/)).toBeTruthy();
+    expect(await screen.findByText(/^ORN işleniş cümlesi\. Burada yalnız onaylı kipte gelmiş eski kayıtlar/)).toBeTruthy();
     const onay = await screen.findByRole('table', { name: 'Onay bekleyen SmartES kayıtları' });
     expect(within(onay).getByText(/Fire adı eşlenmedi; Eşlemeler > Fire’de eşlenince kendiliğinden yazılır/)).toBeTruthy();
     expect(within(onay).getByText(/SmartES sayacı düştü; onaylanırsa sağlamdan düşer/)).toBeTruthy();

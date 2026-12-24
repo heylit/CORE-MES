@@ -122,6 +122,7 @@ describe('tezgâh alan seçimi (kart 4624 bölüm 2, gerçek PostgreSQL)', () =>
     assert.equal(yok.statusCode, 400, yok.body);
     assert.equal((await istek('POST', '/tezgah-baglantisi/deneme/esleme/ORN-YOK/alanlar', { secimler: SECIMSIZ })).statusCode, 404);
     assert.equal((await alanlar({ isMiliYuku: 'xload' }, yetkisiz)).statusCode, 403);
+    assert.equal((await istek('GET', '/tezgah-baglantisi/deneme/sayim-yazimi', undefined, yetkisiz)).statusCode, 403);
     assert.equal((await esleme())?.alanlar.find((a) => a.alan === 'isMiliYuku')?.secili, null);
   });
 });

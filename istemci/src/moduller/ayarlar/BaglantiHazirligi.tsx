@@ -43,6 +43,7 @@ interface Akis {
   anahtar: string;
   baslik: string;
   aciklama: string;
+  teknik?: string | null | undefined;
   durum: BaglantiAkisDurumu;
   sayilar: string | null;
   sonHata: string | null;
@@ -81,6 +82,7 @@ function AkisGrubu({ baslik, simge, akislar, kontrol }: { baslik: string; simge:
               </div>
               <p className="tc-ayar-aciklama">{a.aciklama}</p>
               {a.sayilar && <p className="tc-ayar-aciklama">{a.sayilar}</p>}
+              {a.teknik != null && <AcilirBolum baslik="Ayrıntı"><p className="tc-hazirlik-teknik">SmartES komutu: {a.teknik}</p></AcilirBolum>}
               {a.sonHata && <p className="tc-hazirlik-hata">Son okuma: {a.sonHata}</p>}
             </li>
           );
@@ -225,7 +227,7 @@ export function SmartesHazirligi() {
       baslik="SmartES MES"
       baglanti={d.baglanti}
       ortam={[
-        ['Servis adresi', d.ortam.adres ?? 'Tanımlı değil (TMIV2_SMARTES_ADRESI)'],
+        ['Servis adresi', d.ortam.adres ?? 'Tanımlı değil; sunucu kurulumunda TMIV2_SMARTES_ADRESI ile verilir'],
         ['Ad alanı', d.ortam.adAlani ?? 'Varsayılan'],
       ]}
       ayarlar={[['SmartES bağlantısı', d.baglanti !== 'kapali']]}
@@ -234,7 +236,7 @@ export function SmartesHazirligi() {
         { baslik: 'SmartES → CORE', simge: 'download', akislar: akis('smartes-tmi') },
       ]}
       kontrol={{ veri: k.data, yukleniyor: k.isFetching, hata: k.isError ? k.error : null, dene: () => { void k.refetch(); } }}
-      not="Deneme yalnız okur: servis tanımı (WSDL), parametre adları ve son bir saatin üretim listesi. Okunan satır kaydedilmez, işaretlenmez; MES verisi değişmez."
+      not="Deneme yalnız okur: servisin tanımı ve son bir saatin üretim listesi. Okunan satır kaydedilmez, işaretlenmez; MES verisi değişmez."
     />
   );
 }
