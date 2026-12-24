@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IsTakibiCevabi, TakipAdimi } from '#paylasilan/sozlesme/is-takibi.ts';
 import type { Is } from './tipler.ts';
-import { bekleyenIsMetni, siradakiIs, type TakipOzeti } from './siradaki-is.ts';
+import { bekleyenIsMetni, ekrandakiBekleyen, siradakiIs, type TakipOzeti } from './siradaki-is.ts';
 
 const is = (isEmriId: number, state: string, emirId = 1): Is => ({ no: `UE-DENEME-${String(emirId)}`, state, pkg: { id: `tmi-ie-${String(isEmriId)}`, tmi: { emirId, isEmriId } } }) as unknown as Is;
 const adim = (isEmriId: number, opNo: number, durum: TakipAdimi['durum'], fason = false): TakipAdimi =>
@@ -22,7 +22,7 @@ describe('sıradaki iş seçimi', () => {
   it('uygun iş yoksa seçmez, beklenen fason adımı söyler', () => {
     const s = siradakiIs([is(10, 'done'), is(30, 'queued')], 0, takip({ 30: 'onceki' }, rota('tamam')));
     expect(s.sira).toBe(-1);
-    expect(bekleyenIsMetni(s.bekleyen!)).toBe('UE-DENEME-1 önceki adımı bekliyor · Op 20 Kaplama (fason)');
+    expect(bekleyenIsMetni(s.bekleyen!)).toBe('Op 20 Kaplama (fason) bekleniyor · UE-DENEME-1');
   });
 
   it('bu terminalde yeni biten adım pano okunmadan bitmiş sayılır; ardındaki iş seçilir', () => {
@@ -33,7 +33,16 @@ describe('sıradaki iş seçimi', () => {
   it('rotasında açık adım görünmeden bekleyen iş (birleşen kol) seçilmez, neden uydurulmaz', () => {
     const s = siradakiIs([is(10, 'done'), is(20, 'queued')], 0, takip({ 20: 'onceki' }, [adim(10, 10, 'tamam'), adim(20, 20, 'bekliyor')]));
     expect(s.sira).toBe(-1);
-    expect(bekleyenIsMetni(s.bekleyen!)).toBe('UE-DENEME-1 önceki adımı bekliyor');
+    expect(bekleyenIsMetni(s.bekleyen!)).toBe('Önceki adım bekleniyor · UE-DENEME-1');
+  });
+
+  it('ekrandaki başlamamış işin beklediği adım söylenir; başlamış işte ve sırası gelmiş işte söylenmez', () => {
+    const t = takip({ 30: 'onceki', 90: 'baslayabilir' }, rota('tamam'));
+    const isler = [is(30, 'queued'), is(90, 'queued', 9), is(30, 'running')];
+    expect(ekrandakiBekleyen(isler, 0, t)?.adim?.opNo).toBe(20);
+    expect(ekrandakiBekleyen(isler, 1, t)).toBeNull();
+    expect(ekrandakiBekleyen(isler, 2, t)).toBeNull();
+    expect(ekrandakiBekleyen(isler, 0, null)).toBeNull();
   });
 
   it('pano okunamadıysa ya da işi içermiyorsa ilk başlamamış iş seçilir', () => {
