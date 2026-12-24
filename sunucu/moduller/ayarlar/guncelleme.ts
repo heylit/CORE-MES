@@ -381,7 +381,7 @@ const ayniIstek = (a: GuncellemeUygulamaIstegi, b: GuncellemeUygulamaIstegi): bo
 export function uygulamaIste(o: GuncellemeOrtami, kisiId: number, commit: string, simdi: Date): Promise<GuncellemeUygulamaIstegi> {
   return sirayla(async () => {
     const { dizin } = await acikKanal(o);
-    if (!await guncelleyiciVarMi(dizin)) throw gecersiz('Sunucu güncelleyiciyle açılmadı; paket uygulanamaz. Sunucuyu "npm run baslat" ile açın.');
+    if (!await guncelleyiciVarMi(dizin)) throw gecersiz('Sunucu güncelleyiciyle açılmadı; paket uygulanamaz. Bilgi işlem sunucuyu güncelleyiciyle açar.');
     if (!(await yedekDurumu(dizin)).hazir) throw gecersiz(YEDEK_YOK_ILETISI);
     const paket = await jsonOku(path.join(paketDizini(dizin), `${commit}.json`), guncellemePaketiSemasi);
     if (paket === null || await stat(path.join(paketDizini(dizin), `${commit}.tmip`)).catch(() => null) === null) {

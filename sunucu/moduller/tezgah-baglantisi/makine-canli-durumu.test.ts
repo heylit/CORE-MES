@@ -98,6 +98,26 @@ describe('makinelerin canlı durumu (kart 4970, gerçek PostgreSQL)', () => {
     assert.equal(await durum(m), 'bos');
   });
 
+  test('durdurulan iş sürdürülmeden bitirilir ya da emri başka yoldan kapanırsa makine boş', async () => {
+    const m = await makineAc();
+    const e = await baslat(m);
+    await o().vt.tx((db) => emirDurdur(db, yonetici, e.emir, ids.neden, undefined, e.is));
+    assert.equal(await durum(m), 'duruyor');
+    await o().vt.tx((db) => emirBitir(db, yonetici, e.emir, undefined, undefined, e.is));
+    assert.equal(await durum(m), 'bos');
+    // Başlamış emir ekrandan iptal edilmez; adımı ya da emri olaysız kapanan (birleşen kol, elle düzeltme) kayıtta son olay "durdur" kalır.
+    for (const [kapat, kim] of [
+      ["UPDATE uretim_emirleri_is_emri SET durum = 'iptal', bitis = now() WHERE id = $1", 'is'], ["UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", 'emir'],
+    ] as const) {
+      const b = await makineAc();
+      const x = await baslat(b);
+      await o().vt.tx((db) => emirDurdur(db, yonetici, x.emir, ids.neden, undefined, x.is));
+      assert.equal(await durum(b), 'duruyor');
+      await o().sahip.sorgu(kapat, [x[kim]]);
+      assert.equal(await durum(b), 'bos', kapat);
+    }
+  });
+
   test('işi duran makinede yeni iş başlarsa çalışıyor; o iş bitince makinede duran iş görünür: duruyor', async () => {
     const m = await makineAc();
     const ilk = await baslat(m);
@@ -143,7 +163,9 @@ describe('makinelerin canlı durumu (kart 4970, gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("INSERT INTO smartes_esleme (tur, tmi_id, smartes_kod, guncelleyen_kisi_id) VALUES ('makine', $1, 'ORN-S1', $2)", [m, yonetici.id]);
     await o().sahip.sorgu("INSERT INTO smartes_makine_durumu (makine_kodu, smartes_makine_id, durum, durum_baslangic, okundu) VALUES ('ORN-S1', 1, 'calisiyor', now(), now()), ('ORN-S2', 2, 'calisiyor', now(), now())");
     assert.equal(await durum(m), 'calisiyor');
-    await o().sahip.sorgu("UPDATE smartes_makine_durumu SET okundu = now() - interval '6 minutes'");
+    await o().sahip.sorgu("UPDATE smartes_makine_durumu SET durum = 'bekliyor'");
+    assert.equal(await durum(m), 'bos', 'taze ama duran makine');
+    await o().sahip.sorgu("UPDATE smartes_makine_durumu SET durum = 'calisiyor', okundu = now() - interval '6 minutes'");
     assert.equal(await durum(m), 'bos');
   });
 

@@ -66,6 +66,32 @@ describe('değişiklik defterinin adları (gerçek PostgreSQL)', () => {
     ]);
   });
 
+  // Defteri okuyan herkes firma adını göremez: firma yalnız koduyla yazılır.
+  test('gerçek kayıtlar: görünen numara ve açılacak adres birebir; firma yalnız koduyla', async () => {
+    const tek = async (sql: string, p: unknown[] = []) => (await ortam.sahip.tek<{ id: number }>(sql, p))!.id;
+    const kisi = await tek("INSERT INTO kisi (ad) VALUES ('Deneme Kişi') RETURNING id");
+    await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORN-D-', 1)");
+    const malzeme = await tek(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('orn-d-1', 'mamul', 'ORN-D-', 1, 'aktif', '{}', $1, $1) RETURNING no AS id`, [kisi]);
+    const firma = await tek("INSERT INTO musteri_tedarikci_firma (kod, ad, tur, olusturan_id) VALUES ('ORN-F-1', 'Örnek Gizli Ad', 'ikisi', $1) RETURNING id", [kisi]);
+    const siparis = await tek("INSERT INTO siparisler_siparis (no, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id) VALUES ('ORN-SS-1', $1, '2026-12-01', '2027-01-15', 20, $2) RETURNING id", [firma, kisi]);
+    const satir = await tek("INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat, karsilama) VALUES ($1, 3, $2, 2, 5, 'stok') RETURNING id", [siparis, malzeme]);
+    const rfq = await tek("INSERT INTO siparisler_rfq (no, firma_id, konu, olusturan_id) VALUES ('ORN-RFQ-1', $1, 'ORN Flanş', $2) RETURNING id", [firma, kisi]);
+    const kalem = await tek("INSERT INTO siparisler_rfq_kalemi (rfq_id, sira, tanim, miktar) VALUES ($1, 4, 'ORN Mil', 2) RETURNING id", [rfq]);
+    const rota = await tek("INSERT INTO rota_tanimi (malzeme_id, ad, acan_kisi_id) VALUES ($1, 'Deneme rotası', $2) RETURNING id", [malzeme, kisi]);
+    const satirlar = [
+      ['musteri_tedarikci_firma', firma, 'ORN-F-1', `/musteri-tedarikci?firma=${String(firma)}`],
+      ['siparisler_siparis', siparis, 'ORN-SS-1', `/siparisler/${String(siparis)}`],
+      ['siparisler_siparis_satiri', satir, 'ORN-SS-1 / 3. satır', `/siparisler/${String(siparis)}`],
+      ['siparisler_rfq_kalemi', kalem, 'ORN-RFQ-1 / 4. kalem', `/siparisler/rfq/${String(rfq)}`],
+      ['kisi', kisi, 'Deneme Kişi', `/personel?kisi=${String(kisi)}`],
+      ['rota_tanimi', rota, 'ORN-D-00001, Deneme rotası', `/recete-rota/schema?kayit=${String(malzeme)}`],
+    ] as const;
+    const e = await kayitEtiketleri(ortam.vt, satirlar.map(([tablo, id]) => ({ tablo, anahtar: { id } })));
+    assert.deepEqual(e, satirlar.map(([, , ad, yol]) => ({ id: { ad, yol } })));
+  });
+
   test('sayfadaki değerler okuyucu başına tek çağrıyla, yinelenmeden okunur; aynı alan iki kez bağlanamaz', async () => {
     const cagrilar: (readonly (number | string)[])[] = [];
     const oku = (_db: unknown, d: readonly (number | string)[]) => { cagrilar.push(d); return Promise.resolve(new Map(d.map((x) => [x, { ad: `N-${String(x)}`, yol: null }] as const))); };

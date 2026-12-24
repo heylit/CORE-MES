@@ -6,7 +6,7 @@ const SAYILAR = { toplam: 12, calisiyor: 9, duruyor: 1, bos: 0, ariza: 0, bakim:
 
 describe('istasyonlar pano kaynaklari (kart 1585)', () => {
   it('ariza varsa gecikmis, yalniz bakim varsa bekliyor; duran yoksa kalem yok', () => {
-    expect(duranKalemi({ ...SAYILAR, ariza: 1, bakim: 1 }, '/x')[0]).toMatchObject({ baslik: '2 makine duruyor', aciliyet: 'gecikmis', yol: '/x' });
+    expect(duranKalemi({ ...SAYILAR, ariza: 1, bakim: 1 }, '/x')[0]).toMatchObject({ baslik: '2 makine arızalı ya da bakımda', aciliyet: 'gecikmis', yol: '/x' });
     expect(duranKalemi({ ...SAYILAR, bakim: 2 }, '/x')[0]?.aciliyet).toBe('bekliyor');
     expect(duranKalemi(SAYILAR, '/x')).toEqual([]);
   });

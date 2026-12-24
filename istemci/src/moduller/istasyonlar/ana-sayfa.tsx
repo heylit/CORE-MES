@@ -18,7 +18,7 @@ function DuranMakine() {
   const m = ozet.data?.makine;
   return (
     <SayiKarti
-      baslik="Duran makine" simge="alert" ton="uyari" yol={yol} hata={ozet.isError}
+      baslik="Arızalı ya da bakımda" simge="alert" ton="uyari" yol={yol} hata={ozet.isError}
       sayi={m && m.ariza + m.bakim} altMetin={m && `${m.ariza} arıza, ${m.bakim} bakım`}
     />
   );
