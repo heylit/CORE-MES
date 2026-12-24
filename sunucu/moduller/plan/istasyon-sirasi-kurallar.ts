@@ -16,16 +16,20 @@ const opsOf = (d: Nesne): Nesne => (nesne(d.plan) && nesne(d.plan.ops) ? d.plan.
 const emirOf = (isId: string): string => { const i = isId.lastIndexOf('.'); return i > 0 ? isId.slice(0, i) : isId; };
 const bitti = (r: Nesne): boolean => Boolean(r.bitti) || (Boolean(r.done) && Boolean(r.act));
 
-// Emrin rotası: adım -> öncülleri (bag) ve uygun tezgâhları.
-interface RotaAdimi { onculler: string[]; tezgahlar: Set<string> }
-function rotaOf(d: Nesne, emirId: string): Map<string, RotaAdimi> {
-  const D = nesne(d.D) ? d.D : {};
+// Emrin rotası: ürünün adımları, emirde yeri değişen adım (siparişin adimYeri'ndeki fark) kendi tezgâhı ve fasonuyla.
+export function emirRotasi(D: Nesne, emirId: string): Nesne[] {
   const s = dizi(D.siparisler).find((x): x is Nesne => nesne(x) && String(x.id) === emirId);
   const u = s === undefined ? undefined : dizi(D.urunler).find((x): x is Nesne => nesne(x) && String(x.id) === String(s.urun));
-  return new Map(dizi(u?.rota).flatMap((o) => (nesne(o) ? [[`${emirId}.${String(o.k)}`, {
+  const yer = nesne(s?.adimYeri) ? s.adimYeri : {};
+  return dizi(u?.rota).filter(nesne).map((o) => { const y = yer[String(o.k)]; return nesne(y) ? { ...o, ...y } : o; });
+}
+// Adım -> öncülleri (bag) ve uygun tezgâhları.
+interface RotaAdimi { onculler: string[]; tezgahlar: Set<string> }
+function rotaOf(d: Nesne, emirId: string): Map<string, RotaAdimi> {
+  return new Map(emirRotasi(nesne(d.D) ? d.D : {}, emirId).map((o) => [`${emirId}.${String(o.k)}`, {
     onculler: dizi(o.bag).flatMap((b) => (Array.isArray(b) ? [`${emirId}.${String(b[0])}`] : [])),
     tezgahlar: new Set(dizi(o.tezgahlar).flatMap((t) => (nesne(t) && t.id !== undefined ? [String(t.id)] : []))),
-  }] as const] : [])));
+  }] as const));
 }
 function atalari(rota: ReadonlyMap<string, RotaAdimi>, id: string): Set<string> {
   const y = new Set<string>(), bak = [id];

@@ -20,6 +20,20 @@ function kur() {
 }
 
 describe('planlama motoru hesapları', () => {
+  it('4971: emirde fasona alınan adım o siparişte fason sayılır, tezgâhı değişen adım yeni tezgâhındadır; ürünün öteki siparişi reçetedeki yerindedir', () => {
+    const c = ornekCalisma(), D = c.D, u = D.urunler.find((x) => x.rota?.some((o) => !o.fason && (o.tezgahlar?.length ?? 0) > 0) && D.siparisler.some((s) => s.urun === x.id && !s.dugum))!;
+    const o = u.rota!.find((x) => !x.fason && (x.tezgahlar?.length ?? 0) > 0)!, s = D.siparisler.find((x) => x.urun === u.id && !x.dugum)!;
+    const f = D.fasoncular![0]!.id, m = D.tezgahlar.find((t) => !o.tezgahlar!.some((x) => x.id === t.id))!.id;
+    const kur = (adimYeri: NonNullable<typeof s.adimYeri>[string] | null) => {
+      const oteki = { ...s, id: 'ORN-DIGER' };
+      const cx = derle(girdiKur({ ...c, D: { ...D, siparisler: [{ ...s, ...(adimYeri === null ? {} : { adimYeri: { [o.k]: adimYeri } }) }, oteki] } }));
+      return [s.id, 'ORN-DIGER'].map((id) => cx.byId[`${id}.${o.k}`]!.c);
+    };
+    const [recete, diger] = kur(null);
+    expect(recete).toEqual(diger);
+    expect(kur({ tezgahlar: [], fason: f, fasonGun: 4 })).toEqual([[`@${f}`], diger]);
+    expect(kur({ tezgahlar: [{ id: m, ayar: 0, cevrim: 1 }] })).toEqual([[m], diger]);
+  });
 
   it('plan okunurken biten iş işaretlenir (bitmiş ve başlamış ya da bitti kayıtlı); süren ve başlamamış iş işaretlenmez', () => {
     const c = ornekCalisma();

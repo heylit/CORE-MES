@@ -134,6 +134,81 @@ function rrCevir(st) {
   const grupMak = g => insanli.has(g)
     ? elKisileri.filter(p => elGruplari(p).includes(g)).map(p => elTezgahi(p, g))
     : tezgahlar.filter(m => m.grup === g && !kisiGrubu.has(m.id)).map(m => m.id);
+  const adimFasonu = s => s.kontrolDisi && !s.stationId && !s.fasonId ? FASON_DIS_KONTROL : (s.fasonId || s.fason) && !s.stationId ? (s.fasonId || '~belirsiz') : null;
+  /* Adımın yeri: aday tezgâhları (ayar ve çevrimleriyle) ve fason hattı. o0 adımın önceki hâli, ref onun okunuşu; yalnız değişen alanlar döner. */
+  const adimYeriKur = (s, o0, ref) => {
+    const z = {};
+    /* 1952: insanlı istasyonda adayların kümesi kişilerin yetkinliği ve vardiyasıyla değişir (istasyon insanlıya dönünce makineler düşer);
+       küme değişince adım yeniden kurulur, kalan kişinin süresi korunur. */
+    const elDegisti = !!o0 && [s.stationId, ...(s.alts || [])].filter(g => insanli.has(g)).some(g => {
+      const b = elAdaylari(g, s.split === 'bol'), v = (o0.tezgahlar || []).map(t => String(t.id)).filter(id => grupOf(id) === g || b.includes(id) || (id.startsWith(KISI_TEZGAH_ONEKI) && !kisiGrubu.has(id)));
+      return !rrEsit(b.slice().sort(), v.slice().sort());
+    });
+    if (!o0 || elDegisti || RR_ADIM_SURE.some(f => !rrEsit(ref[f], s[f]))) {
+      /* 1737 c: işlem süresi girilmemiş aday plana girmez; boş süre 0 okunursa iş o tezgâhta sıfır sürede bitiyor görünürdü. Ana istasyon da
+         alternatif gibi süresizse aday değildir (2701); emirde süre varsa emirler.js emirYerleriniEkle onu ekler. Sunucu kaynağı çevrimi
+         işlem + değişim diye kurar (rrKaynagiCevir), boş işlem orada 0 olur; süre işlem ve değişimden okunur, ikisi de yoksa çevrimden.
+         Ayar süresi boşsa 0'dır (rota onayındaki gibi). Veri sağlığı boş süreyi ayrıca listeler. */
+      const anaSureli = rrSayi(s.proc) !== null || rrSayi(s.chg) !== null || (s.proc === undefined && rrSayi(s.cycle) !== null);
+      const izin = [...(anaSureli ? [s.stationId] : []), ...(s.alts || []).filter(g => rrSayi(((s.altTimes || {})[g] || {}).cycle) !== null)].filter(Boolean);
+      const eski = (o0 && o0.tezgahlar) || [];
+      const sure = g => g === s.stationId ? { ayar: +s.setup || 0, cevrim: +s.cycle || 0 } : { ayar: +((s.altTimes || {})[g] || {}).setup || 0, cevrim: +((s.altTimes || {})[g] || {}).cycle || 0 };
+      const degisti = g => !ref || (g === s.stationId ? (ref.stationId !== g || ref.setup !== s.setup || ref.cycle !== s.cycle) : !rrEsit(ref.altTimes[g], (s.altTimes || {})[g]));
+      const tz = [];
+      for (const g of izin) {
+        if (insanli.has(g)) {
+          const sakla = new Map(eski.map(t => [String(t.id), t]));
+          tz.push(...elAdaylari(g, s.split === 'bol').map(id => sakla.has(id) ? (degisti(g) ? Object.assign({}, sakla.get(id), sure(g)) : sakla.get(id)) : Object.assign({ id }, sure(g))));
+          continue;
+        }
+        const varolan = eski.filter(t => grupOf(t.id) === g);
+        if (varolan.length && !degisti(g)) tz.push(...varolan);
+        else if (varolan.length) tz.push(...varolan.map(t => Object.assign({}, t, sure(g))));
+        else tz.push(...grupMak(g).map(id => Object.assign({ id }, sure(g))));
+      }
+      z.tezgahlar = tz;
+    }
+    /* 3355 a: firması seçilmemiş fason adım (rotada kaynak türü fason, fasonId boş) motorun belirsiz fason hattına gider (engine.js
+       FASON_BELIRSIZ); süresi adımın termin günüdür, yoksa motor ayarının fason süresi */
+    /* 4362: dış kontrol adımı (kaynaksız, süresiz) motorda fason gibi gün beklemesidir: kendi hattında (FASON_DIS_KONTROL), süresi termin
+       günü, yoksa motor ayarının fason süresi. Rotanın fason alanı değişmez (Reçete ve Rota ekranı onu fason diye gösterir). */
+    const sFason = adimFasonu(s);
+    if (!o0 || (ref.fasonId || null) !== sFason) { if (sFason) z.fason = sFason; else if (o0 && 'fason' in o0) z.fason = undefined; }
+    /* 4381 a: firmalı fasonun süresi de adımındır (termin günü, yoksa motor ayarının fason süresi; engine.js compile) */
+    /* 4477: dönüşü GKK'ya giren fasonun kontrol beklemesi (gün) fason süresine eklenir; termin boşsa motor varsayılanı kalır */
+    const sKontrolGun = sFason && sFason !== FASON_DIS_KONTROL && s.donusKontrolu !== 'adet_hasar' && +s.kontrolBeklemeGun > 0 ? +s.kontrolBeklemeGun : 0;
+    const sFasonGun = sFason && +s.terminGun > 0 ? +s.terminGun + sKontrolGun : undefined;
+    if (sFasonGun !== undefined || (o0 && 'fasonGun' in o0)) z.fasonGun = sFasonGun;
+    return z;
+  };
+  /* Emrin adımı (a: rotadaki adım, adim: ürünün motor adımı, y: emirdeki yeri) rotadakinden ayrıysa değişen alanlar, değilse null.
+     İçeride: emrin istasyonu ilk aday olur, rotadaki öteki istasyonlar kendi süreleriyle aday kalır (1567 a); boş süre rotanınkidir;
+     istasyonu ya da tezgâhı olmayan yer rotadaki gibi kalır. */
+  const emirAdimFarki = (a, adim, y) => {
+    if (!a || !y) return null;
+    const sayi = x => x == null || x === '' || !isFinite(+x) ? null : +x, ayri = (p, q) => Math.abs((p || 0) - (q || 0)) > 1e-6;
+    const ref = rrAdimYerli(adim, grupOf, a.opId), disarida = { stationId: null, alts: [], altTimes: {}, setup: 0, proc: 0, chg: null, cycle: 0 };
+    const gun = +y.terminGun > 0 ? +y.terminGun : +y.tahminGun > 0 ? +y.tahminGun : null;
+    let yeni = null;
+    if (y.fasonId != null) {
+      if (!adim.fason || String(a.fasonId) !== String(y.fasonId) || (gun !== null && gun !== +a.terminGun)) yeni = Object.assign({}, a, disarida, { fason: true, fasonId: String(y.fasonId), kontrolDisi: false, terminGun: gun ?? a.terminGun });
+    } else if (y.kontrolDisi) {
+      if (adim.fason !== FASON_DIS_KONTROL || (gun !== null && gun !== +a.terminGun)) yeni = Object.assign({}, a, disarida, { fason: false, fasonId: null, kontrolDisi: true, terminGun: gun ?? a.terminGun });
+    } else if ((adim.fason || a.stationId != null) && (y.stationId ?? a.stationId) != null) {
+      const rotada = adim.fason ? null : String(a.stationId), ist = String(y.stationId ?? a.stationId);
+      const rotaCevrim = sayi(a.proc) === null && sayi(a.chg) === null ? null : sayi(a.cycle), ayar = sayi(y.setup) ?? sayi(a.setup) ?? 0, cevrim = sayi(y.cycle) ?? rotaCevrim;
+      if (cevrim !== null && (rotada !== ist || ayri(ayar, sayi(a.setup)) || rotaCevrim === null || ayri(cevrim, rotaCevrim)) && elAdaylari(ist, a.split === 'bol').length) {
+        const oteki = rotada === null ? [] : [...(rotada !== ist && rotaCevrim !== null ? [rotada] : []), ...(a.alts || []).filter(g => String(g) !== ist)];
+        yeni = Object.assign({}, a, { stationId: ist, fason: false, fasonId: null, kontrolDisi: false, setup: ayar, proc: cevrim, chg: null, cycle: cevrim, alts: oteki,
+          altTimes: Object.assign({}, a.altTimes, rotada === null ? {} : { [rotada]: { setup: a.setup, cycle: rotaCevrim } }) });
+      }
+    }
+    const z = yeni ? adimYeriKur(yeni, adim, ref) : {};
+    const bekleme = y.bekleme === undefined ? null : Math.max(0, sayi(y.bekleme) ?? 0) / 60;
+    if (bekleme !== null && ayri(bekleme, +adim.bekleme)) z.bekleme = bekleme || null;
+    for (const f of Object.keys(z)) if (z[f] === undefined) z[f] = null;
+    return Object.keys(z).length ? z : null;
+  };
   const urunler = [];
   /* 1473 a: ürünün rota adımı sırası (seq) -> motorun adım anahtarı (k); siparişin malzeme satırı tükettiği adımı bu anahtarla taşır */
   const adimAnahtari = {};
@@ -169,47 +244,7 @@ function rrCevir(st) {
       if (!o0 || o0.k !== k) z.k = k;
       const ad = opAd(s.opId) || (o0 && o0.ad) || ('OP ' + s.seq); if (!o0 || o0.ad !== ad) z.ad = ad;
       const ref = o0 ? rrAdimYerli(o0, grupOf, s.opId) : null;
-      /* 1952: insanlı istasyonda adayların kümesi kişilerin yetkinliği ve vardiyasıyla değişir (istasyon insanlıya dönünce makineler düşer);
-         küme değişince adım yeniden kurulur, kalan kişinin süresi korunur. */
-      const elDegisti = !!o0 && [s.stationId, ...(s.alts || [])].filter(g => insanli.has(g)).some(g => {
-        const b = elAdaylari(g, s.split === 'bol'), v = (o0.tezgahlar || []).map(t => String(t.id)).filter(id => grupOf(id) === g || b.includes(id) || (id.startsWith(KISI_TEZGAH_ONEKI) && !kisiGrubu.has(id)));
-        return !rrEsit(b.slice().sort(), v.slice().sort());
-      });
-      if (!o0 || elDegisti || RR_ADIM_SURE.some(f => !rrEsit(ref[f], s[f]))) {
-        /* 1737 c: işlem süresi girilmemiş aday plana girmez; boş süre 0 okunursa iş o tezgâhta sıfır sürede bitiyor görünürdü. Ana istasyon da
-           alternatif gibi süresizse aday değildir (2701); emirde süre varsa emirler.js emirYerleriniEkle onu ekler. Sunucu kaynağı çevrimi
-           işlem + değişim diye kurar (rrKaynagiCevir), boş işlem orada 0 olur; süre işlem ve değişimden okunur, ikisi de yoksa çevrimden.
-           Ayar süresi boşsa 0'dır (rota onayındaki gibi). Veri sağlığı boş süreyi ayrıca listeler. */
-        const anaSureli = rrSayi(s.proc) !== null || rrSayi(s.chg) !== null || (s.proc === undefined && rrSayi(s.cycle) !== null);
-        const izin = [...(anaSureli ? [s.stationId] : []), ...(s.alts || []).filter(g => rrSayi(((s.altTimes || {})[g] || {}).cycle) !== null)].filter(Boolean);
-        const eski = (o0 && o0.tezgahlar) || [];
-        const sure = g => g === s.stationId ? { ayar: +s.setup || 0, cevrim: +s.cycle || 0 } : { ayar: +((s.altTimes || {})[g] || {}).setup || 0, cevrim: +((s.altTimes || {})[g] || {}).cycle || 0 };
-        const degisti = g => !ref || (g === s.stationId ? (ref.stationId !== g || ref.setup !== s.setup || ref.cycle !== s.cycle) : !rrEsit(ref.altTimes[g], (s.altTimes || {})[g]));
-        const tz = [];
-        for (const g of izin) {
-          if (insanli.has(g)) {
-            const sakla = new Map(eski.map(t => [String(t.id), t]));
-            tz.push(...elAdaylari(g, s.split === 'bol').map(id => sakla.has(id) ? (degisti(g) ? Object.assign({}, sakla.get(id), sure(g)) : sakla.get(id)) : Object.assign({ id }, sure(g))));
-            continue;
-          }
-          const varolan = eski.filter(t => grupOf(t.id) === g);
-          if (varolan.length && !degisti(g)) tz.push(...varolan);
-          else if (varolan.length) tz.push(...varolan.map(t => Object.assign({}, t, sure(g))));
-          else tz.push(...grupMak(g).map(id => Object.assign({ id }, sure(g))));
-        }
-        z.tezgahlar = tz;
-      }
-      /* 3355 a: firması seçilmemiş fason adım (rotada kaynak türü fason, fasonId boş) motorun belirsiz fason hattına gider (engine.js
-         FASON_BELIRSIZ); süresi adımın termin günüdür, yoksa motor ayarının fason süresi */
-      /* 4362: dış kontrol adımı (kaynaksız, süresiz) motorda fason gibi gün beklemesidir: kendi hattında (FASON_DIS_KONTROL), süresi termin
-         günü, yoksa motor ayarının fason süresi. Rotanın fason alanı değişmez (Reçete ve Rota ekranı onu fason diye gösterir). */
-      const sFason = s.kontrolDisi && !s.stationId && !s.fasonId ? FASON_DIS_KONTROL : (s.fasonId || s.fason) && !s.stationId ? (s.fasonId || '~belirsiz') : null;
-      if (!o0 || (ref.fasonId || null) !== sFason) { if (sFason) z.fason = sFason; else if (o0 && 'fason' in o0) z.fason = undefined; }
-      /* 4381 a: firmalı fasonun süresi de adımındır (termin günü, yoksa motor ayarının fason süresi; engine.js compile) */
-      /* 4477: dönüşü GKK'ya giren fasonun kontrol beklemesi (gün) fason süresine eklenir; termin boşsa motor varsayılanı kalır */
-      const sKontrolGun = sFason && sFason !== FASON_DIS_KONTROL && s.donusKontrolu !== 'adet_hasar' && +s.kontrolBeklemeGun > 0 ? +s.kontrolBeklemeGun : 0;
-      const sFasonGun = sFason && +s.terminGun > 0 ? +s.terminGun + sKontrolGun : undefined;
-      if (sFasonGun !== undefined || (o0 && 'fasonGun' in o0)) z.fasonGun = sFasonGun;
+      Object.assign(z, adimYeriKur(s, o0, ref));
       if (!o0 || ref.dep !== s.dep) { if (s.dep === 'ortulu') z.ortusebilir = true; else if (o0 && 'ortusebilir' in o0) z.ortusebilir = false; }
       /* 982 a: akışlı adımın devir adedi rotadandır (1 de); yoksa motor adedin dörtte birini devreder */
       if (!o0 || ref.depQty !== s.depQty || (s.dep === 'ortulu' && !('transfer' in o0))) { if (+s.depQty > 1 || s.dep === 'ortulu' || (o0 && 'transfer' in o0)) z.transfer = Math.max(1, +s.depQty || 1); }
@@ -219,7 +254,7 @@ function rrCevir(st) {
       const ayarDk = s.ayarli === false ? null : rrSayi(s.ayarDk);
       if (ayarDk !== null) { if (!o0 || o0.ayarDk !== ayarDk) z.ayarDk = ayarDk; } else if (o0 && 'ayarDk' in o0) z.ayarDk = undefined;
       /* 4366 a: rotadaki çevrimde parça (3814 a); motor süreyi çevrim başına sayar (engine sureAdedi). Fason adımda tezgâh çevrimi yoktur. */
-      const kCevrim = !sFason && Number.isInteger(+s.cevrimdeParca) && +s.cevrimdeParca > 1 ? +s.cevrimdeParca : null;
+      const kCevrim = !adimFasonu(s) && Number.isInteger(+s.cevrimdeParca) && +s.cevrimdeParca > 1 ? +s.cevrimdeParca : null;
       if (kCevrim !== null) { if (!o0 || o0.cevrimde !== kCevrim) z.cevrimde = kCevrim; } else if (o0 && 'cevrimde' in o0) z.cevrimde = undefined;
       /* 4366 a: adımdan sonraki bekleme (rota beklemeDk, dakika) motorda saattir; engine compile adımın ardına bekleme işlemi kurar */
       const bkDk = rrSayi(s.beklemeDk), bkSaat = bkDk !== null && bkDk > 0 ? bkDk / 60 : null;
@@ -328,6 +363,23 @@ function rrCevir(st) {
     }));
   }
   siparisler.push(...dugumSiparisleri);
+  /* Emirde yeri değişen adım (fasona alınan, dış kontrole alınan, istasyonu, süresi ya da beklemesi değişen) reçetedeki yerinde planlanmaz:
+     fark siparişin adimYeri'nde (adım anahtarı -> tezgahlar, fason, fasonGun, bekleme; null = yok) durur, engine.js emirAdimi onu ürünün
+     adımının üstüne koyar. Kural canlı planı dizen çözümünkidir (emirler.js emirFasonlariniEkle ve emirYerleriniEkle); ürün değişmez.
+     Emir okunamadıysa alan çalışmadaki gibi kalır. */
+  if (st.opYer) {
+    const yerler = Object.entries(st.opYer).map(([anahtar, y]) => { const [sid, , sira] = anahtar.split('|'); return [sid, +sira - 1, y]; });
+    for (const o of st.orders || []) for (const d of o.dugumler || []) for (const x of d.adimlar || []) {
+      if (x.fasonId != null) yerler.push([dugumSipId(o, d.dugum), rotaAdimlari(st, d.itemId).findIndex(t => rotaOpNo(t) === x.kaynakOpNo), x]);
+    }
+    const fark = {}, sipOf = new Map(siparisler.map(s => [String(s.id), s])), urunOf = new Map(urunler.map(u => [u.id, u]));
+    for (const [sid, i, y] of yerler) {
+      const s = sipOf.get(sid), u = s && urunOf.get(s.urun), adim = u && (u.rota || [])[i];
+      const z = adim && emirAdimFarki(rotaAdimlari(st, s.urun)[i], adim, y);
+      if (z) (fark[sid] = fark[sid] || {})[adim.k] = z;
+    }
+    for (const s of siparisler) { if (fark[String(s.id)]) s.adimYeri = fark[String(s.id)]; else delete s.adimYeri; }
+  }
   /* 4498 D2: 4309 alt emri (ayrı açılan parça emri) çıktısını tüketen adıma düğümdeki montaj bağıyla bağlanır: termini yoktur, tüketen
      adımın başlangıcından geriye kurulur (mtStUygula). Tüketen emir planda yoksa, adım tüketen ürünün yürürlükteki rotasında bulunamazsa
      ya da birim geçersizse bağ uydurulmaz, emir kendi terminiyle bağımsız kalır. Biten alt emir beklenecek iş taşımaz; iptal ya da biten emir bağlanmaz. */
@@ -721,6 +773,7 @@ function sunucuKaydi(kayit, durum, D0, bugun) {
         /* 4498 D2: 4309 alt emrinin tüketen adımı (montaj bağı) */
         x.besleme ? { besleme: x.besleme } : {});
     });
+    k.opYer = e.opYer || {};
   }
   return k;
 }
@@ -959,7 +1012,11 @@ const GEVSEK = {
   tasima: st => { st.D.ayarlar.tasimaSaat = 0; },
   fasonGun: st => { for (const f of st.D.fasoncular || []) f.cikisGunleri = GUNLER.slice(); },
   fasonKap: st => { for (const f of st.D.fasoncular || []) f.kapasite = 999; },
-  ayar: st => { for (const u of st.D.urunler) for (const o of u.rota) for (const t of o.tezgahlar || []) t.ayar = 0; st.D.ayarMatrisi = []; },
+  ayar: st => {
+    const adimlar = [...st.D.urunler.flatMap(u => u.rota), ...st.D.siparisler.flatMap(s => Object.values(s.adimYeri || {}))];
+    for (const o of adimlar) for (const t of o.tezgahlar || []) t.ayar = 0;
+    st.D.ayarMatrisi = [];
+  },
   malzeme: st => { st.w.mat = 'uyari'; },
 };
 /* 3652: kaynak türü başına kısıt kipi. acik: sert kısıt; uyari: plan sınırlamaz, kullanım sayılır, aşım uyarılır (izle); kapali: kaynak hiç kurulmaz,
@@ -1096,7 +1153,7 @@ function eskiKisiYerleri(st) {
   const cevir = (id, m) => {
     if (!eski(m)) return m;
     const n = id.lastIndexOf('.'), s = sip.get(id.slice(0, n)), u = s && urun.get(s.urun), k = id.slice(n + 1);
-    const r = u && (u.rota || []).find(x => String(x.k) === k);
+    const yer = s && s.adimYeri && s.adimYeri[k], r = yer && 'tezgahlar' in yer ? yer : u && (u.rota || []).find(x => String(x.k) === k);
     const c = r ? (r.tezgahlar || []).map(t => String(t.id)) : [];
     if (!c.length || c.includes(m)) return m;
     const x = c.filter(t => t.startsWith(m + '-'));

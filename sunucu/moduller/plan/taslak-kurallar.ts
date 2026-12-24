@@ -1,6 +1,6 @@
 import type { TaslakAyarlari, TaslakCatismaKaynagi, TaslakCatismasi, TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { ESKI_BEKLEYEN } from './degisiklik-defteri-kurallar.ts';
-import { istasyonSiraKaldirUygula, istasyonSiraUygula } from './istasyon-sirasi-kurallar.ts';
+import { emirRotasi, istasyonSiraKaldirUygula, istasyonSiraUygula } from './istasyon-sirasi-kurallar.ts';
 import { istasyonSiralari } from './planlama-kurallar.ts';
 import { EK_MESAI_KISIYE_YOK, IZ_SINIRI, NORMAL_VARDIYA, isTasi, isle, normalVardiyadaMi, planaAl, simdiSaati, durusunIsleri, type GeriYama, type KomutKisisi, type KomutSonucu } from './atolye-komutlari-kurallar.ts';
 
@@ -577,8 +577,7 @@ export function elleBolAdimi(deger: Nesne, isId: string): { adet: number; tezgah
   const emirId = emirOf(isId), k = isId.slice(emirId.length + 1);
   const s = (Array.isArray(D.siparisler) ? D.siparisler : []).find((x): x is Nesne => nesne(x) && String(x.id) === emirId);
   if (s === undefined || s.iptal === true || s.havuz === true) return 'Emir çalışmada yok ya da plan dışında.';
-  const u = (Array.isArray(D.urunler) ? D.urunler : []).find((x): x is Nesne => nesne(x) && String(x.id) === String(s.urun));
-  const o = (u !== undefined && Array.isArray(u.rota) ? u.rota : []).find((x): x is Nesne => nesne(x) && String(x.k) === k);
+  const o = emirRotasi(D, emirId).find((x) => String(x.k) === k);
   if (o === undefined) return 'Adım emrin rotasında yok.';
   if (o.fason === true || (typeof o.fason === 'string' && o.fason !== '')) return 'Fason adım elle bölünmez.';
   const opAdet = nesne(D.opAdet) ? D.opAdet[isId] : undefined;

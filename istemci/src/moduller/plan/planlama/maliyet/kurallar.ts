@@ -1,7 +1,7 @@
 import { bitenler, planOku, plandanBitenler, simdiSaati as motorSimdiSaati } from '../motor/kurallar.ts';
 import type { PlanlamaCalismasi, PlanVerisi, Siparis, Tezgah } from '../tipler.ts';
 import { atolyeTakvimi, kapanisVeMesailer, type Pencere } from '../tezgah-takvimi.ts';
-import { fasonAdimGunu, planDisi } from '../tipler.ts';
+import { fasonAdimGunu, planDisi, siparisRotasi } from '../tipler.ts';
 
 // P3'ün saf hesapları (205 a): maliyet, genel gider, ek mesai ve fason. Bugünkü sayfanın hesaplarının aynısıdır (cerceve/planlama/parca
 // zu-yan-sayfalar, zz6-maliyet-mesai, zv-termin; motor/durum.betik ymAyar, wipAyar, agBedel; motor/engine.betik compile ve matAlloc'un
@@ -299,7 +299,7 @@ export function isTanimlari(c: PlanlamaCalismasi, T: Takvim): Map<string, IsTani
   const sapma = sureSapmasi(c);
   for (const j of aktifSiparisler(D)) {
     const u = D.urunler.find((x) => x.id === j.urun);
-    for (const o of u?.rota ?? []) {
+    for (const o of siparisRotasi(j, u)) {
       const id = `${j.id}.${o.k}`;
       const ad = sayiOku(opAdet[id]) ?? j.adet;
       const sec: IsTanimi['secenekler'] = [];
@@ -597,7 +597,7 @@ export function bitenAdimMaliyeti(c: PlanlamaCalismasi, s: Siparis): number | nu
   const u = D.urunler.find((x) => x.id === s.urun);
   if (!nesneMi(bitti) || !u) return 0;
   let t = 0;
-  for (const o of u.rota ?? []) {
+  for (const o of siparisRotasi(s, u)) {
     const id = `${s.id}.${o.k}`;
     if (!bitti[id]) continue;
     const ad = sayiOku(alan(D.opAdet, id)) ?? s.adet;
@@ -829,7 +829,7 @@ function bitenIsler(c: PlanlamaCalismasi, T: Takvim, I: Map<string, IsTanimi>, o
   const planda = new Set(ops.map((r) => r.id));
   const out: PlanIsi[] = [];
   for (const s of aktifSiparisler(c.D)) {
-    for (const o of c.D.urunler.find((u) => u.id === s.urun)?.rota ?? []) {
+    for (const o of siparisRotasi(s, c.D.urunler.find((u) => u.id === s.urun))) {
       const id = `${s.id}.${o.k}`;
       const t = I.get(id);
       if (!biten.has(id) || planda.has(id) || !t) continue;

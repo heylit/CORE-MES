@@ -1,4 +1,4 @@
-import { fasonAdimGunu, sureAdedi, type Fasoncu, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
+import { fasonAdimGunu, siparisRotasi, sureAdedi, type Fasoncu, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
 import { atolyeTakvimi, kapanisVeMesailer, type Pencere } from '../tezgah-takvimi.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
 
@@ -719,7 +719,7 @@ export function ufukVerisi(c: PlanlamaCalismasi, z: Zaman, ongoruGoster: boolean
     if (planli.has(s.id) || s.iptal === true) continue;
     const u = urunOf[s.urun]; const due = saatOku(z, s.termin);
     if (!u || due === null) continue;
-    let r = geriZamanla(cal, u, n(s.adet), due, A.kuyruk, tezOf, fsOf, gunH, c.w.fasonGun); let gec = 0;
+    let r = geriZamanla(cal, { ...u, rota: siparisRotasi(s, u) }, n(s.adet), due, A.kuyruk, tezOf, fsOf, gunH, c.w.fasonGun); let gec = 0;
     if (r.bas < now) {
       const dt = now - r.bas;
       for (const x of r.adim) { x.a += dt; x.b += dt; }

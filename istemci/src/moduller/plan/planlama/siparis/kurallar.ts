@@ -1,7 +1,7 @@
 import { disKontrolIsi, kisaTl, maliyetBaglami, siparisMaliyeti, type SiparisMaliyeti } from '../maliyet/kurallar.ts';
 import { DURUM_ADI, DURUM_TONU, tedarikciAdi, type AlimPlaniSatiri } from '../malzeme/kurallar.ts';
 import type { ExtraAlanlar, Fasoncu, Malzeme, PlanVerisi, PlanlamaCalismasi, RotaAdimi, Siparis } from '../tipler.ts';
-import { adimAdi, fasonAdimGunu, planDisi, sureAdedi } from '../tipler.ts';
+import { adimAdi, fasonAdimGunu, planDisi, siparisRotasi, sureAdedi } from '../tipler.ts';
 import { isAdi, type EmirNo } from '../ortak/emir-no.ts';
 import { planDisiOzeti, planDisiTerminYazisi } from './plan-disi.ts';
 
@@ -254,7 +254,7 @@ export function fasonSatirlari(c: PlanlamaCalismasi, p: KayitliPlan): FasonSatir
     const adet = opAdet[id] != null && Number.isFinite(+(opAdet[id] as number)) ? +(opAdet[id] as number) : s.adet;
     out.push({
       id, r, s, f, adet, ger, enGec: ger == null ? null : ger + bol, T: k[id] ? saatOku(D, k[id]) : null, ref: saatOku(D, ref[id]),
-      tahmini: r.S + fasonSuresi(f, fasonAdimGunu((u.rota ?? []).find((o) => o.k === adim)?.fasonGun, f, c.w.fasonGun), adet, A), yakin: r.S <= now + A.esik * 24,
+      tahmini: r.S + fasonSuresi(f, fasonAdimGunu(siparisRotasi(s, u).find((o) => o.k === adim)?.fasonGun, f, c.w.fasonGun), adet, A), yakin: r.S <= now + A.esik * 24,
     });
   }
   return out.sort((a, b) => a.r.S - b.r.S);
@@ -531,7 +531,7 @@ export function darbogaz(D: PlanVerisi, p: KayitliPlan, jid: string, simdiSaat: 
   const s = D.siparisler.find((x) => x.id === jid); const u = s && D.urunler.find((x) => x.id === s.urun);
   if (!s || !u) return null;
   let en: { o: RotaAdimi; r: PlanIsi } | null = null; let enW = -1;
-  for (const o of u.rota ?? []) {
+  for (const o of siparisRotasi(s, u)) {
     const r = p.ops[`${jid}.${o.k}`] as (PlanIsi & { act?: unknown; why?: { t?: string } | null }) | undefined;
     if (!r || r.fas || r.done || r.act) continue;
     let hazir = r.S;
@@ -557,7 +557,7 @@ export function darbogaz(D: PlanVerisi, p: KayitliPlan, jid: string, simdiSaat: 
 export interface PartiKurali { k: string | null; qmin: number; kasa: number }
 export function partiKurali(D: PlanVerisi, jid: string, dar: Darbogaz | null): PartiKurali {
   const s = D.siparisler.find((x) => x.id === jid); const u = s && D.urunler.find((x) => x.id === s.urun);
-  const o = u?.rota?.find((x) => x.k === dar?.k) ?? u?.rota?.[0];
+  const rota = siparisRotasi(s, u), o = rota.find((x) => x.k === dar?.k) ?? rota[0];
   if (!o) return { k: null, qmin: 1, kasa: 1 };
   let oran = 1;
   if (!o.fason) for (const t of o.tezgahlar ?? []) { const c = +(t.cevrim ?? 0), a = +(t.ayar ?? 0); if (c > 0 && a > 0) oran = Math.max(oran, Math.ceil((2 * a) / c)); }
