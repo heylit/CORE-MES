@@ -1,12 +1,12 @@
 import { Dugme, Kart, SayiKarti, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { save, state, useCncSurum } from '../depo.ts';
-import { fmtN, num, pad2 } from '../bicim.ts';
+import { fmtN, pad2 } from '../bicim.ts';
 import { allMachines, byId, material } from '../secici.ts';
 import { fmtDur } from '../hesap/omur.ts';
 import { fmtT } from '../hesap/gkod.ts';
 import {
-  PR, PR_GROUPS, prChecks, prFinalDone, prInfo, prIsDone, prMachineChanged, prProg, prProgress, prSeq, prSrcText, prStk, prStkKg, prStkLabel, PS, STK_SRC, prProgAdi,
+  PR, PR_GROUPS, partiAdedi, prChecks, prFinalDone, prInfo, prIsDone, prMachineChanged, prProg, prProgress, prSeq, prSrcText, prStk, prStkKg, prStkLabel, STK_SRC, prProgAdi,
 } from '../hesap/hazirlik.ts';
 import { hazirlikYazdir } from '../kurulum/disari.ts';
 import { HazirlikSimgesi } from '../kurulum/HazirlikSimgesi.tsx';
@@ -177,7 +177,7 @@ export function AnaSayfa() {
             <Halka parcalar={[[pr.d, fin ? 'yesil' : 'turuncu'], [pr.n - pr.d, 'gri']]} etiket={fin ? '✓' : `%${String(hPct(pr.pct))}`} alt={fin ? 'hazır' : `${String(pr.d)}/${String(pr.n)}`} />
             <div className="tc-cl-hazirlik-bilgi">
               <b>{pm.name}</b>
-              <span>{src ? `${src.name} · ${String(PS().qty)} adet` : prProgAdi()}</span>
+              <span>{src ? `${src.name} · ${String(partiAdedi())} adet` : prProgAdi()}</span>
               <span>
                 {ne > 0 && <><b className="tc-cl-kirmizi">{ne} engel</b> · </>}
                 {nw > 0 ? `${String(nw)} uyarı` : ne ? '' : <b className="tc-cl-yesil">engel yok</b>}
@@ -261,13 +261,13 @@ export function AnaSayfa() {
             ? (
               <div className="tc-cl-program">
                 <div><small>Program</small><b>{p.name}</b><span>{`${p.heid ? 'Heidenhain' : 'ISO'} · ${String(p.tools.length)} takım · ${fmtN(p.lines.length)} satır`}</span></div>
-                <div><small>Çevrim</small><b>{fmtT(p.total)}</b><span>{`parti ${fmtDur(p.total * num(PS().qty, 1) / 60)}`}</span></div>
+                <div><small>Çevrim</small><b>{fmtT(p.total)}</b><span>{`parti ${fmtDur(p.total * partiAdedi() / 60)}`}</span></div>
               </div>
             )
             : <p className="tc-cl-not">{prProgAdi()}.</p>}
           <div className="tc-cl-program">
             <div><small>Ham malzeme</small><b>{prStkLabel(s0)}</b><span>{`${mat.name} · ${(STK_SRC as Record<string, string>)[s0.src] ?? ''}`}</span></div>
-            <div><small>Ağırlık</small><b>{`${fmtN(prStkKg(s0), 2)} kg`}</b><span>{`parti ${fmtN(prStkKg(s0) * num(PS().qty, 1), 1)} kg`}</span></div>
+            <div><small>Ağırlık</small><b>{`${fmtN(prStkKg(s0), 2)} kg`}</b><span>{`parti ${fmtN(prStkKg(s0) * partiAdedi(), 1)} kg`}</span></div>
           </div>
           {S.res?.ok && (
             <div className="tc-cl-program">

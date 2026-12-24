@@ -4,7 +4,7 @@ import { D } from '../durum.ts';
 import { FONT as YAZI, MONO, clamp } from '../bicim.ts';
 import { allCons, allGauges, bt, byId, material, toolById, tools } from '../secici.ts';
 import { fmtT } from '../hesap/gkod.ts';
-import { PR, PS, prIsDone, prJawList, prPk, prProg, prSeq, prSrcText, prStk, prStkLabel, prToolEval, prTs, prZeroList, type HazirlikAdimi } from '../hesap/hazirlik.ts';
+import { PR, partiAdedi, prIsDone, prJawList, prPk, prProg, prSeq, prSrcText, prStk, prStkLabel, prToolEval, prTs, prZeroList, type HazirlikAdimi } from '../hesap/hazirlik.ts';
 import { CNC3D } from '../sahne/cnc3d.ts';
 import { envTex, lights, maxAniso, numTex } from '../sahne/gl.ts';
 import type { Cizim } from '../sahne/Sahne.tsx';
@@ -111,7 +111,7 @@ function prScreenTex(L: Yerlesim): THREE.CanvasTexture {
       });
       if (p && !p.err) {
         x.fillStyle = renk('yazi-ikincil'); x.font = `600 22px ${YAZI}`; x.fillText('SÜRE', 860, 126); x.fillStyle = renk('yazi-parlak'); x.font = `700 30px ${MONO}`; x.fillText(fmtT(p.total), 860, 162);
-        x.fillStyle = renk('yazi-ikincil'); x.font = `600 22px ${YAZI}`; x.fillText('PARTİ', 860, 214); x.fillStyle = renk('yazi-parlak'); x.font = `700 30px ${MONO}`; x.fillText(String(PS().qty), 860, 250);
+        x.fillStyle = renk('yazi-ikincil'); x.font = `600 22px ${YAZI}`; x.fillText('PARTİ', 860, 214); x.fillStyle = renk('yazi-parlak'); x.font = `700 30px ${MONO}`; x.fillText(String(partiAdedi()), 860, 250);
       }
     }
   }
@@ -184,7 +184,7 @@ const PR_SPINDLE_ZERO: Record<string, 1> = { z_probe: 1, z_edge: 1, z_dial: 1, z
 
 function prProgSig(): string {
   const s = prSrcText(), st = PR.seq.find((x) => x.key === 'prog');
-  return `${s ? s.name : '-'}|${st && prIsDone(st) ? 1 : 0}|${String(PS().qty)}|${PR.seq.filter((x) => x.T).map((x) => `${String(x.T)}${prIsDone(x) ? '+' : '-'}${prToolEval(x.T ?? 0).lvl}`).join('')}`;
+  return `${s ? s.name : '-'}|${st && prIsDone(st) ? 1 : 0}|${String(partiAdedi())}|${PR.seq.filter((x) => x.T).map((x) => `${String(x.T)}${prIsDone(x) ? '+' : '-'}${prToolEval(x.T ?? 0).lvl}`).join('')}`;
 }
 
 function prBuild(s3: Sahne3): void {
@@ -259,7 +259,7 @@ function prBuild(s3: Sahne3): void {
     hd.add(prBox(3.4, 4.2, 3.4, M.body2, 0, 2.8, 0)); hd.add(prBox(3.45, 0.3, 3.45, M.body, 0, 4.6, 0)); hd.add(prBox(2, 1.6, 8.5, M.body, 0, 3.4, -4.6));
   });
   const curT = cur?.T ? cur.T : cur && cur.key === 'mag' ? prPk(cur) + 1 : null;
-  const mgSig = `mag|${lk}|${tools().join(',')}|${String(curT)}|${PR.seq.filter((x) => x.T).map((x) => `${String(x.T)}${prIsDone(x) ? '+' : '-'}`).join('')}|${String(PS().qty)}|${state.material}|${String(renkIzi())}`;
+  const mgSig = `mag|${lk}|${tools().join(',')}|${String(curT)}|${PR.seq.filter((x) => x.T).map((x) => `${String(x.T)}${prIsDone(x) ? '+' : '-'}`).join('')}|${String(partiAdedi())}|${state.material}|${String(renkIzi())}`;
   const mgs = prSlot(s3, 'mag', mgSig, (g) => { prBuildMag(g, L, curT); });
   s3.magInfo = (mgs.g.userData['info'] as MagBilgisi | undefined) ?? null;
   s3.magCur = PRT.on && PRT.curT ? Number(PRT.curT) - 1 : curT ? curT - 1 : (cur && cur.key === 'mag' ? prPk(cur) : null);

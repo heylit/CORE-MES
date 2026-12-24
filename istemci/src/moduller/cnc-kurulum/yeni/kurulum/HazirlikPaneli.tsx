@@ -12,11 +12,11 @@ import { fmtT } from '../hesap/gkod.ts';
 import { cycleOf, fmtDur, lifeCard } from '../hesap/omur.ts';
 import { capDefOf } from '../hesap/sinirlar.ts';
 import {
-  PR, PR_DESC, PS, STK_SRC, prChecks, prFixCap, prFixN, prGroup, prInfo, prIsDone, prLathe, prPendOk, prPerTool, prProg, prSrcText, prStep,
+  PR, PR_DESC, PS, STK_SRC, partiAdedi, partiElle, prChecks, prFixCap, prFixN, prGroup, prInfo, prIsDone, prLathe, prPendOk, prPerTool, prProg, prSrcText, prStep,
   prStk, prStkKg, prStkLabel, prStkVol, prSuggest, prToolEval, prToolNote, prTs, type HazirlikAdimi, type AdimSecimi, type KontrolMaddesi, prKaynak, prProgAdi,
 } from '../hesap/hazirlik.ts';
 import type { Kalem, Tezgah } from '../veri/tipler.ts';
-import type { CncYetkisi } from '../veri.ts';
+import { seciliEmir, type CncYetkisi } from '../veri.ts';
 import { PRT, prtInit, prtTool } from './deneme.ts';
 import {
   LVL_IC, MF, PU, TAPER_OPTS, izinli, kilitli, prAccAll, prCat, prCurStep, prGo, prMachMain, prPocket, prQ, prQty, prRemove, prSelIdx,
@@ -117,7 +117,7 @@ function Ozet() {
         {PR.seq.map((st, i) => {
           if (st.g === 'final' || st.g === 'trial') return null;
           const S = prStep(st); let v = '';
-          if (st.g === 'prog') v = prSrcText() ? `${prProgAdi()} · ${String(PS().qty)} adet` : prProgAdi();
+          if (st.g === 'prog') v = prSrcText() ? `${prProgAdi()} · ${String(partiAdedi())} adet` : prProgAdi();
           else if (st.g === 'material') v = `${material().name} · ${prStkLabel(prStk())}`;
           else if (st.T) { const id = tools()[st.T - 1]; v = st.T > m.pockets ? 'cep yok' : !magazinGirildi(m) ? 'Girilmedi' : id && id !== 'empty' ? toolById(id).name : 'BOŞ'; }
           else if (st.key === 'mag') v = magazinGirildi(m) ? magazinDolulugu(m) : 'Girilmedi';
@@ -156,7 +156,7 @@ function Takimlar({ st, S, kapali }: { st: HazirlikAdimi; S: AdimSecimi; kapali:
   if (!mag && st.T) {
     const T = st.T, e = prToolEval(T), note = prToolNote(T), sg = prSuggest(T);
     sg.forEach((x) => { PU.sug[x.t.id] = true; });
-    const cd = e.t ? cutData(e.t, material(), m) : null, qty = num(PS().qty, 1);
+    const cd = e.t ? cutData(e.t, material(), m) : null, qty = partiAdedi();
     ust = (
       <>
         {note && <div className="tc-ck-hz-not"><small>Programdaki not · T{T}</small>{note}</div>}
@@ -316,13 +316,14 @@ function Govde({ st, S, o }: { st: HazirlikAdimi; S: AdimSecimi | null; o: Ortam
       );
     }
     case 'prog': {
-      const p = prProg(), src = prSrcText(), qty = num(PS().qty, 1);
+      const p = prProg(), src = prSrcText(), qty = partiAdedi(), is = seciliEmir();
       return (
         <>
           <div className="tc-ck-hz-form2">
-            <label>Parti adedi<DegisinceGirdi type="number" min="1" deger={PS().qty ?? ''} disabled={kapali} isle={prQty} /></label>
+            <label>Parti adedi<DegisinceGirdi type="number" min="1" deger={partiAdedi()} disabled={kapali} isle={prQty} /></label>
             {ize('file') && <div className="tc-ck-hz-dosya"><Dugme simge="upload" disabled={kapali} onClick={() => { o.eylem('file'); }}>Dosyadan yükle</Dugme></div>}
           </div>
+          {is !== null && <p className="tc-ck-not">{partiElle() && qty !== is.adet ? `İşin adedi ${fmtN(is.adet)}; parti elle ${fmtN(qty)} yazıldı. İşin adedine dönmek için alanı boşaltın.` : `Adet işten geldi: ${is.emirNo}, ${fmtN(is.adet)} adet.`}</p>}
           {!src && <p className="tc-ck-not">{prKaynak() === null ? 'Program girilmedi. Dosyadan yükleyin ya da "Programsız" seçin.' : 'Programsız hazırlıkta takım adımı magazin kontrolüne dönüşür.'}</p>}
           {src && p?.err && <Uyari>Program okunamadı: {p.err}</Uyari>}
           {src && p && !p.err && (
@@ -342,7 +343,7 @@ function Govde({ st, S, o }: { st: HazirlikAdimi; S: AdimSecimi | null; o: Ortam
       );
     }
     case 'material': {
-      const s = prStk(), kg = prStkKg(s), qty = num(PS().qty, 1), ms = sel as (Kalem & { iso?: string; rho?: number }) | null;
+      const s = prStk(), kg = prStkKg(s), qty = partiAdedi(), ms = sel as (Kalem & { iso?: string; rho?: number }) | null;
       const alan = (k: 'd' | 'l' | 'x' | 'y' | 'z', ad: string, v: number | undefined) => (
         <label key={k}>{ad}<DegisinceGirdi type="number" min="1" step="0.5" deger={v ?? ''} disabled={kapali} isle={(x) => { prStkSet(k, x, s); }} /></label>
       );

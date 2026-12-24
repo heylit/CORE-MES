@@ -427,3 +427,36 @@ test.describe('Yalnız hazırlığı onaylayan kişi', () => {
     });
   }
 });
+
+test.describe('Pano düzeni ve işin adedi (4957)', () => {
+  test('sayı kartlarının sıraları dolu, sayfa kenara yapışmaz; parti adedi seçili işten gelir', async ({ page, ac }) => {
+    const emir = { id: 990001, uretimEmriId: 990001, emirNo: 'ORN-UE-90001', opNo: 10, ad: 'Frezeleme', parcaNo: 'ORN-P-1', parcaAd: 'Örnek parça', adet: 30, istasyon: 'ORN-CNC-01' };
+    await page.route('**/api/cnc-kurulum/kayitlar', (r) => r.fulfill({ json: { kayitlar: [{ anahtar: 'cnc-kurulum-motoru.emir', bicim: 'json', deger: emir, surum: 1 }] } }));
+    await page.route('**/api/cnc-kurulum/kayitlar/yaz', (r) => r.fulfill({ json: { kayit: { ...r.request().postDataJSON() as object, surum: 1 }, baskasi: [] } }));
+    await ac('/cnc-kurulum/yeni/ana-sayfa');
+    const kpi = page.locator('.tc-cl-kpi');
+    await expect(kpi).toBeVisible();
+    const olcu = await kpi.evaluate((k) => {
+      const satir = new Map<number, number>();
+      for (const c of k.children) { const y = Math.round(c.getBoundingClientRect().top); satir.set(y, (satir.get(y) ?? 0) + 1); }
+      const ana = k.closest('.tc-cy-gorunum')!.getBoundingClientRect();
+      return { satirlar: [...satir.values()], sol: k.getBoundingClientRect().left - ana.left, sag: ana.right - k.getBoundingClientRect().right };
+    });
+    expect(new Set(olcu.satirlar).size, JSON.stringify(olcu)).toBe(1);
+    expect(Math.min(olcu.sol, olcu.sag)).toBeGreaterThanOrEqual(8);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await ac('/cnc-kurulum/yeni/hazirlik');
+    await page.getByRole('button', { name: /^Program/ }).last().click();
+    const panel = page.getByRole('button', { name: 'Hazırlık paneli' });
+    if (await panel.isVisible()) await panel.click();
+    const parti = page.getByLabel('Parti adedi');
+    await expect(parti).toHaveValue('30');
+    await expect(page.getByText('Adet işten geldi: ORN-UE-90001, 30 adet.')).toBeVisible();
+    await parti.fill('12');
+    await parti.blur();
+    await expect(page.getByText(/parti elle 12 yazıldı/)).toBeVisible();
+    await parti.fill('');
+    await parti.blur();
+    await expect(parti).toHaveValue('30');
+  });
+});
