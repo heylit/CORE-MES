@@ -7,7 +7,7 @@ import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { esdegerGruplari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { urunAgaci, yururluktekiRevizyonId } from '../rota/disari.ts';
 import { malzemeGelisTarihleri } from '../satin-alma/disari.ts';
-import { emirlerinNetSarfi, emirlerinZincirdekiMiktari, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
+import { emirlereVerilen, emirlerinZincirdekiMiktari, malzemeStokDurumlari, sahipsizUretimLotlari, serbestRevizyonlari, yururlukteParcaRevizyonlari } from '../stok/disari.ts';
 import { acikEmirCiktilari, acikEmirler, emirlerinMalzemeIhtiyaci, isEmriPlanBilgileri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { acilacakUrunler, agacLotAdaylari, agacLotKayitlari, lotAtamalari, lotluAgacYapraklari, lotMrpEngeli, mrpSatirlari, revizyonluSerbest, revizyonluTurMu, sonBitisler, uretimArzlari, type AgacDugumuOzeti, type AgacLotlari, type AgacLotu, type HazirLot, type LotAdayEmri, type MrpGirdisi, type SahipsizLot, type SerbestRevizyonOzeti } from './mrp-kurallar.ts';
 import { yerlesimler } from './sorgular.ts';
@@ -20,7 +20,7 @@ const birini = (k: Kullanici, l: readonly Islem[]) => l.some((i) => islemVarMi(k
 // B-2482-8 (2527-2): emre verilen = net sarf + statü zincirindeki (ilk adımı sayılmış, son adımı sayılmamış yarı mamuldeki) hammadde. Zincir
 // statüden sarfı eksi sayar, net sarf artı: toplam çift saymaz (stok 2527-1). Plan iki raporda da (MRP, canlı plan ihtiyacı) bunu düşer.
 export async function emreVerilenler(db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number; miktar: string }[]> {
-  return [...await emirlerinNetSarfi(db, emirIdler), ...await emirlerinZincirdekiMiktari(db, emirIdler)];
+  return [...await emirlereVerilen(db, emirIdler), ...await emirlerinZincirdekiMiktari(db, emirIdler)];
 }
 
 // 4498 D1: açık emirlerin kalan çıktısı arzdır; günü canlı plandaki son adımın bitişidir (bölünmüş adımda en geç parça).

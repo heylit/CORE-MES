@@ -37,6 +37,7 @@ import { hurdaLotuMu, islenmisLotMetni, kaliteLotuEngeli, uretimLotuSecenekleri 
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
+import { elleVerilebilirMi } from './elle-payi.ts';
 import { hareketinAkisTeslimi } from '../sorgular/uretim-akisi/sorgular.ts';
 import * as malzemeFisi from '../malzeme-fisi.ts';
 import type { BakiyeHam, IstekHam, RefakatPartisiHam, TeslimHam } from '../sorgular.ts';
@@ -341,6 +342,7 @@ export async function stoktanDus(db: Db, kisiId: number, g: StoktanDusKomutu): P
   await sevkCikisiniDenetle(db, [...new Set(ayirmalar.map((a) => a.malzemeId))], g.cikisNedeni);
   const emir = g.uretimEmriId ?? null;
   await sarfEmriDenetle(db, kisiId, emir === null ? null : Number(emir));
+  await elleVerilebilirMi(db, emir === null ? null : Number(emir), g.cikisNedeni);
   return korumali(async () => {
     const hareketler: number[] = [];
     for (const a of ayirmalar) {

@@ -1,13 +1,25 @@
 import { type Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { emirMalzemeIhtiyaci, emirNolari } from '../../uretim-emirleri/disari.ts';
+import { emirMalzemeIhtiyaci, emirNolari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, ihtiyacToplami, rezervePaylari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { elleHamPaylastir } from './elle-payi.ts';
+import { adimGirdiPayi, degismeyenParca } from './uretim.ts';
 
 export const DAGITIM_REZERVE_DEGISTI = 'Emrin ayrılan malzemesi bu sırada değişti; dağıtımı yeniden deneyin.';
 
-// 4282: emir partilere dağıtılınca ayrılanı bütünüyle partilere adet oranında geçer (ana emir, başlamış olsa da, ayrılan tutmaz: sayılan
+// Çalışan adımda dağıtılan emir saydığı parçaları kendisi bitirir: o adımdan geçmiş (işlenmiş hâldeki) parçanın ayrılanı onda kalır, yoksa sonraki
+// adımı partiler bitene kadar "başka emre ayrılı" diye duruyordu. Partilere, ilk adımlarının girdisi olan hâl geçer. Döner: ayrılanı kalan mı?
+async function anadaKalanlar(db: Db, ustKayit: boolean, parti: { emirId: number; adet: number } | undefined): Promise<(r: { malzemeId: number; statuId: number | null }) => boolean> {
+  const ilk = ustKayit || parti === undefined ? null : (await uretimEmriOzeti(db, parti.emirId))?.siradakiIsEmriId ?? null;
+  if (ilk === null || parti === undefined) return () => false;
+  const girdiler = await adimGirdiPayi(db, parti.emirId, ilk, parti.adet) ?? [];
+  const gecen = await degismeyenParca(db, { isEmriId: ilk, uretimEmriId: parti.emirId }, BigInt(parti.adet) * 1000n);
+  if (gecen !== null) girdiler.push(gecen);
+  return girdiler.length === 0 ? () => false : (r) => r.statuId !== null && !girdiler.some((g) => g.malzemeId === r.malzemeId && g.statuId === r.statuId);
+}
+// 4282: emir partilere dağıtılınca ayrılanı partilere adet oranında geçer (ana emir, başlamış olsa da, hammadde ayrılanı tutmaz: sayılan
 // adedinin malzemesi büyük ölçüde tüketilmiştir; Risk N1). Bekleme isteği (gelen malzemeyi bekleyen emir) her partiye kopyalanır, üst
 // kayıtta kalmaz. Dağıtımla aynı işlemdedir; kayıt "Partilere dağıtıldı" nedeniyle yazılır.
 export async function emirDagitildiYansit(
@@ -18,12 +30,14 @@ export async function emirDagitildiYansit(
     for (const p of olay.partiler) await sorgular.emirRezerveIstegiYaz(db, p.emirId, olay.kisiId);
     if (olay.ustKayit) await sorgular.emirRezerveIstegiSil(db, olay.uretimEmriId);
   }
+  const stokPaylari = await elleHamPaylastir(db, { uretimEmriId: olay.uretimEmriId, bolunenler: olay.partiler, kisiId: olay.kisiId });
   // Risk d1: malzeme kilitleri (artan sırayla, ayırma ve kaldırmayla aynı kilit) alındıktan sonra satırlar yeniden okunur; kilit
   // beklenirken araya giren sarf ya da elle kaldırma paylaştırılan miktara girer.
   const malzemeler = [...new Set((await sorgular.emrinRezerveSatirlari(db, olay.uretimEmriId)).map((r) => r.malzemeId))].sort((a, b) => a - b);
   if (malzemeler.length === 0) return;
+  const anada = await anadaKalanlar(db, olay.ustKayit, olay.partiler[0]);
   for (const m of malzemeler) await sorgular.rezerveKilidi(db, m);
-  const ayrilanlar = await sorgular.emrinRezerveSatirlari(db, olay.uretimEmriId);
+  const ayrilanlar = (await sorgular.emrinRezerveSatirlari(db, olay.uretimEmriId)).filter((r) => !anada(r));
   const birimler = await malzemeOzetleri(db, malzemeler);
   const nolar = await emirNolari(db, [olay.uretimEmriId]);
   const neden = `Partilere dağıtıldı: ${nolar.get(olay.uretimEmriId) ?? String(olay.uretimEmriId)}`;
@@ -34,7 +48,9 @@ export async function emirDagitildiYansit(
     const anahtar = { malzemeId: r.malzemeId, statuId: r.statuId };
     if (binde(await sorgular.rezerveAzalt(db, { ...anahtar, uretimEmriId: olay.uretimEmriId, miktar: r.miktar })) !== toplam) throw cakisma(DAGITIM_REZERVE_DEGISTI);
     await sorgular.rezerveKaydiYaz(db, { ...anahtar, uretimEmriId: olay.uretimEmriId, tur: 'kaldir', miktar: r.miktar, neden, kisiId: olay.kisiId });
-    for (const [i, pay] of rezervePaylari(toplam, agirliklar, tamSayi).entries()) {
+    // 5010: elle verileni olan hammaddede parti, elle payından kalanı stoktan bekler; ayrılan da ona göre bölünür (toplam ihtiyacı aşmaz).
+    const beklenen = r.statuId === null ? stokPaylari.get(r.malzemeId)?.map(Number) : undefined;
+    for (const [i, pay] of rezervePaylari(toplam, beklenen?.some((x) => x > 0) === true ? beklenen : agirliklar, tamSayi).entries()) {
       if (pay <= 0n) continue;
       const emirId = olay.partiler[i]!.emirId;
       await sorgular.rezerveArtir(db, { ...anahtar, uretimEmriId: emirId, miktar: bindenMetin(pay) });
