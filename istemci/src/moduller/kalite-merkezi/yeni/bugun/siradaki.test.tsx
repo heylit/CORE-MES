@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmFasonGkkSatiri, KmGirisAyrintisi, KmGirisKaydi, KmHataliIncelemeCevabi, KmHataliSatiri, KmIlkParcaBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { kmAc, MUHENDIS } from '../test-ortak.tsx';
+import { kmAc, MUHENDIS, type TestKullanicisi } from '../test-ortak.tsx';
 
 // 4877 D2: iş listede biter ve sıradaki açılır. Saat sabit (4155); kayıtlar ve adlar sentetiktir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
@@ -35,8 +35,8 @@ const EMIR: KmIlkParcaBekleyenCevabi['emirler'][number] = {
 
 interface Durum { hatalilar?: KmHataliSatiri[]; giris?: KmGirisKaydi[]; fason?: KmFasonGkkSatiri[]; emirler?: typeof EMIR[]; kararOncesi?: (v: Durum) => Response | null }
 // Karar yazılınca kayıt listeden düşer; `kararOncesi` araya giren öteki kişidir.
-function ac(v: Durum) {
-  const s = kmAc('', MUHENDIS, {}, {
+function ac(v: Durum, ekIslem: string[] = []) {
+  const s = kmAc('', { ...MUHENDIS, kullanici: { ...MUHENDIS.kullanici, islemler: [...MUHENDIS.kullanici.islemler, ...ekIslem] } } as TestKullanicisi, {}, {
     uc: (yontem, yol, govde) => {
       const yaz = (cevap: () => unknown) => {
         s.yazmalar.push({ yol, govde });
@@ -119,6 +119,23 @@ describe('hatalı parça kararı listede verilir, sıradaki açılır', () => {
     expect(s.yazmalar).toHaveLength(0);
   });
 
+  it('biten işin satırındaki düğme, açık işte yazılan varken sormadan başka sayfaya götürmez', async () => {
+    ac({ hatalilar: [hatali(1, 5), hatali(2, 3)] }, ['uretim-emirleri.emir-ac']);
+    await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
+    const p = await panel('Hatalı parça · ORN-UE-0001 · Op 20');
+    bas(p, /^Hurda/);
+    bas(p, 'Majör');
+    bas(p, 'Hurda: 5 adet');
+    const p2 = await panel('Hatalı parça · ORN-UE-0002 · Op 20');
+    fireEvent.change(within(p2).getByLabelText('Gerekçe'), { target: { value: 'Deneme' } });
+    bas(p2, 'Telafi emri aç');
+    bas(await panel('Karar yazılmadı'), 'Geri dön');
+    expect(within(p2).getByLabelText<HTMLTextAreaElement>('Gerekçe').value).toBe('Deneme');
+    bas(p2, 'Telafi emri aç');
+    bas(await panel('Karar yazılmadı'), 'Kaydetmeden kapat');
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: /Hatalı parça/ })).toBeNull(); });
+  });
+
   it('sıradaki işi bu arada başkası bitirdiyse o iş açılmaz, ondan sonraki açılır', async () => {
     ac({ hatalilar: [hatali(1, 5), hatali(2, 3), hatali(3, 4)], kararOncesi: (v) => { v.hatalilar![1]!.karar = 'red'; return null; } });
     await satirdanAc('ORN-UE-0001 · Op 20', 'Karar ver');
@@ -164,7 +181,7 @@ describe('çift dokunuş sıradaki işe karar yazmaz', () => {
   it('kendiliğinden açılan ilk parçanın onayı kısa süre kapalıdır; satırdan açılanınki açıktır', async () => {
     const s = ac({ emirler: [EMIR], fason: [FASON] });
     await satirdanAc('ORN-UE-0007 · Op 30', 'Karar ver');
-    const f = await panel('Fason dönüşü kararı · ORN-UE-0007 · OP 30');
+    const f = await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
     bas(f, 'Tamamı serbest (10)');
     bas(f, 'Kararı yaz (10 adet)');
     const ilk = await panel('İlk parça · ORN-UE-0006 · Op 20');
@@ -196,7 +213,7 @@ describe('gelen malzeme ve dış işlem dönüşü', () => {
     expect(within(p).getByText('10 kg kabul.')).toBeTruthy();
     bas(p, "GKK'yı kaydet");
     bas(await panel("GKK'yı kaydet"), 'Kaydet');
-    const f = await panel('Fason dönüşü kararı · ORN-UE-0007 · OP 30');
+    const f = await panel('Fason dönüşü kararı · ORN-UE-0007 · Op 30');
     expect(s.yazmalar[0]!.govde).toMatchObject({ kabul: '10', hatali: '0', karar: null });
     expect(within(f).getByText(/GKK-2026-0002 verildi: Kabul/)).toBeTruthy();
     // Kısmi red: kalan adet bekler, fazlası yazılmaz.

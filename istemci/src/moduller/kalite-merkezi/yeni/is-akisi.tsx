@@ -1,8 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { OnayPenceresi, Rozet } from '../../../ortak/arayuz/index.ts';
+import { useNavigate } from 'react-router-dom';
+import { Dugme, OnayPenceresi, Rozet } from '../../../ortak/arayuz/index.ts';
+import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 
-// Biten işin sonucu; `ek` sonuçtan sonra yapılabilecek iştir (etiket bas, telafi emri aç).
-export interface Bitis { ileti: string; ton?: 'tamam' | 'uyari'; ek?: ReactNode }
+// Biten işin sonucu; `ek` sonuçtan sonra yapılabilecek iştir (etiket bas, telafi emri aç) ve başka sayfadadır.
+export interface Bitis { ileti: string; ton?: 'tamam' | 'uyari'; ek?: { metin: string; simge: SimgeAdi; yol: string } }
 // Kalite işleri'nden açılan panel işi bitirince sıradaki açılır. `bitti` sıradaki belli olana kadar bekletir; düğme o sırada kapalı kalır.
 export interface PanelAkisi { kapat: () => void; bitti: (b: Bitis) => Promise<void> }
 
@@ -27,13 +29,24 @@ export function AkisSaglayici({ son, children }: { son: Bitis | null; children: 
   return <Baglam.Provider value={{ son, kilitli }}>{children}</Baglam.Provider>;
 }
 
-export const BitisSatiri = ({ b }: { b: Bitis }) => (
-  <div className="tc-km1-son" role="status"><Rozet ton={b.ton ?? 'tamam'}>Bitti</Rozet><span>{b.ileti}</span>{b.ek}</div>
-);
+export function BitisSatiri({ b, yazildi = false }: { b: Bitis; yazildi?: boolean }) {
+  const gezin = useNavigate();
+  const cikis = useKapatmaSorusu(yazildi, () => { if (b.ek) void gezin(b.ek.yol); });
+  return (
+    <>
+      <div className="tc-km1-son" role="status">
+        <Rozet ton={b.ton ?? 'tamam'}>Bitti</Rozet><span>{b.ileti}</span>
+        {b.ek && <Dugme simge={b.ek.simge} onClick={cikis.kapat}>{b.ek.metin}</Dugme>}
+      </div>
+      {cikis.soru}
+    </>
+  );
+}
 // Bildirim sıradaki işin karar düğmesini örterdi; önceki işin sonucu bu yüzden panelin içinde yazar.
-export function SonIs() {
+// Satırdaki düğme başka sayfaya götürür; açık işte yazılan varsa önce sorulur.
+export function SonIs({ yazildi }: { yazildi: boolean }) {
   const { son } = useContext(Baglam);
-  return son && <BitisSatiri b={son} />;
+  return son && <BitisSatiri b={son} yazildi={yazildi} />;
 }
 
 // Yazılmış ama kaydedilmemiş değer pencere kapanırken sorulmadan silinmez.

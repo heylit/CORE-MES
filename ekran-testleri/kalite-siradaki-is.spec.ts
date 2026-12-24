@@ -94,7 +94,7 @@ for (const buyuk of [false, true]) {
     await gkk.getByRole('button', { name: "GKK'yı kaydet" }).click();
     await page.getByRole('dialog', { name: "GKK'yı kaydet" }).getByRole('button', { name: 'Kaydet' }).click();
 
-    const fason = page.getByRole('dialog', { name: 'Fason dönüşü kararı · ORN-UE-0207 · OP 30' });
+    const fason = page.getByRole('dialog', { name: 'Fason dönüşü kararı · ORN-UE-0207 · Op 30' });
     await fason.getByRole('button', { name: 'Tamamı serbest (24)' }).click();
     await expect(fason.getByRole('button', { name: 'Kararı yaz (24 adet)' })).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);

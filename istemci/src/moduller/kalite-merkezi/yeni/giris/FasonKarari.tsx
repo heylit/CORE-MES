@@ -50,23 +50,21 @@ export function FasonKarari({ satir, kapat, bitti }: { satir: KmFasonGkkSatiri; 
     yaz.mutate({ ...adetler, not: not.trim() === '' ? null : not.trim() });
   };
   const ozetId = `${formKimligi}-ozet`;
-  const cikis = useKapatmaSorusu(toplam > 0 || not.trim() !== '', kapat);
+  const yazildi = toplam > 0 || not.trim() !== '';
+  const cikis = useKapatmaSorusu(yazildi, kapat);
   return (
     <>
     <Pencere
-      acik tur="yan" kapat={() => { if (!yaz.isPending) cikis.kapat(); }} baslik={`Fason dönüşü kararı · ${satir.emirNo} · OP ${String(satir.opNo)}`}
+      acik tur="yan" kapat={() => { if (!yaz.isPending) cikis.kapat(); }} baslik={`Fason dönüşü kararı · ${satir.emirNo} · Op ${String(satir.opNo)}`}
       alt={(
-        <>
-          <Dugme onClick={cikis.kapat} disabled={yaz.isPending}>Vazgeç</Dugme>
-          <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={yaz.isPending} disabled={ihlal !== null || kilitli}
-            aria-describedby={ozetId}>
-            {toplam > 0 ? `Kararı yaz (${String(toplam)} adet)` : 'Kararı yaz'}
-          </Dugme>
-        </>
+        <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={yaz.isPending} disabled={ihlal !== null || kilitli}
+          aria-describedby={ozetId}>
+          {toplam > 0 ? `Kararı yaz (${String(toplam)} adet)` : 'Kararı yaz'}
+        </Dugme>
       )}
     >
       <form id={formKimligi} className="tc-km-gkk-alanlar" onSubmit={(e) => { e.preventDefault(); gonder(); }} noValidate>
-        <SonIs />
+        <SonIs yazildi={yazildi} />
         <dl className="tc-km-gkk-bilgi">
           <div><dt>Parça</dt><dd><b>{satir.parcaNo}</b> {satir.parcaAd}</dd></div>
           <div><dt>Firma</dt><dd>{satir.firmaAdi ?? YOK}</dd></div>

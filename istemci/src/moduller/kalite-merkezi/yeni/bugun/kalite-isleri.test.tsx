@@ -85,7 +85,7 @@ describe('Kalite işleri tek tablo (4644)', () => {
     fireEvent.click(within(satir(tablo, 'ORN-UE-0007 · Op 30')).getByRole('button', { name: 'Karar ver' }));
     expect(await screen.findByRole('button', { name: /Kararı yaz/ })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'Kalite işleri' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
     fireEvent.click(within(satir(tablo, 'ORN-UE-0008 · Op 20')).getByRole('button', { name: 'Muayene' }));
     expect(await screen.findByRole('button', { name: 'Muayeneyi onayla' })).toBeTruthy();
   });

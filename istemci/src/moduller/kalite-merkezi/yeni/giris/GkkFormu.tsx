@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { KmGirisCevabi, KmGirisGkkGovdesi, KmGirisKararGovdesi, KmGirisKaydi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { etiketMerkeziAdresi } from '#paylasilan/etiket-sabitleri.ts';
 import { gkkIskeleti, gkkSablonlari, varsayilanGkkSablonu, type GkkSablonu } from '#paylasilan/gkk-sablonlari.ts';
 import {
   Bant, CokSatir, DurumKutusu, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, Girdi, GrupluSecim, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Secim, Simge, useBildirim,
@@ -8,6 +9,7 @@ import {
 import { Kopyala } from '../../../../ortak/arayuz/Kopyala.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
+import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { YOK, zamanKisa } from '../bicim.ts';
 import { SonIs, useAcilisKilidi, useKapatmaSorusu, useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
 import { yeniKimlik } from '../veri.ts';
@@ -113,6 +115,7 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
   const panelde = bitti !== undefined;
   const kilitli = useAcilisKilidi();
   const tek = useTekYazim();
+  const etiketBasar = (useOturum().data?.islemler ?? []).includes('sayfa.etiket-merkezi');
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const anahtar = girisKaydiAnahtari(id);
@@ -146,7 +149,7 @@ export function GkkFormu({ id, sablonlar, kapat, bitti }: Ozellikler) {
     if (bitti === undefined || (c.kayit.iadeKarari && c.kayit.durum === 'karar_bekliyor')) { bildir('tamam', ileti); cevapla(c); return; }
     void istemci.invalidateQueries({ queryKey: anahtar, refetchType: 'none' });
     void istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI });
-    await bitti({ ileti, ...(c.kayit.durum === 'kapandi' ? { ek: <LotEtiketiDugmesi partiId={c.kayit.partiId} lotNo={c.kayit.partiEtiketi} ikincil /> } : {}) });
+    await bitti({ ileti, ...(c.kayit.durum === 'kapandi' && etiketBasar ? { ek: { metin: 'Etiketi bas', simge: 'printer' as const, yol: etiketMerkeziAdresi('lot', [c.kayit.partiId]) } } : {}) });
   };
   const cevapla = (c: KmGirisCevabi) => { istemci.setQueryData<KmGirisCevabi>(anahtar, c); yenile(); };
   const hata = (h: unknown, varsayilan: string) => {
@@ -549,7 +552,7 @@ function GkkPenceresi({ baslik, yazildi, bekliyor, kapat, metin, eylemler, child
         acik tur="yan" baslik={baslik} kapat={() => { if (!bekliyor) cikis.kapat(); }}
         alt={<>{metin !== null && <p className="tc-km1-panel-alt-metin" role="status">{metin}</p>}{eylemler ?? <Dugme onClick={cikis.kapat}>Kapat</Dugme>}</>}
       >
-        <div className="tc-km1-panel"><SonIs />{children}</div>
+        <div className="tc-km1-panel"><SonIs yazildi={yazildi} />{children}</div>
       </Pencere>
       {cikis.soru}
     </>

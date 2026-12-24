@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
 import type { KmHataliIncelemeCevabi, KmHataliKararCevabi, KmHataliKararGovdesi, KmHataliSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { BilgiListesi, CokSatir, DurumKutusu, Dugme, GrupluSecim, Pencere } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
@@ -21,7 +20,6 @@ const CIDDIYET_SECENEKLERI = [...CIDDIYETLER].reverse().map((x) => ({ deger: x, 
 // yanında yazdığından ayrı onay sorulmaz. Ölçüm, kanıt ve kök neden isteğe bağlıdır ve inceleme formundadır.
 export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkisi & { kayit: KmHataliSatiri; inceleme: () => void }) {
   const istemci = useQueryClient();
-  const gezin = useNavigate();
   const kilitli = useAcilisKilidi();
   const tek = useTekYazim();
   const telafiAcar = ((useOturum().data?.islemler ?? []) as readonly string[]).includes(TELAFI_YETKISI);
@@ -39,7 +37,7 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
       void istemci.invalidateQueries({ queryKey: HATALI_KARARLI_ANAHTARI });
       await bitti({
         ileti: `${k.uretimEmri.emirNo}: ${String(k.adet)} adet ${KARAR_SONUCU[g.karar]}, ${c.ncrNo} açıldı${c.uyari ? `. ${c.uyari}` : ''}`,
-        ...(eksikBirakir(g.karar) && telafiAcar ? { ek: <Dugme simge="plus" onClick={() => { void gezin(telafiAdresi(k.uretimEmri.id)); }}>Telafi emri aç</Dugme> } : {}),
+        ...(eksikBirakir(g.karar) && telafiAcar ? { ek: { metin: 'Telafi emri aç', simge: 'plus' as const, yol: telafiAdresi(k.uretimEmri.id) } } : {}),
       });
     },
     onSettled: tek.birak,
@@ -79,7 +77,7 @@ export function HataliKarari({ kayit: satir, inceleme, kapat, bitti }: PanelAkis
         )}
       >
         <div className="tc-km1-panel">
-          <SonIs />
+          <SonIs yazildi={yazildi} />
           <BilgiListesi satirlar={[
             ['Parça', `${k.uretimEmri.parcaNo} ${k.uretimEmri.parcaAd}`.trim()],
             ['Hatalı', <b key="h">{k.adet} adet, {k.hurdaNedeni.ad}</b>],

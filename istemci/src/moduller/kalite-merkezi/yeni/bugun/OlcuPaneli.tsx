@@ -66,7 +66,7 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
         )}
       >
         <div className="tc-km1-panel" ref={govde}>
-          <SonIs />
+          <SonIs yazildi={giris.engel !== null || gerekce.trim() !== ''} />
           {bilgi}
           {hazir && kararlar.not !== null && <p className="tc-km1-panel-not" role="status">{kararlar.not}</p>}
           {hazir

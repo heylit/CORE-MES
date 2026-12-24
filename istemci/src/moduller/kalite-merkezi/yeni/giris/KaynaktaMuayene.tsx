@@ -38,23 +38,21 @@ export function KaynaktaMuayene({ satir, kapat, bitti }: { satir: KmKaynaktaMuay
   });
   const ozetId = `${formKimligi}-ozet`;
   const kapali = ihlal !== null || belgeler.isPending || kilitli;
-  const cikis = useKapatmaSorusu(saglam.trim() !== '' || red.trim() !== '', kapat);
+  const yazildi = saglam.trim() !== '' || red.trim() !== '';
+  const cikis = useKapatmaSorusu(yazildi, kapat);
   return (
     <>
     <Pencere
       acik tur="yan" kapat={() => { if (!onayla.isPending) cikis.kapat(); }}
-      baslik={`Kaynağında muayene · ${satir.emirNo} · OP ${String(satir.opNo)}`}
+      baslik={`Kaynağında muayene · ${satir.emirNo} · Op ${String(satir.opNo)}`}
       alt={(
-        <>
-          <Dugme onClick={cikis.kapat} disabled={onayla.isPending}>Vazgeç</Dugme>
-          <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={onayla.isPending} disabled={kapali} aria-describedby={ozetId}>
-            Muayeneyi onayla
-          </Dugme>
-        </>
+        <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={onayla.isPending} disabled={kapali} aria-describedby={ozetId}>
+          Muayeneyi onayla
+        </Dugme>
       )}
     >
       <div className="tc-km-gkk-alanlar">
-        <SonIs />
+        <SonIs yazildi={yazildi} />
         <dl className="tc-km-gkk-bilgi">
           <div><dt>Parça</dt><dd><b>{satir.parcaNo}</b> {satir.parcaAd}</dd></div>
           <div><dt>Firma</dt><dd>{satir.firmaAdi ?? YOK}</dd></div>
