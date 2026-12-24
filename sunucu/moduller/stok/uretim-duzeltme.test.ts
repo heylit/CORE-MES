@@ -14,7 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { elleEngelleriyle, operatorTerminaliyle, sayimKanaliyla, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kapanisStokDurumu } from './disari.ts';
-import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, istasyonKonumuBul, sayimFarkiOnayla, sayimYap, uretimSayimiYansit } from './servis.ts';
+import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, istasyonKonumuBul, konumAyrintisi, sayimFarkiOnayla, sayimYap, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
@@ -555,7 +555,9 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     const k = await eksiKur();
     await terminalSayim(k.e.e, k.e.op10, k.a.id, '6');
     const sayan = await kisi('depo');
-    await o().vt.tx((db) => sayimYap(db, sayan, { konumId: k.ka, satirlar: [{ malzemeId: k.hm, partiId: null, sayilanMiktar: '0' }] }));
+    // 4997: gözdeki OP 10 parçası da aynı kayıtta sayılır; yerinde olduğu için farkı yoktur.
+    await o().vt.tx(async (db) => sayimYap(db, sayan, { konumId: k.ka, satirlar: (await konumAyrintisi(db, k.ka)).bakiyeler.map((b) => ({
+      malzemeId: b.malzemeId, partiId: b.partiId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu ?? 'serbest', beklenenMiktar: b.miktar, sayilanMiktar: b.miktar.startsWith('-') ? '0' : b.miktar })) }));
     const fark = await o().vt.tek<{ id: number; surum: number }>("SELECT id, surum FROM stok_sayim_farki WHERE konum_id = $1 AND malzeme_id = $2 AND durum = 'bekliyor'", [k.ka, k.hm]);
     if (fark) await o().vt.tx((db) => sayimFarkiOnayla(db, kisiler.get('yonetici')!, fark.id, { surum: fark.surum }));
     assert.deepEqual(await satirlar(k.hm, k.ka), [[k.e.s10, 'partisiz', 0.6], [k.e.s10, 'parti', 3]], 'eksi elle kapandı');

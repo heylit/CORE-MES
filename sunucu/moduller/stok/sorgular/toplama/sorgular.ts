@@ -85,12 +85,14 @@ export const toplamaAdimiYaz = (db: Db, a: { toplamaId: number; sira: number; ma
     [a.toplamaId, a.sira, a.malzemeId, a.konumId, a.partiId, a.miktar]);
 export const konumRotaBilgisi = (db: Db, idler: number[]): Promise<{ id: number; kod: string; rafKod: string | null; bolmeNo: number | null; katNo: number | null }[]> =>
   db.sorgu('SELECT k.id, k.kod, r.kod AS "rafKod", k.bolme_no AS "bolmeNo", k.kat_no AS "katNo" FROM stok_konum k LEFT JOIN stok_raf r ON r.id = k.raf_id WHERE k.id = ANY($1::int[])', [idler]);
-export interface ToplamaHam { id: number; no: string; ad: string; durum: 'topluyor' | 'bitti' | 'iptal'; acilis: string; kapanis: string | null; kisiId: number; kapatanKisiId: number | null; adimSayisi: number; toplanan: number; eksikVar: boolean; surum: number }
+export interface ToplamaHam { id: number; no: string; ad: string; durum: 'topluyor' | 'bitti' | 'iptal'; acilis: string; kapanis: string | null; kisiId: number; kapatanKisiId: number | null; adimSayisi: number; toplanan: number; eksikVar: boolean; malzemeSayisi: number; ilkMalzemeId: number | null; ilkIstenen: string | null; surum: number }
 const TOPLAMA_SECIMI = `SELECT t.id, t.no, t.ad, t.durum, ${zamanMetni('t.acilis')} AS acilis, ${zamanMetni('t.kapanis')} AS kapanis, t.kisi_id AS "kisiId", t.kapatan_kisi_id AS "kapatanKisiId", t.surum,
   (SELECT count(*)::int FROM stok_toplama_adimi a WHERE a.toplama_id = t.id) AS "adimSayisi",
   (SELECT count(*)::int FROM stok_toplama_adimi a WHERE a.toplama_id = t.id AND a.hareket_id IS NOT NULL) AS toplanan,
-  EXISTS (SELECT 1 FROM stok_toplama_kalemi k WHERE k.toplama_id = t.id AND k.eksik > 0) AS "eksikVar"
-  FROM stok_toplama t`;
+  EXISTS (SELECT 1 FROM stok_toplama_kalemi k WHERE k.toplama_id = t.id AND k.eksik > 0) AS "eksikVar",
+  COALESCE(kl.sayi, 0) AS "malzemeSayisi", kl.ilk AS "ilkMalzemeId", kl.istenen::text AS "ilkIstenen"
+  FROM stok_toplama t LEFT JOIN LATERAL (
+    SELECT count(DISTINCT k.malzeme_id)::int AS sayi, min(k.malzeme_id) AS ilk, sum(k.istenen) AS istenen FROM stok_toplama_kalemi k WHERE k.toplama_id = t.id) kl ON true`;
 export const toplamaBul = (db: Db, id: number, kilit = false): Promise<ToplamaHam | null> => db.tek(`${TOPLAMA_SECIMI} WHERE t.id = $1${kilit ? ' FOR UPDATE OF t' : ''}`, [id]);
 export const TOPLAMA_SIRALAMASI: SiralamaTanimi<'acilis'> = { sutunlar: { acilis: 't.acilis' }, ikincil: 't.id', varsayilan: { sutun: 't.acilis', yon: 'azalan' } };
 // Kapsam süzgeci: istasyonlar null ise sınırsız; değilse teslim yeri kapsam dışı bir istasyon olan liste çıkar. Teslim yeri istasyon olmayan liste süzülmez.

@@ -11,6 +11,7 @@ import type { AkisDuzeltBilgisi, AkisDuzeltEylemi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import * as ua from '../sorgular/uretim-akisi/sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
+import { elleGeriAlmayla } from './elle-payi.ts';
 import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { dusumDenetle, tersCevir } from './hareket.ts';
 import { bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
@@ -110,7 +111,10 @@ async function dogrusunuYaz(db: Db, kisiId: number, h: HareketHam, isEmriId: num
 }
 
 export async function akisHareketiDuzelt(db: Db, k: Kullanici, hareketId: number, g: AkisDuzeltGovdesi): Promise<HareketCevabi> {
-  const { h, bilgi, teslimId, isEmriId } = await hareketBaglami(db, hareketId);
+  const b = await hareketBaglami(db, hareketId);
+  return elleGeriAlmayla(db, k.id, b.isEmriId === null ? [b.h] : [], () => baglamiDuzelt(db, k, b, g));
+}
+async function baglamiDuzelt(db: Db, k: Kullanici, { h, bilgi, teslimId, isEmriId }: Baglam, g: AkisDuzeltGovdesi): Promise<HareketCevabi> {
   eylemDenetle(bilgi, g.eylem);
   yetkiDenetle(k, h, teslimId !== null);
   await kapanisDenetle(db, h.uretimEmriId);

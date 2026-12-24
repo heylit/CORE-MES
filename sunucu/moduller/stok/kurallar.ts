@@ -353,10 +353,11 @@ export function sayimBekliyorMu(sonSayim: string | null, simdi: string, sureGun:
 
 // ---- Sayım farkı (DEP-16) ----------------------------------------------------------------------------------------------
 export type SayimFarki = { tur: 'yok' } | { tur: 'sayim_fazla' | 'sayim_eksik'; miktar: string };
-// STK-3 a: kısmi sayım serbesttir, ama göz yalnız içindeki her dolu bakiye satırı (malzeme ve parti) sayılınca "sayıldı" olur;
+// STK-3 a: kısmi sayım serbesttir, ama göz yalnız içindeki her dolu bakiye satırı (malzeme, parti, statü, kalite) sayılınca "sayıldı" olur;
 // sayılmayan satır kalırsa göz sayım vadesinde kalır.
-export function gozTamSayildiMi(bakiyeler: readonly { malzemeId: number; partiId: number | null; miktar: string }[], sayilanlar: readonly { malzemeId: number; partiId: number | null }[]): boolean {
-  const anahtar = (x: { malzemeId: number; partiId: number | null }) => `${x.malzemeId}:${x.partiId ?? ''}`;
+type SayilanSatir = { malzemeId: number; partiId: number | null; statuId?: number | null; kaliteDurumu?: KaliteDurumu };
+export function gozTamSayildiMi(bakiyeler: readonly (SayilanSatir & { miktar: string })[], sayilanlar: readonly SayilanSatir[]): boolean {
+  const anahtar = (x: SayilanSatir) => `${x.malzemeId}:${x.partiId ?? ''}:${x.statuId ?? ''}:${x.kaliteDurumu ?? 'serbest'}`;
   const sayilan = new Set(sayilanlar.map(anahtar));
   return bakiyeler.every((b) => binde(b.miktar) === 0n || sayilan.has(anahtar(b)));
 }
@@ -365,13 +366,8 @@ export function sayimFarki(sistem: string, sayilan: string): SayimFarki {
   if (fark === 0n) return { tur: 'yok' };
   return fark > 0n ? { tur: 'sayim_fazla', miktar: bindenMetin(fark) } : { tur: 'sayim_eksik', miktar: bindenMetin(-fark) };
 }
-// 5003: sayım yalnız serbest stoğu sayar. Gözde işlem görmüş ya da kalitesi serbest olmayan parça varken çıkan fazla o parçanın kendisi olabilir;
-// yazılırsa aynı parça stokta iki kez durur. Eksik ve eksi satırı kapatan 0 yazılabilir: orada ikinci kez yazılacak parça yoktur.
-export const sayimFazlasiEngeli = (ad: string): string =>
-  `${ad}: gözde işlem görmüş ya da kalite kararı bekleyen parçası var ya da az önce çıktı; bu ekran yalnız serbest parçayı sayar, fazlası yazılmaz. O parçaları katmadan yeniden sayın. Serbest parça gerçekten fazlaysa bu satırı boş bırakın ya da öteki parçayı başka göze taşıyıp 10 dakika sonra sayın.`;
+// 5003: statüyü ve kaliteyi bilmeyen eski sayımın fazlası, gözdeki başka durumdaki parça olabilir.
 export const SAYIM_FAZLASI_ONAY_ENGELI = 'Sayılan fazla, gözdeki işlem görmüş ya da kalite kararı bekleyen parça olabilir; onaylanırsa aynı parça stoğa ikinci kez yazılır. Farkı reddedip gözü yeniden saydırın.';
-export const ayniSatirIkiKezMi = (satirlar: readonly { malzemeId: number; partiId: number | null }[]): boolean =>
-  new Set(satirlar.map((s) => `${String(s.malzemeId)}:${String(s.partiId ?? '')}`)).size !== satirlar.length;
 // 1279 a: farkın sistem miktarına oranı deponun eşiğini (yüzde, iki ondalık) aşarsa fark onaya gider. Sistemde artı stok yoksa oran
 // tanımsızdır: her fark onaya gider. Eşik 0 her farkı onaya gönderir; eşiğe eşit fark onaysız yazılır. `herFark` (4815) eşiğe baktırmaz.
 export function sayimOnayaGiderMi(sistem: string, sayilan: string, esikYuzde: string, herFark = false): boolean {
@@ -1157,8 +1153,8 @@ export function gidisLotKalanlari<T extends GidisLotMiktari>(lotlar: readonly T[
 // Fason gidişi düzeltilince firmadan geri taşınacak miktar. Gidiş kaydı istasyonda parça yetmeyince taşınandan fazla olabilir; düzeltme önce o
 // taşınmamış adedi düşürür, yalnız kalan kaydın üstündeki parça geri gelir. Tam taşınmış gidişte düzeltilen adedin kendi miktarı döner:
 // iki yuvarlanmış toplamın farkı alınmaz.
-export function gidisGeriMiktari(g: { tasinan: bigint; oncekiKayit: bigint; yeniKayit: bigint; duzeltilen: bigint }): bigint {
-  if (g.tasinan >= g.oncekiKayit) return g.duzeltilen;
+export function gidisGeriMiktari(g: { tasinan: bigint; oncekiKayit: bigint; yeniKayit: bigint; duzeltilen: bigint; pay?: bigint }): bigint {
+  if (g.tasinan + (g.pay ?? 0n) >= g.oncekiKayit) return g.tasinan < g.duzeltilen ? g.tasinan : g.duzeltilen;
   const fazla = g.tasinan - g.yeniKayit;
   return fazla <= 0n ? 0n : fazla < g.duzeltilen ? fazla : g.duzeltilen;
 }
@@ -1217,6 +1213,12 @@ export function sayimAzalisPlani(
 
 // ---- Hazırlık (toplama ve istek birleşik) ----------------------------------------------------------------------------------
 // STK-H1: açık hazırlık listesindeki istek tek başına teslim edilmez ve başka listeye girmez.
+// 4927: kapanan emrin isteği düşer. Üstüne ya da başka partiye katılan emrin parçası orada sürer, isteği açık kalır (4673); elle üst
+// emrine dönen partininki düşer. Elle dönen parti yarım adımla kapanır, kendiliğinden katılan kolun adımları bitmiştir.
+export function kapananEmrinIstegiDuserMi(e: { durum: string; ustEmirId: number | null; siradakiIsEmriId: number | null }, katildigiEmirId: number | null): boolean {
+  if (e.durum !== 'bitti' && e.durum !== 'iptal') return false;
+  return katildigiEmirId === null || (katildigiEmirId === e.ustEmirId && e.siradakiIsEmriId !== null);
+}
 export function istekListeEngeli(istek: { toplamaNo?: string | null; toplamaDurumu?: string | null }): string | null {
   return istek.toplamaDurumu === 'topluyor' ? `İstek ${istek.toplamaNo ?? 'bir'} hazırlık listesinde; liste karşılar.` : null;
 }
@@ -1473,15 +1475,43 @@ export function sartliSatirPaylari(serbest: bigint, paylar: readonly EmirPayi[])
 // öncekinin yuvarlanmış miktarı çıkarılarak bulunur: sayımlar toplamı tek sayıma eşittir, geri alma aynı farkı tersler.
 // 4000: taşınan stok miktarının karşıladığı tam adet (en çok `adet`). Miktar adetMiktari ile yukarı yuvarlandığı için bölme değil, istenenin
 // miktarıyla karşılaştırma yapılır: tam taşımada eksik adet çıkmaz.
-export function tasinanAdet(tasinan: bigint, adet: number, birimMiktar: string): number {
-  if (tasinan >= adetMiktari(BigInt(adet) * 1000n, birimMiktar)) return adet;
+// 5027: aynı işin parça parça taşınanında önceki adet de verilir, eksik yuvarlama payını aşmıyorsa parça tamdır.
+export function tasinanAdet(tasinan: bigint, adet: number, birimMiktar: string, onceki = 0n, hareket = 0): number {
+  const olan = tasinan <= 0n ? tasinan : tasinan + yuvarlamaPayi(birimMiktar, hareket);
+  const miktari = (n: number): bigint => adetMiktari(BigInt(n) * 1000n, birimMiktar, 1, onceki);
+  if (olan >= miktari(adet)) return adet;
   let alt = 0;
   let ust = adet;
   while (alt < ust) {
     const orta = Math.ceil((alt + ust) / 2);
-    if (adetMiktari(BigInt(orta) * 1000n, birimMiktar) <= tasinan) alt = orta; else ust = orta - 1;
+    if (miktari(orta) <= olan) alt = orta; else ust = orta - 1;
   }
   return alt;
+}
+// 5027: parça parça hareketin miktarı toplamın farkıdır; ayrı ayrı yuvarlanmış (eski) hareketler ise hareket başına bir binde kadar kayar.
+// Pay bu kaymadır (onda bir binde), yarım parçayı aşmaz: gerçekten eksik parça var görünmez. Üç haneli birimde yuvarlama yoktur, pay sıfırdır.
+function kayma(birimMiktar: string, hareket: number): bigint {
+  const onBinde = onBindeOku(birimMiktar);
+  if (hareket <= 0 || onBinde <= 0n || onBinde % 10n === 0n) return 0n;
+  const pay = BigInt(hareket) * 10n;
+  return pay < onBinde / 2n ? pay : onBinde / 2n;
+}
+export const yuvarlamaPayi = (birimMiktar: string, hareket: number): bigint => kayma(birimMiktar, hareket) / 10n;
+// Miktarın karşıladığı tam adet. Adedin miktarı toplamda yukarı yuvarlanır; bir adedin yuvarlanmışına bölmek kesirli birimde adet düşürür.
+export function tamAdetSayisi(miktar: bigint, birimMiktar: string, hareket = 0): bigint {
+  const onBinde = onBindeOku(birimMiktar);
+  return miktar <= 0n || onBinde <= 0n ? 0n : (miktar * 10n + kayma(birimMiktar, hareket)) / onBinde;
+}
+// 5027: hurda, hasar ve red aşağı yuvarlanır; küsurat sağlamda kalır, sonraki adımın sayımı eksik malzemeyle durmaz.
+export function kayipMiktari(adetBinde: bigint, birimMiktar: string, onceki = 0n): bigint {
+  const taban = (a: bigint): bigint => (a * onBindeOku(birimMiktar)) / 10000n;
+  return taban(onceki + adetBinde) - taban(onceki);
+}
+// 5027: firmadan çıkacak miktar. Gereken bulunandan çoksa bulunan çıkar (adedi tamAdetSayisi sınırlar); firmadaki son parçalar da
+// gidiyorsa ve artan yuvarlama payı kadarsa artan da çıkar: firmada ne parça ne küsurat kalır.
+export function firmadanCikan(g: { gereken: bigint; firmada: bigint; sonu: boolean; birim: string; hareket: number }): bigint {
+  const artan = g.firmada - g.gereken;
+  return artan <= 0n || (g.sonu && artan <= yuvarlamaPayi(g.birim, g.hareket)) ? (g.firmada > 0n ? g.firmada : 0n) : g.gereken;
 }
 export function adetMiktari(adetBinde: bigint, birimMiktar: string, bolen = 1, onceki = 0n): bigint {
   const b = BigInt(Math.max(1, bolen));
@@ -1752,8 +1782,10 @@ export function havuzPayi(g: { q: bigint; kota: bigint; cekilen: bigint; elleGec
 // payla (havuzPayi) görür. İstenenin istasyondan beklenen kısmı döner. Elle verilen yoksa ya da ihtiyaç bilinmiyorsa istenenin hepsi.
 // cekilen: havuzdan elle dışı net çekiş; sayilan: havuzdan çeken sayımların payı (bilinmiyorsa çekilen kadar); giren: önceki adımın statüsüne
 // gerçekte giren (orada duran parça elle verilenden sayılmaz, istasyondan beklenir).
-export interface ElleVerilen { elle: bigint; ihtiyac: bigint | null; cekilen: bigint; sayilan?: bigint; giren?: bigint }
+// aile (5010): bölünmüş işte sayımın kendi hesabından gelen kota ve elle verilenden karşılanabilecek (üst emirdeki kullanılmamış dahil).
+export interface ElleVerilen { elle: bigint; ihtiyac: bigint | null; cekilen: bigint; sayilan?: bigint; giren?: bigint; aile?: { kota: bigint; elleGecen: bigint } }
 export function istasyondanBeklenen(istenen: bigint, v: ElleVerilen | undefined): bigint {
+  if (v?.aile !== undefined) return istenen - havuzPayi({ q: istenen, ...v.aile, cekilen: v.cekilen, sayilanOnce: v.sayilan ?? v.cekilen });
   if (v === undefined || v.elle <= 0n || v.ihtiyac === null) return istenen;
   const kalan = sifirdan(v.ihtiyac - v.elle);
   const kota = v.giren !== undefined && v.giren > kalan ? v.giren : kalan;
@@ -1946,7 +1978,9 @@ export const DOGRUDAN_SEVK_GKK = 'Arkasında GKK olan fason dönüşü önce kal
 export const DOGRUDAN_SEVK_HEDEF_YOK = 'Doğrudan sevk için sonraki adım firması seçili bir fason olmalı (yeni kontrol modelli emirde).';
 export const DOGRUDAN_SEVK_GERI_ALMA = 'Bu hareket firmadan firmaya doğrudan sevkin parçası; parça sonraki firmaya çıktığı için geri alınırsa konum eksiye düşer. Farkı Stok Merkezi\'nde hareketle düzeltin.';
 export const DOGRUDAN_SEVK_EKSIK = 'Girişin hepsi sonraki firmaya çıkarılamadı; doğrudan sevk yazılmadı.';
-export const FASON_DONUS_PARCA_GITMEDI = 'Bu işin gönderimi stoktan parça taşımadan yazılmış (gönderirken istasyonda parça yoktu); firmanın Yolda konumunda bu işin parçası yok. Dönüşten önce parça, fasona giden adımın statüsüyle firmanın Yolda konumunda olmalı: stoğa alıp oraya taşıyın; statüsü farklıysa statü değiştirme yetkisi olan kişi Stok Merkezi > malzeme sayfasında bakiye satırındaki "Statü değiştir" ile değiştirir.';
+// elleOlur: işin parçası hammaddenin işlenmiş hâliyse eksik malzemeyi işe vermek dönüşü açar; ilk adımı fason olan ve dallı işte açmaz.
+export const fasonDonusParcaGitmedi = (elleOlur: boolean): string =>
+  `Bu işin gönderimi stoktan parça taşımadan yazılmış (gönderirken istasyonda parça yoktu); firmada bu işin parçası yok.${elleOlur ? ' İşin hammaddesi eksik verildiyse Stok Merkezi\'nde "Üretime sarf" nedeniyle bu işe verin, dönüşü yeniden yazın.' : ''} Parça başka bir konumdaysa firmanın Yolda konumuna taşıyıp dönüşü yeniden yazın.`;
 // 4825: red dönen parça yeni kalite kararı beklemez; kişi onu sağlam parçayla karıştırmasın diye adedi söylenir.
 export const fasonRedDondu = (adet: number, dogrudanSevk: boolean): string =>
   `Dönen parçanın ${String(adet)} adedi red: karantinaya red girdi${dogrudanSevk ? ', sonraki firmaya gitmedi' : ''}. Kararı Kalite Merkezi'ndeki uygunsuzluk kaydındadır.`;
@@ -2925,8 +2959,38 @@ export function fasonGkkKarariEngeli(bekleyenAdet: number, adet: number): string
 export const FASON_GKK_GOREVI = 'stok.fason-gkk-bekliyor';
 export const fasonGkkKaynagi = (uretimEmriId: number, opNo: number): string => `fason-gkk:${String(uretimEmriId)}:${String(opNo)}`;
 // Stok miktarının adedi: adet başına miktar (dönen kartın biriminde) bilinmiyorsa null.
-export const fasonAdedi = (miktar: bigint, adetBasina: bigint | null): number | null =>
-  adetBasina === null || adetBasina <= 0n ? null : Number(miktar / adetBasina);
+// Bir parçanın miktarı yuvarlanmadan bilinsin diye 10.000 parçanınkiyle verilir (5027). Ayrı kararların toplamı birkaç binde kayar: onda bir
+// parçayı (en az 2 binde, en çok yarım parça) aşmayan eksik yuvarlamadır. Yuvarlaması olmayan birimde pay yoktur.
+export const FASON_OLCEK = 10_000_000n;
+const fasonPayi = (olcekli: bigint): bigint => {
+  if (olcekli % 10_000n === 0n) return 0n;
+  const pay = olcekli / 10n > 20_000n ? olcekli / 10n : 20_000n;
+  return pay < olcekli / 2n ? pay : olcekli / 2n;
+};
+export const fasonAdedi = (miktar: bigint, olcekli: bigint | null): number | null =>
+  olcekli === null || olcekli <= 0n ? null : miktar <= 0n ? 0 : Number((miktar * 10_000n + fasonPayi(olcekli)) / olcekli);
+export const fasonKusurati = (miktar: bigint, olcekli: bigint | null): boolean => olcekli !== null && miktar > 0n && miktar * 10_000n <= fasonPayi(olcekli);
+// 5027: GKK kararının miktarı. Kabul, kabul toplamının miktarına tamamlar (kabul edilen adet sonraki adımda eksik gelmez), bekleyenin sonu
+// kabulse kalanın hepsini alır. Red, red toplamının aşağı yuvarlanmış miktarına tamamlar (ayrı ayrı yuvarlanan küçük kararlar adet düşürmez);
+// kalan küsuratı ancak adımda dönecek parça kalmadıysa alır.
+export function gkkKararMiktari(g: {
+  red: boolean; adet: number; bekleyenAdet: number; bekleyen: bigint; kabul: bigint; oncekiRed: bigint; olcekli: bigint; gelecekVar: boolean;
+}): bigint {
+  const enCok = (x: bigint): bigint => (x < g.bekleyen ? x : g.bekleyen);
+  const sonu = g.adet === g.bekleyenAdet;
+  if (g.red) {
+    const asagi = (adet: number): bigint => (BigInt(adet) * g.olcekli) / 10_000n;
+    const tamamlayan = asagi((fasonAdedi(g.oncekiRed, g.olcekli) ?? 0) + g.adet) - g.oncekiRed;
+    const m = tamamlayan > asagi(g.adet) ? tamamlayan : asagi(g.adet);
+    return sonu && !(g.gelecekVar && fasonKusurati(g.bekleyen - m, g.olcekli)) ? g.bekleyen : enCok(m);
+  }
+  if (sonu) return g.bekleyen;
+  const miktari = (n: number): bigint => (BigInt(n) * g.olcekli + 9_999n) / 10_000n;
+  const kabulAdet = fasonAdedi(g.kabul, g.olcekli) ?? 0;
+  const fazla = g.kabul - miktari(kabulAdet);
+  const kusurat = fazla * 10_000n <= fasonPayi(g.olcekli) && fazla * -10_000n <= fasonPayi(g.olcekli) ? fazla : 0n;
+  return enCok(miktari(kabulAdet + g.adet) - miktari(kabulAdet) - kusurat);
+}
 
 // 4825: karantinadaki red satırdan serbest bırakılan miktarın fason adımlarına düşen bölümleri, adımların sırasıyla. Adımın `miktar`ı dönüşünden
 // karantinada duranın hepsidir; karar bekleyen bölümü red satırda aranmaz, artan red başka işindir ve hiçbir adımın sağlamına girmez. Lot
@@ -3391,7 +3455,9 @@ export function istekIsi(i: MalzemeIstegi): IsSatiri {
 }
 export function toplamaIsi(t: ToplamaOzeti): IsSatiri {
   return {
-    anahtar: `toplama:${t.id}`, tur: 'transfer', no: t.no, ozet: t.ad, malzeme: null, miktar: null, birim: null, nereden: 'Depo', nereye: null,
+    anahtar: `toplama:${t.id}`, tur: 'transfer', no: t.no, ozet: t.ad,
+    malzeme: t.malzemeAd === null ? null : t.malzemeSayisi > 1 ? `${t.malzemeAd} +${t.malzemeSayisi - 1} malzeme` : t.malzemeAd,
+    miktar: t.istenen, birim: t.birim, nereden: 'Depo', nereye: null,
     aciklama: `${t.toplanan}/${t.adimSayisi} adım toplandı${t.eksikVar ? '; eksik var' : ''}.`, durum: 'Topluyor', ton: t.eksikVar ? 'uyari' : 'bilgi', zaman: t.acilis,
     eylemler: [{ anahtar: 'incele', kayitId: t.id }],
     etiket: null,

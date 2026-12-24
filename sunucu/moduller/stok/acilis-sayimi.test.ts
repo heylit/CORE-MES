@@ -314,12 +314,12 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
   });
 
   // Kart Malzemeler'deki kaydetme yoluyla açılır ve onaylanır (kart onayı dinleyicisi kablolamadadır).
-  async function apiKart(birim = 'kg', kim = 'yonetici'): Promise<{ no: number; kimlik: string; kaydet: (durum: string, birim?: string) => Promise<void> }> {
+  async function apiKart(birim = 'kg', kim = 'yonetici'): Promise<{ no: number; kimlik: string; kaydet: (durum: string) => Promise<void>; iste: (durum: string, birim?: string) => Promise<{ durum: number; govde: unknown }> }> {
     sira += 1;
     const n = sira;
     const kimlik = `orn-as-api-${n}`;
     let surum: number | null = null;
-    const kaydet = async (durum: string, b = birim) => {
+    const iste = async (durum: string, b = birim) => {
       const govde = {
         kayit: { id: kimlik, tur: 'hammadde', fam: 'metal', grade: 'S235', form: 'cubuk', dims: { d: 20, l: 2000 + n }, com: { kod: `HM-ACS-${String(n).padStart(5, '0')}`, ad: `ORN açılış kart ${n}`, birim: b }, onay: { durum } },
         ozet: { benzersiz_anahtar: `hammadde|acilis|${kimlik}`, mukerrer_gerekcesi: null }, surum,
@@ -327,12 +327,13 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
       // Yük altında 503 MESGUL döner (işlem geri alınır); istemci gibi aynı gövdeyle yeniden denenir.
       let c = await istek<{ surum: number }>(kim, 'POST', `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, govde);
       for (let i = 0; c.durum === 503 && i < 4; i++) c = await istek<{ surum: number }>(kim, 'POST', `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, govde);
-      assert.equal(c.durum, 200, JSON.stringify(c.govde));
-      surum = c.govde.surum;
+      if (c.durum === 200) surum = c.govde.surum;
+      return c;
     };
+    const kaydet = async (durum: string) => { const c = await iste(durum); assert.equal(c.durum, 200, JSON.stringify(c.govde)); };
     await kaydet('taslak');
     const no = (await o().sahip.tek<{ no: number }>('SELECT no FROM malzeme_katalog_karti WHERE kimlik = $1', [kimlik]))!.no;
-    return { no, kimlik, kaydet };
+    return { no, kimlik, kaydet, iste };
   }
 
   test('D2: taslak kartın paleti lot no alır ama bekler; kart onaylanınca aynı lotla stoğa girer, iptal edilen girmez', async () => {
@@ -368,19 +369,37 @@ describe('stok: açılış sayımı (gerçek PostgreSQL)', () => {
 
   test('D2: onayda tutmayan satır nedeniyle bekler, kart onayı düşmez (Risk R-3)', async () => {
     const d = await depo();
+    const [g, kapanan] = [await d.goz(), await d.goz()];
+    const k = await apiKart('kg');
+    const s = await ac(d.id);
+    const tutmayan = await yazOk(s.oturum.id, { konumId: kapanan.id, malzemeId: k.no, miktar: '1.5' });
+    const tam = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '3' });
+    await o().sahip.sorgu('UPDATE stok_konum SET aktif = false WHERE id = $1', [kapanan.id]);
+    await k.kaydet('aktif');
+    assert.equal((await o().sahip.tek<{ d: string }>('SELECT onay_durumu AS d FROM malzeme_katalog_karti WHERE no = $1', [k.no]))!.d, 'aktif');
+    const sonra = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
+    const ts = sonra.satirlar.find((x) => x.id === tutmayan.satir.id)!;
+    assert.equal(ts.durum, 'bekliyor');
+    assert.match(ts.beklemeNedeni ?? '', /konum/i);
+    assert.notEqual(ts.beklemeNedeni, ACILIS_KART_ONAYI_BEKLIYOR);
+    assert.equal(sonra.satirlar.find((x) => x.id === tam.satir.id)!.durum, 'yazildi');
+    assert.deepEqual([await gozBakiyesi(k.no, g.id), await gozBakiyesi(k.no, kapanan.id)], [[{ lot: tam.satir.lotNo, miktar: 3 }], []]);
+  });
+
+  test('4946: kg ile sayılmış palet beklerken kart "adet" olarak onaylanamaz (3 kg, 3 adet olmaz); birimi değişmeden onaylanınca palet kg ile girer', async () => {
+    const d = await depo();
     const g = await d.goz();
     const k = await apiKart('kg');
     const s = await ac(d.id);
-    const kesirli = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '1.5' });
-    const tam = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '3' });
-    await k.kaydet('aktif', 'adet');
-    assert.equal((await o().sahip.tek<{ d: string }>('SELECT onay_durumu AS d FROM malzeme_katalog_karti WHERE no = $1', [k.no]))!.d, 'aktif');
-    const sonra = acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde);
-    const ks = sonra.satirlar.find((x) => x.id === kesirli.satir.id)!;
-    assert.equal(ks.durum, 'bekliyor');
-    assert.match(ks.beklemeNedeni ?? '', /tam sayı/);
-    assert.equal(sonra.satirlar.find((x) => x.id === tam.satir.id)!.durum, 'yazildi');
-    assert.deepEqual(await gozBakiyesi(k.no, g.id), [{ lot: tam.satir.lotNo, miktar: 3 }]);
+    const p = await yazOk(s.oturum.id, { konumId: g.id, malzemeId: k.no, miktar: '3' });
+    const kart = async () => o().sahip.tek<{ durum: string; birim: string }>("SELECT onay_durumu AS durum, kayit #>> '{com,birim}' AS birim FROM malzeme_katalog_karti WHERE no = $1", [k.no]);
+    const satirDurumu = async () => acilisSayimiCevabi.parse((await istek('depo', 'GET', `/stok/acilis-sayimlari/${s.oturum.id}`)).govde).satirlar.find((x) => x.id === p.satir.id)!.durum;
+    const c = await k.iste('aktif', 'adet');
+    assert.deepEqual([c.durum, (c.govde as { kod?: string }).kod], [409, 'BAGIMLI_KAYIT'], JSON.stringify(c.govde));
+    assert.match(JSON.stringify(c.govde), /Açılış sayımı/);
+    assert.deepEqual([await kart(), await satirDurumu(), await gozBakiyesi(k.no, g.id)], [{ durum: 'taslak', birim: 'kg' }, 'bekliyor', []]);
+    await k.kaydet('aktif');
+    assert.deepEqual([await kart(), await satirDurumu(), await gozBakiyesi(k.no, g.id)], [{ durum: 'aktif', birim: 'kg' }, 'yazildi', [{ lot: p.satir.lotNo, miktar: 3 }]]);
   });
 
   test('D2: aynı kartın paletleri yazılırken kart onaylanır; kilitlenme yok, hepsi stoğa girer (Risk D1-D2 madde 1)', async () => {

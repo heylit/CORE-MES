@@ -2,6 +2,8 @@
 .tc-ml { display: grid; gap: var(--b-5); min-width: 0; max-width: calc(var(--b-6) * 31); }
 .tc-ml h3 { margin: 0 0 var(--b-3); font-size: var(--yazi-l); font-weight: 700; }
 .tc-ml-bolum { min-width: 0; }
+.tc-ml-acilir { padding-inline: var(--b-2); border: 1px solid var(--edge2); border-radius: var(--yari-2); background: var(--panel); }
+.tc-ml-acilir[open] { padding-block-end: var(--b-3); }
 .tc-ml-yardim { margin: var(--b-2) 0 0; color: var(--muted); font-size: var(--yazi-s); }
 
 .tc-ml-giris { padding: var(--b-4); border: 1px solid var(--edge2); border-radius: var(--yari-2); background: var(--panel); }
@@ -82,4 +84,7 @@
 
 @media (min-width: 768px) {
   .tc-ml-dal, .tc-ml-ikili { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 767px) {
+  .tc-ml { gap: var(--b-2); }
 }

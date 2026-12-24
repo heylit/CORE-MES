@@ -610,14 +610,17 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
   });
 
   test('13 izlenebilirlik: mamul lotu emre, emir hammadde lotuna iner; ileri iz sevke ve müşteriye çıkar (bulgu 40)', async () => {
-    type Iz = { parti: Parti; emirler: number[]; hareketler: Hareket[]; sevkler: { emirId: number; isId: number; firmaId: number | null }[] };
+    type Iz = { parti: Parti; yapildigi: { partiId: number | null; miktar: string | null }[] | null; emirCiktilari: { partiId: number }[]; emirler: number[]; hareketler: Hareket[]; sevkler: { emirId: number; isId: number; firmaId: number | null }[] };
     const mamul = tamam(await oku<Iz>('depo', `/stok/partiler/${S.mmParti}/iz`));
     assert.deepEqual(mamul.emirler, [S.emir]);
     assert.deepEqual(mamul.hareketler.map((x) => [x.tur, Number(x.miktar), x.girisKaynagi]), [['giris', MAMUL_ADET, 'uretim'], ['transfer', MAMUL_ADET, null], ['cikis', MAMUL_ADET, null]]);
-    assert.deepEqual(Object.keys(mamul).sort(), ['ciktilar', 'emirler', 'hareketler', 'iadeler', 'iadeninLotu', 'kartlar', 'parti', 'sevkCikislari', 'sevkler']);
+    assert.deepEqual(Object.keys(mamul).sort(), ['ciktilar', 'emirCiktilari', 'emirCiktilariKesildi', 'emirNolari', 'emirler', 'hareketler', 'iadeler', 'iadeninLotu', 'kartlar', 'parti', 'sevkCikislari', 'sevkler', 'yapildigi']);
     assert.deepEqual(mamul.sevkler.map((x) => [x.emirId, x.isId, x.firmaId]), [[S.emir, S.sevkIs, S.musteri]]);
     const ham = tamam(await oku<Iz>('depo', `/stok/partiler/${S.hmParti}/iz`));
     assert.equal(ham.parti.tedarikciPartiNo, 'TP-DENEME-1');
+    // 4927: müşterinin parçasından hammadde lotuna ve oradan aynı parçaya; iki yön birbirini tutar.
+    assert.deepEqual(mamul.yapildigi?.map((x) => [x.partiId, Number(x.miktar)]), [[S.hmParti, 10]]);
+    assert.deepEqual(ham.emirCiktilari.map((x) => x.partiId), [S.mmParti]);
     assert.deepEqual(ham.emirler, [S.emir]);
     // 1246: karantinaya giriş, GKK kabulünde kabul alanına taşıma ve serbest kaliteye çevirme, sonra emre sarf.
     assert.deepEqual(ham.hareketler.map((x) => [x.tur, Number(x.miktar)]),

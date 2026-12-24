@@ -35,6 +35,8 @@ export async function stokMiktarlari(db: Db, malzemeIdler: number[]): Promise<Ma
   const satirlar = await sorgular.stokMiktarlari(db, [...new Set(malzemeIdler)]);
   return new Map(satirlar.map(({ malzemeId, ...m }) => [malzemeId, m]));
 }
+// Bütün konumlardaki toplamı sıfırdan büyük malzemeler; listeyi "stoğu olan önce" sıralayan ekranlar için.
+export const stoguOlanMalzemeler = (db: Db): Promise<number[]> => sorgular.stoguOlanMalzemeler(db);
 
 // 3201: Logo ambarıyla eşli depolarda malzemenin miktarı (malzeme kartının "Logo'da" bölümü karşılaştırır); yetki denetlemez.
 export type { LogoEsliDepoMiktari } from './sorgular.ts';
@@ -99,6 +101,7 @@ export const karantinaDisiKonumlar = (db: Db) => sorgular.karantinaDisiKonumlar(
 export const hareketPartileri = (db: Db, hareketIdler: readonly number[]): Promise<Map<number, number>> => sorgular.hareketPartileri(db, hareketIdler);
 // NCR'nin kapsamadığı red (ör. ilk parça reddi) olan parti NCR kapanışında serbest kalmasın diye: parti -> şu anki redi oluşturan giriş hareketleri.
 export const partilerinRedGirisleri = (db: Db, partiIdler: readonly number[]): Promise<Map<number, number[]>> => sorgular.partilerinRedGirisleri(db, partiIdler);
+export const partilerinSayimdaBulunanRedi = (db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; miktar: string }[]> => sorgular.partilerinSayimdaBulunanRedi(db, partiIdler);
 // Etiket Merkezi: partinin ya da mal kabul belgesinin lot etiketleri (LotEtiketleriCevabi.etiketler biçimi); olmayan kayıt boş dizi.
 export type { LotEtiketi } from '#paylasilan/sozlesme/stok.ts';
 export const lotEtiketleri = (db: Db, a: { partiId: number } | { malKabulId: number }) => servis.lotEtiketleri(db, a);
@@ -126,6 +129,9 @@ export const emrinPartileri = (db: Db, uretimEmriId: number) => sorgular.emrinPa
 export type { EmirFisSatiri } from './servis.ts';
 export const emirMalzemeFisleri = (db: Db, emirIdler: readonly number[]) => servis.emirMalzemeFisleri(db, emirIdler);
 export const emirlerinNetSarfi = (db: Db, emirIdler: readonly number[]) => sorgular.emirlerinNetSarfi(db, emirIdler);
+// 5010: emre verilen, planlama gözüyle: net sarf ve elle verilenin bölmede geçen payı. Maliyet emirlerinNetSarfi okur.
+export const emirlereVerilen = (db: Db, emirIdler: readonly number[]) => servis.emirlereVerilen(db, emirIdler);
+export const emirdeKullanilan = (db: Db, emirId: number, malzemeId: number) => servis.emirdeKullanilan(db, emirId, malzemeId);
 // 2727-1 (2613-3 a): proje maliyetinin siparişsiz sarfı. emirlerinNetSarfi ile aynı çift ve miktar; tutar geri alınmamış her çıkışın
 // miktarı x çıkış anındaki son alış (TL kuruşlu metin, emirsizCikisTutari ile aynı hesap); çiftte son alışı bilinmeyen çıkış varsa null.
 // ilkZaman (2739-2): çiftin geri alınmamış ilk sarf ya da fire çıkışının anı; yoksa null.

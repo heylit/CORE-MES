@@ -135,6 +135,17 @@ async function listeSatirlari(db: Db, anahtarlar: readonly sorgular.ListeFisiAna
   });
 }
 
+// 4927: listede gizlenen boş fişler. Hurdası sayılan ya da Logo'ya gitmiş (ya da denenmiş) fiş boş görünse de listede kalır.
+async function gizliBosFisler(db: Db): Promise<number[]> {
+  const adaylar = await sorgular.islenmemisFisler(db);
+  const satirlar = await fisSatirlariOku(db, adaylar);
+  const logo = await logoDurumlari(db, adaylar, satirlar);
+  return adaylar.filter((f) => {
+    const l = logo.get(f.id);
+    return (satirlar.get(f.id)?.length ?? 0) === 0 && (l === undefined || (l.kayitNo === null && l.sonDeneme === null && l.durum !== 'gonderildi' && l.durum !== 'hata'));
+  }).map((f) => f.id);
+}
+
 export async function malzemeFisiListesi(db: Db, s: MalzemeFisleriListesi): Promise<SayfaliListe<MalzemeFisiListeSatiri>> {
   const no = s.metin ? fisNoKimligi(s.metin) : null;
   // Arama malzeme fişi ve mal kabul numarasını önekten çözer; teslim fişi, toplama ve hareket fişi numarasıyla bulunur. Emir fişi ayrıca
@@ -147,6 +158,8 @@ export async function malzemeFisiListesi(db: Db, s: MalzemeFisleriListesi): Prom
   }
   if (no !== null && s.tur !== undefined && s.tur !== no.tur) return bosListe(s);
   const tur = no?.tur ?? s.tur;
+  const gizli = s.bosHaric !== undefined && no === null && s.uretimEmriId === undefined && s.malzemeId === undefined && s.logoDurumu === undefined && tur !== 'mal_kabul' && !digerBelgeMi(tur)
+    ? await gizliBosFisler(db) : [];
   // Mal kabul Logo'ya gitmez ve emre bağlı değildir: Logo durumu ya da emirle süzülen listede çıkmaz.
   const yalnizFis = s.logoDurumu !== undefined || s.uretimEmriId !== undefined;
   if (tur === 'mal_kabul' || digerBelgeMi(tur) || (tur === undefined && !yalnizFis)) {
@@ -158,10 +171,10 @@ export async function malzemeFisiListesi(db: Db, s: MalzemeFisleriListesi): Prom
     }
     const kaynak: sorgular.BelgeKaynagi | null = tur === 'mal_kabul' || digerBelgeMi(tur) ? tur : null;
     const m = s.malzemeId ?? null;
-    const l = await sayfaliListe(s, { say: () => sorgular.listeFisiSay(db, kaynak, m), satirlar: (d) => sorgular.listeFisleri(db, kaynak, s, d, m) });
+    const l = await sayfaliListe(s, { say: () => sorgular.listeFisiSay(db, kaynak, m, gizli), satirlar: (d) => sorgular.listeFisleri(db, kaynak, s, d, m, gizli) });
     return { ...l, satirlar: await listeSatirlari(db, l.satirlar) };
   }
-  const suzgec: sorgular.MalzemeFisiSuzgeci = { tur, uretimEmriId: s.uretimEmriId, malzemeId: s.malzemeId, ...(no ? { idler: [no.id] } : {}) };
+  const suzgec: sorgular.MalzemeFisiSuzgeci = { tur, uretimEmriId: s.uretimEmriId, malzemeId: s.malzemeId, ...(no ? { idler: [no.id] } : {}), ...(gizli.length > 0 ? { haric: gizli } : {}) };
   if (s.logoDurumu === undefined) {
     const l = await sayfaliListe(s, { say: () => sorgular.malzemeFisiSay(db, suzgec), satirlar: (d) => sorgular.malzemeFisleri(db, suzgec, s, d) });
     return { ...l, satirlar: (await ozetler(db, l.satirlar)).ozet.map(fisSatiri) };

@@ -4,7 +4,7 @@ import type { FiyatBilgisi, Malzeme360Cevabi, MalzemeAramaCevabi } from '#paylas
 import { acikNcrPartileri } from '../kalite-merkezi/disari.ts';
 import { malzemeAra, malzemeOzeti } from '../malzemeler/disari.ts';
 import { malzemeGelisTarihleri, malzemeKgFiyatlari, ortalamaAlisFiyatlari, sonAlisFiyatlari } from '../satin-alma/disari.ts';
-import { degerGrubuToplamlari, malzemeStokDurumlari, sonPartiler } from '../stok/disari.ts';
+import { degerGrubuToplamlari, malzemeStokDurumlari, sonPartiler, stoguOlanMalzemeler, stokMiktarlari } from '../stok/disari.ts';
 import { grupDagilimi } from './kurallar.ts';
 
 // Hizmet kartının stoğu ve partisi yoktur; 360 stoklanan kartlar içindir.
@@ -12,8 +12,9 @@ const STOKLANAN = ['hammadde', 'yarimamul', 'mamul', 'sarf', 'demirbas', 'ticari
 const PARTI_SINIRI = 20;
 
 export async function malzemeleriAra(db: Db, g: { metin?: string | undefined; sayfa: number }): Promise<MalzemeAramaCevabi> {
-  const l = await malzemeAra(db, { metin: g.metin ?? null, turler: STOKLANAN, sayfa: g.sayfa, sayfaBoyu: 50 });
-  return { ...l, satirlar: l.satirlar.map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, tur: m.tur, birim: m.birim })) };
+  const l = await malzemeAra(db, { metin: g.metin ?? null, turler: STOKLANAN, once: await stoguOlanMalzemeler(db), sayfa: g.sayfa, sayfaBoyu: 50 });
+  const stok = await stokMiktarlari(db, l.satirlar.map((m) => m.id));
+  return { ...l, satirlar: l.satirlar.map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, tur: m.tur, birim: m.birim, stok: stok.get(m.id)?.toplam ?? null })) };
 }
 
 async function fiyatlar(db: Db, id: number): Promise<FiyatBilgisi> {
@@ -40,7 +41,7 @@ export async function malzeme360(db: Db, id: number, islemler: readonly string[]
   const ncr = await acikNcrPartileri(db, partiler.map((p) => p.partiId));
   const m = durumlar.get(id);
   return {
-    kart: { id: kart.id, kod: kart.kod, ad: kart.ad, tur: kart.tur, birim: kart.birim, onayDurumu: kart.onayDurumu },
+    kart: { id: kart.id, kimlik: kart.kimlik, kod: kart.kod, ad: kart.ad, tur: kart.tur, birim: kart.birim, onayDurumu: kart.onayDurumu },
     stok: m === undefined || gruplar.length === 0 ? null : { toplam: m.toplam, serbest: m.serbest, gruplar: grupDagilimi(gruplar) },
     gelecek: (gelisler.get(id) ?? []).map((x) => ({ siparisNo: x.siparisNo, tarih: x.tarih, miktar: x.miktar, birim: x.birim })),
     partiler: partiler.map((p) => ({ partiId: p.partiId, lotNo: p.lotNo, tedarikciPartiNo: p.tedarikciPartiNo, kayitZamani: p.kayitZamani, acikNcr: ncr.has(p.partiId) })),
