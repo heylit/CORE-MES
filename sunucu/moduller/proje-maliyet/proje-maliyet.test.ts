@@ -286,14 +286,14 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
          s AS (INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f)
        SELECT id::int FROM h`, [tur, malzeme, konum, miktar, yoneticiId, gunOnce, emir]))!.id;
     // Fiyatlı mal kabul (bağ verilmezse emre ve projeye bağlı olmayan): TRY teklifli sipariş satırı, mal kabul satırı ve teslim kaydı.
-    const alis = async (malzeme: number, miktar: number, fiyat: number, gunOnce: number, bag: { emir?: number; isEmri?: number; siparis?: { miktar: number; birim: string }; doviz?: { paraBirimi: string; kur: string | null } } = {}): Promise<void> => {
+    const alis = async (malzeme: number, miktar: number, fiyat: number, gunOnce: number, bag: { emir?: number; siparis?: { miktar: number; birim: string } } = {}): Promise<void> => {
       alisSirasi += 1;
       const sira = alisSirasi;
       const [t, kl, tk, katalog] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
       await sh.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum, uretim_emri_id) VALUES ($1, 2099, $2, 'Deneme talep', $3, $3, 'siparis_verildi', $4)", [t, 95200 + sira, yoneticiId, bag.emir ?? null]);
       await sh.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [katalog, malzeme]);
-      await sh.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, katalog_id, is_emri_id) VALUES ($1, $2, 1, 'Deneme kalem', $3, $4)", [t, kl, katalog, bag.isEmri ?? null]);
-      await sh.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, kur, teklif_tarihi) VALUES ($1, $2, $3, $4, current_date)", [t, tk, bag.doviz?.paraBirimi ?? 'TRY', bag.doviz?.kur ?? null]);
+      await sh.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, katalog_id) VALUES ($1, $2, 1, 'Deneme kalem', $3)", [t, kl, katalog]);
+      await sh.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi) VALUES ($1, $2, 'TRY', current_date)", [t, tk]);
       await sh.sorgu('INSERT INTO satin_alma_teklif_satiri (talep_id, teklif_id, kalem_id, birim_fiyat) VALUES ($1, $2, $3, $4)', [t, tk, kl, fiyat]);
       await sh.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', current_date)", [t]);
       await sh.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id) VALUES ($1, $2)', [t, tk]);
@@ -309,7 +309,7 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     return { hareket, alis };
   };
 
-  test('PM-51 (2613 2/2, 2720-2): gerçekleşen malzeme emre çıkan miktar x bağlı siparişin fiyatı; önce emrin, yoksa projenin siparişi; planın fiyatı Finans ve kg fiyatı yoksa son alıştan (4897)', async () => {
+  test('PM-51 (2613 2/2, 2720-2): gerçekleşen malzeme emre çıkan miktar x bağlı siparişin fiyatı; önce emrin, yoksa projenin siparişi; plan siparişten fiyat almaz', async () => {
     const hedef = (await tamam<Proje>(gonder(yonetici, '/projeler', { kod: 'PM.51', ad: 'Sipariş fiyatlı', siparisId: siparis.id }))).id;
     const { isEmriId } = await isEmriAc(hedef);
     const emir = (await vt().tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
@@ -346,14 +346,14 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
       const k = c.kalemler.find((x) => x.kalem === 'malzeme')!;
       return [k.plan, k.gerceklesen];
     };
-    // Kartın Finans ve kg fiyatı yok: plan 30 x son alış 50 (4897); gerçek emrin siparişinden 3 x 40.
-    assert.deepEqual(await malzeme(), [1500, 120]);
+    // Kartın liste kg fiyatı yok: plan bilinmez kalır; gerçek emrin siparişinden 3 x 40.
+    assert.deepEqual(await malzeme(), [null, 120]);
     // Emrin siparişi iptal: projenin siparişi 3 x 50.
     await sh.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'Deneme' WHERE id = $1", [emrinTalebi]);
-    assert.deepEqual(await malzeme(), [1500, 150]);
-    // Bağlı sipariş kalmayınca çıkış anındaki son alış (PM-52); mal kabul yok: bilinmez, listeye düşmez. Planın son alışı teslimdir, talep iptal olsa da kalır.
+    assert.deepEqual(await malzeme(), [null, 150]);
+    // Bağlı sipariş kalmayınca çıkış anındaki son alış (PM-52); mal kabul yok: bilinmez, listeye düşmez.
     await sh.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'Deneme' WHERE id = $1", [projeninTalebi]);
-    assert.deepEqual(await malzeme(), [1500, null]);
+    assert.deepEqual(await malzeme(), [null, null]);
   });
 
   test('PM-52 (2613-3 a, 2727): siparişsiz sarf çıkış anındaki son alışla; 50 x 120 = 6.000; son alış yoksa bilinmez, listeye düşmez', async () => {
@@ -373,11 +373,11 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     await alis(bilesen, 100, 120, 5);
     await hareket('cikis', bilesen, 50, 3);
     await alis(bilesen, 100, 130, 1);
-    // Kartın Finans ve kg fiyatı yok: plan 500 x güncel son alış 130 (4897); gerçek 50 x 120.
-    assert.deepEqual(await malzeme(), [65_000, 6000]);
+    // Kartın liste kg fiyatı yok: plan bilinmez; gerçek 50 x 120.
+    assert.deepEqual(await malzeme(), [null, 6000]);
     // Son alışı olmayan malzemenin sarfı malzemeyi bilinmez yapar (listeye düşülmez).
     await hareket('cikis', fiyatsiz, 2, 2);
-    assert.deepEqual(await malzeme(), [65_000, null]);
+    assert.deepEqual(await malzeme(), [null, null]);
   });
 
   test('PM-53 (2733 a, 2739): emrin siparişi teslim miktarına kadar sipariş fiyatı, fazlası son alış; 80 kg, 50 kg @100, son alış 120 -> 8.600', async () => {
@@ -397,14 +397,14 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     await alis(bilesen, 50, 100, 6, { emir, siparis: { miktar: 2, birim: 'rulo' } });
     await alis(bilesen, 100, 120, 4);
     await hareket('cikis', bilesen, 80, 3);
-    // 50 x 100 + 30 x 120; plan 800 x son alış 120 (4897).
-    assert.deepEqual((await malzeme()).degerler, [96_000, 8600]);
+    // 50 x 100 + 30 x 120; plan liste fiyatsız, bilinmez.
+    assert.deepEqual((await malzeme()).degerler, [null, 8600]);
     // Fazlası son alışsız malzemede çift bilinmez ve eksik kodu yazılır (2727'de yazılmıyordu): 2 sarf (2 gün önce), emre bağlı siparişten
     // 1 teslim sonradan (1 gün önce); çıkış anında son alış yok.
     const fiyatsiz = await mamulAc();
     await hareket('cikis', fiyatsiz, 2, 2);
     await alis(fiyatsiz, 1, 100, 1, { emir });
-    assert.deepEqual(await malzeme(), { degerler: [96_000, null], eksik: true });
+    assert.deepEqual(await malzeme(), { degerler: [null, null], eksik: true });
   });
 
   test('PM-30 bekleme finansmanı (PM-29): TL faizi yoksa bildirilir; vadesiz siparişte vade eksik; plan tarihi yoksa plan bilinmez, başlamamış işte gerçek 0', async () => {
@@ -822,166 +822,6 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.ok(!c.eksikler.includes('kur_yok'));
     const siz = await ok(['finans.maliyet-oku']);
     assert.deepEqual([siz.gelir, siz.kurFarki], [null, null]);
-  });
-
-  // Onaylı satış siparişi (tek satır) ve ondan açılan proje.
-  async function siparisliProje(kod: string, s: { miktar: string; birimFiyat: string; paraBirimi?: string }): Promise<{ firmaId: number; siparisId: number; satirId: number; projeId: number }> {
-    const firma = (await tamam<{ firma: { id: number } }>(gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: `Deneme Müşteri ${kod}`, tur: 'musteri' }))).firma.id;
-    const taslak = await tamam<SiparisAyrintisi>(gonder(yonetici, '/siparisler/ekle', {
-      firmaId: firma, musteriSiparisNo: null, siparisTarihi: '2026-10-01', termin: '2026-11-15', kdvOrani: '20', odemeKosulu: null, aciklama: null, ...(s.paraBirimi === undefined ? {} : { paraBirimi: s.paraBirimi }),
-      satirlar: [{ malzemeNo: await mamulAc(), miktar: s.miktar, birimFiyat: s.birimFiyat, termin: null, aciklama: null }],
-    }));
-    const onayli = await tamam<SiparisAyrintisi>(gonder(yonetici, `/siparisler/${taslak.id}/onayla`, { surum: taslak.surum }));
-    const p = await tamam<Proje>(gonder(yonetici, `/projeler/siparisten/${onayli.id}/ac`, { kod, ad: 'Deneme 4897' }));
-    return { firmaId: firma, siparisId: onayli.id, satirId: onayli.satirlar[0]!.id, projeId: p.id };
-  }
-  const yetkiliOku = (projeId: number, islemler = ['finans.maliyet-oku', FIYAT_ISLEMI]) => vt().tx((db) => projeMaliyeti(db, kullanici(islemler), projeId, SIMDI));
-
-  // Fason siparişi: iş emri bağı canlıdaki gibi yalnız talep kaleminde. Dönen, talebin kimliği.
-  let fasonSirasi = 0;
-  async function fasonSiparisi(isEmriId: number, fiyat: number, paraBirimi = 'TRY'): Promise<string> {
-    const sh = ortam!.sahip;
-    const [t, kl, tk] = [randomUUID(), randomUUID(), randomUUID()];
-    await sh.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum) VALUES ($1, 2099, $2, 'Deneme fason', $3, $3, 'siparis_verildi')", [t, 96900 + (fasonSirasi += 1), yoneticiId]);
-    await sh.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, is_emri_id) VALUES ($1, $2, 1, 'Deneme kaplama', $3)", [t, kl, isEmriId]);
-    await sh.sorgu('INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, kur, teklif_tarihi) VALUES ($1, $2, $3, $4, current_date)', [t, tk, paraBirimi, paraBirimi === 'TRY' ? null : '99']);
-    await sh.sorgu('INSERT INTO satin_alma_teklif_satiri (talep_id, teklif_id, kalem_id, birim_fiyat) VALUES ($1, $2, $3, $4)', [t, tk, kl, fiyat]);
-    await sh.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', current_date)", [t]);
-    await sh.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id) VALUES ($1, $2)', [t, tk]);
-    await sh.sorgu("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 10, 'adet')", [t, tk, kl]);
-    return t;
-  }
-  // Emrin tek adımı, bitmiş fason (bitiş verilmezse sürüyor).
-  async function fasonAdimi(p: { projeId: number; satirId: number; firmaId: number }, bitis: string | null): Promise<number> {
-    const { isEmriId } = await isEmriAc(p.projeId, { adet: 10, siparisSatiriId: p.satirId });
-    await ortam!.sahip.sorgu(
-      `UPDATE uretim_emirleri_is_emri SET istasyon_id = NULL, birim_sure_dk = NULL, ayar_suresi_dk = NULL, fason_firma_id = $2, baslama = '2026-10-02T06:00:00Z', bitis = $3::timestamptz,
-              durum = CASE WHEN $3::timestamptz IS NULL THEN 'calisiyor' ELSE 'tamam' END, saglam_adet = CASE WHEN $3::timestamptz IS NULL THEN NULL ELSE 10 END WHERE id = $1`,
-      [isEmriId, p.firmaId, bitis]);
-    return isEmriId;
-  }
-  const dovizAc = () => ortam!.sahip.sorgu("INSERT INTO satin_alma_kur (para_birimi, sira) VALUES ('EUR', 1), ('GBP', 2) ON CONFLICT DO NOTHING", []);
-  const fasonKalemi = (c: ProjeMaliyetCevabi) => c.kalemler.find((k) => k.kalem === 'fason')!.gerceklesen;
-
-  test('4897 fason: siparişi açılmamış bitmiş fasonda katkı uydurulmaz; sipariş talep kaleminin bağıyla sonradan gelince defterden sonra da dolar; donmuş tutar siparişin iptalinde kalır', async () => {
-    await ortam!.sahip.sorgu("INSERT INTO finans_faiz (para_birimi, gecerlilik_baslangic, aylik_yuzde, olusturan_id) VALUES ('TRY', '2026-01-01', 3, $1) ON CONFLICT DO NOTHING", [yoneticiId]);
-    const p = await siparisliProje('PM.97A', { miktar: '10', birimFiyat: '1000' });
-    const isEmriId = await fasonAdimi(p, null);
-    let c = await yetkiliOku(p.projeId);
-    assert.deepEqual([c.gelir, fasonKalemi(c), c.katkiPayi, c.karRiski.tutar], [10_000, null, null, null]);
-    assert.ok(c.eksikler.includes('fason_siparisi_yok'));
-    await ortam!.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', bitis = '2026-10-18T10:00:00Z', saglam_adet = 10 WHERE id = $1", [isEmriId]);
-    // Eski kuralın dondurduğu satır: siparişsiz fason 0.
-    await vt().tx((db) => defterYaz(db, p.projeId, null, [{
-      isEmri: { isEmriId, emirNo: 'UE-1', opNo: 10, istasyonAd: null, bitisZamani: '2026-10-18T10:00:00.000Z' }, ucretler: {}, bitti: true, adet: 10, saglam: 10,
-      planTarihi: null, gercekTarihi: '2026-10-18', plan: { fason: null }, gercek: { fason: 0 },
-    }]));
-    c = await yetkiliOku(p.projeId);
-    assert.deepEqual([fasonKalemi(c), c.katkiPayi, c.eksikler.includes('fason_siparisi_yok')], [null, null, true]);
-    const talep = await fasonSiparisi(isEmriId, 120);
-    c = await yetkiliOku(p.projeId);
-    assert.deepEqual([fasonKalemi(c), c.katkiPayi, c.eksikler.includes('fason_siparisi_yok')], [1200, 8800, false]);
-    // Birleştirilen talep yerine geçen taleptedir; iki kez sayılmaz.
-    const birlesen = await fasonSiparisi(isEmriId, 500);
-    await ortam!.sahip.sorgu('UPDATE satin_alma_talep SET birlesen_talep_id = $2 WHERE id = $1', [birlesen, talep]);
-    assert.equal(fasonKalemi(await yetkiliOku(p.projeId)), 1200);
-    // Plan motorunun tahmini de siparişi görür.
-    assert.equal((await vt().tx((db) => isEmriTahminiMaliyetleri(db, [isEmriId], SIMDI))).get(isEmriId), 1200);
-    // Defter satırı değişmez.
-    assert.deepEqual((await vt().tx((db) => defterOku(db, p.projeId))).get(isEmriId)?.gercek, { fason: 0 });
-    await ortam!.sahip.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'Deneme' WHERE id = $1", [talep]);
-    c = await yetkiliOku(p.projeId);
-    assert.deepEqual([fasonKalemi(c), c.eksikler.includes('fason_siparisi_yok')], [null, true]);
-
-    // Siparişiyle donan fason: sipariş sonradan iptal edilse de tutar ve katkı defterdeki, uyarı yok.
-    const q = await siparisliProje('PM.97B', { miktar: '10', birimFiyat: '1000' });
-    const ikinci = await fasonAdimi(q, '2026-10-18T10:00:00Z');
-    const talep2 = await fasonSiparisi(ikinci, 120);
-    assert.ok((await vt().tx((db) => bitenleriDondur(db, SIMDI))) >= 1);
-    await ortam!.sahip.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'Deneme' WHERE id = $1", [talep2]);
-    c = await yetkiliOku(q.projeId);
-    assert.deepEqual([fasonKalemi(c), c.katkiPayi, c.eksikler.includes('fason_siparisi_yok')], [1200, 8800, false]);
-  });
-
-  test('4897 fason kuru: biten adımın dövizli fasonu bitiş gününün kuruyla, bugünün kuru değişince oynamaz; kuru olmayan sipariş kur_yok, kur girilince dolar', async () => {
-    await dovizAc();
-    for (const [pb, tarih, kur] of [['EUR', '2026-10-05', '30'], ['EUR', '2026-10-10', '32'], ['EUR', '2026-10-19', '35']] as const) {
-      await ortam!.sahip.sorgu('INSERT INTO finans_kur_cifti (para_birimi, tarih, alis, satis, olusturan_id) VALUES ($1, $2, $3 - 1, $3, $4) ON CONFLICT DO NOTHING', [pb, tarih, kur, yoneticiId]);
-    }
-    const p = await siparisliProje('PM.97C', { miktar: '10', birimFiyat: '1000' });
-    await fasonSiparisi(await fasonAdimi(p, '2026-10-12T10:00:00Z'), 10, 'EUR');
-    assert.equal(fasonKalemi(await yetkiliOku(p.projeId)), 3200);
-    const q = await siparisliProje('PM.97D', { miktar: '10', birimFiyat: '1000' });
-    await fasonSiparisi(await fasonAdimi(q, '2026-10-12T10:00:00Z'), 10, 'GBP');
-    await vt().tx((db) => bitenleriDondur(db, SIMDI));
-    let c = await yetkiliOku(q.projeId);
-    assert.deepEqual([fasonKalemi(c), c.eksikler.includes('kur_yok'), c.eksikler.includes('fason_siparisi_yok')], [null, true, false]);
-    await ortam!.sahip.sorgu("INSERT INTO finans_kur_cifti (para_birimi, tarih, alis, satis, olusturan_id) VALUES ('GBP', '2026-10-11', 39, 40, $1)", [yoneticiId]);
-    c = await yetkiliOku(q.projeId);
-    assert.deepEqual([fasonKalemi(c), c.eksikler.includes('kur_yok')], [4000, false]);
-  });
-
-  test('4897 malzeme: Finans ve kg fiyatı olmayan malzemede plan son alıştan; plan motoru aynı tutarı okur; fason işin fiyatı parçanın alışı sayılmaz; sipariş kuruyla TL', async () => {
-    const hedef = (await tamam<Proje>(gonder(yonetici, '/projeler', { kod: 'PM.97E', ad: 'Son alış', siparisId: siparis.id }))).id;
-    const { isEmriId } = await isEmriAc(hedef);
-    const emir = (await vt().tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
-    const [bilesen, dovizli] = [await mamulAc(), await mamulAc()];
-    const bilesenYaz = (no: number, miktar: number) => ortam!.sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar, fire_yuzde) VALUES ($1, $2, $3, 0)', [isEmriId, no, miktar]);
-    await bilesenYaz(bilesen, 5);
-    const { alis } = await stokFiksturu('PM-97E', emir);
-    const oku = async () => {
-      const c = await yetkiliOku(hedef);
-      return { plan: c.kalemler.find((x) => x.kalem === 'malzeme')!.plan, fiyatsiz: c.fiyatsizMalzemeler?.map((m) => m.malzemeNo), motor: (await vt().tx((db) => uretimEmriMalzemeMaliyetleri(db, [emir]))).get(emir) };
-    };
-    // Yalnız kaplama siparişiyle dönen parçanın malzeme fiyatı bilinmez.
-    await alis(bilesen, 50, 7, 2, { isEmri: isEmriId });
-    assert.deepEqual(await oku(), { plan: null, fiyatsiz: [bilesen], motor: null });
-    await alis(bilesen, 50, 40, 4);
-    assert.deepEqual(await oku(), { plan: 2000, fiyatsiz: [], motor: 2000 });
-    // Son alış siparişin kendi kuruyla (40), bugünün kuruyla değil; kuru olmayan döviz bilinmez.
-    await bilesenYaz(dovizli, 1);
-    await dovizAc();
-    await alis(dovizli, 10, 1, 4, { doviz: { paraBirimi: 'EUR', kur: '40' } });
-    assert.equal((await oku()).plan, 2400);
-    // Finans fiyatı öne geçer.
-    await ortam!.sahip.sorgu("INSERT INTO finans_malzeme_maliyet (malzeme_no, birim_maliyet, para_birimi, guncelleyen_id) VALUES ($1, 45, 'TRY', $2)", [bilesen, yoneticiId]);
-    assert.equal((await oku()).plan, 2650);
-  });
-
-  test('4897 fatura ve iade: gelir siparişten kalır, faturalanan iadesi düşülmüş; tam iadede 0; iki proje payı kadar; bugünün kuru olmasa da hesaplanır; yetkisiz null', async () => {
-    const belge = async (p: { firmaId: number; siparisId: number }, tur: 'fatura' | 'iade', tutar: string, d: { asil?: number; paraBirimi?: string; kur?: string } = {}) => (await ortam!.sahip.tek<{ id: number }>(
-      `INSERT INTO finans_belge (yon, tur, kategori, firma_id, belge_tarihi, vade, para_birimi, kur, tutar, kdv_orani, siparis_id, iade_belge_id, olusturan_id)
-       VALUES ($1, $2, $3, $4, '2026-10-10', '2026-10-10', $5, $6, $7, 20, $8, $9, $10) RETURNING id`,
-      [tur === 'iade' ? 'gider' : 'gelir', tur, tur === 'iade' ? 'satis_iadesi' : 'urun_satisi', p.firmaId, d.paraBirimi ?? 'TRY', d.kur ?? '1', tutar, p.siparisId, d.asil ?? null, yoneticiId]))!.id;
-    const uclu = (c: ProjeMaliyetCevabi) => [c.gelir, c.faturalanan, c.iade];
-    const p = await siparisliProje('PM.97F', { miktar: '10', birimFiyat: '475' });
-    await isEmriAc(p.projeId, { adet: 10, siparisSatiriId: p.satirId });
-    assert.deepEqual(uclu(await yetkiliOku(p.projeId)), [4750, null, null]);
-    const asil = await belge(p, 'fatura', '4750');
-    assert.deepEqual(uclu(await yetkiliOku(p.projeId)), [4750, 4750, null]);
-    await belge(p, 'iade', '712.50', { asil });
-    assert.deepEqual(uclu(await yetkiliOku(p.projeId)), [4750, 4037.5, 712.5]);
-    assert.deepEqual(uclu(await yetkiliOku(p.projeId, ['finans.maliyet-oku'])), [null, null, null]);
-    await belge(p, 'iade', '4037.50', { asil });
-    assert.deepEqual(uclu(await yetkiliOku(p.projeId)), [4750, 0, 4750]);
-    // İptal siparişte gelir 0, belgeleri görünür kalır.
-    await ortam!.sahip.sorgu("UPDATE siparisler_siparis SET durum = 'iptal', iptal_nedeni = 'Deneme' WHERE id = $1", [p.siparisId]);
-    assert.deepEqual(uclu(await yetkiliOku(p.projeId)), [0, 0, 4750]);
-
-    // İki proje aynı satırdan 6 ve 4 adet.
-    const a = await siparisliProje('PM.97G', { miktar: '10', birimFiyat: '100' });
-    const b = await tamam<Proje>(gonder(yonetici, `/projeler/siparisten/${a.siparisId}/ac`, { kod: 'PM.97H', ad: 'Deneme 4897 b' }));
-    await isEmriAc(a.projeId, { adet: 6, siparisSatiriId: a.satirId });
-    await isEmriAc(b.id, { adet: 4, siparisSatiriId: a.satirId });
-    await belge(a, 'fatura', '1000');
-    assert.deepEqual([(await yetkiliOku(a.projeId)).faturalanan, (await yetkiliOku(b.id)).faturalanan], [600, 400]);
-
-    // Kuru hiç girilmemiş para birimi: gelir bilinmez, belgenin kendi kuruyla TL'si bilinir.
-    const k = await siparisliProje('PM.97I', { miktar: '10', birimFiyat: '100', paraBirimi: 'USD' });
-    await isEmriAc(k.projeId, { adet: 10, siparisSatiriId: k.satirId });
-    const usd = await belge(k, 'fatura', '600', { paraBirimi: 'USD', kur: '40' });
-    await belge(k, 'iade', '100', { asil: usd, paraBirimi: 'USD', kur: '41' });
-    assert.deepEqual(uclu(await yetkiliOku(k.projeId)), [null, 19_900, 4100]);
   });
 
   test('PM-50 (2661 a, 2663): gizli oranlı ayda pay ve toplamlar null, gizli işaretli; taban ve defter gizliliği alındığı anınkidir', async () => {

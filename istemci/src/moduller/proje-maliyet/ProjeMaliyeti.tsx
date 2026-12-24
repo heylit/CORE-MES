@@ -30,7 +30,6 @@ const EKSIK_METNI: Record<EksikVeri, string> = {
   butce_kuru_yok: 'Proje bütçesinin para birimi için kur girilmemiş; hedef plan maliyetidir.',
   is_emri_yok: 'Projenin üretim emri yok; maliyet ve gelir emir açılınca hesaplanır.',
   plan_tarihi_yok: 'Bazı iş emirleri canlı planda değil; bu işlerin bekleme finansmanı planı hesaplanmadı.',
-  fason_siparisi_yok: 'Bazı fason işlerin siparişi açılmamış; fason tutarı ve katkı payı bilinmez.',
   iscilik_plani_yok: 'Rotada işçilik (kişi) süresi planlanmamış; katkı payı ve kâr riski plan girilince hesaplanır.',
 };
 
@@ -147,11 +146,6 @@ export function ProjeMaliyeti({ projeId }: { projeId: number }) {
         {m.fiyatGorunur && (
           <SayiKarti baslik="Proje geliri" simge="lira" metin={tl(m.gelir)}
             altMetin={m.siparis === null ? 'Siparişe bağlı değil' : `${m.siparis.no} · ${m.siparis.termin === null ? 'termin yok' : `termin ${gunAy(m.siparis.termin)}`}`} />
-        )}
-        {m.faturalanan !== null && (
-          // 4897: gelir siparişten hesaplanır, iade orada görünmez; kesilen fatura ve iadesi yanında durur.
-          <SayiKarti baslik="Faturalanan" simge="file" metin={tl(m.faturalanan)}
-            altMetin={m.iade === null ? 'İade yok · KDV hariç' : `${tl(m.iade)} iade düşüldü · KDV hariç`} {...(m.iade === null ? {} : { ton: 'uyari' as const })} />
         )}
         {m.fiyatGorunur && m.siparis !== null && m.siparis.paraBirimi !== 'TRY' && (
           <SayiKarti baslik="Kur farkı" simge="rotate" metin={m.kurFarki === null ? '—' : `${m.kurFarki > 0 ? '+' : ''}${tl(m.kurFarki)}`}

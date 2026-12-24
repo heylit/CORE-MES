@@ -1332,8 +1332,7 @@ export function siparisBirimFiyatlariOku(db: Db, emirIdler: readonly number[], p
   );
 }
 export interface SonAlisFiyatiSatiri { malzemeNo: number; birimFiyat: string; paraBirimi: string; tryBirimFiyat: string | null; zaman: string }
-// yalnizMalzeme: iş emrine ya da kalıba (DIE) bağlı satır sayılmaz; orada fiyat parçanın değil, üstüne yapılan işin fiyatıdır.
-export function sonAlisFiyatlariOku(db: Db, malzemeNolar: readonly number[], hizmetNolar: readonly number[], yalnizMalzeme = false): Promise<SonAlisFiyatiSatiri[]> {
+export function sonAlisFiyatlariOku(db: Db, malzemeNolar: readonly number[], hizmetNolar: readonly number[]): Promise<SonAlisFiyatiSatiri[]> {
   return db.sorgu<SonAlisFiyatiSatiri>(
     `SELECT DISTINCT ON (x.malzeme_no) x.malzeme_no AS "malzemeNo", (round(x.net_fiyat, 4))::text AS "birimFiyat", x.para_birimi AS "paraBirimi",
         (round(x.net_fiyat * x.kur, 4))::text AS "tryBirimFiyat", ${ISO('x.zaman')} AS zaman
@@ -1341,12 +1340,12 @@ export function sonAlisFiyatlariOku(db: Db, malzemeNolar: readonly number[], hiz
          SELECT ${ALTERNATIF_KARTI('s')} AS malzeme_no, ${ALIS_BIRIM_FIYATI} * ${KART_BIRIMINE} AS net_fiyat, q.para_birimi::text AS para_birimi, ${TRY_KURU} AS kur,
                 max(m.zaman) FILTER (WHERE m.miktar > 0) AS zaman, max(m.id) FILTER (WHERE m.miktar > 0) AS id
            FROM satin_alma_teslim m ${TESLIM_FIYATI_BAGI}
-          WHERE ${ALTERNATIF_KARTI('s')} = ANY($1::int[]) AND (NOT $3::bool OR (s.is_emri_id IS NULL AND k.is_emri_id IS NULL AND k.die_id IS NULL))
+          WHERE ${ALTERNATIF_KARTI('s')} = ANY($1::int[])
           GROUP BY ${ALTERNATIF_KARTI('s')}, m.mal_kabul_satiri_id, m.siparis_satiri_id, ${ETKIN_TESLIM_FIYATI}, f.iskonto_yuzdesi, q.iskonto_yuzdesi, sk.kur, q.kur, q.para_birimi
          HAVING sum(m.miktar) > 0) x
       WHERE x.net_fiyat IS NOT NULL
       ORDER BY x.malzeme_no, x.zaman DESC, x.id DESC`,
-    [malzemeNolar, hizmetNolar, yalnizMalzeme],
+    [malzemeNolar, hizmetNolar],
   );
 }
 // Stokun mal kabul satırı başına net TRY birim fiyatı (stok hareketli ortalaması ve son alışı için). Teslimi olmayan satır yoktur.
@@ -1364,19 +1363,17 @@ export function malKabulFiyatlariOku(db: Db, malKabulSatirIdler: readonly number
 
 // 197 a: iş emrine bağlı sipariş satırlarının KDV hariç tutarı, iş emri ve teklif para birimi başına. İskonto teklif başına yüzde
 // olduğundan satıra düşer; nakliye ve diğer masraf teklif başınadır, iş emrine dağıtılmaz. İptal edilen talebin satırı sayılmaz.
-// İş emri bağı talep kalemindedir; sipariş satırındaki bağ (varsa) önce gelir. Birleştirilmiş talebin siparişi birleşen taleptedir.
 export interface IsEmriFasonTutari { isEmriId: number; tutar: string; paraBirimi: string }
 export function isEmriFasonTutarlari(db: Db, isEmriIdler: readonly number[]): Promise<IsEmriFasonTutari[]> {
   return db.sorgu<IsEmriFasonTutari>(
-    `SELECT coalesce(s.is_emri_id, k.is_emri_id) AS "isEmriId", round(sum(s.miktar * ${etkin('f', 's.miktar')} * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100)), 2)::text AS tutar, q.para_birimi::text AS "paraBirimi"
+    `SELECT s.is_emri_id AS "isEmriId", round(sum(s.miktar * ${etkin('f', 's.miktar')} * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100)), 2)::text AS tutar, q.para_birimi::text AS "paraBirimi"
        FROM satin_alma_siparis_satiri s
-       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
        JOIN satin_alma_talep t ON t.id = s.talep_id
        JOIN satin_alma_teklif q ON q.talep_id = s.talep_id AND q.id = s.teklif_id
        JOIN satin_alma_teklif_satiri f ON f.talep_id = s.talep_id AND f.teklif_id = s.teklif_id AND f.kalem_id = s.kalem_id
-      WHERE coalesce(s.is_emri_id, k.is_emri_id) = ANY($1::int[]) AND t.durum <> 'iptal' AND t.birlesen_talep_id IS NULL
-      GROUP BY 1, q.para_birimi
-      ORDER BY 1, q.para_birimi`,
+      WHERE s.is_emri_id = ANY($1::int[]) AND t.durum <> 'iptal'
+      GROUP BY s.is_emri_id, q.para_birimi
+      ORDER BY s.is_emri_id, q.para_birimi`,
     [isEmriIdler],
   );
 }

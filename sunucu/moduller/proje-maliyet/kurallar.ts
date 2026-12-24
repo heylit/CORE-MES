@@ -20,7 +20,6 @@ export interface Ucretler {
   genelGider?: GenelGiderOraniGirdisi | null;
 }
 
-export type FasonEksigi = Extract<EksikVeri, 'fason_siparisi_yok' | 'kur_yok'>;
 export interface MaliyetKaydi {
   // Üretim emri düzeyindeki kayıt (malzeme) iş emrine bağlı değildir; sapan iş emirleri tablosuna girmez, üretim emriyle dondurulur (4116).
   isEmri: { isEmriId: number; emirNo: string; opNo: number; istasyonAd: string | null; bitisZamani: string | null } | null;
@@ -35,8 +34,6 @@ export interface MaliyetKaydi {
   gercekTarihi: string | null;
   plan: KalemTutarlari;
   gercek: KalemTutarlari;
-  // 4897: fason tutarının neden bilinmediği; tutar biliniyorsa yoktur. Uyarı defter uygulandıktan sonraki kayıttan üretilir.
-  fasonEksigi?: FasonEksigi;
   // 2661 a: kaydın genel gider tutarı gizli aylık orandan geldi; dışarı çıkan pay ve toplamlar maskelenir (gizliMaskele).
   genelGiderGizli?: true;
 }
@@ -359,32 +356,6 @@ export function projeGeliri(paylar: readonly GelirPayi[]): ProjeGeliri {
   return { gelir, kurFarki };
 }
 
-// 4897: projenin payına düşen fatura (iadesi düşülmüş) ve iade tutarı, belgenin kendi kuruyla TL, KDV hariç. Gelire ve katkıya girmez, yanında
-// gösterilir: gelir siparişten hesaplandığı için iade orada görünmez. Pay satır ağırlığıyla (satır tutarı / sipariş tutarı) ve satırın içinde
-// projenin gelire giren adediyle bulunur. Payda satırın bütün emirlerinin toplamıdır, sipariş miktarı değil: 100 adetlik satır 97 sağlamla
-// kapanıp 97 adet faturalandıysa faturanın tamamı projenindir. Belge yoksa ikisi de null; bütün fatura iade edildiyse tutar 0, iade doludur.
-// İptal siparişin belgeleri de sayılır. Payı bilinmeyen (fiyatı ya da sipariş tutarı olmayan, emirlerinin adedi sıfır olan) satırda tutar bilinmez.
-export interface FaturaPayi {
-  siparisTutari: number | null; satirTutari: number | null; projeAdedi: number; satirAdedi: number;
-  belgeler: readonly Pick<FaturaKaydi, 'tur' | 'tl'>[];
-}
-export function faturalananTutar(paylar: readonly FaturaPayi[]): { faturalanan: number | null; iade: number | null } {
-  let net = 0;
-  let iade = 0;
-  let belgeVar = false;
-  for (const p of paylar) {
-    if (p.belgeler.length === 0) continue;
-    if (p.siparisTutari === null || p.siparisTutari <= 0 || p.satirTutari === null || p.satirAdedi <= 0) return { faturalanan: null, iade: null };
-    belgeVar = true;
-    const oran = (p.satirTutari / p.siparisTutari) * (p.projeAdedi / p.satirAdedi);
-    for (const b of p.belgeler) {
-      net += (b.tur === 'iade' ? -b.tl : b.tl) * oran;
-      if (b.tur === 'iade') iade += b.tl * oran;
-    }
-  }
-  return belgeVar ? { faturalanan: net, iade: iade > 0 ? iade : null } : { faturalanan: null, iade: null };
-}
-
 // Siparişin faturası ve iadesi: doviz siparişin para birimiyle KDV hariç tutar (fatura başka para birimindeyse belge günü kuruyla çevrilmiş;
 // o gün kur yoksa null), tl belge kuruyla KDV hariç TRY.
 export interface FaturaKaydi { tur: 'fatura' | 'iade'; doviz: number | null; tl: number }
@@ -420,21 +391,6 @@ export function dondurulacakMalzemeler(kayitlar: readonly MaliyetKaydi[], defter
   return kayitlar.filter((k) => k.bitti && k.isEmri === null && k.uretimEmriId !== undefined && !defterde.has(k.uretimEmriId));
 }
 
-// 4897: defterde fasonu bilinmeyen (planı null) satırın fasonu güncel hesaptan okunur: siparişi ya da kuru sonradan girilen fason maliyete
-// girer, siparişsiz donmuş 0 "bilinmiyor" olur. Defter satırı değişmez. Fason anahtarı hiç olmayan satır (makine adımı) defterdeki gibi kalır.
-function defterdekiFason(d: DefterSatiri, k: MaliyetKaydi): Pick<MaliyetKaydi, 'plan' | 'gercek' | 'fasonEksigi'> {
-  if (!('fason' in d.plan) || d.plan.fason !== null) return { plan: d.plan, gercek: d.gercek };
-  return {
-    plan: { ...d.plan, fason: k.plan.fason ?? null }, gercek: { ...d.gercek, fason: k.gercek.fason ?? null },
-    ...(k.fasonEksigi === undefined ? {} : { fasonEksigi: k.fasonEksigi }),
-  };
-}
-
-// 4897: fason tutarı bilinmeyen kayıtların nedenleri; defteriUygula'dan sonraki kayıtlarla sorulur (defterde tutarı duran fason uyarı vermez).
-export function fasonEksikleri(kayitlar: readonly MaliyetKaydi[]): FasonEksigi[] {
-  return [...new Set(kayitlar.flatMap((k) => (k.fasonEksigi === undefined ? [] : [k.fasonEksigi])))];
-}
-
 // PM-17 (199 a, 4116): defterdeki iş emrinin ve bitmiş üretim emrinin malzemesinin planı ve gerçekleşeni güncel hesap yerine defterden okunur;
 // açık kayıt güncel hesapla kalır.
 export function defteriUygula(
@@ -448,8 +404,8 @@ export function defteriUygula(
     const d = k.isEmri === null || !k.bitti ? undefined : defter.get(k.isEmri.isEmriId);
     if (d === undefined) return k;
     // 2661 a: dondurulan iş emrinin gizliliği dondurma anındakidir; bugünün oranı gizli olsa da olmasa da defterdeki geçerlidir.
-    const { genelGiderGizli: _bugunku, fasonEksigi: _guncel, ...kayit } = k;
-    return { ...kayit, ...defterdekiFason(d, k), ...(d.genelGiderGizli ? { genelGiderGizli: true as const } : {}) };
+    const { genelGiderGizli: _bugunku, ...kayit } = k;
+    return { ...kayit, plan: d.plan, gercek: d.gercek, ...(d.genelGiderGizli ? { genelGiderGizli: true as const } : {}) };
   });
 }
 
@@ -501,8 +457,7 @@ export interface IsEmriGirdisi {
 // işçiliğin planı yoktur (null, toplamdan çıkar). Gerçek: makine kullanımı ve ayar süresi x istasyon maliyeti, katılım x kişi maliyeti.
 // Başlamamış işin gerçeği sıfırdır; başlamış işte ayar olayı yoksa ayar bilinmez. Fasonun planı bağlı fason siparişidir; gerçeği
 // siparişin adımın tamamlanma oranı kadarıdır (4113): sipariş açılınca tamamı gerçek yazılsaydı aynı tutar kalan planda da durur, katkıdan
-// iki kez düşer ve başlamamış fason sahte aşım gösterirdi. Fason adımında sipariş yoksa plan bilinmez; gerçek, adım başlamadıysa sıfır,
-// başladıysa ya da bittiyse bilinmez (4897: 0 yazılınca bitmiş projenin kârı fason kadar yüksek çıkıyordu). İptal adımın fasonu yoktur.
+// iki kez düşer ve başlamamış fason sahte aşım gösterirdi. Fason adımında sipariş yoksa plan bilinmez, gerçek sıfırdır.
 // Genel gider PM-21 işlevleriyle yüklenir.
 export function isEmriKaydi(g: IsEmriGirdisi, bugun: string): MaliyetKaydi {
   const basladi = g.durum !== 'bekliyor';
@@ -528,10 +483,9 @@ export function isEmriKaydi(g: IsEmriGirdisi, bugun: string): MaliyetKaydi {
     plan.fason = g.fason.toplam;
     gercek.fason = g.fason.toplam === null ? null : g.fason.toplam * tamamlanmaOrani({ bitti: g.durum === 'tamam', adet: g.adet, saglam: g.saglam });
   } else if (g.kaynakTur === 'fason') {
-    plan.fason = g.durum === 'iptal' ? 0 : null;
-    gercek.fason = g.durum === 'calisiyor' || g.durum === 'tamam' ? null : 0;
+    plan.fason = null;
+    gercek.fason = 0;
   }
-  const fasonEksigi: FasonEksigi | null = plan.fason !== null ? null : g.fason.satirlar.length > 0 ? 'kur_yok' : 'fason_siparisi_yok';
   const kisiSaat = (g.sure?.katilim ?? []).map((k) => ({ kisiId: k.kisiId, saatMaliyeti: g.kisiSaat.get(k.kisiId) ?? null }));
   return {
     isEmri: g.isEmri,
@@ -548,7 +502,6 @@ export function isEmriKaydi(g: IsEmriGirdisi, bugun: string): MaliyetKaydi {
     gercekTarihi: g.durum === 'tamam' ? g.bitisGunu : basladi ? bugun : null,
     plan,
     gercek,
-    ...(fasonEksigi === null ? {} : { fasonEksigi }),
     ...(yukAlir && g.genelGider?.gizli === true ? { genelGiderGizli: true as const } : {}),
   };
 }

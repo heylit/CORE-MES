@@ -27,9 +27,9 @@ import {
 import { MASRAF_YOK, aramaKalibi, bilesenTutariBilinmiyor, gercekBilesenFiyatlari, gercekCiftTutarlari, butceTl, maliyetFarki, masrafReddi, masrafSayilmaz, tabanKarari } from './kurallar.ts';
 import { faturaDurumu, genelGiderGizliMaskesi, genelGiderGizliMi, tabanMaskesi } from './kurallar.ts';
 import { MASRAF_KALDIRMA_YETKISI, projeMasrafReddi, telafiPayi } from './kurallar.ts';
-import { fasonEksikleri, faturalananTutar, kalemdenFazlaAdet, kalemGelirleri } from './kurallar.ts';
+import { kalemdenFazlaAdet, kalemGelirleri } from './kurallar.ts';
 import { siparisSatirlarininGelirEmirleri, siparisSatirlarininGelirTelafileri } from '../uretim-emirleri/disari.ts';
-import type { FaturaDurumu, FaturaKaydi, FaturaPayi, GelirPayi, MalzemeBileseni, MaliyetKaydi, ProjeGeliri as ProjeGeliriSonucu, TalasAdedi } from './kurallar.ts';
+import type { FaturaDurumu, FaturaKaydi, GelirPayi, MalzemeBileseni, MaliyetKaydi, ProjeGeliri as ProjeGeliriSonucu, TalasAdedi } from './kurallar.ts';
 
 // Sipariş tutarı ve kâr için ayrıca bu işlem gerekir (180 cevabı: yalnız yönetici ve müdür). İşlem Çekirdek'in göçüyle gelir;
 // listede yokken kimse fiyatı görmez.
@@ -58,16 +58,11 @@ async function maliyetKayitlari(
   const genelGider = await genelGiderOrani(db, bugun);
   for (const e of genelGiderEksikleri(isler.map((i) => i.kaynakTur), genelGider)) eksikler.add(e);
   const kurlar = new Map<string, number | null>();
-  const gunKuruyla = async (tutar: string, paraBirimi: string, gun: string): Promise<number | null> => {
-    const anahtar = `${paraBirimi}|${gun}`;
-    if (!kurlar.has(anahtar)) kurlar.set(anahtar, await kurGetir(db, paraBirimi, gun).then((k) => (k === null ? null : Number(k.kur))));
-    const kur = kurlar.get(anahtar) ?? null;
-    return kur === null ? null : Number(tutar) * kur;
-  };
   const tlye = async (tutar: string, paraBirimi: string): Promise<number | null> => {
-    const t = await gunKuruyla(tutar, paraBirimi, bugun);
-    if (t === null) eksikler.add('kur_yok');
-    return t;
+    if (!kurlar.has(paraBirimi)) kurlar.set(paraBirimi, await kurGetir(db, paraBirimi, bugun).then((k) => (k === null ? null : Number(k.kur))));
+    const kur = kurlar.get(paraBirimi) ?? null;
+    if (kur === null) eksikler.add('kur_yok');
+    return kur === null ? null : Number(tutar) * kur;
   };
   const ucret = async (u: BirimMaliyeti | undefined): Promise<number | null> => {
     if (u === undefined) { eksikler.add('birim_maliyet_eksik'); return null; }
@@ -81,12 +76,9 @@ async function maliyetKayitlari(
     const kisiSaat = new Map<number, number | null>();
     for (const k of sure?.katilim ?? []) kisiSaat.set(k.kisiId, await ucret(kisiUcret.get(k.kisiId)));
     const satirlar = fasonlar.get(i.isEmriId) ?? [];
-    const bitisGunu = i.bitis === null ? null : tesisGunu(new Date(i.bitis));
-    // 4897: biten adımın fasonu bitiş gününün kuruyla: siparişi defterden sonra bağlanan kapanmış işin maliyeti her gün değişmez.
-    const fasonKurGunu = i.durum === 'tamam' && bitisGunu !== null ? bitisGunu : bugun;
     let toplam: number | null = 0;
     for (const f of satirlar) {
-      const t = await gunKuruyla(f.tutar, f.paraBirimi, fasonKurGunu);
+      const t = await tlye(f.tutar, f.paraBirimi);
       toplam = toplam === null || t === null ? null : toplam + t;
     }
     const istasyonSaat = i.kaynakTur === 'fason' ? null : await ucret(i.istasyonId === null ? undefined : istasyonUcret.get(i.istasyonId));
@@ -95,7 +87,7 @@ async function maliyetKayitlari(
       kaynakTur: i.kaynakTur, durum: i.durum, adet: i.adet, saglam: i.saglam,
       birimSureDk: i.birimSureDk === null ? null : Number(i.birimSureDk), ayarSureDk: i.ayarSureDk === null ? null : Number(i.ayarSureDk),
       sure, istasyonSaat, genelGider, kisiSaat, fason: { satirlar, toplam },
-      planBitisGunu: planBitis.get(i.isEmriId) ?? null, bitisGunu,
+      planBitisGunu: planBitis.get(i.isEmriId) ?? null, bitisGunu: i.bitis === null ? null : tesisGunu(new Date(i.bitis)),
     }, bugun));
   }
   for (const k of await malzemeKayitlari(db, projeId, isler, kayitlar, eksikler, fiyatsiz)) kayitlar.push(k);
@@ -161,7 +153,7 @@ async function malzemeKayitlari(
   return sonuc;
 }
 
-// Emirlerin malzeme fiyatlaması için ortak okuma: brüt ihtiyaç, emrin ürünü, bileşenlerin birim fiyatı (4675, 4897: Finans, yoksa kg fiyatı, yoksa son alış) ve ağırlığı. Bileşen, verilen emirlerden
+// Emirlerin malzeme fiyatlaması için ortak okuma: brüt ihtiyaç, emrin ürünü, bileşenlerin birim fiyatı (4675: Finans, yoksa kg fiyatı) ve ağırlığı. Bileşen, verilen emirlerden
 // birinin ürünüyse iç yarımamuldür ve sayılmaz (maliyeti kendi emrindedir).
 async function malzemeHazirla(db: Db, emirIdleri: readonly number[], ekNolar: readonly number[] = []) {
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, [...emirIdleri]);
@@ -231,7 +223,7 @@ export async function emirlerinGelirAdetleri(db: Db, satirIdleri: readonly numbe
 // Satırsız emir gelire girmez ve bildirilir.
 // 4322 D3: telafi emri kendi başına gelire girmez; biten kaynağının eksiğini kapatır, satırın geliri kaynak emirdedir (iki kez sayılmaz).
 // 4370 (Risk k1): rework de girmez (aynı parçayı yeniden işler); gelire pay veren küme kalem toplamının (T) kümesiyle aynıdır.
-async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string, eksikler: EksikVeri[]): Promise<ProjeGeliriSonucu & { fazlaAdet: number | null; faturalanan: number | null; iade: number | null }> {
+async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string, eksikler: EksikVeri[]): Promise<ProjeGeliriSonucu & { fazlaAdet: number | null }> {
   const emirler = new Map(isler.filter((i) => i.emirTuru !== 'telafi' && i.emirTuru !== 'rework').map((i) => [i.uretimEmriId, i]));
   if ([...emirler.values()].some((e) => e.siparisSatiriId === null)) eksikler.push('satirsiz_emir');
   const bagli = [...emirler.values()].filter((e) => e.siparisSatiriId !== null);
@@ -246,14 +238,6 @@ async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string
     return kurlar.get(anahtar) ?? null;
   };
   const faturalar = await siparisFaturalari(db, [...new Set([...satirlar.values()].map((s) => s.siparisId))]);
-  const siparisTutarlari = new Map<number, number | null>();
-  const siparisTutariOku = async (siparisId: number): Promise<number | null> => {
-    if (!siparisTutarlari.has(siparisId)) {
-      const { araToplam } = await siparisAyrintisi(db, siparisId);
-      siparisTutarlari.set(siparisId, araToplam === null ? null : Number(araToplam));
-    }
-    return siparisTutarlari.get(siparisId) ?? null;
-  };
   const durumlar = new Map<number, FaturaDurumu | null | 'bilinmez'>();
   const faturaOku = async (siparisId: number, paraBirimi: string): Promise<FaturaDurumu | null | 'bilinmez'> => {
     if (durumlar.has(siparisId)) return durumlar.get(siparisId) ?? null;
@@ -265,7 +249,8 @@ async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string
       const doviz = f.paraBirimi === paraBirimi ? Number(f.tutar) : belgeKuru === null ? null : Number(f.netTl) / belgeKuru;
       kayitlar.push({ tur: f.tur, doviz, tl: Number(f.netTl) });
     }
-    const d = faturaDurumu(kayitlar, belgeler.length === 0 ? null : await siparisTutariOku(siparisId));
+    const tutar = belgeler.length === 0 ? null : (await siparisAyrintisi(db, siparisId)).araToplam;
+    const d = faturaDurumu(kayitlar, tutar === null ? null : Number(tutar));
     durumlar.set(siparisId, d);
     return d;
   };
@@ -275,7 +260,6 @@ async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string
     return m;
   };
   const paylar: GelirPayi[] = [];
-  const faturaPaylari: FaturaPayi[] = [];
   for (const e of bagli) {
     const satir = satirlar.get(e.siparisSatiriId!);
     if (satir === undefined) { paylar.push({ adet: e.adet, birimFiyat: null, kur: null, iptal: false, fatura: null }); continue; }
@@ -284,22 +268,13 @@ async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string
     const fatura = iptal ? null : await faturaOku(satir.siparisId, satir.paraBirimi);
     const bilinmez = !iptal && (kur === null || fatura === 'bilinmez');
     if (bilinmez && !eksikler.includes('kur_yok')) eksikler.push('kur_yok');
-    const satirPaylari = kalemPayiOku(e.siparisSatiriId!, Number(satir.miktar));
-    const pay = satirPaylari.get(e.uretimEmriId) ?? { adet: e.adet, pay: e.adet };
-    const belgeler = faturalar.get(satir.siparisId) ?? [];
-    if (belgeler.length > 0) {
-      faturaPaylari.push({
-        siparisTutari: await siparisTutariOku(satir.siparisId), satirTutari: satir.birimFiyat === null ? null : Number(satir.birimFiyat) * Number(satir.miktar),
-        projeAdedi: pay.pay, satirAdedi: [...satirPaylari.values()].reduce((t, p) => t + p.pay, 0),
-        belgeler: belgeler.map((f) => ({ tur: f.tur, tl: Number(f.netTl) })),
-      });
-    }
+    const pay = kalemPayiOku(e.siparisSatiriId!, Number(satir.miktar)).get(e.uretimEmriId) ?? { adet: e.adet, pay: e.adet };
     paylar.push({
       adet: pay.adet, kalemPayi: pay.pay, birimFiyat: satir.birimFiyat === null ? null : Number(satir.birimFiyat), kur: fatura === 'bilinmez' ? null : kur, iptal,
       fatura: fatura === 'bilinmez' ? null : fatura,
     });
   }
-  return { ...projeGeliri(paylar), ...faturalananTutar(faturaPaylari), fazlaAdet: kalemdenFazlaAdet(paylar) };
+  return { ...projeGeliri(paylar), fazlaAdet: kalemdenFazlaAdet(paylar) };
 }
 
 type Hesap = Omit<ProjeMaliyetCevabi, 'ozet'> & { isEmriSayisi: number };
@@ -329,10 +304,10 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
   if (butceKuruYok) eksikler.push('butce_kuru_yok');
 
   const { kayitlar: guncel, eksikler: kayitEksikleri, isler, fiyatsiz } = await maliyetKayitlari(db, projeId, bugun);
-  const { gelir, kurFarki, fazlaAdet, faturalanan, iade } = await gelirHesapla(db, isler, bugun, eksikler);
+  const { gelir, kurFarki, fazlaAdet } = await gelirHesapla(db, isler, bugun, eksikler);
   // 199 a, 4116: bitmiş iş emri ve bitmiş üretim emrinin malzemesi defterden, açık kayıt güncel fiyatla.
   const isKayitlari = defteriUygula(guncel, await defterOku(db, projeId), await malzemeDefteriOku(db, projeId));
-  eksikler.push(...kayitEksikleri, ...fasonEksikleri(isKayitlari).filter((e) => !kayitEksikleri.includes(e)));
+  eksikler.push(...kayitEksikleri);
   // 212 a, 213 a: bekleme finansmanı TL faiziyle, tahsilata (bitiş + sipariş vadesi) kadar; vade girilmemişse bitişe kadar.
   const faiz = isKayitlari.length === 0 ? null : await faizGetir(db, 'TRY', bugun);
   if (isKayitlari.length > 0 && faiz === null) eksikler.push('faiz_yok');
@@ -369,8 +344,6 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
     bugun,
     gelir: fiyat(gelir),
     kurFarki: fiyat(kurFarki),
-    faturalanan: fiyat(faturalanan),
-    iade: fiyat(iade),
     // 4370: adet fiyat değildir; fiyat yetkisi olmayan da görür.
     fazlaAdet,
     butce,
