@@ -7,8 +7,8 @@ import { test } from 'node:test';
 // bu test düşer ve süzgeç ya da neden istenir.
 const SUZMEYEN: Record<string, { adet: number; neden: string }> = {
   'alet-etkisi/sorgular.ts': { adet: 4, neden: 'aletle gerçekten yapılmış ölçümün kaydıdır; düşürülmüş olması aletin durumunu değiştirmez' },
-  'ilk-parca-olcusu/sorgular.ts': { adet: 1, neden: 'kararın gördüğü son ölçümün kimliği' },
-  'olcum-cevabi/sorgular.ts': { adet: 5, neden: 'cevabın kendisini okur' },
+  'ilk-parca-olcusu/sorgular.ts': { adet: 2, neden: 'dönemin son ölçümü düşürülme işaretiyle okunur, süzgeci kuraldadır; öteki kararın gördüğü son ölçümün kimliği' },
+  'olcum-cevabi/sorgular.ts': { adet: 7, neden: 'cevabın ve kararın kendisini okur; ortak süzgeç tanımı da buradadır' },
 };
 const KLASOR = join(import.meta.dirname, '../sunucu/moduller/kalite-merkezi');
 

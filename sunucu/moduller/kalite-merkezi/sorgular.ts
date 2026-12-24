@@ -6,7 +6,7 @@ import type { NcrAramaSatiri } from './kurallar.ts';
 import type { KmProsesSatiri } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { HataliKokNedeni } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
-import { SAYILAN } from './olcum-cevabi/sorgular.ts';
+import { DUSENDEN_SONRA, SAYILAN } from './olcum-cevabi/sorgular.ts';
 
 export interface DegisiklikSatiri {
   koleksiyon: string;
@@ -457,8 +457,9 @@ export async function olcumleriEkle(
   return idler;
 }
 
+// Karar kapısının okuması: son ölçümü düşürülen balonun eski değeri de gelmez, balon yeniden ölçülür.
 export function numuneOlcumleri(db: Db, numuneIdler: readonly number[]): Promise<OlcumSatiri[]> {
-  return db.sorgu(`${OLCUM_SECIMI} AND numune_id = ANY($1::bigint[]) ORDER BY zaman, id`, [numuneIdler]);
+  return db.sorgu(`${OLCUM_SECIMI} AND ${DUSENDEN_SONRA('o')} AND numune_id = ANY($1::bigint[]) ORDER BY zaman, id`, [numuneIdler]);
 }
 export function emirOlcumleri(db: Db, uretimEmriId: number, sinir: number): Promise<OlcumSatiri[]> {
   return db.sorgu(`${OLCUM_SECIMI} AND uretim_emri_id = $1 ORDER BY zaman DESC, id DESC LIMIT $2`, [uretimEmriId, sinir]);
