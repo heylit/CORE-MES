@@ -37,6 +37,16 @@ interface SatirGirdisi {
   kayitlar?: readonly Kayit[]; sayfa?: { ad: string; yol: string } | null; yetki?: KaynakYetkisi;
 }
 const YETKI_YOK = 'Kayıtların ayrıntısını görme yetkiniz yok.';
+// Eski kayıtta aynı adla ve günle birden çok son gün olabilir; tek satırda sayıyla durur.
+function topla(l: readonly Kayit[]): Kayit[] {
+  const adet = new Map<string, { k: Kayit; n: number }>();
+  for (const k of l) {
+    const anahtar = `${k.ad}|${k.aciklama ?? ''}`;
+    adet.set(anahtar, { k, n: (adet.get(anahtar)?.n ?? 0) + 1 });
+  }
+  return [...adet.values()].map(({ k, n }) => (n === 1 ? k : { ...k, aciklama: `${k.aciklama ?? ''} (${String(n)} kayıt)` }));
+}
+
 function satir(g: SatirGirdisi): EksikSatiri {
   const yetki = g.yetki ?? { ayrinti: true, sayfa: true };
   const hepsi = g.kayitlar ?? [];
@@ -146,7 +156,8 @@ const IC_TURLER = ['İç denetim / ön denetim', 'Ön değerlendirme (iç / dan�
 interface IcDenetimGirdisi { no: string; bolum: string; planTarihi: string; durum: 'planli' | 'suruyor' | 'bitti'; baslamaGunu: string | null }
 type BelgeDenetimiGirdisi = Pick<BelgeDenetimiSatiri, 'belge' | 'tur' | 'sonGun' | 'baslangic' | 'bitis' | 'durum'>;
 
-// `eskiler`: yeni yere henüz kopyalanmamış tarihler; kopyalanan yalnız yeni yerden sayılır.
+// `eskiler`: yeni yere henüz kopyalanmamış tarihler; kopyalanan yalnız yeni yerden sayılır. Kopyalanamayan (`sorun`) elle eklenir; eskisi
+// sayılırsa satır hiç kapanmaz, bu yüzden yalnız sayısı söylenir (kopyalanamayanSatirlari).
 export function defterKur(eskiler: readonly EskiDenetim[], belgeDenetimleri: readonly BelgeDenetimiGirdisi[], icDenetimler: readonly IcDenetimGirdisi[], bugun: string): DenetimDefteri {
   const ad = (x: IcDenetimGirdisi): string => `${x.no} ${x.bolum}`;
   const artan = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -155,7 +166,7 @@ export function defterKur(eskiler: readonly EskiDenetim[], belgeDenetimleri: rea
   }]);
   return {
     denetimler: [
-      ...eskiler.flatMap((x) => (x.belge === null || x.baslangic === null || x.bitis === null ? [] : planli({ ...x, belge: x.belge, baslangic: x.baslangic, bitis: x.bitis }, false))),
+      ...eskiler.flatMap((x) => (x.sorun !== null || x.belge === null || x.baslangic === null || x.bitis === null ? [] : planli({ ...x, belge: x.belge, baslangic: x.baslangic, bitis: x.bitis }, false))),
       ...belgeDenetimleri.flatMap((x) => planli(x, true)),
     ].sort((a, b) => artan(a.tarih, b.tarih)),
     planVar: icDenetimler.some((x) => x.planTarihi.slice(0, 4) === bugun.slice(0, 4)),
@@ -168,6 +179,14 @@ export function defterKur(eskiler: readonly EskiDenetim[], belgeDenetimleri: rea
 const gunMetni = (iso: string): string => iso.split('-').reverse().join('.');
 const ACIK_KALAN_GUN = 30;
 const DENETIM_KOKU = '/denetim-hazirlik/yeni';
+
+export function kopyalanamayanSatirlari(eskiler: readonly EskiDenetim[]): EksikSatiri[] {
+  const n = eskiler.filter((x) => x.sorun !== null).length;
+  return n === 0 ? [] : [satir({
+    anahtar: 'eski-kopyalanamayan', durum: 'gorulemiyor', maddeler: DENETIM_BELGELERI.map((belge) => ({ belge, madde: null })), metin: `Eski kayıtta ${String(n)} tarih kopyalanamadı`,
+    aciklama: 'Hangileri olduğu Belge denetimleri\'nde yazar; elle eklenen oradan izlenir.', sayfa: { ad: 'Belge denetimleri', yol: `${DENETIM_KOKU}/belge-denetimleri` },
+  })];
+}
 
 export function defterSatirlari(d: DenetimDefteri, bugun: string): EksikSatiri[] {
   const buAy = bugun.slice(0, 7);
@@ -192,11 +211,11 @@ export function defterSatirlari(d: DenetimDefteri, bugun: string): EksikSatiri[]
     ...(geciken.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-geciken', durum: 'eksik', metin: `${String(geciken.length)} iç denetim planlandığı ayda yapılmamış`, kayitlar: ic(geciken) })] : []),
     ...(acikKalan.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-acik-kalan', durum: 'eksik', metin: `${String(acikKalan.length)} iç denetim ${String(ACIK_KALAN_GUN)} günden uzun süredir bitirilmemiş`, kayitlar: surenKaydi(acikKalan) })] : []),
     ...(sonucsuz.length > 0 ? [satir({ anahtar: 'denetim-sonucsuz', durum: 'eksik', maddeler: belgeleri(sonucsuz), metin: `Günü geçen ${String(sonucsuz.length)} denetimin sonucu girilmemiş`, kayitlar: sonucsuz.map((x) => ({ ad: x.tur, aciklama: gunMetni(x.tarih), yol: null })), sayfa: belgeSayfasi })] : []),
-    ...(teslimsiz.length > 0 ? [satir({ anahtar: 'son-gun-teslimsiz', durum: 'eksik', maddeler: belgeleri(teslimsiz), metin: `Belge kuruluşuna ${String(teslimsiz.length)} teslimin günü geçti, yapıldı işareti yok`, kayitlar: teslimsiz.map(sonGunKaydi), sayfa: belgeSayfasi })] : []),
-    ...(gecenSonGun.length > 0 ? [satir({ anahtar: 'son-gun-gecen', durum: 'gorulemiyor', maddeler: belgeleri(gecenSonGun), metin: `Belge kuruluşuna son ${String(YAKLASAN_GUN)} günde ${String(gecenSonGun.length)} teslimin günü geçti`, aciklama: 'Teslim edilip edilmediği eski kayıtta tutulmuyor; tarihleri Belge denetimleri\'ne kopyalayınca işaretlenir.', kayitlar: gecenSonGun.map(sonGunKaydi), sayfa: belgeSayfasi })] : []),
+    ...(teslimsiz.length > 0 ? [satir({ anahtar: 'son-gun-teslimsiz', durum: 'eksik', maddeler: belgeleri(teslimsiz), metin: `Belge kuruluşuna ${String(teslimsiz.length)} teslimin günü geçti, yapıldı işareti yok`, kayitlar: topla(teslimsiz.map(sonGunKaydi)), sayfa: belgeSayfasi })] : []),
+    ...(gecenSonGun.length > 0 ? [satir({ anahtar: 'son-gun-gecen', durum: 'gorulemiyor', maddeler: belgeleri(gecenSonGun), metin: `Belge kuruluşuna son ${String(YAKLASAN_GUN)} günde ${String(gecenSonGun.length)} teslimin günü geçti`, aciklama: 'Teslim edilip edilmediği eski kayıtta tutulmuyor; tarihleri Belge denetimleri\'ne kopyalayınca işaretlenir.', kayitlar: topla(gecenSonGun.map(sonGunKaydi)), sayfa: belgeSayfasi })] : []),
     ...(buAyki.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-bu-ay', durum: 'yaklasan', metin: `Bu ay ${String(buAyki.length)} iç denetim yapılacak`, kayitlar: ic(buAyki) })] : []),
     ...(suren.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-suren', durum: 'yaklasan', metin: `${String(suren.length)} iç denetim sürüyor`, kayitlar: surenKaydi(suren) })] : []),
-    ...(yakinSonGun.length > 0 ? [satir({ anahtar: 'son-gun-yaklasan', durum: 'yaklasan', maddeler: belgeleri(yakinSonGun), metin: `Belge kuruluşuna ${String(yakinSonGun.length)} teslimin son günü yaklaşıyor`, kayitlar: yakinSonGun.map(sonGunKaydi), sayfa: belgeSayfasi })] : []),
+    ...(yakinSonGun.length > 0 ? [satir({ anahtar: 'son-gun-yaklasan', durum: 'yaklasan', maddeler: belgeleri(yakinSonGun), metin: `Belge kuruluşuna ${String(yakinSonGun.length)} teslimin son günü yaklaşıyor`, kayitlar: topla(yakinSonGun.map(sonGunKaydi)), sayfa: belgeSayfasi })] : []),
     ...(!d.planVar ? [satir({ ...icOrtak, anahtar: 'ic-denetim-plansiz', durum: 'gorulemiyor', metin: 'İç denetim planı', aciklama: 'Programda bu yılın planı yok; plan eski kayıtta ya da kağıttaysa elle bakın.' })] : []),
     ...(d.planVar && geciken.length === 0 && d.suren.length === 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-suresinde', durum: 'tamam', metin: 'Geciken iç denetim yok' })] : []),
   ];

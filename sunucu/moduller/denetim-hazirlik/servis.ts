@@ -209,8 +209,8 @@ export async function ekOku(db: Db, kullanici: Kullanici, id: string): Promise<E
 // Takvim (891): yetkiyi çağıran modül denetler (denetim-hazirlik.oku). Ortak kayıt okunur; kişiye özel alan okunmaz.
 export async function takvimKayitlari(db: Db, baslangic: string, bitis: string, bugun = tesisGunu(new Date())): Promise<TakvimKaydi[]> {
   const belge = await sorgular.belgeGetir(db, ORTAK_KAYIT_YOLU);
-  // Yeni yere kopyalanan tarih yalnız oradan okunur.
-  const kalan = new Set((await aktarilmayanlar(db) ?? []).map((d) => d.kimlik));
+  // Yeni yere kopyalanan tarih yalnız oradan okunur; kopyalanamayan elle eklenir, eskisi gösterilirse kapatılamaz.
+  const kalan = new Set((await aktarilmayanlar(db) ?? []).filter((d) => d.sorun === null).map((d) => d.kimlik));
   const eski: TakvimKaydi[] = takvimDenetimleri(belge?.veri ?? null, baslangic, bitis, bugun).filter((d) => kalan.has(d.kimlik)).map((d) => ({
     kaynak: 'denetim', kimlik: d.kimlik, tarih: d.tarih, no: null, baslik: d.baslik, ilgili: d.profil, durum: d.durum, bitti: d.bitti,
   }));
