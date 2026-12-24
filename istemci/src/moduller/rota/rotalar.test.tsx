@@ -30,7 +30,7 @@ describe('eski Rota adresleri', () => {
     ['/rota/operasyonlar', '/recete-rota/schema'],
     ['/rota/sablonlar', '/recete-rota/rota-sablonlari'],
     ['/rota/operator', '/recete-rota/schema'],
-    ['/rota/stok', '/recete-rota/stock'],
+    ['/rota/stok', '/stok/malzemeler?gorunum=sahipsiz'],
     ['/rota/malzemeler', '/malzemeler'],
     ['/rota/kaynaklar', '/istasyonlar'],
     ['/rota/plan', '/recete-rota/plan'],
