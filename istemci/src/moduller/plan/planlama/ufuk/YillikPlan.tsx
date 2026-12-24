@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { DurumKutusu, Dugme, Kart, Simge, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import {
-  Acilim, BosHarita, IsiIzgarasi, IsiSayfasi, IzinYok, Lejant, grupAdi, hucreKoy, oranKademesi,
+  Acilim, BosHarita, IsiIzgarasi, IsiSayfasi, IzinYok, Lejant, grupAdi, hucreKoy,
   type IsiHucresi, type IsiSatiri, type IsiSecimi, type IsiSutunu, type IsiUstDurumu,
 } from '../ortak/isi/index.ts';
 import { Sihirbaz, SonKart, type SihirbazAlani, type SihirbazDegeri, type SihirbazTanimi } from '../ortak/sade/index.ts';
@@ -10,7 +10,7 @@ import type { PlanlamaCalismasi } from '../tipler.ts';
 import { grupAdlari, type Adlar } from '../motor/ozet/veri.ts';
 import {
   HS_DURUM, TALEP_GECMIS_ENAZ, YL_ACIL, bedelsizGruplar, darbogazlar, kullanilabilirlik, planUretimi, yillikAyarOku, yillikAyarYaz, yillikAylar,
-  yillikHedefKur, yillikOzet, yillikVeri, zamanKur, type Darbogaz, type YillikAyar, type Zaman,
+  yillikHedefKur, yillikOzet, yukKademesi, yillikVeri, zamanKur, type Darbogaz, type YillikAyar, type Zaman,
 } from './kurallar.ts';
 import { GostergeSeridi, Not, SayiGirdisi, SecimDugmeleri, sayi, tl, type Gosterge } from './parcalar.tsx';
 import { COZUCU_YOK, useYillikDurum, yillikAnahtari, yillikCoz, type YillikDurum } from './yillik-durum.ts';
@@ -95,7 +95,6 @@ interface Ortak {
 
 // ---------- Isı haritası (zz30-isi ISI.yillik) ----------
 const saat = (x: number): string => `${sayi(x, 1)} sa`;
-const ESIK = [50, 75, 90, 100] as const;
 type YillikSatiri = IsiSatiri & { mx: number };
 
 function isiVerisi(b: Bitti, adlar: Adlar): { sutunlar: IsiSutunu[]; satirlar: YillikSatiri[]; ust: IsiUstDurumu } {
@@ -108,14 +107,15 @@ function isiVerisi(b: Bitti, adlar: Adlar): { sutunlar: IsiSutunu[]; satirlar: Y
       if (!(x.kap > 0)) { if (x.yuk > 0) hucreKoy(h, `p${i}`, { kd: 4, sm: 'alert', v: '!', etiket: 'kapasite yok, yük var' }); return; }
       const pct = x.yuk / x.kap * 100; mx = Math.max(mx, pct);
       hucreKoy(h, `p${i}`, {
-        v: `${Math.round(pct)}`, kd: x.e > 0.5 ? 4 : oranKademesi(pct, ESIK), sm: x.e > 0.5 ? 'alert' : x.o > 0.5 ? 'clock' : undefined,
+        v: `${Math.round(pct)}`, kd: x.e > 0.5 ? 4 : yukKademesi(pct), sm: x.e > 0.5 ? 'alert' : x.o > 0.5 ? 'clock' : undefined,
         etiket: `%${Math.round(pct)} dolu (${saat(x.yuk)} / ${saat(x.kap)})${x.o > 0.5 ? `, ${saat(x.o)} ek mesai` : ''}${x.e > 0.5 ? `, ${saat(x.e)} karşılanamıyor` : ''}`,
       });
     });
-    return { k: g, ad: grupAdi(g, adlar), alt: v.sinir[g] === 'kisi' ? 'kişi sınırlı' : 'tezgâh sınırlı', simge: 'layers' as const, ton: mx >= 100 ? 'hata' as const : mx >= 90 ? 'uyari' as const : '' as const, h, mx };
+    const kisi = v.sinir[g] === 'kisi' ? `kişi sınırlı: haftada ${saat(v.kapH[g] ?? 0)}, tezgâh ${saat(v.tezKap[g] ?? 0)}` : null;
+    return { k: g, ad: grupAdi(g, adlar), alt: kisi ?? 'tezgâh sınırlı', simge: 'layers' as const, ton: Object.values(h).some((x) => x.kd === 4) ? 'hata' as const : mx >= 90 ? 'uyari' as const : '' as const, h, mx };
   }).sort((p, q) => q.mx - p.mx);
   const en = satirlar[0];
-  const esik = en ? Math.min(4, oranKademesi(en.mx, ESIK) ?? 0) : 0;
+  const esik = en ? yukKademesi(en.mx) : 0;
   const blok = en ? sutunlar.filter((c) => (en.h[c.k]?.kd ?? -1) >= esik) : [];
   const ilk = blok[0]; const sonB = blok[blok.length - 1];
   const metin = `${en ? `En sıcak blok ${en.ad}, ${ilk ? `${ilk.ad}${sonB && blok.length > 1 ? `–${sonB.ad}` : ''}` : ''}: en çok %${Math.round(en.mx)} dolu. ` : ''}`

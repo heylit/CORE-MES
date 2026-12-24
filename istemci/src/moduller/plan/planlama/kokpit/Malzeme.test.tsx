@@ -4,7 +4,7 @@ import { ornekCalisma } from '../motor/ornek.ts';
 import { planOku, type OkunanPlan, type PlanIslemi } from '../motor/kurallar.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import type { KokpitEmri, KokpitIsi, KokpitModeli } from './kurallar.ts';
-import { adimMalzemeAnlari, emirMalzemeleri, malzemeNedeni, malzemeVarsayimi, miktarYaz, terminYazisi, type AcikSiparisler } from './malzeme.ts';
+import { adimMalzemeAnlari, emirMalzemeleri, malzemeEksigiYazisi, malzemeNedeni, malzemeNotu, malzemeVarsayimi, miktarYaz, terminYazisi, type AcikSiparisler } from './malzeme.ts';
 import { MalzemeSeridi, malzemeCubuklari } from './MalzemeCubugu.tsx';
 import { EmirAdimlari } from './Yerlestirme.tsx';
 import { siraKartlari } from './yerlestirme.ts';
@@ -93,6 +93,18 @@ describe('Kokpit malzeme satırı: hesap (3369)', () => {
     } };
     const emirler = [{ id: 'E1', adimlar: [{ id: 'E1.10' }, { id: 'E1.20' }] }, { id: 'E2', adimlar: [{ id: 'E2.10' }] }] as unknown as Pick<KokpitEmri, 'id' | 'adimlar'>[];
     expect(adimMalzemeAnlari(mz, emirler)).toEqual({ 'E1.20': 50, 'E2.10': Infinity });
+  });
+
+  it('canlıya alma uyarısı planda işi olan, malzemesi varsayılan emirleri sayar; siparişi olmayanı ayrıca yazar (4950 PL-8)', () => {
+    const p = (...l: string[]) => plan(MAL, l.map((x) => op(`${x}.10`, 8, null)));
+    const yaz = (...l: string[]) => malzemeEksigiYazisi(emirMalzemeleri(C, p(...l), ACIK, 8).satirlar, p(...l));
+    const son = '; plan malzemeyi zamanında gelmiş saydı';
+    expect(yaz('1', '2', '3', '4')).toBe(`2 emrin malzemesi eksik, 1 tanesinin siparişi yok${son}`);
+    expect(yaz('3')).toBe(`1 emrin malzemesi eksik, siparişi yok${son}`);
+    expect(yaz('2')).toBe(`1 emrin malzemesi eksik, siparişinin termini yok${son}`);
+    expect(yaz('1', '4')).toBeNull();
+    const { satirlar } = emirMalzemeleri(C, plan(MAL), ACIK, 8);
+    expect([satirlar['1'], satirlar['2'], satirlar['3'], undefined].map(malzemeNotu)).toEqual([null, expect.stringContaining('termini yok'), expect.stringContaining('siparişi yok'), null]);
   });
 
   it('termin yazıları ve varsayım', () => {

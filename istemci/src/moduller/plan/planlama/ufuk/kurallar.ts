@@ -1,5 +1,6 @@
 import { fasonAdimGunu, siparisRotasi, sureAdedi, type Fasoncu, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
 import { atolyeTakvimi, kapanisVeMesailer, type Pencere } from '../tezgah-takvimi.ts';
+import type { IsiKademe } from '../ortak/isi/kurallar.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
 
 // Yıllık plan ve Ufuk'un saf hesapları (205 a). Ölçüt bugünkü sayfadır: cerceve/planlama/parca/zz9-yillik.betik ve zz39-ufuk.betik; hesaplar
@@ -245,6 +246,7 @@ export interface YillikVeri {
   kapH: Record<string, number>;
   tezKap: Record<string, number>;
   kisiH: Record<string, number>;
+  // Kapasiteyi kişi sayısı daraltıyorsa 'kisi'. Personel kısıtı kapalıyken plan kişiyi saymaz, burada da sayılmaz.
   sinir: Record<string, 'tezgah' | 'kisi'>;
   yeniH: Record<string, number>;
   haftalik: Record<string, number>;
@@ -323,10 +325,10 @@ export function yillikVeri(c: PlanlamaCalismasi, z: Zaman, A: YillikAyar): Yilli
     for (const g of gs) kisiH[g] = (kisiH[g] ?? 0) + h / gs.length;
   }
   const tezKap = { ...kapH };
-  const sinir: Record<string, 'tezgah' | 'kisi'> = {};
+  const sinir: Record<string, 'tezgah' | 'kisi'> = {}, kisiSayilmaz = c.kapali.includes('personel');
   for (const g of Object.keys(kapH)) {
     const kh = kisiH[g];
-    if (kh === undefined) { sinir[g] = 'tezgah'; continue; }
+    if (kh === undefined || kisiSayilmaz) { sinir[g] = 'tezgah'; continue; }
     const k = kh / opOrani(D.tezgahlar.filter((t) => t.grup === g));
     if (k < (kapH[g] ?? 0)) { kapH[g] = k; sinir[g] = 'kisi'; } else sinir[g] = 'tezgah';
   }
@@ -335,6 +337,9 @@ export function yillikVeri(c: PlanlamaCalismasi, z: Zaman, A: YillikAyar): Yilli
     birimDeger, degerVarsayilan, sip, now: now / 24,
   };
 }
+
+// Dönem yükünün renk kademesi, kapasitenin yüzdesinden. Tam dolu kapasite aşılmış değildir: kırmızı yalnız %100'ün üstünde (yarım puan yuvarlama payı).
+export const yukKademesi = (yuzde: number): IsiKademe => (yuzde > 100.5 ? 4 : yuzde >= 90 ? 3 : yuzde >= 75 ? 2 : yuzde >= 50 ? 1 : 0);
 
 export interface YillikTalep { fir: Record<string, number[]>; tah: Record<string, number[]>; d: Record<string, number[]> }
 

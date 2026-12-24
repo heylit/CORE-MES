@@ -1256,7 +1256,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       {salt && <p className="tc-pyq-degisim" role="status" data-onizleme=""><b>Önizleme: plan değişmedi</b><span>Canlıya al, bölme uygulanınca ya da vazgeçilince açılır.</span></p>}
       {onayAcik && (yazabilir || canliyaAlir) && (
         <YayinSeridi
-          o={o} c={c} p={p} taslak={taslak} fark={yayin.fark} sen={yayin.sen} senYaz={yayin.senYaz} kilit={yayinKilidi}
+          o={o} c={c} p={p} malzeme={malzeme.satirlar} taslak={taslak} fark={yayin.fark} sen={yayin.sen} senYaz={yayin.senYaz} kilit={yayinKilidi}
           ustteGuncelle={yetki.planYaz && ortakCalisma !== null && ortakCalisma.plan !== null && !planGuncel(ortakCalisma)} goster={yayinGoster} yak={yayinYak} kapat={yayinKapat}
         />
       )}
@@ -1286,7 +1286,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
             </section>
           ) : gorunum.kip !== 'gantt' ? (
             <PlanSirasi
-              c={c} m={m} kartlar={listeKartlari} bilgiler={emirBilgisi} suzgecli={listeKartlari.length !== kartlar.length || ara.trim() !== '' || suz !== null || ufukSuz} zaman={zaman}
+              c={c} m={m} kartlar={listeKartlari} bilgiler={emirBilgisi} malzeme={malzeme.satirlar} suzgecli={listeKartlari.length !== kartlar.length || ara.trim() !== '' || suz !== null || ufukSuz} zaman={zaman}
               taslak={taslak} yazabilir={yazabilir && !tur && !salt} mesgul={mesgul} secim={listeSecimi} secimYaz={setListeSecimi} bildir={(i) => { bildir('bilgi', i); }}
               yerlestir={c.plan === null ? null : (l, y) => { void secilenleriYerlestir(l, y); }}
               bastanKur={c.plan === null ? null : (kartKokleri, emirIdleri) => { setBastanKur({ kapsam: 'secili', secili: [...kartKokleri], seciliEmir: [...emirIdleri] }); }}
