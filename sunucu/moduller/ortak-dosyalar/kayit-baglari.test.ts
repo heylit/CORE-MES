@@ -137,8 +137,8 @@ describe('kayıt olayları klasör açar (kart 3288-2; gerçek PostgreSQL, gerç
     assert.equal(m.kokVar, true);
     // KB-1'de kök yokken: bir sipariş, onayda kendiliğinden açılan proje (3272) ve elle açılan proje.
     assert.deepEqual(m.klasorsuz, { firma: 0, siparis: 1, proje: 2 });
-    // Toplu komut "Açılamayan"daki kaydı atlar (yeniden dene ile açılır); bağlantıdan önce yazılmış kayıt gibi olsunlar diye o satırlar silinir.
-    await o().sahip.sorgu("DELETE FROM ortak_dosyalar_acilamayan WHERE kaynak_tur IN ('siparis', 'proje')");
+    // Üçü de "Açılamayan"dadır ama kök yokken düşmüştür: denenmemiş sayılır, gösterilen sayıyla açılır ve satırları kalkar.
+    assert.ok(await acilamayan('siparis', kokYokSiparis));
     const topluIs = randomUUID();
     for (let i = 0; i < 10; i += 1) {
       const c = (await tamam('/ortak-dosyalar/ayarlar/mevcut/ac', { topluIs, beklenen: i === 0 ? m.klasorsuz : null })).json<{ kalan: number }>();
@@ -146,6 +146,8 @@ describe('kayıt olayları klasör açar (kart 3288-2; gerçek PostgreSQL, gerç
     }
     assert.deepEqual((await mevcut()).klasorsuz, { firma: 0, siparis: 0, proje: 0 });
     assert.equal((await klasor('proje', kokYokProje))?.ust_id, (await klasor('siparis', kokYokSiparis))?.id);
+    assert.equal(await acilamayan('siparis', kokYokSiparis), null);
+    assert.equal(await acilamayan('proje', kokYokProje), null);
   });
 
   test('KB-5 (3829) RFQ klasörü müşterinin tek "Satış RFQ" klasörü altında; adı numara ve konudan, konuyla izler; iptalde arşive kalkar', async () => {
