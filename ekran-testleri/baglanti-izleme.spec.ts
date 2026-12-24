@@ -25,7 +25,7 @@ test('bağlantı izleme: kartlar, çipler ve liste taşmaz; ayrıntı paneli aç
 test('bağlantı izleme: Proje bekliyor rozeti ve çipi taşmaz; çip listeyi süzer', async ({ page, ag, ac }) => {
   const satir = (no: number, durum: string, neden: string, belgeAdi: string) => ({
     belge: 'satin-alma-talebi', belgeAdi, no, islem: 'gonder', durum, neden, neYapmali: 'Proje Logo\'ya gidince belge kendiliğinden gider.',
-    yenidenGonderilebilir: false, denemeSayisi: null, sonDeneme: null, sonrakiDeneme: null,
+    yenidenGonderilebilir: false, denemeSayisi: null, sonDeneme: null, sonrakiDeneme: null, kayit: null, eksikKartlar: [],
   });
   await page.route('**/api/logo/giden', (r) => r.fulfill({ json: {
     sayac: { durdu: 0, yenidenDenenecek: 0, kartBekliyor: 1, projeBekliyor: 2, sirada: 0 },
@@ -61,15 +61,15 @@ test('bağlantı izleme: SmartES Durdu satırı ve Yeniden gönder taşmaz', asy
   const zaman = '2026-11-16T09:30:00.000Z';
   await page.route('**/api/smartes/giden/sorunlar', (r) => r.fulfill({ json: {
     belgeler: [
-      { isEmriId: 9101, smartesIsEmriNo: 'ORN-IE-9101-10', denemeSayisi: 1, sonDeneme: zaman, neden: 'SmartES reddetti: İstasyon tanımsız', sonrakiDeneme: null, durdu: true },
-      { isEmriId: 9102, smartesIsEmriNo: 'ORN-IE-9102-20', denemeSayisi: 3, sonDeneme: zaman, neden: 'SmartES servisine bağlanılamadı.', sonrakiDeneme: zaman, durdu: false },
+      { isEmriId: 9101, smartesIsEmriNo: 'ORN-IE-9101-10', denemeSayisi: 1, sonDeneme: zaman, neden: 'SmartES reddetti: İstasyon tanımsız', sonrakiDeneme: null, durdu: true, kayit: null },
+      { isEmriId: 9102, smartesIsEmriNo: 'ORN-IE-9102-20', denemeSayisi: 3, sonDeneme: zaman, neden: 'SmartES servisine bağlanılamadı.', sonrakiDeneme: zaman, durdu: false, kayit: null },
     ],
     kesildi: false,
   } }));
   await page.route('**/api/logo/giden', (r) => r.fulfill({ json: {
     sayac: { durdu: 1, yenidenDenenecek: 0, kartBekliyor: 0, projeBekliyor: 0, sirada: 0 },
     belgeler: [{ belge: 'satin-alma-talebi', belgeAdi: 'Satın alma talebi ST-ORN-911', no: 911, islem: 'gonder', durum: 'durdu', neden: 'Firmanın Logo cari kodu boş.',
-      neYapmali: 'Firma kartına Logo cari kodunu yazın, sonra "Yeniden gönder".', yenidenGonderilebilir: true, denemeSayisi: 1, sonDeneme: zaman, sonrakiDeneme: null }],
+      neYapmali: 'Firma kartına Logo cari kodunu yazın, sonra "Yeniden gönder".', yenidenGonderilebilir: true, denemeSayisi: 1, sonDeneme: zaman, sonrakiDeneme: null, kayit: null, eksikKartlar: [] }],
     kesildi: false,
   } }));
   await ac('/guvenlik/baglantilar');
@@ -96,5 +96,31 @@ test('bağlantı izleme: SmartES Durdu satırı ve Yeniden gönder taşmaz', asy
   await expect(pencere.getByLabel('Firmanın Logo cari kodu boş. (1 belge)')).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: test.info().outputPath('smartes-durdu-toplu.png'), fullPage: true });
+  expect(ag.hatalar).toEqual([]);
+});
+
+// 4947: satırda belgenin numarası, firması ve günü; "Git" ile "Gönder" her genişlikte yan yana ve taşmaz. Liste sahte cevapla.
+test('bağlantı izleme: satırda numara, Git ve Gönder yan yana; eksik kart kodu karta gider', async ({ page, ag, ac }) => {
+  const zaman = '2026-11-16T09:30:00.000Z';
+  const satir = (ek: object) => ({ belge: 'siparis', belgeAdi: 'Satın alma siparişi', no: 41, islem: 'gonder', durum: 'durdu', neden: 'Firmanın Logo cari kodu boş.', neYapmali: 'Nedeni düzeltin.',
+    yenidenGonderilebilir: true, kontrolEdilebilir: false, denemeSayisi: 1, sonDeneme: zaman, sonrakiDeneme: null, eksikKartlar: [],
+    kayit: { no: 'ORN-SP-2026-0041', tarih: '2026-11-14', firma: 'ORN Örnek Metal Sanayi ve Ticaret', yol: '/satin-alma/siparisler?talep=orn&siparis=orn' }, ...ek });
+  await page.route('**/api/smartes/giden/sorunlar', (r) => r.fulfill({ json: { belgeler: [], kesildi: false } }));
+  await page.route('**/api/logo/giden', (r) => r.fulfill({ json: {
+    sayac: { durdu: 1, yenidenDenenecek: 0, kartBekliyor: 1, projeBekliyor: 0, sirada: 0 },
+    belgeler: [satir({}), satir({ belge: 'talep', belgeAdi: 'Talep fişi', no: 42, durum: 'kart-bekliyor', yenidenGonderilebilir: false, neden: 'Kart bekliyor: HM-ORN-00903.',
+      kayit: { no: 'ORN-ST-2026-0042', tarih: '2026-11-15', firma: null, yol: '/satin-alma/talepler?talep=orn' }, eksikKartlar: [{ kod: 'HM-ORN-00903', yol: '/malzemeler?kart=orn' }] })],
+    kesildi: false,
+  } }));
+  await ac('/guvenlik/baglantilar');
+  const tablo = page.getByRole('table', { name: 'Gitmeyen belgeler' });
+  const git = tablo.getByRole('link', { name: 'ORN-SP-2026-0041: kayda git' });
+  const gonder = tablo.getByRole('button', { name: 'ORN-SP-2026-0041: yeniden gönder' });
+  const [g, d] = [await git.boundingBox(), await gonder.boundingBox()];
+  expect(Math.abs((g?.y ?? 0) - (d?.y ?? 99)), 'yan yana').toBeLessThanOrEqual(2);
+  expect((d?.x ?? 0) - ((g?.x ?? 0) + (g?.width ?? 0)), 'arada boşluk').toBeGreaterThan(0);
+  await expect(tablo.getByRole('link', { name: 'HM-ORN-00903' })).toHaveAttribute('href', '/malzemeler?kart=orn');
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: test.info().outputPath('gitmeyen-satir.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
 });

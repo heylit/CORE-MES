@@ -30,7 +30,7 @@ const HATALI: KmHataliBekleyenCevabi['kayitlar'][number] = {
   karar: null, kararKisi: null, kararZamani: null, kararNotu: null, ncrKimlik: null, arsivde: false,
 };
 
-function ac(k: TestKullanicisi, kayitlar: TestKayitlari = {}, bekleyen: KmIlkParcaBekleyenCevabi = { emirler: [] }, hatali: KmHataliBekleyenCevabi = { kayitlar: [] }) {
+function ac(k: TestKullanicisi, kayitlar: TestKayitlari = {}, bekleyen: KmIlkParcaBekleyenCevabi = { emirler: [] }, hatali: KmHataliBekleyenCevabi = { kayitlar: [] }, kararCevabi = () => json(200, { adet: 1 })) {
   const s = kmAc('', k, kayitlar);
   const asil = s.fetch.getMockImplementation();
   s.fetch.mockImplementation(async (adres: string, istek?: RequestInit) => {
@@ -39,7 +39,7 @@ function ac(k: TestKullanicisi, kayitlar: TestKayitlari = {}, bekleyen: KmIlkPar
     if (yol === '/kalite-merkezi/hatali/bekleyenler') return json(200, hatali);
     if (yol === '/kalite-merkezi/ilk-parca/7/karar') {
       s.yazmalar.push({ yol, govde: JSON.parse(String(istek?.body)) });
-      return json(200, { adet: 1 });
+      return kararCevabi();
     }
     return asil ? asil(adres, istek) : json(404, {});
   });
@@ -181,7 +181,7 @@ describe('İlk parça kararı', () => {
     expect(new Headers((karar?.[1] as RequestInit | undefined)?.headers).get('istek-kimligi')).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it('ret onay penceresinden sonra gönderilir; Vazgeç göndermez', async () => {
+  it('ret, gerekçeyle ve onay penceresinden sonra gönderilir; Vazgeç ve boş gerekçe göndermez', async () => {
     const s = ac(YONETICI, {}, BEKLEYEN);
     const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
     await within(bolum).findAllByText('UE-0007 · Op 20');
@@ -190,8 +190,55 @@ describe('İlk parça kararı', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: 'İlk parça reddi' })).getByRole('button', { name: 'Vazgeç' }));
     expect(s.yazmalar).toEqual([]);
     fireEvent.click(within(bolum).getByRole('button', { name: 'Reddet' }));
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'İlk parça reddi' })).getByRole('button', { name: 'Reddet' }));
-    await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'ret', isEmriId: 70 } }); });
+    const pencere = within(screen.getByRole('dialog', { name: 'İlk parça reddi' }));
+    fireEvent.click(pencere.getByRole('button', { name: 'Reddet' }));
+    expect(await screen.findByText('Gerekçe yazın.')).toBeTruthy();
+    expect(s.yazmalar).toEqual([]);
+    fireEvent.change(pencere.getByRole('textbox', { name: /Gerekçe/ }), { target: { value: ' Çap büyük ' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Reddet' }));
+    await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'ret', isEmriId: 70, gerekce: 'Çap büyük' } }); });
+  });
+
+  const olculu = (olcu: Partial<NonNullable<KmIlkParcaBekleyenCevabi['emirler'][number]['olcu']>>, ek: Partial<KmIlkParcaBekleyenCevabi['emirler'][number]> = {}): KmIlkParcaBekleyenCevabi => ({
+    emirler: [{ ...BEKLEYEN.emirler[0]!, kararBekleyenAdet: 6, olcu: { durum: 'tam', beklenen: 5, girilen: 5, sinirDisi: 0, gerekceGerekli: false, olcen: 'Örnek Kaliteci', ...olcu }, ...ek }],
+  });
+
+  it('4901: ölçüsü tam ilk parça tek dokunuşla onaylanır', async () => {
+    const s = ac(MUHENDIS, {}, olculu({}));
+    expect(await screen.findByText('5/5 ölçü')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'onay', isEmriId: 70 } }); });
+  });
+
+  it('4901: ölçüsü eksikken onay gerekçe ister; sunucu geri çevirirse pencere ve yazı durur, özet yenilenir', async () => {
+    const bekleyen = olculu({ durum: 'eksik', girilen: 3, gerekceGerekli: true });
+    const s = ac(MUHENDIS, {}, bekleyen, { kayitlar: [] }, () => json(409, { kod: 'CAKISMA', mesaj: 'Ölçü değişti.' }));
+    expect(await screen.findByText('3/5 ölçü')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    const pencere = within(await screen.findByRole('dialog', { name: 'İlk parça onayı' }));
+    expect(pencere.getByText(/Onayla 6 parça sağlam olur; ölçüler yalnız ilk parçanındır\. İlk parça: 3\/5 ölçü\. Ölçen: Örnek Kaliteci\./)).toBeTruthy();
+    fireEvent.click(pencere.getByRole('button', { name: 'Gerekçeyle onayla' }));
+    expect(await screen.findByText('Gerekçe yazın.')).toBeTruthy();
+    expect(s.yazmalar).toEqual([]);
+    Object.assign(bekleyen, olculu({ durum: 'sinirDisi', girilen: 5, sinirDisi: 1, gerekceGerekli: true }));
+    const yazi = pencere.getByRole('textbox', { name: /Gerekçe/ }) as HTMLTextAreaElement;
+    fireEvent.change(yazi, { target: { value: 'Müşteri onayı var' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Gerekçeyle onayla' }));
+    await waitFor(() => { expect(s.yazmalar).toContainEqual({ yol: '/kalite-merkezi/ilk-parca/7/karar', govde: { karar: 'onay', isEmriId: 70, gerekce: 'Müşteri onayı var' } }); });
+    expect(await pencere.findByText(/5\/5 ölçü, 1 sınır dışı/)).toBeTruthy();
+    expect(yazi.value).toBe('Müşteri onayı var');
+  });
+
+  it('4901: periyodik kararı bekleyen satırda düğme yoktur, nedeni yazar; uyarılı onayda uyarı görünür', async () => {
+    ac(MUHENDIS, {}, olculu({}, { bekledigi: 'periyodik' }));
+    expect(await screen.findByText('Periyodik numune kararını bekliyor')).toBeTruthy();
+    expect(screen.getByText(/"Numune ve lot" sekmesinde verilir/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+    cleanup();
+    ac(MUHENDIS, {}, olculu({}), { kayitlar: [] }, () => json(200, { adet: 0, uyari: 'Parçalar periyodik kararı bekler.' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
+    expect(await screen.findByText('Parçalar periyodik kararı bekler.')).toBeTruthy();
+    expect(screen.queryByText(/İlk parça onaylandı/)).toBeNull();
   });
 
   it('onay yetkisi olmayan kişide liste istenmez ve bölüm çizilmez', async () => {

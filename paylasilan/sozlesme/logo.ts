@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { gidenBelgeKaydi } from './giden-belge-kaydi.ts';
 import { LOGO_CRM_SINIRI } from './logo-gecisi-sabitleri.ts';
 
 // Logo birim seti listesi (kart #207, LB6 c): köprüden okunan ve yönetici eliyle girilen kodlar.
@@ -126,7 +127,7 @@ export const logoKontrolCevabi = z.object({
   })),
 });
 
-// 3313: bağlantı izleme, Logo'ya gitmeyen belgeler. Tutar, fiyat ve firma adı yoktur (K8); deneme kaydı olmayan belgede deneme alanları null.
+// 3313: bağlantı izleme, Logo'ya gitmeyen belgeler. Tutar ve fiyat yoktur (K8); deneme kaydı olmayan belgede deneme alanları null.
 export const LOGO_GIDEN_IZLEME_DURUMLARI = ['durdu', 'yeniden-denenecek', 'kart-bekliyor', 'proje-bekliyor', 'sirada'] as const;
 export const logoGidenIzlemeCevabi = z.object({
   sayac: z.object({ durdu: z.number().int(), yenidenDenenecek: z.number().int(), kartBekliyor: z.number().int(), projeBekliyor: z.number().int(), sirada: z.number().int() }),
@@ -144,6 +145,9 @@ export const logoGidenIzlemeCevabi = z.object({
     denemeSayisi: z.number().int().nullable(),
     sonDeneme: zamanSemasi.nullable(),
     sonrakiDeneme: zamanSemasi.nullable(),
+    kayit: gidenBelgeKaydi.nullable(),
+    // Kart bekleyen belgenin Logo'da olmayan kartlarının tamamı; neden metni yalnız ilk beşini yazar. Kartı olmayan ya da görülemeyen kodda yol null.
+    eksikKartlar: z.array(z.object({ kod: z.string(), yol: z.string().nullable() }).strict()),
   }).strict()),
   // Liste sınırı aşıldıysa true; sayaçlar listedeki belgeleri sayar.
   kesildi: z.boolean(),

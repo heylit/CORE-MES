@@ -461,8 +461,8 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     await waitFor(() => { expect(hucre('EM-1').textContent).toBe("SmartES'te2/2 adım"); });
     expect(hucre('EM-2').textContent).toBe('Yeniden denenecekOP 20 Freze · SmartES yanıt vermedi');
     expect(hucre('EM-4').textContent).toBe('—');
-    expect(hucre('EM-5').textContent).toBe(`SmartES'tenOP 10 Torna · ${fark}`);
-    expect(hucre('EM-6').textContent).toBe("SmartES'ten");
+    expect(hucre('EM-5').textContent).toBe(`SmartES yönetiyorOP 10 Torna · ${fark}`);
+    expect(hucre('EM-6').textContent).toBe('SmartES yönetiyor');
     // 4651: projesi SmartES'te açılmamış emir hata değil, "Proje açılıyor" ve öne çıkan adımla.
     expect(hucre('EM-7').textContent).toBe('Proje açılıyorOP 10 Torna · SmartES’te ORN projesinin açılması bekleniyor');
     // 4664: gönderilmiş iş emrinin son değişikliği gitmedi.
@@ -484,8 +484,8 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     };
     const hucre = (no: string) => screen.getAllByRole('row').find((r) => within(r).queryByText(no))!.querySelector<HTMLElement>('td[data-baslik="SmartES"]')!;
     kur(OKUYUCU);
-    await waitFor(() => { expect(hucre('EM-5').textContent).toBe("SmartES'tenDevreye alma bekliyor"); });
-    expect([hucre('EM-6').textContent, hucre('EM-7').textContent]).toEqual(["SmartES'tenDevreye alma onay bekliyor", "SmartES'ten"]);
+    await waitFor(() => { expect(hucre('EM-5').textContent).toBe('SmartES yönetiyorDevreye alma bekliyor'); });
+    expect([hucre('EM-6').textContent, hucre('EM-7').textContent]).toEqual(['SmartES yönetiyorDevreye alma onay bekliyor', 'SmartES yönetiyor']);
     expect(within(hucre('EM-5')).queryByRole('link')).toBeNull();
     cleanup();
     vi.unstubAllGlobals();
@@ -547,7 +547,7 @@ describe('UretimEmirleri "Yazılamayan sayım" sütunu (4761)', () => {
     const istekler = sunucuKur(GOREN, yollar([{ emirId: 1, devreye: null, toplam, adimlar: [adim(10, null)] }]));
     ac(ekran, '/uretim-emirleri');
     await waitFor(() => { expect(istekler.some((i) => i.yol.startsWith('/smartes/emir-durumlari'))).toBe(true); });
-    await screen.findAllByText("SmartES'ten");
+    await screen.findAllByText('SmartES yönetiyor');
     expect(screen.queryByRole('columnheader', { name: 'Yazılamayan sayım' })).toBeNull();
   });
 

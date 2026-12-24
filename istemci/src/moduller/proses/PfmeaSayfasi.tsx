@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type {
   PfmeaCevabi, PfmeaIsOgesiTuru, PfmeaPlanlamaGovdesi, PfmeaSatiri, PfmeaYapiGovdesi, ProsesParcaCevabi,
 } from '#paylasilan/sozlesme/proses.ts';
@@ -16,7 +17,7 @@ import { ApTablosuFormu, PfmeaFormu, pfmeaYaz } from './PfmeaFormu.tsx';
 import { PfmeaMatrisi, pfmeaCsv } from './PfmeaSekmesi.tsx';
 import { PfmeaListesi } from './PfmeaListesi.tsx';
 import { PfmeaSonuc } from './PfmeaSonuc.tsx';
-import { IS_OGESI_TURU, adimDurumlari, listeKur, rotaAdimlari, yeniSira, type AdimDurumu, type RotaAdimi } from './pfmea.ts';
+import { IS_OGESI_TURU, adimDurumlari, listeKur, rotaAdimlari, sonYayin, yeniSira, type AdimDurumu, type RotaAdimi } from './pfmea.ts';
 import { adrestekiParca } from './yollar.ts';
 import './proses.css';
 
@@ -89,7 +90,7 @@ function PlanlamaFormu({ no, pfmea, kapat }: { no: number; pfmea: Pfmea | null; 
 
 // Planlama (adım 1) eşit kutularda: etiket üstte, değer altta (4053).
 function Planlama({ pfmea, yazabilir, ac }: { pfmea: Pfmea; yazabilir: boolean; ac: () => void }) {
-  const son = pfmea.yayinlar.at(-1);
+  const son = sonYayin(pfmea);
   const ekip = pfmea.ekip.length === 0 ? '—' : pfmea.ekip.map((e) => (e.gorev === null ? e.ad : `${e.ad} (${e.gorev})`)).join(', ');
   const kutular: { etiket: string; deger: string }[] = [
     { etiket: 'Kapsam', deger: pfmea.kapsam ?? '—' },
@@ -264,6 +265,7 @@ function PfmeaEkrani({ parca, veri }: { parca: ProsesParcaCevabi; veri: PfmeaCev
   const bildirim = useBildirim();
   const [pencere, pencereYaz] = useState<Pencere>(null);
   const [siliniyor, siliniyorYaz] = useState(false);
+  const [gerekceler, gerekcelerYaz] = useState<ReadonlyMap<number, string>>(new Map());
   const pfmea = veri.pfmea;
   const no = parca.malzeme.no;
   const apDugmesi = yetki.var('proses.pfmea-ap-ayar') && (
@@ -292,7 +294,7 @@ function PfmeaEkrani({ parca, veri }: { parca: ProsesParcaCevabi; veri: PfmeaCev
       )}
       {pfmea !== null && (
         <Pencere acik={pencere?.tur === 'yayin'} kapat={() => { pencereYaz(null); }} baslik="Yayın ve revizyonlar" tur="yan">
-          <PfmeaSonuc no={no} veri={veri} pfmea={pfmea} yazabilir={yazabilir} />
+          <PfmeaSonuc no={no} veri={veri} pfmea={pfmea} operasyonlar={parca.operasyonlar} yazabilir={yazabilir} gerekceler={gerekceler} gerekcelerYaz={gerekcelerYaz} />
         </Pencere>
       )}
     </>
@@ -312,7 +314,7 @@ function PfmeaEkrani({ parca, veri }: { parca: ProsesParcaCevabi; veri: PfmeaCev
   }
 
   const adimlar = rotaAdimlari(parca.operasyonlar, pfmea);
-  const son = pfmea.yayinlar.at(-1);
+  const son = sonYayin(pfmea);
   return (
     <div className="tc-proses-pf">
       <div className="tc-proses-pf-arac tc-proses-pf-ust">
@@ -326,7 +328,7 @@ function PfmeaEkrani({ parca, veri }: { parca: ProsesParcaCevabi; veri: PfmeaCev
           <Simge ad="help" />Eylem önceliği tablosu boş: öncelik hesaplanmaz. Tabloyu yönetici "Öncelik tablosu" düğmesiyle girer.
         </p>
       )}
-      <AdimSeridi durumlar={adimDurumlari(pfmea, adimlar, veri.apKurallari.length > 0)} sonuc={() => { pencereYaz({ tur: 'yayin' }); }} />
+      <AdimSeridi durumlar={adimDurumlari(pfmea, adimlar, veri.apKurallari.length > 0, tesisGunu(Date.now()))} sonuc={() => { pencereYaz({ tur: 'yayin' }); }} />
       <section className="tc-proses-pf-bolum" aria-labelledby="pf-b1">
         <h3 id="pf-b1" className="tc-proses-pf-bolum-bas">1 · Planlama</h3>
         <Planlama pfmea={pfmea} yazabilir={yazabilir} ac={() => { pencereYaz({ tur: 'planlama' }); }} />

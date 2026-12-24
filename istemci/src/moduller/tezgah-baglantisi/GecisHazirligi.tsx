@@ -5,7 +5,7 @@ import type { TezgahGecisCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { Dugme, Kart, OnayPenceresi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
-import { GOLGE_NOTU, Kirilmaz, makineMetni, SorguDurumu, useDeneme } from './deneme-ortak.tsx';
+import { DenemeNotu, Kirilmaz, SorguDurumu, makineMetni, useDeneme } from './deneme-ortak.tsx';
 import './tezgah-baglantisi.css';
 
 const yuzde = (n: number) => `%${String(n * 100).replace('.', ',')}`;
@@ -126,7 +126,7 @@ export function GecisHazirligi() {
   return (
     <Kart baslik="Geçiş hazırlığı">
       <div className="tc-tzb">
-        <p className="tc-tzb-not">{GOLGE_NOTU}</p>
+        <DenemeNotu />
         <p className="tc-tzb-not">
           Son 7 gün, makine başına. Eşikler öneridir. Hazır makinede “OEE'yi tezgâhtan al” o makinenin OEE çalışma süresini bu andan sonra tezgâhtan alır; geçmiş dönemler değişmez.
           “Ölçülemez”: kaynak bu bilgiyi hiç vermiyor (ör. Heidenhain kumandası alarmı vermiyor); eksik sayılmaz, alarmın alınacağı kaynak seçilince hazırlığı düşürmez.

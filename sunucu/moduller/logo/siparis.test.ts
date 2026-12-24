@@ -678,6 +678,15 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
       .filter((b) => b.durum === 'kart-bekliyor' && [`talep:${t.id}`, `siparis:${sip.id}`].includes(`${b.belge}:${b.no}`))
       .map((b) => `${b.belge}:${b.no}:${b.yenidenGonderilebilir}:${b.denemeSayisi}`).sort();
     assert.deepEqual(await bekleyenler(), [`siparis:${sip.id}:false:null`, `talep:${t.id}:false:null`].sort(), 'izleme ekranında kart bekliyor; elle gönderilmez');
+    // 4947: neden metni ilk beş kodu yazar, eksikKartlar hepsini; bellekten eklenen satırın da kaydı aranır.
+    const eksikler = ['HM-YOK-00001', 'HM-YOK-00011', 'HM-YOK-00012', 'HM-YOK-00013', 'HM-YOK-00014', 'HM-YOK-00015', 'HM-YOK-00016'];
+    const cok = talepEkle();
+    kaynak.talepler.set(cok.id, { ...kaynak.talepler.get(cok.id)!, satirlar: eksikler.map((stokKodu, i) => ({ satirId: 99910 + i, stokKodu, miktar: '1', birim: 'adet' })) });
+    await tur(ortami(bellek));
+    const satir = (await vt().tx((db) => gidenIzleme(db, new Date(simdi)))).belgeler.find((b) => b.belge === 'talep' && b.no === cok.id);
+    assert.deepEqual(satir?.eksikKartlar, eksikler.map((kod) => ({ kod, yol: null })));
+    assert.match(satir?.neden ?? '', /ve 2 kart daha/);
+    kaynak.talepler.delete(cok.id);
     await vt().sorgu(`INSERT INTO logo_malzeme_karti (logical_ref, kod, aktif, son_okuma) VALUES (889101, 'HM-YOK-00001', true, now()), (889102, 'HM-YOK-00002', true, now())`);
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep-niyet', no: t.id }, 'kart gelince kendiliğinden');
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: t.id, sonuc: 'gonderildi' });

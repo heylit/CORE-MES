@@ -1,8 +1,9 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { SayimKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { ToplamTuru } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { adimGelenAsimi, isEmriOzeti, smartesSayimi, toplamEmirleriniKilitle } from '../uretim-emirleri/disari.ts';
-import { acikTelafileriKilitle, telafiIsaretle, telafiKapanislariYaz } from './sorgular/telafi/sorgular.ts';
+import { acikTelafileriKilitle, telafiIsaretle, telafiKapanislariYaz, telafiNetleri } from './sorgular/telafi/sorgular.ts';
 import { sayimdanDus, telafiKapat } from './telafi-kurallar.ts';
 
 export const TELAFI_FAZLA_TURU = 'smartes.telafi-fazla' as const;
@@ -41,4 +42,12 @@ export async function eksiHurdayiTelafidenDus(db: Db, isEmriId: number, adet: nu
   if (kalan !== 0) return false;
   await telafiKapanislariYaz(db, paylar, onayId);
   return true;
+}
+
+// 4850: CORE'a yazılmadan kapanan SmartES adedi, kişinin "SmartES'e sonra girilecek" dediği adetse telafisi de kapanır; açık kalsa sonraki gerçek
+// sayım eksik yazılırdı. Telafisi olmayan adımda emir kilitlenmez.
+export async function kapananiTelafidenDus(db: Db, isEmriId: number, tur: ToplamTuru, adet: number): Promise<void> {
+  if (adet === 0 || (await telafiNetleri(db, [isEmriId])).get(isEmriId) === undefined) return;
+  await toplamEmirleriniKilitle(db, [isEmriId]);
+  await telafiKapanislariYaz(db, telafiKapat((await acikTelafileriKilitle(db, isEmriId, tur)).filter((t) => t.kip === 'gelecek'), adet).paylar, null);
 }

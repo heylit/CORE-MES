@@ -48,6 +48,7 @@ import { RehberPenceresi } from './Rehber.tsx';
 import { Simge } from './Simge.tsx';
 import { TanitimDaveti, TanitimPenceresi } from './Tanitim.tsx';
 import { useKatman } from './katman.ts';
+import { useTelefon } from './telefon.ts';
 import './kabuk.css';
 import './hareket.css';
 
@@ -454,6 +455,7 @@ export function Kabuk({
   const cerceveli = ikinci?.cerceveli === true;
   const kapaliAdres = yolKapaliMi(konum.pathname, kapali);
   const tamEkranAcik = tamEkran && cerceveli;
+  const telefon = useTelefon();
   useEffect(() => { tamEkranYaz(false); }, [sayfaYolu]);
   // Esc kabuktaki odakta çalışır; çerçevenin içindeki tuşlar modülündür (kendi pencerelerini Esc ile kapatır).
   // Kabuğun pencere ve menüleri Esc'yi kendi katmanında durdurur, buraya ulaşmaz.
@@ -609,7 +611,8 @@ export function Kabuk({
                 <e.dugme acmaIstegi={acmaIstekleri[e.anahtar] ?? 0} />
               </span>
             )))}
-          {cerceveli && (
+          {/* Telefonda açma Hesap menüsündedir: altıncı simge başlığı ikinci satıra itiyordu. Çıkış her genişlikte üst çubukta görünür. */}
+          {cerceveli && (!telefon || tamEkranAcik) && (
             <button
               type="button"
               className="tc-kabuk-tema"
@@ -644,6 +647,8 @@ export function Kabuk({
                   anahtar: `eylem-${anahtar}`, baslik: hesapMaddesi.baslik, simge: hesapMaddesi.simge,
                   sec: () => { acmaIstekleriYaz((o) => ({ ...o, [anahtar]: (o[anahtar] ?? 0) + 1 })); },
                 })),
+                ...(cerceveli && telefon && !tamEkranAcik
+                  ? [{ anahtar: 'tam-ekran', baslik: 'Tam ekran', simge: 'expand' as const, sec: () => { tamEkranYaz(true); } }] : []),
                 { anahtar: 'yardim', baslik: 'Yardım ve rehber', simge: 'help', sec: () => { yardimYaz(true); } },
                 { anahtar: 'tema', baslik: tema === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç', simge: tema === 'dark' ? 'sun' : 'moon', sec: degistir },
                 { anahtar: 'performans', baslik: performansEtiketi, simge: 'gauge', sec: performansDegistir },

@@ -62,6 +62,14 @@ describe('seri-liste kurallari', () => {
     expect(sayimPlani(seriBloklari([satir(5, 'LOT:LT-7', '1')])[0]!, new Set([5]), coz)).toEqual({ hata: 'Göz okutulmadan sayım olmaz' });
   });
 
+  it('5003: gözde yalnız işlem görmüş duran lot sayıma girmez, listede işlenmemiş kalır', () => {
+    const cozStatulu = (k: string) => (k === 'LOC:A-01-1' ? goz(41, 'A-01-1', [bakiye(1, 7, 41, 'A-01-1', 3)]) : COZ[k]);
+    const p = sayimPlani(seriBloklari([satir(1, 'LOC:A-01-1'), satir(2, 'LOT:LT-7', '3')])[0]!, new Set([2]), cozStatulu);
+    if ('hata' in p) throw new Error(p.hata);
+    expect(p.govde.satirlar).toEqual([]);
+    expect(p.atlanan).toEqual([{ satirId: 2, neden: 'Deneme 1: bu sayıma girmez' }]);
+  });
+
   it('csv ayiraci noktali virgul; ayirac iceren alan tirnaklanir', () => {
     expect(csvMetni([satir(1, 'LOT:LT-7', '2')], () => 'A;B').split('\n')).toEqual(['Sıra;Kod;Tür;Ad;Adet;İşlendi', '1;LOT:LT-7;Lot;"A;B";2;']);
   });

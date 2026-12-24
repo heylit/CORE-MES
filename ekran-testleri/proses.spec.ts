@@ -230,7 +230,7 @@ const pfmeaSatiri = (sira: number, ek: Record<string, unknown>) => ({
 const PFMEA = {
   pfmea: {
     surum: 3, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'Deneme Proses',
-    yayinlar: [{ revizyon: 1, pfmeaSurum: 2, yayin: '2026-11-27T10:00:00.000Z', yayinlayan: 'Deneme Kalite' }],
+    yayinlar: [{ revizyon: 1, pfmeaSurum: 2, yayin: '2026-11-27T10:00:00.000Z', yayinlayan: 'Deneme Kalite' }], bosOperasyonlar: [],
     kapsam: 'OP 10 ve OP 30 talaşlı işlemler; ısıl işlem fasonda, kapsam dışı.', baslangic: '2026-12-01', hedefTarih: '2026-12-20',
     ekip: [{ ad: 'Deneme Proses', gorev: 'Lider' }, { ad: 'Deneme Kalite', gorev: null }],
     isOgeleri: [
@@ -251,8 +251,8 @@ const PFMEA = {
         hataTuru: 'Ø42 H7 yüzey pürüzlülüğü', etki: 'Aşınma', siddet: 7, neden: 'Finiş ucu aşınması', olasilik: 3, tespit: 'Pürüzlülük ölçer', tespitPuani: 4, balonNo: 4,
         oncelik: 'orta', sonraSiddet: 7, sonraOlasilik: 2, sonraTespit: 4, sonraOncelik: 'dusuk',
         aksiyonlar: [
-          { tur: 'onleme', metin: 'Uç ömrü 120 parça', sorumlu: 'Deneme Kalite', sonGun: '2026-12-15', durum: 'tamam', tamamlanma: '2026-12-10', kanit: 'Talimat rev 3' },
-          { tur: 'tespit', metin: 'Her 20 parçada pürüzlülük ölçümü', sorumlu: 'Deneme Kalite', sonGun: '2026-12-20', durum: 'acik', tamamlanma: null, kanit: null },
+          { tur: 'onleme', metin: 'Uç ömrü 120 parça', sorumlu: 'Deneme Kalite', sorumluKisiId: null, gorevId: null, gorevDurumu: null, sonGun: '2026-12-15', durum: 'tamam', tamamlanma: '2026-12-10', kanit: 'Talimat rev 3' },
+          { tur: 'tespit', metin: 'Her 20 parçada pürüzlülük ölçümü', sorumlu: 'Deneme Kalite', sorumluKisiId: null, gorevId: null, gorevDurumu: null, sonGun: '2026-12-20', durum: 'acik', tamamlanma: null, kanit: null },
         ],
       }),
     ],
@@ -360,7 +360,7 @@ const PANO = {
   apVarsayilan: true,
   satirlar: [
     { malzeme: { no: 1, kod: 'ORN-PRC-1042', ad: 'Deneme gövde flanşı' }, rotaRevizyonu: 'B', acikEmir: 2,
-      pfmea: { zincir: 4, yuksek: 1, orta: 2, dusuk: 0, yuksekAcik: 1, oncelikYok: 1, acikAksiyon: 1 }, nc: { program: 2, onaysiz: 1 } },
+      pfmea: { zincir: 4, yuksek: 1, orta: 2, dusuk: 0, yuksekAcik: 1, oncelikYok: 1, acikAksiyon: 1, gecikenAksiyon: 0 }, nc: { program: 2, onaysiz: 1 } },
     { malzeme: { no: 2, kod: 'ORN-PRC-0877', ad: 'Deneme bağlantı pimi' }, rotaRevizyonu: null, acikEmir: 1, pfmea: null, nc: null },
   ],
 };
@@ -392,11 +392,11 @@ const PFMEA_LISTESI = {
   satirlar: [
     ...PANO.satirlar,
     { malzeme: { no: 3, kod: 'ORN-PRC-2210', ad: 'Deneme yatak kapağı' }, rotaRevizyonu: 'A', acikEmir: 0,
-      pfmea: { zincir: 7, yuksek: 0, orta: 3, dusuk: 4, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 2 }, nc: null },
+      pfmea: { zincir: 7, yuksek: 0, orta: 3, dusuk: 4, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 2, gecikenAksiyon: 1 }, nc: null },
     { malzeme: { no: 4, kod: 'ORN-PRC-3105', ad: 'Deneme mil burcu' }, rotaRevizyonu: 'C', acikEmir: 3,
-      pfmea: { zincir: 0, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0 }, nc: { program: 1, onaysiz: 0 } },
+      pfmea: { zincir: 0, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0, gecikenAksiyon: 0 }, nc: { program: 1, onaysiz: 0 } },
     { malzeme: { no: 5, kod: 'ORN-PRC-4410', ad: 'Deneme pompa gövdesi' }, rotaRevizyonu: 'B', acikEmir: 1,
-      pfmea: { zincir: 12, yuksek: 3, orta: 5, dusuk: 4, yuksekAcik: 2, oncelikYok: 1, acikAksiyon: 4 }, nc: { program: 3, onaysiz: 0 } },
+      pfmea: { zincir: 12, yuksek: 3, orta: 5, dusuk: 4, yuksekAcik: 2, oncelikYok: 1, acikAksiyon: 4, gecikenAksiyon: 2 }, nc: { program: 3, onaysiz: 0 } },
   ],
 };
 
@@ -523,9 +523,9 @@ test.describe('Ön rota yazma yetkisi olmayan hesap', () => {
 
 // 4099: Şartname ve talimatlar Proses menüsündedir; kütüphaneler rota modülünden okunur (göçle gelen hazır kütüphane, KPL-GLV).
 test('Şartname ve talimatlar Proses menüsünde açılır; iki kütüphane sekmesi, yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
-  await ac('/proses/sartnameler');
+  await ac('/proses/tanimlar/sartnameler');
   const serit = page.getByRole('navigation', { name: 'Proses menüsü' });
-  await expect(serit.getByRole('link', { name: /Şartname ve talimatlar/ })).toHaveAttribute('aria-current', 'page');
+  await expect(serit.getByRole('link', { name: 'Tanımlar' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { name: 'Şartname ve talimatlar', level: 2 })).toBeVisible();
   await expect(page.getByRole('tab', { name: /Şartnameler/ })).toBeVisible();
   await expect(page.getByRole('tab', { name: /Talimat şablonları/ })).toBeVisible();

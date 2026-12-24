@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { json, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
@@ -13,13 +13,11 @@ const ac = async (gorunum: 'dikey' | 'tablo') => {
   rrAc('/recete-rota/schema');
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-body')).not.toBeNull(); });
-  const duzenle = await within(bolge).findByRole('button', { name: 'Düzenle' });
-  fireEvent.click(duzenle);
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-body.tc-rr1-adimli')).not.toBeNull(); });
   return bolge;
 };
 
-describe('4358 düzenle kipinde tahta görünür kalır', () => {
+describe('4358 düzenlerken tahta görünür kalır', () => {
   beforeEach(() => { vi.restoreAllMocks(); });
   for (const gorunum of ['dikey', 'tablo'] as const) {
     it(`${gorunum === 'dikey' ? 'akış şeması' : 'akış tablosu'}: palet kapalıyken gövde iki parça (tahta, panel) ve iki sütunlu sınıf taşır`, async () => {

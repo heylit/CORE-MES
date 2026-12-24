@@ -159,6 +159,18 @@ describe('Logo giden kutusu: yeniden gönder ucu (3313, gerçek PostgreSQL)', ()
     assert.doesNotMatch(ne('siparis', 9), /Yeniden gönder/);
   });
 
+  test('4947 izleme ucu okuyanın işlemlerini geçirir: yönetici proje satırında firma ve yeri görür, yetkisi olmayan yalnız numarayı', async () => {
+    const firma = (await vt().tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Musteri', 'ikisi', $1) RETURNING id", [yoneticiId]))!.id;
+    const proje = (await vt().tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, firma_id, olusturan_id) VALUES ('ORN.YG1', 'ORN proje', $1, $2) RETURNING id", [firma, yoneticiId]))!.id;
+    await vt().sorgu("INSERT INTO logo_giden (belge_turu, belge_no, son_deneme, son_sonuc, son_hata) VALUES ('proje', $1, now(), 'reddedildi', 'Deneme ret')", [proje]);
+    const kayit = async (cerez: string) => {
+      const c = (await app.inject({ method: 'GET', url: '/api/logo/giden', headers: { cookie: cerez } })).json() as { belgeler: { belge: string; no: number; kayit: unknown }[] };
+      return c.belgeler.find((b) => b.belge === 'proje' && b.no === proje)?.kayit;
+    };
+    assert.deepEqual(await kayit(yonetici), { no: 'ORN.YG1', tarih: null, firma: 'ORN Musteri', yol: `/projeler/${String(proje)}` });
+    assert.deepEqual(await kayit(malzemeci), { no: 'ORN.YG1', tarih: null, firma: null, yol: null });
+  });
+
   test('T9 izleme: Sistem durumu ayrıntısı olmayan 403; gitmeyen belge durum, neden ve ne yapmalı ile; gönderilmiş belge yok; tutar, fiyat ve firma yok', async () => {
     const oku = (cerez: string, url: string) => app.inject({ method: 'GET', url, headers: { cookie: cerez } });
     assert.equal((await oku(gormeyen, '/api/logo/giden')).statusCode, 403);

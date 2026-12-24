@@ -7,10 +7,12 @@ import { kararEksisiOrtami, type Teslim } from './karar-eksisi-ortak.test.ts';
 
 // 4862: teslim alınmadan sayılan işte hatalı ayrılıp kabul, şartlı kabul ya da hurda edilen parçanın eksisi parçanın kolundadır; teslim alınınca o
 // da kapanır. Rota: OP 10 torna, OP 20 freze, OP 30 (son adım). Satın alma lotu emirsizdir. Veriler uydurmadır (ORN-).
-describe('stok: hatalı ayrılan parçanın eksisi teslimle kapanır (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { yer, alindi, alinmadan, ayir, basla, bitir, denge, durum, emirAc, gonder, hareketleri, istasyon, istek, karar, kisi, kisiler, kolAyir, o, olur, op10, op30, reworkYap, say, statu, tx, urunuGonder, yeniFreze } = kararEksisiOrtami('stok_karar_eksisi');
+// Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
+for (const paket of ['karar', 'urun'] as const) describe(`stok: hatalı ayrılan parçanın eksisi teslimle kapanır, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+  const { yer, alindi, alinmadan, ayir, basla, bitir, denge, durum, emirAc, gonder, hareketleri, istasyon, istek, karar, kisi, kisiler, kolAyir, o, olur, op10, op30, reworkYap, say, statu, tx, urunuGonder, yeniFreze } = kararEksisiOrtami(`stok_karar_eksisi_${paket}`);
 
   const SARF = (id: number, kalite: string, lot: string, m: number) => ['uretime_sarf', 30, id, kalite, lot, m];
+  if (paket === 'karar') {
   for (const [ne, urun20] of [['kabul', [['serbest', 'lotlu', 3]]], ['sartli_kabul', [['sartli', 'lotlu', 1], ['serbest', 'lotlu', 2]]]] as const) {
     test(`${ne}: teslim alınınca hatalı ayrılan parçanın eksisi de kapanır, ürün lotuna kavuşur`, async () => {
       const { t } = await alinmadan(2, 1, ne);
@@ -186,6 +188,9 @@ describe('stok: hatalı ayrılan parçanın eksisi teslimle kapanır (gerçek Po
     const d = await durum();
     assert.deepEqual([d.girdi, d.urun, d.cikis.map((c) => [c[2], c[4], c[5]])], [[0, 0], [], [[e.id, 'lotlu', 4]]]);
   });
+  }
+
+  if (paket === 'urun') {
   test('ürün ana emrin adıyla sonraki istasyona geçmiş ve duruyorsa orada lotuna kavuşur', async () => {
     const op30Yeri = await istasyon('talasli');
     const { e, t } = await alinmadan(2, 1, 'sartli_kabul', { op30: op30Yeri });
@@ -431,4 +436,5 @@ describe('stok: hatalı ayrılan parçanın eksisi teslimle kapanır (gerçek Po
     const [birEksi, besEksi] = [await olc(1, 'kabul'), await olc(5, 'kabul')];
     assert.equal(besEksi - birEksi, 4 * 3, `${String(birEksi)} ${String(besEksi)}`);
   });
+  }
 });

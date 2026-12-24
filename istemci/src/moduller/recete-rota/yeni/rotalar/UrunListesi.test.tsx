@@ -61,8 +61,8 @@ describe('R1 Özet çubuğu (motorsuz)', () => {
     // 2 kg x 2,5 ₺
     expect(ozet.textContent).toContain('Birim malzeme');
     expect(ozet.textContent).toContain('5 ₺');
-    // 2558 b/7: sorun yoksa çip nötr "Sorun yok" yazar.
-    expect(within(ozet).getByText('Sorun yok')).toBeTruthy();
+    // 2558 b/7: eksik yoksa çip nötr "Eksik yok" yazar.
+    expect(within(ozet).getByText('Eksik yok')).toBeTruthy();
     expect(within(bolge).getByRole('button', { name: 'Üretim emri oluştur' })).toBeTruthy();
   });
 
@@ -73,7 +73,7 @@ describe('R1 Özet çubuğu (motorsuz)', () => {
     const bolge = await bolumAc();
     const ozet = await within(bolge).findByRole('group', { name: 'Rota özeti' });
     expect(ozet.textContent).toContain('Birim malzeme maliyeti —');
-    expect(within(ozet).getByRole('button', { name: /^Sorunlar: \d+$/ })).toBeTruthy();
+    expect(within(ozet).getByRole('button', { name: /^Eksikler: \d+$/ })).toBeTruthy();
   });
 
   it('reddedilen: maliyet ve emir yetkisi olmayan maliyeti ve emir düğmesini görmez', async () => {

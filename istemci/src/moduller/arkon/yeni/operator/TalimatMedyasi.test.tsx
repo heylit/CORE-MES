@@ -10,7 +10,7 @@ const L: TmiAdim[] = [
   { id: 11, sira: 1, ad: 'ORN aparatı bağla', aciklama: 'Pimleri yerine oturt.', tamam: false, asama: 'hazirlik' },
   { id: 12, sira: 2, ad: 'Sıfırı probla', aciklama: null, tamam: false, asama: 'hazirlik' },
 ];
-const t: Talimatlar = { liste: L, hata: null, isaretle: () => undefined };
+const t: Talimatlar = { liste: L, hata: null, isaretle: () => undefined, geriAl: () => undefined };
 
 function sunucu(cevap: () => Response) {
   const istekler: string[] = [];

@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { ornekHamVeri } from '../ornek-ham-veri.ts';
 import { finansiKur } from '../veri.ts';
 import {
-  aylaraBol, kayitCsvSatirlari, kayitDurumu, kayitlariSuz, kategoriEtiketi, suzgecSayilari,
+  aylaraBol, CSV_BASLIKLARI, faturaNosu, kayitCsvSatirlari, kayitDurumu, kayitlariSuz, kategoriEtiketi, suzgecSayilari,
 } from './kurallar.ts';
-import { belgeIptalKomutu, cariIpucu, iptalUyarisi, duzeltIlkDegerleri, duzeltKomutu, odemeIptalKomutu } from './kurallar-duzelt.ts';
+import { belgeIptalKomutu, noKilidi, noVar, cariIpucu, iptalUyarisi, duzeltIlkDegerleri, duzeltKomutu, odemeIptalKomutu } from './kurallar-duzelt.ts';
 
 const BUGUN = '2026-10-15';
+const YOKNO = () => null;
 const kur = () => finansiKur(ornekHamVeri(), BUGUN);
 
 describe('Kayıtlar: süzgeç, arama, sıra', () => {
@@ -16,24 +17,35 @@ describe('Kayıtlar: süzgeç, arama, sıra', () => {
     const s = suzgecSayilari(tx, BUGUN);
     expect(s.tum).toBe(tx.length);
     expect(s.satis + s.alis).toBe(tx.length);
-    expect(s.acik).toBe(kayitlariSuz(tx, 'acik', '', BUGUN).length);
+    expect(s.acik).toBe(kayitlariSuz(tx, 'acik', '', BUGUN, YOKNO).length);
     expect(s.geciken).toBe(tx.filter((t) => t.status === 'acik' && t.due < BUGUN).length);
     expect(s.geciken).toBeGreaterThan(0);
   });
 
   it('en yeni üstte; arama cari, açıklama ve kategoride, büyük küçük harf duyarsız', () => {
     const { motor } = kur();
-    const satirlar = kayitlariSuz(motor.durum.tx, 'tum', '', BUGUN);
+    const satirlar = kayitlariSuz(motor.durum.tx, 'tum', '', BUGUN, YOKNO);
     for (let i = 1; i < satirlar.length; i += 1) expect(satirlar[i - 1]!.date >= satirlar[i]!.date).toBe(true);
-    const bulunan = kayitlariSuz(motor.durum.tx, 'tum', 'HAMMADDE', BUGUN);
+    const bulunan = kayitlariSuz(motor.durum.tx, 'tum', 'HAMMADDE', BUGUN, YOKNO);
     expect(bulunan.length).toBeGreaterThan(0);
     expect(bulunan.every((t) => `${t.desc} ${t.cat}`.toLocaleLowerCase('tr').includes('hammadde'))).toBe(true);
-    expect(kayitlariSuz(motor.durum.tx, 'alis', '', BUGUN).every((t) => t.type === 'gider')).toBe(true);
+    expect(kayitlariSuz(motor.durum.tx, 'alis', '', BUGUN, YOKNO).every((t) => t.type === 'gider')).toBe(true);
+  });
+
+  it('4947 fatura no belgeden okunur, arama numarada parça ve Türkçe harfle bulur; belgesi olmayan satırda null', () => {
+    const { motor, V } = kur();
+    const tx = motor.durum.tx;
+    const no = faturaNosu({ ...V, belgeById: new Map([...V.belgeById].map(([id, b]) => [id, id === 2 ? { ...b, belgeNo: 'İRS-2026/7' } : b])) });
+    const bulunan = kayitlariSuz(tx, 'tum', 'irs-2026', BUGUN, no);
+    expect(bulunan.length).toBeGreaterThan(0);
+    expect(bulunan.every((t) => t._belgeId === 2)).toBe(true);
+    const avans = tx.find((t) => t._belgeId === undefined)!;
+    expect(no(avans)).toBeNull();
   });
 
   it('ay grupları sırayı bozmaz', () => {
     const { motor } = kur();
-    const satirlar = kayitlariSuz(motor.durum.tx, 'tum', '', BUGUN);
+    const satirlar = kayitlariSuz(motor.durum.tx, 'tum', '', BUGUN, YOKNO);
     const gruplar = aylaraBol(satirlar);
     expect(gruplar.flatMap((g) => g.satirlar)).toEqual(satirlar);
     expect(new Set(gruplar.map((g) => g.ay)).size).toBe(gruplar.length);
@@ -56,18 +68,20 @@ describe('Kayıtlar: süzgeç, arama, sıra', () => {
     const t = { id: 'b1-m9', type: 'gelir', cat: 'Satış', party: 'ORN', date: '2026-10-01', due: '2026-11-01', amount: 100, kdv: 20, status: 'cek', paidDate: null } as const;
     expect(kayitDurumu(t, BUGUN)).toEqual({ metin: 'Mahsup edildi', ton: 'tamam' });
     expect(kayitDurumu({ ...t, id: 'b1-d4' }, BUGUN)).toEqual({ metin: 'Çek / senetle', ton: 'pasif' });
-    expect(kayitCsvSatirlari([t])[0]![9]).toBe('mahsup');
-    expect(kayitCsvSatirlari([{ ...t, id: 'b1-d4' }])[0]![9]).toBe('çek');
+    expect(kayitCsvSatirlari([t], YOKNO)[0]![10]).toBe('mahsup');
+    expect(kayitCsvSatirlari([{ ...t, id: 'b1-d4' }], YOKNO)[0]![10]).toBe('çek');
   });
 
   it('CSV bütün kayıtları prototipin sütunlarıyla verir', () => {
-    const { motor } = kur();
-    const satirlar = kayitCsvSatirlari(motor.durum.tx);
+    const { motor, V } = kur();
+    const satirlar = kayitCsvSatirlari(motor.durum.tx, faturaNosu(V));
     expect(satirlar).toHaveLength(motor.durum.tx.length);
     // Kısmen tahsil edilmiş belge iki satırdır: kapanan parça ve açık kalan.
     const s1 = satirlar.filter((r) => r[4] === 'S-1');
-    expect(s1.map((r) => r[9]).sort()).toEqual(['açık', 'ödendi']);
+    expect(s1.map((r) => r[10]).sort()).toEqual(['açık', 'ödendi']);
     expect(s1[0]!.slice(0, 2)).toEqual(['10.09.2026', 'gelir']);
+    expect(satirlar.every((r) => r.length === CSV_BASLIKLARI.length)).toBe(true);
+    expect(CSV_BASLIKLARI[4]).toBe('Fatura no');
   });
 });
 
@@ -82,6 +96,26 @@ describe('Kayıtlar: düzeltme ve iptal komutu', () => {
       uc: 'POST /finans/belgeler/:id/duzelt', parametre: { id: 2 }, tekrar: false,
       govde: { kategori: 'mal_alimi', firmaId: 2, aciklama: 'Yeni not', tutar: 1500.26, kdvOrani: 20, paraBirimi: 'TRY', surum: 1 },
     });
+  });
+
+  it('4947 fatura no düzeltilir ve boşaltılabilir; ödemesi ya da Logo eşi olan belgede ve faturasız giderde belgenin kendi numarası gider', () => {
+    const { V } = kur();
+    const acik = { ...V.belgeById.get(1)!, kapanan: '0.00' };
+    const no = (b: typeof acik, yeni: string) => { const s = duzeltKomutu(V, b, { ...duzeltIlkDegerleri(V, b), no: yeni }); return 'komut' in s ? (s.komut.govde as { belgeNo: string | null }).belgeNo : s; };
+    expect(duzeltIlkDegerleri(V, acik).no).toBe('S-1');
+    expect(no(acik, '  S-2026/15 ')).toBe('S-2026/15');
+    expect(no(acik, ' ')).toBeNull();
+    expect(no(acik, '1'.repeat(16))).toBe('1'.repeat(16));
+    expect(no(acik, '1'.repeat(17))).toMatchObject({ alan: 'no' });
+    expect(noKilidi(acik)).toBeNull();
+    for (const kilitli of [{ ...acik, kapanan: '0.01' }, { ...acik, kaynak: 'logo' as const }, { ...acik, logoEsleme: 'eslesti' as const }]) {
+      expect(noKilidi(kilitli)).toMatch(/numarası değişmez/);
+      expect(no(kilitli, 'YENI')).toBe('S-1');
+    }
+    for (const tur of ['acilis', 'faturasiz'] as const) {
+      expect(noVar({ ...acik, tur })).toBe(false);
+      expect(no({ ...acik, tur, belgeNo: null }, 'YENI')).toBeNull();
+    }
   });
 
   it('döviz belgesinde tutar, tevkifatlı belgede KDV oranı belgeden gider', () => {

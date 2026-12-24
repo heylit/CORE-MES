@@ -341,7 +341,8 @@ describe('devreye alma fişi ve Logo (4760, gerçek PostgreSQL, sahte köprü)',
     const f = await fis(a);
     assert.deepEqual([f.logo.durum, f.gonderilebilir], ['hata', true]);
     assert.doesNotMatch(f.logo.neden ?? '', /var mı bakın/, 'reddedilen fiş Logo\'da yoktur');
-    const [b] = (await gidenIzleme(o().vt, an())).belgeler;
+    const [b] = (await gidenIzleme(o().vt, an(), ['sayfa.uretim-emirleri'])).belgeler;
+    assert.deepEqual([b?.kayit?.no, b?.kayit?.yol], [f.no, `/uretim-emirleri/${String(a.emir)}?sekme=fisler`], '4947: fiş emrin Fişler sekmesinde açılır');
     assert.deepEqual([b?.belge, b?.no, b?.yenidenGonderilebilir, b?.kontrolEdilebilir], ['devreye-sarf', f.id, false, false]);
     assert.match(b?.neYapmali ?? '', /Fişler sekmesinde/);
     const r = await istek(c.yonetici, 'POST', '/logo/giden/yeniden-gonder', { belgeler: [{ belge: 'devreye-sarf', no: f.id, islem: 'gonder' }] });

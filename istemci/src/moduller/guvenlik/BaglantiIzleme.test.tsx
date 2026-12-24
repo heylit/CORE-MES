@@ -23,7 +23,7 @@ const T = '2099-11-16T08:00:00.000Z';
 type LogoBelgesi = LogoGidenIzlemeCevabi['belgeler'][number];
 const belge = (o: Partial<LogoBelgesi>): LogoBelgesi => ({
   belge: 'siparis', belgeAdi: 'Satın alma siparişi', no: 1, islem: 'gonder', durum: 'durdu', neden: 'Firmanın Logo cari kodu boş.',
-  neYapmali: 'Nedeni düzeltin, sonra "Yeniden gönder".', yenidenGonderilebilir: true, kontrolEdilebilir: false, denemeSayisi: 1, sonDeneme: T, sonrakiDeneme: null, ...o,
+  neYapmali: 'Nedeni düzeltin, sonra "Yeniden gönder".', yenidenGonderilebilir: true, kontrolEdilebilir: false, denemeSayisi: 1, sonDeneme: T, sonrakiDeneme: null, kayit: null, eksikKartlar: [], ...o,
 });
 const logo: LogoGidenIzlemeCevabi = {
   sayac: { durdu: 3, yenidenDenenecek: 1, kartBekliyor: 1, projeBekliyor: 0, sirada: 0 },
@@ -39,7 +39,7 @@ const logo: LogoGidenIzlemeCevabi = {
   kesildi: false,
 };
 const smartes: SmartesGidenIzlemeCevabi = {
-  belgeler: [{ isEmriId: 7, smartesIsEmriNo: 'ORN-IE-7', denemeSayisi: 2, sonDeneme: T, neden: 'Servise ulaşılamadı', sonrakiDeneme: T, durdu: false }], kesildi: false,
+  belgeler: [{ isEmriId: 7, kayit: null, smartesIsEmriNo: 'ORN-IE-7', denemeSayisi: 2, sonDeneme: T, neden: 'Servise ulaşılamadı', sonrakiDeneme: T, durdu: false }], kesildi: false,
 };
 const logoHazirlik: LogoHazirlikCevabi = {
   baglanti: 'acik', ortam: { adres: null, anahtarTanimli: true }, ayarlar: [], sonBirimSetiOkuma: null,
@@ -120,7 +120,7 @@ describe('Bağlantı izleme (3313)', () => {
   });
 
   it('SmartES kesin reddi Durdu sayılır; Yeniden gönder SmartES ucuna gider, toplu pencerede Logo ile ayrı istek', async () => {
-    const duran = { isEmriId: 8, smartesIsEmriNo: 'ORN-IE-8', denemeSayisi: 1, sonDeneme: T, neden: 'SmartES reddetti: İstasyon tanımsız', sonrakiDeneme: null, durdu: true };
+    const duran = { isEmriId: 8, kayit: null, smartesIsEmriNo: 'ORN-IE-8', denemeSayisi: 1, sonDeneme: T, neden: 'SmartES reddetti: İstasyon tanımsız', sonrakiDeneme: null, durdu: true };
     const cagrilar = sunucuKur(logo, { belgeler: [...smartes.belgeler, duran], kesildi: false });
     cizdir(yazmali);
     fireEvent.click(await screen.findByText('İş emri ORN-IE-8'));
@@ -147,8 +147,66 @@ describe('Bağlantı izleme (3313)', () => {
     ]);
   });
 
+  it('4947: numara, firma ve gün satırda; Git kayda, eksik kart kodu karta gider; aynı belgenin iki sırası CORE no ile ayrılır', async () => {
+    const kayit = { no: 'ORN-SS-1', tarih: '2026-12-05', firma: 'ORN Musteri', yol: '/siparisler/11' };
+    sunucuKur({ ...logo, belgeler: [
+      belge({ belge: 'siparisler-siparisi', belgeAdi: 'Satış siparişi', no: 12, kayit }),
+      belge({ belge: 'siparisler-siparisi', belgeAdi: 'Satış siparişi', no: 13, kayit }),
+      belge({ belge: 'talep', belgeAdi: 'Talep fişi', no: 3, durum: 'kart-bekliyor', yenidenGonderilebilir: false, neden: 'Kart bekliyor: ORN-A.',
+        kayit: { no: 'ST-1', tarih: null, firma: null, yol: null },
+        eksikKartlar: [{ kod: 'ORN-A', yol: '/malzemeler?kart=a' }, { kod: 'ORN-B', yol: null }, { kod: 'ORN-C', yol: '/malzemeler?kart=c' }] }),
+      belge({ no: 4 }),
+    ] }, { belgeler: [], kesildi: false });
+    cizdir(['saglik.ayrinti-oku']);
+    const tablo = await screen.findByRole('table', { name: 'Gitmeyen belgeler' });
+    expect(within(tablo).getAllByText('ORN-SS-1')).toHaveLength(2);
+    within(tablo).getByText('Logo · Satış siparişi · ORN Musteri · 05.12.2026 · CORE no 12');
+    within(tablo).getByText('Logo · Satış siparişi · ORN Musteri · 05.12.2026 · CORE no 13');
+    within(tablo).getByText('Logo · Talep fişi');
+    within(tablo).getByText('Logo · CORE no 4');
+    const gitler = within(tablo).getAllByRole('link', { name: /kayda git/ });
+    expect(gitler.map((x) => x.getAttribute('href'))).toEqual(['/siparisler/11', '/siparisler/11']);
+    expect(within(tablo).getByRole('link', { name: 'ORN-A' }).getAttribute('href')).toBe('/malzemeler?kart=a');
+    expect(within(tablo).queryByRole('link', { name: 'ORN-B' })).toBeNull();
+    within(tablo).getByText(/ve 1 kart daha/);
+    fireEvent.click(gitler[0]!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(within(tablo).getByText('ST-1'));
+    const panel = await screen.findByRole('dialog');
+    expect(within(panel).getByRole('link', { name: 'ORN-C' }).getAttribute('href')).toBe('/malzemeler?kart=c');
+    expect(within(panel).queryByRole('link', { name: /Kayda git/ })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    fireEvent.click(within(tablo).getAllByText('ORN-SS-1')[0]!);
+    expect((await screen.findByRole('link', { name: /Kayda git/ })).getAttribute('href')).toBe('/siparisler/11');
+  });
+
+  it('4947: satırdaki Gönder yalnız gönderilebilir belgede ve yazma yetkisiyle; iki kez basınca tek istek, panel açılmaz', async () => {
+    const cagrilar = sunucuKur({ ...logo, belgeler: [
+      belge({ no: 1, kayit: { no: 'ORN-SP-1', tarih: null, firma: null, yol: null } }),
+      belge({ no: 2, durum: 'durdu', yenidenGonderilebilir: false, kontrolEdilebilir: true }),
+      belge({ belge: 'devreye-sarf', belgeAdi: 'Devreye alma sarf fişi', no: 3, durum: 'durdu', yenidenGonderilebilir: false }),
+      belge({ no: 5, yenidenGonderilebilir: true, kontrolEdilebilir: true }),
+    ] }, { belgeler: [], kesildi: false });
+    // Cevap elle bırakılır ki istek sürerken düğmenin kapalı olduğu görülsün.
+    let birak = () => {};
+    const kapi = new Promise<void>((r) => { birak = r; });
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, secenek?: RequestInit) => { const c = await asil(adres, secenek); if (secenek?.method === 'POST') await kapi; return c; });
+    cizdir(['saglik.ayrinti-oku', 'ayarlar.yaz']);
+    const tablo = await screen.findByRole('table', { name: 'Gitmeyen belgeler' });
+    const dugmeler = within(tablo).getAllByRole('button', { name: /yeniden gönder/ });
+    expect(dugmeler.map((d) => d.getAttribute('aria-label'))).toEqual(['ORN-SP-1: yeniden gönder']);
+    fireEvent.click(dugmeler[0]!);
+    await waitFor(() => expect((dugmeler[0] as HTMLButtonElement).disabled).toBe(true));
+    fireEvent.click(dugmeler[0]!);
+    birak();
+    await screen.findByText('1 belge sıraya girdi; ilk turda gider.');
+    expect(cagrilar.filter((c) => c.yontem === 'POST').map((c) => c.govde)).toEqual([{ belgeler: [{ belge: 'siparis', no: 1, islem: 'gonder' }] }]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('toplu gönderimde SmartES ucu düşerse Logo yine gider; sonuç kaynak başına yazılır, pencere açık kalır', async () => {
-    const duran = { isEmriId: 8, smartesIsEmriNo: 'ORN-IE-8', denemeSayisi: 1, sonDeneme: T, neden: 'SmartES reddetti: İstasyon tanımsız', sonrakiDeneme: null, durdu: true };
+    const duran = { isEmriId: 8, kayit: null, smartesIsEmriNo: 'ORN-IE-8', denemeSayisi: 1, sonDeneme: T, neden: 'SmartES reddetti: İstasyon tanımsız', sonrakiDeneme: null, durdu: true };
     const cagrilar = sunucuKur(logo, { belgeler: [duran], kesildi: false });
     const asil = globalThis.fetch;
     vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => (adres.includes('/smartes/giden/yeniden-gonder')
@@ -169,7 +227,7 @@ describe('Bağlantı izleme (3313)', () => {
     cizdir(yalnizGoren);
     fireEvent.click(await screen.findByText('Talep fişi'));
     expect(await screen.findByText(/Sistem Ayarları yazma yetkisi ister/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Yeniden gönder' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /yeniden gönder/i, hidden: true })).toBeNull();
     expect(screen.queryByRole('button', { name: /Düzelttiklerimi/ })).toBeNull();
   });
 

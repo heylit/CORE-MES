@@ -9,6 +9,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { DevreyeOnizlemesi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import type { TelafiKipi } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
+import type { DevralmaOnizlemesi } from '#paylasilan/sozlesme/smartes-devralma.ts';
 import type { UretimGirisiCevabi, UretimGirisiKayitlariCevabi, UretimGirisiKontrolCevabi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { smartesBaglari } from '../../kablolama/smartes.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -126,8 +127,9 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     return k;
   }
   const an = (dk: number): string => new Date(simdi + dk * 60_000).toISOString().slice(0, 19);
+  let acan = 'ORN-OP1';
   const durumSatirlari = (k: Kurulum) => k.ie.flatMap((_, i) => (k.saydi[i] === TABAN ? [] : [{
-    WORKORDER_STATUS_ID: String(k.durumId[i]), WORKORDER_NO: k.no[i]!, MACHINE_CODE: k.makine[i]!, OK: String(k.saydi[i]! - TABAN), START_DATETIME: '2026-11-02T07:30:00', ...acanAlanlari('ORN-OP1'),
+    WORKORDER_STATUS_ID: String(k.durumId[i]), WORKORDER_NO: k.no[i]!, MACHINE_CODE: k.makine[i]!, OK: String(k.saydi[i]! - TABAN), START_DATETIME: '2026-11-02T07:30:00', ...acanAlanlari(acan),
   }]));
   // Kullanıcı aynası satırlardaki numaraların kodlarını taşır.
   const durumuKur = async (k: Kurulum): Promise<void> => {
@@ -342,7 +344,7 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     // Açılış adedi yazılmadı: SmartES'in saydığı 49 adedin tamamı ilk parça kararı bekler.
     await o().sahip.sorgu('UPDATE smartes_is_emri SET uretilen = 49, taban_uretilen = 0, taban_yazilan = 0 WHERE adim_id = $1', [k.ie[0]]);
     await yaz(k, { saglam: [0, 10], telafi: 'gelecek' });
-    await tamam('POST', `/kalite-merkezi/ilk-parca/${String(k.emirId)}/karar`, { karar: 'ret', not: 'ORN' });
+    await tamam('POST', `/kalite-merkezi/ilk-parca/${String(k.emirId)}/karar`, { karar: 'ret', gerekce: 'ORN: çap sınır dışı' });
     const x = await op(k);
     assert.deepEqual([x.saglam, x.sorun, await acik(k)], [10, null, [10]]);
   });
@@ -627,5 +629,28 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     ] as const) await assert.rejects(o().sahip.sorgu(sql, [id]), (h: { constraint?: string }) => h.constraint === kisit, kisit);
     await assert.rejects(o().sahip.sorgu('UPDATE smartes_telafi_kapanisi SET adet = 1 WHERE telafi_id = $1', [id]));
     await assert.rejects(o().sahip.sorgu('DELETE FROM smartes_telafi_kapanisi WHERE telafi_id = $1', [id]));
+  });
+
+  test('4850: "sonra girilecek" denen adet kapanan sayımla gelmişse devralınca telafi de kapanır; farkta iki kez sayılmaz, Durdur\'da telafi sorulmaz, Al\'da sorulur', async () => {
+    await ayar('smartes.is-emri-senkronu', true);
+    const devral = async (k: Kurulum, sayim: 'durdur' | 'al') => {
+      const d = await tamam<DevralmaOnizlemesi>('GET', `/smartes/devralma/${String(k.emirId)}`);
+      await tamam('POST', `/smartes/devralma/${String(k.emirId)}/devral`, { sayim, adet: 'getir', gerekce: 'ORN gerekçe', ozet: d.ozetler.getir });
+      return d.adimlar.map((a) => [a.smartes, a.core, a.bekleyen, a.eklenecek]);
+    };
+    for (const sayim of ['durdur', 'al'] as const) {
+      const k = await kur([50]);
+      await o().sahip.sorgu("UPDATE istasyon SET sayim_kaynagi = 'ikisi' WHERE id = (SELECT istasyon_id FROM uretim_emirleri_is_emri WHERE id = $1)", [k.ie[0]]);
+      await yaz(k, { saglam: [50, 60], telafi: 'gelecek' });
+      // Kişisi eşlenmemiş kullanıcının saydığı 7 kuyrukta bekler; 7'si CORE'a telafiyle girilmiştir.
+      acan = 'ORN-YOK';
+      await say(k, 57);
+      acan = 'ORN-OP1';
+      assert.equal((await kuyruk(k)).at(-1)?.durum, 'bekliyor');
+      assert.deepEqual(await devral(k, sayim), [[57, 60, 7, 0]], sayim);
+      assert.deepEqual([await acik(k), await saglam(k)], [[3], 60]);
+      const r = await kaydet(govde(k, { saglam: [60, 65] }));
+      assert.equal(r.durum, sayim === 'durdur' ? 200 : 400, r.ham);
+    }
   });
 });

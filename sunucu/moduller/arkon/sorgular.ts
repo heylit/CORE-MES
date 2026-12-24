@@ -628,6 +628,13 @@ export async function parcaSaglami(db: Db, paketId: string, haricCid: string | n
   return satir?.adet ?? 0;
 }
 
+// Paketin son sağlam sayımı: sunucunun yazdığı düzeltme satırı aynı istasyona ve iş merkezine düşer. Sayımı olmayan pakette null.
+export async function sonSaglamKaydi(db: Db, paketId: string): Promise<(KonumKimlikleri & { govde: Record<string, unknown> }) | null> {
+  return db.tek(
+    `SELECT istasyon_id AS "istasyonId", is_merkezi_id AS "isMerkeziId", govde FROM arkon_kayit
+      WHERE tur = 'counts' AND paket_id = $1 AND govde->>'kind' = 'good' ORDER BY zaman DESC, id DESC LIMIT 1`, [paketId]);
+}
+
 // 4823: paketin terminalde sayılan sağlam ve hurdası (düzeltmeler dahil).
 export async function paketSayilani(db: Db, paketId: string): Promise<{ saglam: number; hurda: number }> {
   const satir = await db.tek<{ saglam: number; hurda: number }>(
@@ -655,6 +662,14 @@ export const KM_ACIK_ISTEKLER_SQL = `SELECT kimlik, govde, surum::float8 AS suru
   ORDER BY degisti LIMIT $1 FOR UPDATE SKIP LOCKED`;
 export function kmAcikIstekler(db: Db, sinir: number): Promise<{ kimlik: string; govde: Record<string, unknown>; surum: number; degistirenId: number }[]> {
   return db.sorgu(KM_ACIK_ISTEKLER_SQL, [sinir]);
+}
+
+// Adımın ve bölündüyse parçalarının paketlerinden, Kalite Merkezi numunesi istenmiş olanlar.
+export async function numuneliAdimPaketleri(db: Db, isEmriPaketleri: readonly string[]): Promise<{ adimPaketi: string; paketId: string }[]> {
+  return db.sorgu(
+    `SELECT DISTINCT p."adimPaketi", b.govde->>'pkgId' AS "paketId"
+       FROM arkon_belge b CROSS JOIN LATERAL (SELECT regexp_replace(b.govde->>'pkgId', '-p[0-9]{1,4}$', '') AS "adimPaketi") p
+      WHERE b.depo = 'requests' AND b.govde ? 'kmNumune' AND p."adimPaketi" = ANY($1::text[])`, [isEmriPaketleri]);
 }
 
 export async function paketIstekleri(db: Db, paketId: string): Promise<unknown[]> {

@@ -9,7 +9,7 @@ import { kararEksisiOrtami, type Emir } from './karar-eksisi-ortak.test.ts';
 
 // 4865: teslim alınmadan sayılan işte hurdanın parçası adıma gelen hâldedir. Sayılmış, şartlı ya da başka emrin parçası yerinde kalır.
 // Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
-for (const paket of ['gelen', 'sinir'] as const) describe(`stok: hurda yalnız hurda edilen parçayı düşürür, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+for (const paket of ['gelen', 'baskasi', 'sinir'] as const) describe(`stok: hurda yalnız hurda edilen parçayı düşürür, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
   const { yer, alindi, ayir, basla, bitir, denge, durum, ekle, emirAc, gonder, hareketleri, istasyon, karar, kisi, kisiler, kolAyir, makineEkle, o, op10, op30, say, statu, tx, yeniFreze } = kararEksisiOrtami(`stok_hurda_parcasi_${paket}`);
 
   // Freze istasyonunda duran: hâl/kalite=miktar. eksi: gelen hâlin lotsuz eksisi. Sıra veritabanının harf sıralamasına bağlı değildir.
@@ -114,6 +114,8 @@ for (const paket of ['gelen', 'sinir'] as const) describe(`stok: hurda yalnız h
     await hurdaEt('karar', z.id, 1);
     assert.equal(await duran(), 'OP20/serbest=2');
   });
+  }
+  if (paket === 'baskasi') {
   for (const yol of ['karar', 'terminal', 'saglam', 'makine'] as const) {
     test(`${yol}: gelen hâlde duran başka emrin şartlı ve serbest parçasına dokunulmaz; emir eksiye düşer, kendi teslimiyle kapanır`, async () => {
       const [x, y] = await ikiEmir();

@@ -48,8 +48,8 @@ export function finansKomutlari(o: KomutOrtami): SayfaKomutu[] {
   for (const s of gorunen) {
     if (s.anahtar === o.secili) continue;
     komutlar.push({
-      anahtar: `git-${s.anahtar}`, baslik: s.baslik, simge: s.simge, aciklama: s.grup ? `Finans · ${s.grup}` : 'Finans',
-      sozcukler: ['git', 'aç', 'bölüm', s.grup ?? ''].filter(Boolean), calistir: () => { o.git(s.yol); },
+      anahtar: `git-${s.anahtar}`, baslik: s.baslik, simge: s.simge, aciklama: `Finans · ${s.grup}`,
+      sozcukler: ['git', 'aç', 'bölüm', s.grup], calistir: () => { o.git(s.yol); },
     });
   }
   if (gorur('ayarlar')) {

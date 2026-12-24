@@ -11,7 +11,7 @@ import { SABIT_HURDA_KODLARI, hurdaNedenleriniListele } from '../durus-nedenleri
 import { aktifIstasyonlar, makineler, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { baslatmaDenetle } from './baslatma-denetimi.ts';
-import { emirBittiBildir, isEmirleriDegistiBildir, kolGeriAlindiBildir } from './emir-olaylari.ts';
+import { emirBittiBildir, isEmirleriDegistiBildir, kolGeriAlindiBildir, sayilmisAyrildiBildir } from './emir-olaylari.ts';
 import {
   adimlariKoy, bekleyeniSil, bolmeDurumu, fasonaGidenleKoru, gkkHesabi, kilitliEmriBol, kolSonuysaKatil, siradakiIstasyonuYaz, ustuOnceKilitle,
 } from './is-emri-servis.ts';
@@ -152,7 +152,7 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
   await ustuOnceKilitle(db, emirId);
   const e = await s.ustEmirBul(db, emirId, true);
   if (e === null) throw bulunamadi(EMIR_YOK);
-  await hataliKaydiEngeli(db, emirId, e.acilisKaynagi === 'smartes');
+  await hataliKaydiEngeli(db, emirId, e.smartesYonetiyor);
   if (e.malzemeNo === null) throw cakisma(HATALI_ADIMSIZ);
   // 4282 Risk p2: üst kayıtta hatalı parça (hurda) yazılmaz; partide yazılır.
   if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
@@ -217,6 +217,9 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
     uretimEmriId: emirId, isEmriId: adim.id, hedefEmirId, kaliteIsEmriId: kaliteId, reworkIsEmriId: reworkId, tekrarIsEmriId: tekrarId ?? null,
     hurdaNedeniId: neden.id, adet: g.adet, aciklama: g.aciklama, kisiId, makineId, an: await s.anAl(db),
   });
+  if (g.saglamdan === true) {
+    await sayilmisAyrildiBildir(db, { isEmriId: adim.id, uretimEmriId: emirId, payNo: g.payNo ?? null, adet: g.adet, hataliKaydiId: kayitId, kisiId });
+  }
   const karantina = karantinaCozucusu === null ? { lot: null, saglam: null, uyari: null } : await karantinaCozucusu(db, {
     uretimEmriId: emirId, ustEmirId: e.ustEmirId, isEmriId: adim.id, istasyonId: adim.istasyonId, kisiId, adet: g.adet, refakatPartisiId: g.refakatPartisiId ?? null,
     adimKartlari: await s.adimSayimKartlari(db, adim.id), hataliKaydiId: kayitId, lotSorulur: g.lotSorulur === true,

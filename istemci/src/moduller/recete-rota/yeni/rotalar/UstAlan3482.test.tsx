@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 import { sureMetni } from './SureSeridi.tsx';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
+// 4878: süre şeridi açılışta tek satırdır; bu dosya açık şeridi sınar.
+beforeEach(() => { try { localStorage.setItem('tc-rr1-sure-seridi', '1'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
 
 // 3482 a: üst alan açık tek kart; uyarılar tek açılır satırda, süre şeridinde bloğun süresi yazılır. Veriler uydurmadır.

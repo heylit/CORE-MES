@@ -83,6 +83,13 @@ export async function logoKartDurumlari(db: Db, kodlar: readonly string[]): Prom
   return new Map((await s.logoKartDurumlari(db, benzersiz)).map((k) => [k.stokKodu, { logoKayitli: k.logoKayitli, hizmet: k.hizmet }]));
 }
 
+// 4947: kodun kart kimliği (Katalog'daki yeri için); kartı olmayan kod haritada yoktur.
+export async function koddanKartKimlikleri(db: Db, kodlar: readonly string[]): Promise<Map<string, string>> {
+  const benzersiz = [...new Set(kodlar)];
+  if (benzersiz.length === 0) return new Map();
+  return new Map((await s.koddanKartKimlikleri(db, benzersiz)).map((k) => [k.kod, k.kimlik]));
+}
+
 export async function logoKayitNolari(db: Db, nolar: readonly number[]): Promise<Map<number, string>> {
   const benzersiz = [...new Set(nolar)];
   if (benzersiz.length === 0) return new Map();

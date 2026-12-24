@@ -143,7 +143,7 @@ export interface Gecis { yol: string; islem: Islem; baslik: string; urunlu: bool
 const RR = (yol: string, baslik: string, urunlu = false): Gecis => ({ yol: `/recete-rota/${yol}`, islem: 'sayfa.recete-rota', baslik, urunlu });
 const GECISLER: Readonly<Record<DuzeltmeYeri, Gecis>> = {
   sureler: RR('sureler', 'Süreler'),
-  kaynaklar: RR('res', 'Kaynaklar'),
+  kaynaklar: { yol: '/istasyonlar', islem: 'sayfa.istasyonlar', baslik: 'İstasyonlar', urunlu: false },
   'urun-rotalar': RR('schema', 'Ürün ve rotalar', true),
   stok: RR('stock', 'Stok'),
   'vardiya-personel': { yol: '/vardiya/personel', islem: 'sayfa.vardiya', baslik: 'Vardiya başına personel', urunlu: false },

@@ -19,7 +19,7 @@ import {
   ADIM_YOK, DEVAM_MAKINESI_SECILMELI, devamMakinesi, emirDisiMakineler, emirDisiMakineMetni, DEVRAL_DEGISTI, DURUSTA_SAYIM, LOTTA_HURDA, LOTTA_HURDA_UYARISI, DEVRAL_DURUMU, EKIP_DISI, EMIR_YOK, IS_EMRI_YOK, ISTASYONDA_TEK, ISTASYONSUZ_ADIM, ISTASYON_DOLU, KAPSAM_DISI, KATILIM_ACIK, KATILIM_TEK_ACIK, KATILIM_YOK, MAKINEDE_AYNI_IS, MAKINEDE_TEK, MAKINE_DOLU, MAKINE_SECILEMEZ, MAKINE_SECILMELI, TERMINAL_FASON, acmaIstasyonIhlali, fasonMu,
   adimDegisiyorMu, adimIhlali, adimNotuIhlali, NOT_ROTASIZ, ayarIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, baslatmaYetkinlikIhlali, bitirmeIhlali, kendiligindenMakine, makineYetkinlikIhlali, calisilacakMakineler, calismaDurumu, devamIhlali,
   duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, elleAralikCakismasi, saglamToplamIhlali,
-  adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, tezgahKaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
+  adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, sahipReddiMetni, tezgahKaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
   MAKINEDE_SMARTES_ISI, ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
   bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
@@ -120,9 +120,14 @@ export async function smartesDenetimsiz<T>(db: Db, is: () => Promise<T>): Promis
 // Terminal + SmartES'te sahibi olmayan kaynak reddedilir. 4248 K2-3: anahtar kapalıyken (SmartES hiçbir şey aktarmaz) SmartES ve sahiplik
 // kuralı bağlamaz, yalnız elle ve Elle kapalı seçimi bağlar; istasyonda böyle bir seçim yoksa makineler okunmaz (toplu kayıtta ek sorgu yok).
 async function smartesUretiminiDenetle(
-  db: Db, istasyonId: number, makineler: readonly number[] | (() => Promise<readonly number[]>), isEmriId: number | null = null,
+  db: Db, istasyonId: number, makineler: readonly number[] | (() => Promise<readonly number[]>), isEmriId: number | null = null, devralindi = false,
 ): Promise<void> {
   if (denetimsizKomutlar.has(db)) return;
+  // 4850: devralınan emirde çalışmayı terminal ya da elle giriş sayıyorsa SmartES, makinenin kaynağı ne olursa olsun yazamaz.
+  if (devralindi && isEmriId !== null && kayitKaynaklari.has(db)) {
+    const sahip = await sorgular.adimCalismaSahibi(db, isEmriId);
+    if (sahip === 'terminal' || sahip === 'elle') throw cakisma(sahipReddiMetni(sahip));
+  }
   const aktarimAcik = await onbellekte(db, 'smartes-aktarim-acik', () => sistemAyariOku(db, 'smartes.sayim-aktarimi'));
   const smartesten = kayitKaynaklari.has(db);
   const gelen = smartesten ? 'smartes' : (sayimKanallari.get(db) ?? 'terminal');
@@ -140,6 +145,12 @@ async function smartesUretiminiDenetle(
     const red = kaynakReddi(e, gelen, sahip);
     if (red !== null) throw cakisma(red);
   }
+}
+
+// 4850: devralmada durdurulan çalışmaya ilk başarılı artı yazma (devam, sayım, bitiş) sahibini belirler; emir kilidi altında, bir kez yazılır.
+async function calismaSahibiOl(db: Db, emir: { smartesDevri: boolean }, adim: IsEmriSatiri | null, kisiId: number): Promise<void> {
+  if (!emir.smartesDevri || adim === null) return;
+  await sorgular.calismaSahibiYaz(db, { isEmriId: adim.id, kaynak: kayitKaynaklari.has(db) ? 'smartes' : (sayimKanallari.get(db) ?? 'terminal'), kisiId });
 }
 
 // 4623 A: tezgâh bağlantısının adet onayı, duruş sorusu ve Doğrudan kipi bu adımın bu makinedeki çalışmasını terminal sayabiliyor mu
@@ -519,12 +530,12 @@ async function emirdenCevap(db: Db, id: number, yedekIstasyonId: number | null =
 // 4282 Risk p2: partilere dağıtılmış ana emir üretmez; üretim yazan her terminal ve SmartES komutu (başlat, devam, devral, sayım, hurda,
 // bitir) emri burada kilitler ve tek yerde reddedilir. Üretim yazmayan komut (bekletmeyi kaldırma, eski sayımın kalite kararı, adım notu)
 // `uretim` false ile gelir.
-async function kilitliEmir(db: Db, id: number, uretim = true, isEmriId: number | null = null): Promise<EmirSatiri> {
+async function kilitliEmir(db: Db, id: number, uretim = true, isEmriId: number | null = null): Promise<EmirSatiri & { smartesDevri: boolean }> {
   const kilitli = await sorgular.emirKilitle(db, id);
   if (kilitli === null) throw bulunamadi(EMIR_YOK);
-  const { smartesKaynakli, ...satir } = kilitli;
+  const { smartesYonetiyor, ...satir } = kilitli;
   if (uretim && satir.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
-  if (uretim) await smartesEmriEngeli(db, id, smartesKaynakli, isEmriId);
+  if (uretim) await smartesEmriEngeli(db, id, smartesYonetiyor, isEmriId);
   return satir;
 }
 
@@ -621,7 +632,7 @@ async function komutBaglami(
   // Varsayılan adım çalışmıyorsa (emir adımlar arasında) komut emir kuralıyla reddedilir; kayıt adımsız eski yoldan gider.
   const calisan = adim?.durum === 'calisiyor' ? adim : null;
   // 3760: devam seçilen makinede sürer; seçim yoksa adımın makinelerinde.
-  if (!smartesMuaf) await smartesUretiminiDenetle(db, istasyonId, secilenMakineler?.length ? secilenMakineler : () => adimMakineleri(db, id, calisan ?? adim), (calisan ?? adim)?.id ?? null);
+  if (!smartesMuaf) await smartesUretiminiDenetle(db, istasyonId, secilenMakineler?.length ? secilenMakineler : () => adimMakineleri(db, id, calisan ?? adim), (calisan ?? adim)?.id ?? null, emir.smartesDevri);
   return { emir, hepsi, adim: calisan, istasyonId, yetkiIstasyonId, calisma: await adimCalismasi(db, id, calisan) };
 }
 
@@ -1403,7 +1414,7 @@ export async function emirBitir(
   if (isEmriId !== undefined && adim?.durum !== 'calisiyor') throw cakisma(ADIM_ACIK_DEGIL);
   const calisan = adim?.durum === 'calisiyor' ? adim : null;
   const adimId = calisan?.id ?? null;
-  await smartesUretiminiDenetle(db, istasyonId, () => adimMakineleri(db, id, calisan), calisan?.id ?? null);
+  await smartesUretiminiDenetle(db, istasyonId, () => adimMakineleri(db, id, calisan), calisan?.id ?? null, emir.smartesDevri);
   if (saglamAdet !== undefined && duzeltebilir !== undefined) await sayimYetkisiniDenetle(db, kisiId, id, duzeltebilir, adimId);
   if (calisan !== null) {
     const sira = oncekiBitmediIhlali(hepsi, calisan);
@@ -1437,6 +1448,7 @@ export async function emirBitir(
   uyarilar.push(lot.uyari);
   if (fark !== 0) await saglamYaz(db, emir, kisiId, istasyonId, fark, true, an, false, lot.refakatPartisiId, adimId, makineId);
   await sorgular.kayitEkle(db, id, kisiId, istasyonId, 'bitir', kapanis, an, adimId);
+  await calismaSahibiOl(db, emir, calisan, kisiId);
   await sorgular.emrinKullanimlariniKapat(db, id, kisiId, an, adimId);
   await sorgular.emrinKatilimlariniKapat(db, id, an, adimId);
   let emirKapanis = kapanis;
@@ -1650,6 +1662,7 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
     });
     uyari = await hurdaSayimiBildir(db, { uretimEmriId: id, isEmriId, istasyonId, kisiId, hurdaNedeniId, fark: govde.adet, refakatPartisiId });
   }
+  if (govde.adet > 0) await calismaSahibiOl(db, emir, adim, kisiId);
   return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(lot.uyari, asimUyarisi, uyari) };
 }
 
@@ -1664,7 +1677,7 @@ export async function kararliSayimiSonuclandir(
   if (kilitli === null) throw bulunamadi(EMIR_YOK);
   // 4531: ilk parça kararı yeni parça saymaz, sayılmış parçayı sağlam ya da ret diye sınıflar; SmartES'ten gelen emirde de kalite
   // kararını CORE verir (senkron SmartES'ten ilk parça kararı okumaz), kapı yalnız bu iş için açılır.
-  return kilitli.smartesKaynakli ? smartesYazariyla(db, () => kararliSonuclandir(db, kisiId, id, karar, isEmriId)) : kararliSonuclandir(db, kisiId, id, karar, isEmriId);
+  return kilitli.smartesYonetiyor ? smartesYazariyla(db, () => kararliSonuclandir(db, kisiId, id, karar, isEmriId)) : kararliSonuclandir(db, kisiId, id, karar, isEmriId);
 }
 async function kararliSonuclandir(db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId: number | null): Promise<{ emir: Emir; adet: number }> {
   // 1080 a: iki onayla tamamlanan emrin sayımı değişmez; önce müdür geri açar.
@@ -1727,6 +1740,13 @@ export async function adimKararSayaclari(db: Db, idler: readonly number[]): Prom
   return sonuc;
 }
 
+// 4901: kararın okuyacağı bekleyen adımlar, emir kilitlendikten sonra: aynı emirde ikinci karar ya da ölçüm araya girmez.
+export async function kararBekleyenAdimlariKilitle(db: Db, id: number, isEmriId: number | null = null): Promise<AdimKararSayaci[]> {
+  if ((await sorgular.emirKilitle(db, id)) === null) throw bulunamadi(EMIR_YOK);
+  if ((await sorgular.kapanisBul(db, id))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
+  return ((await adimKararSayaclari(db, [id])).get(id) ?? []).filter((a) => a.kararBekliyor > 0 && (isEmriId === null || a.isEmriId === isEmriId));
+}
+
 export async function emirDuraklat(db: Db, kisiId: number, id: number, isEmriId?: number): Promise<{ emir: Emir }> {
   const { emir, adim, istasyonId, calisma } = await komutBaglami(db, kisiId, id, isEmriId);
   const ihlal = duraklatmaIhlali(emir.durum, calisma);
@@ -1771,10 +1791,18 @@ export async function emirDevam(
   await gecis.sonlandir(db, { uretimEmriId: id, isEmriId: isEmri?.id ?? null, kisiId });
   const an = await komutAni(db, id);
   await sorgular.olayEkle(db, id, kisiId, istasyonId, 'devam', null, an, isEmri?.id ?? null);
+  await calismaSahibiOl(db, emir, isEmri, kisiId);
   await yeriTut(db, id, isEmri?.id ?? null, yer, kisiId, an);
   // Devam ettiren işe döner; öteki katılımcılar kendileri katılır.
   if (!tezgahsizBaslayan.has(db)) await sorgular.katilimAc(db, id, isEmri?.id ?? null, kisiId, istasyonId, an);
   return emirdenCevap(db, id);
+}
+
+// 4850: devralınan emirde durdurulan çalışma SmartES'te sürüyorsa SmartES yeniden "başlat" gönderir; adım başlamış olduğu için devam sayılır.
+export async function smartesBaslat(db: Db, kisiId: number, id: number, makineIdleri: readonly number[] | undefined, isEmriId: number): Promise<{ emir: Emir }> {
+  const emir = await kilitliEmir(db, id, true, isEmriId);
+  const y = emir.smartesDevri ? await sorgular.adimYonetimi(db, isEmriId) : null;
+  return y?.durakladi === true && (y.sahip === 'acik' || y.sahip === 'smartes') ? emirDevam(db, kisiId, id, makineIdleri, isEmriId) : emirBaslat(db, kisiId, id, makineIdleri, isEmriId);
 }
 
 export async function emirDurdur(db: Db, kisiId: number, id: number, durusNedeniId: number, isEmriId?: number): Promise<{ emir: Emir; olayId: number }> {

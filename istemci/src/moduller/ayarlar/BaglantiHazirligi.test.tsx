@@ -28,7 +28,7 @@ const SMARTES: SmartesHazirlikCevabi = {
   baglanti: 'ortam-degiskeni-yok',
   ortam: { adres: null, adAlani: null },
   akislar: [
-    { anahtar: 'is-emri', yon: 'tmi-smartes', baslik: 'İş emri gönderimi', aciklama: 'A', durum: 'ayar-eksik', islenen: 0, hatali: 0, sonDeneme: null, sonHata: null },
+    { anahtar: 'is-emri', yon: 'tmi-smartes', baslik: 'İş emri gönderimi', aciklama: 'A', teknik: 'ORNKomut', durum: 'ayar-eksik', islenen: 0, hatali: 0, sonDeneme: null, sonHata: null },
     { anahtar: 'durus', yon: 'smartes-tmi', baslik: 'Duruşlar', aciklama: 'A', durum: 'ayar-eksik', islenen: 3, hatali: null, sonDeneme: '2026-10-15T09:00:00.000+03:00', sonHata: 'SmartES süresinde cevap vermedi.' },
   ],
 };
@@ -88,6 +88,15 @@ describe('Bağlantı hazırlığı', () => {
     expect(istekler.filter((y) => y.endsWith('/kontrol'))).toEqual([]);
   });
 
+  it('4969: servis komutu açıklamada değil kapalı "Ayrıntı" bölümündedir; komutu olmayan akışta bölüm yoktur', async () => {
+    sunucuKur();
+    cizdir(<BaglantiHazirligi />);
+    const komut = await screen.findByText('SmartES komutu: ORNKomut');
+    expect(komut.closest('details')?.open).toBe(false);
+    // Sistem kartlarının kendi "Ayrıntı"sı ayrıdır; burada yalnız akış satırlarındakiler sayılır.
+    expect(screen.getAllByText('Ayrıntı').filter((x) => x.closest('li') !== null)).toHaveLength(1);
+  });
+
   it('"Bağlantıyı dene" yalnız o sistemin denemesini ister; ulaşılamazsa hazır akış "Bağlantı yok" olur', async () => {
     const istekler = sunucuKur();
     cizdir(<BaglantiHazirligi />);
@@ -118,8 +127,12 @@ describe('Bağlantı hazırlığı', () => {
       const uyari = await screen.findByRole('alert');
       expect(uyari.textContent).toContain('Logo oturumu açılamadı.');
       expect(uyari.textContent).toContain('Neden: Logo lisansı dolu ya da oturum başka yerde açık.');
-      expect(uyari.textContent).toContain('15.10.2026 12:14 · UserLogin · kod -93');
-      expect(uyari.textContent).toContain('Yeniden deneme: 12:19');
+      // 4947: adım, kod ve deneme saati kapalı gelen "Ayrıntı"da; anlaşılır neden dışarıda.
+      expect(uyari.textContent).not.toContain('kod -93');
+      const teknik = screen.getByText('Son hata').nextElementSibling!;
+      expect(teknik.textContent).toContain('15.10.2026 12:14 · UserLogin · kod -93');
+      expect(teknik.textContent).toContain('Yeniden deneme: 12:19');
+      expect(teknik.closest('details')?.open).toBe(false);
     } finally {
       delete LOGO.baglantiHatasi;
     }
@@ -144,12 +157,29 @@ describe('Bağlantı hazırlığı', () => {
       expect(uyari.textContent).toContain('Logo lisansı dolu: okuma sürüyor, giden belgeler bekliyor.');
       expect(screen.getByText(/^Yazma oturumu$/).nextElementSibling?.textContent).toMatch(/lisans dolu \(son deneme 12:14\)\. Okuma .*ayrıca sürer/);
       expect(uyari.textContent).toContain('Neden:');
-      expect(uyari.textContent).toContain('UserLogin · kod -93');
+      expect(uyari.textContent).not.toContain('kod -93');
+      expect(screen.getByText('Son hata').nextElementSibling?.textContent).toContain('UserLogin · kod -93');
       fireEvent.click(screen.getAllByRole('button', { name: 'Bağlantıyı dene' })[0] as HTMLElement);
       expect(await screen.findByText(/Logo oturumu \(Connect, UserLogin, CompanyLogin\)/)).toBeTruthy();
       expect(screen.getByText(/Logo oturumu açık değil: UserLogin/)).toBeTruthy();
     } finally {
       delete LOGO.yazilamiyor;
+    }
+  });
+
+  it('4947 bağlantı kapalıyken önceki açık oturum gösterilmez; teknik satırlar "Ayrıntı"da, ortam eksikse açık gelir', async () => {
+    sunucuKur();
+    LOGO.baglanti = 'kapali';
+    LOGO.yazmaAcik = '2026-10-15T09:14:00.000Z';
+    try {
+      cizdir(<BaglantiHazirligi />);
+      expect((await screen.findByText(/^Yazma oturumu$/)).nextElementSibling?.textContent).toBe('kapalı (Logo bağlantısı kapalı).');
+      expect(screen.getByText('http://10.0.0.5:5149').closest('details')?.open).toBe(false);
+      expect(screen.getByText('Yardımcı sürümü').closest('details')).toBeNull();
+      expect(screen.getByText('Tanımlı değil (TMIV2_SMARTES_ADRESI)').closest('details')?.open).toBe(true);
+    } finally {
+      LOGO.baglanti = 'acik';
+      delete LOGO.yazmaAcik;
     }
   });
 

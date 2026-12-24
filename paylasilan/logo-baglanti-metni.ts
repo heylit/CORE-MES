@@ -1,4 +1,4 @@
-import type { LogoYardimciBaglantiHatasi } from './sozlesme/logo.ts';
+import type { LogoHazirlikCevabi, LogoYardimciBaglantiHatasi } from './sozlesme/logo.ts';
 import { tesisSaati } from './tesis-zamani.ts';
 
 // Logo yardımcısının son "oturum açılamadı" hatası ekranda tek biçimde yazılır (Logo hazırlık ve bağlantı izleme). Saat tesis saatidir ve
@@ -70,12 +70,14 @@ export const baglantiHatasiOzeti = (h: LogoYardimciBaglantiHatasi, simdi: Date =
 };
 
 // 4092: bağlantı ve hazırlık ekranlarında yazma oturumunun tek satırı. Okuma ayrı yoldan (SQL) gittiği için ayrıca yazılır.
-// Sıra: lisans dolu, eski yardımcı, açılamıyor (son 15 dakikada yazmadan 503), açık (son başarılı yazma ya da oturum denemesi), bilinmiyor.
-export type YazmaOturumuDurumu = 'lisans-dolu' | 'eski-yardimci' | 'acilamiyor' | 'acik' | 'bilinmiyor';
+// Sıra: kapalı (bağlantı kapalı ya da köprü ayarı eksikken önceki açık oturum gösterilmez), lisans dolu, eski yardımcı, açılamıyor (son 15 dakikada yazmadan 503), açık (son başarılı yazma ya da oturum denemesi), bilinmiyor.
+export type YazmaOturumuDurumu = 'kapali' | 'lisans-dolu' | 'eski-yardimci' | 'acilamiyor' | 'acik' | 'bilinmiyor';
 export const OKUMA_SURUYOR = "Okuma (Logo'nun veritabanından) ayrıca sürer; lisanstan etkilenmez.";
 export function yazmaOturumu(
-  d: { yazilamiyor?: LogoYardimciBaglantiHatasi | null; yardimciEski: boolean; yazmaAcik?: string | null },
+  d: { baglanti: LogoHazirlikCevabi['baglanti']; yazilamiyor?: LogoYardimciBaglantiHatasi | null; yardimciEski: boolean; yazmaAcik?: string | null },
 ): { durum: YazmaOturumuDurumu; metin: string } {
+  if (d.baglanti === 'kapali') return { durum: 'kapali', metin: 'kapalı (Logo bağlantısı kapalı)' };
+  if (d.baglanti === 'ortam-degiskeni-yok') return { durum: 'kapali', metin: 'kapalı (köprü adresi ya da anahtarı eksik)' };
   const saat = (z: string): string => tesisSaati(new Date(z)).slice(11);
   const h = d.yazilamiyor ?? null;
   if (h !== null && lisansDoluMu(h)) return { durum: 'lisans-dolu', metin: `lisans dolu (son deneme ${saat(h.zaman)})` };
@@ -84,6 +86,8 @@ export function yazmaOturumu(
   if (d.yazmaAcik) return { durum: 'acik', metin: `açık (son ${saat(d.yazmaAcik)})` };
   return { durum: 'bilinmiyor', metin: 'henüz denenmedi' };
 }
+// Bağlantı kapalıyken okuma da yapılmaz; "okuma sürer" yazılmaz.
+export const yazmaOturumuCumlesi = (o: ReturnType<typeof yazmaOturumu>): string => `${o.metin}.${o.durum === 'kapali' ? '' : ` ${OKUMA_SURUYOR}`}`;
 
 // 4112: süren gönderim kesintisinin tek cümlesi (Bağlantı izleme ve sistem sağlığı uyarısı aynı metni kullanır).
 export function gonderilemiyorMetni(d: { gun: number; sonUlasma: string | null; bekleyen: number }): string {

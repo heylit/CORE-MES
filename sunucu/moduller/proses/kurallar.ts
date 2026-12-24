@@ -63,18 +63,21 @@ export function kontrolHalkasi(g: KontrolGirdisi): ProsesHalkasi {
 }
 
 export interface IlkParcaGirdisi {
+  // Planlı ve başlamış emirler; pano da bunları sayar.
   acikEmir: number;
+  taslak: number;
   onay: number;
   ret: number;
 }
 
 export function ilkParcaHalkasi(g: IlkParcaGirdisi): ProsesHalkasi {
   const ortak = { anahtar: 'ilk-parca', sahip: 'Kalite Merkezi', yol: '/kalite-merkezi' } as const;
-  if (g.acikEmir === 0) return { ...ortak, durum: 'gerekmez', ozet: 'Açık emir yok' };
-  if (g.ret > 0) return { ...ortak, durum: 'eksik', ozet: `${String(g.ret)} emirde ret` };
+  const taslak = g.taslak === 0 ? '' : ` · ${String(g.taslak)} taslak`;
+  if (g.acikEmir === 0) return { ...ortak, durum: 'gerekmez', ozet: `Açık emir yok${taslak}` };
+  if (g.ret > 0) return { ...ortak, durum: 'eksik', ozet: `${String(g.ret)} emirde ret${taslak}` };
   const bekleyen = g.acikEmir - g.onay;
-  if (bekleyen > 0) return { ...ortak, durum: 'eksik', ozet: `${String(bekleyen)}/${String(g.acikEmir)} açık emirde karar yok` };
-  return { ...ortak, durum: 'tamam', ozet: `${String(g.onay)} açık emirde onay` };
+  if (bekleyen > 0) return { ...ortak, durum: 'eksik', ozet: `${String(bekleyen)}/${String(g.acikEmir)} açık emirde karar yok${taslak}` };
+  return { ...ortak, durum: 'tamam', ozet: `${String(g.onay)} açık emirde onay${taslak}` };
 }
 
 // Parça düzeyinde okunacak yeri bugün olmayan halka (Atölye ön bakışı 3277); kurulum sayfası 3800-3'te NC kaydından üretilir.
@@ -339,6 +342,35 @@ export function pfmeaReddi(satirlar: readonly {
   return null;
 }
 
+// Aksiyonun görevi (4967): açık, sorumlusu listeden seçilmiş ve son günü yazılmış aksiyonun tek görevi olur. Görevi kapanmış aksiyon ancak
+// sorumlusu ya da son günü değişince veya yeniden açılınca yeni görev alır; dokunulmadan yeniden kaydedilen aksiyon görev açmaz.
+export interface GorevliAksiyon { metin: string; durum: string; sonGun: string | null; sorumluKisiId: number | null; gorevId: number | null }
+export type AksiyonGorevIslemi = 'yok' | 'ac' | 'guncelle' | 'bitir' | 'iptal' | 'birak';
+export function aksiyonGorevIslemi(a: GorevliAksiyon, onceki: GorevliAksiyon | null, gorevDurumu: string | null): AksiyonGorevIslemi {
+  const gerekir = a.durum === 'acik' && a.sorumluKisiId !== null && a.sonGun !== null;
+  if (a.gorevId === null || onceki === null) return gerekir ? 'ac' : 'yok';
+  const gorevAcik = gorevDurumu !== null && gorevDurumu !== 'bitti' && gorevDurumu !== 'iptal';
+  if (a.durum === 'tamam') return gorevAcik ? 'bitir' : 'yok';
+  if (a.durum === 'iptal') return gorevAcik ? 'iptal' : 'yok';
+  if (!gerekir) return 'birak';
+  const yenilendi = a.sorumluKisiId !== onceki.sorumluKisiId || a.sonGun !== onceki.sonGun || onceki.durum !== 'acik';
+  if (!gorevAcik) return yenilendi ? 'ac' : 'yok';
+  // Geri çevrilen görev, yalnız metin düzeltildi diye geri çevirene yeniden atanmaz.
+  if (gorevDurumu === 'geri-cevrildi' && !yenilendi) return 'yok';
+  return yenilendi || a.metin !== onceki.metin ? 'guncelle' : 'yok';
+}
+
+// Görev bağı yalnız okunan aksiyondan geri gelir: başka parçanın ya da ikinci bir satırın görevi yazılamaz.
+export function aksiyonGorevReddi(satirlar: readonly { aksiyonlar: readonly { gorevId: number | null }[] }[], bilinen: ReadonlySet<number>): { ileti: string; alan: string } | null {
+  const gorulen = new Set<number>();
+  for (const [i, x] of satirlar.entries()) for (const [j, a] of x.aksiyonlar.entries()) {
+    if (a.gorevId === null) continue;
+    if (!bilinen.has(a.gorevId) || gorulen.has(a.gorevId)) return { ileti: 'Aksiyonun görevi bu PFMEA\'nın değil; sayfayı yenileyin.', alan: `satirlar.${String(i)}.aksiyonlar.${String(j)}.metin` };
+    gorulen.add(a.gorevId);
+  }
+  return null;
+}
+
 // Adım 7 yayın kapısı (3923-4, El Kitabı): zincir olmalı; her zincirin önceliği hesaplanmış olmalı; Yüksek AP'li zincirde iptal
 // dışı aksiyon ya da aksiyonsuz bırakma gerekçesi olmalı. Eksikler tek tek döner (ekran kontrol listesi olarak gösterir).
 export type YayinEksigi = 'planlama-eksik' | 'zincir-yok' | 'oncelik-eksik' | 'yuksek-gerekcesiz';
@@ -362,23 +394,45 @@ export const YAYIN_EKSIK_ILETISI: Record<YayinEksigi, string> = {
   'yuksek-gerekcesiz': 'Yüksek öncelikli zincirde aksiyon ya da aksiyonsuz bırakma gerekçesi yok.',
 };
 
+// 4967 PR-1: yürürlükteki rotanın zinciri olmayan her operasyonu gerekçe ister. Gerekçe yalnız o operasyona yazılır; araya giren
+// zincir ya da rota değişikliğinde yazan kişi listeyi yeniden görür.
+export function bosOperasyonReddi(
+  operasyonlar: readonly { opNo: number }[], satirlar: readonly { opNo: number | null }[], gerekceler: readonly { opNo: number }[],
+): string | null {
+  const dolu = new Set(satirlar.map((s) => s.opNo));
+  const bos = new Set(operasyonlar.filter((o) => !dolu.has(o.opNo)).map((o) => o.opNo));
+  const yazilan = new Set(gerekceler.map((g) => g.opNo));
+  const eksik = [...bos].filter((op) => !yazilan.has(op));
+  if (eksik.length > 0) return `Hata zinciri olmayan operasyonda gerekçe yazılmalı: ${eksik.map((op) => `OP ${String(op)}`).join(', ')}.`;
+  if (yazilan.size !== gerekceler.length || [...yazilan].some((op) => !bos.has(op))) return 'Gerekçe listesi PFMEA ile uyuşmuyor; sayfayı yenileyin.';
+  return null;
+}
+
+// Son yayının gerekçesi bugünkü rotaya operasyon kimliğiyle taşınır: OP numaraları yeniden dizilince gerekçe başka operasyona geçmez.
+export function oncekiGerekceler(
+  operasyonlar: readonly { opNo: number; operasyonId: number }[], sonYayin: readonly { operasyonId: number; gerekce: string }[],
+): { opNo: number; gerekce: string }[] {
+  return operasyonlar.flatMap((o) => sonYayin.filter((g) => g.operasyonId === o.operasyonId).map((g) => ({ opNo: o.opNo, gerekce: g.gerekce })));
+}
+
 /* ---------------- Proses panosu (3923-1) ---------------- */
 
 // aksiyon: iptal olmayan aksiyon sayısı; acik: açık aksiyon sayısı; gerekce: aksiyonsuz bırakma gerekçesi yazılmış (3923-4).
-export interface PanoPfmeaGirdisi { siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number; gerekce: boolean }
-export interface PanoPfmeaOzeti { zincir: number; yuksek: number; orta: number; dusuk: number; yuksekAcik: number; oncelikYok: number; acikAksiyon: number }
+export interface PanoPfmeaGirdisi { siddet: number | null; olasilik: number | null; tespitPuani: number | null; aksiyon: number; acik: number; geciken: number; gerekce: boolean }
+export interface PanoPfmeaOzeti { zincir: number; yuksek: number; orta: number; dusuk: number; yuksekAcik: number; oncelikYok: number; acikAksiyon: number; gecikenAksiyon: number }
 
 // Yüksek AP'li zincir aksiyonu yazılıp hepsi kapanana kadar "açık" sayılır (El Kitabı: Yüksek AP aksiyon ister; aksiyonsuz bırakılacaksa
 // gerekçe yazılır, o zincir açık sayılmaz); öncelik uydurulmaz.
 // Açık aksiyon sayısı aksiyon başınadır (zincir başına değil).
 export function pfmeaPanoOzeti(kurallar: readonly ApKurali[], zincirler: readonly PanoPfmeaGirdisi[]): PanoPfmeaOzeti {
-  const o: PanoPfmeaOzeti = { zincir: zincirler.length, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0 };
+  const o: PanoPfmeaOzeti = { zincir: zincirler.length, yuksek: 0, orta: 0, dusuk: 0, yuksekAcik: 0, oncelikYok: 0, acikAksiyon: 0, gecikenAksiyon: 0 };
   for (const z of zincirler) {
     const ap = eylemOnceligi(kurallar, z.siddet, z.olasilik, z.tespitPuani);
     if (ap === null) o.oncelikYok += 1;
     else o[ap] += 1;
     if (ap === 'yuksek' && ((z.aksiyon === 0 && !z.gerekce) || z.acik > 0)) o.yuksekAcik += 1;
     o.acikAksiyon += z.acik;
+    o.gecikenAksiyon += z.geciken;
   }
   return o;
 }
@@ -826,6 +880,19 @@ export function kesmeKapsamReddi(
   if (g.capAlt === null) return { ileti: 'En küçük çapı girin.', alan: 'capAlt' };
   if (g.capUst === null) return { ileti: 'En büyük çapı girin.', alan: 'capUst' };
   return g.capAlt > g.capUst ? { ileti: 'En büyük çap, en küçük çaptan küçük olamaz.', alan: 'capUst' } : null;
+}
+
+// Aralığın uçları dahildir (PRS-K5-1): 5-10 ile 10-12 on milimetrede çakışır. Kesici uçta aralık yoktur, aynı kapsam tek başına çakışmadır.
+export type KesmeAraligi = {
+  malzemeGrubu: KesmeMalzemeGrubu; takimSinifi: KesmeTakimSinifi; takimMalzemesi: string; isleme: string; capAlt: number | null; capUst: number | null;
+};
+export function cakisanKesmeSatiri<S extends KesmeAraligi & { id: number; aktif: boolean }>(g: KesmeAraligi, kendiId: number | null, satirlar: readonly S[]): S | null {
+  // Denetimden önce açılmış kesişen satırda hız düzeltilebilsin: aktif satırın kapsamı ve aralığı değişmiyorsa yeni kesişme doğmaz.
+  const kendi = satirlar.find((s) => s.id === kendiId);
+  if (kendi?.aktif === true && (['malzemeGrubu', 'takimSinifi', 'takimMalzemesi', 'isleme', 'capAlt', 'capUst'] as const).every((a) => kendi[a] === g[a])) return null;
+  return satirlar.find((s) => s.aktif && s.id !== kendiId && s.malzemeGrubu === g.malzemeGrubu && s.takimSinifi === g.takimSinifi
+    && s.takimMalzemesi === g.takimMalzemesi && s.isleme === g.isleme
+    && (g.capAlt === null || g.capUst === null || s.capAlt === null || s.capUst === null || (g.capAlt <= s.capUst && s.capAlt <= g.capUst))) ?? null;
 }
 
 export interface OnerilecekTakim {

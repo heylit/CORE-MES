@@ -116,7 +116,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
   const satirlar: BugunSatiri[] = useMemo(() => [
     ...ilk.emirler.map((e): BugunSatiri => ({
       anahtar: `ilk:${ilk.anahtar(e)}`, oncelik: 1, kategori: 'ilk-parca', altTur: null, baslik: `${e.emirNo}${e.opNo === null ? '' : ` · Op ${String(e.opNo)}`}`,
-      ayrinti: `Emir ${String(e.adet)} adet${e.parcaRevizyonu === undefined ? '' : ` · ${parcaRevMetni(e.parcaRevizyonu)}`}`, uyari: ilk.resimUyarisi(e),
+      ayrinti: `Emir ${String(e.adet)} adet${e.parcaRevizyonu === undefined ? '' : ` · ${parcaRevMetni(e.parcaRevizyonu)}`}`, uyari: <>{ilk.olcuRozeti(e)}{ilk.resimUyarisi(e)}</>,
       kayit: e.emirNo, parca: `${e.parcaNo} ${e.parcaAd}`.trim(), lot: null, miktar: `${String(e.kararBekleyenAdet)} adet`, kisi: null, tarih: null, gun: null, gunEtiketi: null,
       islem: ilk.islem(e),
     })),

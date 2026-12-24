@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import { ORTAMLAR } from '#paylasilan/ortam.ts';
 import type { Ortam } from '#paylasilan/ortam.ts';
+import { denemeKopyasiOku } from './deneme-kopyasi.ts';
 
 // Tabloların sahibi göç kullanıcısıdır; şemayı yalnız o değiştirir. Ayarın parçası değildir: yalnız göç
 // koşusu ve test fikstürü okur, sunucu süreci taşımaz.
@@ -45,6 +46,8 @@ export interface Ayar {
   commit: string | null;
   // Kurum ters vekili başka bilgisayardaysa onun IP'si: X-Forwarded-For başlığına o adresten de güvenilir (kart #175).
   vekilAdresi?: string;
+  // Ayrı bilgisayardaki örnek verili kopya; yalnız işaretliyse dolu (deneme-kopyasi.ts).
+  denemeKopyasi?: true;
 }
 
 type Ortamlar = Record<string, string | undefined>;
@@ -156,6 +159,7 @@ export function ayarOku(env: Ortamlar = process.env): Ayar {
     pgTestVeritabani: testVeritabani ? veritabaniAdi('TMIV2_PG_TEST_DATABASE', testVeritabani) : null,
     commit: env['TMIV2_COMMIT']?.trim() || null,
     ...vekilAdresiOku(env),
+    ...denemeKopyasiOku(env),
   };
 }
 

@@ -51,6 +51,8 @@ describe('SmartES Makine bulguları (3192 D1)', () => {
     const kutular = await screen.findAllByRole('button', { pressed: false });
     expect(kutular.filter((k) => k.classList.contains('tc-mb-kutu'))).toHaveLength(10);
     expect(screen.getAllByText('Veri yok').length).toBeGreaterThanOrEqual(5);
+    // 4969: okunmuş ve sorunsuz kutu sıfırın altında "Veri yok" demez.
+    for (const k of kutular) if (k.querySelector('.tc-mb-kutu-deger')?.textContent === '0') expect(k.textContent).toMatch(/Bulgu yok$/);
     expect(screen.getByText(/14 dakikadır duruyor/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Sayım farkı/, pressed: false }));
     expect(screen.queryByText(/14 dakikadır duruyor/)).toBeNull();

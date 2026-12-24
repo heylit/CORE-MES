@@ -1,10 +1,10 @@
 // Operatör ekranının kayıt biçimi Arkon'un ortak modelidir (arkon/shared/model.ts): iş (Order) paket, sonuç ve ekran durumunun birleşimidir.
 // Modelde `any` kalan alanlar (kararlar, hazırlık işaretleri, istasyon kaydı) burada tiplenir; kayıttaki değer olduğu gibi kalır.
-import type { Meas, Order, Pkg, PlanItem, Result, SampleRequest } from '../hazirlik/tipler.ts';
+import type { Meas, OlcuIzi, Order, Pkg, PlanItem, Result, SampleRequest } from '../hazirlik/tipler.ts';
 import type { Olcen, Ton } from '../hazirlik/tipler.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 
-export type { Meas, Order, Pkg, PlanItem, Result, SampleRequest, Olcen, Ton };
+export type { Meas, OlcuIzi, Order, Pkg, PlanItem, Result, SampleRequest, Olcen, Ton };
 
 export type IsDurumu = Order['state'];
 
@@ -39,7 +39,7 @@ export interface KontrolTakvimi { due: PlanItem[]; next: SiradakiKontrol | null;
 
 export type GorevEylemi =
   | 'start' | 'resume' | 'restart' | 'pause' | 'setup' | 'stop' | 'finish' | 'tool' | 'warns' | 'drawing' | 'st' | 'measure' | 'call'
-  | 'prepnext' | 'ack' | 'sample' | 'next' | 'yeniden-ac';
+  | 'prepnext' | 'ack' | 'sample' | 'next' | 'yeniden-ac' | 'ayir' | 'malzeme' | 'madde' | 'talimat';
 
 // "Şimdi" kartı: işin o an beklediği adım ve düğmesi.
 export interface Gorev {

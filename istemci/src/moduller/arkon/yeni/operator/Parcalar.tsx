@@ -20,6 +20,7 @@ import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
 import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, type DurumDugmesi } from './kurallar.ts';
 import type { Cagri, Gorev, GorevEylemi, Is } from './tipler.ts';
+import { gorevKimligi } from './simdi.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 
 // Operatör ekranının parçaları (bilesenler.ts Queue, EtkinKart, Dial, Orbs; operator-parcalar.ts TaskCard, PlanBanner, TopluPanel,
@@ -138,13 +139,15 @@ export function IsAlanlari({ is, baslik = false, dugmeler = null }: { is: Is; ba
 }
 
 /* ── "Şimdi" kartı ── */
-export function GorevKarti({ gorev, eylem, ertele, izinli, ek }: {
+export function GorevKarti({ gorev, eylem, ertele, izinli, ek, kalan = 0, kalaniAc }: {
+  kalan?: number; kalaniAc?: () => void;
   gorev: Gorev | null; eylem: (a: GorevEylemi, g: Gorev) => void; ertele: (g: Gorev) => void; izinli: (a: GorevEylemi) => boolean; ek?: ReactNode;
 }) {
   if (!gorev) return null;
   const sinif = ['tc-ay1-gorev', gorev.pulse && 'tc-ay1-gorev-nabiz', gorev.quiet && 'tc-ay1-gorev-sessiz'].filter(Boolean).join(' ');
   return (
-    <div key={gorev.t} className={sinif} data-durum={tonDurumu(gorev.tone)} role="status">
+    // Görev değişince kart yeniden kurulur: eski düğmede başlayan basış yeni görevin düğmesine düşmez.
+    <div key={gorevKimligi(gorev)} className={sinif} data-durum={tonDurumu(gorev.tone)} role="status">
       <span className="tc-ay1-gorev-simge"><Simge ad={gorev.icon} /></span>
       <div className="tc-ay1-gorev-metin"><span className="tc-ay1-ust-yazi">Şimdi</span><b>{gorev.t}</b>{gorev.adimlar ? (
         <span className="tc-ay1-gorev-adimlar" aria-label="Numune yolu">
@@ -152,10 +155,11 @@ export function GorevKarti({ gorev, eylem, ertele, izinli, ek }: {
         </span>
       ) : null}<small>{gorev.d}</small>{ek}</div>
       {gorev.act2 && gorev.btn2 && izinli(gorev.act2) ? <Dugme tur="ikincil" onClick={() => eylem(gorev.act2!, gorev)}>{gorev.btn2}</Dugme> : null}
-      {gorev.btn && gorev.act && izinli(gorev.act) ? <Dugme simge="next" onClick={() => eylem(gorev.act!, gorev)}>{gorev.btn}</Dugme> : null}
+      {gorev.btn && gorev.act && izinli(gorev.act) ? <Dugme simge={gorev.act === 'madde' ? 'check' : 'next'} onClick={() => eylem(gorev.act!, gorev)}>{gorev.btn}</Dugme> : null}
       {gorev.dismiss ? (
         <button type="button" className="tc-ay1-gorev-ertele" onClick={() => ertele(gorev)} aria-label="Sonra hatırlat" title="10 dk sonra hatırlat"><Simge ad="x" /></button>
       ) : null}
+      {kalan > 0 ? <button type="button" className="tc-ay1-gorev-kalan" onClick={kalaniAc} aria-label={`${String(kalan)} görev daha`}>+{kalan}</button> : null}
     </div>
   );
 }
@@ -470,7 +474,7 @@ function SayimTusuDugmesi({ tus: t }: { tus: SayimTusu }) {
   return (
     <button type="button" className="tc-ay1-tus" data-tur={t.ton} data-duzeltme={t.simge === 'minus' || undefined} disabled={t.kapali} onClick={t.bas} aria-label={t.aria}>
       <Simge ad={t.simge} />{t.etiket}
-      {t.alt ? <span className="tc-ay1-tus-alt">{t.alt}</span> : null}
+      {t.alt ? <span className="tc-ay1-tus-alt" title={t.alt}>{t.alt}</span> : null}
     </button>
   );
 }
@@ -657,4 +661,6 @@ export interface TerminalUyarisi {
   eylem?: { etiket: string; yap: () => void }; kapat?: () => void;
   // 4696: tonu bilgi olsa da yüzen pencerede açılır (tuşların neden kapalı olduğunu söyleyen ileti gibi).
   acilir?: boolean;
+  // Şimdi satırı aynı şeyi yazıyor: listede durur, yüzmez.
+  satirda?: boolean;
 }

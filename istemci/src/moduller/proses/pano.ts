@@ -5,6 +5,7 @@ export const PANO_SUZGECLERI = [
   { deger: 'hepsi', baslik: 'Hepsi' },
   { deger: 'emirde-eksik', baslik: 'Açık emirde eksik' },
   { deger: 'yuksek-acik', baslik: 'Yüksek AP açık' },
+  { deger: 'aksiyon-geciken', baslik: 'Geciken aksiyon' },
   { deger: 'nc-onaysiz', baslik: 'NC onaysız ya da yok' },
   { deger: 'pfmea-yok', baslik: 'PFMEA yok' },
 ] as const;
@@ -14,6 +15,7 @@ const UYAR: Record<PanoSuzgeci, (s: ProsesPanoSatiri) => boolean> = {
   hepsi: () => true,
   'emirde-eksik': (s) => s.acikEmir > 0 && (s.rotaRevizyonu === null || s.nc === null || s.nc.onaysiz > 0 || s.pfmea === null),
   'yuksek-acik': (s) => (s.pfmea?.yuksekAcik ?? 0) > 0,
+  'aksiyon-geciken': (s) => (s.pfmea?.gecikenAksiyon ?? 0) > 0,
   'nc-onaysiz': (s) => s.nc === null || s.nc.onaysiz > 0,
   'pfmea-yok': (s) => s.pfmea === null,
 };
@@ -32,6 +34,7 @@ export const PFMEA_SUZGECLERI = [
   { deger: 'var', baslik: 'PFMEA var' },
   { deger: 'yuksek-acik', baslik: 'Yüksek AP açık' },
   { deger: 'aksiyon', baslik: 'Aksiyon açık' },
+  { deger: 'aksiyon-geciken', baslik: 'Geciken aksiyon' },
   { deger: 'yok', baslik: 'Başlatılmadı' },
 ] as const;
 export type PfmeaListeSuzgeci = (typeof PFMEA_SUZGECLERI)[number]['deger'];
@@ -41,15 +44,17 @@ const PFMEA_UYAR: Record<PfmeaListeSuzgeci, (s: ProsesPanoSatiri) => boolean> = 
   var: (s) => s.pfmea !== null,
   'yuksek-acik': (s) => (s.pfmea?.yuksekAcik ?? 0) > 0,
   aksiyon: (s) => (s.pfmea?.acikAksiyon ?? 0) > 0,
+  'aksiyon-geciken': (s) => (s.pfmea?.gecikenAksiyon ?? 0) > 0,
   yok: (s) => s.pfmea === null,
 };
 
 export const pfmeaListeSay = (satirlar: readonly ProsesPanoSatiri[], suzgec: PfmeaListeSuzgeci): number => satirlar.filter(PFMEA_UYAR[suzgec]).length;
 
-// PFMEA'sı olan parça önce, içinde açık yüksek öncelik çok olan önce; sonra parça koduna göre.
+// PFMEA'sı olan parça önce, içinde açık yüksek öncelik çok olan, sonra geciken aksiyonu çok olan önce; sonra parça koduna göre.
 export function pfmeaListeSuz(satirlar: readonly ProsesPanoSatiri[], suzgec: PfmeaListeSuzgeci, arama: string): ProsesPanoSatiri[] {
   return panoSuz(satirlar, 'hepsi', arama).filter(PFMEA_UYAR[suzgec]).sort((a, b) =>
     Number(b.pfmea !== null) - Number(a.pfmea !== null)
     || (b.pfmea?.yuksekAcik ?? 0) - (a.pfmea?.yuksekAcik ?? 0)
+    || (b.pfmea?.gecikenAksiyon ?? 0) - (a.pfmea?.gecikenAksiyon ?? 0)
     || a.malzeme.kod.localeCompare(b.malzeme.kod, 'tr'));
 }

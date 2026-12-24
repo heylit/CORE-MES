@@ -421,6 +421,8 @@ export const gorevSemasi = z.object({
   kanitNo: z.string().nullable(),
   kanitRev: z.string().nullable(),
   riskNotu: z.string().nullable(),
+  // 4967: PFMEA aksiyonundan açılan görevde parça; öteki görevlerde null.
+  pfmeaMalzemeNo: z.number().int().nullable(),
   adimToplam: z.number().int(),
   adimYapilan: z.number().int(),
   surum: surumSemasi,
@@ -510,7 +512,7 @@ export const gorevIcerikIzinleriSemasi = z.object({
 });
 export const gorevAyrintisiCevabi = z.object({
   gorev: gorevSemasi,
-  proje: z.object({ id: z.number().int(), kod: z.string(), ad: z.string() }).nullable(),  // 3842-1 b: projesiz toplantı görevinde null
+  proje: z.object({ id: z.number().int(), kod: z.string(), ad: z.string() }).nullable(),  // 3842-1 b: projesiz toplantı ve PFMEA görevinde null
   olaylar: z.array(gorevOlayiSemasi),
   izinler: gorevIzinleriSemasi,
   adimlar: z.array(gorevAdimiSemasi),

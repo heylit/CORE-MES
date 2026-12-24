@@ -5,32 +5,19 @@ import { YUZEN_BILDIRIM_MS, yuzenKimligi, yuzenler, yuzenSureliMi } from './kura
 import type { TerminalUyarisi } from './Parcalar.tsx';
 import './yuzen-bildirimler.css';
 
-// 4696: işin bildirimleri yerleşimi itmeyen yüzen karttır; hiçbir tuş bildirimle yer değiştirmez. 4749: kart, düğmesi olmayan yerdedir (yuva:
-// genişte sayı panelinin alt kenarı, telefonda iş kartının emir satırı); orada tek kartlık yer vardır, gerisi "+n" ile listede açılır. Engel
-// kapatılana kadar durur, uyarı kendiliğinden çekilir; ikisi de Bildirimler listesinde ve sayısında kalır. Pencere bağlı kaldığı sürece
-// kapatılan bildirim aynı işte yeniden açılmaz; durum kalkıp geri gelirse açılır.
+// 4696: işin bildirimleri yerleşimi itmeyen yüzen karttır; hiçbir tuş bildirimle yer değiştirmez. 4870: kartın tek yeri üst çubuktur (yuva);
+// orada tek kartlık yer vardır, gerisi "+n" ile listede açılır. Engel kapatılana kadar durur, uyarı kendiliğinden çekilir; ikisi de
+// Bildirimler listesinde ve sayısında kalır. Pencere bağlı kaldığı sürece kapatılan bildirim aynı işte yeniden açılmaz; durum kalkıp geri
+// gelirse açılır.
 
-// Pencere açıkken yuva perdenin ardındadır: kart pencerenin üstünde, kabuğun bildirim köşesinde durur (bildirim.css yeri pencereye göre seçer).
+// Pencere açıkken yuva perdenin ardındadır: kart görüntünün üst kenarında durur; pencere onun altında başlar
+// (yuzen-bildirimler.css), başlığı ve düğmeleri örtülmez.
 const pencereAcikMi = (): boolean => document.querySelector('body > .tc-perde') !== null;
 function pencereAboneligi(degisti: () => void): () => void {
   const gozcu = new MutationObserver(degisti);
   gozcu.observe(document.body, { childList: true });
   return () => { gozcu.disconnect(); };
 }
-// Telefonda sayfa kayınca ya da ekran alçalınca yuva görünmez olur; kart o sürece görünür alanın üstünde durur.
-const GORUNUR_ORAN = 0.9;
-function useGorunurde(el: HTMLElement | null): boolean {
-  const [gorunurde, gorunurdeYaz] = useState(true);
-  useEffect(() => {
-    gorunurdeYaz(true);
-    if (el === null || typeof IntersectionObserver === 'undefined') return undefined;
-    const gozcu = new IntersectionObserver((l) => { gorunurdeYaz((l[l.length - 1]?.intersectionRatio ?? 0) >= GORUNUR_ORAN); }, { threshold: [0, GORUNUR_ORAN] });
-    gozcu.observe(el);
-    return () => { gozcu.disconnect(); };
-  }, [el]);
-  return gorunurde;
-}
-
 export function YuzenBildirimler({ liste, is, ac, yuva, geriAlTusta, gizli = false }: {
   liste: readonly TerminalUyarisi[]; is: string; ac: () => void; geriAlTusta: boolean;
   // Yerin çizilmediği görünümde null olur ve kart bulunduğu düzenin kendi yerinde çizilir.
@@ -39,7 +26,6 @@ export function YuzenBildirimler({ liste, is, ac, yuva, geriAlTusta, gizli = fal
   gizli?: boolean;
 }) {
   const pencerede = useSyncExternalStore(pencereAboneligi, pencereAcikMi);
-  const yuvaGorunurde = useGorunurde(yuva);
   const [kapatilan, kapatilanYaz] = useState<ReadonlySet<string>>(new Set());
   const sayaclar = useRef(new Map<string, number>());
   const kapat = (kimlik: string) => kapatilanYaz((k) => new Set(k).add(kimlik));
@@ -68,7 +54,7 @@ export function YuzenBildirimler({ liste, is, ac, yuva, geriAlTusta, gizli = fal
   const kimlik = yuzenKimligi(is, u);
   const kapa = u.kapat ?? (() => kapat(kimlik));
   const kart = (
-    <div className={pencerede ? 'tc-bildirimler tc-ay1-yuzen' : 'tc-ay1-yuzen'} data-yuvada={!pencerede && yuva !== null && yuvaGorunurde ? '' : undefined} role="region" aria-label="Yeni bildirimler">
+    <div className={pencerede ? 'tc-bildirimler tc-ay1-yuzen' : 'tc-ay1-yuzen'} data-yuvada={!pencerede && yuva !== null ? '' : undefined} role="region" aria-label="Yeni bildirimler">
       <div key={kimlik} className="tc-ay1-yuzen-kart" data-durum={u.ton} data-ileti={u.kapat ? '' : undefined} role={u.ton === 'durdu' ? 'alert' : 'status'} aria-label={u.aria ?? u.metin}>
         <button type="button" className="tc-ay1-yuzen-metin" title={u.metin} onClick={() => { if (!u.kapat) kapat(kimlik); (u.ac ?? ac)(); }}>
           <Simge ad={u.simge} boyut="k" /><span>{u.metin}</span>
@@ -79,6 +65,6 @@ export function YuzenBildirimler({ liste, is, ac, yuva, geriAlTusta, gizli = fal
       </div>
     </div>
   );
-  const yer = pencerede ? document.body : yuvaGorunurde ? yuva : null;
+  const yer = pencerede ? document.body : yuva;
   return yer === null ? kart : createPortal(kart, yer);
 }

@@ -343,3 +343,15 @@ export async function fasonSiparisTedarikcileri(db: Db, isEmriIdleri: readonly n
 export type { FasonIsEmriSiparisi } from './sorgular.ts';
 export const fasonIsEmriSiparisleri = (db: Db, isEmriIdleri: readonly number[]): Promise<sorgu.FasonIsEmriSiparisi[]> =>
   isEmriIdleri.length === 0 ? Promise.resolve([]) : sorgu.fasonIsEmriSiparisleriOku(db, isEmriIdleri);
+
+// 4947: Logo'ya gitmeyen belgenin numarası, firması, günü ve ekrandaki yeri; yetki ve fiyat çağıranda (tutar hiç okunmaz).
+export type { LogoBelgeBasligiTuru } from './sorgular.ts';
+export async function logoBelgeBasliklari(
+  db: Db, tur: sorgu.LogoBelgeBasligiTuru, idler: readonly number[],
+): Promise<Map<number, { no: string; tarih: string | null; firmaId: number | null; yol: string | null }>> {
+  if (idler.length === 0) return new Map();
+  return new Map((await sorgu.logoBelgeBasliklari(db, tur, idler)).flatMap((b) => (b.no === null ? [] : [[b.id, {
+    no: b.no, tarih: b.tarih, firmaId: b.firmaId,
+    yol: b.talepId === null ? null : b.teklifId === null ? `/satin-alma/talepler?talep=${b.talepId}` : `/satin-alma/siparisler?talep=${b.talepId}&siparis=${b.teklifId}`,
+  }] as const])));
+}

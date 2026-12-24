@@ -1735,6 +1735,25 @@ export function logoSiraEslemesi(
   );
 }
 
+// 4947: gönderim sırasının belgesi (izleme satırının numarası, firması ve günü). Sıra kimliği belge kimliği değildir; tutar okunmaz.
+export function logoSiraBasliklari(
+  db: Db, tur: 'teklif' | 'siparis', siraIdler: readonly number[],
+): Promise<{ siraId: number; belgeId: number; no: string; surumNo: number | null; firmaId: number | null; tarih: string | null }[]> {
+  return db.sorgu(
+    tur === 'teklif'
+      ? `SELECT g.id AS "siraId", t.id AS "belgeId", t.no, g.surum_no AS "surumNo", t.firma_id AS "firmaId",
+                (v.olusturma AT TIME ZONE 'Europe/Istanbul')::date::text AS tarih
+           FROM siparisler_logo_gonderim g
+           JOIN siparisler_teklif t ON t.id = g.teklif_id
+           LEFT JOIN siparisler_teklif_surumu v ON v.teklif_id = g.teklif_id AND v.surum_no = g.surum_no
+          WHERE g.tur = 'teklif' AND g.id = ANY($1::int[])`
+      : `SELECT g.id AS "siraId", s.id AS "belgeId", s.no, NULL::int AS "surumNo", s.firma_id AS "firmaId", s.siparis_tarihi::text AS tarih
+           FROM siparisler_logo_gonderim g JOIN siparisler_siparis s ON s.id = g.siparis_id
+          WHERE g.tur = 'siparis' AND g.id = ANY($1::int[])`,
+    [siraIdler],
+  );
+}
+
 // ---- 3427-4 a: onaylı siparişin sürümleri (SIP-40) ----
 
 // Başlığın değişebilen alanları; firma, para birimi ve sipariş tarihi kural gereği aynıdır. Yalnız onaylı yazılır.

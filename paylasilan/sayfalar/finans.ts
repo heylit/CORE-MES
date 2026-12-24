@@ -17,7 +17,7 @@ export const FINANS_IKINCI_MENU = {
   cerceveli: true,
   sayacUcu: '/finans/menu-sayaclari',
   gruplar: [
-    { maddeler: [
+    { baslik: 'Kayıt', maddeler: [
       { anahtar: 'ana-sayfa', baslik: 'Pano', yol: '/finans', simge: 'gauge', islem: 'finans.oku' },
       { anahtar: 'kayitlar', baslik: 'Kayıtlar', yol: '/finans/kayitlar', simge: 'list', islem: 'finans.oku' },
       { anahtar: 'firmalar', baslik: 'Firmalar', yol: '/finans/firmalar', simge: 'user', islem: 'musteri-tedarikci.oku' },
@@ -25,12 +25,12 @@ export const FINANS_IKINCI_MENU = {
       // 3971: ikinci kişi onayı; karar finans.onay, talep ve uygulama talep edenin.
       { anahtar: 'onaylar', baslik: 'Onaylar', yol: '/finans/onaylar', simge: 'clipboard-check', islem: 'finans.oku' },
     ] },
-    { baslik: 'Plan', maddeler: [
+    { baslik: 'Nakit', maddeler: [
       { anahtar: 'nakit', baslik: 'Nakit planı', yol: '/finans/nakit', simge: 'chart', islem: 'finans.oku' },
       { anahtar: 'butce', baslik: 'Bütçe', yol: '/finans/butce', simge: 'target', islem: 'finans.oku' },
       { anahtar: 'vergi', baslik: 'Vergi takvimi', yol: '/finans/vergi', simge: 'clock', islem: 'finans.oku' },
     ] },
-    { baslik: 'Raporlar', maddeler: [
+    { baslik: 'Rapor', maddeler: [
       { anahtar: 'durum', baslik: 'Durum ve öneriler', yol: '/finans/durum', simge: 'eye', islem: 'finans.oku' },
       { anahtar: 'gelir-tablosu', baslik: 'Gelir tablosu', yol: '/finans/gelir-tablosu', simge: 'grid', islem: 'finans.oku' },
       { anahtar: 'karar-araclari', baslik: 'Karar araçları', yol: '/finans/karar-araclari', simge: 'tool', islem: 'finans.oku' },
@@ -39,7 +39,7 @@ export const FINANS_IKINCI_MENU = {
       // 3675 D3: Logo faturaları ile finans faturalarının karşılaştırması; yalnız okuma, Logo okuması açıksa dolar.
       { anahtar: 'logo-uyum', baslik: 'Logo uyumu', yol: '/finans/logo-uyum', simge: 'sort', islem: 'finans.oku' },
     ] },
-    { baslik: 'Sistem', maddeler: [
+    { baslik: 'Maliyet ve ayar', maddeler: [
       { anahtar: 'genel-gider', baslik: 'Genel gider oranı', yol: '/finans/genel-gider', simge: 'tag', islem: 'finans.maliyet-oku' },
       { anahtar: 'saatlik-maliyet', baslik: 'Saatlik maliyetler', yol: '/finans/saatlik-maliyet', simge: 'lira', islem: 'finans.maliyet-oku' },
       // 4106 a: satın alınan malzemenin birim maliyeti (Reçete ve Rota > Malzemeler'den taşındı).

@@ -11,11 +11,13 @@ import * as sorgular from './sorgular.ts';
 export type { EmirCizimDurumu, PeriyodikBakimPlani } from './kurallar.ts';
 // 4248 E1: adımın ilk parça isteği (terminal sayımıyla aynı kural); Üretim akışı elle girişi kablolama.ts ile alır.
 export { adimIlkParcaIstegi } from './servis.ts';
+// 4901: karar bekleyen adımın kapıları; Kalite Merkezi ilk parça kararını buna göre verir (kablolama).
+export { adimKapilari } from './servis.ts';
 // 4248 G4: Üretim akışının terminal satırları (CORE'a yazılamayan kayıtlar); kapsam ve gizli türler TMI yansımaları listesiyle aynı.
 // Yetkiyi (arkon.yansima-oku) çağıranın ucu denetler.
 export { uretimAkisiYansimalari, type UretimAkisiYansimasi } from './servis.ts';
 // 4479 D3: arşive alınan emrin terminal sonuç belgeleri kapanır (emir iptal olayı).
-export { adimYenidenAcildiSonucunuAc, emirIptalSonuclariniKapat, isEmirleriPaketIletisiGonder } from './servis.ts';
+export { adimYenidenAcildiSonucunuAc, emirIptalSonuclariniKapat, isEmirleriPaketIletisiGonder, sayilmisAyrildiSayimdanDus } from './servis.ts';
 
 // Arkon terminal olayı: `istasyonKodu` Arkon'un `machine` alanıdır ve TMI istasyon kodudur (makine kodu değil); kod çözülemediyse
 // `istasyonId` boştur. Yetki ve veri kapsamı çağıran ucun işidir: bu okuma kişiye göre süzmez.

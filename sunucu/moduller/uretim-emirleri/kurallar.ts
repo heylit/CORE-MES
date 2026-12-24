@@ -652,7 +652,7 @@ export const TELAFI_IPTAL = 'İptal edilmiş emre telafi açılmaz.';
 export const TELAFI_ARSIV = 'Arşivdeki emre telafi açılmaz.';
 export const TELAFI_ROTASIZ = 'Kaynak emrin rotası yok; telafi emri aynı rotayla açılır. Emri Üretim Emirleri\'nden elle açın.';
 export const TELAFI_ROTA_YURURLUKTE_DEGIL = 'Kaynak emrin rotasının yürürlükte revizyonu yok; önce rotayı yürürlüğe alın.';
-export const TELAFI_SMARTES = 'Emir SmartES\'ten geldi; telafisi CORE\'da açılmaz, eksiği için SmartES\'te emir açın.';
+export const TELAFI_SMARTES = 'Emri SmartES yönetiyor; telafisi CORE\'da açılmaz. Eksiği için SmartES\'te emir açın ya da emri CORE\'a devralın.';
 export const TELAFI_PARTIDE = 'Emir partilere dağıtıldı; partide çıkan hurdanın telafisi partinin sayfasından açılır.';
 export const TELAFI_KAYNAK_DEGISTI = 'Emir bu sırada başka emirle birleşti; sayfayı yenileyip yeniden deneyin.';
 export const telafiFazlaIletisi = (onerilen: number): string =>
@@ -665,11 +665,11 @@ export const telafiOnerisi = (x: { hurda: number; red: number; onceki: number; f
   Math.max(0, x.hurda + x.red - x.fazla - x.onceki);
 // Dağıtılmış ana emir yalnız kendi hurdasının (dağıtımdan önce çıkan) kaynağıdır; kendi eksiği yoksa telafi partilerdedir.
 export function telafiEngeli(
-  e: { durum: string; arsiv: boolean; kaynakRotaRevizyonId: number | null; acilisKaynagi?: string | null; ustKayit?: boolean }, onerilen: number,
+  e: { durum: string; arsiv: boolean; kaynakRotaRevizyonId: number | null; smartesYonetiyor?: boolean; ustKayit?: boolean }, onerilen: number,
 ): string | null {
   if (e.durum === 'iptal') return TELAFI_IPTAL;
   if (e.arsiv) return TELAFI_ARSIV;
-  if (e.acilisKaynagi === 'smartes') return TELAFI_SMARTES;
+  if (e.smartesYonetiyor === true) return TELAFI_SMARTES;
   if (e.kaynakRotaRevizyonId === null) return TELAFI_ROTASIZ;
   return e.ustKayit === true && onerilen === 0 ? TELAFI_PARTIDE : null;
 }
@@ -1496,6 +1496,7 @@ export const ROTALI_EMIR_ADIMI = 'Rotalı emrin adımları rotadan gelir.';
 export const ROTASIZ_ADIM_BASLAMIS = 'Yalnız başlamamış adım düzenlenir ya da silinir.';
 export const IS_EMRI_SIPARISE_BAGLI = 'Bu iş emri bir satın alma siparişine bağlı; önce siparişteki iş emri bağını kaldırın.';
 export const IS_EMRI_STOK_HAREKETLI = 'Bu iş emrinin stok hareketi var, silinemez.';
+export const IS_EMRI_SMARTESE_BAGLI = "SmartES'teki iş emrine bağlı adım silinmez; SmartES adedi bu adıma yazılır.";
 export const IS_EMRI_MALIYETI_DONDURULMUS = 'Bu iş emrinin maliyeti projede dondurulmuş, silinemez.';
 export const IS_EMRI_BAGLI_KAYIT = 'Bu iş emrine başka bir kayıt bağlı; önce o bağı kaldırın.';
 

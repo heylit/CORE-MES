@@ -15,6 +15,7 @@ import {
   binde, DOGRUDAN_SEVK_GERI_ALMA, bindenMetin, dusumKarari, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
   cikisKaliteKarari, kaliteDegisimiEngeli, kaliteKarariHareketiMi, karantinaEngeli, gozTamSayildiMi, eksiKaliteEngeli, statuKartEngeli, sevkTeslimIsi, faturaliSevkEngeli, sevkCikisEngeli,
   sktGecmisMi, SKT_GECMIS_ONAY_GEREKLI, sifirlamaKartEngeli, firmaKonumuMu, fasonRedBolumleri,
+  ayniSatirIkiKezMi, sayimFazlasiEngeli, SAYIM_FAZLASI_ONAY_ENGELI,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
@@ -377,6 +378,9 @@ export async function emirMalzemeFisleri(db: Db, emirIdler: readonly number[]): 
 export async function sayimYap(db: Db, kisiId: number, g: SayimKomutu, gunluk?: Gunluk): Promise<SayimCevabi> {
   const konumId = Number(g.konumId);
   await aktifKonum(db, konumId, 'konumId');
+  if (ayniSatirIkiKezMi(g.satirlar.map((s) => ({ malzemeId: Number(s.malzemeId), partiId: s.partiId === null ? null : Number(s.partiId) })))) {
+    throw dogrulama('Aynı malzeme ve lot iki satırda sayılmış; sayfayı yenileyip yalnız serbest parçayı sayın.', 'satirlar');
+  }
   const esik = await sorgular.konumunSayimEsigi(db, konumId);
   const hareketIdler: number[] = [];
   let onayaGiden = 0;
@@ -391,6 +395,10 @@ export async function sayimYap(db: Db, kisiId: number, g: SayimKomutu, gunluk?: 
         throw cakisma('Sayım sırasında bu gözün stoğu değişti; gözü yeniden açıp sayın.', { malzemeId, partiId, guncel: sistem });
       }
       const f = sayimFarki(sistem, s.sayilanMiktar);
+      if (f.tur === 'sayim_fazla' && binde(s.sayilanMiktar) > 0n && await sorgular.gozdeBaskaDurumVar(db, { malzemeId, konumId, partiId })) {
+        const o = await malzemeOzeti(db, malzemeId);
+        throw cakisma(sayimFazlasiEngeli(o?.ad ?? o?.kod ?? `Kart ${String(malzemeId)}`), { malzemeId, partiId });
+      }
       if (f.tur === 'yok') continue;
       if (sayimOnayaGiderMi(sistem, s.sayilanMiktar, esik)) {
         // Onayda yazılamayacak fark beklemeye alınmaz: hizmet kartı bakiye açmaz (KD-013).
@@ -409,7 +417,9 @@ export async function sayimYap(db: Db, kisiId: number, g: SayimKomutu, gunluk?: 
       await bakiyeDegistir(db, { malzemeId, konumId, partiId, fark: f.tur === 'sayim_fazla' ? binde(f.miktar) : -binde(f.miktar) });
     }
     const sayilanlar = g.satirlar.map((s) => ({ malzemeId: Number(s.malzemeId), partiId: s.partiId === null ? null : Number(s.partiId) }));
-    if (gozTamSayildiMi(await sorgular.konumBakiyeleri(db, konumId), sayilanlar)) await sorgular.konumSayildi(db, konumId);
+    // İşlem görmüş ve kalitesi serbest olmayan satır bu sayıma girmez (5003); gözün sayılmış olmasını da bekletmez.
+    const serbestler = (await sorgular.konumBakiyeleri(db, konumId)).filter((b) => b.statuId === null && b.kaliteDurumu === 'serbest');
+    if (gozTamSayildiMi(serbestler, sayilanlar)) await sorgular.konumSayildi(db, konumId);
   });
   if (onayaGiden > 0) await sayimOnayBekliyorBildir(db, kisiId, gunluk);
   return { hareketIdler, farkSayisi: hareketIdler.length, onayaGiden };
@@ -434,7 +444,7 @@ export async function sayimFarklari(db: Db): Promise<SayimFarklariCevabi> {
       sistemMiktar: f.sistemMiktar, sayilanMiktar: f.sayilanMiktar, fark: bindenMetin(binde(f.sayilanMiktar) - binde(f.sistemMiktar)), guncelMiktar: f.guncelMiktar,
       sayanKisiId: f.sayanKisiId, sayanAd: kisiler.get(f.sayanKisiId) ?? null, sayimZamani: f.sayimZamani, durum: f.durum,
       kararAd: f.kararKisiId === null ? null : kisiler.get(f.kararKisiId) ?? null, kararZamani: f.kararZamani, kararNotu: f.kararNotu, hareketId: f.hareketId, surum: f.surum,
-      kaynak: f.kaynak, neden: f.neden, aciklama: f.aciklama, dortGozsuz: f.dortGozsuz, acikEmirNo: acikEmirNo(f),
+      kaynak: f.kaynak, neden: f.neden, aciklama: f.aciklama, dortGozsuz: f.dortGozsuz, acikEmirNo: acikEmirNo(f), baskaDurumda: f.baskaDurumda,
     })),
     dortGoz: await sistemAyariOku(db, 'stok.sayim-dort-goz'),
     esikler: await sorgular.sayimEsikleri(db),
@@ -475,6 +485,7 @@ export async function sayimFarkiOnayYaz(db: Db, kisiId: number, id: number, g: {
     if (f.kaynak === 'sifirlama' && binde(b?.miktar ?? '0') !== binde(f.sistemMiktar)) {
       throw cakisma(`${f.konumKod}: sıfırlamaya gönderildikten sonra stok değişti (${bindenMetin(binde(b?.miktar ?? '0'))}); farkı reddedip yeniden gönderin.`, { id: f.id });
     }
+    if (f.kaynak === 'sayim' && fark > 0n && binde(f.sayilanMiktar) > 0n && await sorgular.gozdeBaskaDurumVar(db, f, f.sayimZamani)) throw cakisma(SAYIM_FAZLASI_ONAY_ENGELI, { id: f.id });
     const yon = fark > 0n ? { tur: 'sayim_fazla' as const, hedefKonumId: f.konumId } : { tur: 'sayim_eksik' as const, kaynakKonumId: f.konumId };
     const hareketId = await sorgular.hareketYaz(db, hareket({
       ...yon, malzemeId: f.malzemeId, miktar: bindenMetin(fark < 0n ? -fark : fark), kisiId, partiId: f.partiId, partiSecimi: f.partiId === null ? null : 'kisi',

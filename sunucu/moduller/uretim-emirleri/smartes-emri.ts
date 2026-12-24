@@ -4,7 +4,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { uretimEmriAc } from './is-emri-servis.ts';
 import type { UretimEmriGirdisi } from './is-emri-servis.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
-import { adimaSmartesBagla, smartesBagliAdimlar, smartesKaynakliEmirIdleri } from './sorgular.ts';
+import { adimaSmartesBagla, smartesBagliAdimlar, smartesKaynakliEmirIdleri, smartesYonetilenEmirIdleri } from './sorgular.ts';
 
 // 4531 D3: SmartES'ten gelen grubun CORE emri. Emir olağan açılış komutundan geçer (numara, adımlar, yetki, açıldı olayı aynı); kaynak
 // 'smartes' ve SmartES numarası başlığa, her adımın SmartES satırı adıma bağlanır. adimSmartesIdleri adımların sırasıyla aynıdır; null
@@ -30,7 +30,13 @@ export async function smartesAdimlari(db: Db, smartesIdleri: readonly number[]):
   return new Map((await smartesBagliAdimlar(db, smartesIdleri)).map((r) => [r.smartesId, { isEmriId: r.isEmriId, emirId: r.emirId }]));
 }
 
-// Verilenlerden SmartES kaynaklı emirler: SmartES'e geri gönderilmez, plan canlıya almada atlanır.
+// Verilenlerden SmartES'ten gelmiş emirler (yöneten kim olursa olsun): SmartES'e yeniden açılmaz, yeniden alınmaz.
+// Devralınan emirden bölünen parti ve kol da sayılır: işin SmartES'te zaten iş emri vardır.
 export async function smartesKaynakliEmirler(db: Db, emirIdleri: readonly number[]): Promise<Set<number>> {
   return new Set(emirIdleri.length === 0 ? [] : await smartesKaynakliEmirIdleri(db, emirIdleri));
+}
+
+// 4850: verilenlerden SmartES'in yönettikleri: plan canlıya almada emre yazmaz.
+export async function smartesYonetilenEmirler(db: Db, emirIdleri: readonly number[]): Promise<Set<number>> {
+  return new Set(emirIdleri.length === 0 ? [] : await smartesYonetilenEmirIdleri(db, emirIdleri));
 }

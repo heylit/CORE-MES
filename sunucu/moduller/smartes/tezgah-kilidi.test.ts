@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { DevralmaOnizlemesi } from '#paylasilan/sozlesme/smartes-devralma.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -13,6 +14,7 @@ import { ADIM_BASLAMIS, emirAkisKaydi, emirBaslat, emirBitir, emirDevam, emirDur
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { HAREKET_ILETILERI, listeKayitlari, tezgahBirakmaAni, type RedKaydi, type TezgahSatiri } from './kurallar.ts';
+import { devral as emriDevral } from './devralma.ts';
 import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
 import { acikIsTuru, hareketleriYaz, hurdaOnayinaAl, okumaTuru, terminaldekindenBaskaIs, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
@@ -194,7 +196,7 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
     const st = (k: Kurulum, y: Yer, id: number, ok: number, bas: number, bit: number | null = null, ek: Record<string, string> = {}) =>
       satir(k, y.no, id, ok, bas, bit, { MACHINE_CODE: y.kod, ...ek });
     const onay = async (y: Yer) => {
-      const c = await istek('POST', `/kalite-merkezi/ilk-parca/${y.emirId}/karar`, { karar: 'onay', isEmriId: y.adim });
+      const c = await istek('POST', `/kalite-merkezi/ilk-parca/${y.emirId}/karar`, { karar: 'onay', gerekce: 'ORN: kontrol planı yok', isEmriId: y.adim });
       assert.equal(c.statusCode, 200, c.body);
     };
     const saglam = async (y: Is) => (await vt().tek<{ n: number }>("SELECT coalesce(sum(adet), 0)::int AS n FROM uretim_sayimi WHERE is_emri_id = $1 AND tur = 'saglam'", [y.adim]))!.n;
@@ -976,6 +978,47 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       assert.deepEqual(await ozet(), [0, 0, 0, 5, 0]);
     });
 
+    const coreaDevral = async (k: Kurulum, sayim: 'durdur' | 'al') => {
+      const { ozetler, adimlar } = (await istek('GET', `/smartes/devralma/${k.smartes.emirId}`)).json() as DevralmaOnizlemesi;
+      const y = await yon();
+      const an = simdi;
+      await vt().tx((db) => emriDevral(db, y, k.smartes.emirId, { sayim, adet: 'kalsin', gerekce: 'ORN gerekçe', ozet: ozetler.kalsin }, () => new Date(an))); // saat-serbest: sahte saat
+      return adimlar.find((a) => a.isEmriId === k.smartes.adim)!;
+    };
+
+    test('4850 T38, T39: devralınca terminal işi kararı bekleyen adet de kapanır; "yazma" denen adet "SmartES adedine getir"de önerilmez', async () => {
+      const { k, id, bas } = await devralinmis();
+      await oku([satir(k, k.smartes.no, id, 5, bas)]);
+      const [onay] = await onayIdleri(id);
+      assert.equal((await karar('reddet', [onay!])).islenen, 1);
+      await oku([satir(k, k.smartes.no, id, 8, bas)]);
+      assert.deepEqual(await onaylar(id), ['5:reddedildi', '3:bekliyor:terminal-isi']);
+      await sahip().sorgu("UPDATE smartes_is_emri SET uretilen = 8, taban_yazilan = 0, gecmis_sayim_bitti = now(), son_okuma = '2026-01-01' WHERE adim_id = $1", [k.smartes.adim]);
+      await sahip().sorgu('UPDATE smartes_is_emri SET taban_yazilan = 0 WHERE takip_no = (SELECT takip_no FROM smartes_is_emri WHERE adim_id = $1)', [k.smartes.adim]);
+      await ayar('smartes.is-emri-senkronu', true);
+      const a = await coreaDevral(k, 'durdur');
+      assert.deepEqual([a.smartes, a.bekleyen, a.eklenecek], [8, 3, 3], '5 terminalde sayıldı');
+      assert.deepEqual(await onaylar(id), ['5:reddedildi', '3:kapandi']);
+      assert.equal(await saglam(k.smartes), 0);
+    });
+
+    test('4850 T66: devralınan işin tezgâhı, SmartES o işi göstermeyi sürdürse de terminal işi bitince geri açılmaz; seçim Al iken de', async () => {
+      for (const sayim of ['durdur', 'al'] as const) {
+        const k = await kur();
+        const [id, bas] = [yeniId(), simdi];
+        await oku([satir(k, k.smartes.no, id, 0, bas)]);
+        assert.deepEqual((await acikIs(k)).map((x) => x.emir), [k.smartes.emirId]);
+        await coreaDevral(k, sayim);
+        assert.deepEqual(await acikIs(k), []);
+        simdi += DK;
+        assert.equal(await baslat(k), null);
+        simdi += DK;
+        await terminalBirak(k);
+        for (let i = 0; i < 2; i += 1) await oku([satir(k, k.smartes.no, id, 0, bas)]);
+        assert.deepEqual(await acikIs(k), [], sayim);
+      }
+    });
+
     test('terminal işinden önce biten üretim doğrudan yazılır; bir dakika sonrasına taşan tamamıyla onaya düşer', async () => {
       const once = await devralinmis();
       await oku([satir(once.k, once.k.smartes.no, once.id, 5, once.bas, once.devirAni)]);
@@ -1243,7 +1286,7 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
     // İlk parça kararı gelmeden önceki operasyon bitmez; karar da emri değiştirir.
     const ilkParcaOnayi = async (k: Kurulum, adim?: number) => {
       const isEmriId = adim ?? (await vt().tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira LIMIT 1', [k.smartes.emirId]))!.id;
-      const c = await istek('POST', `/kalite-merkezi/ilk-parca/${k.smartes.emirId}/karar`, { karar: 'onay', isEmriId });
+      const c = await istek('POST', `/kalite-merkezi/ilk-parca/${k.smartes.emirId}/karar`, { karar: 'onay', gerekce: 'ORN: kontrol planı yok', isEmriId });
       assert.equal(c.statusCode, 200, c.body);
     };
     const surum = async (id: number) => (await vt().sorgu<{ x: string }>('SELECT xmin::text AS x FROM smartes_hareket WHERE smartes_id = $1 ORDER BY sira', [id])).map((h) => h.x);

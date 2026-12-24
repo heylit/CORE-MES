@@ -10,7 +10,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { GIRIS_ANAHTARI } from './yeni/bugun/GirisKarari.tsx';
 import { HATALI_ANAHTARI } from './yeni/hatali/ortak.ts';
-import { ILK_PARCA_ANAHTARI } from './yeni/bugun/IlkParcaKarari.tsx';
+import { ILK_PARCA_ANAHTARI, ilkParcaGovdesi } from './yeni/bugun/IlkParcaKarari.tsx';
 import { alanAnahtari, dslCoz, formEksikleri, formSonucu, tabloSatirlari, type DslAlani, type DslBolumu, type FormIcerigi } from './yeni/formlar/dsl.ts';
 import { formListesi, terminalFormlari, type ListedekiForm } from './yeni/formlar/sablonlar.ts';
 import { bugun } from './yeni/kurallar.ts';
@@ -61,10 +61,10 @@ export function useKaliteKuyrugu(): KaliteKuyrugu {
 
 export interface GerekceliKarar<K extends string> { karar: K; ciddiyet: Ciddiyet; not: string }
 
-// Gönderimden önceki eksik, sunucudaki kuralın aynısı: şartlı kabulde şart, müşteri iadesinde her kararda gerekçe yazılır (4892).
-// Öteki kararlarda gerekçe isteğe bağlıdır.
-export function kararEksigi(karar: string, not: string, iade = false): string | null {
-  if (iade && karar !== 'sartli_kabul' && not.trim() === '') return 'Müşteri iadesinde gerekçe yazılır.';
+// Gönderimden önceki eksik, sunucudaki kuralın aynısı: şartlı kabulde şart, müşteri iadesinde her kararda gerekçe (4892), ilk parçada
+// gerekçe isteyen kararda gerekçe yazılır (4901). Öteki kararlarda gerekçe isteğe bağlıdır.
+export function kararEksigi(karar: string, not: string, zorunlu: 'ilk-parca' | 'iade' | null = null): string | null {
+  if (zorunlu !== null && karar !== 'sartli_kabul' && not.trim() === '') return zorunlu === 'iade' ? 'Müşteri iadesinde gerekçe yazılır.' : 'Gerekçe seçin ya da yazın.';
   return karar === 'sartli_kabul' && not.trim() === '' ? 'Şartlı kabulde şart yazılır.' : null;
 }
 
@@ -74,7 +74,7 @@ const secenek = (d: { istekKimligi: string; zamanAsimiMs: number; sinyal?: Abort
 
 export interface KaliteKarari {
   bekliyor: boolean;
-  ilkParca: (emir: IlkParcaBekleyeni, karar: 'onay' | 'ret') => Promise<KmIlkParcaCevabi>;
+  ilkParca: (emir: IlkParcaBekleyeni, karar: 'onay' | 'ret', gerekce?: string) => Promise<KmIlkParcaCevabi>;
   hatali: (kayit: HataliBekleyeni, k: GerekceliKarar<HataliKarari>) => Promise<KmHataliKararCevabi>;
   gkk: (kayit: GirisBekleyeni, miktar: { kabul: string; hatali: string; not: string }) => Promise<KmGirisCevabi>;
   giris: (kayit: GirisBekleyeni, k: GerekceliKarar<KmGirisKarari>) => Promise<KmGirisCevabi & { ncrNo: string | null }>;
@@ -94,11 +94,14 @@ export function useKaliteKarari(): KaliteKarari {
   const calistir = <T,>(f: () => Promise<T>): Promise<T> => m.mutateAsync(f) as Promise<T>;
   return {
     bekliyor: m.isPending,
-    ilkParca: (emir, karar) => calistir(async () => {
-      const c = await tekrarKorumaliGonder((d) => api.post<KmIlkParcaCevabi>(`/kalite-merkezi/ilk-parca/${String(emir.uretimEmriId)}/karar`,
-        emir.isEmriId === null ? { karar } : { karar, isEmriId: emir.isEmriId }, secenek(d)));
-      yenile(ILK_PARCA_ANAHTARI);
-      return c;
+    ilkParca: (emir, karar, gerekce) => calistir(async () => {
+      try {
+        return await tekrarKorumaliGonder((d) => api.post<KmIlkParcaCevabi>(`/kalite-merkezi/ilk-parca/${String(emir.uretimEmriId)}/karar`,
+          ilkParcaGovdesi(emir, karar, gerekce), secenek(d)));
+      } finally {
+        // Reddedilen karar da yeniler: ölçü bu arada değişmiş olabilir.
+        yenile(ILK_PARCA_ANAHTARI);
+      }
     }),
     hatali: (kayit, k) => calistir(async () => {
       const govde = { karar: k.karar, ciddiyet: k.ciddiyet, not: k.not.trim() || null, ncrKimlik: yeniKimlik('ncr') };

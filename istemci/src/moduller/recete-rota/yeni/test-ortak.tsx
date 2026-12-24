@@ -134,7 +134,7 @@ export function rrAc(adres = '/recete-rota') {
           <Routes>
             {SEKMELER.map((s) => <Route key={s.yol} path={s.yol} element={<ReceteRotaYeni />} />)}
             {/* 4099: Şartname ve talimatlar Proses menüsündedir; sayfa bu modülün bileşenidir. */}
-            <Route path="/proses/sartnameler" element={<ProsesSartnameleri />} />
+            <Route path="/proses/tanimlar/sartnameler" element={<ProsesSartnameleri />} />
             {/* Eski adres modülün gerçek yönlendirmesiyle (rotalar.tsx) sınanır. */}
             {rotalar.filter((r) => r.yol === '/recete-rota/sartnameler' || r.yol === '/recete-rota').map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}
             {/* Yönlendiricide bölümü olmayan adres yoktur; ekranın kendi reddi bununla sınanır. */}
@@ -145,6 +145,7 @@ export function rrAc(adres = '/recete-rota') {
             <Route path="/taleplerim" element={<GidilenAdres />} />
             {/* 4352: "YM kartı oluştur" Malzeme Ekle'ye adresle gider. */}
             <Route path="/malzemeler/yeni" element={<GidilenAdres />} />
+            <Route path="/malzemeler" element={<GidilenAdres />} />
             <Route path="*" element={<p>Başka sayfa</p>} />
           </Routes>
         </MemoryRouter>

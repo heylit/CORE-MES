@@ -105,10 +105,9 @@ export function emirAdimlari(d: Durum, o: Emir): EmirAdimi[] {
 export const emirAraligi = (o: Pick<Emir, 'kol'>, adimSayisi: number): { ilk: number; son: number } =>
   (o.kol ? { ilk: o.kol.n + 1, son: o.kol.m - 1 } : { ilk: 1, son: adimSayisi });
 
-// Adımın durumu: anahtar `<emir>|root|<emrin iş emri sırası>`; kolda iş emri sırası rota adımından ayrılma adımı kadar kayar.
-export function adimDurumu(o: Pick<Emir, 'id' | 'kol'>, rotaSirasi: number, opStatus: Record<string, 'calisiyor' | 'tamam'>): 'bekliyor' | 'calisiyor' | 'tamam' {
-  const sira = o.kol ? rotaSirasi - o.kol.n : rotaSirasi;
-  return opStatus[`${o.id}|root|${String(sira)}`] ?? 'bekliyor';
+// Adımın durumu: anahtar `<emir>|root|<adımın rotadaki yeri>`; bölünen emirde de rotadaki yerdir (5006).
+export function adimDurumu(o: Pick<Emir, 'id'>, rotaSirasi: number, opStatus: Record<string, 'calisiyor' | 'tamam'>): 'bekliyor' | 'calisiyor' | 'tamam' {
+  return opStatus[`${o.id}|root|${String(rotaSirasi)}`] ?? 'bekliyor';
 }
 
 // Çok katmanlı emirde alt düğüm adımları da emrin işidir: kökün rotasında yer almadıkları için emrin düğüm kaydından ayrıca sayılır.
@@ -356,10 +355,10 @@ const sayiMetni = (n: number): string => n.toLocaleString('tr-TR', { maximumFrac
 // 4282: mevcut emirde dağıtılacak adet, sunucunun kuralıyla (bölünen adım bitmemiş ilk adımdır): elde (ilk adımda emir miktarı, sonra
 // önceki biten adımın sağlamı) eksi o adımda sayılmış adet. Sayılmış adet ana emirde kalır. Kesin toplamı sahibi denetler.
 export function dagitimHedefi(
-  o: Pick<Emir, 'id' | 'kol' | 'qty'>, siralar: readonly number[], opStatus: Record<string, 'calisiyor' | 'tamam'>,
+  o: Pick<Emir, 'id' | 'qty'>, siralar: readonly number[], opStatus: Record<string, 'calisiyor' | 'tamam'>,
   opProg: Record<string, number>, opSaglam: Record<string, number>,
 ): { dagitilacak: number; islenen: number } {
-  const anahtar = (j: number) => `${o.id}|root|${String(o.kol ? j - o.kol.n : j)}`;
+  const anahtar = (j: number) => `${o.id}|root|${String(j)}`;
   const bolunen = siralar.find((j) => adimDurumu(o, j, opStatus) !== 'tamam');
   if (bolunen === undefined) return { dagitilacak: 0, islenen: 0 };
   const onceki = [...siralar].reverse().find((j) => j < bolunen);
@@ -500,7 +499,7 @@ export function surectekiMalzeme(d: Pick<DurumCevabi, 'emirler' | 'routes' | 'ro
       : [...(rota?.steps ?? [])].sort((a, b) => a.seq - b.seq).map((a) => ({ opNo: a.opNo, bagimsiz: a.dep === 'bagimsiz' }));
     const ilk = o.kol ? o.kol.n + 1 : 1;
     const son = o.kol ? o.kol.m - 1 : adimlar.length;
-    const anahtar = (j: number) => `${o.id}|root|${String(o.kol ? j - o.kol.n : j)}`;
+    const anahtar = (j: number) => `${o.id}|root|${String(j)}`;
     for (let j = ilk; j < son; j++) {
       const opNo = adimlar[j - 1]?.opNo;
       const sonrakiOp = adimlar[j]?.opNo;

@@ -1708,6 +1708,22 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
         assert.deepEqual((await okuD('results', 'km-r'))['pins'].map((p: { id: string; by: string }) => [p.id, p.by]), [['b', 'Deneme k_operator · M1']]);
       });
 
+      test('4870: ölçü düzeltme izini yazan oturumdan gelir; iz silinmez, değişmez, ölçüm yerine geçmez; iki cihazın izi de kalır', async () => {
+        const iz = (v: number, ek: object = {}) => ({ olcu: 1, ad: 'Ø20', v, neden: 'yanlis-yazim', at: 1, ...ek });
+        assert.equal((await yazD('operator', 'results', 'iz-r', { meas: {}, olcuIzleri: { a: iz(2002, { by: 'Sahte' }), c: iz(7) } })).govde.sonuc, 'yazildi');
+        const r1 = await okuD('results', 'iz-r');
+        assert.deepEqual([r1['olcuIzleri'].a.by, r1['olcuIzleri'].c.by, r1['meas']], ['Deneme k_operator', 'Deneme k_operator', {}]);
+        // Öteki cihaz: ilk izi bilmiyor, birini değiştiriyor, kendi izini ekliyor.
+        assert.equal((await yazD('lead', 'results', 'iz-r', { meas: {}, olcuIzleri: { a: iz(1), b: iz(203) } })).govde.sonuc, 'yazildi');
+        const r2 = await okuD('results', 'iz-r');
+        assert.deepEqual(r2['olcuIzleri'].a, r1['olcuIzleri'].a);
+        assert.deepEqual([r2['olcuIzleri'].c.v, r2['olcuIzleri'].b.v, r2['olcuIzleri'].b.by], [7, 203, 'Deneme k_lead']);
+        // İzi bilmeyen ekranın yazdığı belge izleri düşürmez.
+        assert.equal((await yazD('operator', 'results', 'iz-r', { meas: {} })).govde.sonuc, 'yazildi');
+        assert.deepEqual((await okuD('results', 'iz-r'))['olcuIzleri'], r2['olcuIzleri']);
+        assert.equal((await yazD('operator', 'results', 'iz-r', { meas: {}, olcuIzleri: { d: 'x' } })).durum, 400);
+      });
+
       test('4713: geçmiş girdisinin onaylayan adı (ap) istemciden alınmaz; eski gönderimde kayıtlı olan aynen kalır', async () => {
         assert.equal((await yazD('prep', 'pkgs', 'ka-p', { machine: 'X', history: [{ v: 1, at: 5, rev: 'A', ap: 'sahte kişi' }, { v: 2, at: 6, rev: 'A' }] })).govde.sonuc, 'yazildi');
         assert.deepEqual((await okuD('pkgs', 'ka-p'))['history'].map((g: object) => 'ap' in g), [false, false]);
@@ -2089,6 +2105,20 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       const ret = await pYaz(s2, { ...govde, kmNumune: { surum: 1 }, samp: [kural] });
       assert.equal(ret.durum, 403);
       assert.deepEqual((await oku('admin', 'pkgs', kimlik)).govde.belge?.govde, { ...govde, samp: [kural] });
+    });
+
+    test('4876 devir notu istasyonundur: iki istasyonunki birbirini ezmez; bilinmeyen ve kapsam dışı istasyon reddedilir; kişi oturumdan; silme yalnız yöneticide', async () => {
+      const yazN = (cerez: string, ist: string, v: unknown, taban = 0) => istek(cerez, 'POST', `/arkon/belgeler/kv/${encodeURIComponent(`handover:${ist}`)}/yaz`, { taban, govde: { v }, kaynak: 'g1' });
+      const okuN = async (ist: string) => ((await oku('admin', 'kv', encodeURIComponent(`handover:${ist}`))).govde.belge?.govde as { v: { note: string; by: string } } | undefined)?.v;
+      assert.equal((await yazN(cerezler.operator, A.istasyon, { note: 'torna', by: 'Sahte · Vardiya 1', at: 1 })).durum, 200);
+      assert.equal((await yazN(cerezler.operator, B.istasyon, { note: 'freze', by: 'Sahte', at: 1 })).durum, 200);
+      assert.deepEqual([await okuN(A.istasyon), await okuN(B.istasyon)], [{ note: 'torna', by: 'Deneme k_operator · Vardiya 1', at: 1 }, { note: 'freze', by: 'Deneme k_operator', at: 1 }]);
+      assert.equal((await yazN(cerezler.operator, 'ORN-YOK', { note: 'n', at: 1 })).durum, 404);
+      assert.equal((await yazN(cerezler.operator, '', { note: 'n', at: 1 })).durum, 404);
+      assert.equal((await yazN(cerezler.operator, A.istasyon, ['x'])).durum, 400);
+      assert.equal((await yazN(kapsamliOp.cerez, B.istasyon, { note: 'n', at: 1 })).durum, 403);
+      assert.equal((await okuN(B.istasyon))?.note, 'freze');
+      assert.equal((await sil('lead', 'kv', encodeURIComponent(`handover:${B.istasyon}`))).durum, 403);
     });
 
     test('istasyona bağlı belgeler: kapsam dışı yazma, ezme, silme 403; liste ve okuma kapsam dışını göstermez', async () => {

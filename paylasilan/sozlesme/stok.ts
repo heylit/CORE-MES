@@ -1106,6 +1106,8 @@ export const sayimFarki = z.object({
   dortGozsuz: z.boolean(),
   // Bekleyen farkın lotu açık bir üretim emrininse emrin numarası; emirsiz lotta, kapalı emirde ve karara bağlananda null.
   acikEmirNo: z.string().nullable(),
+  // 5003: malzeme aynı gözde işlem görmüş ya da kalitesi serbest olmayan durumda da duruyor (yalnız bekleyen farkta); fazla onaylanmaz.
+  baskaDurumda: z.boolean(),
 });
 export type SayimFarki = z.output<typeof sayimFarki>;
 export const sayimFarklariCevabi = z.object({
@@ -2040,6 +2042,8 @@ export const isMalzemeleriCevabi = z.object({
     uretimEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), adimAd: z.string(), calisiyor: z.boolean(), kalanAdet: z.number().int(),
     // 4843: emrin ürününün adı; bilinmiyorsa gelmez.
     urunAd: z.string().optional(),
+    // 4876: emrin sıradaki adımı mı; başlatma denetimi eksiği yalnız bu adımda arar. Değilse alan gelmez.
+    siradaki: z.literal(true).optional(),
     malzemeler: z.array(z.object({
       malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(),
       // Miktarların birimi (kartın birimi); bilinmiyorsa null.

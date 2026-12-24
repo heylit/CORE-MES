@@ -5,7 +5,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { smartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import type { AdetOnaylariCevabi } from '#paylasilan/sozlesme/smartes.ts';
+import type { AdetOnaylariCevabi, GecisCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { yazilamayanAdedi } from '#paylasilan/sozlesme/uretim-kaynagi-sabitleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -13,6 +13,7 @@ import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { kisaNeden, yazilamayanOzetleri } from './kurallar.ts';
+import { SAYIM_ISLENIS_METNI } from './kurallar.ts';
 import { emirDurumlari, menuSayaclari } from './servis.ts';
 import { SAYIM_YAZILAMADI_TURU, yazilamayanBildirimTuru } from './yazilamayan-bildirimi.ts';
 
@@ -193,6 +194,45 @@ describe('4761 yazılamayan SmartES sayımı: görünürlük ve bildirim (gerçe
     assert.equal(await menu('dogrudan'), 5);
     await yazildi([hata, kisiBekler]);
     assert.equal(await menu('dogrudan'), 3);
+  });
+
+  test('4969: Geçiş\'teki bekleyen sayısı menüdekiyle aynıdır; sırasını bekleyen adet iki yerde de sayılmaz', async () => {
+    const e = await emirAc();
+    const gecis = async () => {
+      const g = (await oku<{ bekleyenOnay: Record<string, number>; sayimIslenisi?: string }>('/smartes/gecis', izleyici.cerez)).json();
+      return Object.values(g.bekleyenOnay).reduce((t, n) => t + n, 0);
+    };
+    await takil(e.adimlar[0]!);
+    await takil(e.adimlar[0]!, { bekleme: 'kisi-eslenmedi' });
+    await takil(null, { bekleme: 'eksi-fark' });
+    const sirada = await takil(e.adimlar[0]!, { adet: 90 });
+    await o().vt.sorgu("UPDATE smartes_adet_onayi SET durum = 'bekliyor', hata = NULL WHERE id = $1", [sirada]);
+    assert.deepEqual([await menu('dogrudan'), await gecis()], [3, 3]);
+    // Makine satırındaki rozet de aynı koşulu okur: dört satır o makinede, sırasını bekleyen sayılmaz.
+    const makine = await o().sahip.tek<{ id: number; kod: string }>(
+      "INSERT INTO makine (kod, ad, istasyon_id) SELECT 'ORN-YS-MK', 'Örnek tezgah', istasyon_id FROM uretim_emirleri_is_emri WHERE id = $1 RETURNING id, kod", [e.adimlar[0]!]);
+    await o().sahip.sorgu("INSERT INTO smartes_esleme (tur, tmi_id, smartes_kod, guncelleyen_kisi_id) VALUES ('makine', $1, 'ORN-YS-CNC', $2)", [makine!.id, yoneticiId]);
+    await o().vt.sorgu("UPDATE smartes_is_emri_durumu SET makine_kodu = 'ORN-YS-CNC' WHERE smartes_id IN (SELECT smartes_id FROM smartes_adet_onayi)");
+    const rozet = async () => (await oku<GecisCevabi>('/smartes/gecis', izleyici.cerez)).json().satirlar.flatMap((s) => s.makineler).find((m) => m.id === makine!.id)?.bekleyenOnay;
+    assert.equal(await rozet(), await gecis());
+    assert.deepEqual([await menu('onayla'), await gecis()], [4, 4]);
+    assert.equal(await rozet(), 4);
+  });
+
+  test('4969: iki liste sayımın nasıl yazıldığını bugünkü ayarla, aynı cümleyle söyler', async () => {
+    const ayarla = (anahtar: string, deger: unknown) => o().vt.sorgu(
+      'INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2::jsonb, $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger', [anahtar, JSON.stringify(deger), yoneticiId]);
+    const cumle = async (aktarim: boolean, kip: string) => {
+      await ayarla('smartes.sayim-aktarimi', aktarim);
+      await ayarla('smartes.sayim-yazimi', kip);
+      const uretim = (await oku<{ sayimIslenisi: string }>('/smartes/is-emri-durumlari', izleyici.cerez)).json().sayimIslenisi;
+      assert.equal((await liste('gorunum=bekliyor')).sayimIslenisi, uretim);
+      return uretim;
+    };
+    assert.equal(await cumle(false, 'dogrudan'), SAYIM_ISLENIS_METNI.kapali);
+    assert.equal(await cumle(true, 'dogrudan'), SAYIM_ISLENIS_METNI.dogrudan);
+    assert.equal(await cumle(true, 'onayla'), SAYIM_ISLENIS_METNI.onayla);
+    await o().vt.sorgu("DELETE FROM ayar WHERE anahtar IN ('smartes.sayim-aktarimi', 'smartes.sayim-yazimi')");
   });
 
   test('kabul 7: emir sayısı artınca sorgu sayısı artmaz', async () => {

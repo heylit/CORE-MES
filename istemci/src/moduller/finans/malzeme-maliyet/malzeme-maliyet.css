@@ -5,3 +5,5 @@
 /* Düğme yazısı kırılmaz; tabloda iki düğme yan yana, telefondaki kayıt kartında sığmazsa alt satıra iner. */
 .tc-mm-eylem > * { white-space: nowrap; }
 @media (min-width: 768px) { .tc-mm-eylem { flex-wrap: nowrap; } }
+/* Fiyatın kaynağı tutarın altında, tek satır. */
+.tc-mm-kullanilan small { display: block; color: var(--muted); font-size: var(--yazi-xs); white-space: nowrap; }

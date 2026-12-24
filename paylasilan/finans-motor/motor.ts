@@ -128,11 +128,6 @@ export interface MotorDurumu {
   history: SkorGecmisi[];
   serverReport: unknown;
   scen: Senaryo;
-  tools: {
-    be: { fixed: number; price: number; varCost: number; units: number };
-    inv: { cost: number; cash: number; years: number; rate: number; salvage: number };
-    loan: { amount: number; rate: number; months: number };
-  };
   // Ay (yyyy-mm) başına amortisman, TL; yalnız sunucudan gelir.
   amort?: Record<string, number>;
   // Vergi ödemesinin çıkacağı hesapların en yeni açılış ya da eşitleme günü.
@@ -472,11 +467,6 @@ export function emptyStateAt(today: string): MotorDurumu {
     balance: { donen: 0, stok: 0, kvb: 0, toplamBorc: 0, ozkaynak: 0, birikmisKar: 0 },
     closing: {}, reco: {}, history: [], serverReport: null,
     scen: { delay: 0, growth: 0, collect: 60, chequeRisk: 3, newBiz: true },
-    tools: {
-      be: { fixed: 450000, price: 1200, varCost: 780, units: 1300 },
-      inv: { cost: 1500000, cash: 520000, years: 5, rate: 30, salvage: 150000 },
-      loan: { amount: 1000000, rate: 3.2, months: 24 },
-    },
   };
 }
 
@@ -516,7 +506,6 @@ export function finansMotoru(baslangic?: string) {
     out.settings.weights = Object.assign(DEFAULT_SETTINGS().weights, s?.settings?.weights ?? {});
     if (!SECTORS[out.settings.sector]) out.settings.sector = 'genel';
     out.scen = Object.assign(emptyState().scen, out.scen ?? {});
-    out.tools = Object.assign(emptyState().tools, out.tools ?? {});
     out.balance = Object.assign(emptyState().balance, out.balance ?? {});
     for (const k of ['tx', 'cheques', 'recurring', 'history', 'cashChecks'] as const) if (!Array.isArray(out[k])) (out as unknown as Record<string, unknown>)[k] = [];
     for (const k of ['budget', 'closing', 'reco'] as const) if (!out[k] || typeof out[k] !== 'object') (out as unknown as Record<string, unknown>)[k] = {};

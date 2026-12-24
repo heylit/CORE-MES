@@ -310,6 +310,12 @@ describe('R3 Üretim emirleri: adım sağlamı (B18)', () => {
     kur((k) => ({ opStatus: { [k(1)]: 'tamam', [k(2)]: 'tamam' }, opProg: { [k(1)]: 5 } }));
     expect(await saglamlar()).toEqual(['—', '—', '—']);
   });
+
+  it('5006: bölünen partide durum ve sağlam, adımın rotadaki yerinden okunur', async () => {
+    const orders = ornekDurum().emirler!.orders.map((x) => ({ ...x, status: 'uretimde' as const, kol: { n: 1, m: 4 } }));
+    kur((k) => ({ orders, opStatus: { [k(2)]: 'tamam', [k(3)]: 'calisiyor' }, opProg: { [k(3)]: 4 }, opSaglam: { [k(2)]: 9 } }));
+    expect(await saglamlar()).toEqual(['9', '4']);
+  });
 });
 
 describe('R3 Üretim emirleri: komutlar', () => {

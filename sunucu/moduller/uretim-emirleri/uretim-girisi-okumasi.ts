@@ -81,7 +81,7 @@ export async function uretimGirisiEmirleri(db: Db, yalniz: readonly number[] | n
       });
     }
     sonuc.push({
-      id: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd, adet: e.adet, smartes: e.acilisKaynagi === 'smartes', kapanista: kapanista.has(e.id), adimlar,
+      id: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd, adet: e.adet, smartes: e.smartesYonetiyor, kapanista: kapanista.has(e.id), adimlar,
     });
   }
   return sonuc.sort((a, b) => b.id - a.id);
