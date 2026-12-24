@@ -35,6 +35,8 @@ export async function stokMiktarlari(db: Db, malzemeIdler: number[]): Promise<Ma
   const satirlar = await sorgular.stokMiktarlari(db, [...new Set(malzemeIdler)]);
   return new Map(satirlar.map(({ malzemeId, ...m }) => [malzemeId, m]));
 }
+// Bütün konumlardaki toplamı sıfırdan büyük malzemeler; listeyi "stoğu olan önce" sıralayan ekranlar için.
+export const stoguOlanMalzemeler = (db: Db): Promise<number[]> => sorgular.stoguOlanMalzemeler(db);
 
 // 3201: Logo ambarıyla eşli depolarda malzemenin miktarı (malzeme kartının "Logo'da" bölümü karşılaştırır); yetki denetlemez.
 export type { LogoEsliDepoMiktari } from './sorgular.ts';

@@ -36,6 +36,19 @@ describe('Stok tür listeleri (2099-6 a)', () => {
     expect(within(tablo).getByText('Deneme bor yağı')).toBeTruthy();
   });
 
+  it('son kullanma uyarısı 60 güne kadar sarı, 30 güne kadar kırmızıdır; sınır günü basamağın içindedir (4927)', async () => {
+    const gunler = [['bugün', '2026-11-04'], ['otuz', '2026-12-04'], ['otuz bir', '2026-12-05'], ['altmış', '2027-01-03'], ['altmış bir', '2027-01-04']] as const;
+    sunucuKur(DEPOCU, { 'GET /stok/tur-listeleri/kimyasal': () => json(200, { bugun: '2026-11-04', satirlar: gunler.map(([ad, gun], i) => satir(i + 1, `Deneme ${ad} gün`, { enYakinSkt: gun })) }) });
+    ac('/stok/malzemeler/kimyasallar');
+    const tablo = await screen.findByRole('table', { name: 'Kimyasallar' });
+    const rozet = (ad: string) => within(within(tablo).getByText(`Deneme ${ad} gün`).closest('tr')!).queryByText(/gün içinde/);
+    expect(gunler.map(([ad]) => rozet(ad)?.textContent ?? null)).toEqual(['30 gün içinde', '30 gün içinde', '60 gün içinde', '60 gün içinde', null]);
+    expect(gunler.slice(0, 4).map(([ad]) => rozet(ad)?.className)).toEqual(['tc-rozet tc-rozet-hata', 'tc-rozet tc-rozet-hata', 'tc-rozet tc-rozet-uyari', 'tc-rozet tc-rozet-uyari']);
+    fireEvent.click(screen.getByRole('button', { name: /SKT uyarısı 4/ }));
+    expect(within(tablo).queryByText('Deneme altmış bir gün')).toBeNull();
+    expect(within(tablo).getByText('Deneme altmış gün')).toBeTruthy();
+  });
+
   it('kesici takım listesinde SKT sütunu ve süzgeci yok; boş listede kartın kategorisi söylenir', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/tur-listeleri/takim': () => json(200, { bugun: '2026-11-04', satirlar: [] }) });
     ac('/stok/malzemeler/kesici-takimlar');

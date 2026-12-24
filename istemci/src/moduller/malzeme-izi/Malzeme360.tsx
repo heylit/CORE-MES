@@ -23,6 +23,7 @@ const ARAMA_SUTUNLARI: readonly Sutun<MalzemeAramaSatiri>[] = [
   { anahtar: 'kod', baslik: 'Kod', mono: true, kirilmaz: true, hucre: (m) => <Link to={`/malzeme-izi/${String(m.id)}`}>{m.kod}</Link> },
   { anahtar: 'ad', baslik: 'Ad', hucre: (m) => m.ad ?? '—' },
   { anahtar: 'tur', baslik: 'Tür', hucre: (m) => TUR_ADI[m.tur] ?? m.tur },
+  { anahtar: 'stok', baslik: 'Stok', hizala: 'sag', hucre: (m) => (m.stok === null || Number(m.stok) === 0 ? '—' : miktarMetni(m.stok, null)) },
   { anahtar: 'birim', baslik: 'Birim', hucre: (m) => m.birim ?? '—' },
 ];
 

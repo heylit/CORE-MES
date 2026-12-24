@@ -352,15 +352,17 @@ export async function cncKimligiYaz(db: Db, no: number, kimlik: string | null): 
   return { bagli: bag !== null, oncekiNo: once?.no ?? null };
 }
 
-// Metin stok kodunda ya da adda (büyük-küçük ve Türkçe harf duyarsız) geçer; yalnız rakamsa kart no'su da eşleşir. Sıra: stok kodu, no.
+// Metin stok kodunda ya da adda (büyük-küçük ve Türkçe harf duyarsız) geçer; yalnız rakamsa kart no'su da eşleşir. Sıra: verilirse `once`
+// kimlikleri başta, sonra stok kodu, no.
 export async function katalogMalzemeAra(
-  db: Db, g: { metin: string | null; turler: readonly string[]; yalnizAktif: boolean; hizmetYonu: string | null; gizli: readonly number[]; sinir: number; atla: number },
+  db: Db, g: { metin: string | null; turler: readonly string[]; yalnizAktif: boolean; hizmetYonu: string | null; gizli: readonly number[]; once?: readonly number[]; sinir: number; atla: number },
 ): Promise<{ satirlar: KatalogMalzemeOzeti[]; toplam: number }> {
   const desen = g.metin === null ? null : icindeDeseni(g.metin);
   const no = g.metin !== null && /^\d{1,9}$/.test(g.metin) ? Number(g.metin) : null;
   const p = [desen, no, g.turler, g.yalnizAktif, g.hizmetYonu, [...g.gizli]];
   const satirlar = await db.sorgu<KatalogMalzemeOzeti>(
-    `SELECT ${OZET_SECIMI} WHERE ${ARAMA_KOSULU} ORDER BY k.stok_kodu, k.no LIMIT $7 OFFSET $8`, [...p, g.sinir, g.atla]);
+    `SELECT ${OZET_SECIMI} WHERE ${ARAMA_KOSULU} ORDER BY ${g.once ? 'k.no = ANY($9::int[]) DESC, ' : ''}k.stok_kodu, k.no LIMIT $7 OFFSET $8`,
+    [...p, g.sinir, g.atla, ...(g.once ? [[...g.once]] : [])]);
   const sayim = await db.tek<{ toplam: string }>(`SELECT count(*) AS toplam FROM malzeme_katalog_karti k WHERE ${ARAMA_KOSULU}`, p);
   return { satirlar, toplam: Number(sayim?.toplam ?? 0) };
 }
