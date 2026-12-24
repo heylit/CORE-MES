@@ -70,6 +70,9 @@
   border: var(--cizgi-ince) solid var(--hazard); border-radius: var(--yari-2); background: var(--panel-solid);
 }
 .tc-up-secim-cubugu > span { margin-inline-end: auto; font-weight: 700; }
+/* Telefonda sayı, bitirme, gönderme ve menü tek satıra sığar. */
+.tc-up-secim-cubugu[data-dar] { gap: var(--b-1); }
+.tc-up-secim-cubugu[data-dar] > span + .tc-dugme { inline-size: var(--dokunma); padding-inline: 0; }
 .tc-up-cubuklu .tc-ilerleme { inline-size: 100%; }
 .tc-up-not { display: flex; align-items: start; gap: var(--b-1); margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-up-ayrinti { display: grid; gap: var(--b-5); min-width: 0; }
