@@ -13,7 +13,7 @@ export const uclar = [
     yol: '/formlar/sablonlar',
     yetki: 'formlar.oku',
     cevap: sablonListesiCevabi,
-    isle: ({ db }) => servis.sablonListesi(db, true),
+    isle: ({ db, kullanici }) => servis.sablonListesi(db, kullanici),
   }),
   uc({
     yontem: 'GET',
@@ -133,7 +133,7 @@ export const uclar = [
     yol: '/formlar/tasarim',
     yetki: 'formlar.sablon-yaz',
     cevap: sablonListesiCevabi,
-    isle: ({ db }) => servis.sablonListesi(db, false),
+    isle: ({ db }) => servis.sablonListesi(db, null),
   }),
   uc({
     yontem: 'GET',

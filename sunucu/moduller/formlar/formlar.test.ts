@@ -460,10 +460,14 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     const kalite = (await ortam.vt.tx((db) => db.tek<{ id: number }>(`SELECT id FROM rol WHERE kod = 'kalite'`))) as { id: number };
     const icerik = { ogeler: [{ anahtar: 'firma', baslik: 'Tedarikçi', tur: 'bagli-alan', kaynak: 'firma' }] };
     const { id: sablonId, bilgi } = await yayinda('ORN-FR-052', icerik);
+    // "Form ekle" listesi de aynı kuralı söyler; doldurma işlemi olmayana form kapalıdır.
+    const doldurulur = async (cerez: string) => ((await istek(cerez, 'GET', '/formlar/sablonlar')).json() as { sablonlar: { id: number; doldurulur?: boolean }[] }).sablonlar.find((s) => s.id === sablonId)?.doldurulur;
+    assert.deepEqual([await doldurulur(okuyucu), await doldurulur(tasarimci)], [true, false]);
     const kayit = (await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, {})).json() as { id: number; surum: number };
     const t = (await istek(tasarimci, 'GET', `/formlar/tasarim/${sablonId}`)).json() as { surum: number };
     const daralt = await istek(tasarimci, 'POST', `/formlar/tasarim/${sablonId}/kaydet`, { bilgi: { ...bilgi, dolduranRoller: [kalite.id] }, icerik, surum: t.surum });
     assert.equal(daralt.statusCode, 200, daralt.body);
+    assert.equal(await doldurulur(okuyucu), false);
 
     const gor = (await istek(okuyucu, 'GET', `/formlar/kayitlar/${kayit.id}`)).json() as { yazabilir: boolean };
     assert.equal(gor.yazabilir, false);

@@ -50,12 +50,18 @@ async function bilgiSatiri(db: Db, b: SablonBilgisi, kisisel: boolean): Promise<
     gorenRoller: b.gorenRoller, herkesGorur: b.herkesGorur, kisisel: kisisel || kisiselBolumMu(k.kod) };
 }
 
-export async function sablonListesi(db: Db, yalnizYayinda: boolean): Promise<SablonListesiCevabi> {
+// `dolduran` verilirse yalnız yayındaki formlar döner ve kişinin hangisini doldurabildiği yazılır; verilmezse tasarım listesidir.
+export async function sablonListesi(db: Db, dolduran: Kullanici | null): Promise<SablonListesiCevabi> {
+  const yalnizYayinda = dolduran !== null;
   const satirlar = await sorgular.sablonlar(db, yalnizYayinda);
+  const roller = dolduran === null ? [] : await kisininRolleri(db, dolduran.id);
+  const doldurur = (s: { dolduran_roller: number[] }) => dolduran !== null && islemVarMi(dolduran, 'formlar.doldur')
+    && dolduranRolReddi(roller.map((r) => r.id), s.dolduran_roller, roller.some((r) => r.yonetici)) === null;
   return {
     sablonlar: satirlar.map((s) => ({
       id: s.id, kod: s.kod, ad: s.ad, kategori: s.kategori, kategoriId: s.kategori_id, durum: s.durum, yon: s.yon, revNo: s.rev_no, revTarihi: s.rev_tarihi,
       guncelleme: s.guncelleme, surum: s.surum,
+      ...(yalnizYayinda && { doldurulur: doldurur(s) }),
       ...(!yalnizYayinda && { tasarim: {
         kisisel: kisiselMi(s), onaylayanVar: s.onaylayan_roller.length > 0, bosHucre: s.bos_hucre, asilRevNo: s.asil_rev_no, asilRevTarihi: s.asil_rev_tarihi,
       } }),

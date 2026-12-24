@@ -1,5 +1,7 @@
 .tc-frm-sayfa { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .tc-frm-yigin { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-frm-pencere-bolumu { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; margin-top: var(--b-4); padding-top: var(--b-4); border-top: 1px solid var(--edge); }
+.tc-frm-pencere-bolumu > h3 { margin: 0; font-size: var(--yazi-m); }
 .tc-frm-satir { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-frm-soluk { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-frm-hata { margin: 0; color: var(--stop); font-weight: 700; }
@@ -53,6 +55,7 @@
 .tc-frm-liste li { border-bottom: var(--cizgi-ince) solid var(--edge); }
 .tc-frm-liste li:last-child { border-bottom: 0; }
 .tc-frm-liste-bag { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); padding: var(--b-3) 0; min-block-size: var(--dokunma); color: var(--ink); text-decoration: none; }
+.tc-frm-liste-dugme { inline-size: 100%; border: 0; background: transparent; font: inherit; text-align: start; cursor: pointer; }
 .tc-frm-liste-bag:hover .tc-frm-liste-ad, .tc-frm-liste-bag:focus-visible .tc-frm-liste-ad { text-decoration: underline; }
 .tc-frm-liste-ad { flex: 1 1 16ch; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
 
@@ -123,7 +126,6 @@
 .tc-frm-bagli-kod { font-family: var(--font-mono); }
 
 /* Kayda bağlı formlar bölümünde form seçimi ve düğme aynı tabanda; dar ekranda alt alta sarar. */
-.tc-frm-baglam-ac { align-items: flex-end; }
 
 /* Faaliyet tablosu: metin sütunu payını alır, sorumlu dar kalır; seçili kişi ve simge düğmeleri tek satırda. */
 .tc-frm-faaliyet-sutun { inline-size: 38%; }
@@ -279,6 +281,8 @@
 /* Düğmenin neden kapalı olduğu düğmenin yanında durur; telefonda sabit çubuğun ilk satırıdır. */
 .tc-frm-eylem-notu { margin: 0; }
 @media (max-width: 767px) {
+  /* İkincil düğme saydamdır: altından kayan form yazısı düğmenin yazısına karışmasın. */
+  .tc-frm-sayfa .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu { background: var(--bg); }
   .tc-sabit-eylem-kutu:has(.tc-frm-eylem-notu) { flex-wrap: wrap; padding: var(--b-2); }
   .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu > .tc-frm-eylem-notu { flex: 1 0 100%; }
   .tc-frm-sayfa:has(.tc-frm-eylem-notu) { padding-block-end: calc(var(--dokunma) + var(--b-4)); }
