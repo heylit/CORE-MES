@@ -564,8 +564,14 @@ export function useRotaDuzeni(
     gecmisler.current.set(hedefId, { u: [adimlar(hedefId)], r: [] });
     revSecimi.current.delete(hedefId);
     taslakYaz(hedefId, yeni, { not: `${kaynak.code} rotasından kopyalandı`, kaynakRevId: null, bilerek: true });
-    const eksilen = ss.filter((a) => kapaliyiCikar(a, h.acik).notlar.length > 0).length;
-    bildir('tamam', `${hedef.code} taslağı ${kaynak.code} rotasından kopyalandı. ${eksilen > 0 ? `${String(eksilen)} adımda kapalı istasyon, makine ya da firma boş geldi; tamamla` : 'Değiştir'} ve onayla.`);
+    const gelen = ss.map((a) => ({ a, ...kapaliyiCikar(a, h.acik) }));
+    const eksilen = gelen.filter((x) => x.notlar.length > 0).length;
+    const kart = gelen.reduce((t, x) => t + x.a.ins.length + x.a.outs.length - x.adim.ins.length - x.adim.outs.length, 0);
+    const eksikler = [
+      ...(eksilen > 0 ? [`${String(eksilen)} adımda kapalı istasyon, makine ya da firma boş geldi`] : []),
+      ...(kart > 0 ? [`${String(kart)} kapalı malzeme kartı gelmedi`] : []),
+    ];
+    bildir('tamam', `${hedef.code} taslağı ${kaynak.code} rotasından kopyalandı. ${eksikler.length > 0 ? `${eksikler.join(', ')}; tamamla` : 'Değiştir'} ve onayla.`);
     return true;
   };
 
