@@ -4,28 +4,29 @@ import { useSearchParams } from 'react-router-dom';
 import type { AparatCevabi, AparatKarsilastirma, AparatSatiri, EmirAparatCevabi, EmirAparatSatiri, SeceneklerCevabi } from '#paylasilan/sozlesme/takimhane.ts';
 import { Dugme, DurumKutusu, GrupluSecim, Kart, Rozet, SayfaBasligi, Secim, Sekmeler, Simge, Tablo, useBildirim, type Sutun, type TabloAraci } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
-  APARAT_ASAMA_ADI, APARAT_DURUMU_ADI, APARAT_DURUMU_TONU, APARAT_UYUMU_ADI, APARAT_UYUMU_TONU, KONUM_ADI, KONUM_SIMGESI, adetMetni, pencereMetni,
+  APARAT_ASAMA_ADI, APARAT_DURUMU_ADI, APARAT_DURUMU_TONU, APARAT_UYUMU_ADI, APARAT_UYUMU_TONU, KONUM_SIMGESI, adetMetni, konumAdi, pencereMetni,
 } from './gosterim.ts';
+import { bilemede } from './envanter.ts';
 import { IkiGorunum, KompaktListe } from './KompaktListe.tsx';
 import { AparatKapasitesiBolumu } from './Kapasite.tsx';
 import { BekleyenIadeCipi } from './Parcalar.tsx';
+import { TasinabilirYerler, useTasima } from './Tasima.tsx';
 import './takimhane.css';
 
 type Bolum = 'stok' | 'karsilastir' | 'kapasite';
 const BOLUMLER: readonly Bolum[] = ['stok', 'karsilastir', 'kapasite'];
-const KONUMLAR = ['raf', 'tezgah', 'kisi', 'bileme', 'ara'] as const;
-// Aparat bilemeye değil bakıma gider; sayılar aynı konum türünden gelir (fason), yalnız adı değişir.
-const APARAT_KONUM_ADI = { ...KONUM_ADI, bileme: 'Bakımda' } as const;
+const KONUMLAR = ['raf', 'tezgah', 'kisi', 'bekler', 'bileme', 'ara'] as const;
 
 export function AparatKonumlari({ konumlar }: { konumlar: AparatCevabi['konumlar'] }) {
   return (
     <dl className="tc-tkm-konum">
       {KONUMLAR.map((k) => (
         <div key={k}>
-          <dt><Simge ad={KONUM_SIMGESI[k]} boyut="k" />{APARAT_KONUM_ADI[k]}</dt>
+          <dt><Simge ad={KONUM_SIMGESI[k]} boyut="k" />{konumAdi(k, true)}</dt>
           <dd className="mono">{adetMetni(konumlar[k])}</dd>
         </div>
       ))}
@@ -35,7 +36,7 @@ export function AparatKonumlari({ konumlar }: { konumlar: AparatCevabi['konumlar
 
 // Aparatın nerede durduğu tek çubukta: her adet bir dilimdir (genişlik adetle orantılı, satır içi stil gerekmez), renk konum türünden; yazı altta.
 function DagilimCubugu({ satir }: { satir: AparatSatiri }) {
-  const parcalar = KONUMLAR.map((k) => ({ anahtar: k, ad: APARAT_KONUM_ADI[k], adet: satir.konumlar[k] ?? 0 })).filter((p) => p.adet > 0);
+  const parcalar = KONUMLAR.map((k) => ({ anahtar: k, ad: konumAdi(k, true), adet: satir.konumlar[k] ?? 0 })).filter((p) => p.adet > 0);
   if (parcalar.length === 0) return null;
   const metin = parcalar.map((p) => `${p.ad} ${String(p.adet)}`);
   return (
@@ -55,7 +56,7 @@ const STOK_SUTUNLARI: readonly Sutun<AparatSatiri>[] = [
   { anahtar: 'ayrilan', baslik: 'Ayrılan', hizala: 'sag', mono: true, hucre: (a) => a.ayrilan },
   { anahtar: 'tezgah', baslik: 'Tezgâhta', hizala: 'sag', mono: true, hucre: (a) => adetMetni(a.konumlar.tezgah) },
   { anahtar: 'kisi', baslik: 'Kişide', hizala: 'sag', mono: true, hucre: (a) => adetMetni(a.konumlar.kisi) },
-  { anahtar: 'bakim', baslik: 'Bakımda', hizala: 'sag', mono: true, hucre: (a) => adetMetni(a.konumlar.bileme) },
+  { anahtar: 'bakim', baslik: 'Bakım', hizala: 'sag', mono: true, hucre: (a) => adetMetni(bilemede(a)) },
 ];
 
 function StokListesi({ satirlar, arac, sec }: { satirlar: readonly AparatSatiri[]; arac: TabloAraci<AparatSatiri>; sec: (a: AparatSatiri) => void }) {
@@ -73,6 +74,7 @@ function StokListesi({ satirlar, arac, sec }: { satirlar: readonly AparatSatiri[
               <Rozet ton="uyari">{`Ayrılan ${String(a.ayrilan)}`}</Rozet>
               <Rozet ton="tamam">{`Tezgâhta ${adetMetni(a.konumlar.tezgah)}`}</Rozet>
               <Rozet ton="bilgi">{`Kişide ${adetMetni(a.konumlar.kisi)}`}</Rozet>
+              {(bilemede(a) ?? 0) > 0 && <Rozet ton="uyari">{`Bakım ${adetMetni(bilemede(a))}`}</Rozet>}
             </>
           )}
         />
@@ -112,6 +114,8 @@ function UyumRozeti({ a }: { a: AparatKarsilastirma }) {
 // Aparat ekranı: stok ve konum (kart 3651 A) ve planın kapasitesiyle yan yana okuma (C). Ayırma yazılmaz, plan penceresinden türetilir.
 export function AparatSayfasi() {
   const bildirim = useBildirim();
+  const yetki = useYetki();
+  const tasima = useTasima();
   const sorgu = useQuery({ queryKey: anahtarlar.aparat, queryFn: () => api.get<AparatCevabi>('/takimhane/aparat') });
   // Bölüm adreste (?bolum=kapasite): Plan ile karşılaştır'daki satır ve başka ekranlar kapasiteyi doğrudan açar.
   const [adres, adresYaz] = useSearchParams();
@@ -124,21 +128,23 @@ export function AparatSayfasi() {
   };
   const [ara, araYaz] = useState('');
   const [suzgec, suzgecYaz] = useState('hepsi');
-  const [acik, acikYaz] = useState<AparatSatiri | null>(null);
+  const [acikKart, acikKartYaz] = useState<number | null>(null);
   const liste = useMemo(() => (sorgu.data?.satirlar ?? []).filter((a) => {
     const aranan = ara.trim().toLocaleLowerCase('tr');
-    const durumTamam = suzgec === 'hepsi' || (suzgec === 'iade' ? a.bekleyenIade > 0 : (a.konumlar.bileme ?? 0) > 0);
+    const durumTamam = suzgec === 'hepsi' || (suzgec === 'iade' ? a.bekleyenIade > 0 : (bilemede(a) ?? 0) > 0);
     return durumTamam && (aranan === '' || `${a.kod} ${a.ad}`.toLocaleLowerCase('tr').includes(aranan));
   }), [sorgu.data, ara, suzgec]);
 
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (sorgu.isError || !sorgu.data) return <DurumKutusu durum="hata" hata={sorgu.error} mesaj="Aparat yüklenemedi." yenile={() => { void sorgu.refetch(); }} />;
   const v = sorgu.data;
+  // Taşımadan sonra ayrıntı güncel satırı gösterir.
+  const acik = v.satirlar.find((a) => a.kartKimlik === acikKart) ?? null;
   const arac: TabloAraci<AparatSatiri> = {
     arama: { deger: ara, degistir: araYaz, etiket: 'Aparat ara', yerTutucu: 'Kod ya da ad' },
     suzgec: {
       etiket: 'Aparat süzgeci', secili: suzgec, sec: suzgecYaz,
-      secenekler: [{ deger: 'hepsi', baslik: 'Tümü' }, { deger: 'iade', baslik: 'Bekleyen iade' }, { deger: 'bakim', baslik: 'Bakımda' }],
+      secenekler: [{ deger: 'hepsi', baslik: 'Tümü' }, { deger: 'iade', baslik: 'Bekleyen iade' }, { deger: 'bakim', baslik: 'Bakım' }],
     },
   };
   return (
@@ -157,17 +163,18 @@ export function AparatSayfasi() {
       />
       {bolum === 'stok' ? (
         <>
-          <Kart baslik="Aparatlar" simge="list"><StokListesi satirlar={liste} arac={arac} sec={acikYaz} /></Kart>
+          <Kart baslik="Aparatlar" simge="list"><StokListesi satirlar={liste} arac={arac} sec={(a) => { acikKartYaz(a.kartKimlik); }} /></Kart>
           {acik !== null && (
-            <Kart baslik={acik.ad} simge="wrench" baslikEki={<Dugme onClick={() => { acikYaz(null); }}>Kapat</Dugme>}>
+            <Kart baslik={acik.ad} simge="wrench" baslikEki={<Dugme onClick={() => { acikKartYaz(null); }}>Kapat</Dugme>}>
               <div className="tc-tkm-ayrinti">
                 <p className="tc-tkm-soluk mono">{acik.kod}</p>
                 <DagilimCubugu satir={acik} />
                 <dl className="tc-tkm-dagilim">
-                  {KONUMLAR.map((k) => <div key={k}><dt><Simge ad={KONUM_SIMGESI[k]} boyut="k" />{APARAT_KONUM_ADI[k]}</dt><dd className="mono">{adetMetni(acik.konumlar[k])}</dd></div>)}
+                  {KONUMLAR.map((k) => <div key={k}><dt><Simge ad={KONUM_SIMGESI[k]} boyut="k" />{konumAdi(k, true)}</dt><dd className="mono">{adetMetni(acik.konumlar[k])}</dd></div>)}
                   <div><dt><Simge ad="clock" boyut="k" />Ayrılan (plan)</dt><dd className="mono">{acik.ayrilan}</dd></div>
                   <div><dt><Simge ad="check" boyut="k" />Serbest raf</dt><dd className="mono">{acik.serbest}</dd></div>
                 </dl>
+                <TasinabilirYerler kart={{ ...acik, gozler: [], aparat: true }} tasi={yetki.var('takimhane.cikis-iade') ? tasima.tasi : null} />
               </div>
             </Kart>
           )}
@@ -177,6 +184,7 @@ export function AparatSayfasi() {
           <KarsilastirmaListesi satirlar={v.karsilastirma} ac={kapasiteyiAc} />
         </Kart>
       )}
+      {tasima.pencere}
     </div>
   );
 }

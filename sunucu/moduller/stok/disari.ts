@@ -621,6 +621,7 @@ export type { AlanTeslimOlayi } from './sorgular.ts';
 export const alanTeslimOlaylari = (db: Db, malzemeIdler: readonly number[]) => sorgular.alanTeslimOlaylari(db, malzemeIdler);
 export const takimKonumTurToplamlari = (db: Db, malzemeIdler: readonly number[]) => sorgular.malzemeKonumTurToplamlari(db, malzemeIdler);
 export const kullanilabilirRafAdetleri = (db: Db, malzemeIdler: readonly number[]) => sorgular.kullanilabilirRafAdetleri(db, malzemeIdler);
+export const saglamTakimAdetleri = (db: Db, malzemeIdler: readonly number[]) => sorgular.saglamTakimAdetleri(db, malzemeIdler);
 // Emir takım listesi (4958): raftan toplanabilecek adet, istasyonlarda duran ve henüz alınmamış adet.
 export const toplanabilirGozler = (db: Db, malzemeIdler: readonly number[]) => sorgular.toplanabilirGozler(db, malzemeIdler);
 export type { YoldakiTakim } from './sorgular.ts';
@@ -628,9 +629,13 @@ export const istasyonTakimlari = (db: Db, malzemeIdler: readonly number[]) => so
 export const yoldakiTakimlar = (db: Db, malzemeIdler: readonly number[]) => sorgular.yoldakiTakimlar(db, malzemeIdler);
 export const alandakiTakimlar = (db: Db, malzemeIdler: readonly number[]) => sorgular.alandakiTakimlar(db, malzemeIdler);
 export const takimEsikleri = (db: Db, malzemeIdler: readonly number[]) => sorgular.takimEsikleri(db, malzemeIdler);
-export type { TakimCikisi, TakimIadesi } from './servis/takim.ts';
+export type { TakimCikisi, TakimIadesi, TakimTasimasi, TakimYeri } from './servis/takim.ts';
 export const takimCikisi = (db: Db, kullanici: Kullanici, g: servis.TakimCikisi) => servis.takimCikisi(db, kullanici, g);
 export const takimIadesi = (db: Db, kullanici: Kullanici, g: servis.TakimIadesi) => servis.takimIadesi(db, kullanici, g);
+// 4968: bileme bekleyen, bilemedeki ve hurdaya ayrılmış takımın yerleri ve taşınması. Yetkiyi uç ister, taşıma ayrıca doğrular.
+export const tasinabilirTakimlar = (db: Db, malzemeIdler: readonly number[]) => servis.tasinabilirTakimlar(db, malzemeIdler);
+export const takimTasi = (db: Db, kullanici: Kullanici, g: servis.TakimTasimasi) => servis.takimTasi(db, kullanici, g);
+export const yazilmisKomut = (db: Db, kullanici: Kullanici, kaynakKimligi: string) => servis.yazilmisKomut(db, kullanici, kaynakKimligi);
 // 3762: takımın raf gözleri, göz seçimi ve gözüne göre açılış ya da kör sayım. Yetki denetlemez; uç korur (açılış stok.giris, sayım stok.sayim).
 export type { TakimGozu, RafGozu } from './sorgular.ts';
 export type { GozTuru, TakimGirisi, TopluSatir, TopluSatirSonucu } from './servis/takim.ts';

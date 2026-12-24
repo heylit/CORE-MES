@@ -747,7 +747,7 @@ export async function istasyonKonumuBul(db: Db, istasyonId: number, alan: string
   return id ?? (await sorgular.istasyonKonumu(db, istasyonId))!;
 }
 // Yer, istasyon ya da stok konumudur. Kaynak istasyonsa kişinin kapsamında olmalıdır; kaynak depo konumuysa depo işlemi gerekir.
-export async function yerCoz(db: Db, k: Kullanici, yer: TeslimYeri, alan: string, kaynakMi: boolean, kapsam: Kapsam): Promise<number> {
+export async function yerCoz(db: Db, k: Kullanici, yer: TeslimYeri, alan: string, kaynakMi: boolean, kapsam: Kapsam, takimhane = false): Promise<number> {
   if ('istasyonId' in yer) {
     const istasyonId = Number(yer.istasyonId);
     if (kaynakMi) {
@@ -758,7 +758,7 @@ export async function yerCoz(db: Db, k: Kullanici, yer: TeslimYeri, alan: string
     return istasyonKonumuBul(db, istasyonId, alan);
   }
   const konumId = Number(yer.konumId);
-  const konum = await aktifKonum(db, konumId, alan);
+  const konum = await aktifKonum(db, konumId, alan, takimhane);
   // Okutulan istasyon etiketi konum kodu taşır: istasyon olarak çözülür, kapsam denetimi aynı yoldan geçer.
   if (konum.tur === 'istasyon') {
     const istasyonId = await sorgular.konumIstasyonu(db, konumId);

@@ -6,13 +6,14 @@ import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import type { AcikTeslim, KutuphaneCevabi, TakimGecmisiCevabi, TakimHareketi, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { OLAY_ADI, OLAY_SIMGESI, gozGelisi, hareketOlayi, ucMetni } from './gecmis.ts';
+import { OLAY_ADI, OLAY_SIMGESI, gozGelisi, hareketOlayi, iadeMetni, ucMetni } from './gecmis.ts';
 import { aparatMi, kartTeslimleri, sureMetni, teslimEdilir, uzunTeslim } from './envanter.ts';
 import { KutuphaneKalemGorunumu } from '../cnc-kurulum/disari.ts';
 import type { KutuphaneSatiri } from './kutuphane.ts';
 import { OrnekRozeti } from './Kutuphane.tsx';
 import { KonumDagilimi } from './Parcalar.tsx';
-import { SINIF_ADI, STOK_DURUMU_ADI, STOK_DURUMU_TONU, adetMetni, stokDurumu } from './gosterim.ts';
+import { TasinabilirYerler, type TasinanKart, type useTasima } from './Tasima.tsx';
+import { SINIF_ADI, STOK_DURUMU_ADI, STOK_DURUMU_TONU, adetMetni, esikMetni, stokDurumu } from './gosterim.ts';
 import './takimhane.css';
 
 const bos = (d: string | number | null) => (d === null ? '—' : String(d));
@@ -33,6 +34,7 @@ export interface TeslimIslemleri {
   teslimler: readonly AcikTeslim[];
   teslimEt: (t: TakimSatiri) => void;
   teslimAl: (t: AcikTeslim) => void;
+  tasi: ReturnType<typeof useTasima>['tasi'];
 }
 
 // 4090: nerede ve ne zamandır. Kişide ve tezgâhta duranın gelişi teslimden, raf gözününki geçmişten (gözü hedef alan son hareket) okunur.
@@ -75,7 +77,7 @@ function NeredeNeZamandir({ takim, islem, hareketler }: { takim: TakimSatiri; is
 // Ayrıntıyı açan çoğunlukla özelliğe bakar: geçmiş ilk birkaç hareketle başlar, gerisi istenince açılır (Özellikler bir ekranda kalsın).
 export const GECMIS_ILK = 6;
 
-function Gecmis({ sorgu }: { sorgu: { isPending: boolean; isError: boolean; error: unknown; data: TakimGecmisiCevabi | undefined; refetch: () => unknown } }) {
+function Gecmis({ sorgu, aparat }: { aparat: boolean; sorgu: { isPending: boolean; isError: boolean; error: unknown; data: TakimGecmisiCevabi | undefined; refetch: () => unknown } }) {
   const [tumu, tumuYaz] = useState(false);
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (sorgu.isError || !sorgu.data) return <DurumKutusu durum="hata" hata={sorgu.error} mesaj="Geçmiş yüklenemedi." yenile={() => { void sorgu.refetch(); }} />;
@@ -94,6 +96,7 @@ function Gecmis({ sorgu }: { sorgu: { isPending: boolean; isError: boolean; erro
             <span className="tc-tkm-gecmis-ne">
               <span><b>{OLAY_ADI[olay]}</b> <span className="mono">{adetMetni(h.adet)} adet</span>{h.geriAlindi && <> <Rozet ton="pasif">Geri alındı</Rozet></>}</span>
               {yol && <span className="tc-tkm-soluk">{yol}</span>}
+              {h.iade && <span className="tc-tkm-soluk">{iadeMetni(h.iade, aparat)}</span>}
               <span className="tc-tkm-soluk mono">{[tarihSaatMetni(h.zaman), h.kisiAd, h.emirNo].filter((x) => x !== null).join(' · ')}</span>
             </span>
           </li>
@@ -130,6 +133,8 @@ export function TakimAyrinti({ satir, ozelKalemler, kapat, islem = null, yerinde
   return <Pencere acik={satir !== null} kapat={kapat} baslik={baslik} tur="yan">{icerik}</Pencere>;
 }
 
+const tasinan = (t: TakimSatiri, aparat: boolean): TasinanKart => ({ kartKimlik: t.kartKimlik, kod: t.kod, ad: t.ad, gozler: t.gozler, tasinabilir: t.tasinabilir, aparat });
+
 function AyrintiIcerigi({ satir, ozelKalemler, islem }: {
   satir: KutuphaneSatiri | null;
   ozelKalemler: KutuphaneCevabi['ozelKalemler'];
@@ -139,6 +144,7 @@ function AyrintiIcerigi({ satir, ozelKalemler, islem }: {
   const takim = satir?.takim ?? null;
   const d = takim ? stokDurumu(takim) : null;
   const kart = takim?.kartKimlik ?? null;
+  const aparat = satir !== null && aparatMi(satir);
   const gecmis = useQuery({
     queryKey: anahtarlar.gecmis(kart ?? 0), enabled: kart !== null,
     queryFn: () => api.get<TakimGecmisiCevabi>(`/takimhane/takimlar/${String(kart)}/gecmis`),
@@ -173,11 +179,13 @@ function AyrintiIcerigi({ satir, ozelKalemler, islem }: {
               <Dugme simge="upload" onClick={() => { islem.teslimEt(takim); }}>Teslim et</Dugme>
             )}
           </div>
+          <p className="tc-tkm-soluk">{esikMetni(takim)}{takim.kritikSeviye === null ? ' · eşik girilmemiş' : ''}</p>
           <h3 className="tc-tkm-bolum">Nerede</h3>
-          <KonumDagilimi konumlar={takim.konumlar} />
+          <KonumDagilimi konumlar={takim.konumlar} aparat={aparat} />
           {islem && <NeredeNeZamandir takim={takim} islem={islem} hareketler={gecmis.data?.hareketler ?? []} />}
+          <TasinabilirYerler kart={tasinan(takim, aparat)} tasi={islem && yetki.var('takimhane.cikis-iade') ? islem.tasi : null} />
           <h3 className="tc-tkm-bolum">Geçmiş</h3>
-          <Gecmis sorgu={gecmis} />
+          <Gecmis sorgu={gecmis} aparat={aparat} />
           <h3 className="tc-tkm-bolum">Özellikler</h3>
           <dl className="tc-tkm-ozellik">
             <div><dt>Sınıf</dt><dd>{SINIF_ADI[takim.sinif]}</dd></div>
@@ -198,7 +206,7 @@ function AyrintiIcerigi({ satir, ozelKalemler, islem }: {
               </dd>
             </div>
           </dl>
-          {satir && !aparatMi(satir) && <Gorunum kimlik={satir?.kimlik ?? null} ozelKalemler={ozelKalemler} />}
+          {satir && !aparat && <Gorunum kimlik={satir.kimlik} ozelKalemler={ozelKalemler} />}
         </div>
       )}
     </>
