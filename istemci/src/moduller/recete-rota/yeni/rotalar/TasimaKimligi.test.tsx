@@ -141,4 +141,16 @@ describe('taşıma kaydedilince adımın kimliği', () => {
     await kaydi(s, 2);
     expect(cift(s.taslak)).toEqual(['iki:9', 'bir:5', 'uc:7']);
   }, 20000);
+
+  it('hızlı ekleme: kayıt sürerken yazılan ikinci adım birincinin ardına girer, komşular adımında kalır', async () => {
+    const s = kur(true);
+    const b = await ac();
+    sec(b, 10);
+    const k = await within(b).findByRole<HTMLInputElement>('combobox', { name: 'Hızlı adım ekle' });
+    const ekle = (v: string) => { k.focus(); fireEvent.change(k, { target: { value: v } }); fireEvent.keyDown(k, { key: 'Enter' }); };
+    ekle('torna 1 1');
+    s.kayitta = () => { ekle('torna 2 2'); };
+    await kaydi(s, 2);
+    expect(cift(s.taslak)).toEqual(['bir:5', 'yeni:1', 'yeni:2', 'iki:6', 'uc:7']);
+  }, 20000);
 });

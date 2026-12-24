@@ -16,7 +16,7 @@ import { AdimEkipmani, useAdimEkipmanSayisi } from './AdimEkipmani.tsx';
 import { AdimTalimati } from './AdimTalimati.tsx';
 import { IlkParcaSatiri, ilkParcaOzeti, useAqlKurali, useIlkParcaDurumu } from './IlkParcaKaynagi.tsx';
 import { HamOnerisi } from './HamOnerisi.tsx';
-import { AdimSekmeleri, BAG_ADI, Bolme, AramaliSecimAlani, operasyonSecenekleri, SayiAlani, SecimAlani, SureAlani, type RotaEkrani, type Secim, SURE_EN_COK, useAdimSekmesi, type KatAnahtari } from './ortak.tsx';
+import { AdimSekmeleri, BAG_ADI, Bolme, AramaliSecimAlani, operasyonSecenekleri, SayiAlani, SecimAlani, SureAlani, type RotaEkrani, type Secim, SURE_EN_COK, TERMIN_EN_COK_GUN, useAdimSekmesi, type KatAnahtari } from './ortak.tsx';
 import { useRevizyonSartnameleri, useTalimatlar } from '../sartnameler/veri.ts';
 import { HizliEkle, MalzemeListesi } from './MalzemeSecici.tsx';
 import { AdimCiktisi } from './AdimCiktisi.tsx';
@@ -168,7 +168,7 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
             secenekler={[...(bilinmeyen ? [{ deger: a.fasonId ?? '', baslik: `Fason firma #${a.fasonId ?? ''} (listede yok)` }] : []),
               ...firmalar.map((f) => ({ deger: f.id, baslik: `${f.code ? `${f.code} ` : ''}${f.name}` }))]}
             yaz={(v) => { yaz((x) => fasonaCevir(x, v || null, op, true), v ? 'Fason firma seçildi' : 'Fason firma kaldırıldı'); }} />
-          <SayiAlani etiket="Termin (gün)" deger={a.terminGun} kapali={!duzen} yerTutucu="gün"
+          <SayiAlani etiket="Termin (gün)" enCok={TERMIN_EN_COK_GUN} deger={a.terminGun} kapali={!duzen} yerTutucu="gün"
             yaz={(v) => { yaz((x) => ({ ...x, terminGun: v === null || v <= 0 ? null : Math.round(v) }), 'Termin değişti'); }} />
           <SecimAlani etiket="Dönüşte kontrol" deger={donus} kapali={!duzen}
             secenekler={DONUS_KONTROLLERI.map((d) => ({ deger: d, baslik: DONUS_KONTROLU_ADLARI[d] }))}
@@ -204,7 +204,7 @@ function UretimYeri({ r, s, a, duzen }: { r: RotaEkrani; s: { urunId: string }; 
       )}
       {disKontrol && (
         <div className="tc-rr1-ig">
-          <SayiAlani etiket="Bekleme (gün)" deger={a.terminGun} kapali={!duzen} yerTutucu="gün"
+          <SayiAlani etiket="Bekleme (gün)" enCok={TERMIN_EN_COK_GUN} deger={a.terminGun} kapali={!duzen} yerTutucu="gün"
             yaz={(v) => { yaz((x) => ({ ...x, terminGun: v === null || v <= 0 ? null : Math.round(v) }), 'Bekleme değişti'); }} />
           <p className="tc-rr1-ipucu tc-rr1-genis">
             Kontrol atölye dışında ya da tedarikçide yapılır: istasyon, makine ve süre girilmez. Plan bu adımı gün beklemesi sayar; boşsa

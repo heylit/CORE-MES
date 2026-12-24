@@ -5,7 +5,7 @@ import {
   operasyonKodu, adimBasligi, adimCarpani, adimDali, dalBilgileri, dalEtiketi, dalHatasi, disKontrolMu, kolaEkle, adimGuncelle, adimSuresi, adimSurukle, agacKur, fasonaCevir, fasonMu, fasonTuruAdi,
   islemSuresiBos, istasyonYaz, sirali, adimAdi, sureYaz, topluGuncelle, topluTasi, icerideMi, turKisa, yeniAdim, type Adim, type AdimEksigi, type Dugum, type Malzeme, type TopluDegisim,
 } from './kurallar.ts';
-import { bagMetni, fasonAdi, renkSinifi, SayiAlani, SecimAlani, type RotaEkrani, SURE_EN_COK } from './ortak.tsx';
+import { bagMetni, fasonAdi, renkSinifi, SayiAlani, SecimAlani, type RotaEkrani, SURE_EN_COK, TERMIN_EN_COK_GUN } from './ortak.tsx';
 import { SURUKLE_TURU, surukleAdim, surukleCoz, yereBirak } from './AkisSemasi.tsx';
 import { HizliEkle } from './HizliEkle.tsx';
 import { TopluCubuk } from './TopluCubuk.tsx';
@@ -218,7 +218,7 @@ function RotaBolumu({ r, s, kokMu, sira, eksikler }: { r: RotaEkrani; s: Sira; k
         </td>
         {fason || disKontrol ? (
           <td className="tc-rr1-at-sayi tc-rr1-at-termin" colSpan={2}>
-            <SayiAlani etiket={`${ad} ${fason ? 'Termin' : 'Bekleme'} gün`} kisa={fason ? 'Termin' : 'Bekleme'} alan="termin" gec={komsuyaGec} birim="gün" deger={a.terminGun} kapali={!duzen}
+            <SayiAlani etiket={`${ad} ${fason ? 'Termin' : 'Bekleme'} gün`} kisa={fason ? 'Termin' : 'Bekleme'} alan="termin" gec={komsuyaGec} birim="gün" enCok={TERMIN_EN_COK_GUN} deger={a.terminGun} kapali={!duzen}
               yerTutucu="gir" yaz={(v) => { yaz(a, (x) => ({ ...x, terminGun: v === null || v <= 0 ? null : Math.round(v) }), fason ? 'Fason termini değişti' : 'Bekleme değişti'); }} />
           </td>
         ) : (

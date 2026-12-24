@@ -55,7 +55,7 @@ describe('4878 hızlı ekleme', () => {
     const { kayitlar } = kur();
     const k = await kutu(await ac());
     yaz(k, 'FRZ 30 5');
-    expect(ipucu(k)).toBe('OP 20 ardına: Frezeleme, hazırlık 30 dk, işlem 5 dk');
+    expect(ipucu(k)).toBe('OP 20 ardına: Frezeleme, hazırlık 30 dk, işlem 5 dk. Enter ya da öneriye dokun.');
     fireEvent.keyDown(k, { key: 'Enter' });
     expect(k.value).toBe('');
     expect(document.activeElement).toBe(k);
@@ -105,7 +105,9 @@ describe('4878 hızlı ekleme', () => {
 
   it.each([
     ['xyz 5', 'Katalogda uyan operasyon yok.'], ['30 5', 'Önce operasyonu yaz: FRZ 30 5.'], ['frz 1 2 3', 'En çok iki sayı yazılır: hazırlık dk ve işlem dk.'],
-    ['frz 100000', 'En çok 99.999 olabilir.'], ['frz fason 1 2', 'Fasonda tek sayı yazılır: termin gün.'], ['frz fason 1,5', '1 ya da daha büyük tam sayı girin.'],
+    ['frz 100000', 'Hazırlık dk: En çok 99.999 olabilir.'], ['frz fason 1 2', 'Fasonda tek sayı yazılır: termin gün.'], ['frz fason 1,5', 'Termin gün: 1 ya da daha büyük tam sayı girin.'],
+    ['frz fason 400', 'Termin gün: En çok 365 olabilir.'], ['frz 30 0', 'İşlem dk: Sıfırdan büyük olmalı.'],
+    ['frz 5 100000', 'İşlem dk: En çok 99.999 olabilir.'],
   ])('reddedilen: "%s" eklenmez, nedeni yazar, yazı kalır', async (metin, neden) => {
     const { kayitlar } = kur();
     const k = await kutu(await ac());
