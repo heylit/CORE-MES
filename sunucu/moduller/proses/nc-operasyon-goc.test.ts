@@ -94,6 +94,9 @@ describe('NC programı operasyon kimliği göçü dolu tabloda (gerçek PostgreS
     const ikinciRota = (await sahip.tek<{ id: number }>("INSERT INTO rota_tanimi (malzeme_id, ad, acan_kisi_id) VALUES ($1, 'ORN ikinci', $2) RETURNING id", [i.no, kisi]))!.id;
     await revizyonYaz(i.no, i.defter, { ...A, sirali: [40] }, ikinciRota);
     const iki = await program(i.no, 10, 'ORN-8.H', gun('11-25'), gun('11-26'));
+    // Aynı operasyonda aynı adla ama başka revizyona yazılmış iki program çakışmaz.
+    const [revB, revC] = [await program(p.no, 10, 'ORN-9.H', gun('11-25'), gun('11-26')), await program(p.no, 20, 'ORN-9.H', gun('12-05'), gun('12-06'))];
+    await sahip.sorgu("UPDATE proses_nc_programi SET cizim_revizyon_kodu = CASE id WHEN $1 THEN 'B' ELSE 'C' END WHERE id IN ($1, $2)", [revB, revC]);
     const disi = () => sahip.sorgu('SELECT id, op_no, durum, surum, guncelleme, onay FROM proses_nc_programi ORDER BY id');
     const oncesi = await disi();
 
@@ -106,6 +109,12 @@ describe('NC programı operasyon kimliği göçü dolu tabloda (gerçek PostgreS
     assert.equal(kimlik.get(geri), null, 'yeniden yürürlüğe alınan revizyon adaydan düşmez');
     assert.equal(kimlik.get(iki), i.k(10), 'ikinci rota belirsizlik doğurmaz');
     assert.deepEqual(await disi(), oncesi);
+    assert.deepEqual([revB, revC].map((id) => kimlik.get(id)), [p.k(10), p.k(10)], 'başka revizyonun programı engel değildir');
+    // Belirsiz programın eski numarası bir operasyon kimliğine eşit olsa da aynı adlı program çakışma sayılmaz.
+    await sahip.sorgu('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) SELECT malzeme_id, $2, ilk_revizyon_id FROM rota_op_numarasi WHERE id = $1', [p.k(10), p.k(10)]);
+    assert.ok(await program(p.no, p.k(10), 'ORN-1.H', gun('12-05'), gun('12-06')) > 0);
+    // Belirsiz iki program aynı eski numarada aynı adı taşıyamaz.
+    await assert.rejects(program(p.no, p.k(10), 'orn-1.h', gun('12-05'), gun('12-06')), (e: { constraint?: string }) => e.constraint === 'proses_nc_programi_ad_tekil');
     await assert.rejects(sahip.sorgu('UPDATE proses_nc_programi SET op_no = NULL WHERE id = $1', [once]), (e: { constraint?: string }) => e.constraint === 'proses_nc_programi_operasyon_butun');
   });
 });

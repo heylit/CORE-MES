@@ -328,6 +328,29 @@ describe('Deneme sayfası kabul senaryosu (kart 3811, gerçek PostgreSQL)', () =
     return iz;
   };
 
+  test('NC programı eşleşmesi operasyon kimliğiyledir: başka operasyonun programı ve operasyonu belirsiz program işe yazılmaz (4996)', async () => {
+    const { sahip } = o();
+    const op10 = (await sahip.tek<{ id: number; urun: number; rev: number }>(
+      'SELECT o.id, o.malzeme_id AS urun, o.ilk_revizyon_id AS rev FROM rota_op_numarasi o JOIN uretim_emirleri_is_emri i ON i.operasyon_id = o.id WHERE i.id = $1', [ilkIsEmri]))!;
+    const op20 = (await sahip.tek<{ id: number }>('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) VALUES ($1, 20, $2) RETURNING id', [op10.urun, op10.rev]))!.id;
+    const belirsiz = (await sahip.tek<{ id: number }>(
+      `INSERT INTO proses_nc_programi (malzeme_id, op_no, ad, durum, olusturan_kisi_id, guncelleyen_kisi_id)
+       SELECT malzeme_id, 20, 'ORN-BELIRSIZ.H', 'onayli', olusturan_kisi_id, olusturan_kisi_id FROM proses_nc_programi WHERE operasyon_id = $1 RETURNING id`, [op10.id]))!.id;
+    const ikinci = "UPDATE uretim_emirleri_is_emri SET operasyon_id = $2 WHERE id <> $1 AND op_no = 20 AND uretim_emri_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1)";
+    const programlar = async () => (await o().vt.tx((db) => deneme.sayim(db, 'dun', simdi))).makineler.find((x) => x.cihazAdi === 'ORN-T1')!.isler.map((i) => i.ncProgramlari);
+    const kendi = [`${parcaNo.toLowerCase()}-op10.h`];
+    try {
+      assert.deepEqual(await programlar(), [kendi, []], 'kimliksiz iş emri belirsiz programla eşleşmez');
+      await sahip.sorgu(ikinci, [ilkIsEmri, op20]);
+      assert.deepEqual(await programlar(), [kendi, []], 'kimlikli iş başka operasyonun programını almaz');
+      await sahip.sorgu('UPDATE proses_nc_programi SET operasyon_id = $2 WHERE id = $1', [belirsiz, op20]);
+      assert.deepEqual(await programlar(), [kendi, ['ORN-BELIRSIZ.H']], 'bağlanan program kendi işinde');
+    } finally {
+      await sahip.sorgu(ikinci, [ilkIsEmri, null]);
+      await sahip.sorgu('DELETE FROM proses_nc_programi WHERE id = $1', [belirsiz]);
+    }
+  });
+
   test('iki iş, her 100 sn artış, 12 dk alarm boşluğu: adetler, gerçek çevrim 100 sn, arıza adayı; başka modüle hiçbir şey yazılmaz', async () => {
     const once = await parmakIzi();
     const [sy, du, oe, ge] = await o().vt.tx(async (db) => [
