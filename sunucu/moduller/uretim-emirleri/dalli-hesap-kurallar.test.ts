@@ -124,8 +124,8 @@ describe('1402 B-3: sıra varsayan hesaplar öncül listesiyle', () => {
       { ...dal(2, 3, [1]), durum: 'bekliyor', saglamAdet: null },
     ];
     const kayit = [{ uretimEmriId: 1, hedefEmirId: 1, kaliteIsEmriId: 1, karar: 'hurda' }];
-    assert.equal(hataliDurduMu(a, kayit, 3), false, 'paralel dal durmaz; eski hesap durduruyordu');
-    assert.equal(hataliDurduMu(a, kayit, 2), true);
+    assert.equal(hataliDurduMu(a, kayit, [], 3), false, 'paralel dal durmaz; eski hesap durduruyordu');
+    assert.equal(hataliDurduMu(a, kayit, [], 2), true);
   });
 
   test('gkkFasonu: GKK öncülü fasonsa, arada paralel dal adımı olsa da', () => {

@@ -956,12 +956,11 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
     };
   });
   const altEmirIdleri = (await s.altPartilerGetir(db, [id])).filter((a) => a.ustEmirId === id && a.durum !== 'iptal').map((a) => a.id);
-  const hataliKayitlar = await s.hataliKayitlariGetir(db, { acik: false, emirId: id });
   const kilitEmri = { durum: e.durum, arsiv: e.arsiv, smartesKaynakli: e.smartesYonetiyor, teslimBagli: e.teslimBagli };
   return {
     ...ozet(e, kendi, ad, altEmirIdleri, e.ustKayit && (await s.partisiBaslamisUstKayitlar(db, [e.id])).has(e.id), e.ustKayit ? ustKaydinOzeti(await s.ustKaydinPartileri(db, e.id)) : null),
     isEmirleri,
-    hataliDurdu: hataliDurduMu(kendi, hataliKayitlar),
+    hataliDurdu: await hataliDurdu(db, id, undefined, kendi),
     parcaRevizyonuDurumu: await parcaRevizyonuDurumu(db, e),
     kontrolUyarilari: await kontrolUyarilariOku(db, kendi, e.kontrolModeli),
     besleme: e.besledigiDugum === null ? null : {
@@ -2912,6 +2911,21 @@ export async function partiKomutuReddi(db: Db, isEmriId: number, komut: 'baslat'
 
 const birlesecekKollar = async (db: Db, emirId: number) => dogrudanAltPartiler(await s.altPartilerGetir(db, [emirId]), emirId)
   .flatMap((p) => (p.birlesmeOpNo === null ? [] : [{ id: p.id, adet: p.adet, birlesmeOpNo: p.birlesmeOpNo }]));
+// 5015: emre parça getiren kolların birleşme adımları: sağlamla katılmış kol ve katılacak açık kol. Sağlamsız katılan (hurda, red), kendisi
+// duran ve sağlamsız kapatılmış kol parça getirmez.
+async function besleyenOplar(db: Db, emirId: number): Promise<number[]> {
+  const oplar = (await s.birlesenKollarGetir(db, emirId)).flatMap((k) => (k.birlesmeOpNo !== null && (k.cikis ?? k.adet) > 0 ? [k.birlesmeOpNo] : []));
+  for (const k of await s.altPartilerGetir(db, [emirId])) {
+    if (k.ustEmirId !== emirId || k.birlesmeOpNo === null || k.durum === 'iptal' || k.durum === 'bitti') continue;
+    if (!(await hataliDurdu(db, k.id))) oplar.push(k.birlesmeOpNo);
+  }
+  return oplar;
+}
+export async function hataliDurdu(db: Db, emirId: number, adimId?: number, adimlar?: readonly IsEmriSatiri[]): Promise<boolean> {
+  const kayitlar = await s.hataliKayitlariGetir(db, { acik: false, emirId });
+  if (!kayitlar.some((k) => k.hedefEmirId === emirId && (k.karar === 'hurda' || k.karar === 'red'))) return false;
+  return hataliDurduMu(adimlar ?? (await s.isEmirleriGetir(db, [emirId])), kayitlar, await besleyenOplar(db, emirId), adimId);
+}
 const acikKolBirlesmeleri = async (db: Db, emirId: number): Promise<number[]> => (await birlesecekKollar(db, emirId)).map((p) => p.birlesmeOpNo);
 
 // Kolun katılması üstü de yazar: komut kolu kilitlemeden önce üstü kilitler (bölme, birleştirme ve plan da üst, sonra kol sırasıyla
