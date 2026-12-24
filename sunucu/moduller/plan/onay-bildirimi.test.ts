@@ -108,15 +108,15 @@ describe('plan (gerçek PostgreSQL): taslak onay bildirimi (4445)', () => {
     assert.ok((await bildirimler(BEKLIYOR, t.id)).every((x) => x.yapildi));
   });
 
-  test('T12, T13: olay kapalıyken görev Gelenler\'e yazılır, e-posta ve sonuç yok; posta sunucusu yoksa e-posta kuyruğu yok', async () => {
+  test('T12, T13: olay kapalıyken görev Gelenler\'e yazılır, sonuç yalnız gönderene düşer (5046), e-posta yok; posta sunucusu yoksa e-posta kuyruğu yok', async () => {
     await olay(false);
     await ortamAl().sahip.sorgu('DELETE FROM bildirim_eposta_kuyrugu');
     const t = await ac(c.planlama, 'ORN Taslak K');
     await gecis(c.planlama, t.id, 'onaya-gonder');
     assert.ok((await bildirimler(BEKLIYOR, t.id)).length >= 4);
     await gecis(c.mudur, t.id, 'geri-gonder', { neden: NEDEN });
-    assert.equal((await bildirimler('plan.taslak-geri-gonderildi', t.id)).length, 0);
-    assert.equal((await kuyruk(BEKLIYOR)).length, 0);
+    assert.deepEqual((await bildirimler('plan.taslak-geri-gonderildi', t.id)).map((b) => b.kisiId), [k.planlama]);
+    assert.deepEqual([(await kuyruk(BEKLIYOR)).length, (await kuyruk('plan.taslak-geri-gonderildi')).length], [0, 0]);
 
     await olay(true);
     delete process.env['TMIV2_POSTA_SUNUCUSU'];
