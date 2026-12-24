@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
 import { hazirlikEngelBilgisi, hazirlikUyarilari } from './hazirlik.ts';
 import { elleEngel, elleKanalindaMi, type KuralGecisiDenetimi } from './kural-gecisi.ts';
+import { denetimKapsaminda } from './sorgular/ortak/denetim-bellegi.ts';
 
 // Başlatma denetimi (kart #1289): iş emri başlamadan önce dinleyicilere sorulur. Stok bu modülü okur; bu modül stoku ithal etseydi
 // modüller döngüye girerdi, bu yüzden denetçi kendini kaydeder. Engel bütün işlemi geri alır; uyarı başlatmayı durdurmaz, başlatma
@@ -32,7 +33,11 @@ export function baslatmaDenetle(denetci: BaslatmaDenetcisi): () => void {
 // 4213-2, 4273: eksik maddelerin hepsi Gerekçeyle geç ya da Uyarır ise engeller geçişe yazılır (CNC kendi kuralıyla, öteki madde
 // 'hazirlik-maddesi' ve koduyla) ve stok dinleyicileri bugünkü gibi çalışır (eksik malzemede istek açılır, 110 b); geçiş `sonlandir`da
 // karara bağlanır.
-export async function baslatmaDenetimi(db: Db, olay: BaslatmaOlayi, gecis?: KuralGecisiDenetimi): Promise<{ engel: string | null; kartsiz: string | null; uyarilar: string[] }> {
+export function baslatmaDenetimi(db: Db, olay: BaslatmaOlayi, gecis?: KuralGecisiDenetimi): Promise<DenetimSonucu> {
+  return denetimKapsaminda(db, olay, () => denetle(db, olay, gecis));
+}
+interface DenetimSonucu { engel: string | null; kartsiz: string | null; uyarilar: string[] }
+async function denetle(db: Db, olay: BaslatmaOlayi, gecis?: KuralGecisiDenetimi): Promise<DenetimSonucu> {
   const hazirlik = await hazirlikEngelBilgisi(db, olay);
   if (hazirlik !== null && elleKanalindaMi(db)) {
     // 4275: elle girişte hazırlık kendi kipiyle, çizim kendi ayarıyla geçilir (kullanıcı 08.12); Hazırlık'ta elle işaretlenen eksik

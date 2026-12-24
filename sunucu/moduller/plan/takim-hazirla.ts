@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { calismaPlani, type CalismaPlani } from './plan-girdisi.ts';
-import { PLANLAMA_ANAHTARI, planCozumKaynagi } from './planlama-servis.ts';
+import { PLANLAMA_ANAHTARI, kayitDegeri, planCozumKaynagi } from './planlama-servis.ts';
 import { kimlikEmireCevir, motorAnahtarlari } from './planlama-kurallar.ts';
 import { motorNumaralariOku, planlanacakIsler } from './servis.ts';
 import * as sorgular from './sorgular.ts';
@@ -22,6 +22,13 @@ export function takimDegisimliIsler(plan: Pick<CalismaPlani, 'kimlik' | 'ops'> |
   return sonuc;
 }
 
+// Motorun girdisini kurmak plana takım değişimi eklemez, yalnız biten işi eler: kayıtta değişim yoksa sonuç boştur. Elemeyi (biten iş, saat,
+// kimlik) çalışma planı yapar; burada yalnız "hiç var mı" sorulur.
+export function kayittaTakimDegisimiVarMi(calisma: unknown): boolean {
+  const ops = (calisma as { plan?: { ops?: Record<string, { takim?: unknown } | null> | null } | null } | null)?.plan?.ops ?? {};
+  return Object.values(ops).some((r) => Array.isArray(r?.takim) && r.takim.some((t: { n?: unknown } | null) => Number(t?.n) > 0));
+}
+
 // Çalışmayı okumak motor girdisini kurar (pahalı); kayıt sürümü ve tesis günü değişmedikçe sonuç aynıdır.
 let bellek: { surum: number; gun: string; isler: Set<string> } | null = null;
 // 3615: çalışma planının kimliği motorun numarasıyla gelir; iş emrinin numarasına çevrilir.
@@ -30,6 +37,10 @@ export async function degisimliIsler(db: Db, simdi: number): Promise<Set<string>
   if (satir === null) return new Set();
   const gun = tesisGunu(simdi);
   if (bellek?.surum !== satir.surum || bellek.gun !== gun) {
+    if (!kayittaTakimDegisimiVarMi(kayitDegeri(satir))) {
+      bellek = { surum: satir.surum, gun, isler: new Set() };
+      return bellek.isler;
+    }
     const kaynak = await planCozumKaynagi(db, simdi);
     const plan = calismaPlani({ ...kaynak, bugun: gun }, simdi);
     const acik = plan === null ? [] : await planlanacakIsler(db, { taslakDahil: true });

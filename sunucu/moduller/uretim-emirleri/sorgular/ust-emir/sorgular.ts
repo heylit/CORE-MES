@@ -5,6 +5,7 @@ import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 import type { KontrolModeli } from '#paylasilan/fason-kontrol.ts';
 import { ARAMA, ISO, KALDIRILMAMIS, KAPALI, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import type { BitenSuzgeci } from '../emir/sorgular.ts';
+import { emirBirKez } from '../ortak/denetim-bellegi.ts';
 
 /* ---------------- iş emirli üretim emri (kart #262) ---------------- */
 
@@ -125,7 +126,7 @@ export function kontrolModelleriGetir(db: Db, idler: readonly number[]): Promise
 }
 
 export function ustEmirlerBul(db: Db, idler: readonly number[]): Promise<UstEmirSatiri[]> {
-  return db.sorgu<UstEmirSatiri>(`SELECT ${UST} FROM uretim_emri e WHERE e.id = ANY($1::int[]) ORDER BY e.id`, [[...idler]]);
+  return emirBirKez(db, 'ustEmirlerBul', idler, () => db.sorgu<UstEmirSatiri>(`SELECT ${UST} FROM uretim_emri e WHERE e.id = ANY($1::int[]) ORDER BY e.id`, [[...idler]]));
 }
 
 export interface UstEmirYazisi {
@@ -189,7 +190,7 @@ export interface DugumSatiri {
   isEmriId: number; uretimEmriId: number; opNo: number; dugum: string; malzemeNo: number; kaynakOpNo: number; birimCarpani: string; dugumSonu: boolean;
 }
 export function dugumleriGetir(db: Db, emirIdleri: readonly number[]): Promise<DugumSatiri[]> {
-  return db.sorgu<DugumSatiri>(
+  return emirBirKez(db, 'dugumleriGetir', emirIdleri, () => db.sorgu<DugumSatiri>(
     `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo", i.dugum, i.dugum_malzeme_id AS "malzemeNo", i.kaynak_op_no AS "kaynakOpNo",
             i.birim_carpani::text AS "birimCarpani",
             i.dugum <> '0' AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o JOIN uretim_emirleri_is_emri a ON a.id = o.is_emri_id
@@ -200,7 +201,7 @@ export function dugumleriGetir(db: Db, emirIdleri: readonly number[]): Promise<D
                                AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o WHERE o.oncul_is_emri_id = i.id)) AS "dugumSonu"
        FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY($1::int[]) AND i.dugum IS NOT NULL ORDER BY i.uretim_emri_id, i.sira`,
     [[...emirIdleri]],
-  );
+  ));
 }
 
 // 1476: emrin açıldığı patlamış rota; tek katmanlı emirde null.

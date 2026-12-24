@@ -3,6 +3,7 @@ import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.
 import type { AdimOnculu } from '../../kurallar.ts';
 import { DAL_VE_ONCUL, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import type { OlaySatiri } from '../emir/sorgular.ts';
+import { adimBirKez, emirBirKez } from '../ortak/denetim-bellegi.ts';
 
 // Akış süresi (kart #1338): emrin bütün zaman damgaları, yalnız okuma. Olaylar iki defterden (başlat/bitir ve duruş/ayar) zaman sırasıyla birleşir.
 export interface AkisEmirSatiri {
@@ -151,22 +152,22 @@ export interface EmirAdimZinciriSatiri {
   opNo: number; dal: string | null; adetCarpani: number | null; onculOpNolari: number[] | null; girdiler: { malzemeNo: number; miktar: string }[];
 }
 export function emirAdimZinciriGetir(db: Db, uretimEmriId: number): Promise<EmirAdimZinciriSatiri[]> {
-  return db.sorgu<EmirAdimZinciriSatiri>(
+  return emirBirKez(db, 'emirAdimZinciriGetir', [uretimEmriId], () => db.sorgu<EmirAdimZinciriSatiri>(
     `SELECT i.op_no AS "opNo", (SELECT d.dal FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) AS dal,
             (SELECT d.adet_carpani FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) AS "adetCarpani", ${ONCUL_OP_NOLARI('i')} AS "onculOpNolari",
             COALESCE((SELECT json_agg(json_build_object('malzemeNo', b.malzeme_no, 'miktar', b.miktar::text) ORDER BY b.id)
                         FROM uretim_emirleri_is_emri_bileseni b WHERE b.is_emri_id = i.id), '[]'::json) AS girdiler
        FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1 ORDER BY i.sira`,
     [uretimEmriId],
-  );
+  ));
 }
 export function adimGirdileriGetir(db: Db, isEmriId: number): Promise<{ malzemeNo: number; miktar: string }[]> {
-  return db.sorgu(
+  return adimBirKez(db, 'adimGirdileriGetir', [isEmriId], () => db.sorgu(
     'SELECT malzeme_no AS "malzemeNo", miktar::text AS miktar FROM uretim_emirleri_is_emri_bileseni WHERE is_emri_id = $1 ORDER BY id', [isEmriId],
-  );
+  ));
 }
 export function tasinanGirdiGetir(db: Db, uretimEmriId: number): Promise<{ malzemeNo: number; miktar: string } | null> {
-  return db.tek(
+  return emirBirKez(db, 'tasinanGirdiGetir', [uretimEmriId], () => db.tek(
     `WITH RECURSIVE kok AS (
        SELECT id, ust_emir_id FROM uretim_emri WHERE id = $1
        UNION ALL SELECT e.id, e.ust_emir_id FROM uretim_emri e JOIN kok ON e.id = kok.ust_emir_id
@@ -176,7 +177,7 @@ export function tasinanGirdiGetir(db: Db, uretimEmriId: number): Promise<{ malze
       WHERE kok.ust_emir_id IS NULL
       ORDER BY i.sira, b.id LIMIT 1`,
     [uretimEmriId],
-  );
+  ));
 }
 
 export interface BitenIsEmriSatiri {
@@ -278,10 +279,10 @@ export function isEmriSureleriGetir(db: Db, idler: readonly number[]): Promise<{
 // Hazırlık muafiyeti (264 a): yalnız ekleme; aynı madde aynı yerde bir kez (benzersiz dizin).
 export interface MuafiyetSatiri { madde: 'cnc' | 'ozel-proses'; isEmriId: number | null; kisiId: number; gerekce: string; zaman: string }
 export function muafiyetler(db: Db, uretimEmriId: number): Promise<MuafiyetSatiri[]> {
-  return db.sorgu<MuafiyetSatiri>(
+  return emirBirKez(db, 'muafiyetler', [uretimEmriId], () => db.sorgu<MuafiyetSatiri>(
     `SELECT madde, is_emri_id AS "isEmriId", kisi_id AS "kisiId", gerekce, ${ISO('zaman')} AS zaman FROM uretim_emirleri_hazirlik_muafiyeti
       WHERE uretim_emri_id = $1 ORDER BY id`, [uretimEmriId],
-  );
+  ));
 }
 export function emirlerinMuafiyetleri(db: Db, emirIdleri: readonly number[]): Promise<(MuafiyetSatiri & { uretimEmriId: number })[]> {
   return db.sorgu(
@@ -491,23 +492,23 @@ export function adimUretimSatirlariGetir(db: Db, isEmriIdleri: readonly number[]
   );
 }
 export function emirAdimZincirleriGetir(db: Db, emirIdleri: readonly number[]): Promise<(EmirAdimZinciriSatiri & { uretimEmriId: number })[]> {
-  return db.sorgu(
+  return emirBirKez(db, 'emirAdimZincirleriGetir', emirIdleri, () => db.sorgu(
     `SELECT i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo", (SELECT d.dal FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) AS dal,
             (SELECT d.adet_carpani FROM uretim_emirleri_is_emri_dali d WHERE d.is_emri_id = i.id) AS "adetCarpani", ${ONCUL_OP_NOLARI('i')} AS "onculOpNolari",
             COALESCE((SELECT json_agg(json_build_object('malzemeNo', b.malzeme_no, 'miktar', b.miktar::text) ORDER BY b.id)
                         FROM uretim_emirleri_is_emri_bileseni b WHERE b.is_emri_id = i.id), '[]'::json) AS girdiler
        FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY($1::int[]) ORDER BY i.uretim_emri_id, i.sira`,
     [[...new Set(emirIdleri)]],
-  );
+  ));
 }
 export function adimGirdileriTopluGetir(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; malzemeNo: number; miktar: string }[]> {
-  return db.sorgu(
+  return adimBirKez(db, 'adimGirdileriTopluGetir', isEmriIdleri, () => db.sorgu(
     'SELECT is_emri_id AS "isEmriId", malzeme_no AS "malzemeNo", miktar::text AS miktar FROM uretim_emirleri_is_emri_bileseni WHERE is_emri_id = ANY($1::int[]) ORDER BY is_emri_id, id',
     [[...new Set(isEmriIdleri)]],
-  );
+  ));
 }
 export function tasinanGirdileriGetir(db: Db, emirIdleri: readonly number[]): Promise<{ uretimEmriId: number; malzemeNo: number; miktar: string }[]> {
-  return db.sorgu(
+  return emirBirKez(db, 'tasinanGirdileriGetir', emirIdleri, () => db.sorgu(
     `SELECT e.id AS "uretimEmriId", t.* FROM unnest($1::int[]) AS e(id) CROSS JOIN LATERAL (
        WITH RECURSIVE kok AS (
          SELECT u.id, u.ust_emir_id FROM uretim_emri u WHERE u.id = e.id
@@ -518,5 +519,5 @@ export function tasinanGirdileriGetir(db: Db, emirIdleri: readonly number[]): Pr
         WHERE kok.ust_emir_id IS NULL
         ORDER BY i.sira, b.id LIMIT 1) t`,
     [[...new Set(emirIdleri)]],
-  );
+  ));
 }
