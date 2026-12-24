@@ -15,6 +15,10 @@ test('Vardiya: ileri tarihli değişiklik yazılır, bugünkü ekranda bekler ve
   await alan.fill(gun);
   await alan.press('Enter');
   await expect(page.getByText(`Aşağıda ${gun} Pzt gününün düzeni görünür`)).toBeVisible();
+  // Yedi gün tek satırdadır: bölünen haftada yanlış güne basılır.
+  const ustler = await page.locator('.tc-vr-duzen tbody tr').first().locator('td[data-gun]').evaluateAll((d) => d.map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect(ustler).toHaveLength(7);
+  expect(new Set(ustler).size).toBe(1);
   const once = await hucre.getAttribute('aria-label');
   await hucre.click();
   await page.getByRole('dialog').getByRole('switch').first().click();
