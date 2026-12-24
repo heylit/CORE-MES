@@ -1,6 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
+import { kayitIziKisileri, kayitIziKur, type KayitIziHam } from './kayit-izi.ts';
 import { islemleriBirlestir } from './kurallar.ts';
 import {
   etkinKisiSecenekleri, kisiAra, kisiAdlariniBul, kisiGorevBul, kisiGorevleriniBul, kisiIslemSatirlari, kisiRolIslemSatirlari, kisininRolSatirlari, kullaniciAdindanKisiNo, rolBayrakSatirlari, rolIslemSatirlari, rolKodSatirlari,
@@ -56,6 +58,13 @@ export async function kisiAdlari(db: Db, idler: number[]): Promise<Map<number, s
   if (benzersiz.length === 0) return new Map();
   return new Map((await kisiAdlariniBul(db, benzersiz)).map((k) => [k.id, k.ad]));
 }
+
+// Listelerin "Açan / düzenleyen" sütunu (5047): satırların izi aynı sırayla, adlar tek sorguda. Yetki denetlemez: listeyi veren uç denetler.
+export async function kayitIzleri(db: Db, satirlar: readonly KayitIziHam[]): Promise<KayitIzi[]> {
+  const adlar = await kisiAdlari(db, satirlar.flatMap(kayitIziKisileri));
+  return satirlar.map((s) => kayitIziKur(s, adlar));
+}
+export type { KayitIziHam } from './kayit-izi.ts';
 
 // Aktif ve girişli her kişinin işlemleri tek sorguda; kullaniciYukle ile aynı sonuç (bayraklı rol bütün kayıtlı işlemleri verir).
 // Pasif ve girişsiz kişi haritada yoktur; rolsüz girişli kişi boş liste alır.

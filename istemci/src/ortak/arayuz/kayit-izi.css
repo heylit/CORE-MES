@@ -1,0 +1,6 @@
+/* Açan ve düzenleyen alt alta, birer satır; uzun ad kesilir (tamamı ipucunda), sütun tabloyu itmesin. */
+.tc-kayit-izi { display: inline-flex; flex-direction: column; gap: var(--b-1); max-width: 100%; }
+.tc-kayit-izi-satir { display: flex; align-items: center; gap: var(--b-1); min-width: 0; white-space: nowrap; font-size: var(--yazi-xs); }
+.tc-kayit-izi-satir .tc-simge { flex: none; color: var(--muted); }
+.tc-kayit-izi-ad { min-width: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+.tc-kayit-izi-zaman { flex: none; color: var(--muted); }

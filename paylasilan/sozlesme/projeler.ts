@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { secilenFirmaKodu } from './ayarlar.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { EMIR_TURLERI } from './emir-turleri.ts';
@@ -168,6 +169,8 @@ export const projeSemasi = z.object({
   aciklama: z.string().nullable(),
   olusturma: zamanSemasi,
   guncelleme: zamanSemasi.nullable(),
+  // 5047: açan ve son düzenleyen; sunucu her zaman yazar, isteğe bağlı olması alandan önceki istemci örnekleri içindir.
+  iz: kayitIziSemasi.optional(),
   surum: surumSemasi,
   // 890 c: projenin son statü kaydı; hiç yazılmadıysa null.
   statu: z.lazy(() => guncelStatuSemasi).nullable(),
