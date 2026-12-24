@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   Arac, AracCevabi, AracDurumu, AracEkleGovdesi, AracTuru, AraclarCevabi, Sahiplik,
 } from '#paylasilan/sozlesme/idari-isler.ts';
+import { PLAKA_GECERSIZ, plakaBicimle } from '#paylasilan/plaka.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -102,6 +103,7 @@ function AracFormu({ arac, kapat }: { arac: Arac | null; kapat: () => void }) {
   const gonderim = useKorumaliGonderim();
   const { bildir } = useBildirim();
   const [plaka, plakaYaz] = useState(arac?.plaka ?? '');
+  const [plakaBirakildi, plakaBirakildiYaz] = useState(false);
   const [tur, turYaz] = useState<AracTuru>(arac?.tur ?? 'binek');
   const [markaModel, markaModelYaz] = useState(arac?.markaModel ?? '');
   const [sahiplik, sahiplikYaz] = useState<Sahiplik>(arac?.sahiplik ?? 'sirket');
@@ -116,6 +118,7 @@ function AracFormu({ arac, kapat }: { arac: Arac | null; kapat: () => void }) {
   const [bekliyor, bekliyorYaz] = useState(false);
 
   const eksik = plaka.trim() === '' ? ['plaka'] : [];
+  const plakaHatali = eksik.length === 0 && plakaBicimle(plaka) === null;
   const hatali = [...(kmSayi(km) === undefined ? ['km'] : []), ...(kmSayi(bakimKm) === undefined ? ['sonraki bakım km'] : [])];
 
   const gonder = async () => {
@@ -145,7 +148,7 @@ function AracFormu({ arac, kapat }: { arac: Arac | null; kapat: () => void }) {
       alt={(
         <span className="tc-ii-dugmeler">
           <Dugme onClick={kapat}>Vazgeç</Dugme>
-          <Dugme tur="birincil" simge="check" disabled={eksik.length > 0 || hatali.length > 0} yukleniyor={bekliyor} onClick={() => void gonder()}>
+          <Dugme tur="birincil" simge="check" disabled={eksik.length > 0 || plakaHatali || hatali.length > 0} yukleniyor={bekliyor} onClick={() => void gonder()}>
             Kaydet
           </Dugme>
         </span>
@@ -153,7 +156,7 @@ function AracFormu({ arac, kapat }: { arac: Arac | null; kapat: () => void }) {
     >
       <div className="tc-ii-yigin">
         <div className="tc-ii-iki">
-          <Girdi etiket="Plaka" required maxLength={SINIR.plaka} placeholder="34 ABC 123" value={plaka} onChange={(o) => plakaYaz(o.target.value)} />
+          <Girdi etiket="Plaka" required maxLength={SINIR.plaka} placeholder="34 ABC 123" value={plaka} hata={plakaHatali && plakaBirakildi ? PLAKA_GECERSIZ : undefined} onBlur={() => plakaBirakildiYaz(true)} onChange={(o) => plakaYaz(o.target.value)} />
           <Secim etiket="Tür" value={tur} secenekler={TURLER} onChange={(o) => turYaz(o.target.value as AracTuru)} />
         </div>
         <Girdi etiket="Marka ve model (isteğe bağlı)" maxLength={SINIR.markaModel} value={markaModel} onChange={(o) => markaModelYaz(o.target.value)} />
@@ -178,6 +181,7 @@ function AracFormu({ arac, kapat }: { arac: Arac | null; kapat: () => void }) {
         <IsaretKutusu etiket="Sevkiyatta kullanılır" checked={sevkiyatta} onChange={(o) => sevkiyattaYaz(o.target.checked)} />
         <CokSatir etiket="Açıklama (isteğe bağlı)" maxLength={SINIR.not} value={aciklama} onChange={(o) => aciklamaYaz(o.target.value)} />
         {eksik.length > 0 && <p className="tc-ii-soluk">Eksik: {eksik.join(', ')}</p>}
+        {plakaHatali && plakaBirakildi && <p className="tc-ii-soluk">{PLAKA_GECERSIZ}</p>}
         {hatali.length > 0 && <p className="tc-ii-soluk">Okunamadı: {hatali.join(', ')} (örnek 20.000)</p>}
         {hata !== null && <p className="tc-ii-hata" role="alert">{hata}</p>}
       </div>

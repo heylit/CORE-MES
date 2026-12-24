@@ -1,14 +1,17 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { eskiSurumMu } from '#paylasilan/hata.ts';
 import type {
-  HesapAcCevabi, HesapGovdesi, KisiDuzenleGovdesi, KisiOzeti, PersonelCevabi, ParolaGovdesi, PinVerCevabi, PinVerGovdesi, RollerCevabi,
+  HesapAcCevabi, HesapGovdesi, KisiDuzenleGovdesi, KisiOzeti, KisiZimmetleriCevabi, PersonelCevabi, ParolaGovdesi, PinVerCevabi, PinVerGovdesi, RollerCevabi,
 } from '#paylasilan/sozlesme/kisiler.ts';
 import type { KendiParolaGovdesi } from '#paylasilan/sozlesme/oturum.ts';
-import { BilgiListesi, Dugme, DurumKutusu, Girdi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Bant, BilgiListesi, Dugme, DurumKutusu, Girdi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
+import { useOturum } from '../../ortak/veri/oturum.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
+import { DEMIRBAS_TURU } from '../idari-isler/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { kullaniciAdiOner } from './kullanici-adi.ts';
 import { ayniAdliKisiler } from './suzme.ts';
@@ -25,6 +28,29 @@ export function listeyeYaz(istemci: ReturnType<typeof useQueryClient>, guncel: K
 // Kayıt başkası tarafından değiştirilmişse (409, eski sürüm) liste yenilenir: kullanıcı güncel kaydı görüp yeniden dener.
 export function eskiyseYenile(istemci: ReturnType<typeof useQueryClient>, hata: unknown): void {
   if (hata instanceof ApiHatasi && eskiSurumMu(hata.govde)) void istemci.invalidateQueries({ queryKey: anahtarlar.kisiler });
+}
+
+// Pasife alma engellenmez: eşya sonradan da geri alınır. Okunamayan zimmet "yok" sayılmaz.
+export function PasifZimmetleri({ kisi }: { kisi: KisiOzeti }) {
+  const zimmetGorur = useOturum().data?.islemler.includes('idari-isler.oku') === true;
+  const veri = useQuery({ queryKey: anahtarlar.zimmetler(kisi.id), queryFn: () => api.get<KisiZimmetleriCevabi>(`/kisiler/${kisi.id}/zimmetler`), staleTime: 0 });
+  if (veri.isPending) return <p role="status">Üzerindeki zimmetlere bakılıyor…</p>;
+  const zimmetler = veri.isError ? null : veri.data.zimmetler;
+  if (zimmetler === null) return <Bant ton="uyari">Üzerindeki zimmetler okunamadı; geri alınacak demirbaş olabilir.</Bant>;
+  if (zimmetler.length === 0) return <p>Bu kişiye bağlı açık zimmet yok. Kişisi seçilmemiş eski zimmetler Demirbaş ve zimmet ekranında durur.</p>;
+  return (
+    <div className="tc-personel-zimmet-kutu"><Bant ton="uyari" baslik={`Üzerinde ${String(zimmetler.length)} demirbaş var`}>
+      <ul className="tc-personel-zimmet">
+        {zimmetler.map((z) => <li key={z.demirbasNo}><span className="mono">{z.demirbasNo}</span> · {[DEMIRBAS_TURU[z.tur].etiket, z.markaModel].filter(Boolean).join(', ')}</li>)}
+      </ul>
+      {zimmetGorur ? <Link className="tc-personel-baglanti" to={`/idari-isler/zimmet?ara=${encodeURIComponent(kisi.ad)}`} target="_blank">Zimmet ekranında aç</Link> : 'Geri alınması için İdari İşler\'e haber verin.'}
+    </Bant></div>
+  );
+}
+
+// Sunucunun adını verdiği alanın iletisi alanın altında durur; köşedeki bildirim kaybolunca da görünür.
+function alanHatasi(hata: unknown, alan: string): string | undefined {
+  return hata instanceof ApiHatasi && hata.govde.alan === alan ? hata.govde.mesaj : undefined;
 }
 
 interface FormOzellikleri {
@@ -103,7 +129,7 @@ export function KisiFormu({ kisi, kisiler, kapat }: { kisi: KisiOzeti | null; ki
       onGonder={() => kaydet.mutate({ ad, sicilNo, gorev })}
     >
       <Girdi etiket="Ad" required value={ad} onChange={(o) => adYaz(o.target.value)} autoComplete="off" readOnly={ozlukIk} ipucu={ozlukIpucu ?? ayniAdUyarisi} />
-      <Girdi etiket="Sicil no" value={sicilNo} onChange={(o) => sicilYaz(o.target.value)} autoComplete="off" readOnly={ozlukIk} />
+      <Girdi etiket="Sicil no" hata={kaydet.variables?.sicilNo === sicilNo ? alanHatasi(kaydet.error, 'sicilNo') : undefined} value={sicilNo} onChange={(o) => sicilYaz(o.target.value)} autoComplete="off" readOnly={ozlukIk} />
       <Girdi etiket="Görev" value={gorev} onChange={(o) => gorevYaz(o.target.value)} autoComplete="off" readOnly={ozlukIk} />
       {kisi !== null && (
         <GecmisDugmesi kayitlar={[

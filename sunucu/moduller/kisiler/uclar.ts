@@ -2,13 +2,13 @@ import { ISTASYON_KISI_SECEN_ISLEMLER } from '#paylasilan/islemler.ts';
 import { uc } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
-  eksikBilgiOzetiCevabi, hesapAcCevabi, hesapGovdesi, kisiSecimCevabi, kisiSecimSorgusu, kisiDuzenleGovdesi, kisiEkIslemleriCevabi, kisiIslemKisitiGovdesi, kisiGovdesi, kisiParametresi, kisiTopluKaydetCevabi, kisiTopluKaydetGovdesi, kisiSemasi, kisilerCevabi, parolaGovdesi, pinVerCevabi, rolGovdesi,
+  eksikBilgiOzetiCevabi, hesapAcCevabi, hesapGovdesi, kisiSecimCevabi, kisiSecimSorgusu, kisiDuzenleGovdesi, kisiEkIslemleriCevabi, kisiIslemKisitiGovdesi, kisiGovdesi, kisiParametresi, kisiTopluKaydetCevabi, kisiTopluKaydetGovdesi, kisiSemasi, kisiZimmetleriCevabi, kisilerCevabi, parolaGovdesi, pinVerCevabi, rolGovdesi,
   pinVerGovdesi, rolIslemiGovdesi, sinirliHesapGovdesi, rolDuzenleGovdesi, rolEkleCevabi, rolEkleGovdesi, rolIslemleriCevabi, rolParametresi, rollerCevabi, surumGovdesi, tamamCevabi,
   raciCevabi, raciFaaliyetGovdesi, raciFaaliyetGuncelleGovdesi, raciFaaliyetSemasi, raciKapsamSorgusu, raciKaydetGovdesi,
 } from '#paylasilan/sozlesme/kisiler.ts';
 import {
   baskasinaPinVer, baskasininOturumlariniKapat, baskasininParolasiniDegistir, eksikBilgiOzeti, hesapAc, kisiAktifYap, kisiDuzenle, kisiEkIslemiDegistir, kisiIslemKisitiDegistir, kisiEkIslemleriGetir, kisiEkleGetir, kisileriGetir, kisiTopluKaydet, kisiSecimAra,
-  icHesapYap, kisiPasifeAl, sinirliHesapYap, rolAl, rolAta, rolIslemiDegistir, rolIslemleriGetir, rolleriGetir,
+  icHesapYap, kisiPasifeAl, kisiZimmetleri, sinirliHesapYap, rolAl, rolAta, rolIslemiDegistir, rolIslemleriGetir, rolleriGetir,
   raciFaaliyetiEkle, raciFaaliyetiGuncelle, raciGetir, raciKaydet,
 } from './servis.ts';
 import {
@@ -130,6 +130,15 @@ export const uclar = [
     cevap: kisiSemasi,
     isle: ({ db, kullanici, parametre, govde }) =>
       kisiDuzenle(db, kullanici.id, parametre.id, govde, bayrakGorur(kullanici), govde.surum),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kisiler/:id/zimmetler',
+    // Yalnız pasife alabilen okur: soru onun önündedir.
+    yetki: 'kisiler.yaz',
+    parametre: kisiParametresi,
+    cevap: kisiZimmetleriCevabi,
+    isle: ({ db, parametre }) => kisiZimmetleri(db, parametre.id),
   }),
   uc({
     yontem: 'POST',

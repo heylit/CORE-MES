@@ -104,6 +104,9 @@ export async function islemleriTasiyanRoller(db: Db, islemler: readonly Islem[])
   return (await rolIslemSatirlari(db)).filter((r) => !r.yonetici && islemler.every((i) => r.islemler.includes(i))).map((r) => r.ad);
 }
 
+// Pasife alma sorusundaki açık zimmetler: İdari İşler kablolamada bağlanır.
+export { kisiZimmetCozucusu } from './servis.ts';
+
 // Rolü yabancı anahtarsız tutan modül (dizi sütunu, ayar metni) sayacını kablolamada bağlar; ekrandan rol silme bunları sorar (4692).
 export { rolKullanimiKaydet } from './ozel-rol/servis.ts';
 export type { RolKullanimSayaci } from './ozel-rol/servis.ts';

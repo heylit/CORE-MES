@@ -100,6 +100,20 @@ describe('Sistem yetkileri (RACI)', () => {
     expect(screen.queryByText('Rotayı onaylama')).toBeNull();
   });
 
+  it('KIS-5: uyarıdaki düğme yalnız onaylayanı olmayan işleri bütün rollerle açar; rol buradan seçilir ve satır görünür kalır', async () => {
+    const istekler = sunucuKur(YONETEN);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'Bu işlere rol seç' }));
+    expect(screen.queryByText('Satın almayı onaylama')).toBeNull();
+    expect(screen.queryByText('Uygulama', { selector: 'small' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Malzeme kartını onaylama, Satın alma: yetkisi yok/ }));
+    await waitFor(() => { expect(istekler.find((i) => i.yol === '/roller/5/islem-degistir')?.govde).toEqual({ islem: 'malzemeler.onayla', verildi: true }); });
+    expect(await screen.findByRole('button', { name: /^Malzeme kartını onaylama, Satın alma: Onaylama yetkisi var/ })).toBeTruthy();
+    expect([screen.getByLabelText('Tür'), screen.getByLabelText('Kimsede olmayan işler')].map((e) => (e as HTMLInputElement).disabled)).toEqual([true, true]);
+    fireEvent.click(screen.getByRole('button', { name: 'Bütün işlere dön' }));
+    expect(screen.getByText('Satın almayı onaylama')).toBeTruthy();
+  });
+
   it('tür süzgeci satırları daraltır; rol sütunu yalnız görünen işlerde yetkisi olan role açılır', async () => {
     sunucuKur(GOREN);
     ac();
