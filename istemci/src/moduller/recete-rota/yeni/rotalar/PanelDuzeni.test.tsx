@@ -63,3 +63,11 @@ describe('Sabit düzen ve çekmece düzenleme paneli (B-2482-R5, 2558 b/10)', ()
     expect(localStorage.getItem('tc-rr1-duzen-paneli-genis')).toBe('');
   });
 });
+
+it("malzeme kartı bağlantısı kataloğa o kartın numarasıyla gider (4967)", async () => {
+  const bolge = await bolumAc();
+  fireEvent.click(within(bolge).getAllByRole('button', { name: /HM-0012/ })[0]!);
+  fireEvent.click(within(bolge).getByRole('button', { name: 'Düzenleme paneli' }));
+  fireEvent.click(await within(bolge).findByRole('button', { name: 'Malzeme kartını aç' }));
+  expect(await screen.findByText(/\/malzemeler\?no=12$/)).toBeTruthy();
+});
