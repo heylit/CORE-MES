@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
 import type { GoturulecekCevabi, GoturulecekIstek, SepetCevabi, SepetEkleGovdesi, SepetSatiri, SepetTeslimEtCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { AramaKutusu, Dugme, DurumKutusu, KodOkuyucu, okutmaSesi, Pencere, Rozet, useBildirim, useOkutmaGecmisi, type KomutIsleyici, type OkutmaTonu, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, AramaKutusu, Dugme, DurumKutusu, KodOkuyucu, okutmaSesi, Pencere, Rozet, useBildirim, useOkutmaGecmisi, type KomutIsleyici, type OkutmaTonu, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { AgHatasi, ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { arabaSayisi, bosaKalanlar, isteksizler, istekHali, istekNedeni, istekUyar, okutulanIstek, sirayiKoru, yerlereAyir, type Alinacak, type Arabadaki, type YerGrubu } from './depocu-kurallar.ts';
@@ -171,7 +171,7 @@ export function DepoIsleri({ gorunum, kutu, komut, alt }: { gorunum: 'goturulece
         const gelen = kutu.gelenler.find((g) => g.id === c.teslim.id);
         if (gelen === undefined) return de('uyari', `${c.teslim.no}: sana gelen açık bir teslim değil.`);
         teslim.sor([gelen]);
-        return de('tamam', `${gelen.no}: teslim al`);
+        return de('uyari', `${gelen.no}: soruldu, onaylayınca alınır`);
       }
       if ((c.tur === 'yer' || c.tur === 'malzeme') && !liste.data) return de('hata', 'İstek listesi okunamadı; okutma işlenmedi.');
       if (c.tur === 'yer' && c.yer.istasyonId !== null) {
@@ -179,7 +179,7 @@ export function DepoIsleri({ gorunum, kutu, komut, alt }: { gorunum: 'goturulece
         const l = satirlar.filter((x) => x.a.benim && x.istek.istasyonId === istasyonId);
         if (l.length === 0) return de('uyari', `${yerEtiketi(c.yer)}: arabanda bu istasyona malzeme yok.`);
         sor('birak', l, { kod, istasyonId });
-        return de('tamam', `${yerEtiketi(c.yer)}: ${String(l.length)} kalem bırakılacak`);
+        return de('uyari', `${yerEtiketi(c.yer)}: ${String(l.length)} kalem soruldu, onaylayınca bırakılır`);
       }
       if (c.tur !== 'malzeme' && c.tur !== 'yer') return de(c.tur === 'raf' ? 'uyari' : 'hata', c.tur === 'raf' ? 'Raf değil, gözün etiketini okut.' : c.tur === 'bilinmiyor' ? 'Bu kod tanınmadı; işlenmedi.' : kutuyaGirmez(c));
       const o = okutulanIstek(c, istekler);
@@ -222,7 +222,7 @@ export function DepoIsleri({ gorunum, kutu, komut, alt }: { gorunum: 'goturulece
           {liste.isError && <DurumKutusu durum="hata" mesaj={`Liste okunamadı. ${hataMetni(liste.error)}`} yenile={() => { void liste.refetch(); }} />}
           {(istekler.length > 1 || ara !== '') && <AramaKutusu className="tc-mi-ara" etiket="Ara" yerTutucu="Malzeme, iş, raf ya da istasyon" deger={ara} degistir={setAra} />}
           {yeniler.size > 0 && <p className="tc-stok-not" role="status">{yeniler.size} yeni istek geldi; sona eklendi.</p>}
-          {bosta.length > 0 && <BostaKalanlar l={bosta} cikar={(id) => cikar.komut.mutate({ id })} />}
+          {bosta.length > 0 && <BostaKalanlar l={bosta} acik={istekler.length === 0} cikar={(id) => cikar.komut.mutate({ id })} />}
           {liste.isSuccess && gruplar.length === 0 && <DurumKutusu durum="bos" mesaj={ara === '' ? 'Götürülecek malzeme yok.' : `"${ara.trim()}" bulunamadı`} />}
           {gruplar.map((g) => (
             <Yer key={g.anahtar} g={g} yeniler={yeniler} birak={() => sor('birak', g.arabam)} bekliyor={al.komut.isPending} alinan={al.komut.variables?.istekId ?? null}
@@ -240,8 +240,8 @@ export function DepoIsleri({ gorunum, kutu, komut, alt }: { gorunum: 'goturulece
           <ul className="tc-isim-liste tc-depo-secim" aria-label="Seçenekler">
             {secim.secenekler.map((x) => (
               <li key={`${String(x.istek.id)}-${String(x.konumId)}-${String(x.partiId)}`}>
-                <Dugme onClick={() => { setSecim(null); void alSoyle(x.istek.no, x); }}>{`${x.istek.istasyonAd ?? 'İstasyonsuz'} · ${miktarMetni(x.miktar)} · ${gozMetni(x)}`}</Dugme>
-                <small>{[isMetni(x.istek), x.istek.no, zamanMetni(x.istek.acilis)].filter(Boolean).join(' · ')}</small>
+                <Dugme onClick={() => { setSecim(null); void alSoyle(x.istek.no, x); }}>{`${x.istek.istasyonAd ?? 'İstasyonsuz'} · ${miktarMetni(x.miktar)} · ${x.konumKod}`}</Dugme>
+                <small>{[x.partiEtiketi ?? 'lotu bilinmiyor', isMetni(x.istek), x.istek.no, zamanMetni(x.istek.acilis)].filter(Boolean).join(' · ')}</small>
               </li>
             ))}
           </ul>
@@ -319,18 +319,20 @@ function Parca({ ad, miktar, ton, durum, not, children }: { ad?: string; miktar:
   );
 }
 
-// İsteği kapanan ya da başka yoldan karşılanan satır: mal arabadadır ama gidecek yeri kalmamıştır.
-function BostaKalanlar({ l, cikar }: { l: readonly SepetSatiri[]; cikar: (id: number) => void }) {
+// İsteği kapanan ya da başka yoldan karşılanan satır: mal arabadadır ama gidecek yeri kalmamıştır. Götürülecek iş varken tek satıra katlanır ki
+// telefonda ilk iş görünsün.
+function BostaKalanlar({ l, acik, cikar }: { l: readonly SepetSatiri[]; acik: boolean; cikar: (id: number) => void }) {
   return (
-    <section aria-label="Depoya geri koy" className="tc-isim-bolum">
-      <h4>Depoya geri koy <span className="tc-stok-elimde-sayi">{l.length}</span></h4>
-      <ul className="tc-isim-liste">
-        {l.map((s) => (
-          <Parca key={s.id} miktar={s.miktar} ton="uyari" durum="İstek kapandı" ad={s.malzemeAd ?? s.malzemeKod ?? `Malzeme #${String(s.malzemeId)}`} not={`${gozMetni({ konumKod: s.kaynakKonumKod, partiEtiketi: s.partiEtiketi })} yerine geri koy.`}>
-            <Dugme tur="ikincil" simge="back" aria-label={`Arabadan çıkar: ${s.malzemeAd ?? String(s.malzemeId)}`} onClick={() => cikar(s.id)}>Arabadan çıkar</Dugme>
-          </Parca>
-        ))}
-      </ul>
+    <section aria-label="Depoya geri koy">
+      <AcilirBolum baslik="İsteği kapandı, depoya geri koy" sayi={l.length} simge="back" ilkAcik={acik}>
+        <ul className="tc-isim-liste">
+          {l.map((s) => (
+            <Parca key={s.id} miktar={s.miktar} ton="uyari" durum="İstek kapandı" ad={s.malzemeAd ?? s.malzemeKod ?? `Malzeme #${String(s.malzemeId)}`} not={`${gozMetni({ konumKod: s.kaynakKonumKod, partiEtiketi: s.partiEtiketi })} yerine geri koy.`}>
+              <Dugme tur="ikincil" simge="back" aria-label={`Arabadan çıkar: ${s.malzemeAd ?? String(s.malzemeId)}`} onClick={() => cikar(s.id)}>Arabadan çıkar</Dugme>
+            </Parca>
+          ))}
+        </ul>
+      </AcilirBolum>
     </section>
   );
 }
