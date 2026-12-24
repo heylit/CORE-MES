@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { YilButcesi, YilButcesiCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { json } from '../test-ortak.tsx';
@@ -128,19 +129,18 @@ describe('Yıl bütçesi ekranı (4947 madde 22)', () => {
     expect(screen.getByText('1.250,50')).toBeTruthy();
   });
 
-  it('onaydaki bütçe kilitlidir: giren geri çeker; onaylayan nedenle geri gönderir, onay düğmesi yoktur ve nedeni yazar', async () => {
+  it('onaydaki bütçe kilitlidir: giren geri çeker; onaylayan nedenle geri gönderir', async () => {
     const onayda = cevap(butce({ durum: 'onayda', olaylar: [{ islem: 'gonder', kisi: KISI, zaman: '2026-10-02T22:30:00.000Z', neden: null }] }));
     sunucu(onayda);
     await ac(GIREN);
     expect(screen.queryByLabelText('Personel, Oca')).toBeNull();
     expect(screen.getByRole('button', { name: 'Geri çek' })).toBeTruthy();
     expect(screen.getByText('Deneme Giren onaya gönderdi, 3 Eki 2026')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Geri gönder' })).toBeNull();
+    for (const d of ['Geri gönder', 'Onayla']) expect(screen.queryByRole('button', { name: d })).toBeNull();
     cleanup();
     const yazmalar = sunucu(onayda, () => ({ sonra: cevap(butce({ olaylar: [{ islem: 'geri_gonder', kisi: { id: 2, ad: 'Deneme Müdür' }, zaman: '2026-10-03T07:00:00.000Z', neden: 'Personel eksik' }] })) }));
     await ac(ONAYLAYAN);
-    expect(screen.getByText(/Satın Alma tek bütçeyi okumaya başlayınca açılır/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Onayla/ })).toBeNull();
+    expect(screen.getByText(/Onaylanana kadar bugünkü bütçe tutarları geçerlidir/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Geri çek' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Geri gönder' }));
     const pencere = within(screen.getByRole('dialog'));
@@ -159,7 +159,51 @@ describe('Yıl bütçesi ekranı (4947 madde 22)', () => {
     expect(screen.getAllByText(olay).length).toBeGreaterThan(0);
     expect(screen.queryByLabelText('Personel, Oca')).toBeNull();
     for (const d of [/Onaya gönder/, 'Geri çek', 'Geri gönder', /doldur/i]) expect(screen.queryByRole('button', { name: d })).toBeNull();
-    expect(screen.queryByText(/Onay henüz verilemiyor/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Onayı geri al' }) !== null).toBe(durum === 'onayli');
+  });
+
+  const olayli = (durum: YilButcesi['durum'], islem: YilButcesi['olaylar'][number]['islem'], neden: string | null) =>
+    cevap(butce({ durum, olaylar: [{ islem, kisi: { id: 2, ad: 'Deneme Müdür' }, zaman: '2026-10-03T07:00:00.000Z', neden }] }));
+
+  it('onaylayan toplamı görerek, isteğe bağlı notla onaylar; bütün finans verisi yeniden okunur', async () => {
+    const yazmalar = sunucu(olayli('onayda', 'gonder', null), () => ({ sonra: olayli('onayli', 'onayla', null) }));
+    await ac(ONAYLAYAN);
+    const yenile = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    const pencere = within(screen.getByRole('dialog', { name: '2027 bütçesi onaylansın mı?' }));
+    expect(pencere.getByText(/Satın Alma birimleri ve İK departmanları/)).toBeTruthy();
+    const onayla = pencere.getByRole<HTMLButtonElement>('button', { name: 'Onayla' });
+    expect(onayla.disabled).toBe(false);
+    fireEvent.change(pencere.getByLabelText(/^Not/), { target: { value: ' x ' } });
+    expect(onayla.disabled).toBe(true);
+    fireEvent.change(pencere.getByLabelText(/^Not/), { target: { value: '  ' } });
+    fireEvent.click(onayla);
+    expect(await screen.findByRole('button', { name: 'Onayı geri al' })).toBeTruthy();
+    expect(yazmalar).toEqual([{ yol: '/5/onayla', govde: { surum: 3, not: null } }]);
+    expect(yenile).toHaveBeenCalledWith({ queryKey: ['finans'] });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('onay nedenle geri alınır; ekran nedeni ve eski bütçenin geçerli olduğunu yazar; giren yeni sürüm açar', async () => {
+    let yazmalar = sunucu(olayli('onayli', 'onayla', null), () => ({ sonra: olayli('geri_alindi', 'onay_geri_al', 'Yatırım eksik') }));
+    await ac(ONAYLAYAN);
+    fireEvent.click(screen.getByRole('button', { name: 'Onayı geri al' }));
+    const pencere = within(screen.getByRole('dialog'));
+    const dugme = pencere.getByRole<HTMLButtonElement>('button', { name: 'Onayı geri al' });
+    expect(dugme.disabled).toBe(true);
+    fireEvent.change(pencere.getByLabelText(/^Neden/), { target: { value: 'Yatırım eksik' } });
+    fireEvent.click(dugme);
+    expect(await screen.findByText('Deneme Müdür: Yatırım eksik', { selector: 'div' })).toBeTruthy();
+    expect(screen.getByText(/Şimdi eski bütçe tutarları geçerli/)).toBeTruthy();
+    expect(yazmalar).toEqual([{ yol: '/5/onay-geri-al', govde: { surum: 3, neden: 'Yatırım eksik' } }]);
+    expect(screen.queryByRole('button', { name: 'Yeni sürüm aç' })).toBeNull();
+    cleanup();
+    yazmalar = sunucu(olayli('geri_alindi', 'onay_geri_al', 'Yatırım eksik'), () => ({ sonra: cevap(butce({ id: 6, surumNo: 2 })) }));
+    await ac(GIREN);
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni sürüm aç' }));
+    expect(await screen.findByLabelText('Personel, Oca')).toBeTruthy();
+    expect(yazmalar).toEqual([{ yol: '/ac', govde: { yil: 2027 } }]);
   });
 
   it('eski tutarlardan doldurma yalnız Şirket geneli taslağında ve boş ay varken çıkar', async () => {

@@ -40,6 +40,8 @@ export async function kisilerinDepartmanlari(db: Db, kisiIdleri: readonly number
   if (tekil.length === 0) return new Map();
   return new Map((await kisilerinDepartmanSatirlari(db, tekil)).map((r) => [r.kisi_id, r.departman_no]));
 }
+export { departmanButceKaynagi } from './servis.ts';
+export type { DepartmanButceKaynagi } from './servis.ts';
 export const departmanListesi = (db: Db): Promise<{ no: number; ad: string }[]> => departmanSatirlari(db);
 // 2452 (S3 a): vardiyası bulunamayan kişinin iş günü İK ayarıyla sayılır (pazartesi-cuma, ayar açıksa cumartesi).
 export { cumartesiIsGunu } from './servis.ts';

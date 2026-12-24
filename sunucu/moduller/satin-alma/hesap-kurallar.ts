@@ -381,8 +381,22 @@ export function butceSatirlari(g: {
     return { birim: g.kalemBirimi(x.kalemId), yil: Number(tarih.slice(0, 4)), tl };
   });
 }
+// 4947: birimin departmanı: elle eşlenen, yoksa aynı adlı ve başka birime eşlenmemiş departman. Eşlenmeyen birim sonuçta yoktur.
+export function birimDepartmanlari(birimler: readonly { ad: string; departmanNo: number | null }[], departmanlar: readonly { no: number; ad: string }[]): Map<string, number> {
+  const sade = (ad: string) => ad.trim().toLocaleLowerCase('tr');
+  const sonuc = new Map(birimler.flatMap((b) => (b.departmanNo === null ? [] : [[b.ad, b.departmanNo] as const])));
+  const dolu = new Set(sonuc.values());
+  for (const b of birimler) {
+    if (b.departmanNo !== null) continue;
+    const ayni = departmanlar.filter((d) => sade(d.ad) === sade(b.ad) && !dolu.has(d.no));
+    if (ayni.length !== 1) continue;
+    sonuc.set(b.ad, ayni[0]!.no);
+    dolu.add(ayni[0]!.no);
+  }
+  return sonuc;
+}
 // Birim başına toplam; hesaplanamayan satır toplama girmez, sayılır. Bütçesi tanımlı her birim satırda; kullanımı olmayanın kullanımı 0.
-export function butceKullanimi(satirlar: readonly ButceSatiri[], yil: number, butceler: readonly { ad: string; yillikButce: string }[]):
+export function butceKullanimi(satirlar: readonly ButceSatiri[], yil: number, butceler: readonly { ad: string; yillikButce: string | null }[]):
   { birim: string | null; butce: string | null; kullanilan: string; hesaplanamayanKalem: number }[] {
   const m = new Map<string | null, { tl: number; eksik: number }>();
   for (const b of butceler) m.set(b.ad, { tl: 0, eksik: 0 });

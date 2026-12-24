@@ -847,6 +847,9 @@ export const katalogSilGovdesi = z.object(beklenenSurum);
 // sabit kurdan %3'ten fazla saptıysa verilmez. Sınırlar ekranda da gösterildiği için burada; kural sunucudadır (kurallar.ts).
 export const KUR_KILIDI = { gun: 7, kaymaYuzdesi: 3 } as const;
 
+// 4947: `yil` onaylı yıl bütçesi (personel hariç gider kalemleri), `eski` yılsız birim tutarı, `kayit` sonraki yılın bütçesi ilk onaylanırken
+// saklanan eski tutar.
+const butceKaynagi = z.object({ tur: z.enum(['yil', 'eski', 'kayit']), onay: zamanSemasi.nullable() });
 export const ayarlarSemasi = z.object({
   // Sistem Ayarları > Firma adı (1942 a); salt okunur, kaydet gövdesinde yoktur.
   sirket: z.string(),
@@ -861,8 +864,14 @@ export const ayarlarSemasi = z.object({
   kategoriler: z.array(z.string()),
   // 4543 a: talep kategorileri listesi (talep açarken önerilir); eski sunucu göndermez.
   talepKategorileri: z.array(z.string()).optional(),
-  // 3401-1 a: yıllık bütçe fiyat görmeyene boş gelir.
-  birimler: z.array(z.object({ ad: z.string(), yillikButce: ondalikMetinSemasi.nullable() })),
+  // 3401-1 a: yıllık bütçe fiyat görmeyene boş gelir. 4947: `yillikButce` eski (yılsız) tutardır; ekranların okuduğu bütçe `gecerliButce`dir
+  // (boş: girilmemiş ya da birim departmana eşlenmemiş). Eski fikstürler için isteğe bağlı.
+  birimler: z.array(z.object({
+    ad: z.string(), yillikButce: ondalikMetinSemasi.nullable(), departmanNo: z.number().int().nullable().optional(), gecerliButce: ondalikMetinSemasi.nullable().optional(),
+  })),
+  // Bu yılın bütçesinin kaynağı; kapaliYil doluysa eski tutar değişmez. sirketGeneli: yıl bütçesinin birime bölünmemiş alım tutarı.
+  butceDurumu: z.object({ yil: z.number().int(), kaynak: butceKaynagi, kapaliYil: z.number().int().nullable(), sirketGeneli: ondalikMetinSemasi.nullable() }).optional(),
+  departmanlar: z.array(z.object({ no: z.number().int(), ad: z.string() })).optional(),
   // 2397 b: basamağın rolü (boş: onaylama yetkisi yeter). Sunucu her zaman yazar; eski ekran fikstürleri için isteğe bağlı.
   // rolAdi yalnız okumadır (2397-6): rolleri göremeyen satın almacı basamağın rolünü adıyla görür; kayıt gövdesi taşımaz.
   // 3442-7b a: basamağa yazılı kişiler (rolsüz de o basamağı ve alttakileri onaylar); eski fikstürler için isteğe bağlı.
@@ -889,7 +898,8 @@ export const ayarlarKaydetGovdesi = z.object({
   kategoriler: z.array(z.string().trim().min(1).max(60)).max(100),
   // 4543 a: gelmezse kayıttaki liste korunur (alanı bilmeyen eski ekran silmez).
   talepKategorileri: z.array(z.string().trim().min(1).max(60)).max(100).optional(),
-  birimler: z.array(z.object({ ad: z.string().trim().min(1).max(60), yillikButce: eksiOlmayan })).max(100),
+  // Departmanı göndermeyen (eski) ekranın kaydı eşlemeyi korur; null kaldırır.
+  birimler: z.array(z.object({ ad: z.string().trim().min(1).max(60), yillikButce: eksiOlmayan, departmanNo: z.number().int().positive().nullable().optional() })).max(100),
   // Rolü göndermeyen (eski) ekranın kaydı aynı adlı basamağın rolünü korur; null rolü kaldırır.
   // Kişileri göndermeyen ekranın kaydı da aynı basamağın kişilerini korur; boş dizi kaldırır.
   onayLimitleri: z.array(z.object({
@@ -1450,7 +1460,7 @@ export type KatalogKaydi = z.output<typeof katalogSemasi>;
 export type KatalogKaydetYazimi = z.output<typeof katalogKaydetGovdesi>;
 export type Ayarlar = z.output<typeof ayarlarSemasi>;
 // Sunucuda saklanan ayar: bütçe dolu. `Ayarlar` (çıkış) fiyat görmeyene boş bütçe ve limit ile gelir (3401-1 a).
-export type AyarlarKaydi = Omit<Ayarlar, 'birimler'> & { birimler: { ad: string; yillikButce: string }[] };
+export type AyarlarKaydi = Omit<Ayarlar, 'birimler'> & { birimler: { ad: string; yillikButce: string; departmanNo: number | null }[] };
 export type AyarlarKaydetYazimi = z.output<typeof ayarlarKaydetGovdesi>;
 export type AcilisCevabi = z.output<typeof acilisCevabi>;
 export type FirmaSecenekleriCevabi = z.output<typeof firmaSecenekleriCevabi>;
@@ -1570,7 +1580,7 @@ const kriterSayilari = z.object({ maliyet: z.number(), termin: z.number().nullab
 // hesaplanamayanKalem: kuru olmadığı için toplama girmeyen kalem sayısı.
 const butceBirimSatiri = z.object({ birim: z.string().nullable(), butce: ondalikMetinSemasi.nullable(), kullanilan: ondalikMetinSemasi, hesaplanamayanKalem: z.number().int() });
 export const butceKullanimiSorgusu = z.object({ yil: z.coerce.number<number>().int().min(2000).max(2100) });
-export const butceKullanimiCevabi = z.object({ yil: z.number().int(), birimler: z.array(butceBirimSatiri) });
+export const butceKullanimiCevabi = z.object({ yil: z.number().int(), kaynak: butceKaynagi, sirketGeneli: ondalikMetinSemasi.nullable(), birimler: z.array(butceBirimSatiri) });
 export type ButceKullanimiCevabi = z.output<typeof butceKullanimiCevabi>;
 // Onay kırılımı: talebin kalemlerinin düştüğü her birim için bütçe, bu talep hariç yılın kullanımı ve bu alımın tutarı.
 const talepButceSatiri = z.object({ birim: z.string().nullable(), butce: ondalikMetinSemasi.nullable(), yil: z.number().int(), kullanilan: ondalikMetinSemasi, buAlim: ondalikMetinSemasi });

@@ -1,20 +1,37 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { durumHesapla, eskidenHucreler, gecisHatasi } from './kurallar.ts';
+import type { YilButcesiDurumu, YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import { ALIM_KALEMLERI, durumHesapla, eskidenHucreler, eskiTutarKapaliYil, gecisHatasi, type GecisDurumu } from './kurallar.ts';
 
 test('durum son olaydan hesaplanır', () => {
   assert.deepEqual([null, 'gonder', 'geri_cek', 'geri_gonder', 'onayla', 'onay_geri_al'].map((o) => durumHesapla(o as Parameters<typeof durumHesapla>[0])), ['taslak', 'onayda', 'taslak', 'taslak', 'onayli', 'geri_alindi']);
 });
 
-test('boş bütçe ve onaydaki bütçe gönderilmez; yalnız onaydaki geri gelir', () => {
-  assert.equal(gecisHatasi('taslak', 'gonder', 1), null);
-  assert.match(gecisHatasi('taslak', 'gonder', 0)!, /Tutar girilmemiş/);
-  assert.match(gecisHatasi('onayda', 'gonder', 5)!, /zaten onayda/);
-  for (const d of ['onayli', 'geri_alindi'] as const) {
-    assert.match(gecisHatasi(d, 'gonder', 5)!, /Onaylanmış bütçe/);
-    assert.match(gecisHatasi(d, 'geri_cek', 5)!, /onayda değil/);
+const gecis = (durum: YilButcesiDurumu, islem: YilButcesiOlayi, ek: Partial<GecisDurumu> = {}) => gecisHatasi({ durum, yil: 2027, bugununYili: 2027, hucreSayisi: 1, sonrakiSurum: null, ...ek }, islem);
+
+test('boş bütçe ve onaydaki bütçe gönderilmez; yalnız onaydaki geri gelir ya da onaylanır', () => {
+  assert.equal(gecis('taslak', 'gonder'), null);
+  assert.match(gecis('taslak', 'gonder', { hucreSayisi: 0 })!, /Tutar girilmemiş/);
+  assert.match(gecis('onayda', 'gonder')!, /zaten onayda/);
+  for (const d of ['onayli', 'geri_alindi'] as const) assert.match(gecis(d, 'gonder')!, /Onaylanmış bütçe/);
+  for (const i of ['geri_cek', 'geri_gonder', 'onayla'] as const) {
+    assert.deepEqual((['taslak', 'onayda', 'onayli', 'geri_alindi'] as const).map((d) => gecis(d, i)), ['Bütçe onayda değil.', null, 'Bütçe onayda değil.', 'Bütçe onayda değil.'], i);
   }
-  for (const i of ['geri_cek', 'geri_gonder'] as const) assert.deepEqual([gecisHatasi('onayda', i, 0), gecisHatasi('taslak', i, 0)], [null, 'Bütçe onayda değil.']);
+});
+
+test('onay yalnız onaylı bütçede geri alınır; bitmiş yıl onaylanmaz ve geri alınmaz, açık sonraki sürüm geri almayı durdurur', () => {
+  for (const d of ['taslak', 'onayda', 'geri_alindi'] as const) assert.equal(gecis(d, 'onay_geri_al'), 'Bütçe onaylı değil.');
+  assert.deepEqual([2026, 2027, 2028].map((y) => gecis('onayli', 'onay_geri_al', { bugununYili: y })), [null, null, '2027 bitti; bitmiş yılın onayı geri alınmaz.']);
+  assert.deepEqual([2026, 2027, 2028].map((y) => gecis('onayda', 'onayla', { bugununYili: y })), [null, null, '2027 bitti; bitmiş yılın bütçesi onaylanmaz.']);
+  assert.deepEqual((['taslak', 'onayda', 'onayli', 'geri_alindi'] as const).map((d) => gecis('onayli', 'onay_geri_al', { sonrakiSurum: d }) === null), [false, false, false, true]);
+});
+
+test('eski tutar: bu yıl ya da sonrası onaylıysa kapalıdır, en erken onaylı yıl yazılır; geçmiş yılın onayı kapatmaz', () => {
+  assert.deepEqual([eskiTutarKapaliYil([], 2026), eskiTutarKapaliYil([2028, 2027], 2026), eskiTutarKapaliYil([2027], 2027), eskiTutarKapaliYil([2027], 2028)], [null, 2027, 2027, null]);
+});
+
+test('alım kalemleri personel ve geliri içermez', () => {
+  assert.deepEqual(ALIM_KALEMLERI, ['uretim_maliyeti', 'egitim', 'bakim_kalibrasyon', 'genel_yonetim', 'yatirim']);
 });
 
 test('eski bütçe: ayda geçerli son tutar alınır, kalemde toplanır; satırı olmayan ay boş kalır, sıfır tutar sıfır yazılır', () => {

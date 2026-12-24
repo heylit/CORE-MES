@@ -212,7 +212,7 @@ export function onayDikkatleri(r: PurchaseRequest): string[] {
   if (gec > 0) fl.push(`<span class="flag bad">${simge("alert")} ihtiyacı ${gec} gün kaçırır</span>`);
   if (approvalState(r).resubmitted) fl.push('<span class="flag warn">yeniden gönderildi</span>');
   const bu = r.department ? budgetUse(r.department, todayStr().slice(0, 4)) : null;
-  if (bu && bu.budget && bu.used + tt.totalTRY > bu.budget) fl.push(`<span class="flag bad">${simge("lira")} bütçe aşılır</span>`);
+  if (bu && bu.budget !== null && bu.used + tt.totalTRY > bu.budget) fl.push(`<span class="flag bad">${simge("lira")} bütçe aşılır</span>`);
   return fl;
 }
 // 3574-1: onay listesinde sipariş onayı karar onayından ayrı sayılır.
@@ -290,7 +290,8 @@ export function viewApproval(r: PurchaseRequest): string {
   const yeniden = ret ? `<div class="callout sa-yeniden" role="note"><b>Yeniden gönderildi.</b> Önceki ret: ${esc(ret.name || nameOf(ret.by))}, ${fmtTs(ret.at)}${ret.note ? `: “${esc(ret.note)}”` : ""}
     ${sonra.length ? `<ul class="small">${sonra.slice(-8).map(l => `<li>${fmtTs(l.at)}: ${esc(l.t)}</li>`).join("")}</ul>` : '<p class="small muted">Retten sonra talepte kayıtlı değişiklik yok.</p>'}</div>` : "";
   const secilen = new Set(orders.map(o => o.qid));
-  const butceYuzde = bu && bu.budget ? (bu.used + (r.status === "approval" ? tt.totalTRY : 0)) / bu.budget * 100 : null;
+  const buAlimla = (bu?.used ?? 0) + (r.status === "approval" ? tt.totalTRY : 0);
+  const butceYuzde = !bu || bu.budget === null || (bu.budget === 0 && buAlimla === 0) ? null : buAlimla / bu.budget * 100;
   const uyarilar = onayUyarilari(r, ev, secilen, butceYuzde);
   const bekliyor = aps.state === "pending" && r.status === "approval";
   // 3574-1: onaya düşen sipariş (onaylı kararı aşan ya da yeni firmalı) aynı sayfada onaylanır.

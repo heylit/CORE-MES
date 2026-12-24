@@ -35,7 +35,7 @@ export function ornekVeri(ben: Partial<IkBen> = {}): IkVeriCevabi {
       secenekler: { kisiler: [], isMerkezleri: [] }, ...ben,
     },
     kayitlar: [
-      kayit('dept', 'dept_u', { ad: 'Üretim', yoneticiId: 'emp_a' }),
+      kayit('dept', 'dept_u', { ad: 'Üretim', yoneticiId: 'emp_a', butce: 90000 }),
       kayit('emp', 'emp_a', { ad: 'Ayşe', soyad: 'Örnek', departmanId: 'dept_u', iseGiris: '2020-01-06', brutMaas: 50000, kisiId: 1 }),
       kayit('emp', 'emp_b', { ad: 'Mehmet', soyad: 'Deneme', departmanId: 'dept_u', yoneticiId: 'emp_a', iseGiris: '2023-03-01', brutMaas: 40000 }),
       kayit('emp', 'emp_c', { ad: 'Can', soyad: 'Sınama', yoneticiId: 'emp_b', iseGiris: '2024-05-01', cikisTarihi: '2026-01-31' }),

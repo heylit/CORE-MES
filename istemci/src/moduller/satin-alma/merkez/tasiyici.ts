@@ -222,7 +222,11 @@ function ayarEkrana(a: Ayarlar): Settings {
     company: a.sirket, currencies,
     weights: { cost: a.agirliklar.maliyet, lead: a.agirliklar.termin, supplier: a.agirliklar.tedarikci, warranty: a.agirliklar.garanti },
     validityDays: a.gecerlilikGun, minQuotes: a.enAzTeklif, priceAlertPct: Number(a.fiyatUyariYuzdesi), ratesDate: a.kurTarihi ?? '',
-    categories: a.kategoriler, departments: a.birimler.map((b) => ({ name: b.ad, budget: Number(b.yillikButce) })),
+    categories: a.kategoriler, departments: a.birimler.map((b) => ({
+      name: b.ad, budget: Number(b.yillikButce), ...(b.departmanNo === undefined ? {} : { departmanNo: b.departmanNo }), ...(b.gecerliButce === undefined ? {} : { gecerli: sayi(b.gecerliButce) }),
+    })),
+    ...(a.departmanlar === undefined ? {} : { departmanlar: a.departmanlar }),
+    ...(a.butceDurumu === undefined ? {} : { butceDurumu: { yil: a.butceDurumu.yil, kaynak: a.butceDurumu.kaynak.tur, onay: a.butceDurumu.kaynak.onay, kapaliYil: a.butceDurumu.kapaliYil, sirketGeneli: sayi(a.butceDurumu.sirketGeneli) } }),
     ...(a.talepKategorileri === undefined ? {} : { talepCategories: a.talepKategorileri }),
     approvalLimits: onayLimitleriEkrana(a.onayLimitleri),
     ...(a.onayKademesi === undefined ? {} : { onayKademesi: a.onayKademesi }), dortGoz: a.dortGoz, version: a.surum,
@@ -387,7 +391,7 @@ async function yaz(coll: Coll | 'settings', id: string, d: Veri, kimlik: string)
       gecerlilikGun: s.validityDays, enAzTeklif: s.minQuotes, fiyatUyariYuzdesi: ond(s.priceAlertPct),
       // Kur ve faiz finansındır (SA3 a, 937 b): yalnız para birimi listesi gider.
       kurlar: (Object.keys(s.currencies) as Currency[]).map((c) => ({ paraBirimi: c })),
-      kategoriler: s.categories, birimler: s.departments.map((b) => ({ ad: b.name, yillikButce: ond(b.budget, 2) })),
+      kategoriler: s.categories, birimler: s.departments.map((b) => ({ ad: b.name, yillikButce: ond(b.budget, 2), ...(b.departmanNo === undefined ? {} : { departmanNo: b.departmanNo }) })),
       ...(s.talepCategories === undefined ? {} : { talepKategorileri: s.talepCategories }),
       onayLimitleri: onayLimitleriGovdesi(s.approvalLimits), surum: s.version ?? 1,
     }, ...sure });

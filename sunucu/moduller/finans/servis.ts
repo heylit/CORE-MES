@@ -29,7 +29,7 @@ import { firmaAdlari, firmaDurumuDegistir as firmaDurumuYaz, firmaOzeti, tumFirm
 import type { FirmaDurumu } from '../musteri-tedarikci/disari.ts';
 import * as sorgular from './sorgular.ts';
 import { gecerliButceCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
-import { birimler as butceBirimleri, gecerliButce } from './yil-butcesi/servis.ts';
+import { birimler as butceBirimleri, eskiAyYazilirMi, gecerliButce } from './yil-butcesi/servis.ts';
 import { cekTarihGovdesi, onayKimligi, FATURASIZ_KATEGORILER, GELIR_KATEGORILERI, IADE_KATEGORILERI, KUR_FAIZ_GECMISI_BOYU, yillikFaizdenGunluk } from '#paylasilan/sozlesme/finans.ts';
 import type { ButceGiderKalemi, DuzenliFaturaAdayi, KayitUyarisi, OnayTalebi, vergiBeyaniGovdesi, VergiBeyaniSatiri, MaliyetSatiri, AylikSeriCevabi, Belge, SatisSiparisi, SatisSevki, BeklenenOdemelerCevabi, BeklenenTahsilatlarCevabi, Cek, FinansOzetiCevabi, SiparisOdemeYontemi, KurFaizAraligi, KurFaizOzeti, OranAraligi, OranOzeti, Odeme, SabitKiymetSatiri } from '#paylasilan/sozlesme/finans.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
@@ -1105,7 +1105,7 @@ export function duzenliOdendi(db: Db, k: Kullanici, id: number, g: G<typeof duze
     }, true);
   });
 }
-export const butceBelirle = (db: Db, k: Kullanici, g: G<typeof butceGovdesi>) => korumali(async () => { await sorgular.butceYaz(db, g, k.id); return g; });
+export const butceBelirle = (db: Db, k: Kullanici, g: G<typeof butceGovdesi>) => korumali(async () => { await eskiAyYazilirMi(db, g.baslangicAyi); await sorgular.butceYaz(db, g, k.id); return g; });
 export function ayarGuncelle(db: Db, k: Kullanici, g: Record<string, unknown> & { surum: number }, ek: DefterEki) {
   return korumali(async () => {
     const eski = await sorgular.ayarGetir<object>(db, true);

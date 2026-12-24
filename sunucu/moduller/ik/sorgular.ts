@@ -516,6 +516,7 @@ export function kisilerinDepartmanSatirlari(db: Db, kisiIdleri: readonly number[
   );
 }
 
+export const departmanKimlikleri = (db: Db) => db.sorgu<{ no: number; kimlik: string }>('SELECT no, kimlik FROM ik_departman');
 export function departmanSatirlari(db: Db): Promise<{ no: number; ad: string }[]> {
   return db.sorgu<{ no: number; ad: string }>('SELECT no, ad FROM ik_departman WHERE NOT iptal ORDER BY ad, no');
 }

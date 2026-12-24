@@ -509,7 +509,7 @@ export function headerFacts(r: PurchaseRequest): string[] {
   const t = basliktakiTutar(r);
   if (t) out.push(`${TUTAR_ETIKETI[t.tur]} <b class="num">${money(t.tl, "TRY", 0)}</b>`);
   const bu = r.department ? budgetUse(r.department, todayStr().slice(0, 4)) : null;
-  if (bu && bu.budget) out.push(`${esc(r.department)} bütçesi ${pct(bu.used / bu.budget * 100)}`);
+  if (bu && bu.budget !== null) out.push(`${esc(r.department)} bütçesi ${bu.budget === 0 ? "sıfır" : pct(bu.used / bu.budget * 100)}`);
   if (grupMetni(r)) out.push(esc(grupMetni(r)));
   return out;
 }

@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { IkDepartmanButceleriCevabi } from '#paylasilan/sozlesme/ik.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { OnayPenceresi } from '../../../../ortak/arayuz/OnayPenceresi.tsx';
@@ -6,8 +9,9 @@ import { Rozet, type RozetTonu } from '../../../../ortak/arayuz/Rozet.tsx';
 import { Simge } from '../../../../ortak/arayuz/Simge.tsx';
 import { SayfaBasligi } from '../../../../ortak/arayuz/SayfaBasligi.tsx';
 import { Tablo, type Sutun } from '../../../../ortak/arayuz/Tablo.tsx';
+import { api } from '../../../../ortak/veri/api.ts';
 import { useSayfaKomutlari, type SayfaKomutu } from '../../../../ortak/rota/sayfa-komutlari.ts';
-import { paraKisa, YOK } from '../bicim.ts';
+import { paraKisa, tarih, YOK } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { ikSabitleri } from '../motor.ts';
 import { KisiHucresi } from '../ortak/KisiHucresi.tsx';
@@ -39,6 +43,15 @@ export function Organizasyon(o: IkEkranOzellikleri) {
   const [hazirOnay, hazirOnayYaz] = useState<'departman' | 'pozisyon' | null>(null);
   const [yalnizIsaretsiz, yalnizIsaretsizYaz] = useState(false);
   const komut = useIkKomutu();
+  // 4947: bu yılın bütçesi onaylıysa departmanın tutarı finansın yıl bütçesindendir; departman kaydındaki eski tutar gösterilmez.
+  const butceler = useQuery({ queryKey: ['ik', 'yeni', 'departman-butceleri'], queryFn: () => api.get<IkDepartmanButceleriCevabi>('/ik/departman-butceleri') });
+  const onayli = butceler.data?.onay ? butceler.data : null;
+  const butcesi = (d: Departman): number | null => {
+    if (!butceler.data) return null;
+    if (!onayli) return d.butce || null;
+    const t = onayli.tutarlar.find((x) => x.departman === d.id);
+    return t ? Number(t.tutar) : null;
+  };
   const { bildir } = useBildirim();
   const sabit = ikSabitleri();
   const aktifler = siraliPersonel(depo.tur('emp').filter((p) => aktifMi(p, gun)), gun);
@@ -77,7 +90,7 @@ export function Organizasyon(o: IkEkranOzellikleri) {
       },
     },
     { anahtar: 'brut', baslik: 'Aylık brüt toplamı', hizala: 'sag', hucre: (r) => paraKisa(r.brut), csv: (r) => r.brut },
-    { anahtar: 'butce', baslik: 'Yıllık bütçe', hizala: 'sag', hucre: (r) => (r.d.butce ? paraKisa(r.d.butce) : YOK), csv: (r) => r.d.butce ?? null },
+    { anahtar: 'butce', baslik: onayli ? `${String(onayli.yil)} personel bütçesi` : 'Yıllık bütçe', hizala: 'sag', hucre: (r) => { const t = butcesi(r.d); return t === null ? YOK : paraKisa(t); }, csv: (r) => butcesi(r.d) },
   ];
 
   const pozisyonlar = siraliPozisyonTanimi(depo.tur('title'), departmanAdi);
@@ -154,6 +167,8 @@ export function Organizasyon(o: IkEkranOzellikleri) {
             <Dugme onClick={() => { yalnizIsaretsizYaz((x) => !x); }}>{yalnizIsaretsiz ? 'Tümünü göster' : 'Göster'}</Dugme>
           </p>
         )}
+        {butceler.isError && <p className="tc-ikp-uyari" role="status"><Simge ad="alert" /> Departman bütçeleri okunamadı. <Dugme onClick={() => { void butceler.refetch(); }}>Yeniden dene</Dugme></p>}
+        {onayli?.onay && <p className="tc-ikp-ipucu">{`${String(onayli.yil)} personel bütçesi finansın onaylı yıl bütçesindendir (onay ${tarih(tesisGunu(Date.parse(onayli.onay)))}).`}</p>}
         <Tablo
           etiket="Departmanlar" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(r) => r.d.id}
           satirSec={yetki.personelYaz ? (r) => { formYaz({ kayit: r.d }); } : undefined}
@@ -179,7 +194,7 @@ export function Organizasyon(o: IkEkranOzellikleri) {
         {kokler.length ? <ul className="tc-ikp-agac">{kokler.map(dugum)}</ul> : <p className="tc-ikp-ipucu">Aktif personel yok.</p>}
       </Bolum>
       {yetki.personelYaz && (
-        <DepartmanFormu acik={form !== null} kayit={form?.kayit ?? null} depo={depo} motor={motor} kapat={() => { formYaz(null); }} />
+        <DepartmanFormu acik={form !== null} kayit={form?.kayit ?? null} depo={depo} motor={motor} butceKapaliYil={butceler.data?.kapaliYil ?? null} kapat={() => { formYaz(null); }} />
       )}
       {yetki.personelYaz && (
         <PozisyonFormu

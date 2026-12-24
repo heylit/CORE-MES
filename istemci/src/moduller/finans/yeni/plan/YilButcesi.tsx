@@ -21,11 +21,11 @@ const DURUM: Record<YilButcesiDurumu, { ad: string; ton: RozetTonu }> = {
 };
 // Gece yarısından sonraki işlem UTC'de bir önceki gündür; gün tesis saatinden okunur.
 const olayGunu = (zaman: string): string => tarih(tesisGunu(Date.parse(zaman)));
-type Yazma = { yol: string; govde: object; basari: string };
+type Yazma = { yol: string; govde: object; basari: string; gecerliDegisir?: boolean };
 // Kaydedilmemiş hücre: yazılan metin ve yazmaya başlarken ekranda duran tutar.
 interface Taslak { metin: string; onceki: number | null }
 
-// 4947 madde 22, dilim 1: yıllık bütçe birim, kalem ve ay başına girilir ve onaya gönderilir. Taslak hiçbir hesaba girmez.
+// 4947 madde 22: yıllık bütçe birim, kalem ve ay başına girilir, onaya gönderilir ve onaylanır. Hesaplar yalnız onaylı bütçeyi okur.
 export function YilButcesi({ yetki, bugun, gorunumSeridi }: { yetki: FinansYetkisi; bugun: string; gorunumSeridi: (pasif: boolean) => ReactNode }) {
   const { yillar, ilk } = yilSecenekleri(bugun);
   const [yil, yilYaz] = useState(ilk);
@@ -38,7 +38,8 @@ export function YilButcesi({ yetki, bugun, gorunumSeridi }: { yetki: FinansYetki
     mutationFn: (y: Yazma) => tekrarKorumaliGonder((deneme) => api.post(`/finans/yil-butcesi${y.yol}`, y.govde, deneme)),
     onSuccess: (_, y) => bildir('tamam', y.basari),
     onError: (h) => bildir('hata', hataIletisi(h, 'Bütçe kaydedilemedi.')),
-    onSettled: () => istemci.invalidateQueries({ queryKey: yilButcesiAnahtari(yil) }),
+    // Onay ve geri alma bütün finans ekranlarının okuduğu bütçeyi değiştirir.
+    onSettled: (_, __, y) => istemci.invalidateQueries({ queryKey: y.gecerliDegisir ? ['finans'] : yilButcesiAnahtari(yil) }),
   });
   const kirli = taslak.size > 0;
   useEffect(() => {
@@ -75,7 +76,7 @@ function ButceIci({ veri, b, yetki, birim, birimYaz, taslak, taslakYaz, bekliyor
   veri: YilButcesiCevabi; b: Butce; yetki: FinansYetkisi; birim: string; birimYaz: (b: string) => void;
   taslak: ReadonlyMap<string, Taslak>; taslakYaz: (t: ReadonlyMap<string, Taslak>) => void; bekliyor: boolean; gonder: (y: Yazma, bitince?: () => void) => void;
 }) {
-  const [soru, soruYaz] = useState<'gonder' | 'geri-cek' | 'geri-gonder' | 'eski' | null>(null);
+  const [soru, soruYaz] = useState<'gonder' | 'geri-cek' | 'geri-gonder' | 'onayla' | 'onay-geri-al' | 'eski' | null>(null);
   const [bol, bolYaz] = useState<YilButcesiKalemi | null>(null);
   const telefon = useTelefon();
   const toplam = useMemo(() => birimTutarlari(b.hucreler, TOPLAM), [b]);
@@ -104,7 +105,7 @@ function ButceIci({ veri, b, yetki, birim, birimYaz, taslak, taslakYaz, bekliyor
     yol: `/${b.id}/tutarlar`, basari: 'Bütçe tutarları kaydedildi.',
     govde: { surum: b.surum, birimNo: birimNosu(secili), hucreler: [...taslak].map(([a, t]) => { const [kalem, ay] = a.split(':'); return { kalem, ay: Number(ay), tutar: tutarOku(t.metin) }; }) },
   });
-  const durumIste = (yol: string, basari: string, ek: object = {}) => gonder({ yol: `/${b.id}/${yol}`, govde: { surum: b.surum, ...ek }, basari }, () => soruYaz(null));
+  const durumIste = (yol: string, basari: string, ek: object = {}) => gonder({ yol: `/${b.id}/${yol}`, govde: { surum: b.surum, ...ek }, basari, gecerliDegisir: yol === 'onayla' || yol === 'onay-geri-al' }, () => soruYaz(null));
 
   const ozet = ozetToplamlari(toplam);
   const birimToplami = (x: string) => ozetToplamlari(birimTutarlari(b.hucreler, x));
@@ -120,7 +121,13 @@ function ButceIci({ veri, b, yetki, birim, birimYaz, taslak, taslakYaz, bekliyor
         { etiket: 'Yıllık yatırım', deger: varsaTl(ozet.yatirim) },
       ]} />
       {son?.islem === 'geri_gonder' && <Bant ton="uyari" baslik="Bütçe geri gönderildi" rol="note">{son.kisi.ad ?? 'Bilinmeyen kişi'}: {son.neden}</Bant>}
-      {b.durum === 'onayda' && <Bant rol="note" baslik="Onay henüz verilemiyor">Onay, Satın Alma tek bütçeyi okumaya başlayınca açılır. O zamana kadar bugünkü bütçe tutarları geçerlidir.</Bant>}
+      {b.durum === 'onayda' && <Bant rol="note" baslik="Onay bekliyor">Onaylanana kadar bugünkü bütçe tutarları geçerlidir. Bütçeyi açan, tutarını giren ya da gönderen kişi onaylayamaz.</Bant>}
+      {b.durum === 'geri_alindi' && (
+        <Bant ton="uyari" rol="note" baslik="Bütçenin onayı geri alındı">
+          <div>{son?.kisi.ad ?? 'Bilinmeyen kişi'}: {son?.neden}</div>
+          <div>Şimdi eski bütçe tutarları geçerli.{yetki.butceYaz ? ' Düzeltmek için yeni sürüm açın; tutarlar yeni sürüme taşınır.' : ''}</div>
+        </Bant>
+      )}
       <Kart
         baslik={`${b.yil} bütçesi`}
         baslikEki={<Rozet ton={DURUM[b.durum].ton}>{DURUM[b.durum].ad}</Rozet>}
@@ -129,6 +136,9 @@ function ButceIci({ veri, b, yetki, birim, birimYaz, taslak, taslakYaz, bekliyor
             {yetki.butceYaz && b.durum === 'taslak' && <Dugme tur="birincil" simge="check" disabled={kirli || b.hucreler.length === 0} onClick={() => soruYaz('gonder')}>Onaya gönder</Dugme>}
             {yetki.butceYaz && b.durum === 'onayda' && <Dugme simge="rotate" onClick={() => soruYaz('geri-cek')}>Geri çek</Dugme>}
             {yetki.butceOnayla && b.durum === 'onayda' && <Dugme simge="rotate" onClick={() => soruYaz('geri-gonder')}>Geri gönder</Dugme>}
+            {yetki.butceOnayla && b.durum === 'onayda' && <Dugme tur="birincil" simge="check" onClick={() => soruYaz('onayla')}>Onayla</Dugme>}
+            {yetki.butceOnayla && b.durum === 'onayli' && <Dugme simge="rotate" onClick={() => soruYaz('onay-geri-al')}>Onayı geri al</Dugme>}
+            {yetki.butceYaz && b.durum === 'geri_alindi' && <Dugme tur="birincil" simge="plus" yukleniyor={bekliyor} onClick={() => gonder({ yol: '/ac', govde: { yil: b.yil }, basari: `${b.yil} bütçesinin yeni sürümü açıldı.` })}>Yeni sürüm aç</Dugme>}
           </>
         )}
       >
@@ -189,7 +199,7 @@ function ButceIci({ veri, b, yetki, birim, birimYaz, taslak, taslakYaz, bekliyor
         </details>
       )}
       <OnayPenceresi acik={soru === 'gonder'} baslik={`${b.yil} bütçesi onaya gönderilsin mi?`} onayMetni="Onaya gönder" yukleniyor={bekliyor} vazgec={() => soruYaz(null)} onayla={() => durumIste('gonder', 'Bütçe onaya gönderildi.')}>
-        <p>Gider {varsaTl(ozet.gider)}, gelir {varsaTl(ozet.gelir)}, yatırım {varsaTl(ozet.yatirim)}. Onaydayken tutarlar değişmez; gerekirse geri çekebilirsiniz. Onay şimdilik verilemiyor; bugünkü bütçe tutarları geçerli kalır.</p>
+        <p>Gider {varsaTl(ozet.gider)}, gelir {varsaTl(ozet.gelir)}, yatırım {varsaTl(ozet.yatirim)}. Onaydayken tutarlar değişmez; gerekirse geri çekebilirsiniz. Onaylanana kadar bugünkü bütçe tutarları geçerli kalır.</p>
       </OnayPenceresi>
       <OnayPenceresi acik={soru === 'geri-cek'} baslik="Bütçe geri çekilsin mi?" onayMetni="Geri çek" yukleniyor={bekliyor} vazgec={() => soruYaz(null)} onayla={() => durumIste('geri-cek', 'Bütçe geri çekildi.')}>
         <p>Bütçe taslağa döner ve tutarlar yeniden değiştirilebilir.</p>
@@ -197,7 +207,29 @@ function ButceIci({ veri, b, yetki, birim, birimYaz, taslak, taslakYaz, bekliyor
       <OnayPenceresi acik={soru === 'eski'} baslik="Eski tutarlardan doldurulsun mu?" onayMetni="Doldur" yukleniyor={bekliyor} vazgec={() => soruYaz(null)} onayla={() => durumIste('eskiden-doldur', 'Boş aylar eski bütçeden dolduruldu.')}>
         <p>Aylık bütçedeki tutarlar Şirket geneli'nin {veri.eskidenDolacak} boş ayına yazılır. Girdiğiniz tutarlar değişmez.</p>
       </OnayPenceresi>
-      {soru === 'geri-gonder' && <GeriGonder bekliyor={bekliyor} kapat={() => soruYaz(null)} gonder={(neden) => durumIste('geri-gonder', 'Bütçe geri gönderildi.', { neden })} />}
+      {soru === 'geri-gonder' && (
+        <NedenPenceresi
+          baslik="Bütçe geri gönderilsin mi?" onayMetni="Geri gönder" etiket="Neden" ipucu="Bütçeyi giren kişi bunu ekranda görür." bekliyor={bekliyor} kapat={() => soruYaz(null)}
+          gonder={(neden) => durumIste('geri-gonder', 'Bütçe geri gönderildi.', { neden })}
+        />
+      )}
+      {soru === 'onayla' && (
+        <NedenPenceresi
+          baslik={`${b.yil} bütçesi onaylansın mı?`} onayMetni="Onayla" etiket="Not" istege ipucu="Örneğin kurul kararının tarihi." bekliyor={bekliyor} kapat={() => soruYaz(null)}
+          gonder={(not) => durumIste('onayla', `${b.yil} bütçesi onaylandı.`, { not: not || null })}
+        >
+          <p>Gider {varsaTl(ozet.gider)}, gelir {varsaTl(ozet.gelir)}, yatırım {varsaTl(ozet.yatirim)}.</p>
+          <p>{b.yil} yılında Finans, Satın Alma birimleri ve İK departmanları bütçeyi buradan okur. Eski bütçe tutarları kilitlenir; onayı geri alırsanız yeniden açılır.</p>
+        </NedenPenceresi>
+      )}
+      {soru === 'onay-geri-al' && (
+        <NedenPenceresi
+          baslik={`${b.yil} bütçesinin onayı geri alınsın mı?`} onayMetni="Onayı geri al" etiket="Neden" ipucu="Bütçe ekranında ve geçmişte görünür." bekliyor={bekliyor} kapat={() => soruYaz(null)}
+          gonder={(neden) => durumIste('onay-geri-al', `${b.yil} bütçesinin onayı geri alındı.`, { neden })}
+        >
+          <p>Ekranlar eski bütçe tutarlarına döner. Girilmiş belge, birim ve kalemler değişmez.</p>
+        </NedenPenceresi>
+      )}
       {bol !== null && <Bol kalem={bol} dolu={kalemToplami(gorunen, bol) !== null} kapat={() => bolYaz(null)} uygula={(t) => { yaz(aylaraBol(t).map((v, i) => [hucreAnahtari(bol, i + 1), tutarMetni(v)] as const)); bolYaz(null); }} />}
     </>
   );
@@ -209,11 +241,20 @@ function KalemBolumu({ ad, toplam, dugme, kapanir, children }: { ad: string; top
   return <details className="tc-fc-yb-kalem"><summary><span>{ad}</span><b className="tc-fc-tutar">{toplam}</b></summary>{dugme}{children}</details>;
 }
 
-function GeriGonder({ bekliyor, kapat, gonder }: { bekliyor: boolean; kapat: () => void; gonder: (neden: string) => void }) {
-  const [neden, nedenYaz] = useState('');
+function NedenPenceresi({ baslik, onayMetni, etiket, ipucu, istege = false, bekliyor, kapat, gonder, children }: {
+  baslik: string; onayMetni: string; etiket: string; ipucu: string; istege?: boolean; bekliyor: boolean; kapat: () => void; gonder: (metin: string) => void; children?: ReactNode;
+}) {
+  const [metin, metinYaz] = useState('');
+  const uzunluk = metin.trim().length;
   return (
-    <Pencere acik kapat={kapat} baslik="Bütçe geri gönderilsin mi?" alt={<><Dugme onClick={kapat} disabled={bekliyor}>Vazgeç</Dugme><Dugme tur="birincil" yukleniyor={bekliyor} disabled={neden.trim().length < 3} onClick={() => gonder(neden.trim())}>Geri gönder</Dugme></>}>
-      <CokSatir etiket="Neden" required maxLength={300} value={neden} ipucu="Bütçeyi giren kişi bunu ekranda görür." onChange={(e) => nedenYaz(e.target.value)} />
+    <Pencere
+      acik kapat={kapat} baslik={baslik}
+      alt={<><Dugme onClick={kapat} disabled={bekliyor}>Vazgeç</Dugme><Dugme tur="birincil" yukleniyor={bekliyor} disabled={uzunluk < 3 && !(istege && uzunluk === 0)} onClick={() => gonder(metin.trim())}>{onayMetni}</Dugme></>}
+    >
+      <div className="tc-fc">
+        {children}
+        <CokSatir etiket={istege ? `${etiket} (isteğe bağlı)` : etiket} required={!istege} maxLength={300} value={metin} ipucu={ipucu} onChange={(e) => metinYaz(e.target.value)} />
+      </div>
     </Pencere>
   );
 }

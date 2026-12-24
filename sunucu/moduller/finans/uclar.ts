@@ -8,7 +8,7 @@ import { maliyetKaldir } from './maliyet-kaldir/servis.ts';
 import { malzemeMaliyetleri } from './malzeme-maliyet/servis.ts';
 import { saatlikMaliyetler } from './saatlik-maliyet/servis.ts';
 import * as yilButcesi from './yil-butcesi/servis.ts';
-import { butceBirimleriCevabi, gecerliButceCevabi, yilButcesiAcGovdesi, yilButcesiCevabi, yilButcesiDurumGovdesi, yilButcesiGeriGonderGovdesi, yilButcesiHucreleriGovdesi, yilButcesiParametresi, yilButcesiSorgusu, yilButcesiYazmaCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import { butceBirimleriCevabi, gecerliButceCevabi, yilButcesiAcGovdesi, yilButcesiCevabi, yilButcesiDurumGovdesi, yilButcesiGeriGonderGovdesi, yilButcesiHucreleriGovdesi, yilButcesiOnaylaGovdesi, yilButcesiParametresi, yilButcesiSorgusu, yilButcesiYazmaCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { z as zod } from 'zod';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
@@ -281,11 +281,15 @@ const yilButcesiUclari = [
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/eskiden-doldur', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiDurumGovdesi, cevap: yilButcesiYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => yilButcesi.eskidenDoldur(db, kullanici, parametre.id, govde.surum) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/gonder', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiDurumGovdesi, cevap: yilButcesiYazmaCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'gonder') }),
+    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'gonder', null, tesisGunu(new Date())) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/geri-cek', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiDurumGovdesi, cevap: yilButcesiYazmaCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'geri_cek') }),
+    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'geri_cek', null, tesisGunu(new Date())) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/geri-gonder', yetki: 'finans.butce-onayla', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiGeriGonderGovdesi, cevap: yilButcesiYazmaCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'geri_gonder', govde.neden) }),
+    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'geri_gonder', govde.neden, tesisGunu(new Date())) }),
+  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/onayla', yetki: 'finans.butce-onayla', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiOnaylaGovdesi, cevap: yilButcesiYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'onayla', govde.not, tesisGunu(new Date())) }),
+  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/onay-geri-al', yetki: 'finans.butce-onayla', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiGeriGonderGovdesi, cevap: yilButcesiYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'onay_geri_al', govde.neden, tesisGunu(new Date())) }),
 ];
 
 export const uclar = [...firmaUclari, ...paraUclari, ...yilButcesiUclari];

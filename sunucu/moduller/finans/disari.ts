@@ -56,6 +56,8 @@ export {
 } from './genel-gider/servis.ts';
 // 4947 madde 22: bütçenin birimleri İK departmanlarıdır; liste kablolamada bağlanır, finans İK'yı ithal etmez.
 export { birimCozucusuKaydet as butceBirimCozucusu } from './yil-butcesi/servis.ts';
+// Tek bütçenin öteki okuyucuları: satın alma birimleri ve İK departmanı. Eski tutarını yazan modül önce `eskiTutarYazimi`nı çağırır.
+export { eskiTutarKapali, eskiTutarKapaliYili, eskiTutarYazimi, onayIsiKaydet as butceOnayIsi, yilinAlimButcesi, yilinPersonelButcesi, type YilinButcesi } from './yil-butcesi/servis.ts';
 // 4106 (a): Malzeme maliyetleri listesinin kartları ve rota bilgisi kablolamada bağlanır; finans malzemeler ve rotayı ithal etmez.
 export { malzemeKartlariCozucusuKaydet as malzemeKartlariCozucusu } from './malzeme-maliyet/servis.ts';
 export type { MalzemeKartlariCozucusu } from './malzeme-maliyet/servis.ts';

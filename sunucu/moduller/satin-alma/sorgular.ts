@@ -1045,7 +1045,7 @@ export async function ayarlariOku(db: Db): Promise<AyarSatirlari> {
     kurlar: await db.sorgu('SELECT para_birimi AS "paraBirimi" FROM satin_alma_kur ORDER BY sira, para_birimi'),
     kategoriler: (await db.sorgu<{ ad: string }>('SELECT ad FROM satin_alma_kategori ORDER BY sira, ad')).map((k) => k.ad),
     talepKategorileri: await talepKategorileriOku(db),
-    birimler: await db.sorgu('SELECT ad, yillik_butce AS "yillikButce" FROM satin_alma_birim ORDER BY sira, ad'),
+    birimler: await db.sorgu('SELECT ad, yillik_butce AS "yillikButce", departman_no AS "departmanNo" FROM satin_alma_birim ORDER BY sira, ad'),
     onayLimitleri: await onayLimitleri(db),
   };
 }
@@ -1068,6 +1068,15 @@ export function ayarGuncelle(db: Db, a: AyarlarKaydetYazimi): Promise<{ surum: n
   [a.agirliklar.maliyet, a.agirliklar.termin, a.agirliklar.tedarikci, a.agirliklar.garanti, a.gecerlilikGun, a.enAzTeklif,
     a.fiyatUyariYuzdesi, a.surum]);
 }
+export const butceKaydiAl = (db: Db, yil: number) => db.sorgu(
+  `INSERT INTO satin_alma_birim_butce_kaydi (yil, kayit_no, birim, yillik_butce)
+   SELECT $1, (SELECT coalesce(max(kayit_no), 0) + 1 FROM satin_alma_birim_butce_kaydi WHERE yil = $1), ad, yillik_butce FROM satin_alma_birim`, [yil]);
+export const butceKaydiYillari = async (db: Db): Promise<number[]> =>
+  (await db.sorgu<{ yil: number }>('SELECT DISTINCT yil FROM satin_alma_birim_butce_kaydi ORDER BY yil')).map((x) => x.yil);
+// Yılın kendi kaydı, yoksa ondan sonraki ilk kayıt: kayıt alınana dek bütün geçmiş yıllar aynı tutarı gösteriyordu.
+export const butceKaydi = (db: Db, yil: number) => db.sorgu<{ ad: string; yillikButce: string }>(
+  `SELECT birim AS ad, yillik_butce::text AS "yillikButce" FROM satin_alma_birim_butce_kaydi
+    WHERE (yil, kayit_no) = (SELECT yil, kayit_no FROM satin_alma_birim_butce_kaydi WHERE yil >= $1 ORDER BY yil, kayit_no DESC LIMIT 1) ORDER BY birim`, [yil]);
 // Listeler: kurlar eşitlenir (tekliflerin bağlı olduğu para birimi silinemez), diğerleri baştan yazılır.
 export async function ayarListeleriniYaz(db: Db, a: AyarlarKaydetYazimi): Promise<void> {
   const kodlar = a.kurlar.map((k) => k.paraBirimi);
@@ -1085,9 +1094,11 @@ export async function ayarListeleriniYaz(db: Db, a: AyarlarKaydetYazimi): Promis
   // Birim talebe bağlı olabilir: kullanılmayanlar silinir, kalanlar güncellenir.
   await db.sorgu('DELETE FROM satin_alma_birim b WHERE NOT (ad = ANY($1::text[])) AND NOT EXISTS (SELECT 1 FROM satin_alma_talep t WHERE t.birim = b.ad)',
     [a.birimler.map((b) => b.ad)]);
+  // Departmanı iki birim arasında değiştiren kayıt, satır satır yazılırken tek departman kuralına takılmasın.
+  await db.sorgu('UPDATE satin_alma_birim SET departman_no = NULL WHERE departman_no IS NOT NULL');
   for (const [i, b] of a.birimler.entries()) {
-    await db.sorgu(`INSERT INTO satin_alma_birim (ad, yillik_butce, sira) VALUES ($1, $2, $3)
-      ON CONFLICT (ad) DO UPDATE SET yillik_butce = EXCLUDED.yillik_butce, sira = EXCLUDED.sira`, [b.ad, b.yillikButce, i]);
+    await db.sorgu(`INSERT INTO satin_alma_birim (ad, yillik_butce, sira, departman_no) VALUES ($1, $2, $3, $4)
+      ON CONFLICT (ad) DO UPDATE SET yillik_butce = EXCLUDED.yillik_butce, sira = EXCLUDED.sira, departman_no = EXCLUDED.departman_no`, [b.ad, b.yillikButce, i, b.departmanNo ?? null]);
   }
   await db.sorgu('DELETE FROM satin_alma_onay_limiti');
   for (const [i, l] of a.onayLimitleri.entries()) {

@@ -29,7 +29,8 @@ function AylikButce({ finans, yetki }: EkranOzellikleri) {
   const T = butceTablosu(motor, ay);
   const A = motor.runAnalysis();
   // Girilen tutar bu aydan başlar: bu ay ya da gösterilen ay onaylı yıl bütçesinden okunuyorsa buradan değişmez.
-  const girilir = yetki.ayar && T.kaynak === null && motor.ayButcesi(motor.monthly(1)[0]!).kaynak === null;
+  const buAyKaynagi = motor.ayButcesi(motor.monthly(1)[0]!).kaynak;
+  const girilir = yetki.ayar && T.kaynak === null && buAyKaynagi === null;
   const onayliVar = Object.keys(motor.durum.yilButceleri ?? {}).length > 0;
   const kaynakAdi = T.kaynak ? `${T.kaynak.yil} bütçesi, onay ${tarih(T.kaynak.onayGunu)}` : onayliVar ? 'Eski aylık bütçe' : null;
   const gonder = (komutlar: Komut[]) => {
@@ -65,10 +66,10 @@ function AylikButce({ finans, yetki }: EkranOzellikleri) {
 
   return (
     <>
-      <p className="tc-fy-not">Her gider kalemi için aylık bütçe; gerçekleşenle fark anında görünür.{girilir ? ' Bütçe tutarını tabloda doğrudan değiştirebilirsiniz.' : T.kaynak ? ' Tutarlar onaylı yıl bütçesindendir, burada değişmez.' : ''}</p>
+      <p className="tc-fy-not">Her gider kalemi için aylık bütçe; gerçekleşenle fark anında görünür.{girilir ? ' Bütçe tutarını tabloda doğrudan değiştirebilirsiniz.' : T.kaynak ? ' Tutarlar onaylı yıl bütçesindendir, burada değişmez.' : yetki.ayar && buAyKaynagi ? ` İçinde bulunduğumuz ay ${buAyKaynagi.yil} bütçesinden okunuyor; bu ayın eski tutarı değişmez.` : ''}</p>
       <OzetSeridi etiket="Bütçe özeti" hucreler={[
         { etiket: T.kaynak ? 'Aylık bütçe (gider ve yatırım)' : 'Aylık gider bütçesi', deger: tl(T.toplamButce) },
-        { etiket: 'Gerçekleşen gider', deger: tl(T.toplamGercek), alt: T.buAy ? `Ayın %${sayiMetni(T.ayOrani * 100)}'i geçti` : `${ymLong(T.ay)}, ay tamamlandı`, ton: T.toplamGercek > T.toplamButce ? 'eksi' : null },
+        { etiket: T.kaynak ? 'Gerçekleşen (gider ve yatırım)' : 'Gerçekleşen gider', deger: tl(T.toplamGercek), alt: T.buAy ? `Ayın %${sayiMetni(T.ayOrani * 100)}'i geçti` : `${ymLong(T.ay)}, ay tamamlandı`, ton: T.toplamGercek > T.toplamButce ? 'eksi' : null },
         { etiket: 'Satış hedefi', deger: tl(T.hedef), alt: A.hf ? `Model tahmini: ${tl(A.hf.fc[0]!.v)}` : '' },
         { etiket: 'Satış (KDV hariç)', deger: tl(T.satis), alt: T.hedef ? `Hedefin ${pct(T.satis / T.hedef, 0)}'i` : 'Hedef girilmedi', ton: T.hedef && T.satis >= T.hedef * T.ayOrani ? 'arti' : 'uyari' },
       ]} />

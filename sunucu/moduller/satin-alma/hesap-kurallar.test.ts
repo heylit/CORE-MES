@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   type HesapOrtami, type HesapTeklifi, degerlendir, etkinBirimFiyat, gerekenBasamak, kararTutari, tedarikciBasarimi, teklifHesabi, terminPuani, esitVadeOrtami,
-  butceKullanimi, butceSatirlari, kalemHarcamalari,
+  birimDepartmanlari, butceKullanimi, butceSatirlari, kalemHarcamalari,
 } from './hesap-kurallar.ts';
 
 // Prototipteki örnek (Teklif matrisi): üç kalem, üç teklif. Kimlikler ve adlar deneme verisidir.
@@ -268,4 +268,13 @@ test('2454 T3, V4 a, 2462 a: yıl siparişin tarihinden (yoksa karar); kalanı k
     { birim: 'Kalite', butce: null, kullanilan: '0.00', hesaplanamayanKalem: 1 },
   ]);
   assert.deepEqual(butceKullanimi(satirlar, 2027, []), [{ birim: null, butce: null, kullanilan: '600.00', hesaplanamayanKalem: 0 }]);
+});
+
+test('4947: birim elle eşlenen departmanı, yoksa aynı adlı tek ve boştaki departmanı okur; bir departman iki birime bütçe vermez', () => {
+  const D = [{ no: 1, ad: 'Bakım' }, { no: 2, ad: 'Kalite' }, { no: 3, ad: 'Kalite ' }, { no: 4, ad: 'İdare' }];
+  const esle = (...b: [string, number | null][]) => [...birimDepartmanlari(b.map(([ad, departmanNo]) => ({ ad, departmanNo })), D)];
+  assert.deepEqual(esle(['BAKIM', null], ['idare', null], ['Depo', null]), [['BAKIM', 1], ['idare', 4]]);
+  assert.deepEqual(esle(['Kalite', null]), [], 'aynı adlı iki departmandan biri seçilmez');
+  assert.deepEqual(esle(['Bakım', null], ['Atölye', 1]), [['Atölye', 1]], 'başka birime elle eşlenen departman');
+  assert.deepEqual(esle(['Bakım', null], ['BAKIM', null]), [['Bakım', 1]], 'aynı adlı iki birimden ilki okur');
 });

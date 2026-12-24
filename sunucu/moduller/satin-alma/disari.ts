@@ -358,3 +358,5 @@ export async function logoBelgeBasliklari(
     yol: b.talepId === null ? null : b.teklifId === null ? `/satin-alma/talepler?talep=${b.talepId}` : `/satin-alma/siparisler?talep=${b.talepId}&siparis=${b.teklifId}`,
   }] as const])));
 }
+// 4947: yıl bütçesi onaylanınca birimlerin eski tutarı önceki yılın kaydı olur (kablolamada finansın onayına bağlanır).
+export const butceKaydiAl = (db: Db, onaylananYil: number, bugun: string): Promise<void> => servis.butceKaydiAl(db, onaylananYil, bugun);

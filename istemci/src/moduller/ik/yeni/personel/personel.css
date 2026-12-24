@@ -91,6 +91,7 @@
 
 .tc-ikp-agac, .tc-ikp-agac ul { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
 .tc-ikp-agac ul { margin-top: var(--b-2); padding-inline-start: var(--b-5); border-inline-start: 1px solid var(--edge); }
+.tc-ikp-agac .tc-ik-kisi-ad small { white-space: normal; overflow-wrap: anywhere; }
 .tc-ikp-dugum {
   display: inline-flex; max-width: 100%; min-height: var(--dokunma); padding: var(--b-2) var(--b-3);
   border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); color: var(--ink); font: inherit; cursor: pointer;

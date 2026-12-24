@@ -1,4 +1,5 @@
 import * as idariIsler from '../moduller/idari-isler/disari.ts';
+import { eskiTutarKapali, eskiTutarKapaliYili, eskiTutarYazimi, yilinPersonelButcesi } from '../moduller/finans/disari.ts';
 import * as ik from '../moduller/ik/disari.ts';
 import * as vardiya from '../moduller/vardiya/disari.ts';
 import type { Bag } from './bag.ts';
@@ -12,6 +13,7 @@ export function ikBaglari(): Bag[] {
     bag('vardiya tanımları -> İK kişi sayfası', ik.vardiyaTanimCozucusu, vardiya.vardiyaTanimlari),
     bag('vardiya matrisi -> İK kişi sayfası', ik.vardiyaMatrisCozucusu, vardiya.vardiyaMatrisi),
     bag('vardiya iş günleri -> İK izin sayımı', ik.isGunuCozucusu, vardiya.kisilerinIsGunleri),
+    bag('finans yıl bütçesi -> İK departman bütçesi', ik.departmanButceKaynagi, () => ({ oku: yilinPersonelButcesi, yazim: eskiTutarYazimi, kapaliYil: eskiTutarKapaliYili, kapali: eskiTutarKapali })),
     bag('açık zimmetler -> İK çıkış uyarısı', ik.acikZimmetCozucusu, idariIsler.kisilerinAcikZimmetleri),
   ];
 }
