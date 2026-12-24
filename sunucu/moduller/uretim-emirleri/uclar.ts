@@ -359,7 +359,7 @@ const adimliUclar = [
     yetki: { biri: [...ADIMLI_OKUMA_ISLEMLERI, 'rota.emre-kopyala'] },
     sorgu: parcaRevizyonlariSorgusu,
     cevap: parcaRevizyonlariCevabi,
-    isle: ({ db, sorgu }) => parcaRevizyonlari(db, sorgu.malzemeNo, sorgu.rotaRevizyonId ?? null),
+    isle: ({ db, sorgu }) => parcaRevizyonlari(db, sorgu.malzemeNo, sorgu.rotaRevizyonId ?? null, sorgu.emirId ?? null),
   }),
   // Üretim Hazırlık listesi (2227): paket kartındaki hazırlık çipi. Yetki ve cevap emir ayrıntısındaki hazırlıkla aynıdır.
   uc({

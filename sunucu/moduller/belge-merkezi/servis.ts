@@ -21,7 +21,7 @@ import { istasyonAdlari, istasyonGetir } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri, malzemeResimAnahtarlari } from '../malzemeler/disari.ts';
 import {
-  AZAMI_BAYT, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, malzemeBelgesiResimNo, malzemedenYayinda, menuAnahtari, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
+  AZAMI_BAYT, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, CIZIM_TURLERI, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, menuAnahtari, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
   belgeSilmeReddi, cizimOkurMu, kartRevizyonu, kaynakEskiMi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinReddi,
 } from './kurallar.ts';
 import type { AdayBelge, KartAnahtari } from './kurallar.ts';
@@ -590,6 +590,17 @@ export async function malzemeOnizlemesiYaz(
 
 /* ---------------- Küçük resim (listeler) ---------------- */
 
+function kayitBelgeleri(adaylar: readonly sorgular.KucukResimAdayi[]): Map<number, AdayBelge[]> {
+  const kayitlar = new Map<number, Map<number, AdayBelge>>();
+  for (const a of adaylar) {
+    const belgeler = kayitlar.get(a.hedefId) ?? new Map<number, AdayBelge>();
+    const b = belgeler.get(a.belgeId) ?? { belgeId: a.belgeId, tur: a.tur, resimNo: a.resimNo, kapak: a.kapak, eklendi: a.eklendi, revizyonlar: [] };
+    belgeler.set(a.belgeId, { ...b, revizyonlar: [...b.revizyonlar, { id: a.revizyonId, durum: a.durum, sira: a.sira, antetRev: a.antetRev, kareSayisi: a.kareSayisi }] });
+    kayitlar.set(a.hedefId, belgeler);
+  }
+  return new Map([...kayitlar].map(([hedefId, belgeler]) => [hedefId, [...belgeler.values()]]));
+}
+
 // Kayıt başına küçük resim, tek sorguda (CZ-20). Malzemede kartın teknik resim numarası ve revizyonu karşılaştırılır; öbür
 // kayıtlarda karşılaştırma yoktur. Resmi olmayan kayıt haritada yer almaz.
 export async function kayitlarinKucukResimleri(db: Db, hedefModul: BagModulu, hedefIdler: readonly number[]): Promise<Map<number, KucukResim>> {
@@ -598,15 +609,8 @@ export async function kayitlarinKucukResimleri(db: Db, hedefModul: BagModulu, he
   const adaylar = await sorgular.kucukResimAdaylari(db, hedefModul, hedefIdler);
   const kartlar = hedefModul === 'malzemeler' ? await malzemeResimAnahtarlari(db, [...new Set(adaylar.map((a) => a.hedefId))]) : new Map<number, KartAnahtari>();
   const kod: (belgeId: number, sira: number | null) => string | null = hedefModul === 'malzemeler' ? () => null : await revizyonKodcusu(db, adaylar.map((a) => a.belgeId));
-  const kayitlar = new Map<number, Map<number, AdayBelge>>();
-  for (const a of adaylar) {
-    const belgeler = kayitlar.get(a.hedefId) ?? new Map<number, AdayBelge>();
-    const b = belgeler.get(a.belgeId) ?? { belgeId: a.belgeId, tur: a.tur, resimNo: a.resimNo, kapak: a.kapak, eklendi: a.eklendi, revizyonlar: [] };
-    belgeler.set(a.belgeId, { ...b, revizyonlar: [...b.revizyonlar, { id: a.revizyonId, durum: a.durum, sira: a.sira, antetRev: a.antetRev, kareSayisi: a.kareSayisi }] });
-    kayitlar.set(a.hedefId, belgeler);
-  }
-  for (const [hedefId, belgeler] of kayitlar) {
-    const s = kucukResimSec([...belgeler.values()], kartlar.get(hedefId) ?? null);
+  for (const [hedefId, belgeler] of kayitBelgeleri(adaylar)) {
+    const s = kucukResimSec(belgeler, kartlar.get(hedefId) ?? null);
     if (s === null) continue;
     // Malzemede kod o kartın revizyonuna düşer; öbür kayıtlarda belgenin bağlı kartlarına.
     const durum = s.taslak ? 'taslak' : adaylar.find((a) => a.revizyonId === s.revizyonId)?.durum ?? 'eski';
@@ -616,27 +620,45 @@ export async function kayitlarinKucukResimleri(db: Db, hedefModul: BagModulu, he
   return sonuc;
 }
 
-// 3755: malzeme kartının parça çizimi (refakat kartının ve küçük resmin seçtiği belge) ve o belgenin yayına girmiş revizyonları,
-// en yenisi önde. Kod ekrandakiyle aynıdır (antet, yoksa yalnız yayındakinde kartın revizyonu; 4013). Çizimi olmayan ya da yalnız taslak 3B modeli olan kart haritada yoktur.
-// Yetki denetlemez.
+// 3755, 4945: malzeme kartının parça çizimi (parcaCizimiSec) ve o belgenin yayına girmiş revizyonları, en yenisi önde. Önizlemenin olup
+// olmaması sonucu değiştirmez. Kod ekrandakiyle aynıdır (antet, yoksa yalnız yayındakinde kartın revizyonu; 4013). Yayında çizimi olmayan
+// kart haritada yoktur. Yetki denetlemez.
 export interface ParcaCizimRevizyonu { revizyonId: number; sira: number; durum: 'yayinda' | 'eski'; revKodu: string | null; yayinlandi: string }
 export interface ParcaCizimi { belgeId: number; ad: string; revizyonlar: ParcaCizimRevizyonu[] }
+const cizimRevizyonu = (x: sorgular.CizimRevizyonuSatiri, kartRev: string | null | undefined): ParcaCizimRevizyonu =>
+  ({ revizyonId: x.revizyonId, sira: x.sira, durum: x.durum, revKodu: revizyonKodu(x.antetRev, kartRev, x.durum), yayinlandi: x.yayinlandi });
+
 export async function malzemelerinParcaCizimleri(db: Db, nolar: readonly number[]): Promise<Map<number, ParcaCizimi>> {
   const sonuc = new Map<number, ParcaCizimi>();
-  const secilen = await kayitlarinKucukResimleri(db, 'malzemeler', nolar);
-  const belgeler = [...new Set([...secilen.values()].filter((r) => r.taslak !== true).map((r) => r.belgeId))];
-  if (belgeler.length === 0) return sonuc;
-  const [satirlar, kartlar] = [await sorgular.yayinlanmisRevizyonlar(db, belgeler), await malzemeResimAnahtarlari(db, [...secilen.keys()])];
-  for (const [no, r] of secilen) {
-    if (r.taslak === true) continue;
-    const kendi = satirlar.filter((x) => x.belgeId === r.belgeId);
-    if (kendi.length === 0) continue;
-    sonuc.set(no, {
-      belgeId: r.belgeId, ad: kendi[0]?.ad ?? '',
-      revizyonlar: kendi.map((x) => ({ revizyonId: x.revizyonId, sira: x.sira, durum: x.durum, revKodu: revizyonKodu(x.antetRev, kartlar.get(no)?.revizyon, x.durum), yayinlandi: x.yayinlandi })),
-    });
+  if (nolar.length === 0) return sonuc;
+  const kayitlar = kayitBelgeleri(await sorgular.kucukResimAdaylari(db, 'malzemeler', nolar));
+  const kartlar = await malzemeResimAnahtarlari(db, [...kayitlar.keys()]);
+  const secilen = [...kayitlar].flatMap(([no, belgeler]) => {
+    const belgeId = parcaCizimiSec(belgeler, kartlar.get(no) ?? null);
+    return belgeId === null ? [] : [{ no, belgeId }];
+  });
+  if (secilen.length === 0) return sonuc;
+  const satirlar = await sorgular.yayinlanmisRevizyonlar(db, [...new Set(secilen.map((s) => s.belgeId))]);
+  for (const { no, belgeId } of secilen) {
+    const kendi = satirlar.filter((x) => x.belgeId === belgeId);
+    if (kendi.length > 0) sonuc.set(no, { belgeId, ad: kendi[0]?.ad ?? '', revizyonlar: kendi.map((x) => cizimRevizyonu(x, kartlar.get(no)?.revizyon)) });
   }
   return sonuc;
+}
+
+// 4945: çizimi bağlı ama hiçbir revizyonu yayına girmemiş kartlar; baskı bunlarda kartın revizyonunu yazar. Hiç çizimi olmayan kart dönmez.
+export async function cizimiTaslakKalanlar(db: Db, nolar: readonly number[]): Promise<Set<number>> {
+  if (nolar.length === 0) return new Set();
+  const kayitlar = kayitBelgeleri(await sorgular.kucukResimAdaylari(db, 'malzemeler', nolar));
+  return new Set([...kayitlar].filter(([, b]) => parcaCizimiSec(b, null) === null && b.some((x) => CIZIM_TURLERI.includes(x.tur))).map(([no]) => no));
+}
+
+// 4945: karta bağlı belirli bir belgenin revizyonları; emir, bugün seçilen çizimden başka bir belgeye sabitlenmiş olabilir. Belge karttan
+// kaldırıldı ya da arşivlendiyse boş.
+export async function malzemeBelgesininRevizyonlari(db: Db, no: number, belgeId: number): Promise<ParcaCizimRevizyonu[]> {
+  if (!(await sorgular.kucukResimAdaylari(db, 'malzemeler', [no])).some((a) => a.belgeId === belgeId)) return [];
+  const kart = (await malzemeResimAnahtarlari(db, [no])).get(no);
+  return (await sorgular.yayinlanmisRevizyonlar(db, [belgeId])).map((x) => cizimRevizyonu(x, kart?.revizyon));
 }
 
 // 3908: malzemeye bağlı teknik resimlerin bütün revizyonları (taslak dahil): ECO yeni revizyonu yayından önce seçer, yayın ECO

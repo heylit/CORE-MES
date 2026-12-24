@@ -77,6 +77,7 @@ describe('proses: NC/CAM programı ve teknik resim revizyonu (3800)', () => {
     assert.deepEqual(revizyonListesi(cizim, 'B'), [{ kod: 'C', durum: 'yayinda' }, { kod: 'b', durum: 'yururlukte' }, { kod: 'A', durum: 'eski' }]);
     assert.deepEqual(revizyonListesi([], 'D').map((r) => r.durum), ['yururlukte']);
     assert.deepEqual(revizyonListesi([], null), []);
+    assert.deepEqual(revizyonListesi([{ kod: 'B', durum: 'yayinda', sira: 1 }], null, ['b', null, 'Z', 'z']), [{ kod: 'B', durum: 'yayinda' }, { kod: 'Z', durum: 'eski' }], '4945: programı olan revizyon listede kalır');
   });
 
   test('revizyon seçimi: istenen varsa o, yoksa yürürlükteki, yoksa en yeni; revizyonsuz parçada null', () => {
