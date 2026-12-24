@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { PurchaseRequest, Quote, Settings, Supplier } from './tipler.ts';
+import type { PurchaseRequest, Settings, Supplier } from './tipler.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, bump } from './store.ts';
-import { quoteCalc, savingsOf } from './calc.ts';
+import { pazarlikIndirimi, pazarlikToplami } from './calc.ts';
+import { viewReports } from './memory.ts';
 
 // Tedarikçi ve kalem uydurmadır.
 const AYAR: Settings = { ...structuredClone(DEFAULT_SETTINGS), currencies: { TRY: { rate: 1, monthly: 0 } } as unknown as Settings['currencies'] };
@@ -23,17 +24,29 @@ beforeEach(() => {
   bump();
 });
 
-describe('TMI G8: seçim tasarrufu ortalamaya göre, eksi fark kırpılmaz', () => {
-  it('ucuz teklif seçilince tasarruf artı', () => {
-    const r = talep('q1');
-    const a = quoteCalc(r, ucuz as unknown as Quote, AYAR).pvTRY, b = quoteCalc(r, pahali as unknown as Quote, AYAR).pvTRY;
-    expect(savingsOf(r).avg).toBeCloseTo((a + b) / 2 - a);
-    expect(savingsOf(r).avg).toBeGreaterThan(0);
+// 2477-1 a, 4921 SA-11: aynı alımın tasarrufu Raporlar'da tekliflerin ortalamasına, Analiz'de en ucuz öteki teklife göre iki ayrı sayıydı.
+// Teklifler arası kazanç yalnız Analiz'dedir; Raporlar yalnız pazarlıkla ineni gösterir.
+describe('4921: Raporlar teklifler arası tasarruf hesaplamaz', () => {
+  it('pazarlık indirimi seçilen teklifin ilk ve son toplamının farkıdır; öteki teklifler sonucu değiştirmez', () => {
+    const pazarlikli = (secilen: string, ilk: number | undefined) => {
+      const r = talep(secilen);
+      return { ...r, id: `r-${secilen}-${String(ilk)}`, quotes: r.quotes.map((q) => (q.id === secilen ? { ...q, firstTotal: ilk } : q)) } as PurchaseRequest;
+    };
+    // q1 toplamı 1.000, q2 toplamı 1.300 TL.
+    expect(pazarlikIndirimi(pazarlikli('q1', 1200))).toBe(200);
+    expect(pazarlikIndirimi(pazarlikli('q2', 1200))).toBe(0);
+    expect(pazarlikIndirimi(pazarlikli('q1', undefined))).toBeNull();
+    expect(pazarlikToplami([pazarlikli('q1', 1200), pazarlikli('q1', undefined)])).toBe(200);
+    expect(pazarlikToplami([pazarlikli('q1', undefined)])).toBeNull();
   });
-  it('pahalı teklif seçilince fark eksi görünür (önceden 0 yazılıyordu)', () => {
-    const r = talep('q2');
-    const a = quoteCalc(r, ucuz as unknown as Quote, AYAR).pvTRY, b = quoteCalc(r, pahali as unknown as Quote, AYAR).pvTRY;
-    expect(savingsOf(r).avg).toBeCloseTo((a + b) / 2 - b);
-    expect(savingsOf(r).avg).toBeLessThan(0);
+
+  it('Raporlar sayfasında "Tasarruf" yok; ilk toplam yazılmamışsa sıfır uydurulmaz', () => {
+    S.requests = { r1: talep('q2') };
+    bump();
+    const d = document.createElement('div');
+    d.innerHTML = viewReports();
+    const kutu = [...d.querySelectorAll('.strip > div')].map((x) => [x.querySelector('.k')?.textContent, x.querySelector('.v')?.textContent]);
+    expect(kutu.map(([k]) => k)).not.toContain('Tasarruf');
+    expect(kutu.find(([k]) => k === 'Pazarlık indirimi')).toEqual(['Pazarlık indirimi', '–']);
   });
 });

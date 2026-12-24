@@ -85,7 +85,7 @@ describe('SAT-62 en az teklif uyarısı', () => {
 
   it('geçerli teklif sayısı ayardaki en azdan azsa açık talepte uyarı çıkar', () => {
     kur([talep('t1', 'eval', [teklif('q1', 'f1', 10), teklif('q2', 'f2', 11, { compliant: false })], null)]);
-    expect(uyarilar().map((a) => a.t)).toEqual(['1 geçerli teklif var; en az 3 önerilir.']);
+    expect(uyarilar().map((a) => a.t)).toEqual(['1 geçerli teklif var; en az 2 önerilir.']);
   });
 
   it('yeterli teklifte, onaydaki ya da sipariş verilmiş talepte uyarı yoktur; eşik ayardan okunur', () => {

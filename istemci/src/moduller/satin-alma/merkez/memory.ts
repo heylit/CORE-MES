@@ -4,7 +4,7 @@ import type { PurchaseRequest, Quote, RequestItem, Settings } from "./tipler.ts"
 import { CRIT, OPEN, SUP_STATUS } from "./constants.ts";
 import { S, V, nameOf, settings } from "./store.ts";
 import {
-  budgetUse, isCommitted, matOf, matStats, payText, perfDesc, perfScore, quoteCalc, supRating, savingsOf, spendLines,
+  budgetUse, isCommitted, matOf, matStats, payText, perfDesc, perfScore, quoteCalc, supRating, pazarlikToplami, spendLines,
   supplierStats, EMPTY_STATS, type QuoteCalc,
 } from "./calc.ts";
 import {
@@ -109,7 +109,7 @@ export function viewReports(): string {
   const total = sum(sl.map(l => l.amount));
   const reqIds = new Set(sl.map(l => l.reqId));
   const reqs = [...reqIds].map(id => S.requests[id]).filter((r): r is PurchaseRequest => r !== undefined);
-  let sAvg = 0, sNeg = 0; reqs.forEach(r => { const s = savingsOf(r); sAvg += s.avg; sNeg += s.neg; });
+  const pazarlik = pazarlikToplami(reqs);
   const cycles = reqs.filter(r => r.award && r.award.orderDate && r.createdAt).map(r => dayDiff(tsDate(r.createdAt), r.award!.orderDate!)).filter(d => d >= 0);
   const qcount = reqs.map(r => (r.quotes || []).length);
   const sst = supplierStats();
@@ -134,7 +134,7 @@ export function viewReports(): string {
     <button class="btn" data-act="export-report">Raporu indir (CSV)</button></div>
   <div class="strip">
     <div><div class="v">${short(total)}</div><div class="k">Sipariş hacmi</div><div class="d">${reqs.length} sipariş, ${pl}</div></div>
-    <div><div class="v">${short(sAvg + sNeg)}</div><div class="k">Tasarruf</div><div class="d">${short(sAvg)} seçim + ${short(sNeg)} pazarlık</div></div>
+    <div><div class="v">${pazarlik === null ? "–" : short(pazarlik)}</div><div class="k">Pazarlık indirimi</div><div class="d">ilk ve son teklif farkı</div></div>
     <div><div class="v">${cycles.length ? nf0.format(sum(cycles) / cycles.length) + " gün" : "–"}</div><div class="k">Talepten siparişe</div><div class="d">ortalama süre</div></div>
     <div><div class="v">${qcount.length ? nf1.format(sum(qcount) / qcount.length) : "–"}</div><div class="k">Talep başına teklif</div><div class="d">hedef en az ${settings().minQuotes}</div></div>
     <div><div class="v">${dl ? pct(ot / dl * 100) : "–"}</div><div class="k">Zamanında teslim</div><div class="d">${dl} teslimat</div></div>

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
-import { DurumKutusu, Kart, Sekmeler, type Sekme } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, GitBaglantisi, Kart, Sekmeler, type Sekme } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { TaleplerimSayfasi } from './talep/TaleplerimSayfasi.tsx';
 import { SATIN_ALMA_OKUR } from './talep/TalepListesi.tsx';
@@ -39,7 +39,7 @@ export function TaleplerSayfasi() {
   const acilis = acilisOku(adres);
   if (satinAlma && acilis !== null && (acilis.bolum !== null || acilis.siparis)) return <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" />;
   if (!kullanici.islemler.includes('satin-alma.talep-ac')) {
-    return <Kart baslik="Yetkiniz yok"><DurumKutusu durum="bos" mesaj="Talepleri görme yetkiniz yok. Verilen siparişler Siparişler bölümündedir." /></Kart>;
+    return <Kart baslik="Yetkiniz yok"><DurumKutusu durum="bos" mesaj="Talepleri görme yetkiniz yok. Verilen siparişler Siparişler bölümündedir." /><GitBaglantisi to="/satin-alma/siparisler">Siparişleri aç</GitBaglantisi></Kart>;
   }
   return <TaleplerimSayfasi />;
 }

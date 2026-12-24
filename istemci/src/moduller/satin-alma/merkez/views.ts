@@ -8,7 +8,7 @@ import { talepOnayiHali } from "./talep-onayi.ts";
 import { kilitMetni, kurFarkiHTML } from "./karar-ayrintisi.ts";
 import {
   awardTotals, budgetUse, evaluate, lateBy, matOf, matStats, payText, priceHistory, quoteCalc, requiredApprover,
-  savingsOf, spendLines, supName, supplierStats, validity, vsLast, fiyatUyarisi, type EvalRow, type Evaluation, type PriceEntry,
+  pazarlikToplami, spendLines, supName, supplierStats, validity, vsLast, fiyatUyarisi, type EvalRow, type Evaluation, type PriceEntry,
   awardOrders, orderDue, itemCost, itemLineCost, planCost, type OrderInfo,
   approvalState, durumEtiketi, gecikenSiparisSayisi, siparisEtiketi, siparisListesi, terminMetni, type SiparisSatiri,
 } from "./calc.ts";
@@ -180,7 +180,7 @@ function viewDash(): string {
   const sl = spendLines();
   const mSpend = sum(sl.filter(l => l.month === month).map(l => l.amount));
   const mOrders = new Set(sl.filter(l => l.month === month).map(l => l.reqId)).size;
-  let ySave = 0; reqs.filter(r => r.award && COMMITTED.includes(r.status) && String(r.award.orderDate || r.award.decidedAt || "").startsWith(year)).forEach(r => { const s = savingsOf(r); ySave += s.avg + s.neg; });
+  const yPazarlik = pazarlikToplami(reqs.filter(r => r.award && COMMITTED.includes(r.status) && String(r.award.orderDate || r.award.decidedAt || "").startsWith(year)));
   const sst = supplierStats(); const dl = sum(Object.values(sst).map(s => s.deliveries)), ot = sum(Object.values(sst).map(s => s.onTime));
   const al = alerts(), mi = memoryInsights();
   const upcoming = reqs.filter(r => r.status === "ordered").flatMap(r => awardOrders(r).filter(o => !o.deliveredDate && orderDue(o)).map(o => ({ r, o, due: orderDue(o) }))).sort((a, b) => a.due < b.due ? -1 : 1).slice(0, 5);
@@ -192,7 +192,7 @@ function viewDash(): string {
   <div class="strip">
     <div><div class="v">${open.length}</div><div class="k">Açık talep</div><div class="d">${urgent ? urgent + " acil" : "acil yok"}</div></div>
     <div><div class="v">${short(mSpend)}</div><div class="k">Bu ay sipariş</div><div class="d">${mOrders} sipariş</div></div>
-    <div><div class="v">${short(ySave)}</div><div class="k">${year} tasarrufu</div><div class="d">ortalama teklife göre + pazarlık</div></div>
+    <div><div class="v">${yPazarlik === null ? "–" : short(yPazarlik)}</div><div class="k">${year} pazarlık indirimi</div><div class="d">ilk ve son teklif farkı</div></div>
     <div><div class="v">${dl ? pct(ot / dl * 100) : "–"}</div><div class="k">Zamanında teslim</div><div class="d">${dl} teslimat ölçüldü</div></div>
   </div>
   <div class="detail wide-side">

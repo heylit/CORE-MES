@@ -1,7 +1,7 @@
 import { expect, tasmaOlc, test } from './ortak.ts';
 
 // 4921: gerçek sunucuyla. Muhasebe talep listesini okuyamaz (uç 403 verir): menüde görmez, Satın Alma Siparişler'de açılır, adresle
-// gelirse nedenini okur. Dolu talep formu yanlışlıkla kapanmaz.
+// gelirse nedenini okur ve Siparişler'e geçer. Dolu talep formu yanlışlıkla kapanmaz.
 test.describe('4921 muhasebe', () => {
   test.use({ hesap: 'ornek.muhasebe' });
 
@@ -16,6 +16,12 @@ test.describe('4921 muhasebe', () => {
     await expect(page.getByRole('heading', { name: 'Yetkiniz yok' })).toBeVisible({ timeout: 15_000 });
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(istenen).toEqual([]);
+    await page.getByRole('link', { name: 'Siparişleri aç' }).click();
+    await expect(page).toHaveURL(/\/satin-alma\/siparisler$/);
+    // Mini panonun kutucuğu: durum süzgeci uygulanır ve adresten düşer (aynı kutucuğa yeniden basılınca yeniden uygulanır).
+    await ac('/satin-alma/siparisler?durum=geciken');
+    await expect(page.getByRole('group', { name: 'Durum' }).getByRole('button', { name: /^Geciken/ })).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/satin-alma\/siparisler$/);
   });
 });
 
