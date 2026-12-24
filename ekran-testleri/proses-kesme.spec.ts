@@ -42,7 +42,14 @@ test.describe('ön rotayı yazan', () => {
     // Telefonda ret bildirimi satırın düğmesini örter.
     await page.locator('.tc-bildirim').filter({ hasText: 'aktif bir satır var' }).getByRole('button', { name: 'Bildirimi kapat' }).click();
     await satir.getByRole('button', { name: /Çap en çok/ }).click();
-    await girdi.fill(String(Number(c) + 1).replace('.', ','));
+    await girdi.fill((Number(c) + 1).toFixed(3).replace('.', ','));
+    await girdi.press('Enter');
+    // Üst sınırı değiştirmek yetmez: öteki satırın çapı aralığın içinde kaldıkça ret sürer, alt sınır onu aşınca kaydolur.
+    await expect(satir.getByText(/kesişiyor/)).toBeVisible();
+    ag.sifirla();
+    await page.locator('.tc-bildirim').filter({ hasText: 'kesişiyor' }).getByRole('button', { name: 'Bildirimi kapat' }).click();
+    await satir.getByRole('button', { name: /Çap en az/ }).click();
+    await girdi.fill((Number(c) + 0.5).toFixed(3).replace('.', ','));
     await girdi.press('Enter');
     await expect(satir.getByRole('checkbox', { name: 'Aktif' })).toBeChecked();
     await expect(taslak).toHaveCount(0);
