@@ -573,6 +573,8 @@ export const siparisOnerisiSemasi = z.object({
     // Önerinin uygulanırsa alacağı numara (gösterim; numara onayda verilir).
     degisiklikNo: z.number().int(),
   }).nullable().prefault(null),
+  // 4947: sipariş ya da değişiklik bütçeyi aştığı için onaya düştüyse aşan birim ve kalem (tutarsız); onu bütçe onay yetkisi olan onaylar.
+  butceAsimi: z.string().nullable().prefault(null),
 });
 // Bekleyen sipariş değişikliğini yalnız öneren geri çeker (S8).
 export const siparisOnerisiGeriAlGovdesi = z.object({ ...beklenenSurum });
@@ -1524,6 +1526,7 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-fason-sureleri': { sorgu: z.input<typeof fasonSureleriSorgusu>; cevap: FasonSureleriCevabi };
   'GET /satin-alma-acilis': { cevap: AcilisCevabi };
   'GET /satin-alma-onayli-liste': { cevap: OnayliListeCevabi };
+  'GET /satin-alma-onay-butcesi': { cevap: OnayButcesiCevabi };
   'GET /satin-alma-acik-emirler': { cevap: AcikEmirlerCevabi };
   'GET /satin-alma-talepleri/proje-secenekleri': { cevap: ProjeSecenekleriCevabi };
   'GET /satin-alma-talepleri/kategori-secenekleri': { cevap: TalepKategorileriCevabi };
@@ -1626,6 +1629,18 @@ export const butceKullanimiCevabi = z.object({ yil: z.number().int(), kaynak: bu
 export type ButceKullanimiCevabi = z.output<typeof butceKullanimiCevabi>;
 // Onay kırılımı: talebin kalemlerinin düştüğü her birim için bütçe, bu talep hariç yılın kullanımı ve bu alımın tutarı.
 const talepButceSatiri = z.object({ birim: z.string().nullable(), butce: ondalikMetinSemasi.nullable(), yil: z.number().int(), kullanilan: ondalikMetinSemasi, buAlim: ondalikMetinSemasi });
+// 4947: onay bekleyen kararların onaylı yıl bütçesindeki yeri. kalan bu alımdan öncedir; bütçe ya da kur yoksa tutar boş.
+export const onayButcesiCevabi = z.object({
+  asimiOnaylar: z.boolean(),
+  talepler: z.array(z.object({
+    talepId: uuid,
+    satirlar: z.array(z.object({
+      yil: z.number().int(), birim: z.string(), birimYazili: z.boolean(), kalem: z.string(), durum: z.enum(['sigiyor', 'asiyor', 'butcesiz', 'hesaplanamadi']),
+      butce: ondalikMetinSemasi.nullable(), kalan: ondalikMetinSemasi.nullable(), buAlim: ondalikMetinSemasi.nullable(), kursuz: z.number().int(),
+    })),
+  })),
+});
+export type OnayButcesiCevabi = z.output<typeof onayButcesiCevabi>;
 export const degerlendirmeCevabi = z.object({
   butce: z.array(talepButceSatiri),
   kurKaynagi: z.enum(['sabit', 'guncel']),
