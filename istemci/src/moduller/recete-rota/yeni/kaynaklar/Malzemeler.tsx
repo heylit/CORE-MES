@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { DurumKutusu, Dugme, Rozet, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
-import { sayi, YOK } from '../bicim.ts';
+import { sayi, tarih, YOK } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { useEskiKayit, useStokOkumasi, type RrDurumu } from '../veri.ts';
 import type { RrYetkisi } from '../yetki.ts';
@@ -17,7 +17,7 @@ import { SahibindeDuzenle } from './parcalar.tsx';
 type Malzeme = NonNullable<RrDurumu['items']>[number];
 
 export const MALZEMELER_ACIKLAMASI = 'Kalemler Malzeme Kataloğu kartlarından okunur; kod, ad, birim ve kategori orada değişir. Stok miktarı salt '
-  + 'okunurdur. Birim maliyet Finans > Malzeme maliyetleri\'nde yazılır, yazılmamışsa Satın Alma kg fiyatından gelir: rotası olan yarı mamul ve mamullerin malzeme maliyeti adımlara giren malzemelerden toplanır.';
+  + 'okunurdur. Birim maliyet Finans > Malzeme maliyetleri\'nde yazılır, yazılmamışsa Satın Alma kg fiyatından, o da yoksa son alıştan gelir: rotası olan yarı mamul ve mamullerin malzeme maliyeti adımlara giren malzemelerden toplanır.';
 
 export function Malzemeler({ veri, yetki, git }: EkranOzellikleri) {
   const { durum } = veri;
@@ -50,7 +50,7 @@ export function Malzemeler({ veri, yetki, git }: EkranOzellikleri) {
       </div>
       {durum.maliyet !== null && (
         <p className="tc-rr2-not">
-          Birim maliyet Finans &gt; Malzeme maliyetleri&apos;nde yazılır; yazılmamışsa Satın Alma kg fiyatı kullanılır.{finansAcar && <> <SahibindeDuzenle sahip="maliyet" /></>}
+          Birim maliyet Finans &gt; Malzeme maliyetleri&apos;nde yazılır; yazılmamışsa Satın Alma kg fiyatı, o da yoksa son alış kullanılır.{finansAcar && <> <SahibindeDuzenle sahip="maliyet" /></>}
         </p>
       )}
       <div className="tc-rr2-cipler" role="group" aria-label="Tür">
@@ -119,6 +119,7 @@ function KartTablosu({ baslik, kartlar, durum, yetki, semadaAc }: {
     // Finans > Malzeme maliyetleri ile aynı yazım (karar 2464: ₺, en çok dört ondalık).
     if (!k) return 'Girilmedi';
     const tutar = `${Number(k.birimMaliyet).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${k.paraBirimi === 'TRY' ? '₺' : k.paraBirimi}`;
+    if (k.kaynak === 'son-alis') return <>{tutar} <small>Satın Alma son alışından{k.alisGunu !== undefined && `, ${tarih(k.alisGunu)}`}</small></>;
     return k.kaynak === 'satin-alma' ? <>{tutar} <small>Satın Alma kg fiyatından</small></> : tutar;
   };
 

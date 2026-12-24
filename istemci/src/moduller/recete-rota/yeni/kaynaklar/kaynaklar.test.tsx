@@ -177,6 +177,13 @@ describe('R2 Malzemeler', () => {
     rrAc('/recete-rota/items');
     expect(await within(await bolumAc('Malzemeler')).findByText('Satın Alma kg fiyatından')).toBeTruthy();
     cleanup();
+    // 4897: kg fiyatı da yoksa son alıştan, teslim günüyle.
+    d.maliyet = { yazabilir: true, malzeme: { 11: { birimMaliyet: '40', paraBirimi: 'TRY', surum: null, kaynak: 'son-alis', alisGunu: '2026-10-05' } }, istasyon: {}, kisi: {} };
+    sunucuKur(MALIYETCI, { durum: d });
+    rrAc('/recete-rota/items');
+    const sonAlis = await within(await bolumAc('Malzemeler')).findByText(/Satın Alma son alışından/);
+    expect(sonAlis.textContent).toMatch(/Satın Alma son alışından, 05\.10\.2026/);
+    cleanup();
     sunucuKur(MALIYETCI, { durum: statuluDurum() });
     rrAc('/recete-rota/items');
     const b2 = await bolumAc('Malzemeler');
