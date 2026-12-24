@@ -22,6 +22,8 @@ import type { MakineBellegi } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
 const tablo = (satirlar: Record<string, string>[]): SahteCevap => ({ tur: 'tablo', satirlar });
+// Cevap vermeyen makine beklenirken ötekinin cevabı yetişecek kadar uzun.
+const KISA_SURE_MS = 1500;
 const YAZAN_METOT = /(SetIsErp|SetErpOkRed|Delete|CreateUpdate|Create)$/;
 
 describe('SmartES canlı makine panosu (kart 3176, gerçek PostgreSQL)', () => {
@@ -47,13 +49,14 @@ describe('SmartES canlı makine panosu (kart 3176, gerçek PostgreSQL)', () => {
     const c = await istek('POST', `/ayarlar/${anahtar}/degistir`, { deger });
     assert.equal(c.statusCode, 200, c.body);
   };
-  const ortamKur = (istemciVar = true) => ({
+  // Süre gerçek saatle işler: kısa süre yalnız cevapsız makine testinde verilir, yoksa yüklü sunucuda verilen cevap da yetişmez.
+  const ortamKur = (istemciVar = true, anlikSuresiMs = 5000) => ({
     istemci: istemciVar
-      ? smartesIstemcisiKur({ adres: sahte.adres, adAlani: VARSAYILAN_AD_ALANI }, { bekle: async () => {}, istekSuresiMs: 5000, listeSuresiMs: 5000, anlikSuresiMs: 300 })
+      ? smartesIstemcisiKur({ adres: sahte.adres, adAlani: VARSAYILAN_AD_ALANI }, { bekle: async () => {}, istekSuresiMs: 5000, listeSuresiMs: 5000, anlikSuresiMs })
       : null,
     saat: () => new Date(simdi),
   });
-  const tur = (sayaci?: () => number) => makineTuru(vt(), ortamKur(), bellek, sayaci);
+  const tur = (sayaci?: () => number, anlikSuresiMs?: number) => makineTuru(vt(), ortamKur(true, anlikSuresiMs), bellek, sayaci);
   async function giris(kullaniciAdi: string): Promise<string> {
     const c = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
     assert.equal(c.statusCode, 200, c.body);
@@ -126,7 +129,7 @@ describe('SmartES canlı makine panosu (kart 3176, gerçek PostgreSQL)', () => {
   });
 
   test('3372: panoda marka, model ve kontrol ünitesi saklanan makine listesinden gelir; boş alan null, adres cevapta yok', async () => {
-    assert.equal((await tur()).tur, 'islendi');
+    assert.deepEqual(await tur(), { tur: 'islendi', okunan: 3, makineSayisi: 3, kesildi: false, hata: null });
     await vt().sorgu(
       `INSERT INTO smartes_liste_kaydi (tur, anahtar, smartes_id, kod, ad, var, ham, ilk_gorulme, son_gorulme)
        VALUES ('makine', 'kod:orn-m01', 1, 'orn-m01', 'ORN M01', true, $1::jsonb, now(), now()),
@@ -264,7 +267,7 @@ describe('SmartES canlı makine panosu (kart 3176, gerçek PostgreSQL)', () => {
     await tur();
     simdi += 60_000;
     sahte.isleyiciler.set('AllMachineInformationList', (p) => (p['MachineID'] === '2' ? { tur: 'cevapsiz' } : tablo([bilgiler.get(p['MachineID'] ?? '') ?? {}])));
-    const r = await tur();
+    const r = await tur(undefined, KISA_SURE_MS);
     assert.equal(r.tur === 'islendi' && r.kesildi, true);
     assert.equal(r.tur === 'islendi' && r.okunan, 1);
     assert.match(r.tur === 'islendi' ? r.hata ?? '' : '', /cevap vermedi/);
@@ -277,7 +280,7 @@ describe('SmartES canlı makine panosu (kart 3176, gerçek PostgreSQL)', () => {
     assert.equal(iz?.son_basarili?.getTime(), simdi);
 
     simdi += 60_000;
-    await tur();
+    await tur(undefined, KISA_SURE_MS);
     assert.deepEqual(cagrilar('AllMachineInformationList').slice(5).map((c) => c.parametreler['MachineID']), ['3', '1', '2']);
   });
 
