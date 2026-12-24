@@ -5,7 +5,7 @@ import type {
   NcKutuphaneCevabi, NcProgramCevabi, NcProgramYazmaCevabi, PfmeaAksiyonKaydi, PfmeaApKurali, PfmeaCevabi, ProsesNcProgrami, ProsesPanoCevabi, ProsesPanoHalkalariCevabi, ProsesPanoSatiri, ProsesParcaCevabi, ProsesRevizyonu, PfmeaYayinCevabi,
 } from '#paylasilan/sozlesme/proses.ts';
 import { pfmeaYayinCevabi } from '#paylasilan/sozlesme/proses.ts';
-import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramOnRotaBaglaGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi } from '#paylasilan/sozlesme/proses.ts';
+import type { ncProgramEkleGovdesi, ncProgramKaydetGovdesi, ncProgramOnRotaBaglaGovdesi, pfmeaApGovdesi, pfmeaKaydetGovdesi, pfmeaPlanlamaGovdesi, pfmeaYapiGovdesi, pfmeaYayinlaGovdesi } from '#paylasilan/sozlesme/proses.ts';
 import { VARSAYILAN_AP_KURALLARI } from '#paylasilan/pfmea.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type {
@@ -25,7 +25,7 @@ import { pfmeaGoreviAc, pfmeaGoreviGuncelle, pfmeaGoreviKapat, pfmeaGorevleri, p
 import type { PfmeaGorevDurumu } from '../projeler/disari.ts';
 import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
-  akisSayilari, aksiyonGorevIslemi, aksiyonGorevReddi, apKurallariReddi, ncKimlikReddi, ncOnayReddi, ncOnayYeriReddi, onRotaBagReddi, onRotaNcReddi, ncYazimDurumu, pfmeaPanoOzeti, yayinEksikleri, YAYIN_EKSIK_ILETISI, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
+  akisSayilari, aksiyonGorevIslemi, aksiyonGorevReddi, apKurallariReddi, ncKimlikReddi, ncOnayReddi, ncOnayYeriReddi, onRotaBagReddi, onRotaNcReddi, ncYazimDurumu, pfmeaPanoOzeti, bosOperasyonReddi, yayinEksikleri, YAYIN_EKSIK_ILETISI, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
   revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaKritiklikReddi, onRotaMaddeReddi, onRotaNcGerekir, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -367,6 +367,7 @@ export async function pfmeaGetir(db: Db, malzemeNo: number): Promise<PfmeaCevabi
     pfmea: {
       surum: baslik.surum, guncelleme: baslik.guncelleme, guncelleyen, satirlar,
       yayinlar: yayinlar.map(({ yayinlayanId, ...y }) => ({ ...y, yayinlayan: adlar.get(yayinlayanId) ?? null })),
+      bosOperasyonlar: (await sorgular.sonYayinBosOperasyonlari(db, malzemeNo)).map(({ opNo, gerekce }) => ({ opNo, gerekce })),
       kapsam: baslik.kapsam, baslangic: baslik.baslangic, hedefTarih: baslik.hedefTarih,
       ekip: await sorgular.pfmeaEkibi(db, malzemeNo), isOgeleri: await sorgular.pfmeaIsOgeleri(db, malzemeNo), islevler: await sorgular.pfmeaIslevleri(db, malzemeNo),
     },
@@ -457,7 +458,7 @@ function zincirNoTamamla(ham: unknown): unknown {
   const i = ham as { pfmea?: { satirlar?: unknown } } | null;
   const satirlar = i?.pfmea?.satirlar;
   if (!Array.isArray(satirlar)) return ham;
-  return { ...i, pfmea: { ...i?.pfmea, satirlar: satirlar.map((x: { sira?: unknown; zincirNo?: unknown; aksiyonlar?: unknown }) => aksiyonTamamla(x.zincirNo === undefined ? { ...x, zincirNo: x.sira } : x)) } };
+  return { bosOperasyonlar: [], ...i, pfmea: { ...i?.pfmea, satirlar: satirlar.map((x: { sira?: unknown; zincirNo?: unknown; aksiyonlar?: unknown }) => aksiyonTamamla(x.zincirNo === undefined ? { ...x, zincirNo: x.sira } : x)) } };
 }
 
 // Donmuş içerik yazıldığı biçimle saklanır. Sözleşme ileride değişirse eski biçim burada bugünkü biçime çevrilir; bilinmeyen biçim açık hatadır.
@@ -470,7 +471,8 @@ function yayinIceriginiOku(ham: unknown): PfmeaYayinCevabi['icerik'] {
 }
 
 // Adım 7 yayın (3923-4): okunan sürüm yayınlanır; kapı eksikse 400 (eksikler iletide). İçerik yayın anındaki okumadır ve donar.
-export async function pfmeaYayinla(db: Db, kisiId: number, malzemeNo: number, surum: number): Promise<{ revizyon: number }> {
+export async function pfmeaYayinla(db: Db, kisiId: number, malzemeNo: number, g: ReturnType<typeof pfmeaYayinlaGovdesi.parse>): Promise<{ revizyon: number }> {
+  const { surum } = g;
   const kilit = await sorgular.pfmeaKilitle(db, malzemeNo);
   if (kilit === null) throw bulunamadi('PFMEA başlatılmamış.');
   if (kilit.surum !== surum) throw eskiSurum();
@@ -478,19 +480,23 @@ export async function pfmeaYayinla(db: Db, kisiId: number, malzemeNo: number, su
   if (v.pfmea === null) throw bulunamadi('PFMEA başlatılmamış.');
   const eksik = yayinEksikleri(v.pfmea);
   if (eksik.length > 0) throw dogrulama(eksik.map((e) => YAYIN_EKSIK_ILETISI[e]).join(' '), 'surum');
+  const rota = await yururlukteOperasyonlar(db, [malzemeNo]);
+  const bosRed = bosOperasyonReddi(rota, v.pfmea.satirlar, g.bosOperasyonlar);
+  if (bosRed !== null) throw dogrulama(bosRed, 'bosOperasyonlar');
   const onceki = await sorgular.pfmeaYayinlari(db, malzemeNo);
   const revizyon = (onceki[0]?.revizyon ?? 0) + 1;
   if (!(await ecoKapisindanGecer(db, { tur: 'pfmea', malzemeId: malzemeNo, revizyonId: revizyon, surum, etiket: `PFMEA revizyon ${String(revizyon)}`, ilk: onceki.length === 0 }))) {
     throw dogrulama('Bu PFMEA revizyonu yayına alınmış bir ECO\'da yok; önce Değişiklik Yönetimi\'nde ECO açın.', 'surum');
   }
-  const { yayinlar: _y, ...canli } = v.pfmea;
+  const { yayinlar: _y, bosOperasyonlar: _b, ...canli } = v.pfmea;
   // Görev bağı canlı kaydındır; yayın o günkü aksiyonu dondurur, görevi izlemez.
   const pfmea = { ...canli, satirlar: canli.satirlar.map((s) => ({ ...s, aksiyonlar: s.aksiyonlar.map((a) => ({ ...a, gorevId: null, gorevDurumu: null })) })) };
-  const operasyonlar = (await yururlukteOperasyonlar(db, [malzemeNo])).map((o) => ({ opNo: o.kayitliOpNo, ad: o.ad }));
+  const operasyonlar = rota.map((o) => ({ opNo: o.kayitliOpNo, ad: o.ad }));
+  const bosOperasyonlar = rota.flatMap((o) => g.bosOperasyonlar.filter((b) => b.opNo === o.opNo).map((b) => ({ ...b, ad: o.ad })));
   return kisitKorumali({
     proses_pfmea_yayin_surum_tekil: { ileti: 'Bu PFMEA sürümü zaten yayınlandı.', alan: 'surum' },
     proses_pfmea_yayin_pkey: { ileti: 'Aynı anda başka bir yayın yapıldı; sayfayı yenileyin.', alan: 'surum' },
-  }, async () => ({ revizyon: await sorgular.pfmeaYayinYaz(db, malzemeNo, surum, kisiId, { bicim: YAYIN_BICIMI, pfmea, balonlar: v.balonlar, operasyonlar }) }));
+  }, async () => ({ revizyon: await sorgular.pfmeaYayinYaz(db, malzemeNo, surum, kisiId, { bicim: YAYIN_BICIMI, pfmea, balonlar: v.balonlar, operasyonlar, bosOperasyonlar }) }));
 }
 
 export async function pfmeaYayinGetir(db: Db, malzemeNo: number, revizyon: number): Promise<PfmeaYayinCevabi> {
