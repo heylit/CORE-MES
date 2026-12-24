@@ -60,4 +60,15 @@ describe('3B modelden teknik resim (4152)', () => {
     expect(screen.getByRole('button', { name: 'Odak modu · tam ekran' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Dokümanlar' })).toBeNull();
   });
+
+  it('ucBoyutElle: model kendiliğinden yüklenmez; nedeni ve "3B modeli aç" görünür, basınca açılır (4870)', async () => {
+    render(<BildirimSaglayici><TeknikResim kontrol={kontrol({ modeldenResimYok: true })} besliCubuk ucBoyutElle /></BildirimSaglayici>);
+    const ac = await screen.findByRole('button', { name: '3B modeli aç' });
+    expect(screen.getByText('Bu işin teknik resmi yok, 3B modeli var.')).toBeTruthy();
+    expect(istenen.need).toEqual([]);
+    fireEvent.click(ac);
+    expect(await screen.findByTestId('model-3b')).toBeTruthy();
+    expect(istenen.need).toEqual(['3d']);
+    expect(screen.queryByRole('button', { name: '3B modeli aç' })).toBeNull();
+  });
 });
