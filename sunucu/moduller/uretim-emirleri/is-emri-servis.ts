@@ -693,6 +693,12 @@ export function fasonOzeti(hareketler: readonly FasonHareketiSatiri[]) {
 // 4514 b: fason adımının sayım satırı yoktur; stok sınırında ardılına giren dönen sağlamdır (fason bitmeden de).
 export const fasonDonenSaglami = async (db: Db, isEmriId: number): Promise<number> => fasonOzeti(await s.fasonHareketleriGetir(db, [isEmriId])).donenSaglam;
 
+// 5020: firmaya yazılmış gidişler (net) ve firmada kalan adet: gidenden dönen ve hurda düşülür.
+export async function fasonFirmadaki(db: Db, isEmriId: number): Promise<{ adet: number; gidisler: { id: number; net: number; islem: string; zaman: string }[] }> {
+  const o = fasonOzeti(await s.fasonHareketleriGetir(db, [isEmriId]));
+  return { adet: Math.max(0, o.gonderilen - o.donenSaglam - o.donenHurda), gidisler: await s.acikFasonGidisleri(db, isEmriId) };
+}
+
 // 3755: emre sabitlenen parça revizyonu; seçilmemiş emirde null.
 export const parcaRevizyonuOf = (e: Pick<UstEmirSatiri, 'parcaRevizyonKodu' | 'parcaCizimBelgeId' | 'parcaCizimRevizyonId'>): { kod: string | null; belgeId: number; revizyonId: number } | null =>
   (e.parcaCizimRevizyonId === null || e.parcaCizimBelgeId === null ? null : { kod: e.parcaRevizyonKodu, belgeId: e.parcaCizimBelgeId, revizyonId: e.parcaCizimRevizyonId });
