@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, type ComponentType } from 'react';
+import { createContext, useContext, useEffect, useRef, type ComponentType } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { islemMi, type Islem } from '#paylasilan/islemler.ts';
 import { acikModulDosyalari, maddeGorunurMu } from '#paylasilan/sayfalar.ts';
 import { SIMGELER, type SimgeAdi } from '../tasarim/simgeler.ts';
@@ -31,6 +32,18 @@ export interface UstEylem {
 export interface UstEylemOzellikleri {
   // Hesap menüsünden her seçilişte bir artar; verilmezse ya da 0 ise istek yok.
   acmaIstegi?: number;
+}
+
+// Hesap maddesi pencere değil sayfa açan eylem. Gidiş işlevi her adres değişiminde yenilenir: aynı istek ikinci kez götürürse kişi o
+// sayfadan çıkamaz.
+export function useHesaptanSayfayaGit(yol: string, acmaIstegi: number): void {
+  const git = useNavigate();
+  const islenen = useRef(acmaIstegi);
+  useEffect(() => {
+    if (acmaIstegi === islenen.current) return;
+    islenen.current = acmaIstegi;
+    void git(yol);
+  }, [yol, acmaIstegi, git]);
 }
 
 // Hesap maddesinin o anki hâli düğmeden gelir: açamayacağı şeyin maddesi menüde durmasın (tarayıcı desteklemiyor, gösterecek
