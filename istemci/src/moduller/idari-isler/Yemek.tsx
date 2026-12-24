@@ -8,7 +8,7 @@ import { SINIR, bugunTarihi, tarihMetni, zamanMetni } from './gorunum.ts';
 import { useIslemVar, useKorumaliGonderim, yazmaIletisi } from './yazma.ts';
 import './idari-isler.css';
 
-// Yemek sayısı (171 a): kadro, izinli ve fazla mesai sistemden; ziyaretçi ve gerekçeli düzeltme elle. "Bildirildi" kaydı kimin hangi
+// Yemek sayısı (171 a): kadro, izinli, fazla mesai ve akşam yemeği sistemden; ziyaretçi ve gerekçeli düzeltme elle. "Bildirildi" kaydı kimin hangi
 // sayıyı bildirdiğini tutar; sistem dışarıya göndermez.
 export function Yemek() {
   const [tarih, tarihYaz] = useState(bugunTarihi);
@@ -26,7 +26,7 @@ export function Yemek() {
           <span className="tc-ii-dugmeler">
             {d !== undefined && (d.son === null
               ? <Rozet ton="uyari">Henüz bildirilmedi</Rozet>
-              : <Rozet ton="tamam">{d.son.sayi} bildirildi, {zamanMetni(d.son.bildirim)}</Rozet>)}
+              : <Rozet ton="tamam">{sayilar(d.son.sayi, d.son.aksamYemegi)} bildirildi, {zamanMetni(d.son.bildirim)}</Rozet>)}
             <Dugme simge="rotate" aria-label="Yenile" onClick={() => { void gun.refetch(); }} yukleniyor={gun.isFetching} />
           </span>
         )}
@@ -48,6 +48,9 @@ export function Yemek() {
 
 const ADET = /^\d{1,3}$/;
 const ISARETLI = /^-?\d{1,3}$/;
+
+// Akşam satırından önceki bildirimde akşam sayısı yoktur; yalnız öğle yazılır.
+const sayilar = (ogle: number, aksam: number | null): string => (aksam === null ? `${String(ogle)} öğle` : `${String(ogle)} öğle, ${String(aksam)} akşam`);
 
 function YemekHesabi({ gun, yenile }: { gun: YemekGunuCevabi; yenile: () => void }) {
   const istemci = useQueryClient();
@@ -79,14 +82,14 @@ function YemekHesabi({ gun, yenile }: { gun: YemekGunuCevabi; yenile: () => void
     bekliyorYaz(true);
     hataYaz(null);
     const govde: YemekBildirGovdesi = {
-      tarih: gun.tarih, kadro: gun.kadro, izinli: gun.izinli, fazlaMesai: gun.fazlaMesai, ziyaretci: Number(ziyaretci), duzeltme: duzeltmeSayi,
+      tarih: gun.tarih, kadro: gun.kadro, izinli: gun.izinli, fazlaMesai: gun.fazlaMesai, aksamYemegi: gun.aksamYemegi, ziyaretci: Number(ziyaretci), duzeltme: duzeltmeSayi,
       ...(duzeltmeSayi === 0 ? {} : { duzeltmeNedeni: neden.trim() }),
     };
     try {
       const cevap = await gonderim<YemekGunuCevabi>('/idari-isler/yemek/bildir', govde);
       istemci.setQueryData(anahtarlar.yemek(gun.tarih), cevap);
       void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
-      bildir('tamam', `${cevap.son?.sayi ?? sayi} bildirildi olarak kaydedildi`);
+      bildir('tamam', `${sayilar(cevap.son?.sayi ?? sayi, gun.aksamYemegi)} bildirildi olarak kaydedildi`);
     } catch (h) {
       hataYaz(yazmaIletisi(h, 'Bildirim kaydedilemedi'));
       yenile();
@@ -111,8 +114,12 @@ function YemekHesabi({ gun, yenile }: { gun: YemekGunuCevabi; yenile: () => void
             ipucu={gerekceGerekli ? 'Düzeltme girildiği için zorunlu' : undefined} onChange={(e) => nedenYaz(e.target.value)} />
         </div>
         <p className="tc-ii-toplam">
-          <span>Bildirilecek sayı</span>
+          <span>Bildirilecek öğle yemeği</span>
           <span className="mono tc-ii-buyuk">{hesap ?? '—'}</span>
+        </p>
+        <p className="tc-ii-toplam">
+          <span>Akşam yemeği <span className="tc-ii-soluk">(işinden sonra fazla mesaiye kalan)</span></span>
+          <span className="mono tc-ii-buyuk">{gun.aksamYemegi}</span>
         </p>
         <p className="tc-ii-soluk">Tahmindir: personel giriş sistemi bağlanınca kadro yerine günün gerçek giriş sayısı kullanılır.</p>
       </section>
@@ -122,7 +129,7 @@ function YemekHesabi({ gun, yenile }: { gun: YemekGunuCevabi; yenile: () => void
           <h3 className="tc-ii-ara-baslik">Bildirim</h3>
           <p className="tc-ii-soluk">Sayı yemek firmasına her zamanki yolla iletilir; sistem dışarıya göndermez. Kayıt kimin hangi sayıyı bildirdiğini tutar.</p>
           {gun.son !== null && (
-            <p className="tc-ii-soluk">Son bildirim: {gun.son.sayi}, {gun.son.bildirenAd ?? '—'}, {zamanMetni(gun.son.bildirim)}</p>
+            <p className="tc-ii-soluk">Son bildirim: {sayilar(gun.son.sayi, gun.son.aksamYemegi)}, {gun.son.bildirenAd ?? '—'}, {zamanMetni(gun.son.bildirim)}</p>
           )}
           {gecmisGun ? (
             <p className="tc-ii-soluk">Geçmiş güne bildirim yazılmaz.</p>
@@ -131,7 +138,7 @@ function YemekHesabi({ gun, yenile }: { gun: YemekGunuCevabi; yenile: () => void
               {eksik.length > 0 && <p className="tc-ii-soluk">Eksik: {eksik.join(', ')}</p>}
               {hata !== null && <p className="tc-ii-hata" role="alert">{hata}</p>}
               <Dugme tur="birincil" simge="check" disabled={sayi === null || sayi < 0} yukleniyor={bekliyor} onClick={() => { void gonder(); }}>
-                {sayi === null ? 'Bildirildi olarak kaydet' : `${sayi} bildirildi olarak kaydet`}
+                {sayi === null ? 'Bildirildi olarak kaydet' : `${sayilar(sayi, gun.aksamYemegi)} bildirildi olarak kaydet`}
               </Dugme>
             </>
           )}
@@ -142,13 +149,14 @@ function YemekHesabi({ gun, yenile }: { gun: YemekGunuCevabi; yenile: () => void
             <p className="tc-ii-soluk">Kayıt yok.</p>
           ) : (
             <table className="tc-ii-tablo">
-              <thead><tr><th scope="col">Gün</th><th scope="col">Hesaplanan</th><th scope="col">Bildirilen</th></tr></thead>
+              <thead><tr><th scope="col">Gün</th><th scope="col">Hesaplanan</th><th scope="col">Bildirilen</th><th scope="col">Akşam</th></tr></thead>
               <tbody>
                 {gun.gecmis.map((g) => (
                   <tr key={g.tarih}>
                     <td className="mono">{tarihMetni(g.tarih)}</td>
                     <td className="mono">{g.hesaplanan}</td>
                     <td className="mono">{g.sayi}</td>
+                    <td className="mono">{g.aksamYemegi ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>

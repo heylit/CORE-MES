@@ -453,6 +453,8 @@ export const yemekBildirGovdesi = z.object({
   ziyaretci: adet,
   duzeltme: z.number().int().min(-YEMEK_ADET_EN_COK).max(YEMEK_ADET_EN_COK).prefault(0),
   duzeltmeNedeni: istege(DUZELTME_NEDENI_EN_UZUN),
+  // Öğle sayısına karışmayan ayrı sayı: işinden sonra fazla mesaiye kalanlar.
+  aksamYemegi: adet.nullable().prefault(null),
 });
 
 export const yemekBildirimiSemasi = z.object({
@@ -465,17 +467,20 @@ export const yemekBildirimiSemasi = z.object({
   duzeltme: z.number().int(),
   duzeltmeNedeni: z.string().nullable(),
   sayi: z.number().int(),
+  // Akşam yemeği satırından önceki bildirimlerde null.
+  aksamYemegi: z.number().int().nullable(),
   bildirenAd: z.string().nullable(),
   bildirim: zamanSemasi,
 });
 // Son günler: günün son bildirimi; hesaplanan, düzeltmesiz sayıdır.
-export const yemekGecmisiSatiri = z.object({ tarih: tarihSemasi, hesaplanan: z.number().int(), sayi: z.number().int() });
+export const yemekGecmisiSatiri = z.object({ tarih: tarihSemasi, hesaplanan: z.number().int(), sayi: z.number().int(), aksamYemegi: z.number().int().nullable() });
 export const yemekGunuCevabi = z.object({
   tarih: tarihSemasi,
   bugun: tarihSemasi,
   kadro: z.number().int().nonnegative(),
   izinli: z.number().int().nonnegative(),
   fazlaMesai: z.number().int().nonnegative(),
+  aksamYemegi: z.number().int().nonnegative(),
   son: yemekBildirimiSemasi.nullable(),
   gecmis: z.array(yemekGecmisiSatiri),
 });

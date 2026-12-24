@@ -97,6 +97,7 @@ describe('idari-isler yemek sayısı (gerçek PostgreSQL, gerçek giriş)', () =
   test('düzeltme: yeni kayıt geçerli olur; eski kayıt değişmez ve silinmez (veritabanı)', async () => {
     const c = await gonder(idari.cerez, bildirim({ ziyaretci: 5 }));
     assert.equal(c.json<YemekGunuCevabi>().son?.sayi, 5);
+    assert.equal(c.json<YemekGunuCevabi>().son?.aksamYemegi, null, 'akşam sayısını göndermeyen eski ekran');
     assert.equal(c.json<YemekGunuCevabi>().son?.duzeltmeNedeni, null);
     await assert.rejects(o().sahip.sorgu('UPDATE idari_isler_yemek_bildirimi SET sayi = 1'), /yalnız ekleme/);
     await assert.rejects(o().sahip.sorgu('DELETE FROM idari_isler_yemek_bildirimi'), /yalnız ekleme/);
@@ -110,16 +111,18 @@ describe('idari-isler yemek sayısı (gerçek PostgreSQL, gerçek giriş)', () =
     assert.equal((await gonder(idari.cerez, bildirim({ kadro: 5 }))).statusCode, 400);
     assert.equal((await gonder(idari.cerez, bildirim({ fazlaMesai: 3 }))).statusCode, 400);
     assert.equal((await gonder(idari.cerez, bildirim({ fazlaMesai: -1 }))).statusCode, 400);
+    assert.equal((await gonder(idari.cerez, bildirim({ aksamYemegi: 3 }))).statusCode, 400);
     assert.equal((await gonder(okuyan.cerez, bildirim())).statusCode, 403);
     assert.equal(await say(), n);
   });
 
   test('ileri gün ve geçmiş: 7 gün sonrası bildirilir; o günün geçmişinde önceki günler görünür', async () => {
     const ileri = gunSonra(7);
-    assert.equal((await gonder(idari.cerez, bildirim({ tarih: ileri }))).statusCode, 200);
+    assert.equal((await gonder(idari.cerez, bildirim({ tarih: ileri, aksamYemegi: 0 }))).statusCode, 200);
     const g = (await oku(okuyan.cerez, `/idari-isler/yemek?tarih=${ileri}`)).json<YemekGunuCevabi>();
     assert.equal(g.son?.sayi, 2);
-    assert.deepEqual(g.gecmis.find((x) => x.tarih === bugun), { tarih: bugun, hesaplanan: 5, sayi: 5 });
+    assert.equal(g.son?.aksamYemegi, 0);
+    assert.deepEqual(g.gecmis.find((x) => x.tarih === bugun), { tarih: bugun, hesaplanan: 5, sayi: 5, aksamYemegi: null });
   });
 
   test('tekrar koruması: aynı istek kimliğiyle ikinci bildirim yeni kayıt açmaz', async () => {

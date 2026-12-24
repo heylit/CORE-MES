@@ -133,7 +133,7 @@ export const NEDEN_GEREK = 'Düzeltmenin gerekçesi zorunlu.';
 export const HESAP_DEGISTI = 'Kadro, izinli ya da fazla mesai sayısı değişti; sayılar yenilendi, yeniden bakıp bildirin.';
 export const SAYI_EKSI = 'Bildirilecek sayı sıfırdan küçük olamaz.';
 
-export interface YemekHesabi { kadro: number; izinli: number; fazlaMesai: number }
+export interface YemekHesabi { kadro: number; izinli: number; fazlaMesai: number; aksamYemegi: number }
 
 // 4956: hesabı bağlanmamış İK kartı, adı aynı olan tek etkin kişinin kartı sayılır; sicilleri ikisinde de yazılı ve farklıysa sayılmaz. Bağ
 // unutulmuş kişi hem istasyonundan hem İK kartından iki yemek yazmasın. Aynı adda birden çok kişi ya da kart varsa eşleme yapılmaz.
@@ -151,15 +151,20 @@ export function kartinKisisi(
 // IDR-18: günün kadrosu o gün çalışan kişilerdir (vardiyalı ve ofis); izinli, bu kişilerden o gün onaylı izinde olanlardır.
 // Fazla mesai, o gün İK'da fazla mesai ya da tatil çalışması kaydı olup kadroda olmayan kişilerdir: kişi günde bir kez sayılır. İzinde
 // görünen sayılmaz (ikisi birden olamaz, izin daha yeni karardır).
+// Akşam yemeği ayrı sayıdır: kendi iş gününde çalışıp fazla mesaiye de kalan kişiler. O gün yalnız mesai için gelen (`yalnizMesaiyeGelenler`)
+// öğle sayısındadır, ikinci yemek yazmaz.
 export function yemekKadrosu(
   calisanlar: readonly string[], izinliler: readonly string[], fazlaMesaililer: readonly string[] = [],
+  yalnizMesaiyeGelenler: readonly string[] = [],
 ): YemekHesabi {
   const kadro = new Set(calisanlar);
   const izinde = new Set(izinliler);
+  const mesaide = [...new Set(fazlaMesaililer)].filter((k) => !izinde.has(k));
   return {
     kadro: kadro.size,
     izinli: new Set(izinliler.filter((k) => kadro.has(k))).size,
-    fazlaMesai: new Set(fazlaMesaililer.filter((k) => !izinde.has(k) && !kadro.has(k))).size,
+    fazlaMesai: mesaide.filter((k) => !kadro.has(k)).length,
+    aksamYemegi: mesaide.filter((k) => kadro.has(k) && !yalnizMesaiyeGelenler.includes(k)).length,
   };
 }
 
@@ -176,7 +181,9 @@ export function yemekBildirimReddi(
   if (g.tarih < bugun) return { ileti: YEMEK_GECMIS, alan: 'tarih' };
   if (gunFarki(g.tarih, bugun) > YEMEK_ILERI_GUN) return { ileti: YEMEK_ILERI, alan: 'tarih' };
   if (g.duzeltme !== 0 && g.duzeltmeNedeni === null) return { ileti: NEDEN_GEREK, alan: 'duzeltmeNedeni' };
-  if (g.kadro !== hesap.kadro || g.izinli !== hesap.izinli || g.fazlaMesai !== hesap.fazlaMesai) return { ileti: HESAP_DEGISTI, alan: 'kadro' };
+  // Akşam satırını bilmeyen açık ekran sayıyı göndermez; bildirimi akşam sayısı olmadan yazılır.
+  const aksamDegisti = g.aksamYemegi !== null && g.aksamYemegi !== hesap.aksamYemegi;
+  if (g.kadro !== hesap.kadro || g.izinli !== hesap.izinli || g.fazlaMesai !== hesap.fazlaMesai || aksamDegisti) return { ileti: HESAP_DEGISTI, alan: 'kadro' };
   if (yemekSayisi(g) < 0) return { ileti: SAYI_EKSI, alan: 'duzeltme' };
   return null;
 }

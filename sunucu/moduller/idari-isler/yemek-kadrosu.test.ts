@@ -26,6 +26,13 @@ describe('idari-isler yemek kadrosu (gerçek PostgreSQL)', () => {
   const devam = (kisiId: number, tarih: string, tur: string) => o().sahip.sorgu(
     `INSERT INTO ik_devam (kimlik, personel_no, tarih, tur, saat, onay, olusturan_kisi_id, guncelleyen_kisi_id)
      SELECT $1, no, $2::date, $3, 7.5, 'Onaylandı', $5, $5 FROM ik_personel WHERE kisi_id = $4`, [`dnm_dvm_${(sayac += 1)}`, tarih, tur, kisiId, yazan]);
+  const aksam = async (tarih: string) => (await yemekGunu(o().vt, tarih)).aksamYemegi;
+  const mesaiPlani = async (tarih: string, bas: string, bit: string, kisiler: number[]) => {
+    const plan = await tek(
+      `INSERT INTO vardiya_fazla_mesai (tarih, baslangic, bitis, kapsam, is_merkezi_id, yazan_id)
+       VALUES ($1::date, $2, $3, 'is-merkezi', $4, $5) RETURNING id`, [tarih, bas, bit, merkez, yazan]);
+    for (const id of kisiler) await o().sahip.sorgu('INSERT INTO vardiya_fazla_mesai_kisi (fazla_mesai_id, kisi_id) VALUES ($1, $2)', [plan, id]);
+  };
   const say = async (tarih: string) => {
     const { kadro, izinli, fazlaMesai } = await yemekGunu(o().vt, tarih);
     return { kadro, izinli, fazlaMesai };
@@ -61,19 +68,24 @@ describe('idari-isler yemek kadrosu (gerçek PostgreSQL)', () => {
   });
 
   test('IDR-18 pazar çalışması hem Vardiya planında hem İK kaydında olan kişi bir kez sayılır; yalnız İK kaydı olan da sayılır', async () => {
-    const plan = await tek(
-      `INSERT INTO vardiya_fazla_mesai (tarih, baslangic, bitis, kapsam, is_merkezi_id, yazan_id)
-       VALUES ($1::date, '08:00', '16:00', 'is-merkezi', $2, $3) RETURNING id`, [PAZAR, merkez, yazan]);
-    await o().sahip.sorgu('INSERT INTO vardiya_fazla_mesai_kisi (fazla_mesai_id, kisi_id) VALUES ($1, $2)', [plan, k.atanan]);
+    await mesaiPlani(PAZAR, '08:00', '16:00', [k.atanan]);
     await devam(k.atanan, PAZAR, 'Hafta tatili çalışması');
     assert.deepEqual(await say(PAZAR), { kadro: 1, izinli: 0, fazlaMesai: 0 });
     await devam(k.ofis, PAZAR, 'Hafta tatili çalışması');
     assert.deepEqual(await say(PAZAR), { kadro: 1, izinli: 0, fazlaMesai: 1 });
+    assert.equal(await aksam(PAZAR), 0, 'yalnız mesai için gelen öğle sayısındadır');
   });
 
-  test('IDR-18 iş gününde fazla mesaiye kalan kişi ikinci kez sayılmaz', async () => {
+  test('IDR-18 iş gününde fazla mesaiye kalan öğlede bir kez, akşamda ayrıca sayılır; İK kaydı ve Vardiya planı aynı kişiyi iki kez yazmaz', async () => {
+    assert.equal(await aksam(PAZARTESI), 0);
     await devam(k.ofis, PAZARTESI, 'Fazla mesai');
     assert.deepEqual(await say(PAZARTESI), { kadro: 4, izinli: 0, fazlaMesai: 0 });
+    assert.equal(await aksam(PAZARTESI), 1, 'İK kaydından');
+    await mesaiPlani(PAZARTESI, '16:00', '19:00', [k.atanan]);
+    assert.deepEqual(await say(PAZARTESI), { kadro: 4, izinli: 0, fazlaMesai: 0 });
+    assert.equal(await aksam(PAZARTESI), 2, 'Vardiya planından');
+    await devam(k.atanan, PAZARTESI, 'Fazla mesai');
+    assert.equal(await aksam(PAZARTESI), 2);
   });
 
   test('IDR-18 düzeni girilmemiş iş merkezindeki personel ofis gibi sayılır (VR-32); kapalı günde kimse sayılmaz', async () => {
@@ -115,7 +127,8 @@ describe('idari-isler yemek kadrosu (gerçek PostgreSQL)', () => {
       await o().sahip.sorgu(
         `INSERT INTO ik_devam (kimlik, personel_no, tarih, tur, saat, onay, olusturan_kisi_id, guncelleyen_kisi_id)
          SELECT 'dnm_hsz_' || t, $1, t::date, CASE WHEN t = $2 THEN 'Fazla mesai' ELSE 'Hafta tatili çalışması' END, 2, 'Beklemede', $4, $4 FROM unnest(ARRAY[$2::text, $3::text]) t`, [no, SALI2, PAZAR2, yazan]);
-      assert.deepEqual(await ark(SALI2, once.sali), { kadro: 1, izinli: 0, fazlaMesai: 0 }, 'iş günü mesaisi ikinci yemek yazmaz');
+      assert.deepEqual(await ark(SALI2, once.sali), { kadro: 1, izinli: 0, fazlaMesai: 0 }, 'iş günü mesaisi öğleye ikinci yemek yazmaz');
+      assert.equal(await aksam(SALI2), 1);
       assert.deepEqual(await ark(PAZAR2, once.pazar), { kadro: 0, izinli: 0, fazlaMesai: 1 });
       await o().sahip.sorgu(
         `INSERT INTO ik_devam (kimlik, personel_no, tarih, tur, saat, onay, olusturan_kisi_id, guncelleyen_kisi_id)
@@ -130,6 +143,7 @@ describe('idari-isler yemek kadrosu (gerçek PostgreSQL)', () => {
         `INSERT INTO ik_izin (kimlik, personel_no, tur, baslangic, bitis, gun, durum, olusturan_kisi_id, guncelleyen_kisi_id)
          VALUES ('dnm_hsz_izin', $1, 'Yıllık izin', $2::date, $2::date, 1, 'Onaylandı', $3, $3)`, [no, SALI2, yazan]);
       assert.deepEqual(await ark(SALI2, once.sali), { kadro: 1, izinli: 1, fazlaMesai: 0 });
+      assert.equal(await aksam(SALI2), 0, 'izinli kişi akşama kalmaz');
     });
 
     test('İK kartı hesabına bağlanmamış istasyon çalışanı bir kez sayılır, karttaki izni düşülür', async () => {
