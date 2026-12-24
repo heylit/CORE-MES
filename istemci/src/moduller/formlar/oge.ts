@@ -19,10 +19,12 @@ export const turAdi = (t: Tur | 'izgara'): string => (alanMi(t) ? ALAN_TIPI_ADI[
 // Anahtar, ad ve ipucu kalır: doldurulmuş kayıtlar ve sürüm farkı öğeyi anahtarından tanır. Listeler türler arasında taşınır.
 export function turCevir(o: Oge, tur: Tur): Oge {
   const ortak = { anahtar: o.anahtar, baslik: o.baslik, ipucu: o.ipucu };
-  const cevap = o.tur === 'alan' || o.tur === 'bagli-alan' ? { zorunlu: o.zorunlu, ...(o.yarim !== undefined && { yarim: o.yarim }) } : { zorunlu: false };
+  const zorunlu = 'zorunlu' in o && o.zorunlu === true;
+  const cevap = { zorunlu, ...('yarim' in o && o.yarim !== undefined && { yarim: o.yarim }) };
   if (kaynakMi(tur)) return { ...ortak, tur: 'bagli-alan', kaynak: tur, ...cevap };
   const liste = o.tur === 'alan' ? o.secenekler : o.tur === 'kontrol-maddeleri' ? o.maddeler : [];
   if (alanMi(tur)) return { ...ortak, tur: 'alan', tip: tur, ...cevap, birim: tur === 'sayi' && o.tur === 'alan' ? o.birim : null, secenekler: tur === 'secim' || tur === 'coklu' ? liste : [] };
   const bos = bosOge(tur);
+  if (bos.tur === 'ek') return { ...bos, ...(zorunlu && { zorunlu }), ...ortak };
   return { ...bos, ...(bos.tur === 'kontrol-maddeleri' && liste.length > 0 && { maddeler: liste }), ...ortak } as Oge;
 }

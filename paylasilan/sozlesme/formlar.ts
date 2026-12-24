@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
+import { dosyaOzeti } from './dosya.ts';
 import { KAYIT_TURU_SIRASI, type KayitTuru } from '../kayit-aramasi.ts';
 
 // ---- 4016: Ortak Formlar ----
@@ -8,7 +9,7 @@ import { KAYIT_TURU_SIRASI, type KayitTuru } from '../kayit-aramasi.ts';
 // her şablonda sabittir; şablon yalnız aradaki öğeleri tanımlar. Yayınlanan sürüm değişmez; kayıt hangi sürümle doldurulduysa onu anar.
 
 import {
-  ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, GIZLILIK_DERECELERI, IZGARA_ROLLERI, IZGARA_SATIR_EN_COK, IZGARA_SUTUN_EN_COK, KAGIT_BOYLARI, KAYIT_DURUMLARI, MADDE_CEVAPLARI, MADDE_EN_COK,
+  ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, FORM_EKI_TURLERI, GIZLILIK_DERECELERI, IZGARA_ROLLERI, IZGARA_SATIR_EN_COK, IZGARA_SUTUN_EN_COK, KAGIT_BOYLARI, KAYIT_DURUMLARI, MADDE_CEVAPLARI, MADDE_EN_COK,
   OGE_EN_COK, OGE_TURLERI, OGE_YAZI_SINIRI, SABLON_DURUMLARI, SAYFA_YONLERI, SECENEK_EN_COK, SUTUN_EN_COK, SUTUN_TURLERI,
 } from './formlar-sabitleri.ts';
 import { izgaraHatasi } from './formlar-izgara.ts';
@@ -60,7 +61,7 @@ const tabloOgesi = z.object({
   .refine((t) => (t.sabitSatirlar ?? []).length <= t.satirEnCok, { message: 'Basılı satır satır sınırını aşıyor.', path: ['sabitSatirlar'] });
 const faaliyetTablosuOgesi = z.object({ ...ortak, tur: z.literal('faaliyet-tablosu') });
 const sabitMetinOgesi = z.object({ ...ortak, tur: z.literal('sabit-metin'), metin: metin(OGE_YAZI_SINIRI.metin) });
-const ekOgesi = z.object({ ...ortak, tur: z.literal('ek'), enCok: z.number().int().min(1).max(10).prefault(3) });
+const ekOgesi = z.object({ ...ortak, tur: z.literal('ek'), enCok: z.number().int().min(1).max(10).prefault(3), zorunlu: z.boolean().optional() });
 // 4102: bölüm başlığı numaralıdır ("1.", "2."); ardındaki öğeler o bölümün içinde numaralanır ("1.1"). Cevap almaz.
 const bolumBasligiOgesi = z.object({ ...ortak, tur: z.literal('bolum-basligi') });
 // 4102: rol adlı imza kutuları (Hazırlayan, Kontrol eden, Onaylayan...); kâğıtta elle imzalanır, cevap almaz.
@@ -152,6 +153,7 @@ export const ogeCevabiSemasi = z.union([
     faaliyet: metin(300), sorumluId: z.number().int().nullable(), sorumluAd: z.string().max(200).nullable().optional(),
     termin: z.iso.date().nullable(), durum: z.enum(['acik', 'tamam']),
   })) }),
+  // Ek cevapla yazılmaz (4886 D2b): dosya kendi ucundan bağlanır, kayıtta `ekler` alanından okunur.
   z.object({ ekler: z.array(z.number().int()) }),
 ]);
 export type OgeCevabi = z.output<typeof ogeCevabiSemasi>;
@@ -244,6 +246,21 @@ export const kayitListesiSorgusu = z.object({
   baglamId: z.coerce.number<number>().int().positive().max(2147483647).optional(),
 }).refine((s) => (s.baglamTur === undefined) === (s.baglamId === undefined), { message: 'Bağlam türü ve kimliği birlikte verilir.', path: ['baglamId'] });
 
+// Forma eklenen dosyalar, öğenin anahtarıyla. Kaydın sürümünü değiştirmez: yazılmamış cevaplar varken de eklenir.
+const formEkiSemasi = z.object({
+  ozet: dosyaOzeti, ad: z.string(), boyut: z.number().int().positive(), tur: z.enum(FORM_EKI_TURLERI), ekleyen: kisiAdi, zaman: zamanSemasi,
+});
+export type FormEki = z.output<typeof formEkiSemasi>;
+export const formEkleriCevabi = z.object({
+  ekler: z.record(z.string(), z.array(formEkiSemasi)),
+  // Form ilk kez onaya gittikten sonra eklenen ve silinenler, eskiden yeniye: onaylayan neyin değiştiğini görür.
+  ekGecmisi: z.array(z.object({ olay: z.enum(['ek-ekledi', 'ek-sildi']), oge: z.string(), ad: z.string(), kisi: kisiAdi, zaman: zamanSemasi })),
+});
+export type FormEkleriCevabi = z.output<typeof formEkleriCevabi>;
+export const formEkiGovdesi = z.object({ oge: anahtar, ozet: dosyaOzeti, ad: metin(120) });
+export type FormEkiVerisi = z.output<typeof formEkiGovdesi>;
+export const formEkiParametresi = z.object({ id: z.coerce.number<number>().int().positive().max(2147483647), oge: anahtar, ozet: dosyaOzeti });
+
 // Kayıt hangi revizyonla açıldıysa o revizyonun içeriğiyle gelir; şablon sonra değişse de form aynı kalır.
 export const kayitCevabi = z.object({
   id: z.number().int(),
@@ -251,6 +268,7 @@ export const kayitCevabi = z.object({
   durum: z.enum(KAYIT_DURUMLARI),
   sablon: yayinlanmisSablonCevabi,
   cevaplar: z.record(z.string(), ogeCevabiSemasi),
+  ...formEkleriCevabi.shape,
   // Ölçüm tablosunun satır sonuçları sunucuda hesaplanır (tablo anahtarı -> satır başına KABUL/RED/boş).
   olcumSonuclari: z.record(z.string(), z.array(z.enum(['KABUL', 'RED']).nullable())),
   hazirlayan: kisiAdi,
