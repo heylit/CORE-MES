@@ -110,6 +110,20 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     assert.equal((await istek(c.katilimci, 'POST', `/toplantilar/${String(t.id)}/kararlar`, { metin: 'Karar' })).durum, 403);
   });
 
+  test('TOP-28: liste toplantıyı açanı ve son değiştireni verir; değişmemişse düzenleyen boştur', async () => {
+    const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({ baslik: 'İz denemesi' }));
+    const satir = async (cerez: string) => (await tamam<ToplantiListesiCevabi>(cerez, 'GET', '/toplantilar')).toplantilar.find((x) => x.id === t.id)!;
+    const ilk = await satir(c.katilimci);
+    assert.equal(ilk.iz?.acan.ad, 'Deneme Yönetici');
+    assert.ok(ilk.iz?.acan.zaman);
+    assert.equal(ilk.iz?.duzenleyen, null);
+    const degistiren = await rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur })(['toplantilar.oku', 'toplantilar.yaz']);
+    await tamam(degistiren, 'POST', `/toplantilar/${String(t.id)}/iptal`, { neden: 'Deneme iptali', surum: t.surum });
+    const son = await satir(c.katilimci);
+    assert.equal(son.iz?.acan.ad, 'Deneme Yönetici');
+    assert.equal(son.iz?.duzenleyen?.ad, 'Yetki Denemesi');
+  });
+
   test('toplantilar.yaz göremediği toplantıya yazamaz; düzenlediği ya da katıldığına yazar', async () => {
     const t = await tamam<Toplanti>(c.yonetici, 'POST', '/toplantilar', govde({ baslik: 'Yetki denemesi' }));
     const yazar = await rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur })(['sayfa.toplantilar', 'toplantilar.yaz']);

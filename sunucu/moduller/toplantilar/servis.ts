@@ -14,7 +14,7 @@ import { aramaSade, basDeseni, icindeDeseni, type KayitAramaKaynagi } from '#pay
 import { KAYIT_ARAMA_EN_KISA } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { bildirimGonder, bildirimKapat, epostaGiderMi } from '../bildirim/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { izleriEkle, kisiAdlari } from '../kisiler/disari.ts';
 import { kayitAramaKaynaklari as malzemeKaynaklari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaAra, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { gorunenGorevIdleri, projeGetir, projeSecenekleri, toplantiAksiyonGorevleri, toplantiAksiyonundanGorevAc, toplantiGoreviAc, toplantiGoreviKapat, toplantiGoreviKilitle } from '../projeler/disari.ts';
@@ -145,11 +145,11 @@ export async function toplantiListesi(db: Db, k: Kullanici, kapsam: ToplantiKaps
   const ilgililer = new Map<number, ToplantiIlgiliKaydi[]>();
   for (const r of satirlar) ilgililer.set(r.id, await ilgilileriKur(db, k, tumIlgililer.filter((i) => i.toplantiId === r.id), onbellek));
   return {
-    toplantilar: satirlar.map((r) => ({
+    toplantilar: await izleriEkle(db, satirlar.map((r) => ({
       id: r.id, baslik: r.baslik, tur: r.tur, sablon: r.sablon, baslangic: r.baslangic, bitis: r.bitis, yer: r.yer, durum: r.durum,
       duzenleyen: { id: r.duzenleyenKisiId, ad: adlar.get(r.duzenleyenKisiId) ?? '' },
       konuTuru: r.anaTur ?? 'serbest', ilgililer: ilgililer.get(r.id) ?? [], katilimciSayisi: r.katilimciSayisi, acikAksiyon: r.acikAksiyon,
-    })),
+    })), await s.toplantiIzleri(db, satirlar.map((r) => r.id))),
     izinler: { yaz: yazarMi(k), eposta: yazarMi(k) && await epostaGiderMi(db, 'toplantilar.davet') },
   };
 }
