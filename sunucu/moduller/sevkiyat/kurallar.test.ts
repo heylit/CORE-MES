@@ -216,6 +216,14 @@ test('261 a: kısmi sevk yalnız adedi bilinen ürün kaydında, parça ve kalan
   assert.match(bolmeIhlali(urun, '1.23456')!, /ondalık/);
   assert.match(bolmeIhlali({ kaynak: 'urun', adet: null }, '1')!, /bilinmeyen/);
   assert.match(bolmeIhlali({ kaynak: 'fason', adet: '5' }, '1')!, /Yalnız ürün/);
+  // 4935: sipariş kaydının iki parçası da depodan çıkabilir olmalı.
+  const sip = { kaynak: 'siparis', adet: '10.0000' };
+  assert.equal(bolmeIhlali(sip, '4', 'Adet'), null);
+  assert.match(bolmeIhlali(sip, '2.5', 'adet')!, /tam sayı/);
+  assert.match(bolmeIhlali(sip, '2.5')!, /tam sayı/, 'birimi bilinmeyen kart adet sayılır');
+  assert.equal(bolmeIhlali(sip, '2.125', 'kg'), null);
+  assert.match(bolmeIhlali(sip, '0.0005', 'kg')!, /üç ondalık/);
+  assert.match(bolmeIhlali({ ...sip, adet: '10.0005' }, '4', 'kg')!, /üç ondalık/, 'kalan parça da çıkabilmeli');
 });
 
 const ASAMA: AsamaGirdisi = { hazir: true, serbest: false, erken: false, tasima: null, depoTamam: false, is: null };

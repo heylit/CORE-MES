@@ -60,7 +60,7 @@ describe('yükleme terminali (3389 a)', () => {
     expect(screen.getByRole('status', { name: /Yükleniyor.*0 \/ 2/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Yüklendi +1' }));
     const p = await screen.findByRole('dialog', { name: 'Çıkış onayı' });
-    expect(p.textContent).toContain('ORN Mil 5 adet çıkış yazılsın mı?');
+    expect(p.textContent).toContain('ORN Mil çıkışı yazılsın mı?Kalemde 5 adet');
     fireEvent.click(within(p).getByRole('button', { name: /Çıkışı yaz/ }));
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.yol)).toEqual(['/stok/depo-sevk/31/cikis']));
     expect(await screen.findByRole('status', { name: /Yükleniyor.*1 \/ 2/ })).toBeTruthy();

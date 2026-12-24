@@ -150,11 +150,11 @@ export const geriAlTamam = (hedef: number): string => `Bu adım hedefini (${hede
 export const geriAlTelafi = (emirNo: string): string => `Eksik adet için telafi emri açık (${emirNo}); adım yeniden açılırsa parça iki kez üretilir.`;
 export const geriAlSonrakiBitti = (opNo: number): string => `OP ${opNo} bitmiş; yeni parçalar oradan geçecekse onu da yeniden açın.`;
 export function bitisiGeriAlIhlali(
-  emir: { durum: EmirDurumu; arsiv: boolean }, adim: { durum: string }, sayi: { hedef: number; sayilan: number }, kapanis: GeriAlinanKapanis | null = null,
+  emir: { durum: EmirDurumu; arsiv: boolean }, adim: { durum: string }, sayi: { hedef: number; sayilan: number } | null, kapanis: GeriAlinanKapanis | null = null,
 ): string | null {
   if (emir.arsiv || emir.durum === 'iptal' || emir.durum === 'taslak') return GERI_AL_EMIR_KAPALI;
   if (adim.durum !== 'tamam') return GERI_AL_BITMEDI;
-  if (sayi.sayilan >= sayi.hedef) return geriAlTamam(sayi.hedef);
+  if (sayi !== null && sayi.sayilan >= sayi.hedef) return geriAlTamam(sayi.hedef);
   if (kapanis === null) return null;
   if (kapanis.onayVar) return GERI_AL_KAPANIS_ONAYLI;
   if (kapanis.elleKapandi) return GERI_AL_ELLE_KAPANDI;

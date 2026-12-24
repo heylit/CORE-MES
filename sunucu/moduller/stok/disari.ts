@@ -69,7 +69,17 @@ export const karantinadanBirak = (db: Db, kisiId: number, g: Parameters<typeof s
 // şartlı kabul mal kabul alanına, hatalı karantinada red, kalitenin reddi tedarikçiye iade; 1252, 1253 a). Çağıranın transaction'ında
 // yürür; yetkiyi çağıran korur.
 export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null) => servis.girisKontroluSatirlari(db, idler);
-export type { GirisKontroluSatiri } from './servis.ts';
+export type { GirisKontroluSatiri, GirisKontroluSonucu } from './servis.ts';
+// 4892: müşteri iadesinin müşterisi, nedeni ve geldiği sevk (giriş kontrolü gösterir); kabul ve düzeltme olayını Kalite Merkezi dinler.
+export const iadeSatirlari = (db: Db, satirIdler: readonly number[]) => servis.iadeSatirlari(db, satirIdler);
+export const musteriIadesiDinle = (d: servis.MusteriIadesiDinleyicisi | null): void => servis.musteriIadesiDinleyicisiKaydet(d);
+export const partilerinIadeSatirlari = (db: Db, partiIdler: readonly number[]) => servis.partilerinIadeSatirlari(db, partiIdler);
+// Kararı bitmemiş iade lotları; karantinadan elle çıkış onları almaz.
+export const iadeKarariBekleyenCozucusu = (c: servis.IadeKarariBekleyenCozucusu | null): void => servis.iadeKarariBekleyenCozucusuKaydet(c);
+// Müşterinin açık şikâyetleri ve iadenin bağlandığı şikâyet Kalite Merkezi'ndendir.
+export const acikSikayetCozucusu = (c: servis.AcikSikayetCozucusu | null): void => servis.acikSikayetCozucusuKaydet(c);
+export const iadeSikayetBagiCozucusu = (c: servis.IadeSikayetBagiCozucusu | null): void => servis.iadeSikayetBagiCozucusuKaydet(c);
+export type { IadeSatiri, IadeUygunsuzlugu, MusteriIadesiOlayi } from './servis.ts';
 // 4686: kontrol satırının mal kabul belgesi ve kontrol satırları; belge kilitlenir (belge, sonra lot). Yetkiyi çağıran korur.
 export { gkkBelgesi } from './servis/gkk-bildirimi.ts';
 // 3809: fason dönüşünün GKK'sı (karantinada karar bekleyen, fason adımı başına) ve Kalite Merkezi'nin adet kararı (serbest ve şartlı

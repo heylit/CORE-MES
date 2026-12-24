@@ -26,6 +26,7 @@ export function NakitPlani({ finans }: EkranOzellikleri) {
   const [gorunum, gorunumYaz] = useState<Gorunum>('olasilik');
   if (!finans) return null;
   const { motor, V } = finans;
+  const kursuz = motor.durum.recurring.filter((r) => r.kursuz).length;
   return (
     <div className="tc-fy-bolum tc-fc">
       <p className="tc-fy-not">
@@ -34,6 +35,7 @@ export function NakitPlani({ finans }: EkranOzellikleri) {
           : 'Beklenen giriş ve çıkışlar kalem kalem. Varsayımları değiştirerek "müşteriler 30 gün geç öderse?" gibi soruları deneyin.'}
       </p>
       <SecimSeridi etiket="Görünüm" secenekler={GORUNUMLER} secili={gorunum} sec={gorunumYaz} />
+      {kursuz > 0 && <p className="tc-fy-not">Kuru girilmeyen {kursuz} düzenli ödeme plana katılmadı.</p>}
       {motor.durum.tx.length === 0
         ? <DurumKutusu durum="bos" mesaj="Tahmin için kayıt gerekiyor." />
         : gorunum === 'olasilik' ? <GenelGorunum finans={finans} /> : <HaftaHafta finans={finans} />}
@@ -216,7 +218,7 @@ function HaftaHafta({ finans }: { finans: FinansVerisi }) {
         <HaftalikGrafik motor={motor} f={f} spK={spK} siparisVar={sp.toplam > 0} th={th} />
       </Kart>
       <Kart baslik="Hafta hafta" baslikEki={<span className="tc-fy-not">Satıra tıklayarak kalemleri görün</span>}>
-        <div className="tc-tablo-kap">
+        <div className="tc-tablo-kap tc-fc-haftalar">
           <table className="tc-tablo" aria-label="Hafta hafta nakit planı">
             <thead>
               <tr>

@@ -9,7 +9,7 @@ import { KabukUstYuvasi } from '../../../../ortak/arayuz/Kabuk.tsx';
 import { CAGRI_GERIYE_MS, acikCagri, cagriyiKur, type CagriSatiri } from '../../../../../../arkon/web/src/data/acik-cagri.ts';
 import { baslatmaUyarisi, uyariliBaslatmaIletisi } from '../../../../../../arkon/web/src/data/baslatma-uyarisi.ts';
 import {
-  baslatmaGeriAlma, baslatmaGeriUygula, durumEsitle, durumEsitleme, durumGeriAlma, durumIletisi, durumunIsiMi, geriAlinacakIs, sayimGeriAlma, sayimGeriUygula, sayimKapaliNedeni, smartesCalismaMetni, smartesCalismasi, smartesEmirsizMetni, smartesMakineleri, smartesSayimi, smartesUretimi, SMARTES_BASLATTI_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI,
+  baslatmaGeriAlma, baslatmaGeriUygula, durumEsitle, durumEsitleme, durumGeriAlma, durumIletisi, durumunIsiMi, geriAlinacakIs, sayimGeriAlma, sayimGeriUygula, sayimKapaliNedeni, smartesCalismaMetni, smartesCalismasi, smartesBaskaIsMetni, smartesEmirsizMetni, smartesMakineleri, smartesSayimi, smartesUretimi, SMARTES_BASLATTI_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI,
   KUYRUK_BITTI_OLAYI, SAYIM_YENIDEN_YAZILDI_OLAYI, type DurumEsitleme, type SayimGeriAlma,
   KAYIT_SONUCU_OLAYI, kayitSonucu,
 } from '../../../../../../arkon/web/src/data/biten-is.ts';
@@ -138,7 +138,7 @@ import { baslatmaKarari, belirsizKartlar, buradakiKartlar, gorunmezBaslar, KARTS
 import { BekleyenMalzeme, BitenSepet, SayacEtiketi, SayacTupleri, Sepetler } from './Sepetler.tsx';
 import { UzakMod } from './UzakMod.tsx';
 import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
-import { TezgahSeridi, ikiliOku, useTerminalStokunuYenile, type SmartesEmirsiz } from '../../baglanti.ts';
+import { TezgahSeridi, ikiliOku, useTerminalStokunuYenile, type SmartesBaska, type SmartesEmirsiz } from '../../baglanti.ts';
 import { SayiPaneli } from './SayiPaneli.tsx';
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
 import type { Cagri, CagriIletisiHali, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, Pkg, Result, SampleRequest, Ton } from './tipler.ts';
@@ -1460,7 +1460,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const smartesCalismaYazisi = smartesCalisma === null ? null : smartesCalismaMetni(smartesCalisma, (an) => saatMetni(Date.parse(an)));
   // 4623 B4b: tezgâh şeridi okumasındaki emirsiz SmartES işi (iş seçili olmasa da) bildirimlerde.
   const [smartesEmirsiz, smartesEmirsizYaz] = useState<SmartesEmirsiz | null>(null);
-  const emirsizBildirimi: TerminalUyarisi[] = smartesEmirsiz === null ? [] : [{
+  const [smartesBaska, smartesBaskaYaz] = useState<SmartesBaska | null>(null);
+  // Terminal işi çalışırken SmartES başka iş gösteriyorsa yalnız o yazar: emirsiz iş de aynı satırda numarasıyla görünür.
+  const emirsizBildirimi: TerminalUyarisi[] = smartesBaska !== null ? [{
+    anahtar: 'smartes-baska', simge: 'alert', metin: smartesBaskaIsMetni(smartesBaska), ton: 'ayar', acilir: true,
+  }] : smartesEmirsiz === null ? [] : [{
     anahtar: 'smartes-emirsiz', simge: 'laptop', metin: smartesEmirsizMetni(smartesEmirsiz, (an) => saatMetni(Date.parse(an))), ton: 'ayar',
   }];
   const kapaliNedeni = sayimKapaliNedeni(o);
@@ -2258,7 +2262,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const sonDilim = segs.length ? segs[segs.length - 1] : undefined;
   const nedensizDurdu = o.state === 'stopped' && sonDilim?.s === 'stopped' && !sonDilim.n;
   const tezgahSeridi = pv ? null : (
-    <TezgahSeridi makineKodu={seciliMakineler(mcSel, ist.mcs)[0] ?? curMc()} isEmriId={tmiIsEmriId(o.pkg)} emirsizBildir={smartesEmirsizYaz}
+    <TezgahSeridi makineKodu={seciliMakineler(mcSel, ist.mcs)[0] ?? curMc()} isEmriId={tmiIsEmriId(o.pkg)} emirsizBildir={smartesEmirsizYaz} baskaBildir={smartesBaskaYaz}
       bekleyenAdet={kuyruktakiSayim(bekleyen.kuyruk, o.pkg?.id ?? null)} yerelAdet={o.good + o.scrap}
       iyiYaz={(adet) => topluKaydet({ saglam: adet, hurda: 0, neden: null })}
       iyiDus={(adet) => {

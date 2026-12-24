@@ -86,6 +86,7 @@ export function uretimGirisiKesirEngeli(miktar: string, tamSayili: boolean): str
   if (!tamSayili || binde(miktar) % 1000n === 0n) return null;
   return 'Bu kart adetle sayılır; miktar tam sayı olmalı.';
 }
+export const adetleSayilirMi = (birim: string | null | undefined): boolean => (birim ?? 'adet').toLocaleLowerCase('tr') === 'adet';
 // STK-8: üretim çıkışı, hurda, yolda ve sevkiyat konumları kendi akışlarıyla dolar; mal kabul onlara yazılmaz. İstasyona doğrudan kabul
 // (hazırlık) ve fason firmasına doğrudan teslim açık kalır; karantina giriş kontrolünündür.
 // STK-9 a: sayim vadesi stoklu her konumu kapsar (zemin, karantina, kabul...). Fason firmadaki ve yoldaki mal atolyede fiziksel
@@ -3888,4 +3889,34 @@ export function raftaKalanRedler(kayitlar: readonly RedKaydi[], cikanlar: readon
     }
   }
   return kalan;
+}
+
+// ---- 4935: satış satırının ayırma isteği kısmi çıkışta bölünür, çıkışın geri alınmasıyla birleşir ----
+const miktarOnBinde = (x: number): number => Math.round(x * 10000);
+// İsteğin tuttuğu stoktan parcaya düşen: miktarla aynı oranda bölünür, böylece iki parçanın tuttuğu toplam değişmez.
+export function ayirmaPayi<T extends { stokMiktari: number | null; karsilanan: number }>(kaynaklar: readonly T[], toplam: number, parca: number): T[] {
+  const pay = (x: number): number => miktarOnBinde((x * parca) / toplam) / 10000;
+  return kaynaklar.map((k) => ({ ...k, stokMiktari: k.stokMiktari === null ? null : pay(k.stokMiktari), karsilanan: pay(k.karsilanan) }));
+}
+export interface TeslimAyirmasi { id: number; miktar: number }
+export interface AyirmaGeriAcilisi {
+  // Teslimden düşen parçalar, yeniden eskiye; kalan 0 ise istek kapanır.
+  dusen: { id: number; kalan: number }[];
+  // Yeniden ayrılacak miktar; sipariş artık onaylı değilse ya da kalem stoktan çıktıysa 0.
+  acilan: number;
+}
+// Teslim edilmiş görünen ama artık çıkmış olmayan miktar teslimden düşer. İhtiyaç (satırın miktarı eksi çıkmış) kadar yeniden ayrılır:
+// açık istek satırın çıkmamış miktarını aşmaz.
+export function ayirmaGeriAcilisi(g: { teslimler: readonly TeslimAyirmasi[]; cikmis: number; acik: number; satirMiktari: number | null }): AyirmaGeriAcilisi {
+  let kalan = Math.max(0, g.teslimler.reduce((t, r) => t + miktarOnBinde(r.miktar), 0) - miktarOnBinde(g.cikmis));
+  const geri = kalan;
+  const dusen: AyirmaGeriAcilisi['dusen'] = [];
+  for (const r of g.teslimler) {
+    if (kalan === 0) break;
+    const al = Math.min(kalan, miktarOnBinde(r.miktar));
+    dusen.push({ id: r.id, kalan: (miktarOnBinde(r.miktar) - al) / 10000 });
+    kalan -= al;
+  }
+  const yer = g.satirMiktari === null ? 0 : Math.max(0, miktarOnBinde(g.satirMiktari) - miktarOnBinde(g.cikmis) - miktarOnBinde(g.acik));
+  return { dusen, acilan: Math.min(geri, yer) / 10000 };
 }

@@ -124,5 +124,8 @@ export async function belgeNoluSevkIsleri(db: Db, belgeNolar: readonly string[])
 export const siparisDepoCikislari = (db: Db, satisSatirIdleri: readonly number[], emirIdleri: readonly number[]): Promise<sorgu.DepoCikisiSatiri[]> =>
   sorgu.depoCikislari(db, satisSatirIdleri, emirIdleri);
 
+// 4892: yapılmış sevkin müşterisi, irsaliyesi ve siparişi (stok müşteri iadesini geldiği sevke bağlar).
+export { type SevkIzi, type SevkIziIstegi, sevkIzleri } from './sevk-izi.ts';
+
 // 4707: fabrikanın haritadaki yeri; stok, dışarıda işi olan firmalarla birlikte döner.
 export { fabrikaKonumu } from './servis.ts';

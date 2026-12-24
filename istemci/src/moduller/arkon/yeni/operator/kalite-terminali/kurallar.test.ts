@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FormKaydi, GirisBekleyeni, IlkParcaBekleyeni } from '../../../../kalite-merkezi/disari.ts';
 import { bosGerekce, gerekceNotu } from './KararGerekcesi.tsx';
-import { acilacakTur, akisEksikleri, formBolumleri, gkkBekliyor, gkkEksigi, kararSecenekleri, kuyrukOgeleri, kuyrukToplami, miktarMetni, taslakIcerigi, tusaBas, tusKaydirmasi, type KuyrukGirdisi } from './kurallar.ts';
+import { acilacakTur, akisEksikleri, formBolumleri, gkkBekliyor, gkkEksigi, kararSecenekleri, kuyrukOgeleri, kuyrukToplami, miktarMetni, ogeOzeti, taslakIcerigi, tusaBas, tusKaydirmasi, type KuyrukGirdisi } from './kurallar.ts';
 
 // 2196: kalite terminalinin saf kuralları. Değerler uydurmadır.
 const ilk: IlkParcaBekleyeni = { uretimEmriId: 3, isEmriId: 11, emirNo: 'E-1', parcaNo: 'P-1', parcaAd: 'Deneme', opNo: 20, adet: 5, kararBekleyenAdet: 1 };
@@ -25,8 +25,19 @@ describe('karar kuyruğu', () => {
     expect(g.map((s) => s.deger)).toEqual(['kabul', 'sartli_kabul', 'red']);
     expect(g.every((s) => s.gerekce)).toBe(true);
     expect(g.filter((s) => s.tehlikeli).map((s) => s.deger)).toEqual(['sartli_kabul', 'red']);
-    const redAlti = (kayit: ReturnType<typeof giris>) => kararSecenekleri({ tur: 'giris', anahtar: 'g', kayit }).find((s) => s.deger === 'red')?.alt;
-    expect([redAlti(giris('karar_bekliyor')), redAlti({ ...giris('karar_bekliyor'), iade: true })]).toEqual(['Tedarikçiye iade; NCR açılır', 'Müşteriye geri gönderilir; NCR açılır']);
+  });
+
+  it('4892: müşteri iadesinde red ve geri gönderme terminalde yoktur; yalnız yeniden işlenen adedi kalan iade kuyruğa girmez', () => {
+    const iade = (bekleyen: string, yenidenIslenen: string): GirisBekleyeni => ({ ...giris('karar_bekliyor'), iade: true, iadeKarari: { bekleyen, yenidenIslenen, ozet: null, satirlar: [] } });
+    const s = kararSecenekleri({ tur: 'giris', anahtar: 'g', kayit: iade('3', '0') });
+    expect(s.map((x) => x.deger)).toEqual(['kabul', 'sartli_kabul', 'yeniden_isle', 'hurda']);
+    expect(s.every((x) => x.gerekce)).toBe(true);
+    const g = girdi({ giris: [iade('3', '0'), iade('0', '2'), giris('gkk_bekliyor')] });
+    expect([kuyrukOgeleri(g, 'giris').length, kuyrukToplami(g)]).toEqual([2, 2]);
+    expect(ogeOzeti({ tur: 'giris', anahtar: 'g', kayit: iade('1.5', '0') }).satirlar).toContainEqual({ ad: 'Karar bekleyen', deger: '1,5', ton: 'uyari' });
+    expect(ogeOzeti({ tur: 'giris', anahtar: 'g', kayit: iade('1.5', '0') }).kapsam).toMatch(/^Karar 1,5 adet hatalının tamamına yazılır/);
+    expect(ogeOzeti({ tur: 'giris', anahtar: 'g', kayit: giris('karar_bekliyor') }).kapsam).toBeUndefined();
+    expect(ogeOzeti({ tur: 'giris', anahtar: 'g', kayit: { ...giris('karar_bekliyor'), kabulMiktar: '7.500', hataliMiktar: null } }).satirlar.slice(0, 3).map((x) => x.deger)).toEqual(['10', '7,5', '—']);
   });
 
   it('GKK bekleyen giriş önce miktar ister', () => {

@@ -78,4 +78,18 @@ describe('Lot izi (refakat kartı Dal 9)', () => {
     expect(within(pencere).getByText('Bu lotun kartlarıyla sayılmış parça yok.')).toBeTruthy();
     expect(within(pencere).getByText('Bu lotun kartlarıyla üretilen partilerden sevk çıkışı yok.')).toBeTruthy();
   });
+  it('4892: iadenin lotu sevk edildiği lota, o lot da dönen iadelere bağlanır; iade yoksa bölüm çizilmez', async () => {
+    const iade = { partiId: 60, lotNo: 'LT-000060', malKabulId: 5, malKabulNo: 'MK-000005', zaman: '2026-11-21T10:00:00+03:00', miktar: '2' };
+    sunucuKur(DEPOCU, { 'GET /stok/partiler/12/iz': () => json(200, { ...IZ, iadeninLotu: null, iadeler: [iade] } satisfies PartiIziCevabi) });
+    goster();
+    const donen = await screen.findByRole('table', { name: 'Dönen iadeler' });
+    expect(within(donen).getByRole('link', { name: 'LT-000060' }).getAttribute('href')).toBe('/stok?bolum=yapilanlar&partiId=60');
+    expect(within(donen).getByRole('link', { name: 'MK-000005' }).getAttribute('href')).toBe('/stok/mal-kabul/5');
+    expect(screen.queryByRole('table', { name: 'Sevk edildiği lot' })).toBeNull();
+    cleanup();
+    sunucuKur(DEPOCU, { 'GET /stok/partiler/12/iz': () => json(200, { ...IZ, iadeninLotu: { ...iade, partiId: 40, lotNo: 'UP-000040' }, iadeler: [] } satisfies PartiIziCevabi) });
+    goster();
+    expect(within(await screen.findByRole('table', { name: 'Sevk edildiği lot' })).getByRole('link', { name: 'UP-000040' })).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Dönen iadeler' })).toBeNull();
+  });
 });

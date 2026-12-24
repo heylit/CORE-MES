@@ -57,7 +57,7 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
   const [gerekce, gerekceYaz] = useState<Gerekce>(bosGerekce);
   const kusurlar = ayarlar.hurdaNedenleri.filter((r) => r.active !== false).map((r) => r.l);
   const not = gerekceNotu(gerekce);
-  const eksik = secili ? kararEksigi(secili.deger, not) : 'Karar seçin.';
+  const eksik = secili ? kararEksigi(secili.deger, not, oge.tur === 'giris' && oge.kayit.iade === true) : 'Karar seçin.';
 
   const gonder = async () => {
     if (!secili || eksik) return;
@@ -68,6 +68,9 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
       } else if (oge.tur === 'hatali') {
         const c = await karar.hatali(oge.kayit, { karar: secili.deger as never, ciddiyet: gerekce.ciddiyet, not });
         soyle(`${oge.kayit.uretimEmri.emirNo}: ${secili.ad.toLocaleLowerCase('tr')} · ${c.ncrNo} açıldı${c.uyari ? ` · ${c.uyari}` : ''}`, 'ok');
+      } else if (oge.tur === 'giris' && oge.kayit.iade === true) {
+        const c = await karar.iade(oge.kayit, { karar: secili.deger as never, ciddiyet: gerekce.ciddiyet, not });
+        soyle(`${oge.kayit.malKabulNo}: ${secili.ad.toLocaleLowerCase('tr')}${c.kayit.ncrNo === null ? '' : ` · ${c.kayit.ncrNo}`}`, 'ok');
       } else if (oge.tur === 'giris') {
         const c = await karar.giris(oge.kayit, { karar: secili.deger as never, ciddiyet: gerekce.ciddiyet, not });
         soyle(`${oge.kayit.malKabulNo}: ${secili.ad.toLocaleLowerCase('tr')} · ${c.ncrNo} açıldı`, 'ok');
@@ -86,6 +89,7 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
       <div className="tc-kt-ozet">
         {ozet.satirlar.map((s) => <div key={s.ad} data-ton={s.ton}><small>{s.ad}</small><b className="tc-ay1-mono">{s.deger}</b></div>)}
       </div>
+      {ozet.kapsam ? <p className="tc-kt-kapsam" role="note">{ozet.kapsam}</p> : null}
       {gerekceAcik && secili ? (
         <KararGerekcesi secenek={secili} kusurlar={kusurlar} gerekce={gerekce} degistir={gerekceYaz} />
       ) : (

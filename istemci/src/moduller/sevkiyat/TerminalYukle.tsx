@@ -8,6 +8,7 @@ import { isBasligi } from './BekleyenIsler.tsx';
 import { bugun, miktarMetni } from './bicim.ts';
 import { isKalemleri } from './TetikDugmesi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
+import { adetleSayilir, cikisMiktariOku, cikistanKalan, gonderilenMiktar, miktarEtiketi, miktarGirdisi, tamMiktar } from './cikis-miktari.ts';
 import { useDepoCikisi, useIsKomutu } from './veri.ts';
 import { yukDurumu } from './YukleAdimi.tsx';
 import './sevkiyat.css';
@@ -102,28 +103,61 @@ export function useYukDuraklari(): { duraklar: YukDuragi[] | null; plansiz: stri
 
 export const yukKalemAdi = (k: TumIsSatiri): string => kalemAdi(k);
 
-// Yüklendi +1: sıradaki kalemin çıkışı onayla yazılır (Sevkiyat sayfasının Yükle adımıyla aynı uç, tekrar korumalı).
+// Yüklendi +1: sıradaki kalemin çıkışı onayla yazılır (Sevkiyat sayfasının Yükle adımıyla aynı uç, tekrar korumalı). 4935: ürün ve
+// sipariş kaleminde miktar kalemdekiyle dolu gelir, azaltılabilir; dokununca rakam tuşları açılır, cihazın klavyesi üstlerine açılmaz.
+const RAKAM_TUSLARI = [...'1234567890'];
 export function CikisOnayi({ kalem, vazgec, yazildi }: { kalem: TumIsSatiri; vazgec: () => void; yazildi: (ileti: string) => void }) {
   const cikis = useDepoCikisi();
   const kilit = useRef(false);
   const [hata, hataYaz] = useState<string | null>(null);
+  const enCok = (kalem.kaynak === 'urun' || kalem.kaynak === 'siparis') && kalem.adet !== null ? Number(kalem.adet) : null;
+  const [miktar, miktarYaz] = useState(enCok === null ? '' : miktarGirdisi(enCok));
+  // İlk rakam tuşu dolu gelen miktarın yerine geçer, sonrakiler eklenir.
+  const [tuslar, tuslarYaz] = useState<'kapali' | 'ilk' | 'yaziliyor'>('kapali');
+  const tusla = (yeni: (m: string) => string) => { miktarYaz((m) => yeni(tuslar === 'ilk' ? '' : m).slice(0, 12)); tuslarYaz('yaziliyor'); };
+  // Üretilen parça her zaman adettir; sipariş kaleminin birimi kartındandır.
+  const birim = kalem.kaynak === 'urun' ? null : kalem.birim;
+  const okunan = enCok === null ? { deger: null, hata: null } : cikisMiktariOku(miktar, enCok, birim);
+  const kalan = enCok === null ? null : cikistanKalan(okunan.deger, enCok);
   const yaz = () => {
-    if (kalem.kalemId === null || kilit.current) return;
+    if (kalem.kalemId === null || kilit.current || okunan.hata !== null) return;
     kilit.current = true;
-    cikis.mutate(kalem.kalemId, {
-      onSuccess: (c) => { if (c !== null) yazildi([`${kalemAdi(kalem)} çıkış yazıldı.`, ...(c.uyarilar ?? [])].join(' ')); },
+    hataYaz(null);
+    cikis.mutate(okunan.deger === null ? kalem.kalemId : { kalemId: kalem.kalemId, ...gonderilenMiktar(okunan.deger) }, {
+      onSuccess: (c) => {
+        if (c === null) return;
+        const kalani = kalan === null ? [] : [`${tamMiktar(okunan.deger!, kalem.birim)} çıktı, ${tamMiktar(kalan, kalem.birim)} kaldı.`];
+        yazildi([`${kalemAdi(kalem)} çıkış yazıldı.`, ...kalani, ...(c.uyarilar ?? [])].join(' '));
+      },
       onError: (h) => hataYaz(hataIletisi(h, 'Çıkış yapılamadı')),
       onSettled: () => { kilit.current = false; },
     });
   };
   return (
     <div className="tc-sevkiyat-ty-onay" role="group" aria-label="Çıkış onayı">
-      <p><b>{kalemAdi(kalem)}</b>{adetMetni(kalem) ? ` ${adetMetni(kalem)}` : ''} çıkış yazılsın mı?</p>
-      <small className="tc-sevkiyat-ince">{[kalem.emirNo, kalem.siparisNo, kalem.malzemeNo].filter(Boolean).join(' · ')}</small>
+      <p><b>{kalemAdi(kalem)}</b> çıkışı yazılsın mı?</p>
+      <small className="tc-sevkiyat-ince">{[adetMetni(kalem) ? `Kalemde ${adetMetni(kalem)}` : '', kalem.emirNo, kalem.siparisNo, kalem.malzemeNo].filter(Boolean).join(' · ')}</small>
+      {enCok !== null && (
+        <>
+          <label className="tc-sevkiyat-ty-miktar">
+            <span>{miktarEtiketi('Çıkacak miktar', birim)}</span>
+            <input className="tc-sevkiyat-ty-girdi" inputMode="none" autoComplete="off" value={miktar} aria-invalid={okunan.hata !== null}
+              onFocus={(e) => { e.target.select(); if (tuslar === 'kapali') tuslarYaz('ilk'); }} onChange={(e) => { miktarYaz(e.target.value); tuslarYaz('yaziliyor'); }} onKeyDown={(e) => { if (e.key === 'Enter') yaz(); }} />
+          </label>
+          {tuslar !== 'kapali' && (
+            <div className="tc-sevkiyat-ty-klavye" role="group" aria-label="Rakamlar">
+              {[...RAKAM_TUSLARI, ...(adetleSayilir(birim) ? [] : [','])].map((t) => <button key={t} type="button" onClick={() => tusla((m) => m + t)}>{t}</button>)}
+              <button type="button" aria-label="Sil" onClick={() => { miktarYaz((m) => m.slice(0, -1)); tuslarYaz('yaziliyor'); }}><Simge ad="backspace" /></button>
+            </div>
+          )}
+          {okunan.hata !== null ? <p className="tc-sevkiyat-ty-ileti" data-ton="kotu" role="alert"><Simge ad="alert" />{okunan.hata}</p>
+            : kalan !== null && <p className="tc-sevkiyat-ty-ileti" role="status"><Simge ad="truck" />{`Kalan ${tamMiktar(kalan, kalem.birim)} bu araca yüklenmez; ${kalem.kaynak === 'siparis' ? 'yeniden sevk talebi olur' : 'yeniden bırakılmayı bekler'}.`}</p>}
+        </>
+      )}
       {hata ? <p className="tc-sevkiyat-ty-ileti" data-ton="kotu" role="alert"><Simge ad="alert" />{hata}</p> : null}
       <div className="tc-sevkiyat-ty-alt">
         <Dugme onClick={vazgec} disabled={cikis.isPending}>Vazgeç</Dugme>
-        <Dugme tur="birincil" boyut="ana" simge="upload" yukleniyor={cikis.isPending} onClick={yaz}>Çıkışı yaz</Dugme>
+        <Dugme tur="birincil" boyut="ana" simge="upload" yukleniyor={cikis.isPending} disabled={okunan.hata !== null} onClick={yaz}>Çıkışı yaz</Dugme>
       </div>
       {cikis.pencere}
     </div>

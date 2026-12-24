@@ -1,7 +1,7 @@
 import type { BUTCE_KALEMLERI } from '#paylasilan/sozlesme/finans.ts';
 import type { Komut } from '../akislar.ts';
 import { KAT_KOD, sayi, type BeklenenOdeme } from '../donustur.ts';
-import { diffDays, isPnl, kdvByMonth, PNL_GIDER, sum, ymAdd, type FinansMotoru, type KdvAyi, type SiparisKalemi } from '../motor.ts';
+import { diffDays, kdvByMonth, PNL_GIDER, sum, ymAdd, type FinansMotoru, type KdvAyi, type SiparisKalemi } from '../motor.ts';
 
 // Nakit planı, bütçe ve vergi bölümlerinin saf hesapları (prototipte VIEWS.nakit, butce, vergi ve cashBridge). Motorun
 // dışında kalan, yalnız bu bölümlerin kullandığı hesaplardır; motor değişmez.
@@ -58,21 +58,16 @@ export interface ButceTablosu {
 }
 export function butceTablosu(motor: FinansMotoru, ay: string): ButceTablosu {
   const s = motor.durum, bugun = motor.bugun, buAy = ay === bugun.slice(0, 7), yil = bugun.slice(0, 4);
-  const gercek: Record<string, number> = {}, yilda: Record<string, number> = {};
-  for (const t of s.tx) {
-    if (t.type !== 'gider' || !isPnl(t)) continue;
-    if (t.date.slice(0, 7) === ay) gercek[t.cat] = (gercek[t.cat] ?? 0) + t.amount;
-    if (t.date.slice(0, 4) === yil) yilda[t.cat] = (yilda[t.cat] ?? 0) + t.amount;
-  }
   const aySayisi = Number(bugun.slice(5, 7));
+  const secilen = motor.monthly(1, ay)[0]!, yilAylari = motor.monthly(aySayisi);
   const ayOrani = buAy ? Number(bugun.slice(8, 10)) / new Date(Number(yil), Number(bugun.slice(5, 7)), 0).getDate() : 1;
   const satirlar = PNL_GIDER.map((k) => {
-    const b = Number(s.budget[k]) || 0, a = gercek[k] ?? 0;
-    return { kalem: k, butce: b, gercek: a, kalan: b - a, durum: butceDurumu(b, a, ayOrani), yilOrt: (yilda[k] ?? 0) / aySayisi };
+    const b = Number(s.budget[k]) || 0, a = secilen.kalem[k] ?? 0;
+    return { kalem: k, butce: b, gercek: a, kalan: b - a, durum: butceDurumu(b, a, ayOrani), yilOrt: sum(yilAylari, (m) => m.kalem[k] ?? 0) / aySayisi };
   });
   return {
     ay, buAy, ayOrani, satirlar, toplamButce: sum(satirlar, (x) => x.butce), toplamGercek: sum(satirlar, (x) => x.gercek), hedef: Number(s.revenueTarget) || 0,
-    satis: sum(s.tx.filter((t) => t.type === 'gelir' && t.date.slice(0, 7) === ay), (t) => t.amount),
+    satis: secilen.satis,
   };
 }
 
@@ -100,7 +95,7 @@ export function butceKomutu(kalem: ButceKalemi, bugun: string, tutar: number): K
 export function altiAyKomutlari(motor: FinansMotoru): Komut[] {
   const aylar = motor.completeMonths(6);
   return PNL_GIDER.flatMap((k) => {
-    const v = sum(aylar, (m) => m.byCat[k] ?? 0) / 6, kalem = butceKalemi(k);
+    const v = sum(aylar, (m) => m.kalem[k] ?? 0) / 6, kalem = butceKalemi(k);
     return v > 0 && kalem ? [{ ...butceKomutu(kalem, motor.bugun, Math.round(v / 1000) * 1000), basari: 'Bütçe son 6 ayın ortalamasıyla dolduruldu.' }] : [];
   });
 }

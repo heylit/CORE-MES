@@ -41,7 +41,7 @@ export const YAPILAN_IS_SQL = `CASE
   WHEN h.giris_kaynagi = 'mal_kabul' THEN 'mal_kabul'
   WHEN h.giris_kaynagi = 'uretim' THEN 'uretim'
   WHEN h.cikis_nedeni = 'sevk' OR ${HAREKET_AKISI} = 'sevk' THEN 'sevk'
-  WHEN h.cikis_nedeni = 'tedarikci_iade' THEN 'iade'
+  WHEN h.cikis_nedeni IN ('tedarikci_iade', 'musteriye_iade') THEN 'iade'
   WHEN h.cikis_nedeni = 'fire' THEN 'fire'
   WHEN h.cikis_nedeni = 'uretime_sarf' THEN 'sarf'
   WHEN ${HAREKET_AKISI} = 'fason' THEN 'fason'
@@ -72,7 +72,7 @@ export const MALZEME_KAYNAGI = malzemeKaynagi();
 export const MAL_KABUL_SECIMI = `SELECT m.id, m.no, m.tur, m.irsaliye_no AS "irsaliyeNo", m.irsaliye_tarihi AS "irsaliyeTarihi", ${zamanMetni('m.zaman')} AS zaman, m.kisi_id AS "kisiId",
   (SELECT count(*)::int FROM stok_mal_kabul_satiri s WHERE s.mal_kabul_id = m.id) AS "satirSayisi",
   (SELECT count(*)::int FROM stok_mal_kabul_satiri s WHERE s.mal_kabul_id = m.id AND s.logo_durumu = 'fark_var') AS "farkSayisi",
-  m.duzeltilen_id AS "duzeltilenId", (SELECT d.id FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id) AS "duzeltenId",
+  m.musteri_firma_id AS "musteriFirmaId", m.duzeltilen_id AS "duzeltilenId", (SELECT d.id FROM stok_mal_kabul d WHERE d.duzeltilen_id = m.id) AS "duzeltenId",
   (SELECT count(DISTINCT s.malzeme_id)::int FROM stok_mal_kabul_satiri s WHERE s.mal_kabul_id = m.id) AS "malzemeSayisi"`;
 // Bakiyenin hareket toplamına eşitliği (DEP-11): fark veren eksenler. Gece karşılaştırması (1692 a) aynı seçimi kaydeder.
 export const DEFTER_FARKI_SECIMI = `WITH defter AS (

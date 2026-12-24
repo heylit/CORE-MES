@@ -5,8 +5,9 @@ import type {
   SabitKiymetSatiri, skorSatiri, virmanSemasi,
 } from '#paylasilan/sozlesme/finans.ts';
 import type { FirmaSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kurlaKurus, kurusaCevir, kurusBol, kurusTl } from './kdv.ts';
-import type { FinansMotoru, Islem, IslemDurumu, MotorDurumu } from './motor.ts';
+import type { DuzenliOdeme, FinansMotoru, Islem, IslemDurumu, MotorDurumu } from './motor.ts';
 
 // Sunucu verisi prototipin motor biçimine çevrilir: prototipte `verileriHazirla` ve `durumKur` (tam kip). Hesap ve sıra
 // prototiple aynıdır; istemcideki `donustur.test.ts` iki tarafı aynı girdiyle karşılaştırır. Sunucunun günlük skoru da buradan geçer (1456 b).
@@ -143,6 +144,21 @@ export function hesapToplamiTl(V: HazirVeri<FirmaCekirdegi>): number {
   return V.hesaplar.reduce((t, h) => { const k = tlKuru(V, h.paraBirimi); return t + (k === null ? 0 : sayi(h.bakiye) * k); }, 0);
 }
 
+// Hesap bakiyesinin elle bildirildiği son gün (açılış ya da eşitleme). Hesap belli değilse o para birimindeki etkin banka ve kasaların en yenisi.
+function hesapBakiyeGunu(V: HazirVeri<FirmaCekirdegi>, hesapId: number | null, paraBirimi: string): string | undefined {
+  const hesaplar = V.hesaplar.filter((h) => (hesapId === null ? h.aktif && h.tur !== 'kredi_karti' && h.paraBirimi === paraBirimi : h.id === hesapId));
+  const kimlikler = new Set(hesaplar.map((h) => h.id));
+  return [...hesaplar.map((h) => h.acilisTarihi), ...V.esitlemeler.filter((e) => kimlikler.has(e.hesapId)).map((e) => e.tarih)].sort().at(-1);
+}
+function duzenliKur(V: HazirVeri<FirmaCekirdegi>, r: DuzenliKayit): DuzenliOdeme {
+  const kur = tlKuru(V, r.paraBirimi), party = firmaEtiketi(V, r.firmaId);
+  return {
+    id: `r${r.id}`, _duzenliId: r.id, name: r.ad, cat: kategoriAdi(r.kategori), amount: kur === null ? 0 : yuvarla(sayi(r.tutar) * kur), kdv: sayi(r.kdvOrani), day: r.ayinGunu,
+    paraBirimi: r.paraBirimi, kursuz: kur === null, tanimGunu: tesisGunu(new Date(r.olusturma)), bakiyeGunu: hesapBakiyeGunu(V, r.hesapId, r.paraBirimi),
+    ...(party === null ? {} : { party }),
+  };
+}
+
 // Motor durumunu kurar ve motora verir. Belge parçalara bölünür: her dağıtım ve mahsup kapanan parça, kalan açık parça.
 // Tutarlar TL'dir; tevkifatlı belgede KDV oranı, KDV dahil tutar belge toplamına eşit olacak biçimde etkin orandır.
 export function durumKur(V: HazirVeri<FirmaCekirdegi>, motor: FinansMotoru): MotorDurumu {
@@ -171,6 +187,8 @@ export function durumKur(V: HazirVeri<FirmaCekirdegi>, motor: FinansMotoru): Mot
     const temel = {
       type: b.yon, cat: kategoriAdi(b.kategori), party: firmaEtiketi(V, b.firmaId) || kategoriAdi(b.kategori), kdv, due: b.vade, date: b.belgeTarihi, np: b.tur === 'acilis',
       desc: belgeAciklamasi(V, b),
+      ...(b.tur === 'iade' ? { iadeCat: kategoriAdi(V.belgeById.get(b.iadeBelgeId ?? 0)?.kategori ?? b.kategori) } : {}),
+      ...(b.duzenliOdemeId === null ? {} : { recId: `r${b.duzenliOdemeId}` }),
       _belgeId: b.id, paraBirimi: b.paraBirimi,
     };
     // Belge tek KDV kuralıyla kuruşa yazılıdır (kdv.ts); parçalar net ve KDV'yi tam bölüşür, toplamları belgeninkinden sapmaz.
@@ -202,7 +220,8 @@ export function durumKur(V: HazirVeri<FirmaCekirdegi>, motor: FinansMotoru): Mot
       date: c.duzenlemeTarihi, due: ['tahsil', 'odendi'].includes(c.durum) && c.sonucTarihi ? c.sonucTarihi : c.vade, amount: sayi(c.tutarTl), status: c.durum,
     });
   }
-  for (const r of V.duzenliOdemeler) if (r.aktif) s.recurring.push({ id: `r${r.id}`, _duzenliId: r.id, name: r.ad, cat: kategoriAdi(r.kategori), amount: sayi(r.tutar), kdv: sayi(r.kdvOrani), day: r.ayinGunu });
+  for (const r of V.duzenliOdemeler) if (r.aktif) s.recurring.push(duzenliKur(V, r));
+  s.bakiyeGunu = hesapBakiyeGunu(V, null, 'TRY');
   const buAy = bugun.slice(0, 7) + '-01', gecerli: Record<string, ButceKaydi> = {};
   for (const x of V.butce) { const o = gecerli[x.kategori]; if (x.baslangicAyi <= buAy && (!o || o.baslangicAyi < x.baslangicAyi)) gecerli[x.kategori] = x; }
   for (const [k, x] of Object.entries(gecerli)) { if (k === 'satis_hedefi') s.revenueTarget = sayi(x.aylikTutar); else s.budget[kategoriAdi(k)] = sayi(x.aylikTutar); }

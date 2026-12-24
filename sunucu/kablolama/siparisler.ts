@@ -19,16 +19,6 @@ import { bag } from './bag.ts';
 import { type Zincir, musteriMi, firmaBilgisi, siparisBilgisi, siparisOku, esitle } from './ortak.ts';
 
 // Tip denetimi derlemede yakalar; işlevin çalışma anında yokluğu (ihraç adı değişti, modül yarım yüklendi) burada yakalanır.
-// 3429-3 F2: stok ile siparişler birbirini ithal etmez; sipariş kalemleri stoka buradan verilir.
-const siparisStokAyirmasi = siparisAyrintisi && stok.siparisAyirmalariniEsitle && (async (db: Db, olay: { siparisId: number; kullanici: { id: number } }) => {
-  const sp = await siparisAyrintisi(db, olay.siparisId);
-  await stok.siparisAyirmalariniEsitle(db, olay.kullanici.id, {
-    siparisId: sp.id, siparisNo: sp.no, onayli: sp.durum === 'onayli',
-    kalemler: sp.satirlar.map((k) => ({
-      id: k.id, malzemeNo: k.malzemeNo, ad: k.malzemeAdi ?? k.malzemeKodu ?? `Kart ${String(k.malzemeNo)}`, miktar: k.miktar, birim: k.birim, stoktan: k.karsilama === 'stok',
-    })),
-  });
-});
 // 4324 D1: teslim performansının fiili sevki depo çıkışıdır. Ürün çıkışı emrinin satırına ve takvim satırına, sipariş kalemi çıkışı
 // kendi satırına bağlanır; gün tesis günüdür.
 const teslimSevkleri = sevkiyat.siparisDepoCikislari && uretimEmirleri.siparisSatirlarininEmirTakvimleri && (async (db: Db, satirIdleri: readonly number[]): Promise<TeslimSevki[]> => {
@@ -39,6 +29,18 @@ const teslimSevkleri = sevkiyat.siparisDepoCikislari && uretimEmirleri.siparisSa
     const satirId = emir?.satirId ?? c.satisSiparisSatiriId;
     if (satirId === null) return [];
     return [{ satirId, takvimId: emir === undefined ? c.satisTakvimId : emir.takvimId, adet: c.adet, gun: tesisGunu(Date.parse(c.depoZamani)) }];
+  });
+});
+// 3429-3 F2: stok ile siparişler birbirini ithal etmez; sipariş kalemleri stoka buradan verilir.
+const siparisStokAyirmasi = siparisAyrintisi && teslimSevkleri && stok.siparisAyirmalariniEsitle && (async (db: Db, olay: { siparisId: number; kullanici: { id: number } }) => {
+  const sp = await siparisAyrintisi(db, olay.siparisId);
+  const cikan = new Map<number, number>();
+  for (const s of await teslimSevkleri(db, sp.satirlar.map((k) => k.id))) cikan.set(s.satirId, (cikan.get(s.satirId) ?? 0) + Number(s.adet));
+  await stok.siparisAyirmalariniEsitle(db, olay.kullanici.id, {
+    siparisId: sp.id, siparisNo: sp.no, onayli: sp.durum === 'onayli',
+    kalemler: sp.satirlar.map((k) => ({
+      id: k.id, malzemeNo: k.malzemeNo, ad: k.malzemeAdi ?? k.malzemeKodu ?? `Kart ${String(k.malzemeNo)}`, miktar: k.miktar, birim: k.birim, stoktan: k.karsilama === 'stok', cikan: cikan.get(k.id) ?? 0,
+    })),
   });
 });
 async function siparisZinciri(db: Db, id: number): Promise<Zincir | null> {

@@ -64,7 +64,7 @@ const HESAP = `id, ad, tur, rtrim(para_birimi) AS "paraBirimi", acilis_bakiyesi 
 const VIRMAN = `id, kaynak_hesap_id AS "kaynakHesapId", hedef_hesap_id AS "hedefHesapId", ${tarihMetni('tarih')} AS tarih, tutar, aciklama,
   iptal_zamani IS NOT NULL AS iptal, surum`;
 const DUZENLI = `id, ad, kategori, firma_id AS "firmaId", hesap_id AS "hesapId", rtrim(para_birimi) AS "paraBirimi", tutar, kdv_orani AS "kdvOrani",
-  ayin_gunu AS "ayinGunu", aktif, surum`;
+  ayin_gunu AS "ayinGunu", aktif, ${zamanMetni('olusturma')} AS olusturma, surum`;
 const AYAR = `sirket_adi AS "sirketAdi", sektor, nakit_esigi AS "nakitEsigi", beklenen_aylik_satis AS "beklenenAylikSatis",
   beklenen_tahsil_gunu AS "beklenenTahsilGunu", risk_toleransi AS "riskToleransi", simulasyon_sayisi AS "simulasyonSayisi",
   cek_karsiliksiz_olasiligi AS "cekKarsiliksizOlasiligi", batik_gunu AS "batikGunu", anomali_esigi AS "anomaliEsigi",
