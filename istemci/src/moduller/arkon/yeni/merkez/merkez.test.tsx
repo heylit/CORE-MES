@@ -31,13 +31,13 @@ describe('Eski adresler (T2)', () => {
     expect(tasinanAdres('/kuyruk', '?emir=5', '')).toBe('/arkon/uretim?emir=5&bolum=kuyruk');
     expect(tasinanAdres('/arkon/planlama', '', '')).toBe('/arkon/uretim?bolum=kuyruk');
     expect(tasinanAdres('/kuyruk', '', '')).toBe('/arkon/uretim?bolum=kuyruk');
-    expect(tasinanAdres('/arkon/bakim', '', '')).toBe('/arkon/uretim?bolum=bakim');
+    expect(tasinanAdres('/arkon/bakim', '', '')).toBe('/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim');
     // 4713: Kalite onayı sayfası kalktı, sekmesi yoktur; adresi Hazırlık'a gider.
     expect(tasinanAdres('/arkon/kalite', '', '')).toBe('/arkon/hazirlik');
     expect(tasinanAdres('/arkon/kalite', '?emir=5', '#x')).toBe('/arkon/hazirlik?emir=5#x');
     expect(tasinanAdres('/arkon/tmi-yansimalari', '', '')).toBe('/arkon/raporlar?bolum=aktarim');
     // Bildirimdeki Üretim Anomalisi adresi günü taşır (anomali-zaman-akis.test.ts).
-    expect(tasinanAdres('/arkon/anomali', '?gun=2026-11-09', '#x')).toBe('/arkon/uretim?gun=2026-11-09&bolum=sapmalar#x');
+    expect(tasinanAdres('/arkon/anomali', '?gun=2026-11-09', '#x')).toBe('/arkon/raporlar?gun=2026-11-09&bolum=sapmalar#x');
     expect(tasinanAdres('/arkon/hazirlik', '?emir=5', '')).toBeNull();
   });
 
@@ -49,22 +49,22 @@ describe('Eski adresler (T2)', () => {
     expect(sayfaAdresi('hazirlik', 'P-1')).toBe('/arkon/hazirlik/P-1');
   });
 
-  it('yer imindeki Üretim Anomalisi adresi Üretim > Sapmalar\'ı günüyle açar', async () => {
+  it('yer imindeki Üretim Anomalisi adresi Raporlar > Sapmalar\'ı günüyle açar', async () => {
     sunucuKur(YONETICI);
     arkonAc('/arkon/anomali?gun=2026-11-09');
-    expect(await sekmesi(await bolum('Üretim'))).toBe('sapmalar');
-    expect(adres()).toBe('/arkon/uretim');
+    expect(await sekmesi(await bolum('Raporlar'))).toBe('sapmalar');
+    expect(adres()).toBe('/arkon/raporlar');
     expect(sorgu()).toBe('?gun=2026-11-09&bolum=sapmalar');
   }, 20000);
 });
 
 describe('Sekme görünürlüğü (T4, T5, T6)', () => {
   it('Üretim: her rol yalnız eski menüde gördüğü sayfanın sekmesini görür', () => {
-    expect(acikSekmeler('uretim', 'admin', ['sayfa.arkon', 'arkon.yonetici'])).toEqual(['pano', 'planlama', 'anomali', 'bakim']);
-    expect(acikSekmeler('uretim', 'lead', ['sayfa.arkon', 'arkon.amir'])).toEqual(['pano', 'planlama', 'anomali', 'bakim']);
-    expect(acikSekmeler('uretim', 'maint', ['sayfa.arkon', 'arkon.bakim'])).toEqual(['pano', 'bakim']);
+    expect(acikSekmeler('uretim', 'admin', ['sayfa.arkon', 'arkon.yonetici'])).toEqual(['pano', 'planlama']);
+    expect(acikSekmeler('uretim', 'lead', ['sayfa.arkon', 'arkon.amir'])).toEqual(['pano', 'planlama']);
+    expect(acikSekmeler('uretim', 'maint', ['sayfa.arkon', 'arkon.bakim'])).toEqual(['pano']);
     expect(acikSekmeler('uretim', 'quality', ['sayfa.arkon', 'arkon.kalite'])).toEqual(['pano']);
-    expect(acikSekmeler('uretim', 'prep', ['sayfa.arkon', 'arkon.hazirlik'])).toEqual(['pano', 'planlama', 'anomali']);
+    expect(acikSekmeler('uretim', 'prep', ['sayfa.arkon', 'arkon.hazirlik'])).toEqual(['pano', 'planlama']);
     // Kuyruk yetkisiyle gören operatör iş panosunu görür (4705), başka sekme yok (4082).
     expect(acikSekmeler('uretim', 'operator', ['sayfa.kuyruk'])).toEqual(['planlama']);
     expect(acikSekmeler('uretim', 'operator', ['sayfa.arkon', 'arkon.operator'])).toEqual([]);
@@ -78,8 +78,8 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
   });
 
   it('Raporlar: CORE\'a yazılamayanlar yalnız arkon.yansima-oku ile; sekmesi açık olmayan sayfanın maddesi görünmez', () => {
-    expect(acikSekmeler('raporlar', 'lead', ['sayfa.arkon', 'arkon.amir'])).toEqual(['raporlar']);
-    expect(acikSekmeler('raporlar', 'lead', ['sayfa.arkon', 'arkon.amir', 'arkon.yansima-oku'])).toEqual(['raporlar', 'aktarim']);
+    expect(acikSekmeler('raporlar', 'lead', ['sayfa.arkon', 'arkon.amir'])).toEqual(['raporlar', 'anomali', 'bakim']);
+    expect(acikSekmeler('raporlar', 'lead', ['sayfa.arkon', 'arkon.amir', 'arkon.yansima-oku'])).toEqual(['raporlar', 'anomali', 'bakim', 'aktarim']);
     expect(sekmeliGorunur('raporlar', ['sayfa.arkon', 'arkon.yansima-oku'], gorur('operator'))).toBe(true);
     expect(sekmeliGorunur('raporlar', ['sayfa.arkon', 'arkon.operator'], gorur('operator'))).toBe(false);
     expect(sekmeliGorunur('hazirlik', ['sayfa.arkon', 'arkon.amir'], gorur('lead'))).toBe(false);
@@ -90,29 +90,55 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
 
   it('ekrandaki sekme listesi paylaşılan sekme listesiyle aynı sırada', () => {
     expect(HAZIRLIK_BOLUMLERI.map((b) => b.sayfa)).toEqual(SEKMELI_SAYFALAR['hazirlik']);
-    // Günlük hedef Tablo'nun, İş panosu Sıra'nın kapısı ve sayfa yetkisiyle açılır; listede kendi anahtarları yoktur.
+    // Raporlar'daki Günlük hedef Tablo'nun, İş panosu Sıra'nın kapısı ve sayfa yetkisiyle açılır; listede kendi anahtarları yoktur.
     expect([...new Set(URETIM_BOLUMLERI.map((b) => b.sayfa))]).toEqual(SEKMELI_SAYFALAR['uretim']);
-    expect(RAPOR_BOLUMLERI.map((b) => b.sayfa)).toEqual(SEKMELI_SAYFALAR['raporlar']);
+    expect(RAPOR_BOLUMLERI.filter((b) => b.anahtar !== 'hedef').map((b) => b.sayfa)).toEqual(SEKMELI_SAYFALAR['raporlar']);
   });
 
   // 4714 D4b: hangi kişi hangi sekmeyi görür. İşlem kümeleri rollerin gerçek kümeleridir; son dördü tek işlemi eksik ya da fazla kişidir.
   it.each<[string, Role, Deneme['kullanici']['islemler'], string[]]>([
-    ['yönetici', 'admin', ['sayfa.arkon', 'arkon.yonetici', 'sayfa.kuyruk'], ['Tablo', 'Günlük hedef', 'İş panosu', 'Sıra', 'Sapmalar', 'Bakım']],
-    ['amir', 'lead', ['sayfa.arkon', 'arkon.amir', 'sayfa.kuyruk'], ['Tablo', 'Günlük hedef', 'İş panosu', 'Sıra', 'Sapmalar', 'Bakım']],
-    ['hazırlık', 'prep', ['sayfa.arkon', 'arkon.hazirlik'], ['Tablo', 'Günlük hedef', 'İş panosu', 'Sıra', 'Sapmalar']],
-    ['bakım', 'maint', ['sayfa.arkon', 'arkon.bakim'], ['Tablo', 'Günlük hedef', 'Bakım']],
-    ['kalite', 'quality', ['sayfa.arkon', 'arkon.kalite'], ['Tablo', 'Günlük hedef']],
-    ['operatör, Kuyruk yetkisiyle', 'operator', ['sayfa.kuyruk', 'arkon.operator'], []],
-    ['kalite, Kuyruk yetkisiyle', 'quality', ['sayfa.arkon', 'arkon.kalite', 'sayfa.kuyruk'], ['Tablo', 'Günlük hedef', 'İş panosu']],
-    ['bakım, Kuyruk yetkisiyle', 'maint', ['sayfa.arkon', 'arkon.bakim', 'sayfa.kuyruk'], ['Tablo', 'Günlük hedef', 'İş panosu', 'Bakım']],
-    ['telefondaki amir (sayfa.arkon düşer)', 'lead', ['arkon.amir', 'sayfa.kuyruk'], []],
+    ['yönetici', 'admin', ['sayfa.arkon', 'arkon.yonetici', 'sayfa.kuyruk'], ['Tablo', 'İş panosu', 'Sıra']],
+    ['amir', 'lead', ['sayfa.arkon', 'arkon.amir', 'sayfa.kuyruk'], ['Tablo', 'İş panosu', 'Sıra']],
+    ['hazırlık', 'prep', ['sayfa.arkon', 'arkon.hazirlik'], ['Tablo', 'İş panosu', 'Sıra']],
+    ['bakım', 'maint', ['sayfa.arkon', 'arkon.bakim'], ['Tablo']],
+    ['kalite', 'quality', ['sayfa.arkon', 'arkon.kalite'], ['Tablo']],
+    ['operatör, Kuyruk yetkisiyle', 'operator', ['sayfa.kuyruk', 'arkon.operator'], ['İş panosu']],
+    ['kalite, Kuyruk yetkisiyle', 'quality', ['sayfa.arkon', 'arkon.kalite', 'sayfa.kuyruk'], ['Tablo', 'İş panosu']],
+    ['bakım, Kuyruk yetkisiyle', 'maint', ['sayfa.arkon', 'arkon.bakim', 'sayfa.kuyruk'], ['Tablo', 'İş panosu']],
+    ['telefondaki amir (sayfa.arkon düşer)', 'lead', ['arkon.amir', 'sayfa.kuyruk'], ['İş panosu']],
   ])('sekme şeridi, %s', async (_ad, rol, islemler, beklenen) => {
     sunucuKur({ rol, kullanici: { id: 14, ad: 'Deneme Kişi', islemler: [...islemler, YENI_EKRAN_ISLEMI] } }, { uclar: { 'GET /arkon/is-takibi': ornekCevap([]) } });
     arkonAc('/arkon/uretim');
     const b = await bolum('Üretim');
-    // Tek sekmesi olana şerit çizilmez: gördüğü tek yer İş panosu'dur.
-    expect(await sekmesi(b)).toBe(beklenen.length ? 'tablo' : 'is-panosu');
-    expect(within(b).queryAllByRole('tab').map((t) => t.textContent)).toEqual(beklenen);
+    expect(await sekmesi(b)).toBe(beklenen[0] === 'Tablo' ? 'tablo' : 'is-panosu');
+    // Tek sekmesi olana şerit çizilmez.
+    expect(within(b).queryAllByRole('tab').map((t) => t.textContent)).toEqual(beklenen.length > 1 ? beklenen : []);
+  }, 20000);
+
+  // Raporlar'a taşınan sekmeler Üretim'deki yetkileriyle görünür (4714).
+  it.each<[string, Role, Deneme['kullanici']['islemler'], string[]]>([
+    ['yönetici', 'admin', ['sayfa.arkon', 'arkon.yonetici'], ['Özet', 'Günlük hedef', 'Sapmalar', 'Makine güvenilirliği']],
+    ['amir', 'lead', ['sayfa.arkon', 'arkon.amir'], ['Özet', 'Günlük hedef', 'Sapmalar', 'Makine güvenilirliği']],
+    ['hazırlık', 'prep', ['sayfa.arkon', 'arkon.hazirlik'], ['Özet', 'Günlük hedef', 'Sapmalar']],
+    ['bakım', 'maint', ['sayfa.arkon', 'arkon.bakim'], ['Özet', 'Günlük hedef', 'Makine güvenilirliği']],
+    ['kalite', 'quality', ['sayfa.arkon', 'arkon.kalite'], ['Özet', 'Günlük hedef']],
+  ])('Raporlar sekme şeridi, %s', async (_ad, rol, islemler, beklenen) => {
+    sunucuKur({ rol, kullanici: { id: 14, ad: 'Deneme Kişi', islemler: [...islemler, YENI_EKRAN_ISLEMI] } });
+    arkonAc('/arkon/raporlar');
+    const b = await bolum('Raporlar');
+    expect(await sekmesi(b)).toBe('raporlar');
+    expect(within(b).getAllByRole('tab').map((t) => t.textContent)).toEqual(beklenen);
+  }, 20000);
+
+  it.each([
+    ['hedef', '/arkon/raporlar', 'Raporlar', 'hedef', '?wc=1&bolum=hedef'],
+    ['sapmalar', '/arkon/raporlar', 'Raporlar', 'sapmalar', '?wc=1&bolum=sapmalar'],
+    ['bakim', '/arkon/uretim', 'Üretim', 'tablo', '?wc=1&bolum=tablo&satirlar=makine&sutunlar=bakim'],
+  ])('Üretim\'den kalkan sekmenin yer imi yeni yerini açar: %s', async (eski, yol, ad, sekme, beklenenSorgu) => {
+    sunucuKur(YONETICI);
+    arkonAc(`/arkon/uretim?wc=1&bolum=${eski}`);
+    expect(await sekmesi(await bolum(ad))).toBe(sekme);
+    expect([adres(), sorgu()]).toEqual([yol, beklenenSorgu]);
   }, 20000);
 
   it('4714: Sıra adresi, Tablo\'yu gören ama Sıra\'yı görmeyen kişide iş panosunu açar', async () => {
@@ -127,8 +153,8 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
     arkonAc('/arkon/uretim?bolum=sapmalar');
     const b = await bolum('Üretim');
     expect(await sekmesi(b)).toBe('tablo');
-    const serit = await within(b).findByRole('tablist', {}, { timeout: 10000 });
-    expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Tablo', 'Günlük hedef', 'Bakım']);
+    expect(within(b).queryAllByRole('tab')).toEqual([]);
+    expect(adres()).toBe('/arkon/uretim');
   }, 20000);
 
   // Arkon yetki matrisi Ayarlar'dan değişir: TMI işlemi dursa da sayfa yetkisi kapatılan sekme açılmaz (Test bakışı 4487 D1).
@@ -140,11 +166,11 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
     // _known: kayıtlı matris bu yetkiyi bilir; bilmediği yetki varsayılandan eklenirdi (yetkiMatrisi).
     const _known = [...new Set(Object.values(VARSAYILAN_YETKILER).flat())];
     sunucuKur(AMIR, { belgeler: { kv: [{ kimlik: 'perms', surum: 1, govde: { v: { lead, _known } } }] } });
-    arkonAc('/arkon/uretim?bolum=bakim');
-    const b = await bolum('Üretim');
-    expect(await sekmesi(b)).toBe('tablo');
+    arkonAc('/arkon/raporlar?bolum=guvenilirlik');
+    const b = await bolum('Raporlar');
+    expect(await sekmesi(b)).toBe('raporlar');
     const serit = await within(b).findByRole('tablist', {}, { timeout: 10000 });
-    expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Tablo', 'Günlük hedef', 'İş panosu', 'Sıra', 'Sapmalar']);
+    expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Özet', 'Günlük hedef', 'Sapmalar']);
   }, 20000);
 
   it('4713: kalite rolü eski onay adresleriyle Hazırlık\'a giremez, kendi giriş sayfasına (Üretim > Tablo) düşer', async () => {
@@ -171,7 +197,7 @@ const sekmeyeGec = async (b: HTMLElement, ad: RegExp, anahtar: string) => {
   await waitFor(() => { expect(b.querySelector('[data-bolum]')?.getAttribute('data-bolum')).toBe(anahtar); }, { timeout: 10000 });
 };
 
-describe('Üretim ortak şeridi (T18, T19)', () => {
+describe('Üretim ortak şeridi (T18)', () => {
   it('T18: bağlantı, saat, vardiya ve tesis çipleri sayfada bir kez; sekme değişince aynı şerit kalır, tesis seçimi Tablo ile Sıra arasında ortak', async () => {
     sunucuKur(YONETICI, { belgeler: tesisli });
     arkonAc('/arkon/uretim');
@@ -193,14 +219,8 @@ describe('Üretim ortak şeridi (T18, T19)', () => {
     expect(kuyrukTesis).toHaveLength(1);
     expect(within(kuyrukTesis[0]!).getByRole('button', { name: 'Montaj' }).getAttribute('aria-pressed')).toBe('true');
 
-    // Tesise göre süzmeyen sekmede çip yok; saat yine aynı.
-    await sekmeyeGec(b, /Bakım/, 'bakim');
-    await within(b).findByRole('group', { name: 'Bakım bölümü' }, { timeout: 10000 });
-    expect(within(b).queryByRole('group', { name: 'İş merkezi' })).toBeNull();
-    expect(b.querySelector('.tc-ay-saat')).toBe(saat);
   }, 30000);
 
-  // Tablo'yu gören Günlük hedef'i de görür (4640); tek sekmeli kişi yalnız Kuyruk yetkisiyle girendir.
   it('T18 tek sekme: yalnız İş panosu\'nu gören kişide sekme şeridi yok, ortak şerit (saat, bağlantı) yine bir kez', async () => {
     const KUYRUKCU: Deneme = { rol: 'operator', kullanici: { id: 12, ad: 'Deneme Kuyrukcu', islemler: ['sayfa.kuyruk', YENI_EKRAN_ISLEMI] } };
     sunucuKur(KUYRUKCU, { belgeler: tesisli, uclar: { 'GET /arkon/is-takibi': ornekCevap([ornekIs({ isEmriId: 1 })]) } });
@@ -216,22 +236,6 @@ describe('Üretim ortak şeridi (T18, T19)', () => {
     expect(within(b).queryByRole('group', { name: 'İş merkezi' })).toBeNull();
     expect(b.querySelector('.tc-ay-bant')).toBeNull();
   }, 30000);
-
-  it('T19: Bakım iç çipleri Arızalar, Periyodik bakım ve Makine güvenilirliği bugünkü içerikle açılır', async () => {
-    sunucuKur(YONETICI, { belgeler: tesisli });
-    arkonAc('/arkon/uretim?bolum=bakim');
-    const b = await bolum('Üretim');
-    const cipler = await within(b).findByRole('group', { name: 'Bakım bölümü' }, { timeout: 10000 });
-    expect(within(cipler).getAllByRole('button').map((x) => x.textContent)).toEqual(['Arızalar', 'Periyodik bakım', 'Makine güvenilirliği']);
-    expect(within(cipler).getByRole('button', { name: 'Arızalar' }).getAttribute('aria-pressed')).toBe('true');
-    expect(await within(b).findByRole('button', { name: /Arıza kaydı aç/ }, { timeout: 10000 })).toBeTruthy();
-    fireEvent.click(within(cipler).getByRole('button', { name: 'Periyodik bakım' }));
-    expect(within(cipler).getByRole('button', { name: 'Periyodik bakım' }).getAttribute('aria-pressed')).toBe('true');
-    expect(within(b).queryByRole('button', { name: /Arıza kaydı aç/ })).toBeNull();
-    fireEvent.click(within(cipler).getByRole('button', { name: 'Makine güvenilirliği' }));
-    expect(within(cipler).getByRole('button', { name: 'Makine güvenilirliği' }).getAttribute('aria-pressed')).toBe('true');
-    expect(b.querySelector('.tc-ay-bant')).toBeNull();
-  }, 30000);
 });
 
 describe('Raporlar ve Hazırlık ortak şeridi (T22)', () => {
@@ -245,6 +249,12 @@ describe('Raporlar ve Hazırlık ortak şeridi (T22)', () => {
     expect(within(b).getAllByRole('button', { name: 'Tema değiştir' })).toHaveLength(1);
     await waitFor(() => { expect(b.querySelector('.tc-ay3-sayfa[data-ortak-serit]')).not.toBeNull(); }, { timeout: 10000 });
     expect(b.querySelector('.tc-ay-bant')).toBeNull();
+    // Tesis çipleri yalnız tesise göre süzen sekmededir.
+    await sekmeyeGec(b, /Günlük hedef/, 'hedef');
+    expect(within(b).getAllByRole('group', { name: 'İş merkezi' })).toHaveLength(1);
+    await sekmeyeGec(b, /Makine güvenilirliği/, 'guvenilirlik');
+    await within(b).findByRole('table', { name: 'Makine güvenilirliği' }, { timeout: 10000 });
+    expect(within(b).queryByRole('group', { name: 'İş merkezi' })).toBeNull();
     await sekmeyeGec(b, /CORE'a yazılamayanlar/, 'aktarim');
     expect(b.querySelector('.tc-ay-saat')).toBe(saat);
     expect(b.querySelector('.tc-ay-bant')).toBeNull();

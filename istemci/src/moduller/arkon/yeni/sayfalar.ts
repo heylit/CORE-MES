@@ -49,16 +49,17 @@ export interface SayfaTanimi {
 export const SAYFALAR = {
   operator: { ekran: parca(operator, 'Operator'), baslik: 'Üretim Terminali', simge: 'gauge', islem: 'sayfa.uretim-terminali', ayri: true },
   onizle: { ekran: parca(operator, 'Onizleme'), ust: 'hazirlik' },
-  // 4487, 4714: Tablo (pano), Sıra ve iş panosu (planlama), Anomali ve Bakım Üretim'in sekmesidir (SEKMEDEKI_SAYFA). Kayıt kalır:
+  // 4487, 4714: Tablo (pano), Sıra ve iş panosu (planlama) Üretim'in, Sapmalar (anomali) ve Makine güvenilirliği (bakim)
+  // Raporlar'ın sekmesidir (SEKMEDEKI_SAYFA). Kayıt kalır:
   // sayfa yetkisi ve açılabilirlik bu anahtarlarla sorulur.
   pano: { ust: 'uretim' },
   planlama: { ust: 'uretim' },
   kuyruk: { ekran: parca(pano, 'Kuyruk'), baslik: 'Kuyruk', simge: 'layers', islem: 'sayfa.kuyruk', ayri: true },
   hazirlik: { ekran: parca(merkez, 'HazirlikMerkezi') },
-  anomali: { ust: 'uretim' },
+  anomali: { ust: 'raporlar' },
   // Menüde yoktur; Ayarlar'daki "PDF ve 3B okuma" kartından açılır, sekmesi Ayarlar'dır.
   cizim: { ekran: parca(cizim, 'Cizim'), ust: 'ayarlar' },
-  bakim: { ust: 'uretim' },
+  bakim: { ust: 'raporlar' },
   raporlar: { ekran: parca(merkez, 'Raporlar') },
   uretim: { ekran: parca(merkez, 'Uretim') },
   ayarlar: { ekran: parca(ayarlar, 'Ayarlar') },

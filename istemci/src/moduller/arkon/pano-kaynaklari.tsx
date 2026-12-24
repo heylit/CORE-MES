@@ -37,7 +37,7 @@ const Kalite = kaynakOzet((o) => ozetKalemi(o, 'kaliteBekleyen', {
 }));
 const Bakim = kaynakOzet((o) => ozetKalemi(o, 'bakimAcik', {
   baslik: (n) => `${n.toLocaleString('tr-TR')} açık arıza`, ayrinti: 'Kapanmamış arıza kaydı', aciliyet: 'bekliyor',
-  yol: '/arkon/uretim?bolum=bakim', eylem: 'Aç', neden: 'Arızalı tezgâh üretim yapamıyor.',
+  yol: '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim', eylem: 'Aç', neden: 'Arızalı tezgâh üretim yapamıyor.',
 }));
 
 // Operatörün günü: Özetim kartının verisi ölçü olarak. Plan, Üretim Anomalisi'nin kişi hesabıdır (basari.beklenen).

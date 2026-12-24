@@ -69,7 +69,7 @@ describe('istasyonlar ana sayfa kartları (#483)', () => {
 
   it('IS22: bakım rolü istasyonlar sayfası olmadan duran makineyi görür ve Arkon bakım ekranına gider', async () => {
     kur(['sayfa.arkon', 'arkon.bakim']);
-    await waitFor(() => expect(kart('Duran makine')?.getAttribute('href')).toBe('/arkon/uretim?bolum=bakim'));
+    await waitFor(() => expect(kart('Duran makine')?.getAttribute('href')).toBe('/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim'));
     expect(kart('Duran makine')?.textContent).toContain('2 arıza, 1 bakım');
   });
 

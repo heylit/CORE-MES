@@ -476,8 +476,8 @@ const belgeYazmalari = (l: readonly string[]) => l.filter((y) => /^POST \/api\/a
 
 // 4487: eski sayfalar sekmedir; her sekme kendi adresiyle (?bolum=) açılır.
 for (const [parca, sayfalar] of [
-  ['A3 Üretim sekmeleri', [['uretim?bolum=tablo', 'Üretim', 'tablo'], ['uretim?bolum=is-panosu', 'Üretim', 'is-panosu'], ['uretim?bolum=kuyruk', 'Üretim', 'kuyruk'], ['uretim?bolum=sapmalar', 'Üretim', 'sapmalar'], ['uretim?bolum=bakim', 'Üretim', 'bakim']]],
-  ['A4 Raporlar', [['raporlar', 'Raporlar', 'raporlar'], ['raporlar?bolum=aktarim', 'Raporlar', 'aktarim']]],
+  ['A3 Üretim sekmeleri', [['uretim?bolum=tablo', 'Üretim', 'tablo'], ['uretim?bolum=is-panosu', 'Üretim', 'is-panosu'], ['uretim?bolum=kuyruk', 'Üretim', 'kuyruk']]],
+  ['A4 Raporlar', [['raporlar', 'Raporlar', 'raporlar'], ['raporlar?bolum=hedef', 'Raporlar', 'hedef'], ['raporlar?bolum=sapmalar', 'Raporlar', 'sapmalar'], ['raporlar?bolum=guvenilirlik', 'Raporlar', 'guvenilirlik'], ['raporlar?bolum=aktarim', 'Raporlar', 'aktarim']]],
 ] as const) {
   test.describe(parca, () => {
     for (const [anahtar, ad, sekme] of sayfalar) {
@@ -506,7 +506,7 @@ test.describe('4487 D4 Üretim ortak şeridi', () => {
       await ac('/arkon/uretim?bolum=tablo');
       const bolum = page.getByRole('region', { name: 'Üretim' });
       await expect(bolum.locator('[data-bolum="tablo"]')).toBeVisible();
-      for (const sekme of ['Tablo', 'İş panosu', 'Sıra', 'Sapmalar', 'Bakım']) {
+      for (const sekme of ['Tablo', 'İş panosu', 'Sıra']) {
         await bolum.getByRole('tab', { name: sekme }).click();
         await expect(bolum.getByRole('tab', { name: sekme })).toHaveAttribute('aria-selected', 'true');
         await expect(bolum.locator('.tc-ay-saat')).toHaveCount(1);
@@ -516,7 +516,6 @@ test.describe('4487 D4 Üretim ortak şeridi', () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), sekme).toBeLessThanOrEqual(0);
         expect(await page.locator('main.tc-kabuk-icerik').evaluate((e) => e.scrollWidth - e.clientWidth), sekme).toBeLessThanOrEqual(0);
       }
-      await expect(bolum.getByRole('group', { name: 'Bakım bölümü' }).getByRole('button')).toHaveText(['Arızalar', 'Periyodik bakım', 'Makine güvenilirliği']);
       expect(belgeYazmalari(ag.yazmalar)).toEqual([]);
       expect(ag.hatalar).toEqual([]);
     });
@@ -543,12 +542,12 @@ test.describe('4487 D6 Raporlar ortak şeridi ve Hazırlık', () => {
   }
 });
 
-// 4487 D5: Bakım ve Raporlar sekmesi A4 sayfa dosyasını doğrudan yükler; A4 stil dosyası (kalite.css, tc-ay4-) sekmeyle gelir.
+// 4487 D5: Makine güvenilirliği ve Raporlar sekmesi A4 sayfa dosyasını doğrudan yükler; A4 stil dosyası (kalite.css, tc-ay4-) sekmeyle gelir.
 test('4487 D5 A4 sekmeleri kendi stil dosyasıyla açılır', async ({ page, ag, ac }) => {
   const a4Stili = () => page.evaluate(() => [...document.styleSheets].some((s) => {
     try { return [...s.cssRules].some((r) => r.cssText.includes('.tc-ay4-tablo-kutu')); } catch { return false; }
   }));
-  for (const [adres, ad, sekme] of [['uretim?bolum=bakim', 'Üretim', 'bakim'], ['raporlar', 'Raporlar', 'raporlar']] as const) {
+  for (const [adres, ad, sekme] of [['raporlar?bolum=guvenilirlik', 'Raporlar', 'guvenilirlik'], ['raporlar', 'Raporlar', 'raporlar']] as const) {
     await page.goto('about:blank');
     await ac(`/arkon/${adres}`);
     await expect(page.getByRole('region', { name: ad }).locator(`[data-bolum="${sekme}"]`)).toBeVisible();
@@ -728,7 +727,7 @@ test.describe('541 Üretim ve Üretim Terminali eski adreste', () => {
 // Kuyruk'un ayrı ekranı yoktur; Kuyruk yetkisi İş panosu'nu açar.
 // Ölçü tek genişlikte alınır: görünürlük genişliğe bağlı değildir.
 // 4487: Hazırlık, Üretim ve Raporlar sekmelidir; açılan sekmeler `sayfa:sekme` diye sayılır (eski sayfa -> sekme: pano uretim:tablo,
-// planlama uretim:kuyruk, anomali uretim:sapmalar, bakim uretim:bakim, hazirlik hazirlik:isler,
+// planlama uretim:kuyruk, anomali raporlar:sapmalar, bakim raporlar:guvenilirlik, hazirlik hazirlik:isler,
 // raporlar raporlar:raporlar; CORE'a yazılamayanlar raporlar:aktarim, eski menüde yalnız arkon.yansima-oku ile görünen TMI ekranı).
 const HAZIRLIK_SAYFALARI = ['hazirlik', 'uretim', 'raporlar', 'cizim', 'ayarlar'] as const;
 const AYRI_SAYFALAR = [['operator', '/uretim-terminali']] as const;
@@ -752,12 +751,12 @@ async function acikSekmeler(page: Page, sayfa: string): Promise<string[]> {
 
 // Operatör Kuyruk yetkisiyle iş panosunu açar (4082, 4705).
 const YENIDE_ACILAN: Readonly<Record<Hesap, readonly string[]>> = {
-  'ornek.yonetici': ['hazirlik', 'hazirlik:isler', 'uretim', 'uretim:tablo', 'uretim:hedef', 'uretim:is-panosu', 'uretim:kuyruk', 'uretim:sapmalar', 'uretim:bakim', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'cizim', 'ayarlar', 'operator'],
-  'ornek.mudur': ['uretim', 'uretim:tablo', 'uretim:hedef', 'uretim:is-panosu', 'uretim:kuyruk', 'uretim:sapmalar', 'uretim:bakim', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'ayarlar', 'operator'],
-  'ornek.planlama': ['hazirlik', 'hazirlik:isler', 'uretim', 'uretim:tablo', 'uretim:hedef', 'uretim:is-panosu', 'uretim:kuyruk', 'uretim:sapmalar', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'cizim', 'ayarlar'],
+  'ornek.yonetici': ['hazirlik', 'hazirlik:isler', 'uretim', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:guvenilirlik', 'raporlar:aktarim', 'cizim', 'ayarlar', 'operator'],
+  'ornek.mudur': ['uretim', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:guvenilirlik', 'raporlar:aktarim', 'ayarlar', 'operator'],
+  'ornek.planlama': ['hazirlik', 'hazirlik:isler', 'uretim', 'uretim:tablo', 'uretim:is-panosu', 'uretim:kuyruk', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'raporlar:sapmalar', 'raporlar:aktarim', 'cizim', 'ayarlar'],
   'ornek.operator1': ['uretim', 'uretim:is-panosu', 'operator'],
   'ornek.operator2': ['uretim', 'uretim:is-panosu', 'operator'],
-  'ornek.kalite': ['uretim', 'uretim:tablo', 'uretim:hedef', 'raporlar', 'raporlar:raporlar', 'ayarlar', 'operator'],
+  'ornek.kalite': ['uretim', 'uretim:tablo', 'raporlar', 'raporlar:raporlar', 'raporlar:hedef', 'ayarlar', 'operator'],
   'ornek.depo': ['operator'],
   'ornek.satis': [],
   'ornek.satinalma': [],

@@ -114,7 +114,7 @@ function Bugun({ sekme }: { sekme: ReactNode }) {
 
   const sayi = a ? isaretliSayisi(a.istasyonlar) : null;
   const veriYok = a ? a.istasyonlar.every(verisiz) : false;
-  const ek = sayi === null ? null : sayi > 0 ? <Cip renk="stop">{`${sayi} istasyon eksik`}</Cip> : <Cip renk={veriYok ? 'idle' : 'run'}>{veriYok ? 'Veri yok' : 'Eksik yok'}</Cip>;
+  const ek = sayi === null ? null : sayi > 0 ? <Cip renk="stop">{`${sayi} istasyon geride`}</Cip> : <Cip renk={veriYok ? 'idle' : 'run'}>{veriYok ? 'Veri yok' : 'Geride istasyon yok'}</Cip>;
   const kapali = [...(a ? kapaliKurallar(a.esikler) : []), ...(z ? kapaliZamanKurallari(z.esikler) : []), ...(e ? kapaliEksikKurallari(e.esikler) : [])];
   return (
     <SayfaCercevesi simge="alert" baslik="Üretim Anomalisi" renk="stop" ek={ek}>

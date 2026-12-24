@@ -322,8 +322,10 @@ describe('Üretim tablosu (4714)', () => {
   }, 30000);
 
   it('bakım penceresi ve TV: bakım ve duruşlar bütün makineleri gösterir; TV modu tabloyu ekrana yayar, Escape kapatır', async () => {
-    const { b } = await ac(ornekCevap(), undefined, { belgeler: BELGELER });
-    fireEvent.click(within(b).getByRole('button', { name: 'Bakım ve planlı duruşlar' }));
+    const { b } = await ac(ornekCevap(), '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim', { belgeler: BELGELER });
+    const dugme = within(b).getByRole('button', { name: 'Bakım ve planlı duruşlar' });
+    expect(dugme.textContent).toBe('Bakım');
+    fireEvent.click(dugme);
     const p = await screen.findByRole('dialog', { name: 'Bakım ve planlı duruşlar' });
     await within(p).findByText('Başka makinenin arızası');
     fireEvent.click(within(p).getByRole('button', { name: 'Planlı duruşlar' }));

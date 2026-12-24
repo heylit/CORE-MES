@@ -155,7 +155,7 @@ export function UretimPanosu() {
             sol: araclar, ...(izgara.arama ? { arama: izgara.arama } : {}), gorunum: izgara.gorunum, csv: { ad: 'uretim-tablosu', satirlar: izgara.satirlar },
             sag: tv ? <Dugme simge="expand" onClick={tvDegistir}>TV modundan çık</Dugme> : (
               <>
-                {cevap.bakim !== null || duruslar ? <Dugme simge="wrench" aria-label="Bakım ve planlı duruşlar" title="Bakım ve planlı duruşlar" onClick={() => pencereYaz({ tur: 'bakim' })} /> : null}
+                {cevap.bakim !== null || duruslar ? <Dugme simge="wrench" aria-label="Bakım ve planlı duruşlar" title="Bakım ve planlı duruşlar" onClick={() => pencereYaz({ tur: 'bakim' })}>{kume === 'bakim' ? 'Bakım' : undefined}</Dugme> : null}
                 {dar ? null : <Dugme simge="expand" aria-label="TV modu" title="TV modu" onClick={tvDegistir} />}
               </>
             ),

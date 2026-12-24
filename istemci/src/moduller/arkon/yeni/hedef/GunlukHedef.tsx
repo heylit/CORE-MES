@@ -8,7 +8,7 @@ import { hedefSayaci, type HedefToplami } from '#paylasilan/uretim-hedefi.ts';
 import { oranDisi, yapilanDegeri, yapilanYok } from '../uretim-panosu/kurallar.ts';
 import './hedef.css';
 
-// 4640: Üretim > Günlük hedef. Her makine ve kişi için o günkü canlı plana ve vardiyaya göre planlanan hedef, iş başlayınca hazırlık
+// 4640: Raporlar > Günlük hedef. Her makine ve kişi için o günkü canlı plana ve vardiyaya göre planlanan hedef, iş başlayınca hazırlık
 // dahil kalan vardiyadan kesinleşen hedef. Sayılar sunucuda ortak hesapla (paylasilan/uretim-hedefi.ts) çıkar; ekran yalnız gösterir.
 type Tur = 'makine' | 'kisi';
 const YOK = '—';
@@ -103,6 +103,7 @@ export function GunlukHedef() {
   );
   return (
     <section className="tc-gh" aria-label="Günlük hedef">
+      <h2 className="tc-gizli-etiket">Günlük hedef</h2>
       <dl className="tc-gh-ozet" aria-label="Günün hedefi">
         <div><dt>Planlanan</dt><dd>{bekliyor ? '…' : sayi(toplam((h) => h.planlanan))}</dd></div>
         <div><dt>Kesin hedef</dt><dd>{bekliyor ? '…' : sayi(toplam((h) => h.kesin))}</dd></div>

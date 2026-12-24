@@ -10,7 +10,7 @@ import { gunlukHedefler, kaynakAnahtari, kayitlariUret, kayittanSatirlar, type A
 import * as sorgular from './sorgular.ts';
 import { tarihEkle } from './kurallar.ts';
 
-// 4640: Üretim > Günlük hedef. Girdiler sahibi modüllerin disari.ts'inden okunur (plan yeri, takvim, adım, sayım, atama); hesap saf
+// 4640: Raporlar > Günlük hedef. Girdiler sahibi modüllerin disari.ts'inden okunur (plan yeri, takvim, adım, sayım, atama); hesap saf
 // kurallardadır. Bugün ve ileri okumada hesaplanır; geçmiş gün kayıttan (D5). Okuma yazmaz; kaydı zamanlanmış iş yazar.
 const ms = (t: string | Date): number => (t instanceof Date ? t.getTime() : Date.parse(t));
 const sayi = (v: string | null): number | null => (v === null ? null : Number(v));

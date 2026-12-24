@@ -23,7 +23,7 @@ const saat = (ss: string, gun = TARIH): string => `${gun}T${ss}:00+03:00`;
 
 interface Cevap<T = unknown> { durum: number; govde: T }
 
-// 4640: Üretim > Günlük hedef okuma ucu. Plan yeri olan makine satırında iş görünür; Pano yetkisi olmayan 403, oturumsuz 401.
+// 4640: Raporlar > Günlük hedef okuma ucu. Plan yeri olan makine satırında iş görünür; Pano yetkisi olmayan 403, oturumsuz 401.
 describe('arkon günlük hedef (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
