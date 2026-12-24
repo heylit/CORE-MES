@@ -1,14 +1,15 @@
 # Canlı kurulum: HTTPS (2275-1 a; kart #175'in yerine)
 
 Kullanıcı kararı (16.10.2026, "Zorunlu HTTPS"): canlıda bağlantı her zaman HTTPS'tir. 08.11.2026 kararı (2275-1 a): HTTPS'i uygulamanın kendisi
-bitirir; ters vekil gerekmez. Sertifika kurum sertifika otoritesinin (AD CS) ad ve IP kısıtlı ara CA'sından verilir (2280-1).
+bitirir; ters vekil gerekmez. Sertifika genel (herkesçe güvenilen) bir
+otoriteden alınır; cihazlara kök sertifika yüklenmez (23.12.2026 kararı, 2280-1'in yerine).
 Geliştirme makinesindeki `npm run baslat` bugünkü gibi kalır.
 
 ## Yerleşim
 
 ```
-telefon / bilgisayar --HTTPS (kurum CA)--> sunucunun arayüz kapısı (4101; ekran dosyaları ve /api)
-                                            --aynı süreç--> API (127.0.0.1:4100)
+telefon / bilgisayar --HTTPS (genel sertifika)--> sunucunun arayüz kapısı (4101; ekran dosyaları ve /api)
+                                                  --aynı süreç--> API (127.0.0.1:4100)
 ```
 
 - `.env`'de `TMIV2_ORTAM=canli`. Bu kipte:
@@ -24,21 +25,22 @@ telefon / bilgisayar --HTTPS (kurum CA)--> sunucunun arayüz kapısı (4101; ekr
 
 ## Sertifika
 
-1. Bilgi işlem kurum CA'sının ad ve IP kısıtlı ara CA'sından sunucu sertifikası verir (2280-1). Sertifikada telefonların yazacağı ad
-   "Subject Alternative Name" olarak bulunur (ör. `DNS:tmi.kurum.local`); süre en çok 825 gündür. Adımlar ve telefona kök yükleme `kurulum/https.md`.
+1. Bilgi işlem, şirketin alan adındaki bir ad için (ör. `mes.sirket.example`) ücretli genel sertifikayı DNS doğrulamasıyla alır.
+   Sunucu internete açılmaz ve çıkmaz. Adımlar, yenileme ve eski adresten geçiş `kurulum/https.md` "Genel sertifikayla".
 2. Sertifika (ara sertifika aynı dosyada, altta) ve parolasız anahtar PEM olarak sunucuda bir klasöre konur; klasörü yalnız servis hesabı okur.
 3. `.env`'e yazılır:
    ```
    TMIV2_ORTAM=canli
    TMIV2_ONIZLEME_ADRESI=<sunucunun IP'si>
-   TMIV2_HTTPS_SERTIFIKA=D:\TMIV2-SERTIFIKA\tmi.crt
-   TMIV2_HTTPS_ANAHTAR=D:\TMIV2-SERTIFIKA\tmi.key
+   TMIV2_HTTPS_SERTIFIKA=D:\TMIV2-SERTIFIKA\genel\mes-chain.pem
+   TMIV2_HTTPS_ANAHTAR=D:\TMIV2-SERTIFIKA\genel\mes-key.pem
    ```
    Biri eksikse, dosya okunamıyorsa ya da sertifika ile anahtar birbirine ait değilse sunucu Türkçe iletiyle açılmaz.
-4. Telefonlar ve bilgisayarlar IP ile değil sertifikadaki adla girer (`https://tmi.kurum.local:4101`): HSTS yalnız adla çalışır, tarayıcı IP'de yok sayar.
+4. Telefonlar ve bilgisayarlar IP ile değil sertifikadaki adla girer (`https://mes.sirket.example:4101`): HSTS yalnız adla çalışır, tarayıcı IP'de yok sayar.
    Ad kurum DNS'inde sunucunun IP'sine çözülmelidir (bilgi işlem).
-5. Bitiş Güvenlik Merkezi > Durum > Sunucu durumu kartında görünür; son 30 günde uyarı verir. Yenileme: yeni sertifika aynı yollara konur,
-   uygulama mesai dışında yeniden başlatılır; telefonlara dokunulmaz (kök aynı kaldıkça).
+5. Bitiş Güvenlik Merkezi > Durum > Sunucu durumu kartında görünür; son 30 günde uyarı verir. Yenileme elledir
+   (yılda en az dört kez, adımlar `kurulum/https.md`):
+   yeni sertifika aynı yollara konur, uygulama mesai dışında yeniden başlatılır; telefonlara dokunulmaz.
 
 ## Seçenek: ters vekil
 

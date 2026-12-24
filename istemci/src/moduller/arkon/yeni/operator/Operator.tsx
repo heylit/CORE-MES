@@ -84,15 +84,16 @@ import { analizIstegi, ozetimIstegi, uzakModIstegi } from './hesap-istekleri.ts'
 import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
 import { BAGLANTISIZ_TESLIM, etiketinYerelKarti, KART_DEGIL_ILETISI, KART_YOK_ILETISI, TESLIM_YETKISIZ_ILETISI, terminalOkutmasi, type TerminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti, useElOkuyucu } from './el-okuyucu.ts';
 import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
+import { beklenenAdimMetni, bekleyenIsMetni, ekrandakiBekleyen, siradakiIs, useSiraTakibi } from './siradaki-is.ts';
 import {
   DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, eksikTakimTabanlari, hazirlikMetni,
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, NUMUNE_KART_TESLIMI_OLAYI, ilkParcaKalemleri, ilkParcaKapisi, uzakKendiligindenAcilir, isSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni, kararOzeti, olcumuGeriAl, kontrolTakvimi, numuneAraligi, etkinIsSirasi, bekleyenHaller, bekleyenSayimlar, gitmemisSayimVar, kuyrukSonrasiOkunur, bittiIsaretiniKaldir, paketleriBirlestir, simgeSec, bekletmeGorevi, bekletmeNotu, BEKLEMEDE_KAPALI,
   sonucBelgesi, takimUyarilari, tonAdi, uyariAnahtari, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, sayilmamisAdet, sayimKaydiKimligi, sayimsizBitirme, fazlaMetni, FAZLA_ARTI, HEDEF_DOLDU_BITIR, PARCA_YOK_BITIR, hedefiSifirMi, hedefDoluMu, tmiIlkParcaGerekli,
   type EkranSekmesi,
   hataliNedenleri, hataliUstSiniri, hedefteDuranHatali, sekmeKarari,
-  acilisIsSirasi, emirdeSeciliMakineler, isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
+  acilisIsSirasi, ekrandakiBiteniTut, emirdeSeciliMakineler, isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimAdedi, bildirimGorevi, gecerliIletiler, numuneBildirimi, pencereBildirimleri, rozetYazisi, tekilIletiler, yuzenBildirimVarMi,
-  cubukDugmeleri, GERI_AL_TUS_MS, devirBasligi, devirNotuAnahtari, ESKI_DEVIR_NOTU, gosterilecekDevir, sunucuIsEmriId, vardiyaBasiKayittan, vardiyaHedefiSatiri, sabitDugmeler, DEVAM_ET, eksikBittiMi, geriAlmaAni, tmiIsEmriId, simdiTekrariMi, tekTusDuzeni, tonDurumu, telefonSekmeleri, gorunumSekmesi, BOS_ISTASYON,
+  cubukDugmeleri, GERI_AL_TUS_MS, devirBasligi, devirNotuAnahtari, ESKI_DEVIR_NOTU, gosterilecekDevir, sunucuIsEmriId, tmiOpNo, vardiyaBasiKayittan, vardiyaHedefiSatiri, sabitDugmeler, DEVAM_ET, eksikBittiMi, geriAlmaAni, tmiIsEmriId, simdiTekrariMi, tekTusDuzeni, tonDurumu, telefonSekmeleri, gorunumSekmesi, BOS_ISTASYON,
   cagriIletisiHaliYaz, type DevirNotu, type HizliYanit,
 } from './kurallar.ts';
 import {
@@ -277,6 +278,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   }
   const aiRef = useRef(0);
   aiRef.current = ai;
+  // Ekrandaki işi operatör mü seçti, açılışta ya da iş listeden düşünce kuyruğun başı mı geldi.
+  const kendiligindenAcildi = useRef(true);
   const islerRef = useRef(isler);
   islerRef.current = isler;
   // İşin son bildirilen durum değişikliğinden önceki hâli: CORE değişikliği reddederse iş buna döner.
@@ -560,9 +563,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     islerYaz((prev) => {
       const etkin = prev[aiRef.current];
       const etkinAnahtar = etkin ? siraAnahtari(etkin) : null;
-      const nx = takimli(kmKararli(numuneli(paketleriBirlestir(prev, pk, rs, MACHINE, onizleme, vardiyaBasiRef.current, cihazMakinesi, gitmemis, bekleyen, haller))));
+      const okunan = takimli(kmKararli(numuneli(paketleriBirlestir(prev, pk, rs, MACHINE, onizleme, vardiyaBasiRef.current, cihazMakinesi, gitmemis, bekleyen, haller))));
+      const nx = pv ? okunan : ekrandakiBiteniTut(okunan, etkin, rs, vardiyaBasiRef.current);
       const idx = pv ? 0 : etkinIsSirasi(nx, siraAnahtari, etkinAnahtar, aiRef.current);
       if (idx !== aiRef.current) setTimeout(() => aiYaz(idx), 0);
+      if (etkinAnahtar !== null && !nx.some((x) => siraAnahtari(x) === etkinAnahtar)) kendiligindenAcildi.current = true;
       // 4695: bitişi CORE'da geri alınan ekrandaki iş açılır; duraklama kaydını sunucu yazdı, buradan ikincisi gitmez.
       if (etkin && etkin.state === 'done' && nx[idx]?.state === 'paused' && siraAnahtari(nx[idx]) === etkinAnahtar) autoRef.current.state = true;
       return nx;
@@ -744,6 +749,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const [gecis, gecisYaz] = useState<{ i: number; sonra?: () => void } | null>(null);
   // Başka işe geçiş: başka çalışan iş varsa sorulur (684), yoksa doğrudan geçilir.
   const isGecIste = (i: number, sonra?: () => void) => {
+    kendiligindenAcildi.current = false;
     if (i === ai) { sonra?.(); return; }
     if (!pv && gecisteDuraklatilacaklar(isler, i).length) { gecisYaz({ i, ...(sonra ? { sonra } : {}) }); ovYaz('gecis'); return; }
     isGec(i); mvYaz('prod'); sinceKaydiYaz(BOS_SURE); sonra?.();
@@ -865,7 +871,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Kişi kartı terminalin değildir: istasyonda kişiyi kabuk değiştirir (1898 a).
   // 1908 a: lot ya da malzeme etiketi çalışan işin rota girdisiyle karşılaştırılır; yalnız gösterilir, kayıt yazılmaz. Girdisi
   // bilinmeyen iş (rota girdisiz, yetkisiz ya da ağ yok) bugünkü gibi panele yönlendirir.
-  const { girdiler, istasyonId: girdiIstasyonu } = useIsGirdileri(pv ? null : MACHINE, tmiEmirId(o.pkg));
+  const { girdiler, istasyonId: girdiIstasyonu } = useIsGirdileri(pv ? null : MACHINE, tmiEmirId(o.pkg), tmiOpNo(o.pkg));
   // 4876: Başlat'ın söyleyeceği eksik, basmadan önce; okuma istek açmaz.
   const baslamadi = o.state === 'queued' || o.state === 'setup';
   const baslatmaMalzeme = useBaslatmaMalzemesi(pv || !baslamadi ? null : MACHINE, tmiEmirId(o.pkg));
@@ -1109,7 +1115,17 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (numuneSesi.current === 0) numuneSesi.current = an;
     else if (an - numuneSesi.current >= NUMUNE_SESI_MS) { numuneSesi.current = an; bip('due'); }
   }, [bes, dueKey, o.pendingReq]);
-  const nextOrder = isler.find((x, i) => i !== ai && x.state === 'queued');
+  const { takip: siraTakibi, guncel: siraGuncel } = useSiraTakibi(!pv && MACHINE && isler.some((x) => x.state === 'queued' && tmiIsEmriId(x.pkg) !== null) ? MACHINE : null, `${siraAnahtari(o)}:${o.state}`);
+  const siradaki = siradakiIs(isler, ai, siraTakibi);
+  const nextOrder = isler[siradaki.sira];
+  const bekleyenAdim = ekrandakiBekleyen(isler, ai, siraTakibi);
+  // Liste yenilenince, vardiya değişince ya da terminal yeniden açılınca biten iş listeden düşer ve kuyruğun başı ekrana gelir; o iş önceki adımını bekliyorsa sırası gelmiş iş açılır.
+  // Operatörün listeden ya da kartla açtığı iş değiştirilmez.
+  useEffect(() => {
+    if (!siraGuncel || !kendiligindenAcildi.current || ov !== null) return;
+    kendiligindenAcildi.current = false;
+    if (bekleyenAdim !== null && o.state === 'queued' && siradaki.sira >= 0) aiYaz(siradaki.sira);
+  }, [siraTakibi, siraGuncel, ov, ai]);
   const siraRef = useRef<string[]>([]);
   const [ondeNo, ondeNoYaz] = useState<string | null>(null);
   const siraDamgasi = isler.map((x) => `${siraAnahtari(x)}:${x.state}`).join(',');
@@ -1735,14 +1751,15 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (a === 'finish') { sonBildirim.current++; bitenEmirYaz(tmiEmirId(o.pkg)); go('done'); ovYaz('done'); return; } // açık "Geri al" bitmiş işi yeniden açmasın
     if (a === 'yeniden-ac') { yenidenAc(); return; }
     if (a === 'next') {
-      const n = isler.findIndex((x, i) => i !== ai && x.state === 'queued');
+      const n = siradaki.sira;
       ovYaz(null);
       if (n >= 0) {
         isGecIste(n, () => {
           islerYaz((l) => l.map((x, j) => (j === n ? { ...x, fresh: false } : x)));
           say(`Yüklendi: ${isler[n]!.no}${hazirlikMetni(isler[n]!) === null ? '' : ` · hazırlık ${hazirlikMetni(isler[n]!)!}`}`, 'next', 'hazard', { islem: true });
         });
-      } else say('Kuyrukta iş kalmadı', 'check');
+      } else if (siradaki.bekleyen ?? bekleyenAdim) say(bekleyenIsMetni((siradaki.bekleyen ?? bekleyenAdim)!), 'clock', 'hold');
+      else say('Kuyrukta iş kalmadı', 'check');
       return;
     }
     // 3392 a madde 8: plan makinesi cihazınkinden farklıysa başlatmada tek dokunuşluk onay; cihazın makinesi bu saatte başka işe
@@ -2249,7 +2266,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     talimat: uretir ? degerliMadde.length : 0, maddeler: uretir ? dokunusluMadde.map((x) => ({ id: String(x.id), ad: x.ad })) : [],
     hedefDolu, ertelendi: (k) => (snooze[k] ?? 0) > simdi,
   });
-  const gorevler = tekilGorevler(hamGorevler.map((g) => {
+  const gorevler = tekilGorevler(hamGorevler.map((ham) => {
+    const g = ham.tur === 'bitti' && !nextOrder && siradaki.bekleyen ? { ...ham, t: 'Sıradaki iş bekliyor', d: bekleyenIsMetni(siradaki.bekleyen), btn: null } : ham;
     const b = bekletmeGorevi(numuneYoluGorevi(g, numuneYolu), bekletmeKilitli ? bekletme : null)!;
     const e = eskiCizimGorevi(b, cizimEski);
     return e && e !== b ? { ...(e as unknown as Gorev), tone: tonAdi((e as { tone: string }).tone), icon: simgeSec((e as { icon: string }).icon) } : b;
@@ -2260,6 +2278,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   numuneSatirda.current = numuneGorevi(task) && !(kaliteIstasyonu && !pv) && !document.querySelector('body > .tc-perde');
   const uyarilar: TerminalUyarisi[] = [];
   if (bekletme && !gorevler.some((g) => g.key === 'beklet')) uyarilar.push({ anahtar: 'beklet', simge: 'clock', metin: `Emir beklemede · ${bekletme}`, ton: 'durakli' });
+  if (bekleyenAdim !== null) uyarilar.push({ anahtar: 'sira', simge: 'clock', metin: `Önceki adım bitmedi · ${beklenenAdimMetni(bekleyenAdim)}`, ton: 'durakli' });
   // 4213-2, 4273: eksik maddelerin hiçbiri Durdurur değilse iş başlar (Gerekçeyle geç'te gerekçe sorulur); satır uyarı olur.
   const gecilebilir = durduranlar.every((x) => etkiOku(x) !== 'durdur');
   const adlar = (l: typeof durduranlar) => l.map((x) => HAZIRLIK_MADDE_BILGISI[x.madde].ad).join(', ');

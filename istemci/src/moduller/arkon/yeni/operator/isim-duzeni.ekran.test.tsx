@@ -228,6 +228,29 @@ describe('öteki sekmede görev (C13, E3)', () => {
     await waitFor(() => { expect(document.querySelector('.tc-ay1-genis')).not.toBeNull(); expect(saglam().value).toBe('7'); }, { timeout: 5000 });
   }, 40000);
 
+  it.each([['telefonda', 360, 780], ['geniş ekranda', 1280, 800]] as const)('kaydedilen toplu giriş geri gelmez: pencere boş açılır, aynı adet ikinci kez yazılamaz; kaydedilmeyen durur (5032, %s)', async (_ad, w, h) => {
+    boy(w, h);
+    const istekler = ac([paket(61, { plan: [], samp: [] })]);
+    const iyiler = () => istekler.filter((i) => /\/belgeler\/results\/.*\/yaz$/.test(i.yol)).map((i) => (i.govde as { govde: { good?: number } }).govde.good);
+    const pencere = () => screen.queryByRole('dialog', { name: 'Toplu giriş' });
+    const pencereAc = async () => {
+      fireEvent.click((await screen.findAllByRole('button', { name: /Toplu giriş/ }, { timeout: 10000 }))[0]!);
+      return within(await screen.findByRole('dialog', { name: 'Toplu giriş' }));
+    };
+    const deger = (p: Awaited<ReturnType<typeof pencereAc>>) => (p.getByLabelText('Toplu sağlam') as HTMLInputElement).value;
+    let p = await pencereAc();
+    fireEvent.change(p.getByLabelText('Toplu sağlam'), { target: { value: '7' } });
+    fireEvent.click(p.getByRole('button', { name: 'Kapat' }));
+    p = await pencereAc();
+    expect(deger(p)).toBe('7');
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(pencere()).toBeNull(); });
+    await waitFor(() => { expect(iyiler()).toContain(10); }, { timeout: 10000 });
+    p = await pencereAc();
+    expect([deger(p), (p.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled]).toEqual(['', true]);
+    expect(iyiler()).not.toContain(17);
+  }, 40000);
+
   it('C11: geniş ekranda Çağır iş çalışırken de iş yokken de bir dokunuşta açılır', async () => {
     for (const isler of [[paket(61)], []]) {
       boy(1280, 800);
