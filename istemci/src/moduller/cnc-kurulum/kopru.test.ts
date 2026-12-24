@@ -60,7 +60,7 @@ describe('CNC köprüsü: hazırlık onaylayıcısı', () => {
     const ilk = { prep: { done: { machine: 'm1' }, fin: null, at: 1 } };
     const isle = kopruKur(true, JSON.stringify(ilk));
     const gezin = await isle('kayit-yaz', { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger: { prep: { ...ilk.prep, at: 2 } }, beklenenSurum: 3 });
-    expect(gezin).toEqual({ kayit: { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger: { prep: { ...ilk.prep, at: 2 } }, surum: 3 }, gonderilmedi: true });
+    expect(gezin).toEqual({ kayit: { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger: { prep: { ...ilk.prep, at: 2 } }, surum: 3 } });
     const onay = { prep: { done: { machine: 'm1', fixture: 'm1' }, fin: null, at: 3 } };
     await isle('kayit-yaz', { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger: onay, beklenenSurum: 3 });
     await isle('kayit-yaz', { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger: { prep: { ...onay.prep, at: 4 } }, beklenenSurum: 4 });
@@ -91,12 +91,9 @@ describe('CNC köprüsü: emir başına kurulum', () => {
       await vi.runAllTimersAsync();
       expect(yenile).toHaveBeenCalledTimes(1);
       await isle('kurulum-tamam', { beklenenSurum: 5 });
-      // 4957: ekranda görünen iş emri taşınır; sunucu kişinin seçimiyle karşılaştırır.
-      await isle('kurulum-tamam', { beklenenSurum: 5, isEmriId: 7, emirSurum: 4 });
       expect(istekler).toEqual([
         { yol: '/cnc-kurulum/emir-sec', govde: { isEmriId: 7, beklenenSurum: 3 } },
         { yol: '/cnc-kurulum/kurulum-tamam', govde: { beklenenSurum: 5 } },
-        { yol: '/cnc-kurulum/kurulum-tamam', govde: { beklenenSurum: 5, isEmriId: 7, emirSurum: 4 } },
       ]);
     } finally { vi.useRealTimers(); }
   });
@@ -146,14 +143,6 @@ describe('CNC köprüsü: takım değişimi (300 a)', () => {
     const digerleri = sunucuKur();
     await kopruKur(false, JSON.stringify(ILK))('kayit-yaz', { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger: DEGISIM, beklenenSurum: 3 });
     expect(digerleri.map((i) => i.yol)).toEqual(['/cnc-kurulum/kayitlar/yaz']);
-  });
-
-  it('KP-08b: reddedilen takım değişimi kişiye söylenir', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (adres: string) => (adres.endsWith('/olaylar')
-      ? new Response(JSON.stringify({ kod: 'GECERSIZ', mesaj: 'Takım kartı kapalı.' }), { status: 422 }) : new Response(JSON.stringify({ kayit: { surum: 4 } }), { status: 200 }))));
-    const uyarilar: string[] = [];
-    await kopruKur(false, JSON.stringify(ILK), undefined, true, false, (i) => { uyarilar.push(i); })('kayit-yaz', { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger: DEGISIM, beklenenSurum: 3 });
-    expect(uyarilar).toEqual(['Takım değişimi kaydedilmedi: Takım kartı kapalı.']);
   });
 
   it('KP-09: durum reddedilirse olay gitmez, sonraki yazımda gider; uç olayı reddederse olay bırakılır, ağ hatasında yeniden denenir', async () => {
@@ -245,8 +234,7 @@ describe('CNC köprüsü: takım stoğu (164 b)', () => {
       const govde = yol.endsWith('/stok-dus') ? { hareketSayisi: 1 } : { kayit: { surum: 4 } };
       return new Response(JSON.stringify(durum === 200 ? govde : { kod: 'GECERSIZ', mesaj: 'Stok yetmiyor.' }), { status: durum });
     }));
-    const uyarilar: string[] = [];
-    const isle = kopruKur(false, JSON.stringify(ILK), undefined, false, true, (i) => { uyarilar.push(i); });
+    const isle = kopruKur(false, JSON.stringify(ILK), undefined, false, true);
     const yaz = (deger: unknown) => isle('kayit-yaz', { anahtar: 'cnc-kurulum-motoru.v1', bicim: 'json', deger, beklenenSurum: 3 });
     await expect(yaz(AZALAN)).rejects.toBeInstanceOf(ApiHatasi);
     expect(await yaz(AZALAN)).toEqual({ kayit: { surum: 4 } });
@@ -259,8 +247,6 @@ describe('CNC köprüsü: takım stoğu (164 b)', () => {
     ]);
     expect(kimlikler[1]).toBe(kimlikler[0]);
     expect(kimlikler[2]).not.toBe(kimlikler[0]);
-    // Reddedilen düşüm söylenir; ağ hatası sonraki yazımda yinelenir.
-    expect(uyarilar).toEqual(['Depodan düşüm kaydedilmedi: Stok yetmiyor.']);
   });
 
   it('KP-13: kart arama sorguyla okur; bağlama ucuna gider ve çerçeve Kütüphane görünümünde yeniden kurulur; geçersiz kimlik ve kart istek göndermez', async () => {

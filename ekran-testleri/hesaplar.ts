@@ -4,6 +4,3 @@ export const HESAPLAR = [
   'ornek.satis', 'ornek.satinalma', 'ornek.muhasebe',
 ] as const;
 export type Hesap = (typeof HESAPLAR)[number];
-// Yalnız kendi testinde kullanılan hesap; bütün hesapları tek tek gezen testlere girmez.
-export const EK_HESAPLAR = ['ornek.vardiya'] as const;
-export type OturumHesabi = Hesap | (typeof EK_HESAPLAR)[number];

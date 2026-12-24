@@ -68,8 +68,8 @@ export function KartAkisi({ sonraki }: { sonraki: () => void }) {
                     >
                       <KartResmi opt={o} simge={simgesi(d)} sinif="tc-cy-ka-resim" />
                       <span className="tc-cy-ka-tur">{d.cat}</span>
-                      <span className="tc-cy-ka-kart-ad" title={o.name}>{o.name}</span>
-                      {o.code ? <span className="tc-cy-ka-kod" title={o.code}>{o.code}</span> : null}
+                      <span className="tc-cy-ka-kart-ad">{o.name}</span>
+                      {o.code ? <span className="tc-cy-ka-kod">{o.code}</span> : null}
                       {sec && <span className="tc-cy-ka-tik"><Simge ad="check" boyut="k" /></span>}
                     </button>
                   );

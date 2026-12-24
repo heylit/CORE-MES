@@ -1,8 +1,5 @@
 import { MODEL_DOSYA_TURLERI, PARA_ALANLARI } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import type { CncModel, ModelBelgesi, ModelHedefi, Tezgah, TezgahAyari } from '#paylasilan/sozlesme/cnc-kurulum.ts';
-import { alanFarki, alanOku, alanYaz, ayniMi, hesapGirdisiMi } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
-import type { Alan } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
-import { GOMULU_TEZGAHLAR, tezgahKimligi, tezgahUyumu } from '#paylasilan/sozlesme/cnc-tezgah-kurali.ts';
 
 // CNC kurulum kayıt deposunun saf kuralları.
 
@@ -197,10 +194,6 @@ export function sonOnaySiraDisiMi(onceki: unknown, yeni: unknown): boolean {
 // Üretim emri başına tutulan alanlar (kullanıcı kararı 17.10.2026, "Seçimler emre"): seçimler, parça bilgisi ve hazırlık
 // onayları. Tezgâh ve malzeme tanımları, kütüphane, stok ve takım ömrü atölyede ortaktır, emirle değişmez.
 export const EMIR_ALANLARI = ['machine', 'material', 'coolant', 'byType', 'wcs', 'tools', 'gauges', 'cons', 'meta', 'prep'] as const;
-// Son yüklenen NC programı da iş emrinindir: ayrı iş emrinde çalışan iki kişiden biri ötekinin programını görmesin. Büyüktür
-// (yüz KB'lar), bu yüzden kurulumdan ayrı kayıtta durur: her seçimde yeniden yazılıp geçmişi doldurmasın.
-export const PROGRAM_ALANLARI = ['gsim', 'gsimText'] as const;
-const IS_EMRI_ALANLARI: readonly string[] = [...EMIR_ALANLARI, ...PROGRAM_ALANLARI];
 // "Kurulum tamam" seçimleri kapsar; hazırlık onayları kendi defter adımlarındadır.
 const KURULUM_ALANLARI = EMIR_ALANLARI.filter((a) => a !== 'prep');
 // "Kurulum tamam" defterde bu adla durur (hazırlık adımlarıyla karışmaz: prototip bu adı üretmez).
@@ -208,21 +201,6 @@ export const KURULUM_ADIMI = 'kurulum';
 
 const sec = (d: Nesne, alanlar: readonly string[]): Nesne => Object.fromEntries(alanlar.filter((a) => d[a] !== undefined).map((a) => [a, d[a]]));
 const disla = (d: Nesne, alanlar: readonly string[]): Nesne => Object.fromEntries(Object.entries(d).filter(([a]) => !alanlar.includes(a)));
-
-export const kurulumAlanlari = (durum: unknown): Nesne => sec(nesneMi(durum) ? durum : {}, EMIR_ALANLARI);
-export const programAlanlari = (durum: unknown): Nesne => sec(nesneMi(durum) ? durum : {}, PROGRAM_ALANLARI);
-// Atölyenin ortak alanları: tanımlar, kütüphane, stok bağı, takım ömrü.
-export const ortakAlanlar = (durum: unknown): Nesne => disla(nesneMi(durum) ? durum : {}, IS_EMRI_ALANLARI);
-
-// Ekranın değiştirdiği ortak alanlar kaydın güncel hâline işlenir. `taban` ekranın gördüğü sürümdür: aynı alanı arada başkası başka
-// bir değere çevirdiyse çakışır. baskasi: ekranın görmediği, başkasının değiştirdiği alanlar.
-export function ortakBirlestir(taban: Nesne, guncel: Nesne, gelen: Nesne, alanlar: readonly Alan[]): { deger: Nesne; cakisan: Alan[]; baskasi: Alan[] } {
-  const arada = alanFarki(taban, guncel).filter((a) => !hesapGirdisiMi(a));
-  const ustuste = (a: Alan, b: Alan): boolean => a[0] === b[0] && (a[1] === undefined || b[1] === undefined || a[1] === b[1]);
-  const cakisan = alanlar.filter((a) => !ayniMi(alanOku(guncel, a), alanOku(gelen, a)) && arada.some((b) => ustuste(a, b)));
-  const deger = alanlar.reduce((d, a) => alanYaz(d, a, alanOku(gelen, a)), guncel);
-  return { deger, cakisan, baskasi: arada.filter((b) => !alanlar.some((a) => ustuste(a, b))) };
-}
 
 export interface EmirAnligi { durum: Nesne; secim: unknown }
 
@@ -245,28 +223,6 @@ export function emirDurumu(
   const meta = nesneMi(d['meta']) ? d['meta'] : {};
   const hazirlik = nesneMi(d['prep']) ? { ...d['prep'], done: {}, fin: null } : undefined;
   return { durum: { ...d, meta: { ...meta, part: parcaNo }, ...(hazirlik === undefined ? {} : { prep: hazirlik }) }, secim: secim ?? null };
-}
-
-// Tezgâhı seçilmemiş kurulum iş emrinin istasyonundaki ilk kullanılabilir (aktif, ayarı tam) makineyle açılır. Yoksa seçilmez: başka
-// istasyonun ya da istasyonu tanımsız makineyi kişi bilerek seçer.
-export function tezgahliDurum(durum: Nesne, tezgahlar: readonly Tezgah[], istasyonId: number): Nesne {
-  if (typeof durum['machine'] === 'string' && durum['machine'] !== '') return durum;
-  const t = tezgahlar.find((x) => x.aktif && x.istasyonId === istasyonId && ayarTamMi(x));
-  return t === undefined ? durum : { ...durum, machine: tezgahKimligi(t) };
-}
-// Ekranın tezgâhı listeye alma şartıyla aynı (istemci tezgah-satiri.ts `tam`): gömülü tezgâhın eksik alanını gömülü değer tamamlar.
-const ayarTamMi = ({ kod, ayar: a }: Tezgah): boolean => GOMULU_TEZGAHLAR.some((g) => g.no === kod) || (a !== null && a.tur !== null && a.kontrol !== null && a.konik !== null && a.cepSayisi !== null && a.devir !== null);
-
-// "Kurulum tamam" takım yükünü yazmadan önce: kayıttaki tezgâh bilinen bir makine, magazini kayıtlı ve iş emrinin istasyonunda olmalı.
-export function kurulumTezgahEngeli(durum: unknown, makineler: readonly TezgahMakinesi[], istasyon: { id: number; ad: string }): string | null {
-  const d = nesneMi(durum) ? durum : {};
-  const kimlik = d['machine'];
-  if (typeof kimlik !== 'string' || kimlik === '') return 'Tezgâh seçilmedi; tezgâhı seçip yeniden deneyin.';
-  const m = makineler.find((x) => tezgahKimligi({ makineId: x.id, kod: x.kod }) === kimlik);
-  if (m === undefined) return 'Seçili tezgâh İstasyonlar\'daki makinelerde yok; tezgâhı yeniden seçin.';
-  const { engel } = tezgahUyumu({ ad: m.kod, istasyonId: m.istasyonId }, istasyon);
-  if (engel !== null) return engel;
-  return nesneMi(d['tools']) && Array.isArray(d['tools'][kimlik]) ? null : 'Tezgâhın magazini kaydedilmedi; ekranı yenileyip yeniden deneyin.';
 }
 
 // "Kurulum tamam" izi: emrin seçimleri, anahtar sırasından bağımsız. İz değişince tamam kaydı eskir.

@@ -1,32 +1,26 @@
 // Ana sayfanın veri kısmı (prototip 21794-21896): tezgâh durumları, takım ömrü ve depo özetleri, bugünkü üretim.
 // Örnek aşınma verisi burada yazılmaz (210.1, K5 a): prototipin hData'sındaki seedDemo çağrısı yoktur.
 import { state } from '../depo.ts';
-import { allMachines, machine, magazinGirildi } from '../secici.ts';
+import { allMachines, machine } from '../secici.ts';
 import { depotCards, machineCards, toolsOf, type DepoKarti, type OmurDurumu, type OmurKarti } from '../hesap/omur.ts';
 import type { Tezgah } from '../veri/tipler.ts';
 import { PR, prFinalDone, prProgress } from '../hesap/hazirlik.ts';
 
 export type MakineDurumuAnahtari = 'run' | 'setup' | 'idle' | 'down';
 export const MSTAT: readonly { k: MakineDurumuAnahtari; t: string }[] = [
-  { k: 'setup', t: 'Hazırlıkta' }, { k: 'idle', t: 'Boşta' }, { k: 'down', t: 'Arıza / bakım' },
+  { k: 'run', t: 'Çalışıyor' }, { k: 'setup', t: 'Hazırlıkta' }, { k: 'idle', t: 'Boşta' }, { k: 'down', t: 'Arıza / bakım' },
 ];
-
-const CALISIYOR = { k: 'run', t: 'Çalışıyor' } as const;
-// Çalışan tezgâh üretimden gelir (açık çalışması olan makineler, kabuk açılışta okur); elle seçilmez.
-let calisanlar: ReadonlySet<number> = new Set();
-export function calisanlariKur(makineIdler: readonly number[]): void { calisanlar = new Set(makineIdler); }
 
 export type { DepoKarti, OmurDurumu, OmurKarti } from '../hesap/omur.ts';
 export type TezgahKaydi = Tezgah;
 type Sayac = Record<OmurDurumu, number>;
 
-// Üretimdeki tezgâh çalışıyordur. Değilse elle seçilen durum; o da yoksa: hazırlanan tezgâhta hazırlık başlamış ve bitmemişse "Hazırlıkta", değilse "Boşta".
-export function hStat({ id: mid, makineId }: Pick<Tezgah, 'id'> & { makineId?: unknown }): MakineDurumuAnahtari {
-  if (typeof makineId === 'number' && calisanlar.has(makineId)) return 'run';
+// Elle seçilmiş durum yoksa: hazırlanan tezgâhta hazırlık başlamış ve bitmemişse "Hazırlıkta", değilse "Boşta".
+export function hStat(mid: string): MakineDurumuAnahtari {
   const s = (state.mstat as Record<string, MakineDurumuAnahtari> | undefined)?.[mid];
-  return (s === 'run' ? undefined : s) ?? (mid === state.machine && PR.seq?.length && !prFinalDone() && prProgress().d > 0 ? 'setup' : 'idle');
+  return s ?? (mid === state.machine && PR.seq?.length && !prFinalDone() && prProgress().d > 0 ? 'setup' : 'idle');
 }
-export function hStatOf(k: string): (typeof MSTAT)[number] { return k === 'run' ? CALISIYOR : MSTAT.find((s) => s.k === k) ?? MSTAT[1]!; }
+export function hStatOf(k: string): (typeof MSTAT)[number] { return MSTAT.find((s) => s.k === k) ?? MSTAT[2]!; }
 export const hPct = (x: number): number => Math.round(x * 100);
 
 export function setMstat(mid: string, v: MakineDurumuAnahtari): void {
@@ -35,7 +29,7 @@ export function setMstat(mid: string, v: MakineDurumuAnahtari): void {
 }
 
 export interface AnaVeri {
-  machines: { m: TezgahKaydi; cards: OmurKarti[]; n: Sayac; worst: OmurKarti | null; girildi: boolean; fill: number }[];
+  machines: { m: TezgahKaydi; cards: OmurKarti[]; n: Sayac; worst: OmurKarti | null; fill: number }[];
   urgent: OmurKarti[];
   depot: DepoKarti[];
   tot: Sayac;
@@ -60,7 +54,7 @@ export function hData(simdi: Date = new Date()): AnaVeri {
       if (c.pct != null && (!worst || c.pct < (worst.pct ?? Infinity))) worst = c;
       if (c.st === 'over' || c.st === 'crit') D0.urgent.push(c);
     });
-    D0.machines.push({ m, cards, n, worst, girildi: magazinGirildi(m), fill: arr.filter((x) => x !== 'empty').length });
+    D0.machines.push({ m, cards, n, worst, fill: arr.filter((x) => x !== 'empty').length });
   });
   D0.urgent.sort((a, b) => (a.st === 'over' ? -1 : 0) - (b.st === 'over' ? -1 : 0) || (a.pct ?? 0) - (b.pct ?? 0));
   let dc: Record<string, DepoKarti[]> = {};

@@ -1,8 +1,7 @@
 import type {
-  EmirSecCevabi, EmirlerCevabi, HamAnaliziCevabi, HazirlikCevabi, KayitlarCevabi, KurulumTamamCevabi, SilCevabi, StokDusCevabi, StokDusGovdesi, StokKartiBaglaCevabi,
+  EmirSecCevabi, EmirlerCevabi, HamAnaliziCevabi, HazirlikCevabi, KurulumTamamCevabi, SilCevabi, StokDusCevabi, StokDusGovdesi, StokKartiBaglaCevabi,
   StokKartlariCevabi, TakimOlaylariCevabi, TakimOlaylariGovdesi, TezgahAyarCevabi, TezgahlarCevabi, YazCevabi,
 } from '#paylasilan/sozlesme/cnc-kurulum.ts';
-import { alanYaz, type Alan } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
 import { api, ApiHatasi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { stepOkuyucuYukle } from './prototip.ts';
@@ -26,17 +25,13 @@ const surum = (v: unknown): number | null => (typeof v === 'number' && Number.is
 const DURUM_ANAHTARI = 'cnc-kurulum-motoru.v1';
 const yetkiYok = (): ApiHatasi => new ApiHatasi(403, { kod: 'YETKI_YOK', mesaj: 'Bu kayıt yalnız hazırlık onayıyla yazılamaz.' });
 
-// Yazma ekranda görünen iş emrini taşır: seçim başka sekmede değiştiyse sunucu yazmaz.
-interface GorunenEmir { isEmriId?: number | null; emirSurum?: number | null }
-const gorunenEmir = (v: Nesne): GorunenEmir => (v['isEmriId'] === undefined ? {} : { isEmriId: surum(v['isEmriId']), emirSurum: surum(v['emirSurum']) });
-
 // Onaylayıcı yalnız hazırlık onay alanlarını gönderir (bütün durum yüzlerce KB'dir); öteki kayıtlar yazılmaz, sunucu da almazdı.
-function hazirlikGovdesi(v: Nesne): { hazirlik: Nesne; beklenenSurum: number | null } & GorunenEmir {
+function hazirlikGovdesi(v: Nesne): { hazirlik: Nesne; beklenenSurum: number | null } {
   if (v['anahtar'] !== DURUM_ANAHTARI || v['bicim'] === 'metin') throw yetkiYok();
   const hazirlik = nesne(nesne(v['deger'])['prep']);
   const secilen: Nesne = {};
   for (const alan of ['done', 'fin', 'at']) if (hazirlik[alan] !== undefined) secilen[alan] = hazirlik[alan];
-  return { hazirlik: secilen, beklenenSurum: surum(v['beklenenSurum']), ...gorunenEmir(v) };
+  return { hazirlik: secilen, beklenenSurum: surum(v['beklenenSurum']) };
 }
 
 // Sunucudaki onay izinin eşi (sunucu/moduller/cnc-kurulum/kurallar.ts): adım onayları ve son onay, anahtar sırasından bağımsız.
@@ -59,7 +54,6 @@ const ayristir = (metinDeger: string | undefined): unknown => {
 // sayım silinmez. Cepte takım değiştiyse yük değişimidir (kurulum tamamda yazılır), olay değildir. Örnek veri (`demo`) ve elle
 // üretim kaydının değiştirdiği kullanım (311 a: adet yalnız Üretim Terminali'nden) sunucuya gitmez. Yalnız açılıştaki tezgâh:
 // öteki tezgâhların sayacı sunucuda yoktur.
-type EmirBilgisi = Pick<GorunenEmir, 'isEmriId'>;
 type TakimOlayi = TakimOlaylariGovdesi['olaylar'][number];
 const sayi = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
 function asinmaKaydi(durum: unknown, tezgah: string): Nesne {
@@ -122,13 +116,6 @@ export function stokDususleriniBul(onceki: unknown, yeni: unknown): StokDusGovde
   return dusus;
 }
 
-// Stok düşümü ve takım olayı bu alanların farkından türetilir: ekrandaki değer köprünün tabanından başkasının yazdığıyla ayrışırsa
-// onun işlemi bu kişininmiş gibi ikinci kez yazılırdı. Bu yüzden başkasının yazdığı bu alanlarda her zaman ekrana geçer.
-export const farktanTureyenMi = ([ust]: Alan): boolean => ust === 'inv' || ust === 'wear';
-
-// gonderilmedi: onaylayıcının onay içermeyen değişikliği sunucuya gitmez; ekran buna "Kaydedildi" demez.
-export type KayitYazSonucu = YazCevabi & { gonderilmedi?: true };
-
 // Yazma işlemi olmayan hazırlık onaylayıcısının kaydı onay ucuna gider; sunucu yalnız onay alanlarını alır. Genel kayıt ucu
 // onayları değiştiren durumu reddeder (kart #1583): yazabilen kişinin onayı önce kendi onay ucuna, sonra bütün durum kayıt
 // ucuna gider. ilkDurum, açılışta okunan durum kaydıdır (onayların değişip değişmediği ona göre anlaşılır). Emir seçilince
@@ -138,7 +125,7 @@ export type KayitYazSonucu = YazCevabi & { gonderilmedi?: true };
 // yeniden kurulur (adet stoktan gelir).
 export function kopruKur(
   yalnizHazirlik = false, ilkDurum?: string, yenile?: (gorunum?: string) => void, takimDegistirebilir = false,
-  stokDusebilir = false, uyar?: (ileti: string) => void,
+  stokDusebilir = false,
 ): KopruIsleyici {
   const ilk = ayristir(ilkDurum);
   let sonOnay = onayIzi(ilk);
@@ -148,17 +135,16 @@ export function kopruKur(
   // Durum yazıldıktan sonra olaylar kuyruğa girer: reddedilen durumun (eski sürüm, büyük kayıt) olayı yazılmaz, sonraki yazımda
   // gider. Kuyruk istek kimliğiyle gider (uç tekrar korumalı: fark iki kez yazılmaz); ağ ya da sunucu hatasında kuyrukta kalır ve
   // sonraki yazımda yeniden denenir, durum yazımının cevabı yine döner (çerçeve sürümü kaybetmez). Uç olayı reddederse (4xx)
-  // olay bırakılır ve kişiye söylenir: aynı olay her kayıtta yeniden gidip kuyruğu tıkamaz.
-  const bekleyen: { olaylar: TakimOlayi[]; kimlik: string; emir: EmirBilgisi }[] = [];
-  async function takimOlaylariniYaz(olaylar: TakimOlayi[], deger: unknown, emir: EmirBilgisi): Promise<void> {
-    if (olaylar.length > 0) bekleyen.push({ olaylar, kimlik: yeniIstekKimligi(), emir });
+  // olay bırakılır: aynı olay her kayıtta yeniden gidip kuyruğu tıkamaz.
+  const bekleyen: { olaylar: TakimOlayi[]; kimlik: string }[] = [];
+  async function takimOlaylariniYaz(olaylar: TakimOlayi[], deger: unknown): Promise<void> {
+    if (olaylar.length > 0) bekleyen.push({ olaylar, kimlik: yeniIstekKimligi() });
     sonAsinma = deger;
     for (let oge = bekleyen[0]; oge !== undefined; oge = bekleyen[0]) {
       try {
-        await api.post<TakimOlaylariCevabi>('/cnc-kurulum/takimlar/olaylar', { olaylar: oge.olaylar, ...oge.emir }, { istekKimligi: oge.kimlik });
+        await api.post<TakimOlaylariCevabi>('/cnc-kurulum/takimlar/olaylar', { olaylar: oge.olaylar }, { istekKimligi: oge.kimlik });
       } catch (e) {
         if (!(e instanceof ApiHatasi) || e.durum < 400 || e.durum >= 500) return;
-        uyar?.(`Takım değişimi kaydedilmedi: ${kopruHatasi(e).hata}`);
       }
       bekleyen.shift();
     }
@@ -166,15 +152,14 @@ export function kopruKur(
   // Takım olaylarının kuyruğuyla aynı kural: durum yazılınca gider, ağ ve sunucu hatasında kalır, uç reddederse (yetersiz stok,
   // bağı kalkmış kalem) bırakılır. Stok çıkışı tekrar korumalıdır: aynı düşüş iki kez yazılmaz.
   const bekleyenDusus: { govde: StokDusGovdesi; kimlik: string }[] = [];
-  async function stokDususleriniYaz(dusus: StokDusGovdesi[], deger: unknown, emir: EmirBilgisi): Promise<void> {
-    for (const d of dusus) bekleyenDusus.push({ govde: { ...d, ...emir }, kimlik: yeniIstekKimligi() });
+  async function stokDususleriniYaz(dusus: StokDusGovdesi[], deger: unknown): Promise<void> {
+    for (const govde of dusus) bekleyenDusus.push({ govde, kimlik: yeniIstekKimligi() });
     sonStok = deger;
     for (let oge = bekleyenDusus[0]; oge !== undefined; oge = bekleyenDusus[0]) {
       try {
         await api.post<StokDusCevabi>('/cnc-kurulum/takimlar/stok-dus', oge.govde, { istekKimligi: oge.kimlik });
       } catch (e) {
         if (!(e instanceof ApiHatasi) || e.durum < 400 || e.durum >= 500) return;
-        uyar?.(`Depodan düşüm kaydedilmedi: ${kopruHatasi(e).hata}`);
       }
       bekleyenDusus.shift();
     }
@@ -182,11 +167,11 @@ export function kopruKur(
   // Tek onay tek istek (CNC-6): onaylayıcıda yalnız kalınan adım (`at`) değiştiyse istek gitmez, adım bir sonraki onayla gider
   // (adımlar arasında gezinmek ortak kaydı yazmazdı ama her tıklama bir istekti). Yazanda onay ucu bütün durumu döner; dönen durum
   // gönderilecekle aynıysa kayıt ucuna ikinci istek gitmez.
-  async function durumuYaz(v: Nesne): Promise<KayitYazSonucu> {
+  async function durumuYaz(v: Nesne): Promise<YazCevabi> {
     if (yalnizHazirlik) {
       const govde = hazirlikGovdesi(v), iz = onayIzi(v['deger']);
       if (iz === sonOnay && govde.beklenenSurum !== null) {
-        return { kayit: { anahtar: DURUM_ANAHTARI, bicim: 'json', deger: v['deger'] ?? null, surum: govde.beklenenSurum }, gonderilmedi: true };
+        return { kayit: { anahtar: DURUM_ANAHTARI, bicim: 'json', deger: v['deger'] ?? null, surum: govde.beklenenSurum } };
       }
       const cevap = await api.post<YazCevabi>('/cnc-kurulum/hazirlik/onayla', govde);
       sonOnay = iz;
@@ -194,7 +179,7 @@ export function kopruKur(
     }
     const anahtar = metin(v['anahtar'], 'anahtar');
     const bicim = v['bicim'] === 'metin' ? 'metin' : 'json';
-    let beklenenSurum = surum(v['beklenenSurum']), gorunen = gorunenEmir(v);
+    let beklenenSurum = surum(v['beklenenSurum']);
     const durumMu = anahtar === DURUM_ANAHTARI && bicim === 'json';
     const iz = durumMu ? onayIzi(v['deger']) : sonOnay;
     if (durumMu && beklenenSurum !== null && iz !== sonOnay) {
@@ -202,9 +187,8 @@ export function kopruKur(
       sonOnay = iz;
       if (ayniDurumMu(onay.kayit.deger, v['deger'])) return onay;
       beklenenSurum = onay.kayit.surum;
-      if (gorunen.isEmriId !== undefined) gorunen = { ...gorunen, emirSurum: onay.kayit.emirSurum ?? null };
     }
-    const cevap = await api.post<YazCevabi>('/cnc-kurulum/kayitlar/yaz', { anahtar, bicim, deger: v['deger'] ?? null, beklenenSurum, ...gorunen, ...(v['ortak'] === undefined ? {} : { ortak: v['ortak'] }) });
+    const cevap = await api.post<YazCevabi>('/cnc-kurulum/kayitlar/yaz', { anahtar, bicim, deger: v['deger'] ?? null, beklenenSurum });
     if (durumMu) sonOnay = iz;
     return cevap;
   }
@@ -216,10 +200,8 @@ export function kopruKur(
           ? takimOlaylariniBul(sonAsinma, v['deger'], tezgah) : null;
         const dusus = stokDusebilir && !yalnizHazirlik && v['anahtar'] === DURUM_ANAHTARI && v['bicim'] !== 'metin' ? stokDususleriniBul(sonStok, v['deger']) : null;
         const cevap = await durumuYaz(v);
-        const emir = v['isEmriId'] === undefined ? {} : { isEmriId: surum(v['isEmriId']) };
-        const taban = (cevap.baskasi ?? []).reduce((d, b) => alanYaz(d, b.alan as Alan, b.deger), nesne(v['deger']));
-        if (olaylar !== null) await takimOlaylariniYaz(olaylar, taban, emir);
-        if (dusus !== null) await stokDususleriniYaz(dusus, taban, emir);
+        if (olaylar !== null) await takimOlaylariniYaz(olaylar, v['deger']);
+        if (dusus !== null) await stokDususleriniYaz(dusus, v['deger']);
         return cevap;
       }
       case 'stok-kartlari': {
@@ -245,9 +227,7 @@ export function kopruKur(
       case 'emir-sec': {
         if (yalnizHazirlik) throw yetkiYok();
         if (typeof v['isEmriId'] !== 'number' || !Number.isInteger(v['isEmriId'])) throw new Error('Geçersiz iş emri.');
-        const cevap = await api.post<EmirSecCevabi>('/cnc-kurulum/emir-sec', {
-          isEmriId: v['isEmriId'], ...(v['beklenenSurum'] === undefined ? {} : { beklenenSurum: surum(v['beklenenSurum']) }),
-        });
+        const cevap = await api.post<EmirSecCevabi>('/cnc-kurulum/emir-sec', { isEmriId: v['isEmriId'], beklenenSurum: surum(v['beklenenSurum']) });
         // Yanıt çerçeveye gittikten sonra yeniden kurulur.
         setTimeout(() => { yenile?.(); }, 0);
         return cevap;
@@ -256,18 +236,11 @@ export function kopruKur(
         if (yalnizHazirlik) throw yetkiYok();
         const beklenen = surum(v['beklenenSurum']);
         if (beklenen === null) throw new Error('Geçersiz sürüm.');
-        return api.post<KurulumTamamCevabi>('/cnc-kurulum/kurulum-tamam', { beklenenSurum: beklenen, ...gorunenEmir(v) });
+        return api.post<KurulumTamamCevabi>('/cnc-kurulum/kurulum-tamam', { beklenenSurum: beklenen });
       }
       case 'step-okuyucu':
         // Çerçeve STEP açılınca ister (açılışta değil); yükleme hatası anlaşılır iletiyle çerçeveye döner.
         try { return await stepOkuyucuYukle(); } catch { throw new Error(STEP_HATASI); }
-      // Aynı alanı başkası da değiştirdiyse yazma katmanı güncel kaydı buradan okur.
-      case 'kayitlar': {
-        const cevap = await api.get<KayitlarCevabi>('/cnc-kurulum/kayitlar');
-        const guncel = cevap.kayitlar.find((k) => k.anahtar === DURUM_ANAHTARI);
-        if (guncel !== undefined) { sonAsinma = guncel.deger; sonStok = guncel.deger; }
-        return cevap;
-      }
       case 'emirler':
         return api.get<EmirlerCevabi>('/cnc-kurulum/emirler');
       case 'hazirlik':

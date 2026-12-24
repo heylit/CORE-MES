@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearDemo } from './ornek.ts';
+import { clearDemo, seedDemo } from './ornek.ts';
 import { depoAdedi, kullanimDuzelt, parcaSuresi, takimDegisti, tezgahtakiKart, toplamlar } from './takip.ts';
 import { depotKartlari, durumKur, lwDefs, state, TAKIMLAR, TEZGAH } from './test-verisi.ts';
 import type { DepoKarti } from './tipler.ts';
@@ -58,10 +58,16 @@ describe('takım değiştirildi ve düzeltmeler', () => {
 });
 
 describe('örnek veri (210.1)', () => {
-  it('eskiden yüklenmiş örnek kayıtlar temizlenir, kişinin kaydı kalır', () => {
-    state.lifeDemo = 'demo';
-    state.inv = { dr8: { qty: 4 }, em10: { qty: 2, min: 1, demo: 1 } };
-    state.wear = { m1: { 0: { id: 'em10', used: 5, parts: 2, since: 1, demo: 1 }, 2: { id: 'dr8', used: 3, parts: 1, since: 1 } } };
+  it('yalnız çağrılınca yazılır, örnek işaretlidir ve temizle yalnız örneği siler', () => {
+    state.inv = { dr8: { qty: 4 } };
+    seedDemo(10 * 864e5);
+    expect(state.lifeDemo).toBe('demo');
+    expect(state.wear['m1']![0]).toMatchObject({ id: 'em10', demo: 1 });
+    expect(state.wear['m1']![3]).toBeUndefined();
+    expect(state.inv['em10']).toMatchObject({ demo: 1 });
+    expect(state.inv['dr8']).toEqual({ qty: 4 });
+    expect(state.life.perDay).toBe(40);
+    state.wear['m1']![2] = { id: 'dr8', used: 3, parts: 1, since: 1 };
     clearDemo();
     expect(state.lifeDemo).toBe('cleared');
     expect(Object.keys(state.wear['m1']!)).toEqual(['2']);

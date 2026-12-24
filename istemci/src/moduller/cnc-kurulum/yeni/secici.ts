@@ -7,8 +7,8 @@ import { kullanilabilir, tezgahKimligi, tezgahSatiri, type TezgahSatiri } from '
 import type { Tezgah as SunucuTezgahi } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import type { IsMalzemesi, Kalem, Tezgah } from './veri/tipler.ts';
 
-// Prototipin seçici işlevleri (satır 17299-17357); adlar, sıra ve yan etkiler prototipinkidir (bt eksik bağlamayı
-// durumda kurar: prototip de okurken tamamlar, kayıt ilk kullanıcı eyleminde yazılır).
+// Prototipin seçici işlevleri (satır 17299-17357); adlar, sıra ve yan etkiler prototipinkidir (bt eksik bağlamayı, tools eksik
+// magazini durumda kurar: prototip de okurken tamamlar, kayıt ilk kullanıcı eyleminde yazılır).
 
 export function byId<T extends { id: string }>(list: readonly T[], id: string | null | undefined): T | null {
   for (const x of list) if (x.id === id) return x;
@@ -151,25 +151,18 @@ export function stockOf(key: string): KalemStokOzeti {
   const avail = qty - used, st: StokDurumu = avail < 0 ? 'short' : (iv.min && avail <= iv.min) ? 'low' : 'ok';
   return { st, used, qty, avail, min: iv.min || 0 };
 }
-// Girilmemiş magazin kayda ve sayılara girmez: Kurulum prototipin yerleşimini öneri olarak gösterir, kişi bir cebi seçince ya da
-// onaylayınca magazin kaydolur.
-export const magazinGirildi = (m: Tezgah): boolean => Array.isArray(state.tools[m.id]);
-function onerilenMagazin(m: Tezgah): string[] {
-  const arr = (D.LOAD[m.type] ?? []).slice();
-  if (m.type !== 'lathe') { while (arr.length < m.pockets - 1) arr.push('empty'); arr.push('probe'); }
-  return arr;
-}
-// Magazin tezgâhın cep sayısına ve bugünkü kütüphaneye uydurulur (yerinde).
-export function magaziniUydur(m: Tezgah, arr: string[]): string[] {
-  const ok = new Set(toolLib(m).map((t) => t.id));
+export function tools(): string[] {
+  const m = machine(), lib = toolLib(m), ok: Record<string, 1> = {};
+  let arr = state.tools[m.id];
+  lib.forEach((t) => { ok[t.id] = 1; });
+  if (!arr) {
+    arr = (D.LOAD[m.type] ?? []).slice();
+    if (m.type !== 'lathe') { while (arr.length < m.pockets - 1) arr.push('empty'); arr.push('probe'); }
+    state.tools[m.id] = arr;
+  }
   while (arr.length < m.pockets) arr.push('empty');
   if (arr.length > m.pockets) arr.length = m.pockets;
-  for (let i = 0; i < arr.length; i++) if (!ok.has(arr[i] ?? '')) arr[i] = 'empty';
+  for (let i = 0; i < arr.length; i++) if (!ok[arr[i] ?? '']) arr[i] = 'empty';
   return arr;
 }
-export function tools(): string[] { const m = machine(); return magaziniUydur(m, state.tools[m.id] ?? onerilenMagazin(m)); }
-// Seçili tezgâhın kayda girecek magazini; cep değiştiren ve onaylayan buradan yazar.
-export function magaziniYaz(): string[] { const m = machine(); state.tools[m.id] ??= onerilenMagazin(m); return tools(); }
-// Takım listesi başlığındaki sayı: öneri dolu sayılmaz.
-export const magazinDolulugu = (m: Tezgah): string => (magazinGirildi(m) ? `${String(tools().filter((x) => x !== 'empty').length)} / ${String(m.pockets)} dolu` : 'girilmedi, öneri');
 export function toolById(id: string): Kalem { return byId(toolLib(machine()), id) ?? D.EMPTY; }
