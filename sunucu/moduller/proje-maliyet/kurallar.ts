@@ -799,6 +799,17 @@ export function iscilikPlaniEksik(kayitlar: readonly MaliyetKaydi[]): boolean {
   return kayitlar.some((k) => !k.bitti && 'iscilik' in k.plan && k.plan.iscilik === null);
 }
 
+// 4947 madde 24: süren projede yalnız işçiliğin planı eksikse katkı bilinmez; işçilik dışındaki maliyetle hesaplanan sayı ayrı alanda ve "işçilik
+// hariç" adıyla verilir. Gerçekleşen işçilik de girmez (yarım işçilik adı yalanlar). Başka kalem ya da finansman bilinmiyorsa verilmez. Kâr riski
+// bu sayıdan hesaplanmaz.
+export function iscilikHaricKatki(kayitlar: readonly MaliyetKaydi[], gelir: number | null, finansmanBilinir: boolean): number | null {
+  if (gelir === null || !finansmanBilinir || !iscilikPlaniEksik(kayitlar)) return null;
+  const haric = MALIYET_KALEMLERI.filter((kalem) => kalem !== 'iscilik');
+  const bilinen = katkiKalemleri(kayitlar);
+  if (haric.some((kalem) => !bilinen.includes(kalem))) return null;
+  return gelir - kayitlar.reduce((s, k) => { const t = kayitToplami(k, haric); return s + t.gerceklesen + t.kalanPlan; }, 0);
+}
+
 // Seçici araması: joker karakterler kaçırılır; boş arama süzmez.
 export function aramaKalibi(ara: string): string | null {
   const m = ara.trim();
@@ -810,7 +821,7 @@ export function aramaKalibi(ara: string): string | null {
 // katkı, kâr riski tutarı, haftalık birikim ve sapan iş emirleri (sıralaması da toplamdan türer). Genel gidersiz kalemler, gelir, bütçe ve
 // ceza oranla değişmez, kalır. Genel gider bekleme finansmanının tabanına girmediği için (FINANSMAN_TABANI) finansman kalemi de kalır.
 export type MaskelenecekMaliyet = Pick<ProjeMaliyetCevabi,
-  'butce' | 'hedef' | 'plan' | 'gerceklesen' | 'bugunePlan' | 'kalanPlan' | 'sapma' | 'katkiPayi' | 'katkiOrani' | 'planlananKatkiOrani'
+  'butce' | 'hedef' | 'plan' | 'gerceklesen' | 'bugunePlan' | 'kalanPlan' | 'sapma' | 'katkiPayi' | 'iscilikHaricKatki' | 'katkiOrani' | 'planlananKatkiOrani'
   | 'karRiski' | 'kalemler' | 'haftalar' | 'sapanIsEmirleri' | 'fiyatsizMalzemeler' | 'telafi'>;
 export function genelGiderGizliMaskesi<T extends MaskelenecekMaliyet>(h: T): T {
   return {
@@ -822,6 +833,7 @@ export function genelGiderGizliMaskesi<T extends MaskelenecekMaliyet>(h: T): T {
     kalanPlan: null,
     sapma: null,
     katkiPayi: null,
+    iscilikHaricKatki: null,
     katkiOrani: null,
     planlananKatkiOrani: h.butce === null ? null : h.planlananKatkiOrani,
     karRiski: { ...h.karRiski, tutar: null },

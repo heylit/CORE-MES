@@ -790,6 +790,25 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     const bilinmez = await bitenProje('PM.4118B', false);
     assert.equal(bilinmez.kalemler.find((k) => k.kalem === 'ayar')?.gerceklesen, null);
     assert.equal(bilinmez.katkiPayi, null);
+    assert.deepEqual([c.iscilikHaricKatki, bilinmez.iscilikHaricKatki], [null, null]);
+
+    // 4947 madde 24: canlı plandaki süren proje, işçiliğin planı yok: gerçek katkı ve kâr riski boş, işçilik hariç sayı var.
+    const suren = await tamam<Proje>(gonder(yonetici, `/projeler/siparisten/${sp.id}/ac`, { kod: 'PM.4947', ad: 'Süren' }));
+    const acik = await isEmriAc(suren.id, { adet: 10, siparisSatiriId: satirId });
+    await sh.sorgu('INSERT INTO finans_istasyon_maliyet (istasyon_id, saat_maliyeti, guncelleyen_id) VALUES ($1, 600, $2)', [acik.istasyonId, yoneticiId]);
+    const okuSuren = (islemler: string[]) => vt().tx((db) => projeMaliyeti(db, kullanici(islemler), suren.id, SIMDI));
+    const plansiz = await okuSuren(['finans.maliyet-oku', FIYAT_ISLEMI]);
+    assert.ok(plansiz.eksikler.includes('plan_tarihi_yok'));
+    assert.equal(plansiz.iscilikHaricKatki, null, 'finansman planı bilinmiyorken sayı uydurulmaz');
+    const mak = (await sh.tek<{ id: number }>("INSERT INTO makine (kod, ad, istasyon_id) VALUES ('PM.4947-MK', 'Tezgah', $1) RETURNING id", [acik.istasyonId]))!.id;
+    await sh.sorgu("INSERT INTO plan_yerlesimi (is_emri_id, makine_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, '2026-10-20T06:00:00Z', '2026-10-20T08:00:00Z', $3)", [acik.isEmriId, mak, yoneticiId]);
+    const s = await okuSuren(['finans.maliyet-oku', FIYAT_ISLEMI]);
+    assert.ok(s.eksikler.includes('iscilik_plani_yok'));
+    assert.deepEqual([s.katkiPayi, s.katkiOrani, s.karRiski.tutar], [null, null, null]);
+    const bilinen = s.kalemler.filter((k) => k.kalem !== 'iscilik').reduce((t, k) => t + k.plan!, 0);
+    assert.ok(bilinen >= 900, String(bilinen));
+    assert.ok(s.gelir !== null && Math.abs(s.iscilikHaricKatki! - (s.gelir - bilinen)) < 0.001, `${s.iscilikHaricKatki} ${s.gelir} ${bilinen}`);
+    assert.equal((await okuSuren(['finans.maliyet-oku'])).iscilikHaricKatki, null, 'fiyat yetkisi olmayana gitmez');
   });
 
   test('PM-38 (1398 a): döviz siparişinde faturalanan kısım fatura kuruyla, kalanı bugünün kuruyla; kur farkı ayrı; TL faturası belge günü kuruyla çevrilir; fiyat yetkisi yoksa null', async () => {
