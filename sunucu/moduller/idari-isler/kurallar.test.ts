@@ -4,7 +4,7 @@ import type { Arac, BugunIsi, Kontrol, Talep } from '#paylasilan/sozlesme/idari-
 import type { YemekBildirVerisi } from '#paylasilan/sozlesme/idari-isler.ts';
 import {
   KM_GERI, aracBugundeMi, aracUyarilari, kmReddi, plakaBicimle,
-  HESAP_DEGISTI, NEDEN_GEREK, SAYI_EKSI, YEMEK_GECMIS, YEMEK_ILERI, yemekBildirimReddi, yemekKadrosu, yemekSayisi,
+  HESAP_DEGISTI, NEDEN_GEREK, SAYI_EKSI, YEMEK_GECMIS, YEMEK_ILERI, yemekBildirimReddi, kartinKisisi, yemekKadrosu, yemekSayisi,
   ATIK_MIKTARI, MIKTAR_ARTI, SONRAKI_GEREK, SONRAKI_ONCE, YALNIZ_ATIK_MIKTARI, YAPILMA_GELECEK, TARIH_ESKI, bugundeMi, bugunSirasi, gecisHedefi, gecisReddi,
   geriCekmeReddi, kontrolGrubu, senden, sonDurumMu, tarihEkle, yapildiSonucu,
 } from './kurallar.ts';
@@ -152,10 +152,18 @@ describe('idari-isler kuralları', () => {
     assert.equal(yemekBildirimReddi(yemek({ ...bos, fazlaMesai: 0, ziyaretci: 0, duzeltme: -1, duzeltmeNedeni: 'X' }), bos, '2026-10-19')?.ileti, SAYI_EKSI);
   });
 
+  test('4956: hesabı bağlanmamış İK kartı yalnız aynı adlı tek kişiyle eşlenir; sicili farklı olan ve adaşı olan eşlenmez', () => {
+    const kart = (ad: string, sicilNo: string | null = null) => ({ ad, sicilNo });
+    const kisiler = [{ id: 1, ...kart('Deneme Işık', '10') }, { id: 2, ...kart('Deneme Adaş') }, { id: 3, ...kart('Deneme Adaş') }];
+    const esle = (k: ReturnType<typeof kart>, kartlar = [k]) => kartinKisisi(k, kartlar, kisiler);
+    assert.deepEqual([esle(kart(' deneme  ışık ')), esle(kart('Deneme Işık', '10')), esle(kart('Deneme Işık', '11'))], [1, 1, null]);
+    assert.deepEqual([esle(kart('Deneme Adaş')), esle(kart('Deneme Başka')), esle(kart('Deneme Işık'), [kart('Deneme Işık'), kart('Deneme Işık', '10')])], [null, null, null]);
+  });
+
   test('IDR-18: kadro o gün çalışan tekil kişilerdir; izinli yalnız kadrodakilerden; fazla mesai tekil, izinde ve kadroda olmayan', () => {
-    assert.deepEqual(yemekKadrosu([1, 2, 3, 3], [2, 9]), { kadro: 3, izinli: 1, fazlaMesai: 0 });
-    assert.deepEqual(yemekKadrosu([], [2]), { kadro: 0, izinli: 0, fazlaMesai: 0 });
-    assert.deepEqual(yemekKadrosu([1, 2], [2, 9], [1, 5, 5, 9]), { kadro: 2, izinli: 1, fazlaMesai: 1 });
+    assert.deepEqual(yemekKadrosu(['1', '2', '3', '3'], ['2', '9']), { kadro: 3, izinli: 1, fazlaMesai: 0 });
+    assert.deepEqual(yemekKadrosu([], ['2']), { kadro: 0, izinli: 0, fazlaMesai: 0 });
+    assert.deepEqual(yemekKadrosu(['1', '2'], ['2', '9'], ['1', '5', '5', '9']), { kadro: 2, izinli: 1, fazlaMesai: 1 });
   });
 
   test('IDR-19: muayene ve sigorta 30 gün içinde ya da geçmişse, bakıma 1000 km kaldıysa uyarı; pasif araçta uyarı yok', () => {

@@ -135,11 +135,24 @@ export const SAYI_EKSI = 'Bildirilecek sayı sıfırdan küçük olamaz.';
 
 export interface YemekHesabi { kadro: number; izinli: number; fazlaMesai: number }
 
+// 4956: hesabı bağlanmamış İK kartı, adı aynı olan tek etkin kişinin kartı sayılır; sicilleri ikisinde de yazılı ve farklıysa sayılmaz. Bağ
+// unutulmuş kişi hem istasyonundan hem İK kartından iki yemek yazmasın. Aynı adda birden çok kişi ya da kart varsa eşleme yapılmaz.
+export function kartinKisisi(
+  kart: { ad: string; sicilNo: string | null }, kartlar: readonly { ad: string }[], kisiler: readonly { id: number; ad: string; sicilNo: string | null }[],
+): number | null {
+  const ad = (k: { ad: string }) => k.ad.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
+  const adaslar = kisiler.filter((k) => ad(k) === ad(kart));
+  const [kisi] = adaslar;
+  if (kisi === undefined || adaslar.length > 1 || kartlar.filter((k) => ad(k) === ad(kart)).length > 1) return null;
+  const [a, b] = [kisi.sicilNo?.trim(), kart.sicilNo?.trim()];
+  return a && b && a !== b ? null : kisi.id;
+}
+
 // IDR-18: günün kadrosu o gün çalışan kişilerdir (vardiyalı ve ofis); izinli, bu kişilerden o gün onaylı izinde olanlardır.
 // Fazla mesai, o gün İK'da fazla mesai ya da tatil çalışması kaydı olup kadroda olmayan kişilerdir: kişi günde bir kez sayılır. İzinde
 // görünen sayılmaz (ikisi birden olamaz, izin daha yeni karardır).
 export function yemekKadrosu(
-  calisanlar: readonly number[], izinliler: readonly number[], fazlaMesaililer: readonly number[] = [],
+  calisanlar: readonly string[], izinliler: readonly string[], fazlaMesaililer: readonly string[] = [],
 ): YemekHesabi {
   const kadro = new Set(calisanlar);
   const izinde = new Set(izinliler);

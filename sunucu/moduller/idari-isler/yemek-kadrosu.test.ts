@@ -95,4 +95,73 @@ describe('idari-isler yemek kadrosu (gerçek PostgreSQL)', () => {
        VALUES ('Deneme duruş', 'is-merkezi', $1, '2099-10-12 00:00+03', '2099-10-13 00:00+03', $2)`, [merkez, yazan]);
     assert.equal((await say('2099-10-12')).kadro, 3, 'iki ofis ve düzensiz merkezdeki kişi');
   });
+
+  describe('4956 hesabı bağlı olmayan personel', () => {
+    const hesapsiz = (ad: string, ek: { iseGiris?: string; cikis?: string; departman?: number } = {}) => tek(
+      `INSERT INTO ik_personel (kimlik, ad, soyad, is_merkezi_id, ise_giris, cikis_tarihi, departman_no, olusturan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, $2, 'Hesapsız', $3, $4::date, $5::date, $6, $7, $7) RETURNING no AS id`, [`dnm_ymk_${(sayac += 1)}`, ad, merkez, ek.iseGiris ?? null, ek.cikis ?? null, ek.departman ?? null, yazan]);
+    const ark = async (tarih: string, once: { kadro: number; izinli: number; fazlaMesai: number }) => {
+      const s = await say(tarih);
+      return { kadro: s.kadro - once.kadro, izinli: s.izinli - once.izinli, fazlaMesai: s.fazlaMesai - once.fazlaMesai };
+    };
+    const [SALI2, CUMARTESI2, PAZAR2] = ['2099-10-20', '2099-10-24', '2099-10-25'];
+
+    test('iş gününde kadroda, izinliyken izinlide, pazar çalışması kaydıyla fazla mesaide sayılır; işe başlamamış ve ayrılmış sayılmaz', async () => {
+      const once = { sali: await say(SALI2), cumartesi: await say(CUMARTESI2), pazar: await say(PAZAR2) };
+      const no = await hesapsiz('Deneme Bir', { iseGiris: SALI2 });
+      await hesapsiz('Deneme Yeni', { iseGiris: '2099-10-21' });
+      await hesapsiz('Deneme Ayrılan', { cikis: '2099-10-19' });
+      assert.deepEqual(await ark(SALI2, once.sali), { kadro: 1, izinli: 0, fazlaMesai: 0 });
+      await o().sahip.sorgu(
+        `INSERT INTO ik_devam (kimlik, personel_no, tarih, tur, saat, onay, olusturan_kisi_id, guncelleyen_kisi_id)
+         SELECT 'dnm_hsz_' || t, $1, t::date, CASE WHEN t = $2 THEN 'Fazla mesai' ELSE 'Hafta tatili çalışması' END, 2, 'Beklemede', $4, $4 FROM unnest(ARRAY[$2::text, $3::text]) t`, [no, SALI2, PAZAR2, yazan]);
+      assert.deepEqual(await ark(SALI2, once.sali), { kadro: 1, izinli: 0, fazlaMesai: 0 }, 'iş günü mesaisi ikinci yemek yazmaz');
+      assert.deepEqual(await ark(PAZAR2, once.pazar), { kadro: 0, izinli: 0, fazlaMesai: 1 });
+      await o().sahip.sorgu(
+        `INSERT INTO ik_devam (kimlik, personel_no, tarih, tur, saat, onay, olusturan_kisi_id, guncelleyen_kisi_id)
+         VALUES ('dnm_hsz_gec', $1, $2::date, 'Geç kalma', 1, 'Onaylandı', $3, $3)`, [no, CUMARTESI2, yazan]);
+      assert.deepEqual(await ark(CUMARTESI2, once.cumartesi), { kadro: 0, izinli: 0, fazlaMesai: 0 }, 'çalışma olmayan kayıt yemek yazmaz');
+      await o().sahip.sorgu(
+        `INSERT INTO ik_izin (kimlik, personel_no, tur, baslangic, bitis, gun, durum, iptal, olusturan_kisi_id, guncelleyen_kisi_id)
+         VALUES ('dnm_hsz_bekleyen', $1, 'Yıllık izin', $2::date, $2::date, 1, 'Beklemede', false, $3, $3),
+                ('dnm_hsz_iptal', $1, 'Yıllık izin', $2::date, $2::date, 1, 'Onaylandı', true, $3, $3)`, [no, SALI2, yazan]);
+      assert.deepEqual(await ark(SALI2, once.sali), { kadro: 1, izinli: 0, fazlaMesai: 0 }, 'bekleyen ve iptal izin yemeği düşürmez');
+      await o().sahip.sorgu(
+        `INSERT INTO ik_izin (kimlik, personel_no, tur, baslangic, bitis, gun, durum, olusturan_kisi_id, guncelleyen_kisi_id)
+         VALUES ('dnm_hsz_izin', $1, 'Yıllık izin', $2::date, $2::date, 1, 'Onaylandı', $3, $3)`, [no, SALI2, yazan]);
+      assert.deepEqual(await ark(SALI2, once.sali), { kadro: 1, izinli: 1, fazlaMesai: 0 });
+    });
+
+    test('İK kartı hesabına bağlanmamış istasyon çalışanı bir kez sayılır, karttaki izni düşülür', async () => {
+      const PAZARTESI2 = '2099-10-19';
+      const bagsiz = await kisi();
+      await o().sahip.sorgu("UPDATE kisi SET ad = 'Deneme Bağsız Hesapsız' WHERE id = $1", [bagsiz]);
+      await o().sahip.sorgu("INSERT INTO istasyon_kisi (istasyon_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, '2000-01-01', 100)", [istasyon, bagsiz]);
+      const once = await say(PAZARTESI2);
+      const onceSali = await say(SALI2);
+      const no = await hesapsiz('Deneme Bağsız');
+      assert.deepEqual(await ark(PAZARTESI2, once), { kadro: 0, izinli: 0, fazlaMesai: 0 });
+      assert.deepEqual(await ark(SALI2, onceSali), { kadro: 0, izinli: 0, fazlaMesai: 0 }, 'atölyesi kapalıyken bağlı kişi gibi sayılmaz');
+      await o().sahip.sorgu(
+        `INSERT INTO ik_izin (kimlik, personel_no, tur, baslangic, bitis, gun, durum, olusturan_kisi_id, guncelleyen_kisi_id)
+         VALUES ('dnm_hsz_izin2', $1, 'Yıllık izin', $2::date, $2::date, 1, 'Onaylandı', $3, $3)`, [no, PAZARTESI2, yazan]);
+      assert.deepEqual(await ark(PAZARTESI2, once), { kadro: 0, izinli: 1, fazlaMesai: 0 });
+    });
+
+    test('departmanının varsayılan vardiyası varsa günü ondan gelir', async () => {
+      const once = { sali: await say(SALI2), cumartesi: await say(CUMARTESI2) };
+      const departman = await tek("INSERT INTO ik_departman (kimlik, ad, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ('dnm_ymk_dep', 'Deneme departman', $1, $1) RETURNING no AS id", [yazan]);
+      const vardiya = await tek("INSERT INTO vardiya (ad, baslangic, bitis) VALUES ('YM cumartesi', '09:00', '13:00') RETURNING id");
+      await o().sahip.sorgu('INSERT INTO vardiya_gunu (vardiya_id, gun) VALUES ($1, 6)', [vardiya]);
+      await o().sahip.sorgu('INSERT INTO vardiya_departman (departman_no, vardiya_id) VALUES ($1, $2)', [departman, vardiya]);
+      await hesapsiz('Deneme Depo', { departman });
+      assert.deepEqual(await ark(SALI2, once.sali), { kadro: 0, izinli: 0, fazlaMesai: 0 });
+      assert.deepEqual(await ark(CUMARTESI2, once.cumartesi), { kadro: 1, izinli: 0, fazlaMesai: 0 });
+      const eslenen = await kisi();
+      await o().sahip.sorgu("UPDATE kisi SET ad = 'Deneme Ofisçi Hesapsız' WHERE id = $1", [eslenen]);
+      await hesapsiz('Deneme Ofisçi', { departman });
+      assert.deepEqual(await ark(SALI2, once.sali), { kadro: 0, izinli: 0, fazlaMesai: 0 }, 'adından bulunan kişide de kartın departmanı geçer');
+      assert.deepEqual(await ark(CUMARTESI2, once.cumartesi), { kadro: 2, izinli: 0, fazlaMesai: 0 });
+    });
+  });
 });
