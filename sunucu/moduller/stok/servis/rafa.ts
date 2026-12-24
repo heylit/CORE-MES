@@ -9,6 +9,7 @@ import {
   type RafaGkkOzeti,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { paylaraBol } from './kol-emri.ts';
 import { aktifKonum, bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
@@ -132,7 +133,7 @@ export async function rafaYerlestir(db: Db, kisiId: number, g: { bakiyeId: numbe
     // Emirsiz lottaki statülü şartlı parçada kimin olduğu bilinmeyen pay emirsiz taşınır (4835).
     const netler = b.kaliteDurumu === 'sartli' && b.statuId !== null && b.uretimEmriId === null
       ? ((await sartliPaylari(db, [b.malzemeId])).satirda(b) ?? []).map((p) => ({ uretimEmriId: p.uretimEmriId, net: p.pay }))
-      : (await sorgular.yerdekiEmirNetleri(db, { ...anahtar, konumId: b.konumId })).map((n) => ({ uretimEmriId: n.uretimEmriId, net: binde(n.net) }));
+      : [...await paylaraBol(db, await sorgular.yerdekiEmirNetleri(db, { ...anahtar, konumId: b.konumId }))].map(([uretimEmriId, net]) => ({ uretimEmriId, net }));
     const hareketIdler: number[] = [];
     for (const p of emirlereBol(miktar, netler)) {
       hareketIdler.push(await sorgular.hareketYaz(db, hareket({

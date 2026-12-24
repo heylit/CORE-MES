@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1983,5 +1983,40 @@ describe('istasyondan ayrılmış parçanın sınırı (4883)', () => {
     assert.match(ayrilanEngeli(10, { ayrilan: 7n }), /^OP 10: 7 adet bu istasyondan ayrıldı/u);
     assert.match(ayrilanEngeli(null, { buradan: 4n }), /^bu istasyondan en çok 4 adet/u);
     assert.match(ayrilanUyarisi(20, { ayrilan: 7n }), /^OP 20: 7 adet istasyondan ayrıldığı/u);
+  });
+});
+
+describe('4980: kolun harcadığı parça geldiği emrin payından düşer', () => {
+  const dus = (netler: Record<number, bigint>, ustler: Record<number, readonly number[]>) =>
+    Object.fromEntries([...kolEksisiUstten(new Map(Object.entries(netler).map(([e, m]) => [Number(e), m])), (e) => ustler[e] ?? [])]);
+  test('en yakın üstten başlar; üstün neti sıfırın altına inmez, fazlası kolda kalır; başka emir değişmez', () => {
+    assert.deepEqual(dus({ 1: 7n, 2: -1n, 9: 3n }, { 2: [1] }), { 1: 6n, 2: 0n, 9: 3n });
+    assert.deepEqual(dus({ 1: 7n, 2: 2n, 3: -3n }, { 2: [1], 3: [2, 1] }), { 1: 6n, 2: 0n, 3: 0n });
+    assert.deepEqual(dus({ 1: 2n, 3: -5n, 9: 4n }, { 3: [2, 1] }), { 1: 0n, 3: -3n, 9: 4n });
+    assert.deepEqual(dus({ 1: 4n, 2: -1n, 3: -2n }, { 2: [1], 3: [1] }), { 1: 1n, 2: 0n, 3: 0n });
+  });
+  test('üstü olmayan emrin eksisi ve kolun artı neti kimseden düşmez', () => {
+    assert.deepEqual(dus({ 1: 4n, 2: 1n, 5: -2n }, { 2: [1] }), { 1: 4n, 2: 1n, 5: -2n });
+    assert.deepEqual(dus({ 1: -4n, 2: -1n }, { 2: [1] }), { 1: -4n, 2: -1n });
+  });
+  test('şartlı satırda kolun çıkışı kendi payından sonra üstünkinden, en son sahipsizden düşer', () => {
+    const g = (l: readonly (readonly [number | null, number])[]) => {
+      const s = sartliHareketPaylari(l.map(([emirId, m]) => ({ emirId, miktar: BigInt(m) })), new Set(), (e) => (e === 2 ? [1] : []));
+      return [[...s.kesin].filter(([, m]) => m !== 0n).map(([e, m]) => [e, Number(m)]), Number(s.emirsiz)];
+    };
+    assert.deepEqual(g([[1, 3], [9, 2], [null, 1], [2, -1]]), [[[1, 2], [9, 2]], 1]);
+    assert.deepEqual(g([[1, 3], [2, 1], [9, 2], [2, -2]]), [[[1, 2], [9, 2]], 0]);
+    assert.deepEqual(g([[1, 1], [9, 2], [null, 1], [2, -2]]), [[[9, 2]], 0]);
+  });
+  test('aynı satırdan iki kez seçilen tek harekettir; kalite, yer ve parti ayrı kalır', () => {
+    const x = (konumId: number, partiId: number | null, kaliteDurumu: 'serbest' | 'sartli', miktar: bigint) => ({ konumId, partiId, kaliteDurumu, miktar });
+    assert.deepEqual(satirBasinaTek([x(1, 5, 'serbest', 2n), x(1, 6, 'serbest', 1n), x(1, 5, 'serbest', 3n), x(1, 5, 'sartli', 1n), x(2, 5, 'serbest', 1n), x(1, null, 'serbest', 1n)]),
+      [x(1, 5, 'serbest', 5n), x(1, 6, 'serbest', 1n), x(1, 5, 'sartli', 1n), x(2, 5, 'serbest', 1n), x(1, null, 'serbest', 1n)]);
+  });
+  test('istenen önce sıradaki paylardan ayrılır, satırların kalanı arkadan gelir; yetmeyen eksik döner', () => {
+    const l = [{ partiId: 5, miktar: 2n }, { partiId: 6, miktar: 2n }, { partiId: 5, miktar: 3n }];
+    assert.deepEqual(oncelikliSec(l, 4n), { satirlar: [{ partiId: 5, miktar: 2n }, { partiId: 6, miktar: 2n }, { partiId: 5, miktar: 3n }], eksik: 0n });
+    assert.deepEqual(oncelikliSec(l, 9n), { satirlar: [{ partiId: 5, miktar: 5n }, { partiId: 6, miktar: 2n }], eksik: 2n });
+    assert.deepEqual(oncelikliSec(l, 0n), { satirlar: [{ partiId: 5, miktar: 5n }, { partiId: 6, miktar: 2n }], eksik: 0n });
   });
 });
