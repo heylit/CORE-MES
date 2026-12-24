@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import type { TezgahAyari } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import { save, state } from '../depo.ts';
 import { defaults } from '../durum.ts';
 import { S } from '../parca-durumu.ts';
 import type { HamSonuc } from '../hesap/ham.ts';
-import { allMachines, dirtyUsage } from '../secici.ts';
+import { allMachines, dirtyUsage, magaziniYaz, machine, tezgahlariKur, tools } from '../secici.ts';
+import { calisanlariKur, hData } from './ana.ts';
 
 vi.mock('../depo.ts', async (asil) => ({ ...await asil<object>(), save: vi.fn() }));
 vi.mock('../gorunum.ts', async (asil) => ({ ...await asil<object>(), useGorunum: () => ({ gorunum: 'home', burada: true, git: vi.fn() }) }));
@@ -38,6 +40,37 @@ describe('Ana sayfa tezgâh durumu', () => {
     ac();
     expect(screen.queryByLabelText(`${allMachines()[0]!.name}: durum`)).toBeNull();
     expect(screen.getAllByText('Boşta').length).toBeGreaterThan(0);
+  });
+});
+
+describe('Girilmemiş veri ve çalışan tezgâh (4957)', () => {
+  it('girilmemiş magazin "Girilmedi" yazar ve sayılara girmez; ekranın önerisi kayda yazılmaz', () => {
+    expect(tools().some((x) => x !== 'empty')).toBe(true);
+    expect(state.tools).toEqual({});
+    ac();
+    expect(screen.getAllByText('Girilmedi')).toHaveLength(allMachines().length);
+    expect(screen.queryByText(/ömürler iyi/)).toBeNull();
+    const D0 = hData();
+    expect([D0.machines.every((x) => x.fill === 0 && x.cards.length === 0), D0.urgent.length]).toEqual([true, 0]);
+    cleanup();
+    magaziniYaz();
+    dirtyUsage();
+    expect(Object.keys(state.tools)).toEqual([machine().id]);
+    ac();
+    expect(screen.getAllByText('Girilmedi')).toHaveLength(allMachines().length - 1);
+  });
+
+  it('üretimde çalışan tezgâh "Çalışıyor" yazar ve elle değiştirilemez; elle seçilmiş eski "çalışıyor" sayılmaz', () => {
+    const ayar: TezgahAyari = { tur: 'mill', kontrol: 'heid', konik: 'BT40', cepSayisi: 20, devir: 8000, isMiliDevri: null, canliTakim: null, canliDevir: null, elle: null, modelTuru: null };
+    tezgahlariKur([41, 42].map((makineId) => ({ makineId, kod: `ORN-CNC-${String(makineId)}`, ad: 'Deneme freze', istasyonId: 1, aktif: true, ayar, surum: 1 })));
+    try {
+      calisanlariKur([41]);
+      const [bir, iki] = allMachines();
+      (state as Record<string, unknown>).mstat = { [bir!.id]: 'down', [iki!.id]: 'run' };
+      ac();
+      expect(screen.getAllByText('Çalışıyor')).toHaveLength(1);
+      expect(screen.getAllByLabelText(/: durum$/).map((x) => (x as HTMLSelectElement).value)).toEqual(['idle']);
+    } finally { calisanlariKur([]); tezgahlariKur(null); }
   });
 });
 

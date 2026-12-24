@@ -1,6 +1,7 @@
+import { save } from '../depo.ts';
 import type { EmirSecenegi, HazirlikCevabi, KurulumDurumu } from '#paylasilan/sozlesme/cnc-kurulum.ts';
 import { tezgahUyumu, type TezgahUyumu } from '#paylasilan/sozlesme/cnc-tezgah-kurali.ts';
-import { allMachines, byId, machine, toolById, tools } from '../secici.ts';
+import { allMachines, byId, machine, toolById, tools, magazinGirildi, magaziniYaz } from '../secici.ts';
 import { seciliEmir, secimIsaretle, secimIsaretleri } from '../veri.ts';
 import { GENEL_ADIM, K, adimdanAyrilinca, kurulumYenile } from './satirlar.ts';
 
@@ -47,6 +48,8 @@ export function isaretle(anahtar: string): void {
   if (!S.isaretleyebilir || anahtar === '' || seciliEmir() === null) return;
   const a = isaretler();
   if (a[anahtar] === true) return;
+  // Onaylanan cep, önerilen magazini kişinin girdiği magazin yapar.
+  if (/^T\d+$/.test(anahtar) && !magazinGirildi(machine())) { magaziniYaz(); save(); }
   secimIsaretle(anahtar);
 }
 
