@@ -79,7 +79,7 @@
 .tc-ist-soluk { opacity: .6; }
 .tc-ist-satir-hata { margin: 0; padding: 0 var(--b-3) var(--b-2); font-size: var(--yazi-s); }
 .tc-ist-g-st > .tc-ist-tablo-bas, .tc-ist-g-st .tc-ist-tablo-satir {
-  grid-template-columns: var(--b-5) calc(var(--b-6) * 3.6) minmax(calc(var(--b-6) * 3.5), 1.4fr) calc(var(--b-6) * 3) calc(var(--b-6) * 3) calc(var(--b-6) * 2) calc(var(--b-6) * 2.6) minmax(calc(var(--b-6) * 2.5), 1fr) calc(var(--b-6) * 6.2);
+  grid-template-columns: var(--b-5) calc(var(--b-6) * 3.6) minmax(calc(var(--b-6) * 3.5), 1.4fr) calc(var(--b-6) * 3) calc(var(--b-6) * 3) calc(var(--b-6) * 2) calc(var(--b-6) * 2.6) minmax(calc(var(--b-6) * 3.3), 1fr) calc(var(--b-6) * 5.6) calc(var(--b-6) * 6.2);
 }
 .tc-ist-g-st .tc-ist-cip { white-space: nowrap; }
 .tc-ist-g-st .tc-ist-h { gap: var(--b-1); }
@@ -135,7 +135,12 @@
 @media (min-width: 768px) {
   .tc-ist-tablo { overflow-x: auto; }
   /* Başlık ve satırlar ayrı ızgaradır; aynı genişlikte kalsınlar diye en az genişlik içerikten değil sütun toplamından gelir. */
-  .tc-ist-g-st > .tc-ist-tablo-bas, .tc-ist-g-st > .tc-ist-satir-kap { min-inline-size: calc(var(--b-6) * 29); }
+  .tc-ist-g-st > .tc-ist-tablo-bas, .tc-ist-g-st > .tc-ist-satir-kap { min-inline-size: calc(var(--b-6) * 35.6); }
+  /* Dar ekranda açan / düzenleyen kaydırınca görünür; düğmeler hep sağda kalır. */
+  .tc-ist-g-st > .tc-ist-tablo-bas > :last-child, .tc-ist-g-st .tc-ist-tablo-satir > .tc-ist-islemler { position: sticky; inset-inline-end: 0; z-index: 1; align-self: stretch; margin-inline-end: calc(var(--b-3) * -1); padding-inline: var(--b-2) var(--b-3); border-inline-start: var(--cizgi-ince) solid var(--edge2); background: var(--panel-solid); }
+  /* Başlık rengi saydamdır; altından geçen başlık görünmesin diye düz zeminin üstüne konur. */
+  .tc-ist-g-st > .tc-ist-tablo-bas > :last-child, .tc-ist-g-st .tc-ist-satir-red .tc-ist-tablo-satir > .tc-ist-islemler { background: linear-gradient(var(--panel2), var(--panel2)) var(--panel-solid); }
+  .tc-ist-g-st > .tc-ist-tablo-bas > :last-child { display: flex; align-items: center; }
   .tc-ist-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {

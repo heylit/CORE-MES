@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import type { IstasyonTipi, KapasiteKaynagi, SurumluIsMerkezi, SurumluIstasyon, TesisSablonuSonucu } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Rozet, Secim, Sekmeler, Simge, type Sekme } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, KAYIT_IZI_BASLIGI, KayitIziHucresi, Rozet, Secim, Sekmeler, Simge, type Sekme } from '../../ortak/arayuz/index.ts';
 import { AranabilirSecim } from './AranabilirSecim.tsx';
 import { CokluEklePenceresi } from './CokluEklePenceresi.tsx';
 import { csvIndir } from './csv.ts';
@@ -267,6 +267,7 @@ export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYaz
               {makineler.length === 0 && <small className="tc-ist-ipucu">Makine yok</small>}
             </span>
           </Hucre>
+          <Hucre baslik={KAYIT_IZI_BASLIGI}><KayitIziHucresi iz={s.iz} /></Hucre>
           <div className="tc-ist-islemler" role="cell">
             {duzenle && <AktifDugmesi aktif={s.aktif} etiket={s.kod} disabled={kapali || kapatma.bakiliyor} degistir={() => { if (s.aktif) istasyonuKapat(s); else istasyonYaz(s, { aktif: true }); }} />}
             {yazabilir && <DuzenleDugmesi kod={s.kod} acik={duzenle} degistir={(d) => duzenlenenYaz((k) => degistir(k, `ist:${s.id}`, d))} />}
@@ -399,7 +400,7 @@ export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYaz
                   </span>
                   <span role="columnheader">Kod</span><span role="columnheader">İstasyon adı</span>
                   <span role="columnheader">Sorumlu</span><span role="columnheader">Kapasite</span><span role="columnheader">Verim %</span>
-                  <span role="columnheader">Operatör / makine</span><span role="columnheader">Makineler</span><span role="columnheader">İşlem</span>
+                  <span role="columnheader">Operatör / makine</span><span role="columnheader">Makineler</span><span role="columnheader">{KAYIT_IZI_BASLIGI}</span><span role="columnheader">İşlem</span>
                 </div>
                 {satirlar.length === 0 && <p className="tc-ist-ipucu" role="row">Bu iş merkezinde istasyon yok.</p>}
                 {satirlar.map((s) => istasyonSatiri(m, s))}

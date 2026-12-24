@@ -11,10 +11,12 @@ import type {
   AyarYetkinligiAyrintisi, AyarYetkinligiBelirleGovdesi, IstasyonTopluKaydetGirdisi, IstasyonYetkinlikAyrintiGovdesi, TesisSablonuSonucu, TesisTopluSatiri, TopluKaydetCevabi, YetkinlikAyrintiGovdesi, YetkinlikAyrintisi, YetkinlikGecmisiCevabi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { TESIS_SABLONU } from '#paylasilan/sozlesme/istasyonlar.ts';
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
-import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisiVarMi } from '../kisiler/disari.ts';
+import { defterIzleri } from '../denetim/disari.ts';
+import { kayitIzleri, kisiAdlari, kisiBayrakliMi, kisileriListele, kisiVarMi } from '../kisiler/disari.ts';
 import type { AtamaTuru } from './kurallar.ts';
 import {
   AKTIF_ISTASYONU_VAR, KULLANIMDA_ILETISI, PASIF_IS_MERKEZI, PASIF_ISTASYON, YUZDE_TAVANI_SENT, pasifeAliniyorMu, ustDenetlenirMi, arizayaGectiMi, atamaReddi, ekipCakismasi, gecerliAtamalar, gecmisTarihliMi, gunBicimi, kalanYuk, eksikKayitIslemi, kendiKisitiniYazabilirMi, kisiteEklenemeyenler, kisitiOkuyabilirMi,
@@ -117,8 +119,25 @@ const tekIstasyon = async (db: Db, satir: sorgular.Istasyon): Promise<SurumluIst
   return kayit;
 };
 
-export const istasyonKayitlari = async (db: Db, pasiflerDahil: boolean): Promise<SurumluIstasyon[]> =>
-  sorumluAdiyla(db, await sorgular.istasyonlariListele(db, pasiflerDahil));
+// 5047: istasyon satırı kişi tutmaz, açan ve düzenleyen defterden okunur. Verim ve operatör ihtiyacı aynı satırda düzenlenir ama plan
+// ayarında durur: orada daha yeni bir yazma varsa son düzenleyen odur.
+async function istasyonIzleri(db: Db, satirlar: readonly { id: number }[]): Promise<KayitIzi[]> {
+  const defter = await defterIzleri(db, 'istasyon', satirlar.map((s) => ({ id: s.id })));
+  const ayarlar = new Map((await sorgular.planAyarlari(db)).map((a) => [a.istasyonId, a]));
+  return kayitIzleri(db, satirlar.map((s, i) => {
+    const iz = defter[i] ?? { acanId: null, acilis: null, duzenleyenId: null, duzenleme: null };
+    const ayar = ayarlar.get(s.id);
+    const son = iz.duzenleme ?? iz.acilis;
+    if (ayar === undefined || (son !== null && Date.parse(ayar.degisme) <= Date.parse(son))) return iz;
+    return { ...iz, duzenleyenId: ayar.degistirenKisiId, duzenleme: ayar.degisme };
+  }));
+}
+
+export async function istasyonKayitlari(db: Db, pasiflerDahil: boolean): Promise<SurumluIstasyon[]> {
+  const satirlar = await sorumluAdiyla(db, await sorgular.istasyonlariListele(db, pasiflerDahil));
+  const izler = await istasyonIzleri(db, satirlar);
+  return satirlar.map((s, i) => ({ ...s, iz: izler[i] }));
+}
 
 // Pasif üst kuralı (IST-1): aktif istasyon yalnız var olan, aktif iş merkezine bağlanır; ekran pasif hedefi zaten sunmaz (IS25).
 async function isMerkeziAktifOlmali(db: Db, onceki: { isMerkeziId: number; aktif: boolean } | null, yeni: { isMerkeziId: number; aktif: boolean }): Promise<void> {

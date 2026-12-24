@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
@@ -178,6 +179,8 @@ export const istasyonKaydiSemasi = istasyonSemasi.extend({
   ...surumlu,
   sorumluKisiId: z.number().int().nullable(),
   sorumluAd: z.string().nullable(),
+  /** Kaydı açan ve son düzenleyen (5047): yalnız liste cevabında gelir. */
+  iz: kayitIziSemasi.optional(),
   kapasiteKaynagi: kapasiteKaynagi.nullable(),
   uretimAlani: z.boolean(),
   // 4248 K: okumada 'ikisi' (Terminal + SmartES) ve 'yok' (yalnız elle) da gelir; değişiklik Üretim kaynağı panelinden (/smartes/gecis/degistir).
