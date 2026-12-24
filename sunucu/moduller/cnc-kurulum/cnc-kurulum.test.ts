@@ -853,6 +853,10 @@ describe('cnc-kurulum kayıt deposu (gerçek PostgreSQL)', () => {
       gecer(await ekrandanYaz(yazar, a, await durumu(yazar), { coolant: 'orn-1' }));
       assert.equal((await ekrandanYaz(ikinci, a, gorulen, { coolant: 'orn-2' })).statusCode, 409);
       assert.equal((await alanlar(yazar))['coolant'], 'orn-1');
+      // Yalnız program değişse de eski ekran üstüne yazamaz.
+      const eski = await durumu(ikinci);
+      gecer(await ekrandanYaz(yazar, a, await durumu(yazar), { gsimText: { name: 'A2.h', text: 'A2' } }));
+      assert.equal((await ekrandanYaz(ikinci, a, eski, { coolant: 'orn-2' })).statusCode, 409);
       gecer(await emirSec(ikinci, b));
     });
 
@@ -888,7 +892,7 @@ describe('cnc-kurulum kayıt deposu (gerçek PostgreSQL)', () => {
         await istek(yazar, 'POST', '/cnc-kurulum/kurulum-tamam', gorunen),
       ];
       assert.deepEqual(cevaplar.map((c) => c.statusCode), [409, 409, 409, 409]);
-      assert.match(cevaplar[0]!.body, /İş emri başka sekmede değişti/);
+      assert.match(cevaplar[0]!.body, /Seçili iş emri değişti/);
       const { cerez: takimci } = await islemliKisi('orntakimci', ['cnc-kurulum.takim-degistir', 'cnc-kurulum.stok-dus', 'cnc-kurulum.yaz']);
       gecer(await emirSec(takimci, b));
       const kimlikli = (url: string, payload: object) => app.inject({
@@ -923,6 +927,33 @@ describe('cnc-kurulum kayıt deposu (gerçek PostgreSQL)', () => {
       gecer(await ekrandanYaz(yazar, c, gorulen, { material: 'orn-yeni' }));
       const son = await alanlar(yazar);
       assert.deepEqual([son['material'], son['gsimText'], son['mo']], ['orn-yeni', { name: 'E.h', text: 'E' }, { m1: { rpm: 1 } }]);
+      // Ayrılmadan önceki ortak program yeni iş emrininmiş gibi görünmez.
+      const d = await acikEmirAc('ORN-KD');
+      gecer(await emirSec(yazar, d));
+      gecer(await ekrandanYaz(yazar, d, await durumu(yazar), { material: 'orn-d' }));
+      assert.deepEqual([(await alanlar(yazar))['material'], (await alanlar(yazar))['gsimText']], ['orn-d', undefined]);
+    });
+
+    test('geçişten sonra kendisi seçmemiş ama kurulum yazan kişinin iş emri, başkası seçince değişmez', async () => {
+      const { cerez: gecen } = await islemliKisi('orngecen', ['cnc-kurulum.yaz', 'sayfa.uretim-emirleri']);
+      await ortam!.sahip.sorgu("DELETE FROM cnc_kurulum_kayit WHERE anahtar LIKE 'cnc-kurulum-motoru.emir.kisi.%'");
+      gecer(await emirSec(ikinci, a));
+      const gorulen = await durumu(gecen);
+      assert.equal(await seciliEmir(gecen), a);
+      gecer(await ekrandanYaz(gecen, a, gorulen, { material: 'orn-ilk' }));
+      const acik = await durumu(gecen);
+      gecer(await istek(ikinci, 'POST', '/cnc-kurulum/emir-sec', { isEmriId: b }));
+      gecer(await ekrandanYaz(gecen, a, acik, { material: 'orn-devam' }));
+      assert.equal(await seciliEmir(gecen), a);
+      // Yalnız adım onaylayan yazar da bağlanır; iş emri listesini göremeyen bağlanmaz, son seçileni izler.
+      const { cerez: onayci } = await islemliKisi('ornonayci', ['cnc-kurulum.yaz', 'sayfa.uretim-emirleri']);
+      const { cerez: listesiz } = await islemliKisi('ornlistesiz', ['cnc-kurulum.yaz', 'sayfa.cnc-kurulum']);
+      for (const kisi of [onayci, listesiz]) {
+        const d = await durumu(kisi);
+        gecer(await yazarOnayla(kisi, { hazirlik: { done: { machine: `orn-${String(d.surum)}` } }, isEmriId: b, emirSurum: d.emirSurum, beklenenSurum: d.surum }));
+      }
+      gecer(await emirSec(ikinci, a));
+      assert.deepEqual([await seciliEmir(onayci), await seciliEmir(listesiz)], [b, a]);
     });
   });
 

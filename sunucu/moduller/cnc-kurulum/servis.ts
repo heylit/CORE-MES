@@ -40,7 +40,7 @@ const ISLEM_STOK_DUS = 'cnc-kurulum.stok-dus';
 const ISLEM_KART_YAZ = 'malzemeler.yaz';
 const ISLEM_MALIYET = 'finans.maliyet-oku';
 const CAKISMA_ILETISI = 'Kurulum kayıtları siz açtıktan sonra başka bir kişi tarafından değiştirildi; sayfayı yenileyin.';
-const BASKA_EMIR_ILETISI = 'İş emri başka sekmede değişti; bu değişiklik kaydedilmedi. Sayfayı yenileyin.';
+const BASKA_EMIR_ILETISI = 'Seçili iş emri değişti; bu değişiklik kaydedilmedi. Sayfayı yenileyin.';
 const baskaEmir = () => cakisma(BASKA_EMIR_ILETISI, { neden: BASKA_IS_EMRI });
 const ALAN_CAKISMASI_ILETISI = 'Aynı bilgiyi siz yazarken başka bir kişi değiştirdi; sizin değeriniz kaydedilmedi.';
 const BUYUK_ILETISI = 'Kurulum kaydı 1 MB sınırını aşıyor ve kaydedilmedi; eski kayıtları silip yeniden deneyin.';
@@ -368,7 +368,16 @@ function surumDenetle(e: EkranDurumu, g: { isEmriId?: number | null | undefined;
 async function yazmayaAc(db: Db, kullanici: Kullanici): Promise<EkranDurumu> {
   await sorgular.surumKilitle(db, DURUM_ANAHTARI);
   await eskiSecimiTasi(db, kullanici.id);
+  await secimiBagla(db, kullanici);
   return ekranDurumu(db, kullanici);
+}
+
+// Kendisi seçmeden son seçilen iş emrinde çalışan kişi ilk yazmasıyla o iş emrine bağlanır: başkasının sonraki seçimi ekranını
+// değiştirmez. İş emri seçemeyen ya da listeyi göremeyen kişi bağlanmaz, başka iş emrine kendisi geçemezdi.
+async function secimiBagla(db: Db, kullanici: Kullanici): Promise<void> {
+  if (!kullanici.islemler.includes(ISLEM_YAZ) || !emirGorebilirMi(kullanici)) return;
+  const kendi = `${KISI_EMRI_ONEKI}${String(kullanici.id)}`, son = await sorgular.kayitGetir(db, EMIR_ANAHTARI);
+  if (secimOku(son) !== null && secimOku(await sorgular.kayitGetir(db, kendi)) === null) await sunucuYazar(db, kendi, son?.deger, kullanici.id);
 }
 
 async function eskiSecimiTasi(db: Db, kisiId: number): Promise<void> {
