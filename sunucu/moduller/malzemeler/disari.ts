@@ -172,3 +172,6 @@ export async function katalogKartiniIptalEt(db: Db, kullanici: Kullanici, no: nu
   if (o === null) throw bulunamadi('Malzeme kartı bulunamadı.');
   await katalogKartiIptal(db, kullanici, o.kimlik);
 }
+
+// 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
+export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

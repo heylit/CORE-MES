@@ -170,6 +170,10 @@ describe('denetim okuma (gerçek PostgreSQL)', () => {
        VALUES ('2019-05-01T10:00:00+00:00', $1, 'POST', '/is-emirleri/:id/bitir', '{"id":7}', '{}', 'uretim-emirleri', 'uretim-emirleri.yaz')`,
       [mudurId],
     );
+    // 4970 GUV-3: virgüllü küme, içindeki her modülün satırını getirir; bozuk küme reddedilir.
+    const kume = await oku<KayitListesiCevabi>(mudur, '/denetim-kayitlari?modul=guvenlik,uretim-emirleri&bitis=2019-12-31');
+    assert.deepEqual([...new Set(kume.govde.satirlar.map((s) => s.modul))], ['uretim-emirleri']);
+    assert.equal((await oku(mudur, '/denetim-kayitlari?modul=guvenlik,')).durum, 400);
     const m = await oku<KayitListesiCevabi>(mudur, '/denetim-kayitlari?modul=uretim-emirleri&bitis=2019-12-31');
     assert.equal(m.durum, 200, JSON.stringify(m.govde));
     assert.deepEqual(m.govde.satirlar.map((s) => ({ modul: s.modul, yetki: s.yetki, kimlikler: s.kimlikler })), [

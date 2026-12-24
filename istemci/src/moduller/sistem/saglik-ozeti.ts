@@ -131,7 +131,7 @@ export function saglikGeneli(saglikli: boolean | null, a: Ayrinti | null): Sagli
   return {
     ton: yedek ? 'hata' : 'uyari',
     baslik: yedek ? 'Çalışıyor, yedekte sorun var' : `Çalışıyor, ${n} uyarı`,
-    alt: `${n} konu karar bekliyor; aşağıda ne yapılacağı yazıyor.`,
+    alt: `Sistemde ${n} konu var; aşağıda ne yapılacağı yazıyor.`,
   };
 }
 

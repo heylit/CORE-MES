@@ -26,11 +26,13 @@ const SECENEKLER = {
 const ICERIK = { id: 12, parametre: { id: 41 }, govde: { not: '<b>kalın değil</b>', parola: '[gizli]' } } satisfies KayitIcerigiCevabi;
 
 const DEGISIKLIKLER: DegisiklikSatiri[] = [
-  { id: 7, zaman: '2026-10-07T11:00:00.000+03:00', kisiId: 2, kisiAd: 'Deneme Müdür', tablo: 'uretim_emri', anahtar: { id: 41 }, islem: 'guncelle', alanAdlari: ['adet', 'termin'] },
-  { id: 6, zaman: '2026-10-07T08:00:00.000+03:00', kisiId: null, kisiAd: null, tablo: 'kisi_rolu', anahtar: { kisi_id: 3, rol_id: 2 }, islem: 'ekle', alanAdlari: ['kisi_id', 'rol_id'] },
+  { id: 7, zaman: '2026-10-07T11:00:00.000+03:00', kisiId: 2, kisiAd: 'Deneme Müdür', tablo: 'uretim_emri', anahtar: { id: 41 }, islem: 'guncelle', alanAdlari: ['adet', 'teslim', 'ozel_alan'], etiketler: { id: { ad: 'UE-2026-041', yol: '/uretim-emirleri/41' } } },
+  { id: 6, zaman: '2026-10-07T08:00:00.000+03:00', kisiId: null, kisiAd: null, tablo: 'kisi_rolu', anahtar: { kisi_id: 3, rol_id: 2 }, islem: 'ekle', alanAdlari: ['kisi_id', 'rol_id'], etiketler: { kisi_id: { ad: 'Deneme Operatör', yol: '/personel?kisi=3' }, rol_id: { ad: 'Operatör', yol: null } } },
+  { id: 5, zaman: '2026-10-07T07:00:00.000+03:00', kisiId: 2, kisiAd: 'Deneme Müdür', tablo: 'satin_alma_siparis', anahtar: { talep_id: '7f0c0e2a-1111-4222-8333-944445555666', teklif_id: '7f0c0e2a-1111-4222-8333-944445555667' }, islem: 'sil', alanAdlari: [], etiketler: {} },
+  { id: 4, zaman: '2026-10-07T06:00:00.000+03:00', kisiId: 2, kisiAd: 'Deneme Müdür', tablo: 'rol_islemi', anahtar: { rol_id: 9, islem: 'denetim.oku' }, islem: 'sil', alanAdlari: [], etiketler: {} },
 ];
 const D_SECENEKLER = { kisiler: [{ id: 2, ad: 'Deneme Müdür' }], tablolar: ['kisi_rolu', 'stok_konum', 'uretim_emri'] } satisfies DegisiklikSecenekleriCevabi;
-const D_ICERIK = { id: 7, alanlar: [{ alan: 'adet', eski: 5, yeni: 7 }, { alan: 'kayit.parola', eski: '[gizli]', yeni: '[gizli]' }] } satisfies DegisiklikIcerigiCevabi;
+const D_ICERIK = { id: 7, alanlar: [{ alan: 'adet', eski: 5, yeni: 7 }, { alan: 'kayit.parola', eski: '[gizli]', yeni: '[gizli]' }, { alan: 'teslim', eski: '2026-10-09', yeni: null }, { alan: 'teslim_bagli', eski: true, yeni: false }] } satisfies DegisiklikIcerigiCevabi;
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -159,9 +161,9 @@ describe('DenetimKaydi', () => {
     await screen.findAllByText('Oturumsuz');
     fireEvent.change(screen.getByLabelText('Görünüm'), { target: { value: 'degisiklikler' } });
     expect(await screen.findByRole('cell', { name: 'Üretim emri' })).toBeTruthy();
-    expect(screen.getByRole('cell', { name: 'adet, termin' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Adet, Teslim tarihi, Ozel alan' })).toBeTruthy();
     expect(screen.getByRole('cell', { name: 'Sistem' })).toBeTruthy();
-    expect(screen.getByRole('cell', { name: 'kisi_id 3, rol_id 2' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Deneme Operatör · Operatör' })).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('option', { name: 'Kişi rolü' })).toBeTruthy());
     expect(screen.getByRole('option', { name: 'Stok konumu' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Kayıt türü'), { target: { value: 'kisi_rolu' } });
@@ -185,21 +187,76 @@ describe('DenetimKaydi', () => {
     await waitFor(() => expect(yYollar).toContain('/oturum'));
     fireEvent.change(screen.getByLabelText('Görünüm'), { target: { value: 'degisiklikler' } });
     fireEvent.click(await screen.findByRole('cell', { name: 'Üretim emri' }));
-    expect(await screen.findByRole('cell', { name: 'kayit.parola' })).toBeTruthy();
+    expect(await screen.findByRole('cell', { name: 'Kart bilgisi: Parola' })).toBeTruthy();
     expect(screen.getAllByRole('cell', { name: '[gizli]' })).toHaveLength(2);
     expect(screen.getByRole('cell', { name: '5' })).toBeTruthy();
     expect(screen.getByRole('cell', { name: '7' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: '09.10.2026' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Evet' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Hayır' })).toBeTruthy();
   });
 
   it('1384 b: "Geçmiş" adresiyle açılınca Değişiklikler görünümü kayıt süzgeciyle gelir; çubuk kaydı adıyla yazar ve süzgeç kaldırılır', async () => {
     const yollar = sunucuKur(MUDUR);
     const kayitlar = JSON.stringify([{ tablo: 'uretim_emri', anahtar: { id: 41 } }]);
     ac(`/denetim?kayitlar=${encodeURIComponent(kayitlar)}`);
-    expect(await screen.findByText(/Bu kayıt: Üretim emri 41/)).toBeTruthy();
+    expect(await screen.findByText(/Bu kayıt: Üretim emri UE-2026-041/)).toBeTruthy();
     await waitFor(() => expect(yollar.some((y) => y.startsWith('/denetim-degisiklikleri?') && y.includes(`kayitlar=${encodeURIComponent(kayitlar)}`))).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: /Bütün değişiklikler/ }));
     await waitFor(() => expect(screen.queryByText(/Bu kayıt:/)).toBeNull());
     await waitFor(() => expect(yollar.some((y) => y.startsWith('/denetim-degisiklikleri?') && !y.includes('kayitlar='))).toBe(true));
+  });
+
+  it('4970 DNT-1: kayıt numarasıyla yazılır ve kaydı açar; silinmiş kayıtta iç kimlik değil "Silinmiş kayıt" ya da sıra yazar', async () => {
+    sunucuKur(MUDUR);
+    ac();
+    await screen.findAllByText('Oturumsuz');
+    fireEvent.change(screen.getByLabelText('Görünüm'), { target: { value: 'degisiklikler' } });
+    expect((await screen.findByRole('link', { name: 'UE-2026-041' })).getAttribute('href')).toBe('/uretim-emirleri/41');
+    expect(screen.getByRole('link', { name: 'Deneme Operatör · Operatör' }).getAttribute('href')).toBe('/personel?kisi=3');
+    expect(screen.getByRole('cell', { name: 'Silinmiş kayıt' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: /^Rol 9 · / }).textContent).not.toContain('denetim.oku');
+    // Bağlantı satırın ayrıntı penceresini açmaz.
+    fireEvent.click(screen.getByRole('link', { name: 'UE-2026-041' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('4970 AYR-5: birden çok ayarın geçmişi tür ve sayıyla yazılır, iç ayar adları görünmez', async () => {
+    sunucuKur(MUDUR);
+    const kayitlar = JSON.stringify([{ tablo: 'ayar', anahtar: { anahtar: 'deneme.bir' } }, { tablo: 'ayar', anahtar: { anahtar: 'deneme.iki' } }]);
+    ac(`/denetim?kayitlar=${encodeURIComponent(kayitlar)}`);
+    expect((await screen.findByText(/Bu kayıt:/)).textContent).toContain('Sistem ayarı (2 kayıt)');
+    expect(screen.queryByText(/deneme\.bir/)).toBeNull();
+  });
+
+  it('4970 DNT-2: süzgeç düğmesi açar, kapatır ve dolu süzgeçleri sayar', async () => {
+    sunucuKur(MUDUR);
+    ac();
+    await screen.findAllByText('Oturumsuz');
+    const dugme = screen.getByRole('button', { name: 'Süzgeçler' });
+    expect(dugme.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(dugme);
+    expect(dugme.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.change(screen.getByLabelText('Başlangıç'), { target: { value: '2026-10-01' } });
+    expect(screen.getByRole('button', { name: 'Süzgeçler (1)' })).toBeTruthy();
+    // Kapalıyken neyin süzüldüğü yazılır.
+    expect(screen.queryByText(/^Süzülen:/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeçler (1)' }));
+    expect(screen.getByText('Süzülen: Başlangıç 01.10.2026')).toBeTruthy();
+  });
+
+  it('4970 GUV-3: adresteki modül kümesi listeyi süzülmüş açar; okunamayan değer süzgeçsiz açılır', async () => {
+    const yollar = sunucuKur(MUDUR);
+    ac('/denetim?modul=ayarlar,guvenlik,imza-yetkileri,kisiler');
+    await screen.findByRole('table', { name: 'Denetim kayıtları' });
+    const modul = () => new URL(yollar.filter((y) => y.startsWith('/denetim-kayitlari?')).at(-1) ?? '', 'http://x').searchParams.get('modul');
+    expect(modul()).toBe('ayarlar,guvenlik,imza-yetkileri,kisiler');
+    expect((screen.getByLabelText('Modül') as HTMLSelectElement).selectedOptions[0]?.textContent).toBe('Yönetici işlemleri');
+    expect(screen.getByText('Süzülen: Yönetici işlemleri')).toBeTruthy();
+    cleanup();
+    ac('/denetim?modul=%3Cb%3E');
+    await screen.findByRole('table', { name: 'Denetim kayıtları' });
+    expect(modul()).toBeNull();
   });
 
   it('okunamayan kayıt adresi süzgeçsiz Komutlar görünümüyle açılır', async () => {

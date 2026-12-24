@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type {
@@ -13,9 +13,9 @@ import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import type { Kullanici } from '../../ortak/veri/oturum.ts';
 import { GuvenlikAlarmlar } from './Alarmlar.tsx';
 import { GuvenlikDurum, genelDurum } from './Durum.tsx';
-import { GuvenlikKoruma, GuvenlikKurallar, ayarOzeti } from './Koruma.tsx';
+import { GuvenlikKoruma, GuvenlikKurallar, GuvenlikYoneticiIslemleri, ayarOzeti } from './Koruma.tsx';
 import { GuvenlikOturumlar, GuvenlikReddedilenler } from './Takip.tsx';
-import { tarayiciOzeti } from './gorunum.ts';
+import { UC_SAYFASI, istekNiyeti, istekSayfasi, tarayiciOzeti } from './gorunum.ts';
 
 // Biçim sunucu cevabından (guvenlik.test.ts); adlar ve adresler uydurma deneme değerleridir.
 const T = '2099-10-14T10:00:00.000Z';
@@ -483,5 +483,38 @@ describe('Güvenlik Merkezi reddedilen istekler (1370 a)', () => {
     expect(within(tablo).getByText('Adres yok')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Neden'), { target: { value: 'kapsam' } });
     await waitFor(() => expect(cagrilar.some((c) => c.yol.includes('neden=kapsam'))).toBe(true));
+  });
+  it('4970 GUV-2: isteğin sayfası ve niyeti yazılır; var olmayan adres yalnız adresiyle görünür', async () => {
+    sunucuKur({ 'GET /guvenlik/reddedilen-istekler': () => json(200, ret) });
+    cizdir(<GuvenlikReddedilenler />);
+    expect(await screen.findByText(/: açmak istedi$/)).toBeTruthy();
+    expect(screen.getAllByText(/istedi$/)).toHaveLength(1);
+    const yetki = (yol: string) => istekSayfasi({ yol, neden: 'yetki' });
+    expect(yetki('/satin-alma-talepleri/:id')).toBe('Satın Alma');
+    expect(yetki('/adimli-emirler/:id/bitir')).toBe('Üretim Emirleri');
+    expect(yetki('/denetim-kayitlari')).toBe('Denetim Kaydı');
+    expect(yetki('/bilinmeyen-uc')).toBeNull();
+    expect(istekSayfasi({ yol: '/finans', neden: 'adres-yok' })).toBeNull();
+    expect(istekNiyeti('POST')).toBe('değiştirmek istedi');
+    // Elle eşlenen her uç var olan bir sayfayı gösterir.
+    expect(Object.keys(UC_SAYFASI).filter((uc) => yetki(`/${uc}`) === null)).toEqual([]);
+  });
+});
+
+describe('Yönetici işlemleri (4970 GUV-3)', () => {
+  const ac = (islemler: Islem[]) => cizdir(
+    <Routes>
+      <Route path="/" element={<GuvenlikYoneticiIslemleri />} />
+      <Route path="/denetim" element={<Adres />} />
+    </Routes>, islemler,
+  );
+  function Adres() { return <p>Denetim {useLocation().search}</p>; }
+
+  it('ara sayfa göstermeden süzülmüş Denetim Kaydı açılır; yetkisiz kişi nedenini görür', () => {
+    ac(['sayfa.guvenlik', 'guvenlik.oku', 'sayfa.denetim']);
+    expect(screen.getByText('Denetim ?modul=ayarlar,guvenlik,imza-yetkileri,kisiler')).toBeTruthy();
+    cleanup();
+    ac(['sayfa.guvenlik', 'guvenlik.oku']);
+    expect(screen.getByText('Denetim kaydını görme yetkiniz yok.')).toBeTruthy();
   });
 });
