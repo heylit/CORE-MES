@@ -45,6 +45,12 @@ function kur(ek: Partial<PlanSirasiOzellikleri> = {}, c = calisma()) {
 const satir = (anahtar: string): HTMLElement => document.querySelector(`[data-ps-satir="${anahtar}"]`)!;
 
 describe('PlanSirasi (4211)', () => {
+  it('emir numarası yana kaydırınca yerinde kalır; malzeme sütunu kayar (4950 PL-9)', () => {
+    kur();
+    const sabit = (ad: RegExp): boolean => screen.getAllByRole('columnheader', { name: ad })[0]!.classList.contains('tc-tablo-sabit-sol');
+    expect([sabit(/Sıra ve emir/), sabit(/Malzeme/)]).toEqual([true, false]);
+  });
+
   it('malzemesi eksik emrin durumunun yanında işaret ve nedeni yazar; malzemesi stokta olanda yok (4950 PL-8)', () => {
     const sat = (durum: 'eksik' | 'stokta' | 'terminsiz') => [{ kod: 'ORN-M', ad: 'ORN çubuk', birim: 'kg', adimId: null, ihtiyac: 5, stoktan: 0, siparisten: 0, eksik: durum === 'eksik' ? 5 : 0, durum, an: null, siparisler: [] }];
     kur({ malzeme: { C1: sat('eksik'), B1: sat('stokta') } });

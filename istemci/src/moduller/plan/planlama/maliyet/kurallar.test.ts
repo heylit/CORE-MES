@@ -176,6 +176,27 @@ describe('P3 saf hesaplar', () => {
     expect([gec('2026-01-20 17:00'), gec(null)]).toEqual([[true, 'Siparişi geciktirir'], [false, 'Karşılıyor']]);
   });
 
+  it('gecikme bedeli bugünkü terminle hesaplanır; plan kurulduktan sonra ertelenen termin bedeli kaldırır (4950 PL-12)', () => {
+    const T = (termin: string): number | null => {
+      const c = ornekCalisma(); Object.assign(c.D.siparisler[0]!, { termin }); Object.assign(c.plan!, { J: { S1: { C: 60, T: 7 } } });
+      return siparisMaliyeti(maliyetBaglami(c)!, c.D.siparisler[0]!)!.T;
+    };
+    expect(T('2027-01-04')).toBe(0);
+    expect(T('2026-01-05 12:00')).toBeGreaterThan(7);
+  });
+
+  it('fasondan sonra adımı olan terminsiz siparişte geç dönüş yalnız plandan geçtir; siparişi geciktirmez (4950 PL-11)', () => {
+    const durum = (termin: string | null): unknown[] => {
+      const c = ornekCalisma({ D: { fasonTermin: { 'S1.20': '2026-06-01 16:00' } } });
+      Object.assign(c.D.siparisler[0]!, { termin });
+      c.D.urunler.find((u) => u.id === c.D.siparisler[0]!.urun)!.rota!.push({ k: '30', ad: 'Paketleme', tezgahlar: [{ id: 'T1', cevrim: 1 }], bag: [['20']] } as never);
+      Object.assign((c.plan as unknown as { ops: Record<string, unknown> }).ops, { 'S1.30': { id: 'S1.30', job: 'S1', m: 'T1', S: 60, C: 62, su: 0, run: 2 } });
+      const x = fasonIsleri(c, isTanimlari(c, takvimKur(c)))[0]!;
+      return [x.ger, x.enGec !== null, fasonDurumu(x)[0]];
+    };
+    expect([durum('2026-01-20 17:00'), durum(null)]).toEqual([[60, true, 'Siparişi geciktirir'], [60, false, 'Plandan geç']]);
+  });
+
   it('kayıtlı olaylar: süre sapması adımın süresini çarpar, sonraki olay ezer; fason gecikmesi dönüş tahminini uzatır', () => {
     const c = ornekCalisma();
     const T = takvimKur(c);

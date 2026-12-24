@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OkunanPlan } from '../kurallar.ts';
 import { sabitReferans } from '../ust/nabiz.ts';
+import { zamanYaz as sevkZamani } from '../../sevkiyat/SevkListesi.tsx';
 import { izZamani } from '../../ic/gecmis/kurallar.ts';
 import { gunSaat } from './canli-onizleme.ts';
 import { gunAnahtari, zamanYaz } from './kurallar.ts';
@@ -21,6 +22,7 @@ describe('istemcide tesis saati (4379)', () => {
   });
   it('canlıya alma geçmişi ve karar geçmişi tesis saatiyle (PL-12)', () => {
     expect(zamanYaz('2026-12-10T22:30:00Z')).toBe('11.12 01:30');
+    expect(sevkZamani(AN)).toMatch(/^11.12 01:30$/);
     expect(izZamani(AN)).toMatch(/^11.12.2026 01:30$/);
   });
   it('nabız referansının adı tesis saatiyle', () => {
