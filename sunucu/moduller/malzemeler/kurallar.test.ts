@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import {
   kartBilesenKimlikleri, kartHizmetYonu, katalogAnahtarZorunluMu, katalogGecisiDenetle, katalogIcerigiDegistiMi, katalogKodDegisebilirMi, katalogSilinirMi, katalogKodOneki,
@@ -125,6 +126,55 @@ test('MKK-13 (kart #163): içerik karşılaştırması talep, geçmiş ve zaman 
   assert.equal(katalogIcerigiDegistiMi(kayitli, { ...ayni, kayit: { ...ayni.kayit, onay: { durum: 'onayda' } } }), true);
   assert.equal(katalogIcerigiDegistiMi(kayitli, { ...ayni, kayit: { ...ayni.kayit, onay: { durum: 'onayda' } } }, false), false, 'onay adımı yalnız onayı değiştirir');
   assert.equal(katalogIcerigiDegistiMi(kayitli, { ...ayni, mukerrerGerekcesi: 'sonradan' }), true, 'gerekçe içeriktir');
+});
+
+test('4927 MLZ-4: eksik biçimli kartta boş alan tamamlamak içerik değişikliği değildir; dolu alanı boşaltmak ve boş alanı doldurmak değişikliktir', () => {
+  const kisa = { id: 'a', com: { kod: 'HM-X-00001', ad: 'A', not: 'eski' }, onay: { durum: 'aktif' } };
+  const kayitli = { kayit: kisa, benzersizAnahtar: 'K', mukerrerGerekcesi: null, stokKodu: 'HM-X-00001' };
+  const degisti = (kayit: Record<string, unknown>): boolean => katalogIcerigiDegistiMi(kayitli, { kayit, benzersizAnahtar: 'K', mukerrerGerekcesi: null });
+  const tam = {
+    ...kisa, com: { ...kisa.com, std: '', ted: '', birim: '', sertifika: [] }, g: {}, bom: [], ops: [], fam: null, stds: [], tol: '', opts: {}, ov: {}, extra: [], dims: {},
+    custom: { ad: '', kod: '', std: '', eq: '', p: {} }, acManual: [false, false, false], kodManual: true, adManual: true,
+  };
+  assert.equal(degisti(tam), false);
+  assert.equal(degisti({ ...tam, com: { ...tam.com, not: '' } }), true, 'dolu alan boşaldı');
+  assert.equal(degisti({ ...tam, com: { ...tam.com, birim: 'kg' } }), true, 'boş alana değer yazıldı');
+  assert.equal(degisti({ ...tam, g: { net: 0 } }), true, 'sıfır değerdir');
+  assert.equal(degisti({ ...tam, acManual: [false, true, false] }), true);
+  const dizili = { ...kayitli, kayit: { ...tam, acManual: [false, true, false] } };
+  assert.equal(katalogIcerigiDegistiMi(dizili, { kayit: { ...tam, acManual: [true, false, false] }, benzersizAnahtar: 'K', mukerrerGerekcesi: null }), true, 'dizide yer bilgidir');
+  assert.equal(degisti({ ...tam, adManual: false }), true, 'yazılı ad elle sayılır, işareti kaldırmak değişikliktir');
+  const { onay: _onay, ...onaysiz } = tam;
+  assert.equal(degisti(onaysiz), true);
+});
+
+test('4927 MLZ-5: talep farkında kişinin değiştirdiği alanlar kendi satırında, ekranın doldurdukları değeriyle tek satırda', () => {
+  const kisa = { id: 'a', com: { kod: 'HM-X-00001', ad: 'A', birim: 'kg' }, onay: { durum: 'aktif' } };
+  const oneri = {
+    ...kisa, com: { ...kisa.com, birim: 'adet', not: '', tkod: 'T-1', ac1: 'Levha', ac2: 'S235', ac3: '' }, g: {}, bom: [], opts: {}, acManual: [false, false, false], kodManual: true, adManual: true,
+  };
+  assert.deepEqual(katalogFarki(kisa, oneri), [
+    { f: 'com.birim', a: 'kg', b: 'adet' }, { f: 'Ekranın doldurduğu alanlar', a: '—', b: 'Açıklama 1: Levha; Açıklama 2: S235; Teknik kod: T-1' },
+  ]);
+  const { kod: _kod, ...kodsuz } = kisa.com;
+  assert.deepEqual(katalogFarki(kisa, { ...kisa, com: { ...kodsuz, birim: 'adet' } }), [{ f: 'com.birim', a: 'kg', b: 'adet' }], 'öneride kod yoksa fark uydurulmaz (kodu veritabanı verir)');
+  const elle = { ...oneri, com: { ...oneri.com, ac1: 'Elle yazılan' }, acManual: [true, false, false] };
+  assert.deepEqual(katalogFarki(kisa, elle).map((x) => x.f), ['acManual', 'com.ac1', 'com.birim', 'Ekranın doldurduğu alanlar'], 'elle yazılan açıklama kişinindir');
+  const dolu = { ...oneri, com: { ...oneri.com, ac1: 'Levha 10' } };
+  assert.deepEqual(katalogFarki(oneri, dolu), [{ f: 'com.ac1', a: 'Levha', b: 'Levha 10' }], 'yazılı açıklamanın değişmesi gizlenmez');
+});
+
+test('4927: önceki biçimde açılmış talep (boş alanları da yazan fark) uygulanır; satırı eksik olan uygulanmaz', () => {
+  const taban = { id: 'k', com: { ad: 'A' } };
+  const yeni = { id: 'k', com: { ad: 'B' }, g: {}, acManual: [false, false, false] };
+  const talepli = katalogTalebiBas({ ...taban, talep: { yeni } }, null, { by: 1, byAd: 'Veli', t: 5 });
+  const t = talepli['talep'] as { farklar: { f: string; a: string; b: string }[] };
+  assert.deepEqual(t.farklar.map((x) => x.f), ['com.ad']);
+  const onceki = [{ f: 'acManual', a: '—', b: '[false,false,false]' }, ...t.farklar, { f: 'g', a: '—', b: '{}' }];
+  // Özet boş alanları da içeren ham farktan alınır; açık taleplerde kayıtlı olan budur.
+  const farkOzeti = createHash('sha256').update(JSON.stringify(onceki.map(({ a, b, f }) => ({ a, b, f })))).digest('hex');
+  assert.equal(katalogTalepUygulamaDenetle({ ...talepli, talep: { ...t, farklar: onceki, farkOzeti } }, yeni), null);
+  assert.equal(katalogTalepUygulamaDenetle({ ...talepli, talep: { ...t, farklar: [onceki[0], onceki[2]] } }, yeni)?.kod, 'CAKISMA');
 });
 
 test('MKK-14, MKK-1, MKK-10 (kart #163): tür, onay durumu ve kod karttan; önek-tür uyumu, anahtar zorunluluğu', () => {

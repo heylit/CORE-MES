@@ -172,6 +172,19 @@ describe('4946 kullanılan kartın stok birimi değişmez (gerçek PostgreSQL, g
       'karta bağlı yeni tablo: miktarı kartın birimindeyse adını sunucu/cekirdek/kullanim-yerleri.ts YER_ADLARI\'na, değilse tabloyu BIRIM_KILITLEMEYEN_TABLOLAR\'a yazın');
   });
 
+  test('kartla birlikte silinen ya da kopan bağlar da adlıdır: miktar taşıyan yeni tablo gözden kaçmaz', async () => {
+    // Birim kilidi yalnız kart silinmesini engelleyen bağları sayar; öteki silme türündeki tablo miktar taşırsa kilitlenmez.
+    const gerekce: Record<string, string> = {
+      malzeme_logo_gecis_izi: 'Logo geçişinin izi; miktar tutmaz',
+      takimhane_ozellik: 'takımın özellikleri; miktar tutmaz',
+    };
+    const oteki = await o().vt.sorgu<{ tablo: string }>(
+      `SELECT DISTINCT c.relname AS tablo FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid
+        WHERE k.contype = 'f' AND k.confrelid = 'malzeme_katalog_karti'::regclass AND k.conparentid = 0 AND k.confdeltype NOT IN ('a', 'r') ORDER BY 1`);
+    assert.deepEqual(oteki.map((x) => x.tablo), Object.keys(gerekce).sort(),
+      'karta bağlı yeni tablo miktarı kartın birimindeyse bağı NO ACTION olmalı; değilse gerekçesiyle bu listeye yazın');
+  });
+
   test('stok hareketi olan kart: onay yetkilisi de birimi değiştiremez, stok miktarı aynı kalır; ileti nedeni, yeri ve doğru yolu yazar', async () => {
     const k = await aktifKart();
     await malKabul(k, '280');

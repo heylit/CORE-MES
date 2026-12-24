@@ -1372,7 +1372,7 @@ export type RefakatCiktisi = z.output<typeof refakatCiktisi>;
 export const refakatSevki = z.object({
   hareketId: z.number().int(), zaman: zamanSemasi, partiId: z.number().int(), lotNo: z.string(),
   malzemeId: z.number().int(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
-  miktar: ondalikMetinSemasi, emirNo: z.string().nullable(), aciklama: z.string().nullable(),
+  miktar: ondalikMetinSemasi, emirId: z.number().int().nullable(), emirNo: z.string().nullable(), aciklama: z.string().nullable(),
 });
 export type RefakatSevki = z.output<typeof refakatSevki>;
 // İz (kart #126): kartın lotu (kartta), üst ve alt kartları, birleşenler, aynı lotun başka kartları, kartlarla sayılan üretim
