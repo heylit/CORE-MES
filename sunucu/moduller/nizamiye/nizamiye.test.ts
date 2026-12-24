@@ -216,7 +216,7 @@ describe('nizamiye (gerçek PostgreSQL)', () => {
     assert.equal(gecmis.ziyaretler.find((z) => z.id === eski)?.durum, 'beklenen');
   });
 
-  test('NZ-01 beklenen ziyaret kapı listesinde görünür ve girişle içeri alınır; eski sürüm reddedilir', async () => {
+  test('NZ-01 beklenen ziyaret kapı listesinde görünür ve girişle içeri alınır; aynı girişin yinelenmesi kaydı döndürür, başka kartla reddedilir', async () => {
     const id = await beklenen();
     const z = (await kapi()).beklenen.find((s) => s.id === id);
     assert.ok(z);
@@ -225,7 +225,11 @@ describe('nizamiye (gerçek PostgreSQL)', () => {
     const cevap = await yaz(gorevli, `/nizamiye/ziyaretler/${id}/giris`, giris);
     assert.equal(cevap.statusCode, 200, cevap.body);
     assert.equal(cevap.json().durum, 'iceride');
-    assert.equal((await yaz(gorevli, `/nizamiye/ziyaretler/${id}/giris`, giris)).statusCode, 409);
+    // NIZ-2: yitirilen cevap ya da çift basış; ikinci istek yeni giriş yazmaz ve hata göstermez.
+    const [a, b] = await Promise.all([1, 2].map(() => yaz(gorevli, `/nizamiye/ziyaretler/${id}/giris`, giris)));
+    assert.deepEqual([a!.statusCode, b!.statusCode, a!.json().surum, b!.json().kartNo], [200, 200, cevap.json().surum, cevap.json().kartNo]);
+    const baska = await kartAc();
+    assert.equal((await yaz(gorevli, `/nizamiye/ziyaretler/${id}/giris`, { ...giris, kartId: baska.id })).statusCode, 409);
   });
 
   test('NZ-04/05 çıkış: dizüstüyle girende eşya kontrolü zorunlu; teslim edilmeyen kart kayıp olur', async () => {

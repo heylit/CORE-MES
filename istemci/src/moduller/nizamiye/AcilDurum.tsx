@@ -1,13 +1,15 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { AcilDurumCevabi } from '#paylasilan/sozlesme/nizamiye.ts';
 import { Bant, Dugme, DurumKutusu, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { NEDEN_ADLARI, adi, kapiZamani, planMetni, sonKayitMetni, tarihSaat } from './gorunum.ts';
+import { NEDEN_ADLARI, adi, kapiZamani, planAdi, planAraligi, sonKayitMetni, tarihSaat } from './gorunum.ts';
 import './nizamiye.css';
 
-const Yoklama = () => <td><span className="tc-nz-yoklama" aria-label="Yoklama kutusu" /></td>;
+function Yoklama({ ad, var: geldi, degistir }: { ad: string; var: boolean; degistir: () => void }) {
+  return <td><label className="tc-nz-yoklama"><input type="checkbox" aria-label={`${ad} toplanma yerinde`} checked={geldi} onChange={degistir} /></label></td>;
+}
 
 const satirAnahtari = (p: { kisiId: number | null; ikNo: number | null }): string => (p.kisiId === null ? `i${String(p.ikNo)}` : `k${String(p.kisiId)}`);
 
@@ -27,12 +29,23 @@ function Liste({ basliklar, bos, children }: { basliklar: readonly string[]; bos
 // Kaydı olmayan kişi "içeride değil" sayılmaz: her çalışan bir grupta adıyla yazılır (NIZ-1).
 export function AcilDurum() {
   const veri = useQuery({ queryKey: anahtarlar.acil, queryFn: () => api.get<AcilDurumCevabi>('/nizamiye/acil-durum'), refetchInterval: 15_000 });
+  // İşaret yalnız bu ekranda durur: saklansaydı önceki alarmın işareti eksik kişiyi "var" gösterirdi.
+  const [gelenler, gelenleriYaz] = useState<ReadonlySet<string>>(new Set());
   if (veri.data === undefined) {
     return veri.isError ? <DurumKutusu durum="hata" yenile={() => { void veri.refetch(); }} /> : <DurumKutusu durum="yukleniyor" />;
   }
   const { zaman, yazdiran, ziyaretler, personel, belirsiz, cikan, pdksSonAktarim, planOkunamadi, ikOkunamadi, eslesmeyenKayit } = veri.data;
   const simdi = Date.parse(zaman);
   // Ağ yokken istek hata vermeden bekler; iki durumda da son liste ekranda kalır.
+  const listede = [...[...personel, ...belirsiz, ...cikan].map(satirAnahtari), ...ziyaretler.map((z) => `z${String(z.id)}`)];
+  const isaretli = listede.filter((k) => gelenler.has(k)).length;
+  const yoklama = (anahtar: string, ad: string) => (
+    <Yoklama ad={ad} var={gelenler.has(anahtar)} degistir={() => {
+      const yeni = new Set(gelenler);
+      if (!yeni.delete(anahtar)) yeni.add(anahtar);
+      gelenleriYaz(yeni);
+    }} />
+  );
   const yenilenemiyor = veri.isError || veri.fetchStatus === 'paused';
 
   const aktarimEski = pdksSonAktarim === null || simdi - Date.parse(pdksSonAktarim) > 86_400_000;
@@ -55,6 +68,10 @@ export function AcilDurum() {
         {cikan.length > 0 && <strong>{`${String(cikan.length)} personelin çıkış kaydı var; dönmüş olabilirler.`}</strong>}
         <span>{`${tarihSaat(zaman)} · yazdıran ${yazdiran}`}</span>
       </p>
+      <p className="tc-nz-acil-sayim" role="status">
+        <strong>{`${String(isaretli)} / ${String(listede.length)} kişi işaretlendi.`}</strong>{' '}
+        <span className="tc-nz-soluk">İşaretler yalnız bu ekranda durur; sayfa kapanınca silinir.</span>
+      </p>
       {ikOkunamadi && <Bant ton="hata" baslik="Liste eksik olabilir">İK personeli okunamadı: hesabı olmayan çalışanlar listede yok.</Bant>}
       {aktarimEski
         ? <Bant ton="uyari">{aktarimYazisi}</Bant>
@@ -69,7 +86,7 @@ export function AcilDurum() {
           <Liste basliklar={['Personel', 'Sicil', 'Giriş']} bos={personel.length === 0 ? 'Giriş kaydına göre içeride personel yok.' : null}>
             {personel.map((p) => (
               <tr key={satirAnahtari(p)}>
-                <Yoklama />
+                {yoklama(satirAnahtari(p), p.ad)}
                 <td><strong>{p.ad}</strong></td>
                 <td data-etiket="Sicil">{p.sicilNo ?? '—'}</td>
                 <td data-etiket="Giriş">{kapiZamani(p.giris, simdi)}</td>
@@ -83,7 +100,7 @@ export function AcilDurum() {
       <Liste basliklar={['Ziyaretçi', 'Firma', 'Kart', 'Ev sahibi', 'Neden', 'Giriş', 'Telefon']} bos={ziyaretler.length === 0 ? 'İçeride ziyaretçi yok.' : null}>
         {ziyaretler.map((z) => (
           <tr key={z.id}>
-            <Yoklama />
+            {yoklama(`z${String(z.id)}`, adi(z))}
             <td><strong>{adi(z)}</strong>{z.atolye && <span className="tc-nz-soluk"> · atölyede</span>}</td>
             <td data-etiket="Firma">{z.firmaAdi ?? '—'}</td>
             <td data-etiket="Kart" className="tc-nz-kartno">{z.kartNo ?? '—'}</td>
@@ -99,14 +116,14 @@ export function AcilDurum() {
         <>
           <h2 className="tc-nz-panel-baslik"><Simge ad="alert" /> {`İçeride olup olmadığı bilinmeyen personel (${String(belirsiz.length)})`}</h2>
           <p className="tc-nz-soluk">{`Bu kişiler için güvenilir giriş kaydı yok; içeride olabilirler.${planOkunamadi ? '' : ' Vardiyada olması gerekenler üsttedir.'}`}</p>
-          {planOkunamadi && <Bant ton="uyari">Vardiya planı okunamadı; sıralama yalnız ada göredir.</Bant>}
+          {planOkunamadi && <Bant ton="uyari">Vardiya planı okunamadı; sıralama yalnız ada göredir ve bugün çıkış yapanlar da bu listededir.</Bant>}
           <Liste basliklar={['Personel', 'Sicil', 'Plan', 'Son kayıt']} bos={null}>
             {belirsiz.map((p) => (
               <tr key={satirAnahtari(p)}>
-                <Yoklama />
+                {yoklama(satirAnahtari(p), p.ad)}
                 <td><strong>{p.ad}</strong></td>
                 <td data-etiket="Sicil">{p.sicilNo ?? '—'}</td>
-                <td data-etiket="Plan">{planMetni(p.plan)}</td>
+                <td data-etiket="Plan">{planAdi(p.plan)} <span className="tc-nz-bolunmez">{planAraligi(p.plan)}</span></td>
                 <td data-etiket="Son kayıt">{sonKayitMetni(p.sonHareket, simdi)}</td>
               </tr>
             ))}
@@ -121,7 +138,7 @@ export function AcilDurum() {
           <Liste basliklar={['Personel', 'Sicil', 'Çıkış']} bos={null}>
             {cikan.map((p) => (
               <tr key={satirAnahtari(p)}>
-                <Yoklama />
+                {yoklama(satirAnahtari(p), p.ad)}
                 <td><strong>{p.ad}</strong></td>
                 <td data-etiket="Sicil">{p.sicilNo ?? '—'}</td>
                 <td data-etiket="Çıkış">{kapiZamani(p.cikis, simdi)}</td>

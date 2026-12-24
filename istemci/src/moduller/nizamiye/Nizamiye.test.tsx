@@ -127,9 +127,73 @@ describe('Kapı konsolu', () => {
     fireEvent.change(screen.getByLabelText('Son 4 hane'), { target: { value: '1234' } });
     expect((screen.getByRole('button', { name: /İçeri al/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(tur, { target: { value: 'ehliyet' } });
-    fireEvent.click(screen.getByRole('button', { name: /İçeri al/ }));
+    // NIZ-2: düğme kilitlenmeden gelen ikinci basış gönderilmez.
+    const form = screen.getByRole('button', { name: /İçeri al/ }).closest('form')!;
+    act(() => { fireEvent.submit(form); fireEvent.submit(form); });
     await waitFor(() => expect(gonderilen).toHaveLength(1));
+    await new Promise((r) => { setTimeout(r, 30); });
+    expect(gonderilen).toHaveLength(1);
     expect(gonderilen[0]!.govde).toMatchObject({ kimlikTuru: 'ehliyet', kimlikSon4: '1234' });
+  });
+
+  it('NIZ-2: girişin cevabı yitirilince yeniden basış aynı kartla gider', async () => {
+    sunucuKur(GOREVLI);
+    const asil = globalThis.fetch;
+    const kartlar: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && adres.includes('/giris')) {
+        kartlar.push((JSON.parse(String(init.body)) as { kartId: number }).kartId);
+        if (kartlar.length === 1) throw new TypeError('Failed to fetch');
+      }
+      const c = await asil(adres, init);
+      if (kartlar.length === 0 || !adres.includes('/nizamiye/kapi')) return c;
+      // Giriş sunucuda yazılmıştı: verilen kart artık boş kartlarda yok.
+      const g = await c.json() as { bosKartlar: { id: number }[] };
+      return json(200, { ...g, bosKartlar: g.bosKartlar.filter((b) => b.id !== kartlar[0]) });
+    }));
+    ac(<Kapi />);
+    await screen.findByText('Servis Teknisyeni');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Giriş' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: /Kimlik görüldü/ }));
+    fireEvent.change(screen.getByLabelText(/^Kimlik türü/), { target: { value: 'ehliyet' } });
+    const form = screen.getByRole('button', { name: /İçeri al/ }).closest('form')!;
+    fireEvent.submit(form);
+    await waitFor(() => expect(kartlar).toHaveLength(1));
+    await new Promise((r) => { setTimeout(r, 100); });
+    fireEvent.submit(form);
+    await waitFor(() => expect(kartlar).toHaveLength(2));
+    expect(kartlar[1]).toBe(kartlar[0]);
+  });
+
+  it('NIZ-2: bağlantı kesilip liste de okunamazsa, bağlantı dönünce açık giriş aynı kartla durur', async () => {
+    sunucuKur(GOREVLI);
+    const asil = globalThis.fetch;
+    let kesik = false, ilkKart: number | null = null;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && adres.includes('/giris')) {
+        ilkKart = (JSON.parse(String(init.body)) as { kartId: number }).kartId;
+        kesik = true;
+      }
+      if (kesik) throw new TypeError('Failed to fetch');
+      const c = await asil(adres, init);
+      if (ilkKart === null || !adres.includes('/nizamiye/kapi')) return c;
+      const g = await c.json() as { bosKartlar: { id: number }[] };
+      return json(200, { ...g, bosKartlar: g.bosKartlar.filter((b) => b.id !== ilkKart) });
+    }));
+    ac(<Kapi />);
+    await screen.findByText('Servis Teknisyeni');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Giriş' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: /Kimlik görüldü/ }));
+    fireEvent.change(screen.getByLabelText(/^Kimlik türü/), { target: { value: 'ehliyet' } });
+    const ad = screen.getByRole('button', { name: /İçeri al/ }).textContent;
+    fireEvent.submit(screen.getByRole('button', { name: /İçeri al/ }).closest('form')!);
+    await waitFor(() => expect(ilkKart).not.toBeNull());
+    await new Promise((r) => { setTimeout(r, 100); });
+    kesik = false;
+    const yenile = screen.queryByRole('button', { name: /Yeniden dene|Tekrar dene|Yenile/ });
+    if (yenile) fireEvent.click(yenile);
+    await screen.findByText('Servis Teknisyeni');
+    expect(screen.getByRole('button', { name: /İçeri al/ }).textContent).toBe(ad);
   });
 
   it('kapı listesi kabuğun ana bölgesi içinde ikinci bir main açmaz; giriş iletisi bildirimin nerede görüneceğini söyler', async () => {
@@ -218,6 +282,79 @@ describe('Habersiz ziyaretçi (195 a)', () => {
     await waitFor(() => expect(istenenler()).toEqual(expect.arrayContaining(['/nizamiye/kapi', '/nizamiye/ev-sahipleri'])));
     expect(screen.queryByText('Habersiz ziyaretçi girişi için yetkiniz yok.')).toBeNull();
   });
+
+  it('NIZ-2: habersiz girişte iki hızlı basış tek istek gönderir', async () => {
+    const gonderilen = sunucuKur(GOREVLI);
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => (adres.includes('/ev-sahipleri') ? json(200, { kisiler: [{ id: 5, ad: 'Örnek Ev Sahibi' }] }) : asil(adres, init))));
+    ac(<Habersiz />);
+    const iceri = await screen.findByRole('button', { name: /^İçeri al/ });
+    fireEvent.change(screen.getByLabelText(/^Ad soyad/), { target: { value: 'Örnek Ziyaretçi' } });
+    fireEvent.click(screen.getByRole('button', { name: /Toplantı/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Örnek Ev Sahibi' }));
+    fireEvent.click(screen.getByRole('button', { name: /Kimlik görüldü/ }));
+    fireEvent.change(screen.getByLabelText(/^Kimlik türü/), { target: { value: 'ehliyet' } });
+    const form = iceri.closest('form')!;
+    act(() => { fireEvent.submit(form); fireEvent.submit(form); });
+    await waitFor(() => expect(gonderilen.length).toBeGreaterThan(0));
+    await new Promise((r) => { setTimeout(r, 30); });
+    expect(gonderilen).toHaveLength(1);
+  });
+
+  it('NIZ-2: habersiz girişin cevabı hiç gelmezse elle yeniden basış aynı istek kimliği ve aynı kartla gider; odak eksik olan denetime düşer', async () => {
+    sunucuKur(GOREVLI);
+    const asil = globalThis.fetch;
+    const istekler: { kimlik: string | undefined; kart: number }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, init?: RequestInit) => {
+      if (adres.includes('/ev-sahipleri')) return json(200, { kisiler: [{ id: 5, ad: 'Örnek Ev Sahibi' }] });
+      if (init?.method === 'POST' && adres.includes('/habersiz')) {
+        istekler.push({ kimlik: (init.headers as Record<string, string>)['istek-kimligi'], kart: (JSON.parse(String(init.body)) as { kartId: number }).kartId });
+        throw new TypeError('Failed to fetch');
+      }
+      const c = await asil(adres, init);
+      if (istekler.length === 0 || !adres.includes('/nizamiye/kapi')) return c;
+      const g = await c.json() as { bosKartlar: { id: number }[] };
+      return json(200, { ...g, bosKartlar: g.bosKartlar.filter((b) => b.id !== istekler[0]!.kart) });
+    }));
+    ac(<Habersiz />);
+    const iceri = await screen.findByRole('button', { name: /^İçeri al/ });
+    fireEvent.change(screen.getByLabelText(/^Ad soyad/), { target: { value: 'Örnek Ziyaretçi' } });
+    fireEvent.click(screen.getByRole('button', { name: /Servis/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Örnek Ev Sahibi' }));
+    fireEvent.click(screen.getByRole('button', { name: /Kimlik görüldü/ }));
+    fireEvent.click(iceri);
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Kimlik türü/));
+    fireEvent.change(screen.getByLabelText(/^Kimlik türü/), { target: { value: 'ehliyet' } });
+    fireEvent.click(iceri);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /kask ve gözlük/ }));
+    fireEvent.click(screen.getByRole('button', { name: /kask ve gözlük/ }));
+    fireEvent.click(iceri);
+    await waitFor(() => expect(istekler).toHaveLength(3), { timeout: 5000 });
+    await screen.findByText(/içeri alınamadı|ulaşılamadı|bağlan/i);
+    await waitFor(() => expect((iceri as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(iceri);
+    await waitFor(() => expect(istekler.length).toBeGreaterThan(3));
+    expect(istekler[3]).toEqual(istekler[0]);
+    expect(istekler[0]!.kimlik).toMatch(/^[0-9a-f-]{36}$/);
+  }, 15_000);
+
+  it('NIZ-5: eksik ait olduğu adımda yazar; İçeri al eksikken kaydetmez, ilk eksik adımın alanına götürür', async () => {
+    const gonderilen = sunucuKur(GOREVLI);
+    ac(<Habersiz />);
+    const iceri = await screen.findByRole('button', { name: /^İçeri al/ }) as HTMLButtonElement;
+    expect(iceri.disabled).toBe(false);
+    expect(screen.queryByText(/^Eksik:/)).toBeNull();
+    fireEvent.click(iceri);
+    expect(screen.getByText('Eksik: ad').closest('section')?.textContent).toContain('Kim geldi?');
+    expect(screen.getByText('Eksik: kimlik').closest('section')?.textContent).toContain('Kontrol');
+    const ad = screen.getByLabelText(/^Ad soyad/);
+    expect(document.activeElement).toBe(ad);
+    fireEvent.change(ad, { target: { value: 'Örnek Ziyaretçi' } });
+    expect(screen.queryByText('Eksik: ad')).toBeNull();
+    fireEvent.click(iceri);
+    expect(document.activeElement?.closest('section')?.textContent).toContain('Neden geldi?');
+    expect(gonderilen).toHaveLength(0);
+  });
 });
 
 describe('Kart rafı', () => {
@@ -266,8 +403,15 @@ describe('Acil durum', () => {
     expect(screen.queryByText(/İçeride görünen personel/)).toBeNull();
     const satir = (ad: string) => screen.getByText(ad).closest('tr')!.textContent;
     expect(satir('Örnek Vardiyalı')).toBe('Örnek VardiyalıS-002Şu an vardiyada (08:00-18:00)Kaydı yok');
-    expect(satir('Örnek Plansız')).toBe('Örnek Plansız—Vardiyası bilinmiyorGiriş 17.10 08:00');
+    expect(satir('Örnek Plansız')).toBe('Örnek Plansız—Vardiyası bilinmiyor Giriş 17.10 08:00');
     expect(screen.queryByRole('button', { name: 'PDKS aktar' })).toBeNull();
+    // NIZ-7: işaretler bu ekranda sayılır, sunucuya yazılmaz.
+    const kutu = screen.getByRole('checkbox', { name: 'Örnek Vardiyalı toplanma yerinde' }) as HTMLInputElement;
+    expect(screen.getByText('0 / 3 kişi işaretlendi.')).toBeTruthy();
+    fireEvent.click(kutu);
+    expect([kutu.checked, screen.queryByText('1 / 3 kişi işaretlendi.') !== null]).toEqual([true, true]);
+    fireEvent.click(kutu);
+    expect(screen.getByText('0 / 3 kişi işaretlendi.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Yazdır' }));
     expect(yazdir).toHaveBeenCalledOnce();
   });
@@ -283,13 +427,13 @@ describe('Acil durum', () => {
     expect(screen.getByText('Örnek Çıkan')).toBeTruthy();
     expect(screen.getByText('1 personelin çıkış kaydı var; dönmüş olabilirler.')).toBeTruthy();
     expect(screen.getByText(/son aktarım .* listede yok/).closest('.tc-bant')).toBeNull();
-    expect(screen.queryByText('Vardiya planı okunamadı; sıralama yalnız ada göredir.')).toBeNull();
+    expect(screen.queryByText('Vardiya planı okunamadı; sıralama yalnız ada göredir ve bugün çıkış yapanlar da bu listededir.')).toBeNull();
   });
 
   it('plan okunamadıysa ekranda yazar', async () => {
     sunucuKur(['nizamiye.oku'], { ...ACIL_PDKS, planOkunamadi: true });
     ac(<AcilDurum />);
-    expect(await screen.findByText('Vardiya planı okunamadı; sıralama yalnız ada göredir.')).toBeTruthy();
+    expect(await screen.findByText('Vardiya planı okunamadı; sıralama yalnız ada göredir ve bugün çıkış yapanlar da bu listededir.')).toBeTruthy();
     expect(screen.queryByText(/olması gerekenler üsttedir/)).toBeNull();
   });
 
@@ -310,7 +454,7 @@ describe('Acil durum', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(500, {})));
     await act(async () => { await istemci.refetchQueries(); });
     expect(await screen.findByText('Liste yenilenemiyor')).toBeTruthy();
-    expect(screen.getByText(/Görünen liste 2026-10-19 12:00 saatinindir/)).toBeTruthy();
+    expect(screen.getByText(/Görünen liste 19.10.2026 12:00 saatinindir/)).toBeTruthy();
     expect(screen.getByText('Örnek Personel')).toBeTruthy();
   });
 
