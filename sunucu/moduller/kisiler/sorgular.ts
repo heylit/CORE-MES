@@ -403,6 +403,11 @@ export function kisiAdlariniBul(db: Db, idler: readonly number[]): Promise<{ id:
   return db.sorgu<{ id: number; ad: string }>('SELECT id, ad FROM kisi WHERE id = ANY($1::int[])', [idler]);
 }
 
+// Pasif kişi de sıradadır: başka modülün listesindeki kaydı adının yerinde görünür.
+export async function kisiAdSirasi(db: Db): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>('SELECT id FROM kisi ORDER BY ad COLLATE public.tr, id')).map((k) => k.id);
+}
+
 export interface KisiIslemSatiri {
   id: number;
   butun_islemler: boolean;
