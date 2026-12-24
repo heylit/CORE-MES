@@ -734,7 +734,7 @@ export const isEmirleriniYenile = isEmri.isEmirleriniYenile;
 // gönderilmez, plan canlıya almaz).
 // 4850: SmartES emrinin CORE'a devralınması (yönetim, çalışmanın sahibi, izi). Yetki denetlemez, çağıran (smartes) denetler.
 export { type DevralmaKaydi, devralmaOku, yonetimiDevral } from './smartes-devralma.ts';
-export { type AdimYonetimi, adimYonetimi, devralinanSayimlari, yonetimIzi } from './sorgular.ts';
+export { type AdimYonetimi, adimYonetimi, adimYonetimleri, devralinanSayimlari, yonetimIzi } from './sorgular.ts';
 export { smartesAdimlari, smartesEmriAc, smartesKaynakliEmirler, smartesYonetilenEmirler } from './smartes-emri.ts';
 export { acikSmartesEmriVarMi } from './sorgular.ts';
 // 4677: SmartES'te kapanan emrin CORE kapanışı. Kapanış iptal ve arşiv komutlarının kendisidir; kapıyı smartes'in çözücüsü verir (kablolama.ts).
@@ -1275,7 +1275,7 @@ export { tezgahSayimReddi } from './servis.ts';
 export { ADIM_BASLAMIS, TERMINAL_KAYNAK, TEZGAH_SAHIP_BILINMIYOR, TEZGAH_SMARTES_BASLATTI, sahipReddiMetni } from './kurallar.ts';
 // 4623 B7: adımdaki çalışmayı başlatan kanal (Terminal + SmartES'te sahip); kayıt yoksa null.
 // 4851 D7: emirUretimIzleri, reddedilen SmartES hareketinin ne zaman yeniden denenmeye değer olduğunu söyler.
-export { adimCalismaSahibi, emirUretimIzleri } from './sorgular/emir/sorgular.ts';
+export { adimCalismaSahibi, adimCalismaSahipleri, elleSaglamToplamlari, emirUretimIzleri } from './sorgular/emir/sorgular.ts';
 
 // Örnek makine terminali (4289): sayaç farkının düşeceği parçalar, adımın makinede başladığı andan bu yana makine başına.
 export type { AdimMakineSayimi } from './sorgular/tezgah-terminali/sorgular.ts';

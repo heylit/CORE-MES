@@ -43,7 +43,7 @@ ADR: önce `belgeler/adr/README.md`, yalnız işin dokunduğu ADR açılır. Dos
 3. Uç, `uc({...})` tanımıyla yazılır: yol, yetki (işlem), şemalar, işleyici. Tanımsız uç yoktur.
 4. Okuma kaynak (`GET /uretim-emirleri/:id`), yazma komut (`POST /adimlar/:id/bitir`).
 5. Veri yoksa `null`; sıfır uydurulmaz. Zaman `timestamptz`, tarih `date`.
-6. Ekran renk, ölçü, boşluk yazmaz; yalnız tasarım değişkenleri (lint). Her ekran 360, 768 ve 1280 genişlikte tam işlevlidir.
+6. Ekran renk, ölçü, boşluk yazmaz; yalnız tasarım değişkenleri (lint). Her ekran 768 ve 1280 genişlikte tam işlevlidir. 360'ta: Üretim Terminali, Okut, mal kabul, malzeme istekleri, sayım, transfer, onaylar, satın alma onayı, bildirimler, İK işlemlerim, formlar ve görevler tam iş yapar; üretim emirleri, siparişler, stok listesi, kalite işleri, sevkiyat, yönetim panosu, Fabrika Haritası ve finans özeti bakma ve küçük iş içindir; Planlama Kokpiti, Reçete ve Rota, Proses, CNC Kurulum, 3D Atölyesi, teklif ve sipariş formları, finans kayıtları, vardiya matrisi, yetkiler ve ayarlar açılır, düzeni için uğraşılmaz (4867 kart 1 a). Adı geçmeyen ekran 360'ta da tam işlevlidir.
 7. Kodda tarihçe yorumu yok; yalnız "neden". Gerekçe commit mesajında ve ADR'de.
 
 ## Ajanlar ve komutlar

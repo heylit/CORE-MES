@@ -372,7 +372,7 @@ describe('Deneme sayfası kabul senaryosu (kart 3811, gerçek PostgreSQL)', () =
     assert.deepEqual(m.isler.map((i) => i.sayacUyarilari), [[], ['donuk']],
       'iş 1: 100 sn artış 3 × 60 sn altında, alarm boşluğu çalışma değil; iş 2: çalışırken 5 dk artışsız, 3 × 60 sn eşiğini aşar (4347 D4)');
     assert.deepEqual(m.programKullanimi.map((p) => [p.uretimArtisi, p.denemeArtisi, p.isEmirleri]), [[23, 0, [emirNo]], [3, 2, [emirNo]]]);
-    assert.ok(sy.eksikler.some((e) => e.includes('NC programı kayıtlı olmayan işlerde')));
+    assert.ok(sy.eksikler.some((e) => e.includes('NC programı Proses’te kayıtlı değil')));
 
     const d = du.makineler.find((x) => x.cihazAdi === 'ORN-T1')!;
     const ariza = d.adaylar.find((a) => a.sinif === 'ariza');

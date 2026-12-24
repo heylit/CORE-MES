@@ -93,7 +93,7 @@ export function Gecis() {
         if (m === null) return null;
         return (
           <span className="tc-ob-eylem">
-            {m.bekleyenOnay > 0 && <Rozet ton="uyari">{`${m.bekleyenOnay} onay`}</Rozet>}
+            {m.bekleyenOnay > 0 && <Rozet ton="uyari">{`${m.bekleyenOnay} sayım`}</Rozet>}
             {m.kisiBekleyen > 0 && <Rozet ton="uyari">{`${m.kisiBekleyen} kişi eşlemesi`}</Rozet>}
             {m.hataliHareket > 0 && <Rozet ton="hata">{`${m.hataliHareket} yazılamadı`}</Rozet>}
           </span>
@@ -128,7 +128,7 @@ export function Gecis() {
               <ul className="tc-gecis-ozet">
                 <li><span className="tc-sm-not">SmartES’ten üreten makine</span><strong>{d.smartesMakine}</strong></li>
                 <li>
-                  <span className="tc-sm-not">Bekleyen onay</span>
+                  <span className="tc-sm-not">Bekleyen ve yazılamayan sayım</span>
                   <strong>{d.bekleyenOnay.saglam + d.bekleyenOnay.hurda + d.bekleyenOnay.duzeltme + d.bekleyenOnay.hatali}</strong>
                   <span className="tc-sm-not">{`${d.bekleyenOnay.saglam} sağlam, ${d.bekleyenOnay.hurda} hurda, ${d.bekleyenOnay.duzeltme} düzeltme, ${d.bekleyenOnay.hatali} hatalı`}</span>
                 </li>

@@ -25,6 +25,7 @@ import { bilgiKodu, listeKayitlari } from './kurallar.ts';
 import { listeYaz, operasyonKoduSql } from './sorgular.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
 import { acikIsTuru, adimSmartesCalismalari, hareketleriYaz, isEmriDurumlari, makineninEmirsizIsi, okumaTuru, sayimlariYaz, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { surenIsler } from './suren-isler.ts';
 import type { TurOrtami } from './servis.ts';
 
 // 4531 D3c: SmartES'ten alınan emrin adımına SmartES makine kayıtları (sayım, hareket) bugünkü SmartES yolundan yazılır; adım aynadaki
@@ -124,6 +125,8 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
   };
   const sayimlar = (emirId: number) => vt().sorgu<{ adet: number; kaynak: string | null; kisi_id: number; is_emri_id: number | null }>(
     "SELECT adet, kaynak, kisi_id, is_emri_id FROM uretim_sayimi WHERE emir_id = $1 AND tur IN ('saglam', 'karar_bekliyor') ORDER BY id", [emirId]);
+  // 4894: "Aktarım açılırken süren işler" listesi aynı sınırı kullanır.
+  const surenler = async (...idler: number[]) => { const l = new Set((await vt().tx((db) => surenIsler(db, new Date(simdi)))).satirlar.map((x) => x.smartesId)); return idler.map((id) => l.has(id)); };
   const kaliteleri = async (emirId: number) => (await vt().sorgu<{ tur: string; adet: number }>(
     "SELECT tur, sum(adet)::int AS adet FROM uretim_sayimi WHERE emir_id = $1 AND tur IN ('saglam', 'karar_bekliyor') GROUP BY tur HAVING sum(adet) <> 0 ORDER BY tur", [emirId])).map((x) => [x.tur, x.adet]);
   const stok = async (kart: number) => Number((await sahip().tek<{ m: string }>('SELECT coalesce(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1', [kart]))!.m);
@@ -187,6 +190,7 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     const [once, tam] = ['2026-11-02T02:59:00', '2026-11-02T03:00:00'];
     await oku([satir(k, 9521, 6, { START_DATETIME: once }), satir(k, 9522, 3, { START_DATETIME: tam })]);
     assert.deepEqual((await sayimlar(k.emirId)).map((x) => x.adet), [3]);
+    assert.deepEqual(await surenler(9521, 9522), [true, false]);
   });
 
   // 4619: sayım aktarımının ilk okuma anı SmartES emrinde sınır değildir; taban senkron açılışında donduğundan açılıştan sonra başlamış kayıt
@@ -196,18 +200,27 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     const tabansiz = await kur(['ORNOP10']);
     // Taban açılıştakinden başka değerle yazılmış adım (beklenmez): bugünkü sınır kalır.
     const farkli = await kur(['ORNOP10']);
+    // Bağlı satırlarından birinin tabanı yazılmamış adım.
+    const eksik = await kur(['ORNOP10']);
     await sahip().sorgu('UPDATE smartes_is_emri SET taban_yazilan = taban_uretilen WHERE adim_id = $1', [tabanli.adimlar[0]]);
     await sahip().sorgu('UPDATE smartes_is_emri SET taban_yazilan = coalesce(taban_uretilen, 0) + 1 WHERE adim_id = $1', [farkli.adimlar[0]]);
+    await sahip().sorgu('UPDATE smartes_is_emri SET taban_yazilan = taban_uretilen WHERE adim_id = $1', [eksik.adimlar[0]]);
+    await sahip().sorgu(
+      `INSERT INTO smartes_is_emri (smartes_id, smartes_no, takip_no, stok, operasyon, adet, uretilen, taban_uretilen, pasif, bitti, ham, durum, adim_id, ilk_okuma, son_okuma)
+       SELECT $2, smartes_no || '-B', takip_no, stok, operasyon, adet, uretilen, taban_uretilen, pasif, bitti, ham, durum, adim_id, ilk_okuma, son_okuma FROM smartes_is_emri WHERE adim_id = $1`,
+      [eksik.adimlar[0], (smartesId += 1)]);
     await vt().sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-11-02T05:00:00Z'");
     try {
       await baslat(tabanli);
       await baslat(tabansiz);
       await baslat(farkli);
       const arada = { START_DATETIME: '2026-11-02T04:00:00' };
-      await oku([satir(tabanli, 9619, 7, arada), satir(tabansiz, 9620, 5, arada), satir(farkli, 9621, 4, arada)]);
+      await oku([satir(tabanli, 9619, 7, arada), satir(tabansiz, 9620, 5, arada), satir(farkli, 9621, 4, arada), satir(eksik, 9622, 4, arada)]);
       assert.deepEqual((await sayimlar(tabanli.emirId)).map((x) => x.adet), [7]);
       assert.deepEqual(await sayimlar(tabansiz.emirId), []);
       assert.deepEqual(await sayimlar(farkli.emirId), [], 'taban açılıştakiyle aynı değilse sınır senkron açılışı olmaz');
+      assert.deepEqual(await sayimlar(eksik.emirId), []);
+      assert.deepEqual(await surenler(9619, 9620, 9621, 9622), [false, true, true, true]);
       // Süren kayıt artınca yalnız fark eklenir.
       await oku([satir(tabanli, 9619, 19, arada)]);
       assert.deepEqual((await sayimlar(tabanli.emirId)).map((x) => x.adet), [7, 12]);

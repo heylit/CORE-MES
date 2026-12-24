@@ -1,7 +1,7 @@
 import { CEVRIM_ESIKLERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { TezgahOeeCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
-import { Eksikler, GOLGE_NOTU, Kirilmaz, makineMetni, oranMetni, PencereSecimi, SorguDurumu, sureMetni, useDeneme, usePencere } from './deneme-ortak.tsx';
+import { DenemeNotu, Eksikler, Kirilmaz, PencereSecimi, SorguDurumu, makineMetni, oranMetni, sureMetni, useDeneme, usePencere } from './deneme-ortak.tsx';
 import { YOK } from './gosterim.ts';
 import './tezgah-baglantisi.css';
 
@@ -56,7 +56,7 @@ export function Oee() {
   return (
     <Kart baslik="OEE">
       <div className="tc-tzb">
-        <p className="tc-tzb-not">{GOLGE_NOTU}</p>
+        <DenemeNotu />
         <PencereSecimi secili={pencere} sec={pencereSec} />
         <SorguDurumu sorgu={sorgu} baslik="OEE" />
         {v && <Eksikler eksikler={v.eksikler} />}

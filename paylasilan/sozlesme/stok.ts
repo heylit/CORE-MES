@@ -1106,6 +1106,8 @@ export const sayimFarki = z.object({
   dortGozsuz: z.boolean(),
   // Bekleyen farkın lotu açık bir üretim emrininse emrin numarası; emirsiz lotta, kapalı emirde ve karara bağlananda null.
   acikEmirNo: z.string().nullable(),
+  // 5003: malzeme aynı gözde işlem görmüş ya da kalitesi serbest olmayan durumda da duruyor (yalnız bekleyen farkta); fazla onaylanmaz.
+  baskaDurumda: z.boolean(),
 });
 export type SayimFarki = z.output<typeof sayimFarki>;
 export const sayimFarklariCevabi = z.object({

@@ -947,7 +947,7 @@ button.tc-stok-bekleyen { cursor: pointer; }
 .tc-stok-onay-satirlari { list-style: none; margin: var(--b-3) 0 0; padding: 0; display: grid; gap: var(--b-3); }
 .tc-stok-onay-satirlari li { display: grid; gap: var(--b-1); overflow-wrap: anywhere; }
 /* Açıklama kayan tabloda da kırpılmaz: sütun en çok menü genişliğinde, yazı alt satıra iner (3417 Arayüz). */
-.tc-stok-iki-satir > .tc-stok-not { white-space: normal; max-inline-size: var(--menu-genis); overflow-wrap: anywhere; }
+.tc-stok-iki-satir > .tc-stok-not, .tc-stok-iki-satir > .tc-stok-uyari-yazi { white-space: normal; max-inline-size: var(--menu-genis); overflow-wrap: anywhere; }
 .tc-stok-aktarim { display: grid; gap: var(--b-3); min-width: 0; }
 /* 3911: hazır görünümün yanındaki sayı (Kritik 3). */
 .tc-stok-gorunum-sayi { font-family: var(--font-mono); font-size: var(--yazi-xs); color: var(--muted); }

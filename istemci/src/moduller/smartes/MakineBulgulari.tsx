@@ -77,7 +77,7 @@ export function MakineBulgulari() {
                   <button key={t} type="button" className="tc-mb-kutu" data-ton={k?.ton ?? 'pasif'} aria-pressed={suzgec === t} onClick={() => suzgecYaz(suzgec === t ? null : t)}>
                     <span className="tc-mb-kutu-ad"><Simge ad={TUR[t].simge} />{TUR[t].ad}</span>
                     <b className="tc-mb-kutu-deger">{k?.deger ?? YOK}</b>
-                    <span className="tc-mb-kutu-alt">{k?.alt ?? 'Veri yok'}</span>
+                    <span className="tc-mb-kutu-alt">{k?.alt ?? (k?.deger == null ? 'Veri yok' : 'Bulgu yok')}</span>
                   </button>
                 );
               })}

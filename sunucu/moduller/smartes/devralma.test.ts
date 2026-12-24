@@ -21,6 +21,7 @@ import { smartesIstemcisiKur } from './istemci.ts';
 import { listeKayitlari } from './kurallar.ts';
 import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc, type SahteCevap, type SahteSmartes } from './sahte-smartes.ts';
 import { adetOnayla, adetOnaylari, alimTuru, emirDurumlari, gonderimTuru, kaliteAmbarTuru, okumaTuru, rotaAdimCozucusuKaydet, sayimlariYaz, smartesEmriAciciKaydet, yeniBekleyenBellegi, yeniOkumaBellegi, type TurOrtami } from './servis.ts';
+import { surenIsler } from './suren-isler.ts';
 import { smartesTarihi } from './soap.ts';
 import { gecisOzeti, listeYaz, makineIzlemeleri, menuOnaySayisi, yazilamayanSayimlar, yazilmamisKayitlar } from './sorgular.ts';
 import { uretimAkisiSayimlari } from './uretim-akisi/sorgular.ts';
@@ -245,11 +246,13 @@ describe('4850 SmartES emrini CORE\'a devralma (gerçek PostgreSQL, sahte SmartE
     const a = ac(e);
     await say(e, a, 10);
     assert.equal(await core(e), 50);
+    const surende = async () => (await o().vt.tx((db) => surenIsler(db, new Date(simdi)))).satirlar.some((x) => x.smartesId === a.id); // saat-serbest: sahte saat
     await devret(e, 'durdur');
     await say(e, a, 15);
+    assert.equal(await surende(), false, 'Durdur\'da adedin girmemesi istenmiştir');
     await gecis(e, 'al');
     await say(e, a, 22);
-    assert.equal(await core(e), 50);
+    assert.deepEqual([await core(e), await surende()], [50, true], 'adedi girmeyen süren iş "Onay bekliyor"da görünür');
     a.bit = simdi;
     const b = ac(e);
     await say(e, b, 4);
@@ -263,6 +266,26 @@ describe('4850 SmartES emrini CORE\'a devralma (gerçek PostgreSQL, sahte SmartE
     const c = ac(e);
     await say(e, c, 6);
     assert.equal(await core(e), 60);
+  });
+
+  test('4894 ile: devralınan işi terminal ya da kişi sayıyorsa iş "Aktarım açılırken süren işler"de görünmez; görünse aynı adet elle ikinci kez girilirdi', async () => {
+    const surende = async (id: number) => (await o().vt.tx((db) => surenIsler(db, new Date(simdi)))).satirlar.some((x) => x.smartesId === id); // saat-serbest: sahte saat
+    const surenKur = async () => {
+      const e = await kur();
+      const a = ac(e);
+      await say(e, a, 10);
+      await devret(e, 'durdur');
+      await gecis(e, 'al');
+      await say(e, a, 15);
+      assert.equal(await surende(a.id), true, 'kimse saymıyorken görünür');
+      return { e, a };
+    };
+    const t = await surenKur();
+    assert.deepEqual([await terminalDevam(t.e), await terminalSay(t.e, 5), await surende(t.a.id)], [null, null, false]);
+    const k = await surenKur();
+    await o().sahip.sorgu(`INSERT INTO uretim_emirleri_calisma_devri_sahibi (devir_id, kaynak, kisi_id, zaman)
+      SELECT d.id, 'elle', $2, now() FROM uretim_emirleri_calisma_devri d JOIN uretim_kaydi u ON u.id = d.baslat_kaydi_id WHERE u.is_emri_id = $1 ORDER BY d.id DESC LIMIT 1`, [k.e.adimlar[0]!.id, yoneticiId]);
+    assert.equal(await surende(k.a.id), false, 'elle sayılan iş görünmez');
   });
 
   test('4915 ile: Durdur\'da SmartES\'in yeni satırı bitmiş adımı açmaz; Al\'da yalnız SmartES\'in bitirdiğini açar, kişinin bitirdiğini açmaz', async () => {
@@ -586,8 +609,8 @@ describe('4850 SmartES emrini CORE\'a devralma (gerçek PostgreSQL, sahte SmartE
     await oku(e);
     const sayaclar = async () => {
       const db = o().vt;
-      const izleme = (await makineIzlemeleri(db)).find((x) => x.makineKodu === e.adimlar[0]!.makineKodu);
-      const { bekleyenSaglam, bekleyenHurda, kisiBekleyenHareket } = await gecisOzeti(db);
+      const izleme = (await makineIzlemeleri(db, 'dogrudan')).find((x) => x.makineKodu === e.adimlar[0]!.makineKodu);
+      const { bekleyenSaglam, bekleyenHurda, kisiBekleyenHareket } = await gecisOzeti(db, 'dogrudan');
       const onaylar = async (gorunum: 'bekliyor' | 'yazilamayan') => (await db.tx((x) => adetOnaylari(x, { sayfa: 1, sayfaBoyu: 50, gorunum, emir: e.id }))).toplam;
       const akis = (await uretimAkisiSayimlari(db, AKIS_PENCERESI)).filter((x) => x.makineKodu === e.adimlar[0]!.makineKodu).length;
       return {

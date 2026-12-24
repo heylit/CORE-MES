@@ -6,6 +6,9 @@ export const saglikCevabi = z.object({
   durum: z.enum(['ok', 'hata']),
 });
 
+export const denemeKopyasiCevabi = z.object({ denemeKopyasi: z.boolean() });
+export type DenemeKopyasiCevabi = z.infer<typeof denemeKopyasiCevabi>;
+
 export const IS_SONUCLARI = ['tamam', 'hata', 'atlandi', 'bekliyor'] as const;
 
 // Zamanlanmış işin son turu; sunucu yeniden açılınca açılıştan önceki son tur tablodan okunur. Hiç koşmamış işte alanlar null.

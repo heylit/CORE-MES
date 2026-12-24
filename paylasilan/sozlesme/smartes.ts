@@ -119,6 +119,8 @@ export const isEmriDurumlariCevabi = listeCevapSemasi(z.object({
 })).extend({
   // Bütün listede adıma bağlanamayan satır sayısı (sayfadan bağımsız).
   baglanamayan: z.number().int().nonnegative().optional(),
+  // Sayımın CORE'a nasıl yazıldığı, bugünkü ayarla tek cümle; anlatan her ekran bunu gösterir.
+  sayimIslenisi: z.string().optional(),
 });
 
 export const duruslarCevabi = listeCevapSemasi(z.object({
@@ -221,6 +223,8 @@ export const smartesHazirlikCevabi = z.object({
     yon: z.enum(SMARTES_AKIS_YONLERI),
     baslik: z.string(),
     aciklama: z.string(),
+    // Servisteki komut adları; ekranda "Ayrıntı" altında durur.
+    teknik: z.string().nullable().optional(),
     durum: z.enum(SMARTES_AKIS_DURUMLARI),
     // Akışın kendi Sistem Ayarları anahtarı; yoksa yalnız ana bağlantı anahtarına bağlıdır. Alan sonradan eklendi, eski istemci görmezden gelir.
     ayar: z.string().nullable().optional(),
@@ -521,6 +525,28 @@ export const adetOnaySorgusu = z.object({
 });
 export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark', 'terminal-isi'] as const;
 
+// 4894: sayım aktarımı açılmadan (ya da istasyon SmartES'e geçmeden) önce başlamış, sonrasında da çalışmış işler; adetleri CORE'a girmez.
+export const surenIslerCevabi = z.object({
+  // Bütün satırlar; liste en yeni başlayan 200 satırla sınırlıdır.
+  toplam: z.number().int().nonnegative(),
+  satirlar: z.array(z.object({
+    smartesId: z.number().int(),
+    isEmriNo: z.string(),
+    emirId: z.number().int().nullable(),
+    emirNo: z.string().nullable(),
+    opNo: z.number().int().nullable(),
+    istasyonKodu: z.string().nullable(),
+    makineKodu: z.string().nullable(),
+    baslangic: zamanSemasi,
+    // Sürüyorsa null.
+    bitis: zamanSemasi.nullable(),
+    smartesSaglam: z.number().int().nullable(),
+    // Sınırdan sonra terminalden, elle ya da geçmiş girişle yazılan sağlam; giriş yoksa ya da iş emri eşleşmediyse null.
+    coredaGirilen: z.number().int().nullable(),
+  })),
+});
+export type SurenIslerCevabi = z.output<typeof surenIslerCevabi>;
+
 export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   id: z.number().int(),
   smartesId: z.number().int(),
@@ -556,6 +582,7 @@ export const adetOnaylariCevabi = listeCevapSemasi(z.object({
 })).extend({
   // 4277 D5: ekran metni ve "Yazılamayan sayımlar" kartı kipe göredir ("SmartES: sayım yazımı").
   kip: z.enum(['dogrudan', 'onayla']),
+  sayimIslenisi: z.string().optional(),
 });
 
 const onayKimlikleri = z.array(z.number().int().positive()).min(1).max(200);

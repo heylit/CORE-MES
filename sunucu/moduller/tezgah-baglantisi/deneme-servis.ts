@@ -112,7 +112,7 @@ const GUN_MS = 86_400_000;
 const iso = (ms: number): string => new Date(ms).toISOString();
 const ms = (z: string): number => Date.parse(z);
 const gunEkle = (tarih: string, gun: number): string => new Date(Date.parse(`${tarih}T00:00:00Z`) + gun * GUN_MS).toISOString().slice(0, 10);
-const NC_KAYDI_YOK = 'Proses’te NC programı kayıtlı olmayan işlerde program eşleşmesi tahmindir (parça no ve OP programda aranır).';
+const NC_KAYDI_YOK = 'Bazı işlerin NC programı Proses’te kayıtlı değil; o işlerde program eşleşmesi tahmindir (parça no ve OP programda aranır).';
 
 interface Cihaz {
   cihazAdi: string;

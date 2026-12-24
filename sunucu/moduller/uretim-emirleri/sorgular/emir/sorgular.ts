@@ -268,6 +268,17 @@ export async function elleSayimVar(db: Db, isEmriId: number, tur: 'saglam' | 'hu
   return r?.var ?? false;
 }
 
+// 4894: adıma verilen andan sonra CORE'da girilen sağlam adet (düzeltmeleriyle); hiç giriş yoksa null; sıra istenendir. Kaynaklar elleSayimVar ile aynıdır.
+export async function elleSaglamToplamlari(db: Db, adimlar: readonly { isEmriId: number; an: Date }[]): Promise<(number | null)[]> {
+  if (adimlar.length === 0) return [];
+  const r = await db.sorgu<{ adet: number | null }>(
+    `SELECT (SELECT sum(s.adet) FROM uretim_sayimi s WHERE s.is_emri_id = x.id AND s.zaman >= x.an
+               AND s.kaynak IN ('terminal', 'elle', 'gecmis') AND s.tur IN ('saglam', 'karar_bekliyor'))::int AS adet
+       FROM unnest($1::int[], $2::timestamptz[]) WITH ORDINALITY AS x (id, an, sira) ORDER BY x.sira`,
+    [adimlar.map((a) => a.isEmriId), adimlar.map((a) => a.an)]);
+  return r.map((x) => x.adet);
+}
+
 // Emrin bugüne kadarki en geç zaman damgası (kayıt, olay, sayım, makine, katılım, iş emri); çevrimdışı kayıt bundan önceye yazılmaz.
 export async function emrinSonAni(db: Db, emirId: number): Promise<string | null> {
   const satir = await db.tek<{ an: string | null }>(
@@ -332,17 +343,20 @@ export async function emirUretimIzleri(db: Db, isEmriIdleri: readonly number[]):
   return new Map(r.map((x) => [x.id, x.iz]));
 }
 
-export async function adimCalismaSahibi(db: Db, isEmriId: number): Promise<'terminal' | 'smartes' | 'elle' | null> {
-  const r = await db.tek<{ kaynak: 'terminal' | 'smartes' | 'elle' | null }>(
-    `SELECT NULLIF(${CALISMA_SAHIBI('k')}, 'acik') AS kaynak FROM uretim_kaydi k
-      WHERE k.is_emri_id = $1 AND k.olay = 'baslat'
-        AND NOT EXISTS (SELECT 1 FROM uretim_kaydi b WHERE b.is_emri_id = $1 AND b.olay = 'bitir' AND (b.zaman, b.id) > (k.zaman, k.id)
+export type CalismaSahibi = 'terminal' | 'smartes' | 'elle';
+export async function adimCalismaSahipleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, CalismaSahibi | null>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const r = await db.sorgu<{ id: number; kaynak: CalismaSahibi | null }>(
+    `SELECT DISTINCT ON (k.is_emri_id) k.is_emri_id AS id, NULLIF(${CALISMA_SAHIBI('k')}, 'acik') AS kaynak FROM uretim_kaydi k
+      WHERE k.is_emri_id = ANY($1::int[]) AND k.olay = 'baslat'
+        AND NOT EXISTS (SELECT 1 FROM uretim_kaydi b WHERE b.is_emri_id = k.is_emri_id AND b.olay = 'bitir' AND (b.zaman, b.id) > (k.zaman, k.id)
                           AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_bitis_geri_alma g WHERE g.bitir_kaydi_id = b.id))
-      ORDER BY k.zaman DESC, k.id DESC LIMIT 1`,
-    [isEmriId],
+      ORDER BY k.is_emri_id, k.zaman DESC, k.id DESC`,
+    [isEmriIdleri],
   );
-  return r?.kaynak ?? null;
+  return new Map(r.map((x) => [x.id, x.kaynak]));
 }
+export const adimCalismaSahibi = async (db: Db, isEmriId: number): Promise<CalismaSahibi | null> => (await adimCalismaSahipleri(db, [isEmriId])).get(isEmriId) ?? null;
 
 export interface SayimYazisi {
   emirId: number;
