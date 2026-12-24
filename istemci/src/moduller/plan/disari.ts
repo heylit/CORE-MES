@@ -8,5 +8,5 @@ export { SatinAlmaFasonPlani, SatinAlmaMalzemePlani } from './planlama/satin-alm
 export { ProjePlani } from './proje/ProjePlani.tsx';
 
 // 4620 D7d1 (8 a): MRP satırının serbest stok revizyon notu (farklı revizyon sayılmadı, bilinmeyen sayıldı); emrin MRP fişi de aynı metni yazar.
-export { lotNotlari, revizyonNotlari } from './mrp/kurallar.ts';
+export { lotNotlari, serbestNotlari } from './mrp/kurallar.ts';
 export { MrpNotlu } from './mrp/MrpNotlu.tsx';

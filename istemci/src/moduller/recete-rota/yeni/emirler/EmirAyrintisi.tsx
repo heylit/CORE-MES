@@ -659,7 +659,7 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
     // 3175: rezerve stok okuyana, satın alma satın alma ya da açık sipariş okuyana görünür (Risk D1); yetkisize sütun hiç çizilmez.
     ...(ihtiyac.data?.stokGorunur ? [{ anahtar: 'rezerve', baslik: 'Rezerve', hizala: 'sag' as const, hucre: (e: MalzemeIhtiyaciSatiri) => (e.rezerve === null ? YOK : miktar(Number(e.rezerve), e.birim)) }] : []),
     { anahtar: 'verilen', baslik: 'Verilen', hizala: 'sag', hucre: (e) => miktar(Number(e.verilen), e.birim) },
-    { anahtar: 'stoktan', baslik: 'Stoktan', hizala: 'sag', hucre: (e) => miktar(Number(e.stoktan), e.birim) },
+    { anahtar: 'stoktan', baslik: 'Stoktan', hizala: 'sag', hucre: (e) => <>{miktar(Number(e.stoktan), e.birim)}{Number(e.disaridan) > 0 && <small>{` Fasonda ${sayi(Number(e.disaridan))}`}</small>}</> },
     { anahtar: 'alinacak', baslik: 'Alınacak', hizala: 'sag', hucre: (e) => miktar(Number(e.alinacak), e.birim) },
     ...(yetki.maliyetOku ? [{ anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag' as const, hucre: tutar }] : []),
     ...(ihtiyac.data?.satinAlmaGorunur ? [{ anahtar: 'satin-alma', baslik: 'Satın alma', hucre: satinAlmaHucresi }] : []),

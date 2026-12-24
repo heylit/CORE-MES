@@ -36,6 +36,33 @@ describe('plan: MRP ihtiyaç kuralı (1472 M1)', () => {
     );
   });
 
+  test('4889 F10, F11, F25: işlerin fasondaki malzemesi arzdır, serbeste yazılmaz; önce o harcanır, artanı kritik seviyeyi doldurmaz', () => {
+    const oku = (serbest: string, disarida: string, kritik?: string) => {
+      const h = satir(mrpSatirlari({ ...temel, serbest: new Map([[HAM, serbest]]), disarida: new Map([[HAM, disarida]]), kritik: kritik === undefined ? new Map() : new Map([[HAM, kritik]]) }), HAM)!;
+      return [h.serbest, h.disarida, h.net, h.emniyetPayi];
+    };
+    assert.deepEqual(oku('4', '9'), [4, 9, 0, null]);
+    assert.deepEqual(oku('0', '9'), [0, 9, 4, null]);
+    assert.deepEqual(oku('0', '17', '5'), [0, 17, 5, 5], 'işlere yeter; kritik seviye için 5 alınır');
+    assert.deepEqual(oku('5', '9', '5'), [5, 9, 4, 4], 'brüt 13: 9 dışarıdan, 4 serbestten; elde 1 kalır');
+    assert.deepEqual(oku('5', '20', '5'), [5, 20, 0, 0]);
+    const kayitsiz = satir(mrpSatirlari({ ...temel, disarida: new Map([[YARI, '4']]) }), YARI)!;
+    assert.deepEqual([kayitsiz.serbest, kayitsiz.disarida, kayitsiz.net], [null, null, null]);
+  });
+
+  test('4889 F21, F23: muadilin fasondaki malzemesi de karşılar; fasondaki yarı mamul kadarı ağaçla açılmaz', () => {
+    const g: MrpGirdisi = { ...temel, emirler: [{ id: 1, no: 'E-1', baslama: null }], baslangiclar: new Map(), ihtiyaclar: new Map([[1, [{ malzemeNo: HAM, opNo: 10, brut: '10' }]]]),
+      serbest: new Map([[HAM, '0'], [HAM2, '0']]), disarida: new Map([[HAM2, '10']]), esdegerler: new Map([[HAM, [HAM, HAM2]], [HAM2, [HAM, HAM2]]]) };
+    assert.equal(satir(mrpSatirlari(g), HAM)!.net, 0);
+    assert.equal(satir(mrpSatirlari({ ...g, disarida: new Map([[HAM2, '4']]) }), HAM)!.net, 6);
+    const y: MrpGirdisi = { ...g, ihtiyaclar: new Map([[1, [{ malzemeNo: YARI, opNo: 10, brut: '10' }]]]), serbest: new Map([[YARI, '0']]), disarida: new Map([[YARI, '7']]) };
+    assert.deepEqual([...acilacakUrunler(y)], [[YARI, 3]]);
+    // Ağacı açılan yarı mamulün fasondaki 10'u kendi talebine gider; muadiline pay kalmaz.
+    const m: MrpGirdisi = { ...y, ihtiyaclar: new Map([[1, [{ malzemeNo: YARI, opNo: 10, brut: '10' }, { malzemeNo: HAM, opNo: 10, brut: '5' }]]]),
+      serbest: new Map([[YARI, '0'], [HAM, '0']]), disarida: new Map([[YARI, '10']]), agaclar: new Map([[YARI, new Map([[HAM2, 1]])]]), esdegerler: new Map([[HAM, [HAM, YARI]], [YARI, [HAM, YARI]]]) };
+    assert.equal(satir(mrpSatirlari(m), HAM)!.net, 5);
+  });
+
   test('stok kaydı yoksa serbest ve net boş; brüt yine görünür', () => {
     const y = satir(mrpSatirlari(temel), YARI)!;
     assert.deepEqual([y.brut, y.serbest, y.net, y.acildi], [4, null, null, false], 'ağacı verilmeyen yarı mamul açılmaz');

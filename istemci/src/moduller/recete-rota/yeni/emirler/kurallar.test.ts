@@ -439,7 +439,7 @@ describe('3247 a: emir formunda rota', () => {
 // 3329: emrin eksiklerinden Taleplerim taslağı. Talebi ya da siparişi olan kalem yeniden istenmez; gün yalnız plandan gelir (4702).
 describe('emirTalepTaslagi ve talepGunu', () => {
   const eksik = (malzemeNo: number, kod: string, asama: 'talep' | 'siparis' | 'on_talep' | null) => ({
-    malzemeNo, kod, ad: `Örnek ${kod}`, birim: 'adet', brut: '10', verilen: '0', stoktan: '0', alinacak: '4', rezerve: null,
+    malzemeNo, kod, ad: `Örnek ${kod}`, birim: 'adet', brut: '10', verilen: '0', stoktan: '0', disaridan: '0', alinacak: '4', rezerve: null,
     satinAlma: asama === null ? null : { asama, no: asama === 'on_talep' ? null : 'ORN-1', talepDurumu: null, termin: null },
   });
 

@@ -34,7 +34,27 @@ describe('emir malzeme ihtiyacı (2486-8, 461 b)', () => {
       { items: [kart(1, 'mamul'), kart(2, 'ham', 4)], routes: { 1: [adim(1, 10, { ins: [{ itemId: '2', qty: 1, scrap: 0 }] })] }, orders: [emir(100, 1, 10)] },
       { kopyalar: new Map([[100, [{ malzemeNo: 2, opNo: 10, brut: '10.0000' }]]]), sarflar: [{ emirId: 100, malzemeId: 2, miktar: '3' }] },
     ));
-    assert.deepEqual(satir(r, 100, 2), { malzemeNo: 2, brut: 10, verilen: 3, stoktan: 4, alinacak: 3 });
+    assert.deepEqual(satir(r, 100, 2), { malzemeNo: 2, brut: 10, verilen: 3, stoktan: 4, disaridan: 0, alinacak: 3 });
+  });
+
+  test('4889: işlerin fasondaki malzemesi serbestle birlikte karşılar, önce o harcanır ve satırda ayrı yazar; stok kaydı olmayan kartta da sayılır', () => {
+    const kopya = (no: number) => [no, [{ malzemeNo: 2, opNo: 10, brut: '6' }]] as const;
+    const r = (stock: number | null, disarida: number) => emirMalzemeIhtiyaclari(girdi(
+      { items: [kart(1, 'mamul'), { ...kart(2, 'ham', stock), disarida }], routes: { 1: [adim(1, 10)] }, orders: [emir(100, 1, 6, { priority: 1 }), emir(101, 1, 6)] },
+      { kopyalar: new Map([kopya(100), kopya(101)]) },
+    ));
+    const oku = (x: ReturnType<typeof r>) => [100, 101].map((e) => { const s = satir(x, e, 2)!; return [s.stoktan, s.disaridan, s.alinacak]; });
+    assert.deepEqual(oku(r(2, 8)), [[6, 6, 0], [4, 2, 2]]);
+    assert.deepEqual(oku(r(null, 6)), [[6, 6, 0], [0, 0, 6]]);
+  });
+
+  test('4889 F23: fasondaki yarı mamul de ağacı açtırmaz', () => {
+    const r = emirMalzemeIhtiyaclari(girdi(
+      { items: [kart(1, 'mamul'), kart(2, 'ham'), { ...kart(3, 'yari', 0), disarida: 6 }],
+        routes: { 1: [adim(1, 10, { ins: [{ itemId: '3', qty: 1, scrap: 0 }] })], 3: [adim(3, 10, { ins: [{ itemId: '2', qty: 1, scrap: 0 }] })] }, orders: [emir(100, 1, 10)] },
+      { kopyalar: new Map([[100, [{ malzemeNo: 3, opNo: 10, brut: '10' }]]]) },
+    ));
+    assert.equal(satir(r, 100, 2)?.alinacak, 4, '10 yarı mamulün altısı fasonda, dördü için hammadde');
   });
 
   test('B-2502-2: dallı fireli rotada brüt kopyadan gelir (105); rotanın sıra çarpanı (210) kullanılmaz', () => {
