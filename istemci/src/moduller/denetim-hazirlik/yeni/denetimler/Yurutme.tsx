@@ -9,7 +9,7 @@ import { useKorumaliKomut, useTekGonderim } from '../../../../ortak/veri/korumal
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { useDenetim } from '../baglam.tsx';
 import { maddeMetni } from '../sorular/kurallar.ts';
-import { bosForm, cevaptanForm, govde, gunMetni, hatalari, SEVIYELER, siradakiCevapsiz, SONUCLAR, sonucBilgisi, taslaklariOku, taslaklariSakla, UC, type CevapFormu, type Taslaklar } from './kurallar.ts';
+import { bosForm, cevaptanForm, govde, gunMetni, hatalari, SEVIYELER, siradakiCevapsiz, SONUCLAR, sonucBilgisi, taslaklariOku, taslaklariSakla, UC, taslaksiz, type CevapFormu, type Taslaklar } from './kurallar.ts';
 
 type Cevap = NonNullable<IcDenetimSorusu['cevap']>;
 interface Ozellikler { d: IcDenetimCevabi; bugun: string; yazar: boolean; yazildi: (d: IcDenetimCevabi) => void; yenile: () => Promise<IcDenetimCevabi | undefined> }
@@ -235,6 +235,11 @@ export function Yurutme({ d, bugun, yazar, yazildi, yenile }: Ozellikler) {
   const kapali = d.durum !== 'suruyor';
   // Kapanan denetimin yazılmamış cevabı bir kez gösterilir, saklanmaz.
   useEffect(() => { taslaklariSakla(kisiId, d.id, kapali ? {} : taslaklar); }, [kisiId, d.id, kapali, taslaklar]);
+  const taslakYaz = (soruId: number, f: CevapFormu | null) => {
+    // Kayıt sürerken "Ara ver"e basıldıysa ekran kapanmıştır; kaydedilenin taslağı yine de silinir ki dönünce kendi cevabı sorulmasın.
+    if (f === null) taslaklariSakla(kisiId, d.id, taslaksiz(taslaklariOku(kisiId, d.id), soruId));
+    taslaklarYaz((t) => (f === null ? taslaksiz(t, soruId) : { ...t, [soruId]: f }));
+  };
   const [kapanis, kapanisYaz] = useState(false);
   const [onay, onayYaz] = useState(false);
   const taslakSayisi = Object.keys(taslaklar).length;
@@ -272,7 +277,7 @@ export function Yurutme({ d, bugun, yazar, yazildi, yenile }: Ozellikler) {
       {s && (
         <SoruKarti
           key={s.id} d={d} i={i} bugun={bugun} taslak={taslaklar[s.id]} yazildi={yazildi} yenile={yenile} git={iYaz}
-          taslakYaz={(f) => { taslaklarYaz((t) => { const y = Object.fromEntries(Object.entries(t).filter(([k]) => k !== String(s.id))) as Taslaklar; return f === null ? y : { ...y, [s.id]: f }; }); }}
+          taslakYaz={(f) => { taslakYaz(s.id, f); }}
           kapandi={() => { kapanisYaz(true); void yenile(); }}
         />
       )}
