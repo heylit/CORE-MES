@@ -499,7 +499,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
             silinir={(s) => d.satirlar.length > 1 && !(yeniSurum || s.kilitli)}
             altNot={(s) => (
               <KalemEki
-                sigmazsa={[['kart', s.kart?.ad ?? ''], ['aciklama', s.aciklama]]}
+                sigmazsa={[['kart', s.kart?.ad ?? ''], ['aciklama', s.aciklama.trim() || (s.kart?.aciklamalar.join(' · ') ?? '')]]}
                 notlar={yeniSurum ? [] : [
                   ...(s.proje === '' ? [] : [`Proje: ${projeAdi(s.proje)}`]),
                   ...(s.kilitli ? ['Üretim emrine bağlı; proje değişmez.'] : []),
@@ -521,7 +521,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
               switch (sutun) {
                 case 'kod': return sabit ? <Girdi etiket={`Kalem ${i + 1} malzeme kodu`} readOnly value={s.kart?.kod ?? '—'} title={s.kart?.kod ?? undefined} /> : (
                   <KalemKodu
-                    etiket={`Kalem ${i + 1} malzeme kodu`} zorunlu yururluktekiniSec ilerle={() => klavye.miktaraGec(i)}
+                    etiket={`Kalem ${i + 1} malzeme kodu`} zorunlu yururluktekiniSec onayNotu={false} ilerle={() => klavye.miktaraGec(i)}
                     kart={s.kart} yazilan={s.kod} yaz={(kod) => satirDegistir(i, { kod })} sec={kartSec(i, s)}
                     {...(form.hata(`satirlar.${i}.kart`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.kart`) })}
                   />

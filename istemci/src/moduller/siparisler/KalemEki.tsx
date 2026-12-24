@@ -9,7 +9,13 @@ interface Ozellikler {
 
 const olc = (kalem: Element, sutun: string): boolean => {
   const o = kalem.querySelector<HTMLElement>(`[data-sutun="${sutun}"] :is(input, .tc-spk-aciklama)`);
-  return o !== null && o.scrollWidth > o.clientWidth;
+  if (o === null) return false;
+  if (!(o instanceof HTMLInputElement) || o.value !== '' || o.placeholder === '') return o.scrollWidth > o.clientWidth;
+  // Yer tutucunun taşması scrollWidth'e girmez; değer gibi ölçülür.
+  o.value = o.placeholder;
+  const tasar = o.scrollWidth > o.clientWidth;
+  o.value = '';
+  return tasar;
 };
 
 // Kalemin altındaki küçük satır: dar sütunda kesilen değer üstüne gelmeden, dokunmatikte de okunur. Yazacak şey yoksa yer tutmaz.
