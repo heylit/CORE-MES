@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import type { LogoBelirsizKontrolCevabi, LogoGidenIzlemeCevabi, LogoHazirlikCevabi, LogoKontrolCevabi, LogoKontrolluGonderCevabi, LogoYardimciBaglantiHatasi, LogoYardimciSurumu, LogoYardimciYenilemesi, LogoYenidenGonderCevabi } from '#paylasilan/sozlesme/logo.ts';
-import { OKUMA_SURUYOR, baglantiHatasiMetni, baglantiHatasiSatirlari, gonderilemiyorMetni, lisansDoluMu, yazilamiyorSatirlari, yazmaOturumu } from '#paylasilan/logo-baglanti-metni.ts';
+import { baglantiHatasiMetni, baglantiHatasiSatirlari, gonderilemiyorMetni, lisansDoluMu, yazilamiyorSatirlari, yazmaOturumu, yazmaOturumuCumlesi } from '#paylasilan/logo-baglanti-metni.ts';
 import type { HataSatirlari } from '#paylasilan/logo-baglanti-metni.ts';
 import type { SmartesGidenIzlemeCevabi, SmartesHazirlikCevabi, SmartesYenidenGonderCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, MerkezBaglantisi, Pencere, Rozet, Simge, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { DURUM_ADI, DURUM_TONU, duranGruplari, izlemeSatirlari, parcalara, sayac, type IzlemeDurumu, type IzlemeSatiri } from './baglanti-izleme.ts';
+import { belgeAltMetni, DURUM_ADI, DURUM_TONU, duranGruplari, izlemeSatirlari, parcalara, satirdanGonderilir, sayac, type IzlemeDurumu, type IzlemeSatiri } from './baglanti-izleme.ts';
 import { BOS, zamanMetni } from './gorunum.ts';
 import './guvenlik.css';
 
@@ -17,13 +19,43 @@ const YENILEME_MS = 30_000;
 const NOT_BASI = { Logo: "Logo'ya", SmartES: "SmartES'e", ikisi: "Logo ve SmartES'e" } as const;
 type Gorunum = 'gitmeyen' | IzlemeDurumu | 'akislar';
 
-const SUTUNLAR: readonly Sutun<IzlemeSatiri>[] = [
+const SATIRDA_KART = 2;
+const durdur = (o: { stopPropagation: () => void }) => { o.stopPropagation(); };
+
+function EksikKartlar({ kartlar, enCok = kartlar.length }: { kartlar: IzlemeSatiri['eksikKartlar']; enCok?: number }) {
+  const kalan = kartlar.length - enCok;
+  return (
+    <>
+      {kartlar.slice(0, enCok).map((k, i) => (
+        <span key={k.kod}>{i > 0 && ', '}{k.yol === null ? k.kod : <Link className="tc-guvenlik-bag" to={k.yol} onClick={durdur}>{k.kod}</Link>}</span>
+      ))}
+      {kalan > 0 && ` ve ${String(kalan)} kart daha`}
+    </>
+  );
+}
+
+const sutunlar = (o: { kaynakli: boolean; gonderir: boolean; gonderilen: string | null; gonder: (s: IzlemeSatiri) => void }): readonly Sutun<IzlemeSatiri>[] => [
   { anahtar: 'belge', baslik: 'Belge', hucre: (s) => (
-    <span className="tc-izleme-belge"><strong>{s.belgeAdi}</strong><span className="tc-guvenlik-not">{s.kaynak} · CORE no {s.no}</span></span>
+    <span className="tc-izleme-belge">{s.kayit === null ? <strong>{s.belgeAdi}</strong> : <strong className="tc-izleme-no">{s.kayit.no}</strong>}<span className="tc-guvenlik-not">{belgeAltMetni(s, o.kaynakli)}</span></span>
   ) },
   { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, hucre: (s) => <Rozet ton={DURUM_TONU[s.durum]}>{DURUM_ADI[s.durum]}</Rozet> },
-  { anahtar: 'neden', baslik: 'Neden', kes: true, hucre: (s) => s.neden ?? BOS },
-  { anahtar: 'deneme', baslik: 'Deneme', kirilmaz: true, hucre: (s) => denemeMetni(s) },
+  { anahtar: 'neden', baslik: 'Neden', kes: true, hucre: (s) => (s.eksikKartlar.length > 0 ? <>Eksik kart: <EksikKartlar kartlar={s.eksikKartlar} enCok={SATIRDA_KART} /></> : s.neden ?? BOS) },
+  { anahtar: 'deneme', baslik: 'Deneme', hucre: (s) => denemeMetni(s) },
+  { anahtar: 'eylem', baslik: 'İşlem', hucre: (s) => {
+    const gonderilir = o.gonderir && satirdanGonderilir(s);
+    const yol = s.kayit?.yol ?? null;
+    if (yol === null && !gonderilir) return BOS;
+    const ad = s.kayit?.no ?? s.belgeAdi;
+    return (
+      <span className="tc-izleme-eylem" onClick={durdur}>
+        {yol !== null && <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={yol} aria-label={`${ad}: kayda git`}>Git</Link>}
+        {gonderilir && (
+          <Dugme aria-label={`${ad}: yeniden gönder`} yukleniyor={o.gonderilen === s.anahtar} disabled={o.gonderilen !== null}
+            onClick={() => { o.gonder(s); }}>Gönder</Dugme>
+        )}
+      </span>
+    );
+  } },
 ];
 
 function denemeMetni(s: IzlemeSatiri): string {
@@ -75,6 +107,11 @@ export function BaglantiIzleme({ kaynak }: { kaynak?: 'Logo' | 'SmartES' } = {})
   const smartes = useQuery({ queryKey: anahtarlar.izlemeSmartes, queryFn: () => api.get<SmartesGidenIzlemeCevabi>('/smartes/giden/sorunlar'), refetchInterval: YENILEME_MS, enabled: smartesAcik });
   const logoHazirlik = useQuery({ queryKey: anahtarlar.izlemeLogoHazirlik, queryFn: () => api.get<LogoHazirlikCevabi>('/logo/hazirlik'), refetchInterval: YENILEME_MS, enabled: logoAcik });
   const smartesHazirlik = useQuery({ queryKey: anahtarlar.izlemeSmartesHazirlik, queryFn: () => api.get<SmartesHazirlikCevabi>('/smartes/hazirlik'), refetchInterval: YENILEME_MS, enabled: smartesAcik });
+  const satirdanGonder = useYenidenGonder(() => undefined);
+  const satirSutunlari = sutunlar({
+    kaynakli: kaynak === undefined, gonderir, gonderilen: satirdanGonder.isPending ? satirdanGonder.variables[0]?.anahtar ?? null : null,
+    gonder: (s) => { satirdanGonder.mutate([s]); },
+  });
   const satirlar = izlemeSatirlari(logoAcik ? logo.data : undefined, smartesAcik ? smartes.data : undefined);
   // Kapalı sorgu hep "bekliyor" görünür; yalnız açık olanlar sayılır.
   const listeBekliyor = (logoAcik && logo.isPending) || (smartesAcik && smartes.isPending);
@@ -114,7 +151,7 @@ export function BaglantiIzleme({ kaynak }: { kaynak?: 'Logo' | 'SmartES' } = {})
         {logoAcik && (
           <BaglantiKarti ad="Logo yardımcısı" simge="laptop" baglanti={logoHazirlik.data?.baglanti} kontrolUcu="/logo/hazirlik/kontrol"
             surum={logoHazirlik.data?.yardimci ?? null} yenileme={logoHazirlik.data?.yardimciYenileme ?? null} baglantiHatasi={logoHazirlik.data?.baglantiHatasi ?? null}
-            yazma={logoHazirlik.data ? yazmaOturumu({ yazilamiyor: logoHazirlik.data.yazilamiyor, yardimciEski: logoHazirlik.data.yardimci?.durum === 'eski', yazmaAcik: logoHazirlik.data.yazmaAcik }) : null} ayrintiUstte={!!logoHazirlik.data?.yazilamiyor} kontrolSonrasi={() => void logoHazirlik.refetch()} />
+            yazma={logoHazirlik.data ? yazmaOturumu({ baglanti: logoHazirlik.data.baglanti, yazilamiyor: logoHazirlik.data.yazilamiyor, yardimciEski: logoHazirlik.data.yardimci?.durum === 'eski', yazmaAcik: logoHazirlik.data.yazmaAcik }) : null} ayrintiUstte={!!logoHazirlik.data?.yazilamiyor} kontrolSonrasi={() => void logoHazirlik.refetch()} />
         )}
         {smartesAcik && <BaglantiKarti ad="SmartES" simge="cpu" baglanti={smartesHazirlik.data?.baglanti} kontrolUcu="/smartes/hazirlik/kontrol" />}
         <section className="tc-izleme-kart" aria-label="Gitmeyen belgeler">
@@ -145,7 +182,7 @@ export function BaglantiIzleme({ kaynak }: { kaynak?: 'Logo' | 'SmartES' } = {})
             <>
               {(logoHatasi || smartesHatasi) && <p className="tc-guvenlik-not">{logoHatasi ? 'Logo' : 'SmartES'} listesi okunamadı; yalnız öteki gösteriliyor.</p>}
               {kesildi && <p className="tc-guvenlik-not">Liste uzun; en eski 500 belge gösteriliyor.</p>}
-              <Tablo etiket="Gitmeyen belgeler" sutunlar={SUTUNLAR} satirlar={gorunen} satirAnahtari={(s) => s.anahtar} satirSec={seciliYaz}
+              <Tablo etiket="Gitmeyen belgeler" sutunlar={satirSutunlari} satirlar={gorunen} satirAnahtari={(s) => s.anahtar} satirSec={seciliYaz}
                 bosMesaj={gorunum === 'gitmeyen' ? 'Gitmeyen belge yok' : 'Bu durumda belge yok'} />
             </>
           )}
@@ -193,7 +230,7 @@ function BaglantiKarti({ ad, simge, baglanti, kontrolUcu, surum = null, yenileme
           </p>
         )}
         {baglantiHatasi !== null && <Rozet ton="hata">{lisansDoluMu(baglantiHatasi) ? 'Lisans dolu' : 'Oturum açılamadı'}</Rozet>}
-        {yazma !== null && <p className="tc-guvenlik-not" data-yazma-oturumu={yazma.durum}>Yazma oturumu: {yazma.metin}. {OKUMA_SURUYOR}</p>}
+        {yazma !== null && <p className="tc-guvenlik-not" data-yazma-oturumu={yazma.durum}>Yazma oturumu: {yazmaOturumuCumlesi(yazma)}</p>}
         {baglantiHatasi !== null && !ayrintiUstte && <p className="tc-guvenlik-not" role="status">{baglantiHatasiSatirlari(baglantiHatasi, '').teknik}</p>}
         <p className="tc-guvenlik-not">
           {kontrol.isSuccess ? (kontrol.data.ulasildi ? `Ulaşıldı · ${zamanMetni(kontrol.data.zaman)}` : `Ulaşılamadı: ${kontrol.data.adimlar[0]?.ileti ?? BOS}`)
@@ -275,10 +312,12 @@ function BelgeAyrintisi({ satir, gonderir, oturumBekleme, kapat }: { satir: Izle
   const karar = kontrol.data?.karar;
   const uygulanir = karar === 'bulundu' || karar === 'yok';
   const kontrolEder = satir.kontrolEdilebilir && gonderir;
+  const kayitYolu = satir.kayit?.yol ?? null;
   return (
     <Pencere acik tur="yan" kapat={kapat} baslik={satir.belgeAdi}
-      alt={kontrolEder || (satir.yenidenGonderilebilir && gonderir) ? (
+      alt={kontrolEder || kayitYolu !== null || (satir.yenidenGonderilebilir && gonderir) ? (
         <>
+          {kayitYolu !== null && <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={kayitYolu}><Simge ad="next" />Kayda git</Link>}
           {kontrolEder && !uygulanir && (
             <Dugme tur="birincil" simge="search" onClick={() => kontrol.mutate(satir)} yukleniyor={kontrol.isPending}>
               {kontrol.isPending ? "Logo'da aranıyor…" : "Logo'da kontrol et"}
@@ -289,7 +328,7 @@ function BelgeAyrintisi({ satir, gonderir, oturumBekleme, kapat }: { satir: Izle
               {uygula.isPending ? 'Uygulanıyor…' : karar === 'yok' ? 'Logo\'da yok, şimdi gönder' : 'Logo kaydına bağla'}
             </Dugme>
           )}
-          {satir.yenidenGonderilebilir && gonderir && !satir.kontrolEdilebilir && (
+          {satirdanGonderilir(satir) && gonderir && (
             <Dugme tur="birincil" simge="next" onClick={() => gonder.mutate([satir])} yukleniyor={gonder.isPending}>Yeniden gönder</Dugme>
           )}
         </>
@@ -301,7 +340,11 @@ function BelgeAyrintisi({ satir, gonderir, oturumBekleme, kapat }: { satir: Izle
           <p>{satir.neYapmali}</p>
         </section>
         <dl className="tc-guvenlik-alanlar">
+          {satir.kayit !== null && <><dt>Belge no</dt><dd className="mono">{satir.kayit.no}</dd></>}
+          {satir.kayit?.firma != null && <><dt>Firma</dt><dd>{satir.kayit.firma}</dd></>}
+          {satir.kayit?.tarih != null && <><dt>Tarih</dt><dd>{tarihMetni(satir.kayit.tarih)}</dd></>}
           <dt>Neden</dt><dd>{satir.neden ?? BOS}</dd>
+          {satir.eksikKartlar.length > 0 && <><dt>Eksik kart</dt><dd><EksikKartlar kartlar={satir.eksikKartlar} /></dd></>}
           <dt>Yön</dt><dd>CORE → {satir.kaynak}</dd>
           <dt>CORE no</dt><dd className="mono">{satir.no}</dd>
           <dt>Deneme</dt><dd className="mono">{satir.denemeSayisi ?? 'Denenmedi'}</dd>

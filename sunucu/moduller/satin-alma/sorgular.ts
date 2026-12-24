@@ -3831,3 +3831,24 @@ export function fasonSiparisTedarikcileriOku(db: Db, isEmriIdleri: readonly numb
     [isEmriIdleri],
   );
 }
+
+// ---- 4947: Logo'ya gitmeyen belgenin numarası, firması ve günü. Tutar ve fiyat okunmaz. ----
+export type LogoBelgeBasligiTuru = 'siparis' | 'siparis-satiri' | 'siparis-grubu' | 'talep';
+export interface LogoBelgeBasligi { id: number; no: string | null; tarih: string | null; firmaId: number | null; talepId: string | null; teklifId: string | null }
+const SIPARIS_BASLIGI = `coalesce(p.no, nullif(p.siparis_no, '')) AS no, p.siparis_tarihi::text AS tarih, q.firma_id AS "firmaId", p.talep_id AS "talepId", p.teklif_id AS "teklifId"`;
+const BASLIK_SORGUSU: Readonly<Record<LogoBelgeBasligiTuru, string>> = {
+  siparis: `SELECT p.id, ${SIPARIS_BASLIGI} FROM satin_alma_siparis p
+     JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id WHERE p.id = ANY($1::int[])`,
+  'siparis-satiri': `SELECT s.id, ${SIPARIS_BASLIGI} FROM satin_alma_siparis_satiri s
+     JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+     JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id WHERE s.id = ANY($1::int[])`,
+  // Grubun kendi sayfası yoktur; ilk üyesi açılır. Üyesi kalmamış grupta yer yoktur.
+  'siparis-grubu': `SELECT g.sayi_id AS id, g.no, (g.olusturma AT TIME ZONE 'Europe/Istanbul')::date::text AS tarih, g.firma_id AS "firmaId",
+       u.talep_id AS "talepId", u.teklif_id AS "teklifId" FROM satin_alma_siparis_grubu g
+     LEFT JOIN LATERAL (SELECT p.talep_id, p.teklif_id FROM satin_alma_siparis p WHERE p.grup_id = g.id ORDER BY p.id LIMIT 1) u ON true
+     WHERE g.sayi_id = ANY($1::int[])`,
+  talep: `SELECT t.sayi_id AS id, t.no, (t.olusturma AT TIME ZONE 'Europe/Istanbul')::date::text AS tarih, NULL::int AS "firmaId", t.id AS "talepId", NULL::uuid AS "teklifId"
+     FROM satin_alma_talep t WHERE t.sayi_id = ANY($1::int[])`,
+};
+export const logoBelgeBasliklari = (db: Db, tur: LogoBelgeBasligiTuru, idler: readonly number[]): Promise<LogoBelgeBasligi[]> =>
+  db.sorgu<LogoBelgeBasligi>(BASLIK_SORGUSU[tur], [idler]);

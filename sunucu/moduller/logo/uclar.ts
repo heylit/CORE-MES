@@ -274,7 +274,7 @@ export const uclar = [
     yol: '/logo/giden',
     yetki: 'saglik.ayrinti-oku',
     cevap: logoGidenIzlemeCevabi,
-    isle: ({ db }) => gidenIzleme(db, new Date()),
+    isle: ({ db, kullanici }) => gidenIzleme(db, new Date(), kullanici.islemler),
   }),
   // 3315: proje kartının Logo satırı; projeyi görebilen görür (yalnız durum ve CORE kodu, tutar yok).
   uc({

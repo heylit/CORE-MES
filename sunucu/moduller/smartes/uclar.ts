@@ -315,7 +315,7 @@ export const uclar = [
     yol: '/smartes/giden/sorunlar',
     yetki: 'saglik.ayrinti-oku',
     cevap: smartesGidenIzlemeCevabi,
-    isle: ({ db }) => servis.gidenIzleme(db),
+    isle: ({ db, kullanici }) => servis.gidenIzleme(db, kullanici.islemler),
   }),
   // Duran ya da yeniden denenecek iş emrini yeniden gönderme (4651); Logo'daki gibi Sistem Ayarları'nın yazma yetkisiyle (yeni yetki yok), denetim kaydında.
   uc({

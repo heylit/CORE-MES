@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { BaglantiAkisDurumu, LogoHazirlikCevabi, LogoKontrolCevabi, LogoYardimciSurumu } from '#paylasilan/sozlesme/logo.ts';
-import { OKUMA_SURUYOR, baglantiHatasiSatirlari, yazilamiyorSatirlari, yazmaOturumu } from '#paylasilan/logo-baglanti-metni.ts';
+import { baglantiHatasiSatirlari, yazilamiyorSatirlari, yazmaOturumu, yazmaOturumuCumlesi } from '#paylasilan/logo-baglanti-metni.ts';
 import type { HataSatirlari } from '#paylasilan/logo-baglanti-metni.ts';
 import type { SmartesHazirlikCevabi, SmartesKontrolCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import { Dugme, DurumKutusu, Kart, MerkezBaglantisi, Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, Dugme, DurumKutusu, Kart, MerkezBaglantisi, Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -110,6 +110,8 @@ function KontrolSonucu({ kontrol }: { kontrol: Kontrol }) {
 interface SistemOzellikleri {
   baslik: string;
   baglanti: 'kapali' | 'acik' | 'ortam-degiskeni-yok';
+  durumlar?: readonly [string, string][];
+  // Adres ve anahtar gibi teknik satırlar: kapalı gelen "Ayrıntı"dadır; ortam eksikken eksik olan görünsün diye açık gelir.
   ortam: readonly [string, string][];
   // Yardımcının son bağlantı hatası gibi kullanıcının görmesi gereken tek satır; yoksa gösterilmez.
   uyari?: HataSatirlari | null;
@@ -119,7 +121,7 @@ interface SistemOzellikleri {
   not: string;
 }
 
-function Sistem({ baslik, baglanti, ortam, uyari = null, ayarlar, gruplar, kontrol, not }: SistemOzellikleri) {
+function Sistem({ baslik, baglanti, durumlar = [], ortam, uyari = null, ayarlar, gruplar, kontrol, not }: SistemOzellikleri) {
   const genel = genelDurum(baglanti, kontrol.veri);
   return (
     <Kart
@@ -131,15 +133,20 @@ function Sistem({ baslik, baglanti, ortam, uyari = null, ayarlar, gruplar, kontr
         {uyari !== null && (
           <DurumKutusu durum="hata" mesaj={uyari.ozet}>
             {uyari.neden !== null && <p>Neden: {uyari.neden}.</p>}
-            <p className="tc-hazirlik-teknik">{uyari.teknik}</p>
           </DurumKutusu>
         )}
         <dl className="tc-hazirlik-liste">
-          {ortam.map(([ad, deger]) => <Satir key={ad} ad={ad} deger={deger} />)}
+          {durumlar.map(([ad, deger]) => <Satir key={ad} ad={ad} deger={deger} />)}
           {ayarlar.map(([ad, acik]) => (
             <Satir key={ad} ad={ad} deger={<Rozet ton={acik ? 'tamam' : 'pasif'}>{acik ? 'Açık' : 'Kapalı'}</Rozet>} />
           ))}
         </dl>
+        <AcilirBolum baslik="Ayrıntı" ilkAcik={baglanti === 'ortam-degiskeni-yok'}>
+          <dl className="tc-hazirlik-liste">
+            {ortam.map(([ad, deger]) => <Satir key={ad} ad={ad} deger={deger} />)}
+            {uyari !== null && <Satir ad="Son hata" deger={uyari.teknik} />}
+          </dl>
+        </AcilirBolum>
         <p className="tc-ayar-aciklama">{not}</p>
         {kontrol.hata !== null && <DurumKutusu durum="hata" mesaj={hataIletisi(kontrol.hata, 'Deneme yapılamadı.')} yenile={kontrol.dene} />}
         {kontrol.veri && <KontrolSonucu kontrol={kontrol.veri} />}
@@ -184,8 +191,10 @@ export function LogoHazirligi() {
       ortam={[
         ['Köprü adresi', d.ortam.adres ?? 'Tanımlı değil (TMIV2_LOGO_KOPRU_ADRESI)'],
         ['Köprü anahtarı', d.ortam.anahtarTanimli ? 'Tanımlı' : 'Tanımlı değil (TMIV2_LOGO_KOPRU_ANAHTARI)'],
+      ]}
+      durumlar={[
+        ['Yazma oturumu', yazmaOturumuCumlesi(yazmaOturumu({ baglanti: d.baglanti, yazilamiyor: d.yazilamiyor, yardimciEski: d.yardimci?.durum === 'eski', yazmaAcik: d.yazmaAcik }))],
         ['Yardımcı sürümü', yardimciSurumMetni(d.yardimci ?? null)],
-        ['Yazma oturumu', `${yazmaOturumu({ yazilamiyor: d.yazilamiyor, yardimciEski: d.yardimci?.durum === 'eski', yazmaAcik: d.yazmaAcik }).metin}. ${OKUMA_SURUYOR}`],
       ]}
       uyari={d.yazilamiyor ? yazilamiyorSatirlari(d.yazilamiyor) : d.baglantiHatasi ? baglantiHatasiSatirlari(d.baglantiHatasi, 'Logo oturumu açılamadı.') : null}
       ayarlar={d.ayarlar.map((a) => [a.baslik, a.acik] as const)}

@@ -220,6 +220,15 @@ export async function logoFisleri(db: Db, fisler: readonly (Omit<MalzemeFisiHam,
     }];
   }));
 }
+// 4947: fişin numarası, günü ve emri; satırları okumaz. Devreye alma fişi emrin Fişler sekmesindedir, kendi sayfası yoktur.
+export async function fisBasliklari(db: Db, idler: readonly number[]): Promise<Map<number, { no: string; tarih: string; devreye: boolean; uretimEmriId: number | null }>> {
+  if (idler.length === 0) return new Map();
+  const baslik = (f: { id: number; tur: MalzemeFisiHam['tur'] | sorgular.DevreyeFisiHam['tur']; acilis: string; uretimEmriId: number | null }, devreye: boolean) =>
+    [f.id, { no: malzemeFisiNo(f), tarih: tesisGunu(new Date(f.acilis)), devreye, uretimEmriId: f.uretimEmriId }] as const;
+  return new Map([
+    ...(await sorgular.malzemeFisleriBul(db, idler)).map((f) => baslik(f, false)), ...(await sorgular.devreyeFisleriBul(db, idler)).map((f) => baslik(f, true)),
+  ]);
+}
 export interface FisDegisikligi { id: number; tur: MalzemeFisiTuru | DevreyeLogoFisi; uretimEmriId: number | null; degisiklik: number; degisiklikZamani: string; gonderimIstegi: string | null }
 export async function malzemeFisiDegisiklikleri(db: Db, a: { zaman: string | null; id: number; sinir: number }): Promise<FisDegisikligi[]> {
   return (await sorgular.degisenMalzemeFisleri(db, a)).map(({ id, tur, uretimEmriId, degisiklik, degisiklikZamani, gonderimIstegi }) => ({ id, tur, uretimEmriId, degisiklik, degisiklikZamani, gonderimIstegi }));
