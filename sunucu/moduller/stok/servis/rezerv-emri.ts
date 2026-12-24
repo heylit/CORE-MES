@@ -197,6 +197,26 @@ function kollariniPaylastir(
     }
   }
 }
+// Bölünen işin parçası üst emrin kendi lotunda kalır, ayrılanın bir kısmı kola geçer. Üstün lotunda kendi eksisi ve ayrılanından artan (ustArtani)
+// kolun eksisini, sonra ayrılanını karşılar; yoksa kol aynı parçayı emirsiz satırda da tutar ve onu başka emir kullanamaz. Üst kolundan önce gelir.
+function kollariUstLotundanKarsila(talepler: { uretimEmriId: number; miktar: bigint; eksi: bigint }[], aile: EmirAilesi, ustArtani: (emir: number) => bigint): Map<number, bigint> {
+  const artan = new Map<number, bigint>();
+  const verilen = new Map<number, bigint>();
+  for (const r of [...talepler].sort((a, b) => aile.ustleri(a.uretimEmriId).length - aile.ustleri(b.uretimEmriId).length || a.uretimEmriId - b.uretimEmriId)) {
+    for (const ust of aile.ustleri(r.uretimEmriId)) {
+      let kalan = artan.get(ust) ?? ustArtani(ust);
+      for (const alan of ['eksi', 'miktar'] as const) {
+        const al = r[alan] < kalan ? r[alan] : kalan;
+        if (al <= 0n) continue;
+        r[alan] -= al;
+        kalan -= al;
+        verilen.set(r.uretimEmriId, (verilen.get(r.uretimEmriId) ?? 0n) + al);
+      }
+      artan.set(ust, kalan);
+    }
+  }
+  return verilen;
+}
 // Açık emirlerin malzemelerdeki payı; hiçbir emrin ayrılanı ya da açık eksisi yoksa null. toplamlar: emrin statüdeki bütün payı (kendi lotu
 // ve şartlı parçası dahil) ve duran açık eksisi. sartliMalzemeler: şartlı parçasının emirleri ayrıca okunacak malzemeler.
 async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemeler: Iterable<number> = []): Promise<EmirPaylari | null> {
@@ -241,11 +261,12 @@ async function emirPaylari(db: Db, malzemeler: readonly number[], sartliMalzemel
         const [ayri, eksi] = [ayriDuran(r.uretimEmriId), eksiler.get(r.uretimEmriId) ?? 0n];
         return { uretimEmriId: r.uretimEmriId, miktar: r.ayrilan - (ayri > eksi ? ayri - eksi : 0n), eksi: eksi > ayri ? eksi - ayri : 0n };
       });
+      const ustLotundan = kollariUstLotundanKarsila(talepler, aile, (e) => ayriDuran(e) - (eksiler.get(e) ?? 0n) - (emirler.find((r) => r.uretimEmriId === e)?.ayrilan ?? 0n));
       const kendi = new Map(yerler.map((x) => [x.id, new Map(emirIdler.map((e) => [e, netler(x, e).net]))]));
       if (aile.uyeler.length > 0) kollariniPaylastir(yerler, talepler, kendi, netler, aile, ayrildigiKonum);
       const p = emirsizStatuPaylari(yerler.map((x) => ({ id: x.id, miktar: binde(x.miktar) })), talepler,
         new Map([...kendi].map(([id, m]) => [id, [...m].map(([uretimEmriId, miktar]) => ({ uretimEmriId, miktar }))])));
-      const pay = new Map(emirler.map((r) => [r.uretimEmriId, ayriDuran(r.uretimEmriId)]));
+      const pay = new Map(emirler.map((r) => [r.uretimEmriId, ayriDuran(r.uretimEmriId) + (ustLotundan.get(r.uretimEmriId) ?? 0n)]));
       for (const yer of yerler) {
         const x = p.get(yer.id) ?? [];
         if (x.length > 0) c.paylar.set(yer.id, x);
