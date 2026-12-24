@@ -59,8 +59,6 @@ export interface Cagri {
   iletiAni?: number;
   ustlendim?: boolean;
   kapandi?: boolean;
-  // Üstlenme kaydının kimliği: sunucu cevaplayana kadar satır bantta bekler.
-  ustlenmeKaydi?: string | undefined;
 }
 
 // Çağrı iletisini yalnız sunucu yayar. alici: üstlenenlerin kimlikleri; boşsa çağrı üstlenilmemiştir ve ekibe gider.
@@ -79,7 +77,6 @@ export const cagriMi = (m: { type: string }): m is Cagri =>
   m.type === 'call' && typeof (m as Partial<Cagri>).t0 === 'number' && typeof (m as Partial<Cagri>).k === 'string';
 
 export interface CagriAlicisi {
-  // prod.ack: yalnız ekip listesi okunamadığında bakılır.
   ustlenebilir: boolean;
   rol: Role | null;
   // Bu tabletin istasyonu ve açık sayfa: operatör ekranındaki istasyon kendi çağrısını bantta görmez.
@@ -89,8 +86,9 @@ export interface CagriAlicisi {
 }
 
 export function cagriBanaGelir(m: Pick<Cagri, 'k' | 'machine'>, a: CagriAlicisi): boolean {
+  if (!a.ustlenebilir) return false;
   if (m.machine && m.machine === a.istasyon && a.sayfa === 'operator') return false;
-  return cagriBanaMi(m.k, a.rol, a.ekiplerim, a.ustlenebilir);
+  return cagriBanaMi(m.k, a.rol, a.ekiplerim);
 }
 
 // Bant en çok dört çağrı tutar; aynı çağrı yeniden gelirse sona alınır, yer yoksa önce iletisi olmayan düşer. Yarım saatten eski satır düşer;
@@ -103,9 +101,6 @@ export function cagriEkle<C extends Pick<Cagri, 't0' | 'ileti'>>(liste: readonly
   const iletisiz = l.slice(0, -1).findIndex((x) => x.ileti === undefined);
   return l.filter((_, i) => i !== Math.max(0, iletisiz));
 }
-// Üstlenmenin sonucu: kabulde satır düşer, retle Üstlen düğmesi geri gelir.
-export const cagriUstlenmeSonucu = <C extends Pick<Cagri, 'ustlenmeKaydi'>>(liste: readonly C[], cid: string, kabul: boolean): C[] =>
-  liste.flatMap((x) => (x.ustlenmeKaydi !== cid ? [x] : kabul ? [] : [{ ...x, ustlenmeKaydi: undefined }]));
 export const cagriCikar = <C extends Pick<Cagri, 't0'>>(liste: readonly C[], t0: unknown): C[] => liste.filter((x) => x.t0 !== t0);
 // Başkası üstlenince ya da çağrı kapanınca satır düşer; üstlenenin henüz görmediği ileti ("çözüldü") o kapatana kadar kalır.
 export const cagriSonlandi = <C extends Pick<Cagri, 't0' | 'ustlendim' | 'kapandi'>>(liste: readonly C[], tur: 'call-ack' | 'call-done', t0: unknown): C[] =>
