@@ -73,7 +73,7 @@ describe('uretim-emirleri: önceki operasyonda sayılmamış hatalı (gerçek Po
     assert.deepEqual([await satir(s.govde.kayitId), await izler(d), await liste(d)], [{ a: 0, n: null }, [], [[s.govde.kayitId, null]]]);
   });
 
-  test('K5, K11: bugünkü retler nedenden önce gelir', async () => {
+  test('K5, K11, K12: bugünkü retler nedenden önce gelir', async () => {
     const e = await kur(4, 4);
     await say(e, 3, 3);
     const c = await ayir(e, 2);
@@ -82,6 +82,10 @@ describe('uretim-emirleri: önceki operasyonda sayılmamış hatalı (gerçek Po
     const h = await ayir(b, 4);
     assert.equal(h.durum, 409);
     assert.doesNotMatch(h.govde.mesaj ?? '', /nedenini yazın/);
+    const d = await kur(4, 0);
+    await bitir(d, 2);
+    const k12 = await ayir(d, 2);
+    assert.deepEqual([k12.durum >= 400, k12.govde.ayrinti?.neden], [true, undefined], JSON.stringify(k12.govde));
   });
 
   test('K6, K7: her kayıt yalnız kendi payını sorar; önce sayılıp sonra hatalı çıkan parça sormaz', async () => {
