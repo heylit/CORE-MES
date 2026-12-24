@@ -74,3 +74,9 @@
 - Varsayım (4142-2): okuyanın göremediği öteki kayıt değiştirmede korunur ve listenin sonuna geçer; ana kaydı göremeyen düzenleyen onu değiştiremez: form konu yerine "Kayıt gizli" yazar ve `{ tur: 'gizli' }` gönderir, ana olduğu gibi kalır (Risk 2 R1). Geri alma ucuz (kurallar tek işlev).
 - Ana sayfa (4142-3, md2 a): liste ortak ızgaradır (`useIzgaraListesi`, kip kayit); ilgili kayıt sütunu tür simgesi, no (kayda bağlantı) ve ad; okuyamayana "Kayıt gizli". Üstte tür çipleri: o türde ana ya da öteki ilgili kaydı olan toplantılar kalır, "Serbest" ilgili kaydı olmayanlar; çip sayısı yüklü listedendir (son 200). Liste ilgili kayıtları tek sorguda alır, aynı kayıt istekte bir kez okunur. Gruplama yok.
 - Varsayım (4142-2): sipariş ana kayıtta tarih siparişin terminidir; iptal sipariş bağlanabilir (genel arama iptali de getirir). Geri alma ucuz.
+
+## 4973: aksiyon ile görevi birlikte kapanır
+- Aksiyon toplantılarda, görev projelerdedir; ikisi aynı işlemde yazılır. Görev -> aksiyon yönü `projeler` olayıdır (`toplanti-gorevi-olayi.ts`,
+  bağ `sunucu/kablolama/projeler.ts`); aksiyon -> görev yönü `projeler/disari` `toplantiGoreviKapat`.
+- Kilit sırası her iki yönde görev, sonra aksiyon: `aksiyonDurumuYaz` önce `toplantiGoreviKilitle` çağırır.
+- Görevi önceden bitmiş açık aksiyonları saatlik iş kapatır (göç yok). Tersi, aksiyonu önceden bitmiş ama görevi açık kalmış kayıt, kendiliğinden kapanmaz.
