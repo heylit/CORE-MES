@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ParcaRevizyonlariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { parcaRevMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
+import { parcaRevMetni, yeniCizimYazisi } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { Dugme, Pencere, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -20,19 +20,26 @@ interface Ozellikler {
   surum: number | undefined;
   parcaRevizyonu: string | null;
   secimGerekli: boolean;
+  acik: boolean;
 }
 
-export function ParcaRevizyonuSeridi({ emirId, emirNo, malzemeNo, surum, parcaRevizyonu, secimGerekli }: Ozellikler) {
+// Emrin şeridi ile Emir bilgileri aynı okumayı paylaşır; yeni çizim kararı sunucudadır.
+export function useParcaRevizyonlari(emirId: number, malzemeNo: number | null, etkin: boolean) {
+  return useQuery({
+    queryKey: [...anahtarlar.hepsi, 'parca-revizyonlari', malzemeNo, emirId] as const,
+    queryFn: () => api.get<ParcaRevizyonlariCevabi>(`/adimli-emirler/parca-revizyonlari?malzemeNo=${String(malzemeNo)}&emirId=${String(emirId)}`),
+    enabled: etkin && malzemeNo !== null,
+    retry: false,
+  });
+}
+
+export function ParcaRevizyonuSeridi({ emirId, emirNo, malzemeNo, surum, parcaRevizyonu, secimGerekli, acik }: Ozellikler) {
   const yetkili = ((useOturum().data?.islemler ?? []) as readonly string[]).includes(PARCA_REVIZYONU_YETKISI);
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [secim, setSecim] = useState<string | null>(null);
-  const liste = useQuery({
-    queryKey: [...anahtarlar.hepsi, 'parca-revizyonlari', malzemeNo] as const,
-    queryFn: () => api.get<ParcaRevizyonlariCevabi>(`/adimli-emirler/parca-revizyonlari?malzemeNo=${String(malzemeNo)}`),
-    enabled: secimGerekli || parcaRevizyonu !== null,
-    retry: false,
-  });
+  // Kodu boş emir de bir revizyona sabitlenmiş olabilir (antette kod yok); hangisi olduğunu sunucu bilir.
+  const liste = useParcaRevizyonlari(emirId, malzemeNo, true);
   const kapat = () => { setSecim(null); };
   const komut = useMutation({
     mutationFn: (revizyonId: number) => api.post(`/adimli-emirler/${String(emirId)}/parca-revizyonu`, { revizyonId, surum }, { istekKimligi: yeniIstekKimligi() }),
@@ -44,15 +51,15 @@ export function ParcaRevizyonuSeridi({ emirId, emirNo, malzemeNo, surum, parcaRe
   });
   const revizyonlar = liste.data?.revizyonlar ?? [];
   if (!secimGerekli) {
-    const yayinda = revizyonlar.find((r) => r.durum === 'yayinda') ?? null;
-    if (parcaRevizyonu === null || yayinda === null || yayinda.kod === parcaRevizyonu) return null;
-    const bu = parcaRevMetni(parcaRevizyonu);
+    const yeni = acik ? liste.data?.yeniCizim ?? null : null;
+    if (yeni === null) return null;
+    const yazi = yeniCizimYazisi(parcaRevizyonu, yeni, tarihMetni(yeni.yayinlandi.slice(0, 10)));
     return (
       <section className="tc-emir-bekleme" data-ton="bilgi" role="status" aria-label="Kartta yeni parça revizyonu">
         <Simge ad="file" />
         <div className="tc-emir-bekleme-metin">
-          <b>Kartta yeni revizyon var: {parcaRevMetni(yayinda.kod)}.</b>
-          <span>Bu emir {bu} ile açıldı ve {bu}&apos;da kalır; refakat kartı {bu} basar.</span>
+          <b>{yazi.baslik}</b>
+          <span>{yazi.metin}</span>
         </div>
       </section>
     );
@@ -85,7 +92,7 @@ export function ParcaRevizyonuSeridi({ emirId, emirNo, malzemeNo, surum, parcaRe
             deger: String(r.revizyonId),
             baslik: `${parcaRevMetni(r.kod)} · ${r.durum === 'yayinda' ? 'yayında' : 'eski'} · ${tarihMetni(r.yayinlandi.slice(0, 10))}`,
           }))}
-          ipucu="Seçim sonradan değişmez ve emrin geçmişine yazılır."
+          ipucu={`${liste.data?.cizim ? `Çizim: ${liste.data.cizim.ad}. ` : ''}Seçim sonradan değişmez ve emrin geçmişine yazılır.`}
         />
         {komut.isError && <p className="tc-emir-hurda" role="alert">{hataIletisi(komut.error, 'Revizyon kaydedilemedi.')}</p>}
       </Pencere>

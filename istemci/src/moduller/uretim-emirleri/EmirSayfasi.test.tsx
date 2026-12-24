@@ -92,6 +92,11 @@ describe('Emir sayfası: başlıkta parça revizyonu (4710)', () => {
     cleanup();
     await sayfa({ emir: { ...EMIR, parcaRevizyonu: '01' } as Emir });
     expect(rev()).toBe('Rev 01');
+    cleanup();
+    // 4945: kodu yazılmamış çizimle açılmış emir seçilmemiş değildir.
+    await sayfa({ emir: { ...EMIR, parcaRevizyonu: null, parcaCizimRevizyonId: 5 } as Emir, adres: '?sekme=bilgi' });
+    expect(rev()).toBe('Rev kodu yok');
+    expect(screen.getByText('Parça revizyonu', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Rev kodu yok');
   });
 });
 

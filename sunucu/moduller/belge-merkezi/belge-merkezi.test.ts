@@ -1080,8 +1080,6 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.deepEqual(c.json<BelgeAyrintisi>().revizyonlar.map((r) => [r.harf, r.durum, r.revKodu]), [['C', 'taslak', null], ['B', 'yayinda', 'C'], ['A', 'eski', null]]);
 
       assert.deepEqual((await malzemeninTeknikResimleri(vt(), no)).map((r) => r.etiket), ['Taslak C', 'Rev C', 'Rev A'], 'ECO ve konfigürasyon etiketi: eski revizyon harfle');
-      const yayindaki = belge?.revizyonlar[0]?.id ?? 0;
-      assert.equal((await kareYaz(malzemeci, no, ilk.id, yayindaki, [png()])).statusCode, 200, 'parça çizimi önizlemeli revizyondan seçilir');
       const parca = (await malzemelerinParcaCizimleri(vt(), [no])).get(no);
       assert.deepEqual(parca?.revizyonlar.map((r) => [r.durum, r.revKodu]), [['yayinda', 'C'], ['eski', null]], 'emre sabitlenecek eski revizyonun kodu uydurulmaz');
     });

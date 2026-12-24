@@ -16,7 +16,7 @@ export { yayindaOzetMi } from './servis.ts';
 // Kare dosyası herkese açık ortak uçtan okunur (`GET /cizimler/kucuk-resim/:revizyonId/:kare`); yetki denetlemez.
 export { kayitlarinKucukResimleri } from './servis.ts';
 // 3755: emre sabitlenen parça revizyonunun seçenekleri (kartın çizimi ve yayına girmiş revizyonları); yetki denetlemez.
-export { malzemelerinParcaCizimleri, malzemeninTeknikResimleri, type TeknikResimRevizyonu } from './servis.ts';
+export { cizimiTaslakKalanlar, malzemeBelgesininRevizyonlari, malzemelerinParcaCizimleri, malzemeninTeknikResimleri, type TeknikResimRevizyonu } from './servis.ts';
 // 3998-5: Değişiklik Yönetimi'nin parça revizyonları ve konfigürasyon kilidi için 3B model revizyonları; yetki denetlemez.
 export { malzemeninModelRevizyonlari, type ModelRevizyonu } from './servis.ts';
 // 3908: Değişiklik Yönetimi'nin ECO kapısı parça çizimi yayınlanırken sorulur; bağı kablolama.ts kurar.

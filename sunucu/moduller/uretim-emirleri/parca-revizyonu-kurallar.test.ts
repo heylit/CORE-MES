@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  ayniParcaRevizyonuMu, kartinYeniParcaRevizyonu, PARCA_REVIZYONU_KAPALI, PARCA_REVIZYONU_SABIT, parcaRevizyonuMetni, parcaRevizyonuSecimIhlali,
+  ayniParcaRevizyonuMu, kartinYeniCizimi, PARCA_REVIZYONU_KAPALI, PARCA_REVIZYONU_SABIT, parcaRevizyonuMetni, parcaRevizyonuSecimIhlali,
   rotaCizimFarkiUyarisi, rotaninCizimRevizyonu, varsayilanParcaRevizyonu,
 } from './kurallar.ts';
 import type { ParcaRevizyonuSecenegi } from './kurallar.ts';
@@ -52,9 +52,27 @@ describe('parça revizyonu kuralları (3755)', () => {
     assert.equal(parcaRevizyonuSecimIhlali('planli', false, 10), PARCA_REVIZYONU_SABIT);
   });
 
-  test('kartta başka revizyon yayındaysa yeni revizyon kodu döner', () => {
-    assert.equal(kartinYeniParcaRevizyonu(10, [r01, r00]), 'Rev 01');
-    assert.equal(kartinYeniParcaRevizyonu(11, [r01, r00]), null);
-    assert.equal(kartinYeniParcaRevizyonu(null, [r01, r00]), null);
+  const sabit = (revizyonId: number, kod: string | null, belgeId = 1) => ({ belgeId, revizyonId, kod });
+  const kart = (belgeId: number, ...revizyonlar: ParcaRevizyonuSecenegi[]) => ({ belgeId, revizyonlar });
+
+  test('4945 aynı belgede revizyon kimliği karşılaştırılır; kodlar aynıysa ve eski revizyon yeniden yayınlandıysa işaretlenir', () => {
+    assert.deepEqual(kartinYeniCizimi(sabit(10, '00'), kart(1, r01, r00), []), { kod: '01', yayinlandi: r01.yayinlandi, ayniKod: false, geri: false });
+    assert.equal(kartinYeniCizimi(sabit(11, 'R01'), kart(1, r01, r00), []), null);
+    assert.equal(kartinYeniCizimi(null, kart(1, r01, r00), []), null);
+    assert.equal(kartinYeniCizimi(sabit(10, '01'), kart(1, r01, r00), [])?.ayniKod, true);
+    assert.deepEqual([kartinYeniCizimi(sabit(10, null), kart(1, r01, r00), [])?.kod, kartinYeniCizimi(sabit(10, null), kart(1, r01, r00), [])?.ayniKod], ['01', false], 'kodsuz sabit emirde de çıkar');
+    const geri = kartinYeniCizimi(sabit(11, '01'), kart(1, { ...r01, durum: 'eski' }, { ...r00, durum: 'yayinda' }), []);
+    assert.deepEqual([geri?.kod, geri?.geri], ['00', true]);
+  });
+
+  test('4945 emir başka belgeye sabitse kod karşılaştırılır; ikisi de kodsuzsa emrin kendi belgesine bakılır', () => {
+    const [kodsuz, kodsuzEski]: ParcaRevizyonuSecenegi[] = [{ ...r01, revizyonId: 21, revKodu: null }, { ...r00, revizyonId: 20, revKodu: null }];
+    assert.equal(kartinYeniCizimi(sabit(20, '01', 2), kart(1, r01), []), null);
+    assert.equal(kartinYeniCizimi(sabit(20, '00', 2), kart(1, r01), [])?.kod, '01');
+    assert.equal(kartinYeniCizimi(sabit(20, null, 2), kart(1, r01), [])?.kod, '01', 'yalnız emir kodsuz');
+    assert.equal(kartinYeniCizimi(sabit(20, '00', 2), kart(1, kodsuz!), [])?.kod, null, 'yalnız kart kodsuz');
+    assert.equal(kartinYeniCizimi(sabit(20, null, 2), kart(1, kodsuz!), []), null);
+    assert.equal(kartinYeniCizimi(sabit(20, null, 2), kart(1, kodsuz!), [kodsuz!, kodsuzEski!])?.yayinlandi, r01.yayinlandi, 'kendi belgesinde yeni yayın');
+    assert.equal(kartinYeniCizimi(sabit(20, null, 2), null, []), null, 'çizimi kalmamış kart');
   });
 });

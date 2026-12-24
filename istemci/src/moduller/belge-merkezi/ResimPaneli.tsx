@@ -13,7 +13,7 @@ import { revKoduMetni } from './revizyon-kodu.ts';
 import { DosyaHatasi, dosyaYukle } from './dosya-aktarimi.ts';
 import { DURUM_ADI, DURUM_TONU, IZINLI_DOSYA_TURLERI, TUR_ADI, TUR_SIMGESI, boyutMetni, dosyaTuruBul, izinliMetni, kabulMetni } from './gosterim.ts';
 import { KucukResimKutusu } from './KucukResim.tsx';
-import { OnizlemeAtlandi, kareKaynagi } from './onizleme-kurallari.ts';
+import { OnizlemeAtlandi, kareKaynagi, onizlemeEksigi } from './onizleme-kurallari.ts';
 import { onizlemeGonder } from './onizleme-akisi.ts';
 import './belge-merkezi.css';
 
@@ -338,6 +338,7 @@ export function ResimPaneli({ malzemeNo, tazele = 0 }: { malzemeNo: number; taze
                               {r && <span className="mono">{revKoduMetni(r.revKodu)}</span>}
                               {r && <Rozet ton={DURUM_TONU[r.durum]}>{DURUM_ADI[r.durum]}</Rozet>}
                               {bekleyenTaslak && <Rozet ton={DURUM_TONU.taslak}>{`Taslak ${bekleyenTaslak.revKodu ?? bekleyenTaslak.harf} (ECO bekliyor)`}</Rozet>}
+                              {r && onizlemeEksigi(b.tur, r) !== null && <Rozet ton="uyari">Önizleme yok</Rozet>}
                               {b.kapak && <Rozet ton="bilgi">Kapak</Rozet>}
                               {b.tur === '3b-model' && atolyeGorur && yayindaki && OLCULEN.has(yayindaki.dosyaTuru) && (
                                 <Link className="tc-cz-rp-atolye" to={`/geometri?rev=${String(yayindaki.id)}`}><Simge ad="expand" />3D Atölyesi'nde aç</Link>

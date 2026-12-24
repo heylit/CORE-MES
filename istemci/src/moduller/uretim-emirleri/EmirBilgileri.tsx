@@ -1,9 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
-import type { EmirRotasi, IzlemeEmri, ParcaRevizyonlariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { emrinParcaRevYazisi } from '#paylasilan/sozlesme/emir-durumu.ts';
+import type { EmirRotasi, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { BilgiListesi, Rozet, Tablo, type BilgiSatiri, type Sutun } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
-import { anahtarlar } from './anahtarlar.ts';
 import { gunMetni, parcaRevMetni, zamanMetni } from './gorunum.ts';
+import { useParcaRevizyonlari } from './ParcaRevizyonuSeridi.tsx';
 
 // 4484, 4710: "Emir bilgileri" sekmesi. Emrin künyesi ve açıldığı rota ile parça revizyonu, bugün geçerli olanla yan yana. Parça
 // tarafında geçerli olan kartın yayındaki çizimidir; okuma ParcaRevizyonuSeridi'ninkiyle aynıdır (aynı anahtar, tek istek). Yalnız gösterir; emir değişmez.
@@ -23,24 +22,12 @@ const revizyonSutunlari: Sutun<RevizyonSatiri>[] = [
     : r.guncel ? <Rozet ton="tamam">Güncel</Rozet> : <Rozet ton="uyari">Yeni revizyon var</Rozet>) },
 ];
 
-function useKartinParcaRevizyonu(emir: IzlemeEmri): string | null | undefined {
-  const malzemeNo = emir.malzemeNo ?? null;
-  const liste = useQuery({
-    queryKey: [...anahtarlar.hepsi, 'parca-revizyonlari', malzemeNo] as const,
-    queryFn: () => api.get<ParcaRevizyonlariCevabi>(`/adimli-emirler/parca-revizyonlari?malzemeNo=${String(malzemeNo)}`),
-    enabled: malzemeNo !== null && emir.parcaRevizyonu !== undefined,
-    retry: false,
-  });
-  if (!liste.data) return undefined;
-  return liste.data.revizyonlar.find((r) => r.revizyonId === liste.data.varsayilanRevizyonId)?.kod ?? null;
-}
-
 // Emir bilgileri formu: emrin künyesi. Revizyon farkı altındaki tabloda yazılır.
 function bilgiSatirlari(emir: IzlemeEmri): BilgiSatiri[] {
   const r = emir.rota;
   return [
     ['Malzeme', <><b>{emir.parcaNo}</b> {emir.parcaAd}</>],
-    ['Parça revizyonu', emir.parcaRevizyonu === undefined ? null : emir.parcaRevizyonu === null ? 'Seçilmemiş' : parcaRevMetni(emir.parcaRevizyonu)],
+    ['Parça revizyonu', emir.parcaRevizyonu === undefined ? null : emir.parcaRevizyonu === null && emir.parcaCizimRevizyonId == null ? 'Seçilmemiş' : emrinParcaRevYazisi(emir)],
     ['Rota', r === undefined ? null : r === null ? 'Rotasız' : r.ad],
     ['Rota revizyonu', r == null ? null : `Rev ${r.harf}${r.yururlugeAlma === null ? '' : ` · yürürlük ${zamanMetni(r.yururlugeAlma) ?? ''}`}`],
     ['Emir adedi', String(emir.adet)],
@@ -57,12 +44,14 @@ function bilgiSatirlari(emir: IzlemeEmri): BilgiSatiri[] {
 }
 
 export function EmirBilgileri({ emir }: { emir: IzlemeEmri }) {
-  const kartta = useKartinParcaRevizyonu(emir);
+  const { data } = useParcaRevizyonlari(emir.id, emir.malzemeNo ?? null, emir.parcaRevizyonu !== undefined);
+  const kartta = data === undefined ? undefined : data.revizyonlar.find((r) => r.revizyonId === data.varsayilanRevizyonId) ?? null;
   const tabloSatirlari = [
     rotaSatiri(emir.rota),
     emir.parcaRevizyonu === undefined || emir.malzemeNo == null ? null : {
-      kalem: 'Parça (çizim)', emirde: emir.parcaRevizyonu === null ? 'Seçilmemiş' : parcaRevMetni(emir.parcaRevizyonu),
-      simdi: kartta === undefined ? null : kartta === null ? 'Çizim yok' : parcaRevMetni(kartta), guncel: kartta == null || emir.parcaRevizyonu === null ? null : kartta === emir.parcaRevizyonu,
+      kalem: 'Parça (çizim)', emirde: emir.parcaRevizyonu === null && emir.parcaCizimRevizyonId == null ? 'Seçilmemiş' : emrinParcaRevYazisi(emir),
+      simdi: kartta === undefined ? null : kartta === null ? 'Çizim yok' : parcaRevMetni(kartta.kod),
+      guncel: kartta == null || (emir.parcaRevizyonu === null && emir.parcaCizimRevizyonId == null) ? null : data?.yeniCizim == null,
     },
   ].filter((x): x is RevizyonSatiri => x !== null);
   const tablo = tabloSatirlari.length > 0 && (

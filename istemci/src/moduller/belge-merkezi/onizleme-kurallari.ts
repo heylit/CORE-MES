@@ -24,6 +24,15 @@ export function kareKaynagi(tur: DosyaTuru): KareKaynagi | null {
 }
 export const onizlemeTuruMu = (tur: DosyaTuru): boolean => kareKaynagi(tur) !== null;
 
+// 4945: yayındaki teknik resim ya da 3B modelin önizlemesi yoksa ekran bunu söyler; emir yine bu revizyonu kullanır. Nedeni de yazar ki
+// üretilemeyecek dosyada "üret" beklenmesin.
+export function onizlemeEksigi(tur: string, r: { durum: string; dosyaTuru: DosyaTuru; onizlemeKareSayisi: number }): string | null {
+  if (r.durum !== 'yayinda' || r.onizlemeKareSayisi > 0 || (tur !== 'teknik-resim' && tur !== '3b-model')) return null;
+  return onizlemeTuruMu(r.dosyaTuru)
+    ? 'Bu revizyonun küçük resmi yok; emirlerin çizimi bundan etkilenmez.'
+    : 'Bu dosya türünden küçük resim üretilmez; emirlerin çizimi bundan etkilenmez.';
+}
+
 // Tek karede biçim sırası: çizim çizgisi PNG'de küçük kalır, foto WEBP ya da JPEG ister (PNG'de 64 KiB'ı aşar). Tarayıcı
 // istenen biçimi yazamazsa PNG verir; o kare atlanır, sıradaki denenir.
 export const TEK_KARE_BICIMLERI: Readonly<Record<'pdf' | 'foto', readonly string[]>> = {
