@@ -84,6 +84,39 @@ describe('5064 dalın içindeki fasonda dal çarpanı (gerçek PostgreSQL)', () 
     await say(x.k.id, 3, 0, 30);
     await denkMi(x.k);
   });
+  for (const elle of ['1', '2', '6']) test(`hammaddenin ${elle} kg'ı elle verilmiş: 9 parçanın hepsi 3 + 6 gider, döner`, async () => {
+    const x = await t.isKur({ adimlar: rota(), fasonOp: 15, adet: 3, stok: '6' });
+    await t.verildi(x.k, elle);
+    await say(x.k.id, 9, 0, 10);
+    assert.deepEqual([await gidis(x, 3), await gidis(x, 6)], [0, 0]);
+    assert.deepEqual(await firmada(x), [[10, 6]]);
+    await donusYazildi(x, 9);
+    await bitir(x);
+  });
+  test('hammaddenin 2 kg\'ı elle verilmiş, bir parça hurda: hurda kendi payını (2/3 kg) tüketir, 8 parçanın hepsi gider', async () => {
+    const x = await t.isKur({ adimlar: rota(), fasonOp: 15, adet: 3, stok: '6' });
+    await t.verildi(x.k, '2');
+    await say(x.k.id, 8, 1, 10);
+    assert.equal(await gidis(x, 8), 0);
+    assert.deepEqual((await firmada(x)).map(([s, m]) => [s, Math.round(m! * 100) / 100]), [[10, 5.33]]);
+  });
+  test('hammaddenin hepsi elle verilmiş, fasondan önceki adımda üç parça bire iner: 3 parçanın hepsi gider, döner', async () => {
+    const x = await t.isKur({ adimlar: [rota()[0]!, { op: 10, dal: 'A', oncul: [], ham: '5', carpan: 3 }, { op: 12, dal: 'A', oncul: [10] }, { op: 15, dal: 'A', oncul: [12] }, rota()[3]!], fasonOp: 15, adet: 3, stok: '15' });
+    await t.verildi(x.k, '15');
+    await say(x.k.id, 9, 0, 10); await say(x.k.id, 3, 0, 12);
+    assert.deepEqual([await gidis(x, 1), await gidis(x, 2)], [0, 0]);
+    assert.deepEqual(await firmada(x), [[12, 15]]);
+    await donusYazildi(x, 3);
+    await bitir(x);
+  });
+  test('hammaddenin hepsi elle verilmiş, dönen 4 parçanın biri hasarlı: hasar kendi payını tüketir, kalan 5 parça gider', async () => {
+    const x = await t.isKur({ adimlar: rota(), fasonOp: 15, adet: 3, stok: '6' });
+    await t.verildi(x.k, '6');
+    await say(x.k.id, 9, 0, 10);
+    assert.equal(await gidis(x, 4), 0);
+    assert.equal((await t.donus(x, 3, { fasonIsi: { isEmriId: x.isEmriId, hasarAdet: 1 } })).durum, 200);
+    assert.equal(await gidis(x, 5), 0);
+  });
   // Düzeltmeden önce üç parçayla altı kilo birden gitmiş gibi.
   const fazlaGitmis = async (): Promise<FasonIsi> => {
     const x = await kurSay();
