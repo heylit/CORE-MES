@@ -15,7 +15,7 @@ export function GitmeyenSeridi() {
   return (
     <p className="tc-lu-serit" data-ton="uyari">
       <span>{belgeler.length} belge Logo&apos;ya gitmedi{duran > 0 && `, ${String(duran)} tanesi durdu`}.</span>
-      <Link to="/satin-alma/logoya-gitmeyen">Listeyi aç</Link>
+      <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to="/satin-alma/logoya-gitmeyen">Listeyi aç</Link>
     </p>
   );
 }
