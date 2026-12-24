@@ -16,6 +16,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { ILETILER, VARSAYILAN_KABUL, alternatifIzniReddi, alternatifKararReddi, alternatifOlcuReddi, alternatifSonucuHesapla, kalemAyrintisiniKoru } from './kurallar.ts';
 import { uclar } from './uclar.ts';
+import { FIRMALAR_ONAYLI_BASLAR } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -164,6 +165,7 @@ describe('3437-3a: teklifte alternatif (gerçek PostgreSQL)', () => {
   before(async () => {
     kablola();
     ortam = await testVeritabaniKur('sa_teklif_alternatifi');
+    await ortam.sahip.sorgu(FIRMALAR_ONAYLI_BASLAR);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     // 4542 a: talep onayı varsayılan açıktır; bu dosya talebin doğrudan satın almaya düştüğü akışı sınar.

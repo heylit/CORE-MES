@@ -81,6 +81,21 @@ describe('Siparişler (2430)', () => {
     expect(bul('SP-DEN-003')).toMatchObject({ gecikme: null, buHafta: false, teslim: gun(-1), gelenKalem: 1 });
   });
 
+  it('4921: ?durum= adresi (mini pano) o durumu seçili açar; bilinmeyen değerde varsayılan Açık kalır', () => {
+    kur();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    render();
+    const satirlar = (k: HTMLElement) => [...k.querySelectorAll('tbody tr[data-satir]')].map((tr) => tr.getAttribute('data-satir'));
+    const geciken = ekranCiz('/satin-alma/siparisler?durum=geciken');
+    expect([seciliDurum(geciken), satirlar(geciken)]).toEqual(['geciken', ['t1:q1']]);
+    // Kişi sonra başka durum seçebilir.
+    durumSec(geciken, 'acik');
+    expect(seciliDurum(geciken)).toBe('acik');
+    const hafta = ekranCiz('/satin-alma/siparisler?durum=hafta');
+    expect([seciliDurum(hafta), satirlar(hafta)]).toEqual(['hafta', ['t2:qa']]);
+    expect(seciliDurum(ekranCiz('/satin-alma/siparisler?durum=late'))).toBe('acik');
+  });
+
   it('varsayılan Açık: biten sipariş görünmez, son sipariş üstte (4812); Durum seçiminde her durumun sayısı; sayı kartı ve sekme yok', () => {
     kur();
     V.page = 'orders'; V.id = null; V.tab = null;

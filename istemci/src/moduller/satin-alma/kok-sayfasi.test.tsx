@@ -24,10 +24,10 @@ function ac(islemler: string[], adres = '/satin-alma') {
 afterEach(cleanup);
 
 describe('4417 T7: Satın Alma kök adresi', () => {
-  it('satın almacı (yaz), yazan onaylayan, yalnız okuyan ve yalnız talep açan Talepler\'e; yazmayan onaylayan Onaylar\'a gider', async () => {
+  it('satın almacı (yaz), yazan onaylayan ve talep açan Talepler\'e; yazmayan onaylayan Onaylar\'a; talep açamayan okuyan (muhasebe, 4921) Siparişler\'e gider', async () => {
     const yollar: Record<string, string[]> = {
-      yazan: ['sayfa.satin-alma', 'satin-alma.oku', 'satin-alma.yaz'],
-      ikisi: ['sayfa.satin-alma', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'],
+      yazan: ['sayfa.satin-alma', 'satin-alma.oku', 'satin-alma.talep-ac', 'satin-alma.yaz'],
+      ikisi: ['sayfa.satin-alma', 'satin-alma.oku', 'satin-alma.talep-ac', 'satin-alma.yaz', 'satin-alma.onayla'],
       okuyan: ['sayfa.satin-alma', 'satin-alma.oku'],
       talepAcan: ['sayfa.taleplerim', 'satin-alma.talep-ac'],
       onaylayan: ['sayfa.satin-alma', 'satin-alma.oku', 'satin-alma.onayla'],
@@ -35,11 +35,14 @@ describe('4417 T7: Satın Alma kök adresi', () => {
     const sonuc: Record<string, string | null> = {};
     for (const [ad, islemler] of Object.entries(yollar)) { sonuc[ad] = await ac(islemler); cleanup(); }
     expect(sonuc).toEqual({
-      yazan: '/satin-alma/talepler', ikisi: '/satin-alma/talepler', okuyan: '/satin-alma/talepler', talepAcan: '/satin-alma/talepler', onaylayan: '/satin-alma/onaylar',
+      yazan: '/satin-alma/talepler', ikisi: '/satin-alma/talepler', okuyan: '/satin-alma/siparisler', talepAcan: '/satin-alma/talepler', onaylayan: '/satin-alma/onaylar',
     });
   });
 
   it('eski Bugün bağlantısının talep ve bölümü korunur', async () => {
-    expect(await ac(['satin-alma.oku', 'satin-alma.yaz'], '/satin-alma?talep=t1&bolum=order')).toBe('/satin-alma/talepler?talep=t1&bolum=order');
+    for (const islemler of [['satin-alma.oku', 'satin-alma.talep-ac', 'satin-alma.yaz'], ['satin-alma.oku']]) {
+      expect(await ac(islemler, '/satin-alma?talep=t1&bolum=order')).toBe('/satin-alma/talepler?talep=t1&bolum=order');
+      cleanup();
+    }
   });
 });

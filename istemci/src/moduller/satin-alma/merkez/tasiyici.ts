@@ -100,6 +100,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       logo: tekSiparis.logo,
       ...(tekSiparis.id === undefined ? {} : { siparisId: tekSiparis.id }), ...(tekSiparis.grup ? { grup: tekSiparis.grup } : {}),
       ...(tekSiparis.degerlendirme ? { degerlendirme: tekSiparis.degerlendirme } : {}),
+      ...(tekSiparis.onaysizTedarikci ? { onaysizTedarikci: tekSiparis.onaysizTedarikci } : {}),
     } : {}),
     lines: k.siparisler.flatMap((x) => x.satirlar.map((r) => ({
       id: r.id, itemId: r.kalemId, quoteId: x.teklifId, qty: Number(r.miktar), unit: r.birim, received: r.teslimAlinan === null ? null : Number(r.teslimAlinan),
@@ -112,6 +113,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
         orderNo: s.no ?? '', poNo: s.siparisNo, orderDate: s.siparisTarihi ?? '', expectedDate: s.beklenenTeslim ?? '', vadeBaslangici: s.vadeBaslangici, deliveredDate: teslimTarihi(s),
         quality: s.kalite ? KALITE_T[s.kalite] : '', gkkBekleyen: s.gkkBekleyen ?? 0, excess: fazlasi(s), logo: s.logo,
         ...(s.id === undefined ? {} : { siparisId: s.id }), ...(s.grup ? { grup: s.grup } : {}), ...(s.degerlendirme ? { degerlendirme: s.degerlendirme } : {}),
+        ...(s.onaysizTedarikci ? { onaysizTedarikci: s.onaysizTedarikci } : {}),
         teslimYeri: s.teslimYeri ?? '', tedarikciNotu: s.tedarikciNotu ?? '', icNot: s.icNot ?? '',
       }])),
     } : {}),
@@ -159,7 +161,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       compliant: q.teknikUygun, note: q.notlar, ...(q.ilkToplam !== null ? { firstTotal: Number(q.ilkToplam) } : {}), revisions: q.revizyon,
       ...(q.kaynak === 'siparis' ? { source: 'siparis' as const } : {}),
     })),
-    ...(k ? { siparisGecmisi: Object.fromEntries(k.siparisler.map((s) => [s.teklifId, { no: s.degisiklikNo ?? 0, kdvOrani: s.kdvOrani ?? null, degisiklikler: s.degisiklikler ?? null }])) } : {}),
+    ...(k ? { siparisGecmisi: Object.fromEntries(k.siparisler.map((s) => [s.teklifId, { no: s.degisiklikNo ?? 0, kdvOrani: s.kdvOrani ?? null, genelKdvOrani: s.genelKdvOrani ?? null, degisiklikler: s.degisiklikler ?? null }])) } : {}),
     siparisOnerisi: t.siparisOnerisi == null ? null : {
       tur: t.siparisOnerisi.tur, degisiklik: t.siparisOnerisi.degisiklik ?? null,
       onayliTutar: sayi(t.siparisOnerisi.onayliTutar), yeniTutar: sayi(t.siparisOnerisi.yeniTutar), yeniFirmalar: t.siparisOnerisi.yeniFirmalar,
@@ -168,7 +170,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       paylar: (t.siparisOnerisi.govde?.paylar ?? []).map((p) => ({ itemId: p.kalemId, quoteId: p.teklifId, qty: Number(p.miktar), price: Number(p.birimFiyat), exp: p.beklenenTeslim ?? '', note: p.notlar })),
       basliklar: (t.siparisOnerisi.govde?.siparisler ?? []).map((h) => ({
         quoteId: h.teklifId, yeniFirmaId: h.yeniFirma ? String(h.yeniFirma.firmaId) : null, currency: h.yeniFirma ? h.yeniFirma.paraBirimi as Currency : null, poNo: h.siparisNo,
-        orderDate: h.siparisTarihi, expectedDate: h.beklenenTeslim, teslimYeri: h.teslimYeri, tedarikciNotu: h.tedarikciNotu, icNot: h.icNot, kosul: h.kosul,
+        orderDate: h.siparisTarihi, expectedDate: h.beklenenTeslim, teslimYeri: h.teslimYeri, tedarikciNotu: h.tedarikciNotu, icNot: h.icNot, kosul: h.kosul, tedarikciGerekcesi: h.tedarikciGerekcesi,
       })),
     },
     award,

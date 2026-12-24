@@ -8,7 +8,7 @@ import { KosuKaydi } from '../kayit.ts';
 import { DOSYA, adimSatiriOku } from '../sozlesme.ts';
 import { rastgeleUret } from '../tohum.ts';
 import tedarik, {
-  acikSatirBul, girisHareketiDenetle, kartSec, kayitGovdesi, onayEkle, retYoluMu, siparisEkle, siparisSatirIdsi, talepBul, talepOku, teklifKur,
+  acikSatirBul, girisHareketiDenetle, kartSec, kayitGovdesi, onayEkle, retYoluMu, siparisEkle, siparisKomutu, siparisSatirIdsi, talepBul, talepOku, teklifKur,
 } from './tedarik.ts';
 import type { Cevap, RolIstemcisi } from '../senaryo.ts';
 import type { AdimSatiri } from '../sozlesme.ts';
@@ -53,6 +53,15 @@ describe('tedarik yardımcıları', () => {
     assert.equal(ret['durum'], 'degerlendirme');
     assert.deepEqual((ret['onaylar'] as { sonuc: string }[]).map((o) => o.sonuc), ['ret', 'ret']);
     assert.equal(onayEkle(talep({ durum: 'onayda' }), 'onay', '')['durum'], 'onayda');
+  });
+
+  it('sipariş komutu karardaki teklifin fiyatını ve kalem miktarını aynen taşır; onaylı olmayan tedarikçi gerekçesi doludur', () => {
+    const g = siparisKomutu(talep({ durum: 'onayda', surum: 4, karar: { teklifId: 'q1' }, kalemler: [{ id: 'k1', miktar: '3' }, { id: 'k2', miktar: '5' }],
+      teklifler: [{ id: 'q0', fiyatlar: [] }, { id: 'q1', fiyatlar: [{ kalemId: 'k1', birimFiyat: '7.50' }, { kalemId: 'k2', birimFiyat: '2.00' }] }] }), 'BNZ-S', '2026-10-23');
+    assert.deepEqual((g['paylar'] as Record<string, unknown>[]).map((x) => [x['kalemId'], x['teklifId'], x['miktar'], x['birimFiyat']]), [['k1', 'q1', '3', '7.50'], ['k2', 'q1', '5', '2.00']]);
+    const s = (g['siparisler'] as Record<string, unknown>[])[0]!;
+    assert.deepEqual([s['teklifId'], s['siparisNo'], s['beklenenTeslim'], s['tedarikciGerekcesi'] !== '', g['surum']], ['q1', 'BNZ-S', '2026-10-23', true, 4]);
+    assert.throws(() => siparisKomutu(talep({ karar: { teklifId: 'q9' }, teklifler: [] }), 'BNZ-S', '2026-10-23'));
   });
 
   // 2433-4 a: teslim tarihi olmayan sipariş oluşmaz; senaryo beklenen teslimi sipariş günü verir.
@@ -114,20 +123,24 @@ function sahteSunucu(bozuk: { malKabul?: number } = {}): { istemci: (h: Hesap) =
         });
         return cevap(200, { kullanici: { id: kisi[h] }, talepler: goster });
       }
+      const ver = /^\/api\/satin-alma-talepleri\/([^/]+)\/siparis-ver$/.exec(yol);
+      if (ver !== null) {
+        const eski = talepler.get(ver[1]!)!;
+        const { siparisler } = g as { siparisler: Record<string, unknown>[] };
+        if (siparisler.some((x) => !x['tedarikciGerekcesi'])) return cevap(422, { mesaj: 'gerekçe ister' });
+        const yeni = { ...eski, durum: 'siparis_verildi', surum: Number(eski['surum']) + 1,
+          karar: { ...(eski['karar'] as object), siparisler: siparisler.map((x) => ({ ...x, satirlar: [{ id: (satirNo += 1) }] })) } };
+        acik.push({ id: satirNo, talepNo: eski['no'], malzemeId: 7, kalanMiktar: (eski['kalemler'] as { miktar: string }[])[0]!.miktar });
+        talepler.set(ver[1]!, yeni);
+        return cevap(200, yeni);
+      }
       const kaydet = /^\/api\/satin-alma-talepleri\/([^/]+)\/kaydet$/.exec(yol);
       if (kaydet !== null) {
         const eski = talepler.get(kaydet[1]!)!;
         if (g['surum'] !== eski['surum']) return cevap(409, { mesaj: 'sürüm' });
         const gecis = `${String(eski['durum'])}>${String(g['durum'])}`;
         if (gecis === 'degerlendirme>siparis_verildi') return cevap(422, { mesaj: 'geçiş yok' });
-        let karar = g['karar'] as Record<string, unknown> | null;
-        if (g['durum'] === 'siparis_verildi' && karar !== null) {
-          const siparisler = (karar['siparisler'] as Record<string, unknown>[]).map((s) => ({ ...s, satirlar: [{ id: (satirNo += 1) }] }));
-          karar = { ...karar, siparisler };
-          const miktar = (eski['kalemler'] as { miktar: string }[])[0]!.miktar;
-          acik.push({ id: satirNo, talepNo: eski['no'], malzemeId: 7, kalanMiktar: miktar });
-        }
-        const yeni = { ...eski, ...g, karar, no: eski['no'], surum: Number(eski['surum']) + 1 };
+        const yeni = { ...eski, ...g, no: eski['no'], surum: Number(eski['surum']) + 1 };
         talepler.set(kaydet[1]!, yeni);
         return cevap(200, yeni);
       }
