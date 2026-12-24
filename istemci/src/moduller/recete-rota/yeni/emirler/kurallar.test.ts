@@ -5,7 +5,7 @@ import type { StokOkumasi } from '../../kopru.ts';
 import { planMetni } from './gorunum.ts';
 import { ucKatOrnegi } from '../rotalar/onizleme-ornegi.ts';
 import {
-  adimDurumu, aramaUyar, ayriEmirOzeti, cokKatmanGonderimi, kesilenSatirlar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, emirAdimlari, emirAgaci, ilerleme, partiBasinaDoldur, partiSayisiylaDoldur, dagitimToplamIletisi, isGunuEkle, kolAdimiSec,
+  adimDurumu, dagitimHedefi, aramaUyar, ayriEmirOzeti, cokKatmanGonderimi, kesilenSatirlar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, emirAdimlari, emirAgaci, ilerleme, partiBasinaDoldur, partiSayisiylaDoldur, dagitimToplamIletisi, isGunuEkle, kolAdimiSec,
   emirRotasi, partiRotaSecimi, yeniEmirAnaRotasi, emirTalepTaslagi, seriRotasiNotu, turRotasi, miktarOku, planOzeti, planSirasi, rotaFarki, sahipsizEkle, statuluSatirlar, stokSurecSirala, seritNo, stokSatirlari, stokVeSurec, surectekiMalzeme, talepGunu, tamponDurumu, yeniOpNo, type Emir, sureOzetiNedenleri,
 } from './kurallar.ts';
 
@@ -63,9 +63,11 @@ describe('emir ağacı', () => {
 });
 
 describe('adımlar, ilerleme ve plan', () => {
-  it('kol emrinin iş emri sırası ayrılma adımı kadar kayar', () => {
-    const k = emir('5', { kol: { n: 1, m: 3 } });
-    expect(adimDurumu(k, 2, { '5|root|1': 'tamam' })).toBe('tamam');
+  it('5006: bölünen emrin adım durumu da rotadaki yerinden okunur', () => {
+    const k = emir('5', { kol: { n: 1, m: 4 } });
+    expect(adimDurumu(k, 2, { '5|root|2': 'tamam' })).toBe('tamam');
+    expect(adimDurumu(k, 3, { '5|root|2': 'tamam' })).toBe('bekliyor');
+    expect(dagitimHedefi({ ...k, qty: 6 }, [2, 3], { '5|root|2': 'tamam' }, { '5|root|3': 2 }, { '5|root|2': 6 })).toEqual({ dagitilacak: 4, islenen: 2 });
     expect(adimDurumu(emir('6'), 2, { '6|root|1': 'tamam' })).toBe('bekliyor');
   });
 

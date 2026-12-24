@@ -312,8 +312,7 @@ export const durumEmirSemasi = z.object({
   // ustOpNo tüketen ürünün rotasındaki op numarası, birim tüketenin bir adedi başına bu emrin adedi. Bağ okunamazsa alan yok.
   besleme: z.object({ ust: kimlikMetni, ustDugum: z.string(), ustOpNo: z.number().int(), birim: z.number().positive() }).optional(),
 });
-// opStatus ve opProg anahtarı `<emir>|root|<sıra>`: emrin kendi iş emrinin sırası (1 tabanlı). Prototip bunu rota adımına kendi emir
-// adımlarından çevirir (kolda ayrılma adımı kadar kayarak). Bekleyen iş emri opStatus'ta yoktur; opProg yalnız bitmemiş adımın sağlam adedidir.
+// opStatus ve opProg anahtarı `<emir>|root|<yer>`: adımın rotadaki yeri (1 tabanlı), bölünen emirde de; rotasız emirde iş emrinin sırası. Bekleyen iş emri opStatus'ta yoktur; opProg yalnız bitmemiş adımın sağlam adedidir.
 // opSaglam (aynı anahtar): biten adımın kayıtlı sağlam adedi; sayısı yazılmamış adım haritada yoktur. İsteğe bağlı: eski sunucu göndermez.
 // opYer (aynı anahtar): rotalı emirde adımın emirdeki iç ya da dış üretimi (UE-URY). Emirde fasona alınan ya da içeri alınan adım rotadan
 // ayrılabilir; plan rotanın değil emrin seçimini kullanır. fasonId doluysa adım fasondadır (istasyon ve süre yok, terminGun firma süresi).
