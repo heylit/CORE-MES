@@ -21,7 +21,7 @@ import { useRevizyonSartnameleri, useTalimatlar } from '../sartnameler/veri.ts';
 import { HizliEkle, MalzemeListesi } from './MalzemeSecici.tsx';
 import { AdimCiktisi } from './AdimCiktisi.tsx';
 import { YeniRotaFormu } from './YeniRotaFormu.tsx';
-import { SahibindeDuzenle } from '../kaynaklar/parcalar.tsx';
+import { IstasyonlardaDuzenle } from '../kaynaklar/parcalar.tsx';
 
 const BAG_ACIKLAMA = { bagimli: 'Önceki adım tamamen bitince başlar.', ortulu: 'Önceki adımdan belirli adet çıkınca başlar, akarak devam eder.', bagimsiz: 'Önceki adımı beklemez, paralel yapılır.' } as const;
 const MALZEME_GIT_NOT = 'Listede olmayan malzeme Malzeme Kataloğu\'nda açılır; kart onaylanınca burada seçilebilir.';
@@ -57,6 +57,7 @@ function MalzemeGit() {
 
 // Malzeme kartı salt okunur: kartın sahibi Malzeme Kataloğu'dir (bağlantı oraya).
 function KartBilgisi({ r, m }: { r: RotaEkrani; m: Malzeme }) {
+  const git = useNavigate();
   const { duzen } = r;
   const maliyet = duzen.durum.maliyet;
   const birim = (id: string): number | null => {
@@ -79,7 +80,7 @@ function KartBilgisi({ r, m }: { r: RotaEkrani; m: Malzeme }) {
         <div><dt>Minimum stok</dt><dd>{miktarMetni(m.min, m.unit)}</dd></div>
       </dl>
       <div className="tc-rr1-btnrow">
-        <Dugme tur="ikincil" simge="tag" onClick={() => { r.git('items', m.id); }}>Malzemeler&apos;de aç</Dugme>
+        <Dugme tur="ikincil" simge="tag" onClick={() => { void git(`/malzemeler?no=${m.id}`); }}>Malzeme kartını aç</Dugme>
       </div>
     </>
   );
@@ -831,7 +832,7 @@ function AdimEklePaneli({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tu
       )}
       <p className="tc-rr1-ipucu">{s.katilir ? '' : sonra ? `${String(sonra.seq)} numaralı adımdan sonra eklenecek. ` : 'Rotanın başına eklenecek. '}Açılan operasyon listesinden operasyona dokun; istasyon ve süreler katalogdan gelir.</p>
       {/* Operasyon tipi kataloğu İstasyonlar'da tanımlanır (1927 a); yeni tip orada açılınca palete gelir. */}
-      <SahibindeDuzenle sahip="operasyon" metin="Yeni operasyonu İstasyonlar'da tanımla" />
+      <IstasyonlardaDuzenle metin="Yeni operasyonu İstasyonlar'da tanımla" />
     </>
   );
 }

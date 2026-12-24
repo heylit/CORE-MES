@@ -28,7 +28,7 @@ export function malzemeSuz(satirlar: readonly MalzemeMaliyetSatiri[], s: { arama
   return satirlar.filter((x) => (!a || sade(`${x.kod ?? ''} ${x.ad ?? ''}`).includes(a)) && (!s.tur || x.tur === s.tur) && (!s.girilmemis || x.maliyet === null));
 }
 
-// 4106 (a): satın alınan malzemenin birim maliyeti yalnız burada yazılır (Reçete ve Rota > Malzemeler'de salt okunur). Okuma
+// 4106 (a): satın alınan malzemenin birim maliyeti yalnız burada yazılır. Okuma
 // finans.maliyet-oku; yazma ve kaldırma finans.maliyet-yaz (sunucu denetler). Rotası olan kart listede yoktur: maliyeti rotadan
 // hesaplanır. Girilmemiş maliyet "Girilmedi" yazar; sıfır gösterilmez.
 export function MalzemeMaliyet() {

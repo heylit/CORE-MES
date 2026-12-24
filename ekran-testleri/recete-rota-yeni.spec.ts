@@ -165,7 +165,7 @@ test.describe('R2 kaynaklar', () => {
   // Açılış yazmaz: rota yazabilen yöneticide yalnız kart taslaklarının açılışı gider (iskeletin işi).
   const yazmalar = (y: readonly string[]) => y.filter((x) => x !== 'POST /api/rota/karttan-taslaklar');
 
-  test('Süreler, Malzemeler ve Kaynaklar açılır; Kaynaklar alt sekmeleri gezilir; yatay taşma ve yazma yok', async ({ page, ag, ac }) => {
+  test('Süreler açılır; Malzemeler ve Kaynaklar asıl sayfalarına yönlenir; yatay taşma ve yazma yok', async ({ page, ag, ac }) => {
     await ac('/recete-rota/sureler');
     const sureler = page.getByRole('region', { name: 'Süreler' });
     await expect(sureler.locator('[data-parca="R2"]')).toBeVisible({ timeout: 15_000 });
@@ -173,41 +173,14 @@ test.describe('R2 kaynaklar', () => {
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 
     await ac('/recete-rota/items');
-    const malzemeler = page.getByRole('region', { name: 'Malzemeler' });
-    await expect(malzemeler.getByRole('searchbox', { name: 'Malzeme ara' })).toBeVisible({ timeout: 15_000 });
-    await expect(malzemeler.getByRole('group', { name: 'Tür' })).toBeVisible();
-    await expect(malzemeler.getByRole('region', { name: 'Statüler' })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/malzemeler$/);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 
     await ac('/recete-rota/res');
-    const kaynaklar = page.getByRole('region', { name: 'Kaynaklar' });
-    const alt = kaynaklar.getByRole('tablist', { name: 'Kaynak türü' });
-    await expect(alt.getByRole('tab')).toHaveCount(6, { timeout: 15_000 });
-    for (const ad of ['Genel bakış', 'Vardiyalar', 'İş merkezleri ve istasyonlar', /^Makineler/, /^Personel/, 'Fason ve aparat']) {
-      await alt.getByRole('tab', { name: ad }).click();
-      await expect(alt.getByRole('tab', { name: ad, selected: true })).toBeVisible();
-      await expect(kaynaklar.locator('.tc-rr2-govde')).toBeVisible();
-      expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    }
-    expect(yazmalar(ag.yazmalar)).toEqual([]);
-    expect(ag.hatalar).toEqual([]);
-  });
-
-  // 1927 a: kaynaklar burada yalnız okunur; ekleme penceresi yoktur, düzenleme sahibinin sayfasını açar.
-  test('Kaynaklar salt okunur: ekleme düğmesi yok; "İstasyonlar\'da düzenle" İstasyonlar\'ı, vardiya düzenleme Vardiya sayfasını açar', async ({ page, ag, ac }) => {
-    await ac('/recete-rota/res');
-    const kaynaklar = page.getByRole('region', { name: 'Kaynaklar' });
-    const alt = kaynaklar.getByRole('tablist', { name: 'Kaynak türü' });
-    await alt.getByRole('tab', { name: 'İş merkezleri ve istasyonlar' }).click({ timeout: 15_000 });
-    await expect(kaynaklar.getByRole('button', { name: "İstasyonlar'da düzenle" }).first()).toBeVisible();
-    await expect(kaynaklar.getByRole('button', { name: 'İş merkezi', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await kaynaklar.getByRole('button', { name: "İstasyonlar'da düzenle" }).first().click();
-    await expect(page).toHaveURL(/\/istasyonlar\/is-merkezleri$/);
-    await ac('/recete-rota/res');
-    await alt.getByRole('tab', { name: 'Vardiyalar' }).click({ timeout: 15_000 });
-    await kaynaklar.getByRole('button', { name: 'Bu düzeni diğerlerine kopyala' }).first().click();
-    await expect(page).toHaveURL(/\/vardiya$/);
+    await expect(page).toHaveURL(/\/istasyonlar$/);
+    await page.getByText('Planlayıcı bir operasyonu nasıl yerleştirir').click();
+    await expect(page.getByText('İşi en erken bitirecek makineyi seçer.', { exact: false })).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(yazmalar(ag.yazmalar)).toEqual([]);
     expect(ag.hatalar).toEqual([]);
   });
