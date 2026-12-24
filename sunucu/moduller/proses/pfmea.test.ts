@@ -11,6 +11,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { pfmeaCevabi, pfmeaYayinCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, type PfmeaAksiyonKaydi, type PfmeaAksiyonu, type PfmeaApKurali, type PfmeaCevabi, type PfmeaSatirGirdisi } from '#paylasilan/sozlesme/proses.ts';
+import type { AdimGirdisi, RevizyonAyrintisi, UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { parcaninPfmeaYayinlari, pfmeaKontrolKaynagi, prosesEcoKapisiKaydet, type ProsesEcoKapisiGirdisi } from './disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -599,5 +600,34 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.deepEqual(sonra.map((x) => x.revizyon), [beklenen, ...once.map((x) => x.revizyon)]);
       assert.equal(sonra[0]?.pfmeaSurum, surum);
     } finally { geri(); }
+  });
+
+  // Yürürlükteki rotadan (ya da verilen revizyondan) yeni revizyon açar, adımları değiştirip yürürlüğe alır.
+  async function rotaYururluge(degistir: (a: AdimGirdisi[]) => AdimGirdisi[], hedefRotaId?: number): Promise<void> {
+    const u = await tamam<UrunRevizyonlariCevabi>('yonetici', 'GET', `/rota/urunler/${String(parca)}`);
+    const standart = u.rotalar.find((r) => r.standart)!.id;
+    const kaynak = u.revizyonlar.find((r) => r.rotaId === standart && r.durum === 'yururlukte')!.id;
+    const t = await tamam<{ id: number; surum: number }>('yonetici', 'POST', `/rota/urunler/${String(parca)}/taslak-ac`, { kaynak: { tur: 'revizyon', revizyonId: kaynak }, rotaId: hedefRotaId ?? standart });
+    const adimlar = (await tamam<RevizyonAyrintisi>('yonetici', 'GET', `/rota/revizyonlar/${String(t.id)}`)).adimlar.map((a): AdimGirdisi => ({
+      opNo: a.opNo, operasyonTipiId: a.operasyonTipi.id, ad: a.ad, kaynak: a.kaynak === null ? null : a.kaynak.id === null ? { tur: 'fason', id: null } : { tur: a.kaynak.tur, id: a.kaynak.id },
+      ayarSuresiDk: a.ayarSuresiDk === null ? null : Number(a.ayarSuresiDk), birimSureDk: a.birimSureDk === null ? null : Number(a.birimSureDk), terminGun: a.terminGun,
+      bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, firePayiYuzde: Number(a.firePayiYuzde), makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, yenidenAyar: a.yenidenAyar,
+      adaylar: [], bilesenler: a.bilesenler.map((b) => ({ malzemeId: b.malzeme.id, miktar: Number(b.miktar), fireYuzde: Number(b.fireYuzde) })), yanUrunler: [],
+    }));
+    let k = await tamam<{ surum: number }>('yonetici', 'POST', `/rota/revizyonlar/${String(t.id)}/kaydet`, { surum: t.surum, aciklama: null, adimlar: degistir(adimlar) });
+    k = await tamam('yonetici', 'POST', `/rota/revizyonlar/${String(t.id)}/onaya-gonder`, { surum: k.surum });
+    await tamam('yonetici', 'POST', `/rota/revizyonlar/${String(t.id)}/onayla`, { surum: k.surum, yururlugeAl: true });
+  }
+  test('PF-13 yayın kapısı ekranın gösterdiği Standart rotaya bakar: yürürlükteki alternatif rotanın fazla adımına gerekçe istenmez (4967 PR-1)', async () => {
+    const urun = await tamam<UrunRevizyonlariCevabi>('yonetici', 'POST', `/rota/urunler/${String(parca)}/rotalar`, { emirTuru: 'fai' });
+    await rotaYururluge((a) => [...a, { ...a.at(-1)!, opNo: null, ad: 'ORN ek adım', bilesenler: [] }], urun.rotalar.find((r) => r.emirTurleri.includes('fai'))!.id);
+    const dosya = await tamam<{ operasyonlar: { opNo: number }[] }>('proses', 'GET', `/proses/parca?malzemeNo=${String(parca)}`);
+    const hepsi = await o().vt.tx((db) => yururlukteOperasyonlar(db, [parca]));
+    assert.equal(hepsi.length, 2 * dosya.operasyonlar.length + 1, 'iki rota yürürlükte');
+    const p = (await oku('proses')).pfmea!;
+    const surum = (await tamam<{ surum: number }>('proses', 'POST', yol(), { surum: p.surum, satirlar: [satir({ gerekce: 'ORN gerekçe' })] })).surum;
+    const bosOperasyonlar = dosya.operasyonlar.filter((x) => x.opNo !== opNo).map((x) => ({ opNo: x.opNo, gerekce: 'ORN zincir gerekmez' }));
+    await tamam('proses', 'POST', `/proses/pfmea/${String(parca)}/yayinla`, { surum, bosOperasyonlar });
+    assert.deepEqual((await oku('proses')).pfmea!.bosOperasyonlar, bosOperasyonlar, 'öneri de her operasyonda bir kez');
   });
 });

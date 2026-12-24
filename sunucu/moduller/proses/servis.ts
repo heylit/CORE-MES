@@ -19,7 +19,7 @@ import { aktifIstasyonlar, aktifMakineler, istasyonAdlari, istasyonlar as istasy
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
-  durumRevizyonlari, gecerliTalimatlarToplu, onRotadanTaslakAc, onRotadanTaslakOnizle, type OnRotaAktarimi, revizyonOperasyonKimlikleri, revizyonYururlukleri, sureler, yururluktekiRevizyon, yururluktekiRevizyonIdleri, yururlukteOperasyonlar,
+  durumRevizyonlari, gecerliTalimatlarToplu, onRotadanTaslakAc, onRotadanTaslakOnizle, type OnRotaAktarimi, revizyonOperasyonKimlikleri, revizyonYururlukleri, sureler, yururluktekiRevizyon, yururluktekiRevizyonIdleri,
 } from '../rota/disari.ts';
 import { pfmeaGoreviAc, pfmeaGoreviGuncelle, pfmeaGoreviKapat, pfmeaGorevleri, pfmeaGorevleriniKilitle } from '../projeler/disari.ts';
 import type { PfmeaGorevDurumu } from '../projeler/disari.ts';
@@ -345,6 +345,14 @@ async function etkinApKurallari(db: Db): Promise<{ kurallar: PfmeaApKurali[]; va
   return ayar.length > 0 ? { kurallar: ayar, varsayilan: false } : { kurallar: VARSAYILAN_AP_KURALLARI.map((k) => ({ siddet: [k.siddet[0], k.siddet[1]], olasilik: [k.olasilik[0], k.olasilik[1]], tespit: [k.tespit[0], k.tespit[1]], oncelik: k.oncelik })), varsayilan: true };
 }
 
+// PFMEA ekranın gösterdiği rotayı, parçanın Standart rotasını kapsar; yürürlükteki alternatif rotanın adımı burada görünmez, gerekçe de istenmez.
+async function pfmeaRotasi(db: Db, malzemeNo: number): Promise<{ operasyonId: number; opNo: number; ad: string }[]> {
+  const rota = await yururluktekiRevizyon(db, malzemeNo);
+  if (rota === null) return [];
+  const kimlikler = await revizyonOperasyonKimlikleri(db, rota.id);
+  return rota.adimlar.map((a) => ({ operasyonId: kimlikler.get(a.opNo)!, opNo: a.opNo, ad: a.ad }));
+}
+
 export async function pfmeaGetir(db: Db, malzemeNo: number): Promise<PfmeaCevabi> {
   if ((await malzemeOzetleri(db, [malzemeNo])).get(malzemeNo) === undefined) throw bulunamadi('Malzeme kartı bulunamadı.');
   const ap = await etkinApKurallari(db);
@@ -367,7 +375,7 @@ export async function pfmeaGetir(db: Db, malzemeNo: number): Promise<PfmeaCevabi
     pfmea: {
       surum: baslik.surum, guncelleme: baslik.guncelleme, guncelleyen, satirlar,
       yayinlar: yayinlar.map(({ yayinlayanId, ...y }) => ({ ...y, yayinlayan: adlar.get(yayinlayanId) ?? null })),
-      bosOperasyonlar: oncekiGerekceler(await yururlukteOperasyonlar(db, [malzemeNo]), await sorgular.sonYayinBosOperasyonlari(db, malzemeNo)),
+      bosOperasyonlar: oncekiGerekceler(await pfmeaRotasi(db, malzemeNo), await sorgular.sonYayinBosOperasyonlari(db, malzemeNo)),
       kapsam: baslik.kapsam, baslangic: baslik.baslangic, hedefTarih: baslik.hedefTarih,
       ekip: await sorgular.pfmeaEkibi(db, malzemeNo), isOgeleri: await sorgular.pfmeaIsOgeleri(db, malzemeNo), islevler: await sorgular.pfmeaIslevleri(db, malzemeNo),
     },
@@ -480,7 +488,7 @@ export async function pfmeaYayinla(db: Db, kisiId: number, malzemeNo: number, g:
   if (v.pfmea === null) throw bulunamadi('PFMEA başlatılmamış.');
   const eksik = yayinEksikleri(v.pfmea);
   if (eksik.length > 0) throw dogrulama(eksik.map((e) => YAYIN_EKSIK_ILETISI[e]).join(' '), 'surum');
-  const rota = await yururlukteOperasyonlar(db, [malzemeNo]);
+  const rota = await pfmeaRotasi(db, malzemeNo);
   const bosRed = bosOperasyonReddi(rota, v.pfmea.satirlar, g.bosOperasyonlar);
   if (bosRed !== null) throw dogrulama(bosRed, 'bosOperasyonlar');
   const onceki = await sorgular.pfmeaYayinlari(db, malzemeNo);
@@ -491,7 +499,7 @@ export async function pfmeaYayinla(db: Db, kisiId: number, malzemeNo: number, g:
   const { yayinlar: _y, bosOperasyonlar: _b, ...canli } = v.pfmea;
   // Görev bağı canlı kaydındır; yayın o günkü aksiyonu dondurur, görevi izlemez.
   const pfmea = { ...canli, satirlar: canli.satirlar.map((s) => ({ ...s, aksiyonlar: s.aksiyonlar.map((a) => ({ ...a, gorevId: null, gorevDurumu: null })) })) };
-  const operasyonlar = rota.map((o) => ({ opNo: o.kayitliOpNo, ad: o.ad }));
+  const operasyonlar = rota.map((o) => ({ opNo: o.opNo, ad: o.ad }));
   const bosOperasyonlar = rota.flatMap((o) => g.bosOperasyonlar.filter((b) => b.opNo === o.opNo).map((b) => ({ ...b, ad: o.ad, operasyonId: o.operasyonId })));
   return kisitKorumali({
     proses_pfmea_yayin_surum_tekil: { ileti: 'Bu PFMEA sürümü zaten yayınlandı.', alan: 'surum' },
