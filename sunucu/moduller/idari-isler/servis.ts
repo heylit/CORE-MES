@@ -17,7 +17,7 @@ import { bildirimGonder, kararMetni } from '../bildirim/disari.ts';
 import { gununFazlaMesaisi, hesapsizCalisanlar, izinliKisiler, kisilerinDepartmanlari } from '../ik/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kisileriListele, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAra, firmaVarMi } from '../musteri-tedarikci/disari.ts';
-import { basladigiGunTakvimleri, calismaTakvimleri, departmanIsGunleri, kisilerinIsGunleri, vardiyaKadrosu } from '../vardiya/disari.ts';
+import { basladigiGunTakvimleri, calismaTakvimleri, departmanIsGunleri, gununKisiVardiyalari, kisilerinIsGunleri, vardiyaKadrosu } from '../vardiya/disari.ts';
 import {
   DEGER_GECERSIZ, DEMIRBAS_YOK, ZIMMET_BAGLI, ZIMMET_IADE_EDILMIS, ZIMMET_YOK, degerReddi, demirbasNo, elleDurumReddi, iadeReddi, iadeSonrasiDurum,
   zimmetlemeReddi,
@@ -305,7 +305,8 @@ async function gununKadrosu(db: Db, tarih: string): Promise<YemekHesabi> {
   const hesapsizlar = kartlar.map((p) => ({ ...p, kisiId: kartinKisisi(p, kartlar, bagsizKisiler) }));
   const eslenenDepartmanlari = new Map(hesapsizlar.flatMap((p) => (p.kisiId === null ? [] : [[p.kisiId, p.departmanNo] as const])));
   const personel = [...bagliPersonel, ...eslenenDepartmanlari.keys()];
-  const kisiler = [...new Set([...(await vardiyaKadrosu(db, tarih)).flatMap((s) => s.kisiIdleri), ...personel])];
+  const vardiyaKisileri = new Set((await vardiyaKadrosu(db, tarih)).flatMap((s) => s.kisiIdleri));
+  const kisiler = [...new Set([...vardiyaKisileri, ...personel])];
   const kaynaklar = kisiler.map((id) => ({ tur: 'kisi' as const, id }));
   const takvim = await basladigiGunTakvimleri(db, kaynaklar, aralik);
   const gunler = await calismaTakvimleri(db, kaynaklar, aralik);
@@ -316,6 +317,8 @@ async function gununKadrosu(db: Db, tarih: string): Promise<YemekHesabi> {
   const calisanlar = kisiler.filter((id) => vardiyasiBaslar(id) || ofisGunu(id));
   const planliMesaililer = calisanlar.filter((id) => gun(id)?.fazlaMesaiDakika !== undefined);
   const yalnizMesaiyeGelenler = planliMesaililer.filter((id) => gun(id)?.fazlaMesaiDakika === gun(id)?.dakika && !ofisGunu(id));
+  const secilenVardiyalar = await gununKisiVardiyalari(db, tarih);
+  const vardiyasizlar = calisanlar.filter((id) => vardiyaKisileri.has(id) && vardiyasiBaslar(id) && !secilenVardiyalar.has(id));
   const kisisiz = hesapsizlar.filter((p) => p.kisiId === null);
   const departmanGunleri = await departmanIsGunleri(db, kisisiz.map((p) => p.departmanNo), aralik);
   const kisi = (id: number) => `kisi:${String(id)}`;
@@ -325,6 +328,7 @@ async function gununKadrosu(db: Db, tarih: string): Promise<YemekHesabi> {
     [...(await izinliKisiler(db, tarih)).map(kisi), ...anahtarlari(hesapsizlar.filter((p) => p.izinli))],
     [...[...(await gununFazlaMesaisi(db, tarih)), ...planliMesaililer].map(kisi), ...anahtarlari(hesapsizlar.filter((p) => p.calismaKaydi))],
     yalnizMesaiyeGelenler.map(kisi),
+    vardiyasizlar.map(kisi),
   );
 }
 
@@ -343,7 +347,7 @@ export async function yemekGunu(db: Db, tarih: string | null): Promise<YemekGunu
   const gecmis = await sorgular.yemekGecmisi(db, gun, YEMEK_GECMIS_GUN);
   const adlar = await kisiAdlari(db, son === null ? [] : [son.bildiren_kisi_id]);
   return {
-    tarih: gun, bugun, kadro: hesap.kadro, izinli: hesap.izinli, fazlaMesai: hesap.fazlaMesai, aksamYemegi: hesap.aksamYemegi,
+    tarih: gun, bugun, kadro: hesap.kadro, vardiyasiz: hesap.vardiyasiz, izinli: hesap.izinli, fazlaMesai: hesap.fazlaMesai, aksamYemegi: hesap.aksamYemegi,
     son: son === null ? null : yemekCevir(son, adlar),
     gecmis: gecmis.map((g) => ({ tarih: g.tarih, hesaplanan: g.sayi - g.duzeltme, sayi: g.sayi, aksamYemegi: g.aksam_yemegi })),
   };

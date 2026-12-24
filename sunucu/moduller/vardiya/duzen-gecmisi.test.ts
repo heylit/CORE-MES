@@ -9,7 +9,8 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { RaporCevabi } from '#paylasilan/sozlesme/rapor.ts';
-import type { TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
+import type { YemekGunuCevabi } from '#paylasilan/sozlesme/idari-isler.ts';
+import type { GunlukMesaiCevabi, TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
 import { tesisGunBasi, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -214,6 +215,24 @@ describe('4888: vardiya düzeni bugün değişince geçmiş gün değişmez (ger
     await komut('/kisi-vardiyalari/toplu-belirle', { kisiIdleri: [kisi], vardiyaId: null });
     assert.deepEqual(await oku(dun), once);
     assert.equal((await oku(bugun)).takvim, null);
+  });
+
+  test('4933 K2: kişinin vardiyası bugün kaldırılır: vardiyası seçilmemiş sayısı dün 0, bugün 1; günlük mesai ve yemek aynı sayıyı verir', async () => {
+    await o().sahip.sorgu('INSERT INTO vardiya_kisi (kisi_id, vardiya_id) VALUES ($1, $2)', [kisi, gunduz]);
+    const oku = async <T>(url: string) => {
+      const y = await app.inject({ method: 'GET', url: `/api${url}`, headers: { cookie: cerez } });
+      assert.equal(y.statusCode, 200, y.body);
+      return y.json() as T;
+    };
+    const sayilar = async (tarih: string) => {
+      const mesai = await oku<GunlukMesaiCevabi>(`/gunluk-mesai?tarih=${tarih}`);
+      const yemek = await oku<YemekGunuCevabi>(`/idari-isler/yemek?tarih=${tarih}`);
+      return { mesai: mesai.satirlar.filter((x) => x.vardiyaId === null && (x.plan?.araliklar.length ?? 0) > 0).length, yemek: yemek.vardiyasiz, kadro: yemek.kadro };
+    };
+    assert.deepEqual(await sayilar(dun), { mesai: 0, yemek: 0, kadro: 1 });
+    await komut(`/kisi-vardiyalari/${kisi}/belirle`, { vardiyaId: null });
+    assert.deepEqual(await sayilar(dun), { mesai: 0, yemek: 0, kadro: 1 });
+    assert.deepEqual(await sayilar(bugun), { mesai: 1, yemek: 1, kadro: 1 });
   });
 
   test('K7 (ofis): vardiyanın günleri, departman ve tesis varsayılanı bugün değişir, dünün iş günü değişmez', async () => {

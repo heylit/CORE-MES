@@ -133,7 +133,9 @@ export const NEDEN_GEREK = 'Düzeltmenin gerekçesi zorunlu.';
 export const HESAP_DEGISTI = 'Kadro, izinli ya da fazla mesai sayısı değişti; sayılar yenilendi, yeniden bakıp bildirin.';
 export const SAYI_EKSI = 'Bildirilecek sayı sıfırdan küçük olamaz.';
 
-export interface YemekHesabi { kadro: number; izinli: number; fazlaMesai: number; aksamYemegi: number }
+// `vardiyasiz` kadronun içindedir: vardiyası seçilmemiş kişi iş merkezinin açık vardiyalarıyla sayılır, ekranda ayrı satırda durur. Ofis
+// çalışanının vardiyası beklenmez, bu sayıya girmez.
+export interface YemekHesabi { kadro: number; vardiyasiz: number; izinli: number; fazlaMesai: number; aksamYemegi: number }
 
 // 4956: hesabı bağlanmamış İK kartı, adı aynı olan tek etkin kişinin kartı sayılır; sicilleri ikisinde de yazılı ve farklıysa sayılmaz. Bağ
 // unutulmuş kişi hem istasyonundan hem İK kartından iki yemek yazmasın. Aynı adda birden çok kişi ya da kart varsa eşleme yapılmaz.
@@ -156,12 +158,14 @@ export function kartinKisisi(
 export function yemekKadrosu(
   calisanlar: readonly string[], izinliler: readonly string[], fazlaMesaililer: readonly string[] = [],
   yalnizMesaiyeGelenler: readonly string[] = [],
+  vardiyasizlar: readonly string[] = [],
 ): YemekHesabi {
   const kadro = new Set(calisanlar);
   const izinde = new Set(izinliler);
   const mesaide = [...new Set(fazlaMesaililer)].filter((k) => !izinde.has(k));
   return {
     kadro: kadro.size,
+    vardiyasiz: new Set(vardiyasizlar.filter((k) => kadro.has(k))).size,
     izinli: new Set(izinliler.filter((k) => kadro.has(k))).size,
     fazlaMesai: mesaide.filter((k) => !kadro.has(k)).length,
     aksamYemegi: mesaide.filter((k) => kadro.has(k) && !yalnizMesaiyeGelenler.includes(k)).length,
@@ -176,7 +180,7 @@ export function yemekSayisi(g: Pick<YemekBildirVerisi, 'kadro' | 'izinli' | 'faz
 // IDR-17: bildirim denetimi. Gün bugün ile 7 gün sonrası arasındadır; düzeltme gerekçelidir; ekranın gördüğü kadro ve izinli sunucunun
 // hesabıyla aynıdır (araya giren izin ya da fazla mesai kaydı sayıyı sessizce değiştirmesin); sayı eksi olmaz.
 export function yemekBildirimReddi(
-  g: YemekBildirVerisi, hesap: YemekHesabi, bugun: string,
+  g: YemekBildirVerisi, hesap: Omit<YemekHesabi, 'vardiyasiz'>, bugun: string,
 ): { ileti: string; alan: string } | null {
   if (g.tarih < bugun) return { ileti: YEMEK_GECMIS, alan: 'tarih' };
   if (gunFarki(g.tarih, bugun) > YEMEK_ILERI_GUN) return { ileti: YEMEK_ILERI, alan: 'tarih' };

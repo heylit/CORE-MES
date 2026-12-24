@@ -163,13 +163,17 @@ describe('idari-isler kuralları', () => {
   });
 
   test('IDR-18: kadro o gün çalışan tekil kişilerdir; izinli yalnız kadrodakilerden; fazla mesai tekil, izinde ve kadroda olmayan', () => {
-    assert.deepEqual(yemekKadrosu(['1', '2', '3', '3'], ['2', '9']), { kadro: 3, izinli: 1, fazlaMesai: 0, aksamYemegi: 0 });
-    assert.deepEqual(yemekKadrosu([], ['2']), { kadro: 0, izinli: 0, fazlaMesai: 0, aksamYemegi: 0 });
-    assert.deepEqual(yemekKadrosu(['1', '2'], ['2', '9'], ['1', '5', '5', '9']), { kadro: 2, izinli: 1, fazlaMesai: 1, aksamYemegi: 1 });
+    assert.deepEqual(yemekKadrosu(['1', '2', '3', '3'], ['2', '9']), { kadro: 3, vardiyasiz: 0, izinli: 1, fazlaMesai: 0, aksamYemegi: 0 });
+    assert.deepEqual(yemekKadrosu([], ['2']), { kadro: 0, vardiyasiz: 0, izinli: 0, fazlaMesai: 0, aksamYemegi: 0 });
+    assert.deepEqual(yemekKadrosu(['1', '2'], ['2', '9'], ['1', '5', '5', '9']), { kadro: 2, vardiyasiz: 0, izinli: 1, fazlaMesai: 1, aksamYemegi: 1 });
   });
 
   test('IDR-18 akşam yemeği: kendi gününde çalışıp mesaiye kalan tekil kişi; izinli ve yalnız mesai için gelen sayılmaz', () => {
-    assert.deepEqual(yemekKadrosu(['1', '2', '3', '4'], ['2'], ['1', '1', '2', '3', '5'], ['3']), { kadro: 4, izinli: 1, fazlaMesai: 1, aksamYemegi: 1 });
+    assert.deepEqual(yemekKadrosu(['1', '2', '3', '4'], ['2'], ['1', '1', '2', '3', '5'], ['3']), { kadro: 4, vardiyasiz: 0, izinli: 1, fazlaMesai: 1, aksamYemegi: 1 });
+  });
+
+  test('IDR-18: vardiyası seçilmemiş kişi kadronun içinde ayrı sayılır; kadroda olmayan sayılmaz, toplam değişmez', () => {
+    assert.deepEqual(yemekKadrosu(['1', '2', '3'], ['2'], [], [], ['2', '2', '3', '9']), { kadro: 3, vardiyasiz: 2, izinli: 1, fazlaMesai: 0, aksamYemegi: 0 });
   });
 
   test('IDR-19: muayene ve sigorta 30 gün içinde ya da geçmişse, bakıma 1000 km kaldıysa uyarı; pasif araçta uyarı yok', () => {
