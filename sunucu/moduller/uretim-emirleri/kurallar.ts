@@ -1068,6 +1068,9 @@ export function muayeneOnayAdetIhlali(gonderilen: number, saglam: number, red: n
   if (saglam + red <= 0) return MUAYENE_ADET_YOK;
   return saglam + red > gonderilen ? MUAYENE_GONDERILEN_ASIMI : null;
 }
+// Onay geçmişinin sonucu (4455): bir kısmı red ise tek söz yoktur.
+export const muayeneOnaySonucu = (saglam: number, red: number): 'onaylandi' | 'reddedildi' | 'kapandi' =>
+  red === 0 ? 'onaylandi' : saglam === 0 ? 'reddedildi' : 'kapandi';
 // 3809: otomatik kontrol adımı (fason arkasındaki GKK ve kaynağında muayene) terminalden başlatılmaz ve bitirilmez; Kalite Merkezi'nin
 // kararıyla kapanır.
 export const KONTROL_ADIMI_KALITEDEN = 'Bu kontrol adımı terminalden yürütülmez; Kalite Merkezi\'nin kararıyla kapanır.';

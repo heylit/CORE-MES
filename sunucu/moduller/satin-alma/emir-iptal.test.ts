@@ -17,6 +17,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kapanisDurumu } from '../smartes/disari.ts';
 import { ihtiyaciBitenEmirler, smartesKapanisCozucusu, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
+import { onayKarari } from '../../test-ortak.ts';
 import { emirIptaliOzeti } from './kurallar.ts';
 import { talepOku } from './servis.ts';
 import { kalemleriBirlesenTalebeTasi } from './sorgular.ts';
@@ -434,6 +435,7 @@ describe('4898 iptal edilen emrin satın alma talebi (gerçek PostgreSQL)', () =
     assert.notEqual(await acildi(), 0);
     assert.equal((await kapatarakIptal(e.id, [t.id])).durum, 200);
     assert.deepEqual(await onayGorevi(), [{ n: 0 }]);
+    assert.deepEqual((await onayKarari(s, 'satin-alma.talep-onay-bekliyor', `${t.id}:talep-onayi`))?.[0], 'geri-cekildi');
     assert.equal(await acildi(), 0, 'yeni talep görevi de kapanır');
     const kapali = await tam(t.id);
     const geri = await istek('satinalma', 'POST', `/satin-alma-talepleri/${t.id}/iptali-geri-al`, { surum: kapali.surum, gerekce: 'ORN' });

@@ -15,6 +15,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { rfqToplantilari, takvimKayitlari } from './disari.ts';
 import { kablola } from '../../kablolama.ts';
+import { onayKarari } from '../../test-ortak.ts';
 import { isler } from './isler.ts';
 import { aksiyonHatirlatmalari, aksiyonuGoreveEsitle } from './servis.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
@@ -1152,6 +1153,7 @@ describe('toplantılar (gerçek PostgreSQL)', () => {
     assert.equal(await acik(), 1);
     assert.equal((await x.durumYaz('iptal')).durum, 200);
     assert.equal(await acik(), 0);
+    assert.deepEqual(await ortam.vt.tx((db) => onayKarari(db, 'projeler.gorev-kontrol-bekliyor', x.gorevId)), ['geri-cekildi', kisi.yonetici, null]);
     await ortam.vt.tx((db) => aksiyonuGoreveEsitle(db, { aksiyonId: x.aksiyonId, bitti: true }));
     assert.equal((await x.oku()).durum, 'iptal');
   });

@@ -12,13 +12,13 @@ export async function onayBekliyorBildir(db: Db, id: number, ad: string, gondere
   await bildirimGonder(db, { tur: 'plan.taslak-onay-bekliyor', kayitNo: null, baslik: 'Onay bekleyen plan taslağı', metin: ad, yol: YOL, kaynakKimlik: kaynak(id), haric: gonderenId });
 }
 
-export async function onayBekliyorKapat(db: Db, id: number): Promise<void> {
-  await bildirimKapat(db, { tur: 'plan.taslak-onay-bekliyor', kaynakKimlik: kaynak(id) });
+export async function onayBekliyorKapat(db: Db, id: number, kisiId: number, sonuc: 'onaylandi' | 'reddedildi' | 'geri-cekildi'): Promise<void> {
+  await bildirimKapat(db, { tur: 'plan.taslak-onay-bekliyor', kaynakKimlik: kaynak(id), karar: { sonuc, kisiId } });
 }
 
 // Gönderen onay kaydından okunur; onaya hiç gitmemiş taslakta (sahip doğrudan canlıya alır) kimse yoktur, sonuç yazılmaz.
 export async function onaySonucuBildir(db: Db, id: number, ad: string, sonuc: 'onaylandi' | 'geri-gonderildi', kararVeren: number): Promise<void> {
-  await onayBekliyorKapat(db, id);
+  await onayBekliyorKapat(db, id, kararVeren, sonuc === 'onaylandi' ? 'onaylandi' : 'reddedildi');
   const son = (await s.sonOnaylar(db, [id]))[0];
   if (son === undefined || son.gonderenKisiId === kararVeren) return;
   await bildirimGonder(db, {
