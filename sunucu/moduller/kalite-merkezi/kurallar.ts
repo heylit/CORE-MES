@@ -353,6 +353,7 @@ export function kalibrasyonAletKimligi(kimlik: string): number | null {
 export function olcuAletiGovdesi(a: OlcuAleti): Record<string, unknown> {
   const sonUygun = [...a.kayitlar].reverse().find((k) => k.sonuc === 'uygun' && k.tarih === a.sonKalibrasyon);
   return {
+    aletId: a.id,
     kod: a.no,
     ad: a.ad ?? '',
     tip: a.tur,

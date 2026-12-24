@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type { KmGirisBekleyenCevabi, KmHataliBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { parcaRevMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { KmFasonGkkSatiri, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmOlcumIsi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import { Dugme, Rozet, SayfaBasligi, Simge, Tablo, useIzgaraListesi, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { api } from '../../../../ortak/veri/api.ts';
@@ -17,6 +18,8 @@ import { miktarMetni } from '../giris/ortak.ts';
 import { FormOnayi } from './FormOnayi.tsx';
 import { GIRIS_ANAHTARI } from './GirisKarari.tsx';
 import { useIlkParcaKarari } from './IlkParcaKarari.tsx';
+import { OlcumIsiPaneli, useOlcumIsleri } from './OlcumIsi.tsx';
+import { beklemeMetni, gosterilenOlcumIsleri, olcuOzeti } from './olcum-kurallari.ts';
 import { bugunGorevleri, bugunOzeti, type BugunOzeti, type Gorev, type GorevEylemi } from './gorevler.ts';
 import { kategori, kategoriCipleri, TUMU, type KategoriAnahtari } from './kategoriler.ts';
 import './bugun.css';
@@ -31,7 +34,7 @@ export const BugunSayaci: KmSayaci = (veri) => {
 
 const tarihMetni = (): string => new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-// 4591, 4644: Kalite işleri tek tabloda. Sunucudan gelen kararlar (ilk parça, hatalı parça, GKK, fason dönüşü, kaynağında muayene) ve
+// 4591, 4644: Kalite işleri tek tabloda. Sunucudan gelen kararlar (ilk parça, bekleyen ölçüm, hatalı parça, GKK, fason dönüşü, kaynağında muayene) ve
 // uygulama verisinden çıkan görevler (kalibrasyon, DÖF, form, belge ...) aynı satır biçimine iner ve kategoriyle işaretlenir; tablo
 // çipleri kategoriye göre süzer. Her satırın kaynağı kendi ucunun yetkisiyle istenir (Risk notu). Satırın işlemi kendi penceresini açar.
 interface BugunSatiri {
@@ -89,10 +92,12 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
   const [onaylanan, onaylananYaz] = useState<FormKaydi | null>(null);
   const [fason, fasonYaz] = useState<KmFasonGkkSatiri | null>(null);
   const [muayene, muayeneYaz] = useState<KmKaynaktaMuayeneSatiri | null>(null);
+  const [olcum, olcumAc] = useState<KmOlcumIsi | null>(null);
   const [kategoriSecimi, kategoriSecimiYaz] = useState<string>(TUMU);
   const gorevler = bugunGorevleri(veri, yetki.kapat, yetki.yaz);
   const ozet = bugunOzeti(veri);
-  const ilk = useIlkParcaKarari(yetki.onayla);
+  const ilk = useIlkParcaKarari(yetki.onayla, yetki.yaz);
+  const olcumler = useOlcumIsleri();
   const hatali = useQuery({
     queryKey: HATALI_ANAHTARI, queryFn: () => api.get<KmHataliBekleyenCevabi>('/kalite-merkezi/hatali/bekleyenler'),
     refetchInterval: YOKLAMA_MS, enabled: yetki.onayla,
@@ -120,6 +125,17 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
       kayit: e.emirNo, parca: `${e.parcaNo} ${e.parcaAd}`.trim(), lot: null, miktar: `${String(e.kararBekleyenAdet)} adet`, kisi: null, tarih: null, gun: null, gunEtiketi: null,
       islem: ilk.islem(e),
     })),
+    // 4877: ölçüm bekleyen numune, onu ölçecek kişinin de işidir; satır okuma yetkisiyle gelir.
+    ...gosterilenOlcumIsleri(olcumler.data?.isler ?? [], ilk.emirler).map((n): BugunSatiri => {
+      const ozet = olcuOzeti(n);
+      return {
+        anahtar: `olcum:${String(n.numuneId)}`, oncelik: n.ilkParca || n.kritik ? 1 : 2, kategori: 'olcum', altTur: n.neden, baslik: `${n.emirNo} · Op ${String(n.opNo)}`,
+        ayrinti: n.kritik ? 'Kritik ölçü var' : null, uyari: <><Rozet ton={ozet.ton}>{ozet.metin}</Rozet>{n.emirBitti && <Rozet ton="uyari">Emir bitti</Rozet>}</>,
+        kayit: n.emirNo, parca: `${n.parcaNo} ${n.parcaAd}`.trim(), lot: null, miktar: n.parcaSayisi === null ? null : `${String(n.parcaSayisi)}. parça`, kisi: n.isteyen,
+        tarih: saat(n.istendi), gun: gunFarki(n.istendi), gunEtiketi: beklemeMetni(n.istendi, Date.now()),
+        islem: <span className="tc-km1-gorev-eylem"><Dugme tur="ikincil" onClick={() => { olcumAc(n); }}>{yetki.yaz && n.girilen < n.beklenen ? 'Ölç' : 'Aç'}</Dugme></span>,
+      };
+    }),
     ...(hatali.data?.kayitlar ?? []).map((k): BugunSatiri => ({
       anahtar: `hatali:${String(k.id)}`, oncelik: 1, kategori: 'hatali', altTur: null, baslik: `${k.uretimEmri.emirNo} · Op ${String(k.isEmri.opNo)}`,
       ayrinti: ['Kalitede, karar bekliyor', k.hurdaNedeni.ad, `Çıktığı makine ${makineMetni(k)}`, k.aciklama].filter(Boolean).join(' · '),
@@ -164,7 +180,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
       kayit: bos(g.kayit), parca: bos(g.parca), lot: bos(g.lot), miktar: bos(g.miktar), kisi: bos(g.kisi), tarih: g.tarih ? trd(g.tarih) : null,
       gun: g.gun ?? null, gunEtiketi: g.gunEtiketi ?? null, islem: gorevIslemi(g),
     })),
-  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, hatali.data, giris.data, gorevler]);
+  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, olcumler.data, hatali.data, giris.data, gorevler]);
 
   // 4644 (kullanıcı 21.12, 4591 karar B'nin ayrı tablolarının yerine): bütün işler tek tabloda; kategori çipleri süzer, sıra öncelik.
   const sutunlar = useMemo(() => [...SUTUNLAR, { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, hucre: (s: BugunSatiri) => s.islem }], []);
@@ -225,6 +241,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
           </section>
         )}
       {ilk.pencere}
+      {olcum && <OlcumIsiPaneli key={olcum.numuneId} is={olcum} yazabilir={yetki.yaz} onaylayabilir={yetki.onayla} kapat={() => { olcumAc(null); }} />}
       {fason && <FasonKarari satir={fason} kapat={() => { fasonYaz(null); }} />}
       {muayene && <KaynaktaMuayene satir={muayene} kapat={() => { muayeneYaz(null); }} />}
       {onaylanan && <FormOnayi kayit={onaylanan} rol={yetki.rol} kapat={() => { onaylananYaz(null); }} />}

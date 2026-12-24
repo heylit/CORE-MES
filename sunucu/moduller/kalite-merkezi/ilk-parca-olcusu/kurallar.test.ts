@@ -3,9 +3,9 @@ import { describe, test } from 'node:test';
 import { ilkParcaOlcuDurumu, ilkParcaOlculeriBirlesik, onayEngeli, opunBalonlari, type IlkParcaOlcuGirdisi, type IlkParcaOlcumu } from './kurallar.ts';
 
 const balon = (id: number, ek: Partial<{ no: number; kritik: boolean; alt: string | null; ust: string | null }> = {}) =>
-  ({ id, no: id, kritik: false, alt: '9.95', ust: '10.05', ...ek });
+  ({ id, no: id, nominal: 'Ø10', kritik: false, alt: '9.95', ust: '10.05', ...ek });
 const olcum = (balonId: number, id: number, ek: Partial<IlkParcaOlcumu> = {}): IlkParcaOlcumu =>
-  ({ balonId, id, deger: '10.00', nitel: null, numuneOpNo: 10, kisiId: 7, ...ek });
+  ({ balonId, id, deger: '10.00', nitel: null, numuneOpNo: 10, kisiId: 7, zaman: '2026-12-01T08:00:00.000Z', kaynak: 'kalite', ...ek });
 const KAPILI = { ne: 'ilk', kapi: true, balonlar: 'hepsi' as const };
 const girdi = (ek: Partial<IlkParcaOlcuGirdisi> = {}): IlkParcaOlcuGirdisi => ({
   opNo: 10, operasyon: 101, kurallar: [KAPILI], resimler: [{ balonlar: [balon(1), balon(2)], gruplar: [] }], operasyonlar: [101], olcumler: [], numuneBalonlari: [], ...ek,
@@ -64,14 +64,14 @@ describe('4901 ilk parça ölçü durumu', () => {
   });
 
   test('adımsız kararda en ağır durum geçerlidir, sayılar toplanır', () => {
-    const o = (durum: 'tam' | 'eksik' | 'sinirDisi' | 'plansiz', olcen: number) => ({ durum, beklenen: 2, girilen: 1, sinirDisi: 0, olcenler: [olcen] });
-    assert.deepEqual(ilkParcaOlculeriBirlesik([o('tam', 1), o('eksik', 2), o('plansiz', 1)]), { durum: 'eksik', beklenen: 6, girilen: 3, sinirDisi: 0, olcenler: [1, 2] });
+    const o = (durum: 'tam' | 'eksik' | 'sinirDisi' | 'plansiz', olcen: number) => ({ durum, beklenen: 2, girilen: 1, sinirDisi: 0, olcenler: [olcen], sonOlcumId: olcen });
+    assert.deepEqual(ilkParcaOlculeriBirlesik([o('tam', 1), o('eksik', 2), o('plansiz', 1)]), { durum: 'eksik', beklenen: 6, girilen: 3, sinirDisi: 0, olcenler: [1, 2], sonOlcumId: 2 });
     assert.equal(ilkParcaOlculeriBirlesik([o('eksik', 1), o('sinirDisi', 1)]).durum, 'sinirDisi');
     assert.equal(ilkParcaOlculeriBirlesik([]).durum, 'plansiz');
   });
 
   test('onay engeli: ayarın üç değeri; Durdurur plansız işte gerekçeyle geçirir, yoksa iş sonsuza dek beklerdi', () => {
-    const o = (durum: 'tam' | 'eksik' | 'sinirDisi' | 'plansiz') => ({ durum, beklenen: 3, girilen: 2, sinirDisi: durum === 'sinirDisi' ? 1 : 0, olcenler: [] });
+    const o = (durum: 'tam' | 'eksik' | 'sinirDisi' | 'plansiz') => ({ durum, beklenen: 3, girilen: 2, sinirDisi: durum === 'sinirDisi' ? 1 : 0, olcenler: [], sonOlcumId: null });
     const tur = (d: Parameters<typeof o>[0], kip: 'durdur' | 'sor' | 'gec', gerekce: string | null) => onayEngeli(o(d), kip, gerekce)?.tur ?? null;
     for (const kip of ['durdur', 'sor', 'gec'] as const) assert.equal(tur('tam', kip, null), null);
     for (const d of ['eksik', 'sinirDisi', 'plansiz'] as const) {
