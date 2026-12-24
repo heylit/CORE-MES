@@ -474,7 +474,7 @@ describe('5031 sıradaki iş önceki adımı bekliyorsa atlanmaz', () => {
     await baslat(istekler);
     await bitir();
     fireEvent.click(await screen.findByRole('button', { name: /Sıradaki işe geç/ }, { timeout: 10000 }));
-    expect((await screen.findAllByText(/UE-DENEME-79 önceki adımı bekliyor · Op 20 Kaplama \(fason\)/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/^Op 20 Kaplama \(fason\) bekleniyor · UE-DENEME-79$/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
     expect(screen.queryByText('Op 40 · Torna')).toBeNull();
   }, 40000);
 
@@ -485,6 +485,37 @@ describe('5031 sıradaki iş önceki adımı bekliyorsa atlanmaz', () => {
     await bitir();
     fireEvent.click(await screen.findByRole('button', { name: /Sıradaki işe geç/ }, { timeout: 10000 }));
     expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+});
+
+describe('5031 terminal açılınca kuyruğun başı önceki adımı bekliyorsa', () => {
+  const baska = { ...paket(20), id: 'tmi-ie-810', no: 'UE-DENEME-81', publishedAt: 4, tmi: { emirId: 81, isEmriId: 810, opNo: 10 } };
+  const pano = () => {
+    const once = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => (String(adres).includes('/arkon/is-takibi') ? new Response(JSON.stringify({
+      an: '2026-12-24T10:00:00.000Z', malzemeOkunur: false,
+      isler: [{ isEmriId: 790, emirId: 79, sutun: 'onceki' }, { isEmriId: 810, emirId: 81, sutun: 'baslayabilir' }],
+      emirler: [{ emirId: 79, adimlar: [{ isEmriId: 789, opNo: 5, ad: 'Kaplama', durum: 'bekliyor', fason: true }, { isEmriId: 790, opNo: 10, ad: 'Torna', durum: 'bekliyor', fason: false }] }],
+    }), { status: 200 }) : once(adres, istek)));
+  };
+
+  it('sırası gelmiş iş ekrana gelir; operatör bekleyen işi listeden açarsa ekran değişmez, uyarı yazar', async () => {
+    kur({ [BITIRME]: 'gec' }, 20, [], false, [baska]);
+    pano();
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Sıradaki işler/ }));
+    const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı/ }, { timeout: 10000 });
+    fireEvent.click(within(p).getAllByRole('row').find((r) => (r.textContent ?? '').includes('UE-DENEME-79'))!);
+    fireEvent.click(within(p).getByRole('button', { name: 'Bu işe geç' }));
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-79/ }, { timeout: 10000 })).toBeTruthy();
+    expect((await screen.findAllByText(/Önceki adım bitmedi · Op 5 Kaplama \(fason\)/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+  }, 40000);
+
+  it('sırası gelmiş iş yoksa ekrandaki iş kalır ve beklediği adım yazılır', async () => {
+    kur({ [BITIRME]: 'gec' }, 20);
+    pano();
+    expect((await screen.findAllByText(/Önceki adım bitmedi · Op 5 Kaplama \(fason\)/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+    expect(screen.getByRole('heading', { name: /UE-DENEME-79/ })).toBeTruthy();
   }, 40000);
 });
 
