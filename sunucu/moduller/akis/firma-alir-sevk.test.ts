@@ -756,6 +756,35 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
     assert.deepEqual(await nedeni(hareketsiz.kalemId), [null, 'Çıkışın stok hareketi yok; kaç adet çıktığı bilinmiyor.']);
   });
 
+  test('eski kayıtlar (4726): geri alınmış çıkış doğru adede sayılmaz, red parça sayılır; işiyle faturalanan araçlı sevk elle bakılır', async () => {
+    const eskit = async (e: { emirId: number; kalemId: number }) => { await saglamEkle(e.emirId, 2); await bitir(e.emirId); await eskiYanlis(e.emirId, e.kalemId, 4); return eskisi(e.kalemId); };
+    const donen = await erkenKalem('firma');
+    tamam(await cikis(donen.kalemId));
+    tamam(await geriAl(donen.kalemId));
+    tamam(await cikis(donen.kalemId));
+    assert.deepEqual([(await eskit(donen))?.dogru, (await eskisi(donen.kalemId))?.elleNedeni], ['2', null]);
+
+    const redli = await erkenKalem('firma');
+    tamam(await cikis(redli.kalemId));
+    await o().sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE stok_hareketi DISABLE TRIGGER USER');
+      await db.sorgu("UPDATE stok_hareketi SET aciklama = aciklama || ' · red parça' WHERE uretim_emri_id = $1 AND cikis_nedeni = 'sevk'", [redli.emirId]);
+      await db.sorgu('ALTER TABLE stok_hareketi ENABLE TRIGGER USER');
+    });
+    assert.deepEqual([(await eskit(redli))?.dogru, (await eskisi(redli.kalemId))?.elleNedeni], ['2', null]);
+
+    const aracli = await erkenKalem('biz');
+    const isId = tamam(await iseCevir(aracli.kalemId)).is.id;
+    tamam(await istek('POST', `/sevkiyat/isler/${String(isId)}/tetikle`));
+    tamam(await cikis(aracli.kalemId));
+    tamam(await isDurumu(isId, 'tamamlandi'));
+    assert.equal((await eskit(aracli))?.elleNedeni, null);
+    const f = belgeCevabi.parse(tamam(await faturala(aracli.siparisId, { sevkiyatIsiId: isId }))).belge;
+    const x = await eskisi(aracli.kalemId);
+    assert.deepEqual([x?.faturali, x?.elleNedeni], [true, `Sevk faturalanmış (${f.belgeNo!}); önce faturayı iptal edin ya da iade kesin.`]);
+    assert.equal((await duzelt({ kimlik: aracli.kalemId, simdi: '4', dogru: '2' })).durum, 409);
+  });
+
   test('eski kayıtlar (4726): siparişsiz emirde yalnız kalem düzelir; çıkışı geri alma ile yarışta kalemler sağlamı aşmaz; liste satır başına sorgu açmaz', async () => {
     const sorgular = async (): Promise<number> => {
       const say = () => istekBoyutlari().filter((b) => b.yontem === 'GET' && b.yol === '/api/stok/eski-kayitlar').reduce((t, b) => t + b.toplamSorgu, 0);

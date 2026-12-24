@@ -1014,6 +1014,14 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       await eskiYazim(iki); await eskiYazim(bir);
       assert.deepEqual([await satiri(iki), await satiri(bir), await satiri(dogru), await satiri(kilolu)], [['5', '2', '8.5', null], ['2.5', '1', '8.5', null], undefined, undefined]);
       assert.equal(await acikKalan(adetli), '1.5');
+      const paraEtkisi = async () => { const x = (await liste()).find((y) => y.kimlik === iki); return [x?.faturali, x?.kapali]; };
+      const belge = (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO finans_belge (yon, tur, kategori, firma_id, belge_tarihi, vade, para_birimi, kur, tutar, kdv_orani, olusturan_id)
+         VALUES ('gider', 'fatura', 'mal_alimi', $1, '2026-11-25', '2026-12-25', 'TRY', 1, 10, 0, $2) RETURNING id`, [f.firmaId, yoneticiId]))!.id;
+      await o().sahip.sorgu('INSERT INTO satin_alma_fatura_eslemesi (belge_id, siparis_satiri_id, tutar, ekleyen_kisi_id) VALUES ($1, $2, 10, $3)', [belge, adetli, yoneticiId]);
+      assert.deepEqual(await paraEtkisi(), [true, false], 'bağlı tedarikçi faturası satırda görünür');
+      await o().sahip.sorgu('UPDATE satin_alma_fatura_eslemesi SET kaldirilma = now(), kaldiran_kisi_id = $2 WHERE belge_id = $1', [belge, yoneticiId]);
+      assert.deepEqual(await paraEtkisi(), [false, false]);
       for (const kim of ['planlama_proje', 'depo']) assert.deepEqual([(await istek(kim, 'GET', '/stok/eski-kayitlar')).durum, (await duzelt(secim([iki, '5', '2']), kim)).durum], [403, 403], kim);
 
       const hareketler = async () => o().sahip.tek("SELECT count(*)::int AS n, (SELECT sum(miktar)::text FROM stok_bakiye) AS b FROM stok_hareketi");
