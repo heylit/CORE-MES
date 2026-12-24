@@ -328,10 +328,10 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     cizdir();
     const rota = await screen.findByRole('list', { name: 'Rota adımları' });
     expect(within(rota).getAllByRole('listitem').map((l) => [l.querySelector('.tc-proses-pf-adim-no')!.textContent, l.querySelector('b')!.textContent, l.textContent!.includes('Zincir yok')])).toEqual([
-      ['OP 10', 'Freze', true], ['OP 20', 'Torna', false], ['OP 10', 'operasyonu belirsiz', false], ['OP —', 'Taşlama', false],
+      ['OP 10', 'Freze', true], ['OP 20', 'Torna', false], ['Eski OP 10', 'Operasyonu belirsiz', false], ['OP —', 'Taşlama', false],
     ]);
     const gruplar = [...screen.getByRole('table', { name: 'PFMEA matrisi' }).querySelectorAll('.tc-proses-pf-op b')].map((b) => b.textContent);
-    expect(gruplar).toEqual(['OP 10 · Freze', 'OP 20 · Torna', 'OP 10 · operasyonu belirsiz', 'Rotada yok · Taşlama']);
+    expect(gruplar).toEqual(['OP 10 · Freze', 'OP 20 · Torna', 'Eski OP 10 · operasyonu belirsiz', 'Rotadan kalktı · Taşlama']);
     expect(screen.getAllByRole('button', { name: /için zincir ekle/ }).map((b) => b.textContent), 'belirsiz ve kalkan gruba zincir eklenmez').toEqual(['OP 10 için zincir ekle', 'OP 20 için zincir ekle']);
     expect(screen.getByText(/2 adım · fason 0 · zincirsiz 1 · bağlanacak 2/)).toBeTruthy();
   });
@@ -339,9 +339,11 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
   it('belirsiz grup tek seferde operasyona bağlanır; hedef yalnız rotadaki operasyon (4991)', async () => {
     const yollar = sunucuKur(karisik, dizilmis);
     cizdir();
-    fireEvent.click(await screen.findByRole('button', { name: 'OP 10 · operasyonu belirsiz: operasyona bağla' }));
-    const p = await screen.findByRole('dialog', { name: 'Operasyona bağla · OP 10 · operasyonu belirsiz' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Eski OP 10 · operasyonu belirsiz: operasyona bağla' }));
+    const p = await screen.findByRole('dialog', { name: 'Operasyona bağla · Eski OP 10 · operasyonu belirsiz' });
     expect(within(p).getByText(/1 zincir, 0 iş öğesi ve 1 işlev/)).toBeTruthy();
+    expect(within(p).getAllByRole('term').map((x) => [x.textContent, x.nextElementSibling?.textContent]), 'ne taşınacağı adıyla yazılır')
+      .toEqual([['Hata türleri', 'ORN eski zincir'], ['İşlevler', expect.any(String)]]);
     const secim = within(p).getByRole<HTMLSelectElement>('combobox', { name: 'Operasyon' });
     expect([...secim.options].map((o) => o.textContent)).toEqual(['Seçilmedi', 'OP 10 · Freze', 'OP 20 · Torna']);
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
@@ -350,6 +352,7 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea/7/operasyon-tasi'); });
     expect(yollar.govdeler).toEqual([{ surum: 4, kaynak: { operasyonId: null, opNo: 10 }, hedefOperasyonId: 1 }]);
+    expect(await screen.findByText('Kayıtlar OP 20 · Torna operasyonuna bağlandı.')).toBeTruthy();
   });
 
   it('belirsiz zincir Freze\'yi doldurmaz: yayın gerekçe ister ve belirsizi söyler; okuyan rol bağlayamaz (4991)', async () => {
@@ -372,7 +375,7 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     cizdir();
     fireEvent.click(await screen.findByRole('button', { name: 'İş öğesi · ORN eski zincir · tam formda düzenle' }));
     const f = await screen.findByRole('dialog');
-    expect(within(f).getByRole<HTMLSelectElement>('combobox', { name: 'Operasyon' }).selectedOptions[0]!.textContent).toBe('OP 10 · operasyonu belirsiz');
+    expect(within(f).getByRole<HTMLSelectElement>('combobox', { name: 'Operasyon' }).selectedOptions[0]!.textContent).toBe('Eski OP 10 · operasyonu belirsiz');
     fireEvent.click(within(f).getByRole('button', { name: 'Kaydet' }));
     await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea/7/kaydet'); });
     expect((yollar.govdeler[0] as { satirlar: { operasyonId: number | null; opNo: number }[] }).satirlar.map((s) => [s.operasyonId, s.opNo])).toEqual([[1, 20], [null, 10], [9, 20]]);

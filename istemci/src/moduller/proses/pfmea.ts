@@ -151,7 +151,8 @@ export function rotaAdimlari(operasyonlar: readonly ProsesOperasyonu[], p: Pfmea
 }
 
 // Rotadan kalkan operasyonun bugünkü numarası yoktur; eski numarası bugün başka operasyonda olabilir, yazılmaz.
-export const adimNo = (a: RotaAdimi): string => (a.durum === 'kalkan' ? 'Rotada yok' : `OP ${String(a.opNo)}`);
+// Belirsiz grubun numarası da eskidir; bugünkü aynı numaralı operasyon sanılmasın.
+export const adimNo = (a: RotaAdimi): string => (a.durum === 'kalkan' ? 'Rotadan kalktı' : `${a.durum === 'belirsiz' ? 'Eski ' : ''}OP ${String(a.opNo)}`);
 export const adimEtiketi = (a: RotaAdimi): string => `${adimNo(a)} · ${a.ad}`;
 export const satirOpEtiketi = (s: PfmeaSatiri, adimlar: readonly RotaAdimi[]): string => {
   const a = adimlar.find((x) => x.anahtar === opAnahtari(s));
