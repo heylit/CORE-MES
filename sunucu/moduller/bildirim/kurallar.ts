@@ -99,6 +99,13 @@ export function metniHazirla(baslik: string, metin: string | null | undefined): 
   };
 }
 
+// 5046: karar bildiriminin metni. Neden kayıtta yoksa yazılmaz; kayıt adı da neden de yoksa metin yoktur.
+export function kararMetni(kayit: string | null, neden?: string | null): string | null {
+  const n = neden?.trim() ?? '';
+  const parcalar = [...(kayit === null || kayit.trim() === '' ? [] : [kayit.trim()]), ...(n === '' ? [] : [`Neden: ${n}`])];
+  return parcalar.length === 0 ? null : parcalar.join(' · ');
+}
+
 // BIL-8: yönlendirmeye ve alıcı ayarına yalnız var olan rol ya da etkin girişli kişi yazılır; olmayan kimlik sessizce
 // düşürülmez, reddedilir.
 export const olmayanKimlikler = (secilen: readonly number[], varOlan: readonly number[]): number[] => {

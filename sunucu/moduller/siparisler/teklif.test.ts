@@ -405,8 +405,19 @@ describe('siparisler teklif (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(u.durum, 'verildi');
     let r = await teklifAc();
     r = await komut(r, 'surum-ver', { fiyatlar: fiyatlar(r), iskontoOrani: '50' });
-    r = await komut(r, 'reddet', { not: 'Müdür onaylamadı' });
-    assert.equal(r.durum, 'red');
+    const once = r;
+    assert.equal((await gonder(mudur.cerez, `/siparisler/teklifler/${r.id}/reddet`, { surum: r.surum + 5, not: 'Eski' })).statusCode, 409);
+    const red = await gonder(mudur.cerez, `/siparisler/teklifler/${r.id}/reddet`, { surum: r.surum, not: 'Müdür onaylamadı' });
+    assert.equal(red.statusCode, 200, red.body);
+    assert.equal(red.json<TeklifAyrintisi>().durum, 'red');
+    // 5046: reddi sürümü veren öğrenir (reddeden değil); onaycıda bekleyen iş kapanır; eski sürümle gelen ret haber bırakmaz.
+    const satirlar = await o().sahip.sorgu<{ tur: string; metin: string | null; veren: boolean; acik: boolean }>(
+      `SELECT b.tur, b.metin, b.kisi_id = s.olusturan_id AS veren, b.okundu IS NULL AS acik FROM bildirim_kaydi b JOIN siparisler_teklif_surumu s ON s.teklif_id = $2
+        WHERE b.yol = $1 AND NOT b.kendi_gonderdi AND (b.tur = 'siparisler.teklif-reddedildi' OR b.kisi_id = $3) ORDER BY b.tur`, [`/siparisler/teklifler/${once.id}`, once.id, mudur.id]);
+    assert.deepEqual(satirlar, [
+      { tur: 'siparisler.iskonto-onay-bekliyor', metin: '%50 iskonto', veren: false, acik: false },
+      { tur: 'siparisler.teklif-reddedildi', metin: 'Neden: Müdür onaylamadı', veren: true, acik: true },
+    ]);
   });
 
   test('TKL-12 (293) dört göz açıkken sürümü veren kendi iskontosunu onaylayamaz (422); başka yetkili onaylar; kapalıyken veren de onaylar', async () => {

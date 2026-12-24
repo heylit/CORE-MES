@@ -129,6 +129,13 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'stok.sayim-farki-onay-bekliyor': 'Sayım farkı onaya gidince, sayımı onaylayabilenlere',
   'stok.sayim-farki-onaylandi': 'Sayım farkı onaylanınca, sayana',
   'stok.sayim-farki-reddedildi': 'Sayım farkı reddedilince, sayana',
+  'malzemeler.degisiklik-talebi-onaylandi': 'Malzeme kartı değişiklik talebi onaylanınca, talebi açana',
+  'malzemeler.degisiklik-talebi-reddedildi': 'Malzeme kartı değişiklik talebi reddedilince, talebi açana',
+  'siparisler.siparis-onayi-geri-alindi': 'Onaylı siparişin onayı geri alınınca, siparişi açana',
+  'siparisler.teklif-reddedildi': 'Teklif reddedildi olarak kapatılınca, son sürümü verene',
+  'satin-alma.oneri-onaylandi': 'Sipariş önerisi ya da sipariş değişikliği onaylanınca, önerene',
+  'satin-alma.oneri-reddedildi': 'Tedarikçi seçimi, sipariş önerisi ya da sipariş değişikliği reddedilince, önerene',
+  'stok.istek-reddedildi': 'Malzeme isteği reddedilince ya da depo iptal edince, isteyene',
 };
 export const NE_ZAMAN: Readonly<Partial<Record<string, string>>> = METINLER;
 
@@ -147,6 +154,8 @@ export const ONAY_OLAYLARI: ReadonlySet<string> = new Set<BildirimTuru>([
   'siparisler.iskonto-onay-bekliyor', 'siparisler.iskonto-onaylandi', 'siparisler.termin-onay-bekliyor', 'siparisler.termin-onaylandi',
   'ik.izin-onay-bekliyor', 'ik.izin-onaylandi', 'ik.izin-reddedildi', 'projeler.gorev-kontrol-bekliyor', 'projeler.gorev-onaylandi',
   'stok.teslim-reddedildi',
+  'malzemeler.degisiklik-talebi-onaylandi', 'malzemeler.degisiklik-talebi-reddedildi', 'siparisler.siparis-onayi-geri-alindi', 'siparisler.teklif-reddedildi',
+  'satin-alma.oneri-onaylandi', 'satin-alma.oneri-reddedildi', 'stok.istek-reddedildi',
   'plan.taslak-onay-bekliyor', 'plan.taslak-onaylandi', 'plan.taslak-geri-gonderildi',
   'rota.revizyon-onay-bekliyor', 'rota.revizyon-onaylandi', 'rota.revizyon-geri-gonderildi',
   'formlar.kayit-onay-bekliyor', 'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi',

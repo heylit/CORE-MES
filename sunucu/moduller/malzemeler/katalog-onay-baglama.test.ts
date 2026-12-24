@@ -195,6 +195,29 @@ describe('Malzeme kataloğu onay bağlamaları (gerçek PostgreSQL, gerçek giri
     assert.deepEqual([(son['com'] as Nesne)['not'], son['talep']], ['Deneme notu', undefined]);
   });
 
+  test('5046: değişiklik talebinin onayı ve reddi (nedeniyle) talebi açana bir kez gider; geri çekme, talebin değişmesi ve karar veren haber doğurmaz', async () => {
+    const k = await aktifKart();
+    const oneri = (folyo: string, t: number) => ({
+      talep: { id: `t${t}`, durum: 'beklemede', yeni: { ...k.icerik, opts: { koruma: [folyo] } }, farklar: [], by: 1, t }, updatedAt: t,
+    });
+    const rev = (...notlar: string[]) => ({ rev: notlar.map((not, i) => ({ t: 10 + i, ch: [{ f: 'Değişiklik talebi' }], not })) });
+    const haber = () => ortam!.sahip.sorgu<{ kisi_id: number; tur: string; metin: string; yol: string }>(
+      "SELECT kisi_id, tur, metin, yol FROM bildirim_kaydi WHERE tur LIKE 'malzemeler.degisiklik-talebi-%i' AND tekil_anahtar LIKE '%' || $1 || '%' ORDER BY id", [`${k.kimlik}:talep`]);
+    const ad = `${k.stokKodu} · Onay kart ${k.kimlik}`;
+    const yolu = `/malzemeler?kart=${encodeURIComponent(k.kimlik)}`;
+    await kaydet(yazar, k, 'aktif', { ...oneri('Birinci', 11), ...rev('') });
+    await kaydet(yazar, k, 'aktif', { ...oneri('İkinci', 12), ...rev('', '') });
+    await kaydet(yazar, k, 'aktif', { ...rev('', '', ''), updatedAt: 13 });
+    assert.deepEqual(await haber(), [], 'değişen ve geri çekilen talep karar değildir');
+    await kaydet(yazar, k, 'aktif', { ...oneri('Üçüncü', 14), ...rev('', '', '', '') });
+    await kaydet(onayci, k, 'aktif', { ...rev('', '', '', '', 'Folyo yanlış'), updatedAt: 15 });
+    const ret = { kisi_id: yazarId, tur: 'malzemeler.degisiklik-talebi-reddedildi', metin: `${ad} · Neden: Folyo yanlış`, yol: yolu };
+    assert.deepEqual(await haber(), [ret]);
+    await kaydet(yazar, k, 'aktif', { ...oneri('Dördüncü', 16), ...rev('', '', '', '', 'Folyo yanlış', '') });
+    await kaydet(onayci, k, 'aktif', { opts: { koruma: ['Dördüncü'] }, ...rev('', '', '', '', 'Folyo yanlış', '', 'Onaylandı'), updatedAt: 17 });
+    assert.deepEqual(await haber(), [ret, { kisi_id: yazarId, tur: 'malzemeler.degisiklik-talebi-onaylandi', metin: ad, yol: yolu }]);
+  });
+
   test('Kabul: pasife al / aktif yap (onaycı); aktif yap onay akışında önce onaya düşer', async () => {
     const k = await aktifKart();
     await reddedilir(403, 'YETKI_YOK', yazar, k, 'pasif');

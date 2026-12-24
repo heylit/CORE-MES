@@ -45,7 +45,7 @@ import {
 import { operasyonTipleri } from '../istasyonlar/disari.ts';
 import { emirBaglami, kalemBaglamlari, kalemEmirleri } from './alternatif-baglami.ts';
 import { siparisFasonlari, siparisFasonToplamlari } from './siparis-fason.ts';
-import { bildirimGonder, bildirimKapat, kalanGun, kisiIsEpostalari, type EpostaEki, type KademeKaydi } from '../bildirim/disari.ts';
+import { bildirimGonder, bildirimKapat, kalanGun, kararMetni, kisiIsEpostalari, type EpostaEki, type KademeKaydi } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { resmiTatilGunleri } from '../ik/disari.ts';
 import { projeGetir, projeSecenekleri } from '../projeler/disari.ts';
@@ -650,6 +650,14 @@ async function siparisGoreviniEsitle(db: Db, k: Kullanici, once: Talep, sonra: T
     tur: 'satin-alma.siparis-bekliyor', kayitNo: sonra.no, baslik: `Sipariş bekleyen talep: ${sonra.no}`, metin: sonra.baslik,
     yol: `/satin-alma/talepler?talep=${encodeURIComponent(sonra.id)}`, kaynakKimlik, haric: k.id,
     eposta: await onayEpostaEki(db, k, { varyant: null, talep: sonra, firmalar: await kararFirmalari(db, sonra) }),
+  });
+}
+// 5046: satın almanın onaya gönderdiği önerinin (tedarikçi seçimi, sipariş, sipariş değişikliği) sonucu önerene gider; karar veren almaz.
+async function oneriSonucunuBildir(db: Db, k: Kullanici, t: Pick<Talep, 'id' | 'no' | 'baslik'>, g: { ne: string; anahtar: string; sonuc: 'onay' | 'ret'; onerenKisiId: number; neden: string | null }): Promise<void> {
+  await bildirimGonder(db, {
+    tur: g.sonuc === 'onay' ? 'satin-alma.oneri-onaylandi' : 'satin-alma.oneri-reddedildi', kayitNo: t.no,
+    baslik: `${g.sonuc === 'onay' ? 'Onaylanan' : 'Reddedilen'} ${g.ne}: ${t.no}`, metin: kararMetni(t.baslik, g.neden),
+    yol: `/satin-alma/talepler?talep=${encodeURIComponent(t.id)}`, kaynakKimlik: `${t.id}:${g.anahtar}`, kisiler: [g.onerenKisiId], haric: k.id,
   });
 }
 async function siparisVerildiBildir(db: Db, k: Kullanici, t: Talep): Promise<void> {
@@ -2135,6 +2143,11 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
       yol: '/taleplerim', kaynakKimlik: `${id}:${eski.onaylar.length + yeniOnaylar.length}`,
       kisiler: talepSahipleri(eski), haric: k.id, eposta: await onayEpostaEki(db, k, { varyant: 'teklif', talep: yazilacak }),
     });
+    // 5046: onayda satın almacıya zaten "sipariş bekliyor" işi düşer; ret ise seçimi yapana nedeniyle gider (talep sahibi olarak alıyorsa ikinci kez değil).
+    const secen = yazilacak.karar?.kararVerenKisiId ?? eski.karar?.kararVerenKisiId ?? null;
+    if (ret && secen !== null && !talepSahipleri(eski).includes(secen)) {
+      await oneriSonucunuBildir(db, k, { id, no: eski.no, baslik: yazilacak.baslik }, { ne: 'tedarikçi seçimi', anahtar: 'secim', sonuc: 'ret', onerenKisiId: secen, neden: sonOnay.notlar });
+    }
   }
   if (talepFisiGiderMi(eski.onaylar, yeniOnaylar, yazilacak.durum)) await s.talebiLogoyaIsaretle(db, id);
   if (yazilacak.durum === 'iptal' && eski.durum !== 'iptal') await s.talepIptaliniLogoyaIsaretle(db, id);
@@ -2382,6 +2395,7 @@ async function degisiklikOnerisiKarari(db: Db, k: Kullanici, eski: Talep, o: s.S
     });
     await s.hareketEkle(db, id, randomUUID(), degisiklikHareketi({ siparisNo, no: null, sonuc: 'reddedildi', ozet: kayit.ozet, gerekce: kayit.yazim.gerekce, not: g.notlar }), k.id);
     await kapat();
+    await oneriSonucunuBildir(db, k, eski, { ne: 'sipariş değişikliği', anahtar: 'siparis-degisikligi', sonuc: 'ret', onerenKisiId: o.onerenKisiId, neden: g.notlar });
     return gorunen(k, (await talepOku(db, id))!);
   }
   const talepEdenler = [eski.acanKisiId, ...(eski.talepEdenKisiId === null ? [] : [eski.talepEdenKisiId]), ...(await s.talepEdenGecmisi(db, id))];
@@ -2409,6 +2423,7 @@ async function degisiklikOnerisiKarari(db: Db, k: Kullanici, eski: Talep, o: s.S
     kararNotu: g.notlar, vekaletId: v?.vekaletId ?? null,
   }, izYaz);
   await kapat();
+  await oneriSonucunuBildir(db, k, eski, { ne: 'sipariş değişikliği', anahtar: 'siparis-degisikligi', sonuc: 'onay', onerenKisiId: o.onerenKisiId, neden: null });
   return cikis;
 }
 
@@ -2642,6 +2657,7 @@ export async function siparisOnerisiKarari(db: Db, k: Kullanici, id: string, g: 
     await s.siparisOnerisiSil(db, id);
     await s.hareketEkle(db, id, randomUUID(), `${SIPARIS_RET_ONEKI} (öneren ${oneren})${vekaletenEki(v)}${g.notlar === '' ? '' : `: ${g.notlar}`}`.slice(0, 1000), k.id);
     await kapat();
+    await oneriSonucunuBildir(db, k, eski, { ne: 'sipariş önerisi', anahtar: 'siparis', sonuc: 'ret', onerenKisiId: o.onerenKisiId, neden: g.notlar });
     const sonra = (await talepOku(db, id))!;
     await siparisGoreviniEsitle(db, k, eski, sonra);
     return gorunen(k, sonra);
@@ -2671,6 +2687,7 @@ export async function siparisOnerisiKarari(db: Db, k: Kullanici, id: string, g: 
   await s.onayEkle(db, id, { id: randomUUID(), sonuc: 'onay', notlar: `Sipariş onayı${g.notlar === '' ? '' : `: ${g.notlar}`}`.slice(0, 2000) }, k.id,
     v === null ? sonuc === 'dortGozsuz' : v.dortGozsuz, v?.vekaletId ?? null);
   await kapat();
+  await oneriSonucunuBildir(db, k, eski, { ne: 'sipariş önerisi', anahtar: 'siparis', sonuc: 'onay', onerenKisiId: o.onerenKisiId, neden: null });
   return gorunen(k, (await talepOku(db, id))!);
 }
 
