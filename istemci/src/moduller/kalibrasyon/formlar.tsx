@@ -1,32 +1,42 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import type {
-  AletAyrintiCevabi, AletGuncelleGovdesi, AletOlusturGovdesi, KalibrasyonGovdesi, KayitIptalGovdesi, KullanimDisiGovdesi, Sonuc, Tur, TurGuncelleGovdesi,
+  AletAyrintiCevabi, AletGuncelleGovdesi, AletOlusturGovdesi, KalibrasyonGovdesi, Kayit, KayitIptalGovdesi, KullanimDisiGovdesi, Sonuc, Tur, TurGuncelleGovdesi,
   TurListesiCevabi,
 } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { CokSatir, Dugme, Girdi, IsaretKutusu, Pencere, Secim } from '../../ortak/arayuz/index.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useKomut } from './komut.ts';
-import { SONUC_METNI, gunOncesi } from './gosterim.ts';
+import { SONUC_METNI, SONUC_SECIN, gunOncesi, kalibrasyonUyarilari, type KalibrasyonDegeri } from './gosterim.ts';
 
 const SONUC_SECENEKLERI = (['uygun', 'uygunsuz'] as const).map((s) => ({ deger: s, baslik: SONUC_METNI[s] }));
 
-interface KalibrasyonDegeri {
-  sonuc: Sonuc;
-  tarih: string;
-  sertifikaNo: string;
-  aciklama: string;
-}
-
-const BOS_KALIBRASYON: KalibrasyonDegeri = { sonuc: 'uygun', tarih: '', sertifikaNo: '', aciklama: '' };
+// Sonuç seçili gelmez: yanlışlıkla basılan Kaydet aleti bir periyot boyunca geçerli göstermesin (4977).
+const BOS_KALIBRASYON: KalibrasyonDegeri = { sonuc: '', tarih: '', sertifikaNo: '', aciklama: '' };
 
 // Boş tarih "bugün" demektir; sunucu yazar.
-const kalibrasyonGovdesi = (d: KalibrasyonDegeri): KalibrasyonGovdesi => ({
+const kalibrasyonGovdesi = (d: KalibrasyonDegeri & { sonuc: Sonuc }): KalibrasyonGovdesi => ({
   sonuc: d.sonuc,
   ...(d.tarih === '' ? {} : { tarih: d.tarih }),
   sertifikaNo: d.sertifikaNo,
   aciklama: d.aciklama,
 });
+
+const sonucSecili = (d: KalibrasyonDegeri): d is KalibrasyonDegeri & { sonuc: Sonuc } => d.sonuc !== '';
+
+// Uyarı kaydı durdurmaz: ilk basışta gösterilir, ikincisi yazar. Alan değişince uyarı yeniden hesaplanır ve yeniden gösterilir.
+function useKalibrasyonUyarisi(deger: KalibrasyonDegeri, kayitlar: readonly Kayit[]) {
+  const [gosterilen, gosterilenYaz] = useState<KalibrasyonDegeri | null>(null);
+  const uyarilar = kalibrasyonUyarilari(deger, kayitlar, tesisGunu(Date.now()));
+  const acik = gosterilen === deger && uyarilar.length > 0;
+  return { uyarilar: acik ? uyarilar : [], sor: (): boolean => { gosterilenYaz(deger); return uyarilar.length > 0 && !acik; } };
+}
+
+function Uyarilar({ uyarilar }: { uyarilar: readonly string[] }) {
+  return uyarilar.length === 0 ? null : (
+    <div className="tc-form-tam tc-kal-uyari" role="alert">{uyarilar.map((u) => <p key={u}>{u}</p>)}</div>
+  );
+}
 
 // Sunucunun sınırıyla aynı (sunucu/moduller/kalibrasyon/kurallar.ts); asıl denetim sunucudadır, bu yalnız tarih seçiciyi daraltır.
 const ESKI_TARIH_SINIRI_GUN = 3650;
@@ -36,8 +46,8 @@ function KalibrasyonAlanlari({ deger, degistir }: { deger: KalibrasyonDegeri; de
   return (
     <>
       <Secim
-        etiket="Sonuç" required value={deger.sonuc} secenekler={SONUC_SECENEKLERI}
-        onChange={(e) => degistir({ ...deger, sonuc: e.target.value as Sonuc })}
+        etiket="Sonuç" required bosSecenek="Seçiniz" value={deger.sonuc} secenekler={SONUC_SECENEKLERI}
+        onChange={(e) => degistir({ ...deger, sonuc: e.target.value as Sonuc | '' })}
         ipucu={deger.sonuc === 'uygunsuz' ? 'Uygunsuz sonuç aleti kullanım dışı bırakır.' : undefined}
       />
       <Girdi
@@ -86,14 +96,22 @@ function FormKabugu({ baslik, kapat, gonder, yukleniyor, hata, onayMetni, childr
   );
 }
 
-export function KalibrasyonFormu({ aletId, aletNo, kapat }: { aletId: number; aletNo: string; kapat: () => void }) {
+export function KalibrasyonFormu({ aletId, aletNo, kayitlar, kapat }: { aletId: number; aletNo: string; kayitlar: readonly Kayit[]; kapat: () => void }) {
   const [deger, degerYaz] = useState(BOS_KALIBRASYON);
   // Kimlik form açılınca bir kez üretilir: aynı formdan giden her gönderim tek kayıttır.
   const [istekKimligi] = useState(yeniIstekKimligi);
   const komut = useKomut<AletAyrintiCevabi>(`/olcu-aletleri/${aletId}/kalibrasyon-kaydet`, kapat, 'Kayıt eklenemedi', istekKimligi);
+  const uyari = useKalibrasyonUyarisi(deger, kayitlar);
+  const [eksik, eksikYaz] = useState<string | null>(null);
+  const gonder = () => {
+    if (!sonucSecili(deger)) { eksikYaz(SONUC_SECIN); return; }
+    eksikYaz(null);
+    if (!uyari.sor()) komut.gonder(kalibrasyonGovdesi(deger));
+  };
   return (
-    <FormKabugu baslik={`Kalibrasyon kaydet: ${aletNo}`} kapat={kapat} gonder={() => { komut.gonder(kalibrasyonGovdesi(deger)); }} yukleniyor={komut.yukleniyor} hata={komut.hata} onayMetni="Kaydet">
+    <FormKabugu baslik={`Kalibrasyon kaydet: ${aletNo}`} kapat={kapat} gonder={gonder} yukleniyor={komut.yukleniyor} hata={eksik ?? komut.hata} onayMetni={uyari.uyarilar.length > 0 ? 'Yine de kaydet' : 'Kaydet'}>
       <KalibrasyonAlanlari deger={deger} degistir={degerYaz} />
+      <Uyarilar uyarilar={uyari.uyarilar} />
     </FormKabugu>
   );
 }
@@ -122,7 +140,7 @@ export function KayitIptalFormu({ aletId, kayitId, baslik, kapat }: { aletId: nu
       <div className="tc-form-tam">
         <CokSatir
           etiket="İptal nedeni" required value={neden} maxLength={300}
-          ipucu="Kayıt silinmez, iptal edildi diye işaretlenir ve vade hesabından çıkar. Aletin kullanım durumu değişmez; doğru kaydı ayrıca girin."
+          ipucu='Kayıt silinmez, iptal edildi diye işaretlenir ve vade hesabından çıkar. Alet kendiliğinden açılmaz: geçerli uygun kaydı varsa "Aleti yeniden kullanıma al" düğmesi çıkar, yoksa doğru kaydı girin.'
           onChange={(e) => nedenYaz(e.target.value)}
         />
       </div>
@@ -150,6 +168,7 @@ export function AletFormu({ alet, turler, kapat }: { alet: AletDuzenlemesi | nul
   const [periyot, periyotYaz] = useState(String(alet?.periyotGun ?? 365));
   const [ilkVar, ilkVarYaz] = useState(false);
   const [ilk, ilkYaz] = useState(BOS_KALIBRASYON);
+  const uyari = useKalibrasyonUyarisi(ilk, []);
   const komut = useKomut<AletAyrintiCevabi>(
     alet === null ? '/olcu-aletleri' : `/olcu-aletleri/${alet.id}/guncelle`, kapat, 'Alet kaydedilemedi',
   );
@@ -158,24 +177,26 @@ export function AletFormu({ alet, turler, kapat }: { alet: AletDuzenlemesi | nul
   const secenekler = turler.filter((t) => t.aktif || t.id === alet?.turId).map((t) => ({ deger: String(t.id), baslik: t.ad }));
 
   // Boş alan sayıya çevrilince 0 olur; kullanıcı "en az 1 gün" değil "zorunlu" iletisini görsün.
-  const [periyotHatasi, periyotHatasiYaz] = useState<string | null>(null);
+  const [eksik, eksikYaz] = useState<string | null>(null);
 
   const gonder = () => {
     if (periyot.trim() === '') {
-      periyotHatasiYaz('Kalibrasyon periyodu zorunlu.');
+      eksikYaz('Kalibrasyon periyodu zorunlu.');
       return;
     }
-    periyotHatasiYaz(null);
+    if (alet === null && ilkVar && !sonucSecili(ilk)) { eksikYaz(SONUC_SECIN); return; }
+    eksikYaz(null);
+    if (alet === null && ilkVar && uyari.sor()) return;
     const alanlar = { no, turId: Number(turId), ad, olcmeAraligi: aralik, yer, periyotGun: Number(periyot) };
     if (alet !== null) {
       komut.gonder({ ...alanlar, surum: alet.surum } satisfies AletGuncelleGovdesi);
       return;
     }
-    komut.gonder({ ...alanlar, ...(ilkVar ? { ilkKalibrasyon: kalibrasyonGovdesi(ilk) } : {}) } satisfies AletOlusturGovdesi);
+    komut.gonder({ ...alanlar, ...(ilkVar && sonucSecili(ilk) ? { ilkKalibrasyon: kalibrasyonGovdesi(ilk) } : {}) } satisfies AletOlusturGovdesi);
   };
 
   return (
-    <FormKabugu baslik={alet === null ? 'Alet ekle' : `Aleti düzenle: ${alet.no}`} kapat={kapat} gonder={gonder} yukleniyor={komut.yukleniyor} hata={periyotHatasi ?? komut.hata} onayMetni="Kaydet">
+    <FormKabugu baslik={alet === null ? 'Alet ekle' : `Aleti düzenle: ${alet.no}`} kapat={kapat} gonder={gonder} yukleniyor={komut.yukleniyor} hata={eksik ?? komut.hata} onayMetni={ilkVar && uyari.uyarilar.length > 0 ? 'Yine de kaydet' : 'Kaydet'}>
       <Girdi etiket="Alet no" required value={no} maxLength={60} onChange={(e) => noYaz(e.target.value)} />
       <Secim etiket="Tür" required bosSecenek="Seçiniz" value={turId} secenekler={secenekler} onChange={(e) => turYaz(e.target.value)} />
       <Girdi etiket="Ad" value={ad} maxLength={120} onChange={(e) => adYaz(e.target.value)} />
@@ -187,7 +208,7 @@ export function AletFormu({ alet, turler, kapat }: { alet: AletDuzenlemesi | nul
           <IsaretKutusu etiket="İlk kalibrasyon kaydını da ekle" checked={ilkVar} onChange={(e) => ilkVarYaz(e.target.checked)} />
         </div>
       )}
-      {alet === null && ilkVar && <KalibrasyonAlanlari deger={ilk} degistir={ilkYaz} />}
+      {alet === null && ilkVar && <><KalibrasyonAlanlari deger={ilk} degistir={ilkYaz} /><Uyarilar uyarilar={uyari.uyarilar} /></>}
     </FormKabugu>
   );
 }
