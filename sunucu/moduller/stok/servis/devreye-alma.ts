@@ -11,7 +11,7 @@ import {
 import { binde, bindenMetin, birikimliMiktar, elleSarfMahsubu, type GelenOrani, sktGecmisMi } from '../kurallar.ts';
 import { devreyeGonderiminiKapat, devreyeLogoUyarilari } from '../devreye-fisi.ts';
 import * as sorgular from '../sorgular.ts';
-import { fasonYariParcasi } from './dis-akis.ts';
+import { birlesenDallar, fasonYariParcasi } from './dis-akis.ts';
 import { firesizIhtiyac } from './elle-payi.ts';
 import { tersCevir } from './hareket.ts';
 import { aktifKonum, bakiyeDegistir, hareket, kilitliEksik, korumali, siraliKilitle, sktBugun, uretimPartisi } from './ortak.ts';
@@ -189,6 +189,7 @@ async function onSatirlari(db: Db, g: Istek, urunNo: number): Promise<On[]> {
   const satirlar: On[] = [];
   for (const o of g.onler) {
     const { birlesme, parcalar } = await onParcalari(db, g, urunNo, o);
+    const dallar = birlesme && o.fason ? await birlesenDallar(db, g.uretimEmriId, urunNo, o.isEmriId) ?? [] : [];
     for (const p of parcalar) {
       const m = await malzemeOzeti(db, p.malzemeId);
       const ortak = {
@@ -196,12 +197,13 @@ async function onSatirlari(db: Db, g: Istek, urunNo: number): Promise<On[]> {
         statuId: p.statuId, istasyonId: o.istasyonId, statuAd: p.statuId === null ? null : statuAdlari.get(p.statuId) ?? null, yetmeyen: null, kaynaklar: [],
       };
       if (birlesme) {
-        // Hesaplanamayan adedi kişi dal başına yazar; giriş adımın kendi istasyonunadır.
+        // Hesaplanamayan adedi kişi dal başına yazar; giriş adımın kendi istasyonunadır. Fasona giden parça dalının istasyonunda bekler (5057).
         const adet = g.secim.onler.get(`${String(o.isEmriId)}:${String(p.opNo)}`) ?? null;
-        const yer = await girisYeri(db, o.istasyonId);
+        const istasyonId = o.fason ? dallar.find((d) => d.dalOp === p.opNo)?.istasyonId ?? null : o.istasyonId;
+        const yer = await girisYeri(db, istasyonId);
         satirlar.push({
-          ...ortak, yon: 'eksik', onerilen: null, adet, miktar: adet === null ? null : bindenMetin(planMiktari(p, adet)), olmali: null, var: null, konum: yer,
-          uyarilar: [BIRLESME], engel: yer === null ? ISTASYONSUZ : null,
+          ...ortak, istasyonId, yon: 'eksik', onerilen: null, adet, miktar: adet === null ? null : bindenMetin(planMiktari(p, adet)), olmali: null, var: null, konum: yer,
+          uyarilar: [BIRLESME, ...await gidisUyarisi(db, g, p, o, (n) => planMiktari(p, n))], engel: yer === null ? ISTASYONSUZ : null,
         });
         continue;
       }
