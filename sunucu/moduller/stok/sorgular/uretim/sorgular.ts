@@ -604,7 +604,7 @@ export async function emrinStatuCevirmeleri(
   db: Db, a: { uretimEmriId: number; malzemeId: number; konumId: number; partiId: number | null; kaynakStatuId: number | null; hedefStatuId: number | null; hedefKalite: KaliteDurumu },
 ): Promise<{ ileri: { miktar: string; kaynakKalite: KaliteDurumu }[]; geriCevrilen: string }> {
   const p = [a.uretimEmriId, a.malzemeId, a.konumId, a.partiId === null ? null : await eskiPartileriyle(db, a.partiId), a.kaynakStatuId, a.hedefStatuId, a.hedefKalite];
-  const kosul = `h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id = $3 AND h.hedef_konum_id = $3
+  const kosul = `h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.hedef_konum_id = $3
     AND CASE WHEN $4::int[] IS NULL THEN h.parti_id IS NULL ELSE h.parti_id = ANY($4::int[]) END`;
   const ileri = await db.sorgu<{ miktar: string; kaynakKalite: KaliteDurumu }>(
     `SELECT h.miktar::text AS miktar, COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaynakKalite" FROM stok_hareketi h
@@ -612,7 +612,7 @@ export async function emrinStatuCevirmeleri(
       ORDER BY h.id DESC`, p);
   const geri = await db.tek<{ m: string }>(
     `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
-      WHERE ${kosul} AND h.kaynak_statu_id IS NOT DISTINCT FROM $6::int AND h.hedef_statu_id IS NOT DISTINCT FROM $5::int AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $7`, p);
+      WHERE ${kosul} AND h.kaynak_konum_id = $3 AND h.kaynak_statu_id IS NOT DISTINCT FROM $6::int AND h.hedef_statu_id IS NOT DISTINCT FROM $5::int AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $7`, p);
   return { ileri, geriCevrilen: geri!.m };
 }
 // 4883: konumda bu hâldeki parçadan her emrin payı: emrin buraya getirdiği (çevirme, taşıma, geri alma) eksi buradan çıkardığı ve yola verdiği.
@@ -632,16 +632,20 @@ export const statudekiEmirPaylari = (db: Db, a: { malzemeId: number; konumId: nu
               WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.kaynak_konum_id = $2 AND t.statu_id IS NOT DISTINCT FROM $3::int AND t.uretim_emri_id IS NOT NULL) x
               GROUP BY x.emir, x.parti) n
       GROUP BY n.emir`, [a.malzemeId, a.konumId, a.statuId]);
-// 4883: emrin adım hâline çevirdiği net miktar, istasyon başına.
+// 4883: emrin adım hâline çevirdiği net miktar, istasyon başına. Parça çevrildikten sonra durduğu yere yazılır: önceki istasyondan doğrudan
+// alınan parça aynı harekette yer de değiştirir.
 export const emrinNetCevirmeleri = (
   db: Db, a: { uretimEmriId: number; malzemeId: number; kaynakStatuId: number | null; hedefStatuId: number | null },
 ): Promise<{ konumId: number; miktar: string }[]> => db.sorgu(
-  `SELECT h.kaynak_konum_id AS "konumId", sum(CASE WHEN h.hedef_statu_id IS NOT DISTINCT FROM $4::int THEN h.miktar ELSE -h.miktar END)::text AS miktar
-     FROM stok_hareketi h
-    WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id = h.hedef_konum_id
-      AND ((h.kaynak_statu_id IS NOT DISTINCT FROM $3::int AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int)
-        OR (h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int))
-    GROUP BY h.kaynak_konum_id`, [a.uretimEmriId, a.malzemeId, a.kaynakStatuId, a.hedefStatuId]);
+  `SELECT c.konum AS "konumId", sum(c.miktar)::text AS miktar FROM (
+     SELECT h.hedef_konum_id AS konum, h.miktar FROM stok_hareketi h
+      WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id IS NOT NULL AND h.hedef_konum_id IS NOT NULL
+        AND h.kaynak_statu_id IS NOT DISTINCT FROM $3::int AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int
+     UNION ALL
+     SELECT h.kaynak_konum_id, -h.miktar FROM stok_hareketi h
+      WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id IS NOT NULL AND h.hedef_konum_id IS NOT NULL
+        AND h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int) c
+    GROUP BY c.konum`, [a.uretimEmriId, a.malzemeId, a.kaynakStatuId, a.hedefStatuId]);
 // Sayım düşünce geri alınabilecek çıkış; onayliEksi: istasyonda yetmeyen girdinin onaylı eksi çıkışı (4492: açık eksi önce kapanır).
 export interface GeriAlinacakCikis { id: number; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; onayliEksi: boolean }
 // 4492: emrin bu istasyonda kaynak statüden adım statüsüne onaylı eksiyle çevirdiği partisiz miktar, aynı yerde partisiz geri çevrilen düşülmüş
