@@ -1522,20 +1522,22 @@ export function tasinanAdet(tasinan: bigint, adet: number, birimMiktar: string, 
 // 5027: parça parça hareketin miktarı toplamın farkıdır; ayrı ayrı yuvarlanmış (eski) hareketler ise hareket başına bir binde kadar kayar.
 // Pay bu kaymadır (onda bir binde), yarım parçayı aşmaz: gerçekten eksik parça var görünmez. Üç haneli birimde yuvarlama yoktur, pay sıfırdır.
 function kayma(birimMiktar: string, hareket: number): bigint {
-  const onBinde = onBindeOku(birimMiktar);
-  if (hareket <= 0 || onBinde <= 0n || onBinde % 10n === 0n) return 0n;
+  const b = birimOku(birimMiktar);
+  if (hareket <= 0 || b.onBinde <= 0n || b.onBinde % (10n * b.payda) === 0n) return 0n;
   const pay = BigInt(hareket) * 10n;
-  return pay < onBinde / 2n ? pay : onBinde / 2n;
+  const yarim = b.onBinde / (2n * b.payda);
+  return pay < yarim ? pay : yarim;
 }
 export const yuvarlamaPayi = (birimMiktar: string, hareket: number): bigint => kayma(birimMiktar, hareket) / 10n;
 // Miktarın karşıladığı tam adet. Adedin miktarı toplamda yukarı yuvarlanır; bir adedin yuvarlanmışına bölmek kesirli birimde adet düşürür.
 export function tamAdetSayisi(miktar: bigint, birimMiktar: string, hareket = 0): bigint {
-  const onBinde = onBindeOku(birimMiktar);
-  return miktar <= 0n || onBinde <= 0n ? 0n : (miktar * 10n + kayma(birimMiktar, hareket)) / onBinde;
+  const { onBinde, payda } = birimOku(birimMiktar);
+  return miktar <= 0n || onBinde <= 0n ? 0n : ((miktar * 10n + kayma(birimMiktar, hareket)) * payda) / onBinde;
 }
 // 5027: hurda, hasar ve red aşağı yuvarlanır; küsurat sağlamda kalır, sonraki adımın sayımı eksik malzemeyle durmaz.
 export function kayipMiktari(adetBinde: bigint, birimMiktar: string, onceki = 0n): bigint {
-  const taban = (a: bigint): bigint => (a * onBindeOku(birimMiktar)) / 10000n;
+  const { onBinde, payda } = birimOku(birimMiktar);
+  const taban = (a: bigint): bigint => (a * onBinde) / (10000n * payda);
   return taban(onceki + adetBinde) - taban(onceki);
 }
 // 5027: firmadan çıkacak miktar. Gereken bulunandan çoksa bulunan çıkar (adedi tamAdetSayisi sınırlar); firmadaki son parçalar da
@@ -1545,8 +1547,8 @@ export function firmadanCikan(g: { gereken: bigint; firmada: bigint; sonu: boole
   return artan <= 0n || (g.sonu && artan <= yuvarlamaPayi(g.birim, g.hareket)) ? (g.firmada > 0n ? g.firmada : 0n) : g.gereken;
 }
 export function adetMiktari(adetBinde: bigint, birimMiktar: string, bolen = 1, onceki = 0n): bigint {
-  const b = BigInt(Math.max(1, bolen));
-  const onBinde = onBindeOku(birimMiktar);
+  const { onBinde, payda } = birimOku(birimMiktar);
+  const b = BigInt(Math.max(1, bolen)) * payda;
   const tavan = (a: bigint): bigint => (a * onBinde + 10000n * b - 1n) / (10000n * b);
   const o = onceki > 0n ? onceki : 0n;
   return tavan(o + adetBinde) - tavan(o);
@@ -1574,6 +1576,25 @@ function onBindeOku(birimMiktar: string): bigint {
   if (!p) throw new Error(`Reçete miktarı biçimi geçersiz: ${birimMiktar}`);
   return BigInt(p[1] ?? '0') * 10000n + BigInt((p[2] ?? '').padEnd(4, '0'));
 }
+// 5064: fasona giden parçanın birimi dal çarpanıyla tam ondalık olmayabilir (3 parçaya 2 kg). Yuvarlanırsa adetle çarpımı eldekini aşar, son
+// parça gidemez; bu yüzden "2.0000/3" biçiminde kesir olarak taşınır. Kesirsiz miktar da geçerli birimdir.
+const birimOku = (birim: string): { onBinde: bigint; payda: bigint } => {
+  const [miktar = '', payda = '1'] = birim.split('/');
+  return { onBinde: onBindeOku(miktar), payda: BigInt(payda) };
+};
+export const birimSayisi = (birim: string): number => { const b = birimOku(birim); return Number(b.onBinde) / 10000 / Number(b.payda); };
+const birimMetni = (onBinde: bigint, payda: bigint): string => {
+  const m = (x: bigint): string => `${String(x / 10000n)}.${String(x % 10000n).padStart(4, '0')}`;
+  return onBinde % payda === 0n ? m(onBinde / payda) : `${m(onBinde)}/${String(payda)}`;
+};
+// Adımın bir adedine öncülden giren stok miktarı: reçete miktarı, dal çarpanı bölenine bölünür, öncülle adımın çarpan oranıyla çarpılır.
+export const gelenBirimi = (miktar: string, bolen: number | undefined, oran: GelenOrani | undefined): string =>
+  birimMetni(onBindeOku(miktar) * BigInt(oran?.pay ?? 1), BigInt(Math.max(1, bolen ?? 1)) * BigInt(oran?.payda ?? 1));
+// Oranlı adette sayım planı bindelik adedi aşağı yuvarlar (oranliAdet); kesirli birimin miktarından bu kadar ayrılabilir.
+export const planPayi = (birim: string, hareket: number): bigint => {
+  const { onBinde, payda } = birimOku(birim);
+  return yuvarlamaPayi(birim, hareket) + (payda === 1n ? 0n : onBinde / 10000n + 1n);
+};
 const onBindeCarp = (adetBinde: bigint, onBinde: bigint): bigint => (adetBinde * onBinde + 9999n) / 10000n;
 
 // Başlatmadan önce adımın girdileri (kart #1289): istasyonda en az bir adetlik girdi yoksa eksiktir. İstenecek, emrin bütün adedi
