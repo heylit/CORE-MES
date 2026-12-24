@@ -190,11 +190,44 @@ describe('CncYeni', () => {
       await vi.waitFor(() => { expect(secimGovdesi()).toBeTruthy(); }, { timeout: 5000 });
     }, 20000);
 
-    it('görünümün işlemediği tuş (Tab, Shift) ve yalnız bakmak kayıt yazmaz', async () => {
+    it.each([['.tc-ck-hz-cark', {}], ['.tc-ck-hz-sahne', { shiftKey: true }], ['.tc-ck-hz-sahne', {}]])('Hazırlık program adımında tekerlekle değişen seçim gönderilir: %s', async (hedef, ek) => {
+      const DURUM = 'cnc-kurulum-motoru.v1';
+      vi.stubGlobal('ResizeObserver', class { observe() { /* yok */ } unobserve() { /* yok */ } disconnect() { /* yok */ } });
+      sunucuKur(YONETICI, [EMIR, { anahtar: DURUM, bicim: 'json', surum: 3, deger: { prep: { done: {}, src: 'sh', qty: 10, stk: null, cat: {}, fin: null, at: 1 } } }], { yazabilir: true, hazirlikOnaylayabilir: false });
+      ac('/cnc-kurulum/yeni/hazirlik');
+      await vi.waitFor(() => { expect(document.querySelector('.tc-ck-hz-cark')).toBeTruthy(); }, { timeout: 15000 });
+      expect(document.querySelector('.tc-ck-hz-cark')!.className).not.toContain('kilitli');
+      await bekle(200);
+      const el = document.querySelector(hedef)!;
+      fireEvent.wheel(el, { deltaY: 120, ...ek });
+      await vi.waitFor(() => { expect(vi.mocked(fetch).mock.calls.some(([, i]) => typeof i?.body === 'string' && i.body.includes(DURUM))).toBe(true); }, { timeout: 4000 });
+    }, 30000);
+
+    it('sekme ilk kez Kurulum adresinde açılınca hazırlık cevabı alınamasa da ekran çizilir ve tekerlek çalışır', async () => {
+      const { K } = await import('./kurulum/satirlar.ts');
+      K.defs = [];
+      await kurulumAc();
+      fireEvent.wheel(document.querySelector('.tc-ck-sahne')!, { deltaY: 120 });
+      await vi.waitFor(() => { expect(secimGovdesi()).toBeTruthy(); }, { timeout: 5000 });
+    }, 20000);
+
+    it('Kurulum ekranında yatay tekerlekle değişen tezgâh gönderilir', async () => {
+      sunucuKur(YONETICI, [EMIR], undefined, [...TEZGAHLAR, { ...TEZGAHLAR[0]!, makineId: 8, kod: 'X-02' }]);
+      ac('/cnc-kurulum/yeni/kurulum');
+      await screen.findByRole('button', { name: 'Yazdır' }, { timeout: 10000 });
+      fireEvent.wheel(document.querySelector('.tc-ck-sahne')!, { deltaX: 120 });
+      await vi.waitFor(() => { expect(vi.mocked(fetch).mock.calls.some(([, i]) => typeof i?.body === 'string' && i.body.includes('cnc-kurulum-motoru.v1'))).toBe(true); }, { timeout: 5000 });
+    }, 20000);
+
+    it('görünümün işlemediği tuş (Tab, Shift) bekleyen değişikliği yazdırmaz; işlediği tuş yazdırır', async () => {
       const istekler = await kurulumAc();
+      const { secimIsaretle } = await import('./veri.ts');
+      secimIsaretle('machine');
       for (const key of ['Tab', 'Shift', 'q']) fireEvent.keyDown(document.body, { key });
       await bekle(1200);
       expect(yazmalar(istekler)).toEqual([]);
+      fireEvent.keyDown(document.body, { key: 'Enter' });
+      await vi.waitFor(() => { expect(secimGovdesi()).toBeTruthy(); }, { timeout: 5000 });
     }, 20000);
 
     it('yazma işlemi olmayan kişide tuş kayıt yazmaz', async () => {
