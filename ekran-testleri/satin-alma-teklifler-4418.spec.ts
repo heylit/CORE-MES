@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { acilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, kesilenBasliklar, tasmaOlc, test } from './ortak.ts';
 import { AYARLAR, TALEPLER, TALEPLER_FIYATSIZ, TEDARIKCILER } from './satin-alma-teklifler-4418.veri.ts';
+import { ciftCizgiler } from './tablo-cizgi-olcu.ts';
 
 // 4418: Teklifler listesi ve teklif toplama sayfası 360, 768 ve 1280'de; geri dönüş, onaycı ve fiyat görmeyen hesap.
 // Açılış cevabı sentetiktir (ORN-) ve sözleşmeye karşı doğrulanır; yazma uçları çağrılmaz.
@@ -85,6 +86,7 @@ test.describe('4418 Teklifler ve teklif toplama: satın almacı', () => {
     await expect(tablo).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('button', { name: 'Karşılaştır ve seç' })).toHaveCount(0);
     await tasmaYok(page);
+    expect(await ciftCizgiler(page.locator('.sa-teklif-toplama .tc-tablo-kap').filter({ has: tablo }))).toEqual([]);
     // Dar ekranda ölçüt adı sabit Kalem sütununda görünür (Ölçüt sütunu gizli).
     if ((page.viewportSize()?.width ?? 0) < 600) await expect(tablo.locator('.sa-tt-olcut-dar', { hasText: 'Birim fiyat' }).first()).toBeVisible();
     else await expect(tablo.getByRole('columnheader', { name: 'Ölçüt' })).toBeVisible();

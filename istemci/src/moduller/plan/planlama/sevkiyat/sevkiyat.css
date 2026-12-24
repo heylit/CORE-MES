@@ -20,6 +20,7 @@
 .tc-pyv-tablo td { vertical-align: top; }
 .tc-pyv-tablo th { white-space: normal; }
 .tc-pyv-tablo tr[data-ton='hata'] td:first-child { box-shadow: inset var(--b-1) 0 0 var(--stop); }
+.tc-pyv-tablo tr:has(+ tr[data-ton='toplam']) { --satir-cizgi: 0; }
 .tc-pyv-tablo tr[data-ton='toplam'] td { border-top: var(--cizgi-kalin) solid var(--edge2); }
 .tc-tablo-kap[data-kip='kart'] .tc-pyv-kirilmaz { white-space: normal; }
 
