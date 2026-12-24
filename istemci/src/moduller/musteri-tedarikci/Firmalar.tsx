@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import type { FirmaListesiCevabi, FirmaSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Simge, Tablo, kayitIziSutunu, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -148,6 +148,8 @@ export function Firmalar() {
 
   const crmIdleri = (firmalar.data?.satirlar ?? []).filter((f) => f.logoKayitNo !== null && crmSorulur(f)).map((f) => f.id);
   const crm = useLogoCrm(crmIdleri);
+  // Telefonda kart bütün alanları göstermeyi sürdürür; öteki ekranda tablo karta dönmez, yana kayar.
+  const telefon = useTelefon();
   const logo = logoSutunu(yazabilir ? (f) => baglananYaz(f.id) : null, crm);
   // 4524 D0: başka modülün tedarikçi sütunları (firma-yuvasi.ts) yalnız müşteri olmayan satırları alır; Müşteriler listesinde çizilmez.
   const islemler = useOturum().data?.islemler ?? [];
@@ -158,7 +160,7 @@ export function Firmalar() {
   const ekVar = ekSutunlar.length > 0 && menu.tur !== 'musteri';
   const dusen = new Set(ekVar ? ['adres', 'konum', ...(menu.tur === 'tedarikci' ? ['tur'] : [])] : []);
   const tabanSutunlar = SUTUNLAR.filter((s) => !dusen.has(s.anahtar));
-  const sutunlar = [...tabanSutunlar.slice(0, 4), logo, ...tabanSutunlar.slice(4), ...(menu.tur === 'musteri' ? [] : ekSutunlar)];
+  const sutunlar = [...tabanSutunlar.slice(0, 4), logo, ...tabanSutunlar.slice(4), ...(menu.tur === 'musteri' ? [] : ekSutunlar), kayitIziSutunu((f: FirmaSatiri) => f.iz)];
   // Pasif kategori ve sektör süzgeçte sunulmaz; adresten gelen seçili değer listede kalır (seçim kaybolmasın).
   const secenek = useSiniflandirmaSecenekleri();
   const kategoriSecenekleri = TUR_SIRASI.flatMap((t) => (secenek.data?.kategoriler ?? [])
@@ -209,6 +211,7 @@ export function Firmalar() {
           <div className={ekVar ? 'tc-mt-ek-sutunlu' : undefined}>
             <Tablo
               etiket="Firmalar"
+              kip={telefon ? 'uyarlanir' : 'kaydir'}
               sutunlar={sutunlar}
               satirlar={firmalar.data?.satirlar ?? []}
               satirAnahtari={(f) => f.id}

@@ -24,7 +24,7 @@ const alani = (c: Cevap): unknown => (c.govde as { alan?: unknown } | undefined)
 // FNS-48: firma uçlarında ve disari.ts'te olabilecek alanların tamamı; bakiye, risk ya da tutar yok.
 const FIRMA_ALANLARI = ['ad', 'adres', 'aktif', 'boylam', 'ePosta', 'enlem', 'eskiKod', 'fason', 'guncelleme', 'id', 'il', 'ilce', 'kisaltma', 'kod', 'logoCariKodu', 'logoCrmKodu', 'logoGonderimDurumu', 'logoKayitNo', 'musteriSinifi', 'olusturma', 'paraBirimi', 'postaKodu', 'surum', 'telefon', 'tur', 'ulkeKodu', 'vadeGunu', 'vergiDairesi', 'vergiNo'];
 const RAKAM_ADI = /bakiye|tutar|risk|borc|alacak|toplam|limit/i;
-const LISTE_EKI = ['adresSayisi', 'koordinatli', 'kategoriOzeti'];
+const LISTE_EKI = ['adresSayisi', 'koordinatli', 'kategoriOzeti', 'iz'];
 
 describe('müşteri ve tedarikçi firma kartı (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;

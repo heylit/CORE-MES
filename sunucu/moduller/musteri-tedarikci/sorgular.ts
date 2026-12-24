@@ -71,6 +71,13 @@ export function firmaSatirlari(db: Db, s: FirmaSuzgeci, siralama: string, dilim:
     [...suzgecParametreleri(s), dilim.sinir, dilim.atla],
   );
 }
+export function firmaIzleri(
+  db: Db, idler: readonly number[],
+): Promise<{ id: number; acanId: number; acilis: string; duzenleyenId: number | null; duzenleme: string | null }[]> {
+  return db.sorgu(
+    `SELECT id, olusturan_id AS "acanId", ${zamanMetni('olusturma')} AS acilis, guncelleyen_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme
+       FROM musteri_tedarikci_firma WHERE id = ANY($1::int[])`, [idler]);
+}
 export const firmaSiralamasi = (istek: { sirala?: FirmaSiralamasi | undefined; yon?: 'artan' | 'azalan' | undefined }): string =>
   siralamaSql(FIRMA_SIRALAMA, istek);
 

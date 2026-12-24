@@ -18,7 +18,7 @@ import type {
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { TESIS_SAAT_DILIMI, tesisGunu } from '#paylasilan/zaman.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import { izleriEkle, kisiAdlari } from '../kisiler/disari.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { HARITA_FIRMA_SINIRI, LOGO_CARI_SONUC_SINIRI, firmaKimligi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type {
@@ -84,7 +84,10 @@ export function firmalariListele(db: Db, sorgu: ListeSorgusu): Promise<SayfaliLi
   const siralama = sorgular.firmaSiralamasi(sorgu);
   return sayfaliListe(sorgu, {
     say: () => sorgular.firmaSay(db, suzgec),
-    satirlar: async (dilim) => kategoriOzetiEkle(db, await sorgular.firmaSatirlari(db, suzgec, siralama, dilim)),
+    satirlar: async (dilim) => {
+      const satirlar = await kategoriOzetiEkle(db, await sorgular.firmaSatirlari(db, suzgec, siralama, dilim));
+      return izleriEkle(db, satirlar, await sorgular.firmaIzleri(db, satirlar.map((f) => f.id)));
+    },
   });
 }
 

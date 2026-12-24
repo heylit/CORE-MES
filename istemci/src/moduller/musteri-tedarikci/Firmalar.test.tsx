@@ -22,6 +22,7 @@ const SATIR_A = {
   id: 10, kod: 'M-001', ad: 'Ornek Musteri Ltd', tur: 'musteri', fason: false, vergiNo: '1111111111', il: 'Ornek Il', aktif: true,
   logoCariKodu: 'LOGO-1', logoKayitNo: 5, adresSayisi: 2, koordinatli: true,
   kategoriOzeti: { ilkler: [{ tur: 'hizmet', kod: 'isil', ad: 'Isıl işlem' }, { tur: 'hammadde', kod: 'metal', ad: 'Metal' }], toplam: 3 },
+  iz: { acan: { ad: 'Ornek Acan', zaman: '2026-12-01T10:00:00+03:00' }, duzenleyen: { ad: 'Ornek Duzenleyen', zaman: '2026-12-02T11:30:00+03:00' } },
 } satisfies FirmaSatiri;
 const SATIR_B = {
   id: 11, kod: null, ad: 'Ornek Fason Atolye', tur: 'tedarikci', fason: true, vergiNo: null, il: null, aktif: true,
@@ -167,6 +168,26 @@ describe('Firma listesi', () => {
     await screen.findByText('Ornek Musteri Ltd');
     expect(screen.getByText(baslik)).toBeTruthy();
     expect(listeIstekleri(istekler)[0]!.yol).toContain(beklenen);
+  });
+
+  it.each(['/musteri-tedarikci', '/musteri-tedarikci/musteriler', '/musteri-tedarikci/tedarikciler', '/musteri-tedarikci/fason'])('5047: %s firmayı açanı ve son düzenleyeni gösterir', async (adres) => {
+    sunucuKur(OKUYUCU);
+    ac(adres);
+    await screen.findByText('Ornek Musteri Ltd');
+    expect(screen.getByRole('columnheader', { name: /Açan \/ düzenleyen/ })).toBeTruthy();
+    expect(screen.getByText('Ornek Acan')).toBeTruthy();
+    expect(screen.getByText('Ornek Duzenleyen')).toBeTruthy();
+  });
+
+  it('5047: telefonda kart bütün alanları ve açanı gösterir', async () => {
+    vi.stubGlobal('matchMedia', (sorgu: string) => ({ matches: sorgu.includes('max-width'), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      sunucuKur(OKUYUCU);
+      ac('/musteri-tedarikci');
+      await screen.findByText('Ornek Musteri Ltd');
+      expect(document.querySelector('.tc-tablo-kap[data-kompakt]')).toBeNull();
+      expect(screen.getByText('Ornek Acan')).toBeTruthy();
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('ana sayfa tür ve fason süzgeci göndermez', async () => {
