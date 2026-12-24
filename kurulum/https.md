@@ -40,9 +40,15 @@ sunucu bilgisi taşımaz.
 1. **İç DNS:** kurumun DNS sunucusunda yalnız `mes.sirket.example` için ayrı bir bölge açılır; adı boş A kaydı CORE sunucusunun iç IP'sini gösterir.
    Bütün `sirket.example` içeride açılmaz (web sitesi ve e-posta içeriden çözülmez olur). İnternet DNS'ine A kaydı girilmez, güvenlik duvarında
    yönlendirme açılmaz.
-2. **Sertifika:** Let's Encrypt gibi bir otoriteden DNS doğrulamasıyla (DNS-01) alınır; bu yöntemde sunucunun internetten görünmesi gerekmez.
-   Aracı CORE sunucusu değil, internete çıkabilen ayrı bir bilgisayar çalıştırır: CORE sunucusu internete çıkmaz. DNS sağlayıcısının anahtarına
-   yalnız `_acme-challenge` kaydını yazma yetkisi verilir ve anahtar CORE sunucusuna konmaz.
+2. **Sertifika:** ücretli bir otoriteden, tek ad için (`mes.sirket.example`) alınır. İstek ve gizli anahtar CORE sunucusunda OpenSSL ile üretilir;
+   anahtar sunucudan çıkmaz, otoriteye yalnız istek dosyası (`.csr`) gider:
+   ```powershell
+   $openssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
+   New-Item -ItemType Directory -Force D:\TMIV2-SERTIFIKA\yeni | Out-Null; Set-Location D:\TMIV2-SERTIFIKA\yeni
+   & $openssl req -newkey rsa:2048 -nodes -keyout mes-key.pem -out mes.csr -subj "/CN=mes.sirket.example" -addext "subjectAltName=DNS:mes.sirket.example"
+   ```
+   Otorite alan adının şirkete ait olduğunu DNS kaydıyla (TXT ya da CNAME) doğrular; kaydı alan adını yöneten kişi ekler. Bu yöntemde sunucunun
+   internetten görünmesi gerekmez.
 3. **Dosyalar:** sertifika ile ara sertifikanın birlikte durduğu dosya (zincir) ve parolasız gizli anahtar, PEM olarak sunucuda yeni bir klasöre
    konur; klasörü yalnız servis hesabı ve yöneticiler okur. Ara sertifikası olmayan dosya kullanılmaz: bazı telefonlar uyarı verir.
    ```
@@ -50,9 +56,16 @@ sunucu bilgisi taşımaz.
    TMIV2_HTTPS_ANAHTAR=D:\TMIV2-SERTIFIKA\genel\mes-key.pem
    ```
    Sertifika yalnız açılışta okunur: uygulama yeniden başlatılır.
-4. **Yenileme:** genel sertifikanın süresi kısadır (en çok birkaç ay), elle yenilemek unutulur. Ayrı bilgisayar kendiliğinden yeniler; sunucudaki
-   zamanlanmış görev yeni dosyaları oradan alır ve mesai dışında uygulamayı yeniden başlatır. Dosyayı sunucu çeker; öteki bilgisayara sunucuda yazma
-   yetkisi verilmez. Bitiş Güvenlik Merkezi > Durum > Sunucu durumu kartında görünür, son 30 günde uyarı verir; kartı izleyen kişi belirlenir.
+4. **Yenileme elledir** (kullanıcı kararı 24.12.2026). 15 Mart 2027'den sonra verilen sertifika en çok 100 gün geçerlidir: yılda en az dört kez
+   yenilenir. Yıllık satın almak bunu değiştirmez, ödenen süre içinde sertifika yeniden verilir. Bitişten 30 gün önce Güvenlik Merkezi > Durum >
+   Sunucu durumu kartı uyarır; yenileyecek kişi ve yedeği belirlenir, tarihler takvime yazılır. Her yenilemede:
+   1. 2. adımdaki komutla yeni anahtar ve istek üretilir, otoriteden sertifika yeniden istenir, istenirse DNS doğrulaması yinelenir.
+   2. Gelen sertifika ile ara sertifika tek dosyada (`mes-chain.pem`, sunucu sertifikası üstte) birleştirilir.
+   3. Kullanılan klasörün kopyası alınır, iki dosya mesai dışında aynı yollara konur, uygulama yeniden başlatılır.
+   4. Başka bir bilgisayardan ve bir telefondan adres açılır; kartta yeni bitiş tarihi görülür. Açılmazsa kopya geri konur.
+
+   Süre geçerse herkes tarayıcı uyarısı görür, telefondaki uygulama açılmayabilir. Yük büyürse DNS doğrulamasıyla kendiliğinden yenileyen ayrı bir
+   bilgisayara geçilir; CORE sunucusu bunun için de internete çıkmaz.
 
 ### Eski adresten geçiş
 
@@ -63,7 +76,7 @@ sunucu bilgisi taşımaz.
 - `TMIV2_DIS_BEKCI_VEKIL` yalnız özel IP ya da tek parçalı ad kabul eder; yeni ad yazılırsa dış bekçi hata verip durur. Satır boş bırakılır
   (sunucu yine yoklanır, HTTPS kapısı yoklanmaz).
 - Geri dönüş: `.env`'deki iki satır eski dosyalara çevrilir, uygulama yeniden başlatılır. Eski sertifika dosyaları ve DNS kaydı, yeni sertifika
-  bir kez kendiliğinden yenilenene kadar saklanır.
+  bir kez yenilenene kadar saklanır.
 
 ## Telefona kök sertifika yükleme (yalnız deneme sertifikası)
 
