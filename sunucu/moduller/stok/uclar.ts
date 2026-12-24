@@ -19,7 +19,7 @@ import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import { z } from 'zod';
 import {
   araCevabi, araSorgusu, sayimBekleyenlerCevabi, yerlesimCevabi, yerlesimKaydetGovdesi, adimToplaGovdesi, toplamaAcGovdesi, toplamaAdimParametresi, toplamaAyrintiCevabi, toplamaKapatGovdesi, toplamalarCevabi, toplamalarSorgusu,
-  fisAyrintiCevabi, fisCevabi, fislerCevabi, fislerSorgusu, kodCozCevabi, kodCozSorgusu, okutCozCevabi, kisiKoduCevabi, sepetCevabi, sepetDegistirGovdesi, sepetEkleGovdesi, sepetTeslimCevabi, stoktanDusGovdesi, teslimGovdesi,
+  fisAyrintiCevabi, fisCevabi, fislerCevabi, fislerSorgusu, kodCozCevabi, kodCozSorgusu, okutCozCevabi, kisiKoduCevabi, sepetCevabi, sepetDegistirGovdesi, sepetDevralGovdesi, goturulecekCevabi, sepetEkleGovdesi, sepetTeslimCevabi, stoktanDusGovdesi, teslimGovdesi,
   istekTeslimGovdesi, stokOzetiCevabi, malzemeIstegiCevabi, malzemeIstekleriCevabi, malzemeIstekleriSorgusu,
   istasyonSepetiCevabi, istasyonSepetiSorgusu, istasyonSepetleriCevabi, istasyonEtiketleriCevabi, istasyonSepetleriSorgusu, gelecekSepetCevabi, isMalzemeleriCevabi, isMalzemesiIsteGovdesi, sepettenCekGovdesi, uretimHazirligiCevabi, uretimHazirligiGovdesi, istekAcGovdesi, istekMalzemeleriCevabi, istekMalzemeSorgusu, teslimAlGovdesi, teslimCevabi, teslimGonderGovdesi, teslimKutusuCevabi, teslimReddetGovdesi, yerdekiStokCevabi, yerdekiStokSorgusu,
   istekKabulGovdesi, istekReddetGovdesi, malzemeYerleriSorgusu, malzemeYerleriCevabi, okutarakAlSorgusu, okutarakAlCevabi, okutarakAlGovdesi, itirazGovdesi,
@@ -323,8 +323,11 @@ export const uclar = [
   // Okut ve sepet. Sepet kişinindir; teslim tek işlemde fiş yazar (DEP-40). Konuma teslim taşımadır, stoktan düşme çıkıştır.
   uc({ yontem: 'GET', yol: '/stok/kod-coz', yetki: OKUMA, sorgu: kodCozSorgusu, cevap: kodCozCevabi, isle: ({ db, sorgu }) => s.kodCoz(db, sorgu.kod) }),
   uc({ yontem: 'GET', yol: '/stok/sepet', yetki: 'stok.istek', cevap: sepetCevabi, isle: ({ db, kullanici }) => s.sepet(db, kullanici.id) }),
-  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/sepet/satir-ekle', yetki: 'stok.istek', govde: sepetEkleGovdesi, cevap: sepetCevabi, isle: ({ db, kullanici, govde }) => s.sepeteEkle(db, kullanici.id, govde) }),
-  uc({ yontem: 'POST', yol: '/stok/sepet/satirlar/:id/degistir', yetki: 'stok.istek', parametre: kimlikParametresi, govde: sepetDegistirGovdesi, cevap: sepetCevabi, isle: ({ db, kullanici, parametre, govde }) => s.sepetSatiriDegistir(db, kullanici.id, parametre.id, govde.miktar) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/sepet/satir-ekle', yetki: 'stok.istek', govde: sepetEkleGovdesi, cevap: sepetCevabi, isle: ({ db, kullanici, govde }) => s.sepeteEkle(db, kullanici, govde) }),
+  // Depocunun arabası (4868): başkasının arabasındaki isteği devralma ve götürülecekler listesi depo işidir.
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/sepet/satirlar/:id/devral', yetki: 'stok.transfer', parametre: kimlikParametresi, govde: sepetDevralGovdesi, cevap: sepetCevabi, isle: ({ db, kullanici, parametre, govde }) => s.arabadanDevral(db, kullanici, parametre.id, Number(govde.kisiId)) }),
+  uc({ yontem: 'GET', yol: '/stok/goturulecekler', yetki: 'stok.transfer', cevap: goturulecekCevabi, isle: ({ db, kullanici }) => s.goturulecekler(db, kullanici) }),
+  uc({ yontem: 'POST', kilitlenmedeYinele: true, yol: '/stok/sepet/satirlar/:id/degistir', yetki: 'stok.istek', parametre: kimlikParametresi, govde: sepetDegistirGovdesi, cevap: sepetCevabi, isle: ({ db, kullanici, parametre, govde }) => s.sepetSatiriDegistir(db, kullanici.id, parametre.id, govde.miktar) }),
   uc({ yontem: 'POST', yol: '/stok/sepet/satirlar/:id/sil', yetki: 'stok.istek', parametre: kimlikParametresi, cevap: sepetCevabi, isle: ({ db, kullanici, parametre }) => s.sepetSatiriSil(db, kullanici.id, parametre.id) }),
   // Seri liste (1915): kişinin taslağı; Okut panelini açabilen herkes. Okuma da kişiye özeldir.
   uc({ yontem: 'GET', yol: '/stok/seri-listeler', yetki: 'stok.istek', cevap: seriListelerCevabi, isle: ({ db, kullanici }) => s.seriListeler(db, kullanici.id) }),

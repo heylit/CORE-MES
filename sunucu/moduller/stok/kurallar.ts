@@ -1025,7 +1025,7 @@ export function istekliTeslimEngeli(
   if (!ISTEK_GECIS_KAYNAKLARI.teslim.includes(istek.durum)) return 'İstek kapandı; teslim bağlanamaz.';
   // 4620 D2: hazırlanan isteği yalnız kendi üretim lotu karşılar (lotsuz ikinci teslim çift sayar).
   if (istek.durum === 'hazirlandi') return 'İsteğin üretim lotu hazırlandı; teslim lotla yapılır.';
-  if (teslim.kalan !== undefined && teslim.kalan <= 0n) return 'İsteğin tamamı yolda ya da alındı; istasyon eksik alır ya da reddederse kalanı gönderilir.';
+  if (teslim.kalan !== undefined && teslim.kalan <= 0n) return ISTEK_TAMAMI_GITTI;
   const liste = istekListeEngeli(istek);
   if (liste) return liste;
   if (istek.malzemeId !== teslim.malzemeId) return 'Teslim edilen malzeme istenenle aynı değil.';
@@ -1084,6 +1084,34 @@ export function yoldaKismi(istenen: string, t: { yolda: string; alinan: string }
   const kalan = istegeKalan(istenen, t);
   return kalan > 0n ? { yolda: bindenMetin(binde(t.yolda)), kalan: bindenMetin(kalan) } : null;
 }
+// 4868 depocunun arabası: istek satırı kilitliyken denetlenir. Başkasının arabasındaki pay ikinci kez alınmaz; başkası almadıysa istenenden
+// fazlası bugünkü gibi geçer ve teslimin notunda görünür (boydan verilen çubuk).
+export const ISTEK_TAMAMI_GITTI = 'İsteğin tamamı yolda ya da alındı; istasyon eksik alır ya da reddederse kalanı gönderilir.';
+export function arabayaAlmaEngeli(kalan: bigint, digerleri: readonly { kisiAd: string | null; miktar: string }[], kendiToplami: bigint): string | null {
+  if (kalan <= 0n) return ISTEK_TAMAMI_GITTI;
+  const digeri = digerleri.reduce((t, x) => t + binde(x.miktar), 0n);
+  if (digeri === 0n || kendiToplami + digeri <= kalan) return null;
+  const kisiler = new Map<string, bigint>();
+  for (const x of digerleri) kisiler.set(x.kisiAd ?? 'Başka depocu', (kisiler.get(x.kisiAd ?? 'Başka depocu') ?? 0n) + binde(x.miktar));
+  const alinabilir = kalan - digeri;
+  return `Arabada: ${[...kisiler].map(([ad, m]) => `${ad} ${bindenMetin(m)}`).join(', ')}. ${alinabilir > 0n ? `En çok ${bindenMetin(alinabilir)} alabilirsiniz.` : 'Götürülecek kalmadı.'}`;
+}
+// Bırakma: istek arabadayken başkası aynı isteğe gönderdiyse kalandan fazlası gitmez, aynı bırakmada önce giden satırlar da sayılır; kendi
+// fazlası yukarıdaki kuralla geçer.
+export function arabadanBirakmaEngeli(kalan: bigint, miktar: bigint, baskasiSonradan: bigint, birlikteGiden: bigint): string | null {
+  if (kalan <= 0n) return ISTEK_TAMAMI_GITTI;
+  const birakilabilir = kalan - birlikteGiden;
+  if (baskasiSonradan <= 0n || miktar <= birakilabilir) return null;
+  return birakilabilir <= 0n ? ISTEK_TAMAMI_GITTI : `Başkası bu isteğe ${bindenMetin(baskasiSonradan)} gönderdi; en çok ${bindenMetin(birakilabilir)} bırakılır.`;
+}
+// Devralma: isteğe bir şey gittiyse satır, gidenden ve öteki arabalardan kalana iner; hiç gitmediyse alanın bilerek aldığı fazla korunur.
+export function devralinacakMiktar(istenen: bigint, kalan: bigint, satir: bigint, digerArabalar: bigint): bigint {
+  if (kalan >= istenen) return satir;
+  const pay = kalan - digerArabalar;
+  return pay <= 0n ? 0n : satir < pay ? satir : pay;
+}
+export const ISTEK_KAPANDI_ARABADA = 'İstek kapandı; malzemeyi depoya bırakıp satırı arabadan çıkarın.';
+export const SATIR_BASKASINDA = 'Satır başkasına geçti; liste yenilendi.';
 const kismiMetni = (k: { yolda: string; kalan: string }): string => `${k.yolda} yolda, ${k.kalan} kaldı`;
 // Yoldaki teslim kaynağında ayrılmıştır (kart #1410): gönderilen ya da kullanılan miktar bakiyeden yoldakiler düşülünce kalanı aşamaz;
 // yoksa aynı parça iki kez gönderilir ve hata ancak alan teslim alırken çıkar.

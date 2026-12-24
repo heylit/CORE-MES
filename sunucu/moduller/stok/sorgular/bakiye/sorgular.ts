@@ -128,6 +128,14 @@ export const lotsuzHalliMalzemeler = async (db: Db, konumId: number): Promise<nu
   "SELECT DISTINCT malzeme_id AS m FROM stok_bakiye WHERE konum_id = $1 AND parti_id IS NULL AND statu_id IS NOT NULL AND kalite_durumu = 'serbest' ORDER BY 1", [konumId])).map((x) => x.m);
 export const serbestBakiyeler = (db: Db, malzemeId: number): Promise<BakiyeHam[]> =>
   db.sorgu(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 AND b.statu_id IS NULL AND b.kalite_durumu = 'serbest' ORDER BY b.ilk_giris, b.id`, [malzemeId]);
+export const serbestBakiyelerToplu = (db: Db, malzemeIdler: readonly number[]): Promise<BakiyeHam[]> => malzemeIdler.length === 0 ? Promise.resolve([])
+  : db.sorgu(`${BAKIYE_SECIMI} WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id IS NULL AND b.kalite_durumu = 'serbest' ORDER BY b.ilk_giris, b.id`, [[...malzemeIdler]]);
+// Götürülecek önerisi (4868): serbest bakiyenin yoldaki teslime ve arabalara (bütün kişilerin sepeti) giden payı.
+export const gozdenAyrilanlar = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; konumId: number; partiId: number | null; miktar: string }[]> => malzemeIdler.length === 0 ? Promise.resolve([])
+  : db.sorgu(`SELECT malzeme_id AS "malzemeId", konum_id AS "konumId", parti_id AS "partiId", sum(miktar)::text AS miktar FROM (
+       SELECT malzeme_id, kaynak_konum_id AS konum_id, parti_id, miktar FROM stok_teslim WHERE durum = 'yolda' AND malzeme_id = ANY($1::int[]) AND statu_id IS NULL AND kalite_durumu = 'serbest'
+       UNION ALL SELECT malzeme_id, kaynak_konum_id, parti_id, miktar FROM stok_sepet_satiri WHERE malzeme_id = ANY($1::int[]) AND kaynak_konum_id IS NOT NULL) x
+     GROUP BY malzeme_id, konum_id, parti_id`, [[...malzemeIdler]]);
 export const gozdekiPartiler = async (db: Db, malzemeId: number, konumId: number, kalite: KaliteDurumu = 'serbest'): Promise<(number | null)[]> =>
   (await db.sorgu<{ partiId: number | null }>(
     'SELECT parti_id AS "partiId" FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id IS NULL AND kalite_durumu = $3 ORDER BY ilk_giris, id',
