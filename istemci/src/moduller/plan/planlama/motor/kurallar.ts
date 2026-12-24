@@ -2,7 +2,7 @@ import type { ExtraAlanlar, PlanlamaCalismasi, PlanVerisi, Siparis } from '../ti
 import type { Metin } from './ozet/veri.ts';
 import { atolyeTakvimi, kapanisVeMesailer, tezgahVardiyalari, type Pencere } from '../tezgah-takvimi.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
-import { kolYerleri, planDisi } from '../tipler.ts';
+import { kolYerleri, planDisi, siparisRotasi } from '../tipler.ts';
 import { isAdi, type EmirNo } from '../ortak/emir-no.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 
@@ -504,7 +504,7 @@ export function derle(g: Girdi): Derleme {
       id: j.id, due: saatOku(D, j.termin), rel: saatOku(D, j.serbest), oncelik: Number(j.oncelik) || 2, adet: Number(j.adet) || 0,
       malzeme: Array.isArray(j.malzeme) ? j.malzeme : [], ops: [],
     };
-    for (const o of u.rota ?? []) {
+    for (const o of siparisRotasi(j, u)) {
       const id = `${j.id}.${o.k}`;
       if (bitti(id)) continue;
       const cs: string[] = o.fason ? [`@${o.fason}`] : (o.tezgahlar ?? []).filter((t) => M[t.id]).map((t) => t.id);

@@ -62,6 +62,8 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   const g = girdiKur(S0, k, { durum: Object.assign({}, durum, { calisanAdimlar: calisanlar }), ek: kaynak && kaynak.ek ? Object.assign({}, kaynak.ek, { ekAdimlar: null }) : null }, bugun); /* 4744: ek adım burada iştir (ekAdimlariEkle) */
   if (!g) return null;
   const st = g.st, D = g.S.D;
+  /* Emrin adım yeri bu çözümde adım başına kurulan hatlarla girer (emirFasonlariniEkle, emirYerleriniEkle) */
+  for (const s of [...(st.D.siparisler || []), ...(D.siparisler || [])]) delete s.adimYeri;
   const simdi = tmiSaat(D, istek.simdi);
   if (simdi != null && simdi >= 0) st.now = simdi;
   /* 1408: arıza denemesindeki makine ufuk boyunca kapalı, kapalı gün denemesi tatil */

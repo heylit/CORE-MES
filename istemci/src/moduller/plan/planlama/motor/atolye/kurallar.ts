@@ -2,7 +2,7 @@ import { saatFarkli, yerFarki, type YerFarkiTuru } from '#paylasilan/plan-farki.
 import type { CanliyaAlmaGecmisiCevabi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { TabanVeCanliCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
-import type { PlanlamaCalismasi, PlanVerisi } from '../../tipler.ts';
+import { siparisRotasi, type PlanlamaCalismasi, type PlanVerisi } from '../../tipler.ts';
 import { acikSaat, elleSayilari, saatOku, tabanMs, zamanTanisiYazisi, type Derleme, type FailNedeni, type OkunanPlan, type PlanIslemi } from '../kurallar.ts';
 import { emirKuyrugu, isAdi, type EmirNo } from '../../ortak/emir-no.ts';
 import { ufukGunu } from '../../ufuk-olcegi.ts';
@@ -754,7 +754,7 @@ export function pgGercekBitis(c: PlanlamaCalismasi, p: OkunanPlan, j: string): G
 function standart(c: PlanlamaCalismasi, cx: Derleme, id: string, m: string): { su: number; cyc: number } | null {
   const o = cx.byId[id]; const j = cx.jobs[o?.job ?? '']; if (!o || !j) return null;
   const sp = c.D.siparisler.find((x) => x.id === j.id); const u = c.D.urunler.find((x) => x.id === sp?.urun);
-  const k = id.slice(j.id.length + 1); const a = u?.rota?.find((x) => String(x.k) === k);
+  const k = id.slice(j.id.length + 1); const a = siparisRotasi(sp, u).find((x) => String(x.k) === k);
   const tz2 = a?.tezgahlar ?? []; const t = tz2.find((x) => x.id === m) ?? tz2[0]; if (!t) return null;
   const mm = c.D.tezgahlar.find((x) => x.id === t.id) as { verim?: unknown; arizaGun?: unknown; onarimSaat?: unknown } | undefined;
   const verim = Number(mm?.verim) || 1; const x = cx.g.sapma[id] ?? 1;

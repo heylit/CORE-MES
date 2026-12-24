@@ -217,6 +217,9 @@ function ilkRun(o,c,cx){
     for(const [sid,t] of (cx.succ&&cx.succ[o.id])||[]){if(t!=='o')continue;const s=cx.byId[sid];if(!s)continue;const v=devirPartisi(s.devirAdedi,o.adet,cx.A.transferOran);if(q==null||v>q)q=v;}
     o.ilkAdet=q==null?devirPartisi(o.devirAdedi,o.adet,cx.A.transferOran):q;}
   return sureAdedi(o,o.ilkAdet,true)*c.cyc;}
+/* Emirde yeri değişen adım (siparişin adimYeri'ndeki fark, girdi.js rrCevir) ürünün adımının yerine geçer. */
+/** @param {any} j @param {any} adim @returns {any} */
+const emirAdimi=(j,adim)=>j.adimYeri&&j.adimYeri[adim.k]?{...adim,...j.adimYeri[adim.k]}:adim;
 /** @param {MotorDurumu} st @returns {Derleme} */
 function compile(st){olcekKur(st.w);
   const D=st.D,A=D.ayarlar;
@@ -319,7 +322,9 @@ function compile(st){olcekKur(st.w);
   for(const [sira,j] of D.siparisler.entries()){const u=urun[j.urun];if(!u)continue;
     const due=parseT(D,j.termin),rel=parseT(D,j.serbest);
     jobs[j.id]={...j,due,rel,gelisSira:sira,ops:[]};
-    for(const o of u.rota){const id=j.id+'.'+o.k,x=(st.sapma&&st.sapma[id])||1;
+    for(const rotaAdimi of u.rota){const o=emirAdimi(j,rotaAdimi),id=j.id+'.'+o.k,x=(st.sapma&&st.sapma[id])||1;
+      /* emirde fasona alınan adımın eski tezgâhındaki kilit ve tezgâh isteği geçmez, iş hiç yerleşemezdi; çalışmadaki kayıt durur, adım içeri dönünce yine geçer */
+      if(o!==rotaAdimi&&o.fason)for(const t of [st.locks,st.pref]){const y=t&&t[id];if(y&&!String(y.m||y).startsWith('@'))delete t[id];}
       /* 3335-3b: adıma bildirilen ek süre (saat); çarpan değil, koşu süresine eklenir: hangi tezgâha yerleşirse yerleşsin aynı saat */
       const ekS=st.adimEk&&st.adimEk[id]&&isFinite(+st.adimEk[id].ekSaat)?Math.max(0,+st.adimEk[id].ekSaat):0;
       /* biten adım (st.bitti, sunucunun iş emri durumu) plana girmez; ardılı onu beklemez, malzemesi o adımda alınmıştır. 4366 a: beklemesi
@@ -1064,6 +1069,8 @@ function schedule(st,mode,base,opt={}){
       pins.push(r);continue;}
     const kr=kilitYeri(o,st.locks&&st.locks[o.id],cx);if(kr){kilitler.push(kr);continue;}
     if(!b)continue;
+    /* tabandaki yeri artık geçmeyen iş (tezgâhtayken fasona alınmış ya da içeri dönmüş adım) sabit kalmaz, yeni yerine dizilir */
+    if(o.c.length&&!o.c.some(c=>c.m===b.m||!c.fas===!b.fas)){gecmis.add(o.id);continue;}
     // Saati geçmiş ama gerçekleşme kaydı olmayan tezgâh işi yapılmamıştır: bitti sayılmaz, şimdiden sonraya yeniden yerleşir. Bitmiş
     // sayılanlar: dönüş saati geçen fason (gerçekleşme kaydı yoktur), tabana bitmiş diye konan adım (bitti) ve gerçekleşeni olan iş (act).
     if(b.C<=now+1e-9){if(b.fas||b.bitti||b.act)pins.push({...b,pin:1,done:1});else gecmis.add(o.id);continue;}
@@ -1243,8 +1250,8 @@ function bitenAdimMaliyeti(D, bitti, j) {
   const y = { mc: 0, sc: 0, fc: 0, miss: [] }; if (!bitti || !D) return y;
   const u = (D.urunler || []).find(x => x.id === j.urun); if (!u) return y;
   const A = D.ayarlar || {};
-  for (const o of u.rota || []) {
-    const id = j.id + '.' + o.k; if (!bitti[id]) continue;
+  for (const adim of u.rota || []) {
+    const o = emirAdimi(j, adim), id = j.id + '.' + o.k; if (!bitti[id]) continue;
     const ad = D.opAdet && D.opAdet[id] != null && isFinite(+D.opAdet[id]) ? +D.opAdet[id] : j.adet;
     if (o.fason) { const f = (D.fasoncular || []).find(x => x.id === o.fason); if (!f || f.fiyat == null) y.miss.push('fason fiyatı'); else y.fc += f.fiyat * ad; continue; }
     const t = (o.tezgahlar || []).find(x => (D.tezgahlar || []).some(m => m.id === x.id)); const m = t && D.tezgahlar.find(x => x.id === t.id);
