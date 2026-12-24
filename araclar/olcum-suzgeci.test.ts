@@ -10,7 +10,7 @@ const SUZMEYEN: Record<string, { adet: number; neden: string }> = {
   'ilk-parca-olcusu/sorgular.ts': { adet: 1, neden: 'kararın gördüğü son ölçümün kimliği' },
   'olcum-cevabi/sorgular.ts': { adet: 5, neden: 'cevabın kendisini okur' },
 };
-const KLASOR = join(import.meta.dirname, '..');
+const KLASOR = join(import.meta.dirname, '../sunucu/moduller/kalite-merkezi');
 
 test('ölçüm tablosunun süzgeçsiz okuması yalnız bilinen yerlerdedir', async () => {
   const bulunan: Record<string, number> = {};

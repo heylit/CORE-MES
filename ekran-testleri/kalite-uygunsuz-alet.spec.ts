@@ -12,7 +12,7 @@ const IS = {
   numuneId: 41, uretimEmriId: 7, emirNo: 'ORN-UE-0208', opNo: 20, malzemeNo: 5, parcaNo: 'ORN-FLN-80', parcaAd: 'Deneme flanş', ilkParca: false, neden: 'Her 20 parça',
   parcaSayisi: 40, kritik: false, isteyen: 'Deneme Operatör', istendi: '2026-12-24T05:00:00.000Z', emirBitti: false, beklenen: 2, girilen: 0, sinirDisi: 0,
 };
-const olcu = (no: number) => ({ balonId: 100 + no, no, nominal: `Ø${String(no * 10)}`, alt: '9.95', ust: '10.05', kritik: no === 1, son: null });
+const olcu = (no: number) => ({ balonId: 100 + no, no, nominal: `Ø${String(no * 10)}`, alt: '9.95', ust: '10.05', kritik: no === 1, son: null, yanlislar: [] });
 
 test.use({ hesap: 'ornek.yonetici' });
 
