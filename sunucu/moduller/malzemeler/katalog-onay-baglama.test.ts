@@ -218,6 +218,23 @@ describe('Malzeme kataloğu onay bağlamaları (gerçek PostgreSQL, gerçek giri
     assert.deepEqual(await haber(), [ret, { kisi_id: yazarId, tur: 'malzemeler.degisiklik-talebi-onaylandi', metin: ad, yol: yolu }]);
   });
 
+  test('5046: kart bu arada elle önerilen hâle getirildiyse onay "onaylandı", ret "reddedildi" diye haber verir', async () => {
+    const dene = async (ch: object[], not: string) => {
+      const k = await aktifKart();
+      const oneri = { opts: { koruma: ['Folyo'] } };
+      const talep = { id: 't1', durum: 'beklemede', yeni: { ...k.icerik, ...oneri }, farklar: [], by: 1, t: 11 };
+      const ilk = { t: 10, ch: [{ f: 'Değişiklik talebi', a: '—', b: '1 alan' }], not: '' };
+      const elle = { t: 11, ch: [{ f: 'Koruma', a: '—', b: 'Folyo' }] };
+      await kaydet(yazar, k, 'aktif', { talep, rev: [ilk], updatedAt: 11 });
+      await kaydet(onayci, k, 'aktif', { ...oneri, talep, rev: [ilk, elle], updatedAt: 12 });
+      await kaydet(onayci, k, 'aktif', { ...oneri, rev: [ilk, elle, { t: 13, ch, not }], updatedAt: 13 });
+      return (await ortam!.sahip.sorgu<{ tur: string; kisi_id: number }>(
+        "SELECT tur, kisi_id FROM bildirim_kaydi WHERE tur LIKE 'malzemeler.degisiklik-talebi-%i' AND tekil_anahtar LIKE '%' || $1 || '%'", [`${k.kimlik}:talep`]));
+    };
+    assert.deepEqual(await dene([], 'Değişiklik talebi onaylandı'), [{ tur: 'malzemeler.degisiklik-talebi-onaylandi', kisi_id: yazarId }]);
+    assert.deepEqual(await dene([{ f: 'Değişiklik talebi', a: 'Bekliyor', b: 'Reddedildi' }], 'Gerek yok'), [{ tur: 'malzemeler.degisiklik-talebi-reddedildi', kisi_id: yazarId }]);
+  });
+
   test('Kabul: pasife al / aktif yap (onaycı); aktif yap onay akışında önce onaya düşer', async () => {
     const k = await aktifKart();
     await reddedilir(403, 'YETKI_YOK', yazar, k, 'pasif');
