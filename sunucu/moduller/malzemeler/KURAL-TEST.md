@@ -163,6 +163,6 @@ MKK-1..MKK-15'in testleri `katalog-onay-baglama.test.ts`, `katalog-kartlari.test
 ## Kullanılan kartın stok birimi ve talepte dört göz (4946), `birim-kilidi.test.ts`
 - Birim değişmez: `stok hareketi olan kart: ...`, `değişiklik talebi açılamaz; ...`, `kart kullanılmadan açılmış talep: ...`, `hiçbir modülün saymadığı kayıt ...` (ret); `kullanılmamış kartın birimi değişir; ...`, `birimi boş kullanılan kart ...` (izin)
 - Bağlar okunamazsa ret, yarış: `bağlar okunamazsa ...`, `yarış: ...` (2)
-- Yeni bağ: `kartı tutan her tablo adlıdır: ...` adı ya da muafiyeti yazılmamış yeni tabloda kırılır
+- Yeni bağ: `kartı tutan her tablo adlıdır: ...` adı ya da muafiyeti yazılmamış yeni tabloda kırılır; `kartla birlikte silinen ya da kopan bağlar ...` öteki silme türlerini tutar
 - Dört göz: `dört göz açıkken kendi değişiklik talebi onaylanamaz, ...` (ret ve izin)
 - Ekran: `istemci/src/moduller/malzemeler/yeni/sayfa/birim-kilidi.test.tsx`
