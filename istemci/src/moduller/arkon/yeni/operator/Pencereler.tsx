@@ -135,14 +135,14 @@ export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = n
       </>}
     >
       <p className="tc-ay1-soluk">Parça işten ayrılır ve kalite istasyonuna gider; rework, hurda ya da red kararını kalite verir.</p>
-      {olcu === null ? null : <p><span className="tc-ay1-ust-yazi">Sınır dışı ölçü</span> <b className="tc-ay1-mono">{olcu}</b></p>}
+      {olcu === null ? null : <p className="tc-ay1-sinir-disi"><span className="tc-ay1-ust-yazi">Sınır dışı ölçü</span> <b className="tc-ay1-mono">{olcu}</b></p>}
       {/* Seçim iyi sayısını değiştirir: uzun neden listesinin altında ekran dışında kalmasın. */}
       {sayilmis === null || sayilmis.iyi <= 0 ? null : (
-        <div className="tc-ay1-nedenler tc-ay1-lotlar" role="radiogroup" aria-label="Parça sayıldı mı?">
+        <div className="tc-ay1-nedenler tc-ay1-nedenler-kucuk tc-ay1-lotlar" role="radiogroup" aria-label="Parça sayıldı mı?">
           {([[false, 'Henüz sayılmadı', enCok === null ? 'İyi sayısı değişmez' : `Sayılmamış ${String(enCok)} adet`], [true, 'İyi sayılmıştı', sayilmis.engel ?? `İyi ${String(sayilmis.iyi)}, sayıdan düşer`]] as const).map(([s, ad, alt]) => (
-            <button key={ad} type="button" role="radio" aria-checked={saglamdan === s} className="tc-ay1-neden" data-durum={saglamdan === s ? 'durdu' : undefined}
+            <button key={ad} type="button" role="radio" aria-checked={saglamdan === s} className="tc-ay1-neden" data-durum={s && saglamdan ? 'durdu' : undefined}
               disabled={s && !sayilmisAcik} onClick={() => secimYaz(s)}>
-              <span className="tc-ay1-neden-simge"><Simge ad={saglamdan === s ? 'check' : s ? 'minus' : 'plus'} /></span><b>{ad}</b><code>{alt}</code>
+              <span className="tc-ay1-neden-simge"><Simge ad={saglamdan === s ? 'check' : s ? 'minus' : 'plus'} boyut="k" /></span><span className="tc-ay1-neden-yazi"><b>{ad}</b><code>{alt}</code></span>
             </button>
           ))}
         </div>

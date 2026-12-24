@@ -1785,7 +1785,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         hataliSonrasiOku();
         if (g.saglamdan === true) isiOkut(paketId);
         const yer = c.kolAcildi ? ` · kol ${c.hedefEmir.emirNo}` : ' · adımlar emre eklendi';
-        say(`${hataliEtiketi(c)} · ${sayi(g.adet)} adet ${g.saglamdan === true ? 'iyi sayısından düştü, ' : ''}kaliteye ayrıldı${c.uyari ? ` · ${c.uyari}` : ''}${yer}${fazla === null ? '' : ` · ${fazla}`} · karar kalitede`, 'alert', 'hold',
+        say(`${g.saglamdan === true ? `${sayi(g.adet)} adet iyi sayısından düştü, kaliteye ayrıldı · ${hataliEtiketi(c)}` : `${hataliEtiketi(c)} · ${sayi(g.adet)} adet kaliteye ayrıldı`}${c.uyari ? ` · ${c.uyari}` : ''}${yer}${fazla === null ? '' : ` · ${fazla}`} · karar kalitede`, 'alert', 'hold',
           { action: { l: 'Kaliteyi çağır', fn: () => startCall(CAGRI_EKIPLERI.find((x) => x.k === 'kalite')!) } });
       }, (h: unknown) => {
         const lotlar = hataliLotSecimi(h);
@@ -1808,7 +1808,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         hataliEkYaz((e) => ({ anahtar: hataliAnahtari, adet: (e.anahtar === hataliAnahtari ? e.adet : 0) - k.adet }));
         hataliSonrasiOku();
         const lot = c.karantinaLotu ? ` · lot ${c.karantinaLotu.lotNo} iptal` : '';
-        say(`Hatalı −1 · ${sayi(k.adet)} adet geri alındı (${k.hurdaNedeni.ad})${lot} · parça sayılmadı durumunda, sağlamsa İyi +1 ile sayın`, 'minus', 'idle');
+        say(`Hatalı −1 · ${sayi(k.adet)} adet geri alındı · sayılmadı durumunda, sağlamsa İyi +1 ile sayın · ${k.hurdaNedeni.ad}${lot}`, 'minus', 'idle');
       }, (h: unknown) => { bip('nok'); say(`CORE kabul etmedi · ${hataIletisi(h, 'Hatalı kaydı geri alınamadı.')}`, 'alert', 'stop'); })
       .finally(() => { hataliGidiyorYaz(false); });
   };

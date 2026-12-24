@@ -260,6 +260,7 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-neden b { overflow-wrap: anywhere; }
 .tc-ay1-lotlar { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--dokunma-x24) + var(--dokunma-x14)), 1fr)); margin-block: var(--b-3) var(--b-4); }
 .tc-ay1-lotlar b { white-space: nowrap; }
+.tc-ay1-sinir-disi { margin-block-start: var(--b-3); }
 .tc-ay1-neden:disabled { border-style: dashed; color: var(--muted); }
 .tc-ay1-neden code { font-family: var(--font-mono); font-size: var(--yazi-xs); color: var(--muted); }
 .tc-ay1-neden-simge { display: inline-grid; place-items: center; inline-size: var(--dokunma); block-size: var(--dokunma); border-radius: var(--yari-2); background: color-mix(in srgb, var(--sig) 18%, transparent); color: var(--sig-yazi); }
