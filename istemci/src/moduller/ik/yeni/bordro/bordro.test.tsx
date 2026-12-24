@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MOTOR_HAZIRLANIYOR } from '../motor.ts';
-import { IK_OKUYAN, ikAc } from '../test-ortak.tsx';
+import { IK_OKUYAN, ikAc, ornekVeri } from '../test-ortak.tsx';
 
 // Rota IkYeni'yi, IkYeni de parçayı tembel yükler; ilk testin findBy beklemesi (1 sn) soğuk dönüşümü de ödemesin diye
 // modüller testlerden önce yüklenir.
@@ -98,6 +98,8 @@ describe('P3 bordro', () => {
     fireEvent.change(gun, { target: { value: '31' } });
     expect(within(pencere).getByText('0 ile 30 arasında tam sayı yazın.')).toBeTruthy();
     expect((within(pencere).getByRole('button', { name: 'Tamam' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(gun, { target: { value: '1.5' } });
+    expect(within(pencere).getByText('0 ile 30 arasında tam sayı yazın.')).toBeTruthy();
     fireEvent.change(gun, { target: { value: '20' } });
     fireEvent.change(ekOdeme(pencere), { target: { value: '-1' } });
     expect(within(pencere).getByText('Eksi olamaz.')).toBeTruthy();
@@ -108,6 +110,16 @@ describe('P3 bordro', () => {
     expect(screen.queryByText('Ayşe Örnek')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hepsi' }));
     expect(screen.getByText('Ayşe Örnek')).toBeTruthy();
+  });
+
+  it('kesinleşmiş ayda kişinin penceresi yalnız gösterir: hücreler kapalı, Tamam yok', async () => {
+    const veri = ornekVeri();
+    const kilitli = { ...veri, kayitlar: veri.kayitlar.map((k) => (k.tur === 'pay' ? { ...k, govde: { ...k.govde, snap: { net: 1, toplam: 1, matrah: 1, aMat: 1 } } } : k)) };
+    ikAc('/ik/bordro/2026-09', { veri: kilitli });
+    fireEvent.click(await screen.findByRole('row', { name: /^Mehmet Deneme/ }));
+    const pencere = await screen.findByRole('dialog', { name: 'Mehmet Deneme, Eylül 2026' });
+    expect(ekOdeme(pencere).disabled).toBe(true);
+    expect(within(pencere).queryByRole('button', { name: 'Tamam' })).toBeNull();
   });
 
   it('bekleyen izin adımda ve kesinleştirme sorusunda söylenir, kesinleştirmeyi engellemez', async () => {
@@ -146,7 +158,8 @@ describe('P3 bordro', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Eylül 2026 bordrosu: diğer işlemler' }));
     expect(await screen.findByRole('menuitem', { name: 'Dışa aktar' })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: 'Toplu ücret güncelle' })).toBeNull();
-    const pencere = await kisiAc('Mehmet Deneme');
+    fireEvent.click(await screen.findByRole('row', { name: /^Mehmet Deneme/ }));
+    const pencere = await screen.findByRole('dialog', { name: 'Mehmet Deneme, Eylül 2026' });
     expect(ekOdeme(pencere).disabled).toBe(true);
     expect(within(pencere).queryByRole('button', { name: 'Tamam' })).toBeNull();
     expect(yazmalar).toHaveLength(0);
@@ -230,9 +243,9 @@ describe('P3 ayarlar', () => {
 });
 
 describe('P3 kişi sayfası parçaları', () => {
-  it('ücret sekmesinde bu ayın bordro tahmini görünür', async () => {
+  it('Bilgiler alanında bu ayın bordro tahmini görünür', async () => {
     ikAc('/ik/calisan/emp_b');
-    fireEvent.click(await screen.findByRole('tab', { name: 'Ücret' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Bilgiler' }));
     expect(await screen.findByRole('region', { name: /bordro tahmini$/ })).toBeTruthy();
   });
 });

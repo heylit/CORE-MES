@@ -1,10 +1,11 @@
 import { useCallback, type ReactNode } from 'react';
 import { eskiSurumMu } from '#paylasilan/hata.ts';
-import { DurumKutusu, Dugme, SayfaBasligi, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, FiltreCipleri, SayfaBasligi, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { adSoyad, basHarfler, YOK } from '../bicim.ts';
+import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import type { IkMotoru, IzinBakiyesi } from '../motor.ts';
 import { ayKaydir } from '../ortak/AySecici.tsx';
 import type { Departman, Personel } from '../tipler.ts';
@@ -151,5 +152,15 @@ export function AyYilSecici({ ay, degistir }: { ay: string; degistir: (ay: strin
         onChange={(e) => { degistir(`${e.target.value}-${ay.slice(5, 7)}`); }} />
       <Dugme simge="chev-right" aria-label="Sonraki ay" onClick={() => { degistir(ayKaydir(ay, 1)); }} />
     </span>
+  );
+}
+
+// Ekip ve izin takvimi tek sekmenin iki görünümüdür (4879); ikisinin de adresi ayrıdır.
+export function EkipGorunumleri({ secili, git }: { secili: 'ekip' | 'ekiptakvim'; git: IkEkranOzellikleri['git'] }) {
+  return (
+    <FiltreCipleri
+      etiket="Ekip görünümü" secenekler={[{ deger: 'ekip', baslik: 'Kişiler' }, { deger: 'ekiptakvim', baslik: 'İzin takvimi' }]}
+      secili={secili} sec={(g) => { git(g); }}
+    />
   );
 }

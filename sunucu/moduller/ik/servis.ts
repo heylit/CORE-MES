@@ -413,7 +413,7 @@ async function yaz(db: Db, kullanici: Kullanici, g: YazGirdisi, d: Durum): Promi
       await bildirimGonder(db, {
         tur: karar === 'onaylandi' ? 'ik.izin-onaylandi' : 'ik.izin-reddedildi', kayitNo: null, baslik: karar === 'onaylandi' ? 'İzin talebin onaylandı' : 'İzin talebin reddedildi',
         metin: `${GENEL_IZIN_ADI} · ${String(kayit.govde['baslangic'] ?? '')} - ${String(kayit.govde['bitis'] ?? '')}`, // ayarda seçilen ek alıcı da aynı metni alır
-        yol: '/ik-islemlerim', kaynakKimlik: g.kimlik, kisiler: [sahibi], haric: kullanici.id,
+        yol: '/ik-islemlerim/izinlerim', kaynakKimlik: g.kimlik, kisiler: [sahibi], haric: kullanici.id,
       });
     }
   }
