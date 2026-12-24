@@ -20,10 +20,10 @@ export const IADE_ACIKLAMASI: Record<IadeDurumu, string> = {
   saglam: 'Rafa döner', asinmis: 'Ara alana gider; bile, kullan ya da hurda kararı verilir', kirik: 'Hurdaya gider; neden yazılır',
 };
 export const LISTE_DURUMU_ADI: Record<(typeof LISTE_DURUMLARI)[number], string> = {
-  rafta: 'Rafta', ayrildi: 'Ayrıldı', tezgahta: 'Tezgâhta', eksik: 'Eksik',
+  rafta: 'Rafta', ayrildi: 'Ayrıldı', yolda: 'Yolda', tezgahta: 'Tezgâhta', eksik: 'Eksik',
 };
 export const LISTE_DURUMU_TONU: Record<(typeof LISTE_DURUMLARI)[number], RozetTonu> = {
-  rafta: 'bilgi', ayrildi: 'uyari', tezgahta: 'tamam', eksik: 'hata',
+  rafta: 'bilgi', ayrildi: 'uyari', yolda: 'bilgi', tezgahta: 'tamam', eksik: 'hata',
 };
 
 export type StokDurumu = 'sifir' | 'kritik' | 'yeterli' | 'esiksiz';
@@ -42,10 +42,10 @@ export const adetMetni = (n: number | null) => (n === null ? '—' : n.toLocaleS
 // Aparat (3651): çipler Takımhane'nin emir listesiyle birebir aynı adı taşır (Ayrıldı, Tezgâhta, Eksik); yalnız aparata özgü olanlar eklenir.
 export type AparatDurumu = (typeof APARAT_DURUMLARI)[number];
 export const APARAT_DURUMU_ADI: Record<AparatDurumu, string> = {
-  'plan-bekliyor': 'Plan bekliyor', ayrildi: LISTE_DURUMU_ADI.ayrildi, yolda: 'Yolda', tezgahta: LISTE_DURUMU_ADI.tezgahta, kisi: 'Kişide', eksik: LISTE_DURUMU_ADI.eksik,
+  'plan-bekliyor': 'Plan bekliyor', ayrildi: LISTE_DURUMU_ADI.ayrildi, yolda: LISTE_DURUMU_ADI.yolda, tezgahta: LISTE_DURUMU_ADI.tezgahta, kisi: 'Kişide', eksik: LISTE_DURUMU_ADI.eksik,
 };
 export const APARAT_DURUMU_TONU: Record<AparatDurumu, RozetTonu> = {
-  'plan-bekliyor': 'pasif', ayrildi: LISTE_DURUMU_TONU.ayrildi, yolda: 'bilgi', tezgahta: LISTE_DURUMU_TONU.tezgahta, kisi: 'bilgi', eksik: LISTE_DURUMU_TONU.eksik,
+  'plan-bekliyor': 'pasif', ayrildi: LISTE_DURUMU_TONU.ayrildi, yolda: LISTE_DURUMU_TONU.yolda, tezgahta: LISTE_DURUMU_TONU.tezgahta, kisi: 'bilgi', eksik: LISTE_DURUMU_TONU.eksik,
 };
 export const APARAT_ASAMA_ADI: Record<(typeof APARAT_ASAMALARI)[number], string> = { ayar_isleme: 'Ayar ve işleme', isleme: 'İşleme' };
 export const APARAT_UYUMU_ADI: Record<(typeof APARAT_UYUM_DURUMLARI)[number], string> = { uyumlu: 'Uyumlu', 'plan-fazla': 'Plan stoktan fazla', bakimda: 'Bakımda var' };
