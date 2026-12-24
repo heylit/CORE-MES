@@ -8,7 +8,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type {
   EkipGuncellemesi, EkipKaydi, SurumluEkip, IsMerkeziGuncellemesi, IsMerkeziKaydi, IstasyonGuncellemesi, IstasyonKaydi, MakineGuncellemesi, MakineKaydi, OperasyonTipiGuncellemesi,
   AparatKapasitesi, AparatKapasitesiGovdesi, AparatKapasitesiGuncellemeGovdesi, IstasyonCokluEkleGovdesi, IstasyonPlanAyari, IstasyonTopluTasiGovdesi, MakineCokluEkleGovdesi, MakineDurumu, MakineDurumuGovdesi, MakineTopluDurumGovdesi, MakineTopluTasiGovdesi, TopluAktiflikGovdesi, OperasyonTipiKaydi, PanoOzetiCevabi, PlanAyariGovdesi, SecimGrubu, SurumluIsMerkezi as IsMerkezi, SurumluOperasyonTipi, SurumluIstasyon, SurumluMakine as Makine,
-  AyarYetkinligiAyrintisi, AyarYetkinligiBelirleGovdesi, IstasyonTopluKaydetGirdisi, TesisSablonuSonucu, TesisTopluSatiri, TopluKaydetCevabi, YetkinlikAyrintiGovdesi, YetkinlikAyrintisi, YetkinlikGecmisiCevabi,
+  AyarYetkinligiAyrintisi, AyarYetkinligiBelirleGovdesi, IstasyonTopluKaydetGirdisi, IstasyonYetkinlikAyrintiGovdesi, TesisSablonuSonucu, TesisTopluSatiri, TopluKaydetCevabi, YetkinlikAyrintiGovdesi, YetkinlikAyrintisi, YetkinlikGecmisiCevabi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { TESIS_SABLONU } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -18,7 +18,7 @@ import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisiVarMi } from '../kisil
 import type { AtamaTuru } from './kurallar.ts';
 import {
   AKTIF_ISTASYONU_VAR, KULLANIMDA_ILETISI, PASIF_IS_MERKEZI, PASIF_ISTASYON, YUZDE_TAVANI_SENT, pasifeAliniyorMu, ustDenetlenirMi, arizayaGectiMi, atamaReddi, ekipCakismasi, gecerliAtamalar, gecmisTarihliMi, gunBicimi, kalanYuk, eksikKayitIslemi, kendiKisitiniYazabilirMi, kisiteEklenemeyenler, kisitiOkuyabilirMi,
-  atamaYetkinlikReddi, ayarListesi, ayarYetkinligiReddi, gelenAlanlar, topluSirasi, sablonPlani, istasyonuKalkanMakineler, kisiBasinaDegisiklik, makineYetkinligiReddi, secimGruplari, sentBicimi, tekrarsiz, yetkinlikDegisiklikleri, yetkinlikFarki, yetkinlikGecerliMi, yetkinlikUygula, yuzdeSente,
+  atamaYetkinlikReddi, ayarListesi, gozetimleCalisirMi, ayarYetkinligiReddi, gelenAlanlar, topluSirasi, sablonPlani, istasyonuKalkanMakineler, kisiBasinaDegisiklik, makineYetkinligiReddi, secimGruplari, sentBicimi, tekrarsiz, yetkinlikDegisiklikleri, yetkinlikFarki, yetkinlikGecerliMi, yetkinlikUygula, yuzdeSente,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { AyarYetkinligiSatiri, YetkinlikAyrintiSatiri } from './sorgular.ts';
@@ -712,7 +712,7 @@ const AYAR_YETKINLIGI_YOK = 'Bu kişinin bu makinede ayar yetkinliği yok.';
 function ayrintiCevabi(s: YetkinlikAyrintiSatiri, gun: string): YetkinlikAyrintisi {
   return {
     istasyonId: s.istasyonId, verenKisiId: s.verenKisiId, verilme: s.verilme, gecerlilikBitis: s.gecerlilikBitis, dayanak: s.dayanak,
-    gecerli: yetkinlikGecerliMi(s.gecerlilikBitis, gun), surum: s.surum,
+    gecerli: yetkinlikGecerliMi(s.gecerlilikBitis, gun), duzey: s.duzey, gozetimle: gozetimleCalisirMi(s.duzey), surum: s.surum,
   };
 }
 const ayarCevabi = (a: AyarYetkinligiSatiri, gun: string): AyarYetkinligiAyrintisi => ({
@@ -773,7 +773,7 @@ export async function yetkinlikleriTopluBelirle(
   return yetkinlikler(db);
 }
 
-interface YeniYetkinlikAyrintisi { gecerlilikBitis?: string | null | undefined; dayanak?: string | null | undefined }
+interface YeniYetkinlikAyrintisi { gecerlilikBitis?: string | null | undefined; dayanak?: string | null | undefined; duzey?: number | null | undefined }
 
 // Örnek veri yükleyicisi bir kullanıcı adına yazmaz; kurulumdaki sorumlu kendisine de yetkinlik verir.
 export async function yetkinlikYaz(
@@ -788,14 +788,15 @@ export async function yetkinlikYaz(
   }
   const { eklenen, kaldirilan } = yetkinlikFarki(mevcut, idler);
   for (const istasyonId of eklenen) {
-    const ayrinti = { gecerlilikBitis: ayrintilar.get(istasyonId)?.gecerlilikBitis ?? null, dayanak: ayrintilar.get(istasyonId)?.dayanak || null };
+    const a = ayrintilar.get(istasyonId);
+    const ayrinti = { gecerlilikBitis: a?.gecerlilikBitis ?? null, dayanak: a?.dayanak || null, duzey: a?.duzey ?? null };
     await sorgular.yetkinlikEkle(db, kisiId, istasyonId, verenKisiId, ayrinti);
     await sorgular.yetkinlikGecmisiYaz(db, { kisiId, istasyonId, islem: 'ver', ...ayrinti, degistirenKisiId: verenKisiId });
   }
   for (const istasyonId of kaldirilan) {
     const s = mevcutSatirlar.find((m) => m.istasyonId === istasyonId)!;
     await sorgular.yetkinlikKaldir(db, kisiId, istasyonId);
-    await sorgular.yetkinlikGecmisiYaz(db, { kisiId, istasyonId, islem: 'kaldir', gecerlilikBitis: s.gecerlilikBitis, dayanak: s.dayanak, degistirenKisiId: verenKisiId });
+    await sorgular.yetkinlikGecmisiYaz(db, { kisiId, istasyonId, islem: 'kaldir', gecerlilikBitis: s.gecerlilikBitis, dayanak: s.dayanak, duzey: s.duzey, degistirenKisiId: verenKisiId });
   }
   if (kaldirilan.length > 0) {
     const makineler = await sorgular.kisiMakineYetkinlikleriniKilitle(db, kisiId);
@@ -846,16 +847,16 @@ export async function tezgahSiniriBelirle(db: Db, verenKisiId: number, kisiId: n
   return kisiYetkinligi(db, kisiId);
 }
 
-// IS29: geçerlilik bitişi ve dayanak okunan sürümle değişir; değişiklik deftere girer.
-export async function yetkinlikAyrintisiYaz(db: Db, kullanici: Kullanici, kisiId: number, istasyonId: number, g: YetkinlikAyrintiGovdesi): Promise<KisiYetkinligi> {
+// IS29: geçerlilik bitişi, dayanak ve düzey (4967 IS-5) okunan sürümle değişir; değişiklik deftere girer.
+export async function yetkinlikAyrintisiYaz(db: Db, kullanici: Kullanici, kisiId: number, istasyonId: number, g: IstasyonYetkinlikAyrintiGovdesi): Promise<KisiYetkinligi> {
   if (!kendiKisitiniYazabilirMi(kullanici.id, kisiId, await kisiBayrakliMi(db, kullanici.id))) throw yetkiYok();
   const dayanak = g.dayanak?.trim() ? g.dayanak.trim() : null;
-  await surumluGuncelle({
-    guncelle: () => sorgular.yetkinlikAyrintisiYaz(db, kisiId, istasyonId, { gecerlilikBitis: g.gecerlilikBitis, dayanak, surum: g.surum }),
+  const yeni = await surumluGuncelle({
+    guncelle: () => sorgular.yetkinlikAyrintisiYaz(db, kisiId, istasyonId, { gecerlilikBitis: g.gecerlilikBitis, dayanak, duzey: g.duzey, surum: g.surum }),
     varMi: async () => (await sorgular.yetkinlikAyrintilari(db, kisiId)).some((s) => s.istasyonId === istasyonId),
     bulunamadiIletisi: YETKINLIK_YOK,
   });
-  await sorgular.yetkinlikGecmisiYaz(db, { kisiId, istasyonId, islem: 'degistir', gecerlilikBitis: g.gecerlilikBitis, dayanak, degistirenKisiId: kullanici.id });
+  await sorgular.yetkinlikGecmisiYaz(db, { kisiId, istasyonId, islem: 'degistir', gecerlilikBitis: g.gecerlilikBitis, dayanak, duzey: yeni.duzey, degistirenKisiId: kullanici.id });
   return kisiYetkinligi(db, kisiId);
 }
 

@@ -10,7 +10,8 @@ import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AranabilirSecim } from './AranabilirSecim.tsx';
 import { Ekipler } from './Ekipler.tsx';
-import { SatirHatasi } from './Hucreler.tsx';
+import { DUZEY_SECENEKLERI, duzeyMetni } from './duzey.ts';
+import { SatirHatasi, SecimHucresi } from './Hucreler.tsx';
 import { CikarOnayi } from './KisiPaneli.tsx';
 import { aramayaUyar } from './ListeAraclari.tsx';
 import { SecimKutusu, TopluCubuk } from './TopluCubuk.tsx';
@@ -67,13 +68,15 @@ function PersonelKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir,
   const yetkin = yetkinlik?.istasyonIdleri ?? [];
   // Karar 146 a: geçerlilik bitişi ve dayanak çipin düzenle düğmesiyle girilir; süresi dolan yetkinlik iş başlatmaz.
   // Aynı düzenleyici ayar yetkinliğine de yazar (1303 a); yalnız uç yolu ve başlık değişir.
-  const [duzenlenen, duzenlenenYaz] = useState<{ yol: string; baslik: string; bitis: string; dayanak: string; surum: number } | null>(null);
+  const [duzenlenen, duzenlenenYaz] = useState<{ yol: string; baslik: string; bitis: string; dayanak: string; duzey?: string; surum: number } | null>(null);
   const ayrinti = (istasyonId: number) => yetkinlik?.ayrintilar.find((a) => a.istasyonId === istasyonId);
   const ayrintiKaydet = () => {
     if (duzenlenen === null) return;
     y.gonder({
       yol: duzenlenen.yol,
-      govde: { gecerlilikBitis: duzenlenen.bitis || null, dayanak: duzenlenen.dayanak || null, surum: duzenlenen.surum }, satir,
+      govde: { gecerlilikBitis: duzenlenen.bitis || null, dayanak: duzenlenen.dayanak || null, surum: duzenlenen.surum,
+        ...(duzenlenen.duzey === undefined ? {} : { duzey: duzenlenen.duzey === '' ? null : Number(duzenlenen.duzey) }) },
+      satir,
     });
     duzenlenenYaz(null);
   };
@@ -189,22 +192,26 @@ function PersonelKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir,
             {/* Her istasyon için düğme yüzlerce düğme demekti (kart #1296): kişinin istasyonları çip, yenisi aranarak eklenir. */}
             {v.yetkinlikler && yetkin.length === 0 && <small className="tc-ist-ipucu">Yetkinlik girilmemiş</small>}
             {v.istasyonlar.filter((i) => yetkin.includes(i.id)).map((i) => { const a = ayrinti(i.id); return (
-              <span key={i.id} className="tc-ist-cip" title={a?.dayanak ? `${i.ad}: ${a.dayanak}` : i.ad}>
+              <span key={i.id} className="tc-ist-cip tc-ist-cip-duzeyli" title={a?.dayanak ? `${i.ad}: ${a.dayanak}` : i.ad}>
                 <span className="tc-ist-mono">{i.kod}</span>{!i.aktif && ' (pasif)'}
+                {a && <small className={a.gozetimle ? 'tc-ist-gozetim-cip' : 'tc-ist-ipucu'}> · {duzeyMetni(a)}</small>}
                 {a?.gecerlilikBitis && (a.gecerli ? ` · ${a.gecerlilikBitis} bitiş` : <span className="tc-ist-dal-uyari"> süresi doldu ({a.gecerlilikBitis})</span>)}
-                {yetkinlikYazabilir && a && (
-                  <button type="button" className="tc-ist-cip-sil" aria-label={`${k.ad}: ${i.kod} yetkinliğinin bitişi ve dayanağı`} disabled={yKapali}
-                    onClick={() => duzenlenenYaz({
-                      yol: `/kisi-yetkinlikleri/${k.id}/istasyonlar/${i.id}/ayrinti`, baslik: i.kod, bitis: a.gecerlilikBitis ?? '', dayanak: a.dayanak ?? '', surum: a.surum,
-                    })}>
-                    <Simge ad="edit" boyut="k" />
-                  </button>
-                )}
                 {yetkinlikYazabilir && (
-                  <button type="button" className="tc-ist-cip-sil" aria-label={`${k.ad}: ${i.kod} yetkinliğini kaldır`} disabled={yKapali || !v.yetkinlikler}
-                    onClick={() => yetkinlikYaz(yetkin.filter((x) => x !== i.id))}>
-                    <Simge ad="x" boyut="k" />
-                  </button>
+                  <span className="tc-ist-cip-dugmeler">
+                    {a && (
+                      <button type="button" className="tc-ist-cip-sil" aria-label={`${k.ad}: ${i.kod} yetkinliğinin düzeyi, bitişi ve dayanağı`} disabled={yKapali}
+                        onClick={() => duzenlenenYaz({
+                          yol: `/kisi-yetkinlikleri/${k.id}/istasyonlar/${i.id}/ayrinti`, baslik: i.kod, bitis: a.gecerlilikBitis ?? '', dayanak: a.dayanak ?? '',
+                          duzey: a.duzey === null ? '' : String(a.duzey), surum: a.surum,
+                        })}>
+                        <Simge ad="edit" boyut="k" />
+                      </button>
+                    )}
+                    <button type="button" className="tc-ist-cip-sil" aria-label={`${k.ad}: ${i.kod} yetkinliğini kaldır`} disabled={yKapali || !v.yetkinlikler}
+                      onClick={() => yetkinlikYaz(yetkin.filter((x) => x !== i.id))}>
+                      <Simge ad="x" boyut="k" />
+                    </button>
+                  </span>
                 )}
               </span>
             ); })}
@@ -281,6 +288,12 @@ function PersonelKarti({ k, v, y, yazabilir, yetkinlikYazabilir, kisitYazabilir,
           <div className="tc-ist-kisi-satir" role="group" aria-label={`${k.ad} yetkinlik ayrıntısı`}>
             <span className="tc-ist-kisi-etiket">{duzenlenen.baslik}</span>
             <span className="tc-ist-ata-satir">
+              {duzenlenen.duzey !== undefined && (
+                <label className="tc-alan"><span className="tc-alan-etiket">Düzey</span>
+                  <SecimHucresi etiket="Yetkinlik düzeyi" deger={duzenlenen.duzey} bos="Girilmemiş" secenekler={DUZEY_SECENEKLERI} kaydet={(d) => duzenlenenYaz({ ...duzenlenen, duzey: d })} />
+                  <small className="tc-ist-ipucu">1 hiç bilmez, 5 çok iyi bilir. 3 ve altı gözetimle çalışır.</small>
+                </label>
+              )}
               {/* Geçmiş bitiş belgelenmiş eski yetkinliği kayda geçirmek için açıktır; yazan, kaydın hemen süresi dolmuş sayılacağını bilsin (IST-5). */}
               <Girdi etiket="Geçerlilik bitişi" type="date" value={duzenlenen.bitis} onChange={(o) => duzenlenenYaz({ ...duzenlenen, bitis: o.target.value })}
                 ipucu={duzenlenen.bitis !== '' && duzenlenen.bitis < tesisGunu(Date.now()) ? 'Tarih geçmişte: kaydedilince yetkinlik hemen "süresi doldu" olur, iş başlatmaz.' : 'Boşsa süresiz.'} />
