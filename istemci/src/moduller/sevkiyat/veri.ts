@@ -1,9 +1,9 @@
 // Modülün sunucu çağrıları. Yazma komutu dönen gün planını önbelleğe koyar; ekran yeniden sormaz.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsBelgeNoGovdesi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
+  AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
-  SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi,
+  SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi, BelgeNolariCevabi, BelgeNolariGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { IrsaliyeGonderimDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { DepoCikisCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -95,8 +95,6 @@ export function usePlanKomutu(tarih: string) {
 export type IsKomutu =
   | { tur: 'ekle'; govde: IsGovdesi } | { tur: 'guncelle'; id: number; govde: IsGuncelleGovdesi } | { tur: 'iptal-et'; id: number }
   | { tur: 'durum'; id: number; govde: IsDurumuGovdesi }
-  // 3348 a: irsaliye no yükleme anında yazılır (yoldaki işe de).
-  | { tur: 'belge-no'; id: number; govde: IsBelgeNoGovdesi }
   // Bekleme listesindeki kayıt işe çevrilir (kart #1310).
   | { tur: 'ise-cevir'; bekleyenId: number; govde: IseCevirGovdesi };
 
@@ -109,7 +107,6 @@ export function useIsKomutu() {
         : komut.tur === 'ise-cevir' ? korumaliPost<IsCevabi>(`/sevkiyat/bekleyenler/${komut.bekleyenId}/ise-cevir`, komut.govde)
           : komut.tur === 'iptal-et' ? korumaliPost<IsCevabi>(`/sevkiyat/isler/${komut.id}/iptal-et`)
             : komut.tur === 'durum' ? korumaliPost<IsCevabi>(`/sevkiyat/isler/${komut.id}/durum`, komut.govde)
-              : komut.tur === 'belge-no' ? korumaliPost<IsCevabi>(`/sevkiyat/isler/${komut.id}/belge-no`, komut.govde)
               : api.post<IsCevabi>(`/sevkiyat/isler/${komut.id}/guncelle`, komut.govde),
     onSuccess: (_c, komut) => {
       void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'plan'] });
@@ -117,6 +114,15 @@ export function useIsKomutu() {
       if (komut.tur === 'durum') void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'urun-sevkleri'] });
       if (komut.tur === 'ise-cevir') void istemci.invalidateQueries({ queryKey: anahtarlar.bekleyenler });
     },
+  });
+}
+
+// 3348 a: irsaliye no yükleme anında yazılır (yoldaki işe de). 4935: durağın numaraları tek istektedir; hepsi yazılır ya da hiçbiri.
+export function useIrsaliyeNolari() {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: (isler: BelgeNolariGovdesi['isler']) => korumaliPost<BelgeNolariCevabi>('/sevkiyat/isler/belge-no', { isler }),
+    onSuccess: () => { for (const anahtar of [['sevkiyat', 'plan'], ['sevkiyat', 'hafta']]) void istemci.invalidateQueries({ queryKey: anahtar }); },
   });
 }
 
@@ -270,17 +276,19 @@ export const useLogoIrsaliyeDurumu = (idler: readonly number[]) =>
   });
 
 // 3694: şoför kimlik no'su. Okuma maskelidir; tam değer yalnız ayrı komutla gelir, önbelleğe konmaz (mutation) ve cevap hiçbir yerde saklanmaz.
-export const useSoforKimligi = (isId: number | null) =>
-  useQuery({
-    queryKey: anahtarlar.soforKimligi(isId ?? 0), enabled: isId !== null, retry: false,
-    queryFn: () => api.get<SoforKimligiDurumu>(`/sevkiyat/isler/${isId}/sofor-kimligi`),
+// Hepsi okunmadan null: bir işin eksiği yazılmış sanılmasın.
+export const useSoforKimlikleri = (isIdleri: readonly number[]): SoforKimligiDurumu[] | null =>
+  useQueries({
+    queries: isIdleri.map((isId) => ({ queryKey: anahtarlar.soforKimligi(isId), retry: false, queryFn: () => api.get<SoforKimligiDurumu>(`/sevkiyat/isler/${isId}/sofor-kimligi`) })),
+    combine: (c) => { const hepsi = c.flatMap((x) => (x.data ? [x.data] : [])); return hepsi.length === c.length ? hepsi : null; },
   });
-export function useSoforKimligiKomutu(isId: number) {
+export function useSoforKimligiKomutu(isIdleri: readonly number[]) {
   const istemci = useQueryClient();
-  const yenile = (c: SoforKimligiDurumu) => istemci.setQueryData(anahtarlar.soforKimligi(isId), c);
+  // Sırayla: yarıda kalırsa yazılan işler görünür, komut yeniden gönderilebilir.
+  const hepsine = async (yaz: (isId: number) => Promise<SoforKimligiDurumu>) => { for (const isId of isIdleri) istemci.setQueryData(anahtarlar.soforKimligi(isId), await yaz(isId)); };
   // Kimlik değeri (gövde ve cevap) mutation önbelleğinde kalmasın: gcTime 0; ekran işlem bitince reset ile de boşaltır.
-  const kaydet = useMutation({ gcTime: 0, mutationFn: (kimlik: string) => api.post<SoforKimligiDurumu>(`/sevkiyat/isler/${isId}/sofor-kimligi`, { kimlik }), onSuccess: yenile });
-  const sil = useMutation({ mutationFn: () => korumaliPost<SoforKimligiDurumu>(`/sevkiyat/isler/${isId}/sofor-kimligi/sil`), onSuccess: yenile });
-  const oku = useMutation({ gcTime: 0, mutationFn: () => api.post<{ kimlik: string }>(`/sevkiyat/isler/${isId}/sofor-kimligi/oku`) });
+  const kaydet = useMutation({ gcTime: 0, mutationFn: (kimlik: string) => hepsine((isId) => api.post(`/sevkiyat/isler/${isId}/sofor-kimligi`, { kimlik })) });
+  const sil = useMutation({ mutationFn: () => hepsine((isId) => korumaliPost(`/sevkiyat/isler/${isId}/sofor-kimligi/sil`)) });
+  const oku = useMutation({ gcTime: 0, mutationFn: () => api.post<{ kimlik: string }>(`/sevkiyat/isler/${isIdleri[0]}/sofor-kimligi/oku`) });
   return { kaydet, sil, oku };
 }

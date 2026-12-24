@@ -107,6 +107,8 @@ export const isSemasi = z.object({
   istenenTarih: tarih, durum: IS_DURUMU,
   // Kaç kez yola çıkıp yapılamadığı ve son yapılamadı notu.
   yapilamadiSayisi: z.number().int(), sonNot: z.string().nullable(), surum: z.number().int(),
+  // Son yapılamadığı planın günü; irsaliye no o günden kalmış olabilir (4935). Sunucu her zaman yazar.
+  sonYapilamadiTarihi: tarih.nullable().optional(),
 });
 export const isGovdesi = z.object({
   tarih, tur: IS_TURU,
@@ -120,6 +122,14 @@ export const isGuncelleGovdesi = isGovdesi.extend({ surum: surumAlani });
 // 3348 a: irsaliye no yükleme anında, yola çıkmış işe de yazılır; işin başka alanı değişmez.
 export const isBelgeNoGovdesi = z.object({ belgeNo: bosOlabilir(60), surum: surumAlani });
 export type IsBelgeNoGovdesi = z.infer<typeof isBelgeNoGovdesi>;
+// 4935: durağın işlerine tek istekte numara; hepsi yazılır ya da hiçbiri. Aynı numara yalnız aynı firmanın aynı türdeki işlerine (sevk-duragi.ts).
+export const belgeNolariGovdesi = z.object({
+  isler: z.array(isBelgeNoGovdesi.extend({ id: z.number().int().positive() })).min(1).max(200)
+    .refine((x) => new Set(x.map((i) => i.id)).size === x.length, 'Aynı iş bir istekte bir kez yazılır.'),
+});
+export type BelgeNolariGovdesi = z.infer<typeof belgeNolariGovdesi>;
+export const belgeNolariCevabi = z.object({ isler: z.array(isSemasi) });
+export type BelgeNolariCevabi = z.infer<typeof belgeNolariCevabi>;
 // Sevk komutunun stok uyarıları (147 b: kalite durumu red parça uyarıyla sevke çıkar); yalnız durum komutu doldurur.
 const sevkUyarilari = z.array(z.string()).optional();
 export const isCevabi = z.object({ is: isSemasi, uyarilar: sevkUyarilari });

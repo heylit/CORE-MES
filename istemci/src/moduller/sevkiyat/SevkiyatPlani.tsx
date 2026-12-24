@@ -20,6 +20,7 @@ import {
 import { HazirlaAdimi } from './HazirlaAdimi.tsx';
 import { HaftaPanosu } from './HaftaPanosu.tsx';
 import { TetikDugmesi, isKalemleri } from './TetikDugmesi.tsx';
+import { aracYukleri } from './duraklar.ts';
 import { YukleAdimi, aracOzeti } from './YukleAdimi.tsx';
 import { useBekleyenler, useGunPlani, useIsKomutu, usePlanKomutu, useTumIsler, useYetki, type PlanKomutu } from './veri.ts';
 import './sevkiyat.css';
@@ -210,8 +211,7 @@ function GunPlani() {
   // Harita engeli sıradaki adım satırında yazar; listede ikinci kez gösterilmez.
   const engelListesi = veri.haritaVar ? veri.onayEngelleri : veri.onayEngelleri.filter((e) => !e.startsWith('Harita paketi'));
   const kullanilan = veri.rotalar.filter((r) => r.ogeler.length > 0).length;
-  const plandakiIsler = veri.rotalar.flatMap((r) => r.ogeler.flatMap((o) => ('isId' in o ? [o.isId] : []))).map((id) => isler.get(id)).filter((x): x is Is => Boolean(x));
-  const yuk = aracOzeti([...new Set(plandakiIsler)], kalemler);
+  const yuk = aracOzeti(aracYukleri(veri, isler).flatMap((a) => a.duraklar), kalemler);
   const sevkeHazir = bekleyenler.data?.length ?? 0;
   const adimlar = akisAdimlari({ veri, onayli, yerlesen, uyariSayisi, sevkeHazir, yuk });
   // Eski bağlantı (?adim=hazirla) Araca ver adımını açar ve plana alınacak listesini açık getirir.
@@ -221,7 +221,7 @@ function GunPlani() {
   const adimSec = (a: AkisAdimi) => setAdres((o) => { const y = new URLSearchParams(o); y.set('adim', a); return y; });
   const adim = acikAdim === 'yukle' && onayli
       ? (yuk.cikis || yuk.hazirDegil || yuk.irsaliye
-        ? { ton: 'uyari' as const, metin: [yuk.cikis ? `${yuk.cikis} durakta çıkış bekliyor` : '', yuk.hazirDegil ? `${yuk.hazirDegil} durağın kalemi hazır değil` : '', yuk.irsaliye ? `${yuk.irsaliye} durağın irsaliye no'su eksik` : ''].filter(Boolean).join(', ') + '.'
+        ? { ton: 'uyari' as const, metin: [yuk.cikis ? `${yuk.cikis} durakta çıkış bekliyor` : '', yuk.hazirDegil ? `${yuk.hazirDegil} durağın kalemi hazır değil` : '', yuk.irsaliye ? `${yuk.irsaliye} irsaliyenin no'su eksik` : ''].filter(Boolean).join(', ') + '.'
           + (yuk.cikis || yuk.irsaliye ? ` Satırdan ${[yuk.cikis ? 'çıkışı yapın' : '', yuk.irsaliye ? 'irsaliye no girin' : ''].filter(Boolean).join(' ve ')}.` : '')
           + (yuk.hazirDegil ? ' Hazır olmayan kalem bitince ya da sevkiyat sorumlusu erken çıkış verince depoya düşer.' : '') }
         : { ton: 'tamam' as const, metin: 'Bütün araçlar yüklendi; teslim sonuçlarını “Teslim” adımında girin.' })
@@ -330,7 +330,7 @@ function GunPlani() {
         onayla={() => {
           if (!iptalOnayi) return;
           isKomutu.mutate({ tur: 'iptal-et', id: iptalOnayi.id }, {
-            onSuccess: () => { bildir('tamam', 'İş iptal edildi.'); setIptalOnayi(null); },
+            onSuccess: (c) => { bildir('tamam', 'İş iptal edildi.'); stokUyarilari(c.uyarilar); setIptalOnayi(null); },
             onError: (h) => { bildir('hata', hataIletisi(h, 'İş iptal edilemedi')); setIptalOnayi(null); },
           });
         }}>
@@ -401,7 +401,7 @@ function GunPlani() {
             <div key={a.id} className="tc-sevkiyat-sutun" data-gizli={acikSutun !== `arac-${a.id}` || undefined}
               data-bos={!veri.rotalar.some((r) => r.aracId === a.id && r.ogeler.length > 0) || undefined}>
               <AracRotasi arac={a} renk={renkler.get(a.id) ?? 1} rota={veri.rotalar.find((r) => r.aracId === a.id)} secili={secili === a.id} vurgulu={vurgulu}
-                isler={isler} noktalar={noktalar} araclar={veri.araclar} duzenlenebilir={duzenlenebilir}
+                isler={isler} noktalar={noktalar} kalemler={kalemler} araclar={veri.araclar} duzenlenebilir={duzenlenebilir}
                 isYazabilir={yetki.isYaz && !onayli} tarih={tarih} amac={amac} sonuclar={onayli ? sonucHaritasi : null} sonucYazabilir={yetki.isYaz && !ileriTarihli} tetik={tetik}
                 islem={{
                   ...islemler,

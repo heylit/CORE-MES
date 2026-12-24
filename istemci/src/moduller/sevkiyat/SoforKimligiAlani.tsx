@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { kimlikGecerliMi } from '#paylasilan/kimlik-no.ts';
 import { Dugme, Girdi, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
-import { useSoforKimligi, useSoforKimligiKomutu } from './veri.ts';
+import { useSoforKimlikleri, useSoforKimligiKomutu } from './veri.ts';
 
 export const KIMLIK_HANE = 11;
 
@@ -18,11 +18,13 @@ export function kimlikHatasi(deger: string): string | null {
 }
 
 // bekleyenDegisti: yazılmış ama henüz kaydedilmemiş kimlik var mı (üst pencerenin Kaydet'i bunu bilir ve sessizce yutmaz).
-export function SoforKimligiAlani({ isId, yazabilir, okuyabilir, bekleyenDegisti }: {
-  isId: number; yazabilir: boolean; okuyabilir: boolean; bekleyenDegisti?: (bekliyor: boolean) => void;
+// 4935: ortak irsaliyenin bütün işlerine aynı kimlik yazılır; bir işte eksikse alan yeniden açılır.
+export function SoforKimligiAlani({ isIdleri, yazabilir, okuyabilir, bekleyenDegisti }: {
+  isIdleri: readonly number[]; yazabilir: boolean; okuyabilir: boolean; bekleyenDegisti?: (bekliyor: boolean) => void;
 }) {
-  const durum = useSoforKimligi(isId);
-  const { kaydet, sil, oku } = useSoforKimligiKomutu(isId);
+  const durumlar = useSoforKimlikleri(isIdleri);
+  const { kaydet, sil, oku } = useSoforKimligiKomutu(isIdleri);
+  const secim = isIdleri.join();
   const { bildir } = useBildirim();
   const [deger, setDeger] = useState('');
   const [tam, setTam] = useState<string | null>(null);
@@ -30,12 +32,12 @@ export function SoforKimligiAlani({ isId, yazabilir, okuyabilir, bekleyenDegisti
   // Başka işe geçince ve pencere kapanınca tam değer bırakılır.
   // Tam değer ve yazılan değer her çıkışta bırakılır: durum, mutation önbelleği (oku.reset, kaydet.reset) ve alan.
   const { reset: okuReset } = oku, { reset: kaydetReset } = kaydet;
-  useEffect(() => { setTam(null); setDeger(''); okuReset(); kaydetReset(); }, [isId, okuReset, kaydetReset]);
+  useEffect(() => { setTam(null); setDeger(''); okuReset(); kaydetReset(); }, [secim, okuReset, kaydetReset]);
   useEffect(() => () => { okuReset(); kaydetReset(); }, [okuReset, kaydetReset]);
   const gizle = () => { setTam(null); okuReset(); };
   useEffect(() => { bekleyenDegisti?.(deger !== ''); return () => bekleyenDegisti?.(false); }, [deger, bekleyenDegisti]);
-  if (!durum.data?.acik) return null;
-  const kayitli = durum.data.var;
+  if (!durumlar?.[0]?.acik) return null;
+  const kayitli = durumlar.every((x) => x.var), bazisi = !kayitli && durumlar.some((x) => x.var);
   const hata = kimlikHatasi(deger);
   const kaydedebilir = yazabilir && deger.length === KIMLIK_HANE && hata === null;
   const kaydetKomutu = () => kaydet.mutate(deger, {
@@ -54,7 +56,7 @@ export function SoforKimligiAlani({ isId, yazabilir, okuyabilir, bekleyenDegisti
     <div className="tc-sevkiyat-kimlik">
       {kayitli ? (
         <>
-          <Girdi etiket="Şoför kimlik no" value={tam ?? durum.data.maskeli ?? ''} readOnly className="tc-sevkiyat-kimlik-deger" />
+          <Girdi etiket="Şoför kimlik no" value={tam ?? durumlar[0].maskeli ?? ''} readOnly className="tc-sevkiyat-kimlik-deger" />
           <div className="tc-sevkiyat-kimlik-satir">
             {okuyabilir && (tam === null
               ? <Dugme simge="eye" yukleniyor={oku.isPending} onClick={goster}>Kimliği göster</Dugme>
@@ -77,7 +79,7 @@ export function SoforKimligiAlani({ isId, yazabilir, okuyabilir, bekleyenDegisti
         <>
           <Girdi etiket="Şoför kimlik no" inputMode="numeric" autoComplete="off" maxLength={KIMLIK_HANE + 4} value={deger} placeholder="11 haneli kimlik numarası"
             onChange={(e) => setDeger(kimlikGirdisi(e.target.value))} hata={deger.length === KIMLIK_HANE ? hata ?? undefined : undefined}
-            ipucu={deger === '' ? 'Boş bırakılabilir; e-irsaliye kesilmeden önce girilmesi gerekir.' : deger.length < KIMLIK_HANE ? `${deger.length} / ${KIMLIK_HANE} hane` : undefined}
+            ipucu={deger === '' ? bazisi ? 'Bu irsaliyenin bir kaleminde kayıtlı, ötekinde yok; yeniden yazın, hepsine kaydedilir.' : 'Boş bırakılabilir; e-irsaliye kesilmeden önce girilmesi gerekir.' : deger.length < KIMLIK_HANE ? `${deger.length} / ${KIMLIK_HANE} hane` : undefined}
             onKeyDown={(e) => { if (e.key === 'Enter' && kaydedebilir) kaydetKomutu(); }} />
           <div className="tc-sevkiyat-kimlik-satir">
             <Dugme disabled={!kaydedebilir} yukleniyor={kaydet.isPending} onClick={kaydetKomutu}>Kimliği kaydet</Dugme>

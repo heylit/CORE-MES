@@ -55,6 +55,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /sevkiyat/isler/ekle': 'sevkiyat.is-yaz',
   'POST /sevkiyat/isler/:id/guncelle': 'sevkiyat.is-yaz',
   'POST /sevkiyat/isler/:id/belge-no': 'sevkiyat.is-yaz',
+  'POST /sevkiyat/isler/belge-no': 'sevkiyat.is-yaz',
   'GET /sevkiyat/isler/:id/sofor-kimligi': 'sevkiyat.oku',
   'POST /sevkiyat/isler/:id/sofor-kimligi': 'sevkiyat.is-yaz',
   'POST /sevkiyat/isler/:id/sofor-kimligi/sil': 'sevkiyat.is-yaz',
