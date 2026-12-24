@@ -4,7 +4,7 @@ import { Dugme, DurumKutusu, Pencere, Simge, useBildirim } from '../../ortak/ara
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { ikiliOku, kaydet } from '../../ortak/veri/dosya-aktarimi.ts';
 import { FOTO_KABUL } from '../../ortak/veri/foto-hazirla.ts';
-import { TUR_UYMAZ, boyMetni, ekYolu, useEkBaglami, type Yukleme } from './ekler.ts';
+import { TUR_UYMAZ, boyMetni, ekYolu, resimMi, useEkBaglami, type Yukleme } from './ekler.ts';
 import { zamanMetni } from './gorunum.ts';
 
 const MIME: Record<FormEki['tur'], string> = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' };
@@ -41,7 +41,7 @@ function EkPenceresi({ yol, ek, kapat }: { yol: string; ek: FormEki; kapat: () =
 function YuklemeSatiri({ y, yeniden, birak }: { y: Yukleme; yeniden: () => void; birak: () => void }) {
   return (
     <li className="tc-frm-ek">
-      <Simge ad={y.hata === null ? 'file' : 'alert'} boyut="k" />
+      <Simge ad={y.hata !== null ? 'alert' : resimMi(y.dosya) ? 'camera' : 'file'} boyut="k" />
       <span className="tc-frm-ek-ad">
         {y.dosya.name}
         {y.hata === null
