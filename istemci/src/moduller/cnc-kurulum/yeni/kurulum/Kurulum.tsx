@@ -235,9 +235,9 @@ function EmirCubugu({ tamamla, tur }: { tamamla: () => void; tur: boolean }) {
   };
   const td = tamamDurumu(), k = S.kurulum, { engel, uyari } = tezgahDurumu();
   const tamamSinifi = k?.gecerli === true ? 'tamam' : k !== null ? 'degisti' : td.hazir ? 'hazir' : '';
-  const baslik = k?.gecerli === true ? `Kurulum tamam: ${k.kisi.ad} · ${saat(k.zaman)}`
+  const baslik = e !== null && engel !== null ? engel : k?.gecerli === true ? `Kurulum tamam: ${k.kisi.ad} · ${saat(k.zaman)}`
     : k !== null ? 'Kurulum tamamlandıktan sonra seçimler değişti; yeniden onaylayın.'
-      : e === null ? 'Önce üretim emrini seçin.' : engel !== null ? engel : td.hazir ? 'Seçimleri onaylayıp kurulumu tamamlayın.' : 'Bütün adımları sırayla seçin.';
+      : e === null ? 'Önce üretim emrini seçin.' : td.hazir ? 'Seçimleri onaylayıp kurulumu tamamlayın.' : 'Bütün adımları sırayla seçin.';
   const yer = !yetki.emirGorebilir ? 'Emir listesini görme yetkiniz yok' : listeHatasi ? 'Emir listesi alınamadı'
     : secenekler?.length === 0 ? 'Açık üretim emri yok' : 'Emir no ya da parça no yazın';
   return (
@@ -257,7 +257,7 @@ function EmirCubugu({ tamamla, tur }: { tamamla: () => void; tur: boolean }) {
           <span className="tc-ck-kisi">{k === null ? '' : `${k.kisi.ad} · ${saat(k.zaman)}${k.gecerli ? '' : ' · değişti'}`}</span>
           <Dugme
             className={`tc-ck-tamam ${tamamSinifi ? `tc-ck-tamam-${tamamSinifi}` : ''}`} simge={k?.gecerli === true ? 'check' : 'clipboard-check'}
-            disabled={tur || (!td.hazir && k?.gecerli !== true)} title={baslik} aria-label={baslik} onClick={tamamla}
+            disabled={tur || engel !== null || (!td.hazir && k?.gecerli !== true)} title={baslik} aria-label={baslik} onClick={tamamla}
           >
             <span className="tc-ck-tamam-ad">{k?.gecerli === true ? 'Kurulum tamam' : k !== null ? 'Yeniden onayla' : 'Kurulum tamam'}</span>
             <span className="tc-ck-tamam-kisa">{k?.gecerli === true ? 'Tamam' : k !== null ? 'Yeniden' : 'Tamam'}</span>
@@ -301,6 +301,8 @@ export function Kurulum() {
     // Adımlar bu etkide kurulur; bildirilmezse ilk açılışta ekran hazırlık cevabı gelene dek (gelmezse hep) boş kalır.
     kurulumYenile();
     isaretlemeyiKur(yetki.yazabilir && !yetki.saltOnay && seciliEmir() !== null);
+    // Önceki iş emrinin istasyonuyla karşılaştırılmaz.
+    S.istasyon = undefined;
     hazirlikKaydi().then(hazirlikKaydiGeldi, () => { /* kayıt alınamazsa durum boş kalır */ });
     return () => { carkBirak(); onizlemeBirak(); isaretlemeyiKur(false); };
   }, [yetki.yazabilir, yetki.saltOnay]);

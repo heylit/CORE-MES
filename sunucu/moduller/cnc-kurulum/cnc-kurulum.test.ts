@@ -765,6 +765,35 @@ describe('cnc-kurulum kayıt deposu (gerçek PostgreSQL)', () => {
       await reddedilir(isEmriId, oteki, /artık açık değil/);
     });
 
+    test('tamamlandıktan sonra iş emri başka istasyona alınırsa aynı seçimlerle "tamam" denmez', async () => {
+      const ist = await istasyonAc('ORN-TASI-1'), oteki = await istasyonAc('ORN-TASI-2');
+      const t = await tezgahAc('ORN-TASI-A', ist);
+      const isEmriId = await isEmriEkle(await ustEmirAc('P-TASI'), 10, ist);
+      assert.equal((await emirSec(yazar, isEmriId)).statusCode, 200);
+      await durumYaz({ machine: t, tools: { [t]: ['t-1'] } });
+      await secimIsaretle();
+      assert.equal((await tamam()).statusCode, 200);
+      await ortam!.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = $2 WHERE id = $1', [isEmriId, oteki]);
+      await reddedilir(isEmriId, oteki, /ORN-TASI-2/);
+
+      // Tezgâh da taşındıysa aynı seçimler geçerlidir: deftere ikinci satır yazılmaz, yük yeni istasyona yazılır.
+      const satir = await defter(isEmriId);
+      await ortam!.sahip.sorgu('UPDATE makine SET istasyon_id = $2 WHERE id = $1', [Number(t.slice(2)), oteki]);
+      const c = await tamam();
+      assert.equal(c.statusCode, 200, c.body);
+      assert.deepEqual([await defter(isEmriId), await yukler(oteki)], [satir, ['t-1']]);
+    });
+
+    test('istasyonunda tezgâh olmayan iş emrinde başka istasyonun ayarı tam tezgâhı kendiliğinden seçilmez', async () => {
+      const ist = await istasyonAc('ORN-BOS-1'), oteki = await istasyonAc('ORN-BOS-2');
+      const t = await tezgahAc('ORN-BOS-A', oteki);
+      await ortam!.sahip.sorgu(
+        "INSERT INTO cnc_kurulum_tezgah (makine_id, tur, kontrol, konik, cep_sayisi, devir, guncelleyen_kisi_id) VALUES ($1, 'mill', 'iso', 'BT40', 20, 8000, $2)",
+        [Number(t.slice(2)), yoneticiId]);
+      assert.equal((await emirSec(yazar, await isEmriEkle(await ustEmirAc('P-BOS'), 10, ist))).statusCode, 200);
+      assert.equal(((await kayit(okur, DURUM_ANAHTARI))?.deger as { machine?: string }).machine, undefined);
+    });
+
     test('iş emri ilk açılınca istasyonundaki ayarı tam ilk tezgâh seçilir; kişinin seçtiği tezgâh geri dönüşte kalır', async () => {
       const ust = await ustEmirAc('P-ILK');
       const ist = await istasyonAc('ORN-ILK-1');
