@@ -25,7 +25,7 @@ vi.mock('../../../cizimler/disari.ts', async (asil) => ({
 }));
 
 // jsdom kaydırma yapmaz; adım değişince sayfanın başına dönülmesi burada sınanmaz.
-beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
+beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); Element.prototype.scrollIntoView = vi.fn(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const ac = (sorgu = '') => yeniEkranAc(`/malzemeler/yeni${sorgu}`);
