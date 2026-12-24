@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useDeferredValue, useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type {
@@ -58,10 +58,12 @@ export function YeniBelge({ ilkTur, kapat }: { ilkTur: BelgeTuru; kapat: () => v
   const [antetRev, antetRevYaz] = useState('');
   const [not, notYaz] = useState('');
   const [dosya, dosyaYaz] = useState<File | null>(null);
+  const [malzemeNo, malzemeYaz] = useState<number | null>(null);
   const komut = useDosyaliKomut(
     '/cizimler',
     (ozet): BelgeOlusturGovdesi => ({
       ad: ad.trim() || (dosya ? adindan(dosya.name) : ''), tur, aciklama, resimNo, antetRev, not, ozet, dosyaAdi: dosya?.name.slice(0, 120) ?? '',
+      ...(malzemeNo === null ? {} : { malzemeNo }),
     }),
     (c) => { kapat(); void yonlendir(`/cizimler/belge/${c.id}`); },
     'Belge açılamadı',
@@ -79,6 +81,7 @@ export function YeniBelge({ ilkTur, kapat }: { ilkTur: BelgeTuru; kapat: () => v
       <div className="tc-cz-form">
         <Secim etiket="Tür" value={tur} onChange={(e) => { turYaz(e.target.value as BelgeTuru); }} secenekler={BELGE_TURLERI.filter((t) => t !== 'irsaliye').map((t) => ({ deger: t, baslik: TUR_ADI[t] }))} />
         <DosyaAlani tur={tur} dosya={dosya} sec={(d) => { dosyaYaz(d); if (d && ad.trim() === '') adYaz(adindan(d.name)); }} hata={red} />
+        <MalzemeAlani malzemeId={malzemeNo} sec={malzemeYaz} etiket="Bağlanacak malzeme kartı" bosSecenek="Bağlama, sonra seçilecek" />
         <Girdi etiket="Belge adı" value={ad} maxLength={120} onChange={(e) => { adYaz(e.target.value); }} required />
         <CokSatir etiket="Açıklama" value={aciklama} maxLength={500} onChange={(e) => { aciklamaYaz(e.target.value); }} />
         <Girdi etiket="Teknik resim no" value={resimNo} maxLength={60} onChange={(e) => { resimNoYaz(e.target.value); }} ipucu="Malzeme kartının teknik resim numarasıyla eşleşir." />
@@ -144,9 +147,9 @@ export function BelgeDuzenle({ belge, kapat }: { belge: BelgeAyrintisi; kapat: (
 
 // Merkezden yalnız malzeme kartına bağ kurulur (karar CM3); öbür kayıtlar kendi ekranından bağlanır.
 // Kullanıcı kartın iç numarasını bilmez: stok kodu ya da adla aranır, yalnız aktif kartlar listelenir.
-export function MalzemeBagla({ belge, kapat }: { belge: BelgeAyrintisi; kapat: () => void }) {
+// Malzeme kartı araması ve seçimi; bağlama penceresi ile yeni belge aynı alanı kullanır.
+function MalzemeAlani({ malzemeId, sec, bosSecenek, etiket }: { malzemeId: number | null; sec: (id: number | null) => void; bosSecenek: string; etiket: string }) {
   const [ara, araYaz] = useState('');
-  const [malzemeId, malzemeYaz] = useState<number | null>(null);
   const aranan = useDeferredValue(ara.trim());
   const secenekler = useQuery({
     queryKey: anahtarlar.malzemeSecimi(aranan),
@@ -154,30 +157,41 @@ export function MalzemeBagla({ belge, kapat }: { belge: BelgeAyrintisi; kapat: (
     placeholderData: keepPreviousData,
   });
   const malzemeler = secenekler.data?.malzemeler ?? [];
-  const secili = malzemeler.find((m) => m.id === malzemeId) ?? null;
-  const komut = useKomut(`/cizimler/${belge.id}/bag-ekle`, kapat, 'Bağ kurulamadı');
-  const govde = (hedefId: number): BagGovdesi => ({ hedefModul: 'malzemeler', hedefId, surum: belge.surum });
+  const gorunen = malzemeler.some((m) => m.id === malzemeId);
+  // Arama değişip seçili kart listeden düşünce seçim de düşer; görünmeyen kart bağlanmaz.
+  useEffect(() => { if (malzemeId !== null && secenekler.isSuccess && !secenekler.isPlaceholderData && !gorunen) sec(null); }, [malzemeId, gorunen, secenekler.isSuccess, secenekler.isPlaceholderData, sec]);
   const ipucu = secenekler.isError ? 'Malzeme listesi alınamadı.'
     : secenekler.isPending ? 'Kartlar aranıyor…'
       : malzemeler.length === 0 ? 'Eşleşen aktif kart yok.'
         : `${malzemeler.length} aktif kart${malzemeler.length >= 20 ? ' (ilk 20; aramayı daraltın)' : ''}.`;
   return (
+    <>
+      <Girdi etiket="Malzeme ara" type="search" value={ara} maxLength={80} onChange={(e) => { araYaz(e.target.value); }} ipucu="Stok kodu ya da ad yazın." />
+      <Secim
+        etiket={etiket}
+        value={gorunen ? String(malzemeId) : ''}
+        onChange={(e) => { sec(e.target.value === '' ? null : Number(e.target.value)); }}
+        bosSecenek={bosSecenek}
+        secenekler={malzemeler.map((m) => ({ deger: String(m.id), baslik: `${m.kod}${m.ad ? ` - ${m.ad}` : ''}${m.birim ? ` (${m.birim})` : ''}` }))}
+        ipucu={ipucu}
+      />
+    </>
+  );
+}
+
+export function MalzemeBagla({ belge, kapat }: { belge: BelgeAyrintisi; kapat: () => void }) {
+  const [malzemeId, malzemeYaz] = useState<number | null>(null);
+  const komut = useKomut(`/cizimler/${belge.id}/bag-ekle`, kapat, 'Bağ kurulamadı');
+  const govde = (hedefId: number): BagGovdesi => ({ hedefModul: 'malzemeler', hedefId, surum: belge.surum });
+  return (
     <Pencere
       acik
       kapat={kapat}
       baslik="Malzeme kartına bağla"
-      alt={<Dugme tur="birincil" simge="plus" yukleniyor={komut.yukleniyor} disabled={secili === null} onClick={() => { if (secili) komut.gonder(govde(secili.id)); }}>Bağla</Dugme>}
+      alt={<Dugme tur="birincil" simge="plus" yukleniyor={komut.yukleniyor} disabled={malzemeId === null} onClick={() => { if (malzemeId !== null) komut.gonder(govde(malzemeId)); }}>Bağla</Dugme>}
     >
       <div className="tc-cz-form">
-        <Girdi etiket="Malzeme ara" type="search" value={ara} maxLength={80} onChange={(e) => { araYaz(e.target.value); }} ipucu="Stok kodu ya da ad yazın." />
-        <Secim
-          etiket="Malzeme kartı"
-          value={secili === null ? '' : String(secili.id)}
-          onChange={(e) => { malzemeYaz(e.target.value === '' ? null : Number(e.target.value)); }}
-          bosSecenek="Seçiniz"
-          secenekler={malzemeler.map((m) => ({ deger: String(m.id), baslik: `${m.kod}${m.ad ? ` - ${m.ad}` : ''}${m.birim ? ` (${m.birim})` : ''}` }))}
-          ipucu={ipucu}
-        />
+        <MalzemeAlani malzemeId={malzemeId} sec={malzemeYaz} etiket="Malzeme kartı" bosSecenek="Seçiniz" />
         {komut.hata !== null && <p className="tc-cz-hata" role="alert">{komut.hata}</p>}
       </div>
     </Pencere>

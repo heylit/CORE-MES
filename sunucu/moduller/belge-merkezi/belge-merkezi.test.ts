@@ -140,6 +140,30 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual((await oku(operator, '/cizimler/menu-sayaclari')).json(), {});
   });
 
+  test('4951 yeni belge malzemesiyle açılır: bağ aynı istekte kurulur; olmayan kartta belge de açılmaz', async () => {
+    const no = await denemeKarti('Deneme mil');
+    const c = await gonder(yonetici, '/cizimler', { ad: 'Bağlı resim', tur: 'teknik-resim', ozet: await yukle(yonetici, pdf()), dosyaAdi: 'a.pdf', malzemeNo: no });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual(c.json<BelgeAyrintisi>().baglar.map((b) => [b.hedefModul, b.hedefId]), [['malzemeler', no]]);
+    const sayi = () => vt().tek('SELECT count(*)::int AS n FROM belge_merkezi_belge');
+    const once = await sayi();
+    const yok = await gonder(yonetici, '/cizimler', { ad: 'Kartsız', tur: 'teknik-resim', ozet: await yukle(yonetici, pdf()), dosyaAdi: 'b.pdf', malzemeNo: 2147483000 });
+    assert.ok([400, 404].includes(yok.statusCode), yok.body);
+    assert.deepEqual(await sayi(), once, 'yarım belge kalmaz');
+  });
+
+  test('4951 yayın etkisini yalnız yayınlayabilen okur; menüde az kullanılan türler tek sayıda toplanır', async () => {
+    const b = await belgeAc(yonetici, 'kroki', pdf(), 'Sayaç kroki');
+    const yol = `/cizimler/${b.id}/revizyonlar/${b.revizyonlar[0]?.id}/yayin-etkisi`;
+    assert.equal((await oku(yonetici, yol)).statusCode, 200);
+    const yalnizYazar = await girisYap('cam', yonetici.id);
+    assert.equal((await oku(yalnizYazar, `/cizimler/${b.id}`)).statusCode, 200);
+    assert.equal((await oku(yalnizYazar, yol)).statusCode, 403, 'okuyup yazabilen ama yayınlayamayan');
+    const s = (await oku(yonetici, '/cizimler/menu-sayaclari')).json<Record<string, number>>();
+    assert.ok((s.digerleri ?? 0) >= 1);
+    assert.equal(s.digerleri, ['makine', 'sertifika', 'irsaliye', 'rapor', 'kroki', 'diger'].reduce((t, k) => t + (s[k] ?? 0), 0));
+  });
+
   test('CZ-03 dosya türü belge türüne uymalı: 3B modele PDF reddedilir, STEP kabul edilir', async () => {
     const ozet = await yukle(yonetici, pdf());
     const ret = await gonder(yonetici, '/cizimler', { ad: 'Yanlış tür', tur: '3b-model', ozet, dosyaAdi: 'a.pdf' });

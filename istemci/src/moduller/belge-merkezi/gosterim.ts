@@ -8,6 +8,10 @@ import type { ModelBicimi } from './goruntu/model.ts';
 // Sözleşme zod taşır, istemci ondan yalnız tip alır: değer listeleri burada tipe bağlı yazılır (eksik ya da fazla tür derlenmez).
 export const BELGE_TURLERI = ['teknik-resim', '3b-model', 'fotograf', 'makine', 'sertifika', 'irsaliye', 'rapor', 'kroki', 'diger'] as const satisfies readonly BelgeTuru[];
 
+// İkinci menüdeki "Diğer belgeler" maddesinin türleri; sunucuda kurallar.ts DIGER_TURLER ile aynı.
+export const DIGER_TURLER = ['makine', 'sertifika', 'irsaliye', 'rapor', 'kroki', 'diger'] as const satisfies readonly BelgeTuru[];
+export const belgeListesiYolu = (tur: BelgeTuru): string => ((DIGER_TURLER as readonly BelgeTuru[]).includes(tur) ? `/cizimler/digerleri?tur=${tur}` : `/cizimler/${tur}`);
+
 export const TUR_ADI: Record<BelgeTuru, string> = {
   'teknik-resim': 'Teknik resim',
   '3b-model': '3B model',

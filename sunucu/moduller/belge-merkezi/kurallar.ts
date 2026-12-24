@@ -70,6 +70,8 @@ export function merkezBagReddi(hedefModul: string, tur: BelgeTuru): string | nul
 
 // İkinci menü madde anahtarı harfle başlar (paylasilan/sayfa-tanimi.ts); sayaç anahtarı menüdekiyle aynı olmalı.
 export const menuAnahtari = (tur: BelgeTuru): string => (tur === '3b-model' ? 'model-3b' : tur);
+// 4951: ikinci menüde tek "Diğer belgeler" maddesinde toplanan türler; istemcide gosterim.ts ile aynı.
+export const DIGER_TURLER: readonly BelgeTuru[] = ['makine', 'sertifika', 'irsaliye', 'rapor', 'kroki', 'diger'];
 
 // Tek dosya üst sınırı `dosya` modülünün sınırıyla aynıdır; merkez ayrıca daraltmaz.
 export const AZAMI_BAYT = 200 * 1024 * 1024;
@@ -249,6 +251,20 @@ export function parcaCizimiSec(belgeler: readonly AdayBelge[], kart: KartAnahtar
   return cizimler.filter((b) => b.revizyonlar.some((r) => r.durum !== 'taslak')).sort((a, b) =>
     CIZIM_TURLERI.indexOf(a.tur) - CIZIM_TURLERI.indexOf(b.tur) || Number(b.kapak) - Number(a.kapak) || Number(celisir(a)) - Number(celisir(b))
     || a.eklendi.localeCompare(b.eklendi) || a.belgeId - b.belgeId)[0]?.belgeId ?? null;
+}
+
+// 4951: revizyon yayınlanırsa açık emirlere ne olur. Belgeye sabit emir açıldığı revizyonda kalır. Yayından sonra bu belge kartın çizimi
+// oluyorsa (`cizimiOlan`) kartın başka belgeye sabit emirleri de eskide kalır, seçilmemiş emirler yeni revizyonu basmaya başlar.
+export interface AcikEmirCizimi { id: number; emirNo: string; malzemeNo: number | null; belgeId: number | null; revizyonId: number | null; kod: string | null }
+export function yayinEtkisi(emirler: readonly AcikEmirCizimi[], belgeId: number, revizyonId: number, cizimiOlan: ReadonlySet<number>): {
+  eskideKalan: { emirId: number; emirNo: string; revizyon: string | null }[]; secilmemis: { emirId: number; emirNo: string }[];
+} {
+  const kartin = (e: AcikEmirCizimi): boolean => e.malzemeNo !== null && cizimiOlan.has(e.malzemeNo);
+  return {
+    eskideKalan: emirler.filter((e) => e.revizyonId !== null && e.revizyonId !== revizyonId && (e.belgeId === belgeId || kartin(e)))
+      .map((e) => ({ emirId: e.id, emirNo: e.emirNo, revizyon: e.kod })),
+    secilmemis: emirler.filter((e) => e.revizyonId === null && kartin(e)).map((e) => ({ emirId: e.id, emirNo: e.emirNo })),
+  };
 }
 
 // 3468-1: aynı dosya uyarısında çizimin satırı. Revizyon antetteki koduyla, yoksa harfiyle yazılır; arşivdeki belge "Arşivde".

@@ -10,7 +10,7 @@ import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type { KayitAramaIstegi } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitAramaSonucu } from '#paylasilan/sayfa-tanimi.ts';
 import type {
-  BagModulu, BelgeAyrintisi, BelgeGuncelleGovdesi, BelgeSilmeCevabi, BelgeListesiSuzgeci, BelgeOlusturGovdesi, BelgeSatiri, BelgeTuru, KucukResim, Kullanim,
+  BagModulu, BelgeAyrintisi, BelgeGuncelleGovdesi, BelgeSilmeCevabi, BelgeListesiSuzgeci, BelgeOlusturGovdesi, BelgeSatiri, BelgeTuru, KucukResim, Kullanim, YayinEtkisiCevabi,
   MalzemeBelgeEkleGovdesi, MalzemeBelgeleriCevabi, MalzemeRevizyonEkleGovdesi, MalzemeSecimiCevabi, OnizlemeGovdesi, RevizyonEkleGovdesi, TurevBagGovdesi,
   TurevGirdisi, TurevKaynagi,
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
@@ -21,10 +21,10 @@ import { istasyonAdlari, istasyonGetir } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri, malzemeResimAnahtarlari } from '../malzemeler/disari.ts';
 import {
-  AZAMI_BAYT, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, CIZIM_TURLERI, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, menuAnahtari, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
-  belgeSilmeReddi, cizimOkurMu, kartRevizyonu, kaynakEskiMi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinReddi,
+  AZAMI_BAYT, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, CIZIM_TURLERI, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, menuAnahtari, DIGER_TURLER, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
+  belgeSilmeReddi, cizimOkurMu, kartRevizyonu, kaynakEskiMi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinEtkisi, yayinReddi,
 } from './kurallar.ts';
-import type { AdayBelge, KartAnahtari } from './kurallar.ts';
+import type { AcikEmirCizimi, AdayBelge, KartAnahtari } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { BelgeKaydi } from './sorgular.ts';
 
@@ -109,7 +109,9 @@ export async function belgeOlustur(db: Db, kullanici: Kullanici, g: BelgeOlustur
     ad: g.ad.trim(), tur: g.tur, aciklama: g.aciklama ?? null, resimNo: g.resimNo ?? null, kisiId: kullanici.id, turev,
   }));
   await revizyonYaz(db, kullanici, { id, tur: g.tur }, g, denetimEki);
-  return belgeAyrintisi(db, id);
+  if (g.malzemeNo == null) return belgeAyrintisi(db, id);
+  const { surum } = await belgeAyrintisi(db, id);
+  return bagEkle(db, kullanici, id, { hedefModul: 'malzemeler', hedefId: g.malzemeNo, surum });
 }
 
 // 3468-2: var olan belge türev olarak bağlanır (bugüne kadar ayrı belge açılmış düzenlemeler) ya da kaynağı/kullanımı değişir.
@@ -168,6 +170,25 @@ export async function revizyonYayinla(db: Db, kullanici: Kullanici, id: number, 
   if (b.tur === 'teknik-resim') await teknikResimKapisi(db, await bagliMalzemeler(db, id), b.tur, r);
   await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
   return belgeAyrintisi(db, id);
+}
+
+export type EmirCizimiCozucusu = (db: Db, belgeId: number, malzemeNolar: readonly number[]) => Promise<AcikEmirCizimi[]>;
+let emirCizimiCozucusu: EmirCizimiCozucusu | null = null;
+export function emirCizimiCozucusuKaydet(c: EmirCizimiCozucusu): () => void {
+  const onceki = emirCizimiCozucusu;
+  emirCizimiCozucusu = c;
+  return () => { emirCizimiCozucusu = onceki; };
+}
+
+// 4951: yayın penceresi. Kartın yayından sonraki çizimi, bu revizyon yayında sayılarak seçilir. Yazmaz.
+export async function yayinEtkisiGetir(db: Db, id: number, revizyonId: number): Promise<YayinEtkisiCevabi> {
+  if ((await sorgular.revizyon(db, id, revizyonId)) === null) throw bulunamadi('Revizyon bulunamadı.');
+  if (emirCizimiCozucusu === null) return { eskideKalan: [], secilmemis: [] };
+  const nolar = await bagliMalzemeler(db, id);
+  const [adaylar, kartlar] = [await sorgular.kucukResimAdaylari(db, 'malzemeler', nolar), await malzemeResimAnahtarlari(db, nolar)];
+  const sonraki = kayitBelgeleri(adaylar.map((a) => (a.revizyonId === revizyonId ? { ...a, durum: 'yayinda' as const } : a)));
+  const cizimiOlan = new Set(nolar.filter((no) => parcaCizimiSec(sonraki.get(no) ?? [], kartlar.get(no) ?? null) === id));
+  return yayinEtkisi(await emirCizimiCozucusu(db, id, nolar), id, revizyonId, cizimiOlan);
 }
 
 // 3908: Değişiklik Yönetimi'nin ECO kapısı; o modül belge merkezini ithal ettiği için bağı kablolama.ts kurar. Kayıtsızsa kapı yoktur.
@@ -462,6 +483,7 @@ export async function menuSayaclari(db: Db): Promise<Record<string, number>> {
       sayac.arsiv = (sayac.arsiv ?? 0) + s.n;
     }
   }
+  for (const t of DIGER_TURLER) sayac.digerleri = (sayac.digerleri ?? 0) + (sayac[menuAnahtari(t)] ?? 0);
   return sayac;
 }
 

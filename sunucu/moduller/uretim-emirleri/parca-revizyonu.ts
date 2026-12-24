@@ -122,6 +122,11 @@ export async function emirlerinParcaRevizyonlari(db: Db, emirIdleri: readonly nu
     : { kod: parcaRevizyonuMetni(e.parcaRevizyonKodu), belgeId: e.parcaCizimBelgeId, revizyonId: e.parcaCizimRevizyonId }]));
 }
 
+// 4951: Çizim Merkezi'nin yayın penceresi; bağ kablolamadan kurulur. Kod gösterim kuralıyla. Yetki denetlemez.
+export async function acikEmirlerinCizimleri(db: Db, belgeId: number, malzemeNolar: readonly number[]): Promise<s.AcikEmirCizimi[]> {
+  return (await s.acikEmirCizimleriniGetir(db, belgeId, malzemeNolar)).map((e) => ({ ...e, kod: parcaRevizyonuMetni(e.kod) }));
+}
+
 // Liste satırı: emrin "Rev"i ve seçim isteniyor mu (açık, revizyonu boş, kartın çizimi var). Belge Merkezi tek istekte okunur.
 export interface ListeParcaRevizyonu { parcaRevizyonu: string | null; parcaCizimRevizyonId: number | null; parcaRevizyonuSecimGerekli: boolean; rota?: EmirRotasi | null }
 export async function listeParcaRevizyonlari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, ListeParcaRevizyonu>> {

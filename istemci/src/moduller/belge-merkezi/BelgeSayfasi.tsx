@@ -1,8 +1,8 @@
 import { Suspense, lazy, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { Bag, BelgeAyrintisi, BelgeSilmeCevabi, Kullanim, Revizyon } from '#paylasilan/sozlesme/belge-merkezi.ts';
-import { Dugme, DurumKutusu, Kart, OnayPenceresi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import type { Bag, BelgeAyrintisi, BelgeSilmeCevabi, Kullanim, Revizyon, YayinEtkisiCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts';
+import { Bant, Dugme, DurumKutusu, Kart, OnayPenceresi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useTekGonderim } from '../../ortak/veri/korumali-komut.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -10,7 +10,7 @@ import { revKoduMetni, revizyonAdi } from './revizyon-kodu.ts';
 import { ikiliOku, kaydet } from './dosya-aktarimi.ts';
 import { BelgeDuzenle, IstasyonaBagla, MalzemeBagla, RevizyonEkle, TurevEkle, TurevOlarakBagla } from './formlar.tsx';
 import { KAYNAK_ESKI_ACIKLAMASI, KaynakEskiRozeti, KullanimRozeti, RevizyonTurevleri } from './Turev.tsx';
-import { BAG_ADI, DURUM_ADI, DURUM_TONU, TUR_ADI, TUR_SIMGESI, boyutMetni, zamanMetni } from './gosterim.ts';
+import { BAG_ADI, DURUM_ADI, DURUM_TONU, TUR_ADI, TUR_SIMGESI, belgeListesiYolu, boyutMetni, zamanMetni } from './gosterim.ts';
 import { useKomut, useYetki } from './komut.ts';
 import { useMenuSayaclari } from './menu-sayaclari.ts';
 import { onizlemeEksigi, onizlemeTuruMu } from './onizleme-kurallari.ts';
@@ -52,7 +52,7 @@ function Onay({ belge, acik, kapat, yayinlandi }: OnayOzellikleri) {
     : 'sil' in acik
       ? [`/cizimler/${belge.id}/revizyonlar/${acik.sil.id}/sil`, `${revizyonAdi(acik.sil)} silinsin mi?`, 'Taslak revizyon ve dosya bağı silinir. Bu işlem geri alınamaz.', 'Sil', surum, true]
       : 'yayinla' in acik
-        ? [`/cizimler/${belge.id}/revizyonlar/${acik.yayinla.id}/yayinla`, `${revizyonAdi(acik.yayinla)} yayınlansın mı?`, 'Yayındaki revizyon eskiye düşer; bu belgeyi gösteren ekranlar yeni revizyonu gösterir.', 'Yayınla', surum, false]
+        ? [`/cizimler/${belge.id}/revizyonlar/${acik.yayinla.id}/yayinla`, `${revizyonAdi(acik.yayinla)} yayınlansın mı?`, belge.revizyonlar.some((r) => r.durum === 'yayinda') ? 'Yayındaki revizyon eskiye düşer; bu belgeyi gösteren ekranlar yeni revizyonu gösterir.' : 'Belgenin ilk yayını; bu revizyon belgeyi kullanan ekranlarda görünür.', 'Yayınla', surum, false]
         : [`/cizimler/${belge.id}/bag-kaldir`, 'Bağı kaldır', `${BAG_ADI[acik.bagKaldir.hedefModul]} ${bagHedefi(acik.bagKaldir)} ile bağ kaldırılır.`, 'Kaldır',
           { hedefModul: acik.bagKaldir.hedefModul, hedefId: acik.bagKaldir.hedefId, ...surum }, true];
   const komut = useKomut(yol, (cevap) => {
@@ -62,9 +62,44 @@ function Onay({ belge, acik, kapat, yayinlandi }: OnayOzellikleri) {
   return (
     <OnayPenceresi acik baslik={baslik} onayMetni={onayMetni} tehlikeli={tehlikeli} yukleniyor={komut.yukleniyor} onayla={() => { komut.gonder(govde); }} vazgec={kapat}>
       <p>{metin}</p>
+      {typeof acik === 'object' && 'yayinla' in acik && <YayinEtkisi belge={belge} revizyonId={acik.yayinla.id} />}
       {acik === 'arsiv' && belge.aktif && <ArsivEtkisi baglar={belge.baglar} />}
       {komut.hata !== null && <p className="tc-cz-hata" role="alert">{komut.hata}</p>}
     </OnayPenceresi>
+  );
+}
+
+// 4951: yayınlayan, süren işi durdurması gerekip gerekmediğini burada görür. Yayını engellemez.
+function YayinEtkisi({ belge, revizyonId }: { belge: BelgeAyrintisi; revizyonId: number }) {
+  const cizim = belge.tur === 'teknik-resim' || belge.tur === '3b-model';
+  // Bir makineye bağlı 3B model fabrika haritasınındır; malzemesi olması gerekmez.
+  const bagsiz = cizim && !belge.baglar.some((b) => b.hedefModul === 'malzemeler' || b.hedefModul === 'istasyonlar');
+  const etki = useQuery({
+    queryKey: [...anahtarlar.ayrinti(belge.id), 'yayin-etkisi', revizyonId] as const,
+    queryFn: () => api.get<YayinEtkisiCevabi>(`/cizimler/${String(belge.id)}/revizyonlar/${String(revizyonId)}/yayin-etkisi`),
+    enabled: cizim, staleTime: 0,
+  });
+  const { eskideKalan = [], secilmemis = [] } = etki.data ?? {};
+  return (
+    <div className="tc-cz-form tc-cz-yayin">
+      {bagsiz && <Bant ton="uyari" baslik="Malzemeye bağlı değil">Yayınlanınca hiçbir üretim emri bu çizimi görmez. Önce belge sayfasındaki "Malzemeye bağla" ile kartını seçin.</Bant>}
+      {cizim && etki.isPending && <p role="status">Açık üretim emirleri aranıyor…</p>}
+      {etki.isError && <Bant ton="uyari">Açık üretim emirleri okunamadı; eski çizimle süren emir olabilir.</Bant>}
+      {eskideKalan.length > 0 && (
+        <Bant ton="uyari" baslik={`${String(eskideKalan.length)} açık emir eski çizimde kalır`}>
+          <ul className="tc-cz-etki">
+            {eskideKalan.map((e) => <li key={e.emirId}><Link to={`/uretim-emirleri/${String(e.emirId)}`} target="_blank">{e.emirNo}</Link> · {revKoduMetni(e.revizyon) === '—' ? 'revizyon kodu yok' : `Rev\u00a0${revKoduMetni(e.revizyon)}`}</li>)}
+          </ul>
+        </Bant>
+      )}
+      {secilmemis.length > 0 && (
+        <Bant ton="uyari" baslik={`${String(secilmemis.length)} açık emirde parça revizyonu seçilmemiş`}>
+          Etiket ve refakat kartları yayından sonra bu revizyonu basar.
+          <ul className="tc-cz-etki">{secilmemis.map((e) => <li key={e.emirId}><Link to={`/uretim-emirleri/${String(e.emirId)}`} target="_blank">{e.emirNo}</Link></li>)}</ul>
+        </Bant>
+      )}
+      {cizim && etki.isSuccess && !bagsiz && eskideKalan.length + secilmemis.length === 0 && <p>Bu çizimle süren açık üretim emri yok.</p>}
+    </div>
   );
 }
 
@@ -94,7 +129,7 @@ function BelgeSil({ belge, kapat }: { belge: BelgeAyrintisi; kapat: () => void }
     istemci.removeQueries({ queryKey: anahtarlar.ayrinti(belge.id) });
     await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
     bildir('tamam', ileti);
-    void yonlendir(belge.aktif ? `/cizimler/${belge.tur}` : '/cizimler/arsiv', { replace: true });
+    void yonlendir(belge.aktif ? belgeListesiYolu(belge.tur) : '/cizimler/arsiv', { replace: true });
   };
   const komut = useTekGonderim({
     mutationFn: () => api.post<BelgeSilmeCevabi>(`/cizimler/${belge.id}/sil`, { surum: belge.surum }),

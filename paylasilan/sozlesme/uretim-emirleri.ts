@@ -297,7 +297,7 @@ export const emirSemasi = z.object({
   // 3755: emrin parça (çizim) revizyonu, gösterim kuralıyla ("R00" -> "00"); seçilmemişte null. Seçim gerekli: açık, boş ve kartın çizimi var.
   // İsteğe bağlı: yalnız izleme listeleri (GET /uretim-emirleri, bitenler, ayrıntı) yazar; iş emirsiz emirde yok, bu alandan önce yazılmış istemci verisi geçerli kalır.
   parcaRevizyonu: z.string().nullable().optional(),
-  // 4945: emre sabit çizim revizyonu. Kod boşken doluysa emir kodu yazılmamış bir çizimle açılmıştır; seçilmemiş sayılmaz.
+  // 4945: emre sabit çizim revizyonu. Kod boşken doluysa emir kodu yazılmamış bir çizimle açılmıştır; seçilmemiş sayılmaz. Emir sayfasının resmi de bundan gelir.
   parcaCizimRevizyonId: KIMLIK.nullable().optional(),
   parcaRevizyonuSecimGerekli: z.boolean().optional(),
   // 4282: partilere dağıtılmış ana emir (üst kayıt); üretmez, adımları partilerde yürür. Ayrıntıda durumu partilerinden türer.

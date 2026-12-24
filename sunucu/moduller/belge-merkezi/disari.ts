@@ -11,6 +11,8 @@ export {
   yayindakiOnizleme, yayindakiOnizlemeKaresi,
 } from './servis.ts';
 // Arkon (2520-3): Çizim Merkezi'nden eklenen dosyanın okunması; özet yayındaki bir belgenin dosyası mı. Yetki denetlemez.
+// 4951: yayın penceresi açık emirleri sorar; üretim emirleri bu modülü ithal ettiği için bağı kablolama kurar.
+export { emirCizimiCozucusuKaydet } from './servis.ts';
 export { yayindaOzetMi } from './servis.ts';
 // Liste ekranları (ör. üretim emirleri) satıra küçük resim koymak için: kayıt başına seçilmiş revizyon, tek sorguda (kart #688).
 // Kare dosyası herkese açık ortak uçtan okunur (`GET /cizimler/kucuk-resim/:revizyonId/:kare`); yetki denetlemez.

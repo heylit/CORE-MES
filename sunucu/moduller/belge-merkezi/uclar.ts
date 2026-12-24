@@ -4,7 +4,7 @@ import {
   bagGovdesi, belgeAyrintisi, belgeGuncelleGovdesi, belgeSilmeCevabi, belgeListesiCevabi, belgeListesiSorgusu, belgeOlusturGovdesi, idParametresi, kucukResimKareParametresi,
   kucukResimlerCevabi, kucukResimSorgusu, malzemeBelgeEkleGovdesi, malzemeBelgeleriCevabi, malzemeBelgeParametresi, malzemeBelgeSurumGovdesi,
   malzemeParametresi, malzemeRevizyonEkleGovdesi, malzemeRevizyonParametresi, malzemeSecimiCevabi, malzemeSecimiSorgusu, onizlemeGovdesi,
-  onizlemeKareParametresi, revizyonEkleGovdesi, revizyonParametresi, surumGovdesi, turevBagGovdesi,
+  onizlemeKareParametresi, revizyonEkleGovdesi, revizyonParametresi, surumGovdesi, turevBagGovdesi, yayinEtkisiCevabi,
 } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { ayniDosyaCevabi, ayniDosyaSorgusu } from '#paylasilan/sozlesme/dosya.ts';
 import { AYNI_DOSYA_YETKISI, ayniDosyaYerleri } from './ayni-dosya.ts';
@@ -159,6 +159,15 @@ export const uclar = [
     govde: surumGovdesi,
     cevap: belgeAyrintisi,
     isle: ({ db, kullanici, parametre, govde }) => servis.revizyonYayinla(db, kullanici, parametre.id, parametre.revizyonId, govde.surum),
+  }),
+  // 4951: yayın penceresinin okuması; yalnız yayınlayabilen görür, emir numarası ve revizyonundan fazlasını taşımaz.
+  uc({
+    yontem: 'GET',
+    yol: '/cizimler/:id/revizyonlar/:revizyonId/yayin-etkisi',
+    yetki: 'belge-merkezi.yayinla',
+    parametre: revizyonParametresi,
+    cevap: yayinEtkisiCevabi,
+    isle: ({ db, parametre }) => servis.yayinEtkisiGetir(db, parametre.id, parametre.revizyonId),
   }),
   uc({
     yontem: 'POST',

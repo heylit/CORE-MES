@@ -310,7 +310,7 @@ export function ResimPaneli({ malzemeNo, tazele = 0 }: { malzemeNo: number; taze
                 </p>
               )}
               {veri.kucukResim?.taslak === true && <p className="tc-cz-ipucu" role="status">Resim taslak 3B modelden; model yayınlanınca ölçülür ve atölyeye gider.</p>}
-              {veri.kucukResim === null && veri.belgeler.length > 0 && <p className="tc-cz-ipucu">Küçük resim yok. Teknik resim (PDF), 3B model (STEP) ya da fotoğraf ekleyin.</p>}
+              {veri.kucukResim === null && veri.belgeler.length > 0 && <p className="tc-cz-ipucu">{veri.belgeler.some(karesizYayinda) && yazar ? 'Küçük resim yok. Aşağıdaki "Resim üret" ile oluşturun.' : 'Küçük resim yok. Teknik resim (PDF), 3B model (STEP) ya da fotoğraf ekleyin.'}</p>}
             </div>
             {veri.belgeler.length === 0
               ? <DurumKutusu durum="bos" mesaj="Bağlı teknik resim, 3B model ya da fotoğraf yok" />
