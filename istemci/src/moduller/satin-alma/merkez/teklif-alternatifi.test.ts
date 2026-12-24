@@ -47,8 +47,8 @@ afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
 const govdeler: { yol: string; govde: Record<string, unknown> }[] = [];
 const bildirim = { bildir: () => 1, kaldir: () => {} };
-async function ac(teklifler: Talep['teklifler']): Promise<() => void> {
-  const veri: AcilisCevabi = { ...acilis, talepler: [{ ...talep, teklifler }] };
+async function ac(teklifler: Talep['teklifler'], ek: Partial<AcilisCevabi> = {}, durum: Talep['durum'] = talep.durum): Promise<() => void> {
+  const veri: AcilisCevabi = { ...acilis, ...ek, talepler: [{ ...talep, durum, teklifler }] };
   govdeler.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (adres: string, i?: RequestInit) => {
     const json = (g: unknown) => new Response(JSON.stringify(g), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -119,6 +119,22 @@ describe('3437-3a: teklif formunda alternatif', () => {
     q<HTMLElement>('[data-act="save-quote"]')!.click();
     await vi.waitFor(() => expect(govdeler.length).toBeGreaterThan(0));
     expect(fiyatlar()[0]!.alternatif).toBeNull();
+    kapat();
+  });
+});
+
+// 4921 SA-12: en az teklif sayısı talebi değerlendirmeye geçiren eşiktir; toplu kayıt gibi tek teklif formu da eşiğe ulaşınca geçirir.
+describe('4921: tek teklif formunda değerlendirmeye geçiş', () => {
+  it.each([[0, 'teklif_isteniyor'], [1, 'degerlendirme']] as const)('en az 2 iken %i teklifli talebe bir teklif daha: durum %s', async (once, beklenen) => {
+    const kapat = await ac([teklif({ kalemId: K1, birimFiyat: '10' })].slice(0, once), {
+      firmaKartlari: [{ id: 41, ad: 'Örnek Firma' }, { id: 42, ad: 'Örnek Firma 2' }], ayarlar: { ...acilis.ayarlar, enAzTeklif: 2 },
+    }, 'teklif_isteniyor');
+    quoteModal(S.requests[talep.id]!, null, '42');
+    await vi.waitFor(() => expect(q(`[data-price="${K1}"]`)).not.toBeNull());
+    yaz(q(`[data-price="${K1}"]`)!, '12');
+    q<HTMLElement>('[data-act="save-quote"]')!.click();
+    await vi.waitFor(() => expect(govdeler.length).toBeGreaterThan(0));
+    expect([(govdeler.at(-1)!.govde.teklifler as unknown[]).length, govdeler.at(-1)!.govde.durum]).toEqual([once + 1, beklenen]);
     kapat();
   });
 });
