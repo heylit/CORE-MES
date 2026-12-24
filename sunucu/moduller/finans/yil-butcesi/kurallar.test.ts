@@ -91,6 +91,7 @@ test('aktarım: her ayın gider ve yatırım toplamı aynı kalır, gelir hücre
   assert.equal(bak('ek_odenek', s(null, 'personel', 7, '500.00'), s(1, 'egitim', 7, '49.99'), eski[2]!, eski[3]!), 'Ek ödenekte tutar azaltılmaz: Eğitim, Temmuz.');
   assert.match(bak('ek_odenek', eski[0]!, eski[2]!, eski[3]!)!, /azaltılmaz: Eğitim/, 'silinen hücre azalmadır');
   assert.match(bak('ek_odenek', ...eski, s(2, 'egitim', 9, '0.00'))!, /en az bir tutar artmalı/);
+  assert.match(turHatasi('ek_odenek', [...eski, s(2, 'egitim', 9, '0.00')], [s(null, 'personel', 7, '100.01'), ...eski.slice(1)])!, /azaltılmaz: Eğitim, Eylül/, 'silinen sıfır da azalmadır');
   assert.equal(bak('revizyon'), null);
 });
 

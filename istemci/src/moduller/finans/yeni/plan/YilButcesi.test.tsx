@@ -6,7 +6,7 @@ import { json } from '../test-ortak.tsx';
 import type { FinansYetkisi } from '../veri.ts';
 import { Butce } from './index.tsx';
 import { ekranAc, OKUR, tuvalsiz } from './test-yardim.tsx';
-import { aylaraBol, birimTutarlari, kalemToplami, okunmayanlar, ozetToplamlari, tutarOku, yilSecenekleri } from './yil-butcesi.ts';
+import { aylaraBol, birimTutarlari, KALEMLER, kalemToplami, okunmayanlar, ozetToplamlari, tutarOku, yilSecenekleri } from './yil-butcesi.ts';
 
 beforeEach(tuvalsiz);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -260,6 +260,14 @@ describe('Onaylı bütçeyi değiştirme (4947 dilim 7)', () => {
     sunucu(degisen({ tur: 'ek_odenek' }));
     await ac(GIREN);
     expect(kutu('Personel, Ağu').value).toBe('1.200,50');
+    expect(screen.queryByLabelText('Gelir, Ağu')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Tutarı kalan aylara böl' })).toHaveLength(KALEMLER.length - 1);
+    expect(screen.queryByText('Ek ödenekte azaltılmaz')).toBeNull();
+    for (const t of ['999,99', '']) {
+      fireEvent.change(kutu('Personel, Ağu'), { target: { value: t } });
+      expect(screen.getByText('Ek ödenekte azaltılmaz')).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
     expect(screen.queryByRole('button', { name: 'Aktar' })).toBeNull();
     cleanup();
     sunucu(degisen({ tur: 'aktarim', durum: 'onayda' }));
@@ -349,9 +357,11 @@ describe('Onaylı bütçeyi değiştirme (4947 dilim 7)', () => {
     const yazmalar = sunucu(degisen({ durum: 'onayda', olaylar: [{ islem: 'gonder', kisi: KISI, zaman: '2026-10-02T07:00:00.000Z', neden: 'Yeni işe alım' }] }));
     await ac(ONAYLAYAN);
     expect(screen.getByText(/Onaylanana kadar sürüm 1 geçerlidir/)).toBeTruthy();
+    expect(screen.getByText('Ara dönem revizyonu, Temmuz ayından itibaren')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
     const pencere = within(screen.getByRole('dialog', { name: '2027 bütçesinin değişikliği onaylansın mı?' }));
     expect(pencere.getAllByRole('listitem')).toHaveLength(2);
+    expect(pencere.getByText('Ara dönem revizyonu, Temmuz ayından itibaren')).toBeTruthy();
     expect(pencere.getByText('Gerekçe: Yeni işe alım')).toBeTruthy();
     expect(pencere.getByText(/sürüm 1 yeniden geçerli olur/)).toBeTruthy();
     expect(pencere.queryByText(/Eski bütçe tutarları kilitlenir/)).toBeNull();

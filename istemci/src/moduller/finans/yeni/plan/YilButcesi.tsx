@@ -10,7 +10,7 @@ import { yolKur } from '../../../../ortak/veri/uc-cagrisi.ts';
 import { tarih, varsaTl } from '../bicim.ts';
 import type { FinansYetkisi } from '../veri.ts';
 import { OzetSeridi, SecimSeridi } from './parcalar.tsx';
-import { AktarPenceresi, DegisiklikPenceresi, NeDegisiyor, TUR } from './ButceDegisikligi.tsx';
+import { AktarPenceresi, DegisiklikPenceresi, degisiklikKapsami, NeDegisiyor, TUR } from './ButceDegisikligi.tsx';
 import {
   AY_ADLARI, AYLAR, aylaraBol, birimNosu, birimTutarlari, butceFarklari, GENEL, hucreAnahtari, kalemAdi, KALEMLER, kalemToplami, okunmayanlar, ozetToplamlari, TOPLAM, tutarMetni, tutarOku, uzunAy, yilSecenekleri,
 } from './yil-butcesi.ts';
@@ -89,6 +89,9 @@ function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz
   // Aktarımda tutar elle yazılmaz: iki taraf birlikte değişir, ayın toplamı bozulmaz.
   const yazilir = yetki.butceYaz && b.durum === 'taslak' && secili !== TOPLAM && b.tur !== 'aktarim';
   const aktarilir = yetki.butceYaz && b.durum === 'taslak' && (b.tur === 'aktarim' || b.tur === 'revizyon');
+  const kapsam = b.tur === 'ilk' ? null : degisiklikKapsami(b.tur, b.baslangicAyi!);
+  // Ek ödenek gelir hedefini değiştirmez.
+  const ekOdenek = b.tur === 'ek_odenek';
   const degisiklik = b.tur !== 'ilk', gecerliMi = veri.gecerliSurumNo === b.surumNo;
   const acik = veri.surumler.find((s) => s.durum === 'taslak' || s.durum === 'onayda');
   // Onaylı bütçeyi değiştiren sürümde başlangıçtan önceki aylar yazılmaz.
@@ -136,14 +139,14 @@ function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz
         { etiket: 'Yıllık yatırım', deger: varsaTl(ozet.yatirim) },
       ]} />
       {son?.islem === 'geri_gonder' && <Bant ton="uyari" baslik="Bütçe geri gönderildi" rol="note">{son.kisi.ad ?? 'Bilinmeyen kişi'}: {son.neden}</Bant>}
-      {b.durum === 'onayda' && <Bant rol="note" baslik="Onay bekliyor">{b.onceki ? `Onaylanana kadar sürüm ${b.onceki.surumNo} geçerlidir.` : 'Onaylanana kadar bugünkü bütçe tutarları geçerlidir.'} Bütçeyi açan, tutarını giren ya da gönderen kişi onaylayamaz.</Bant>}
+      {b.durum === 'onayda' && <Bant rol="note" baslik="Onay bekliyor">{kapsam !== null && <div><b>{kapsam}</b></div>}{b.onceki ? `Onaylanana kadar sürüm ${b.onceki.surumNo} geçerlidir.` : 'Onaylanana kadar bugünkü bütçe tutarları geçerlidir.'} Bütçeyi açan, tutarını giren ya da gönderen kişi onaylayamaz.</Bant>}
       {b.durum === 'geri_alindi' && (
         <Bant ton="uyari" rol="note" baslik="Bütçenin onayı geri alındı">
           <div>{son?.kisi.ad ?? 'Bilinmeyen kişi'}: {son?.neden}</div>
           <div>{veri.gecerliSurumNo === null ? 'Şimdi eski bütçe tutarları geçerli.' : `Şimdi sürüm ${veri.gecerliSurumNo} geçerli.`}{yeniAcilir ? ' Düzeltmek için yeni sürüm açın; tutarlar yeni sürüme taşınır.' : ''}</div>
         </Bant>
       )}
-      {b.tur !== 'ilk' && b.durum === 'taslak' && !baslangicGecti && <Bant rol="note" baslik={`${TUR[b.tur].ad}, ${uzunAy(ilkAy)} ayından itibaren`}>Onaylanana kadar sürüm {b.onceki?.surumNo} geçerlidir. Önceki ayların tutarı değişmez. {TUR[b.tur].ipucu}</Bant>}
+      {b.tur !== 'ilk' && b.durum === 'taslak' && !baslangicGecti && <Bant rol="note" baslik={kapsam!}>Onaylanana kadar sürüm {b.onceki?.surumNo} geçerlidir. Önceki ayların tutarı değişmez. {TUR[b.tur].ipucu}</Bant>}
       {baslangicGecti && (
         <Bant
           ton="uyari" rol="note" baslik={enErken === null ? `${b.yil} bitti` : 'Başlangıç ayı geçti'}
@@ -182,17 +185,18 @@ function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz
               secenekler={veri.surumler.map((s) => ({ deger: String(s.surumNo), baslik: `${s.surumNo}: ${s.surumNo === veri.gecerliSurumNo ? 'geçerli' : DURUM[s.durum].ad.toLocaleLowerCase('tr-TR')}${s.tur === 'ilk' ? '' : `, ${TUR[s.tur].ad.toLocaleLowerCase('tr-TR')}`}` }))}
             />
           )}
-          {aktarilir && !baslangicGecti && <Dugme simge="next" disabled={kirli} onClick={() => soruYaz('aktar')}>Aktar</Dugme>}
+          {aktarilir && !baslangicGecti && <Dugme simge="sort" disabled={kirli} onClick={() => soruYaz('aktar')}>Aktar</Dugme>}
           {yazilir && secili === GENEL && veri.eskidenDolacak > 0 && <Dugme simge="rotate" disabled={kirli} onClick={() => soruYaz('eski')}>Eski tutarlardan doldur</Dugme>}
         </div>
         {yetki.butceYaz && b.durum === 'taslak' && secili === TOPLAM && b.tur !== 'aktarim' && <p className="tc-fy-not">Toplam yazılmaz; tutar girmek için birim seçin.</p>}
         {kapali && yazilir && <p className="tc-fy-not">Bu departman kapatılmış: tutarı silinebilir, yenisi yazılmaz.</p>}
+        {kapsam !== null && b.durum !== 'taslak' && b.durum !== 'onayda' && <p className="tc-fy-not">{kapsam}</p>}
         {degisiklik && <NeDegisiyor farklar={farklar} birimAdi={birimAdi} oncekiNo={b.onceki!.surumNo} />}
         <div className="tc-fc-yb" role="group" aria-label="Kalemler">
           {KALEMLER.map(([k]) => (
             <KalemBolumu
               key={k} ad={kalemAdi(k)} toplam={varsaTl(kalemToplami(gorunen, k))} kapanir={telefon}
-              dugme={yazilir && !kapali && <Dugme onClick={() => bolYaz(k)}>{ilkAy === 1 ? 'Yıllık tutarı aylara böl' : 'Tutarı kalan aylara böl'}</Dugme>}
+              dugme={yazilir && !kapali && !(ekOdenek && k === 'gelir') && <Dugme onClick={() => bolYaz(k)}>{ilkAy === 1 ? 'Yıllık tutarı aylara böl' : 'Tutarı kalan aylara böl'}</Dugme>}
             >
               <div className="tc-fc-yb-aylar">
                 {AYLAR.map((ay) => {
@@ -200,7 +204,7 @@ function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz
                   const ad = `${kalemAdi(k)}, ${AY_ADLARI[ay - 1]}`;
                   const oncekiTutar = onceki.get(a), degisti = degisiklik && gorunen.get(a) !== oncekiTutar;
                   const oncekiNotu = degisti && <span className="tc-fc-yb-onceki">Önce <span className="tc-fc-tutar">{tutarMetni(oncekiTutar) || 'boş'}</span></span>;
-                  if (!yazilir || ay < ilkAy) return <div key={ay} className="tc-fc-yb-ay"><span>{AY_ADLARI[ay - 1]}</span><span className="tc-fc-tutar">{tutarMetni(eski) || '—'}</span>{oncekiNotu}</div>;
+                  if (!yazilir || ay < ilkAy || (ekOdenek && k === 'gelir')) return <div key={ay} className="tc-fc-yb-ay"><span>{AY_ADLARI[ay - 1]}</span><span className="tc-fc-tutar">{tutarMetni(eski) || '—'}</span>{oncekiNotu}</div>;
                   const okunmaz = t !== undefined && tutarOku(t.metin) === undefined;
                   return (
                     <label key={ay} className="tc-fc-yb-ay">
@@ -211,6 +215,7 @@ function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz
                       />
                       {okunmaz && <span className="tc-fc-eksi">Örnek: 12.500,50</span>}
                       {!okunmaz && oncekiNotu}
+                      {ekOdenek && !okunmaz && (gorunen.get(a) ?? -1) < (oncekiTutar ?? -1) && <span className="tc-fc-uyari">Ek ödenekte azaltılmaz</span>}
                       {/* Kaydederken başkasının yazdığı tutar görülmeden ezilmez. */}
                       {t !== undefined && t.onceki !== eski && <span className="tc-fc-uyari">Değişmiş: {tutarMetni(eski) || 'boş'}</span>}
                     </label>
@@ -252,7 +257,7 @@ function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz
       {soru === 'degistir' && enErken !== null && (
         <DegisiklikPenceresi
           yil={b.yil} enErken={enErken} bekliyor={bekliyor} kapat={() => soruYaz(null)}
-          ac={(tur, baslangicAyi) => gonder({ yol: '/degisiklik', govde: { yil: b.yil, tur, baslangicAyi }, basari: 'Yeni sürüm açıldı; tutarları değiştirebilirsiniz.' }, () => soruYaz(null))}
+          ac={(tur, baslangicAyi) => gonder({ yol: '/degisiklik', govde: { yil: b.yil, tur, baslangicAyi }, basari: tur === 'aktarim' ? 'Yeni sürüm açıldı; tutarları Aktar ile taşıyın.' : 'Yeni sürüm açıldı; tutarları değiştirebilirsiniz.' }, () => soruYaz(null))}
         />
       )}
       {soru === 'aktar' && (
@@ -284,6 +289,7 @@ function ButceIci({ veri, b, yetki, surumSec, birim, birimYaz, taslak, taslakYaz
           <p>Gider {varsaTl(ozet.gider)}, gelir {varsaTl(ozet.gelir)}, yatırım {varsaTl(ozet.yatirim)}.</p>
           {degisiklik ? (
             <>
+              <p><b>{kapsam}</b></p>
               {baslangicGecti && <p className="tc-fc-uyari">Bitmiş ayların tutarı da değişir ({uzunAy(ilkAy)} ayından itibaren).</p>}
               <NeDegisiyor farklar={farklar} birimAdi={birimAdi} oncekiNo={b.onceki!.surumNo} />
               {son?.neden && <p>Gerekçe: {son.neden}</p>}

@@ -10,8 +10,9 @@ type DegisiklikTuru = Exclude<YilButcesiTuru, 'ilk'>;
 export const TUR: Record<DegisiklikTuru, { ad: string; ipucu: string }> = {
   revizyon: { ad: 'Ara dönem revizyonu', ipucu: 'Bütün tutarlar değişebilir.' },
   aktarim: { ad: 'Kalemler arası aktarım', ipucu: 'Tutar bir kalemden ötekine taşınır; her ayın toplamı aynı kalır.' },
-  ek_odenek: { ad: 'Ek ödenek', ipucu: 'Gider ve yatırım tutarları yalnız artar.' },
+  ek_odenek: { ad: 'Ek ödenek', ipucu: 'Gider ve yatırım tutarları yalnız artar, gelir değişmez.' },
 };
+export const degisiklikKapsami = (tur: DegisiklikTuru, baslangicAyi: number): string => `${TUR[tur].ad}, ${uzunAy(baslangicAyi)} ayından itibaren`;
 export function DegisiklikPenceresi({ yil, enErken, bekliyor, kapat, ac }: { yil: number; enErken: number; bekliyor: boolean; kapat: () => void; ac: (tur: DegisiklikTuru, baslangicAyi: number) => void }) {
   const [tur, turYaz] = useState<DegisiklikTuru>('revizyon');
   const [ay, ayYaz] = useState(enErken);
