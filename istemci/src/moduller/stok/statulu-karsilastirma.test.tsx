@@ -20,7 +20,7 @@ const CEVAP: StatuluKarsilastirmaCevabi = {
   ],
 };
 const kur = (karsilastirma: () => Response) => sunucuKur(OKUYUCU, {
-  'GET /stok/sahipsiz-statulu': () => json(200, { satirlar: [] }), 'GET /stok/statuler': () => json(200, { statuler: [] }), 'GET /stok/statulu-karsilastirma': karsilastirma,
+  'GET /stok/sahipsiz-statulu': () => json(200, { satirlar: [] }), 'GET /stok/statuler': () => json(200, { statuler: [] }), 'GET /stok/artan-parcalar': () => json(200, { satirlar: [], devirler: [] }), 'GET /stok/statulu-karsilastirma': karsilastirma,
 });
 const satirlari = (t: HTMLElement) => [...t.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('td')].map((h) => h.textContent));
 
