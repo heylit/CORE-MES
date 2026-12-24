@@ -192,6 +192,24 @@ describe('günlük hedef kaydı (4640 D5)', () => {
     assert.equal(olc('09:00', { durum: 'tamam', baslama: s('08:00') }, 10).isler[0]?.planaGore, null);
   });
 
+  test('4965: plana göre yalnız bugünün, yerin ve parçanın kendi saatini ve adedini sayar', () => {
+    const m1 = { tur: 'makine' as const, id: 1 };
+    const yer = (baslangic: number, bitis: number, adet: number | null = null) => ({ isEmriId: 11, kaynak: m1, baslangic, bitis, adet });
+    const olc = (planYerleri: GunlukHedefGirdisi['planYerleri'], an: number, o: Partial<GunlukHedefGirdisi> = {}, a: Partial<Adim> = {}) =>
+      makine(gunlukHedefler(girdi({ planYerleri, an, adimlar: new Map([[11, adim(a)]]), ...o })), 1).planaGore;
+    // Gece vardiyası dün 22:00'de başladı: 01:00'de bugünün 60 dakikası sayılır, hazırlık yeniden düşülmez.
+    const gece = new Map([[kaynakAnahtari(m1), [{ baslangic: s('00:00') - 2 * 3_600_000, bitis: s('06:00') }]]]);
+    assert.equal(olc([yer(s('00:00') - 2 * 3_600_000, s('06:00'))], s('01:00'), { takvimler: gece }), -12);
+    // Yerin saati bitince beklenen büyümez: 60 - 30 hazırlık = 30 dk -> 6.
+    assert.equal(olc([yer(s('08:00'), s('09:00'))], s('11:00')), -6);
+    // Bölünmüş işte parçanın adedi, bölünmemişte emrin kalanı sınırdır; aynı makinedeki iki parça toplanır.
+    assert.equal(olc([yer(s('08:00'), s('12:00'), 10)], s('12:00')), -10);
+    assert.equal(olc([yer(s('08:00'), s('12:00'))], s('12:00'), { oncekiIyi: new Map([[11, 15]]) }, { adet: 20 }), -5);
+    assert.equal(olc([yer(s('08:00'), s('09:00'), 5), yer(s('10:00'), s('11:00'), 5)], s('11:00')), -10);
+    // Plandan önce başlayan iş: başlamasına göre 36, plana göre 12 beklenir; büyük açık gösterilir.
+    assert.equal(olc([yer(s('10:00'), s('17:00'))], s('11:00'), { gunIyi: new Map([[11, 10]]) }, { durum: 'calisiyor', baslama: s('08:00'), ayarDk: 0 }), -26);
+  });
+
   test('4965: plan yerinden başka makinede çalışan iş plandaki makineyi geride göstermez', () => {
     const r = gunlukHedefler(girdi({
       takvimler: new Map([[kaynakAnahtari({ tur: 'makine', id: 1 }), VARDIYA], [kaynakAnahtari({ tur: 'makine', id: 2 }), VARDIYA]]),
