@@ -10,6 +10,7 @@ import { kullaniciYukle, yoneticiOlustur } from './moduller/kisiler/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from './moduller/uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from './moduller/uretim-emirleri/disari.ts';
 import { uygulamaSecenekleri } from './uygulama-secenekleri.ts';
+import { oturumlariTazele } from './test-ortak.ts';
 
 // Açık ya da biten her emri okuyan uçların sorgu sayısı emir sayısıyla büyümez: emir başına sorgu az emirde görünmez, atölyenin emri
 // arttıkça sayfayı saniyelerce bekletir. Ölçü gerçek uygulamadadır (kablolama dahil), çünkü döngü çoğu kez iki modülün arasındaki bağdadır.
@@ -118,6 +119,7 @@ describe('toplu okuma uçları: sorgu sayısı emir sayısıyla büyümez (gerç
     };
     // İlk istek süreç belleklerini doldurur; ölçü ikincisidir.
     await oku();
+    await oturumlariTazele(ortam!.vt);
     const once = sorguToplami(yol);
     const bayt = await oku();
     await new Promise((r) => { setImmediate(r); });
