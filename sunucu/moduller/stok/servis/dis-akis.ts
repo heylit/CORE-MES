@@ -292,6 +292,15 @@ function firmadakiParcalar(dallar: readonly DalParcasi[]): YariParca[] {
   }
   return l;
 }
+// Bir adet için fasona giden parçalar (okumalar): birleştirmede dal başına bir tane, öbüründe yarı parça ya da emrin ürünü. dallar: parçayı
+// veren dalların son adımları, birleştirme dışında boş.
+export async function fasonaGidenParcalar(db: Db, uretimEmriId: number, urunNo: number, isEmriId: number): Promise<(YariParca & { dallar: number[] })[]> {
+  const yari = await fasonYariParcasi(db, uretimEmriId, urunNo, isEmriId);
+  if (yari !== null) return [{ ...yari, dallar: [] }];
+  const dallar = await birlesenDallar(db, uretimEmriId, urunNo, isEmriId);
+  if (dallar === null) return [{ malzemeId: urunNo, statuId: null, emirPartisi: true, birim: '1', dallar: [] }];
+  return firmadakiParcalar(dallar).map((p) => ({ ...p, dallar: dallar.filter((d) => ayniParca(d, p)).map((d) => d.dalOp) }));
+}
 // 4298 (D4 e): dış kontrolün ardına giden yarı parçanın statüsü kontrolün fasonununkidir; fasonun çıktısı varsa parça çıktı kartıdır, statüsüz.
 async function kontrolOncesiStatu(db: Db, urunNo: number, opNo: number, uretimEmriId: number): Promise<number | null> {
   if (adimCiktisi !== null && (await adimCiktisi(db, { malzemeNo: urunNo, opNo, uretimEmriId })) !== null) return null;
