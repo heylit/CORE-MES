@@ -1429,7 +1429,7 @@ function lowerBound(st,cx){
     else if(g[o.id]&&g[o.id].S!=null){const a=g[o.id],c=o.c.find(x=>x.m===a.m)||o.c.find(x=>!x.fas);const M=c&&cx.M[c.m];
       // başlamış işlemin yalnız kalan süresi sayılır
       if(M){const kb=kalanBitis(M,a);if(kb!=null)best=kb;else{const rem=Math.max(0,c.run-workIn(M.rw,a.S,st.now));best=adv(M.rw,st.now,rem);}l1=best;}else{best=st.now;l1=best;}}
-    else for(const c of o.c){if(c.fas){const f=cx.FS[c.m.slice(1)];if(f){const v=fasonEarliest(cx,f,s,c.gun);if(v<best){best=v;l1=v;}}continue;}
+    else for(const c of o.c){if(c.fas){const f=cx.FS[c.m.slice(1)];if(f){const v=fasonEarliest(cx,f,s,c);if(v<best){best=v;l1=v;}}continue;}
       const M=cx.M[c.m],sm=suMin(o,c,cx);const a=openAt(sm>0?M.sw:M.rw,s);const su=adv(M.sw,a,sm);const e=adv(M.rw,su,c.run);if(e<best){best=e;l1=adv(M.rw,su,Math.min(c.run,ilkRun(o,c,cx)));}}
     done[o.id]={f:best,l1};const jl=LB[o.job]||0;LB[o.job]=Math.max(jl,best);}
   let wT=0;for(const jid in cx.jobs){const j=cx.jobs[jid];if(j.due!=null&&isFinite(LB[jid]))wT+=Math.max(0,LB[jid]-j.due)*isAgirligi(j);}
@@ -1611,7 +1611,7 @@ function lbHeadsTails(st,cx){
     else if(kr){best=kr.C;b1=kr.lot1;}
     else if(g[o.id]&&g[o.id].S!=null){const a=g[o.id],c=o.c.find(x=>x.m===a.m)||o.c.find(x=>!x.fas);const M=c&&cx.M[c.m];
       if(M){const kb=kalanBitis(M,a);if(kb!=null)best=b1=kb;else{const rem=Math.max(0,c.run-workIn(M.rw,a.S,st.now));best=b1=adv(M.rw,st.now,rem);}}else best=b1=st.now;}
-    else for(const c of o.c){if(c.fas){const f=cx.FS[c.m.slice(1)];if(f){const v=fasonEarliest(cx,f,s,c.gun);if(v<best){best=b1=v;}}continue;}
+    else for(const c of o.c){if(c.fas){const f=cx.FS[c.m.slice(1)];if(f){const v=fasonEarliest(cx,f,s,c);if(v<best){best=b1=v;}}continue;}
       const M=cx.M[c.m],sm=suMin(o,c,cx);const a=openAt(sm>0?M.sw:M.rw,s);const su=adv(M.sw,a,sm);const e=adv(M.rw,su,c.run);if(e<best){best=e;b1=adv(M.rw,su,Math.min(c.run,ilkRun(o,c,cx)));}}
     fin[o.id]=best;l1[o.id]=b1;}
   const tail={};
@@ -1624,9 +1624,9 @@ function lbHeadsTails(st,cx){
   return {head,tail,pmin,fin};
 }
 // fason kapasitesi yok sayılır, çıkış günü ve saati sayılır: gerçek dönüş bundan erken olamaz
-/** @param {Derleme} [cx] @param {any} [f] @param {any} [r] @param {any} [gun] */
-function fasonEarliest(cx,f,r,gun){if(!isFinite(r))return Infinity;if(f.hemen)return r+donusGunu({gun},f,0)*24;for(let d=Math.floor(r/24);d<HDAYS;d++){const dy=cx.days[d];if(dy.tatil||!(f.cikisGunleri||[]).includes(dy.wd))continue;
-  const ex=d*24+(f.cikisSaat==null?16:+f.cikisSaat);if(ex<r-1e-9)continue;return ex+donusGunu({gun},f,FASON_VARSAYILAN_GUN)*24;}return Infinity;}
+/** @param {Derleme} [cx] @param {any} [f] @param {any} [r] @param {any} [c] */
+function fasonEarliest(cx,f,r,c){if(!isFinite(r))return Infinity;if(f.hemen)return r+donusGunu(c,f,0)*24;for(let d=Math.floor(r/24);d<HDAYS;d++){const dy=cx.days[d];if(dy.tatil||!(f.cikisGunleri||[]).includes(dy.wd))continue;
+  const ex=d*24+(f.cikisSaat==null?16:+f.cikisSaat);if(ex<r-1e-9)continue;return ex+donusGunu(c,f,FASON_VARSAYILAN_GUN)*24;}return Infinity;}
 
 /* ---- değişiklik bütçesine indirme: sipariş sipariş başvuru planına geri dönülür ---- */
 /** @param {MotorDurumu} [st] @param {any} [plan] @param {any} [ref] @param {any} [k] @param {any} [budget] */
