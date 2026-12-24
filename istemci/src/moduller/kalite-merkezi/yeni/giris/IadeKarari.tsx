@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import type { KmGirisCevabi, KmGirisKaydi, KmIadeKarariGovdesi, KmIadeYenidenKontrolGovdesi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { CokSatir, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, Girdi, OnayPenceresi, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, Girdi, OnayPenceresi, Secim } from '../../../../ortak/arayuz/index.ts';
 import { YOK, zamanKisa } from '../bicim.ts';
+import { useTekYazim } from '../is-akisi.tsx';
 import {
   IADE_KARARI_ADI, bosIadeSatiri, iadeKarariIhlali, iadeKalani, iadeSatiriMetni, miktarMetni, noktali, stoktanCikaran, yenidenKontrolIhlali, type IadeKararGirdisi,
 } from './ortak.ts';
@@ -15,8 +16,10 @@ interface Ozellikler {
   k: KmGirisKaydi;
   iade: Iade;
   gonder: <G>(yol: string, govde: G) => Promise<KmGirisCevabi>;
-  yazildi: (c: KmGirisCevabi) => void;
+  yazildi: (c: KmGirisCevabi, ileti: string) => Promise<void> | void;
   hata: (h: unknown, varsayilan: string) => void;
+  // Yazılmış ama kaydedilmemiş karar varken pencere sorulmadan kapanmaz.
+  yazili: (v: boolean) => void;
 }
 
 // 4892: müşteri iadesinin hatalı adedi adet adet karara bağlanır; verilmeyen adet bekler. Yeniden işlenen adet ancak yeniden kontrolle
@@ -25,24 +28,26 @@ export function IadeKarari({ ilkNo, ...o }: Ozellikler & { ilkNo: () => number }
   const birim = o.k.birim ?? 'adet';
   const bekler = Number(o.iade.bekleyen) > 0, islenen = Number(o.iade.yenidenIslenen) > 0;
   const surum = String(o.iade.satirlar.length);
+  const [kararYazili, kararYaziliYaz] = useState(false);
+  const [kontrolYazili, kontrolYaziliYaz] = useState(false);
+  useEffect(() => { o.yazili(kararYazili || kontrolYazili); }, [kararYazili, kontrolYazili]);
   return (
     <>
       {bekler && (
         <FormBolumu no={ilkNo()} baslik="Hatalı için kalite kararı" aciklama={`${miktarMetni(o.iade.bekleyen)} ${birim} karar bekliyor. Birden çok karar yazılabilir; yazılmayan adet bekler.`}>
-          <KararFormu key={surum} {...o} birim={birim} />
+          <KararFormu key={surum} {...o} birim={birim} yazili={kararYaziliYaz} />
         </FormBolumu>
       )}
       {islenen && (
         <FormBolumu no={ilkNo()} baslik="Yeniden kontrol" aciklama={`${miktarMetni(o.iade.yenidenIslenen)} ${birim} yeniden işlemede. Sağlam çıkan serbest olur, hatalı çıkan yeniden karar bekler.`}>
-          <YenidenKontrol key={surum} {...o} birim={birim} />
+          <YenidenKontrol key={surum} {...o} birim={birim} yazili={kontrolYaziliYaz} />
         </FormBolumu>
       )}
     </>
   );
 }
 
-function KararFormu({ k, iade, gonder, yazildi, hata, birim }: Ozellikler & { birim: string }) {
-  const { bildir } = useBildirim();
+function KararFormu({ k, iade, gonder, yazildi, hata, yazili, birim }: Ozellikler & { birim: string }) {
   const [satirlar, satirlarYaz] = useState<IadeKararGirdisi[]>(() => [bosIadeSatiri(1, iade.bekleyen)]);
   const [ciddiyet, ciddiyetYaz] = useState<Ciddiyet>('Majör');
   const [onay, onayYaz] = useState(false);
@@ -50,13 +55,16 @@ function KararFormu({ k, iade, gonder, yazildi, hata, birim }: Ozellikler & { bi
   const ihlal = iadeKarariIhlali(satirlar, iade.bekleyen);
   const kalan = iadeKalani(satirlar, iade.bekleyen);
   const cikar = satirlar.some((s) => stoktanCikaran(s.karar));
+  const tek = useTekYazim();
+  const dolu = satirlar.length > 1 || satirlar.some((s) => s.karar !== '' || s.not.trim() !== '');
+  useEffect(() => { yazili(dolu); return () => { yazili(false); }; }, [dolu]);
   const yaz = useMutation({
     mutationFn: (g: KmIadeKarariGovdesi) => gonder(`/kalite-merkezi/giris/${String(k.malKabulSatirId)}/iade-karari`, g),
     onSuccess: (c, g) => {
       onayYaz(false);
-      bildir('tamam', `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: ${g.satirlar.map((s) => iadeSatiriMetni(s, birim, true)).join(', ')}${c.kayit.ncrNo === null ? '' : ` (${c.kayit.ncrNo})`}`);
-      yazildi(c);
+      return yazildi(c, `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: ${g.satirlar.map((s) => iadeSatiriMetni(s, birim, true)).join(', ')}${c.kayit.ncrNo === null ? '' : ` (${c.kayit.ncrNo})`}`);
     },
+    onSettled: tek.birak,
     onError: (h) => { onayYaz(false); hata(h, 'Karar yazılamadı.'); },
   });
   const degistir = (no: number, d: Partial<IadeKararGirdisi>) => { satirlarYaz((l) => l.map((s) => (s.no === no ? { ...s, ...d } : s))); };
@@ -105,7 +113,7 @@ function KararFormu({ k, iade, gonder, yazildi, hata, birim }: Ozellikler & { bi
         )}
         <Dugme tur={cikar ? 'tehlike' : 'birincil'} yukleniyor={yaz.isPending} onClick={ac}>Kararı yaz</Dugme>
       </FormEylemleri>
-      <OnayPenceresi acik={onay} baslik="Kararı yaz" onayMetni="Kararı yaz" tehlikeli={cikar} yukleniyor={yaz.isPending} onayla={() => { yaz.mutate(govde()); }} vazgec={() => { onayYaz(false); }}>
+      <OnayPenceresi acik={onay} baslik="Kararı yaz" onayMetni="Kararı yaz" tehlikeli={cikar} yukleniyor={yaz.isPending} onayla={() => { if (tek.al()) yaz.mutate(govde()); }} vazgec={() => { onayYaz(false); }}>
         <ul>{satirlar.map((s) => <li key={s.no}>{s.karar === '' ? '' : iadeSatiriMetni({ karar: s.karar, miktar: noktali(s.miktar), irsaliyeNo: s.irsaliyeNo.trim() || null }, birim)}</li>)}</ul>
         <p>Karar geri alınamaz.{cikar ? ' Hurda ve geri gönderilen adet stoktan düşer.' : ''}</p>
       </OnayPenceresi>
@@ -113,8 +121,7 @@ function KararFormu({ k, iade, gonder, yazildi, hata, birim }: Ozellikler & { bi
   );
 }
 
-function YenidenKontrol({ k, iade, gonder, yazildi, hata, birim }: Ozellikler & { birim: string }) {
-  const { bildir } = useBildirim();
+function YenidenKontrol({ k, iade, gonder, yazildi, hata, yazili, birim }: Ozellikler & { birim: string }) {
   const [saglam, saglamYaz] = useState('');
   const [hatali, hataliYaz] = useState('');
   const [not, notYaz] = useState('');
@@ -122,10 +129,14 @@ function YenidenKontrol({ k, iade, gonder, yazildi, hata, birim }: Ozellikler & 
   const [denendi, denendiYaz] = useState(false);
   const ihlal = yenidenKontrolIhlali(saglam, hatali, iade.yenidenIslenen);
   const [s, h] = [noktali(saglam) || '0', noktali(hatali) || '0'];
+  const tek = useTekYazim();
+  const dolu = [saglam, hatali, not].some((x) => x.trim() !== '');
+  useEffect(() => { yazili(dolu); return () => { yazili(false); }; }, [dolu]);
   const metin = `${miktarMetni(s)} ${birim} sağlam, ${miktarMetni(h)} ${birim} hatalı`;
   const yaz = useMutation({
     mutationFn: (g: KmIadeYenidenKontrolGovdesi) => gonder(`/kalite-merkezi/giris/${String(k.malKabulSatirId)}/yeniden-kontrol`, g),
-    onSuccess: (c) => { onayYaz(false); bildir('tamam', `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: yeniden kontrol yazıldı, ${metin}`); yazildi(c); },
+    onSuccess: (c) => { onayYaz(false); return yazildi(c, `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: yeniden kontrol yazıldı, ${metin}`); },
+    onSettled: tek.birak,
     onError: (e) => { onayYaz(false); hata(e, 'Yeniden kontrol yazılamadı.'); },
   });
   return (
@@ -141,7 +152,7 @@ function YenidenKontrol({ k, iade, gonder, yazildi, hata, birim }: Ozellikler & 
       </FormEylemleri>
       <OnayPenceresi
         acik={onay} baslik="Yeniden kontrolü yaz" onayMetni="Yaz" yukleniyor={yaz.isPending}
-        onayla={() => { yaz.mutate({ saglam: s, hatali: h, not: not.trim() || null }); }} vazgec={() => { onayYaz(false); }}
+        onayla={() => { if (tek.al()) yaz.mutate({ saglam: s, hatali: h, not: not.trim() || null }); }} vazgec={() => { onayYaz(false); }}
       >
         <p>{metin}. Sağlam adet serbest stoğa girer; yazılan kontrol geri alınamaz.</p>
       </OnayPenceresi>
