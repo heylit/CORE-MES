@@ -39,6 +39,7 @@ import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
 import { bagliBitisiYansit, emreBagliSatirlar, emreBagliSatirlarOku } from './siparis-baglari.ts';
 import { projeAcildiBildir, projeDegistiBildir } from './proje-olaylari.ts';
 import * as sorgular from './sorgular.ts';
+import { toplantiGoreviBildir } from './toplanti-gorevi-olayi.ts';
 import type { GorevSatiri, ProjeSatiri, SablonKalemiSatiri, SablonSatiri, StatuKaydiSatiri, StatuSatiri } from './sorgular.ts';
 
 const KISITLAR = {
@@ -548,6 +549,7 @@ export async function gorevDuzenle(db: Db, kullanici: Kullanici, id: number, g: 
     varMi: () => sorgular.gorevVarMi(db, id),
     bulunamadiIletisi: GOREV_YOK,
   }));
+  await toplantiGoreviBildir(db, id, mevcut.durum, g.durum);
   if (g.durum !== 'yapilacak' && g.durum !== 'suruyor' && g.durum !== 'bekliyor') {
     await kademeBildirimleriniKapat(db, id);
     if (g.durum === 'iptal') await atamaKapat(db, id);
@@ -636,21 +638,24 @@ export async function gorevBasla(db: Db, kullanici: Kullanici, gorevId: number, 
   return gorevAyrintisi(db, kullanici, gorevId);
 }
 
+export async function kanitVeBelgeReddi(db: Db, g: GorevSatiri): Promise<string | null> {
+  return kanitReddi(g.kanit_zorunlu, (await kanitTutamagi.bagliDosyalar(db, kanitKaydi(g.id))).length) ?? apqpBelgeReddi(g);
+}
+
 export async function gorevBitir(db: Db, kullanici: Kullanici, gorevId: number, g: GorevKomutuGovdesi): Promise<GorevAyrintisiCevabi> {
   const { g: mevcut, k } = await akisaHazirla(db, kullanici, gorevId);
   const sonuc = bitirSonucu(atamasi(mevcut), k);
   if ('ileti' in sonuc) throw reddet(sonuc.ileti);
   // 3458: görev kilitliyken kanıt sayılır (kaldırma yarışı kapalı); açık adımlar bitirenin adına işaretlenir (Risk K1).
-  const kanitRet = kanitReddi(mevcut.kanit_zorunlu, (await kanitTutamagi.bagliDosyalar(db, kanitKaydi(gorevId))).length);
-  if (kanitRet !== null) throw dogrulama(kanitRet);
-  const belgeRet = apqpBelgeReddi(mevcut);
-  if (belgeRet !== null) throw dogrulama(belgeRet);
+  const eksik = await kanitVeBelgeReddi(db, mevcut);
+  if (eksik !== null) throw dogrulama(eksik);
   await sorgular.acikAdimlariIsaretle(db, gorevId, k.kisiId);
   const adimli = ((await sorgular.adimSayilari(db, [gorevId])).get(gorevId)?.toplam ?? 0) > 0;
   await akisYaz(db, gorevId, () => sorgular.gorevBitir(db, gorevId, sonuc.durum, k.kisiId, g.surum, adimli ? 100 : null));
   await sorgular.gorevOlayiEkle(db, gorevId, 'bitti', k.kisiId, null);
   await kademeBildirimleriniKapat(db, gorevId);
   if (sonuc.durum === 'kontrolde') await kontrolBildir(db, mevcut, k.kisiId);
+  await toplantiGoreviBildir(db, gorevId, mevcut.durum, sonuc.durum);
   return gorevAyrintisi(db, kullanici, gorevId);
 }
 
@@ -666,6 +671,7 @@ export async function gorevOnayla(db: Db, kullanici: Kullanici, gorevId: number,
   const { g: mevcut, k } = await kontrolHazirla(db, kullanici, gorevId);
   await akisYaz(db, gorevId, () => sorgular.gorevOnayla(db, gorevId, k.kisiId, g.surum));
   await sorgular.gorevOlayiEkle(db, gorevId, 'onay', k.kisiId, null);
+  await toplantiGoreviBildir(db, gorevId, mevcut.durum, 'bitti');
   await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId) });
   // 3478: onaylanan görevi bitiren haber alır (olay varsayılan kapalı).
   const bitiren = (await sorgular.sonBitirenler(db, [gorevId])).get(gorevId)?.kisiId ?? null;
