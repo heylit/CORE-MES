@@ -250,7 +250,7 @@ export function OnayBekleyenler() {
         </div>
       </Kart>
       {emir === null && yazilamayanKarti}
-      <SurenIsler />
+      {emir === null && <SurenIsler />}
       {(cakisanlar.length > 0 || cakisan.isError) && (
         <Kart baslik="Elle girişle çakışabilecek sayımlar">
           <div className="tc-smartes tc-ob">
