@@ -8,14 +8,14 @@ import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 const AD = 'Depo ve emir karşılaştırması';
 const satir = (anahtar: string, ek: Partial<KarsilastirmaSatiri> = {}): KarsilastirmaSatiri => ({
   anahtar, malzemeId: 12, malzemeKod: 'ORN-HM-1', malzemeAd: `Deneme ${anahtar}`, birim: 'adet', urunKod: 'ORN-MM-1', opNo: 10, statuler: ['OP 10 Tornalama'],
-  depoda: '6.000', emirlere: '7.000', fark: '-1.000', sahipsiz: '0.000', kararBekleyen: '0.000', neden: null, emirler: [{ id: 61, no: 'ORN-61', miktar: '7.000' }], kaynakEmir: null, sonHareket: null, ...ek,
+  depoda: '6.000', emirlere: '7.000', fark: '-1.000', sahipsiz: '0.000', kararBekleyen: '0.000', elleVerilen: null, neden: null, emirler: [{ id: 61, no: 'ORN-61', miktar: '7.000' }], kaynakEmir: null, sonHareket: null, ...ek,
 });
 const CEVAP: StatuluKarsilastirmaCevabi = {
   emirGorunur: true,
   satirlar: [
     satir('eksik', { kararBekleyen: '2.000', kaynakEmir: { id: 60, no: 'ORN-60' }, sonHareket: '2026-11-08T09:30:00.000Z' }),
     satir('fazla', { opNo: 20, statuler: [], depoda: '9.500', emirlere: '7.000', fark: '2.500' }),
-    satir('esit', { fark: '0.000', depoda: '7.000' }),
+    satir('esit', { fark: '0.000', depoda: '5.000', elleVerilen: '2.000', birim: 'kg' }),
     satir('bilinmez', { emirlere: null, fark: null, neden: 'rotada-yok', emirler: [] }),
   ],
 };
@@ -38,6 +38,7 @@ describe('Depo ve emir karşılaştırması (4967 RT-1)', () => {
     const gorunumler = screen.getByRole('group', { name: `${AD} görünümleri` });
     fireEvent.click(within(gorunumler).getByRole('button', { name: /^Hepsi/ }));
     expect(satirlari(tablo())).toHaveLength(4);
+    expect(satirlari(tablo())[2]?.slice(2, 5)).toEqual(['0', '52 kg elle verildi', '7']);
     expect(screen.queryByText(/satır gizli/)).toBeNull();
   });
 

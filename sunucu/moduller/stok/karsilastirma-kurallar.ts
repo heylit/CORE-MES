@@ -2,7 +2,7 @@ import type { StatuluKarsilastirmaCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { adetMiktari, planaSayilirMi, type SahipsizStatuluStok, type StatuluStok } from './kurallar.ts';
 
 // 4967 RT-1: statülü stok (statü rotanın bir adımının çıktısıdır) ile emirlere göre süreçteki malzeme. Miktarlar binde tam sayıdır.
-interface SurecEmri { id: number; no: string; miktar: number; uretilen: readonly number[]; tuketilen: readonly number[]; tasinan: { malzemeNo: number; miktar: string }; kok: { id: number; emirSayisi: number } }
+interface SurecEmri { id: number; no: string; miktar: number; uretilen: readonly number[]; tuketilen: readonly number[]; tasinan: { malzemeNo: number; miktar: string }; kok: { id: number; emirler: readonly number[] } }
 export type Bilinmeyen = 'alt-parca' | 'dal';
 export interface SurecKaynagi {
   statuler: readonly { id: number; ad: string; adim: { malzemeNo: number; opNo: number } | null }[];
@@ -14,30 +14,34 @@ export interface SurecKaynagi {
 }
 export interface KarsilastirmaSatiri {
   anahtar: string; malzemeId: number; urunId: number | null; opNo: number | null; statuler: string[];
-  depoda: bigint | null; emirlere: bigint | null; fark: bigint | null; sahipsiz: bigint | null; kararBekleyen: bigint | null;
+  depoda: bigint | null; emirlere: bigint | null; fark: bigint | null; sahipsiz: bigint | null; kararBekleyen: bigint | null; elleVerilen: bigint | null;
   neden: StatuluKarsilastirmaCevabi['satirlar'][number]['neden'];
   emirler: { id: number; no: string; miktar: bigint }[]; kaynakEmirId: number | null; sonHareket: string | null;
 }
 const adimAnahtari = (urunId: number, opNo: number, malzemeId: number): string => `${String(urunId)}|${String(opNo)}|${String(malzemeId)}`;
 // Stok üç, reçete dört ondalık taşır: dördüncü hanesi dolu miktar toplanınca yuvarlama kalır.
 const KUSURATLI = /\.\d{3}[1-9]/;
+export const elleAnahtari = (uretimEmriId: number, malzemeId: number): string => `${String(uretimEmriId)}:${String(malzemeId)}`;
 const sayidanBinde = (n: number): bigint => BigInt(Math.round(n * 1000));
 
 export function karsilastirmaHesapla(d: {
   stoklar: readonly StatuluStok[]; sahipsizler: readonly SahipsizStatuluStok[]; izler: readonly { malzemeId: number; statuId: number; sonHareket: string; kaynakEmirId: number | null }[];
   kaynak: SurecKaynagi;
+  // Emre elle verilip sayımda düşülmeyen miktar, elleAnahtari ile. Parça adımda bekler, girdisi ise üretime sarf edilmiştir: depoda görünmez.
+  elleVerilenler?: ReadonlyMap<string, bigint>;
 }): KarsilastirmaSatiri[] {
   const { statuler, surec } = d.kaynak;
   const statu = new Map(statuler.map((s) => [s.id, s]));
   const satirlar = new Map<string, KarsilastirmaSatiri>();
   // Satırın yuvarlama payı: bölünen emrin her parçası en çok 0,001 bırakır (ana emir başına bölünen emir sayısı).
   const paylar = new Map<string, Map<number, number>>();
+  const kokler = new Map<string, Map<number, readonly number[]>>();
   // Rota adımı bilinen statü ürün, OP ve malzeme satırındadır (aynı adımda iki malzemenin birimi ayrı olabilir, toplanmaz); bilinmeyen statü malzemesiyle kendi satırıdır, emir tarafıyla eşlenmez.
   const satir = (statuId: number, malzemeId: number): KarsilastirmaSatiri => {
     const s = statu.get(statuId), adim = s?.adim ?? null;
     const anahtar = adim === null ? `s${String(statuId)}|${String(malzemeId)}` : adimAnahtari(adim.malzemeNo, adim.opNo, malzemeId);
     const x = satirlar.get(anahtar) ?? {
-      anahtar, malzemeId, urunId: adim?.malzemeNo ?? null, opNo: adim?.opNo ?? null, statuler: [], depoda: 0n, emirlere: null, fark: null, sahipsiz: 0n, kararBekleyen: 0n,
+      anahtar, malzemeId, urunId: adim?.malzemeNo ?? null, opNo: adim?.opNo ?? null, statuler: [], depoda: 0n, emirlere: null, fark: null, sahipsiz: 0n, kararBekleyen: 0n, elleVerilen: null,
       neden: adim === null ? 'rotada-yok' as const : null, emirler: [], kaynakEmirId: null, sonHareket: null,
     };
     const ad = s?.ad ?? `Statü ${String(statuId)}`;
@@ -73,14 +77,15 @@ export function karsilastirmaHesapla(d: {
       for (const e of s.emirler) {
         const anahtar = adimAnahtari(s.malzemeNo, s.opNo, e.tasinan.malzemeNo);
         const x = satirlar.get(anahtar) ?? {
-          anahtar, malzemeId: e.tasinan.malzemeNo, urunId: s.malzemeNo, opNo: s.opNo, statuler: [...new Set(adlar)], depoda: depo, emirlere: 0n, fark: null, sahipsiz: depo, kararBekleyen: depo,
+          anahtar, malzemeId: e.tasinan.malzemeNo, urunId: s.malzemeNo, opNo: s.opNo, statuler: [...new Set(adlar)], depoda: depo, emirlere: 0n, fark: null, sahipsiz: depo, kararBekleyen: depo, elleVerilen: null,
           neden: null, emirler: [], kaynakEmirId: null, sonHareket: null,
         };
         // Depo malzemenin biriminde tutulur: adet, emrin reçetesindeki bir adetlik miktarla o birime çevrilir. Stok üretimi ve tüketimi ayrı
         // yuvarladığından kalan tek başına çevrilmez.
         const cevir = (adetler: readonly number[]): bigint => adetler.reduce((t, a) => t + adetMiktari(sayidanBinde(a), e.tasinan.miktar), 0n);
         const miktar = cevir(e.uretilen) - cevir(e.tuketilen);
-        if (KUSURATLI.test(e.tasinan.miktar)) paylar.set(anahtar, (paylar.get(anahtar) ?? new Map<number, number>()).set(e.kok.id, e.kok.emirSayisi));
+        if (KUSURATLI.test(e.tasinan.miktar)) paylar.set(anahtar, (paylar.get(anahtar) ?? new Map<number, number>()).set(e.kok.id, e.kok.emirler.length));
+        kokler.set(anahtar, (kokler.get(anahtar) ?? new Map<number, readonly number[]>()).set(e.kok.id, e.kok.emirler));
         x.emirler.push({ id: e.id, no: e.no, miktar });
         x.emirlere = (x.emirlere ?? 0n) + miktar;
         satirlar.set(anahtar, x);
@@ -92,11 +97,24 @@ export function karsilastirmaHesapla(d: {
       if (neden !== undefined) { x.emirlere = null; x.neden = neden; }
     }
   }
+  // Elle verilen, eksiği en çok kendi miktarı kadar ve bir kez açıklar: önceki adımın satırında kullanılan sonrakinden düşer.
+  const kalanElle = new Map(d.elleVerilenler ?? []);
+  const elleAl = (x: KarsilastirmaSatiri, eksik: bigint): bigint => {
+    let alinan = 0n;
+    for (const id of new Set([...(kokler.get(x.anahtar)?.values() ?? [])].flat())) {
+      const k = elleAnahtari(id, x.malzemeId), elde = kalanElle.get(k) ?? 0n, al = elde < eksik - alinan ? elde : eksik - alinan;
+      if (al <= 0n) continue;
+      kalanElle.set(k, elde - al);
+      alinan += al;
+    }
+    return alinan;
+  };
   return [...satirlar.values()]
+    .sort((a, b) => (a.urunId ?? Infinity) - (b.urunId ?? Infinity) || (a.opNo ?? Infinity) - (b.opNo ?? Infinity) || a.anahtar.localeCompare(b.anahtar))
     .map((x) => {
       if (x.depoda === null || x.emirlere === null) return { ...x, fark: null };
-      const fark = x.depoda - x.emirlere, pay = BigInt([...(paylar.get(x.anahtar)?.values() ?? [])].reduce((t, n) => t + n, 0));
-      return { ...x, fark: (fark < 0n ? -fark : fark) <= pay ? 0n : fark };
-    })
-    .sort((a, b) => (a.urunId ?? Infinity) - (b.urunId ?? Infinity) || (a.opNo ?? Infinity) - (b.opNo ?? Infinity) || a.anahtar.localeCompare(b.anahtar));
+      const ham = x.depoda - x.emirlere, elle = ham < 0n ? elleAl(x, -ham) : 0n, fark = ham + elle;
+      const pay = BigInt([...(paylar.get(x.anahtar)?.values() ?? [])].reduce((t, n) => t + n, 0));
+      return { ...x, elleVerilen: elle > 0n ? elle : null, fark: (fark < 0n ? -fark : fark) <= pay ? 0n : fark };
+    });
 }
