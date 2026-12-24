@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { artanOrtami } from './artan-ortak.test.ts';
 import { stokDurumlari } from './kapanis.ts';
+import { kopmaAraParcaCikar, kopmaAraParcalari } from './servis/smartes-kopma.ts';
+import { emrinStatuNeti } from './sorgular.ts';
 
 // 4985: bitmiş ya da iptal edilmiş işten artan işlenmiş parça yalnız Planlama onayıyla başka işe geçer; onay geri alınabilir.
 describe('stok: artan parçayı onayla başka işe verme (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { yer, alindi, almadanSay, artanlar, artanli, ayrilan, bakiye, basla, denge, durumYaz, freze, gecti, geriAl, hareketSayisi, hedefler, istek, liste, o, olur, reddedildi, say, ver, yolla } = artanOrtami('artandevri');
+  const { yer, alindi, almadanSay, artanlar, artanli, ayrilan, bakiye, basla, denge, durumYaz, freze, gecti, geriAl, hareketSayisi, hedefler, isAc, istasyon, istek, kisi, kolAyir, liste, lotAc, o, olur, reddedildi, say, statu, ver, yolla } = artanOrtami('artandevri');
 
   for (const durum of ['bitti', 'iptal'] as const) {
     test(`K1, K3, K11: ${durum} işin artanını B saymış ama almamıştır; onay eksiyi aynı işlemde kapatır`, async () => {
@@ -148,5 +150,47 @@ describe('stok: artan parçayı onayla başka işe verme (gerçek PostgreSQL)', 
     await almadanSay(b, 1);
     assert.deepEqual([await artanlar(), await ayrilan(b.id), await bakiye(ist.konum, l1)], [[[a.id, ist.konum, l1, 1]], 1, 2]);
     await denge();
+  });
+  // SmartES devreye alma ve kopma emrin parçasını statü netinden okur; seçtiği satırda başka bitmiş işin artanı durabilir.
+  const net = async (e: number): Promise<number> => Number(await emrinStatuNeti(o().vt, { uretimEmriId: e, malzemeId: yer.hm, statuId: statu.get(10)! }));
+  const kopma = async (e: number) => ({
+    uretimEmriId: e,
+    onler: [{ isEmriId: (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [e]))!.id, oncekiOpNo: 10, istasyonId: freze().id }],
+  });
+  const kopar = async (e: number): Promise<void> => { const g = { ...await kopma(e), kisiId: (await kisi('yonetici')).id }; await o().vt.tx((db) => kopmaAraParcaCikar(db, g)); };
+  test('onayla geçen parça yeni işin netindedir: SmartES kopması onu çıkarır, geri alınınca eski işe döner', async () => {
+    const { a, b, l1 } = await artanli({ nerede: 'freze' });
+    const { devirId } = await olur(ver(a.id, b.id, 3, { konum: freze().konum, parti: l1 }));
+    assert.deepEqual([await net(a.id), await net(b.id)], [0, 3]);
+    await olur(geriAl(devirId!));
+    assert.deepEqual([await net(a.id), await net(b.id)], [3, 0]);
+    await olur(ver(a.id, b.id, 3, { konum: freze().konum, parti: l1 }));
+    assert.deepEqual((await kopmaAraParcalari(o().vt, await kopma(b.id))).map((x) => [Number(x.miktar), x.eksik]), [[3, null]]);
+    await kopar(b.id);
+    assert.deepEqual([await net(b.id), await bakiye(freze().konum, l1), await ayrilan(b.id)], [0, 0, 0]);
+    await denge();
+  });
+  test('SmartES kopması başka bitmiş işin artanını çıkarmaz; aynı satırda da ayrı satırda da yalnız kendi parçasını alır', async () => {
+    // B'nin ilk üç parçası A'nın artanıyla aynı lotta, son ikisi kendi lotundadır.
+    const { a, b, ist, l1 } = await artanli({ b: 5, uretilen: 5 });
+    await kopar(b.id);
+    assert.deepEqual([await net(a.id), await net(b.id), await artanlar()], [3, 0, [[a.id, ist.konum, l1, 3]]]);
+    await denge();
+  });
+  test('bölünmüş iş, geldiği işin önceki operasyonundan çıkan artanı alır; daha öncekini almaz', async () => {
+    const { a, ist, l1 } = await artanli();
+    const yeri = await istasyon('talasli');
+    const lot = await lotAc(yeri.konum, 4);
+    const ust = await isAc(4, yeri, lot);
+    await alindi(await gecti(yolla(ust.id, 4, lot, { istasyonId: yeri.id })), 4);
+    const kol = await kolAyir(ust.id, 2);
+    assert.equal((await hedefler(a.id)).find((x) => x.uretimEmriId === kol)?.engel, null);
+    const once = await ayrilan(kol);
+    await olur(ver(a.id, kol, 2, { konum: ist.konum, parti: l1 }));
+    assert.deepEqual([await artanlar(), await ayrilan(kol) - once], [[[a.id, ist.konum, l1, 1]], 2]);
+    await denge();
+    // OP 30'dan başlayan kolun önü OP 20 çıktısıdır.
+    await o().sahip.sorgu('DELETE FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [kol]);
+    await reddedildi(ver(a.id, kol, 1, { konum: ist.konum, parti: l1 }), 409, /bu operasyondan çıkan parçayı beklemiyor/u);
   });
 });
