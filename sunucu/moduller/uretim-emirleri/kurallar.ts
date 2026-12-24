@@ -2548,11 +2548,11 @@ export function raftakiHatali(adimlar: readonly HataliIzi[]): RaftakiHatali {
 // 4695 D5: adımın giren sınırı, insanın saydığı gibi: kola ayrılan hatalı iki tarafta da görünür (giren 11, 9 sağlam + 2 hatalı). İlk
 // adımda giren teslim alınan hammaddedir ve kola ayrılan ondan düşmez; öncüllü adımda adimaGiren kolu düşmüştür, geri eklenir.
 // kesin: giren artık artmaz (öncüller bitti ya da ilk adımın teslimi hedefi karşılıyor); aşan her sayım sorulur, değilse iş başına bir kez.
-export interface GirenSiniri { giren: number | null; sayilan: number; kesin: boolean }
+export interface GirenSiniri { giren: number | null; sayilan: number; kesin: boolean; ilkAdim?: true }
 export const GIREN_BILINMIYOR: GirenSiniri = { giren: null, sayilan: 0, kesin: false };
 export function girenSiniri(g: { giren: number | null; ilkAdim: boolean; kesin: boolean }, sayim: (AdimSayimi & { hatali: number }) | undefined): GirenSiniri {
   const kolda = sayim === undefined ? 0 : sayim.hatali - sayim.hataliEmirde;
-  return { giren: g.giren === null ? null : g.ilkAdim ? g.giren : g.giren + kolda, sayilan: adimTuketimi(sayim) + kolda, kesin: g.kesin };
+  return { giren: g.giren === null ? null : g.ilkAdim ? g.giren : g.giren + kolda, sayilan: adimTuketimi(sayim) + kolda, kesin: g.kesin, ...(g.ilkAdim && g.giren !== null ? { ilkAdim: true } : {}) };
 }
 export const girenAsimi = (g: GirenSiniri): { giren: number; sayilan: number } | null =>
   (g.giren !== null && g.sayilan > g.giren ? { giren: g.giren, sayilan: g.sayilan } : null);
