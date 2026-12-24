@@ -9,8 +9,8 @@ export interface AnomaliIstasyonu {
   // Plana girmemiş iş emirlerinin sağlamı; orana girmez (kart #1306).
   planDisi: number | null;
 }
-export interface AnomaliMakinesi { makineId: number; kod: string; ad: string; istasyonId: number; beklenen: number | null; uretilen: number | null; hurda: number | null; fark: number | null; durum: AnomaliDurumu }
-export interface AnomaliKisisi { kisiId: number; ad: string; beklenen: number | null; uretilen: number | null; hurda: number | null; fark: number | null; durum: AnomaliDurumu; performans: number | null; emekVerimi: number | null }
+export interface AnomaliMakinesi { makineId: number; kod: string; ad: string; istasyonId: number; beklenen: number | null; uretilen: number | null; hurda: number | null; planDisi: number | null; fark: number | null; durum: AnomaliDurumu }
+export interface AnomaliKisisi { kisiId: number; ad: string; beklenen: number | null; uretilen: number | null; hurda: number | null; planDisi: number | null; fark: number | null; durum: AnomaliDurumu; performans: number | null; emekVerimi: number | null }
 export interface Anomaliler {
   tarih: string; hesaplama: string;
   esikler: { girisYokDk: number | null; adetToleransYuzde: number | null };

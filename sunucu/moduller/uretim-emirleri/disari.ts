@@ -444,12 +444,13 @@ export interface AralikAdedi {
 // başına kadarki bütün sayım gelir (kalan adet = adet - önceki sağlam). İş emirsiz eski emrin sayımı iş emri kırılımında yoktur. Sayımı olmayan kimlik haritada
 // yoktur: sıfır uydurulmaz, "giriş yok" ile "sıfır net" ayrı kalır. Zamanlar saat dilimli ISO metni.
 // Hatalı ayrılan parça kararı verilince istasyon, kişi ve makinede ayrıldığı yere ve ana yazılır; iş emrinde kararın Kalite adımında kalır.
+// `isEmirleri` verilirse yalnız o iş emirlerinin sayımı döner (makinenin ya da kişinin plandaki işlerdeki üretimi).
 export async function aralikAdetleri(
-  db: Db, kirilim: SayimKirilimi, idler: readonly number[], baslangic: string, bitis: string,
+  db: Db, kirilim: SayimKirilimi, idler: readonly number[], baslangic: string, bitis: string, isEmirleri: readonly number[] | null = null,
 ): Promise<Map<number, AralikAdedi>> {
   const tekil = [...new Set(idler)];
   if (tekil.length === 0) return new Map();
-  return new Map((await aralikAdetleriGetir(db, kirilim, tekil, baslangic, bitis)).map((r) => [r.id, { saglam: r.saglam, hurda: r.hurda }]));
+  return new Map((await aralikAdetleriGetir(db, kirilim, tekil, baslangic, bitis, isEmirleri)).map((r) => [r.id, { saglam: r.saglam, hurda: r.hurda }]));
 }
 
 // aralikAdetleri'nin gün kırılımlı hâli, tek sorgu (Arkon Özetim günleri): artan sınırlardan ardışık [sinirlar[g], sinirlar[g + 1])
