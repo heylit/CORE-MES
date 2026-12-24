@@ -7,12 +7,13 @@ import type { Teslim } from './karar-eksisi-ortak.test.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 import { kapaliEmrinPayi } from './servis/kapali-is.ts';
 import { emrinStatuPayi } from './servis/rezerv-emri.ts';
+import { malzemeIstegiAc } from './servis/teslim.ts';
 import { rezerveyiAsmasin } from './servis/uretim.ts';
 
 // 4979: bitmiş ya da iptal edilmiş işin eksisini kapatacak kendi parçası, kalan parçalar başka işe ayrılmış olsa da gönderilip alınabilir. Rota: OP 10
 // torna, OP 20 freze, OP 30. Veriler uydurmadır (ORN-).
 describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { yer, alindi, almadanSay, ayrilan, bakiye, basla, bitir, denge, dondu, durumYaz, ekle, emirAc, fasonFirma, gecti, girisKarari, isAc, istasyon, istek, kapaliVeAcik, kisiler, kismiFason, kolAyir, lotAc, o, okut, olur, op10, paylar, ret, rezerve, say, statu, tx, yeniFreze, yolla } = kapaliEmirOrtami('stokkapaliemir');
+  const { yer, alindi, almadanSay, ayrilan, bakiye, basla, bitir, denge, dondu, durumYaz, ekle, emirAc, fasonFirma, gecti, girisKarari, isAc, istasyon, istek, kapaliVeAcik, kisi, kisiler, kismiFason, kolAyir, lotAc, o, okut, olur, op10, paylar, ret, rezerve, say, statu, tx, yeniFreze, yolla } = kapaliEmirOrtami('stokkapaliemir');
 
   test('K1, K2, E1: kolun fasondan dönen parçası bitmiş ana işin eksisini kapatır; öteki işin lotuna dokunulmaz', async () => {
     const op30 = await istasyon('talasli');
@@ -202,6 +203,9 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
     assert.match(c.govde.mesaj ?? '', /bitti; malzeme istenmez/u);
     const i = await istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: yer.hm, miktar: '1', uretimEmriId: a.id, istasyonId: yer.freze.id, not: null, kaynakKimligi: randomUUID() });
     assert.deepEqual([i.durum, /bitti; malzeme istenmez/u.test(i.govde.mesaj ?? '')], [400, true], JSON.stringify(i.govde));
+    // Terminalin istek yolu ayrıdır (olay işleyicisi çağırır); ret orada da sürer.
+    const k = await kisi('yonetici');
+    await assert.rejects(o().vt.tx((db) => malzemeIstegiAc(db, k, { malzemeId: yer.hm, miktar: '1', istasyonId: yer.freze.id, uretimEmriId: a.id, not: null, kaynakKimligi: `ORN:${randomUUID()}` })), /bitti; malzeme istenmez/u);
     assert.equal(await bakiye(ist.konum, l1), 4);
   });
   // İşin kendi lotu ve kendi kartı eski kuralın dışındadır: bitmiş iş adına da alınır, sınır göndermedekiyle aynıdır.

@@ -399,6 +399,56 @@ export interface GeriAlinacak { tur: string; geriAlindi: boolean; malKabulSatiri
 const AKIS_ADI: Readonly<Record<string, string>> = {
   terminal: 'üretim terminali', fason: 'fason', sevk: 'sevkiyat', kalite: 'Kalite Merkezi', cnc: 'CNC kurulum', emir: 'üretim emri',
 };
+// 4748: emrin eksisini kapatan hareketin notu. Fason dönüşünü lotuna kavuşturan hareket dönüşün önekini taşır ama yeni bir dönüş değildir.
+export const EKSI_KAPANDI = 'eksiyi kapattı';
+const HAREKET_NOTU_SINIRI = 200;
+const eksiKapanisiIsareti = (teslimNo: string | null): string => `${teslimNo === null ? 'İlerleyen parça' : `Teslim ${teslimNo}`} ${EKSI_KAPANDI}`;
+export const eksiKapanisiNotu = (teslimNo: string | null, aciklama: string | null): string =>
+  [eksiKapanisiIsareti(teslimNo), aciklama].filter((x) => x !== null).join(' · ').slice(0, HAREKET_NOTU_SINIRI);
+// Çıkışın kendi açıklaması başta kalır: hurda düzeltmesi geri alacağı çıkışı onun başından tanır. Sığmazsa açıklama kısalır, işaret kesilmez:
+// hareket eksi kapanışı olduğu işaretinden tanınır (5007).
+export function eksiKapanisiCikisNotu(teslimNo: string | null, aciklama: string | null): string {
+  const isaret = eksiKapanisiIsareti(teslimNo);
+  return aciklama === null ? isaret : `${aciklama.slice(0, HAREKET_NOTU_SINIRI - isaret.length - 3)} · ${isaret}`;
+}
+// İşaret notun başında ya da sonundadır; kişinin kendi açıklamasında geçen söz sayılmaz.
+const KAPANIS_NOTU = new RegExp(`^(İlerleyen parça|Teslim \\S+) ${EKSI_KAPANDI}( · |$)|(^| · )(İlerleyen parça|Teslim \\S+) ${EKSI_KAPANDI}$`, 'u');
+export const eksiKapanisiMi = (aciklama: string | null): boolean => aciklama !== null && KAPANIS_NOTU.test(aciklama);
+
+// 5007: sayılmış parçanın teslimi, sayım düşmeden geri alınmaz. eksik: teslim miktarından, o yerde aynı lot ve hâlde duran ve işin olan kısım düşülür.
+// oteki: lotsuz satırda öteki işlerin eksisi, duran parçayı gizler. emirsiz: hiçbir işe bağlı olmayan duran parça; iş onu harcadıysa kendi
+// parçası yerindedir, eksiği o örter. Öteki işin parçası örtmez. net null: teslim işsizdir, yalnız duran parçaya bakılır.
+export function teslimdenEksilen(a: { miktar: bigint; bakiye: bigint; oteki: bigint; net: bigint | null; emirsiz: bigint }): bigint {
+  const duran = a.bakiye + a.oteki;
+  const payi = a.net === null ? duran : a.net + (a.emirsiz > 0n ? a.emirsiz : 0n);
+  const isin = duran < payi ? duran : payi;
+  const eksik = a.miktar - (isin > 0n ? isin : 0n);
+  return eksik > 0n ? eksik : 0n;
+}
+// Sayımın düşürüleceği yol (uretim-emirleri `sayimDusmeYolu`) ve onu yapabilen roller.
+export interface SayimDusmesi { emirNo: string; opNo: number; dusurulecekOplar: readonly number[]; yer: 'terminal' | 'akis' | 'kalite' | 'smartes' | 'gecmis'; kapanisKilitli: boolean; roller: readonly string[] }
+const ustenAsagi = (oplar: readonly number[]): string => (oplar.length === 1 ? `OP ${String(oplar[0])}` : `önce ${oplar.map((n) => `OP ${String(n)}`).join(', sonra ')}`);
+function dusurmeYolu(y: SayimDusmesi): string {
+  const kimler = y.roller.length === 0 ? '' : ` (yapabilenler: ${y.roller.join(', ')})`;
+  const kapanis = y.kapanisKilitli ? 'Önce işin kapanışı açılmalı. ' : '';
+  if (y.yer === 'kalite') return `${kapanis}Sayım hatalı parça kararıyla yazıldı; önce Kalite Merkezi'nde düzeltilir`;
+  if (y.yer === 'smartes') return `${kapanis}Önce ${ustenAsagi(y.dusurulecekOplar).replace(/^önce /, '')} sayımı SmartES'te düşürülür`;
+  if (y.yer === 'gecmis') return `${kapanis}Sayım geçmiş girişle yazıldı; önce o giriş geri alınır`;
+  if (y.yer === 'terminal') return `${kapanis}Önce sayımı düşürün: terminalden ya da Üretim akışında "Düzelt" ile${kimler}`;
+  return `${kapanis}Üretim akışında "Düzelt" ile ${ustenAsagi(y.dusurulecekOplar)} sayımını düşürün${kimler}`;
+}
+export function sayilmisTeslimEngeli(g: { miktar: string; parca: boolean; birim: string | null; yol: SayimDusmesi | null }): string {
+  const ne = g.parca ? `Bu teslimin ${g.miktar} parçası` : `Bu teslimden ${[g.miktar, g.birim].filter((x) => x !== null).join(' ')}`;
+  if (g.yol === null) return `${ne} bu yerde aynı lotla durmuyor; önce sonraki hareketi geri alın.`;
+  return `${ne} ${g.yol.emirNo} OP ${String(g.yol.opNo)} sayımında. ${dusurmeYolu(g.yol)}, sonra teslimi geri alın.`;
+}
+// teslimli: kapanış teslim alınınca yazılmıştır; ilerleyen parçanın kapanışında geri alınacak teslim yoktur.
+export function eksiKapanisiEngeli(aciklama: string | null, yol: SayimDusmesi | null): string {
+  const bas = 'Bu hareketi eksi kapatma yazdı, geri alınmaz ve düzeltilmez.';
+  if (yol === null) return `${bas} Sayım yanlışsa sayımı düzeltin.`;
+  const teslimli = aciklama !== null && !aciklama.includes(eksiKapanisiIsareti(null));
+  return `${bas} ${yol.emirNo} OP ${String(yol.opNo)} sayımı yanlışsa: ${dusurmeYolu(yol)}${teslimli ? ', sonra teslimi geri alın' : ''}.`;
+}
 export function geriAlmaEngeli(h: GeriAlinacak): string | null {
   if (h.tur === 'geri_alma') return 'Geri alma hareketi geri alınmaz.';
   if (h.geriAlindi) return 'Bu hareket zaten geri alındı.';
@@ -3615,6 +3665,7 @@ export const AKIS_DUZELT_KALITE = 'Kalite kararı hareketi akıştan düzeltilme
 export const AKIS_DUZELT_SEVK = 'Sevk çıkışı akıştan düzeltilmez; sevkiyattan düzeltin.';
 export const AKIS_DUZELT_SAYIM = 'Sayım düzeltmesi akıştan düzeltilmez; yeni sayım girin.';
 export const AKIS_DUZELT_URETIM_GIRISI = 'Üretim girişi sayım satırından düzeltilir (Düzelt).';
+export const AKIS_DUZELT_EKSI = 'Bu hareketi eksi kapatma yazdı, geri alınmaz ve düzeltilmez; sayım yanlışsa sayım satırını düzeltin.';
 export const AKIS_DUZELT_STATU = 'Statü değişimi akıştan düzeltilmez.';
 export const AKIS_DUZELT_TUR = 'Bu hareket akıştan düzeltilmez; Stok Merkezi\'nden geri alın.';
 export type AkisDuzeltEylemi = 'nereye' | 'nereden' | 'miktar' | 'geri_al' | 'geri_cek';
@@ -3622,7 +3673,7 @@ export interface AkisDuzeltGirdisi {
   hareketId: number | null; teslimId: number | null; teslimDurumu: string | null;
   // Hareketin kendisi: tür (giris, cikis, transfer, sayim_*, geri_alma), neden ve izler.
   hareketTuru: string | null; cikisNedeni: string | null; girisKaynagi: string | null; statuDegisti: boolean;
-  geriAlindi: boolean; malKabulSatiriMi: boolean; kaliteKarari: boolean;
+  geriAlindi: boolean; malKabulSatiriMi: boolean; kaliteKarari: boolean; eksiKapanisi: boolean;
 }
 export interface AkisDuzeltBilgisi { tur: 'hareket' | 'teslim'; id: number; eylemler: AkisDuzeltEylemi[]; engel: string | null }
 const TASIMA_EYLEMLERI: AkisDuzeltEylemi[] = ['nereye', 'nereden', 'miktar', 'geri_al'];
@@ -3636,6 +3687,7 @@ export function akisDuzeltBilgisi(g: AkisDuzeltGirdisi): AkisDuzeltBilgisi | nul
   if (g.malKabulSatiriMi) return h([], AKIS_DUZELT_MAL_KABUL);
   if (g.kaliteKarari) return h([], AKIS_DUZELT_KALITE);
   if (g.hareketTuru === 'sayim_fazla' || g.hareketTuru === 'sayim_eksik') return h([], AKIS_DUZELT_SAYIM);
+  if (g.eksiKapanisi) return h([], AKIS_DUZELT_EKSI);
   if (g.hareketTuru === 'transfer') return g.statuDegisti ? h([], AKIS_DUZELT_STATU) : h(TASIMA_EYLEMLERI, null);
   if (g.hareketTuru === 'cikis') {
     if (g.cikisNedeni === 'uretime_sarf') return h(SARF_EYLEMLERI, null);
