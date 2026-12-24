@@ -2040,6 +2040,8 @@ export const isMalzemeleriCevabi = z.object({
     uretimEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), adimAd: z.string(), calisiyor: z.boolean(), kalanAdet: z.number().int(),
     // 4843: emrin ürününün adı; bilinmiyorsa gelmez.
     urunAd: z.string().optional(),
+    // 4876: emrin sıradaki adımı mı; başlatma denetimi eksiği yalnız bu adımda arar. Değilse alan gelmez.
+    siradaki: z.literal(true).optional(),
     malzemeler: z.array(z.object({
       malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(),
       // Miktarların birimi (kartın birimi); bilinmiyorsa null.

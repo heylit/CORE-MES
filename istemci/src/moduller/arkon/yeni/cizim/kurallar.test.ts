@@ -143,7 +143,12 @@ describe('Kontrol noktaları', () => {
     expect(olcumDegerlendir(b, '4001')).toEqual({ tur: 'oneri', v: 4001, alt: 40.01 });
     expect(olcumDegerlendir(b, '4001', null, 4001)).toEqual({ tur: 'kaydet', v: 4001, ok: false });
     expect(olcumDegerlendir(b, '41')).toEqual({ tur: 'kaydet', v: 41, ok: false });
-    expect(olcumDegerlendir(b, 'abc')).toEqual({ tur: 'yok' });
+    for (const x of ['abc', '', '-', '80abc', '1.2.3', '1.234,5', '4e1', '40 01']) expect(olcumDegerlendir(b, x), x).toEqual({ tur: 'yok' });
+    for (const [x, v] of [['40,01 mm', 40.01], ['+40', 40], ['40,', 40], ['39,95', 39.95], ['40.05', 40.05]] as const) {
+      expect(olcumDegerlendir({ min: 39.95, max: 40.05 }, x), x).toEqual({ tur: 'kaydet', v, ok: true });
+    }
+    for (const [x, v] of [['-0,01', -0.01], ['−0,01', -0.01], [',02', 0.02], ['0', 0]] as const) expect(olcumDegerlendir({ min: -0.05, max: 0.05 }, x), x).toEqual({ tur: 'kaydet', v, ok: true });
+    expect(olcumDegerlendir({ min: 1, max: 100 }, '1000')).toEqual({ tur: 'oneri', v: 1000, alt: 100 });
     // 4207 3b: tek taraflı sınır; boş taraf sınırsız, çubuk var olan sınırı gösterir.
     expect(olcumDegerlendir({ min: null, max: 1.6 }, '1,6')).toEqual({ tur: 'kaydet', v: 1.6, ok: true });
     expect(olcumDegerlendir({ min: null, max: 1.6 }, '1,7', null, 1.7)).toEqual({ tur: 'kaydet', v: 1.7, ok: false });

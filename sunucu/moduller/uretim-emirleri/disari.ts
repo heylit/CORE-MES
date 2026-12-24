@@ -201,7 +201,7 @@ export const smartesHareketi = (
   switch (h.tur) {
     case 'yeniden-ac': return servis.bitisiGeriAl(db, kisiId, id, isEmriId);
     case 'ayar': return servis.emirAyar(db, kisiId, id, isEmriId);
-    case 'baslat': return servis.emirBaslat(db, kisiId, id, h.makineIdleri, isEmriId);
+    case 'baslat': return servis.smartesBaslat(db, kisiId, id, h.makineIdleri, isEmriId);
     case 'duraklat': return servis.emirDuraklat(db, kisiId, id, isEmriId);
     case 'devam': return servis.emirDevam(db, kisiId, id, h.makineIdleri, isEmriId);
     case 'durdur': return servis.emirDurdur(db, kisiId, id, h.durusNedeniId, isEmriId);
@@ -732,6 +732,9 @@ export const uretimEmriAc = isEmri.uretimEmriAc;
 export const isEmirleriniYenile = isEmri.isEmirleriniYenile;
 // 4531 D3: SmartES grubunun salt okunur emri (rota açar, girdiyi kurar); SmartES satırının adımı; SmartES kaynaklı emirler (geri
 // gönderilmez, plan canlıya almaz).
+// 4850: SmartES emrinin CORE'a devralınması (yönetim, çalışmanın sahibi, izi). Yetki denetlemez, çağıran (smartes) denetler.
+export { type DevralmaKaydi, devralmaOku, yonetimiDevral } from './smartes-devralma.ts';
+export { type AdimYonetimi, adimYonetimi, devralinanSayimlari, yonetimIzi } from './sorgular.ts';
 export { smartesAdimlari, smartesEmriAc, smartesKaynakliEmirler, smartesYonetilenEmirler } from './smartes-emri.ts';
 export { acikSmartesEmriVarMi } from './sorgular.ts';
 // 4677: SmartES'te kapanan emrin CORE kapanışı. Kapanış iptal ve arşiv komutlarının kendisidir; kapıyı smartes'in çözücüsü verir (kablolama.ts).
@@ -925,7 +928,7 @@ export type { FasonIsEmri } from './is-emri-servis.ts';
 export const fasonGonderimleri = isEmri.fasonGonderimleri;
 export type { FasonGonderimi } from './is-emri-servis.ts';
 // 4708: siparişin fason sekmesi ve stokun dönüş belgesi eşliği; yetki denetlemez, çağıran korur.
-export { fasondaAdet } from './kurallar.ts';
+export { fasondaAdet, siradakiIsEmri } from './kurallar.ts';
 export { acikFasonAdimlari, fasonDonusIslemleri, fasonHareketleriGetir, type FasonHareketiSatiri } from './sorgular.ts';
 export const fasonOzeti = isEmri.fasonOzeti;
 // Fason iş emri belgesi (FİE): stok depo çıkışında basar; yetki denetlemez, çağıran korur. Fason olmayan adımda null, iptal emirde CAKISMA.
@@ -988,7 +991,7 @@ export type {
 // Dinleyiciler kendini kaydeder; çağrı sayım olayıyla aynı yönde kurulur (modül döngüsü olmaz).
 export { emirAcildiDinle, emirBirlestiDinle, emirBittiDinle, emirBolunduDinle, kolGeriAlindiDinle, emirDagitildiDinle, emirIptalDinle, fasonHareketiDinle, hazirlikTamamlandiDinle, isEmirleriDegistiDinle, isEmriKopyalandiDinle } from './emir-olaylari.ts';
 // Adım bitti (2497): terminalde çalışan iş emri bitince aynı işlemde; dinleyicinin reddi bitirmeyi geri alır.
-export { adimBittiDinle, adimYenidenAcildiDinle, fasonTamamlandiDinle } from './emir-olaylari.ts';
+export { adimBittiDinle, adimYenidenAcildiDinle, fasonTamamlandiDinle, sayilmisAyrildiDinle } from './emir-olaylari.ts';
 // 4410: fason gidişinin ters kaydı; stok, sevkiyat ve plan aynı işlemde yansıtır, reddi düzeltmeyi geri alır.
 export { fasonGidisiDuzeltildiDinle } from './emir-olaylari.ts';
 export type { FasonGidisiDuzeltildiDinleyicisi, FasonGidisiDuzeltildiOlayi } from './emir-olaylari.ts';

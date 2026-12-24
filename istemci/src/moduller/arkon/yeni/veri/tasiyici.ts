@@ -51,7 +51,7 @@ export function tasiyiciYap(s: TasiyiciSecenegi): Tasiyici {
     const yol = url.pathname.slice(`${SANAL_SUNUCU}/api`.length);
     if (yontem !== 'GET' && s.saltOkunur?.()) return jsonCevap({ error: ONIZLEME_SALT_OKUR }, 403);
     const cevap = await cevapla(istemci, { yontem, yol, sorgu: url.searchParams, govde: ayar?.body ?? undefined }, s.cikis);
-    const ret = reddiBildirimi(yontem, yol, cevap);
+    const ret = reddiBildirimi(yontem, yol, cevap, ayar?.body);
     if (ret !== null) reddet(ret);
     for (const ileti of tmiReddiBildirimleri(cevap, s.makineDolu !== undefined, s.kuralGecisi !== undefined)) reddet(ileti);
     if (s.makineDolu !== undefined) for (const red of makineDoluRetleri(cevap)) s.makineDolu(red);

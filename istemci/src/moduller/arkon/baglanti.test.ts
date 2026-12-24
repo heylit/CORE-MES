@@ -331,6 +331,7 @@ describe('sessiz kayıp: reddedilen yazma CORE bildirimiyle söylenir', () => {
     expect(reddiBildirimi('PUT', '/doc/pkgs/p1', r(403))).toBe('Belge kaydedilmedi (pkgs): Rolünüz bu belgeyi yazamaz ya da silemez.');
     expect(reddiBildirimi('DELETE', '/doc/maint/m1', r(403))).toMatch(/^Belge kaydedilmedi \(maint\)/);
     expect(reddiBildirimi('POST', '/log/calls', r(409, 'Çağrı kapanmış.'))).toBe('Çağrı iletilemedi: Çağrı kapanmış.');
+    expect(reddiBildirimi('POST', '/log/calls', r(409, 'Çağrı kapanmış.'), JSON.stringify([{ phase: 'msg', note: 'ORN' }]))).toBe('Mesaj gönderilemedi: Çağrı kapanmış.');
     expect(reddiBildirimi('POST', '/log/counts', r(400, 'Kayıt geçersiz.'))).toBe('Kayıt kaydedilmedi (counts): Kayıt geçersiz.');
     expect(reddiBildirimi('POST', '/bus', r(429, 'Dakikada gönderilebilecek ileti sayısı aşıldı.'))).toMatch(/^İleti kaydedilmedi/);
     expect(reddiBildirimi('PUT', '/doc/pkgs/p1', { durum: 500 })).toBe('Belge kaydedilmedi (pkgs): HTTP 500');

@@ -1275,11 +1275,11 @@ export function gunlukOku(db: Db, o: { akis: string | null; yalnizHata: boolean;
 }
 
 // Her akışın son günlük satırı (ekrandaki "son sonuç").
-export function gunlukSonlari(db: Db): Promise<GunlukSatiri[]> {
+export function gunlukSonlari(db: Db, simdi: Date): Promise<GunlukSatiri[]> {
   return db.sorgu<GunlukSatiri>(
     `SELECT DISTINCT ON (akis) id::float8 AS id, ${zamanMetni('zaman')} AS zaman, akis, yon, sonuc, sayi, ileti
        FROM logo_akis_gunlugu WHERE zaman >= $1 ORDER BY akis, zaman DESC, id DESC`,
-    [new Date(Date.now() - 30 * 24 * 3_600_000)],
+    [new Date(simdi.getTime() - 30 * 24 * 3_600_000)],
   );
 }
 

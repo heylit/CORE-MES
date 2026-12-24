@@ -12,7 +12,8 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { TELAFI_IPTAL, TELAFI_KAYNAK_DEGISTI, TUR_TELAFI, telafiFazlaIletisi } from './kurallar.ts';
+import { TELAFI_IPTAL, TELAFI_KAYNAK_DEGISTI, TELAFI_SMARTES, TUR_TELAFI, telafiFazlaIletisi } from './kurallar.ts';
+import { yonetimiYaz } from './sorgular.ts';
 
 // 4322 a (D1): telafi emri açılışı uçtan (UE-TF-1..4). Tarihler sabittir (now() yok); veriler uydurmadır (ORN- kodlu).
 const PAROLA = 'dogru-parola-1';
@@ -239,6 +240,23 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
     const r = await istek(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 1, teslim: null });
     assert.equal(r.statusCode, 409, r.body);
     assert.equal(r.json<{ mesaj: string }>().mesaj, TELAFI_IPTAL);
+  });
+
+  test('4850, UE-TF-4: SmartES\'in yönettiği emre telafi açılmaz; CORE\'a devralınınca açılır', async () => {
+    const k = await kaynakEmir();
+    await hatali(k, 2, 'hurda');
+    // Kaynak yalnız açılışta yazılır; emir burada CORE'da açıldığından tetikleyiciler bu yazım için kapatılır.
+    await o().sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+      await db.sorgu("UPDATE uretim_emri SET acilis_kaynagi = 'smartes', smartes_no = 'ORN-TF' WHERE id = $1", [k]);
+      await db.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    });
+    assert.equal((await durum(c.yazan, k)).engel, TELAFI_SMARTES);
+    await o().sahip.tx((db) => yonetimiYaz(db, { emirId: k, sayim: 'al', sinir: null, esitlemeAni: new Date('2026-12-01T08:00:00Z') }));
+    const d = await durum(c.yazan, k);
+    assert.deepEqual([d.engel, d.onerilen], [null, 2]);
+    const a = await tamam<TelafiAcCevabi>(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 2, teslim: null });
+    assert.deepEqual([(await emir(a.uretimEmriId)).kaynak, (await emir(a.uretimEmriId)).adet], [k, 2]);
   });
 
   test('Risk x2: siparişe bağlı kaynağın telafisi aynı kalemin emri olur; kalem miktarı ve parti listesi değişmez', async () => {

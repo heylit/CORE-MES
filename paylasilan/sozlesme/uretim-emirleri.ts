@@ -1561,6 +1561,20 @@ export type HataliListeCevabi = z.output<typeof hataliListeCevabi>;
 export type HataliIptalAdayiCevabi = z.output<typeof hataliIptalAdayiCevabi>;
 export type HataliIptalCevabi = z.output<typeof hataliIptalCevabi>;
 
+// 4876: terminalin vardiya sayıları. `hatali` istasyonda vardiya başından beri ayrılan, geri alınmamış adet; `is` istenen adımın bu
+// vardiyadaki başı ve ondan önceki sağlam adet (adım başlamadıysa null).
+export const terminalVardiyaSorgusu = z.object({ istasyon: z.string().min(1).max(40), baslangic: z.iso.datetime({ offset: true }), isEmriId: yolKimligi.optional() }).strict();
+export const terminalVardiyaCevabi = z.object({
+  hatali: z.number().int().nonnegative(), is: z.object({ baslama: zaman, iyi: z.number().int() }).nullable(),
+});
+// 4870: istasyonda son 30 günde seçilen duruş ve hata nedenlerinin kayıt sayısı; terminal en sık olanları öne alır.
+export const sikNedenlerSorgusu = terminalVardiyaSorgusu.pick({ istasyon: true });
+const nedenSayisi = z.object({ kod: z.string(), kayit: z.number().int().positive() });
+export const sikNedenlerCevabi = z.object({ durus: z.array(nedenSayisi), hatali: z.array(nedenSayisi) });
+export type SikNedenlerCevabi = z.output<typeof sikNedenlerCevabi>;
+export type TerminalVardiyaSorgusu = z.output<typeof terminalVardiyaSorgusu>;
+export type TerminalVardiyaCevabi = z.output<typeof terminalVardiyaCevabi>;
+
 // Onaylı kapanış (1072 a, 1073 a, 1074 a, 1075 a, 1076 a, 1077 b, 1079 a, 1080 a, 1082 a). Emir son adımda "bitti" olur (ekranda
 // "Üretimi bitti"); kapanış bunun üstünde ayrı kayıttır. Maddeler canlı okunur: kendi maddeleri bu modülün, ötekileri sahibi modülün
 // çözücüsünden (kablolama.ts) gelir; bağlı olmayan madde 'bilinmiyor' döner ve kapanışı durdurmaz. Eksik madde durdurur; yalnız müdür

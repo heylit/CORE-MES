@@ -111,3 +111,7 @@ export { type LotSonAdimiHam, lotlarinSonAdimi } from './sorgular/lot/sorgular.t
 // 4695: bitişi geri alma.
 export { bitisGeriAlmaEkle, isEmriniYenidenAc, sonBitirmeKaydi } from './sorgular/is-emri/sorgular.ts';
 export { acikTelafi, ustKaydiYenidenAc, yenidenBaslat } from './sorgular/ust-emir/sorgular.ts';
+export {
+  type AdimYonetimi, adimYonetimi, calismaDevriYaz, calismaSahibiYaz, type DevralmaAdimi, devralmaAdimlari, type DevralmaEmri, devralmaEmri, devralinanSayimlari, type SmartesSayimi, type YonetimAdimi, type YonetimIzi,
+  yonetimIzi, type YonetimKaydi, yonetimiYaz, yonetimKaydiYaz,
+} from './sorgular/smartes-devralma/sorgular.ts';

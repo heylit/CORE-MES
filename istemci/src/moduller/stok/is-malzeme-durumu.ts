@@ -78,6 +78,24 @@ export function durumMetni(d: Omit<IsMalzemeDurumu, 'yetme'>): { metin: string; 
   return { metin: 'Girdi tamam', ton: 'tamam' };
 }
 
+// Başlat'a basınca sunucunun sayacağı eksikler (uretimHazirligi), basmadan önce: yalnız emrin sıradaki adımında, istasyonda bir adetlik
+// yoksa. Önceki adımın parçası hiçbir yerde yoksa eksik sayılmaz, sıra kuralı bekletir. İstenmiş ya da yolda olan ayrı sayılır.
+export type BaslatmaMalzemesi = { hal: 'okunamadi' } | { hal: 'tamam' } | { hal: 'eksik'; eksik: number; istendi: number };
+export function baslatmaMalzemesi(c: IsMalzemeleriCevabi | null | undefined, uretimEmriId: number): BaslatmaMalzemesi {
+  if (!c) return { hal: 'okunamadi' };
+  const eksikler = c.isler.filter((x) => x.uretimEmriId === uretimEmriId && x.siradaki === true)
+    .flatMap((x) => x.malzemeler).filter((m) => m.eksik && !(m.tasinan && m.yerler.length === 0));
+  if (eksikler.length === 0) return { hal: 'tamam' };
+  const istendi = eksikler.filter((m) => m.istek !== null && (acikIstek(m.istek.durum) || m.istek.yoldaTeslim != null)).length;
+  return { hal: 'eksik', eksik: eksikler.length - istendi, istendi };
+}
+export function baslatmaMalzemesiMetni(d: BaslatmaMalzemesi): string | null {
+  if (d.hal !== 'eksik') return null;
+  if (d.eksik === 0) return `Malzeme istendi · ${String(d.istendi)} girdi gelmedi · başlatmayı engellemez`;
+  if (d.istendi > 0) return `Malzeme: ${String(d.eksik)} eksik, ${String(d.istendi)} istendi · başlatmayı engellemez`;
+  return `Malzeme eksik · ${String(d.eksik)} girdi · başlatmayı engellemez`;
+}
+
 // İstasyonun işlerinin girdileri; çip, tüpler ve panel aynı önbelleği okur.
 export const useIsMalzemeleri = (istasyonId: number | null, uretimEmriId: number | null) => useQuery({
   queryKey: isMalzemeleriAnahtari(istasyonId ?? 0),
@@ -101,4 +119,10 @@ export function useIsMalzemeDurumu(istasyonKodu: string | null, uretimEmriId: nu
   const liste = useIsMalzemeleri(istasyonId, uretimEmriId);
   if (istasyonId === null || uretimEmriId === null || !kutu.data || !liste.data) return { durum: null, istasyonId };
   return { durum: isMalzemeDurumu(liste.data, kutu.data.gelenler, istasyonId, uretimEmriId), istasyonId };
+}
+
+export function useBaslatmaMalzemesi(istasyonKodu: string | null, uretimEmriId: number | null): { durum: BaslatmaMalzemesi; istasyonId: number | null } {
+  const { istasyonId } = useIsMalzemeDurumu(istasyonKodu, uretimEmriId);
+  const liste = useIsMalzemeleri(istasyonId, uretimEmriId);
+  return { durum: uretimEmriId === null || istasyonId === null || liste.isError ? { hal: 'okunamadi' } : baslatmaMalzemesi(liste.data, uretimEmriId), istasyonId };
 }
