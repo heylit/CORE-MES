@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import type {
   AdimEkleGovdesi, AdimIsaretleGovdesi, GeriCevirGovdesi, GeriGonderGovdesi, GorevAyrintisiCevabi, GorevIptalGovdesi, GorevKaniti, GorevKomutuGovdesi, GorevOlayi, KanitBaglaGovdesi,
   NotEkleGovdesi, ProjeYonetimiCevabi,
@@ -9,7 +9,7 @@ import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Simge 
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle } from '../belge-merkezi/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { GOREV_DURUM_TONU, GOREV_ISLEMI, atamaMetni, gorevDurumMetni, tarihMetni } from './gosterim.ts';
+import { GOREV_DURUM_TONU, GOREV_ISLEMI, atamaMetni, gorevDurumMetni, projesizKaynak, tarihMetni } from './gosterim.ts';
 import { bosIseNull, useIslemVar, useIstekKimligi } from './komut.ts';
 import { GorevIptalPenceresi } from './GorevIptalPenceresi.tsx';
 import { GorevFormu, Ilerleme } from './ProjeGorevleri.tsx';
@@ -59,6 +59,7 @@ export function GorevSayfasi() {
   const istemci = useQueryClient();
   const yonlendir = useNavigate();
   const yazar = useIslemVar(GOREV_ISLEMI);
+  const prosesOkur = useIslemVar('proses.oku');
   const kimlik = useIstekKimligi();
   const [geri, geriYaz] = useState<string | null>(null);
   const [geriHatasi, geriHatasiYaz] = useState<string | undefined>(undefined);
@@ -170,7 +171,7 @@ export function GorevSayfasi() {
     <section className="tc-kart tc-prj-gorev-bilgi" aria-label="Görev bilgisi">
       <dl className="tc-prj-bilgi">
         <dt>Durum</dt><dd><Rozet ton={GOREV_DURUM_TONU[g.durum]}>{gorevDurumMetni(g)}</Rozet></dd>
-        <dt>Proje</dt><dd className="tc-prj-mono">{proje?.kod ?? 'Toplantı görevi'}</dd>
+        <dt>Proje</dt><dd className="tc-prj-mono">{proje?.kod ?? `${projesizKaynak(g)} görevi`}</dd>
         <dt>Yapan</dt>
         <dd>
           {g.yapanRolAd !== null ? atamaMetni(null, g.yapanRolAd) : atamaMetni(g.sorumluAd, null, 'Atanmadı')}
@@ -274,8 +275,9 @@ export function GorevSayfasi() {
       </div>
       <div className="tc-prj-bas">
         <h2 className="tc-prj-gorev-ad">{g.ad}</h2>
-        <span className="tc-prj-soluk">{proje === null ? 'Toplantı görevi' : `${proje.kod} · ${proje.ad}`}{g.asama !== null && ` · ${g.asama}`}</span>
+        <span className="tc-prj-soluk">{proje === null ? `${projesizKaynak(g)} görevi` : `${proje.kod} · ${proje.ad}`}{g.asama !== null && ` · ${g.asama}`}</span>
         {g.hazirlikMaddesi !== null && <Rozet ton="bilgi">Emir görevi</Rozet>}
+        {g.pfmeaMalzemeNo !== null && prosesOkur && <Link className="tc-prj-baglanti" to={`/proses/pfmea?malzemeNo=${String(g.pfmeaMalzemeNo)}`}>PFMEA'yı aç</Link>}
       </div>
       <div className="tc-prj-gorev-sayfa">
         <div className="tc-prj-gorev-kol">
