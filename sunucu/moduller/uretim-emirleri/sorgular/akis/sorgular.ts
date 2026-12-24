@@ -91,23 +91,27 @@ export function fasondakiAdetler(db: Db, emirIdleri: readonly number[]): Promise
 // sonAdim: emrin ürünü bu adımda çıkar. Üste birleşecek kolun son adımı değildir: kolun parçası üstün birleşme adımında sürer (4335).
 // zincirDisi (4641 D3): hatalı parçanın kalite ya da rework adımı; sağlam sayımı stokta nötrdür. girdiIsEmriId: girdilerin okunduğu
 // adım; emirdeki tekrar adımı hatalı adımın yerine geçer ve onun girdilerini alır (kopya bileşen taşımaz), öteki adım kendisi.
-export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOpNolari: number[]; sonAdim: boolean; zincirDisi: boolean; girdiIsEmriId: number }
+// yerineOpNo: sayımı hatalı adımın yerine geçen adımda (kabul kararının kalite adımı, emirdeki tekrar adımı) hatalı adımın op numarası.
+export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOpNolari: number[]; sonAdim: boolean; zincirDisi: boolean; yerineOpNo: number | null; girdiIsEmriId: number }
 // 4641: hatalı parçanın kalite ve rework adımları parçanın stoktaki hâlini değiştirmez (dış kontrol gibi); stok zincirinde (önceki ve
 // öncül listeleri) yer almaz. Yoksa kolun ya da tekrarın kopya adımı kendinden önce adım var sanır ve taşınan hammaddeyi girdi diye bir
 // kez daha düşer.
 const HATALI_ADIMI = (o: string) => `EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE ${o}.id IN (h.kalite_is_emri_id, h.rework_is_emri_id))`;
+const YERINE_OP_NO = (o: string) => `(SELECT a.op_no FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri a ON a.id = h.is_emri_id
+               WHERE h.tekrar_is_emri_id = ${o}.id OR (h.kalite_is_emri_id = ${o}.id AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL) LIMIT 1)`;
 // 4641 D2: kolun önceki adımları, üst emirlerin bölünmeden önceki adımlarıyla başlar (iç içe kolda en üstten aşağı). Kol, parçayı üst
 // emrin o adımlarından geçmiş hâliyle alır; yoksa kolun ilk adımı rotanın ilk adımı sanılır ve hammaddeyi taşınan diye çeker (parça yerine).
 // 4641 D3: emirdeki tekrar adımı hatalı adımın yerine geçer: hatalı parça o adımdan geçmiş sayılmaz, önceki listesinde hatalı adım yoktur.
 // 4694: kolun hatalı parçası kabul edildiyse hatalı adımı üst emirde geçmiştir (kolda tekrar adımı kalkar); kolun sonraki adımı onu görür.
-// 4735: kardeş açılan kolda hatalı adım öteki koldadır; üst emirdeki karşılığı bölünen adımdır.
+// 4735: kardeş açılan kolda hatalı adım öteki koldadır; üst emirdeki karşılığı bölünen adımdır. Kol açılmadan karar verilen hatalı adım (5058) işin
+// kendisindedir, üst emirde aranmaz.
 const ONCEKI_OP_NOLARI = (is: string) => `ARRAY(SELECT z.op_no FROM (
          WITH RECURSIVE ata(emir_id, sinir, derinlik, kol_id) AS (
            SELECT e.ust_emir_id, e.bolunme_sira, 1, e.id FROM uretim_emri e WHERE e.id = ${is}.uretim_emri_id AND e.ust_emir_id IS NOT NULL
            UNION ALL SELECT u.ust_emir_id, u.bolunme_sira, ata.derinlik + 1, u.id FROM ata JOIN uretim_emri u ON u.id = ata.emir_id WHERE u.ust_emir_id IS NOT NULL)
          SELECT o.op_no, -ata.derinlik AS d, o.sira FROM ata JOIN uretim_emirleri_is_emri o ON o.uretim_emri_id = ata.emir_id
               AND (o.sira < ata.sinir OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h
-                WHERE h.hedef_emir_id = ata.kol_id AND (h.is_emri_id = o.id OR (o.sira = ata.sinir AND h.uretim_emri_id <> ata.emir_id)) AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL))
+                WHERE h.hedef_emir_id = ata.kol_id AND (h.is_emri_id = o.id OR (o.sira = ata.sinir AND h.uretim_emri_id NOT IN (ata.emir_id, ata.kol_id))) AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL))
           WHERE NOT o.kontrol_disi AND NOT ${HATALI_ADIMI('o')}
          UNION ALL SELECT o.op_no, 0, o.sira FROM uretim_emirleri_is_emri o
           WHERE o.uretim_emri_id = ${is}.uretim_emri_id AND o.sira < ${is}.sira AND NOT o.kontrol_disi AND NOT ${HATALI_ADIMI('o')}
@@ -120,6 +124,7 @@ export function adimUretimSatiriGetir(db: Db, isEmriId: number): Promise<AdimUre
             NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = i.uretim_emri_id AND s.sira > i.sira)
               AND (SELECT e.birlesme_op_no IS NULL FROM uretim_emri e WHERE e.id = i.uretim_emri_id) AS "sonAdim",
             ${HATALI_ADIMI('i')} AS "zincirDisi",
+            ${YERINE_OP_NO('i')} AS "yerineOpNo",
             COALESCE((SELECT h.is_emri_id FROM uretim_emirleri_hatali_kaydi h WHERE h.tekrar_is_emri_id = i.id LIMIT 1), i.id) AS "girdiIsEmriId"
        FROM uretim_emirleri_is_emri i WHERE i.id = $1`,
     [isEmriId],
@@ -137,7 +142,7 @@ export function zincirAdimlariGetir(db: Db, emirIdleri: readonly number[]): Prom
         WHERE e.ust_emir_id IS NOT NULL
           AND EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i JOIN uretim_emirleri_is_emri_dali d ON d.is_emri_id = i.id WHERE i.uretim_emri_id = a.kok))
      SELECT a.kok AS "kokEmirId", a.emir_id AS "emirId", a.derinlik, a.sinir AS "bolunmeSira", a.birlesme_op_no AS "birlesmeOpNo",
-            EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = a.alt_id AND h.uretim_emri_id <> a.emir_id AND h.iptal_zamani IS NULL) AS kardes,
+            EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = a.alt_id AND h.uretim_emri_id NOT IN (a.emir_id, a.alt_id) AND h.iptal_zamani IS NULL) AS kardes,
             i.id, i.sira, i.op_no AS "opNo", i.operasyon_tipi_id AS "operasyonTipiId", d.dal, d.adet_carpani AS "adetCarpani",
             i.kontrol_disi AS "kontrolDisi", ${HATALI_ADIMI('i')} AS hatali,
             EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = a.alt_id AND h.is_emri_id = i.id
@@ -475,6 +480,7 @@ export function adimUretimSatirlariGetir(db: Db, isEmriIdleri: readonly number[]
             NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = i.uretim_emri_id AND s.sira > i.sira)
               AND (SELECT e.birlesme_op_no IS NULL FROM uretim_emri e WHERE e.id = i.uretim_emri_id) AS "sonAdim",
             ${HATALI_ADIMI('i')} AS "zincirDisi",
+            ${YERINE_OP_NO('i')} AS "yerineOpNo",
             COALESCE((SELECT h.is_emri_id FROM uretim_emirleri_hatali_kaydi h WHERE h.tekrar_is_emri_id = i.id LIMIT 1), i.id) AS "girdiIsEmriId"
        FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[]) ORDER BY i.id`,
     [[...new Set(isEmriIdleri)]],

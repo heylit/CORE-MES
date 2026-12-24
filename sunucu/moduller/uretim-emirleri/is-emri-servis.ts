@@ -2994,6 +2994,8 @@ export async function birlesmeAdimiBiterMi(db: Db, emirId: number, isEmri: IsEmr
     const oncul = new Map([...opNo].flatMap(([id, op]) => { const a = kendi.find((i) => i.opNo === op) ?? kendi.at(-1); return a === undefined ? [] : [[id, a.id] as const]; }));
     await adimlariKopyala(db, kisiId, kolId, kayma.kopya, (kendi.at(-1)?.sira ?? 0) + 1, 'atama', oncul);
     if ((await s.birlesmePlaniYaz(db, kolId, kayma.hedef.opNo, kol.surum)) === null) throw eskiSurum();
+    // 5058: parça bu adımları kendi kolunda yapacak; malzemeleri de kola geçer ("Ayrı ilerler"deki gibi, 5022).
+    await kolAdimlariDegistiBildir(db, { uretimEmriId: emirId, kolEmirId: kolId, opNolari: kayma.kopya.map((i) => i.opNo), geri: false, kisiId });
     await denetimYaz(db, {
       kisiId, yontem: 'POST', yol: '/uretim-emirleri/birlesme-kaydi', parametre: {}, modul: 'uretim-emirleri',
       govde: { uretimEmriId: emirId, isEmriId: isEmri.id, kolEmirId: kolId, eskiBirlesmeOpNo: isEmri.opNo, yeniBirlesmeOpNo: kayma.hedef.opNo, neden: 'hatalı parça gelmeden adım bitti' },
