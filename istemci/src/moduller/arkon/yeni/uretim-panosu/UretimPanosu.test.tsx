@@ -146,6 +146,29 @@ describe('Üretim tablosu (4714)', () => {
     await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/arkon/hazirlik/tmi-ie-12'));
   }, 30000);
 
+  it('4714: eksik madde hücresi paketi o maddenin sekmesinde açar, "Üretim tablosu" aynı görünüme döner; tamam madde düğme değildir', async () => {
+    const c = ornekCevap();
+    const m = [{ madde: 'malzeme' as const, hal: 'tamam' as const }, { madde: 'talimat' as const, hal: 'uyari' as const }];
+    const { tablo } = await ac({ ...c, hazirlik: { isler: c.hazirlik!.isler.map((h) => (h.isEmriId === 12 ? { ...h, maddeler: m, eksik: 0, uyari: 1, tamam: 1, gerekli: 2 } : h)) } },
+      '/arkon/uretim?bolum=tablo&satirlar=emir&sutunlar=hazirlik', { belgeler: { ...BELGELER, pkgs: [paket('tmi-ie-12', 'draft')] } });
+    const s = [...tablo.querySelectorAll<HTMLElement>('tbody tr')].find((r) => r.textContent.includes('1 / 2 madde'))!;
+    expect(s.textContent).toContain('Uyarılı');
+    expect(within(s).getAllByRole('button', { name: /paketi aç$/ }).map((x) => x.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^ORN-UE-2 OP 10: .*alimat.*, uyarı, paketi aç$/)]);
+    fireEvent.click(within(s).getByRole('button', { name: /paketi aç$/ }));
+    await waitFor(() => expect(screen.getByTestId('adres').textContent).toContain('/arkon/hazirlik/tmi-ie-12'));
+    const geri = await screen.findByRole('button', { name: 'Üretim tablosu' }, { timeout: 15000 });
+    expect(document.querySelector('.tc-ay2-duzen button[aria-current="step"]')?.textContent).toContain('Talimat ve adımlar');
+    fireEvent.click(geri);
+    await waitFor(() => expect(screen.getByTestId('adres').textContent).toContain('/arkon/uretim'));
+    expect(basliklar(await screen.findByRole('table', { name: 'Üretim' }, { timeout: 15000 }))).toEqual(expect.arrayContaining(['Emir / iş', 'Paket']));
+  }, 30000);
+
+  it('4714: terminaldeki sürümü eskiyen iş, Hazırlık hücresinde de söyler', async () => {
+    const c = ornekCevap();
+    const { tablo } = await ac({ ...c, hazirlik: { isler: c.hazirlik!.isler.map((h) => (h.isEmriId === 11 ? { ...h, gonderilecek: 'degisti' as const } : h)) } }, '/arkon/uretim?bolum=tablo&satirlar=emir&sutunlar=hazirlik');
+    expect([...tablo.querySelectorAll('.tc-up-hazirlik')].filter((x) => x.textContent.includes('Değişti, gönderilmedi')).map((x) => x.textContent)).toEqual(['Terminalde1 / 1 maddeDeğişti, gönderilmedi']);
+  }, 30000);
+
   // Bölüm müdürde dolu gelir; düğme ve bağlantıyı kapatan yalnız Hazırlık sayfasının kapısıdır.
   it('4965: müdür hazırlığı ve eksik maddeyi görür; Hazırla, Gönder ve "Hazırlığı aç" çıkmaz', async () => {
     const mudur: Deneme = { rol: 'lead', kullanici: { id: 8, ad: 'Deneme Mudur', islemler: ['sayfa.arkon', 'arkon.amir', 'uretim-emirleri.hazirlik-muaf', YENI_EKRAN_ISLEMI] } };

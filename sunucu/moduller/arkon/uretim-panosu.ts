@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { kapsamdaMi, kisininKapsami } from '#cekirdek/kapsam.ts';
+import { kapsamdaMi, kapsamSuzgeci, kisininKapsami } from '#cekirdek/kapsam.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { PAKET_DURUMLARI, type HazirlikBolumu, type MakineBolumu, type PanoIsi, type UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -28,7 +28,7 @@ import {
 // 4714: Üretim'in tek panosu. Yeni hesap yapmaz: günlük hedef, sapma, eksik iş, OEE, hazırlık, çağrı ve bakım var olan işlevlerinden okunur.
 // Her bölüm kendi ekranının işlemiyle açılır; kapalı bölüm okunmaz, null gelir. Okuma yazmaz.
 type AcikIs = Pick<Awaited<ReturnType<typeof planlanacakIsEmirleri>>[number], 'id' | 'uretimEmriId' | 'emirNo' | 'malzemeNo' | 'adet' | 'adimAdedi' | 'teslim' | 'oncelik' | 'opNo' | 'ad' | 'kaynak' | 'fiiliMakineId'>
-  & { istasyonId: number; kaynakRotaRevizyonId: number | null };
+  & { istasyonId: number | null; kaynakRotaRevizyonId: number | null };
 const KULLANIM_GUNU = 3;
 
 export async function uretimPanosu(db: Db, kullanici: Kullanici, simdi: number = Date.now()): Promise<UretimPanosuCevabi> {
@@ -49,10 +49,17 @@ export async function uretimPanosu(db: Db, kullanici: Kullanici, simdi: number =
     istasyonMakineleri: new Map([...istasyonById.keys()].map((id) => [id, makineler.filter((m) => m.istasyonId === id).map((m) => m.id)])),
   };
 
-  const isler: AcikIs[] = [...await planlanacakIsEmirleri(db), ...await rotasizIsEmirleri(db)]
-    .flatMap((i) => (i.istasyonId != null && istasyonById.has(i.istasyonId) ? [{ ...i, istasyonId: i.istasyonId }] : []));
+  // İstasyonu atanmamış iş makinesinin istasyonundadır. İkisi de yoksa planlamada kaynak bekler; Hazırlık listesindeki kuralla yalnız
+  // hazırlık bölümünü gören ve iş merkezi kısıtı olmayan kişiye gelir.
+  const yersizGorunur = acik('hazirlik') && kapsamSuzgeci(kapsam) === null;
+  const adaylar = [...await planlanacakIsEmirleri(db), ...await rotasizIsEmirleri(db)].filter((i) => i.istasyonId == null || istasyonById.has(i.istasyonId));
+  const isYeri = await isYerleri(db, adaylar);
+  const makineIstasyonu = new Map(makineler.map((m) => [m.id, m.istasyonId]));
+  const isler = adaylar.flatMap((i): AcikIs[] => {
+    const istasyonId = i.istasyonId ?? isYeri.get(i.id)!.makineler.flatMap((id) => makineIstasyonu.get(id) ?? [])[0] ?? null;
+    return istasyonId === null && !yersizGorunur ? [] : [{ ...i, istasyonId }];
+  });
   const isIdleri = isler.map((i) => i.id);
-  const isYeri = await isYerleri(db, isler);
   const adimById = new Map([...(await takipAdimlari(db, isler.map((i) => i.uretimEmriId))).values()].flat().map((a) => [a.isEmriId, a]));
   const kunye = await hedefAdimlari(db, isIdleri);
   const plan = new Map((await canliPlan(db, isIdleri)).map((p) => [p.isEmriId, p]));
@@ -69,7 +76,7 @@ export async function uretimPanosu(db: Db, kullanici: Kullanici, simdi: number =
     const p = plan.get(i.id);
     return [{
       isEmriId: i.id, emirId: i.uretimEmriId, emirNo: i.emirNo, opNo: i.opNo, opAd: i.ad, parcaNo: k?.parcaNo ?? null, parcaAd: k?.parcaAd ?? null,
-      istasyonId: i.istasyonId, istasyon: istasyonById.get(i.istasyonId)!.kod,
+      istasyonId: i.istasyonId, istasyon: i.istasyonId === null ? null : istasyonById.get(i.istasyonId)!.kod,
       makineler: [...new Set(yer.makineler)].filter((id) => makineVar.has(id)), kisiler: yer.kisiler.flatMap(kisi),
       durum: adimDurumu(a.durum, a.calisma), bekleme: a.bekleme, baslatilabilir: a.baslatilabilir, acil: i.oncelik === 1,
       termin: i.teslim, baslar: p?.baslangic ?? null, biter: p?.bitis ?? null, gecikecek: gecikecekMi(p?.bitis ?? null, i.teslim),
@@ -158,14 +165,19 @@ async function hazirlikBolumu(db: Db, isler: readonly AcikIs[], istasyonById: Re
   for (const i of isler) emirler.set(i.uretimEmriId, [...(emirler.get(i.uretimEmriId) ?? []), i.id]);
   const idler = isler.map((i) => i.id);
   const haller = isler.length === 0 ? new Map() as Awaited<ReturnType<typeof emirlerinHazirliklari>> : await emirlerinHazirliklari(db, emirler);
-  const paketler = new Map((await sorgular.isEmriPaketPlanlari(db, idler)).map((p) => [p.isEmriId, p]));
-  const isteyen = await ilkParcaIsteyenler(db, isler.map((i) => ({ id: i.id, malzemeNo: i.malzemeNo, opNo: i.opNo, kaynakRotaRevizyonId: i.kaynakRotaRevizyonId, istasyonTipi: istasyonById.get(i.istasyonId)?.tip ?? null })));
+  const kayitli = await sorgular.isEmriPaketPlanlari(db, idler);
+  const paketler = new Map(kayitli.filter((p) => !p.parca).map((p) => [p.isEmriId, p]));
+  const gonderilenler = kayitli.filter((p) => p.durum === 'published');
+  const cizimsiz = new Set(gonderilenler.filter((p) => p.cizimsiz).map((p) => p.isEmriId));
+  const degisen = new Set(gonderilenler.filter((p) => p.degisti).map((p) => p.isEmriId));
+  const uyariyla = new Set(gonderilenler.filter((p) => p.uyari).map((p) => p.isEmriId));
+  const isteyen = await ilkParcaIsteyenler(db, isler.map((i) => ({ id: i.id, malzemeNo: i.malzemeNo, opNo: i.opNo, kaynakRotaRevizyonId: i.kaynakRotaRevizyonId, istasyonTipi: (i.istasyonId === null ? undefined : istasyonById.get(i.istasyonId))?.tip ?? null })));
   const kararlar = await adimIlkParcaKararlari(db, idler);
   return {
     isler: isler.map((i) => {
       const paket = paketler.get(i.id);
       return {
-        isEmriId: i.id, ...hazirlikSay(haller.get(i.id) ?? []), paket: paketDurumu(paket?.durum),
+        isEmriId: i.id, ...hazirlikSay(haller.get(i.id) ?? []), paket: paketDurumu(paket?.durum), gonderilecek: degisen.has(i.id) ? 'degisti' : cizimsiz.has(i.id) ? 'cizimsiz' : null, uyariylaGitti: uyariyla.has(i.id),
         kontrolPlani: !Array.isArray(paket?.plan) || paket.plan.length === 0 ? null : kmPlaniBagli(paket.plan) ? 'bagli' : 'bagsiz',
         ilkParca: kararlar.get(i.id)?.karar ?? (isteyen.has(i.id) ? 'bekliyor' : null),
       };

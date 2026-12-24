@@ -14,7 +14,7 @@ import { KM_BAGSIZ_ILK_PARCA_UYARISI } from '../../../../../../arkon/web/src/dat
 import { ilkParcaKalemleri } from '../operator/kurallar.ts';
 import { paketiYerineKoy, sonOkumaSayaci } from './liste.ts';
 import { kayitIlgili, seyrelt } from '../../../../../../arkon/web/src/data/log-tepki.ts';
-import { sonKisiSorgusu, sonKisiler as sonKisileriTopla, type SonKisi } from './HazirlikOzeti.ts';
+import { SEKME_PARAMETRESI, sekmeParametresiOku, sonKisiSorgusu, sonKisiler as sonKisileriTopla, tablodanMi, type SonKisi } from './HazirlikOzeti.ts';
 import type { LogEvent } from '../../../../../../arkon/shared/model.ts';
 import { ISTASYONSUZ_GONDERIM, gonderimUyarisi, istasyonsuzMu, rotaEksigi, type GonderimUyarisi } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import { sablonUygula, tmiPaketiMi } from '../../../../../../arkon/web/src/data/yeni-paket.ts';
@@ -190,7 +190,8 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   const [hazir, hazirYaz] = useState(false);
   const hz = useHazirlikOzeti(paketler);
   const [secili, seciliYaz] = useState<Pkg | null>(null);
-  const [sekme, sekmeYaz] = useState<Sekme>('info');
+  const [arama, aramaYaz] = useSearchParams();
+  const [sekme, sekmeYaz] = useState<Sekme>(() => (kimlik ? sekmeParametresiOku(arama.get(SEKME_PARAMETRESI)) : null) ?? 'info');
   // Dar ekranda adım şeridi yatay kayar; seçili sekme görünür kalsın diye yalnız şerit kaydırılır (sayfa dikeyde oynamaz).
   const adimSeridi = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -344,10 +345,10 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   const yetkisiz = () => { bip('nok'); soyle('Yetkin yok', 'stop'); };
 
   // 4711: parametre paketler okununca bir kez işlenir ve adresten silinir; yenilemede pencere yeniden açılmaz.
-  const [arama, aramaYaz] = useSearchParams();
   const gonderIstegi = arama.get(GONDER_PARAMETRESI);
   // Pencere başka sayfanın düğmesiyle açıldıysa vazgeçince ya da iş gidince o sayfaya dönülür; doğrudan açılan adreste dönülecek sayfa yoktur.
-  const git = useNavigate(), acilisAnahtari = useLocation().key;
+  const git = useNavigate(), { key: acilisAnahtari, state: acilisDurumu } = useLocation();
+  const tabloyaDoner = !!kimlik && tablodanMi(acilisDurumu);
   const gonderenSayfaya = useRef(false);
   const gondermeyiKapat = (don: boolean) => {
     gonderSorYaz(null);
@@ -886,7 +887,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
         </aside>
         {p ? (
           <section className="tc-ay2-duzen" aria-label="İş paketi">
-            <button type="button" className="tc-ay2-geri" onClick={() => duzenAcikYaz(false)}><Simge ad="back" />İşler</button>
+            <button type="button" className="tc-ay2-geri" onClick={() => { if (tabloyaDoner) void bekleyeniYaz().then(() => git(-1)); else duzenAcikYaz(false); }}><Simge ad="back" />{tabloyaDoner ? 'Üretim tablosu' : 'İşler'}</button>
             <div className="tc-ay2-emir">
               <div>
                 <span className="tc-ay2-ust-yazi">İş paketi · v{p.version || 0} {p.dirty ? '· kaydedildi (terminale gönderilmedi)' : '· terminalde'}</span>

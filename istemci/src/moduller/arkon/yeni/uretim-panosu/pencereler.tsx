@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Maint, Pkg, Result } from '../../../../../../arkon/shared/model.ts';
+import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { Dugme, Pencere, Rozet, Simge } from '../../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
@@ -9,7 +10,8 @@ import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
 import { GeriCekPenceresi } from '../hazirlik/GeriCekPenceresi.tsx';
 import { calisiyorMu, geriCekilebilir } from '../hazirlik/kurallar.ts';
 import { geriCekMetni, paketleriGeriCek } from '../hazirlik/geri-cek.ts';
-import { GONDER_PARAMETRESI } from '../hazirlik/toplu.ts';
+import { maddeSekmesi, SEKME_PARAMETRESI, TABLODAN } from '../hazirlik/HazirlikOzeti.ts';
+import { GONDER_PARAMETRESI, KAYNAK_BEKLIYOR } from '../hazirlik/toplu.ts';
 import { Arizalar, PeriyodikBakim } from '../kalite/BakimSayfasi.tsx';
 import { EksikSatiri } from '../pano/EksikIs.tsx';
 import { OlaySatiri } from '../pano/OlaySatiri.tsx';
@@ -19,7 +21,7 @@ import { sayfaAdresi } from '../adresler.ts';
 import { planKuyruguSaltMi } from '../cekirdek/yetki.ts';
 import { useArkon, useBelgeler } from '../veri/baglam.ts';
 import { gecenSure, isPaketiMi, oranDisi, planliDurusu, ustBilgisi, yapilanYok, YERSIZ, yuzde, type Satir, type YerBilgisi } from './kurallar.ts';
-import { DURUM, HAL, Hal, PAKET, durumu, durusNedeni, ekipAdi, gunSaat, hedefNotu, makineAdlari, satirAdi, vardiyaMetni } from './sutunlar.tsx';
+import { DURUM, HAL, Hal, durumu, durusNedeni, ekipAdi, gunSaat, hedefNotu, makineAdlari, paketMetni, satirAdi, vardiyaMetni } from './sutunlar.tsx';
 
 // 4714: satırın penceresi. Tabloda sığmayan ayrıntı ve o makinenin ya da işin işlemleri buradadır; kayıtlar Bakım sayfasınınkidir.
 function Alanlar({ l }: { l: readonly (readonly [string, ReactNode])[] }) {
@@ -106,7 +108,7 @@ export function MakinePenceresi({ c, s, simdi, kapat, isAc }: { c: UretimPanosuC
           ]} />
         </Bolum>}
         {b.cagrilar.length === 0 ? null : <Bolum baslik="Açık çağrılar"><Cagrilar l={b.cagrilar} simdi={simdi} /></Bolum>}
-        {s.ust.istasyon?.id === YERSIZ ? null : <Bolum baslik="Sıradaki işler">
+        {s.ust.istasyon?.id === YERSIZ && s.ust.isler.length === 0 ? null : <Bolum baslik={s.ust.istasyon?.id === YERSIZ ? 'Planlamada kaynak bekleyen işler' : 'Sıradaki işler'}>
           {s.ust.isler.length === 0 ? <p className="tc-up-not">{m === null ? 'Bu istasyonda' : 'Bu makinede'} iş yok.</p> : (
             <ol className="tc-up-sira">
               {s.ust.isler.map((i) => (
@@ -114,7 +116,7 @@ export function MakinePenceresi({ c, s, simdi, kapat, isAc }: { c: UretimPanosuC
               ))}
             </ol>
           )}
-          <div className="tc-up-dugmeler"><SiraBagi /></div>
+          {s.ust.istasyon?.id === YERSIZ ? null : <div className="tc-up-dugmeler"><SiraBagi /></div>}
         </Bolum>}
         {c.bakim === null || m === null ? null : <BakimKayitlari makine={{ kod: m.kod, istasyon: m.istasyon }} />}
       </div>
@@ -133,7 +135,7 @@ export function IsPenceresi({ c, s, kapat, geriCek }: { c: UretimPanosuCevabi; s
       <div className="tc-up-ayrinti">
         <Bolum baslik="İş">
           <Alanlar l={[
-            ['Durum', durumRozeti(s)], ['Bekleme nedeni', i.bekleme], ['Parça', i.parcaAd], ['Parça no', i.parcaNo], ['Makine', makineAdlari(c, s) ?? `${i.istasyon}, makinesi belli değil`], ['Operatör', i.kisiler.map((k) => k.ad).join(', ')],
+            ['Durum', durumRozeti(s)], ['Bekleme nedeni', i.bekleme], ['Parça', i.parcaAd], ['Parça no', i.parcaNo], ['Makine', makineAdlari(c, s) ?? (i.istasyon === null ? KAYNAK_BEKLIYOR : `${i.istasyon}, makinesi belli değil`)], ['Operatör', i.kisiler.map((k) => k.ad).join(', ')],
             ['Başlar', i.baslar === null ? null : tarihSaatMetni(i.baslar)], ['Biter', i.biter === null ? null : tarihSaatMetni(i.biter)], ['Termin', i.termin === null ? null : i.gecikecek ? <Hal ton="stop" simge="clock">{tarihMetni(i.termin)}, plan bitişi sonra</Hal> : tarihMetni(i.termin)],
             ['Biten / adet', `${String(i.biten)} / ${String(i.adet)}`], ['Hatalı', i.hatali], ['Yapılan / hedef', hedefMetni(s)],
           ]} />
@@ -141,7 +143,7 @@ export function IsPenceresi({ c, s, kapat, geriCek }: { c: UretimPanosuCevabi; s
         {s.sapma === null || c.sapma === null ? null : <Bolum baslik="Açık sapmalar"><Olaylar sapma={c.sapma} isEmriId={i.isEmriId} /></Bolum>}
         {h === null ? null : (
           <Bolum baslik="Hazırlık">
-            <Alanlar l={[['Paket', h.paket === null ? 'Yok' : PAKET[h.paket]], ['Kontrol planı', h.kontrolPlani === null ? null : h.kontrolPlani === 'bagli' ? 'Bağlı' : 'Bağlı değil']]} />
+            <Alanlar l={[['Paket', paketMetni(h) ?? 'Yok'], ['Kontrol planı', h.kontrolPlani === null ? null : h.kontrolPlani === 'bagli' ? 'Bağlı' : 'Bağlı değil']]} />
             <ul className="tc-up-maddeler">
               {maddeler.map((m) => {
                 const bilgi = HAZIRLIK_MADDE_BILGISI[m.madde];
@@ -153,7 +155,7 @@ export function IsPenceresi({ c, s, kapat, geriCek }: { c: UretimPanosuCevabi; s
           </Bolum>
         )}
         <div className="tc-up-dugmeler">
-          {h !== null && acilabilir('hazirlik') ? <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={hazirlikAdresi(i.isEmriId)}><Simge ad="edit" boyut="k" />Hazırlığı aç</Link> : null}
+          {h !== null && acilabilir('hazirlik') ? <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={hazirlikAdresi(i.isEmriId)} state={TABLODAN}><Simge ad="edit" boyut="k" />Hazırlığı aç</Link> : null}
           {islemler.some((x) => x === 'sayfa.uretim-emirleri') ? <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={`/uretim-emirleri/${String(i.emirId)}`}><Simge ad="layers" boyut="k" />Emri aç</Link> : null}
           <SiraBagi />
           {geriCek === null ? null : <Dugme simge="rotate" onClick={geriCek}>Terminalden geri çek</Dugme>}
@@ -162,7 +164,8 @@ export function IsPenceresi({ c, s, kapat, geriCek }: { c: UretimPanosuCevabi; s
     </Pencere>
   );
 }
-export const hazirlikAdresi = (isEmriId: number): string => sayfaAdresi('hazirlik', `tmi-ie-${String(isEmriId)}`);
+export const hazirlikAdresi = (isEmriId: number, madde?: HazirlikMaddesi): string =>
+  `${sayfaAdresi('hazirlik', `tmi-ie-${String(isEmriId)}`)}${madde === undefined ? '' : `?${SEKME_PARAMETRESI}=${maddeSekmesi(madde)}`}`;
 // Gönderme penceresi Hazırlık'ındır (4711): denetimi ve onayları bir yerde kalır, bölünmüş işin bütün paylarını birlikte gönderir.
 export const gonderAdresi = (isEmriId: number): string => `${sayfaAdresi('hazirlik')}?${GONDER_PARAMETRESI}=${String(isEmriId)}`;
 

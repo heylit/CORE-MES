@@ -7,7 +7,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { AnomaliOlaylariCevabi } from '#paylasilan/sozlesme/arkon.ts';
+import type { AnomaliOlaylariCevabi, BelgelerCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import type { GunlukHedefCevabi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
 import type { OeeCevabi } from '#paylasilan/sozlesme/oee.ts';
 import { uretimPanosuCevabi, type UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
@@ -263,6 +263,64 @@ describe('üretim panosu (gerçek PostgreSQL)', () => {
     assert.ok(h!.maddeler.length > 0);
     assert.equal(h!.gerekli, h!.maddeler.filter((m) => m.hal !== 'gerekmez' && m.hal !== 'muaf').length);
     assert.equal(p.ozet.hazirlik!.eksikIs, p.hazirlik!.isler.filter((i) => i.maddeler.some((m) => m.hal === 'eksik')).length);
+  });
+
+  test('4714: gönderildikten sonra değişen, çizimsiz ya da uyarıyla giden paket; bölünmüş işte pay yeter, taslak ve benzer numara sayılmaz', async () => {
+    const y = await yerKur();
+    const [degisen, cizimsiz, payli, uyarili, taslak, duz] = [await emirAc(y), await emirAc(y), await emirAc(y), await emirAc(y), await emirAc(y), await emirAc(y)];
+    const yaz = (e: Emir, govde: object, ek = '') => tx((db) => sorgular.belgeYaz(db, 'pkgs', `tmi-ie-${String(e.isEmriId)}${ek}`, { id: `tmi-ie-${String(e.isEmriId)}${ek}`, status: 'published', ...govde }, 1, yonetici.id));
+    await yaz(degisen, { dirty: true, from: 'tmi', files: [], malzemeCizimleri: [{ belgeId: 1 }] });
+    await yaz(cizimsiz, { dirty: false, from: 'tmi', files: [], malzemeCizimleri: [{ belgeId: 1 }] });
+    await yaz(payli, { dirty: false });
+    await yaz(payli, { dirty: true }, '-p2');
+    await yaz(uyarili, { history: [{ v: 1, uyari: { m: ['ORN eski'] } }, { v: 2, uyari: { m: ['NC programı'] } }] });
+    await yaz(taslak, { status: 'draft', dirty: true });
+    await yaz(duz, { dirty: false, from: 'tmi', files: [{ id: 1 }], malzemeCizimleri: [{ belgeId: 1 }], history: [{ v: 1, uyari: { m: ['NC programı'] } }, { v: 2 }] });
+    const p = await pano();
+    assert.deepEqual([degisen, cizimsiz, payli, uyarili, taslak, duz].map((e) => p.hazirlik!.isler.find((i) => i.isEmriId === e.isEmriId)!).map((h) => [h.paket, h.gonderilecek, h.uyariylaGitti]), [
+      ['published', 'degisti', false], ['published', 'cizimsiz', false], ['published', 'degisti', false], ['published', null, true], ['draft', null, false], ['published', null, false],
+    ]);
+  });
+
+  test('4714: istasyonu atanmamış açık iş yersiz gelir; biten gelmez, atanınca yerine geçer; hazırlık bölümü kapalı ya da kapsamı dar kişiye satırı da sayısı da gitmez', async () => {
+    const y = await yerKur();
+    const [e, biten, makineli] = [await emirAc(y), await emirAc(y), await emirAc(y)];
+    const yersizYap = (x: Emir, makine: number | null = null) => o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = NULL, makine_id = $2 WHERE id = $1', [x.isEmriId, makine]);
+    const amir = await kisiKur('yersiz_amir', ['arkon.amir', 'sayfa.arkon']);
+    const dar = await kisiKur('yersiz_dar', ['arkon.hazirlik', 'sayfa.arkon']);
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [dar.kisi.id, merkez]);
+    const hazirlikci = await kisiKur('yersiz_hazirlik', ['arkon.hazirlik', 'sayfa.arkon']);
+    const once = (await pano(hazirlikci.cerez)).isler.length;
+    const amirOnce = (await pano(amir.cerez)).isler.length;
+    await yersizYap(e);
+    await yersizYap(biten);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 10 WHERE id = $1", [biten.isEmriId]);
+    await yersizYap(makineli, y.makineId);
+    const p = await pano(hazirlikci.cerez);
+    const isi = (c: UretimPanosuCevabi, x: Emir) => c.isler.find((i) => i.isEmriId === x.isEmriId);
+    assert.deepEqual([isi(p, e)!.istasyonId, isi(p, e)!.istasyon, isi(p, e)!.makineler], [null, null, []]);
+    assert.ok(p.hazirlik!.isler.some((h) => h.isEmriId === e.isEmriId));
+    assert.equal(isi(p, biten), undefined);
+    assert.deepEqual([isi(p, makineli)!.istasyonId, isi(p, makineli)!.makineler], [y.istasyonId, [y.makineId]]);
+    assert.equal(p.isler.length, once - 1);
+
+    const a = await pano(amir.cerez);
+    assert.equal(a.hazirlik, null);
+    assert.equal(isi(a, e), undefined);
+    assert.ok(isi(a, makineli));
+    assert.equal(a.isler.length, amirOnce - 2);
+    const d = await pano(dar.cerez);
+    assert.ok(isi(d, makineli));
+    assert.equal(isi(d, e), undefined);
+    assert.equal(d.hazirlik!.isler.some((h) => h.isEmriId === e.isEmriId), false);
+    // Hazırlık listesi aynı kişilerde aynı kuralı uygular.
+    const listede = async (k: string): Promise<boolean> => (await oku<BelgelerCevabi>('/arkon/belgeler/pkgs', k)).belgeler.some((b) => b.kimlik === `tmi-ie-${String(e.isEmriId)}`);
+    assert.deepEqual([await listede(hazirlikci.cerez), await listede(dar.cerez)], [true, false]);
+
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = $2, makine_id = $3 WHERE id = $1', [e.isEmriId, y.istasyonId, y.makineId]);
+    const son = await pano(hazirlikci.cerez);
+    assert.equal(son.isler.filter((i) => i.isEmriId === e.isEmriId).length, 1);
+    assert.equal(isi(son, e)!.istasyonId, y.istasyonId);
   });
 
   test('arıza ve bakım planı; kapsam dışı iş merkezinin makinesi, işi, hedefi, çağrısı, olayı ve arızası gelmez', async () => {

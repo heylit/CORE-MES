@@ -35,7 +35,8 @@ export type PanoIstasyonu = z.output<typeof panoIstasyonu>;
 
 export const panoIsi = z.object({
   isEmriId: kimlik, emirId: kimlik, emirNo: z.string(), opNo: z.number().int(), opAd: z.string(), parcaNo: z.string().nullable(), parcaAd: z.string().nullable(),
-  istasyonId: kimlik, istasyon: z.string(),
+  // null: istasyonu atanmamış, planlamada kaynak bekleyen iş; yalnız hazırlık bölümünü görene gelir.
+  istasyonId: kimlik.nullable(), istasyon: z.string().nullable(),
   // Boş: iş istasyonda, makinesi belli değil. Birden çok: iş makinelere bölünmüş.
   makineler: z.array(kimlik), kisiler: z.array(kisi),
   durum: z.enum(TAKIP_ADIM_DURUMLARI), bekleme: z.string().nullable(), baslatilabilir: z.boolean(), acil: z.boolean(),
@@ -88,6 +89,10 @@ export const hazirlikBolumu = z.object({
     eksik: sayi, uyari: sayi, tamam: sayi, gerekli: sayi,
     // null: Hazırlık'ta kaydedilmiş paket yok.
     paket: z.enum(PAKET_DURUMLARI).nullable(),
+    // Terminaldeki sürüm eskidir: paket gönderildikten sonra değişti ya da malzemenin çizimi olmadan gitti. Bölünmüş işte paylardan biri yeter.
+    gonderilecek: z.enum(['degisti', 'cizimsiz']).nullable(),
+    // Terminaldeki son sürüm, tamamlanmamış maddeyle uyarı verilerek gönderildi.
+    uyariylaGitti: z.boolean(),
     kontrolPlani: z.enum(['bagli', 'bagsiz']).nullable(),
     // null: bu iş ilk parça onayı istemez.
     ilkParca: z.enum(['bekliyor', 'onay', 'ret']).nullable(),

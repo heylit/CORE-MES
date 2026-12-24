@@ -21,7 +21,7 @@ const kaynak = (tur: 'makine' | 'kisi', id: number, isler: KaynakHedefi['isler']
   planlanan: isler.reduce((t, i) => t + (i.planlanan ?? 0), 0), kesin: null, yapilan: isler.reduce((t, i) => t + i.yapilan, 0), planaGore: null, doluluk: null, makineler: [], isler, neden: null, ...o,
 });
 const hazir = (isEmriId: number, o: Partial<HazirlikBolumu['isler'][number]>): HazirlikBolumu['isler'][number] => ({
-  isEmriId, maddeler: [{ madde: 'malzeme', hal: 'tamam' }, { madde: 'cnc', hal: 'gerekmez' }], eksik: 0, uyari: 0, tamam: 1, gerekli: 1, paket: 'published', kontrolPlani: 'bagli', ilkParca: null, ...o,
+  isEmriId, maddeler: [{ madde: 'malzeme', hal: 'tamam' }, { madde: 'cnc', hal: 'gerekmez' }], eksik: 0, uyari: 0, tamam: 1, gerekli: 1, paket: 'published', gonderilecek: null, uyariylaGitti: false, kontrolPlani: 'bagli', ilkParca: null, ...o,
 });
 const durum = (makineId: number, d: NonNullable<UretimPanosuCevabi['makine']>['durumlar'][number]['durum'], o: Partial<NonNullable<UretimPanosuCevabi['makine']>['durumlar'][number]> = {}) =>
   ({ makineId, durum: d, isEmriId: null, neden: null, beri: null, hal: 'calisir' as const, planliDurus: null, bugunHatali: 0, ...o });
