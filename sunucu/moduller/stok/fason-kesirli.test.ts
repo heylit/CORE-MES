@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
+import { kapanisFasonDurumlari } from './disari.ts';
 import { fasonGkkOzeti } from './servis/fason-gkk.ts';
 
 // 5027: birimi dört haneli parça (0,3333 kg) fasona parça parça gidip döner. Dokuz parça 3,000 kg'dır; miktar toplamların farkıyla yazılır,
@@ -41,7 +42,9 @@ describe('stok: kesirli birimde parça parça fason (gerçek PostgreSQL)', () =>
     for (const donusler of [[9], [4, 5], [3, 1, 5], Array<number>(9).fill(1)]) test(`K1: dönüş ${donusler.join('+')}`, async () => {
       const x = await hazir();
       assert.equal(await gidis(x, 9), 0);
-      for (const n of donusler) await donusYazildi(x, n);
+      // Firmada kalan her dönüşten sonra dönmeyen adedindir; ayrı ayrı yuvarlanan dönüş firmadakini eksiltir.
+      let kalan = 9;
+      for (const n of donusler) { await donusYazildi(x, n); kalan -= n; assert.deepEqual(await firmada(x), kalan === 0 ? [] : [[10, kg(3 - Math.ceil((9 - kalan) * 333.3) / 1000)]]); }
       await kapat(x, 9);
     });
     for (const gidisler of [[3, 3, 3], [4, 5], Array<number>(9).fill(1)]) test(`K2: gidiş ${gidisler.join('+')}; taşınmayan parça yok, firmada 3 kg`, async () => {
@@ -146,6 +149,30 @@ describe('stok: kesirli birimde parça parça fason (gerçek PostgreSQL)', () =>
     for (const n of [10, 10]) await donusYazildi(x, n);
     for (let i = 1; i <= 19; i += 1) await t.fasonKarari(x, { red: 1 });
     assert.equal(await gkkBekleyen(x), 1);
+  });
+  for (const [birAdet, stok] of [['0.6667', '6.001'], ['0.0127', '0.115']] as const) for (const hurda of [0, 1]) test(
+    `K6: ${birAdet} kg parçada son karar red${hurda === 0 ? '' : ', önceki adımda bir hurda'}; karantinada küsurat kalmaz, kapanış engellenmez`, async () => {
+      await t.karantinaAc();
+      const x = await isKur({ kontrol: 'karantina', birAdet, stok });
+      await say(x.k.id, 9 - hurda, hurda);
+      await gidis(x, 9 - hurda);
+      await donusYazildi(x, 9 - hurda);
+      for (const k of [{ red: 1 }, { serbest: 4 }, { red: 4 - hurda }]) await t.fasonKarari(x, k);
+      assert.deepEqual((await stokOzeti(x)).filter((s) => s[2] === 'karar_bekliyor'), []);
+      assert.equal((await t.tx((db) => kapanisFasonDurumlari(db, [x.k.id]))).get(x.k.id)?.durum, 'tamam');
+      await sonAdim(x, 4, 0.001);
+    });
+  test('K6: red yazılırken önceki adım sürüyordu, sonra hurdayla bitti; dönecek parça kalmayınca artan küsurat kapanışı durdurmaz', async () => {
+    await t.karantinaAc();
+    const x = await isKur({ kontrol: 'karantina', birAdet: '0.6667', stok: '6.001' });
+    await t.basla(x.k.id); await t.sayimYaz(x.k.id, 3);
+    await gidis(x, 4);
+    await donusYazildi(x, 4);
+    await t.fasonKarari(x, { red: 4 });
+    const durum = async () => (await t.tx((db) => kapanisFasonDurumlari(db, [x.k.id]))).get(x.k.id)?.durum;
+    assert.deepEqual((await stokOzeti(x)).filter((s) => s[2] === 'karar_bekliyor').map((s) => s[3]), [0.001], 'küsurat sonraki dönüşü bekler');
+    await t.sayimYaz(x.k.id, 5, 'hurda'); await t.bitir(x.k.id);
+    assert.equal(await durum(), 'tamam');
   });
   const gkkBekleyen = async (x: FasonIsi): Promise<number> => {
     const c = await istek<{ fason: { fasonIsEmriId: number; bekleyenAdet: number | null }[] }>('yonetici', 'GET', '/kalite-merkezi/giris/bekleyenler');
