@@ -41,7 +41,7 @@ function ortam() {
   // Kokpit'te elle bölme: kayıt, "yeniden planla" ve çözülen planın kaydı (sayfanın yaptığı gibi).
   const bolVeUygula = async (elleBol: Record<string, { adet: number; m: string }[]>) => {
     const { calisma, surum } = await calismaOku();
-    const s = await calismaKaydet({ ...calisma, elleBol, bekleyen: [{ id: 'ORN-b', ne: 'Yeniden planlama istendi', ayrinti: '', kim: '', t: 1, isler: ['*'], geri: [], kilitsiz: true }] }, surum);
+    const s = await calismaKaydet({ ...calisma, elleBol, bekleyen: [{ id: 'ORN-b', ne: 'Yeniden planlama istendi', ayrinti: '', kim: '', t: 1, isler: ['*'], geri: [] }] }, surum);
     const uyg = await degerlendir(s, { tur: 'plan-uygula', isler: ['*'] });
     assert.equal(uyg.tur, 'plan-uygula');
     return { surum: await planiKaydet(uyg.plan, { elleBol, bekleyen: [] }), plan: uyg.plan };
