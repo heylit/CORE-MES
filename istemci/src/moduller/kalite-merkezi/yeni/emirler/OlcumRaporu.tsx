@@ -27,7 +27,7 @@ function Baglanti({ belge }: { belge: KmCikanBelge }) {
 const BELGE_SUTUNLARI: Sutun<KmCikanBelge>[] = [
   { anahtar: 'no', baslik: 'Rapor', hucre: (b) => <Baglanti belge={b} />, kirilmaz: true },
   { anahtar: 'cikaran', baslik: 'Çıkaran', hucre: (b) => <div>{b.kisi ?? '—'}<span className="tc-km2-iki">{tarihSaatMetni(b.zaman)}</span></div> },
-  { anahtar: 'neden', baslik: 'Bekleyen varken çıkarma nedeni', hucre: (b) => b.neden ?? '' },
+  { anahtar: 'neden', baslik: 'Neden', hucre: (b) => b.neden ?? '' },
 ];
 
 // Düğmenin neden kapalı olduğu ya da basınca ne olacağı; tek satır, düğmenin yanında.

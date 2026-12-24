@@ -16,15 +16,15 @@ export function raporSiniri(s: Pick<KmRaporSatiri, 'alt' | 'ust'>): string {
 // Birden çok ölçümde hepsinin aralığı: son değer uygunken öncekilerden biri sınır dışıysa kâğıtta görünür.
 export const raporAraligi = (s: Pick<KmRaporSatiri, 'adet' | 'enAz' | 'enCok'>): string =>
   (s.adet < 2 ? '' : s.enAz === null || s.enCok === null ? `${String(s.adet)} ölçüm` : `${virgullu(s.enAz)!} – ${virgullu(s.enCok)!}`);
-// Sonuç son ölçümdendir; önceki ölçümlerden biri sınır dışıysa yanında yazar.
-export const oncekiDisiMetni = (s: Pick<KmRaporSatiri, 'oncekiDisi'>): string | null => (s.oncekiDisi === 0 ? null : `önceki ${String(s.oncekiDisi)} dışarıda`);
 export const raporSonucu = (s: Pick<KmRaporSatiri, 'son'>): string => (s.son === null ? '—' : s.son.uygun ? 'Uygun' : 'Uygun değil');
+// Sonuç son ölçümdendir; önceki ölçümlerden biri sınır dışıysa sonucun yanında yazar.
+const kagitSonucu = (s: KmRaporSatiri): string => [raporSonucu(s), s.oncekiDisi === 0 ? '' : `önceki ${String(s.oncekiDisi)} ölçüm sınır dışı`].filter(Boolean).join(', ');
 
 export function olcumRaporuKagidi(r: KmOlcumRaporu, belge: { no: string; tarih: string; kisi: string }, bant: FormBandi, logo: BelgeLogosu | null): FormKagidi {
   const resimler = new Map(r.satirlar.map((s) => [`${s.resim}|${s.revizyon ?? ''}`, `${s.resim}${s.revizyon === null ? '' : `, Rev ${s.revizyon}`}`]));
   const cokResim = resimler.size > 1;
   const satirlar: KalemSatiri[] = r.satirlar.map((s) => ({
-    hucreler: [String(s.no), s.nominal, raporSiniri(s), raporDegeri(s), raporAraligi(s), s.son?.alet ?? '', raporSonucu(s)],
+    hucreler: [String(s.no), s.nominal, raporSiniri(s), raporDegeri(s), raporAraligi(s), s.son?.alet ?? '', kagitSonucu(s)],
     altlar: [
       null,
       [s.kritik ? 'Kritik' : '', s.kaldirildi ? 'Resimden kaldırıldı' : '', cokResim ? resimler.get(`${s.resim}|${s.revizyon ?? ''}`)! : ''].filter(Boolean).join(' · ') || null,
@@ -32,7 +32,7 @@ export function olcumRaporuKagidi(r: KmOlcumRaporu, belge: { no: string; tarih: 
       s.son === null ? null : belgeTarihi(s.son.zaman),
       s.adet > 1 && s.enAz !== null ? `${String(s.adet)} ölçüm` : null,
       s.son?.kisi ?? null,
-      oncekiDisiMetni(s),
+      null,
     ],
   }));
   const ozet: [string, string][] = [
@@ -48,8 +48,8 @@ export function olcumRaporuKagidi(r: KmOlcumRaporu, belge: { no: string; tarih: 
       { baslik: 'Özet', ogeler: [{ tur: 'bilgi', satirlar: ozet }] },
     ] }],
     sutunlar: [
-      { baslik: 'No', genislik: 6, hiza: 'orta' }, { baslik: 'Ölçü', genislik: 24 }, { baslik: 'Sınır', genislik: 15 }, { baslik: 'Ölçülen', genislik: 11, hiza: 'orta' },
-      { baslik: 'Aralık', genislik: 14, hiza: 'orta' }, { baslik: 'Alet ve ölçen', genislik: 18 }, { baslik: 'Sonuç', genislik: 12, hiza: 'orta' },
+      { baslik: 'No', genislik: 6, hiza: 'orta' }, { baslik: 'Ölçü', genislik: 20 }, { baslik: 'Sınır', genislik: 15 }, { baslik: 'Ölçülen', genislik: 11, hiza: 'orta' },
+      { baslik: 'Aralık', genislik: 14, hiza: 'orta' }, { baslik: 'Alet ve ölçen', genislik: 18 }, { baslik: 'Sonuç', genislik: 16, hiza: 'orta' },
     ],
     satirlar, toplamEtiketSutunu: 2, toplamlar: [],
     alt: [{ tur: 'kutular', kutular: [
