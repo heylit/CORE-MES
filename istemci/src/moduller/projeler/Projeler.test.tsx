@@ -6,7 +6,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
-  FirmaSecenekleriCevabi, Proje, ProjeListesiCevabi, ProjeYonetimiCevabi, SiparisSecenekleriCevabi, StatuListesiCevabi,
+  FirmaSecenekleriCevabi, Proje, ProjeListesiCevabi, ProjeYonetimiCevabi, SiparisProjeleriCevabi, SiparisSecenekleriCevabi, StatuListesiCevabi,
 } from '#paylasilan/sozlesme/projeler.ts';
 import type { AdimliEmirOzeti, AdimliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -40,12 +40,14 @@ const STATULER = { statuler: [], serbestStatu: true, ayarSurum: 1 } satisfies St
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Cagri { yontem: string; yol: string; govde: unknown; kimlik?: string | undefined }
 
-function sunucuKur(kullanici: Kullanici, yazmaCevabi: () => Response = () => json(200, P2), liste: ProjeListesiCevabi = LISTE, emirler: AdimliListeCevabi = EMIRLER) {
+function sunucuKur(kullanici: Kullanici, yazmaCevabi: () => Response = () => json(200, P2), liste: ProjeListesiCevabi = LISTE, emirler: AdimliListeCevabi = EMIRLER, ozel: (yol: string) => Response | undefined = () => undefined) {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', '');
     const yontem = ayar?.method ?? 'GET';
     cagrilar.push({ yontem, yol, govde: typeof ayar?.body === 'string' ? JSON.parse(ayar.body) : undefined, kimlik: (ayar?.headers as Record<string, string> | undefined)?.[ISTEK_KIMLIGI_BASLIGI] });
+    const ozelCevap = ozel(yol);
+    if (ozelCevap) return ozelCevap;
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yontem === 'GET' && yol.startsWith('/projeler/firma-secenekleri')) return json(200, FIRMALAR);
     if (yontem === 'GET' && yol.startsWith('/projeler/siparis-secenekleri')) return json(200, SIPARISLER);
@@ -222,6 +224,57 @@ describe('Projeler', () => {
     fireEvent.click(kaydet(await doldur()));
     await waitFor(() => expect(yazmalar()).toHaveLength(3));
     expect(yazmalar()[2]?.kimlik).not.toBe(yazmalar()[0]?.kimlik);
+  });
+
+  it('PRO-3: projesi olan sipariş seçilince var olan proje bağıyla yazar, bağ o projeyi açar; projesi olmayanda yazı yoktur', async () => {
+    let projeler = { projeler: [P1] } satisfies SiparisProjeleriCevabi as SiparisProjeleriCevabi;
+    sunucuKur(YAZAR, undefined, undefined, undefined, (yol) => (yol === '/projeler/siparis/21' ? json(200, projeler) : undefined));
+    const sec = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /Proje ekle/ }));
+      const pencere = await screen.findByRole('dialog');
+      fireEvent.change(within(pencere).getByLabelText(/^Kategori/), { target: { value: 'PRJ' } });
+      await within(pencere).findByRole('option', { name: /SIP-2026-0021/ });
+      expect(within(pencere).queryByText(/Bu siparişin projesi var/)).toBeNull();
+      fireEvent.change(within(pencere).getByLabelText(/^Sipariş\s*\*?$/), { target: { value: '21' } });
+      return pencere;
+    };
+    ac();
+    const pencere = await sec();
+    expect(await within(pencere).findByText(/Bu siparişin projesi var/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('link', { name: 'PRJ.01 Deneme projesi' }));
+    expect(await screen.findByRole('heading', { name: 'PRJ.01 · Deneme projesi' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    cleanup();
+    projeler = { projeler: [] };
+    ac();
+    const ikinci = await sec();
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(within(ikinci).queryByText(/Bu siparişin projesi var/)).toBeNull();
+  });
+
+  it('PRO-1: sonucu bilinmeyen kaydetme listeyi yeniler, sonraki ret yalnız "Proje açılmış olabilir" der; yalnız ret alan kayıtta ve yeniden denenecek hatada bu cümle yoktur', async () => {
+    let cevap: () => Response = () => json(422, { kod: 'GECERSIZ', mesaj: 'ORN ret' });
+    const cagrilar = sunucuKur(YAZAR, () => cevap());
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /Proje ekle/ }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/^Kategori/), { target: { value: 'IDR' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Ad/), { target: { value: 'ORN belirsiz' } });
+    const kaydet = () => { fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' })); };
+    kaydet();
+    expect(await within(pencere).findByText('ORN ret')).toBeTruthy();
+    expect(within(pencere).queryByText(/Proje açılmış olabilir/)).toBeNull();
+    const listeSayisi = () => cagrilar.filter((c) => c.yontem === 'GET' && /^\/projeler(\?|$)/.test(c.yol)).length;
+    const once = listeSayisi();
+    cevap = () => { throw new TypeError('ORN bağlantı koptu'); };
+    kaydet();
+    expect(await within(pencere).findByText(/Bağlantı gelince yeniden deneyin/)).toBeTruthy();
+    await waitFor(() => expect(listeSayisi()).toBeGreaterThan(once));
+    expect(within(pencere).queryByText(/Proje açılmış olabilir/)).toBeNull();
+    cevap = () => json(422, { kod: 'GECERSIZ', mesaj: 'ORN kimlik reddi' });
+    kaydet();
+    expect(await within(pencere).findByText(/Proje açılmış olabilir/)).toBeTruthy();
+    expect(within(pencere).queryByText('ORN kimlik reddi')).toBeNull();
   });
 
   it('iç kategoride sipariş ve müşteri sorulmaz; yıllık genel proje işareti gider (4613 a)', async () => {
