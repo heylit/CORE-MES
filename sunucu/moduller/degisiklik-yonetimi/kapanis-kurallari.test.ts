@@ -13,7 +13,7 @@ const SONRA = '2026-12-10T05:00:00Z';
 const rota: KanitOgesi = { tip: 'rota', yeniId: 2, rotaIdleri: new Map([[1, 10], [2, 10], [3, 11], [4, 10]]) };
 const cizim: KanitOgesi = { tip: 'cizim', yeniId: 22, siralar: new Map([[21, 1], [22, 2], [20, 3]]) };
 const iz = (ek: Partial<UretimIzi> = {}): UretimIzi => ({
-  id: 1, emirNo: 'UE-1', malzemeNo: 7, bitti: true, ustKayit: false, acilma: ONCE, baslamaGunu: '2026-12-09', rotaRevizyonId: 2, cizimRevizyonId: 22, sonBitenBaslama: SONRA, ...ek,
+  id: 1, emirNo: 'UE-1', malzemeNo: 7, bitti: true, ustKayit: false, rotasiDegisir: true, acilma: ONCE, baslamaGunu: '2026-12-09', rotaRevizyonId: 2, cizimRevizyonId: 22, sonBitenBaslama: SONRA, ...ek,
 });
 const seri = (ek: Partial<SeriOzeti> = {}): SeriOzeti => ({ uretimEmriId: 1, sonra: true, enKucukSira: 5, enBuyukSira: 8, saglamEnBuyukSira: 8, malzemeSayaci: true, ...ek });
 
@@ -23,6 +23,8 @@ describe('ECO kapanış kanıtı kuralları', () => {
       ['eski', 'yeni', 'yeni', 'ilgisiz', 'bilinmiyor', 'bilinmiyor']);
     // Çizimde sıra revizyon sırasıdır, kimlik değil.
     assert.deepEqual([21, 22, 20, null, 99].map((id) => ogeHali(cizim, { rotaRevizyonId: null, cizimRevizyonId: id }, true)), ['eski', 'yeni', 'yeni', 'bilinmiyor', 'bilinmiyor']);
+    // Biten işi yayından önce olan emir sonradan yeni revizyona geçirilmiştir: iş eskidir. Biten iş yoksa revizyon yeter.
+    assert.deepEqual([rota, cizim].map((o) => [true, false, null].map((s) => ogeHali(o, { rotaRevizyonId: 2, cizimRevizyonId: 22 }, s))), [['yeni', 'eski', 'yeni'], ['yeni', 'eski', 'yeni']]);
     assert.deepEqual([true, false, null].map((s) => ogeHali({ tip: 'zaman' }, iz(), s)), ['yeni', 'eski', 'bilinmiyor']);
     assert.equal(ogeHali({ tip: 'yayinlanmadi' }, iz(), true), 'eski');
   });
@@ -73,13 +75,19 @@ describe('ECO kapanış kanıtı kuralları', () => {
     assert.deepEqual([true, false].map((sonra) => seriIsiSonraMi(sonra, iz(), YAYIN)), [true, false], 'yayından önce markalanan seri eskidir');
   });
 
-  test('DY-31: "kalanları geçir" kararlı emrin rotası hâlâ eskiyse satır ne yapılacağını söyler', () => {
+  test('DY-31: "kalanları geçir" kararlı emir hâlâ eskideyse satır yapılabilecek işi söyler: rota geçirilir; çizim ve bölünmüş emrin rotası değişmez', () => {
     const karar = (kod: 'kalanlari_gecir' | 'yeniden_olustur') => ({ kod, verilme: SONRA });
-    assert.deepEqual([gecirilmedi(karar('kalanlari_gecir'), [rota], iz({ rotaRevizyonId: 1 })), gecirilmedi(karar('kalanlari_gecir'), [rota], iz()),
-      gecirilmedi(karar('yeniden_olustur'), [rota], iz({ rotaRevizyonId: 1 })), gecirilmedi(undefined, [rota], iz({ rotaRevizyonId: 1 })),
-      gecirilmedi(karar('kalanlari_gecir'), [{ tip: 'zaman' }], iz())], [true, false, false, false, false]);
-    assert.equal(uyumsuzSeriKosulu([{ emirNo: 'UE-1', sonuc: 'uyumsuz', gecirilmedi: true }, { emirNo: 'UE-2', sonuc: 'uyumsuz' }]).ayrinti,
-      'Geçerliliğe uymayan seri var: UE-1, UE-2. Kararı "yeni revizyona geçir" olan emrin rota ya da çizim revizyonu hâlâ eski (UE-1); emre yenisini geçirin.');
+    const eskiRota = iz({ rotaRevizyonId: 1 });
+    assert.deepEqual([
+      gecirilmedi(karar('kalanlari_gecir'), [rota], eskiRota), gecirilmedi(karar('kalanlari_gecir'), [rota], { ...eskiRota, rotasiDegisir: false }),
+      gecirilmedi(karar('kalanlari_gecir'), [rota, cizim], { ...eskiRota, cizimRevizyonId: 21 }), gecirilmedi(karar('kalanlari_gecir'), [rota, cizim], iz()),
+      gecirilmedi(karar('yeniden_olustur'), [rota], eskiRota), gecirilmedi(undefined, [rota], eskiRota), gecirilmedi(karar('kalanlari_gecir'), [{ tip: 'zaman' }], iz()),
+    ], ['gecirilebilir', 'gecirilemez', 'gecirilemez', null, null, null, null]);
+    const satir = (g: 'gecirilebilir' | 'gecirilemez') => uyumsuzSeriKosulu([{ emirNo: 'UE-1', sonuc: 'uyumsuz', gecirilmedi: g }, { emirNo: 'UE-2', sonuc: 'uyumsuz' }]).ayrinti;
+    assert.equal(satir('gecirilebilir'),
+      'Geçerliliğe uymayan seri var: UE-1, UE-2. Kararı "yeni revizyona geçir" olan emrin rotası hâlâ eski (UE-1); emre yenisini geçirin.');
+    assert.equal(satir('gecirilemez'),
+      'Geçerliliğe uymayan seri var: UE-1, UE-2. Kararı "yeni revizyona geçir" olan emrin revizyonu artık değiştirilemez (UE-1); kalan adedi yeni emirle üretin, eski revizyonlu seri hurdaya ayrılmadan koşul tamamlanmaz.');
   });
 
   test('DY-31: yeni revizyon ne zaman beklenir: karar verilmişse karardan, yoksa tarih başlama gününden, tüm açılıştan; bekleyen kararda beklenmez', () => {

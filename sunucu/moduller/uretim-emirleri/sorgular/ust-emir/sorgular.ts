@@ -787,10 +787,12 @@ export function malzemeninSonEmirleriGetir(db: Db, malzemeNo: number, sinir: num
 // ECO kapanışının üretim kanıtı (4944): malzemelerin emirleri, emre sabitlenen rota ve çizim revizyonu ve sağlam adetle biten adımların en son
 // başlayanının başlama anı (adımı olmayan eski emirde emrin kendisi). İptal emrin bitmiş adımı da üretimdir; üst kayıt üretmez.
 export interface UretimIziSatiri {
-  id: number; emirNo: string; malzemeNo: number; bitti: boolean; ustKayit: boolean; acilma: string; baslamaGunu: string | null; rotaRevizyonId: number | null;
+  id: number; emirNo: string; malzemeNo: number; bitti: boolean; ustKayit: boolean; rotasiDegisir: boolean; acilma: string; baslamaGunu: string | null; rotaRevizyonId: number | null;
   cizimRevizyonId: number | null; sonBitenBaslama: string | null;
 }
 const URETIM_IZI = `e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.durum = 'bitti' AS bitti, e.ust_kayit AS "ustKayit", ${ISO('e.acilma')} AS acilma,
+  (e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.arsiv AND e.ust_emir_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM uretim_emri c WHERE c.ust_emir_id = e.id AND c.durum <> 'iptal')) AS "rotasiDegisir",
   ${TARIH('e.baslama')} AS "baslamaGunu", e.kaynak_rota_revizyonu_id AS "rotaRevizyonId", e.parca_cizim_revizyon_id AS "cizimRevizyonId",
   (SELECT ${NULLU_ISO('b.an')} FROM (
      SELECT CASE WHEN EXISTS (SELECT 1 FROM uretim_emirleri_is_emri v WHERE v.uretim_emri_id = e.id)

@@ -101,7 +101,7 @@ export async function kapanisKaniti(
     return {
       uyumsuzSeri: uyumsuzSeriKosulu(gruplar.map((x) => ({
         emirNo: x.e.emirNo, sonuc: seriGrubuUyumu(x.ozet, x.hal, gecerlilik.ilkSeri, kararlar.get(x.e.id)?.kod === 'eskiyle_tamamla_sapma'),
-        gecirilmedi: kalemler.some((k) => k.malzemeId === x.e.malzemeNo && gecirilmedi(kararlar.get(x.e.id), k.ogeler, x.e)),
+        gecirilmedi: gecirilmedi(kararlar.get(x.e.id), kalemler.find((k) => k.malzemeId === x.e.malzemeNo)?.ogeler ?? [], x.e),
       }))),
       yeniRevizyonlaUretim: seriUretimKosulu(gruplar, gecerlilik.ilkSeri),
       kalemKaniti,
