@@ -369,7 +369,7 @@ export interface PurchaseRequest {
   version?: number;
 }
 
-export interface SiparisGecmisiEkrani { no: number; kdvOrani: string | null; degisiklikler: SiparisDegisikligi[] | null }
+export interface SiparisGecmisiEkrani { no: number; kdvOrani: string | null; genelKdvOrani?: string | null; degisiklikler: SiparisDegisikligi[] | null }
 
 export interface SiparisOnerisiEkrani {
   /** 3574-2a: öneri sipariş verme ya da verilmiş siparişin değişikliğidir; değişiklikte paylar ve başlıklar boş, `degisiklik` dolu. */

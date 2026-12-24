@@ -3,6 +3,7 @@ import type { AcilisCevabi, Talep, Teklif } from '#paylasilan/sozlesme/satin-alm
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S } from './store.ts';
 import { YAZAN_OTURUM, ekranliBagla, kartGerekcesi, kartGonder, reactYaz, sekme, talebiAc, talepYuklendi, testOturumuYaz } from './test-ekrani.ts';
+import { talepEkrana } from './tasiyici.ts';
 import { kendiKarariMi, onayaGonderilenleriUnut } from './karar-onayi.ts';
 import { gerekceyiYaz, kalemiAta, kalemiDahilEt, kararaDahil, secilemezNedeni, seciliTeklif, secimDurumu, secimiOnayaGonder, taslagiBirak } from './karar-matrisi.ts';
 
@@ -161,6 +162,25 @@ describe('teklif tablosundan seçim karar adımıyla aynı (4418 D9)', () => {
     secimiOnayaGonder(r);
     await new Promise((x) => setTimeout(x, 50));
     expect(yazmalar(l, once)).toEqual([]);
+    k.kapat();
+  });
+
+  // 4921 SA-5: öneri taslağa ilk açılışta yazılıp kalıyordu; sonradan gelen ucuz teklif kararda görünmüyordu.
+  it('4921: sonradan gelen daha iyi teklif, kişinin seçmediği kalemde öneriyi yeniler; elle seçilen kalem ve geri alma korunur', async () => {
+    const QD = '00000000-0000-4000-8000-0000000009e1';
+    const pahali = talep({ teklifler: [teklif(QB, 4, 'ORN B', '150')] });
+    const l: Istek[] = [];
+    const k = await ac(pahali, l, false);
+    const r = S.requests[pahali.id]!;
+    expect([seciliTeklif(r, K1), seciliTeklif(r, K2)]).toEqual([QB, QB]);
+    kalemiAta(r, K2, QB);
+    const yeni = talepEkrana(talep({ guncelleme: '2026-10-12T09:00:00.000Z', teklifler: [teklif(QB, 4, 'ORN B', '150'), teklif(QD, 3, 'ORN D', '100')] }));
+    expect([seciliTeklif(yeni, K1), seciliTeklif(yeni, K2)]).toEqual([QD, QB]);
+    // Öneri yeniden değişir (teklif geri çekildi): seçilmemiş kalem yine bugünkü öneridedir.
+    expect([seciliTeklif(r, K1), seciliTeklif(r, K2)]).toEqual([QB, QB]);
+    // Kişi yeni önerideki teklifi kendisi seçerse artık onun seçimidir.
+    kalemiAta(yeni, K1, QB);
+    expect(seciliTeklif(yeni, K1)).toBe(QB);
     k.kapat();
   });
 });

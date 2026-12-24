@@ -159,7 +159,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       compliant: q.teknikUygun, note: q.notlar, ...(q.ilkToplam !== null ? { firstTotal: Number(q.ilkToplam) } : {}), revisions: q.revizyon,
       ...(q.kaynak === 'siparis' ? { source: 'siparis' as const } : {}),
     })),
-    ...(k ? { siparisGecmisi: Object.fromEntries(k.siparisler.map((s) => [s.teklifId, { no: s.degisiklikNo ?? 0, kdvOrani: s.kdvOrani ?? null, degisiklikler: s.degisiklikler ?? null }])) } : {}),
+    ...(k ? { siparisGecmisi: Object.fromEntries(k.siparisler.map((s) => [s.teklifId, { no: s.degisiklikNo ?? 0, kdvOrani: s.kdvOrani ?? null, genelKdvOrani: s.genelKdvOrani ?? null, degisiklikler: s.degisiklikler ?? null }])) } : {}),
     siparisOnerisi: t.siparisOnerisi == null ? null : {
       tur: t.siparisOnerisi.tur, degisiklik: t.siparisOnerisi.degisiklik ?? null,
       onayliTutar: sayi(t.siparisOnerisi.onayliTutar), yeniTutar: sayi(t.siparisOnerisi.yeniTutar), yeniFirmalar: t.siparisOnerisi.yeniFirmalar,

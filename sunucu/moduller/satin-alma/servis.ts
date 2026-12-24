@@ -26,7 +26,7 @@ import { firmaAdlari, karneOlayiKaldir, karneOlayiYaz, karneOzetleri } from '../
 import type { AlternatifSonucu, KalemAlternatifKarti, TeklifAlternatifi, KalemBagiCikisi, OnayliListeCevabi, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { etkinVekaletler, etkinVekiller, kisiAdlari, kisilerinIslemleri, kisiVarMi, kisininRolleri, rolIslemiVar, rolSecenekleri, vekaletVerenleri } from '../kisiler/disari.ts';
-import { alacakliSiparisler, alisBelgeleri, belgelerinSiparisleri, birimMaliyetleri, alisBelgesiEslesmeTutari, belgeSiparisBagla, siparisAvansAlacagiYaz, kdvSecenekleri, kurCiftiGetir, kurCiftleri, oranlar, siparisOdemePlaniKaldir, siparisOdemePlaniYaz, siparisOtomatikPlaniVarMi, siparisPlanlari } from '../finans/disari.ts';
+import { alacakliSiparisler, alisBelgeleri, belgelerinSiparisleri, birimMaliyetleri, alisBelgesiEslesmeTutari, belgeSiparisBagla, siparisAvansAlacagiYaz, genelKdvOranlari, kdvSecenekleri, kurCiftiGetir, kurCiftleri, oranlar, siparisOdemePlaniKaldir, siparisOdemePlaniYaz, siparisOtomatikPlaniVarMi, siparisPlanlari } from '../finans/disari.ts';
 import type { AvansAlacagiSonucu, FaizTuru } from '../finans/disari.ts';
 import { ORAN_KULLANIMLARI, yillikFaizdenAylik } from '#paylasilan/sozlesme/finans.ts';
 import { firmaAra, firmaKategoriAnahtarlari, firmaOzeti, firmaOzetleri, tedarikciOlabilirMi, tumFirmalar, type FirmaOzeti } from '../musteri-tedarikci/disari.ts';
@@ -183,6 +183,8 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
   const kalitesi = await siparisKaliteleri(db, a.siparisSatirlari.map((x) => x.id));
   const degerlendirmeler = new Map((await s.siparisDegerlendirmeleriOku(db, a.siparisler.map((x) => x.id))).map((d) => [d.siparisId, d]));
   const degerlendirenler = await kisiAdlari(db, [...degerlendirmeler.values()].map((d) => d.degerlendirenKisiId));
+  const bugun = tesisGunu(new Date());
+  const genelKdvler = await genelKdvOranlari(db, [...new Set(a.siparisler.map((x) => x.siparisTarihi ?? bugun))]);
   const siparisKur = (x: (typeof a.siparisler)[number], talepIptal = false): SiparisCikisi => {
     const satirlar = a.siparisSatirlari.filter((r) => r.talepId === x.talepId && r.teklifId === x.teklifId).map((r) => {
       const t = toplamlar.get(r.id);
@@ -198,7 +200,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
       id: x.id, grup: x.grupId === null || x.grupNo === null ? null : { id: x.grupId, no: x.grupNo, logo: x.grupLogo },
       teklifId: x.teklifId, no: x.no, siparisNo: x.siparisNo, siparisTarihi: x.siparisTarihi, beklenenTeslim: x.beklenenTeslim, vadeBaslangici: x.vadeBaslangici,
       teslimYeri: x.teslimYeri, tedarikciNotu: x.tedarikciNotu, icNot: x.icNot,
-      degisiklikNo: x.degisiklikNo, kdvOrani: x.kdvOrani === null ? null : sade(x.kdvOrani),
+      degisiklikNo: x.degisiklikNo, kdvOrani: x.kdvOrani === null ? null : sade(x.kdvOrani), genelKdvOrani: sade(genelKdvler.get(x.siparisTarihi ?? bugun) ?? null),
       degisiklikler: degisiklikler.filter((d) => d.talepId === x.talepId && d.teklifId === x.teklifId).map(({ talepId: _t, teklifId: _q, ozet, vekaletId, ...d }) => ({
         ...d, ozet: degisiklikOzeti(ozet), vekaletenAdi: vekaleten(vekaletId), onceTutar: sade(d.onceTutar), sonraTutar: sade(d.sonraTutar),
         yapanAdi: ad(kisiler, d.yapanKisiId), onaylayanAdi: d.onaylayanKisiId === null ? null : ad(kisiler, d.onaylayanKisiId),

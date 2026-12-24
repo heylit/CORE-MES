@@ -63,5 +63,6 @@ export function adresMaddesiKapaliMi(tanimlar: readonly IkinciMenu[], adres: str
   }
   if (tanim === null) return false;
   const madde = etkinMadde(menuMaddeleri(tanim), adres);
-  return madde !== null && madde.yol !== tanim.kok && !maddeGorunurMu(madde, menuIslemleri(tanim.kok, islemler));
+  const gecerli = menuIslemleri(tanim.kok, islemler);
+  return madde !== null && madde.yol !== tanim.kok && !maddeGorunurMu(madde, gecerli) && !(madde.adresiAcar ?? []).some((i) => gecerli.includes(i));
 }

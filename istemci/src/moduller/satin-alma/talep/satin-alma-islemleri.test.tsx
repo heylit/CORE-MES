@@ -11,7 +11,7 @@ import { anahtarlar } from './ortak.ts';
 
 // 4681: satın almanın ayrı talep sayfası yoktur; işlemleri (düzenle, iptal, geri al, sil, ayır, onay formu), önceki alımlar ve öğrenilenler
 // herkesin gördüğü talep sayfasındadır. Merkez gerçektir (gömülü); sunucu sahtedir, veriler uydurmadır (ORN-).
-const OKUYAN = ['sayfa.satin-alma', 'satin-alma.oku', 'satin-alma.fiyat-oku'];
+const OKUYAN = ['sayfa.satin-alma', 'satin-alma.talep-ac', 'satin-alma.oku', 'satin-alma.fiyat-oku'];
 const YAZAN = [...OKUYAN, 'satin-alma.yaz'];
 const TALEP_ACAN = ['satin-alma.talep-ac', 'sayfa.taleplerim'];
 const kimlik = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -250,7 +250,7 @@ describe('4681 talep sayfasında satın alma işlemleri', () => {
     };
     const FIYAT = ['Son alış (birim)', '12 ay ort. teklif', 'Tahmini tutar'];
     expect((await basliklar(OKUYAN)).filter((x) => FIYAT.includes(x ?? ''))).toEqual(FIYAT);
-    expect((await basliklar(['sayfa.satin-alma', 'satin-alma.oku'])).filter((x) => FIYAT.includes(x ?? ''))).toEqual([]);
+    expect((await basliklar(['sayfa.satin-alma', 'satin-alma.talep-ac', 'satin-alma.oku'])).filter((x) => FIYAT.includes(x ?? ''))).toEqual([]);
   });
 
   it('listede olmayan talebin bağlantısı sessiz kalmaz: liste açılır ve bulunamadığı söylenir', async () => {

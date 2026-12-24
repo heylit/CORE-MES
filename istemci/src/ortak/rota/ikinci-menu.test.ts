@@ -92,6 +92,14 @@ describe('adres koruması', () => {
     expect(adresMaddesiKapaliMi(TANIMLAR, '/ornek/ayar', ['sayfa.ornek', 'ornek.yonet'])).toBe(false);
   });
 
+  it('4921: maddeyi göremeyen ama `adresiAcar` işlemini taşıyan adresi açar; madde menüde yine çizilmez', () => {
+    const ACAN: IkinciMenu = { ...MENU, gruplar: [{ maddeler: [...MENU.gruplar[0]!.maddeler, { anahtar: 'acik', baslik: 'Açık', yol: '/ornek/acik', simge: 'list', islem: 'ornek.is', adresiAcar: ['ornek.tanim'] }] }] };
+    expect(adresMaddesiKapaliMi([ACAN], '/ornek/acik', ['sayfa.ornek', 'ornek.tanim'])).toBe(false);
+    expect(anahtarlar(ikinciMenuyuSuz(ACAN, ['sayfa.ornek', 'ornek.tanim']))).toEqual(['ana']);
+    expect(adresMaddesiKapaliMi([ACAN], '/ornek/acik', ['sayfa.ornek'])).toBe(true);
+    expect(adresMaddesiKapaliMi([ACAN], '/ornek/is', ['sayfa.ornek', 'ornek.tanim'])).toBe(true);
+  });
+
   it('kök madde, maddeye düşmeyen alt adres ve menüsüz adres kapanmaz', () => {
     expect(adresMaddesiKapaliMi(TANIMLAR, '/ornek', [])).toBe(false);
     expect(adresMaddesiKapaliMi(TANIMLAR, '/ornek/kayit/5', [])).toBe(false);

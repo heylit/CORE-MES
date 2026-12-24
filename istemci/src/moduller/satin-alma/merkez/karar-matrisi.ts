@@ -27,18 +27,25 @@ import { oneriSeridiHTML, sonOneri } from "./onay-onerisi.ts";
 export const ik = (ad: keyof typeof SIMGELER, boy = 16): string =>
   `<svg width="${boy}" height="${boy}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SIMGELER[ad]}"/></svg>`;
 
-interface Taslak { rid: string; atama: Record<string, string>; dahil: Record<string, boolean>; gerekce: string; onceki: Record<string, string> | null }
+/** `oneri`: kullanıcının seçmediği kalemde ekranın verdiği öneri; yeni teklif gelince yenilenir. Kullanıcı seçince o kalemden silinir. */
+interface Secim { atama: Record<string, string>; oneri: Record<string, string> }
+interface Taslak extends Secim { rid: string; dahil: Record<string, boolean>; gerekce: string; onceki: Secim | null }
+const sec = (t: Taslak, kalemId: string, teklifId: string): void => { t.atama[kalemId] = teklifId; delete t.oneri[kalemId]; };
+const secimKopyasi = (t: Taslak): Secim => ({ atama: { ...t.atama }, oneri: { ...t.oneri } });
 const TASLAK: { x: Taslak | null } = { x: null };
 /** "Yok say" denen öneri kayıtları (yalnız bu oturum; öneri kaydı silinmez). */
 const GIZLI_ONERILER = new Set<string>();
 
-/** Taslağı talebin bugünkü kalemleriyle eşitler: yeni kalem (bölünen satır) atamasını kalemAtamasi'ndan alır, karara dahil başlar. */
+/** Taslağı talebin bugünkü kalemleriyle eşitler: yeni kalem (bölünen satır) atamasını kalemAtamasi'ndan alır, karara dahil başlar. Kullanıcının seçmediği kalem hep bugünkü öneridedir. */
 export function taslak(r: PurchaseRequest, ev: Evaluation): Taslak {
-  if (TASLAK.x?.rid !== r.id) TASLAK.x = { rid: r.id, atama: {}, dahil: {}, gerekce: r.award?.reason ?? "", onceki: null };
+  if (TASLAK.x?.rid !== r.id) TASLAK.x = { rid: r.id, atama: {}, oneri: {}, dahil: {}, gerekce: r.award?.reason ?? "", onceki: null };
   const t = TASLAK.x, varsayilan = kalemAtamasi(r, ev);
   const fiyatli = (it: RequestItem, qid: string | undefined) => !!qid && ev.elig.some((x) => x.q.id === qid && itemCost(x, it) !== null);
   for (const it of r.items ?? []) {
-    if (!fiyatli(it, t.atama[it.id])) { const v = varsayilan[it.id]; if (v) t.atama[it.id] = v; else delete t.atama[it.id]; }
+    if (t.atama[it.id] === t.oneri[it.id] || !fiyatli(it, t.atama[it.id])) {
+      const v = varsayilan[it.id];
+      if (v) { t.atama[it.id] = v; t.oneri[it.id] = v; } else { delete t.atama[it.id]; delete t.oneri[it.id]; }
+    }
     if (!(it.id in t.dahil)) t.dahil[it.id] = true;
   }
   return t;
@@ -254,7 +261,7 @@ export function secilemezMi(r: PurchaseRequest, kalemId: string, teklifId: strin
 }
 export function kalemiAta(r: PurchaseRequest, kalemId: string, teklifId: string): void {
   if (secilemezMi(r, kalemId, teklifId)) return;
-  const t = taslak(r, evaluate(r)); t.atama[kalemId] = teklifId; t.onceki = null; guncelle();
+  const t = taslak(r, evaluate(r)); sec(t, kalemId, teklifId); t.onceki = null; guncelle();
 }
 export function kalemiDahilEt(r: PurchaseRequest, kalemId: string, dahil: boolean): void {
   if (kilitli(r) || !parcaliOlur(r)) return;
@@ -280,7 +287,7 @@ function cubuk(r: PurchaseRequest, _ev: Evaluation, t: Taslak): string {
 export function onayDagilimiHTML(r: PurchaseRequest): string {
   const ev = evaluate(r);
   if (!ev.elig.length || !r.award) return "";
-  const t: Taslak = { rid: r.id, atama: kalemAtamasi(r, ev), dahil: Object.fromEntries((r.items ?? []).map((it) => [it.id, true])), gerekce: "", onceki: null };
+  const t: Taslak = { rid: r.id, atama: kalemAtamasi(r, ev), oneri: {}, dahil: Object.fromEntries((r.items ?? []).map((it) => [it.id, true])), gerekce: "", onceki: null };
   return `<section class="panel sa-kr sa-kr-onay${ev.ranking.length >= 4 ? " sa-kr-cok" : ""}" data-sa-onay-dagilimi>
     <div class="panel-h"><h2>Kararın kalem kalem dağılımı</h2><span class="small muted sa-kr-ipucu-metin">Seçili hücre: kalemin verildiği tedarikçi</span></div>
     <div class="panel-b stack"><div class="sa-kr-genis">${matris(r, ev, t, true)}</div><div class="sa-kr-dar">${liste(r, ev, t, true)}</div></div></section>`;
@@ -358,15 +365,15 @@ function gonder(r: PurchaseRequest, kesin: boolean): void {
 }
 /** Paylaştırma denemesinin "Karara aktar"ı: bölünen kalemler kaydedilir, atama taslağa yazılır; gönderme karar çubuğundandır. */
 export function dagilimiTaslagaAktar(r: PurchaseRequest, atama: Record<string, string>): void {
-  TASLAK.x = { rid: r.id, atama: { ...atama }, dahil: {}, gerekce: TASLAK.x?.rid === r.id ? TASLAK.x.gerekce : "", onceki: null };
+  TASLAK.x = { rid: r.id, atama: { ...atama }, oneri: {}, dahil: {}, gerekce: TASLAK.x?.rid === r.id ? TASLAK.x.gerekce : "", onceki: null };
 }
 /** Böl yalnız kalemi satırlara ayırır; öteki kalemlerin seçimi ve dahil işareti korunur. */
 export function bolmeyiTaslagaIsle(r: PurchaseRequest, kalemId: string, yeni: Record<string, string>): void {
   if (TASLAK.x?.rid !== r.id) return;
   const t = TASLAK.x;
   const dahil = t.dahil[kalemId];
-  delete t.atama[kalemId]; delete t.dahil[kalemId]; t.onceki = null;
-  for (const [id, qid] of Object.entries(yeni)) { t.atama[id] = qid; if (dahil !== undefined) t.dahil[id] = dahil; }
+  delete t.atama[kalemId]; delete t.oneri[kalemId]; delete t.dahil[kalemId]; t.onceki = null;
+  for (const [id, qid] of Object.entries(yeni)) { sec(t, id, qid); if (dahil !== undefined) t.dahil[id] = dahil; }
 }
 
 document.addEventListener("click", (e) => {
@@ -377,12 +384,12 @@ document.addEventListener("click", (e) => {
   const ev = evaluate(r), t = taslak(r, ev);
   if (act === "kr-form") { formuGoster(r); return; }
   if (kilitli(r)) return;
-  if (act === "kr-ata") { t.atama[el.dataset.item!] = el.dataset.qid!; t.onceki = null; if (el.closest("#modal-root")) closeModal(); guncelle(); }
-  else if (act === "kr-tek") { for (const it of r.items ?? []) if (ev.elig.some((x) => x.q.id === el.dataset.qid && itemCost(x, it) !== null && !secilemezAlternatif(x.q.altResults?.[it.id]))) t.atama[it.id] = el.dataset.qid!; t.onceki = null; guncelle(); }
-  else if (act === "kr-uygula" && ev.split) { t.onceki = { ...t.atama }; Object.assign(t.atama, ev.split.plan.assign); guncelle(); }
-  else if (act === "kr-oneri-uygula") { const o = sonOneri(r)?.oneri; if (o) { t.onceki = { ...t.atama }; for (const [kalemId, teklifId] of Object.entries(o.atama)) if (ev.elig.some((x) => x.q.id === teklifId && itemCost(x, (r.items ?? []).find((i) => i.id === kalemId)!) !== null)) t.atama[kalemId] = teklifId; toast("Öneri matrise işlendi; göndermeden önce gözden geçirin"); guncelle(); } }
+  if (act === "kr-ata") { sec(t, el.dataset.item!, el.dataset.qid!); t.onceki = null; if (el.closest("#modal-root")) closeModal(); guncelle(); }
+  else if (act === "kr-tek") { for (const it of r.items ?? []) if (ev.elig.some((x) => x.q.id === el.dataset.qid && itemCost(x, it) !== null && !secilemezAlternatif(x.q.altResults?.[it.id]))) sec(t, it.id, el.dataset.qid!); t.onceki = null; guncelle(); }
+  else if (act === "kr-uygula" && ev.split) { t.onceki = secimKopyasi(t); for (const [id, qid] of Object.entries(ev.split.plan.assign)) sec(t, id, qid); guncelle(); }
+  else if (act === "kr-oneri-uygula") { const o = sonOneri(r)?.oneri; if (o) { t.onceki = secimKopyasi(t); for (const [kalemId, teklifId] of Object.entries(o.atama)) if (ev.elig.some((x) => x.q.id === teklifId && itemCost(x, (r.items ?? []).find((i) => i.id === kalemId)!) !== null)) sec(t, kalemId, teklifId); toast("Öneri matrise işlendi; göndermeden önce gözden geçirin"); guncelle(); } }
   else if (act === "kr-oneri-yok") { GIZLI_ONERILER.add(el.dataset.oneri!); guncelle(); }
-  else if (act === "kr-geri-al" && t.onceki) { t.atama = t.onceki; t.onceki = null; guncelle(); }
+  else if (act === "kr-geri-al" && t.onceki) { Object.assign(t, t.onceki); t.onceki = null; guncelle(); }
   else if (act === "kr-degistir") { const it = r.items?.find((x) => x.id === el.dataset.item); if (it) degistirPenceresi(r, it); }
   else if (act === "kr-deneme") openModal(`<div class="mh"><h2>Paylaştırma denemesi</h2><span class="spacer"></span><button class="btn ghost" data-act="close" aria-label="Kapat">${ik("x")}</button></div><div class="mb">${tabSim(r)}</div>`, "wide");
   else if (act === "kr-gonder") gonder(r, false);
