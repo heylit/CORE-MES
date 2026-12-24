@@ -42,6 +42,8 @@ test('Yapılanlar: iş görünüm sekmeleri ve tek tablo; telefonda günler yan 
 test('Okut paneli: kamera önce, kutucuklar görünür ve ekranlarını açar', async ({ page, ag, ac }) => {
   await ac('/stok');
   await page.getByRole('button', { name: /^Okut(, \d+ gelen teslim)?$/ }).filter({ visible: true }).first().click();
+  // 4868: depocunun paneli Götürülecek ile açılır; okuyucunun tamamı ve modlar "Diğer"dedir.
+  await page.getByRole('dialog', { name: 'Götürülecek' }).getByRole('button', { name: /^Diğer/ }).click();
   const panel = page.getByRole('dialog', { name: 'Okut' });
   await expect(panel).toBeVisible();
   // 372 a, 809: ayrı QR tuşu yok; okuyucu kutucuklardan önce görünür. 3339 a: geniş ekranda okuyucu solda, sepet bölmesi sağda,
@@ -49,22 +51,22 @@ test('Okut paneli: kamera önce, kutucuklar görünür ve ekranlarını açar', 
   await expect(page.getByRole('button', { name: 'QR okut', exact: true })).toHaveCount(0);
   const kod = panel.getByRole('textbox', { name: /Kod/ }).first();
   await expect(kod).toBeVisible();
-  const gelen = panel.getByRole('button', { name: /^Bana gelen/ });
+  const gelen = panel.getByRole('button', { name: /^Gelecek/ });
   expect(await kod.evaluate((el, s) => s !== null && Boolean(el.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING), await gelen.elementHandle()),
     'okuyucu belge sırasında kutucuklardan önce').toBe(true);
   const [k, s] = [await kod.boundingBox(), await gelen.boundingBox()];
   expect(k !== null && s !== null && k.y + k.height <= s.y, 'okuyucu kutucukların üstünde').toBe(true);
-  // 4562: boş sepet sütunu yok; Sepet alttaki gezinmede, gezinme her genişlikte panelin dibinde.
+  // 4562: gezinme her genişlikte panelin dibinde. 4868: depocuda üç düğme.
   const gezinme = panel.getByRole('navigation', { name: 'Okut görünümleri' });
-  await expect(gezinme.getByRole('button', { name: /^Sepet/ })).toBeVisible();
+  await expect(gezinme.getByRole('button')).toHaveCount(3);
   const g = await gezinme.boundingBox();
   expect(k !== null && g !== null && k.y + k.height <= g.y, 'gezinme okuyucunun altında').toBe(true);
   expect(await panel.evaluate((e) => e.scrollWidth - e.clientWidth), 'panel yana taşmaz').toBeLessThanOrEqual(0);
-  // Depocuda çubuk depo işidir (4843); Malzeme iste ve Başka yere teslim et ilk ekranın düğmeleridir.
-  for (const [ad, baslik] of [[/^Benden istenenler/, 'Benden istenenler'], [/^Bana gelen/, 'Bana gelen'], [/^Gönderdiklerim/, 'Gönderdiklerim'], [/^Malzeme iste$/, 'Malzeme iste'], [/^Başka yere teslim et$/, 'Elimdekiler']] as const) {
+  // Depocuda çubuk depo işidir (4843, 4868); az kullanılan ekranlar "Diğer"in düğmeleridir.
+  for (const [ad, baslik] of [[/^Benden istenenler/, 'Benden istenenler'], [/^Gelecek/, 'Gelecek'], [/^Gönderdiklerim/, 'Gönderdiklerim'], [/^Malzeme iste$/, 'Malzeme iste'], [/^Başka yere teslim et$/, 'Elimdekiler']] as const) {
     await panel.getByRole('button', { name: ad }).click();
     await expect(page.getByRole('dialog', { name: baslik })).toBeVisible();
-    await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: 'Okut' }).click();
+    await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Diğer/ }).click();
   }
   expect(ag.hatalar, 'depocu yetkisiz istek göndermez (statü listesi 403 düzeldi)').toEqual([]);
   expect(ag.yazmalar, 'paneli açmak ve sekme değiştirmek yazmaz').toEqual([]);
@@ -76,6 +78,8 @@ test('Okut paneli: özet kodda sunucuya ulaşılamazsa çevrimdışı bilgi okun
   await page.route('**/api/stok/teslim-kutusu/kod-coz**', (r) => r.abort('failed'));
   await ac('/stok');
   await page.getByRole('button', { name: /^Okut(, \d+ gelen teslim)?$/ }).filter({ visible: true }).first().click();
+  // 4868: depocunun paneli Götürülecek ile açılır; okuyucunun tamamı ve modlar "Diğer"dedir.
+  await page.getByRole('dialog', { name: 'Götürülecek' }).getByRole('button', { name: /^Diğer/ }).click();
   const panel = page.getByRole('dialog', { name: 'Okut' });
   await expect(panel).toBeVisible();
   await panel.getByRole('textbox', { name: /Kod/ }).first().fill('CM1/LOT:ORN-LT-2041/TPN:ORN-TPN-77812/DKM:ORN-DKM-5531/SRT:ORN-SRT-310/SKT:270527/MK:ORN-MK-0045/GT:261118/TDR:ORN-TD-07/DRM:KBK/BT:261122');

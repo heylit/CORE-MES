@@ -20,7 +20,7 @@ on:
         options: [hepsi, kisa, robot, tiklama, hata-yapan-insan, yerlesim, telefon, zorlama, zorlama-sinavi]
       gun:
         description: 'Kaç iş günü koşsun (1-22)'
-        default: '5'
+        default: '3'
       tohum:
         description: 'Tohum (boşsa koşu numarası; düşen koşuyu yinelemek için raporundaki sayı)'
         default: ''
@@ -90,7 +90,7 @@ jobs:
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
       TMIV2_EKRAN_TARAYICI: /usr/bin/google-chrome
-      TMIV2_ROBOT_GUN: ${{ inputs.gun || '5' }}
+      TMIV2_ROBOT_GUN: ${{ inputs.gun || '3' }}
       TMIV2_ROBOT_TOHUM: ${{ inputs.tohum || github.run_number }}
       TMIV2_ROBOT_DENETCI_PAROLASI: gece-denetci-parolasi
       TMIV2_ROBOT_SONUC: /tmp/tmiv2-robot

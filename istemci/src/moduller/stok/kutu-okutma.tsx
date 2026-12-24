@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
+import { kodTuru, okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
 import type { OkutCozCevabi } from '#paylasilan/sozlesme/stok.ts';
-import type { OkutmaTonu } from '../../ortak/arayuz/index.ts';
+import { TUS_ARASI_MS, useMiktardaOkutma, type OkutmaTonu } from '../../ortak/arayuz/index.ts';
 import { AgHatasi, api } from '../../ortak/veri/api.ts';
 import type { useKontrol } from './kontrol.tsx';
 import { kutuKomutu, kutuyaGirmez, yerKarari } from './kutu-okutma-kurallar.ts';
@@ -105,4 +105,35 @@ export function useOkutmaSirasi({ acikNo, yazilarakKapandi, kim }: { acikNo: () 
     sira.current = is.catch(() => undefined);
     return is;
   };
+}
+
+// Okut panelinin okuyucusu önünde pencere açılınca susar; onay kutusu açıkken el okuyucuyu bu dinler. Sayı ve neden alanına düşen etiket de
+// buraya gelir. Odaktaki düğme okutmanın Enter'ıyla basılmasın diye tuşlar yakalama aşamasında alınır.
+export function useKutudaElOkuyucu(acik: boolean, okundu: (kod: string) => void): void {
+  const son = useRef({ acik, okundu });
+  son.current = { acik, okundu };
+  useMiktardaOkutma((kod) => { if (!son.current.acik) return false; son.current.okundu(kod); return true; });
+  useEffect(() => {
+    if (!acik) return undefined;
+    let metin = '', an = -Infinity;
+    const tus = (o: KeyboardEvent): void => {
+      if (o.defaultPrevented || o.ctrlKey || o.altKey || o.metaKey || (o.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(o.target.tagName))) return;
+      if (['Shift', 'CapsLock', 'AltGraph'].includes(o.key)) return;
+      const hizli = o.timeStamp - an <= TUS_ARASI_MS;
+      an = o.timeStamp;
+      if (o.key === 'Enter') {
+        const kod = metin.trim();
+        metin = '';
+        if (!hizli || kod.length < 3) return;
+        o.preventDefault();
+        o.stopPropagation();
+        son.current.okundu(okutmaDuzelt(kod));
+        return;
+      }
+      if (o.key.length !== 1) { metin = ''; return; }
+      metin = hizli ? metin + o.key : o.key;
+    };
+    window.addEventListener('keydown', tus, true);
+    return () => window.removeEventListener('keydown', tus, true);
+  }, [acik]);
 }

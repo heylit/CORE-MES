@@ -43,9 +43,22 @@ async function hazirla(page: Page, kamera: 'var' | 'izinYok'): Promise<void> {
   });
 }
 
-async function panelAc(page: Page, ac: (yol: string) => Promise<void>) {
+async function okutaBas(page: Page, ac: (yol: string) => Promise<void>): Promise<void> {
   await ac('/stok');
   await page.getByRole('button', { name: /^Okut(, \d+ gelen teslim)?$/ }).filter({ visible: true }).first().click();
+}
+
+async function panelAc(page: Page, ac: (yol: string) => Promise<void>) {
+  await okutaBas(page, ac);
+  const panel = page.getByRole('dialog', { name: 'Okut' });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+// 4868: depocunun paneli Götürülecek ile açılır; okuyucu ve modlar "Diğer"dedir.
+async function depocuPaneliAc(page: Page, ac: (yol: string) => Promise<void>) {
+  await okutaBas(page, ac);
+  await page.getByRole('dialog', { name: 'Götürülecek' }).getByRole('button', { name: /^Diğer/ }).click();
   const panel = page.getByRole('dialog', { name: 'Okut' });
   await expect(panel).toBeVisible();
   return panel;
@@ -90,7 +103,7 @@ test.describe('depocu', () => {
       test.skip(buyuk && genislik !== 360, 'yazı %130 yalnız telefonda');
       if (buyuk) await yazi130(page);
       await hazirla(page, 'var');
-      const panel = await panelAc(page, ac);
+      const panel = await depocuPaneliAc(page, ac);
       const kutusu = panel.locator('.tc-stok-okuyucu-kutusu');
       await expect(panel.locator('.tc-kod-okuyucu-kamera[data-acik]')).toBeVisible();
       await okut(page, 'LOT:ORN-4345');
@@ -140,7 +153,7 @@ test.describe('depocu', () => {
 
   test('Okut paneli 4345: mod tek düğmede; ızgarada 9 mod kaydırmadan görünür, seçince kapanır', async ({ page, ac }) => {
     await hazirla(page, 'izinYok');
-    const panel = await panelAc(page, ac);
+    const panel = await depocuPaneliAc(page, ac);
     const dugme = panel.getByRole('button', { name: /^Mod: / });
     await dugme.click();
     const izgara = panel.getByRole('radiogroup', { name: 'Mod' });
@@ -155,7 +168,7 @@ test.describe('depocu', () => {
 
   test('Okut paneli 4345: kamera izni yoksa ileti görünür, şerit ve Büyüt çıkmaz, elle okutma çalışır', async ({ page, ac }) => {
     await hazirla(page, 'izinYok');
-    const panel = await panelAc(page, ac);
+    const panel = await depocuPaneliAc(page, ac);
     await expect(panel.getByText(/Kamera açılamadı/)).toBeVisible();
     await okut(page, 'LOT:ORN-4345');
     await expect(panel.getByText(/^Sepette · /)).toBeVisible();

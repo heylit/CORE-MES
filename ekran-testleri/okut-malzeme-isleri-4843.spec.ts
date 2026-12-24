@@ -148,7 +148,9 @@ test.describe('depocu', () => {
       await konum.getByRole('button', { name: 'Değiştir' }).click();
       await konum.getByRole('button', { name: /^Konum:/ }).click();
       await page.locator('[data-deger="0"]').click();
-      await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Benden istenenler/ }).click();
+      // 4868: depocunun alt çubuğunda üç düğme vardır; Benden istenenler "Diğer"dedir.
+      await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: /^Diğer/ }).click();
+      await page.getByRole('button', { name: 'Benden istenenler' }).click();
       const bolge = page.getByRole('region', { name: 'Benden istenenler' });
       await expect(bolge.locator('.tc-mi-is')).toHaveCount(2);
       await expect(bolge.getByText('50 iş · 50 malzeme').first()).toBeVisible();
