@@ -49,6 +49,9 @@
 .ypn-kars { display: flex; flex-wrap: wrap; gap: 0 var(--b-4); margin: 0 0 var(--b-3); padding: 0; border: 0; } .ypn-kars legend { padding: 0; color: var(--muted); }
 .ypn-kars label { display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); }
 .ypn-secim { padding: var(--b-3); border: var(--cizgi-ince) solid var(--uyari); border-radius: var(--yari-1); }
+.ypn-kapali { padding: var(--b-3); border: var(--cizgi-ince) solid var(--uyari); border-radius: var(--yari-1); } .ypn-kapali > h3 > svg { display: inline-block; margin-inline-end: var(--b-1); vertical-align: text-bottom; } .ypn-kapali > p { margin: 0 0 var(--b-2); }
+.ypn-kapali > p > .tc-dugme { display: flex; margin-block-start: var(--b-2); } .ypn-kapali li { display: flex; flex-wrap: wrap; gap: 0 var(--b-2); padding: var(--b-1) 0; } .ypn-kontrol .ypn-kapali svg { margin-block-start: 0; color: inherit; }
+.ypn-kapali-sayi { display: flex; align-items: center; gap: var(--b-1); margin: 0; font-weight: 600; }
 .ypn-karar { display: grid; align-content: end; gap: var(--b-2); padding: var(--b-3); }
 /* Uzun listede karar görünür kalsın: sütunun altında durur, ekranın altına yapışır. */
 @media (min-width: 1024px) { .ypn-karar { position: sticky; inset-block-end: 0; align-self: end; } .ypn > .ypn-govde:not(:last-child) { border-inline-end: var(--cizgi-ince) solid var(--edge2); } }

@@ -3,6 +3,7 @@ import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { durusDenetle, girdiSaati, girdidenSaat, gunSirasi, gunTarihi } from '../ic/veri/kurallar.ts';
 import { normalVardiyadaMi } from '../maliyet/kurallar.ts';
+import { gununVardiyalari } from '../tezgah-takvimi.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { EtkiBolumu, useEtki } from './etki.tsx';
 import { durusAdi, gunYazisi, kokpitEkMesaileri, mesaiButcesi, uygunOperatorler, vardiyaAdi, type KokpitEkMesaisi, type KokpitModeli } from './kurallar.ts';
@@ -60,13 +61,16 @@ export function Kapasite({ c, m, taslak, yazabilir, zaman, kapat, istenen = null
   const yakin = sonraki.length === 0 ? l : l.filter((d) => !sonrakiMi(d));
   const [sonrakiAcik, setSonrakiAcik] = useState<string | null>(null);
   const bugun = Math.floor(m.simdi / 24);
-  const vardiyaListesi = (c.D.vardiyalar ?? []).flatMap((v) => (v['id'] === undefined || v['id'] === null ? [] : [{ id: String(v['id']), ad: vardiyaAdi(c, String(v['id'])) }]));
   const kisiAdi = (id: string): string => (c.D.personel ?? []).find((p) => String(p.id) === id)?.ad ?? id;
   const mesailer = kokpitEkMesaileri(c).filter((x) => x.m === tezgah && x.gun >= bugun).sort((a, b) => a.gun - b.gun || a.vardiya.localeCompare(b.vardiya));
   const [mGun, setMGun] = useState(() => gunTarihi(c.D, bugun + 1));
-  const [mVardiya, setMVardiya] = useState(vardiyaListesi[0]?.id ?? '');
+  const [secilenVardiya, setMVardiya] = useState('');
   const [mKisi, setMKisi] = useState('');
   const gunNo = mGun ? gunSirasi(c.D, mGun) : null;
+  // Vardiyalar seçili gününkidir; gün değişince o gün olmayan seçim ilk vardiyaya döner.
+  const vardiyaListesi = gununVardiyalari(c.D, gunNo ?? bugun).flatMap((v) => (v['id'] === undefined || v['id'] === null ? [] : [{ id: String(v['id']), ad: vardiyaAdi(c, String(v['id']), gunNo ?? bugun) }]));
+  const mVardiya = vardiyaListesi.some((v) => v.id === secilenVardiya) ? secilenVardiya : vardiyaListesi[0]?.id ?? '';
+  const oGunYok = (x: KokpitEkMesaisi): boolean => !gununVardiyalari(c.D, x.gun).some((v) => String(v['id']) === x.vardiya);
   const uygun = gunNo === null || mVardiya === '' ? { kisiler: [], neden: 'Gün ve vardiyayı seçin.' } : uygunOperatorler(c, { tezgah, gun: gunNo, vardiya: mVardiya });
   const butce = gunNo === null ? null : mesaiButcesi(c, gunNo);
   const kisi = uygun.kisiler.some((k) => k.id === mKisi) ? mKisi : uygun.kisiler[0]?.id ?? '';
@@ -192,9 +196,9 @@ export function Kapasite({ c, m, taslak, yazabilir, zaman, kapat, istenen = null
         <ul className="tc-pyq-kap-liste">
           {mesailer.map((x) => (
             <li key={mesaiAnahtari(x.gun, x.vardiya)} data-anahtar={mesaiAnahtari(x.gun, x.vardiya)} tabIndex={-1}>
-              <span><b>{gunYazisi(x.gun, zaman)}</b> {vardiyaAdi(c, x.vardiya)}<small>{x.personel === null ? ' · operatör seçilmedi' : ` · ${kisiAdi(x.personel)}`}</small></span>
+              <span><b>{gunYazisi(x.gun, zaman)}</b> {vardiyaAdi(c, x.vardiya, x.gun)}<small>{oGunYok(x) ? ' · o gün bu vardiya yok' : ''}{x.personel === null ? ' · operatör seçilmedi' : ` · ${kisiAdi(x.personel)}`}</small></span>
               {yazabilir && (
-                <button type="button" className="tc-pyq-simge-dugme" disabled={kilitli} aria-label={`${kod(x.m)} ${gunYazisi(x.gun, zaman)} ${vardiyaAdi(c, x.vardiya)} ek mesaisini sil`} title="Ek mesaiyi sil" onClick={() => { mesaiSil(x); }}>
+                <button type="button" className="tc-pyq-simge-dugme" disabled={kilitli} aria-label={`${kod(x.m)} ${gunYazisi(x.gun, zaman)} ${vardiyaAdi(c, x.vardiya, x.gun)} ek mesaisini sil`} title="Ek mesaiyi sil" onClick={() => { mesaiSil(x); }}>
                   <Simge ad="trash" boyut="k" />
                 </button>
               )}

@@ -504,8 +504,10 @@ function araligiDenetle(a: TakvimAraligiGirdisi): number {
 // yüzdeli istasyon atamasının (istasyon ataması yoksa makine ya da ekip atamasının istasyonunun, soru 30) iş merkezinin takvimini alır; kişinin vardiyası varsa yalnız o vardiya. Kaynağa uyan aktif planlı duruşlar
 // aralıklardan ve gün dakikasından düşülür. İş merkezine bağlanamayan kaynak (istasyonsuz makine, ataması olmayan kişi, olmayan kayıt)
 // haritada null'dır: sürekli çalışma uydurulmaz.
-export async function calismaTakvimleri(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi): Promise<Map<string, KaynakTakvimi | null>> {
-  return new Map([...(await takvimleriHesapla(db, kaynaklar, aralik))].map(([k, h]) => [k, h?.takvim ?? null]));
+// yalnizDuzen (4931): planlı duruş, izin ve işten ayrılma sayılmaz; kaynağın vardiya düzenine (ve fazla mesaiye) göre açık olduğu saatlerdir.
+// Vardiyası kaldırılan iş merkezi ve kişi kapalıdır (0 dakika, vardiyaTanimli); hiç vardiyası olmamış kaynak tanımsız kalır.
+export async function calismaTakvimleri(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi, yalnizDuzen = false): Promise<Map<string, KaynakTakvimi | null>> {
+  return new Map([...(await takvimleriHesapla(db, kaynaklar, aralik, 0, yalnizDuzen))].map(([k, h]) => [k, h?.takvim ?? null]));
 }
 
 // Plan girdisi: aktif makinelerin aralıktaki planlı duruş gerçekleşmeleri (tesis geneli, iş merkezi ve istasyon duruşları makineye iner),
@@ -559,7 +561,7 @@ interface OrtakHesap { ortakDakikalar: readonly number[]; kur: (anlar: readonly 
 
 // basladigiGunSayisi: ilk kaç günün, o gün başlayan vardiyalarının net aralıkları ve bitişi de çevrilsin (günlük mesai ve Arkon gün kaydı
 // ister; ek dönüşüm ötekilere yüklenmez).
-async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi, basladigiGunSayisi = 0): Promise<Map<string, TakvimHesabi | null>> {
+async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], aralik: TakvimAraligiGirdisi, basladigiGunSayisi = 0, yalnizDuzen = false): Promise<Map<string, TakvimHesabi | null>> {
   const gunSayisi = araligiDenetle(aralik);
   const sonuc = new Map<string, TakvimHesabi | null>();
   if (kaynaklar.length === 0) return sonuc;
@@ -576,11 +578,11 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
   const aralikDuzenleri = [...new Set(gunDuzenleri.values())];
   const gunler = new Map((await gunleriOku(db, tarihEkle(aralik.baslangic, -1), aralik.bitis)).map((g) => [g.tarih, g]));
   const kapali = new Set(gunler.keys());
-  const duruslar = await s.takvimDuruslari(db, aralik.baslangic, gunSayisi);
+  const duruslar = yalnizDuzen ? [] : await s.takvimDuruslari(db, aralik.baslangic, gunSayisi);
   // Önceki günün fazla mesaisi gece yarısını geçip aralığa taşabilir: bir gün önceden okunur.
   const fazlaMesailer = await s.fazlaMesailer(db, tarihEkle(aralik.baslangic, -1), tarihEkle(aralik.baslangic, gunSayisi - 1), false);
-  const izinliler = await izinGunleri(db, kaynaklar, aralik.baslangic, gunSayisi);
-  const sonGunler = await sonCalismaGunleri(db, [...new Set(kaynaklar.filter((k) => k.tur === 'kisi').map((k) => k.id))]);
+  const izinliler = await izinGunleri(db, yalnizDuzen ? [] : kaynaklar, aralik.baslangic, gunSayisi);
+  const sonGunler = await sonCalismaGunleri(db, yalnizDuzen ? [] : [...new Set(kaynaklar.filter((k) => k.tur === 'kisi').map((k) => k.id))]);
   // Makinenin istasyonu tek okumada; pasif makine listede yoktur, tek tek okunur.
   const makineIstasyonu = new Map(kaynaklar.some((k) => k.tur === 'makine') ? (await aktifMakineler(db)).map((m) => [m.id, m.istasyonId]) : []);
 
@@ -608,7 +610,19 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
 
   // Matrisinde aktif vardiyası olan iş merkezleri: 0 dakikalı takvimin "vardiya tanımlanmamış" mı "çalışılmıyor" mu olduğunu okuyan ayırır.
   // Aralığın herhangi bir gününde tanımlı olması yeter: düzeni sonradan kapatılan merkezin eski günlerinin süresi gizlenmez.
-  const tanimliMerkezler = aralikDuzenleri.map((d) => new Set(d.matris.filter((m) => d.vardiyalar.get(m.vardiyaId)?.aktif === true).map((m) => m.isMerkeziId)));
+  // Kişide kendi vardiyası da gerekir (2511 a): vardiyası seçilmemiş kişi iş merkezinin bütün vardiyalarını alır (VR-08) ama tanımsızdır.
+  const tanimlari = (l: readonly Duzen[]) => {
+    const merkezleri = l.map((d) => new Set(d.matris.filter((m) => d.vardiyalar.get(m.vardiyaId)?.aktif === true).map((m) => m.isMerkeziId)));
+    return (isMerkeziId: number, kisiId: number | null): boolean => l.some((d, i) => merkezleri[i]!.has(isMerkeziId) && (kisiId === null || d.kisiVardiyasi.has(kisiId)));
+  };
+  const aralikta = tanimlari(aralikDuzenleri);
+  // yalnizDuzen: vardiyası aralıktan önce kaldırılan kaynak tanımsız değil kapalıdır; bunu yalnız düzen geçmişi söyler.
+  let gecmiste: ReturnType<typeof tanimlari> | null = null;
+  const tanimliMi = async (isMerkeziId: number, kisiId: number | null): Promise<boolean> => {
+    if (aralikta(isMerkeziId, kisiId) || !yalnizDuzen) return aralikta(isMerkeziId, kisiId);
+    gecmiste ??= tanimlari((await duzenler(db, '0001-01-01')).map((d) => d.duzen));
+    return gecmiste(isMerkeziId, kisiId);
+  };
   // Dakikalar bütün kaynaklar için tek sorguda ana çevrilir: önce her kaynağın dakikaları toplanır, sonra sonuç kurulur.
   const kurulacaklar: { anahtar: string; ortak: OrtakHesap; kur: (gunleri: OrtakGunler) => TakvimHesabi }[] = [];
   // Hesap yalnız girdisinden bellidir: iş merkezinin haftası, uyan duruş ve fazla mesai, kişide izin ve son gün. Girdisi aynı olan
@@ -633,6 +647,7 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
       ortak = hesapla(girdi);
       ortakHesaplar.set(girdi.imza, ortak);
     }
+    const vardiyaTanimli = await tanimliMi(bag.isMerkeziId, kisiId);
     const kur = ({ basladigiGunler, gunler: takvimGunleri, araliklar }: OrtakGunler): TakvimHesabi => ({ basladigiGunler, takvim: {
       isMerkeziId: bag.isMerkeziId,
       vardiyaId: bag.vardiyaId,
@@ -640,8 +655,7 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
       araliklar,
       // VR-26: kişinin çalışma payı; kapasite hesabı tam zamanla çarpar.
       ...(kisiId !== null ? { yuzde: atamaPayi(kisininAtamalari(atamalar, kisiId)) } : {}),
-      // 2511 a: vardiyası seçilmemiş kişi iş merkezinin bütün vardiyalarını alır (VR-08) ama plan için vardiyası tanımsızdır.
-      vardiyaTanimli: aralikDuzenleri.some((d, i) => tanimliMerkezler[i]!.has(bag.isMerkeziId) && (kisiId === null || d.kisiVardiyasi.has(kisiId))),
+      vardiyaTanimli,
     } });
     kurulacaklar.push({ anahtar, ortak, kur });
   }
@@ -654,7 +668,11 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
     const sonGun = kisiId === null ? null : sonGunler.get(kisiId) ?? null;
     // VR-34: aralıktaki her düzende iş merkezinin haftası ve kişinin vardiyası. İmza hepsini taşır: bugünkü düzeni aynı, geçmişi ayrı iki
     // kaynak takvimi paylaşmaz.
-    const haftalar = new Map(aralikDuzenleri.map((d, i) => [d, { hafta: merkezHaftalari[i]!.get(bag.isMerkeziId) ?? [], vardiyaId: kisiId === null ? null : d.kisiVardiyasi.get(kisiId) ?? null }]));
+    // yalnizDuzen: vardiyası olmayan kişi o gün çalışmaz (plan motoru da onu yalnız kendi vardiyasında çalıştırır).
+    const haftalar = new Map(aralikDuzenleri.map((d, i) => {
+      const vardiyaId = kisiId === null ? null : d.kisiVardiyasi.get(kisiId) ?? null;
+      return [d, { hafta: yalnizDuzen && kisiId !== null && vardiyaId === null ? [] : merkezHaftalari[i]!.get(bag.isMerkeziId) ?? [], vardiyaId }];
+    }));
     const uyanMesailer = fazlaMesaiUyanlar(fazlaMesailer, { isMerkeziId: bag.isMerkeziId, istasyonId: bag.istasyonId, kisiId });
     const uyanDuruslar = kaynagaUyanlar(duruslar, bag.isMerkeziId, bag.istasyonId);
     const imza = JSON.stringify([[...haftalar.values()].map((x) => [x.hafta.map((m) => [m.gun, m.vardiyaId]), x.vardiyaId]), uyanMesailer.map((f) => f.id), uyanDuruslar.map((d) => d.id), [...izinOranlari], sonGun]);

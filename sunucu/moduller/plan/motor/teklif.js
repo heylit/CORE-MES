@@ -13,7 +13,8 @@ function teklifGunAdi(D, gun) {
 }
 /* kapalı gün: çalışma günü vardiyasız ya da tatil; ilk çalışma günü en çok bir yıl ileride aranır */
 function teklifCalismaGunu(D, gun) {
-  for (let i = 0; i < 366; i++, gun++) { const g = teklifGunAdi(D, gun); if (!g) return null; if (((D.calismaGunleri || {})[g.ad] || []).length && !(D.tatiller || []).includes(g.iso)) return gun; }
+  const sec = donemSecici(D);
+  for (let i = 0; i < 366; i++, gun++) { const g = teklifGunAdi(D, gun); if (!g) return null; if ((((sec(gun) || D).calismaGunleri || {})[g.ad] || []).length && !(D.tatiller || []).includes(g.iso)) return gun; }
   return null;
 }
 /* adimAdetleri (1527): adımın işleyeceği adet, ürün rotasının sırasıyla (dal adımı çarpanla, 1257 a; sunucu uretim-emirleri'nin kuralıyla
@@ -147,10 +148,10 @@ function teklifPlani(s, cx, p, e, istek, kalemler) {
   if (!isFinite(son)) return null;
   const bas = s.now, bit = Math.min(HDAYS * 24, (son + 3) * 24);
   if (!(bit > bas)) return null;
-  const kapali = [];
+  const kapali = [], sec = donemSecici(s.D);
   for (let d = Math.floor(bas / 24); d * 24 < bit; d++) {
     const g = teklifGunAdi(s.D, d);
-    if (!((s.D.calismaGunleri || {})[g.ad] || []).length || (s.D.tatiller || []).includes(g.iso)) kapali.push(g.iso);
+    if (!(((sec(d) || s.D).calismaGunleri || {})[g.ad] || []).length || (s.D.tatiller || []).includes(g.iso)) kapali.push(g.iso);
   }
   const teklifKalem = {}; istek.kalemler.forEach((k, i) => { teklifKalem[k.id] = i + 1; });
   const taslakKalem = {};

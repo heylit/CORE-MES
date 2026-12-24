@@ -59,7 +59,7 @@ input.tc-pyi-ara { max-width: calc(var(--b-6) * 10); }
 }
 .tc-pyi-sahip { display: flex; align-items: flex-start; gap: var(--b-2); margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
 /* Gizli başlık mutlak konumludur; kapsayıcısı kaydırma kabının içinde kalmazsa tablo kabından taşar ve sayfayı yana kaydırır. */
-.tc-pyi-tablo th { position: relative; }
+.tc-pyi-tablo, .tc-pyi-tablo th { position: relative; }
 .tc-pyi-tablo tr[data-ton="kapali"] td { background: color-mix(in srgb, var(--stop) 7%, transparent); }
 
 /* süzgeç (pm-seg) */
