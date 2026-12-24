@@ -271,24 +271,27 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
     assert.deepEqual(await teslimler(sp.id), [20]);
   });
 
-  test('5057: dalları birleştiren fasona gidiş yazılmaz, onaylı aşımda ve depo çıkışında da; hiçbir iz kalmaz', async () => {
-    const e = await kur({ adet: 10, sablon: ['m', 'm', 'f'], sayilan: [10, 10], biten: 2, dalli: true, firma: await firmaAc(true) });
-    const f = e.ie[2]!;
-    const b = await istek<{ kalemIdleri: number[] }>('yonetici', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`fason:${String(f)}`], tasima: 'firma' });
-    assert.equal(b.durum, 200, b.ham);
+  test('5057: dalları birleştiren fasona depo çıkışıyla ve onaylı aşımla gidilir; bir dalın parçası yerinde yoksa hiçbir iz kalmaz', async () => {
+    const kurulum = async () => {
+      const e = await kur({ adet: 10, sablon: ['m', 'm', 'f'], sayilan: [10, 10], biten: 2, dalli: true, firma: await firmaAc(true) });
+      const b = await istek<{ kalemIdleri: number[] }>('yonetici', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`fason:${String(e.ie[2]!)}`], tasima: 'firma' });
+      assert.equal(b.durum, 200, b.ham);
+      return { e, f: e.ie[2]!, cikis: `/stok/depo-sevk/${String(b.govde.kalemIdleri[0])}/cikis`, gidis: `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.ie[2]!)}/fason-gidis` };
+    };
+    const a = await kurulum();
+    const c = await istek('yonetici', 'POST', a.cikis);
+    assert.deepEqual([c.durum, (await fasonlar(a.f)).length], [200, 1], c.ham);
+    const z = await kurulum();
+    assert.equal((await istek('yonetici', 'POST', z.gidis, { adet: 12, engelOnayi: true })).durum, 200);
+    const x = await kurulum();
+    await o().sahip.sorgu('DELETE FROM stok_bakiye b USING stok_konum k WHERE k.id = b.konum_id AND k.istasyon_id = $1', [x.e.ist[1]]);
     const once = await izler();
-    const gidis = `/adimli-emirler/${String(e.id)}/is-emirleri/${String(f)}/fason-gidis`;
-    for (const [yol, g] of [[gidis, { adet: 10 }], [gidis, { adet: 12, engelOnayi: true }], [`/stok/depo-sevk/${String(b.govde.kalemIdleri[0])}/cikis`, undefined]] as const) {
-      const c = await istek('yonetici', 'POST', yol, g);
-      assert.equal(c.durum, 409, c.ham);
-      assert.match(c.govde.mesaj ?? '', /^Bu fason adımı dalları birleştiriyor/);
+    for (const [yol, g] of [[x.gidis, { adet: 10 }], [x.cikis, undefined]] as const) {
+      const r = await istek('yonetici', 'POST', yol, g);
+      assert.equal(r.durum, 409, r.ham);
+      assert.match(r.govde.mesaj ?? '', /OP 20: stokta 0 adetlik parça var\. Gidiş yazılmadı; eksik parçanın/);
     }
-    assert.deepEqual([await izler(), await fasonlar(f)], [once, []]);
-    // Dallardan biri hiç sayılmamışken gidişin tamamı onaylı aşımdır: eksiye düşüp gitmiş sayılmaz.
-    const s = await kur({ adet: 10, sablon: ['m', 'm', 'f'], sayilan: [10], biten: 1, dalli: true });
-    const c = await istek('yonetici', 'POST', `/adimli-emirler/${String(s.id)}/is-emirleri/${String(s.ie[2]!)}/fason-gidis`, { adet: 5, engelOnayi: true });
-    assert.equal(c.durum, 409, c.ham);
-    assert.match(c.govde.mesaj ?? '', /^Bu fason adımı dalları birleştiriyor/);
+    assert.deepEqual([await izler(), await fasonlar(x.f)], [once, []]);
   });
 
   test('5057: tek öncüllü fasonda parça yoksa gidiş yine yazılır ve taşınamayan adet döner (4000)', async () => {
