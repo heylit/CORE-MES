@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { KmIsOlcusu } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
-import { CokSatir, DurumKutusu, Dugme, OnayPenceresi, Pencere } from '../../../../ortak/arayuz/index.ts';
+import { CokSatir, DurumKutusu, Dugme, OnayPenceresi, Pencere, Secim } from '../../../../ortak/arayuz/index.ts';
 import type { KmOlcumGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { secilebilirAletler } from '../../../../ortak/cizim/cekirdek/olcum-aleti.ts';
+import { useCizimOrtami } from '../../../../ortak/cizim/ortam.tsx';
+import { aletKimligi } from '../cizim-ortami.tsx';
 import { KaliteFormu } from '../../studyo/KaliteFormu.tsx';
 import { OlcuSatirlari, useOlcuYazimi } from './OlcuSatirlari.tsx';
 import { SonIs, useAcilisKilidi } from '../is-akisi.tsx';
@@ -31,7 +34,14 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
   const [eksik, eksikYaz] = useState(0);
   const [olcuyor, olcuyorYaz] = useState(false);
   const [cikis, cikisYaz] = useState(false);
-  const giris = useOlcuYazimi(olculer, olc && ((satir) => olc.yaz({ uretimEmriId: olc.uretimEmriId, ...(olc.numuneId === undefined ? {} : { numuneId: olc.numuneId }), olcumler: [satir] })), yenile);
+  // Alet yalnız kayda geçer, seçilmesi zorunlu değildir; kalibrasyonu geçmiş ya da kullanım dışı alet listede yoktur.
+  const { aletler } = useCizimOrtami();
+  const secilebilir = secilebilirAletler(aletler, null, Date.now());
+  const [aletSecimi, aletSecimiYaz] = useState('');
+  const alet = secilebilir.find((a) => a.id === aletSecimi);
+  const aletId = alet && aletKimligi(alet.id);
+  const aletleYaz = (g: KmOlcumGovdesi): Promise<unknown> => olc!.yaz(aletId === undefined ? g : { ...g, olcumler: g.olcumler.map((x) => ({ ...x, aletId })) });
+  const giris = useOlcuYazimi(olculer, olc && ((satir) => aletleYaz({ uretimEmriId: olc.uretimEmriId, ...(olc.numuneId === undefined ? {} : { numuneId: olc.numuneId }), olcumler: [satir] })), yenile);
   // Kayıt soru açıkken bittiyse soru unutulur; yoksa sonraki ölçü yazılırken kendiliğinden yeniden çıkar.
   const engelli = giris.engel !== null;
   useEffect(() => { if (!engelli) cikisYaz(false); }, [engelli]);
@@ -72,6 +82,10 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
           {hazir
             ? (
               <>
+                {olc !== null && olculer.length > 0 && secilebilir.length > 0 && (
+                  <Secim etiket="Ölçü aleti" value={alet?.id ?? ''} onChange={(o) => { aletSecimiYaz(o.target.value); }} ipucu="Seçilen alet, bundan sonra girilen ölçülere yazılır."
+                    secenekler={[{ deger: '', baslik: 'Seçilmedi' }, ...secilebilir.map((a) => ({ deger: a.id, baslik: [a.no, a.type].filter(Boolean).join(' · ') }))]} />
+                )}
                 <OlcuSatirlari olculer={olculer} bosMesaj={bosMesaj} y={giris} />
                 {olc !== null && olculer.length > 0 && <span><Dugme simge="file" onClick={() => { olcuyorYaz(true); }}>Teknik resimde ölç</Dugme></span>}
               </>
@@ -91,8 +105,8 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
       <OnayPenceresi acik={cikis && giris.engel !== null} baslik="Ölçü kaydedilmedi" onayMetni="Kaydetmeden kapat" vazgecMetni="Geri dön" tehlikeli
         onayla={kapat} vazgec={() => { cikisYaz(false); }}><p>{giris.engel}</p><p>Kapatırsanız bu değer kaybolabilir.</p></OnayPenceresi>
       {olc !== null && olcuyor && (
-        <Pencere acik tur="tam" baslik={`Ölç · ${baslik}`} kapat={() => { olcuyorYaz(false); void yenile(); }}>
-          <div className="tc-km1-olc"><KaliteFormu malzemeNo={olc.malzemeNo} uretimEmriId={olc.uretimEmriId} numuneId={olc.numuneId} yaz={olc.yaz} yazabilir /></div>
+        <Pencere acik tur="tam" baslik={`Ölç · ${baslik}${alet ? ` · Alet ${alet.no}` : ''}`} kapat={() => { olcuyorYaz(false); void yenile(); }}>
+          <div className="tc-km1-olc"><KaliteFormu malzemeNo={olc.malzemeNo} uretimEmriId={olc.uretimEmriId} numuneId={olc.numuneId} yaz={aletleYaz} yazabilir /></div>
         </Pencere>
       )}
     </>
