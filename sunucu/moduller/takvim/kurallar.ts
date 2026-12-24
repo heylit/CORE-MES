@@ -2,9 +2,11 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import { TAKVIM_KAYNAKLARI } from '#paylasilan/sozlesme/takvim.ts';
 import type { TakvimKaydi, TakvimKaynagi } from '#paylasilan/sozlesme/takvim.ts';
 
-// Kaynağın okuma yetkisi (1163 a): kaynağın kendi ekranını açan işlem; üretim emrinin okuma işlemi yoktur, emir listesi sayfasıyla okunur. null: kaynak oturumla okunur (planlı duruş, vardiya takvimi gibi).
+const PROJE_OKUMA: readonly Islem[] = ['sayfa.projeler', 'projeler.oku'];
+
+// Kaynağın okuma yetkisi (1163 a): kaynağın kendi ekranını açan işlem; üretim emrinin okuma işlemi yoktur, emir listesi sayfasıyla okunur. null: kaynak oturumla okunur (planlı duruş, vardiya takvimi gibi). Birden çok işlemde biri yeter.
 // bagli: false olan kaynak Aşama 1'de bağlanmadı (modülü başka işte); yetkisi olana "bağlanmadı" diye bildirilir (UYUM-BORCU).
-export const KAYNAK_YETKILERI: Readonly<Record<TakvimKaynagi, { islem: Islem | null; bagli: boolean }>> = {
+export const KAYNAK_YETKILERI: Readonly<Record<TakvimKaynagi, { islem: Islem | readonly Islem[] | null; bagli: boolean }>> = {
   'siparis': { islem: 'siparisler.oku', bagli: true },
   'emir-plan': { islem: 'sayfa.uretim-emirleri', bagli: true },
   'emir-bitis': { islem: 'sayfa.uretim-emirleri', bagli: true },
@@ -17,6 +19,9 @@ export const KAYNAK_YETKILERI: Readonly<Record<TakvimKaynagi, { islem: Islem | n
   'planli-durus': { islem: null, bagli: true },
   // 3448: kişi kendi toplantısını görür; süzme toplantılar modülündedir.
   'toplanti': { islem: null, bagli: true },
+  // TAK-1: proje ekranının okuma kümesi (projeler/uclar.ts OKUMA).
+  'proje-bitis': { islem: PROJE_OKUMA, bagli: true },
+  'kilometre-tasi': { islem: PROJE_OKUMA, bagli: true },
 };
 
 export function gorulenKaynaklar(islemler: readonly string[]): { okunan: TakvimKaynagi[]; bekleyen: TakvimKaynagi[] } {
@@ -24,7 +29,7 @@ export function gorulenKaynaklar(islemler: readonly string[]): { okunan: TakvimK
   const bekleyen: TakvimKaynagi[] = [];
   for (const k of TAKVIM_KAYNAKLARI) {
     const y = KAYNAK_YETKILERI[k];
-    if (y.islem !== null && !islemler.includes(y.islem)) continue;
+    if (y.islem !== null && ![y.islem].flat().some((i) => islemler.includes(i))) continue;
     (y.bagli ? okunan : bekleyen).push(k);
   }
   return { okunan, bekleyen };
