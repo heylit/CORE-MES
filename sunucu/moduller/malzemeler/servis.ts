@@ -24,7 +24,7 @@ import type {
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import type { z } from 'zod';
-import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
+import { bildirimGonder, bildirimKapat, kararMetni } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kisiAdlari, kisiBayrakliMi } from '../kisiler/disari.ts';
 import {
@@ -37,7 +37,7 @@ import type { BirimDonusumu, KimlikliKartOperasyonu, LogoFarkAlani, LogoGuncelle
 import { katalogGenelOneki, kalkmaSonradirMi, kartOperasyonKimlikleri, OPERASYON_AYARI_ILETISI } from './kurallar.ts';
 import { smartesKoduCakismaIletisi, smartesKoduEtkinMi, smartesKoduKirp } from './kurallar.ts';
 import { demirbasTeknikYazilabilirMi, demirbasTeknikYazimi, tekrarlananOzellik } from './kurallar.ts';
-import { katalogGeriCekildiMi, katalogKartAdi, katalogTalepGorevi, kategoriAgaciKur, olcuListesi, olcuMetni } from './kurallar.ts';
+import { katalogGeriCekildiMi, katalogKartAdi, katalogRetNedeni, katalogTalepGorevi, katalogTalepSonucu, kategoriAgaciKur, olcuListesi, olcuMetni } from './kurallar.ts';
 import type { OlcuDegeri } from './kurallar.ts';
 import type { KategoriAgaciDugumu, KategoriAgaciTuru } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import { arsivdenDonusDurumu, arsivIzAdetleri, arsivKaliciSilmeEngeli, type ArsivIzi } from './kurallar.ts';
@@ -821,9 +821,19 @@ export async function katalogKartiKaydet(
   if (onaylandi && kayitli) await kartOnayiDinleyicisi(db, kullanici, kayitli.no);
   await kartOnayiBildir(db, {
     kimlik, stokKodu: r.stokKodu, ad: katalogKartAdi(kayit), gonderildi, onceki, yeni: yeniDurum,
-    geriCekildi: katalogGeriCekildiMi(kayit), gonderenKisiId: kayitli?.gonderenKisiId ?? null, kisiId: kullanici.id,
+    geriCekildi: katalogGeriCekildiMi(kayit), neden: katalogRetNedeni(kayit), gonderenKisiId: kayitli?.gonderenKisiId ?? null, kisiId: kullanici.id,
   });
   await talepGoreviniYaz(db, { kimlik, stokKodu: r.stokKodu, ad: katalogKartAdi(kayit), kisiId: kullanici.id, gorev: katalogTalepGorevi(kayitli?.kayit ?? null, kayit, kim) });
+  const talepSonucu = katalogTalepSonucu(kayitli?.kayit ?? null, kayit, talepOnaylandi);
+  if (talepSonucu !== null) {
+    const { sonuc, acanKisiId, neden } = talepSonucu;
+    const ad = katalogKartAdi(kayit);
+    await bildirimGonder(db, {
+      tur: `malzemeler.degisiklik-talebi-${sonuc}`, kayitNo: r.stokKodu, baslik: `Değişiklik talebin ${sonuc === 'onaylandi' ? 'onaylandı' : 'reddedildi'}: ${r.stokKodu}`,
+      metin: kararMetni(ad === null ? r.stokKodu : `${r.stokKodu} · ${ad}`, neden), yol: `/malzemeler?kart=${encodeURIComponent(kimlik)}`, kaynakKimlik: talepKaynagi(kimlik),
+      kisiler: [acanKisiId], haric: kullanici.id,
+    });
+  }
   return { id: kimlik, stok_kodu: r.stokKodu, surum: r.surum };
 }
 
@@ -831,7 +841,7 @@ export async function katalogKartiKaydet(
 // Onay bildirimi kartı açar (`?kart=`, 3431 a). Kaynak kimlik kartın kimliğidir; okunmamış bildirim yinelenmez.
 async function kartOnayiBildir(db: Db, g: {
   kimlik: string; stokKodu: string; ad: string | null; gonderildi: boolean; onceki: string | null; yeni: string;
-  geriCekildi: boolean; gonderenKisiId: number | null; kisiId: number;
+  geriCekildi: boolean; neden: string | null; gonderenKisiId: number | null; kisiId: number;
 }): Promise<void> {
   if (!g.gonderildi && g.onceki !== 'onayda') return;
   const metin = g.ad ? `${g.stokKodu} · ${g.ad}` : g.stokKodu;
@@ -849,7 +859,8 @@ async function kartOnayiBildir(db: Db, g: {
   // Geri çekme (ret damgasında `geri`) ret değildir; gönderen kendi kartını taslağa aldıysa `haric` onu düşürür.
   if (g.onceki === 'onayda' && g.yeni === 'taslak' && !g.geriCekildi && g.gonderenKisiId !== null) {
     await bildirimGonder(db, {
-      tur: 'malzemeler.kart-reddedildi', kayitNo: g.stokKodu, baslik: `Malzeme kartın reddedildi: ${g.stokKodu}`, metin, yol: '/malzemeler', kaynakKimlik: g.kimlik,
+      tur: 'malzemeler.kart-reddedildi', kayitNo: g.stokKodu, baslik: `Malzeme kartın reddedildi: ${g.stokKodu}`, metin: kararMetni(metin, g.neden),
+      yol: `/malzemeler?kart=${encodeURIComponent(g.kimlik)}`, kaynakKimlik: g.kimlik,
       kisiler: [g.gonderenKisiId], haric: g.kisiId, eposta,
     });
   }

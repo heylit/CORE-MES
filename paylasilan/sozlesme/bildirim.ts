@@ -222,6 +222,14 @@ const ELLE_TANIMLI_TURLER = {
   'stok.teslim-alindi': {
     baslik: 'Teslim alındı', onem: 'bilgi', alanIslemler: [], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
   },
+  // 5046: onaya giden işin sonucu yalnız isteyene gider (kayda bağlı; alıcı seçimi yok). Ret nedeni bildirimin metnindedir, e-postaya girmez.
+  'malzemeler.degisiklik-talebi-onaylandi': { baslik: 'Malzeme kartı değişiklik talebin onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: false } },
+  'malzemeler.degisiklik-talebi-reddedildi': { baslik: 'Malzeme kartı değişiklik talebin reddedildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: false } },
+  'siparisler.siparis-onayi-geri-alindi': { baslik: 'Açtığın siparişin onayı geri alındı', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: false } },
+  'siparisler.teklif-reddedildi': { baslik: 'Verdiğin teklif reddedildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: false } },
+  'satin-alma.oneri-onaylandi': { baslik: 'Satın alma önerin onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
+  'satin-alma.oneri-reddedildi': { baslik: 'Satın alma önerin reddedildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
+  'stok.istek-reddedildi': { baslik: 'Malzeme isteğin karşılanmadı', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/stok', varsayilan: { mesaj: false, eposta: false } },
   'stok.teslim-reddedildi': {
     baslik: 'Teslim reddedildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
   },
@@ -556,6 +564,8 @@ const KAYDA_BAGLI_TURLER: readonly string[] = [
   'plan.taslak-onaylandi', 'plan.taslak-geri-gonderildi', 'rota.revizyon-onaylandi', 'rota.revizyon-geri-gonderildi', 'formlar.kayit-onay-bekliyor',
   'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi', 'finans.onaylandi', 'finans.reddedildi', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
   'stok.teslim-yolda', 'stok.teslim-alindi', 'stok.teslim-reddedildi', 'stok.istek-hazir', 'stok.istek-teslim-edildi', 'stok.araba-devralindi',
+  'malzemeler.degisiklik-talebi-onaylandi', 'malzemeler.degisiklik-talebi-reddedildi', 'siparisler.siparis-onayi-geri-alindi', 'siparisler.teklif-reddedildi',
+  'satin-alma.oneri-onaylandi', 'satin-alma.oneri-reddedildi', 'stok.istek-reddedildi',
   'projeler.hazirlik-hatirlatma', 'projeler.hazirlik-gecikti', 'projeler.hazirlik-yoneticiye', 'projeler.hazirlik-devret', ...KADEME_TURLERI,
 ];
 // 3597 a: kayda bağlı türlerin çoğuna ek alıcı seçilir. Kayıttaki kişi (siparişi açan, görevi atanan) her durumda alır; seçim onun

@@ -91,6 +91,8 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
     ({ kalemId, teklifId, miktar, birimFiyat, beklenenTeslim: null, notlar: '', ...ek });
   const siparisVer = (kim: string, t: Talep, siparisler: unknown[], paylar: unknown[], gerekce = '') =>
     istek(kim, 'POST', `/satin-alma-talepleri/${t.id}/siparis-ver`, { siparisler, paylar, gerekce, surum: t.surum });
+  const oneriHaberleri = (talepId: string) => ortam!.sahip.sorgu<{ tur: string; kisi: number; baslik: string; metin: string | null }>(
+    "SELECT tur, kisi_id AS kisi, baslik, metin FROM bildirim_kaydi WHERE tur LIKE 'satin-alma.oneri-%' AND tekil_anahtar LIKE '%' || $1 || '%' ORDER BY id", [talepId]);
   const oneriKarari = (kim: string, t: Talep, sonuc: 'onay' | 'ret') =>
     istek(kim, 'POST', `/satin-alma-talepleri/${t.id}/siparis-onerisi-karari`, { sonuc, notlar: '', surum: t.surum });
   const gelisToplami = async () => (await vt().tx((db) => malzemeGelisTarihleri(db, [MALZEME]))).get(MALZEME)?.reduce((a, x) => a + Number(x.miktar), 0) ?? 0;
@@ -281,6 +283,8 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
     const ret = tamam<Talep>(await oneriKarari(c.mudur, oneri, 'ret'));
     assert.equal(ret.durum, 'onayda');
     assert.equal(ret.siparisOnerisi ?? null, null);
+    // 5046: karar yalnız önerene gider; yetkisiz deneme haber bırakmaz.
+    assert.deepEqual(await oneriHaberleri(t.id), [{ tur: 'satin-alma.oneri-reddedildi', kisi: yoneticiId, baslik: `Reddedilen sipariş önerisi: ${t.no}`, metin: t.baslik }]);
     // Tutarı düşüren sipariş onaysızdır.
     const r = tamam<Talep>(await siparisVer(c.sa, ret, [baslik(a)], [pay(k1, a, '10', '9'), pay(k2, a, '4', '5')]));
     assert.equal(r.durum, 'siparis_verildi');
@@ -293,6 +297,7 @@ describe('satin-alma sipariş satırları 3574-1 (gerçek PostgreSQL)', () => {
       [pay(k1, yeniId, '10', '8'), pay(k2, a, '4', '5')], 'ORN Y ucuz ve hazır'));
     const son = tamam<Talep>(await oneriKarari(c.mudur, oneri, 'onay'));
     assert.equal(son.durum, 'siparis_verildi');
+    assert.deepEqual((await oneriHaberleri(t.id)).map((x) => [x.tur, x.kisi, x.metin]), [['satin-alma.oneri-onaylandi', kisi.satinalma, t.baslik]]);
     const y = son.teklifler.find((q) => q.id === yeniId)!;
     assert.equal(y.kaynak, 'siparis');
     const d = tamam<DegerlendirmeCevabi>(await istek(c.sa, 'GET', `/satin-alma-talepleri/${t.id}/degerlendirme`));

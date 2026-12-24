@@ -274,6 +274,30 @@ describe('stok: teslim ve istek bildirimleri (gerçek PostgreSQL)', () => {
       assert.deepEqual([await alicilar('stok.istek-hazir', kendi.no), await alicilar('stok.istek-teslim-edildi', kendi.no)], [[], []], 'yapan kendisi almaz');
     });
 
+    test('5046: istasyonun reddi nedeniyle, deponun iptali nedensiz isteyene gider; kendi isteğini iptal eden almaz', async () => {
+      const h = await kart();
+      const [a, b] = [await istasyon(['op_a']), await istasyon(['op_b'])];
+      const c = await istek<MalzemeIstegiCevabi>('op_b', 'POST', '/stok/malzeme-istekleri/ac',
+        { malzemeId: h, miktar: '4', istasyonId: b, kaynakIstasyonId: a, not: null, kaynakKimligi: randomUUID() });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      const i = c.govde.istek;
+      const red = (kim: string, surum: number) => istek(kim, 'POST', `/stok/malzeme-istekleri/${i.id}/reddet`, { surum, neden: 'ORN bu işe ayrıldı' });
+      assert.equal((await red('op_b', i.surum)).durum, 403);
+      assert.equal((await red('op_a', i.surum + 5)).durum, 409);
+      assert.deepEqual(await satirlar('stok.istek-reddedildi', i.no), []);
+      assert.equal((await red('op_a', i.surum)).durum, 200);
+      assert.deepEqual((await satirlar('stok.istek-reddedildi', i.no)).map((x) => [x.kisiId, x.metin]), [[id('op_b'), '4 adet · Neden: ORN bu işe ayrıldı']]);
+
+      const iptal = async (kim: string) => {
+        const x = await istekAc(kim, h);
+        const r = await istek('depo', 'POST', `/stok/malzeme-istekleri/${x.id}/iptal`, { surum: x.surum });
+        assert.equal(r.durum, 200, JSON.stringify(r.govde));
+        return (await satirlar('stok.istek-reddedildi', x.no)).map((s) => [s.kisiId, s.metin]);
+      };
+      assert.deepEqual(await iptal('kalite'), [[id('kalite'), '4 adet']]);
+      assert.deepEqual(await iptal('depo'), []);
+    });
+
     test('istasyondan istek: kabul "hazır" ve "yolda" yayar; yolda teslimle kapanan istek "teslim edildi" yaymaz', async () => {
       await tabanAl();
       const h = await kart();

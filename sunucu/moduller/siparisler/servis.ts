@@ -15,7 +15,7 @@ import type {
   BirimSecenekleriCevabi, KalemRevizyonu, MalzemeSecenekleriCevabi, Siparis, LogodanSiparisVerisi, SiparisAyrintisi, SiparisOzetiCevabi, SiparisDurumu, TerminDagilimiCevabi, SiparisEkleVerisi, SiparisGuncelleVerisi, SiparisListesiSuzgeci, SiparisListeSatiri, SiparisRevizyonlariCevabi, SiparisRevizyonVerisi, SiparisSatiri,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import { denemeIsaretliKimlikler, firmaKoduSecimi, numaraAl } from '../ayarlar/disari.ts';
-import { bildirimGonder, bildirimKapat, kalanGun } from '../bildirim/disari.ts';
+import { bildirimGonder, bildirimKapat, kalanGun, kararMetni } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { logoTaslakKartAra, logoTaslakKartDurumlari, malzemeAra, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, revizyonBilgileri, satisBirimleri, type RevizyonBilgisi } from '../malzemeler/disari.ts';
 import { beklenenTahsilatKaldir, beklenenTahsilatYaz } from '../finans/disari.ts';
@@ -403,6 +403,12 @@ export async function siparisGuncelle(
   return siparisAyrintisi(db, id);
 }
 
+const ACANA_HABER = {
+  onayla: { tur: 'siparisler.siparis-onaylandi', ad: 'Onaylanan' },
+  iptal: { tur: 'siparisler.siparis-iptal-edildi', ad: 'İptal edilen' },
+  'geri-al': { tur: 'siparisler.siparis-onayi-geri-alindi', ad: 'Onayı geri alınan' },
+} as const;
+
 export async function durumDegistir(
   db: Db, kullanici: Kullanici, id: number, komut: DurumKomutu, g: { surum: number; neden?: string; projeKodu?: string | undefined; projeId?: number | undefined },
 ): Promise<SiparisAyrintisi> {
@@ -447,11 +453,11 @@ export async function durumDegistir(
   if (komut === 'onayla') await tahsilatiFinansaYaz(db, kullanici.id, id);
   if (komut === 'iptal' || komut === 'geri-al') await beklenenTahsilatKaldir(db, id);
   const sonuc = await siparisAyrintisi(db, id);
-  // 3478: onay ve iptal siparişi açana haber verilir (kendi kararı değilse); olay varsayılan kapalıdır.
-  const acan = komut === 'onayla' || komut === 'iptal' ? await sorgular.siparisiAcan(db, id) : null;
-  if (acan !== null) await bildirimGonder(db, {
-    tur: komut === 'onayla' ? 'siparisler.siparis-onaylandi' : 'siparisler.siparis-iptal-edildi',
-    kayitNo: sonuc.no, baslik: `${komut === 'onayla' ? 'Onaylanan' : 'İptal edilen'} sipariş: ${sonuc.no}`, yol: `/siparisler/${id}`, kaynakKimlik: String(id), kisiler: [acan], haric: kullanici.id,
+  // 3478, 5046: onay, iptal ve onayın geri alınması siparişi açana haber verilir (kendi kararı değilse); iptal ve geri alma nedeniyle gider.
+  const haber = komut === 'kapat' ? null : ACANA_HABER[komut];
+  const acan = haber === null ? null : await sorgular.siparisiAcan(db, id);
+  if (haber !== null && acan !== null) await bildirimGonder(db, {
+    tur: haber.tur, kayitNo: sonuc.no, baslik: `${haber.ad} sipariş: ${sonuc.no}`, metin: kararMetni(null, g.neden), yol: `/siparisler/${id}`, kaynakKimlik: String(id), kisiler: [acan], haric: kullanici.id,
     eposta: await siparisEpostaEki(db, kullanici, sonuc),
   });
   // 3478 Risk N1: onayı geri alınan sipariş yeniden onay bekler; iş onaylayanlara yeniden düşer.

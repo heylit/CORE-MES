@@ -259,6 +259,13 @@ export function katalogGeriCekildiMi(kayit: Nesne): boolean {
   return nesneMi(onay) && nesneMi(onay['red']) && onay['red']['geri'] === true;
 }
 
+// 5046: reddedenin yazdığı neden (`onay.red.neden`); yoksa null.
+export function katalogRetNedeni(kayit: Nesne): string | null {
+  const onay = kayit['onay'];
+  const red = nesneMi(onay) ? onay['red'] : null;
+  return nesneMi(red) && typeof red['neden'] === 'string' && red['neden'].trim() !== '' ? red['neden'].trim() : null;
+}
+
 // Kart #688: kartın Operasyonlar adımı (`ops[]`) rotaya taslak olarak aktarılır. Kodu boş satır alınmaz; ad yoksa null (kod uydurulmaz).
 // Numara ekranın kuralıyla verilir (`katalog.html` `opNoDuzenle`, `opSirala`): numarası olmayan satır kendinden öncekinin 10 fazlasını alır,
 // sonra numaraya göre sıralanır (eşitler kart sırasını korur). Rota adım numarası tekil ve artan olmalı: eşit numara bir öncekinin 1 fazlasını alır.
@@ -892,6 +899,17 @@ export function katalogTalepGorevi(kayitli: Nesne | null, yeni: Nesne, kim: Kata
   const t = yeni['talep'];
   const acildi = nesneMi(t) && t['by'] === kim.by && t['t'] === kim.t;
   return { kapat: eskiVar && (!nesneMi(t) || acildi), ac: acildi };
+}
+
+// 5046: karardan talebi açana haber. Kalkan talep: kart talepteki içerikle yazıldıysa onaylandı, yazılmadıysa reddedildi; nedeni ekran bu
+// yazımın geçmiş kaydına (`rev` sonu, `not`) yazar. Talebi açanın kendi çekmesini çağıran ayıklar (`haric`). Değişen talep karar değildir.
+export function katalogTalepSonucu(kayitli: Nesne | null, yeni: Nesne, onaylandi: boolean): { sonuc: 'onaylandi' | 'reddedildi'; acanKisiId: number; neden: string | null } | null {
+  const eski = kayitli?.['talep'];
+  if (!nesneMi(eski) || typeof eski['by'] !== 'number' || !katalogTalepYokMu(yeni)) return null;
+  if (onaylandi) return { sonuc: 'onaylandi', acanKisiId: eski['by'], neden: null };
+  const son: unknown = Array.isArray(yeni['rev']) ? yeni['rev'].at(-1) : null;
+  const not = nesneMi(son) && typeof son['not'] === 'string' ? son['not'].trim() : '';
+  return { sonuc: 'reddedildi', acanKisiId: eski['by'], neden: not === '' ? null : not };
 }
 
 // Değişiklik geçmişi (`rev`): ekran her kaydetmede (`withRev`, `onayUygula`, `talepOlustur`, `talepUygula`) sona TEK kayıt ekler ve
