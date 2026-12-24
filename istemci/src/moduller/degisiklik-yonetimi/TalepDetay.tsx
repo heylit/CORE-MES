@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ACILIYET_ADLARI, ETKI_DEGERI_ADLARI, ETKI_DEGERLERI, ETKI_NOTU_ILETISI, IMZA_ANLAMLARI, TALEP_DURUM_ADLARI, geriCekilebilirMi, type EtkiDegeri, type GecmisOlayi, type TalepDurumu } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
-import type { CcbGovdesi, EmirCevabi, EtkiAnaliziGovdesi, GecmisSatiri, GeriCekGovdesi, MusteriOnayiGovdesi, TalepCevabi, TalepMalzemesi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ACILIYET_ADLARI, ETKI_DEGERI_ADLARI, ETKI_DEGERLERI, ETKI_NOTU_ILETISI, IMZA_ANLAMLARI, KURUL_BIRIM_ADLARI, TALEP_DURUM_ADLARI, geriCekilebilirMi, type EtkiDegeri, type GecmisOlayi, type TalepDurumu } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
+import type { EmirCevabi, EtkiAnaliziGovdesi, GeriCekGovdesi, MusteriOnayiGovdesi, TalepCevabi, TalepMalzemesi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { AsamaSeridi, CokSatir, Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, SayfaBasligi, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -15,6 +15,7 @@ import { ImzaKutusu } from './ortak/ImzaKutusu.tsx';
 import { Kunye } from './ortak/Kunye.tsx';
 import { SiradakiAdim } from './ortak/SiradakiAdim.tsx';
 import { EtkiAnalizi } from './talep/EtkiAnalizi.tsx';
+import { Kurul } from './talep/Kurul.tsx';
 import { Siniflandirma } from './talep/Siniflandirma.tsx';
 import './degisiklik-yonetimi.css';
 
@@ -42,50 +43,36 @@ const PARCA_SUTUNLARI: readonly Sutun<TalepMalzemesi>[] = [
   { anahtar: 'kullanim', baslik: 'Kullanım yeri', hucre: (m) => (m.kullanimYeri === null || m.kullanimYeri.length === 0 ? '—' : m.kullanimYeri.map(malzemeMetni).join(', ')), mono: true },
 ];
 
-function asamaBilgisi(gecmis: readonly GecmisSatiri[]): (string | null)[] {
+function asamaBilgisi({ gecmis, kurul }: TalepCevabi): (string | null)[] {
   return ASAMA_OLAYLARI.map((olaylar) => {
     const s = gecmis.find((g) => olaylar.includes(g.olay));
-    return s ? `${s.kisiAdi ?? '—'}, ${zamanMetni(s.zaman)}` : null;
+    // Kurul onayı tek kişinin değildir: son imzalayanın adı kararın sahibi gibi görünmesin.
+    const kim = s?.olay === 'ccb_onay' && kurul !== null ? 'Dört birim' : s?.kisiAdi ?? '—';
+    return s ? `${kim}, ${zamanMetni(s.zaman)}` : null;
   });
 }
 
-type Imza = 'ccb_onay' | 'ccb_ret' | 'musteri_onayi';
-
-function ImzaPenceresi({ talep, tur, referans, kapat }: { talep: TalepCevabi; tur: Imza; referans: string; kapat: () => void }) {
+function MusteriOnayiPenceresi({ talep, referans, kapat }: { talep: TalepCevabi; referans: string; kapat: () => void }) {
   const { bildir } = useBildirim();
   const [aciklama, aciklamaYaz] = useState('');
-  const [yerelHata, yerelHataYaz] = useState<string | undefined>(undefined);
-  const ccb = tur !== 'musteri_onayi';
-  const komut = useKomut(
-    `${KOK}/talepler/${talep.id}/${ccb ? 'ccb' : 'musteri-onayi'}`,
-    () => { bildir('tamam', tur === 'ccb_onay' ? 'Kurul onayı verildi.' : tur === 'ccb_ret' ? 'Talep reddedildi.' : 'Müşteri onayı kaydedildi.'); kapat(); },
-    'Kaydedilemedi',
-  );
+  const komut = useKomut(`${KOK}/talepler/${talep.id}/musteri-onayi`, () => { bildir('tamam', 'Müşteri onayı kaydedildi.'); kapat(); }, 'Kaydedilemedi');
   const gonder = () => {
-    if (tur === 'ccb_ret' && aciklama.trim() === '') { yerelHataYaz('Ret gerekçesini yazın.'); return; }
-    yerelHataYaz(undefined);
-    const govde: CcbGovdesi | MusteriOnayiGovdesi = ccb
-      ? { karar: tur === 'ccb_onay' ? 'onay' : 'ret', aciklama, surum: talep.surum }
-      : { referans, aciklama, surum: talep.surum };
+    const govde: MusteriOnayiGovdesi = { referans, aciklama, surum: talep.surum };
     komut.gonder(govde);
   };
-  const baslik = tur === 'ccb_onay' ? `Kurul onayı: ${talep.no}` : tur === 'ccb_ret' ? `Kurul reddi: ${talep.no}` : `Müşteri onayı: ${talep.no}`;
   return (
     <Pencere
-      acik kapat={kapat} baslik={baslik}
+      acik kapat={kapat} baslik={`Müşteri onayı: ${talep.no}`}
       alt={(
         <>
           <Dugme onClick={kapat}>Vazgeç</Dugme>
-          <Dugme tur={tur === 'ccb_ret' ? 'tehlike' : 'birincil'} yukleniyor={komut.yukleniyor} onClick={gonder}>
-            {tur === 'ccb_ret' ? 'İmzala ve reddet' : tur === 'musteri_onayi' ? 'İmzala ve kaydet' : 'İmzala ve onayla'}
-          </Dugme>
+          <Dugme tur="birincil" yukleniyor={komut.yukleniyor} onClick={gonder}>İmzala ve kaydet</Dugme>
         </>
       )}
     >
       <div className="tc-dy-form">
-        {tur === 'ccb_ret' && <p className="tc-dy-kucuk tc-dy-soluk">Gerekçeyi açıklama alanına yazın.</p>}
-        {tur === 'musteri_onayi' && <p>Onay numarası: <strong className="tc-dy-mono">{referans}</strong></p>}
-        <ImzaKutusu anlam={IMZA_ANLAMLARI[tur]} aciklama={aciklama} degistir={aciklamaYaz} hata={yerelHata} zorunlu={tur === 'ccb_ret'} />
+        <p>Onay numarası: <strong className="tc-dy-mono">{referans}</strong></p>
+        <ImzaKutusu anlam={IMZA_ANLAMLARI.musteri_onayi} aciklama={aciklama} degistir={aciklamaYaz} />
         {komut.hata && <p className="tc-dy-hata" role="alert">{komut.hata}</p>}
       </div>
     </Pencere>
@@ -169,7 +156,7 @@ function EtkiPenceresi({ talep, kapat }: { talep: TalepCevabi; kapat: () => void
 function Adim({ talep, islemler, kisiId }: { talep: TalepCevabi; islemler: readonly string[]; kisiId: number | undefined }) {
   const gezin = useNavigate();
   const { bildir } = useBildirim();
-  const [imza, imzaYaz] = useState<Imza | null>(null);
+  const [musteriOnayi, musteriOnayiYaz] = useState(false);
   const [geriCek, geriCekYaz] = useState(false);
   const [etkiAcik, etkiAcikYaz] = useState(false);
   const [referans, referansYaz] = useState('');
@@ -178,17 +165,9 @@ function Adim({ talep, islemler, kisiId }: { talep: TalepCevabi; islemler: reado
     bildir('tamam', `${e.no} açıldı.`);
     void gezin(emirYolu(e.id));
   }, 'Değişiklik emri açılamadı');
-  // Görevler ayrılığı sunucuda denetlenir; burada pencere açılmadan aynı iletiyle durdurulur (prototip).
-  const ccbAc = (tur: 'ccb_onay' | 'ccb_ret') => {
-    if (kisiId !== undefined && talep.acan.kisiId === kisiId) {
-      bildir('hata', 'Görevler ayrılığı: talebi açan kişi kendi talebine kurul kararı veremez.');
-      return;
-    }
-    imzaYaz(tur);
-  };
   const musteriAc = () => {
     if (referans.trim() === '') { bildir('hata', 'Müşteri onay numarasını yazın.'); return; }
-    imzaYaz('musteri_onayi');
+    musteriOnayiYaz(true);
   };
 
   let adim: ReactNode = null;
@@ -204,21 +183,18 @@ function Adim({ talep, islemler, kisiId }: { talep: TalepCevabi; islemler: reado
         </SiradakiAdim>
       );
       break;
-    case 'ccb_bekliyor':
+    case 'ccb_bekliyor': {
+      const kurul = talep.kurul ?? [];
+      const benimki = kurul.some((x) => x.hakkim !== null);
+      const bekleyen = kurul.filter((x) => x.imza === null).map((x) => KURUL_BIRIM_ADLARI[x.birim]);
       adim = (
         <SiradakiAdim
-          baslik="Sıradaki adım: değişiklik kurulu kararı"
-          aciklama={`Kalite. ${talep.sinif === 'D1' ? 'Sınıf I değişiklik haftalık değişiklik kurulu toplantısında görüşülür.' : 'Kurul toplantısı beklenmeden onaylanır.'} Talebi açan kişi onaylayamaz.`}
-        >
-          {yapabilir('ccb-karar') && (
-            <>
-              <Dugme tur="tehlike" simge="x" onClick={() => { ccbAc('ccb_ret'); }}>Reddet</Dugme>
-              <Dugme tur="birincil" simge="check" onClick={() => { ccbAc('ccb_onay'); }}>Onayla</Dugme>
-            </>
-          )}
-        </SiradakiAdim>
+          tur={benimki ? 'sirada' : 'bekliyor'} baslik="Sıradaki adım: kurul imzaları"
+          aciklama={`Birimler ayrı ayrı imzalar, sıra yoktur; talebi açan kişi imzalayamaz. Bekleyen: ${bekleyen.join(', ')}.${benimki ? ' İmzanızı Kurul kutusundan verin.' : ''}`}
+        />
       );
       break;
+    }
     case 'musteri_onayi_bekliyor':
       adim = (
         <SiradakiAdim
@@ -253,7 +229,13 @@ function Adim({ talep, islemler, kisiId }: { talep: TalepCevabi; islemler: reado
       break;
     case 'reddedildi': {
       const ret = talep.gecmis.find((g) => g.olay === 'ccb_ret');
-      adim = <SiradakiAdim tur="durdu" baslik="Talep reddedildi" aciklama={ret?.aciklama ? `Gerekçe: ${ret.aciklama}` : 'Gerekçe kayıtlı değil.'} />;
+      const birim = talep.kurul?.find((x) => x.hal === 'reddetti')?.birim;
+      adim = (
+        <SiradakiAdim
+          tur="durdu" baslik={birim === undefined ? 'Talep reddedildi' : `Talep reddedildi: ${KURUL_BIRIM_ADLARI[birim]}`}
+          aciklama={ret?.aciklama ? `Gerekçe: ${ret.aciklama}` : 'Gerekçe kayıtlı değil.'}
+        />
+      );
       break;
     }
     case 'geri_cekildi': {
@@ -274,7 +256,7 @@ function Adim({ talep, islemler, kisiId }: { talep: TalepCevabi; islemler: reado
       {etkiAcik && <EtkiPenceresi talep={talep} kapat={() => { etkiAcikYaz(false); }} />}
       {geriCek && <GeriCekPenceresi talep={talep} kapat={() => { geriCekYaz(false); }} />}
       {hata && <p className="tc-dy-hata" role="alert">{hata}</p>}
-      {imza && <ImzaPenceresi talep={talep} tur={imza} referans={referans.trim()} kapat={() => { imzaYaz(null); }} />}
+      {musteriOnayi && <MusteriOnayiPenceresi talep={talep} referans={referans.trim()} kapat={() => { musteriOnayiYaz(false); }} />}
     </>
   );
 }
@@ -314,10 +296,11 @@ export function TalepDetay() {
           ['Durum', TALEP_DURUM_ADLARI[t.durum]],
         ]}
       />
-      <AsamaSeridi etiket="Talep aşamaları" asamalar={ASAMALAR} sira={Math.min(sira, ASAMALAR.length)} bilgi={asamaBilgisi(t.gecmis)} atlanan={musteriAtlandi ? [3] : []} durdu={t.durum === 'reddedildi' ? sira : null} />
+      <AsamaSeridi etiket="Talep aşamaları" asamalar={ASAMALAR} sira={Math.min(sira, ASAMALAR.length)} bilgi={asamaBilgisi(t)} atlanan={musteriAtlandi ? [3] : []} durdu={t.durum === 'reddedildi' ? sira : null} />
       <Adim talep={t} islemler={islemler} kisiId={oturum.data?.id} />
       <div className="tc-dy-iki-bir">
         <div className="tc-dy-yan">
+          {t.kurul !== null && <Kurul talep={t} satirlar={t.kurul} />}
           <Kart baslik="Talep">
             <div className="tc-dy-form">
               <p className="tc-dy-metin">{t.aciklama ?? <span className="tc-dy-soluk">Açıklama yok.</span>}</p>

@@ -117,7 +117,8 @@ describe('uretim-emirleri değişiklik emri kararı bekleyen emir (4943; gerçek
     let t = await komut<TalepCevabi>('acan', '/talepler/ac', { baslik: 'Deneme değişiklik', aciliyet: 'normal', malzemeIdleri: [p.no] });
     t = await komut('acan', `/talepler/${t.id}/siniflandir`, { sinif: 'P2', aciliyet: 'normal', cevaplar: { cizim: 'hayir', fff: null, proses: 'hayir', sure: 'hayir' }, surum: t.surum });
     t = await komut('acan', `/talepler/${t.id}/etki-analizi`, { maliyetEtkisi: 'yok', teslimatEtkisi: 'yok', surum: t.surum });
-    t = await komut('onaylayan', `/talepler/${t.id}/ccb`, { karar: 'onay', surum: t.surum });
+    // Birimlerde yetkili kişi yok: sistem yöneticisi her birim adına gerekçeyle imzalar (4952).
+    for (const birim of ['kalite', 'planlama', 'uretim', 'tasarim']) t = await komut('onaylayan', `/talepler/${t.id}/ccb`, { birim, karar: 'onay', aciklama: 'Deneme' });
     let e = await komut<EmirCevabi>('acan', `/talepler/${t.id}/emir-ac`, { surum: t.surum });
     e = await komut('acan', `/emirler/${e.id}/taslak-ac`, { surum: e.surum });
     e = await komut('acan', `/emirler/${e.id}/kalem-kaydet`, {

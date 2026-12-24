@@ -5,7 +5,7 @@ import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import {
   ACILIYETLER, BELGE_SATIR_TURLERI, BELGE_UYUM_HALLERI, CEVAPLAR, DEGISIKLIK_SUZGECLERI, EMIR_DURUMLARI, ETKI_DEGERLERI, ETKI_NOTU_ILETISI, FAI_DURUMLARI, FAI_TURLERI, GECMIS_OLAYLARI, GOREV_ISLEMLERI, GOREV_KAPSAMLARI, HAT_ASAMALARI, IPLIK_HALLERI, IPLIK_KATMANLARI, KAPANIS_KOSULLARI, ECN_ADIMLARI, GEREKCEYLE_KAPANIS_ILETISI, ECN_BOLUMLERI, ECN_TEYIT_HALLERI,
-  KARAR_HEDEFLERI, KARAR_KODLARI, KARAR_MODLARI, KILIT_KAYNAKLARI, KOSUL_HALLERI, LISTE_KAPSAMLARI, OGE_TURLERI, OLAY_ILGILILERI, OLAY_TURLERI, PARCA_HALLERI, SERI_DURUMLARI,
+  KARAR_HEDEFLERI, KARAR_KODLARI, KARAR_MODLARI, KILIT_KAYNAKLARI, KOSUL_HALLERI, KURUL_BIRIMLERI, KURUL_HAKLARI, KURUL_HALLERI, KURUL_KARARLARI, LISTE_KAPSAMLARI, OGE_TURLERI, OLAY_ILGILILERI, OLAY_TURLERI, PARCA_HALLERI, SERI_DURUMLARI,
   HEDEF_DURUMLARI, SINIFLAR, STOK_HALLERI, TALEP_DURUMLARI, TASARIM_OTORITELERI, UYUM_HALLERI, YAYINI_IZLENEN_OGELER,
 } from './degisiklik-yonetimi-sabitleri.ts';
 
@@ -23,7 +23,7 @@ export * from './degisiklik-yonetimi-sabitleri.ts';
 //   POST /degisiklik-yonetimi/talepler/ac                      talep-ac         talepAcGovdesi
 //   POST /degisiklik-yonetimi/talepler/:id/siniflandir         siniflandir      siniflandirGovdesi
 //   POST /degisiklik-yonetimi/talepler/:id/etki-analizi        siniflandir      etkiAnaliziGovdesi
-//   POST /degisiklik-yonetimi/talepler/:id/ccb                 ccb-karar        ccbGovdesi
+//   POST /degisiklik-yonetimi/talepler/:id/ccb                 ccb-<birim>      ccbGovdesi (ccb-karar: yetkilisi olmayan birim adına)
 //   POST /degisiklik-yonetimi/talepler/:id/musteri-onayi       musteri-onayi    musteriOnayiGovdesi
 //   POST /degisiklik-yonetimi/talepler/:id/emir-ac             emir-ac          surumGovdesi -> emirCevabi
 //   GET  /degisiklik-yonetimi/degisiklikler                    degisikliklerSorgusu -> degisiklikListeCevabi
@@ -49,7 +49,7 @@ export * from './degisiklik-yonetimi-sabitleri.ts';
 //   GET  /degisiklik-yonetimi/izlenebilirlik                   izlenebilirlikSorgusu -> izlenebilirlikCevabi
 //   GET  /degisiklik-yonetimi/raporlar                         raporSorgusu -> raporCevabi
 //   GET  /degisiklik-yonetimi/olaylar                          olaylarSorgusu -> olayListeCevabi
-// Her komut kaydın sürümünü ister; kişi ve zaman sunucudan. Talebi açan kendi talebine CCB kararı veremez (sunucuda denetlenir).
+// Her komut kaydın sürümünü ister; kişi ve zaman sunucudan. Talebi açan kendi talebine kurul imzası veremez (sunucuda denetlenir).
 
 // Veritabanı tam sayısının üst sınırı; iş kuralı değildir.
 const TAM_SAYI_UST = 2147483647;
@@ -91,7 +91,8 @@ export const siniflandirGovdesi = z.object({ sinif, aciliyet, cevaplar: siniflan
 export const etkiAnaliziGovdesi = z.object({
   maliyetEtkisi: z.enum(ETKI_DEGERLERI, 'Maliyet etkisini seçin.'), teslimatEtkisi: z.enum(ETKI_DEGERLERI, 'Teslimat etkisini seçin.'), aciklama, surum: surumSemasi,
 }).strict().refine((g) => g.aciklama !== null || (g.maliyetEtkisi !== 'var' && g.teslimatEtkisi !== 'var'), { message: ETKI_NOTU_ILETISI, path: ['aciklama'] });
-export const ccbGovdesi = z.object({ karar: z.enum(['onay', 'ret']), aciklama, surum: surumSemasi }).strict();
+// Kurul imzası (4952): birim adına. Sürüm istenmez: dört birim aynı anda imzalayabilir, biri ötekini eskitmesin.
+export const ccbGovdesi = z.object({ birim: z.enum(KURUL_BIRIMLERI), karar: z.enum(KURUL_KARARLARI), aciklama }).strict();
 export const geriCekGovdesi = z.object({ aciklama: metin(1000, 'Geri çekme gerekçesini yazın.'), surum: surumSemasi }).strict();
 export const musteriOnayiGovdesi = z.object({ referans: metin(80, 'Müşteri onay numarasını yazın.'), aciklama, surum: surumSemasi }).strict();
 // Kalem: talepteki her parça için eski ve yeni revizyon bağı. Yeni çizim ve rota revizyonu sahibi modülde taslak olarak açılır,
@@ -194,6 +195,12 @@ export const talepMalzemesi = malzemeOzeti.extend({
   cizimRevizyonu: z.string().nullable(), tasarimOtoritesi: z.enum(TASARIM_OTORITELERI).nullable(),
   sozlesmeKonfigurasyonu: z.boolean().nullable(), kullanimYeri: z.array(malzemeOzeti).nullable(),
 });
+// Kurulun bir birimi. hakkim: okuyan kişinin bu satırda verebileceği imza; kendi biriminin (kendi) ya da yetkilisi olmayan birim adına (yerine).
+export const kurulSatiri = z.object({
+  birim: z.enum(KURUL_BIRIMLERI), hal: z.enum(KURUL_HALLERI),
+  imza: kisiZamani.extend({ aciklama: z.string().nullable(), yerine: z.boolean() }).nullable(),
+  hakkim: z.enum(KURUL_HAKLARI).nullable(),
+});
 export const talepCevabi = z.object({
   id: KIMLIK, no: z.string(), baslik: z.string(), aciklama: z.string().nullable(),
   onSinif: sinif.nullable(), sinif: sinif.nullable(), aciliyet,
@@ -204,6 +211,8 @@ export const talepCevabi = z.object({
   musteriReferansi: z.string().nullable(),
   acan: kisiZamani,
   emirId: KIMLIK.nullable(),
+  // Kurul aşamasına gelmemiş ya da dört birim imzasından önce tek kararla kapanmış talepte null.
+  kurul: z.array(kurulSatiri).nullable(),
   gecmis: z.array(gecmisSatiri),
   surum: surumSemasi,
 });
@@ -527,6 +536,7 @@ export type TalepAcGovdesi = z.input<typeof talepAcGovdesi>;
 export type SiniflandirGovdesi = z.input<typeof siniflandirGovdesi>;
 export type EtkiAnaliziGovdesi = z.input<typeof etkiAnaliziGovdesi>;
 export type CcbGovdesi = z.input<typeof ccbGovdesi>;
+export type KurulSatiri = z.infer<typeof kurulSatiri>;
 export type GeriCekGovdesi = z.input<typeof geriCekGovdesi>;
 export type MusteriOnayiGovdesi = z.input<typeof musteriOnayiGovdesi>;
 export type KalemKaydetGovdesi = z.input<typeof kalemKaydetGovdesi>;

@@ -411,6 +411,20 @@ const ELLE_TANIMLI_TURLER = {
     baslik: 'Geciken hazırlık görevleri günlük özeti', onem: 'uyari', alanIslemler: ['projeler.hazirlik-dagit'], yol: '/projeler',
     varsayilan: { mesaj: false, eposta: true },
   },
+  // 4952: kurula gelen talebin her birimine görev. Alıcı birimin o an imzalayabilen yetkilileri, yoksa sistem yöneticisidir (kayda bağlı);
+  // birim imzalayınca, talep reddedilince ya da geri çekilince değişiklik yönetimi kapatır.
+  'degisiklik-yonetimi.kurul-kalite': {
+    baslik: 'Değişiklik talebi Kalite ve Süreç imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-kalite'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'degisiklik-yonetimi.kurul-planlama': {
+    baslik: 'Değişiklik talebi Proje ve Planlama imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-planlama'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'degisiklik-yonetimi.kurul-uretim': {
+    baslik: 'Değişiklik talebi Üretim imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-uretim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'degisiklik-yonetimi.kurul-tasarim': {
+    baslik: 'Değişiklik talebi Tasarım imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-tasarim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+  },
   // 3856: yayınlanan ECN'nin her bölümüne görev; alıcı o bölümün teyit işlemini taşıyandır, yayınlayan almaz. Bölüm uyguladım deyince
   // ve ECO kapanınca değişiklik yönetimi kapatır. Bölüm başına ayrı tür: alıcıyı işlem seçer, bir bölümün işi ötekine düşmez.
   'degisiklik-yonetimi.ecn-uretim': {
@@ -553,7 +567,8 @@ const KAYDA_BAGLI_TURLER: readonly string[] = [
   'plan.taslak-onaylandi', 'plan.taslak-geri-gonderildi', 'rota.revizyon-onaylandi', 'rota.revizyon-geri-gonderildi', 'formlar.kayit-onay-bekliyor',
   'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi', 'finans.onaylandi', 'finans.reddedildi', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
   'stok.teslim-yolda', 'stok.teslim-alindi', 'stok.teslim-reddedildi', 'stok.istek-hazir', 'stok.istek-teslim-edildi',
-  'projeler.hazirlik-hatirlatma', 'projeler.hazirlik-gecikti', 'projeler.hazirlik-yoneticiye', 'projeler.hazirlik-devret', ...KADEME_TURLERI,
+  'projeler.hazirlik-hatirlatma', 'projeler.hazirlik-gecikti', 'projeler.hazirlik-yoneticiye', 'projeler.hazirlik-devret',
+  'degisiklik-yonetimi.kurul-kalite', 'degisiklik-yonetimi.kurul-planlama', 'degisiklik-yonetimi.kurul-uretim', 'degisiklik-yonetimi.kurul-tasarim', ...KADEME_TURLERI,
 ];
 // 3597 a: kayda bağlı türlerin çoğuna ek alıcı seçilir. Kayıttaki kişi (siparişi açan, görevi atanan) her durumda alır; seçim onun
 // yerine geçmez, ona eklenir. Seçilen kişi yalnız kaydı görebiliyorsa, yani buradaki işlemi taşıyorsa alır: ek alıcı başka

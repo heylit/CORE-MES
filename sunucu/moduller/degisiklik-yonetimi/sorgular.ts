@@ -5,7 +5,7 @@ import type {
   Aciliyet, EcnBolumu, EmirDurumu, EtkiAnalizi, FaiDurumu, FaiTuru, GecerlilikTuru, GecmisOlayi, KararHedefi, KararKodu, KararModu, ListeKapsami,
   KilitKaynagi, OgeTuru, OlayIlgilisi, OlayTuru, Sinif, TalepDurumu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import type { Cevaplar } from './kurallar.ts';
+import type { Cevaplar, KurulImzasi } from './kurallar.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
 // Değişiklik yönetiminin SQL'i. Her durum değiştiren yazma sürüm koşulludur ve ana satırın sürümünü artırır.
@@ -44,6 +44,28 @@ export function talepGetir(db: Db, id: number): Promise<TalepSatiri | null> {
 // Komut önce satırı kilitler: durum kuralı ve sürüm denetimi eşzamanlı komutla sırayla koşar.
 export function talepKilitle(db: Db, id: number): Promise<TalepSatiri | null> {
   return db.tek<TalepSatiri>(`SELECT ${TALEP_SECIMI} FROM degisiklik_yonetimi_talep t WHERE t.id = $1 FOR UPDATE`, [id]);
+}
+
+// İmza talebin sürümünü artırır: açık ekranlar yenisini okur, geri çekme eskimiş ekrandan geçmez.
+export async function talepSurumArtir(db: Db, id: number): Promise<void> {
+  await db.sorgu('UPDATE degisiklik_yonetimi_talep SET surum = surum + 1 WHERE id = $1', [id]);
+}
+
+export interface KurulImzaSatiri extends KurulImzasi { talepId: number }
+
+export function kurulImzalari(db: Db, talepIdleri: readonly number[]): Promise<KurulImzaSatiri[]> {
+  return db.sorgu<KurulImzaSatiri>(
+    `SELECT i.talep_id AS "talepId", i.birim, i.karar, i.kisi_id AS "kisiId", ${zamanMetni('i.zaman')} AS zaman, i.aciklama, i.yerine
+       FROM degisiklik_yonetimi_kurul_imzasi i WHERE i.talep_id = ANY($1::int[]) ORDER BY i.id`,
+    [talepIdleri],
+  );
+}
+
+export async function kurulImzasiEkle(db: Db, talepId: number, i: Omit<KurulImzasi, 'zaman'>): Promise<void> {
+  await db.sorgu(
+    'INSERT INTO degisiklik_yonetimi_kurul_imzasi (talep_id, birim, karar, kisi_id, aciklama, yerine) VALUES ($1, $2, $3, $4, $5, $6)',
+    [talepId, i.birim, i.karar, i.kisiId, i.aciklama, i.yerine],
+  );
 }
 
 export async function talepVarMi(db: Db, id: number): Promise<boolean> {

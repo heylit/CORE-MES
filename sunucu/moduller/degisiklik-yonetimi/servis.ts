@@ -4,17 +4,17 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { ACILIYET_ADLARI, BELGE_SATIR_ADLARI, EMIR_ASAMASI, EMIR_DURUM_ADLARI, TALEP_ASAMASI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, GEREKCEYLE_KAPANIS_IMZASI, IMZA_ANLAMLARI, ecnNo, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ACILIYET_ADLARI, BELGE_SATIR_ADLARI, EMIR_ASAMASI, EMIR_DURUM_ADLARI, TALEP_ASAMASI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, GEREKCEYLE_KAPANIS_IMZASI, KURUL_BILDIRIM_TURLERI, KURUL_BIRIMLERI, KURUL_BIRIM_ADLARI, RET_GEREKCESI_ILETISI, YERINE_GEREKCESI_ILETISI, IMZA_ANLAMLARI, ecnNo, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { YAYINI_IZLENEN_OGELER } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
   EtkiAnaliziGovdesi,
-  AcikDegisiklik, CcbGovdesi, DegisiklikListeCevabi, DegisiklikSatiri, DegisikliklerSorgusu, EtkiOnizlemeCevabi, OgeAdayi, OgeAdaylariCevabi, EcnBolumu, EcnTeyitGovdesi, EmirCevabi, EmirListeCevabi, EmirlerSorgusu, FaiOnayGovdesi, Gecerlilik, GecmisOlayi, GecmisSatiri,
+  AcikDegisiklik, CcbGovdesi, KurulBirimi, KurulSatiri, TalepDurumu, DegisiklikListeCevabi, DegisiklikSatiri, DegisikliklerSorgusu, EtkiOnizlemeCevabi, OgeAdayi, OgeAdaylariCevabi, EcnBolumu, EcnTeyitGovdesi, EmirCevabi, EmirListeCevabi, EmirlerSorgusu, FaiOnayGovdesi, Gecerlilik, GecmisOlayi, GecmisSatiri,
   GeriGonderGovdesi, GorevKapsami, GorevSatiri, GorevlerimCevabi, HatAsamasi, IzlenebilirlikCevabi, IzlenebilirlikSorgusu, KalemKaydetGovdesi, KapatGovdesi,
   BelgeSatiri, KararGovdesi, KararHedefi, KonfigurasyonCevabi, ParcaRevizyonlariCevabi, MusteriOnayiGovdesi, OgeTuru, OlayListeCevabi, OlaylarSorgusu, ParcaAdaylariCevabi, RaporCevabi, GeriCekGovdesi,
   RaporSorgusu, SeriListeCevabi, SerilerSorgusu, SiniflandirGovdesi, SonUrunlerCevabi, TalepAcGovdesi, TalepCevabi, TalepListeCevabi, TaleplerSorgusu, YayinlaGovdesi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
-import { kisiAdlari, kisilerinRolIslemleri, kisininRolleri } from '../kisiler/disari.ts';
+import { kisiAdlari, kisilerinVerilenIslemleri, kisininRolleri, rollerdekiKisiler, rollerVeBayraklari } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemelerinParcaCizimleri, malzemeninModelRevizyonlari, malzemeninTeknikResimleri, type ModelRevizyonu } from '../belge-merkezi/disari.ts';
 import { durumRevizyonlari as rotaRevizyonlari, revizyonKunyeleri as rotaRevizyonKunyeleri, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
@@ -29,8 +29,8 @@ import {
   asilanKosullar, cevrimIsGunu, ecnBolumOnerisi, ecnTeyitHatasi, kararBolumleri, gerekceyleKapanirMi, ilkParcaTuru, izinliKodlar, kapanisKarari, kapanisKosullari, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, siparisKarariOner, stokKarariOner, rotaOgesiEksigi,
   talepAdimiUygunMu, talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi,
 } from './kurallar.ts';
-import { etkiOzeti, yayiniIzlenirMi } from './kurallar.ts';
-import type { EMIR_ADIMLARI, EtkilenenEmir, EtkiVerisi, OgeDegisikligi, TALEP_ADIMLARI } from './kurallar.ts';
+import { etkiOzeti, kurulDurumu, kurulGorevleri, kurulHakki, kurulImzaEngeli, kurulSonucu, yayiniIzlenirMi } from './kurallar.ts';
+import type { EMIR_ADIMLARI, EtkilenenEmir, EtkiVerisi, GorevAdimi, KurulBirimDurumu, KurulKisisi, OgeDegisikligi, TALEP_ADIMLARI } from './kurallar.ts';
 import { kapanisKaniti } from './kapanis-kaniti.ts';
 import * as s from './sorgular.ts';
 import type { EcnTeyitSatiri, EmirSatiri, GecmisSatiriHam, KararSatiriHam, OgeSatiri, TalepSatiri } from './sorgular.ts';
@@ -67,7 +67,7 @@ function imza(olay: GecmisOlayi): string | null {
 
 /* ---------------- Talep ---------------- */
 
-export async function talepCevabi(db: Db, id: number): Promise<TalepCevabi> {
+export async function talepCevabi(db: Db, id: number, kullanici: Kullanici): Promise<TalepCevabi> {
   const t = await s.talepGetir(db, id);
   if (t === null) throw bulunamadi(TALEP_YOK);
   const kalemler = await s.talepMalzemeleri(db, [id]);
@@ -82,6 +82,7 @@ export async function talepCevabi(db: Db, id: number): Promise<TalepCevabi> {
     cevaplar: t.cevaplar, etki: t.etki, musteriReferansi: t.musteriReferansi,
     acan: { kisiId: t.acanKisiId, kisiAdi: acanAdi, zaman: t.acilis },
     emirId: await s.talebinEmri(db, id),
+    kurul: await kurulCevabi(db, t, kullanici),
     gecmis: await gecmisCevabi(db, gecmis),
     surum: t.surum,
   };
@@ -130,7 +131,7 @@ export async function talepAc(db: Db, kullanici: Kullanici, g: TalepAcGovdesi): 
   await s.olayEkle(db, { tur: 'talep_gonderildi', ilgili: null, kayitNo: t.no, alanlar: {
     ...(t.onSinif === null ? {} : { onSinif: SINIF_ADLARI[t.onSinif] }), aciliyet: ACILIYET_ADLARI[t.aciliyet],
   } });
-  return talepCevabi(db, id);
+  return talepCevabi(db, id, kullanici);
 }
 
 // Kilit, sürüm ve durum sırasıyla: eski sürüm durumdan önce bildirilir.
@@ -158,7 +159,7 @@ export async function siniflandir(db: Db, kullanici: Kullanici, id: number, g: S
     ozet: `Sınıflandırıldı: ${SINIF_ADLARI[g.sinif]}, aciliyet ${ACILIYET_ADLARI[g.aciliyet]}`
       + (farkli && oneri !== null && oneri !== 'planlama' ? ` (önerilen ${SINIF_ADLARI[oneri]} yerine)` : ''),
   });
-  return talepCevabi(db, id);
+  return talepCevabi(db, id, kullanici);
 }
 
 // Talebin parçalarının açık emirleri, stoktaki partileri, yoldaki satırları ve NC programları sahiplerinden okunur.
@@ -189,30 +190,107 @@ export async function etkiAnalizi(db: Db, kullanici: Kullanici, id: number, g: E
     talepId: id, olay: 'etki_analizi', kisiId: kullanici.id, imzaAnlami: null, aciklama: g.aciklama ?? null, ozet: etkiOzeti(etki),
   });
   await s.olayEkle(db, { tur: 'etki_analizi', ilgili: null, kayitNo: t.no, alanlar: { fai: etki.fai } });
-  return talepCevabi(db, id);
+  await kurulBildirimleriAc(db, t, await talebinKurulu(db, { ...t, durum: 'ccb_bekliyor' }));
+  return talepCevabi(db, id, kullanici);
 }
 
+/* ---------------- Kurul: dört birim (4952) ---------------- */
+
+async function kurulKisisi(db: Db, kullanici: Kullanici): Promise<KurulKisisi> {
+  return { id: kullanici.id, sistemYoneticisi: await yoneticiMi(db, kullanici), islemler: kullanici.islemler };
+}
+
+// Yetkililer yalnız kurul beklerken okunur; kapanmış kurulda imzalar yeter.
+async function kurulOku(db: Db, talepler: readonly { id: number; durum: TalepDurumu; acanKisiId: number }[]): Promise<Map<number, KurulBirimDurumu[]>> {
+  const imzalar = await s.kurulImzalari(db, talepler.map((t) => t.id));
+  const yetkiler = talepler.some((t) => talepAdimiUygunMu('ccb', t.durum)) ? await kisilerinVerilenIslemleri(db) : new Map<number, Islem[]>();
+  return new Map(talepler.map((t) => [t.id, kurulDurumu({ ...t, imzalar: imzalar.filter((i) => i.talepId === t.id), yetkiler })]));
+}
+const talebinKurulu = async (db: Db, t: TalepSatiri): Promise<KurulBirimDurumu[]> => (await kurulOku(db, [t])).get(t.id) ?? [];
+
+async function kurulCevabi(db: Db, t: TalepSatiri, kullanici: Kullanici): Promise<KurulSatiri[] | null> {
+  const satirlar = await talebinKurulu(db, t);
+  if (!talepAdimiUygunMu('ccb', t.durum) && satirlar.every((x) => x.imza === null)) return null;
+  const kisi = await kurulKisisi(db, kullanici);
+  const adlar = await kisiAdlari(db, satirlar.flatMap((x) => (x.imza === null ? [] : [x.imza.kisiId])));
+  return satirlar.map((x) => ({
+    birim: x.birim, hal: x.hal, hakkim: kurulHakki(x, kisi, t.acanKisiId),
+    imza: x.imza === null ? null : {
+      kisiId: x.imza.kisiId, kisiAdi: adlar.get(x.imza.kisiId) ?? null, zaman: x.imza.zaman, aciklama: x.imza.aciklama, yerine: x.imza.yerine,
+    },
+  }));
+}
+
+const kurulBildirimiKapat = (db: Db, talepId: number, birim: KurulBirimi): Promise<number> =>
+  bildirimKapat(db, { tur: KURUL_BILDIRIM_TURLERI[birim], kaynakKimlik: String(talepId) });
+async function kurulBildirimleriniKapat(db: Db, talepId: number): Promise<void> {
+  for (const b of KURUL_BIRIMLERI) await kurulBildirimiKapat(db, talepId, b);
+}
+
+// Alıcı birimin o an imzalayabilen yetkilileridir; yetkilisi yoksa talebi açan dışındaki sistem yöneticileri.
+async function kurulBildirimleriAc(db: Db, t: TalepSatiri, satirlar: readonly KurulBirimDurumu[]): Promise<void> {
+  const yetkilisiz = satirlar.some((x) => x.hal === 'yetkilisiz');
+  const yoneticiler = !yetkilisiz ? [] : (await rollerdekiKisiler(db, (await rollerVeBayraklari(db)).filter((r) => r.yonetici).map((r) => r.id)))
+    .filter((id) => !kendiTalebiMi(t.acanKisiId, id));
+  for (const x of satirlar) {
+    if (x.hal !== 'bekliyor' && x.hal !== 'yetkilisiz') continue;
+    const ad = KURUL_BIRIM_ADLARI[x.birim];
+    await bildirimGonder(db, {
+      tur: KURUL_BILDIRIM_TURLERI[x.birim], kayitNo: t.no, baslik: `${t.no}: ${t.baslik}`,
+      metin: x.hal === 'bekliyor' ? `${ad} imzanızı bekliyor.` : `${ad} biriminde yetkili kişi yok; birim adına gerekçe yazarak imzalayın.`,
+      yol: `/degisiklik-yonetimi/degisiklikler/talepler/${String(t.id)}`, kaynakKimlik: String(t.id),
+      yalnizKisiler: true, kisiler: x.hal === 'bekliyor' ? x.yetkililer : yoneticiler,
+    });
+  }
+}
+
+// DY-36: birim imzası. Talep kilitlenir, sonra yetkililer ve imzalar okunur; sürüm istenmez, dört birim aynı anda imzalayabilir.
+// Dördüncü onay talebi ilerletir, ilk ret kapatır; verilmiş imza geri alınmaz ve silinmez.
 export async function ccbKarari(db: Db, kullanici: Kullanici, id: number, g: CcbGovdesi): Promise<TalepCevabi> {
-  const t = await talepAdimi(db, id, g.surum, 'ccb');
-  if (kendiTalebiMi(t.acanKisiId, kullanici.id)) throw yetkiYok('Görevler ayrılığı: talebi açan kişi kendi talebine kurul kararı veremez.');
+  const t = await s.talepKilitle(db, id);
+  if (t === null) throw bulunamadi(TALEP_YOK);
+  if (!talepAdimiUygunMu('ccb', t.durum)) throw cakisma(`Talep bu aşamada (${TALEP_DURUM_ADLARI[t.durum]}) kurul imzasına açık değil.`);
   if (t.sinif === null || t.etki === null) throw new Error('CCB bekleyen talebin sınıfı ya da etki analizi yok.');
+  const kurul = await talebinKurulu(db, t);
+  const kisi = await kurulKisisi(db, kullanici);
+  const engel = kurulImzaEngeli(kurul, g.birim, kisi, t.acanKisiId);
+  if (engel !== null) throw engel.tur === 'cakisma' ? cakisma(engel.ileti) : yetkiYok(engel.ileti);
+  const yerine = kurul.some((x) => x.birim === g.birim && kurulHakki(x, kisi, t.acanKisiId) === 'yerine');
   const aciklama = g.aciklama ?? null;
-  if (g.karar === 'ret') {
-    // Gerekçesiz ret izlenemez; ekranın zorunlu alanı tek başına yetmez.
-    if (aciklama === null) throw dogrulama('Ret gerekçesini yazın.', 'aciklama');
-    await talepYaz(db, t, g.surum, { durum: 'reddedildi' });
-    await s.gecmisEkle(db, { talepId: id, olay: 'ccb_ret', kisiId: kullanici.id, imzaAnlami: imza('ccb_ret'), aciklama, ozet: 'Değişiklik kurulu reddetti' });
-    await s.olayEkle(db, { tur: 'talep_reddedildi', ilgili: null, kayitNo: t.no, alanlar: { gerekce: aciklama } });
-    return talepCevabi(db, id);
+  // Gerekçesiz ret izlenemez; ekranın zorunlu alanı tek başına yetmez.
+  if (aciklama === null && g.karar === 'ret') throw dogrulama(RET_GEREKCESI_ILETISI, 'aciklama');
+  if (aciklama === null && yerine) throw dogrulama(YERINE_GEREKCESI_ILETISI, 'aciklama');
+  await s.kurulImzasiEkle(db, id, { birim: g.birim, karar: g.karar, kisiId: kullanici.id, aciklama, yerine });
+  const imzalayan = `${KURUL_BIRIM_ADLARI[g.birim]}${yerine ? ' adına, birimde yetkili yok' : ''}`;
+  const sonuc = kurulSonucu(await s.kurulImzalari(db, [id]));
+  const gecmis = (olay: GecmisOlayi, ozet: string, imzaAnlami: string | null, not: string | null): Promise<void> =>
+    s.gecmisEkle(db, { talepId: id, olay, kisiId: kullanici.id, imzaAnlami, aciklama: not, ozet });
+  if (sonuc === 'ret') {
+    await talepYaz(db, t, t.surum, { durum: 'reddedildi' });
+    await gecmis('ccb_ret', `Kurul reddetti: ${imzalayan}`, imza('ccb_ret'), aciklama);
+    await s.olayEkle(db, { tur: 'talep_reddedildi', ilgili: null, kayitNo: t.no, alanlar: { birim: KURUL_BIRIM_ADLARI[g.birim], gerekce: aciklama ?? '' } });
+    await kurulBildirimleriniKapat(db, id);
+    return talepCevabi(db, id, kullanici);
+  }
+  await gecmis('ccb_birim_onayi', `Kurul onayı: ${imzalayan}`, imza('ccb_birim_onayi'), aciklama);
+  if (sonuc === null) {
+    await s.talepSurumArtir(db, id);
+    await kurulBildirimiKapat(db, id, g.birim);
+    // İmzalayan başka bir birimin de yetkilisiydi: o birimin görevi kalan yetkililere, kalmadıysa sistem yöneticisine geçer.
+    const etkilenen = new Set(kurul.filter((x) => x.birim !== g.birim && x.yetkililer.includes(kullanici.id)).map((x) => x.birim));
+    if (!yerine && etkilenen.size > 0) {
+      for (const b of etkilenen) await kurulBildirimiKapat(db, id, b);
+      await kurulBildirimleriAc(db, t, (await talebinKurulu(db, t)).filter((x) => etkilenen.has(x.birim)));
+    }
+    return talepCevabi(db, id, kullanici);
   }
   const musteri = musteriOnayiIstenirMi(t.sinif, t.etki.musteriOnayiGerekir);
-  await talepYaz(db, t, g.surum, { durum: musteri ? 'musteri_onayi_bekliyor' : 'onaylandi' });
-  await s.gecmisEkle(db, {
-    talepId: id, olay: 'ccb_onay', kisiId: kullanici.id, imzaAnlami: imza('ccb_onay'), aciklama,
-    ozet: musteri ? 'Değişiklik kurulu onayladı. Müşteri onayı gerekiyor.' : 'Değişiklik kurulu onayladı.',
-  });
+  await talepYaz(db, t, t.surum, { durum: musteri ? 'musteri_onayi_bekliyor' : 'onaylandi' });
+  // Sonuç satırı imza değildir: imzalar birim satırlarındadır.
+  await gecmis('ccb_onay', musteri ? 'Değişiklik kurulu onayladı. Müşteri onayı gerekiyor.' : 'Değişiklik kurulu onayladı.', null, null);
   if (musteri) await s.olayEkle(db, { tur: 'musteri_onayi_istendi', ilgili: null, kayitNo: t.no, alanlar: { sinif: t.sinif } });
-  return talepCevabi(db, id);
+  await kurulBildirimleriniKapat(db, id);
+  return talepCevabi(db, id, kullanici);
 }
 
 // DY-26: açan kişi kararsız talebini gerekçeyle geri çeker; talep kapanır, geçmiş ve olay günlüğü kalır. Yeni işlem yoktur: talep açma işlemi.
@@ -225,7 +303,8 @@ export async function geriCek(db: Db, kullanici: Kullanici, id: number, g: GeriC
   await talepYaz(db, t, g.surum, { durum: 'geri_cekildi' });
   await s.gecmisEkle(db, { talepId: id, olay: 'geri_cekildi', kisiId: kullanici.id, imzaAnlami: null, aciklama: g.aciklama, ozet: 'Talep geri çekildi' });
   await s.olayEkle(db, { tur: 'talep_geri_cekildi', ilgili: null, kayitNo: t.no, alanlar: { gerekce: g.aciklama } });
-  return talepCevabi(db, id);
+  await kurulBildirimleriniKapat(db, id);
+  return talepCevabi(db, id, kullanici);
 }
 
 export async function musteriOnayi(db: Db, kullanici: Kullanici, id: number, g: MusteriOnayiGovdesi): Promise<TalepCevabi> {
@@ -235,7 +314,7 @@ export async function musteriOnayi(db: Db, kullanici: Kullanici, id: number, g: 
     talepId: id, olay: 'musteri_onayi', kisiId: kullanici.id, imzaAnlami: imza('musteri_onayi'), aciklama: g.aciklama ?? null,
     ozet: `Müşteri onayı kaydedildi: ${g.referans}`,
   });
-  return talepCevabi(db, id);
+  return talepCevabi(db, id, kullanici);
 }
 
 export async function emirAc(db: Db, kullanici: Kullanici, id: number, surum: number): Promise<EmirCevabi> {
@@ -869,25 +948,41 @@ const ecnBildirimiKapat = (db: Db, emirId: number, bolum: EcnBolumu): Promise<nu
 
 /* ---------------- Görevlerim ---------------- */
 
+// Talebin bekleyen adımları: kurulda birim başına bir, öteki durumlarda tek adım.
+async function talepAdimlariOku(
+  db: Db, kullanici: Kullanici, talepler: readonly { id: number; durum: TalepDurumu; acanKisiId: number }[],
+): Promise<(t: { id: number; durum: TalepDurumu; acanKisiId: number }) => (GorevAdimi & { benim: boolean })[]> {
+  const kuruldakiler = talepler.filter((t) => talepAdimiUygunMu('ccb', t.durum));
+  const kurullar = kuruldakiler.length === 0 ? new Map<number, KurulBirimDurumu[]>() : await kurulOku(db, kuruldakiler);
+  const kisi = await kurulKisisi(db, kullanici);
+  return (t) => {
+    const kurul = kurullar.get(t.id);
+    if (kurul !== undefined) return kurulGorevleri(kurul, kisi, t.acanKisiId);
+    const g = talepGorevi(t.durum);
+    return g === null ? [] : [{ ...g, benim: benimGorevimMi(g, kullanici.islemler) }];
+  };
+}
+
 export async function gorevlerim(db: Db, kullanici: Kullanici, kapsam: GorevKapsami): Promise<GorevlerimCevabi> {
   const bugun = await s.bugun(db);
   const talepler = await s.acikTalepGorevleri(db);
   const emirler = await s.acikEmirGorevleri(db, MRB_KODU_LISTESI);
   // Ekip bütün bekleyen adımlardır; benim, ekibin işlemi ve kendi talebi kuralıyla süzülmüşüdür. İki sayı da her cevapta.
   const ekip: { satir: GorevSatiri; benim: boolean }[] = [];
+  const talepAdimlari = await talepAdimlariOku(db, kullanici, talepler);
   for (const t of talepler) {
-    const g = talepGorevi(t.durum);
-    if (g === null) continue;
-    ekip.push({
-      satir: { tur: 'talep', id: t.id, no: t.no, baslik: t.baslik, sinif: t.sinif, aciliyet: t.aciliyet, adim: g.adim, islem: g.islem, ...gorevSuresi(t.aciliyet, t.sonAdim ?? bugun, bugun) },
-      benim: benimGorevimMi(g, kullanici.islemler, kendiTalebiMi(t.acanKisiId, kullanici.id)),
-    });
+    for (const g of talepAdimlari(t)) {
+      ekip.push({
+        satir: { tur: 'talep', id: t.id, no: t.no, baslik: t.baslik, sinif: t.sinif, aciliyet: t.aciliyet, adim: g.adim, islem: g.islem, ...gorevSuresi(t.aciliyet, t.sonAdim ?? bugun, bugun) },
+        benim: g.benim,
+      });
+    }
   }
   for (const e of emirler) {
     for (const g of emirGorevleri(e)) {
       ekip.push({
         satir: { tur: 'emir', id: e.id, no: e.no, baslik: e.baslik, sinif: e.sinif, aciliyet: e.aciliyet, adim: g.adim, islem: g.islem, ...gorevSuresi(e.aciliyet, e.sonAdim ?? bugun, bugun) },
-        benim: benimGorevimMi(g, kullanici.islemler, false),
+        benim: benimGorevimMi(g, kullanici.islemler),
       });
     }
     for (const b of e.ecnBekleyen) {
@@ -895,7 +990,7 @@ export async function gorevlerim(db: Db, kullanici: Kullanici, kapsam: GorevKaps
       const g = { adim: `Bildirim, ${ECN_BOLUM_ADLARI[b]}: ${okundu ? 'uyguladım de' : 'okudum de'}`, islem: ECN_BOLUM_ISLEMLERI[b] };
       ekip.push({
         satir: { tur: 'emir', id: e.id, no: e.no, baslik: e.baslik, sinif: e.sinif, aciliyet: e.aciliyet, adim: g.adim, islem: g.islem, ...gorevSuresi(e.aciliyet, e.sonAdim ?? bugun, bugun) },
-        benim: benimGorevimMi(g, kullanici.islemler, false),
+        benim: benimGorevimMi(g, kullanici.islemler),
       });
     }
   }
@@ -984,13 +1079,15 @@ export async function degisiklikler(db: Db, kullanici: Kullanici, q: Degisiklikl
   const etiket = await ogeEtiketleri(db, ogeler.flatMap((o) => [o.eskiRevizyonId, o.yeniRevizyonId].filter((x): x is number => x !== null)
     .map((revizyonId) => ({ malzemeId: o.malzemeId, tur: o.tur, revizyonId }))));
   const satirlar: (DegisiklikSatiri & { sonAdim: string })[] = [];
+  const talepAdimlari = await talepAdimlariOku(db, kullanici, talepler);
   for (const t of talepler) {
-    const g = talepGorevi(t.durum);
+    const adimlar = talepAdimlari(t);
+    const g = adimlar.find((x) => x.benim) ?? adimlar[0] ?? null;
     satirlar.push({
       tur: 'talep', id: t.id, no: t.no, ecnNo: null, baslik: t.baslik, sinif: t.sinif, aciliyet: t.aciliyet, durum: t.durum, durumAdi: TALEP_DURUM_ADLARI[t.durum],
       asama: TALEP_ASAMASI[t.durum], durdu: t.durum === 'reddedildi' || t.durum === 'geri_cekildi',
       malzemeler: talepKalemleri.filter((k) => k.talepId === t.id).map((k) => ozet(k.malzemeId)), ogeler: [],
-      siradaki: g === null ? null : { ...g, benim: benimGorevimMi(g, kullanici.islemler, kendiTalebiMi(t.acanKisiId, kullanici.id)) },
+      siradaki: g,
       ...(g === null ? { yasIsGunu: 0, hedefIsGunu: 1, gecikti: false } : gorevSuresi(t.aciliyet, t.sonAdim, bugun)),
       gecerlilik: null, bekleyenKarar: 0, acilis: t.acilisTarihi, sonAdim: t.sonAdim,
     });
@@ -998,7 +1095,7 @@ export async function degisiklikler(db: Db, kullanici: Kullanici, q: Degisiklikl
   for (const e of emirler) {
     const ecnAdimlari = e.ecnBekleyen.map((b) => ({ adim: `Bildirim, ${ECN_BOLUM_ADLARI[b]}: ${e.ecnOkunan.includes(b) ? 'uyguladım de' : 'okudum de'}`, islem: ECN_BOLUM_ISLEMLERI[b] }));
     const adimlar = [...emirGorevleri(e), ...ecnAdimlari];
-    const benimki = adimlar.find((g) => benimGorevimMi(g, kullanici.islemler, false));
+    const benimki = adimlar.find((g) => benimGorevimMi(g, kullanici.islemler));
     const g = benimki ?? adimlar[0];
     satirlar.push({
       tur: 'emir', id: e.id, no: e.no, ecnNo: e.ecnVar ? ecnNo(e.no) : null, baslik: e.baslik, sinif: e.sinif, aciliyet: e.aciliyet,
@@ -1471,19 +1568,19 @@ export function olaylar(db: Db, q: OlaylarSorgusu): Promise<OlayListeCevabi> {
 /* ---------------- ECO kapısı (3908, dilim 2) ---------------- */
 
 // Rota ve teknik resim sahibi modülde yürürlüğe girerken sorulur; bağı kablolama.ts kurar (bu modül onları ithal ettiğinden).
-// Parçanın ilk revizyonu (önceki yürürlükte yok) serbesttir. Yayına girmiş bir ECO'nun öğesi olmayan revizyon, ECO'yu yayına alan
-// adım bir role verildiyse engellenir; o güne dek geçer ve iç olay günlüğüne "ECO'suz yürürlük" yazılır (3908 a, roller verilince engel).
+// Parçanın ilk revizyonu (önceki yürürlükte yok) serbesttir. Yayına girmiş bir ECO'nun öğesi olmayan revizyon geçer ve iç olay günlüğüne
+// "ECO'suz yürürlük" yazılır. Engel yetkiye bağlı değildir: yayın yetkisinin bir role verilmesi işi durdurmaz (4952).
 // taslakta: engelde hata yerine false döner, revizyon taslak kalır (malzeme kartından eklenen teknik resim, 3937-1 a).
 export interface EcoKapisiGirdisi { tur: 'rota' | 'cizim'; malzemeId: number; revizyonId: number; etiket: string; ilk: boolean; taslakta?: boolean }
 export type EcoKapisi = (db: Db, g: EcoKapisiGirdisi) => Promise<boolean>;
-const ECO_YAYIN_ISLEMI = 'degisiklik-yonetimi.yayinla' satisfies Islem;
 const OGE_ADI = { rota: 'rota', cizim: 'teknik resim' } as const;
 
-// Roller sorusu testte değiştirilebilsin diye kapı ondan kurulur.
-export const ecoKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): EcoKapisi => async (db, g) => {
+// Engel sorusu ayrıdır: kapı ondan kurulur, bugün hiçbir belge türünde durdurmaz.
+const durdurmaz = (): Promise<boolean> => Promise.resolve(false);
+export const ecoKapisiKur = (durdurur: (db: Db) => Promise<boolean>): EcoKapisi => async (db, g) => {
   if (g.ilk) return true;
   if (await s.yayindakiEcoOgesiVarMi(db, { tur: g.tur, malzemeId: g.malzemeId, revizyonId: g.revizyonId })) return true;
-  if (await rollerVerildi(db)) {
+  if (await durdurur(db)) {
     if (g.taslakta === true) return false;
     // Alanı yok: rota ve çizim ekranı iletiyi genel hata olarak gösterir.
     throw dogrulama(`Bu ${OGE_ADI[g.tur]} revizyonu yayına alınmış bir değişiklik emrinde yok; önce Değişiklik Yönetimi'nde değişiklik emri açıp yayına alın.`);
@@ -1492,69 +1589,60 @@ export const ecoKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): EcoKa
   return true;
 };
 
-export const ecoKapisi: EcoKapisi = ecoKapisiKur(ecoAdimiRoldeMi);
+export const ecoKapisi: EcoKapisi = ecoKapisiKur(durdurmaz);
 
 // 3998-3: Proses'in NC onayı ve PFMEA yayını. Karar parçanın kilitli konfigürasyonuna dayanır, 'ilk' bilgisine değil (Risk N1: geçmişte
 // onaylanıp sürüm kaydı olmayan program 'ilk' gelir): öğe kilitte yoksa (parça kilitsiz ya da program/PFMEA henüz konfigürasyonda değil)
 // serbesttir, sonra ECO ile girer. Kilitteyse yayına alınmış bir ECO bu programın bu sürümünü (PFMEA'da bu yayın numarasını) getirmelidir.
-// Roller dağıtılmadan önce geçer, günlüğe yazar (3908 b/a).
+// Getirmiyorsa bugün geçer, günlüğe yazar (4952).
 export interface ProsesKapisiGirdisi { tur: 'nc' | 'pfmea'; malzemeId: number; revizyonId: number; surum: number | null; etiket: string; ilk: boolean }
 export type ProsesKapisi = (db: Db, g: ProsesKapisiGirdisi) => Promise<boolean>;
-export const prosesKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): ProsesKapisi => async (db, g) => {
+export const prosesKapisiKur = (durdurur: (db: Db) => Promise<boolean>): ProsesKapisi => async (db, g) => {
   const tur = g.tur === 'nc' ? 'nc-programi' as const : 'pfmea' as const;
   const kilit = await s.sonKonfigurasyon(db, g.malzemeId);
   if (kilit === null || !kilit.ogeler.some((o) => o.tur === tur && (tur === 'pfmea' || o.revizyonId === g.revizyonId))) return true;
   if (await s.yayindakiEcoOgesiVarMi(db, { tur, malzemeId: g.malzemeId, revizyonId: g.revizyonId, yeniSurum: tur === 'nc-programi' ? g.surum : null })) return true;
-  if (await rollerVerildi(db)) return false;
+  if (await durdurur(db)) return false;
   await s.olayEkle(db, {
     tur: 'kayitsiz_yururluk', ilgili: 'proses', kayitNo: g.etiket,
     alanlar: { malzemeId: String(g.malzemeId), revizyonId: String(g.revizyonId), ...(g.surum === null ? {} : { surum: String(g.surum) }) },
   });
   return true;
 };
-export const prosesKapisi: ProsesKapisi = prosesKapisiKur(ecoAdimiRoldeMi);
+export const prosesKapisi: ProsesKapisi = prosesKapisiKur(durdurmaz);
 
 // 3998-4: Kalite Merkezi'nin kontrol planı yayını. Proses kapısıyla aynı karar: parçanın kilidinde kontrol planı yoksa serbest (sonra ECO ile
 // girer); varsa yayına alınmış bir ECO bu yayın numarasını getirmelidir. Kalite'nin 'ilk' bilgisine bakılmaz (Risk N1).
 // Girdi Kalite Merkezi'nin KontrolPlaniKapisiGirdisi'yle yapıca aynıdır (resimId burada kullanılmaz: revizyon parça başınadır).
 export interface KontrolPlaniKapisiGirdisi { malzemeId: number; resimId: number; revizyon: number; etiket: string; ilk: boolean }
 export type KontrolPlaniKapisi = (db: Db, g: KontrolPlaniKapisiGirdisi) => Promise<boolean>;
-export const kontrolPlaniKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): KontrolPlaniKapisi => async (db, g) => {
+export const kontrolPlaniKapisiKur = (durdurur: (db: Db) => Promise<boolean>): KontrolPlaniKapisi => async (db, g) => {
   const kilit = await s.sonKonfigurasyon(db, g.malzemeId);
   if (kilit === null || !kilit.ogeler.some((o) => o.tur === 'kontrol-plani')) return true;
   if (await s.yayindakiEcoOgesiVarMi(db, { tur: 'kontrol-plani', malzemeId: g.malzemeId, revizyonId: g.revizyon })) return true;
-  if (await rollerVerildi(db)) return false;
+  if (await durdurur(db)) return false;
   await s.olayEkle(db, {
     tur: 'kayitsiz_yururluk', ilgili: 'kalite-merkezi', kayitNo: g.etiket,
     alanlar: { malzemeId: String(g.malzemeId), revizyonId: String(g.revizyon), resimId: String(g.resimId) },
   });
   return true;
 };
-export const kontrolPlaniKapisi: KontrolPlaniKapisi = kontrolPlaniKapisiKur(ecoAdimiRoldeMi);
+export const kontrolPlaniKapisi: KontrolPlaniKapisi = kontrolPlaniKapisiKur(durdurmaz);
 
 // 3998-6-2: Markalama tanımının var olan tanımı yeniden yazması. Proses kapısıyla aynı karar: tanım parçanın kilidinde yoksa serbest (sonra
 // ECO ile girer); kilitteyse yayına alınmış bir ECO bu tanımın bu sürümünü getirmelidir. Markalama'nın 'ilk' bilgisine bakılmaz (Risk N1).
 // Girdi Markalama'nın MarkalamaEcoKapisiGirdisi'yle yapıca aynıdır.
 export interface MarkalamaKapisiGirdisi { malzemeId: number; tanimId: number; surum: number; etiket: string; ilk: boolean }
 export type MarkalamaKapisi = (db: Db, g: MarkalamaKapisiGirdisi) => Promise<boolean>;
-export const markalamaKapisiKur = (rollerVerildi: (db: Db) => Promise<boolean>): MarkalamaKapisi => async (db, g) => {
+export const markalamaKapisiKur = (durdurur: (db: Db) => Promise<boolean>): MarkalamaKapisi => async (db, g) => {
   const kilit = await s.sonKonfigurasyon(db, g.malzemeId);
   if (kilit === null || !kilit.ogeler.some((o) => o.tur === 'markalama-tanimi' && o.revizyonId === g.tanimId)) return true;
   if (await s.yayindakiEcoOgesiVarMi(db, { tur: 'markalama-tanimi', malzemeId: g.malzemeId, revizyonId: g.tanimId, yeniSurum: g.surum })) return true;
-  if (await rollerVerildi(db)) return false;
+  if (await durdurur(db)) return false;
   await s.olayEkle(db, {
     tur: 'kayitsiz_yururluk', ilgili: 'markalama', kayitNo: g.etiket,
     alanlar: { malzemeId: String(g.malzemeId), revizyonId: String(g.tanimId), surum: String(g.surum) },
   });
   return true;
 };
-export const markalamaKapisi: MarkalamaKapisi = markalamaKapisiKur(ecoAdimiRoldeMi);
-
-// Yönetici rolü dışında bir rol ECO yayın adımını taşıyorsa roller verilmiş sayılır. Hem yönetici hem başka rolü olan kişi sayılmaz.
-async function ecoAdimiRoldeMi(db: Db): Promise<boolean> {
-  for (const [kisiId, islemler] of await kisilerinRolIslemleri(db)) {
-    if (!islemler.includes(ECO_YAYIN_ISLEMI)) continue;
-    if (!(await kisininRolleri(db, kisiId)).some((r) => r.yonetici)) return true;
-  }
-  return false;
-}
+export const markalamaKapisi: MarkalamaKapisi = markalamaKapisiKur(durdurmaz);

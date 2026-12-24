@@ -151,6 +151,7 @@ export const ROL_MATRISI: Readonly<Record<YerlesikRol, BeklenenRol>> = {
   satis: rolKur('satis'),
   sevkiyat: rolKur('sevkiyat'),
   takimhane_operatoru: rolKur('takimhane_operatoru'),
+  tasarim: rolKur('tasarim'),
   uretim_muduru: rolKur('uretim_muduru'),
   vardiya_sorumlusu: rolKur('vardiya_sorumlusu'),
 };
@@ -159,7 +160,7 @@ export type RolKodu = keyof typeof ROL_MATRISI | typeof YONETICI_ROLU.kod;
 
 // Hiçbir role verilmez; yalnız bayraklı yönetici yapar.
 export const YALNIZ_YONETICIDE: readonly Islem[] = [
-  'arkon.yonetici', 'denetim.govde-oku', 'finans.onay-ayar', 'guvenlik.oku', 'guvenlik.yonet', 'kisiler.parola-degistir', 'kisiler.rol-yonet',
+  'arkon.yonetici', 'degisiklik-yonetimi.ccb-karar', 'denetim.govde-oku', 'finans.onay-ayar', 'guvenlik.oku', 'guvenlik.yonet', 'kisiler.parola-degistir', 'kisiler.rol-yonet',
   'logo.birim-seti-yaz', 'mesaj.yonet', 'oturum.ortak-cihaz', 'plan.baslamis-diz', 'saglik.ayrinti-oku', 'sayfa.guvenlik', 'sevkiyat.sofor-kimlik-oku', 'sayfa.tezgah-baglantisi', 'smartes.esleme-yaz',
 ];
 

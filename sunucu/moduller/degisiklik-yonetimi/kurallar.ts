@@ -1,6 +1,6 @@
-import { ECN_BOLUMLERI, HEDEF_IS_GUNU, ETKI_DEGERI_ADLARI, kapatilabilirMi, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ECN_BOLUMLERI, KURUL_BIRIMLERI, KURUL_BIRIM_ADLARI, KURUL_BIRIM_ISLEMLERI, HEDEF_IS_GUNU, ETKI_DEGERI_ADLARI, kapatilabilirMi, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
-  Aciliyet, Cevap, EcnBolumu, EmirDurumu, GorevIslemi, HatAsamasi, EtkiAnalizi, FaiTuru, Gecerlilik, KapanisKosulu, KararHedefi, KararKodu, KararModu, KosulHali, OgeTuru, Sinif,
+  Aciliyet, Cevap, EcnBolumu, EmirDurumu, GorevIslemi, HatAsamasi, EtkiAnalizi, FaiTuru, Gecerlilik, KapanisKosulu, KurulBirimi, KurulHakki, KurulHali, KurulKarari, KararHedefi, KararKodu, KararModu, KosulHali, OgeTuru, Sinif,
   BelgeUyumHali, SiniflandirmaSorusu, TalepDurumu, UyumHali,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
@@ -32,7 +32,7 @@ export function emirAdimiUygunMu(adim: keyof typeof EMIR_ADIMLARI, durum: EmirDu
   return (EMIR_ADIMLARI[adim] as readonly EmirDurumu[]).includes(durum);
 }
 
-// DY-3 (1122 a): talebi açan kişi kendi talebine CCB kararı veremez (görevler ayrılığı).
+// DY-3 (1122 a): talebi açan kişi kendi talebine kurul imzası veremez (görevler ayrılığı).
 export const kendiTalebiMi = (acanKisiId: number, kisiId: number): boolean => acanKisiId === kisiId;
 
 // DY-4: etki analizindeki ilk parça şartı sınıftan gelir.
@@ -369,7 +369,8 @@ export function talepGorevi(durum: TalepDurumu): GorevAdimi | null {
   switch (durum) {
     case 'gonderildi': return { adim: 'Talebi sınıflandır', islem: 'degisiklik-yonetimi.siniflandir' };
     case 'analizde': return { adim: 'Etki analizini çalıştır', islem: 'degisiklik-yonetimi.siniflandir' };
-    case 'ccb_bekliyor': return { adim: 'Kurul kararı ver', islem: 'degisiklik-yonetimi.ccb-karar' };
+    // Kurulun adımı birim başınadır (kurulGorevleri).
+    case 'ccb_bekliyor': return null;
     case 'musteri_onayi_bekliyor': return { adim: 'Müşteri onayını kaydet', islem: 'degisiklik-yonetimi.musteri-onayi' };
     case 'onaylandi': return { adim: 'Değişiklik emri aç', islem: 'degisiklik-yonetimi.emir-ac' };
     case 'emir_acildi': case 'reddedildi': case 'geri_cekildi':
@@ -395,9 +396,69 @@ export function emirGorevleri(e: { durum: EmirDurumu; bekleyenKarar: number; bek
   return adimlar;
 }
 
-// DY-19: adım, işlemi olan kişinindir; talebi açana kendi talebinin CCB adımı düşmez (DY-3).
-export function benimGorevimMi(g: GorevAdimi, islemler: readonly string[], kendiTalebi: boolean): boolean {
-  return islemler.includes(g.islem) && !(kendiTalebi && g.islem === 'degisiklik-yonetimi.ccb-karar');
+// DY-19: adım, işlemi olan kişinindir.
+export const benimGorevimMi = (g: GorevAdimi, islemler: readonly string[]): boolean => islemler.includes(g.islem);
+
+/* ---------------- Değişiklik kurulu: dört birim (4952) ---------------- */
+
+export interface KurulImzasi { birim: KurulBirimi; karar: KurulKarari; kisiId: number; zaman: string; aciklama: string | null; yerine: boolean }
+export interface KurulBirimDurumu { birim: KurulBirimi; hal: KurulHali; imza: KurulImzasi | null; yetkililer: readonly number[] }
+export interface KurulKisisi { id: number; sistemYoneticisi: boolean; islemler: readonly string[] }
+
+// DY-37: birimin yetkilisi, birimin işlemini rolünden ya da kişiye verilen ek işlemden taşıyan etkin kişidir (`yetkiler` yönetici bayrağını
+// saymaz). Talebi açan ve bu talepte başka birimin imzasını vermiş kişi sayılmaz; birim adına (yerine) imza kişinin kendi hakkını tüketmez.
+export function kurulDurumu(t: {
+  durum: TalepDurumu; acanKisiId: number; imzalar: readonly KurulImzasi[]; yetkiler: ReadonlyMap<number, readonly string[]>;
+}): KurulBirimDurumu[] {
+  const imzalayan = new Set(t.imzalar.filter((i) => !i.yerine).map((i) => i.kisiId));
+  return KURUL_BIRIMLERI.map((birim) => {
+    const imza = t.imzalar.find((i) => i.birim === birim) ?? null;
+    if (imza !== null) return { birim, hal: imza.karar === 'onay' ? 'onayladi' : 'reddetti', imza, yetkililer: [] };
+    if (t.durum !== TALEP_ADIMLARI.ccb) return { birim, hal: 'imzalanmadi', imza, yetkililer: [] };
+    const yetkililer = [...t.yetkiler].filter(([id, islemler]) =>
+      islemler.includes(KURUL_BIRIM_ISLEMLERI[birim]) && id !== t.acanKisiId && !imzalayan.has(id)).map(([id]) => id);
+    return { birim, hal: yetkililer.length === 0 ? 'yetkilisiz' : 'bekliyor', imza, yetkililer };
+  });
+}
+
+const YERINE_ISLEMI = 'degisiklik-yonetimi.ccb-karar' satisfies DegisiklikYonetimiIslemi;
+
+// DY-38: yetkilisi olan birimi yalnız yetkilisi imzalar; yetkilisi olmayan birim talebi kilitlemez, sistem yöneticisi onun adına imzalar.
+// İşlemin kendisi yetmez, yönetici bayrağı da istenir: ccb-karar daha önce başka bir role verilmiş olabilir.
+export function kurulHakki(s: KurulBirimDurumu, kisi: KurulKisisi, acanKisiId: number): KurulHakki | null {
+  if (kendiTalebiMi(acanKisiId, kisi.id)) return null;
+  if (s.hal === 'bekliyor') return s.yetkililer.includes(kisi.id) ? 'kendi' : null;
+  return s.hal === 'yetkilisiz' && kisi.sistemYoneticisi && kisi.islemler.includes(YERINE_ISLEMI) ? 'yerine' : null;
+}
+
+// İmza neden verilemiyor: imzalı birim çakışmadır, gerisi yetkidir. Hakkı olan kişide null.
+export function kurulImzaEngeli(satirlar: readonly KurulBirimDurumu[], birim: KurulBirimi, kisi: KurulKisisi, acanKisiId: number): { tur: 'cakisma' | 'yetki'; ileti: string } | null {
+  const s = satirlar.find((x) => x.birim === birim);
+  if (s === undefined) throw new Error(`Kurulda olmayan birim: ${birim}`);
+  const ad = KURUL_BIRIM_ADLARI[birim];
+  if (s.imza !== null) return { tur: 'cakisma', ileti: `${ad} bu talebi imzaladı; birim bir kez imzalar.` };
+  if (kurulHakki(s, kisi, acanKisiId) !== null) return null;
+  if (kendiTalebiMi(acanKisiId, kisi.id)) return { tur: 'yetki', ileti: 'Görevler ayrılığı: talebi açan kişi kendi talebine kurul kararı veremez.' };
+  if (satirlar.some((x) => x.imza !== null && !x.imza.yerine && x.imza.kisiId === kisi.id)) {
+    return { tur: 'yetki', ileti: 'Bu talepte başka birim adına imza verdiniz; bir kişi yalnız bir birimin imzasını verir.' };
+  }
+  if (s.hal === 'yetkilisiz') return { tur: 'yetki', ileti: `${ad} biriminde yetkili kişi yok; birim adına yalnız sistem yöneticisi imzalar.` };
+  return { tur: 'yetki', ileti: `${ad} biriminin yetkilisi var; yerine başkası imzalayamaz.` };
+}
+
+// DY-36: kurulun sonucu imzalardan sayılır: biri reddederse ret, dördü onaylarsa onay.
+export function kurulSonucu(imzalar: readonly KurulImzasi[]): KurulKarari | null {
+  if (imzalar.some((i) => i.karar === 'ret')) return 'ret';
+  return KURUL_BIRIMLERI.every((b) => imzalar.some((i) => i.birim === b)) ? 'onay' : null;
+}
+
+// Bekleyen her birim ayrı görevdir; yetkilisi olmayan birimin görevi sistem yöneticisine "adına" diye düşer.
+export function kurulGorevleri(satirlar: readonly KurulBirimDurumu[], kisi: KurulKisisi, acanKisiId: number): (GorevAdimi & { benim: boolean })[] {
+  return satirlar.filter((s) => s.hal === 'bekliyor' || s.hal === 'yetkilisiz').map((s) => ({
+    adim: s.hal === 'bekliyor' ? `Kurul imzası: ${KURUL_BIRIM_ADLARI[s.birim]}` : `Kurul imzası: ${KURUL_BIRIM_ADLARI[s.birim]} adına`,
+    islem: s.hal === 'bekliyor' ? KURUL_BIRIM_ISLEMLERI[s.birim] : YERINE_ISLEMI,
+    benim: kurulHakki(s, kisi, acanKisiId) !== null,
+  }));
 }
 
 // Değişiklik hattının aşaması: açık talep, revizyon, yayın, karar, ilk parça, kapanış. Kapanmış emir ve kapanmış talep hatta yoktur.

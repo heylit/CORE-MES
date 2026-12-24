@@ -4,9 +4,9 @@ import { kapatilabilirMi, sinifGerekcesiGerekir, geriCekilebilirMi } from '#payl
 import {
   asilanKosullar, kararinEmreEtkisi, benimGorevimMi, cevrimIsGunu, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, faiGereksinimi, gorevSuresi, ilkParcaTuru, isGunuFarki,
   ecnBolumOnerisi, ecnTeyitHatasi, gerekceyleKapanirMi, izinliKodlar, kapanisKarari, kapanisKosullari, kararBolumleri, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, seriUyumu, siparisKarariOner, stokKarariOner, talepAdimiUygunMu,
-  talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi, eskiRevizyonuBul, etkiOzeti, yayiniIzlenirMi, ogeEksigi, yeniKonfigurasyon, rotaOgesiEksigi,
+  talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi, eskiRevizyonuBul, etkiOzeti, yayiniIzlenirMi, ogeEksigi, yeniKonfigurasyon, rotaOgesiEksigi, kurulDurumu, kurulGorevleri, kurulHakki, kurulImzaEngeli, kurulSonucu,
 } from './kurallar.ts';
-import type { EtkilenenEmir, EtkiVerisi, KalemTaslagi, Konfigurasyon } from './kurallar.ts';
+import type { EtkilenenEmir, EtkiVerisi, KalemTaslagi, Konfigurasyon, KurulImzasi, KurulKisisi } from './kurallar.ts';
 
 const emir = (ek: Partial<EtkilenenEmir> = {}): EtkilenenEmir => ({
   durum: 'planli', basladi: false, donmus: false, seriAraligi: null, sonUrunu: false, baslangic: '2026-11-10', terminKayar: false, ...ek,
@@ -276,18 +276,46 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.equal(cevrimIsGunu('2026-10-26', '2026-11-06', null), 9);
   });
 
-  test('DY-19: görev adımları ve hat aşaması; açan kişiye kendi CCB görevi düşmez', () => {
-    const ccb = talepGorevi('ccb_bekliyor');
-    assert.equal(ccb?.islem, 'degisiklik-yonetimi.ccb-karar');
+  test('DY-37, DY-38: birim yetkilisi, birim adına imza hakkı ve birim başına görev', () => {
+    const yetkiler = new Map([
+      [1, ['degisiklik-yonetimi.ccb-kalite']], [2, ['degisiklik-yonetimi.ccb-kalite', 'degisiklik-yonetimi.ccb-planlama']], [3, ['degisiklik-yonetimi.ccb-uretim']],
+    ]);
+    const talep = { durum: 'ccb_bekliyor' as const, acanKisiId: 3, yetkiler };
+    const imza = (birim: 'kalite' | 'planlama' | 'uretim' | 'tasarim', kisiId: number, ek: Partial<KurulImzasi> = {}): KurulImzasi =>
+      ({ birim, karar: 'onay', kisiId, zaman: '2026-12-24T05:00:00Z', aciklama: null, yerine: false, ...ek });
+    const hal = (imzalar: KurulImzasi[], durum: 'ccb_bekliyor' | 'reddedildi' = 'ccb_bekliyor') => kurulDurumu({ ...talep, durum, imzalar }).map((x) => x.hal);
+    // Üretimin tek yetkilisi talebi açan; Tasarım'da kimse yok.
+    assert.deepEqual(hal([]), ['bekliyor', 'bekliyor', 'yetkilisiz', 'yetkilisiz']);
+    // Kalite'yi imzalayan 2, Planlama'nın tek yetkilisiydi; birim adına imza ise hakkı tüketmez.
+    assert.deepEqual(hal([imza('kalite', 2)]), ['onayladi', 'yetkilisiz', 'yetkilisiz', 'yetkilisiz']);
+    assert.deepEqual(hal([imza('tasarim', 2, { yerine: true, aciklama: 'ORN- yok' })]), ['bekliyor', 'bekliyor', 'yetkilisiz', 'onayladi']);
+    assert.deepEqual(hal([imza('kalite', 1, { karar: 'ret', aciklama: 'ORN- ret' })], 'reddedildi'), ['reddetti', 'imzalanmadi', 'imzalanmadi', 'imzalanmadi']);
+
+    const kurul = kurulDurumu({ ...talep, imzalar: [imza('kalite', 1)] });
+    const yonetici = { id: 9, sistemYoneticisi: true, islemler: ['degisiklik-yonetimi.ccb-kalite', 'degisiklik-yonetimi.ccb-planlama', 'degisiklik-yonetimi.ccb-karar'] };
+    const haklar = (kisi: KurulKisisi) => kurul.map((x) => kurulHakki(x, kisi, 3));
+    assert.deepEqual(haklar(yonetici), [null, null, 'yerine', 'yerine']);
+    assert.deepEqual(haklar({ ...yonetici, sistemYoneticisi: false }), [null, null, null, null]);
+    assert.deepEqual(haklar({ ...yonetici, id: 3 }), [null, null, null, null]);
+    assert.deepEqual(haklar({ id: 2, sistemYoneticisi: false, islemler: [] }), [null, 'kendi', null, null]);
+    const engel = (birim: 'kalite' | 'planlama' | 'uretim' | 'tasarim', kisi: KurulKisisi) => kurulImzaEngeli(kurul, birim, kisi, 3)?.tur ?? null;
+    assert.deepEqual([engel('kalite', yonetici), engel('planlama', yonetici), engel('uretim', yonetici), engel('uretim', { ...yonetici, id: 3 })], ['cakisma', 'yetki', null, 'yetki']);
+    assert.match(kurulImzaEngeli(kurul, 'planlama', { id: 1, sistemYoneticisi: false, islemler: [] }, 3)?.ileti ?? '', /başka birim adına imza verdiniz/);
+    assert.deepEqual(kurulGorevleri(kurul, yonetici, 3).map((x) => [x.islem, x.benim]), [
+      ['degisiklik-yonetimi.ccb-planlama', false], ['degisiklik-yonetimi.ccb-karar', true], ['degisiklik-yonetimi.ccb-karar', true],
+    ]);
+    assert.deepEqual([kurulSonucu([imza('kalite', 1)]), kurulSonucu([imza('kalite', 1), imza('uretim', 4, { karar: 'ret' })]),
+      kurulSonucu((['kalite', 'planlama', 'uretim', 'tasarim'] as const).map((b, i) => imza(b, i)))], [null, 'ret', 'onay']);
+  });
+
+  test('DY-19: görev adımları ve hat aşaması', () => {
+    // Kurulun adımı birim başınadır: DY-37, DY-38.
+    assert.equal(talepGorevi('ccb_bekliyor'), null);
     assert.equal(talepGorevi('reddedildi'), null);
     assert.equal(talepGorevi('geri_cekildi'), null);
-    // Ekipte görünür, ama açana kendi talebinin CCB adımı düşmez; öteki adım işlemi olanındır.
-    const islemler = ['degisiklik-yonetimi.ccb-karar', 'degisiklik-yonetimi.siniflandir'];
-    if (ccb === null) throw new Error('CCB adımı yok');
-    assert.equal(benimGorevimMi(ccb, islemler, true), false);
-    assert.equal(benimGorevimMi(ccb, islemler, false), true);
-    assert.equal(benimGorevimMi({ adim: 'x', islem: 'degisiklik-yonetimi.kapat' }, islemler, false), false);
-    assert.equal(benimGorevimMi({ adim: 'x', islem: 'degisiklik-yonetimi.siniflandir' }, islemler, true), true);
+    const islemler = ['degisiklik-yonetimi.siniflandir'];
+    assert.equal(benimGorevimMi({ adim: 'x', islem: 'degisiklik-yonetimi.kapat' }, islemler), false);
+    assert.equal(benimGorevimMi({ adim: 'x', islem: 'degisiklik-yonetimi.siniflandir' }, islemler), true);
     assert.deepEqual(emirGorevleri({ durum: 'karar', bekleyenKarar: 2, bekleyenMrb: 1, bekleyenFai: 0 }).map((g) => g.islem), [
       'degisiklik-yonetimi.karar-ver', 'degisiklik-yonetimi.mrb-karar',
     ]);

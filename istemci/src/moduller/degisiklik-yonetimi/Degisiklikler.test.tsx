@@ -17,7 +17,7 @@ const LISTE: DegisiklikListeCevabi = {
     }),
     satir({
       tur: 'talep', id: 7, no: 'ECR-0007', baslik: 'Delik pahı', durum: 'ccb_bekliyor', durumAdi: 'Kurul kararı', asama: 2,
-      malzemeler: [{ malzemeId: 12, kod: null, ad: null }], siradaki: { adim: 'Kurul kararı ver', islem: 'degisiklik-yonetimi.ccb-karar', benim: false },
+      malzemeler: [{ malzemeId: 12, kod: null, ad: null }], siradaki: { adim: 'Kurul imzası: Üretim', islem: 'degisiklik-yonetimi.ccb-uretim', benim: false },
     }),
   ],
   toplam: 2, sayfa: 1, sayfaBoyu: 50, sayilar: { hepsi: 2, benim: 1, geciken: 1 },
@@ -60,7 +60,7 @@ describe('Değişiklikler (3908 tek liste)', () => {
     const tablo = await screen.findByRole('table', { name: 'Değişiklikler' });
     fireEvent.click(within(tablo).getByText('ECR-0007'));
     const panel = await screen.findByRole('region', { name: 'ECR-0007 özeti' });
-    expect(within(panel).getByText(/Sıradaki: Kurul kararı ver/)).toBeTruthy();
+    expect(within(panel).getByText(/Sıradaki: Kurul imzası: Üretim/)).toBeTruthy();
     expect(within(panel).getByText(/Bu adım başka rolde/)).toBeTruthy();
     expect(await within(panel).findByText(/Yok|Talep alınamadı/)).toBeTruthy();
   });

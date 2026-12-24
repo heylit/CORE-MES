@@ -179,6 +179,7 @@ describe('Malzemeler rol dağılımı (gerçek PostgreSQL, gerçek giriş)', () 
     satin_alma_muduru: YAZAR,
     uretim_muduru: { ...HIC, sayfa: true },
     proses_muhendisi: { ...HIC, sayfa: true },
+    tasarim: HIC,
     takimhane_operatoru: HIC,
   };
 

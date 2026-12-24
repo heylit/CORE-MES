@@ -1,6 +1,6 @@
 import { uc } from '#cekirdek/uc.ts';
 import { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
-import { ECN_BOLUM_ISLEMLERI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ECN_BOLUM_ISLEMLERI, KURUL_BIRIM_ISLEMLERI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import {
   ccbGovdesi, etkiAnaliziGovdesi, degisiklikListeCevabi, degisikliklerSorgusu, etkiOnizlemeCevabi, etkiOnizlemeSorgusu, ogeAdaylariCevabi, ecnTeyitGovdesi, emirCevabi, geriCekGovdesi, emirListeCevabi, emirlerSorgusu, faiOnayGovdesi, geriGonderGovdesi, gorevlerimCevabi, gorevlerimSorgusu, idParametresi,
   izlenebilirlikCevabi, izlenebilirlikSorgusu, kalemKaydetGovdesi, kapatGovdesi, kararGovdesi, konfigurasyonCevabi, malzemeParametresi,
@@ -13,12 +13,14 @@ import {
   talepleriListele, taslakAc, topluKarar, yayinaGonder, yayinla,
 } from './servis.ts';
 
-// Okuma modülün işlemlerinden biriyle açılır (S0 uç listesi); her adım kendi işlemini ister (1122 a). Aşama 1'de işlemler yalnız yöneticide.
+// Okuma modülün işlemlerinden biriyle açılır (S0 uç listesi; yalnız görecek role degisiklik-yonetimi.oku); her adım kendi işlemini ister (1122 a).
 const [ilk, ...diger] = DEGISIKLIK_YONETIMI_ISLEMLERI;
 const OKUMA = { biri: [ilk, ...diger] } as const;
 const KOK = '/degisiklik-yonetimi';
 // ECN teyidi (3832): uca bölüm işlemlerinden biri yeter; gövdedeki bölümün işlemini servis ayrıca ister.
 const ECN_TEYIDI = { biri: [ECN_BOLUM_ISLEMLERI.uretim, ECN_BOLUM_ISLEMLERI.kalite, ECN_BOLUM_ISLEMLERI.takimhane, ECN_BOLUM_ISLEMLERI.satin_alma, ECN_BOLUM_ISLEMLERI.depo] } as const;
+// Kurul imzası (4952): uca birim işlemlerinden biri yeter; gövdedeki birimin yetkilisi olmayı servis ister.
+const KURUL_IMZASI = { biri: [KURUL_BIRIM_ISLEMLERI.kalite, KURUL_BIRIM_ISLEMLERI.planlama, KURUL_BIRIM_ISLEMLERI.uretim, KURUL_BIRIM_ISLEMLERI.tasarim, 'degisiklik-yonetimi.ccb-karar'] } as const;
 
 export const uclar = [
   uc({
@@ -32,7 +34,7 @@ export const uclar = [
   }),
   uc({
     yontem: 'GET', yol: `${KOK}/talepler/:id`, yetki: OKUMA, parametre: idParametresi, cevap: talepCevabi,
-    isle: ({ db, parametre }) => talepOku(db, parametre.id),
+    isle: ({ db, kullanici, parametre }) => talepOku(db, parametre.id, kullanici),
   }),
   uc({
     yontem: 'GET', yol: `${KOK}/parca-adaylari`, yetki: 'degisiklik-yonetimi.talep-ac', sorgu: parcaAdaylariSorgusu, cevap: parcaAdaylariCevabi,
@@ -52,7 +54,7 @@ export const uclar = [
     cevap: talepCevabi, isle: ({ db, kullanici, parametre, govde }) => etkiAnalizi(db, kullanici, parametre.id, govde),
   }),
   uc({
-    yontem: 'POST', yol: `${KOK}/talepler/:id/ccb`, yetki: 'degisiklik-yonetimi.ccb-karar', parametre: idParametresi, govde: ccbGovdesi,
+    yontem: 'POST', yol: `${KOK}/talepler/:id/ccb`, yetki: KURUL_IMZASI, parametre: idParametresi, govde: ccbGovdesi,
     cevap: talepCevabi, isle: ({ db, kullanici, parametre, govde }) => ccbKarari(db, kullanici, parametre.id, govde),
   }),
   // DY-26: yeni işlem yok; talep açma işlemi ve servis "yalnız açan" kuralı.

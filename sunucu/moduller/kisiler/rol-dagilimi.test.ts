@@ -99,6 +99,7 @@ describe('rol dağılımı: Arkon rolleri, bakım rolü ve malzeme tanım yetkis
     satin_alma_muduru: { arkon: null, tanim: false, yansima: false, yeniden: false },
     uretim_muduru: { arkon: 'lead', tanim: false, yansima: true, yeniden: true },
     proses_muhendisi: { arkon: null, tanim: false, yansima: false, yeniden: false },
+    tasarim: { arkon: null, tanim: false, yansima: false, yeniden: false },
     takimhane_operatoru: { arkon: null, tanim: false, yansima: false, yeniden: false },
   };
   // Kişinin Arkon rolünü belirleyen işlemler; `arkon.yansima-oku` liste okuma işlemidir, Arkon rolü değildir.
@@ -345,7 +346,7 @@ describe('rol dağılımı: Arkon rolleri, bakım rolü ve malzeme tanım yetkis
     }
   });
 
-  // Yapan ile onaylayan ayrı (kullanıcı kararı 3277-4 a): ayna testi göç, beklenti ve belgenin eşitliğine bakar; üçü birlikte
+  // Yapan ile onaylayan ayrı (kullanıcı kararı 3277-4 a; sınıflandırma ve emir açma 4952 S2 a ile verildi): ayna testi göç, beklenti ve belgenin eşitliğine bakar; üçü birlikte
   // değişirse yeşil kalır. Bu test dağılımın kendisini göçün kurduğu veritabanından ölçer.
   // Tek istisna (kullanıcı kararı 3269-3 b): proje görevinin kontrolü (projeler.gorev-kontrol). Kişi yalnız kendisine atanan
   // kontrolü onaylar; rota, şartname ve değişiklik onayları yine taşınmaz.
@@ -356,12 +357,14 @@ describe('rol dağılımı: Arkon rolleri, bakım rolü ve malzeme tanım yetkis
     const yazar = [
       'rota.taslak-ac', 'rota.revizyon-yaz', 'rota.onaya-gonder', 'rota.talimat-yaz', 'rota.sartname-yaz', 'rota.sure-kabul',
       'cnc-kurulum.yaz', 'degisiklik-yonetimi.talep-ac', 'degisiklik-yonetimi.revizyon-hazirla',
+      'degisiklik-yonetimi.siniflandir', 'degisiklik-yonetimi.emir-ac',
       'projeler.gorev-isle', 'projeler.gorev-kontrol', 'sayfa.proje-gorevlerim',
     ];
     const tasimaz = [
       'rota.onayla', 'rota.sartname-yayinla', 'rota.emre-kopyala', 'cnc-kurulum.hazirlik-onayla',
       'kalite-merkezi.yaz', 'kalite-merkezi.onayla',
-      'degisiklik-yonetimi.siniflandir', 'degisiklik-yonetimi.ccb-karar', 'degisiklik-yonetimi.karar-ver',
+      'degisiklik-yonetimi.ccb-karar', 'degisiklik-yonetimi.ccb-kalite', 'degisiklik-yonetimi.ccb-planlama', 'degisiklik-yonetimi.ccb-uretim',
+      'degisiklik-yonetimi.ccb-tasarim', 'degisiklik-yonetimi.karar-ver',
       'degisiklik-yonetimi.mrb-karar', 'degisiklik-yonetimi.fai-onayla', 'degisiklik-yonetimi.musteri-onayi',
       'degisiklik-yonetimi.yayinla', 'degisiklik-yonetimi.kapat',
     ];

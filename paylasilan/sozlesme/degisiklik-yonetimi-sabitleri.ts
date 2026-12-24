@@ -132,6 +132,32 @@ export const ECN_BILDIRIM_TURLERI = {
   uretim: 'degisiklik-yonetimi.ecn-uretim', kalite: 'degisiklik-yonetimi.ecn-kalite', takimhane: 'degisiklik-yonetimi.ecn-takimhane',
   satin_alma: 'degisiklik-yonetimi.ecn-satin-alma', depo: 'degisiklik-yonetimi.ecn-depo',
 } as const satisfies Record<EcnBolumu, `degisiklik-yonetimi.ecn-${string}`>;
+// Değişiklik kurulu (4952): dört birim ayrı imzalar, sıra yoktur; biri reddederse talep kapanır.
+export const KURUL_BIRIMLERI = ['kalite', 'planlama', 'uretim', 'tasarim'] as const;
+export type KurulBirimi = (typeof KURUL_BIRIMLERI)[number];
+export const KURUL_BIRIM_ADLARI: Readonly<Record<KurulBirimi, string>> = {
+  kalite: 'Kalite ve Süreç', planlama: 'Proje ve Planlama', uretim: 'Üretim', tasarim: 'Tasarım',
+};
+export const KURUL_BIRIM_ISLEMLERI = {
+  kalite: 'degisiklik-yonetimi.ccb-kalite', planlama: 'degisiklik-yonetimi.ccb-planlama',
+  uretim: 'degisiklik-yonetimi.ccb-uretim', tasarim: 'degisiklik-yonetimi.ccb-tasarim',
+} as const satisfies Record<KurulBirimi, `degisiklik-yonetimi.ccb-${string}`>;
+export const KURUL_BILDIRIM_TURLERI = {
+  kalite: 'degisiklik-yonetimi.kurul-kalite', planlama: 'degisiklik-yonetimi.kurul-planlama',
+  uretim: 'degisiklik-yonetimi.kurul-uretim', tasarim: 'degisiklik-yonetimi.kurul-tasarim',
+} as const satisfies Record<KurulBirimi, `degisiklik-yonetimi.kurul-${string}`>;
+export const KURUL_KARARLARI = ['onay', 'ret'] as const;
+export type KurulKarari = (typeof KURUL_KARARLARI)[number];
+export const KURUL_HAKLARI = ['kendi', 'yerine'] as const;
+export type KurulHakki = (typeof KURUL_HAKLARI)[number];
+// yetkilisiz: birimde bu talebi imzalayabilecek kişi yok. imzalanmadi: kurul bitti, birim imza vermeden kaldı.
+export const KURUL_HALLERI = ['onayladi', 'reddetti', 'bekliyor', 'yetkilisiz', 'imzalanmadi'] as const;
+export type KurulHali = (typeof KURUL_HALLERI)[number];
+export const KURUL_HALI_ADLARI: Readonly<Record<KurulHali, string>> = {
+  onayladi: 'Onayladı', reddetti: 'Reddetti', bekliyor: 'Bekliyor', yetkilisiz: 'Yetkili kişi yok', imzalanmadi: 'İmzalanmadı',
+};
+export const RET_GEREKCESI_ILETISI = 'Ret gerekçesini yazın.';
+export const YERINE_GEREKCESI_ILETISI = 'Yetkilisi olmayan birim adına imzalıyorsunuz; gerekçeyi yazın.';
 export const ECN_ADIMLARI = ['okudum', 'uyguladim'] as const;
 export const ECN_TEYIT_HALLERI = ['bekliyor', 'okundu', 'uygulandi'] as const;
 export const ECN_TEYIT_HALI_ADLARI: Readonly<Record<(typeof ECN_TEYIT_HALLERI)[number], string>> = {
@@ -145,9 +171,11 @@ export const GECMIS_OLAYLARI = [
   'talep_gonderildi', 'siniflandirildi', 'etki_analizi', 'ccb_onay', 'ccb_ret', 'musteri_onayi', 'emir_acildi', 'taslak_acildi',
   'kalem_kaydedildi', 'yayina_gonderildi', 'geri_gonderildi', 'yayinlandi', 'karar', 'mrb_karar', 'toplu_karar', 'karar_ertelendi',
   'kararlar_tamam', 'fai_onaylandi', 'fai_tamam', 'kapandi', 'geri_cekildi', 'ecn_okundu', 'ecn_uygulandi',
+  'ccb_birim_onayi',
 ] as const;
 export const IMZA_ANLAMLARI = {
   ccb_onay: 'Değişikliği onaylıyorum',
+  ccb_birim_onayi: 'Değişikliği birim adına onaylıyorum',
   ccb_ret: 'Reddediyorum',
   musteri_onayi: 'Müşteri onay belgesini doğruladım',
   yayinlandi: 'Yayın ve geçerliliği onaylıyorum',
@@ -204,6 +232,7 @@ export const GOREV_ISLEMLERI = [
   'degisiklik-yonetimi.siniflandir', 'degisiklik-yonetimi.ccb-karar', 'degisiklik-yonetimi.musteri-onayi', 'degisiklik-yonetimi.emir-ac',
   'degisiklik-yonetimi.revizyon-hazirla', 'degisiklik-yonetimi.yayinla', 'degisiklik-yonetimi.karar-ver', 'degisiklik-yonetimi.mrb-karar',
   'degisiklik-yonetimi.fai-onayla', 'degisiklik-yonetimi.kapat',
+  'degisiklik-yonetimi.ccb-kalite', 'degisiklik-yonetimi.ccb-planlama', 'degisiklik-yonetimi.ccb-uretim', 'degisiklik-yonetimi.ccb-tasarim',
   'degisiklik-yonetimi.ecn-teyit-uretim', 'degisiklik-yonetimi.ecn-teyit-kalite', 'degisiklik-yonetimi.ecn-teyit-takimhane',
   'degisiklik-yonetimi.ecn-teyit-satin-alma', 'degisiklik-yonetimi.ecn-teyit-depo',
 ] as const;

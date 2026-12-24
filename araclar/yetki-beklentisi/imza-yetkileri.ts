@@ -23,6 +23,7 @@ export const IMZA_YETKILERI: RolParcasi = {
   satis: ['sayfa.imza-yetkileri'],
   sevkiyat: ['sayfa.imza-yetkileri'],
   takimhane_operatoru: ['sayfa.imza-yetkileri'],
+  tasarim: ['sayfa.imza-yetkileri'],
   uretim_muduru: ['sayfa.imza-yetkileri'],
   vardiya_sorumlusu: ['sayfa.imza-yetkileri'],
 };

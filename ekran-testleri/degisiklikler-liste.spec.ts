@@ -20,7 +20,7 @@ const LISTE = {
     }),
     satir({
       tur: 'talep', id: 58, no: 'ECR-0058', baslik: 'Cıvata deliği Ø9 → Ø9,5', durum: 'ccb_bekliyor', durumAdi: 'Kurul kararı', asama: 2, aciliyet: 'yuksek',
-      malzemeler: [malzeme(2, 'ORN-2210')], siradaki: { adim: 'Kurul kararı ver', islem: 'degisiklik-yonetimi.ccb-karar', benim: true },
+      malzemeler: [malzeme(2, 'ORN-2210')], siradaki: { adim: 'Kurul imzası: Kalite ve Süreç', islem: 'degisiklik-yonetimi.ccb-kalite', benim: true },
       yasIsGunu: 6, hedefIsGunu: 3, gecikti: true,
     }),
     satir({

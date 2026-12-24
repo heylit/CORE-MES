@@ -14,3 +14,6 @@ Koddan okunamayanlar: neden, vazgeçilen yol, tuzak. En çok 30 satır.
 - Seri listesi ucu satırsız ve toplamı null döner: seri kaydı (markalama) bağlı değil; sıfır uydurulmaz.
 - Vazgeçilen yol: karar önerisini istemcide hesaplamak; izinli kodlar satıra yazılır ki kısıt (`_verilen_izinli`) veritabanında da tutsun.
 - Hata gövdesi düzdür (`{ kod, mesaj, alan }`); doğrulama 400, iş kuralı ihlali de `dogrulama` ile 400.
+- Kurul imzaları ayrı tablodadır, talebin gecmis'ine de satır düşer; dördüncü imzanın `ccb_onay` satırı sonuçtur, imza anlamı taşımaz. Göçten önce tek kararla kapanan talepte imza satırı yoktur ve uydurulmaz (`kurul: null`).
+- Kurul imzası sürüm istemez: birimler aynı anda imzalar, birinin imzası öbürünün ekranını eskitmesin. Yarışı talep satırının kilidi ve teklikler çözer; imza yine sürümü artırır ki geri çekme eski ekranla geçmesin.
+- Yetkilisi olmayan birime sonradan yetkili atanınca bildirim gitmez; görev listesi hakkı o an okuduğu için iş onun listesinde görünür.

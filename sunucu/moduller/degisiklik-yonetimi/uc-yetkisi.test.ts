@@ -24,7 +24,10 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /degisiklik-yonetimi/talepler/ac': 'degisiklik-yonetimi.talep-ac',
   'POST /degisiklik-yonetimi/talepler/:id/siniflandir': 'degisiklik-yonetimi.siniflandir',
   'POST /degisiklik-yonetimi/talepler/:id/etki-analizi': 'degisiklik-yonetimi.siniflandir',
-  'POST /degisiklik-yonetimi/talepler/:id/ccb': 'degisiklik-yonetimi.ccb-karar',
+  // 4952: birim işlemlerinden biri uca girer; gövdedeki birimin yetkilisi olmayı servis ayrıca ister (kurul.test.ts).
+  'POST /degisiklik-yonetimi/talepler/:id/ccb': {
+    biri: ['degisiklik-yonetimi.ccb-kalite', 'degisiklik-yonetimi.ccb-planlama', 'degisiklik-yonetimi.ccb-uretim', 'degisiklik-yonetimi.ccb-tasarim', 'degisiklik-yonetimi.ccb-karar'],
+  },
   'POST /degisiklik-yonetimi/talepler/:id/geri-cek': 'degisiklik-yonetimi.talep-ac',
   'POST /degisiklik-yonetimi/talepler/:id/musteri-onayi': 'degisiklik-yonetimi.musteri-onayi',
   'POST /degisiklik-yonetimi/talepler/:id/emir-ac': 'degisiklik-yonetimi.emir-ac',

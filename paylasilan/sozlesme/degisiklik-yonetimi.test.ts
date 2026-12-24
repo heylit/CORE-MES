@@ -44,8 +44,11 @@ test('komut gövdeleri sürüm ister; fazla alan reddedilir', () => {
   assert.equal(gecer(siniflandirGovdesi, { sinif: 'P1', aciliyet: 'yuksek', cevaplar, surum: 1 }), true);
   assert.equal(gecer(siniflandirGovdesi, { sinif: 'P1', aciliyet: 'yuksek', cevaplar }), false);
   assert.equal(gecer(siniflandirGovdesi, { sinif: 'P1', aciliyet: 'yuksek', cevaplar: { ...cevaplar, cizim: 'belki' }, surum: 1 }), false);
-  assert.equal(gecer(ccbGovdesi, { karar: 'onay', surum: 2 }), true);
-  assert.equal(gecer(ccbGovdesi, { karar: 'beklet', surum: 2 }), false);
+  assert.equal(gecer(ccbGovdesi, { birim: 'kalite', karar: 'onay' }), true);
+  assert.equal(gecer(ccbGovdesi, { birim: 'kalite', karar: 'beklet' }), false);
+  assert.equal(gecer(ccbGovdesi, { birim: 'satis', karar: 'onay' }), false);
+  // Birimsiz eski tek imza gövdesi geçmez.
+  assert.equal(gecer(ccbGovdesi, { karar: 'onay', surum: 2 }), false);
   assert.equal(gecer(musteriOnayiGovdesi, { referans: '  ', surum: 1 }), false);
   assert.equal(gecer(geriGonderGovdesi, { aciklama: ' ', surum: 1 }), false);
   assert.equal(gecer(kalemKaydetGovdesi, {
@@ -74,7 +77,7 @@ test('cevaplar: bağlı olmayan modül alanları null olabilir', () => {
   assert.equal(gecer(talepCevabi, {
     id: 1, no: 'T-1', baslik: 'x', aciklama: null, onSinif: null, sinif: null, aciliyet: 'normal', durum: 'gonderildi',
     malzemeler: [{ malzemeId: 3, kod: null, ad: null, cizimRevizyonu: null, tasarimOtoritesi: null, sozlesmeKonfigurasyonu: null, kullanimYeri: null }],
-    cevaplar: null, musteriReferansi: null, acan: kisi, emirId: null,
+    cevaplar: null, musteriReferansi: null, acan: kisi, emirId: null, kurul: null,
     gecmis: [{ ...kisi, olay: 'talep_gonderildi', imzaAnlami: null, aciklama: null, ozet: 'Talep gönderildi' }], surum: 1,
     etki: {
       zaman: kisi.zaman, ustParcalar: null, emirler: null, stok: null, sahada: null, ncProgramlari: null, fai: 'gerekmez',
