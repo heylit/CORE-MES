@@ -461,7 +461,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
 
   /* paketler */
   const pkgsRef = useRef<Record<string, Pkg>>({});
-  const live = useRef<{ o?: Is; call?: Cagri | null; sendSample?: (g: NumuneGonderimi) => Promise<void>; startCall?: (c: (typeof CAGRI_EKIPLERI)[number], note?: string) => void; mcData?: (m: Ileti) => void }>({});
+  const live = useRef<{ o?: Is; isler?: readonly Is[]; call?: Cagri | null; sendSample?: (g: NumuneGonderimi) => Promise<void>; startCall?: (c: (typeof CAGRI_EKIPLERI)[number], note?: string) => void; mcData?: (m: Ileti) => void }>({});
   const kuyruktanAcilan = useRef(new Set<string>());
   const loadPkgs = async (msg?: Ileti) => {
     // Kuyruk paketlerden önce okunur: kayıt iki okuma arasında giderse CORE'un sayısında ya da burada görünür, ikisinden de düşmez.
@@ -1079,33 +1079,37 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   }, [o.pkg, dueKey]);
   // Eski ekranda olduğu gibi tek bildirim: görüntüleyicinin ölçüm iletisi "Geri al" ile birlikte verilir.
   const olcumGeri = useRef<(() => void) | null>(null);
+  // Teknik resim bu işlevleri saklar: işin o anki hâli basışta okunur, yoksa belgeye eski sayı yazılır. İş değişmişse de kendi işine yazar.
+  const guncelIs = (): Is => live.current.isler?.find((x) => siraAnahtari(x) === siraAnahtari(o)) ?? o;
+  const isiDegistir = (p: Partial<Is>, ping: string) => {
+    islerYaz((l) => l.map((x) => (siraAnahtari(x) === siraAnahtari(o) ? { ...x, ...p } : x)));
+    saveResult({ ...guncelIs(), ...p }, ping);
+  };
   const olcuIziEkle = (id: number, v: number | string, neden: OlcuIzi['neden']) => {
     const pkg = o.pkg;
     if (!pkg || pv) return;
     const iz: OlcuIzi = { olcu: id, ad: pkg.plan.find((p) => p.id === id)?.nom ?? '', v, neden, surum: pkg.version, by: ME, at: Date.now() };
     olcuIzleri.current.set(pkg.id, { ...olcuIzleri.current.get(pkg.id), [`iz-${iz.at.toString(36)}-${Math.random().toString(36).slice(2, 9)}`]: iz });
   };
-  const olcuDuzeltildi = (id: number, ilk: number | string) => { olcuIziEkle(id, ilk, 'yanlis-yazim'); saveResult(o, 'result'); };
+  const olcuDuzeltildi = (id: number, ilk: number | string) => { olcuIziEkle(id, ilk, 'yanlis-yazim'); saveResult(guncelIs(), 'result'); };
   const olcumYaz = (m: Record<number, Meas>) => {
     const pkg = o.pkg;
     if (!pkg) return;
     const nm: Record<string, Meas> = { ...m };
+    const guncel = guncelIs();
     for (const k of Object.keys(nm)) {
       const x = nm[k];
       if (!x || x.cnt != null) continue;
-      nm[k] = { ...x, cnt: o.good, who: 'op', by: ME };
+      nm[k] = { ...x, cnt: guncel.good, who: 'op', by: ME };
       shiftRef.current[x.ok ? 'mOk' : 'mNok']++;
       const b = pkg.plan.find((p) => String(p.id) === k);
       if (!pv && b) {
-        const kayit = { v: x.v, ok: x.ok, cnt: o.good }, wc = ist.wc || null;
+        const kayit = { v: x.v, ok: x.ok, cnt: guncel.good }, wc = ist.wc || null;
         void import('../kalite/index.tsx').then(({ olcumKaydi }) => depo.Log.add('meas', olcumKaydi(pkg, b, kayit, wc, { src: 'op', orderNo: o.no, machine: MACHINE })));
       }
     }
-    const once = o.meas || {};
-    const yaz = (meas: Record<string, Meas>) => {
-      islerYaz((l) => l.map((x, i) => (i === aiRef.current ? { ...x, meas } : x)));
-      saveResult({ ...o, meas }, 'result');
-    };
+    const once = guncel.meas || {};
+    const yaz = (meas: Record<string, Meas>) => { isiDegistir({ meas }, 'result'); };
     // Listeyi sıfırlamak da kaydedilmiş ölçüyü geri almaktır.
     for (const [k, x] of Object.entries(once)) if (!(k in nm)) olcuIziEkle(Number(k), x.v, 'geri-alindi');
     yaz(nm);
@@ -1119,9 +1123,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   };
   const notBirak = (n: { x: number; y: number; text: string }) => {
     const pin = { id: 'p' + Date.now(), by: ME + ' · ' + MACHINE, at: Date.now(), status: 'open' as const, ...n };
-    const pins = [...(o.pins || []), pin];
-    islerYaz((l) => l.map((x, i) => (i === aiRef.current ? { ...x, pins } : x)));
-    saveResult({ ...o, pins }, 'feedback');
+    isiDegistir({ pins: [...(guncelIs().pins || []), pin] }, 'feedback');
     say('Not hazırlığa gönderildi', 'flag', 'hazard');
   };
   const aletler = ayarlar.olcuAletleri;
@@ -1771,7 +1773,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Gönderilmeyi bekleyen sayım varken CORE'un sayısı ekrandakinden geridedir; düşme o kayıtlardan sonra istenir.
   const sayilmisEngeli = (): string | null => (!yetkiVar('prod.fix') ? 'Sayım düzeltme yetkin yok'
     : depo.status().pending > 0 || !depo.status().online ? 'Bekleyen sayım gidince açılır' : null);
-  const sayilmisParca = hataliTmi && eylemGorunur('sayim-eksi', opT, yetkiVar, pv) ? { iyi: o.good, engel: sayilmisEngeli() } : null;
+  const sayilmisParca = hataliTmi && !pv ? { iyi: o.good, engel: sayilmisEngeli() } : null;
   // Hatalı kaydı tekrar korumalıdır: cevabı kaybolan gönderim aynı kimlikle yinelenir, ikinci kol açılmaz. Ret metni TMI'nindir.
   const hataliEtiketi = useHataliEtiketi();
   const hataliGonder = (g: HataliGirdisi, gerekceli = false) => {
@@ -1949,7 +1951,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     say('Çağrı kapatıldı', 'check', 'run');
   };
   live.current = {
-    sendSample, startCall, o, call,
+    sendSample, startCall, o, isler, call,
     // Makine veri toplayıcısından (sunucu) gelen sayım ve durum: sunucuda src 'auto' olarak zaten kaydedildi.
     mcData: (m) => {
       const delta = Number(m['delta']) || 0;

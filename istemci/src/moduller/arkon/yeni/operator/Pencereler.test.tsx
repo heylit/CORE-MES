@@ -118,6 +118,15 @@ describe('Hatalı parça (1034)', () => {
     expect(hataliIstegi({ id: 'tmi-ie-70', tmi: { emirId: 7 } } as Parameters<typeof hataliIstegi>[0], giden[1]!)?.govde).toMatchObject({ saglamdan: true });
   });
 
+  it('4870: lot sorusu pencere yeniden açılınca sorulsa da "İyi sayılmıştı" seçimi taşınır', () => {
+    const giden: HataliGirdisi[] = [];
+    render(<HataliPenceresi nedenler={nedenler} enCok={2} sayilmis={{ iyi: 4, engel: null }} lotlar={[{ id: 5, lotNo: 'UL-2600001', kalan: 3 }]} ilk={{ kod: 'TK', adet: 1, aciklama: null, saglamdan: true }}
+      yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />);
+    fireEvent.click(screen.getByRole('radio', { name: /UL-2600001/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Kaliteye ayır/ }));
+    expect(giden).toEqual([{ kod: 'TK', adet: 1, aciklama: null, lotId: 5, saglamdan: true }]);
+  });
+
   it('4870: sayılmış seçeneği engelliyse kapalıdır ve nedeni yazar; hiç iyi sayılmamışsa soru yoktur', () => {
     const giden: HataliGirdisi[] = [];
     const pencere = (iyi: number) => <HataliPenceresi nedenler={nedenler} enCok={0} sayilmis={{ iyi, engel: 'Bekleyen sayım gidince açılır' }} yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />;
