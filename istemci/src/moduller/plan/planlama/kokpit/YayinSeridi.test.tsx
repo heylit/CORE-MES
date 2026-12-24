@@ -90,6 +90,16 @@ const acikDugme = async (ad?: string) => { await waitFor(async () => { expect((a
 const satirlar = () => [...document.querySelectorAll('.ypn-liste li')].map((x) => (x.textContent ?? '').replace(/\s+/g, ' ').trim());
 
 describe('canlıya alma şeridi: kişinin planı', () => {
+  it('kontrol malzemesi eksik emri yazar; canlıya almayı kapatmaz (4950 PL-8)', async () => {
+    sunucu({ fark: () => farkKur() });
+    const c = guncelCalisma(), job = Object.values(c.plan!.ops as Record<string, { job: string }>)[0]!.job;
+    ac({ calisma: { ...c, plan: { ...c.plan!, mal: { [job]: [{ kod: 'ORN-M', adim: null, need: 5, t: null, stok: 0, eksik: 5, pay: [] }] } } } as typeof c });
+    await waitFor(() => { expect(kapi().textContent).toBe('Canlıya al · 1'); });
+    seritAc();
+    expect(await within(serit()).findByText(/^1 emrin malzemesi eksik, siparişi yok/)).toBeTruthy();
+    expect((await acikDugme()).disabled).toBe(false);
+  });
+
   it('kapı sayıyı yazar; şerit değişen işi eski ve yeni yeriyle listeler; karar tek istektir ve görülen sürümlerle gider; sonra plan canlıda yazar', async () => {
     let yayinda = false;
     const { post } = sunucu({ fark: () => (yayinda ? YAYINDA : farkKur()), ek: { [CANLI]: () => { yayinda = true; return TAMAM; } } });

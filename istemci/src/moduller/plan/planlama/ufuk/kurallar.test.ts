@@ -6,7 +6,7 @@ import type { PlanlamaCalismasi } from '../tipler.ts';
 import {
   DEGER_VARSAYILAN_TL, bedelsizGruplar, darbogazlar, geriIsGunu, geriZamanla, grupSaatTL, gunAyHafta, gunAyYil, mesaiSaatTL, mesaiSiraKaynagi, mesaiTLKaynagi, SIRA_KATSAYI, pencereSaati, planUretimi, saatOku, simdiOku,
   gunlukSaatler, talepHizi, tezgahPencereleri, ufukMalzemesi, ufukTakvimi, ufukVerisi, urunAileleri, yatirimTL, yillikAyarOku, yillikAyarYaz, yillikDonemler,
-  yillikHedefKur, yillikModel, yillikOzet, yillikSonuc, yillikTalep, yillikVeri, zamanKur, type CozumCevabi, type Zaman,
+  yillikHedefKur, yukKademesi, yillikModel, yillikOzet, yillikSonuc, yillikTalep, yillikVeri, zamanKur, type CozumCevabi, type Zaman,
 } from './kurallar.ts';
 import { ufukKur } from '../ufuk-olcegi.ts';
 
@@ -150,10 +150,19 @@ describe('yıllık plan', () => {
     const k = calisma({ personel: [{ id: 'P1', vardiya: 'V1', gruplar: ['torna'] }], maliyetSis: { verim: 100 } });
     const vk = yillikVeri(k, z, yillikAyarOku(k.D));
     expect(vk.kapH.torna).toBe(37.5);
-    const az = calisma({ personel: [{ id: 'P1', vardiya: 'V1', gruplar: ['torna', 'freze'] }] });
+    const az = { ...calisma({ personel: [{ id: 'P1', vardiya: 'V1', gruplar: ['torna', 'freze'] }] }), kapali: [] as string[] };
     const va = yillikVeri(az, z, yillikAyarOku(az.D));
     expect(va.sinir.torna).toBe('kisi');
     expect(va.kapH.torna).toBe(8 * 5 / 2);
+    // Personel kısıtı kapalıyken plan kişi sayısıyla sınırlanmaz; yıllık kapasite de tezgâhındır (4950 PL-7).
+    const kapali = { ...az, kapali: ['personel'] };
+    const vp = yillikVeri(kapali, z, yillikAyarOku(kapali.D));
+    expect([vp.sinir.torna, vp.kapH.torna]).toEqual(['tezgah', vp.tezKap.torna]);
+    expect(vp.kapH.torna!).toBeGreaterThan(va.kapH.torna!);
+  });
+
+  it('tam dolu dönem kırmızı değildir; kırmızı yalnız kapasitenin üstünde (4950 PL-7)', () => {
+    expect([0, 50, 80, 95, 100, 100.2, 101].map(yukKademesi)).toEqual([0, 1, 2, 3, 3, 3, 4]);
   });
 
   it('gelir yoksa birim değer eski sayfanın model ağırlığıdır ve işaretlenir', () => {

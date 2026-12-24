@@ -125,6 +125,8 @@ export class CalismaYazici implements CalismaKomutu {
   readonly #dinleyiciler = new Set<() => void>();
   #zamanlayici: ReturnType<typeof setTimeout> | null = null;
   #kirli = false;
+  // Kayda gitmemiş başka sayfa satırı var mı: sayfayı açmak ortak kaydı yazmaz, satır kişinin ilk değişikliği ya da komutuyla yazılır.
+  #disSatirVar = false;
   // Son yazmadan beri yalnız sessiz değişiklik var mı (açılıştaki gün başı gibi).
   #yalnizSessiz = true;
   #yolda: Promise<void> | null = null;
@@ -296,7 +298,8 @@ export class CalismaYazici implements CalismaKomutu {
   }
 
   // 1972: sunucu birleşmesinin bulduğu başka sayfa değişikliği bekleyene girer. Veri sürümü sunucuda artmıştır, burada artmaz; geri alma
-  // yığınına ve ize girmez (kişisi bilinmez). Sessiz yazılır: çatışmada sayfa yeniden okur, sunucu farkı yeniden bulur.
+  // yığınına ve ize girmez (kişisi bilinmez). Kendi başına yazılmaz: yazılsaydı sayfayı yalnız açan kişi planı düzenliyor görünürdü; yazılana
+  // kadar sunucu farkı her okumada yeniden bulur.
   kaynakDegisikliginiYaz = (satir: BekleyenDegisiklik): boolean => {
     if (this.#durdu) return false;
     const once = this.#calisma;
@@ -306,7 +309,8 @@ export class CalismaYazici implements CalismaKomutu {
     const taslak = kopya(once);
     taslak.bekleyen = [...l, satir];
     this.#eskit();
-    this.#koy(taslak);
+    this.#disSatirVar = true;
+    this.#goster(taslak);
     return true;
   };
 
@@ -317,7 +321,9 @@ export class CalismaYazici implements CalismaKomutu {
     while (this.#yolda !== null) await this.#yolda;
   }
 
+  // Sunucu hesabından ve komutundan önce: hesabın kapsadığı başka sayfa satırı da kayıtta olmalı ki defter uygulandığını yazsın.
   kaydet = async (): Promise<number | null> => {
+    if (this.#disSatirVar) this.#kirli = true;
     await this.hepsiniYaz();
     return this.#durdu || this.#kirli ? null : this.#surum;
   };
@@ -326,10 +332,14 @@ export class CalismaYazici implements CalismaKomutu {
     taslak.iz = [{ t: this.#a.simdi(), kim: this.#a.kim, rol: '', sayfa: this.#a.sayfa(), ne, ayrinti }, ...taslak.iz].slice(0, IZ_SINIRI);
   }
 
-  #koy(c: PlanlamaCalismasi): void {
+  #goster(c: PlanlamaCalismasi): void {
     this.#calisma = c;
-    this.#kirli = true;
     for (const d of this.#dinleyiciler) d();
+  }
+
+  #koy(c: PlanlamaCalismasi): void {
+    this.#kirli = true;
+    this.#goster(c);
     if (this.#zamanlayici !== null) clearTimeout(this.#zamanlayici);
     this.#zamanlayici = setTimeout(() => { this.#zamanlayici = null; this.#yaz(); }, this.#a.beklemeMs);
   }
@@ -344,6 +354,7 @@ export class CalismaYazici implements CalismaKomutu {
     }
     this.#buyukUyarildi = false;
     this.#kirli = false;
+    this.#disSatirVar = false;
     const sessiz = this.#yalnizSessiz;
     this.#yalnizSessiz = true;
     const kararlar = this.#kararlar;

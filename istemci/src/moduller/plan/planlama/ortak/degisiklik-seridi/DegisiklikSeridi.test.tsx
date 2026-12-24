@@ -87,6 +87,25 @@ describe('yazıcı başka sayfa satırını bekleyene yazar', () => {
     expect(y.kaynakDegisikliginiYaz(s)).toBe(false);
   });
 
+  it('sayfayı açmak ortak kaydı yazmaz; satır kişinin ilk değişikliğiyle ya da komuttan önceki kayıtla gider (4950 PL-6)', async () => {
+    const gonderilen = (g: YazGovdesi | undefined) => bekleyenler(g?.deger as Parameters<typeof bekleyenler>[0]).map((b) => b.id);
+    const acan = kur();
+    acan.y.kaynakDegisikliginiYaz(kaynakSatiri(KD, 5, 4));
+    expect(acan.y.bekleyenVar).toBe(false);
+    await acan.y.hepsiniYaz();
+    expect(acan.yazmalar).toEqual([]);
+    expect(await acan.y.kaydet()).toBe(8);
+    expect(acan.yazmalar.map(gonderilen)).toEqual([['dis-4']]);
+    expect(await acan.y.kaydet()).toBe(8);
+    expect(acan.yazmalar).toHaveLength(1);
+    const degistiren = kur();
+    degistiren.y.kaynakDegisikliginiYaz(kaynakSatiri(KD, 5, 4));
+    degistiren.y.degistir('Tercih', (t) => { (t as Record<string, unknown>).pref = { ORN: 1 }; });
+    await degistiren.y.hepsiniYaz();
+    expect(degistiren.yazmalar).toHaveLength(1);
+    expect(gonderilen(degistiren.yazmalar[0])[0]).toBe('dis-4');
+  });
+
   it('plan güncelse ya da plan yoksa yazmaz', () => {
     expect(kur(calismaKur()).y.kaynakDegisikliginiYaz(kaynakSatiri(KD, 5, 3))).toBe(false);
     expect(kur(calismaKur((c) => { (c as { plan: unknown }).plan = null; c.dataVer = 4; })).y.kaynakDegisikliginiYaz(kaynakSatiri(KD, 5, 4))).toBe(false);
