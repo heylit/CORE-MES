@@ -18,7 +18,7 @@ const AKIS: Record<AkisGorunumu, { metin: string; ton: RozetTonu }> = {
   hazir: { metin: 'Hazır', ton: 'tamam' },
   kapali: { metin: 'Kapalı', ton: 'pasif' },
   // Bu durum ortam değişkeni yokken gelir; ayar anahtarları açık olsa da akış bu yüzden çalışmaz, eksik olan ayar değil değişkendir.
-  'ayar-eksik': { metin: 'Ortam değişkeni eksik', ton: 'uyari' },
+  'ayar-eksik': { metin: 'Sunucu ayarı eksik', ton: 'uyari' },
   baglanmadi: { metin: 'Modül bağlanmadı', ton: 'bilgi' },
   'kodda-yok': { metin: 'Kodda yok', ton: 'pasif' },
   'baglanti-yok': { metin: 'Bağlantı yok', ton: 'hata' },
@@ -55,7 +55,7 @@ export const akisGorunumu = (durum: BaglantiAkisDurumu, kontrol: Kontrol | undef
 
 // Sistemin genel hali: anahtar açık, ortam tamam ve son deneme hatasızsa çalışmaya hazırdır.
 export function genelDurum(baglanti: 'kapali' | 'acik' | 'ortam-degiskeni-yok', kontrol: Kontrol | undefined): { metin: string; ton: RozetTonu } {
-  if (baglanti === 'ortam-degiskeni-yok') return { metin: 'Ortam değişkeni eksik', ton: 'uyari' };
+  if (baglanti === 'ortam-degiskeni-yok') return { metin: 'Sunucu ayarı eksik', ton: 'uyari' };
   if (kontrol !== undefined && !kontrol.ulasildi) return { metin: 'Bağlantı yok', ton: 'hata' };
   if (kontrol !== undefined && kontrol.adimlar.some((a) => a.sonuc !== 'tamam')) return { metin: 'Bağlantıda sorun var', ton: 'uyari' };
   if (baglanti === 'kapali') return { metin: kontrol ? 'Bağlantı çalışıyor, anahtar kapalı' : 'Anahtar kapalı', ton: 'pasif' };
@@ -245,7 +245,7 @@ export function BaglantiHazirligi() {
   return (
     <div className="tc-ayar-bolum">
       <p className="tc-ayar-aciklama">
-        Ayarları değiştirmek için Logo ve SmartES sekmelerine geçin. Adres ve anahtar sunucunun ortam değişkenlerindedir; değişince sunucu yeniden başlatılır.
+        Ayarları değiştirmek için Logo ve SmartES sekmelerine geçin. Adresi ve anahtarı bilgi işlem sunucuya yazar; değişince sunucu yeniden başlatılır.
       </p>
       <MerkezBaglantisi sistem="logo" />
       <LogoHazirligi />
