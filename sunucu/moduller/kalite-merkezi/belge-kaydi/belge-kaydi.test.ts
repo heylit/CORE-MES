@@ -197,8 +197,8 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
     await olc(b2, '9.9'); await olc(b2, '10');
     const d = (await rapor()).rapor;
     assert.deepEqual([d.satirlar[1]?.son?.uygun, d.satirlar[1]?.oncekiDisi, d.oncekiDisi, d.sinirDisi], [true, 2, 1, 0]);
-    assert.deepEqual(olcumRaporuKagidi(d, { no: 'OR-1', tarih: '2026-12-02T08:00:00.000Z', kisi: '' }, { dokNo: '', revNo: '', revTarihi: '', gizlilik: '', uyari: '' }, null).satirlar.map((s) => [s.hucreler[6], s.altlar?.[6]]),
-      [['Uygun', null], ['Uygun', 'önceki 2 dışarıda'], ['—', null]]);
+    assert.deepEqual(olcumRaporuKagidi(d, { no: 'OR-1', tarih: '2026-12-02T08:00:00.000Z', kisi: '' }, { dokNo: '', revNo: '', revTarihi: '', gizlilik: '', uyari: '' }, null).satirlar.map((s) => s.hucreler[6]),
+      ['Uygun', 'Uygun, önceki 2 ölçüm sınır dışı', '—']);
   });
 
   test('BK-2 çıkan belge donar: sonra ölçüm, parça adı ve baskı düzeni değişir; içerik, özet ve PDF aynı kalır, yeniden çıkarınca yeni numara', async () => {
