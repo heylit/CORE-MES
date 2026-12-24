@@ -139,6 +139,18 @@ describe('Emrin fişleri (3175)', () => {
     expect(tablo.textContent).not.toContain('Rev bilinmiyor');
   });
 
+  it('4889 F31: işlerin fasonda duran malzemesi MRP fişinde serbestin altında yazar', async () => {
+    const ym = { ...mrp.satirlar[0]!, malzeme: { id: 8, kod: 'ORN-YM-01', ad: 'Örnek gövde', tur: 'yarimamul', birim: 'adet' }, serbest: 12, disarida: 60 };
+    sunucuKur(OKUYUCU, {
+      'GET /stok/uretim-emirleri/3/fisler': () => json(200, cevap(false)),
+      'GET /plan/uretim-emirleri/3/mrp': () => json(200, { ...mrp, stokGorunur: true, satirlar: [ym] }),
+    });
+    ac(ekran(true), '/e/3');
+    fireEvent.click(await screen.findByRole('button', { name: /MRP/ }));
+    const tablo = await screen.findByRole('table', { name: 'ORN-E1 MRP fişi' });
+    expect(tablo.textContent).toContain('Fasonda 60, sayıldı');
+  });
+
   it('okuma reddedilirse ileti çıkar, kart uydurulmaz', async () => {
     sunucuKur(OKUYUCU, { 'GET /stok/uretim-emirleri/3/fisler': () => json(403, { kod: 'YETKI_YOK', mesaj: 'Stok okuma yetkiniz yok.' }) });
     ac(ekran(false), '/e/3');

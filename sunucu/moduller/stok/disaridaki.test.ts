@@ -7,6 +7,7 @@ import { islerinDisaridakiMalzemesi, malzemeStokDurumlari, urunSevkiYansit } fro
 import { disaridakiMalzeme, SERBEST_YERLER, type DisaridakiSatiri } from './kurallar.ts';
 import { tersCevir } from './servis/hareket.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
+import { lotaDevret } from './servis/uretim-lotu.ts';
 import * as sorgular from './sorgular.ts';
 import { kararEksisiOrtami } from './karar-eksisi-ortak.test.ts';
 
@@ -191,6 +192,55 @@ describe('işlerin dışarıdaki malzemesi (4889; gerçek PostgreSQL)', () => {
     await tx((db) => tersCevir(db, kisiId(), gidis, false, null));
     await yaz(hm, 10, { kaynak: raf, hedef: fason, parti: p });
     assert.deepEqual(await say(hm), [0, 0, 10]);
+  });
+
+  test('F7 ek, F9 ek: geri alınıp yeniden gönderilen gidiş; firmada hâl kazanıp dönen kısım; firmada lot devri; yoldan ve karantinalar arası taşıma', async () => {
+    const { e, hm, raf, yolda, fason, karantina, p } = await kur();
+    const g = { emir: e.id, parti: p };
+    const gidis = await yaz(hm, 10, { ...g, kaynak: raf, hedef: yolda });
+    await tx((db) => tersCevir(db, kisiId(), gidis, false, null));
+    await yaz(hm, 10, { ...g, kaynak: raf, hedef: yolda });
+    assert.deepEqual(await say(hm), [0, 10, 10], 'geri almanın eksisi yeni gidişten düşmez');
+    await yaz(hm, 10, { ...g, kaynak: yolda, hedef: fason });
+    const halli = statu.get(10)!;
+    await yaz(hm, 6, { ...g, kaynak: fason, hedef: fason, hedefStatu: halli });
+    await tx(async (db) => {
+      await sorgular.hareketYaz(db, hareket({ tur: 'transfer', malzemeId: hm, miktar: '6', kisiId: kisiId(), partiId: p, partiSecimi: 'kisi', uretimEmriId: e.id,
+        kaynakKonumId: fason, hedefKonumId: raf, kaynakStatuId: halli, hedefStatuId: halli, kaynakKaliteDurumu: 'serbest', hedefKaliteDurumu: 'serbest' }));
+      await bakiyeDegistir(db, { malzemeId: hm, konumId: fason, partiId: p, statuId: halli, fark: -6000n });
+      await bakiyeDegistir(db, { malzemeId: hm, konumId: raf, partiId: p, statuId: halli, fark: 6000n });
+    });
+    assert.deepEqual(await say(hm), [0, 4, 10], 'hâlli dönenin çıkışı hâlsizden düşmez');
+    const yeniLot = await parti(hm);
+    await tx((db) => lotaDevret(db, kisiId(), { aciklama: 'ORN devir', malzemeId: hm, konumId: fason, kaynakParti: p, hedefParti: yeniLot, miktar: '3', uretimEmriId: e.id }));
+    assert.deepEqual(await say(hm), [0, 4, 10], 'lot değişince iki lotun toplamı aynı');
+
+    const y = await kur();
+    const h = { emir: y.e.id, parti: y.p };
+    await yaz(y.hm, 10, { ...h, kaynak: y.raf, hedef: y.yolda });
+    await yaz(y.hm, 10, { ...h, kaynak: y.yolda, hedef: karantina, hedefKalite: 'karar_bekliyor' });
+    assert.deepEqual(await say(y.hm), [0, 10, 10], 'firma konumuna varmadan dönen');
+    await yaz(y.hm, 4, { ...h, kaynak: karantina, hedef: y.karantina, kalite: 'karar_bekliyor' });
+    assert.deepEqual(await say(y.hm), [0, 10, 10], 'öteki karantina yerine taşınan');
+  });
+
+  test('F23 ek, F22 ek: lotu üreten iş kapansa da hareketteki iş geçerlidir; kolun kolu en üstteki açık işe bağlanır', async () => {
+    const { e, hm, raf, fason } = await kur();
+    const isteyen = await emirAc(10);
+    const lot = await parti(hm, { emir: e.id });
+    await yaz(hm, 5, { hedef: raf, parti: lot });
+    await yaz(hm, 5, { kaynak: raf, hedef: fason, parti: lot, emir: isteyen.id });
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [e.id]);
+    assert.equal(await disarida(hm), 5);
+
+    const k = await kur();
+    await op10(k.e, 10);
+    const [ust, alt] = [await kolAyir(k.e.id, 5), await kolAyir(k.e.id, 2)];
+    await yaz(k.hm, 10, { kaynak: k.raf, hedef: k.fason, parti: k.p, emir: alt });
+    for (const [kol, hedef] of [[alt, ust], [ust, k.e.id]]) {
+      await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2 WHERE id = $1", [kol, hedef]);
+    }
+    assert.equal(await disarida(k.hm), 10);
   });
 
   test('F4: sevk kutusundaki ve müşteriye yoldaki ürün ne serbest ne dışarıdakidir', async () => {
