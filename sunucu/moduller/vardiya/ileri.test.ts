@@ -8,7 +8,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { DuzeltmeSatiri, TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
+import type { DuzeltmeSatiri, IleriListesi, TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -101,6 +101,7 @@ describe('4931 D2a: ileri tarihli vardiya değişikliği (gerçek PostgreSQL)', 
     kisitli = await kullanici(kisitliId);
     tanimci = await kullanici(await rollu('tanimci', ['vardiya.tanim-yaz']));
     okur = await kullanici(await rollu('okur', ['sayfa.vardiya', 'vardiya.gecmis-yaz']));
+    await rollu('yetkisiz', ['vardiya.durus-yaz']);
     for (const [kod, m, kisiId] of [['VI-I', merkez, kisi], ['VI-J', merkezB, kisiB]] as const) {
       istasyonB = (await tamam('/istasyonlar', { kod, ad: 'Deneme istasyon', isMerkeziId: m }) as unknown as { id: number }).id;
       await tamam('/makineler', { kod: `${kod}-M`, ad: 'Deneme makine', istasyonId: istasyonB });
@@ -177,19 +178,19 @@ describe('4931 D2a: ileri tarihli vardiya değişikliği (gerçek PostgreSQL)', 
     await yaz(4, [kisiSatiri(gunduz), kisiSatiri(aksam, kisiB)]);
     assert.deepEqual([await kisininVardiyalari(1, 5), await durumlar()], [[gunduz, aksam, aksam, gunduz, gunduz], ['iptal', 'bekliyor', 'bekliyor', 'bekliyor']]);
     const [, ikinci] = await kayitlar();
-    await tx((db) => ileriDegisiklikIptal(db, yonetici, ikinci!.id, ikinci!.surum));
+    await tx((db) => ileriDegisiklikIptal(db, yonetici, { kayitlar: [{ id: ikinci!.id, surum: ikinci!.surum }] }));
     assert.deepEqual(await kisininVardiyalari(1, 5), Array(5).fill(gunduz));
     assert.deepEqual((await kayitlar())[1], { id: ikinci!.id, durum: 'iptal', kapatan: yonetici.id, yazan: planci.id, surum: 2 });
-    await assert.rejects(tx((db) => ileriDegisiklikIptal(db, yonetici, ikinci!.id, 2)), /artık beklemiyor/);
-    await assert.rejects(tx((db) => ileriDegisiklikIptal(db, yonetici, 2147483647, 1)), /bulunamadı/);
+    await assert.rejects(tx((db) => ileriDegisiklikIptal(db, yonetici, { kayitlar: [{ id: ikinci!.id, surum: 2 }] })), /artık beklemiyor/);
+    await assert.rejects(tx((db) => ileriDegisiklikIptal(db, yonetici, { kayitlar: [{ id: 2147483647, surum: 1 }] })), /bulunamadı/);
   });
 
   test('E9: ilk günü gelen kayıt iptal edilemez, işlenmemiş olsa da', async () => {
     await yaz(1, [kisiSatiri(aksam)]);
     const [k] = await kayitlar();
-    await assert.rejects(tx((db) => ileriDegisiklikIptal(db, yonetici, k!.id, 9)), /artık beklemiyor/, 'bayat sürüm');
+    await assert.rejects(tx((db) => ileriDegisiklikIptal(db, yonetici, { kayitlar: [{ id: k!.id, surum: 9 }] })), /artık beklemiyor/, 'bayat sürüm');
     await gunuGelsin(1);
-    await assert.rejects(tx((db) => ileriDegisiklikIptal(db, yonetici, k!.id, k!.surum)), /artık beklemiyor/);
+    await assert.rejects(tx((db) => ileriDegisiklikIptal(db, yonetici, { kayitlar: [{ id: k!.id, surum: k!.surum }] })), /artık beklemiyor/);
     assert.deepEqual([await durumlar(), await kisininVardiyalari(-1, 0)], [['bekliyor'], [gunduz, aksam]]);
   });
 
@@ -216,9 +217,101 @@ describe('4931 D2a: ileri tarihli vardiya değişikliği (gerçek PostgreSQL)', 
     await yaz(1, [{ tur: 'varsayilan', deger: gunduz }], () => tanimci);
     await yaz(1, [kisiSatiri(aksam, kisiB)]);
     const [kendi, , tesis, oteki] = await kayitlar();
-    for (const [kim, k] of [[okur, kendi], [tanimci, kendi], [kisitli, tesis], [kisitli, oteki]] as const) await assert.rejects(tx((db) => ileriDegisiklikIptal(db, kim, k!.id, 1)));
+    for (const [kim, k] of [[okur, kendi], [tanimci, kendi], [kisitli, tesis], [kisitli, oteki]] as const) await assert.rejects(tx((db) => ileriDegisiklikIptal(db, kim, { kayitlar: [{ id: k!.id, surum: 1 }] })));
     assert.deepEqual(await durumlar(), Array(4).fill('bekliyor'));
-    await tx((db) => ileriDegisiklikIptal(db, kisitli, kendi!.id, 1));
+    await tx((db) => ileriDegisiklikIptal(db, kisitli, { kayitlar: [{ id: kendi!.id, surum: 1 }] }));
+  });
+
+  // Uçlar başka kişiyle: oturum çerezi kişiyi belirler.
+  const giris = async (kullaniciAdi: string) => String((await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } })).headers['set-cookie']).split(';')[0]!;
+  const istek = async (yontem: 'GET' | 'POST', yol: string, payload?: object, kim = cerez) => {
+    const y = await app.inject({ method: yontem, url: `/api/vardiya-ileri-degisiklikleri${yol}`, headers: { cookie: kim, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() }, ...(payload ? { payload } : {}) });
+    return { durum: y.statusCode, govde: y.json() as IleriListesi };
+  };
+  const kisa = (l: IleriListesi) => l.degisiklikler.map((d) => [d.durum, d.ilkGun, d.yazan, d.iptalEdilebilir, d.satirlar.map((x) => [x.satir?.tur ?? null, x.hedefAd, x.uygulanir])]);
+
+  test('R13: uçtan yazılan kayıt yazanın adıyla listelenir; birlikte yazılan satırlar tek kayıttır, kapsamı olan başkası tamamını iptal eder', async () => {
+    const y = await istek('POST', '', { ilkGun: g(3), satirlar: [matris(3, gunduz), kisiSatiri(aksam)] });
+    assert.equal(y.durum, 200);
+    await yaz(2, [kisiSatiri(null, kisiB)]);
+    const satirlar = [['matris', 'Deneme merkez', true], ['kisi', 'Deneme operatora', true]];
+    const oteki = ['bekliyor', g(2), 'Deneme planci', true, [['kisi', 'Deneme operatorb', true]]];
+    assert.deepEqual(kisa((await istek('GET', '')).govde), [oteki, ['bekliyor', g(3), 'Deneme yonetici', true, satirlar]]);
+    // Bugünkü takvim değişmez, gelecek günün takvimi değişir.
+    const takvimi = async (n?: number) => (await app.inject({ method: 'GET', url: `/api/vardiya-takvimi${n === undefined ? '' : `?tarih=${g(n)}`}`, headers: { cookie: cerez } })).json<TakvimCevabi>().kisiVardiyalari;
+    assert.deepEqual([await takvimi(), await takvimi(2), await takvimi(3)], [[{ kisiId: kisi, vardiyaId: gunduz }], [{ kisiId: kisi, vardiyaId: gunduz }], [{ kisiId: kisi, vardiyaId: aksam }]]);
+    const kisitliCerez = await giris('kisitli');
+    const [gorunen, ...fazla] = (await istek('GET', '', undefined, kisitliCerez)).govde.degisiklikler;
+    assert.deepEqual([fazla.length, gorunen!.iptalEdilebilir, gorunen!.satirlar.length], [0, true, 2]);
+    const kayitlari = gorunen!.satirlar.map(({ id, surum }) => ({ id, surum }));
+    const iptal = await istek('POST', '/iptal', { kayitlar: kayitlari }, kisitliCerez);
+    assert.deepEqual([iptal.durum, iptal.govde.degisiklikler], [200, []]);
+    assert.deepEqual(await durumlar(), ['iptal', 'iptal', 'bekliyor']);
+    assert.equal((await istek('POST', '/iptal', { kayitlar: kayitlari }, kisitliCerez)).durum, 409);
+  });
+
+  test('iptal ya hepsi ya hiçbiri: satırlardan biri kapsam dışı, bayat ya da yok ise hiçbiri iptal edilmez', async () => {
+    await yaz(2, [kisiSatiri(aksam), kisiSatiri(aksam, kisiB)]);
+    const [a, b] = await kayitlar();
+    const sec = (...l: [number, number][]) => ({ kayitlar: l.map(([id, surum]) => ({ id, surum })) });
+    const kisitliCerez = await giris('kisitli');
+    const [kismen] = (await istek('GET', '', undefined, kisitliCerez)).govde.degisiklikler;
+    assert.deepEqual([kismen!.satirlar.map((x) => x.id), kismen!.iptalEdilebilir], [[a!.id], false]);
+    assert.equal((await istek('POST', '/iptal', sec([a!.id, 1], [b!.id, 1]), kisitliCerez)).durum, 403);
+    assert.equal((await istek('POST', '/iptal', sec([a!.id, 1], [b!.id, 7]))).durum, 409);
+    assert.equal((await istek('POST', '/iptal', sec([a!.id, 1], [2147483647, 1]))).durum, 404);
+    assert.equal((await istek('POST', '/iptal', sec([a!.id, 1], [a!.id, 1]))).durum, 400);
+    assert.deepEqual(await durumlar(), ['bekliyor', 'bekliyor']);
+  });
+
+  test('uçların yetkisi: yalnız okuyan listeyi görür ve yazamaz; tanım yetkisi matris yazamaz; yetkisiz kişi listeyi de göremez', async () => {
+    await yaz(2, [matris(2, gunduz)]);
+    const [okurCerez, tanimciCerez, yetkisizCerez] = [await giris('okur'), await giris('tanimci'), await giris('yetkisiz')];
+    const liste = await istek('GET', '', undefined, okurCerez);
+    assert.deepEqual([liste.durum, liste.govde.degisiklikler.map((d) => d.iptalEdilebilir)], [200, [false]]);
+    assert.deepEqual((await istek('GET', '', undefined, tanimciCerez)).govde.degisiklikler.map((d) => d.iptalEdilebilir), [false]);
+    const govde = { ilkGun: g(2), satirlar: [kisiSatiri(aksam)] };
+    assert.equal((await istek('POST', '', govde, okurCerez)).durum, 403);
+    assert.equal((await istek('POST', '', { ...govde, satirlar: [matris(2, aksam)] }, tanimciCerez)).durum, 403);
+    assert.equal((await istek('POST', '', { ...govde, ilkGun: g(0) })).durum, 400);
+    assert.deepEqual(await durumlar(), ['bekliyor']);
+    assert.equal((await istek('POST', '', govde, tanimciCerez)).durum, 200);
+    for (const [yontem, yol, icerik] of [['GET', '', undefined], ['POST', '', govde], ['POST', '/iptal', { kayitlar: [{ id: 1, surum: 1 }] }]] as const) {
+      assert.equal((await istek(yontem, yol, icerik, yetkisizCerez)).durum, 403, yontem + yol);
+    }
+  });
+
+  test('uygulanmayacak satır önceden belli olur; günü gelince işlenmeden önce ve sonra "işlenemedi" listelenir, 30 gün kalır', async () => {
+    await yaz(2, [kisiSatiri(aksam), kisiSatiri(null, kisiB)]);
+    await o().sahip.sorgu('UPDATE vardiya SET aktif = false WHERE id = $1', [aksam]);
+    const liste = async () => kisa((await istek('GET', '')).govde);
+    assert.deepEqual(await liste(), [['bekliyor', g(2), 'Deneme planci', true, [['kisi', 'Deneme operatora', false], ['kisi', 'Deneme operatorb', true]]]]);
+    await gunuGelsin(2);
+    const beklenen = [['islenemedi', g(0), 'Deneme planci', false, [['kisi', 'Deneme operatora', false]]]];
+    assert.deepEqual(await liste(), beklenen);
+    await tx((db) => duzeniSakla(db));
+    assert.deepEqual([await durumlar(), await liste()], [['islenemedi', 'islendi'], beklenen]);
+    await o().sahip.sorgu("UPDATE vardiya_ileri_degisiklik SET kapandi = now() - interval '31 days'");
+    assert.deepEqual(await liste(), []);
+  });
+
+  test('R12: biçimi okunamayan bekleyen kayıt hiçbir okumayı ve yazmayı durdurmaz, "işlenemedi" sayılır', async () => {
+    const once = await hepsi(-1, 4);
+    const boz = () => o().sahip.sorgu(`UPDATE vardiya_ileri_degisiklik SET deger = '{"eski": true}' WHERE durum = 'bekliyor'`);
+    await yaz(2, [kisiSatiri(aksam)]);
+    await boz();
+    assert.deepEqual(await hepsi(-1, 4), once);
+    const okunamayan = ['islenemedi', g(2), 'Deneme planci', false, [[null, null, false]]];
+    assert.deepEqual(kisa((await istek('GET', '')).govde), [okunamayan]);
+    assert.deepEqual((await istek('GET', '', undefined, await giris('kisitli'))).govde.degisiklikler, [], 'hedefi bilinmeyen kaydı yalnız tesis geneli gören görür');
+    const [k] = await kayitlar();
+    assert.equal((await istek('POST', '/iptal', { kayitlar: [{ id: k!.id, surum: 1 }] })).durum, 409);
+    // Aynı hedefe aynı günden yazılan yeni kayıt okunamayana takılmaz.
+    await yaz(2, [kisiSatiri(aksam)]);
+    assert.deepEqual([await durumlar(), await kisininVardiyalari(1, 2)], [['islenemedi', 'bekliyor'], [gunduz, aksam]]);
+    await boz();
+    await tamam(`/kisi-vardiyalari/${kisiB}/belirle`, { vardiyaId: gunduz });
+    assert.deepEqual(await durumlar(), ['islenemedi', 'islenemedi']);
   });
 
   test('K28, E10: vardiyası silinmiş ya da kapatılmış kaydın günü gelince düzen yazılabilir kalır, kayıt işlenemedi olur', async () => {
@@ -405,7 +498,7 @@ describe('4931 D2a: ileri tarihli vardiya değişikliği (gerçek PostgreSQL)', 
       assert.deepEqual(await cikan(() => yaz(5, [kisiSatiri(gunduz)])), [], 'aynı değerle yerine geçme');
       assert.deepEqual(await cikan(() => yaz(5, [kisiSatiri(null)])), olay(5, [], [kisi]));
       const son = (await kayitlar()).at(-1)!;
-      assert.deepEqual(await cikan(() => tx((db) => ileriDegisiklikIptal(db, planci, son.id, son.surum))), olay(5, [], [kisi]));
+      assert.deepEqual(await cikan(() => tx((db) => ileriDegisiklikIptal(db, planci, { kayitlar: [{ id: son.id, surum: son.surum }] }))), olay(5, [], [kisi]));
       await gunuGelsin(5);
       assert.deepEqual(await cikan(() => tx((db) => duzeniSakla(db))), [], 'işleme');
       assert.deepEqual(await cikan(duzelt(-3)), []);

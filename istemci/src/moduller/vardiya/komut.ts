@@ -13,7 +13,7 @@ export interface Komut {
   tekrar?: boolean;
 }
 
-// Ekranların yazma kapısı: bugünkü düzende sunucuya gider; geçmiş düzeltilirken (GecmisDuzeltme) taslağa yazılır.
+// Ekranların yazma kapısı: bugünkü düzende sunucuya gider; başka bir günün düzeni yazılırken (DuzenTaslagi) taslağa yazılır.
 export interface Yazici {
   mutate: (k: Komut, sonuc?: { onSuccess?: () => void; onError?: (e: Error) => void }) => void;
   mutateAsync: (k: Komut) => Promise<unknown>;

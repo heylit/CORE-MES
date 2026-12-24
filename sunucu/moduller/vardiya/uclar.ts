@@ -5,9 +5,10 @@ import {
   planliDurusGovdesi, planliDurusGuncelleGovdesi, planliDurusKaldirCevabi, planliDurusKaldirGovdesi, planliDurusListeCevabi, planliDurusListeSorgusu, planliDurusParametresi,
   takvimCevabi, takvimGunuGovdesi, vardiyaPersoneliCevabi, tarihParametresi, vardiyaGovdesi, vardiyaGuncelleGovdesi,
   duzeltmeGeriAlGovdesi, duzeltmeGovdesi, duzeltmeListeCevabi, duzeltmeOzetiCevabi, duzeltmeOzetiGovdesi, duzeltmeParametresi, takvimSorgusu,
-  vardiyaParametresi, departmanParametresi, departmanVardiyasiGovdesi, ofisMesaisiCevabi, vardiyaGunleriGovdesi, varsayilanVardiyaGovdesi,
+  ileriDegisiklikGovdesi, ileriIptalGovdesi, ileriListeCevabi, vardiyaParametresi, departmanParametresi, departmanVardiyasiGovdesi, ofisMesaisiCevabi, vardiyaGunleriGovdesi, varsayilanVardiyaGovdesi,
 } from '#paylasilan/sozlesme/vardiya.ts';
 import * as duzeltme from './duzeltme.ts';
+import * as ileri from './ileri.ts';
 import * as servis from './servis.ts';
 
 // Okuma oturumla açıktır: takvimi plan, rota Kaynaklar ekranı ve operatör ekranı okur; kişi takvimi izin taşır ve VR-27 ile süzülür. Yazmalar `vardiya.yaz`; geçmiş tarih servis içinde
@@ -112,6 +113,19 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/vardiya-duzeltmeleri/:id/geri-al', yetki: 'vardiya.gecmis-yaz', parametre: duzeltmeParametresi, govde: duzeltmeGeriAlGovdesi, cevap: duzeltmeListeCevabi,
     isle: ({ db, kullanici, parametre, govde }) => duzeltme.duzeltmeGeriAl(db, kullanici, parametre.id, govde.gerekce),
+  }),
+  // VR-36 (4931): ileri tarihli değişiklik. Yetki bugünkü komutlarındır; matris satırı yalnız `vardiya.yaz` ile (serviste). Yazanın adı yalnız listededir.
+  uc({
+    yontem: 'GET', yol: '/vardiya-ileri-degisiklikleri', yetki: { biri: ['sayfa.vardiya', 'vardiya.yaz', 'vardiya.tanim-yaz'] }, cevap: ileriListeCevabi,
+    isle: ({ db, kullanici }) => ileri.ileriListesi(db, kullanici),
+  }),
+  uc({
+    yontem: 'POST', yol: '/vardiya-ileri-degisiklikleri', yetki: TANIM, tekrarKorumali: true, govde: ileriDegisiklikGovdesi, cevap: ileriListeCevabi,
+    isle: async ({ db, kullanici, govde }) => { await ileri.ileriDegisiklikYaz(db, kullanici, govde); return ileri.ileriListesi(db, kullanici); },
+  }),
+  uc({
+    yontem: 'POST', yol: '/vardiya-ileri-degisiklikleri/iptal', yetki: TANIM, govde: ileriIptalGovdesi, cevap: ileriListeCevabi,
+    isle: async ({ db, kullanici, govde }) => { await ileri.ileriDegisiklikIptal(db, kullanici, govde); return ileri.ileriListesi(db, kullanici); },
   }),
   // Planlı duruş (kart #519): okuma oturumla açık (takvim gibi); yazma `vardiya.durus-yaz`, kapsam ve kurallar serviste.
   uc({

@@ -388,8 +388,8 @@ describe('4888: vardiya düzeni bugün değişince geçmiş gün değişmez (ger
       '/vardiya-varsayilani/belirle': () => ['/vardiya-varsayilani/belirle', { vardiyaId: gunduz }],
       '/vardiya-duzeltmeleri': () => ['/vardiya-duzeltmeleri', { ilkGun: dun, sonGun: null, gerekce: 'ORN', satirlar: [{ tur: 'matris', hedefId: merkez, gun: 3, deger: [] }] }],
     };
-    // Özet yazmaz, geri alma bugünkü düzene dokunmaz (VR-35).
-    const duzenDisi = /^\/(takvim-gunleri|planli-duruslar|fazla-mesai|vardiya-duzeltmeleri\/(ozet|:id))(\/|$)/;
+    // Özet yazmaz; geri alma ve ileri tarihli değişiklik bugünkü düzene dokunmaz (VR-35, VR-36).
+    const duzenDisi = /^\/(takvim-gunleri|planli-duruslar|fazla-mesai|vardiya-ileri-degisiklikleri|vardiya-duzeltmeleri\/(ozet|:id))(\/|$)/;
     const yazanlar = uclar.filter((u) => u.yontem === 'POST' && !duzenDisi.test(u.yol)).map((u) => u.yol);
     assert.deepEqual([...yazanlar].sort(), Object.keys(govdeler).sort());
     for (const yol of yazanlar) {

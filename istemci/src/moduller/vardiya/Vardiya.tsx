@@ -11,7 +11,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { anMetni, haftaGunuAdi, saat, tarihEkle, tarihMetni, yerelGun } from './gosterim.ts';
 import { useVardiyaYaz } from './komut.ts';
 import { TarihGirdisi } from './ZamanAlani.tsx';
-import { DuzenKipi } from './GecmisDuzeltme.tsx';
+import { DuzenKipi } from './DuzenKipi.tsx';
 import { VardiyaDuzeni } from './VardiyaDuzeni.tsx';
 import { usePersonel, useIkAcabilir, useTakvim, useTanimYazabilir, useYazabilir } from './veri.ts';
 import './vardiya.css';

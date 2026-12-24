@@ -158,6 +158,38 @@ export async function duzeltmeOzeti(db: Db, kullanici: Kullanici, g: DuzeltmeOze
   };
 }
 
+// Listede gösterim: satırın hedef adı ve kişinin satır üzerindeki kapsamı. Kapsam dışındaki satır gösterilmez.
+export interface SatirGosterimi {
+  kisiAdi: (id: number) => string | null; hedefAdi: (x: DuzeltmeSatiri) => string | null; gorunur: (x: DuzeltmeSatiri) => boolean;
+  tesisYazar: boolean;
+  // Satırların tamamını yazabilen kişi geri alır: hepsi görünür, yetkisi ve tesis geneli şartı uyar.
+  hepsiniYazar: (l: readonly DuzeltmeSatiri[]) => boolean;
+}
+export async function satirGosterimi(db: Db, kullanici: Kullanici, satirlar: readonly DuzeltmeSatiri[], yazanlar: readonly number[]): Promise<SatirGosterimi> {
+  const kapsam = await kapsamiAl(db, kullanici);
+  const kisiler = hedefler(satirlar, 'kisi');
+  const kisiMerkezi = await kisilerinIsMerkezi(db, kisiler);
+  const adlar = await kisiAdlari(db, [...new Set([...kisiler, ...yazanlar])]);
+  const vardiyaAdi = new Map((await s.vardiyalar(db)).map((v) => [v.id, v.ad]));
+  const merkezAdi = new Map((await isMerkezleri(db, { pasiflerDahil: true })).map((m) => [m.id, m.ad]));
+  const departmanAdi = new Map((await departmanListesi(db)).map((d) => [d.no, d.ad]));
+  const tesisYazar = kapsamSuzgeci(kapsam) === null;
+  const gorur = (x: DuzeltmeSatiri): boolean => gorunur(kapsam, kisiMerkezi, x);
+  return {
+    kisiAdi: (id) => adlar.get(id) ?? null, gorunur: gorur, tesisYazar,
+    hepsiniYazar: (l) => yazabilir(kullanici, l) && l.every(gorur) && (tesisYazar || !l.some(tesisGeneli)),
+    hedefAdi: (x) => {
+      switch (x.tur) {
+        case 'matris': return merkezAdi.get(x.hedefId) ?? null;
+        case 'kisi': return adlar.get(x.hedefId) ?? null;
+        case 'departman': return departmanAdi.get(x.hedefId) ?? null;
+        case 'varsayilan': return 'Tesis varsayılanı';
+        case 'vardiya': case 'vardiya-gunu': return vardiyaAdi.get(x.hedefId) ?? null;
+      }
+    },
+  };
+}
+
 const gorunur = (kapsam: Kapsam, kisiMerkezi: ReadonlyMap<number, number | null>, x: DuzeltmeSatiri): boolean => {
   if (x.tur === 'matris') return kapsamdaMi(kapsam, x.hedefId);
   return x.tur !== 'kisi' || kapsamdaMi(kapsam, kisiMerkezi.get(x.hedefId) ?? null);
@@ -167,34 +199,16 @@ const gorunur = (kapsam: Kapsam, kisiMerkezi: ReadonlyMap<number, number | null>
 export async function duzeltmeListesi(db: Db, kullanici: Kullanici): Promise<DuzeltmeListesi> {
   const kayitlar = await s.duzeltmeler(db, LISTE_SINIRI);
   if (kayitlar.length === 0) return { duzeltmeler: [] };
-  const kapsam = await kapsamiAl(db, kullanici);
-  const tum = kayitlar.flatMap((d) => d.satirlar);
-  const kisiler = hedefler(tum, 'kisi');
-  const kisiMerkezi = await kisilerinIsMerkezi(db, kisiler);
-  const adlar = await kisiAdlari(db, [...new Set([...kisiler, ...kayitlar.flatMap((d) => [d.yazanId, ...(d.iptal ? [d.iptal.yazanId] : [])])])]);
-  const vardiyaAdi = new Map((await s.vardiyalar(db)).map((v) => [v.id, v.ad]));
-  const merkezAdi = new Map((await isMerkezleri(db, { pasiflerDahil: true })).map((m) => [m.id, m.ad]));
-  const departmanAdi = new Map((await departmanListesi(db)).map((d) => [d.no, d.ad]));
-  const hedefAdi = (x: DuzeltmeSatiri): string | null => {
-    switch (x.tur) {
-      case 'matris': return merkezAdi.get(x.hedefId) ?? null;
-      case 'kisi': return adlar.get(x.hedefId) ?? null;
-      case 'departman': return departmanAdi.get(x.hedefId) ?? null;
-      case 'varsayilan': return 'Tesis varsayılanı';
-      case 'vardiya': case 'vardiya-gunu': return vardiyaAdi.get(x.hedefId) ?? null;
-    }
-  };
-  const tesisYazar = kapsamSuzgeci(kapsam) === null;
+  const g = await satirGosterimi(db, kullanici, kayitlar.flatMap((d) => d.satirlar), kayitlar.flatMap((d) => [d.yazanId, ...(d.iptal ? [d.iptal.yazanId] : [])]));
   return {
     duzeltmeler: kayitlar.flatMap((d) => {
-      const satirlar = d.satirlar.filter((x) => gorunur(kapsam, kisiMerkezi, x));
+      const satirlar = d.satirlar.filter(g.gorunur);
       if (satirlar.length === 0) return [];
       return [{
-        id: d.id, ilkGun: d.ilkGun, sonGun: d.sonGun, bundanSonra: d.bundanSonra, gerekce: d.gerekce, yazan: adlar.get(d.yazanId) ?? null, yazildi: d.yazildi,
-        satirlar: satirlar.map((satir) => ({ satir, hedefAd: hedefAdi(satir) })),
-        iptal: d.iptal === null ? null : { gerekce: d.iptal.gerekce, yazan: adlar.get(d.iptal.yazanId) ?? null, yazildi: d.iptal.yazildi },
-        geriAlinabilir: d.iptal === null && kullanici.islemler.includes('vardiya.gecmis-yaz') && yazabilir(kullanici, d.satirlar)
-          && satirlar.length === d.satirlar.length && (tesisYazar || !d.satirlar.some(tesisGeneli)),
+        id: d.id, ilkGun: d.ilkGun, sonGun: d.sonGun, bundanSonra: d.bundanSonra, gerekce: d.gerekce, yazan: g.kisiAdi(d.yazanId), yazildi: d.yazildi,
+        satirlar: satirlar.map((satir) => ({ satir, hedefAd: g.hedefAdi(satir) })),
+        iptal: d.iptal === null ? null : { gerekce: d.iptal.gerekce, yazan: g.kisiAdi(d.iptal.yazanId), yazildi: d.iptal.yazildi },
+        geriAlinabilir: d.iptal === null && kullanici.islemler.includes('vardiya.gecmis-yaz') && g.hepsiniYazar(d.satirlar),
       }];
     }),
   };

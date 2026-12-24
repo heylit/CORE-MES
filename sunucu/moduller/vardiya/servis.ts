@@ -67,7 +67,7 @@ const tablodanDuzen = (t: s.DuzenTablolari): Duzen => ({
 
 // VR-34, VR-36: tablolar ve bekleyen ileri tarihli değişiklikler. gunuGelen: ilk günü bugün ya da önce olup henüz tabloya işlenmemiş adımlar
 // (bugünkü düzen onları içerir); ileri: bugünden sonra başlayanlar.
-export interface DuzenOkumasi { bugun: string; surumler: ReadonlyMap<number, number>; tablo: Duzen; bugunku: Duzen; gunuGelen: IleriAdim<s.IleriKayit>[]; ileri: IleriAdim<s.IleriKayit>[] }
+export interface DuzenOkumasi { bugun: string; surumler: ReadonlyMap<number, number>; tablo: Duzen; bugunku: Duzen; gunuGelen: IleriAdim<s.IleriKayit>[]; ileri: IleriAdim<s.IleriKayit>[]; okunamayanlar: s.CozulmusIleri[] }
 export async function duzeniOku(db: Db, bugun?: string): Promise<DuzenOkumasi> {
   const t = await s.duzenTablolari(db);
   const gun = bugun ?? t.bugun;
@@ -76,7 +76,7 @@ export async function duzeniOku(db: Db, bugun?: string): Promise<DuzenOkumasi> {
   const gunuGelen = adimlar.filter((a) => a.ilkGun <= gun);
   return {
     bugun: gun, surumler: new Map(t.vardiyalar.map((v) => [v.id, v.surum])), tablo, bugunku: gunuGelen.at(-1)?.sonraki ?? tablo,
-    gunuGelen, ileri: adimlar.slice(gunuGelen.length),
+    gunuGelen, ileri: adimlar.slice(gunuGelen.length), okunamayanlar: t.okunamayanlar,
   };
 }
 const bugunkuDuzen = async (db: Db): Promise<Duzen> => (await duzeniOku(db)).bugunku;
@@ -114,7 +114,8 @@ export async function satiriTabloyaYaz(db: Db, x: Exclude<DuzeltmeSatiri, { tur:
 async function duzeniKilitle(db: Db): Promise<{ dun: string; duzen: Duzen; sonKayit: { sonGun: string; duzen: SakliDuzen } | null }> {
   const { dun, sonKayit } = await s.duzenGecmisiniKilitle(db);
   const kapatanId = await s.oturumKisisi(db);
-  const { gunuGelen, bugunku } = await duzeniOku(db, tarihEkle(dun, 1));
+  const { gunuGelen, bugunku, okunamayanlar } = await duzeniOku(db, tarihEkle(dun, 1));
+  await s.ileriKapat(db, okunamayanlar.map((x) => x.id), 'islenemedi', kapatanId);
   let son: typeof sonKayit = sonKayit;
   for (const a of gunuGelen) {
     const sonGun = tarihEkle(a.ilkGun, -1);
