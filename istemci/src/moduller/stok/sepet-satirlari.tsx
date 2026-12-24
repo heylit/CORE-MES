@@ -194,6 +194,12 @@ export function sonrakiYokIletisi(x: Pick<IstasyonSepetiSatiri, 'sonrakiYok' | '
 }
 
 // 4700: operatör saydığından az görürse farkın nerede olduğu yazılır.
+// 5000: bitmiş ya da iptal edilmiş işin parçası neden burada: sonraki istasyonda almadan sayılmıştır, eksiği kalmıştır.
+export const kapaliIsHali = (x: { kapaliIs?: 'bitti' | 'iptal' | undefined }): string | null =>
+  (x.kapaliIs === undefined ? null : `${x.kapaliIs === 'bitti' ? 'bitti' : 'iptal edildi'}, eksiği var`);
+export const kapaliIsNotu = (x: { kapaliIs?: 'bitti' | 'iptal' | undefined }): string | null =>
+  (x.kapaliIs === undefined ? null : `Bu iş ${x.kapaliIs === 'bitti' ? 'bitti' : 'iptal edildi'} ama eksiği kaldı; bu parça onu kapatır.`);
+
 const baskaYerIletisi = (x: Pick<IstasyonSepetiSatiri, 'baskaYerde' | 'birAdet' | 'birim'>): string | null => (x.baskaYerde === undefined || x.baskaYerde.length === 0 ? null
   : `${x.baskaYerde.map((y) => `${adetSayisi(y.miktar, x)} ${x.birim ?? 'adet'} ${y.konumKod}`).join(', ')} konumunda bu emre ayrıldı.`);
 
@@ -231,6 +237,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
   const sonAdim = x.sonraki === null && x.sonrakiYok === 'son-adim';
   const not = sonrakiYokIletisi(x);
   const baskaYer = baskaYerIletisi(x);
+  const kapali = kapaliIsNotu(x);
   const serbestVar = Number(x.miktar) > 0;
   const hedef = yerCoz(yer);
   const [degistir, setDegistir] = useState(false);
@@ -254,6 +261,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
           {urunAlti}
           {a === null ? <span><StatuGosterimi statuId={x.statuId} />{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}</span> : x.partiEtiketi && <span className="tc-stok-mono">{x.partiEtiketi}</span>}
           {baskaYer && <span className="tc-stok-not">{baskaYer}</span>}
+          {kapali && <span className="tc-stok-not">{kapali}</span>}
           {Number(x.yolda) > 0 && <span>{adetMetni(x.yolda, x)} yolda; alan onaylayınca düşer</span>}
           {x.getiren && <span>{x.getiren}{x.gelis ? ` · ${zamanMetni(x.gelis)}` : ''}</span>}
           {(x.sonraki || sonAdim) && serbestVar && x.koken === 'uretim' && teslimeUygun(x) && (
@@ -286,6 +294,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
       <KaliteRozeti durum={x.kaliteDurumu} />
       {x.sonraki ? <span>Sonraki: {x.sonraki.ad}{x.koken !== 'uretim' && serbestVar ? ' · burada işlenince gönderilir' : ''}</span> : <span>{not ?? 'Rota dışı: Başka yere teslim et ile gönderin.'}</span>}
       {baskaYer && <span>{baskaYer}</span>}
+      {kapali && <span>{kapali}</span>}
       {Number(x.yolda) > 0 && <span className="tc-stok-kart-yolda">{adetMetni(x.yolda, x)} yolda; alan alınca düşer</span>}
     </span>
   );

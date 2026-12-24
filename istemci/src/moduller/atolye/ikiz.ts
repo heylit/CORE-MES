@@ -1,6 +1,8 @@
 import type { YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import type { Emir, SonOlaylarCevabi, SonOlayTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { MakineDurumu } from '../../ortak/arayuz/index.ts';
+import { kesisir, kumele } from './etiket-kumeleri.ts';
+import type { Dikdortgen } from './etiket-kumeleri.ts';
 import { SIFIR_KONUM, fabrikaKutusu, fabrikayaCevir, konumOku } from './fabrika.ts';
 import type { BolumKonumu, Kutu, Nokta2 } from './fabrika.ts';
 import { istasyonNesnesi, olayNesnesi, sayi } from './kurallar.ts';
@@ -258,31 +260,43 @@ export function cerceveKur(kutu: Kutu, W: number, H: number, pay: number, ust = 
 
 export interface EkranKutusu { x: number; y: number; g: number; d: number }
 export interface EtiketAdayi { anahtar: string; genislik: number; kutu: EkranKutusu; zorunlu: boolean }
-interface Dikdortgen { x0: number; x1: number; y0: number; y1: number }
 
-const kesisir = (a: Dikdortgen, b: Dikdortgen): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 const kutuAlani = (k: EkranKutusu): Dikdortgen => ({ x0: k.x - k.g / 2, x1: k.x + k.g / 2, y0: k.y - k.d / 2, y1: k.y + k.d / 2 });
 
 // Nesne adı kutunun altına, olmazsa üstüne yazılır; başka bir adın ya da başka bir nesnenin üstüne binecekse yazılmaz
 // (ad üstüne gelince ipucunda tam görünür). Zorunlu olan (imlecin altındaki) her durumda yazılır ve önce yerleşir.
+// en: tuvalin genişliği; kenardaki uzun ad kesilmesin diye içeri çekilir.
 // Dönüş: anahtar -> yazının orta noktası.
-export function etiketleriYerlestir(adaylar: readonly EtiketAdayi[], boy: number): Map<string, { x: number; y: number }> {
+export function etiketleriYerlestir(adaylar: readonly EtiketAdayi[], boy: number, en = Infinity): Map<string, { x: number; y: number }> {
   const sonuc = new Map<string, { x: number; y: number }>();
   const nesneler = adaylar.map((a) => ({ anahtar: a.anahtar, alan: kutuAlani(a.kutu) }));
   const dolu: Dikdortgen[] = [];
   const sirali = [...adaylar].sort((a, b) => Number(b.zorunlu) - Number(a.zorunlu));
   for (const a of sirali) {
     const yerler = [a.kutu.y + a.kutu.d / 2 + boy * 0.75, a.kutu.y - a.kutu.d / 2 - boy * 0.75];
+    const x = Math.max(a.genislik / 2, Math.min(a.kutu.x, en - a.genislik / 2));
     for (const y of yerler) {
-      const alan = { x0: a.kutu.x - a.genislik / 2, x1: a.kutu.x + a.genislik / 2, y0: y - boy * 0.65, y1: y + boy * 0.65 };
+      const alan = { x0: x - a.genislik / 2, x1: x + a.genislik / 2, y0: y - boy * 0.65, y1: y + boy * 0.65 };
       const carpar = dolu.some((d) => kesisir(d, alan)) || nesneler.some((n) => n.anahtar !== a.anahtar && kesisir(n.alan, alan));
       if (carpar && !a.zorunlu) continue;
-      sonuc.set(a.anahtar, { x: a.kutu.x, y });
+      sonuc.set(a.anahtar, { x, y });
       dolu.push(alan);
       break;
     }
   }
   return sonuc;
+}
+
+// Kutuları ekranda binişen nesneler tek ad taşır: adaylar tek tek yarışsaydı alttakinin adı hiç yazılmazdı.
+export function kutuKumeleri<T extends { kutu: EkranKutusu }>(nesneler: readonly T[]): { uyeler: T[]; kutu: EkranKutusu }[] {
+  const kapsayan = (uyeler: readonly T[]): Dikdortgen => {
+    const k = uyeler.map((u) => kutuAlani(u.kutu));
+    return { x0: Math.min(...k.map((a) => a.x0)), x1: Math.max(...k.map((a) => a.x1)), y0: Math.min(...k.map((a) => a.y0)), y1: Math.max(...k.map((a) => a.y1)) };
+  };
+  return kumele(nesneler, kapsayan).map((uyeler) => {
+    const a = kapsayan(uyeler);
+    return { uyeler, kutu: { x: (a.x0 + a.x1) / 2, y: (a.y0 + a.y1) / 2, g: a.x1 - a.x0, d: a.y1 - a.y0 } };
+  });
 }
 
 export const ekranda = (c: Cerceve, p: Nokta2): { x: number; y: number } => ({ x: c.ox + p.x * c.olcek, y: c.oz + p.z * c.olcek });

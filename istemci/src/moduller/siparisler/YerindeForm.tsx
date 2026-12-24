@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Dugme, OnayPenceresi } from '../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { useHataOdagi, type FormDurumu } from '../../ortak/veri/form.ts';
 
 interface Ozellikler<D extends object> {
@@ -25,9 +26,11 @@ export function YerindeForm<D extends object>({ baslik, form, vazgec, kaydetMetn
   const [acilis] = useState(() => form.degerler);
   const [soruyor, soruyorYaz] = useState(false);
   useHataOdagi(form.hataNo, kok);
+  const degisti = !ayni(acilis, form.degerler);
+  useAyrilmaUyarisi(baslik, degisti);
   const vazgecIste = () => {
     if (form.gonderiliyor) return;
-    if (ayni(acilis, form.degerler)) vazgec();
+    if (!degisti) vazgec();
     else soruyorYaz(true);
   };
   return (

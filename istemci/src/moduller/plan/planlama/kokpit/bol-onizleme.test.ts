@@ -36,7 +36,7 @@ describe('bolOnizlemesiKur (3792)', () => {
 
   it('cümle: paylar, eski yer, kayan iş, emir bitişi, termin ve Uygula taslağa yazar notu; kısa cümle notu taşımaz', () => {
     const o = bolOnizlemesiKur(once, sonra, 'ORN-E1.20', zaman)!;
-    expect(o.cumle).toBe(`ORN-E101 · Freze 2 paya bölünür: T-02 60 adet, T-04 60 adet (eski yer: T-02 Pzt 08:00–14:00) · 1 iş erkene çekilir (Freze −2 sa 30 dk) · emir bitişi 16:00 → 13:00, termine yetişir · ${BOL_UYGULA_NOTU}`);
+    expect(o.cumle).toBe(`ORN-E101 · Freze 2 paya bölünür: T-02 60 adet, T-04 60 adet (eski yer: T-02 Pzt 08:00–14:00) · 1 iş erkene çekilir (Freze −2 sa 30 dk) · emir bitişi 01.01 Pzt 16:00 → 13:00, termine yetişir · ${BOL_UYGULA_NOTU}`);
     expect(o.kisa).not.toContain('Uygula');
     expect(o.kisa).toContain('eski yer: T-02');
   });

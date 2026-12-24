@@ -19,6 +19,7 @@ import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
 import { hammaddeOnceSorusu } from './hammadde-once.ts';
 import { elleEngelIzleri, elleEngelleriyle, elleEngelNoktasi, elleEylemi } from './kural-gecisi.ts';
+import { lotSiniriniDenetle } from './lot-siniri.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import { ELLE_ENGEL_ADI, type ElleEngeli } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import * as servis from './servis.ts';
@@ -343,6 +344,7 @@ export async function duzeltmeUygula(
   if (g.adet === etkin.adet && !nedenDegisti) throw dogrulama(DUZELT_DEGISIKLIK_YOK, 'adet');
   const an = await s.anAl(db);
   const uyarilar: (string | null)[] = [];
+  await lotSiniriniDenetle(db, { uretimEmriId: id, isEmriId, lotId: sayim.refakatPartisiId, tur, fark: g.adet - etkin.adet });
   if (nedenDegisti) {
     // Ters yazılan, satırın etkin nedenidir (son düzeltmeninki); yenisi verilen nedenle.
     uyarilar.push(await duzeltmeYaz(db, sayim, 'hurda', -etkin.adet, etkin.hurdaNedeniId, an, secenek));

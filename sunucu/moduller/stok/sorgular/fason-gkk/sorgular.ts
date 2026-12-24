@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import { EKSI_KAPANDI } from '../../kurallar.ts';
 
 // 3809: fason dönüşünün GKK'sı. Dönüş karantinaya "karar bekliyor" girer; hareketler dönüşün açıklamasını taşır ("Fason dönüşü · emir X · OP n",
 // dis-akis.ts fasonIsindenDonus). Bakiye anahtarı (kart, konum, parti, statü) başına net giren: bu açıklamalı hareketlerin karantinaya
@@ -8,8 +9,6 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 const FASON_DONUSU = 'Fason dönüşü';
 export const FASON_DONUSU_ONEKI = `${FASON_DONUSU} · emir `;
 export const FASON_GKK_ACIKLAMASI = 'Fason GKK kararı';
-// 4748: emrin eksisini kapatan hareketin notu. Dönüşü lotuna kavuşturan hareket dönüşün önekini taşır ama yeni bir dönüş değildir.
-export const EKSI_KAPANDI = 'eksiyi kapattı';
 // 4825: fason dönüşünden gelip uygunsuzluğu "kullan" diye kapanan parça karantinadan bu ekle, emriyle ve serbest olarak çıkar.
 export const fasonNcrEki = (opNo: number): string => ` · fason dönüşünden · OP ${String(opNo)}`;
 export const FASON_NCR_KALIBI = ' · fason dönüşünden · OP ([0-9]+)$';

@@ -6,6 +6,7 @@ import { SAYFALAR, menudeGorunur, yolKapaliMi, type Sayfa } from '#paylasilan/sa
 import type { SayfaGrubu } from '#paylasilan/sayfa-tanimi.ts';
 import { UYGULAMA_ADI, birlesikAd } from '#paylasilan/uygulama.ts';
 import type { SayfaTanimi } from '#paylasilan/sayfa-tanimi.ts';
+import { useSorarakCik } from '../rota/ayrilma-uyarisi.tsx';
 import type { CerceveSayaclari } from '../rota/cerceve-iletisi.ts';
 import { CerceveSayacBaglami, type CerceveSayacYazici } from '../rota/cerceve-sayaclari.ts';
 import { IKINCI_MENU_TANIMLARI, acikIkinciMenu, menuMaddeleri, type IkinciMenu as IkinciMenuTanimi } from '../rota/ikinci-menu.ts';
@@ -307,6 +308,7 @@ export function Kabuk({
   const [menuDar, menuDarYaz] = useCihazTercihi(MENU_DAR_TERCIHI);
   const konum = useLocation();
   const gezin = useNavigate();
+  const sorarakCik = useSorarakCik();
   // Bekletilen sayfanın bağlantısı çizilmez; adresi açılır ve başlığı görünür.
   const menudekiler = useMemo(() => sayfalar.filter(menudeGorunur), [sayfalar]);
   const gruplar = useMemo(() => grupla(menudekiler), [menudekiler]);
@@ -463,7 +465,7 @@ export function Kabuk({
   const sayaclar = ikinci !== null && cerceveSayaclari?.kok === ikinci.kok ? cerceveSayaclari.sayaclar : sunucuSayaclari;
   // Ana menü solda durur; masaüstünde kişi onu simge şeridine daraltabilir (682 a), 1024 altında hep şerittir.
   // İkinci menü başlığın altında sekme şerididir ve kapanmaz.
-  const cik = () => { gecmisiSil(); cikis(); };
+  const cik = () => { sorarakCik(() => { gecmisiSil(); cikis(); }); };
 
   // Tam ekran yalnız çerçeveli sayfadadır ve hatırlanmaz: sayfa değişince kapanır.
   const cerceveli = ikinci?.cerceveli === true;

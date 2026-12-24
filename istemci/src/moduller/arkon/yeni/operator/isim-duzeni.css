@@ -20,19 +20,35 @@
 .tc-ay1-dar .tc-ay1-tektus-alt > .tc-ay1-tektus-dugme[data-tur="cagri"] { padding-inline: var(--b-1); line-height: 1.1; white-space: normal; }
 /* Odaklanan kutu sabit alt bölgenin altında kalmasın. */
 .tc-ay1-dar[data-uygulama] .tc-ay1-gorunum :is(input, select, textarea) { scroll-margin-block-end: calc(var(--tc-ay1-alt-pay, var(--dokunma-ana)) + var(--b-3)); }
-/* Yan tutulan telefonda iş alanı görünsün: eylemler ve sekmeler birer satıra iner. Klavye açılınca dik telefonda uygulanmaz (genişlik koşulu). */
+/* Yan tutulan telefonda içerik solda, eylemler ve sekmeler sağda durur: alttaki alan ekranın yarısını kaplamaz. Klavye açılınca dik telefonda
+   uygulanmaz (genişlik koşulu). */
 @media (max-height: 480px) and (min-width: 560px) {
-  .tc-ay1-dar[data-uygulama] .tc-ay1-tektus { display: flex; align-items: stretch; }
-  .tc-ay1-dar[data-uygulama] .tc-ay1-tektus > .tc-ay1-bekletme-notu { flex: 1 1 0; }
-  .tc-ay1-dar[data-uygulama] .tc-ay1-tektus-ust { flex: 2 1 0; }
-  .tc-ay1-dar[data-uygulama] .tc-ay1-tektus-alt { flex: 3 1 0; }
+  .tc-ay1-dar[data-uygulama]:not(.tc-ay1-kabukta):has(> .tc-ay1-alt) {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, clamp(calc(var(--dokunma) * 5.5), 42%, calc(var(--dokunma) * 8))); grid-template-rows: minmax(0, 1fr); column-gap: var(--b-2); padding-block-end: 0;
+  }
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-gorunum { grid-area: 1 / 1; }
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-alt {
+    grid-area: 1 / 2; position: static; display: flex; flex-direction: column; gap: var(--b-1); min-block-size: 0; overflow-y: auto; scrollbar-width: none;
+    border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3);
+  }
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-alt > * { flex: none; min-inline-size: 0; }
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-alt > :first-child { margin-block-start: auto; }
+  /* Üç satır (ileti, Geri al, şimdiki iş) birlikteyken de sekmeler ekranda kalır: ileti tek satıra iner, tamamı Bildirim'de. */
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-alt .tc-ay1-yuzen-kart:not(:has(> .tc-ay1-yuzen-eylem)) > .tc-ay1-yuzen-metin > span { -webkit-line-clamp: 1; line-clamp: 1; }
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-alt .tc-ay1-yuzen-metin { padding-block: 0; }
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-alt .tc-ay1-mini-durum { display: none; }
+  /* İleti yokken üstte yer vardır: şimdiki işin adı ve görevi iki satıra iner, kesilmez. */
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-alt:not(:has(.tc-ay1-yuzen-kart)) :is(.tc-ay1-mini-yazi b, .tc-ay1-mini-gorev > span) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-gorunum:has(> .tc-ay1-resim) { grid-template-rows: auto minmax(0, 1fr); row-gap: var(--b-1); }
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-gorunum > .tc-ay1-resim { min-block-size: 0; }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-resim .tc-ay5-ozellik { inset: 0; }
+  /* Kısa ekranda ölçü kutusunun geri kalanı kayar; yazılan değer ve Kaydet her zaman görünür. */
+  .tc-ay1-dar[data-uygulama] .tc-ay1-resim .tc-ay5-ozellik .tc-olcu-giris { position: sticky; inset-block-end: calc(-1 * var(--b-3)); padding-block-end: var(--b-3); background: var(--panel-solid); }
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-alt .tc-ay1-alt-gezinme { padding-block: var(--b-1) 0; }
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-alt .tc-ay1-alt-gezinme button { flex: 1 1 auto; min-block-size: var(--dokunma); padding: 0; white-space: nowrap; }
+  .tc-ay1-dar[data-uygulama] > .tc-ay1-alt > .tc-ay1-tektus { flex: 1 1 auto; grid-template-rows: minmax(var(--dokunma), 1fr) auto; }
   .tc-ay1-dar[data-uygulama] .tc-ay1-tektus-genis > :is(.tc-ay1-tektus-dugme, .tc-orb) { min-block-size: var(--dokunma); }
-  .tc-ay1-dar[data-uygulama] .tc-ay1-alt { display: flex; flex-wrap: wrap; align-items: stretch; }
-  .tc-ay1-dar[data-uygulama] .tc-ay1-alt > * { flex: 1 0 100%; min-inline-size: 0; }
-  .tc-ay1-dar[data-uygulama] .tc-ay1-alt > .tc-ay1-geri-al { flex: 1 1 0; margin-inline-end: 0; }
-  .tc-ay1-dar[data-uygulama] .tc-ay1-alt > .tc-ay1-mini { flex: 2 1 0; }
-  .tc-ay1-dar[data-uygulama] .tc-ay1-alt-gezinme { padding-block: 0; }
-  .tc-ay1-dar[data-uygulama] .tc-ay1-alt-gezinme button { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: var(--b-3); min-block-size: var(--dokunma); }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-gorunum :is(input, select, textarea) { scroll-margin-block-end: var(--b-3); }
 }
 .tc-ay1-diger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-ay1-diger > .tc-ay1-ust-yazi { flex: none; }

@@ -12,7 +12,7 @@ const VT_ADI = 'arkon-mes';
    Aşağıdaki "emin olunmayan" gruplar kişiye ait olmayan ekran tercihi sayıldı; silinmesi kararı ayrıca istenir. */
 const KALAN_ANAHTARLAR: ReadonlySet<string> = new Set([
   'server', 'theme', 'station', 'machine', 'cihaz', 'lite', 'feat', 'scale', 'cihazKipi',
-  'readCfg', 'pvStation', 'labOpen', 'setTab', 'planTab', 'maintTab', 'repRange', 'prepGrup', 'prepSuzAcik', 'planWc', 'boardWc',
+  'readCfg', 'pvStation', 'labOpen', 'setTab', 'planTab', 'maintTab', 'repRange', 'prepGrup', 'prepSuzAcik', 'planWc', 'boardWc', 'yanPanel',
 ]);
 // tezgahCagrisi: tezgâh duruşu başına açılan amir çağrısı (4398 D2) makinenindir; kişi değişince aynı duruş yeniden çağrılmaz.
 const KALAN_ONEKLER: readonly string[] = ['bal:', 'lastState:', 'tezgahCagrisi:'];

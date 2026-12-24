@@ -5,6 +5,7 @@ import type { HataliKokNedeni, KmHataliIncelemeCevabi, KmHataliIncelemeGovdesi, 
 import {
   CokSatir, DurumKutusu, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, GrupluSecim, OnayPenceresi, Rozet, Secim, Simge, useBildirim,
 } from '../../../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
@@ -81,6 +82,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const [cikis, cikisYaz] = useState<(() => void) | null>(null);
 
   const degisti = acik && JSON.stringify(govde) !== kayitliGovde;
+  useAyrilmaUyarisi('Hatalı ürün incelemesi', degisti);
   const baskasiYazdi = acik && (son?.sira ?? 0) > temel;
   const yenile = () => { void istemci.invalidateQueries({ queryKey: HATALI_KOKU }); };
   const hata = (varsayilan: string) => (h: unknown) => { onayYaz(false); bildir('hata', hataIletisi(h, varsayilan)); yenile(); };

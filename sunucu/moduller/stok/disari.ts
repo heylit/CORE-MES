@@ -335,6 +335,7 @@ export const ilkAdimGireni = (db: Db, g: servis.IlkGirenIstegi): ReturnType<type
 export const lotluSayimMi = (db: Db, g: Parameters<typeof servis.lotluSayimMi>[1]): Promise<boolean> => servis.lotluSayimMi(db, g);
 // 4620 D7a: kartsız sayımın lotu (tek aday kendiliğinden; operatörde birden çok aday 400); uretim-emirleri çözücüsü, kablolama bağlar.
 export const sayimLotu = (db: Db, g: servis.SayimLotuIstegi): ReturnType<typeof servis.sayimLotu> => servis.sayimLotu(db, g);
+export const sayimLotuSoyu = (db: Db, g: servis.SayimLotuSoyuIstegi): ReturnType<typeof servis.sayimLotuSoyu> => servis.sayimLotuSoyu(db, g);
 export const sayimEmri = (db: Db, uretimEmriId: number): Promise<servis.SayimEmri> => servis.sayimEmri(db, uretimEmriId);
 // 4620 D8: Kalite Merkezi listesinde hatalı kaydının -K ve doğan lot numarası (salt okunur, tek sorgu).
 // 4694: emir lot akışında mı (Etiket Merkezi: lotu ayrılmamış hatalı kaydı etikette açıkça yazılır).

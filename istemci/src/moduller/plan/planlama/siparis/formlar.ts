@@ -19,7 +19,7 @@ export function fasonTanimi(c: PlanlamaCalismasi, L: readonly FasonSatiri[], kom
       const sec = bul(metin(d.is));
       return [
         { k: 'is', ad: 'Fason işi', tur: 'secim', zorunlu: true, secenekler: l.map((x) => [x.id, `${x.id} · ${x.f?.ad ?? x.r.m} · çıkış ${gunYaz(D, x.r.S)} · ${x.T == null ? 'tarih yok' : `dönüş ${gunYaz(D, x.T)}`}`] as const) },
-        { k: 't', ad: 'Dönüş tarihi', tur: 'tarih', zorunlu: true, ipucu: sec ? `Sonraki adım ${gunYaz(D, sec.ger)} başlıyor; sipariş gecikmeden en geç ${gunYaz(D, sec.enGec)}` : 'Fasoncunun söz verdiği gün' },
+        { k: 't', ad: 'Dönüş tarihi', tur: 'tarih', zorunlu: true, ipucu: sec ? `Sonraki adım ${gunYaz(D, sec.ger)} başlıyor${sec.enGec == null ? '' : `; sipariş gecikmeden en geç ${gunYaz(D, sec.enGec)}`}` : 'Fasoncunun söz verdiği gün' },
       ];
     },
     adimlar: [{ ad: 'Hangi iş', ne: 'Tarihi olmayanlar başta.', k: ['is'] }, { ad: 'Dönüş tarihi', k: ['t'] }],

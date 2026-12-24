@@ -553,7 +553,9 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
   const kaydi = () => {
     if (hata || kapali) return;
     if (sorulan !== girilen && (uyari?.(n) ?? null) !== null) { sorulanYaz(girilen); return; }
-    if (!kaydet(g)) return; 
+    if (!kaydet(g)) return;
+    // Kaydetmek pencereyi kapatır, taslağı silecek etki koşmaz: silinmezse pencere kaydedilmiş adetle açılır ve sayım iki kez yazılır.
+    taslak?.yaz(null);
     if (g.neden) yerel.yaz('lastScrap', g.neden);
     sgYaz(''); hrYaz(''); sorulanYaz(null);
   };

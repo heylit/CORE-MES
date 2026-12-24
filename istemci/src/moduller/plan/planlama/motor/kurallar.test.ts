@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planGuncel } from '../durum.ts';
-import { bitenler, derle, zamanTanisiYazisi, girdiKur, olayAdi, planOku, plandanBitenler, saatYaz, simdiSaati, sorunlar, veriDenetimi, yerlesmeyenSiparisler } from './kurallar.ts';
+import { bitenler, derle, nabizOlc, zamanTanisiYazisi, girdiKur, olayAdi, planOku, plandanBitenler, saatYaz, simdiSaati, sorunlar, veriDenetimi, yerlesmeyenSiparisler } from './kurallar.ts';
 import { ornekCalisma } from './ornek.ts';
 import { ACIK_TEZGAH_YOK, beklemeler, cevap, gostergeler, ozetVerisi, yorumlar, type Metin } from './ozet/veri.ts';
 import { nabizDurumu } from './ust/nabiz.ts';
@@ -20,6 +20,20 @@ function kur() {
 }
 
 describe('planlama motoru hesapları', () => {
+  it('4971: emirde fasona alınan adım o siparişte fason sayılır, tezgâhı değişen adım yeni tezgâhındadır; ürünün öteki siparişi reçetedeki yerindedir', () => {
+    const c = ornekCalisma(), D = c.D, u = D.urunler.find((x) => x.rota?.some((o) => !o.fason && (o.tezgahlar?.length ?? 0) > 0) && D.siparisler.some((s) => s.urun === x.id && !s.dugum))!;
+    const o = u.rota!.find((x) => !x.fason && (x.tezgahlar?.length ?? 0) > 0)!, s = D.siparisler.find((x) => x.urun === u.id && !x.dugum)!;
+    const f = D.fasoncular![0]!.id, m = D.tezgahlar.find((t) => !o.tezgahlar!.some((x) => x.id === t.id))!.id;
+    const kur = (adimYeri: NonNullable<typeof s.adimYeri>[string] | null) => {
+      const oteki = { ...s, id: 'ORN-DIGER' };
+      const cx = derle(girdiKur({ ...c, D: { ...D, siparisler: [{ ...s, ...(adimYeri === null ? {} : { adimYeri: { [o.k]: adimYeri } }) }, oteki] } }));
+      return [s.id, 'ORN-DIGER'].map((id) => cx.byId[`${id}.${o.k}`]!.c);
+    };
+    const [recete, diger] = kur(null);
+    expect(recete).toEqual(diger);
+    expect(kur({ tezgahlar: [], fason: f, fasonGun: 4 })).toEqual([[`@${f}`], diger]);
+    expect(kur({ tezgahlar: [{ id: m, ayar: 0, cevrim: 1 }] })).toEqual([[m], diger]);
+  });
 
   it('plan okunurken biten iş işaretlenir (bitmiş ve başlamış ya da bitti kayıtlı); süren ve başlamamış iş işaretlenmez', () => {
     const c = ornekCalisma();
@@ -93,6 +107,15 @@ describe('planlama motoru hesapları', () => {
     expect(n.cur.wT).toBeCloseTo(72.92105263157893, 6); expect(n.cur.dar).toBeCloseTo(2.4189261031366036, 6);
     expect(n.donemYazi).toBe('19.10 Pzt – 25.10 Paz');
     expect(n.ozet).toEqual({ metin: 'Referansa göre 4 gösterge kötü, 1 iyi.', ton: 'kotu' });
+  });
+
+  it('ertelenen termin Kokpit listesinde, planda ve nabızda aynı gecikeni verir (PL-12)', () => {
+    const c0 = ornekCalisma();
+    const c = { ...c0, D: { ...c0.D, siparisler: c0.D.siparisler.map((s) => ({ ...s, termin: s.termin === null ? null : '2027-12-31' })) } } as typeof c0;
+    const p = planOku(c)!; const cx = derle(girdiKur(c, plandanBitenler(c, p)));
+    expect(Object.values(planOku(c0)!.J).some((x) => (x.T ?? 0) > 0)).toBe(true);
+    expect(Object.values(p.J).filter((x) => (x.T ?? 0) > 0)).toEqual([]);
+    expect(nabizOlc(c.plan as never, new Set(c.D.siparisler.map((s) => s.id)), cx, { a: 0, b: 1000 } as never).late).toBe(0);
   });
 
   it('Özet: eksen, beklemeler, yorumlar ve bölüm cevapları', () => {

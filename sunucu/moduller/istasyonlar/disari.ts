@@ -17,6 +17,7 @@ import { KAYNAK_BOS, KAYNAK_SUREN_IS, MAKINE_DURUMU_ISLEMLERI, etkinUretimKaynag
 export type { EtkinKaynak, UretimKaynagi } from './kurallar.ts';
 export { KAYNAK_BOS, KAYNAK_SUREN_IS, ikisiGecisiMi, kaynakSecimiIhlali };
 export { isMerkeziIzinliMi } from './kurallar.ts';
+export { makineIsiOkuyucusuKaydet, makineSinyaliOkuyucusuKaydet, type MakineIsiOkuyucusu, type MakineSinyaliOkuyucusu } from './canli-durum.ts';
 export { acikIsOkuyucusuKaydet, type AcikIsOkuyucusu } from './acik-isler.ts';
 
 interface PasifSecenegi {

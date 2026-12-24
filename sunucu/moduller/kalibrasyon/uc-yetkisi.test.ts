@@ -25,6 +25,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /olcu-aletleri/:id/kalibrasyon-kaydet': 'kalibrasyon.yaz',
   'POST /olcu-aletleri/:id/kayitlar/:kayitId/iptal': 'kalibrasyon.yaz',
   'POST /olcu-aletleri/:id/kullanim-disi': 'kalibrasyon.yaz',
+  'POST /olcu-aletleri/:id/yeniden-kullanima-al': 'kalibrasyon.yaz',
   'GET /olcu-aleti-turleri': { biri: ['sayfa.kalibrasyon', 'kalibrasyon.oku'] },
   'POST /olcu-aleti-turleri': 'kalibrasyon.yaz',
   'POST /olcu-aleti-turleri/:id/guncelle': 'kalibrasyon.yaz',

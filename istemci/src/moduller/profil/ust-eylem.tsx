@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Simge } from '../../ortak/arayuz/index.ts';
-import type { UstEylem, UstEylemOzellikleri } from '../../ortak/rota/ust-eylemler.ts';
+import { useHesaptanSayfayaGit, type UstEylem, type UstEylemOzellikleri } from '../../ortak/rota/ust-eylemler.ts';
 import { GeriBildirimPenceresi } from './GeriBildirimPenceresi.tsx';
 import { MINI_PANO_EYLEMI, MiniPanoEylemi } from './mini-pano-tercihi.tsx';
 import { TANITIM_YOLU } from './Tanitim.tsx';
@@ -24,7 +24,7 @@ function GeriBildirimDugmesi({ acmaIstegi = 0 }: UstEylemOzellikleri) {
 // Tanıtım (3535 a): Hesap menüsünden açılır; sayfa Profilim'in altındadır, her rol görür.
 function TanitimDugmesi({ acmaIstegi = 0 }: UstEylemOzellikleri) {
   const git = useNavigate();
-  useEffect(() => { if (acmaIstegi > 0) void git(TANITIM_YOLU); }, [acmaIstegi, git]);
+  useHesaptanSayfayaGit(TANITIM_YOLU, acmaIstegi);
   return (
     <button type="button" className="tc-kabuk-tema" onClick={() => { void git(TANITIM_YOLU); }} aria-label="Tanıtım" title="Tanıtım">
       <Simge ad="play" />

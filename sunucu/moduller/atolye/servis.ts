@@ -25,7 +25,7 @@ import type { AramaAdayi, DenetimBaglami, FabrikaBolumu, IsMerkeziAlani, Kutu, M
 import { rafSilmeNedeni } from './kurallar.ts';
 import { bolumAcildiBildir, haritaKaydedildiBildir } from './olaylar.ts';
 import * as sorgular from './sorgular.ts';
-import type { AlanSatiri, GozKalemiSatiri, IsMerkeziYeriSatiri, IstasyonAlaniSatiri, KrokiKapsami, KrokiSatiri, ModelSatiri, RafSatiri, SalonSatiri } from './sorgular.ts';
+import type { AlanSatiri, GozKalemiSatiri, IsMerkeziYeriSatiri, IstasyonAlaniSatiri, IstasyonYeriSatiri, KrokiKapsami, KrokiSatiri, ModelSatiri, RafSatiri, SalonSatiri } from './sorgular.ts';
 
 // Makinenin CNC Kurulum'daki 3B görünümü (2100-2 a): bağ kablolama.ts'te kurulur; kurulmamışsa görünüm bilinmez (alan null).
 export type MakineModelTuruCozucusu = (db: Db, makineIdleri: readonly number[]) => Promise<ReadonlyMap<number, string>>;
@@ -161,6 +161,7 @@ async function makineYerleriniTamamla(db: Db, salonId: number, k: YerlesimKaydi)
   };
 }
 
+const yerKutusu = (y: IstasyonYeriSatiri): Kutu => ({ x: sayi(y.x), z: sayi(y.z), donus: sayi(y.donus), genislik: sayi(y.genislik), derinlik: sayi(y.derinlik) });
 const imKaydi = (y: IsMerkeziYeriSatiri): IsMerkeziYeriKaydi => ({
   isMerkeziId: y.isMerkeziId, x: sayi(y.x), z: sayi(y.z), genislik: sayi(y.genislik), derinlik: sayi(y.derinlik),
 });
@@ -329,6 +330,7 @@ export async function yerlesimKaydet(db: Db, salonId: number, gelen: YerlesimKay
     ...(await uretimAlaniBaglami(db, salonId, [{ salonId, kayit }])),
     istasyonlar: new Map(istasyonlar.map((i) => [i.id, { id: i.id, kod: i.kod, aktif: i.aktif, isMerkeziId: i.isMerkeziId }])),
     yerlesikIstasyonlar: new Set(yerlesikler.map((y) => y.istasyonId)),
+    kayitliIstasyonYerleri: new Map(yerlesikler.map((y) => [y.istasyonId, yerKutusu(y)])),
     baskaSalondakiler: new Map(baskaSalondakiler.map((b) => [b.istasyonId, b.salonKod])),
     salonRaflari: salonRaflari.map((r) => ({ id: r.id, kod: r.kod })),
     silinemeyenRaflar: await silinemeyenRaflar(db, silinecekRaflar),
@@ -612,6 +614,7 @@ export async function fabrikaKaydet(db: Db, k: FabrikaKaydi, kisiId: number): Pr
       ...(await uretimAlaniBaglami(db, salonId, kayitlar)),
       istasyonlar: istasyonHaritasi,
       yerlesikIstasyonlar: yerlesik,
+      kayitliIstasyonYerleri: new Map(tumYerler.filter((y) => y.salonId === salonId).map((y) => [y.istasyonId, yerKutusu(y)])),
       // Bölümler arası istasyon ve raf kuralı yukarıda (ATL-32); burada bölüm içi kurallar.
       baskaSalondakiler: new Map(),
       salonRaflari: [...kayittakiRaflar].filter(([id]) => buradakiler.has(id)).map(([id, r]) => ({ id, kod: r.kod })),

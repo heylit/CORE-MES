@@ -900,6 +900,26 @@ for (const en of [1024, 1180, 1280, 1366, 1440, 1600]) test(`${String(en)} geni�
   expect(kesik).toEqual([]);
 });
 
+// 5030: vardiya yazısı yer kalmayınca kısalır; bağlantı durumu altında kendi satırındadır, yazıya binmez ve kutudan taşıp kesilmez.
+for (const [en, buyuk] of [[1440, false], [1600, false], [1920, false], [1920, true]] as const) test(`${String(en)} genişlikte${buyuk ? ' %130 yazıda' : ''} bağlantı durumu vardiya yazısına binmez, kesilmez (5030)`, async ({ page, ac: git }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
+  await page.setViewportSize({ width: en, height: 900 });
+  if (buyuk) await yazi130(page);
+  await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+  await git('/uretim-terminali');
+  const saat = page.locator('.tc-ay1-kabukta .tc-ay1-saat-buyuk');
+  await expect(saat.locator('.tc-rozet')).toBeVisible({ timeout: 20_000 });
+  const [kutu, yazi, durum] = [(await saat.boundingBox())!, (await saat.locator('small').boundingBox())!, (await saat.locator('.tc-rozet').boundingBox())!];
+  const olcu = JSON.stringify({ kutu, yazi, durum });
+  expect(durum.y, olcu).toBeGreaterThanOrEqual(yazi.y + yazi.height - 1);
+  expect(durum.x, olcu).toBeGreaterThanOrEqual(kutu.x);
+  for (const ic of [yazi, durum]) {
+    expect(ic.x + ic.width, olcu).toBeLessThanOrEqual(kutu.x + kutu.width);
+    expect(ic.y, olcu).toBeGreaterThanOrEqual(kutu.y - 1);
+    expect(ic.y + ic.height, olcu).toBeLessThanOrEqual(kutu.y + kutu.height + 1);
+  }
+});
+
 // 4870: açık çağrının çipi "Çağır"dan uzundur; uzun makine koduyla birlikte de kutular üst üste binmez, çubuk sayfadan taşmaz.
 for (const [en, boy] of [[1024, 768], [1280, 800], [1440, 900]] as const) test(`${String(en)}x${String(boy)}: açık çağrı ve uzun makine koduyla üst çubukta kutular üst üste binmez`, async ({ page, ac: git }, bilgi) => {
   test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
@@ -913,6 +933,7 @@ for (const [en, boy] of [[1024, 768], [1280, 800], [1440, 900]] as const) test(`
   await page.locator('.tc-ay1-kabukta').getByRole('button', { name: 'Çağır' }).click({ timeout: 20_000 });
   await page.getByRole('dialog').getByRole('button', { name: /Bakım/ }).click();
   await expect(page.locator('.tc-ay1-kabukta .tc-ay1-cagri-cip')).toBeVisible();
+  if (en >= 1280) expect(await page.locator('.tc-ay1-kabukta .tc-ay1-yer-kod').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)), 'kod kısalmaz').toEqual([]);
   const o = await page.locator('.tc-kabuk-ust').evaluate((e) => {
     const k = [...e.querySelectorAll('.tc-ay1-ust > *, .tc-kabuk-tema, .tc-kabuk-kisi-avatar')].map((x) => ({ ad: x.className, r: x.getBoundingClientRect() })).filter((x) => x.r.width > 0).sort((a, b) => a.r.left - b.r.left);
     return { binen: k.flatMap((x, i) => (i > 0 && k[i - 1]!.r.right > x.r.left + 1 ? [`${k[i - 1]!.ad} / ${x.ad}`] : [])), tasma: document.documentElement.scrollWidth - window.innerWidth };

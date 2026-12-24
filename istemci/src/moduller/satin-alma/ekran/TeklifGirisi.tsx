@@ -1,5 +1,6 @@
 import { useReducer, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Dugme } from '../../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { kaydedilecekKur, otomatikKur, quoteCalc, terminGunu, terminTabani, terminTarihi } from '../merkez/calc.ts';
 import { DELIVERY } from '../merkez/constants.ts';
 import { FIRMA_KARTLARI, S, backend, canWrite, saveRequest, settings } from '../merkez/store.ts';
@@ -47,6 +48,7 @@ export function useTeklifGirisi(r: PurchaseRequest | undefined, digerAc: () => v
   const [hata, hataYaz] = useState<TopluHata | null>(null);
   const [iptalUyarisi, iptalUyarisiYaz] = useState(false);
   const [degisti, degistiYaz] = useState(false);
+  useAyrilmaUyarisi('Teklif fiyatları', degisti);
   const set = settings();
   const kapat = () => { sutunlarYaz(null); anahtarYaz(null); hataYaz(null); iptalUyarisiYaz(false); degistiYaz(false); };
   const odakla = (secici: string) => { requestAnimationFrame(() => { document.querySelector<HTMLElement>(`.sa-tt-giris ${secici}`)?.focus(); }); };

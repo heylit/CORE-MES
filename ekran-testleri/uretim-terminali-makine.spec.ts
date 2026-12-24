@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, panelKapali, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4693: bir iş tek makineye yazılır; istasyon yönetimi olmayan operatör makineyi telefonda, tablette ve makineye bağlı cihazda da seçer.
@@ -25,6 +25,7 @@ async function ac(page: Page, git: (yol: string) => Promise<void>, bagli: string
     localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1'));
     if (m) localStorage.setItem('arkon:machine', JSON.stringify(m));
   }, bagli);
+  await panelKapali(page);
   await git('/uretim-terminali');
 }
 // Üst çubuktaki yer kutusu; telefonda da genişte de aynı pencereyi açar.
@@ -61,7 +62,7 @@ test('seçim işle kalır: öteki işe geçince planın makinesi, geri dönünce
   await page.keyboard.press('Escape');
   const isler = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
   const gec = async (no: string) => {
-    await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^İşler/ }).click();
+    await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Sıradaki/ }).click();
     await isler.locator('tr', { hasText: no }).click();
     await isler.getByRole('button', { name: 'Bu işe geç' }).click();
     await expect(isler).toBeHidden();

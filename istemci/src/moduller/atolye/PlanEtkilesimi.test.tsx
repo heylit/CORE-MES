@@ -6,6 +6,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { Kroki, KrokiAyariCevabi, YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { YerlesimDuzenleyici } from './YerlesimDuzenleyici.tsx';
 
@@ -126,9 +127,11 @@ describe('plan düzenleyici etkileşimi (2122)', () => {
     fireEvent.pointerUp(window, { pointerId: 1 });
     plan.focus();
     expect(document.activeElement).toBe(plan);
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.keyDown(plan, { key: 'Delete' });
     expect(within(plan).queryByText('CNC-02')).toBeNull();
     expect((within(duzen).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(kirliAdlar()).toEqual(['Salon yerleşimi']);
     fireEvent.keyDown(plan, { key: 'z', ctrlKey: true });
     expect(within(plan).getByText('CNC-02')).toBeTruthy();
   });
@@ -254,5 +257,17 @@ describe('plan düzenleyici etkileşimi (2122)', () => {
     fireEvent.click(within(komsu).getByRole('button', { name: 'Sınırı kaldır' }));
     expect(within(duzen).getByRole('heading', { name: /Açık geçiş · S1/ })).toBeTruthy();
     expect(within(duzen).getByText('S2 · İkinci bölüm ile bağlar.')).toBeTruthy();
+  });
+
+  it('ATL-47 binişen istasyonların kodları planda alt alta yazılır, binişmeyen yerinde kalır', () => {
+    sunucuKur();
+    const ist = YERLESIM.istasyonYerleri[0]!;
+    const yer = (istasyonId: number, kod: string, x: string) => ({ ...ist, istasyonId, kod, x });
+    goster({ ...YERLESIM, istasyonYerleri: [yer(6, 'A-1', '12.00'), yer(7, 'A-2', '12.50'), yer(8, 'A-3', '20.00')] });
+    const plan = screen.getByRole('img', { name: /plan/i });
+    const y = (kod: string) => within(plan).getByText(kod);
+    expect(y('A-2').getAttribute('x')).toBe(y('A-1').getAttribute('x'));
+    expect(Number(y('A-2').getAttribute('y')) - Number(y('A-1').getAttribute('y'))).toBeGreaterThan(0.42);
+    expect(y('A-3').getAttribute('y')).toBe(y('A-1').getAttribute('y'));
   });
 });

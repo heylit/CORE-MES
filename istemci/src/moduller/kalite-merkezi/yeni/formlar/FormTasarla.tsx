@@ -4,6 +4,7 @@ import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
 import { OnayPenceresi } from '../../../../ortak/arayuz/OnayPenceresi.tsx';
 import { Pencere } from '../../../../ortak/arayuz/Pencere.tsx';
+import { useAyrilmaUyarisi } from '../../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { Belge } from '../Belge.tsx';
 import { bugun } from '../kurallar.ts';
@@ -35,6 +36,7 @@ export function FormTasarla({ veri, yetki, form, kapat }: { veri: KmVerisi; yetk
   const kirli = JSON.stringify(t) !== acilis;
   const kategoriYaz = (kat: string) => tYaz((o) => ({ ...o, kat, gkk: kat === GKK_KATEGORISI ? (o.gkk ?? BOS_GKK) : null }));
   const gkkYaz = (g: Partial<GkkAyari>) => tYaz((o) => ({ ...o, gkk: { ...(o.gkk ?? BOS_GKK), ...g } }));
+  useAyrilmaUyarisi('Form tasarımı', kirli);
   const kapatmayiDene = () => (kirli && !kaydediliyor ? soruyorYaz(true) : kapat());
 
   const kaydet = async () => {

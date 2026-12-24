@@ -47,6 +47,7 @@ import { STOKLANIR_TURLER } from './malzeme.ts';
 import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import { refakatPartileriCevir, refakatPartisiAc, refakatPartisiOku } from './refakat.ts';
+import { eksisiDuranKapaliIsler, kapaliEmrinPayi, kapaliIslerleBol } from './kapali-is.ts';
 import { emirsizSatirlariBol, konumdakiSerbest, sartliPayiniDenetle, ucHane } from './rezerv-emri.ts';
 import { kartKalanlari, kartPayiniDenetle, kartPaylari, numarasizLotluKart, type KartPayiOku } from './kart-payi.ts';
 import {
@@ -632,7 +633,7 @@ export async function istekTeslimEt(db: Db, k: Kullanici, id: number, g: IstekTe
       await siraliKilitle(db, { malzemeId: i.malzemeId, konumId: kaynak.id, partiId, statuId }, { malzemeId: i.malzemeId, konumId: hedef, partiId, statuId });
       const b = await sorgular.bakiyeKilitle(db, i.malzemeId, kaynak.id, partiId, statuId);
       if (binde(b?.miktar ?? '0') < binde(miktar)) throw dogrulama(`Konumda yeterli stok yok (mevcut ${bindenMetin(binde(b?.miktar ?? '0'))}).`, 'karsilanan');
-      if (i.uretimEmriId !== null) await rezerveyiAsmasin(db, i.malzemeId, statuId, i.uretimEmriId, binde(miktar), { yerDegistirir: true });
+      if (i.uretimEmriId !== null) await rezerveyiAsmasin(db, i.malzemeId, statuId, i.uretimEmriId, binde(miktar), { yerDegistirir: veris });
       if (hazir === null) acilan = await emreKartiSagla(db, k.id, { uretimEmriId: i.uretimEmriId, partiId, malzemeId: i.malzemeId });
       else ({ partiId, kart: acilan } = await verisPartisi(db, k.id, hazir, veris));
       await sorgular.hareketYaz(db, hareket({
@@ -653,6 +654,14 @@ async function istenebilirEmir(db: Db, uretimEmriId: number): Promise<void> {
   const e = await uretimEmriOzeti(db, uretimEmriId);
   if (e === null) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
   if (e.durum === 'bitti' || e.durum === 'iptal') throw dogrulama(`Emir ${e.emirNo} ${e.durum === 'bitti' ? 'bitti' : 'iptal edildi'}; malzeme istenmez.`, 'uretimEmriId');
+}
+// 5000: okutarak alma istek değildir; kapanmış iş, buradaki parçası eksisini kapatıyorsa alabilir. Kilit altında
+// sorulur: aynı anda ikinci okutma birincinin kapattığı eksiyi görür. Miktarı rezerveyiAsmasin sınırlar.
+async function alinabilirEmir(db: Db, uretimEmriId: number, x: { malzemeId: number; partiId: number | null; statuId: number | null; konumId: number }): Promise<void> {
+  await sorgular.rezerveKilidi(db, x.malzemeId);
+  const durum = (await uretimEmriOzeti(db, uretimEmriId))?.durum;
+  if ((durum === 'bitti' || durum === 'iptal') && x.statuId !== null && (await kapaliEmrinPayi(db, x.malzemeId, x.statuId, uretimEmriId, { ...x, kalite: 'serbest' }) ?? 0n) > 0n) return;
+  await istenebilirEmir(db, uretimEmriId);
 }
 // Depo konumlarındaki (raf, kabul, zemin) serbest ve statülü toplam; istek açılış durumunun ölçüsüdür (STK-T1).
 export async function depodakiMiktar(db: Db, malzemeId: number): Promise<string> {
@@ -925,14 +934,14 @@ export async function yerdekiStok(db: Db, k: Kullanici, yer: TeslimYeri): Promis
     if ((await sorgular.konumBul(db, konumId))?.tur !== 'ara_alan' && !islemVarMi(k, 'stok.transfer')) throw yetkiYok();
   }
   if (konumId === null) return { satirlar: [] };
-  const b = await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId));
+  const b = await kapaliIslerleBol(db, await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId)));
   const kartlar = await malzemeOzetleri(db, [...new Set(b.map((x) => x.malzemeId))]);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
   return {
     satirlar: b.filter((x) => binde(x.miktar) > 0n).map((x) => {
       const m = kartlar.get(x.malzemeId);
       return { malzemeId: x.malzemeId, kod: m?.kod ?? null, ad: m?.ad ?? null, partiId: x.partiId, partiEtiketi: partiEtiketi(x.partiId === null ? null : x, emirNoDe(nolar, x.uretimEmriId)), statuId: x.statuId,
-        kaliteDurumu: x.kaliteDurumu, miktar: x.miktar, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), ...(x.rezervPayi ? { rezervPayi: true } : {}) };
+        kaliteDurumu: x.kaliteDurumu, miktar: x.miktar, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), ...(x.rezervPayi ? { rezervPayi: true } : {}), ...(x.kapaliIs ? { kapaliIs: x.kapaliIs } : {}) };
     }),
   };
 }
@@ -1239,7 +1248,7 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
   const istasyon = { id: ist.id, kod: ist.kod, ad: ist.ad };
   const emirler = await istasyonEmirleri(db, ist.id, bellek);
   if (konumId === null) return { cevap: { istasyon, emirler, satirlar: [] }, sonuclar: [], islenmemisler: [], konumId };
-  const b = await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId));
+  const b = await kapaliIslerleBol(db, await emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId)));
   const etiketler = await emirleriyle(db, await sorgular.konumunAcikEtiketPaylari(db, konumId));
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
   const sepettekiEmirler = [...new Set(b.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])))];
@@ -1281,9 +1290,12 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
       const etiket = x.uretimEmriId === null || x.kaliteDurumu !== 'serbest' ? [] : etiketler.filter((e) => e.malzemeId === x.malzemeId && e.partiId === x.partiId && e.statuId === x.statuId && e.uretimEmriId === x.uretimEmriId);
       return {
         malzemeId: x.malzemeId, kod: m?.kod ?? null, ad: m?.ad ?? null, partiId: x.partiId, partiEtiketi: partiEtiketi(x.partiId === null ? null : x, emirNoDe(nolar, x.uretimEmriId)), statuId: x.statuId,
-        ...(x.kaliteDurumu === 'serbest' ? {} : { kaliteDurumu: x.kaliteDurumu }), miktar: x.miktar, yolda: x.yolda, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), ...(urunAd === null ? {} : { urunAd }), getiren: g === undefined ? null : kisiler.get(g.kisiId) ?? null, gelis: g?.zaman ?? null, koken: g?.koken ?? null,
+        ...(x.kaliteDurumu === 'serbest' ? {} : { kaliteDurumu: x.kaliteDurumu }), miktar: x.miktar, yolda: x.yolda, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), ...(urunAd === null ? {} : { urunAd }), getiren: g === undefined ? null : kisiler.get(g.kisiId) ?? null, gelis: g?.zaman ?? null,
+        // 5000: kapanmış işin parçası burada işlenmez, nasıl gelmiş olursa olsun gönderilir.
+        koken: x.kapaliIs ? 'uretim' : g?.koken ?? null,
         ...sonrakiAlanlari(s, adlar),
         ...(x.rezervPayi ? { rezervPayi: true } : {}),
+        ...(x.kapaliIs ? { kapaliIs: x.kapaliIs } : {}),
         ...(x.baskaYerde ? { baskaYerde: x.baskaYerde } : {}),
         ...(etiket.length > 0 ? { etiketlenen: bindenMetin(etiket.reduce((t, e) => t + binde(e.acik), 0n)), sonEtiketId: etiket.at(-1)!.etiketId } : {}),
       };
@@ -1317,9 +1329,11 @@ export async function gelecekSepet(db: Db, k: Kullanici, istasyonId: number, bel
   kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
   const kaynaklar = new Set<number>();
   const emirler = await istasyonEmirleri(db, ist.id, bellek);
-  await bellektenEmirAdimlari(db, emirler.map((e) => e.id), bellek);
-  for (const e of emirler) {
-    for (const i of bellek.adimlar.get(e.id)?.adimlar ?? []) if (i.istasyon && i.istasyon.id !== ist.id) kaynaklar.add(i.istasyon.id);
+  const konumId = await sorgular.istasyonKonumu(db, ist.id);
+  const beklenenler = [...emirler.map((e) => e.id), ...(konumId === null ? [] : await eksisiDuranKapaliIsler(db, konumId))];
+  await bellektenEmirAdimlari(db, beklenenler, bellek);
+  for (const id of beklenenler) {
+    for (const i of bellek.adimlar.get(id)?.adimlar ?? []) if (i.istasyon && i.istasyon.id !== ist.id) kaynaklar.add(i.istasyon.id);
   }
   const satirlar: GelecekSepetCevabi['satirlar'] = [];
   const istasyonlar = kaynaklar.size === 0 ? new Map<number, { id: number; kod: string; ad: string }>() : new Map((await tumIstasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i]));
@@ -1449,7 +1463,8 @@ export async function sepettenCek(db: Db, k: Kullanici, g: SepettenCekGovdesi): 
   const id = await korumali(async () => {
     await serbestDenetle(db, x.malzemeId, kaynak, partiId, statuId, miktar, 'çekilemez', kaliteDurumu);
     if (x.uretimEmriId !== null) await sartliPayiniDenetle(db, { malzemeId: x.malzemeId, konumId: kaynak, partiId, statuId, kalite: kaliteDurumu, miktar: binde(miktar), uretimEmriId: x.uretimEmriId });
-    if (x.uretimEmriId !== null) await rezerveyiAsmasin(db, x.malzemeId, statuId, x.uretimEmriId, binde(miktar), { yerDegistirir: true });
+    if (x.uretimEmriId !== null) await rezerveyiAsmasin(db, x.malzemeId, statuId, x.uretimEmriId, binde(miktar), { yerDegistirir: { konumId: kaynak, partiId, kalite: kaliteDurumu } });
+    if (x.kapaliIs && x.uretimEmriId !== null && (await kapaliEmrinPayi(db, x.malzemeId, statuId ?? 0, x.uretimEmriId, { konumId: kaynak, partiId, kalite: kaliteDurumu }) ?? 0n) < binde(miktar)) throw dogrulama('Bu işin eksiği az önce kapandı; sayfayı yenileyin.', 'miktar');
     return teslimYaz(db, {
       no: await belgeNo(db, 'stok.teslim-no', 'stok_teslim'), kaynakKimligi, malzemeId: x.malzemeId, miktar, partiId, statuId, kaliteDurumu, kaynakKonumId: kaynak, hedefKonumId: hedef,
       uretimEmriId: x.uretimEmriId, istekId: null, aciklama: `Önceki istasyonun sepetinden çekildi · ${x.kaynak.ad}`.slice(0, 200), gonderenKisiId: k.id,
@@ -1523,7 +1538,7 @@ export async function istekKabulEt(db: Db, k: Kullanici, id: number, g: IstekKab
     const veris = { uretimEmriId: i.uretimEmriId, malzemeId: i.malzemeId, partiId, statuId, kalite: 'serbest' as const, konumId: kaynak, miktar: binde(miktar) };
     const hazir = await verisHazirla(db, k.id, veris);
     await serbestDenetle(db, i.malzemeId, kaynak, partiId, statuId, miktar, 'gönderilemez');
-    if (i.uretimEmriId !== null) await rezerveyiAsmasin(db, i.malzemeId, statuId, i.uretimEmriId, binde(miktar), { yerDegistirir: true });
+    if (i.uretimEmriId !== null) await rezerveyiAsmasin(db, i.malzemeId, statuId, i.uretimEmriId, binde(miktar), { yerDegistirir: veris });
     if (hazir === null) acilan = await almadaKartiSagla(db, k.id, { uretimEmriId: i.uretimEmriId, partiId, statuId, malzemeId: i.malzemeId }, 'partiId');
     else ({ partiId, kart: acilan } = await verisPartisi(db, k.id, hazir, veris));
     return teslimYaz(db, {
@@ -1620,7 +1635,6 @@ export async function okutarakAl(db: Db, k: Kullanici, g: OkutarakAlGovdesi): Pr
   kapsamDisiysaReddet(await kapsamOku(db, k.id), hedefIstasyon.isMerkeziId);
   const partiEmriId = partiId === null ? null : await katildigiEmir(db, (await sorgular.partiBul(db, partiId))?.uretimEmriId ?? null);
   const uretimEmriId = g.uretimEmriId === undefined || g.uretimEmriId === null ? partiEmriId : Number(g.uretimEmriId);
-  if (uretimEmriId !== null && uretimEmriId !== partiEmriId) await istenebilirEmir(db, uretimEmriId);
   const engel = okutarakAlmaEngeli({ kalite: 'serbest', partiEmriId, uretimEmriId, kaynakIstasyonId: yer.istasyonId, hedefIstasyonId: hedefIstasyon.id });
   if (engel) throw dogrulama(engel, 'kod');
   await okutulanSerbest(db, yer.konumId, m);
@@ -1635,7 +1649,8 @@ export async function okutarakAl(db: Db, k: Kullanici, g: OkutarakAlGovdesi): Pr
     // Aynı okutmanın ikincisi emir kilidini bekledikten sonra birincinin kaydını bulur.
     if (hazir !== null && await sorgular.teslimKaynaktan(db, kaynakKimligi)) return null;
     await serbestDenetle(db, m.malzemeId, yer.konumId, partiId, statuId, miktar, 'alınamaz');
-    if (uretimEmriId !== null) await rezerveyiAsmasin(db, m.malzemeId, statuId, uretimEmriId, binde(miktar), { yerDegistirir: true });
+    if (uretimEmriId !== null && uretimEmriId !== partiEmriId) await alinabilirEmir(db, uretimEmriId, veris);
+    if (uretimEmriId !== null) await rezerveyiAsmasin(db, m.malzemeId, statuId, uretimEmriId, binde(miktar), { yerDegistirir: veris });
     if (hazir === null) acilan = await almadaKartiSagla(db, k.id, { uretimEmriId, partiId, statuId, malzemeId: m.malzemeId }, 'kod');
     else ({ partiId, kart: acilan } = await verisPartisi(db, k.id, hazir, veris));
     return teslimYaz(db, {
@@ -1707,7 +1722,7 @@ export async function kartlaAl(db: Db, k: Kullanici, id: number, g: KartlaAlGovd
   const sure = await itirazSuresi(db, satir.istasyonId ?? hedefIstasyon.id);
   const tid = await korumali(async () => {
     await serbestDenetle(db, satir.malzemeId, satir.konumId, partiId, statuId, miktar, 'alınamaz');
-    await rezerveyiAsmasin(db, satir.malzemeId, statuId, r.uretimEmriId, binde(miktar), { yerDegistirir: true });
+    await rezerveyiAsmasin(db, satir.malzemeId, statuId, r.uretimEmriId, binde(miktar), { yerDegistirir: { konumId: satir.konumId, partiId, kalite: 'serbest' } });
     if (numarasizLotluKart(r) && partiId === r.partiId) await kartPayiniDenetle(db, r, { konumId: satir.konumId, statuId, kaliteDurumu: 'serbest' }, binde(miktar));
     return teslimYaz(db, {
       no: await belgeNo(db, 'stok.teslim-no', 'stok_teslim'), kaynakKimligi, malzemeId: satir.malzemeId, miktar, partiId, statuId, kaliteDurumu: 'serbest', kaynakKonumId: satir.konumId, hedefKonumId: hedef,
@@ -1808,7 +1823,7 @@ export async function akisTeslimiBaskaYere(db: Db, k: Kullanici, hareketId: numb
   await siraliKilitle(db, ...[t.kaynakKonumId, t.hedefKonumId, hedef].map((konumId) => ({ malzemeId: h.malzemeId, konumId, partiId: h.partiId, statuId: t.statuId, kaliteDurumu: kalite })));
   // Durum kilitten sonra okunur: aynı taşımayı aynı anda taşıyan ikinci istek ilkinin geri almasını görür.
   if ((await hareketinAkisTeslimi(db, hareketId))?.durum !== 'teslim') throw cakisma(BASKA_YERE_KAPALI);
-  await tersCevir(db, k.id, hareketId, g.eksiOnay === true, 'Başka yere taşındı', false, true);
+  await tersCevir(db, k.id, hareketId, g.eksiOnay === true, 'Başka yere taşındı', false, 'stok-merkezi');
   return teslimGonder(db, k, {
     malzemeId: h.malzemeId, miktar: h.miktar, partiId: h.partiId, statuId: t.statuId, kaliteDurumu: kalite, kaynak: { konumId: t.kaynakKonumId }, hedef: g.hedef,
     uretimEmriId: t.uretimEmriId, birak: true, not: null, kaynakKimligi: g.kaynakKimligi, akis: { isEmriId: t.kaynakIsEmriId, gerekce: g.gerekce ?? null },

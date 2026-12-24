@@ -58,7 +58,7 @@ export const CALISMA_DEGERI = {
   plan: { dataVer: 3, ops: {
     'S1.10': { job: 'S1', m: 'T1', S: 7, C: 20 }, 'S1.20': { job: 'S1', m: 'T2', S: 20, C: 90 },
     'S2.10': { job: 'S2', m: 'T1', S: 20, C: 40 }, 'S2.20': { job: 'S2', m: '@F1', S: 40, C: 100, fas: 1 },
-  }, ozet: { wT: 5, late: 1, n: 2 }, J: { S1: { C: 90, T: 3 }, S2: { C: 100, T: 0 } } },
+  }, ozet: { wT: 5, late: 1, n: 2 }, J: { S1: { C: 116, T: 3 }, S2: { C: 100, T: 0 } } },
 };
 
 export const calismaKur = (degisiklik: (c: typeof CALISMA_DEGERI) => void = () => undefined): PlanlamaCalismasi => {

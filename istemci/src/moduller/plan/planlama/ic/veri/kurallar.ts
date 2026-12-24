@@ -1,6 +1,7 @@
 import type { ExtraAlanlar, PlanVerisi, PlanlamaCalismasi, Siparis } from '../../tipler.ts';
 import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
 import { saatOku, tabanMs, type Derleme } from '../../motor/kurallar.ts';
+import { tezgahVardiyalari } from '../../tezgah-takvimi.ts';
 import { ufukGunu } from '../../ufuk-olcegi.ts';
 
 // "Veri ve kısıtlar" ekranının saf hesapları (bugünkü sayfa: cerceve/planlama/parca/02-orta.betik, d-kisitlar.betik, 05-olaylar.betik).
@@ -245,11 +246,12 @@ export function kapasiteMatrisi(D: PlanVerisi): { gruplar: string[]; vardiyalar:
   const per = D.personel ?? [];
   const gunler = D.calismaGunleri ?? {};
   const vardiyaAcik = (v: string) => GUNLER.some((g) => (gunler[g] ?? []).map(String).includes(v));
-  const tezgahta = (t: PlanVerisi['tezgahlar'][number], v: string) => !t.vardiyalar?.length || t.vardiyalar.includes(v);
+  const calisir = new Map(D.tezgahlar.map((t) => [t, tezgahVardiyalari(D, t)]));
+  const tezgahta = (t: PlanVerisi['tezgahlar'][number], v: string) => calisir.get(t)!.includes(v);
   return {
     gruplar, vardiyalar: vs,
     hucre: (g, v) => {
-      const acik = D.tezgahlar.some((t) => (t.grup ?? '') === g && (t.opOran == null || Number(t.opOran) > 0) && tezgahta(t, v)) && vardiyaAcik(v);
+      const acik = D.tezgahlar.some((t) => (t.grup ?? '') === g && (t.opOran == null || Number(t.opOran) > 0) && tezgahta(t, v));
       const kisi = per.filter((p) => p.vardiya === v && (p.gruplar ?? []).includes(g)).length;
       const ihtiyac = D.tezgahlar.filter((t) => (t.grup ?? '') === g && tezgahta(t, v)).reduce((a, t) => a + (t.opOran == null ? 1 : Number(t.opOran)), 0);
       return { acik, kisi, ihtiyac, ton: acik && kisi === 0 ? 'hata' : acik && kisi < ihtiyac ? 'uyari' : null };

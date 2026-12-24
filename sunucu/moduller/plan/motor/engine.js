@@ -80,8 +80,9 @@ const FASON_BEKLEME_AD='Bekleme';
 const satinAlinmazHatMi=f=>disKontrolHattiMi(f)||!!(f&&(f.satinAlinmaz||f.id===FASON_BEKLEME));
 function fasonBelirsizi(w){const g=w&&+w.fasonGun>0?+w.fasonGun:FASON_VARSAYILAN_GUN;return {id:FASON_BELIRSIZ,ad:FASON_BELIRSIZ_AD,hemen:true,sureGun:g,kapasite:null};}
 /* 4381 a: fasonun dönüş süresi (gün) adımındır: işlemin günü (c.gun: adımın termin günü, yoksa ayarın fason günü), yoksa hattın süresi
-   (sunucu çözümünün adım başına hattı), yoksa yok; firmaya senaryoda eklenen gecikme (ekGun, olay 'fason') üstüne eklenir */
-function donusGunu(c,f,yok){return (+(c&&c.gun)||+(f&&f.sureGun)||yok)+(+(f&&f.ekGun)||0);}
+   (sunucu çözümünün adım başına hattı), yoksa yok; dış kontrolde geçen gün (c.gecen) düşülür (emirler.js disKontrolGunu); firmaya senaryoda
+   eklenen gecikme (ekGun, olay 'fason') üstüne eklenir */
+function donusGunu(c,f,yok){return Math.max(0,(+(c&&c.gun)||+(f&&f.sureGun)||yok)-(+(c&&c.gecen)||0))+(+(f&&f.ekGun)||0);}
 function mesaiCarpani(D){const c=D&&D.planTL?+D.planTL.mesaiCarpan:NaN;return c>0?c:MESAI_CARPANI;}
 /* B-2483-12: ek mesai haftası pazartesi başlar (sunucu kurallar.ts haftaBasi ile aynı); gün plan başlangıcından sayılır */
 function haftaNo(D,gun){return Math.floor((gun+GUN.indexOf(wdOf(D,0)))/7);}
@@ -118,6 +119,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {string[]} [beklemeKilit]
     @property {any} [bitti]
     @property {Record<string, number>} [bekleKalan]
+    @property {Record<string, number>} [kontrolGecen] 4362: bitmemiş dış kontrol adımında geçen gün
     @property {any} [wipP]
     @property {any} [sabitYer]
     @property {Record<string, string>} [yersiz] 4869: sunucuda vardiyası tanımsız tezgâhın kuyruğundaki iş -> tezgâhı
@@ -217,6 +219,9 @@ function ilkRun(o,c,cx){
     for(const [sid,t] of (cx.succ&&cx.succ[o.id])||[]){if(t!=='o')continue;const s=cx.byId[sid];if(!s)continue;const v=devirPartisi(s.devirAdedi,o.adet,cx.A.transferOran);if(q==null||v>q)q=v;}
     o.ilkAdet=q==null?devirPartisi(o.devirAdedi,o.adet,cx.A.transferOran):q;}
   return sureAdedi(o,o.ilkAdet,true)*c.cyc;}
+/* Emirde yeri değişen adım (siparişin adimYeri'ndeki fark, girdi.js rrCevir) ürünün adımının yerine geçer. */
+/** @param {any} j @param {any} adim @returns {any} */
+const emirAdimi=(j,adim)=>j.adimYeri&&j.adimYeri[adim.k]?{...adim,...j.adimYeri[adim.k]}:adim;
 /** @param {MotorDurumu} st @returns {Derleme} */
 function compile(st){olcekKur(st.w);
   const D=st.D,A=D.ayarlar;
@@ -319,7 +324,11 @@ function compile(st){olcekKur(st.w);
   for(const [sira,j] of D.siparisler.entries()){const u=urun[j.urun];if(!u)continue;
     const due=parseT(D,j.termin),rel=parseT(D,j.serbest);
     jobs[j.id]={...j,due,rel,gelisSira:sira,ops:[]};
-    for(const o of u.rota){const id=j.id+'.'+o.k,x=(st.sapma&&st.sapma[id])||1;
+    for(const rotaAdimi of u.rota){const o=emirAdimi(j,rotaAdimi),id=j.id+'.'+o.k,x=(st.sapma&&st.sapma[id])||1;
+      /* yeri artık olmayan kilit ve tezgâh isteği geçmez, iş ve ardılları hiç yerleşemezdi: emirde fasona alınan adımın tezgâhı, firması değişen ya
+         da içeri alınan adımın eski fason hattı (dondurulan gün fason işi de kilitler). Çalışmadaki kayıt durur, adım o yere dönünce yine geçer */
+      const talasHatti=o.fasonIzin&&A.fasonTalas&&FS[A.fasonTalas]?'@'+A.fasonTalas:null,fasonHatti=o.fason?'@'+fasonFirmasi(o,id):null;
+      for(const t of [st.locks,st.pref]){const y=t&&t[id];if(!y)continue;const m=String(y.m||y);if(m.startsWith('@')?m!==fasonHatti&&m!==talasHatti:o!==rotaAdimi&&o.fason)delete t[id];}
       /* 3335-3b: adıma bildirilen ek süre (saat); çarpan değil, koşu süresine eklenir: hangi tezgâha yerleşirse yerleşsin aynı saat */
       const ekS=st.adimEk&&st.adimEk[id]&&isFinite(+st.adimEk[id].ekSaat)?Math.max(0,+st.adimEk[id].ekSaat):0;
       /* biten adım (st.bitti, sunucunun iş emri durumu) plana girmez; ardılı onu beklemez, malzemesi o adımda alınmıştır. 4366 a: beklemesi
@@ -367,10 +376,11 @@ function compile(st){olcekKur(st.w);
       /* 4381 a: firmalı fason (çıkış günlü hat) da adımın gününü taşır: termin günü, yoksa ayarın fason günü; firmanın süresi okunmaz.
          Hemen çıkan hat (firmasız, dış kontrol, sunucu çözümünün adım başına hattı) gününü kendi taşır */
       if(o.fason){const f=fasonFirmasi(o,id),h=FS[f];c.push((f===FASON_BELIRSIZ||f===FASON_DIS_KONTROL)&&+o.fasonGun>0?{m:'@'+f,fas:1,gun:+o.fasonGun}
-        :h&&!h.hemen?{m:'@'+f,fas:1,gun:+o.fasonGun>0?+o.fasonGun:FS[FASON_BELIRSIZ].sureGun}:{m:'@'+f,fas:1});}
+        :h&&!h.hemen?{m:'@'+f,fas:1,gun:+o.fasonGun>0?+o.fasonGun:FS[FASON_BELIRSIZ].sureGun}:{m:'@'+f,fas:1});
+        if(st.kontrolGecen&&st.kontrolGecen[id]>0)c[0].gecen=st.kontrolGecen[id];}
       else for(const t of ep?adaylar.filter(t=>t.id===ep.m):adaylar){const mm=M[t.id];const cyc=(+t.cevrim||0)/60*x/(1-mm.pay);
         c.push({m:t.id,run:sureAdedi(os,ad)*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:sureAdedi(os,tb,true)*cyc/mm.verim,pay:mm.pay});}
-      if(o.fasonIzin&&A.fasonTalas&&FS[A.fasonTalas])c.push({m:'@'+A.fasonTalas,fas:1,opt:1});
+      if(talasHatti)c.push({m:talasHatti,fas:1,opt:1});
       const lr=(st.ogren||{})[j.urun+' '+o.k];const sig=lr&&lr.n>=3&&lr.v!=null?Math.sqrt(lr.v)/Math.max(.3,lr.f):(+st.w.mcSigma||0);
       const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t==='o'&&lotKarariBekler(D,j.id+'.'+k)?'b':t]),prK=pr.filter(([p])=>(!bitti[p]&&!kolDisi[p])||bekleme[p]);
       const ik=D.opKaynak&&Array.isArray(D.opKaynak[id])&&D.opKaynak[id].length?D.opKaynak[id]:null;
@@ -1064,6 +1074,8 @@ function schedule(st,mode,base,opt={}){
       pins.push(r);continue;}
     const kr=kilitYeri(o,st.locks&&st.locks[o.id],cx);if(kr){kilitler.push(kr);continue;}
     if(!b)continue;
+    /* tabandaki yeri artık geçmeyen iş (tezgâhtayken fasona alınmış ya da içeri dönmüş adım) sabit kalmaz, yeni yerine dizilir */
+    if(o.c.length&&!o.c.some(c=>c.m===b.m||!c.fas===!b.fas)){gecmis.add(o.id);continue;}
     // Saati geçmiş ama gerçekleşme kaydı olmayan tezgâh işi yapılmamıştır: bitti sayılmaz, şimdiden sonraya yeniden yerleşir. Bitmiş
     // sayılanlar: dönüş saati geçen fason (gerçekleşme kaydı yoktur), tabana bitmiş diye konan adım (bitti) ve gerçekleşeni olan iş (act).
     if(b.C<=now+1e-9){if(b.fas||b.bitti||b.act)pins.push({...b,pin:1,done:1});else gecmis.add(o.id);continue;}
@@ -1238,15 +1250,15 @@ function slack(plan,cx){
 
 /* 1379 a: kâr ve katkı payı siparişin bütün adımlarının maliyetini düşer; biten adım (st.bitti) plana girmediği için burada sayılır, yoksa yarı
    bitmiş sipariş tam gelirine karşı kalan maliyetle kârlı görünür. Hangi tezgâhta işlendiği motor verisinde yok: rotadaki ilk tanımlı tezgâh
-   (rotanın tercihi), sapmasız süre ve saat ücretiyle; fasonda fiyat × adet. Bilinmeyen kalem miss'e yazılır. Dönen: { mc, sc, fc, miss }. */
+   (rotanın tercihi; emirde yeri değiştiyse emirdeki), sapmasız süre ve saat ücretiyle; fasonda fiyat × adet, dış kontrol satın alınmaz. Bilinmeyen kalem miss'e yazılır. Dönen: { mc, sc, fc, miss }. */
 function bitenAdimMaliyeti(D, bitti, j) {
   const y = { mc: 0, sc: 0, fc: 0, miss: [] }; if (!bitti || !D) return y;
   const u = (D.urunler || []).find(x => x.id === j.urun); if (!u) return y;
   const A = D.ayarlar || {};
-  for (const o of u.rota || []) {
-    const id = j.id + '.' + o.k; if (!bitti[id]) continue;
+  for (const adim of u.rota || []) {
+    const o = emirAdimi(j, adim), id = j.id + '.' + o.k; if (!bitti[id]) continue;
     const ad = D.opAdet && D.opAdet[id] != null && isFinite(+D.opAdet[id]) ? +D.opAdet[id] : j.adet;
-    if (o.fason) { const f = (D.fasoncular || []).find(x => x.id === o.fason); if (!f || f.fiyat == null) y.miss.push('fason fiyatı'); else y.fc += f.fiyat * ad; continue; }
+    if (o.fason) { const f = (D.fasoncular || []).find(x => x.id === o.fason); if (o.fason === FASON_DIS_KONTROL || satinAlinmazHatMi(f)) continue; if (!f || f.fiyat == null) y.miss.push('fason fiyatı'); else y.fc += f.fiyat * ad; continue; }
     const t = (o.tezgahlar || []).find(x => (D.tezgahlar || []).some(m => m.id === x.id)); const m = t && D.tezgahlar.find(x => x.id === t.id);
     if (!m || m.ucret == null) { y.miss.push((m ? m.id : o.k) + ' saat ücreti'); continue; }
     y.mc += ad * (+t.cevrim || 0) / 60 / (m.verim || 1) * m.ucret; y.sc += (+t.ayar || 0) / 60 * (m.ucret + (+A.ayarciUcret || 0));
@@ -1313,7 +1325,7 @@ function evaluate(plan,st,ref,fast){
   for(const jid in cx.jobs){const j=cx.jobs[jid];let C=-Infinity,mc=0,sc=0,fc=0,miss=[],nOps=0,nIn=0,uE=0;
     for(const o of j.ops){nOps++;const r=plan.ops[o.id];if(!r)continue;nIn++;C=Math.max(C,r.C);
       if(r.ufukDisi>0){uE+=r.ufukDisi;if(!fast)warn.push({t:'ufuk',j:jid,txt:`${jid}: ${o.id} planlama ufkundan sonra bitiyor (${fmtDT(cx.D,r.C)}); ufuk bu emir için uzadı, ufuk sonrasında ${Math.round(r.ufukDisi*10)/10} sa çalışma`});}
-      if(r.fas){if(r.cost==null)miss.push('fason fiyatı');else fc+=r.cost;if(r.m==='@'+A.fasonTalas)fas++;}
+      if(r.fas){if(r.cost!=null)fc+=r.cost;else if(!satinAlinmazHatMi(cx.FS[String(r.m).slice(1)]))miss.push('fason fiyatı');if(r.m==='@'+A.fasonTalas)fas++;}
       else{const M=cx.M[r.m];if(M.ucret==null)miss.push(r.m+' saat ücreti');else{mc+=r.run*(1-(M.pay||0))*M.ucret;sc+=r.su*(M.ucret+(+A.ayarciUcret||0));}}
       suH+=r.su;if(r.su>0&&!r.done)suN++;if(r.famHit)famN++;
       /* 3488: elle kilitlenen (kilit) ama başlamamış adım da malzemeden önce başlıyorsa uyarılır; motor kilidi malzemeye göre kaydırmaz */
@@ -1419,7 +1431,7 @@ function lowerBound(st,cx){
     else if(g[o.id]&&g[o.id].S!=null){const a=g[o.id],c=o.c.find(x=>x.m===a.m)||o.c.find(x=>!x.fas);const M=c&&cx.M[c.m];
       // başlamış işlemin yalnız kalan süresi sayılır
       if(M){const kb=kalanBitis(M,a);if(kb!=null)best=kb;else{const rem=Math.max(0,c.run-workIn(M.rw,a.S,st.now));best=adv(M.rw,st.now,rem);}l1=best;}else{best=st.now;l1=best;}}
-    else for(const c of o.c){if(c.fas){const f=cx.FS[c.m.slice(1)];if(f){const v=fasonEarliest(cx,f,s,c.gun);if(v<best){best=v;l1=v;}}continue;}
+    else for(const c of o.c){if(c.fas){const f=cx.FS[c.m.slice(1)];if(f){const v=fasonEarliest(cx,f,s,c);if(v<best){best=v;l1=v;}}continue;}
       const M=cx.M[c.m],sm=suMin(o,c,cx);const a=openAt(sm>0?M.sw:M.rw,s);const su=adv(M.sw,a,sm);const e=adv(M.rw,su,c.run);if(e<best){best=e;l1=adv(M.rw,su,Math.min(c.run,ilkRun(o,c,cx)));}}
     done[o.id]={f:best,l1};const jl=LB[o.job]||0;LB[o.job]=Math.max(jl,best);}
   let wT=0;for(const jid in cx.jobs){const j=cx.jobs[jid];if(j.due!=null&&isFinite(LB[jid]))wT+=Math.max(0,LB[jid]-j.due)*isAgirligi(j);}
@@ -1601,7 +1613,7 @@ function lbHeadsTails(st,cx){
     else if(kr){best=kr.C;b1=kr.lot1;}
     else if(g[o.id]&&g[o.id].S!=null){const a=g[o.id],c=o.c.find(x=>x.m===a.m)||o.c.find(x=>!x.fas);const M=c&&cx.M[c.m];
       if(M){const kb=kalanBitis(M,a);if(kb!=null)best=b1=kb;else{const rem=Math.max(0,c.run-workIn(M.rw,a.S,st.now));best=b1=adv(M.rw,st.now,rem);}}else best=b1=st.now;}
-    else for(const c of o.c){if(c.fas){const f=cx.FS[c.m.slice(1)];if(f){const v=fasonEarliest(cx,f,s,c.gun);if(v<best){best=b1=v;}}continue;}
+    else for(const c of o.c){if(c.fas){const f=cx.FS[c.m.slice(1)];if(f){const v=fasonEarliest(cx,f,s,c);if(v<best){best=b1=v;}}continue;}
       const M=cx.M[c.m],sm=suMin(o,c,cx);const a=openAt(sm>0?M.sw:M.rw,s);const su=adv(M.sw,a,sm);const e=adv(M.rw,su,c.run);if(e<best){best=e;b1=adv(M.rw,su,Math.min(c.run,ilkRun(o,c,cx)));}}
     fin[o.id]=best;l1[o.id]=b1;}
   const tail={};
@@ -1614,9 +1626,9 @@ function lbHeadsTails(st,cx){
   return {head,tail,pmin,fin};
 }
 // fason kapasitesi yok sayılır, çıkış günü ve saati sayılır: gerçek dönüş bundan erken olamaz
-/** @param {Derleme} [cx] @param {any} [f] @param {any} [r] @param {any} [gun] */
-function fasonEarliest(cx,f,r,gun){if(!isFinite(r))return Infinity;if(f.hemen)return r+donusGunu({gun},f,0)*24;for(let d=Math.floor(r/24);d<HDAYS;d++){const dy=cx.days[d];if(dy.tatil||!(f.cikisGunleri||[]).includes(dy.wd))continue;
-  const ex=d*24+(f.cikisSaat==null?16:+f.cikisSaat);if(ex<r-1e-9)continue;return ex+donusGunu({gun},f,FASON_VARSAYILAN_GUN)*24;}return Infinity;}
+/** @param {Derleme} [cx] @param {any} [f] @param {any} [r] @param {any} [c] */
+function fasonEarliest(cx,f,r,c){if(!isFinite(r))return Infinity;if(f.hemen)return r+donusGunu(c,f,0)*24;for(let d=Math.floor(r/24);d<HDAYS;d++){const dy=cx.days[d];if(dy.tatil||!(f.cikisGunleri||[]).includes(dy.wd))continue;
+  const ex=d*24+(f.cikisSaat==null?16:+f.cikisSaat);if(ex<r-1e-9)continue;return ex+donusGunu(c,f,FASON_VARSAYILAN_GUN)*24;}return Infinity;}
 
 /* ---- değişiklik bütçesine indirme: sipariş sipariş başvuru planına geri dönülür ---- */
 /** @param {MotorDurumu} [st] @param {any} [plan] @param {any} [ref] @param {any} [k] @param {any} [budget] */

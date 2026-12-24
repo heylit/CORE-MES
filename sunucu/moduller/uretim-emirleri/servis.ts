@@ -46,6 +46,8 @@ import { type AlismaIzi, alismaIzindenGec, elleEngel, elleKanalindaMi, kuralEtki
 import type { KuralGecisiEylemi } from './sorgular.ts';
 import { adimBittiBildir, adimYenidenAcildiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import { ustKaydiAc, ustKaydiKapat } from './ust-kayit.ts';
+import { kararBekleyeniLotlaraDagit, lotSiniriniDenetle, yetenLot } from './lot-siniri.ts';
+import type { SayimTuru } from './lot-siniri-kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import { bitisiGeriAlIhlali, GERI_AL_AYIRMA_KALKTI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
 import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla, yerineAcilaniSoyle } from './smartes-kaynagi.ts';
@@ -216,11 +218,25 @@ export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: ()
 
 // 4620 D7a (KURGU T2; Risk D7a koşul 1): lotlu emrin sayımı lotu taşır. Operatör reddi yalnız sunucunun belirlediği kanaldan gelir
 // (Üretim Terminali operatör kaynağı); gövdede bunu değiştiren alan yoktur.
-export async function sayiminLotu(db: Db, emirId: number, istasyonId: number, kisiId: number, refakatPartisiId: number | null) {
+// eksi: eksi sayımın adımı ve adedi; lot sorulamayan kanalda en eski YETEN lot seçilir.
+export async function sayiminLotu(
+  db: Db, emirId: number, istasyonId: number, kisiId: number, refakatPartisiId: number | null, eksi?: { isEmriId: number | null; tur: SayimTuru; fark: number },
+): Promise<{ refakatPartisiId: number | null; uyari: string | null; yetmedi?: true }> {
   const c = sayimLotuBagli();
   if (c === null) return { refakatPartisiId, uyari: null };
   const emir = await onbellekte(db, `sayim-lotu:${emirId}`, () => c.emir(db, emirId));
-  return c.lot(db, { emir, uretimEmriId: emirId, istasyonId, kisiId, refakatPartisiId, operator: operatorTerminalSayimiMi(db) });
+  const isEmriId = eksi !== undefined && eksi.fark < 0 ? eksi.isEmriId : null;
+  return c.lot(db, {
+    emir, uretimEmriId: emirId, istasyonId, kisiId, refakatPartisiId, operator: operatorTerminalSayimiMi(db),
+    ...(eksi === undefined || isEmriId === null ? {} : { yeten: (adaylar) => yetenLot(db, { uretimEmriId: emirId, isEmriId, tur: eksi.tur, fark: eksi.fark }, adaylar) }),
+  });
+}
+// Seçilen lotun sınırı. Lotu kendiliğinden seçilen ve hiçbir lotu yetmeyen sayım durmaz: SmartES'in senkronu takılmasın, iz seçilen lotu yazar.
+async function eksiSayimSiniri(
+  db: Db, emirId: number, kart: number | null, lot: { refakatPartisiId: number | null; yetmedi?: true }, eksi: { isEmriId: number | null; tur: SayimTuru; fark: number },
+): Promise<void> {
+  if (kart === null && (lot.yetmedi === true || kayitKaynaklari.has(db))) return;
+  await lotSiniriniDenetle(db, { uretimEmriId: emirId, lotId: lot.refakatPartisiId, ...eksi });
 }
 
 // Emir kilitlendikten sonra çağrılır: son an kilit altında okunur, aynı emre eşzamanlı yazı araya giremez.
@@ -1464,7 +1480,10 @@ export async function emirBitir(
   const uyarilar = [kararUyarisi, await adimGirdisiUyarisi(db, emir, hepsi, calisan, fark), calisan === null ? null : await eksiyleBitisUyarisi(db, hepsi, calisan, kapanis)];
   const an = await komutAni(db, id);
   const makineId = fark === 0 ? null : await sayimMakinesiSec(db, adimId, kisiId, null);
-  const lot = fark === 0 ? { refakatPartisiId, uyari: null } : await sayiminLotu(db, id, istasyonId, kisiId, refakatPartisiId);
+  const eksi = { isEmriId: adimId, tur: 'saglam' as const, fark };
+  const lot = fark === 0 ? { refakatPartisiId, uyari: null } : await sayiminLotu(db, id, istasyonId, kisiId, refakatPartisiId, eksi);
+  // Bitiren kişi adedi elle verir: hiçbir lot yetmiyorsa lotlar tek tek düzeltilir.
+  await eksiSayimSiniri(db, id, refakatPartisiId, { refakatPartisiId: lot.refakatPartisiId }, eksi);
   uyarilar.push(lot.uyari);
   if (fark !== 0) await saglamYaz(db, emir, kisiId, istasyonId, fark, true, an, false, lot.refakatPartisiId, adimId, makineId);
   await sorgular.kayitEkle(db, id, kisiId, istasyonId, 'bitir', kapanis, an, adimId);
@@ -1645,7 +1664,8 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
   if (ihlal === DURUSTA_SAYIM) await kuralEtkisiyleGec(db, 'durusta-sayim', ihlal, cakisma(ihlal), { uretimEmriId: id, isEmriId: adimId, kisiId, eylem: 'sayim' });
   else if (ihlal !== null) throw cakisma(ihlal);
   if (secenek.duzeltebilir !== undefined && govde.adet < 0) await sayimYetkisiniDenetle(db, kisiId, id, secenek.duzeltebilir, adimId);
-  const lot = await sayiminLotu(db, id, istasyonId, kisiId, govde.refakatPartisiId ?? null);
+  const eksi = { isEmriId: adimId, tur: govde.tur === 'hurda' ? 'hurda' as const : kararBekliyor ? 'karar_bekliyor' as const : 'saglam' as const, fark: govde.adet };
+  const lot = await sayiminLotu(db, id, istasyonId, kisiId, govde.refakatPartisiId ?? null, eksi);
   const refakatPartisiId = lot.refakatPartisiId;
   let hurdaNedeniId: number | null = null;
   let asimUyarisi: string | null = null;
@@ -1675,6 +1695,7 @@ async function emirSayimYaz(db: Db, kisiId: number, id: number, govde: SayimKayd
     const hedefUyarisi = await hedefAsiminiDenetle(db, emir, hepsi, adim, govde.adet);
     asimUyarisi = (await adimGirdisiUyarisi(db, emir, hepsi, adim, govde.adet)) ?? hedefUyarisi;
   }
+  await eksiSayimSiniri(db, id, govde.refakatPartisiId ?? null, lot, eksi);
   const makineId = await sayimMakinesiSec(db, adimId, kisiId, govde.makineId ?? null);
   let uyari: string | null = null;
   if (govde.tur === 'saglam') {
@@ -1708,6 +1729,7 @@ async function kararliSonuclandir(db: Db, kisiId: number, id: number, karar: Kal
   // 1080 a: iki onayla tamamlanan emrin sayımı değişmez; önce müdür geri açar.
   if ((await sorgular.kapanisBul(db, id))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
   const an = await sorgular.anAl(db);
+  await kararBekleyeniLotlaraDagit(db, id, isEmriId, an, kisiId);
   const gruplar = new Map<string, { grup: KararGrubu; satirlar: { zaman: string; adet: number }[] }>();
   for (const { zaman, adet, ...grup } of await sorgular.kararBekleyenSatirlari(db, id, isEmriId)) {
     const anahtar = `${String(grup.isEmriId)}/${grup.istasyonId}/${grup.kisiId}/${String(grup.refakatPartisiId)}/${String(grup.makineId)}`;

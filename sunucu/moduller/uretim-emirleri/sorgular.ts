@@ -64,7 +64,7 @@ export {
   kisininGunlukIsEmirleriGetir, kisininHurdalariGetir, standartSureleriGetir, isEmriPlanBilgileriGetir, type IsEmriZamanSatiri, isEmriZamanlariGetir,
   type HedefAdimiSatiri, hedefAdimlariGetir, isEmriMakineAdetleriGetir,
   kisiSaglamlariGetir, makineSaglamlariGetir, adiminAcikMakineleri,
-  type MakinedekiIsSatiri, makinelerdekiIslerGetir,
+  type MakinedekiIsSatiri, makinelerdekiIslerGetir, type MakineIsDurumu, makineIsDurumlariGetir,
 } from './sorgular/sureler/sorgular.ts';
 export {
   type AkisEmirSatiri, type AkisIsEmriSatiri, type AkisKullanimSatiri, type AkisOlaySatiri, type AkisSayimSatiri, type AkisFasonSatiri, akisEmriGetir, akisIsEmirleriGetir, gunluBaslamalariGetir,
@@ -107,7 +107,7 @@ export { type AcikEmirCiktisi, acikEmirCiktilariGetir } from './sorgular/ust-emi
 export { projeyeBagliEmirVarMi } from './sorgular/emir/sorgular.ts';
 
 // 4620 D7a: lotun son biten adımı.
-export { type LotSonAdimiHam, lotlarinSonAdimi } from './sorgular/lot/sorgular.ts';
+export { kararNakliEkle, type LotSonAdimiHam, lotlarinSonAdimi, lotSayimlari } from './sorgular/lot/sorgular.ts';
 // 4695: bitişi geri alma.
 export { bitisGeriAlmaEkle, isEmriniYenidenAc, sonBitirmeKaydi } from './sorgular/is-emri/sorgular.ts';
 export { acikTelafi, ustKaydiYenidenAc, yenidenBaslat } from './sorgular/ust-emir/sorgular.ts';

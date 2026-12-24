@@ -119,6 +119,9 @@ describe('Kokpit', () => {
     expect(document.querySelector('[data-is="2.20"]')?.hasAttribute('data-sabit')).toBe(false);
     expect(document.querySelector('[data-is="2.20"]')?.getAttribute('aria-label')).toContain('sürüyor, taşınırsa durdurulur');
     expect(document.querySelector('[data-is="2.30"]')?.hasAttribute('data-sabit')).toBe(true);
+    // Günler süren işin bitişi günüyle, gün içinde bitenin yalnız saatiyle yazar (4950 PL-5).
+    expect(document.querySelector('[data-is="2.30"]')?.getAttribute('aria-label')).toMatch(/ · \d\d\.\d\d \S+ \d\d:\d\d – \d\d\.\d\d \S+ \d\d:\d\d · /);
+    expect(is?.getAttribute('aria-label')).toMatch(/ · \d\d\.\d\d \S+ \d\d:\d\d – \d\d:\d\d · /);
   });
 
   it('durdurulup taşınan iş sahada sürerken çubuk adında "terminalde durdurulmayı bekliyor" yazar (3414-7 a)', () => {
@@ -2350,6 +2353,16 @@ describe('Kokpit Plan menüsü (3335-2, 3504 b)', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Planı baştan kur' })).getByRole('button', { name: 'Bütün planı baştan kur' }));
     await waitFor(() => { expect(komutlar.at(-1)).toEqual({ tur: 'yeniden-planla', isler: ['*'] }); });
     expect(komutlar).toHaveLength(3);
+  });
+
+  it.each([['tablo', { bakis: 'emir', kip: 'tablo' }], ['zaman çizelgesi', { bakis: 'emir', kip: 'gantt' }], ['kanban', { bakis: 'emir', kip: 'kanban' }]])('4950: baştan kurun sonucu %s görünümünde bir kez yazılır', async (_ad, gorunum) => {
+    localStorage.setItem(GORUNUM_ANAHTARI, JSON.stringify(gorunum));
+    const c = ornekCalisma();
+    kur({ ...c, plan: { ...c.plan, bastan: { once: 9, sonra: 2, siraAyni: false } } } as typeof c, SAHA);
+    fireEvent.click(satir(await menu(), /Baştan kur…/));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Planı baştan kur' })).getByRole('button', { name: 'Bütün planı baştan kur' }));
+    await waitFor(() => { expect(screen.getAllByRole('group', { name: 'Son baştan kur' })).toHaveLength(1); });
+    expect(screen.getByRole('group', { name: 'Son baştan kur' }).textContent).toContain('eski sırayla 9 sipariş gecikecekti, şimdi 2.');
   });
 
   // 3504 b: menüdeki Planı güncelle şeritteki düğmeyle aynı işi yapar: bekleyen veri değişikliklerini plana işler (önce taslak kaydedilir).

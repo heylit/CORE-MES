@@ -24,7 +24,7 @@ const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1'
 
 // Genişte teknik resim sağ kenardaki açılır sekmeden açılır (4637); pencere kapanınca öteki işe İşler penceresinden geçilir (4637 F).
 const resmiAc = async () => {
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' }, { timeout: 10000 })).getByRole('button', { name: /^Teknik resim/ }));
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Açılır sekmeler' }, { timeout: 10000 })).getByRole('button', { name: /^Resim ve ölçü/ }));
 };
 const pencereyiKapat = () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Kapat' })); };
 
@@ -38,7 +38,7 @@ describe('terminalde 3B modelden teknik resim yok (4152)', () => {
     expect(verilen.kontroller.filter((k) => k.anahtar.includes(p1.id)).every((k) => k.modeldenResimYok === true)).toBe(true);
     pencereyiKapat();
     // 4637 F: sıra şeridi yok; ikinci iş İşler penceresinde seçilip "Bu işe geç" ile ekrana alınır.
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Açılır sekmeler' })).getByRole('button', { name: /^İşler/ }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Açılır sekmeler' })).getByRole('button', { name: /^Sıradaki/ }));
     const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı/ });
     fireEvent.click(within(p).getAllByText(p2.no).map((e) => e.closest('tr')).find((t) => t !== null)!);
     fireEvent.click(within(p).getByRole('button', { name: 'Bu işe geç' }));

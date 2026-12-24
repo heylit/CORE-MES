@@ -43,7 +43,7 @@ export function SiparisListesi({ c, p, cizelgede }: ListeOzellikleri) {
     { anahtar: 'adet', baslik: 'Adet', sag: true, hucre: (s) => sayiYazi(s.adet) },
     { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, hucre: (s) => terminYazi(s.termin) },
     { anahtar: 'oncelik', baslik: 'Öncelik', hucre: (s) => { const o = ONCELIK[Number(s.oncelik)]; return o ? <Rozet ton={o[1]}>{o[0]}</Rozet> : '—'; } },
-    { anahtar: 'serbest', baslik: 'Serbest', kirilmaz: true, hucre: (s) => s.serbest ?? 'hemen' },
+    { anahtar: 'serbest', baslik: 'Serbest', kirilmaz: true, hucre: (s) => (s.serbest ? terminYazi(s.serbest) : 'hemen') },
     { anahtar: 'bitis', baslik: 'Planlanan bitiş', kirilmaz: true, hucre: (s) => (s.iptal !== true && J?.[s.id]?.C != null ? saatYaz(D, J[s.id]?.C) : '—') },
     { anahtar: 'durum', baslik: 'Durum', hucre: (s) => { const d = siparisDurumu(J, s.id, s.iptal === true); return d ? <Rozet ton={d.ton}>{d.ad}</Rozet> : '—'; } },
     islem((s) => (
@@ -274,7 +274,7 @@ export function MalzemeListesi({ c, cx, komut, planYaz, maliyet, uyar }: ListeOz
           etiket="Açık satın almalar" satirlar={sa} anahtar={(x, i) => `${x.kod}|${i}`}
           sutunlar={[
             { anahtar: 'kod', baslik: 'Malzeme', hucre: (x) => mono(x.kod) }, { anahtar: 'miktar', baslik: 'Miktar', sag: true, hucre: (x) => sayiYazi(x.miktar, 1) },
-            { anahtar: 'gelis', baslik: 'Geliş', hucre: (x) => x.gelis ?? '—' }, { anahtar: 'ted', baslik: 'Tedarikçi', hucre: (x) => tedAd(x.tedarikci) },
+            { anahtar: 'gelis', baslik: 'Geliş', hucre: (x) => terminYazi(x.gelis) }, { anahtar: 'ted', baslik: 'Tedarikçi', hucre: (x) => tedAd(x.tedarikci) },
             islem(() => <SahipDugmesi ad="Sil" simge="trash" />),
           ]}
         />

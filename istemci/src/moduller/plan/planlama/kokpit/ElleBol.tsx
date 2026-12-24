@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
+import { adimAdedi } from '../motor/cizelge/kurallar.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { EtkiBolumu, sonKomutAyniMi, useEtki } from './etki.tsx';
 import { adimPaylari, fasonMu, payNedeni, type KokpitModeli } from './kurallar.ts';
@@ -122,7 +123,7 @@ export function ElleBol({ c, m, isId, taslak, yazabilir, kapat, onizleme = null,
   // Tek paylı kayıt bölme değil, birleştirmedir (motor adımı bölmez).
   const kayit = (c as unknown as { elleBol?: Record<string, { adet: number; m: string }[]> }).elleBol?.[isId] ?? null;
   const kayitli = kayit !== null && kayit.length >= 2 ? kayit : null;
-  const adet = e?.adet ?? 0;
+  const adet = adimAdedi(c.D, isId, e?.adet ?? 0);
   const x = m.isler[isId], baslamis = x?.basladi === true && x.bitti !== true;
   const paylar0 = adimPaylari(m, isId);
   const [ilk] = useState(() => {

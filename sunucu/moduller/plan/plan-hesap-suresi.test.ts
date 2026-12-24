@@ -5,7 +5,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { PlanMotoruIstegi, PlanMotoruOturumu } from './servis.ts';
 import { canliTut, coz, sunucuPlanCozucusu } from './plan-cozucusu.ts';
-import { planCoz, type PlanIstegi } from './plan-motoru.ts';
+import { hazirlaVeCoz, planCoz, type HazirlikliIstek, type HazirlikliSonuc, type PlanIstegi } from './plan-motoru.ts';
 import { motorPlaniDenetle } from './motor-sinir.ts';
 import { NEDEN_OLCULEMEDI } from './planlanamama-kurallar.ts';
 
@@ -132,14 +132,14 @@ describe('motor süresi ve yerleşmeme ölçüsü (3724, saf)', () => {
     await assert.rejects(coz(kaynak(30), { ...istek(KUYRUK), sonAn: Date.now() - 1, sureMs: 45_000 }), /Plan hesabı 45 sn'de bitmedi\..*Plan değişmedi\./);
   });
   test('HS-05: iş yerleşirse ölçü iletide yoktur', async () => {
-    let p: Awaited<ReturnType<typeof planCoz>> | null = null;
-    const r = await coz(kaynak(30), istek(KUYRUK), async (i) => (p = await planCoz(i)));
+    let p: HazirlikliSonuc | null = null;
+    const r = await coz(kaynak(30), istek(KUYRUK), async (i) => (p = await hazirlaVeCoz(i)));
     assert.deepEqual(r.yerlesmeyen, []);
-    assert.equal(p!.olcu, undefined);
+    assert.equal(p!.plan!.olcu, undefined);
   });
   test('HS-08: süre sınırı sırada beklerken dolarsa çağrı öndeki çözümü beklemeden reddedilir; öndeki çözüm sürer', async () => {
     let durum: PlanIstegi['durum'] | null = null;
-    await coz(kaynak(30), istek(KUYRUK), async (i) => { durum = i.durum; return planCoz(i); });
+    await coz(kaynak(30), istek(KUYRUK), async (i) => { const s = await hazirlaVeCoz(i); durum = s.girdi!.st; return s; });
     const sira: string[] = [];
     const onde = planCoz({ durum: durum!, kip: 'yeni', taban: null }).then(() => sira.push('onde'));
     const arkada = planCoz({ durum: durum!, kip: 'yeni', taban: null, sonAn: Date.now() + 1 }).catch((e: Error) => { sira.push('arkada'); throw e; });
@@ -163,12 +163,12 @@ describe('motor süresi ve yerleşmeme ölçüsü (3724, saf)', () => {
     assert.deepEqual(motorPlaniDenetle({ ...plan, olcu }).olcu, olcu);
   });
   test('HS-07: çözücü ölçüyü iş parçacığından ister; ölçü gelmezse neden "ölçülemedi" kalır, ana iş parçacığı derlemez', async () => {
-    let giden: PlanIstegi | null = null;
+    let giden: HazirlikliIstek | null = null;
     const r = await coz(kaynak(), { ...istek(KUYRUK), sonAn: Date.now() + 60_000 }, async (i) => {
       giden = i;
-      const { olcu, ...p } = await planCoz({ ...i, olcu: false });
-      assert.equal(olcu, undefined);
-      return p;
+      const s = await hazirlaVeCoz({ ...i, olcu: false });
+      assert.equal(s.plan!.olcu, undefined);
+      return s;
     });
     assert.equal(giden!.olcu, true);
     assert.equal(typeof giden!.sonAn, 'number');
