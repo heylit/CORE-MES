@@ -127,5 +127,6 @@ export function bastanOlcusu(plan: unknown): string | null {
   const once = String(b.once), sonra = String(b.sonra);
   const yeni = typeof b.yeni === 'number' && b.yeni > 0 ? ` (yeni yerleşen ${String(b.yeni)} sipariş sayılmadı)` : '';
   if (b.siraAyni === true) return `Daha iyi bir sıra bulunamadı; işlerin sırası korundu, geciken sipariş ${sonra}${yeni}.`;
-  return b.once === b.sonra ? `Sıra yeniden kuruldu; geciken sipariş sayısı değişmedi: ${sonra}${yeni}.` : `Sıra yeniden kuruldu; geciken sipariş ${once} yerine ${sonra}${yeni}.`;
+  if (b.once === 0 && b.sonra === 0) return `Sıra yeniden kuruldu; geciken sipariş yok${yeni}.`;
+  return b.once === b.sonra ? `Sıra yeniden kuruldu; eski sırayla da ${sonra} sipariş gecikecekti, sayı değişmedi${yeni}.` : `Sıra yeniden kuruldu; eski sırayla ${once} sipariş gecikecekti, şimdi ${sonra}${yeni}.`;
 }
