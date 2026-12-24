@@ -1973,6 +1973,52 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.match(red.govde.mesaj, /iptal edildi; malzeme istenmez/);
   });
 
+  test('kart 4986: emir üretimle bitince açık isteği iptal olur, yoldaki teslime uyarı yazılır; başka emrin isteği açık kalır, biten emre istek açılmaz', async () => {
+    const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
+    const a = await istasyon();
+    const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`T49-${sira}`]))!.id;
+    const makine = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`T49M-${a.id}`, 'Tezgah', a.id]))!.id;
+    if (!kisiler.has('planlama_proje')) await kisiEkle('planlama_proje', 'planlama_proje');
+    const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
+    const emirAc = async () => (await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, { projeId: denemeProjeId, malzemeNo: mm, adet: 2, teslim: null, kaynakRotaRevizyonId: await revizyon(mm), isEmirleri: [{
+      sira: 1, opNo: 10, ad: 'Adım 1', operasyonTipiId: tip, kaynak: { tur: 'makine', id: makine }, ayarSuresiDk: '10', birimSureDk: '1',
+      terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: [{ malzemeNo: hm, miktar: '1' }],
+    }] }))).uretimEmriId;
+    const [biten, suren] = [await emirAc(), await emirAc()];
+    await malKabul(hm, '20');
+    const kabul = await kabulKonumu();
+    const ac = async (uretimEmriId: number) => istek<MalzemeIstegiCevabi & Hata>('operator', 'POST', '/stok/malzeme-istekleri/ac', {
+      malzemeId: hm, miktar: '2', istasyonId: a.id, uretimEmriId, not: null, kaynakKimligi: randomUUID(),
+    });
+    const oku = async (id: number) => malzemeIstegiCevabi.parse((await istek('depo', 'GET', `/stok/malzeme-istekleri/${id}`)).govde).istek;
+    // Emrin iki adetlik malzemesi istasyondadır: üretim eksiye düşmeden biter.
+    const gelen = await gonder('depo', { malzemeId: hm, miktar: '2', kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, refakatPartisiId: await kartAc(biten, hm) });
+    assert.equal(gelen.durum, 200, JSON.stringify(gelen.govde));
+    const al = await istek('operator', 'POST', `/stok/teslimler/${gelen.govde.teslim.id}/teslim-al`, { surum: gelen.govde.teslim.surum, alinan: '2' });
+    assert.equal(al.durum, 200, JSON.stringify(al.govde));
+    const [acik, yoldaki, baskasinin] = [(await ac(biten)).govde.istek, (await ac(biten)).govde.istek, (await ac(suren)).govde.istek];
+    const g = await gonder('depo', { malzemeId: hm, miktar: '2', kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, istekId: yoldaki.id, refakatPartisiId: await kartAc(biten, hm) });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    const terminal = async (yol: string, govde?: unknown): Promise<void> => {
+      const c = await terminalKomutu('operator', biten, yol, govde);
+      assert.equal(c.durum, 200, `${yol}: ${JSON.stringify(c.govde)}`);
+    };
+    await terminal('/baslat');
+    await terminal('/sayim', { tur: 'saglam', adet: 2 });
+    await o().vt.tx((db) => kararliSayimiSonuclandir(db, kisiler.get('yonetici')!, biten, 'onay'));
+    assert.equal((await oku(acik.id)).durum, 'acik', 'sayım isteği kapatmaz');
+    await terminal('/bitir', { saglamAdet: 2 });
+    assert.equal((await o().vt.tek<{ durum: string }>('SELECT durum FROM uretim_emri WHERE id = $1', [biten]))!.durum, 'bitti');
+    assert.equal((await oku(acik.id)).durum, 'iptal');
+    assert.equal((await oku(baskasinin.id)).durum, 'acik', 'süren emrin isteği depoda bekler');
+    const t = (await o().vt.tx((db) => sorgular.teslimBul(db, g.govde.teslim.id)))!;
+    assert.deepEqual([t.durum, t.surum], ['yolda', g.govde.teslim.surum], 'yoldaki teslim elle kapanır');
+    assert.match(t.aciklama ?? '', /^Emir kapandı: teslimi alın ya da iptal edin/);
+    const red = await ac(biten);
+    assert.equal(red.durum, 400);
+    assert.match(red.govde.mesaj, /bitti; malzeme istenmez/);
+  });
+
   test('kart 3716: emri iptal olan emrin yoldaki teslimi, kart açıkken de iptalken de teslim alınır', async () => {
     const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
     const a = await istasyon();
