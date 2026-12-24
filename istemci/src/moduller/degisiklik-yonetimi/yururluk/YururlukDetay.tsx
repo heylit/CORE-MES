@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { KABUL_GEREKCESI_ILETISI, KURUL_BIRIM_ADLARI, YURURLUK_KAYDI_HALI_ADLARI, YURURLUK_TURU_ADLARI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
+import { KABUL_GEREKCESI_ILETISI, KURUL_BIRIM_ADLARI, YURURLUK_KAYDI_HALI_ADLARI, YURURLUK_TURU_ADLARI, yururlukTuruMetni } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { YururlukDegiseni, YururlukKabulGovdesi, YururlukKaydiCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { CokSatir, Dugme, DurumKutusu, Kart, Pencere, SayfaBasligi, Simge, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
@@ -87,7 +87,7 @@ export function YururlukDetay() {
   if (s.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(s.error, 'Kayıt alınamadı')} yenile={() => { void s.refetch(); }} />;
   if (s.isPending) return <DurumKutusu durum="yukleniyor" />;
   const k = s.data;
-  const ad = `${k.malzemeler.map(malzemeMetni).join(', ')} ${YURURLUK_TURU_ADLARI[k.tur].toLocaleLowerCase('tr')}`;
+  const ad = `${k.malzemeler.map(malzemeMetni).join(', ')} ${yururlukTuruMetni(k.tur)}`;
   const { satirlar, toplam } = k.degisenler;
   const degisenParcalar = k.malzemeler.filter((m) => !m.yururlukte);
   return (

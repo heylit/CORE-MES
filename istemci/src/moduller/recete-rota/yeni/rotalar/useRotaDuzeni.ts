@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBildirim } from '../../../../ortak/arayuz/index.ts';
-import { useYururlukOnayi, yururlukEngeli } from '../../../degisiklik-yonetimi/disari.ts';
+import { useYururlukOnayi, yururlukEngeli } from '../../../../ortak/yururluk/YururlukUyarisi.tsx';
 import { RrHatasi, useRrKomutu, type KomutGovdesi, type RrDurumu, type RrVerisi } from '../veri.ts';
 import type { RrYetkisi } from '../yetki.ts';
 import {

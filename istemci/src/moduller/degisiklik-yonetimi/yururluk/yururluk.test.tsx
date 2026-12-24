@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { YURURLUK_TURLERI, yururlukTuruMetni } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { YururlukKaydiCevabi, YururlukKaydiSatiri, YururlukKayitlariCevabi, YururlukUyarisi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { OKUR, YONETICI, ac, adres, json, kurul, sunucuKur } from '../test-ortak.tsx';
-import { useYururlukOnayi, yururlukEngeli } from './YururlukUyarisi.tsx';
+import { useYururlukOnayi, yururlukEngeli } from '../../../ortak/yururluk/YururlukUyarisi.tsx';
 
 const ZAMAN = '2026-10-20T07:30:00Z';
 const PARCA = { malzemeId: 11, kod: 'ORN-11', ad: 'Deneme flanş', yururlukte: true };
@@ -160,6 +161,13 @@ describe('4952 emirsiz yürürlük sorusu', () => {
     await waitFor(() => { expect(sonuclar).toEqual(['yazıldı']); });
     expect(gonderilen).toEqual([false, true]);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('tür cümle içinde küçük harfle başlar, kısaltma olduğu gibi kalır', async () => {
+    expect(YURURLUK_TURLERI.map(yururlukTuruMetni)).toEqual(['teknik resim', 'rota: operasyon değişti', 'rota: süre ya da açıklama değişti', 'NC programı', 'PFMEA', 'kontrol planı', 'markalama tanımı']);
+    kur([reddet({ ...UYARI, tur: 'pfmea' })]);
+    fireEvent.click(screen.getByText('Gönder'));
+    expect((await screen.findByText('ORN-11')).closest('p')?.textContent).toBe('ORN-11: PFMEA');
   });
 
   it('Uyarır: vazgeçilince komut yinelenmez', async () => {

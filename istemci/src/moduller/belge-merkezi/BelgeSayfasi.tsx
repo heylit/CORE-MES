@@ -5,7 +5,7 @@ import type { Bag, BelgeAyrintisi, BelgeSilmeCevabi, Kullanim, Revizyon } from '
 import { Dugme, DurumKutusu, Kart, OnayPenceresi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useTekGonderim } from '../../ortak/veri/korumali-komut.ts';
-import { useYururlukOnayi } from '../degisiklik-yonetimi/disari.ts';
+import { useYururlukOnayi } from '../../ortak/yururluk/YururlukUyarisi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { revKoduMetni, revizyonAdi } from './revizyon-kodu.ts';
 import { ikiliOku, kaydet } from './dosya-aktarimi.ts';

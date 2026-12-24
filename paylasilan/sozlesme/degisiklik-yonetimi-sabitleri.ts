@@ -167,6 +167,8 @@ export const YURURLUK_TURU_ADLARI: Readonly<Record<YururlukTuru, string>> = {
   'teknik-resim': 'Teknik resim', 'rota-operasyon': 'Rota: operasyon değişti', 'rota-sure': 'Rota: süre ya da açıklama değişti',
   'nc-programi': 'NC programı', pfmea: 'PFMEA', 'kontrol-plani': 'Kontrol planı', markalama: 'Markalama tanımı',
 };
+// Cümle içindeki adı küçük harfle başlar; kısaltma (NC, PFMEA) olduğu gibi kalır.
+export const yururlukTuruMetni = (tur: YururlukTuru): string => YURURLUK_TURU_ADLARI[tur].replace(/^\p{Lu}(?!\p{Lu})/u, (h) => h.toLocaleLowerCase('tr'));
 export const YURURLUK_KIPLERI = ['durdur', 'uyar', 'gec'] as const;
 export type YururlukKipi = (typeof YURURLUK_KIPLERI)[number];
 // onay_istenmedi: ayar Geçer'ken girdi, yalnız geçmiştir. yerine_gecti: reddedilen revizyonun yerine yenisi yürürlüğe girdi.

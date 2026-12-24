@@ -18,16 +18,13 @@ export { malzemeKartiIzleri } from './sorgular.ts';
 export { malzemeninDegisiklikleri, type MalzemeDegisikligi } from './sorgular.ts';
 // 3827: konfigürasyon sayfasının NC program künyeleri; proses üst katta olduğundan bağı kablolama.ts kurar.
 export { ncProgramCozucusuKaydet, type NcProgramCozucusu, type NcProgramKunyesi } from './servis.ts';
-// 3908, 4952: rota ve teknik resim yürürlüğe girerken ECO kapısı ve müşteri onayı bekleyen revizyonun emir satırı; bağı kablolama kurar.
-export { cizimYururluguDegisti, ecoKapisi, musteriOnayiBekleyenRevizyonlar, type EcoKapisi, type YururlukKapisiGirdisi } from './yururluk/servis.ts';
-export { prosesKapisi, prosesKapisiKur, pfmeaYayinCozucusuKaydet, type PfmeaYayinCozucusu, type ProsesKapisi, type ProsesKapisiGirdisi } from './servis.ts';
-export {
-  kontrolPlaniCozucusuKaydet, kontrolPlaniKapisi, kontrolPlaniKapisiKur, type KontrolPlaniCozucusu, type KontrolPlaniKapisi, type KontrolPlaniKapisiGirdisi, type KontrolPlaniYayinlari,
-} from './servis.ts';
-// 3998-6-2: Markalama tanım sürümleri ve markalama tanımı yazımının ECO kapısı; bağı kablolama kurar.
-export {
-  markalamaCozucusuKaydet, markalamaKapisi, markalamaKapisiKur, type MarkalamaCozucusu, type MarkalamaKapisi, type MarkalamaKapisiGirdisi, type MarkalamaSurumu,
-} from './servis.ts';
+// 3908, 4952: revizyon yürürlüğe girerken ECO kapısı (rota ve teknik resim ecoKapisi, ötekiler belgeKapisi) ve müşteri onayı bekleyen
+// revizyonun emir satırı; bağlarını kablolama kurar.
+export { belgeKapisi, cizimYururluguDegisti, ecoKapisi, musteriOnayiBekleyenRevizyonlar, ncOnayiDustu, type EcoKapisi, type YururlukKapisiGirdisi } from './yururluk/servis.ts';
+export { pfmeaYayinCozucusuKaydet, type PfmeaYayinCozucusu } from './servis.ts';
+export { kontrolPlaniCozucusuKaydet, type KontrolPlaniCozucusu, type KontrolPlaniYayinlari } from './servis.ts';
+// 3998-6-2: Markalama tanım sürümleri; bağı kablolama kurar.
+export { markalamaCozucusuKaydet, type MarkalamaCozucusu, type MarkalamaSurumu } from './servis.ts';
 // 4944: ECO kapanışının seri kanıtı markalamadan; bağı kablolama kurar.
 export { seriOzetiCozucusuKaydet, type SeriOzetiCozucusu } from './kapanis-kaniti.ts';
 // 4943: kararı bekleyen üretim emri atölyede durur; üretim emirleri bunu çözücüyle okur, bağı kablolama kurar. Yetki denetlemez.

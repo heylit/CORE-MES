@@ -1,11 +1,13 @@
 // 4952: sunucu değişiklik emri olmayan revizyonu ayara göre yazmadan reddeder. Uyarır: kanca sorar, kişi sürdürürse aynı komut onay
 // işaretiyle yeniden gider. Durdurur: ne yapılacağı yazar, sürdürme yolu yoktur. Ayar soru açıkken değiştiyse yeni cevap yeniden gösterilir.
 import { useState, type ReactNode } from 'react';
-import { YURURLUK_TURU_ADLARI, YURURLUK_UYARI_NEDENI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
+import { YURURLUK_UYARI_NEDENI, yururlukTuruMetni } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { YururlukUyarisi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import { Dugme, GitBaglantisi, OnayPenceresi, Pencere } from '../../../ortak/arayuz/index.ts';
-import { KOK, malzemeMetni } from '../gosterim.tsx';
-import '../degisiklik-yonetimi.css';
+import { Dugme, GitBaglantisi, OnayPenceresi, Pencere } from '../arayuz/index.ts';
+import './yururluk.css';
+
+const DEGISIKLIKLER = '/degisiklik-yonetimi/degisiklikler';
+const malzemeMetni = (m: { malzemeId: number; kod: string | null }): string => m.kod ?? `#${m.malzemeId}`;
 
 interface Soru { uyari: YururlukUyarisi; onaylandi: boolean; cevapla: (surdur: boolean) => void }
 
@@ -47,24 +49,24 @@ export function useYururlukOnayi(govdeOku: (hata: unknown) => { kod: string; ayr
 
 function SoruPenceresi({ soru: { uyari, onaylandi, cevapla } }: { soru: Soru }) {
   const kapat = () => { cevapla(false); };
-  const konu = <p><span className="tc-dy-mono">{uyari.malzemeler.map(malzemeMetni).join(', ')}</span>{`: ${YURURLUK_TURU_ADLARI[uyari.tur].toLocaleLowerCase('tr')}`}</p>;
+  const konu = <p><span className="tc-yururluk-kod">{uyari.malzemeler.map(malzemeMetni).join(', ')}</span>{`: ${yururlukTuruMetni(uyari.tur)}`}</p>;
   if (uyari.kip === 'durdur') {
     return (
       <Pencere acik kapat={kapat} baslik="Yürürlüğe girmedi: değişiklik emri gerekiyor" alt={<Dugme onClick={kapat}>Kapat</Dugme>}>
-        <div className="tc-dy-form">
+        <div className="tc-yururluk-form">
           {konu}
           <p>{onaylandi ? 'Onayınız kaydedildi; revizyon onaylı bekliyor.' : 'Revizyon olduğu gibi duruyor, bir şey değişmedi.'} Bu revizyon yayına alınmış bir değişiklik emrine girince yürürlüğe alınabilir.</p>
-          <GitBaglantisi to={`${KOK}/degisiklikler`}>Değişiklik Yönetimi'ni aç</GitBaglantisi>
+          <GitBaglantisi to={DEGISIKLIKLER}>Değişiklik Yönetimi'ni aç</GitBaglantisi>
         </div>
       </Pencere>
     );
   }
   return (
     <OnayPenceresi acik baslik="Bu revizyon değişiklik emrinde yok" onayMetni="Yürürlüğe al" onayla={() => { cevapla(true); }} vazgec={kapat}>
-      <div className="tc-dy-form">
+      <div className="tc-yururluk-form">
         {konu}
         <p>Şimdi yürürlüğe girer; Kalite, Planlama, Üretim ve Tasarım onayı arkadan toplanır. Üretim bu onayı beklemez.</p>
-        {uyari.musteriOnayi.length > 0 && <p className="tc-dy-not tc-dy-not-uyari">{`Müşteri onayı bekliyor: ${uyari.musteriOnayi.map((t) => t.no).join(', ')}`}</p>}
+        {uyari.musteriOnayi.length > 0 && <p className="tc-yururluk-uyari">{`Müşteri onayı bekliyor: ${uyari.musteriOnayi.map((t) => t.no).join(', ')}`}</p>}
       </div>
     </OnayPenceresi>
   );

@@ -8,7 +8,8 @@ import { excelTaslagi, kontrolPlaniAlimi, kontrolPlaniExcelVer } from './kontrol
 import { ExcelPenceresi } from '../../../ortak/excel/ExcelPenceresi.tsx';
 import { YazimReddi, type PlanSatiri as ExcelSatiri } from '../../../ortak/excel/kurallar.ts';
 import { IsCercevesi } from './IsCercevesi.tsx';
-import { hataIletisi } from '../../../ortak/veri/api.ts';
+import { ApiHatasi, hataIletisi } from '../../../ortak/veri/api.ts';
+import { useYururlukOnayi } from '../../../ortak/yururluk/YururlukUyarisi.tsx';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
   ASAMALAR, ONCELIK_ADI, asamaAdi, balonGirdileri, balonlarDegisti, kontrolGovdesi, kontrolPlaniKur, hataOzeti, kontrolTaslagiDegisti, kontrolTaslagiHatali, kontrolTaslagiKur,
@@ -190,12 +191,17 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
     : `Yayında: Rev ${String(yayin.revizyon)} (${tarihSaatMetni(yayin.yayin)}).`;
   // Yayın geri alınmaz (defter yalnız eklenir); yanlış dokunuş yeni revizyon açmasın diye onay sorulur.
   const [yayinOnayi, yayinOnayiYaz] = useState(false);
-  const yayinYap = () => {
-    yayinla.mutate({ resim, govde: { kontrolTablosuSurum: resim.kontrolTablosuSurum ?? 1, planSurum: resim.surum } }, {
-      onSettled: () => { yayinOnayiYaz(false); },
-      onSuccess: ({ resim: r }) => { bildir('tamam', `Kontrol planı Rev ${String(r.kontrolPlaniYayini?.revizyon ?? '')} yayınlandı.`); },
-      onError: (h) => { bildir('hata', hataIletisi(h, 'Kontrol planı yayınlanamadı.')); },
-    });
+  const yururlukOnayi = useYururlukOnayi((h) => (h instanceof ApiHatasi ? h.govde : null));
+  const yayinYap = async () => {
+    const govde = { kontrolTablosuSurum: resim.kontrolTablosuSurum ?? 1, planSurum: resim.surum };
+    try {
+      const c = await yururlukOnayi.sor((emirsizOnay) => yayinla.mutateAsync({ resim, govde: { ...govde, ...(emirsizOnay && { emirsizOnay }) } }));
+      if (c !== null) bildir('tamam', `Kontrol planı Rev ${String(c.resim.kontrolPlaniYayini?.revizyon ?? '')} yayınlandı.`);
+    } catch (h) {
+      bildir('hata', hataIletisi(h, 'Kontrol planı yayınlanamadı.'));
+    } finally {
+      yayinOnayiYaz(false);
+    }
   };
   const alt = taslak !== null
     ? <><p className="km-st-kp-hata" role="status">{hatali ? hataOzeti(taslak) : null}</p>
@@ -242,8 +248,9 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
             serit={(s) => (s.eksik !== null ? 'uyari' : null)} arac={{ csv: { ad: `kontrol-plani-${String(resim.id)}`, satirlar: plan } }} />
         )}
       </div>
-      <OnayPenceresi acik={yayinOnayi} baslik="Kontrol planı yayınlansın mı?" onayMetni="Yayınla" yukleniyor={yayinla.isPending}
-        onayla={yayinYap} vazgec={() => { yayinOnayiYaz(false); }}>
+      {yururlukOnayi.pencere}
+      <OnayPenceresi acik={yayinOnayi && yururlukOnayi.pencere === null} baslik="Kontrol planı yayınlansın mı?" onayMetni="Yayınla" yukleniyor={yayinla.isPending}
+        onayla={() => { void yayinYap(); }} vazgec={() => { yayinOnayiYaz(false); }}>
         <p>Bugünkü plan yeni bir revizyon olarak yayınlanır. Yayınlanan revizyon değiştirilemez ve silinmez.</p>
       </OnayPenceresi>
       {excelAcik ? <ExcelPenceresi kapat={() => { excelAcikYaz(false); }} tanim={kontrolPlaniAlimi(resim, satirlar)} yaz={excelYaz} /> : null}

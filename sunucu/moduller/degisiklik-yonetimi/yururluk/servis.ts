@@ -4,15 +4,16 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { YURURLUK_DEGISEN_SINIRI, YURURLUK_KAYDI_HALI_ADLARI, YURURLUK_UYARI_NEDENI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
-  CcbGovdesi, YururlukDegiseni, YururlukKabulGovdesi, YururlukKaydiCevabi, YururlukKaydiSatiri, YururlukKayitlariCevabi, YururlukKayitlariSorgusu, YururlukTuru, YururlukUyarisi,
+  CcbGovdesi, OgeTuru, YururlukDegiseni, YururlukKabulGovdesi, YururlukKaydiCevabi, YururlukKaydiSatiri, YururlukKayitlariCevabi, YururlukKayitlariSorgusu, YururlukTuru, YururlukUyarisi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import type { BelgeKapisi, BelgeKapisiGirdisi } from '#paylasilan/yururluk-kapisi.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { kisiAdlari, kisilerinVerilenIslemleri } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { konununKurulu, kurulBildirimleriAc, kurulBildirimleriniKapat, kurulCevabi, kurulImzala, kurulKisisi, kurulOku } from '../kurul.ts';
 import type { KurulBildirimi, KurulKonusu } from '../kurul.ts';
 import { kurulGorevleri, type GorevAdimi } from '../kurallar.ts';
-import { olayEkle, yayindakiEcoOgesiVarMi } from '../sorgular.ts';
+import { olayEkle, sonKonfigurasyon, yayindakiEcoOgesiVarMi } from '../sorgular.ts';
 import { ilkHal, KABUL_ISLEMI, kabulEngeli, kabulGorevlisiMi, kayitNo, retHali, revizyonAdi, sorulurMu, yururlukKipi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import type { YururlukKaydi } from './sorgular.ts';
@@ -52,6 +53,52 @@ async function uyariKur(db: Db, tur: YururlukTuru, kip: 'durdur' | 'uyar', malze
 }
 const parcaAdlari = (u: YururlukUyarisi): string => u.malzemeler.map((m) => m.kod ?? m.ad ?? `No ${String(m.malzemeId)}`).join(', ');
 
+// Değişiklik emri olmayan parçalara türün ayarını uygular: Durdurur ya da Uyarır yürürlüğe almadıysa uyarıyı, aldıysa kaydın kimliğini döner.
+interface AyarliGiris {
+  tur: YururlukTuru; revizyon: s.RevizyonAnahtari; malzemeIdleri: readonly number[]; eskiEtiket: string | null; etiket: string; kisiId: number; emirsizOnay: boolean;
+  dursa: 'hata' | 'don'; sorulamaz: boolean; satirlariKur: () => Promise<readonly YururlukDegiseni[]>;
+}
+async function ayariUygula(db: Db, g: AyarliGiris): Promise<{ uyari: YururlukUyarisi } | { kayitId: number }> {
+  const { tur, malzemeIdleri } = g;
+  // Ayar yürürlükle aynı işlemde okunur: uyarı açıkken değişen ayar geçerlidir.
+  const kip = yururlukKipi(await sistemAyariOku(db, `degisiklik-yonetimi.yururluk-${tur}`));
+  const talepler = await s.musteriOnayiBekleyenTalepler(db, malzemeIdleri);
+  if (kip === 'durdur') {
+    const uyari = await uyariKur(db, tur, 'durdur', malzemeIdleri, talepler);
+    if (g.dursa === 'don') return { uyari };
+    throw cakisma(`${parcaAdlari(uyari)}: ${revizyonAdi(g)} yayına alınmış bir değişiklik emrinde yok; yürürlüğe alınmadı. Önce Değişiklik Yönetimi'nde değişiklik emri açıp yayına alın.`, uyari);
+  }
+  if (sorulurMu(kip, g.emirsizOnay)) {
+    const uyari = await uyariKur(db, tur, 'uyar', malzemeIdleri, talepler);
+    if (g.sorulamaz) return { uyari };
+    throw onayGerekli(`${parcaAdlari(uyari)}: ${revizyonAdi(g)} değişiklik emrinde yok. Sürdürürseniz yürürlüğe girer, dört birimin onayı arkadan toplanır.`, uyari);
+  }
+  const satirlar = await g.satirlariKur();
+  const kayitId = await s.kayitEkle(db, {
+    tur, eskiEtiket: g.eskiEtiket, etiket: g.etiket, kip, hal: ilkHal(kip), kisiId: g.kisiId, degisenler: satirlar.slice(0, YURURLUK_DEGISEN_SINIRI),
+    degisenToplam: satirlar.length, musteriTalepleri: talepler.map((t) => t.id), revizyon: g.revizyon, malzemeIdleri,
+  });
+  if (kip === 'uyar') {
+    const kayit = await kaydiAl(db, kayitId);
+    const konu = kurulKonusu(kayit);
+    await kurulBildirimleriAc(db, konu, await kurulBildirimi(db, kayit), await konununKurulu(db, konu));
+  }
+  return { kayitId };
+}
+
+const OLAY_MODULU = {
+  cizim: 'belge-merkezi', rota: 'rota', 'nc-programi': 'proses', pfmea: 'proses', 'kontrol-plani': 'kalite-merkezi', 'markalama-tanimi': 'markalama',
+} as const satisfies Partial<Record<OgeTuru, string>>;
+async function kayitsizYururlukOlayi(db: Db, g: { ogeTuru: keyof typeof OLAY_MODULU; tur: YururlukTuru; etiket: string; revizyonId: number; surum: number | null; malzemeId: number; kayitId: number | null }): Promise<void> {
+  await olayEkle(db, {
+    tur: 'kayitsiz_yururluk', ilgili: OLAY_MODULU[g.ogeTuru], kayitNo: revizyonAdi(g),
+    alanlar: {
+      malzemeId: String(g.malzemeId), revizyonId: String(g.revizyonId), ...(g.surum === null ? {} : { surum: String(g.surum) }),
+      ...(g.kayitId === null ? { neden: 'geri dönüş' } : { kayit: kayitNo(g.kayitId) }),
+    },
+  });
+}
+
 export async function ecoKapisi(db: Db, g: YururlukKapisiGirdisi): Promise<YururlukUyarisi | null> {
   const revizyon = { ogeTuru: g.tur, revizyonId: g.revizyonId, revizyonSurumu: null };
   const malzemeIdleri = [...new Set(g.malzemeler.map((m) => m.malzemeId))];
@@ -64,44 +111,48 @@ export async function ecoKapisi(db: Db, g: YururlukKapisiGirdisi): Promise<Yurur
   let kayitId: number | null = null;
   if (bakilan.length > 0) {
     const { yalnizSure, satirlar } = await g.degisenler();
-    const tur: YururlukTuru = g.tur === 'cizim' ? 'teknik-resim' : yalnizSure ? 'rota-sure' : 'rota-operasyon';
-    // Ayar yürürlükle aynı işlemde okunur: uyarı açıkken değişen ayar geçerlidir.
-    const kip = yururlukKipi(await sistemAyariOku(db, `degisiklik-yonetimi.yururluk-${tur}`));
-    const talepler = await s.musteriOnayiBekleyenTalepler(db, bakilan);
-    if (kip === 'durdur') {
-      const uyari = await uyariKur(db, tur, 'durdur', bakilan, talepler);
-      if (g.dursa === 'don') return uyari;
-      throw cakisma(`${parcaAdlari(uyari)}: ${revizyonAdi({ tur, etiket: g.etiket })} yayına alınmış bir değişiklik emrinde yok; yürürlüğe alınmadı. Önce Değişiklik Yönetimi'nde değişiklik emri açıp yayına alın.`, uyari);
-    }
-    if (sorulurMu(kip, g.emirsizOnay)) {
-      const uyari = await uyariKur(db, tur, 'uyar', bakilan, talepler);
-      if (g.sorulamaz === true) return uyari;
-      throw onayGerekli(`${parcaAdlari(uyari)}: ${revizyonAdi({ tur, etiket: g.etiket })} değişiklik emrinde yok. Sürdürürseniz yürürlüğe girer, dört birimin onayı arkadan toplanır.`, uyari);
-    }
-    kayitId = await s.kayitEkle(db, {
-      tur, eskiEtiket: g.eskiEtiket, etiket: g.etiket, kip, hal: ilkHal(kip), kisiId: g.kisiId, degisenler: satirlar.slice(0, YURURLUK_DEGISEN_SINIRI),
-      degisenToplam: satirlar.length, musteriTalepleri: talepler.map((t) => t.id), revizyon, malzemeIdleri: bakilan,
+    const sonuc = await ayariUygula(db, {
+      tur: g.tur === 'cizim' ? 'teknik-resim' : yalnizSure ? 'rota-sure' : 'rota-operasyon', revizyon, malzemeIdleri: bakilan, eskiEtiket: g.eskiEtiket, etiket: g.etiket,
+      kisiId: g.kisiId, emirsizOnay: g.emirsizOnay, dursa: g.dursa, sorulamaz: g.sorulamaz === true, satirlariKur: () => Promise.resolve(satirlar),
     });
-    if (kip === 'uyar') {
-      const kayit = await kaydiAl(db, kayitId);
-      const konu = kurulKonusu(kayit);
-      await kurulBildirimleriAc(db, konu, await kurulBildirimi(db, kayit), await konununKurulu(db, konu));
-    }
+    if ('uyari' in sonuc) return sonuc.uyari;
+    kayitId = sonuc.kayitId;
   }
-  for (const malzemeId of emirsiz.filter((id) => g.geriDonus || bakilan.includes(id))) {
-    await olayEkle(db, {
-      tur: 'kayitsiz_yururluk', ilgili: g.tur === 'rota' ? 'rota' : 'belge-merkezi', kayitNo: revizyonAdi({ tur: g.tur === 'rota' ? 'rota-operasyon' : 'teknik-resim', etiket: g.etiket }),
-      alanlar: { malzemeId: String(malzemeId), revizyonId: String(g.revizyonId), ...(kayitId === null ? { neden: 'geri dönüş' } : { kayit: kayitNo(kayitId) }) },
-    });
-  }
-  await s.yururlukteOlaniYaz(db, { ogeTuru: g.tur, girenId: g.revizyonId, inenId: g.yerineGecilenId, malzemeIdleri });
+  const olay = { ogeTuru: g.tur, tur: g.tur === 'rota' ? 'rota-operasyon' : 'teknik-resim', etiket: g.etiket, revizyonId: g.revizyonId, surum: null, kayitId } as const;
+  for (const malzemeId of emirsiz.filter((id) => g.geriDonus || bakilan.includes(id))) await kayitsizYururlukOlayi(db, { ...olay, malzemeId });
+  await s.yururlukteOlaniYaz(db, { ogeTuru: g.tur, girenId: g.revizyonId, inenIdler: g.yerineGecilenId === null ? [] : [g.yerineGecilenId], malzemeIdleri });
   return null;
 }
 export type EcoKapisi = typeof ecoKapisi;
 
 // Teknik resim malzemeden kalkınca ya da arşive girince reddedilmiş kaydın işi o parçada biter; geri gelince sürer. Bağı kablolama kurar.
 export const cizimYururluguDegisti = (db: Db, g: { revizyonId: number; malzemeIdleri: readonly number[]; yururlukte: boolean }): Promise<void> =>
-  s.yururlukteOlaniYaz(db, { ogeTuru: 'cizim', girenId: g.yururlukte ? g.revizyonId : null, inenId: g.yururlukte ? null : g.revizyonId, malzemeIdleri: g.malzemeIdleri });
+  s.yururlukteOlaniYaz(db, { ogeTuru: 'cizim', girenId: g.yururlukte ? g.revizyonId : null, inenIdler: g.yururlukte ? [] : [g.revizyonId], malzemeIdleri: g.malzemeIdleri });
+
+// Proses'in NC onayı ve PFMEA yayını, Kalite'nin kontrol planı yayını, Markalama'nın tanım yazımı; bağlarını kablolama kurar. Karar parçanın
+// son kilitli konfigürasyonuna dayanır (3998): öğe kilitte yoksa ayara bakılmaz, konfigürasyona sonra değişiklik emriyle girer. PFMEA ve
+// kontrol planı parçada tektir; NC programı ve markalama tanımı kendi kimliğiyle aranır.
+const YURURLUK_TURU = { 'nc-programi': 'nc-programi', pfmea: 'pfmea', 'kontrol-plani': 'kontrol-plani', 'markalama-tanimi': 'markalama' } as const satisfies Record<BelgeKapisiGirdisi['tur'], YururlukTuru>;
+const PARCADA_TEK: ReadonlySet<OgeTuru> = new Set(['pfmea', 'kontrol-plani']);
+export const belgeKapisi: BelgeKapisi<Db> = async (db, g) => {
+  const { malzemeId, revizyonId, surum, etiket } = g;
+  const kilitte = (await sonKonfigurasyon(db, malzemeId))?.ogeler.some((o) => o.tur === g.tur && (PARCADA_TEK.has(g.tur) || o.revizyonId === revizyonId)) ?? false;
+  if (kilitte && !(await yayindakiEcoOgesiVarMi(db, { tur: g.tur, malzemeId, revizyonId, yeniSurum: surum }))) {
+    const tur = YURURLUK_TURU[g.tur];
+    const sonuc = await ayariUygula(db, {
+      tur, revizyon: { ogeTuru: g.tur, revizyonId, revizyonSurumu: surum }, malzemeIdleri: [malzemeId], eskiEtiket: g.eskiEtiket, etiket,
+      kisiId: g.kisiId, emirsizOnay: g.emirsizOnay, dursa: 'hata', sorulamaz: false, satirlariKur: g.degisenler,
+    });
+    if ('uyari' in sonuc) throw new Error('Yürürlük kapısı sorusuz döndü.');
+    await kayitsizYururlukOlayi(db, { ogeTuru: g.tur, tur, etiket, revizyonId, surum, malzemeId, kayitId: sonuc.kayitId });
+  }
+  await s.yururlukteOlaniYaz(db, { ogeTuru: g.tur, girenId: revizyonId, girenSurum: surum, inenIdler: g.inenIdler, malzemeIdleri: [malzemeId] });
+};
+
+// Onayı düşen NC programı (düzenlendi, başka operasyona geçti, eski yapıldı) üretimde kullanılmaz: reddedilmiş sürümün işi biter. Yeniden
+// onaylanan sürüm yenidir, kapıdan yeniden geçer.
+export const ncOnayiDustu = (db: Db, g: { malzemeId: number; programId: number }): Promise<void> =>
+  s.yururlukteOlaniYaz(db, { ogeTuru: 'nc-programi', girenId: null, inenIdler: [g.programId], malzemeIdleri: [g.malzemeId] });
 
 /* ---------------- Kayıt ---------------- */
 

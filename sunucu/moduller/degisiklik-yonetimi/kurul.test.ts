@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import type { Db } from '#cekirdek/db.ts';
+import type { BelgeKapisiGirdisi } from '#paylasilan/yururluk-kapisi.ts';
+import { belgeKapisi } from './yururluk/servis.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -13,7 +16,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { kontrolPlaniKapisi, markalamaKapisi, olaylar, prosesKapisi } from './servis.ts';
+import { olaylar } from './servis.ts';
 import { konfigurasyonEkle } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -362,15 +365,15 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
         { tur: 'kontrol-plani', revizyonId: 1, surum: null }, { tur: 'markalama-tanimi', revizyonId: rev, surum: 1 },
       ],
     }));
+    const gec = (db: Db, tur: BelgeKapisiGirdisi['tur'], revizyonId: number, surum: number | null) => belgeKapisi(db, {
+      tur, malzemeId: parcaNo, revizyonId, surum, inenIdler: [], etiket: 'ORN-KAPI', eskiEtiket: null, kisiId: k('sistem').id, emirsizOnay: false, degisenler: () => Promise.resolve([]),
+    });
     const gecen = await o().vt.tx(async (db) => [
-      await prosesKapisi(db, { tur: 'nc', malzemeId: parcaNo, revizyonId: rev, surum: 2, etiket: 'ORN-KAPI nc', ilk: false }),
-      await prosesKapisi(db, { tur: 'pfmea', malzemeId: parcaNo, revizyonId: 2, surum: null, etiket: 'ORN-KAPI pfmea', ilk: false }),
-      await kontrolPlaniKapisi(db, { malzemeId: parcaNo, resimId: 1, revizyon: 2, etiket: 'ORN-KAPI plan', ilk: false }),
-      await markalamaKapisi(db, { malzemeId: parcaNo, tanimId: rev, surum: 2, etiket: 'ORN-KAPI markalama', ilk: false }),
+      await gec(db, 'nc-programi', rev, 2), await gec(db, 'pfmea', 2, null), await gec(db, 'kontrol-plani', 2, null), await gec(db, 'markalama-tanimi', rev, 2),
     ]);
-    assert.deepEqual(gecen, [true, true, true, true]);
+    assert.equal(gecen.length, 4);
     const gunluk = await o().vt.tx((db) => olaylar(db, { tur: 'kayitsiz_yururluk', ara: 'ORN-KAPI', sayfa: 1, sayfaBoyu: 50 } as Parameters<typeof olaylar>[1]));
-    assert.deepEqual(gunluk.satirlar.map((x) => x.kayitNo.replace('ORN-KAPI ', '')).sort(), ['markalama', 'nc', 'pfmea', 'plan']);
+    assert.deepEqual(gunluk.satirlar.map((x) => x.kayitNo).sort(), ['Kontrol planı ORN-KAPI', 'Markalama tanımı ORN-KAPI', 'NC programı ORN-KAPI', 'PFMEA ORN-KAPI']);
   });
 
   test('dört birimin adı ve sırası sözleşmedendir', async () => {

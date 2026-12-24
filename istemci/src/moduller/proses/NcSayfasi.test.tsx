@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { NcKutuphaneCevabi, ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { emirsizSoruyuDene } from '../../ortak/yururluk/test-ortak.ts';
 import { ORNEK_PARCA } from './fikstur.ts';
 import { NcSayfasi } from './NcSayfasi.tsx';
 
@@ -134,6 +135,19 @@ describe('NC/CAM sayfası (3923-5)', () => {
     cizdir('/proses/nc?malzemeNo=7');
     expect(await screen.findByRole('region', { name: 'ORN-1042-OP20 programı' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+  });
+
+  it('4952: onay emirsiz yürürlük uyarısını sorar', async () => {
+    islemler.liste = ['proses.oku', 'proses.nc-onayla'];
+    sunucuKur(dogrulanmis);
+    cizdir('/proses/nc?malzemeNo=7');
+    await emirsizSoruyuDene({
+      yolSonu: '/proses/nc-programlari/41/onayla', tur: 'nc-programi', basari: () => screen.queryByText(/ORN-1042-OP20 onaylandı/),
+      gonder: async () => {
+        fireEvent.click(within(await screen.findByRole('region', { name: 'ORN-1042-OP20 programı' })).getByRole('button', { name: 'Onayla' }));
+        fireEvent.click(within(await screen.findByRole('dialog', { name: /ORN-1042-OP20 onayla/ })).getByRole('button', { name: 'Onayla' }));
+      },
+    });
   });
 
   // 4996: rota yeniden dizilince eski numara bugün başka operasyondadır; program numarayla değil kimlikle yerleşir.

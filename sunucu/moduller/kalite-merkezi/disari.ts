@@ -88,7 +88,7 @@ export type { PfmeaKaynagiCozucusu } from './studyo.ts';
 export { kontrolPlaniKapisiKaydet, parcaninKontrolPlaniSurumleri } from './studyo.ts';
 // 4205 (APQP otomatik kanıtı): parçanın MSA çalışma sayısı ve son güncellemesi; kontrol planı yayını parcaninKontrolPlaniSurumleri'ndedir.
 export { parcaMsaOzeti as msaOzeti } from './msa/sorgular.ts';
-export type { KontrolPlaniKapisi, KontrolPlaniKapisiGirdisi, KontrolPlaniSurumu } from './studyo.ts';
+export type { KontrolPlaniSurumu } from './studyo.ts';
 // 4184-3: Çizim Merkezi kök revizyonunun üstünde kontrol planı balonları (salt okunur katman); kablolamada kaydolur.
 export { cizimdekiBalonKatmanlari } from './cizim-katmani.ts';
 // 4589 b: Ortak Dosyalar'ın "Yeniden dene"si GKK formunu buradan yeniden ürettirir (kablolama.ts'te bağlanır).

@@ -20,4 +20,5 @@ Koddan okunamayanlar: neden, vazgeçilen yol, tuzak. En çok 30 satır.
 - Yürürlük kaydının parçasında malzeme kartına yabancı anahtar yoktur: kart iptali silme denemesiyle sınanır, kendiliğinden yazılan iz yanlış açılmış kartın iptalini engellerdi.
 - Uyarır sorusu 409 `ONAY_GEREKLI`, Durdurur 409 `CAKISMA` döner; ikisi de aynı ayrıntıyı (`emirsiz-yururluk`) taşır, istemci metne değil buna bakar. Soracak ekranı olmayan yol (malzeme açılışındaki çizim rafı) Uyarır'da da taslak bırakır.
 - "Onayla ve yürürlüğe al" Durdurur'da onayı yazar, yürürlüğü yazmaz (`yururlukEngeli`); Uyarır'da vazgeçilirse onay da yazılmaz.
-- Bu dilimde yalnız üç ayar vardır. NC programı, PFMEA, kontrol planı ve markalama ayarı kapısı bağlanmadan eklenmez: yoksa Durdurur seçilir, hiçbir şey durmaz.
+- NC programı, PFMEA, kontrol planı ve markalama kapısı yazımdan sonra, aynı işlemde sorulur: yeni sürümün donmuş içeriği eskisiyle karşılaştırılabilsin. Kapı fırlatınca yazım bütünüyle geri alınır; dört ekran da uyarıyı görüp aynı okunan sürümle yeniden gönderebilir.
+- Aynı dört türde ayara yalnız öğe parçanın son kilitli konfigürasyonundaysa bakılır (3998). Kilitte olmayan ikinci NC programı ya da markalama tanımı bu yüzden Durdurur'da da serbesttir; konfigürasyona sonra değişiklik emriyle girer.

@@ -7,8 +7,9 @@ import type {
 import {
   Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun,
 } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { api, ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { useYururlukOnayi } from '../../ortak/yururluk/YururlukUyarisi.tsx';
 import {
   AZAMI_ALAN, ICERIK_ADLARI, ICERIKLER, KAPSAM_ADLARI, KOD_TURLERI, KOD_TURU_ADLARI, SABLON_ACIKLAMALARI, SABLON_PARCALARI, SAYAC_KAPSAMLARI, YAZI_TIPI_ADLARI,
   YAZI_TIPLERI, YONTEM_ADLARI, YONTEMLER,
@@ -284,8 +285,9 @@ function Duzenleyici({ ilk, yazabilir, kaydedildi, tanimlar }: {
   const { bildir } = useBildirim();
   const degistir = (d: Partial<Taslak>) => tYaz((o) => ({ ...o, ...d }));
   const alanDegistir = (i: number, d: Partial<AlanGovdesi>) => tYaz((o) => ({ ...o, alanlar: o.alanlar.map((a, j) => (j === i ? { ...a, ...d } : a)) }));
+  const yururlukOnayi = useYururlukOnayi((h) => (h instanceof ApiHatasi ? h.govde : null));
   const kaydet = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const ortak = {
         seriSablonu: t.seriSablonu, sayacKapsami: t.sayacKapsami, baslangicSirasi: sayi(t.baslangicSirasi) ?? 0, dogrulama: t.dogrulama, model: t.model,
         alanlar: t.alanlar,
@@ -297,10 +299,13 @@ function Duzenleyici({ ilk, yazabilir, kaydedildi, tanimlar }: {
         };
         return api.post<MarkalamaTanimi>('/markalama/tanimlar/ekle', govde);
       }
-      const govde: TanimKaydetGovdesi = { ...ortak, surum: t.surum ?? 0 };
-      return api.post<MarkalamaTanimi>(`/markalama/tanimlar/${t.id}/kaydet`, govde);
+      return yururlukOnayi.sor((emirsizOnay) => {
+        const govde: TanimKaydetGovdesi = { ...ortak, surum: t.surum ?? 0, ...(emirsizOnay && { emirsizOnay }) };
+        return api.post<MarkalamaTanimi>(`/markalama/tanimlar/${t.id}/kaydet`, govde);
+      });
     },
     onSuccess: async (kayit) => {
+      if (kayit === null) return;
       tYaz(taslakYap(kayit));
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
       bildir('tamam', 'Markalama tanımı kaydedildi');
@@ -309,11 +314,12 @@ function Duzenleyici({ ilk, yazabilir, kaydedildi, tanimlar }: {
   });
   // Pasif tanım seri vermez ve istasyonda görünmez; listede kalır, geri etkinleştirilebilir.
   const aktiflik = useMutation({
-    mutationFn: (aktif: boolean) => {
-      const govde: TanimAktiflikGovdesi = { aktif, surum: t.surum ?? 0 };
+    mutationFn: (aktif: boolean) => yururlukOnayi.sor((emirsizOnay) => {
+      const govde: TanimAktiflikGovdesi = { aktif, surum: t.surum ?? 0, ...(emirsizOnay && { emirsizOnay }) };
       return api.post<MarkalamaTanimi>(`/markalama/tanimlar/${t.id}/aktiflik`, govde);
-    },
+    }),
     onSuccess: async (kayit) => {
+      if (kayit === null) return;
       tYaz(taslakYap(kayit));
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
       bildir('tamam', kayit.aktif ? 'Tanım etkinleştirildi' : 'Tanım pasif yapıldı');
@@ -331,6 +337,7 @@ function Duzenleyici({ ilk, yazabilir, kaydedildi, tanimlar }: {
 
   return (
     <div className="tc-mrk-duzen">
+      {yururlukOnayi.pencere}
       <Kart
         baslik={t.id === null ? 'Yeni markalama tanımı'
           : `${t.malzemeKodu ?? `#${t.malzemeId}`} · Op ${t.opNo}${t.cizimRevizyonKodu === '' ? '' : ` · Rev ${t.cizimRevizyonKodu}`}${t.emreOzel ? ` · ${t.emirNo ?? ''}` : ''}`}

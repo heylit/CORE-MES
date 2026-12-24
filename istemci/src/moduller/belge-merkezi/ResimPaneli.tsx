@@ -8,7 +8,7 @@ import { Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Secim, Simge, useBildi
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { useYururlukOnayi } from '../degisiklik-yonetimi/disari.ts';
+import { useYururlukOnayi } from '../../ortak/yururluk/YururlukUyarisi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { revKoduMetni } from './revizyon-kodu.ts';
 import { DosyaHatasi, dosyaYukle } from './dosya-aktarimi.ts';

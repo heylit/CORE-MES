@@ -7,7 +7,9 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { AYAR_ANAHTARLARI, AYAR_TANIMLARI } from '#paylasilan/ayarlar.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { YURURLUK_TURLERI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { MalzemeBelgeleriCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { KURUL_BIRIMLERI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
@@ -73,7 +75,8 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     assert.equal(c.statusCode, 200, `${ad} ${yol}: ${c.body}`);
     return c.json<T>();
   }
-  type Tur = 'teknik-resim' | 'rota-operasyon' | 'rota-sure';
+  type BelgeTuru = 'nc-programi' | 'pfmea' | 'kontrol-plani' | 'markalama';
+  type Tur = 'teknik-resim' | 'rota-operasyon' | 'rota-sure' | BelgeTuru;
   const ayarla = (tur: Tur, kip: YururlukKipi) => o().sahip.sorgu(
     `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2::jsonb, $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`,
     [`degisiklik-yonetimi.yururluk-${tur}`, JSON.stringify(kip), k('sistem').id]);
@@ -172,7 +175,7 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     for (const birim of KURUL_BIRIMLERI) t = await komut(birim, `${K}/talepler/${t.id}/ccb`, { birim, karar: 'onay' });
     return t;
   }
-  async function emirYayinla(secim: { parca: number; rotaId?: number; cizimId?: number }[]): Promise<EmirCevabi> {
+  async function emirYayinla(secim: { parca: number; rotaId?: number; cizimId?: number; ogeler?: object[] }[]): Promise<EmirCevabi> {
     const cizimli = secim.some((x) => x.cizimId !== undefined);
     const t = await talep(secim.map((x) => x.parca), cizimli ? 'D2' : 'P2');
     let e = await komut<EmirCevabi>('sistem2', `${K}/talepler/${t.id}/emir-ac`, { surum: t.surum });
@@ -180,6 +183,7 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     for (const x of e.kalemler) {
       e = await komut('sistem2', `${K}/emirler/${e.id}/kalem-kaydet`, {
         kalemId: x.id, yeniCizimRevizyonuId: secim.find((y) => y.parca === x.malzeme.malzemeId)?.cizimId ?? null, yeniRotaRevizyonuId: secim.find((y) => y.parca === x.malzeme.malzemeId)?.rotaId ?? null, eskiYeniyeUyar: cizimli ? 'evet' : null, yeniEskiyeUyar: cizimli ? 'evet' : null, ozet: 'Deneme', surum: e.surum,
+        ogeler: secim.find((y) => y.parca === x.malzeme.malzemeId)?.ogeler,
       });
     }
     e = await komut('sistem2', `${K}/emirler/${e.id}/yayina-gonder`, { surum: e.surum });
@@ -196,13 +200,104 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     return ozet;
   }
   const resimler = (parca: number, c: { json: () => unknown }) => (c.json() as MalzemeBelgeleriCevabi).belgeler.filter((b) => b.tur === 'teknik-resim').sort((a, b) => a.id - b.id)[parca]!;
-  async function resimEkle(parca: number, ek: object = {}): Promise<MalzemeBelgeleriCevabi['belgeler'][number]> {
+  async function resimEkle(parca: number, ek: object = {}, kacinci = 0): Promise<MalzemeBelgeleriCevabi['belgeler'][number]> {
     const c = await yaz('sistem', `/cizimler/malzemeler/${parca}/belge-ekle`, { ad: 'Deneme resim', tur: 'teknik-resim', ozet: await resimYukle(), dosyaAdi: 'a.pdf', ...ek });
     assert.equal(c.statusCode, 200, c.body);
-    return resimler(0, c);
+    return resimler(kacinci, c);
   }
   const resimRevizyonu = async (parca: number, b: { id: number; surum: number }, ek: object = {}) =>
     yaz('sistem', `/cizimler/malzemeler/${parca}/belgeler/${b.id}/revizyon-ekle`, { ozet: await resimYukle(), dosyaAdi: 'b.pdf', surum: b.surum, ...ek });
+
+  /* ---------------- NC programı, PFMEA, kontrol planı, markalama ---------------- */
+
+  type Cevap = Awaited<ReturnType<typeof yaz>>;
+  // Yürürlükte ilk hâli olan belge. hazirla her çağrıda içeriği değiştirir, yürürlüğe alan komutu döner; sayi yürürlüğe girmiş hâllerin sayısıdır.
+  interface Belge { parca: number; id: number; hazirla: () => Promise<(ek?: object) => Promise<Cevap>>; sayi: () => Promise<number>; olay: string; adi: (n: number) => string; alan: string }
+  const say = async (sorgu: string, kimlik: number): Promise<number> => (await o().sahip.tek<{ n: number }>(`SELECT count(*)::int AS n FROM ${sorgu} = $1`, [kimlik]))!.n;
+  const operasyonu = async (parca: number): Promise<number> =>
+    (await oku('sistem2', `/proses/parca?malzemeNo=${parca}`)).json<{ operasyonlar: { operasyonId: number }[] }>().operasyonlar[0]!.operasyonId;
+
+  // NC programında düzenleme de onay da sürümü bir artırır: n'inci onay 2n sürümündedir.
+  async function ncAc(parca: number): Promise<Belge> {
+    sayac += 1;
+    let sure = 10;
+    const alanlar = { programKimligi: `O${sayac}`, revizyonKodu: null, ad: `ORN-${sayac}.H`, kontrol: 'heidenhain', makineId: makine, camYazilimi: null, camDosyasi: null, sifirNoktasi: null, durum: 'dogrulandi', aciklama: null, takimlar: [], aparatlar: [] };
+    const p = await komut<{ id: number; surum: number }>('sistem2', '/proses/nc-programlari/ekle', { malzemeNo: parca, operasyonId: await operasyonu(parca), onRota: null, ...alanlar, cevrimSuresiDk: sure });
+    const onayla = (surum: number) => (ek: object = {}) => yaz('sistem2', `/proses/nc-programlari/${p.id}/onayla`, { surum, ...ek });
+    assert.equal((await onayla(p.surum)()).statusCode, 200);
+    return {
+      parca, id: p.id, olay: 'proses', adi: (n) => `${alanlar.ad} sürüm ${2 * n}`, alan: 'Çevrim süresi (dk)', sayi: () => say('proses_nc_programi_surumu WHERE program_id', p.id),
+      hazirla: async () => {
+        const { program } = (await oku('sistem2', `/proses/nc-programlari/${p.id}`)).json<{ program: { surum: number } }>();
+        sure += 1;
+        return onayla((await komut<{ surum: number }>('sistem2', `/proses/nc-programlari/${p.id}/kaydet`, { surum: program.surum, ...alanlar, cevrimSuresiDk: sure })).surum);
+      },
+    };
+  }
+  async function pfmeaAc(parca: number): Promise<Belge> {
+    const operasyonId = await operasyonu(parca);
+    const y = (ad: string) => `/proses/pfmea/${parca}/${ad}`;
+    let zincirNo: number | null = null;
+    let tespitPuani = 5;
+    let { surum } = await komut<{ surum: number }>('sistem2', y('planlama'), { surum: null, kapsam: 'ORN- kapsam', baslangic: null, hedefTarih: null, ekip: [{ ad: 'Deneme proses', gorev: null }] });
+    const hazirla = async () => {
+      tespitPuani = tespitPuani === 5 ? 4 : 5;
+      ({ surum } = await komut<{ surum: number }>('sistem2', y('kaydet'), { surum, satirlar: [{
+        zincirNo, operasyonId, opNo: 10, islev: 'Çap işleme', hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, neden: 'Takım aşınması', olasilik: 4, onleme: null, tespit: 'Ölçüm', tespitPuani,
+        balonNo: null, nedenIsOgesiSira: null, aksiyonlar: [], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, gerekce: 'ORN- gerekçe',
+      }] }));
+      const okunan = surum;
+      zincirNo = (await oku('sistem2', `/proses/pfmea?malzemeNo=${parca}`)).json<{ pfmea: { satirlar: { zincirNo: number }[] } }>().pfmea.satirlar[0]!.zincirNo;
+      return (ek: object = {}) => yaz('sistem2', y('yayinla'), { surum: okunan, bosOperasyonlar: [], ...ek });
+    };
+    const ilk = await (await hazirla())();
+    assert.equal(ilk.statusCode, 200, ilk.body);
+    return { parca, id: parca, olay: 'proses', adi: (n) => `PFMEA Rev ${n}`, alan: 'Tespit puanı', sayi: () => say('proses_pfmea_yayin WHERE malzeme_id', parca), hazirla };
+  }
+  interface Resim { id: number; surum: number; kontrolTablosuSurum: number; balonlar: { id: number }[] }
+  async function planAc(parca: number, kacinciResim = 0): Promise<Belge> {
+    const b = await resimEkle(parca, { ad: `Deneme resim ${kacinciResim}` }, kacinciResim);
+    let { resim } = await komut<{ resim: Resim }>('sistem2', '/kalite-merkezi/studyo/resimler/al', { malzemeNo: parca, merkezBelgeId: b.id });
+    let ust = 1;
+    const hazirla = async () => {
+      ust += 1;
+      ({ resim } = await komut<{ resim: Resim }>('sistem2', `/kalite-merkezi/studyo/resimler/${resim.id}/balonlar`, {
+        surum: resim.surum, balonlar: [{ ...(resim.balonlar[0] === undefined ? {} : { id: resim.balonlar[0].id }), no: 1, nominal: 'Ø10', alt: '9.9', ust: `10.${ust}`, kritik: false, olcuAletiGerekir: false }],
+      }));
+      const { id, surum, kontrolTablosuSurum } = resim;
+      return (ek: object = {}) => yaz('sistem2', `/kalite-merkezi/studyo/resimler/${id}/kontrol-plani/yayinla`, { kontrolTablosuSurum, planSurum: surum, ...ek });
+    };
+    const ilk = await (await hazirla())();
+    assert.equal(ilk.statusCode, 200, ilk.body);
+    return { parca, id: resim.id, olay: 'kalite-merkezi', adi: (n) => `Kontrol planı Rev ${n}`, alan: 'Üst sınır', sayi: () => say('kalite_merkezi_kontrol_plani_yayin WHERE malzeme_no', parca), hazirla };
+  }
+  async function tanimAc(parca: number): Promise<Belge> {
+    let yaziYuksekligiMm = 3;
+    const icerik = () => ({ seriSablonu: '{PARCA}-{SEQ:5}', alanlar: [{ ad: 'Seri no', icerik: 'seri', yontem: 'lazer', kodTuru: 'datamatrix', yaziYuksekligiMm }] });
+    const t = await komut<{ id: number }>('sistem2', '/markalama/tanimlar/ekle', { malzemeId: parca, opNo: 10, ...icerik() });
+    return {
+      parca, id: t.id, olay: 'markalama', adi: (n) => `Markalama tanımı OP 10 sürüm ${n}`, alan: 'Yazı yüksekliği (mm)', sayi: () => say('markalama_tanimi_surumu WHERE tanim_id', t.id),
+      hazirla: async () => {
+        const { surum } = (await oku('sistem2', `/markalama/tanimlar/${t.id}`)).json<{ surum: number }>();
+        yaziYuksekligiMm += 1;
+        const g = { surum, ...icerik() };
+        return (ek: object = {}) => yaz('sistem2', `/markalama/tanimlar/${t.id}/kaydet`, { ...g, ...ek });
+      },
+    };
+  }
+  const BELGELER: readonly [BelgeTuru, (parca: number) => Promise<Belge>][] = [['nc-programi', ncAc], ['pfmea', pfmeaAc], ['kontrol-plani', (parca) => planAc(parca)], ['markalama', tanimAc]];
+  const kilitle = (parca: number) => komut('sistem', `${K}/parca-revizyonlari/${parca}/ilk-kilit`, {});
+  async function gir(b: Belge, ek: object = {}): Promise<void> {
+    const c = await (await b.hazirla())(ek);
+    assert.equal(c.statusCode, 200, c.body);
+  }
+  // Kilitli parçada Uyarır ile yürürlüğe girmiş ikinci hâl.
+  async function bekleyenBelge(tur: BelgeTuru, ac: (parca: number) => Promise<Belge>): Promise<{ b: Belge; id: number }> {
+    const b = await ac((await rotaliParca()).parca);
+    await kilitle(b.parca);
+    await ayarliyken(tur, 'uyar', () => gir(b, { emirsizOnay: true }));
+    return { b, id: await tekKayit(b.parca) };
+  }
 
   before(async () => {
     ortam = await testVeritabaniKur('degisiklik_yururluk');
@@ -455,6 +550,8 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
   });
 
   test('A14: ayarı yalnız ayar yetkisi olan değiştirir; üç seçenek dışında değer girmez', async () => {
+    assert.deepEqual(AYAR_ANAHTARLARI.filter((a) => a.startsWith('degisiklik-yonetimi.yururluk-')).map((a) => [a, AYAR_TANIMLARI[a].varsayilan]),
+      YURURLUK_TURLERI.map((tur) => [`degisiklik-yonetimi.yururluk-${tur}`, 'gec']), 'her türün ayarı vardır, kurulumda hepsi Geçer');
     const degistir = (ad: string, deger: string) => yaz(ad, '/ayarlar/degisiklik-yonetimi.yururluk-teknik-resim/degistir', { deger, beklenen: 'gec' });
     for (const ad of ['planlama', 'kalite', 'tasarim', 'operator']) assert.equal((await degistir(ad, 'durdur')).statusCode, 403, ad);
     assert.equal((await degistir('sistem', 'baska')).statusCode, 400);
@@ -820,6 +917,116 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     assert.equal(await satirlar(), 1);
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 10 WHERE id = $1", [emir]);
     assert.equal(await satirlar(), 0);
+  });
+
+  for (const [tur, ac] of BELGELER) {
+    test(`A1, A2 ${tur}: kilitsiz parçada ayara bakılmaz; kilitlide Durdurur yazmaz, Uyarır önce sorar, Geçer kaydını tutar`, async () => {
+      const b = await ac((await rotaliParca()).parca);
+      await ayarla(tur, 'durdur');
+      try {
+        await gir(b);
+        assert.deepEqual([await b.sayi(), await halleri(b.parca), (await gunluk(b.parca)).length], [2, [], 0], 'kilitte değil');
+        await kilitle(b.parca);
+        const komutu = await b.hazirla();
+        let c = await komutu({ emirsizOnay: true });
+        assert.deepEqual([c.statusCode, c.json<{ kod: string }>().kod, uyari(c).kip, uyari(c).tur, uyari(c).malzemeler.map((m) => m.malzemeId)], [409, 'CAKISMA', 'durdur', tur, [b.parca]], c.body);
+        assert.ok(c.json<{ mesaj: string }>().mesaj.includes(b.adi(3)), c.body);
+        assert.deepEqual([await b.sayi(), await halleri(b.parca), (await gunluk(b.parca)).length], [2, [], 0], 'duran yazım bütünüyle geri alınır');
+        // Aynı okunan sürümle sonraki deneme de geçerlidir: duran komut sürümü artırmamıştır.
+        await ayarla(tur, 'uyar');
+        c = await komutu();
+        assert.deepEqual([c.statusCode, c.json<{ kod: string }>().kod, uyari(c).kip, await b.sayi(), await halleri(b.parca)], [409, 'ONAY_GEREKLI', 'uyar', 2, []], c.body);
+        c = await komutu({ emirsizOnay: true });
+        assert.equal(c.statusCode, 200, c.body);
+        assert.equal(await b.sayi(), 3);
+        const id = await tekKayit(b.parca);
+        const x = await kayit(id);
+        assert.deepEqual([x.tur, x.hal, x.kip, x.onaySayisi, x.degisenler.satirlar.map((s) => s.alan)], [tur, 'bekliyor', 'uyar', 0, [b.alan]], JSON.stringify(x.degisenler));
+        assert.ok(b.adi(2).endsWith(x.eskiRevizyon!) && b.adi(3).endsWith(x.revizyon), `${x.eskiRevizyon} ${x.revizyon}`);
+        assert.deepEqual((await gunluk(b.parca)).map((s) => [s.ilgili, s.kayitNo, s.alanlar['kayit']]), [[b.olay, tur === 'nc-programi' ? `NC programı ${b.adi(3)}` : b.adi(3), `YK-${id}`]]);
+        await hepsiOnaylar(id);
+        await ayarla(tur, 'gec');
+        await gir(b);
+        assert.deepEqual([await b.sayi(), await halleri(b.parca)], [4, ['onaylandi', 'onay_istenmedi']]);
+      } finally { await ayarla(tur, 'gec'); }
+    });
+
+    test(`A23, A31 ${tur}: reddedilenin işi yenisi yürürlüğe girince kapanır; başka parçanın kaydına dokunulmaz`, async () => {
+      const { b, id } = await bekleyenBelge(tur, ac);
+      const oteki = await bekleyenBelge(tur, ac);
+      for (const x of [id, oteki.id]) await reddet(x);
+      assert.equal((await gorevler('planlama', id)).length, 1);
+      await gir(b);
+      assert.deepEqual(await halleri(b.parca), ['yerine_gecti', 'onay_istenmedi']);
+      assert.deepEqual([await gorevler('planlama', id), await halleri(oteki.b.parca), (await gorevler('planlama', oteki.id)).length], [[], ['reddedildi'], 1]);
+    });
+  }
+
+  test('A11 NC programı: reddedilen sürüm düzenlenince ya da eski yapılınca onayı düşer, işi de biter; yeniden onay kapıdan geçer', async () => {
+    const { b, id } = await bekleyenBelge('nc-programi', ncAc);
+    await reddet(id);
+    const onaylayan = await b.hazirla();
+    assert.deepEqual([(await kayit(id)).hal, await gorevler('planlama', id)], ['yerine_gecti', []]);
+    await ayarliyken('nc-programi', 'durdur', async () => {
+      assert.equal((await onaylayan()).statusCode, 409);
+    });
+    assert.deepEqual([await b.sayi(), await halleri(b.parca)], [2, ['yerine_gecti']]);
+  });
+
+  test('A31 kontrol planı: parçanın öteki güncel resminin planı yürürlükte kalır; kaldırılan resmin planı yeni yayınla iner', async () => {
+    const { b, id } = await bekleyenBelge('kontrol-plani', (parca) => planAc(parca));
+    await reddet(id);
+    // Parçanın ikinci güncel resmi.
+    const ikinci = await planAc(b.parca, 1);
+    assert.deepEqual([(await kayit(id)).hal, (await gorevler('planlama', id)).length], ['reddedildi', 1], 'birinci resmin planı hâlâ yürürlükte');
+    const son = (await kayitlar(b.parca)).at(-1)!;
+    const x = await kayit(son.id);
+    assert.deepEqual([x.revizyon, x.eskiRevizyon, x.degisenler.toplam], ['Rev 3', null, 0], 'öteki resmin planıyla karşılaştırılmaz');
+    const resim = (await oku('sistem2', `/kalite-merkezi/studyo/parcalar/${b.parca}`)).json<{ resimler: Resim[] }>().resimler.find((r) => r.id === b.id)!;
+    await komut('sistem2', `/kalite-merkezi/studyo/resimler/${b.id}/kaldir`, { surum: resim.surum });
+    await gir(ikinci);
+    assert.deepEqual([(await kayit(id)).hal, await gorevler('planlama', id)], ['yerine_gecti', []]);
+  });
+
+  test('A1 markalama: tanımı kapatmak ve açmak da yeni sürümdür, aynı ayara bakar', async () => {
+    const b = await tanimAc((await rotaliParca()).parca);
+    await kilitle(b.parca);
+    const aktiflik = async (aktif: boolean, ek: object = {}) =>
+      yaz('sistem2', `/markalama/tanimlar/${b.id}/aktiflik`, { aktif, surum: (await oku('sistem2', `/markalama/tanimlar/${b.id}`)).json<{ surum: number }>().surum, ...ek });
+    await ayarliyken('markalama', 'uyar', async () => {
+      const c = await aktiflik(false);
+      assert.deepEqual([c.statusCode, uyari(c).kip, (await oku('sistem2', `/markalama/tanimlar/${b.id}`)).json<{ aktif: boolean }>().aktif], [409, 'uyar', true]);
+      assert.equal((await aktiflik(false, { emirsizOnay: true })).statusCode, 200);
+    });
+    assert.deepEqual((await kayit(await tekKayit(b.parca))).degisenler.satirlar, [{ yer: null, alan: 'Etkin', eski: 'Evet', yeni: 'Hayır' }]);
+  });
+
+  test('A2, A23 emir: yayındaki emir yalnız taşıdığı sürümü geçirir ve kaydını kapatır; sonraki sürüm ayara bakar', async () => {
+    const { b, id } = await bekleyenBelge('nc-programi', ncAc);
+    const surumu = async () => (await o().sahip.tek<{ n: number }>('SELECT surum AS n FROM proses_nc_programi_surumu WHERE program_id = $1 ORDER BY surum DESC LIMIT 1', [b.id]))!.n;
+    const n = await surumu();
+    await emirYayinla([{ parca: b.parca, ogeler: [{ tur: 'nc-programi', eskiRevizyonId: b.id, yeniRevizyonId: b.id, yeniSurum: n }] }]);
+    assert.equal((await kayit(id)).hal, 'emirle_onaylandi');
+    await ayarliyken('nc-programi', 'durdur', async () => {
+      const onaylayan = await b.hazirla();
+      assert.equal((await onaylayan()).statusCode, 409, 'emirdeki eski sürüm yenisini geçirmez');
+      const { program } = (await oku('sistem2', `/proses/nc-programlari/${b.id}`)).json<{ program: { surum: number } }>();
+      await emirYayinla([{ parca: b.parca, ogeler: [{ tur: 'nc-programi', eskiRevizyonId: b.id, yeniRevizyonId: b.id, yeniSurum: program.surum + 1 }] }]);
+      const c = await onaylayan();
+      assert.equal(c.statusCode, 200, c.body);
+      assert.deepEqual([await surumu(), (await halleri(b.parca)).length], [program.surum + 1, 1], 'emirle giren sürüm kayıt açmaz');
+    });
+  });
+
+  test('A26 belge: aynı sürdürme iki kez gelse tek yürürlük ve tek kayıt', async () => {
+    const b = await pfmeaAc((await rotaliParca()).parca);
+    await kilitle(b.parca);
+    await ayarliyken('pfmea', 'uyar', async () => {
+      const komutu = await b.hazirla();
+      const c = await Promise.all([komutu({ emirsizOnay: true }), komutu({ emirsizOnay: true })]);
+      assert.deepEqual(c.map((x) => x.statusCode).sort(), [200, 409]);
+    });
+    assert.deepEqual([await b.sayi(), await halleri(b.parca)], [2, ['bekliyor']]);
   });
 
   test('Liste: iş isteyen kayıtlar üstte ve eskiden yeniye; açık sayısı ve en eskisi; yetkisiz okuyamaz; kayıt silinmez ve içeriği değişmez', async () => {

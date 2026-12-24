@@ -1,4 +1,5 @@
 import type { ParametreDegerleri } from '#paylasilan/sozlesme/rota.ts';
+import { kanonik, sadeMetin } from '#paylasilan/icerik-farki.ts';
 import { DONUS_KONTROLU_ADLARI, FASON_TURU_ADLARI, donusKontroluOku, type FasonTuru } from '#paylasilan/fason-kontrol.ts';
 import { BAGIMLILIK_ADI } from './kurallar.ts';
 import type { AdimSatiri, AdimSartnameSatiri, EkipmanSatiri, Icerik } from './sorgular.ts';
@@ -39,12 +40,8 @@ export interface FarkAdlari {
 export interface FarkIcerigi { icerik: Icerik; sartnameler: readonly Pick<AdimSartnameSatiri, 'opNo' | 'sartnameId' | 'degerler'>[] }
 
 type Deger = unknown;
-// jsonb ve seçilen sütun sırası anlam taşımaz; nesne anahtarları sıralanır.
-const kanonik = (d: Deger): string => JSON.stringify(d, (_k, v: unknown) =>
-  (v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v ?? null));
 const ayni = (a: Deger, b: Deger): boolean => kanonik(a) === kanonik(b);
 
-const sade = (d: Deger): string => (typeof d === 'string' && /^-?\d+\.\d+$/.test(d) ? d.replace(/\.?0+$/, '') : typeof d === 'object' ? kanonik(d) : String(d)).replace('.', ',');
 const adli = (ad: string | null, id: number): string => ad ?? `No ${String(id)}`;
 
 function degerMetni(alan: string, d: Deger, adlar: FarkAdlari): string | null {
@@ -61,11 +58,11 @@ function degerMetni(alan: string, d: Deger, adlar: FarkAdlari): string | null {
   if (alan === 'makineKullanimi') return d === 'paralel' ? 'Birden çok makine' : 'Tek makine';
   if (alan === 'kontrolTuru') return d === 'gkk' ? 'GKK' : d === 'kaynakta' ? 'Kaynağında muayene' : 'Kontrolsüz';
   if (Array.isArray(d)) return d.join(', ');
-  if (alan.endsWith('Dk')) return `${sade(d)} dk`;
-  if (alan.endsWith('Saat')) return `${sade(d)} saat`;
-  if (alan.endsWith('Gun')) return `${sade(d)} gün`;
-  if (alan === 'firePayiYuzde') return `%${sade(d)}`;
-  return sade(d);
+  if (alan.endsWith('Dk')) return `${sadeMetin(d)} dk`;
+  if (alan.endsWith('Saat')) return `${sadeMetin(d)} saat`;
+  if (alan.endsWith('Gun')) return `${sadeMetin(d)} gün`;
+  if (alan === 'firePayiYuzde') return `%${sadeMetin(d)}`;
+  return sadeMetin(d);
 }
 
 const alanAdi = (alan: string): string => ALAN_ADLARI[alan] ?? alan;
@@ -77,14 +74,14 @@ function bagliSatirlar(adim: AdimSatiri, g: FarkIcerigi, adlar: FarkAdlari): Bag
   const malzeme = (id: number): string => adli(adlar.malzeme(id), id);
   const buAdimin = <T extends { adimId: number }>(l: readonly T[] | undefined): T[] => (l ?? []).filter((x) => x.adimId === adim.id);
   const ekipmanAdi = (x: EkipmanSatiri): string => (x.malzemeId !== null ? malzeme(x.malzemeId) : x.aletTuruId !== null ? adli(adlar.aletTuru(x.aletTuruId), x.aletTuruId) : x.tur);
-  const parametreler = (d: ParametreDegerleri): string => Object.values(d as Record<string, unknown>).map(sade).join(', ');
+  const parametreler = (d: ParametreDegerleri): string => Object.values(d as Record<string, unknown>).map(sadeMetin).join(', ');
   const satir = (alan: string, kimlik: unknown, ad: string, ham: object, metin: string): BagliSatir => {
     const { adimId: _a, opNo: _o, revizyonId: _r, sira: _s, ...deger } = ham as Record<string, unknown>;
     return { alan, kimlik: kanonik(kimlik), ad, deger, metin };
   };
   const satirlar = [
-    ...buAdimin(g.icerik.bilesenler).map((x) => satir('bilesen', x.malzemeId, malzeme(x.malzemeId), x, `${sade(x.miktar)}${Number(x.fireYuzde) === 0 ? '' : `, fire %${sade(x.fireYuzde)}`}`)),
-    ...buAdimin(g.icerik.yanUrunler).map((x) => satir('yanUrun', x.malzemeId, malzeme(x.malzemeId), x, sade(x.miktar))),
+    ...buAdimin(g.icerik.bilesenler).map((x) => satir('bilesen', x.malzemeId, malzeme(x.malzemeId), x, `${sadeMetin(x.miktar)}${Number(x.fireYuzde) === 0 ? '' : `, fire %${sadeMetin(x.fireYuzde)}`}`)),
+    ...buAdimin(g.icerik.yanUrunler).map((x) => satir('yanUrun', x.malzemeId, malzeme(x.malzemeId), x, sadeMetin(x.miktar))),
     ...buAdimin(g.icerik.ekipman).map((x) => satir('ekipman', [x.tur, x.malzemeId, x.aletTuruId], ekipmanAdi(x), x,
       [`${String(x.adet)} adet`, x.asama === 'isleme' ? 'yalnız işleme' : null, x.aciklama].filter((y) => y !== null).join(', '))),
     ...g.sartnameler.filter((x) => x.opNo === adim.opNo).map((x) => satir('sartname', x.sartnameId, adli(adlar.sartname(x.sartnameId), x.sartnameId), x, parametreler(x.degerler) || 'Var')),

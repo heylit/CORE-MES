@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { cakisma } from '#cekirdek/hata.ts';
+import type { BelgeKapisiGirdisi } from '#paylasilan/yururluk-kapisi.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -16,7 +18,6 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { kayitAramaKaynaklari, markalamaEcoKapisiKaydet, markalamaOperasyonCozucusu, parcaninMarkalamaTanimlari } from './disari.ts';
-import type { MarkalamaEcoKapisiGirdisi } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -786,23 +787,21 @@ describe('markalama (gerçek PostgreSQL)', () => {
     assert.equal(k1.durum, 200, JSON.stringify(k1.govde));
 
     // Kapı: var olan tanımın sonraki sürümünü sorar; ilk değildir (sürüm kaydı var). Reddedince yazım olmaz, sürüm artmaz.
-    const sorulan: MarkalamaEcoKapisiGirdisi[] = [];
-    const geriAl = markalamaEcoKapisiKaydet((_db, g) => { sorulan.push(g); return Promise.resolve(false); });
+    const sorulan: BelgeKapisiGirdisi[] = [];
+    const geriAl = markalamaEcoKapisiKaydet((_db, g) => { sorulan.push(g); return Promise.reject(cakisma('ORN durduran kapı')); });
     try {
       const red = await kayit([seriAlani], k1.govde.surum);
-      assert.equal(red.durum, 400, JSON.stringify(red.govde));
+      assert.equal(red.durum, 409, JSON.stringify(red.govde));
       const pasif = await istek('yonetici', 'POST', `/markalama/tanimlar/${t.id}/aktiflik`, { aktif: false, surum: k1.govde.surum });
-      assert.equal(pasif.durum, 400);
+      assert.equal(pasif.durum, 409);
       // Eski sürümle gelen yazım kapıya sorulmaz (409 sürüm çakışması kalır).
       assert.equal((await kayit([seriAlani], t.surum)).durum, 409);
       // Yeni tanım kapıya sorulmaz: konfigürasyona sonra ECO ile girer.
       await tanimAc(await malzemeAc());
     } finally { geriAl(); }
-    assert.deepEqual(sorulan.map((g) => ({ ...g })), [
-      { malzemeId: m, tanimId: t.id, surum: k1.govde.surum + 1, etiket: `Markalama tanımı op 40 s${String(k1.govde.surum + 1)}`, ilk: false },
-      { malzemeId: m, tanimId: t.id, surum: k1.govde.surum + 1, etiket: `Markalama tanımı op 40 s${String(k1.govde.surum + 1)}`, ilk: false },
-    ]);
-    const geriAl2 = markalamaEcoKapisiKaydet(() => Promise.resolve(true));
+    assert.deepEqual(sorulan.map((g) => [g.tur, g.malzemeId, g.revizyonId, g.surum, g.inenIdler, g.eskiEtiket, g.etiket]), Array.from({ length: 2 }, () =>
+      ['markalama-tanimi', m, t.id, k1.govde.surum + 1, [t.id], `OP 40 sürüm ${String(k1.govde.surum)}`, `OP 40 sürüm ${String(k1.govde.surum + 1)}`]));
+    const geriAl2 = markalamaEcoKapisiKaydet(() => Promise.resolve());
     let son: MarkalamaTanimi;
     try {
       const pasif = await istek<MarkalamaTanimi>('yonetici', 'POST', `/markalama/tanimlar/${t.id}/aktiflik`, { aktif: false, surum: k1.govde.surum });

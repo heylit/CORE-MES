@@ -119,8 +119,15 @@ export async function tanimSurumuYaz(db: Db, tanimId: number): Promise<void> {
     [tanimId]);
 }
 
-export async function tanimSurumuVarMi(db: Db, tanimId: number): Promise<boolean> {
-  return (await db.tek('SELECT 1 AS var FROM markalama_tanimi_surumu WHERE tanim_id = $1 LIMIT 1', [tanimId])) !== null;
+// Son iki sürümün donmuş içeriği, yeni önce.
+export interface TanimSurumIcerigi {
+  tanim: { opNo: number; operasyonId: number | null; sayacKapsami: string; modelBelgeId: number | null; modelRevizyon: string | null } & Record<string, unknown>;
+  alanlar: ({
+    sira: number; ad: string; icerik: string; kodTuru: string; yontem: string; yaziTipi: string | null; yer: { merkez: string[]; normal: string[]; enMm: string; boyMm: string; aciDerece: string } | null;
+  } & Record<string, unknown>)[];
+}
+export function sonTanimSurumleri(db: Db, tanimId: number): Promise<{ surum: number; opNo: number; icerik: TanimSurumIcerigi }[]> {
+  return db.sorgu('SELECT surum, op_no AS "opNo", icerik FROM markalama_tanimi_surumu WHERE tanim_id = $1 ORDER BY surum DESC LIMIT 2', [tanimId]);
 }
 
 // Parçanın markalama tanımlarının kayıtlı sürümleri (yeni önce). Op no yazıldığı numaradır; bugünkü numara için operasyon kimliği verilir.

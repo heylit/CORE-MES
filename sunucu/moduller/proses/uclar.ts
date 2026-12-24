@@ -191,7 +191,7 @@ export const uclar = [
     parametre: ncProgramParametresi,
     govde: ncProgramOnaylaGovdesi,
     cevap: ncProgramYazmaCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => ncProgramOnayla(db, kullanici.id, parametre.id, govde.surum),
+    isle: ({ db, kullanici, parametre, govde }) => ncProgramOnayla(db, kullanici.id, parametre.id, govde),
   }),
   // Ön rota operasyonunda seçim (4077 a): programı yazan bağlar; ön rota düzenlemez.
   uc({

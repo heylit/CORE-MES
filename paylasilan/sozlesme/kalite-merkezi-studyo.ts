@@ -283,6 +283,8 @@ export const kmKontrolTablosuGovdesi = z.object({
 export const kmKontrolPlaniYayinlaGovdesi = z.object({
   kontrolTablosuSurum: z.number().int().positive().max(2147483647),
   planSurum: z.number().int().positive().max(2147483647),
+  // Değişiklik emri olmayan revizyon uyarısını gören kişi sürdürdü (4952).
+  emirsizOnay: z.boolean().optional(),
 });
 export type KmKontrolPlaniYayinlaGovdesi = z.output<typeof kmKontrolPlaniYayinlaGovdesi>;
 

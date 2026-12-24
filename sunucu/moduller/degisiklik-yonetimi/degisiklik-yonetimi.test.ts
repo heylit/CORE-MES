@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
+import type { Db } from '#cekirdek/db.ts';
+import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -14,6 +16,7 @@ import type {
   DegisiklikListeCevabi, EmirCevabi, EmirListeCevabi, EtkiOnizlemeCevabi, OgeAdaylariCevabi, GorevlerimCevabi, IzlenebilirlikCevabi, KonfigurasyonCevabi, OlayListeCevabi, ParcaAdaylariCevabi, ParcaRevizyonlariCevabi, RaporCevabi,
   KararHedefi, KurulBirimi, SeriListeCevabi, SonUrunlerCevabi, TalepCevabi, TalepListeCevabi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import type { BelgeKapisiGirdisi } from '#paylasilan/yururluk-kapisi.ts';
 import type { RollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -21,10 +24,25 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { kontrolPlaniCozucusuKaydet, kontrolPlaniKapisiKur, markalamaCozucusuKaydet, markalamaKapisiKur, ncProgramCozucusuKaydet, olaylar, pfmeaYayinCozucusuKaydet, prosesKapisiKur, yayinla } from './servis.ts';
+import { kontrolPlaniCozucusuKaydet, markalamaCozucusuKaydet, ncProgramCozucusuKaydet, olaylar, pfmeaYayinCozucusuKaydet, yayinla } from './servis.ts';
 import type { KontrolPlaniYayinlari, MarkalamaSurumu } from './servis.ts';
 import { malzemeninDegisiklikleri, sonKonfigurasyon } from './sorgular.ts';
 import type { EtkiCozucusu } from './servis.ts';
+import { belgeKapisi } from './yururluk/servis.ts';
+
+// Ayarı Durdurur ya da Geçer'ken kapı bu sürümü geçirir mi (4952). Durduran kapı fırlatır.
+const kapi = (durdurur: boolean) => async (db: Db, g: Omit<BelgeKapisiGirdisi, 'inenIdler' | 'eskiEtiket' | 'emirsizOnay' | 'degisenler'>): Promise<boolean> => {
+  await db.sorgu(
+    `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2::jsonb, $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`,
+    [`degisiklik-yonetimi.yururluk-${g.tur.replace('-tanimi', '')}`, JSON.stringify(durdurur ? 'durdur' : 'gec'), g.kisiId]);
+  try {
+    await belgeKapisi(db, { ...g, inenIdler: [], eskiEtiket: null, emirsizOnay: true, degisenler: () => Promise.resolve([]) });
+    return true;
+  } catch (h) {
+    if (h instanceof UygulamaHatasi && h.kod === 'CAKISMA') return false;
+    throw h;
+  }
+};
 
 const PAROLA = 'dogru-parola-1';
 const K = '/degisiklik-yonetimi';
@@ -1077,9 +1095,8 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     let yayinlar = [{ revizyon: 1, yayin: '2026-11-01T08:00:00.000Z' }];
     const oncekiNc = ncProgramCozucusuKaydet(() => Promise.resolve([program]));
     const oncekiPfmea = pfmeaYayinCozucusuKaydet(() => Promise.resolve(yayinlar));
-    const kapi = (rol: boolean) => prosesKapisiKur(async () => rol);
-    const nc = (surum: number) => ({ tur: 'nc' as const, malzemeId: parca, revizyonId: program.id, surum, etiket: 'NC programı ORN_DYP10.H', ilk: false });
-    const pfmea = (revizyon: number) => ({ tur: 'pfmea' as const, malzemeId: parca, revizyonId: revizyon, surum: 4, etiket: `PFMEA revizyon ${revizyon}`, ilk: false });
+    const nc = (surum: number) => ({ tur: 'nc-programi' as const, malzemeId: parca, revizyonId: program.id, surum, etiket: 'ORN_DYP10.H', kisiId: acanId });
+    const pfmea = (revizyon: number) => ({ tur: 'pfmea' as const, malzemeId: parca, revizyonId: revizyon, surum: null, etiket: `Rev ${revizyon}`, kisiId: acanId });
     // 3B model (3998-5): parçaya bağlı model belgesi, yayında Rev 1 ve taslak Rev 2.
     const modelBelge = (await sahip.tek<{ id: number }>("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN-DYP.step', '3b-model', $1) RETURNING id", [acanId]))!.id;
     await sahip.sorgu("INSERT INTO belge_merkezi_bag (belge_id, hedef_modul, hedef_id, ekleyen_id) VALUES ($1, 'malzemeler', $2, $3)", [modelBelge, parca, acanId]);
@@ -1094,14 +1111,14 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     const model2 = await modelRev(2);
     const modelSatiri = (c: ParcaRevizyonlariCevabi) => satir(c, `model-3b:${modelBelge}`);
     try {
-      // Kilitsiz parçada kapı serbest ('ilk' false olsa da): karar kilide dayanır.
+      // Kilitsiz parçada ayar Durdurur olsa da kapı serbest: karar kilide dayanır.
       assert.equal(await vt().tx((db) => kapi(true)(db, nc(3))), true);
       const k1 = await tamam<ParcaRevizyonlariCevabi>(kilitleyen, 'POST', `${yol}/ilk-kilit`);
       assert.deepEqual([satir(k1, 'pfmea')?.kilitli, satir(k1, 'pfmea')?.durum, satir(k1, `nc-programi:${program.id}`)?.kilitli], ['Rev 1', 'uyumlu', 's2']);
       assert.deepEqual([modelSatiri(k1)?.ad, modelSatiri(k1)?.durum, modelSatiri(k1)?.bekleyenler.length, modelSatiri(k1)?.kilitli === modelSatiri(k1)?.yururlukte],
         ['3B model ORN-DYP.step', 'uyumlu', 1, true]);
-      // Kilitteki öğe ECO ister: roller verilmişse durur; verilmemişse geçer ve günlüğe yazar ('ilk' true olsa da).
-      assert.equal(await vt().tx((db) => kapi(true)(db, { ...nc(3), ilk: true })), false);
+      // Kilitteki öğe ECO ister: ayar Durdurur'da durur, Geçer'de geçer ve günlüğe yazar.
+      assert.equal(await vt().tx((db) => kapi(true)(db, nc(3))), false);
       assert.equal(await vt().tx((db) => kapi(true)(db, pfmea(2))), false);
       assert.equal(await vt().tx((db) => kapi(true)(db, { ...nc(1), revizyonId: 930002 })), true, 'kilitte olmayan ikinci program serbest');
       assert.equal(await vt().tx((db) => kapi(false)(db, nc(3))), true);
@@ -1160,19 +1177,18 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       surumler: [{ revizyon: 1, resimAdi: 'ORN-DYK resim', cizimRevizyonu: 'A', yayin: '2026-11-01T08:00:00.000Z' }], yayinlanmamisDegisiklik: false,
     };
     const onceki = kontrolPlaniCozucusuKaydet(() => Promise.resolve(kp));
-    const kapi = (rol: boolean) => kontrolPlaniKapisiKur(async () => rol);
-    const girdi = (revizyon: number) => ({ malzemeId: parca, resimId: 940001, revizyon, etiket: `ORN-DYK kontrol planı Rev ${revizyon}`, ilk: false });
+    const girdi = (revizyon: number) => ({ tur: 'kontrol-plani' as const, malzemeId: parca, revizyonId: revizyon, surum: null, etiket: `ORN-DYK Rev ${revizyon}`, kisiId: acanId });
     try {
       // Kilitsiz parçada kapı serbest; ilk kilit son yayını alır.
       assert.equal(await vt().tx((db) => kapi(true)(db, girdi(2))), true);
-      // Kilitli ama kilidinde kontrol planı olmayan parça (3998-3/5 testinin parçası) da serbest, roller verilmiş olsa da.
+      // Kilitli ama kilidinde kontrol planı olmayan parça (3998-3/5 testinin parçası) da serbest, ayar Durdurur olsa da.
       const kpsizKilitli = (await sahip.tek<{ no: number }>("SELECT no FROM malzeme_katalog_karti WHERE kimlik = 'dyp-1'"))!.no;
       assert.ok((await vt().tx((db) => sonKonfigurasyon(db, kpsizKilitli)))?.ogeler.every((x) => x.tur !== 'kontrol-plani'));
       assert.equal(await vt().tx((db) => kapi(true)(db, { ...girdi(2), malzemeId: kpsizKilitli })), true, 'kilitte kontrol planı yoksa serbest');
       const k1 = await tamam<ParcaRevizyonlariCevabi>(kilitleyen, 'POST', `${yol}/ilk-kilit`);
       assert.deepEqual([satir(k1)?.bagli, satir(k1)?.kaynakModul, satir(k1)?.kilitli, satir(k1)?.yururlukte, satir(k1)?.durum], [true, 'Kalite Merkezi', 'Rev 1', 'Rev 1', 'uyumlu']);
-      // Kilitteyse ECO ister ('ilk' true olsa da); roller verilmemişse geçer ve günlüğe Kalite Merkezi adına yazar.
-      assert.equal(await vt().tx((db) => kapi(true)(db, { ...girdi(2), ilk: true })), false);
+      // Kilitteyse ECO ister: Durdurur'da durur, Geçer'de geçer ve günlüğe Kalite Merkezi adına yazar.
+      assert.equal(await vt().tx((db) => kapi(true)(db, girdi(2))), false);
       assert.equal(await vt().tx((db) => kapi(false)(db, girdi(2))), true);
       const o = await vt().tx((db) => olaylar(db, { tur: 'kayitsiz_yururluk', ara: 'ORN-DYK', sayfa: 1, sayfaBoyu: 50 } as Parameters<typeof olaylar>[1]));
       assert.deepEqual(o.satirlar.map((x) => [x.ilgili, x.alanlar['revizyonId']]), [['kalite-merkezi', '2']]);
@@ -1221,8 +1237,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     });
     let surumler: MarkalamaSurumu[] = [kayit(3, true), kayit(2, false), kayit(1, true, { tanimId: 950002, opNo: 50, cizimRevizyonKodu: 'B', aktif: false })];
     const onceki = markalamaCozucusuKaydet(() => Promise.resolve(surumler));
-    const kapi = (rol: boolean) => markalamaKapisiKur(async () => rol);
-    const girdi = (surum: number, tanimId = 950001) => ({ malzemeId: parca, tanimId, surum, etiket: `ORN-DYM markalama op 40 s${surum}`, ilk: false });
+    const girdi = (surum: number, tanimId = 950001) => ({ tur: 'markalama-tanimi' as const, malzemeId: parca, revizyonId: tanimId, surum, etiket: `ORN-DYM OP 40 sürüm ${surum}`, kisiId: acanId });
     try {
       // Kilitsiz parçada kapı serbest; ilk kilit etkin tanımları bugünkü sürümüyle alır, pasif tanım girmez.
       assert.equal(await vt().tx((db) => kapi(true)(db, girdi(4))), true);
@@ -1232,9 +1247,9 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       assert.equal(satir(k1, 950002), undefined, 'pasif ve kilitte olmayan tanım satır değil');
       const kilit = await vt().tx((db) => sonKonfigurasyon(db, parca));
       assert.deepEqual(kilit?.ogeler.filter((o) => o.tur === 'markalama-tanimi').map((o) => [o.revizyonId, o.surum]), [[950001, 3]]);
-      // Kilitte olmayan tanım serbest; kilitteki tanımın yeni sürümü ECO ister ('ilk' true olsa da); roller verilmemişse geçer ve günlüğe yazar.
+      // Kilitte olmayan tanım serbest; kilitteki tanımın yeni sürümü ECO ister: Durdurur'da durur, Geçer'de geçer ve günlüğe yazar.
       assert.equal(await vt().tx((db) => kapi(true)(db, girdi(2, 950002))), true);
-      assert.equal(await vt().tx((db) => kapi(true)(db, { ...girdi(4), ilk: true })), false);
+      assert.equal(await vt().tx((db) => kapi(true)(db, girdi(4))), false);
       assert.equal(await vt().tx((db) => kapi(false)(db, girdi(4))), true);
       const o = await vt().tx((db) => olaylar(db, { tur: 'kayitsiz_yururluk', ara: 'ORN-DYM', sayfa: 1, sayfaBoyu: 50 } as Parameters<typeof olaylar>[1]));
       assert.deepEqual(o.satirlar.map((x) => [x.ilgili, x.alanlar['revizyonId'], x.alanlar['surum']]), [['markalama', '950001', '4']]);

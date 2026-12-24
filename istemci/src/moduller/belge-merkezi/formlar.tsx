@@ -8,7 +8,7 @@ import type {
 import { CokSatir, Dugme, Girdi, Pencere, Secim } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { useHaritadakiIstasyonlar } from '../atolye/disari.ts';
-import { useYururlukOnayi } from '../degisiklik-yonetimi/disari.ts';
+import { useYururlukOnayi } from '../../ortak/yururluk/YururlukUyarisi.tsx';
 import { IstasyonSecimi } from '../istasyonlar/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AyniDosyaPenceresi } from './AyniDosya.tsx';

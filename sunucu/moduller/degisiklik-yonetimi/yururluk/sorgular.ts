@@ -105,20 +105,26 @@ export async function kayitEkle(db: Db, k: {
 }
 
 // Yürürlükten inen revizyonun parçaları işaretlenir, yürürlüğe girenin işareti kalkar; ardından reddedilmiş kayıtların hâli parçalarına uyar.
-// Kayıtlar önce kilitlenir: o sırada yazılan ret ve kabul bitince hâl okunur, sonra gelen imza da parçanın yeni hâlini görür.
-export async function yururlukteOlaniYaz(db: Db, g: { ogeTuru: OgeTuru; girenId: number | null; inenId: number | null; malzemeIdleri: readonly number[] }): Promise<void> {
+// Sürümlenen türde (girenSurum) giren kayıt inenIdler'de de durur: öteki sürümleri iner. Kayıtlar önce kilitlenir: o sırada yazılan ret ve
+// kabul bitince hâl okunur, sonra gelen imza da parçanın yeni hâlini görür.
+export async function yururlukteOlaniYaz(
+  db: Db, g: { ogeTuru: OgeTuru; girenId: number | null; girenSurum?: number | null; inenIdler: readonly number[]; malzemeIdleri: readonly number[] },
+): Promise<void> {
+  const giren = '(p.revizyon_id IS NOT DISTINCT FROM $2::int AND p.revizyon_surumu IS NOT DISTINCT FROM $5::int)';
+  const degerler = [g.ogeTuru, g.girenId, g.inenIdler, g.malzemeIdleri, g.girenSurum ?? null];
   await db.sorgu(
     `SELECT 1 FROM degisiklik_yonetimi_yururluk_kaydi k
-      WHERE EXISTS (SELECT 1 FROM degisiklik_yonetimi_yururluk_parcasi p WHERE p.kayit_id = k.id AND p.oge_turu = $1 AND p.revizyon_id IN ($2, $3) AND p.malzeme_id = ANY($4::int[]))
+      WHERE EXISTS (SELECT 1 FROM degisiklik_yonetimi_yururluk_parcasi p
+                     WHERE p.kayit_id = k.id AND p.oge_turu = $1 AND (${giren} OR p.revizyon_id = ANY($3::int[])) AND p.malzeme_id = ANY($4::int[]))
       ORDER BY k.id FOR UPDATE`,
-    [g.ogeTuru, g.girenId, g.inenId, g.malzemeIdleri],
+    degerler,
   );
   const etkilenen = (await db.sorgu<{ kayitId: number }>(
-    `UPDATE degisiklik_yonetimi_yururluk_parcasi SET yerine_zamani = CASE WHEN revizyon_id = $2 THEN NULL ELSE now() END
-      WHERE oge_turu = $1 AND malzeme_id = ANY($4::int[])
-        AND ((revizyon_id = $2 AND yerine_zamani IS NOT NULL) OR (revizyon_id = $3 AND yerine_zamani IS NULL))
-      RETURNING kayit_id AS "kayitId"`,
-    [g.ogeTuru, g.girenId, g.inenId, g.malzemeIdleri],
+    `UPDATE degisiklik_yonetimi_yururluk_parcasi p SET yerine_zamani = CASE WHEN ${giren} THEN NULL ELSE now() END
+      WHERE p.oge_turu = $1 AND p.malzeme_id = ANY($4::int[])
+        AND CASE WHEN ${giren} THEN p.yerine_zamani IS NOT NULL ELSE p.revizyon_id = ANY($3::int[]) AND p.yerine_zamani IS NULL END
+      RETURNING p.kayit_id AS "kayitId"`,
+    degerler,
   )).map((x) => x.kayitId);
   if (etkilenen.length === 0) return;
   await db.sorgu(

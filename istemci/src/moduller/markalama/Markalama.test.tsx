@@ -16,6 +16,7 @@ import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { MalzemeAraCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '../../ortak/veri/api.ts';
+import { emirsizSoruyuDene } from '../../ortak/yururluk/test-ortak.ts';
 import { Istasyon } from './Istasyon.tsx';
 import { Izleme } from './Izleme.tsx';
 import { Tanimlar } from './Tanimlar.tsx';
@@ -284,6 +285,29 @@ describe('Markalama tanımları', () => {
     await waitFor(() => expect(cagrilar.some((c) => c.yol === '/markalama/tanimlar/7/aktiflik')).toBe(true));
     expect(cagrilar.find((c) => c.yol === '/markalama/tanimlar/7/aktiflik')!.govde).toEqual({ aktif: false, surum: 3 });
     expect(await screen.findByRole('button', { name: /Etkinleştir/ })).toBeTruthy();
+  });
+
+  it('4952: kaydetme ve pasif yapma emirsiz yürürlük uyarısını sorar; vazgeçilince düzenleyicide yazılan durur', async () => {
+    sunucuKur(YONETICI);
+    ac(<Tanimlar />);
+    fireEvent.click(await screen.findByText('{PARCA}-{SEQ:5}'));
+    fireEvent.click(await screen.findByRole('button', { name: /Marka ekle/ }));
+    fireEvent.change(screen.getByLabelText('Sabit metin'), { target: { value: 'C' } });
+    await emirsizSoruyuDene({
+      yolSonu: '/markalama/tanimlar/7/kaydet', tur: 'markalama', kimliksiz: true, basari: () => screen.queryByText('Markalama tanımı kaydedildi'),
+      gonder: async () => {
+        expect((screen.getByLabelText('Sabit metin') as HTMLInputElement).value).toBe('C');
+        await waitFor(() => { expect((screen.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement).disabled).toBe(false); });
+        fireEvent.click(screen.getByRole('button', { name: /Kaydet/ }));
+      },
+    });
+    await emirsizSoruyuDene({
+      yolSonu: '/markalama/tanimlar/7/aktiflik', tur: 'markalama', kimliksiz: true, basari: () => screen.queryByText('Tanım pasif yapıldı'),
+      gonder: async () => {
+        await waitFor(() => { expect((screen.getByRole('button', { name: /Pasif yap/ }) as HTMLButtonElement).disabled).toBe(false); });
+        fireEvent.click(screen.getByRole('button', { name: /Pasif yap/ }));
+      },
+    });
   });
 
   it('yükseklik ve derinlik virgülle ondalık girilir, yazı tipi seçilir ve kayda gider', async () => {

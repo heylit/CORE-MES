@@ -147,13 +147,13 @@ export function programOnayla(db: Db, id: number, surum: number, kisiId: number)
 }
 
 // Onaylanan sürümün değişmez kaydı (3998-3): onaydan hemen sonra satırın bugünkü hâli, takım ve aparat listesiyle donar.
-// İçerik biçimi göç 20261130115631'deki doldurmayla aynıdır.
+// İçerik biçimi göç 20261130115631'deki doldurmayla aynıdır; doldurmada yalnız programKimligi yoktur.
 export async function ncSurumuYaz(db: Db, programId: number): Promise<void> {
   await db.sorgu(
     `INSERT INTO proses_nc_programi_surumu (program_id, surum, operasyon_id, op_no, ad, onaylayan_kisi_id, onay, icerik)
      SELECT p.id, p.surum, p.operasyon_id, p.op_no, p.ad, p.onaylayan_kisi_id, p.onay, jsonb_build_object(
          'bicim', 1,
-         'program', jsonb_build_object('cizimRevizyonKodu', p.cizim_revizyon_kodu, 'kontrol', p.kontrol, 'makineId', p.makine_id, 'camYazilimi', p.cam_yazilimi,
+         'program', jsonb_build_object('programKimligi', p.program_kimligi, 'cizimRevizyonKodu', p.cizim_revizyon_kodu, 'kontrol', p.kontrol, 'makineId', p.makine_id, 'camYazilimi', p.cam_yazilimi,
            'camDosyasi', p.cam_dosyasi, 'sifirNoktasi', p.sifir_noktasi, 'cevrimSuresiDk', p.cevrim_suresi_dk::text, 'aciklama', p.aciklama),
          'takimlar', coalesce((SELECT jsonb_agg(jsonb_build_object('tNo', t.t_no, 'malzemeId', t.malzeme_id, 'tutucu', t.tutucu, 'cikintiMm', t.cikinti_mm::text, 'islem', t.islem) ORDER BY t.sira)
            FROM proses_nc_takimi t WHERE t.program_id = p.id), '[]'::jsonb),
@@ -163,8 +163,17 @@ export async function ncSurumuYaz(db: Db, programId: number): Promise<void> {
     [programId]);
 }
 
-export async function ncSurumuVarMi(db: Db, programId: number): Promise<boolean> {
-  return (await db.tek('SELECT 1 FROM proses_nc_programi_surumu WHERE program_id = $1 LIMIT 1', [programId])) !== null;
+// Son iki onaylı sürümün donmuş içeriği, yeni önce. programKimligi yalnız 4952'den sonra yazılan sürümde vardır.
+export interface NcSurumIcerigi {
+  surum: number; ad: string; operasyonId: number | null; opNo: number;
+  icerik: {
+    program: { makineId: number | null } & Record<string, unknown>;
+    takimlar: ({ tNo: string; malzemeId: number } & Record<string, unknown>)[]; aparatlar: ({ malzemeId: number } & Record<string, unknown>)[];
+  };
+}
+export function sonNcSurumleri(db: Db, programId: number): Promise<NcSurumIcerigi[]> {
+  return db.sorgu<NcSurumIcerigi>(
+    `SELECT surum, ad, operasyon_id AS "operasyonId", op_no AS "opNo", icerik FROM proses_nc_programi_surumu WHERE program_id = $1 ORDER BY surum DESC LIMIT 2`, [programId]);
 }
 
 // operasyonId onayın verildiği operasyondur; 4996 öncesi onayda null ve opNo onay günkü numaradır.
