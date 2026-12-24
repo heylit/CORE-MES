@@ -3617,6 +3617,23 @@ export function siparisDegerlendirmeleriOku(db: Db, siparisIdler: readonly numbe
        FROM satin_alma_siparis_degerlendirmesi WHERE siparis_id = ANY($1::int[])`, [[...siparisIdler]]);
 }
 
+// ---- 4921 onaylı olmayan tedarikçiye verilen siparişin gerekçesi (değişmez kayıt)
+export function onaysizTedarikciGerekceleriOku(db: Db, siparisIdler: readonly number[]): Promise<{ siparisId: number; durum: string; gerekce: string; kisiId: number; zaman: string }[]> {
+  if (siparisIdler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT siparis_id AS "siparisId", durum, gerekce, kisi_id AS "kisiId", ${ISO('zaman')} AS zaman
+       FROM satin_alma_onaysiz_tedarikci_gerekcesi WHERE siparis_id = ANY($1::int[])`, [[...siparisIdler]]);
+}
+// Sipariş satırı yazıldıktan sonra çağrılır; zaman boşsa şimdi.
+export function onaysizTedarikciGerekcesiYaz(db: Db, g: {
+  talepId: string; teklifId: string; firmaId: number; durum: string; gerekce: string; kisiId: number; zaman: string | null;
+}): Promise<{ no: string | null } | null> {
+  return db.tek(
+    `INSERT INTO satin_alma_onaysiz_tedarikci_gerekcesi (siparis_id, siparis_no, talep_id, firma_id, durum, gerekce, kisi_id, zaman)
+     SELECT id, no, talep_id, $3, $4, $5, $6, coalesce($7::timestamptz, now()) FROM satin_alma_siparis WHERE talep_id = $1 AND teklif_id = $2
+     RETURNING siparis_no AS no`, [g.talepId, g.teklifId, g.firmaId, g.durum, g.gerekce, g.kisiId, g.zaman]);
+}
+
 // Değerlendirilecek siparişin talebi, durumu ve tedarikçisi; yazmada kilitli okunur (aynı anda iki kayıt sürümle ayrılır).
 export function siparisDegerlendirmeHedefi(db: Db, siparisId: number, kilitle: boolean): Promise<{
   talepId: string; teklifId: string; no: string | null; talepDurumu: string; logoIptalDurumu: string | null; firmaId: number | null;

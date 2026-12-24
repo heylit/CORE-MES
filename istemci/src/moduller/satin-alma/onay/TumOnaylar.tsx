@@ -138,6 +138,10 @@ function enDusukTeklif(s: OnayGecmisiSatiri): { ad: string; tutar: number; sayi:
   return en && { ...en, sayi: ev.elig.length };
 }
 
+const firmaAdi = (s: OnayGecmisiSatiri, quoteId: string, yeniFirmaId: string | null): string => {
+  const q = S.requests[s.talepId]?.quotes.find((x) => x.id === quoteId);
+  return q ? supName(q) : S.suppliers[yeniFirmaId ?? '']?.name ?? 'Başka firma';
+};
 // SA-6: pencerenin özeti Talepler tablosundaki pencereyle aynı satırları taşır; öneride önceki tutar, fark ve gerekçe eklenir (4920).
 function pencereOzeti(s: OnayGecmisiSatiri, satirlar: readonly Satir[]): OzetSatiri[] {
   const o = s.eskiTutar === undefined ? null : S.requests[s.talepId]?.siparisOnerisi ?? null;
@@ -155,6 +159,10 @@ function pencereOzeti(s: OnayGecmisiSatiri, satirlar: readonly Satir[]): OzetSat
     ...(en === null ? [] : [{ ad: 'Teklif', deger: `${String(en.sayi)} firma` }]),
     ...(basamak ? [{ ad: 'Onay basamağı', deger: basamak }] : []),
     ...(o?.gerekce ? [{ ad: 'Gerekçe', deger: o.gerekce }] : []),
+    // 4921: onaylayan, siparişin onaylı olmayan tedarikçiye gittiğini ve önerenin gerekçesini görür.
+    ...(o?.basliklar ?? []).filter((h) => h.tedarikciGerekcesi).map((h) => ({
+      ad: 'Onaylı olmayan tedarikçi', deger: `${firmaAdi(s, h.quoteId, h.yeniFirmaId)}: ${h.tedarikciGerekcesi ?? ''}`,
+    })),
     { ad: 'Karşılaştırma', deger: <Link className="sa-tl-bag" to={eylemAdresi({ id: s.talepId }, 'onay')}>Karşılaştırmayı aç</Link> },
   ];
 }

@@ -8,6 +8,7 @@ import { dosyaOzeti } from './dosya.ts';
 import { SIPARIS_ODEME_YONTEMLERI } from './finans.ts';
 import { KM_TEDARIKCI_DURUMLARI } from './kalite-merkezi.ts';
 import { kmOnayliListeSatiri } from './kalite-merkezi-kategori-onayi.ts';
+import { TD_DURUMLARI } from './kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { KOSUL_SONUCLARI, MUADIL_TURLERI, SET_KIPLERI, SET_NITELIKLERI, ZARF_SONUCLARI, alternatifKartiSecenegi, alternatifZarfi } from './malzeme-alternatifleri.ts';
 import { DIS_ISLEM_EMRI_DURUMLARI, disIslemEmriSemasi } from './uretim-emirleri.ts';
 import { TALEP_STATULERI } from './talep-statu-sabitleri.ts';
@@ -257,6 +258,12 @@ export type SiparisDegisikligi = z.output<typeof siparisDegisikligiSemasi>;
 export const siparisGrubuLogoSemasi = z.object({ durum: z.enum(LOGO_DURUMLARI), kayitNo: z.string().nullable(), hata: z.string().nullable() });
 export type SiparisGrubuLogosu = z.output<typeof siparisGrubuLogoSemasi>;
 export const siparisGrubuOzetiSemasi = z.object({ id: uuid, no: z.string(), logo: siparisGrubuLogoSemasi.nullable().optional() });
+// 4921 (4872 madde 17 a): sipariş onaylı olmayan tedarikçiye verildiyse o günkü değerlendirme durumu (boş: değerlendirmesi yoktu), gerekçe ve
+// yazan. Gerekçe fiyat taşıyabilir: fiyat görmeyen okuyucuya boş gelir. Sunucu yazar.
+export const onaysizTedarikciSemasi = z.object({
+  durum: z.enum(TD_DURUMLARI).nullable(), gerekce: z.string().nullable(), kisiAdi: z.string().nullable(), zaman: z.string(),
+});
+export type OnaysizTedarikci = z.output<typeof onaysizTedarikciSemasi>;
 export const siparisCikisSemasi = siparisSemasi.extend({
   // Sipariş kaydının sayı kimliği (grup birleştirme siparişi bununla gösterir); sunucu yazar.
   id: z.number().int().optional(),
@@ -279,6 +286,7 @@ export const siparisCikisSemasi = siparisSemasi.extend({
   degisiklikler: z.array(siparisDegisikligiSemasi).optional(),
   // 4509: teslim sonrası değerlendirme (bekliyor, son kayıt, öneri). Sunucu yazar.
   degerlendirme: siparisDegerlendirmesiSemasi.optional(),
+  onaysizTedarikci: onaysizTedarikciSemasi.nullable().optional(),
 });
 
 // 4217-2 D2: aynı tedarikçinin, aynı para birimi ve projedeki siparişleri tek üst belgede (grup) toplanır; üye sipariş, satırları, teslimi ve finans bağı
@@ -478,6 +486,8 @@ export const siparisVerGovdesi = z.object({
     kosul: z.object({
       avansYuzdesi: yuzde, vadeGun: z.number().int().min(0).max(3650), iskontoYuzdesi: yuzde, nakliye: eksiOlmayan, nakliyeDahil: z.boolean(), teslimSekli: metin(200),
     }).nullable().prefault(null),
+    // 4921 (4872 madde 17 a): onaylı olmayan ya da değerlendirmesi olmayan tedarikçide zorunlu (sunucu denetler); ötekilerde yok sayılır.
+    tedarikciGerekcesi: z.string().trim().max(500).prefault(''),
   })).min(1).max(30),
   paylar: z.array(z.object({
     kalemId: uuid,

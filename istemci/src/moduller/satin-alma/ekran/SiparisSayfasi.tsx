@@ -12,6 +12,7 @@ import { SiparisinLogoEksikleri, useSiparisinLogoEksigi } from '../../logo/disar
 import { useLogoDegisinceYenile } from './logo-satiri.tsx';
 import { siparisKapaliMi } from './Siparisler.tsx';
 import { siparisSekmesi, type SiparisSekmesi } from '../merkez/siparis-sayfasi.ts';
+import { onaysizDurumAdi, onaysizYazan } from '../merkez/onaysiz-tedarikci.ts';
 import { siparisDuzenleAc } from '../merkez/siparis-penceresi.ts';
 import { belgeEpostasiVar, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
@@ -111,6 +112,14 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
         ]} />
         <BilgiListesi satirlar={[
           ['Teslim yeri', d ? teslimYeri(r, d.o.qid) : null],
+          // 4921 (4872 madde 17 a): denetimde gösterilen kayıt: o günkü durum, gerekçe, yazan ve zaman. Onaylı tedarikçide satır çizilmez.
+          ...(s.onaysizTedarikci ? [['Onaylı olmayan tedarikçi', (
+            <span key="ot" className="sa-sp-onaysiz">
+              <Rozet ton="uyari">{onaysizDurumAdi(s.onaysizTedarikci)}</Rozet>
+              {s.onaysizTedarikci.gerekce && <span>{s.onaysizTedarikci.gerekce}</span>}
+              <small>{onaysizYazan(s.onaysizTedarikci)}</small>
+            </span>
+          )] as BilgiSatiri] : []),
           ['Logo', logo ? <AyrintiliRozet key="l" ton={LOGO_TONU[logo.ton]} metin={logo.metin} baslik="Logo durumu" {...(logo.ton === 'bad' ? { simge: 'alert' as const } : {})} {...(logo.baslik ? { ayrinti: logo.baslik } : {})} /> : null],
         ]} />
       </div>

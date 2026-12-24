@@ -47,6 +47,8 @@
 .sa-sp-kod > *, .sa-sp-nowrap { white-space: nowrap; }
 /* 4419: Logo'dan alınan siparişin kaynağı sipariş no altında; bilgi rengi, kalın. */
 .sa-ekran-govde > .sa-sp-kaynak { color: var(--done); font-weight: 700; }
+.sa-sp-onaysiz { display: flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); overflow-wrap: anywhere; }
+.sa-sp-onaysiz > small { color: var(--muted); }
 .sa-ekran-govde > .sa-sp-logo-no { color: var(--sa-muted); }
 .sa-sp-logo-hata { align-items: flex-start; }
 /* 4441: PDF sütununda Sipariş Emri ve e-posta düğmeleri yan yana. */
