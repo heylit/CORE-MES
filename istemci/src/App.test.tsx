@@ -303,6 +303,20 @@ describe('App modul rotalari', () => {
     expect(yenile.defaultPrevented).toBe(true);
   });
 
+  it.each([['Toplantılarım', '/profil/toplantilarim'], ['Tanıtım', '/profil/tanitim']])('Hesap menusunden %s acilir, menuden baska sayfaya gecilir', async (madde, yol) => {
+    await ac(STOK_GOREN, '/', []);
+    const menu = within(screen.getByRole('navigation', { name: 'Ana menü' }));
+    const hesaptan = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Hesap' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: madde }));
+      expect(window.location.pathname).toBe(yol);
+    };
+    hesaptan();
+    fireEvent.click(menu.getByRole('link', { name: /^Stok/ }));
+    expect(window.location.pathname).toMatch(/^\/stok/);
+    hesaptan();
+  });
+
   it('rota verilmeyen gorunur sayfa yer tutucuda kalir', async () => {
     await ac(IKI_SAYFA, '/kuyruk', rotalar);
     expect(screen.getByRole('status').textContent).toContain('yapım aşamasında');
