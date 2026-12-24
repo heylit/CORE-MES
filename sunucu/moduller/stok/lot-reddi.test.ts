@@ -10,9 +10,11 @@ import { LOT_REDDI_KALKTI } from './sorgular.ts';
 import { lotReddiOrtami } from './lot-reddi-ortak.test.ts';
 
 // 4823: üretim lotu akışı kapalıyken parça satın alma lotundadır (partinin emri yok); emrin payı hareketlerindendir. Veriler uydurmadır (ORN-).
-describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { hm, basla, depo, ekle, emir, gider, gonder, hatali, ikiEmir, istek, karar, kart, kilitteBulustur, kisi, kisiler, malKabul, o, op20, ret, satirlar, say, statu, tasi, yeniHm } = lotReddiOrtami('stok_lot_reddi');
+// Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
+for (const paket of ['emir', 'lot'] as const) describe(`stok: kalite istasyonunun lot reddi, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+  const { hm, basla, depo, ekle, emir, gider, gonder, hatali, ikiEmir, istek, karar, kart, kilitteBulustur, kisi, kisiler, malKabul, o, op20, ret, satirlar, say, statu, tasi, yeniHm } = lotReddiOrtami(`stok_lot_reddi_${paket}`);
 
+  if (paket === 'emir') {
   test('redde geçen parça ilerlemez: ara ve son adımda, emirsiz ve emre bağlı partide', async () => {
     for (const son of [undefined, true] as const) for (const partiVar of [undefined, true] as const) {
       await yeniHm();
@@ -120,7 +122,9 @@ describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 
     assert.equal(await ret(e, 6), '6');
     assert.equal(await satirlar(e.kal), 'hm/10/red=3 hm/10/serbest=2');
   });
+  }
 
+  if (paket === 'lot') {
   test('ortak lottan emirsiz çıkış olmuşsa bakiyeyi aşmaz; karar bekleyen, şartlı ve zaten red parça değişmez', async () => {
     const y = kisiler.get('yonetici')!;
     const [a] = await ikiEmir(true, [10, 10]);
@@ -231,4 +235,5 @@ describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 
     await karar(await hatali(c, 10), 'rework');
     assert.equal(await satirlar(c.kal), 'hm/10/red=5 hm/10/serbest=10');
   });
+  }
 });

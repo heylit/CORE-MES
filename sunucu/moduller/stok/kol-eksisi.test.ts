@@ -8,8 +8,9 @@ import { kararEksisiOrtami, type Emir, type Teslim } from './karar-eksisi-ortak.
 
 // 4917: hammaddesi teslim alınmadan sayılan işte parçanın bir kısmı kolda (fason, vardiya, hatalı ayrılan) ilerler; üst emrin hammadde eksisi
 // kolun parçasıyla da kapanır. Rota: OP 10 torna, OP 20 freze, OP 30. Hammadde lotu depodadır. Veriler uydurmadır (ORN-).
-describe('stok: üst emrin eksisi kolun parçasıyla kapanır (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { yer, alindi, ayir, basla, bitir, denge, dondu, emirAc, fasonFirma, fasondanDondu, girisKarari, gonder, hareketleri, istek, kisi, kisiler, kismiFason, kolAyir, o, olur, op10, say, statu, surumu, tx, urunuGonder, yeniFreze } = kararEksisiOrtami('stokkoleksisi');
+// Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
+for (const paket of ['kapanis', 'sinir'] as const) describe(`stok: üst emrin eksisi kolun parçasıyla kapanır, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+  const { yer, alindi, ayir, basla, bitir, denge, dondu, emirAc, fasonFirma, fasondanDondu, girisKarari, gonder, hareketleri, istek, kisi, kisiler, kismiFason, kolAyir, o, olur, op10, say, statu, surumu, tx, urunuGonder, yeniFreze } = kararEksisiOrtami(`stokkoleksisi_${paket}`);
 
   // Hammadde istasyona yolda, `adet` parça sayılmış: istasyonda hammadde lotsuz eksi, OP 10 parçası lotsuz.
   const hammaddesizSay = async (adet: number, teslimler: readonly number[] = [adet], adimlar: 3 | 4 = 3): Promise<{ e: Emir; t: Teslim[] }> => {
@@ -36,6 +37,19 @@ describe('stok: üst emrin eksisi kolun parçasıyla kapanır (gerçek PostgreSQ
       WHERE h.malzeme_id = $1 AND h.tur = 'cikis' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3`, [yer.hm]))
     .map((x) => [x.e, x.n, x.l ? 'lotlu' : 'lotsuz', x.ie, Number(x.m)]);
 
+  const OP10 = (m: number, lot = 'lotlu') => ['istasyon', 10, 'serbest', lot, m];
+  const OP20 = (m: number, lot = 'lotlu') => ['istasyon', 20, 'serbest', lot, m];
+  const BEKLEYEN = (m: number, lot = 'lotlu') => ['karantina', 20, 'karar_bekliyor', lot, m];
+  // Vardiya kolu parçasını üstünden teslim alıp OP 20'de sayar; katılmaz.
+  const vardiyaKolu = async (e: Emir, adet: number, sayilan = adet, birlesme = 30): Promise<number> => {
+    const kol = await kolAyir(e.id, adet, birlesme);
+    await alindi(await gonder({ ...e, id: kol }, adet, { partiId: null }), adet);
+    await basla(kol);
+    if (sayilan > 0) await say(kol, sayilan);
+    return kol;
+  };
+
+  if (paket === 'kapanis') {
   test('K1, K3: parça dönmüş, karar beklerken hammadde gelir; eksi kapanır, bekleyen parça lotuna kavuşur ve giriş kontrolünde kalır', async () => {
     for (const karar of ['serbest', 'sartli', 'red'] as const) {
       const { e, t } = await hammaddesizSay(4);
@@ -74,18 +88,6 @@ describe('stok: üst emrin eksisi kolun parçasıyla kapanır (gerçek PostgreSQ
     assert.equal((await hareketleri([kol])).length - once, 2);
     await denge();
   });
-  const OP10 = (m: number, lot = 'lotlu') => ['istasyon', 10, 'serbest', lot, m];
-  const OP20 = (m: number, lot = 'lotlu') => ['istasyon', 20, 'serbest', lot, m];
-  const BEKLEYEN = (m: number, lot = 'lotlu') => ['karantina', 20, 'karar_bekliyor', lot, m];
-  // Vardiya kolu parçasını üstünden teslim alıp OP 20'de sayar; katılmaz.
-  const vardiyaKolu = async (e: Emir, adet: number, sayilan = adet, birlesme = 30): Promise<number> => {
-    const kol = await kolAyir(e.id, adet, birlesme);
-    await alindi(await gonder({ ...e, id: kol }, adet, { partiId: null }), adet);
-    await basla(kol);
-    if (sayilan > 0) await say(kol, sayilan);
-    return kol;
-  };
-
   test('K4: karar verilmiş, kol katılmışken hammadde gelince de kapanır', async () => {
     const { e, t } = await hammaddesizSay(4);
     const kol = await kismiFason(e.id, 1, await fasonFirma());
@@ -161,6 +163,9 @@ describe('stok: üst emrin eksisi kolun parçasıyla kapanır (gerçek PostgreSQ
     await alindi(t, 2);
     assert.deepEqual([(await resim(e)).ham, await hareketleri([kol])], [[2, -4], once]);
   });
+  }
+
+  if (paket === 'sinir') {
   test('A4: iptal edilen kolun duran lotsuz parçası üstündür, eksi onunla kapanır', async () => {
     const { e, t } = await hammaddesizSay(4);
     const kol = await kolAyir(e.id, 2);
@@ -325,4 +330,5 @@ describe('stok: üst emrin eksisi kolun parçasıyla kapanır (gerçek PostgreSQ
     const [bir, bes] = [await olc(1), await olc(5)];
     assert.equal(bes, bir);
   });
+  }
 });
