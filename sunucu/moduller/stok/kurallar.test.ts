@@ -6,7 +6,7 @@ import {
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
   sonrakiIstasyon, kolunSonrakiYeri, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
-  binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
+  binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, eksiKapanisiCikisNotu, eksiKapanisiEngeli, eksiKapanisiMi, eksiKapanisiNotu, geriAlmaEngeli, sayilmisTeslimEngeli, teslimdenEksilen, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
   adetMiktari, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
@@ -252,6 +252,39 @@ describe('stok kuralları (saf)', () => {
     assert.deepEqual(tersYon(3, null), { kaynak: null, hedef: 3 });
     assert.match(duzeltmeEngeli({ duzeltildi: true }) ?? '', /zaten düzeltildi/);
     assert.equal(duzeltmeEngeli({ duzeltildi: false }), null);
+  });
+  test('5007: eksi kapanışı işaretinden tanınır; uzun açıklama işareti kesmez, kişinin kendi sözü sayılmaz', () => {
+    const uzun = 'ORN açıklama '.repeat(20);
+    for (const no of ['TS-2600001', null]) {
+      for (const a of [null, 'ORN not', uzun]) {
+        for (const n of [eksiKapanisiNotu(no, a), eksiKapanisiCikisNotu(no, a)]) {
+          assert.ok(n.length <= 200, String(n.length));
+          assert.equal(eksiKapanisiMi(n), true, n);
+        }
+      }
+    }
+    assert.match(eksiKapanisiCikisNotu('TS-2600001', 'ORN not'), /^ORN not · Teslim TS-2600001 eksiyi kapattı$/);
+    // Bir kez kapanmış çıkışın kalanı yeniden kapanır.
+    assert.equal(eksiKapanisiMi(eksiKapanisiCikisNotu('TS-2600002', eksiKapanisiCikisNotu('TS-2600001', uzun))), true);
+    for (const n of [null, '', 'eksiyi kapattı', 'sayan kişi eksiyi kapattı', 'Teslim eksiyi kapattı mı bakılacak', 'Ali Teslim TS-1 eksiyi kapattı']) assert.equal(eksiKapanisiMi(n), false, String(n));
+  });
+  test('5007: teslimden eksilen, yerinde duran ve işin olan parçayı düşer', () => {
+    const e = (miktar: bigint, bakiye: bigint, net: bigint | null, oteki = 0n, emirsiz = 0n) => teslimdenEksilen({ miktar, bakiye, net, oteki, emirsiz });
+    assert.deepEqual([e(3n, 3n, 3n), e(3n, 5n, 3n), e(3n, 3n, 0n), e(3n, 1n, 3n), e(3n, 3n, -2n), e(3n, 4n, 1n)], [0n, 0n, 3n, 2n, 3n, 2n]);
+    assert.deepEqual([e(3n, 3n, null), e(3n, 1n, null), e(3n, 0n, null)], [0n, 2n, 3n], 'işsiz teslimde yalnız duran parçaya bakılır');
+    assert.equal(e(3n, 0n, 3n, 3n), 0n, 'öteki işin eksisi duran parçayı gizlemez');
+    assert.deepEqual([e(3n, 8n, 1n, 0n, 7n), e(3n, 3n, 1n, 0n, 1n), e(3n, 2n, 1n, 0n, 9n), e(3n, 5n, 3n, 0n, -4n)], [0n, 1n, 1n, 0n], 'işe bağlı olmayan duran parça örter, duranı aşmaz');
+  });
+  test('5007: ret yazısı işi, operasyonu, sırayı ve yapabileni söyler', () => {
+    const yol = { emirNo: 'ORN-1', opNo: 20, dusurulecekOplar: [30, 20], yer: 'akis' as const, kapanisKilitli: false, roller: ['Üretim müdürü'] };
+    const yazi = (ek: object, parca = true) => sayilmisTeslimEngeli({ miktar: '3', parca, birim: parca ? null : 'kg', yol: { ...yol, ...ek } });
+    assert.equal(yazi({}), 'Bu teslimin 3 parçası ORN-1 OP 20 sayımında. Üretim akışında "Düzelt" ile önce OP 30, sonra OP 20 sayımını düşürün (yapabilenler: Üretim müdürü), sonra teslimi geri alın.');
+    assert.equal(yazi({ yer: 'terminal', dusurulecekOplar: [20], roller: [] }, false), 'Bu teslimden 3 kg ORN-1 OP 20 sayımında. Önce sayımı düşürün: terminalden ya da Üretim akışında "Düzelt" ile, sonra teslimi geri alın.');
+    assert.equal(yazi({ yer: 'smartes', dusurulecekOplar: [20] }), "Bu teslimin 3 parçası ORN-1 OP 20 sayımında. Önce OP 20 sayımı SmartES'te düşürülür, sonra teslimi geri alın.");
+    assert.match(yazi({ yer: 'gecmis' }), /önce o giriş geri alınır, sonra teslimi geri alın/);
+    assert.match(eksiKapanisiEngeli('Teslim TS-1 eksiyi kapattı', yol), /ORN-1 OP 20 sayımı yanlışsa: .*sonra teslimi geri alın\.$/);
+    assert.doesNotMatch(eksiKapanisiEngeli('İlerleyen parça eksiyi kapattı', yol), /teslim/i);
+    assert.match(eksiKapanisiEngeli(null, null), /Sayım yanlışsa sayımı düzeltin/);
   });
 
   test('DEP-39 Logo eşleşme durumu sayılan ve irsaliye miktarından', () => {
