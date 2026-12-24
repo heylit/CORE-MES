@@ -1,4 +1,4 @@
-import type { KmBelgeKipi, KmFaiIcerigi, KmFaiSecimi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import type { KmBelgeKipi, KmFaiIcerigi, KmFaiSecimi, KmRaporSatiri, KmUygunlukIcerigi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import { OZEL_PROSES_BELGESI, emreBagliOzelProses } from '#paylasilan/fai-raporu.ts';
 import { eskiRevizyonlar } from '../kurallar.ts';
 
@@ -8,6 +8,7 @@ export const BELGE_ILETILERI = {
   olcuYok: 'Bu parçanın balonlanmış resmi yok; belge çıkarılamaz.',
   olcumYok: 'Bu emirde ölçüm yok; ölçüm raporu çıkarılamaz.',
   ilkParcaYok: 'Bu emirde onaylanmış ilk parçanın ölçümü yok; FAI çıkarılamaz.',
+  sevkYok: 'Bu emrin sevk kaydı yok; uygunluk belgesi sevkiyat işi açılınca çıkar.',
   degisti: 'Rapor açıldıktan sonra ölçümler ya da bekleyenler değişti. Rapor yenilendi, bakıp yeniden çıkarın.',
   neden: 'Karar bekleyen varken belge çıkarmak için neden yazın.',
   durdur: 'Emrin karar bekleyeni varken belge çıkarılamaz.',
@@ -51,6 +52,11 @@ export function ilkParcaninOlcumleri<T extends { balonId: number; kararId: numbe
     if (onceki === undefined || (sonOnay ? o.kararId > onceki.kararId : o.kararId < onceki.kararId)) secilen.set(o.balonId, o);
   }
   return secilen;
+}
+
+// Uygunluk belgesinin boş kalacak yerleri; sevke bağlı olanlar (irsaliye, sipariş) sevk seçilince ekranda söylenir.
+export function uygunlukEksikleri(f: Omit<KmUygunlukIcerigi, 'eksikler'>): string[] {
+  return [f.revizyon === null ? 'Parçanın revizyonu emirde yok' : '', f.lotlar.length === 0 ? 'Üretim lotu yok' : '', f.raporlar.length === 0 ? 'Bu emre ölçüm raporu ya da FAI çıkarılmamış' : ''].filter(Boolean);
 }
 
 // Formlarda boş kalacak yerler. Belgeyi durdurmaz; çıkarmadan önce sayılır ve belgeyle saklanır.

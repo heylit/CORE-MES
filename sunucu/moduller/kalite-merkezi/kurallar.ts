@@ -417,12 +417,15 @@ export function yeniOlcumCihazlari(koleksiyon: string, onceki: Record<string, un
 // aldığı partiler serbest bırakılır. Yeniden işle, Hurda ve Tedarikçiye iade stoğa dokunmaz: parti karantinada kalır, çıkışı depo ya da
 // ilgili modül yapar. Kapalı kayıt değişmediğinden (KM-K89) istek yalnız kapanışta bir kez doğar.
 const SERBEST_BIRAKAN_MRB: readonly string[] = ['Olduğu gibi kullan', 'Tamir'];
+export const serbestBirakanMrb = (govde: Record<string, unknown>): string | null => {
+  const mrb = typeof govde.mrb === 'string' ? govde.mrb.trim() : '';
+  return SERBEST_BIRAKAN_MRB.some((k) => mrb.startsWith(k)) ? mrb : null;
+};
 export function serbestBirakmaIstegi(koleksiyon: string, onceki: Record<string, unknown> | null, govde: Record<string, unknown>): boolean {
   if (koleksiyon !== UYGUNSUZLUK_KOLEKSIYONU) return false;
   const durum = (g: Record<string, unknown> | null) => (typeof g?.durum === 'string' ? g.durum.trim() : '');
   if (durum(govde) !== UYGUNSUZLUK_KAPALI || durum(onceki) === UYGUNSUZLUK_KAPALI) return false;
-  const mrb = typeof govde.mrb === 'string' ? govde.mrb.trim() : '';
-  return SERBEST_BIRAKAN_MRB.some((k) => mrb.startsWith(k));
+  return serbestBirakanMrb(govde) !== null;
 }
 
 // KM-K90: karantina defterindeki bir red girişi, defterine yazan NCR kapanan NCR'nin kendisiyse, hâlâ açıksa ya da serbest bırakan
@@ -431,8 +434,7 @@ export function serbestBirakanNcrMi(kimlik: string, govde: Record<string, unknow
   if (kimlik === kapanan) return true;
   if (govde === null) return false;
   if ((typeof govde.durum === 'string' ? govde.durum.trim() : '') !== UYGUNSUZLUK_KAPALI) return true;
-  const mrb = typeof govde.mrb === 'string' ? govde.mrb.trim() : '';
-  return SERBEST_BIRAKAN_MRB.some((k) => mrb.startsWith(k));
+  return serbestBirakanMrb(govde) !== null;
 }
 
 // KM-K90 (koordinatör kararı 19.10.2026): partinin bugünkü redini oluşturan girişlerden biri NCR'nin bırakabileceği bir red değilse

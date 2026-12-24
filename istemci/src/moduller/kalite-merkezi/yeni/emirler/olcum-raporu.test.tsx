@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { KmFaiCevabi, KmOlcumRaporuCevabi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import type { KmFaiCevabi, KmOlcumRaporuCevabi, KmRaporSatiri, KmUygunlukCevabi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import { MUAYENECI, OKUYAN, kmAc, type TestKullanicisi } from '../test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -183,5 +183,54 @@ describe('İlk parça raporu, FAI (4877 D4a)', () => {
     await within(okur.panel).findByRole('table', { name: 'Form 3' });
     expect(within(okur.panel).queryByLabelText('Kapsam')).toBeNull();
     expect(within(okur.panel).queryByRole('button', { name: 'Raporu çıkar' })).toBeNull();
+  });
+});
+
+describe('Uygunluk belgesi (4877 D4a)', () => {
+  const sevk = (kalemId: number, ek: object = {}) => ({ kalemId, tarih: '2026-12-10', adet: '4', musteri: 'Deneme Müşteri', siparisNo: 'SP-9', irsaliyeNo: `IRS-${String(kalemId)}`, ...ek });
+  const belge = (sevkler = [sevk(1), sevk(2, { irsaliyeNo: null })]): KmUygunlukCevabi => ({
+    icerik: { emirNo: 'UE-1', parcaNo: 'P-1', parcaAd: 'Deneme Mil', revizyon: 'B', kurum: 'ORN', lotlar: ['L-1'], sevkler, sapmalar: ['NCR-1: Tamir'], raporlar: ['OR-1'], eksikler: [] },
+    bekleyen: [], kip: 'sor', damga: 'u1', belgeler: [],
+  });
+  async function acUygunluk(v: KmUygunlukCevabi) {
+    const giden: unknown[] = [];
+    kmAc('is-emirleri', MUAYENECI, {}, { emirler: EMIRLER, uc: (yontem, yol, govde) => {
+      if (yol !== '/kalite-merkezi/belge-kaydi/uygunluk/1') return null;
+      if (yontem === 'GET') return new Response(JSON.stringify(v), { status: 200 });
+      giden.push(govde);
+      return new Response(JSON.stringify({ belge: BELGE }), { status: 200 });
+    } });
+    fireEvent.click(await screen.findByText('UE-1'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Uygunluk belgesi' }));
+    const panel = await screen.findByRole('dialog', { name: 'Uygunluk belgesi · UE-1' });
+    return { panel, giden, d: await within(panel).findByRole<HTMLButtonElement>('button', { name: 'Belgeyi çıkar' }) };
+  }
+
+  it('sevk seçilip beyan onaylanmadan çıkmaz; irsaliyesiz sevk eksik sayılır; sapma beyanda yazar', async () => {
+    const { panel, giden, d } = await acUygunluk(belge());
+    expect(within(panel).getByText('Belgenin çıkacağı sevki seçin.')).toBeTruthy();
+    expect(within(panel).getByText('Onaylı sapma: NCR-1: Tamir.')).toBeTruthy();
+    fireEvent.change(within(panel).getByLabelText(/Sevk/), { target: { value: '2' } });
+    expect(within(panel).getByText('Sevkin irsaliye numarası yok')).toBeTruthy();
+    expect(within(panel).getByText('Beyanı okuyup onaylayın.')).toBeTruthy();
+    expect(d.disabled).toBe(true);
+    fireEvent.click(within(panel).getByRole('checkbox'));
+    await waitFor(() => { expect(d.disabled).toBe(false); });
+    fireEvent.click(d);
+    await within(panel).findByText('Belge çıktı');
+    expect(giden).toEqual([{ damga: 'u1', kalemId: 2, beyan: true }]);
+  });
+
+  it('tek sevk kendiliğinden seçilir; sevk yoksa neden çıkmadığı yazar', async () => {
+    const tek = await acUygunluk(belge([sevk(7)]));
+    fireEvent.click(within(tek.panel).getByRole('checkbox'));
+    await waitFor(() => { expect(tek.d.disabled).toBe(false); });
+    fireEvent.click(tek.d);
+    await waitFor(() => { expect(tek.giden).toEqual([{ damga: 'u1', kalemId: 7, beyan: true }]); });
+    cleanup();
+    const yok = await acUygunluk(belge([]));
+    expect(yok.d.disabled).toBe(true);
+    expect(within(yok.panel).getByText('Bu emrin sevk kaydı yok; belge sevkiyat işi açılınca çıkar.')).toBeTruthy();
+    expect(within(yok.panel).queryByRole('checkbox')).toBeNull();
   });
 });
