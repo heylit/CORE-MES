@@ -74,7 +74,7 @@ describe('Bağlantı hazırlığı', () => {
     cizdir(<BaglantiHazirligi />);
     expect(await screen.findByText('http://10.0.0.5:5149')).toBeTruthy();
     expect(screen.getByText('Tanımlı')).toBeTruthy();
-    expect(screen.getByText(/^Tanımlı değil; sunucu kurulumunda TMIV2_SMARTES_ADRESI/)).toBeTruthy();
+    expect(screen.getByText('Tanımlı değil (TMIV2_SMARTES_ADRESI)')).toBeTruthy();
     const tmiLogo = screen.getByRole('region', { name: 'CORE → Logo' });
     expect(within(tmiLogo).getByText('Malzeme kartı')).toBeTruthy();
     expect(within(tmiLogo).getByText('12 gönderildi · 1 hatalı')).toBeTruthy();
@@ -93,7 +93,8 @@ describe('Bağlantı hazırlığı', () => {
     cizdir(<BaglantiHazirligi />);
     const komut = await screen.findByText('SmartES komutu: ORNKomut');
     expect(komut.closest('details')?.open).toBe(false);
-    expect(screen.getAllByText('Ayrıntı')).toHaveLength(1);
+    // Sistem kartlarının kendi "Ayrıntı"sı ayrıdır; burada yalnız akış satırlarındakiler sayılır.
+    expect(screen.getAllByText('Ayrıntı').filter((x) => x.closest('li') !== null)).toHaveLength(1);
   });
 
   it('"Bağlantıyı dene" yalnız o sistemin denemesini ister; ulaşılamazsa hazır akış "Bağlantı yok" olur', async () => {
