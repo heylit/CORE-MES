@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter, Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { anaSayfayaDon } from '../veri/kart-degistir.ts';
-import { AyrilmaKorumasi, kirliAdlar, useAyrilmaUyarisi } from './ayrilma-uyarisi.tsx';
+import { AyrilmaKorumasi, SayfaGezinmesi, kirliAdlar, useAyrilmaUyarisi, useSorarakAyril } from './ayrilma-uyarisi.tsx';
 
 function Form({ ad }: { ad: string }) {
   const [deger, degerYaz] = useState('');
@@ -217,5 +217,122 @@ describe('geri alma sürerken ikinci adım gelirse', () => {
     await sure(150);
     expect(git).toHaveBeenCalledTimes(1);
     git.mockRestore();
+  });
+});
+
+describe('kabuğun kendi bağlantıları', () => {
+  const cikti = vi.fn();
+  function Kabuk() {
+    const gezin = useNavigate();
+    const ayril = useSorarakAyril();
+    return (
+      <>
+        <Link to="/liste">Menü liste</Link>
+        <Link to="/form">Menü form</Link>
+        <Link to="/form?no=2">Menü başka kayıt</Link>
+        <button type="button" onClick={() => { void gezin('/son', { replace: true }); }}>Arama son</button>
+        <button type="button" onClick={() => { void gezin('/form'); }}>Arama form</button>
+        <button type="button" onClick={() => { ayril(cikti); }}>Çıkış yap</button>
+      </>
+    );
+  }
+  function Sayfa() {
+    const gezin = useNavigate();
+    return (
+      <>
+        <Form ad="Fiyat" />
+        <button type="button" onClick={() => { void gezin('/son'); }}>Sayfa: kaydet ve git</button>
+        <button type="button" onClick={() => { void gezin('/form?ara=a', { replace: true }); }}>Sayfa: süz</button>
+      </>
+    );
+  }
+  const bas = (ad: string) => { fireEvent.click(screen.getByText(ad)); };
+  beforeEach(() => {
+    cleanup();
+    cikti.mockClear();
+    window.history.pushState(null, '', '/form');
+    render(
+      <BrowserRouter>
+        <Yer />
+        <AyrilmaKorumasi>
+          <Kabuk />
+          <SayfaGezinmesi><Routes><Route path="/form" element={<Sayfa />} /><Route path="*" element={null} /></Routes></SayfaGezinmesi>
+        </AyrilmaKorumasi>
+      </BrowserRouter>,
+    );
+  });
+
+  it.each([['Menü liste', '/liste'], ['Arama son', '/son']])('%s sorar; kalınca yazılan durur, geçilince gider', (ad, hedef) => {
+    yaz('Fiyat', '41');
+    const adimSayisi = window.history.length;
+    bas(ad);
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Fiyat.');
+    expect(window.location.pathname).toBe('/form');
+    tikla('Burada kal');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Fiyat' }).value).toBe('41');
+    bas(ad);
+    tikla('Kaydetmeden geç');
+    expect(yer()).toBe(hedef);
+    expect(soru()).toBeNull();
+    expect(window.history.length - adimSayisi).toBe(ad === 'Arama son' ? 0 : 1);
+    bas('Menü form');
+    expect(yer()).toBe('/form');
+  });
+
+  it('değişiklik yokken ve açık sayfanın kendi bağlantısında sormaz; aynı sayfanın başka kaydında sorar', () => {
+    yaz('Fiyat', '41');
+    for (const ad of ['Menü form', 'Arama form']) {
+      bas(ad);
+      expect(soru()).toBeNull();
+    }
+    bas('Menü başka kayıt');
+    expect(soru()).not.toBeNull();
+    expect(window.location.search).toBe('');
+    tikla('Burada kal');
+    yaz('Fiyat', '');
+    bas('Menü liste');
+    expect(soru()).toBeNull();
+    expect(yer()).toBe('/liste');
+  });
+
+  it('sayfanın kendi gidişi (kayıttan sonra) sorulmaz', () => {
+    yaz('Fiyat', '41');
+    bas('Sayfa: kaydet ve git');
+    expect(soru()).toBeNull();
+    expect(yer()).toBe('/son');
+  });
+
+  it('soru açıkken sayfa başka adrese geçerse soru kapanır, kendi adresine süzgeç yazarsa durur', () => {
+    yaz('Fiyat', '41');
+    bas('Menü liste');
+    bas('Sayfa: süz');
+    expect(window.location.search).toBe('?ara=a');
+    expect(soru()).not.toBeNull();
+    bas('Sayfa: kaydet ve git');
+    expect(yer()).toBe('/son');
+    expect(soru()).toBeNull();
+  });
+
+  it('çıkış da sorar; değişiklik yoksa hemen çıkar', () => {
+    yaz('Fiyat', '41');
+    bas('Çıkış yap');
+    expect(cikti).not.toHaveBeenCalled();
+    tikla('Kaydetmeden geç');
+    expect(cikti).toHaveBeenCalledTimes(1);
+    yaz('Fiyat', '');
+    bas('Çıkış yap');
+    expect(soru()).toBeNull();
+    expect(cikti).toHaveBeenCalledTimes(2);
+  });
+
+  it('menü sorusu açıkken Geri basılırsa tek soru kalır ve onay Geri\'yi uygular', async () => {
+    bas('Menü liste');
+    bas('Menü form');
+    yaz('Fiyat', '41');
+    bas('Arama son');
+    await adim(-1);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    tikla('Kaydetmeden geç');
+    await waitFor(() => { expect(yer()).toBe('/liste'); });
   });
 });

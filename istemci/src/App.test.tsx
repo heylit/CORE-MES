@@ -9,6 +9,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { KarsilamaCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { CikisCevabi, GirisGovdesi, OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { SaglikCevabi } from '#paylasilan/sozlesme/saglik.ts';
+import { useNavigate } from 'react-router-dom';
 import { App } from './App.tsx';
 import { anaSayfaKaynaklari, anaSayfaKartlari } from './ortak/rota/ana-sayfa.ts';
 import { useAyrilmaUyarisi } from './ortak/rota/ayrilma-uyarisi.tsx';
@@ -244,10 +245,11 @@ describe('App modul rotalari', () => {
   const HER_SAYFA: Kullanici = { ...OPERATOR, islemler: [...SAYFA_ISLEMLERI] };
 
   async function ac(kullanici: Kullanici, yol: string, verilen?: readonly ModulRotasi[]) {
-    sunucuKur(kullanici);
+    const cagrilar = sunucuKur(kullanici);
     window.history.replaceState(null, '', yol);
     render(verilen ? <App rotalar={verilen} /> : <App />);
     await screen.findByRole('navigation', { name: 'Ana menü' });
+    return cagrilar;
   }
 
   it('ana sayfa kabugundur: modul klasorunden kesfedilen kartlar ve kaynaklar gelir, modul "/" rotasi vermez', async () => {
@@ -301,6 +303,38 @@ describe('App modul rotalari', () => {
     const yenile = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(yenile);
     expect(yenile.defaultPrevented).toBe(true);
+  });
+
+  it('kabuk kaydedilmemis degisikligi korur: menu, ara ve cikis sorar; sayfanin kendi gidisi sormaz', async () => {
+    const KirliEkran = () => {
+      const git = useNavigate();
+      useAyrilmaUyarisi('Deneme formu', true);
+      return <button type="button" onClick={() => { void git('/'); }}>Deneme formunu kaydet</button>;
+    };
+    const cagrilar = await ac(STOK_GOREN, '/', [{ yol: '/stok', ekran: KirliEkran }]);
+    const menu = within(screen.getByRole('navigation', { name: 'Ana menü' }));
+    const soru = () => screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklik var' });
+    const kal = () => { fireEvent.click(screen.getByRole('button', { name: 'Burada kal' })); };
+    fireEvent.click(menu.getByRole('link', { name: /^Stok/ }));
+    await screen.findByText('Deneme formunu kaydet');
+
+    fireEvent.click(menu.getAllByRole('link')[0]!);
+    expect(soru()?.textContent).toContain('Kaydedilmedi: Deneme formu.');
+    expect(window.location.pathname).toBe('/stok');
+    kal();
+    fireEvent.click(screen.getByRole('button', { name: 'Hesap' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Profilim' }));
+    expect(soru()).not.toBeNull();
+    kal();
+    fireEvent.click(screen.getByRole('button', { name: 'Hesap' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Çıkış yap' }));
+    expect(soru()).not.toBeNull();
+    expect(cagrilar.some((c) => c.yol === '/oturum/cikis')).toBe(false);
+    kal();
+
+    fireEvent.click(screen.getByText('Deneme formunu kaydet'));
+    expect(soru()).toBeNull();
+    expect(window.location.pathname).toBe('/');
   });
 
   it.each([['Toplantılarım', '/profil/toplantilarim'], ['Tanıtım', '/profil/tanitim']])('Hesap menusunden %s acilir, menuden baska sayfaya gecilir', async (madde, yol) => {

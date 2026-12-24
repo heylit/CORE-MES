@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createPath, UNSAFE_NavigationContext, useLocation, type To } from 'react-router-dom';
 import { OnayPenceresi } from '../arayuz/OnayPenceresi.tsx';
 
 // Kaydedilmemiş işi olan ekranlar; korumanın kendisi kabukta tektir, ekran yalnız adını bildirir.
@@ -34,20 +34,54 @@ function adimSirasi(): number | null {
   return typeof sira === 'number' ? sira : null;
 }
 
+type Gezinme = ComponentProps<typeof UNSAFE_NavigationContext.Provider>['value'];
+const SayfaGezinmesiBaglami = createContext<Gezinme | null>(null);
+const AyrilBaglami = createContext<(git: () => void) => void>((git) => { git(); });
+
+// Adres değiştirmeden sayfayı kaldıran kabuk işi (çıkış) buradan geçer.
+export const useSorarakAyril = (): (git: () => void) => void => useContext(AyrilBaglami);
+
+// Kabuğun içindeki sayfa alanı sormadan gider: ekran kaydettikten sonra kendi gidişini yapar ve yarım iş hâlâ duyurulu olabilir.
+export function SayfaGezinmesi({ children }: { children: ReactNode }) {
+  const sayfanin = useContext(SayfaGezinmesiBaglami);
+  return sayfanin === null ? children : <UNSAFE_NavigationContext.Provider value={sayfanin}>{children}</UNSAFE_NavigationContext.Provider>;
+}
+
+const ayniAdres = (hedef: To): boolean => {
+  const { pathname, search, hash } = window.location;
+  return (typeof hedef === 'string' ? hedef : createPath(hedef)) === `${pathname}${search}${hash}`;
+};
+
 // Geri art arda basılırsa ikinci adım geri alma sürerken gelir; yer bu süre sonunda bir kez daha düzeltilir.
 const OTURMA_MS = 100;
 
 // BrowserRouter'da geçiş engeli (useBlocker) yoktur ve tarayıcı adımı atmış olarak haber verir: olay yönlendiriciden önce tutulur, adım
 // geri alınır, "Kaydetmeden geç" aynı adımı yeniden atar. Sırası bilinmeyen adım engellenmez, çünkü geri alınacağı yer bilinmez.
 // Soru, geçmiş yerine oturunca açılır; cevap daha önce verilirse yeni adım yanlış yerden atılırdı.
-export function AyrilmaKorumasi() {
+// Sardığı kabuğun bağlantıları (menü, arama, bildirimler) da gitmeden önce aynı soruyu sorar.
+export function AyrilmaKorumasi({ children }: { children?: ReactNode }) {
   const konum = useLocation();
+  const sayfanin = useContext(UNSAFE_NavigationContext);
   const sira = useRef<number | null>(null);
   const geriAlinan = useRef<{ adim: number; adlar: string[] } | null>(null);
   const izinliSira = useRef<number | null>(null);
-  const [bekleyen, bekleyenYaz] = useState<{ adim: number; adlar: string[] } | null>(null);
+  const [bekleyen, bekleyenYaz] = useState<{ git: () => void; adlar: string[] } | null>(null);
+
+  const ayril = useCallback((git: () => void) => {
+    if (kirliler.size === 0) git(); else bekleyenYaz({ git, adlar: kirliAdlar() });
+  }, []);
+  // Asıl gidişler bir kez alınır: Ayarlar kendi sayfasında gezgini sarar, ikisi üst üste sormaz. Kalan üyeler (adres, geçmiş) asıl gezgindendir.
+  const kabugun = useMemo<Gezinme>(() => {
+    const { push, replace } = sayfanin.navigator;
+    const navigator = Object.create(sayfanin.navigator) as typeof sayfanin.navigator;
+    navigator.push = (...a) => { if (ayniAdres(a[0])) push(...a); else ayril(() => { push(...a); }); };
+    navigator.replace = (...a) => { if (ayniAdres(a[0])) replace(...a); else ayril(() => { replace(...a); }); };
+    return { ...sayfanin, navigator };
+  }, [sayfanin, ayril]);
 
   useLayoutEffect(() => { sira.current = adimSirasi(); }, [konum]);
+  // Uygulama kendisi başka sayfaya geçtiyse açık soru kapanır; sayfanın kendi adresine yazdığı süzgeç kapatmaz.
+  useLayoutEffect(() => { bekleyenYaz(null); }, [konum.pathname]);
 
   useLayoutEffect(() => {
     let zaman: number | undefined;
@@ -62,7 +96,14 @@ export function AyrilmaKorumasi() {
       if (geriAlinan.current !== null && adim === 0) {
         olay.stopImmediatePropagation();
         window.clearTimeout(zaman);
-        bekleyenYaz(geriAlinan.current);
+        const { adim: atilacak, adlar } = geriAlinan.current;
+        bekleyenYaz({
+          adlar,
+          git: () => {
+            izinliSira.current = (sira.current ?? 0) + atilacak;
+            window.history.go(atilacak);
+          },
+        });
         geriAlinan.current = null;
         return;
       }
@@ -96,15 +137,15 @@ export function AyrilmaKorumasi() {
   }, []);
 
   return (
-    <AyrilmaSorusu
-      adlar={bekleyen?.adlar ?? null}
-      gec={() => {
-        if (bekleyen === null) return;
-        bekleyenYaz(null);
-        izinliSira.current = (sira.current ?? 0) + bekleyen.adim;
-        window.history.go(bekleyen.adim);
-      }}
-      kal={() => { bekleyenYaz(null); }}
-    />
+    <SayfaGezinmesiBaglami.Provider value={sayfanin}>
+      <AyrilBaglami.Provider value={ayril}>
+        <UNSAFE_NavigationContext.Provider value={kabugun}>{children}</UNSAFE_NavigationContext.Provider>
+      </AyrilBaglami.Provider>
+      <AyrilmaSorusu
+        adlar={bekleyen?.adlar ?? null}
+        gec={() => { bekleyenYaz(null); bekleyen?.git(); }}
+        kal={() => { bekleyenYaz(null); }}
+      />
+    </SayfaGezinmesiBaglami.Provider>
   );
 }

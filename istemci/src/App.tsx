@@ -9,7 +9,7 @@ import { anaSayfaKaynaklari, anaSayfaKartlari, rolKaynaklari, rolKartlari, type 
 import { YonetimPanosu } from './ortak/arayuz/YonetimPanosu.tsx';
 import { IsAkisiHaritasi } from './ortak/arayuz/IsAkisiHaritasi.tsx';
 import { modulRotalari, rotaPlani, type ModulRotasi } from './ortak/rota/kesif.ts';
-import { AyrilmaKorumasi } from './ortak/rota/ayrilma-uyarisi.tsx';
+import { AyrilmaKorumasi, SayfaGezinmesi } from './ortak/rota/ayrilma-uyarisi.tsx';
 import { hizliIsler } from './ortak/rota/hizli-isler.ts';
 import { IKINCI_MENU_TANIMLARI, adresMaddesiKapaliMi } from './ortak/rota/ikinci-menu.ts';
 import { KaliciEkranlar } from './ortak/rota/kalici.tsx';
@@ -113,11 +113,11 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
   const panoIslemleri = kapaliIslemler.size === 0 ? kullanici.islemler : kullanici.islemler.filter((i) => !kapaliIslemler.has(i));
   return (
     <BrowserRouter>
-      <AyrilmaKorumasi />
       <BildirimSayfaIzleyici />
       <EkranAcilisIzleyici />
       <AcilisYonlendirmesi hedef={acilis} />
       <Karsilama kisiId={kullanici.id} ad={kullanici.ad} />
+      <AyrilmaKorumasi>
       <Kabuk
         sayfalar={sayfalar}
         kullaniciAdi={kullanici.ad}
@@ -134,6 +134,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
         isAkislari={isAkislari}
         cikis={() => cikis.mutate(undefined, { onError: (hata) => bildir('hata', hataIletisi(hata, 'Çıkış yapılamadı')) })}
       >
+        <SayfaGezinmesi>
         <EkranAlani>
           <AdresKorumasi islemler={kullanici.islemler}>
           <Routes>
@@ -151,7 +152,9 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
           </AdresKorumasi>
         </EkranAlani>
         <KaliciEkranlar rotalar={plan.ekranlar.filter((r) => r.kalici === true)} />
+        </SayfaGezinmesi>
       </Kabuk>
+      </AyrilmaKorumasi>
     </BrowserRouter>
   );
 }
