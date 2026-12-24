@@ -49,7 +49,7 @@ describe('5010 elle verilen malzemenin payını okuyanlar (gerçek PostgreSQL)',
     const { k, a, b } = await dagitilmis('10');
     const kart = (id: number, uretimEmriId: number) => ({
       id, uretimEmriId, sira: 1, malzemeId: k.ham, partiId: 1, lotNo: null, tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null, durum: 'acik' as const, surum: 1, kayitZamani: '',
-      verilen: '0', adet: null, ustRefakatPartisiId: null, birlestigiRefakatPartisiId: null, birlesmeZamani: null, lotaBaglanmaZamani: null, uretimLotNo: null, kaliteKarari: null,
+      verilen: '0', adet: null, ustRefakatPartisiId: null, birlestigiRefakatPartisiId: null, birlesmeZamani: null, lotaBaglanmaZamani: null, uretimLotNo: null, kaliteKarari: null, bolunenler: null,
     });
     const kalan = await o().vt.okumaTx((db) => kartKalanlari(db, [kart(1, a), kart(2, b)]));
     assert.deepEqual([kalan.get(1)?.kalan, kalan.get(2)?.kalan], [19_444n, 15_556n]);
