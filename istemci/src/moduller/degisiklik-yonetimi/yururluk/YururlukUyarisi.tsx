@@ -61,7 +61,7 @@ function SoruPenceresi({ soru: { uyari, onaylandi, cevapla } }: { soru: Soru }) 
       <div className="tc-dy-form">
         {konu}
         <p>Şimdi yürürlüğe girer; Kalite, Planlama, Üretim ve Tasarım onayı arkadan toplanır. Üretim bu onayı beklemez.</p>
-        {uyari.musteriOnayi !== null && <p className="tc-dy-not tc-dy-not-uyari">{`Müşteri onayı bekliyor: ${uyari.musteriOnayi.no}`}</p>}
+        {uyari.musteriOnayi.length > 0 && <p className="tc-dy-not tc-dy-not-uyari">{`Müşteri onayı bekliyor: ${uyari.musteriOnayi.map((t) => t.no).join(', ')}`}</p>}
       </div>
     </OnayPenceresi>
   );

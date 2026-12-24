@@ -227,11 +227,12 @@ export const yururlukDegiseni = z.object({ yer: z.string().nullable(), alan: z.s
 export const yururlukKaydiSatiri = z.object({
   id: KIMLIK, tur: z.enum(YURURLUK_TURLERI), hal: z.enum(YURURLUK_KAYDI_HALLERI), kip: z.enum(YURURLUK_KIPLERI),
   eskiRevizyon: z.string().nullable(), revizyon: z.string(),
-  malzemeler: z.array(malzemeOzeti),
+  // yururlukte: bu parçada yerine başka revizyon girmedi.
+  malzemeler: z.array(malzemeOzeti.extend({ yururlukte: z.boolean() })),
   alan: kisiZamani,
   // Onaylayan birim sayısı; onay istenmediyse null.
   onaySayisi: z.number().int().min(0).max(4).nullable(),
-  musteriOnayi: talepBagi.nullable(),
+  musteriOnayi: z.array(talepBagi),
 });
 // İş isteyenler (bekliyor, reddedildi) önce ve eskiden yeniye, sonra ötekiler yeniden eskiye.
 export const yururlukKayitlariSorgusu = z.object({ ...sayfaSorguAlanlari });
@@ -243,11 +244,13 @@ export const yururlukKaydiCevabi = yururlukKaydiSatiri.extend({
   kabul: kisiZamani.extend({ gerekce: z.string() }).nullable(),
   // Okuyan kişi reddedilmiş revizyonu gerekçeyle kabul edebilir mi.
   kabulEdebilir: z.boolean(),
+  // Yetkisi olan kişi görevler ayrılığı yüzünden kabul edemiyorsa nedeni ve çıkış yolu.
+  kabulEngeli: z.string().nullable(),
 });
 export const yururlukKabulGovdesi = z.object({ gerekce: metin(1000, 'Kabul gerekçesini yazın.') });
 // Yürürlüğe girmeyen revizyonun 409 ayrıntısı. uyar: kişi görüp sürdürmeden girmez (ONAY_GEREKLI). durdur: önce değişiklik emri gerekir (CAKISMA).
 export const yururlukUyarisi = z.object({
-  neden: z.literal(YURURLUK_UYARI_NEDENI), kip: z.enum(['durdur', 'uyar']), tur: z.enum(YURURLUK_TURLERI), malzemeler: z.array(malzemeOzeti), musteriOnayi: talepBagi.nullable(),
+  neden: z.literal(YURURLUK_UYARI_NEDENI), kip: z.enum(['durdur', 'uyar']), tur: z.enum(YURURLUK_TURLERI), malzemeler: z.array(malzemeOzeti), musteriOnayi: z.array(talepBagi),
 });
 export const taleplerSorgusu = z.object({
   ...sayfaSorguAlanlari, kapsam: listeKapsami, durum: talepDurumu.optional(), sinif: sinif.optional(), ara: aramaMetni,

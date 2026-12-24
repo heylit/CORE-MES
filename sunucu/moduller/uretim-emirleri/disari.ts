@@ -769,7 +769,7 @@ export const dagitilmamisTakvimler = isEmri.dagitilmamisTakvimler;
 // Reçete ve Rota'nın emir ilerlemesi (kart #1185): iş emirlerinin durumu ve sağlam adedi; arşivdeki eski (adımsız) emir yoktur.
 export const emirDilimi = isEmri.emirDilimi;
 // 4943: değişiklik emri kararı bekleyen emir de beklemededir; çözücüsünü kablolama kurar.
-export { degisiklikKarariCozucusuKaydet, type DegisiklikKarariCozucusu } from './karar-bekleyen.ts';
+export { degisiklikKarariCozucusuKaydet, musteriOnayiCozucusuKaydet, type DegisiklikKarariCozucusu, type MusteriOnayiCozucusu } from './karar-bekleyen.ts';
 export { durduranKararIletisiMi, kesinKararIletisiMi, type DegisiklikKarari } from './karar-bekleyen-kurallar.ts';
 // 3050 a: verilen emirlerden bekletilmiş olanların kimlikleri (plan bekleyen emrin adımını yerinde tutar).
 export const bekleyenEmirler = async (db: Db, emirIdleri: readonly number[]): Promise<Set<number>> =>

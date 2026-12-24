@@ -408,13 +408,13 @@ export interface KurulKisisi { id: number; sistemYoneticisi: boolean; islemler: 
 // DY-37: birimin yetkilisi, birimin işlemini rolünden ya da kişiye verilen ek işlemden taşıyan etkin kişidir (`yetkiler` yönetici bayrağını
 // saymaz). Talebi açan ve bu talepte başka birimin imzasını vermiş kişi sayılmaz; birim adına (yerine) imza kişinin kendi hakkını tüketmez.
 export function kurulDurumu(t: {
-  durum: TalepDurumu; acanKisiId: number; imzalar: readonly KurulImzasi[]; yetkiler: ReadonlyMap<number, readonly string[]>;
+  acik: boolean; acanKisiId: number; imzalar: readonly KurulImzasi[]; yetkiler: ReadonlyMap<number, readonly string[]>;
 }): KurulBirimDurumu[] {
   const imzalayan = new Set(t.imzalar.filter((i) => !i.yerine).map((i) => i.kisiId));
   return KURUL_BIRIMLERI.map((birim) => {
     const imza = t.imzalar.find((i) => i.birim === birim) ?? null;
     if (imza !== null) return { birim, hal: imza.karar === 'onay' ? 'onayladi' : 'reddetti', imza, yetkililer: [] };
-    if (t.durum !== TALEP_ADIMLARI.ccb) return { birim, hal: 'imzalanmadi', imza, yetkililer: [] };
+    if (!t.acik) return { birim, hal: 'imzalanmadi', imza, yetkililer: [] };
     const yetkililer = [...t.yetkiler].filter(([id, islemler]) =>
       islemler.includes(KURUL_BIRIM_ISLEMLERI[birim]) && id !== t.acanKisiId && !imzalayan.has(id)).map(([id]) => id);
     return { birim, hal: yetkililer.length === 0 ? 'yetkilisiz' : 'bekliyor', imza, yetkililer };
@@ -431,16 +431,27 @@ export function kurulHakki(s: KurulBirimDurumu, kisi: KurulKisisi, acanKisiId: n
   return s.hal === 'yetkilisiz' && kisi.sistemYoneticisi && kisi.islemler.includes(YERINE_ISLEMI) ? 'yerine' : null;
 }
 
+// Kurul iki konuda imzalar: değişiklik talebi ve değişiklik emri olmadan yürürlüğe giren revizyonun kaydı.
+export type KurulKonuTuru = 'talep' | 'yururluk';
+const KURUL_ILETILERI: Readonly<Record<KurulKonuTuru, { imzaladi: string; kendi: string; baskaBirim: string }>> = {
+  talep: {
+    imzaladi: 'bu talebi imzaladı', kendi: 'Görevler ayrılığı: talebi açan kişi kendi talebine kurul kararı veremez.', baskaBirim: 'Bu talepte',
+  },
+  yururluk: {
+    imzaladi: 'bu kaydı imzaladı', kendi: 'Görevler ayrılığı: revizyonu yürürlüğe alan kişi onun için kurul kararı veremez.', baskaBirim: 'Bu kayıtta',
+  },
+};
+
 // İmza neden verilemiyor: imzalı birim çakışmadır, gerisi yetkidir. Hakkı olan kişide null.
-export function kurulImzaEngeli(satirlar: readonly KurulBirimDurumu[], birim: KurulBirimi, kisi: KurulKisisi, acanKisiId: number): { tur: 'cakisma' | 'yetki'; ileti: string } | null {
+export function kurulImzaEngeli(satirlar: readonly KurulBirimDurumu[], birim: KurulBirimi, kisi: KurulKisisi, acanKisiId: number, konu: KurulKonuTuru = 'talep'): { tur: 'cakisma' | 'yetki'; ileti: string } | null {
   const s = satirlar.find((x) => x.birim === birim);
   if (s === undefined) throw new Error(`Kurulda olmayan birim: ${birim}`);
   const ad = KURUL_BIRIM_ADLARI[birim];
-  if (s.imza !== null) return { tur: 'cakisma', ileti: `${ad} bu talebi imzaladı; birim bir kez imzalar.` };
+  if (s.imza !== null) return { tur: 'cakisma', ileti: `${ad} ${KURUL_ILETILERI[konu].imzaladi}; birim bir kez imzalar.` };
   if (kurulHakki(s, kisi, acanKisiId) !== null) return null;
-  if (kendiTalebiMi(acanKisiId, kisi.id)) return { tur: 'yetki', ileti: 'Görevler ayrılığı: talebi açan kişi kendi talebine kurul kararı veremez.' };
+  if (kendiTalebiMi(acanKisiId, kisi.id)) return { tur: 'yetki', ileti: KURUL_ILETILERI[konu].kendi };
   if (satirlar.some((x) => x.imza !== null && !x.imza.yerine && x.imza.kisiId === kisi.id)) {
-    return { tur: 'yetki', ileti: 'Bu talepte başka bir birim için imza verdiniz; bir kişi yalnız bir birimin imzasını verir.' };
+    return { tur: 'yetki', ileti: `${KURUL_ILETILERI[konu].baskaBirim} başka bir birim için imza verdiniz; bir kişi yalnız bir birimin imzasını verir.` };
   }
   if (s.hal === 'yetkilisiz') return { tur: 'yetki', ileti: `${ad} biriminde yetkili kişi yok; birimin yerine yalnız sistem yöneticisi imzalar.` };
   return { tur: 'yetki', ileti: `${ad} biriminin yetkilisi var; yerine başkası imzalayamaz.` };

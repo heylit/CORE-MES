@@ -84,10 +84,14 @@ export const belgeOlusturGovdesi = z.object({
 });
 export const belgeGuncelleGovdesi = z.object({ ad: zorunluMetin('Belge adı zorunlu.', 120), aciklama: istege(500), resimNo, ...beklenenSurum });
 export const revizyonEkleGovdesi = z.object({ ...dosyaGirdisi, ...beklenenSurum });
+// 4952: kişi "değişiklik emrinde yok" sorusunu gördü ve sürdürdü; ayar Uyarır değilse etkisizdir.
+const emirsizOnay = z.boolean().optional();
 export const surumGovdesi = z.object({ ...beklenenSurum });
+export const yayinlaGovdesi = z.object({ emirsizOnay, ...beklenenSurum });
 // 3468-2: var olan belgeyi türev olarak bağlar ("Türev olarak bağla"; bugüne kadar ayrı belge açılmış düzenlemeler) ya da bağı kaldırır.
 export const turevBagGovdesi = turevGirdisi.extend({ ...beklenenSurum });
 export const bagGovdesi = z.object({ hedefModul: z.enum(BAG_MODULLERI), hedefId: z.number().int().positive(), ...beklenenSurum });
+export const bagEkleGovdesi = bagGovdesi.extend({ emirsizOnay });
 
 export const belgeSatiri = z.object({
   id: z.number().int(),
@@ -211,11 +215,13 @@ export const malzemeBelgeEkleGovdesi = z.object({
   resimNo,
   // 4343 a: malzeme açılışındaki çizim rafı; ilk 3B model teknik resim gibi doğrudan yayına girer.
   acilis: z.boolean().optional(),
+  emirsizOnay,
   ...dosyaGirdisi,
 });
-export const malzemeRevizyonEkleGovdesi = z.object({ ...dosyaGirdisi, ...beklenenSurum });
+export const malzemeRevizyonEkleGovdesi = z.object({ ...dosyaGirdisi, emirsizOnay, ...beklenenSurum });
 // Kapak ve öneriden bağlama belgenin beklenen sürümüyle yapılır.
 export const malzemeBelgeSurumGovdesi = z.object({ ...beklenenSurum });
+export const oneriBaglaGovdesi = z.object({ emirsizOnay, ...beklenenSurum });
 
 // Listelerin küçük resmi: kayıt başına seçilmiş revizyon ve kare sayısı. revUyumu: true kartın revizyonuna uyuyor, false uymuyor
 // (resim yine gösterilir, uyarıyla), null karşılaştırılacak bilgi yok. taslak: true resim yayına girmemiş 3B modelin karesidir (yoksa yayına girmiş).

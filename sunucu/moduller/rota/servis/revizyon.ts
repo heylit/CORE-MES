@@ -4,11 +4,13 @@ import type { Db } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { UygulamaHatasi, bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
+import type { YururlukUyarisi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { AdimEkipmaniGovdesi, FarkCevabi, KaydetGovdesiCikti, KomutCevabi, RevizyonAyrintisi, KopyaIstegiCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { operasyonluAktifKartlar } from '../../malzemeler/disari.ts';
 import { aletTurleri } from '../../kalibrasyon/disari.ts';
 import { TASLAK_AC, adimYeriDenetle, type AdimYeri, ciktiDenetle, type CiktiHatasi, type CiktiKarti, kaynakAnahtari, ilkAdimiDuzenle, dalDenetle, hazirlikBol, girdiOlabilirMi, onayaHazirlikHatalari, topluHataIletisi, hazirlikCeliskisi, revizyonFarki, revizyonHarfi, rotasizMamuller, sayiyaCevir, taslakDenetle, disKontrolOnculIhlali, dortGozEngeli, taslakSureleri } from '../kurallar.ts';
 import type { FarkAdimi } from '../kurallar.ts';
+import { yururlukFarki, type YururlukFarki } from '../yururluk-kurallari.ts';
 import * as s from '../sorgular.ts';
 import { bekleyenEmirlereUygula } from './bekleyen-emir.ts';
 import { onayBekliyorBildir, onaySonucuBildir } from './onay-bildirimi.ts';
@@ -373,7 +375,9 @@ export async function geriGonder(db: Db, kullanici: Kullanici, id: number, surum
   return cevap(id, 'taslak', yeniSurum);
 }
 
-export async function onayla(db: Db, kullanici: Kullanici, id: number, surum: number, yururlugeAl: boolean): Promise<KomutCevabi> {
+export async function onayla(
+  db: Db, kullanici: Kullanici, id: number, surum: number, yururlugeAl: boolean, emirsizOnay = false,
+): Promise<KomutCevabi & { yururlukEngeli?: YururlukUyarisi }> {
   const { r, dortGozAcik } = await komutIcinAl(db, kullanici, id, 'onayla', surum);
   // Gönderildikten sonra bileşen kartı ya da alt ürün rotası değişmiş olabilir: onayda yeniden denetlenir.
   await onayDenetimi(db, r);
@@ -382,12 +386,16 @@ export async function onayla(db: Db, kullanici: Kullanici, id: number, surum: nu
   const yeniSurum = await s.onaylaYaz(db, id, kullanici.id, dortGozsuz);
   await onaySonucuBildir(db, r, 'onaylandi', kullanici.id);
   if (!yururlugeAl) return cevap(id, 'onayli', yeniSurum);
+  // Onay ile yürürlük ayrı işlerdir (4952): değişiklik emri isteyen revizyonun onayı yazılır, yürürlük durur ve cevap nedenini söyler.
+  const engel = await emirKapisi(db, kullanici, r, { emirsizOnay, dursa: 'don' });
+  if (engel !== null) return { ...cevap(id, 'onayli', yeniSurum), yururlukEngeli: engel };
   return yururlugeGir(db, kullanici, r);
 }
 
-export async function yururlugeAl(db: Db, kullanici: Kullanici, id: number, surum: number): Promise<KomutCevabi> {
+export async function yururlugeAl(db: Db, kullanici: Kullanici, id: number, surum: number, emirsizOnay = false): Promise<KomutCevabi> {
   const { r } = await komutIcinAl(db, kullanici, id, 'yururluge-al', surum);
   await onayDenetimi(db, r);
+  await emirKapisi(db, kullanici, r, { emirsizOnay, dursa: 'hata' });
   return yururlugeGir(db, kullanici, r);
 }
 
@@ -401,7 +409,12 @@ export function konumOkuyucusuKaydet(k: RotaKonumOkuyucusu): () => void {
 }
 
 // 3908: Değişiklik Yönetimi'nin ECO kapısı; o modül rotayı ithal ettiği için bağı kablolama.ts kurar. Kayıtsızsa kapı yoktur (testler).
-export type RotaEcoKapisi = (db: Db, g: { tur: 'rota'; malzemeId: number; revizyonId: number; etiket: string; ilk: boolean }) => Promise<unknown>;
+// Kapı ayara göre geçirir, sorar ya da durdurur (4952). Değişenler yalnız gerekince hesaplanır; engel cevapta istemciye olduğu gibi gider.
+export interface RotaEcoKapisiGirdisi {
+  tur: 'rota'; malzemeler: readonly { malzemeId: number; ilk: boolean }[]; revizyonId: number; yerineGecilenId: number | null;
+  eskiEtiket: string | null; etiket: string; geriDonus: boolean; kisiId: number; emirsizOnay: boolean; dursa: 'hata' | 'don'; degisenler: () => Promise<YururlukFarki>;
+}
+export type RotaEcoKapisi = (db: Db, g: RotaEcoKapisiGirdisi) => Promise<YururlukUyarisi | null>;
 let ecoKapisi: RotaEcoKapisi | null = null;
 export function ecoKapisiKaydet(k: RotaEcoKapisi): () => void {
   const onceki = ecoKapisi;
@@ -409,13 +422,43 @@ export function ecoKapisiKaydet(k: RotaEcoKapisi): () => void {
   return () => { ecoKapisi = onceki; };
 }
 
+// ECO öğesi yalnız Standart rotayı bağlar; öbür rotalar kapıdan geçmez. Karşılaştırılan, taslağın açıldığı değil o an yürürlükteki revizyondur.
+async function emirKapisi(db: Db, kullanici: Kullanici, r: RevizyonSatiri, g: { emirsizOnay: boolean; dursa: 'hata' | 'don' }): Promise<YururlukUyarisi | null> {
+  if (ecoKapisi === null || r.rotaId !== (await s.standartRotaId(db, r.malzemeId))) return null;
+  const oncekiId = await s.rotadaYururluktekiRevizyonId(db, r.rotaId);
+  const onceki = oncekiId === null ? null : revizyonuAl(await s.revizyonOku(db, oncekiId));
+  return ecoKapisi(db, {
+    ...g, tur: 'rota', malzemeler: [{ malzemeId: r.malzemeId, ilk: onceki === null }], revizyonId: r.id, yerineGecilenId: oncekiId,
+    eskiEtiket: onceki?.harf ?? null, etiket: r.harf, geriDonus: r.yururlugeAlma !== null, kisiId: kullanici.id,
+    degisenler: () => yururlukFarkiOku(db, r.malzemeId, oncekiId, r.id),
+  });
+}
+
+async function yururlukFarkiOku(db: Db, malzemeId: number, eskiId: number | null, yeniId: number): Promise<YururlukFarki> {
+  const icerikler = await s.iceriklerOku(db, eskiId === null ? [yeniId] : [eskiId, yeniId]);
+  const baglar = await s.adimSartnameleri(db, eskiId === null ? [yeniId] : [eskiId, yeniId]);
+  const icerigi = (id: number | null) => ({
+    icerik: (id === null ? undefined : icerikler.get(id)) ?? { adimlar: [], adaylar: [], bilesenler: [], yanUrunler: [] }, sartnameler: baglar.filter((x) => x.revizyonId === id),
+  });
+  const [eski, yeni] = [icerigi(eskiId), icerigi(yeniId)];
+  const gorunum = [await gorunumBaglami(db, malzemeId, eski.icerik), await gorunumBaglami(db, malzemeId, yeni.icerik)];
+  const ilkDolu = <T>(oku: (b: (typeof gorunum)[number]) => T | null | undefined): T | null => gorunum.map(oku).find((x) => x !== null && x !== undefined) ?? null;
+  const konumlar = [...new Set([...eski.icerik.adimlar, ...yeni.icerik.adimlar].flatMap((a) => [a.girisKonumId, a.cikisKonumId]).filter((x) => x !== null))];
+  const yerler = konumOkuyucusu === null || konumlar.length === 0 ? null : await konumOkuyucusu(db, konumlar);
+  const sartnameler = new Map((baglar.length === 0 ? [] : await s.sartnameleriOku(db, [...new Set(baglar.map((x) => x.sartnameId))])).map((x) => [x.id, `${x.kod} ${x.ad}`]));
+  return yururlukFarki(eski, yeni, {
+    kaynak: (k) => ilkDolu((b) => { const o = b.kaynaklar.get(`${k.tur}:${k.id}`); return o === undefined ? null : o.kod ?? o.ad; }),
+    tip: (id) => ilkDolu((b) => b.tipler.get(id)?.ad),
+    malzeme: (id) => ilkDolu((b) => { const u = b.urunler.get(id); return u === undefined ? null : u.stokKodu ?? u.ad; }),
+    konum: (id) => yerler?.get(id)?.kod ?? null,
+    aletTuru: (id) => ilkDolu((b) => b.aletTurleri.get(id)),
+    sartname: (id) => sartnameler.get(id) ?? null,
+  });
+}
+
 // Yürürlük rota başınadır: aynı ürünün öteki rotalarının yürürlükteki revizyonu değişmez (3247 a).
 async function yururlugeGir(db: Db, kullanici: Kullanici, r: RevizyonSatiri): Promise<KomutCevabi> {
   const onceki = await s.rotadaYururluktekiRevizyonId(db, r.rotaId);
-  // ECO öğesi yalnız Standart rotayı bağlar; öbür rotalar kapıdan geçmez.
-  if (ecoKapisi !== null && r.rotaId === (await s.standartRotaId(db, r.malzemeId))) {
-    await ecoKapisi(db, { tur: 'rota', malzemeId: r.malzemeId, revizyonId: r.id, etiket: `Rota Rev ${r.harf}`, ilk: onceki === null });
-  }
   await s.yururluktekiniOnayliYap(db, r.rotaId);
   const surum = await s.yururlugeAlYaz(db, r.id, kullanici.id);
   await olcumleriBosalt(db, kullanici.id, r.malzemeId, onceki, r.id);

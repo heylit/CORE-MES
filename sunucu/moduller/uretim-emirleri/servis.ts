@@ -49,7 +49,7 @@ import * as sorgular from './sorgular.ts';
 import { bitisiGeriAlIhlali, GERI_AL_AYIRMA_KALKTI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
 import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla } from './smartes-kaynagi.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
-import { emirBeklemeleri, emreKatilanHurdaKararlari, kararBeklemesiniDenetle } from './karar-bekleyen.ts';
+import { emirBeklemeleri, emreKatilanHurdaKararlari, kararBeklemesiniDenetle, musteriOnayiBekleyenler } from './karar-bekleyen.ts';
 import { katilanHurdaMetni } from './karar-bekleyen-kurallar.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
 import type { AdimDurumSatiri, AdimSatiri, EmirSatiri, IsEmriSatiri, KararGrubu, KayitSatiri } from './sorgular.ts';
@@ -769,7 +769,9 @@ export async function emirAyrintisi(db: Db, id: number): Promise<EmirAyrintiCeva
   const bekletmeler = (await sorgular.bekletmeOlaylari(db, id)).map(({ kisiId, ...b }) => ({ ...b, kisi: adli(adlar.kisi, kisiId, 'Kişi') }));
   const partiOzeti = satir.ustKayit ? ustKaydinOzeti(await sorgular.ustKaydinPartileri(db, id)) : null;
   const adetDegisimleri = (await sorgular.adetDegisimleri(db, id)).map(({ kisiId, ...a }) => ({ ...a, kisi: adli(adlar.kisi, kisiId, 'Kişi') }));
-  return { emir, kayitlar, adimlar: await adimlariCevir(db, id), kolHurdasi, ilerleme: await emrinIlerlemesi(db, satir.id, satir.adet), bekletmeler, partiOzeti, adetDegisimleri, katilanHurda: await emreKatilanHurdaKararlari(db, id) };
+  return { emir, kayitlar, adimlar: await adimlariCevir(db, id), kolHurdasi, ilerleme: await emrinIlerlemesi(db, satir.id, satir.adet), bekletmeler, partiOzeti, adetDegisimleri, katilanHurda: await emreKatilanHurdaKararlari(db, id),
+    musteriOnayiBekleyen: emir.durum === 'bitti' || emir.durum === 'iptal' ? [] : await musteriOnayiBekleyenler(db, satir.malzemeNo),
+  };
 }
 
 /* ---------------- bekletme (3050 a) ---------------- */

@@ -5,13 +5,14 @@ import {
   ccbGovdesi, etkiAnaliziGovdesi, degisiklikListeCevabi, degisikliklerSorgusu, etkiOnizlemeCevabi, etkiOnizlemeSorgusu, ogeAdaylariCevabi, ecnTeyitGovdesi, emirCevabi, geriCekGovdesi, emirListeCevabi, emirlerSorgusu, faiOnayGovdesi, geriGonderGovdesi, gorevlerimCevabi, gorevlerimSorgusu, idParametresi,
   izlenebilirlikCevabi, izlenebilirlikSorgusu, kalemKaydetGovdesi, kapatGovdesi, kararGovdesi, konfigurasyonCevabi, malzemeParametresi,
   musteriOnayiGovdesi, olayListeCevabi, olaylarSorgusu, parcaAdaylariCevabi, parcaRevizyonlariCevabi, parcaAdaylariSorgusu, raporCevabi, raporSorgusu, seriListeCevabi, serilerSorgusu, siniflandirGovdesi,
-  sonUrunlerCevabi, surumGovdesi, talepAcGovdesi, talepCevabi, talepListeCevabi, taleplerSorgusu, yayinlaGovdesi,
+  sonUrunlerCevabi, surumGovdesi, talepAcGovdesi, talepCevabi, talepListeCevabi, taleplerSorgusu, yayinlaGovdesi, yururlukKabulGovdesi, yururlukKaydiCevabi, yururlukKayitlariCevabi, yururlukKayitlariSorgusu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import {
   ccbKarari, degisiklikler, etkiOnizleme, ogeAdaylari, ecnTeyit, emirAc, emirCevabi as emirOku, emirleriListele, etkiAnalizi, faiOnayla, geriCek, geriGonder, gorevlerim, izlenebilirlik, kalemKaydet, kapat,
   ilkKilit, kararVer, konfigurasyon, musteriOnayi, olaylar, parcaAdaylari, parcaRevizyonlari, raporlar, seriler, siniflandir, sonUrunler, talepAc, talepCevabi as talepOku,
   talepleriListele, taslakAc, topluKarar, yayinaGonder, yayinla,
 } from './servis.ts';
+import { yururlukImzasi, yururlukKabulu, yururlukKaydi, yururlukKayitlari } from './yururluk/servis.ts';
 
 // Okuma modülün işlemlerinden biriyle açılır (S0 uç listesi; yalnız görecek role degisiklik-yonetimi.oku); her adım kendi işlemini ister (1122 a).
 const [ilk, ...diger] = DEGISIKLIK_YONETIMI_ISLEMLERI;
@@ -35,6 +36,22 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: `${KOK}/talepler/:id`, yetki: OKUMA, parametre: idParametresi, cevap: talepCevabi,
     isle: ({ db, kullanici, parametre }) => talepOku(db, parametre.id, kullanici),
+  }),
+  uc({
+    yontem: 'GET', yol: `${KOK}/yururluk-kayitlari`, yetki: OKUMA, sorgu: yururlukKayitlariSorgusu, cevap: yururlukKayitlariCevabi,
+    isle: ({ db, sorgu }) => yururlukKayitlari(db, sorgu),
+  }),
+  uc({
+    yontem: 'GET', yol: `${KOK}/yururluk-kayitlari/:id`, yetki: OKUMA, parametre: idParametresi, cevap: yururlukKaydiCevabi,
+    isle: ({ db, kullanici, parametre }) => yururlukKaydi(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'POST', yol: `${KOK}/yururluk-kayitlari/:id/imza`, yetki: KURUL_IMZASI, parametre: idParametresi, govde: ccbGovdesi, cevap: yururlukKaydiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => yururlukImzasi(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: `${KOK}/yururluk-kayitlari/:id/kabul`, yetki: 'degisiklik-yonetimi.yayinla', parametre: idParametresi, govde: yururlukKabulGovdesi, cevap: yururlukKaydiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => yururlukKabulu(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'GET', yol: `${KOK}/parca-adaylari`, yetki: 'degisiklik-yonetimi.talep-ac', sorgu: parcaAdaylariSorgusu, cevap: parcaAdaylariCevabi,

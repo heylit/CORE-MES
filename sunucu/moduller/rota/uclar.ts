@@ -1,7 +1,7 @@
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { ROTA_OKUMA_ISLEMLERI } from './kurallar.ts';
 import {
-  agacCevabi, agacSorgusu, karttanTaslaklarCevabi, emirParametresi, emreKopyalaCevabi, emreUygulaCevabi, patlatmaCevabi, patlatmaOnizlemeCevabi, patlatmaOnizlemeSorgusu, patlatmaParametresi, revizyonKunyeSorgusu, revizyonKunyeleriCevabi, malzemeAraCevabi, malzemeAraSorgusu, emreKopyalaGovdesi, emreKopyalaTopluCevabi, emreKopyalaTopluGovdesi, rotaAdimTopluCevabi, rotaAdimTopluGovdesi, geriGonderGovdesi, ayrintiSorgusu, farkCevabi, kaydetGovdesi, komutCevabi, kopyaIstegiCevabi, kopyaIsteGovdesi, kopyalaGovdesi, kullanimCevabi, kullanimSorgusu, onaylaGovdesi, revizyonAyrintisi, revizyonParametresi,
+  agacCevabi, agacSorgusu, karttanTaslaklarCevabi, emirParametresi, emreKopyalaCevabi, emreUygulaCevabi, patlatmaCevabi, patlatmaOnizlemeCevabi, patlatmaOnizlemeSorgusu, patlatmaParametresi, revizyonKunyeSorgusu, revizyonKunyeleriCevabi, malzemeAraCevabi, malzemeAraSorgusu, emreKopyalaGovdesi, emreKopyalaTopluCevabi, emreKopyalaTopluGovdesi, rotaAdimTopluCevabi, rotaAdimTopluGovdesi, geriGonderGovdesi, ayrintiSorgusu, farkCevabi, kaydetGovdesi, komutCevabi, kopyaIstegiCevabi, kopyaIsteGovdesi, kopyalaGovdesi, kullanimCevabi, kullanimSorgusu, onaylaCevabi, onaylaGovdesi, yururlugeAlGovdesi, revizyonAyrintisi, revizyonParametresi,
   revizyonOzetiCevabi, rotaListesiCevabi, seceneklerCevabi, surumGovdesi, talimatlarCevabi, talimatParametresi, talimatYazGovdesi, adimliTalimatYazGovdesi, talimatTaslakKaydetGovdesi, talimatTaslakKomutGovdesi, talimatSablonDurumGovdesi, talimatSablonEkleGovdesi, talimatSablonKaydetGovdesi,
   talimatSablonParametresi, talimatSablonKopyalariCevabi, talimatSablonlariCevabi, talimatSablonuCevabi, medyaParametresi, taslakAcGovdesi,
   adimEkipmaniGovdesi, aparatKullanimiCevabi, olcuAletiTurleriCevabi, adimSartnameleriGovdesi, ekAdimSartnameParametresi, ekAdimSartnameleriGovdesi, isEmriSartnameleriCevabi, revizyonSartnameleriCevabi, sartnameCevabi, sartnameEkleGovdesi, sartnameKopyalaGovdesi, sartnameKunyeGovdesi,
@@ -428,17 +428,17 @@ export const uclar = [
     yetki: 'rota.onayla',
     parametre: revizyonParametresi,
     govde: onaylaGovdesi,
-    cevap: komutCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => onayla(db, kullanici, parametre.id, govde.surum, govde.yururlugeAl),
+    cevap: onaylaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => onayla(db, kullanici, parametre.id, govde.surum, govde.yururlugeAl, govde.emirsizOnay),
   }),
   uc({
     yontem: 'POST',
     yol: '/rota/revizyonlar/:id/yururluge-al',
     yetki: 'rota.onayla',
     parametre: revizyonParametresi,
-    govde: surumGovdesi,
+    govde: yururlugeAlGovdesi,
     cevap: komutCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => yururlugeAl(db, kullanici, parametre.id, govde.surum),
+    isle: ({ db, kullanici, parametre, govde }) => yururlugeAl(db, kullanici, parametre.id, govde.surum, govde.emirsizOnay),
   }),
   uc({
     yontem: 'POST',

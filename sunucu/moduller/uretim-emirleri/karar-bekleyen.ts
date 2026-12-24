@@ -17,6 +17,17 @@ export function degisiklikKarariCozucusuKaydet(c: DegisiklikKarariCozucusu | nul
   return onceki;
 }
 
+// 4952: parçada yürürlükte olan ama müşterinin onayını bekleyen revizyonlar; aynı nedenle çözücüyle gelir. Yalnız bilgidir, emri durdurmaz.
+export type MusteriOnayiCozucusu = (db: Db, malzemeId: number) => Promise<{ talepNo: string; ad: string }[]>;
+let musteriOnayiCozucusu: MusteriOnayiCozucusu | null = null;
+export function musteriOnayiCozucusuKaydet(c: MusteriOnayiCozucusu | null): MusteriOnayiCozucusu | null {
+  const onceki = musteriOnayiCozucusu;
+  musteriOnayiCozucusu = c;
+  return onceki;
+}
+export const musteriOnayiBekleyenler = async (db: Db, malzemeNo: number | null): Promise<{ talepNo: string; ad: string }[]> =>
+  (musteriOnayiCozucusu === null || malzemeNo === null ? [] : musteriOnayiCozucusu(db, malzemeNo));
+
 // Planlı ve başlamış emirlerin zinciri ve o zincirdeki kararlar; sorgu sayısı emir sayısıyla büyümez.
 async function emirKararlari(db: Db, emirIdleri: readonly number[]): Promise<{ zincir: readonly KararZinciri[]; kararlar: readonly DegisiklikKarari[] }> {
   if (kararCozucusu === null || emirIdleri.length === 0) return { zincir: [], kararlar: [] };

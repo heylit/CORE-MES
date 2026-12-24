@@ -8,7 +8,7 @@ export const KOK = '/degisiklik-yonetimi';
 export const talepYolu = (id: number): string => `${KOK}/degisiklikler/talepler/${id}`;
 export const emirYolu = (id: number): string => `${KOK}/degisiklikler/emirler/${id}`;
 // Listesi Bugün sayfasındadır; ayrıntıda da Bugün seçili kalır.
-export const yururlukYolu = (id: number): string => `${KOK}/emirsiz/${id}`;
+export const yururlukYolu = (id: number): string => `${KOK}/degisiklikler/emirsiz/${id}`;
 export const kayitYolu = (tur: 'talep' | 'emir' | 'yururluk', id: number): string => (tur === 'talep' ? talepYolu(id) : tur === 'emir' ? emirYolu(id) : yururlukYolu(id));
 
 // Listelerdeki kısa sınıf adı; uzun ad (SINIF_ADLARI) form ve künyededir.

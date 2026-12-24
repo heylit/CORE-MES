@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { KABUL_GEREKCESI_ILETISI, KURUL_BIRIM_ADLARI, YURURLUK_KAYDI_HALI_ADLARI, YURURLUK_TURU_ADLARI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
@@ -64,7 +64,7 @@ function Adim({ kayit, ad }: { kayit: YururlukKaydiCevabi; ad: string }) {
         <>
           <SiradakiAdim
             tur="durdu" baslik={ret === undefined ? 'Reddedildi, revizyon yürürlükte' : `${KURUL_BIRIM_ADLARI[ret.birim]} reddetti, revizyon yürürlükte`}
-            aciklama={<>{ret?.imza?.aciklama && <>{`Gerekçe: ${ret.imza.aciklama}`}<br /></>}Yeni bir revizyonla düzeltin ya da gerekçe yazarak kabul edin.</>}
+            aciklama={<>{ret?.imza?.aciklama && <>{`Gerekçe: ${ret.imza.aciklama}`}<br /></>}{kayit.kabulEngeli ?? 'Yeni bir revizyonla düzeltin ya da gerekçe yazarak kabul edin.'}</>}
           >
             {kayit.kabulEdebilir && <Dugme tur="birincil" simge="check" onClick={() => { kabulYaz(true); }}>Gerekçeyle kabul et</Dugme>}
           </SiradakiAdim>
@@ -89,6 +89,7 @@ export function YururlukDetay() {
   const k = s.data;
   const ad = `${k.malzemeler.map(malzemeMetni).join(', ')} ${YURURLUK_TURU_ADLARI[k.tur].toLocaleLowerCase('tr')}`;
   const { satirlar, toplam } = k.degisenler;
+  const degisenParcalar = k.malzemeler.filter((m) => !m.yururlukte);
   return (
     <section className="tc-dy">
       <SayfaBasligi
@@ -99,6 +100,8 @@ export function YururlukDetay() {
         etiket="Kayıt künyesi"
         alanlar={[
           ['Parça', <span className="tc-dy-mono">{k.malzemeler.map(malzemeMetni).join(', ')}</span>],
+          ...(degisenParcalar.length > 0 && degisenParcalar.length < k.malzemeler.length
+            ? [['Yerine yenisi giren parça', <span className="tc-dy-mono">{degisenParcalar.map(malzemeMetni).join(', ')}</span>] as const] : []),
           ['Tür', YURURLUK_TURU_ADLARI[k.tur]],
           ['Revizyon', <span className="tc-dy-mono">{revizyonGecisi(k)}</span>],
           ['Yürürlüğe alan', k.alan.kisiAdi ?? '—'],
@@ -106,8 +109,8 @@ export function YururlukDetay() {
           ['Durum', YURURLUK_KAYDI_HALI_ADLARI[k.hal]],
         ]}
       />
-      {k.musteriOnayi !== null && (
-        <p className="tc-dy-not tc-dy-not-uyari tc-dy-satir-ic"><Simge ad="alert" /><span>Müşteri onayı bekliyor: <Link to={talepYolu(k.musteriOnayi.id)}>{k.musteriOnayi.no}</Link></span></p>
+      {k.musteriOnayi.length > 0 && (
+        <p className="tc-dy-not tc-dy-not-uyari tc-dy-satir-ic"><Simge ad="alert" /><span>Müşteri onayı bekliyor: {k.musteriOnayi.map((t, sira) => <Fragment key={t.id}>{sira > 0 && ', '}<Link to={talepYolu(t.id)}>{t.no}</Link></Fragment>)}</span></p>
       )}
       <Adim kayit={k} ad={ad} />
       {k.kurul !== null && (

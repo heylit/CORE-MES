@@ -184,7 +184,7 @@ export async function revizyonEkle(db: Db, kullanici: Kullanici, id: number, g: 
   return belgeAyrintisi(db, id);
 }
 
-export async function revizyonYayinla(db: Db, kullanici: Kullanici, id: number, revizyonId: number, surum: number): Promise<BelgeAyrintisi> {
+export async function revizyonYayinla(db: Db, kullanici: Kullanici, id: number, revizyonId: number, surum: number, emirsizOnay = false): Promise<BelgeAyrintisi> {
   const b = await kilitliBelge(db, id);
   etkinOlmali(b);
   await surumuIlerlet(db, id, surum);
@@ -192,14 +192,20 @@ export async function revizyonYayinla(db: Db, kullanici: Kullanici, id: number, 
   if (r === null) throw bulunamadi('Revizyon bulunamadı.');
   const ret = yayinReddi(r.durum);
   if (ret !== null) throw cakisma(ILETILER[ret]);
-  if (b.tur === 'teknik-resim') await teknikResimKapisi(db, await bagliMalzemeler(db, id), b.tur, r);
+  if (b.tur === 'teknik-resim') await teknikResimKapisi(db, kullanici, await bagliMalzemeler(db, id), b.tur, r, await sorgular.yayindakiRevizyon(db, id), { emirsizOnay, dursa: 'hata' });
   await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
   await modelYayinGorevi(db, id, null);
   return belgeAyrintisi(db, id);
 }
 
 // 3908: Değişiklik Yönetimi'nin ECO kapısı; o modül belge merkezini ithal ettiği için bağı kablolama.ts kurar. Kayıtsızsa kapı yoktur.
-export type CizimEcoKapisi = (db: Db, g: { tur: 'cizim'; malzemeId: number; revizyonId: number; etiket: string; ilk: boolean; taslakta?: boolean }) => Promise<boolean>;
+// Kapı ayara göre geçirir, sorar ya da durdurur (4952); 'don' istenmişse durdurduğunda neden döner.
+export interface CizimEcoKapisiGirdisi {
+  tur: 'cizim'; malzemeler: readonly { malzemeId: number; ilk: boolean }[]; revizyonId: number; yerineGecilenId: number | null;
+  eskiEtiket: string | null; etiket: string; geriDonus: boolean; kisiId: number; emirsizOnay: boolean; dursa: 'hata' | 'don';
+  degisenler: () => Promise<{ yalnizSure: boolean; satirlar: { yer: string | null; alan: string; eski: string | null; yeni: string | null }[] }>;
+}
+export type CizimEcoKapisi = (db: Db, g: CizimEcoKapisiGirdisi) => Promise<object | null>;
 let ecoKapisi: CizimEcoKapisi | null = null;
 export function ecoKapisiKaydet(k: CizimEcoKapisi): () => void {
   const onceki = ecoKapisi;
@@ -207,25 +213,36 @@ export function ecoKapisiKaydet(k: CizimEcoKapisi): () => void {
   return () => { ecoKapisi = onceki; };
 }
 
-// Kapı yalnız teknik resimde, belgenin bağlı olduğu her malzemede sorulur. Malzemenin hiç yayına girmiş teknik resim revizyonu
-// yoksa ilk revizyondur (ikinci teknik resim belgesi de ilk sayılmaz). Kart ekranından eklenen revizyon da yayına hemen girdiği için
-// aynı kapıdan geçer; orada engel hata değildir, revizyon taslak kalır (taslakta, 3937-1 a) ve ECO'da seçilip Belge Merkezi'nden
-// yayınlanır. Dönen değer yayına girebilir mi.
+const revizyonEtiketi = (r: { sira: number; antetRev: string | null }): string => r.antetRev ?? revizyonHarfi(r.sira);
+// Kapı yalnız teknik resimde, belgenin bağlı olduğu bütün malzemeler için bir kez sorulur: biri durursa hiçbirinde yürürlüğe girmez.
+// Malzemenin hiç yayına girmiş teknik resim revizyonu yoksa ilk revizyondur (ikinci teknik resim belgesi de ilk sayılmaz). Kart ekranından
+// eklenen revizyon da yayına hemen girdiği için aynı kapıdan geçer; orada durdurma hata değildir, revizyon taslak kalır (3937-1 a) ve
+// değişiklik emrinde seçilip Belge Merkezi'nden yayınlanır. Dönen değer yayına girebilir mi.
 async function teknikResimKapisi(
-  db: Db, malzemeIdleri: readonly number[], tur: BelgeTuru, r: { id: number; sira: number }, taslakta = false,
+  db: Db, kullanici: Kullanici, malzemeIdleri: readonly number[], tur: BelgeTuru, r: { id: number; sira: number; antetRev: string | null; yayinlandi: string | null },
+  yayindaki: { id: number; sira: number; antetRev: string | null } | null, g: { emirsizOnay: boolean; dursa: 'hata' | 'don'; baglama?: true },
 ): Promise<boolean> {
-  if (ecoKapisi === null || tur !== 'teknik-resim') return true;
+  if (ecoKapisi === null || tur !== 'teknik-resim' || malzemeIdleri.length === 0) return true;
+  const malzemeler: { malzemeId: number; ilk: boolean }[] = [];
   for (const malzemeId of new Set(malzemeIdleri)) {
-    const ilk = !(await sorgular.malzemeninTeknikResimRevizyonlari(db, malzemeId)).some((x) => x.durum !== 'taslak');
-    if (!(await ecoKapisi(db, { tur: 'cizim', malzemeId, revizyonId: r.id, etiket: `Teknik resim Rev ${revizyonHarfi(r.sira)}`, ilk, taslakta }))) return false;
+    malzemeler.push({ malzemeId, ilk: !(await sorgular.malzemeninTeknikResimRevizyonlari(db, malzemeId)).some((x) => x.durum !== 'taslak') });
   }
-  return true;
+  const [eskiEtiket, etiket] = [yayindaki === null ? null : revizyonEtiketi(yayindaki), revizyonEtiketi(r)];
+  const durdu = await ecoKapisi(db, {
+    tur: 'cizim', malzemeler, revizyonId: r.id, yerineGecilenId: yayindaki?.id ?? null, eskiEtiket, etiket, kisiId: kullanici.id, emirsizOnay: g.emirsizOnay, dursa: g.dursa,
+    // Bağlanan resim yayındadır ama bu malzemede hiç yürürlükte olmamıştır.
+    geriDonus: g.baglama !== true && r.yayinlandi !== null,
+    degisenler: () => Promise.resolve({
+      yalnizSure: false, satirlar: [{ yer: null, alan: 'Teknik resim', eski: eskiEtiket === null ? null : `Revizyon ${eskiEtiket}`, yeni: `Revizyon ${etiket}` }],
+    }),
+  });
+  return durdu === null;
 }
 // Yayındaki teknik resmi malzemeye bağlamak o malzemede yürürlüğe almaktır: bağdan önce aynı kapı sorulur.
-async function baglamaKapisi(db: Db, belgeId: number, tur: BelgeTuru, malzemeId: number): Promise<void> {
+async function baglamaKapisi(db: Db, kullanici: Kullanici, belgeId: number, tur: BelgeTuru, malzemeId: number, emirsizOnay: boolean): Promise<void> {
   if (tur !== 'teknik-resim') return;
   const yayinda = await sorgular.yayindakiRevizyon(db, belgeId);
-  if (yayinda !== null) await teknikResimKapisi(db, [malzemeId], tur, yayinda);
+  if (yayinda !== null) await teknikResimKapisi(db, kullanici, [malzemeId], tur, yayinda, null, { emirsizOnay, dursa: 'hata', baglama: true });
 }
 const bagliMalzemeler = async (db: Db, belgeId: number): Promise<number[]> =>
   (await sorgular.baglar(db, belgeId)).filter((b) => b.hedefModul === 'malzemeler').map((b) => b.hedefId);
@@ -327,7 +344,7 @@ async function bagYaz(db: Db, kullanici: Kullanici, id: number, hedefModul: BagM
 // `disari.ts` ile bağlar. İstasyon başına tek 3B model: haritanın göstereceği model belli olsun diye yeni bağ istasyonun öbür
 // 3B model bağlarını kaldırır (atölyenin kendi seçicisi de böyle yapar).
 export async function bagEkle(
-  db: Db, kullanici: Kullanici, id: number, g: { hedefModul: BagModulu; hedefId: number; surum: number },
+  db: Db, kullanici: Kullanici, id: number, g: { hedefModul: BagModulu; hedefId: number; surum: number; emirsizOnay?: boolean | undefined },
 ): Promise<BelgeAyrintisi> {
   const b = await kilitliBelge(db, id);
   const red = merkezBagReddi(g.hedefModul, b.tur);
@@ -336,7 +353,7 @@ export async function bagEkle(
   if (g.hedefModul === 'istasyonlar' && (await istasyonGetir(db, g.hedefId)) === null) throw dogrulama(ILETILER.hedefYok, 'hedefId');
   if (g.hedefModul === 'malzemeler' && !(await malzemeOzetleri(db, [g.hedefId])).has(g.hedefId)) throw dogrulama(ILETILER.hedefYok, 'hedefId');
   await surumuIlerlet(db, id, g.surum);
-  if (g.hedefModul === 'malzemeler') await baglamaKapisi(db, id, b.tur, g.hedefId);
+  if (g.hedefModul === 'malzemeler') await baglamaKapisi(db, kullanici, id, b.tur, g.hedefId, g.emirsizOnay === true);
   await bagYaz(db, kullanici, id, g.hedefModul, g.hedefId);
   if (g.hedefModul === 'istasyonlar') {
     for (const o of await sorgular.bagliBelgeler(db, 'istasyonlar', g.hedefId)) {
@@ -554,7 +571,8 @@ export async function malzemeBelgeEkle(
   const resimNo = malzemeBelgesiResimNo(g.resimNo, g.tur, (await kartAnahtari(db, no))?.resimNo);
   const id = await sorgular.belgeEkle(db, { ad: g.ad.trim(), tur: g.tur, aciklama: null, resimNo, kisiId: kullanici.id });
   const revizyonId = await revizyonYaz(db, kullanici, { id, tur: g.tur }, g, denetimEki);
-  const yayinlanir = await teknikResimKapisi(db, [no], g.tur, { id: revizyonId, sira: 1 }, true);
+  const r = await sorgular.revizyon(db, id, revizyonId);
+  const yayinlanir = r === null || await teknikResimKapisi(db, kullanici, [no], g.tur, r, null, { emirsizOnay: g.emirsizOnay === true, dursa: 'don' });
   if (yayinlanir && (malzemedenYayinda(g.tur) || await acilistaModelYayinda(db, no, g))) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
   await bagYaz(db, kullanici, id, 'malzemeler', no);
   await modelYayinGorevi(db, id, kullanici);
@@ -578,7 +596,9 @@ export async function malzemeRevizyonEkle(
   const revizyonId = await revizyonYaz(db, kullanici, b, g, denetimEki);
   if (malzemedenYayinda(b.tur)) {
     const r = await sorgular.revizyon(db, id, revizyonId);
-    const yayinlanir = r === null || await teknikResimKapisi(db, await bagliMalzemeler(db, id), b.tur, r, true);
+    const yayinlanir = r === null || await teknikResimKapisi(
+      db, kullanici, await bagliMalzemeler(db, id), b.tur, r, await sorgular.yayindakiRevizyon(db, id), { emirsizOnay: g.emirsizOnay === true, dursa: 'don' },
+    );
     if (yayinlanir) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
   }
   await modelYayinGorevi(db, id, kullanici);
@@ -596,7 +616,7 @@ export async function malzemeKapagi(db: Db, no: number, id: number, surum: numbe
 }
 
 // Yalnız öneri bağlanır (teknik resim numarası kartınkine uyan belge): malzeme yetkisiyle merkezdeki rastgele belge bağlanamaz.
-export async function malzemeyeOneriBagla(db: Db, kullanici: Kullanici, no: number, id: number, surum: number): Promise<MalzemeBelgeleriCevabi> {
+export async function malzemeyeOneriBagla(db: Db, kullanici: Kullanici, no: number, id: number, surum: number, emirsizOnay = false): Promise<MalzemeBelgeleriCevabi> {
   await malzemeOlmali(db, no);
   const b = await kilitliBelge(db, id);
   // Tür reddi öneri listesinden bağımsızdır: irsaliye listeden düşse de düşmese de bağlanmaz (3081 a).
@@ -607,7 +627,7 @@ export async function malzemeyeOneriBagla(db: Db, kullanici: Kullanici, no: numb
   if (!oneriler.some((o) => o.id === id)) throw bulunamadi(ILETILER.malzemeyeBagliDegil);
   etkinOlmali(b);
   await surumuIlerlet(db, id, surum);
-  await baglamaKapisi(db, id, b.tur, no);
+  await baglamaKapisi(db, kullanici, id, b.tur, no, emirsizOnay);
   await bagYaz(db, kullanici, id, 'malzemeler', no);
   return malzemeBelgeleri(db, no);
 }

@@ -13,7 +13,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { ecoKapisi, kontrolPlaniKapisi, markalamaKapisi, olaylar, prosesKapisi } from './servis.ts';
+import { kontrolPlaniKapisi, markalamaKapisi, olaylar, prosesKapisi } from './servis.ts';
 import { konfigurasyonEkle } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -349,7 +349,8 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
     await assert.rejects(o().sahip.sorgu('DELETE FROM degisiklik_yonetimi_kurul_imzasi WHERE talep_id = $1', [t.id]));
   });
 
-  test('K37, K43: yayın yetkisi gerçek rolde ve kişide dururken altı belge türü kayıtsız yürürlüğe girer ve günlüğe yazılır', async () => {
+  // Teknik resim ve rota: yururluk.test.ts.
+  test('K37, K43: yayın yetkisi gerçek rolde ve kişide dururken dört belge türü kayıtsız yürürlüğe girer ve günlüğe yazılır', async () => {
     const tasiyan = await o().sahip.sorgu<{ kod: string }>(
       "SELECT r.kod FROM rol_islemi ri JOIN rol r ON r.id = ri.rol_id JOIN kisi_rolu kr ON kr.rol_id = r.id WHERE ri.islem = 'degisiklik-yonetimi.yayinla' AND NOT r.yonetici");
     assert.deepEqual([...new Set(tasiyan.map((x) => x.kod))], ['planlama_muduru'], 'yetki gerçekten dağıtılmış');
@@ -362,16 +363,14 @@ describe('degisiklik-yonetimi kurul imzaları (4952; gerçek PostgreSQL)', () =>
       ],
     }));
     const gecen = await o().vt.tx(async (db) => [
-      await ecoKapisi(db, { tur: 'cizim', malzemeId: parcaNo, revizyonId: rev, etiket: 'ORN-KAPI cizim', ilk: false }),
-      await ecoKapisi(db, { tur: 'rota', malzemeId: parcaNo, revizyonId: rev, etiket: 'ORN-KAPI rota', ilk: false }),
       await prosesKapisi(db, { tur: 'nc', malzemeId: parcaNo, revizyonId: rev, surum: 2, etiket: 'ORN-KAPI nc', ilk: false }),
       await prosesKapisi(db, { tur: 'pfmea', malzemeId: parcaNo, revizyonId: 2, surum: null, etiket: 'ORN-KAPI pfmea', ilk: false }),
       await kontrolPlaniKapisi(db, { malzemeId: parcaNo, resimId: 1, revizyon: 2, etiket: 'ORN-KAPI plan', ilk: false }),
       await markalamaKapisi(db, { malzemeId: parcaNo, tanimId: rev, surum: 2, etiket: 'ORN-KAPI markalama', ilk: false }),
     ]);
-    assert.deepEqual(gecen, [true, true, true, true, true, true]);
+    assert.deepEqual(gecen, [true, true, true, true]);
     const gunluk = await o().vt.tx((db) => olaylar(db, { tur: 'kayitsiz_yururluk', ara: 'ORN-KAPI', sayfa: 1, sayfaBoyu: 50 } as Parameters<typeof olaylar>[1]));
-    assert.deepEqual(gunluk.satirlar.map((x) => x.kayitNo.replace('ORN-KAPI ', '')).sort(), ['cizim', 'markalama', 'nc', 'pfmea', 'plan', 'rota']);
+    assert.deepEqual(gunluk.satirlar.map((x) => x.kayitNo.replace('ORN-KAPI ', '')).sort(), ['markalama', 'nc', 'pfmea', 'plan']);
   });
 
   test('dört birimin adı ve sırası sözleşmedendir', async () => {

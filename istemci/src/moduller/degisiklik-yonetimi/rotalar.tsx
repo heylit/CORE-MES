@@ -23,7 +23,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/degisiklik-yonetimi/degisiklikler', ekran: Degisiklikler },
   { yol: '/degisiklik-yonetimi/degisiklikler/talepler/:id', ekran: TalepDetay },
   { yol: '/degisiklik-yonetimi/degisiklikler/emirler/:id', ekran: EmirDetay },
-  { yol: '/degisiklik-yonetimi/emirsiz/:id', ekran: YururlukDetay },
+  { yol: '/degisiklik-yonetimi/degisiklikler/emirsiz/:id', ekran: YururlukDetay },
   { yol: '/degisiklik-yonetimi/talepler/:id', ekran: EskiTalepAdresi },
   { yol: '/degisiklik-yonetimi/emirler/:id', ekran: EskiEmirAdresi },
   ...analizRotalari,

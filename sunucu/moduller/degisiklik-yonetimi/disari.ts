@@ -18,8 +18,8 @@ export { malzemeKartiIzleri } from './sorgular.ts';
 export { malzemeninDegisiklikleri, type MalzemeDegisikligi } from './sorgular.ts';
 // 3827: konfigürasyon sayfasının NC program künyeleri; proses üst katta olduğundan bağı kablolama.ts kurar.
 export { ncProgramCozucusuKaydet, type NcProgramCozucusu, type NcProgramKunyesi } from './servis.ts';
-// 3908: rota ve teknik resim yürürlüğe girerken ECO kapısı; bağı kablolama.ts kurar.
-export { ecoKapisi, type EcoKapisi, type EcoKapisiGirdisi } from './servis.ts';
+// 3908, 4952: rota ve teknik resim yürürlüğe girerken ECO kapısı ve müşteri onayı bekleyen revizyonun emir satırı; bağı kablolama kurar.
+export { ecoKapisi, musteriOnayiBekleyenRevizyonlar, type EcoKapisi, type YururlukKapisiGirdisi } from './yururluk/servis.ts';
 export { prosesKapisi, prosesKapisiKur, pfmeaYayinCozucusuKaydet, type PfmeaYayinCozucusu, type ProsesKapisi, type ProsesKapisiGirdisi } from './servis.ts';
 export {
   kontrolPlaniCozucusuKaydet, kontrolPlaniKapisi, kontrolPlaniKapisiKur, type KontrolPlaniCozucusu, type KontrolPlaniKapisi, type KontrolPlaniKapisiGirdisi, type KontrolPlaniYayinlari,

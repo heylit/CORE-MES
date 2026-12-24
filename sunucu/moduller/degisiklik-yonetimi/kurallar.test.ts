@@ -280,16 +280,16 @@ describe('degisiklik-yonetimi kuralları', () => {
     const yetkiler = new Map([
       [1, ['degisiklik-yonetimi.ccb-kalite']], [2, ['degisiklik-yonetimi.ccb-kalite', 'degisiklik-yonetimi.ccb-planlama']], [3, ['degisiklik-yonetimi.ccb-uretim']],
     ]);
-    const talep = { durum: 'ccb_bekliyor' as const, acanKisiId: 3, yetkiler };
+    const talep = { acik: true, acanKisiId: 3, yetkiler };
     const imza = (birim: 'kalite' | 'planlama' | 'uretim' | 'tasarim', kisiId: number, ek: Partial<KurulImzasi> = {}): KurulImzasi =>
       ({ birim, karar: 'onay', kisiId, zaman: '2026-12-24T05:00:00Z', aciklama: null, yerine: false, ...ek });
-    const hal = (imzalar: KurulImzasi[], durum: 'ccb_bekliyor' | 'reddedildi' = 'ccb_bekliyor') => kurulDurumu({ ...talep, durum, imzalar }).map((x) => x.hal);
+    const hal = (imzalar: KurulImzasi[], acik = true) => kurulDurumu({ ...talep, acik, imzalar }).map((x) => x.hal);
     // Üretimin tek yetkilisi talebi açan; Tasarım'da kimse yok.
     assert.deepEqual(hal([]), ['bekliyor', 'bekliyor', 'yetkilisiz', 'yetkilisiz']);
     // Kalite'yi imzalayan 2, Planlama'nın tek yetkilisiydi; birim adına imza ise hakkı tüketmez.
     assert.deepEqual(hal([imza('kalite', 2)]), ['onayladi', 'yetkilisiz', 'yetkilisiz', 'yetkilisiz']);
     assert.deepEqual(hal([imza('tasarim', 2, { yerine: true, aciklama: 'ORN- yok' })]), ['bekliyor', 'bekliyor', 'yetkilisiz', 'onayladi']);
-    assert.deepEqual(hal([imza('kalite', 1, { karar: 'ret', aciklama: 'ORN- ret' })], 'reddedildi'), ['reddetti', 'imzalanmadi', 'imzalanmadi', 'imzalanmadi']);
+    assert.deepEqual(hal([imza('kalite', 1, { karar: 'ret', aciklama: 'ORN- ret' })], false), ['reddetti', 'imzalanmadi', 'imzalanmadi', 'imzalanmadi']);
 
     const kurul = kurulDurumu({ ...talep, imzalar: [imza('kalite', 1)] });
     const yonetici = { id: 9, sistemYoneticisi: true, islemler: ['degisiklik-yonetimi.ccb-kalite', 'degisiklik-yonetimi.ccb-planlama', 'degisiklik-yonetimi.ccb-karar'] };

@@ -5,7 +5,7 @@ import type {
   Aciliyet, EcnBolumu, EmirDurumu, EtkiAnalizi, FaiDurumu, FaiTuru, GecerlilikTuru, GecmisOlayi, KararHedefi, KararKodu, KararModu, ListeKapsami,
   KilitKaynagi, OgeTuru, OlayIlgilisi, OlayTuru, Sinif, TalepDurumu,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import type { Cevaplar, KurulImzasi } from './kurallar.ts';
+import type { Cevaplar, KurulImzasi, KurulKonuTuru } from './kurallar.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
 // Değişiklik yönetiminin SQL'i. Her durum değiştiren yazma sürüm koşulludur ve ana satırın sürümünü artırır.
@@ -51,20 +51,21 @@ export async function talepSurumArtir(db: Db, id: number): Promise<void> {
   await db.sorgu('UPDATE degisiklik_yonetimi_talep SET surum = surum + 1 WHERE id = $1', [id]);
 }
 
-export interface KurulImzaSatiri extends KurulImzasi { talepId: number }
+export interface KurulImzaSatiri extends KurulImzasi { konuId: number }
+const IMZA_KONUSU: Readonly<Record<KurulKonuTuru, string>> = { talep: 'talep_id', yururluk: 'yururluk_kaydi_id' };
 
-export function kurulImzalari(db: Db, talepIdleri: readonly number[]): Promise<KurulImzaSatiri[]> {
+export function kurulImzalari(db: Db, konu: KurulKonuTuru, idler: readonly number[]): Promise<KurulImzaSatiri[]> {
   return db.sorgu<KurulImzaSatiri>(
-    `SELECT i.talep_id AS "talepId", i.birim, i.karar, i.kisi_id AS "kisiId", ${zamanMetni('i.zaman')} AS zaman, i.aciklama, i.yerine
-       FROM degisiklik_yonetimi_kurul_imzasi i WHERE i.talep_id = ANY($1::int[]) ORDER BY i.id`,
-    [talepIdleri],
+    `SELECT i.${IMZA_KONUSU[konu]} AS "konuId", i.birim, i.karar, i.kisi_id AS "kisiId", ${zamanMetni('i.zaman')} AS zaman, i.aciklama, i.yerine
+       FROM degisiklik_yonetimi_kurul_imzasi i WHERE i.${IMZA_KONUSU[konu]} = ANY($1::int[]) ORDER BY i.id`,
+    [idler],
   );
 }
 
-export async function kurulImzasiEkle(db: Db, talepId: number, i: Omit<KurulImzasi, 'zaman'>): Promise<void> {
+export async function kurulImzasiEkle(db: Db, konu: KurulKonuTuru, id: number, i: Omit<KurulImzasi, 'zaman'>): Promise<void> {
   await db.sorgu(
-    'INSERT INTO degisiklik_yonetimi_kurul_imzasi (talep_id, birim, karar, kisi_id, aciklama, yerine) VALUES ($1, $2, $3, $4, $5, $6)',
-    [talepId, i.birim, i.karar, i.kisiId, i.aciklama, i.yerine],
+    `INSERT INTO degisiklik_yonetimi_kurul_imzasi (${IMZA_KONUSU[konu]}, birim, karar, kisi_id, aciklama, yerine) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [id, i.birim, i.karar, i.kisiId, i.aciklama, i.yerine],
   );
 }
 

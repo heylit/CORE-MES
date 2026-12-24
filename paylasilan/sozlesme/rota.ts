@@ -3,6 +3,7 @@ import { DONUS_KONTROLLERI, FASON_KONTROLLERI, FASON_TURLERI, KONTROL_BEKLEME_EN
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi } from '../zaman.ts';
+import { yururlukUyarisi } from './degisiklik-yonetimi.ts';
 import { OPERASYON_GRUP_KODLARI } from './istasyonlar.ts';
 import { ELLE_SECILEN_TURLER, EMIR_TURLERI } from './uretim-emirleri.ts';
 import { HAM_STOK_NEDENLERI, hamStokOnerisi } from './geometri.ts';
@@ -192,7 +193,10 @@ export const kaydetGovdesi = z.object({
 });
 
 export const surumGovdesi = z.object({ surum: KIMLIK });
-export const onaylaGovdesi = z.object({ surum: KIMLIK, yururlugeAl: z.boolean() });
+// emirsizOnay (4952): kişi "değişiklik emrinde yok" sorusunu gördü ve sürdürdü; ayar Uyarır değilse etkisizdir.
+const emirsizOnay = z.boolean().optional();
+export const yururlugeAlGovdesi = z.object({ surum: KIMLIK, emirsizOnay });
+export const onaylaGovdesi = z.object({ surum: KIMLIK, yururlugeAl: z.boolean(), emirsizOnay });
 // ROT-3 a: geri gönderen neyin düzeltileceğini yazar; nedensiz geri gönderme yoktur (plan senaryosunun geri göndermesiyle aynı alan).
 export const AZAMI_GERI_GONDERME_NEDENI = 500;
 export const geriGonderGovdesi = z.object({ surum: KIMLIK, neden: metin(AZAMI_GERI_GONDERME_NEDENI, 'Geri gönderme nedenini yaz.') });
@@ -536,6 +540,8 @@ export const talimatTaslakKaydetGovdesi = z.object({
 export const talimatTaslakKomutGovdesi = z.object({ opNo: KIMLIK, ...REVIZYON_SECIMI, taslakSurum: KIMLIK });
 
 export const komutCevabi = z.object({ id: KIMLIK, durum: revizyonDurumu, surum: KIMLIK });
+// Onay yazıldı ama revizyon değişiklik emri istediği için yürürlüğe girmedi (4952).
+export const onaylaCevabi = komutCevabi.extend({ yururlukEngeli: yururlukUyarisi.optional() });
 // Karttan kendiliğinden açılan ilk rota taslaklarının sayısı (#688).
 export const karttanTaslaklarCevabi = z.object({ acilan: z.number().int().nonnegative() });
 // acildi: taslak açıldı (revizyon dolu); bekliyor: kart henüz kullanımda değil, istek kaydedildi (revizyon null).

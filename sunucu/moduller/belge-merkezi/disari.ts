@@ -22,7 +22,7 @@ export { malzemelerinParcaCizimleri, malzemeninTeknikResimleri, type TeknikResim
 // 3998-5: Değişiklik Yönetimi'nin parça revizyonları ve konfigürasyon kilidi için 3B model revizyonları; yetki denetlemez.
 export { malzemeninModelRevizyonlari, type ModelRevizyonu } from './servis.ts';
 // 3908: Değişiklik Yönetimi'nin ECO kapısı parça çizimi yayınlanırken sorulur; bağı kablolama.ts kurar.
-export { ecoKapisiKaydet, type CizimEcoKapisi } from './servis.ts';
+export { ecoKapisiKaydet, type CizimEcoKapisi, type CizimEcoKapisiGirdisi } from './servis.ts';
 export type { ParcaCizimi, ParcaCizimRevizyonu } from './servis.ts';
 // 3468-2 (3462 talep ekranı): malzemeye bağlı yayındaki çizimler ve türevleri tek okumada; yetki denetlemez.
 export { malzemelerinCizimleri } from './servis.ts';

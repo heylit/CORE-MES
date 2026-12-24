@@ -17,7 +17,7 @@ import {
   kayitlarinKucukResimleri, yayindakiOnizleme, yayindakiOnizlemeKaresi, yayinlayabilenler,
 } from './disari.ts';
 import { ILETILER } from './kurallar.ts';
-import { dogrulama } from '#cekirdek/hata.ts';
+import { cakisma } from '#cekirdek/hata.ts';
 import { ecoKapisiKaydet, malzemelerinParcaCizimleri, malzemeninModelRevizyonlari, malzemeninTeknikResimleri, revizyonDosyasiIndir } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -1191,15 +1191,15 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.equal(new Set(r.map((x) => x.belgeId)).size, 2, 'teknik resim 3B listesine girmez');
     });
 
-    test('3908: kart ekranında teknik resim ECO kapısına sorulur (ilk resim ilk sayılır, sonrakiler ve ikinci belge sayılmaz); foto sorulmaz; engelde revizyon taslak kalır (3937-1 a), bağlama 400', async () => {
+    test('3908: kart ekranında teknik resim ECO kapısına sorulur (ilk resim ilk sayılır, sonrakiler ve ikinci belge sayılmaz); foto sorulmaz; durursa revizyon taslak kalır (3937-1 a), bağlama 409', async () => {
       const no = await kartAc();
       const sorulan: { malzemeId: number; ilk: boolean }[] = [];
       let engelle = false;
       const geri = ecoKapisiKaydet(async (_db, g) => {
-        sorulan.push({ malzemeId: g.malzemeId, ilk: g.ilk });
-        if (!engelle || g.ilk) return true;
-        if (g.taslakta === true) return false;
-        throw dogrulama('ECO yok');
+        sorulan.push(...g.malzemeler);
+        if (!engelle || g.malzemeler.every((m) => m.ilk)) return null;
+        if (g.dursa === 'don') return {};
+        throw cakisma('ECO yok');
       });
       try {
         const ilk = (await malzemeBelgesiEkle(malzemeci, no, 'teknik-resim', pdf())).json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.tur === 'teknik-resim');
@@ -1222,7 +1222,7 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
         const bagsiz = await belgeAc(yonetici, 'teknik-resim', pdf(), 'Bagsiz resim 3908');
         const yayinda = (await gonder(yonetici, `/cizimler/${bagsiz.id}/revizyonlar/${bagsiz.revizyonlar[0]?.id}/yayinla`, { surum: bagsiz.surum })).json<BelgeAyrintisi>();
         const bag = await gonder(yonetici, `/cizimler/${bagsiz.id}/bag-ekle`, { hedefModul: 'malzemeler', hedefId: no, surum: yayinda.surum });
-        assert.equal(bag.statusCode, 400, bag.body);
+        assert.equal(bag.statusCode, 409, bag.body);
         const bagli = (await oku(malzemeci, `/cizimler/malzemeler/${no}/belgeler`)).json<MalzemeBelgeleriCevabi>().belgeler.map((b) => b.id);
         assert.ok(!bagli.includes(bagsiz.id), 'engelde bağ kurulmaz');
       } finally {

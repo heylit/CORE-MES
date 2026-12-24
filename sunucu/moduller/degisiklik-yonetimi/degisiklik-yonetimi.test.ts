@@ -21,7 +21,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { ecoKapisi, ecoKapisiKur, kontrolPlaniCozucusuKaydet, kontrolPlaniKapisiKur, markalamaCozucusuKaydet, markalamaKapisiKur, ncProgramCozucusuKaydet, olaylar, pfmeaYayinCozucusuKaydet, prosesKapisiKur, yayinla } from './servis.ts';
+import { kontrolPlaniCozucusuKaydet, kontrolPlaniKapisiKur, markalamaCozucusuKaydet, markalamaKapisiKur, ncProgramCozucusuKaydet, olaylar, pfmeaYayinCozucusuKaydet, prosesKapisiKur, yayinla } from './servis.ts';
 import type { KontrolPlaniYayinlari, MarkalamaSurumu } from './servis.ts';
 import { malzemeninDegisiklikleri, sonKonfigurasyon } from './sorgular.ts';
 import type { EtkiCozucusu } from './servis.ts';
@@ -931,27 +931,6 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.deepEqual(adaylar.turler.map((x) => x.tur), ['cizim', 'rota', 'pfmea', 'kontrol-plani'], 'PFMEA ve kontrol planı sahibi bağlıyken aday türüdür (3998-3, 3998-4)');
     // Okuma işlemi olan ama revizyon hazırlamayan kişi adayları göremez.
     assert.equal((await cagir(siniflandiran, 'GET', `${K}/oge-adaylari/${mil}`)).statusCode, 403);
-  });
-
-  test('3908 dilim 2: ECO kapısı; ilk revizyon ve yayındaki ECO öğesi geçer, öbürü kapı durdururken 400, durdurmazken geçer ve olay yazılır', async () => {
-    // Teknik resim öğesi denetlenmez (UYUM-BORCU 14): bu teste özgü kimlik başka testin emriyle karışmaz.
-    const e = await yayinaHazir(await emreKadar('D2'), { yeniCizimRevizyonuId: 908001 });
-    const bos: EtkiCozucusu = async () => ({ emirler: [], stok: [], siparisSatirlari: [] });
-    const kisi = { id: onaylayanId, ad: 'Deneme dy-onaylayan', islemler: [...DEGISIKLIK_YONETIMI_ISLEMLERI] };
-    const cizim = { tur: 'cizim' as const, malzemeId: mil, revizyonId: 908001, etiket: 'Teknik resim Rev D', ilk: false };
-    const engel = (h: { durum: number; message: string }): boolean => h.durum === 400 && /yayına alınmış bir değişiklik emrinde yok/.test(h.message);
-    const durduran = ecoKapisiKur(async () => true);
-    // Yayına girmemiş ECO'nun öğesi onaylı sayılmaz.
-    await assert.rejects(vt().tx((db) => durduran(db, cizim)), engel);
-    await vt().tx((db) => yayinla(db, kisi, e.id, { gecerlilik: { tur: 'tum' }, surum: e.surum }, bos));
-    await vt().tx((db) => durduran(db, cizim));
-    await assert.rejects(vt().tx((db) => durduran(db, { ...cizim, malzemeId: mil + 100000 })), engel);
-    await assert.rejects(vt().tx((db) => durduran(db, { ...cizim, tur: 'rota', revizyonId: 987654 })), /Bu rota revizyonu/);
-    await vt().tx((db) => durduran(db, { ...cizim, revizyonId: 987654, ilk: true }));
-    // Bugünkü kapı durdurmaz: bu test kişisi yayın işlemini rolle taşırken de geçer, iç olay günlüğüne yazılır (4952).
-    await vt().tx((db) => ecoKapisi(db, { ...cizim, tur: 'rota', revizyonId: 987654, etiket: 'Rota Rev Z 3908' }));
-    const o = await vt().tx((db) => olaylar(db, { tur: 'kayitsiz_yururluk', ara: '3908', sayfa: 1, sayfaBoyu: 50 } as Parameters<typeof olaylar>[1]));
-    assert.deepEqual(o.satirlar.map((x) => [x.ilgili, x.kayitNo, x.alanlar['revizyonId']]), [['rota', 'Rota Rev Z 3908', '987654']]);
   });
 
   test('3998: parça revizyonları tek tabloda; ilk kilit ayrı işlemle bir kez; NC sürümü kilitlenir, değişince sapma; bağlı olmayan tür null', async () => {

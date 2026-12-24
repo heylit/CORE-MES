@@ -1,4 +1,4 @@
--- 4952: değişiklik emri olmadan yürürlüğe giren revizyonun kaydı ve sonradan toplanan dört birim onayı. Yalnız ekleme: iki yeni tablo;
+-- 4952: değişiklik emri olmadan yürürlüğe giren revizyonun kaydı ve sonradan toplanan dört birim onayı. Yalnız ekleme: üç yeni tablo;
 -- imza tablosu talebin yanında bu kayda da bağlanır, var olan satırlar değişmez. Göçten önce girmiş revizyonlara kayıt uydurulmaz.
 CREATE TABLE degisiklik_yonetimi_yururluk_kaydi (
   id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -17,20 +17,23 @@ CREATE TABLE degisiklik_yonetimi_yururluk_kaydi (
   -- Eski ve yeni değerler yürürlüğe alma anında metin olarak yazılır: kaynak kayıtlar sonra değişse de geçmiş okunur.
   degisenler jsonb NOT NULL CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_degisenler_bicimi CHECK (jsonb_typeof(degisenler) = 'array'),
   degisen_toplam int NOT NULL,
-  musteri_talep_id int REFERENCES degisiklik_yonetimi_talep,
+  -- Revizyonu sonradan yayına alan emir. Dört birimin ya da görevlinin verdiği karar emirle değişmez, kayıt yalnız emre bağlanır.
   emir_id int REFERENCES degisiklik_yonetimi_emir,
   kabul_eden_kisi_id int REFERENCES kisi,
   kabul_zamani timestamptz,
   kabul_gerekcesi text CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_gerekce_bicimi CHECK (btrim(kabul_gerekcesi) <> '' AND char_length(kabul_gerekcesi) <= 1000),
-  CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_kip_hali CHECK ((kip = 'gec') = (hal = 'onay_istenmedi')),
+  CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_kip_hali CHECK (
+    CASE kip WHEN 'gec' THEN hal IN ('onay_istenmedi', 'emirle_onaylandi') ELSE hal <> 'onay_istenmedi' END
+  ),
   CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_toplam CHECK (degisen_toplam >= jsonb_array_length(degisenler)),
-  CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_emir_hali CHECK ((emir_id IS NOT NULL) = (hal = 'emirle_onaylandi')),
+  CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_emir_hali CHECK (
+    CASE WHEN hal = 'emirle_onaylandi' THEN emir_id IS NOT NULL ELSE emir_id IS NULL OR hal IN ('onaylandi', 'kabul_edildi') END
+  ),
   CONSTRAINT degisiklik_yonetimi_yururluk_kaydi_kabul CHECK (
     num_nonnulls(kabul_eden_kisi_id, kabul_zamani, kabul_gerekcesi) = CASE WHEN hal = 'kabul_edildi' THEN 3 ELSE 0 END
   )
 );
 CREATE INDEX degisiklik_yonetimi_yururluk_kaydi_acik ON degisiklik_yonetimi_yururluk_kaydi (zaman) WHERE hal IN ('bekliyor', 'reddedildi');
-CREATE INDEX degisiklik_yonetimi_yururluk_kaydi_musteri ON degisiklik_yonetimi_yururluk_kaydi (musteri_talep_id) WHERE musteri_talep_id IS NOT NULL;
 
 -- Revizyon parça başına bir kez kayda girer: yürürlükten inip yeniden alınan revizyon ikinci kayıt açmaz.
 CREATE TABLE degisiklik_yonetimi_yururluk_parcasi (
@@ -50,11 +53,19 @@ CREATE TABLE degisiklik_yonetimi_yururluk_parcasi (
 );
 CREATE INDEX degisiklik_yonetimi_yururluk_parcasi_malzeme_ara ON degisiklik_yonetimi_yururluk_parcasi (malzeme_id, oge_turu) WHERE yerine_zamani IS NULL;
 
+-- Yürürlüğe alındığında parçanın müşteri onayı bekleyen talepleri.
+CREATE TABLE degisiklik_yonetimi_yururluk_musteri_onayi (
+  kayit_id int NOT NULL REFERENCES degisiklik_yonetimi_yururluk_kaydi,
+  talep_id int NOT NULL REFERENCES degisiklik_yonetimi_talep,
+  PRIMARY KEY (kayit_id, talep_id)
+);
+CREATE INDEX degisiklik_yonetimi_yururluk_musteri_onayi_talep ON degisiklik_yonetimi_yururluk_musteri_onayi (talep_id);
+
 -- Kayıt silinmez ve içeriği değişmez; yalnız hâli ilerler.
 CREATE FUNCTION degisiklik_yonetimi_yururluk_degismez() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE ilerleyen text[] := CASE TG_TABLE_NAME
   WHEN 'degisiklik_yonetimi_yururluk_kaydi' THEN ARRAY['hal', 'emir_id', 'kabul_eden_kisi_id', 'kabul_zamani', 'kabul_gerekcesi']
-  ELSE ARRAY['yerine_zamani'] END;
+  WHEN 'degisiklik_yonetimi_yururluk_parcasi' THEN ARRAY['yerine_zamani'] ELSE ARRAY[]::text[] END;
 BEGIN
   IF TG_OP = 'DELETE' OR (to_jsonb(NEW) - ilerleyen) IS DISTINCT FROM (to_jsonb(OLD) - ilerleyen) THEN
     RAISE EXCEPTION 'Yürürlük kaydı silinmez ve içeriği değişmez (%)', TG_TABLE_NAME USING ERRCODE = 'integrity_constraint_violation';
@@ -64,6 +75,8 @@ END $$;
 CREATE TRIGGER degisiklik_yonetimi_yururluk_kaydi_degismez BEFORE UPDATE OR DELETE ON degisiklik_yonetimi_yururluk_kaydi
   FOR EACH ROW EXECUTE FUNCTION degisiklik_yonetimi_yururluk_degismez();
 CREATE TRIGGER degisiklik_yonetimi_yururluk_parcasi_degismez BEFORE UPDATE OR DELETE ON degisiklik_yonetimi_yururluk_parcasi
+  FOR EACH ROW EXECUTE FUNCTION degisiklik_yonetimi_yururluk_degismez();
+CREATE TRIGGER degisiklik_yonetimi_yururluk_musteri_onayi_degismez BEFORE UPDATE OR DELETE ON degisiklik_yonetimi_yururluk_musteri_onayi
   FOR EACH ROW EXECUTE FUNCTION degisiklik_yonetimi_yururluk_degismez();
 
 ALTER TABLE degisiklik_yonetimi_kurul_imzasi

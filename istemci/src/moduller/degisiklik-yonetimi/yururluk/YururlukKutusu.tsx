@@ -22,7 +22,7 @@ const SUTUNLAR: readonly Sutun<YururlukKaydiSatiri>[] = [
       <span className="tc-dy-satir-ic">
         <YururlukHalRozeti hal={k.hal} />
         {k.hal === 'bekliyor' && k.onaySayisi !== null && <span className="tc-dy-soluk">{`${k.onaySayisi}/4`}</span>}
-        {k.musteriOnayi !== null && <Rozet ton="uyari">Müşteri onayı bekliyor</Rozet>}
+        {k.musteriOnayi.length > 0 && <Rozet ton="uyari">Müşteri onayı bekliyor</Rozet>}
       </span>
     ),
   },

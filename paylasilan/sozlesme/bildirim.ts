@@ -411,19 +411,19 @@ const ELLE_TANIMLI_TURLER = {
     baslik: 'Geciken hazırlık görevleri günlük özeti', onem: 'uyari', alanIslemler: ['projeler.hazirlik-dagit'], yol: '/projeler',
     varsayilan: { mesaj: false, eposta: true },
   },
-  // 4952: kurula gelen talebin her birimine görev. Alıcı birimin o an imzalayabilen yetkilileri, yoksa sistem yöneticisidir (kayda bağlı);
-  // birim imzalayınca, talep reddedilince ya da geri çekilince değişiklik yönetimi kapatır.
+  // 4952: kurula gelen talebin ve Uyarır ayarıyla emirsiz yürürlüğe giren revizyonun her birimine görev. Alıcı birimin o an imzalayabilen yetkilileri, yoksa sistem yöneticisidir (kayda bağlı);
+  // birim imzalayınca, reddedilince, talep geri çekilince ya da revizyon emirle yayınlanınca değişiklik yönetimi kapatır.
   'degisiklik-yonetimi.kurul-kalite': {
-    baslik: 'Değişiklik talebi Kalite ve Süreç imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-kalite'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Değişiklik Kalite ve Süreç imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-kalite'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
   },
   'degisiklik-yonetimi.kurul-planlama': {
-    baslik: 'Değişiklik talebi Proje ve Planlama imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-planlama'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Değişiklik Proje ve Planlama imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-planlama'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
   },
   'degisiklik-yonetimi.kurul-uretim': {
-    baslik: 'Değişiklik talebi Üretim imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-uretim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Değişiklik Üretim imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-uretim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
   },
   'degisiklik-yonetimi.kurul-tasarim': {
-    baslik: 'Değişiklik talebi Tasarım imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-tasarim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Değişiklik Tasarım imzasını bekliyor', onem: 'bilgi', sinif: 'gorev', alanIslemler: ['degisiklik-yonetimi.ccb-tasarim'], yol: '/degisiklik-yonetimi/degisiklikler', varsayilan: { mesaj: false, eposta: false },
   },
   // 3856: yayınlanan ECN'nin her bölümüne görev; alıcı o bölümün teyit işlemini taşıyandır, yayınlayan almaz. Bölüm uyguladım deyince
   // ve ECO kapanınca değişiklik yönetimi kapatır. Bölüm başına ayrı tür: alıcıyı işlem seçer, bir bölümün işi ötekine düşmez.

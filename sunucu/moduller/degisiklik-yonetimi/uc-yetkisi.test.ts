@@ -28,6 +28,13 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /degisiklik-yonetimi/talepler/:id/ccb': {
     biri: ['degisiklik-yonetimi.ccb-kalite', 'degisiklik-yonetimi.ccb-planlama', 'degisiklik-yonetimi.ccb-uretim', 'degisiklik-yonetimi.ccb-tasarim', 'degisiklik-yonetimi.ccb-karar'],
   },
+  // Revizyonun kurulunda da birimin yetkilisi olmayı servis ister (yururluk.test.ts).
+  'GET /degisiklik-yonetimi/yururluk-kayitlari': OKUMA,
+  'GET /degisiklik-yonetimi/yururluk-kayitlari/:id': OKUMA,
+  'POST /degisiklik-yonetimi/yururluk-kayitlari/:id/imza': {
+    biri: ['degisiklik-yonetimi.ccb-kalite', 'degisiklik-yonetimi.ccb-planlama', 'degisiklik-yonetimi.ccb-uretim', 'degisiklik-yonetimi.ccb-tasarim', 'degisiklik-yonetimi.ccb-karar'],
+  },
+  'POST /degisiklik-yonetimi/yururluk-kayitlari/:id/kabul': 'degisiklik-yonetimi.yayinla',
   'POST /degisiklik-yonetimi/talepler/:id/geri-cek': 'degisiklik-yonetimi.talep-ac',
   'POST /degisiklik-yonetimi/talepler/:id/musteri-onayi': 'degisiklik-yonetimi.musteri-onayi',
   'POST /degisiklik-yonetimi/talepler/:id/emir-ac': 'degisiklik-yonetimi.emir-ac',
