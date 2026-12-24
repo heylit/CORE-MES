@@ -17,7 +17,7 @@ import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirBitir, emirSayim, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
-import { adimStatusuCozucusuKaydet } from './servis.ts';
+import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet } from './servis.ts';
 import { parcaRevizyonuCozucusu, sahipsizUretimLotlari } from './disari.ts';
 
 // 4620 D7d3: sahipsiz üretim lotu (emri iptal ya da bitmiş) aynı ürün ve revizyondaki açık emre bağlanır (KURGU madde 9 a; Risk D7d3 plan
@@ -59,7 +59,7 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     assert.equal(g.statusCode, 200);
     cerezler.set(ad, String(g.headers['set-cookie']).split(';')[0] ?? '');
   }
-  async function kart(tur: 'hammadde' | 'mamul', birim?: string): Promise<number> {
+  async function kart(tur: 'hammadde' | 'yarimamul' | 'mamul', birim?: string): Promise<number> {
     sira += 1;
     await o().sahip.sorgu('INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ($1, 0) ON CONFLICT (onek) DO NOTHING', ['ULD-DNM-']);
     return (await o().sahip.tek<{ no: number }>(
@@ -568,5 +568,63 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
       await o().sahip.sorgu('UPDATE stok_refakat_partisi SET rota_revizyonu_id = $2 WHERE id = $1', [x.ul.id, revizyonlar.get(x.mm)]);
       assert.equal((await oku('yonetici')).find((y) => y.malzeme.id === ha)?.brut, 10, 'rota revizyonu farklı lot düşmez');
     } finally { parcaRevizyonuCozucusu(async () => new Map()); }
+  });
+
+  // 5033: operasyonun kendi yarı mamul kartı olan rotada (OP10 A istasyonunda, OP20 B'de) çıktı partisi de üretim lotuna bağlıdır, ama lotun
+  // hammaddesi değildir. Sonraki istasyona teslim lotun kartını aramaz.
+  async function yariMamulluIs() {
+    const [mm, hm, ym] = [await kart('mamul'), await kart('hammadde'), await kart('yarimamul')];
+    adimStatusuCozucusuKaydet(async () => null);
+    adimCiktisiCozucusuKaydet(async (_db, g) => (g.malzemeNo === mm && g.opNo === 10 ? ym : null));
+    const [a, b] = [await istasyon(), await istasyon()];
+    const e = await emirAc(mm, hm, a.makine, 2);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND op_no = 20', [e, b.makine, b.id]);
+    const x = await istasyondaLot('6', { mm, hm, a, e, lt: await malKabul(hm, '20') });
+    await baslat(e, x.ul.id);
+    const s = await terminal(e, { tur: 'saglam', adet: 5, refakatPartisiId: x.ul.id });
+    assert.equal(s.durum, 200, s.mesaj ?? '');
+    const parti = (await o().vt.tek<{ id: number; lot: number }>('SELECT id::int, refakat_partisi_id::int AS lot FROM stok_parti WHERE malzeme_id = $1', [ym]))!;
+    assert.equal(parti.lot, x.ul.id, 'ön koşul: çıktı partisi üretim lotuna bağlı');
+    const yerler = async (): Promise<(string | number)[][]> => (await o().vt.sorgu<{ yer: string; m: string }>(
+      `SELECT CASE k.istasyon_id WHEN $2 THEN 'A' WHEN $3 THEN 'B' ELSE k.tur END AS yer, sum(b.miktar)::text AS m
+         FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND b.miktar <> 0 GROUP BY 1 ORDER BY 1`, [ym, a.id, b.id])).map((r) => [r.yer, Number(r.m)]);
+    return { ...x, ym, b, parti: parti.id, yerler };
+  }
+
+  test('5033 operasyonun yarı mamulü sonraki istasyona gönderilir (kısmi de), hammadde lotu bölünmez, sonraki adım onu kullanır', async () => {
+    try {
+      const x = await yariMamulluIs();
+      const once = await satirSayilari();
+      for (const miktar of ['2', '3']) {
+        const g = await istek<{ teslim: { id: number; surum: number } } & Hata>('operator', 'POST', '/stok/teslimler/gonder', {
+          malzemeId: x.ym, miktar, statuId: null, partiId: x.parti, kaynak: { istasyonId: x.a.id }, hedef: { istasyonId: x.b.id }, uretimEmriId: x.e, kaynakKimligi: randomUUID(),
+        });
+        assert.equal(g.durum, 200, JSON.stringify(g.govde));
+        const al = await istek<Hata>('operator', 'POST', `/stok/teslimler/${g.govde.teslim.id}/teslim-al`, { surum: g.govde.teslim.surum, alinan: miktar });
+        assert.equal(al.durum, 200, JSON.stringify(al.govde));
+      }
+      assert.deepEqual(await x.yerler(), [['B', 5]]);
+      const sonra = await satirSayilari();
+      assert.deepEqual([sonra.r, sonra.s, sonra.p], [once.r, once.s, once.p], 'yeni kart, soy ya da parti doğmaz');
+      assert.equal(await partiBakiyesi(x.ulParti), '1.000', 'lotun kalan hammaddesi yerinde');
+      await bitir(x.e, 5);
+      await o().vt.tx(async (db) => emirBaslat(db, await yonetici(), x.e));
+      assert.deepEqual(await terminal(x.e, { tur: 'saglam', adet: 5 }, false), { durum: 200, mesaj: null, uyari: null });
+      assert.deepEqual(await x.yerler(), []);
+    } finally { adimCiktisiCozucusuKaydet(async () => null); }
+  });
+
+  test('5033 mal kabulde duran yarı mamulü (fason dönüşü) sonraki istasyon kendisi alır', async () => {
+    try {
+      const x = await yariMamulluIs();
+      const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+      await bitir(x.e, 5);
+      await o().sahip.sorgu('UPDATE stok_bakiye SET konum_id = $2 WHERE malzeme_id = $1', [x.ym, kabul]);
+      const al = await istek<Hata>('operator', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste', {
+        istasyonId: x.b.id, uretimEmriId: x.e, opNo: 20, malzemeId: x.ym, kaynakKonumId: kabul, buEmrin: null, beklenenMiktar: '5', kaynakKimligi: randomUUID(),
+      });
+      assert.equal(al.durum, 200, JSON.stringify(al.govde));
+      assert.deepEqual(await x.yerler(), [['B', 5]]);
+    } finally { adimCiktisiCozucusuKaydet(async () => null); }
   });
 });
