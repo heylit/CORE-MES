@@ -71,7 +71,7 @@ export {
 } from './sorgular/parti-izi/sorgular.ts';
 export { koklerinLotReddi, kollarinAldigi, konumdakiEmirSerbesti, LOT_REDDI, LOT_REDDI_KALKTI, lotReddiKalanlari, lotReddiNetleri } from './sorgular/lot-reddi/sorgular.ts';
 // 4638: ayrı satırda; uzun ithal listesi her trende çakışmasın.
-export { type EmirSatirNeti, type PartiEmirNeti, type LotsuzNet, eksiliLotsuzNetler, yerlerinOtekiSatirlari, emirlerinHamTuketimi, emirlerinSatirNetleri, istasyonHamNetleri, emrinGelecekHammaddesi, istasyonHamSatirlari, emrinDepodakiPaylari, partininEmirNetleri, rezerveFisNoVarMi, type SartliHareketHam, sartliHareketler, yerdekiEmirNetleri } from './sorgular/uretim/sorgular.ts';
+export { type EmirSatirNeti, type PartiEmirNeti, type LotsuzNet, eksiliLotsuzNetler, lotsuzYoldakiler, yerlerinOtekiSatirlari, emirlerinHamTuketimi, emirlerinSatirNetleri, istasyonHamNetleri, emrinGelecekHammaddesi, istasyonHamSatirlari, emrinDepodakiPaylari, partininEmirNetleri, rezerveFisNoVarMi, type SartliHareketHam, sartliHareketler, yerdekiEmirNetleri } from './sorgular/uretim/sorgular.ts';
 export {
   type RefakatPartisiHam, refakatPartisiBul, refakatPartileriBul, acikRefakatPartisi, refakatKartlariListe, emrinRefakatPartileri, emirlerinRefakatPartileri,
   istasyondaSatiriOlanKartlar, refakatPartisiAc, etkinRefakatPartisiBul, refakatBirlestir, altRefakatPartileri, birlesenRefakatPartileri,
