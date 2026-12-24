@@ -2466,11 +2466,13 @@ export type KartOnayiTuru = 'lot' | 'istisna';
 export interface KartGerekirGirdisi {
   uretimEmriId: number | null; partiId: number | null; statuId: number | null; malzemeTuru: string | null; kalite: string;
   emirDurumu: string | null; lot: { uretimEmriId: number | null } | null;
+  // Kapanmış işin duran eksisini kapatan gönderim (5060): kart açık işteki gibi açılır.
+  kapaliEksisine?: boolean;
 }
 export function kartGerekir(g: KartGerekirGirdisi): { tur: KartOnayiTuru | null; zorunlu: boolean; acikEmirdeZorunlu: boolean } {
   const zorunlu = g.uretimEmriId !== null && g.kalite === 'serbest' && g.partiId !== null && g.statuId === null && g.malzemeTuru === 'hammadde';
   let tur: KartOnayiTuru | null = null;
-  if (g.uretimEmriId !== null && g.emirDurumu !== null && g.emirDurumu !== 'bitti' && g.emirDurumu !== 'iptal') {
+  if (g.uretimEmriId !== null && g.emirDurumu !== null && (g.kapaliEksisine === true || (g.emirDurumu !== 'bitti' && g.emirDurumu !== 'iptal'))) {
     if (g.partiId === null) tur = 'istisna';
     else if (g.lot !== null && refakatLotEngeli(g.lot) === null) tur = 'lot';
   }
@@ -3242,6 +3244,11 @@ export function karsilanmayanEksiler(
 export const kapaliIsIletisi = (durum: 'bitti' | 'iptal', pay: bigint): string => {
   const is = durum === 'bitti' ? 'Bu iş bitti' : 'Bu iş iptal edildi';
   return pay === 0n ? `${is}; buradaki parça onun eksiğini kapatmaz.` : `${is}; eksiğini kapatmak için buradan en çok ${bindenMetin(pay)} gönderilir.`;
+};
+// 5060: hammadde hangi raftan çıkarsa çıksın eksiği kapatır; sınır gittiği istasyondaki eksiktir.
+export const kapaliIsHamIletisi = (durum: 'bitti' | 'iptal', eksik: bigint): string => {
+  const is = durum === 'bitti' ? 'Bu iş bitti' : 'Bu iş iptal edildi';
+  return eksik === 0n ? `${is}; seçilen istasyonda bu hammaddeden eksiği yok.` : `${is}; eksiğini kapatmak için seçilen istasyona en çok ${bindenMetin(eksik)} gönderilir.`;
 };
 // 4475: depo emrin seçilen adımına teslim eder. Adım o emrin olmalı ve teslim yeri adımın istasyonu olmalı; ikisi tutmazsa etiket
 // yanlış adımı yazardı (kayıt bozulur). Bitmiş adıma teslim engel değildir (ekran uyarır); iptal edilmiş adımda iş yapılmaz.
