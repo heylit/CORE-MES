@@ -329,6 +329,11 @@ export function duzenlemeDurumReddi(eski: string, yeni: string, kontrollu: boole
   return null;
 }
 
+// 4973: toplantı aksiyonu "bitti" denince görevi de biter; kontrol edeni olan görev bu yoldan bitmez (dört göz atlanmasın).
+export const TOPLANTI_GOREVI_KONTROLLU = 'Bu aksiyonun görevi kontrol ister; görev onaylanınca aksiyon kendiliğinden biter.';
+export const toplantidanBitirmeReddi = (g: Pick<GorevAtamasi, 'kontrolKisiId' | 'kontrolRolId'> & { durum: string }): string | null =>
+  (kontrolluMu(g) || g.durum === 'kontrolde' ? TOPLANTI_GOREVI_KONTROLLU : null);
+
 export const KONTROLDE_ATAMA = 'Kontrol bekleyen görevin kontrol edeni ve yedeği değişmez; önce onaylanmalı ya da geri gönderilmeli.';
 type KontrolAtamasi = { kontrolKisiId: number | null; kontrolRolId: number | null; yedekKontrolKisiId: number | null; yedekKontrolRolId: number | null };
 // K2: kontrolü kimin yapacağı iş bittikten sonra seçilmez; kontrolde bekleyen görevde kontrol eden ve yedeği sabittir.
