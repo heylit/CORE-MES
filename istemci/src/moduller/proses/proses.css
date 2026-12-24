@@ -144,6 +144,7 @@
 .tc-proses-pf-sonuc section { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
 .tc-proses-pf-sonuc h4, .tc-proses-pf-yazdir h4 { margin: 0; font-size: var(--yazi-m); }
 .tc-proses-pf-kapi, .tc-proses-pf-revler, .tc-proses-pf-adaylar, .tc-proses-pf-yazdir-yapi { display: flex; flex-direction: column; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-proses-pf-gerekceler { display: flex; flex-direction: column; gap: var(--b-3); padding: var(--b-2) 0; }
 .tc-proses-pf-kapi li { display: flex; align-items: center; gap: var(--b-2); font-size: var(--yazi-s); }
 .tc-proses-pf-kapi li[data-tamam="true"] svg { color: var(--run); }
 .tc-proses-pf-kapi li[data-tamam="false"] svg { color: var(--hold); }
