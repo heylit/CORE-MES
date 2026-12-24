@@ -3,7 +3,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { CikisNedeni, DevreyeFisiTuru, HareketTuru, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
 import { devreyeFisiSql } from '../ortak/sorgular.ts';
 import { SMARTES_DEVRI } from '../smartes-devri/sorgular.ts';
-import { URETIM_SAYIMI } from '../uretim/sorgular.ts';
+import { ARTAN_DEVRI_AKISI_SQL, URETIM_SAYIMI } from '../uretim/sorgular.ts';
 
 // 4760: SmartES'te ilerlemiş emrin devreye almasının stok okumaları.
 const GERI_ALINMAMIS = 'NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)';
@@ -21,13 +21,20 @@ export const yazilmisDevir = async (db: Db, g: { uretimEmriId: number; malzemeId
         OR (h.tur = 'cikis' AND h.is_emri_id = $4 AND ${devreyeFisiSql('h', 'devreye_ara')}))`, [g.uretimEmriId, g.malzemeId, g.statuId, g.isEmriId]))!.m;
 
 // Emrin bu statüdeki parçası, nerede olursa olsun (istasyon, fason firma, yolda, kabul): statüye giren eksi çıkan. Yer değiştiren hareket
-// neti değiştirmez. Emirsiz yazılmış hareket (Stok Merkezi) yalnız emrin kendi partisindeyse sayılır.
+// neti değiştirmez. Emirsiz yazılmış hareket (Stok Merkezi) yalnız emrin kendi partisindeyse sayılır. Onayla başka işe geçen artan parça (4985)
+// hareketsizdir, ayrıca eklenir; lotuyla geçende lotun taşınması iki uçta da yeni işin adını taşır, eski işin payı yalnız partiden okunur.
 export const emrinStatuNeti = async (db: Db, g: { uretimEmriId: number; malzemeId: number; statuId: number | null }): Promise<string> =>
   (await db.tek<{ m: string }>(
-    `SELECT COALESCE(sum(CASE WHEN h.hedef_konum_id IS NOT NULL AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int THEN h.miktar ELSE 0 END
-                       - CASE WHEN h.kaynak_konum_id IS NOT NULL AND h.kaynak_statu_id IS NOT DISTINCT FROM $3::int THEN h.miktar ELSE 0 END), 0)::text AS m
-       FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id
-      WHERE h.malzeme_id = $2 AND (h.uretim_emri_id = $1 OR (h.uretim_emri_id IS NULL AND p.uretim_emri_id = $1))`, [g.uretimEmriId, g.malzemeId, g.statuId]))!.m;
+    `SELECT (COALESCE((SELECT sum(CASE WHEN h.hedef_konum_id IS NOT NULL AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int THEN h.miktar ELSE 0 END
+                                - CASE WHEN h.kaynak_konum_id IS NOT NULL AND h.kaynak_statu_id IS NOT DISTINCT FROM $3::int THEN h.miktar ELSE 0 END)
+                         FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id
+                        WHERE h.malzeme_id = $2 AND (h.uretim_emri_id = $1 OR (h.uretim_emri_id IS NULL AND p.uretim_emri_id = $1))), 0)
+           + COALESCE((SELECT sum(d.m) FROM ${ARTAN_DEVRI_AKISI_SQL} d WHERE d.malzeme = $2 AND d.emir = $1 AND d.statu = $3::int), 0)
+           + COALESCE((SELECT sum(CASE WHEN q.uretim_emri_id = $1 THEN h.miktar ELSE -h.miktar END)
+                         FROM stok_uretim_lotu_soyu y JOIN stok_parti p ON p.refakat_partisi_id = y.ust_refakat_partisi_id JOIN stok_parti q ON q.refakat_partisi_id = y.alt_refakat_partisi_id
+                         JOIN stok_hareketi h ON h.parti_id = p.id AND h.hedef_parti_id = q.id
+                        WHERE y.tur = 'devir' AND h.malzeme_id = $2 AND h.hedef_statu_id = $3::int AND h.kaynak_statu_id = $3::int
+                          AND (p.uretim_emri_id = $1) <> (q.uretim_emri_id = $1) AND ${GERI_ALINMAMIS}), 0))::text AS m`, [g.uretimEmriId, g.malzemeId, g.statuId]))!.m;
 
 // Emrin ürününün depoya sayım dışı yolla girmiş, geri alınmamış miktarı: elle giriş, doğrudan sevkin girişi, açılış devri. Canlı sayımın
 // girişi kendi sayımının karşılığıdır, devreye almanınki karara bağlanan adettedir; ikisi de burada sayılmaz.

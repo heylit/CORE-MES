@@ -18,6 +18,7 @@ import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirBitir, emirSayim, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet } from './servis.ts';
+import { emrinStatuNeti } from './sorgular.ts';
 import { parcaRevizyonuCozucusu, sahipsizUretimLotlari } from './disari.ts';
 
 // 4620 D7d3: sahipsiz üretim lotu (emri iptal ya da bitmiş) aynı ürün ve revizyondaki açık emre bağlanır (KURGU madde 9 a; Risk D7d3 plan
@@ -272,6 +273,8 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
       'SELECT uretim_emri_id AS emir, rota_revizyonu_id AS rev, mamul_revizyonu AS mm FROM stok_refakat_partisi WHERE id = $1', [r.yeni.id]))!;
     assert.deepEqual(yeni, { emir: x.b, rev: olc.lot.rev, mm: olc.lot.mm }, 'yeni lot hedef emirde, revler üstten');
     assert.equal(await sayimlar(x.b), once.sayimB, 'hedef emrin adımlarına sayım yazılmaz');
+    const net = async (uretimEmriId: number): Promise<number> => Number(await emrinStatuNeti(o().vt, { uretimEmriId, malzemeId: x.hm, statuId: s20 }));
+    assert.deepEqual([await net(x.e), await net(x.b)], [0, 6], 'statü neti lotla yeni işe geçer (4985)');
     assert.equal(await toplamStok(x.hm), once.toplam, 'toplam stok değişmez');
     assert.deepEqual(await rezerve(x.e), once.eskiRezerve, 'eski (kapalı) emrin rezervesi değişmez');
     assert.deepEqual(await rezerve(x.b), [{ m: x.hm, s: null, r: '4.000' }, { m: x.hm, s: s20, r: '6.000' }], 'S20 +6, statüsüz -6 (OP10 payı)');

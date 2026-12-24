@@ -47,6 +47,14 @@ export async function artaniAsmasin(
   const nolar = await emirNoHaritasi(db, baskasinin.map((a) => a.emirId));
   throw dogrulama(artanIletisi(emirNoDe(nolar, baskasinin[0]!.emirId)), 'miktar');
 }
+// Satırda başka bitmiş işlerin artanı. Hâlsiz malzemenin artanı yoktur.
+export async function baskasininArtani(
+  db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number,
+): Promise<(x: { konumId: number; partiId: number | null; kaliteDurumu: string }) => bigint> {
+  const satirlar = statuId === null ? [] : (await artanSatirlari(db, [malzemeId])).filter((s) => s.statuId === statuId);
+  return (x) => satirlar.filter((s) => s.konumId === x.konumId && s.partiId === x.partiId && s.kaliteDurumu === x.kaliteDurumu)
+    .flatMap((s) => s.artanlar).filter((a) => a.emirId !== uretimEmriId).reduce((t, a) => t + a.miktar, 0n);
+}
 // "Emre ayır" yer seçmez: artan parça ayrılmaz, Sahipsiz statülü listesinden verilir.
 // ayrilabilen: hiçbir açık işe ayrılmamış miktar, istenene kadar.
 export async function artandanAyrilmasin(db: Db, malzemeId: number, statuId: number, miktar: bigint, ayrilabilen: (istenen: bigint) => Promise<bigint>): Promise<void> {

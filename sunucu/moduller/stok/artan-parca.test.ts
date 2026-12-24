@@ -50,10 +50,11 @@ describe('stok: bitmiş işten artan parçanın kapıları (gerçek PostgreSQL)'
     await denge();
   });
   test('K1, K5: onaysız sayım artanı harcamaz; işin kendi parçası varsa önce o düşer', async () => {
-    const { a, b, l1, ist, l2 } = await artanli({ nerede: 'freze', uretilen: 2 });
-    await alindi(await gecti(yolla(b.id, 2, l2, { istasyonId: ist.id })), 2);
+    // B'nin parçası da aynı hammadde lotundan işlenir: iki işin parçası aynı satırda durur.
+    const { a, b, l1, ist } = await artanli({ nerede: 'freze', uretilen: 2 });
+    await alindi(await gecti(yolla(b.id, 2, l1, { istasyonId: ist.id })), 2);
     await almadanSay(b, 3);
-    assert.deepEqual([await bakiye(freze().konum, l1), await bakiye(freze().konum, l2), await bakiye(freze().konum, null), await artanlar()], [3, 0, -1, [[a.id, freze().konum, l1, 3]]]);
+    assert.deepEqual([await bakiye(freze().konum, l1), await bakiye(freze().konum, null), await artanlar()], [3, -1, [[a.id, freze().konum, l1, 3]]]);
     await denge();
   });
   test('K8: aynı yerdeki iki lotun artanı ayrı satırdır, seçilen lottan verilir', async () => {
