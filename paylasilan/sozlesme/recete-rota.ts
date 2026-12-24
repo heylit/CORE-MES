@@ -308,6 +308,7 @@ export const durumEmirSemasi = z.object({
   // rotadaki op numarası (bulunamazsa null). Adımın opNo'su emirdeki, kaynakOpNo düğüm ürününün rotasındaki numaradır.
   // fasonId ve terminGun (1559 a): bitmemiş düğüm adımı emirde fasondaysa kökteki opYer gibi firması ve termin günü; değilse alan yok.
   // yer (1559 a, 4981): bitmemiş düğüm adımının emirdeki yeri, kökteki opYer satırıyla aynı biçimde; eski sunucu göndermez.
+  // bitenYer (4984): açık emrin biten düğüm adımının yeri (kökteki opBitenYer gibi).
   // beklemeKalanSaat (4375 a): biten düğüm adımının adımdan sonraki beklemesinden kalan saat (kökteki opBekleme gibi); kalmadıysa alan yok.
   dugumler: z.array(z.object({
     dugum: z.string(), itemId: kimlikMetni, carpan: z.number().positive().nullable(), birim: z.number().positive().nullable(), ust: z.string(),
@@ -315,7 +316,7 @@ export const durumEmirSemasi = z.object({
     adimlar: z.array(z.object({
       opNo: z.number().int(), kaynakOpNo: z.number().int(), durum: z.enum(['bekliyor', 'calisiyor', 'tamam', 'iptal']),
       fasonId: kimlikMetni.optional(), terminGun: z.number().int().nullable().optional(),
-      fasonSiparis: durumFasonSiparisSemasi.optional(), yer: durumEmirYeriSemasi.optional(),
+      fasonSiparis: durumFasonSiparisSemasi.optional(), yer: durumEmirYeriSemasi.optional(), bitenYer: durumEmirYeriSemasi.optional(),
       beklemeKalanSaat: z.number().positive().optional(),
     })),
   })).optional(),
@@ -338,6 +339,8 @@ export const durumEmirlerSemasi = z.object({
   opProg: z.record(z.string(), z.number()),
   opSaglam: z.record(z.string(), z.number()).optional(),
   opYer: z.record(z.string(), durumEmirYeriSemasi).optional(),
+  // opBitenYer (4984, aynı anahtar): açık emrin biten adımının emirdeki yeri; plan yalnız maliyetini oradan sayar, adım plana girmez.
+  opBitenYer: z.record(z.string(), durumEmirYeriSemasi).optional(),
   // 4366 a (aynı anahtar): bitmiş adımın adımdan sonraki beklemesinden kalan (saat, > 0); plan ardılı bu kadar bekletir. Kalmadıysa yok.
   opBekleme: z.record(z.string(), z.number().positive()).optional(),
 });

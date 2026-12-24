@@ -603,6 +603,7 @@ export function bitenAdimMaliyeti(c: PlanlamaCalismasi, s: Siparis): number | nu
     const id = `${s.id}.${o.k}`;
     if (!bitti[id]) continue;
     const ad = sayiOku(alan(D.opAdet, id)) ?? s.adet;
+    if (disKontrolIsi(D, { m: `@${o.fason ?? ''}`, fas: o.fason })) continue;
     if (o.fason) { const f = fasoncular(D).find((x) => x.id === o.fason); if (!f || f.fiyat === null) return null; t += f.fiyat * ad; continue; }
     const a = (o.tezgahlar ?? []).find((x) => D.tezgahlar.some((m) => m.id === x.id));
     const m = a ? D.tezgahlar.find((x) => x.id === a.id) : undefined;
@@ -623,6 +624,7 @@ export function katkiPayi(c: PlanlamaCalismasi, s: Siparis): number | null {
   const ops = planIsleri(c).filter((r) => r.job === s.id);
   if (!ops.length) return null;
   for (const r of ops) {
+    if (disKontrolIsi(D, r)) continue;
     if (r.fas) { const f = fasoncular(D).find((x) => `@${x.id}` === r.m); if (!f || f.fiyat === null) return null; t += f.fiyat * s.adet; continue; }
     const m = D.tezgahlar.find((x) => x.id === r.m);
     if (!m || m.ucret === null || m.ucret === undefined) return null;

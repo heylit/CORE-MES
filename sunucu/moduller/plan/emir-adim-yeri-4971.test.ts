@@ -19,7 +19,7 @@ const ROTALAR: Record<string, Alan[]> = {
 };
 const emir = (id: string, itemId = '50', a: Alan = {}): Alan => ({ id, no: `E-${id}`, itemId, qty: 4, start: '2026-10-19', due: '2026-11-20', priority: 2, note: '', status: 'serbest', ...a });
 const yer = (a: Alan): Alan => ({ fasonId: null, terminGun: null, stationId: null, setup: null, cycle: null, ...a });
-interface Durum { orders?: Alan[]; opYer?: Alan; opStatus?: Alan; rotalar?: Record<string, Alan[]>; emirGorunmez?: boolean; ekDurum?: Alan }
+interface Durum { orders?: Alan[]; opYer?: Alan; opBitenYer?: Alan; opStatus?: Alan; rotalar?: Record<string, Alan[]>; emirGorunmez?: boolean; ekDurum?: Alan }
 const kaynak = (d: Durum) => ({
   durum: {
     wcs: [{ id: '1', code: 'IM-1', name: 'Merkez', week: null, aktif: true }],
@@ -31,7 +31,7 @@ const kaynak = (d: Durum) => ({
     routes: Object.fromEntries(Object.entries(d.rotalar ?? ROTALAR).map(([id, steps]) => [id, { steps }])),
     routeRevs: Object.keys(d.rotalar ?? ROTALAR).map((id) => ({ id: `r${id}`, itemId: id, status: 'yururlukte' })),
     cal: { shifts: [{ id: '3', name: 'Gunduz', start: '08:00', end: '16:00', breaks: [] }], holidays: [] },
-    emirler: d.emirGorunmez ? null : { orders: d.orders ?? [emir('1')], opStatus: d.opStatus ?? {}, opProg: {}, opYer: d.opYer ?? {} },
+    emirler: d.emirGorunmez ? null : { orders: d.orders ?? [emir('1')], opStatus: d.opStatus ?? {}, opProg: {}, opYer: d.opYer ?? {}, ...(d.opBitenYer ? { opBitenYer: d.opBitenYer } : {}) },
     ...d.ekDurum,
   },
   ek: { takvim: { hafta: { 1: { 1: ['3'], 2: ['3'], 3: ['3'], 4: ['3'], 5: ['3'] } }, kisiVardiyasi: {} }, makineNotu: null, kisiGorevi: null },
@@ -270,5 +270,74 @@ describe('4971 K16: canlı planı dizen çözüm değişmez', () => {
     const gun = (i: number): number => { const f = D.fasoncular.find((x) => x.id === u.rota[i]!['fason'])!; assert.equal(f.hemen, true); return f.sureGun; };
     assert.deepEqual([gun(1), gun(2), gun(3)], [3, 2, 6]);
     assert.equal((u.rota[4]!['tezgahlar'] as Alan[])[0]!['id'], '300');
+  });
+});
+
+// 4984: biten adımın yeri ayrı alandadır (opBitenYer): plana girmez, maliyeti emirde işlendiği yerden sayılır.
+describe('4984: biten adımın maliyeti ve dış kontrolde geçen gün', () => {
+  const fiyatli = (): Alan => calisma({ D: { ...(calisma()['D'] as Alan),
+    tezgahlar: [['100', '10', 60], ['200', '20', 120], ['300', '30', 600]].map(([id, grup, ucret]) => ({ id, grup, ucret })), fasoncular: [{ id: '7', fiyat: 25 }] } });
+  interface Maliyet { mc: number; sc: number; fc: number; miss: string[] }
+  function maliyet(d: Durum): Maliyet {
+    const g = planGirdisi({ calisma: fiyatli(), kayit: KAYIT, kaynak: kaynak(d), bugun: '2026-10-19' });
+    assert.ok(g);
+    const m = motorYukle(), e = m.evaluate(m.schedule(g.st, 'dagit', null), g.st, null, false) as { J: Record<string, Maliyet> };
+    const { mc, sc, fc, miss } = JSON.parse(JSON.stringify(e.J['1'])) as Maliyet;
+    return { mc, sc, fc, miss: miss.filter((x) => x !== 'gelir') };
+  }
+  const bitti = { opStatus: { '1|root|1': 'tamam', '1|root|2': 'tamam' } };
+  const basta = { opStatus: { '1|root|1': 'tamam' } };
+
+  test('K1: fasona alınan adım bitince maliyet firma fiyatıyladır, sürerkenkiyle aynı', () => {
+    const surerken = maliyet({ ...basta, opYer: { '1|root|2': FASONDA } });
+    assert.deepEqual([surerken.fc, surerken.miss], [100, []]);
+    assert.deepEqual(maliyet({ ...bitti, opBitenYer: { '1|root|2': FASONDA } }), surerken);
+    assert.equal(maliyet(bitti).fc, 0, 'yer gelmezse reçetedeki tezgâh sayılır');
+  });
+
+  test('K2: istasyonu değişen adım bitince o istasyonun ücreti ve emrin süresi sayılır', () => {
+    const x = yer({ stationId: '30', setup: 6, cycle: 15 }), surerken = maliyet({ ...basta, opYer: { '1|root|2': x } }), sonra = maliyet({ ...bitti, opBitenYer: { '1|root|2': x } });
+    // OP10 ve OP30: 4 adet x 30 dk x 60 = 120'şer; OP20: 4 adet x 15 dk x 600 = 600, ayar 6 dk x 600 = 60.
+    assert.deepEqual([sonra.mc, sonra.sc], [840, 60]);
+    assert.deepEqual([surerken.mc, surerken.sc].map(Math.round), [840, 60]);
+  });
+
+  test('K3: biten dış kontrol adımı maliyete girmez, kârı bilinmez yapmaz', () => {
+    const x = yer({ kontrolDisi: true, terminGun: 4 });
+    assert.deepEqual(maliyet({ ...bitti, opBitenYer: { '1|root|2': x } }), { mc: 240, sc: 0, fc: 0, miss: [] });
+    const rotada = { rotalar: { ...ROTALAR, 50: [adim('50', 10, '10', 30), adim('50', 20, null, 0, { kontrolDisi: true, terminGun: 4 }), adim('50', 30, '10', 30)] } };
+    assert.deepEqual(maliyet({ ...bitti, ...rotada }), { mc: 240, sc: 0, fc: 0, miss: [] });
+  });
+
+  test('K4: adım bitince yalnız maliyet yeri taşınır; öteki adımlar ve plan değişmez', () => {
+    const surerken = kokpit({ ...basta, opYer: { '1|root|2': FASONDA } });
+    const yersiz = kokpit(bitti, surerken.S), r = kokpit({ ...bitti, opBitenYer: { '1|root|2': FASONDA } }, surerken.S);
+    assert.deepEqual(r.ops, yersiz.ops);
+    assert.equal('1.20' in r.ops, false);
+    assert.equal(r.S.dataVer, surerken.S.dataVer);
+  });
+
+  const DIS = (gecenGun?: number): Durum => ({ ...basta, opYer: { '1|root|2': yer({ kontrolDisi: true, terminGun: 4, ...(gecenGun === undefined ? {} : { gecenGun }) }) } });
+  const sure = (d: Durum, id = '1.20'): number => { const x = kokpit(d).ops[id]!; return x.C - x.S; };
+
+  test('K7, K8, K11: dış kontrolde geçen gün bekleme gününden düşer; aşınca bekleme kalmaz', () => {
+    assert.deepEqual([DIS(), DIS(3), DIS(4), DIS(9)].map((d) => sure(d)), [96, 24, 0, 0]);
+    assert.equal(sure({ ...basta, opYer: { '1|root|2': { ...FASONDA, gecenGun: 1 } } }), 48, 'fason adımın süresi değişmez');
+    const r = kokpit(DIS(3)).ops;
+    assert.ok(r['1.30']!.S < kokpit(DIS()).ops['1.30']!.S);
+  });
+
+  test('K9: geçen gün değişince plan eskimez, siparişin farkına yazılmaz', () => {
+    const bir = kokpit(DIS(1)), iki = kokpit(DIS(2), bir.S);
+    assert.equal(iki.S.dataVer, bir.S.dataVer);
+    assert.equal(JSON.stringify(iki.S.D).includes('gecen'), false);
+    assert.equal(iki.ops['1.20']!.C - iki.ops['1.20']!.S, 48);
+  });
+
+  test('K10: reçetede dış kontrol olan ve emirde değişmeyen adımda da düşer', () => {
+    const rotalar = { ...ROTALAR, 50: [adim('50', 10, '10', 30), adim('50', 20, null, 0, { kontrolDisi: true, terminGun: 4 }), adim('50', 30, '10', 30)] };
+    const r = kokpit({ ...DIS(3), rotalar });
+    assert.equal('adimYeri' in r.S.D.siparisler[0]!, false);
+    assert.equal(r.ops['1.20']!.C - r.ops['1.20']!.S, 24);
   });
 });

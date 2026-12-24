@@ -241,8 +241,8 @@ describe('recete-rota çok katmanlı emrin düğümleri (saf, 1476-D)', () => {
     assert.deepEqual(emirleriCevir([e]).opStatus, {});
   });
 
-  // Adımın emirdeki yeri kendi testindedir (4981); öteki testler onsuz karşılaştırır.
-  const yersiz = (e: EmirKaydi) => dugumleriCevir(e)?.map((d) => ({ ...d, adimlar: d.adimlar.map(({ yer: _y, ...a }) => a) }));
+  // Adımın emirdeki yeri kendi testlerindedir (4981, 4984); öteki testler onsuz karşılaştırır.
+  const yersiz = (e: EmirKaydi) => dugumleriCevir(e)?.map((d) => ({ ...d, adimlar: d.adimlar.map(({ yer: _y, bitenYer: _b, ...a }) => a) }));
 
   test('4981: bitmemiş düğüm adımı emirdeki yerini kökteki opYer ile aynı biçimde taşır; biten adım taşımaz', () => {
     const e = katmanliEmir();
@@ -265,6 +265,21 @@ describe('recete-rota çok katmanlı emrin düğümleri (saf, 1476-D)', () => {
       assert.deepEqual(kok, beklenen, 'kök adımla aynı kural');
     }
     assert.equal('yer' in emirleriCevir([e]).orders[0]!.dugumler!.find((d) => d.dugum === '0.1.1')!.adimlar[0]!, false, 'biten adım');
+  });
+
+  test('4984: açık emrin biten adımı yerini ayrı alanda taşır (kökte opBitenYer, düğümde bitenYer); biten ve iptal emrinki gönderilmez', () => {
+    const e = katmanliEmir(), kok = Math.max(...e.isEmirleri.map((i) => i.sira));
+    const biten = { ...e, isEmirleri: e.isEmirleri.map((i) => (i.sira === kok ? { ...i, durum: 'tamam' as const } : i.sira === 1 ? { ...i, kaynak: { tur: 'fason' as const, id: 9 }, terminGun: 2 } : i)) };
+    const c = emirleriCevir([biten]), adim = c.orders[0]!.dugumler!.find((d) => d.dugum === '0.1.1')!.adimlar[0]!;
+    assert.doesNotThrow(() => durumEmirlerSemasi.parse(c));
+    assert.deepEqual([adim.bitenYer?.fasonId, adim.bitenYer?.terminGun, 'yer' in adim], ['9', 2, false]);
+    const anahtarlar = Object.keys(c.opBitenYer!);
+    assert.ok(anahtarlar.length > 0);
+    assert.deepEqual(anahtarlar.filter((a) => a in c.opYer! || c.opStatus[a] !== 'tamam'), []);
+    for (const durum of ['bitti', 'iptal'] as const) {
+      const k = emirleriCevir([{ ...biten, durum }]);
+      assert.equal('opBitenYer' in k || k.orders[0]!.dugumler!.some((d) => d.adimlar.some((a) => 'bitenYer' in a)), false, durum);
+    }
   });
 
   test('1476-D: alt düğümler ürün, kök ve üst başına adet, tüketen üst adım ve adım eşlemesiyle gider', () => {

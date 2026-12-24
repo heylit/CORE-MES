@@ -38,17 +38,18 @@ const kisiTezgahKimligi = (id, g, ilk) => KISI_TEZGAH_ONEKI + id + (g == null ||
 const rotaOpNo = a => a.opNo > 0 ? a.opNo : a.seq;
 /* Bitmemiş adımların emirdeki yerleri, siparişin kimliği ve ürününün rotasındaki yeriyle: kök adım opYer'de (anahtar "emir|root|rotadaki
    sıra"), çok katmanlı emrin alt düğüm adımı düğümün adım listesinde (yer; onu yazmayan kayıtta yalnız fasonId ve terminGun) durur. Biten adım
-   yerinden sayılmaz. Düğüm adımı ürününün rotasında kaynakOpNo ile bulunur; bulunamayan adım listeye girmez. k rotaları verir (rotaAdimlari). */
-const emirAdimYerleri = (k, emirler) => {
+   yerinden sayılmaz. Düğüm adımı ürününün rotasında kaynakOpNo ile bulunur; bulunamayan adım listeye girmez. k rotaları verir (rotaAdimlari).
+   biten: bitmiş adımların işlendiği yer (opBitenYer, bitenYer); plana girmez, yalnız maliyeti oradan sayılır (engine.js bitenAdimMaliyeti). */
+const emirAdimYerleri = (k, emirler, biten = false) => {
   const l = [], urun = new Map();
   for (const o of (emirler && emirler.orders) || []) {
     urun.set(String(o.id), o.itemId);
     for (const d of o.dugumler || []) for (const x of d.adimlar || []) {
-      const y = x.durum === 'tamam' ? null : x.yer || (x.fasonId != null ? x : null), i = y ? rotaAdimlari(k, d.itemId).findIndex(t => rotaOpNo(t) === x.kaynakOpNo) : -1;
+      const y = biten ? x.bitenYer : x.durum === 'tamam' ? null : x.yer || (x.fasonId != null ? x : null), i = y ? rotaAdimlari(k, d.itemId).findIndex(t => rotaOpNo(t) === x.kaynakOpNo) : -1;
       if (i >= 0) l.push({ sid: dugumSipId(o, d.dugum), itemId: d.itemId, i, y });
     }
   }
-  for (const [anahtar, y] of Object.entries((emirler && emirler.opYer) || {})) {
+  for (const [anahtar, y] of Object.entries((emirler && (biten ? emirler.opBitenYer : emirler.opYer)) || {})) {
     const [sid, , sira] = anahtar.split('|');
     if (y) l.push({ sid, itemId: urun.get(sid), i: +sira - 1, y });
   }
@@ -387,7 +388,7 @@ function rrCevir(st) {
      Emir okunamadıysa alan çalışmadaki gibi kalır. */
   if (st.opYer) {
     const fark = {}, sipOf = new Map(siparisler.map(s => [String(s.id), s])), urunOf = new Map(urunler.map(u => [u.id, u]));
-    for (const { sid, i, y } of emirAdimYerleri(st, st)) {
+    for (const { sid, i, y } of [...emirAdimYerleri(st, st), ...emirAdimYerleri(st, st, true)]) {
       const s = sipOf.get(sid), u = s && urunOf.get(s.urun), adim = u && (u.rota || [])[i];
       const z = adim && emirAdimFarki(rotaAdimlari(st, s.urun)[i], adim, y);
       if (z) (fark[sid] = fark[sid] || {})[adim.k] = z;
@@ -614,9 +615,9 @@ function kolAraligi(kol, adimSayisi) {
 }
 /* Biten iş (inceleme 1): biten ve iptal emir plana girmez; biten adım motorda st.bitti ile düşer (ardılı onu beklemez). Kaynak sunucunun iş
    emri durumu (durum.emirler) ya da kayıttaki kopyası: { orders: [{ id, status }], opStatus: { "emir|root|sıra": durum } }. Sıra adımın
-   rotadaki yeridir (1'den, seq sırasıyla; iş emirleri rotadan bu sırayla açılır). Bütün adımı biten emir de düşer. */
-function tmiBitenler(emirler, D) {
-  const y = { siparis: {}, adim: {}, firma: {}, firmaKim: {}, ust: {}, kol: {}, kolDisi: {}, bekleKalan: {} };
+   rotadaki yeridir (1'den, seq sırasıyla; iş emirleri rotadan bu sırayla açılır). Bütün adımı biten emir de düşer. k: rotalar. */
+function tmiBitenler(emirler, D, k = null) {
+  const y = { siparis: {}, adim: {}, firma: {}, firmaKim: {}, ust: {}, kol: {}, kolDisi: {}, bekleKalan: {}, kontrolGecen: {} };
   if (!emirler || typeof emirler !== 'object') return y;
   for (const o of emirler.orders || []) if (o && (o.status === 'tamam' || o.status === 'iptal')) y.siparis[String(o.id)] = 1;
   /* 3511: bölünen emrin yeni partisi üst emrine bağlıdır (parentId); üst emrin adımına bildirilen bekleme partiye bu bağla geçer (ustBeklemesiUygula) */
@@ -663,6 +664,12 @@ function tmiBitenler(emirler, D) {
       if (l.length && !y.adim[`${s.id}.${a.k}`]) y.firmaKim[`${s.id}.${a.k}`] = l;
     });
   }
+  /* 4362: dış kontrolde geçen gün her okumada değişir; siparişin adım yeri farkına (D) yazılsa plan her sabah eskirdi */
+  const sip = Object.fromEntries(((D && D.siparisler) || []).map(s => [String(s.id), s]));
+  for (const { sid, i, y: x } of emirAdimYerleri(k, emirler)) {
+    const a = x.kontrolDisi && x.fasonId == null && +x.gecenGun > 0 && sip[sid] && ((urun[sip[sid].urun] || {}).rota || [])[i];
+    if (a) y.kontrolGecen[`${sid}.${a.k}`] = +x.gecenGun;
+  }
   return y;
 }
 /* Planın girdisinden biten işi düşürür (st yerinde değişir); biten yoksa st olduğu gibi kalır. Biten siparişin malzemesi tahmini eksik
@@ -683,6 +690,7 @@ function bitenUygula(st, b) {
   const kolVar = !!b.kolDisi && Object.keys(b.kolDisi).length > 0;
   if (Object.keys(b.adim).length) st.bitti = Object.assign({}, st.bitti || {}, b.adim);
   if (b.bekleKalan && Object.keys(b.bekleKalan).length) st.bekleKalan = Object.assign({}, st.bekleKalan || {}, b.bekleKalan);
+  if (b.kontrolGecen && Object.keys(b.kontrolGecen).length) st.kontrolGecen = b.kontrolGecen;
   if (kolVar) { st.kol = b.kol; st.kolDisi = b.kolDisi; }
   if (Object.keys(b.adim).length || kolVar) tmEksikYaz(st);
   if (b.ust && st.adimBekle && Object.keys(b.ust).length) ustBeklemesiUygula(st, b);
@@ -787,7 +795,7 @@ function sunucuKaydi(kayit, durum, D0, bugun) {
         /* 4498 D2: 4309 alt emrinin tüketen adımı (montaj bağı) */
         x.besleme ? { besleme: x.besleme } : {});
     });
-    k.opYer = e.opYer || {};
+    k.opYer = e.opYer || {}; k.opBitenYer = e.opBitenYer || {};
   }
   return k;
 }
@@ -1380,7 +1388,7 @@ function girdiKur(calisma, kayit, kaynak, bugun) {
   karar1650Goc(S);
   const kn = kaynak && kaynak.durum ? kaynak : null;
   /* biten iş motorun girdisinden düşer, sayfanın stOf'u gibi (zz31): sunucunun iş emri durumu, okunamadıysa kayıttaki kopyası */
-  const stBitenle = () => bitenUygula(stTamKur(S), tmiBitenler((kn && kn.durum.emirler) || k, S.D));
+  const stBitenle = () => bitenUygula(stTamKur(S), tmiBitenler((kn && kn.durum.emirler) || k, S.D, kn ? kn.durum : k));
   if (kn) {
     if (kaynakBirlestir(S.D, k, kn, bugun).length) S.dataVer = (+S.dataVer || 0) + 1;
     if (otoArizaGerekli(S, kn.durum.machines) && otoArizaUygula(S, kn.durum.machines, compile(stBitenle()))) S.dataVer = (+S.dataVer || 0) + 1;

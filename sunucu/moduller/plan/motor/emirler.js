@@ -64,6 +64,7 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   const st = g.st, D = g.S.D;
   /* Emrin adım yeri bu çözümde adım başına kurulan hatlarla girer (emirFasonlariniEkle, emirYerleriniEkle) */
   for (const s of [...(st.D.siparisler || []), ...(D.siparisler || [])]) delete s.adimYeri;
+  delete st.kontrolGecen;
   const simdi = tmiSaat(D, istek.simdi);
   if (simdi != null && simdi >= 0) st.now = simdi;
   /* 1408: arıza denemesindeki makine ufuk boyunca kapalı, kapalı gün denemesi tatil */

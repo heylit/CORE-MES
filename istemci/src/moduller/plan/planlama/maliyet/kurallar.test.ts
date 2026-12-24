@@ -285,6 +285,18 @@ describe('P3 saf hesaplar', () => {
     const ucretsiz = { ...yariBitti, D: { ...yariBitti.D, tezgahlar: yariBitti.D.tezgahlar.map((t) => ({ ...t, ucret: null })) } };
     expect(katkiPayi(ucretsiz, ucretsiz.D.siparisler[0]!)).toBeNull();
   });
+
+  it('4984: biten adım emirde işlendiği yerden sayılır; dış kontrol kalem eklemez, katkıyı bilinmez yapmaz', () => {
+    const yari = ornekCalisma({ plan: { dataVer: 1, ops: { 'S1.20': { id: 'S1.20', job: 'S1', m: '@F1', S: 10, C: 58, su: 0, run: 0, fas: true } }, J: { S1: { C: 58, T: 0 } } } });
+    const c = { ...yari, bitti: { 'S1.10': 1 } }, s = c.D.siparisler[0]!;
+    // Tornalama fasona alındı: 200 yerine 2 × 5 = 10.
+    expect(bitenAdimMaliyeti(c, { ...s, adimYeri: { 10: { tezgahlar: null, fason: 'F1' } } })).toBe(10);
+    const disKontrol = { ...s, adimYeri: { 10: { tezgahlar: null, fason: '~dis-kontrol' } } };
+    expect(bitenAdimMaliyeti(c, disKontrol)).toBe(0);
+    expect(katkiPayi(c, disKontrol)).toBe(960);
+    const planda = ornekCalisma({ plan: { dataVer: 1, ops: { 'S1.20': { id: 'S1.20', job: 'S1', m: '@~dis-kontrol', S: 10, C: 58, su: 0, run: 0, fas: true } }, J: { S1: { C: 58, T: 0 } } } });
+    expect(katkiPayi(planda, planda.D.siparisler[0]!)).toBe(970);
+  });
 });
 
 // 2653: sunucunun mesai tutarı kopyası bu tabloyla sınanır; tablo devir-heylit/2653/ORNEKLER.md ile aynıdır, biri değişirse öteki de değişir.
