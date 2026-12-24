@@ -297,3 +297,6 @@
 .tc-mk-ozet dt { color: var(--muted); }
 .tc-mk-ozet dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .tc-mk-ana .tc-tablo-kap[data-kaydir] tr[data-tur~="ozet"] > td { background: color-mix(in srgb, var(--panel-solid) 88%, var(--hazard)); }
+/* 4350: her kart tek satır boyunda; açan ve düzenleyen (5047) alt alta dursa da satırı büyütmez. */
+.tc-mk-ana .tc-kayit-izi { gap: 0; margin-block: calc(-1 * var(--b-1)); }
+.tc-mk-ana .tc-kayit-izi-satir { line-height: 1.2; }

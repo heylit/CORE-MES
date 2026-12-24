@@ -27,7 +27,7 @@ import { bellekteSirala, sayfaliListe } from '#cekirdek/liste.ts';
 import type { z } from 'zod';
 import { bildirimGonder, bildirimKapat, kararMetni } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
-import { kisiAdlari, kisiBayrakliMi } from '../kisiler/disari.ts';
+import { kayitIzleri, kisiAdlari, kisiBayrakliMi } from '../kisiler/disari.ts';
 import {
   katalogAnahtarCakismalari, katalogAnahtarZorunluMu, katalogOnayEksigi, katalogCakismaAlanlari, katalogKuralAnahtari, katalogKurallariGecerliMi, katalogYeniAnahtar, katalogGecisiDenetle, katalogGecmisiDenetle, katalogGecmisiniBas, katalogIcerigiDegistiMi, katalogSilinirMi,
   kartFirmaKodu, onekFirmaKodu, katalogIptalYetkiliMi, katalogHicOnaylanmadiMi, katalogKodDegisebilirMi, katalogYeniOnek, katalogFirmaKodu, katalogFirmaKoduTurleriGecerliMi, katalogKodOneki, katalogFirmaOneki, katalogOnayAkisiAcikMi, katalogStokKodu,
@@ -528,7 +528,11 @@ export async function katalogKartlariniGetir(
   const sonra = sorgu.sonra === undefined || (kalkma !== null && kalkmaSonradirMi(kalkma, sorgu.sonra)) ? null : sorgu.sonra;
   const liste = await sayfaliListe(sorgu, {
     say: () => s.katalogKartSayisi(db, sonra, gizli),
-    satirlar: (d) => s.katalogKartlari(db, sonra, gizli, d),
+    satirlar: async (d) => {
+      const satirlar = await s.katalogKartlari(db, sonra, gizli, d);
+      const izler = await kayitIzleri(db, satirlar);
+      return satirlar.map((k, i) => ({ kimlik: k.kimlik, no: k.no, kayit: k.kayit, surum: k.surum, ...(k.kayit === null ? {} : { iz: izler[i] }) }));
+    },
     sayfaBoyu: { varsayilan: 200, azami: 500 },
   });
   return { ...liste, an };

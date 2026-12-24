@@ -41,9 +41,10 @@ const LISTEDEKILER = `(${DEGISENLER} OR no = ANY($2::int[]))`;
 
 export function katalogKartlari(
   db: Db, sonra: string | null, gizli: readonly number[], d: Dilim,
-): Promise<{ kimlik: string; no: number; kayit: Record<string, unknown> | null; surum: number }[]> {
+): Promise<{ kimlik: string; no: number; kayit: Record<string, unknown> | null; surum: number; acanId: number; acilis: string; duzenleyenId: number; duzenleme: string }[]> {
   return db.sorgu(
-    `SELECT kimlik, no, CASE WHEN onay_durumu = 'iptal' OR no = ANY($2::int[]) THEN NULL ELSE kayit END AS kayit, surum
+    `SELECT kimlik, no, CASE WHEN onay_durumu = 'iptal' OR no = ANY($2::int[]) THEN NULL ELSE kayit END AS kayit, surum,
+            acan_kisi_id AS "acanId", ${zamanMetni('acilma')} AS acilis, guncelleyen_kisi_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme
        FROM malzeme_katalog_karti WHERE ${LISTEDEKILER} ORDER BY no LIMIT $3 OFFSET $4`,
     [sonra, [...gizli], d.sinir, d.atla],
   );

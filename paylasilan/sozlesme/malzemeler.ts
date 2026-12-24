@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { listeCevapSemasi, sayfaSorguAlanlari, siralamaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { surumSemasi } from '../surum.ts';
@@ -108,7 +109,8 @@ export const katalogKartiKaydetCevabi = z.object({ id: z.string(), stok_kodu: z.
 export const katalogKartlariSorgusu = z.object({ ...sayfaSorguAlanlari, sonra: zamanSemasi.optional() });
 export const katalogKartlariCevabi = listeCevapSemasi(
   // `no`: kartın sayı kimliği; köprü öteki modüllerin uçlarına kartı bununla sorar (satın almanın kg fiyatı).
-  z.object({ kimlik: z.string(), no: z.number().int(), kayit: katalogNesnesi.nullable(), surum: z.number().int() }),
+  // `iz` (5047): açan ve son düzenleyen; gövdesiz (iptal) satırda yoktur.
+  z.object({ kimlik: z.string(), no: z.number().int(), kayit: katalogNesnesi.nullable(), surum: z.number().int(), iz: kayitIziSemasi.optional() }),
 ).extend({ an: zamanSemasi });
 export const katalogKimlikCevabi = z.object({ id: z.string() });
 // 3747: katalog kodu önek başına sayaç; sonSira o önekte verilen son sıradır (Logo'da dolu diye atlanan sıra da sayılır).
