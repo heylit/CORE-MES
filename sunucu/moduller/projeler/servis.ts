@@ -18,7 +18,7 @@ import { GENEL_PROJE_EKI, MUSTERI_FIRMASI_ZORUNLU, MUSTERI_KATEGORISI, PROJE_KOD
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import { firmaKoduSecimi, numaraAl, sabitNumara } from '../ayarlar/disari.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
-import { bildirimGonder, bildirimKapat, enYuksekKademeler } from '../bildirim/disari.ts';
+import { bildirimGonder, bildirimKapat, kararMetni, enYuksekKademeler } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { kisiAdlari, kisiSecenekleri as kisiListesi, kisininRolleri, rolSecenekleri as rolListesi, rollerdekiKisiler } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAra, firmaKisaltmasi, firmaOzeti, firmaVarMi } from '../musteri-tedarikci/disari.ts';
@@ -684,6 +684,14 @@ export async function gorevGeriGonder(db: Db, kullanici: Kullanici, gorevId: num
   await sorgular.gorevOlayiEkle(db, gorevId, 'geri', k.kisiId, g.gerekce);
   await bildirimKapat(db, { tur: 'projeler.gorev-kontrol-bekliyor', kaynakKimlik: String(gorevId) });
   await atamaBildir(db, mevcut.proje_id, [{ sorumluKisiId: mevcut.sorumlu_kisi_id, yapanRolId: null }], k.kisiId, gorevId);
+  // 5046: "görev atandı" sorumluya işi döndürür; nedenini görevi bitiren öğrenir (role atanmış görevde de).
+  const bitiren = (await sorgular.sonBitirenler(db, [gorevId])).get(gorevId)?.kisiId ?? null;
+  if (bitiren !== null) {
+    await bildirimGonder(db, {
+      tur: 'projeler.gorev-geri-gonderildi', kayitNo: null, baslik: 'Proje görevin geri gönderildi', metin: kararMetni(mevcut.ad, g.gerekce), yol: `/proje-gorevlerim/${String(gorevId)}`,
+      kaynakKimlik: `gorev-${String(gorevId)}`, kisiler: [bitiren], haric: k.kisiId,
+    });
+  }
   return gorevAyrintisi(db, kullanici, gorevId);
 }
 

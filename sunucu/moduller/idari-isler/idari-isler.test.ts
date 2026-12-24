@@ -205,6 +205,15 @@ describe('idari-isler tesis talepleri (gerçek PostgreSQL, gerçek giriş)', () 
     const r = await komut(idari, t, 'reddet', { neden: 'Makine arızası; bakıma bildirin.' });
     assert.equal(r.statusCode, 200, r.body);
     assert.deepEqual([r.json<TalepCevabi>().talep.durum, r.json<TalepCevabi>().talep.sonucNotu], ['reddedildi', 'Makine arızası; bakıma bildirin.']);
+    // 5046: ret talebi açana nedeniyle düşer; reddeden, 400 alan istek ve onaya dönmeyen adımlar (kapatma, geri çekme) haber bırakmaz.
+    const haberler = (kaynak: number) => o().vt.sorgu<{ kisi_id: number; metin: string; yol: string }>(
+      "SELECT kisi_id, metin, yol FROM bildirim_kaydi WHERE tur = 'idari-isler.talep-reddedildi' AND tekil_anahtar LIKE '%' || $1", [`:${kaynak}`]);
+    const [h, ...baska] = await haberler(t.id);
+    assert.deepEqual([h?.kisi_id, h?.yol, baska.length], [personel.id, '/idari-isler/taleplerim', 0]);
+    assert.match(h?.metin ?? '', /Neden: Makine arızası; bakıma bildirin\.$/);
+    const cekilen = await talepAc();
+    assert.equal((await komut(personel, cekilen, 'geri-cek')).statusCode, 200);
+    assert.deepEqual(await haberler(cekilen.id), []);
   });
 
   test('IDR-03: açan yeni talebini geri çeker; başkası çekemez (404), üstlenilmiş talep geri çekilmez (422)', async () => {

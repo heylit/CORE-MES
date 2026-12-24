@@ -1542,6 +1542,9 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
       }
     });
 
+    const istekHaberleri = (id: number) => o().sahip.sorgu<{ kisi_id: number; tur: string; metin: string | null; yol: string }>(
+      "SELECT kisi_id, tur, metin, yol FROM bildirim_kaydi WHERE tur LIKE 'smartes.devreye-%' AND tekil_anahtar LIKE '%' || $1", [`:${String(id)}`]);
+
     test('T38 (kabul 11): istek hiçbir satır yazmaz; hazırlayan onaylayamaz ve reddedemez; ikinci kişi hazırlayanın seçimini görür ve yazar, iz iki kişiyi de taşır', async () => {
       const u = await kendiUrunu('ORN-I-1');
       const e = await al('ORN-I1', u.kod, DUZ);
@@ -1566,8 +1569,10 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
       await kaldi(onayla(e, id, c.ayarci), 403, DEVREYE_YALNIZ_YONETICI);
       await kaldi(istekte(e, id, 'reddet', { gerekce: 'ORN' }, c.ayarci), 403, DEVREYE_YALNIZ_YONETICI);
       await kaldi(istekAc(e, g, c.ayarci), 403, DEVREYE_YALNIZ_YONETICI);
+      assert.deepEqual(await istekHaberleri(id), [], '5046: 403 haber bırakmaz');
       const r = await onayla(e, id);
       assert.equal(r.statusCode, 200, r.body);
+      assert.deepEqual(await istekHaberleri(id), [{ kisi_id: yoneticiId, tur: 'smartes.devreye-onaylandi', metin: null, yol: `/smartes/devreye-alma/${String(e.id)}` }]);
       assert.deepEqual([await stokta(u.hm), await stokta(u.urun), (await onizle(e)).adimlar[0]?.core], [35, 20, 120]);
       const [k] = await kayitlari(e);
       assert.deepEqual([k?.id, k?.onayli, k?.hazirlayanAd, k?.kisiAd, k?.gerekce], [(r.json() as { id: number }).id, true, 'ORN yönetici', 'ORN onaycı', 'ORN hazırlayanın gerekçesi']);
@@ -1588,11 +1593,13 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
       await kaldi(istekAc(e, await govde(e)), 409, DEVREYE_ISTEK_VAR);
       assert.equal((await istekte(e, ilk, 'reddet', { gerekce: ' ' })).statusCode, 400);
       assert.equal((await istekte(e, ilk, 'reddet', { gerekce: 'ORN adet yanlış' })).statusCode, 200);
+      assert.deepEqual((await istekHaberleri(ilk)).map((h) => [h.kisi_id, h.tur, h.metin]), [[yoneticiId, 'smartes.devreye-reddedildi', 'Neden: ORN adet yanlış']]);
       const ret = await onizle(e);
       assert.deepEqual([ret.istek, ret.sonRet?.kisiAd, ret.sonRet?.neden], [null, 'ORN onaycı', 'ORN adet yanlış']);
       const ikinci = await istegi(e);
       assert.equal((await onizle(e)).sonRet, null);
       assert.equal((await istekte(e, ikinci, 'geri-cek', {}, c.yazan)).statusCode, 200);
+      assert.deepEqual(await istekHaberleri(ikinci), [], 'geri çekme karar değildir');
       assert.equal((await onizle(e)).sonRet, null, 'sonraki istekten önceki ret eskimiştir');
       await kaldi(onayla(e, ikinci), 409, DEVREYE_ISTEK_KAPANDI);
       const id = await istegi(e);

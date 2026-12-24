@@ -11,7 +11,7 @@ import type {
   BelgeSatiri, KararGovdesi, KararHedefi, KonfigurasyonCevabi, ParcaRevizyonlariCevabi, MusteriOnayiGovdesi, OgeTuru, OlayListeCevabi, OlaylarSorgusu, ParcaAdaylariCevabi, RaporCevabi, GeriCekGovdesi,
   RaporSorgusu, SeriListeCevabi, SerilerSorgusu, SiniflandirGovdesi, SonUrunlerCevabi, TalepAcGovdesi, TalepCevabi, TalepListeCevabi, TaleplerSorgusu, YayinlaGovdesi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
+import { bildirimGonder, bildirimKapat, kararMetni } from '../bildirim/disari.ts';
 import { kisiAdlari, kisilerinRolIslemleri, kisininRolleri } from '../kisiler/disari.ts';
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemelerinParcaCizimleri, malzemeninModelRevizyonlari, malzemeninTeknikResimleri, type ModelRevizyonu } from '../belge-merkezi/disari.ts';
@@ -167,6 +167,22 @@ export async function etkiAnalizi(db: Db, kullanici: Kullanici, id: number, suru
   return talepCevabi(db, id);
 }
 
+// 5046: talebin sonucu açana (müşteri onayı gerekiyorsa o gelince), yayının sonucu emri yayına en son gönderene.
+async function talepSonucunuBildir(db: Db, kullanici: Kullanici, t: { id: number; no: string; baslik: string; acanKisiId: number }, sonuc: 'onaylandi' | 'reddedildi', neden: string | null): Promise<void> {
+  await bildirimGonder(db, {
+    tur: `degisiklik-yonetimi.talep-${sonuc}`, kayitNo: t.no, baslik: `${sonuc === 'onaylandi' ? 'Onaylanan' : 'Reddedilen'} değişiklik talebi: ${t.no}`, metin: kararMetni(t.baslik, neden),
+    yol: `/degisiklik-yonetimi/degisiklikler/talepler/${String(t.id)}`, kaynakKimlik: String(t.id), kisiler: [t.acanKisiId], haric: kullanici.id,
+  });
+}
+async function yayinSonucunuBildir(db: Db, kullanici: Kullanici, e: { id: number; no: string; baslik: string }, sonuc: 'yayinlandi' | 'geri-gonderildi', neden: string | null): Promise<void> {
+  const gonderen = (await s.emirGecmisi(db, e.id)).findLast((x) => x.olay === 'yayina_gonderildi')?.kisiId;
+  if (gonderen === undefined) return;
+  await bildirimGonder(db, {
+    tur: `degisiklik-yonetimi.emir-${sonuc}`, kayitNo: e.no, baslik: `${sonuc === 'yayinlandi' ? 'Yayınlanan' : 'Geri gönderilen'} değişiklik emri: ${e.no}`, metin: kararMetni(e.baslik, neden),
+    yol: `/degisiklik-yonetimi/degisiklikler/emirler/${String(e.id)}`, kaynakKimlik: String(e.id), kisiler: [gonderen], haric: kullanici.id,
+  });
+}
+
 export async function ccbKarari(db: Db, kullanici: Kullanici, id: number, g: CcbGovdesi): Promise<TalepCevabi> {
   const t = await talepAdimi(db, id, g.surum, 'ccb');
   if (kendiTalebiMi(t.acanKisiId, kullanici.id)) throw yetkiYok('Görevler ayrılığı: talebi açan kişi kendi talebine CCB kararı veremez.');
@@ -178,6 +194,7 @@ export async function ccbKarari(db: Db, kullanici: Kullanici, id: number, g: Ccb
     await talepYaz(db, t, g.surum, { durum: 'reddedildi' });
     await s.gecmisEkle(db, { talepId: id, olay: 'ccb_ret', kisiId: kullanici.id, imzaAnlami: imza('ccb_ret'), aciklama, ozet: 'CCB reddetti' });
     await s.olayEkle(db, { tur: 'talep_reddedildi', ilgili: null, kayitNo: t.no, alanlar: { gerekce: aciklama } });
+    await talepSonucunuBildir(db, kullanici, t, 'reddedildi', aciklama);
     return talepCevabi(db, id);
   }
   const musteri = musteriOnayiIstenirMi(t.sinif, t.etki.musteriOnayiGerekir);
@@ -187,6 +204,7 @@ export async function ccbKarari(db: Db, kullanici: Kullanici, id: number, g: Ccb
     ozet: musteri ? 'CCB onayladı. Müşteri onayı gerekiyor.' : 'CCB onayladı.',
   });
   if (musteri) await s.olayEkle(db, { tur: 'musteri_onayi_istendi', ilgili: null, kayitNo: t.no, alanlar: { sinif: t.sinif } });
+  else await talepSonucunuBildir(db, kullanici, t, 'onaylandi', null);
   return talepCevabi(db, id);
 }
 
@@ -210,6 +228,7 @@ export async function musteriOnayi(db: Db, kullanici: Kullanici, id: number, g: 
     talepId: id, olay: 'musteri_onayi', kisiId: kullanici.id, imzaAnlami: imza('musteri_onayi'), aciklama: g.aciklama ?? null,
     ozet: `Müşteri onayı kaydedildi: ${g.referans}`,
   });
+  await talepSonucunuBildir(db, kullanici, t, 'onaylandi', null);
   return talepCevabi(db, id);
 }
 
@@ -461,6 +480,7 @@ export async function geriGonder(db: Db, kullanici: Kullanici, id: number, g: Ge
   const e = await emirAdimi(db, id, g.surum, 'geriGonder');
   await emirYaz(db, e, g.surum, { durum: 'revizyon_hazirlaniyor' });
   await emirGecmisiYaz(db, id, kullanici.id, 'geri_gonderildi', 'Düzeltme için hazırlığa geri gönderildi', g.aciklama);
+  await yayinSonucunuBildir(db, kullanici, e, 'geri-gonderildi', g.aciklama);
   return emirCevabi(db, id, kullanici);
 }
 
@@ -535,6 +555,7 @@ export async function yayinla(
   const ecnBolumleri = ECN_BOLUMLERI.filter((b) => secilen.includes(b) || zorunlu.includes(b));
   await s.ecnTeyitleriAc(db, id, ecnBolumleri);
   await ecnBildirimleriAc(db, e, ecnBolumleri, kullanici.id);
+  await yayinSonucunuBildir(db, kullanici, e, 'yayinlandi', null);
   const durum = emirIlerler('karar', bekleyenKarar === 0, bekleyenFai === 0);
   await emirYaz(db, e, g.surum, {
     durum,

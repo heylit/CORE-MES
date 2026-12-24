@@ -96,6 +96,18 @@ describe('3478 olay anahtarı (gerçek PostgreSQL)', () => {
     assert.equal(await gonder({ ...olay, tur: 'malzemeler.kart-onaylandi', kisiler: [operatorId], haric: operatorId }), 0);
     assert.deepEqual(await satirlar('malzemeler.kart-onaylandi'), []);
     assert.equal(await kuyruk(), once);
+    // Bildirim yönetimi'nde seçilmiş alıcı olay kapalıyken almaz, açılınca alır.
+    const secili = ['malzemeler.kart-onaylandi', 'siparisler.siparis-onaylandi'] as const;
+    await o().sahip.sorgu('INSERT INTO bildirim_tur_ayari (tur, degistiren_kisi_id) SELECT t, $1 FROM unnest($2::text[]) t ON CONFLICT DO NOTHING', [yoneticiId, [...secili]]);
+    await o().sahip.sorgu('INSERT INTO bildirim_tur_kisisi (tur, kisi_id) SELECT t, $1 FROM unnest($2::text[]) t', [yoneticiId, [...secili]]);
+    for (const tur of secili) {
+      await gonder({ tur, kayitNo: null, baslik: 'Sonuç', yol: null, kaynakKimlik: 'e1', kisiler: [operatorId] });
+      assert.deepEqual((await satirlar(tur)).map((s) => s.kisi_id), [operatorId], tur);
+      await o().sahip.sorgu('INSERT INTO bildirim_olay_acik (tur, acik, degistiren_id) VALUES ($1, true, $2)', [tur, yoneticiId]);
+      await gonder({ tur, kayitNo: null, baslik: 'Sonuç', yol: null, kaynakKimlik: 'e2', kisiler: [operatorId] });
+      assert.equal((await satirlar(tur)).length, 3, `${tur}: açıkken seçilen de alır`);
+    }
+    await o().sahip.sorgu('DELETE FROM bildirim_olay_acik WHERE tur = ANY($1)', [[...secili]]);
   });
 
   test('anahtar açılınca olay gider; eski sürümle 409; ayar işlemi olmayan 403; toplu kapatma', async () => {

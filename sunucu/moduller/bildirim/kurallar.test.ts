@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { BILDIRIM_BASLIK_EN_COK, BILDIRIM_METIN_EN_COK, BILDIRIM_TUR_ANAHTARLARI } from '#paylasilan/sozlesme/bildirim.ts';
+import { ONAY_OLAYLARI } from '../../../istemci/src/moduller/ayarlar/bildirim-ne-zaman.ts';
+import { BILDIRIM_BASLIK_EN_COK, BILDIRIM_METIN_EN_COK, BILDIRIM_TUR_ANAHTARLARI, BILDIRIM_TURLERI, turSinifi, type BildirimTuru, type BildirimTuruTanimi } from '#paylasilan/sozlesme/bildirim.ts';
 import {
+  kararMetni,
   alicilariSec, ekAlicilariEkle, olayYazimi, epostaSecilebilir, hemenMi, kaynakModulu, kuyrukSablonu, metniHazirla, olmayanKimlikler, otomatikGosterim, otomatikOrtadaMi, varsayilanMi, tekilAnahtar, YAYIN_ONEMI,
   yayinAlicilari, yayiniGorurMu, yayinZamaniHatasi, yolTureUyar,
 } from './kurallar.ts';
@@ -161,6 +163,28 @@ test('BIL-17: türün gösterim ayarı varsayılanın yerine geçer; varsayılan
   assert.equal(varsayilanMi({ onem: 'bilgi' }, { ortada: false, onayIstenir: true }), false);
   assert.deepEqual(otomatikGosterim({ onem: 'bilgi', onayIstenir: true }, null), { ortada: false, onayIstenir: true });
   assert.equal(varsayilanMi({ onem: 'bilgi', onayIstenir: true }, { ortada: false, onayIstenir: true }), true);
+});
+
+test('5046: ekrandaki "kapalıyken de düşer" listesi sunucunun yazdığıyla aynıdır; onay sonucu kayda bağlı bilgidir', () => {
+  const turler = Object.entries(BILDIRIM_TURLERI) as [BildirimTuru, BildirimTuruTanimi][];
+  const sonuclar = turler.filter(([, t]) => t.onaySonucu === true).map(([t]) => t);
+  assert.ok(sonuclar.length > 0);
+  assert.deepEqual(turler.filter(([t, x]) => x.onaySonucu === true && (x.alanIslemler.length > 0 || turSinifi(t) !== 'bilgi')), []);
+  assert.deepEqual([...ONAY_OLAYLARI].filter((t) => turSinifi(t as BildirimTuru) !== 'gorev').sort(), [...sonuclar].sort());
+});
+
+test('5046: uzun neden kesilir, kayıt adı kalır', () => {
+  const m = metniHazirla('Reddedildi', kararMetni('S-1', `satır\n${'x'.repeat(BILDIRIM_METIN_EN_COK * 2)}`)).metin ?? '';
+  assert.ok(m.length <= BILDIRIM_METIN_EN_COK);
+  assert.match(m, /^S-1 · Neden: satır/);
+});
+
+test('5046: karar metni kaydı ve nedeni birleştirir; boş neden yazılmaz', () => {
+  assert.equal(kararMetni('S-1', ' Fiyat yüksek '), 'S-1 · Neden: Fiyat yüksek');
+  assert.equal(kararMetni('S-1', '  '), 'S-1');
+  assert.equal(kararMetni('S-1'), 'S-1');
+  assert.equal(kararMetni(null, 'Fiyat yüksek'), 'Neden: Fiyat yüksek');
+  assert.equal(kararMetni(null, null), null);
 });
 
 describe('ek alıcı (3597 a)', () => {
