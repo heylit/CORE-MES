@@ -1451,6 +1451,12 @@ async function ustekiOncekiAdim(db: Db, isEmriId: number): Promise<number | null
   }
   return null;
 }
+// 5067: kabul edilen hatalı parça, kalite kararı adımının değil hatalı adımın yerinde durur; adım kolda, hatalı adım üst emirde olabilir.
+async function parcaninDurduguAdim(db: Db, isEmriId: number | null): Promise<number | null> {
+  let id = isEmriId;
+  for (let hatali = id; hatali !== null; hatali = await s.kararAdimininHatalisi(db, hatali)) id = hatali;
+  return id;
+}
 async function fasonDurumuOku(db: Db, e: UstEmirSatiri, hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri): Promise<FasonDurumu> {
   const ozetler = fasonOzeti(await s.fasonHareketleriGetir(db, [isEmri.id]));
   const gkk = hepsi.filter((i) => i.sira > isEmri.sira).sort((a, b) => a.sira - b.sira)[0];
@@ -1482,7 +1488,7 @@ export async function fasonBaglami(db: Db, emirId: number, isEmriId: number, don
   const onceki = oncekiAdim(hepsi, isEmri);
   const durum = await fasonDurumuOku(db, e, hepsi, isEmri);
   const sonraki = hepsi.filter((i) => i.sira > isEmri.sira && i.tur === 'rota').sort((a, b) => a.sira - b.sira)[0];
-  return { e, isEmri, hepsi, durum, oncekiIsEmriId: onceki?.id ?? await ustekiOncekiAdim(db, isEmriId), sonraki, yol: await emrinFasonYolu(db, e.kontrolModeli, hepsi, isEmri, sonraki) };
+  return { e, isEmri, hepsi, durum, oncekiIsEmriId: await parcaninDurduguAdim(db, onceki?.id ?? await ustekiOncekiAdim(db, isEmriId)), sonraki, yol: await emrinFasonYolu(db, e.kontrolModeli, hepsi, isEmri, sonraki) };
 }
 
 // 3708 tablosu 'eski' emirde rotadaki kontrol türünden; 4298 'rota' emirde kontrol türü okunmaz, dönüşün kalitesi fasonun dış kontrol ardılından.
