@@ -149,6 +149,10 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
     assert.equal(bilinenAcik({ kural: 'K5', yer: 'emir 4, HM-BNZ-00001, IST-8, statü OP 20' }, kol)?.kart, 4979);
     assert.equal(bilinenAcik({ kural: 'K5', yer: 'emir 3, HM-BNZ-00001, IST-7, lot LT-000006, statü OP 10' }, kol)?.kart, 4980);
     assert.equal(bilinenAcik({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, serbest' }, kol), null);
+    const karar = new Set(['hatali-ayir', 'hatali-karar', 'bitir']);
+    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'her operasyonda sağlam sayım' }, karar)?.kart, 4988);
+    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, karar), null);
+    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'her operasyonda sağlam sayım' }, new Set(['bitir'])), null);
     for (const d of kayitliDiziler()) {
       const b = bilinenAcik(d, new Set(d.dizi.map((a) => a.islem)), d.kart);
       assert.ok(b === null || String(b.kart) === d.kart, `${d.ad}: kapanmış ${String(d.kart)} başka kartın arkasında kalır`);
