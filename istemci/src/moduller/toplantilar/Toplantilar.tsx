@@ -63,7 +63,9 @@ const SIRA_DEGERLERI = { zaman: (t: ToplantiOzeti) => t.baslangic };
 const turaUyar = (t: ToplantiOzeti, cip: TurCipi): boolean =>
   cip === 'hepsi' ? true : cip === 'serbest' ? t.ilgililer.length === 0 : t.ilgililer.some((i) => i.tur === cip);
 
-function turCipleri(toplantilar: readonly ToplantiOzeti[]): TabloSuzgeci[] {
+// İptal edilen toplantı listede üstü çizili kalır ama yaklaşan sayısına girmez (TOP-5).
+function turCipleri(hepsi: readonly ToplantiOzeti[], kapsam: ToplantiKapsami): TabloSuzgeci[] {
+  const toplantilar = kapsam === 'yaklasan' ? hepsi.filter((t) => t.durum !== 'iptal') : hepsi;
   const say = (c: TurCipi) => toplantilar.filter((t) => turaUyar(t, c)).length;
   return [
     { deger: 'hepsi', baslik: `Tümü (${String(toplantilar.length)})` },
@@ -89,7 +91,7 @@ export function Toplantilar({ kapsam: verilen, kok = '/toplantilar', yeni = fals
   });
   const [cip, cipYaz] = useState<TurCipi>('hepsi');
   const tumu = liste.data?.toplantilar;
-  const cipler = useMemo(() => turCipleri(tumu ?? []), [tumu]);
+  const cipler = useMemo(() => turCipleri(tumu ?? [], kapsam), [tumu, kapsam]);
   // Seçili türde toplantı kalmadıysa (kapsam değişti) çip "Tümü"ne düşer.
   const etkinCip: TurCipi = cipler.some((c) => c.deger === cip) ? cip : 'hepsi';
   const turlu = useMemo(() => (tumu ?? []).filter((t) => turaUyar(t, etkinCip)), [tumu, etkinCip]);

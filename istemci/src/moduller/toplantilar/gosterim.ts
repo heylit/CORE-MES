@@ -19,6 +19,8 @@ export function zamanMetni(baslangic: string, bitis: string): string {
   return `${gunMetni(gun)} ${GUNLER[new Date(`${gun}T12:00:00Z`).getUTCDay()] ?? ''} ${saati(baslangic)}-${saati(bitis)}`;
 }
 
+export const saatAraligi = (baslangic: string, bitis: string): string => `${saati(baslangic)}-${saati(bitis)}`;
+
 // Formdaki tesis günü ve saati ISO zamana çevrilir (sunucu saat dilimli zaman ister).
 export function anOlustur(tarih: string, saat: string): string {
   const [s, d] = saat.split(':').map(Number);
