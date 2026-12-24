@@ -513,6 +513,22 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
       assert.deepEqual([c.statusCode, uyari(c).kip], [409, 'uyar'], 'karttan ekleme de sormadan yürürlüğe almaz');
     });
 
+    // Kart açılışında dosyalar arka arkaya gider, soracak ekran yoktur: ikinci resim taslak kalır, revizyon notu ve aynı antetli yükleme kayıtta ayrılır.
+    const acilis = await kartAc();
+    const birinci = await resimEkle(acilis, { antetRev: '00', acilis: true });
+    assert.equal(birinci.revizyonlar[0]?.durum, 'yayinda');
+    await ayarliyken('teknik-resim', 'uyar', async () => {
+      const cevap = await yaz('sistem', `/cizimler/malzemeler/${acilis}/belge-ekle`, { ad: 'Deneme ikinci', tur: 'teknik-resim', ozet: await resimYukle(), dosyaAdi: 'c.pdf', acilis: true });
+      assert.equal(cevap.statusCode, 200, cevap.body);
+      const ikinciResim = (cevap.json() as { belgeler: { id: number; revizyonlar: { durum: string }[] }[] }).belgeler.find((x) => x.id !== birinci.id);
+      assert.deepEqual([ikinciResim?.revizyonlar.map((r) => r.durum), await halleri(acilis)], [['taslak'], []]);
+    });
+    assert.equal((await resimRevizyonu(acilis, birinci, { antetRev: '00', not: 'Deneme notu' })).statusCode, 200);
+    assert.deepEqual((await kayit(await tekKayit(acilis))).degisenler.satirlar, [
+      { yer: null, alan: 'Teknik resim', eski: 'Revizyon 00 (yükleme A)', yeni: 'Revizyon 00 (yükleme B)' },
+      { yer: null, alan: 'Revizyon notu', eski: null, yeni: 'Deneme notu' },
+    ]);
+
     // Bağlama: resmi olan parçaya başka parçanın yayındaki resmi.
     const [ikinci, ucuncu] = [await kartAc(), await kartAc()];
     const kaynak = await resimEkle(ikinci);
