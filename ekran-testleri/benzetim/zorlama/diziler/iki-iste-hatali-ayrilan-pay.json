@@ -1,0 +1,8 @@
+{
+  "tohum": 486212, "surum": "9eb5bcce1", "kart": "4980", "kural": "K5", "yer": "emir 3, HM-BNZ-00001, IST-8, lot LT-000006, statü OP 20", "bitir": true,
+  "dizi": [
+    {"islem":"baslat","secim":[0,0,0,0]},
+    {"islem":"baslat","secim":[1,0,0,0]},
+    {"islem":"hatali-ayir","secim":[1,0,0,0]}
+  ]
+}

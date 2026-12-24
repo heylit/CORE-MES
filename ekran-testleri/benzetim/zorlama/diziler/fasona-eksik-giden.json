@@ -1,0 +1,10 @@
+{
+  "tohum": 2, "surum": "e0f780db9", "kart": "4757", "kural": "K7", "yer": "emir 1, OP 20", "bitir": false,
+  "dizi": [
+    {"islem":"baslat","secim":[0,0,0,0]},
+    {"islem":"say-saglam","secim":[0,0,0,0]},
+    {"islem":"kismi-fason","secim":[0,0,0,0]},
+    {"islem":"bitir","secim":[0,0,0,0]},
+    {"islem":"fasona-gonder","secim":[0,0,0,0]}
+  ]
+}
