@@ -84,10 +84,10 @@ test('CZ-15 kare başına 64 KiB, toplam 512 KiB ve yalnız PNG, JPEG ya da WEBP
   assert.equal(onizlemeBoyutReddi([png(10), { tur: 'jpeg', boyut: 10 }, { tur: 'webp', boyut: 10 }]), null);
   assert.equal(onizlemeBoyutReddi([png(10), { tur: 'pdf', boyut: 10 }]), 'onizlemeKareTuru');});
 
-test('CZ-18 malzeme kartından foto ve teknik resim doğrudan yayına girer (1991 b), 3B model taslak', () => {
-  assert.equal(malzemedenYayinda('fotograf'), true);
-  assert.equal(malzemedenYayinda('teknik-resim'), true);
-  assert.equal(malzemedenYayinda('3b-model'), false);
+test('CZ-18 malzeme kartından foto doğrudan yayına girer, teknik resim yalnız yayınlayabilende (4951 a), 3B model taslak', () => {
+  const turler = ['fotograf', 'teknik-resim', '3b-model'] as const;
+  assert.deepEqual(turler.map((t) => malzemedenYayinda(t, false)), [true, false, false]);
+  assert.deepEqual(turler.map((t) => malzemedenYayinda(t, true)), [true, true, false]);
   assert.deepEqual(IZINLI_DOSYA_TURLERI.fotograf, ['png', 'jpeg', 'webp']);
 });
 

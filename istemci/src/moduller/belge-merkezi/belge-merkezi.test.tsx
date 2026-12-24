@@ -1128,9 +1128,9 @@ describe('cizimler malzeme resmini yeniden üretme (4365)', () => {
   });
 });
 
-describe('cizimler malzeme kartında ECO bekleyen teknik resim taslağı (3937-1 a)', () => {
+describe('cizimler malzeme kartında yayın bekleyen teknik resim taslağı (3937-1 a)', () => {
   const REV = AYRINTI.revizyonlar[0]!;
-  it('yayındaki teknik resmin yanında taslak "ECO bekliyor" rozetiyle görünür; taslak yoksa rozet yok', async () => {
+  it('yayındaki teknik resmin yanında taslak "yayın bekliyor" rozetiyle görünür; taslak yoksa rozet yok', async () => {
     const govde = (taslakVar: boolean): MalzemeBelgeleriCevabi => ({
       belgeler: [{
         id: 7, ad: 'Deneme flanş', tur: 'teknik-resim', resimNo: null, surum: 3, kapak: false,
@@ -1151,9 +1151,56 @@ describe('cizimler malzeme kartında ECO bekleyen teknik resim taslağı (3937-1
       const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><ResimPaneli malzemeNo={41} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
       const satir = (await screen.findByText('Deneme flanş')).closest('li') as HTMLElement;
-      expect(within(satir).queryByText('Taslak B (ECO bekliyor)') !== null).toBe(taslakVar);
+      expect(within(satir).queryByText('Taslak B (yayın bekliyor)') !== null).toBe(taslakVar);
       cleanup();
     }
+  });
+});
+
+describe('malzeme kartından teknik resim, yayınlama yetkisine göre (4951 a)', () => {
+  const REV = AYRINTI.revizyonlar[0]!;
+  afterEach(cleanup);
+  // Sunucunun kuralı: yayınlayamayanın resmi taslak döner; yayınlayanın resmi yalnız ECO kapısında taslak kalır.
+  function panel(islemler: string[], durum: 'taslak' | 'yayinda') {
+    let ozet = '';
+    const belge = (): MalzemeBelgeleriCevabi => ({
+      belgeler: ozet === '' ? [] : [{ id: 7, ad: 'ORN-cizim', tur: 'teknik-resim', resimNo: null, surum: 1, kapak: false, revizyonlar: [{ ...REV, id: 71, ozet, durum, dosyaTuru: 'pdf', onizlemeKareSayisi: 0 }] }],
+      oneriler: [], kucukResim: null, kartRevizyon: '00',
+    });
+    onizlemeKareleri.mockReset();
+    onizlemeKareleri.mockResolvedValue([new Uint8Array([0x89, 0x50, 0x4e, 0x47])]);
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      const yol = adres.replace('/api', '');
+      const govde = typeof secenek?.body === 'string' ? JSON.parse(secenek.body) as { ozet?: string; ozetler?: string[] } : {};
+      if (yol === '/oturum') return json(200, { kullanici: { id: 4, ad: 'Deneme Kişi', islemler } } as OturumCevabi);
+      if (yol === '/dosyalar/eksikler') return json(200, { eksikler: govde.ozetler ?? [] });
+      if (yol.startsWith('/dosyalar/')) return json(200, { tamam: true });
+      if (yol.endsWith('/belge-ekle')) ozet = govde.ozet ?? '';
+      return yol.startsWith('/cizimler/malzemeler/41/') ? json(200, belge()) : json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
+    }));
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><ResimPaneli malzemeNo={41} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+  }
+  // jsdom dosyasında arrayBuffer yoktur.
+  const dosya = (ad: string) => Object.assign(new File(['x'], ad), { arrayBuffer: async () => new Uint8Array([0x25, 0x50, 0x44, 0x46]).buffer });
+  const yukle = async (dosyaAdi: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Dosya ekle' }));
+    fireEvent.change(await screen.findByLabelText<HTMLInputElement>(/^Dosya/), { target: { files: [dosya(dosyaAdi)] } });
+  };
+
+  it.each([
+    [['malzemeler.yaz'], 'taslak', /Çizim yayınlama yetkisi olan biri Çizim Merkezi'nden yayınlayınca/, /yayınlanmayı bekler/],
+    [['malzemeler.yaz', 'belge-merkezi.yayinla'], 'taslak', /yürürlükteki resmi değiştirmek için ECO gerekir/, /hemen yayına girer/],
+    [['malzemeler.yaz', 'belge-merkezi.yayinla'], 'yayinda', /^Yayında$/, /hemen yayına girer/],
+  ] as const)('%j, %s: panel sonucu ve nedenini söyler', async (islemler, durum, ileti, fotoUyarisi) => {
+    panel([...islemler], durum);
+    await yukle('ORN-parca.jpg');
+    expect(screen.getByText(fotoUyarisi)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText<HTMLInputElement>(/^Dosya/), { target: { files: [dosya('ORN-cizim.pdf')] } });
+    expect(screen.queryByText(/^Teknik resim taslak girer; çizim yayınlama yetkisi/) !== null).toBe(!(islemler as readonly string[]).includes('belge-merkezi.yayinla'));
+    fireEvent.click(screen.getByRole('button', { name: 'Yükle' }));
+    expect(await screen.findByText(ileti)).toBeTruthy();
+    if (durum === 'taslak') expect(await screen.findByText('Taslak (yayın bekliyor)')).toBeTruthy();
   });
 });
 

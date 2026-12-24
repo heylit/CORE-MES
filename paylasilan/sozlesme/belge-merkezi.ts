@@ -204,7 +204,7 @@ export const malzemeSecimiCevabi = z.object({
 
 /* ---------------- Malzeme kartından yükleme ve küçük resim (kart #688) ---------------- */
 
-// Malzeme kartından açılan belge türleri. Foto ve teknik resim doğrudan yayına girer (1991 b); 3B model taslak girer, resmi
+// Malzeme kartından açılan belge türleri. Foto doğrudan, teknik resim yalnız yayınlayabilen kişide yayına girer (4951 a); 3B model taslak girer, resmi
 // yüklenince üretilir, yayını merkez yapar (1990 a; yayındaki çizim atölyeye gider).
 export const MALZEME_BELGE_TURLERI = ['fotograf', 'teknik-resim', '3b-model'] as const;
 export type MalzemeBelgeTuru = (typeof MALZEME_BELGE_TURLERI)[number];
