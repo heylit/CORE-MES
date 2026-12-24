@@ -4,7 +4,7 @@ import type { FiyatBilgisi, Malzeme360Cevabi, MalzemeAramaCevabi } from '#paylas
 import { acikNcrPartileri } from '../kalite-merkezi/disari.ts';
 import { malzemeAra, malzemeOzeti } from '../malzemeler/disari.ts';
 import { malzemeGelisTarihleri, malzemeKgFiyatlari, ortalamaAlisFiyatlari, sonAlisFiyatlari } from '../satin-alma/disari.ts';
-import { degerGrubuToplamlari, sonPartiler, stokMiktarlari } from '../stok/disari.ts';
+import { degerGrubuToplamlari, malzemeStokDurumlari, sonPartiler } from '../stok/disari.ts';
 import { grupDagilimi } from './kurallar.ts';
 
 // Hizmet kartının stoğu ve partisi yoktur; 360 stoklanan kartlar içindir.
@@ -32,16 +32,16 @@ export async function malzeme360(db: Db, id: number, islemler: readonly string[]
   const kart = await malzemeOzeti(db, id);
   if (kart === null || kart.tur === 'hizmet') throw bulunamadi('Malzeme kartı bulunamadı.');
   const paraGorunur = islemler.includes('finans.oku');
-  const miktarlar = await stokMiktarlari(db, [id]);
+  const durumlar = await malzemeStokDurumlari(db, [id]);
   const gruplar = await degerGrubuToplamlari(db, [id]);
   const gelisler = await malzemeGelisTarihleri(db, [id]);
   const partiler = await sonPartiler(db, id, PARTI_SINIRI);
   const para = paraGorunur ? await fiyatlar(db, id) : null;
   const ncr = await acikNcrPartileri(db, partiler.map((p) => p.partiId));
-  const m = miktarlar.get(id);
+  const m = durumlar.get(id);
   return {
     kart: { id: kart.id, kod: kart.kod, ad: kart.ad, tur: kart.tur, birim: kart.birim, onayDurumu: kart.onayDurumu },
-    stok: m === undefined ? null : { toplam: m.toplam, kullanilabilir: m.kullanilabilir, gruplar: grupDagilimi(gruplar) },
+    stok: m === undefined || gruplar.length === 0 ? null : { toplam: m.toplam, serbest: m.serbest, gruplar: grupDagilimi(gruplar) },
     gelecek: (gelisler.get(id) ?? []).map((x) => ({ siparisNo: x.siparisNo, tarih: x.tarih, miktar: x.miktar, birim: x.birim })),
     partiler: partiler.map((p) => ({ partiId: p.partiId, lotNo: p.lotNo, tedarikciPartiNo: p.tedarikciPartiNo, kayitZamani: p.kayitZamani, acikNcr: ncr.has(p.partiId) })),
     paraGorunur,

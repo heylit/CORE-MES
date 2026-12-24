@@ -5,7 +5,7 @@ import type { AcikSayimSatiri } from './sorgular.ts';
 // 4770: SmartES'ten okunup CORE'a henüz yazılmamış sayım. Üretim girişi tablosu bu adımda "Eksik girilmiş" yerine bunu yazar: kişi elle
 // girerse aynı sayım yazılınca iki kez olur.
 export interface TakiliSayim {
-  // yazilamadi: CORE reddetti ya da kişi eşlenmemiş. bekliyor: onay, fire eşlemesi, sayaç düşüşü ya da sıra. gecmis: geçmiş sayım okuması bitmedi.
+  // yazilamadi: CORE reddetti ya da kişi eşlenmemiş. bekliyor: onay, terminal işi kararı, fire eşlemesi, sayaç düşüşü ya da sıra. gecmis: geçmiş sayım okuması bitmedi.
   tur: 'yazilamadi' | 'bekliyor' | 'gecmis';
   // Hepsi yazılınca sağlama eklenecek net adet (düzeltme düşülür, hatalı girmez); geçmiş okumasında bilinmez, 0.
   saglam: number;
@@ -22,6 +22,7 @@ export const AKTARIM_KAPALI = 'Sayım aktarımı kapalı';
 const BEKLEME: Readonly<Partial<Record<string, string>>> = {
   'fire-eslenmedi': 'Fire adı eşlenmedi; Eşlemeler > Fire’de eşlenince kendiliğinden yazılır.',
   'eksi-fark': 'SmartES sayacı düştü; onaylanırsa sağlamdan düşer.',
+  'terminal-isi': 'Aynı parçalar terminalde de sayılmış olabilir; onay bekliyor.',
 };
 
 interface Ayar { kip: SayimYazimiKipi; aktarimAcik: boolean }

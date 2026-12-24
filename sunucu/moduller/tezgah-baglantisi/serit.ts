@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { MakineSeridiCevabi, TerminalDurumCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { makineler } from '../istasyonlar/disari.ts';
-import { makineninEmirsizIsi } from '../smartes/disari.ts';
+import { makineninEmirsizIsi, terminaldekindenBaskaIs } from '../smartes/disari.ts';
 import { artislar, durusBasi, sonCevrimSaniye } from './deneme-kurallar.ts';
 import { eskiMi } from './kurallar.ts';
 import { sayilmayanProgramlar } from './sayilmayan.ts';
@@ -28,10 +28,11 @@ export async function makineSeridi(db: Db, makineKodu: string, simdi = new Date(
   const m = (await makineler(db, { pasiflerDahil: false })).find((x) => x.kod === makineKodu);
   // 4623 B4b: SmartES'te çalışan ama CORE'da emri olmayan iş; tezgâh eşlemesinden bağımsız (şerit yalnız bu satırı çizer).
   const smartesEmirsiz = m === undefined ? null : await makineninEmirsizIsi(db, m.id, simdi);
+  const smartesBaska = m === undefined ? null : await terminaldekindenBaskaIs(db, m.id, simdi);
   const cihazAdi = m === undefined ? null : await makineninEslemesi(db, m.id);
-  if (cihazAdi === null) return { esli: false, cihazAdi, ...BOS, smartesEmirsiz };
+  if (cihazAdi === null) return { esli: false, cihazAdi, ...BOS, smartesEmirsiz, smartesBaska };
   const ok = await seritOkumasi(db, cihazAdi);
-  if (ok === null) return { esli: true, cihazAdi, ...BOS, smartesEmirsiz };
+  if (ok === null) return { esli: true, cihazAdi, ...BOS, smartesEmirsiz, smartesBaska };
   const ornek = await sonDurumOrnegi(db, cihazAdi);
   const satirlar = await sonSayacSatirlari(db, cihazAdi, CEVRIM_SATIRI);
   const sonCevrimSn = sonCevrimSaniye(artislar(satirlar.map((s) => ({ ...s, zaman: Date.parse(s.zaman) })), await sayilmayanProgramlar(db)));
@@ -56,7 +57,7 @@ export async function makineSeridi(db: Db, makineKodu: string, simdi = new Date(
     // Kapalı kipte tezgâh sayacına güvenilmez: fark yalnız gösterilir.
     dusulebilir: td !== null && td.is !== null && !td.is.durdu && td.kip !== 'kapali' && !tezgahKapali && (td.fark ?? 0) < 0,
     durus: durus === null ? null : { sn: durus.sn, alarmli: ok.durum === 'alarm' || ok.alarm !== null, basladi: durus.basladi },
-    smartesEmirsiz,
+    smartesEmirsiz, smartesBaska,
   };
 }
 

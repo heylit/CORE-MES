@@ -150,11 +150,11 @@ export const geriAlTamam = (hedef: number): string => `Bu adım hedefini (${hede
 export const geriAlTelafi = (emirNo: string): string => `Eksik adet için telafi emri açık (${emirNo}); adım yeniden açılırsa parça iki kez üretilir.`;
 export const geriAlSonrakiBitti = (opNo: number): string => `OP ${opNo} bitmiş; yeni parçalar oradan geçecekse onu da yeniden açın.`;
 export function bitisiGeriAlIhlali(
-  emir: { durum: EmirDurumu; arsiv: boolean }, adim: { durum: string }, sayi: { hedef: number; sayilan: number }, kapanis: GeriAlinanKapanis | null = null,
+  emir: { durum: EmirDurumu; arsiv: boolean }, adim: { durum: string }, sayi: { hedef: number; sayilan: number } | null, kapanis: GeriAlinanKapanis | null = null,
 ): string | null {
   if (emir.arsiv || emir.durum === 'iptal' || emir.durum === 'taslak') return GERI_AL_EMIR_KAPALI;
   if (adim.durum !== 'tamam') return GERI_AL_BITMEDI;
-  if (sayi.sayilan >= sayi.hedef) return geriAlTamam(sayi.hedef);
+  if (sayi !== null && sayi.sayilan >= sayi.hedef) return geriAlTamam(sayi.hedef);
   if (kapanis === null) return null;
   if (kapanis.onayVar) return GERI_AL_KAPANIS_ONAYLI;
   if (kapanis.elleKapandi) return GERI_AL_ELLE_KAPANDI;
@@ -2567,6 +2567,7 @@ export const HATALI_ADIMSIZ = 'Hatalı parça yalnız adımlı emirde ayrılır.
 export const HATALI_NEDEN_YOK = 'Hatalı nedeni bulunamadı ya da pasif; aktif bir neden seçin.';
 export const HATALI_AYRILAMAZ = 'Sonraki adım başladığı için hatalı parça bu adımdan ayrılamıyor; planlamaya bildirin.';
 export const HATALI_ADET = 'Hatalı adet bu adımda henüz sayılmamış adedi aşamaz.';
+export const HATALI_SAYILMAMIS = 'Bu adımda o kadar sayılmış parça yok; parça henüz sayılmadıysa "Sayılmadı" seçin.';
 export const HATALI_ROTASIZ = 'Rotasız emirde hatalı parça yalnız adımdaki bütün parça hatalıysa ayrılır; planlamaya bildirin.';
 export const HATALI_OP_YERI = 'Kalite ve rework adımlarına op numarası açılamıyor: komşu adımların arasında boş numara yok; planlamaya bildirin.';
 export const HATALI_KALITE_TIPI_YOK = 'Kalite kararı adımı için aktif kalite (KAL) operasyon tipi yok; Operasyon Tipleri\'nden ekleyin.';

@@ -251,6 +251,19 @@ export const kollarVeAltlari = async (db: Db, kollar: readonly number[]): Promis
          SELECT h.hedef_emir_id FROM uretim_emirleri_hatali_kaydi h WHERE h.uretim_emri_id = z.id AND h.iptal_zamani IS NULL) k)
      SELECT id FROM z ORDER BY id`, [[...kollar]])).map((x) => x.id);
 
+// 4917: emirlerin kendileri dışındaki bütün altları (kol, hatalı ayrılanın kolu, onların altları) ve dalı: emirlerden doğrudan ayrılan kol.
+export const kollarinDallari = (db: Db, emirler: readonly number[]): Promise<{ emirId: number; dalId: number }[]> =>
+  emirler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `WITH RECURSIVE z(id, dal) AS (
+       SELECT id, NULL::int FROM unnest($1::int[]) x(id)
+       UNION
+       SELECT k.id, COALESCE(z.dal, k.id) FROM z CROSS JOIN LATERAL (
+         SELECT e.id FROM uretim_emri e WHERE e.ust_emir_id = z.id
+         UNION ALL
+         SELECT h.hedef_emir_id FROM uretim_emirleri_hatali_kaydi h WHERE h.uretim_emri_id = z.id AND h.iptal_zamani IS NULL) k
+        WHERE k.id <> ALL($1::int[]))
+     SELECT id AS "emirId", min(dal) AS "dalId" FROM z WHERE dal IS NOT NULL GROUP BY id ORDER BY id`, [[...emirler]]);
+
 // 4823: kararı bekleyen ya da reworkteki hatalı parçanın kolu ve parçanın ayrıldığı emir (kol kolundan ayrıldıysa ilk emir); kol olmayan emir gelmez.
 export const hataliKolKokleri = (db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kokEmirId: number }[]> =>
   emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
@@ -305,8 +318,8 @@ export const parcayiBirakanEmirler = async (db: Db, emirId: number): Promise<num
      SELECT id FROM z GROUP BY id ORDER BY min(derinlik), id`, [emirId])).map((x) => x.id);
 
 // 4728: bölünerek birbirinden doğan bütün emirler (üst, kollar, kolun kolları), verilen emir dahil. birimId: emre katılmış kolun parçası
-// katıldığı emrindir; katılmamış emirde kendisi.
-export const bolunmeAilesi = (db: Db, emirId: number): Promise<{ emirId: number; birimId: number }[]> =>
+// katıldığı emrindir; katılmamış emirde kendisi. iptalUstId (4940): iptal edilmiş kolun üstü; iptal edilmemiş emirde null.
+export const bolunmeAilesi = (db: Db, emirId: number): Promise<{ emirId: number; birimId: number; iptalUstId: number | null }[]> =>
   db.sorgu(
     `WITH RECURSIVE a(id) AS (
        SELECT $1::int
@@ -319,7 +332,8 @@ export const bolunmeAilesi = (db: Db, emirId: number): Promise<{ emirId: number;
        SELECT id, id, 0 FROM a
        UNION ALL
        SELECT b.id, e.birlestigi_emir_id, b.derinlik + 1 FROM b JOIN uretim_emri e ON e.id = b.birim WHERE e.birlestigi_emir_id IS NOT NULL AND b.derinlik < 20)
-     SELECT DISTINCT ON (id) id AS "emirId", birim AS "birimId" FROM b ORDER BY id, derinlik DESC`, [emirId]);
+     SELECT DISTINCT ON (b.id) b.id AS "emirId", b.birim AS "birimId", CASE WHEN e.durum = 'iptal' THEN e.ust_emir_id END AS "iptalUstId"
+       FROM b JOIN uretim_emri e ON e.id = b.id ORDER BY b.id, b.derinlik DESC`, [emirId]);
 
 // 4746: verilen emirlerden bölünmüş olanların aileleri (üst, partiler, partinin partileri), tek sorguda; bölünmemiş emir gelmez.
 // kollariyla (4822): kolu verilmemiş en üst emrin ailesi de gelir.

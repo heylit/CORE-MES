@@ -67,6 +67,12 @@ describe('Uygunsuzluklar yetkileri', () => {
     expect(secenekleri('durum', muhendis)).toEqual([...NCR_DURUM]);
     expect(secenekleri('mrb', muhendis)).toEqual([...MRB]);
   });
+
+  it('4892: sistemin yazdığı "Müşteriye geri gönder" kararı kayıt açılınca seçeneklerde durur', () => {
+    const muhendis = kmYetkisiKur({ oku: true, yaz: true, onayla: true, geriYukle: false }, false);
+    const alan = ncrAlanlari({ ncr: [], sup: [] } as unknown as KmVerisi, muhendis, { mrb: 'Müşteriye geri gönder' } as never).find((x) => x.k === 'mrb');
+    expect(alan?.secenekler).toEqual([...MRB, 'Müşteriye geri gönder']);
+  });
 });
 
 describe('Uygunsuzluk kaydı', () => {

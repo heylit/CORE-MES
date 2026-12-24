@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { finansMotoru } from '../motor.ts';
 import { genisDurum, ornekDurum, ORNEK_BUGUN } from '../ornek-veri.ts';
-import { anaSayilar, nakitHukmu, selam } from './ozet.ts';
+import { anaSayilar, borcAltMetni, gunuGecmisOdeme, nakitHukmu, selam } from './ozet.ts';
 import { yapilacaklar } from './yapilacaklar.ts';
 
 function kur(genis: boolean) {
@@ -26,6 +26,16 @@ describe('F4 ana sayfa: sayılar ve metinler', () => {
     expect(s.siparisHafta).toEqual({ adet: 0, tutar: 0 });
   });
 
+  it('"Borcum" kutusu günü geçmiş ödemeyi önce söyler; yoksa bu haftayı', () => {
+    const { motor } = kur(false);
+    const s = { ...anaSayilar(motor, []), borcCek: 0 };
+    expect(borcAltMetni(s, 0)).toBe('₺14.400 bu hafta ödenecek');
+    expect(borcAltMetni({ ...s, borcHafta: 0 }, 0)).toBe('Bu hafta ödeme yok');
+    expect(borcAltMetni({ ...s, borcHafta: 0, borcCek: 500 }, 518000)).toBe('Günü geçmiş ₺518.000 · ₺500 çek');
+    const is = (g: 0 | 1, kind: 'in' | 'out', tutar: number) => ({ ...yapilacaklar(motor)[0]!, g, kind, tutar });
+    expect(gunuGecmisOdeme([is(0, 'out', 300), is(0, 'out', 200), is(0, 'in', 1000), is(1, 'out', 70)])).toBe(500);
+  });
+
   it('çek satırının düğmeleri gruba ve duruma göredir; sunucu kimliği taşır', () => {
     const { motor } = kur(true);
     const ib = yapilacaklar(motor);
@@ -36,7 +46,7 @@ describe('F4 ana sayfa: sayılar ve metinler', () => {
     expect(verilen.g).toBe(1);
     expect(verilen.eylemler).toEqual([{ tur: 'cek', etiket: 'Ödendi', durum: 'odendi', birincil: true, cekId: expect.any(Number) }]);
     const kredi = ib.find((x) => x.baslik === 'Kredi taksiti')!;
-    expect(kredi.eylemler).toEqual([{ tur: 'duzenli', etiket: 'Ödendi', duzenliId: 9, birincil: true }]);
+    expect(kredi.eylemler).toEqual([{ tur: 'duzenli', etiket: 'Ödendi', duzenliId: 9, gun: '2026-10-18', birincil: true }]);
   });
 
   it('nakit hükmü tolerans ve eşik olasılığına göre', () => {

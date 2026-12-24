@@ -2,10 +2,11 @@ import type { Db } from '#cekirdek/db.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { bolunmeAgaclari, emirMalzemeleri, emirlerinBirlesmisKollari, emirlerinMalzemeIhtiyaci, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
-import { binde, emreVerilen, ihtiyacToplami, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir, refakatEtiketi, type KartKalani } from '../kurallar.ts';
+import { binde, bindenMetin, emreVerilen, ihtiyacToplami, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir, refakatEtiketi, type KartKalani } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
 import { emirNoDe, emirNoHaritasi } from './ortak.ts';
+import { sartliPaylari } from './sartli-pay.ts';
 
 // 4703: numarasız (eski akış) refakat kartının lotundaki payı ve depodan verilecek kalanı. Üretim lotunun kartı kendi partisini taşır; buraya
 // girmez.
@@ -38,7 +39,14 @@ export interface KartSatirAnahtari { konumId: number; konumTur: string; statuId:
 // Kartın lotunun bir satırında görünen payı ve kendi emrinin oradan yola çıkardığı; pay aranmayan (depo) satırda null.
 export type KartPayiOku = (satir: KartSatirAnahtari, serbest: bigint) => { pay: bigint; yolda: bigint } | null;
 export async function kartPaylari(db: Db, r: RefakatPartisiHam & { partiId: number }): Promise<KartPayiOku> {
-  const netler = await sorgular.partininEmirNetleri(db, r.malzemeId, r.partiId);
+  const hepsi = await sorgular.partininEmirNetleri(db, r.malzemeId, r.partiId);
+  // Statülü şartlı satırda net, istasyon ekranının payıdır (4835).
+  const sartliMi = (n: { kaliteDurumu: KaliteDurumu; statuId: number | null }): boolean => n.kaliteDurumu === 'sartli' && n.statuId !== null;
+  const sartli = await sartliPaylari(db, hepsi.some(sartliMi) ? [r.malzemeId] : []);
+  const netler = hepsi.map((n) => {
+    const paylar = sartliMi(n) ? sartli.satirda({ ...n, malzemeId: r.malzemeId, partiId: r.partiId }) : null;
+    return paylar === null ? n : { ...n, net: bindenMetin(paylar.find((x) => x.uretimEmriId === n.uretimEmriId)?.pay ?? 0n) };
+  });
   const emirler = await kartAilesi(db, r);
   await kartsizKollariKat(db, r.partiId, emirler, [...new Set(netler.map((n) => n.uretimEmriId))]);
   return (satir, serbest) => {

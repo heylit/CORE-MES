@@ -6,9 +6,9 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
 import { EMIRSIZ_CIKIS_NEDENLERI, KULLANILABILIR_KONUM_TURLERI, type DegerGrubu } from '../../kurallar.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
-import { KULLANILABILIR_SQL, MAL_KABUL_SECIMI, S, icinde, malzemeKaynagi } from '../ortak/sorgular.ts';
+import { KART_TOPLAMI_SQL, KRITIKLER_SQL, KRITIK_SAYISI_SQL, KULLANILABILIR_SQL, MAL_KABUL_SECIMI, S, icinde, malzemeKaynagi } from '../ortak/sorgular.ts';
 import type { MalKabulHam } from '../depo/sorgular.ts';
-import type { KonumTuru, MalzemeSiralamaAlani } from '#paylasilan/sozlesme/stok.ts';
+import type { IadeNedeni, KonumTuru, MalzemeSiralamaAlani } from '#paylasilan/sozlesme/stok.ts';
 
 // ---- Malzeme gözüyle stok ----------------------------------------------------------------------------------------------------
 // serbest: statüsüz bakiye (kritik seviye ona göre); statülü miktar üretimdeki yarı parçadır, kullanılabilir stok sayılmaz.
@@ -61,20 +61,11 @@ export function malzemeStoklari(db: Db, s: MalzemeSuzgeci, sira: SiralamaIstegi<
      ORDER BY ${siralamaSql(MALZEME_SIRALAMASI, sira)} LIMIT $7 OFFSET $8`, [...f.p, d.sinir, d.atla]);
 }
 export const kartStoklari = (db: Db, idler: readonly number[]): Promise<MalzemeStokHam[]> => db.sorgu(
-  `SELECT m.id AS "malzemeId", COALESCE((SELECT sum(miktar) FROM stok_bakiye WHERE malzeme_id = m.id), 0)::text AS toplam,
-     COALESCE((SELECT sum(miktar) FROM stok_bakiye WHERE malzeme_id = m.id AND statu_id IS NULL AND ${KULLANILABILIR_SQL}), 0)::text AS serbest,
-     COALESCE((SELECT sum(miktar) FROM stok_bakiye WHERE malzeme_id = m.id AND statu_id IS NOT NULL), 0)::text AS statude,
-     (SELECT kritik_seviye FROM stok_malzeme_ayari WHERE malzeme_id = m.id) AS "kritikSeviye",
-     (SELECT count(DISTINCT konum_id)::int FROM stok_bakiye WHERE malzeme_id = m.id) AS "konumSayisi",
+  `SELECT m.id AS "malzemeId", t.toplam::text AS toplam, t.serbest::text AS serbest, t.statude::text AS statude,
+     (SELECT kritik_seviye FROM stok_malzeme_ayari WHERE malzeme_id = m.id) AS "kritikSeviye", t.konumlar AS "konumSayisi",
      ${KONUM_ETIKETLERI('m.id')} AS konumlar, ${TABLO_ALANLARI('m.id')}
-   FROM unnest($1::int[]) WITH ORDINALITY AS m(id, sira) ORDER BY m.sira`, [idler]);
-export const malzemeStoku = (db: Db, malzemeId: number): Promise<MalzemeStokHam | null> => db.tek(
-  `SELECT $1::int AS "malzemeId", COALESCE((SELECT sum(miktar) FROM stok_bakiye WHERE malzeme_id = $1), 0)::text AS toplam,
-     COALESCE((SELECT sum(miktar) FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NULL AND ${KULLANILABILIR_SQL}), 0)::text AS serbest,
-     COALESCE((SELECT sum(miktar) FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NOT NULL), 0)::text AS statude,
-     (SELECT kritik_seviye FROM stok_malzeme_ayari WHERE malzeme_id = $1) AS "kritikSeviye",
-     (SELECT count(DISTINCT konum_id)::int FROM stok_bakiye WHERE malzeme_id = $1) AS "konumSayisi",
-     ${KONUM_ETIKETLERI('$1')} AS konumlar, ${TABLO_ALANLARI('$1::int')}`, [malzemeId]);
+   FROM unnest($1::int[]) WITH ORDINALITY AS m(id, sira) CROSS JOIN LATERAL ${KART_TOPLAMI_SQL('m.id')} t ORDER BY m.sira`, [idler]);
+export const malzemeStoku = async (db: Db, malzemeId: number): Promise<MalzemeStokHam | null> => (await kartStoklari(db, [malzemeId]))[0] ?? null;
 export interface AyarHam {
   kritikSeviye: string | null; varsayilanAmbalajTur: 'kasa' | 'koli' | 'palet' | 'bidon' | 'makara' | null; varsayilanAmbalajOlcu: string | null;
   varsayilanKonumId: number | null; varsayilanKonumKod: string | null; surum: number;
@@ -136,9 +127,9 @@ export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null):
       AND ($1::int[] IS NOT NULL OR EXISTS (SELECT 1 FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
             WHERE b.parti_id = s.parti_id AND k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor' AND b.miktar > 0))
     ORDER BY m.zaman, s.id`, [idler]);
-export const malKabulAc = async (db: Db, b: { no: string; tur: string; irsaliyeNo: string | null; irsaliyeTarihi?: string | null; duzeltilenId: number | null; kisiId: number }): Promise<number> =>
-  (await db.tek<{ id: number }>('INSERT INTO stok_mal_kabul (no, tur, irsaliye_no, irsaliye_tarihi, duzeltilen_id, kisi_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
-    [b.no, b.tur, b.irsaliyeNo, b.irsaliyeTarihi ?? null, b.duzeltilenId, b.kisiId]))!.id;
+export const malKabulAc = async (db: Db, b: { no: string; tur: string; irsaliyeNo: string | null; irsaliyeTarihi?: string | null; duzeltilenId: number | null; kisiId: number; musteriFirmaId?: number | null }): Promise<number> =>
+  (await db.tek<{ id: number }>('INSERT INTO stok_mal_kabul (no, tur, irsaliye_no, irsaliye_tarihi, duzeltilen_id, kisi_id, musteri_firma_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
+    [b.no, b.tur, b.irsaliyeNo, b.irsaliyeTarihi ?? null, b.duzeltilenId, b.kisiId, b.musteriFirmaId ?? null]))!.id;
 export const malKabulBul = (db: Db, id: number, kilit = false): Promise<MalKabulHam | null> =>
   db.tek(`${MAL_KABUL_SECIMI} FROM stok_mal_kabul m WHERE m.id = $1${kilit ? ' FOR UPDATE OF m' : ''}`, [id]);
 export const satirinMalKabulu = async (db: Db, satirId: number): Promise<number | null> =>
@@ -146,11 +137,14 @@ export const satirinMalKabulu = async (db: Db, satirId: number): Promise<number 
 export const malKabulSatiriYaz = async (db: Db, s: {
   malKabulId: number; sira: number; malzemeId: number; miktar: string; partiId: number | null; konumId: number | null; hareketId: number | null; siparisSatirId: number | null;
   fasonCikisHareketId: number | null; fasonIsEmriId?: number | null; hedefKonumId?: number | null;
+  iade?: { sevkHareketId: number | null; neden: IadeNedeni; aciklama: string | null } | null;
 }): Promise<number> =>
   (await db.tek<{ id: number }>(
-    `INSERT INTO stok_mal_kabul_satiri (mal_kabul_id, sira, malzeme_id, sayilan_miktar, parti_id, konum_id, hareket_id, siparis_satir_id, fason_cikis_hareket_id, fason_is_emri_id, hedef_konum_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-    [s.malKabulId, s.sira, s.malzemeId, s.miktar, s.partiId, s.konumId, s.hareketId, s.siparisSatirId, s.fasonCikisHareketId, s.fasonIsEmriId ?? null, s.hedefKonumId ?? null],
+    `INSERT INTO stok_mal_kabul_satiri (mal_kabul_id, sira, malzeme_id, sayilan_miktar, parti_id, konum_id, hareket_id, siparis_satir_id, fason_cikis_hareket_id, fason_is_emri_id, hedef_konum_id,
+       iade_sevk_hareket_id, iade_nedeni, iade_aciklamasi)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+    [s.malKabulId, s.sira, s.malzemeId, s.miktar, s.partiId, s.konumId, s.hareketId, s.siparisSatirId, s.fasonCikisHareketId, s.fasonIsEmriId ?? null, s.hedefKonumId ?? null,
+      s.iade?.sevkHareketId ?? null, s.iade?.neden ?? null, s.iade?.aciklama ?? null],
   ))!.id;
 // 4682 b: lotların mal kabulde seçilen hedef rafı. Lot birden çok kabulde geldiyse düzeltilmemiş son satır geçerlidir (GKK özeti de son
 // satırdan okunur); o satırda hedef yoksa lotun hedefi yoktur.
@@ -277,8 +271,7 @@ export const panelSayilari = (db: Db): Promise<{ malzemeCesidi: number; gozDolu:
   `SELECT (SELECT count(DISTINCT malzeme_id)::int FROM stok_bakiye) AS "malzemeCesidi",
      (SELECT count(DISTINCT b.konum_id)::int FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.tur = 'raf_gozu' AND k.aktif) AS "gozDolu",
      (SELECT count(*)::int FROM stok_konum WHERE tur = 'raf_gozu' AND aktif) AS "gozToplam",
-     (SELECT count(*)::int FROM stok_malzeme_ayari a WHERE a.kritik_seviye IS NOT NULL
-        AND COALESCE((SELECT sum(miktar) FROM stok_bakiye b WHERE b.malzeme_id = a.malzeme_id AND b.statu_id IS NULL AND b.${KULLANILABILIR_SQL}), 0) <= a.kritik_seviye) AS kritik,
+     ${KRITIK_SAYISI_SQL} AS kritik,
      (SELECT count(DISTINCT malzeme_id)::int FROM stok_bakiye WHERE miktar < 0) AS eksi,
      (SELECT count(DISTINCT b.malzeme_id)::int FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.tur = 'kabul' AND b.miktar > 0) AS kabulde`);
 // Son yedi gün: giriş (giriş, sayım fazlası) ve çıkış (çıkış, sayım eksiği) hareket sayısı; gün sunucunun saat diliminde.
@@ -290,10 +283,8 @@ export const gunlukHareketler = (db: Db): Promise<{ gun: string; giris: number; 
    LEFT JOIN stok_hareketi h ON h.zaman >= g.gun AND h.zaman < g.gun + interval '1 day'
    GROUP BY g.gun ORDER BY g.gun`);
 export const kritikMalzemeler = (db: Db): Promise<{ malzemeId: number; toplam: string; kritikSeviye: string }[]> => db.sorgu(
-  `SELECT a.malzeme_id AS "malzemeId", COALESCE(t.toplam, 0)::text AS toplam, a.kritik_seviye AS "kritikSeviye"
-   FROM stok_malzeme_ayari a LEFT JOIN LATERAL (SELECT sum(miktar) AS toplam FROM stok_bakiye b WHERE b.malzeme_id = a.malzeme_id AND b.statu_id IS NULL AND b.${KULLANILABILIR_SQL}) t ON true
-   WHERE a.kritik_seviye IS NOT NULL AND COALESCE(t.toplam, 0) <= a.kritik_seviye
-   ORDER BY COALESCE(t.toplam, 0) / NULLIF(a.kritik_seviye, 0) NULLS FIRST, a.malzeme_id LIMIT 8`);
+  `SELECT x.malzeme_id AS "malzemeId", x.serbest::text AS toplam, x.kritik_seviye AS "kritikSeviye" FROM ${KRITIKLER_SQL} x
+   ORDER BY x.serbest / NULLIF(x.kritik_seviye, 0) NULLS FIRST, x.malzeme_id LIMIT 8`);
 
 // Arşivdeki silinmiş malzeme kartlarının bu modüldeki izi (2114c); malzemeler kablolamadan okur.
 export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiAnahtari[]): Promise<MalzemeKartiIzi[]> {

@@ -116,7 +116,9 @@ export const makineDevral = (
 // 4851: SmartES'in başlattığı adımı makineden (verilmezse bütün makinelerinden) ayırır; üretim kaydı, sayım ve duruş yazmaz, adımın durumunu
 // değiştirmez. Yetki denetlemez.
 export const smartesTezgahiniBirak = servis.smartesTezgahiniBirak;
-export { smartesKullanimlari } from './sorgular.ts';
+// D6: terminal işi bitince SmartES'in hâlâ gösterdiği iş tezgâhına döner. Yetki denetlemez.
+export const smartesTezgahinaDon = servis.smartesTezgahinaDon;
+export { araliktakiTerminalIsi, donebilecekIsler, smartesKullanimlari } from './sorgular.ts';
 import { tezgahsizAraliklarGetir } from './sorgular.ts';
 // 4213-2: "Sorarak geç" ile aşılan engellerin izi (Adım Durumu, Üretim akışı "Engel aşıldı").
 export { kuralGecisleriGetir as kuralGecisleri, type KuralGecisiSatiri } from './sorgular.ts';
@@ -188,13 +190,16 @@ export async function ustKayitPartiOzetleri(db: Db, ustKayitIdleri: readonly num
 // kartı istenmez (kart kuralı terminal içindir), SmartES engeli kalkar. Kişi, SmartES kullanıcısının eşlendiği kişidir. Tekillik çağıranın
 // hareket izindedir (satır kimliği ve sıra); komut reddedilirse ret aynen döner.
 export type SmartesHareketi =
+  // 4915: adım bitmişken gelen hazırlık adımı açıp duraklı bırakır, başlatma açıp sürdürür.
+  | { tur: 'yeniden-ac'; an: string }
   | { tur: 'ayar' | 'duraklat' | 'bitir'; an: string }
-  | { tur: 'baslat' | 'devam'; an: string; makineIdleri?: readonly number[] }
+  | { tur: 'baslat' | 'devam'; an: string; makineIdleri?: readonly number[]; sonOkuma?: Date }
   | { tur: 'durdur'; an: string; durusNedeniId: number };
 export const smartesHareketi = (
   db: Db, kisiId: number, id: number, isEmriId: number, h: SmartesHareketi, kaynakKimligi: number,
-): Promise<{ emir: Emir; olayId?: number }> => servis.smartesKaynagiyla(db, kaynakKimligi, () => servis.kayitAniyla(db, h.an, async () => {
+): Promise<{ emir: Emir; olayId?: number; emirBitmisti?: boolean; acikTelafi?: string | null }> => servis.smartesKaynagiyla(db, kaynakKimligi, () => servis.kayitAniyla(db, h.an, async () => {
   switch (h.tur) {
+    case 'yeniden-ac': return servis.bitisiGeriAl(db, kisiId, id, isEmriId);
     case 'ayar': return servis.emirAyar(db, kisiId, id, isEmriId);
     case 'baslat': return servis.emirBaslat(db, kisiId, id, h.makineIdleri, isEmriId);
     case 'duraklat': return servis.emirDuraklat(db, kisiId, id, isEmriId);
@@ -202,7 +207,7 @@ export const smartesHareketi = (
     case 'durdur': return servis.emirDurdur(db, kisiId, id, h.durusNedeniId, isEmriId);
     case 'bitir': return servis.emirBitir(db, kisiId, id, undefined, null, undefined, isEmriId);
   }
-}));
+}), h.tur === 'baslat' || h.tur === 'devam' ? h.sonOkuma : undefined);
 // 3760 karar 8 a: yazılmış duruş olayının nedeni ayrı düzeltme kaydıyla değişir (olay değişmez; raporlar düzeltilmiş nedeni okur).
 // Olay yoksa ya da duruş değilse false. Yazan kişi düzeltmeyi yapandır.
 export const durusNedeniniDuzelt = (db: Db, yazanKisiId: number, olayId: number, durusNedeniId: number, gerekce: string): Promise<boolean> =>
@@ -947,7 +952,7 @@ export {
 } from './alternatif-secimi/servis.ts';
 export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
 // 4722: hatalı parça kolunda malzemesi parçanın kendisi olan adım; depo o adıma yeniden malzeme vermez.
-export { adimdaAyrilanHatalilar, adimKokleri, bolunmeAilesi, bolunmeAileleri, hataliKolKokleri, hataliKolTekrarlari, kollarVeAltlari, parcaninUgramadigiAdimlar, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol } from './sorgular/kapanis/sorgular.ts';
+export { adimdaAyrilanHatalilar, adimKokleri, bolunmeAilesi, bolunmeAileleri, hataliKolKokleri, hataliKolTekrarlari, kollarinDallari, kollarVeAltlari, parcaninUgramadigiAdimlar, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol } from './sorgular/kapanis/sorgular.ts';
 
 // Stok, emrin refakat kartlarına (Arkon kart listesi) sayılanı ve sınırı buradan alır; kartla verilen miktarı kendisi verir. Yetki denetlemez.
 export const refakatKartiSayimlari = isEmri.refakatKartiSayimlari;
@@ -1250,7 +1255,8 @@ export { SMARTES_URETIMI, hedefAsimiReddiMi } from './kurallar.ts';
 export { tezgahSayimReddi } from './servis.ts';
 export { ADIM_BASLAMIS, TERMINAL_KAYNAK, TEZGAH_SAHIP_BILINMIYOR, TEZGAH_SMARTES_BASLATTI, sahipReddiMetni } from './kurallar.ts';
 // 4623 B7: adımdaki çalışmayı başlatan kanal (Terminal + SmartES'te sahip); kayıt yoksa null.
-export { adimCalismaSahibi } from './sorgular/emir/sorgular.ts';
+// 4851 D7: emirUretimIzleri, reddedilen SmartES hareketinin ne zaman yeniden denenmeye değer olduğunu söyler.
+export { adimCalismaSahibi, emirUretimIzleri } from './sorgular/emir/sorgular.ts';
 
 // Örnek makine terminali (4289): sayaç farkının düşeceği parçalar, adımın makinede başladığı andan bu yana makine başına.
 export type { AdimMakineSayimi } from './sorgular/tezgah-terminali/sorgular.ts';

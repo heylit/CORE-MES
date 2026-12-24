@@ -10,6 +10,7 @@ import {
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { aktifKonum, bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
+import { sartliPaylari } from './sartli-pay.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
 
@@ -128,7 +129,10 @@ export async function rafaYerlestir(db: Db, kisiId: number, g: { bakiyeId: numbe
     if (engel) throw gecersiz(engel);
     const kalite = b.kaliteDurumu === 'serbest' ? {} : { kaynakKaliteDurumu: b.kaliteDurumu, hedefKaliteDurumu: b.kaliteDurumu };
     // Netler bakiye kilidinden sonra okunur (Risk K1): aynı satırı aynı anda yerleştiren ikinci depocu kalan payı görür.
-    const netler = (await sorgular.yerdekiEmirNetleri(db, { ...anahtar, konumId: b.konumId })).map((n) => ({ uretimEmriId: n.uretimEmriId, net: binde(n.net) }));
+    // Emirsiz lottaki statülü şartlı parçada kimin olduğu bilinmeyen pay emirsiz taşınır (4835).
+    const netler = b.kaliteDurumu === 'sartli' && b.statuId !== null && b.uretimEmriId === null
+      ? ((await sartliPaylari(db, [b.malzemeId])).satirda(b) ?? []).map((p) => ({ uretimEmriId: p.uretimEmriId, net: p.pay }))
+      : (await sorgular.yerdekiEmirNetleri(db, { ...anahtar, konumId: b.konumId })).map((n) => ({ uretimEmriId: n.uretimEmriId, net: binde(n.net) }));
     const hareketIdler: number[] = [];
     for (const p of emirlereBol(miktar, netler)) {
       hareketIdler.push(await sorgular.hareketYaz(db, hareket({

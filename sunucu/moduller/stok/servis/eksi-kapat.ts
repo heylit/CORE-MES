@@ -1,8 +1,9 @@
 import { inspect } from 'node:util';
 import { kayitNoktasi, vtHataIzi, type Db } from '#cekirdek/db.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { bolunmeAilesi, emirDurumlari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, eksiKapanisPayi, etiketsizKalan } from '../kurallar.ts';
+import { bolunmeAilesi, emirDurumlari, kollarinDallari, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol, ustleriyleStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
+import { binde, bindenMetin, eksiKapanisPayi, etiketsizKalan, lotsuzSatirAcigi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { TeslimHam } from '../sorgular.ts';
 import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
@@ -17,8 +18,12 @@ import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
 // lotla yeniden yazılır. Lot geldiğinde ürün yolda, etiketli ya da fasondaysa eksi açık kalır, ürün ilerleyince kapanır (ilerleyinceEksiyiKapat).
 // 4862: hatalı ayrılıp kabul edilen (ya da hurda) parçanın eksisi kendi kolundadır, aynı teslimle kapanır. Katılmış kolun parçasını katıldığı
 // emir taşır ve kullanır: karşılık birimde (o emir ile ona katılmış kollar) aranır; çevirme eksinin sahibi, çıkış kendi emri adına yazılır.
+// 4917: parça henüz katılmamış kolda ilerlemişse (fasondan dönmüş, sonraki adımda sayılmış, hatalı ayrılmış) karşılık orada da aranır. Önce kendi
+// birimi. Kolun kendi çevirdiği ve kendi eksisinin beklediği parça üstün değildir: bu pay dal başınadır (kolun kolu, parçayı koldan almıştır).
 interface Birim { id: number; uyeler: readonly number[] }
-interface EmirEksisi { uretimEmriId: number; birim: Birim; eksiler: sorgular.AcikEksi[]; urunler: sorgular.LotsuzUrun[]; cikislar: sorgular.LotsuzCikis[] }
+// Karşılığın sahibi: eksinin kendi birimi ya da parçayı alan kolun birimi. dal: kolun payı; kendi biriminde null, sınır yoktur.
+interface Kaynak { birim: Birim; dal: { kalan: bigint } | null; urunler: sorgular.LotsuzUrun[]; cikislar: sorgular.LotsuzCikis[] }
+interface EmirEksisi { uretimEmriId: number; birim: Birim; aile: Aile; eksiler: sorgular.AcikEksi[]; kaynaklar: Kaynak[] }
 export type EksiKapanisi = EmirEksisi[];
 // Eksiyi kapatan parça: teslim alınan ya da (id ve no null) eksinin yerinde duran.
 type Gelen = Pick<TeslimHam, 'malzemeId' | 'partiId' | 'statuId' | 'kaynakKonumId' | 'hedefKonumId' | 'uretimEmriId'> & { id: number | null; no: string | null };
@@ -27,6 +32,15 @@ const EKSI_KAPANAN_YERLER = ['istasyon', 'ara_alan'];
 type Anahtar = Parameters<typeof siraliKilitle>[1];
 
 type Aile = Awaited<ReturnType<typeof bolunmeAilesi>>;
+// 4940: iptal edilen (hiç başlamamış) kolun duran parçası üstünündür: hareketi kolun adında kalır, ayrılanı üste dönmüştür. Birimi üstünküdür.
+async function emrinAilesi(db: Db, emirId: number): Promise<Aile> {
+  const aile = await bolunmeAilesi(db, emirId);
+  const birimi = (id: number, derinlik = 0): number => {
+    const x = aile.find((y) => y.emirId === id);
+    return x === undefined || x.birimId !== id || x.iptalUstId === null || derinlik > aile.length ? x?.birimId ?? id : birimi(x.iptalUstId, derinlik + 1);
+  };
+  return aile.map((x) => ({ ...x, birimId: birimi(x.emirId) }));
+}
 function emrinBirimi(aile: Aile, emirId: number): Birim {
   const id = aile.find((x) => x.emirId === emirId)?.birimId ?? emirId;
   return { id, uyeler: aile.filter((x) => x.birimId === id).map((x) => x.emirId) };
@@ -35,6 +49,7 @@ function emrinBirimi(aile: Aile, emirId: number): Birim {
 interface TeslimiAlanlar { kendi: number[]; kollar: UsttenAlanKol[] }
 // Lot ve bakiyeden önce çağrılır, teslimin emrini de kilitler: sayım ve karar da önce emirlerini, sonra lotu kilitler. Kararı bekleyen kol da
 // kilitlenir ki karar ile teslim birbirini görsün. Kola katılmış kolun çıkışı da yeniden yazılabilir: o da kilitlenir. Hâlsiz (hammadde) teslimde bölünen adımın kolu parçasını kendi adıyla alır.
+// 4917: bütün alt kollar kilitlenir (parçaları lotuna kavuşabilir), ama eksisi bu teslimle kapanan yalnız `kollar`dakilerdir.
 export async function teslimdenAlanKollariKilitle(db: Db, t: TeslimHam): Promise<TeslimiAlanlar> {
   if (t.uretimEmriId === null) return { kendi: [], kollar: [] };
   // Kolun adıyla yola çıkan parça, kol o arada katılmışsa katıldığı emrindir: onun eksisi de aynı teslimle kapanır.
@@ -42,7 +57,8 @@ export async function teslimdenAlanKollariKilitle(db: Db, t: TeslimHam): Promise
   for (let e = katildigi.get(t.uretimEmriId) ?? null; e !== null && !kendi.includes(e); e = katildigi.get(e) ?? null) kendi.push(e);
   if (t.partiId === null) return { kendi, kollar: [] };
   const kollar = await parcayiUsttenAlanKollar(db, t.uretimEmriId, t.statuId !== null);
-  await ustleriyleStoktanOnceKilitle(db, kollar.map((x) => x.emirId), { katilanlar: true });
+  const altlar = await kollarinDallari(db, kendi);
+  await ustleriyleStoktanOnceKilitle(db, [...new Set([...kollar, ...altlar].map((x) => x.emirId))], { katilanlar: true });
   return { kendi, kollar };
 }
 // Bakiye kilitlerinden önce çağrılır (emir satırları kilitlidir); kilitler teslimin satırlarıyla birlikte, tek sırada alınır. adimAliyorMu:
@@ -66,63 +82,85 @@ export async function eksiKapanisiHazirla(
   const eksiliEmirler: number[] = [];
   for (const emirId of emirler) if (hepsi.some((e) => e.uretimEmriId === emirId) && (kendi.includes(emirId) || await kolunMu(emirId))) eksiliEmirler.push(emirId);
   if (eksiliEmirler.length === 0) return null;
-  const aile = await bolunmeAilesi(db, t.uretimEmriId);
-  const karsiliklar = new Map<number, Karsilik>();
+  const aile = await emrinAilesi(db, t.uretimEmriId);
+  const karsiliklar = new Map<number, Kaynak[]>();
   const kapanis: EksiKapanisi = [];
   for (const uretimEmriId of eksiliEmirler) {
     const [birim, eksiler] = [emrinBirimi(aile, uretimEmriId), hepsi.filter((e) => e.uretimEmriId === uretimEmriId)];
-    if (!karsiliklar.has(birim.id) && cevirmeVarMi(eksiler)) karsiliklar.set(birim.id, await kilitliKarsilik(db, t, birim, eksiler[0]!.konumId));
-    kapanis.push({ uretimEmriId, birim, eksiler, ...(karsiliklar.get(birim.id) ?? KARSILIKSIZ) });
+    if (!karsiliklar.has(birim.id) && cevirmeVarMi(eksiler)) karsiliklar.set(birim.id, await kilitliKarsilik(db, t, birim, aile, eksiler[0]!.konumId));
+    kapanis.push({ uretimEmriId, birim, aile, eksiler, kaynaklar: karsiliklar.get(birim.id) ?? [] });
   }
+  await eksiYerleriniKilitle(db, t.malzemeId, kapanis.flatMap((x) => x.eksiler.map((e) => ({ konumId: e.konumId, statuId: t.statuId }))));
   return kapanis;
 }
-type Karsilik = Pick<EmirEksisi, 'urunler' | 'cikislar'>;
-const KARSILIKSIZ: Karsilik = { urunler: [], cikislar: [] };
+// 4940: öteki emrin parçası eksiyi tam örtünce lotsuz satır yoktur, bakiye kilidi kapanışları sıraya koymaz: yer başına ayrı kilit. Bakiyeden önce.
+async function eksiYerleriniKilitle(db: Db, malzemeId: number, yerler: readonly { konumId: number; statuId: number | null }[]): Promise<void> {
+  const sirali = [...yerler].sort((a, b) => a.konumId - b.konumId || (a.statuId ?? 0) - (b.statuId ?? 0));
+  for (const ad of new Set(sirali.map((y) => `stok_eksi_kapanis:${String(y.konumId)}:${String(y.statuId ?? '')}`))) await islemKilidiAl(db, ad, malzemeId);
+}
 const cevirmeVarMi = (eksiler: readonly sorgular.AcikEksi[]): boolean => eksiler.some((e) => e.cikis === null);
-async function birimKarsiligi(db: Db, t: Gelen, birim: Birim, onceKonumId: number): Promise<Karsilik> {
+type Dallar = Map<number, Awaited<ReturnType<typeof kollarinDallari>>>;
+async function karsilikBul(db: Db, t: Gelen, birim: Birim, aile: Aile, onceKonumId: number, okunan: Dallar = new Map()): Promise<Kaynak[]> {
   const [malzemeId, statuId] = [t.malzemeId, t.statuId];
-  return {
-    urunler: await sorgular.birimLotsuzUrunleri(db, { birim: birim.uyeler, malzemeId, haricStatuId: statuId, onceKonumId }),
-    cikislar: await sorgular.birimLotsuzCikislari(db, { birim: birim.uyeler, malzemeId, statuId }),
-  };
+  const dallar = new Map<number, number>();
+  if (!okunan.has(birim.id)) okunan.set(birim.id, await kollarinDallari(db, birim.uyeler));
+  for (const { emirId, dalId } of okunan.get(birim.id)!) {
+    const { id } = emrinBirimi(aile, emirId);
+    if (id !== birim.id && !dallar.has(id)) dallar.set(id, dalId);
+  }
+  const birimler = [birim, ...[...dallar.keys()].sort((x, y) => x - y).map((id) => emrinBirimi(aile, id))];
+  const urunler = await sorgular.birimlerinLotsuzUrunleri(db, { birimler, malzemeId, haricStatuId: statuId, onceKonumId, aile: aile.map((x) => x.emirId) });
+  const cikislar = await sorgular.birimLotsuzCikislari(db, { birim: birimler.flatMap((x) => x.uyeler), malzemeId, statuId });
+  const kaynaklar = birimler.map((x): Kaynak & { dalId: number | undefined } => ({
+    birim: x, dalId: dallar.get(x.id), dal: null, urunler: urunler.filter((u) => u.birimId === x.id), cikislar: cikislar.filter((c) => x.uyeler.includes(c.uretimEmriId)),
+  })).filter((x) => x.dalId === undefined || x.urunler.length > 0 || x.cikislar.length > 0);
+  const dalUyeleri = [...dallar].filter(([, dal]) => kaynaklar.some((x) => x.dalId === dal)).flatMap(([id, dal]) => emrinBirimi(aile, id).uyeler.map((emir) => ({ emir, dal })));
+  const kendi = new Map(dalUyeleri.length === 0 ? [] : (await sorgular.lotsuzKendiPaylari(db, { emirler: dalUyeleri.map((x) => x.emir), malzemeId, statuId })).map((x) => [x.uretimEmriId, binde(x.miktar)]));
+  const paylar = new Map<number, { kalan: bigint }>();
+  for (const { emir, dal } of dalUyeleri) paylar.set(dal, { kalan: (paylar.get(dal)?.kalan ?? 0n) - (kendi.get(emir) ?? 0n) });
+  for (const k of kaynaklar) if (k.dalId !== undefined) paylar.get(k.dalId)!.kalan += [...k.urunler.map((u) => u.emrinki), ...k.cikislar.map((c) => c.miktar)].reduce((x, m) => x + binde(m), 0n);
+  return kaynaklar.map(({ dalId, ...k }) => ({ ...k, dal: dalId === undefined ? null : paylar.get(dalId)! }));
 }
 // Birimin satırına etiket, katıldığı emrin adıyla basılır: eşzamanlı basım onun anahtarında bekler.
-async function kilitliKarsilik(db: Db, t: Gelen, birim: Birim, onceKonumId: number): Promise<Karsilik> {
-  const k = await birimKarsiligi(db, t, birim, onceKonumId);
-  for (const u of k.urunler) await sorgular.uretimEtiketiSatiriniKilitle(db, { ...u, malzemeId: t.malzemeId, partiId: null, uretimEmriId: birim.id });
+async function etiketleriKilitle(db: Db, malzemeId: number, kaynaklar: readonly Kaynak[]): Promise<void> {
+  for (const k of kaynaklar) for (const u of k.urunler) await sorgular.uretimEtiketiSatiriniKilitle(db, { ...u, malzemeId, partiId: null, uretimEmriId: k.birim.id });
+}
+async function kilitliKarsilik(db: Db, t: Gelen, birim: Birim, aile: Aile, onceKonumId: number): Promise<Kaynak[]> {
+  const k = await karsilikBul(db, t, birim, aile, onceKonumId);
+  await etiketleriKilitle(db, t.malzemeId, k);
   return k;
 }
-async function emrinEksisi(db: Db, t: Gelen, uretimEmriId: number, birim: Birim): Promise<EmirEksisi> {
+async function emrinEksisi(db: Db, t: Gelen, uretimEmriId: number, birim: Birim, aile: Aile, dallar?: Dallar): Promise<EmirEksisi> {
   const eksiler = await sorgular.emirlerinAcikEksileri(db, { emirler: [uretimEmriId], malzemeId: t.malzemeId, statuId: t.statuId, teslimId: t.id });
-  return { uretimEmriId, birim, eksiler, ...(cevirmeVarMi(eksiler) ? await birimKarsiligi(db, t, birim, eksiler[0]!.konumId) : KARSILIKSIZ) };
+  return { uretimEmriId, birim, aile, eksiler, kaynaklar: cevirmeVarMi(eksiler) ? await karsilikBul(db, t, birim, aile, eksiler[0]!.konumId, dallar) : [] };
 }
 // Fasondan dönen parça karantinada karar bekler, kararla mal kabul alanına çıkar.
 const donusYeriMi = (u: sorgular.LotsuzUrun): boolean => u.konumTuru === 'karantina' || u.konumTuru === 'kabul';
 export const eksiKapanisiKilitleri = (t: Gelen, k: EksiKapanisi | null): Anahtar[] => (k ?? []).flatMap((x) => [
   ...x.eksiler.flatMap((e) => [null, t.partiId].map((partiId) => ({ malzemeId: t.malzemeId, konumId: e.konumId, partiId, statuId: t.statuId, kaliteDurumu: 'serbest' as const }))),
-  ...[...x.urunler, ...x.cikislar].flatMap((u) => [null, t.partiId].map((partiId) => ({ malzemeId: t.malzemeId, konumId: u.konumId, partiId, statuId: u.statuId, kaliteDurumu: u.kaliteDurumu }))),
-  // Fason dönüşü eksinin yerinden geçer (lotaKavustur).
-  ...x.urunler.filter(donusYeriMi).flatMap((u) => x.eksiler.flatMap((e) => [null, t.partiId].map((partiId) => ({ malzemeId: t.malzemeId, konumId: e.konumId, partiId, statuId: u.statuId, kaliteDurumu: 'serbest' as const })))),
+  ...x.kaynaklar.flatMap((y) => [...y.urunler, ...y.cikislar]).flatMap((u) => [null, t.partiId].map((partiId) => ({ malzemeId: t.malzemeId, konumId: u.konumId, partiId, statuId: u.statuId, kaliteDurumu: u.kaliteDurumu }))),
+  // Fason dönüşü ve kolun parçası eksinin yerinden geçer (lotaKavustur).
+  ...x.kaynaklar.flatMap((y) => (y.dal === null ? y.urunler.filter(donusYeriMi) : [...y.urunler, ...y.cikislar])).flatMap((u) => x.eksiler.flatMap((e) => [null, t.partiId].map((partiId) => ({ malzemeId: t.malzemeId, konumId: e.konumId, partiId, statuId: u.statuId, kaliteDurumu: 'serbest' as const })))),
 ]);
 
 export async function eksiyiKapat(db: Db, kisiId: number, t: Gelen, alinan: bigint, kapanis: EksiKapanisi): Promise<void> {
   const kalan = { alinan, kaynakta: await kaynaktaKalan(db, t) };
   const aciklar = new Map<number, bigint>();
-  for (const e of kapanis.flatMap((k) => k.eksiler)) {
-    if (aciklar.has(e.konumId)) continue;
-    const b = await sorgular.bakiyeKilitle(db, t.malzemeId, e.konumId, null, t.statuId);
-    aciklar.set(e.konumId, b === null || binde(b.miktar) >= 0n ? 0n : -binde(b.miktar));
+  const otekiEksiler = new Map<string, bigint>();
+  const dallar: Dallar = new Map();
+  for (const k of kapanis) for (const e of k.eksiler) {
+    if (!aciklar.has(e.konumId)) aciklar.set(e.konumId, await lotsuzAcik(db, t.malzemeId, { konumId: e.konumId, statuId: t.statuId, kaliteDurumu: 'serbest' }, k.aile));
   }
   for (const onceki of kapanis) {
     // Aynı emrin başka teslimi ya da sayımı bakiye kilidi beklenirken eksiyi kapatmış olabilir: yalnız kilitli satırlar, güncel hâliyle.
-    const k = kilitliKalan(onceki, await emrinEksisi(db, t, onceki.uretimEmriId, onceki.birim));
+    const k = kilitliKalan(onceki, await emrinEksisi(db, t, onceki.uretimEmriId, onceki.birim, onceki.aile, dallar));
     const sahibi: EmirliGelen = { ...t, uretimEmriId: k.uretimEmriId };
     for (const e of k.eksiler) {
       const acik = aciklar.get(e.konumId)!;
       const pay = eksiKapanisPayi({ miktar: binde(e.miktar) < acik ? binde(e.miktar) : acik, teslimdenOnce: e.teslimdenOnce }, kalan);
       const yerler = [{ konumId: t.kaynakKonumId, miktar: pay.kaynaktan }, { konumId: t.hedefKonumId, miktar: pay.alinandan }].filter((y) => y.miktar > 0n);
       if (yerler.length === 0) continue;
-      const kapanan = e.cikis === null ? await cevirmeyiKapat(db, kisiId, sahibi, t, e, yerler, k) : await cikisiKapat(db, kisiId, sahibi, t, e, e.cikis, yerler);
+      const kapanan = e.cikis === null ? await cevirmeyiKapat(db, kisiId, sahibi, t, e, yerler, k, otekiEksiler) : await cikisiKapat(db, kisiId, sahibi, t, e, e.cikis, yerler);
       kalan.kaynakta -= kapanan.get(t.kaynakKonumId) ?? 0n;
       kalan.alinan -= kapanan.get(t.hedefKonumId) ?? 0n;
       aciklar.set(e.konumId, acik - [...kapanan.values()].reduce((x, m) => x + m, 0n));
@@ -130,12 +168,23 @@ export async function eksiyiKapat(db: Db, kisiId: number, t: Gelen, alinan: bigi
   }
 }
 
+type LotsuzYer = { konumId: number; statuId: number | null; kaliteDurumu: sorgular.LotsuzUrun['kaliteDurumu'] };
+// Lotsuz satırda ailenin açık eksisi: öteki emrin orada duran parçası eksiyi örtmez, öteki emrin eksisi aileninki sayılmaz.
+export async function lotsuzAcik(db: Db, malzemeId: number, y: LotsuzYer, aile: readonly { emirId: number }[]): Promise<bigint> {
+  await sorgular.bakiyeKilitle(db, malzemeId, y.konumId, null, y.statuId, y.kaliteDurumu);
+  const n = await sorgular.lotsuzSatirNetleri(db, { ...y, malzemeId, aile: aile.map((x) => x.emirId) });
+  return lotsuzSatirAcigi({ bakiye: binde(n.bakiye), kendi: binde(n.kendi), oteki: binde(n.oteki) });
+}
+
 function kilitliKalan(kilitli: EmirEksisi, simdi: EmirEksisi): EmirEksisi {
   const yer = (u: { konumId: number; statuId: number; kaliteDurumu: string }): string => [u.konumId, u.statuId, u.kaliteDurumu].join(':');
-  const [konumlar, yerler] = [new Set(kilitli.eksiler.map((e) => e.konumId)), new Set([...kilitli.urunler, ...kilitli.cikislar].map(yer))];
+  const konumlar = new Set(kilitli.eksiler.map((e) => e.konumId));
+  const yerler = new Map(kilitli.kaynaklar.map((k) => [k.birim.id, new Set([...k.urunler, ...k.cikislar].map(yer))]));
   return {
     ...simdi, eksiler: simdi.eksiler.filter((e) => konumlar.has(e.konumId)),
-    urunler: simdi.urunler.filter((u) => yerler.has(yer(u))), cikislar: simdi.cikislar.filter((c) => yerler.has(yer(c))),
+    kaynaklar: simdi.kaynaklar.map((k) => ({
+      ...k, urunler: k.urunler.filter((u) => yerler.get(k.birim.id)?.has(yer(u)) === true), cikislar: k.cikislar.filter((c) => yerler.get(k.birim.id)?.has(yer(c)) === true),
+    })),
   };
 }
 
@@ -145,7 +194,7 @@ async function kaynaktaKalan(db: Db, t: Gelen): Promise<bigint> {
   const b = await sorgular.bakiyeKilitle(db, t.malzemeId, t.kaynakKonumId, t.partiId, t.statuId);
   if (b === null) return 0n;
   const serbest = binde(b.miktar) - binde(await sorgular.yoldaAyrilan(db, t.malzemeId, t.kaynakKonumId, t.partiId, t.statuId, 'serbest'));
-  const aile = await bolunmeAilesi(db, t.uretimEmriId!);
+  const aile = await emrinAilesi(db, t.uretimEmriId!);
   const emirler = [...new Set([t.uretimEmriId!, ...emrinBirimi(aile, t.uretimEmriId!).uyeler])];
   const net = (await sorgular.emrinKonumdakiNeti(db, emirler, aile, t.kaynakKonumId, t.malzemeId, t.statuId))
     .filter((n) => n.partiId === t.partiId && n.kaliteDurumu === 'serbest').reduce((x, n) => x + binde(n.miktar), 0n);
@@ -215,7 +264,7 @@ async function cikisiKapat(
 // lotla yeniden yazılır. Üretim etiketi basılmış parça lotsuz kalır (etiket lotsuz satırı gösterir); lotsuz ürünü kalmayan pay açık kalır,
 // uydurma karşılık yazılmaz.
 async function cevirmeyiKapat(
-  db: Db, kisiId: number, t: EmirliGelen, gelen: Gelen, e: sorgular.AcikEksi, yerler: readonly Yer[], k: EmirEksisi,
+  db: Db, kisiId: number, t: EmirliGelen, gelen: Gelen, e: sorgular.AcikEksi, yerler: readonly Yer[], k: EmirEksisi, otekiEksiler: Map<string, bigint>,
 ): Promise<Map<number, bigint>> {
   const { malzemeId, partiId, uretimEmriId } = t;
   const kapanan = new Map<number, bigint>();
@@ -224,8 +273,9 @@ async function cevirmeyiKapat(
   const eksik = (): bigint => bekleyen.reduce((x, y) => x + y.miktar, 0n);
   type UrunYeri = { konumId: number; statuId: number; kaliteDurumu: sorgular.LotsuzUrun['kaliteDurumu'] };
   // Ürünün yerinde duran lotsuz parçanın miktar kadarı eksiye geri çevrilir ve gelen lottan yeniden yazılır. Fason dönüşü
-  // bağını korur: giriş kontrolü ve sonraki adım parçayı ondan bulur. Dönüş birimin başka emrininse parça istasyona onun adıyla gidip gelir.
-  const lotaKavustur = async (u: UrunYeri, miktar: bigint, ilkGiris: string | null, donus: sorgular.FasonDonusBagi | null = null): Promise<void> => {
+  // bağını korur: giriş kontrolü ve sonraki adım parçayı ondan bulur. Parça eksinin sahibinin değilse (kol, birimin başka emri) istasyona kendi
+  // emrinin adıyla gidip gelir.
+  const lotaKavustur = async (u: UrunYeri, miktar: bigint, ilkGiris: string | null, parcanin: { uretimEmriId: number; bag: string | null }): Promise<void> => {
     let urun = miktar;
     for (const y of bekleyen) {
       const m = urun < y.miktar ? urun : y.miktar;
@@ -244,52 +294,68 @@ async function cevirmeyiKapat(
       await lotuGetir(db, kisiId, gelen, { konumId: y.konumId, miktar: m }, e.konumId, aciklama);
       const eksiYeri = { konumId: e.konumId, statuId: t.statuId, kalite: 'serbest' as const };
       const urunYeri = { konumId: u.konumId, statuId: u.statuId, kalite: u.kaliteDurumu };
-      const donusNotu = donus === null ? aciklama : cikisNotu(t, donus.bag);
-      if (donus === null || donus.uretimEmriId === uretimEmriId) {
+      const donusNotu = parcanin.bag === null ? aciklama : cikisNotu(t, parcanin.bag);
+      if (parcanin.uretimEmriId === uretimEmriId) {
         await tasi(null, urunYeri, eksiYeri, uretimEmriId, donusNotu);
         await tasi(partiId, eksiYeri, urunYeri, uretimEmriId, donusNotu);
       } else {
         const cevrildigiYer = { ...eksiYeri, statuId: u.statuId };
-        await tasi(null, urunYeri, cevrildigiYer, donus.uretimEmriId, donusNotu);
+        await tasi(null, urunYeri, cevrildigiYer, parcanin.uretimEmriId, donusNotu);
         await tasi(null, cevrildigiYer, eksiYeri, uretimEmriId, aciklama);
         await tasi(partiId, eksiYeri, cevrildigiYer, uretimEmriId, aciklama);
-        await tasi(partiId, cevrildigiYer, urunYeri, donus.uretimEmriId, donusNotu);
+        await tasi(partiId, cevrildigiYer, urunYeri, parcanin.uretimEmriId, donusNotu);
       }
       kapanan.set(y.konumId, (kapanan.get(y.konumId) ?? 0n) + m);
       y.miktar -= m;
       urun -= m;
     }
   };
-  for (const u of k.urunler) {
-    if (eksik() <= 0n) break;
-    const b = await sorgular.bakiyeKilitle(db, malzemeId, u.konumId, null, u.statuId, u.kaliteDurumu);
-    if (b === null) continue;
-    const etiketli = (await sorgular.lotsuzSatirinAcikEtiketleri(db, { konumId: u.konumId, malzemeId, statuId: u.statuId, emirler: k.birim.uyeler })).reduce((x, p) => x + binde(p.acik), 0n);
-    const serbest = binde(b.miktar) - binde(await sorgular.yoldaAyrilan(db, malzemeId, u.konumId, null, u.statuId, u.kaliteDurumu));
-    const once = eksik();
-    let kalan = etiketsizKalan(bindenMetin(serbest < binde(u.emrinki) ? serbest : binde(u.emrinki)), bindenMetin(etiketli));
-    for (const d of donusYeriMi(u) ? await sorgular.birimFasonDonusBaglari(db, { birim: k.birim.uyeler, malzemeId, ...u }) : []) {
-      const pay = kalan < binde(d.miktar) ? kalan : binde(d.miktar);
-      await lotaKavustur(u, pay, b.ilkGiris, d);
-      kalan -= pay;
+  // Kendi birimindeki parça eksinin sahibinin adıyla döner; kolunki kolun adıyla.
+  const kimin = (y: Kaynak, emirId: number): number => (y.dal === null ? uretimEmriId : emirId);
+  const sinir = (y: Kaynak, m: bigint): bigint => (y.dal === null || m < y.dal.kalan ? m : y.dal.kalan);
+  const dus = (y: Kaynak, m: bigint): void => { if (y.dal !== null) y.dal.kalan -= m; };
+  for (const y of k.kaynaklar) {
+    for (const u of y.urunler) {
+      if (eksik() <= 0n || sinir(y, 1n) <= 0n) break;
+      const b = await sorgular.bakiyeKilitle(db, malzemeId, u.konumId, null, u.statuId, u.kaliteDurumu);
+      // Öteki emirlerin eksisi bu parçayı satırda gizler; bu kapanış onu değiştirmez, yer başına bir kez okunur.
+      const satir = [u.konumId, u.statuId, u.kaliteDurumu].join(':');
+      let bakiye = binde(b?.miktar ?? '0');
+      if (b === null || !otekiEksiler.has(satir)) {
+        const n = await sorgular.lotsuzSatirNetleri(db, { ...u, malzemeId, aile: k.aile.map((x) => x.emirId) });
+        bakiye = binde(n.bakiye);
+        otekiEksiler.set(satir, binde(n.eksi));
+      }
+      const etiketli = (await sorgular.lotsuzSatirinAcikEtiketleri(db, { konumId: u.konumId, malzemeId, statuId: u.statuId, emirler: y.birim.uyeler })).reduce((x, p) => x + binde(p.acik), 0n);
+      const serbest = bakiye + otekiEksiler.get(satir)! - binde(await sorgular.yoldaAyrilan(db, malzemeId, u.konumId, null, u.statuId, u.kaliteDurumu));
+      const once = eksik();
+      let kalan = sinir(y, etiketsizKalan(bindenMetin(serbest < binde(u.emrinki) ? serbest : binde(u.emrinki)), bindenMetin(etiketli)));
+      for (const d of donusYeriMi(u) ? await sorgular.birimFasonDonusBaglari(db, { birim: y.birim.uyeler, malzemeId, ...u }) : []) {
+        const pay = kalan < binde(d.miktar) ? kalan : binde(d.miktar);
+        await lotaKavustur(u, pay, b?.ilkGiris ?? null, d);
+        kalan -= pay;
+      }
+      await lotaKavustur(u, kalan, b?.ilkGiris ?? null, { uretimEmriId: kimin(y, y.birim.id), bag: null });
+      const kavusan = once - eksik();
+      u.emrinki = bindenMetin(binde(u.emrinki) - kavusan);
+      dus(y, kavusan);
     }
-    await lotaKavustur(u, kalan, b.ilkGiris);
-    u.emrinki = bindenMetin(binde(u.emrinki) - (once - eksik()));
-  }
-  // Eksiye düşmüş çıkışın ürünü henüz gelmemiştir: satırda duran eksi kadarı kendi teslimini bekler.
-  const aciklar = new Map<string, bigint>();
-  for (const c of [...k.cikislar]) {
-    if (eksik() <= 0n) break;
-    const yer = [c.konumId, c.statuId, c.kaliteDurumu].join(':');
-    if (!aciklar.has(yer)) aciklar.set(yer, -binde((await sorgular.bakiyeKilitle(db, malzemeId, c.konumId, null, c.statuId, c.kaliteDurumu))?.miktar ?? '0'));
-    const acik = c.onayliEksi && aciklar.get(yer)! > 0n ? aciklar.get(yer)! : 0n;
-    const gelmis = binde(c.miktar) - acik;
-    if (acik > 0n) aciklar.set(yer, gelmis > 0n ? 0n : -gelmis);
-    if (gelmis <= 0n) continue;
-    const lotla = gelmis < eksik() ? gelmis : eksik();
-    const kalanId = await cikisiLotla(db, kisiId, t, c, lotla, notu(t, c.aciklama), () => lotaKavustur(c, lotla, null));
-    // Emrin sıradaki eksisi de aynı çıkışın kalanından kapanabilir.
-    k.cikislar.splice(k.cikislar.indexOf(c), 1, ...(kalanId === null ? [] : [{ ...c, hareketId: kalanId, miktar: bindenMetin(binde(c.miktar) - lotla) }]));
+    // Eksiye düşmüş çıkışın ürünü henüz gelmemiştir: satırda duran eksi kadarı kendi teslimini bekler.
+    const aciklar = new Map<string, bigint>();
+    for (const c of [...y.cikislar]) {
+      if (eksik() <= 0n || sinir(y, 1n) <= 0n) break;
+      const yer = [c.konumId, c.statuId, c.kaliteDurumu].join(':');
+      if (!aciklar.has(yer)) aciklar.set(yer, await lotsuzAcik(db, malzemeId, c, k.aile));
+      const acik = c.onayliEksi && aciklar.get(yer)! > 0n ? aciklar.get(yer)! : 0n;
+      const gelmis = binde(c.miktar) - acik;
+      if (acik > 0n) aciklar.set(yer, gelmis > 0n ? 0n : -gelmis);
+      if (gelmis <= 0n) continue;
+      const lotla = sinir(y, gelmis < eksik() ? gelmis : eksik());
+      const kalanId = await cikisiLotla(db, kisiId, t, c, lotla, notu(t, c.aciklama), () => lotaKavustur(c, lotla, null, { uretimEmriId: kimin(y, c.uretimEmriId), bag: null }));
+      dus(y, lotla);
+      // Emrin sıradaki eksisi de aynı çıkışın kalanından kapanabilir.
+      y.cikislar.splice(y.cikislar.indexOf(c), 1, ...(kalanId === null ? [] : [{ ...c, hareketId: kalanId, miktar: bindenMetin(binde(c.miktar) - lotla) }]));
+    }
   }
   return kapanan;
 }
@@ -299,17 +365,22 @@ const KILIT_BEKLEME_MS = 200;
 // Emrin lotsuz ürünü ilerleyince (teslim alındı, fasondan döndü, sonraki adımda düşüldü) lot geldiğinde kapanamayan eksi yeniden denenir.
 // Lot, eksinin yerinde duran parçadandır: emrin (kolda üstünün) oraya bıraktığı, ilk giren önce; başka emrin parçası alınmaz. Tetikleyen işin
 // bütün yazmalarından sonra çağrılır. Kapanamazsa iş sürer, eksi açık kalır ve ürünün sonraki ilerleyişinde yeniden denenir.
-// Katılmış kolun parçasını emir ilerletir: birimin bütün açık eksileri denenir. Stok satırları kilitlidir; kol emri burada kilitlenmez.
+// Katılmış kolun parçasını emir ilerletir: birimin bütün açık eksileri denenir. 4917: kolun parçası üstünden de gelmiş olabilir: kendi eksisinden
+// sonra yakından uzağa üstlerinin eksileri denenir. Stok satırları kilitlidir; emir burada kilitlenmez.
 export async function ilerleyinceEksiyiKapat(db: Db, kisiId: number, uretimEmriId: number, malzemeId: number): Promise<void> {
-  const aile = await bolunmeAilesi(db, uretimEmriId);
-  const birim = emrinBirimi(aile, uretimEmriId);
-  const yerler = await sorgular.emirlerinEksiYerleri(db, birim.uyeler, malzemeId);
-  if (yerler.length === 0) return;
+  const aile = await emrinAilesi(db, uretimEmriId);
+  const birimler = [emrinBirimi(aile, uretimEmriId)];
+  if (aile.length > 1) {
+    for (const ust of (await parcayiBirakanEmirler(db, uretimEmriId)).map((x) => emrinBirimi(aile, x))) if (!birimler.some((x) => x.id === ust.id)) birimler.push(ust);
+  }
+  const hepsi = await sorgular.emirlerinEksiYerleri(db, birimler.flatMap((x) => x.uyeler), malzemeId, aile.map((x) => x.emirId));
+  if (hepsi.length === 0) return;
+  const yerler = birimler.flatMap((birim) => hepsi.filter((y) => birim.uyeler.includes(y.uretimEmriId)).map((y) => ({ ...y, birim })));
   const kapanmadi = (hata: unknown): void => { process.stderr.write(`Emrin (${String(uretimEmriId)}) eksisi kapatılamadı, açık kalır: ${inspect(vtHataIzi(hata) ?? hata)}\n`); };
   try {
     const r = await kayitNoktasi(db, async () => {
       await sorgular.kilitBeklemesiniSinirla(db, KILIT_BEKLEME_MS);
-      await duranlaKapat(db, kisiId, birim, aile, malzemeId, yerler);
+      await duranlaKapat(db, kisiId, aile, malzemeId, yerler);
       await sorgular.kilitBeklemesiniSinirla(db, null);
     });
     if (!r.tamam) kapanmadi(r.hata);
@@ -317,15 +388,21 @@ export async function ilerleyinceEksiyiKapat(db: Db, kisiId: number, uretimEmriI
     kapanmadi(hata);
   }
 }
+// 4940: kolun parçası üstüne dönünce (katıldı, iptal oldu) eksinin yerinde artık emrin kendi parçası durur; kapanmazsa lotsuz eksi sonraki emrin
+// parçasını içinde kaybeder.
+export async function kolDonunceEksiyiKapat(db: Db, kisiId: number, uretimEmriId: number): Promise<void> {
+  const aile = await emrinAilesi(db, uretimEmriId);
+  for (const malzemeId of await sorgular.emirlerinEksiMalzemeleri(db, emrinBirimi(aile, uretimEmriId).uyeler)) await ilerleyinceEksiyiKapat(db, kisiId, uretimEmriId, malzemeId);
+}
 async function duranlaKapat(
-  db: Db, kisiId: number, birim: Birim, aile: Aile, malzemeId: number, yerler: readonly { uretimEmriId: number; konumId: number; statuId: number | null }[],
+  db: Db, kisiId: number, aile: Aile, malzemeId: number, yerler: readonly { uretimEmriId: number; konumId: number; statuId: number | null; birim: Birim }[],
 ): Promise<void> {
   const satirlar = await sorgular.malzemeBakiyeleri(db, malzemeId);
   const sahipler = new Map<number, Birim[]>();
   const isler: { gelen: Gelen; eksi: EmirEksisi }[] = [];
-  for (const { uretimEmriId, konumId, statuId } of yerler) {
+  for (const { uretimEmriId, konumId, statuId, birim } of yerler) {
     const yerinde = { id: null, no: null, malzemeId, statuId, kaynakKonumId: konumId, hedefKonumId: konumId };
-    const e = await emrinEksisi(db, { ...yerinde, partiId: null, uretimEmriId }, uretimEmriId, birim);
+    const e = await emrinEksisi(db, { ...yerinde, partiId: null, uretimEmriId }, uretimEmriId, birim, aile);
     const eksi = { ...e, eksiler: e.eksiler.filter((x) => x.konumId === konumId) };
     if (eksi.eksiler.length === 0) continue;
     if (!sahipler.has(uretimEmriId)) {
@@ -340,9 +417,10 @@ async function duranlaKapat(
       }
     }
     if (lotlar.length === 0) continue;
-    for (const u of eksi.urunler) await sorgular.uretimEtiketiSatiriniKilitle(db, { ...u, malzemeId, partiId: null, uretimEmriId: birim.id });
+    await etiketleriKilitle(db, malzemeId, eksi.kaynaklar);
     isler.push(...lotlar.map((l) => ({ gelen: { ...yerinde, partiId: l.partiId, uretimEmriId: l.sahip }, eksi })));
   }
+  await eksiYerleriniKilitle(db, malzemeId, isler.flatMap((x) => x.eksi.eksiler.map((e) => ({ konumId: e.konumId, statuId: x.gelen.statuId }))));
   await siraliKilitle(db, ...isler.flatMap((x) => eksiKapanisiKilitleri(x.gelen, [x.eksi])));
   for (const x of isler) await eksiyiKapat(db, kisiId, x.gelen, 0n, [x.eksi]);
 }

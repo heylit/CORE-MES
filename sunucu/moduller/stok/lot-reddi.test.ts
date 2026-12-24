@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayim, isEmriKaynagiYaz } from '../uretim-emirleri/disari.ts';
 import { emirBirlestiYansit } from './servis.ts';
-import { tedarikciyeIade } from './servis/giris.ts';
+import { redCikisi } from './servis/giris.ts';
 import { kaliteDegistir, partiKaliteDurumuYap } from './servis/hareket.ts';
 import { kullanilabilirRezervler } from './servis/rezerv-emri.ts';
 import { LOT_REDDI_KALKTI } from './sorgular.ts';
@@ -54,7 +54,7 @@ describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 
     assert.equal(await ret(a, 5), '5');
     const karantina = await ekle("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-KRN', 'karantina' FROM stok_depo WHERE kod = 'ANA' RETURNING id");
     await o().sahip.sorgu('UPDATE stok_bakiye SET konum_id = $1 WHERE parti_id = $2 AND statu_id = $3', [karantina, a.parti, statu.get(10)]);
-    await o().vt.tx((db) => tedarikciyeIade(db, y, { partiId: a.parti, miktar: '5', aciklama: 'ORN iade' }));
+    await o().vt.tx((db) => redCikisi(db, y, { partiId: a.parti, miktar: '5', aciklama: 'ORN iade', neden: 'tedarikci_iade' }));
     assert.equal(await satirlar(a.kal), 'hm/10/serbest=3');
     await gider(b, 3);
     // Uygunsuzluk (NCR) partiyi emirsiz hareketle red yapar.

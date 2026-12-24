@@ -528,7 +528,7 @@ export const SMARTES_ONAY_GORUNUMLERI = ['bekliyor', 'karar', 'yazilamayan', 'ca
 export const adetOnaySorgusu = z.object({
   ...sayfaSorguAlanlari, gorunum: z.enum(SMARTES_ONAY_GORUNUMLERI).prefault('bekliyor'), emir: z.coerce.number().int().positive().max(2_147_483_647).optional(),
 });
-export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark'] as const;
+export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark', 'terminal-isi'] as const;
 
 export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   id: z.number().int(),
@@ -548,6 +548,8 @@ export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   emirId: z.number().int().nullable(),
   emirNo: z.string().nullable(),
   opNo: z.number().int().nullable(),
+  // 4851: adet üretilmiş olabilirken tezgâhta çalışan terminal işi; çakışma yoksa null.
+  terminalIsi: z.object({ emirNo: z.string(), opNo: z.number().int() }).nullable(),
   // SmartES satırının şimdiki operatör sağlamı ve makine sayacı: tutmuyorsa onaylayan görsün diye. Gelmediyse null.
   smartesSaglam: z.number().int().nullable(),
   makineSaglam: z.number().int().nullable(),

@@ -12,6 +12,7 @@ import { hazirlikCozucusuKaydet, operasyonaOzguCozuculeriKaldir } from './hazirl
 import type { HazirlikCozucusu } from './hazirlik.ts';
 import { fasonGidis, fasonTamamla } from './is-emri-servis.ts';
 import { kaynaktaMuayeneOnayla } from './kontrol-adimi.ts';
+import { stokYansimasiDinle } from './sayim-olayi.ts';
 
 // 4514 b (Test bakışı 5): "Stoğa girişi sınırlar" ayarında fasondan sonraki iç adıma giren, fasonun serbest dönen sağlamıdır (dönüşte
 // yalnız adet ve hasar). Fason adımında sayım satırı yoktur; giren sayımdan okunsaydı arkasındaki adımın bütün sağlamı stoğa girmemiş
@@ -129,6 +130,24 @@ describe('4514 fazla sayım: fason öncül (gerçek PostgreSQL)', () => {
     await tx((db) => fasonDonusuKaydet(db, yoneticiId, id, ie[1], 4, 0));
     await tx((db) => fasonTamamla(db, yonetici, id, ie[1]));
     assert.equal(await yansiyan(ie[2]), 8, 'fason bitişinde ardıl uzlaştı');
+  });
+
+  test('4883 K25: fason bitişi, ardılın yansıyanı sayılandan fazla kalmış eski kayıtta durmaz', async () => {
+    const { id, ie } = await hazirla();
+    await tx((db) => fasonDonusuKaydet(db, yoneticiId, id, ie[1], 10, 0));
+    await tx((db) => emirBaslat(db, operator, id, undefined, undefined, ie[2]));
+    await tx((db) => emirSayim(db, operator, id, { tur: 'saglam', adet: 8 }, { isEmriId: ie[2] }));
+    const durdurmaz: (true | undefined)[] = [];
+    const birak = stokYansimasiDinle(async (_db, olay) => {
+      if (olay.isEmriId === ie[2]) durdurmaz.push(olay.ayrilanDurdurmaz);
+      return { uyari: 'ORN ayrılan parça uyarısı' };
+    });
+    try {
+      await o().sahip.sorgu(`INSERT INTO uretim_sayimi (emir_id, is_emri_id, istasyon_id, kisi_id, tur, adet, duzeltme)
+        SELECT emir_id, is_emri_id, istasyon_id, kisi_id, tur, -3, true FROM uretim_sayimi WHERE is_emri_id = $1 ORDER BY id LIMIT 1`, [ie[2]]);
+      await tx((db) => fasonTamamla(db, yonetici, id, ie[1]));
+    } finally { birak(); }
+    assert.deepEqual([durdurmaz, await yansiyan(ie[2])], [[true], 5], 'uzlaştırma durdurmaz kipiyle çalışır, adım biter');
   });
 
   test('kontrol adımı öncül: bitmeden ardıla giren 0; muayene 9 sağlamla bitince ardıl uzlaşır, fazlası sınırlanır', async () => {

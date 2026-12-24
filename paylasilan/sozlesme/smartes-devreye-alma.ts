@@ -50,6 +50,8 @@ export const devreyeAdimi = z.object({
   smartes: tam.nullable(), core: tam, bekleyen: tam, fark: tam.nullable(),
   // SmartES'ten gelip CORE'da reddedilmiş adet; farkın içindedir, kişi görerek karar verir.
   reddedilen: tam,
+  // 4851: tezgâhta terminal işi çalışırken gelip "Yazma, terminalde sayıldı" denen adet; farkın içinde değildir.
+  terminalde: tam,
   // Hesaba katılan fark (0: katılmadı).
   secilen: tam, engel: z.string().nullable(),
 });

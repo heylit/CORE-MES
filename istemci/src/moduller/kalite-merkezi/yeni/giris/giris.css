@@ -116,3 +116,9 @@
 @media (max-width: 479px) { .tc-km-gkk-foy div { grid-template-columns: minmax(0, 1fr); gap: var(--b-1); } }
 /* 4589: işlem sütunu; tek yazılı düğme, öbürleri simge. */
 .tc-km-gkk-islem { display: inline-flex; align-items: center; gap: var(--b-2); }
+
+/* 4892: iadenin karar satırları ve verilen kararlar. */
+.tc-km-gkk-kararlar { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-3); }
+.tc-km-gkk-kararlar > li { display: grid; gap: var(--b-2); min-width: 0; padding-bottom: var(--b-3); border-bottom: var(--cizgi-ince) solid var(--edge); overflow-wrap: anywhere; }
+.tc-km-gkk-kararlar > li:last-child { border-bottom: 0; padding-bottom: 0; }
+.tc-km-gkk-kararlar p { margin: 0; }

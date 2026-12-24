@@ -1480,6 +1480,8 @@ export const hataliGovdesi = z.object({
   refakatPartisiId: KIMLIK.optional(),
   // 4694: gönderen lotu sorabilir (terminal). Lot belli değilse kayıt yazılmaz, adaylar HataliLotSecimi ile döner; verilmezse kayıt lotsuz yazılır.
   lotSorulur: z.boolean().optional(),
+  // 4870: ayrılan parça bu adımda sayılmıştır; adet önce sayımdan düşer, sonra hatalıya ayrılır (tek işlem). Verilmezse parça sayılmamıştır.
+  saglamdan: z.boolean().optional(),
 }).strict();
 export interface HataliLotSecimi { neden: 'lot-secilmeli'; lotlar: { id: number; lotNo: string; kalan: number | null }[] }
 // karantinaLotu (4620 D5c): yeni akışta hatalı parçanın ayrıldığı lot (-H, -H02; 4694 öncesi -K1); eski akışta ya da lot bilinmezse null.

@@ -42,7 +42,7 @@ export const BITMIS_KONUMU_OLMAYAN: readonly KonumTuru[] = ['karantina', 'hurda'
 export const BITMIS_KONUMU_OLMAZ = 'Bitmiş parça bu konuma girmez; raf, depo alanı ya da istasyon seçin.';
 
 // Geri almayı durduran nedenler: kişi neyi geri alması gerektiğini iletiden okur.
-const CIKIS_ADI: Record<CikisNedeni, string> = { uretime_sarf: 'üretime sarf', sevk: 'sevk', fire: 'fire', numune: 'numune', diger: 'çıkış', tedarikci_iade: 'tedarikçiye iade' };
+const CIKIS_ADI: Record<CikisNedeni, string> = { uretime_sarf: 'üretime sarf', sevk: 'sevk', fire: 'fire', numune: 'numune', diger: 'çıkış', tedarikci_iade: 'tedarikçiye iade', musteriye_iade: 'müşteriye geri gönderme' };
 const HAREKET_ADI: Record<HareketTuru, string> = { giris: 'giriş', cikis: 'çıkış', transfer: 'taşıma ya da statü değişimi', sayim_fazla: 'sayım fazlası', sayim_eksik: 'sayım eksiği', geri_alma: 'geri alma' };
 const AN = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const birimli = (miktar: string, birim: string | null): string => `${String(Number(miktar)).replace('.', ',')}${birim === null ? '' : ` ${birim}`}`;

@@ -317,6 +317,20 @@ export function kayitEkle(
 }
 
 // 4248 K2: adımın süren çalışmasının sahibi: son başlatmadan sonra (geri alınmamış) bitiş yoksa o başlatmanın kaynağı. Eski başlatmada boş.
+// 4851 D7: adımların emrinde biten adım, sayım ya da kalite kararı eklendikçe değişen iz; aynı kaldıkça emir üretimde değişmemiştir.
+export async function emirUretimIzleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const r = await db.sorgu<{ id: number; iz: string }>(
+    `SELECT i.id, concat_ws(':', (SELECT max(k.id) FILTER (WHERE k.olay = 'bitir') FROM uretim_kaydi k WHERE k.is_emri_id = ANY (e.adimlar)),
+                             (SELECT concat(max(s.id), '/', count(s.karar_zamani)) FROM uretim_sayimi s WHERE s.is_emri_id = ANY (e.adimlar))) AS iz
+       FROM uretim_emirleri_is_emri i
+       JOIN LATERAL (SELECT array_agg(x.id) AS adimlar FROM uretim_emirleri_is_emri x WHERE x.uretim_emri_id = i.uretim_emri_id) e ON true
+      WHERE i.id = ANY ($1::int[])`,
+    [[...new Set(isEmriIdleri)]],
+  );
+  return new Map(r.map((x) => [x.id, x.iz]));
+}
+
 export async function adimCalismaSahibi(db: Db, isEmriId: number): Promise<'terminal' | 'smartes' | 'elle' | null> {
   const r = await db.tek<{ kaynak: 'terminal' | 'smartes' | 'elle' | null }>(
     `SELECT k.baslatan_kaynak AS kaynak FROM uretim_kaydi k

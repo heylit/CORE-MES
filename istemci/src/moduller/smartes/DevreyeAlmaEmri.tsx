@@ -82,7 +82,10 @@ function Adetler({ salt, veri, secim, sec, gecersizYaz }: BolumOzellikleri) {
     {
       anahtar: 'secim', baslik: 'Seçim', kartTamSatir: true, csv: (a) => a.engel ?? String(a.secilen),
       hucre: (a) => {
-        const reddedilen = a.reddedilen > 0 ? [`${sayiMetni(a.reddedilen)} adet daha önce CORE’da reddedilmiş; farkın içindedir.`] : [];
+        const reddedilen = [
+          ...(a.reddedilen > 0 ? [`${sayiMetni(a.reddedilen)} adet daha önce CORE’da reddedilmiş; farkın içindedir.`] : []),
+          ...(a.terminalde === 0 ? [] : [`${sayiMetni(a.terminalde)} adet terminalde sayıldı diye yazılmadı; farkın içinde değildir.`]),
+        ];
         if (!secilebilir(a)) return <Notlar notlar={[...(a.engel === null ? [] : [a.engel]), ...reddedilen]} />;
         return (
           <span className="tc-gd-islem">

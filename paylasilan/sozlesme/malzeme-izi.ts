@@ -41,7 +41,8 @@ export const STOK_GRUPLARI = ['kullanilabilir', 'kalite', 'fason', 'yolda', 'hur
 export type StokGrubu = (typeof STOK_GRUPLARI)[number];
 export const stokOzeti = z.object({
   toplam: miktar,
-  kullanilabilir: miktar,
+  // Stok ekranındaki serbest sayısı (4889); `kullanilabilir` grubu yalnız raf, kabul ve zemindir.
+  serbest: miktar,
   gruplar: z.array(z.object({ grup: z.enum(STOK_GRUPLARI), miktar })),
 });
 

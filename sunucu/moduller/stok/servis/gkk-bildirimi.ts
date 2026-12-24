@@ -8,7 +8,7 @@ import { gkkBekleyenEpostasi, malKabulEpostasi, type GirenKalem } from '../mal-k
 import * as sorgular from '../sorgular.ts';
 
 // 3596: stoğa giren satırın bildirim künyesi (mal kabul yapıldı, GKK bekliyor); yazım sonunda toplu gönderilir.
-export interface GirenSatir extends GirenKalem { satirId: number; iade: boolean }
+export interface GirenSatir extends GirenKalem { satirId: number; iade: boolean; sikayetKimligi: string | null }
 type Belge = Pick<sorgular.MalKabulHam, 'id' | 'no' | 'kisiId'>;
 
 // 3596: tek malzemeli belgede kod ve ad; çok malzemede "n kalem". Tedarikçi tek ise yazılır (siparişsiz satırda yok).

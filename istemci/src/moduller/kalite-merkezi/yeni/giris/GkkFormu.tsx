@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { KmGirisCevabi, KmGirisGkkGovdesi, KmGirisKararGovdesi, KmGirisKaydi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { gkkIskeleti, gkkSablonlari, varsayilanGkkSablonu, type GkkSablonu } from '#paylasilan/gkk-sablonlari.ts';
 import {
-  CokSatir, DurumKutusu, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, Girdi, GrupluSecim, IsaretKutusu, OnayPenceresi, Rozet, Secim, Simge, useBildirim,
+  Bant, CokSatir, DurumKutusu, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, Girdi, GrupluSecim, IsaretKutusu, OnayPenceresi, Rozet, Secim, Simge, useBildirim,
 } from '../../../../ortak/arayuz/index.ts';
 import { Kopyala } from '../../../../ortak/arayuz/Kopyala.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../../../ortak/veri/api.ts';
@@ -12,6 +12,7 @@ import { YOK, zamanKisa } from '../bicim.ts';
 import { yeniKimlik } from '../veri.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import type { Sablon } from '../tipler.ts';
+import { IadeKararlari, IadeKarari } from './IadeKarari.tsx';
 import { LotEtiketiDugmesi } from './LotEtiketiDugmesi.tsx';
 import {
   Bilgi, KartBolumu, MaddeListesi, OlcumTablosu, SablonBolumu, SeriListesi, TalepBolumu, olcumSonucu, type GorunenBolum, type MaddeSonucu, type OlcumSatiri, type Seri,
@@ -25,21 +26,26 @@ type Karar = KmGirisKararGovdesi['karar'];
 export const gkkPdfAdresi = (id: number, bos: boolean): string => `/api/kalite-merkezi/giris/${String(id)}/pdf${bos ? '?bos=1' : ''}`;
 type Ciddiyet = KmGirisKararGovdesi['ciddiyet'];
 
-// 4477: siparişsiz ("diğer") girişte malı getiren tedarikçi olmayabilir; red getirene iadedir. 4892: müşteri iadesinde müşteriye geri
-// göndermedir (sunucu girisRedAdi ile aynı).
-type RedYeri = Pick<KmGirisKaydi, 'siparisNo' | 'iade'>;
-const redYeri = (k: RedYeri): string => (k.iade === true ? 'müşteriye geri gönder' : k.siparisNo === null ? 'getirene iade' : 'tedarikçiye iade');
+// 4477: siparişsiz ("diğer") girişte malı getiren tedarikçi olmayabilir; red getirene iadedir. Müşteri iadesinin kararı adetlidir
+// (IadeKarari, 4892).
+type RedYeri = Pick<KmGirisKaydi, 'siparisNo'>;
+const redYeri = (k: RedYeri): string => (k.siparisNo === null ? 'getirene iade' : 'tedarikçiye iade');
 export const kararSecenekleri = (k: RedYeri): { deger: Karar; baslik: string }[] => [
   { deger: 'red', baslik: `Red (${redYeri(k)})` }, { deger: 'kabul', baslik: 'Kabul (olduğu gibi)' }, { deger: 'sartli_kabul', baslik: 'Şartlı kabul' },
 ];
 const kararSonucu = (karar: Karar, k: RedYeri): string =>
-  ({ kabul: 'kabul edildi', sartli_kabul: 'şartlı kabul edildi', red: k.iade === true ? 'müşteriye geri gönderildi' : `${redYeri(k)} edildi` })[karar];
+  ({ kabul: 'kabul edildi', sartli_kabul: 'şartlı kabul edildi', red: `${redYeri(k)} edildi` })[karar];
 const CIDDIYETLER: readonly Ciddiyet[] = ['Kritik', 'Majör', 'Minör'];
 const SONUC_SECENEKLERI = [
   { deger: 'kabul', baslik: 'Kabul', alt: 'Lotun tamamı serbest', simge: 'check' },
   { deger: 'kismi', baslik: 'Kısmi kabul', alt: 'Bir kısmı ret', simge: 'minus' },
   { deger: 'sartli', baslik: 'Şartlı kabul', alt: 'Şartla kullanılır', simge: 'alert' },
   { deger: 'ret', baslik: 'Ret', alt: 'Lotun tamamı iade', simge: 'x' },
+] as const;
+const IADE_SONUC_SECENEKLERI = [
+  { deger: 'kabul', baslik: 'Sağlam', alt: 'Tamamı serbest stoğa', simge: 'check' },
+  { deger: 'kismi', baslik: 'Bir kısmı hatalı', alt: 'Hatalı karar bekler', simge: 'minus' },
+  { deger: 'ret', baslik: 'Tamamı hatalı', alt: 'Tamamı karar bekler', simge: 'x' },
 ] as const;
 const SONUC_TONU = { kabul: 'tamam', kismi: 'uyari', sartli: 'uyari', ret: 'hata' } as const;
 // Sözleşmedeki KM_GKK_OLCUM_SINIRI (istemci paylaşılanı yalnız tip olarak ithal eder).
@@ -56,6 +62,27 @@ interface Ozellikler {
   // Formlar'daki şablon kayıtları (tpl); GKK şablonu bunlardan ve standart dört şablondan seçilir.
   sablonlar: readonly Sablon[];
   kapat: () => void;
+}
+
+// 4892: iadenin asıl lotu kontrol edilen lot değildir; aynı lottan depoda duran parça da şüphelidir, kaliteci onu burada görür.
+function IadeBilgisi({ b, birim }: { b: NonNullable<KmGirisKaydi['iadeBilgisi']>; birim: string }) {
+  const depoda = b.asilLotEldeki !== null && Number(b.asilLotEldeki) > 0;
+  return (
+    <>
+      <dl className="tc-km-gkk-bilgi" aria-label="İade bilgisi">
+        <div><dt>İadeyi gönderen</dt><dd>{b.musteriAdi ?? YOK}</dd></div>
+        <div><dt>İade nedeni</dt><dd>{b.neden}</dd></div>
+        <div><dt>Sevk edildiği lot</dt><dd className="tc-km-gkk-mono">{b.asilLot ?? YOK}</dd></div>
+        <div><dt>Sevk</dt><dd>{b.sevkZamani === null ? 'Sevk bulunamadı' : zamanKisa(b.sevkZamani)}</dd></div>
+        <Bilgi ad="Sevk irsaliyesi" deger={b.irsaliyeNo} mono />
+        <Bilgi ad="Sipariş" deger={b.siparisNo} mono />
+        <Bilgi ad="Emir" deger={b.emirNo} mono />
+        <Bilgi ad="Uygunsuzluk" deger={b.ncrNo} mono />
+        {b.aciklama !== null && <div className="tc-km-gkk-bilgi-genis"><dt>İade açıklaması</dt><dd>{b.aciklama}</dd></div>}
+      </dl>
+      {depoda && <Bant ton="uyari" rol="status">Aynı lottan depoda {miktarMetni(b.asilLotEldeki!)} {birim} var; onları da kontrol edin.</Bant>}
+    </>
+  );
 }
 
 // 4645: form tek sütunlu kâğıt düzenindedir; bölümler numaralıdır ve PDF aynı sırayı izler. Ölçüm ayrı muayene değildir, formun açılır
@@ -166,7 +193,6 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
   const birim = k.birim ?? '';
   const bekliyor = gkk.isPending || kararVer.isPending;
 
-
   const islemSecimi: Record<string, MaddeSonucu> = acik ? islemler : Object.fromEntries((kayitli?.islemler ?? []).map((m) => [m.ad, m.sonuc]));
   const seriListesi = acik ? seriler : (kayitli?.seriler ?? []);
   const islemAdlari = acik ? a.islemler : (kayitli?.islemler ?? []).map((x) => x.ad);
@@ -206,7 +232,8 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
     : sonuc === 'sartli'
       ? (!hataliGecerli || hataliB <= 0 || hataliB > lot ? `Şartlı miktar 0'dan büyük, en çok lot miktarı (${lotMiktari}) olmalı.` : undefined)
       : undefined;
-  const kararli = sonuc !== null && sonuc !== 'kabul' && !(sonuc === 'kismi' && sonraKarar);
+  const iade = k.iade === true;
+  const kararli = !iade && sonuc !== null && sonuc !== 'kabul' && !(sonuc === 'kismi' && sonraKarar);
   const gerekceZorunlu = sonuc === 'sartli';
   const metinYa = (m: string): string | null => m.trim() || null;
 
@@ -286,13 +313,14 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
             <div className="tc-km-gkk-bilgi-genis"><dt>Malzeme</dt><dd><b className="tc-km-gkk-mono tc-km-gkk-kod">{k.malzemeKod ?? `#${String(k.malzemeId)}`}</b> {k.malzemeAd ?? YOK}</dd></div>
             <div><dt>Miktar</dt><dd>{lotMiktari} {birim}</dd></div>
             <div><dt>Lot</dt><dd className="tc-km-gkk-mono">{k.partiEtiketi ?? YOK}</dd></div>
-            <div><dt>Tedarikçi</dt><dd>{k.tedarikciAdi ?? YOK}</dd></div>
-            <div><dt>Sipariş</dt><dd className="tc-km-gkk-mono">{k.siparisNo ?? YOK}</dd></div>
+            {k.iade !== true && <div><dt>Tedarikçi</dt><dd>{k.tedarikciAdi ?? YOK}</dd></div>}
+            {k.iade !== true && <div><dt>Sipariş</dt><dd className="tc-km-gkk-mono">{k.siparisNo ?? YOK}</dd></div>}
             <Bilgi ad="Döküm no" deger={a.dokumNo} mono />
             <Bilgi ad="Tedarikçi parti no" deger={a.tedarikciPartiNo} mono />
             <Bilgi ad="Sertifika no" deger={a.sertifikaNo} mono />
             <div><dt>Sertifika</dt><dd>{k.sertifikaVar ? <Rozet ton="tamam">Eklenmiş</Rozet> : <Rozet ton="uyari">Eklenmemiş</Rozet>}</dd></div>
           </dl>
+          {k.iadeBilgisi && <IadeBilgisi b={k.iadeBilgisi} birim={birim} />}
           <div className="tc-km-gkk-acilirlar">
             <TalepBolumu t={a.talep} siparissiz={k.siparisNo === null} iade={k.iade === true} />
             <KartBolumu a={a} parca={parca} />
@@ -357,7 +385,7 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
               <div className="tc-km-gkk-alanlar">
                 <GrupluSecim
                   etiket="GKK sonucu" secili={sonuc} sec={(d) => { sonucYaz(d); sonucEksikYaz(false); }}
-                  gruplar={[{ anahtar: 'sonuc', baslik: 'GKK sonucu', secenekler: SONUC_SECENEKLERI }]}
+                  gruplar={[{ anahtar: 'sonuc', baslik: 'GKK sonucu', secenekler: iade ? IADE_SONUC_SECENEKLERI : SONUC_SECENEKLERI }]}
                 />
                 {sonucEksik && sonuc === null && <p className="tc-km-gkk-hata" role="alert">Sonuç seçin.</p>}
                 {sonuc === 'kabul' && uygunDegil > 0 && (
@@ -366,14 +394,15 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
                 {(sonuc === 'kismi' || sonuc === 'sartli') && (
                   <div className="tc-km-gkk-ikili">
                     <Girdi
-                      etiket={sonuc === 'kismi' ? (sonraKarar ? 'Hatalı' : 'Ret') : 'Şartlı'} inputMode="decimal" value={hataliMetni}
+                      etiket={sonuc === 'kismi' ? (iade || sonraKarar ? 'Hatalı' : 'Ret') : 'Şartlı'} inputMode="decimal" value={hataliMetni}
                       onChange={(e) => { hataliGirdiYaz(e.target.value); }} hata={miktarHatasi}
                     />
                     <div className="tc-km-gkk-hucre"><small>Kabul (kalan)</small><b>{Number.isNaN(kabulB) ? YOK : `${miktarMetni(bindenMetin(kabulB))} ${birim}`}</b></div>
                   </div>
                 )}
-                {sonuc === 'ret' && <p className="tc-km-gkk-soluk">Lotun tamamı ({lotMiktari} {birim}) ret; tedarikçiye iade çıkışı yazılır.</p>}
-                {sonuc === 'kismi' && (
+                {sonuc === 'ret' && !iade && <p className="tc-km-gkk-soluk">Lotun tamamı ({lotMiktari} {birim}) ret; tedarikçiye iade çıkışı yazılır.</p>}
+                {iade && (sonuc === 'ret' || sonuc === 'kismi') && <p className="tc-km-gkk-soluk">Hatalı adet karantinada kalır; kaydettikten sonra bu sayfada adet adet karar verilir.</p>}
+                {sonuc === 'kismi' && !iade && (
                   <IsaretKutusu etiket="Hatalının kararını sonra ver (Karar bekleyen)" checked={sonraKarar} onChange={(e) => { sonraKararYaz(e.target.checked); }} />
                 )}
                 {kararli && (
@@ -396,8 +425,8 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
             : (
               <dl className="tc-km-gkk-bilgi">
                 <div><dt>Sonuç</dt><dd>{kayitliSonuc === null ? <Rozet ton="hata">Karar bekliyor</Rozet> : <Rozet ton={SONUC_TONU[kayitliSonuc]}>{SONUC_ADI[kayitliSonuc]}</Rozet>}</dd></div>
-                <div><dt>Kabul</dt><dd>{miktarMetni(k.kabulMiktar)} {birim}</dd></div>
-                <div><dt>Hatalı</dt><dd>{miktarMetni(k.hataliMiktar)} {birim}</dd></div>
+                <div><dt>{iade ? 'İlk kontrolde sağlam' : 'Kabul'}</dt><dd>{miktarMetni(k.kabulMiktar)} {birim}</dd></div>
+                <div><dt>{iade ? 'İlk kontrolde hatalı' : 'Hatalı'}</dt><dd>{miktarMetni(k.hataliMiktar)} {birim}</dd></div>
                 <div><dt>GKK</dt><dd>{k.gkkKisiAd ?? YOK}, {zamanKisa(k.gkkZaman)}</dd></div>
                 {k.karar === null && k.not && <div><dt>Not</dt><dd>{k.not}</dd></div>}
               </dl>
@@ -410,7 +439,14 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
           {k.durum === 'karar_bekliyor' && <p className="tc-km-gkk-soluk">Etiket, hatalı lot için kalite kararı verilince basılır.</p>}
         </FormBolumu>
 
-        {k.durum === 'karar_bekliyor' && (
+        {k.iadeKarari && k.iadeKarari.satirlar.length > 0 && (
+          <FormBolumu no={sira()} baslik={k.durum === 'kapandi' ? 'Kalite kararı' : 'Verilen kararlar'} aciklama={k.ncrNo === null ? undefined : `Uygunsuzluk ${k.ncrNo}`}>
+            <IadeKararlari iade={k.iadeKarari} birim={k.birim ?? 'adet'} />
+          </FormBolumu>
+        )}
+        {k.durum === 'karar_bekliyor' && k.iadeKarari && <IadeKarari k={k} iade={k.iadeKarari} gonder={gonder} yazildi={cevapla} hata={hata} ilkNo={sira} />}
+
+        {k.durum === 'karar_bekliyor' && !k.iadeKarari && (
           <FormBolumu no={sira()} baslik="Hatalı için kalite kararı" aciklama={`${miktarMetni(k.hataliMiktar)} ${birim} hatalı. Karar geri alınamaz; aynı işlemde NCR açılır.`}>
             <FormIzgara>
               <FormHucre genislik="orta">
@@ -429,14 +465,14 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
                 />
               </FormHucre>
             </FormIzgara>
-            {karar === 'red' && <p className="tc-km-gkk-soluk">{k.iade === true ? 'Red, hatalı miktarı müşteriye geri gönderme çıkışıyla stoktan düşer.' : k.siparisNo === null ? 'Red, hatalı miktarı malı getirene iade çıkışıyla stoktan düşer.' : 'Red, hatalı miktarı tedarikçiye iade çıkışıyla stoktan düşer.'}</p>}
+            {karar === 'red' && <p className="tc-km-gkk-soluk">{k.siparisNo === null ? 'Red, hatalı miktarı malı getirene iade çıkışıyla stoktan düşer.' : 'Red, hatalı miktarı tedarikçiye iade çıkışıyla stoktan düşer.'}</p>}
             <FormEylemleri>
               <Dugme tur={karar === 'red' ? 'tehlike' : 'birincil'} disabled={bekliyor} yukleniyor={kararVer.isPending} onClick={kararYazdir}>Kararı yaz</Dugme>
             </FormEylemleri>
           </FormBolumu>
         )}
 
-        {k.durum === 'kapandi' && k.karar !== null && (
+        {k.durum === 'kapandi' && k.karar !== null && !(k.iadeKarari && k.iadeKarari.satirlar.length > 0) && (
           <FormBolumu no={sira()} baslik="Kalite kararı">
             <dl className="tc-km-gkk-bilgi">
               <div><dt>Karar</dt><dd>{KARAR_ADI[k.karar]}</dd></div>
@@ -460,7 +496,7 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
         onayla={gkkGonder} vazgec={() => { onayYaz(false); }}
       >
         <p>
-          {k.malKabulNo}, lot {k.partiEtiketi ?? YOK}: {sonuc === null ? '' : SONUC_ADI[sonuc]}. {ozet}.
+          {k.malKabulNo}, lot {k.partiEtiketi ?? YOK}: {sonuc === null ? '' : iade ? IADE_SONUC_SECENEKLERI.find((x) => x.deger === sonuc)?.baslik : SONUC_ADI[sonuc]}. {ozet}.
           {kararli ? ' NCR açılır.' : ''} GKK numarası kayıtta verilir; GKK bir kez yazılır, geri alınmaz.
         </p>
       </OnayPenceresi>
