@@ -3,10 +3,10 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { yilButcesiHucreleriGovdesi, YilButcesiCevabi, YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import type { GecerliButce, yilButcesiHucreleriGovdesi, YilButcesiCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { durumHesapla, eskidenHucreler, gecisHatasi } from './kurallar.ts';
-import type { ButceHucresi } from './kurallar.ts';
+import { durumHesapla, eskidenHucreler, eskiGecerliler, gecisHatasi } from './kurallar.ts';
+import type { AcikGecis, ButceHucresi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 // Birim İK departmanıdır; İK finansı okuyacağı için (departman bütçesi) finans onu ithal etmez, liste kablolamadan gelir.
@@ -42,6 +42,16 @@ export async function yilButcesi(db: Db, yil: number): Promise<YilButcesiCevabi>
     },
     birimler: [...acik.map((x) => ({ ...x, kapali: false })), ...kapanan.map((no) => ({ no, ad: `Kapatılmış departman (${no})`, kapali: true }))],
     eskidenDolacak: (await eskidenDolacaklar(db, yil, hucreler)).length,
+  };
+}
+
+// Bütçe okuyan her ekran ve hesap buradan alır; geçerli sürümü ve eski tutarı başka yer seçmez.
+export async function gecerliButce(db: Db, bugun: string): Promise<GecerliButce> {
+  const yillar = await sorgular.onayliYillar(db);
+  const satirlar = yillar.length === 0 ? [] : await sorgular.sirketToplamlari(db, yillar.map((y) => y.id));
+  return {
+    eski: eskiGecerliler(await sorgular.eskiButce(db), bugun).map((s) => ({ kategori: s.kategori, tutar: s.aylikTutar })),
+    yillar: yillar.map(({ id, yil, surumNo, onay }) => ({ yil, surumNo, onay, satirlar: satirlar.filter((s) => s.butceId === id).map(({ kalem, ay, tutar }) => ({ kalem, ay, tutar })) })),
   };
 }
 
@@ -88,7 +98,7 @@ export function eskidenDoldur(db: Db, k: Kullanici, id: number, surum: number): 
   });
 }
 
-export function durumDegistir(db: Db, k: Kullanici, id: number, surum: number, islem: YilButcesiOlayi, neden: string | null = null): Promise<YazmaSonucu> {
+export function durumDegistir(db: Db, k: Kullanici, id: number, surum: number, islem: AcikGecis, neden: string | null = null): Promise<YazmaSonucu> {
   return korumali(async () => {
     const b = await kilitliButce(db, id, surum);
     const hata = gecisHatasi(b.durum, islem, islem === 'gonder' ? (await sorgular.hucreler(db, id)).length : 0);

@@ -172,6 +172,35 @@ describe('Bütçe', () => {
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(3));
   });
 
+  it('4947: onaylı yıl bütçesi varken tutar burada değişmez ve kaynağı yazar; sonraki yıl onaylıysa bugünkü ekran aynı kalır', () => {
+    const butce = (yil: number) => ({ ...ornekHamVeri(), butce: { eski: ornekHamVeri().butce.eski, yillar: [{ yil, surumNo: 1, onay: '2026-01-05T08:00:00.000Z', satirlar: [{ kalem: 'egitim' as const, ay: 10, tutar: '0.00' }] }] } });
+    ekranAc(Butce, YONETICI, finansKur(butce(2026)));
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Son 6 ay ortalamasıyla doldur' })).toBeNull();
+    expect(screen.getByText('2026 bütçesi, onay 5 Oca 2026')).toBeTruthy();
+    const satir = (ad: string) => within(screen.getByRole('table', { name: /Bütçe ve gerçekleşen/ })).getByText(ad).closest('tr')!;
+    expect(within(satir('Eğitim')).getAllByText('₺0').length).toBeGreaterThan(0);
+    expect(within(satir('Personel')).getByText('—')).toBeTruthy();
+    expect(within(satir('Personel')).getByText('Bütçe yok')).toBeTruthy();
+    cleanup();
+    ekranAc(Butce, YONETICI, finansKur(butce(2027)));
+    expect(screen.getByRole('spinbutton', { name: 'Kira bütçesi' })).toBeTruthy();
+    expect(screen.getByText('Eski aylık bütçe')).toBeTruthy();
+    cleanup();
+    // Ocağın ilk haftasında ekran aralığı açar; yazılan tutar ocaktan başlayacağı için ocak onaylıysa aralıkta da girilmez.
+    ekranAc(Butce, YONETICI, finansiKur(butce(2027), '2027-01-05'));
+    expect(screen.getByRole('heading', { name: 'Bütçe ve gerçekleşen: Aralık 2026' })).toBeTruthy();
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    cleanup();
+    // Tersi: gösterilen aralık onaylı yıldadır, ocak değildir; aralığın onaylı tutarı girdi olarak açılmaz.
+    ekranAc(Butce, YONETICI, finansiKur(butce(2027), '2028-01-05'));
+    expect(screen.getByText('2027 bütçesi, onay 5 Oca 2026')).toBeTruthy();
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    cleanup();
+    ekranAc(Butce, YONETICI);
+    expect(screen.queryByText('Eski aylık bütçe')).toBeNull();
+  });
+
   it('ay seçimi tabloyu değiştirir', () => {
     ekranAc(Butce, OKUR);
     fireEvent.click(within(screen.getByRole('group', { name: 'Ay' })).getByRole('button', { name: 'Eyl 26' }));

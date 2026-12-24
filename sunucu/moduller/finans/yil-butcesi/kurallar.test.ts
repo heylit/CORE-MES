@@ -3,13 +3,17 @@ import { test } from 'node:test';
 import { durumHesapla, eskidenHucreler, gecisHatasi } from './kurallar.ts';
 
 test('durum son olaydan hesaplanır', () => {
-  assert.deepEqual([null, 'gonder', 'geri_cek', 'geri_gonder'].map((o) => durumHesapla(o as Parameters<typeof durumHesapla>[0])), ['taslak', 'onayda', 'taslak', 'taslak']);
+  assert.deepEqual([null, 'gonder', 'geri_cek', 'geri_gonder', 'onayla', 'onay_geri_al'].map((o) => durumHesapla(o as Parameters<typeof durumHesapla>[0])), ['taslak', 'onayda', 'taslak', 'taslak', 'onayli', 'geri_alindi']);
 });
 
 test('boş bütçe ve onaydaki bütçe gönderilmez; yalnız onaydaki geri gelir', () => {
   assert.equal(gecisHatasi('taslak', 'gonder', 1), null);
   assert.match(gecisHatasi('taslak', 'gonder', 0)!, /Tutar girilmemiş/);
   assert.match(gecisHatasi('onayda', 'gonder', 5)!, /zaten onayda/);
+  for (const d of ['onayli', 'geri_alindi'] as const) {
+    assert.match(gecisHatasi(d, 'gonder', 5)!, /Onaylanmış bütçe/);
+    assert.match(gecisHatasi(d, 'geri_cek', 5)!, /onayda değil/);
+  }
   for (const i of ['geri_cek', 'geri_gonder'] as const) assert.deepEqual([gecisHatasi('onayda', i, 0), gecisHatasi('taslak', i, 0)], [null, 'Bütçe onayda değil.']);
 });
 

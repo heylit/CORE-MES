@@ -1,9 +1,9 @@
 import type { ButceGiderKalemi } from '#paylasilan/sozlesme/finans.ts';
+import { GIDER_KALEMI_ADI } from '../donustur.ts';
 import type { YilButcesiKalemi, YilButcesi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 
 export const KALEMLER: readonly (readonly [YilButcesiKalemi, string])[] = [
-  ['gelir', 'Gelir'], ['uretim_maliyeti', 'Üretim maliyeti (malzeme, fason, takım)'], ['personel', 'Personel'], ['egitim', 'Eğitim'],
-  ['bakim_kalibrasyon', 'Bakım ve kalibrasyon'], ['genel_yonetim', 'Genel yönetim (kira, enerji, faiz, nakliye)'], ['yatirim', 'Yatırım'],
+  ['gelir', 'Gelir'], ...(Object.entries(GIDER_KALEMI_ADI) as [ButceGiderKalemi, string][]),
 ];
 export const GIDER_KALEMLERI = KALEMLER.filter((k): k is readonly [ButceGiderKalemi, string] => k[0] !== 'gelir');
 export const kalemAdi = (k: YilButcesiKalemi): string => KALEMLER.find(([a]) => a === k)![1];

@@ -63,6 +63,7 @@ export function sunucuKur(kullanici: Kullanici, yazmalar: Record<string, (govde:
       if (satirlar) return json(200, { satirlar, toplam: satirlar.length, sayfaBoyu: 200 });
       if (yol === '/finans/ayar') return json(200, { ayar: ham.ayar });
       if (yol === '/finans/amortisman') return json(200, { aylar: ham.amortisman });
+      if (yol === '/finans/gecerli-butce') return json(200, ham.butce);
       if (yol === '/finans/kur-ozeti') return json(200, ham.kurOzeti);
       // 2238: kur çifti ve oran matrisi (değerler uydurmadır).
       if (yol === '/finans/kur-ciftleri') return json(200, { satirlar: ORNEK_KUR_CIFTLERI, toplam: ORNEK_KUR_CIFTLERI.length, sayfaBoyu: 200 });

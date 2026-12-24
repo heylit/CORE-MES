@@ -1,7 +1,7 @@
 import type { BUTCE_KALEMLERI } from '#paylasilan/sozlesme/finans.ts';
 import type { Komut } from '../akislar.ts';
 import { KAT_KOD, sayi, type BeklenenOdeme } from '../donustur.ts';
-import { diffDays, kdvByMonth, PNL_GIDER, sum, ymAdd, type FinansMotoru, type KdvAyi, type SiparisKalemi } from '../motor.ts';
+import { diffDays, kdvByMonth, PNL_GIDER, sum, ymAdd, type AyButcesi, type FinansMotoru, type KdvAyi, type SiparisKalemi } from '../motor.ts';
 
 // Nakit planı, bütçe ve vergi bölümlerinin saf hesapları (prototipte VIEWS.nakit, butce, vergi ve cashBridge). Motorun
 // dışında kalan, yalnız bu bölümlerin kullandığı hesaplardır; motor değişmez.
@@ -42,8 +42,10 @@ export function kopruCubuklari(k: ReturnType<typeof nakitKoprusu>): { etiket: st
 /* ---------- Bütçe ---------- */
 export type ButceDurumu = 'yok' | 'asildi' | 'sinirda' | 'hizli' | 'plan';
 export const BUTCE_DURUM_ADI: Record<ButceDurumu, string> = { yok: 'Bütçe yok', asildi: 'Aşıldı', sinirda: 'Sınırda', hizli: 'Hızlı gidiyor', plan: 'Plan dahilinde' };
-export function butceDurumu(butce: number, gercek: number, ayOrani: number): ButceDurumu {
-  if (!butce) return 'yok';
+export function butceDurumu(butce: number | null, gercek: number, ayOrani: number): ButceDurumu {
+  if (butce === null) return 'yok';
+  // Sıfır bütçe "harcanmayacak" demektir: oranı yoktur, her harcama aşımdır.
+  if (butce === 0) return gercek > 0 ? 'asildi' : 'plan';
   const r = gercek / butce;
   return r > 1.1 ? 'asildi' : r > 1 ? 'sinirda' : r > ayOrani + 0.15 ? 'hizli' : 'plan';
 }
@@ -52,21 +54,21 @@ export function butceDurumu(butce: number, gercek: number, ayOrani: number): But
 export const butceAylari = (bugun: string): string[] => [0, -1, -2].map((k) => ymAdd(bugun.slice(0, 7), k));
 export const ilkButceAyi = (bugun: string): string => (Number(bugun.slice(8, 10)) <= 7 ? ymAdd(bugun.slice(0, 7), -1) : bugun.slice(0, 7));
 
-export interface ButceSatiri { kalem: string; butce: number; gercek: number; kalan: number; durum: ButceDurumu; yilOrt: number }
+export interface ButceSatiri { kalem: string; butce: number | null; gercek: number; kalan: number; durum: ButceDurumu; yilOrt: number }
 export interface ButceTablosu {
-  ay: string; buAy: boolean; ayOrani: number; satirlar: ButceSatiri[]; toplamButce: number; toplamGercek: number; hedef: number; satis: number;
+  kaynak: AyButcesi['kaynak']; ay: string; buAy: boolean; ayOrani: number; satirlar: ButceSatiri[]; toplamButce: number; toplamGercek: number; hedef: number; satis: number;
 }
 export function butceTablosu(motor: FinansMotoru, ay: string): ButceTablosu {
-  const s = motor.durum, bugun = motor.bugun, buAy = ay === bugun.slice(0, 7), yil = bugun.slice(0, 4);
+  const bugun = motor.bugun, buAy = ay === bugun.slice(0, 7), yil = bugun.slice(0, 4);
   const aySayisi = Number(bugun.slice(5, 7));
   const secilen = motor.monthly(1, ay)[0]!, yilAylari = motor.monthly(aySayisi);
   const ayOrani = buAy ? Number(bugun.slice(8, 10)) / new Date(Number(yil), Number(bugun.slice(5, 7)), 0).getDate() : 1;
-  const satirlar = PNL_GIDER.map((k) => {
-    const b = Number(s.budget[k]) || 0, a = secilen.kalem[k] ?? 0;
-    return { kalem: k, butce: b, gercek: a, kalan: b - a, durum: butceDurumu(b, a, ayOrani), yilOrt: sum(yilAylari, (m) => m.kalem[k] ?? 0) / aySayisi };
-  });
+  const { kaynak, hedef, satirlar: kalemler } = motor.ayButcesi(secilen);
+  const satirlar = kalemler.map(({ ad, butce: b, gercek: a, ayda }) => ({
+    kalem: ad, butce: b, gercek: a, kalan: (b ?? 0) - a, durum: butceDurumu(b, a, ayOrani), yilOrt: sum(yilAylari, ayda) / aySayisi,
+  }));
   return {
-    ay, buAy, ayOrani, satirlar, toplamButce: sum(satirlar, (x) => x.butce), toplamGercek: sum(satirlar, (x) => x.gercek), hedef: Number(s.revenueTarget) || 0,
+    kaynak, ay, buAy, ayOrani, satirlar, toplamButce: sum(satirlar, (x) => x.butce ?? 0), toplamGercek: sum(satirlar, (x) => x.gercek), hedef,
     satis: secilen.satis,
   };
 }
