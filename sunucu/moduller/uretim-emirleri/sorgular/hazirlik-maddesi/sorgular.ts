@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { tanimBirKez } from '../ortak/denetim-bellegi.ts';
 
 // 3396 a: hazırlık maddesi listesi (göç 20261117141500). Satır silinmez; sistem maddesi göçle, özel madde ayar ekranından eklenir.
 export interface HazirlikMaddeSatiri {
@@ -11,7 +12,7 @@ export interface HazirlikMaddeSatiri {
 const ALANLAR = 'kod, ad, kisa, sira, acik, sistem, durduran, surum, etki, operasyon_gruplari AS "operasyonGruplari"';
 
 export function hazirlikMaddeSatirlari(db: Db): Promise<HazirlikMaddeSatiri[]> {
-  return db.sorgu<HazirlikMaddeSatiri>(`SELECT ${ALANLAR} FROM uretim_emirleri_hazirlik_maddesi ORDER BY sira, kod`);
+  return tanimBirKez(db, 'hazirlikMaddeSatirlari', () => db.sorgu<HazirlikMaddeSatiri>(`SELECT ${ALANLAR} FROM uretim_emirleri_hazirlik_maddesi ORDER BY sira, kod`));
 }
 
 // Koşullu yazma: sürüm tutmazsa null döner (başkası değiştirdi). Durduran maddenin kapatılmasını kısıt da reddeder.
