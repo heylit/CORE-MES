@@ -54,7 +54,7 @@ const kaynakMetni = (x: YapildigiMalzeme): string => {
   return { emir: 'Emrin düşümü', birlesen: `Birleşen emir ${no}`, ust: `Üst emir ${no}`, devir: `Lotun önceki emri ${no}` }[x.kaynak];
 };
 const yapildigiSutunlari = (ac: (x: { partiId: number; lotNo: string }) => void): Sutun<YapildigiMalzeme>[] => [
-  { anahtar: 'lot', baslik: 'Lot', mono: true, sabit: 'sol', hucre: (x) => (x.partiId === null || x.lotNo === null ? 'Lotsuz'
+  { anahtar: 'lot', baslik: 'Lot', mono: true, kirilmaz: true, sabit: 'sol', hucre: (x) => (x.partiId === null || x.lotNo === null ? 'Lotsuz'
     : <button type="button" className="tc-stok-bag" onClick={() => { ac({ partiId: x.partiId!, lotNo: x.lotNo! }); }}>{x.lotNo}</button>), csv: (x) => x.lotNo ?? 'Lotsuz' },
   { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, kartta: true, hucre: malzemeAdi },
   { anahtar: 'dokum', baslik: 'Döküm no', mono: true, kartta: true, hucre: (x) => x.dokumNo ?? '—' },
@@ -72,7 +72,7 @@ const CIKIS_SUTUNLARI: Sutun<RefakatSevki>[] = [
   { anahtar: 'zaman', baslik: 'Zaman', hucre: (x) => zamanMetni(x.zaman) },
   { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, hucre: malzemeAdi },
   { anahtar: 'miktar', baslik: 'Miktar', hucre: (x) => birimliMiktar(x.miktar, x.birim) },
-  { anahtar: 'emir', baslik: 'Emir', mono: true, hucre: (x) => x.emirNo ?? '—' },
+  { anahtar: 'emir', baslik: 'Emir', mono: true, hucre: (x) => (x.emirId === null ? '—' : <EmirBagi id={x.emirId} no={x.emirNo} />) },
 ];
 
 // 4892: iadenin lotu ayrıdır; geldiği sevkin lotuyla iki yönlü bağlanır.
@@ -110,7 +110,7 @@ export function PartiIziPenceresi({ partiId, lotNo, kapat }: { partiId: number; 
             )}
             {iz.data && (iz.data.yapildigi === null ? <LotKunyesi p={iz.data.parti} /> : (
               <Kart baslik="Yapıldığı malzeme">
-                <Tablo kip="kayit" etiket="Yapıldığı malzeme" sutunlar={yapildigiSutunlari((x) => { setYol((y) => [...y.slice(0, -1), { ...acik, lotNo: adi }, x]); })} satirlar={iz.data.yapildigi}
+                <Tablo etiket="Yapıldığı malzeme" sutunlar={yapildigiSutunlari((x) => { setYol((y) => [...y.slice(0, -1), { ...acik, lotNo: adi }, x]); })} satirlar={iz.data.yapildigi}
                   satirAnahtari={(x) => `${x.emirId}-${x.partiId ?? 'yok'}-${x.malzemeId}`} bosMesaj="Bu emre düşülmüş malzeme yok." />
               </Kart>
             ))}
@@ -122,7 +122,7 @@ export function PartiIziPenceresi({ partiId, lotNo, kapat }: { partiId: number; 
               <Tablo kip="kaydir" etiket="Üretilen partiler" sutunlar={CIKTI_SUTUNLARI} satirlar={iz.data ? ciktilar(iz.data) : []} satirAnahtari={(c) => c.partiId}
                 mesgul={iz.isPending} bosMesaj="Bu lottan üretilmiş parti yok." />
               {iz.data && iz.data.emirCiktilari.length > 0 && (
-                <p className="tc-stok-not">Kartı yazmayan parti, lotun düşüldüğü emirden çıkmıştır; lot o emrin hangi parçasına girdi ayrıca bilinmez.{iz.data.emirCiktilariKesildi && ` En yeni ${iz.data.emirCiktilari.length} parti gösteriliyor.`}</p>
+                <p className="tc-stok-not tc-stok-tablo-notu">Kartı yazmayan parti, lotun düşüldüğü emirden çıkmıştır; lot o emrin hangi parçasına girdi ayrıca bilinmez.{iz.data.emirCiktilariKesildi && ` En yeni ${iz.data.emirCiktilari.length} parti gösteriliyor.`}</p>
               )}
             </Kart>
             <Kart baslik="Sevk çıkışları">

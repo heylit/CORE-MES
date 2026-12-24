@@ -205,12 +205,13 @@ export function gTarihler(d: TurTaslagi = D): TakvimKaydi[] {
         const n = _ayEkle(t, a);
         out.push({ ad, son: t, sonraki: n, kalanGun: _gun(n, new Date()) });
     } };
-    ekle('Bakım', g.sonBakim, g.bakimAy ?? (k && k.bakim));
+    // Boş bırakılan süre yazılmamış süredir: kategorinin süresi geçerlidir. Hatırlatma istenmiyorsa 0 yazılır.
+    ekle('Bakım', g.sonBakim, _gnum(g.bakimAy) ?? (k && k.bakim));
     // 885 a: aleti bağlı kartın vadesi Kalibrasyon'dadır; eski tarihler yalnız bağsız kartta hesaplanır.
     if (g.kalibrasyon === 'Gerekli' && !g.aletNo)
         ekle('Kalibrasyon', g.sonKal, g.kalAy ?? 12);
     if (k && k.periyodik)
-        ekle('Periyodik kontrol', g.periyodik, g.periyodikAy ?? 12);
+        ekle('Periyodik kontrol', g.periyodik, _gnum(g.periyodikAy) ?? 12);
     ([['Garanti', g.garantiBitis], ['Muayene', g.muayene], ['Sigorta / kasko', g.sigorta]] satisfies [string, unknown][]).forEach(([ad, s]) => { const t = _tarih(s); if (t)
         out.push({ ad, sonraki: t, kalanGun: _gun(t, new Date()), bitis: true }); });
     return out;

@@ -28,7 +28,7 @@ const IZ = {
   ciktilar: [{ partiId: 40, lotNo: 'UP-000040', refakatPartisiId: 31, malzemeId: 950, malzemeKod: 'MM-001', malzemeAd: 'Deneme mamul', birim: 'adet', eldeki: '1' }],
   sevkCikislari: [{
     hareketId: 70, zaman: '2026-10-22T10:00:00+03:00', partiId: 40, lotNo: 'UP-000040', malzemeId: 950, malzemeKod: 'MM-001', malzemeAd: 'Deneme mamul', birim: 'adet',
-    miktar: '2', emirNo: 'UE-000120', aciklama: null,
+    miktar: '2', emirId: 120, emirNo: 'UE-000120', aciklama: null,
   }],
   yapildigi: null, emirCiktilari: [], emirCiktilariKesildi: false, emirNolari: [{ id: 120, emirNo: 'UE-000120' }, { id: 121, emirNo: null }],
 } satisfies PartiIziCevabi;

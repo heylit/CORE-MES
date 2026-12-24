@@ -180,6 +180,21 @@ describe('Malzeme kataloğu onay bağlamaları (gerçek PostgreSQL, gerçek giri
     assert.equal((await satir(k))?.onay_durumu, 'aktif');
   });
 
+  test('4927 MLZ-4: eksik biçimli aktif kartta yazar talep gönderir (ekran boş alanları tamamlar), onaycı uygular; içeriğe dokunan yazma yine reddedilir', async () => {
+    const k = await aktifKart();
+    const bos = { g: {}, bom: [], ops: [], ov: {}, extra: [], tol: '', kodManual: true, adManual: true, acManual: [false, false, false] };
+    const onerilen = { ...k.icerik, ...bos, com: { ...(k.icerik['com'] as Nesne), kod: k.stokKodu, not: 'Deneme notu' } };
+    const talep = { id: 't1', durum: 'beklemede', yeni: onerilen, farklar: [], by: 1, t: 5 };
+    await reddedilir(403, 'YETKI_YOK', yazar, k, 'aktif', { ...bos, tol: 'h9', talep, rev: [{ t: 5 }] });
+    await kaydet(yazar, k, 'aktif', { ...bos, talep, rev: [{ t: 5 }], updatedAt: 5 });
+    const kayitli = (await vt().tek<{ kayit: { talep: { farklar: { f: string; b: string }[] }; com: Nesne } }>('SELECT kayit FROM malzeme_katalog_karti WHERE kimlik = $1', [k.kimlik]))!.kayit;
+    assert.deepEqual(kayitli.talep.farklar, [{ f: 'com.not', a: '—', b: 'Deneme notu' }]);
+    assert.equal(kayitli.com['not'], undefined, 'kart onaya dek değişmez');
+    await kaydet(onayci, k, 'aktif', { ...onerilen, rev: [{ t: 5 }, { t: 6 }], updatedAt: 6 });
+    const son = (await vt().tek<{ kayit: Nesne }>('SELECT kayit FROM malzeme_katalog_karti WHERE kimlik = $1', [k.kimlik]))!.kayit;
+    assert.deepEqual([(son['com'] as Nesne)['not'], son['talep']], ['Deneme notu', undefined]);
+  });
+
   test('Kabul: pasife al / aktif yap (onaycı); aktif yap onay akışında önce onaya düşer', async () => {
     const k = await aktifKart();
     await reddedilir(403, 'YETKI_YOK', yazar, k, 'pasif');

@@ -236,12 +236,30 @@ describe('Malzeme ayarları: yalnız görme (reddedilen)', () => {
     expect(kayitlar(istekler, 'malzeme')).toHaveLength(0);
   });
 
+  test('4927 MLZ-7: "Tüm ayarları sıfırla" Genel bakışın en altında, kapalı bölümdedir ve yine onay ister', async () => {
+    const istekler = sunucuKur(YONETICI);
+    yeniEkranAc(KOK);
+    const disaAktar = await screen.findByRole('button', { name: 'Dışa aktar' });
+    const dugme = screen.getByText('Tüm ayarları sıfırla').closest('button')!;
+    const bolum = dugme.closest('details')!;
+    expect(bolum.open).toBe(false);
+    expect(bolum.querySelector('summary')?.textContent).toBe('Varsayılana dön');
+    expect(bolum.contains(disaAktar)).toBe(false);
+    expect(disaAktar.compareDocumentPosition(bolum) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByText('Varsayılana dön'));
+    expect(bolum.open).toBe(true);
+    fireEvent.click(dugme);
+    expect(await screen.findByText('Emin misin? Tüm eklemeler ve gizlemeler silinir.')).toBeTruthy();
+    expect(kayitlar(istekler, 'malzeme')).toHaveLength(0);
+  });
+
   test('yazamayan Genel bakışta yedek kutusunu, listede ekleme kutusunu görmez', async () => {
     sunucuKur(OKUYAN, SALT_OKUR);
     yeniEkranAc(KOK);
     expect(await screen.findByRole('heading', { name: 'Malzeme ayarları', level: 3 })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Dışa aktar' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Tüm ayarları sıfırla' })).toBeNull();
+    expect(screen.queryByText('Varsayılana dön')).toBeNull();
     cleanup();
     sunucuKur(OKUYAN, SALT_OKUR);
     yeniEkranAc(`${KOK}?bolum=sertifika`);

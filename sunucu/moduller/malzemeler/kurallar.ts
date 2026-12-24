@@ -107,11 +107,11 @@ export function katalogGecisiDenetle(g: KatalogGecisi): { kod: 'YETKI_YOK' | 'GE
     return { kod: 'YETKI_YOK', mesaj: 'Aktif ya da onaydaki kartı taslağa çekmek için onay yetkisi gerekir.' };
   }
   if (g.onceki === 'aktif' && g.yeni === 'onayda' && !onaylar) {
-    return { kod: 'YETKI_YOK', mesaj: 'Aktif kartı onaya düşürmek için onay yetkisi gerekir; değişikliği talep olarak gönder.' };
+    return { kod: 'YETKI_YOK', mesaj: 'Aktif kartı onaya düşürmek için onay yetkisi gerekir. Sayfayı yenileyip değişikliği yeniden kaydedin; kaydettiğiniz onaya talep olarak gider.' };
   }
   // MKK-13: onay akışı açıkken aktif kartın içeriği onaysız değişmez; değişiklik talep olarak bekler.
   if (g.onayAkisiAcik && g.onceki === 'aktif' && g.yeni === 'aktif' && g.icerikDegisti && !onaylar) {
-    return { kod: 'YETKI_YOK', mesaj: 'Aktif kartın içeriğini değiştirmek için onay yetkisi gerekir; değişikliği talep olarak gönder.' };
+    return { kod: 'YETKI_YOK', mesaj: 'Aktif kartın içeriğini değiştirmek için onay yetkisi gerekir. Sayfayı yenileyip değişikliği yeniden kaydedin; kaydettiğiniz onaya talep olarak gider.' };
   }
   // MKK-13: pasif kartın içeriği de onay yetkisi olmadan değişmez.
   if (g.onceki === 'pasif' && g.yeni === 'pasif' && g.icerikDegisti && !onaylar) {
@@ -151,12 +151,28 @@ function kararliMetin(d: unknown): string {
   return JSON.stringify(d);
 }
 
+// Boş alan bilgi taşımaz. Ekran, eksik biçimli kartı (Logo'dan alınan, sunucuda kurulan) boş alanlarla tamamlayıp yazar; alanın hiç olmaması
+// ile boş durması aynıdır. Dolu alanın boşaltılması yine değişikliktir. Sıfır değerdir, boş sayılmaz.
+const bosMu = (d: unknown): boolean => d === undefined || d === null || d === '' || d === false
+  || (Array.isArray(d) ? d.every(bosMu) : nesneMi(d) && Object.values(d).every(bosMu));
+// Dizide sıra bilgidir: boş eleman yerinde durur, yalnız içi boşalan dizi bütünüyle düşer.
+function boslariAt(d: unknown): unknown {
+  if (Array.isArray(d)) return d.map(boslariAt);
+  if (nesneMi(d)) return Object.fromEntries(Object.entries(d).filter(([, v]) => !bosMu(v)).map(([k, v]) => [k, boslariAt(v)]));
+  return d;
+}
+// Ekranın tamamlama kuralı (istemci `kayitTamamla`): işaret yoksa yazılı kod ve ad elle girilmiş sayılır. Kod her kartta vardır (veritabanı verir).
+function bicimiTamamla(kayit: Nesne): Nesne {
+  const com = nesneMi(kayit['com']) ? kayit['com'] : {};
+  return { ...kayit, kodManual: kayit['kodManual'] ?? true, adManual: kayit['adManual'] ?? !bosMu(com['ad']) };
+}
+
 // Stok kodunu veritabanı verir (`com.kod` her yazmada ona çekilir); içerik karşılaştırması kodu aynı sayar.
 function katalogIcerigi(kayit: Nesne, stokKodu: string, onayDahil: boolean): string {
   const haric = onayDahil ? ICERIK_DISI_ALANLAR : [...ICERIK_DISI_ALANLAR, 'onay'];
-  const ic = Object.fromEntries(Object.entries(kayit).filter(([k]) => !haric.includes(k)));
+  const ic = Object.fromEntries(Object.entries(bicimiTamamla(kayit)).filter(([k]) => !haric.includes(k)));
   if (nesneMi(ic['com'])) ic['com'] = { ...ic['com'], kod: stokKodu };
-  return kararliMetin(ic);
+  return kararliMetin(boslariAt(ic));
 }
 
 export interface KatalogIcerigi { kayit: Nesne; benzersizAnahtar: string | null; mukerrerGerekcesi: string | null }
@@ -803,6 +819,7 @@ function yapraklariTopla(d: unknown, yol: string[], cikti: Map<string, Yaprak>):
   cikti.set(JSON.stringify(yol), { ad, karsilastir: kararliMetin(d), goster: typeof d === 'string' ? d : kararliMetin(d) });
 }
 
+// Bayat talep denetimi ham kartı karşılaştırır; onaycıya gösterilen fark, boş alanları ve ekranın tamamladığı işaretleri saymaz.
 function kartYapraklari(kayit: Nesne): Map<string, Yaprak> {
   const ic = Object.fromEntries(Object.entries(kayit).filter(([k]) => !FARK_DISI_ALANLAR.includes(k)));
   const cikti = new Map<string, Yaprak>();
@@ -824,10 +841,22 @@ function tamFark(taban: Nesne, oneri: Nesne): KatalogFarki[] {
 // Bayat talep denetimi kesilmiş farka değil bunun özetine bakar: taşan alanın tabanı değişse de görülür.
 const farkOzeti = (taban: Nesne, oneri: Nesne): string => createHash('sha256').update(kararliMetin(tamFark(taban, oneri))).digest('hex');
 
+// Ekranın kartın içeriğinden kurduğu metinler (istemci `kodlariSabitle`). Eski kartta hiç yoksa kişi değil ekran doldurmuştur.
+const KURULAN_ALANLAR: Record<string, { ad: string; elle?: number }> = {
+  'com.tkod': { ad: 'Teknik kod' }, 'com.ac1': { ad: 'Açıklama 1', elle: 0 }, 'com.ac2': { ad: 'Açıklama 2', elle: 1 }, 'com.ac3': { ad: 'Açıklama 3', elle: 2 },
+};
+export const KURULAN_FARK_ADI = 'Ekranın doldurduğu alanlar';
+
 // Eski kartla önerilen kart arasındaki gerçek fark, alan yolu sırasıyla; ekran en çok 30 satır gösterdiği için fazlası son satırda adı, eski ve yeni
-// değeriyle (`alan: değer; ...`) toplanır: onaycı hiçbir değişikliği değerini görmeden onaylamaz.
+// değeriyle (`alan: değer; ...`) toplanır: onaycı hiçbir değişikliği değerini görmeden onaylamaz. Ekranın doldurdukları da değeriyle tek satırdadır.
 export function katalogFarki(taban: Nesne, oneri: Nesne): KatalogFarki[] {
-  const fark = tamFark(taban, oneri);
+  const fark = tamFark(boslariAt(bicimiTamamla(taban)) as Nesne, boslariAt(bicimiTamamla(oneri)) as Nesne);
+  const elle = Array.isArray(oneri['acManual']) ? oneri['acManual'] : [];
+  const kurulan = fark.filter((x) => { const k = KURULAN_ALANLAR[x.f]; return k !== undefined && x.a === '—' && !(k.elle !== undefined && elle[k.elle] === true); });
+  if (kurulan.length === 0) return kes(fark);
+  return kes([...fark.filter((x) => !kurulan.includes(x)), { f: KURULAN_FARK_ADI, a: '—', b: kurulan.map((x) => `${KURULAN_ALANLAR[x.f]!.ad}: ${x.b}`).join('; ') }]);
+}
+function kes(fark: KatalogFarki[]): KatalogFarki[] {
   if (fark.length <= FARK_EN_COK_SATIR) return fark;
   const tasan = fark.slice(FARK_EN_COK_SATIR - 1);
   const topla = (deger: (x: KatalogFarki) => string): string => tasan.map((x) => `${x.f}: ${deger(x)}`).join('; ');
@@ -868,8 +897,10 @@ export function katalogTalepUygulamaDenetle(kayitli: Nesne, gelen: Nesne): { kod
   if (farkOzeti(kayitli, yeni) !== talep['farkOzeti']) {
     return { kod: 'CAKISMA', mesaj: 'Talep açıldıktan sonra kart değişti; talebi reddet ve değişikliği yeniden talep et.' };
   }
-  // Onaycının ekranda gördüğü kayıtlı farktır; taşan alanları yalnız adıyla anan eski biçimli talep değer göstermeden onaylatmasın.
-  if (kararliMetin(talep['farklar']) !== kararliMetin(katalogFarki(kayitli, yeni))) {
+  // Onaycının ekranda gördüğü kayıtlı farktır; taşan alanları yalnız adıyla anan eski biçimli talep değer göstermeden onaylatmasın. Boş alanları da
+  // tek tek yazan önceki biçim daha azını göstermez, açık talep onunla da onaylanır.
+  const gorulen = kararliMetin(talep['farklar']);
+  if (gorulen !== kararliMetin(katalogFarki(kayitli, yeni)) && gorulen !== kararliMetin(kes(tamFark(kayitli, yeni)))) {
     return { kod: 'CAKISMA', mesaj: 'Talepte görünen fark güncel değil; talebi reddet ve değişikliği yeniden talep et.' };
   }
   return null;
