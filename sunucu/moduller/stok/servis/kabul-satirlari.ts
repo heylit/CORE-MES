@@ -4,7 +4,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type { MalKabulLotYeri, MalKabulSatirlariListesi, MalKabulSatirOzeti } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
-import { kisiAdlari } from '../../kisiler/disari.ts';
+import { kisiAdlari, kisiAdSirasi } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { siparisSatirlari } from '../../satin-alma/disari.ts';
 import * as sorgular from '../sorgular.ts';
@@ -18,7 +18,8 @@ const tedarikGorur = (k: Kullanici): boolean => islemVarMi(k, 'stok.giris') || i
 
 export async function malKabulSatirListesi(db: Db, k: Kullanici, s: MalKabulSatirlariListesi): Promise<SayfaliListe<MalKabulSatirOzeti>> {
   const suzgec = { metin: s.metin, malzemeId: s.malzemeId, tur: s.tur, logoDurumu: s.logoDurumu, baslangic: s.baslangic, bitis: s.bitis };
-  const l = await sayfaliListe(s, { say: () => sorgular.malKabulSatiriSay(db, suzgec), satirlar: (d) => sorgular.malKabulListeSatirlari(db, suzgec, s, d) });
+  const kisiSirasi = s.sirala === 'kisi' ? await kisiAdSirasi(db) : [];
+  const l = await sayfaliListe(s, { say: () => sorgular.malKabulSatiriSay(db, suzgec), satirlar: (d) => sorgular.malKabulListeSatirlari(db, suzgec, s, kisiSirasi, d) });
   const partiler = [...new Set(l.satirlar.flatMap((x) => (x.partiId === null ? [] : [x.partiId])))];
   const siparisler = tedarikGorur(k) ? l.satirlar.flatMap((x) => (x.siparisSatirId === null ? [] : [x.siparisSatirId])) : [];
   const kisiler = await kisiAdlari(db, [...new Set(l.satirlar.map((x) => x.kisiId))]);

@@ -765,12 +765,12 @@ export async function gizlileriAyikla<T extends { id: number }>(db: Db, satirlar
 
 // Biten (bitmiş ya da iptal) emirler, en yeni önce, sayfalı (kart #1323).
 export async function bitenEmirler(
-  db: Db, suzgec: sorgular.BitenSuzgeci, istasyonsuzDahil: boolean, sayfa: { sayfa: number; sayfaBoyu?: number | undefined },
+  db: Db, suzgec: sorgular.BitenSuzgeci, istasyonsuzDahil: boolean, sayfa: { sayfa: number; sayfaBoyu?: number | undefined } & Parameters<typeof sorgular.bitenEmirleriGetir>[3],
 ): Promise<SayfaliListe<IzlemeEmri>> {
   const s = { ...suzgec, gizli: await denemeIsaretliKimlikler(db, 'uretim_emri') };
   return sayfaliListe(sayfa, {
     say: () => sorgular.bitenEmirSay(db, s, !istasyonsuzDahil),
-    satirlar: async (d) => izlemeyeCevir(db, await sorgular.bitenEmirleriGetir(db, s, !istasyonsuzDahil, d)),
+    satirlar: async (d) => izlemeyeCevir(db, await sorgular.bitenEmirleriGetir(db, s, !istasyonsuzDahil, sayfa, d)),
   });
 }
 

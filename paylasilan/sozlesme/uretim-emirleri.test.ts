@@ -112,7 +112,7 @@ test('sorgu ve parametre: durum süzgeci isteğe bağlıdır ve yalnız dört du
   assert.equal(gecer(emirlerSorgusu, { kapsam: 'biten' }), false);
   for (const durum of ['planli', 'basladi', 'bitti', 'iptal']) assert.deepEqual(emirlerSorgusu.parse({ durum }), { durum, kapsam: 'acik' });
   for (const durum of ['', 'acik', 'PLANLI']) assert.equal(gecer(emirlerSorgusu, { durum }), false, durum);
-  assert.deepEqual(bitenEmirlerSorgusu.parse({ durum: 'iptal', ara: '  ab  ' }), { sayfa: 1, durum: 'iptal', ara: 'ab' });
+  assert.deepEqual(bitenEmirlerSorgusu.parse({ durum: 'iptal', ara: '  ab  ' }), { sayfa: 1, durum: 'iptal', ara: 'ab', yon: 'artan' });
   assert.equal(bitenEmirlerSorgusu.parse({ ara: '   ' }).ara, undefined, 'boş arama süzmez');
   for (const durum of ['planli', 'basladi']) assert.equal(gecer(bitenEmirlerSorgusu, { durum }), false, 'bitenlerde yalnız bitti ve iptal');
 

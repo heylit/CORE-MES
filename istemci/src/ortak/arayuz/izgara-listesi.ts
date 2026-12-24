@@ -3,6 +3,7 @@ import { sadelestir } from '../veri/arama-metni.ts';
 import type { Siralama } from '../veri/liste-durumu.ts';
 import { csvHucresi, type Sutun, type TabloAraci } from './Tablo.tsx';
 import { sutunaGoreSirala, type SiraDegeri } from './sira-degeri.ts';
+import { siraHucresi } from './yerel-siralama.ts';
 import { sutunSuzgeciUygula, suzgecSecenekleri, type TabloIzgarasi } from './tablo-izgara.tsx';
 
 // 4070: istemcide süzülen ve sıralanan liste sayfasının ızgara düzeni tek yerde. Ekran sütunları ve satırları verir; kanca sütun
@@ -15,7 +16,7 @@ export interface IzgaraListesiSecenegi<S> {
   anahtar: string;
   sutunlar: readonly Sutun<S>[];
   satirlar: readonly S[];
-  // Ekranda gösterilen metin sıraya uymuyorsa (tarih, "12 / 40" gibi) sütunun sıra değeri; verilmezse CSV değeri.
+  // Ekranda gösterilen metin sıraya uymuyorsa (tarih, "12 / 40" gibi) sütunun sıra değeri; verilmezse sütunun kendi değeri.
   siraDegeri?: Readonly<Record<string, (satir: S) => SiraDegeri>>;
   // Sıralama yokken satırların sırası verildiği gibidir.
   ilkSiralama?: Siralama | null;
@@ -66,7 +67,7 @@ export function useIzgaraListesi<S>(g: IzgaraListesiSecenegi<S>): IzgaraListesi<
     const sutun = siralama === null ? undefined : sutunlar.find((s) => s.anahtar === siralama.alan);
     if (!sutun || siralama === null) return suzulen;
     const ozel = siraDegeri?.[sutun.anahtar];
-    return sutunaGoreSirala(suzulen, ozel ?? ((satir: S) => csvHucresi(sutun, satir)), siralama.yon);
+    return sutunaGoreSirala(suzulen, ozel ?? ((satir: S) => siraHucresi(sutun, satir)), siralama.yon);
   }, [sutunlar, aranan, siraDegeri, suzgec, secim, siralama]);
   const suzuluyor = Object.values(suzgec).some((v) => v.trim() !== '') || Object.keys(secim).length > 0 || aramaDegeri.trim() !== '';
   const aramaDegistir = g.arama?.degistir ?? icAramaYaz;
@@ -76,6 +77,7 @@ export function useIzgaraListesi<S>(g: IzgaraListesiSecenegi<S>): IzgaraListesi<
     siralamaDegistir,
     izgara: {
       anahtar: g.anahtar,
+      butunListe: true,
       suzgec: {
         degerler: suzgec, degistir: (a, v) => { suzgecYaz((o) => ({ ...o, [a]: v })); },
         ...(g.degerListesi ? {

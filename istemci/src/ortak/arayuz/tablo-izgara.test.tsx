@@ -478,7 +478,7 @@ describe('4284 başlık menüsünde değer listesi', () => {
       <Tablo etiket="Parçalar" sutunlar={sutunlar} satirlar={SATIRLAR} satirAnahtari={(r) => r.no} kip="kaydir"
         izgara={{ anahtar: 'deneme-simge', suzgec: { degerler: {}, degistir: () => undefined } }} />,
     );
-    expect(screen.getByRole('button', { name: 'Tür sütunu' }).getAttribute('title'), 'sıralama verilmedi').toBe('Süz');
+    expect(screen.getByRole('button', { name: 'Tür sütunu' }).getAttribute('title'), 'tablo kendi sıralar').toBe('Süz, sırala');
     expect(screen.getByRole('button', { name: 'Not sütunu' }).getAttribute('title'), 'ipucu menüdeki komutları sayar').toBe('Sabitle, taşı (bu sütun süzülmez)');
     const yol = (ad: string) => screen.getByRole('button', { name: ad }).querySelector('svg path')?.getAttribute('d');
     expect(yol('Tür sütunu'), 'süzülebilir: süzgeç simgesi').toBe(SIMGELER.suzgec);
