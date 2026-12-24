@@ -49,6 +49,14 @@ test('üst üste düğme, asılı düğme ve küçük hedef yakalanır; görünm
   assert.equal((await olc(sayfa)).kucuk, 1);
 });
 
+test('yapışık sütunun altına kayan düğme yalnız kap kaymıyorsa üst üste sayılır', async () => {
+  const tablo = (en: number) => `<main class="tc-kabuk-icerik"><div style="overflow:auto;width:300px"><div style="display:flex;width:${String(en)}px"><button style="flex:none;margin-left:120px">Birim</button><div style="position:sticky;right:0;margin-left:-60px"><button>İşlemler</button></div></div></div></main>`;
+  await ciz(tablo(300));
+  assert.deepEqual((await olc(sayfa)).ustUste, ['Birim x İşlemler']);
+  await ciz(tablo(500));
+  assert.deepEqual((await olc(sayfa)).ustUste, []);
+});
+
 test('kaydırmadan görünen ve örtülmeyen öğe görünür sayılır', async () => {
   await ciz('<b id="a">5</b><div style="height:900px"></div><b id="b">6</b>');
   assert.deepEqual([await gorunenAlandaMi(sayfa, '#a'), await gorunenAlandaMi(sayfa, '#b'), await gorunenAlandaMi(sayfa, '#yok')], [true, false, false]);

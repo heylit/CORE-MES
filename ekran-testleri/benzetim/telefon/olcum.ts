@@ -54,11 +54,18 @@ export function olc(sayfa: Page): Promise<Olcum> {
       for (let k = e.parentElement; k !== null; k = k.parentElement) if (/auto|scroll|hidden|clip/.test(getComputedStyle(k).overflow)) return k;
       return document.body;
     };
+    // Yapışık sütun ya da başlık, kap kaydırılınca altındakini açar; kayacak yeri olmayan kapta çakışma kalıcıdır.
+    const yapisik = (e: Element): Element | null => {
+      const kap = kayan(e);
+      if (kap.scrollWidth <= kap.clientWidth && kap.scrollHeight <= kap.clientHeight) return null;
+      for (let k: Element | null = e; k !== null && k !== kap; k = k.parentElement) if (getComputedStyle(k).position === 'sticky') return k;
+      return null;
+    };
     const dugmeler = ogeler.filter((e) => !e.matches('input, select, textarea') && sabitKap(e) === null);
     const ustUste: string[] = [];
     dugmeler.forEach((a, n) => {
       for (const b of dugmeler.slice(n + 1)) {
-        if (a.contains(b) || b.contains(a) || kayan(a) !== kayan(b)) continue;
+        if (a.contains(b) || b.contains(a) || kayan(a) !== kayan(b) || yapisik(a) !== yapisik(b)) continue;
         const kap = kutu(kayan(a));
         if (kesisim(kutu(a), kutu(b)) && kesisim(kutu(a), kap) && kesisim(kutu(b), kap)) ustUste.push(`${ad(a)} x ${ad(b)}`);
       }

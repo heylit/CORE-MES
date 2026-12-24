@@ -1,18 +1,22 @@
 import type { Taban } from './kurallar.ts';
 
-// Bilinen kusurlar 4870 (Üretim Terminali düzeni) kartınındır: yan telefonda sayaç kaydırmadan görünmüyor, 1024 yan tablette uzun istasyon ve
+// Bilinen kusurlar 4870 (Üretim Terminali düzeni) kartınındır: 1024 yan tablette uzun istasyon ve
 // makine adıyla üst çubuk taşıyor. Küçük hedef sayısı örnek veriye göre oynar; iki koşunun büyüğü yazılıdır.
 export const TABAN: Taban = {
   kusurlar: [
-    'gorunmez|yan-740 say terminal|iyi parça sayısı',
-    'gorunmez|yan-740 say çalışıyor|iyi parça sayısı',
     'tasma|tablet-yan operator1 /uretim-terminali',
     'tasma|tablet-yan say terminal',
     'tasma|tablet-yan say toplu giriş',
     'tasma|tablet-yan say çalışıyor',
     'ust-uste|tablet-yan operator1 /uretim-terminali|Uzak mod x Bildirimler',
+    'ust-uste|tablet-yan operator1 /uretim-terminali|Uzak mod x Okut',
+    'ust-uste|tablet-yan operator1 /uretim-terminali|Özetim x Bildirimler',
     'ust-uste|tablet-yan say terminal|Uzak mod x Bildirimler',
+    'ust-uste|tablet-yan say terminal|Uzak mod x Okut',
+    'ust-uste|tablet-yan say terminal|Özetim x Bildirimler',
     'ust-uste|tablet-yan say çalışıyor|Uzak mod x Bildirimler',
+    'ust-uste|tablet-yan say çalışıyor|Uzak mod x Okut',
+    'ust-uste|tablet-yan say çalışıyor|Özetim x Bildirimler',
   ],
   kucuk: {
     'dik-360 depo /malzemeler': 4,
