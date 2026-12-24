@@ -967,7 +967,6 @@ export {
   ppapDurumuCozucusuKaydet as ppapDurumuCozucusu, type EmirAlternatifSiparisleri, type IkameKullanimCozucusu, type PpapDurumuCozucusu,
 } from './alternatif-secimi/servis.ts';
 export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
-export const emirlerinFiresizIhtiyaci = isEmri.emirlerinFiresizIhtiyaci;
 // 4722: hatalı parça kolunda malzemesi parçanın kendisi olan adım; depo o adıma yeniden malzeme vermez.
 export { adimdaAyrilanHatalilar, adimKokleri, bolunmeAilesi, bolunmeAileleri, hataliKolKokleri, hataliKolTekrarlari, kollarinDallari, kollarVeAltlari, parcaninUgramadigiAdimlar, parcayiBirakanEmirler, parcayiUsttenAlanKollar, type UsttenAlanKol } from './sorgular/kapanis/sorgular.ts';
 
