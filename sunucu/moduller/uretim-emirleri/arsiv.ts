@@ -19,7 +19,7 @@ export const ARSIV_YETKISI = 'uretim-emirleri.iptal' as const;
 
 // 2721: başlamış emir silinmez, arşive alınır. Önizleme ile komut aynı durumu okur: ekranın gösterdiği engel komutun reddidir.
 // 2731 b: kararsız hatalı kaydın açtığı kol engel değildir; emirle birlikte arşive gider, kararı arşivde verilir.
-async function durum(db: Db, e: UstEmirSatiri, kilit: boolean) {
+export async function arsivDurumu(db: Db, e: UstEmirSatiri, kilit: boolean) {
   const adimlar = await s.isEmirleriGetir(db, [e.id]);
   const hatalilar = await s.hataliKayitlariGetir(db, { acik: true, emirId: e.id });
   const acikKollar = (await s.altPartilerGetir(db, [e.id])).filter((k) => k.ustEmirId === e.id && acikEmirIhlali(k.durum, false) === null);
@@ -30,7 +30,7 @@ async function durum(db: Db, e: UstEmirSatiri, kilit: boolean) {
   const fasondaAdet = fasonda.reduce((t, f) => t + f.adet, 0);
   const engel = await smartesKapanisEngeli(db, e, kilit)
     ?? arsivIhlali({ durum: e.durum, arsiv: e.arsiv, baslamisAdimVar: adimlar.some((a) => a.durum !== 'bekliyor'), acikKolVar, smartesKaynakli: e.smartesYonetiyor });
-  return { adimlar, fasonda, fasondaAdet, hataliAcik: hatalilar.length, hataliKollari, engel };
+  return { adimlar, fasonda, fasondaAdet, hataliAcik: hatalilar.length, hataliKollari, acikKolSayisi: acikKollar.length, engel };
 }
 
 async function ustEmir(db: Db, id: number, kilit: boolean): Promise<UstEmirSatiri> {
@@ -41,7 +41,7 @@ async function ustEmir(db: Db, id: number, kilit: boolean): Promise<UstEmirSatir
 
 export async function arsivOnizleme(db: Db, id: number): Promise<ArsivOnizlemeCevabi> {
   const e = await ustEmir(db, id, false);
-  const { adimlar, fasonda, fasondaAdet, hataliAcik, engel } = await durum(db, e, false);
+  const { adimlar, fasonda, fasondaAdet, hataliAcik, engel } = await arsivDurumu(db, e, false);
   const calismalar = await acikCalismalar(db, id);
   const adlar = await kisiAdlari(db, calismalar.flatMap((c) => c.kisiIdleri));
   const calisan = calismalar.map((c) => {
@@ -66,14 +66,15 @@ export async function arsiveAl(db: Db, kullanici: Kullanici, id: number, surum: 
   await ustuOnceKilitle(db, id);
   const e = await ustEmir(db, id, true);
   if (e.surum !== surum) throw eskiSurum();
-  const { engel, hataliKollari } = await durum(db, e, true);
+  const { engel, hataliKollari } = await arsivDurumu(db, e, true);
   if (engel !== null) throw cakisma(engel);
   // 4677: kapıdan geçen SmartES emri senkronun işaretiyle yazılır.
   if (e.smartesYonetiyor) await smartesYazariyla(db, () => arsivle(db, kullanici, e, hataliKollari));
   else await arsivle(db, kullanici, e, hataliKollari);
 }
 
-async function arsivle(db: Db, kullanici: Kullanici, e: UstEmirSatiri, hataliKollari: readonly number[]): Promise<void> {
+// Kapıları çağıran denetler. kapanis: hiç başlamamış emrin kapanışı yoktur.
+export async function arsivle(db: Db, kullanici: Pick<Kullanici, 'id'>, e: UstEmirSatiri, hataliKollari: readonly number[], kapanis = true): Promise<void> {
   const id = e.id;
   const an = await s.anAl(db);
   for (const c of await acikCalismalar(db, id)) {
@@ -90,6 +91,6 @@ async function arsivle(db: Db, kullanici: Kullanici, e: UstEmirSatiri, hataliKol
     if (kol === null || (await s.ustIptalYaz(db, kolId, kol.surum)) === null) throw eskiSurum();
     await emirIptalBildir(db, { uretimEmriId: kolId, kisiId: kullanici.id });
   }
-  await s.kapanisAc(db, id);
+  if (kapanis) await s.kapanisAc(db, id);
   await ustKaydiKapat(db, id);
 }

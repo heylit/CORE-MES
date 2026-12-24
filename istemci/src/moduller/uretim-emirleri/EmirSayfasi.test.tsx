@@ -130,11 +130,11 @@ describe('Emir sayfası: tek işlem menüsü (4710)', () => {
   it("SmartES'ten alınan emrin işlemleri yöneten sisteme göredir; yetkisiz kişide ve bitmiş emirde yok, kayıtları kalır (4850)", async () => {
     const smartes = (durum: 'smartesten' | 'core-yonetir' | 'core-yonetir-al') => [{ emirId: 5, devreye: null, toplam: { durum, gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] }];
     const yonetici = { ...YETKILI, islemler: [...YETKILI.islemler, 'ayarlar.yaz'] } as Kullanici;
-    const maddeler = () => within(screen.getByRole('list', { name: 'İşlemler 5' })).getAllByRole('button').map((b) => b.textContent).filter((m) => m.includes('devral') || m.includes('sayımını'));
+    const maddeler = () => within(screen.getByRole('list', { name: 'İşlemler 5' })).getAllByRole('button').map((b) => b.textContent).filter((m) => m.includes('devral') || m.includes('sayımını') || m.includes('kopar'));
     for (const [durum, rozet, madde] of [['smartesten', 'SmartES yönetiyor', "CORE'a devral"], ['core-yonetir', 'CORE yönetiyor', 'SmartES sayımını değiştir'], ['core-yonetir-al', 'CORE yönetiyor, SmartES sayıyor', 'SmartES sayımını değiştir']] as const) {
       await sayfa({ kullanici: yonetici, smartes: smartes(durum) });
       await screen.findByText(rozet);
-      expect(maddeler()).toEqual([madde]);
+      expect(maddeler()).toEqual([madde, 'Bağı kopar, baştan al']);
       expect(screen.getByRole('button', { name: 'SmartES devreye alma' })).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: madde }));
       expect(await screen.findByRole('dialog')).toBeTruthy();
@@ -146,7 +146,7 @@ describe('Emir sayfası: tek işlem menüsü (4710)', () => {
     }
     await sayfa({
       kullanici: yonetici, emir: { ...EMIR, durum: 'bitti', bitis: '2027-01-10T08:00:00+00:00', saglamAdet: 40 } as Emir, smartes: smartes('core-yonetir'), adres: '?sekme=kayitlar',
-      uclar: { 'GET /smartes/devralma/5/kayitlar': () => json(200, { kayitlar: [{ zaman: '2030-01-02T08:00:00Z', kisiAd: 'Örnek Kişi', tur: 'devral', sayim: 'durdur', adet: 'kalsin', gerekce: 'ORN gerekçe', kapananSayim: 0, kapananHareket: 0, adimlar: [] }] }) },
+      uclar: { 'GET /smartes/devralma/5/kayitlar': () => json(200, { kayitlar: [{ zaman: '2030-01-02T08:00:00Z', kisiAd: 'Örnek Kişi', tur: 'devral', sayim: 'durdur', adet: 'kalsin', gerekce: 'ORN gerekçe', kapananSayim: 0, kapananHareket: 0, adimlar: [] }], kopmalar: [] }) },
     });
     expect((await screen.findByRole('table', { name: 'SmartES yönetimi' })).textContent).toContain('ORN gerekçe');
     expect(maddeler()).toEqual([]);

@@ -115,3 +115,4 @@ export {
   type AdimYonetimi, adimYonetimi, adimYonetimleri, calismaDevriYaz, calismaSahibiYaz, type DevralmaAdimi, devralmaAdimlari, type DevralmaEmri, devralmaEmri, devralinanSayimlari, type SmartesSayimi, type YonetimAdimi, type YonetimIzi,
   yonetimIzi, type YonetimKaydi, yonetimiYaz, yonetimKaydiYaz,
 } from './sorgular/smartes-devralma/sorgular.ts';
+export { esitlemeAniYaz, type EmirBagi, type KopmaAdimi, type KopmaIzi, kopmaIzleri, type KopmaKaydi, kopmaYaz, type KopmaZinciri, kopmaZinciri, smartesBaglariniSok, yerineAcilanEmir } from './sorgular/smartes-kopma/sorgular.ts';

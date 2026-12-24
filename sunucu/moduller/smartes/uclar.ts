@@ -17,7 +17,8 @@ import {
 } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import { devreyeGeriAl, devreyeGeriAlmaOnizle, devreyeIstegiBirak, devreyeIstegiGonder, devreyeIstegiOnayla, devreyeIzi, devreyeListesi, devreyeOnizlemesi, devreyeSayimlariDene, devreyeYaz } from './devreye-alma.ts';
 import { devral, devralmaOnizle, sayimiDegistir, yonetimKayitlari } from './devralma.ts';
-import { devralGovdesi, devralmaCevabi, devralmaOnizlemesi, devralmaParametresi, sayimDegistirGovdesi, yonetimKayitlariCevabi } from '#paylasilan/sozlesme/smartes-devralma.ts';
+import { kopar, kopmaOnizle } from './kopma.ts';
+import { koparCevabi, koparGovdesi, kopmaOnizlemesi, devralGovdesi, devralmaCevabi, devralmaOnizlemesi, devralmaParametresi, sayimDegistirGovdesi, yonetimKayitlariCevabi } from '#paylasilan/sozlesme/smartes-devralma.ts';
 import * as servis from './servis.ts';
 import { gonderimiTetikle } from './isler.ts';
 import { surenIsler } from './suren-isler.ts';
@@ -535,6 +536,29 @@ export const uclar = [
       const r = await sayimiDegistir(db, kullanici, parametre.uretimEmriId, govde);
       denetimEki([{ olay: 'Devralınan emirde SmartES sayımı değişti', uretimEmriId: parametre.uretimEmriId, emirNo: r.emirNo, sayim: govde.sayim }]);
       return { uretimEmriId: parametre.uretimEmriId };
+    },
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/devralma/:uretimEmriId/kopar',
+    yetki: 'ayarlar.yaz',
+    parametre: devralmaParametresi,
+    cevap: kopmaOnizlemesi,
+    isle: ({ db, kullanici, parametre }) => kopmaOnizle(db, kullanici, parametre.uretimEmriId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/devralma/:uretimEmriId/kopar',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    parametre: devralmaParametresi,
+    govde: koparGovdesi,
+    cevap: koparCevabi,
+    isle: async ({ db, govde, kullanici, parametre, denetimEki }) => {
+      const { emirNo, ...yeni } = await kopar(db, kullanici, parametre.uretimEmriId, govde);
+      denetimEki([{ olay: 'SmartES bağı koparıldı, iş baştan alındı', uretimEmriId: parametre.uretimEmriId, emirNo, ...yeni }]);
+      return yeni;
     },
   }),
   uc({
