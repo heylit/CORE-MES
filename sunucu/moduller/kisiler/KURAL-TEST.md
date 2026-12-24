@@ -104,3 +104,10 @@ Mutasyon KS-11 (DOĞRULANDI, yerelde `node --test islem-kisiti.test.ts`): `yetki
 | KS-12 Yerleşik rol düzenlenmez, silinmez; kullanılan özel rol silinmez, yerleri yazılır; hiçbir kayıt sessizce gitmez | "silme: kullanılmayan özel rol ..." | "silme: kişiye atanmış rol 409, ...", "silme: rolü seçen ayar ...", "rolü gösteren hiçbir yabancı anahtar ...", "atama ile silme aynı anda: ..." |
 
 Mutasyon KS-12 (DOĞRULANDI, yerelde `node --test ozel-rol.test.ts kurallar.test.ts`): bayraksız aktör, yönetici kopyası, yerleşik ret, ad okuması, koddaki numara, görünüm kopyası, kayıtlı işlem süzgeci, sayfa denetimi, denetim özeti, anahtarsız yer sayacı, strict gövde, atama yarışının 404'ü, istek kimliği ve RACI anahtarının CASCADE'e dönmesi; 14 bozmanın her birinde en az 1 test kırmızı.
+
+## Pasife almada zimmet ve sicil hatası (kart 4933)
+
+| Kural | İzinli test | Reddedilen test |
+|---|---|---|
+| Pasife alma sorusu kişinin açık zimmetlerini listeler (`kisiler.yaz`); zimmet pasife almayı engellemez, bağ yoksa cevap `null` | kisi-yonetimi.test.ts "KIS-1: ..."; istemci "KIS-1: soru ..." | aynı test: yetkisiz 403, bilinmeyen kişi 404 |
+| Kullanılan sicil no `alan: 'sicilNo'` taşır, hata alanın altında durur | istemci "KIS-3: ..." | kisi-yonetimi.test.ts sicil 409 testleri |

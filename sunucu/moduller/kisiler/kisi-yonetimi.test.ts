@@ -10,7 +10,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kisileriListele, yoneticiOlustur } from './disari.ts';
-import { hesapAc, kisiEkle, kisiPasifeAl } from './servis.ts';
+import { hesapAc, kisiEkle, kisiPasifeAl, kisiZimmetCozucusu } from './servis.ts';
 import { GOREV_EN_FAZLA, ILETILER, SICIL_EN_FAZLA } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -131,11 +131,11 @@ describe('kişi yönetimi (gerçek PostgreSQL, gerçek giriş)', () => {
 
     const cakisan = await istek(ikCerezi, '/kisiler', { ad: 'Başka', sicilNo: 'S-1' });
     assert.equal(cakisan.statusCode, 409);
-    assert.deepEqual(cakisan.json(), { kod: 'CAKISMA', mesaj: ILETILER.sicilVar });
+    assert.deepEqual(cakisan.json(), { kod: 'CAKISMA', mesaj: ILETILER.sicilVar, alan: 'sicilNo' });
     // KIS-2: sicil harf farkıyla da çakışır.
     const harfFarkli = await istek(ikCerezi, '/kisiler', { ad: 'Başka', sicilNo: 's-1' });
     assert.equal(harfFarkli.statusCode, 409);
-    assert.deepEqual(harfFarkli.json(), { kod: 'CAKISMA', mesaj: ILETILER.sicilVar });
+    assert.deepEqual(harfFarkli.json(), { kod: 'CAKISMA', mesaj: ILETILER.sicilVar, alan: 'sicilNo' });
 
     assert.equal((await istek(ikCerezi, '/kisiler', { ad: '   ' })).statusCode, 400);
     assert.equal((await istek(ikCerezi, '/kisiler', { ad: 'Uzun', sicilNo: 's'.repeat(31) })).statusCode, 400);
@@ -155,7 +155,7 @@ describe('kişi yönetimi (gerçek PostgreSQL, gerçek giriş)', () => {
 
     const cakisan = await istek(ikCerezi, `/kisiler/${b}/duzenle`, { ad: 'B', sicilNo: 'A-1' });
     assert.equal(cakisan.statusCode, 409);
-    assert.deepEqual(cakisan.json(), { kod: 'CAKISMA', mesaj: ILETILER.sicilVar });
+    assert.deepEqual(cakisan.json(), { kod: 'CAKISMA', mesaj: ILETILER.sicilVar, alan: 'sicilNo' });
 
     // Kendi sicilini aynen göndermek çakışma değildir.
     const ayni = await istek(ikCerezi, `/kisiler/${a}/duzenle`, { ad: 'A yeni', sicilNo: 'A-1', gorev: 'Depo' });
@@ -255,6 +255,21 @@ describe('kişi yönetimi (gerçek PostgreSQL, gerçek giriş)', () => {
     // Hatalı giriş bekleme doğurur; bu yüzden en sonda sınanır.
     await istek(ikCerezi, `/kisiler/${hedef}/pasife-al`, {});
     assert.equal(await girisDurumu('hedef-pasif', PAROLA), 401);
+  });
+
+  test('KIS-1: pasife alma sorusu kişinin açık zimmetlerini okur; bağ yoksa "bilinmiyor", yazma yetkisi yoksa 403, kişi yoksa 404', async () => {
+    await kullanici('ik-zimmet', await rolId('insan_kaynaklari'));
+    await kullanici('op-zimmet', await rolId('operator'));
+    const [zimmetli, bos] = [await girissiz('Zimmetli Personel'), await girissiz('Zimmetsiz Personel')];
+    const oku = async (ad: string, id: number) => istek(await cerez(ad), `/kisiler/${id}/zimmetler`, undefined, 'GET');
+    kisiZimmetCozucusu(null);
+    assert.deepEqual((await oku('ik-zimmet', zimmetli)).json(), { zimmetler: null }, 'bağ kurulmadan "yok" denmez');
+    kisiZimmetCozucusu(async (_db, idler) => new Map(idler.filter((i) => i === zimmetli).map((i) => [i, [{ demirbasNo: 'DB-00001', tur: 'telefon' as const, markaModel: null, seriNo: 'gizli' }]])));
+    const dolu = await oku('ik-zimmet', zimmetli);
+    assert.deepEqual([dolu.statusCode, dolu.json()], [200, { zimmetler: [{ demirbasNo: 'DB-00001', tur: 'telefon', markaModel: null }] }]);
+    assert.deepEqual((await oku('ik-zimmet', bos)).json(), { zimmetler: [] });
+    assert.deepEqual([(await oku('op-zimmet', zimmetli)).statusCode, (await oku('ik-zimmet', 999999)).statusCode], [403, 404]);
+    assert.equal((await istek(await cerez('ik-zimmet'), `/kisiler/${zimmetli}/pasife-al`, {})).statusCode, 200, 'zimmet pasife almayı engellemez');
   });
 
   test('girişsiz personel de pasife alınır; kisileriListele pasif kişiyi de döner; yetkisiz 403, kişi yoksa 404', async () => {
