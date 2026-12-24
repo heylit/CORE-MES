@@ -181,14 +181,14 @@ describe('rota (gerçek PostgreSQL): revizyon onay bildirimi (4445)', () => {
     assert.ok((await bildirimler(BEKLIYOR, r.id)).every((b) => b.yapildi));
   });
 
-  test('T12, T13: olay kapalıyken görev Gelenler\'e yazılır, e-posta ve sonuç yok; posta sunucusu yoksa e-posta kuyruğu yok', async () => {
+  test('T12, T13: olay kapalıyken görev Gelenler\'e yazılır, sonuç yalnız gönderene düşer (5046), e-posta yok; posta sunucusu yoksa e-posta kuyruğu yok', async () => {
     await olay(false);
     await o().sahip.sorgu('DELETE FROM bildirim_eposta_kuyrugu');
     const r = await gonder(c.yazan);
     assert.ok((await bildirimler(BEKLIYOR, r.id)).length >= 3);
     const geriSurum = await komut(c.onayci1, r.id, 'geri-gonder', r.surum, { neden: NEDEN });
-    assert.equal((await bildirimler(GERI, r.id)).length, 0);
-    assert.equal((await kuyruk(BEKLIYOR)).length, 0);
+    assert.deepEqual((await bildirimler(GERI, r.id)).map((b) => b.kisiId), [k.yazan]);
+    assert.deepEqual([(await kuyruk(BEKLIYOR)).length, (await kuyruk(GERI)).length], [0, 0]);
 
     await olay(true);
     delete process.env['TMIV2_POSTA_SUNUCUSU'];

@@ -161,15 +161,15 @@ describe('formlar (gerçek PostgreSQL): kayıt onay bildirimi (4445)', () => {
     assert.equal(alanlar.has(k.islemsiz) || alanlar.has(k.hazirlayan), false);
   });
 
-  test('T12, T13: olay kapalıyken görev Gelenler\'e yazılır, e-posta ve sonuç yok; posta sunucusu yoksa e-posta kuyruğu yok', async () => {
+  test('T12, T13: olay kapalıyken görev Gelenler\'e yazılır, sonuç yalnız gönderene düşer (5046), e-posta yok; posta sunucusu yoksa e-posta kuyruğu yok', async () => {
     const sablon = await yayinda([rol.onayci]);
     await olay(false);
     await o().sahip.sorgu('DELETE FROM bildirim_eposta_kuyrugu');
     const r = await gonder(sablon);
     assert.ok((await bildirimler(BEKLIYOR, r.id)).length >= 2);
     const geri = await tamam<{ surum: number }>(c.onayci, 'POST', `/formlar/kayitlar/${r.id}/geri-gonder`, { surum: r.surum, neden: NEDEN });
-    assert.equal((await bildirimler(GERI, r.id)).length, 0);
-    assert.equal((await kuyruk(BEKLIYOR)).length, 0);
+    assert.deepEqual((await bildirimler(GERI, r.id)).map((b) => b.kisiId), [k.hazirlayan]);
+    assert.deepEqual([(await kuyruk(BEKLIYOR)).length, (await kuyruk(GERI)).length], [0, 0]);
 
     await olay(true);
     delete process.env['TMIV2_POSTA_SUNUCUSU'];
