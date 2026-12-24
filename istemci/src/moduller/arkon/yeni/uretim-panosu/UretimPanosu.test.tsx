@@ -261,12 +261,23 @@ describe('Üretim tablosu (4714)', () => {
   }, 30000);
 
   it('Yarın: hedef yarının okumasından gelir, yapılan ve fark sütunu kalkar', async () => {
-    const kaynaklar = ornekCevap().hedef!.kaynaklar.filter((k) => k.id === 1).map((k) => ({ ...k, planlanan: 777, yapilan: 0, planaGore: null }));
+    const kaynaklar = ornekCevap().hedef!.kaynaklar.filter((k) => k.id === 1).map((k) => ({ ...k, planlanan: 777, yapilan: 0, planaGore: null, isler: k.isler.slice(0, 1).map((i) => ({ ...i, planlanan: 777, yapilan: 0, planaGore: null })) }));
     const { b, tablo, istekler } = await ac(ornekCevap(), undefined, { uclar: { 'GET /arkon/gunluk-hedefler': { tarih: '2026-12-22', an: ornekCevap().an, hesap: 'canli', kaynaklar } } });
     expect(istekler.some((i) => i.yol.startsWith('/arkon/gunluk-hedefler'))).toBe(false);
     fireEvent.click(within(within(b).getByRole('group', { name: 'Hedef günü' })).getByRole('button', { name: 'Yarın' }));
     await waitFor(() => expect(kutu(b, /Yarının hedefi/).textContent).toBe('Yarının hedefi7772 makine hedefsiz'));
     expect(basliklar(tablo)).toEqual(['Makine / iş', 'Durum', 'Dikkat', 'Parça', 'Hedef', 'Hazırlık', 'İşlem']);
+  }, 30000);
+
+  it('4953: plan dışı adet Yapılan sütununda ve makine penceresinde ayrı yazılır', async () => {
+    const c = ornekCevap();
+    const kaynaklar = c.hedef!.kaynaklar.map((k) => (k.tur === 'makine' && k.id === 2 ? { ...k, isler: k.isler.concat({ ...k.isler[0]!, isEmriId: 12, planlanan: null, kesin: 95, yapilan: 90, planDisi: true }) } : k));
+    const { tablo } = await ac({ ...c, hedef: { kaynaklar } });
+    const tr = [...tablo.querySelectorAll('tbody tr')].find((r) => r.querySelector('.tc-up-ad')?.textContent.startsWith('ORN-M2'))!;
+    const h = (sutun: string) => tr.querySelectorAll('th, td')[basliklar(tablo).indexOf(sutun) + 1]!.textContent;
+    expect([h('Hedef'), h('Yapılan')]).toEqual(['30', '690 plan dışı']);
+    fireEvent.click(within(tr as HTMLElement).getAllByRole('button', { name: /ORN-M2/ }).at(-1)!);
+    expect((await screen.findByRole('dialog')).textContent).toContain('6 / 30 · 90 plan dışı');
   }, 30000);
 
   it('bakım penceresi ve TV: bakım ve duruşlar bütün makineleri gösterir; TV modu tabloyu ekrana yayar, Escape kapatır', async () => {

@@ -46,7 +46,7 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sayımı kaydet/ }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/sayim')).toBe(true));
     expect(istekler.find((i) => i.yol === '/stok/sayim')!.govde).toEqual({ konumId: 41, satirlar: [{ malzemeId: 921, partiId: 77, sayilanMiktar: '7' }] });
-    expect(await screen.findByText(/1 fark eşiği aştı; onay yetkisi olan biri onaylayınca/)).toBeTruthy();
+    expect(await screen.findByText(/1 fark onaya gitti; onay yetkisi olan biri onaylayınca/)).toBeTruthy();
   });
 
   it('onaylayan başkasının farkını onaylar, kendi sayımını onaylayamaz; red nedensiz gitmez; eşik sürümle kaydedilir', async () => {
@@ -82,6 +82,36 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
     fireEvent.change(screen.getByLabelText('ANA sayım eşiği (%)'), { target: { value: '2,5' } });
     fireEvent.click(within(screen.getByRole('table', { name: 'Sayım eşikleri' })).getByRole('button', { name: /Kaydet/ }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/depolar/1/sayim-esigi')?.govde).toEqual({ surum: 4, esikYuzde: '2.5' }));
+  });
+
+  // 4815: dört göz açıkken onay yetkilisinin kendi saydığı her fark onaya gider; yazı yalnız ona ve yalnız ayar açıkken değişir.
+  it('4815 eşik kartı ve sayım yazıları: ayar açıkken onay yetkilisine "her fark", ötekilere ve ayar kapalıyken eşik söylenir', async () => {
+    const KART_NOTU = /Onay yetkisi olan kişinin kendi sayımı eşiğe bakılmadan onaya gider/;
+    for (const dortGoz of [true, false]) {
+      for (const kim of [ONAYCI, DEPOCU]) {
+        const kendi = dortGoz && kim === ONAYCI;
+        const uclar = {
+          'GET /stok/sayim-farklari': () => json(200, { ...LISTE, dortGoz }), 'GET /stok/konumlar/41': () => json(200, KONUM),
+          'GET /stok/konumlar': () => json(200, { satirlar: [KONUM.konum], toplam: 1 }), 'GET /stok/hareketler': () => json(200, { satirlar: [], toplam: 0 }),
+        };
+        const ad = `${kim.ad}, dört göz ${dortGoz ? 'açık' : 'kapalı'}`;
+        sunucuKur(kim, uclar);
+        ac('/stok/sayim-onaylari');
+        await screen.findByRole('table', { name: 'Sayım eşikleri' });
+        expect(screen.queryByText(KART_NOTU) !== null, ad).toBe(dortGoz);
+        cleanup();
+        sunucuKur(kim, uclar);
+        ac('/stok/konumlar/41?bolum=sayim');
+        expect(await screen.findByText(kendi ? /gizlenir; kendi saydığınız her fark ikinci yetkili onaylayınca/ : dortGoz ? /gizlenir; eşiği aşan fark ikinci yetkili onaylayınca/ : /gizlenir; eşiği aşan fark onay yetkisi olan biri onaylayınca/), ad).toBeTruthy();
+        cleanup();
+        sunucuKur(kim, uclar);
+        ac('/stok/sayim-duzeltme?sekme=say');
+        await screen.findByRole('option', { name: /A-01-1/ });
+        fireEvent.change(screen.getByLabelText('Göz'), { target: { value: '41' } });
+        expect(await screen.findByText(kendi ? /sayılır\. Kendi saydığınız her fark onaya gider; sayımı yapan kişi kendi/ : dortGoz ? /sayılır\. Eşiği aşan fark onaya gider; sayımı yapan kişi kendi/ : /sayılır\. Eşiği aşan fark onaya gider; onay yetkisi olan biri onaylar/), ad).toBeTruthy();
+        cleanup();
+      }
+    }
   });
 
   // 4745: dört göz kapalı.

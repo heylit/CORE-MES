@@ -4,7 +4,7 @@ import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-ro
 import { etkinGorunum, gorunumRolKodlari } from '#paylasilan/rol-gorunumleri.ts';
 import { SAYFALAR, sayfaGorunurMu, yolKapaliMi } from '#paylasilan/sayfalar.ts';
 import { EkranAcilisIzleyici } from './ortak/veri/EkranAcilisIzleyici.tsx';
-import { AcilisGosterisi, AnaSayfa, BildirimSaglayici, BildirimSayfaIzleyici, DurumKutusu, HataSiniri, Kabuk, Karsilama, Kart, useBildirim } from './ortak/arayuz/index.ts';
+import { AcilisGosterisi, AnaSayfa, BildirimSaglayici, BildirimSayfaIzleyici, DurumKutusu, HataSiniri, Kabuk, Karsilama, Kart, miktarUyarisi, useBildirim, useMiktarKorumasi } from './ortak/arayuz/index.ts';
 import { anaSayfaKaynaklari, anaSayfaKartlari, rolKaynaklari, rolKartlari, type AnaSayfaKarti } from './ortak/rota/ana-sayfa.ts';
 import { YonetimPanosu } from './ortak/arayuz/YonetimPanosu.tsx';
 import { IsAkisiHaritasi } from './ortak/arayuz/IsAkisiHaritasi.tsx';
@@ -77,6 +77,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
   const oturum = useOturum();
   const cikis = useCikis();
   const { bildir } = useBildirim();
+  useMiktarKorumasi((kod, u) => { bildir('uyari', miktarUyarisi(kod, u)); });
   const kapali = useKapaliSayfalar(Boolean(oturum.data));
   const isAkislari = useIsAkislari(Boolean(oturum.data));
   const logo = useKurumLogosu(Boolean(oturum.data));

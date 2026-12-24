@@ -4,6 +4,7 @@ import { useKamera } from '../veri/kamera.ts';
 import { Girdi } from './Alan.tsx';
 import { Dugme } from './Dugme.tsx';
 import type { OkutmaGecmisi, OkutmaTonu } from './okutma-geribildirimi.ts';
+import { useMiktardaOkutma } from './miktar-okutma.ts';
 import { KOMUT_YOK, type KomutIsleyici } from './okuyucu-komutu.ts';
 import './kod-okuyucu.css';
 
@@ -96,6 +97,11 @@ export function KodOkuyucu({ okundu: kodOkundu, bekliyor = false, ipucu, kendili
   // okutmanın tuşlarıyla tıklanmasın.
   const sonOkundu = useRef(okundu);
   useEffect(() => { sonOkundu.current = okundu; });
+  useMiktardaOkutma((kod) => {
+    if (baskaPencereAcik(kok.current)) return false;
+    okundu(kod);
+    return true;
+  });
   useEffect(() => {
     if (acilistaOdak) return;
     const tus = (o: KeyboardEvent) => {

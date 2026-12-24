@@ -557,6 +557,23 @@ describe('stok: refakat kartının payı ve kalanı (gerçek PostgreSQL)', { tim
     }
   });
 
+  test('4817 gönderimle aynı anda okutulan kart kaybolmaz: satırı silinen kart yeni satırla sepettedir', async () => {
+    const { k, r: [a] } = await kartli('100', 60, 20);
+    tamam(await sepeteAt(k, a!.id, '20'));
+    const satirId = (await sepetim())[0]!.id;
+    let okutma: ReturnType<typeof sepeteAt> | undefined;
+    await o().vt.tx(async (db) => {
+      await db.sorgu('DELETE FROM stok_sepet_satiri WHERE id = $1', [satirId]);
+      okutma = sepeteAt(k, a!.id, '20');
+      const bekleyen = async () => (await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"))!.n;
+      for (let n = 0; n < 200 && await bekleyen() === 0; n += 1) await new Promise((coz) => { setTimeout(coz, 25); });
+      assert.equal(await bekleyen(), 1, 'okutma silinen satırı bekler');
+    });
+    tamam(await okutma!);
+    assert.deepEqual(await sepetteki(k), [[a!.id, 20]]);
+    await sepetiBosalt();
+  });
+
   test('4817 numarası değişen lotun kartlı ve kartsız satırları birlikte yeni partiye geçer', async () => {
     const { k, r: [a, b] } = await kartli('100', 60, 20);
     tamam(await sepeteAt(k, a!.id, '60'));

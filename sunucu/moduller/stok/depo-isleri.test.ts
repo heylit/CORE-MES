@@ -242,7 +242,7 @@ describe('stok depo işleri satırları (gerçek PostgreSQL, örnek veri)', { ti
 
   test('T7: onay bekleyen sayım farkı satırı onaylanınca düşer', async () => {
     const yer = (await depoBakiyesi(null, '2'))!;
-    const sayim = await vt().tx((db) => servis.sayimYap(db, depocu.id, { konumId: yer.konumId, satirlar: [{ malzemeId: yer.malzemeId, partiId: yer.partiId === null ? null : Number(yer.partiId), sayilanMiktar: '1' }] }));
+    const sayim = await vt().tx((db) => servis.sayimYap(db, depocu, { konumId: yer.konumId, satirlar: [{ malzemeId: yer.malzemeId, partiId: yer.partiId === null ? null : Number(yer.partiId), sayilanMiktar: '1' }] }));
     assert.ok(sayim.onayaGiden >= 1, 'fark onaya gitmedi (eşik)');
     const bekleyen = await iste();
     const fark = bekleyen.satirlar.find((x) => x.anahtar.startsWith('sayim-farki:'))!;

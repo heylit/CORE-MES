@@ -1390,6 +1390,32 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
     assert.ok(!(await gelenler('yonetici')).includes(d.govde.teslim.id));
   });
 
+  // 4808: bitiş özeti biten emrin istasyon sepetini okur; Teslim al düğmesi okunan sürüm ve miktarla gider.
+  test('4808: biten işin yoldaki teslimi istasyon sepetinde durur; gönderen operatör oradan kendisi alır', async () => {
+    hm = await kart('hammadde');
+    freze = await istasyon('talasli');
+    await terminalKipi('gec');
+    const e = await emir(3);
+    await girisSec(e);
+    const g = await istek<TeslimCevabi>('operator', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: hm, miktar: '3', statuId: statu.get(10), partiId: e.parti, kaynak: { istasyonId: e.ist.id }, hedef: { istasyonId: freze.id }, uretimEmriId: e.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    await op20Baslat(e);
+    await terminalSay(e, { tur: 'saglam', adet: 3 });
+    await o().vt.tx(async (db) => emirBitir(db, await kisi('operator'), e.id, undefined));
+    const yolda = async () => {
+      const c = await istek('operator', 'GET', `/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(freze.id)}&uretimEmriId=${String(e.id)}`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return istasyonSepetleriCevabi.parse(c.govde).gelen.yolda;
+    };
+    const [t, ...baska] = await yolda();
+    assert.deepEqual([t?.id, baska.length], [g.govde.teslim.id, 0]);
+    const al1 = await istek<TeslimCevabi>('operator', 'POST', `/stok/teslimler/${String(t!.id)}/teslim-al`, { surum: t!.surum, alinan: t!.miktar });
+    assert.equal(al1.durum, 200, JSON.stringify(al1.govde));
+    assert.deepEqual(await yolda(), []);
+    assert.deepEqual([await yerde(freze.konum), await urunu(freze.konum)], [[0, 0], [3, 0]], 'sayılmış parçanın eksisi kapanır');
+  });
+
   // Kol, üst emrin parçasını kullanır (4756); teslim üstün adıyla gelir.
   const yoldaKolSay = async (tur: 'saglam' | 'hurda', sayilan: number) => {
     await yeniIstasyon();

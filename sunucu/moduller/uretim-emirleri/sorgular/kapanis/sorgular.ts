@@ -264,14 +264,15 @@ export const kollarinDallari = (db: Db, emirler: readonly number[]): Promise<{ e
      SELECT id AS "emirId", min(dal) AS "dalId" FROM z WHERE dal IS NOT NULL GROUP BY id ORDER BY id`, [[...emirler]]);
 
 // 4823: kararı bekleyen ya da reworkteki hatalı parçanın kolu ve parçanın ayrıldığı emir (kol kolundan ayrıldıysa ilk emir); kol olmayan emir gelmez.
-export const hataliKolKokleri = (db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kokEmirId: number }[]> =>
+// bekleyen: parça doğrudan kökten ayrılmış ve kararı bekliyorsa ayrılma anı.
+export const hataliKolKokleri = (db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kokEmirId: number; bekleyen: string | null }[]> =>
   emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
-    `WITH RECURSIVE z(emir, kok, derinlik) AS (
-       SELECT id, id, 0 FROM unnest($1::int[]) AS x(id)
+    `WITH RECURSIVE z(emir, kok, derinlik, bekleyen) AS (
+       SELECT id, id, 0, NULL::timestamptz FROM unnest($1::int[]) AS x(id)
        UNION ALL
-       SELECT z.emir, h.uretim_emri_id, z.derinlik + 1 FROM z JOIN uretim_emirleri_hatali_kaydi h ON h.hedef_emir_id = z.kok AND h.uretim_emri_id <> h.hedef_emir_id
+       SELECT z.emir, h.uretim_emri_id, z.derinlik + 1, CASE WHEN z.derinlik = 0 AND h.karar IS NULL THEN h.zaman END FROM z JOIN uretim_emirleri_hatali_kaydi h ON h.hedef_emir_id = z.kok AND h.uretim_emri_id <> h.hedef_emir_id
         WHERE h.iptal_zamani IS NULL AND (h.karar IS NULL OR h.karar = 'rework') AND z.derinlik < 20)
-     SELECT DISTINCT ON (emir) emir AS "emirId", kok AS "kokEmirId" FROM z WHERE derinlik > 0 ORDER BY emir, derinlik DESC`, [[...emirIdleri]]);
+     SELECT DISTINCT ON (emir) emir AS "emirId", kok AS "kokEmirId", bekleyen::text AS bekleyen FROM z WHERE derinlik > 0 ORDER BY emir, derinlik DESC`, [[...emirIdleri]]);
 
 // 4823: adımdan kola ayrılan hatalı, ayıran kişi ve makine başına (kararından bağımsız); bölünmüş işte payın hatalısı bundan bulunur.
 export const adimdanKolaAyrilanlar = (db: Db, isEmriId: number): Promise<{ kisiId: number; makineId: number | null; adet: number }[]> =>

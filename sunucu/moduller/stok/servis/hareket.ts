@@ -13,7 +13,7 @@ import { acikSevkFaturaNolari } from '../../finans/disari.ts';
 import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, DOGRUDAN_SEVK_GERI_ALMA, bindenMetin, dusumKarari, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
-  cikisKaliteKarari, kaliteDegisimiEngeli, kaliteKarariHareketiMi, karantinaEngeli, gozTamSayildiMi, eksiKaliteEngeli, statuKartEngeli, sevkTeslimIsi, faturaliSevkEngeli, sevkCikisEngeli,
+  cikisKaliteKarari, kaliteDegisimiEngeli, kaliteKarariHareketiMi, karantinaEngeli, gozTamSayildiMi, kendiSayimiOnayaGiderMi, eksiKaliteEngeli, statuKartEngeli, sevkTeslimIsi, faturaliSevkEngeli, sevkCikisEngeli,
   sktGecmisMi, SKT_GECMIS_ONAY_GEREKLI, sifirlamaKartEngeli, firmaKonumuMu, fasonRedBolumleri,
   ayniSatirIkiKezMi, sayimFazlasiEngeli, SAYIM_FAZLASI_ONAY_ENGELI,
 } from '../kurallar.ts';
@@ -374,8 +374,10 @@ export async function emirMalzemeFisleri(db: Db, emirIdler: readonly number[]): 
 
 // ---- Sayım (DEP-16) ------------------------------------------------------------------------------------------------------------
 // Kör sayım (1279 a, 1691 teyit): beklenen verilmezse sistem miktarı kilit altında okunur. Fark deponun eşiğini aşarsa stoğa yazılmaz,
-// onaya gider (stok_sayim_farki); aynı gözde bekleyen fark varsa yeni sayım reddedilir. Eşik içi fark eskisi gibi hemen yazılır.
-export async function sayimYap(db: Db, kisiId: number, g: SayimKomutu, gunluk?: Gunluk): Promise<SayimCevabi> {
+// onaya gider (stok_sayim_farki); aynı gözde bekleyen fark varsa yeni sayım reddedilir. Eşik içi fark hemen yazılır; dört göz açıkken
+// sayım onay yetkisi olanın kendi farkı eşiğe bakılmadan onaya gider (4815).
+export async function sayimYap(db: Db, kullanici: Kullanici, g: SayimKomutu, gunluk?: Gunluk): Promise<SayimCevabi> {
+  const kisiId = kullanici.id;
   const konumId = Number(g.konumId);
   await aktifKonum(db, konumId, 'konumId');
   if (ayniSatirIkiKezMi(g.satirlar.map((s) => ({ malzemeId: Number(s.malzemeId), partiId: s.partiId === null ? null : Number(s.partiId) })))) {
@@ -386,6 +388,8 @@ export async function sayimYap(db: Db, kisiId: number, g: SayimKomutu, gunluk?: 
   let onayaGiden = 0;
   await korumali(async () => {
     await siraliKilitle(db, ...g.satirlar.map((s) => ({ malzemeId: Number(s.malzemeId), konumId, partiId: s.partiId === null ? null : Number(s.partiId) })));
+    // Kilit beklenirken ayar açılmış olabilir: kilitlerden sonra okunur.
+    const herFark = kendiSayimiOnayaGiderMi(await sistemAyariOku(db, 'stok.sayim-dort-goz'), islemVarMi(kullanici, 'stok.sayim-onayla'));
     for (const s of g.satirlar) {
       const malzemeId = Number(s.malzemeId);
       const partiId = s.partiId === null ? null : Number(s.partiId);
@@ -400,7 +404,7 @@ export async function sayimYap(db: Db, kisiId: number, g: SayimKomutu, gunluk?: 
         throw cakisma(sayimFazlasiEngeli(o?.ad ?? o?.kod ?? `Kart ${String(malzemeId)}`), { malzemeId, partiId });
       }
       if (f.tur === 'yok') continue;
-      if (sayimOnayaGiderMi(sistem, s.sayilanMiktar, esik)) {
+      if (sayimOnayaGiderMi(sistem, s.sayilanMiktar, esik, herFark)) {
         // Onayda yazılamayacak fark beklemeye alınmaz: hizmet kartı bakiye açmaz (KD-013).
         if (b === null) {
           const o = await malzemeOzeti(db, malzemeId);

@@ -32,6 +32,9 @@ export interface GunlukHedefGirdisi {
   gunIyi: ReadonlyMap<number, number>;
   // Gün içindeki iyi adedin makine payları: iş emri -> makine -> adet. Makineye bağlanamayan adet yoktur.
   makineIyi: ReadonlyMap<number, ReadonlyMap<number, number>>;
+  // Gün başı planı: iş emri -> kaynak ve planlanan. Gün içinde plandan kalkan (biten, ertesi güne kayan) ama o gün üretilen iş plan dışı
+  // sayılmaz, hedefi gün başındakidir (4953; Sapmalar'ın gün kaydıyla aynı kural).
+  gunBasiPlani?: ReadonlyMap<number, readonly { kaynak: Kaynak; hedef: number | null }[]>;
   // Kişi -> o gün atandığı makineler.
   kisiMakineleri: ReadonlyMap<number, readonly number[]>;
 }
@@ -53,7 +56,8 @@ const cevrimSn = (a: Adim): number | null => cevrimSuresiSn(a.birimDk, a.cevrimd
 const topla = (v: readonly (number | null)[]): number | null => { const s = v.filter((x): x is number => x !== null); return s.length === 0 ? null : s.reduce((t, x) => t + x, 0); };
 
 interface IsSonucu { is: IsHedefi; planDk: number }
-interface KaynakPayi { kaynak: Kaynak; yer: PlanYeri[]; yapilan: number; kesin: number | null; planaGore: number | null; kesinNedeni: string | null }
+// gunBasi: canlı planda yeri kalmayan işin gün başındaki planı; yoksa undefined.
+interface KaynakPayi { kaynak: Kaynak; yer: PlanYeri[]; gunBasi?: { hedef: number | null }; yapilan: number; kesin: number | null; planaGore: number | null; kesinNedeni: string | null }
 
 const ayni = (a: Kaynak, b: Kaynak): boolean => a.tur === b.tur && a.id === b.id;
 const gunYerleri = (g: GunlukHedefGirdisi): PlanYeri[] => g.planYerleri.filter((y) => y.bitis > g.gunBasi && y.baslangic < g.gunSonu);
@@ -73,6 +77,7 @@ function isPaylari(g: GunlukHedefGirdisi, isEmriId: number, a: Adim, yerler: rea
     return yeni;
   };
   for (const y of yerler) pay(y.kaynak).yer.push(y);
+  if (yerler.length === 0 && (g.gunIyi.get(isEmriId) ?? 0) !== 0) for (const k of g.gunBasiPlani?.get(isEmriId) ?? []) pay(k.kaynak).gunBasi = { hedef: k.hedef };
   if (basladi && a.kaynak !== null) pay(a.kaynak);
   const toplam = g.gunIyi.get(isEmriId) ?? 0;
   const bilinen = makinePaylari.reduce((t, [, n]) => t + n, 0);
@@ -134,6 +139,7 @@ function isHedefi(g: GunlukHedefGirdisi, isEmriId: number, pay: KaynakPayi): IsS
       if (r.hedef === null) neden = r.iletisi; else planlananlar.push(r.hedef);
     }
   }
+  if (pay.gunBasi !== undefined) planlananlar.push(pay.gunBasi.hedef);
   if (pay.kesin !== null) neden = null; else if (pay.kesinNedeni !== null) neden = pay.kesinNedeni;
   const ilk = pay.yer.length === 0 ? null : Math.min(...pay.yer.map((y) => y.baslangic));
   const son = pay.yer.length === 0 ? null : Math.max(...pay.yer.map((y) => y.bitis));
@@ -142,7 +148,7 @@ function isHedefi(g: GunlukHedefGirdisi, isEmriId: number, pay: KaynakPayi): IsS
       isEmriId, emirNo: a.emirNo, parcaNo: a.parcaNo, parcaAd: a.parcaAd, opNo: a.opNo, opAd: a.opAd,
       planBaslangic: ilk === null ? null : iso(Math.max(ilk, g.gunBasi)), planBitis: son === null ? null : iso(Math.min(son, g.gunSonu)),
       durum: a.durum, baslama: a.baslama === null ? null : iso(a.baslama), planlanan: topla(planlananlar), kesin: pay.kesin, yapilan: pay.yapilan, planaGore: pay.planaGore,
-      planDisi: pay.yer.length === 0, neden,
+      planDisi: pay.yer.length === 0 && pay.gunBasi === undefined, neden,
     },
     planDk,
   };
@@ -252,7 +258,8 @@ export function kayittanSatirlar(
         : kes !== undefined && kes.hedef === null ? kes.neden
           : plan.length === 0 && !temel.planDisi ? (gunAlindi ? NEDEN.gunBasindaYok : NEDEN.kayitYok)
             : basladi && kes === undefined ? NEDEN.kayitYok : null;
-      return [{ ...temel, yapilan, planaGore: null, planlanan, kesin: kes?.hedef ?? null, neden }];
+      // Gün başı kaydı olan iş, hedefi çıkmamış ya da canlı plandan sonradan kalkmış olsa da o gün plandadır.
+      return [{ ...temel, planDisi: temel.planDisi && plan.length === 0, yapilan, planaGore: null, planlanan, kesin: kes?.hedef ?? null, neden }];
     });
     return {
       ...s, isler, planlanan: topla(isler.map((i) => i.planlanan)), kesin: topla(isler.map((i) => i.kesin)),

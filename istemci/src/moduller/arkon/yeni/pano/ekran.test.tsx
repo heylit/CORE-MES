@@ -444,7 +444,9 @@ describe('A3 sayfaları', () => {
   it('2421 c: Üretim Anomalisi Eksik işler bölümünü ve özetini gösterir; kapalı eksik kuralı adıyla söylenir', async () => {
     const anomali = {
       tarih: '2026-11-09', hesaplama: '2026-11-09T09:00:00.000Z', esikler: { girisYokDk: 60, adetToleransYuzde: 0 },
-      toplam: { beklenen: 0, uretilen: 0, oran: null, hurda: 0, performans: null, planDisi: 0 }, istasyonlar: [], makineler: [], kisiler: [], atlanan: 0,
+      toplam: { beklenen: 0, uretilen: 0, oran: null, hurda: 0, performans: null, planDisi: 0 }, istasyonlar: [], atlanan: 0,
+      makineler: [{ makineId: 3, kod: 'ORN-T1', ad: 'Tezgah', istasyonId: 2, beklenen: 60, uretilen: 15, hurda: 0, planDisi: 70, fark: -45, durum: 'isaret' }],
+      kisiler: [{ kisiId: 9, ad: 'Deneme Kişi', beklenen: 60, uretilen: 15, hurda: 0, planDisi: 71, fark: -45, durum: 'isaret', performans: null, emekVerimi: null }],
     } satisfies AnomaliCevabi;
     const eksik = {
       hesaplama: '2026-11-09T09:00:00.000Z',
@@ -471,6 +473,9 @@ describe('A3 sayfaları', () => {
     expect(b.textContent).toContain('3 gün');
     expect(screen.getByLabelText('Eksik iş özeti').textContent).toContain('geciken emir');
     expect(screen.getByText(/Kapalı kural: .*Bayat plan/)).toBeTruthy();
+    // 4962: makine ve kişi satırı da plan dışını ayrı yazar.
+    expect((await bolum('Makine')).textContent).toContain('70 plan dışı');
+    expect((await bolum('Kişi')).textContent).toContain('71 plan dışı');
     expect(yazmalar(istekler)).toEqual([]);
   }, 30000);
 });

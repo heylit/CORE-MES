@@ -53,7 +53,7 @@ export const STOK_AYARLARI = {
   // 4745 (kullanıcı 23.12): 1279 a ve 3417 a'nın "ikinci yetkili" kuralı ayara bağlıdır; onay adımı ve yetkisi değişmez.
   'stok.sayim-dort-goz': {
     modul: 'stok', tur: 'boolean', varsayilan: false, baslik: 'Sayım ve sıfırlama onayında dört göz kuralı',
-    aciklama: 'Açıkken sayımı yapan ya da sıfırlamayı gönderen kişi kendi farkını onaylayamaz ve reddedemez. Kapalıyken (varsayılan) sayım onay yetkisi olan kişi kendi gönderdiğini de karara bağlar; kayıtta dört gözsüz olarak işaretlenir.',
+    aciklama: 'Açıkken sayımı yapan ya da sıfırlamayı gönderen kişi kendi farkını onaylayamaz ve reddedemez; sayım onay yetkisi olan kişinin kendi sayımındaki her fark, eşik içinde olsa da ikinci yetkiliyi bekler. Kapalıyken (varsayılan) sayım onay yetkisi olan kişi kendi gönderdiğini de karara bağlar; kayıtta dört gözsüz olarak işaretlenir.',
   },
   'stok.yolda-suresi-dk': {
     modul: 'stok', tur: 'sayi', varsayilan: null, enAz: 1, enCok: 10080, ondalik: 0, baslik: 'Yolda süresi (dakika)',

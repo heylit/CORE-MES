@@ -124,6 +124,8 @@ export const sifirlamaBakiyeleri = (db: Db, malzemeId: number): Promise<Sifirlam
 // Kartın onay bekleyen farkları: aynı gözde ikinci fark açılmaz.
 export const bekleyenFarkAnahtarlari = (db: Db, malzemeId: number): Promise<{ konumId: number; partiId: number | null }[]> => db.sorgu(
   `SELECT konum_id AS "konumId", parti_id AS "partiId" FROM stok_sayim_farki WHERE malzeme_id = $1 AND durum = 'bekliyor'`, [malzemeId]);
+export const bekleyenFarklar = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; konumId: number; partiId: number | null }[]> => db.sorgu(
+  `SELECT malzeme_id AS "malzemeId", konum_id AS "konumId", parti_id AS "partiId" FROM stok_sayim_farki WHERE malzeme_id = ANY($1::bigint[]) AND durum = 'bekliyor'`, [malzemeIdler]);
 // Açık "stoktan karşıla" istekleri (3398-2).
 export const acikAyirmaIstekleri = (db: Db, malzemeId: number): Promise<{ id: number; talepNo: string; miktar: string }[]> => db.sorgu(
   `SELECT id, talep_no AS "talepNo", miktar::text AS miktar FROM stok_ayirma_istegi WHERE malzeme_id = $1 AND durum IN ('bekliyor', 'ayrildi') ORDER BY id`, [malzemeId]);

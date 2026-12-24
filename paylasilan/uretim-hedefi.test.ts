@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { cevrimSuresiSn, HEDEF_YOK_ILETISI, uretimHedefi, type UretimHedefiGirdisi } from './uretim-hedefi.ts';
+import type { IsHedefi, KaynakHedefi } from './sozlesme/gunluk-hedef.ts';
+import { cevrimSuresiSn, hedefSayaci, HEDEF_YOK_ILETISI, panoOzeti, uretimHedefi, type UretimHedefiGirdisi } from './uretim-hedefi.ts';
 
 const t = (ss: string): string => `2026-12-21T${ss}:00Z`;
 // 08:00-16:00 vardiya, 12:00-12:30 mola: 450 dk net.
@@ -98,5 +99,44 @@ describe('üretim hedefi (4640)', () => {
     assert.equal(cevrimSuresiSn(5, 4), 1200);
     assert.equal(cevrimSuresiSn(5, 0), 300);
     assert.equal(cevrimSuresiSn(null, 4), null);
+  });
+});
+
+describe('hedefle karşılaştırılan yapılan (4953)', () => {
+  const is = (isEmriId: number, planlanan: number | null, yapilan: number, ek: Partial<IsHedefi> = {}): IsHedefi => ({
+    isEmriId, emirNo: 'ORN-UE-1', parcaNo: null, parcaAd: null, opNo: 10, opAd: 'Freze', planBaslangic: null, planBitis: null, durum: 'calisiyor', baslama: null,
+    planlanan, kesin: null, yapilan, planaGore: null, planDisi: false, neden: null, ...ek,
+  });
+  const satir = (tur: KaynakHedefi['tur'], id: number, isler: IsHedefi[]): KaynakHedefi => ({
+    tur, id, kod: `ORN-${String(id)}`, ad: 'ORN', istasyon: null, isMerkeziId: null, vardiya: null, vardiyaDk: null, planlanan: null, kesin: null,
+    yapilan: isler.reduce((t, i) => t + i.yapilan, 0), planaGore: null, doluluk: null, makineler: [], isler, neden: null,
+  });
+  const ozet = (kaynaklar: KaynakHedefi[]) => panoOzeti({ makine: null, sapma: null, hazirlik: null, bakim: null, hedef: { kaynaklar } }).hedef;
+
+  test('93 parçanın 90ı plan dışı işten: yapılan 3 / 305, 90 ayrı', () => {
+    assert.deepEqual(ozet([satir('makine', 1, [is(1, 305, 3), is(2, null, 90, { planDisi: true, kesin: 95 })])]), { planlanan: 305, yapilan: 3, planDisi: 90, hedefsiz: 0 });
+  });
+
+  test('plandakinden başka makinede yapılan parça plan dışı değildir; satırında da öyle', () => {
+    const l = [satir('makine', 1, [is(1, null, 60, { planDisi: true, kesin: 80 })]), satir('makine', 2, [is(1, 80, 0)])];
+    assert.deepEqual(ozet(l), { planlanan: 80, yapilan: 60, planDisi: 0, hedefsiz: 0 });
+    const t = hedefSayaci(l, 'makine', (i) => i.kesin ?? i.planlanan)(l[0]!.isler);
+    assert.deepEqual([t.kesin, t.yapilan, t.planDisi], [80, 60, 0]);
+  });
+
+  test('planda olup hedefi çıkmayan işin adedi orana girmez, plan dışı da denmez; yalnız kişiye planlı iş makine hedefini şişirmez', () => {
+    assert.deepEqual(ozet([satir('makine', 1, [is(1, 100, 10), is(2, null, 5)])]), { planlanan: 100, yapilan: 10, planDisi: 0, hedefsiz: 5 });
+    const kisiye = [satir('makine', 1, [is(1, 100, 10), is(3, null, 7, { planDisi: true })]), satir('kisi', 7, [is(3, 50, 0)])];
+    assert.deepEqual(ozet(kisiye), { planlanan: 100, yapilan: 10, planDisi: 0, hedefsiz: 7 });
+  });
+
+  test('plan dışı işin önde olması plandaki işin gerisini gizlemez; kesin toplamına da girmez', () => {
+    const l = [satir('makine', 1, [is(1, 50, 5, { kesin: 45, planaGore: -20 }), is(2, null, 90, { planDisi: true, kesin: 95, planaGore: 30 })])];
+    const t = hedefSayaci(l, 'makine')(l[0]!.isler);
+    assert.deepEqual([t.planaGore, t.kesin], [-20, 45]);
+  });
+
+  test('yalnız plan dışı üretimde planlanan null, yapılan 0', () => {
+    assert.deepEqual(ozet([satir('makine', 1, [is(2, null, 90, { planDisi: true })])]), { planlanan: null, yapilan: 0, planDisi: 90, hedefsiz: 0 });
   });
 });

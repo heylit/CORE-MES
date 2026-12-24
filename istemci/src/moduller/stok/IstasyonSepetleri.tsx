@@ -154,10 +154,24 @@ function SepetListesi({ ad, istasyonId, satirlar }: { ad: string; istasyonId: nu
   );
 }
 
-// 1337 a: iş bitince terminalin özetinde yalnız çıkan sepet ("Sonraki istasyona"); iki sepetle aynı okuma ve önbellek.
+// 1337 a: iş bitince terminalin özetindeki sepet: çıkan ("Sonraki istasyona"); iki sepetle aynı okuma ve önbellek. 4808: emrin buraya
+// yoldaki, alınmamış teslimi de yazar; özet kapanınca terminal sıradaki işe geçer ve teslim başka yerde görünmezdi.
 export function CikanSepet({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) {
   const s = useIstasyonSepetleri(istasyonId, uretimEmriId);
   if (s.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (s.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(s.error)} yenile={() => { void s.refetch(); }} />;
-  return <CikanBolumu istasyonId={istasyonId} cikan={s.data.cikan} />;
+  const { yolda } = s.data.gelen;
+  return (
+    <>
+      {yolda.length === 0 ? null : (
+        <section aria-label="Alınmamış teslim">
+          <h3 className="tc-stok-teslim-baslik"><Simge ad="download" boyut="k" /> Alınmamış teslim <Rozet ton="uyari">{yolda.length}</Rozet></h3>
+          <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Alınmamış teslim">
+            {yolda.map((t) => <GelenTeslim key={t.id} t={t} />)}
+          </ul>
+        </section>
+      )}
+      <CikanBolumu istasyonId={istasyonId} cikan={s.data.cikan} />
+    </>
+  );
 }
