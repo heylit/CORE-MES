@@ -145,7 +145,7 @@ const GECISLER: Readonly<Record<DuzeltmeYeri, Gecis>> = {
   sureler: RR('sureler', 'Süreler'),
   kaynaklar: { yol: '/istasyonlar', islem: 'sayfa.istasyonlar', baslik: 'İstasyonlar', urunlu: false },
   'urun-rotalar': RR('schema', 'Ürün ve rotalar', true),
-  stok: RR('stock', 'Stok'),
+  stok: { yol: '/stok/malzemeler', islem: 'sayfa.stok', baslik: 'Stok', urunlu: false },
   'vardiya-personel': { yol: '/vardiya/personel', islem: 'sayfa.vardiya', baslik: 'Vardiya başına personel', urunlu: false },
   vardiyalar: { yol: '/vardiya', islem: 'sayfa.vardiya', baslik: 'Vardiyalar ve tatiller', urunlu: false },
   'plan-ayarlari': { yol: '/plan/motor-ayarlari', islem: 'plan.planlama-oku', baslik: 'Motor ayarları', urunlu: false },

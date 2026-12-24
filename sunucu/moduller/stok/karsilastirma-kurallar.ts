@@ -1,5 +1,5 @@
 import type { StatuluKarsilastirmaCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { planaSayilirMi, type SahipsizStatuluStok, type StatuluStok } from './kurallar.ts';
+import { adetMiktari, planaSayilirMi, type SahipsizStatuluStok, type StatuluStok } from './kurallar.ts';
 
 // 4967 RT-1: statülü stok (statü rotanın bir adımının çıktısıdır) ile emirlere göre süreçteki malzeme. Miktarlar binde tam sayıdır.
 export type Bilinmeyen = 'alt-parca' | 'dal';
@@ -7,7 +7,7 @@ export interface SurecKaynagi {
   statuler: readonly { id: number; ad: string; adim: { malzemeNo: number; opNo: number } | null }[];
   // null: çağıranın emir okuma yetkisi yok.
   surec: {
-    satirlar: readonly { malzemeNo: number; opNo: number; miktar: number; emirler: readonly { id: number; no: string; miktar: number }[] }[];
+    satirlar: readonly { malzemeNo: number; opNo: number; miktar: number; emirler: readonly { id: number; no: string; miktar: number; tasinan: { malzemeNo: number; miktar: string } }[] }[];
     bilinmeyen: ReadonlyMap<string, Bilinmeyen>;
   } | null;
 }
@@ -66,12 +66,15 @@ export function karsilastirmaHesapla(d: {
       // Statüsü açılmış ama stoğu olmayan adımda depo sıfırdır; statüsü olmayan adımın deposu tutulmaz.
       const depo = adlar.length > 0 ? 0n : null;
       const x = satirlar.get(anahtar) ?? {
-        anahtar, malzemeId: s.malzemeNo, urunId: s.malzemeNo, opNo: s.opNo, statuler: [...new Set(adlar)], depoda: depo, emirlere: 0n, fark: null, sahipsiz: depo, kararBekleyen: depo,
+        anahtar, malzemeId: s.emirler[0]?.tasinan.malzemeNo ?? s.malzemeNo, urunId: s.malzemeNo, opNo: s.opNo, statuler: [...new Set(adlar)], depoda: depo, emirlere: 0n, fark: null, sahipsiz: depo, kararBekleyen: depo,
         neden: null, emirler: [], kaynakEmirId: null, sonHareket: null,
       };
-      x.emirler = s.emirler.map((e) => ({ id: e.id, no: e.no, miktar: sayidanBinde(e.miktar) }));
+      // Depo malzemenin biriminde tutulur: adet, emrin reçetesindeki bir adetlik miktarla o birime çevrilir.
+      x.emirler = s.emirler.map((e) => ({ id: e.id, no: e.no, miktar: adetMiktari(sayidanBinde(e.miktar), e.tasinan.miktar) }));
       x.emirlere = x.emirler.reduce((t, e) => t + e.miktar, 0n);
       satirlar.set(anahtar, x);
+      // Emirlerden biri aynı adımda başka malzeme taşıyorsa (reçete değişmiş) miktarlar toplanamaz.
+      if (s.emirler.some((e) => e.tasinan.malzemeNo !== x.malzemeId)) { x.emirlere = null; x.neden = 'baska-malzeme'; x.emirler = []; }
     }
     // Bir bölümü hesaplanamayan satırda toplam eksik kalırdı: miktar bilinmez, bilinen emirler yine listelenir.
     for (const [anahtar, neden] of surec.bilinmeyen) {

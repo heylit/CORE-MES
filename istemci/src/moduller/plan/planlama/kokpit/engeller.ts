@@ -23,7 +23,7 @@ const PERSONEL: DuzeltmeYeri = { tur: 'adres', baslik: 'Vardiya personelini aç'
 const ISTASYONLAR: DuzeltmeYeri = { tur: 'adres', baslik: 'İstasyonları aç', sayfa: 'İstasyonlar', yol: '/istasyonlar', islem: 'sayfa.istasyonlar' };
 // Aparat adedi ve özel takım ömrü aynı bölümde yazılır; planın takım uyarısı da o ömürden doğar.
 const APARAT: DuzeltmeYeri = { tur: 'adres', baslik: 'Aparat kapasitesini aç', sayfa: 'Aparat', yol: '/takimhane/aparat', islem: 'sayfa.takimhane' };
-const STOK: DuzeltmeYeri = { tur: 'adres', baslik: 'Stoku aç', sayfa: 'Stok', yol: '/recete-rota/stock', islem: 'sayfa.recete-rota' };
+const STOK: DuzeltmeYeri = { tur: 'adres', baslik: 'Stoku aç', sayfa: 'Stok', yol: '/stok/malzemeler', islem: 'sayfa.stok' };
 const ROTALAR: DuzeltmeYeri = { tur: 'adres', baslik: 'Ürün ve rotaları aç', sayfa: 'Ürün ve rotalar', yol: '/recete-rota/schema', islem: 'sayfa.recete-rota' };
 const PLANLANAMAYAN: DuzeltmeYeri = { tur: 'adres', baslik: 'Planlanamayan emirleri aç', sayfa: 'Veri sağlığı', yol: '/plan/veri-sagligi', islem: 'plan.planlama-oku' };
 const MOTOR: DuzeltmeYeri = { tur: 'adres', baslik: 'Motor ayarlarını aç', sayfa: 'Motor ayarları', yol: '/plan/motor-ayarlari', islem: 'plan.planlama-oku' };
