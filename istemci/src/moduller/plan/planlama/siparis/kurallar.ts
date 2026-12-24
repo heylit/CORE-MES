@@ -1,7 +1,7 @@
 import { disKontrolIsi, kisaTl, maliyetBaglami, siparisMaliyeti, type SiparisMaliyeti } from '../maliyet/kurallar.ts';
 import { DURUM_ADI, DURUM_TONU, tedarikciAdi, type AlimPlaniSatiri } from '../malzeme/kurallar.ts';
 import type { ExtraAlanlar, Fasoncu, Malzeme, PlanVerisi, PlanlamaCalismasi, RotaAdimi, Siparis } from '../tipler.ts';
-import { adimAdi, fasonAdimGunu, planDisi, siparisRotasi, sureAdedi } from '../tipler.ts';
+import { adimAdi, fasonAdimGunu, guncelGecikme, planDisi, siparisRotasi, sureAdedi } from '../tipler.ts';
 import { isAdi, type EmirNo } from '../ortak/emir-no.ts';
 import { planDisiOzeti, planDisiTerminYazisi } from './plan-disi.ts';
 
@@ -27,8 +27,8 @@ export function kayitliPlan(c: PlanlamaCalismasi | null): KayitliPlan | null {
   for (const [id, r] of Object.entries(p.ops)) {
     if (nesne(r) && typeof r.job === 'string' && typeof r.m === 'string' && sonlu(r.S) && sonlu(r.C)) ops[id] = { ...(r as unknown as PlanIsi), id };
   }
-  const J: Record<string, PlanSiparisSonucu> = {};
-  for (const [id, x] of Object.entries(p.J)) if (nesne(x)) J[id] = { C: sonlu(x.C) ? x.C : null, T: sonlu(x.T) ? x.T : null };
+  const J: Record<string, PlanSiparisSonucu> = {}, termin = new Map(c.D.siparisler.map((s) => [s.id, saatOku(c.D, s.termin)]));
+  for (const [id, x] of Object.entries(p.J)) if (nesne(x)) J[id] = { C: sonlu(x.C) ? x.C : null, T: guncelGecikme(termin.get(id) ?? null, sonlu(x.C) ? x.C : null, sonlu(x.T) ? x.T : null) };
   const warn = Array.isArray(p.warn) ? (p.warn.filter(nesne) as PlanUyarisi[]) : [];
   return { ops, J, warn };
 }
@@ -249,11 +249,12 @@ export function fasonSatirlari(c: PlanlamaCalismasi, p: KayitliPlan): FasonSatir
     for (const x of Object.values(p.ops)) if (x.job === r.job && ardillar.has(x.id)) ger = ger == null ? x.S : Math.min(ger, x.S);
     const due = saatOku(D, s.termin);
     if (ger == null) ger = due;
+    // Termini olmayan işte gecikecek sipariş yoktur: en geç dönüş boş kalır, geç dönüş yalnız plandan geçtir.
     const C = p.J[r.job]?.C ?? null; const bol = due != null && C != null ? Math.max(0, due - C) : 0;
     const f = (D.fasoncular ?? []).find((x) => x.id === r.m.slice(1));
     const adet = opAdet[id] != null && Number.isFinite(+(opAdet[id] as number)) ? +(opAdet[id] as number) : s.adet;
     out.push({
-      id, r, s, f, adet, ger, enGec: ger == null ? null : ger + bol, T: k[id] ? saatOku(D, k[id]) : null, ref: saatOku(D, ref[id]),
+      id, r, s, f, adet, ger, enGec: ger == null || due == null ? null : ger + bol, T: k[id] ? saatOku(D, k[id]) : null, ref: saatOku(D, ref[id]),
       tahmini: r.S + fasonSuresi(f, fasonAdimGunu(siparisRotasi(s, u).find((o) => o.k === adim)?.fasonGun, f, c.w.fasonGun), adet, A), yakin: r.S <= now + A.esik * 24,
     });
   }
@@ -289,8 +290,8 @@ interface KalemOrtak { k: string; ad: string; alt: string; durum: string; ton: D
 export type TerminKalemi = (KalemOrtak & { grup: 'fas'; x: FasonSatiri }) | (KalemOrtak & { grup: 'mal'; m: AlimPlaniSatiri });
 
 // Terminler ısı haritasının malzeme kalemleri (zz29-gorsel gvTmKalemler, malzeme kısmı). Satırlar Malzeme satın alma planının hesabındandır
-// (malzeme/kurallar.ts alimPlani, eski tmMalzeme). Termini beklenen satır (554 a) olması gereken tarihte gelmiş sayılır.
-export function malzemeKalemleri(D: PlanVerisi, L: readonly AlimPlaniSatiri[], now: number, emirNo: EmirNo = (j) => j): TerminKalemi[] {
+// (malzeme/kurallar.ts alimPlani, eski tmMalzeme). Planın kodu kart numarasıdır; ekranda malzeme kartının kodu yazılır, bilinmiyorsa numara kalır. Termini beklenen satır (554 a) olması gereken tarihte gelmiş sayılır.
+export function malzemeKalemleri(D: PlanVerisi, L: readonly AlimPlaniSatiri[], now: number, emirNo: EmirNo = (j) => j, kartKodu: (no: string) => string | null = () => null): TerminKalemi[] {
   const mats = new Map((D.malzemeler ?? []).map((m) => [m.kod, m]));
   const birim = (q: number, kod: string) => `${sayi(q, q < 10 ? 1 : 0)} ${mats.get(kod)?.birim ?? ''}`.trim();
   return L.map((r) => {
@@ -305,7 +306,7 @@ export function malzemeKalemleri(D: PlanVerisi, L: readonly AlimPlaniSatiri[], n
     else if (r.tb) neden = `Satın Alma termini bekleniyor; plan malzemeyi olması gereken ${gunYaz(D, r.gerekli)} tarihinde gelmiş sayıyor, iş kaymaz.`;
     else neden = alimNedeni(r);
     return {
-      grup: 'mal', m: r, k: `m:${r.alimNo ?? `e-${r.isler.join(',')}`}:${r.kod}`, ad: r.kod, alt: `${m?.ad ?? ''} · ${birim(r.miktar, r.kod)}`, durum: d, ton,
+      grup: 'mal', m: r, k: `m:${r.alimNo ?? `e-${r.isler.join(',')}`}:${r.kod}`, ad: kartKodu(r.kod) ?? r.kod, alt: `${m?.ad ?? ''} · ${birim(r.miktar, r.kod)}`, durum: d, ton,
       bas: r.etkin != null || tahminGelis != null ? Math.max(now - 24, r.verildi ?? now) : null, son: tahminGelis, ger: r.gerekli, tahmini: !termin, neden,
       bilgi: [['Gerekli', gunYaz(D, r.gerekli)], [termin ? 'Geliş (termin)' : 'Geliş (olması gereken)', gunYaz(D, tahminGelis)], ['Sipariş gecikmeden en geç', gunYaz(D, r.enGec)],
         ['Miktar', birim(r.miktar, r.kod)], ['Tedarikçi', ted || '—'], ['Bağlı siparişler', r.isler.map(emirNo).join(', ') || '—']],

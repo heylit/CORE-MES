@@ -7,7 +7,6 @@ import { sayiGirdisi, sayiOku } from '../kurallar.ts';
 // ymSayi, pm-seg). Satır içi girdi alandan çıkınca ya da Enter'da tek değişiklik olarak yazar (sayfanın "change" olayı).
 
 // Plan motoru tarayıcıda yoktur: motorla ölçülen öneriler motor bağlanınca açılır (357 b).
-export const MOTOR_KAPALI = 'Plan motoru bağlanınca açılır.';
 
 export function AsilKart({ simge, baslik, eylem, children }: { simge: SimgeAdi; baslik: string; eylem?: ReactNode; children: ReactNode }) {
   return (

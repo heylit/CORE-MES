@@ -43,6 +43,21 @@ describe('P2 saf hesapları', () => {
     expect(fasonDurumu(L[0]!)[1]).not.toBe('tamam');
   });
 
+  it('termini olmayan siparişin fasonu geç dönünce gecikecek sipariş gösterilmez: en geç dönüş boş, durum plandan geç (PL-11)', () => {
+    const gecDonus = (termin: string | null) => {
+      const c = calismaKur((x) => { Object.assign(x.D.siparisler[0]!, { termin }); Object.assign(x.D, { fasonTermin: { 'S1.a2': '2027-01-04' } }); });
+      return fasonSatirlari(c, kayitliPlan(c)!)[0]!;
+    };
+    expect(fasonDurumu(gecDonus('2026-10-20'))[0]).toBe('Siparişi geciktirir');
+    const yok = gecDonus(null);
+    expect([yok.enGec, fasonDurumu(yok)[0]]).toEqual([null, 'Plandan geç']);
+  });
+
+  it('gecikme bugünkü terminle sayılır; plan kurulduktan sonra ertelenen termin siparişi zamanına alır (PL-12)', () => {
+    const T = (termin: string | null) => kayitliPlan(calismaKur((x) => { Object.assign(x.D.siparisler[0]!, { termin }); Object.assign(x.plan, { J: { S1: { C: 60, T: 7 } } }); }))!.J.S1!.T;
+    expect([T('2026-10-20 12:00'), T('2027-01-04'), T(null)]).toEqual([24, 0, 7]);
+  });
+
   it('fason termini 16:00 yazılır; ilk girişte planın dönüşü referans olur, boş giriş terminini siler', () => {
     const c = calismaKur();
     fasonTerminiYaz(c, 'S1.a2', '2026-10-22');
@@ -107,6 +122,7 @@ describe('P2 saf hesapları', () => {
     const k = kaynakKur(c.D, taban, null);
     const g = motorGirdisi({ D: c.D, malzemeler: k.malzemeler, alimlar: k.alimlar, islemler: planIslemleri(c.plan), biten: { siparis: new Set(), adim: new Set() }, simdi: calismaSimdisi(c), taban });
     const K = malzemeKalemleri(c.D, alimPlani(g, taban), calismaSimdisi(c));
+    expect(malzemeKalemleri(c.D, alimPlani(g, taban), calismaSimdisi(c), (j) => j, (no) => (no === '7' ? 'ORN-M7' : null)).map((x) => x.ad)).toEqual(['ORN-M7']);
     expect(K.map((x) => [x.ad, x.durum, x.ger, x.son, x.tahmini, x.alt])).toEqual([['7', 'Sipariş geç kaldı', 8, 8, true, 'Deneme cubuk · 15 kg']]);
     const V = terminIsisi(c, [...K, ...fasonKalemleri(c.D, fasonSatirlari(c, kayitliPlan(c)!))]);
     // Yeni: malzeme satırı gerçek kalemdir, kapalı yer tutucu yoktur.

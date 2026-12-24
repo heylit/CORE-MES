@@ -1,11 +1,11 @@
-import { Dugme, Rozet, Simge } from '../../../../../ortak/arayuz/index.ts';
+import { Rozet, Simge } from '../../../../../ortak/arayuz/index.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import {
   disKontrolIsi, fasonDurumu, fasoncular, fasonTalasliMi, fasonTutari, gunYaz, isoGun, isoSaat, pdDenge, pdKat, planIsleri, sayi, tl, tmAyar, zamanYaz,
   type FasonIsi, type IsTanimi,
 } from '../kurallar.ts';
 import { fasonKararKaldirYaz, fasonTerminYaz, nesneMi, type Yaz } from '../yazmalar.ts';
-import { AltNot, AsilKart, Kpi, MOTOR_KAPALI, Not } from './girdi.tsx';
+import { AltNot, AsilKart, Kpi, Not } from './girdi.tsx';
 import { TonRozeti } from '../ortak.tsx';
 import { isAdi, type EmirNo } from '../../ortak/emir-no.ts';
 
@@ -23,8 +23,7 @@ export function FasonSayfasi({ c, I, L, para, yaz, emirNo = (j) => j }: { c: Pla
   return (
     <>
       <PlanKarti emirNo={emirNo} c={c} I={I} para={para} karar={karar} />
-      <AsilKart simge="target" baslik="Plan önerisi" eylem={<Dugme simge="play" disabled title={MOTOR_KAPALI}>Önerileri hesapla</Dugme>}>
-        <Not>Öneri için güncel plan gerekir. Plan, darboğaz tezgâhtaki fasona uygun işleri tek tek talaşlı fasona vermeyi ve kendi seçtiği fasonları geri almayı dener. {MOTOR_KAPALI}</Not>
+      <AsilKart simge="target" baslik="Fason ne zaman kazandırır">
         {kl.length > 0 && (
           <>
             <Not><b>Müdür kararları</b></Not>

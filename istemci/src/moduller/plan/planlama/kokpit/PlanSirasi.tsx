@@ -299,7 +299,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, y
   });
   const planYon = planYonuYazisi(c);
   const sutunlar0: Sutun<SiraSatiri>[] = [
-    { anahtar: 'tut', baslik: '', csv: false, kartta: false, hucre: (s) => {
+    { anahtar: 'tut', baslik: '', csv: false, kartta: false, sabit: 'sol', hucre: (s) => {
       if (!(tasinabilir && s.sira !== null)) return <span aria-hidden="true" />;
       return (
         <button
@@ -310,11 +310,11 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, y
         ><Simge ad="sort" boyut="k" /></button>
       );
     } },
-    ...(yazabilir ? [{ anahtar: 'sec', baslik: '', csv: false as const, kartRozet: true, hucre: (s: SiraSatiri) => {
+    ...(yazabilir ? [{ anahtar: 'sec', baslik: '', csv: false as const, kartRozet: true, sabit: 'sol' as const, hucre: (s: SiraSatiri) => {
       return <label className="tc-pyq-ps-kutu-yer"><input type="checkbox" className="tc-pyq-ps-kutu" checked={secim.has(s.anahtar)} aria-label={`${s.no} seç`} onChange={() => { secKapa(s.anahtar); }} /></label>;
     } }] : []),
     // Planlamacının okuma sırası (4385 a): hangi iş, ne, kaç adet, ne zaman ve gecikiyor mu, nerede ya da kimde; bağlam (sipariş, proje) sonra; Yön çoğu emirde değişmez, en sonda.
-    { anahtar: 'emir', sirala: true, baslik: 'Sıra ve emir', csv: (s) => `${s.sira ?? '-'} ${s.no}`, hucre: (s) => (
+    { anahtar: 'emir', sirala: true, baslik: 'Sıra ve emir', sabit: 'sol', csv: (s) => `${s.sira ?? '-'} ${s.no}`, hucre: (s) => (
       <span className="tc-pyq-ps-emir">
         <span className="tc-pyq-ps-no">{siraHucresi(s)}{s.elle && s.sira !== null && <span className="tc-pyq-ps-elle" title="Elle sırada: termin ve öncelikten önce gelir"><Simge ad="pin" boyut="k" /></span>}</span>
         <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono" title={s.no}>{ortadanKisalt(s.no)}</b></span>

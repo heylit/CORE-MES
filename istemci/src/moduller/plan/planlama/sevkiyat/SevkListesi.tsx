@@ -1,3 +1,4 @@
+import { TESIS_SAAT_DILIMI } from '#paylasilan/tesis-zamani.ts';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Dugme, Rozet, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { EmirNo } from '../ortak/emir-no.ts';
@@ -11,7 +12,7 @@ import {
 // 3537 a: Sevk takvimi'nin Liste görünümü (Kokpit dili, malzeme planının listesiyle aynı el alışkanlığı). Üstte süzgeç çipleri, arama ve dönem;
 // sipariş başına tek satır, satırda tek eylem "Kokpit'te gör"; satır açılınca bitiş akışı, sevk kaydı, son adım. Görünüm yalnız okur.
 
-export const zamanYaz = (ms: number): string => new Date(ms).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+export const zamanYaz = (ms: number): string => new Date(ms).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: TESIS_SAAT_DILIMI });
 const yerYaz = (x: SevkSatiri): string => `${x.adim ?? 'son adım'}${x.yer ? ` · ${x.yer}` : ''}`;
 
 export interface SevkListesiOzellikleri {

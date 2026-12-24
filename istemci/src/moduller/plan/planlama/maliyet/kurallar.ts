@@ -1,7 +1,7 @@
 import { bitenler, planOku, plandanBitenler, simdiSaati as motorSimdiSaati } from '../motor/kurallar.ts';
 import type { PlanlamaCalismasi, PlanVerisi, Siparis, Tezgah } from '../tipler.ts';
 import { atolyeTakvimi, kapanisVeMesailer, type Pencere } from '../tezgah-takvimi.ts';
-import { fasonAdimGunu, planDisi, siparisRotasi } from '../tipler.ts';
+import { fasonAdimGunu, guncelGecikme, planDisi, siparisRotasi } from '../tipler.ts';
 
 // P3'ün saf hesapları (205 a): maliyet, genel gider, ek mesai ve fason. Bugünkü sayfanın hesaplarının aynısıdır (cerceve/planlama/parca
 // zu-yan-sayfalar, zz6-maliyet-mesai, zv-termin; motor/durum.betik ymAyar, wipAyar, agBedel; motor/engine.betik compile ve matAlloc'un
@@ -216,7 +216,9 @@ export function planIsleri(c: PlanlamaCalismasi): PlanIsi[] {
 }
 export function planSonucu(c: PlanlamaCalismasi, job: string): { C: number | null; T: number | null } | null {
   const j = alan(alan(c.plan, 'J'), job);
-  return nesneMi(j) ? { C: sayiOku(j.C), T: sayiOku(j.T) } : null;
+  if (!nesneMi(j)) return null;
+  const C = sayiOku(j.C);
+  return { C, T: guncelGecikme(saatOku(c.D, c.D.siparisler.find((s) => s.id === job)?.termin), C, sayiOku(j.T)) };
 }
 export const urunAdi = (D: PlanVerisi, id: string): string => D.urunler.find((u) => u.id === id)?.ad ?? (id || YOK);
 export const aktifSiparisler = (D: PlanVerisi): Siparis[] => D.siparisler.filter((s) => !planDisi(s));
@@ -934,10 +936,11 @@ export function fasonIsleri(c: PlanlamaCalismasi, I: Map<string, IsTanimi>): Fas
     const due = saatOku(D, j.termin);
     if (ger === null) ger = due;
     const C = planSonucu(c, r.job)?.C ?? null;
+    // Termini olmayan işte gecikecek sipariş yoktur: en geç dönüş boş kalır, geç dönüş yalnız plandan geçtir.
     const bol = due !== null && C !== null ? Math.max(0, due - C) : 0;
     const f = FS.find((x) => `@${x.id}` === r.m) ?? null;
     out.push({
-      id: r.id, r, tanim: o, f, ger, enGec: ger === null ? null : ger + bol, T: saatOku(D, k[r.id]), tahmini: r.S + fasonSuresi(f, fasonAdimGunu(o?.fasonGun, f, c.w.fasonGun), o?.adet ?? j.adet, A),
+      id: r.id, r, tanim: o, f, ger, enGec: ger === null || due === null ? null : ger + bol, T: saatOku(D, k[r.id]), tahmini: r.S + fasonSuresi(f, fasonAdimGunu(o?.fasonGun, f, c.w.fasonGun), o?.adet ?? j.adet, A),
       yakin: r.S <= now + A.esik * 24, ref: saatOku(D, ref[r.id]),
     });
   }

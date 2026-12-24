@@ -187,10 +187,7 @@ describe('P3 Ek mesai planı', () => {
     tikla(/2 satır daha göster/);
     fireEvent.click(screen.getByRole('button', { name: /^T1, 05\.01 Pzt: %25 dolu/ }));
     const ac_ = screen.getByRole('region', { name: 'T1 · 05.01 Pzt' });
-    expect(within(ac_).getByRole('button', { name: /Önerileri hesapla/ }).hasAttribute('disabled')).toBe(true);
-    expect(within(ac_).getByText('Plan motoru bağlanınca açılır.')).toBeTruthy();
-    const ust = document.querySelector('.tc-pyk-durum');
-    expect(ust && within(ust as HTMLElement).getByRole('button', { name: 'Önerileri hesapla' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: /Önerileri hesapla/ })).toBeNull();
     fireEvent.click(within(ac_).getByRole('button', { name: 'İleri' }));
     fireEvent.click(within(ac_).getByRole('button', { name: 'Kaydet' }));
     expect(await screen.findByText('T1 için 2026-01-05 V2 ek vardiyası eklendi')).toBeTruthy();
@@ -231,13 +228,14 @@ describe('P3 Fason planı', () => {
     expect((govdeler[0] as Govde).deger.D).toMatchObject({ fasonTermin: { 'S1.20': '2026-01-07 16:00' }, fasonRef: { 'S1.20': '2026-01-07 10:00' } });
   }, 30000);
 
-  it('Tüm satırlarda öneri düğmesi kapalıdır; dönüş termini satırdan yazılır', async () => {
+  it('Tüm satırlarda çalışmayan öneri düğmesi yoktur; dönüş termini satırdan yazılır', async () => {
     const govdeler: unknown[] = [];
     sunucuKur(PLANLAMACI, kayit(), { govdeler });
     ac('/plan/fasonplan');
     fireEvent.click(await screen.findByText('Tüm satırlar', {}, BEKLE));
-    expect((await screen.findByRole('button', { name: 'Önerileri hesapla' })).hasAttribute('disabled')).toBe(true);
-    fireEvent.change(screen.getByLabelText('S1.20 fason dönüş termini'), { target: { value: '2026-01-08' } });
+    const donus = await screen.findByLabelText('S1.20 fason dönüş termini');
+    expect(screen.queryByRole('button', { name: 'Önerileri hesapla' })).toBeNull();
+    fireEvent.change(donus, { target: { value: '2026-01-08' } });
     await waitFor(() => { expect(govdeler).toHaveLength(1); }, { timeout: 5000 });
     expect((govdeler[0] as Govde).deger.D).toMatchObject({ fasonTermin: { 'S1.20': '2026-01-08 16:00' } });
   }, 30000);

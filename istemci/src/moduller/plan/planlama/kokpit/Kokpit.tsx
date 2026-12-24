@@ -5,7 +5,7 @@ import { Dugme, DurumKutusu, OnayPenceresi, Simge, useBildirim } from '../../../
 import { calismaOku, planGuncel } from '../durum.ts';
 import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
-import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { TESIS_SAAT_DILIMI, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { zamanMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { isTasiOnizle, useOtomatikUygula } from '../motor/atolye/gonder.ts';
 import { useBekleyenUygula } from '../motor/coz.ts';
@@ -767,7 +767,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const bekleyenDegisiklikler = useMemo(() => gorunumdeBekleyenler(ortakBekleyen, c), [ortakBekleyen, c]);
   const satirEtkisi = useSatirEtkisi({ c, taslak: yazabilir ? taslak : null, liste: bekleyenDegisiklikler });
   const degisiklikListesi = useMemo(() => degisiklikler({
-    m, zaman, an: (ms) => new Date(ms).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }),
+    m, zaman, an: (ms) => new Date(ms).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: TESIS_SAAT_DILIMI }),
     bekleyen: bekleyenDegisiklikler,
     olaylar: o.depo.planSurumu?.bayat?.olaylar ?? [],
   }), [m, zaman, bekleyenDegisiklikler, o.depo.planSurumu]);

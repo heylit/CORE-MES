@@ -1,10 +1,11 @@
+import { TESIS_SAAT_DILIMI } from '#paylasilan/tesis-zamani.ts';
 import { useState } from 'react';
 import { Dugme, Rozet, Simge } from '../../../../../ortak/arayuz/index.ts';
 import type { BekleyenDegisiklik, PlanlamaCalismasi } from '../../tipler.ts';
 import './degisiklik-seridi.css';
 import { canliBayatKaynagi, canliBayatMetni, canliBayatSatiri, seritListesi, seritMetni, seritOzeti, type CanliBayatlik } from './kurallar.ts';
 
-const saat = (t: number): string => (t > 0 ? new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+const saat = (t: number): string => (t > 0 ? new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: TESIS_SAAT_DILIMI }) : '');
 
 // 1965 a: sayfanın en üstünde tek satır (yalnız söyleyecek bir şey varken); liste düğmeyle altında açılır. Uygulama ve ret Kokpit'in Canlıya al şeridindedir (755 a), burada yalnız görünür.
 // 2319: canli verilirse ve bayatsa canlı planın eskidiği ikinci satırda söylenir (yalnız işaret).

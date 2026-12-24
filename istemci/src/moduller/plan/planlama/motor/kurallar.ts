@@ -2,7 +2,7 @@ import type { ExtraAlanlar, PlanlamaCalismasi, PlanVerisi, Siparis } from '../ti
 import type { Metin } from './ozet/veri.ts';
 import { atolyeTakvimi, kapanisVeMesailer, tezgahVardiyalari, type Pencere } from '../tezgah-takvimi.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
-import { kolYerleri, planDisi, siparisRotasi } from '../tipler.ts';
+import { guncelGecikme, kolYerleri, planDisi, siparisRotasi } from '../tipler.ts';
 import { isAdi, type EmirNo } from '../ortak/emir-no.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 
@@ -156,8 +156,8 @@ export function planOku(c: PlanlamaCalismasi | null): OkunanPlan | null {
     };
   }
   const o = p.ozet;
-  const J: OkunanPlan['J'] = {};
-  if (nesne(p.J)) for (const [j, x] of Object.entries(p.J)) if (nesne(x)) J[j] = { C: sayi(x.C), T: sayi(x.T), dueB: sayi(x.dueB) };
+  const J: OkunanPlan['J'] = {}, termin = new Map(c.D.siparisler.map((s) => [s.id, saatOku(c.D, s.termin)]));
+  if (nesne(p.J)) for (const [j, x] of Object.entries(p.J)) if (nesne(x)) J[j] = { C: sayi(x.C), T: guncelGecikme(termin.get(j) ?? null, sayi(x.C), sayi(x.T)), dueB: sayi(x.dueB) };
   const util: OkunanPlan['util'] = {};
   if (nesne(p.util)) for (const [m, x] of Object.entries(p.util)) if (nesne(x) && sayi(x.u) !== null) util[m] = { u: x.u as number, n: sayi(x.n) ?? 0, busy: sayi(x.busy) ?? 0, open: sayi(x.open) ?? 0 };
   return {
@@ -620,7 +620,7 @@ export function nabizOlc(src: NabizKaynagi, kume: Set<string>, cx: Derleme, r: D
   let say = 0, late = 0, wT = 0; const gecikenler: string[] = [];
   for (const id of kume) {
     const x = src.J[id]; if (x == null) continue; say++;
-    const T = Array.isArray(x) ? Number(x[1]) : nesne(x) ? Number(x.T) : 0;
+    const T = guncelGecikme(cx.jobs[id]?.due ?? null, sayi(Array.isArray(x) ? x[0] : nesne(x) ? x.C : null), Array.isArray(x) ? Number(x[1]) : nesne(x) ? Number(x.T) : 0) ?? 0;
     if (T > 0.05) { late++; wT += T; gecikenler.push(id); }
   }
   const busy: Record<string, number> = {}; let suH = 0, tam = true;
