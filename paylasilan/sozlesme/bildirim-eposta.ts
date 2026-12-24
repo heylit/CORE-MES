@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import { BILDIRIM_ONEMLERI, BILDIRIM_SINIFLARI, BILDIRIM_TUR_ANAHTARLARI } from './bildirim.ts';
@@ -178,7 +178,10 @@ export const epostaDefterSatiri = z.object({
   sonuc: z.enum(EPOSTA_SONUCLARI),
   neden: z.string().nullable(),
 });
-export const epostaDefterSorgusu = z.object({ ...sayfaSorguAlanlari, sonuc: z.enum(EPOSTA_SONUCLARI).optional() });
+export const epostaDefterSorgusu = z.object({
+  ...listeSorguAlanlari(['zaman', 'kisi', 'olay', 'kayit', 'sonuc']), sonuc: z.enum(EPOSTA_SONUCLARI).optional(),
+});
+export type EpostaDefterSorgusu = z.input<typeof epostaDefterSorgusu>;
 export const epostaDefterCevabi = listeCevapSemasi(epostaDefterSatiri);
 
 // Deneme e-postası yalnız isteyenin kendisine gider; sonuç defterde de görünür.

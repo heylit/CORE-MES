@@ -46,6 +46,17 @@ describe('Olay günlüğü', () => {
     expect(within(tablo).queryByRole('columnheader', { name: 'Durum' })).toBeNull();
   });
 
+  it('4814: yalnız zaman dizilir; sıra sunucuya gider ve ikinci sayfadan birinciye döner', async () => {
+    const yollar = sunucuKur(() => json(200, { ...liste, toplam: 120 }));
+    cizdir();
+    await screen.findByRole('table', { name: 'Olaylar' });
+    expect([...document.querySelectorAll('.tc-tablo-sirala')].map((d) => d.closest('[data-sutun]')?.getAttribute('data-sutun'))).toEqual(['zaman']);
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
+    await waitFor(() => expect(yollar.at(-1)).toBe('/degisiklik-yonetimi/olaylar?sayfa=2'));
+    fireEvent.click(document.querySelector('.tc-tablo-sirala')!);
+    await waitFor(() => expect(yollar.at(-1)).toBe('/degisiklik-yonetimi/olaylar?sayfa=1&sirala=zaman&yon=artan'));
+  });
+
   it('ilgili modül ve olay türü sunucuya süzgeç olarak gider, sayfa başa döner', async () => {
     const yollar = sunucuKur(() => json(200, liste));
     cizdir();

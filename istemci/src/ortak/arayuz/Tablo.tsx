@@ -16,6 +16,7 @@ import {
   useSutunSuruklemesi, type TabloIzgarasi, type TabloSutunSuzgeci,
 } from './tablo-izgara.tsx';
 import { Pencere } from './Pencere.tsx';
+import type { SiraDegeri } from './sira-degeri.ts';
 import { TabloYanCubuk } from './TabloYanCubuk.tsx';
 import { useTelefon } from './telefon.ts';
 import './tablo.css';
@@ -30,6 +31,8 @@ export interface Sutun<S> {
   kirilmaz?: boolean;
   // Sütun sıralanabilir; sıralama alanı `anahtar`dır. Tabloya `siralamaDegistir` verilmemişse etkisizdir.
   sirala?: boolean;
+  // Satırları ekranın kendisi diziyorsa (bütün liste tarayıcıda) kullandığı değer.
+  siraDegeri?: (satir: S) => SiraDegeri;
   // CSV'deki değeri. Verilmezse hücre metin ya da sayıysa o yazılır, değilse boş kalır; false sütunu CSV'ye almaz (eylem sütunu).
   csv?: ((satir: S) => CsvDegeri) | false;
   // Yalnız `kip="kaydir"` tabloda: sütun yatay kayarken yerinde kalır. 'sol' yalnız ilk sütunda, 'sag' yalnız son sütunda anlamlıdır.
@@ -139,8 +142,13 @@ interface Ozellikler<S> {
   bosEylem?: ReactNode;
   siralama?: Siralama | null;
   siralamaDegistir?: (siralama: Siralama | null) => void;
+  // Satır sırasının kendisi bilgidir (rota adımı, ağaç, öncelik sırası, elle dizilen liste): başlıktan sıralama çıkmaz. Sunucuda sayfalanıp sayfa çubuğu
+  // tablonun dışında duran listede de verilir: yalnız görünen sayfayı dizmek yanıltır.
+  sabitSira?: boolean;
   // Verilince tablonun altında sayfalama çizilir; satır sayısını tablo kendisi bildirir.
   sayfalama?: Omit<SayfalamaOzellikleri, 'satirSayisi'>;
+  // Liste sunucuda değil tarayıcıda sayfalanıyorsa bütün satırlar; `satirlar` görünen sayfadır.
+  butunSatirlar?: readonly S[];
   // Yeni sayfa beklenirken eski satırlar yerinde kalır ve soluk görünür.
   mesgul?: boolean;
   // Verilince tablonun üstünde arama, süzgeç çipleri ve CSV düğmesi çizilir; boş listede de görünür (aramayı geri almak için).
@@ -558,6 +566,19 @@ function BosHucre() {
 
 const bosDeger = (d: ReactNode) => d === null || d === undefined || d === '';
 
+// Tablo yalnız sıralama simgelerinin eni yüzünden sığmıyorsa simgeler başlığın iç boşluğuna taşınır (dar-siralama.css): sıralama
+// eklenince tablo karta düşmesin ya da yana kaymaya başlamasın. Yine sığmıyorsa simgeler yerinde kalır; yalnız kayan tabloda, sağ sütunun
+// yapışmadığı 1024 altında taşınmış kalır: satırın işlem düğmeleri sıralama yüzünden daha uzağa itilmez.
+function siralamaylaSigar(kap: HTMLElement, kayar = false): boolean {
+  kap.removeAttribute('data-dar-siralama');
+  if (kap.scrollWidth <= kap.clientWidth) return true;
+  if (!kap.querySelector('thead .tc-tablo-sirala')) return false;
+  kap.setAttribute('data-dar-siralama', '');
+  if (kap.scrollWidth <= kap.clientWidth) return true;
+  if (!kayar || window.matchMedia?.('(max-width: 1023px)').matches !== true) kap.removeAttribute('data-dar-siralama');
+  return false;
+}
+
 export function Tablo<S>({
   etiket, sutunlar: tumSutunlar, satirlar, satirAnahtari, satirSec, bosMesaj, bosEylem, siralama = null, siralamaDegistir, sayfalama, mesgul = false, arac,
   yukleniyor = false, satirEylemi, toplu, kip = 'uyarlanir', serit, satirTuru, grup: verilenGrup, ayrinti, altSatirlar, acikSatir, satirOncesi, izgara,
@@ -655,7 +676,7 @@ export function Tablo<S>({
       if (kartta && en === sonEn) return;
       sonEn = en;
       el.removeAttribute('data-kip');
-      const sigmiyor = el.scrollWidth > el.clientWidth;
+      const sigmiyor = !siralamaylaSigar(el);
       if (kartta) el.setAttribute('data-kip', 'kart');
       kartYaz(sigmiyor);
     };
@@ -676,6 +697,7 @@ export function Tablo<S>({
     const el = kap.current;
     if (!kaydir || !el || typeof ResizeObserver === 'undefined') return undefined;
     const olc = () => {
+      siralamaylaSigar(el, true);
       const ornekler = [...el.querySelectorAll<HTMLTableRowElement>('tbody tr[data-satir]')].slice(0, 30);
       let akar = false;
       for (const tr of ornekler) {
