@@ -146,7 +146,7 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/malzemeler/:id/ozet', yetki: OKUMA, parametre: kimlikParametresi, cevap: malzemeOzetiCevabi, isle: ({ db, parametre }) => s.malzemeOzetiOku(db, parametre.id) }),
   uc({ yontem: 'GET', yol: '/stok/malzemeler/:id/cikis-onerisi', yetki: OKUMA, parametre: kimlikParametresi, sorgu: cikisOnerisiSorgusu, cevap: cikisOnerisiCevabi, isle: ({ db, parametre, sorgu }) => s.cikisOnerisiOku(db, parametre.id, sorgu.miktar) }),
   uc({ yontem: 'GET', yol: '/stok/malzemeler/:id/son-partiler', yetki: SON_PARTI_OKUMA, parametre: kimlikParametresi, sorgu: sonPartilerSorgusu, cevap: sonPartilerCevabi,
-    isle: async ({ db, parametre, sorgu }) => ({ partiler: await s.sonPartiler(db, parametre.id, sorgu.sinir) }) }),
+    isle: async ({ db, parametre, sorgu }) => ({ partiler: await (sorgu.uretilen === undefined ? s.sonPartiler : s.sonUretilenPartiler)(db, parametre.id, sorgu.sinir) }) }),
   uc({ yontem: 'GET', yol: '/stok/malzemeler/:id/goz-onerisi', yetki: OKUMA, parametre: kimlikParametresi, cevap: gozOnerisiCevabi, isle: ({ db, parametre }) => s.gozOnerisi(db, parametre.id) }),
   // Malzeme kartı (Malzemeler ve Hizmetler) bu iki değeri gösterir; kartı açabilen herkes görür.
   uc({ yontem: 'GET', yol: '/stok/malzeme-kart-bilgileri', yetki: 'oturum', sahiplik: 'yok', sorgu: sayfaSorgusu, cevap: malzemeKartBilgileriCevabi, isle: ({ db, sorgu }) => s.malzemeKartBilgileri(db, sorgu) }),

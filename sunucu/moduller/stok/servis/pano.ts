@@ -302,6 +302,12 @@ export async function sonPartiler(db: Db, malzemeId: number, sinir: number): Pro
   const belgeler = await partiBelgeleri(db, partiler.map((p) => p.partiId));
   return partiler.map((p) => ({ ...p, belgeler: belgeler.get(p.partiId) ?? [] }));
 }
+export async function sonUretilenPartiler(db: Db, malzemeId: number, sinir: number): Promise<SonParti[]> {
+  const partiler = await sorgular.sonUretilenPartiler(db, malzemeId, sinir);
+  const belgeler = await partiBelgeleri(db, partiler.map((p) => p.partiId));
+  const nolar = await emirNoHaritasi(db, partiler.map((p) => p.emirId));
+  return partiler.map(({ emirId, geriAlindi, ...p }) => ({ ...p, belgeler: belgeler.get(p.partiId) ?? [], uretim: { emirId, emirNo: emirNoDe(nolar, emirId), geriAlindi } }));
+}
 // Dosya yalnız o partiye bağlıysa verilir: stok, kendi gösterdiği kaydın belgesini kendi ucundan verir.
 export async function partiBelgeDosyasi(db: Db, partiId: number, belgeId: number): Promise<IkiliCevap> {
   const dosya = await kayittakiBelgeDosyasi(db, 'stok', partiId, belgeId);

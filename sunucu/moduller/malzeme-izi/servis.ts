@@ -40,7 +40,7 @@ export async function malzeme360(db: Db, id: number, islemler: readonly string[]
   const ncr = await acikNcrPartileri(db, partiler.map((p) => p.partiId));
   const m = durumlar.get(id);
   return {
-    kart: { id: kart.id, kod: kart.kod, ad: kart.ad, tur: kart.tur, birim: kart.birim, onayDurumu: kart.onayDurumu },
+    kart: { id: kart.id, kimlik: kart.kimlik, kod: kart.kod, ad: kart.ad, tur: kart.tur, birim: kart.birim, onayDurumu: kart.onayDurumu },
     stok: m === undefined || gruplar.length === 0 ? null : { toplam: m.toplam, serbest: m.serbest, gruplar: grupDagilimi(gruplar) },
     gelecek: (gelisler.get(id) ?? []).map((x) => ({ siparisNo: x.siparisNo, tarih: x.tarih, miktar: x.miktar, birim: x.birim })),
     partiler: partiler.map((p) => ({ partiId: p.partiId, lotNo: p.lotNo, tedarikciPartiNo: p.tedarikciPartiNo, kayitZamani: p.kayitZamani, acikNcr: ncr.has(p.partiId) })),
