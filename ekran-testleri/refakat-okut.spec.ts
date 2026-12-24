@@ -46,6 +46,8 @@ async function kartiOkut(page: Page, emir: () => { status: number; json: unknown
   await page.route('**/api/stok/refakat-partileri/9101/akis', (r) => r.fulfill({ json: AKIS }));
   await page.route('**/api/uretim-emirleri/9077', (r) => r.fulfill(emir()));
   await page.getByRole('button', { name: 'Okut', exact: true }).first().click();
+  // 4868: depocunun paneli Götürülecek ile açılır; kartın bilgisi "Diğer"deki okuyucudadır.
+  await page.getByRole('dialog', { name: 'Götürülecek' }).getByRole('button', { name: /^Diğer/ }).click();
   await page.waitForTimeout(500);
   await page.keyboard.type('RP:9101', { delay: 5 });
   await page.keyboard.press('Enter');

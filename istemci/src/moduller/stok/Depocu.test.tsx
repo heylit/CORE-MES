@@ -11,7 +11,7 @@ import { ustEylemler } from './ust-eylem.tsx';
 // 4868 depocunun iki listesi. Veriler uydurmadır (ORN-).
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
-const DEPOCU: Kullanici = { id: 5, ad: 'ORN Depocu', islemler: ['stok.istek', 'stok.transfer'] };
+const DEPOCU: Kullanici = { id: 5, ad: 'ORN Depocu', roller: ['depo'], islemler: ['stok.istek', 'stok.transfer'] };
 const istek = (id: number, ek: Partial<GoturulecekIstek> = {}): GoturulecekIstek => ({
   id, no: `MI-${String(id)}`, kaynakKimligi: `orn:${String(id)}`, malzemeId: 900 + id, malzemeAd: `ORN Malzeme ${String(id)}`, miktar: '40', karsilanan: null, istasyonId: 4, istasyonAd: 'ORN Torna', uretimEmriId: null, aciklama: null,
   durum: 'acik', acilis: '2026-12-24T08:00:00Z', guncelleme: '2026-12-24T08:00:00Z', kisiAd: 'ORN Operatör', kapatanKisiAd: null, surum: 1, toplamaId: null, toplamaNo: null,
@@ -321,6 +321,32 @@ describe('4868 depocu: açılış, kutunun kapanması ve pencereler', () => {
     expect(within(panel).queryByRole('region', { name: 'Götürülecek' })).toBeNull();
     fireEvent.click(within(panel).getByRole('button', { name: /^Götürülecek/ }));
     expect(await within(panel).findByRole('button', { name: /^Arabaya al/ })).toBeTruthy();
+  });
+
+  it.each([
+    ['yönetici', { roller: ['yonetici'] }], ['müdür', { roller: ['mudur'] }], ['müdürden kopyalanan rol', { roller: ['ozel_a_9'], gorunumRolleri: ['mudur'] }],
+  ])('transfer yetkisi olan %s okuyucuyla açılır, Götürülecek bir dokunuştadır', async (_ad, rol) => {
+    const { panel } = await ac({ istekler: [istek(1)], kisi: { ...DEPOCU, ...rol } });
+    expect(within(panel).queryByRole('region', { name: 'Götürülecek' })).toBeNull();
+    expect(within(panel).getByRole('button', { name: /^Mod: / })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: /^Götürülecek/ }));
+    expect(await within(panel).findByRole('button', { name: /^Arabaya al/ })).toBeTruthy();
+  });
+
+  it.each([
+    ['depodan kopyalanan rol', { roller: ['ozel_a_9'], gorunumRolleri: ['depo'] }], ['depocu ve müdür', { roller: ['mudur', 'depo'] }],
+  ])('%s Götürülecek ile açılır', async (_ad, rol) => {
+    const { panel } = await ac({ istekler: [istek(1)], kisi: { ...DEPOCU, ...rol } });
+    expect(await within(panel).findByRole('region', { name: 'Götürülecek' })).toBeTruthy();
+  });
+
+  it('kutu okunurken okuyucu çizilmez; okunamazsa okuyucu açılır', async () => {
+    let birak: (r: Response) => void = () => {};
+    const { panel } = await paneliAc({ istekler: [istek(1)] }, { 'GET /stok/teslim-kutusu': () => new Promise<Response>((c) => { birak = c; }) });
+    // Kişi bilgisi uygulamada hazırdır; burada panelden sonra gelir.
+    await waitFor(() => expect(within(panel).queryByRole('button', { name: /^Mod: / })).toBeNull());
+    birak(json(500, { kod: 'HATA', mesaj: 'ORN' }));
+    expect(await within(panel).findByRole('button', { name: /^Mod: / })).toBeTruthy();
   });
 
   it('bir istasyondaki depocu operatörün panelini görür; Götürülecek açılmaz ve okunmaz', async () => {

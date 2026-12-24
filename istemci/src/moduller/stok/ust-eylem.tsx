@@ -3,6 +3,7 @@ import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import type {
   GelecekSepetCevabi, IsMalzemeleriCevabi, IsMalzemesiIsteGovdesi, IstasyonSepetiCevabi, IstasyonSepetiSatiri, IstekAcGovdesi, IstekMalzemeleriCevabi, KisiKoduCevabi, MalzemeYerleriCevabi, OkutCozCevabi, Teslim, TeslimCevabi, TeslimGonderGovdesi, TeslimKutusuCevabi, TeslimYeri, YerdekiStokCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
+import { gorunumRolKodlari } from '#paylasilan/rol-gorunumleri.ts';
 import { AcilirBolum, DurumKutusu, Dugme, Girdi, KodOkuyucu, Pencere, Rozet, Simge, useBildirim, type KomutIsleyici, type Secenek } from '../../ortak/arayuz/index.ts';
 import type { UstEylem } from '../../ortak/rota/ust-eylemler.ts';
 import { api } from '../../ortak/veri/api.ts';
@@ -179,8 +180,11 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
   const depocu = islemler.includes('stok.transfer');
   // Depocu bir istasyon seçmediyse ekranlar depo düzenindedir; istasyon seçince operatörünkiyle aynıdır.
   const depoda = depocu && istasyonId === null;
-  // 4868: depocu paneli açınca işi görür, ekran seçmez; kayıtlı modu ya da istenen bölümü varsa o açılır.
-  const gorunum: Gorunum = secilenGorunum === null ? (depoda && mod === 'otomatik' && kutu.data ? 'goturulecek' : 'ana')
+  // 4868: depocu paneli açınca işi görür, ekran seçmez; kayıtlı modu ya da istenen bölümü varsa o açılır. Transfer yetkisi müdür ve
+  // yöneticide de vardır; onların işi depo değildir, panel onlara okuyucuyla açılır ve listeler alttaki düğmelerden bir dokunuştadır.
+  // Kutu okunurken okuyucu gösterilmez: bir an çizilip kaybolan alana okutulan etiket yarım kalırdı.
+  const isiDepo = oturum != null && gorunumRolKodlari(oturum)?.includes('depo') === true;
+  const gorunum: Gorunum = secilenGorunum === null ? (depoda && isiDepo && mod === 'otomatik' && (kutu.isLoading || kutu.data) ? 'goturulecek' : 'ana')
     : !depoda && (secilenGorunum === 'goturulecek' || secilenGorunum === 'gelecek') ? 'ana' : secilenGorunum;
   const sonIslemler = useSonIslemlerim();
   const okundu = (kod: string, cevap: OkutCozCevabi) => {
