@@ -423,7 +423,7 @@ describe('sunucu plan çözücüsü (gerçek PostgreSQL)', () => {
     assert.notEqual(d?.emirler, null, 'emir dilimi okunur');
     assert.notEqual(d?.routes, null, 'rota dilimi okunur');
     // N8: takvim eki planlama sayfasındaki gibi kurulur (iş merkezinin haftalık vardiyası)
-    assert.deepEqual(Object.keys((k.kaynak.ek as { takvim: object | null } | undefined)?.takvim ?? {}).sort(), ['hafta', 'kisiVardiyasi']);
+    assert.deepEqual(Object.keys((k.kaynak.ek as { takvim: object | null } | undefined)?.takvim ?? {}).sort(), ['donemler', 'dunkuDuzen', 'hafta', 'kisiVardiyasi']);
     const r = await vt().tx((db) => sunucuPlanCozucusu(db, istek({ kuyruklar: [{ makineId, anahtarlar: ['E-404|10'] }] })));
     assert.deepEqual(r, { yerlesimler: [], yerlesmeyen: ['E-404|10'], vardiyasiz: [], malzemeBekleyen: [], nedenler: { 'E-404|10': { kod: 'rotada-yok', metin: 'Adım ürünün yürürlükteki rotasında ya da emirlerde bulunamadı.', hedef: null } } });
   });

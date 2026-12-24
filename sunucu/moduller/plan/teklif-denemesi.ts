@@ -16,7 +16,7 @@ const MOTOR = join(dirname(fileURLToPath(import.meta.url)), 'motor');
 const DOSYALAR = ['engine', 'kisitlar', 'girdi', 'durum', 'kancalar', 'teklif'] as const;
 
 let kod: string | null = null;
-function denemeKodu(): string {
+export function denemeKodu(): string {
   kod ??= DOSYALAR.map((m) => readFileSync(join(MOTOR, `${m}.js`), 'utf8')).join('\n');
   return kod;
 }

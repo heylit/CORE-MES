@@ -1,16 +1,16 @@
 import { useState } from 'react';
-import type { PLAN_ONAY_KOMUTLARI, PlanCevabi, PlanOnayKomutu, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
+import type { KapaliSaatIsi, PLAN_ONAY_KOMUTLARI, PlanCevabi, PlanOnayKomutu, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { Dugme, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { api, ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import { gunSaat } from '../motor/atolye/canli-onizleme.ts';
 import {
-  acmaOzeti, calismayaAc, calismayiGeriAl, canliDegistiMi, canliDegistiOku, gerekceIsterMi, gonderHataIletisi, senaryoHataIletisi, sonradanBaslayanMi,
+  acmaOzeti, calismayaAc, calismayiGeriAl, canliDegistiMi, canliDegistiOku, gerekceIsterMi, gonderHataIletisi, kapaliSaatIsleri, senaryoHataIletisi, sonradanBaslayanMi,
 } from '../motor/atolye/gonder.ts';
 import { ekMesaiKontrol, paKontrol, paPlanKontrol, paRedVar, planFarki, sunucuEkMesai, type SunucuSenaryosu } from '../motor/atolye/kurallar.ts';
 import { KararGecmisi, Kontrol, PlanAyrintisi } from '../motor/atolye/onay-parcalari.tsx';
-import { Degisenler, MetinAlani, NOT_EN_COK } from './YayinParcalari.tsx';
+import { Degisenler, KAPALI_SAAT_SONUCU, KapaliSaatSayisi, KapaliSaatUyarisi, MetinAlani, NOT_EN_COK } from './YayinParcalari.tsx';
 import type { YayinSatiri } from './yayin.ts';
 
 // Şeritte açılan başka plan: onay bekleyen, kayıtlı ya da geçmiş sürüm. Komutlar plan modülünün senaryo uçlarıdır; kim yapabilir sunucunun
@@ -55,6 +55,7 @@ export function YayinPlani({ o, s, sen, senYaz, plan, onceki, satirlar, gosteril
   const [canliUyarisi, setCanliUyarisi] = useState<string | null>(null);
   const [baslayan, setBaslayan] = useState<string | null>(null);
   const [gerekce, setGerekce] = useState<string | null>(null);
+  const [kapaliSaat, setKapaliSaat] = useState<readonly KapaliSaatIsi[] | null>(null);
   const gecmis = s.durum === 'canliya_alindi';
   const y = s.yapabilir;
   const canliSurum = sen.canliSurum;
@@ -78,7 +79,9 @@ export function YayinPlani({ o, s, sen, senYaz, plan, onceki, satirlar, gosteril
       if (k === 'canliya-al') o.yenile();
       bitti(tamam(r));
     } catch (e) {
-      if (k === 'canliya-al' && canliDegistiMi(e)) setCanliUyarisi(await canliDegistiOku());
+      const kapali = k === 'canliya-al' ? kapaliSaatIsleri(e) : null;
+      if (kapali !== null) setKapaliSaat(kapali);
+      else if (k === 'canliya-al' && canliDegistiMi(e)) setCanliUyarisi(await canliDegistiOku());
       else if (k === 'canliya-al' && sonradanBaslayanMi(e)) setBaslayan(`${e.govde.mesaj} Onaylarsanız çalışan iş şimdiye sabitlenir, makinesinin kalan işleri ardından yeniden dizilir.`);
       else if (k === 'canliya-al' && gerekceIsterMi(e)) setGerekce(e.govde.mesaj);
       else {
@@ -90,6 +93,7 @@ export function YayinPlani({ o, s, sen, senYaz, plan, onceki, satirlar, gosteril
   const canliyaAl = (): void => {
     void gec('canliya-al', {
       ...(eskidi === null ? {} : { cakismalariKabul: true }), ...(baslayan === null ? {} : { baslayanlar: 'sabitle' }), ...(gerekce === null ? {} : { dortSaatGerekcesi: metin.trim() }),
+      ...(kapaliSaat === null ? {} : { kapaliSaatKabul: kapaliSaat.map((x) => x.isEmriId) }),
     }, (r) => `Sürüm ${String(r.canliSurum)} canlıda. Tezgâh kuyrukları ve operatör ekranı bu planı gösterir.`);
   };
   // Çalışmaya aç (507 3 a): planın yerleşimi ortak çalışmaya yazılır; bildirimden yazmadan önceki sürüme dönülür (508 2 a).
@@ -118,6 +122,7 @@ export function YayinPlani({ o, s, sen, senYaz, plan, onceki, satirlar, gosteril
     <>
       <div className="ypn-govde">
         {eskidi !== null && <p className="ypn-uyari" role="alert"><Simge ad="alert" boyut="k" /><span>{eskidi}</span></p>}
+        {kapaliSaat !== null && <KapaliSaatUyarisi isler={kapaliSaat} odakla>{`${acabilir ? 'Önerilen: Çalışmaya aç ile planı yeniden kurun' : y?.geriGonder === true ? 'Önerilen: planı yeniden kurulması için geri gönderin' : 'Önerilen: planı yeniden kurun'}. ${KAPALI_SAAT_SONUCU}`}</KapaliSaatUyarisi>}
         <section className="ypn-degisen" aria-label={gecmis ? 'Bu sürümde değişenler' : 'Canlıya göre değişenler'}>
           <h3>{gecmis ? 'Bu sürümde değişenler' : 'Canlıya göre değişenler'} {satirlar.length > 0 && <span>{satirlar.length}</span>}</h3>
           {plan === undefined || onceki === undefined ? <p className="ypn-sessiz" role="status">Okunuyor</p>
@@ -162,10 +167,11 @@ export function YayinPlani({ o, s, sen, senYaz, plan, onceki, satirlar, gosteril
                   {vazgecebilir && <button type="button" className="ypn-bag" disabled={gidiyor} onClick={() => { setSoru('vazgec'); }}><Simge ad="trash" boyut="k" />Plandan vazgeç</button>}
                 </span>
               )}
+              {kapaliSaat !== null && <KapaliSaatSayisi adet={kapaliSaat.length} />}
               <span className="ypn-dugmeler">
                 {s.durum === 'onayda' && y?.geriGonder === true && <Dugme simge="back" disabled={gidiyor} onClick={() => { setMetin(''); setSoru('geri'); }}>Geri gönder</Dugme>}
                 {s.durum === 'onayda' && y?.onaydanCek === true && <Dugme simge="back" disabled={gidiyor} onClick={() => { void gec('onaydan-cek', {}, () => `"${s.ad}" onaydan çekildi.`); }}>Onaydan çek</Dugme>}
-                {s.durum === 'onayda' && y?.canliyaAl === true && <Dugme tur="birincil" simge="check" yukleniyor={gidiyor} disabled={gidiyor || red || eksik} onClick={canliyaAl}>{baslayan !== null ? 'Sabitle ve canlıya al' : eskidi !== null ? 'Yine de canlıya al' : 'Onayla ve canlıya al'}</Dugme>}
+                {s.durum === 'onayda' && y?.canliyaAl === true && <Dugme tur={kapaliSaat !== null ? 'ikincil' : 'birincil'} simge="check" yukleniyor={gidiyor} disabled={gidiyor || red || eksik} onClick={canliyaAl}>{baslayan !== null ? 'Sabitle ve canlıya al' : eskidi !== null || kapaliSaat !== null ? 'Yine de canlıya al' : 'Onayla ve canlıya al'}</Dugme>}
                 {s.durum === 'acik' && y?.onayaGonder === true && <Dugme tur="birincil" simge="upload" yukleniyor={gidiyor} disabled={gidiyor || red} onClick={() => { void gec('onaya-gonder', { not: metin.trim().slice(0, NOT_EN_COK) || null }, () => `"${s.ad}" onaya gönderildi.`); }}>Onaya gönder</Dugme>}
               </span>
             </>

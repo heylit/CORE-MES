@@ -12,10 +12,19 @@ const tarih = z.string().regex(/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/, 'GGGG-AA-GG
 const an = z.union([tarih, z.number().finite()]);
 const sayiYaBos = z.number().finite().nullable().optional();
 
+const vardiyalar = z.array(z.object({ id: kimlik, bas: saat, bit: saat, molalar: z.array(z.object({ bas: saat, bit: saat }).passthrough()).optional() }).passthrough());
+const calismaGunleri = z.record(z.string(), z.array(kimlik));
+const duzenDonemi = z.object({
+  ilkGun: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'GGGG-AA-GG biçiminde olmalı'), vardiyalar, calismaGunleri,
+  tezgahlar: z.record(z.string(), z.object({ hafta: calismaGunleri.optional(), vardiyalar: z.array(kimlik).optional() })), personel: z.record(z.string(), z.string()),
+}).passthrough();
+
 const motorVerisi = z.object({
   meta: z.object({ baslangic: tarih }).passthrough(),
-  vardiyalar: z.array(z.object({ id: kimlik, bas: saat, bit: saat, molalar: z.array(z.object({ bas: saat, bit: saat }).passthrough()).optional() }).passthrough()),
-  calismaGunleri: z.record(z.string(), z.array(kimlik)),
+  vardiyalar,
+  calismaGunleri,
+  donemler: z.array(duzenDonemi).optional(),
+  dunkuDuzen: duzenDonemi.optional(),
   tatiller: z.array(tarih).optional(),
   tezgahlar: z.array(z.object({
     id: kimlik, grup: kimlik, verim: z.number().finite().positive().nullable().optional(), ucret: sayiYaBos, opOran: z.number().finite().nonnegative().nullable().optional(),

@@ -73,6 +73,12 @@ export function kapaliKisitlar(calisma: unknown): ReadonlySet<string> {
   return new Set((Number(c.kisitSurum) || 0) >= KISIT_SURUMU || k.includes('personel') ? k : [...k, 'personel']);
 }
 
+// 4931: çalışmada ışıksız çalışır diye işaretlenmiş tezgâhlar (kaynak anahtarıyla); motorun D.tezgahlar[].isiksiz alanıdır.
+export function isiksizTezgahlar(calisma: unknown): ReadonlySet<string> {
+  const l = (calisma as { D?: { tezgahlar?: unknown } | null } | null | undefined)?.D?.tezgahlar;
+  return new Set((Array.isArray(l) ? (l as ({ id?: unknown; isiksiz?: unknown } | null)[]) : []).flatMap((t) => (t?.isiksiz ? [`makine:${String(t.id)}`] : [])));
+}
+
 // Rotanın iç adımları; fason adım iş olmaz, termini sonraki iç adımın beklemesine eklenir (termini girilmemiş fason motor ayarının fason
 // süresi kadar, 3355 a). 4194 a: kaynağında muayenede dönüşten sonra muayene süresi de beklenir (kapasite aranmaz; gerçek emirde
 // Üretim Emirleri'nin fasonBeklemesi aynı kuralı uygular). Süre boşsa yalnız termin sayılır.
@@ -304,6 +310,18 @@ export function calismaBasi(takvim: Takvim, t: number): number | null {
   if (takvim === null) return t;
   for (const a of takvim) if (a.bitis > t) return Math.max(a.baslangic, t);
   return null;
+}
+
+// 4931: yer kaynağın çalışma saatine sığmıyor mu: başı ya da sonu kapalı saatte ya da aralığındaki açık dakika gereğinden az (gerekDk null:
+// süre bilinmez, yalnız uçlara bakılır). Geçmişte kalan (0'dan önceki) dakika sayılmaz. payDk yuvarlama payıdır.
+export function kapaliSaatte(takvim: Takvim, yer: Aralik, gerekDk: number | null, payDk: number): boolean {
+  if (takvim === null || yer.bitis <= payDk) return false;
+  const kapaliAn = (t: number): boolean => { const a = calismaBasi(takvim, t); return a === null || a - t > payDk; };
+  if (yer.baslangic >= 0 && kapaliAn(yer.baslangic)) return true;
+  if (yer.bitis - yer.baslangic > 2 * payDk && kapaliAn(yer.bitis - 2 * payDk)) return true;
+  if (gerekDk === null) return false;
+  const bas = Math.max(0, yer.baslangic);
+  return kesisimDk(takvim, bas, yer.bitis) + payDk < gerekDk - (bas - yer.baslangic);
 }
 
 // Çalışma anından başlayıp sure kadar çalışma dakikası tüketen işin duvar saatindeki bitişi (vardiya arası beklenir); sığmazsa null.

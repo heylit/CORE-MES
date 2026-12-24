@@ -24,10 +24,11 @@ import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { ADIM_DURUMU_OKUMA_ISLEMLERI, dagitilmamisTakvimler, emirlerinProjeleri, emirlerinSonDurumu, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
-import { calismaTakvimleri, isMerkeziKisiPaylari, kisiVardiyalari, makinePlanliDuruslari, vardiyaMatrisi } from '../vardiya/disari.ts';
+import { calismaTakvimleri, isMerkeziKisiPaylari, makinePlanliDuruslari, planDuzenleri } from '../vardiya/disari.ts';
 import { bakimAraliklariOku } from './bakim/servis.ts';
 import { defterSatirlari } from './degisiklik-defteri-kurallar.ts';
 import { ikincilEkiOku } from './girdi/ikincil.ts';
+import { takvimEki, takvimVardiyalari, type PlanDuzenleri } from './girdi/duzenler.ts';
 import { kaynakDilimiOku } from './girdi/kaynaklar.ts';
 import { kapasitedenIzinler, type KaynakDilimiOkumasi } from './girdi/kaynaklar-kurallar.ts';
 import { hedefMotorAyari } from './motor-ayari.ts';
@@ -597,29 +598,29 @@ async function planlamaGirdisiOkumasi(db: Db, kullanici: Kullanici, bosCalismaAn
   const gecerli = kayitli !== null && kayitli.surum === PLANLAMA_SURUMU && !!kayitli.D;
   if (!gecerli && bosCalismaAni === undefined) return { surum, girdi: null };
   const kayit = kayitDegeri(await receteRotaDurumu(db));
-  const kaynak = await kaynakOku(db, kullanici);
+  const duzenler = await planDuzenleri(db);
+  const kaynak = takvimliKaynak(await kaynakOku(db, kullanici), duzenler);
   const calisma = gecerli ? kayitli : yeniCalisma(kayit, kaynak, tesisGunu(bosCalismaAni!));
-  const ek = { ...(kaynak.ek as Record<string, unknown>), takvim: await takvimEki(db) };
   const { degerler } = await hedefMotorAyari(db, null);
   const finGunu = tesisGunu(bosCalismaAni ?? Date.now());
   const fin = await planFinansmanOrani(db, finGunu);
   const gg = await planGenelGideri(db, kullanici, finGunu);
   // 1714: öğrenme kapalıyken okunmaz; değer hep açıkça verilir ki kayıtta kalmış eski değer kullanılmasın.
   const ogren = degerler.ogrenme === 'acik' ? await sureOgrenmesi(db) : null;
-  const kaynakDilimi = await tipliKaynakOkumasi(db, kullanici, kaynak);
+  const kaynakDilimi = await tipliKaynakOkumasi(db, kullanici, kaynak, duzenler);
   const olcek = await motorOlcegi(db);
   return {
     surum,
-    girdi: { calisma: calismayaMotorAyari(calisma, degerler, fin, olcek, ogren, gg), kayit, kaynak: { durum: kaynak.durum, ek }, kaynakDilimi },
+    girdi: { calisma: calismayaMotorAyari(calisma, degerler, fin, olcek, ogren, gg), kayit, kaynak, kaynakDilimi },
     okunan: { degerler, olcek, finansman: { gun: finGunu, oran: fin }, genelGider: { gun: finGunu, oran: gg } },
   };
 }
 
 // 1720 kaynak: bayrak (plan.tipli-girdi) açıksa kaynak alanlarını tipli dilim kurar (girdi/birlestirme.ts); kapalıyken okunmaz (null).
 // İzinli günler aynı kapasite okumasındandır.
-async function tipliKaynakOkumasi(db: Db, kullanici: Kullanici, kaynak: KaynakOkumasi): Promise<KaynakDilimiOkumasi | null> {
+async function tipliKaynakOkumasi(db: Db, kullanici: Kullanici, kaynak: KaynakOkumasi, duzenler: PlanDuzenleri): Promise<KaynakDilimiOkumasi | null> {
   if (!(await sistemAyariOku(db, 'plan.tipli-girdi'))) return null;
-  return kaynakDilimiOku(db, kullanici, kapasitedenIzinler((kaynak.ek as { kapasite?: Parameters<typeof kapasitedenIzinler>[0] }).kapasite));
+  return kaynakDilimiOku(db, kullanici, kapasitedenIzinler((kaynak.ek as { kapasite?: Parameters<typeof kapasitedenIzinler>[0] }).kapasite), duzenler);
 }
 
 // 1477 a: motorun ufku ve dilimi (sistem ayarı); sayfa, değerlendirme ve sunucu motoru aynı ölçekle hesaplar.
@@ -627,16 +628,13 @@ async function motorOlcegi(db: Db): Promise<MotorOlcegi> {
   return { ufukGun: (await sistemAyariOku(db, 'plan.motor-ufuk-gun')) ?? 120, dilimDk: Number(await sistemAyariOku(db, 'plan.motor-dilim-dk')) };
 }
 
-// Çerçevenin biçimi (kaynak-komutlari.ts takvimEki): iş merkezi -> haftanın günü (0 pazar ... 6 cumartesi) -> vardiyalar; kişi -> vardiya.
-async function takvimEki(db: Db): Promise<{ hafta: Record<string, Record<number, string[]>>; kisiVardiyasi: Record<string, string> }> {
-  const hafta: Record<string, Record<number, string[]>> = {};
-  for (const m of await vardiyaMatrisi(db)) {
-    const merkez = (hafta[String(m.isMerkeziId)] ??= {});
-    (merkez[m.gun === 7 ? 0 : m.gun] ??= []).push(String(m.vardiyaId));
-  }
-  const kisiVardiyasi: Record<string, string> = {};
-  for (const k of await kisiVardiyalari(db)) kisiVardiyasi[String(k.kisiId)] = String(k.vardiyaId);
-  return { hafta, kisiVardiyasi };
+// Kaynak okumasına takvim: vardiya saatleri, haftalar, kişi vardiyaları ve dönemler aynı düzen okumasındandır (4931).
+function takvimliKaynak(kaynak: KaynakOkumasi, duzenler: PlanDuzenleri): KaynakOkumasi {
+  const durum = kaynak.durum as { cal: object };
+  return {
+    durum: { ...durum, cal: { ...durum.cal, shifts: takvimVardiyalari(duzenler.bugunku) } },
+    ek: { ...(kaynak.ek as Record<string, unknown>), takvim: takvimEki(duzenler) },
+  };
 }
 
 export interface TeklifKalemiGirdisi { malzemeNo: number; adet: number }
@@ -731,8 +729,8 @@ export async function teklifDene(
   const kayit = kayitDegeri(await receteRotaDurumu(db)) as { orders?: Array<{ id: string; no?: string }> } | null;
   // 1769 a: teklif planlama sayfasıyla aynı takvimi görür (Vardiya'nın iş merkezi haftası ve kişi vardiyası). Ek yokken çalışma günleri
   // Reçete ve Rota kaydındaki kopyadan, o da yoksa boş kurulurdu.
-  const okunan = await kaynakOku(db, kullanici);
-  const kaynak = { ...okunan, ek: { ...(okunan.ek as Record<string, unknown>), takvim: await takvimEki(db) } };
+  const duzenler = await planDuzenleri(db);
+  const kaynak = takvimliKaynak(await kaynakOku(db, kullanici), duzenler);
   const bugun = tesisGunu(simdi);
   const baslangic = typeof calisma.D.meta?.baslangic === 'string' ? calisma.D.meta.baslangic : bugun;
   const saat = (an: string): number => planSaati(baslangic, an);
@@ -746,7 +744,7 @@ export async function teklifDene(
   }));
   const sureMs = await hesapSuresiMs(db);
   const r: DenemeSonucu | null = await deneme({
-    calisma, kayit, kaynak, bugun, kaynakDilimi: await tipliKaynakOkumasi(db, kullanici, kaynak),
+    calisma, kayit, kaynak, bugun, kaynakDilimi: await tipliKaynakOkumasi(db, kullanici, kaynak, duzenler),
     kalemler: g.kalemler.map((k, i) => ({ id: `TK-${String(i + 1)}`, urun: String(k.malzemeNo), adet: k.adet, ...adimlar(String(k.malzemeNo), k.adet) })),
     termin: g.istenenTermin === null ? null : `${g.istenenTermin} 23:00`,
     yerlesim: g.yerlesim ?? (g.istenenTermin === null ? 'arkaya' : 'geriye'), baslangic: g.baslangic ?? null,

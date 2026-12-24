@@ -534,6 +534,28 @@ describe('3282 2a-2: ek mesai komutu', () => {
     assert.equal(operatorSorunu(gece, { tezgah: 'T1', gun: 2, vardiya: 'VS', personel: 'P3' }), null, 'salı gecesi çalışmaz');
   });
 
+  // 4931: 19 Kasım perşembeden (3. gün) başlayan düzen: V1 07:00-11:00, V2 kalkar, V4 açılır; cumartesi V1 normaldir, P1 V4'e geçer.
+  test('K-11: ileri düzende ek mesai o günün vardiyası, saati ve kişi vardiyasıyla sınanır', () => {
+    const donem = {
+      ilkGun: '2026-11-19', vardiyalar: [{ id: 'V1', bas: '07:00', bit: '11:00' }, { id: 'V4', bas: '16:00', bit: '22:00' }],
+      calismaGunleri: { pzt: ['V1'], sal: ['V1'], car: ['V1'], per: ['V1', 'V4'], cum: ['V1'], cmt: ['V1'], paz: [] },
+      tezgahlar: { T1: { hafta: { per: ['V1'], cum: ['V1'], cmt: ['V1'] } } }, personel: { P1: 'V4' },
+    };
+    const y = (ekMesai: unknown[] = [], ek: Record<string, unknown> = {}) => c(ekMesai, { D: { ...D, devamsizlik: [], donemler: [donem] }, ...ek });
+    const dene = (deger: unknown, gun: number, vardiya: string, personel: string | null = null) => hata(ekMesaiUygula(deger, { tezgah: 'T1', gun, vardiya, personel }, kisi));
+    const YOK = 'Bu vardiya o gün yok; vardiya düzeni o tarihte değişiyor.';
+    assert.deepEqual([dene(y(), 2, 'V2'), dene(y(), 3, 'V2')], [null, YOK], 'kalkan vardiya');
+    assert.deepEqual([dene(y(), 2, 'V4'), dene(y(), 3, 'V4')], [YOK, null], 'açılan vardiya');
+    assert.equal(dene(y(), 5, 'V1'), 'Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.', 'yeni düzende cumartesi normaldir');
+    assert.equal(dene(c([], { D: { ...D, devamsizlik: [] } }), 5, 'V1'), null, 'eski düzende değil');
+    // Salı: V1'deki operatör V2'ye kalabilir; perşembe kendi vardiyası V4'tür.
+    assert.deepEqual([dene(y(), 1, 'V2', 'P1'), dene(y(), 3, 'V4', 'P1')], [null, 'Ek vardiya operatörün kendi vardiyasıyla çakışıyor.']);
+    // Hafta ikiye bölünür: çarşamba V2 7,5 saat (eski), pazar V1 4 saat (yeni); sınır 8 aşılır, 12 aşılmaz.
+    const dolu = [{ m: 'T1', gun: 2, vardiya: 'V2' }];
+    assert.equal(dene(y(dolu), 6, 'V1'), 'Haftalık ek mesai bütçesi doldu (7.5 / 8 saat).');
+    assert.equal(dene(y(dolu, { param: { mesaiHafta: 12 } }), 6, 'V1'), null);
+  });
+
   test('haftalık bütçe (molası düşülmüş vardiya saati, hafta pazartesi başlar) aşılınca eklenmez; 0 sınırsızdır', () => {
     const dolu = [{ m: 'T2', gun: 5, vardiya: 'V1' }];
     assert.equal(hata(ekMesaiUygula(c(dolu), { tezgah: 'T1', gun: 6, vardiya: 'V1', personel: null }, kisi)), 'Haftalık ek mesai bütçesi doldu (8 / 8 saat).');

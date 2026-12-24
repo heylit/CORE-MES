@@ -1,10 +1,12 @@
 // 2319 (2311 S7): canlı planı eskiten saha olayları. Dinleyiciler komutla aynı işlemde koşar (bağ sunucu/kablolama.ts); yalnız işaret yazar,
 // planı değiştirmez. Okuma yetki denetlemez: çağıran uç denetler.
 import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
-import { makineDurumlari, makineler } from '../../istasyonlar/disari.ts';
+import { istasyonlar, makineDurumlari, makineler } from '../../istasyonlar/disari.ts';
 import { emirlerinIsEmriIdleri, emirlerinMalzemeIhtiyaci, emirNolari, fasonHareketiOzeti, isEmriPlanBilgileri } from '../../uretim-emirleri/disari.ts';
+import { tesisGunBasi } from '#paylasilan/zaman.ts';
+import type { DuzenDegistiOlayi } from '../../vardiya/disari.ts';
 import { planSurumu, sonCanliyaAlma } from '../sorgular.ts';
-import { bayatDuruslar, bayatOzeti, terminEtkiledigiEmirler, type BayatOlayi, type PlanBayatligi } from './kurallar.ts';
+import { bayatDuruslar, bayatOzeti, duzenEtkiledigiIsler, terminEtkiledigiEmirler, type BayatOlayi, type PlanBayatligi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 const isEmirleri = async (db: Db, uretimEmriId: number): Promise<number[]> =>
@@ -84,6 +86,25 @@ export async function satinAlmaTerminiYansit(db: Db, olay: { malzemeNolar: reado
     const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, [...new Set(adimlar.map((a) => a.uretimEmriId))]);
     const emirler = terminEtkiledigiEmirler(adimlar, ihtiyaclar, olay.malzemeNolar);
     for (const e of emirler) await s.olayYaz(db, 'satin-alma-termini', e, surum);
+  });
+}
+
+// 4931: vardiya düzeni değişti (bugünden ya da ileri bir günden, iptal dahil): canlıda o günden sonra biten işi değişen merkezde ya da kişide
+// olan emir işaretlenir. kaynak_id canlı plan sürümüdür: aynı planda emir başına bir satır. Geçmişte kalan iş sayılmaz.
+export async function vardiyaDuzeniYansit(db: Db, olay: DuzenDegistiOlayi): Promise<void> {
+  await isaretYaz(db, async () => {
+    if ((await sonCanliyaAlma(db)) === null) return;
+    const isler = await s.bitmemisIsYerleri(db, new Date(Math.max(Date.now(), tesisGunBasi(olay.ilkGun))).toISOString());
+    if (isler.length === 0) return;
+    const bilgi = await isEmriPlanBilgileri(db, isler.map((x) => x.isEmriId));
+    const merkezi = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, i.isMerkeziId]));
+    const merkezler = {
+      makine: new Map((await makineler(db, { pasiflerDahil: true })).map((m) => [m.id, m.istasyonId === null ? null : merkezi.get(m.istasyonId) ?? null])),
+      is: new Map([...bilgi].map(([id, b]) => [id, b.istasyonId === null ? null : merkezi.get(b.istasyonId) ?? null])),
+    };
+    const emirler = new Set(duzenEtkiledigiIsler(isler, merkezler, olay).flatMap((id) => bilgi.get(id)?.uretimEmriId ?? []));
+    const surum = await planSurumu(db);
+    for (const e of [...emirler].sort((a, b) => a - b)) await s.olayYaz(db, 'vardiya-duzeni', e, surum);
   });
 }
 

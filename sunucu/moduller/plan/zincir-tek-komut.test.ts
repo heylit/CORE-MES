@@ -142,9 +142,10 @@ describe('plan (gerçek PostgreSQL): çalışma planı tek komutla onaya ve canl
     assert.equal(yetkisiz.statusCode, 403, yetkisiz.body);
   });
 
-  test('TK-05: canlıya alma adımına 4 saat gerekçesi ve sabitleme aynen geçer; canlı değişti hiç kabul edilmez', () => {
+  test('TK-05: canlıya alma adımına 4 saat gerekçesi, sabitleme ve kapalı saat onayı aynen geçer; canlı değişti hiç kabul edilmez', () => {
     assert.deepEqual(canliyaAlSecenekleri(7, { dortSaatGerekcesi: 'acil sevkiyat', baslayanlar: 'sabitle' }), { surum: 7, cakismalariKabul: false, dortSaatGerekcesi: 'acil sevkiyat', baslayanlar: 'sabitle' });
     assert.deepEqual(canliyaAlSecenekleri(7, { dortSaatGerekcesi: null }), { surum: 7, cakismalariKabul: false, dortSaatGerekcesi: null });
+    assert.deepEqual(canliyaAlSecenekleri(7, { dortSaatGerekcesi: null, kapaliSaatKabul: [4, 9] }), { surum: 7, cakismalariKabul: false, dortSaatGerekcesi: null, kapaliSaatKabul: [4, 9] });
   });
 
   test('TK-03: eski çalışma sürümüyle komut reddedilir ve taslak bırakmaz; canlıya alma yetkisi olmayan canlıya alamaz (reddedilen)', async () => {

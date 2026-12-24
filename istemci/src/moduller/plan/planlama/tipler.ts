@@ -2,6 +2,7 @@
 // (sunucu/moduller/plan/motor/girdi.betik rrCevir, tmiCevir). Kayıt anahtarı `recete-rota-motoru-v1:planlama`, biçim json.
 // Alanlar sunucunun sakladığı belgeden gelir, şeması yoktur: yalnız ekranın kullandığı alanlar adıyla yazılır, gerisi `ExtraAlanlar` ile
 // taşınır (belge yazılırsa bilinmeyen alan düşmesin). Saat ekseni planın başlangıç günü 00:00'dan saattir (girdi.betik parseT).
+import type { DuzenDonemi } from '#paylasilan/vardiya-donemi.ts';
 
 // Belgenin bilinmeyen alanları: ekran okumaz, ama bütün belge yazıldığında olduğu gibi geri gider.
 export interface ExtraAlanlar { readonly [alan: string]: unknown }
@@ -141,6 +142,9 @@ export interface PlanVerisi extends ExtraAlanlar {
   fasoncular?: Fasoncu[];
   vardiyalar?: ExtraAlanlar[];
   calismaGunleri?: Record<string, unknown[]>;
+  // İleri tarihli vardiya düzenleri ve dün farklıysa dünkü düzen (4931); okuyan yer `#paylasilan/vardiya-donemi.ts`tir. Değişiklik yoksa alan yoktur.
+  donemler?: DuzenDonemi[];
+  dunkuDuzen?: DuzenDonemi;
   tatiller?: string[];
   devamsizlik?: ExtraAlanlar[];
   meta?: ExtraAlanlar & { baslangic?: string };

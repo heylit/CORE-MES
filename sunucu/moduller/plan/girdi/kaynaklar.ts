@@ -7,7 +7,8 @@ import {
 } from '../../istasyonlar/disari.ts';
 import { kisiGorevleri, kisiSecenekleri } from '../../kisiler/disari.ts';
 import { KAYNAK_OKUMA } from '../../recete-rota/disari.ts';
-import { kisiVardiyalari, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../../vardiya/disari.ts';
+import { planDuzenleri, takvimGunleri } from '../../vardiya/disari.ts';
+import { kullanimdakiVardiyalar, type PlanDuzenleri } from './duzenler.ts';
 import type { HaftaGunu, KaynakDilimiOkumasi } from './kaynaklar-kurallar.ts';
 
 // Kaynak diliminin okuması (1716): yalnız sahibi modüllerin disari.ts'i. Kapsam eski yolun kaynak okumasıyla aynıdır (Reçete ve Rota'nın
@@ -20,11 +21,15 @@ const sayi = (x: string | null | undefined): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-export async function kaynakDilimiOku(db: Db, kullanici: Kullanici, izinler: KaynakDilimiOkumasi['izinler']): Promise<KaynakDilimiOkumasi> {
+// Düzenler verilmezse burada okunur; eski yolla birlikte koşarken aynı okumadan verilir.
+export async function kaynakDilimiOku(
+  db: Db, kullanici: Kullanici, izinler: KaynakDilimiOkumasi['izinler'], verilen?: PlanDuzenleri,
+): Promise<KaynakDilimiOkumasi> {
   const istasyonOkur = yetkili(kullanici, KAYNAK_OKUMA.istasyon);
   const kisiOkur = yetkili(kullanici, KAYNAK_OKUMA.kisi);
 
-  const vardiyalar = (await vardiyaTanimlari(db)).filter((v) => v.aktif)
+  const duzenler = verilen ?? await planDuzenleri(db);
+  const vardiyalar = kullanimdakiVardiyalar(duzenler.bugunku)
     .map((v) => ({ id: v.id, bas: v.baslangic, bit: v.bitis, molalar: v.molalar.map((m) => ({ bas: m.baslangic, bit: m.bitis })) }));
   const tatiller = (await takvimGunleri(db)).map((g) => g.tarih);
 
@@ -48,8 +53,9 @@ export async function kaynakDilimiOku(db: Db, kullanici: Kullanici, izinler: Kay
   }
 
   const takvim: KaynakDilimiOkumasi['takvim'] = {
-    hafta: (await vardiyaMatrisi(db)).map((m) => ({ merkezId: m.isMerkeziId, gun: (m.gun === 7 ? 0 : m.gun) as HaftaGunu, vardiyaId: m.vardiyaId })),
-    kisiVardiyasi: (await kisiVardiyalari(db)).map((k) => ({ kisiId: k.kisiId, vardiyaId: k.vardiyaId })),
+    hafta: duzenler.bugunku.matris.map((m) => ({ merkezId: m.isMerkeziId, gun: (m.gun === 7 ? 0 : m.gun) as HaftaGunu, vardiyaId: m.vardiyaId })),
+    kisiVardiyasi: duzenler.bugunku.kisiVardiyalari.map((k) => ({ kisiId: k.kisiId, vardiyaId: k.vardiyaId })),
+    donemKisileri: [...new Set(duzenler.ileri.flatMap((d) => d.kisiVardiyalari.map((k) => k.kisiId)))],
   };
 
   // 69 a: yalnız TL maliyet; başka para birimindeki maliyet bilinmez sayılır.

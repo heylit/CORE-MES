@@ -1,4 +1,5 @@
-import { fasonAdimGunu, siparisRotasi, sureAdedi, type Fasoncu, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
+import { donemSecici, gununDuzeni, kisiVardiyasi } from '#paylasilan/vardiya-donemi.ts';
+import { fasonAdimGunu, siparisRotasi, sureAdedi, type ExtraAlanlar, type Fasoncu, type Personel, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
 import { atolyeTakvimi, kapanisVeMesailer, type Pencere } from '../tezgah-takvimi.ts';
 import type { IsiKademe } from '../ortak/isi/kurallar.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
@@ -314,14 +315,20 @@ export function yillikVeri(c: PlanlamaCalismasi, z: Zaman, A: YillikAyar): Yilli
   }
   const yeniH = Object.fromEntries(Object.keys(tezH).map((g) => [g, (tezH[g] ?? 0) / (tezN[g] ?? 1)]));
   // Personel sınırı: grubun kişi saati ÷ ortalama operatör oranı; birden çok gruptaki kişi saati eşit bölünür.
-  const vSaat: Record<string, number> = {};
-  for (const x of D.vardiyalar ?? []) { let h = saatDk(x.bit) - saatDk(x.bas); if (h <= 0) h += 24; vSaat[String(x.id)] = h; }
-  const gunN = (v: string | undefined): number => Object.values(D.calismaGunleri ?? {}).filter((l) => diziOku<unknown>(l).includes(v)).length;
+  // Kişinin haftalık saati düzene bağlıdır: ufuktaki her düzen kendi gün sayısı kadar sayılır.
+  const donem = donemSecici(D), donemGunu = new Map<ReturnType<typeof donem>, number>();
+  for (let g = 0; g < ufukGunu(); g++) { const y = donem(g); donemGunu.set(y, (donemGunu.get(y) ?? 0) + 1); }
+  const kisiHaftasi = (y: ReturnType<typeof donem>, p: Personel): number => {
+    const { vardiyalar, calismaGunleri } = gununDuzeni(D, y), v = kisiVardiyasi(y, p);
+    const x = diziOku<ExtraAlanlar>(vardiyalar).find((t) => String(t['id']) === v);
+    let h = x ? saatDk(x['bit']) - saatDk(x['bas']) : 8; if (h <= 0) h += 24;
+    return h * Object.values(calismaGunleri ?? {}).filter((l) => diziOku<unknown>(l).map(String).includes(v)).length;
+  };
   const kisiH: Record<string, number> = {};
   for (const p of D.personel ?? []) {
     const gs = (p.gruplar ?? []).filter((g) => (kapH[g] ?? 0) > 0);
     if (!gs.length) continue;
-    const h = (vSaat[p.vardiya ?? ''] || 8) * gunN(p.vardiya);
+    let h = 0; for (const [y, n] of donemGunu) h += kisiHaftasi(y, p) * (n / ufukGunu());
     for (const g of gs) kisiH[g] = (kisiH[g] ?? 0) + h / gs.length;
   }
   const tezKap = { ...kapH };

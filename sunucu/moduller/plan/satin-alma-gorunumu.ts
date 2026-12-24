@@ -54,6 +54,11 @@ function emirNolari(kayit: unknown): Map<string, string> {
   return m;
 }
 
+const fabrikaTakvimi = (y: Nesne): Nesne => ({
+  vardiyalar: nesneler(y['vardiyalar']).map((v) => ({ ...sec(v, ['id', 'bas', 'bit']), molalar: nesneler(v['molalar']).map((m) => sec(m, ['bas', 'bit'])) })),
+  calismaGunleri: nesneMi(y['calismaGunleri']) ? y['calismaGunleri'] : {},
+});
+
 function veri(D: Nesne, nolar: ReadonlyMap<string, string>): Nesne {
   const meta = nesneMi(D['meta']) ? D['meta'] : {};
   const terminAyar = nesneMi(D['terminAyar']) ? D['terminAyar'] : undefined;
@@ -71,8 +76,8 @@ function veri(D: Nesne, nolar: ReadonlyMap<string, string>): Nesne {
     tedarikciler: nesneler(D['tedarikciler']).map((t) => sec(t, TEDARIKCI)),
     fasoncular: nesneler(D['fasoncular']).map((f) => sec(f, FASONCU)),
     // Fabrika takvimi: tahmini gelişin ilk vardiyası ve fason günleri ondan sayılır; tezgâhın kendi vardiyası gitmez.
-    vardiyalar: nesneler(D['vardiyalar']).map((v) => ({ ...sec(v, ['id', 'bas', 'bit']), molalar: nesneler(v['molalar']).map((m) => sec(m, ['bas', 'bit'])) })),
-    calismaGunleri: nesneMi(D['calismaGunleri']) ? D['calismaGunleri'] : {},
+    ...fabrikaTakvimi(D),
+    ...(Array.isArray(D['donemler']) ? { donemler: nesneler(D['donemler']).map((y) => ({ ilkGun: y['ilkGun'], ...fabrikaTakvimi(y) })) } : {}),
     tatiller: Array.isArray(D['tatiller']) ? D['tatiller'].filter((t) => typeof t === 'string') : [],
     ...(terminAyar ? { terminAyar: sec(terminAyar, ['katMal', 'ekMal', 'esik', 'katFas', 'ekFas']) } : {}),
     fasonTermin: nesneMi(D['fasonTermin']) ? D['fasonTermin'] : {},

@@ -1,3 +1,4 @@
+import { donemSecici, gununDuzeni } from '#paylasilan/vardiya-donemi.ts';
 import type { Malzeme, PlanlamaCalismasi, PlanVerisi, Siparis, Urun } from '../tipler.ts';
 import { kolYerleri, planDisi } from '../tipler.ts';
 
@@ -565,11 +566,13 @@ const saatDakika = (s: unknown): number | null => {
 // Tahmini gelişin başladığı an (483/2): planın ilk çalışma gününün ilk vardiyasının başlangıcı (engine.betik compile takvimi: çalışma
 // günleri, vardiyalar, tatiller). Malzemenin tezgâhı yoktur; fabrika takvimi alınır. Takvim boşsa 07:00.
 export function ilkVardiyaBasi(D: PlanVerisi, taban: number): number {
-  const vardiya = new Map((Array.isArray(D.vardiyalar) ? D.vardiyalar : []).filter(nesneMi).map((v) => [String(v.id), saatDakika(v.bas)]));
+  const donem = donemSecici(D);
   const tatil = new Set((D.tatiller ?? []).map((s) => saatOku(taban, s)).filter((x): x is number => x !== null).map((x) => Math.floor(x / 24)));
-  const gunler = nesneMi(D.calismaGunleri) ? D.calismaGunleri : {};
   for (let d = 0; d < 14; d++) {
     if (tatil.has(d)) continue;
+    const { vardiyalar, calismaGunleri } = gununDuzeni(D, donem(d));
+    const vardiya = new Map((Array.isArray(vardiyalar) ? vardiyalar : []).filter(nesneMi).map((v) => [String(v.id), saatDakika(v.bas)]));
+    const gunler = nesneMi(calismaGunleri) ? calismaGunleri : {};
     const wd = GUNLER[(new Date(taban + d * 86_400_000).getUTCDay() + 6) % 7] ?? 'pzt';
     const l = (Array.isArray(gunler[wd]) ? gunler[wd] : []).map((id) => vardiya.get(String(id))).filter((x): x is number => x !== null && x !== undefined);
     if (l.length) return d * 24 + Math.min(...l);

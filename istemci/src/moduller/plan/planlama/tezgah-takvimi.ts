@@ -1,8 +1,10 @@
+import { donemSecici, duzenleri, gununDuzeni, tezgahDuzeni, type DuzenDonemi } from '#paylasilan/vardiya-donemi.ts';
 import type { PlanlamaCalismasi, PlanVerisi, Tezgah } from './tipler.ts';
 import { ufukGunu } from './ufuk-olcegi.ts';
 
 // Tezgâhın açık saatlerinin tek hesabı: Kokpit, Ek mesai planı, genel gider, yük haritası ve yıllık plan buradan okur. Kural motorun
 // takvimiyle aynıdır (sunucu/moduller/plan/motor/engine.js compile). Saat ekseni planın başlangıç günü 00:00'dandır; gün sırası 0'dan başlar.
+// Vardiya düzeni ileri bir günden başlayarak değişebilir (4931): her gün kendi döneminin saatleri, haftası ve vardiyalarıyla okunur.
 // Bir günün hangi vardiyalarla açıldığına yalnız `gunVardiyalari`, `merkezGunu` ve `tezgahGunu` karar verir.
 export type Pencere = [number, number];
 
@@ -83,24 +85,37 @@ export interface AtolyeTakvimi {
 // tezgâh her gün, atölyenin bütün vardiyalarında açıktır).
 export function atolyeTakvimi(D: PlanVerisi, kapali: { has: (k: string) => boolean } = new Set<string>()): AtolyeTakvimi {
   const taban = tabanMs(D);
-  const vardiya = new Map(nesneler(D.vardiyalar).map((v) => [String(v['id']), {
-    bas: saatDk(v['bas']), bit: saatDk(v['bit']), mola: nesneler(v['molalar']).map((x): Pencere => [saatDk(x['bas']), saatDk(x['bit'])]),
-  }]));
+  const duzen = (donem: DuzenDonemi | null) => {
+    const { vardiyalar, calismaGunleri } = gununDuzeni(D, donem);
+    const gunler: Nesne = nesneMi(calismaGunleri) ? calismaGunleri : {};
+    return {
+      vardiya: new Map(nesneler(vardiyalar).map((v) => [String(v['id']), {
+        bas: saatDk(v['bas']), bit: saatDk(v['bit']), mola: nesneler(v['molalar']).map((x): Pencere => [saatDk(x['bas']), saatDk(x['bit'])]),
+      }])),
+      gunler, hepsi: [...new Set(Object.values(gunler).flatMap(kimlikler))],
+    };
+  };
+  const donemi = donemSecici(D), duzenler = new Map<DuzenDonemi | null, ReturnType<typeof duzen>>();
+  const gunDuzeni = (gun: number): ReturnType<typeof duzen> => {
+    const donem = donemi(gun);
+    let y = duzenler.get(donem);
+    if (y === undefined) { y = duzen(donem); duzenler.set(donem, y); }
+    return y;
+  };
   const tatil = new Set(kapali.has('tatil') ? [] : (D.tatiller ?? []).map((s) => saatOku(taban, s)).flatMap((t) => (t === null ? [] : [Math.floor(t / 24)])));
   const haftaGunu = (gun: number): string => GUNLER[(new Date((taban ?? 0) + gun * 86_400_000).getUTCDay() + 6) % 7]!;
-  const hepsi = [...new Set(Object.values(D.calismaGunleri ?? {}).flatMap(kimlikler))];
-  const gunVardiyalari = (gun: number): string[] => (tatil.has(gun) ? [] : kapali.has('calismaGunu') ? hepsi : kimlikler(D.calismaGunleri?.[haftaGunu(gun)]));
+  const gunVardiyalari = (gun: number): string[] => (tatil.has(gun) ? [] : kapali.has('calismaGunu') ? gunDuzeni(gun).hepsi : kimlikler(gunDuzeni(gun).gunler[haftaGunu(gun)]));
   const merkezGunu = (t: Tezgah, gun: number): string[] => {
-    const hafta = t['hafta'];
+    const { hafta } = tezgahDuzeni(donemi(gun), t);
     return !nesneMi(hafta) ? gunVardiyalari(gun) : tatil.has(gun) ? [] : kimlikler(hafta[haftaGunu(gun)]);
   };
   const tezgahGunu = (t: Tezgah, gun: number): string[] => {
-    const acik = merkezGunu(t, gun), kendi = kimlikler(t.vardiyalar), kisi = t.id.startsWith('kisi-');
+    const acik = merkezGunu(t, gun), kendi = kimlikler(tezgahDuzeni(donemi(gun), t).vardiyalar), kisi = t.id.startsWith('kisi-');
     return !kisi && (kendi.length === 0 || kapali.has('tvardiya')) ? acik : acik.filter((v) => kendi.includes(v));
   };
   // Başlangıç gününden önceki gece vardiyasının 0'dan sonraki kısmı da çalışma saatidir. Vardiya başından önceki mola ertesi güne düşer.
   const calisma = (gun: number, id: string): Pencere[] => {
-    const v = vardiya.get(id);
+    const v = gunDuzeni(gun).vardiya.get(id);
     if (v === undefined) return [];
     const g = gun * 24, a = g + v.bas, b = g + v.bit + (v.bit <= v.bas ? 24 : 0);
     if (b <= 1e-9) return [];
@@ -120,8 +135,24 @@ export function atolyeTakvimi(D: PlanVerisi, kapali: { has: (k: string) => boole
     },
   };
 }
-// Tezgâhın hafta içinde herhangi bir gün çalıştığı vardiyalar (tatil sayılmaz).
-export function tezgahVardiyalari(D: PlanVerisi, t: Tezgah): string[] {
-  const takvim = atolyeTakvimi(D, new Set(['tatil']));
-  return [...new Set(Array.from({ length: 7 }, (_, g) => takvim.tezgahGunu(t, g)).flat())];
+// O günün düzenindeki vardiya tanımları.
+export const gununVardiyalari = (D: PlanVerisi, gun: number): Nesne[] => nesneler(gununDuzeni(D, donemSecici(D)(gun)).vardiyalar);
+// Vardiyanın tanımı: gün verilirse o günün düzeninden; kimlik orada yoksa ya da gün bilinmiyorsa bugünden, sonra bekleyen düzenlerden.
+export function vardiyaTanimi(D: PlanVerisi, id: string, gun?: number): Nesne | null {
+  const oGun = gun === undefined ? [] : gununVardiyalari(D, gun);
+  return [...oGun, ...duzenleri(D).flatMap((y) => nesneler(y['vardiyalar']))].find((v) => String(v['id']) === id) ?? null;
+}
+// Vardiyanın o günkü saati (mola düşülmez; gece vardiyası ertesi güne taşar); o gün o vardiya yoksa 0.
+export function vardiyaSaati(D: PlanVerisi, id: string, gun: number): number {
+  const v = gununVardiyalari(D, gun).find((x) => String(x['id']) === id);
+  if (v === undefined) return 0;
+  const h = saatDk(v['bit']) - saatDk(v['bas']);
+  return h <= 0 ? h + 24 : h;
+}
+// Tezgâhın bir düzende (verilmezse bugünkünde) hafta içinde herhangi bir gün çalıştığı vardiyalar (tatil sayılmaz).
+export function tezgahVardiyalari(D: PlanVerisi, t: Tezgah, donem: DuzenDonemi | null = null): string[] {
+  const { donemler: _ileri, dunkuDuzen: _dun, ...bugunku } = D;
+  const { vardiyalar, calismaGunleri } = gununDuzeni<PlanVerisi>(bugunku, donem), { hafta, vardiyalar: kendi } = tezgahDuzeni(donem, t);
+  const takvim = atolyeTakvimi({ ...bugunku, vardiyalar, calismaGunleri }, new Set(['tatil'])), duzeni = { ...t, hafta, vardiyalar: kendi } as Tezgah;
+  return [...new Set(Array.from({ length: 7 }, (_, g) => takvim.tezgahGunu(duzeni, g)).flat())];
 }

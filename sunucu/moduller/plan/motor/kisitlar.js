@@ -33,15 +33,19 @@ const KDURUM={tam:'tam',yaklasik:'yaklaşık',gevsek:'gevşek (sınır geçerli 
 /** @param {any} [st] @param {Derleme} [cx] */
 function veriDenetimi(st,cx){
   cx=cx||compile(st);const D=cx.D,out=[];const bul=(k,t)=>out.push({k,t});
-  const kim={};for(const p of D.personel)for(const g of p.gruplar||[])(kim[g]=kim[g]||new Set()).add(p.vardiya);
-  const ayarci=new Set(D.personel.filter(p=>p.ayar).map(p=>p.vardiya));
-  for(const m of D.tezgahlar){const vs=m.vardiyalar&&m.vardiyalar.length?m.vardiyalar:[...new Set(Object.values(D.calismaGunleri).flat())];
+  /* 4931: her dönem ayrı sınanır; bugünün düzeninde olmayan bulgu dönemin ilk gününü yazar. */
+  const bugunku=new Set();
+  for(const y of [D,...(D.donemler||[])]){const dn=y===D?null:y,kv=p=>kisiVardiyasi(dn,p);
+  const bul=(k,t)=>{if(!dn)bugunku.add(t);else if(bugunku.has(t))return;out.push({k,t:dn?`${dn.ilkGun.split('-').reverse().join('.')} gününden başlayarak: ${t}`:t});};
+  const kim={};for(const p of D.personel)for(const g of p.gruplar||[])(kim[g]=kim[g]||new Set()).add(kv(p));
+  const ayarci=new Set(D.personel.filter(p=>p.ayar).map(kv));
+  for(const m of D.tezgahlar){const t=tezgahDuzeni(dn,m),vs=t.vardiyalar&&t.vardiyalar.length?t.vardiyalar:t.vardiyalar&&String(m.id).startsWith('kisi-')?[]:[...new Set(Object.values(y.calismaGunleri).flat())];
     const op=m.opOran==null?1:+m.opOran;
     const kayitli=D.personel.filter(p=>(p.makineler||[]).includes(m.id));
     if(op>0&&kayitli.length&&kayitli.length<Math.ceil(op-1e-9))bul('personel',`${m.id} ${op} operatör ister ama listesinde ${kayitli.length} kişi var; işleri yerleşemez.`);
-    for(const v of vs){if(op>0&&kayitli.length&&!kayitli.some(p=>p.vardiya===v))bul('personel',`${m.id} ${v} vardiyasında açık ama listesinde bu vardiyada kişi yok; bu vardiyadaki işler yerleşemez.`);
+    for(const v of vs){if(op>0&&kayitli.length&&!kayitli.some(p=>kv(p)===v))bul('personel',`${m.id} ${v} vardiyasında açık ama listesinde bu vardiyada kişi yok; bu vardiyadaki işler yerleşemez.`);
       else if(op>0&&!kayitli.length&&!(kim[m.grup]||new Set()).has(v))bul('personel',`${m.id} ${v} vardiyasında açık ama ${m.grup} yetkinliğinde personel yok; bu vardiyadaki işler yerleşemez.`);
-      if(!ayarci.has(v))bul('ayarci',`${m.id} ${v} vardiyasında ayarcı yok; ayar bu vardiyada yapılamaz.`);}}
+      if(!ayarci.has(v))bul('ayarci',`${m.id} ${v} vardiyasında ayarcı yok; ayar bu vardiyada yapılamaz.`);}}}
   for(const o of cx.ops){if(!o.c.length)bul('tezgah',`${o.id}: uygun tezgâh ya da fasoncu yok.`);
     if(o.aparat&&!cx.AP[o.aparat])bul('aparat',`${o.id}: ${o.aparat} aparatı tanımlı değil.`);
     /* 3199: adımın istediği kart hiçbir istasyonda ve ortakta kaynak olarak tanımlı değilse plan onu saymaz */

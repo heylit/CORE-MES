@@ -1,3 +1,5 @@
+import { donemSecici, tezgahDuzeni } from '#paylasilan/vardiya-donemi.ts';
+import { gununVardiyalari } from '../../tezgah-takvimi.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import { adaySureleri } from '../cizelge/kurallar.ts';
 import { saatYaz, saatYazi, sayiYaz, type Derleme, type OkunanPlan, type PlanIslemi } from '../kurallar.ts';
@@ -38,13 +40,15 @@ export function yolculuk(c: PlanlamaCalismasi, s: Sahne, j: string, t: number): 
 // Ek mesai adayları (q-studyo stMesaiAdaylari): önümüzdeki beş günde tezgâhın çalışmadığı vardiyalar, eklenmiş olanlar hariç; en çok on.
 export interface MesaiAdayi { gun: number; vardiya: string; ad: string }
 export function mesaiAdaylari(c: PlanlamaCalismasi, cx: Derleme, m: string): MesaiAdayi[] {
-  const D = c.D; const t = D.tezgahlar.find((x) => x.id === m); const tv = t?.vardiyalar ?? [];
-  if (!t || !tv.length) return [];
+  const D = c.D; const t = D.tezgahlar.find((x) => x.id === m); const donem = donemSecici(D);
+  if (!t) return [];
   const d0 = Math.floor(cx.now / 24);
   const var_ = new Set(c.ekMesai.filter((e) => e.m === m).map((e) => `${String(e.gun)}/${String(e.vardiya)}`));
   const l: MesaiAdayi[] = [];
   for (let g = 0; g < 5; g++) {
-    for (const v of D.vardiyalar ?? []) {
+    const kendi = tezgahDuzeni(donem(d0 + g), t).vardiyalar, tv = Array.isArray(kendi) ? kendi.map(String) : [];
+    if (!tv.length) continue;
+    for (const v of gununVardiyalari(D, d0 + g)) {
       const id = String(v.id ?? '');
       if (!id || tv.includes(id) || var_.has(`${d0 + g}/${id}`)) continue;
       l.push({ gun: d0 + g, vardiya: id, ad: `${saatYaz(D, (d0 + g) * 24).slice(0, 9)} ${id} ${String(v.bas ?? '')}-${String(v.bit ?? '')}` });

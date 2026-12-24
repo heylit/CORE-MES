@@ -105,9 +105,10 @@ function vardiyaSaat(D,id){const v=D.vardiyalar.find(x=>x.id===id);if(!v)return 
 function ekAdaylar(st,cx){
   // tezgâhın o gün çalışmadığı vardiyalar; tezgâhın kendi vardiya listesi varsa yalnız onlar
   const D=cx.D,out=[];
-  for(const m in cx.M){const M=cx.M[m],own=M.vardiyalar||[];
+  for(const m in cx.M){const M=cx.M[m];
     for(let d=Math.floor(st.now/24);d<HDAYS;d++){if(cx.days[d].tatil)continue;
-      for(const v of D.vardiyalar){if(own.length&&!own.includes(v.id))continue;
+      const dn=cx.days[d].dn,own=tezgahDuzeni(dn,M).vardiyalar||[];
+      for(const v of (dn||D).vardiyalar){if(own.length&&!own.includes(v.id))continue;
         const a=d*24+hm(v.bas);let b=d*24+hm(v.bit);if(b<=a)b+=24;if(a<st.now)continue;
         if(workIn(M.sw,a,b)>=(b-a)-1e-6)continue;
         if((st.ekMesai||[]).some(e=>e.m===m&&e.gun===d&&e.vardiya===v.id))continue;
@@ -129,7 +130,7 @@ function cerceveModel(st,cx,plan,opt={}){
   for(let k=0;k<NB;k++){const [a,b]=bk(k),a2=Math.max(a,st.now);tot[k]=sl(cx.capTot,a2,b);
     for(const g of grp){const x=capOf(g,a2,b);cap[g+'|'+k]=x.c;att[g+'|'+k]=x.U;}}
   const ad=ekAdaylar(st,cx),ot={};for(const x of ad){const k=bOf(x.a);if(k<0||k>=NB)continue;const key=x.g+'|'+k;ot[key]=(ot[key]||0)+1;}
-  const used={};for(const e of st.ekMesai||[]){const w=haftaNo(cx.D,e.gun);used[w]=(used[w]||0)+vardiyaNetSaat(cx.D,e.vardiya);}
+  const used={};for(const e of st.ekMesai||[]){const w=haftaNo(cx.D,e.gun);used[w]=(used[w]||0)+vardiyaNetSaat(cx.D,e.vardiya,e.gun);}
   const vh=vardiyaNetSaat(cx.D,cx.D.vardiyalar[0].id)||8;
   const R=[],obj=[],gen=[],bnd=[];let n=0;const cols={},Y={},P={},EB={};
   const lin=a=>a.map(([v,c])=>(c<0?'- ':'+ ')+Math.abs(+(+c).toFixed(5))+' '+v).join(' ');

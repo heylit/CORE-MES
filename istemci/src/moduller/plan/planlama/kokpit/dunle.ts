@@ -204,10 +204,11 @@ const dk = (s: string): number | null => { const m = /^(\d{1,2}):(\d{2})$/.exec(
 // Dün akşam: dünün en geç biten vardiyasının sonu (gece yarısını aşan vardiyada gece yarısı). Bu sabah: bugünün en erken vardiya başı (şimdiden
 // sonraysa yok). Son canlıya almadan önce: bilinen son canlıya almanın bir dakika öncesi. Takvim yoksa dün akşam ve bu sabah yoktur
 // (saat uydurulmaz).
-export function hazirAnlar(simdi: number, vardiyalar: readonly { bas: string; bit: string }[], sonCanliyaAlma: number | null): Partial<Record<Exclude<HazirAn, 'sec'>, number>> {
+// `dunku`: dünün vardiyaları bugünkünden farklıysa (vardiya düzeni bugün değişti).
+export function hazirAnlar(simdi: number, vardiyalar: readonly { bas: string; bit: string }[], sonCanliyaAlma: number | null, dunku = vardiyalar): Partial<Record<Exclude<HazirAn, 'sec'>, number>> {
   const y: Partial<Record<Exclude<HazirAn, 'sec'>, number>> = {};
   // Gece yarısını aşan vardiya dünü gece yarısında kapatır.
-  const bitler = vardiyalar.flatMap((v) => { const b = dk(v.bas), s = dk(v.bit); return b !== null && s !== null ? [s > b ? s : 24 * 60] : []; });
+  const bitler = dunku.flatMap((v) => { const b = dk(v.bas), s = dk(v.bit); return b !== null && s !== null ? [s > b ? s : 24 * 60] : []; });
   const baslar = vardiyalar.flatMap((v) => { const b = dk(v.bas); return b === null ? [] : [b]; });
   if (bitler.length > 0) y.dunAksam = tesisGunBasi(tesisGunu(simdi - 24 * 3600_000)) + Math.max(...bitler) * 60_000;
   if (baslar.length > 0) { const t = tesisGunBasi(tesisGunu(simdi)) + Math.min(...baslar) * 60_000; if (t <= simdi) y.buSabah = t; }

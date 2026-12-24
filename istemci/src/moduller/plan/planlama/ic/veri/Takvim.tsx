@@ -6,8 +6,8 @@ import type { CalismaKomutu } from '../../kayit.ts';
 import { saatYaz } from '../../motor/kurallar.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import {
-  GUNLER, GUN_AD, durusHatasi, duruslar, ekMesaiDenetle, ekMesailer, girdiSaati, girdidenSaat, gunSirasi, gunTarihi, vardiyalar, vardiyaSuresi,
-  type Durus, type EkMesai, type Vardiya,
+  donemOzetleri, GUNLER, GUN_AD, durusHatasi, duruslar, ekMesaiDenetle, ekMesailer, girdiSaati, girdidenSaat, gunSirasi, gunTarihi, vardiyalar, vardiyaSuresi,
+  type Durus, type DuzenDegisikligi, type EkMesai, type Vardiya,
 } from './kurallar.ts';
 import { kaynakAdlariKur } from '../../kaynak-kodu.tsx';
 import { KucukDugme, SahipDugmesi, SahipNotu, VeriKarti, VeriTablosu, sayiYazi } from './ortak.tsx';
@@ -40,11 +40,13 @@ function DurusFormu({ c, komut }: { c: PlanlamaCalismasi; komut: CalismaKomutu }
   );
 }
 
-function MesaiFormu({ c, komut, vs }: { c: PlanlamaCalismasi; komut: CalismaKomutu; vs: Vardiya[] }) {
+function MesaiFormu({ c, komut }: { c: PlanlamaCalismasi; komut: CalismaKomutu }) {
   const D = c.D; const ad = kaynakAdlariKur(D);
   const [m, mYaz] = useState(D.tezgahlar[0]?.id ?? '');
   const [gun, gunYaz] = useState(() => gunTarihi(D, 5));
-  const [vardiya, vardiyaYaz] = useState(vs[0]?.id ?? '');
+  const [secilen, vardiyaYaz] = useState('');
+  // Vardiyalar seçili gününkidir; gün değişince o gün olmayan seçim ilk vardiyaya döner.
+  const vs = vardiyalar(D, gunSirasi(D, gun) ?? undefined), vardiya = vs.some((v) => v.id === secilen) ? secilen : vs[0]?.id ?? '';
   const { hatalar, goster, temizle } = useSatirHatalari();
   const gonder = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -69,6 +71,7 @@ function MesaiFormu({ c, komut, vs }: { c: PlanlamaCalismasi; komut: CalismaKomu
 export function Takvim({ c, komut, planYaz }: { c: PlanlamaCalismasi; komut: CalismaKomutu | null; planYaz: boolean }) {
   const D = c.D; const yaz = komut && planYaz ? komut : null; const ad = kaynakAdlariKur(D);
   const vs = vardiyalar(D);
+  const donemler = donemOzetleri(D, ad.kaynak);
   const gunler = D.calismaGunleri ?? {};
   const tatiller = D.tatiller ?? [];
   // Bugünkü sayfa satırı dizinle siler (S.down.splice); okunamayan satır listede görünmediği için silinecek satır alanlarıyla bulunur.
@@ -123,6 +126,17 @@ export function Takvim({ c, komut, planYaz }: { c: PlanlamaCalismasi; komut: Cal
           <p className="tc-pyi-k">İşaretli vardiyada fabrika açıktır. Tezgâhın kendi vardiyası Tezgâhlar sayfasında daraltılır.</p>
         </VeriKarti>
       </div>
+      {donemler.map((y) => (
+        <VeriKarti key={y.ilkGun} baslik={`${y.ilkGun} gününden başlayarak`}>
+          <VeriTablosu<DuzenDegisikligi>
+            etiket={`${y.ilkGun} gününden başlayan vardiya düzeni`} bos="Bu dönemde plana giren fark yok." satirlar={y.degisen} anahtar={(x) => `${x.tur}|${x.ad}`}
+            sutunlar={[
+              { anahtar: 'tur', baslik: 'Ne', hucre: (x) => x.tur }, { anahtar: 'ad', baslik: 'Kayıt', hucre: (x) => <b>{x.ad}</b> },
+              { anahtar: 'once', baslik: 'Önce', hucre: (x) => x.once }, { anahtar: 'sonra', baslik: 'Bu tarihten sonra', hucre: (x) => x.sonra },
+            ]}
+          />
+        </VeriKarti>
+      ))}
       <SahipNotu>Vardiya, çalışma günü ve tatil sahibi ekranında değişir.</SahipNotu>
       <div className="tc-pyi-iki">
         <VeriKarti baslik="Arıza ve planlı bakım">
@@ -154,7 +168,7 @@ export function Takvim({ c, komut, planYaz }: { c: PlanlamaCalismasi; komut: Cal
             { anahtar: 'v', baslik: 'Vardiya', hucre: (e) => e.vardiya }, islemSutunu<EkMesai>(yaz ? mesaiSil : null),
           ]}
         />
-        {yaz && <MesaiFormu c={c} komut={yaz} vs={vs} />}
+        {yaz && <MesaiFormu c={c} komut={yaz} />}
       </VeriKarti>
     </div>
   );

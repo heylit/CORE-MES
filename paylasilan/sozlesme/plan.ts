@@ -373,11 +373,20 @@ export const kilitCakismasiAyrintisi = z.object({
   baslangic: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/), bitis: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/),
 });
 export type KilitCakismasiAyrintisi = z.infer<typeof kilitCakismasiAyrintisi>;
+// 4931: canlıya geçen işin yeri, taslak kurulduktan sonra değişen vardiya düzeniyle kapalı saate düştüyse canlıya alma 409 döner (ayrıntı neden
+// KAPALI_SAAT, isler). Kişi planı yeniden kurar ya da gördüğü işleri `kapaliSaatKabul` ile gönderip saatleri aynen yayınlar (762 b); listede
+// olmayan iş de kapalı saate düşmüşse yeniden sorulur.
+export const KAPALI_SAAT = 'kapali-saat';
+export const kapaliSaatIsi = z.object({ isEmriId: KIMLIK, emirNo: z.string(), opNo: z.number().int(), kaynak: z.string(), baslangic: zaman, bitis: zaman });
+export type KapaliSaatIsi = z.output<typeof kapaliSaatIsi>;
+export interface KapaliSaatAyrintisi { neden: typeof KAPALI_SAAT; isler: KapaliSaatIsi[] }
+export const kapaliSaatKabul = z.array(KIMLIK).max(5000);
 export const canliyaAlGovdesi = z.object({
   surum: KIMLIK, cakismalariKabul: z.boolean().prefault(false),
   acilMusteriler: z.array(z.object({ degisiklikId: KIMLIK, firmaId: KIMLIK })).max(50).prefault([]),
   baslayanlar: z.enum(['sabitle']).optional(),
   dortSaatGerekcesi: z.string().max(500).nullable().prefault(null),
+  kapaliSaatKabul: kapaliSaatKabul.optional(),
 });
 // 248 a: 4 saat kuralı reddinin ayrıntısı; gerekceIle canlıya almada gerekçeyle aşılabildiğini söyler.
 export const DORT_SAAT_RED_NEDENI = 'dort-saat';
@@ -464,7 +473,8 @@ export const planCanliOzeti = z.object({
 // adim-bitti (B-2499-12): emir bitmeden adımı canlıdaki yerinden erken bitti.
 // satin-alma-termini (3256-1): açık siparişin gelişi ya da elle tedarik termini değişti, malzemeyi kullanan adım canlıda bitmedi.
 // fason-termini (3349): fason hizmet siparişindeki firma tarihi girildi ya da değişti, fason adımı canlıda bitmedi.
-const bayatNedeni = z.enum(['emir-bitti', 'fason-donusu', 'durus', 'rota-degisti', 'adim-bitti', 'emir-iptal', 'satin-alma-termini', 'fason-termini']);
+// vardiya-duzeni (4931): vardiya düzeni değişti (ileri tarihli olan dahil), emrin o günden sonraki işi değişen merkezde ya da kişide.
+const bayatNedeni = z.enum(['emir-bitti', 'fason-donusu', 'durus', 'rota-degisti', 'adim-bitti', 'emir-iptal', 'satin-alma-termini', 'fason-termini', 'vardiya-duzeni']);
 export const planBayatligi = z.object({
   bayat: z.boolean(),
   sonCanliyaAlma: zaman.nullable(),
@@ -516,6 +526,8 @@ export const canliyaAlOnizlemesiCevabi = z.object({
       engel: z.object({ emirNo: z.string(), opNo: z.number().int(), kaynak: z.string(), baslangic: zaman, bitis: zaman, neden: z.enum(['sahada', 'kilitli', 'dondurulmus']).nullable() }).nullable(),
     }).nullable().optional(),
   })),
+  // 4931: vardiya düzenine göre kapalı saate düşen işler; canlıya alma bunları kabul ister. Yoksa alan yok.
+  kapaliSaat: z.array(kapaliSaatIsi).optional(),
   // 3793: yazımda öncülünün arkasına itilen paylar (k: Kokpit'teki iş); yoksa alan yok.
   itilen: z.array(itilenPay.extend({ k: z.string().nullable() })).optional(),
   // 3803 N2, N3: taslak yazımının uyarıları (gönderme sonucunda da çıkar); planlamacı canlıya almadan görür. Yoksa alan yok.

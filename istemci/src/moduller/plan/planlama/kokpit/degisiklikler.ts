@@ -1,4 +1,5 @@
 import type { PlanSurumCevabi } from '#paylasilan/sozlesme/plan.ts';
+import { canliBayatKaynagi } from '../ortak/degisiklik-seridi/kurallar.ts';
 import { bekleyenler, bekleyenListesi, ESKI_DEGISIKLIK } from '../kayit.ts';
 import type { BekleyenDegisiklik, PlanlamaCalismasi } from '../tipler.ts';
 import type { KokpitModeli } from './kurallar.ts';
@@ -45,6 +46,7 @@ const OLAY_NE: Record<Olay['neden'], string> = {
   'emir-iptal': 'Emir iptal edildi',
   'satin-alma-termini': 'Malzemenin geliş tarihi değişti',
   'fason-termini': 'Fason firma tarihi değişti',
+  'vardiya-duzeni': 'Vardiya düzeni değişti',
 };
 const OLAY_SONUCU: Record<Olay['neden'], string> = {
   'emir-bitti': 'tezgâhta yer açıldı',
@@ -55,6 +57,7 @@ const OLAY_SONUCU: Record<Olay['neden'], string> = {
   'emir-iptal': 'tezgâhta boşluk kaldı',
   'satin-alma-termini': 'emrin başlangıcı etkilenebilir',
   'fason-termini': 'fason dönüşü yeni firma tarihine göre kayabilir',
+  'vardiya-duzeni': 'iş kapalı saate düşmüş olabilir',
 };
 // Planlanan başlangıçtan sonra bu kadar (saat) beklenir; daha kısa gecikme satır olmaz (ekran her dakika titremesin).
 export const GERIDE_PAYI = 0.25;
@@ -112,7 +115,7 @@ export function degisiklikler({ m, bekleyen, olaylar, zaman, an }: DegisiklikGir
       ...(tezgah === undefined ? {} : { tezgah }),
       anahtar: `saha:${String(i)}:${o.neden}:${o.zaman}`, baslik: 'saha' as const, emirId: (o.emirNo === null ? undefined : noIle.get(o.emirNo))?.id ?? null, isId: null, bekleyenId: null,
       ne: ne === null ? OLAY_NE[o.neden] : `${OLAY_NE[o.neden]}: ${ne}`,
-      alt: [o.neden === 'satin-alma-termini' || o.neden === 'fason-termini' ? 'Satın alma' : 'Saha', an(Date.parse(o.zaman)), OLAY_SONUCU[o.neden]].join(' · '),
+      alt: [canliBayatKaynagi(o.neden), an(Date.parse(o.zaman)), OLAY_SONUCU[o.neden]].join(' · '),
     };
   });
   const emirNo = new Map(m.emirler.map((e) => [e.id, e]));

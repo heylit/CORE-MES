@@ -33,6 +33,7 @@ ilk kurulumdan sonra sayfada kalır), sayfa.
 
 | Dilim (kart) | Üst alanlar | Sahip (okuma) | Elle ya da karma satır alanı |
 |---|---|---|---|
+| Vardiya düzeni dönemleri (4931) | donemler, dunkuDuzen | vardiya (`planDuzenleri`) | tezgâhın elle daraltılmış vardiya listesi (döneme olduğu gibi geçer). Eski yol (`motor/girdi.js` `tmiDonemler`) kurar; tipli yol tezgâh ve kişi kapsamını aynı okumadan alır |
 | Kaynaklar (1716) | vardiyalar, calismaGunleri, tatiller, tezgahlar, personel, devamsizlik | vardiya, istasyonlar, kisiler, finans (maliyet) | tezgâh ücreti (71 b izleme), verim ve vardiya listesi (ilk kurulumdan sonra sayfada), ışıksız, arıza günü, onarım saati; kişinin ayarcılığı (ilk kurulumda görevden); elle devamsızlık satırı |
 | Emir ve rota (1717) | urunler, siparisler, opAdet, fasoncular | rota, uretim-emirleri, siparisler, musteri-tedarikci | adımın aile, aparat, FAI, program, fason izni; siparişin serbest saati, gelir ve ceza (sipariş satırı yoksa); fasoncunun kapasite, çıkış günü, çıkış saati, sapma, süre |
 | Malzeme (1718) | malzemeler, satinalma | malzemeler, stok, satin-alma | tedarik ve muayene günü; elle satın alma satırı |

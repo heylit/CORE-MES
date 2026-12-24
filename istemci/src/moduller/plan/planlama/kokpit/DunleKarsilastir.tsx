@@ -4,7 +4,8 @@ import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { Dugme, DurumKutusu, Rozet, Simge } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
-import { vardiyalar } from '../ic/veri/kurallar.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { gunSirasi, vardiyalar } from '../ic/veri/kurallar.ts';
 import { saatOku } from '../motor/kurallar.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import {
@@ -45,10 +46,13 @@ export interface DunleOzellikleri {
 // yoksa dün bu saat) seçilidir. Solda özet, sağda gruplar (ilk grup açık, ötekiler katlı; fazlası panelin içinde kayar).
 export function DunleKarsilastir({ kapat, hayaletKoy, c, m, goster }: DunleOzellikleri) {
   const [simdi] = useState(() => Date.now());
-  const vardiya = useMemo(() => vardiyalar(c.D), [c.D]);
+  const [vardiya, dunkuVardiya] = useMemo(() => {
+    const bugun = gunSirasi(c.D, tesisGunu(simdi)) ?? 0;
+    return [vardiyalar(c.D, bugun), vardiyalar(c.D, bugun - 1)];
+  }, [c.D, simdi]);
   const [sonCanli, setSonCanli] = useState<number | null>(null);
-  const hazir = useMemo(() => hazirAnlar(simdi, vardiya, sonCanli), [simdi, vardiya, sonCanli]);
-  const [secim, setSecim] = useState<HazirAn>(() => (hazirAnlar(simdi, vardiyalar(c.D), null).dunAksam === undefined ? 'sec' : 'dunAksam'));
+  const hazir = useMemo(() => hazirAnlar(simdi, vardiya, sonCanli, dunkuVardiya), [simdi, vardiya, dunkuVardiya, sonCanli]);
+  const [secim, setSecim] = useState<HazirAn>(() => (hazirAnlar(simdi, vardiya, null, dunkuVardiya).dunAksam === undefined ? 'sec' : 'dunAksam'));
   const [elle, setElle] = useState(() => dunBuSaat(simdi));
   const an = secim === 'sec' ? elle : hazir[secim] ?? elle;
   const [okuma, setOkuma] = useState<Okuma>({ tur: 'okunuyor' });

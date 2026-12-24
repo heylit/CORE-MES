@@ -1,4 +1,5 @@
 import type { AtolyeOlayi, EkMesaiEkleGovdesi, IsleriKaydirGovdesi, IsTasiGovdesi, PlanaAlGovdesi } from '#paylasilan/sozlesme/planlama-atolye.ts';
+import { donemSecici, duzenleri, gununDuzeni, tezgahDuzeni } from '#paylasilan/vardiya-donemi.ts';
 import { istasyonSirasindanDus, planSaati } from './planlama-kurallar.ts';
 import type { PlanaAlSonucu } from './plana-al-kurallar.ts';
 import type { TasimaSonucu, YeniYer } from './tasima-kurallar.ts';
@@ -250,7 +251,7 @@ function olayDenetimi(D: Nesne, o: AtolyeOlayi, simdi: number): KomutSonucu | nu
     case 'acil': return kimligiVar(D.urunler, 'id', o.urun) ? null : dogrulama('Ürün çalışmada yok.', 'olay.urun');
     case 'malzeme': return kimligiVar(D.malzemeler, 'kod', o.kod) ? null : dogrulama('Malzeme çalışmada yok.', 'olay.kod');
     case 'eksik': {
-      if (!kimligiVar(D.vardiyalar, 'id', o.vardiya)) return dogrulama('Vardiya çalışmada yok.', 'olay.vardiya');
+      if (!duzenleri(D).some((y) => kimligiVar(y.vardiyalar, 'id', o.vardiya))) return dogrulama('Vardiya çalışmada yok.', 'olay.vardiya');
       const gruplar = new Set(dizi(D.tezgahlar).flatMap((m) => (nesne(m) && typeof m.grup === 'string' ? [m.grup] : [])));
       return o.grup === 'ayar' || gruplar.has(o.grup) ? null : dogrulama('Tezgâh grubu çalışmada yok.', 'olay.grup');
     }
@@ -294,6 +295,7 @@ const HAFTA_GUNU = ['paz', 'pzt', 'sal', 'car', 'per', 'cum', 'cmt'] as const;
 // Kokpit'in taslak komutu (taslak-kurallar.ts ekMesaiUygula) ve atölye komutu (ekMesaiEkle) aynı kuralı buradan çağırır (Test1 T1).
 export const EK_MESAI_KISIYE_YOK = 'Ek mesai makine tezgâhına açılır; kişinin fazla mesaisi Vardiya\'dan girilir.';
 export const NORMAL_VARDIYA = 'Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.';
+export const O_GUN_VARDIYA_YOK = 'Bu vardiya o gün yok; vardiya düzeni o tarihte değişiyor.';
 export function normalVardiyadaMi(c: Nesne, D: Nesne, g: { tezgah: string; gun: number; vardiya: string }): boolean {
   const t = dizi(D.tezgahlar).find((x): x is Nesne => nesne(x) && String(x.id) === g.tezgah);
   const meta = nesne(D.meta) ? D.meta : {};
@@ -303,11 +305,12 @@ export function normalVardiyadaMi(c: Nesne, D: Nesne, g: { tezgah: string; gun: 
   const gun = new Date(bas + g.gun * 86_400_000);
   if (!kapali.includes('tatil') && dizi(D.tatiller).some((x) => typeof x === 'string' && x.slice(0, 10) === gun.toISOString().slice(0, 10))) return false;
   const anahtar = HAFTA_GUNU[gun.getUTCDay()]!;
-  const cg = nesne(D.calismaGunleri) ? D.calismaGunleri : {};
-  const acik = nesne(t.hafta) ? dizi(t.hafta[anahtar]) : kapali.includes('calismaGunu') ? Object.values(cg).flatMap(dizi) : dizi(cg[anahtar]);
+  const donem = donemSecici(D)(g.gun), { calismaGunleri } = gununDuzeni(D, donem), oGun = tezgahDuzeni(donem, t);
+  const cg = nesne(calismaGunleri) ? calismaGunleri : {};
+  const acik = nesne(oGun.hafta) ? dizi(oGun.hafta[anahtar]) : kapali.includes('calismaGunu') ? Object.values(cg).flatMap(dizi) : dizi(cg[anahtar]);
   if (!acik.map(String).includes(g.vardiya)) return false;
   const kisi = g.tezgah.startsWith('kisi-');
-  const kendi = dizi(t.vardiyalar).map(String);
+  const kendi = dizi(oGun.vardiyalar).map(String);
   if (kisi) return kendi.includes(g.vardiya);
   const kisitAcik = !kapali.includes('tvardiya');
   return !kisitAcik || kendi.length === 0 || kendi.includes(g.vardiya);
@@ -319,7 +322,8 @@ export function ekMesaiEkle(deger: unknown, g: Omit<EkMesaiEkleGovdesi, 'calisma
   if (!nesne(deger)) return cakisma('Çalışma kaydı okunamadı; sayfayı yenileyin.');
   const D = veriOf(deger);
   if (!kimligiVar(D.tezgahlar, 'id', g.tezgah)) return dogrulama('Tezgâh çalışmada yok.', 'tezgah');
-  if (!kimligiVar(D.vardiyalar, 'id', g.vardiya)) return dogrulama('Vardiya çalışmada yok.', 'vardiya');
+  if (!duzenleri(D).some((y) => kimligiVar(y.vardiyalar, 'id', g.vardiya))) return dogrulama('Vardiya çalışmada yok.', 'vardiya');
+  if (!kimligiVar(gununDuzeni(D, donemSecici(D)(g.gun)).vardiyalar, 'id', g.vardiya)) return dogrulama(O_GUN_VARDIYA_YOK, 'vardiya');
   // 3921-10: kişinin el tezgâhı plan taslağına ek mesai olarak yazılamaz (planlama-kurallar.ts calismaEkMesaisi sayı kimlik ister).
   if (g.tezgah.startsWith('kisi-')) return dogrulama(EK_MESAI_KISIYE_YOK, 'tezgah');
   const simdi = simdiSaati(deger, k.t);

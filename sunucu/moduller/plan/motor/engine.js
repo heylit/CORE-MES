@@ -49,8 +49,21 @@ function fmtDT(D,t){if(t==null||!isFinite(t))return '—';const dt=new Date(base
 function isoT(D,t){const dt=new Date(baseMs(D)+t*3600000);const p=n=>String(n).padStart(2,'0');return `${dt.getUTCFullYear()}-${p(dt.getUTCMonth()+1)}-${p(dt.getUTCDate())} ${p(dt.getUTCHours())}:${p(dt.getUTCMinutes())}`;}
 function wdOf(D,d){const dt=new Date(baseMs(D)+d*86400000);return GUN[(dt.getUTCDay()+6)%7];}
 const hm=s=>{const [h,m]=String(s).split(':').map(Number);return h+(m||0)/60;};
+/* 4931: vardiya düzeni ileri bir günden başlayarak değişebilir. D'nin kendi alanları bugünün düzenidir; D.donemler ilk günü gelecekte olan
+   düzenler (ilk güne göre sıralı, her biri sonrakine kadar geçerli), D.dunkuDuzen bugünkünden farklıysa dünün düzenidir (dünden sarkan gece
+   vardiyası onunla sayılır). Vardiya başladığı günün düzenindedir. Dönen işlev günün dönemini verir; bugünün düzeniyse null. */
+function donemSecici(D){const gunNo=x=>Math.floor(parseT(D,x.ilkGun)/24),l=(D.donemler||[]).map(x=>[gunNo(x),x]),dun=D.dunkuDuzen?[gunNo(D.dunkuDuzen),D.dunkuDuzen]:null;
+  if(!l.length&&!dun)return ()=>null;
+  return d=>{if(dun&&dun[0]===d)return dun[1];let r=null;for(const [g,x] of l){if(g>d)break;r=x;}return r;};}
+/* Günün vardiyaları ve çalışma günleri; d verilmezse bugünün düzeni. */
+function gunDuzeni(D,d){return (d==null?null:donemSecici(D)(d))||D;}
+/* Tezgâhın haftası ve kendi vardiyaları, kişinin vardiyası: dönemde satırı olmayan (motorun kendi eklediği) tezgâh ve kişi bugünküyle kalır. */
+function tezgahDuzeni(dn,m){return (dn&&dn.tezgahlar&&dn.tezgahlar[m.id])||m;}
+function kisiVardiyasi(dn,p){const y=dn&&dn.personel;return y&&Object.hasOwn(y,p.id)?y[p.id]:p.vardiya;}
+/* Bugünün düzeni, ileri dönemler ve dün; düzene uygulanan her değişiklik hepsine uygulanır. */
+const duzenleri=D=>[D,...(D.donemler||[]),...(D.dunkuDuzen?[D.dunkuDuzen]:[])];
 /* 2510 a: ek mesainin saati, bedeli ve haftalık bütçesi molası düşülmüş vardiya süresinden sayılır (tezgâh da molada çalışmaz, compile) */
-function vardiyaNetSaat(D,id){const v=(D.vardiyalar||[]).find(x=>x.id===id);if(!v)return 0;const a=hm(v.bas);let b=hm(v.bit);if(b<=a)b+=24;let h=b-a;
+function vardiyaNetSaat(D,id,gun){const v=(gunDuzeni(D,gun).vardiyalar||[]).find(x=>x.id===id);if(!v)return 0;const a=hm(v.bas);let b=hm(v.bit);if(b<=a)b+=24;let h=b-a;
   for(const m of v.molalar||[]){let x=hm(m.bas),y=hm(m.bit);if(x<a)x+=24;if(y<=x)y+=24;h-=Math.max(0,Math.min(y,b)-Math.max(x,a));}return Math.max(0,h);}
 /* 2510 a: mesai çarpanı her ek mesaide uygulanır (plan TL ayarı, durum.js YM0 ile aynı varsayılan) */
 const MESAI_CARPANI=1.5;
@@ -225,33 +238,37 @@ const emirAdimi=(j,adim)=>j.adimYeri&&j.adimYeri[adim.k]?{...adim,...j.adimYeri[
 /** @param {MotorDurumu} st @returns {Derleme} */
 function compile(st){olcekKur(st.w);
   const D=st.D,A=D.ayarlar;
-  const vs=Object.fromEntries(D.vardiyalar.map(v=>[v.id,{bas:hm(v.bas),bit:hm(v.bit),mol:(v.molalar||[]).map(x=>[hm(x.bas),hm(x.bit)])}]));
+  const sec=donemSecici(D),saatler=new Map();
+  const vsOf=dn=>{let y=saatler.get(dn);if(!y)saatler.set(dn,y=Object.fromEntries((dn||D).vardiyalar.map(v=>[v.id,{bas:hm(v.bas),bit:hm(v.bit),mol:(v.molalar||[]).map(x=>[hm(x.bas),hm(x.bit)])}])));return y;};
   const tatil=new Set((D.tatiller||[]).map(s=>Math.floor(parseT(D,s)/24)));
-  const gunBilgi=d=>{const wd=wdOf(D,d);return {wd,tatil:tatil.has(d),vard:tatil.has(d)?[]:(D.calismaGunleri[wd]||[])};};
+  const gunBilgi=d=>{const wd=wdOf(D,d);const dn=sec(d);return {wd,tatil:tatil.has(d),vard:tatil.has(d)?[]:((dn||D).calismaGunleri[wd]||[]),dn};};
   const days=[];for(let d=0;d<HDAYS;d++)days.push(gunBilgi(d));
   /* 741 a: başlangıç gününden önceki günün gece vardiyası gece yarısını aşar; 0'dan sonraki kısmı da çalışma saatidir (gece önceki günün
      vardiyasının devamıdır). d=-1 yalnız bu kuyruk için sayılır, pencere 0'da kesilir. */
   const dun=gunBilgi(-1),gun=d=>d<0?dun:days[d];
+  const vsAt=d=>vsOf(d>=-1&&d<HDAYS?gun(d).dn:sec(d));
   const kes=w=>w&&w[1]>1e-9?[Math.max(0,w[0]),w[1]]:null;
-  const inst=(d,sid)=>{const v=vs[sid];if(!v)return null;const a=d*24+v.bas;let b=d*24+v.bit;if(b<=a)b+=24;return kes([a,b]);};
+  const inst=(d,sid)=>{const v=vsAt(d)[sid];if(!v)return null;const a=d*24+v.bas;let b=d*24+v.bit;if(b<=a)b+=24;return kes([a,b]);};
   /* 168 b: vardiyanın molaları; gece vardiyasında vardiya başından önceki saat ertesi güne düşer. Mola yalnız kendi vardiyasından düşülür:
      aynı saatte açık başka vardiya tezgâhı çalıştırır. Işıksız tezgâh molada da işler (rw). */
-  const molalar=(d,sid)=>{const v=vs[sid];if(!v||!v.mol.length)return [];return v.mol.map(([x,y])=>{let a=d*24+x;if(a<d*24+v.bas)a+=24;let b=d*24+y;if(b<=a)b+=24;return [a,b];});};
+  const molalar=(d,sid)=>{const v=vsAt(d)[sid];if(!v||!v.mol.length)return [];return v.mol.map(([x,y])=>{let a=d*24+x;if(a<d*24+v.bas)a+=24;let b=d*24+y;if(b<=a)b+=24;return [a,b];});};
   const ek=st.ekMesai||[];
   const M={};
   for(const m of D.tezgahlar){
     /* 3601: kişinin el tezgâhı (kisi-) yalnız kendi vardiyasında çalışır; listesi boşsa tesisin bütün vardiyalarına düşmez (sunucu da vardiyasız kişiyi yerleştirmez). Kimlikler metne çevrilip karşılaştırılır (sayı ve metin aynı vardiyadır). */
-    const own=m.vardiyalar&&m.vardiyalar.length?new Set(m.vardiyalar.map(String)):String(m.id).startsWith('kisi-')?new Set():null;
+    const kendi=new Map(),td=d=>{const dn=gun(d).dn;let y=kendi.get(dn);if(!y){const t=tezgahDuzeni(dn,m);
+      kendi.set(dn,y={hafta:t.hafta,own:t.vardiyalar&&t.vardiyalar.length?new Set(t.vardiyalar.map(String)):String(m.id).startsWith('kisi-')?new Set():null});}return y;};
     /* 650 a: haftası olan tezgâh kendi iş merkezinin gün vardiyalarıyla çalışır; tatil yine kapalıdır */
-    const gunu=d=>m.hafta?(gun(d).tatil?[]:(m.hafta[gun(d).wd]||[])):gun(d).vard;
-    let sw=[];for(let d=-1;d<HDAYS;d++)for(const sid of gunu(d))if(!own||own.has(String(sid))){const w=inst(d,sid);if(w)sw.push(...subtract([w],molalar(d,sid)));}
+    const gunu=d=>{const {hafta,own}=td(d),l=hafta?(gun(d).tatil?[]:(hafta[gun(d).wd]||[])):gun(d).vard;return {l,own};};
+    const acik=[];for(let d=-1;d<HDAYS;d++){const {l,own}=gunu(d);for(const sid of l)if(!own||own.has(String(sid)))acik.push([d,sid]);}
+    let sw=[];for(const [d,sid] of acik){const w=inst(d,sid);if(w)sw.push(...subtract([w],molalar(d,sid)));}
     for(const e of ek)if(e.m===m.id){const w=inst(e.gun,e.vardiya);if(w)sw.push(...subtract([w],molalar(e.gun,e.vardiya)));}
     sw=merge(sw);
     /* 2785 b: hazırlık tek parçadır; tezgâhın kesintisiz çalıştığı blok vardiyaların molasız birleşimidir (mola hazırlığı bölmez). */
-    let sb=[];for(let d=-1;d<HDAYS;d++)for(const sid of gunu(d))if(!own||own.has(String(sid))){const w=inst(d,sid);if(w)sb.push(w);}
+    let sb=[];for(const [d,sid] of acik){const w=inst(d,sid);if(w)sb.push(w);}
     for(const e of ek)if(e.m===m.id){const w=inst(e.gun,e.vardiya);if(w)sb.push(w);}
     let rw=sw;
-    if(m.isiksiz){rw=[];for(let d=0;d<HDAYS;d++)if(gunu(d).length)rw.push([d*24,d*24+24]);rw=merge(rw.concat(sw));}
+    if(m.isiksiz){rw=[];for(let d=0;d<HDAYS;d++)if(gunu(d).l.length)rw.push([d*24,d*24+24]);rw=merge(rw.concat(sw));}
     const dn=tezgahDuruslari(st,m.id).map(x=>[x.from,x.to]);
     sw=subtract(sw,dn);rw=subtract(rw,dn);sb=subtract(merge(sb),dn);
     const pay=st.w.tampon?Math.min(.35,(m.arizaGun>0?(+m.onarimSaat||0)/(m.arizaGun*24):0)+(+st.w.acilPay||0)):0;
@@ -264,29 +281,36 @@ function compile(st){olcekKur(st.w);
   const devam=new Set((D.devamsizlik||[]).map(x=>x.personel+'@'+Math.floor(parseT(D,x.gun)/24)));
   const addW=(arr,w,n)=>{const k0=Math.max(0,Math.ceil(w[0]/SL-1e-9)),k1=Math.min(NS,Math.floor(w[1]/SL+1e-9));for(let k=k0;k<k1;k++)arr[k]+=n;};
   /* Vardiyanın ufuktaki pencereleri [gün, pencere]; aynı vardiyadaki herkes bunu okur. */
-  const vgun=new Map(),vardiyaGunleri=v=>{let l=vgun.get(v);if(!l){l=[];for(let d=-1;d<HDAYS;d++)if(gun(d).vard.includes(v)){const w=inst(d,v);if(w)l.push([d,w]);}vgun.set(v,l);}return l;};
+  /* 4931: kişinin vardiyası dönemden döneme değişebilir; anahtar bugünkü ve her dönemdeki vardiyasıdır. Eski gecesi ile yeni sabahı örtüşen
+     kişi örtüşen saatte bir kez sayılır (ortusen). */
+  const donemler=[...new Set([dun.dn,...days.map(x=>x.dn)])].filter(Boolean);
+  const vardiyaAnahtari=p=>donemler.length?JSON.stringify([p.vardiya,...donemler.map(dn=>kisiVardiyasi(dn,p)??null)]):p.vardiya;
+  const vgun=new Map(),vardiyaGunleri=p=>{const a=vardiyaAnahtari(p);let l=vgun.get(a);if(!l){l=[];for(let d=-1;d<HDAYS;d++){const v=kisiVardiyasi(gun(d).dn,p);if(gun(d).vard.includes(v)){const w=inst(d,v);if(w)l.push([d,w]);}}
+    l.ortusen=l.some(([,w],i)=>i>0&&w[0]<l[i-1][1][1]-1e-9);vgun.set(a,l);}return l;};
+  const kisiPencereleri=(l,id)=>merge(l.filter(([d])=>id==null||!devam.has(id+'@'+d)).map(([,w])=>[w[0],w[1]]));
   /* Vardiyası, grupları ve ayar yetkisi aynı kişiler tek sayıyla toplanır, izinli günde izinliler düşülür: ufuk kişi başına yeniden yazılmaz. */
   const kumeler=new Map();
   for(const p of D.personel){const gs=(p.gruplar||[]).filter(g=>capG[g]);if(!gs.length&&!p.ayar)continue;
-    const a=JSON.stringify([p.vardiya,!!p.ayar,gs]);let x=kumeler.get(a);if(!x)kumeler.set(a,x={v:p.vardiya,ayar:!!p.ayar,gs,kisiler:[]});x.kisiler.push(p.id);}
-  for(const x of kumeler.values())for(const [d,w] of vardiyaGunleri(x.v)){const n=x.kisiler.length,c=devam.size?x.kisiler.filter(id=>!devam.has(id+'@'+d)).length:n;
-    if(x.ayar)addW(ayarTanim,w,n);if(!c)continue;
-    if(x.gs.length){addW(capTot,w,c);for(const g of x.gs)addW(capG[g],w,c);}
-    if(x.ayar)addW(capAyar,w,c);}
+    const a=JSON.stringify([vardiyaAnahtari(p),!!p.ayar,gs]);let x=kumeler.get(a);if(!x)kumeler.set(a,x={p,ayar:!!p.ayar,gs,kisiler:[]});x.kisiler.push(p.id);}
+  const kumeEkle=(x,w,c)=>{if(!c)return;if(x.gs.length){addW(capTot,w,c);for(const g of x.gs)addW(capG[g],w,c);}if(x.ayar)addW(capAyar,w,c);};
+  for(const x of kumeler.values()){const l=vardiyaGunleri(x.p),n=x.kisiler.length;
+    if(l.ortusen){if(x.ayar)for(const w of kisiPencereleri(l))addW(ayarTanim,w,n);for(const id of x.kisiler)for(const w of kisiPencereleri(l,id))kumeEkle(x,w,1);continue;}
+    for(const [d,w] of l){if(x.ayar)addW(ayarTanim,w,n);kumeEkle(x,w,devam.size?x.kisiler.filter(id=>!devam.has(id+'@'+d)).length:n);}}
   /* 3282 2a-2 (3282-7 b): operatörlü ek mesai o kişinin vardiya dışı kapasitesidir. Kişi listede yoksa, o gün devamsızsa ya da ek vardiya
      kişinin kendi vardiyasıyla (o gün ya da önceki gün başlayan) kesişiyorsa ek kapasite yoktur (sunucu taslak denetimiyle aynı kural).
      Ayar kapasitesine yalnız ayarcı operatör eklenir; operatörsüz ek mesai bugünkü gibi sanal kişidir (ayara da sayılır). */
   const kisiMap=new Map(D.personel.map(p=>[String(p.id),p]));
   const ekKisi=e=>{if(e.personel==null)return null;const p=kisiMap.get(String(e.personel));if(!p||devam.has(p.id+'@'+e.gun))return false;
     const w=inst(e.gun,e.vardiya);if(!w)return false;
-    for(const d of [e.gun-1,e.gun]){if(d<-1||!gun(d).vard.includes(p.vardiya)||devam.has(p.id+'@'+d))continue;const o=inst(d,p.vardiya);if(o&&o[0]<w[1]&&w[0]<o[1])return false;}
+    for(const d of [e.gun-1,e.gun]){if(d<-1||d>=HDAYS)continue;const v=kisiVardiyasi(gun(d).dn,p);if(!gun(d).vard.includes(v)||devam.has(p.id+'@'+d))continue;const o=inst(d,v);if(o&&o[0]<w[1]&&w[0]<o[1])return false;}
     return p;};
   for(const e of ek){const w=inst(e.gun,e.vardiya);if(!w)continue;const p=ekKisi(e);if(p===false)continue;const g=M[e.m]&&M[e.m].grup;addW(capTot,w,1);if(g)addW(capG[g],w,1);if(p===null||p.ayar){addW(capAyar,w,1);addW(ayarTanim,w,1);}}
   /* 563 c: en az bir kişinin listesinde geçen tezgâh "kayıtlı"dır; çalışırken oranı her dilimde listesinde o tezgâh olan, o dilimde çalışan
      kişilere dağıtılır (kisiDagit). Ek mesai o tezgâha operatörünü, operatör yoksa sanal bir kişi ekler. Kaydı olmayan tezgâh grup ve toplam kapasiteyle hesaplanır. */
   const PK=[],izinliler=new Set((D.devamsizlik||[]).map(x=>String(x.personel))),vav=new Map();
-  const kisiDilimleri=p=>{const izinli=izinliler.has(String(p.id));let av=izinli?null:vav.get(p.vardiya);if(av)return av;av=new Float32Array(NS);
-    for(const [d,w] of vardiyaGunleri(p.vardiya))if(!izinli||!devam.has(p.id+'@'+d))addW(av,w,1);if(!izinli)vav.set(p.vardiya,av);return av;};
+  const kisiDilimleri=p=>{const izinli=izinliler.has(String(p.id));let av=izinli?null:vav.get(vardiyaAnahtari(p));if(av)return av;av=new Float32Array(NS);const l=vardiyaGunleri(p);
+    if(l.ortusen)for(const w of kisiPencereleri(l,p.id))addW(av,w,1);
+    else for(const [d,w] of l)if(!izinli||!devam.has(p.id+'@'+d))addW(av,w,1);if(!izinli)vav.set(vardiyaAnahtari(p),av);return av;};
   for(const p of D.personel){const ms=(p.makineler||[]).filter(id=>M[id]);if(!ms.length)continue;const av=kisiDilimleri(p);
     PK.push({id:p.id,mk:new Set(ms),enCok:+p.enCok>0?+p.enCok:Infinity,av});}
   if(PK.length)for(const e of ek){if(!M[e.m])continue;const w=inst(e.gun,e.vardiya);if(!w)continue;const p=ekKisi(e);if(p===false)continue;const av=new Float32Array(NS);addW(av,w,1);PK.push({id:p?p.id:'~ek',mk:new Set([e.m]),enCok:p?1:Infinity,av,ek:1});}
@@ -1355,7 +1379,7 @@ function evaluate(plan,st,ref,fast){
       for(const m in by){by[m].sort((a,b)=>a.S-b.S);by[m].forEach((r,i)=>pv[r.id]=i?by[m][i-1].id:null);}return pv;};
     const p0=prev(ref),p1=prev(plan);
     for(const id in plan.ops){const r=plan.ops[id],b=ref.ops[id];if(!b||r.pin)continue;if(b.m!==r.m||(!r.fas&&p0[id]!==p1[id])||Math.abs(b.S-r.S)>8)chg++;}}
-  let mesaiH=0;for(const e of st.ekMesai||[])mesaiH+=vardiyaNetSaat(cx.D,e.vardiya);
+  let mesaiH=0;for(const e of st.ekMesai||[])mesaiH+=vardiyaNetSaat(cx.D,e.vardiya,e.gun);
   // mesai ücreti girilmemişse ek mesainin bedeli bilinmez (null); amaçtaki TL yalnız bilinen maliyeti toplar
   const mUc=A.mesaiUcret==null||A.mesaiUcret===''||!isFinite(+A.mesaiUcret)?null:+A.mesaiUcret;
   const mesaiTL=!mesaiH?0:mUc==null?null:mesaiH*mUc*mesaiCarpani(cx.D);
@@ -1524,7 +1548,7 @@ function hitJobs(base,info,st){const h=new Set(info.jobs||[]);
   if(info.kind==='malzeme')for(const j of st.D.siparisler)if((j.malzeme||[]).some(x=>x.kod===info.kod))h.add(j.id);
   if(info.kind==='fason')for(const r of Object.values(base.ops))if(r.m==='@'+info.f&&!r.pin)h.add(r.job);
   if(info.kind==='sure')for(const id in st.sapma||{})h.add(jobOf(id));
-  if(info.kind==='eksik'){const D=st.D,v=D.vardiyalar.find(x=>x.id===info.vardiya);if(v){const a=info.gun*24+hm(v.bas);let b=info.gun*24+hm(v.bit);if(b<=a)b+=24;
+  if(info.kind==='eksik'){const D=st.D,v=gunDuzeni(D,info.gun).vardiyalar.find(x=>x.id===info.vardiya);if(v){const a=info.gun*24+hm(v.bas);let b=info.gun*24+hm(v.bit);if(b<=a)b+=24;
     const g=new Set(D.tezgahlar.filter(m=>info.grup==='ayar'||m.grup===info.grup).map(m=>m.id));
     const ayarsiz=new Set();for(const j of D.siparisler){const u=D.urunler.find(x=>x.id===j.urun);for(const o of (u&&u.rota)||[])if(o.ayarci===false)ayarsiz.add(j.id+'.'+o.k);}
     for(const r of Object.values(base.ops))if(!r.fas&&g.has(r.m)&&(info.grup==='ayar'?r.su>0&&!ayarsiz.has(r.id)&&r.S<b&&r.Su>a:r.S<b&&r.C>a))h.add(r.job);}}
@@ -1554,15 +1578,15 @@ function propose(st,base,ev,opts={}){
     const pw=isAgirligi(cx.jobs[r.job]);cnt[r.m]=(cnt[r.m]||0)+Math.min(x.T,r.C-r.S)*pw;(days[r.m]=days[r.m]||new Set()).add(Math.floor(Math.max(r.S,cand.now)/24));}
   const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]);
   // haftalık bütçe: kabul edilmiş ek vardiyalar dahil, haftada en çok mesaiHafta saat; bütçe 0 sınırsızdır (525 3 a)
-  const vH=id=>vardiyaNetSaat(cand.D,id);
-  const butH=+st.w.mesaiHafta||0,wk={};for(const e of cand.ekMesai||[]){const k=haftaNo(cand.D,e.gun);wk[k]=(wk[k]||0)+vH(e.vardiya);}
-  const fits=(gun,vid)=>{if(butH<=0)return true;const k=haftaNo(cand.D,gun);if((wk[k]||0)+vH(vid)>butH+1e-9)return false;wk[k]=(wk[k]||0)+vH(vid);return true;};
+  const vH=(id,gun)=>vardiyaNetSaat(cand.D,id,gun);
+  const butH=+st.w.mesaiHafta||0,wk={};for(const e of cand.ekMesai||[]){const k=haftaNo(cand.D,e.gun);wk[k]=(wk[k]||0)+vH(e.vardiya,e.gun);}
+  const fits=(gun,vid)=>{if(butH<=0)return true;const k=haftaNo(cand.D,gun);if((wk[k]||0)+vH(vid,gun)>butH+1e-9)return false;wk[k]=(wk[k]||0)+vH(vid,gun);return true;};
   if(top.length&&cand.D.vardiyalar.some(v=>v.id==='V3')){const c2=clone({...cand,plan:undefined});c2.plan=base;const added=[];
-    const v1=cand.D.vardiyalar[0].id;
+    const ilk=d=>gunDuzeni(cand.D,d).vardiyalar[0]?.id;
     for(const m of top){let n=0;for(const d of [...days[m]].sort((a,b)=>a-b)){if(n>=4)break;
-      const own=(cx.M[m].vardiyalar||[]);const ok=x=>!own.length||own.includes(x);
+      const own=(tezgahDuzeni(cx.days[Math.min(d,HDAYS-1)].dn,cx.M[m]).vardiyalar||[]);const ok=x=>!own.length||own.includes(x);
       if(d<UFUK&&cx.days[d].vard.length&&!cx.days[d].vard.includes('V3')&&ok('V3')&&fits(d,'V3')){c2.ekMesai.push({m,gun:d,vardiya:'V3'});added.push(m+' '+fmtDT(cand.D,d*24).slice(0,9)+' gece');n++;}
-      const e=d+1;if(e<UFUK&&!cx.days[e].vard.length&&fits(e,v1)){c2.ekMesai.push({m,gun:e,vardiya:v1});added.push(m+' '+fmtDT(cand.D,e*24).slice(0,9)+' sabah');n++;}}}
+      const e=d+1,v1=ilk(e);if(e<UFUK&&v1!=null&&!cx.days[e].vard.length&&fits(e,v1)){c2.ekMesai.push({m,gun:e,vardiya:v1});added.push(m+' '+fmtDT(cand.D,e*24).slice(0,9)+' sabah');n++;}}}
     if(added.length){const p=fill(c2,base,{},Math.min(800,opts.budget||800),fasonM?[{fasonM}]:[]).plan;
     list.push({id:'mesai',ad:'Fazla mesai ve boşluk doldur',ac:`${added.join(', ')} ek vardiya (${cand.D.ayarlar.mesaiUcret==null||cand.D.ayarlar.mesaiUcret===''?'mesai ücreti girilmemiş':cand.D.ayarlar.mesaiUcret+' TL/sa'}); sonra boşluk doldurulur.`,plan:p,st:c2,mesai:added});}}
   list.forEach(x=>{x.st=x.st||cand;x.ev=evaluate(x.plan,x.st,base);});

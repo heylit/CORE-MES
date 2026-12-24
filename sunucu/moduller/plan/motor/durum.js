@@ -157,10 +157,11 @@ function tmIhtiyac(D, p) {
 /* tahmini gelişin tabanı (483/2): plan gününün ilk vardiyasının başı; o gün vardiya yoksa (tatil dahil) sonraki ilk çalışma gününün.
    İki hafta içinde vardiya yoksa 07:00 (planın başlangıç saati). Malzeme planı ekranı aynı tanımla sayar (malzeme kurallar.ts ilkVardiyaBasi). */
 function tmTaban(D) {
-  const vs = Object.fromEntries((D.vardiyalar || []).map(v => [v.id, hm(v.bas)]));
+  const sec = donemSecici(D);
   const tatil = new Set((D.tatiller || []).map(s => Math.floor(parseT(D, s) / 24)));
-  for (let d = 0; d < 14; d++) { if (tatil.has(d)) continue;
-    const bas = ((D.calismaGunleri || {})[wdOf(D, d)] || []).map(id => vs[id]).filter(x => x != null && isFinite(x));
+  for (let d = 0; d < 14; d++) { if (tatil.has(d)) continue; const y = sec(d) || D;
+    const vs = Object.fromEntries((y.vardiyalar || []).map(v => [v.id, hm(v.bas)]));
+    const bas = ((y.calismaGunleri || {})[wdOf(D, d)] || []).map(id => vs[id]).filter(x => x != null && isFinite(x));
     if (bas.length) return d * 24 + Math.min(...bas); }
   return 7;
 }

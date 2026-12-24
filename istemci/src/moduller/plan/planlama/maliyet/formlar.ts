@@ -1,6 +1,6 @@
 import type { PlanlamaCalismasi, PlanVerisi } from '../tipler.ts';
 import {
-  fasonTalasId, gunNo, isoGun, kalemTutari, kgFiyatlari, maliyetSistemi, malzemeler, ML_CINS, ML_FORM, MS_ANAHTAR, sayi, tl, vardiyalar, vardiyaSaati, ymAyar, ekMesailer, normalVardiyadaMi, ekMesaiTezgahiMi, EK_MESAI_KISIYE_YOK,
+  fasonTalasId, gunNo, isoGun, kalemTutari, kgFiyatlari, maliyetSistemi, malzemeler, ML_CINS, ML_FORM, MS_ANAHTAR, sayi, tl, vardiyalar, vardiyaSaati, ymAyar, ekMesailer, normalVardiyadaMi, ekMesaiTezgahiMi, EK_MESAI_KISIYE_YOK, O_GUN_VARDIYA_YOK,
   type FasonIsi, type IsTanimi, type TezgahGideri,
 } from './kurallar.ts';
 import { degisti, metinYaz, sayiAl, type Degerler, type FormTanimi } from './ortak.tsx';
@@ -284,22 +284,24 @@ export function tezBilgiFormu(D: PlanVerisi, yaz: Yaz, tez?: string): FormTanimi
 // ---------- Ek mesai ----------
 export function ekMesaiFormu(c: PlanlamaCalismasi, yaz: Yaz, gun0: number): FormTanimi {
   const D = c.D;
-  const V = vardiyalar(D);
+  // Vardiyalar seçili günün düzenindendir.
+  const gunu = (d: Degerler): number => gunNo(D, d.gun ?? '') ?? gun0;
   return {
     id: 'ekle', ad: 'Ek mesai ekle', simge: 'plus', ne: 'Bir tezgâha belli bir gün ek vardiya açar.',
-    alanlar: () => [
+    alanlar: (d) => [
       { k: 'm', ad: 'Tezgâh', tur: 'secim', zorunlu: true, secenek: D.tezgahlar.filter((t) => ekMesaiTezgahiMi(t.id)).map((t) => ({ deger: t.id, baslik: `${t.id} · ${t.ad ?? ''}` })) },
       { k: 'gun', ad: 'Gün', tur: 'tarih', zorunlu: true },
-      { k: 'vardiya', ad: 'Vardiya', tur: 'secim', zorunlu: true, secenek: V.map((v) => ({ deger: v.id, baslik: `${v.id} · ${v.bas}-${v.bit} (${sayi(vardiyaSaati(D, v.id), 1)} sa)` })) },
+      { k: 'vardiya', ad: 'Vardiya', tur: 'secim', zorunlu: true, secenek: vardiyalar(D, gunu(d)).map((v) => ({ deger: v.id, baslik: `${v.id} · ${v.bas}-${v.bit} (${sayi(vardiyaSaati(D, v.id, gunu(d)), 1)} sa)` })) },
     ],
     adimlar: [{ ad: 'Hangi tezgâh', k: ['m'] }, { ad: 'Ne zaman', ne: 'Ek vardiya o gün seçilen vardiyada tezgâhı, bir operatörü ve bir ayarcıyı açar.', k: ['gun', 'vardiya'] }],
-    ilk: (): Degerler => ({ gun: isoGun(D, gun0 + 5), vardiya: V[0]?.id ?? '' }),
+    ilk: (): Degerler => ({ gun: isoGun(D, gun0 + 5), vardiya: vardiyalar(D, gun0 + 5)[0]?.id ?? '' }),
     kontrol: (d, i) => {
       if (d.m && !ekMesaiTezgahiMi(d.m)) return EK_MESAI_KISIYE_YOK;
       if (i === 0) return null;
       const g = gunNo(D, d.gun ?? '');
       if (g === null || g < 0 || g >= ufukGunu()) return 'Gün plan ufku içinde olmalı.';
       if (ekMesailer(c).some((e) => e.m === d.m && e.gun === g && e.vardiya === d.vardiya)) return 'Bu ek mesai zaten var.';
+      if (d.vardiya && !vardiyalar(D, g).some((v) => v.id === d.vardiya)) return O_GUN_VARDIYA_YOK;
       return d.m && d.vardiya && normalVardiyadaMi(c, d.m, g, d.vardiya) ? 'Tezgâh o gün bu vardiyada zaten çalışıyor; ek mesai yalnız kapalı vardiyaya açılır.' : null;
     },
     sonuc: 'ek vardiya listeye "Elle girildi" olarak eklenir; plan yeniden kurulunca kullanılır.',
