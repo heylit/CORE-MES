@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import type { Emir, SonOlaylarCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { calismaOrani, cerceveKur, ekranda, etiketleriYerlestir, gecisler, gecmisAni, ikizKaydi, ikizPlani, isabet } from './ikiz.ts';
+import { calismaOrani, cerceveKur, ekranda, etiketleriYerlestir, kutuKumeleri, gecisler, gecmisAni, ikizKaydi, ikizPlani, isabet } from './ikiz.ts';
 
 const istasyon = (istasyonId: number, kod: string, x: string, hucre: string) => ({
   istasyonId, kod, ad: `${kod} tezgahı`, tip: 'talasli' as const, aktif: true, x, z: '5.00', donus: '0.0', genislik: '3.00', derinlik: '2.00', hucre,
@@ -130,5 +130,16 @@ describe('dijital ikiz adlari', () => {
     ], 12);
     expect(yer.get('b')).toEqual({ x: 120, y: 124 });
     expect(yer.get('a')).toEqual({ x: 100, y: 76 });
+  });
+
+  it('ATL-47 kutulari binisen nesneler tek ad tasir, kutusu hepsini kapsar', () => {
+    const k = kutuKumeleri([{ ad: 'a', kutu: kutu(100) }, { ad: 'b', kutu: kutu(120) }, { ad: 'c', kutu: kutu(200) }]);
+    expect(k.map((o) => o.uyeler.map((u) => u.ad))).toEqual([['a', 'b'], ['c']]);
+    expect(k[0]?.kutu).toEqual({ x: 110, y: 100, g: 50, d: 30 });
+  });
+
+  it('ATL-47 tuvalin kenarindaki uzun ad kesilmez, iceri cekilir', () => {
+    const yer = (x: number) => etiketleriYerlestir([{ anahtar: 'a', genislik: 200, kutu: kutu(x), zorunlu: false }], 12, 360).get('a')?.x;
+    expect([yer(40), yer(180), yer(340)]).toEqual([100, 180, 260]);
   });
 });
