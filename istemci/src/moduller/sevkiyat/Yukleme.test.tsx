@@ -79,8 +79,8 @@ describe('Sevkiyat ikinci menüsü (4085 a)', () => {
   const gorunen = (islemler: readonly string[]) =>
     menuMaddeleri(ikinciMenuyuSuz(SEVKIYAT_IKINCI_MENU, islemler) ?? { ...SEVKIYAT_IKINCI_MENU, gruplar: [] }).map((m) => m.anahtar);
   it('planlama ve tanımlar sayfayı görene açık; Yükleme yalnız depo çıkışı olana', () => {
-    expect(gorunen(['sayfa.sevkiyat', 'sevkiyat.oku'])).toEqual(['tum-isler', 'gunluk', 'tek-rota', 'noktalar', 'araclar']);
-    expect(gorunen(['sayfa.sevkiyat', 'sevkiyat.oku', 'stok.cikis'])).toEqual(['tum-isler', 'gunluk', 'tek-rota', 'yukleme', 'noktalar', 'araclar']);
+    expect(gorunen(['sayfa.sevkiyat', 'sevkiyat.oku'])).toEqual(['tum-isler', 'gunluk', 'tek-rota', 'noktalar', 'araclar', 'kontrol-listesi']);
+    expect(gorunen(['sayfa.sevkiyat', 'sevkiyat.oku', 'stok.cikis'])).toEqual(['tum-isler', 'gunluk', 'tek-rota', 'yukleme', 'noktalar', 'araclar', 'kontrol-listesi']);
   });
   it('gruplar satın almadaki gibi ayrı: Planlama, Depo, Tanımlar', () => {
     expect(SEVKIYAT_IKINCI_MENU.gruplar.map((g) => g.baslik)).toEqual(['Planlama', 'Depo', 'Tanımlar']);

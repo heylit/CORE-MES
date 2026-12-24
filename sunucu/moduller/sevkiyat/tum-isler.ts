@@ -2,6 +2,8 @@
 // Kalem sevkiyat_bekleyen satırıdır; aday, başka modülde duran ve henüz kalemi olmayan şeydir (yalnız okunur).
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
+import type { Gunluk } from '#cekirdek/gunluk.ts';
+import type { KontrolDoldurma } from '#paylasilan/sozlesme/sevkiyat-kontrol.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { ElleKalemGovdesi, FazlaSevkOnayi, SerbestBirakGovdesi, Tasima, TumIsAsamasi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
@@ -20,6 +22,7 @@ import {
 } from './kurallar.ts';
 import { fazlaSevkDenetle, kalemlerinSatisSatirlari } from './fazla-sevk.ts';
 import { ANA_KALEMI_ACIK, CIKAN_ADET_GEREKLI, FASON_GIDISI_ACIK, gidisYeri, UST_KAYIT_KALEMI, UST_KAYIT_PARTISIZ, ustKayitBirakildi } from './kurallar.ts';
+import { kontrolKalemCikisi, kontrolKalemGeriAlindi } from './kontrol-listesi.ts';
 import * as sorgu from './sorgular.ts';
 import { satisFazlalari } from './fazla.ts';
 import { urunKalemiSiparisleri } from './urun-musterisi.ts';
@@ -621,7 +624,7 @@ export const hareketsizFasonAdimi = (db: Db, id: number): Promise<number | null>
 // 4935: sipariş kaleminde kalan için kayıt açılmaz, kalem küçülünce siparişin kalanı kendiliğinden yeniden aday olur.
 // 4819: siparişten fazla sevk çıkan adetle denetlenir; araçla giden kalem de, çünkü erken bırakılanın adedi işe girdikten sonra belli olur.
 // Adedi bilinmeden çıkan ürün emir bitince bütün sağlamı alır ve fazlası hiç sorulmazdı; siparişe bağlıysa adet istenir.
-export async function depoCikisiYaz(db: Db, kisiId: number, id: number, cikan: string | null = null, fazlaOnayi?: FazlaSevkOnayi): Promise<void> {
+export async function depoCikisiYaz(db: Db, kisiId: number, id: number, cikan: string | null = null, fazlaOnayi?: FazlaSevkOnayi, kontrol?: KontrolDoldurma, gunluk?: Gunluk): Promise<void> {
   const k = await depoKalemiAl(db, id, 'cikis');
   if (k.kaynak === 'urun' && k.adet === null && cikan === null && (await kalemlerinSatisSatirlari(db, [id])).length > 0) throw dogrulama(CIKAN_ADET_GEREKLI, 'adet');
   if (k.kaynak === 'urun' && cikan !== null) {
@@ -632,6 +635,7 @@ export async function depoCikisiYaz(db: Db, kisiId: number, id: number, cikan: s
   if (k.kaynak === 'siparis' && cikan !== null) await sorgu.kalemAdediYaz(db, id, cikan);
   await sorgu.depoYaz(db, id, kisiId, null, true);
   await fazlaSevkDenetle(db, kisiId, [id], fazlaOnayi);
+  await kontrolKalemCikisi(db, kisiId, id, kontrol, gunluk);
 }
 // 4726: çıkmış kalemin fazla yazılmış adedi stoktan çıkana iner; emrin yazılmamış kalan yükü sevke döner (4695 kuralı, urunKalemiFarki). Emri çağıran kilitler.
 export const cikmisUrunKalemleri = (db: Db, emirIdleri: readonly number[] | null = null): Promise<sorgu.EmirUrunKalemi[]> => sorgu.cikmisUrunKalemleri(db, emirIdleri);
@@ -653,6 +657,7 @@ export async function depoCikisiniGeriAl(db: Db, id: number): Promise<DepoKalemi
   const ihlal = depoGeriAlIhlali({ yon: k.yon, depoTamam: k.depoZamani !== null }, donus !== undefined && (donus.depoZamani !== null || donus.kabulAdet !== null));
   if (ihlal) throw cakisma(ihlal);
   await sorgu.depoGeriAl(db, id);
+  await kontrolKalemGeriAlindi(db, id);
   if (k.kaynak === 'urun' && k.uretimEmriId !== null && (await uretimEmriOzeti(db, k.uretimEmriId))?.durum !== 'bitti') await sorgu.kalemAdediYaz(db, id, null);
   return depoKalemi(k, { gidecek: null });
 }

@@ -13,6 +13,8 @@ import { fazlaAyrintisiCevabi, satisFazlaDogruGovdesi, satisFazlaSorgusu } from 
 import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { aracMaliyetsiz, DEPO_SERBEST_ISLEMI, gunPlaniMaliyetsiz, korunanOranlar, MALIYET_OKUMA, SERBEST_BIRAKMA_ISLEMLERI, tekRotaMaliyetsiz } from './kurallar.ts';
 import { kisiselVeriAnahtari } from './kimlik-sifre.ts';
+import { eksikListelerCevabi, kontrolKaydedildiCevabi, kontrolKaydiGovdesi, kontrolListesiCevabi, kontrolListesiSorgusu, kontrolMaddeleriCevabi, kontrolMaddeleriGovdesi, kontrolMaddeleriSorgusu } from '#paylasilan/sozlesme/sevkiyat-kontrol.ts';
+import * as kontrol from './kontrol-listesi.ts';
 import * as servis from './servis.ts';
 import type { HaritaKaynagi } from './servis.ts';
 import * as tumIsler from './tum-isler.ts';
@@ -192,8 +194,25 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     }),
 
     uc({
-      yontem: 'POST', yol: '/sevkiyat/isler/:id/durum', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, parametre: idParametresi, govde: isDurumuGovdesi, cevap: isCevabi,
-      isle: ({ db, parametre, govde, kullanici }) => servis.isDurumuDegistir(db, parametre.id, govde, kullanici.id),
+      yontem: 'POST', yol: '/sevkiyat/isler/:id/durum', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: idParametresi, govde: isDurumuGovdesi, cevap: isCevabi,
+      isle: ({ db, parametre, govde, kullanici, gunluk }) => servis.isDurumuDegistir(db, parametre.id, govde, kullanici.id, gunluk),
+    }),
+
+    // ---------- kontrol listesi (4935, SVK-6 a) ----------
+    uc({
+      yontem: 'GET', yol: '/sevkiyat/kontrol-listesi', yetki: 'sevkiyat.oku', sorgu: kontrolListesiSorgusu, cevap: kontrolListesiCevabi,
+      isle: ({ db, sorgu }) => kontrol.kontrolListesi(db, sorgu),
+    }),
+    uc({ yontem: 'GET', yol: '/sevkiyat/kontrol-listesi/eksikler', yetki: 'sevkiyat.oku', cevap: eksikListelerCevabi, isle: ({ db }) => kontrol.eksikListeler(db) }),
+    // Listeyi durakta teslimi yazan (sevkiyat.is-yaz) ya da kapıdan malı veren depocu (stok.cikis) doldurur.
+    uc({
+      yontem: 'POST', yol: '/sevkiyat/kontrol-listesi', yetki: { biri: ['sevkiyat.is-yaz', 'stok.cikis'] }, tekrarKorumali: true, kilitlenmedeYinele: true, govde: kontrolKaydiGovdesi, cevap: kontrolKaydedildiCevabi,
+      isle: async ({ db, kullanici, govde, gunluk }) => { await kontrol.kontrolKaydet(db, kullanici.id, govde, gunluk); return { kaydedildi: true as const }; },
+    }),
+    uc({ yontem: 'GET', yol: '/sevkiyat/kontrol-maddeleri', yetki: { biri: ['sevkiyat.oku', 'stok.cikis'] }, sorgu: kontrolMaddeleriSorgusu, cevap: kontrolMaddeleriCevabi, isle: ({ db, sorgu }) => kontrol.kontrolMaddeleri(db, sorgu.kalemId) }),
+    uc({
+      yontem: 'PUT', yol: '/sevkiyat/kontrol-maddeleri', yetki: 'sevkiyat.tanim-yaz', govde: kontrolMaddeleriGovdesi, cevap: kontrolMaddeleriCevabi,
+      isle: ({ db, kullanici, govde }) => kontrol.kontrolMaddeleriniKaydet(db, kullanici.id, govde),
     }),
 
     uc({ yontem: 'GET', yol: '/sevkiyat/ozet', yetki: 'sevkiyat.oku', cevap: ozetCevabi, isle: ({ db }) => servis.ozet(db) }),

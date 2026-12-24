@@ -301,7 +301,7 @@ export const uclar = [
   // Depo sevk (944, 962 a): sevkiyatın tetiklediği gidişin son çıkışı; gelişler mal kabul satırıyla (sevkKalemiId) kapanır.
   uc({ yontem: 'GET', yol: '/stok/depo-sevk', yetki: { biri: ['stok.cikis', 'stok.giris'] }, cevap: depoSevkCevabi, isle: ({ db }) => s.depoSevkListesi(db) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-sevk/:id/cikis', yetki: 'stok.cikis', parametre: kimlikParametresi, govde: depoCikisGovdesi, cevap: depoCikisCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => s.depoCikisiYap(db, kullanici.id, parametre.id, govde) }),
+    isle: ({ db, kullanici, parametre, govde, gunluk }) => s.depoCikisiYap(db, kullanici.id, parametre.id, govde, gunluk) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-sevk/:id/geri-al', yetki: 'stok.geri-al', parametre: kimlikParametresi, cevap: depoCikisCevabi, isle: ({ db, kullanici, parametre }) => s.depoCikisiniGeriAlYap(db, kullanici.id, parametre.id) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/sayim', yetki: 'stok.sayim', govde: sayimGovdesi, cevap: sayimCevabi, isle: ({ db, kullanici, govde, gunluk }) => s.sayimYap(db, kullanici, govde, gunluk) }),
   // Sayım farkı onayı (1279 a, 1691 teyit): sayan görür, onay yetkilisi onaylar ya da reddeder (`stok.sayim-dort-goz` açıkken
