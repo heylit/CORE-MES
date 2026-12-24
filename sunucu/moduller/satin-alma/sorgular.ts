@@ -325,12 +325,44 @@ export function siparisYolSatirlari(db: Db, f: YolFiltresi): Promise<YolSatiri[]
   );
 }
 
+// 4947: onaylanmış, siparişi verilmemiş kararın satırları, sipariş verilseydi açılacak miktar ve tutarla. `varsay` talebi, onay kaydı henüz
+// yazılmamışken de onaylı sayılır. Onay kur kilidinden sonra değilse geçersizdir (kararGecerliOnayliMi).
+export interface OnayliTalepSatiri extends YolSatiri { kur: string | null; termin: string | null }
+export const onayliTalepSatirlari = (db: Db, varsay: string | null, bugun: string): Promise<OnayliTalepSatiri[]> => db.sorgu<OnayliTalepSatiri>(
+  `SELECT -row_number() OVER (ORDER BY t.id, q.id, k.id)::int AS "satirId", k.ad AS "kalemAdi", k.birim, t.id AS "talepId", q.id AS "teklifId", q.para_birimi::text AS "paraBirimi",
+          (m.miktar * ${etkin('f', 'm.miktar')} * (1 - COALESCE(f.iskonto_yuzdesi, 0) / 100) * (1 - q.iskonto_yuzdesi / 100))::text AS mal,
+          m.miktar::text AS miktar, '0' AS teslim, coalesce(f.alternatif_kart_no, c.malzeme_no) AS "malzemeNo", k.is_emri_id IS NOT NULL AS fason,
+          ${KALEM_EMRI} AS "emirId", t.proje_id AS "projeId", (CASE WHEN q.nakliye_dahil THEN 0 ELSE q.nakliye END + q.diger_masraf)::text AS masraf,
+          coalesce(kt.birim, t.birim) AS "talepBirimi", coalesce(kt.kategori, t.kategori) AS "talepKategorisi",
+          coalesce(sk.kur, q.kur)::text AS kur, to_char(coalesce($2::date + coalesce(f.termin_gun, q.termin_gun), ${KALEM_TERMINI}), 'YYYY-MM-DD') AS termin
+     FROM satin_alma_talep t
+     JOIN satin_alma_karar r ON r.talep_id = t.id
+     JOIN satin_alma_teklif_satiri f ON f.talep_id = t.id
+     JOIN satin_alma_teklif q ON q.talep_id = t.id AND q.id = f.teklif_id
+     JOIN satin_alma_talep_kalemi k ON k.talep_id = t.id AND k.id = f.kalem_id AND k.miktar IS NOT NULL
+     LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+     LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
+     LEFT JOIN satin_alma_sabit_kur sk ON sk.talep_id = t.id AND sk.para_birimi = q.para_birimi
+     CROSS JOIN LATERAL (SELECT greatest(k.miktar, f.en_az_miktar) AS miktar) m
+     LEFT JOIN LATERAL (SELECT o.sonuc, o.zaman FROM satin_alma_onay o WHERE o.talep_id = t.id ORDER BY o.zaman DESC, o.id DESC LIMIT 1) son ON true
+    WHERE t.durum = 'onayda' AND t.birlesen_talep_id IS NULL
+      AND (CASE r.mod WHEN 'tek' THEN r.teklif_id = q.id
+           ELSE EXISTS (SELECT 1 FROM satin_alma_karar_kalemi b WHERE b.talep_id = t.id AND b.kalem_id = k.id AND b.teklif_id = q.id) END)
+      AND (t.id = $1 OR (son.sonuc = 'onay' AND (r.kur_kilidi IS NULL OR son.zaman >= r.kur_kilidi)))
+    ORDER BY t.id, q.id, k.id`, [varsay, bugun]);
+
+// 4947: bütçeden alım onayının dayanağı (yalnız eklenir).
+export const onayButcesiEkle = (db: Db, g: { talepId: string; kisiId: number; vekaletId: number | null; islem: string; yil: number; butceSurumNo: number; birimNo: number | null; kalem: string | null; durum: string; butce: string | null; kalan: string | null; artis: string | null; kursuz: number }) => db.sorgu(
+  `INSERT INTO satin_alma_onay_butcesi (talep_id, kisi_id, vekalet_id, islem, yil, butce_surum_no, birim_no, kalem, durum, butce, kalan, artis, kursuz)
+   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+  [g.talepId, g.kisiId, g.vekaletId, g.islem, g.yil, g.butceSurumNo, g.birimNo, g.kalem, g.durum, g.butce, g.kalan, g.artis, g.kursuz]);
+
 // 4947: verilmiş siparişler ve satırlarının termini; kur siparişin sabit kuru, yoksa teklifin kendi gününün kurudur (T1).
 export interface VerilmisSiparis {
   talepId: string; teklifId: string; no: string; firmaId: number | null; paraBirimi: string; kur: string | null; kapali: boolean;
   terminler: Record<string, string | null>; sonTeslimler: Record<string, string | null>;
 }
-export const verilmisSiparisler = (db: Db): Promise<VerilmisSiparis[]> => db.sorgu<VerilmisSiparis>(
+export const verilmisSiparisler = (db: Db, talepId: string | null = null): Promise<VerilmisSiparis[]> => db.sorgu<VerilmisSiparis>(
   `SELECT p.talep_id AS "talepId", p.teklif_id AS "teklifId", coalesce(p.no, p.siparis_no) AS no, q.firma_id AS "firmaId", q.para_birimi::text AS "paraBirimi",
           coalesce(sk.kur, q.kur)::text AS kur, p.logo_kapatma_durumu IS NOT NULL AS kapali,
           json_object_agg(s.id, to_char(${SIPARIS_SATIRI_TERMINI}, 'YYYY-MM-DD')) AS terminler,
@@ -340,8 +372,9 @@ export const verilmisSiparisler = (db: Db): Promise<VerilmisSiparis[]> => db.sor
      JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id
      JOIN satin_alma_siparis_satiri s ON s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id
      LEFT JOIN satin_alma_sabit_kur sk ON sk.talep_id = p.talep_id AND sk.para_birimi = q.para_birimi
+    WHERE $1::uuid IS NULL OR p.talep_id = $1
     GROUP BY p.talep_id, p.teklif_id, p.no, p.siparis_no, q.firma_id, q.para_birimi, sk.kur, q.kur, p.logo_kapatma_durumu
-    ORDER BY p.talep_id, p.teklif_id`);
+    ORDER BY p.talep_id, p.teklif_id`, [talepId]);
 
 // 2642 b: belgelerin eşlemeleri (kaldırılmışlar dahil; sürüm onlarla hesaplanır). Satırın siparişi okunur: belgenin güncel siparişiyle
 // karşılaştırılır (Veri 1). Satır silinemez (RESTRICT), iç birleştirme.
