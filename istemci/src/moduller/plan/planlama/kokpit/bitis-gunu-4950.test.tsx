@@ -3,6 +3,7 @@ import { cleanup, render } from '@testing-library/react';
 import { AdimPanosu } from './AdimPanosu.tsx';
 import { EmirAdimlari } from './Yerlestirme.tsx';
 import type { KokpitEmri, KokpitIsi, KokpitModeli } from './kurallar.ts';
+import { tasimaTahmini } from './pano.ts';
 import { siraKartlari } from './yerlestirme.ts';
 
 afterEach(() => { cleanup(); });
@@ -24,6 +25,21 @@ describe('bitiş günü (4950 PL-5)', () => {
     };
     expect(satir(13)).toContain('10:00 – 13:00');
     expect(satir(59)).toContain('– 03.01 Pzt 11:00');
+  });
+
+  it('yan panelde adımın, önceki ve sonraki adımın günü; sürüklerken yeni yerin günü', () => {
+    const once = { ...is, id: '1.05', ad: 'Kesim', S: 1, C: 9 }, orta = { ...is, S: 34, C: 59 }, sonra = { ...is, id: '1.20', ad: 'Freze', S: 82, C: 85 };
+    const uclu: KokpitEmri = { ...e, bitis: 85, adimlar: [once, orta, sonra].map((a) => ({ id: a.id, ad: a.ad, adaylar: ['T1'] })) };
+    const m: KokpitModeli = { ...model(orta), isler: { '1.05': once, '1.10': orta, '1.20': sonra }, emirler: [uclu] };
+    const yazi = (ad: string): string => document.querySelector(`[data-pano="${ad}"]`)?.textContent ?? '';
+    const { unmount } = render(<AdimPanosu kip="kenar" m={m} e={uclu} x={orta} zaman={zaman} />);
+    expect(yazi('zaman')).toContain('02.01 Pzt 10:00 – 03.01 Pzt 11:00');
+    expect(yazi('etki')).toContain("Kesim 01.01 Pzt 09:00'de biter");
+    expect(yazi('etki')).toContain("Freze 04.01 Pzt 10:00'de başlar");
+    unmount();
+    const tahmin = tasimaTahmini(m, uclu, orta, 'T1', 40, zaman);
+    render(<AdimPanosu kip="surukle" m={m} e={uclu} x={orta} zaman={zaman} hedef={{ tezgah: 'T1', S: 40, tahmin, etki: '', dogrulandi: false, neden: null }} />);
+    expect(yazi('zaman')).toContain('02.01 Pzt 16:00 – 03.01 Pzt 17:00');
   });
 
   it('emrin adım listesi', () => {
