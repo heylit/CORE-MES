@@ -291,15 +291,20 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     fireEvent.click(within(onay).getByRole('button', { name: 'Yayınla' }));
     await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea/7/yayinla'); });
     expect(yollar.govdeler[0]).toEqual({ surum: 4, bosOperasyonlar: [{ opNo: 20, gerekce: 'ORN yalnız taşıma' }] });
+    await vi.waitFor(() => { expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /OP 20 · Freze/ }).value, 'yayından sonra yazılan silinir').toBe(''); });
   });
 
   it('son yayının gerekçesi yeni yayında hazır gelir; okuyan rol alanı görmez (4967 PR-1)', async () => {
-    const pfmea = { ...dolu.pfmea!, satirlar: [{ ...zincir, gerekce: 'ORN gerekçe' }], bosOperasyonlar: [{ opNo: 20, gerekce: 'ORN önceki neden' }] };
-    sunucuKur({ ...dolu, pfmea });
+    const pfmea = { ...dolu.pfmea!, satirlar: [{ ...zincir, gerekce: 'ORN gerekçe' }], bosOperasyonlar: [{ opNo: 10, gerekce: 'ORN eski neden' }, { opNo: 20, gerekce: 'ORN önceki neden' }] };
+    const yollar = sunucuKur({ ...dolu, pfmea });
     cizdir();
     fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
     expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: /OP 20 · Freze/ })).value).toBe('ORN önceki neden');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Rev 1 olarak yayınla' }).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Rev 1 olarak yayınla' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'PFMEA Rev 1 yayınla' })).getByRole('button', { name: 'Yayınla' }));
+    await vi.waitFor(() => { expect(yollar.govdeler).toHaveLength(1); });
+    expect(yollar.govdeler[0], 'zinciri sonradan yazılan OP 10 gerekçesiz gider').toMatchObject({ bosOperasyonlar: [{ opNo: 20, gerekce: 'ORN önceki neden' }] });
     cleanup();
     islemler.liste = ['proses.oku'];
     sunucuKur({ ...dolu, pfmea });
@@ -316,6 +321,7 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Yayınla' }));
     expect(await screen.findByText('Şimdiki sürüm Rev 1 olarak yayında.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Rev 2 olarak yayınla' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('textbox', { name: /neden hata zinciri yok/ }), 'yayında olan sürüme gerekçe sorulmaz').toBeNull();
     cleanup();
     islemler.liste = ['proses.oku'];
     sunucuKur({ ...dolu, pfmea: { ...dolu.pfmea!, yayinlar } });
