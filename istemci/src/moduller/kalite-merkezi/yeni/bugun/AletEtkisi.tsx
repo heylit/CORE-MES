@@ -21,7 +21,10 @@ export const etkiOzeti = (e: Pick<KmAletEtkisi, 'olcum' | 'aletsiz' | 'oncekiKar
   if (e.olcum > 0) return `${e.oncekiKarar === null ? '' : 'Karardan sonra '}${String(e.olcum)} ölçüm etkilendi`;
   return `Aleti yazılmamış ${String(e.aletsiz)} ölçüm`;
 };
-export const etkiAraligi = (e: Pick<KmAletEtkisi, 'tarih' | 'oncekiUygun'>): string => (e.oncekiUygun === null ? `${trd(e.tarih)} ve öncesi, daha önce uygun kaydı yok` : `${trd(e.oncekiUygun)} – ${trd(e.tarih)}`);
+export const etkiAraligi = (e: Pick<KmAletEtkisi, 'oncekiUygun' | 'sonrakiUygun'>): string => {
+  const son = e.sonrakiUygun === null ? 'bugün' : trd(e.sonrakiUygun);
+  return e.oncekiUygun === null ? `${son} ve öncesi, daha önce uygun kaydı yok` : `${trd(e.oncekiUygun)} – ${son}`;
+};
 
 // Gerekçe listelerin altındadır: uzun liste kısa açılır ki kutuya kaydırmadan yaklaşılsın. Sunucu sınır dışı olanları önce verir.
 const ILK_GOSTERILEN = 10;
@@ -79,9 +82,9 @@ export function AletEtkisiPaneli({ etki: satir, kapatabilir, kapat, bitti }: Pan
         acik tur="yan" baslik={`Uygunsuz alet · ${aletMetni(e)}`} kapat={() => { if (!yaz.isPending) cikis.kapat(); }}
         alt={veri !== undefined && kapatabilir && (
           <>
-            <p className="tc-km1-panel-alt-metin" role="status">{gerekce.trim() === '' ? 'Ne yapıldığını yazın.' : 'Ölçümler değişmez, parça ayrılmaz; sonra gelen ölçüm işi yeniden açar.'}</p>
+            <p className="tc-km1-panel-alt-metin" role="status">{gerekce.trim() === '' ? 'Ne yapıldığını yazın.' : 'Ölçümler değişmez, parça ayrılmaz; bu aletle gelen yeni ölçüm işi yeniden açar.'}</p>
             <Dugme tur="birincil" disabled={gerekce.trim() === '' || kilitli} yukleniyor={yaz.isPending}
-              onClick={() => { if (tek.al()) yaz.mutate({ sonOlcumId: e.sonOlcumId, gerekce: gerekce.trim() }); }}>Değerlendirildi</Dugme>
+              onClick={() => { if (tek.al()) yaz.mutate({ sonOlcumId: e.sonOlcumId, oncekiUygun: e.oncekiUygun, gerekce: gerekce.trim() }); }}>Değerlendirildi</Dugme>
           </>
         )}
       >

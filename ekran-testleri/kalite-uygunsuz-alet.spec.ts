@@ -3,7 +3,7 @@ import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 // 4877 D3a: kalibrasyonu uygunsuz çıkan aletin ölçümleri Kalite işleri listesindedir ve gerekçeyle kapanır; ölçüm panelinde alet seçilir.
 // Cevaplar sahte ve sentetiktir; gerçek uçlar sunucu testindedir (kalite-merkezi/alet-etkisi).
 const ETKI = {
-  kayitId: 9, aletId: 3, aletNo: 'ORN-KMP-03', aletTuru: 'Kumpas', tarih: '2026-12-20', oncekiUygun: '2026-06-10', olcum: 3, aletsiz: 1, izsiz: 4, sonOlcumId: 77, oncekiKarar: null,
+  kayitId: 9, aletId: 3, aletNo: 'ORN-KMP-03', aletTuru: 'Kumpas', tarih: '2026-12-20', oncekiUygun: '2026-06-10', sonrakiUygun: null, olcum: 3, aletsiz: 1, izsiz: 4, sonOlcumId: 77, oncekiKarar: null,
 };
 const olcum = (id: number, aletli: boolean, deger: string, uygun = true) => ({
   id, aletli, emirNo: 'ORN-UE-0207', parcaNo: 'ORN-KVN-52', balonNo: id - 70, nominal: 'Ø52 H7', deger, nitel: null, uygun, kaynak: 'operator', kisi: 'Deneme Operatör', zaman: '2026-12-04T06:40:00.000Z',
@@ -49,7 +49,7 @@ for (const buyuk of [false, true]) {
     // Sıradaki iş ölçümdür; önceki işin sonucu içinde yazar.
     const olc = page.getByRole('dialog', { name: 'Ölçüm · ORN-UE-0208 · Op 20' });
     await expect(olc.getByText('Kumpas ORN-KMP-03: ölçümler değerlendirildi')).toBeVisible();
-    expect(kapatilan).toEqual([{ sonOlcumId: 77, gerekce: 'Parçalar başka aletle yeniden ölçüldü' }]);
+    expect(kapatilan).toEqual([{ sonOlcumId: 77, oncekiUygun: '2026-06-10', gerekce: 'Parçalar başka aletle yeniden ölçüldü' }]);
     await olc.getByRole('combobox', { name: /Ölçü aleti/ }).selectOption({ label: 'ORN-KMP-04 · Kumpas' });
     await olc.getByRole('button', { name: 'Ölç', exact: true }).click();
     await olc.getByLabel('Ölçülen değer').fill('10,01');

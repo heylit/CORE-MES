@@ -1,6 +1,6 @@
 // kayitAramaKaynaklari (1243): genel aramanın ölçü aleti kaynağı; okuma işlemini çekirdek denetler (paylasilan/kayit-aramasi.ts).
 // takvimKayitlari (891): vadesi aralıktaki kullanımdaki aletler; yetki denetlemez, çağıran kalibrasyon.oku'yu denetler.
-// uygunsuzKayitlar (4877): iptal edilmemiş uygunsuz sonuçlar ve her birinden önceki son uygun gün; Kalite Merkezi etkilenen ölçümleri bulur.
+// uygunsuzKayitlar (4877): iptal edilmemiş uygunsuz sonuçlar ve her birinden önceki son ve sonraki ilk uygun gün; Kalite Merkezi etkilenen ölçümleri bulur.
 export {
   aktifTurler as aletTurleri,
   aletKimlikleri,

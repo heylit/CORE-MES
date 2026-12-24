@@ -13,11 +13,13 @@ CREATE INDEX kalite_merkezi_olcum_olcu_aleti_idx ON kalite_merkezi_olcum (olcu_a
 CREATE INDEX kalite_merkezi_olcum_aletsiz_idx ON kalite_merkezi_olcum (zaman) WHERE olcu_aleti_id IS NULL;
 
 -- Kalitenin, uygunsuz çıkan aletin ölçümleri için verdiği karar. `son_olcum_id` kararı verenin gördüğü son ölçümdür: sonra gelen ölçüm işi
--- yeniden açar. Kalibrasyon kaydı iptal edilirse karar geçmişte kalır.
+-- yeniden açar. `onceki_uygun` kararın gördüğü aralığın başıdır, boşsa aralığın başı yoktu ve bütün geçmiş görülmüştür; aralık sonradan bundan
+-- geriye uzarsa eklenen ölçümler yeniden iş olur. Kalibrasyon kaydı iptal edilirse karar geçmişte kalır.
 CREATE TABLE kalite_merkezi_alet_etkisi_karari (
   id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   kalibrasyon_kaydi_id int NOT NULL CONSTRAINT kalite_merkezi_alet_etkisi_karari_kayit REFERENCES kalibrasyon_kaydi (id),
   son_olcum_id bigint NOT NULL CONSTRAINT kalite_merkezi_alet_etkisi_karari_olcum REFERENCES kalite_merkezi_olcum (id),
+  onceki_uygun date,
   gerekce text NOT NULL CONSTRAINT kalite_merkezi_alet_etkisi_karari_gerekce CHECK (btrim(gerekce) <> '' AND length(gerekce) <= 500),
   kisi_id int NOT NULL REFERENCES kisi,
   zaman timestamptz NOT NULL DEFAULT now(),

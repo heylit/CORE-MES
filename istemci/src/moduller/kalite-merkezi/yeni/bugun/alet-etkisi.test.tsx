@@ -12,7 +12,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstub
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 const ETKI: KmAletEtkisi = {
-  kayitId: 9, aletId: 3, aletNo: 'ORN-KMP-03', aletTuru: 'Kumpas', tarih: '2026-03-01', oncekiUygun: '2026-01-10', olcum: 2, aletsiz: 1, izsiz: 4, sonOlcumId: 77, oncekiKarar: null,
+  kayitId: 9, aletId: 3, aletNo: 'ORN-KMP-03', aletTuru: 'Kumpas', tarih: '2026-03-01', oncekiUygun: '2026-01-10', sonrakiUygun: null, olcum: 2, aletsiz: 1, izsiz: 4, sonOlcumId: 77, oncekiKarar: null,
 };
 const olcum = (id: number, aletli: boolean, ek: Partial<KmAletEtkisiOlcumu> = {}): KmAletEtkisiOlcumu => ({
   id, aletli, emirNo: 'ORN-UE-0007', parcaNo: 'ORN-P-01', balonNo: id, nominal: 'Ø10', deger: '10.01', nitel: null, uygun: true, kaynak: 'operator', kisi: 'Deneme Operatör', zaman: '2026-02-04T06:40:00Z', ...ek,
@@ -37,7 +37,9 @@ describe('uygunsuz çıkan aletin ölçümleri', () => {
     expect(etkiOzeti(ETKI)).toBe('2 ölçüm etkilendi');
     expect(etkiOzeti({ ...ETKI, olcum: 0 })).toBe('Aleti yazılmamış 1 ölçüm');
     expect(etkiOzeti({ ...ETKI, oncekiKarar: { gerekce: 'x', kisi: null, zaman: '2026-03-02T06:00:00Z' } })).toBe('Karardan sonra 2 ölçüm etkilendi');
-    expect(etkiAraligi({ ...ETKI, oncekiUygun: null })).toMatch(/ve öncesi, daha önce uygun kaydı yok$/);
+    expect(etkiAraligi(ETKI)).toBe('10.01.2026 – bugün');
+    expect(etkiAraligi({ ...ETKI, sonrakiUygun: '2026-03-03' })).toBe('10.01.2026 – 03.03.2026');
+    expect(etkiAraligi({ ...ETKI, oncekiUygun: null })).toBe('bugün ve öncesi, daha önce uygun kaydı yok');
   });
 
   it('satır listede; panel iki ölçüm grubunu ayrı gösterir; gerekçesiz kapanmaz, görülen son ölçümle kapanır', async () => {
@@ -55,7 +57,7 @@ describe('uygunsuz çıkan aletin ölçümleri', () => {
     fireEvent.click(p.getByRole('button', { name: 'Değerlendirildi' }));
     expect(await screen.findByText('Kumpas ORN-KMP-03: ölçümler değerlendirildi. Burada bitirilecek başka iş kalmadı.')).toBeTruthy();
     const istek = s.fetch.mock.calls.find(([a]) => String(a).endsWith('/kapat'))![1] as RequestInit;
-    expect(JSON.parse(String(istek.body))).toEqual({ sonOlcumId: 77, gerekce: 'Yeniden ölçüldü' });
+    expect(JSON.parse(String(istek.body))).toEqual({ sonOlcumId: 77, oncekiUygun: '2026-01-10', gerekce: 'Yeniden ölçüldü' });
     expect(new Headers(istek.headers).get('istek-kimligi')).toBeTruthy();
     expect(screen.queryByText('Kumpas ORN-KMP-03')).toBeNull();
   });

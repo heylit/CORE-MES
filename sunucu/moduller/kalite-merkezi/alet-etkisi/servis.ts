@@ -8,6 +8,7 @@ import { uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import * as sorgular from './sorgular.ts';
 
 export const ETKI_BITTI = 'Bu iş bitti: kararı verilmiş ya da kalibrasyon kaydı iptal edilmiş.';
+export const ARALIK_DEGISTI = 'Aletin kalibrasyon kayıtları değişti, ölçüm aralığı artık farklı. Listeye yeniden bakın.';
 const OLCUM_SINIRI = 500;
 
 async function etkileriKur(db: Db, kayitlar: readonly UygunsuzKayit[]): Promise<KmAletEtkisi[]> {
@@ -19,7 +20,7 @@ async function etkileriKur(db: Db, kayitlar: readonly UygunsuzKayit[]): Promise<
     // Etkilenen ölçümü olmayan kayıt iş değildir; yalnız izden önceki ölçümler de iş açmaz.
     if (s === undefined || s.sonOlcumId === null) return [];
     return [{
-      kayitId: k.kayitId, aletId: k.aletId, aletNo: k.aletNo, aletTuru: k.aletTuru, tarih: k.tarih, oncekiUygun: k.oncekiUygun,
+      kayitId: k.kayitId, aletId: k.aletId, aletNo: k.aletNo, aletTuru: k.aletTuru, tarih: k.tarih, oncekiUygun: k.oncekiUygun, sonrakiUygun: k.sonrakiUygun,
       olcum: s.olcum, aletsiz: s.aletsiz, izsiz: s.izsiz, sonOlcumId: s.sonOlcumId,
       oncekiKarar: s.gerekce === null || s.zaman === null ? null : { gerekce: s.gerekce, kisi: s.kisiId === null ? null : adlar.get(s.kisiId) ?? null, zaman: s.zaman },
     }];
@@ -53,12 +54,13 @@ export async function aletEtkisi(db: Db, kayitId: number): Promise<KmAletEtkisiC
   };
 }
 
-// Karar yalnız kişinin gördüğü son ölçüme kadar geçer. Kalibrasyon kaydının aleti kilitlenir: kaydın iptali ve ikinci karar sırayla işlenir.
-export async function aletEtkisiniKapat(db: Db, kisiId: number, kayitId: number, g: { sonOlcumId: number; gerekce: string }): Promise<{ tamam: true }> {
+// Karar yalnız kişinin gördüğü aralığa ve son ölçüme kadar geçer. Kalibrasyon kaydının aleti kilitlenir: kaydın iptali ve ikinci karar sırayla işlenir.
+export async function aletEtkisiniKapat(db: Db, kisiId: number, kayitId: number, g: { sonOlcumId: number; oncekiUygun: string | null; gerekce: string }): Promise<{ tamam: true }> {
   await uygunsuzKaydiKilitle(db, kayitId);
   const [kayit] = await uygunsuzKayitlar(db, kayitId);
   const [etki] = kayit === undefined ? [] : await etkileriKur(db, [kayit]);
   if (kayit === undefined || etki === undefined) throw cakisma(ETKI_BITTI);
+  if (kayit.oncekiUygun !== g.oncekiUygun) throw cakisma(ARALIK_DEGISTI);
   if (!(await sorgular.olcumEtkidenMi(db, kayit, g.sonOlcumId)) || !(await sorgular.kararEkle(db, { kayitId, ...g, kisiId }))) throw cakisma(ETKI_BITTI);
   return { tamam: true };
 }

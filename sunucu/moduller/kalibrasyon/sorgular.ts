@@ -171,12 +171,13 @@ export async function iptalEdilenUygunsuzVarMi(db: Db, aletId: number): Promise<
   )) !== null;
 }
 
-export interface UygunsuzKayit { kayitId: number; aletId: number; aletNo: string; aletTuru: string; tarih: string; oncekiUygun: string | null }
+export interface UygunsuzKayit { kayitId: number; aletId: number; aletNo: string; aletTuru: string; tarih: string; oncekiUygun: string | null; sonrakiUygun: string | null }
+const UYGUN_GUN = (gun: 'min' | 'max', yon: '<' | '>') => `(SELECT ${gun}(u.tarih) FROM kalibrasyon_kaydi u WHERE u.alet_id = k.alet_id AND u.sonuc = 'uygun' AND (u.tarih, u.id) ${yon} (k.tarih, k.id)
+              AND NOT EXISTS (SELECT 1 FROM kalibrasyon_kaydi_iptal i WHERE i.kayit_id = u.id))::text`;
 export function uygunsuzKayitlariGetir(db: Db, kayitId: number | null): Promise<UygunsuzKayit[]> {
   return db.sorgu(
     `SELECT k.id AS "kayitId", a.id AS "aletId", a.no AS "aletNo", t.ad AS "aletTuru", k.tarih::text AS tarih,
-            (SELECT max(u.tarih) FROM kalibrasyon_kaydi u WHERE u.alet_id = k.alet_id AND u.sonuc = 'uygun' AND (u.tarih, u.id) < (k.tarih, k.id)
-              AND NOT EXISTS (SELECT 1 FROM kalibrasyon_kaydi_iptal i WHERE i.kayit_id = u.id))::text AS "oncekiUygun"
+            ${UYGUN_GUN('max', '<')} AS "oncekiUygun", ${UYGUN_GUN('min', '>')} AS "sonrakiUygun"
        FROM kalibrasyon_kaydi k JOIN olcu_aleti a ON a.id = k.alet_id JOIN olcu_aleti_turu t ON t.id = a.tur_id
       WHERE k.sonuc = 'uygunsuz' AND ($1::int IS NULL OR k.id = $1) AND ${IPTAL_EDILMEMIS} ORDER BY k.tarih DESC, k.id DESC`,
     [kayitId],
