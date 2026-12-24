@@ -11,6 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 // 4445 D3: rota revizyonunun onay bildirimi. Bekliyor onaylayabilenlere görevdir (gönderen hariç), onay ya da geri göndermeyle herkeste
 // kapanır; sonuç gönderene gider, onaylayan almaz; onayla birlikte ya da sonra yürürlüğe alma ikinci sonuç yazmaz. Geri gönderme nedeni
@@ -140,6 +141,7 @@ describe('rota (gerçek PostgreSQL): revizyon onay bildirimi (4445)', () => {
 
     const geriSurum = await komut(c.onayci1, r.id, 'geri-gonder', r.surum, { neden: NEDEN });
     assert.ok((await bildirimler(BEKLIYOR, r.id)).every((b) => b.yapildi), 'karar verilince bekliyor herkeste kapanır');
+    assert.deepEqual(await onayKarari(o().sahip, BEKLIYOR, r.id), ['reddedildi', k.onayci1, null]);
     const geri = await bildirimler(GERI, r.id);
     assert.deepEqual(geri.map((b) => b.kisiId), [k.yazan]);
     assert.ok(geri.every((b) => !(b.metin ?? '').includes(NEDEN) && !b.baslik.includes(NEDEN)));
@@ -149,6 +151,7 @@ describe('rota (gerçek PostgreSQL): revizyon onay bildirimi (4445)', () => {
     assert.ok((await bildirimler(BEKLIYOR, r.id)).filter((b) => !b.yapildi).length >= 3, 'ikinci gönderimde görev yeniden açılır');
     await komut(c.onayci2, r.id, 'onayla', ikinci, { yururlugeAl: true });
     assert.ok((await bildirimler(BEKLIYOR, r.id)).every((b) => b.yapildi));
+    assert.deepEqual(await onayKarari(o().sahip, BEKLIYOR, r.id), ['onaylandi', k.onayci2, null]);
     assert.deepEqual((await bildirimler(ONAYLANDI, r.id)).map((b) => b.kisiId), [k.yazan], 'tek onaylandı, yalnız gönderene; onaylayan almaz');
   });
 

@@ -1745,7 +1745,7 @@ export function onayTalepVazgec(db: Db, k: Kullanici, id: number, surum: number,
     if (t.talepEdenId !== k.id) throw dogrulama('Talepten yalnız talebi açan kişi vazgeçebilir.', 'id');
     if (t.durum !== 'bekliyor' && t.durum !== 'onaylandi') throw gecersiz('Talep zaten sonuçlanmış.');
     await kosulluYaz(() => sorgular.onayVazgecYaz(db, id, surum));
-    await onayBekliyorKapat(db, id, gunluk);
+    await onayBekliyorKapat(db, id, k.id, gunluk);
     return onayTalebiOku(db, id);
   });
 }

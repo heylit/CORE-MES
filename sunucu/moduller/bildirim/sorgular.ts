@@ -4,6 +4,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { EpostaDuzeni } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import { ayrintiOku, type EpostaAyrintisi } from './eposta-ayrinti.ts';
 import type { Bildirim, BildirimListeDurumu, BildirimOnemi, BildirimSinifi } from '#paylasilan/sozlesme/bildirim.ts';
+import type { OnaySonucu } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 
 const SECIM = `id, tur, onem, baslik, metin, yol, kaynak_modul AS "kaynakModul", tekrar_sayisi AS "tekrarSayisi",
   ${zamanMetni('olusturuldu')} AS olusturuldu, ${zamanMetni('okundu')} AS okundu, ${zamanMetni('arsivlendi')} AS arsivlendi,
@@ -121,15 +122,22 @@ export function okunduIsaretle(db: Db, kisiId: number, id: number): Promise<Bild
   );
 }
 
+export interface OnayKarari { sonuc: OnaySonucu; kisiId: number; vekaletenId?: number | null }
+
 // Kaynak kaydın kararı verilince o kayda bağlı açık bildirim bütün alıcılarda okunur; görev ve hatırlatma ayrıca yapıldı olur
-// (okunmuş ama yapılmamış görev de). Bitmiş ve arşivdeki satıra dokunulmaz.
+// (okunmuş ama yapılmamış görev de). Bitmiş satıra dokunulmaz. Zilden arşive kaldırılmış açık görev de kapanır: kişi onu Onaylar'da
+// hâlâ bekleyen görür (4455).
 // Kural satırları (3478-3) ana anahtarın sonuna `#kural-<id>` ekler; karar verilince onlar da kapanır.
-export async function kaynaktanOkunduIsaretle(db: Db, tekilAnahtar: string): Promise<number> {
+export async function kaynaktanOkunduIsaretle(db: Db, tekilAnahtar: string, karar: OnayKarari | null): Promise<number> {
   const r = await db.sorgu<{ id: number }>(
     `UPDATE bildirim_kaydi SET okundu = coalesce(okundu, now()),
-            yapildi = CASE WHEN sinif = 'bilgi' THEN NULL ELSE coalesce(yapildi, now()) END
-     WHERE (tekil_anahtar = $1 OR left(tekil_anahtar, length($1) + 7) = $1 || '#kural-') AND arsivlendi IS NULL AND (okundu IS NULL OR (sinif <> 'bilgi' AND yapildi IS NULL)) RETURNING id`,
-    [tekilAnahtar],
+            yapildi = CASE WHEN sinif = 'bilgi' THEN NULL ELSE coalesce(yapildi, now()) END,
+            karar_sonucu = CASE WHEN sinif = 'gorev' AND yapildi IS NULL THEN $2::text ELSE karar_sonucu END,
+            karar_veren_kisi_id = CASE WHEN sinif = 'gorev' AND yapildi IS NULL THEN $3::int ELSE karar_veren_kisi_id END,
+            karar_vekaleten_kisi_id = CASE WHEN sinif = 'gorev' AND yapildi IS NULL THEN $4::int ELSE karar_vekaleten_kisi_id END
+     WHERE (tekil_anahtar = $1 OR left(tekil_anahtar, length($1) + 7) = $1 || '#kural-')
+       AND ((arsivlendi IS NULL AND okundu IS NULL) OR (yapildi IS NULL AND (sinif = 'gorev' OR (sinif <> 'bilgi' AND arsivlendi IS NULL)))) RETURNING id`,
+    [tekilAnahtar, karar?.sonuc ?? null, karar?.kisiId ?? null, karar?.vekaletenId ?? null],
   );
   return r.length;
 }

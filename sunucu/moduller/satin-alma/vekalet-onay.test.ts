@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { ILETILER, SIPARIS_RET_ONEKI } from './kurallar.ts';
+import { onayKarari } from '../../test-ortak.ts';
 
 // 4421 D4 (4415 a): onay yollarında vekalet. Vekalet aralığı gerçek güne bağlı olmasın diye geniş yazılır (2020-2099).
 const PAROLA = 'dogru-parola-1';
@@ -140,10 +141,12 @@ describe('satin-alma onay vekaleti 4421 D4 (gerçek PostgreSQL)', () => {
     const son = r.onaylar.at(-1)!;
     assert.deepEqual([son.kisiId, son.sonuc, son.vekaletenAdi], [kisi.vekil, 'onay', 'Deneme mudur']);
     assert.notEqual((await sonOnayVekaleti(t.id)).vekalet_id, null);
+    assert.deepEqual(await onayKarari(vt(), 'satin-alma.talep-onay-bekliyor', t.id), ['onaylandi', kisi.vekil, kisi.mudur], 'onay geçmişi: vekil, veren adına (4455)');
     const { t: t2 } = await onayda();
     const r2 = tamam<Talep>(await kaydet(c.kendi!, { ...govde(t2), onaylar: [onay()] }));
     assert.equal(r2.onaylar.at(-1)!.vekaletenAdi, null);
     assert.equal((await sonOnayVekaleti(t2.id)).vekalet_id, null);
+    assert.deepEqual(await onayKarari(vt(), 'satin-alma.talep-onay-bekliyor', t2.id), ['onaylandi', kisi.kendi, null]);
   });
 
   test('SAT-V3: vekil kendi açtığı talebi onaylayamaz (dört göz kapalı da), reddedebilir', async () => {
@@ -155,6 +158,7 @@ describe('satin-alma onay vekaleti 4421 D4 (gerçek PostgreSQL)', () => {
       assert.match(red.body, new RegExp(ILETILER.vekilKendiBelgesi));
       const ret = tamam<Talep>(await kaydet(c.vekil!, { ...govde(t), durum: 'degerlendirme', onaylar: [onay('ret', 'ORN ret')] }));
       assert.equal(ret.onaylar.at(-1)!.vekaletenAdi, 'Deneme mudur');
+      assert.deepEqual(await onayKarari(vt(), 'satin-alma.talep-onay-bekliyor', t.id), ['reddedildi', kisi.vekil, kisi.mudur]);
     } finally {
       await ayar('satin-alma.dort-goz', true);
     }
@@ -211,11 +215,13 @@ describe('satin-alma onay vekaleti 4421 D4 (gerçek PostgreSQL)', () => {
     assert.equal(oneri.siparisOnerisi?.tur, 'siparis-ver');
     const ret = tamam<Talep>(await oneriKarari(c.vekil!, oneri, 'ret', 'ORN pahalı'));
     assert.ok(ret.hareketler.some((h) => h.metin.startsWith(SIPARIS_RET_ONEKI) && h.metin.includes('(vekaleten Deneme mudur adına)')), JSON.stringify(ret.hareketler.at(-1)));
+    assert.deepEqual(await onayKarari(vt(), 'satin-alma.talep-onay-bekliyor', `${t.id}:siparis`), ['reddedildi', kisi.vekil, kisi.mudur]);
     const oneri2 = tamam<Talep>(await istek(c.satinalma!, 'POST', `/satin-alma-talepleri/${t.id}/siparis-ver`,
       { siparisler: [baslik(a)], paylar: [pay(k1, a, '10', '11'), pay(k2, a, '4', '5')], gerekce: 'ORN fiyat arttı', surum: ret.surum }));
     const son = tamam<Talep>(await oneriKarari(c.vekil!, oneri2, 'onay'));
     assert.equal(son.durum, 'siparis_verildi');
     assert.equal(son.onaylar.at(-1)!.vekaletenAdi, 'Deneme mudur');
+    assert.deepEqual(await onayKarari(vt(), 'satin-alma.talep-onay-bekliyor', `${t.id}:siparis`), ['onaylandi', kisi.vekil, kisi.mudur]);
   });
 
   test('sipariş değişikliği: vekil öneriyi onaylar (vekaletli kayıt); yalnız vekaletle değiştir uçlarına girilmez; satın almacı vekilin değişikliği öneriye düşer', async () => {
@@ -256,6 +262,7 @@ describe('satin-alma onay vekaleti 4421 D4 (gerçek PostgreSQL)', () => {
     const son = tamam<Talep>(await oneriKarari(c.vekil!, oneri, 'onay'));
     const g = son.karar!.siparisler.find((y) => y.teklifId === a)!.degisiklikler!.at(0)!;
     assert.deepEqual([g.sonuc, g.onaylayanKisiId, g.vekaletenAdi], ['onaylandi', kisi.vekil, 'Deneme mudur']);
+    assert.deepEqual(await onayKarari(vt(), 'satin-alma.talep-onay-bekliyor', `${t.id}:siparis-degisikligi`), ['onaylandi', kisi.vekil, kisi.mudur]);
   });
 
   test('geri alma: vekalet iptali geçmiş onay kaydını ve vekaleten adını değiştirmez; kullanılmış vekalet silinemez', async () => {

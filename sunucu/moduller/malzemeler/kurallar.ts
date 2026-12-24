@@ -918,11 +918,18 @@ export function katalogTalepDenetle(kayitli: Nesne | null, gelen: Nesne, kisiId:
 
 // 4628 a: bekleyen değişiklik talebi onaycının görevidir. Talep açılınca ya da içeriği değişince görev (yeniden) açılır; talep kaydan
 // kalkınca (uygulandı, reddedildi, geri çekildi) kapanır. `yeni` sunucunun bastığı kayıttır: değişen talepte damga bu yazımındır.
-export function katalogTalepGorevi(kayitli: Nesne | null, yeni: Nesne, kim: KatalogKim): { kapat: boolean; ac: boolean } {
+// `sonuc` onay geçmişine yazılır (4455): kart değiştiyse talep uygulandı; değişmediyse sahibi geri çekti ya da onaycı reddetti. Yerine yeni
+// talep açılan eski görevin kararı yoktur (null).
+export interface KatalogTalepGorevi { kapat: boolean; ac: boolean; sonuc: 'onaylandi' | 'reddedildi' | 'geri-cekildi' | null }
+export function katalogTalepGorevi(kayitli: Nesne | null, yeni: Nesne, kim: KatalogKim): KatalogTalepGorevi {
   const eskiVar = !katalogTalepYokMu(kayitli ?? {});
   const t = yeni['talep'];
   const acildi = nesneMi(t) && t['by'] === kim.by && t['t'] === kim.t;
-  return { kapat: eskiVar && (!nesneMi(t) || acildi), ac: acildi };
+  const kapat = eskiVar && (!nesneMi(t) || acildi);
+  if (!kapat || acildi || kayitli === null) return { kapat, ac: acildi, sonuc: null };
+  const eski = kayitli['talep'];
+  const sonuc = katalogFarki(kayitli, yeni).length > 0 ? 'onaylandi' : nesneMi(eski) && eski['by'] === kim.by ? 'geri-cekildi' : 'reddedildi';
+  return { kapat, ac: acildi, sonuc };
 }
 
 // Değişiklik geçmişi (`rev`): ekran her kaydetmede (`withRev`, `onayUygula`, `talepOlustur`, `talepUygula`) sona TEK kayıt ekler ve

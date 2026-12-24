@@ -21,7 +21,7 @@ import { FASON_GONDERIMI } from './sorgular.ts';
 import { PARCA_ARTIK_YOK, FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, fasonDonusParcaGitmedi, FASON_DONUS_HEPSI_DONDU } from './kurallar.ts';
 import { FASON_GIDIS_ASIMI, FASON_SIRASI_DEGIL, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARET_YETKISI, GIDIS_FIRMASI_ISARETSIZ } from '../uretim-emirleri/disari.ts';
 import { karantinadanBirak, partiKaliteDurumuYap } from './disari.ts';
-import { kilitteBekleyenler } from '../../test-ortak.ts';
+import { kilitteBekleyenler, onayKarari } from '../../test-ortak.ts';
 import { PAROLA, fasonIkiAdimOrtami, type Cevap } from './fason-iki-adim-ortak.test.ts';
 
 // Kart #1310: biten emrin ürünü bekleme listesine düşer; fasona gönderim firmanın noktasına teslimat işi açar, noktası yoksa listede bekler.
@@ -1472,6 +1472,8 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal((await istek('depo', 'POST', `/kalite-merkezi/kaynakta-muayene/${String(m)}/onay`, { saglam: 5, red: 1 })).durum, 403);
     await muayeneOnayla(e.id, 5, 1);
     assert.equal((await gorev())[0] !== null, true, 'onay görevi kapatır');
+    assert.deepEqual(await o().sahip.sorgu("SELECT karar_sonucu AS sonuc, karar_veren_kisi_id AS kisi FROM bildirim_kaydi WHERE tur = 'uretim-emirleri.kaynakta-muayene-bekliyor' AND id > $1 AND kisi_id = $2", [taban, kullanici('kalite').id]),
+      [{ sonuc: 'kapandi', kisi: kullanici('kalite').id }], 'bir kısmı red: ne onay ne ret');
     assert.equal((await onay(5, 1)).durum, 409, 'onay bir kez verilir');
     const sip = await hizmetSiparisi(f.firmaId);
     const fazla = await istek('depo', 'POST', '/stok/mal-kabul', {
@@ -1482,6 +1484,17 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       tur: 'satin_alma', satirlar: [{ malzemeId: urunNo, miktar: '5', siparisSatirId: sip.siparisSatirId, fasonIsi: { isEmriId: e.fasonIsEmriId, hasarAdet: 1 } }],
     });
     assert.equal(tam.durum, 200, JSON.stringify(tam.govde));
+  });
+
+  test('4455 kaynağında muayene: onay geçmişi verilen kararı yazar (hepsi sağlam onay, hepsi red ret)', async () => {
+    const f = await fasonFirmaKur(true);
+    for (const [saglam, red, sonuc] of [[6, 0, 'onaylandi'], [0, 6, 'reddedildi']] as const) {
+      const e = await kontrolluEmir(f.firmaId, 'kaynakta');
+      assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 6 })).durum, 200);
+      await muayeneOnayla(e.id, saglam, red);
+      const m = (await o().sahip.tek<{ id: number }>("SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND ek_aciklama = 'Otomatik kaynağında muayene'", [e.id]))!.id;
+      assert.deepEqual(await onayKarari(o().sahip, 'uretim-emirleri.kaynakta-muayene-bekliyor', `muayene:${String(m)}`), [sonuc, kullanici('kalite').id, null]);
+    }
   });
 
   test('3708 hasar adedi yalnız kaynağında muayeneli dönüşte girilir; GKK yolunda reddedilir', async () => {
@@ -1591,6 +1604,8 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       'SELECT op_no AS op, durum, saglam_adet AS s FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e.id]);
     assert.deepEqual(adimlar.map((a) => [a.op, a.durum, a.s]), [[10, 'tamam', 9], [20, 'tamam', 9], [25, 'tamam', 7], [30, 'bekliyor', null]]);
     assert.deepEqual((await gorev()).map((g) => g.yapildi !== null), [true], 'bütün adet kararlanınca görev kapanır');
+    assert.deepEqual(await o().sahip.sorgu("SELECT karar_sonucu AS sonuc, karar_veren_kisi_id AS kisi FROM bildirim_kaydi WHERE tur = 'stok.fason-gkk-bekliyor' AND id > $1 AND kisi_id = $2", [taban, kullanici('kalite').id]),
+      [{ sonuc: 'kapandi', kisi: kullanici('kalite').id }], 'karar bölünebilir: sonuç yalnız "Kapandı", yanında karar veren (4455)');
     const bugun = (await o().sahip.tek<{ g: string }>('SELECT current_date::text AS g'))!.g;
     const yapilan = await istek<KmGirisKayitlariCevabi>('kalite', 'GET', `/kalite-merkezi/giris/kayitlar?baslangic=${bugun}&bitis=${bugun}`);
     assert.equal(yapilan.durum, 200, JSON.stringify(yapilan.govde));
