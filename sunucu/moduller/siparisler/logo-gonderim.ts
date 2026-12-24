@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { gecersiz } from '#cekirdek/hata.ts';
 import { ORAN_ESKIME_GUNU, ORAN_KULLANIMLARI } from '#paylasilan/sozlesme/finans.ts';
+import type { SiparisDurumu } from '#paylasilan/sozlesme/siparisler.ts';
 import { kurCiftiGetir } from '../finans/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { teklifLogoDurumu, teklifLogoDurumuGider, type TeklifLogoDurumu } from './kurallar.ts';
@@ -160,6 +161,21 @@ export const teklifDurumuIstegi = (db: Db, id: number, simdi: Date): Promise<voi
 export const teklifDurumuLogoSonucu = (
   db: Db, id: number, s: { tur: 'basarili'; deger: TeklifLogoDurumu } | { tur: 'reddedildi' | 'bilinmiyor'; hata: string }, simdi: Date,
 ): Promise<void> => sorgular.logoTeklifDurumuSonucuYaz(db, id, s, simdi);
+
+// 4635: Logo'daki halle karşılaştırma için CORE tarafı; yalnız okur, yetki denetlemez.
+export const siparisDurumlari = async (db: Db, idler: readonly number[]): Promise<Map<number, SiparisDurumu>> =>
+  new Map((await sorgular.siparisDurumlari(db, idler)).map((x) => [x.id, x.durum]));
+export const siparisinLogoSatirBaglari = async (db: Db, siparisId: number): Promise<Map<number, number>> =>
+  new Map((await sorgular.siparisinLogoSatirBaglari(db, siparisId)).map((x) => [Number(x.ref), x.satirId]));
+// Logo kayıt no -> o teklif sürümünün Logo'da olması gereken onay durumu. Siparişe dönmüş teklif kabul edilmiş sayılır.
+export async function teklifLogoBeklenenleri(db: Db, teklifIdler: readonly number[]): Promise<Map<string, TeklifLogoDurumu>> {
+  const sonuc = new Map<string, TeklifLogoDurumu>();
+  for (const r of await sorgular.logodakiTeklifSurumleri(db, teklifIdler)) {
+    const beklenen = teklifLogoDurumu({ ...r, durum: r.durum === 'siparis' ? 'kabul' : r.durum }, r.surumNo);
+    if (beklenen !== null) sonuc.set(r.kayitNo, beklenen);
+  }
+  return sonuc;
+}
 
 // 4636 B: teklifin projesi. Bekleme ilk kez yazılır ve kalıcıdır; Logo'daki teklifin proje kodu yardımcının geri okuduğu değerdir.
 export const teklifProjeBeklemesi = (db: Db, id: number, simdi: Date): Promise<Date> => sorgular.logoTeklifProjeBeklemesi(db, id, simdi);

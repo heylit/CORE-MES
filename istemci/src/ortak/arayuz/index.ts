@@ -87,6 +87,7 @@ export { OneriliGirdi } from './OneriliGirdi.tsx';
 export { acilirYonu, useAcilirKonum, type AcilirYonu } from './acilir-konum.ts';
 export { LOGO_DURUM_ADI, LOGO_DURUM_TONU, LogoRozeti, LogoRozetHucresi, useLogoRozetleri, type LogoRozetBilgisi } from './LogoRozeti.tsx';
 export { KAYNAK_ADI, KaynakSuzgeci, LogodanIsareti, kaynakMi, kaynakSutunu } from './KayitKaynagi.tsx';
+export { LOGO_DURUM_ADI, LOGO_DURUM_TONU, LogoRozeti, LogoRozetHucresi, logoRozetAdi, useLogoRozetleri, type LogoRozetBilgisi } from './LogoRozeti.tsx';
 export { AyrintiliRozet, type AyrintiliRozetOzellikleri } from './AyrintiliRozet.tsx';
 export { kisaNeden, tekCumleMi } from './kisa-neden.ts';
 export { KilitliDeger, KilitliSutunNotu, YETKI_ADI } from './KilitliDeger.tsx';
