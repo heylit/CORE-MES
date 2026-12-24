@@ -2156,7 +2156,11 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 .tc-ay1-vardiya-hedefi[data-geride] { color: var(--hazard); }
 
 /* 4637 D6b: Hatalı −1 tuşunun altındaki kısa satır (geri alınacak kaydın nedeni ya da "Kaliteden düzeltilir"); tuş tek satırlıksa yanda. */
-.tc-ay1-tus-alt { overflow: hidden; max-inline-size: 100%; color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+/* Uzun neden iki satıra iner: tek satırda ilk sözcükte kesiliyor, hangi kaydın silineceği okunmuyordu. */
+.tc-ay1-tus-alt {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-inline-size: 100%; overflow-wrap: anywhere; white-space: normal;
+  color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; line-height: 1.2;
+}
 .tc-ay1-tus:has(.tc-ay1-tus-alt) { flex-wrap: wrap; row-gap: 0; }
 .tc-ay1-tus:has(.tc-ay1-tus-alt) .tc-ay1-tus-alt { flex-basis: 100%; text-align: center; }
 /* 4637 D6b Arayüz: Düzelt tuşları eşit sütun; yazı tek satır, kısa alt satır ortak hizada (alt satırsız tuş da ortalanır). */
