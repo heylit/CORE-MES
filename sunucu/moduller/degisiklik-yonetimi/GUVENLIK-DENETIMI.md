@@ -26,6 +26,9 @@ OKUMA = `{ biri: [modülün bütün işlemleri] }`; `oku` işlemi yalnız okumay
 | `POST /emirler/:id/fai-onayla` | `fai-onayla` | kararla birlikte ya da uygulamada (DY-2); zaten onaylı 409; bitince doğrulama (DY-14) | D1 akışı | yetki, D1 akışı (409) |
 | `POST /emirler/:id/kapat` | `kapat` | yalnız doğrulamada; eksik koşul durdurur, bilinmeyen durdurmaz (DY-15) | D1 akışı | yetki |
 | `GET /son-urunler`, `/konfigurasyon/:malzemeId`, `/seriler`, `/izlenebilirlik`, `/raporlar`, `/olaylar` | OKUMA | bağlı olmayan kaynak null; bilinmeyen malzeme 404; rapor aralığı ters ise 400 | listeler | yetki, listeler (404, 400) |
+| `GET /yururluk-kayitlari`, `/yururluk-kayitlari/:id` | OKUMA | kabul hakkı ve engeli okuyan kişiye göre hesaplanır; olmayan kayıt 404 | DY-39 - DY-42 | `yururluk.test.ts` "Liste" (403) |
+| `POST /yururluk-kayitlari/:id/imza` | `{ biri: [ccb-kalite, ccb-planlama, ccb-uretim, ccb-tasarim, ccb-karar] }`; tekrar korumalı | kurul imzasıyla aynı işlev: yürürlüğe alan imzalayamaz, birim başına bir, kişi başına bir imza; kayıt kilitliyken okunur; kapanmış kayıtta 409 | DY-38, DY-40 | "A1, A6, A7", "A26, A34" |
+| `POST /yururluk-kayitlari/:id/kabul` | `yayinla`; tekrar korumalı | gerekçe zorunlu; reddeden ve yürürlüğe alan 403 (sistem yöneticisi de); reddedilmemiş kayıtta 409 | DY-41 | "A11, A30", "A35, A36", "B7" |
 
 ## Kayıt bütünlüğü
 - Geçmiş ve iç olay günlüğü yalnız eklenir (`yalniz_ekleme` tetikleri; güncelleme, silme, boşaltma reddedilir). Test: "kısıtlar".

@@ -17,3 +17,7 @@ Koddan okunamayanlar: neden, vazgeçilen yol, tuzak. En çok 30 satır.
 - Kurul imzaları ayrı tablodadır, talebin gecmis'ine de satır düşer; dördüncü imzanın `ccb_onay` satırı sonuçtur, imza anlamı taşımaz. Göçten önce tek kararla kapanan talepte imza satırı yoktur ve uydurulmaz (`kurul: null`).
 - Kurul imzası sürüm istemez: birimler aynı anda imzalar, birinin imzası öbürünün ekranını eskitmesin. Yarışı talep satırının kilidi ve teklikler çözer; imza yine sürümü artırır ki geri çekme eski ekranla geçmesin.
 - Yetkilisi olmayan birime sonradan yetkili atanınca bildirim gitmez; görev listesi hakkı o an okuduğu için iş onun listesinde görünür.
+- Yürürlük kaydının parçasında malzeme kartına yabancı anahtar yoktur: kart iptali silme denemesiyle sınanır, kendiliğinden yazılan iz yanlış açılmış kartın iptalini engellerdi.
+- Uyarır sorusu 409 `ONAY_GEREKLI`, Durdurur 409 `CAKISMA` döner; ikisi de aynı ayrıntıyı (`emirsiz-yururluk`) taşır, istemci metne değil buna bakar. Soracak ekranı olmayan yol (malzeme açılışındaki çizim rafı) Uyarır'da da taslak bırakır.
+- "Onayla ve yürürlüğe al" Durdurur'da onayı yazar, yürürlüğü yazmaz (`yururlukEngeli`); Uyarır'da vazgeçilirse onay da yazılmaz.
+- Bu dilimde yalnız üç ayar vardır. NC programı, PFMEA, kontrol planı ve markalama ayarı kapısı bağlanmadan eklenmez: yoksa Durdurur seçilir, hiçbir şey durmaz.
