@@ -2412,6 +2412,19 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual([await coreSaglami(ie1!), await defter(k), (await sonucBelgesi(emirPaketi))?.['good']], [3, 3, 4]);
   });
 
+  test('4870: elle girilen adet sayım defterinde yoktur; ondan ayrılan defteri eksiye düşürmez', async () => {
+    const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
+    const [ie1] = await isEmriIdleri(r.emirId);
+    const k = ieKimligi(ie1!);
+    await yayinla(k);
+    assert.equal((await ekle(operator, 'events', { cid: cid(), pkgId: k, machine: r.ilk, state: 'running' })).durum, 200);
+    assert.equal((await ekle(operator, 'counts', { cid: cid(), pkgId: k, machine: r.ilk, kind: 'good', delta: 2 })).durum, 200);
+    await ortam!.sahip.sorgu("INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, is_emri_id) SELECT emir_id, kisi_id, istasyon_id, tur, 3, false, is_emri_id FROM uretim_sayimi WHERE is_emri_id = $1 AND tur = 'saglam'", [ie1]);
+    assert.deepEqual([await coreSaglami(ie1!), await defter(k)], [5, 2]);
+    assert.equal((await sayilmisiAyir(r.emirId, { isEmriId: ie1, adet: 4 })).durum, 200);
+    assert.deepEqual([await coreSaglami(ie1!), await defter(k)], [1, 0]);
+  });
+
   test('4870 bölünmüş iş: yalnız ayrılan parçanın defteri düşer; adedi dolmuş parçada ayırdıktan sonra +1 yazılır', async () => {
     const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
     const [ie1, ie2] = await isEmriIdleri(r.emirId);
