@@ -609,6 +609,8 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     const resimGrubu = within(raf).getByRole('region', { name: 'Teknik resim' });
     const girdi = within(modelGrubu).getByLabelText('3B model seç (STEP, STP)') as HTMLInputElement;
     expect(girdi.accept).toBe('.step,.stp');
+    // 4951 a: teknik resmi yalnız yayınlayabilen kişi hemen yayına alır.
+    expect(within(raf).getByText(/3B model hemen yayında olur; teknik resmi çizim yayınlama yetkisi olan biri yayınlar\./)).toBeTruthy();
     expect((within(resimGrubu).getByLabelText('Teknik resim seç (PDF)') as HTMLInputElement).accept).toBe('.pdf');
     fireEvent.change(girdi, { target: { files: [new File(['x'], 'ORN-2045-01_Rev-B.pdf'), new File(['y'], 'ORN-2045-01_Rev-B.step'), new File(['z'], 'kroki.dxf')] } });
     expect(await screen.findByText('Yalnız PDF ve STEP eklenir: kroki.dxf.')).toBeTruthy();

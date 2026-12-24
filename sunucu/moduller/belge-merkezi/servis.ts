@@ -201,7 +201,7 @@ export function ecoKapisiKaydet(k: CizimEcoKapisi): () => void {
 }
 
 // Kapı yalnız teknik resimde, belgenin bağlı olduğu her malzemede sorulur. Malzemenin hiç yayına girmiş teknik resim revizyonu
-// yoksa ilk revizyondur (ikinci teknik resim belgesi de ilk sayılmaz). Kart ekranından eklenen revizyon da yayına hemen girdiği için
+// yoksa ilk revizyondur (ikinci teknik resim belgesi de ilk sayılmaz). Yayınlayabilen kişinin kart ekranından eklediği revizyon da
 // aynı kapıdan geçer; orada engel hata değildir, revizyon taslak kalır (taslakta, 3937-1 a) ve ECO'da seçilip Belge Merkezi'nden
 // yayınlanır. Dönen değer yayına girebilir mi.
 async function teknikResimKapisi(
@@ -546,8 +546,8 @@ export async function malzemeBelgeEkle(
   const resimNo = malzemeBelgesiResimNo(g.resimNo, g.tur, (await kartAnahtari(db, no))?.resimNo);
   const id = await sorgular.belgeEkle(db, { ad: g.ad.trim(), tur: g.tur, aciklama: null, resimNo, kisiId: kullanici.id });
   const revizyonId = await revizyonYaz(db, kullanici, { id, tur: g.tur }, g, denetimEki);
-  const yayinlanir = await teknikResimKapisi(db, [no], g.tur, { id: revizyonId, sira: 1 }, true);
-  if (yayinlanir && (malzemedenYayinda(g.tur) || await acilistaModelYayinda(db, no, g))) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
+  const yayinlanir = malzemedenYayinda(g.tur, islemVarMi(kullanici, 'belge-merkezi.yayinla')) || await acilistaModelYayinda(db, no, g);
+  if (yayinlanir && await teknikResimKapisi(db, [no], g.tur, { id: revizyonId, sira: 1 }, true)) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
   await bagYaz(db, kullanici, id, 'malzemeler', no);
   return malzemeBelgeleri(db, no);
 }
@@ -567,7 +567,7 @@ export async function malzemeRevizyonEkle(
   etkinOlmali(b);
   await surumuIlerlet(db, id, g.surum);
   const revizyonId = await revizyonYaz(db, kullanici, b, g, denetimEki);
-  if (malzemedenYayinda(b.tur)) {
+  if (malzemedenYayinda(b.tur, islemVarMi(kullanici, 'belge-merkezi.yayinla'))) {
     const r = await sorgular.revizyon(db, id, revizyonId);
     const yayinlanir = r === null || await teknikResimKapisi(db, await bagliMalzemeler(db, id), b.tur, r, true);
     if (yayinlanir) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
