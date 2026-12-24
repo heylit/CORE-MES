@@ -121,6 +121,17 @@ export async function varsaTikla(l: Locator, sure = 1_500): Promise<boolean> {
   }
 }
 
+// "Bana gelen" listesinde kapalı satırın düğmesi satırın bütün teslimlerini alır ("Al, 2 malzeme"); açık satırda her kartın kendi düğmesi vardır.
+export const AL_DUGMESI = /^Teslim al, |: Al(, \d+ malzeme)?$/;
+
+// Stok yer değiştirmeden önce ekran bir kez sorar ("Gönderiyor musun?", "Teslim alıyor musun?", 4868); operatör özeti görüp onaylar.
+// Soruyu bilmeyen eski sürümde pencere çıkmaz, senaryo orada da koşar (E1).
+export async function teslimiOnayla(sayfa: Page): Promise<void> {
+  const p = sayfa.getByRole('dialog', { name: /^(Gönderiyor|Teslim alıyor) musun\?$/ });
+  if (!await p.waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false)) return;
+  await tikla('Teslim onayı', p.getByRole('button', { name: /^(?!Vazgeç$|Kapat$)/ }).last());
+}
+
 export async function pencereleriKapat(sayfa: Page): Promise<void> {
   for (let n = 0; n < 4 && await sayfa.getByRole('dialog').filter({ visible: true }).count() > 0; n += 1) {
     const kapat = sayfa.getByRole('dialog').filter({ visible: true }).last().getByRole('button', { name: 'Kapat', exact: true });

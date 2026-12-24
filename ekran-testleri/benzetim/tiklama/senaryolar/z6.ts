@@ -74,7 +74,7 @@ export const z6: TiklamaSenaryosu = {
     });
     await s.adim(KONTROL, async () => {
       const k = await s.kontrol(s.tesis.kontrol);
-      const alinan = await k.teslimAl(kurulan.parca.mamulAd) + await k.teslimAl(kurulan.parca.mamulAd);
+      const alinan = await k.teslimAl(kurulan.parca.mamulAd);
       await s.esit('OP 30 teslim alınan', 8, () => Promise.resolve(alinan), 0);
       await k.baslat();
       await k.hepsiniKabulEt();

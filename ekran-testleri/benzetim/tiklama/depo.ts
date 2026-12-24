@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { BULMA_SURESI, bekleGorunsun, dugme, sayfaAc, sayiyiBekle, tikla, yazmayiBekle } from './ekran.ts';
+import { AL_DUGMESI, BULMA_SURESI, bekleGorunsun, dugme, sayfaAc, sayiyiBekle, teslimiOnayla, tikla, yazmayiBekle } from './ekran.ts';
 
 // Örnek verinin zemin gözü.
 export const DEPO_YERI = 'ORN-ZEMIN-1';
@@ -32,7 +32,7 @@ export class DepoIsleri {
     await sayfaAc(this.sayfa, '/stok/uretim-emri-isleri');
     await tikla('Malzeme hazırla', this.satirDugmesi(emirNo, 'Malzeme hazırla'), 30_000);
     const p = await bekleGorunsun('Malzeme hazırla penceresi', this.sayfa.getByRole('dialog'));
-    await yazmayiBekle('Teslim et', this.sayfa, /\/stok\/.+/, () => tikla(`Teslim et · ${String(kg)} kg`, p.getByRole('button', { name: `Teslim et · ${String(kg)} kg` })));
+    await yazmayiBekle('Teslim et', this.sayfa, /\/stok\/.+/, async () => { await tikla(`Teslim et · ${String(kg)} kg`, p.getByRole('button', { name: `Teslim et · ${String(kg)} kg` })); await teslimiOnayla(this.sayfa); });
   }
 
   // Mal kabul alanındaki parça emrin sıradaki adımına gider; istasyon teslim alınca geçer.
@@ -41,7 +41,7 @@ export class DepoIsleri {
     await tikla('Malzeme hazırla', this.satirDugmesi(emirNo, 'Malzeme hazırla'), 30_000);
     const p = await bekleGorunsun('Malzeme hazırla penceresi', this.sayfa.getByRole('dialog', { name: /^Malzeme hazırla/ }));
     await sayiyiBekle('Hazırlanan adet', String(adet), () => p.getByLabel('Adet').inputValue(), BULMA_SURESI);
-    await yazmayiBekle('Etiket bas ve teslim et', this.sayfa, /\/stok\/parca-hazirla$/, () => tikla('Etiket bas ve teslim et', dugme(p, 'Etiket bas ve teslim et')));
+    await yazmayiBekle('Etiket bas ve teslim et', this.sayfa, /\/stok\/parca-hazirla$/, async () => { await tikla('Etiket bas ve teslim et', dugme(p, 'Etiket bas ve teslim et')); await teslimiOnayla(this.sayfa); });
   }
 
   // Bitmiş ürün: terminalin gönderdiği teslim depoda teslim alınır.
@@ -50,9 +50,8 @@ export class DepoIsleri {
     await tikla('Teslim satırı', this.sayfa.locator('tr').filter({ hasText: emirNo }).filter({ hasText: 'Yolda' }).getByRole('button', { name: /^(Aç|Teslim al)$/ }), 30_000);
     const p = await bekleGorunsun('Teslim penceresi', this.sayfa.getByRole('dialog'));
     // Pencere depoya gelen bütün teslimleri dizer; yalnız bu parçanın kartı alınır.
-    const dugmesi = this.sayfa.getByRole('button', { name: /^Teslim al/ });
-    const kart = p.locator('li, article, section, div').filter({ hasText: parcaAdi }).filter({ has: dugmesi }).last();
-    await yazmayiBekle('Teslim al', this.sayfa, /\/stok\/teslimler\/\d+\/teslim-al$/, () => tikla('Teslim al', kart.getByRole('button', { name: /^Teslim al/ })));
+    const al = p.getByRole('listitem').filter({ hasText: parcaAdi }).getByRole('button', { name: AL_DUGMESI });
+    await yazmayiBekle('Teslim al', this.sayfa, /\/stok\/teslimler\/\d+\/teslim-al$/, async () => { await tikla('Teslim al', al.first()); await teslimiOnayla(this.sayfa); });
   }
 
   // Son çıkış: sevke düşen ürün depodan çıkar.

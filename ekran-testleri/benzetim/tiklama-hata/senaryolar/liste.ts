@@ -6,9 +6,10 @@ import { z2 } from './z2.ts';
 import { z9 } from './z9.ts';
 import { z10 } from './z10.ts';
 import { z12 } from './z12.ts';
+import { z16 } from './z16.ts';
 
 // Hata yapan insanın ekrandan yaptıkları; kısa turda yoktur.
-export const HATA_TURU: readonly TiklamaSenaryosu[] = [z2, z9, z10, z12, y8, y13];
+export const HATA_TURU: readonly TiklamaSenaryosu[] = [z2, z9, z10, z12, z16, y8, y13];
 
 // Ayrı turdur, ötekilerden sonra koşar: sayfaları gezen altı pencere makineyi doldurur (yanında basılı tutulan düğme kaçabiliyor), listeler de o
 // zaman doludur.

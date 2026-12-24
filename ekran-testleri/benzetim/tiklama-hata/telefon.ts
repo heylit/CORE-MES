@@ -25,7 +25,7 @@ export class TelefonTerminali {
   }
 
   async isler(): Promise<void> {
-    await tikla('İşler sekmesi', this.sayfa.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: /^İşler/ }));
+    await tikla('Sıradaki sekmesi', this.sayfa.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: /^(Sıradaki|İşler)/ }));
   }
 
   async iseGec(emirNo: string): Promise<void> {

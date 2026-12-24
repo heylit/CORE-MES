@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { alan } from '../senaryolar/uretim.ts';
-import { BULMA_SURESI, EskimisSenaryo, IstekGitmedi, basiliTut, bekleGorunsun, dugme, pencereleriKapat, sayfaAc, sayiyiBekle, tikla, varsaTikla, yaz, yazmayiBekle } from './ekran.ts';
+import { AL_DUGMESI, BULMA_SURESI, EskimisSenaryo, IstekGitmedi, basiliTut, bekleGorunsun, dugme, pencereleriKapat, sayfaAc, sayiyiBekle, teslimiOnayla, tikla, varsaTikla, yaz, yazmayiBekle } from './ekran.ts';
 
 // Üretim Terminali'nin düğmeleri: operatörün eliyle bastığı yerler. Sayılar ekrandan okunur, sunucuya sorulmaz.
 const SAYIM = /\/api\/arkon\/kayitlar\/counts\/ekle$/;
@@ -129,9 +129,16 @@ export class Terminal {
     for (let n = 0; n < kez; n += 1) { await tikla('İyi +1', dugme(this.sayfa, /^İyi \+1/)); await this.sayfa.waitForTimeout(400); }
   }
 
-  async topluGiris(saglam: number, girendenFazla = false): Promise<void> {
+  // Kaydedilen giriş pencerede kalırsa operatör aynı adedi ikinci kez yazar: açılan pencere boş olmalıdır.
+  private async topluAc(): Promise<Locator> {
     await tikla('Toplu giriş', dugme(this.sayfa, /^Toplu giriş/));
     const p = await bekleGorunsun('Toplu giriş penceresi', this.sayfa.getByRole('dialog', { name: 'Toplu giriş' }));
+    await sayiyiBekle('Açılan toplu girişte sağlam ve hatalı', ['', ''], () => Promise.all([p.getByLabel('Toplu sağlam').inputValue(), p.getByLabel('Toplu hatalı').inputValue()]), 0);
+    return p;
+  }
+
+  async topluGiris(saglam: number, girendenFazla = false): Promise<void> {
+    const p = await this.topluAc();
     await yaz('Sağlam', p.getByLabel('Toplu sağlam'), String(saglam));
     await this.sayimBekle('Toplu giriş', async () => {
       await tikla('Kaydet', dugme(p, 'Kaydet'));
@@ -141,8 +148,7 @@ export class Terminal {
 
   // Hatalı parça sayım kuyruğundan geçmez, kaliteye ayrılır; bir giriş bir hatalı kaydıdır.
   async hataliGir(adet: number, saglam = 0): Promise<void> {
-    await tikla('Toplu giriş', dugme(this.sayfa, /^Toplu giriş/));
-    const p = await bekleGorunsun('Toplu giriş penceresi', this.sayfa.getByRole('dialog', { name: 'Toplu giriş' }));
+    const p = await this.topluAc();
     if (saglam > 0) await yaz('Sağlam', p.getByLabel('Toplu sağlam'), String(saglam));
     await yaz('Hatalı', p.getByLabel('Toplu hatalı'), String(adet));
     await tikla('Hatalı nedeni', p.getByRole('radiogroup', { name: 'Hatalı nedeni' }).getByRole('radio'));
@@ -157,7 +163,7 @@ export class Terminal {
     const p = await bekleGorunsun('Teslim et penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim et' }));
     await sayiyiBekle('Teslim et penceresindeki adet', String(adet), () => p.getByRole('textbox').last().inputValue(), BULMA_SURESI);
     const yer = await this.ad('Teslim yeri', dugme(p, /^Teslim yeri: /));
-    await yazmayiBekle('Teslim et', this.sayfa, TESLIM, () => tikla('Etiket bas ve teslim et', dugme(p, /teslim et$/i)));
+    await yazmayiBekle('Teslim et', this.sayfa, TESLIM, async () => { await tikla('Etiket bas ve teslim et', dugme(p, /teslim et$/i)); await teslimiOnayla(this.sayfa); });
     await pencereleriKapat(this.sayfa);
     return yer.replace(/^Teslim yeri: /, '');
   }
@@ -165,7 +171,7 @@ export class Terminal {
   async teslimAl(): Promise<void> {
     await tikla('Teslim al', dugme(this.sayfa, /^Teslim al: /));
     const p = await bekleGorunsun('Teslim al penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim al' }));
-    await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, () => tikla('Teslim al', dugme(p, /^Teslim al, /)));
+    await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, async () => { await tikla('Teslim al', dugme(p, /^Teslim al, /)); await teslimiOnayla(this.sayfa); });
     await pencereleriKapat(this.sayfa);
   }
 
@@ -213,20 +219,27 @@ export class KontrolTerminali {
     await varsaTikla(this.sayfa.getByRole('button', { name: /^(Başlayalım|Şimdi değil)$/ }), 3_000);
   }
 
-  // Başka istasyonların teslimleri de aynı listededir; parçanın adını taşıyan kart alınır. Alınan adet döner.
+  // Başka istasyonların teslimleri de aynı listededir; parçanın adını taşıyan işin gelen bütün teslimleri alınır. Alınan toplam döner.
   async teslimAl(parcaAdi: string): Promise<number> {
     await tikla('Okut', dugme(this.sayfa, /^Okut/));
     await tikla('Tek tek bak', dugme(this.sayfa, /Tek tek bak/));
-    const alDugmesi = this.sayfa.getByRole('button', { name: /^Teslim al, / });
-    const al = this.sayfa.getByRole('dialog').locator('li, article, section, div').filter({ hasText: parcaAdi }).filter({ has: alDugmesi }).last().getByRole('button', { name: /^Teslim al, / });
-    const etiket = await (await bekleGorunsun('Teslim al (Bana gelen)', al)).getAttribute('aria-label') ?? '';
-    const adet = sayiBul(etiket, /([\d.,]+) adet/, 'Teslim al adedi');
-    const bekleyen = await alDugmesi.count();
-    await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, () => tikla('Teslim al', al));
-    // Alınan kart listeden düşmeden ikinci teslim alınmaz; yoksa aynı kart bir daha alınır.
-    for (let n = 0; n < 50 && await alDugmesi.count() >= bekleyen; n += 1) await this.sayfa.waitForTimeout(200);
+    const alDugmesi = this.sayfa.getByRole('button', { name: AL_DUGMESI });
+    const al = this.sayfa.getByRole('dialog').getByRole('listitem').filter({ hasText: parcaAdi }).getByRole('button', { name: AL_DUGMESI });
+    await bekleGorunsun('Teslim al (Bana gelen)', al.first());
+    let toplam = 0;
+    for (let tur = 0; tur < 5 && await al.count() > 0; tur += 1) {
+      const bekleyen = await alDugmesi.count();
+      await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, async () => {
+        await tikla('Teslim al', al.first());
+        const pencere = await bekleGorunsun('Teslim alıyor musun? penceresi', this.sayfa.getByRole('dialog', { name: 'Teslim alıyor musun?' }));
+        for (const adet of await pencere.locator('.tc-stok-kontrol-kac').allTextContents()) toplam += sayiBul(adet, /([\d.,]+)/, 'Teslim al adedi');
+        await teslimiOnayla(this.sayfa);
+      });
+      // Alınan kart listeden düşmeden ikinci teslim alınmaz; yoksa aynı kart bir daha alınır.
+      for (let n = 0; n < 50 && await alDugmesi.count() >= bekleyen; n += 1) await this.sayfa.waitForTimeout(200);
+    }
     await pencereleriKapat(this.sayfa);
-    return adet;
+    return toplam;
   }
 
   async baslat(): Promise<void> {
@@ -256,7 +269,7 @@ export class KontrolTerminali {
     const p = await bekleGorunsun('İş emri tamamlandı penceresi', this.sayfa.getByRole('dialog').filter({ hasText: 'İş emri tamamlandı' }));
     await tikla('Teslim yeri', dugme(p, /^Teslim yeri: /));
     await tikla(depoYeri, dugme(this.sayfa, new RegExp(`${depoYeri}$`)));
-    await yazmayiBekle('Etiket bas ve teslim et', this.sayfa, TESLIM, () => tikla('Etiket bas ve teslim et', dugme(p, /teslim et$/i)));
+    await yazmayiBekle('Etiket bas ve teslim et', this.sayfa, TESLIM, async () => { await tikla('Etiket bas ve teslim et', dugme(p, /teslim et$/i)); await teslimiOnayla(this.sayfa); });
     await pencereleriKapat(this.sayfa);
   }
 }
