@@ -38,6 +38,7 @@ describe('iç denetim kuralları', () => {
     const metin = (ek: Partial<IcDenetimSatiri>) => denetimRozeti(satir(ek), BUGUN).metin;
     expect([metin({ planTarihi: '2030-01-14' }), metin({ planTarihi: BUGUN }), metin({ planTarihi: '2030-02-01' })]).toEqual(['Gecikti', 'Bu ay', 'Planlı']);
     expect(metin({ durum: 'suruyor', soruSayisi: 12, cevapSayisi: 5 })).toBe('Sürüyor: 5 / 12');
+    expect(metin({ durum: 'suruyor', soruSayisi: 12, cevapSayisi: 12 })).toBe('12 / 12, bitirilmeyi bekliyor');
     expect([metin({ durum: 'bitti' }), metin({ durum: 'bitti', uygunDegil: 2 })]).toEqual(['Bitti', 'Bitti: 2 uygun değil']);
   });
 
