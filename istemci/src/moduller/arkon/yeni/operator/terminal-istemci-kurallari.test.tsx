@@ -830,6 +830,48 @@ describe('4988 önceki operasyonda sayılmamış hatalı', () => {
     expect(hatali).toHaveLength(1);
   }, 60000);
 
+  it.each([['tek hatalı', 0], ['toplu', 1]] as const)('sonraki operasyonda sınır aşılsa da terminal önceden sormaz, soruyu sunucu açar (%s)', async (_ad, saglam) => {
+    const { istekler, gecisler } = kur({ [HEDEF]: 'sor' }, 20);
+    const { hatali } = soranUc(istekler);
+    const once = globalThis.fetch;
+    let okuma = 0;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (!String(adres).endsWith('/adimli-emirler/79/is-emirleri/790/giren-siniri')) return once(adres, istek);
+      okuma += 1;
+      return new Response(JSON.stringify({ giren: 11, sayilan: 10, kesin: true }), { status: 200 });
+    });
+    await baslat(istekler);
+    await waitFor(() => { expect(okuma).toBeGreaterThan(0); }, { timeout: 10000 });
+    await new Promise((r) => { setTimeout(r, 50); });
+    if (saglam === 0) await hataliyiGonder('2'); else await topluYaz(String(saglam), '2');
+    expect((await soru()).textContent).toContain('OP 20 sayımında yok: 2 adet.');
+    expect(screen.queryByRole('dialog', { name: 'Adıma girenden fazla' })).toBeNull();
+    expect([hatali.length, gecisler]).toEqual([1, []]);
+  }, 60000);
+
+  it('K27: sunucu hatalıyı başka nedenle reddederse yazılmış sağlam da söylenir', async () => {
+    const { istekler } = kur({ [HEDEF]: 'sor' }, 20);
+    soranUc(istekler, { soru: { neden: 'ORN başka' } });
+    await baslat(istekler);
+    await topluYaz('2', '1');
+    expect(await screen.findByText(/2 sağlam yazıldı, hatalı yazılmadı · CORE kabul etmedi · ORN ret/, undefined, { timeout: 10000 })).toBeTruthy();
+  }, 60000);
+
+  it('soru açıkken başka işe geçilince kapanır, neden o işe yazılmaz', async () => {
+    const baska = { ...paket(20), id: 'tmi-ie-810', no: 'UE-DENEME-81', publishedAt: 1, tmi: { emirId: 81, isEmriId: 810 } };
+    const { istekler } = kur({ [HEDEF]: 'sor' }, 20, [], false, [baska]);
+    const { hatali } = soranUc(istekler);
+    await baslat(istekler);
+    await hataliyiGonder('2');
+    await soru();
+    (window as EmirSecimiPenceresi).__tmiIsSec = 810;
+    fireEvent(window, new Event(EMIR_SEC_OLAYI));
+    fireEvent.click(await screen.findByRole('button', { name: 'Devam etsin, geç' }, { timeout: 10000 }));
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Önceki operasyonda sayılmadı' })).toBeNull();
+    expect(hatali).toHaveLength(1);
+  }, 60000);
+
   it('K27: sağlam gönderilemediyse hatalı da gönderilmez ve söylenir', async () => {
     const { istekler } = kur({ [HEDEF]: 'sor' }, 20);
     const { hatali } = soranUc(istekler, { soru: { adet: 1 } });
