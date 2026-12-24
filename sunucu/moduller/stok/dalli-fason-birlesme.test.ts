@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { fasonOrtami, type FasonIsi } from './elle-payi-fason-ortak.test.ts';
 import type { DalAdimi } from './elle-payi-ortak.test.ts';
+import { devreyeStokHesabi } from './servis/devreye-alma.ts';
 
 // 5057: dalların birleştiği adım fasonda. Her dalın parçası kendi istasyonundan firmaya gider, dönüşte birlikte tükenir ve ürün girer.
 // Bir adette A dalı 5 kg, B dalı 2 kg; 9 adet. K numaraları kabul maddeleridir.
@@ -323,6 +324,19 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
     await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 36 WHERE malzeme_id = $1', [c.k.ikinci]);
     await say(c.k.id, 9, 0, 10); await say(c.k.id, 18, 0, 20);
     assert.match((await satir(c))?.nereden ?? '', /^OP 10: EP-IST-\d+ 9 · OP 20: EP-ISTB-\d+ 9$/);
+  });
+  test('K26: devreye almada fasonun önündeki parça dalının istasyonuna yazılır; stoktan düşmemiş gidiş dal başına uyarılır', async () => {
+    const x = await kurSay();
+    const hesap = (net: number) => o().vt.okumaTx((db) => devreyeStokHesabi(db, {
+      uretimEmriId: x.k.id, acilma: '2026-12-01T00:00:00Z', oncekiEmirler: [], girdiler: [], bitmis: null,
+      secim: { kapanan: new Map(), girdiler: new Map(), onler: new Map([[`${String(x.isEmriId)}:10`, 9], [`${String(x.isEmriId)}:20`, 9]]), kapananBitmis: 0, bitmis: null, oncekiDusulmeyen: new Map() },
+      onler: [{ isEmriId: x.isEmriId, oncekiOpNo: 20, fason: true, istasyonId: null, fark: 9, sonrakiIsEmriId: null, gidisler: net === 0 ? [] : [{ id: 1_000_000, net }] }],
+    }));
+    const adlar = await o().sahip.sorgu<{ op: number; ist: number; ad: string }>('SELECT a.op_no AS op, a.istasyon_id AS ist, i.ad FROM uretim_emirleri_is_emri a JOIN istasyon i ON i.id = a.istasyon_id WHERE a.uretim_emri_id = $1 ORDER BY 1', [x.k.id]);
+    assert.equal(new Set(adlar.map((a) => a.ist)).size, 2);
+    assert.deepEqual((await hesap(0)).onler.map((s) => [s.oncekiOpNo, s.istasyonId, s.konum, s.miktar, s.engel, s.uyarilar.length]),
+      [[10, adlar[0]!.ist, adlar[0]!.ad, '45', null, 1], [20, adlar[1]!.ist, adlar[1]!.ad, '18', null, 1]]);
+    for (const s of (await hesap(9)).onler) assert.match(s.uyarilar.join(' '), /Fason gidişinin 9 parçası stoktan düşmemiş/);
   });
   test('Açılmış işin B dalına sonradan eklenen adım: iki dalın parçası yine gider, döner, artık kalmaz', async () => {
     const x = await kurSay(9, 9, { adimlar: ROTA.map((a) => ({ ...a, ayriIstasyon: false })) });
