@@ -16,7 +16,7 @@ export const TOPLAM = 'toplam';
 export const GENEL = 'genel';
 export const birimNosu = (b: string): number | null => (b === GENEL ? null : Number(b));
 
-type Hucre = YilButcesi['hucreler'][number];
+export type Hucre = YilButcesi['hucreler'][number];
 export const hucreAnahtari = (kalem: YilButcesiKalemi, ay: number): string => `${kalem}:${ay}`;
 const kurus = (t: string): number => Math.round(Number(t) * 100);
 

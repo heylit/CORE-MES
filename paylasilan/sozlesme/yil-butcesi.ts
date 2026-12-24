@@ -21,7 +21,7 @@ const yil = z.number().int().min(ILK_BUTCE_YILI, `Bütçe yılı en erken ${ILK_
 // Sürüm verilmezse açık (taslak ya da onayda) sürüm, yoksa geçerli olan gelir.
 export const yilButcesiSorgusu = z.object({ yil: z.coerce.number().pipe(yil), surumNo: z.coerce.number().int().positive().optional() });
 export const yilButcesiAcGovdesi = z.object({ yil });
-export const yilButcesiDegisiklikGovdesi = z.object({ yil, tur: z.enum(['revizyon']), baslangicAyi: ay });
+export const yilButcesiDegisiklikGovdesi = z.object({ yil, tur: z.enum(['revizyon', 'aktarim', 'ek_odenek']), baslangicAyi: ay });
 export const yilButcesiParametresi = z.object({ id: z.coerce.number().int().positive() });
 
 // `tutar: null` hücreyi boşaltır; sıfır ile boş ayrıdır (sıfır "harcanmayacak", boş "girilmedi").
@@ -32,6 +32,12 @@ export const yilButcesiHucreleriGovdesi = z.object({
     .min(1).max(YIL_BUTCESI_KALEMLERI.length * 12)
     .refine((h) => new Set(h.map((x) => `${x.kalem}:${x.ay}`)).size === h.length, 'Aynı kalem ve ay bir kez gönderilir.'),
 });
+// Tutar kaynağın seçilen aylarından aynı ayların hedefine taşınır; gelir aktarılmaz.
+const aktarmaTarafi = z.object({ birimNo, kalem: z.enum(BUTCE_GIDER_KALEMLERI) });
+export const yilButcesiAktarGovdesi = z.object({
+  ...beklenenSurum, kaynak: aktarmaTarafi, hedef: aktarmaTarafi, tutar: negatifOlmayanTutar.refine((t) => Number(t) > 0, 'Aktarılacak tutar sıfırdan büyük olmalı.'),
+  aylar: z.array(ay).min(1, 'En az bir ay seçilir.').refine((a) => new Set(a).size === a.length, 'Aynı ay bir kez gönderilir.'),
+}).refine((g) => g.kaynak.birimNo !== g.hedef.birimNo || g.kaynak.kalem !== g.hedef.kalem, { message: 'Kaynak ile hedef aynı olamaz.', path: ['hedef'] });
 export const yilButcesiDurumGovdesi = z.object({ ...beklenenSurum });
 // Gerekçe yalnız onaylı bütçeyi değiştiren sürümde istenir.
 export const yilButcesiGonderGovdesi = z.object({ ...beklenenSurum, gerekce: z.string().trim().min(3, 'Gerekçe en az 3 karakter olmalı.').max(1000).nullable().default(null) });

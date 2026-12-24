@@ -1,4 +1,4 @@
-import { kategoriKalemi } from '#paylasilan/finans-motor/donustur.ts';
+import { GIDER_KALEMI_ADI, kategoriKalemi } from '#paylasilan/finans-motor/donustur.ts';
 import { YIL_BUTCESI_KALEMLERI, type YilButcesiDurumu, type YilButcesiKalemi, type YilButcesiOlayi, type YilButcesiTuru } from '#paylasilan/sozlesme/yil-butcesi.ts';
 
 // Durum yazılmaz, son olaydan hesaplanır: onay ve geri alma eklenen kayıttır, sürümün satırını değiştirmez.
@@ -34,7 +34,7 @@ export function degisiklikHatasi(z: Zincir<ZincirSurumu>, g: { yil: number; basl
 export interface GecisDurumu {
   id: number; durum: YilButcesiDurumu; tur: YilButcesiTuru; yil: number; baslangicAyi: number | null; oncekiId: number | null; bugun: string; zincir: Zincir<ZincirSurumu>;
   // Yalnız göndermede okunur.
-  hucreSayisi: number; degisen: boolean; gerekce: string | null;
+  hucreSayisi: number; degisen: boolean; turHatasi: string | null; gerekce: string | null;
 }
 const ONCEKI_GECERSIZ = 'Bu sürümün değiştirdiği bütçe artık geçerli değil; vazgeçip geçerli bütçeden yeniden açın.';
 export function gecisHatasi(d: GecisDurumu, islem: YilButcesiOlayi): string | null {
@@ -48,6 +48,7 @@ export function gecisHatasi(d: GecisDurumu, islem: YilButcesiOlayi): string | nu
     if (oncekiGecersiz) return ONCEKI_GECERSIZ;
     if (d.baslangicAyi! < enErkenAy(d.yil, d.bugun)!) return 'Başlangıç ayı geçti; önce başlangıcı ilerletin.';
     if (!d.degisen) return 'Hiçbir tutar değişmemiş; gönderilecek değişiklik yok.';
+    if (d.turHatasi !== null) return d.turHatasi;
     return d.gerekce === null ? 'Onaylı bütçeyi değiştirmenin gerekçesini yazın.' : null;
   }
   if (islem === 'vazgec') {
@@ -64,6 +65,50 @@ export function gecisHatasi(d: GecisDurumu, islem: YilButcesiOlayi): string | nu
   if (d.durum !== 'onayda') return 'Bütçe onayda değil.';
   if (islem !== 'onayla') return null;
   return bittiMi ? `${d.yil} bitti; bitmiş yılın bütçesi onaylanmaz.` : oncekiGecersiz ? ONCEKI_GECERSIZ : null;
+}
+
+const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const kalemAdi = (k: YilButcesiKalemi): string => (k === 'gelir' ? 'Gelir' : GIDER_KALEMI_ADI[k].split(' (')[0]!);
+const tlMetni = (k: number): string => `₺${(k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export interface SurumHucresi extends ButceHucresi { birimNo: number | null }
+// Aktarım parayı aynı ay içinde taşır: yalnız yıl toplamı tutsaydı tutar aylar arasında kayıp birikimli sapmayı kapatabilirdi, o revizyondur.
+// Ek ödenek yalnız artırır. İkisi de gelir hedefini değiştirmez.
+export function turHatasi(tur: YilButcesiTuru, eski: readonly SurumHucresi[], yeni: readonly SurumHucresi[]): string | null {
+  if (tur !== 'aktarim' && tur !== 'ek_odenek') return null;
+  const ad = tur === 'aktarim' ? 'Aktarımda' : 'Ek ödenekte';
+  const anahtar = (h: SurumHucresi) => `${h.birimNo ?? ''}:${h.kalem}:${h.ay}`;
+  const yeniler = new Map(yeni.map((h) => [anahtar(h), h])), eskiler = new Map(eski.map((h) => [anahtar(h), h]));
+  const farklar = [...new Map([...eskiler, ...yeniler])].flatMap(([a, h]) => {
+    const e = eskiler.get(a), y = yeniler.get(a), fark = (y === undefined ? 0 : kurus(y.tutar)) - (e === undefined ? 0 : kurus(e.tutar));
+    return e?.tutar === y?.tutar ? [] : [{ ...h, fark, silinen: y === undefined }];
+  });
+  const gelir = farklar.find((f) => f.kalem === 'gelir');
+  if (gelir !== undefined) return `${ad} gelir değişmez (${AYLAR[gelir.ay - 1]}).`;
+  if (tur === 'ek_odenek') {
+    const azalan = farklar.find((f) => f.silinen || f.fark < 0);
+    if (azalan !== undefined) return `Ek ödenekte tutar azaltılmaz: ${kalemAdi(azalan.kalem)}, ${AYLAR[azalan.ay - 1]}.`;
+    return farklar.some((f) => f.fark > 0) ? null : 'Ek ödenekte en az bir tutar artmalı.';
+  }
+  for (let ay = 1; ay <= 12; ay += 1) {
+    const fark = farklar.filter((f) => f.ay === ay).reduce((t, f) => t + f.fark, 0);
+    if (fark !== 0) return `Aktarımda ayın toplamı değişmez: ${AYLAR[ay - 1]} ${tlMetni(Math.abs(fark))} ${fark > 0 ? 'fazla' : 'eksik'}.`;
+  }
+  return null;
+}
+
+// Kaynağın aylarına bakiyesi oranında, tam sayı kuruşla bölünür. Yuvarlamadan artan kuruş, bakiyesi kalan aylara yazılır: hiçbir ay eksiye düşmez.
+// Bakiye yetmezse boş döner.
+export function aktarimiBol(kaynak: readonly { ay: number; kurus: number }[], tutar: number): { ay: number; kurus: number }[] | null {
+  const toplam = kaynak.reduce((t, x) => t + x.kurus, 0);
+  if (toplam < tutar) return null;
+  const paylar = kaynak.map((x) => ({ ay: x.ay, bakiye: x.kurus, kurus: Number((BigInt(x.kurus) * BigInt(tutar)) / BigInt(toplam)) }));
+  let artan = tutar - paylar.reduce((t, x) => t + x.kurus, 0);
+  for (const p of paylar) {
+    const ek = Math.min(artan, p.bakiye - p.kurus);
+    p.kurus += ek;
+    artan -= ek;
+  }
+  return paylar.filter((p) => p.kurus > 0).map(({ ay, kurus: k }) => ({ ay, kurus: k }));
 }
 
 // Onaylı yıl varken ondan önceki yılların da eski tutarı değişmez: yılı olmayan tek sayıdır, bugünkü yazı geçmişi de değiştirirdi.

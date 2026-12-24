@@ -7,12 +7,12 @@ import type { Db } from '#cekirdek/db.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { GecerliButce, YilButcesiCevabi, YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import type { GecerliButce, YilButcesiCevabi, YilButcesiOlayi, YilButcesiTuru } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
-import { baslangiciIlerlet, birimCozucusuKaydet, degisiklikAc, durumDegistir, eskidenDoldur, gecerliButce, hucreleriYaz, yilButcesi, yilButcesiAc, yilinAlimButcesi } from './servis.ts';
+import { aktar, baslangiciIlerlet, birimCozucusuKaydet, degisiklikAc, durumDegistir, eskidenDoldur, gecerliButce, hucreleriYaz, yilButcesi, yilButcesiAc, yilinAlimButcesi } from './servis.ts';
 
 // Kişiler, departmanlar ve tutarlar uydurmadır.
 const PAROLA = 'dogru-parola-1';
@@ -279,7 +279,7 @@ describe('4947 madde 22: yıllık bütçe girişi (gerçek PostgreSQL)', () => {
       tx((db) => hucreleriYaz(db, kisi(kim), b.id, { surum: b.surum, birimNo, hucreler } as Parameters<typeof hucreleriYaz>[3]));
     const durum = (b: { id: number; surum: number }, islem: YilButcesiOlayi, neden: string | null = null, kim: Kim = islem === 'onayla' || islem === 'onay_geri_al' ? 'onaylayan' : 'giren', bugun = `${yil}-06-15`) =>
       tx((db) => durumDegistir(db, kisi(kim === 'giren' ? giren : onaylayan), b.id, b.surum, islem, neden, bugun));
-    const degisiklik = (baslangicAyi = 6, bugun = `${yil}-06-15`) => tx((db) => degisiklikAc(db, kisi(giren), { yil, tur: 'revizyon', baslangicAyi }, bugun));
+    const degisiklik = (baslangicAyi = 6, bugun = `${yil}-06-15`, tur: Exclude<YilButcesiTuru, 'ilk'> = 'revizyon') => tx((db) => degisiklikAc(db, kisi(giren), { yil, tur, baslangicAyi }, bugun));
     const okunan = (surumNo?: number) => tx((db) => yilButcesi(db, yil, surumNo));
     const hucre = async (birimNo: number | null, kalem: string, ay: number, surumNo?: number) => (await okunan(surumNo)).butce!.hucreler.find((x) => x.birimNo === birimNo && x.kalem === kalem && x.ay === ay)?.tutar ?? null;
     // Her ay 100: şirket geneli personel; birimde eğitim 1 ve 7. ay 40.
@@ -456,6 +456,66 @@ describe('4947 madde 22: yıllık bütçe girişi (gerçek PostgreSQL)', () => {
       await durum(r, 'vazgec');
     });
 
+    type Taraf = { birimNo: number | null; kalem: 'personel' | 'egitim' | 'yatirim' };
+    const aktarTx = (b: { id: number; surum: number }, kaynak: Taraf, hedef: Taraf, tutar: number, aylar: number[], kim = giren) => tx((db) => aktar(db, kisi(kim), b.id, { surum: b.surum, kaynak, hedef, tutar: String(tutar), aylar }));
+    const PERSONEL: Taraf = { birimNo: null, kalem: 'personel' };
+
+    test('aktarım iki tarafı birlikte yazar; bakiye yetmezse hiçbirini yazmaz; onaylanınca okuyucular yeni kalemi okur', async () => {
+      await onayliAc();
+      const egitim: Taraf = { birimNo: birim, kalem: 'egitim' };
+      let r = await degisiklik(6, undefined, 'aktarim');
+      const once = (await okunan()).butce!.hucreler;
+      await assert.rejects(aktarTx(r, PERSONEL, egitim, 300.01, [7, 8, 9]), /bu kadar bütçe yok/);
+      await assert.rejects(aktarTx(r, egitim, PERSONEL, 1, [8]), /bu kadar bütçe yok/, 'boş kaynak');
+      await assert.rejects(aktarTx(r, PERSONEL, egitim, 1, [5, 6]), /Başlangıç ayından önceki/);
+      await assert.rejects(aktarTx(r, PERSONEL, { birimNo: 2147483647, kalem: 'egitim' }, 1, [7]), /yok ya da kapatılmış/);
+      assert.deepEqual((await okunan()).butce!.hucreler, once, 'reddedilen aktarım hiçbir taraf yazmaz');
+      r = await aktarTx(r, PERSONEL, egitim, 100, [7, 8, 9]);
+      assert.deepEqual([await hucre(null, 'personel', 7), await hucre(null, 'personel', 8), await hucre(null, 'personel', 9), await hucre(birim, 'egitim', 7), await hucre(birim, 'egitim', 8), await hucre(birim, 'egitim', 9)], ['66.66', '66.67', '66.67', '73.34', '33.33', '33.33']);
+      r = await aktarTx(r, PERSONEL, { birimNo: null, kalem: 'yatirim' }, 100, [12], await kisiNo('okuyan'));
+      assert.deepEqual([await hucre(null, 'personel', 12), await hucre(null, 'yatirim', 12)], ['0.00', '100.00'], 'tamamı aktarılan ay sıfır kalır');
+      r = await durum(r, 'gonder', 'Deneme gerekçe');
+      await assert.rejects(tx(async (db) => durumDegistir(db, kisi(await kisiNo('okuyan')), r.id, r.surum, 'onayla', null, `${yil}-06-15`)), /onaylayamaz/, 'aktaran onaylayamaz');
+      await durum(r, 'onayla');
+      const y = (await tx((db) => gecerliButce(db, `${yil}-06-15`))).yillar.find((x) => x.yil === yil)!;
+      assert.equal(y.satirlar.find((x) => x.kalem === 'egitim' && x.ay === 8)?.tutar, '33.33');
+    });
+
+    test('aktarımda ay toplamı ya da gelir, ek ödenekte azalan tutar gönderilmez; ek ödenekte ve ilk bütçede aktarılmaz', async () => {
+      await onayliAc();
+      let r = await yazT(await degisiklik(6, undefined, 'aktarim'), null, [h('personel', 8, 99.99), h('yatirim', 8, 0.02)]);
+      await assert.rejects(durum(r, 'gonder', 'Deneme gerekçe'), /Ağustos ₺0,01 fazla/);
+      r = await yazT(r, null, [h('yatirim', 8, 0.01)]);
+      r = await yazT(r, null, [h('gelir', 8, 5)]);
+      await assert.rejects(durum(r, 'gonder', 'Deneme gerekçe'), /gelir değişmez/);
+      r = await yazT(r, null, [h('gelir', 8, null)]);
+      r = await durum(await durum(r, 'gonder', 'Deneme gerekçe'), 'geri_cek');
+      await durum(r, 'vazgec');
+      let e = await yazT(await degisiklik(6, undefined, 'ek_odenek'), null, [h('personel', 8, 150), h('personel', 9, 99.99)]);
+      await assert.rejects(durum(e, 'gonder', 'Deneme gerekçe'), /azaltılmaz: Personel, Eylül/);
+      await assert.rejects(aktarTx(e, PERSONEL, { birimNo: null, kalem: 'egitim' }, 1, [8]), /yalnız ara dönem revizyonunda/);
+      e = await yazT(e, null, [h('personel', 9, 100)]);
+      await durum(await durum(e, 'gonder', 'Deneme gerekçe'), 'onayla');
+      assert.equal((await okunan()).gecerliSurumNo, 3);
+      const ilk = await ac();
+      await assert.rejects(aktarTx(ilk, PERSONEL, { birimNo: null, kalem: 'egitim' }, 1, [8]), /yalnız ara dönem revizyonunda/);
+    });
+
+    test('kapatılan departmanın kalan bütçesi başka birime aktarılır, ona aktarılmaz; uç aynı tarafı, sıfırı ve onaylayanı reddeder', async () => {
+      await onayliAc();
+      const no = (await vt().tek<{ no: number }>("INSERT INTO ik_departman (kimlik, ad, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ('orn-3', 'Deneme Aktarılan', $1, $1) RETURNING no", [yoneticiId]))!.no;
+      let r = await yazT(await degisiklik(), no, [h('egitim', 8, 30)]);
+      await vt().sorgu('UPDATE ik_departman SET iptal = true, surum = surum + 1 WHERE no = $1', [no]);
+      const kapali: Taraf = { birimNo: no, kalem: 'egitim' };
+      await assert.rejects(aktarTx(r, PERSONEL, kapali, 1, [8]), /kapatılmış/);
+      const yol = `/${r.id}/aktar`, g = { surum: r.surum, kaynak: kapali, hedef: PERSONEL, tutar: 30, aylar: [8] };
+      for (const ek of [{ hedef: kapali }, { tutar: 0 }, { tutar: -1 }, { tutar: 0.001 }, { aylar: [] }, { aylar: [8, 8] }, { hedef: { birimNo: null, kalem: 'gelir' } }]) assert.equal((await yaz(yol, { ...g, ...ek })).durum, 400, JSON.stringify(ek));
+      assert.equal((await yaz(yol, g, 'onaylayan')).durum, 403);
+      r = tamam(await yaz(yol, g));
+      assert.deepEqual([await hucre(no, 'egitim', 8), await hucre(null, 'personel', 8)], ['0.00', '130.00']);
+      assert.equal((await yaz(yol, g)).durum, 409, 'okunan sürüm eski');
+    });
+
     test('eski tutarlardan doldurma değişiklikte kapalıdır', async () => {
       await onayliAc();
       const r = await degisiklik();
@@ -481,7 +541,7 @@ describe('4947 madde 22: yıllık bütçe girişi (gerçek PostgreSQL)', () => {
       const b1 = await onayliAc();
       const baslangicAyi = 12;
       for (const [yol, govde] of [['/degisiklik', { yil, tur: 'revizyon', baslangicAyi }], [`/${b1.id}/baslangic`, { surum: 1 }], [`/${b1.id}/vazgec`, { surum: 1 }]] as const) assert.equal((await yaz(yol, govde, 'onaylayan')).durum, 403, yol);
-      assert.equal((await yaz('/degisiklik', { yil, tur: 'aktarim', baslangicAyi })).durum, 400);
+      assert.equal((await yaz('/degisiklik', { yil, tur: 'ilk', baslangicAyi })).durum, 400);
       const kimlik = randomUUID(), gonder = () => istek<{ id: number; surum: number }>('giren', 'POST', '/yil-butcesi/degisiklik', { yil, tur: 'revizyon', baslangicAyi }, kimlik);
       const ilk = tamam(await gonder());
       assert.deepEqual(tamam(await gonder()), ilk, 'aynı istek ikinci sürüm açmaz');

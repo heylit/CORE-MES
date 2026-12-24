@@ -5,10 +5,10 @@ import { islemKilidiAl, ortakIslemKilidiAl } from '#cekirdek/kilit.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ALIM_KALEMLERI } from '#paylasilan/sozlesme/finans.ts';
-import type { GecerliButce, yilButcesiDegisiklikGovdesi, yilButcesiHucreleriGovdesi, YilButcesiCevabi, YilButcesiKalemi, YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import type { GecerliButce, yilButcesiAktarGovdesi, yilButcesiDegisiklikGovdesi, yilButcesiHucreleriGovdesi, YilButcesiCevabi, YilButcesiKalemi, YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { kalemPaylari } from '../butce-raporu/alim-dagilimi.ts';
-import { degisiklikHatasi, durumHesapla, enErkenAy, eskidenHucreler, eskiGecerliler, eskiTutarKapaliYil, gecisHatasi, zincir } from './kurallar.ts';
+import { aktarimiBol, degisiklikHatasi, durumHesapla, enErkenAy, eskidenHucreler, eskiGecerliler, eskiTutarKapaliYil, gecisHatasi, turHatasi, zincir } from './kurallar.ts';
 import type { ButceHucresi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -162,6 +162,24 @@ export function hucreleriYaz(db: Db, k: Kullanici, id: number, g: z.output<typeo
   });
 }
 
+// Tutar iki tarafta birlikte değişir. Kaynağın tamamı aktarılırsa ayı sıfır kalır, boşalmaz: bütçesi vardı, başka yere verildi.
+export function aktar(db: Db, k: Kullanici, id: number, g: z.output<typeof yilButcesiAktarGovdesi>): Promise<YazmaSonucu> {
+  return korumali(async () => {
+    const b = await taslak(db, id, g.surum);
+    if (b.tur !== 'revizyon' && b.tur !== 'aktarim') throw gecersiz('Tutar yalnız ara dönem revizyonunda ve aktarımda aktarılır.');
+    if (g.aylar.some((ay) => ay < b.baslangicAyi!)) throw dogrulama(KISITLAR.finans_yil_butcesi_gecmis_ay, 'aylar');
+    if (g.hedef.birimNo !== null && !(await birimler(db)).some((x) => x.no === g.hedef.birimNo)) throw dogrulama('Bu departman yok ya da kapatılmış.', 'hedef');
+    const h = await sorgular.hucreler(db, id);
+    const bakiye = (t: { birimNo: number | null; kalem: string }, ay: number): number => Math.round(Number(h.find((x) => x.birimNo === t.birimNo && x.kalem === t.kalem && x.ay === ay)?.tutar ?? 0) * 100);
+    const paylar = aktarimiBol(g.aylar.map((ay) => ({ ay, kurus: bakiye(g.kaynak, ay) })), Math.round(Number(g.tutar) * 100));
+    if (paylar === null) throw gecersiz('Kaynağın seçilen aylarında bu kadar bütçe yok.');
+    const yaz = (t: typeof g.kaynak, yon: 1 | -1) => sorgular.hucreleriYaz(db, id, t.birimNo, paylar.map((p) => ({ kalem: t.kalem, ay: p.ay, tutar: ((bakiye(t, p.ay) + yon * p.kurus) / 100).toFixed(2) })), k.id);
+    await yaz(g.kaynak, -1);
+    await yaz(g.hedef, 1);
+    return surumArtir(db, id, g.surum);
+  });
+}
+
 // Eski aylık bütçe "Şirket geneli"ne yazılır; girilmiş hücrenin üstüne yazmaz.
 export function eskidenDoldur(db: Db, k: Kullanici, id: number, surum: number): Promise<YazmaSonucu> {
   return korumali(async () => {
@@ -197,10 +215,10 @@ export function durumDegistir(db: Db, k: Kullanici, id: number, surum: number, i
     // tersi iki işlemi kilitlerdi.
     await (islem === 'onayla' || islem === 'onay_geri_al' ? islemKilidiAl : ortakIslemKilidiAl)(db, BUTCE_KILIDI);
     const b = await kilitliButce(db, id, surum);
-    const h = islem === 'gonder' ? await sorgular.hucreler(db, id) : [];
+    const h = islem === 'gonder' ? await sorgular.hucreler(db, id) : [], eski = islem === 'gonder' && b.oncekiId !== null ? await sorgular.hucreler(db, b.oncekiId) : [];
     const hata = gecisHatasi({
       id, durum: b.durum, tur: b.tur, yil: b.yil, baslangicAyi: b.baslangicAyi, oncekiId: b.oncekiId, bugun, zincir: zincir(await yilinSurumleri(db, b.yil)),
-      hucreSayisi: h.length, degisen: islem === 'gonder' && b.oncekiId !== null && hucreMetni(h) !== hucreMetni(await sorgular.hucreler(db, b.oncekiId)), gerekce: neden,
+      hucreSayisi: h.length, degisen: hucreMetni(h) !== hucreMetni(eski), turHatasi: turHatasi(b.tur, eski, h), gerekce: neden,
     }, islem);
     if (hata !== null) throw gecersiz(hata);
     const s = await surumArtir(db, id, surum);

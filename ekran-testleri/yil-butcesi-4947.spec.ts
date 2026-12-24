@@ -37,7 +37,7 @@ test.describe('muhasebe', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
-  test('değişiklikte bitmiş ay yazılmaz; fark listesi ve gerekçe penceresi bütün genişliklerde taşmaz', async ({ page, ag, ac }) => {
+  test('değişiklikte bitmiş ay yazılmaz; fark listesi, gerekçe ve aktarma penceresi bütün genişliklerde taşmaz', async ({ page, ag, ac }) => {
     await page.route('**/api/finans/yil-butcesi?*', (r) => r.fulfill({ json: DEGISIKLIK }));
     await ac('/finans/butce?gorunum=yil');
     const fark = page.getByRole('region', { name: 'Ne değişiyor' });
@@ -53,6 +53,12 @@ test.describe('muhasebe', () => {
     const pencere = page.getByRole('dialog');
     await expect(pencere.getByLabel(/^Gerekçe/)).toBeVisible();
     expect(await pencere.evaluate((e) => e.scrollWidth - e.clientWidth), 'pencere yana taşmaz').toBeLessThanOrEqual(0);
+    await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+    await page.getByRole('button', { name: 'Aktar' }).click();
+    await expect(pencere.getByLabel('Nereden, kalem')).toBeVisible();
+    await pencere.getByLabel('Nereden, kalem').selectOption('genel_yonetim');
+    await expect(pencere).toContainText('₺81.000.000');
+    expect(await pencere.evaluate((e) => e.scrollWidth - e.clientWidth), 'aktarma penceresi yana taşmaz').toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);
   });
 });

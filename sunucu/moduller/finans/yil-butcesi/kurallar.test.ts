@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ALIM_KALEMLERI } from '#paylasilan/sozlesme/finans.ts';
 import type { YilButcesiDurumu, YilButcesiOlayi, YilButcesiTuru } from '#paylasilan/sozlesme/yil-butcesi.ts';
-import { degisiklikHatasi, durumHesapla, enErkenAy, eskidenHucreler, eskiTutarKapaliYil, gecisHatasi, zincir, type GecisDurumu } from './kurallar.ts';
+import { aktarimiBol, degisiklikHatasi, durumHesapla, enErkenAy, eskidenHucreler, eskiTutarKapaliYil, gecisHatasi, turHatasi, zincir, type GecisDurumu, type SurumHucresi } from './kurallar.ts';
 
 test('durum son olaydan hesaplanır', () => {
   assert.deepEqual([null, 'gonder', 'geri_cek', 'geri_gonder', 'onayla', 'onay_geri_al', 'vazgec'].map((o) => durumHesapla(o as Parameters<typeof durumHesapla>[0])), ['taslak', 'onayda', 'taslak', 'taslak', 'onayli', 'geri_alindi', 'vazgecildi']);
@@ -11,7 +11,7 @@ test('durum son olaydan hesaplanır', () => {
 // Sürümler 1'den başlar; kimlik sürüm numarasıdır.
 const surumler = (...d: YilButcesiDurumu[]) => d.map((durum, i) => ({ id: i + 1, surumNo: i + 1, tur: (i === 0 ? 'ilk' : 'revizyon') as YilButcesiTuru, durum }));
 const gecis = (durum: YilButcesiDurumu, islem: YilButcesiOlayi, ek: Partial<GecisDurumu> = {}) => gecisHatasi({
-  id: 1, durum, tur: 'ilk', yil: 2027, baslangicAyi: null, oncekiId: null, bugun: '2027-06-15', zincir: zincir(surumler(durum)), hucreSayisi: 1, degisen: true, gerekce: null, ...ek,
+  id: 1, durum, tur: 'ilk', yil: 2027, baslangicAyi: null, oncekiId: null, bugun: '2027-06-15', zincir: zincir(surumler(durum)), hucreSayisi: 1, degisen: true, turHatasi: null, gerekce: null, ...ek,
 }, islem);
 const rev = (durum: YilButcesiDurumu, islem: YilButcesiOlayi, ek: Partial<GecisDurumu> = {}) => gecis(durum, islem, {
   id: 2, tur: 'revizyon', baslangicAyi: 6, oncekiId: 1, zincir: zincir(surumler('onayli', durum)), gerekce: 'Deneme gerekçe', ...ek,
@@ -58,6 +58,7 @@ test('değişiklik gerekçeyle ve değişen tutarla gönderilir; ay döndüyse �
   assert.equal(rev('taslak', 'gonder'), null);
   assert.match(rev('taslak', 'gonder', { gerekce: null })!, /gerekçesini/);
   assert.match(rev('taslak', 'gonder', { degisen: false })!, /Hiçbir tutar değişmemiş/);
+  assert.equal(rev('taslak', 'gonder', { turHatasi: 'Deneme tür hatası' }), 'Deneme tür hatası');
   assert.equal(rev('taslak', 'gonder', { bugun: '2027-06-30' }), null);
   assert.match(rev('taslak', 'gonder', { bugun: '2027-07-01' })!, /başlangıcı ilerletin/);
   assert.match(rev('taslak', 'gonder', { bugun: '2028-01-01' })!, /2027 bitti/);
@@ -74,6 +75,38 @@ test('vazgeçme yalnız değişikliğin taslağındadır ve yıl bitse de açık
   for (const d of ['onayli', 'geri_alindi', 'vazgecildi'] as const) assert.match(rev(d, 'vazgec')!, /Yalnız taslaktan/);
   assert.match(gecis('taslak', 'vazgec')!, /ilk bütçesinden/);
   assert.match(rev('vazgecildi', 'gonder')!, /Vazgeçilmiş/);
+});
+
+test('aktarım: her ayın gider ve yatırım toplamı aynı kalır, gelir hücre hücre aynıdır; ay içi kayma revizyondur', () => {
+  const s = (birimNo: number | null, kalem: SurumHucresi['kalem'], ay: number, tutar: string): SurumHucresi => ({ birimNo, kalem, ay, tutar });
+  const eski = [s(null, 'personel', 7, '100.00'), s(1, 'egitim', 7, '50.00'), s(null, 'yatirim', 8, '70.00'), s(null, 'gelir', 7, '900.00')];
+  const bak = (tur: YilButcesiTuru, ...yeni: SurumHucresi[]) => turHatasi(tur, eski, yeni);
+  assert.equal(bak('aktarim', s(null, 'personel', 7, '60.00'), s(1, 'egitim', 7, '50.00'), s(2, 'yatirim', 7, '40.00'), eski[2]!, eski[3]!), null);
+  assert.equal(bak('aktarim', s(null, 'personel', 7, '60.01'), s(1, 'egitim', 7, '90.00'), eski[2]!, eski[3]!), 'Aktarımda ayın toplamı değişmez: Temmuz ₺0,01 fazla.');
+  assert.equal(bak('aktarim', eski[0]!, s(1, 'egitim', 7, '40.00'), s(null, 'yatirim', 8, '80.00'), eski[3]!), 'Aktarımda ayın toplamı değişmez: Temmuz ₺10,00 eksik.');
+  assert.match(bak('aktarim', eski[0]!, eski[1]!, eski[3]!)!, /Ağustos ₺70,00 eksik/, 'silinen hücre');
+  assert.match(bak('aktarim', ...eski.slice(0, 3), s(null, 'gelir', 7, '899.00'))!, /gelir değişmez \(Temmuz\)/);
+  assert.match(bak('ek_odenek', ...eski.slice(0, 3), s(1, 'gelir', 7, '1.00'), eski[3]!)!, /Ek ödenekte gelir/);
+  assert.equal(bak('ek_odenek', s(null, 'personel', 7, '100.01'), ...eski.slice(1)), null);
+  assert.equal(bak('ek_odenek', s(null, 'personel', 7, '500.00'), s(1, 'egitim', 7, '49.99'), eski[2]!, eski[3]!), 'Ek ödenekte tutar azaltılmaz: Eğitim, Temmuz.');
+  assert.match(bak('ek_odenek', eski[0]!, eski[2]!, eski[3]!)!, /azaltılmaz: Eğitim/, 'silinen hücre azalmadır');
+  assert.match(bak('ek_odenek', ...eski, s(2, 'egitim', 9, '0.00'))!, /en az bir tutar artmalı/);
+  assert.equal(bak('revizyon'), null);
+});
+
+test('aktarım aylara kaynağın bakiyesi oranında bölünür: toplam kuruşuna tutar, hiçbir ay eksiye düşmez', () => {
+  const bol = (bakiyeler: number[], tutar: number) => aktarimiBol(bakiyeler.map((kurus, i) => ({ ay: i + 7, kurus })), tutar)?.map((x) => [x.ay, x.kurus]) ?? null;
+  assert.deepEqual(bol([20000, 20000, 20000], 10000), [[7, 3334], [8, 3333], [9, 3333]]);
+  assert.equal(bol([5000, 4999], 10000), null, '99,99 bakiyeden 100,00 çıkmaz');
+  assert.deepEqual(bol([10000, 5000, 1], 15001), [[7, 10000], [8, 5000], [9, 1]], 'kaynağın tamamı');
+  assert.deepEqual(bol([10000, 0], 3333), [[7, 3333]], 'son ayı sıfır');
+  assert.deepEqual(bol([1, 1, 1], 1), [[7, 1]], 'bir kuruş üç aya bölünmez');
+  assert.deepEqual([bol([0, 0], 1), bol([], 1)], [null, null]);
+  for (const [bakiyeler, tutar] of [[[7, 11, 13], 30], [[1, 999_999_999_999_999], 999_999_999_999_998], [[3, 3, 3, 3], 11]] as const) {
+    const p = aktarimiBol(bakiyeler.map((kurus, ay) => ({ ay, kurus })), tutar)!;
+    assert.equal(p.reduce((t, x) => t + x.kurus, 0), tutar);
+    assert.ok(p.every((x) => x.kurus <= bakiyeler[x.ay]!));
+  }
 });
 
 test('eski tutar: bu yıl ya da sonrası onaylıysa kapalıdır, en erken onaylı yıl yazılır; geçmiş yılın onayı kapatmaz', () => {

@@ -238,12 +238,59 @@ describe('Onaylı bütçeyi değiştirme (4947 dilim 7)', () => {
     const pencere = within(screen.getByRole('dialog'));
     fireEvent.change(pencere.getByLabelText('Hangi aydan itibaren'), { target: { value: '7' } });
     fireEvent.click(pencere.getByRole('button', { name: 'Yeni sürüm aç' }));
-    expect(await screen.findByText('Temmuz ayından itibaren değişiklik')).toBeTruthy();
+    expect(await screen.findByText('Ara dönem revizyonu, Temmuz ayından itibaren')).toBeTruthy();
     expect(yazmalar).toEqual([{ yol: '/degisiklik', govde: { yil: 2027, tur: 'revizyon', baslangicAyi: 7 } }]);
     cleanup();
     sunucu(onayli());
     await ac(ONAYLAYAN);
     expect(screen.queryByRole('button', { name: 'Bütçeyi değiştir' })).toBeNull();
+  });
+
+  it('değişikliğin türü seçilir; aktarımda tutar elle yazılmaz, yalnız Aktar ile taşınır; ek ödenekte Aktar yoktur', async () => {
+    const yazmalar = sunucu(onayli(), () => ({ sonra: degisen({ tur: 'aktarim' }) }));
+    await ac(GIREN);
+    fireEvent.click(screen.getByRole('button', { name: 'Bütçeyi değiştir' }));
+    fireEvent.change(screen.getByLabelText('Ne yapılacak'), { target: { value: 'aktarim' } });
+    expect(within(screen.getByRole('dialog')).getByText(/her ayın toplamı aynı kalır/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni sürüm aç' }));
+    expect(await screen.findByRole('button', { name: 'Aktar' })).toBeTruthy();
+    expect(yazmalar).toEqual([{ yol: '/degisiklik', govde: { yil: 2027, tur: 'aktarim', baslangicAyi: 1 } }]);
+    expect(screen.queryByLabelText('Personel, Ağu')).toBeNull();
+    cleanup();
+    sunucu(degisen({ tur: 'ek_odenek' }));
+    await ac(GIREN);
+    expect(kutu('Personel, Ağu').value).toBe('1.200,50');
+    expect(screen.queryByRole('button', { name: 'Aktar' })).toBeNull();
+    cleanup();
+    sunucu(degisen({ tur: 'aktarim', durum: 'onayda' }));
+    await ac(ONAYLAYAN);
+    expect(screen.queryByRole('button', { name: 'Aktar' })).toBeNull();
+  });
+
+  it('aktarım kaynağın seçilen aylardaki bütçesini gösterir; aşan tutar ve aynı taraf aktarılmaz; kapatılmış birim yalnız kaynaktır', async () => {
+    const yazmalar = sunucu(degisen({ hucreler: [h(null, 'personel', 8, '1200.50'), h(null, 'personel', 9, '100.00'), h(9, 'egitim', 9, '300.00')] }, { birimler: [{ no: 4, ad: 'Deneme Birim', kapali: false }, { no: 9, ad: 'Kapalı Birim', kapali: true }] }));
+    await ac(GIREN);
+    fireEvent.click(screen.getByRole('button', { name: 'Aktar' }));
+    const p = within(screen.getByRole('dialog'));
+    const sec = (ad: string, value: string) => fireEvent.change(p.getByLabelText(ad), { target: { value } });
+    const aktarDugmesi = () => p.getByRole<HTMLButtonElement>('button', { name: 'Aktar' });
+    expect([...p.getByLabelText<HTMLSelectElement>('Nereden, birim').options].map((o) => o.text)).toEqual(['Şirket geneli', 'Deneme Birim', 'Kapalı Birim']);
+    expect([...p.getByLabelText<HTMLSelectElement>('Nereye, birim').options].map((o) => o.text)).toEqual(['Şirket geneli', 'Deneme Birim']);
+    expect([...p.getByLabelText<HTMLSelectElement>('İlk ay').options][0]!.text).toBe('Temmuz');
+    sec('Nereden, kalem', 'personel');
+    expect(p.getByText(/Bu aylarda ₺1.300,50 bütçe var/)).toBeTruthy();
+    sec('Son ay', '8');
+    sec('Nereye, kalem', 'personel');
+    sec('Toplam tutar', '1200,51');
+    expect(p.getByText('Aynı birim ve kaleme aktarılmaz.')).toBeTruthy();
+    expect(p.getByText('Bu aylarda ₺1.200,50 bütçe var.')).toBeTruthy();
+    sec('Nereye, birim', '4');
+    expect(aktarDugmesi().disabled).toBe(true);
+    for (const t of ['0', '', 'x']) { sec('Toplam tutar', t); expect(aktarDugmesi().disabled).toBe(true); }
+    sec('Toplam tutar', '1200,50');
+    fireEvent.click(aktarDugmesi());
+    await waitFor(() => expect(yazmalar).toEqual([{ yol: '/6/aktar', govde: { surum: 3, kaynak: { birimNo: null, kalem: 'personel' }, hedef: { birimNo: 4, kalem: 'personel' }, tutar: 1200.5, aylar: [7, 8] } }]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('başlangıçtan önceki ay yazılmaz, değişen kutunun altında önceki tutar durur; aylara bölme yalnız kalan aylara yazar', async () => {
@@ -319,7 +366,7 @@ describe('Onaylı bütçeyi değiştirme (4947 dilim 7)', () => {
     fireEvent.change(screen.getByLabelText('Sürüm'), { target: { value: '1' } });
     expect(await screen.findByText('Sürüm 2, taslak')).toBeTruthy();
     expect(vi.mocked(fetch).mock.calls.map((c) => c[0])).toContain('/api/finans/yil-butcesi?yil=2027&surumNo=1');
-    expect(screen.getAllByRole('option').map((o) => o.textContent).filter((x) => /^\d:/.test(x ?? ''))).toEqual(['2: taslak, Temmuz ayından', '1: geçerli']);
+    expect(screen.getAllByRole('option').map((o) => o.textContent).filter((x) => /^\d:/.test(x ?? ''))).toEqual(['2: taslak, ara dönem revizyonu', '1: geçerli']);
     for (const d of ['Bütçeyi değiştir', 'Onayı geri al']) expect(screen.queryByRole('button', { name: d })).toBeNull();
   });
 
