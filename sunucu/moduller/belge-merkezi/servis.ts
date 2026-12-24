@@ -172,7 +172,7 @@ export async function belgeArsivi(db: Db, id: number, surum: number, aktif: bool
   const b = await kilitliBelge(db, id);
   await surumluGuncelle({ guncelle: () => sorgular.belgeAktifligi(db, id, surum, aktif), varMi: () => sorgular.belgeVarMi(db, id) });
   await modelYayinGorevi(db, id, null);
-  await yururlukBildir(db, b, await bagliMalzemeler(db, id), aktif);
+  await yururlukBildir(db, b, await bagliMalzemeler(db, id), aktif ? 'etkin' : 'arsivde');
   return belgeAyrintisi(db, id);
 }
 
@@ -222,25 +222,27 @@ export function cizimYururluguDinle(d: CizimYururlukDinleyicisi): () => void {
   yururlukDinleyicisi = d;
   return () => { yururlukDinleyicisi = onceki; };
 }
-async function yururlukBildir(db: Db, b: { id: number; tur: BelgeTuru }, malzemeIdleri: readonly number[], yururlukte: boolean): Promise<void> {
-  if (yururlukDinleyicisi === null || b.tur !== 'teknik-resim' || malzemeIdleri.length === 0) return;
+async function yururlukBildir(db: Db, b: { id: number; tur: BelgeTuru }, malzemeIdleri: readonly number[], hal: 'arsivde' | 'etkin' | 'kaldirildi'): Promise<void> {
+  if (b.tur !== 'teknik-resim' || malzemeIdleri.length === 0) return;
   const yayinda = await sorgular.yayindakiRevizyon(db, b.id);
-  if (yayinda !== null) await yururlukDinleyicisi(db, { revizyonId: yayinda.id, malzemeIdleri, yururlukte });
+  if (yayinda === null) return;
+  if (hal === 'kaldirildi') for (const malzemeId of malzemeIdleri) await sorgular.kaldirilanResimYaz(db, malzemeId, yayinda.id);
+  await yururlukDinleyicisi?.(db, { revizyonId: yayinda.id, malzemeIdleri, yururlukte: hal === 'etkin' });
 }
 
 const revizyonEtiketi = (r: { sira: number; antetRev: string | null }): string => r.antetRev ?? revizyonHarfi(r.sira);
 // Kapı yalnız teknik resimde, belgenin bağlı olduğu bütün malzemeler için bir kez sorulur: biri durursa hiçbirinde yürürlüğe girmez.
-// Malzemenin hiç yayına girmiş teknik resim revizyonu yoksa ilk revizyondur (ikinci teknik resim belgesi de ilk sayılmaz). Kart ekranından
+// Malzemede hiç teknik resim yayına girmediyse ilk revizyondur; ikinci belge de, kaldırılan ya da arşive alınan resmin yerine gelen de ilk sayılmaz. Kart ekranından
 // eklenen revizyon da yayına hemen girdiği için aynı kapıdan geçer; orada durdurma hata değildir, revizyon taslak kalır (3937-1 a) ve
 // değişiklik emrinde seçilip Belge Merkezi'nden yayınlanır. Dönen değer yayına girebilir mi.
 async function teknikResimKapisi(
   db: Db, kullanici: Kullanici, malzemeIdleri: readonly number[], tur: BelgeTuru, r: { id: number; sira: number; antetRev: string | null; not: string | null; yayinlandi: string | null },
-  yayindaki: { id: number; sira: number; antetRev: string | null } | null, g: { emirsizOnay: boolean; dursa: 'hata' | 'don'; sorulamaz?: boolean; baglama?: true },
+  yayindaki: { id: number; sira: number; antetRev: string | null } | null, g: { emirsizOnay: boolean; dursa: 'hata' | 'don'; sorulamaz?: boolean; baglama?: { geriDonus: boolean } },
 ): Promise<boolean> {
   if (ecoKapisi === null || tur !== 'teknik-resim' || malzemeIdleri.length === 0) return true;
   const malzemeler: { malzemeId: number; ilk: boolean }[] = [];
   for (const malzemeId of new Set(malzemeIdleri)) {
-    malzemeler.push({ malzemeId, ilk: !(await sorgular.malzemeninTeknikResimRevizyonlari(db, malzemeId)).some((x) => x.durum !== 'taslak') });
+    malzemeler.push({ malzemeId, ilk: !(await sorgular.malzemedeResimYayinlandi(db, malzemeId)) });
   }
   // Antetteki revizyon değişmeden yüklenen resim yükleme sırasıyla ayrılır.
   const ayniAntet = yayindaki !== null && revizyonEtiketi(yayindaki) === revizyonEtiketi(r);
@@ -248,8 +250,8 @@ async function teknikResimKapisi(
   const [eskiEtiket, etiket] = [yayindaki === null ? null : adi(yayindaki), adi(r)];
   const durdu = await ecoKapisi(db, {
     tur: 'cizim', malzemeler, revizyonId: r.id, yerineGecilenId: yayindaki?.id ?? null, eskiEtiket, etiket, kisiId: kullanici.id, emirsizOnay: g.emirsizOnay, dursa: g.dursa, sorulamaz: g.sorulamaz === true,
-    // Bağlanan resim yayındadır ama bu malzemede hiç yürürlükte olmamıştır.
-    geriDonus: g.baglama !== true && r.yayinlandi !== null,
+    // Bağlanan resim yayındadır; bu malzemede daha önce yürürlükte olup olmadığını bağlayan söyler.
+    geriDonus: g.baglama?.geriDonus ?? r.yayinlandi !== null,
     degisenler: () => Promise.resolve({
       yalnizSure: false,
       satirlar: [
@@ -264,7 +266,7 @@ async function teknikResimKapisi(
 async function baglamaKapisi(db: Db, kullanici: Kullanici, belgeId: number, tur: BelgeTuru, malzemeId: number, emirsizOnay: boolean): Promise<void> {
   if (tur !== 'teknik-resim') return;
   const yayinda = await sorgular.yayindakiRevizyon(db, belgeId);
-  if (yayinda !== null) await teknikResimKapisi(db, kullanici, [malzemeId], tur, yayinda, null, { emirsizOnay, dursa: 'hata', baglama: true });
+  if (yayinda !== null) await teknikResimKapisi(db, kullanici, [malzemeId], tur, yayinda, null, { emirsizOnay, dursa: 'hata', baglama: { geriDonus: await sorgular.kaldirilanResimMi(db, malzemeId, yayinda.id) } });
 }
 const bagliMalzemeler = async (db: Db, belgeId: number): Promise<number[]> =>
   (await sorgular.baglar(db, belgeId)).filter((b) => b.hedefModul === 'malzemeler').map((b) => b.hedefId);
@@ -398,7 +400,7 @@ export async function bagKaldir(db: Db, id: number, g: { hedefModul: BagModulu; 
   const b = await kilitliBelge(db, id);
   await surumuIlerlet(db, id, g.surum);
   if (!(await sorgular.bagSil(db, id, g.hedefModul, g.hedefId))) throw bulunamadi('Bağ bulunamadı.');
-  if (g.hedefModul === 'malzemeler') await yururlukBildir(db, b, [g.hedefId], false);
+  if (g.hedefModul === 'malzemeler') await yururlukBildir(db, b, [g.hedefId], 'kaldirildi');
   return belgeAyrintisi(db, id);
 }
 

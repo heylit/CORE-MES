@@ -1,4 +1,4 @@
--- 4952: değişiklik emri olmadan yürürlüğe giren revizyonun kaydı ve sonradan toplanan dört birim onayı. Yalnız ekleme: üç yeni tablo;
+-- 4952: değişiklik emri olmadan yürürlüğe giren revizyonun kaydı ve sonradan toplanan dört birim onayı. Yalnız ekleme: dört yeni tablo;
 -- imza tablosu talebin yanında bu kayda da bağlanır, var olan satırlar değişmez. Göçten önce girmiş revizyonlara kayıt uydurulmaz.
 CREATE TABLE degisiklik_yonetimi_yururluk_kaydi (
   id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -79,6 +79,27 @@ CREATE TRIGGER degisiklik_yonetimi_yururluk_parcasi_degismez BEFORE UPDATE OR DE
   FOR EACH ROW EXECUTE FUNCTION degisiklik_yonetimi_yururluk_degismez();
 CREATE TRIGGER degisiklik_yonetimi_yururluk_musteri_onayi_degismez BEFORE UPDATE OR DELETE ON degisiklik_yonetimi_yururluk_musteri_onayi
   FOR EACH ROW EXECUTE FUNCTION degisiklik_yonetimi_yururluk_degismez();
+CREATE TRIGGER degisiklik_yonetimi_yururluk_kaydi_bosaltilmaz BEFORE TRUNCATE ON degisiklik_yonetimi_yururluk_kaydi
+  FOR EACH STATEMENT EXECUTE FUNCTION yalniz_ekleme();
+CREATE TRIGGER degisiklik_yonetimi_yururluk_parcasi_bosaltilmaz BEFORE TRUNCATE ON degisiklik_yonetimi_yururluk_parcasi
+  FOR EACH STATEMENT EXECUTE FUNCTION yalniz_ekleme();
+CREATE TRIGGER degisiklik_yonetimi_yururluk_musteri_onayi_bosaltilmaz BEFORE TRUNCATE ON degisiklik_yonetimi_yururluk_musteri_onayi
+  FOR EACH STATEMENT EXECUTE FUNCTION yalniz_ekleme();
+
+-- Malzemeden bağı kaldırılan teknik resmin o an yayındaki revizyonu. Bağ satırı silindiği için iz burada kalır: sonraki resim ilk
+-- revizyon sayılmaz, aynı revizyonun yeniden bağlanması dönüştür. Göçten önce kaldırılmış bağlar bilinmez. Malzemeye yabancı anahtar
+-- yoktur (yanlış açılmış kartın iptalini engellemesin).
+CREATE TABLE belge_merkezi_kaldirilan_resim (
+  malzeme_id int NOT NULL CONSTRAINT belge_merkezi_kaldirilan_resim_malzeme_pozitif CHECK (malzeme_id > 0),
+  revizyon_id int NOT NULL REFERENCES belge_merkezi_revizyon,
+  zaman timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (malzeme_id, revizyon_id)
+);
+CREATE INDEX belge_merkezi_kaldirilan_resim_revizyon ON belge_merkezi_kaldirilan_resim (revizyon_id);
+CREATE TRIGGER belge_merkezi_kaldirilan_resim_yalniz_ekleme BEFORE UPDATE OR DELETE ON belge_merkezi_kaldirilan_resim
+  FOR EACH ROW EXECUTE FUNCTION yalniz_ekleme();
+CREATE TRIGGER belge_merkezi_kaldirilan_resim_bosaltilmaz BEFORE TRUNCATE ON belge_merkezi_kaldirilan_resim
+  FOR EACH STATEMENT EXECUTE FUNCTION yalniz_ekleme();
 
 ALTER TABLE degisiklik_yonetimi_kurul_imzasi
   ALTER COLUMN talep_id DROP NOT NULL,

@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { MalzemeBelgeleriCevabi } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { KURUL_BIRIMLERI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
-  EmirCevabi, GorevlerimCevabi, KurulBirimi, TalepCevabi, YururlukKaydiCevabi, YururlukKayitlariCevabi, YururlukKipi, YururlukUyarisi,
+  CcbGovdesi, EmirCevabi, GorevlerimCevabi, KurulBirimi, TalepCevabi, YururlukKaydiCevabi, YururlukKayitlariCevabi, YururlukKipi, YururlukUyarisi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { AdimGirdisi, KomutCevabi, RevizyonAyrintisi, SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { EmirAyrintiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -19,7 +21,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { olaylar } from './servis.ts';
-import { musteriOnayiBekleyenRevizyonlar } from './yururluk/servis.ts';
+import { cizimYururluguDegisti, musteriOnayiBekleyenRevizyonlar, yururlukImzasi } from './yururluk/servis.ts';
 
 type OnaylaCevabi = KomutCevabi & { yururlukEngeli?: YururlukUyarisi };
 const PAROLA = 'dogru-parola-1';
@@ -501,6 +503,85 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     assert.ok([200, 409].includes(kabulCevabi.statusCode), kabulCevabi.body);
   });
 
+  // İlk işlem açıkken ikincisi kilitte bekler; kilide girmezse hemen biter.
+  async function acikken<T>(ilk: (db: Db) => Promise<unknown>, ikinci: () => Promise<T>): Promise<T> {
+    let is: Promise<T> | undefined;
+    await o().vt.tx(async (db) => {
+      await ilk(db);
+      let bitti = false;
+      is = ikinci().finally(() => { bitti = true; });
+      const bekliyor = async () => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))!.n > 0;
+      while (!bitti && !(await bekliyor())) await new Promise((r) => { setTimeout(r, 10); });
+    });
+    return is!;
+  }
+  const RET: CcbGovdesi = { birim: 'kalite', karar: 'ret', aciklama: 'ORN- ölçü tutmuyor' };
+
+  test('A32: ret yazılırken yeni revizyon yürürlüğe girerse iki sırada da iş açık kalmaz', async () => {
+    const once = await bekleyen();
+    const t = await rotaHazirla(once.parca, { ad: 'Deneme düzeltilmiş adım' }, once.b);
+    const kalite = { id: k('kalite').id, ad: 'Deneme kalite', islemler: ['degisiklik-yonetimi.ccb-karar'], sistemYoneticisi: false } as unknown as Kullanici;
+    const giris = await acikken((db) => yururlukImzasi(db, kalite, once.id, RET), () => onayla(t).then((c) => c));
+    assert.equal(giris.statusCode, 200, giris.body);
+    assert.deepEqual([(await kayit(once.id)).hal, await gorevler('planlama', once.id)], ['yerine_gecti', []]);
+
+    // Revizyon önce iner, ret sonra gelir: resim arşive alınırken yazılan ret.
+    const parca = await kartAc();
+    const resim = await resimEkle(parca);
+    let yeni = resim;
+    await ayarliyken('teknik-resim', 'uyar', async () => { yeni = resimler(0, await resimRevizyonu(parca, resim, { emirsizOnay: true })); });
+    const id = await tekKayit(parca);
+    const ret = await acikken(
+      (db) => cizimYururluguDegisti(db, { revizyonId: yeni.revizyonlar[0]!.id, malzemeIdleri: [parca], yururlukte: false }), () => imzala('kalite', id, 'kalite', RET).then((c) => c));
+    assert.equal(ret.statusCode, 200, ret.body);
+    assert.deepEqual([(await kayit(id)).hal, await gorevler('planlama', id)], ['yerine_gecti', []]);
+  });
+
+  test('A15: resmi parçadan kaldırmak ya da arşive almak ayarı aşmaz; hiç yayına girmemiş taslak iz bırakmaz', async () => {
+    const belge = async (id: number) => (await oku('sistem', `/cizimler/${id}`)).json<{ surum: number }>();
+    const komutla = async (id: number, ad: string, ek: object = {}) => {
+      const c = await yaz('sistem', `/cizimler/${id}/${ad}`, { surum: (await belge(id)).surum, ...ek });
+      assert.equal(c.statusCode, 200, c.body);
+    };
+    const kaldir = (id: number, parca: number) => komutla(id, 'bag-kaldir', { hedefModul: 'malzemeler', hedefId: parca });
+    for (const indir of [kaldir, (id: number) => komutla(id, 'arsivle')]) {
+      const parca = await kartAc();
+      const eski = await resimEkle(parca);
+      await indir(eski.id, parca);
+      const ekle = async (ek: object = {}) => yaz('sistem', `/cizimler/malzemeler/${parca}/belge-ekle`, { ad: 'Deneme yeni resim', tur: 'teknik-resim', ozet: await resimYukle(), dosyaAdi: 'd.pdf', ...ek });
+      await ayarliyken('teknik-resim', 'uyar', async () => { assert.deepEqual([(await ekle()).statusCode, await halleri(parca)], [409, []]); });
+      await ayarliyken('teknik-resim', 'durdur', async () => {
+        const c = await ekle();
+        assert.equal(c.statusCode, 200, c.body);
+        assert.deepEqual([(c.json() as MalzemeBelgeleriCevabi).belgeler.find((b) => b.id !== eski.id)?.revizyonlar.map((r) => r.durum), await halleri(parca)], [['taslak'], []]);
+      });
+      assert.equal((await ekle()).statusCode, 200);
+      assert.deepEqual(await halleri(parca), ['onay_istenmedi'], 'Geçer kaydını tutar');
+    }
+
+    // Kaldırılan resmin kendisi geri bağlanınca dönüştür: Durdurur'da da geçer, günlüğe yazılır.
+    const donen = await kartAc();
+    const resim = await resimEkle(donen);
+    await kaldir(resim.id, donen);
+    await ayarliyken('teknik-resim', 'durdur', async () => { await komutla(resim.id, 'bag-ekle', { hedefModul: 'malzemeler', hedefId: donen }); });
+    assert.deepEqual([await halleri(donen), (await gunluk(donen)).map((x) => x.alanlar.neden)], [[], ['geri dönüş']]);
+
+    // Yayına hiç girmemiş taslağı kaldırılan parçada sonraki resim yine ilktir.
+    const bos = await kartAc();
+    const taslak = await komut<{ id: number }>('sistem', '/cizimler', { ad: 'Deneme taslak', tur: 'teknik-resim', ozet: await resimYukle(), dosyaAdi: 'e.pdf' });
+    await komutla(taslak.id, 'bag-ekle', { hedefModul: 'malzemeler', hedefId: bos });
+    await kaldir(taslak.id, bos);
+    await ayarliyken('teknik-resim', 'durdur', async () => { assert.equal((await resimEkle(bos)).revizyonlar[0]?.durum, 'yayinda'); });
+    assert.deepEqual(await halleri(bos), []);
+
+    // Yanlış açılmış kart, kaldırılan resmin izine rağmen iptal edilir.
+    const yanlis = await kartAc();
+    await kaldir((await resimEkle(yanlis)).id, yanlis);
+    const kimlik = (await o().sahip.tek<{ kimlik: string }>('SELECT kimlik FROM malzeme_katalog_karti WHERE no = $1', [yanlis]))!.kimlik;
+    const iptal = await yaz('sistem', `/malzeme-katalogu-kartlari/${kimlik}/iptal`, {});
+    assert.equal(iptal.statusCode, 200, iptal.body);
+  });
+
   test('A15, A17: teknik resimde aynı ayar; karttan ekleme Durdurur\'da taslak bırakır, Uyarır\'da sorar; yayındaki resmi bağlamak da yürürlüktür', async () => {
     const parca = await kartAc();
     let b = await resimEkle(parca);
@@ -629,5 +710,6 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     await assert.rejects(o().sahip.sorgu('DELETE FROM degisiklik_yonetimi_yururluk_kaydi WHERE id = $1', [id]), /silinmez/);
     await assert.rejects(o().sahip.sorgu("UPDATE degisiklik_yonetimi_yururluk_kaydi SET etiket = 'Z' WHERE id = $1", [id]), /içeriği değişmez/);
     await assert.rejects(o().sahip.sorgu('DELETE FROM degisiklik_yonetimi_yururluk_musteri_onayi'), /silinmez/);
+    for (const tablo of ['degisiklik_yonetimi_yururluk_musteri_onayi', 'degisiklik_yonetimi_yururluk_parcasi', 'belge_merkezi_kaldirilan_resim']) await assert.rejects(o().sahip.sorgu(`TRUNCATE ${tablo}`), /yalnız ekleme/, tablo);
   });
 });

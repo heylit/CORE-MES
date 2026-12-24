@@ -630,6 +630,24 @@ export function malzemeninTeknikResimRevizyonlari(db: Db, malzemeId: number): Pr
   return malzemeninBelgeRevizyonlari(db, malzemeId, 'teknik-resim');
 }
 
+// Malzemede teknik resim yürürlüğe girmiş mi: arşivdeki belge ve bağı kaldırılmış revizyon da sayılır.
+export async function malzemedeResimYayinlandi(db: Db, malzemeId: number): Promise<boolean> {
+  return (await db.tek(
+    `SELECT 1 FROM belge_merkezi_bag g JOIN belge_merkezi_belge b ON b.id = g.belge_id AND b.tur = 'teknik-resim'
+       JOIN belge_merkezi_revizyon r ON r.belge_id = b.id AND r.durum <> 'taslak'
+      WHERE g.hedef_modul = 'malzemeler' AND g.hedef_id = $1
+      UNION ALL SELECT 1 FROM belge_merkezi_kaldirilan_resim WHERE malzeme_id = $1 LIMIT 1`,
+    [malzemeId],
+  )) !== null;
+}
+
+export async function kaldirilanResimYaz(db: Db, malzemeId: number, revizyonId: number): Promise<void> {
+  await db.sorgu('INSERT INTO belge_merkezi_kaldirilan_resim (malzeme_id, revizyon_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [malzemeId, revizyonId]);
+}
+
+export const kaldirilanResimMi = async (db: Db, malzemeId: number, revizyonId: number): Promise<boolean> =>
+  (await db.tek('SELECT 1 FROM belge_merkezi_kaldirilan_resim WHERE malzeme_id = $1 AND revizyon_id = $2', [malzemeId, revizyonId])) !== null;
+
 // 3998-5: aynı okuma 3B modelde de (STEP/STL/IGES); dosya türü revizyonun değişmez özelliğidir.
 export interface MalzemeBelgeRevizyonu { belgeId: number; ad: string; revizyonId: number; sira: number; durum: RevizyonDurumu; antetRev: string | null; dosyaTuru: DosyaTuru }
 export function malzemeninBelgeRevizyonlari(db: Db, malzemeId: number, tur: BelgeTuru): Promise<MalzemeBelgeRevizyonu[]> {
