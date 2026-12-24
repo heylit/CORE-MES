@@ -60,6 +60,16 @@ test.describe('P2 izin ve devam', () => {
     await ac('/ik/izinler');
     await expect(page.getByRole('heading', { name: 'İzinler' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Talepler', selected: true })).toBeVisible();
+    // Yazdırılan formda belge görünür, uygulamanın geri kalanı çıkmaz.
+    await page.getByRole('button', { name: 'Form', exact: true }).first().click();
+    const belge = page.getByRole('heading', { name: /talep ve onay formu$/, level: 1 });
+    await page.emulateMedia({ media: 'print' });
+    await expect(belge).toBeVisible();
+    await expect(page.getByText('Talep eden çalışan')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Yazdır' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Form', exact: true })).toHaveCount(0);
+    await page.emulateMedia({ media: 'screen' });
+    await page.getByRole('button', { name: 'Kapat' }).click();
     await page.getByRole('tab', { name: 'Takvim' }).click();
     await expect(page.getByRole('group', { name: 'Ay', exact: true })).toBeVisible();
     await ac('/ik/devam');

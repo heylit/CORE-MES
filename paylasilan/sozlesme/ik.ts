@@ -43,7 +43,9 @@ export const ikTopluGovde = z.object({
 export const ikOnayGovdesi = z.object({ surum: surumSemasi });
 // Bordro onayı okunan bordronun sürümünü taşır: arada yeniden kesinleşen bordro onaylanmaz (IK-43).
 export const ikBordroGordumGovdesi = z.object({ surum: surumSemasi });
-export const ikKararGovdesi = z.object({ durum: z.enum(['Onaylandı', 'Reddedildi']), surum: surumSemasi });
+// Karar, ekranın gördüğü basamağa verilir: iki kez basmak ya da cevabı kaybolan istek sonraki basamağı onaylamaz. Basamak taşımayan eski
+// ekran "sayfayı yenileyin" iletisiyle reddedilir.
+export const ikKararGovdesi = z.object({ durum: z.enum(['Onaylandı', 'Reddedildi']), surum: surumSemasi, basamak: z.number().int().min(1).max(3).optional() });
 // Devam kaydının onayı (IK-77, IK-78): onay verilir ya da geri alınır; kaydın içeriği gönderilmez.
 export const ikDevamOnayGovdesi = z.object({ durum: z.enum(['Onaylandı', 'Beklemede']), surum: surumSemasi });
 const iletisimAlani = z.string().trim().max(300);
@@ -95,15 +97,45 @@ export const ikBenSemasi = z.object({
   }),
 });
 export const ikBenCevabi = ikBenSemasi;
+// İzin talebinin üç onayı (4879-2): 1 birim sorumlusu, 2 Genel Müdür Yardımcısı, 3 İnsan Kaynakları. "beklemiyor": talep bu basamağa varmadan kapandı.
+export const IZIN_ONAY_DURUMLARI = ['onay', 'gecildi', 'ret', 'sirada', 'bekliyor', 'beklemiyor'] as const;
+export type IzinOnayDurumu = (typeof IZIN_ONAY_DURUMLARI)[number];
+const izinOnayBasamagi = z.object({
+  no: z.number().int().min(1).max(3),
+  durum: z.enum(IZIN_ONAY_DURUMLARI),
+  kisi: z.string().nullable(),
+  // Vekaleten verilen kararda adına karar verilen kişi.
+  adina: z.string().nullable(),
+  zaman: zamanSemasi.nullable(),
+});
+export const ikIzinOnayiSemasi = z.object({
+  izin: ikKimligi,
+  // Kararı beklenen basamak; talep kapandıysa null.
+  sirada: z.number().int().min(1).max(3).nullable(),
+  // Sıra okuyanda mı; vekilse adına karar vereceği kişi.
+  benim: z.boolean(),
+  adina: z.string().nullable(),
+  onaycilar: z.array(z.string()),
+  // Son basamağın kapandığı an; ilk basamakta null (talep tarihi izin kaydındadır).
+  beri: zamanSemasi.nullable(),
+  // Yalnız İK'ya: tanımlı onaycı yok ya da birim sorumlusu tanımlı olmadığı için ilk onay geçiliyor.
+  eksik: z.enum(['onayci', 'sorumlu']).nullable(),
+  // Yalnız sırası gelene: yıllık izinde bugünkü kalan gün ve aynı tarihte izinli birim arkadaşları.
+  kalan: z.number().nullable(),
+  cakisan: z.array(z.object({ ad: z.string(), bekliyor: z.boolean() })),
+  basamaklar: z.array(izinOnayBasamagi),
+});
+export type IkIzinOnayi = z.output<typeof ikIzinOnayiSemasi>;
 export const ikVeriCevabi = z.object({
   ben: ikBenSemasi,
   kayitlar: z.array(ikKayitSemasi),
   ayarlar: z.object({ govde: ikGovdesi.nullable(), surum: surumSemasi.nullable() }),
   gecmis: z.array(ikGecmisSemasi),
+  izinOnaylari: z.array(ikIzinOnayiSemasi),
 });
 // IK-74: kayıt yazıldı ama yazanın bilmesi gereken bir durum var (çıkışta iade edilmemiş zimmet).
-export const ikYazCevabi = z.object({ kayit: ikKayitSemasi, gecmis: z.array(ikGecmisSemasi), uyari: z.string().optional() });
-export const ikTopluCevabi = z.object({ kayitlar: z.array(ikKayitSemasi), gecmis: z.array(ikGecmisSemasi) });
+export const ikYazCevabi = z.object({ kayit: ikKayitSemasi, gecmis: z.array(ikGecmisSemasi), uyari: z.string().optional(), izinOnaylari: z.array(ikIzinOnayiSemasi).optional() });
+export const ikTopluCevabi = z.object({ kayitlar: z.array(ikKayitSemasi), gecmis: z.array(ikGecmisSemasi), izinOnaylari: z.array(ikIzinOnayiSemasi).optional() });
 export const ikAyarCevabi = z.object({ ayarlar: z.object({ govde: ikGovdesi, surum: surumSemasi }), gecmis: z.array(ikGecmisSemasi) });
 // Yönetici paneli: bugün onaylı izinde ve raporda olan kişi sayısı (IK-53); kişi adı dönmez.
 export const ikOzetiCevabi = z.object({ izinli: z.number().int().nonnegative(), raporlu: z.number().int().nonnegative() });

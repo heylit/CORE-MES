@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { IkBen, IkKayit, IkVeriCevabi } from '#paylasilan/sozlesme/ik.ts';
 import { MOTOR_HAZIRLANIYOR, ikSabitleri } from '../motor.ts';
-import { CALISAN, IK_OKUYAN, IK_YONETICI, MUDUR, ikAc, ornekVeri } from '../test-ortak.tsx';
+import { CALISAN, IK_OKUYAN, IK_YONETICI, MUDUR, ikAc, izinOnayi, ornekVeri } from '../test-ortak.tsx';
 
 // Rota IkYeni'yi, IkYeni de parçayı tembel yükler; ilk testin findBy beklemesi (1 sn) soğuk dönüşümü de ödemesin diye
 // modüller testlerden önce yüklenir.
@@ -50,7 +50,7 @@ describe('P6 Benim sayfam', () => {
   it('izin onayı olan yönetici ekibini ve bekleyen talebi görür', async () => {
     ikAc('/ik-islemlerim/benim', { kullanici: MUDUR, veri: mudur() });
     expect(await screen.findByRole('heading', { name: 'Ekibim' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '1 talep onay bekliyor' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1 izin talebi onayınızı bekliyor' })).toBeTruthy();
   });
 
   it('1854: görüşmeci Görüşmelerim kartında kendi görüşmesini ve adayın ayrıntısını görür; görüşmesi olmayanda kart yok', async () => {
@@ -198,7 +198,32 @@ describe('P6 Onaylar, Ekip ve İzin takvimi', () => {
     const { yazmalar } = ikAc('/ik-islemlerim/onaylar', { kullanici: MUDUR, veri: mudur() });
     fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
     await waitFor(() => { expect(yazmalar.map((y) => y.yol)).toEqual(['/ik/izinler/leave_1/karar']); });
-    expect(yazmalar[0]?.govde).toEqual({ durum: 'Onaylandı', surum: 3 });
+    expect(yazmalar[0]?.govde).toEqual({ durum: 'Onaylandı', surum: 3, basamak: 1 });
+    expect(await screen.findByText('Bekleyen talep yok'), 'sıra geçince listeden çıkar').toBeTruthy();
+  });
+
+  it('ekibi ve personel kaydı olmayan onaycı sırası gelen talebi görür; vekillik, çakışan izin ve geçmiş başlangıç yazar (madde 13, 29, 31, 32)', async () => {
+    const v = veri({ rol: 'calisan', personelKimlik: null, kisi: { id: 3, ad: 'Deneme Mudur' } });
+    const onay = izinOnayi({ sirada: 2, onaycilar: ['Onaycı 2'], adina: 'Onaycı 2', cakisan: [{ ad: 'Can Sınama', bekliyor: true }] });
+    const kayitlar = v.kayitlar.map((k) => (k.kimlik === 'leave_1' ? { ...k, govde: { ...k.govde, baslangic: '2026-10-22', gun: 2 } } : k));
+    ikAc('/ik-islemlerim/onaylar', { kullanici: MUDUR, veri: { ...v, kayitlar, izinOnaylari: [onay] } });
+    const satir = (await screen.findByText('Mehmet Deneme')).closest('li') as HTMLElement;
+    expect(within(satir).getByText(/Onaylanırsa kalan yıllık izin 7 gün\. Onaycı 2 adına vekâleten onaylıyorsunuz\./)).toBeTruthy();
+    expect(within(satir).getByText('İznin başlangıç tarihi geçti.')).toBeTruthy();
+    expect(within(satir).getByText(/birimden 1 kişi izinde: Can Sınama \(bekliyor\)/)).toBeTruthy();
+    expect(within(satir).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Birim sorumlusu Onaycı 1', 'Genel Müdür Yardımcısı Bekliyor: Onaycı 2', 'İnsan Kaynakları Sırası gelmedi']);
+  });
+
+  it('ekibindeki talep başkasının sırasındaysa Onaylar listesinde yoktur (madde 15)', async () => {
+    ikAc('/ik-islemlerim/onaylar', { kullanici: MUDUR, veri: { ...mudur(), izinOnaylari: [izinOnayi({ sirada: 3, benim: false })] } });
+    expect(await screen.findByText('Bekleyen talep yok')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+  });
+
+  it('isteyen kişi İzinlerim\'de üç basamağı ve kimde beklediğini görür (madde 16)', async () => {
+    ikAc('/ik-islemlerim/izinlerim', { kullanici: CALISAN, veri: calisan() });
+    const liste = await screen.findByRole('list', { name: 'Onaylar' });
+    expect(within(liste).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Birim sorumlusu Bekliyor: Ayşe Örnek', 'Genel Müdür Yardımcısı Sırası gelmedi', 'İnsan Kaynakları Sırası gelmedi']);
   });
 
   it('yönetici ekibinin bekleyen mesaisini ve kadro talebini kendi uçlarıyla onaylar (IK-91)', async () => {
@@ -232,7 +257,7 @@ describe('P6 Onaylar, Ekip ve İzin takvimi', () => {
     } finally { Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); }
   });
 
-  it.runIf(motorVar)('onaylanırsa kalan izin bekleyen talebin gününü düşer (413/3 b)', async () => {
+  it('onaylanırsa kalan izin bekleyen talebin gününü düşer (413/3 b)', async () => {
     const kalan = async (gun: number): Promise<number> => {
       const v = mudur();
       const kayitlar = v.kayitlar.map((k) => (k.kimlik === 'leave_1' ? { ...k, govde: { ...k.govde, gun } } : k));

@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KisiAlanlari } from './kurallar.ts';
+import { VEKALET_ISLEMI, VEKIL_OKUMA_ISLEMI } from './vekalet/kurallar.ts';
 
 // Sınırlı hesap (2158-1 a) bitiş gününden sonra kullanıcı değildir: giremez, oturumu yüklenmez. Bayraklı rol ona bütün işlemleri
 // vermez; atama zaten reddedilir, bu ikinci kilittir. CURRENT_DATE tesis günüdür (veritabanı oturumu tesis dilimindedir).
@@ -57,11 +58,12 @@ const kendiIslemiVar = (a: string, islem: string): string =>
       OR EXISTS (SELECT 1 FROM kisi_islemi ki WHERE ki.kisi_id = ${a}.id AND ki.islem = ${islem})) AND ${kisitsiz(islem, a)}))`;
 
 // Etkin vekalet (4415 a): iptal edilmemiş, bugün iki uç dahil aralıkta; veren bugün de etkin, girişli iç kullanıcı ve işlemi kendi
-// kaynağından taşır (KIS-V2); vekil iç kullanıcıdır, talep açma işlemini kendisi taşır (KIS-V4) ve işlem ona kısıtlanmamıştır (KIS-V3). `v` vekalet, `vekil` vekilin kişi
+// kaynağından taşır (KIS-V2); vekil iç kullanıcıdır, devraldığı onayın okuma işlemini kendisi taşır (KIS-V4, VEKIL_OKUMA_ISLEMI) ve işlem ona kısıtlanmamıştır (KIS-V3). `v` vekalet, `vekil` vekilin kişi
 // satırıdır; `bugun` tesis günü ifadesidir. Yetki çözümü, vekil listesi ve bildirim alıcıları bu tek koşulu kullanır.
+const VEKIL_OKUMASI = `CASE v.islem ${Object.entries(VEKIL_OKUMA_ISLEMI).map(([islem, okuma]) => `WHEN '${islem}' THEN '${okuma}'`).join(' ')} END`;
 export const ETKIN_VEKALET_KOSULU = (vekil: string, bugun: string): string =>
   `v.iptal_zamani IS NULL AND v.baslangic <= ${bugun} AND v.bitis >= ${bugun}
-     AND ${vekil}.aktif AND ${vekil}.kullanici_adi IS NOT NULL AND ${vekil}.hesap_turu = 'ic' AND ${kendiIslemiVar(vekil, "'satin-alma.talep-ac'")}
+     AND ${vekil}.aktif AND ${vekil}.kullanici_adi IS NOT NULL AND ${vekil}.hesap_turu = 'ic' AND ${kendiIslemiVar(vekil, VEKIL_OKUMASI)}
      AND ${kisitsiz('v.islem', vekil)}
      AND EXISTS (SELECT 1 FROM kisi vr WHERE vr.id = v.veren_kisi_id AND vr.aktif AND vr.kullanici_adi IS NOT NULL AND vr.hesap_turu = 'ic'
                    AND ${kendiIslemiVar('vr', 'v.islem')})`;
@@ -91,7 +93,7 @@ export function yetkiKaydiBul(
             ARRAY(SELECT DISTINCT COALESCE(r.gorunum_kodu, r.kod) AS kod FROM kisi_rolu kr JOIN rol r ON r.id = kr.rol_id WHERE kr.kisi_id = k.id ORDER BY kod) AS gorunum_rolleri,
             ARRAY(SELECT DISTINCT e.islem FROM unnest($3::text[]) e(islem)
                    WHERE ${kisitsiz('e.islem')}
-                     AND EXISTS (SELECT 1 FROM kisi_vekaleti v WHERE v.vekil_kisi_id = k.id AND ${ETKIN_VEKALET_KOSULU('k', 'COALESCE($2::date, CURRENT_DATE)')})
+                     AND EXISTS (SELECT 1 FROM kisi_vekaleti v WHERE v.vekil_kisi_id = k.id AND v.islem = '${VEKALET_ISLEMI}' AND ${ETKIN_VEKALET_KOSULU('k', 'COALESCE($2::date, CURRENT_DATE)')})
                    ORDER BY e.islem) AS vekalet_islemleri
        FROM kisi k
       WHERE k.id = $1 AND k.aktif AND k.kullanici_adi IS NOT NULL AND ${SINIRLI_GECERLI}${oturumAcildi === null ? '' : GECERSIZ_ONCE_SARTI}`,

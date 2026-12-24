@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Dugme, Tablo, useBildirim, type Sutun, type TabloAraci } from '../../../../ortak/arayuz/index.ts';
-import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { adSoyad, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { IzinCipi } from '../ortak/DurumCipi.tsx';
+import { useIzinKarari } from '../ortak/izin-karari.ts';
+import { onayOzeti } from '../ortak/IzinOnayi.tsx';
 import { KisiHucresi } from '../ortak/KisiHucresi.tsx';
 import type { Izin } from '../tipler.ts';
-import { useIkKomutu } from '../veri.ts';
 import { IzinBelgesi } from './IzinBelgesi.tsx';
 import { bakiye } from './hesap.ts';
 import { IzinFormu } from './IzinFormu.tsx';
@@ -15,9 +15,9 @@ import './izin-devam.css';
 
 export interface IzinTablosuOzellikleri { o: IkEkranOzellikleri; izinler: readonly Izin[]; kisiSutunu: boolean; arac?: TabloAraci<Izin> }
 
-// Izin listesi (Izinler > Talepler ve kisi sayfasi): satir duzenlemeyi acar, bekleyen talepte onay ve ret, her satirda izin formu yazdirma.
+// Izin listesi (Izinler > Talepler ve kisi sayfasi): satir duzenlemeyi acar, onay sırası bakan kişideyse onay ve ret, her satirda izin formu yazdirma.
 export function IzinTablosu({ o, izinler, kisiSutunu, arac }: IzinTablosuOzellikleri) {
-  const komut = useIkKomutu();
+  const { karar: kararYaz, calisiyor } = useIzinKarari();
   const { bildir } = useBildirim();
   const [duzenle, duzenleYaz] = useState<Izin | null>(null);
   const [belge, belgeYaz] = useState<Izin | null>(null);
@@ -29,10 +29,7 @@ export function IzinTablosu({ o, izinler, kisiSutunu, arac }: IzinTablosuOzellik
     const p = personel(l.empId);
     const kalan = durum === 'Onaylandı' && o.motor && p ? bakiyeAsimi({ ...l, durum }, l, bakiye(o.motor, p).kalan) : null;
     if (kalan !== null && p) bildir('hata', `Uyarı: ${adSoyad(p)} için kalan yıllık izin ${sayiYaz(kalan)} gün.`);
-    try {
-      await komut.kaydet({ ...l, durum });
-      bildir('tamam', durum === 'Onaylandı' ? 'İzin onaylandı.' : 'İzin reddedildi.');
-    } catch (h) { bildir('hata', hataIletisi(h, 'İzin kararı kaydedilemedi.')); }
+    await kararYaz(l.id, p, durum);
   };
 
   const sutunlar: Sutun<Izin>[] = [
@@ -44,17 +41,23 @@ export function IzinTablosu({ o, izinler, kisiSutunu, arac }: IzinTablosuOzellik
     { anahtar: 'tur', baslik: 'İzin türü', hucre: (l) => l.tur ?? '—' },
     { anahtar: 'tarihler', baslik: 'Tarihler', kirilmaz: true, hucre: (l) => `${tarih(l.baslangic)} – ${tarih(l.bitis)}` },
     { anahtar: 'gun', baslik: 'Gün', hizala: 'sag', hucre: (l) => sayiYaz(sayi(l.gun)), csv: (l) => sayi(l.gun) },
-    { anahtar: 'durum', baslik: 'Durum', hucre: (l) => <IzinCipi durum={l.durum} />, csv: (l) => l.durum ?? '' },
+    {
+      anahtar: 'durum', baslik: 'Durum', csv: (l) => [l.durum ?? '', onayOzeti(l, o.depo.izinOnaylari.get(l.id))].filter(Boolean).join(', '),
+      hucre: (l) => {
+        const ozet = onayOzeti(l, o.depo.izinOnaylari.get(l.id));
+        return <span className="tc-ik-izin-durumu"><IzinCipi durum={l.durum} />{ozet && <small className="tc-ik-onay-ozeti">{ozet}</small>}</span>;
+      },
+    },
     { anahtar: 'talep', baslik: 'Talep', kirilmaz: true, hucre: (l) => (l.talepTarihi ? tarih(l.talepTarihi) : '') },
     {
       anahtar: 'eylem', baslik: 'İşlem', hizala: 'sag', csv: false,
       hucre: (l) => (
         <span className="tc-iki-eylemler">
           <Dugme simge="printer" onClick={(e) => { e.stopPropagation(); belgeYaz(l); }} title="İzin formunu yazdır">Form</Dugme>
-          {l.durum === 'Beklemede' && o.yetki.izinOnay && (
+          {o.depo.izinOnaylari.get(l.id)?.benim && o.yetki.izinOnay && (
             <>
-              <Dugme disabled={komut.calisiyor} onClick={(e) => { e.stopPropagation(); void karar(l, 'Reddedildi'); }}>Reddet</Dugme>
-              <Dugme tur="birincil" disabled={komut.calisiyor} onClick={(e) => { e.stopPropagation(); void karar(l, 'Onaylandı'); }}>Onayla</Dugme>
+              <Dugme disabled={calisiyor} onClick={(e) => { e.stopPropagation(); void karar(l, 'Reddedildi'); }}>Reddet</Dugme>
+              <Dugme tur="birincil" disabled={calisiyor} onClick={(e) => { e.stopPropagation(); void karar(l, 'Onaylandı'); }}>Onayla</Dugme>
             </>
           )}
         </span>

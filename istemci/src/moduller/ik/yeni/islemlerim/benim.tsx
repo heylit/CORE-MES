@@ -11,7 +11,7 @@ import { GorusmelerimKarti } from './gorusmelerim.tsx';
 import { IzinTalebi } from './izin-talebi.tsx';
 import {
   izinGunuMetni,
-  bekleyenTalepler, bordroAlani, bugunIzinde, calisiyorMu, gunMetni, kesinBordrolar, kisininEgitimleri, kisininIzinleri, sayi, sayiMetni,
+  bordroAlani, bugunIzinde, calisiyorMu, gunMetni, kesinBordrolar, kisininEgitimleri, kisininIzinleri, sayi, sayiMetni, siramdakiTalepler,
 } from './kurallar.ts';
 import {
   BagliDegil, BilgiListesi, Bos, bugun, BuyukSayi, izinBakiyesi, KartAlti, KisaListe, KisiBasligi, useEkipAcik,
@@ -39,7 +39,7 @@ export function BenimSayfam(o: IkEkranOzellikleri) {
   const egitimler = kisininEgitimleri(o.depo.tur('train'), e.id);
   const bakiye = o.motor ? izinBakiyesi(o.motor, e) : null;
   const ekip = yonetici ? ekipKimlikleri(personeller.filter((p) => calisiyorMu(p, t)), departmanlar, e.id) : new Set<string>();
-  const bekleyen = bekleyenTalepler(izinler, ekip);
+  const bekleyen = siramdakiTalepler(izinler, o.depo.izinOnaylari);
   const izindeOlanlar = [...ekip].filter((id) => bugunIzinde(izinler, id, t)).map((id) => adSoyad(personeller.find((p) => p.id === id)));
   const yazabilir = o.yetki.herhangiYazma;
 
@@ -53,8 +53,8 @@ export function BenimSayfam(o: IkEkranOzellikleri) {
             <p className="tc-ikm-kucuk">{izindeOlanlar.length ? `Bugün izinde: ${izindeOlanlar.join(', ')}` : 'Bugün izinde olan yok.'}</p>
             <KartAlti>
               {bekleyen.length
-                ? <Dugme tur="birincil" onClick={() => { o.git('onay'); }}>{bekleyen.length} talep onay bekliyor</Dugme>
-                : <span className="tc-ikm-soluk">Bekleyen onay yok.</span>}
+                ? <Dugme tur="birincil" onClick={() => { o.git('onay'); }}>{bekleyen.length} izin talebi onayınızı bekliyor</Dugme>
+                : <span className="tc-ikm-soluk">Onayınızı bekleyen izin yok.</span>}
               <Dugme onClick={() => { o.git('ekip'); }}>Ekibi gör</Dugme>
             </KartAlti>
           </Kart>

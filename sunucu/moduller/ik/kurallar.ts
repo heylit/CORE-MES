@@ -168,8 +168,10 @@ export interface IzinGecisi {
   // İsteği yapan kişinin personel kaydı (IK-25); yoksa null.
   benimPersonel: string | null;
   uc: IzinUcu;
-  // Talebin sahibi isteği yapanın ekibinde mi (IK-24).
-  ekipte: boolean;
+  // Silinmiş kayıt geri getiriliyorsa silindiği andaki hali.
+  silinen: Govde | null;
+  // Karar ucunda: onay sırası isteği yapandaysa bu kararla talebin alacağı durum (izin-onayi/kurallar.ts); sıra onda değilse null.
+  adimDurumu: string | null;
 }
 
 const IZIN_ICERIGI = ['empId', 'tur', 'baslangic', 'bitis', 'gun'] as const;
@@ -198,6 +200,11 @@ export function izinGecisiDenetle(g: IzinGecisi): KuralHatasi | null {
   // IK-5: sonuçlanmış talep (ret, iptal) değişmez; yeni talep açılır.
   if (once === 'Reddedildi' || once === 'İptal') return gecersiz('Sonuçlanmış izin talebi değiştirilemez; yeni talep açın.');
   if (g.onceki && metin(g.onceki['empId']) !== metin(g.yeni['empId']) && once !== 'Beklemede') return gecersiz('Onaylanmış iznin personeli değiştirilemez.');
+  // Geri getirilen kayıt silindiği andaki haliyle döner: silinen bekleyen talep geri gelirken onaylanamaz.
+  if (g.silinen && (metin(g.silinen['durum']) !== sonra || metin(g.silinen['empId']) !== metin(g.yeni['empId']))) {
+    return gecersiz('Silinen izin silindiği andaki durumuyla geri getirilir.');
+  }
+  if (g.silinen && sonra !== 'Beklemede' && izinIcerigiDegistiMi(g.silinen, g.yeni)) return gecersiz('Sonuçlanmış izin geri getirilirken değiştirilemez.');
   if (g.uc === 'talep') {
     // IK-9: çalışan yalnız kendi adına talep açar, yalnız bekleyen talebini değiştirir ya da geri çeker.
     if (!kendi) return yetki('Yalnız kendi adınıza izin talebi açabilirsiniz.');
@@ -209,17 +216,21 @@ export function izinGecisiDenetle(g: IzinGecisi): KuralHatasi | null {
   }
   if (g.uc === 'karar') {
     if (g.onceki === null || once !== 'Beklemede') return gecersiz('Yalnız onay bekleyen talebe karar verilir.');
-    if (sonra !== 'Onaylandı' && sonra !== 'Reddedildi') return gecersiz('Karar onay ya da ret olmalı.');
     // IK-7: kimse kendi izin talebine karar veremez.
     if (kendi) return yetki('Kendi izin talebinize karar veremezsiniz.');
-    // IK-8: bütün izinleri yazamayan onaycı yalnız ekibindeki çalışanın talebine karar verir.
-    if (!g.islemler.includes('ik.izin-yaz') && !g.ekipte) return yetki('Yalnız ekibinizdeki çalışanların taleplerine karar verebilirsiniz.');
+    // IK-8 (4879-2): kararı yalnız sırası gelen onaycı verir; talep üç basamak dolmadan onaylanmaz.
+    if (g.adimDurumu === null) return yetki('Bu talepte onay sırası sizde değil.');
+    if (sonra !== g.adimDurumu) return gecersiz('İzin üç onay tamamlanınca onaylanır.');
     if (izinIcerigiDegistiMi(g.onceki, g.yeni)) return gecersiz('Karar verirken talebin içeriği değiştirilemez.');
     return null;
   }
   // kaydet (izinleri yazan İK)
   const karar = sonra === 'Onaylandı' || sonra === 'Reddedildi';
+  // 4879-4: İK'nın girdiği izin de üç onaya gider; yalnız raporu (doktor belgesi) İK doğrudan onaylı yazar.
+  const dogrudan = sonra === 'Onaylandı' && metin(g.yeni['tur']) === RAPOR_IZNI && (g.onceki === null || !izinIcerigiDegistiMi(g.onceki, g.yeni));
   if (once === null) {
+    if (g.silinen === null && sonra === 'Onaylandı' && !dogrudan) return gecersiz('İzin üç onaydan geçer; “Beklemede” kaydedin. Yalnız rapor doğrudan onaylı yazılır.');
+    if (g.silinen === null && sonra === 'Reddedildi') return gecersiz('Yeni izin reddedilmiş olarak açılmaz.');
     if (karar && !onay) return yetki('Onaylı ya da reddedilmiş izin girmek için onay yetkisi gerekir.');
     if (karar && kendi) return yetki('Kendi izninize karar veremezsiniz.');
     return null;
@@ -227,13 +238,14 @@ export function izinGecisiDenetle(g: IzinGecisi): KuralHatasi | null {
   if (once === 'Beklemede') {
     if (karar && !onay) return yetki('İzni onaylamak ya da reddetmek için onay yetkisi gerekir.');
     if (karar && kendi) return yetki('Kendi izin talebinize karar veremezsiniz.');
+    if (karar && !dogrudan) return gecersiz('Karar onay sırasıyla verilir; izni yalnız sırası gelen onaycı onaylar ya da reddeder.');
     return null;
   }
   // once === 'Onaylandı'
   if (sonra === 'Beklemede' || sonra === 'Reddedildi') return gecersiz('Onaylanmış izin geri çevrilemez; gerekiyorsa iptal edin.');
-  // IK-6: onaylı iznin içeriği ve iptali onay yetkisi ister.
+  // IK-6: üç kişinin onayladığı içerik tek kişiyle değişmez; iptali onay yetkisi ister.
   if (sonra === 'İptal' && !onay) return yetki('Onaylanmış izni iptal etmek için onay yetkisi gerekir.');
-  if (izinIcerigiDegistiMi(g.onceki!, g.yeni) && !onay) return yetki('Onaylanmış iznin tarihleri ya da türü onay yetkisi olmadan değişmez.');
+  if (izinIcerigiDegistiMi(g.onceki!, g.yeni)) return gecersiz('Onaylanmış iznin tarihi, günü ve türü değişmez; izni iptal edip yeni talep açın.');
   return null;
 }
 
@@ -481,6 +493,7 @@ export function devamGorunurMu(empId: string | null, benimPersonel: string | nul
 
 // IK-90: izin açıklaması ve rapor izninin türü yalnız kişinin kendisine ve İK'ya döner; öteki okuyan raporda "İzinli", tarih ve gün görür.
 export const RAPOR_IZNI = 'Hastalık / rapor';
+export const YILLIK_IZIN = 'Yıllık izin';
 export const GENEL_IZIN_ADI = 'İzinli';
 export const genelIzinTuru = (tur: string): string => (tur === RAPOR_IZNI ? GENEL_IZIN_ADI : tur);
 // Ortak takvimde kişi kendi iznini adıyla, yönetici ekibininkini Onaylar'daki gibi, öteki okuyan her izni yalnız "İzinli" görür.
@@ -642,10 +655,8 @@ export function ozelVeriyiKoru(onceki: Govde | null, yeni: Govde, islemler: read
 }
 
 /* ---------------- izin onayı bildirimi: IK-75 ---------------- */
-// İzin "Beklemede"ye girince onaylayanlara haber gider; bekleyen talebin düzeltilmesi yeni haber değildir.
-// Haber kişinin yöneticisi olmayan onaycıya da gider: izin türü metne yazılmaz, onaycı türü Onaylar'da görür.
-export function izinOnayBildirimi(onceki: Govde | null, yeni: Govde, kisiAdi: string): { baslik: string; metin: string } | null {
-  if (yeni['durum'] !== 'Beklemede' || onceki?.['durum'] === 'Beklemede') return null;
+// Haber sırası gelen onaycıya gider: izin türü metne yazılmaz, onaycı türü Onaylar'da görür.
+export function izinOnayBildirimi(yeni: Govde, kisiAdi: string): { baslik: string; metin: string } {
   const parcalar = [kisiAdi, GENEL_IZIN_ADI, `${String(yeni['baslangic'] ?? '')} - ${String(yeni['bitis'] ?? '')}`].filter((p) => dolu(p)).map(String);
   return { baslik: 'İzin talebi onay bekliyor', metin: parcalar.join(' · ') };
 }

@@ -490,9 +490,9 @@ describe('recete-rota kayıt deposu (gerçek PostgreSQL)', () => {
     for (const i of [a1, b1]) await atamaYaz(vt(), 'istasyon', i, kisi, '50.00');
     await komut('/fazla-mesai', { tarih: gun(2), baslangic: '18:00', bitis: '20:00', kapsam: 'istasyon', istasyonId: a2, kisiIdleri: [kisi] });
     await komut('/ik/personel/emp_rrk/kaydet', { govde: { id: 'emp_rrk', kind: 'emp', ad: 'RRK', soyad: 'Personel', isMerkeziId: a, kisiId: kisi }, surum: null });
-    // Gün bugüne göredir ve hafta sonuna düşebilir: takvim günüyle sayılan izin türü (yıllık izin iş günüyle sınırlı, soru 55).
+    // Gün bugüne göredir ve hafta sonuna düşebilir: takvim günüyle sayılan ve doğrudan onaylı yazılan tür rapordur (soru 55, 4879-4).
     await komut('/ik/izinler/leave_rrk/kaydet',
-      { govde: { id: 'leave_rrk', kind: 'leave', empId: 'emp_rrk', tur: 'Ücretsiz izin', baslangic: gun(3), bitis: gun(3), gun: 1, durum: 'Onaylandı' }, surum: null });
+      { govde: { id: 'leave_rrk', kind: 'leave', empId: 'emp_rrk', tur: 'Hastalık / rapor', baslangic: gun(3), bitis: gun(3), gun: 1, durum: 'Onaylandı' }, surum: null });
 
     const cevap = await istek(tam, 'GET', '/plan/planlama-kapasitesi');
     assert.equal(cevap.statusCode, 200, cevap.body);

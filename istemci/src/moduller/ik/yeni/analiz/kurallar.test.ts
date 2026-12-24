@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { IkIzinOnayi } from '#paylasilan/sozlesme/ik.ts';
+import { izinOnayi } from '../test-ortak.tsx';
 import type { IkYetkisi } from '../yetki.ts';
 import { ALAN_ADLARI } from './alanlar.ts';
 import {
@@ -30,7 +32,7 @@ const veri = (ek: Partial<AnalizVerisi> = {}): AnalizVerisi => ({
     { id: 'emp_b', kind: 'emp', ad: 'Deneme', soyad: 'İki', departmanId: 'dept_atolye', iseGiris: '2026-10-01', tckn: '1', sgkNo: '1' },
   ],
   departmanlar: [{ id: 'dept_ofis', kind: 'dept', ad: 'Ofis' }, { id: 'dept_atolye', kind: 'dept', ad: 'Atölye' }],
-  izinler: [], devam: [], egitimler: [], gorusmeler: [], adaylar: [], pozisyonlar: [], bordrolar: [], performanslar: [], ben: null, gorevDurumu: {},
+  izinler: [], izinOnaylari: new Map(), devam: [], egitimler: [], gorusmeler: [], adaylar: [], pozisyonlar: [], bordrolar: [], performanslar: [], ben: null, gorevDurumu: {},
   ...ek,
 } as AnalizVerisi);
 
@@ -49,6 +51,7 @@ describe('engelli çalışan yükümlülüğü (4857 md. 30)', () => {
 });
 
 const izinKaydi = (ek: Record<string, unknown> = {}) => ({ id: 'leave_1', kind: 'leave', empId: 'emp_a', durum: 'Beklemede', baslangic: '2026-10-20', bitis: '2026-10-21', gun: 2, tur: 'Yıllık izin', ...ek });
+const onayi = (ek: Partial<IkIzinOnayi>) => new Map([['leave_1', izinOnayi(ek)]]);
 const isi = (ek: Partial<AnalizVerisi>, anahtar: string, m = motor()) => gorevler(veri(ek), m, BUGUN).find((g) => g.anahtar.startsWith(anahtar));
 const ikinci = (ek: Record<string, unknown>) => ({ personel: [veri().personel[0]!, { ...veri().personel[1]!, ...ek }] } as Partial<AnalizVerisi>);
 
@@ -74,10 +77,10 @@ describe('Bugün: işler', () => {
     expect([kadro?.grup, kadro?.dugmeler.map((d) => d.eylem)]).toEqual(['onay', [{ tur: 'kadro-onay', pozisyon: 'job_1' }, { tur: 'git', gorunum: 'pozisyon', kimlik: 'job_1' }]]);
   });
 
-  it('kimse kendi iznine ve mesaisine karar düğmesi görmez; satır nedenini yazar', () => {
+  it('kimse kendi iznine ve mesaisine karar düğmesi görmez; mesai satırı nedenini yazar', () => {
     const kendi = { ben: 'emp_a', izinler: [izinKaydi()], devam: [{ id: 'att_1', kind: 'att', empId: 'emp_a', tarih: '2026-10-14', tur: 'Fazla mesai', saat: 2, onay: 'Beklemede' }] } as Partial<AnalizVerisi>;
-    expect(isi(kendi, 'leave:')?.dugmeler).toEqual([]);
-    expect(isi(kendi, 'leave:')?.aciklama).toMatch(/Kendi kaydınız/);
+    expect(isi(kendi, 'leave:')?.dugmeler.map((d) => d.eylem.tur)).toEqual(['git']);
+    expect(isi(kendi, 'att:')?.aciklama).toMatch(/Kendi kaydınız/);
     expect(isi(kendi, 'att:')?.dugmeler.map((d) => d.eylem.tur)).toEqual(['git']);
   });
 
@@ -120,11 +123,24 @@ describe('Bugün: işler', () => {
   });
 
   it('bekleyen izin karar düğmeleri taşır; yeni girişte SGK bildirgesi gecikmiş görünür', () => {
-    const g = gorevler(veri({ izinler: [{ id: 'leave_1', kind: 'leave', empId: 'emp_a', durum: 'Beklemede', baslangic: '2026-10-20', bitis: '2026-10-21', gun: 2, tur: 'Yıllık izin' }] } as Partial<AnalizVerisi>), motor(), BUGUN);
+    const g = gorevler(veri({ izinOnaylari: onayi({}), izinler: [{ id: 'leave_1', kind: 'leave', empId: 'emp_a', durum: 'Beklemede', baslangic: '2026-10-20', bitis: '2026-10-21', gun: 2, tur: 'Yıllık izin' }] } as Partial<AnalizVerisi>), motor(), BUGUN);
     const izin = g.find((x) => x.anahtar === 'leave:leave_1');
     expect(izin?.dugmeler.map((d) => d.eylem.tur)).toEqual(['izin-karar', 'izin-karar']);
-    expect(izin?.kova).toBe('week');
+    expect(izin?.aciklama, 'Onaylar ekranıyla aynı cümle: 9 - 2').toContain('Onaylanırsa kalan yıllık izin 7 gün');
+    expect([izin?.grup, izin?.kova]).toEqual(['onay', 'week']);
     expect(g.find((x) => x.anahtar === 'sgkin:emp_b')?.kova).toBe('late');
+  });
+
+  it('4879-2: sırası başkasında olan izin izlenir; kimde ve kaç gündür beklediği, onaycısı olmayan ve sorumlusu tanımsız kişi görünür', () => {
+    const v = (ek: Partial<IkIzinOnayi>) => ({ izinler: [izinKaydi({ talepTarihi: '2026-10-10' })], izinOnaylari: onayi(ek) } as unknown as Partial<AnalizVerisi>);
+    const izle = isi(v({ sirada: 2, benim: false, onaycilar: ['Onaycı 2'], beri: '2026-10-12T08:00:00Z' }), 'leave:');
+    expect([izle?.grup, izle?.dugmeler.map((d) => d.eylem.tur)]).toEqual(['izle', ['git']]);
+    expect(izle?.aciklama).toContain('Genel Müdür Yardımcısı onayında: Onaycı 2, 3 gündür');
+    expect(isi(v({ benim: false }), 'leave:')?.aciklama, 'ilk basamakta talep tarihinden').toContain('Birim sorumlusu onayında: Ayşe Örnek, 5 gündür');
+    const onaycisiz = isi(v({ sirada: 2, benim: false, onaycilar: [], eksik: 'onayci' }), 'leave:');
+    expect([onaycisiz?.ton, onaycisiz?.aciklama]).toEqual(['bad', expect.stringContaining('Genel Müdür Yardımcısı onayını verecek kimse tanımlı değil')]);
+    expect(isi(v({}), 'sorumlu:')).toBeUndefined();
+    expect(isi(v({ sirada: 2, benim: false, eksik: 'sorumlu' }), 'sorumlu:')?.dugmeler[0]?.eylem).toEqual({ tur: 'git', gorunum: 'calisan', kimlik: 'emp_a', bolum: 'is' });
   });
 
   it('geçen ayın bordrosu kesinleşmemişse iş çıkar; kesinleşince düşer', () => {

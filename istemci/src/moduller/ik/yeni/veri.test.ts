@@ -56,9 +56,6 @@ describe('İK yeni ekran: yazma ucu yetkiye göre (bugünkü köprü kuralları)
   it('izni yazabilen kaydet ucuna okunan sürümle yazar', () => {
     expect(yazmaHedefi({ ...izin, durum: 'Onaylandı' }, izin, 3, TAM)).toEqual({ yol: '/ik/izinler/leave_1/kaydet', govde: { govde: { ...izin, durum: 'Onaylandı' }, surum: 3 } });
   });
-  it('izni yazamayan onaycı karar ucuna yalnız kararı yollar', () => {
-    expect(yazmaHedefi({ ...izin, durum: 'Reddedildi' }, izin, 3, DAR)).toEqual({ yol: '/ik/izinler/leave_1/karar', govde: { durum: 'Reddedildi', surum: 3 } });
-  });
   it('yeni izin talebi talep ucuna gider', () => {
     const yeni: Kayit = { id: 'leave_y', kind: 'leave', empId: 'emp_b', durum: 'Beklemede' };
     expect(yazmaHedefi(yeni, null, null, DAR).yol).toBe('/ik/izinler/leave_y/talep');
@@ -90,6 +87,18 @@ describe('İK yeni ekran: komutlar', () => {
     expect(depo().surumler.get('emp_b')).toBe(2);
     // Sunucunun yazdığı kayıt çağırana döner (yeni personelin kişisi, 1878 a).
     expect(yazilan?.kimlik).toBe('emp_b');
+  });
+
+  it('izin kararı yetkiden bağımsız karar ucuna, ekranda görünen basamakla gider; cevapta onayı gelmeyen izin sıradan düşer (4879-2)', async () => {
+    for (const yetki of [TAM, DAR]) {
+      const { k, istekler, depo } = kur(yetki);
+      expect(depo().izinOnaylari.get('leave_1')?.benim).toBe(true);
+      expect(await k.izinKarar('leave_1', 'Reddedildi')).toEqual({ durum: 'Beklemede', sirada: null });
+      expect(istekler).toEqual([{ yol: '/ik/izinler/leave_1/karar', govde: { durum: 'Reddedildi', surum: 3, basamak: 1 } }]);
+      expect(depo().izinOnaylari.has('leave_1')).toBe(false);
+      await expect(k.izinKarar('leave_1', 'Onaylandı')).rejects.toThrow(/sayfayı yenileyip/);
+      expect(istekler).toHaveLength(1);
+    }
   });
 
   it('iptal kaydı depodan çıkarır, sürümünü saklar', async () => {

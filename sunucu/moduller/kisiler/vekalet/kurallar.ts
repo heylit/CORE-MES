@@ -9,9 +9,11 @@ export const ROL_YONETICISI = 'kisiler.rol-yonet';
 // onayı talep kaydet ucundan gider (uç yetkisi satin-alma.talep-ac). Öteki onaylar M dilimlerinde VEKALET_ISLEMLERI'ne girerken eklenir.
 export const VEKIL_OKUMA_ISLEMI: Readonly<Partial<Record<VekaletAdayIslemi, string>>> = {
   'satin-alma.onayla': 'satin-alma.talep-ac',
+  // 4879: izin onayının vekili de izin onaylayabilen kişidir; vekalet ona yeni yetki değil, verenin onay sırasını açar.
+  'ik.izin-onay': 'ik.izin-onay',
 };
 export const VEKIL_ISLEMI = VEKIL_OKUMA_ISLEMI['satin-alma.onayla'] as string;
-// KIS-V1 (Risk k3): etkin vekalet vekile yalnız bunları ekler; sayfa işlemi sayfası olmayan vekilin Onaylar'ı açabilmesi içindir.
+// KIS-V1 (Risk k3): etkin satın alma vekaleti vekile yalnız bunları ekler, öteki onayın vekaleti işlem eklemez; sayfa işlemi sayfası olmayan vekilin Onaylar'ı açabilmesi içindir.
 export const VEKALET_EKI = [VEKALET_ISLEMI, 'sayfa.satin-alma'] as const;
 
 export const ILETILER = {

@@ -6,6 +6,7 @@ import { useSayfaKomutlari } from '../../../../ortak/rota/sayfa-komutlari.ts';
 import { tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { IzinCipi } from '../ortak/DurumCipi.tsx';
+import { IzinBasamaklari, onayOzeti } from '../ortak/IzinOnayi.tsx';
 import type { Izin } from '../tipler.ts';
 import { useIkKomutu } from '../veri.ts';
 import { IzinTalebi } from './izin-talebi.tsx';
@@ -33,6 +34,10 @@ export function Izinlerim(o: IkEkranOzellikleri) {
     { anahtar: 'tarih', baslik: 'Tarihler', hucre: (l) => `${tarih(l.baslangic)} – ${tarih(l.bitis)}`, kirilmaz: true },
     { anahtar: 'gun', baslik: 'Gün', hucre: (l) => (l.gun == null ? null : sayiMetni(sayi(l.gun))), hizala: 'sag', mono: true },
     { anahtar: 'durum', baslik: 'Durum', hucre: (l) => <IzinCipi durum={l.durum} />, csv: (l) => l.durum ?? '' },
+    {
+      anahtar: 'onay', baslik: 'Onaylar', csv: (l) => onayOzeti(l, o.depo.izinOnaylari.get(l.id)),
+      hucre: (l) => { const onay = o.depo.izinOnaylari.get(l.id); return onay ? <IzinBasamaklari onay={onay} /> : onayOzeti(l, onay); },
+    },
     { anahtar: 'aciklama', baslik: 'Açıklama', hucre: (l) => <span className="tc-ik-uzun-metin">{l.aciklama ?? ''}</span> },
     {
       anahtar: 'islem', baslik: '', csv: false,
@@ -64,8 +69,8 @@ export function Izinlerim(o: IkEkranOzellikleri) {
         bosMesaj="Henüz izin kaydınız yok. İzin talep et düğmesiyle ilk talebinizi oluşturabilirsiniz."
       />
       <Not>
-        Yıllık izin hak edişi İş Kanunu md. 53’e göre hizmet sürenize göre hesaplanır. Talebiniz yöneticinizin veya insan kaynaklarının
-        onayından sonra kesinleşir.
+        Yıllık izin hak edişi İş Kanunu md. 53’e göre hizmet sürenize göre hesaplanır. Talebiniz sırayla birim sorumlunuzun,
+        Genel Müdür Yardımcısı’nın ve İnsan Kaynakları’nın onayından geçer; üçü de onaylayınca kesinleşir.
       </Not>
       {talep && o.yetki.izinTalep && <IzinTalebi acik kapat={() => { talepYaz(false); }} personel={e} kendiIzinleri={kendi} motor={o.motor} />}
     </>

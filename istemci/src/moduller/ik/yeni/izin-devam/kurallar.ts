@@ -87,6 +87,13 @@ export function takvimHucresi(izinler: readonly Izin[], tarih: string): { izin: 
   return { izin, tonlar };
 }
 
+// Formdaki durum seçimi (4879-4): karar formda verilmez. Yalnız raporu İK doğrudan onaylı yazar; sonuçlanan izin yalnız iptal edilir.
+export function izinDurumSecenekleri(kayit: Izin | null, tur: string): string[] {
+  const simdiki = kayit?.durum ?? 'Beklemede';
+  if (simdiki !== 'Beklemede') return simdiki === 'Onaylandı' ? ['Onaylandı', 'İptal'] : [simdiki];
+  return ['Beklemede', ...(tur === RAPOR_TURU ? ['Onaylandı'] : []), ...(kayit ? ['İptal'] : [])];
+}
+
 export interface AlanHatasi { alan: keyof Izin; ileti: string }
 
 // Izin formunun kaydetmeden onceki denetimi: zorunlu alanlar, tarih sirasi, ayni kiside cakisan etkin izin, ise giristen once baslangic.

@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { IkPuantajCevabi } from '#paylasilan/sozlesme/ik.ts';
-import { IK_OKUYAN, IK_YONETICI, ikAc, ornekVeri, type Yazma } from '../test-ortak.tsx';
+import type { IkIzinOnayi, IkPuantajCevabi } from '#paylasilan/sozlesme/ik.ts';
+import { IK_OKUYAN, IK_YONETICI, ikAc, izinOnayi, ornekVeri, type Yazma } from '../test-ortak.tsx';
 
 // Rota IkYeni'yi, IkYeni de parçayı tembel yükler; ilk testin findBy beklemesi (1 sn) soğuk dönüşümü de ödemesin diye
 // modüller testlerden önce yüklenir.
@@ -37,14 +37,53 @@ const ekim: IkPuantajCevabi = {
 };
 
 describe('P2 izinler', () => {
-  it('İK yöneticisi bekleyen talebi görür ve onaylar (izin yazma ucu, bugünkü köprü kuralı)', async () => {
+  it('onay sırası kendisinde olan İK yetkilisi listeden karar verir; karar kendi ucuna basamağıyla gider (4879-2)', async () => {
     const { yazmalar } = ikAc('/ik/izinler');
     const satir = (await screen.findByText('Mehmet Deneme')).closest('tr') as HTMLElement;
     expect(within(satir).getByText('Beklemede')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'İzin talebi' })).toBeTruthy();
     fireEvent.click(within(satir).getByRole('button', { name: 'Onayla' }));
-    await waitFor(() => { expect(yazmalar.map((y) => y.yol)).toEqual(['/ik/izinler/leave_1/kaydet']); });
-    expect(await screen.findByText('İzin onaylandı.')).toBeTruthy();
+    await waitFor(() => { expect(yazmalar).toEqual([{ yol: '/ik/izinler/leave_1/karar', govde: { durum: 'Onaylandı', surum: 3, basamak: 1 } }]); });
+    expect(await screen.findByText('Onayınız kaydedildi; sıradaki onay: Genel Müdür Yardımcısı.')).toBeTruthy();
+    expect(within(satir).queryByRole('button', { name: 'Onayla' })).toBeNull();
+  });
+
+  it('sıra başkasındaysa karar düğmesi yoktur, kimde beklediği yazar; eski ve yarım kapanan izin olduğu gibi söylenir (madde 17, 45)', async () => {
+    const liste = async (izin: Record<string, unknown>, izinOnaylari: IkIzinOnayi[]) => {
+      cleanup();
+      const v = ornekVeri();
+      ikAc('/ik/izinler', { veri: { ...v, izinOnaylari, kayitlar: v.kayitlar.map((k) => (k.kimlik === 'leave_1' ? { ...k, govde: { ...k.govde, ...izin } } : k)) } });
+      return (await screen.findByText('Mehmet Deneme')).closest('tr') as HTMLElement;
+    };
+    const baskasi = await liste({}, [izinOnayi({ sirada: 2, benim: false, onaycilar: ['Onaycı 2'] })]);
+    expect(within(baskasi).getByText('Genel Müdür Yardımcısı onayı bekleniyor: Onaycı 2')).toBeTruthy();
+    expect(within(baskasi).queryByRole('button', { name: 'Onayla' })).toBeNull();
+    expect(within(await liste({ durum: 'Onaylandı' }, [])).getByText('Tek onay (eski düzen)')).toBeTruthy();
+    expect(within(await liste({ durum: 'Onaylandı', tur: 'Hastalık / rapor' }, [])).queryByText(/Tek onay/)).toBeNull();
+    const tam = izinOnayi({ sirada: null, benim: false });
+    expect(within(await liste({ durum: 'Onaylandı' }, [tam])).getByText('3 onay')).toBeTruthy();
+    const yarim = { ...tam, basamaklar: tam.basamaklar.map((b) => (b.no === 3 ? { ...b, durum: 'beklemiyor' as const, kisi: null } : b)) };
+    expect(within(await liste({ durum: 'Onaylandı' }, [yarim])).getByText('2 onay, sonra tek kararla kapandı')).toBeTruthy();
+  });
+
+  it('formda karar verilmez: yalnız rapor doğrudan onaylı yazılır, onaylı iznin içeriği kapalıdır (4879-4, madde 23)', async () => {
+    ikAc('/ik/izinler');
+    fireEvent.click(await screen.findByRole('button', { name: 'İzin talebi' }));
+    const pencere = await screen.findByRole('dialog');
+    const alan = (ad: string) => within(pencere).getByLabelText(new RegExp(`^${ad}`)) as HTMLSelectElement;
+    const durumlar = (s: HTMLSelectElement) => [...s.options].map((x) => x.value);
+    expect(durumlar(alan('Durum'))).toEqual(['Beklemede']);
+    fireEvent.change(alan('İzin türü'), { target: { value: 'Hastalık / rapor' } });
+    expect([alan('Durum').value, durumlar(alan('Durum'))]).toEqual(['Onaylandı', ['Beklemede', 'Onaylandı']]);
+    fireEvent.change(alan('İzin türü'), { target: { value: 'Mazeret izni' } });
+    expect([alan('Durum').value, durumlar(alan('Durum'))]).toEqual(['Beklemede', ['Beklemede']]);
+    cleanup();
+    const v = ornekVeri();
+    ikAc('/ik/izinler', { veri: { ...v, kayitlar: v.kayitlar.map((k) => (k.kimlik === 'leave_1' ? { ...k, govde: { ...k.govde, durum: 'Onaylandı', gun: 5 } } : k)) } });
+    fireEvent.click((await screen.findByText('Mehmet Deneme')).closest('tr') as HTMLElement);
+    const acik = await screen.findByRole('dialog');
+    for (const ad of ['Çalışan', 'İzin türü', 'Başlangıç', 'Bitiş', 'Gün sayısı']) expect((within(acik).getByLabelText(new RegExp(`^${ad}`)) as HTMLInputElement).disabled, ad).toBe(true);
+    expect(durumlar(within(acik).getByLabelText(/^Durum/) as HTMLSelectElement)).toEqual(['Onaylandı', 'İptal']);
   });
 
   it('1844 IK-7 b: kalanı aşan yıllık izni onaylayan uyarılır, onay yine yazılır', async () => {
@@ -54,7 +93,7 @@ describe('P2 izinler', () => {
     const satir = (await screen.findByText('Mehmet Deneme')).closest('tr') as HTMLElement;
     fireEvent.click(within(satir).getByRole('button', { name: 'Onayla' }));
     expect(await screen.findByText(/Uyarı: Mehmet Deneme için kalan yıllık izin/)).toBeTruthy();
-    await waitFor(() => { expect(yazmalar.map((y) => y.yol)).toEqual(['/ik/izinler/leave_1/kaydet']); });
+    await waitFor(() => { expect(yazmalar.map((y) => y.yol)).toEqual(['/ik/izinler/leave_1/karar']); });
   });
 
   it('yeni izinde kanuni süre bitişi ve gün sayısını doldurur; kayıtlı iznin bitişine dokunulmaz', async () => {

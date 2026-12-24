@@ -1,4 +1,7 @@
+import type { IkIzinOnayi } from '#paylasilan/sozlesme/ik.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { adSoyad, tarih } from '../bicim.ts';
+import { basamakAdi } from '../ortak/IzinOnayi.tsx';
 import type { Aday, Bordro, Departman, Devam, Egitim, Gorusme, Izin, Performans, Personel, Pozisyon } from '../tipler.ts';
 import type { IkYetkisi } from '../yetki.ts';
 import type { YardimDugumu, YardimKonusu } from './yardim.ts';
@@ -122,6 +125,7 @@ export interface AnalizVerisi {
   personel: readonly Personel[];
   departmanlar: readonly Departman[];
   izinler: readonly Izin[];
+  izinOnaylari: ReadonlyMap<string, IkIzinOnayi>;
   devam: readonly Devam[];
   egitimler: readonly Egitim[];
   gorusmeler: readonly Gorusme[];
@@ -318,17 +322,37 @@ export function gorevler(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): Gorev[]
   const git = (etiket: string, gorunum: string, ek: Omit<Extract<GorevEylemi, { tur: 'git' }>, 'tur' | 'gorunum'> = {}, birincil = false): GorevDugmesi =>
     ({ etiket, birincil, eylem: { tur: 'git', gorunum, ...ek } });
 
+  // İzin üç onaydan geçer (4879-2): sırası bakan kişide olan karar bekler, başkasındaki izlenir.
+  const sorumlusuz = new Map<string, Personel>();
   for (const l of v.izinler.filter((x) => x.durum === 'Beklemede')) {
     const p = personel.get(l.empId ?? '');
-    const kalan = l.tur === 'Yıllık izin' && p ? `. Kalan yıllık izin ${sayiYaz(m.izinBakiyesi(p).kalan)} gün` : '';
-    const kendi = v.ben !== null && l.empId === v.ben;
+    const onay = v.izinOnaylari.get(l.id);
+    const benim = onay?.benim === true;
+    if (onay?.eksik === 'sorumlu' && p) sorumlusuz.set(p.id, p);
+    const beri = onay?.beri ? tesisGunu(Date.parse(onay.beri)) : l.talepTarihi;
+    const beklenen = tarihOku(beri);
+    const gun = beklenen === null ? 0 : gunFarki(beklenen, bugun);
+    const sira = !onay || onay.sirada === null ? ''
+      : benim ? `. ${basamakAdi(onay.sirada)} onayı sizde${onay.adina === null ? '' : `, ${onay.adina} adına vekâleten`}`
+      : onay.eksik === 'onayci' ? `. ${basamakAdi(onay.sirada)} onayını verecek kimse tanımlı değil`
+      : `. ${basamakAdi(onay.sirada)} onayında: ${onay.onaycilar.join(' ya da ')}${gun > 0 ? `, ${String(gun)} gündür` : ''}`;
+    const kalan = benim && onay.kalan !== null ? `. Onaylanırsa kalan yıllık izin ${sayiYaz(onay.kalan - sayiOku(l.gun))} gün` : '';
+    const cakisan = benim && onay.cakisan.length ? `. Aynı günlerde birimden izinli: ${ilk(onay.cakisan.map((x) => x.ad), 3)}` : '';
     out.push({
-      anahtar: `leave:${l.id}`, grup: 'onay', kategori: 'İzin', baslik: `${ad(l.empId)}: ${l.tur ?? ''} talebi`,
-      aciklama: `${uzunTarih(l.baslangic)} – ${uzunTarih(l.bitis)}, ${sayiYaz(sayiOku(l.gun))} gün${kalan}${l.aciklama ? `. ${l.aciklama}` : ''}${kendi ? `. ${KENDI_KAYDI}` : ''}`, son: l.baslangic ?? null,
-      dugmeler: kendi ? [] : [
+      anahtar: `leave:${l.id}`, grup: benim ? 'onay' : 'izle', kategori: 'İzin', baslik: `${ad(l.empId)}: ${l.tur ?? ''} talebi`,
+      ...(onay?.eksik === 'onayci' ? { ton: 'bad' as const } : {}),
+      aciklama: `${uzunTarih(l.baslangic)} – ${uzunTarih(l.bitis)}, ${sayiYaz(sayiOku(l.gun))} gün${sira}${kalan}${cakisan}${l.aciklama ? `. ${l.aciklama}` : ''}`, son: l.baslangic ?? null,
+      dugmeler: benim ? [
         { etiket: 'Onayla', birincil: true, eylem: { tur: 'izin-karar', izin: l.id, durum: 'Onaylandı' } },
         { etiket: 'Reddet', birincil: false, eylem: { tur: 'izin-karar', izin: l.id, durum: 'Reddedildi' } },
-      ],
+      ] : [git('İzinleri aç', 'izin')],
+    });
+  }
+  for (const p of sorumlusuz.values()) {
+    out.push({
+      anahtar: `sorumlu:${p.id}`, grup: 'izle', kategori: 'İzin', ton: 'warn', baslik: `${adSoyad(p)}: birim sorumlusu tanımlı değil`,
+      aciklama: 'İzin talebinin ilk onayı atlanıyor. Personel kartında bağlı olduğu yöneticiyi seçin; yönetici izin onaylayabilen bir hesaba bağlı olmalıdır.', son: null,
+      dugmeler: [git('Bilgileri aç', 'calisan', { kimlik: p.id, bolum: 'is' }, true)],
     });
   }
   // Mesainin reddi yoktur: kayıt yanlışsa Devam ve mesai'de düzeltilir ya da silinir.

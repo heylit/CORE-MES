@@ -10,10 +10,11 @@ import type { IkEkranOzellikleri, IkGorunum } from '../gorunumler.ts';
 import { durumDegistir } from '../isealim/kurallar.ts';
 import { IzinFormu } from '../izin-devam/index.tsx';
 import { ikSabitleri, MOTOR_HAZIRLANIYOR } from '../motor.ts';
+import { useIzinKarari } from '../ortak/izin-karari.ts';
 import { KisiHucresi } from '../ortak/KisiHucresi.tsx';
 import { belgeIsaretle, cikisAdimi } from '../personel/kurallar.ts';
 import { PersonelFormPenceresi } from '../personel/PersonelFormu.tsx';
-import type { Devam, Izin, Kayit, Personel, Pozisyon } from '../tipler.ts';
+import type { Devam, Kayit, Personel, Pozisyon } from '../tipler.ts';
 import { useIkKomutu } from '../veri.ts';
 import { analizMotoru, analizVerisi, bugunGece } from './baglam.ts';
 import {
@@ -35,6 +36,8 @@ export function Bugun(o: IkEkranOzellikleri) {
   const { depo, yetki, motor, git } = o;
   const komut = useIkKomutu();
   const yaz = useYazma();
+  const { karar, calisiyor: kararYaziliyor } = useIzinKarari();
+  const mesgul = komut.calisiyor || kararYaziliyor;
   const bugun = useMemo(bugunGece, []);
   const T = gunMetni(bugun);
   const sabit = ikSabitleri();
@@ -98,7 +101,7 @@ export function Bugun(o: IkEkranOzellikleri) {
   const kaydet = (kayit: Kayit | null, yeni: (k: Kayit) => Kayit, ileti: string) => { if (kayit) void yaz(() => komut.kaydet(yeni(kayit)), ileti); };
   const calistir = ({ eylem: e }: GorevDugmesi) => {
     switch (e.tur) {
-      case 'izin-karar': kaydet(depo.al(e.izin), (k) => ({ ...k as Izin, durum: e.durum, karar: T }), e.durum === 'Onaylandı' ? 'İzin onaylandı.' : 'İzin reddedildi.'); break;
+      case 'izin-karar': void karar(e.izin, depo.al(depo.al(e.izin)?.['empId'] as string | undefined) as Personel | null, e.durum); break;
       case 'mesai-onay': kaydet(depo.al(e.devam), (k) => ({ ...k as Devam, onay: 'Onaylandı' }), 'Mesai onaylandı.'); break;
       case 'kadro-onay': kaydet(depo.al(e.pozisyon), (k) => durumDegistir(k as Pozisyon, 'Açık', T), 'Kadro talebi onaylandı.'); break;
       case 'belge': kaydet(depo.al(e.personel), (k) => belgeIsaretle(k as Personel, e.belge, true, T), `${e.belge} işaretlendi.`); break;
@@ -119,11 +122,11 @@ export function Bugun(o: IkEkranOzellikleri) {
     }
   };
   const menusu = (x: Gorev): MenuOgesi[] => (yetki.ayarYaz ? [
-    { anahtar: 'ertele', baslik: '1 hafta ertele', simge: 'clock', pasif: komut.calisiyor, sec: () => { durumYaz(x, 'ertele'); } },
-    { anahtar: 'gizle', baslik: 'Gizle', simge: 'minus', pasif: komut.calisiyor, sec: () => { durumYaz(x, 'gizle'); } },
+    { anahtar: 'ertele', baslik: '1 hafta ertele', simge: 'clock', pasif: mesgul, sec: () => { durumYaz(x, 'ertele'); } },
+    { anahtar: 'gizle', baslik: 'Gizle', simge: 'minus', pasif: mesgul, sec: () => { durumYaz(x, 'gizle'); } },
   ] : []);
   const dugme = (d: GorevDugmesi) => (
-    <Dugme key={d.etiket} tur={d.birincil ? 'birincil' : 'ikincil'} disabled={komut.calisiyor} onClick={() => { calistir(d); }}>{d.etiket}</Dugme>
+    <Dugme key={d.etiket} tur={d.birincil ? 'birincil' : 'ikincil'} disabled={mesgul} onClick={() => { calistir(d); }}>{d.etiket}</Dugme>
   );
 
   const satir = (x: Gorev) => (
@@ -135,7 +138,7 @@ export function Bugun(o: IkEkranOzellikleri) {
       {x.son && <span className={`tc-ikr-is-son tc-ikr-is-son-${x.kova}`} title={tarih(x.son)}>{sonGunMetni(x.son, bugun)}</span>}
       <span className="tc-ikr-is-eylem">
         {suzgec === 'park'
-          ? yetki.ayarYaz && <Dugme disabled={komut.calisiyor} onClick={() => { durumYaz(x, 'geri'); }}>Listeye geri al</Dugme>
+          ? yetki.ayarYaz && <Dugme disabled={mesgul} onClick={() => { durumYaz(x, 'geri'); }}>Listeye geri al</Dugme>
           : <>{x.dugmeler.filter(gorunur).map(dugme)}<Menu etiket={`${x.baslik}: diğer işlemler`} ogeler={menusu(x)} /></>}
       </span>
     </li>
@@ -151,7 +154,7 @@ export function Bugun(o: IkEkranOzellikleri) {
         <span className="tc-ikr-is-ana"><b>{x.kisi ?? x.baslik}</b>{!yetki.personelYaz && <small>{belgeler.map((d) => d.etiket).join(', ')}</small>}</span>
         <span className="tc-ikr-is-belgeler">
           {belgeler.filter(gorunur).map((d) => (
-            <Dugme key={d.etiket} simge="check" disabled={komut.calisiyor} title={`${d.etiket}: geldi olarak işaretle`} onClick={() => { calistir(d); }}>{d.etiket}</Dugme>
+            <Dugme key={d.etiket} simge="check" disabled={mesgul} title={`${d.etiket}: geldi olarak işaretle`} onClick={() => { calistir(d); }}>{d.etiket}</Dugme>
           ))}
         </span>
         <span className="tc-ikr-is-eylem">{git_.map(dugme)}<Menu etiket={`${x.baslik}: diğer işlemler`} ogeler={menusu(x)} /></span>

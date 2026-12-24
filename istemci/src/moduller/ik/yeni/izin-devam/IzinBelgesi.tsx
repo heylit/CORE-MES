@@ -1,6 +1,7 @@
 import { adSoyad, tarih, YOK } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { BelgeYazdir } from '../ortak/BelgeYazdir.tsx';
+import { basamakAdi, basamakMetni } from '../ortak/IzinOnayi.tsx';
 import type { Izin } from '../tipler.ts';
 import { bakiye, listeler, sonrakiIsGunu } from './hesap.ts';
 import { izindenSonraKalan, sayi, sayiYaz, YILLIK_IZIN } from './kurallar.ts';
@@ -15,6 +16,7 @@ export function IzinBelgesi({ o, izin, kapat }: { o: IkEkranOzellikleri; izin: I
   const departman = o.depo.tur('dept').find((x) => x.id === p.departmanId)?.ad;
   const vekil = o.depo.tur('emp').find((x) => x.id === izin.vekil);
   const isGunuIle = listeler()?.isGunuIzinleri.includes(izin.tur ?? '') ?? false;
+  const onay = o.depo.izinOnaylari.get(izin.id);
   const satirlar: [string, string][] = [
     ['Ad soyad', adSoyad(p)], ['Sicil no', p.sicilNo || YOK], ['Departman / pozisyon', [departman, p.pozisyon].filter(Boolean).join(' / ') || YOK], ['İşe giriş tarihi', tarih(p.iseGiris)],
     ['İzin türü', izin.tur ?? YOK], ['İzin başlangıcı', tarih(izin.baslangic)], ['İzin bitişi', tarih(izin.bitis)],
@@ -22,15 +24,18 @@ export function IzinBelgesi({ o, izin, kapat }: { o: IkEkranOzellikleri; izin: I
     ['İzin süresi', `${sayiYaz(sayi(izin.gun))} ${isGunuIle ? 'iş günü' : 'gün'}`], ['Yerine bakacak kişi', vekil ? adSoyad(vekil) : YOK], ['Açıklama', izin.aciklama || YOK],
     ...(yillik && b ? [['Toplam hak edilen yıllık izin', `${b.hak} gün`], ['Bu izinden sonra kalan', `${sayiYaz(izindenSonraKalan(izin, b.kalan))} gün`]] as [string, string][] : []),
     ['Durum', izin.durum ?? YOK],
+    ...(onay?.basamaklar.map((b): [string, string] => [`${String(b.no)}. onay, ${basamakAdi(b.no)}`, basamakMetni(b, onay)]) ?? []),
   ];
+  const baslik = yillik ? 'Yıllık izin talep ve onay formu' : 'İzin talep ve onay formu';
   return (
-    <BelgeYazdir baslik={yillik ? 'Yıllık izin talep ve onay formu' : 'İzin talep ve onay formu'} kapat={kapat}>
+    <BelgeYazdir baslik={baslik} kapat={kapat}>
+      <h1>{baslik}</h1>
       <dl className="tc-iki-belge-dl">
         {satirlar.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl>
       <p>Yukarıda belirtilen tarihlerde izin kullanmak istiyorum. İzin dönüşü belirtilen tarihte işbaşı yapacağımı beyan ederim.</p>
       <div className="tc-iki-imzalar">
-        {['Talep eden çalışan', 'Birim yöneticisi', 'İnsan kaynakları'].map((x) => <div key={x} className="tc-iki-imza">{x}</div>)}
+        {['Talep eden çalışan', basamakAdi(1), basamakAdi(2), basamakAdi(3)].map((x) => <div key={x} className="tc-iki-imza">{x}</div>)}
       </div>
       {yillik && (
         <p className="tc-iki-belge-dip">

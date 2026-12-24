@@ -70,7 +70,7 @@ export function Ekip(o: IkEkranOzellikleri) {
       <div className="tc-ikm-sayilar">
         <SayiKarti baslik="Ekip üyesi" simge="users" sayi={ekip.length} />
         <SayiKarti baslik="Bugün izinde" simge="gantt" sayi={ekip.filter((p) => bugunIzinde(izinler, p.id, t)).length} />
-        <SayiKarti baslik="Onay bekleyen" simge="clock" sayi={bekleyen} ton="uyari" />
+        <SayiKarti baslik="Bekleyen izin talebi" simge="clock" sayi={bekleyen} ton="uyari" />
         <SayiKarti baslik="Deneme süresinde" simge="user-plus" sayi={ekip.filter((p) => denemede(p, t)).length} />
       </div>
       <Tablo

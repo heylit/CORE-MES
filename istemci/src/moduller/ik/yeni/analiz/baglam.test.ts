@@ -11,7 +11,7 @@ const v = ornekVeri();
 const kayitlar: Kayit[] = v.kayitlar.map((k) => ({ ...k.govde, id: k.kimlik, kind: k.tur }) as Kayit);
 const tur = <T>(t: string) => kayitlar.filter((k) => k.kind === t) as unknown as T;
 const veri: AnalizVerisi = {
-  personel: tur('emp'), departmanlar: tur('dept'), izinler: tur('leave'), devam: tur('att'), egitimler: tur('train'), gorusmeler: tur('intv'),
+  personel: tur('emp'), departmanlar: tur('dept'), izinOnaylari: new Map(), izinler: tur('leave'), devam: tur('att'), egitimler: tur('train'), gorusmeler: tur('intv'),
   adaylar: tur('cand'), pozisyonlar: tur('job'), bordrolar: tur('pay'), performanslar: tur('perf'), ben: null, gorevDurumu: {},
 };
 

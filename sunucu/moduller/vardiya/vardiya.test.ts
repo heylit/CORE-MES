@@ -794,11 +794,11 @@ describe('vardiya (gerçek PostgreSQL)', () => {
       assert.deepEqual([kisi.gunler[0]!.dakika, kisi.gunler[0]!.izinli, kisi.yuzde], [240, undefined, 1]);
       assert.equal(makine.yuzde, undefined);
 
-      // Onaylı izin (İK) o gün kişinin bütün çalışmasını kaldırır; makine etkilenmez. Gün kapalıdır: takvim günüyle sayılan izin türü.
+      // Onaylı izin (İK) o gün kişinin bütün çalışmasını kaldırır; makine etkilenmez. Gün kapalıdır: takvim günüyle sayılan ve doğrudan onaylı yazılan tür rapordur (4879-4).
       await tamam(c.yonetici, 'POST', '/ik/personel/emp_vr/kaydet',
         { govde: { id: 'emp_vr', kind: 'emp', ad: 'Deneme', soyad: 'Personel', isMerkeziId: merkezB, kisiId: kisiler['personel']! }, surum: null });
       await tamam(c.yonetici, 'POST', '/ik/izinler/leave_vr/kaydet',
-        { govde: { id: 'leave_vr', kind: 'leave', empId: 'emp_vr', tur: 'Ücretsiz izin', baslangic: GUN, bitis: GUN, gun: 1, durum: 'Onaylandı' }, surum: null });
+        { govde: { id: 'leave_vr', kind: 'leave', empId: 'emp_vr', tur: 'Hastalık / rapor', baslangic: GUN, bitis: GUN, gun: 1, durum: 'Onaylandı' }, surum: null });
       kisi = await oku('kisi', kisiler['personel']!);
       assert.deepEqual([kisi.gunler[0]!.dakika, kisi.gunler[0]!.izinli, kisi.gunler[0]!.fazlaMesaiDakika, kisi.araliklar], [0, true, undefined, []]);
       assert.equal((await oku('makine', makineA)).gunler[0]!.dakika, 240);
@@ -873,7 +873,7 @@ describe('vardiya (gerçek PostgreSQL)', () => {
         `/calisma-takvimi?tur=kisi&id=${kisiler['personel']!}&baslangic=${IZIN_GUNU}&bitis=${IZIN_GUNU}`)).takvim!;
       assert.equal((await kisiGunu()).gunler[0]!.dakika, 450);
       await tamam(c.yonetici, 'POST', '/ik/izinler/leave_yarim/kaydet',
-        { govde: { id: 'leave_yarim', kind: 'leave', empId: 'emp_vr', tur: 'Yıllık izin', baslangic: IZIN_GUNU, bitis: IZIN_GUNU, gun: 0.5, durum: 'Onaylandı' }, surum: null });
+        { govde: { id: 'leave_yarim', kind: 'leave', empId: 'emp_vr', tur: 'Hastalık / rapor', baslangic: IZIN_GUNU, bitis: IZIN_GUNU, gun: 0.5, durum: 'Onaylandı' }, surum: null });
       const kisi = await kisiGunu();
       assert.deepEqual([kisi.gunler[0]!.dakika, kisi.gunler[0]!.izinli], [225, undefined]);
       // 12:30-16:00 (210) ve sabahın son 15 dakikası izinlidir: çalışma 08:00-11:45 kalır.

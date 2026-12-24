@@ -13,7 +13,7 @@ import type { Govde, IzinGecisi } from './kurallar.ts';
 import { motorKur } from '#paylasilan/ik-motor/arayuz.ts';
 
 const izin = (durum: string, ek: Govde = {}): Govde => ({ id: 'leave_1', kind: 'leave', empId: 'emp_a', tur: 'Yıllık izin', baslangic: '2026-11-02', bitis: '2026-11-04', gun: 3, durum, ...ek });
-const gecis = (g: Partial<IzinGecisi>): IzinGecisi => ({ onceki: null, yeni: izin('Beklemede'), islemler: [], benimPersonel: null, uc: 'kaydet', ekipte: false, ...g });
+const gecis = (g: Partial<IzinGecisi>): IzinGecisi => ({ onceki: null, yeni: izin('Beklemede'), islemler: [], benimPersonel: null, uc: 'kaydet', silinen: null, adimDurumu: null, ...g });
 const kod = (h: { kod: string } | null): string | null => h?.kod ?? null;
 
 describe('İK kuralları', () => {
@@ -82,10 +82,9 @@ describe('İK kuralları', () => {
     }
   });
 
-  test('IK-6: onaylı iznin içeriği ve iptali onay yetkisi ister; onaylı izin geri çevrilemez', () => {
+  test('IK-6: onaylı iznin içeriği değişmez, iptali onay yetkisi ister; onaylı izin geri çevrilemez', () => {
     const onceki = izin('Onaylandı');
-    assert.equal(kod(izinGecisiDenetle(gecis({ onceki, yeni: izin('Onaylandı', { bitis: '2026-11-06' }), islemler: ['ik.izin-yaz'] }))), 'YETKI_YOK');
-    assert.equal(izinGecisiDenetle(gecis({ onceki, yeni: izin('Onaylandı', { bitis: '2026-11-06' }), islemler: ['ik.izin-yaz', 'ik.izin-onay'] })), null);
+    assert.equal(kod(izinGecisiDenetle(gecis({ onceki, yeni: izin('Onaylandı', { bitis: '2026-11-06' }), islemler: ['ik.izin-yaz', 'ik.izin-onay'] }))), 'GECERSIZ');
     assert.equal(kod(izinGecisiDenetle(gecis({ onceki, yeni: izin('İptal'), islemler: ['ik.izin-yaz'] }))), 'YETKI_YOK');
     assert.equal(izinGecisiDenetle(gecis({ onceki, yeni: izin('İptal'), islemler: ['ik.izin-yaz', 'ik.izin-onay'] })), null);
     assert.equal(kod(izinGecisiDenetle(gecis({ onceki, yeni: izin('Beklemede'), islemler: ['ik.izin-yaz', 'ik.izin-onay'] }))), 'GECERSIZ');
@@ -97,14 +96,38 @@ describe('İK kuralları', () => {
     assert.equal(kod(izinGecisiDenetle(gecis({ onceki: izin('Beklemede'), yeni: izin('Onaylandı'), islemler: ['ik.izin-onay', 'ik.izin-yaz'], benimPersonel: 'emp_a' }))), 'YETKI_YOK');
   });
 
-  test('IK-8: bütün izinleri yazamayan onaycı yalnız ekibine karar verir; içerik değiştirilemez', () => {
-    const g = { uc: 'karar' as const, onceki: izin('Beklemede'), yeni: izin('Onaylandı'), islemler: ['ik.izin-onay'], benimPersonel: 'emp_y' };
-    assert.equal(kod(izinGecisiDenetle(gecis({ ...g, ekipte: false }))), 'YETKI_YOK');
-    assert.equal(izinGecisiDenetle(gecis({ ...g, ekipte: true })), null);
-    assert.equal(izinGecisiDenetle(gecis({ ...g, ekipte: false, islemler: ['ik.izin-onay', 'ik.izin-yaz'] })), null);
-    assert.equal(kod(izinGecisiDenetle(gecis({ ...g, ekipte: true, yeni: izin('Onaylandı', { bitis: '2026-11-09' }) }))), 'GECERSIZ');
-    assert.equal(kod(izinGecisiDenetle(gecis({ ...g, ekipte: true, onceki: izin('Onaylandı') }))), 'GECERSIZ');
-    assert.equal(kod(izinGecisiDenetle(gecis({ onceki: izin('Beklemede'), yeni: izin('Onaylandı'), islemler: ['ik.izin-yaz'] }))), 'YETKI_YOK', 'İK kaydında da onay yetkisi gerekir');
+  test('IK-8 (4879-2): kararı yalnız sırası gelen onaycı verir; son basamağa kadar talep "Beklemede" kalır; içerik değiştirilemez', () => {
+    const g = { uc: 'karar' as const, onceki: izin('Beklemede'), yeni: izin('Onaylandı'), islemler: ['ik.izin-onay', 'ik.izin-yaz'], benimPersonel: 'emp_y' };
+    assert.equal(kod(izinGecisiDenetle(gecis(g))), 'YETKI_YOK', 'sıra kişide değil');
+    assert.equal(izinGecisiDenetle(gecis({ ...g, adimDurumu: 'Onaylandı' })), null);
+    assert.equal(kod(izinGecisiDenetle(gecis({ ...g, adimDurumu: 'Beklemede' }))), 'GECERSIZ', 'üç onay dolmadan onaylanmaz');
+    assert.equal(izinGecisiDenetle(gecis({ ...g, yeni: izin('Beklemede'), adimDurumu: 'Beklemede' })), null);
+    assert.equal(kod(izinGecisiDenetle(gecis({ ...g, adimDurumu: 'Onaylandı', yeni: izin('Onaylandı', { bitis: '2026-11-09' }) }))), 'GECERSIZ');
+    assert.equal(kod(izinGecisiDenetle(gecis({ ...g, adimDurumu: 'Onaylandı', onceki: izin('Onaylandı') }))), 'GECERSIZ');
+  });
+
+  test('4879-4: İK kaydı üç onayı atlayamaz; yalnız raporu doğrudan onaylı yazar', () => {
+    const ik = { islemler: ['ik.izin-yaz', 'ik.izin-onay'], benimPersonel: 'emp_ik' };
+    const rapor = { tur: 'Hastalık / rapor' };
+    assert.equal(izinGecisiDenetle(gecis(ik)), null, 'bekleyen izin girer');
+    assert.equal(kod(izinGecisiDenetle(gecis({ ...ik, yeni: izin('Onaylandı') }))), 'GECERSIZ');
+    assert.equal(kod(izinGecisiDenetle(gecis({ ...ik, yeni: izin('Reddedildi') }))), 'GECERSIZ');
+    assert.equal(kod(izinGecisiDenetle(gecis({ ...ik, onceki: izin('Beklemede'), yeni: izin('Onaylandı') }))), 'GECERSIZ');
+    assert.equal(kod(izinGecisiDenetle(gecis({ ...ik, onceki: izin('Beklemede'), yeni: izin('Reddedildi') }))), 'GECERSIZ');
+    assert.equal(izinGecisiDenetle(gecis({ ...ik, yeni: izin('Onaylandı', rapor) })), null);
+    assert.equal(izinGecisiDenetle(gecis({ ...ik, onceki: izin('Beklemede', rapor), yeni: izin('Onaylandı', rapor) })), null);
+    assert.equal(kod(izinGecisiDenetle(gecis({ ...ik, onceki: izin('Beklemede'), yeni: izin('Onaylandı', rapor) }))), 'GECERSIZ', 'türü rapora çevirerek onaylanmaz');
+    assert.equal(kod(izinGecisiDenetle(gecis({ ...ik, benimPersonel: 'emp_a', yeni: izin('Onaylandı', rapor) }))), 'YETKI_YOK', 'kendi raporu');
+    assert.equal(kod(izinGecisiDenetle(gecis({ islemler: ['ik.izin-yaz'], yeni: izin('Onaylandı', rapor) }))), 'YETKI_YOK', 'onay yetkisi yok');
+  });
+
+  test('4879 madde 42: silinen izin silindiği andaki durumu ve kişisiyle geri gelir', () => {
+    const ik = { islemler: ['ik.izin-yaz', 'ik.izin-onay'], benimPersonel: 'emp_ik' };
+    assert.equal(kod(izinGecisiDenetle(gecis({ ...ik, silinen: izin('Beklemede'), yeni: izin('Onaylandı') }))), 'GECERSIZ');
+    assert.equal(izinGecisiDenetle(gecis({ ...ik, silinen: izin('Beklemede') })), null);
+    assert.equal(izinGecisiDenetle(gecis({ ...ik, silinen: izin('Onaylandı'), yeni: izin('Onaylandı') })), null);
+    assert.equal(kod(izinGecisiDenetle(gecis({ ...ik, silinen: izin('Onaylandı'), yeni: izin('Onaylandı', { gun: 1 }) }))), 'GECERSIZ');
+    assert.equal(kod(izinGecisiDenetle(gecis({ ...ik, silinen: izin('Beklemede', { empId: 'emp_b' }) }))), 'GECERSIZ');
   });
 
   test('IK-9: çalışan yalnız kendi adına bekleyen talep açar, değiştirir ya da geri çeker', () => {
@@ -278,7 +301,7 @@ describe('İK v3 kuralları (ON-PAKET-ik-v3)', () => {
     assert.deepEqual(izniSuz(rapor), { id: 'l', kind: 'leave', empId: 'emp_a', baslangic: '2026-10-05', bitis: '2026-10-06', gun: 2, durum: 'Beklemede', tur: 'İzinli' });
     const { aciklama: _aciklama, ...kalan } = { ...rapor, tur: 'Yıllık izin' };
     assert.deepEqual(izniSuz({ ...rapor, tur: 'Yıllık izin' }), kalan);
-    assert.equal(izinOnayBildirimi(null, rapor, 'Ad Soyad')?.metin, 'Ad Soyad · İzinli · 2026-10-05 - 2026-10-06');
+    assert.equal(izinOnayBildirimi(rapor, 'Ad Soyad').metin, 'Ad Soyad · İzinli · 2026-10-05 - 2026-10-06');
     const takvimde = (okuyan: 'kendisi' | 'yoneticisi' | 'oteki') => ['Yıllık izin', 'Hastalık / rapor'].map((t) => takvimIzinTuru(t, okuyan));
     assert.deepEqual([takvimde('kendisi'), takvimde('yoneticisi'), takvimde('oteki')], [['Yıllık izin', 'Hastalık / rapor'], ['Yıllık izin', 'İzinli'], ['İzinli', 'İzinli']]);
   });
@@ -372,12 +395,10 @@ describe('soru 75: kişinin haftalık vardiya planı', () => {
       'Çıkış kaydedildi; kişinin üzerinde iade edilmemiş 2 zimmet var: DB-00001 Deneme dizüstü, DB-00002.');
   });
 
-  test('IK-75: izin bildirimi yalnız "Beklemede"ye girişte; bekleyen talebin düzeltilmesi ve başka durum bildirim açmaz', () => {
-    assert.deepEqual(izinOnayBildirimi(null, izin('Beklemede'), 'Ad Soyad'),
+  test('IK-75: onay bildirimi izin türünü yazmaz; ad yoksa atlanır', () => {
+    assert.deepEqual(izinOnayBildirimi(izin('Beklemede'), 'Ad Soyad'),
       { baslik: 'İzin talebi onay bekliyor', metin: 'Ad Soyad · İzinli · 2026-11-02 - 2026-11-04' });
-    assert.deepEqual(izinOnayBildirimi(null, izin('Beklemede'), '')?.metin, 'İzinli · 2026-11-02 - 2026-11-04', 'ad yoksa atlanır');
-    assert.equal(izinOnayBildirimi(izin('Beklemede'), izin('Beklemede', { gun: 2 }), 'Ad'), null);
-    assert.equal(izinOnayBildirimi(null, izin('Onaylandı'), 'Ad'), null);
+    assert.equal(izinOnayBildirimi(izin('Beklemede'), '').metin, 'İzinli · 2026-11-02 - 2026-11-04');
   });
 
   test('3478: bekleyen izin karara bağlanınca onay işi kapanır; bekleyen kalan ya da hiç beklememiş talep kapatmaz', () => {

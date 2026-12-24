@@ -11,6 +11,16 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 type Govde = Record<string, unknown>;
 
+// Üç onaya gitmeden onaylı yazılan tek tür rapordur (4879-4): onaylı izin raporla açılır, türü ardından yazılır.
+async function izinYaz(db: Db, yon: Kullanici, govde: Govde): Promise<number> {
+  const id = String(govde['id']);
+  const rapor = 'Hastalık / rapor';
+  const cevrilir = govde['durum'] === 'Onaylandı' && govde['tur'] !== rapor;
+  const { kayit } = await kaydet(db, yon, 'izinler', id, cevrilir ? { ...govde, tur: rapor } : govde, null);
+  if (!cevrilir) return kayit.surum;
+  return (await db.sorgu<{ surum: number }>('UPDATE ik_izin SET tur = $2, surum = surum + 1 WHERE kimlik = $1 RETURNING surum', [id, govde['tur']]))[0]!.surum;
+}
+
 describe('İK disari: izinli kişiler (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   const kisi: Record<'a' | 'b' | 'c' | 'd' | 'e', number> = { a: 0, b: 0, c: 0, d: 0, e: 0 };
@@ -38,13 +48,13 @@ describe('İK disari: izinli kişiler (gerçek PostgreSQL)', () => {
       await kaydet(db, yon, 'personel', 'emp_bagsiz', personel('emp_bagsiz', {}), bagsiz.kayit.surum);
       const izin = (id: string, emp: string, ek: Govde = {}): Govde =>
         ({ id, kind: 'leave', empId: emp, tur: 'Yıllık izin', baslangic: ileri(0), bitis: ileri(2), gun: 3, durum: 'Onaylandı', ...ek });
-      await kaydet(db, yon, 'izinler', 'leave_a', izin('leave_a', 'emp_a'), null);
-      await kaydet(db, yon, 'izinler', 'leave_b', izin('leave_b', 'emp_b', { tur: 'Hastalık / rapor' }), null);
-      await kaydet(db, yon, 'izinler', 'leave_c', izin('leave_c', 'emp_c', { durum: 'Beklemede' }), null);
-      await kaydet(db, yon, 'izinler', 'leave_d', izin('leave_d', 'emp_d', { baslangic: ileri(3), bitis: ileri(4), gun: 2 }), null);
-      const e = await kaydet(db, yon, 'izinler', 'leave_e', izin('leave_e', 'emp_e'), null);
-      await iptalEt(db, yon, 'izinler', 'leave_e', e.kayit.surum);
-      await kaydet(db, yon, 'izinler', 'leave_bagsiz', izin('leave_bagsiz', 'emp_bagsiz'), null);
+      await izinYaz(db, yon, izin('leave_a', 'emp_a'));
+      await izinYaz(db, yon, izin('leave_b', 'emp_b', { tur: 'Hastalık / rapor' }));
+      await izinYaz(db, yon, izin('leave_c', 'emp_c', { durum: 'Beklemede' }));
+      await izinYaz(db, yon, izin('leave_d', 'emp_d', { baslangic: ileri(3), bitis: ileri(4), gun: 2 }));
+      const e = await izinYaz(db, yon, izin('leave_e', 'emp_e'));
+      await iptalEt(db, yon, 'izinler', 'leave_e', e);
+      await izinYaz(db, yon, izin('leave_bagsiz', 'emp_bagsiz'));
       const devam = (id: string, emp: string, ek: Govde = {}): Govde =>
         ({ id, kind: 'att', empId: emp, tarih: ileri(5), tur: 'Fazla mesai', saat: 3, onay: 'Onaylandı', ...ek });
       await kaydet(db, yon, 'devam', 'att_a', devam('att_a', 'emp_a'), null);
@@ -111,11 +121,11 @@ describe('İK disari: kişisel özet okumaları, kart #1322 (gerçek PostgreSQL)
       await kaydet(db, yon, 'personel', 'emp_b', personel('emp_b', { kisiId: kisi.b }), null);
       const izin = (id: string, emp: string, ek: Govde = {}): Govde =>
         ({ id, kind: 'leave', empId: emp, tur: 'Yıllık izin', baslangic: '2026-10-12', bitis: '2026-10-16', gun: 5, durum: 'Onaylandı', ...ek });
-      await kaydet(db, yon, 'izinler', 'leave_a1', izin('leave_a1', 'emp_a'), null);
-      await kaydet(db, yon, 'izinler', 'leave_a2', izin('leave_a2', 'emp_a', { baslangic: '2026-11-02', bitis: '2026-11-04', gun: 3, durum: 'Beklemede' }), null);
-      await kaydet(db, yon, 'izinler', 'leave_a3', izin('leave_a3', 'emp_a', { tur: 'Mazeret izni', baslangic: '2026-09-30', bitis: '2026-10-01', gun: 2 }), null);
-      const iptal = await kaydet(db, yon, 'izinler', 'leave_a4', izin('leave_a4', 'emp_a', { baslangic: '2026-10-20', bitis: '2026-10-21', gun: 2 }), null);
-      await iptalEt(db, yon, 'izinler', 'leave_a4', iptal.kayit.surum);
+      await izinYaz(db, yon, izin('leave_a1', 'emp_a'));
+      await izinYaz(db, yon, izin('leave_a2', 'emp_a', { baslangic: '2026-11-02', bitis: '2026-11-04', gun: 3, durum: 'Beklemede' }));
+      await izinYaz(db, yon, izin('leave_a3', 'emp_a', { tur: 'Mazeret izni', baslangic: '2026-09-30', bitis: '2026-10-01', gun: 2 }));
+      const iptal = await izinYaz(db, yon, izin('leave_a4', 'emp_a', { baslangic: '2026-10-20', bitis: '2026-10-21', gun: 2 }));
+      await iptalEt(db, yon, 'izinler', 'leave_a4', iptal);
       const devam = (id: string, ek: Govde): Govde => ({ id, kind: 'att', empId: 'emp_a', tarih: '2026-10-02', tur: 'Fazla mesai', saat: 3, onay: 'Onaylandı', ...ek });
       await kaydet(db, yon, 'devam', 'att_1', devam('att_1', {}), null);
       await kaydet(db, yon, 'devam', 'att_2', devam('att_2', { tarih: '2026-10-05', tur: 'Hafta tatili çalışması', saat: 5, onay: 'Beklemede' }), null);

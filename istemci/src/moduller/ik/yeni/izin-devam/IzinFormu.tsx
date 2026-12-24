@@ -5,11 +5,12 @@ import { useForm } from '../../../../ortak/veri/form.ts';
 import { adSoyad, kisaTarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { MOTOR_HAZIRLANIYOR } from '../motor.ts';
+import { IzinBasamaklari } from '../ortak/IzinOnayi.tsx';
 import { bolunmeMetni, bolunmeUyarisi, kanuniSure, onerilenBitis } from '../ortak/izin-sureleri.ts';
 import type { Izin } from '../tipler.ts';
 import { useIkKomutu, useIzinGunu, yeniKimlik } from '../veri.ts';
 import { bakiye, gunSay, listeler, type Listeler } from './hesap.ts';
-import { bakiyeAsimi, izinDenetle, sayiYaz, YILLIK_IZIN } from './kurallar.ts';
+import { bakiyeAsimi, izinDenetle, izinDurumSecenekleri, RAPOR_TURU, sayiYaz, YILLIK_IZIN } from './kurallar.ts';
 
 interface Degerler { empId: string; tur: string; baslangic: string; bitis: string; gun: string; durum: string; vekil: string; aciklama: string }
 
@@ -85,12 +86,16 @@ function IzinFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: IzinFormuOze
   const tarihDegistir = (yama: Partial<Degerler>) => {
     const onerilir = !bitisElle && yama.bitis === undefined;
     const y = { ...d, ...yama };
+    // Rapor doğrudan onaylı yazılır (4879-4); başka tür onaya gider.
+    if (yama.tur !== undefined && !kayit) y.durum = yama.tur === RAPOR_TURU ? 'Onaylandı' : 'Beklemede';
     if (onerilir) y.bitis = onerilenBitis(y.tur, y.baslangic) ?? '';
     const gun = o.motor && y.baslangic && y.bitis && y.bitis >= y.baslangic ? String(gunSay(o.motor, y.baslangic, y.bitis, isGunuIle(y.tur))) : y.gun;
     oneriIsteYaz(true);
-    form.degistir({ ...yama, bitis: y.bitis, gun: y.bitis ? gun : '' });
+    form.degistir({ ...yama, durum: y.durum, bitis: y.bitis, gun: y.bitis ? gun : '' });
   };
 
+  const onay = kayit ? o.depo.izinOnaylari.get(kayit.id) : undefined;
+  const onayli = kayit?.durum === 'Onaylandı';
   const secili = kisi(d.empId);
   const kisiBakiyesi = o.motor && secili ? bakiye(o.motor, secili) : null;
   const kalanIpucu = kisiBakiyesi ? `Kalan yıllık izin: ${sayiYaz(kisiBakiyesi.kalan)} gün` : undefined;
@@ -115,15 +120,18 @@ function IzinFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: IzinFormuOze
   return (
     <>
       <FormPenceresi acik kapat={kapat} baslik={kayit ? 'İzin düzenle' : 'Yeni izin'} form={form}>
-        <Secim etiket="Çalışan" required bosSecenek="Seçin" secenekler={kisiSecenekleri} ipucu={kalanIpucu} {...form.alan('empId')} />
-        <Secim etiket="İzin türü" required secenekler={secenek(l.izinTurleri)}
+        {onay && <IzinBasamaklari onay={onay} />}
+        {onayli && <Bant ton="bilgi" rol="note">Onaylanmış iznin çalışanı, türü, tarihi ve günü değişmez. Değişiklik için aşağıdaki Durum alanından iptal edip yeni talep açın.</Bant>}
+        <Secim etiket="Çalışan" required disabled={onayli} bosSecenek="Seçin" secenekler={kisiSecenekleri} ipucu={kalanIpucu} {...form.alan('empId')} />
+        <Secim etiket="İzin türü" required disabled={onayli} secenekler={secenek(l.izinTurleri)}
           ipucu={kanuniSure(d.tur)?.metin} name="tur" value={d.tur} hata={form.hata('tur')} onChange={(e) => { tarihDegistir({ tur: e.target.value }); }} />
-        <Girdi etiket="Başlangıç" type="date" required name="baslangic" value={d.baslangic} hata={form.hata('baslangic')} onChange={(e) => { tarihDegistir({ baslangic: e.target.value }); }} />
-        <Girdi etiket="Bitiş" type="date" required name="bitis" value={d.bitis} hata={form.hata('bitis')} onChange={(e) => { bitisElleYaz(e.target.value !== ''); tarihDegistir({ bitis: e.target.value }); }} />
-        <Girdi etiket="Gün sayısı" type="number" inputMode="decimal" min={0} step="0.5" {...form.alan('gun')}
-          ipucu="Yıllık ve mazeret izninde iş günü, diğerlerinde takvim günü olarak hesaplanır; değiştirebilirsiniz." />
+        <Girdi etiket="Başlangıç" type="date" required disabled={onayli} name="baslangic" value={d.baslangic} hata={form.hata('baslangic')} onChange={(e) => { tarihDegistir({ baslangic: e.target.value }); }} />
+        <Girdi etiket="Bitiş" type="date" required disabled={onayli} name="bitis" value={d.bitis} hata={form.hata('bitis')} onChange={(e) => { bitisElleYaz(e.target.value !== ''); tarihDegistir({ bitis: e.target.value }); }} />
+        <Girdi etiket="Gün sayısı" type="number" disabled={onayli} inputMode="decimal" min={0} step="0.5" {...form.alan('gun')}
+          ipucu={onayli ? undefined : 'Yıllık ve mazeret izninde iş günü, diğerlerinde takvim günü olarak hesaplanır; değiştirebilirsiniz.'} />
         {bolunme !== null && <Bant ton="uyari">{bolunmeMetni(sayiYaz(bolunme))}</Bant>}
-        <Secim etiket="Durum" secenekler={secenek(l.izinDurumlari)} {...form.alan('durum')} />
+        <Secim etiket="Durum" secenekler={secenek(izinDurumSecenekleri(kayit, d.tur))}
+          ipucu={onayli ? 'Onaylanmış izin yalnız iptal edilebilir.' : d.tur === RAPOR_TURU ? 'Raporu İnsan Kaynakları doğrudan onaylı yazabilir.' : 'İzin üç onaydan geçer; onay ve ret sırası gelen kişinin ekranında verilir.'} {...form.alan('durum')} />
         <Secim etiket="Yerine bakacak kişi" bosSecenek="Seçin" secenekler={kisiSecenekleri} {...form.alan('vekil')} />
         <CokSatir etiket="Açıklama" {...form.alan('aciklama')} />
         {kayit && <Dugme tur="tehlike" simge="trash" onClick={() => { silSorYaz(true); }}>Sil</Dugme>}

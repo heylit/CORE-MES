@@ -26,7 +26,7 @@ function sonrakiIsGunu(motor: IkMotoru, gun: string): string | null {
 }
 
 // Çalışanın izin talebi (app.js myLeaveModal; gün önerisi sunucudan, Soru 74). Kayıt "Beklemede" ve "Çalışan" kaynağıyla gider;
-// karar yöneticinin ya da İK'nındır.
+// üç onaydan geçer (4879-2).
 export function IzinTalebi({ acik, kapat, personel, kendiIzinleri, motor }: {
   acik: boolean; kapat: () => void; personel: Personel; kendiIzinleri: readonly Izin[]; motor: IkMotoru | null;
 }) {
