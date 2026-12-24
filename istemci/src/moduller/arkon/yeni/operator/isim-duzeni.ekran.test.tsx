@@ -167,12 +167,12 @@ describe('kısa ileti, Geri al ve kaydırma', () => {
     expect(document.querySelector('.tc-ay1-alt > .tc-ay1-geri-al')).toBeNull();
   }, 40000);
 
-  it('C11: Çağır üst çubuktayken ileti kartı çubuğun altındadır, İşim\'de çubuktadır', async () => {
+  it('C11: Çağır üst çubuktayken ileti kartının yeri alttaki alandır, İşim\'de üst çubuktur; hiç iki yer olmaz', async () => {
     ac([paket(61)]);
-    const kabukta = () => document.querySelector('.tc-ay1-kabukta')?.hasAttribute('data-ileti-altta');
+    const kabukta = () => [...document.querySelectorAll('.tc-ay1-yuzen-yuva')].map((e) => !!e.closest('.tc-ay1-alt'));
     await screen.findByRole('button', { name: 'Sorun bildir' }, { timeout: 10000 });
-    expect(kabukta()).toBe(false);
-    for (const ad of ['Resim ve ölçü', 'Sıradaki', 'Bildirim']) { await git(ad); expect([ad, kabukta(), !!screen.queryByRole('button', { name: 'Çağır' })]).toEqual([ad, true, true]); }
+    expect(kabukta()).toEqual([false]);
+    for (const ad of ['Resim ve ölçü', 'Sıradaki', 'Bildirim']) { await git(ad); expect([ad, kabukta(), !!screen.queryByRole('button', { name: 'Çağır' })]).toEqual([ad, [true], true]); }
   }, 40000);
 
   it('görünüm değişince sayfa başından açılır', async () => {

@@ -868,3 +868,24 @@ for (const mc of [null, 'ORN-CNC-TORNA-T12-YATAY']) test(`geniş ekranda üst ş
   expect(o.tasma, JSON.stringify(o)).toBeLessThanOrEqual(0);
   expect(o.saatSag, JSON.stringify(o)).toBeLessThanOrEqual(o.zilSol);
 });
+
+// 4870: açık çağrının çipi "Çağır"dan uzundur; uzun makine koduyla birlikte de kutular üst üste binmez, çubuk sayfadan taşmaz.
+for (const [en, boy] of [[1024, 768], [1280, 800]] as const) test(`${String(en)}x${String(boy)}: açık çağrı ve uzun makine koduyla üst çubukta kutular üst üste binmez`, async ({ page, ac: git }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
+  await page.setViewportSize({ width: en, height: boy });
+  const t = String(Date.now()), mc = 'ORN-CNC-TORNA-T12-YATAY';
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: t, surum: 1, govde: { ...paket(1), mc, id: t } }] } }));
+  await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
+  await page.route('**/api/arkon/kayitlar/calls/ekle', (r) => r.fulfill({ json: { eklenen: 1 } }));
+  await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+  await git('/uretim-terminali');
+  await page.locator('.tc-ay1-kabukta').getByRole('button', { name: 'Çağır' }).click({ timeout: 20_000 });
+  await page.getByRole('dialog').getByRole('button', { name: /Bakım/ }).click();
+  await expect(page.locator('.tc-ay1-kabukta .tc-ay1-cagri-cip')).toBeVisible();
+  const o = await page.locator('.tc-kabuk-ust').evaluate((e) => {
+    const k = [...e.querySelectorAll('.tc-ay1-ust > *, .tc-kabuk-tema, .tc-kabuk-kisi-avatar')].map((x) => ({ ad: x.className, r: x.getBoundingClientRect() })).filter((x) => x.r.width > 0).sort((a, b) => a.r.left - b.r.left);
+    return { binen: k.flatMap((x, i) => (i > 0 && k[i - 1]!.r.right > x.r.left + 1 ? [`${k[i - 1]!.ad} / ${x.ad}`] : [])), tasma: document.documentElement.scrollWidth - window.innerWidth };
+  });
+  expect(o).toEqual({ binen: [], tasma: 0 });
+  await expect(page.locator('.tc-ay1-kabukta .tc-ay1-yer b', { hasText: mc })).toHaveAttribute('title', new RegExp(mc));
+});

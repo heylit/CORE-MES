@@ -32,7 +32,7 @@
   .tc-ay1-dar[data-uygulama] .tc-ay1-alt > .tc-ay1-geri-al { flex: 1 1 0; margin-inline-end: 0; }
   .tc-ay1-dar[data-uygulama] .tc-ay1-alt > .tc-ay1-mini { flex: 2 1 0; }
   .tc-ay1-dar[data-uygulama] .tc-ay1-alt-gezinme { padding-block: 0; }
-  .tc-ay1-dar[data-uygulama] .tc-ay1-alt-gezinme button { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: var(--b-2); min-block-size: var(--dokunma); }
+  .tc-ay1-dar[data-uygulama] .tc-ay1-alt-gezinme button { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: var(--b-3); min-block-size: var(--dokunma); }
 }
 .tc-ay1-diger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .tc-ay1-diger > .tc-ay1-ust-yazi { flex: none; }
