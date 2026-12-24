@@ -20,7 +20,12 @@ describe('karar kuyruğu', () => {
   it('geri alınmaz kararlar basılı tutulur; hatalı ve giriş kararı gerekçe adımı açar', () => {
     const [onay, ret] = kararSecenekleri({ tur: 'ilk', anahtar: 'a', kayit: ilk });
     expect(onay).toMatchObject({ deger: 'onay', tehlikeli: false, gerekce: false });
-    expect(ret).toMatchObject({ deger: 'ret', tehlikeli: true });
+    expect(ret).toMatchObject({ deger: 'ret', tehlikeli: true, gerekce: true });
+    const olcu = { durum: 'sinirDisi' as const, beklenen: 5, girilen: 4, sinirDisi: 1, gerekceGerekli: true, olcen: 'Örnek Kaliteci' };
+    expect(kararSecenekleri({ tur: 'ilk', anahtar: 'a', kayit: { ...ilk, olcu } })[0]).toMatchObject({ deger: 'onay', gerekce: true });
+    expect(ogeOzeti({ tur: 'ilk', anahtar: 'a', kayit: { ...ilk, olcu } }).satirlar).toEqual(expect.arrayContaining([
+      { ad: 'İlk parça', deger: '4/5 ölçü, 1 sınır dışı', ton: 'kotu' }, { ad: 'Ölçen', deger: 'Örnek Kaliteci' }]));
+    expect(kararSecenekleri({ tur: 'ilk', anahtar: 'a', kayit: { ...ilk, bekledigi: 'periyodik' } })).toEqual([]);
     const g = kararSecenekleri({ tur: 'giris', anahtar: 'g', kayit: giris('karar_bekliyor') });
     expect(g.map((s) => s.deger)).toEqual(['kabul', 'sartli_kabul', 'red']);
     expect(g.every((s) => s.gerekce)).toBe(true);

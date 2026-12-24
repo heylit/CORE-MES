@@ -342,7 +342,7 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     // Açılış adedi yazılmadı: SmartES'in saydığı 49 adedin tamamı ilk parça kararı bekler.
     await o().sahip.sorgu('UPDATE smartes_is_emri SET uretilen = 49, taban_uretilen = 0, taban_yazilan = 0 WHERE adim_id = $1', [k.ie[0]]);
     await yaz(k, { saglam: [0, 10], telafi: 'gelecek' });
-    await tamam('POST', `/kalite-merkezi/ilk-parca/${String(k.emirId)}/karar`, { karar: 'ret', not: 'ORN' });
+    await tamam('POST', `/kalite-merkezi/ilk-parca/${String(k.emirId)}/karar`, { karar: 'ret', gerekce: 'ORN: çap sınır dışı' });
     const x = await op(k);
     assert.deepEqual([x.saglam, x.sorun, await acik(k)], [10, null, [10]]);
   });

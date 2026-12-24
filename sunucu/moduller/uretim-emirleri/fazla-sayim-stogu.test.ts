@@ -144,7 +144,7 @@ describe('4514 fazla sayımın stoğa girişi (gerçek PostgreSQL)', () => {
   const basla = (e: Emir, i: number, kart: number) => ekle('events', { cid: cid('bas'), pkgId: `tmi-ie-${e.ie[i]}`, state: 'running', machine: S.ist[i], refakatPartisiId: kart });
   const say = (e: Emir, i: number, delta: number, kind: 'good' | 'scrap' = 'good') =>
     ekle('counts', { cid: cid('say'), pkgId: `tmi-ie-${e.ie[i]}`, kind, delta, machine: S.ist[i], ...(kind === 'scrap' ? { reason: S.hurda } : {}) });
-  const ilkParca = async (e: Emir, i: number) => tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${e.id}/karar`, { karar: 'onay', isEmriId: e.ie[i] }), 'ilk parca');
+  const ilkParca = async (e: Emir, i: number) => tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${e.id}/karar`, { gerekce: 'Deneme gerekçesi', karar: 'onay', isEmriId: e.ie[i] }), 'ilk parca');
   async function yapilan(e: Emir): Promise<number[]> {
     const ad = dizi(tamam(await oku('mudur', `/adimli-emirler/${e.id}/adim-durumu`)), 'adimlar');
     return e.ie.map((id) => sayi(ad.find((x) => x['isEmriId'] === id), 'yapilan') || 0);

@@ -1727,6 +1727,13 @@ export async function adimKararSayaclari(db: Db, idler: readonly number[]): Prom
   return sonuc;
 }
 
+// 4901: kararın okuyacağı bekleyen adımlar, emir kilitlendikten sonra: aynı emirde ikinci karar ya da ölçüm araya girmez.
+export async function kararBekleyenAdimlariKilitle(db: Db, id: number, isEmriId: number | null = null): Promise<AdimKararSayaci[]> {
+  if ((await sorgular.emirKilitle(db, id)) === null) throw bulunamadi(EMIR_YOK);
+  if ((await sorgular.kapanisBul(db, id))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
+  return ((await adimKararSayaclari(db, [id])).get(id) ?? []).filter((a) => a.kararBekliyor > 0 && (isEmriId === null || a.isEmriId === isEmriId));
+}
+
 export async function emirDuraklat(db: Db, kisiId: number, id: number, isEmriId?: number): Promise<{ emir: Emir }> {
   const { emir, adim, istasyonId, calisma } = await komutBaglami(db, kisiId, id, isEmriId);
   const ihlal = duraklatmaIhlali(emir.durum, calisma);

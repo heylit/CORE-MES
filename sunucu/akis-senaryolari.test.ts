@@ -197,7 +197,7 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
     tamam(await oku<Liste<Parti>>('depo', `/stok/partiler?malzemeId=${S.mm}`)).satirlar.filter((p) => p.uretimEmriId === emir).map((p) => Number(p.eldeki));
 
   // Terminalde bir adım: başlat, sağlam (ve varsa hurda) say, ilk parçayı kalite onaylar, bitir. Her kayıt kabul edilmelidir.
-  async function adimYurut(on: string, emir: number, ie: number, makine: string | undefined, kart: number, saglam: number, hurda = 0): Promise<void> {
+  async function adimYurut(on: string, emir: number, ie: number, makine: string | undefined, kart: number, saglam: number, hurda = 0, olcu?: { opNo: number; balonlar: readonly number[] }): Promise<void> {
     const pkgId = `tmi-ie-${ie}`;
     const satirlar: ['events' | 'counts', Record<string, unknown>][] = [
       ['events', { cid: `${on}-bas`, pkgId, state: 'running', machine: makine, refakatPartisiId: kart }],
@@ -205,18 +205,48 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
     ];
     if (hurda > 0) satirlar.push(['counts', { cid: `${on}-hurda`, pkgId, kind: 'scrap', delta: hurda, reason: S.hurdaKodu, machine: makine }]);
     for (const [tur, s] of satirlar) assert.deepEqual(tamam(await terminal('operator', tur, s)).reddedilen, [], String(s['cid']));
-    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { karar: 'onay', isEmriId: ie }));
+    if (olcu === undefined) tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { gerekce: 'Deneme gerekçesi', karar: 'onay', isEmriId: ie }));
+    else {
+      // Ana yol (4901): ölçüler numuneye girilir, onay gerekçe istemez; son ölçü girilmeden aynı onay geçmez.
+      const { numune } = tamam(await yaz<{ numune: { id: number } }>('kalite', '/kalite-merkezi/studyo/numuneler/iste', { uretimEmriId: emir, opNo: olcu.opNo, balonlar: olcu.balonlar, neden: 'İlk parça' }));
+      for (const balonId of olcu.balonlar) {
+        assert.equal((await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { karar: 'onay', isEmriId: ie })).durum, 400);
+        tamam(await yaz('kalite', '/kalite-merkezi/studyo/olcumler/yaz', { uretimEmriId: emir, numuneId: numune.id, olcumler: [{ balonId, deger: '10.01' }] }));
+      }
+      tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { karar: 'onay', isEmriId: ie }));
+    }
     assert.deepEqual(tamam(await terminal('operator', 'events', { cid: `${on}-bit`, pkgId, state: 'done', machine: makine })).reddedilen, [], `${on}-bit`);
     const yansima = (await sorunlular()).filter((y) => y.kayit.cid.startsWith(`${on}-`));
     assert.deepEqual(yansima.map((y) => [y.kayit.cid, y.neden]), [], 'terminal kaydı yazılamadı');
   }
 
-  test('A1 malzeme kartı > rota > üretim emri > iş emri > terminalde başlat/say/bitir: emir biter, kayıt emre yazılır, miktar tutar', async () => {
+  // Mamulün iki balonlu resmi ve iki opta kapılı ilk parça planı; değerler uydurmadır.
+  async function ilkParcaPlani(): Promise<number[]> {
+    const yonetici = kisiId.get('mudur');
+    const ozet = createHash('sha256').update(randomUUID()).digest('hex');
+    await sahip().sorgu("INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 10, 'pdf', $2)", [ozet, yonetici]);
+    const belge = await sahip().tek<{ id: number }>("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN resim', 'teknik-resim', $1) RETURNING id", [yonetici]);
+    const resim = await sahip().tek<{ id: number }>(
+      "INSERT INTO kalite_merkezi_resim (malzeme_no, tur, merkez_belge_id, ozet, ad, ekleyen_id, guncelleyen_id) VALUES ($1, 'resim', $2, $3, 'ORN resim', $4, $4) RETURNING id",
+      [S.mm, belge?.id, ozet, yonetici]);
+    for (const op of [10, 20]) {
+      await sahip().sorgu(
+        `INSERT INTO kalite_merkezi_numune_plani (malzeme_no, op_no, kurallar, guncelleyen_id)
+         VALUES ($1, $2, '[{"kimlik":"i","ne":"ilk","kapi":true,"kim":["kalite"],"balonlar":"hepsi"}]'::jsonb, $3)`, [S.mm, op, yonetici]);
+    }
+    return (await sahip().sorgu<{ id: number }>(
+      "INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, alt, ust, guncelleyen_id) SELECT $1, n, 'Ø10', '9.95', '10.05', $2 FROM generate_series(1, 2) n RETURNING id",
+      [resim?.id, yonetici])).map((b) => b.id);
+  }
+
+  test('A1 malzeme kartı > rota > üretim emri > iş emri > terminalde başlat/say, ilk parça ölçülür, bitir: emir biter, kayıt emre yazılır, miktar tutar', async () => {
     const ADET = 10;
     const hmOnce = await toplam(S.hm);
     const mmOnce = await toplam(S.mm);
+    const balonlar = await ilkParcaPlani();
     const { emir, ie, kart } = await emirHazirla(ADET);
-    for (const [i, id] of ie.entries()) await adimYurut(`a1-${i}`, emir, id, S.ist[i]?.kod, kart, ADET);
+    for (const [i, id] of ie.entries()) await adimYurut(`a1-${i}`, emir, id, S.ist[i]?.kod, kart, ADET, 0, { opNo: (i + 1) * 10, balonlar });
+    assert.deepEqual(await sahip().sorgu('SELECT olcu_durumu AS durum, gerekce FROM kalite_merkezi_ilk_parca_karari WHERE uretim_emri_id = $1', [emir]), ie.map(() => ({ durum: 'tam', gerekce: null })));
 
     const em = tamam(await oku<AdimliEmir>('mudur', `/adimli-emirler/${emir}`)).emir;
     assert.equal(em.durum, 'bitti');
@@ -265,7 +295,7 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
     }
     const hurdaReddi = tamam(await terminal('operator', 'counts', { cid: 'a2-1-hurda', pkgId: pkg2, kind: 'scrap', delta: ADET - SAGLAM, reason: S.hurdaKodu, machine: S.ist[1]?.kod })).reddedilen;
     assert.deepEqual(hurdaReddi.map((x) => x.ileti), [], 'hurda kabul edilir');
-    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { karar: 'onay', isEmriId: ie[1] }));
+    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { gerekce: 'Deneme gerekçesi', karar: 'onay', isEmriId: ie[1] }));
     assert.deepEqual(tamam(await terminal('operator', 'events', { cid: 'a2-1-bit', pkgId: pkg2, state: 'done', machine: S.ist[1]?.kod })).reddedilen, [], 'a2-1-bit');
     const em = tamam(await oku<AdimliEmir>('mudur', `/adimli-emirler/${emir}`)).emir;
     assert.equal(em.durum, 'bitti');
@@ -368,7 +398,7 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
     const [ie1, ieFason] = isEmriIdleri as [number, number, number];
     await vt().tx((db) => emirBaslat(db, operator, emir, undefined, undefined, ie1));
     await vt().tx((db) => emirSayim(db, operator, emir, { tur: 'saglam', adet: GIDEN }, { isEmriId: ie1 }));
-    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { karar: 'onay', isEmriId: ie1 }));
+    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { gerekce: 'Deneme gerekçesi', karar: 'onay', isEmriId: ie1 }));
     await vt().tx((db) => emirBitir(db, operator, emir, undefined, undefined, ie1));
     const istKonum = (await vt().tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'istasyon' AND istasyon_id = $1", [S.ist[0]?.id]))?.id;
     assert.ok(istKonum, 'istasyon konumu');
@@ -431,7 +461,7 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
     // Son adımın sağlam sayımı mamulü emre bağlı partiyle stoğa girer (üretimden giriş).
     await vt().tx((db) => emirBaslat(db, operator, emir, undefined, undefined, ie));
     await vt().tx((db) => emirSayim(db, operator, emir, { tur: 'saglam', adet: GIRIS }, { isEmriId: ie }));
-    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { karar: 'onay', isEmriId: ie }));
+    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { gerekce: 'Deneme gerekçesi', karar: 'onay', isEmriId: ie }));
     await vt().tx((db) => emirBitir(db, operator, emir, undefined, undefined, ie));
     assert.equal(await toplam(S.mm), mmOnce + GIRIS);
     const h = tamam(await oku<Liste<{ tur: string; malzemeId: number; miktar: string; girisKaynagi: string | null }>>('depo', `/stok/hareketler?uretimEmriId=${emir}`)).satirlar;

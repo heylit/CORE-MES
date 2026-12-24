@@ -63,8 +63,10 @@ describe('terminal form adımları', () => {
     expect(kararEksigi('hurda', '')).toBeNull();
     expect(kararEksigi('kabul', '')).toBeNull();
     expect(kararEksigi('rework', '')).toBeNull();
-    expect(kararEksigi('hurda', ' ', true)).toMatch(/gerekçe/);
-    expect(kararEksigi('hurda', 'ORN', true)).toBeNull();
+    expect(kararEksigi('hurda', ' ', 'iade')).toMatch(/gerekçe/);
+    expect(kararEksigi('hurda', 'ORN', 'iade')).toBeNull();
+    expect(kararEksigi('onay', ' ', 'ilk-parca')).toMatch(/Gerekçe seçin/);
+    expect(kararEksigi('onay', 'ORN', 'ilk-parca')).toBeNull();
   });
 });
 

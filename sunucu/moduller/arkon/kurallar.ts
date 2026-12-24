@@ -2373,6 +2373,7 @@ export const KM_UYARILARI = {
   bagsizPlanIlkParca: 'Ölçüler Kalite Merkezi\'ne bağlı değil: numune Kalite Merkezi\'ne açılmadı ve ilk parça numunesi karara bağlanamaz; Üretim\'de resmi Kalite Merkezi\'nden alın.',
   bagsizPlan: 'Ölçüler Kalite Merkezi\'ne bağlı değil: numune Kalite Merkezi\'ne açılmadı; Üretim\'de resmi Kalite Merkezi\'nden alın.',
   numuneAcilmadi: 'Numune Kalite Merkezi\'ne açılamadı: ölçüler Üretim\'de kaldı.',
+  ilkParcaBekliyor: 'Periyodik numune kararı yazıldı; bekleyen parçalar ilk parça kararına kadar bekler.',
   bagsizOlcu: (n: number) => `${String(n)} ölçünün Kalite Merkezi balonu yok: Üretim'de kaldı.`,
   olcumYazilmadi: (neden: string) => `Ölçüm Kalite Merkezi'ne yazılamadı (${neden}): Üretim'de kaldı.`,
 } as const;

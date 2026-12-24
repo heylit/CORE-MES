@@ -194,7 +194,7 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
     const st = (k: Kurulum, y: Yer, id: number, ok: number, bas: number, bit: number | null = null, ek: Record<string, string> = {}) =>
       satir(k, y.no, id, ok, bas, bit, { MACHINE_CODE: y.kod, ...ek });
     const onay = async (y: Yer) => {
-      const c = await istek('POST', `/kalite-merkezi/ilk-parca/${y.emirId}/karar`, { karar: 'onay', isEmriId: y.adim });
+      const c = await istek('POST', `/kalite-merkezi/ilk-parca/${y.emirId}/karar`, { karar: 'onay', gerekce: 'ORN: kontrol planı yok', isEmriId: y.adim });
       assert.equal(c.statusCode, 200, c.body);
     };
     const saglam = async (y: Is) => (await vt().tek<{ n: number }>("SELECT coalesce(sum(adet), 0)::int AS n FROM uretim_sayimi WHERE is_emri_id = $1 AND tur = 'saglam'", [y.adim]))!.n;
@@ -1243,7 +1243,7 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
     // İlk parça kararı gelmeden önceki operasyon bitmez; karar da emri değiştirir.
     const ilkParcaOnayi = async (k: Kurulum, adim?: number) => {
       const isEmriId = adim ?? (await vt().tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira LIMIT 1', [k.smartes.emirId]))!.id;
-      const c = await istek('POST', `/kalite-merkezi/ilk-parca/${k.smartes.emirId}/karar`, { karar: 'onay', isEmriId });
+      const c = await istek('POST', `/kalite-merkezi/ilk-parca/${k.smartes.emirId}/karar`, { karar: 'onay', gerekce: 'ORN: kontrol planı yok', isEmriId });
       assert.equal(c.statusCode, 200, c.body);
     };
     const surum = async (id: number) => (await vt().sorgu<{ x: string }>('SELECT xmin::text AS x FROM smartes_hareket WHERE smartes_id = $1 ORDER BY sira', [id])).map((h) => h.x);

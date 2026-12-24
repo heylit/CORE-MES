@@ -130,7 +130,7 @@ async function sayIsEmri(b: SenaryoBaglami, emirId: number, isEmriId: number, op
   const pkgId = `tmi-ie-${String(isEmriId)}`;
   gerek(await arkonKaydi(b, `${op} başlat`, 'events', { cid: kod(b, 'cid'), pkgId, state: 'running', machine }));
   gerek(await arkonKaydi(b, `${op} ${String(adet)} say`, 'counts', { cid: kod(b, 'cid'), pkgId, kind: 'good', delta: adet, machine }));
-  gerek(await b.bekle(KALITE, `${op} ilk parça onayı`, 'POST', `/api/kalite-merkezi/ilk-parca/${String(emirId)}/karar`, 200, { karar: 'onay', isEmriId }));
+  gerek(await b.bekle(KALITE, `${op} ilk parça onayı`, 'POST', `/api/kalite-merkezi/ilk-parca/${String(emirId)}/karar`, 200, { karar: 'onay', gerekce: 'Benzetim: kontrol planı yok', isEmriId }));
   gerek(await arkonKaydi(b, `${op} bitir`, 'events', { cid: kod(b, 'cid'), pkgId, state: 'done', machine }));
 }
 
@@ -224,7 +224,7 @@ async function hurdaVeRework(b: SenaryoBaglami, h: Hazirlik): Promise<void> {
   const pkgId = `tmi-ie-${String(ie(ana, 20))}`;
   gerek(await arkonKaydi(b, 'ana OP 20 başlat', 'events', { cid: kod(b, 'cid'), pkgId, state: 'running', machine }));
   gerek(await arkonKaydi(b, 'ana OP 20 7 say', 'counts', { cid: kod(b, 'cid'), pkgId, kind: 'good', delta: 7, machine }));
-  gerek(await b.bekle(KALITE, 'ana OP 20 ilk parça onayı', 'POST', `/api/kalite-merkezi/ilk-parca/${String(ana.id)}/karar`, 200, { karar: 'onay', isEmriId: ie(ana, 20) }));
+  gerek(await b.bekle(KALITE, 'ana OP 20 ilk parça onayı', 'POST', `/api/kalite-merkezi/ilk-parca/${String(ana.id)}/karar`, 200, { karar: 'onay', gerekce: 'Benzetim: kontrol planı yok', isEmriId: ie(ana, 20) }));
   const nedenler = gerek(await b.bekle(OPERATOR, 'hurda nedenlerini oku', 'GET', '/api/hurda-nedenleri', 200));
   const hurdaNedeniKodu = alan(liste(nedenler, 'nedenler').find((n) => alan(n, 'aktif') !== false), 'kod');
   const ayir = async (adet: number): Promise<unknown> => gerek(await b.bekle(OPERATOR, `${String(adet)} hatalı parça ayır`, 'POST', `/api/uretim-emirleri/${String(ana.id)}/hatali`, 200,
