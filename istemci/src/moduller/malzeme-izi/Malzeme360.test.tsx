@@ -6,7 +6,7 @@ import type { Malzeme360Cevabi, MalzemeAramaCevabi } from '#paylasilan/sozlesme/
 import { Malzeme360, MalzemeSec } from './Malzeme360.tsx';
 
 const ARAMA: MalzemeAramaCevabi = {
-  satirlar: [{ id: 9, kod: 'HM-000009', ad: 'Deneme çubuk', tur: 'hammadde', birim: 'kg' }], toplam: 1, sayfa: 1, sayfaBoyu: 50,
+  satirlar: [{ id: 9, kod: 'HM-000009', ad: 'Deneme çubuk', tur: 'hammadde', birim: 'kg', stok: '1250.5' }, { id: 10, kod: 'HM-000010', ad: 'Deneme boru', tur: 'hammadde', birim: 'kg', stok: null }], toplam: 2, sayfa: 1, sayfaBoyu: 50,
 };
 const V360: Malzeme360Cevabi = {
   kart: { id: 9, kimlik: 'hm/9', kod: 'HM-000009', ad: 'Deneme çubuk', tur: 'hammadde', birim: 'kg', onayDurumu: 'aktif' },
@@ -59,6 +59,9 @@ describe('Malzeme 360 (kart 1296)', () => {
     ac('/malzeme-izi');
     const kod = await screen.findByText('HM-000009');
     expect(kod.closest('a')?.getAttribute('href')).toBe('/malzeme-izi/9');
+    // Stok sütunu: birim yanındaki sütundadır; bakiyesi olmayanda sıfır uydurulmaz.
+    expect(within(kod.closest('tr')!).getByText('1.250,5')).toBeTruthy();
+    expect(within(screen.getByText('HM-000010').closest('tr')!).getByText('—')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Kod ya da ad ara'), { target: { value: 'çubuk' } });
     await vi.waitFor(() => expect(istekler.some((y) => y.includes('metin=%C3%A7ubuk'))).toBe(true));
   });

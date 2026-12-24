@@ -104,7 +104,7 @@ export function sartliFasonOrtami(sema: string) {
       const lotGir = (miktar: string) => olur(istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: d.hm, miktar, konumId: ist.konum }] }));
       await lotGir(g.ikiLot ? '5' : String((g.lotAdedi ?? 24) * 2.5));
       parti = await ekle('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [d.hm]);
-      if (g.ikiLot) await lotGir('60');
+      if (g.ikiLot) await lotGir('50');
     }
     return { id, op20: isEmriIdleri[1]!, op30: isEmriIdleri[2]!, ist, parti, malzeme: girdili ? d.hm : d.urun, statu: girdili ? statu.get(10)! : null, birim: girdili ? 2.5 : 1 };
   }

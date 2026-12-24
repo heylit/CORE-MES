@@ -753,6 +753,13 @@ export const kabulAsimiAyrintisi = z.object({ kabulAsimi: z.array(kabulAsimi).mi
 export const asimOnayi = z.object({ siparisSatirId: kimlik, fazla: ondalikMetinSemasi.nullable(), tekrar: z.boolean() }).strict();
 export type AsimOnayi = z.output<typeof asimOnayi>;
 const asimOnaylari = z.array(asimOnayi).max(50).optional();
+// 4927: siparişe bağlı olmayan satırın miktarı malzemenin bugüne dek en büyük kabulünün çok üstündeyse ONAY_GEREKLI ayrıntısında döner.
+export const olagandisiMiktar = z.object({ malzemeId: z.number().int(), ad: z.string(), birim: z.string().nullable(), miktar: ondalikMetinSemasi, enBuyuk: ondalikMetinSemasi });
+export type OlagandisiMiktar = z.output<typeof olagandisiMiktar>;
+export const olagandisiMiktarAyrintisi = z.object({ olagandisiMiktar: z.array(olagandisiMiktar).min(1) });
+export const miktarOnayi = z.object({ malzemeId: kimlik, miktar: ondalikMetinSemasi }).strict();
+export type MiktarOnayi = z.output<typeof miktarOnayi>;
+const miktarOnaylari = z.array(miktarOnayi).max(50).optional();
 export const malKabulGovdesi = z.object({
   tur: z.enum(MAL_KABUL_TURLERI),
   irsaliyeNo: bosOlabilir(30),
@@ -766,6 +773,7 @@ export const malKabulGovdesi = z.object({
   // 3091 a: form taslaktan devam ettiyse ya da taslağı kendisi yazdıysa kişinin taslağı aynı işlemde silinir.
   taslakSil: z.boolean().optional(),
   asimOnayi: asimOnaylari,
+  miktarOnayi: miktarOnaylari,
 });
 export type MalKabulGovdesi = z.input<typeof malKabulGovdesi>;
 
@@ -808,6 +816,7 @@ export const malKabulDuzeltGovdesi = z.object({
   musteriFirmaId: kimlik.optional(),
   eksiOnay: z.boolean().optional(),
   asimOnayi: asimOnaylari,
+  miktarOnayi: miktarOnaylari,
 });
 export type MalKabulDuzeltGovdesi = z.input<typeof malKabulDuzeltGovdesi>;
 
@@ -1182,6 +1191,14 @@ export const sonDuzeltmelerCevabi = z.object({
   kesildi: z.boolean(),
 });
 export type SonDuzeltmelerCevabi = z.output<typeof sonDuzeltmelerCevabi>;
+// 4927: ham malzeme sayım formunun sütunları; satır göz, lot ve hâl başınadır. Emir, malzemeye ayrılmışsa yazar; bilinmeyen alan null.
+export const sayimListesiCevabi = z.object({
+  satirlar: z.array(z.object({
+    parcaAdi: z.string().nullable(), raf: z.string(), miktar: ondalikMetinSemasi, malzemeCinsi: z.string(), olcu: z.string().nullable(), emirNo: z.string().nullable(),
+    malKabulNo: z.string().nullable(), proje: z.string().nullable(), musteri: z.string().nullable(), birim: z.string().nullable(), lotNo: z.string().nullable(), stokKodu: z.string(),
+  })),
+});
+export type SayimListesiCevabi = z.output<typeof sayimListesiCevabi>;
 
 export const hareketlerSorgusu = z.object({
   ...listeSorguAlanlari(['zaman']),

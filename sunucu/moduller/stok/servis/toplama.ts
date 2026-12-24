@@ -7,7 +7,7 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type { ToplamaAcKomutu, ToplamaAyrintiCevabi, ToplamalarListesi, ToplamaOzeti } from '#paylasilan/sozlesme/stok.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { emirNolari } from '../../uretim-emirleri/disari.ts';
+import { emirNolari, lotBirlesmesiIcinEmirleriKilitle } from '../../uretim-emirleri/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { binde, bindenMetin, cikisOnerisi, partiEtiketi, rotaSirala, ISTEK_GECIS_KAYNAKLARI, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -181,6 +181,9 @@ export async function toplamaKapat(db: Db, k: IstekKisisi, id: number, g: { suru
   if (t) await toplamaKapsaminiDenetle(db, k, id);
   if (t && t.durum !== 'topluyor') throw cakisma('Liste zaten kapalı.');
   await surumluGuncelle({ guncelle: () => sorgular.toplamaKapat(db, id, g.surum, g.durum, kisiId), varMi: () => sorgular.toplamaVarMi(db, id), bulunamadiIletisi: 'Toplama listesi bulunamadı.' });
+  // Emir önce, istek sonra: emir iptali de bu sırayla kilitler. Kalan istek açılırken emir yeniden kilitlenir; ters sıra kilitlenmeye düşer.
+  const emirler = new Set((await sorgular.toplamaIstekleri(db, id)).flatMap((i) => (i.uretimEmriId === null ? [] : [i.uretimEmriId])));
+  await lotBirlesmesiIcinEmirleriKilitle(db, [...emirler]);
   const acik = (await sorgular.toplamaIstekleri(db, id, true)).filter((i) => ISTEK_GECIS_KAYNAKLARI.teslim.includes(i.durum));
   const dusenler: IstekHam[] = [];
   const listedenCikar = async (i: IstekHam) => {
