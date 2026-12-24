@@ -504,10 +504,10 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     yama({ files, primary, ...(primary !== p.primary ? { plan: [], kmResim: null, ...kmElle(p) } : {}) });
   };
   const klasorSec = async () => {
-    if (!Folder || !Folder.supported) { soyle('Bu tarayıcı klasör erişimini desteklemiyor · paket dosyası kullan', 'hold'); return; }
+    if (!Folder || !Folder.supported) { soyle('Bu tarayıcı klasör erişimini desteklemiyor · paketi dosyaya indirip taşıyın', 'hold'); return; }
     try {
-      let h = klasor; if (h && !(await Folder.ready(h, true))) h = null;
-      if (!h) h = await Folder.pick();
+      // Bağlı klasörün düşen izni gönderirken istenir (yayinla); buradan her zaman yeni klasör seçilir.
+      const h = await Folder.pick();
       klasorYaz(h); klasorAdiYaz(h.name); soyle('Paylaşım klasörü bağlandı: ' + h.name, 'run');
     } catch (e) { if ((e as Error).name !== 'AbortError') soyle('Klasör bağlanamadı: ' + (e as Error).message, 'stop'); }
   };
@@ -758,7 +758,10 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   // 4487: paket başlığındaki Diğer menüsü; yazma bugünkü pencerelerle aynı.
   const digerIslemler: MenuOgesi[] = p ? [
     ...(duzenler && p.status === 'draft' ? [{ anahtar: 'benzer', baslik: 'Benzer paketten al', simge: 'layers' as const, sec: () => benzerAcikYaz(true) }] : []),
-    ...(duzenler ? [{ anahtar: 'dosya', baslik: 'Paket dosyası uygula', simge: 'download' as const, sec: () => dosyaRef.current?.click() }] : []),
+    ...(duzenler ? [{ anahtar: 'dosya', baslik: 'Paket dosyası uygula', simge: 'upload' as const, sec: () => dosyaRef.current?.click() }] : []),
+    // Yedek gönderim yolları (4965): terminal ya da ağ kesilince; asıl yol "Terminale gönder" düğmesidir.
+    { anahtar: 'indir', baslik: 'Paketi dosyaya indir', simge: 'download' as const, sec: () => { void disaAktar(); } },
+    ...(yayinlar ? [{ anahtar: 'klasor', baslik: klasor ? 'Ağ klasörünü değiştir' : 'Ağ klasörü bağla', simge: 'layers' as const, sec: () => { void klasorSec(); } }] : []),
     ...(yayinlar && geriCekilebilir(p) ? [{ anahtar: 'cek', baslik: 'Operatörden geri çek', simge: 'rotate' as const, sec: () => takipOlaylari.geriCekSor([p], false) }] : []),
     ...(siler ? [{ anahtar: 'sil', baslik: 'Paketi sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => sekmeYaz('pub') }] : []),
   ] : [];
@@ -806,7 +809,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   return (
     <div className="tc-ay2" data-duzen={duzenAcik ? '' : undefined}>
       {/* Üst bant kaldırıldı (kullanıcı 30.11): sayfanın adı kabuğun ikinci menüsünde seçili; tema profil menüsünde; ağ klasörü
-         paket ayrıntısındaki İletim kanalları kartında. Operatör ekranı kısayolu ve bağlantı durumu iş paketleri başlığında. */}
+         paketin Diğer menüsünde. Operatör ekranı kısayolu ve bağlantı durumu iş paketleri başlığında. */}
       <h2 className="tc-gizli-etiket">Üretim Terminali Hazırlık</h2>
       <div className="tc-ay2-govde">
         <aside className="tc-ay2-liste" aria-label="İş paketleri">
@@ -826,7 +829,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
             {duzenler ? (
               <>
                 <button type="button" className="tc-ay2-arac" data-birincil="" aria-label="Yeni paket" title="Yeni paket" onClick={yeni}><Simge ad="plus" /></button>
-                <button type="button" className="tc-ay2-arac" aria-label="Paket dosyası uygula" title="Paket dosyasını seçili pakete şablon olarak uygula" onClick={() => dosyaRef.current?.click()}><Simge ad="download" /></button>
+                <button type="button" className="tc-ay2-arac" aria-label="Paket dosyası uygula" title="Paket dosyasını seçili pakete şablon olarak uygula" onClick={() => dosyaRef.current?.click()}><Simge ad="upload" /></button>
               </>
             ) : null}
           </div>
@@ -1194,14 +1197,11 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
                       <Simge ad="gauge" /><div><b>Bu bilgisayardaki operatör ekranları</b><small>Anında · {p.status !== 'draft' ? 'iletildi' : 'gönderilince'}</small></div>
                       <Cip ton="run">Hazır</Cip>
                     </div>
-                    <div className="tc-ay2-kanal">
-                      <Simge ad="layers" /><div><b>Ağ klasörü</b><small>{klasor ? (klasorAdi ?? klasor.name) + ' · makine ekranları buradan alır' : 'Paylaşılan klasör seç (\\\\sunucu\\mes\\paketler gibi)'}</small></div>
-                      <Dugme tur="ikincil" onClick={() => { void klasorSec(); }}>{klasor ? 'Değiştir' : 'Bağla'}</Dugme>
-                    </div>
-                    <div className="tc-ay2-kanal">
-                      <Simge ad="download" /><div><b>Paket dosyası (.arkon)</b><small>USB veya e-posta ile taşı · operatör içe aktarır</small></div>
-                      <Dugme tur="ikincil" onClick={() => { void disaAktar(); }}>İndir</Dugme>
-                    </div>
+                    {klasor ? (
+                      <div className="tc-ay2-kanal">
+                        <Simge ad="layers" /><div><b>Ağ klasörü</b><small>{klasorAdi ?? klasor.name} · her gönderimde buraya da yazılır</small></div>
+                      </div>
+                    ) : null}
                     {p.status !== 'draft' && yayinlar ? <button type="button" className="tc-ay2-bag" data-ton="stop" onClick={() => geriSorYaz({ l: [p], toplu: false })}>Operatörden geri çek</button> : null}
                     {siler ? (
                       <button
