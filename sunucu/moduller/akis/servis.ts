@@ -32,9 +32,10 @@ const tekil = (d: readonly (number | null)[]): number[] => [...new Set(d.filter(
 
 // Liste Üretim Emirleri'nin arşiv dışı emir listesidir (en yeni önce); arama ve sayfa burada uygulanır. Kaynak sayfalı okuma
 // vermediği için satırlar bir kez okunup dilimlenir (3000 emirde ölçüm: uç 0,05-0,12 sn).
-export async function emirListesi(db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; ara?: string | undefined }): Promise<EmirListesiCevabi> {
+const BASLAMIS: ReadonlySet<string> = new Set(['basladi', 'bitti']);
+export async function emirListesi(db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; ara?: string | undefined; goster?: 'baslamis' | 'hepsi' | undefined }): Promise<EmirListesiCevabi> {
   const { emirler } = await adimliEmirListesi(db, false);
-  const satirlar = emirler.map((e) => ({
+  const satirlar = emirler.filter((e) => sorgu.goster !== 'baslamis' || BASLAMIS.has(e.durum)).map((e) => ({
     id: e.id, emirNo: e.emirNo, urun: `${e.urun.kod} ${e.urun.ad}`.trim(), adet: e.adet, durum: e.durum, teslim: e.teslim,
     ustKayit: e.ustKayit === true, partiOzeti: e.partiOzeti ?? null,
   }));
@@ -111,6 +112,7 @@ async function akisGirdisi(db: Db, id: number, kart: { id: number; partiIdler: r
     adimlar,
     birimSureler: new Map(adimlar.filter((a) => !a.fason).map((a) => [a.id, adimSureOzeti(kayit, a, simdi).netBirimDk])),
     olaylar: kayit.olaylar,
+    kullanimlar: kayit.kullanimlar, tezgahsiz: kayit.tezgahsiz,
     sayimlar,
     fason: kayit.fason,
     hareketler,

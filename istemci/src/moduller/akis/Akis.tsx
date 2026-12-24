@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type {
   EmirAkisiCevabi, EmirListesiCevabi, HammaddePartisi, Olcu, Serit, StatuKalisi,
 } from '#paylasilan/sozlesme/akis.ts';
-import { DurumKutusu, Girdi, Kart, Rozet, Sayfalama, SayiKarti, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, FiltreCipleri, Girdi, Kart, Rozet, Sayfalama, SayiKarti, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { ustKayitAdetMetni } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
@@ -43,11 +43,15 @@ const IZGARA = 'akis-emirler';
 
 // Sözleşmedeki EMIR_ARAMA_SINIRI; sözleşme zod taşıdığı için istemci değer olarak ithal edemez.
 const ARAMA_SINIRI = 100;
+const GOSTER = [{ deger: 'baslamis', baslik: 'Başlamış ve biten' }, { deger: 'hepsi', baslik: 'Hepsi' }] as const;
 
 // Liste sunucuda sayfalanır ve aranır (AKS-5 a); sayfa ve arama adreste durur, geri tuşu listeyi olduğu yere getirir.
 export function AkisEmirleri() {
   const git = useNavigate();
-  const liste = useListeDurumu({ suzgecler: { ara: '' }, adres: true });
+  const liste = useListeDurumu({
+    suzgecler: { ara: '', goster: 'baslamis' as 'baslamis' | 'hepsi' }, suzgecDegerleri: { goster: ['baslamis', 'hepsi'] }, adres: true,
+  });
+  const { goster } = liste.suzgecler;
   const [ara, araYaz] = useState(liste.suzgecler.ara);
   useEffect(() => {
     const t = setTimeout(() => { if (ara !== liste.suzgecler.ara) liste.suzgecDegistir({ ara }); }, 300);
@@ -63,13 +67,15 @@ export function AkisEmirleri() {
     <div className="tc-akis-sayfa">
       <p className="tc-akis-aciklama">Bir emri seçin: hammaddenin gelişinden sevke kadar her adımın bekleme, hazırlık, işleme ve duruş süreleri.</p>
       <Girdi etiket="Emir ya da ürün ara" value={ara} maxLength={ARAMA_SINIRI} onChange={(e) => araYaz(e.target.value)} />
+      <FiltreCipleri etiket="Emir durumu" secenekler={GOSTER} secili={goster} sec={(g) => liste.suzgecDegistir({ goster: g })} />
       {l.isPending && <DurumKutusu durum="yukleniyor" />}
       {l.isError && <Hata hata={l.error} ekranIletisi="Emir listesi alınamadı." yenile={() => { void l.refetch(); }} />}
       {l.data && (
         <>
           <Tablo etiket="Üretim emirleri" kip="kayit" izgara={{ anahtar: IZGARA }} arac={{ gorunum: { anahtar: IZGARA }, csv: { ad: 'akis-suresi' } }}
             sutunlar={EMIR_SUTUNLARI} satirlar={l.data.satirlar} satirAnahtari={(e) => e.id}
-            satirSec={(e) => { void git(`/akis/${String(e.id)}`); }} bosMesaj="Emir yok" />
+            satirSec={(e) => { void git(`/akis/${String(e.id)}`); }} bosMesaj={goster === 'hepsi' ? 'Emir yok' : 'Başlamış ya da biten emir bulunamadı.'}
+            bosEylem={goster === 'hepsi' ? undefined : <Dugme onClick={() => { liste.suzgecDegistir({ goster: 'hepsi' }); }}>Hepsine bak</Dugme>} />
           <div className="tc-akis-lejant-liste"><Lejant hammadde /></div>
           <Sayfalama sayfa={l.data.sayfa} sayfaBoyu={l.data.sayfaBoyu} toplam={l.data.toplam} degistir={liste.sayfaDegistir} satirSayisi={l.data.satirlar.length} />
         </>

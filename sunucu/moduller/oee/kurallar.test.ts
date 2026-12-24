@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import {
   aralikBirlestir, aralikFarki, aralikKesisimi, donemIsciligi, iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, makineOlcusu, olcuHesapla, ortalamayaGirenler,
   penceredekiDakika, penceredekiSayimlar, saatUcretiTl, tezgahlaCalisma, topla, vardiyadakiSayimlar, vardiyaIleAyir, vardiyaPencereleri,
+  durusKayiplari,
 } from './kurallar.ts';
 import type { HamOlcu } from './kurallar.ts';
 
@@ -290,5 +291,25 @@ describe('4400 tezgâhla çalışma (saf)', () => {
     assert.deepEqual([gece.kaynak, gece.veriBosluguMs], ['tezgah', 0], 'plan dışı kopukluk kaynağı karma yapmaz');
     const takvimsiz = tezgahlaCalisma([], { gecisler: [a(0, 1440)], calisma: [], kopuk: [a(1140, 1320)] }, null, 0, 1440 * DK);
     assert.equal(takvimsiz.veriBosluguMs / DK, 180, 'takvim yoksa pencere');
+  });
+});
+
+describe('OE-21 duruş kayıpları (4924)', () => {
+  const a = (bas: number, bit: number, nedenId = 1) => ({ bas: bas * 60_000, bit: bit * 60_000, nedenId });
+  test('nedenler uzundan kısaya, en çok beş; toplam bütün nedenlerin', () => {
+    const k = durusKayiplari(null, [], [10, 60, 20, 50, 30, 40].map((dk, i) => a(i * 100, i * 100 + dk, i + 1)));
+    assert.deepEqual([k.nedenler.map((n) => n.dk), k.toplamDk], [[60, 50, 40, 30, 20], 210]);
+  });
+  test('yalnız vardiya içi sayılır; makinenin o sırada çalıştığı süre kayıp değildir', () => {
+    assert.deepEqual(durusKayiplari([a(0, 100)], [a(60, 80)], [a(50, 130, 7)]), { nedenler: [{ nedenId: 7, dk: 30 }], toplamDk: 30 });
+  });
+  test('aynı anda duran iki işte süre ilk durana yazılır; toplam şişmez', () => {
+    assert.deepEqual(durusKayiplari(null, [], [a(10, 50, 2), a(0, 30, 1)]), { nedenler: [{ nedenId: 1, dk: 30 }, { nedenId: 2, dk: 20 }], toplamDk: 50 });
+  });
+  test('devralınan makinede saliselik duruş satır vermez', () => {
+    assert.deepEqual(durusKayiplari(null, [], [{ bas: 0, bit: 40, nedenId: 3 }, a(10, 20, 1)]), { nedenler: [{ nedenId: 1, dk: 10 }], toplamDk: 10 });
+  });
+  test('duruşu olmayan makinede neden listesi boş', () => {
+    assert.deepEqual(durusKayiplari([a(0, 100)], [a(0, 50)], []), { nedenler: [], toplamDk: 0 });
   });
 });

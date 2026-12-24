@@ -285,6 +285,28 @@ export function aralikFarki(a: readonly Aralik[], b: readonly Aralik[]): Aralik[
   }
   return s;
 }
+// OE-21 (4924): makinenin planlı süresinden duruşa giden kısım, nedeniyle. Makine o sırada başka iş çalıştıysa kayıp değildir. Aynı anda
+// duran iki işte süre ilk durana yazılır: nedenlerin toplamı duruş süresidir. En çok beş neden, uzundan kısaya; öbürleri yalnız toplamda.
+export const AZAMI_DURUS_NEDENI = 5;
+export function durusKayiplari(
+  plan: readonly Aralik[] | null, calisma: readonly Aralik[], duruslar: readonly (Aralik & { nedenId: number })[],
+): { nedenler: { nedenId: number; dk: number }[]; toplamDk: number } {
+  const sureler = new Map<number, number>();
+  let sayilan: readonly Aralik[] = aralikBirlestir(calisma);
+  for (const d of [...duruslar].sort((a, b) => a.bas - b.bas)) {
+    const pay = aralikFarki(plan === null ? [d] : aralikKesisimi([d], plan), sayilan);
+    if (pay.length === 0) continue;
+    sureler.set(d.nedenId, (sureler.get(d.nedenId) ?? 0) + aralikMsToplami(pay));
+    sayilan = aralikBirlestir([...sayilan, ...pay]);
+  }
+  // Devralınan makinede durdurma ile yeni başlatma arasında kalan saliseler 0,0 dakikadır; satır vermez.
+  const nedenler = [...sureler].map(([nedenId, ms]) => ({ nedenId, dk: yuvarla(ms / DK_MS, 1)! })).filter((n) => n.dk > 0).sort((a, b) => b.dk - a.dk);
+  return {
+    nedenler: nedenler.slice(0, AZAMI_DURUS_NEDENI),
+    toplamDk: yuvarla(nedenler.reduce((t, n) => t + n.dk, 0), 1)!,
+  };
+}
+
 const aralikMsToplami = (l: readonly Aralik[]): number => l.reduce((t, a) => t + (a.bit - a.bas), 0);
 
 export type OeeKaynagi = (typeof OEE_KAYNAKLARI)[number];

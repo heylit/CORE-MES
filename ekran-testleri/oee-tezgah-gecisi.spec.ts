@@ -21,9 +21,9 @@ const OEE = {
   isMerkezleri: [{ id: 1, kod: 'ORN-IM-TOR', ad: 'Torna', ...olcu({ oee: 0.55 }) }],
   istasyonlar: [{ id: 11, kod: 'ORN-T1', ad: 'Torna hattı', isMerkeziId: 1, ...olcu({ oee: 0.55 }) }],
   makineler: [
-    { id: 101, kod: 'ORN-CNC-01', ad: 'Torna 1', istasyonId: 11, isMerkeziId: 1, aktif: true, kaynak: 'tezgah', veriBosluguDk: 0, standartAsildi: false, ...olcu({ oee: 0.48, kullanilabilirlik: 0.57 }) },
-    { id: 102, kod: 'ORN-CNC-02', ad: 'Torna 2 uzun adlı yatay işleme', istasyonId: 11, isMerkeziId: 1, aktif: true, kaynak: 'karma', veriBosluguDk: 95, standartAsildi: false, ...olcu({ oee: 0.62 }) },
-    { id: 103, kod: 'ORN-CNC-03', ad: 'Torna 3', istasyonId: 11, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, standartAsildi: false, ...olcu({ oee: 0.71 }) },
+    { id: 101, kod: 'ORN-CNC-01', ad: 'Torna 1', istasyonId: 11, isMerkeziId: 1, aktif: true, kaynak: 'tezgah', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, standartAsildi: false, ...olcu({ oee: 0.48, kullanilabilirlik: 0.57 }) },
+    { id: 102, kod: 'ORN-CNC-02', ad: 'Torna 2 uzun adlı yatay işleme', istasyonId: 11, isMerkeziId: 1, aktif: true, kaynak: 'karma', veriBosluguDk: 95, duruslar: { nedenler: [], toplamDk: 0 }, standartAsildi: false, ...olcu({ oee: 0.62 }) },
+    { id: 103, kod: 'ORN-CNC-03', ad: 'Torna 3', istasyonId: 11, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, duruslar: { nedenler: [], toplamDk: 0 }, standartAsildi: false, ...olcu({ oee: 0.71 }) },
   ],
 };
 
