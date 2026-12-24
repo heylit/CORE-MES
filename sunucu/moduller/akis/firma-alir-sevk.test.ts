@@ -817,6 +817,28 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
     });
   }
 
+  test('4935 D7: siparişin ürünü kapıdan parça parça verilir; firma siparişten bulunur, kalan parçanın listesi kendi çıkışında sorulur', async () => {
+    const { emirId } = await bitenEmir(10);
+    const m = tamam(await istek<{ maddeler: { id: number }[] }>('POST', '/sevkiyat/kontrol-maddeleri', { onceki: [], maddeler: ['ORN madde'] })).maddeler;
+    const durumlar = async () => {
+      const l = tamam(await istek<{ durumlar: { kalemId: number | null; durum: string; anahtar: string }[] }>('GET', `/sevkiyat/kontrol-listesi?baslangic=${bugun()}&bitis=${bugun()}`)).durumlar;
+      const idler = (await kalemler(emirId)).map((k) => k.id);
+      return idler.map((id) => { const d = l.find((x) => x.kalemId === id); return d === undefined ? null : [d.durum, d.anahtar]; });
+    };
+    try {
+      const ilk = await birak(`urun:${String(emirId)}`, 'firma');
+      tamam(await istek('POST', `/stok/depo-sevk/${String(ilk)}/cikis`, { adet: 6, kontrol: { isaretler: [{ maddeId: m[0]!.id, isaretli: true }], not: null } }));
+      const anahtar = `kapi:${await cikisGunu(ilk)}:${String(firmaId)}`;
+      assert.deepEqual(await durumlar(), [['tam', anahtar], null]);
+      const kalan = await birak(`kalem:${String((await kalemler(emirId))[1]!.id)}`, 'firma');
+      assert.equal(tamam(await istek<{ maddeler: unknown[] }>('GET', `/sevkiyat/kontrol-maddeleri?kalemId=${String(kalan)}`)).maddeler.length, 1);
+      tamam(await cikis(kalan, 4));
+      assert.deepEqual(await durumlar(), [['tam', anahtar], ['listesiz', anahtar]]);
+    } finally {
+      tamam(await istek('POST', '/sevkiyat/kontrol-maddeleri', { onceki: m.map((x) => x.id), maddeler: [] }));
+    }
+  });
+
   test('4746: ürün çıkışında gidecekten fazlası yazılamaz; aynı kaleme eşzamanlı iki çıkışın biri yazılır; geri alınan kısmi çıkışta toplam değişmez', async () => {
     const { siparisId, emirId } = await bitenEmir(5);
     const kalemId = await birak(`urun:${String(emirId)}`, 'firma');

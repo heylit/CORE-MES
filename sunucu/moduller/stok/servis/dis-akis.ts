@@ -1,4 +1,5 @@
 import { type Db } from '#cekirdek/db.ts';
+import type { Gunluk } from '#cekirdek/gunluk.ts';
 import { cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { rotaKontrollu } from '#paylasilan/fason-kontrol.ts';
@@ -1355,7 +1356,7 @@ async function urunEmriniKilitle(db: Db, kalemId: number): Promise<void> {
   if (emirId !== null) await sevkIcinEmriKilitle(db, emirId);
 }
 // 4819: satış satırının kilidi kalemden ve stoktan önce alınır; sipariş düzenlemesi de aynı sırayla yürür (kablolama/siparisler.ts).
-export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: DepoCikisGovdesi = {}): Promise<DepoCikisCevabi> {
+export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: DepoCikisGovdesi = {}, gunluk?: Gunluk): Promise<DepoCikisCevabi> {
   const gorulenAdet = g.adet;
   const fasonAdimi = await hareketsizFasonAdimi(db, kalemId);
   if (fasonAdimi !== null) await fasonEmriniKilitle(db, fasonAdimi);
@@ -1379,7 +1380,7 @@ export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: 
     } else if (gorulenAdet !== undefined && k.adet !== null && gorulenAdet !== Number(k.adet)) throw cakisma(FASON_CIKIS_SABIT(String(gorulenAdet), String(Number(k.adet))));
     await fasonGidisiniTasi(db, kisiId, hareketId, true, 'Depo çıkışı, fasona');
   }
-  await depoCikisiYaz(db, kisiId, kalemId, sonuc.cikan ?? null, g.fazlaOnayi);
+  await depoCikisiYaz(db, kisiId, kalemId, sonuc.cikan ?? null, g.fazlaOnayi, g.kontrol, gunluk);
   return { kalemId, hareketIdler: sonuc.hareketIdler, ...(sonuc.uyarilar.length ? { uyarilar: sonuc.uyarilar } : {}) };
 }
 

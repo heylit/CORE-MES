@@ -25,6 +25,10 @@ export function duraklaraAyir<I extends DurakIsi>(ogeler: readonly RotaOgesi[], 
   return sonuc;
 }
 
+// 4935: kontrol listesi giden malındır. Teslimatta bırakıştaki, aktarmada malı yüklediğimiz alıştaki durakta sorulur; alımda sorulmaz.
+export const listeIsteyenler = <I extends Pick<DurakIsi, 'tur'>>(durak: { alis: boolean; isler: readonly I[] }): I[] =>
+  durak.isler.filter((i) => i.tur === (durak.alis ? 'aktarma' : 'teslimat'));
+
 const IRSALIYE_TURU: Partial<Record<KalemKaynagi, 'satis' | 'fason'>> = { urun: 'satis', siparis: 'satis', fason: 'fason' };
 export const irsaliyeTuru = (kaynak: KalemKaynagi | null): 'satis' | 'fason' | null => (kaynak === null ? null : IRSALIYE_TURU[kaynak] ?? null);
 // Aynı irsaliyeye girebilen işler aynı anahtarı taşır. Null: iş yalnız kalır (elle açılmış ya da firması bilinmeyen).
@@ -68,3 +72,10 @@ export function irsaliyelereAyir<I extends DurakIsi>(durak: Pick<SevkDuragi<I>, 
     });
   });
 }
+
+// Durağın kontrol listesinin sınırları; sözleşme ve ekran aynı sayıyı kullanır.
+export const EN_COK_MADDE = 30;
+export const MADDE_UZUNLUGU = 120;
+export const KONTROL_NOTU_UZUNLUGU = 500;
+// Reddin ayrıntısındaki neden: ekran işaretleri koruyup yeni listeyi gösterir.
+export const LISTE_DEGISTI_NEDENI = 'kontrol-listesi-degisti';

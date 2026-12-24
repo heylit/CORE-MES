@@ -315,6 +315,11 @@ const ELLE_TANIMLI_TURLER = {
   'uretim-emirleri.fason-gidis-duzeltildi': {
     baslik: 'Fason gidişi düzeltildi', onem: 'uyari', alanIslemler: ['sevkiyat.is-yaz'], yol: '/sevkiyat', varsayilan: { mesaj: false, eposta: false },
   },
+  // 4935 (SVK-6 a): mal kontrol listesi doldurulmadan ya da eksik doldurularak gitti; kaliteye, aynı durağın ya da firmanın aldığı malın
+  // tamamı için bir kez. Eksik sonradan tamamlanınca kapanır.
+  'sevkiyat.kontrol-listesi-eksik': {
+    baslik: 'Sevkiyat kontrol listesi eksik', onem: 'uyari', alanIslemler: ['kalite-merkezi.yaz'], yol: '/sevkiyat/tum-isler', varsayilan: { mesaj: false, eposta: false },
+  },
   // 4686: üretim emri açıldı; planlamaya, emir başına bir kez. Açan kendisi almaz.
   'uretim-emirleri.emir-acildi': {
     baslik: 'Üretim emri açıldı', onem: 'bilgi', alanIslemler: ['uretim-emirleri.plana-al'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },

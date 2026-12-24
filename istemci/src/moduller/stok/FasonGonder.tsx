@@ -9,7 +9,7 @@ import type { SerbestBirakCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { DepoCikisCevabi, DepoSevkSatiri, IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { BilgiListesi, Dugme, Girdi, Pencere, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
-import { cikisMiktariOku, cikistanKalan, gonderilenMiktar, miktarEtiketi, miktarGirdisi, tamMiktar, useFazlaSevkOnayi } from '../sevkiyat/disari.ts';
+import { cikisMiktariOku, cikistanKalan, gonderilenMiktar, miktarEtiketi, miktarGirdisi, tamMiktar, useCikisListesi, useFazlaSevkOnayi } from '../sevkiyat/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { korumaliPost, useIslem } from './ortak.tsx';
 
@@ -50,7 +50,7 @@ export function useFasonGonder(): { ac: (g: FasonGonderimi) => void; pencere: Re
 type Tasima = 'biz' | 'firma';
 // Bırakma yazılıp çıkış yazılamadıysa satır artık son çıkış bekler; kişi bunu bilmeden yeniden bırakmaya çalışmasın.
 class CikisYazilamadi extends Error {}
-// vazgecildi: siparişten fazla çıkış sorusunda vazgeçildi, çıkış yazılmadı.
+// vazgecildi: kontrol listesinde ya da siparişten fazla çıkış sorusunda vazgeçildi, çıkış yazılmadı.
 interface GonderimSonucu { cikis: DepoCikisCevabi | null; vazgecildi?: true }
 const kayitHatasi = (h: unknown): string => hataIletisi(h, 'Kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.');
 
@@ -71,11 +71,13 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
   const kalan = enCok === null ? null : cikistanKalan(yazilan, enCok);
   const cikacak = adetYazilir ? yazilan : enCok;
   const fazla = useFazlaSevkOnayi(g.kalemId === null ? 'Vazgeçerseniz çıkış yapılmaz; parça sevkiyata bırakılmış kalır.' : 'Vazgeçerseniz çıkış yapılmaz.');
+  const liste = useCikisListesi();
   const k = useMutation({
     mutationFn: async (tasima: Tasima | null): Promise<GonderimSonucu> => {
       // Onaydan sonra yalnız çıkış yinelenir; bırakma yazılmıştır.
       const cikis = async (kalemId: number): Promise<GonderimSonucu> => {
-        const c = await fazla.sor((fazlaOnayi) => korumaliPost<DepoCikisCevabi>(`/stok/depo-sevk/${kalemId}/cikis`, { ...(cikacak === null ? {} : gonderilenMiktar(cikacak)), ...(fazlaOnayi ? { fazlaOnayi } : {}) }));
+        const c = await liste.sor(kalemId, (kontrol) => fazla.sor((fazlaOnayi) => korumaliPost<DepoCikisCevabi>(`/stok/depo-sevk/${kalemId}/cikis`,
+          { ...(cikacak === null ? {} : gonderilenMiktar(cikacak)), ...(kontrol ? { kontrol } : {}), ...(fazlaOnayi ? { fazlaOnayi } : {}) })));
         return c === null ? { cikis: null, vazgecildi: true } : { cikis: c };
       };
       if (g.kalemId !== null) return cikis(g.kalemId);
@@ -134,6 +136,7 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
             : <Dugme tur="birincil" simge="upload" yukleniyor={k.isPending} disabled={!gecerli || !cikisYapar} onClick={() => k.mutate(null)}>{urun || siparis ? 'Sevk et' : 'Gönder'}</Dugme>}
         </div>
       </div>
+      {liste.pencere}
       {fazla.pencere}
     </Pencere>
   );

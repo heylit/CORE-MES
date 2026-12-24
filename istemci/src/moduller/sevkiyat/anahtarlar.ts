@@ -12,5 +12,10 @@ export const anahtarlar = {
   arama: (metin: string) => ['sevkiyat', 'arama', metin] as const,
   firmalar: (metin: string) => ['sevkiyat', 'firmalar', metin] as const,
   logoIrsaliye: (idler: readonly number[]) => ['sevkiyat', 'logo-irsaliye', idler.join(',')] as const,
+  // Kontrol listesinin bütün sorguları bu kökle başlar; kayıt ya da madde değişince birlikte yenilenir.
+  kontrol: ['sevkiyat', 'kontrol'] as const,
+  kontrolListesi: (gun: string) => ['sevkiyat', 'kontrol', 'liste', gun] as const,
+  kontrolMaddeleri: ['sevkiyat', 'kontrol', 'maddeler'] as const,
+  eksikListeler: ['sevkiyat', 'kontrol', 'eksikler'] as const,
   soforKimligi: (isId: number) => ['sevkiyat', 'sofor-kimligi', isId] as const,
 };
