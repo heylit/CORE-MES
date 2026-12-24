@@ -1,9 +1,9 @@
-import { butceBirimCozucusu, butceOnayIsi, dolayliPersonelCozucusu, emilmeyenDogrudanCozucusu, firmaSevkiOzetiCozucusu, genelGiderOraniCozucusu, malzemeKartlariCozucusu, projeMasrafiCozucusu, satisSevkleriCozucusu, satisSiparisleriCozucusu, sevkIsiOzetiCozucusu, siparisOzetiCozucusu, stokCikisiCozucusu } from '../moduller/finans/disari.ts';
+import { alimDagilimiCozucusu, butceBirimCozucusu, butceOnayIsi, dolayliPersonelCozucusu, emilmeyenDogrudanCozucusu, firmaSevkiOzetiCozucusu, genelGiderOraniCozucusu, malzemeKartlariCozucusu, projeMasrafiCozucusu, satisSevkleriCozucusu, satisSiparisleriCozucusu, sevkIsiOzetiCozucusu, siparisOzetiCozucusu, stokCikisiCozucusu } from '../moduller/finans/disari.ts';
 import type { MalzemeKarti } from '../moduller/finans/disari.ts';
 import * as ik from '../moduller/ik/disari.ts';
 import * as malzemeler from '../moduller/malzemeler/disari.ts';
 import { projedeSayilanBelgeler } from '../moduller/proje-maliyet/disari.ts';
-import { belgeGenelGiderOranlari, butceKaydiAl, malzemeBirimFiyatlari } from '../moduller/satin-alma/disari.ts';
+import { alimButceDagilimi, belgeGenelGiderOranlari, butceKaydiAl, malzemeBirimFiyatlari } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { siparisAyrintisi, siparisListesi } from '../moduller/siparisler/disari.ts';
 import * as rota from '../moduller/rota/disari.ts';
@@ -56,6 +56,7 @@ export function finansBaglari(): Bag[] {
       [ik.dogrudanEmilmeyenToplamiYalnizHesapIcin, uretimEmirleri.katilimSureleri].every((f) => typeof f === 'function')
         ? (db: Db, ay: string) => ik.dogrudanEmilmeyenToplamiYalnizHesapIcin(db, ay, uretimEmirleri.katilimSureleri) : undefined),
     bag('İK departmanları -> finans yıllık bütçe', butceBirimCozucusu, ik.departmanListesi),
+    bag('fatura ve açık siparişlerin birimi ve bütçe kalemi -> finans gerçekleşme raporu', alimDagilimiCozucusu, alimButceDagilimi),
     bag('yıl bütçesi onayı -> satın alma birim tutarlarının kaydı', butceOnayIsi, butceKaydiAl),
     // 4106 (a): Malzeme maliyetleri listesi Reçete ve Rota'nın malzeme sınırıyla (2000 aktif kart); rotalı kart listeden düşer.
     bag('malzeme kartları ve rotalı kartlar -> finans malzeme maliyetleri', malzemeKartlariCozucusu,

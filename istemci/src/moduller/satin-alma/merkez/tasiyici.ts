@@ -226,8 +226,9 @@ function ayarEkrana(a: Ayarlar): Settings {
       name: b.ad, budget: Number(b.yillikButce), ...(b.departmanNo === undefined ? {} : { departmanNo: b.departmanNo }), ...(b.gecerliButce === undefined ? {} : { gecerli: sayi(b.gecerliButce) }),
     })),
     ...(a.departmanlar === undefined ? {} : { departmanlar: a.departmanlar }),
-    ...(a.butceDurumu === undefined ? {} : { butceDurumu: { yil: a.butceDurumu.yil, kaynak: a.butceDurumu.kaynak.tur, onay: a.butceDurumu.kaynak.onay, kapaliYil: a.butceDurumu.kapaliYil, sirketGeneli: sayi(a.butceDurumu.sirketGeneli) } }),
+    ...(a.butceDurumu === undefined ? {} : { butceDurumu: { yil: a.butceDurumu.yil, kaynak: a.butceDurumu.kaynak.tur, onay: a.butceDurumu.kaynak.onay, kapaliYil: a.butceDurumu.kapaliYil, sirketGeneli: sayi(a.butceDurumu.sirketGeneli), birimsizDepartman: sayi(a.butceDurumu.birimsizDepartman) } }),
     ...(a.talepKategorileri === undefined ? {} : { talepCategories: a.talepKategorileri }),
+    ...(a.kategoriKalemleri === undefined ? {} : { kategoriKalemleri: a.kategoriKalemleri }),
     approvalLimits: onayLimitleriEkrana(a.onayLimitleri),
     ...(a.onayKademesi === undefined ? {} : { onayKademesi: a.onayKademesi }), dortGoz: a.dortGoz, version: a.surum,
   };
@@ -393,6 +394,7 @@ async function yaz(coll: Coll | 'settings', id: string, d: Veri, kimlik: string)
       kurlar: (Object.keys(s.currencies) as Currency[]).map((c) => ({ paraBirimi: c })),
       kategoriler: s.categories, birimler: s.departments.map((b) => ({ ad: b.name, yillikButce: ond(b.budget, 2), ...(b.departmanNo === undefined ? {} : { departmanNo: b.departmanNo }) })),
       ...(s.talepCategories === undefined ? {} : { talepKategorileri: s.talepCategories }),
+      ...(s.kategoriKalemleri === undefined ? {} : { kategoriKalemleri: s.kategoriKalemleri }),
       onayLimitleri: onayLimitleriGovdesi(s.approvalLimits), surum: s.version ?? 1,
     }, ...sure });
     applyLocal('settings', id, ayarEkrana(a));

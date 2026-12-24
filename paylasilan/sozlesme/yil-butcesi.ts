@@ -56,6 +56,8 @@ export const gecerliButceCevabi = z.object({
     yil: z.number().int(), surumNo: z.number().int(), onay: zamanSemasi,
     satirlar: z.array(z.object({ kalem: z.enum(YIL_BUTCESI_KALEMLERI), ay: z.number().int(), tutar: numerik })),
   })),
+  // Siparişinin satırları kendi kaleminden başka kaleme giden faturalar (TL kuruş). Boş kalem: satın alma kategorisi eşlenmemiş.
+  kalemPaylari: z.array(z.object({ belgeId: z.number().int(), paylar: z.array(z.object({ kalem: z.enum(BUTCE_GIDER_KALEMLERI).nullable(), kurus: z.number().int() })) })),
 });
 export type GecerliButce = z.output<typeof gecerliButceCevabi>;
 // Gider formlarının birim listesi: bütçeyi görmeyen de belgeye birim yazar, bu yüzden bütçe cevabından ayrıdır.
@@ -66,3 +68,26 @@ export type YilButcesiCevabi = z.output<typeof yilButcesiCevabi>;
 export type YilButcesi = z.output<typeof yilButcesiSemasi>;
 export type YilButcesiDurumu = (typeof YIL_BUTCESI_DURUMLARI)[number];
 export type YilButcesiOlayi = (typeof YIL_BUTCESI_OLAYLARI)[number];
+
+// Aylık gerçekleşme raporu. Birim: 'hepsi' bütün birimler, 'genel' birimi yazılmamış gider ve "Şirket geneli" bütçesi, sayı departman.
+export const butceRaporuSorgusu = z.object({
+  yil: z.coerce.number().pipe(yil), ay: z.coerce.number().pipe(ay),
+  birim: z.union([z.literal('hepsi'), z.literal('genel').transform(() => null), z.coerce.number().int().positive()]).default('hepsi'),
+});
+const donem = { butce: numerik.nullable(), gerceklesen: numerik, sapma: numerik.nullable() };
+export const butceRaporuSatiri = z.object({
+  // Boş kalem: satın alma kategorisinin bütçe kalemi eşlenmemiş gider.
+  kalem: z.enum(YIL_BUTCESI_KALEMLERI).nullable(),
+  ay: z.object(donem), birikimli: z.object({ ...donem, oran: z.number().nullable(), sinirAsildi: z.boolean() }),
+  baglanan: numerik, yillikButce: numerik.nullable(), tahmin: numerik, butcesizAy: z.number().int(),
+});
+const adetliTutar = z.object({ adet: z.number().int(), tutar: numerik });
+export const butceRaporuCevabi = z.object({
+  yil: z.number().int(), ay: z.number().int(), birim: z.union([z.literal('hepsi'), z.number().int()]).nullable(), personelHaric: z.boolean(),
+  birimler: z.array(z.object({ no: z.number().int(), ad: z.string() })),
+  // Boş: yılın onaylı bütçesi yok, rapor çizilmez.
+  kaynak: z.object({ surumNo: z.number().int(), onay: zamanSemasi }).nullable(),
+  satirlar: z.array(butceRaporuSatiri), giderToplami: butceRaporuSatiri.nullable(),
+  notlar: z.object({ siparistenDagitilan: z.number().int(), siparisiBagsiz: adetliTutar, faturasiBaglanmamis: adetliTutar, faturasiEksik: adetliTutar, sonrakiYil: adetliTutar, hesaplanamayan: z.number().int(), yaklasik: z.number().int(), eslenmemisBirim: z.number().int() }).nullable(),
+});
+export type ButceRaporuCevabi = z.output<typeof butceRaporuCevabi>;

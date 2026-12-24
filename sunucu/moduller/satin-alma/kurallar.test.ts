@@ -1273,9 +1273,9 @@ test('4661 a: firmaya bağlama yalnız firmasız teklifte; aynı firmanın ikinc
 test('4947: fiyat görmeyene birim bütçesi, şirket geneli ve onay limiti gitmez; kaynak ve kapalı yıl gider', () => {
   const a = {
     dortGoz: true, onayLimitleri: [{ azamiTutar: '10' }], departmanlar: [{ no: 1, ad: 'Deneme' }], birimler: [{ ad: 'Deneme', yillikButce: '5', departmanNo: 1, gecerliButce: '7' }],
-    butceDurumu: { yil: 2027, kaynak: { tur: 'yil', onay: '2027-01-05T08:00:00.000Z' }, kapaliYil: 2027, sirketGeneli: '9' },
+    butceDurumu: { yil: 2027, kaynak: { tur: 'yil', onay: '2027-01-05T08:00:00.000Z' }, kapaliYil: 2027, sirketGeneli: '9', birimsizDepartman: '7' },
   } as unknown as Parameters<typeof fiyatsizAyar>[0];
   assert.deepEqual(fiyatsizAyar(a), {
-    ...a, onayLimitleri: [], birimler: [{ ad: 'Deneme', yillikButce: null, departmanNo: 1, gecerliButce: null }], butceDurumu: { ...a.butceDurumu, sirketGeneli: null },
+    ...a, onayLimitleri: [], birimler: [{ ad: 'Deneme', yillikButce: null, departmanNo: 1, gecerliButce: null }], butceDurumu: { ...a.butceDurumu, sirketGeneli: null, birimsizDepartman: null },
   });
 });

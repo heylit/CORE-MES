@@ -1,6 +1,6 @@
 import type { IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
-import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
+import type { AlimKalemi, SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import type { SiparisDegerlendirmesi } from '#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts';
 /**
  * Sunucu ve arayüzün ortak veri tipleri.
@@ -37,7 +37,7 @@ export interface Weights { cost: number; lead: number; supplier: number; warrant
 export interface CurrencySetting { rate: number | null; monthly: number | null }
 /** budget: eski (yılsız) tutar, 0 tanımsızdır. gecerli: bu yıl okunan bütçe (boş: girilmemiş ya da departmana eşlenmemiş). */
 export interface DepartmentSetting { name: string; budget: number; departmanNo?: number | null; gecerli?: number | null }
-export interface ButceDurumu { yil: number; kaynak: "yil" | "eski" | "kayit"; onay: string | null; kapaliYil: number | null; sirketGeneli: number | null }
+export interface ButceDurumu { yil: number; kaynak: "yil" | "eski" | "kayit"; onay: string | null; kapaliYil: number | null; sirketGeneli: number | null; birimsizDepartman: number | null }
 // rolId: basamağı onaylayan rol (2397 b; null rolsüz, undefined bilinmiyor); rolAdi yalnız okumadır, sunucu verir.
 // kisiler: basamağa yazılı kişiler (3442-7b a; undefined bilinmiyor, kayıtta gönderilmez ve sunucu eskisini korur).
 export interface ApprovalLimit { max: number | null; role: string; rolId?: number | null; rolAdi?: string | null; kisiler?: { id: number; ad: string }[] }
@@ -53,6 +53,8 @@ export interface Settings {
   categories: string[];
   // 4543 a: talep kategorileri (talep açarken önerilir); eski sunucu göndermezse yok, kayıt listeyi göndermez.
   talepCategories?: string[];
+  // 4947: genel gider alımının bütçe kalemi talep kategorisinden okunur; boş kalem eşlenmemiş demektir.
+  kategoriKalemleri?: { ad: string; kalem: AlimKalemi | null }[];
   departments: DepartmentSetting[];
   // Bu yılın bütçesinin kaynağı ve birimin eşleneceği İK departmanları (4947); eski sunucu göndermez.
   butceDurumu?: ButceDurumu;

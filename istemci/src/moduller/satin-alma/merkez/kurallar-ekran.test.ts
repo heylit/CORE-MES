@@ -54,7 +54,7 @@ describe('SAT-60 birim bütçe kullanımı', () => {
   it('4947: onaylı yıl bütçesi varsa o okunur ve sıfırı bütçedir; eski tutarda sıfır "tanımsız"dır', () => {
     const butce = (kaynak: 'yil' | 'eski' | 'kayit', gecerli: number | null) => {
       kur([]);
-      S.settings = ayar({ departments: [{ name: 'Bakım', budget: 1000, gecerli }], butceDurumu: { yil: 2027, kaynak, onay: null, kapaliYil: null, sirketGeneli: null } });
+      S.settings = ayar({ departments: [{ name: 'Bakım', budget: 1000, gecerli }], butceDurumu: { yil: 2027, kaynak, onay: null, kapaliYil: null, sirketGeneli: null, birimsizDepartman: null } });
       return budgetUse('Bakım', 2027).budget;
     };
     expect([butce('yil', 300), butce('yil', 0), butce('yil', null), butce('eski', 1000), butce('eski', 0), butce('kayit', 900)]).toEqual([300, 0, null, 1000, null, 900]);

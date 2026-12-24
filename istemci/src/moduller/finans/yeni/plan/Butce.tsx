@@ -10,6 +10,7 @@ import { fmtK, pct, ymLabel, ymLong, type FinansMotoru } from '../motor.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { useFinansKomutu } from '../veri.ts';
 import { Grafik, saydam, temelAyar, type Renkler } from './grafik.tsx';
+import { Gerceklesme } from './Gerceklesme.tsx';
 import { OzetSeridi, SecimSeridi } from './parcalar.tsx';
 import { YilButcesi } from './YilButcesi.tsx';
 import {
@@ -98,11 +99,17 @@ export function Butce(ozellikler: EkranOzellikleri) {
   const { finans, yetki } = ozellikler;
   const [arama, aramaYaz] = useSearchParams();
   const yilGorur = yetki.butceYaz || yetki.butceOnayla;
-  const gorunum = yilGorur && arama.get('gorunum') === 'yil' ? 'yil' : 'aylik';
-  const serit = (pasif: boolean) => <SecimSeridi etiket="Bütçe görünümü" secenekler={[['aylik', 'Aylık bütçe'], ['yil', 'Yıl bütçesi']] as const} secili={gorunum} sec={(g) => aramaYaz(g === 'yil' ? { gorunum: g } : {}, { replace: true })} pasif={pasif} />;
+  const istenen = arama.get('gorunum');
+  const gorunum = yilGorur && (istenen === 'yil' || istenen === 'gerceklesme') ? istenen : 'aylik';
+  const bugun = finans?.motor.bugun ?? tesisGunu(Date.now());
+  const serit = (pasif: boolean) => (
+    <SecimSeridi etiket="Bütçe görünümü" secenekler={[['aylik', 'Aylık bütçe'], ['yil', 'Yıl bütçesi'], ['gerceklesme', 'Gerçekleşme']] as const} secili={gorunum} sec={(g) => aramaYaz(g === 'aylik' ? {} : { gorunum: g }, { replace: true })} pasif={pasif} />
+  );
   return (
     <div className="tc-fy-bolum tc-fc">
-      {gorunum === 'yil' ? <YilButcesi yetki={yetki} bugun={finans?.motor.bugun ?? tesisGunu(Date.now())} gorunumSeridi={serit} /> : <>{yilGorur && serit(false)}<AylikButce {...ozellikler} /></>}
+      {gorunum === 'yil' && <YilButcesi yetki={yetki} bugun={bugun} gorunumSeridi={serit} />}
+      {gorunum === 'gerceklesme' && <Gerceklesme bugun={bugun} gorunumSeridi={serit(false)} />}
+      {gorunum === 'aylik' && <>{yilGorur && serit(false)}<AylikButce {...ozellikler} /></>}
     </div>
   );
 }

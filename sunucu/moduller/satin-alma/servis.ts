@@ -404,21 +404,23 @@ export async function acilis(db: Db, k: Kullanici): Promise<AcilisCevabi> {
 const ayarGorunumu = (k: Kullanici, a: AyarlarCikisi): AyarlarCikisi => (fiyatGorurMu(k.islemler) ? a : fiyatsizAyar(a));
 
 // 4947: yılın birim bütçeleri. Onaylı yıl bütçesi varsa departmanından okunur; yoksa eski tutar geçerlidir.
-interface YilinBirimButceleri { kaynak: ButceKullanimiCevabi['kaynak']; birimler: { ad: string; yillikButce: string | null }[]; sirketGeneli: string | null }
+interface YilinBirimButceleri { kaynak: ButceKullanimiCevabi['kaynak']; birimler: { ad: string; yillikButce: string | null }[]; sirketGeneli: string | null; birimsizDepartman: string | null }
 async function yilinBirimButceleri(db: Db, yil: number, birimler: Ayarlar['birimler'], departmanlar: readonly { no: number; ad: string }[]): Promise<YilinBirimButceleri> {
   const onayli = await yilinAlimButcesi(db, yil);
   if (onayli !== null) {
     const departman = birimDepartmanlari(birimler, departmanlar);
-    const tutar = new Map(onayli.birimler.map((b) => [b.birimNo, b.tutar]));
+    const tutar = new Map(onayli.birimler.map((b) => [b.birimNo, b.tutar])), eslenen = new Set(departman.values());
+    const birimsiz = onayli.birimler.filter((b) => b.birimNo !== null && !eslenen.has(b.birimNo)).reduce((t, b) => t + Math.round(Number(b.tutar) * 100), 0);
     return {
-      kaynak: { tur: 'yil', onay: onayli.onay }, sirketGeneli: tutar.get(null) ?? null,
+      kaynak: { tur: 'yil', onay: onayli.onay }, sirketGeneli: tutar.get(null) ?? null, birimsizDepartman: birimsiz === 0 ? null : (birimsiz / 100).toFixed(2),
       birimler: birimler.map((b) => { const no = departman.get(b.ad); return { ad: b.ad, yillikButce: no === undefined ? null : tutar.get(no) ?? null }; }),
     };
   }
   // Bitmemiş yılın tutarı yazılabildiği sürece yazılan tutar geçerlidir; kayıt yalnız giriş kapalıyken ve bitmiş yılda okunur.
   const yazilabilir = yil >= Number((await s.bugun(db)).slice(0, 4)) && await eskiTutarKapaliYili(db, yil) === null;
   const kayit = yazilabilir ? [] : await s.butceKaydi(db, yil);
-  return kayit.length > 0 ? { kaynak: { tur: 'kayit', onay: null }, sirketGeneli: null, birimler: kayit } : { kaynak: { tur: 'eski', onay: null }, sirketGeneli: null, birimler };
+  const bos = { sirketGeneli: null, birimsizDepartman: null };
+  return kayit.length > 0 ? { kaynak: { tur: 'kayit', onay: null }, ...bos, birimler: kayit } : { kaynak: { tur: 'eski', onay: null }, ...bos, birimler };
 }
 async function butceliAyar(db: Db): Promise<AyarlarCikisi> {
   const a = await ayarlariKur(db);
@@ -428,7 +430,7 @@ async function butceliAyar(db: Db): Promise<AyarlarCikisi> {
   const departman = birimDepartmanlari(a.birimler, departmanlar), butce = new Map(b.birimler.map((x) => [x.ad, x.yillikButce]));
   return {
     ...a, departmanlar, birimler: a.birimler.map((x) => ({ ...x, departmanNo: departman.get(x.ad) ?? null, gecerliButce: butce.get(x.ad) ?? null })),
-    butceDurumu: { yil, kaynak: b.kaynak, kapaliYil: await eskiTutarKapaliYili(db, yil), sirketGeneli: b.sirketGeneli },
+    butceDurumu: { yil, kaynak: b.kaynak, kapaliYil: await eskiTutarKapaliYili(db, yil), sirketGeneli: b.sirketGeneli, birimsizDepartman: b.birimsizDepartman },
   };
 }
 // Bitmiş yılın kaydı bir kez alınır: sonradan yazılan tutar onun değildir.
@@ -457,7 +459,7 @@ async function faizler(db: Db, gun: string, tur: FaizTuru = ORAN_KULLANIMLARI.sa
   return new Map([...(await oranlar(db, tur, gun))].map(([pb, o]) => [pb, { aylikYuzde: yillikFaizdenAylik(Number(o.yillikYuzde)).toFixed(3) }]));
 }
 
-async function ayarlariKur(db: Db): Promise<Ayarlar> {
+export async function ayarlariKur(db: Db): Promise<Ayarlar> {
   const a = await s.ayarlariOku(db);
   const bugun = await s.bugun(db);
   const finans = await kurlar(db, bugun);
@@ -3057,7 +3059,7 @@ async function yilinButceSatirlari(db: Db, yil: number, ayar: Ayarlar, haric: st
 export async function butceKullanimiOku(db: Db, yil: number): Promise<ButceKullanimiCevabi> {
   const ayar = await ayarlariKur(db);
   const b = await yilinBirimButceleri(db, yil, ayar.birimler, await departmanListesi(db));
-  return { yil, kaynak: b.kaynak, sirketGeneli: b.sirketGeneli, birimler: butceKullanimi(await yilinButceSatirlari(db, yil, ayar, null), yil, b.birimler) };
+  return { yil, kaynak: b.kaynak, sirketGeneli: b.sirketGeneli, birimsizDepartman: b.birimsizDepartman, birimler: butceKullanimi(await yilinButceSatirlari(db, yil, ayar, null), yil, b.birimler) };
 }
 
 // 4557: kararın seçtiği teklif(ler)in tedarikçi adı; kayıtsız (elle) tedarikçi teklifteki adıyla.
@@ -4683,8 +4685,8 @@ export async function parcaliOnayaGonder(db: Db, k: Kullanici, id: string, g: Pa
 
 // 2611 a, 2637 a, 2638 (Veri 2): emir ve proje tutarı ile genel gider oranı aynı dağılımdan (satirYolu) okunur. Kart türü malzeme
 // kartından (malzemeOzetleri pasif ve iptal kartı da döner; bulunamayan kartın yolu bilinmiyor), emrin projesi üretim emrinden gelir.
-interface DagitilmisSiparis { talepId: string; teklifId: string; paraBirimi: string; dagilim: SiparisDagilimi; satirlar: (s.YolSatiri & { yol: SatirYolu })[]; girdiler: DagilimSatiri[]; masraf: number }
-async function dagitilmisSiparisler(db: Db, f: s.YolFiltresi): Promise<DagitilmisSiparis[]> {
+export interface DagitilmisSiparis { talepId: string; teklifId: string; paraBirimi: string; dagilim: SiparisDagilimi; satirlar: (s.YolSatiri & { yol: SatirYolu })[]; girdiler: DagilimSatiri[]; masraf: number }
+export async function dagitilmisSiparisler(db: Db, f: s.YolFiltresi): Promise<DagitilmisSiparis[]> {
   const satirlar = await s.siparisYolSatirlari(db, f);
   if (satirlar.length === 0) return [];
   const kartlar = await malzemeOzetleri(db, [...new Set(satirlar.flatMap((r) => (r.malzemeNo === null ? [] : [r.malzemeNo])))]);
@@ -4745,16 +4747,16 @@ export async function siparisGenelGiderOranlari(db: Db, siparisler: readonly { t
 
 // 2642 b: Finans'ın verdiği belge bilgisi (belgelerinSiparisleri); satın alma finans_belge'yi okumaz.
 export interface EslemeBelgesi { belgeId: number; belgeNo?: string | null; firmaId?: number | null; talepId: string; teklifId: string; kdvHaricTutar: string; paraBirimi: string; iptal: boolean }
-const siparisAnahtari = (x: { talepId: string; teklifId: string }): string => `${x.talepId}:${x.teklifId}`;
-const anahtardanSiparis = (a: string): { talepId: string; teklifId: string } => {
+export const siparisAnahtari = (x: { talepId: string; teklifId: string }): string => `${x.talepId}:${x.teklifId}`;
+export const anahtardanSiparis = (a: string): { talepId: string; teklifId: string } => {
   const [talepId = '', teklifId = ''] = a.split(':');
   return { talepId, teklifId };
 };
 
 // 4217 D4: belgenin sipariş kümesi. Sipariş açık bir gruptaysa grubun üyeleri (sıra sipariş kimliği), değilse yalnız kendisi; `uyeler` boş
 // küme grup yok demektir (eslemeSayilirMi). `nolar` yalnız gruptaki siparişlerde doludur (eşleme ekranının sipariş başlığı).
-interface SiparisKumesi { anahtarlar: string[]; uyeler: ReadonlySet<string>; nolar: ReadonlyMap<string, string>; grupNo: string | null }
-async function belgeSiparisKumeleri(db: Db, belgeler: readonly { talepId: string; teklifId: string }[]): Promise<Map<string, SiparisKumesi>> {
+export interface SiparisKumesi { anahtarlar: string[]; uyeler: ReadonlySet<string>; nolar: ReadonlyMap<string, string>; grupNo: string | null }
+export async function belgeSiparisKumeleri(db: Db, belgeler: readonly { talepId: string; teklifId: string }[]): Promise<Map<string, SiparisKumesi>> {
   const satirlar = await s.acikGrupUyeleri(db, belgeler);
   const kumeler = new Map<string, SiparisKumesi>();
   for (const b of belgeler) {
@@ -4769,7 +4771,7 @@ async function belgeSiparisKumeleri(db: Db, belgeler: readonly { talepId: string
 }
 // Kümenin siparişleri tek liste: satırlar sırayla birleşir, masraflar toplanır (grup tek para birimlidir, kurallar siparisGrubuReddi). Eşlenmemiş
 // kalan grup toplamının oranıyla dağılır (Risk 4).
-function birlesikSiparis(kume: readonly string[], siparisler: ReadonlyMap<string, DagitilmisSiparis>): Pick<DagitilmisSiparis, 'paraBirimi' | 'satirlar' | 'girdiler' | 'masraf'> | undefined {
+export function birlesikSiparis(kume: readonly string[], siparisler: ReadonlyMap<string, DagitilmisSiparis>): Pick<DagitilmisSiparis, 'paraBirimi' | 'satirlar' | 'girdiler' | 'masraf'> | undefined {
   const l = kume.flatMap((a) => { const p = siparisler.get(a); return p === undefined ? [] : [p]; });
   if (l.length === 0) return undefined;
   return { paraBirimi: l[0]!.paraBirimi, satirlar: l.flatMap((p) => p.satirlar), girdiler: l.flatMap((p) => p.girdiler), masraf: l.reduce((t, p) => t + p.masraf, 0) };

@@ -1,5 +1,4 @@
 import { kategoriKalemi } from '#paylasilan/finans-motor/donustur.ts';
-import { BUTCE_GIDER_KALEMLERI } from '#paylasilan/sozlesme/finans.ts';
 import { YIL_BUTCESI_KALEMLERI, type YilButcesiDurumu, type YilButcesiKalemi, type YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 
 // Durum yazılmaz, son olaydan hesaplanır: onay ve geri alma eklenen kayıttır, sürümün satırını değiştirmez.
@@ -21,9 +20,6 @@ export function gecisHatasi(d: GecisDurumu, islem: YilButcesiOlayi): string | nu
   if (d.durum !== 'onayda') return 'Bütçe onayda değil.';
   return islem === 'onayla' && d.yil < d.bugununYili ? `${d.yil} bitti; bitmiş yılın bütçesi onaylanmaz.` : null;
 }
-
-// Alım, personel dışındaki gider kalemleriyle kıyaslanır: personel dahil toplam, alımı gören herkese maaş toplamını verirdi.
-export const ALIM_KALEMLERI = BUTCE_GIDER_KALEMLERI.filter((k) => k !== 'personel');
 
 // Onaylı yıl varken ondan önceki yılların da eski tutarı değişmez: yılı olmayan tek sayıdır, bugünkü yazı geçmişi de değiştirirdi.
 export const eskiTutarKapaliYil = (onayliYillar: readonly number[], yildan: number): number | null => {

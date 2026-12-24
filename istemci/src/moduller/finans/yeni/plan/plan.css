@@ -101,3 +101,16 @@ details.tc-fc-yb-kalem:not([open]) { padding-bottom: 0; }
   .tc-fc-yb-kaydet { bottom: calc(-1 * var(--b-3)); }
   .tc-fc-yb-kaydet > :first-child { flex-basis: 100%; }
 }
+
+/* Gerçekleşme raporu: seçimler yan yana, notlar tablonun altında; çıktıda seçim ve düğmeler yoktur (dönem kart başlığında yazar). */
+.tc-fc-rapor-secim { margin-bottom: 0; }
+.tc-fc-iki-satir { display: inline-flex; flex-direction: column; align-items: flex-end; }
+.tc-fc-iki-satir:not(.sol) > span { white-space: nowrap; }
+/* Kart görünümünde uzun başlık alt satıra iner; tutar bölünmez, kesilmez. */
+.tc-fc-rapor-tablo [data-kip="kart"] .tc-tablo td.tc-tablo-sag::before { flex: 0 1 auto; }
+.tc-fc-rapor-tablo [data-kip="kart"] .tc-tablo td.tc-tablo-sag > * { flex: none; }
+.tc-fc-iki-satir.sol { align-items: flex-start; }
+.tc-fc-iki-satir > span + span { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-fc-eksi .tc-fc-iki-satir > span + span { color: inherit; }
+.tc-fc-rapor-notlar { margin: var(--b-3) 0 0; padding-inline-start: var(--b-4); color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
+@media print { .tc-fc-arac, .tc-fc-rapor-secim { display: none; } }

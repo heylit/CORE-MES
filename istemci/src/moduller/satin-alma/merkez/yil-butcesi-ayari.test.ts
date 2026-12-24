@@ -12,11 +12,11 @@ const YILLIK: Partial<Ayarlar> = {
     { ad: 'Deneme Bakım', yillikButce: '5000', departmanNo: 4, gecerliButce: '150.00' }, { ad: 'Deneme Ofis', yillikButce: '700', departmanNo: null, gecerliButce: null },
     { ad: 'Deneme Kapanan', yillikButce: '0', departmanNo: 9, gecerliButce: '0.00' },
   ],
-  butceDurumu: { yil: 2026, kaynak: { tur: 'yil', onay: '2026-01-05T08:00:00.000Z' }, kapaliYil: 2026, sirketGeneli: '12500.00' },
+  butceDurumu: { yil: 2026, kaynak: { tur: 'yil', onay: '2026-01-05T08:00:00.000Z' }, kapaliYil: 2026, sirketGeneli: '12500.00', birimsizDepartman: '333.00' },
 };
 const ESKI: Partial<Ayarlar> = {
   departmanlar: DEPARTMANLAR, birimler: [{ ad: 'Deneme Bakım', yillikButce: '5000', departmanNo: 4, gecerliButce: '5000' }],
-  butceDurumu: { yil: 2026, kaynak: { tur: 'eski', onay: null }, kapaliYil: null, sirketGeneli: null },
+  butceDurumu: { yil: 2026, kaynak: { tur: 'eski', onay: null }, kapaliYil: null, sirketGeneli: null, birimsizDepartman: null },
 };
 const acilis = (ek: Partial<Ayarlar>) => ({
   kullanici: { id: 7, ad: 'Deneme Yönetici', islemler: ['satin-alma.ayar', 'ayarlar.yaz', 'satin-alma.fiyat-oku'] }, talepler: [], tedarikciler: [], firmaKartlari: [], katalog: [],
@@ -76,7 +76,7 @@ describe('4947 satın alma birim bütçesi', () => {
   });
 
   it('gelecek yıl onaylıyken tutar kapanır, gösterilenin bu yılın eski tutarı olduğu yazar', async () => {
-    const e = await ac({ ...ESKI, butceDurumu: { yil: 2026, kaynak: { tur: 'kayit', onay: null }, kapaliYil: 2027, sirketGeneli: null } }, 'settings');
+    const e = await ac({ ...ESKI, butceDurumu: { yil: 2026, kaynak: { tur: 'kayit', onay: null }, kapaliYil: 2027, sirketGeneli: null, birimsizDepartman: null } }, 'settings');
     expect(e.kok.querySelector('[data-dk=budget]')).toBeNull();
     expect(e.satir(0).children[2]!.textContent!.replace(/\s/g, '')).toBe('5.000₺');
     expect(e.kok.textContent).toContain('birim bütçesi 2027 yılından başlayarak');
@@ -88,8 +88,11 @@ describe('4947 satın alma birim bütçesi', () => {
     const metin = (await ac(YILLIK, 'reports')).kok.textContent!.replace(/\s+/g, ' ');
     expect(metin).toMatch(/bütçesi, onay 05\.01\.2026; personel hariç/);
     expect(metin).toMatch(/Birime bölünmemiş \(Şirket geneli\) bütçe: 12\.500/);
+    expect(metin).toMatch(/Birime bağlı olmayan departmanların bütçesi: 333/);
     expect(metin).toContain('bütçe sıfır');
     document.body.innerHTML = '';
-    expect((await ac(ESKI, 'reports')).kok.textContent).not.toContain('personel hariç');
+    const eski = (await ac(ESKI, 'reports')).kok.textContent;
+    expect(eski).not.toContain('personel hariç');
+    expect(eski).not.toContain('Birime bağlı olmayan');
   });
 });

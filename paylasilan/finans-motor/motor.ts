@@ -28,7 +28,7 @@ export interface Islem {
   // İade kaydında asıl faturanın kategorisi; iade o kategoriden düşer.
   iadeCat?: string;
   // Yıl bütçesindeki gider kalemi: belgede seçilen, yoksa kategorinin kalemi.
-  butceKalemi?: string;
+  butcePaylari?: readonly { kalem: string; oran: number }[];
   desc?: string;
   _belgeId?: number;
   _odemeId?: number;
@@ -486,6 +486,8 @@ export interface AySatiri {
   satis: number; kalem: Record<string, number>; butceKalemi: Record<string, number>;
 }
 // Ayın bütçesi ve gerçekleşeni. null girilmemiştir; onaylı bütçede sıfır "harcanmayacak" demektir, eski bütçede girilmemiş sayılır.
+// Satın alma kategorisinin bütçe kalemi eşlenmemiş giderin anahtarı; bütçesi olmaz.
+export const KALEMSIZ_GIDER = '';
 export interface AyButcesi {
   kaynak: { yil: number; onayGunu: string } | null; hedef: number; satirlar: { ad: string; butce: number | null; gercek: number; ayda: (r: AySatiri) => number }[];
 }
@@ -544,7 +546,7 @@ export function finansMotoru(baslangic?: string) {
         const g = giderPayi(t);
         if (g) {
           r.kalem[g.kalem] = (r.kalem[g.kalem] ?? 0) + g.pay * t.amount;
-          if (t.butceKalemi !== undefined) r.butceKalemi[t.butceKalemi] = (r.butceKalemi[t.butceKalemi] ?? 0) + g.pay * t.amount;
+          for (const p of t.butcePaylari ?? []) r.butceKalemi[p.kalem] = (r.butceKalemi[p.kalem] ?? 0) + g.pay * p.oran * t.amount;
         }
       }
       if (t.status === 'odendi' && t.paidDate) { const j = idx[t.paidDate.slice(0, 7)]; if (j !== undefined) { if (t.type === 'gelir') rows[j]!.cashIn += gross(t); else rows[j]!.cashOut += gross(t); } }
@@ -563,7 +565,10 @@ export function finansMotoru(baslangic?: string) {
   function ayButcesi(r: AySatiri): AyButcesi {
     const satir = (ad: string, butce: number | null, ayda: (a: AySatiri) => number) => ({ ad, butce, gercek: ayda(r), ayda });
     const y = state.yilButceleri?.[r.ym];
-    if (y) return { kaynak: { yil: y.yil, onayGunu: y.onayGunu }, hedef: y.hedef ?? 0, satirlar: y.kalemler.map((k) => satir(k.ad, k.butce, (a) => a.butceKalemi[k.kalem] ?? 0)) };
+    if (y) return { kaynak: { yil: y.yil, onayGunu: y.onayGunu }, hedef: y.hedef ?? 0, satirlar: [
+      ...y.kalemler.map((k) => satir(k.ad, k.butce, (a) => a.butceKalemi[k.kalem] ?? 0)),
+      ...(r.butceKalemi[KALEMSIZ_GIDER] === undefined ? [] : [satir('Kalemi eşlenmemiş', null, (a) => a.butceKalemi[KALEMSIZ_GIDER] ?? 0)]),
+    ] };
     return { kaynak: null, hedef: Number(state.revenueTarget) || 0, satirlar: PNL_GIDER.map((k) => satir(k, Number(state.budget[k]) || null, (a) => a.kalem[k] ?? 0)) };
   }
   const completeMonths = (n: number): AySatiri[] => monthly(n, ymAdd(TODAY.slice(0, 7), -1));

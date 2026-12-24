@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { ALIM_KALEMLERI } from '#paylasilan/sozlesme/finans.ts';
 import type { YilButcesiDurumu, YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
-import { ALIM_KALEMLERI, durumHesapla, eskidenHucreler, eskiTutarKapaliYil, gecisHatasi, type GecisDurumu } from './kurallar.ts';
+import { durumHesapla, eskidenHucreler, eskiTutarKapaliYil, gecisHatasi, type GecisDurumu } from './kurallar.ts';
 
 test('durum son olaydan hesaplanır', () => {
   assert.deepEqual([null, 'gonder', 'geri_cek', 'geri_gonder', 'onayla', 'onay_geri_al'].map((o) => durumHesapla(o as Parameters<typeof durumHesapla>[0])), ['taslak', 'onayda', 'taslak', 'taslak', 'onayli', 'geri_alindi']);
