@@ -121,6 +121,20 @@ export async function varsaTikla(l: Locator, sure = 1_500): Promise<boolean> {
   }
 }
 
+// Terminalin alt düğmesi. "Sıradaki İş" ve "Sıradaki işe geç" başka düğmedir: iş listesini açmaz, işi değiştirir.
+const ISLER_DUGMESI = /^(İşler|Sıradaki)\s*\d*$/;
+
+// Geniş ekranda liste yan panelde kart, dar ekranda pencerede tablo satırıdır. İş zaten ekrandaysa dokunulmaz, "zaten ekranda" döner.
+export async function listedenSec(sayfa: Page, ne: string, metinler: readonly (string | RegExp)[]): Promise<'secildi' | 'zaten ekranda'> {
+  await tikla('Sıradaki', dugme(sayfa, ISLER_DUGMESI));
+  let satir = sayfa.locator('.tc-ay1-is').or(sayfa.getByRole('dialog').locator('tbody tr'));
+  for (const m of metinler) satir = satir.filter({ hasText: m });
+  const o = await bekleGorunsun(ne, satir);
+  if (await o.getAttribute('aria-pressed') === 'true') return 'zaten ekranda';
+  await tikla(ne, satir);
+  return 'secildi';
+}
+
 // "Bana gelen" listesinde kapalı satırın düğmesi satırın bütün teslimlerini alır ("Al, 2 malzeme"); açık satırda her kartın kendi düğmesi vardır.
 export const AL_DUGMESI = /^Teslim al, |: Al(, \d+ malzeme)?$/;
 

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { alan } from '../senaryolar/uretim.ts';
-import { AL_DUGMESI, BULMA_SURESI, EskimisSenaryo, IstekGitmedi, basiliTut, bekleGorunsun, dugme, pencereleriKapat, sayfaAc, sayiyiBekle, teslimiOnayla, tikla, varsaTikla, yaz, yazmayiBekle } from './ekran.ts';
+import { AL_DUGMESI, BULMA_SURESI, EskimisSenaryo, IstekGitmedi, basiliTut, bekleGorunsun, dugme, listedenSec, pencereleriKapat, sayfaAc, sayiyiBekle, teslimiOnayla, tikla, varsaTikla, yaz, yazmayiBekle } from './ekran.ts';
 
 // Üretim Terminali'nin düğmeleri: operatörün eliyle bastığı yerler. Sayılar ekrandan okunur, sunucuya sorulmaz.
 const SAYIM = /\/api\/arkon\/kayitlar\/counts\/ekle$/;
@@ -188,9 +188,7 @@ export class Terminal {
 
   // Aynı istasyonda başka operasyona ya da emre geçiş, İşler listesinden.
   async iseGec(satir: string | RegExp, op: number): Promise<void> {
-    await tikla('İşler', dugme(this.sayfa, /^İşler/));
-    const p = await bekleGorunsun('İşler listesi', this.sayfa.getByRole('dialog'));
-    await tikla(`Op ${String(op)} satırı`, p.locator('tbody tr').filter({ hasText: satir }).filter({ hasText: `Op ${String(op)} ` }));
+    if (await listedenSec(this.sayfa, `Op ${String(op)} satırı`, [satir, `Op ${String(op)} `]) === 'zaten ekranda') return;
     // Biten iş yerini kendiliğinden sıradakine bırakabilir: istenen iş, liste açıkken de ekrana gelmiş olabilir ("zaten ekranda").
     const gec = dugme(this.sayfa, /Bu işe geç/);
     const zatenEkranda = this.sayfa.getByText(/zaten ekranda/).filter({ visible: true });
