@@ -21,6 +21,8 @@ import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 // Testler dört dosyadadır (elle-payi, -zincir, -geri, -esanli); her dosya kendi veritabanıyla koşar. describe içinde bir kez çağrılır.
 const PAROLA = 'dogru-parola-1';
 export interface Cevap<T = unknown> { durum: number; govde: T }
+// Dallı rota (5019): adımlar sırayla; oncul verilmezse bir önceki sıra, boş dizi dal başı. girdi: 1 mamulün hammadde ya da ikinci malzemesi.
+export interface DalAdimi { op: number; dal?: string; oncul?: number[]; carpan?: number; ham?: string; ikinci?: string; ayriIstasyon?: boolean }
 export interface Dizi { id: number; ham: number; ikinci: number; konum: number; statuler: number[] }
 export function ellePayiOrtami(ad: string) {
   let ortam: TestVeritabani | undefined;
@@ -79,9 +81,9 @@ export function ellePayiOrtami(ad: string) {
     return ist;
   }
   // Dizideki bütün makineler aynı istasyondadır: teslim bu testin konusu değildir.
-  async function makine(): Promise<number> {
+  async function makine(istasyon = istasyonId): Promise<number> {
     sayac += 1;
-    return (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`EPK${sayac}`, 'Tezgah', istasyonId]))!.id;
+    return (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`EPK${sayac}`, 'Tezgah', istasyon]))!.id;
   }
 
   const adim = (sira: number, m: number): IsEmriGirdisi => ({
@@ -98,37 +100,41 @@ export function ellePayiOrtami(ad: string) {
   const surum = async (id: number): Promise<number> => (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
 
   // 3 adımlı iş; hammadde OP10'da, istenirse ikinci malzeme ikinciOp'ta girer. statusuz: Reçete ve Rota'da adım hâli açılmamış.
-  async function kur(g: { adet?: number; birAdet?: string; stok?: string; birim?: string; ikinciOp?: number; statusuz?: boolean; dalli?: boolean; fasonFirma?: number; fasonOp?: number; fasonEk?: Partial<IsEmriGirdisi>; sonFason?: number } = {}): Promise<Dizi> {
+  async function kur(g: { adet?: number; birAdet?: string; stok?: string; birim?: string; ikinciOp?: number; statusuz?: boolean; dalli?: boolean; fasonFirma?: number; fasonOp?: number; fasonEk?: Partial<IsEmriGirdisi>; sonFason?: number; adimlar?: DalAdimi[] } = {}): Promise<Dizi> {
     istasyonId = await istasyonAc();
     const urun = await kartAc('mamul', 'adet'), ham = await kartAc('hammadde', g.birim ?? 'kg'), ikinci = await kartAc('hammadde', 'kg');
     const rev = (await o().sahip.tek<{ id: number }>(
       "INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, acan_kisi_id) VALUES ($1, 'mamul', 'A', $2) RETURNING id", [urun, yoneticiId]))!.id;
     const statuler: number[] = [];
-    for (const [i, op] of [10, 20, 30].entries()) {
+    const oplar = g.adimlar?.map((a) => a.op) ?? [10, 20, 30];
+    for (const [i, op] of oplar.entries()) {
       await o().sahip.sorgu('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [urun, op, rev]);
       await o().sahip.sorgu('INSERT INTO rota_adimi (revizyon_id, malzeme_id, op_no, sira, operasyon_tipi_id, ad) VALUES ($1, $2, $3, $4, $5, $6)', [rev, urun, op, i + 1, tipId, `Adım ${op}`]);
-      if (op < 30 && g.statusuz !== true) statuler.push((await o().sahip.tek<{ id: number }>(
+      if (op < oplar.at(-1)! && g.statusuz !== true) statuler.push((await o().sahip.tek<{ id: number }>(
         "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ($1, $2, $3, '#112233', 'YM') RETURNING id", [String(urun), `OP ${op} çıktısı`, `${urun}-o${op}`]))!.id);
     }
-    const makineler = [await makine(), await makine(), await makine()];
+    const makineler: number[] = [];
+    for (const [i] of oplar.entries()) makineler.push(await makine(g.adimlar?.[i]?.ayriIstasyon === true ? await istasyonAc() : istasyonId));
     const id = (await tx((db) => uretimEmriAc(db, kim('planlama'), {
       malzemeNo: urun, adet: g.adet ?? 9, teslim: null, kaynakRotaRevizyonId: rev, projeId,
       isEmirleri: makineler.map((m, i): IsEmriGirdisi => ({
-        ...adim(i + 1, m),
+        ...adim(i + 1, m), opNo: oplar[i]!,
+        ...(g.adimlar?.[i]?.oncul === undefined ? {} : { dal: g.adimlar[i].dal ?? null, adetCarpani: g.adimlar[i].carpan ?? null, onculler: g.adimlar[i].oncul.map((opNo) => ({ opNo, tur: 'bekleyen' as const, devirAdedi: null })) }),
         ...(g.dalli !== true ? {} : i < 2 ? { dal: i === 0 ? 'A' : 'B', onculler: [] } : { onculler: [10, 20].map((opNo) => ({ opNo, tur: 'bekleyen' as const, devirAdedi: null })) }),
-        ...(g.fasonFirma === undefined || i !== (g.fasonOp ?? 20) / 10 - 1 ? {} : { kaynak: { tur: 'fason' as const, id: g.fasonFirma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, ...g.fasonEk }),
+        ...(g.fasonFirma === undefined || oplar[i] !== (g.fasonOp ?? 20) ? {} : { kaynak: { tur: 'fason' as const, id: g.fasonFirma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, ...g.fasonEk }),
         ...(g.sonFason === undefined || i !== 2 ? {} : { kaynak: { tur: 'fason' as const, id: g.sonFason }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 }),
       })),
     }))).uretimEmriId;
     const bilesen = (op: number, m: number, miktar: string) => o().sahip.sorgu(`INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar)
       SELECT id, $2, $3 FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $4`, [id, m, miktar, op]);
-    await bilesen(10, ham, g.birAdet ?? '5');
+    if (g.adimlar === undefined) await bilesen(10, ham, g.birAdet ?? '5');
+    for (const a of g.adimlar ?? []) { if (a.ham !== undefined) await bilesen(a.op, ham, a.ham); if (a.ikinci !== undefined) await bilesen(a.op, ikinci, a.ikinci); }
     if (g.ikinciOp !== undefined) await bilesen(g.ikinciOp, ikinci, '2');
     const depo = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_depo ORDER BY id LIMIT 1'))!.id;
     const konum = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id) VALUES ($1, $2, 'istasyon', $3) RETURNING id", [depo, `EP-IST-${istasyonId}`, istasyonId]))!.id;
     const koy = (m: number, miktar: string) => o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'serbest', $3, now())", [m, konum, miktar]);
     if (g.stok !== '0') await koy(ham, g.stok ?? '45');
-    if (g.ikinciOp !== undefined) await koy(ikinci, '18');
+    if (g.ikinciOp !== undefined || g.adimlar?.some((a) => a.ikinci !== undefined)) await koy(ikinci, '18');
     return { id, ham, ikinci, konum, statuler };
   }
   const ver = async (k: Dizi, miktar: string, emir = k.id, malzemeId = k.ham): Promise<Cevap<{ hareketIdler: number[]; mesaj?: string }>> =>
@@ -149,8 +155,8 @@ export function ellePayiOrtami(ad: string) {
     for (const e of c.govde.altEmirIdleri) await makineVer(e, true);
     return c.govde.altEmirIdleri;
   };
-  const kolAyir = async (id: number, adimSira: number, adet: number): Promise<number> => {
-    const c = await istek<{ altEmirId: number }>('planlama', 'POST', `/adimli-emirler/${id}/bol`, { adimSira, adet, birlesmeOpNo: 30, surum: await surum(id) });
+  const kolAyir = async (id: number, adimSira: number, adet: number, birlesmeOpNo = 30): Promise<number> => {
+    const c = await istek<{ altEmirId: number }>('planlama', 'POST', `/adimli-emirler/${id}/bol`, { adimSira, adet, birlesmeOpNo, surum: await surum(id) });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     await makineVer(c.govde.altEmirId);
     return c.govde.altEmirId;
@@ -163,15 +169,16 @@ export function ellePayiOrtami(ad: string) {
     const c = await yolla((db) => emirSayim(db, kisi, e, { tur, adet, ...(tur === 'hurda' ? { hurdaNedeniId: hurdaNedeni } : {}) }));
     if (c.uyari !== null) uyarilar.push(c.uyari);
   };
-  const basla = async (e: number): Promise<void> => {
+  const basla = async (e: number, op?: number): Promise<void> => {
     await makineVer(e);
-    await yolla((db) => emirBaslat(db, kim('operator'), e));
+    const ie = op === undefined ? undefined : (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [e, op]))!.id;
+    await yolla((db) => emirBaslat(db, kim('operator'), e, undefined, undefined, ie));
     await sayimYaz(e, 1);
     await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, e, 'onay'));
   };
   const bitir = (e: number): Promise<unknown> => yolla((db) => emirBitir(db, kim('operator'), e));
-  const say = async (e: number, adet: number, hurda = 0): Promise<void> => {
-    await basla(e);
+  const say = async (e: number, adet: number, hurda = 0, op?: number): Promise<void> => {
+    await basla(e, op);
     if (adet > 1) await sayimYaz(e, adet - 1);
     if (hurda > 0) await sayimYaz(e, hurda, 'hurda');
     await bitir(e);
