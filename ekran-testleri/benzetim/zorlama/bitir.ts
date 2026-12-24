@@ -30,11 +30,12 @@ export async function isiBitir(a: { vt: DenetciVt; bugun: string; kimlik: (ad: s
     if (!c.kabul && emir !== undefined) sonRet.set(emir, `${sonRet.get(emir)?.slice(-150) ?? ''} | ${ad}: ${c.ileti}`);
     return c.kabul;
   };
-  // Yarım bitirilen iş geri açılır: yoksa sonraki adımlar gelmeyecek parçayı bekler ve hiçbir emir bitmez.
-  const d0 = await durumOku(a.vt);
-  for (const x of eksikBitenler(d0)) await dene({ ...d0, emirler: [{ ...x.e, isler: [x.i] }] }, 'bitisi-geri-al');
   for (let tur = 0; tur < TUR_SINIRI; tur += 1) {
     let ilerledi = false;
+    // Yarım bitirilen iş geri açılır: yoksa sonraki adımlar gelmeyecek parçayı bekler ve hiçbir emir bitmez. Her turda bakılır: parçası gelmeden
+    // bitirilen adımın eksiği önceki adım sayılınca belli olur.
+    const d0 = await durumOku(a.vt);
+    for (const x of eksikBitenler(d0)) if (await dene({ ...d0, emirler: [{ ...x.e, isler: [x.i] }] }, 'bitisi-geri-al')) ilerledi = true;
     const plansiz = (await durumOku(a.vt)).emirler.filter((e) => e.durum !== 'iptal').flatMap((e) => e.isler.filter((i) => i.durum === 'bekliyor' && !i.yayinda && i.fasonFirmaId === null).map((i) => ({ emirId: e.id, opNo: i.opNo })));
     if (plansiz.length > 0 && await a.planla(plansiz) > 0) ilerledi = true;
     // Her emir turda bir adım ilerler; parçası sonraki istasyona gitmeden sonraki adım sayılmaz.
