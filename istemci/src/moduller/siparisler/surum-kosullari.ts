@@ -43,5 +43,6 @@ export function sonSurumKosullari(t: TeklifAyrintiCevabi, odemeListeleri: OdemeL
     odeme: odemeSecimi(son?.odemeKosulu ?? null, odemeListeleri),
     gecerlilik: son?.gecerlilik ?? '',
     musteriNotu: son?.aciklama ?? '',
+    gerekce: '',
   };
 }

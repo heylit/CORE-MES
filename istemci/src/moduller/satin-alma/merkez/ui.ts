@@ -1,4 +1,5 @@
 import { aylikFaizdenYillik, vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
+import { benzerFirmaOku } from "../../../ortak/arayuz/index.ts";
 import { teklifMetniSatirlari } from "./kalem-bagi.ts";
 import type {
   Award, AwardMode, Currency, MalzemeSecenegi, Material, SiparisFaturasi, Priority, PurchaseRequest, Quality, Quote, RequestItem,
@@ -589,6 +590,8 @@ let firmaSecildi = false;
 let firmaAramaT: ReturnType<typeof setTimeout> | undefined;
 // Yeni firma kartı finansın firma listesine açılır (tek liste); kimlik pencere başına üretilir, yeniden gönderim ikinci firma açmaz.
 let firmaEkleKimligi = "";
+// Aynı adla kayıtlı firma sorulduysa görülen ad ve kayıtlar; ad değişirse yeniden sorulur.
+let benzerGorulen: { ad: string; idler: number[] } | null = null;
 const yeniFirmaDugmesi = '<button class="btn sm" data-act="firma-yeni">Yeni firma aç</button>';
 function firmaSonuclari(liste: { id: string; ad: string; tedarikci: boolean }[], bilgi = ""): void {
   const el = document.getElementById("s-firma-sonuc");
@@ -611,7 +614,9 @@ function yeniFirmaFormu(): void {
     <label class="f"><span>E-posta</span><input type="email" id="s-yf-eposta" maxlength="200"></label>
   </div>
   <p class="mk-hint">Firma ortak firma listesine tedarikçi olarak açılır; diğer bilgileri finansta tamamlanır.</p>
+  <div id="s-yf-benzer" role="status"></div>
   <button class="btn sm" data-act="firma-ac">Firmayı aç ve seç</button>`;
+  benzerGorulen = null;
   $("#s-yf-ad")?.focus();
 }
 function firmaAra(metin: string): void {
@@ -1392,13 +1397,21 @@ const ACTIONS: Record<string, Action> = {
     const ad = g("s-yf-ad");
     if (!ad) { toast("Firma adını yazın."); $("#s-yf-ad")?.focus(); return; }
     (el as HTMLButtonElement).disabled = true;
-    backend.firmaEkle(firmaEkleKimligi, { ad, vergiNo: g("s-yf-vergi"), il: g("s-yf-il"), telefon: g("s-yf-tel"), ePosta: g("s-yf-eposta") }).then(f => {
+    backend.firmaEkle(firmaEkleKimligi, { ad, vergiNo: g("s-yf-vergi"), il: g("s-yf-il"), telefon: g("s-yf-tel"), ePosta: g("s-yf-eposta") }, benzerGorulen?.ad === ad ? benzerGorulen.idler : undefined).then(f => {
       draftS.id = f.id; draftS.name = f.ad; firmaSecildi = true;
       const ara = $("#s-firma-ara"); if (ara) ara.value = f.ad;
       const sonuc = document.getElementById("s-firma-sonuc");
       if (sonuc) sonuc.innerHTML = `<button class="btn ghost sm" role="option" aria-selected="true" disabled>${esc(f.ad)} <small>— açıldı ve seçildi</small></button>`;
       toast("Firma açıldı");
-    }).catch((h: unknown) => { (el as HTMLButtonElement).disabled = false; toast(h instanceof Error ? h.message : "Firma açılamadı."); });
+    }).catch((h: unknown) => {
+      (el as HTMLButtonElement).disabled = false;
+      const benzerler = benzerFirmaOku(h), kutu = document.getElementById("s-yf-benzer");
+      if (!benzerler || !kutu) { toast(h instanceof Error ? h.message : "Firma açılamadı."); return; }
+      benzerGorulen = { ad, idler: benzerler.map(f => f.id) };
+      kutu.innerHTML = `<p class="mk-hint">Bu adla kayıtlı firma var. Aynı firmaysa onu seçin; ayrı bir firmaysa yine de açın.</p>` + benzerler.map(f =>
+        `<button class="btn sm" role="option" ${f.aktif ? "" : "disabled"} data-act="pick-firma" data-fid="${esc(String(f.id))}" data-fad="${esc(f.ad)}" aria-selected="false">${esc([f.kod, f.ad, f.il].filter(Boolean).join(" · "))}${f.aktif ? "" : " <small>— pasif</small>"}</button>`).join("");
+      el.textContent = "Yine de aç ve seç";
+    });
   },
   "save-supplier": () => {
     const g = (id: string) => $("#" + id).value.trim();

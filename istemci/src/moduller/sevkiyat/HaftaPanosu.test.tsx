@@ -307,3 +307,14 @@ describe('HaftaPanosu', () => {
     expect(sutunlar()).toHaveLength(0);
   });
 });
+
+describe('yön başlığının sayıları', () => {
+  it('açık iş ile tamamlanan ayrı yazılır; tamamlananı olmayan yönde yalnız açık sayı durur', async () => {
+    sunucuKur((b) => [oge(b), oge(b, { anahtar: 'b', durum: 'tamamlandi' }), oge(b, { anahtar: 'c', durum: 'tamamlandi' }), oge(b, { anahtar: 'd', yon: 'gelis' })]);
+    ac();
+    await screen.findByText('2 tamamlandı');
+    const [gidis, gelis] = [...document.querySelectorAll('.tc-hf-cip')];
+    expect(gidis!.textContent).toMatch(/1\s*2 tamamlandı$/);
+    expect(gelis!.textContent).toMatch(/1$/);
+  });
+});

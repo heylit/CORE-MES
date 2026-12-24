@@ -95,7 +95,15 @@ export const firmaKimligi = z.object({
 });
 export type FirmaKimligi = z.output<typeof firmaKimligi>;
 
-export const firmaEkleGovdesi = firmaKimligi;
+// Aynı adlı firma yazılmadan önce sorulur: 409 ONAY_GEREKLI, ayrıntı `benzerFirmaAyrintisi`. Onay görülen kayıtlara bağlıdır:
+// listede olmayan bir benzer çıkarsa sunucu yeniden sorar.
+export const benzerFirma = z.object({
+  id: z.number().int(), kod: z.string().nullable(), ad: z.string(), tur: firmaTuru, vergiNo: z.string().nullable(), il: z.string().nullable(), aktif: z.boolean(),
+});
+export type BenzerFirma = z.infer<typeof benzerFirma>;
+export const benzerFirmaAyrintisi = z.object({ benzerFirmalar: z.array(benzerFirma).min(1) });
+const benzerOnayi = z.array(z.number().int().positive()).max(500).optional();
+export const firmaEkleGovdesi = firmaKimligi.extend({ benzerOnayi });
 export type FirmaEkleGovdesi = z.input<typeof firmaEkleGovdesi>;
 // Düzeltmede koordinat gönderilmezse (ikisi de yoksa) kartınki korunur: koordinatı bilmeyen ekran (finans çerçevesi) onu silmesin.
 // null açıkça siler.
@@ -547,7 +555,7 @@ export const logoCariCevabi = z.object({ ...logoCariDurumu, cari: logoCariSatiri
 export type LogoCariCevabi = z.output<typeof logoCariCevabi>;
 
 // Formdaki kod ve Logo cari kodu sunucuda Logo koduyla değiştirilir; gövdede başka değer gelse de yazılmaz.
-export const logodanFirmaAlGovdesi = firmaKimligi.extend({ logoKodu });
+export const logodanFirmaAlGovdesi = firmaKimligi.extend({ logoKodu, benzerOnayi });
 export type LogodanFirmaAlGovdesi = z.input<typeof logodanFirmaAlGovdesi>;
 export const logoyaBaglaGovdesi = z.object({ logoKodu, ...beklenenSurum });
 export type LogoyaBaglaGovdesi = z.input<typeof logoyaBaglaGovdesi>;

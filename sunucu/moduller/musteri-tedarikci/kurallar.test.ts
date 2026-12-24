@@ -7,7 +7,7 @@ import {
 } from './kurallar.ts';
 import type { KarneAgirliklari } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { AynaAdayi, KarneSayilari } from './kurallar.ts';
-import { aynaCariDurumu, aynadaAranir, faaliyetTurleriHatasi, siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
+import { aynaCariDurumu, aynadaAranir, benzerFirmalar, firmaAdiCekirdegi, faaliyetTurleriHatasi, siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
 
 test('MT-1 (D-9): Türkiye\'deki firmada vergi numarası 10 ya da 11 rakamdır; harf ve kısa numara reddedilir', () => {
   assert.equal(vergiNoHatasi('TR', '1234567890'), null);
@@ -280,4 +280,21 @@ describe('MT-SNF-6 faaliyet türü (4513 D7)', () => {
     for (const tur of ['tedarikci', 'ikisi'] as const) assert.equal('hata' in faaliyetTurleriHatasi([], tur), true);
     assert.deepEqual(faaliyetTurleriHatasi([], 'musteri'), { temiz: [] });
   });
+});
+
+test('4935 MUS-1: firma adı çekirdeği harf boyu, aksan, noktalama ve sondaki şirket türünü saymaz', () => {
+  for (const ad of ['ORN Çelik', 'orn celik', 'ORN ÇELİK A.Ş.', 'Orn Çelik AŞ', 'ORN-Çelik San. ve Tic. Ltd. Şti.', ' ORN  Çelik Sanayi Ticaret Limited Şirketi']) {
+    assert.equal(firmaAdiCekirdegi(ad), 'orncelik', ad);
+  }
+  assert.equal(firmaAdiCekirdegi('O.R.N.'), firmaAdiCekirdegi('ORN'));
+  assert.equal(firmaAdiCekirdegi('Sanayi Ticaret'), 'sanayi', 'ek tek başınaysa ad odur');
+  assert.notEqual(firmaAdiCekirdegi('ORN Çelik İzmir'), firmaAdiCekirdegi('ORN Çelik'));
+  assert.notEqual(firmaAdiCekirdegi('ORN Sanayi Çelik'), firmaAdiCekirdegi('ORN Çelik'));
+  assert.notEqual(firmaAdiCekirdegi('ORN 1'), firmaAdiCekirdegi('ORN 11'));
+});
+
+test('4935 MUS-1: benzer firma yalnız çekirdeği aynı olandır; yalnız noktalama olan ad kimseye benzemez', () => {
+  const kayitlar = [{ id: 1, ad: 'ORN Döküm A.Ş.' }, { id: 2, ad: 'ORN Dökümhane' }, { id: 3, ad: '...' }];
+  assert.deepEqual(benzerFirmalar('orn dokum', kayitlar).map((f) => f.id), [1]);
+  assert.deepEqual(benzerFirmalar('--', kayitlar), []);
 });

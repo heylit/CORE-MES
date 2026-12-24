@@ -225,7 +225,7 @@ function GunPlani() {
           + (yuk.cikis || yuk.irsaliye ? ` Satırdan ${[yuk.cikis ? 'çıkışı yapın' : '', yuk.irsaliye ? 'irsaliye no girin' : ''].filter(Boolean).join(' ve ')}.` : '')
           + (yuk.hazirDegil ? ' Hazır olmayan kalem bitince ya da sevkiyat sorumlusu erken çıkış verince depoya düşer.' : '') }
         : { ton: 'tamam' as const, metin: 'Bütün araçlar yüklendi; teslim sonuçlarını “Teslim” adımında girin.' })
-      : siradakiAdim({ veri, onayli, yerlesen, uyariSayisi, planYaz: yetki.planYaz, onaylayabilir: yetki.onayla, isYaz: yetki.isYaz, tarih, sevkeHazir });
+      : siradakiAdim({ veri, onayli, yerlesen, uyariSayisi, planYaz: yetki.planYaz, onaylayabilir: yetki.onayla, isYaz: yetki.isYaz, ayarYaz: yetki.sahip('ayarlar.yaz'), tarih, sevkeHazir });
   const durumGonder = (is: Is, durum: 'tamamlandi' | 'yapilamadi' | 'havuzda' | 'yolda', not: string | null = null) => {
     const ileti = { tamamlandi: 'İş tamamlandı.', yapilamadi: 'Yapılamadı: iş ertesi günün sevkiyat havuzuna geçti.', havuzda: 'İş yeniden açıldı; sevkiyat havuzunda.', yolda: 'Sonuç geri alındı; iş yolda.' }[durum];
     isKomutu.mutate({ tur: 'durum', id: is.id, govde: { durum, tarih, not } }, {
@@ -462,7 +462,7 @@ export function varsayilanAdim(d: { veri: GunPlaniCevabi; onayli: boolean; yerle
 
 // Ekranın tek cümlelik yol göstericisi: plan hangi durumda, sıradaki iş ne. Yazma yetkisi olmayana yalnız durum söylenir.
 function siradakiAdim(d: {
-  veri: GunPlaniCevabi; onayli: boolean; yerlesen: number; uyariSayisi: number; planYaz: boolean; onaylayabilir: boolean; isYaz: boolean; tarih: string; sevkeHazir: number;
+  veri: GunPlaniCevabi; onayli: boolean; yerlesen: number; uyariSayisi: number; planYaz: boolean; onaylayabilir: boolean; isYaz: boolean; ayarYaz: boolean; tarih: string; sevkeHazir: number;
 }): { metin: string; ton: 'tamam' | 'uyari' | 'bilgi'; baglanti?: { yol: string; metin: string } } {
   const { veri } = d, bekleyen = veri.bekleyen.length;
   // İleri tarihli onaylı planda araç henüz yola çıkmamıştır; sonuç planın gününde girilir (sunucu da reddeder).
@@ -480,8 +480,8 @@ function siradakiAdim(d: {
   // Sunucu fabrikasız günde harita paketini hiç açmaz (haritaVar false); asıl eksik fabrikadır, harita değil.
   if (!veri.fabrika) {
     return {
-      ton: 'uyari', metin: 'Fabrika noktası tanımlı değil: rotalar fabrikadan çıkar. Fabrikayı ekleyene kadar işleri araçlara elle verebilirsiniz; saat hesabı, otomatik dağıtma ve onay kapalı.',
-      baglanti: { yol: '/sevkiyat/noktalar', metin: 'Noktalar’dan fabrikayı ekle' },
+      ton: 'uyari', metin: `Fabrikanın konumu girilmemiş: rotalar fabrikadan çıkar. Konum girilene kadar işleri araçlara elle verebilirsiniz; saat hesabı, otomatik dağıtma ve onay kapalı.${d.ayarYaz ? '' : ' Konumu Sistem Ayarları’ndan yönetici girer; yöneticiden isteyin.'}`,
+      ...(d.ayarYaz ? { baglanti: { yol: '/ayarlar?sekme=genel', metin: 'Sistem Ayarları’nda firma konumunu gir' } } : {}),
     };
   }
   if (!veri.haritaVar) return { ton: 'uyari', metin: 'Harita paketi yüklü değil: işleri araçlara elle verebilirsiniz; saat hesabı, otomatik dağıtma ve onay kapalı.' };

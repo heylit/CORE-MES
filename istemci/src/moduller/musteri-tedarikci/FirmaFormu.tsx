@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  Firma, FirmaCevabi, FirmaEkleGovdesi, FirmaGuncelleGovdesi, FirmaListesiCevabi, FirmaTuru, LogoCariSatiri, LogodanFirmaAlGovdesi, MusteriSinifi,
+  BenzerFirma, Firma, FirmaCevabi, FirmaEkleGovdesi, FirmaGuncelleGovdesi, FirmaListesiCevabi, FirmaTuru, LogoCariSatiri, LogodanFirmaAlGovdesi, MusteriSinifi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
-import { Dugme, Girdi, IsaretKutusu, Rozet, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, Girdi, IsaretKutusu, Rozet, Secim, Simge, useBenzerFirmaOnayi, useBildirim, type BenzerFirmaSonucu, type VarOlanSecimi } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useForm, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { sorguMetni } from '../../ortak/veri/liste-durumu.ts';
@@ -100,6 +100,8 @@ interface Ozellikler {
   kaydedildi: (firma: Firma) => void;
   // Yeni firma Logo geçişinden (3343) bir cariyle açılırsa form öneriyle dolu başlar ve kayıt Logo'dan alma komutuyla gider.
   logodan?: LogoCariSatiri;
+  // Aynı adlı firma sorulduğunda var olanı kullanma yolu; verilmezse yalnız gösterilir.
+  varOlan?: VarOlanSecimi & { yap: (f: BenzerFirma) => void };
 }
 
 const oneriDegerleri = (o: LogoCariSatiri['oneri']): Partial<Degerler> => ({
@@ -107,23 +109,24 @@ const oneriDegerleri = (o: LogoCariSatiri['oneri']): Partial<Degerler> => ({
   ilce: metin(o.ilce), il: metin(o.il), postaKodu: metin(o.postaKodu), telefon: metin(o.telefon), ePosta: metin(o.ePosta),
 });
 
-export function FirmaFormu({ firma, varsayilanTur = 'musteri', varsayilanFason = false, kapat, kaydedildi, logodan }: Ozellikler) {
+export function FirmaFormu({ firma, varsayilanTur = 'musteri', varsayilanFason = false, kapat, kaydedildi, logodan, varOlan }: Ozellikler) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const ekle = useKorumaliEkleme();
+  const benzer = useBenzerFirmaOnayi(varOlan);
   // Form açıldığındaki sürüm: sonradan yenilenen kart, başkasının değişikliğini görmeden ezmesin.
   const [acilisSurumu] = useState(firma?.surum ?? null);
   // Yeni firma Logo carisinden açılırsa kod ve Logo cari kodu Logo kodudur (2118-1 a); kayıt Logo'dan alma komutuyla gider.
   const [logoAramasi, logoAramasiYaz] = useState(false);
   const [logoCari, logoCariYaz] = useState<LogoCariSatiri | null>(firma === null ? logodan ?? null : null);
 
-  const form = useForm<Degerler, FirmaCevabi>({
+  const form = useForm<Degerler, BenzerFirmaSonucu<FirmaCevabi>>({
     ilk: firma === null && logodan
       ? { ...ilkDegerler(null, varsayilanTur, varsayilanFason), ...oneriDegerleri(logodan.oneri) }
       : ilkDegerler(firma, varsayilanTur, varsayilanFason),
     dogrula,
     hataIletisi: 'Firma kaydedilemedi.',
-    kaydet: (d) => {
+    kaydet: async (d) => {
       const k = koordinatiDenetle(d.enlem, d.boylam);
       const govde = {
         kod: bosYap(d.kod),
@@ -152,15 +155,17 @@ export function FirmaFormu({ firma, varsayilanTur = 'musteri', varsayilanFason =
         musteriSinifi: d.tur === 'tedarikci' || d.musteriSinifi === '' ? null : d.musteriSinifi,
       } satisfies FirmaEkleGovdesi;
       if (firma === null && logoCari !== null) {
-        return ekle<FirmaCevabi>('/musteri-tedarikci/logo-cari/al', { ...govde, logoKodu: logoCari.kod } satisfies LogodanFirmaAlGovdesi);
+        return benzer.sor((benzerOnayi) => ekle<FirmaCevabi>('/musteri-tedarikci/logo-cari/al', { ...govde, logoKodu: logoCari.kod, benzerOnayi } satisfies LogodanFirmaAlGovdesi));
       }
-      if (firma === null || acilisSurumu === null) return ekle<FirmaCevabi>('/musteri-tedarikci/firmalar/ekle', govde);
-      return api.post<FirmaCevabi>(
+      if (firma === null || acilisSurumu === null) return benzer.sor((benzerOnayi) => ekle<FirmaCevabi>('/musteri-tedarikci/firmalar/ekle', { ...govde, benzerOnayi } satisfies FirmaEkleGovdesi));
+      return { yazilan: await api.post<FirmaCevabi>(
         `/musteri-tedarikci/firmalar/${firma.id}/guncelle`,
         { ...govde, surum: acilisSurumu } satisfies FirmaGuncelleGovdesi,
-      );
+      ) };
     },
-    basarili: (cevap) => {
+    basarili: (sonuc) => {
+      if ('secilen' in sonuc) { varOlan?.yap(sonuc.secilen); return; }
+      const cevap = sonuc.yazilan;
       cevabiYaz(istemci, cevap);
       bildir('tamam', firma !== null ? 'Firma güncellendi.' : logoCari !== null ? 'Firma Logo\'dan alındı.' : 'Firma eklendi.');
       kaydedildi(cevap.firma);
@@ -177,6 +182,7 @@ export function FirmaFormu({ firma, varsayilanTur = 'musteri', varsayilanFason =
   const d = form.degerler;
   const ayniAdlar = useAyniAdliFirmalar(d.ad, firma?.id ?? null);
   return (
+    <>
     <FormPenceresi baslik={firma === null ? 'Yeni firma' : `Düzenle: ${firma.ad}`} kimlik="tc-mt-firma-form" kapat={kapat} form={form}>
       {firma === null && (
         <div className="tc-mt-logo-secili">
@@ -266,6 +272,8 @@ export function FirmaFormu({ firma, varsayilanTur = 'musteri', varsayilanFason =
         />
       </section>
     </FormPenceresi>
+    {benzer.pencere}
+    </>
   );
 }
 

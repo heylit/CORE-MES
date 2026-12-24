@@ -1,16 +1,16 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import type { RfqAyrintisi, RfqEkleGovdesi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { RfqAyrintisi, RfqEkleGovdesi, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import type { BirimSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
-import { CokSatir, Dugme, FormBolumu, FormHucre, FormIzgara, Girdi, KalemTablosu, SayfaIciForm, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, FormBolumu, FormHucre, FormIzgara, GitBaglantisi, Girdi, KalemTablosu, SayfaIciForm, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
-import { BELIRSIZ_SAYI, belirsizSayi, bosYap, girdiMetni, paraBirimiSecenekleri, sayiGirdisi } from './gorunum.ts';
+import { BELIRSIZ_SAYI, belirsizSayi, bosYap, bugun, girdiMetni, paraBirimiSecenekleri, sayiGirdisi } from './gorunum.ts';
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
@@ -98,6 +98,24 @@ function govdeKur(d: Degerler) {
   } satisfies RfqEkleGovdesi;
 }
 
+// Aynı müşterinin aynı numaralı başka RFQ'su. Kayıt engellenmez: müşteri numarayı yeniden kullanabilir. İptal edilen sayılmaz.
+// Numara yazılırken her harfte aranmasın diye kısa bir süre beklenir.
+function useAyniRfqlar(firmaId: number | null, musteriRfqNo: string, kendisi: number | null) {
+  const yazilan = musteriRfqNo.trim();
+  const [no, noYaz] = useState(yazilan);
+  useEffect(() => { const s = setTimeout(() => noYaz(yazilan), 300); return () => clearTimeout(s); }, [yazilan]);
+  const sorgu = { ara: no, sayfaBoyu: 50 };
+  const cevap = useQuery({
+    queryKey: anahtarlar.rfqListe(sorgu),
+    queryFn: () => api.get<RfqListesiCevabi>(`/siparisler/rfq?ara=${encodeURIComponent(no)}&sayfaBoyu=50`),
+    enabled: firmaId !== null && no !== '',
+  });
+  if (no !== yazilan || firmaId === null || no === '') return [];
+  return (cevap.data?.satirlar ?? []).filter((r) => r.id !== kendisi && r.firmaId === firmaId && r.durum !== 'iptal' && kucukHarf(r.musteriRfqNo) === kucukHarf(no));
+}
+const kucukHarf = (m: string | null): string => (m ?? '').trim().toLocaleLowerCase('tr');
+const GECMIS_TARIH = 'Tarih geçmiş; yanlış yazılmadıysa kaydedebilirsiniz.';
+
 // 3829 dilim 2a: RFQ girişi (müşteri, konu, tarihler, kalemler). Belgeler RFQ klasöründedir (dilim 2b).
 // Yeni RFQ kendi sayfasında açılır; kayıtlı RFQ'nun bilgileri ve kalemleri RFQ sekmesinde yerinde düzenlenir (4001-1 a, `kapat` verilir).
 export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: () => void }) {
@@ -136,6 +154,9 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
     hatada: (hata) => { if (rfq !== null) eskiyseYenile(istemci, anahtarlar.rfq(rfq.id), hata); },
   });
   const d = form.degerler;
+  const ayniRfqlar = useAyniRfqlar(d.firma?.id ?? null, d.musteriRfqNo, rfq?.id ?? null);
+  // Kayıtlı RFQ'da tarih zamanla geçer; uyarı yalnız yeni yazılan tarihe çıkar.
+  const gecmis = (alan: 'istenenTarih' | 'sonTarih') => (d[alan] !== '' && d[alan] < bugun() && d[alan] !== (rfq?.[alan] ?? '') ? { ipucu: GECMIS_TARIH } : {});
   const kok = useRef<HTMLFormElement>(null);
   useHataOdagi(form.hataNo, kok);
   // Yapışkan çubukta yalnız sayı: hata listesi formun akışında durur, çubuk uzayıp alanları örtmez.
@@ -158,11 +179,19 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
                 : <Girdi etiket="Müşteri" value={d.firma?.ad ?? ''} readOnly ipucu="Açılmış RFQ'nun müşterisi değişmez; yanlışsa iptal edip yeniden açın." />}
             </FormHucre>
             <FormHucre genislik="kisa"><Girdi etiket="Müşteri RFQ no" required maxLength={60} autoComplete="off" placeholder="Müşterideki numara" ipucu="Belge klasörünün adında da görünür." {...form.alan('musteriRfqNo')} /></FormHucre>
+            {ayniRfqlar.length > 0 && (
+              <FormHucre genislik="tam">
+                <div className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">
+                  <p><strong>Bu müşterinin aynı numaralı RFQ'su var.</strong> Aynı istekse ikinci kez açmayın.</p>
+                  <div className="tc-sp-baglantilar">{ayniRfqlar.map((r) => <GitBaglantisi key={r.id} to={`/siparisler/rfq/${String(r.id)}`}>{r.no}</GitBaglantisi>)}</div>
+                </div>
+              </FormHucre>
+            )}
             <FormHucre genislik="kisa"><Secim etiket="Para birimi" required secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} /></FormHucre>
             <FormHucre genislik="yarim"><Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: braket ailesi yıllık ihtiyaç" {...form.alan('konu')} /></FormHucre>
             <FormHucre genislik="yarim"><Girdi etiket="İlgili kişi" autoComplete="off" placeholder="Müşteride RFQ'yu gönderen" {...form.alan('ilgiliKisi')} /></FormHucre>
-            <FormHucre genislik="kisa"><Girdi etiket="İstenen teslim tarihi" type="date" {...form.alan('istenenTarih')} /></FormHucre>
-            <FormHucre genislik="kisa"><Girdi etiket="Teklif son tarihi" type="date" {...form.alan('sonTarih')} /></FormHucre>
+            <FormHucre genislik="kisa"><Girdi etiket="İstenen teslim tarihi" type="date" {...gecmis('istenenTarih')} {...form.alan('istenenTarih')} /></FormHucre>
+            <FormHucre genislik="kisa"><Girdi etiket="Teklif son tarihi" type="date" {...gecmis('sonTarih')} {...form.alan('sonTarih')} /></FormHucre>
             <FormHucre genislik="kisa"><FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={rfq !== null} {...(rfq === null ? {} : { ipucu: kayitliKodIpucu('RFQ', rfq.no, rfq.firmaKodu) })} /></FormHucre>
             <FormHucre genislik="tam"><CokSatir etiket="Açıklama" rows={2} placeholder="Müşterinin teknik isterleri, revizyon, malzeme, kaplama" {...form.alan('aciklama')} /></FormHucre>
           </FormIzgara>

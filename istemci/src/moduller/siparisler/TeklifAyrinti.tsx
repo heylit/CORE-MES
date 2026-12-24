@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { TEKLIF_GEREKCESI_EN_COK, TEKLIF_GEREKCESI_GEREKIR, gecerlilikGecti, surumunGerekcesi } from '#paylasilan/teklif-uyarisi.ts';
 import type { PlanTaslaklariCevabi, SiparisAyrintisi, SiparisDonusumCevabi, TeklifArsivNedeni, TeklifAyrintiCevabi, TeklifDurumu, TeklifSilmeCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import {
   BilgiListesi, GitBaglantisi, LogoBagi, CokSatir, Dugme, DurumKutusu, Girdi, Kart, KilitliDeger, KilitliSutunNotu, OnayPenceresi, Pencere, Rozet, SayfaBasligi as TamBaslik, Secim,
@@ -157,6 +158,7 @@ export function TeklifAyrinti() {
   const duzenlenir = yazabilir && fiyatGorur && surumAcik && !kabulSonrasi && t.surumler.length > 0;
   const kabulBekleyen = kabulSonrasi && t.kabulSurumu !== null && son !== null && son.surumNo > t.kabulSurumu ? son : null;
   const kabulEdilecek = kabulSonrasi ? kabulBekleyen : son;
+  const kabulGecikti = gecerlilikGecti(kabulEdilecek?.gecerlilik ?? null, bugun());
   // Sipariş kabul edilen sürümün fiyatlarında değilse "Siparişe uygula" açılır (siparişi değiştirmek siparisler.onayla yetkisidir).
   const uygulanir = !arsivde && t.durum === 'siparis' && t.siparisId !== null && t.kabulSurumu !== null && t.siparisteSurumNo !== t.kabulSurumu && onaylayabilir && fiyatGorur;
   const kartDegisir = yazabilir && !arsivde && t.durum !== 'red' && t.durum !== 'siparis';
@@ -240,6 +242,7 @@ export function TeklifAyrinti() {
   const menu: MenuOgesi[] = isler.filter((x) => x !== ana).map(({ ana: _a, onay: _o, ...m }) => m);
   const firma = t.firmaAd ?? `Firma ${t.firmaId}`;
   const gecerlilik = gosterilen?.gecerlilik ?? null;
+  const gerekceNotu = gosterilen === null ? null : surumunGerekcesi(t.not, gosterilen.surumNo);
   const kalan = gecerlilik === null ? null : kalanGun(gecerlilik);
   const kilitli = <KilitliDeger yetki={YETKI_ADI.siparisFiyati} />;
 
@@ -338,6 +341,7 @@ export function TeklifAyrinti() {
       {!arsivde && t.durum === 'verildi' && son && (
         <p className="tc-sp-ipucu tc-tk-not" role="status"><strong>Teklif müşteride</strong> Müşteri kabulünü telefon ya da e-postayla bildirdiyse buradan kaydedin.</p>
       )}
+      {gerekceNotu !== null && t.durum !== 'red' && t.durum !== 'revizyon' && <p className="tc-tk-not tc-tk-gerekce" role="status">{gerekceNotu}</p>}
       {t.durum === 'revizyon' && <p className="tc-sp-ipucu tc-tk-not" role="status"><strong>Müşteri revizyon istedi</strong> {t.not ?? 'Not bırakılmadı.'}</p>}
       {t.durum === 'kabul' && (
         <p className="tc-sp-ipucu tc-tk-not" role="status">
@@ -449,11 +453,21 @@ export function TeklifAyrinti() {
         onayMetni="Kabulü kaydet"
         yukleniyor={komut.isPending}
         vazgec={kapat}
-        onayla={() => { if (kabulEdilecek) komut.mutate({ yol: 'kabul', govde: { surum: t.surum, surumNo: kabulEdilecek.surumNo }, basari: 'Kabul kaydedildi.' }); }}
+        onayla={() => {
+          if (kabulEdilecek === null) return;
+          if (kabulGecikti && not.trim() === '') { hataYaz(TEKLIF_GEREKCESI_GEREKIR); return; }
+          komut.mutate({ yol: 'kabul', govde: { surum: t.surum, surumNo: kabulEdilecek.surumNo, ...(kabulGecikti ? { gerekce: not.trim() } : {}) }, basari: 'Kabul kaydedildi.' });
+        }}
       >
         <div className="tc-sp-yigin">
           <p>{`${t.no}: müşteri sürüm ${kabulEdilecek?.surumNo ?? ''} teklifini kabul etti.`}</p>
           {t.durum === 'siparis' && <p className="tc-sp-ipucu">Sipariş yerinde kalır; fiyatları sonra "Siparişe uygula" ile geçirirsiniz.</p>}
+          {kabulGecikti && (
+            <>
+              <p className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status"><strong>{`Geçerlilik tarihi geçmiş: ${tarihMetni(kabulEdilecek?.gecerlilik ?? null)}.`}</strong> Fiyatlar hâlâ geçerli değilse yeni sürüm verin; geçerliyse nedenini yazın.</p>
+              <Girdi etiket="Devam gerekçesi" required autoComplete="off" maxLength={TEKLIF_GEREKCESI_EN_COK} value={not} onChange={(o) => notYaz(o.target.value)} />
+            </>
+          )}
           {hata !== null && <p className="tc-sp-hata" role="alert">{hata}</p>}
         </div>
       </OnayPenceresi>

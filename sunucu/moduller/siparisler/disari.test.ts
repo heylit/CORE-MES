@@ -51,14 +51,14 @@ describe('siparisler disari (gerçek PostgreSQL)', () => {
       });
       t = await siparisler.surumVer(db, kisi, t.id, {
         surum: t.surum, fiyatlar: t.satirlar.map((s) => ({ satirId: s.id, birimFiyat: '20' })), iskontoOrani: '10',
-        kdvOrani: null, teslimGun: null, odemeKosulu: null, gecerlilik: null, aciklama: null, terminTarihi: null, planTaslagi: null,
+        kdvOrani: null, teslimGun: null, odemeKosulu: null, gecerlilik: null, aciklama: null, terminTarihi: null, gerekce: null, planTaslagi: null,
       });
       t = await siparisler.notluGecis(db, kisi, t.id, 'revizyon', { surum: t.surum, not: 'Fiyat yüksek' });
       t = await siparisler.surumVer(db, kisi, t.id, {
         surum: t.surum, fiyatlar: t.satirlar.map((s) => ({ satirId: s.id, birimFiyat: '15' })), iskontoOrani: '0',
-        kdvOrani: '20', teslimGun: null, odemeKosulu: null, gecerlilik: null, aciklama: null, terminTarihi: null, planTaslagi: null,
+        kdvOrani: '20', teslimGun: null, odemeKosulu: null, gecerlilik: null, aciklama: null, terminTarihi: null, gerekce: null, planTaslagi: null,
       });
-      t = await siparisler.kabulEt(db, kisi, t.id, { surum: t.surum, surumNo: 2 });
+      t = await siparisler.kabulEt(db, kisi, t.id, { surum: t.surum, surumNo: 2, gerekce: null });
       const d = await siparisler.siparisDonustur(db, kisi, t.id, {
         surum: t.surum, musteriSiparisNo: null, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-30'), kdvOrani: '20', cezaOraniGun: null, cezaTavaniOrani: null, odemeVadesiGun: null,
       });

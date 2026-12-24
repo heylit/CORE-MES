@@ -50,6 +50,7 @@ export { ParolaPenceresi } from './ParolaPenceresi.tsx';
 export { Menu, type MenuOgesi } from './Menu.tsx';
 export { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
 export { OnayPenceresi } from './OnayPenceresi.tsx';
+export { benzerFirmaOku, useBenzerFirmaOnayi, type BenzerFirmaSonucu, type VarOlanSecimi } from './BenzerFirmaOnayi.tsx';
 export { AsimOnayi, type AsimSatiri } from './AsimOnayi.tsx';
 export { Sekmeler, panelKimligi, sekmeKimligi, type Sekme } from './Sekmeler.tsx';
 export {

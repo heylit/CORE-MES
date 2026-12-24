@@ -35,7 +35,14 @@ describe('satın alma ayarları yalnız Sistem Ayarları\'nda', () => {
 describe('tedarikçi penceresinden yeni firma', () => {
   it('firma ortak listeye (finans) tedarikçi olarak açılır, seçilir; aynı pencerede yeniden gönderim aynı kimlikle gider', async () => {
     const istekler: { yol: string; govde: unknown; kimlik: string | null }[] = [];
-    let ilkDenemeDusur = true;
+    // İlk istek reddedilir, ikincisinde aynı adlı kayıtlı firma sorulur (4935), üçüncüsü yazılır.
+    const retler = [
+      json(422, { hata: { kod: 'GECERSIZ' }, mesaj: 'Deneme ret.' }),
+      json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Bu adla kayıtlı firma var.', ayrinti: { benzerFirmalar: [
+        { id: 5, kod: 'T-5', ad: 'Deneme <b>Tedarik</b> Yeni', tur: 'tedarikci', vergiNo: null, il: null, aktif: true },
+        { id: 6, kod: null, ad: 'Deneme Pasif', tur: 'tedarikci', vergiNo: null, il: null, aktif: false },
+      ] } }),
+    ];
     vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
       const yol = new URL(adres, 'http://x').pathname;
       const kimlik = new Headers(secenek?.headers).get(ISTEK_KIMLIGI_BASLIGI);
@@ -44,7 +51,8 @@ describe('tedarikçi penceresinden yeni firma', () => {
       if (yol === '/api/satin-alma-acilis' || yol === '/satin-alma-acilis') return json(200, acilis);
       if (yol.endsWith('/satin-alma-firma-secenekleri')) return json(200, { firmalar: [] });
       if (yol.endsWith('/musteri-tedarikci/firmalar/ekle')) {
-        if (ilkDenemeDusur) { ilkDenemeDusur = false; return json(422, { hata: { kod: 'GECERSIZ' }, mesaj: 'Deneme ret.' }); }
+        const ret = retler.shift();
+        if (ret) return ret;
         return json(200, { firma: { id: 41, ad: 'Deneme Tedarik Yeni' } });
       }
       if (yol.endsWith('/satin-alma-tedarikcileri/kaydet')) {
@@ -73,13 +81,19 @@ describe('tedarikçi penceresinden yeni firma', () => {
     ac().click();
     await vi.waitFor(() => expect(ac().disabled).toBe(false));
     ac().click();
+    await vi.waitFor(() => expect(ac().textContent).toBe('Yine de aç ve seç'));
+    const benzerler = [...pencere.querySelectorAll<HTMLButtonElement>('#s-yf-benzer button')];
+    expect(benzerler.map((d) => [d.dataset.fid, d.disabled])).toEqual([['5', false], ['6', true]]);
+    expect(pencere.querySelector('#s-yf-benzer button b')).toBeNull();
+    ac().click();
     await vi.waitFor(() => expect(pencere.querySelector('#s-firma-sonuc')!.textContent).toContain('açıldı ve seçildi'));
 
     const ekleme = istekler.filter((i) => i.yol.endsWith('/musteri-tedarikci/firmalar/ekle'));
-    expect(ekleme).toHaveLength(2);
+    expect(ekleme).toHaveLength(3);
     expect(ekleme[0]!.govde).toMatchObject({ ad: 'Deneme Tedarik Yeni', tur: 'tedarikci', vergiNo: '1234567890' });
     expect(ekleme[0]!.kimlik).toMatch(/^[0-9a-f-]{36}$/);
-    expect(ekleme[1]!.kimlik).toBe(ekleme[0]!.kimlik);
+    expect(ekleme.map((e) => e.kimlik)).toEqual(ekleme.map(() => ekleme[0]!.kimlik));
+    expect(ekleme.map((e) => (e.govde as { benzerOnayi?: number[] }).benzerOnayi)).toEqual([undefined, undefined, [5, 6]]);
 
     pencere.querySelector<HTMLElement>('[data-act="save-supplier"]')!.click();
     await vi.waitFor(() => expect(istekler.some((i) => i.yol.endsWith('/satin-alma-tedarikcileri/kaydet'))).toBe(true));
