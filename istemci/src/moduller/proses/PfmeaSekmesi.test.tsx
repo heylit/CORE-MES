@@ -35,7 +35,7 @@ const dolu: PfmeaCevabi = {
       { ...bos, sira: 1, zincirNo: 1, hataTuru: 'Çapak', siddet: 4, olasilik: 3, tespitPuani: 3, oncelik: 'dusuk' },
       { ...bos, sira: 2, zincirNo: 2, opNo: 20, hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, olasilik: 5, tespitPuani: 5, balonNo: 1, oncelik: 'yuksek' },
       { ...bos, sira: 3, zincirNo: 4, hataTuru: 'Yüzey', siddet: 7, olasilik: 3, tespitPuani: 4, balonNo: 2, oncelik: 'orta',
-        aksiyonlar: [{ tur: 'onleme', metin: 'Takım ömrü', sorumlu: 'ORN Kalite', sonGun: '2026-12-15', durum: 'acik', tamamlanma: null, kanit: null }] },
+        aksiyonlar: [{ tur: 'onleme', metin: 'Takım ömrü', sorumlu: 'ORN Kalite', sorumluKisiId: null, gorevId: null, gorevDurumu: null, sonGun: '2026-12-15', durum: 'acik', tamamlanma: null, kanit: null }] },
       { ...bos, sira: 4, zincirNo: 5, opNo: 30, hataTuru: 'Sertlik düşük', siddet: 8, olasilik: 3, tespitPuani: 4, onleme: 'Parti sertifikası', oncelik: 'dusuk' },
     ],
   },
@@ -58,6 +58,7 @@ function sunucuKur(cevap: PfmeaCevabi) {
     if (istek?.method === 'POST') { govdeler.push(JSON.parse(String(istek.body))); return json(200, yol.includes('pfmea-ap') ? { kurallar: [] } : { surum: 4 }); }
     if (yol.startsWith('/proses/parca?')) return json(200, parca);
     if (yol.startsWith('/proses/pfmea?')) return json(200, cevap);
+    if (yol.startsWith('/proses/pfmea/kisi-ara')) return json(200, { sonuclar: [{ id: 9, kod: '', ad: 'ORN Proses', aktif: true, ust: null }], dahaVar: false });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return Object.assign(yollar, { govdeler });
@@ -201,6 +202,33 @@ describe('PFMEA tek matris (3848-2, 4053)', () => {
     expect(g.satirlar[2]).toMatchObject({ aksiyonlar: [{ metin: 'Takım ömrü', sorumlu: 'ORN Kalite', sonGun: '2026-12-15', durum: 'acik' }] });
   });
 
+  it('aksiyon sorumlusu listeden seçilir; ipucu görevin ne zaman düşeceğini söyler; açık görevin durumu matriste görünür (4967)', async () => {
+    islemler.liste = ['proses.oku', 'proses.pfmea-yaz'];
+    const gorevli = { ...dolu.pfmea!.satirlar[2]!.aksiyonlar[0]!, sorumluKisiId: 5, gorevId: 40, gorevDurumu: 'geri-cevrildi' as const };
+    const yollar = sunucuKur({ ...dolu, pfmea: { ...dolu.pfmea!, satirlar: [{ ...dolu.pfmea!.satirlar[2]!, aksiyonlar: [gorevli, { ...dolu.pfmea!.satirlar[2]!.aksiyonlar[0]!, metin: 'Eski aksiyon' }] }] } });
+    cizdir();
+    const tablo = await screen.findByRole('table', { name: 'PFMEA matrisi' });
+    expect(within(tablo).getByText(/Sorumlu geri çevirdi, başka kişi seçin/)).toBeTruthy();
+    fireEvent.click(within(tablo).getByRole('button', { name: 'Aksiyon · Yüzey · tam formda düzenle' }));
+    const p = await screen.findByRole('dialog', { name: 'Hata zinciri · Yüzey' });
+    const a1 = within(p).getByRole('group', { name: 'Aksiyon 1' });
+    expect(within(a1).getByText('Sorumlu geri çevirdi, başka kişi seçin.')).toBeTruthy();
+    fireEvent.click(within(a1).getByRole('button', { name: 'Aksiyon 1 sorumlusu: ORN Kalite' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'ORN Proses' }));
+    expect(within(a1).getByText('Kaydedince kişiye görev düşer.')).toBeTruthy();
+    const a2 = within(p).getByRole('group', { name: 'Aksiyon 2' });
+    expect(within(a2).getByText('Listeden seçilmemiş; görev düşmesi için kişiyi seçin.')).toBeTruthy();
+    fireEvent.click(within(a2).getByRole('button', { name: 'Aksiyon 2 sorumlusu: ORN Kalite' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'ORN Proses' }));
+    expect(within(a2).getByText('Kaydedince kişiye görev düşer.')).toBeTruthy();
+    fireEvent.change(within(a2).getByLabelText('Son gün'), { target: { value: '' } });
+    expect(within(a2).getByText('Son gün yazılınca kişiye görev düşer.')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea/7/kaydet'); });
+    const g = yollar.govdeler[0] as { satirlar: { aksiyonlar: Record<string, unknown>[] }[] };
+    expect(g.satirlar[0]!.aksiyonlar.map((a) => [a['sorumlu'], a['sorumluKisiId'], a['gorevId'], 'gorevDurumu' in a])).toEqual([['ORN Proses', 9, 40, false], ['ORN Proses', 9, null, false]]);
+  });
+
   it('tam form: aksiyon hücresinden pencerede açılır, uyarı gösterir; gerekçe gider, seçili puana yeniden basmak boşaltır (3923-4)', async () => {
     islemler.liste = ['proses.oku', 'proses.pfmea-yaz'];
     const yollar = sunucuKur(dolu);
@@ -239,7 +267,7 @@ describe('PFMEA tek matris (3848-2, 4053)', () => {
 
   it('telefon kartında da geciken aksiyon "Gecikti" ve son günüyle yazar; gelmemiş gün "Açık" kalır', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
-    const aks = (metin: string, sonGun: string) => ({ tur: 'onleme' as const, metin, sorumlu: 'ORN Kalite', sonGun, durum: 'acik' as const, tamamlanma: null, kanit: null });
+    const aks = (metin: string, sonGun: string) => ({ tur: 'onleme' as const, metin, sorumlu: 'ORN Kalite', sorumluKisiId: null, gorevId: null, gorevDurumu: null, sonGun, durum: 'acik' as const, tamamlanma: null, kanit: null });
     sunucuKur({ ...dolu, pfmea: { ...dolu.pfmea!, satirlar: [{ ...bos, sira: 1, zincirNo: 1, hataTuru: 'Çapak', aksiyonlar: [aks('ORN Eski iş', '2020-01-15'), aks('ORN İleri iş', '2999-01-15')] }] } });
     cizdir();
     const kart = (await screen.findByText('ORN Eski iş')).closest('article')!;

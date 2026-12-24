@@ -452,7 +452,7 @@ describe('APQP satırdan görev (4205 D3)', () => {
       id, kilometreTasiId: null, ad, aciklama: null, sorumluKisiId: 7, sorumluAd: 'ORN- Proses', planBaslangic: '2027-01-04', planBitis: '2027-01-08',
       gercekBaslangic: null, gercekBitis: null, ilerleme: 0, durum: 'yapilacak', oncekiGorevId: null, asama: 'Faz 1 · Planlama', yapanRolId: null, yapanRolAd: null,
       kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: null, kontrolRolAd: null, yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null,
-      yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: null, kanitZorunlu: false, kabulSon: null, apqpTeslimat: null, kanitNo: null, kanitRev: null,
+      yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: null, pfmeaMalzemeNo: null, kanitZorunlu: false, kabulSon: null, apqpTeslimat: null, kanitNo: null, kanitRev: null,
       riskNotu: null, adimToplam: 0, adimYapilan: 0, surum: 1, ...ek,
     });
     const yonetim: ProjeYonetimiCevabi = { ...YONETIM, gorevler: [

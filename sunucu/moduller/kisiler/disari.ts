@@ -22,6 +22,8 @@ export { ozlukBaginiKaldir, ozluguIkdenYaz } from './servis.ts';
 // İK'da açılan yeni personelin kişisi (1878 a): yalnız İK personel yazma ucu çağırır; kişi girişsiz, rolsüz açılır ve hemen
 // ozluguIkdenYaz ile İK'ya bağlanır. Değişiklik defterine İK ucunun transaction'ından düşer.
 export { ikKisisiAc } from './servis.ts';
+// Ortak kişi seçicinin araması; seçiciyi kendi yazma yetkisiyle açan modül kendi ucundan verir (Proses, 4967).
+export { kisiSecimAra } from './servis.ts';
 // İK'nın yeni personele açtığı PIN'li hesap ve verebileceği roller (1925 a). Rol sınırı burada, yetki (ik.hesap-ac) İK ucunda.
 export { ikHesabiAc, ikRolSecenekleri } from './servis.ts';
 export type { IkHesabi } from './servis.ts';

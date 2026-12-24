@@ -15,7 +15,7 @@ const GOREVLER = [
   satir(9103, 'Ölçü aleti hazır · ORN-EMIR-001', 1, { durum: 'kontrolde', tur: 'kontrolumde' }),
   satir(9104, 'Malzeme hazır · ORN-EMIR-002', 1, { planBitis: '2020-01-01' }),
   satir(9105, 'Çizim revizyonu · ORN-EMIR-002 / 10', 1, { adimToplam: 0 }),
-  satir(9106, 'ORN düz proje görevi', 0, { hazirlikMaddesi: null, projeKod: 'ORN-PRJ-2', projeId: 2 }),
+  satir(9106, 'ORN düz proje görevi', 0, { hazirlikMaddesi: null, pfmeaMalzemeNo: null, projeKod: 'ORN-PRJ-2', projeId: 2 }),
 ];
 
 test.describe('3611 Gruplu Görevlerim', () => {
