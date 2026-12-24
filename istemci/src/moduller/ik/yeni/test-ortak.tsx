@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type {
-  IkBen, IkIzinGunuCevabi, IkKayit, IkKisiVardiyasiCevabi, IkOzetiCevabi, IkPuantajCevabi, IkPuantajYazCevabi, IkVeriCevabi,
+  IkBen, IkIzinGunuCevabi, IkIzinOnayi, IkKayit, IkKisiVardiyasiCevabi, IkOzetiCevabi, IkPuantajCevabi, IkPuantajYazCevabi, IkVeriCevabi,
 } from '#paylasilan/sozlesme/ik.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
@@ -28,6 +28,16 @@ export const CALISAN: Kullanici = { id: 4, ad: 'Deneme Calisan', islemler: ['say
 const kayit = (tur: IkKayit['tur'], kimlik: string, govde: Record<string, unknown>, surum = 1): IkKayit =>
   ({ kimlik, tur, surum, govde: { id: kimlik, kind: tur, ...govde } });
 
+// leave_1'in onayı: sıra birinci basamakta ve bakan kişidedir (emp_a, emp_b'nin yöneticisi).
+export function izinOnayi(ek: Partial<IkIzinOnayi> = {}): IkIzinOnayi {
+  const sirada = ek.sirada === undefined ? 1 : ek.sirada;
+  return {
+    izin: 'leave_1', sirada, benim: true, adina: null, onaycilar: ['Ayşe Örnek'], beri: null, eksik: null, kalan: 9, cakisan: [],
+    basamaklar: [1, 2, 3].map((no) => ({ no, durum: no === sirada ? 'sirada' : sirada === null || no < sirada ? 'onay' : 'bekliyor', kisi: sirada === null || no < sirada ? `Onaycı ${String(no)}` : null, adina: null, zaman: null })),
+    ...ek,
+  };
+}
+
 export function ornekVeri(ben: Partial<IkBen> = {}): IkVeriCevabi {
   return {
     ben: {
@@ -46,6 +56,7 @@ export function ornekVeri(ben: Partial<IkBen> = {}): IkVeriCevabi {
     ],
     ayarlar: { govde: { sirket: 'Örnek Atölye' }, surum: 7 },
     gecmis: [],
+    izinOnaylari: [izinOnayi(ben.personelKimlik === 'emp_b' ? { benim: false, kalan: null } : {})],
   };
 }
 
@@ -84,7 +95,9 @@ export function sunucuKur(kullanici: Kullanici, veri: IkVeriCevabi = ornekVeri()
       const m = /^\/ik\/([a-z]+)\/([^/]+)\/[a-z]+$/.exec(yol);
       const onceki = veri.kayitlar.find((k) => k.kimlik === decodeURIComponent(m?.[2] ?? ''));
       const yeni = onceki ? { ...onceki, surum: onceki.surum + 1 } : kayit('emp', decodeURIComponent(m?.[2] ?? 'emp_x'), {});
-      return json({ kayit: yeni, gecmis: [] });
+      // Karar ucu sıradaki basamağa geçer: sıra bakan kişiden çıkar.
+      const onaylar = yol.endsWith('/karar') ? [izinOnayi({ izin: yeni.kimlik, sirada: 2, benim: false, onaycilar: ['Onaycı 2'], kalan: null })] : [];
+      return json({ kayit: yeni, gecmis: [], izinOnaylari: onaylar });
     }
     return json({ kod: 'BULUNAMADI', mesaj: 'yok' }, 404);
   }));

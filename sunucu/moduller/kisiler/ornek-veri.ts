@@ -27,6 +27,9 @@ export const ORNEK_KISILER = [
   { kullaniciAdi: 'ornek.ayarci1', ad: 'Örnek Ayarcı Bir', sicilNo: 'ORN-015', gorev: 'Ayarcı', rol: 'operator' },
   { kullaniciAdi: 'ornek.ayarci2', ad: 'Örnek Ayarcı İki', sicilNo: 'ORN-016', gorev: 'Ayarcı', rol: 'operator' },
   { kullaniciAdi: 'ornek.satis', ad: 'Örnek Satışçı', sicilNo: 'ORN-017', gorev: 'Satış uzmanı', rol: 'satis' },
+  // İzin talebinin ikinci onaycısı ve yedeği; İK personel kartları yoktur, kadro sayılarına girmezler.
+  { kullaniciAdi: 'ornek.gmyardimcisi', ad: 'Örnek Genel Müdür Yardımcısı', sicilNo: 'ORN-019', gorev: 'Genel müdür yardımcısı', rol: 'genel_mudur_yardimcisi' },
+  { kullaniciAdi: 'ornek.genelmudur', ad: 'Örnek Genel Müdür', sicilNo: 'ORN-020', gorev: 'Genel müdür', rol: 'genel_mudur' },
 ] as const;
 
 // Terminalde PIN'le giren operatör (3464): canlıdaki gibi PIN'li kişi olsun ki sıfırlama ve giriş testleri onu da görsün.

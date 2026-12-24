@@ -9,36 +9,39 @@ import { adSoyad, tarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { KisiHucresi } from '../ortak/KisiHucresi.tsx';
 import { IzinCipi } from '../ortak/DurumCipi.tsx';
+import { useIzinKarari } from '../ortak/izin-karari.ts';
+import { IzinBasamaklari } from '../ortak/IzinOnayi.tsx';
 import { ekipKimlikleri } from '../rol.ts';
-import type { Devam, Izin, Pozisyon } from '../tipler.ts';
+import type { Devam, Pozisyon } from '../tipler.ts';
 import { useIkKomutu } from '../veri.ts';
 import {
-  bekleyenMesailer, izinGunuMetni, KADRO_BEKLIYOR, onayOzeti,
-  bekleyenTalepler, cakisanEkipIzinleri, calisiyorMu, IZIN_BEKLIYOR, IZIN_ONAYLI, IZIN_RED, sayi, sonKararlar, YILLIK_IZIN, sayiMetni,
+  bekleyenMesailer, izinGunuMetni, KADRO_BEKLIYOR, onayOzeti, calisiyorMu, IZIN_ONAYLI, IZIN_RED, sayi, siramdakiTalepler, sonKararlar, sayiMetni,
 } from './kurallar.ts';
 import {
-  BagliDegil, bugun, izinBakiyesi, KisaListe, useYaz,
+  bugun, KisaListe, useYaz,
 } from './parcalar.tsx';
 
-// Onaylar (app.js viewApprovals): ekibin bekleyen izin talepleri ve son kararlar. Karar ucu `ik.izin-onay` ister (214 a).
+// Onaylar (app.js viewApprovals): onay sırası kişide olan izin talepleri, ekibin mesai ve kadro talepleri, son kararlar. İzin onaycısı
+// kişinin yöneticisi olmayabilir (Genel Müdür Yardımcısı, İnsan Kaynakları); sırayı sunucu söyler (4879-2).
 export function Onaylar(o: IkEkranOzellikleri) {
   const komut = useIkKomutu();
   const yaz = useYaz();
+  const { karar, calisiyor } = useIzinKarari();
   const me = o.ben;
   const t = bugun();
   const personeller = o.depo.tur('emp');
   const izinler = o.depo.tur('leave');
   const ekip = me ? ekipKimlikleri(personeller.filter((p) => calisiyorMu(p, t)), o.depo.tur('dept'), me.id) : new Set<string>();
-  const bekleyen = bekleyenTalepler(izinler, ekip);
+  const bekleyen = siramdakiTalepler(izinler, o.depo.izinOnaylari);
   const mesailer = me && o.yetki.devamOnay ? bekleyenMesailer(o.depo.tur('att'), ekip) : [];
   // Kadro talebini ekip ve departmana göre sunucu süzer; İK kendi listesini İşe alım'da onaylar.
   const kadrolar = o.yetki.pozisyonOnay && !o.yetki.oku ? o.depo.tur('job').filter((j) => j.durum === KADRO_BEKLIYOR) : [];
   const toplam = bekleyen.length + mesailer.length + kadrolar.length;
   const ad = (id: string | undefined) => adSoyad(personeller.find((p) => p.id === id));
-  useSayfaKomutlari('ik-onay', me ? bekleyen.map((l) => ({
+  useSayfaKomutlari('ik-onay', bekleyen.map((l) => ({
     anahtar: l.id, baslik: `${ad(l.empId)}: ${l.tur}`, simge: 'check' as const, aciklama: `${tarih(l.baslangic)} – ${tarih(l.bitis)}`,
     sozcukler: ['onay', 'izin', ad(l.empId)], calistir: () => { document.getElementById(`tc-ikm-talep-${l.id}`)?.focus(); },
-  })) : null);
+  })));
   // Bildirim ve e-posta talebi `?talep=` ile açar (3431 a): talep satırı odak alır, e-postadaki eylemin düğmesi görünür alana alınır.
   // Onayla ve Reddet doğrudan yazar; düğmeye odak verilirse tek Enter kararı verirdi.
   const [adres, adresYaz] = useSearchParams();
@@ -55,13 +58,6 @@ export function Onaylar(o: IkEkranOzellikleri) {
     if (typeof dugme?.scrollIntoView === 'function') dugme.scrollIntoView({ block: 'center' });
     if (eylem !== null) adresYaz((a) => { const y = new URLSearchParams(a); y.delete(ONAY_EYLEMI_PARAMETRESI); return y; }, { replace: true });
   }, [hedefTalep, hedefBekliyor, eylem, adresYaz]);
-  if (!me) return <BagliDegil baslik="Onaylar" simge="check" />;
-
-  const karar = (l: Izin, durum: typeof IZIN_ONAYLI | typeof IZIN_RED) => yaz(
-    () => komut.kaydet({ ...l, durum, karar: t, onaylayanId: me.id }),
-    durum === IZIN_ONAYLI ? `${ad(l.empId)} için izin onaylandı.` : 'İzin talebi reddedildi.',
-    'Karar kaydedilemedi.',
-  );
   const onayla = (k: Devam | Pozisyon, ileti: string) => yaz(() => komut.kaydet(k), ileti, 'Onay kaydedilemedi.');
   const kararlar = sonKararlar(izinler, ekip);
 
@@ -69,42 +65,45 @@ export function Onaylar(o: IkEkranOzellikleri) {
     <>
       <SayfaBasligi
         baslik="Onaylar" simge="check"
-        alt={toplam ? `Ekibinizden ${onayOzeti(bekleyen.length, mesailer.length, kadrolar.length)} onayınızı bekliyor.` : 'Ekibinizden bekleyen talep yok.'}
+        alt={toplam ? `${onayOzeti(bekleyen.length, mesailer.length, kadrolar.length)} onayınızı bekliyor.` : 'Onayınızı bekleyen talep yok.'}
       />
       {toplam === 0 ? (
         <DurumKutusu durum="bos" mesaj="Bekleyen talep yok">
-          <p>Ekibinizden yeni izin, mesai ya da kadro talebi geldiğinde burada görünür.</p>
+          <p>Sıra size gelen izin talepleri ile ekibinizin mesai ve kadro talepleri burada görünür.</p>
         </DurumKutusu>
       ) : (
         <ul className="tc-ikm-talepler">
           {bekleyen.map((l) => {
             const kisi = personeller.find((p) => p.id === l.empId) ?? null;
-            // Motorun kalanı yalnız onaylı izinleri düşer; onaylanırsa kalan için bekleyen talebin günü de düşülür (413/3 b).
-            const bakiye = kisi && o.motor && l.tur === YILLIK_IZIN ? izinBakiyesi(o.motor, kisi) : null;
-            const cakisan = cakisanEkipIzinleri(l, izinler, ekip);
+            const onay = o.depo.izinOnaylari.get(l.id)!;
+            const gecti = (l.baslangic ?? '') < t;
             const alt = [
-              bakiye ? `Onaylanırsa kalan yıllık izin ${sayiMetni(bakiye.kalan - (l.durum === IZIN_BEKLIYOR ? sayi(l.gun) : 0))} gün.` : null,
+              // Sunucunun kalanı yalnız onaylı izinleri düşer; onaylanırsa kalan için bekleyen talebin günü de düşülür (413/3 b).
+              onay.kalan === null ? null : `Onaylanırsa kalan yıllık izin ${sayiMetni(onay.kalan - sayi(l.gun))} gün.`,
+              onay.adina === null ? null : `${onay.adina} adına vekâleten onaylıyorsunuz.`,
               l.aciklama ? `Açıklama: ${l.aciklama}.` : null,
               l.talepTarihi ? `Talep ${tarih(l.talepTarihi)}.` : null,
             ].filter(Boolean).join(' ');
             return (
-              <li key={l.id} id={`tc-ikm-talep-${l.id}`} tabIndex={-1} className="tc-ikm-talep" data-gecikti={(l.baslangic ?? '') < t ? '' : undefined}>
+              <li key={l.id} id={`tc-ikm-talep-${l.id}`} tabIndex={-1} className="tc-ikm-talep" data-gecikti={gecti ? '' : undefined}>
                 <div className="tc-ikm-talep-govde tc-ik-uzun-metin">
                   <KisiHucresi personel={kisi} alt={kisi?.pozisyon} />
                   <b>{l.tur}: {tarih(l.baslangic)} – {tarih(l.bitis)}, {izinGunuMetni(l.gun)}</b>
                   {alt && <small className="tc-ikm-soluk">{alt}</small>}
-                  {cakisan.length > 0 && (
+                  {gecti && <small className="tc-ikm-uyari"><Simge ad="alert" boyut="k" />İznin başlangıç tarihi geçti.</small>}
+                  {onay.cakisan.length > 0 && (
                     <small className="tc-ikm-uyari">
                       <Simge ad="alert" boyut="k" />
-                      Aynı tarihlerde ekipten {cakisan.length} kişi izinde:{' '}
-                      {cakisan.map((x) => `${ad(x.empId)}${x.durum === IZIN_BEKLIYOR ? ' (bekliyor)' : ''}`).join(', ')}
+                      Aynı tarihlerde birimden {onay.cakisan.length} kişi izinde:{' '}
+                      {onay.cakisan.map((x) => `${x.ad}${x.bekliyor ? ' (bekliyor)' : ''}`).join(', ')}
                     </small>
                   )}
+                  <IzinBasamaklari onay={onay} />
                 </div>
                 {o.yetki.izinOnay && (
                   <div className="tc-ikm-talep-eylem">
-                    <Dugme tur="birincil" disabled={komut.calisiyor} data-onay-eylemi="onayla" onClick={() => { void karar(l, IZIN_ONAYLI); }}>Onayla</Dugme>
-                    <Dugme disabled={komut.calisiyor} data-onay-eylemi="reddet" onClick={() => { void karar(l, IZIN_RED); }}>Reddet</Dugme>
+                    <Dugme tur="birincil" disabled={calisiyor} data-onay-eylemi="onayla" onClick={() => { void karar(l.id, kisi, IZIN_ONAYLI); }}>Onayla</Dugme>
+                    <Dugme disabled={calisiyor} data-onay-eylemi="reddet" onClick={() => { void karar(l.id, kisi, IZIN_RED); }}>Reddet</Dugme>
                   </div>
                 )}
               </li>
@@ -141,7 +140,7 @@ export function Onaylar(o: IkEkranOzellikleri) {
         </ul>
       )}
       {kararlar.length > 0 && (
-        <Kart baslik="Son kararlarınız">
+        <Kart baslik="Ekibinizde son kararlar">
           <KisaListe satirlar={kararlar.map((l) => ({
             anahtar: l.id, baslik: `${ad(l.empId)}: ${l.tur}, ${tarih(l.baslangic)} – ${tarih(l.bitis)}`,
             sag: <span className="tc-ikm-sag"><IzinCipi durum={l.durum} /><small className="tc-ikm-soluk">{tarih(l.karar)}</small></span>,
