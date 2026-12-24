@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Islem } from '#paylasilan/islemler.ts';
+import { modulAdi } from '../../../istemci/src/moduller/bildirim/gorunum.ts';
 import { ONAY_OLAYLARI } from '../../../istemci/src/moduller/ayarlar/bildirim-ne-zaman.ts';
 import { BILDIRIM_BASLIK_EN_COK, BILDIRIM_METIN_EN_COK, BILDIRIM_TUR_ANAHTARLARI, BILDIRIM_TURLERI, turSinifi, type BildirimTuru, type BildirimTuruTanimi } from '#paylasilan/sozlesme/bildirim.ts';
 import {
@@ -171,6 +172,10 @@ test('5046: ekrandaki "kapalıyken de düşer" listesi sunucunun yazdığıyla a
   assert.ok(sonuclar.length > 0);
   assert.deepEqual(turler.filter(([t, x]) => x.onaySonucu === true && (x.alanIslemler.length > 0 || turSinifi(t) !== 'bilgi')), []);
   assert.deepEqual([...ONAY_OLAYLARI].filter((t) => turSinifi(t as BildirimTuru) !== 'gorev').sort(), [...sonuclar].sort());
+});
+
+test('5046: bildirim gönderen her modülün ekranda adı vardır', () => {
+  assert.deepEqual([...new Set(BILDIRIM_TUR_ANAHTARLARI.map((t) => kaynakModulu(t)))].filter((m) => modulAdi(m) === m), []);
 });
 
 test('5046: uzun neden kesilir, kayıt adı kalır', () => {
