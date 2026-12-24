@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
+import { dosyaOzeti } from './dosya.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
 // Tesis talebi (bina, tesisat, temizlik, yemekhane); makine arızası burada değil (Arkon/bakım).
@@ -102,6 +103,15 @@ export const kontrolGrubuSemasi = z.enum(KONTROL_GRUPLARI);
 export const KONTROL_AD_EN_UZUN = 120;
 export const BELGE_NO_EN_UZUN = 60;
 
+// IDR-36: yasal kontrolün sonucu; sonuçsuz kayıt kuraldan öncekidir ya da yasal kontrol değildir.
+export const KONTROL_SONUCLARI = ['uygun', 'uygun-degil'] as const;
+export const kontrolSonucuSemasi = z.enum(KONTROL_SONUCLARI);
+// Kalem neyi bekliyor: uygun çıkan kontrolün raporunu ya da uygun çıkmayan ekipmanın yeniden kontrolünü.
+export const KONTROL_BEKLEYENLERI = ['rapor', 'uygun-degil'] as const;
+export const kontrolBekleyeniSemasi = z.enum(KONTROL_BEKLEYENLERI);
+export const RAPOR_TURLERI = ['pdf', 'jpeg', 'png', 'webp'] as const;
+export const RAPOR_AZAMI_BAYT = 20 * 1024 * 1024;
+
 const kimlik = z.number().int().positive().max(2147483647);
 const kontrolAlanlari = {
   ad: z.string().trim().min(1, 'Ad boş olamaz.').max(KONTROL_AD_EN_UZUN, `En çok ${KONTROL_AD_EN_UZUN} karakter.`),
@@ -119,7 +129,8 @@ export const kontrolEkleGovdesi = z.object({ tur: kontrolTuruSemasi, ...kontrolA
 // Tür değişmez: atık kaydı ile yasal kontrolün geçmişi karışmaz.
 export const kontrolGuncelleGovdesi = z.object({ ...beklenenSurum, ...kontrolAlanlari }).refine(siklikButun, SIKLIK_ILETISI);
 
-// IDR-13: "yapıldı" kaydı. Boş sonraki tarih sıklıktan hesaplanır; atıkta miktar ve birim zorunludur (sunucu kuralı).
+const raporDosyasi = { ozet: dosyaOzeti, dosyaAdi: z.string().trim().min(1, 'Dosya adı boş olamaz.').max(120) };
+// IDR-13: "yapıldı" kaydı. Yasal kontrolde sonuç ve belge no zorunludur, rapor sonradan da eklenir (sunucu kuralı). Boş sonraki tarih sıklıktan hesaplanır; atıkta miktar ve birim zorunludur (sunucu kuralı).
 export const yapildiGovdesi = z.object({
   ...beklenenSurum,
   yapilma: tarihSemasi,
@@ -129,7 +140,12 @@ export const yapildiGovdesi = z.object({
   miktar: ondalikMetinSemasi.nullish().transform((m) => m ?? null),
   birim: atikBirimiSemasi.nullish().transform((b) => b ?? null),
   firmaId: kimlik.nullish().transform((f) => f ?? null),
+  sonuc: kontrolSonucuSemasi.nullish().transform((s) => s ?? null),
+  rapor: z.object(raporDosyasi).nullish().transform((r) => r ?? null),
 });
+export const raporEkleGovdesi = z.object({ ...beklenenSurum, ...raporDosyasi });
+export const kontrolKaydiParametresi = z.object({ id: idParametresi.shape.id, kayitId: idParametresi.shape.id });
+export const raporParametresi = kontrolKaydiParametresi.extend({ ozet: dosyaOzeti });
 export const bitirGovdesi = z.object({ ...beklenenSurum, neden: istege(NOT_EN_UZUN) });
 
 export const kontrolSemasi = z.object({
@@ -142,6 +158,8 @@ export const kontrolSemasi = z.object({
   // Etkin kalemin bugüne göre grubu ve kalan günü (geçmişse eksi); sunucu tarihinden.
   grup: kontrolGrubuSemasi,
   kalanGun: z.number().int(),
+  // Tamamlanmayan son kayıt; varken sonraki tarih ilerlememiştir.
+  bekleyen: z.object({ kayitId: z.number().int(), neden: kontrolBekleyeniSemasi, belgeNo: z.string().nullable(), yapilma: tarihSemasi }).nullable(),
   firmaId: z.number().int().nullable(),
   firmaAd: z.string().nullable(),
   aciklama: z.string().nullable(),
@@ -149,6 +167,8 @@ export const kontrolSemasi = z.object({
   surum: surumSemasi,
 });
 export const kontrolCevabi = z.object({ kontrol: kontrolSemasi });
+// gecmise: kalemin daha yeni kontrolü var; kayıt yalnız geçmişe yazıldı, durum ve sonraki tarih değişmedi (IDR-36).
+export const yapildiCevabi = kontrolCevabi.extend({ gecmise: z.boolean() });
 export const KONTROL_EN_COK = 500;
 export const kontrollerCevabi = z.object({ kontroller: z.array(kontrolSemasi) });
 
@@ -156,7 +176,10 @@ export const kontrolKaydiSemasi = z.object({
   id: z.number().int(),
   yapilma: tarihSemasi,
   oncekiTarih: tarihSemasi,
-  sonrakiTarih: tarihSemasi,
+  // Uygun çıkmayan kontrolde boştur.
+  sonrakiTarih: tarihSemasi.nullable(),
+  sonuc: kontrolSonucuSemasi.nullable(),
+  raporlar: z.array(z.object({ ozet: dosyaOzeti, ad: z.string() })),
   belgeNo: z.string().nullable(),
   not: z.string().nullable(),
   miktar: ondalikMetinSemasi.nullable(),
@@ -512,10 +535,13 @@ export type KontrolTuru = z.output<typeof kontrolTuruSemasi>;
 export type SiklikBirimi = z.output<typeof siklikBirimiSemasi>;
 export type AtikBirimi = z.output<typeof atikBirimiSemasi>;
 export type KontrolGrubu = z.output<typeof kontrolGrubuSemasi>;
+export type KontrolSonucu = z.output<typeof kontrolSonucuSemasi>;
+export type KontrolBekleyeni = z.output<typeof kontrolBekleyeniSemasi>;
 export type KontrolEkleGovdesi = z.input<typeof kontrolEkleGovdesi>;
 export type KontrolEkleVerisi = z.output<typeof kontrolEkleGovdesi>;
 export type KontrolGuncelleGovdesi = z.input<typeof kontrolGuncelleGovdesi>;
 export type KontrolGuncelleVerisi = z.output<typeof kontrolGuncelleGovdesi>;
+export type YapildiCevabi = z.output<typeof yapildiCevabi>;
 export type YapildiGovdesi = z.input<typeof yapildiGovdesi>;
 export type YapildiVerisi = z.output<typeof yapildiGovdesi>;
 export type BitirGovdesi = z.input<typeof bitirGovdesi>;
