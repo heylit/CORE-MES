@@ -6,6 +6,7 @@ import { bolunmeAilesi, emirDurumlari, kollarinDallari, parcayiBirakanEmirler, p
 import { binde, bindenMetin, eksiKapanisPayi, etiketsizKalan, lotsuzSatirAcigi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { TeslimHam } from '../sorgular.ts';
+import { paylaraBol } from './kol-emri.ts';
 import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
 
 // 4748: teslim alınmadan sayılan parça istasyonda emrin adına lotsuz eksiye düşer; teslim alınınca lotlu satıra yazılır ve ikisi birbirini
@@ -199,9 +200,9 @@ async function kaynaktaKalan(db: Db, t: Gelen): Promise<bigint> {
   const net = (await sorgular.emrinKonumdakiNeti(db, emirler, aile, t.kaynakKonumId, t.malzemeId, t.statuId))
     .filter((n) => n.partiId === t.partiId && n.kaliteDurumu === 'serbest').reduce((x, n) => x + binde(n.miktar), 0n);
   if (net <= 0n) return 0n;
-  const otekiler = await sorgular.satirdakiOtekiNetler(db, { malzemeId: t.malzemeId, konumId: t.kaynakKonumId, partiId: t.partiId, statuId: t.statuId, emirler });
-  const durumlar = otekiler.length === 0 ? null : await emirDurumlari(db, otekiler.map((x) => x.uretimEmriId));
-  const bos = serbest - otekiler.reduce((x, n) => x + ((ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar?.get(n.uretimEmriId) ?? '') ? binde(n.net) : 0n), 0n);
+  const otekiler = [...await paylaraBol(db, await sorgular.satirdakiOtekiNetler(db, { malzemeId: t.malzemeId, konumId: t.kaynakKonumId, partiId: t.partiId, statuId: t.statuId, emirler }))];
+  const durumlar = otekiler.length === 0 ? null : await emirDurumlari(db, otekiler.map(([e]) => e));
+  const bos = serbest - otekiler.reduce((x, [e, n]) => x + ((ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar?.get(e) ?? '') ? n : 0n), 0n);
   const enAz = bos < net ? bos : net;
   return enAz > 0n ? enAz : 0n;
 }

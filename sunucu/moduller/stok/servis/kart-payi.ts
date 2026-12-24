@@ -5,6 +5,7 @@ import { bolunmeAgaclari, emirMalzemeleri, emirlerinBirlesmisKollari, emirlerinM
 import { binde, bindenMetin, emreVerilen, ihtiyacToplami, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir, refakatEtiketi, type KartKalani } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
+import { satirlariPaylaraBol } from './kol-emri.ts';
 import { emirNoDe, emirNoHaritasi } from './ortak.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 
@@ -47,14 +48,19 @@ export async function kartPaylari(db: Db, r: RefakatPartisiHam & { partiId: numb
     const paylar = sartliMi(n) ? sartli.satirda({ ...n, malzemeId: r.malzemeId, partiId: r.partiId }) : null;
     return paylar === null ? n : { ...n, net: bindenMetin(paylar.find((x) => x.uretimEmriId === n.uretimEmriId)?.pay ?? 0n) };
   });
+  const satirNo = (s: Omit<KartSatirAnahtari, 'konumTur'>): string => [s.konumId, s.statuId, s.kaliteDurumu].join(':');
+  const satirlar = new Map<string, typeof netler>();
+  for (const n of netler) satirlar.set(satirNo(n), [...satirlar.get(satirNo(n)) ?? [], n]);
+  const bolunen = await satirlariPaylaraBol(db, [...satirlar.values()]);
+  const paylar = new Map([...satirlar.keys()].map((a, i) => [a, bolunen[i]!]));
   const emirler = await kartAilesi(db, r);
   await kartsizKollariKat(db, r.partiId, emirler, [...new Set(netler.map((n) => n.uretimEmriId))]);
   return (satir, serbest) => {
     if (!kartPayliSatir(satir.konumTur, satir.statuId)) return null;
-    const buradakiler = netler.filter((n) => n.konumId === satir.konumId && n.statuId === satir.statuId && n.kaliteDurumu === satir.kaliteDurumu);
+    const a = satirNo(satir);
     return {
-      pay: kartPayi(serbest, buradakiler.map((n) => ({ kendi: emirler.has(n.uretimEmriId), net: binde(n.net) }))),
-      yolda: buradakiler.filter((n) => emirler.has(n.uretimEmriId)).reduce((t, n) => t + binde(n.yolda), 0n),
+      pay: kartPayi(serbest, [...paylar.get(a) ?? []].map(([e, net]) => ({ kendi: emirler.has(e), net }))),
+      yolda: (satirlar.get(a) ?? []).filter((n) => emirler.has(n.uretimEmriId)).reduce((t, n) => t + binde(n.yolda), 0n),
     };
   };
 }
