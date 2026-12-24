@@ -2346,7 +2346,12 @@ async function elleEksiyeDus(
 // 4719: eksik, sayımın baktığı yerlerde duran başka emrin payı kadarsa ve emrin kendi parçası başka yerde duruyorsa makineden gelen sayım
 // kaybolmaz: eksik bu emrin adına eksiye düşer. Emrin statüde kullanabileceği parça yoksa ret sürer. 4866: hammaddede yalnız ilk koşul aranır.
 async function baskaEmrinPayiKarsilar(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, tasinan: boolean): Promise<boolean> {
-  if (statuId !== null && await emrinHakki(db, malzemeId, statuId, y.uretimEmriId, eksik, async () => (await emrinStatuPayi(db, malzemeId, statuId, y.uretimEmriId)).pay) < eksik) return false;
+  // Eksiye düşerek saydığı parça hâlâ başka yerde durur ama bir daha sayılmaz: taban, payından kendi eksisi düşülerek bulunur.
+  const kalanPay = async (): Promise<bigint> => {
+    const { pay, eksi } = await emrinStatuPayi(db, malzemeId, statuId!, y.uretimEmriId);
+    return pay > eksi ? pay - eksi : 0n;
+  };
+  if (statuId !== null && await emrinHakki(db, malzemeId, statuId, y.uretimEmriId, eksik, kalanPay) < eksik) return false;
   const topla = async (baskaEmrinkiDahil: boolean): Promise<bigint> =>
     (await dusumAdaylari(db, y, malzemeId, statuId, tasinan, { baskaEmrinkiDahil })).reduce((t, k) => t + binde(k.serbest), 0n);
   return await topla(true) - await topla(false) >= eksik;
