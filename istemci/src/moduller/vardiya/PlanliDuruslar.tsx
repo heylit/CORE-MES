@@ -6,7 +6,7 @@ import type {
   PlanliDurus, PlanliDurusCevabi, PlanliDurusGovdesi, PlanliDurusKapsami, PlanliDurusListeCevabi, PlanliDurusTekrari, TakvimCevabi,
 } from '#paylasilan/sozlesme/vardiya.ts';
 import {
-  CokSatir, DurumKutusu, Dugme, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun,
+  CokSatir, DurumKutusu, Dugme, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Secim, Tablo, kayitIziSutunu, useBildirim, useListeKipi, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
@@ -145,6 +145,7 @@ function DurusFormu({ form, kapat, nedenler, merkezler }: {
 }
 
 export function PlanliDuruslarEkrani() {
+  const kip = useListeKipi();
   const [sayfa, sayfaYaz] = useState(1);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [form, formYaz] = useState<Form | null>(null);
@@ -199,13 +200,14 @@ export function PlanliDuruslarEkrani() {
 
   const sutunlar: readonly Sutun<PlanliDurus>[] = [
     { anahtar: 'baslik', baslik: 'Başlık', sirala: true, hucre: (d) => d.baslik },
+    { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (d) => (d.aktif ? <Rozet ton="tamam">Aktif</Rozet> : <Rozet ton="pasif">Pasif</Rozet>) },
     { anahtar: 'neden', baslik: 'Neden', sirala: true, hucre: (d) => nedenAdi(d.durusNedeniId) },
     { anahtar: 'hedef', baslik: 'Kapsam', hucre: hedef },
     { anahtar: 'baslangic', baslik: 'Zaman', sirala: true, hucre: zaman, kirilmaz: true },
     { anahtar: 'tekrar', baslik: 'Tekrar', sirala: true, hucre: tekrar },
-    { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (d) => (d.aktif ? <Rozet ton="tamam">Aktif</Rozet> : <Rozet ton="pasif">Pasif</Rozet>) },
+    kayitIziSutunu<PlanliDurus>((d) => d.iz),
     ...(yazabilir ? [{
-      anahtar: 'islem', baslik: 'İşlem', hucre: (d: PlanliDurus) => (
+      anahtar: 'islem', baslik: 'İşlem', sabit: 'sag' as const, hucre: (d: PlanliDurus) => (
         <span className="tc-vr-islemler">
           <Dugme simge="edit" aria-label={`${d.baslik} düzenle`} onClick={() => formYaz(formdan(d))}>Düzenle</Dugme>
           <Dugme tur="tehlike" simge="trash" aria-label={`${d.baslik} sil`} onClick={() => silinecekYaz(d)}>Sil</Dugme>
@@ -223,7 +225,7 @@ export function PlanliDuruslarEkrani() {
         </div>
         <p className="tc-vr-ipucu">Aktif planlı duruş çalışma takviminden ve günlük kapasiteden düşülür; plan ve Üretim Terminali aynı kayıtları okur. İstasyon duruşu kişinin takvimini etkilemez.</p>
         {liste.data.satirlar.length > 0 && <DurusSeridi duruslar={liste.data.satirlar} hedef={hedef} />}
-        <Tablo etiket="Planlı duruşlar" sutunlar={sutunlar} satirlar={liste.data.satirlar} satirAnahtari={(d) => d.id} bosMesaj="Planlı duruş yok"
+        <Tablo etiket="Planlı duruşlar" kip={kip} sutunlar={sutunlar} satirlar={liste.data.satirlar} satirAnahtari={(d) => d.id} bosMesaj="Planlı duruş yok"
           siralama={siralama} siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(1); }}
           mesgul={liste.isFetching} sayfalama={{ sayfa: liste.data.sayfa, sayfaBoyu: liste.data.sayfaBoyu, toplam: liste.data.toplam, degistir: sayfaYaz }} />
       </section>

@@ -5,7 +5,7 @@ import type {
   FazlaMesai, FazlaMesaiCevabi, FazlaMesaiGovdesi, FazlaMesaiKapsami, FazlaMesaiListeCevabi, TakvimCevabi, VardiyaPersoneliCevabi,
 } from '#paylasilan/sozlesme/vardiya.ts';
 import {
-  CokSatir, DurumKutusu, Dugme, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun,
+  CokSatir, DurumKutusu, Dugme, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Secim, Tablo, kayitIziSutunu, useBildirim, useListeKipi, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
@@ -155,6 +155,7 @@ function MesaiFormu({ form, kapat, takvim, personel }: { form: Form; kapat: () =
 }
 
 export function FazlaMesaiEkrani() {
+  const kip = useListeKipi();
   const takvim = useTakvim();
   const personel = usePersonel();
   const yazabilir = useYazabilir();
@@ -209,12 +210,13 @@ export function FazlaMesaiEkrani() {
   const sutunlar: readonly Sutun<FazlaMesai>[] = [
     { anahtar: 'tarih', baslik: 'Tarih', hucre: (f) => `${haftaGunuAdi(f.tarih)} ${tarihMetni(f.tarih)}`, kirilmaz: true },
     { anahtar: 'saat', baslik: 'Saat', hucre: (f) => `${f.baslangic}–${f.bitis} (${saat(f.dakika)} sa)`, kirilmaz: true },
+    { anahtar: 'durum', baslik: 'Durum', hucre: (f) => (f.iptal ? <Rozet ton="pasif">İptal</Rozet> : <Rozet ton="tamam">Planlı</Rozet>) },
     { anahtar: 'hedef', baslik: 'Kapsam', hucre: hedef },
     { anahtar: 'kisiler', baslik: 'Personel', hucre: kisiler },
     { anahtar: 'not', baslik: 'Not', hucre: (f) => f.aciklama ?? '–' },
-    { anahtar: 'durum', baslik: 'Durum', hucre: (f) => (f.iptal ? <Rozet ton="pasif">İptal</Rozet> : <Rozet ton="tamam">Planlı</Rozet>) },
+    kayitIziSutunu<FazlaMesai>((f) => f.iz),
     ...(yazabilir ? [{
-      anahtar: 'islem', baslik: 'İşlem', hucre: (f: FazlaMesai) => (f.iptal ? null : (
+      anahtar: 'islem', baslik: 'İşlem', sabit: 'sag' as const, hucre: (f: FazlaMesai) => (f.iptal ? null : (
         <span className="tc-vr-islemler">
           <Dugme simge="edit" aria-label={`${tarihMetni(f.tarih)} ${f.baslangic} düzenle`} onClick={() => formYaz(formdan(f))}>Düzenle</Dugme>
           <Dugme tur="tehlike" simge="x" aria-label={`${tarihMetni(f.tarih)} ${f.baslangic} iptal et`} onClick={() => iptalEdilecekYaz(f)}>İptal et</Dugme>
@@ -241,7 +243,7 @@ export function FazlaMesaiEkrani() {
           Fazla mesai kapsamdaki istasyonun ya da iş merkezinin takvimine eklenir; tatil ve kapalı günde de geçerlidir. Kişinin takvimine yalnız listedeyse girer.
           Plan kapasitesi bu takvimden okur. İptal edilen kayıt listede kalır, takvime girmez.
         </p>
-        <Tablo etiket="Fazla mesailer" sutunlar={sutunlar} satirlar={liste.data.fazlaMesailer} satirAnahtari={(f) => f.id} bosMesaj="Bu hafta fazla mesai yok"
+        <Tablo etiket="Fazla mesailer" kip={kip} sutunlar={sutunlar} satirlar={liste.data.fazlaMesailer} satirAnahtari={(f) => f.id} bosMesaj="Bu hafta fazla mesai yok"
           mesgul={liste.isFetching} />
       </section>
       {form !== null && <MesaiFormu form={form} kapat={() => formYaz(null)} takvim={takvim.data} personel={personel.data.personel} />}

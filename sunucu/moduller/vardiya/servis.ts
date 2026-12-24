@@ -8,6 +8,7 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { z } from 'zod';
 import { KAPSAM_DISI_ILETISI } from '#paylasilan/hata.ts';
+import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { turkceSirala } from '#paylasilan/siralama.ts';
 import type {
@@ -17,6 +18,7 @@ import type {
 import { AZAMI_TAKVIM_GUNU, takvimGunuGovdesi } from '#paylasilan/sozlesme/vardiya.ts';
 import type { planliDurusListeSorgusu } from '#paylasilan/sozlesme/vardiya.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
+import { defterIzleri } from '../denetim/disari.ts';
 import { durusNedeniGetir, durusNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { cumartesiIsGunu, departmanListesi, kisilerinCikisTarihleri, kisilerinDepartmanlari, kisilerinIzinleri, resmiTatilGunleri } from '../ik/disari.ts';
 import {
@@ -29,7 +31,7 @@ import {
   donemFarki, duzeltmeleriUygula, duzenDonemleri, duzeniPaketle, gununDuzeni, ileriAdimlar, ileriDonemlerleUzat, oncekiyleTamamla,
 } from './kurallar.ts';
 import type { Duzen, DuzenBaslangici, DuzenDonemi, DuzenFarki, DuzenVardiyasi, IleriAdim, IsGunuBagi, IsGunuKaynagi, KadroAtamasi, KadroSatiri, MatrisSatiri, SakliDuzen, TakvimGunu, VarOlanHedefler } from './kurallar.ts';
-import { kisiAdlari, kisileriListele } from '../kisiler/disari.ts';
+import { kayitIzleri, kisiAdlari, kisileriListele } from '../kisiler/disari.ts';
 import * as s from './sorgular.ts';
 
 const GECMIS = 'vardiya.gecmis-yaz';
@@ -842,6 +844,17 @@ const DURUS_KISITLARI = {
 // Arkon'un okuduğu kayıt: kaynak kimliği Arkon belgesinin kimliğidir (Arkon'dan açılmadıysa null).
 export type PlanliDurusKaydi = PlanliDurus & { kaynakKimligi: string | null };
 
+// 5047: satır yalnız son yazanı tutar. Hiç düzenlenmemiş kayıtta o kişi açandır; düzenlenmişte açan defterden okunur, defterden önce
+// açılmışsa null kalır.
+async function izler(
+  db: Db, tablo: 'vardiya_planli_durus' | 'vardiya_fazla_mesai', satirlar: readonly { id: number; surum: number; yazanId: number; yazildi: string }[],
+): Promise<KayitIzi[]> {
+  const defter = await defterIzleri(db, tablo, satirlar.map((x) => ({ id: x.id })));
+  return kayitIzleri(db, satirlar.map((x, i) => (x.surum === 1
+    ? { acanId: x.yazanId, acilis: x.yazildi, duzenleyenId: null, duzenleme: null }
+    : { acanId: defter[i]?.acanId ?? null, acilis: defter[i]?.acilis ?? null, duzenleyenId: x.yazanId, duzenleme: x.yazildi })));
+}
+
 async function duruslaraAdVer(db: Db, satirlar: readonly s.PlanliDurusSatiri[]): Promise<PlanliDurusKaydi[]> {
   const adlar = await kisiAdlari(db, [...new Set(satirlar.map((d) => d.yazanId))]);
   return satirlar.map(({ yazanId, ...d }) => ({ ...d, yazan: adlar.get(yazanId) ?? null }));
@@ -853,7 +866,11 @@ export async function planliDurusListesi(db: Db, sorgu: z.output<typeof planliDu
     ? turkceSirala(await durusNedenleriniListele(db, { yalnizAktif: false }), (n) => `${n.kod} ${n.ad}`).map((n) => n.id) : [];
   return sayfaliListe(sorgu, {
     say: () => s.planliDurusSay(db, sorgu.yalnizAktif),
-    satirlar: async (dilim) => (await duruslaraAdVer(db, await s.planliDurusSatirlari(db, sorgu.yalnizAktif, sorgu, nedenSirasi, dilim))).map(kaydiAt),
+    satirlar: async (dilim) => {
+      const satirlar = await s.planliDurusSatirlari(db, sorgu.yalnizAktif, sorgu, nedenSirasi, dilim);
+      const iz = await izler(db, 'vardiya_planli_durus', satirlar);
+      return (await duruslaraAdVer(db, satirlar)).map((d, i) => ({ ...kaydiAt(d), iz: iz[i] }));
+    },
   });
 }
 
@@ -1012,7 +1029,9 @@ export async function fazlaMesaiListesi(db: Db, baslangic: string, bitis: string
   if (bitis < baslangic) throw dogrulama('Bitiş başlangıçtan önce olamaz.', 'bitis');
   // gunFarki iki ucu da sayar: takvim okumasıyla aynı sınır.
   if (gunFarki(baslangic, bitis) > AZAMI_TAKVIM_GUNU) throw dogrulama(`Aralık en çok ${AZAMI_TAKVIM_GUNU} gün olur.`, 'bitis');
-  return mesailereAdVer(db, await s.fazlaMesailer(db, baslangic, bitis, true));
+  const satirlar = await s.fazlaMesailer(db, baslangic, bitis, true);
+  const iz = await izler(db, 'vardiya_fazla_mesai', satirlar);
+  return (await mesailereAdVer(db, satirlar)).map((f, i) => ({ ...f, iz: iz[i] }));
 }
 
 async function fazlaMesaiGetir(db: Db, id: number): Promise<FazlaMesai> {

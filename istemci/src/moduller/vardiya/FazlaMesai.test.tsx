@@ -25,6 +25,7 @@ const PERSONEL: VardiyaPersoneliCevabi = {
 const MESAI: FazlaMesai = {
   id: 5, tarih: '2026-10-15', baslangic: '17:00', bitis: '20:00', kapsam: 'is-merkezi', isMerkeziId: 10, istasyonId: null, kisiIdleri: [31],
   aciklama: 'Acil sipariş', iptal: false, dakika: 180, surum: 2, yazan: 'Deneme Planlama', yazildi: '2026-10-14T08:00:00.000Z',
+  iz: { acan: { ad: 'Örnek Açan', zaman: '2026-10-09T08:00:00.000Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-10-10T08:00:00.000Z' } },
 };
 const IPTAL: FazlaMesai = { ...MESAI, id: 6, tarih: '2026-10-16', iptal: true, kisiIdleri: [], aciklama: null };
 
@@ -56,6 +57,14 @@ function ac() {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Fazla mesai', () => {
+  it('5047: açan ve son düzenleyen satırda görünür', async () => {
+    sunucuKur(IZLEYEN);
+    ac();
+    const hucre = (await screen.findByRole('table', { name: 'Fazla mesailer' })).querySelector('td[data-baslik="Açan / düzenleyen"]');
+    expect(hucre?.textContent).toMatch(/Örnek Açan.*Örnek Düzenleyen/);
+    expect(hucre?.closest('.tc-tablo-kap')?.hasAttribute('data-kaydir'), 'geniş ekranda karta dönmez').toBe(true);
+  });
+
   it('hafta pazartesiden başlar', () => {
     expect(haftaBasi('2026-10-14')).toBe('2026-10-12');
     expect(haftaBasi('2026-10-12')).toBe('2026-10-12');
