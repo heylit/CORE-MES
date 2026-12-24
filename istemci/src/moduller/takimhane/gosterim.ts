@@ -1,6 +1,6 @@
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
-import type { APARAT_ASAMALARI, APARAT_DURUMLARI, APARAT_UYUM_DURUMLARI, IADE_DURUMLARI, LISTE_DURUMLARI, TAKIM_KONUMLARI, TAKIM_SINIFLARI, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
+import type { APARAT_ASAMALARI, APARAT_DURUMLARI, APARAT_UYUM_DURUMLARI, IADE_DURUMLARI, LISTE_DURUMLARI, TAKIM_KONUMLARI, TAKIM_SINIFLARI, EmirTakimDurumu, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 
 export type IadeDurumu = (typeof IADE_DURUMLARI)[number];
 export const IADE_SIRASI = ['saglam', 'asinmis', 'kirik'] as const satisfies readonly IadeDurumu[];
@@ -24,6 +24,13 @@ export const LISTE_DURUMU_ADI: Record<(typeof LISTE_DURUMLARI)[number], string> 
 };
 export const LISTE_DURUMU_TONU: Record<(typeof LISTE_DURUMLARI)[number], RozetTonu> = {
   rafta: 'bilgi', ayrildi: 'uyari', yolda: 'bilgi', tezgahta: 'tamam', eksik: 'hata',
+};
+
+export const EMIR_DURUMU_ADI: Record<EmirTakimDurumu, string> = {
+  'liste-yok': 'Liste girilmemiş', eksik: 'Takımı eksik', toplanacak: 'Hazırlanacak', hazirlandi: 'Hazırlandı', yolda: 'Yolda', tezgahta: 'Tezgâhta',
+};
+export const EMIR_DURUMU_TONU: Record<EmirTakimDurumu, RozetTonu> = {
+  'liste-yok': 'pasif', eksik: 'hata', toplanacak: 'uyari', hazirlandi: 'bilgi', yolda: 'bilgi', tezgahta: 'tamam',
 };
 
 export type StokDurumu = 'sifir' | 'kritik' | 'yeterli' | 'esiksiz';

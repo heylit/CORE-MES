@@ -1,4 +1,4 @@
-import { kutuphaneKalemiSemasi, type KonumDagilimi, type KutuphaneKalemi, type TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
+import { kutuphaneKalemiSemasi, type EmirTakimDurumu, type KonumDagilimi, type KutuphaneKalemi, type TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 
 // Saf iş kuralları (3613). Veritabanı ve zaman bilmez.
 export type StokDurumu = 'sifir' | 'kritik' | 'yeterli' | 'esiksiz';
@@ -125,6 +125,23 @@ export function konumdakiEmirler(olaylar: readonly { emirId: number | null; adet
 export interface ToplamaGozu { konumId: number; kod: string; adet: number }
 export interface ToplamaIstegi { kartNo: number; adet: number }
 export interface IstasyondakiAdet { tezgahta: number; yolda: number }
+// Emrin istasyonunda duran ve oraya yolda olan adet, kart başına. İstasyondan yola çıkan adet düşülür: alınana kadar bakiye kaynakta
+// durur, sayılırsa aynı takım iki istasyonda birden hazır görünür. Başka emir için yolda olan sayılmaz: o takım o emrindir.
+// Serbest olmayan teslim ne düşülür ne sayılır: duran adet de yalnız serbest olandır.
+export interface YoldakiAdet { malzemeId: number; kaynakIstasyonId: number | null; hedefIstasyonId: number | null; emirId: number | null; serbest: boolean; adet: number }
+export function istasyondakiAdetler(
+  duran: readonly { malzemeId: number; istasyonId: number; adet: number }[], yolda: readonly YoldakiAdet[], istasyonId: number, emirId: number,
+): Map<number, IstasyondakiAdet> {
+  const sonuc = new Map<number, IstasyondakiAdet>();
+  const al = (kart: number): IstasyondakiAdet => { const v = sonuc.get(kart) ?? { tezgahta: 0, yolda: 0 }; sonuc.set(kart, v); return v; };
+  for (const d of duran) if (d.istasyonId === istasyonId) al(d.malzemeId).tezgahta += d.adet;
+  for (const y of yolda) {
+    if (!y.serbest) continue;
+    if (y.kaynakIstasyonId === istasyonId) { const v = al(y.malzemeId); v.tezgahta = Math.max(0, v.tezgahta - y.adet); }
+    if (y.hedefIstasyonId === istasyonId && (y.emirId === null || y.emirId === emirId)) al(y.malzemeId).yolda += y.adet;
+  }
+  return sonuc;
+}
 export interface ToplamaSonucu { gozler: ToplamaGozu[]; eksik: number; durum: 'rafta' | 'yolda' | 'tezgahta' | 'eksik' }
 export function toplamaPlani(
   satirlar: readonly ToplamaIstegi[], gozler: ReadonlyMap<number, readonly ToplamaGozu[]>, istasyonda: ReadonlyMap<number, IstasyondakiAdet>,
@@ -149,6 +166,14 @@ export function toplamaPlani(
     const durum = istenen > 0 ? 'eksik' : secim.length > 0 ? 'rafta' : yoldan > 0 ? 'yolda' : 'tezgahta';
     return { gozler: secim, eksik: istenen, durum };
   });
+}
+
+// Emir listesindeki tek durum: en çok iş isteyen satır belirler.
+export function emirTakimDurumu(satirlar: readonly Pick<ToplamaSonucu, 'gozler' | 'eksik' | 'durum'>[], hazirlandi: boolean): EmirTakimDurumu {
+  if (satirlar.length === 0) return 'liste-yok';
+  if (satirlar.some((s) => s.eksik > 0)) return 'eksik';
+  if (satirlar.some((s) => s.gozler.length > 0)) return hazirlandi ? 'hazirlandi' : 'toplanacak';
+  return satirlar.some((s) => s.durum === 'yolda') ? 'yolda' : 'tezgahta';
 }
 
 // Tezgâha gönderim: aynı kart aynı gözden tek çıkışla gider (iki cepteki aynı takım iki teslim kaydı açmaz).
