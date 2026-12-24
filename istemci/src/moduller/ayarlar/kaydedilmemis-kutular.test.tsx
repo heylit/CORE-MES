@@ -38,6 +38,8 @@ function ac(adres: string, ekran: ReactElement) {
     return new Response(JSON.stringify(cevap ?? { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' }), { status: cevap === undefined ? 404 : 200 });
   }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // Koruma sayfanın yolunu tarayıcı adresinden okur; aynı sayfada kalan geçiş ancak böyle gerçekteki gibi denenir.
+  window.history.replaceState(null, '', adres);
   istemci.setQueryData<Kullanici>(ortakAnahtarlar.oturum, { id: 1, ad: 'Deneme', islemler: ISLEMLER });
   render(
     <QueryClientProvider client={istemci}><BildirimSaglayici>
@@ -51,7 +53,7 @@ const sekmeyeGec = (ad: string) => { fireEvent.click(screen.getByRole('tab', { n
 const maddeyeGec = (ad: string) => { fireEvent.click(screen.getByRole('button', { name: ad })); };
 const yaz = async (kutu: string | RegExp, deger: string) => { fireEvent.change(await screen.findByLabelText(kutu), { target: { value: deger } }); };
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
 
 describe('Sistem Ayarları: Kaydet isteyen her kutu ayrılırken sorulur', () => {
   const KUTULAR: readonly { ad: string; sekme: string; degistir: () => Promise<void>; yazan: string }[] = [
