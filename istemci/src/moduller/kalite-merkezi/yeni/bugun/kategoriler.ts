@@ -4,11 +4,11 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 // önce üretimi ve girişi durduran kararlar, sonra cihaz, kayıt ve hazırlık işleri.
 export const KATEGORILER = [
   { anahtar: 'ilk-parca', ad: 'İlk parça', simge: 'check' },
+  { anahtar: 'olcum', ad: 'Ölçüm', simge: 'eye' },
   { anahtar: 'hatali', ad: 'Hatalı parça', simge: 'alert' },
   { anahtar: 'gkk', ad: 'GKK', simge: 'clipboard-check' },
   { anahtar: 'kalibrasyon', ad: 'Kalibrasyon', simge: 'ruler' },
   { anahtar: 'urun-karari', ad: 'Ürün kararı', simge: 'box' },
-  { anahtar: 'olcum', ad: 'Yarım ölçüm', simge: 'eye' },
   { anahtar: 'dof', ad: 'DÖF', simge: 'wrench' },
   { anahtar: 'form', ad: 'Form onayı', simge: 'edit' },
   { anahtar: 'belge', ad: 'Belge', simge: 'tag' },

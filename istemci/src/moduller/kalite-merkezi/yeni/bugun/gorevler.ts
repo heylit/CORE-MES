@@ -49,7 +49,7 @@ export function bugunGorevleri(veri: KmVerisi, onaylayabilir: boolean, yazabilir
     const kar = i.chars ?? [];
     const olculen = kar.filter((c) => (c.olcumler ?? [c.olcum]).every(dolu)).length;
     T.push({
-      oncelik: 1, grup: 'Yarım kalan ölçümler', kategori: 'olcum', baslik: `${i.parcaNo ?? ''}: ${i.no ?? ''} ${i.tur ?? ''}`,
+      oncelik: 1, grup: 'Yarım kalan ölçümler', kategori: 'olcum', altTur: 'Yarım kaldı', baslik: `${i.parcaNo ?? ''}: ${i.no ?? ''} ${i.tur ?? ''}`,
       alt: `${String(olculen)}/${String(kar.length)} ölçüldü | ${i.muayeneci ?? ''} | ${trd(i.tarih)}`,
       eylemMetni: 'Devam et', eylem: { tur: 'yol', yol: STUDYO_YOLU },
       kayit: dolu1(i.no), parca: dolu1(i.parcaNo), lot: dolu1(i.lot), miktar: `${String(olculen)}/${String(kar.length)} ölçüldü`, kisi: dolu1(i.muayeneci), tarih: dolu1(i.tarih),
@@ -79,7 +79,7 @@ export function bugunGorevleri(veri: KmVerisi, onaylayabilir: boolean, yazabilir
     if (d.kullanimDisi) continue;
     const s = devDurumu(d);
     const ad = `${d.kod ?? ''} ${d.ad ?? ''}`;
-    const eylem: GorevEylemi = { tur: 'yol', yol: KALIBRASYON_YOLU };
+    const eylem: GorevEylemi = { tur: 'yol', yol: d.aletId === undefined ? KALIBRASYON_YOLU : `${KALIBRASYON_YOLU}?alet=${String(d.aletId)}&form=kalibrasyon` };
     if (s.ton === 'kotu') T.push({ oncelik: 1, grup: 'Ölçüm cihazları', kategori: 'kalibrasyon', altTur: 'Geçersiz', baslik: ad, alt: 'Kalibrasyonu geçersiz, ölçümde kullanılamaz', eylemMetni: 'Kalibrasyon kaydet', eylem, kayit: dolu1(d.kod), gunEtiketi: 'Geçersiz' });
     else if (s.ton === 'uyari') T.push({ oncelik: 4, grup: 'Ölçüm cihazları', kategori: 'kalibrasyon', altTur: 'Yaklaşıyor', baslik: ad, alt: `Kalibrasyona ${String(s.kalan ?? '')} gün`, eylemMetni: 'Kalibrasyon kaydet', eylem, kayit: dolu1(d.kod), ...(s.kalan === undefined || s.kalan === null ? {} : { gun: -s.kalan, gunEtiketi: `${String(s.kalan)} gün kaldı` }) });
   }

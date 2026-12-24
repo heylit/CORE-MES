@@ -166,6 +166,15 @@ export function ilkParcaSonKararlari(db: Db, uretimEmriIdler: readonly number[])
   );
 }
 
+// 4877: emrin adım başına son karar anı; adımsız eski kararda adım boştur.
+export function ilkParcaSonKararZamanlari(db: Db, uretimEmriIdler: readonly number[]): Promise<{ uretimEmriId: number; isEmriId: number | null; zaman: string }[]> {
+  return db.sorgu(
+    `SELECT uretim_emri_id AS "uretimEmriId", is_emri_id AS "isEmriId", to_json(max(zaman)) #>> '{}' AS zaman
+     FROM kalite_merkezi_ilk_parca_karari WHERE uretim_emri_id = ANY($1::int[]) GROUP BY uretim_emri_id, is_emri_id`,
+    [[...uretimEmriIdler]],
+  );
+}
+
 export function kayitGovdeleri(db: Db, koleksiyon: string, kimlikler: readonly string[]): Promise<{ kimlik: string; govde: Record<string, unknown> }[]> {
   return db.sorgu(
     'SELECT kimlik, govde FROM kalite_merkezi_belge WHERE koleksiyon = $1 AND govde IS NOT NULL AND kimlik = ANY($2::text[])',

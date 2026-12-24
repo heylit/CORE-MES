@@ -55,7 +55,7 @@ import { IZ_KOLEKSIYONU, icerikReddi, izGovdesi, izRolu, lotSikilikReddi, muayen
 import { PERIYODIK_BEKLIYOR, PERIYODIK_SONRA, RET_GEREKCESI, gerekceGerekliMi, ilkParcaOlculeriBirlesik } from './ilk-parca-olcusu/kurallar.ts';
 import { adimKapilari, emrinSonOlcumu, ilkParcaOlculeri, olcusuzOnayKipi, onayaIzin } from './ilk-parca-olcusu/servis.ts';
 import { ilkParcaNumuneleriniKapat, ilkParcaNumuneleriniKilitle } from './olcum-isleri/servis.ts';
-import { OLCUMLER_DEGISTI, goruntuEskiMi } from './olcum-isleri/kurallar.ts';
+import { IS_BITTI, OLCUMLER_DEGISTI, goruntuEskiMi } from './olcum-isleri/kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import { eskiTipDurumlar } from './tedarikci-degerlendirmesi/servis.ts';
 
@@ -483,6 +483,8 @@ export async function ilkParcaKarari(
   // 4901: ölçü ve kapılar emir kilidinden sonra okunur. Bekleyen yoksa (karar az önce verildi) ölçü sorulmaz ve dönem başlamaz.
   const bekleyen = await kararBekleyenAdimlariKilitle(db, uretimEmriId, isEmriId);
   if (bekleyen.length === 0) {
+    // Bekleyen parçayı listede görüp karar veren kişiden önce başkası bitirdi; ikinci karar yazılmaz.
+    if (gorulenOlcumId !== undefined) throw cakisma(IS_BITTI);
     const { adet } = await kararliSayimiSonuclandir(db, kisiId, uretimEmriId, karar, isEmriId);
     await sorgular.ilkParcaKarariYaz(db, { uretimEmriId, karar, adet, kisiId, isEmriId, gerekce, olcu: null });
     await ilkParcaNumuneleriniKapat(db, { numuneler, karar, gerekce, kisiId });

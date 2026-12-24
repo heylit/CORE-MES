@@ -63,6 +63,8 @@ export interface Cihaz extends KmKayit {
   kod?: string; ad?: string; tip?: string; marka?: string; seri?: string; lokasyon?: string; aralik?: string; cozunurluk?: string;
   sonKal?: string; periyot?: number | null; periyotGerekce?: string; lab?: string; izlenebilirlik?: string; sertifika?: string;
   kullanimDisi?: boolean; gecmis?: KalibrasyonGecmisi[]; periyotGun?: number | null;
+  // Ölçü aletinin kendi kaydı; aletle eşleşmeyen eski cihazda yoktur.
+  aletId?: number;
   // Kalibrasyonun sunucuda hesapladığı durum (329 a); yoksa kural istemcide koşar.
   kalibrasyonDurumu?: string; kalibrasyonVadesi?: string | null; kalibrasyonKalanGun?: number | null;
 }

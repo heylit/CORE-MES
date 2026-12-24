@@ -432,6 +432,7 @@ export type KmOlcumVerisi = z.output<typeof kmOlcumGovdesi>;
 export type KmNumune = z.output<typeof kmNumune>;
 export type KmNumunelerCevabi = z.output<typeof kmNumunelerCevabi>;
 export type KmNumuneKarari = (typeof KM_NUMUNE_KARARLARI)[number];
+export type KmNumuneCevabi = z.output<typeof kmNumuneCevabi>;
 export type KmNumuneIsteGovdesi = z.input<typeof kmNumuneIsteGovdesi>;
 export type KmNumuneIstegi = z.output<typeof kmNumuneIsteGovdesi>;
 export type KmNumuneKarariGovdesi = z.input<typeof kmNumuneKarariGovdesi>;

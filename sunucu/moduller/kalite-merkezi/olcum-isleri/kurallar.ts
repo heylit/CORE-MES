@@ -12,13 +12,15 @@ export function ilkParcaNumunesiMi(n: Pick<AcikNumune, 'id' | 'neden'>, istekler
 }
 
 // Onaylı kapanışı tamamlanan ya da iptal edilen emre ölçü ve karar yazılmaz; işi listede tutmak onu kapatılamaz yapardı. İlk parça kararı
-// numunesini kapatmadan önceki kayıtlarda numune kararsız kalmıştır: terminal isteği kapanmış ve sonrasında ilk parça kararı verilmişse iş bitmiştir.
+// numunesini kapatmadan önceki kayıtlarda ilk parça numunesi kararsız kalmıştır: terminal isteği kapanmış ve sonrasında kendi adımının (ya da
+// adımsız) kararı verilmişse iş bitmiştir. Başka numune ve başka adım bundan etkilenmez.
+export interface IlkParcaKararAni { uretimEmriId: number; opNo: number | null; zaman: string }
 export function olcumIsiMi(
-  n: AcikNumune, g: { emirDurumu: string | undefined; kapanisTamam: boolean; istekler: ReadonlyMap<number, boolean>; sonIlkParcaKarari: string | undefined },
+  n: AcikNumune, g: { emirDurumu: string | undefined; kapanisTamam: boolean; istekler: ReadonlyMap<number, boolean>; kararlar: readonly IlkParcaKararAni[] },
 ): boolean {
   if (g.emirDurumu === undefined || g.emirDurumu === 'iptal' || g.kapanisTamam) return false;
-  if (g.istekler.has(n.id)) return true;
-  return g.sonIlkParcaKarari === undefined || Date.parse(g.sonIlkParcaKarari) < Date.parse(n.istendi);
+  if (g.istekler.has(n.id) || n.neden !== ILK_PARCA_NEDENI) return true;
+  return !g.kararlar.some((k) => k.uretimEmriId === n.uretimEmriId && (k.opNo === null || k.opNo === n.opNo) && Date.parse(k.zaman) >= Date.parse(n.istendi));
 }
 
 // Karar yalnız kendi adımının ilk parça numunesini kapatır; adımsız karar emrin bütün adımlarınındır.

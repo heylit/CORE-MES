@@ -3,13 +3,13 @@ import { bulunamadi } from '#cekirdek/hata.ts';
 import type { KmIlkParcaOlculeriCevabi, KmIsOlcusu, KmOlcumIsi, KmOlcumIsiCevabi, KmOlcumIsleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { isEmriOzeti, kapanisSonuclari, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
+import { isEmriOzeti, isEmriOzetleri, kapanisSonuclari, uretimEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import { enYeni, ilkParcaSatirlari } from '../ilk-parca-olcusu/kurallar.ts';
 import { ilkParcaGirdileri } from '../ilk-parca-olcusu/servis.ts';
 import { STUDYO_ILETILER, sonOlcumler } from '../kurallar.ts';
-import { etkinBalonlar, ilkParcaSonKararlari, numuneKarariYaz } from '../sorgular.ts';
+import { etkinBalonlar, ilkParcaSonKararZamanlari, numuneKarariYaz } from '../sorgular.ts';
 import { numuneOku, numuneleriOku } from '../studyo.ts';
-import { type AcikNumune, IS_BITTI, ilkParcaNumunesiMi, kapanisNotu, kararinKapattiklari, olcumIsiMi } from './kurallar.ts';
+import { type AcikNumune, ILK_PARCA_NEDENI, type IlkParcaKararAni, IS_BITTI, ilkParcaNumunesiMi, kapanisNotu, kararinKapattiklari, olcumIsiMi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 const LISTE_SINIRI = 200;
@@ -22,15 +22,27 @@ export const acikIstekCozucusuKaydet = (c: AcikIstekCozucusu | null): void => { 
 const acikIstekler = async (db: Db): Promise<Map<number, boolean>> =>
   new Map((await istekCozucusu?.(db) ?? []).map((i): [number, boolean] => [i.numuneId, i.ilkParca]));
 
+// Adımı silinmiş karar hangi numuneyi bitirdiğini söylemez; sayılmaz, numune listede kalır.
+async function kararAnlari(db: Db, emirIdleri: readonly number[]): Promise<IlkParcaKararAni[]> {
+  if (emirIdleri.length === 0) return [];
+  const satirlar = await ilkParcaSonKararZamanlari(db, [...new Set(emirIdleri)]);
+  const adimlar = await isEmriOzetleri(db, satirlar.flatMap((k) => k.isEmriId ?? []));
+  return satirlar.flatMap(({ isEmriId, ...k }): IlkParcaKararAni[] => {
+    if (isEmriId === null) return [{ ...k, opNo: null }];
+    const adim = adimlar.get(isEmriId);
+    return adim === undefined ? [] : [{ ...k, opNo: adim.opNo }];
+  });
+}
+
 async function acikIsler(db: Db, acik: readonly AcikNumune[]): Promise<KmOlcumIsi[]> {
   if (acik.length === 0) return [];
   const emirIdleri = [...new Set(acik.map((n) => n.uretimEmriId))];
   const istekler = await acikIstekler(db);
   const emirler = await uretimEmriOzetleri(db, emirIdleri);
   const kapanislar = await kapanisSonuclari(db, emirIdleri);
-  const kararlar = new Map((await ilkParcaSonKararlari(db, [...new Set(acik.filter((n) => !istekler.has(n.id)).map((n) => n.uretimEmriId))])).map((k) => [k.uretimEmriId, k.zaman]));
+  const kararlar = await kararAnlari(db, acik.filter((n) => !istekler.has(n.id) && n.neden === ILK_PARCA_NEDENI).map((n) => n.uretimEmriId));
   const kalan = acik.filter((n) => olcumIsiMi(n, {
-    emirDurumu: emirler.get(n.uretimEmriId)?.durum, kapanisTamam: kapanislar.get(n.uretimEmriId) != null, istekler, sonIlkParcaKarari: kararlar.get(n.uretimEmriId),
+    emirDurumu: emirler.get(n.uretimEmriId)?.durum, kapanisTamam: kapanislar.get(n.uretimEmriId) != null, istekler, kararlar,
   })).sort((a, b) => a.id - b.id).slice(0, LISTE_SINIRI);
   const parcalar = await malzemeOzetleri(db, [...new Set(kalan.flatMap((n) => emirler.get(n.uretimEmriId)?.malzemeNo ?? []))]);
   const neden = new Map(kalan.map((n) => [n.id, n]));

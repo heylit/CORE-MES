@@ -71,7 +71,7 @@ describe('4901 ilk parça ölçü durumu', () => {
   });
 
   test('onay engeli: ayarın üç değeri; Durdurur plansız işte gerekçeyle geçirir, yoksa iş sonsuza dek beklerdi', () => {
-    const o = (durum: 'tam' | 'eksik' | 'sinirDisi' | 'plansiz') => ({ durum, beklenen: 3, girilen: 2, sinirDisi: durum === 'sinirDisi' ? 1 : 0, olcenler: [] });
+    const o = (durum: 'tam' | 'eksik' | 'sinirDisi' | 'plansiz') => ({ durum, beklenen: 3, girilen: 2, sinirDisi: durum === 'sinirDisi' ? 1 : 0, olcenler: [], sonOlcumId: null });
     const tur = (d: Parameters<typeof o>[0], kip: 'durdur' | 'sor' | 'gec', gerekce: string | null) => onayEngeli(o(d), kip, gerekce)?.tur ?? null;
     for (const kip of ['durdur', 'sor', 'gec'] as const) assert.equal(tur('tam', kip, null), null);
     for (const d of ['eksik', 'sinirDisi', 'plansiz'] as const) {
