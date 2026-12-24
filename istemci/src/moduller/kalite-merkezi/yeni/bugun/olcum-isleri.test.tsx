@@ -335,8 +335,8 @@ describe('ilk parça paneli', () => {
     await waitFor(() => { expect(giden('/olcumler/yaz')).toHaveLength(2); });
     expect(giden('/numuneler/iste')).toEqual([{ uretimEmriId: 7, opNo: 20, balonlar: [101, 102], neden: 'İlk parça' }]);
     expect(giden('/olcumler/yaz')).toEqual([
-      { uretimEmriId: 7, numuneId: 55, olcumler: [{ balonId: 101, deger: '10.01' }] },
-      { uretimEmriId: 7, numuneId: 55, olcumler: [{ balonId: 102, deger: '10.02' }] },
+      { uretimEmriId: 7, isEmriId: 70, numuneId: 55, olcumler: [{ balonId: 101, deger: '10.01' }] },
+      { uretimEmriId: 7, isEmriId: 70, numuneId: 55, olcumler: [{ balonId: 102, deger: '10.02' }] },
     ]);
   });
 
@@ -356,6 +356,6 @@ describe('ilk parça paneli', () => {
     expect(yazilan()).toEqual([]);
     v.iste = async () => Promise.resolve(json(200, { numune: { id: 56 } }));
     fireEvent.click(p.getByRole('button', { name: 'Yeniden kaydet' }));
-    await waitFor(() => { expect(yazilan()).toEqual([{ uretimEmriId: 7, numuneId: 56, olcumler: [{ balonId: 101, deger: '10.01' }] }]); });
+    await waitFor(() => { expect(yazilan()).toEqual([{ uretimEmriId: 7, isEmriId: 70, numuneId: 56, olcumler: [{ balonId: 101, deger: '10.01' }] }]); });
   });
 });

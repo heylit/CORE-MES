@@ -176,10 +176,10 @@ describe('plan (gerçek PostgreSQL): ileri tarihli vardiya düzeni (4931)', () =
 
   test('K-4: bekleyen değişiklikle kurulup canlıya alınan planda her yer açık saatte başlar ve açık dakikası işin süresidir', async () => {
     await ileri(2, YENI_GECE(), ...hafta(merkez, gc), { tur: 'kisi', hedef: kisi, deger: gc }, ...hafta(elMerkezi, gd, gc));
-    // Tezgâhta üç iş 3 günü, kişide iki iş 2 günü aşar: ikisi de değişim gününü keser.
+    // Değişime kadar açık süre test gece yarısı başlayınca en uzundur: tezgâhta 2220, kişide 960 dk. Tezgâhta son iş, kişide iki iş de aşar.
     const sure = new Map<number, number>();
     for (const dk of [90, 120, 100]) sure.set(await isAc({ tur: 'makine', id: makine }, dk), dk * 10);
-    for (const dk of [60, 75]) sure.set(await isAc({ tur: 'istasyon', id: elIstasyonu }, dk), dk * 10);
+    for (const dk of [100, 110]) sure.set(await isAc({ tur: 'istasyon', id: elIstasyonu }, dk), dk * 10);
     const calismaSurumu = await planKur();
     await o.tamam(o.c.planlama, 'POST', '/plan/planlama-calismasi/canliya-al', { ad: 'Dönemli', calismaSurumu, dortSaatGerekcesi: 'Deneme gerekçesi' });
     const p = await o.planOku();
