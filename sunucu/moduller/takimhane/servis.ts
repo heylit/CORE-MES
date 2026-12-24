@@ -14,7 +14,7 @@ import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { cncKimligiBagla, cncKimlikliMalzemeler, malzemeAra, takimKartiAc } from '../malzemeler/disari.ts';
 import {
   aktifRafGozleri, alandakiTakimlar, alanTeslimOlaylari, emirAparatCikislari, kartHareketleri, takimAcilisi, takimCikisi, takimEsikleri, takimGozleri, takimGozTuru,
-  takimIadesi, takimKonumTurToplamlari,
+  kullanilabilirRafAdetleri, takimIadesi, takimKonumTurToplamlari,
   takimSayimi, takimTopluDenetle, takimTopluYaz,
 } from '../stok/disari.ts';
 import { acikEmir, acikEmirler, emirDurumlari, emirNolari } from '../uretim-emirleri/disari.ts';
@@ -94,6 +94,28 @@ export async function takimlar(db: Db, metin: string | null): Promise<TakimSatir
       omurYuzde: k.kutuphaneKimligi === null ? null : omur.get(k.kutuphaneKimligi) ?? null,
     };
   });
+}
+
+interface OnerilecekTakim {
+  kod: string; ad: string; sinif: 'matkap' | 'freze'; capMm: number; kesiciSayisi: number | null; malzemeGruplari: string[]; yenidenBilenir: boolean; raf: number;
+}
+// Proses'in takım önerisi (4409): aktif matkap ve freze kartları. Sınıfı ya da çapı yazılmamış kart önerilemez, sayısı döner.
+export async function onerilecekTakimlar(db: Db): Promise<{ takimlar: OnerilecekTakim[]; olcusuz: number }> {
+  const kartlar = (await takimKartlari(db, null)).filter((k) => k.durum === 'aktif');
+  const ozellikler = new Map((await sorgular.ozellikler(db, kartlar.map((k) => k.id))).map((o) => [o.kartNo, o]));
+  const secilen: (Omit<OnerilecekTakim, 'raf'> & { id: number })[] = [];
+  let olcusuz = 0;
+  for (const k of kartlar) {
+    const o = ozellikler.get(k.id);
+    if (o !== undefined && o.sinif !== 'matkap' && o.sinif !== 'freze') continue;
+    if (o === undefined || o.capMm === null) { olcusuz += 1; continue; }
+    secilen.push({
+      id: k.id, kod: k.kod, ad: k.ad, sinif: o.sinif as OnerilecekTakim['sinif'], capMm: Number(o.capMm), kesiciSayisi: o.kesiciSayisi,
+      malzemeGruplari: o.malzemeGruplari, yenidenBilenir: o.yenidenBilenir,
+    });
+  }
+  const raf = new Map((await kullanilabilirRafAdetleri(db, secilen.map((s) => s.id))).map((r) => [r.malzemeId, tamSayi(r.miktar)]));
+  return { takimlar: secilen.map(({ id, ...t }) => ({ ...t, raf: raf.get(id) ?? 0 })), olcusuz };
 }
 
 export async function ozet(db: Db): Promise<TakimhaneOzeti> {

@@ -28,6 +28,13 @@ export const istasyonPasif = (istasyon: PlanlanamamaHedefi) => yerlesmemeNedeni(
 export const makineYok = (istasyon: PlanlanamamaHedefi) => yerlesmemeNedeni('makine-yok', `${istasyon.ad} istasyonunda aktif makine yok.`, istasyon);
 export const yetkinKisiYok = (istasyon: PlanlanamamaHedefi) =>
   yerlesmemeNedeni('yetkin-kisi-yok', `${istasyon.ad} insanlı istasyonunda yetkin kişi tanımlı değil.`, istasyon);
+// 4869, 4880: önceki adım sürüyor ama bitişi bilinmiyor (kaynağının vardiyası, süresi ya da kaynağı eksik); ardıl bekler.
+export type SurenEksigi = 'makine' | 'kisi' | 'sure' | 'kaynak';
+const SUREN_EKSIGI: Record<SurenEksigi, string> = {
+  makine: 'vardiyası tanımsız tezgâhta', kisi: 'vardiyası seçilmemiş kişide', sure: 'işlem süresi girilmeden', kaynak: 'tezgâhı ya da kişisi seçilmeden',
+};
+export const surenOncul = (adim: string, eksik: SurenEksigi = 'makine') =>
+  yerlesmemeNedeni('oncul', `Önceki adım (${adim}) ${SUREN_EKSIGI[eksik]} sürüyor; bitişi bilinmediği için bekliyor.`);
 export const istasyonKisiVardiyasiz = (istasyon: PlanlanamamaHedefi) =>
   yerlesmemeNedeni('kisi-vardiyasiz', `${istasyon.ad} istasyonundaki yetkin kişilerin hiçbirinin vardiyası seçilmemiş.`, istasyon);
 // B-2482-33: adımda insanlı istasyonun makinesi seçili; motor o makineye istasyonun vardiyalı yetkin kişisini ister. Düzeltme kişidedir

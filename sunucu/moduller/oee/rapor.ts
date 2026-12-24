@@ -5,7 +5,7 @@ import type { RaporCevabi, RaporOlcusu, RaporSorgusu } from '#paylasilan/sozlesm
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
 import { hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { istasyonSayimAnlari } from '../uretim-emirleri/disari.ts';
-import { calismaTakvimleri, vardiyaTanimlari } from '../vardiya/disari.ts';
+import { calismaTakvimleri, gunlerinVardiyaTanimlari, vardiyaTanimlari } from '../vardiya/disari.ts';
 import {
   aralikBirlestir, aralikKesisimi, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, topla, vardiyadakiSayimlar, vardiyaPencereleri,
 } from './kurallar.ts';
@@ -16,6 +16,17 @@ const GUN_MS = 86_400_000;
 const RED_ADI = 'Kalite reddi';
 const NEDENSIZ = 'Nedeni girilmemiş';
 
+// Süzülen vardiyanın aralıktaki pencereleri, her gün o günün saatleriyle. Vardiya bugünkü ya da aralıktaki adıyla bulunur, kimliğiyle izlenir:
+// adı değişen ya da bugün kapatılan vardiyanın geçmişi de okunur.
+async function vardiyaninPencereleri(db: Db, ad: string, gunBaslari: readonly number[], bas: number, bit: number): Promise<Aralik[]> {
+  const gunler = await gunlerinVardiyaTanimlari(db, gunBaslari.map((g) => tesisGunu(g)));
+  const adaylar = [...(await vardiyaTanimlari(db)), ...[...gunler.values()].flat()].filter((v) => v.aktif && v.ad === ad);
+  if (adaylar.length === 0) throw dogrulama('Vardiya bulunamadı.', 'vardiya');
+  const kimlikler = new Set(adaylar.map((v) => v.id));
+  return aralikBirlestir(gunBaslari.flatMap((g) => gunler.get(tesisGunu(g))!
+    .filter((v) => v.aktif && kimlikler.has(v.id)).flatMap((v) => vardiyaPencereleri(v, [g], bas, bit))));
+}
+
 // Raporlar (4717): oran, süre ve adet OEE ile aynı okumadan ve aynı kurallardan; aralık ve gün satırları tek okumada. Maliyet okunmaz.
 export async function rapor(db: Db, kullanici: Kullanici, sorgu: RaporSorgusu, simdi = Date.now()): Promise<RaporCevabi> {
   // Gelmemiş saat planlı süreye girmez.
@@ -25,9 +36,7 @@ export async function rapor(db: Db, kullanici: Kullanici, sorgu: RaporSorgusu, s
   // Önceki gün de okunur: aralığa taşan gece vardiyası ve aralık başında biten vardiya (OE-17) ancak öyle görülür.
   const gunBaslari: number[] = [];
   for (let g = tesisGunBasi(tesisGunu(bas - GUN_MS)); g <= bit; g += GUN_MS) gunBaslari.push(g);
-  const vardiyalar = sorgu.vardiya === undefined ? null : (await vardiyaTanimlari(db)).filter((v) => v.aktif && v.ad === sorgu.vardiya);
-  if (vardiyalar?.length === 0) throw dogrulama('Vardiya bulunamadı.', 'vardiya');
-  const vardiya = vardiyalar === null ? null : aralikBirlestir(vardiyalar.flatMap((v) => vardiyaPencereleri(v, gunBaslari, bas, bit)));
+  const vardiya = sorgu.vardiya === undefined ? null : await vardiyaninPencereleri(db, sorgu.vardiya, gunBaslari, bas, bit);
 
   const okuma = await makineleriOku(db, kullanici, bas, bit);
   const merkezKodu = new Map(okuma.merkezler.map((m) => [m.id, m.kod]));

@@ -40,11 +40,27 @@ function sonucKlasoruOku(env: Ortamlar, depoKoku: string): string {
   return klasor;
 }
 
-export function robotAyariOku(env: Ortamlar, depoKoku: string): RobotAyari {
+const YEREL_ADRESLER = ['127.0.0.1', 'localhost', '::1'];
+
+// Sunucu açılmadan ve veritabanına bağlanmadan önce sorulur: robot yalnız bu makinedeki, canlı olmayan veritabanına yazar.
+export function kosuEngeli(env: Ortamlar): void {
   const ortam = env['TMIV2_ORTAM']?.trim();
   if (ortam === undefined || ortam === '' || ortam === 'canli') {
     throw new Error('Test robotu yalnız canlı olmayan ortamda koşar (TMIV2_ORTAM gelistirme ya da test olmalı).');
   }
+  const adres = env['TMIV2_PG_HOST']?.trim();
+  if (adres !== undefined && adres !== '' && !YEREL_ADRESLER.includes(adres)) {
+    throw new Error(`Test robotu yalnız bu makinedeki veritabanıyla koşar; TMIV2_PG_HOST ${adres}.`);
+  }
+  // Asıl kurulumun veritabanı `tmiv2` adını taşır: ortam değeri yanlış yazılsa bile robot ona yazmaz.
+  const ad = env['TMIV2_PG_DATABASE']?.trim() ?? '';
+  if (!/^tmiv2_[a-z0-9_]+$/.test(ad)) {
+    throw new Error(`Test robotu yalnız kendi veritabanında koşar; TMIV2_PG_DATABASE tmiv2_<ek> olmalı (tmiv2_robot gibi): "${ad}".`);
+  }
+}
+
+export function robotAyariOku(env: Ortamlar, depoKoku: string): RobotAyari {
+  kosuEngeli(env);
   const kipHam = env['TMIV2_ROBOT_MODEL']?.trim() || 'kapali';
   const kip = MODEL_KIPLERI.find((k) => k === kipHam);
   if (kip === undefined) throw new Error(`TMIV2_ROBOT_MODEL geçersiz: "${kipHam}" (${MODEL_KIPLERI.join(' | ')})`);

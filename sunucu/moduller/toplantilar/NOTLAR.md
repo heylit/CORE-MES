@@ -24,7 +24,7 @@
 - Şablon `devir-teslim` (Vardiya Devir-Teslim, 10 dk, tür üretim); göç yok: şablon kısıtı bu kodu dilim 1 göçünden beri kabul eder.
 - Girdiler: önceki açık aksiyonlar (aynı şablon), devreden vardiyanın duruşları, kalite. Devreden vardiya TOP-16: toplantı başlangıcına
   en yakın vardiya bitişi, en çok 2 saat uzakta; bulunamazsa blok "Devreden vardiya bulunamadı" der, aralık uydurulmaz.
-  Vardiya tanımları `vardiya/disari.ts` `vardiyaTanimlari`; blok `oee.oku` ister (yeni işlem yok). Cevaptaki `gun` toplantı günüdür.
+  Vardiya tanımları `vardiya/disari.ts` `gunlerinVardiyaTanimlari` (vardiya başladığı günün düzeniyle; 4888); blok `oee.oku` ister (yeni işlem yok). Cevaptaki `gun` toplantı günüdür.
 - Dilime girmeyen: yarım kalan işler ve şu an duran tezgah blokları, hazırlık şablonu (dilim 3, 3863), Yeni toplantı menüsünde şablon listesi, listede şablon süzgeci.
 
 ## 3842 a dilim 3 (kart 3863)

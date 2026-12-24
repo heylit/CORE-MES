@@ -18,6 +18,9 @@ import { SABIT_HURDA_KODLARI } from '../durus-nedenleri/disari.ts';
 // Rol retlerinde modül adı geçmez: Üretim Terminali'ndeki operatör "Üretim Hazırlık rolünüz" sözünü kendi rolünün adı sanar (G1).
 export const ILETILER = {
   rolYok: 'Üretim için rolünüz yok.',
+  cagriIletisiMetni: 'Çağrı mesajı boş ya da 200 karakterden uzun olamaz.',
+  cagriAlicisiYok: 'Bu ekipte bildirim alacak kişi yok; başka yoldan haber verin.',
+  cagriIletisiKapali: 'Çağrı kapanmış ya da bulunamadı; mesaj gönderilmedi.',
   cihazBagiYetkisi: 'Cihazı istasyona ve makineye yalnız istasyon yönetimi yetkisi olan bağlar.',
   cihazIstasyonuYok: 'Bu istasyon bulunamadı.',
   cihazMakinesiYok: 'Bu makine seçilen istasyonda değil.',
@@ -169,11 +172,11 @@ const YALNIZ_YONETICI: readonly ArkonRolu[] = ['admin'];
 
 // Okuma: depoyu bugün okuyan ekranların rolleri (arkon/web/src/app: bakim-raporlar.ts MaintApp ve raporlar, pano-planlama.ts pano;
 // kalite.ts kalibrasyon uyarısı; hazirlik.ts ve cizim-studyosu.ts çizimler). Paket, sonuç, numune isteği, planlı duruş, malzeme isteği ve
-// kv ayarlarını operatör ekranı ve açılış da okur: herkese açıktır. gauges açılışta herkesçe istenir ama yalnız kalite ekranı kullanır
-// (ortak-ayarlar.ts:145 hatayı yutar). Tablo yazma tablosu gibi tabandır: kv/perms genişletse de sunucu bununla sınırlar.
+// kv ayarlarını operatör ekranı ve açılış da okur: herkese açıktır. gauges'u operatör kendi ölçüsünü aletle kaydetmek için okur (4904);
+// ona yalnız seçebileceği aletler sınırlı alanla gider (operatorAleti). Tablo yazma tablosu gibi tabandır: kv/perms genişletse de sunucu bununla sınırlar.
 const DEPO_OKUYUCULARI: Readonly<Partial<Record<ArkonDeposu, readonly ArkonRolu[]>>> = {
   maint: ['admin', 'plan', 'prep', 'quality', 'maint', 'lead'],
-  gauges: ['admin', 'plan', 'prep', 'quality', 'lead'],
+  gauges: ['admin', 'plan', 'prep', 'quality', 'lead', 'operator'],
   draws: ['admin', 'plan', 'prep'],
 };
 
@@ -1797,6 +1800,28 @@ export function cagriBildirimi(govde: Readonly<Record<string, unknown>>): CagriB
   return yer === null ? null : { ekip, yer, not: metin(note), cagriKimligi: callId };
 }
 
+// 4876: açık çağrıya operatörün iletisi: ayrı kayıt (phase 'msg') ya da kapanışın notu (tek kayıt olduğu için kapanışla yarışmaz). Ekip ve yer
+// istemciden değil açılış kaydından gelir. Kapanmış ya da vardiyadan eski çağrının alıcısı kalmamıştır; ileti sessiz kaybolmasın diye reddedilir.
+export const AZAMI_CAGRI_ILETISI = 200;
+const CAGRI_ILETISI_OMRU_MS = 12 * 3_600_000;
+export interface CagriAsamasi { cid: string | null; asama: string | null; kisiId: number; zaman: Date; govde: Readonly<Record<string, unknown>> }
+export interface CagriIletisi { cagri: CagriBildirimi; metin: string; ustlenenler: number[]; bildirilir: boolean; kapandi: boolean; acilis: Readonly<Record<string, unknown>> }
+export const cagriIletisiMi = (govde: Readonly<Record<string, unknown>>): boolean =>
+  govde['phase'] === 'msg' || (govde['phase'] === 'done' && typeof govde['note'] === 'string' && govde['note'].trim() !== '');
+export function cagriIletisi(govde: Readonly<Record<string, unknown>>, asamalar: readonly CagriAsamasi[], simdi: number): CagriIletisi | { ret: 'cagriIletisiMetni' | 'cagriIletisiKapali' } {
+  const metin = typeof govde['note'] === 'string' ? govde['note'].trim() : '';
+  if (metin === '' || metin.length > AZAMI_CAGRI_ILETISI) return { ret: 'cagriIletisiMetni' };
+  const oncekiler = asamalar.filter((a) => a.cid !== govde['cid']);
+  const acilis = oncekiler.find((a) => a.asama === 'open');
+  const cagri = acilis === undefined ? null : cagriBildirimi(acilis.govde);
+  if (acilis === undefined || cagri === null || simdi - acilis.zaman.getTime() >= CAGRI_ILETISI_OMRU_MS || oncekiler.some((a) => a.asama === 'done' || a.asama === 'cancel')) {
+    return { ret: 'cagriIletisiKapali' };
+  }
+  const ustlenenler = [...new Set(oncekiler.filter((a) => a.asama === 'ack').map((a) => a.kisiId))];
+  // Bilgi iletisi ("bekliyorum") üstlenen yokken bütün ekibe acil bildirim açmaz; kayıtta ve bantta kalır.
+  return { cagri, metin, ustlenenler, bildirilir: ustlenenler.length > 0 || govde['sessiz'] !== true, kapandi: govde['phase'] === 'done', acilis: acilis.govde };
+}
+
 export const KONUMLU_KAYITLAR: ReadonlySet<ArkonKayitTuru> = new Set<ArkonKayitTuru>(['events', 'counts', 'meas', 'calls']);
 
 // Sonuç belgesinin (results) iş merkezi kendi gövdesinde değil, aynı kimlikli paketin istasyonundadır.
@@ -2803,6 +2828,15 @@ export function arkonAletleri(aletler: readonly TmiAleti[]): Record<string, unkn
       ...(k.sertifikaNo === null ? {} : { cert: k.sertifikaNo }), ...(k.aciklama === null ? {} : { note: k.aciklama }),
     })),
   }));
+}
+
+// 4904: operatöre yalnız ölçümde seçebileceği alet gider: kullanımda ve kalibrasyonu geçerli (istemcide ortak/cizim/cekirdek/olcum-aleti.ts
+// aletGecerliMi). Kalibrasyon geçmişi, sertifika, kişi, yer ve ad gitmez. Seçemeyeceği alet için null.
+export function operatorAleti(alet: unknown, simdi: number): Record<string, unknown> | null {
+  const son = alanOku(alet, 'last');
+  const periyot = alanOku(alet, 'interval');
+  if (alanOku(alet, 'status') === 'out' || typeof son !== 'number' || typeof periyot !== 'number' || son + periyot * 86_400_000 < simdi) return null;
+  return { id: alanOku(alet, 'id'), no: alanOku(alet, 'no'), type: alanOku(alet, 'type'), interval: periyot, last: son, status: 'ok' };
 }
 
 // Rol panosu sayıları Arkon ekranlarının kendi süzgeçleridir: Hazırlık'ta yayına girmemiş paket (taslak ya da incelemede, hazirlik.ts PSTAT),

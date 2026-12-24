@@ -87,6 +87,7 @@ export const uclar: Uc[] = [
   }),
   uc({
     yontem: 'POST',
+    kilitlenmedeYinele: true,
     yol: '/kalite-merkezi/kayitlar/:koleksiyon/:kimlik/yaz',
     yetki: 'kalite-merkezi.yaz',
     parametre: kmBelgeParametresi,
@@ -99,6 +100,7 @@ export const uclar: Uc[] = [
   }),
   uc({
     yontem: 'POST',
+    kilitlenmedeYinele: true,
     yol: '/kalite-merkezi/kayitlar/:koleksiyon/:kimlik/onayla',
     yetki: 'kalite-merkezi.onayla',
     parametre: kmBelgeParametresi,
@@ -443,6 +445,7 @@ export const uclar: Uc[] = [
   // 3809: fason dönüşünün GKK'sı (adet bazında, parça parça) ve kaynağında muayene onayı; giriş kontrolüyle aynı yetki.
   uc({
     yontem: 'POST',
+    kilitlenmedeYinele: true,
     yol: '/kalite-merkezi/giris/fason/:isEmriId/karar',
     yetki: 'kalite-merkezi.onayla',
     tekrarKorumali: true,

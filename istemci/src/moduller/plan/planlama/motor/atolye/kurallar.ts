@@ -112,13 +112,13 @@ export const ONCELIK_KISA: Record<number, string> = { 1: 'acil/yüksek', 2: 'nor
 
 // --- bekleme nedeni (NEDEN) ---
 const NEDEN: Record<string, string> = {
-  tezgah: 'tezgâh dolu', personel: 'operatör yok', yetkin: 'yetkin operatör yok', ayarci: 'ayarcı yok', aparat: 'aparat dolu', malzeme: 'malzeme bekliyor',
+  tezgah: 'tezgâh dolu', kisi: 'kişi başka işte', personel: 'operatör yok', yetkin: 'yetkin operatör yok', ayarci: 'ayarcı yok', aparat: 'aparat dolu', malzeme: 'malzeme bekliyor',
   program: 'NC program bekliyor', serbest: 'serbest bırakma tarihi', rota: 'önceki adımı bekliyor', kilit: 'kilitli saat', 'kilit-kaydi': 'kilit kaydırıldı', ariza: 'arıza', simdi: 'hemen başlıyor', plan: 'plan',
   uyari: 'uyarı', 'fason-cikis': 'fasoncu çıkış günü', 'fason-kap': 'fasoncu dolu', oneri: 'öneri saati', bekleme: 'bildirilen bekleme',
 };
 export function nedenKisa(r: PlanIslemi): string {
   const w = r.why; if (!w || !NEDEN[w.t]) return '—';
-  return (NEDEN[w.t] ?? '') + (w.t === 'tezgah' && w.r ? ` (${w.r} bitişini bekliyor)` : '');
+  return (NEDEN[w.t] ?? '') + ((w.t === 'tezgah' || w.t === 'kisi') && w.r ? ` (${w.r} bitişini bekliyor)` : '');
 }
 
 // --- sipariş akışı (akis): rota sırasıyla işlemler, hazır olduğu an, bekleme ve nedeni, bitişi belirleyen zincir ---
@@ -617,11 +617,12 @@ export function yerlesmeyenAyrintisi(
   return l.length > AYRINTI_EN_COK ? `${l.slice(0, AYRINTI_EN_COK).join(', ')} ve ${String(l.length - AYRINTI_EN_COK)} tane daha` : l.join(', ');
 }
 
+export const PLAN_GUNCEL = 'Plan güncel veriyle kuruldu';
 // Kişi tezgâhına yerleşen iş motorda yerleşmiştir ama canlı planın makine kuyruğuna yazılmaz (B-2500-2); "Bütün işler yerleşti" denmez.
 export function paCalismaKontrol(guncel: boolean, yerlesmeyen: number, farkli: boolean, bekleyen = 0, planDisi = 0, ayrinti = '', kisiTezgah = 0): KontrolMaddesi[] {
   const eksik = [...(yerlesmeyen ? [`${yerlesmeyen} iş`] : []), ...(planDisi ? [`${planDisi} sipariş`] : [])];
   const L: (KontrolMaddesi | null)[] = [
-    guncel ? ['ok', 'Plan güncel veriyle kuruldu']
+    guncel ? ['ok', PLAN_GUNCEL]
       : ['red', bekleyen > 0 ? `${String(bekleyen)} bekleyen değişiklik var; aşağıda uygulayın ya da reddedin` : 'Veri plandan sonra değişti; önce planı yeniden çözün'],
     eksik.length ? ['uyari', `${eksik.join(', ')} yerleşmedi${ayrinti ? `: ${ayrinti}` : ''}`] : kisiTezgah ? null : ['ok', 'Bütün işler yerleşti'],
     kisiTezgah ? ['uyari', `${String(kisiTezgah)} iş kişi tezgâhında; canlı planın makine kuyruğuna yazılmaz`] : null,

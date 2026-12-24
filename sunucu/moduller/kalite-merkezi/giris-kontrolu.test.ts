@@ -226,9 +226,9 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     assert.equal(elle.statusCode, 400, elle.body);
     assert.equal(elle.json().alan, 'cikisNedeni');
   });
-  // 4477 (kullanıcı 14.12 a): siparişsiz "diğer" girişte de kartın GKK ayarı geçerlidir; iade türü değişmez. Red getirene iadedir, karne yazılmaz.
-  test('4477 diğer: GKK kartı karantinaya karar bekliyor girer, GKK\'sız kart ve iade serbest; konum Kabul 400; red getirene iade, karne yok; karar öncesi düzeltme geri alır', async () => {
-    const elle = (tur: 'diger' | 'iade', malzemeId: number, miktar: string, ek: Record<string, unknown> = {}) =>
+  // 4477 (kullanıcı 14.12 a): siparişsiz "diğer" girişte de kartın GKK ayarı geçerlidir (iade: stok/musteri-iadesi.test.ts). Red getirene iadedir, karne yazılmaz.
+  test('4477 diğer: GKK kartı karantinaya karar bekliyor girer, GKK\'sız kart serbest; konum Kabul 400; red getirene iade, karne yok; karar öncesi düzeltme geri alır', async () => {
+    const elle = (tur: 'diger', malzemeId: number, miktar: string, ek: Record<string, unknown> = {}) =>
       istek('yonetici', 'POST', '/stok/mal-kabul', { tur, aciklama: 'Deneme müşteri malı', satirlar: [{ malzemeId, miktar, ...ek }] });
     const satiri = async (no: string) => (await o().sahip.tek<{ id: number; parti: number | null; konum: string | null }>(
       `SELECT ms.id, ms.parti_id AS parti, k.tur AS konum FROM stok_mal_kabul_satiri ms JOIN stok_mal_kabul mk ON mk.id = ms.mal_kabul_id
@@ -250,13 +250,11 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     const ozetGkk = async (id: number) => ((await istek('yonetici', 'GET', `/stok/malzemeler/${String(id)}/ozet`)).json() as { ozet: { gkk?: boolean } }).ozet.gkk;
     assert.deepEqual([await ozetGkk(ham), await ozetGkk(gkksiz)], [true, false]);
 
-    for (const [tur, m] of [['diger', gkksiz], ['iade', await kart('hammadde')]] as const) {
-      const x = await elle(tur, m, '2');
-      assert.equal(x.statusCode, 200, `${tur}: ${x.body}`);
-      const xs = await satiri(malKabulCevabi.parse(x.json()).belge.no);
-      assert.equal(xs.konum, 'kabul', `${tur} serbest Kabul'e girer`);
-      assert.ok(!(await bekleyenler()).some((y) => y.malKabulSatirId === xs.id));
-    }
+    const x = await elle('diger', gkksiz, '2');
+    assert.equal(x.statusCode, 200, x.body);
+    const xs = await satiri(malKabulCevabi.parse(x.json()).belge.no);
+    assert.equal(xs.konum, 'kabul', 'GKK\'sız kart serbest Kabul\'e girer');
+    assert.ok(!(await bekleyenler()).some((y) => y.malKabulSatirId === xs.id));
 
     const kabulKonumu = (await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'kabul' AND aktif ORDER BY id LIMIT 1"))!.id;
     const yanlis = await elle('diger', ham, '1', { konumId: kabulKonumu });

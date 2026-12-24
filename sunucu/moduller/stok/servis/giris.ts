@@ -17,7 +17,7 @@ import { fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinPro
 import {
   binde, bindenMetin, duzeltmeEngeli, partiDenetimi, partiEtiketi, partiGereksinimi, stoklanirMi, siparisBagiEngeli, siparisMalzemeEngeli, malKabulSatirTuru, farkliKartOnayiGerekir, fasonDonusKonumuEngeli,
   karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, girisKontroluDuzeltmeEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
-  rezerveSecimi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor, gkkIsteyenGirisTuru, HEDEF_RAF_YALNIZ_GKK, RAFA_HEDEF_GECERSIZ, rafaHedefOlurMu,
+  rezerveSecimi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor, girisKontrolundenGecer, iadeSatiriEngeli, HEDEF_RAF_YALNIZ_GKK, RAFA_HEDEF_GECERSIZ, rafaHedefOlurMu,
 } from '../kurallar.ts';
 import { donusBaglanmadi, FASON_ISI_SIPARISTEN_FARKLI, fasonTeslimMiktari, malKabulDonusumu, siparisBagiBirimYok, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
 import { asimOnaylandi, kabulAsimiIletisi, kabulAsimlari, lotAnahtari, type DuzeltilenKabul, type KabulTeslimi } from '../kabul-asimi-kurallar.ts';
@@ -31,6 +31,7 @@ import { karantinaEksigiNedeni } from './depo.ts';
 import { partiBelgeleri } from './pano.ts';
 import { emirVarDenetle, bekleyenlereDagit, rezerveFisiAc, type RezerveFisi } from './uretim.ts';
 import { baslangicAyrintisi } from './baslangic.ts';
+import { fasonDonusunuIsle } from './fason-gkk.ts';
 import { gkkBekliyorBildir, gkkGoreviniKapat, gkkLotuBitti, malKabulBildir, type GirenSatir } from './gkk-bildirimi.ts';
 
 // ---- Mal kabul (DEP-10, DEP-20, DEP-38, DEP-39) ---------------------------------------------------------------------------------
@@ -112,7 +113,8 @@ async function malKabulSatirlariniYaz(
         isEmriId: Number(s.fasonIsi!.isEmriId), malzemeId, adet: binde(s.miktar), konumId, alan, ...(s.fasonIsi!.hasarAdet === undefined ? {} : { hasarAdet: s.fasonIsi!.hasarAdet }),
         ...(dogrudan === null ? {} : { dogrudanSevk: true }), ...(donus === undefined ? {} : { tam: donus }),
       }));
-      if (dogrudan !== null) await korumali(() => dogrudanSevkCikisi(db, kisiId, { ...dogrudan, adet: giren.adet, konumId }));
+      uyarilar.push(...giren.uyarilar);
+      if (dogrudan !== null && giren.saglam > 0n) await korumali(() => dogrudanSevkCikisi(db, kisiId, { ...dogrudan, adet: giren.saglam, konumId }));
       // 4828: sipariş birimindeki karşılığı bilinmeyen dönüş yine yazılır (parça geldi) ama siparişe bağlanmaz; satır bağ bekleyenlere düşer.
       const teslim = siparisSatirId === null ? null : await fasonTeslimi(db, ss?.birim ?? 'adet', malzemeId, giren, s.siparisMiktari, `${alan}.siparisMiktari`);
       const bagliSatir = teslim === null || 'eksik' in teslim ? null : siparisSatirId;
@@ -121,6 +123,7 @@ async function malKabulSatirlariniYaz(
       idler.push(giren.hareketId);
       if (bagliSatir !== null && teslim !== null && !('eksik' in teslim)) await teslimIle(teslim, satirId, bindenMetin(giren.miktar), s.siparisMiktari === undefined);
       await sevkKalemiKabulu(db, kisiId, s, alan, satirId);
+      if (giren.saglam < giren.adet || karantinasiz) await korumali(() => fasonDonusunuIsle(db, kisiId, Number(s.fasonIsi!.isEmriId)));
       if (giren.lotsuzKart !== null) await ilerleyinceEksiyiKapat(db, kisiId, isOzeti!.uretimEmriId, giren.lotsuzKart);
       continue;
     }
@@ -128,8 +131,11 @@ async function malKabulSatirlariniYaz(
     const partiId = s.partiId === undefined ? undefined : Number(s.partiId);
     const hata = partiDenetimi(o.tur as MalzemeTuru, 'mal_kabul', { parti: s.parti ?? null, partiId });
     if (hata) throw dogrulama(hata, `${alan}.parti`);
-    // 1246 (1247 d, 1251), 4477: kartı GKK isteyen satın alma ve "diğer" lotu karantinaya karar bekliyor girer; kararı giriş kontrolü verir.
-    const gkk = gkkIsteyenGirisTuru(tur) && satirTuru.tur === 'stok' && (await gkkGerekenKartlar(db, [malzemeId])).has(malzemeId);
+    const iadeEngeli = iadeSatiriEngeli(tur, { malzemeTuru: o.tur, partiSecili: partiId !== undefined });
+    if (iadeEngeli) throw dogrulama(iadeEngeli.ileti, `${alan}.${iadeEngeli.alan}`);
+    // 1246 (1247 d, 1251), 4477: kartı GKK isteyen satın alma ve "diğer" lotu ile her müşteri iadesi (4892) karantinaya karar bekliyor girer;
+    // kararı giriş kontrolü verir.
+    const gkk = satirTuru.tur === 'stok' && girisKontrolundenGecer(tur, (await gkkGerekenKartlar(db, [malzemeId])).has(malzemeId));
     const konumId = s.konumId !== undefined ? Number(s.konumId) : gkk ? await sorgular.ilkKarantinaKonumu(db) : kabul!;
     if (konumId === null) throw dogrulama(karantinaYokIletisi(await karantinaEksigiNedeni(db), 'gkk'), `${alan}.konumId`);
     const konum = await aktifKonum(db, konumId, `${alan}.konumId`);
@@ -184,7 +190,7 @@ async function malKabulSatirlariniYaz(
     // SH1 a: teslim satın almaya aynı işlemde yazılır; kalanı aşan miktar reddedilmez (önce sorulur, 4820), satın almada fazla teslim görünür.
     if (teslim !== null) await teslimIle(teslim, yazilan.satirId, miktar, s.siparisMiktari === undefined);
     await sevkKalemiKabulu(db, kisiId, s, alan, yazilan.satirId);
-    girenler.push({ satirId: yazilan.satirId, kod: o.kod ?? null, ad: o.ad ?? null, birim: o.birim ?? null, miktar, gkk, tedarikci: ss?.tedarikciAdi ?? null,
+    girenler.push({ satirId: yazilan.satirId, kod: o.kod ?? null, ad: o.ad ?? null, birim: o.birim ?? null, miktar, gkk, tedarikci: ss?.tedarikciAdi ?? null, iade: tur === 'iade',
       siparisNo: ss?.siparisNo ?? null, siparisMiktari: ss?.miktar ?? null, siparisBirimi: ss?.birim ?? null });
     idler.push(yazilan.id, ...(yazilan.fasonCikisHareketId === null ? [] : [yazilan.fasonCikisHareketId]));
   }
@@ -443,7 +449,7 @@ export async function malKabulAyrintisi(db: Db, id: number): Promise<MalKabulAyr
 // ---- Giriş kontrolü (1246; 1251 a, 1252, 1253 a) -------------------------------------------------------------------------------------
 // Kalite Merkezi'nin listesi için GKK satırları: kimlik verilmezse karantinada karar bekleyeni olanlar. Yetkiyi çağıran korur.
 export interface GirisKontroluSatiri {
-  malKabulSatirId: number; malKabulNo: string; zaman: string; malzemeId: number; partiId: number; partiEtiketi: string | null; sertifikaVar: boolean;
+  malKabulSatirId: number; malKabulNo: string; malKabulTuru: string; zaman: string; malzemeId: number; partiId: number; partiEtiketi: string | null; sertifikaVar: boolean;
   siparisSatirId: number | null; miktar: string; bekleyen: string;
 }
 export async function girisKontroluSatirlari(db: Db, idler: readonly number[] | null): Promise<GirisKontroluSatiri[]> {
@@ -451,7 +457,7 @@ export async function girisKontroluSatirlari(db: Db, idler: readonly number[] | 
   const l = await sorgular.girisKontroluSatirlari(db, idler === null ? null : [...new Set(idler)]);
   const belgeler = await partiBelgeleri(db, l.map((x) => x.partiId));
   return l.map((x) => ({
-    malKabulSatirId: x.id, malKabulNo: x.malKabulNo, zaman: x.zaman, malzemeId: x.malzemeId, partiId: x.partiId,
+    malKabulSatirId: x.id, malKabulNo: x.malKabulNo, malKabulTuru: x.malKabulTuru, zaman: x.zaman, malzemeId: x.malzemeId, partiId: x.partiId,
     partiEtiketi: partiEtiketi({ lotNo: x.lotNo, tedarikciPartiNo: x.tedarikciPartiNo, dokumNo: x.dokumNo, uretimEmriId: null }, null),
     sertifikaVar: (belgeler.get(x.partiId) ?? []).length > 0, siparisSatirId: x.siparisSatirId,
     miktar: bindenMetin(binde(x.miktar)), bekleyen: bindenMetin(binde(x.bekleyen)),

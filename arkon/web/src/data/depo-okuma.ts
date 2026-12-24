@@ -3,7 +3,7 @@
    (istemci/src/moduller/arkon/depo-okuma.test.ts). */
 const OKUYUCULAR: Readonly<Record<string, readonly string[]>> = {
   maint: ['admin', 'plan', 'prep', 'quality', 'maint', 'lead'],
-  gauges: ['admin', 'plan', 'prep', 'quality', 'lead'],
+  gauges: ['admin', 'plan', 'prep', 'quality', 'lead', 'operator'],
   draws: ['admin', 'plan', 'prep'],
 };
 

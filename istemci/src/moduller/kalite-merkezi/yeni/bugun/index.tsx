@@ -184,7 +184,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
     { anahtar: 'lot', baslik: 'Lot kabul', alt: 'AQL ile numune ve karar', simge: 'box', yap: () => { git('lot-kabul', { ac: 'yeni' }); } },
     // 3117: GKK onayı olan kişi giriş muayenesini mal kabul satırına bağlı GKK listesinden yapar; yalnız muayene yazan bugünkü boş formu açar.
     yetki.onayla
-      ? { anahtar: 'giris', baslik: 'Giriş muayenesi', alt: 'GKK listesi: tedarikçiden gelen lotlar', simge: 'clipboard-check', yap: () => { git('giris-kontrolu'); } }
+      ? { anahtar: 'giris', baslik: 'Giriş muayenesi', alt: 'GKK listesi: tedarikçiden gelen lotlar, müşteri iadeleri', simge: 'clipboard-check', yap: () => { git('giris-kontrolu'); } }
       : { anahtar: 'giris', baslik: 'Giriş muayenesi', alt: 'Tedarikçiden gelen parça', simge: 'check', yap: () => { git('muayeneler', { ac: 'yeni', on: { tur: 'Giriş' } }); } },
     { anahtar: 'ncr', baslik: 'Uygunsuzluk bildir', alt: 'NCR aç', simge: 'alert', yap: () => { git('uygunsuzluklar', { ac: 'yeni' }); } },
     { anahtar: 'yukle', baslik: 'Resim / model yükle', alt: 'PDF, görüntü veya STEP', simge: 'cube', yap: () => { void gezin(STUDYO_YOLU); } },

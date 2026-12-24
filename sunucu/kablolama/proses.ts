@@ -1,5 +1,6 @@
 import { prosesKapisi as degisiklikProsesKapisi } from '../moduller/degisiklik-yonetimi/disari.ts';
-import { prosesEcoKapisiKaydet } from '../moduller/proses/disari.ts';
+import { prosesEcoKapisiKaydet, takimOkuyucusuKaydet } from '../moduller/proses/disari.ts';
+import { onerilecekTakimlar } from '../moduller/takimhane/disari.ts';
 import type { Bag } from './bag.ts';
 import { bag } from './bag.ts';
 
@@ -7,5 +8,6 @@ import { bag } from './bag.ts';
 export function prosesBaglari(): Bag[] {
   return [
     bag('değişiklik ECO kapısı -> NC onayı ve PFMEA yayını', prosesEcoKapisiKaydet, degisiklikProsesKapisi),
+    bag('takımhane kartları -> takım önerisi', takimOkuyucusuKaydet, onerilecekTakimlar),
   ];
 }

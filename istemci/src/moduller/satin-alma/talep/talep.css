@@ -406,7 +406,7 @@
 
 /* 4557: fiyat onayı penceresinde kararın özeti; etiket solda, değer sağda. */
 .sa-fiyat-ozeti { display: grid; gap: var(--b-1); margin: 0; }
-.sa-fiyat-ozeti > div { display: grid; grid-template-columns: minmax(0, 12rem) 1fr; gap: var(--b-2); }
+.sa-fiyat-ozeti > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--b-2); }
 .sa-fiyat-ozeti dt { color: var(--muted); }
 .sa-fiyat-ozeti dd { margin: 0; }
 /* 4557: İşlem sütunu iki düğmeyle genişleyince Kalemler sağ yapışık sütunun altına girmesin. */

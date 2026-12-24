@@ -12,6 +12,8 @@
 @media (max-width: 599px) { .sa-onay-suzgec { display: grid; grid-template-columns: 1fr 1fr; } .sa-onay-isaret { grid-column: 1 / -1; } }
 .sa-onay-pencere { display: flex; flex-direction: column; gap: var(--b-3); }
 .sa-onay-pencere-ozet { margin: 0; }
+/* Beş sütunlu kalem tablosu geniş ekranda yana kaymadan sığar. */
+@media (min-width: 768px) { .tc-pencere:has(.sa-onay-pencere) { max-width: calc(var(--pencere-genis) * 1.25); } }
 /* 4661 D2: kendi kararını (talebini) onaylayana uyarı. */
 .sa-onay-kendi { margin: 0; font-weight: 600; color: var(--uyari-ink); }
 /* 4454: aynı onayın kalem satırları ardışık; yeni onay kalın çizgiyle başlar. */

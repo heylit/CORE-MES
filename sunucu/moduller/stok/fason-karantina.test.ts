@@ -16,8 +16,8 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, fasonDonusuKaydet, fasonGkkKarariniIsle, kararliSayimiSonuclandir, testAcilisKontrolModeli, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { uretimGirisi } from './servis.ts';
-import { DOGRUDAN_SEVK_GKK } from './kurallar.ts';
+import { partiKaliteDurumuYap, uretimGirisi } from './servis.ts';
+import { DOGRUDAN_SEVK_GKK, fasonRedDondu } from './kurallar.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -239,11 +239,18 @@ describe('stok fason dönüşü karantina modelinde (4477 D2c; gerçek PostgreSQ
     assert.equal(k1.durum, 200, JSON.stringify(k1.govde));
     const k2 = await karar(e.adimlar[1]!, { serbest: 1, sartli: 1 }, 'kalite2');
     assert.deepEqual([k2.durum, k2.govde.bekleyenAdet, k2.govde.adimKapandi], [200, 0, false], JSON.stringify(k2.govde));
+    // 4923: telafi hesabı kararı bekletmeden görür; GKK reddi ile fasoncudaki hurda ayrı parçadır, ikisi de bir kez sayılır.
+    const telafi = async () => {
+      const { govde: g } = await istek<{ hurda: number; red: number; onerilen: number }>('planlama_proje', 'GET', `/adimli-emirler/${String(e.id)}/telafi`);
+      return [g.hurda, g.red, g.onerilen];
+    };
+    assert.deepEqual(await telafi(), [0, 2, 2]);
     const oz = await istek<{ serbest: number; sartli: number; red: number; son: { kisiAd: string | null } | null }>(
       'planlama_proje', 'GET', `/kalite-merkezi/giris/fason/${String(e.adimlar[1]!)}/ozet`);
     assert.deepEqual([oz.govde.serbest, oz.govde.sartli, oz.govde.red, oz.govde.son?.kisiAd], [5, 1, 2, 'Deneme kalite2']);
     // Dönmeyen 2 adet fasoncuda hurda yazılır (stoksuz dönüş); sonra adım elle tamamlanır.
     await o().vt.tx((db) => fasonDonusuKaydet(db, yoneticiId, e.id, e.adimlar[1]!, 0, 2));
+    assert.deepEqual(await telafi(), [2, 2, 4]);
     const t = await tamamla(e.id, e.adimlar[1]!);
     assert.equal(t.durum, 200, JSON.stringify(t.govde));
     assert.deepEqual(await satir(e.adimlar[1]!), { durum: 'tamam', saglam: 6, kabul: 6 });
@@ -267,6 +274,30 @@ describe('stok fason dönüşü karantina modelinde (4477 D2c; gerçek PostgreSQ
     assert.equal(d.durum, 200, JSON.stringify(d.govde));
     assert.deepEqual([await bakiye('k.kod', 'KABUL', e.id), await bakiye('k.tur', 'karantina', e.id, 'karar_bekliyor')], [0, 5]);
     assert.deepEqual(await satir(e.adimlar[2]!), { durum: 'calisiyor', saglam: null, kabul: null }, 'adet ve hasar fasonu kabul yazmaz');
+  });
+
+  test('4825 T11: doğrudan sevkli dönüşte red parça sonraki firmaya gitmez, karantinaya girer; sonraki adıma yalnız sağlam sayılır', async () => {
+    const [b, c] = [await firmaAc(), await firmaAc()];
+    const kur = async (red: string) => {
+      const e = await emir(['m', 'h', 'f', 'm'], [b, c]);
+      assert.equal((await gidis(e.id, e.adimlar[1]!, 10)).durum, 200);
+      const parti = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_parti WHERE uretim_emri_id = $1', [e.id]))!.id;
+      await o().vt.tx((db) => partiKaliteDurumuYap(db, yoneticiId, { partiId: parti, hedef: 'red', aciklama: 'ORN karar', enCok: red }));
+      return e;
+    };
+    const e = await kur('3');
+    const d = await kabul(b, e.adimlar[1]!, 10, true);
+    assert.deepEqual([d.durum, (d.govde as { uyarilar?: string[] }).uyarilar], [200, [fasonRedDondu(3, true)]], JSON.stringify(d.govde));
+    assert.match(fasonRedDondu(3, true), /3 adedi red: karantinaya red girdi, sonraki firmaya gitmedi/);
+    assert.deepEqual([await bakiye('k.firma_id', b, e.id), await bakiye('k.firma_id', c, e.id, 'serbest'), await bakiye('k.tur', 'karantina', e.id, 'red'), await bakiye('k.kod', 'KABUL', e.id)], [0, 7, 3, 0]);
+    assert.equal((await satir(e.adimlar[1]!)).kabul, 7);
+    assert.equal((await tamamla(e.id, e.adimlar[1]!)).durum, 200);
+    assert.deepEqual([(await satir(e.adimlar[1]!)).saglam, (await gidis(e.id, e.adimlar[2]!, 1)).durum], [7, 409], 'sonraki firmaya giden 7 adedi doğrudan sevk yazmıştır');
+    // Hepsi red dönerse sevk yazılmaz, dönüş yazılır.
+    const h = await kur('10');
+    const r = await kabul(b, h.adimlar[1]!, 10, true);
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual([await bakiye('k.firma_id', c, h.id), await bakiye('k.tur', 'karantina', h.id, 'red'), (await satir(h.adimlar[1]!)).kabul], [0, 10, 0]);
   });
 
   test('T21: rotada dış GKK adımı olan fasonda yol dış adımdandır; fason satırına kabul yazılmaz', async () => {

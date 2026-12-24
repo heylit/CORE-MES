@@ -5,7 +5,7 @@ import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliKaynaklar, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
 import { emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, emirRotaKunyeleri as rotaEmirRotaKunyeleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
-import { emirTedarikDurumlari, emrinAlternatifSiparisleri, fasonSiparisTedarikcileri } from '../moduller/satin-alma/disari.ts';
+import { emirIptalYansit as satinAlmaEmirIptalYansit, emirleKapatilabilirTalepler, emirleTalepleriKapat, talepleriEmirIcinKilitle, emirTedarikDurumlari, emrinAlternatifSiparisleri, fasonSiparisTedarikcileri } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { acikIsMakineleri as smartesAcikIsMakineleri, gonderimTetigiDinleyicisi as smartesGonderimTetigi, kapanisDurumu as smartesKapanisDurumu } from '../moduller/smartes/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
@@ -49,6 +49,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('hatalı parça -> stok -K lotu', uretimEmirleri.karantinaCozucusuKaydet, stok.karantinaAyir),
     bag('kalite kararı -> stok -K lotu (-H, -W)', uretimEmirleri.karantinaKarariCozucusuKaydet, stok.karantinaKarari),
     bag('hatalı kaydı iptali -> stok -K lotu iptal', uretimEmirleri.karantinaIptalCozucusuKaydet, stok.karantinaIptal),
+    // 4923: fason dönüşünün GKK'sında reddedilen parça sayıma girmez, kararı stok defterindedir (salt okunur).
+    bag('telafi hesabı -> fason GKK reddi', uretimEmirleri.fasonGkkReddiCozucusuKaydet, async (db: Db, isEmriId: number) => (await stok.fasonGkkOzeti(db, isEmriId)).red ?? 0),
     // 4620 D8: Kalite Merkezi listesinde hatalı kaydının lot numaraları (salt okunur).
     bag('hatalı kaydı lotları -> stok', uretimEmirleri.hataliLotlariCozucusuKaydet, stok.hataliKayitLotlari),
     // 4620 D5c2: üretim lotunda hurda sayımı kural geçişidir; lotu stok bilir (salt okunur).
@@ -151,6 +153,12 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('emir bölündü -> terminal paket iletisi', uretimEmirleri.emirBolunduDinle, arkon.isEmirleriPaketIletisiGonder),
     bag('emir birleşti -> terminal paket iletisi', uretimEmirleri.emirBirlestiDinle, async (db: Db, o: { hedefEmirId: number }) => arkon.isEmirleriPaketIletisiGonder(db, { uretimEmriId: o.hedefEmirId })),
     bag('emir iptal -> plan bayat işareti', uretimEmirleri.emirIptalDinle, bayatEmirIptalYansit),
+    // 4898: işin iptali bağlı satın alma talebini kapatmaz; satın almaya haber verir.
+    // 4898: iptal penceresinde seçilen talep emirle birlikte kapanır.
+    bag('emirle kapatılabilir talepler -> satın alma', uretimEmirleri.kapatilabilirTalepCozucusu, emirleKapatilabilirTalepler),
+    bag('emirle kapanacak talebin kilidi -> satın alma', uretimEmirleri.talepKilitleyicisi, talepleriEmirIcinKilitle),
+    bag('emirle kapanan talep -> satın alma', uretimEmirleri.talepKapaticisi, emirleTalepleriKapat),
+    bag('emir iptal -> satın alma bildirimi', uretimEmirleri.emirIptalDinle, satinAlmaEmirIptalYansit),
     bag('emir iptal -> arkon sonuç belgesi kapanır', uretimEmirleri.emirIptalDinle, arkon.emirIptalSonuclariniKapat),
     // 4531: adımı değiştiren olaylar SmartES iş emri gönderimini beklemeden tetikler (yalnız bellek işareti; 5 dk tur yedek).
     bag('iş emirleri değişti -> SmartES gönderim tetiği', uretimEmirleri.isEmirleriDegistiDinle, smartesGonderimTetigi),

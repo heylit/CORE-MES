@@ -63,6 +63,9 @@ export function bordroDurumu(o: { taslakVar: boolean; kilitAcik: boolean; kesin:
 export const kesinlestirGorunur = (o: { kesin: number; toplam: number; kilitAcik: boolean; taslakVar: boolean }): boolean =>
   !(o.kesin === o.toplam && o.toplam > 0 && !o.kilitAcik && !o.taslakVar);
 
+// Ayın son günü de çalışılır; ay ancak ertesi ay başlayınca bitmiş sayılır.
+export const ayBitmedi = (ay: string, bugun: string): boolean => ay >= bugun.slice(0, 7);
+
 // Kesinleştirmede girdiler gider; tutarları sunucu motorla yeniden hesaplar (veri.ts bordroGirdisi).
 export function kesinlestirmeKayitlari(ay: string, satirlar: readonly (readonly [Personel, BordroSonucu])[]): Kayit[] {
   return satirlar.map(([p, s]) => ({

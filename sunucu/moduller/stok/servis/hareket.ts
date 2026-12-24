@@ -14,12 +14,13 @@ import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, DOGRUDAN_SEVK_GERI_ALMA, bindenMetin, dusumKarari, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
   cikisKaliteKarari, kaliteDegisimiEngeli, kaliteKarariHareketiMi, karantinaEngeli, gozTamSayildiMi, eksiKaliteEngeli, statuKartEngeli, sevkTeslimIsi, faturaliSevkEngeli, sevkCikisEngeli,
-  sktGecmisMi, SKT_GECMIS_ONAY_GEREKLI, sifirlamaKartEngeli, firmaKonumuMu,
+  sktGecmisMi, SKT_GECMIS_ONAY_GEREKLI, sifirlamaKartEngeli, firmaKonumuMu, fasonRedBolumleri,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
 import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, kabulKonumu, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
+import { karantinadakiFasonPaylari } from './fason-gkk.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
 import { kalanKimligi } from './teslim.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
@@ -198,6 +199,12 @@ export async function kaliteDegistir(db: Db, kisiId: number, d: KaliteDegisimi):
   return id;
 }
 
+// Bakiyenin giriş kontrolünü (GKK) bekleyen fason dönüşü bölümü.
+async function fasonBekleyeni(db: Db, partiId: number, s: { malzemeId: number; konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu }): Promise<bigint> {
+  if (s.kaliteDurumu !== 'karar_bekliyor') return 0n;
+  return (await karantinadakiFasonPaylari(db, { malzemeId: s.malzemeId, konumId: s.konumId, partiId, statuId: s.statuId })).reduce((t, x) => t + x.miktar, 0n);
+}
+
 // Kalite Merkezi'nin parti kararı (229 a): partinin bütün konum ve statülerdeki bakiyesi hedef kaliteye geçer; yoldaki teslime ayrılan
 // miktar dokunulmaz kalır. Satır verilirse (320 a, NCR kısmi serbest bırakma) yalnız o bakiyeler o miktarla çevrilir; bulunmayan, sıfır ya da
 // kullanılabilir miktarı aşan satırda hiçbir şey yazılmaz. Değişen satır yoksa boş dizi. Yetkiyi çağıran korur.
@@ -206,6 +213,8 @@ export async function partiKaliteDurumuYap(db: Db, kisiId: number, g: {
   satirlar?: { konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[];
   // KM-11 a (kart 1848): satır verilmezse bakiyeler sırayla en çok bu toplama kadar değişir; yoksa bütün bakiye.
   enCok?: string;
+  // 4825: karantinada giriş kontrolünü bekleyen fason dönüşü olduğu gibi kalır.
+  fasonBekleyeniKalsin?: boolean;
 }): Promise<{ konumId: number; statuId: number | null; kaynak: KaliteDurumu; miktar: string; hareketId: number }[]> {
   const sonuc: { konumId: number; statuId: number | null; kaynak: KaliteDurumu; miktar: string; hareketId: number }[] = [];
   const bakiyeler = await sorgular.partininBakiyeleri(db, g.partiId, g.hedef);
@@ -228,7 +237,7 @@ export async function partiKaliteDurumuYap(db: Db, kisiId: number, g: {
   for (const [i, s] of satirlar.entries()) {
     const b = await sorgular.bakiyeKilitle(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu);
     const eldeki = binde(b?.miktar ?? '0') - binde(await sorgular.yoldaAyrilan(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu));
-    let miktar = istenen ? istenen[i]!.miktar : eldeki;
+    let miktar = istenen ? istenen[i]!.miktar : eldeki - (g.fasonBekleyeniKalsin === true ? await fasonBekleyeni(db, g.partiId, s) : 0n);
     if (istenen && miktar > eldeki) throw gecersiz('Kalitesi değişecek miktar bakiyenin kullanılabilir miktarını aşıyor.');
     if (kalan !== null) { if (miktar > kalan) miktar = kalan; kalan -= miktar; }
     if (miktar > 0n) plan.push({ s, miktar });
@@ -270,9 +279,12 @@ export async function partilerinRedBakiyeleri(db: Db, partiIdler: readonly numbe
 // Partinin karantina konumlarındaki bakiyesi statü ve kalitesi korunarak hedefe geçer (kaliteyi Kalite Merkezi ayrıca yazar); yoldaki
 // teslime ayrılan dokunulmaz. Hedef verilmezse her karantina satırı partinin o karantinaya geldiği konuma döner (MRB kapanışında
 // kullanıcıya ek adım yok), fasondan geldiyse mal kabul alanına; biri bilinmiyorsa hiçbir şey yazılmadan reddedilir. Bırakılacak bakiye yoksa boş dizi. Yetkiyi çağıran korur.
-export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: number; hedefKonumId?: number | null; aciklama: string; miktar?: string; kaliteDurumu?: KaliteDurumu }):
-  Promise<{ konumId: number; hedefKonumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; hareketId: number }[]> {
-  const sonuc: { konumId: number; hedefKonumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; hareketId: number }[] = [];
+// 4825 fasonDonusu (uygunsuzluk "kullan" diye kapanıyor): hesabı açık fason adımının dönüşünden duran bölüm emriyle ve serbest olarak çıkar;
+// adımın sağlamına girer, sonraki adım onu alır. kontrolsuz: bu bölümün giriş kontrolü (GKK) yapılmamıştı. Uygunsuzluğun dışında kalıp GKK
+// bekleyen fason dönüşü çıkmaz, kendi kararını bekler.
+export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: number; hedefKonumId?: number | null; aciklama: string; miktar?: string; kaliteDurumu?: KaliteDurumu; fasonDonusu?: boolean }):
+  Promise<BirakilanParca[]> {
+  const sonuc: BirakilanParca[] = [];
   const istenen = g.miktar === undefined ? null : binde(g.miktar);
   if (istenen !== null && istenen <= 0n) throw gecersiz('Serbest bırakılacak miktar sıfırdan büyük olmalı.');
   const satirlar: (Awaited<ReturnType<typeof sorgular.partininKarantinaBakiyeleri>>[number] & { hedefKonumId: number })[] = [];
@@ -289,11 +301,12 @@ export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: nu
     const hedef = await aktifKonum(db, id, 'hedefKonumId');
     if (hedef.tur === 'karantina') throw gecersiz('Serbest bırakılan parça karantina dışında bir konuma gider.');
   }
-  await siraliKilitle(db, ...satirlar.flatMap((s) => [s, { ...s, konumId: s.hedefKonumId }].map((x) => ({ ...x, partiId: g.partiId }))));
+  await siraliKilitle(db, ...satirlar.flatMap((s) => [s, { ...s, konumId: s.hedefKonumId }, ...(g.fasonDonusu === true ? [{ ...s, konumId: s.hedefKonumId, kaliteDurumu: 'serbest' as const }, { ...s, kaliteDurumu: 'karar_bekliyor' as const }] : [])]
+    .map((x) => ({ ...x, partiId: g.partiId }))));
   const kullanilabilir: { s: (typeof satirlar)[number]; b: Awaited<ReturnType<typeof sorgular.bakiyeKilitle>>; miktar: bigint }[] = [];
   for (const s of satirlar) {
     const b = await sorgular.bakiyeKilitle(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu);
-    kullanilabilir.push({ s, b, miktar: binde(b?.miktar ?? '0') - binde(await sorgular.yoldaAyrilan(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu)) });
+    kullanilabilir.push({ s, b, miktar: binde(b?.miktar ?? '0') - binde(await sorgular.yoldaAyrilan(db, s.malzemeId, s.konumId, g.partiId, s.statuId, s.kaliteDurumu)) - (g.fasonDonusu === true ? await fasonBekleyeni(db, g.partiId, s) : 0n) });
   }
   // Miktar verilmezse partinin bütün karantina bakiyesi gider; verilirse bakiyeler sırayla tüketilir, kalan karantinada kalır.
   let kalan = istenen;
@@ -306,15 +319,35 @@ export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: nu
     if (miktar <= 0n) continue;
     if (kalan !== null) kalan -= miktar;
     const anahtar = { malzemeId: s.malzemeId, partiId: g.partiId, statuId: s.statuId, kaliteDurumu: s.kaliteDurumu };
-    const hareketId = await sorgular.hareketYaz(db, hareket({
-      tur: 'transfer', malzemeId: s.malzemeId, miktar: bindenMetin(miktar), kisiId, partiId: g.partiId, partiSecimi: 'kisi', kaynakKonumId: s.konumId, hedefKonumId: s.hedefKonumId,
-      kaynakStatuId: s.statuId, hedefStatuId: s.statuId, kaynakKaliteDurumu: s.kaliteDurumu, hedefKaliteDurumu: s.kaliteDurumu, aciklama: g.aciklama,
-    }));
-    await bakiyeDegistir(db, { ...anahtar, konumId: s.konumId, fark: -miktar });
-    await bakiyeDegistir(db, { ...anahtar, konumId: s.hedefKonumId, fark: miktar, ilkGiris: b?.ilkGiris ?? null });
-    sonuc.push({ konumId: s.konumId, hedefKonumId: s.hedefKonumId, statuId: s.statuId, kaliteDurumu: s.kaliteDurumu, miktar: bindenMetin(miktar), hareketId });
+    const birak = async (pay: bigint, fason: Awaited<ReturnType<typeof karantinadakiFasonPaylari>>[number] | null): Promise<void> => {
+      const hedefKalite = fason === null ? s.kaliteDurumu : 'serbest';
+      const ek = fason === null ? '' : sorgular.fasonNcrEki(fason.opNo);
+      const hareketId = await sorgular.hareketYaz(db, hareket({
+        tur: 'transfer', malzemeId: s.malzemeId, miktar: bindenMetin(pay), kisiId, partiId: g.partiId, partiSecimi: 'kisi', kaynakKonumId: s.konumId, hedefKonumId: s.hedefKonumId,
+        kaynakStatuId: s.statuId, hedefStatuId: s.statuId, kaynakKaliteDurumu: s.kaliteDurumu, hedefKaliteDurumu: hedefKalite, aciklama: `${g.aciklama}${ek}`,
+        ...(fason === null ? {} : { uretimEmriId: fason.uretimEmriId, isEmriId: fason.isEmriId }),
+      }));
+      await bakiyeDegistir(db, { ...anahtar, konumId: s.konumId, fark: -pay });
+      await bakiyeDegistir(db, { ...anahtar, konumId: s.hedefKonumId, kaliteDurumu: hedefKalite, fark: pay, ilkGiris: b?.ilkGiris ?? null });
+      sonuc.push({
+        konumId: s.konumId, hedefKonumId: s.hedefKonumId, statuId: s.statuId, kaliteDurumu: hedefKalite, miktar: bindenMetin(pay), hareketId,
+        ...(fason === null ? {} : { fason: { isEmriId: fason.isEmriId, kontrolsuz: pay > fason.gkkRed } }),
+      });
+    };
+    let kalanPay = miktar;
+    const adimlar = g.fasonDonusu === true ? await karantinadakiFasonPaylari(db, { malzemeId: s.malzemeId, konumId: s.konumId, partiId: g.partiId, statuId: s.statuId }) : [];
+    const bekleyen = adimlar.length === 0 ? null : await sorgular.bakiyeKilitle(db, s.malzemeId, s.konumId, g.partiId, s.statuId, 'karar_bekliyor');
+    for (const [i, pay] of fasonRedBolumleri(miktar, binde(bekleyen?.miktar ?? '0'), adimlar).entries()) {
+      if (pay <= 0n) continue;
+      await birak(pay, adimlar[i]!);
+      kalanPay -= pay;
+    }
+    if (kalanPay > 0n) await birak(kalanPay, null);
   }
   return sonuc;
+}
+export interface BirakilanParca {
+  konumId: number; hedefKonumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; hareketId: number; fason?: { isEmriId: number; kontrolsuz: boolean };
 }
 
 // 335: emir başına sarf ve üretimden giriş fişinin satırları; sarf hurdanın fire çıkışını da içerir, hurda ayrıca verilir. Her istenen emir

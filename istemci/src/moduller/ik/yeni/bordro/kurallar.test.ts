@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Personel } from '../tipler.ts';
 import {
-  ayarKaydiKur, bordroDurumu, dilimOzeti, donemleriIceAl, donemSilinir, eksikGunNedeni, enErkenDonem, gelecekAyBasi, kesinlestirGorunur,
+  ayarKaydiKur, ayBitmedi, bordroDurumu, dilimOzeti, donemleriIceAl, donemSilinir, eksikGunNedeni, enErkenDonem, gelecekAyBasi, kesinlestirGorunur,
   kesinlestirmeKayitlari, listeKullanimi, muhasebeFisi, onayDurumu, taslagaYaz, taslakSil, taslakVar, ucretEkle, yeniDonemDenetle, yeniUcret,
   type DonemKaydi,
 } from './kurallar.ts';
@@ -16,6 +16,12 @@ const ay = (o: Partial<AySonucu>): AySonucu => ({
 const kisi = (o: Partial<Personel>): Personel => ({ id: 'emp_x', kind: 'emp', ad: 'Deneme', soyad: 'Kisi', ...o }) as Personel;
 
 describe('bordro taslağı ve durum', () => {
+  it('ay, ertesi ay başlayınca bitmiş sayılır', () => {
+    expect(ayBitmedi('2026-09', '2026-09-30')).toBe(true);
+    expect(ayBitmedi('2026-09', '2026-10-01')).toBe(false);
+    expect(ayBitmedi('2027-01', '2026-12-31')).toBe(true);
+  });
+
   it('hücre motor girdisinin üzerine yazılır; boş hücre 0', () => {
     const t = taslagaYaz({}, '2026-09', 'emp_b', { brut: 40000, ek: 0, mesaiSaat: 2, tatilSaat: 0, kesinti: 0 }, 'ek', '1500,5');
     expect(t['2026-09']?.['emp_b']).toEqual({ brut: 40000, ek: 1500.5, mesaiSaat: 2, tatilSaat: 0, kesinti: 0 });

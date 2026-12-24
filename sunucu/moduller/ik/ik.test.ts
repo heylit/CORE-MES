@@ -462,7 +462,7 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.ok(!ilk.some((b) => b.kisi_id === kim.uzm), 'talebi giren almaz');
     assert.ok(!ilk.some((b) => b.kisi_id === kim.opr), 'izin onayı olmayan almaz');
     assert.deepEqual({ ...ilk.find((b) => b.kisi_id === kim.mud) }, {
-      kisi_id: kim.mud, baslik: 'İzin talebi onay bekliyor', metin: `Ad emp_bl Deneme · Yıllık izin · ${izinBasi} - ${izinSonu}`, yol: '/ik-islemlerim/onaylar?talep=leave_bl1',
+      kisi_id: kim.mud, baslik: 'İzin talebi onay bekliyor', metin: `Ad emp_bl Deneme · İzinli · ${izinBasi} - ${izinSonu}`, yol: '/ik-islemlerim/onaylar?talep=leave_bl1',
     });
     // Bağlantı alıcının açabildiği sayfaya gider: müdürde sayfa.ik yok; Onaylar maddesi izin onayı yetkisiyle görünür.
     const madde = IK_ISLEMLERIM_IKINCI_MENU.gruplar.flatMap((g): readonly { yol: string; islem: string }[] => g.maddeler).find((m) => m.yol === ilk[0]!.yol?.split('?')[0]);
@@ -536,6 +536,44 @@ describe('İnsan Kaynakları (gerçek PostgreSQL, gerçek giriş)', () => {
     await ret(404, 'BULUNAMADI', c.mud, 'POST', '/ik/devam/att_yok/onay', { durum: 'Onaylandı', surum: 1 });
     // Kendi personel kaydı olmayan onaycı (yönetici) formdan da onaylar.
     assert.equal((await kaydet(c.yon, 'devam', devam('att_o2', 'emp_m'))).kayit.govde['onay'], 'Onaylandı');
+  });
+
+  test('IK-90, IK-91: onaycı rapor izninin türünü ve açıklamasını ne okumada ne karar cevabında alır; kadroyu ücretsiz görür; ekip dışına mesai onayı veremez', async () => {
+    const not = 'ORN-RAPOR-NOTU';
+    const bas = gunSonra(izinBasi, 60);
+    const r = await tamam<IkYazCevabi>(c.opr, 'POST', '/ik/izinler/leave_rapor/talep', {
+      govde: izin('leave_rapor', 'emp_a', 'Beklemede', { tur: 'Hastalık / rapor', baslangic: bas, bitis: bas, gun: 1, aciklama: not }), surum: null,
+    });
+    assert.equal(r.kayit.govde['aciklama'], not, 'kişi kendi kaydını tam görür');
+    const izsiz = (metin: string, yer: string): void => { for (const x of [not, 'Hastalık']) assert.equal(metin.includes(x), false, `${yer}: ${x}`); };
+    const okunan = (await tamam<IkVeriCevabi>(c.mud, 'GET', '/ik/veri')).kayitlar.find((k) => k.kimlik === 'leave_rapor')!;
+    izsiz(JSON.stringify(okunan), 'okuma');
+    assert.equal(okunan.govde['tur'], 'İzinli');
+    const karar = await tamam<IkYazCevabi>(c.mud, 'POST', '/ik/izinler/leave_rapor/karar', { durum: 'Onaylandı', surum: r.kayit.surum });
+    izsiz(JSON.stringify(karar), 'karar cevabı');
+    const haber = await vt().tek<{ metin: string }>("SELECT metin FROM bildirim_kaydi WHERE tur = 'ik.izin-onaylandi' AND tekil_anahtar LIKE '%:leave_rapor'");
+    assert.match(haber!.metin, /^İzinli · /, 'karar bildirimi ek alıcıya da gidebilir');
+    const ikda = (await tamam<IkVeriCevabi>(c.uzm, 'GET', '/ik/veri')).kayitlar.find((k) => k.kimlik === 'leave_rapor')!;
+    assert.deepEqual([ikda.govde['tur'], ikda.govde['aciklama'], ikda.govde['durum']], ['Hastalık / rapor', not, 'Onaylandı'], 'kayıt süzmeden etkilenmez');
+
+    const mazeret = await tamam<IkYazCevabi>(c.opr, 'POST', '/ik/izinler/leave_mazeret/talep', {
+      govde: izin('leave_mazeret', 'emp_a', 'Beklemede', { tur: 'Mazeret izni', baslangic: gunSonra(bas, 7), bitis: gunSonra(bas, 7), gun: 1, aciklama: not }), surum: null,
+    });
+    const mazeretKarari = await tamam<IkYazCevabi>(c.mud, 'POST', '/ik/izinler/leave_mazeret/karar', { durum: 'Onaylandı', surum: mazeret.kayit.surum });
+    assert.deepEqual([mazeretKarari.kayit.govde['tur'], 'aciklama' in mazeretKarari.kayit.govde], ['Mazeret izni', false]);
+    const mazeretHaberi = await vt().sorgu<{ metin: string }>("SELECT metin FROM bildirim_kaydi WHERE tekil_anahtar LIKE '%:leave_mazeret'");
+    assert.ok(mazeretHaberi.length >= 2 && mazeretHaberi.every((b) => b.metin.includes('İzinli') && !b.metin.includes('Mazeret')), 'onay ve karar bildirimi hiçbir iznin türünü yazmaz');
+    const sonra = (await tamam<IkVeriCevabi>(c.uzm, 'GET', '/ik/veri')).kayitlar.find((k) => k.kimlik === 'leave_mazeret')!;
+    assert.equal(sonra.govde['aciklama'], not, 'onay açıklamayı silmez');
+
+    await kaydet(c.uzm, 'pozisyonlar', { id: 'job_k', kind: 'job', baslik: 'Örnek Kadro', durum: 'Onay bekliyor', isMerkeziId: im1, talepEdenId: 'emp_a', ucretMin: 1, ucretMax: 2 });
+    const kadro = (await tamam<IkVeriCevabi>(c.mud, 'GET', '/ik/veri')).kayitlar.find((k) => k.kimlik === 'job_k')!;
+    assert.equal('ucretMin' in kadro.govde, false);
+    const acilan = await tamam<IkYazCevabi>(c.mud, 'POST', '/ik/pozisyonlar/job_k/onayla', { surum: kadro.surum });
+    assert.deepEqual([acilan.kayit.govde['durum'], 'ucretMax' in acilan.kayit.govde], ['Açık', false]);
+
+    await kaydet(c.yon, 'devam', { id: 'att_disi', kind: 'att', empId: 'emp_b', tarih: '2026-10-06', tur: 'Fazla mesai', saat: 1, onay: 'Beklemede' });
+    await ret(403, 'YETKI_YOK', c.mud, 'POST', '/ik/devam/att_disi/onay', { durum: 'Onaylandı', surum: surumler.get('att_disi') });
   });
 
   test('IK-79: eksi süre ve eksi bütçe sunucuda reddedilir; veritabanı kısıtı doğrulanmış durur', async () => {

@@ -15,13 +15,13 @@ const TEMEL = {
 const EKIM = { ...TEMEL, id: 1, emirNo: 'UE-1', parcaNo: 'ORN-200', durum: 'planli', acilma: '2026-10-05T08:00:00+00:00' } satisfies Emir;
 const KASIM = {
   ...TEMEL, id: 2, emirNo: 'UE-2', parcaNo: 'ORN-100', durum: 'basladi', acilma: '2026-11-01T08:00:00+00:00', baslama: '2026-11-02T06:30:00+00:00',
-  canli: { calisma: 'calisiyor', saglam: 4, hurda: 1, durusNedeni: null, durusBaslangic: null },
+  canli: { calisma: 'calisiyor', saglam: 4, hurda: 1, durusNedeni: null, durusBaslangic: null }, bitenUrun: { adet: 3, opNo: 30 },
   planBaslangic: '2026-11-02T05:00:00+00:00', planBitis: '2026-11-04T14:00:00+00:00', termin: '2026-11-10', hataliAdet: 2,
 } satisfies IzlemeEmri;
 const BITMIS = {
   ...TEMEL, id: 3, emirNo: 'UE-3', parcaNo: 'ORN-300', durum: 'bitti', acilma: '2026-09-01T08:00:00+00:00',
-  baslama: '2026-09-02T06:00:00+00:00', bitis: '2026-09-03T15:00:00+00:00', saglamAdet: 9,
-} satisfies Emir;
+  baslama: '2026-09-02T06:00:00+00:00', bitis: '2026-09-03T15:00:00+00:00', saglamAdet: 9, bitenUrun: { adet: 9, opNo: null },
+} satisfies IzlemeEmri;
 
 const ekran = [{ yol: '/uretim-emirleri', ekran: UretimEmirleri }];
 const emirSirasi = () => within(screen.getByRole('table', { name: 'Üretim emirleri' })).getAllByRole('row').slice(1)
@@ -40,10 +40,10 @@ describe('4070 Üretim emirleri ızgarası', () => {
     await waitFor(() => { expect(screen.queryByText('Okunamadı')).toBeNull(); });
     const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
     const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(basliklar).toEqual(['Ayrıntı', 'Emir / iş emri no', 'Malzeme / operasyon', 'Durum', 'Planlanan makine / kişi', 'Seçilen makine / kişi', 'Rota', 'Parça rev.', 'Planlanan başlangıç', 'Planlanan bitiş', 'Termin', 'Emir adedi', 'Sağlam', 'Hurda', 'Hatalı', 'Bekleyen', 'Şu an', 'Adım durumu', 'Son durum', 'İstasyon', 'SmartES', 'Açan', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi', 'Süre (ayar + adet)']);
+    expect(basliklar).toEqual(['Ayrıntı', 'Emir / iş emri no', 'Malzeme / operasyon', 'Durum', 'Planlanan makine / kişi', 'Seçilen makine / kişi', 'Rota', 'Parça rev.', 'Planlanan başlangıç', 'Planlanan bitiş', 'Termin', 'Emir adedi', 'Biten adet', 'Hurda', 'Hatalı', 'Bekleyen', 'Şu an', 'Adım durumu', 'Son durum', 'İstasyon', 'SmartES', 'Açan', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi', 'Süre (ayar + adet)']);
     const satir = screen.getByText('UE-2').closest('tr')!;
     const h = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.textContent;
-    expect([h('Malzeme / operasyon'), h('Emir adedi'), h('Sağlam'), h('Hurda'), h('Açan')]).toEqual(['ORN-100ORN mil', '10', '4', '1', 'ORN Planlamaci']);
+    expect([h('Malzeme / operasyon'), h('Emir adedi'), h('Biten adet'), h('Hurda'), h('Açan')]).toEqual(['ORN-100ORN mil', '10', '3', '1', 'ORN Planlamaci']);
     expect(h('Üretim başlangıcı')).toBe(new Date(KASIM.baslama).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }));
     expect(h('Üretim bitişi')).toBe('—');
     // 4081: termin gündür (saat dilimine çevrilmez); planlanan zamanlar ve hatalı adet sunucudan, yoksa çizgi.
@@ -173,7 +173,7 @@ describe('4070 Üretim emirleri ızgarası', () => {
     expect(tablo.querySelectorAll('.tc-tablo-sirala')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Süzgeç satırı' })).toBeNull();
     const satir = screen.getByText('UE-3').closest('tr')!;
-    expect(satir.querySelector('td[data-baslik="Sağlam"]')?.textContent).toBe('9');
+    expect(satir.querySelector('td[data-baslik="Biten adet"]')?.textContent).toBe('9');
     expect(satir.querySelector('td[data-baslik="Üretim bitişi"]')?.textContent).toBe(new Date(BITMIS.bitis).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }));
     expect(satir.querySelector('td[data-baslik="Şu an"]')).toBeNull();
   });

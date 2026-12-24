@@ -8,7 +8,7 @@ import { semayaGoreGizle } from '#paylasilan/gizli.ts';
 import { islemMi, veriIslemiMi } from '#paylasilan/islemler.ts';
 import type { Islem, VeriIslemi } from '#paylasilan/islemler.ts';
 import { cerezBasligi, cerezOku } from './cerez.ts';
-import { girdiHatasiSayma, kisitIhlali, vtHataIzi, vtSureDoldu, vtUlasilamadi } from './db.ts';
+import { girdiHatasiSayma, kisitIhlali, vtBaglantiDoldu, vtHataIzi, vtSureDoldu, vtUlasilamadi } from './db.ts';
 import type { Db, Veritabani } from './db.ts';
 import { turkceIleti } from './dogrulama-iletisi.ts';
 import { gunlukKur } from './gunluk.ts';
@@ -584,14 +584,15 @@ export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek
         // Veritabanına ulaşılamadığı için kimlik çözülemeyince 401 de 500 de yanıltır: oturum bitmemiştir,
         // istek de sunucu da kusurlu değildir. Çözücünün başka her hatası beklenmeyen hata yoluna gider.
         const kullanici = await kimlik(istek).catch((hata: unknown) => {
-          if (!vtUlasilamadi(hata)) {
+          const dolu = vtBaglantiDoldu(hata);
+          if (!dolu && !vtUlasilamadi(hata)) {
             girdiHatasiSayma(hata);
             throw hata;
           }
           istek.log.error({ err: vtHataIzi(hata) ?? hata }, 'Kimlik çözülemedi');
           // Veritabanı yokken de cevap vermesi gereken açık uç kimliğe bağlı değildir; kendi cevabını verir.
           if (tanim.txDisi && tanim.yetki === 'acik') return null;
-          throw veritabaniYok();
+          throw dolu ? mesgul() : veritabaniYok();
         });
         const silme = silmeKomutuMu(tanim.yontem, tanim.yol);
         if (tanim.yetki !== 'acik') {

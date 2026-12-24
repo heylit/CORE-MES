@@ -82,6 +82,7 @@ describe('sıfırdan başla (gerçek PostgreSQL)', () => {
       [`orn-dnm-${n}`, n, JSON.stringify({ id: `orn-dnm-${n}`, com: { ad: `ORN malzeme ${n}` } }), yoneticiId]))!.no;
     await s.sorgu(
       "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no) VALUES ('ORN-P', 'ORN deneme', 5, $1, $2, $3)", [ist, yoneticiId, mlz]);
+    await s.sorgu("INSERT INTO vardiya_duzen_gecmisi (son_gun, duzen) VALUES ('2026-01-01'::date + $1::int, '{}')", [n]);
     const kullaniciAdi = `planci${n}`;
     await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN Planci', kullaniciAdi, parola: PAROLA }));
     return { planci: kullaniciAdi, istasyon: ist };
@@ -245,6 +246,7 @@ describe('sıfırdan başla (gerçek PostgreSQL)', () => {
     // Yöneticinin açtığı e-posta şablonu sistem ayarıdır, sıfırlamada kalır (3435-2); değiştiren kişi silinse de satır kalır.
     await s.sorgu("INSERT INTO bildirim_eposta_ozel_sablon (ad, simge, konu_kalibi, govde, degistiren_kisi_id) VALUES ('ORN Ozel', 'bell', '{olay}', '{olay}', $1)", [planciId]);
     const sistemOnce = await sayilar();
+    assert.ok(Number(sistemOnce.get('vardiya_duzen_gecmisi')) > 0);
     const c = await sifirla({ kullanicilar: false, tanimlar: false });
     assert.equal(c.statusCode, 200, c.body);
     assert.ok((c.json<{ toplam: number }>()).toplam > 0);
@@ -307,6 +309,7 @@ describe('sıfırdan başla (gerçek PostgreSQL)', () => {
     assert.equal(sonra.get('uretim_emri'), 0);
     assert.equal(sonra.get('siparisler_siparis'), 0);
     assert.equal(sonra.get('malzeme_katalog_karti'), 0);
+    assert.ok(Number(sonra.get('vardiya_duzen_gecmisi')) > 0, 'vardiya tanımları kalınca geçmiş düzenleri de kalır');
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM istasyon WHERE id = $1', [istasyon]))!.n, 1);
     assert.equal((await istek(bagli, 'GET', '/veri-temizleme/sifirlama-ozeti?kullanicilar=1&tanimlar=1')).statusCode, 401);
     assert.equal((await giris(planci)).statusCode, 200, 'kullanıcı kalır, yeniden girer');

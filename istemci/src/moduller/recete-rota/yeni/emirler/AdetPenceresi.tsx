@@ -22,7 +22,7 @@ const SUTUNLAR: readonly Sutun<IhtiyacSatiri>[] = [
 export function adetMenuNedeni(o: Pick<Emir, 'status' | 'parentId' | 'ustKayit'>, altVar: boolean): string | null {
   if (o.status === 'tamam' || o.status === 'iptal') return 'Kapalı emrin adedi değişmez.';
   if (o.parentId !== null || o.ustKayit === true || altVar) return 'Ana emre geri katıp yeniden bölün.';
-  if (o.status === 'uretimde') return 'Üretim başladı; adet değişmez. Eksik için telafi, fazla için bölme kullanın.';
+  if (o.status === 'uretimde') return 'Üretim başladı; adet değişmez. Hurda ve red için telafi, fazla için bölme kullanın.';
   return null;
 }
 

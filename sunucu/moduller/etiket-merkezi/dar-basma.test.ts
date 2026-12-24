@@ -12,7 +12,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 
 // 4404 tur 3 a (Risk k6): Etiket Merkezi okuması olmayan, yalnız basma işlemi olan kişi (operatör) yalnız malzeme etiketini (teslim kaydı)
-// basar, indirir, yazdırır ve atlar; başka kayıt türü ve kayıtsız deneme etiketi 403 alır. "Çıkmadı" yalnız kendi baskısında.
+// ve hatalı parça etiketini (4891 a) basar, indirir, yazdırır ve atlar; başka kayıt türü ve kayıtsız deneme etiketi 403 alır. "Çıkmadı" yalnız kendi baskısında.
 // Okuması olan kişinin davranışı değişmez. Veriler ORN-/Deneme.
 const PAROLA = 'dogru-parola-1';
 
@@ -26,6 +26,7 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
   let teslimId = 0;
   let yaziciId = 0;
   let uretimEtiketiId = 0;
+  let hataliId = 0;
   let uretimEtiketiAc: (no: string, gunOnce?: number) => Promise<number> = () => Promise.reject(new Error('kurulmadı'));
 
   const yaz = (kim: string, url: string, payload: object) =>
@@ -68,6 +69,13 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
     uretimEtiketiId = (await ortam.sahip.tek<{ id: number }>(
       `INSERT INTO stok_uretim_etiketi (no, kaynak_kimligi, konum_id, malzeme_id, uretim_emri_id, cikis_op_no, hedef_op_no, hedef_ad, fason, miktar, kisi_id)
        VALUES ('ET-900001', 'orn-edb-ue-1', $1, $2, $3, 20, 30, 'ORN-Isıl işlem', true, 7, $4) RETURNING id`, [hedef, malzeme, emir, yoneticiId]))!.id;
+    const tip = (await ortam.sahip.tek<{ id: number }>('SELECT id FROM istasyonlar_operasyon_tipi ORDER BY id LIMIT 1'))!.id;
+    const isEmri = async (sira: number) => (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, istasyon_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id', [emir, sira, sira * 10, tip, `ORN-Adım ${String(sira)}`, ist]))!.id;
+    const neden = (await ortam.sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('EDB-H1', 'ORN-Ölçü dışı', 951) RETURNING id"))!.id;
+    hataliId = (await ortam.sahip.tek<{ id: number }>(
+      `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, hurda_nedeni_id, adet, kisi_id, zaman)
+       VALUES ($1, $2, $1, $3, $4, 2, $5, now()) RETURNING id`, [emir, await isEmri(1), await isEmri(2), neden, yoneticiId]))!.id;
     // Tablo yalnız eklenir: eski etiket açılış zamanıyla eklenir.
     uretimEtiketiAc = async (no: string, gunOnce = 0) => (await o().sahip.tek<{ id: number }>(
       `INSERT INTO stok_uretim_etiketi (no, kaynak_kimligi, konum_id, malzeme_id, uretim_emri_id, cikis_op_no, hedef_op_no, hedef_ad, fason, miktar, kisi_id, zaman)
@@ -99,6 +107,26 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
     assert.equal((await app.inject({ method: 'GET', url: '/api/etiket-merkezi/bekleyenler', headers: { cookie: cerez.get('dar') ?? '' } })).statusCode, 403);
   });
 
+  test('4891 a: hatalı parça etiketi operatöre açık: yazdırma ve indirme 200; listeden düşürme ve Etiket Merkezi okumaları 403', async () => {
+    const kayit = { tur: 'hatali-parca', idler: [hataliId] };
+    const yd = await yaz('dar', '/etiket-merkezi/sablonlar/hatali-parca-100x100/yazdir', { adet: 1, kayit });
+    assert.equal(yd.statusCode, 200, yd.body);
+    assert.match(yd.body, /KARAR BEKLİYOR/);
+    const ind = await yaz('dar', '/etiket-merkezi/sablonlar/hatali-parca-100x100/indir', { yaziciId, adet: 1, kayit });
+    assert.equal(ind.statusCode, 200, ind.body);
+    // Doğrudan basma yetkide takılmaz: okuması olan kişiyle aynı cevabı alır (dosya yazıcısı ağa bağlanmaz).
+    const bas = async (kim: string) => (await yaz(kim, '/etiket-merkezi/sablonlar/hatali-parca-100x100/bas', { yaziciId, adet: 1, kayit })).statusCode;
+    const kod = await bas('dar');
+    assert.notEqual(kod, 403);
+    assert.equal(kod, await bas('okur'));
+    const at = await yaz('dar', '/etiket-merkezi/bekleyenler/atla', kayit);
+    assert.equal(at.statusCode, 403, at.body);
+    for (const yol of ['/etiket-merkezi/bekleyenler', `/etiket-merkezi/sablonlar/hatali-parca-100x100/kayit-cikti?dil=zpl&dpi=203&tur=hatali-parca&id=${String(hataliId)}`]) {
+      assert.equal((await app.inject({ method: 'GET', url: `/api${yol}`, headers: { cookie: cerez.get('dar') ?? '' } })).statusCode, 403, yol);
+    }
+    assert.equal((await yaz('okur', '/etiket-merkezi/bekleyenler/atla', kayit)).statusCode, 200);
+  });
+
   test('başka kayıt türü ve kayıtsız deneme: bas, indir, yazdır ve atla 403; okuması olan aynı istekte 403 almaz', async () => {
     const kayit = { tur: 'mal-kabul', idler: [1] };
     for (const [yol, govde] of [
@@ -111,7 +139,7 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
     ] as const) {
       const c = await yaz('dar', yol, govde);
       assert.equal(c.statusCode, 403, `${yol} ${c.body}`);
-      assert.match(c.body, /Yalnız malzeme etiketini basabilirsiniz/);
+      assert.match(c.body, /Yalnız malzeme ve hatalı parça etiketini basabilirsiniz/);
       assert.notEqual((await yaz('okur', yol, govde)).statusCode, 403, `okur ${yol}`);
     }
     assert.equal((await yaz('okur', '/etiket-merkezi/sablonlar/deneme-50x25/yazdir', { adet: 1 })).statusCode, 200);

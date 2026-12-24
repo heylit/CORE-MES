@@ -4,9 +4,9 @@ import {
   haftalikVardiyaPlani, izinGunuDenetle, izinIsGunu,
   adayGecisiDenetle, gorusmeAdayiDenetle, gorusmeciMi, izinBakiyeUyarisi, izinTarihiDenetle,
   AZAMI_KAYIT_BAYT, EKIP_ALANLARI, IK_ALANLARI, IK_YAZMA_ISLEMLERI, alanlariSec, ayarDegisikligiDenetle, bordroKaydi, bordroOnayDenetle, boyutDenetle,
-  bugunIzindekiler, cikisZimmetUyarisi, degisiklikler, devamGorunurMu, ekipKimlikleri,
+  bugunIzindekiler, cikisZimmetUyarisi, degisiklikler, devamGorunurMu, izniSuz, onaylanacakKadroMu, onaylanacakMesaiMi, ekipKimlikleri,
   enErkenDonemBaslangici, esitMi, etiket, govdeKimligiDenetle, ikRolu, iletisimDenetle, istemciAlanlariniAyikla, izinCakismasiDenetle, izinGecisiDenetle, izinKarari, izinOnayBildirimi, izinOnayKapanirMi,
-  GUNLUK_AZAMI_SAAT, ibanGecerliMi, kayitIsMerkezi, katilimciIsMerkezleri, kesinlestirmeDenetle, kimlikIbanDenetle, personelBul, pozisyonGecisiDenetle, resmiTatilTarihleri, tcknGecerliMi, turDenetle,
+  GUNLUK_AZAMI_SAAT, ibanGecerliMi, kayitIsMerkezi, katilimciIsMerkezleri, kesinlestirmeDenetle, kimlikIbanDenetle, personelBul, takvimIzinTuru, pozisyonGecisiDenetle, resmiTatilTarihleri, tcknGecerliMi, turDenetle,
   ucretDenetle, yillikMesaiSiniri,
 } from './kurallar.ts';
 import type { Govde, IzinGecisi } from './kurallar.ts';
@@ -273,6 +273,35 @@ describe('İK v3 kuralları (ON-PAKET-ik-v3)', () => {
     assert.equal(devamGorunurMu(null, null), false);
   });
 
+  test('IK-90: rapor izni süzülünce tür ve serbest metin kalmaz; öteki iznin yalnız açıklaması düşer', () => {
+    const rapor = { id: 'l', kind: 'leave', empId: 'emp_a', tur: 'Hastalık / rapor', baslangic: '2026-10-05', bitis: '2026-10-06', gun: 2, durum: 'Beklemede', aciklama: 'ORN-NOT', vekil: 'emp_b' };
+    assert.deepEqual(izniSuz(rapor), { id: 'l', kind: 'leave', empId: 'emp_a', baslangic: '2026-10-05', bitis: '2026-10-06', gun: 2, durum: 'Beklemede', tur: 'İzinli' });
+    const { aciklama: _aciklama, ...kalan } = { ...rapor, tur: 'Yıllık izin' };
+    assert.deepEqual(izniSuz({ ...rapor, tur: 'Yıllık izin' }), kalan);
+    assert.equal(izinOnayBildirimi(null, rapor, 'Ad Soyad')?.metin, 'Ad Soyad · İzinli · 2026-10-05 - 2026-10-06');
+    const takvimde = (okuyan: 'kendisi' | 'yoneticisi' | 'oteki') => ['Yıllık izin', 'Hastalık / rapor'].map((t) => takvimIzinTuru(t, okuyan));
+    assert.deepEqual([takvimde('kendisi'), takvimde('yoneticisi'), takvimde('oteki')], [['Yıllık izin', 'Hastalık / rapor'], ['Yıllık izin', 'İzinli'], ['İzinli', 'İzinli']]);
+  });
+
+  test('IK-91: onaycı yalnız ekibinin onay bekleyen mesaisini ve kadro talebini görür', () => {
+    const ekip = new Set(['emp_b']);
+    const mesai = { empId: 'emp_b', tur: 'Fazla mesai', onay: 'Beklemede' };
+    assert.equal(onaylanacakMesaiMi(mesai, ['ik.devam-onay'], ekip), true);
+    assert.equal(onaylanacakMesaiMi(mesai, [], ekip), false);
+    assert.equal(onaylanacakMesaiMi({ ...mesai, onay: 'Onaylandı' }, ['ik.devam-onay'], ekip), false);
+    assert.equal(onaylanacakMesaiMi({ ...mesai, tur: 'Devamsızlık' }, ['ik.devam-onay'], ekip), false);
+    assert.equal(onaylanacakMesaiMi({ ...mesai, empId: 'emp_c' }, ['ik.devam-onay'], ekip), false);
+    const kadro = { durum: 'Onay bekliyor', departmanId: 'dept_1', talepEdenId: 'emp_b' };
+    const gorur = (g: Govde, dep: string[] = [], islemler = ['ik.pozisyon-onay']) => onaylanacakKadroMu(g, islemler, ekip, 'emp_a', new Set(dep));
+    assert.equal(gorur(kadro), true);
+    assert.equal(gorur({ ...kadro, talepEdenId: 'emp_c' }), false);
+    assert.equal(gorur({ ...kadro, talepEdenId: 'emp_c' }, ['dept_1']), true);
+    assert.equal(gorur({ ...kadro, talepEdenId: 'emp_a' }, ['dept_1']), false, 'kendi talebi');
+    assert.equal(gorur({ durum: 'Onay bekliyor' }, ['dept_1']), false);
+    assert.equal(gorur({ ...kadro, durum: 'Taslak' }), false);
+    assert.equal(gorur(kadro, [], []), false);
+  });
+
   test('IK-30: çalışanın mesai kaydı yazma işlemi yoktur; bordro onayı kayıt yazma işlemi sayılmaz', () => {
     assert.equal(IK_ALANLARI.devam.islem, 'ik.devam-yaz');
     assert.equal(IK_YAZMA_ISLEMLERI.includes('ik.bordro-gordum'), false);
@@ -345,8 +374,8 @@ describe('soru 75: kişinin haftalık vardiya planı', () => {
 
   test('IK-75: izin bildirimi yalnız "Beklemede"ye girişte; bekleyen talebin düzeltilmesi ve başka durum bildirim açmaz', () => {
     assert.deepEqual(izinOnayBildirimi(null, izin('Beklemede'), 'Ad Soyad'),
-      { baslik: 'İzin talebi onay bekliyor', metin: 'Ad Soyad · Yıllık izin · 2026-11-02 - 2026-11-04' });
-    assert.deepEqual(izinOnayBildirimi(null, izin('Beklemede'), '')?.metin, 'Yıllık izin · 2026-11-02 - 2026-11-04', 'ad yoksa atlanır');
+      { baslik: 'İzin talebi onay bekliyor', metin: 'Ad Soyad · İzinli · 2026-11-02 - 2026-11-04' });
+    assert.deepEqual(izinOnayBildirimi(null, izin('Beklemede'), '')?.metin, 'İzinli · 2026-11-02 - 2026-11-04', 'ad yoksa atlanır');
     assert.equal(izinOnayBildirimi(izin('Beklemede'), izin('Beklemede', { gun: 2 }), 'Ad'), null);
     assert.equal(izinOnayBildirimi(null, izin('Onaylandı'), 'Ad'), null);
   });

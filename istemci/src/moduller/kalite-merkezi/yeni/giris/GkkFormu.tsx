@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { KmGirisCevabi, KmGirisGkkGovdesi, KmGirisKararGovdesi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmGirisCevabi, KmGirisGkkGovdesi, KmGirisKararGovdesi, KmGirisKaydi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { gkkIskeleti, gkkSablonlari, varsayilanGkkSablonu, type GkkSablonu } from '#paylasilan/gkk-sablonlari.ts';
 import {
   CokSatir, DurumKutusu, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, Girdi, GrupluSecim, IsaretKutusu, OnayPenceresi, Rozet, Secim, Simge, useBildirim,
@@ -25,12 +25,15 @@ type Karar = KmGirisKararGovdesi['karar'];
 export const gkkPdfAdresi = (id: number, bos: boolean): string => `/api/kalite-merkezi/giris/${String(id)}/pdf${bos ? '?bos=1' : ''}`;
 type Ciddiyet = KmGirisKararGovdesi['ciddiyet'];
 
-// 4477: siparişsiz ("diğer") girişte malı getiren tedarikçi olmayabilir; red getirene iadedir (sunucu girisRedAdi ile aynı).
-export const kararSecenekleri = (siparisNo: string | null): { deger: Karar; baslik: string }[] => [
-  { deger: 'red', baslik: siparisNo === null ? 'Red (getirene iade)' : 'Red (tedarikçiye iade)' }, { deger: 'kabul', baslik: 'Kabul (olduğu gibi)' }, { deger: 'sartli_kabul', baslik: 'Şartlı kabul' },
+// 4477: siparişsiz ("diğer") girişte malı getiren tedarikçi olmayabilir; red getirene iadedir. 4892: müşteri iadesinde müşteriye geri
+// göndermedir (sunucu girisRedAdi ile aynı).
+type RedYeri = Pick<KmGirisKaydi, 'siparisNo' | 'iade'>;
+const redYeri = (k: RedYeri): string => (k.iade === true ? 'müşteriye geri gönder' : k.siparisNo === null ? 'getirene iade' : 'tedarikçiye iade');
+export const kararSecenekleri = (k: RedYeri): { deger: Karar; baslik: string }[] => [
+  { deger: 'red', baslik: `Red (${redYeri(k)})` }, { deger: 'kabul', baslik: 'Kabul (olduğu gibi)' }, { deger: 'sartli_kabul', baslik: 'Şartlı kabul' },
 ];
-const kararSonucu = (karar: Karar, siparisNo: string | null): string =>
-  ({ kabul: 'kabul edildi', sartli_kabul: 'şartlı kabul edildi', red: siparisNo === null ? 'getirene iade edildi' : 'tedarikçiye iade edildi' })[karar];
+const kararSonucu = (karar: Karar, k: RedYeri): string =>
+  ({ kabul: 'kabul edildi', sartli_kabul: 'şartlı kabul edildi', red: k.iade === true ? 'müşteriye geri gönderildi' : `${redYeri(k)} edildi` })[karar];
 const CIDDIYETLER: readonly Ciddiyet[] = ['Kritik', 'Majör', 'Minör'];
 const SONUC_SECENEKLERI = [
   { deger: 'kabul', baslik: 'Kabul', alt: 'Lotun tamamı serbest', simge: 'check' },
@@ -131,7 +134,7 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
   const kararVer = useMutation({
     mutationFn: (g: KmGirisKararGovdesi) => gonder(`/kalite-merkezi/giris/${String(id)}/karar`, g),
     onSuccess: (c, g) => {
-      bildir('tamam', `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: ${miktarMetni(c.kayit.hataliMiktar)} hatalı ${kararSonucu(g.karar, c.kayit.siparisNo)}, ${c.kayit.ncrNo ?? 'NCR'} açıldı`);
+      bildir('tamam', `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: ${miktarMetni(c.kayit.hataliMiktar)} hatalı ${kararSonucu(g.karar, c.kayit)}, ${c.kayit.ncrNo ?? 'NCR'} açıldı`);
       cevapla(c);
     },
     onError: (h) => { hata(h, 'Karar verilemedi.'); },
@@ -291,7 +294,7 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
             <div><dt>Sertifika</dt><dd>{k.sertifikaVar ? <Rozet ton="tamam">Eklenmiş</Rozet> : <Rozet ton="uyari">Eklenmemiş</Rozet>}</dd></div>
           </dl>
           <div className="tc-km-gkk-acilirlar">
-            <TalepBolumu t={a.talep} siparissiz={k.siparisNo === null} />
+            <TalepBolumu t={a.talep} siparissiz={k.siparisNo === null} iade={k.iade === true} />
             <KartBolumu a={a} parca={parca} />
           </div>
         </FormBolumu>
@@ -413,7 +416,7 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
               <FormHucre genislik="orta">
                 <Secim
                   etiket="Karar" value={karar} required bosSecenek="Seçiniz" hata={kararEksik && karar === '' ? 'Karar seçin.' : undefined}
-                  onChange={(e) => { kararYaz(e.target.value as Karar | ''); }} secenekler={kararSecenekleri(k.siparisNo)}
+                  onChange={(e) => { kararYaz(e.target.value as Karar | ''); }} secenekler={kararSecenekleri(k)}
                 />
               </FormHucre>
               <FormHucre genislik="orta">
@@ -426,7 +429,7 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
                 />
               </FormHucre>
             </FormIzgara>
-            {karar === 'red' && <p className="tc-km-gkk-soluk">{k.siparisNo === null ? 'Red, hatalı miktarı malı getirene iade çıkışıyla stoktan düşer.' : 'Red, hatalı miktarı tedarikçiye iade çıkışıyla stoktan düşer.'}</p>}
+            {karar === 'red' && <p className="tc-km-gkk-soluk">{k.iade === true ? 'Red, hatalı miktarı müşteriye geri gönderme çıkışıyla stoktan düşer.' : k.siparisNo === null ? 'Red, hatalı miktarı malı getirene iade çıkışıyla stoktan düşer.' : 'Red, hatalı miktarı tedarikçiye iade çıkışıyla stoktan düşer.'}</p>}
             <FormEylemleri>
               <Dugme tur={karar === 'red' ? 'tehlike' : 'birincil'} disabled={bekliyor} yukleniyor={kararVer.isPending} onClick={kararYazdir}>Kararı yaz</Dugme>
             </FormEylemleri>

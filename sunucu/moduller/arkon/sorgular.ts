@@ -602,6 +602,13 @@ export function yansimaSonucu(db: Db, id: number): Promise<{ sonuc: string; nede
   return db.tek('SELECT sonuc, neden, son_hata FROM arkon_tmi_yansima WHERE id = $1', [id]);
 }
 
+// Çağrının aşama kayıtları, yazılış sırasıyla (son 30 gün: tür ve zaman dizini kullanılır).
+export function cagriAsamalari(db: Db, cagri: string): Promise<{ cid: string | null; asama: string | null; kisiId: number; zaman: Date; govde: Record<string, unknown> }[]> {
+  return db.sorgu(
+    `SELECT govde->>'cid' AS cid, govde->>'phase' AS asama, kisi_id AS "kisiId", zaman, govde FROM arkon_kayit
+      WHERE tur = 'calls' AND zaman > now() - interval '30 days' AND govde->>'callId' = $1 ORDER BY id`, [cagri]);
+}
+
 // Çağrıyı açan kişi: aynı çağrı kimlikli "open" aşamalı çağrı kaydının kişisi (kişi sunucuda oturumdan yazılır). Son 30 gün: tür ve zaman dizini kullanılır.
 export async function cagriAcan(db: Db, cagri: string): Promise<number | null> {
   const satir = await db.tek<{ kisi_id: number }>(

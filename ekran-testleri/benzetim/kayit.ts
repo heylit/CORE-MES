@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { istekIzi } from './kapsama.ts';
 import { DOSYA, SOZLESME_SURUMU, bosSayac } from './sozlesme.ts';
 import type { AdimSatiri, KosuOzeti, ModelKipi } from './sozlesme.ts';
 
@@ -21,6 +22,7 @@ export class KosuKaydi {
   readonly klasor: string;
   readonly ozet: KosuOzeti;
   private readonly simdi: () => Date;
+  private readonly izler = new Set<string>();
 
   constructor(a: KayitAcilisi) {
     if (!/^[A-Za-z0-9_-]+$/.test(a.kosuId)) throw new Error(`Koşu kimliği geçersiz: ${a.kosuId}`);
@@ -40,10 +42,12 @@ export class KosuKaydi {
       roller: a.roller,
       senaryolar: a.senaryolar,
       sayac: bosSayac(),
+      ilerleme: {},
       model: { kip: a.model.kip, cagri: 0, ustSinir: a.model.ustSinir },
       ileti: null,
     };
     writeFileSync(join(this.klasor, DOSYA.adimlar), '');
+    writeFileSync(join(this.klasor, DOSYA.istekler), '');
     this.ozetYaz();
   }
 
@@ -51,6 +55,14 @@ export class KosuKaydi {
     const tam: AdimSatiri = { zaman: this.simdi().toISOString(), ...satir };
     appendFileSync(join(this.klasor, DOSYA.adimlar), `${JSON.stringify(tam)}\n`);
     this.ozet.sayac[tam.sonuc] += 1;
+  }
+
+  // Reddedilen istek kapsama sayılmaz.
+  istek(yontem: string, yol: string, durum: number): void {
+    const iz = istekIzi(yontem, yol);
+    if (durum < 200 || durum >= 300 || this.izler.has(iz)) return;
+    this.izler.add(iz);
+    appendFileSync(join(this.klasor, DOSYA.istekler), `${iz}\n`);
   }
 
   // Ek dosya koşu klasöründe kalır; satıra göreli yolu yazılır.
@@ -62,6 +74,17 @@ export class KosuKaydi {
 
   gunBasladi(gun: number): void {
     this.ozet.gun = gun;
+    this.ozetYaz();
+  }
+
+  ilerlemeKur(beklenen: Readonly<Record<string, number>>): void {
+    this.ozet.ilerleme = Object.fromEntries(Object.entries(beklenen).map(([ad, n]) => [ad, { biten: 0, beklenen: n }]));
+    this.ozetYaz();
+  }
+
+  senaryoBitti(ad: string): void {
+    const i = this.ozet.ilerleme[ad];
+    if (i !== undefined) i.biten += 1;
     this.ozetYaz();
   }
 

@@ -9,6 +9,8 @@ export type { ArkonDurusHedefi, ArkonDurusSonucu, MakineDurusu, PlanliDurusKaydi
 // Arkon (A7, #517) vardiya saatlerini ve molalarını buradan okur; Arkon'da vardiya yazılmaz. Haftanın hangi günü hangi vardiyanın
 // çalıştığını (`vardiyaMatrisi`, takvim ekranının matrisi) ve tatil günlerini (`takvimGunleri`) de buradan okur.
 export { vardiyaMatrisi, vardiyaTanimlari } from './servis.ts';
+// 4888: geçmişi okuyan rapor vardiya saatini o günün düzeninden alır (`vardiyaTanimlari` bugünkü düzendir).
+export { gunlerinVardiyaTanimlari } from './servis.ts';
 // Kişi -> vardiya (takvim ekranının `kisiVardiyalari` alanıyla aynı okuma). Satış teklifi denemesi (R&R) sunucuda takvim ekini bununla ve
 // `vardiyaMatrisi` ile kurar. Vardiyası olmayan kişi listede yoktur. Yetki denetlemez: çağıran uç denetler.
 export { kisiVardiyalari } from './sorgular.ts';

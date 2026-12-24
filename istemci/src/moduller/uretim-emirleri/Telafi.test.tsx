@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { Emir, EmirAyrintiCevabi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Menu, type MenuOgesi } from '../../ortak/arayuz/index.ts';
 import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
-import { telafiAdresi } from './Telafi.tsx';
+import { telafiAdresi, telafiGerekmez } from './Telafi.tsx';
 import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // 4322 a: emir sayfasında "Telafi emri aç" menü maddesi, pencere ve telafi bağı satırı. Sayılar sunucudandır; veriler uydurmadır.
@@ -14,7 +14,7 @@ const TEMEL = {
 const KAYNAK = { ...TEMEL, id: 1, emirNo: 'ORN-1', durum: 'basladi' } satisfies Emir;
 const TELAFI = { ...TEMEL, id: 5, emirNo: 'ORN-5', durum: 'planli', adet: 5 } satisfies Emir;
 const DURUM: TelafiDurumuCevabi = {
-  kaynak: { id: 1, emirNo: 'ORN-1' }, hurda: 3, red: 2, onceki: 0, onerilen: 5, teslim: '2027-03-10', engel: null, telafiler: [], telafiKaynagi: null,
+  kaynak: { id: 1, emirNo: 'ORN-1' }, hurda: 3, red: 2, fazla: 0, onceki: 0, onerilen: 5, teslim: '2027-03-10', engel: null, telafiler: [], telafiKaynagi: null,
 };
 
 const parcalar: EmirParcalari = {
@@ -112,7 +112,7 @@ describe('4322 telafi emri: emir sayfası', () => {
     ac(ekran, '/uretim-emirleri/1');
     const madde = await menuAc();
     expect(madde.getAttribute('aria-disabled')).toBe('true');
-    expect(within(madde).getByText(/Telafi edilecek adet yok/)).toBeTruthy();
+    expect(within(madde).getByText('Telafi edilecek adet yok: üretimde yazılmış hurda ya da red yok.')).toBeTruthy();
     cleanup();
     sunucuKur(YAZAR, { 'GET /uretim-emirleri/1': () => ayrinti(KAYNAK), 'GET /adimli-emirler/1/telafi': () => json(200, { ...DURUM, engel: 'Deneme engel iletisi.' }) });
     ac(ekran, '/uretim-emirleri/1');
@@ -121,6 +121,35 @@ describe('4322 telafi emri: emir sayfası', () => {
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/1': () => ayrinti(KAYNAK), 'GET /adimli-emirler/1/telafi': () => json(200, DURUM) });
     ac(ekran, '/uretim-emirleri/1');
     expect(await screen.findByText('Ek işlem yok')).toBeTruthy();
+  });
+
+  it('4923: önerilen 0 iken neden hurdanın nasıl karşılandığını söyler', () => {
+    const d = { hurda: 2, red: 1, fazla: 0, onceki: 0 };
+    expect(telafiGerekmez({ ...d, onceki: 3 })).toBe('Telafi edilecek adet yok: hurda ve red önceki telafiyle karşılandı.');
+    expect(telafiGerekmez({ ...d, fazla: 3 })).toBe('Telafi edilecek adet yok: hurda ve red fazla üretimle karşılandı.');
+    expect(telafiGerekmez({ ...d, fazla: 1, onceki: 2 })).toBe('Telafi edilecek adet yok: hurda ve red fazla üretimle ve önceki telafiyle karşılandı.');
+    expect(telafiGerekmez({ ...d, hurda: 0, red: 0, onceki: 2 })).toBe('Telafi edilecek adet yok: üretimde yazılmış hurda ya da red yok.');
+  });
+
+  it('4923: fazla üretilen pencerede yazar; telafi gerekenden çok kalınca bağ satırı adedi ve nedeni söyler', async () => {
+    sunucuKur(YAZAR, { 'GET /uretim-emirleri/1': () => ayrinti(KAYNAK), 'GET /adimli-emirler/1/telafi': () => json(200, { ...DURUM, fazla: 1, onerilen: 4 }) });
+    ac(ekran, telafiAdresi(1));
+    const pencere = await screen.findByRole('dialog', { name: 'ORN-1 için telafi emri' });
+    expect(within(pencere).getByText('Fazla üretilen 1')).toBeTruthy();
+    expect(within(pencere).getByText('Önerilen 4 (hurda + red − fazla üretilen − önceki telafiler).')).toBeTruthy();
+    cleanup();
+    const telafiler = [{ id: 5, emirNo: 'ORN-5', adet: 5, durum: 'planli' as const }];
+    for (const [d, not] of [
+      [{ hurda: 1, red: 2, fazla: 0 }, 'Telafinin 2 adedi gereksiz: hurda ve red 3'],
+      [{ hurda: 0, red: 0, fazla: 0 }, 'Telafinin 5 adedi gereksiz: hurda ya da red kalmadı'],
+      [{ hurda: 5, red: 0, fazla: 1 }, 'Telafinin 1 adedi gereksiz: eksik zaten üretildi'],
+      [{ hurda: 3, red: 0, fazla: 1 }, 'Telafinin 3 adedi gereksiz: hurda ve red 3, fazla üretilen 1'],
+    ] as const) {
+      cleanup();
+      sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/1': () => ayrinti(KAYNAK), 'GET /adimli-emirler/1/telafi': () => json(200, { ...DURUM, ...d, onceki: 5, onerilen: 0, telafiler }) });
+      ac(ekran, '/uretim-emirleri/1');
+      expect((await screen.findByLabelText('Telafi bağı')).textContent).toBe(`Telafi emirleri: ORN-5 5 adet ${not}`);
+    }
   });
 
   it('iptal emirde madde yok', async () => {

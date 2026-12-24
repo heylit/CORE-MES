@@ -15,6 +15,7 @@ import { OnRotaMaddeleri } from './OnRotaMaddeleri.tsx';
 import { useParcaDuzeni } from './OnRotaParcalari.tsx';
 import { OnRotaTekTablo } from './OnRotaTekTablo.tsx';
 import { SureOnerisiPenceresi } from './SureOnerisiPenceresi.tsx';
+import { TakimOnerisiPenceresi } from './TakimOnerisiPenceresi.tsx';
 import { ilkDegerler } from './on-rota-taslak.ts';
 import { APARAT_ADI, DIS_TUR_ADI, makineOzeti, OLCUM_ADI, ON_ROTA_DURUM, SERTIFIKA_ADI, SINIF_ADI, sureOzeti, TAKIM_ADI, TEMIN_ADI } from './on-rota.ts';
 import { adrestekiParca } from './yollar.ts';
@@ -73,6 +74,7 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
   const [onayAcik, onayAcikYaz] = useState(false);
   const [aktarAcik, aktarAcikYaz] = useState(false);
   const [sureAcik, sureAcikYaz] = useState(false);
+  const [takimAcik, takimAcikYaz] = useState(false);
   const secenekler = useQuery({
     queryKey: anahtarlar.onRotaSecenekleri(), queryFn: () => api.get<OnRotaSecenekleriCevabi>('/proses/on-rota-secenekleri'), enabled: sureAcik,
   });
@@ -125,6 +127,9 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
           {r.durum === 'aktarildi' && r.malzeme !== null && r.operasyonlar.length > 0 && (
             <Dugme simge="clock" onClick={() => { sureAcikYaz(true); }}>Süre önerisi</Dugme>
           )}
+          {r.durum === 'aktarildi' && r.malzeme !== null && r.operasyonlar.length > 0 && (
+            <Dugme simge="takim" onClick={() => { takimAcikYaz(true); }}>Takım önerisi</Dugme>
+          )}
           {yazabilir && r.durum === 'onayli' && r.teminTipi !== 'alim' && (
             <Dugme tur="birincil" simge="route" onClick={() => { aktarAcikYaz(true); }}>Rotaya aktar</Dugme>
           )}
@@ -159,6 +164,10 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
       {sureAcik && r.malzeme !== null && (
         <SureOnerisiPenceresi baslik={r.malzeme.kod} malzemeNo={r.malzeme.id} operasyonlar={ilkDegerler(r, null).operasyonlar}
           tipler={secenekler.data?.operasyonTipleri ?? []} salt uygula={() => undefined} kapat={() => { sureAcikYaz(false); }} />
+      )}
+      {takimAcik && r.malzeme !== null && (
+        <TakimOnerisiPenceresi baslik={r.malzeme.kod} malzemeNo={r.malzeme.id} operasyonlar={ilkDegerler(r, null).operasyonlar}
+          tipler={secenekler.data?.operasyonTipleri ?? []} salt uygula={() => undefined} kapat={() => { takimAcikYaz(false); }} />
       )}
     </section>
   );

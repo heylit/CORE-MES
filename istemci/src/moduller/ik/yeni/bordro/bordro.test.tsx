@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MOTOR_HAZIRLANIYOR } from '../motor.ts';
 import { IK_OKUYAN, ikAc } from '../test-ortak.tsx';
@@ -21,11 +21,22 @@ describe('P3 bordro', () => {
     expect(screen.queryByText(MOTOR_HAZIRLANIYOR)).toBeNull();
   });
 
-  it('izinli: kesinleştirmede yalnız girdiler sunucuya gider', async () => {
+  it('izinli: kesinleştirme ayın adıyla sorar; vazgeçilince kayıt gitmez, onaylanınca yalnız girdiler sunucuya gider', async () => {
     const { yazmalar } = ikAc('/ik/bordro/2026-09');
     fireEvent.click(await screen.findByRole('button', { name: 'Dönemi kesinleştir' }));
+    const soru = await screen.findByRole('dialog', { name: 'Eylül 2026 bordrosu kesinleştirilsin mi?' });
+    expect(within(soru).getByText(/^2 çalışan, bankaya ödenecek/)).toBeTruthy();
+    const satir = screen.getByRole('table', { name: 'Eylül 2026 bordrosu' }).querySelector('tfoot tr')!;
+    const tutar = /ödenecek (.+?)\. Kesinleşen/.exec(soru.textContent ?? '')![1]!;
+    expect(satir.children[satir.children.length - 3]!.textContent).toBe(tutar);
+    fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(yazmalar).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Dönemi kesinleştir' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Eylül 2026 bordrosunu kesinleştir' }));
     await waitFor(() => { expect(yazmalar).toHaveLength(1); });
     expect(yazmalar[0]?.yol).toBe('/ik/bordro/2026-09/kesinlestir');
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     const girdiler = govdesi(yazmalar[0]?.govde)['girdiler'] as Record<string, Record<string, unknown>>;
     expect(Object.keys(girdiler).sort()).toEqual(['emp_a', 'emp_b']);
     expect(girdiler['emp_b']?.['brut']).toBe(40000);
@@ -49,6 +60,26 @@ describe('P3 bordro', () => {
     expect(dugme('Toplu ücret güncelle')).toBeNull();
     expect((screen.getByRole('spinbutton', { name: 'Mehmet Deneme ek ödeme' }) as HTMLInputElement).disabled).toBe(true);
     expect(yazmalar).toHaveLength(0);
+  });
+});
+
+describe('P3 bordro ayı', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.parse('2026-10-06T10:00:00+03:00')); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('geçen ayın bordro işi geçen ayı açar; bitmiş ayda uyarı yoktur', async () => {
+    ikAc('/ik/yapilacaklar');
+    const is = (await screen.findByText('Eylül 2026 bordrosunu kesinleştirin')).closest('li') as HTMLElement;
+    fireEvent.click(within(is).getByRole('button', { name: 'Bordroyu aç' }));
+    expect(await screen.findByRole('table', { name: 'Eylül 2026 bordrosu' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dönemi kesinleştir' }));
+    expect(within(await screen.findByRole('dialog')).queryByText(/Bu ay daha bitmedi/)).toBeNull();
+  });
+
+  it('bitmemiş ay kesinleştirilirken uyarı gösterilir', async () => {
+    ikAc('/ik/bordro/2026-10');
+    fireEvent.click(await screen.findByRole('button', { name: 'Dönemi kesinleştir' }));
+    expect(within(await screen.findByRole('dialog')).getByText(/Bu ay daha bitmedi/)).toBeTruthy();
   });
 });
 

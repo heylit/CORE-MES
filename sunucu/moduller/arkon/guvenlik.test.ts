@@ -228,11 +228,11 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
   });
 
   // B-005: okuma tablosu bugünkü tablet davranışıdır (hangi ekran hangi depoyu okur: bakim-raporlar.ts, pano-planlama.ts, kalite.ts, hazirlik.ts,
-  // cizim-studyosu.ts; açılışta herkes downs ve gauges okur ama gauges'u yalnız kalite ekranı kullanır, ortak-ayarlar.ts:145 hatayı yutar).
+  // cizim-studyosu.ts; açılışta herkes downs okur; gauges'u operatör de ölçüsü için okur, 4904).
   const OKUR: Record<string, readonly ArkonRolu[]> = {
     pkgs: ROLLER, results: ROLLER, requests: ROLLER, downs: ROLLER, logi: ROLLER, kv: ROLLER,
     maint: ['admin', 'plan', 'prep', 'quality', 'maint', 'lead'],
-    gauges: ['admin', 'plan', 'prep', 'quality', 'lead'],
+    gauges: ['admin', 'plan', 'prep', 'quality', 'lead', 'operator'],
     draws: ['admin', 'plan', 'prep'],
   };
 
@@ -2047,6 +2047,15 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       assert.equal((await ekle(cerezler.operator, 'counts', [{ cid: 'kp-n1', kind: 'good', delta: 1 }, { cid: 'kp-n2', machine: 'TMI-DE-YOK' }])).govde.eklenen, 2);
       // Kapsamı olmayan kişi her iş merkezine yazar.
       assert.equal((await ekle(cerezler.operator, 'counts', [{ cid: 'kp-b7', wc: B.merkez }])).govde.eklenen, 1);
+    });
+
+    test('4876: kapsam dışındaki çağrıya mesaj yazılmaz; yer istemcinin satırından değil açılış kaydından okunur', async () => {
+      const ac = { callId: 'kp-cagri', team: 'bakim', phase: 'open', wc: B.merkez, machine: B.istasyon };
+      assert.equal((await ekle(cerezler.operator, 'calls', [{ ...ac, cid: 'kpc-ac' }])).durum, 200);
+      const mesaj = { callId: 'kp-cagri', team: 'bakim', phase: 'msg', note: 'Acil', wc: A.merkez, machine: A.istasyon };
+      const c = await ekle(kapsamliOp.cerez, 'calls', [{ ...mesaj, cid: 'kpc-m1' }]);
+      assert.equal(c.durum, 403, JSON.stringify(c.govde));
+      assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM arkon_ileti WHERE govde->>'type' = 'call-msg' AND govde->>'text' = 'Acil'"))?.n, 0);
     });
 
     test('kayıt listesinde kapsam dışı iş merkezinin satırları görünmez; kapsamsız kişi hepsini görür', async () => {
