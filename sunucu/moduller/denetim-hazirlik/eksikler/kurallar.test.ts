@@ -80,7 +80,8 @@ describe('denetim eksikleri: tedarikçi', () => {
 
 describe('denetim eksikleri: denetim defteri', () => {
   const kayit = (profiller: Record<string, unknown>) => ({ deger: JSON.stringify({ data: profiller }) });
-  const denetim = (d: Record<string, unknown>) => ({ prog: 'as9100', kind: 'audit', type: '1. gözetim', date: '2030-02-01', end: '', status: 'plan', ...d });
+  let no = 0;
+  const denetim = (d: Record<string, unknown>) => ({ id: `d${String(++no)}`, prog: 'as9100', kind: 'audit', type: '1. gözetim', date: '2030-02-01', end: '', status: 'plan', ...d });
   const profil = (ek: Record<string, unknown> = {}) => ({
     profile: { firma: '' }, audits: [], kys: { procs: [{ id: 's1', name: 'Örnek Üretim' }, { id: 's2', name: 'Örnek Satın Alma' }] }, ic: { plan: { rows: [] }, runs: [] }, ...ek,
   });
@@ -108,6 +109,13 @@ describe('denetim eksikleri: denetim defteri', () => {
     ], [], BUGUN);
     assert.deepEqual(ozet(defterSatirlari(d, BUGUN)), [['son-gun-teslimsiz', 'eksik', 'EYDEP Örnek teslim 01.06.2029, 228 gün geçti'], ['ic-denetim-plansiz', 'gorulemiyor', '']]);
     assert.equal(belgeDurumlari(d, BUGUN).find((x) => x.belge === 'eydep')?.denetim?.tur, 'Örnek değerlendirme');
+  });
+
+  test('aynı ad ve günle birden çok teslim tek satırda sayıyla durur; başka gün ayrı kalır', () => {
+    const b = (tarih: string) => ({ belge: 'eydep' as const, tur: 'Örnek teslim', sonGun: true, baslangic: tarih, bitis: tarih, durum: 'planli' as const });
+    const s = defterSatirlari(defterKur([], [b('2029-06-01'), b('2029-06-01'), b('2029-06-02')], [], BUGUN), BUGUN).find((x) => x.anahtar === 'son-gun-teslimsiz');
+    assert.equal(s?.metin, 'Belge kuruluşuna 3 teslimin günü geçti, yapıldı işareti yok');
+    assert.deepEqual(s.kayitlar.map((k) => k.aciklama), ['01.06.2029, 228 gün geçti (2 kayıt)', '02.06.2029, 227 gün geçti']);
   });
 
   test('takvim: günü geçen plan sonuçsuz sayılır; bitiş günü bugün olan geçmemiştir; son günler ayrı; iptal ve biten girmez', () => {

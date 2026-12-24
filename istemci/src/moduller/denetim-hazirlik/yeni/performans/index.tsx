@@ -209,10 +209,10 @@ export function Performans() {
           <div className="tc-dhd-bos">
             <Simge ad="layers" boyut="b" />
             <h3>Henüz karşılaştırılacak değerlendirme yok</h3>
-            <p>Takvimde tamamlanmış denetimlerin sonucunu girin, iç denetimlerinizi kaydedin ve öz değerlendirme turları yapın. Hepsi burada ortak bir grafikte, madde bazında karşılaştırılır.</p>
+            {yaz && <p>Takvimde tamamlanmış denetimlerin sonucunu girin, iç denetimlerinizi kaydedin ve öz değerlendirme turları yapın. Hepsi burada ortak bir grafikte, madde bazında karşılaştırılır.</p>}
             <div className="tc-dhd-dugmeler">
               {yaz && <Dugme tur="birincil" simge="plus" onClick={icDenetimEkle}>İç denetim kaydı ekle</Dugme>}
-              <Dugme simge="rotate" onClick={() => { d.git('kontrol'); }}>Öz değerlendirme turu</Dugme>
+              {yaz && <Dugme simge="rotate" onClick={() => { d.git('kontrol'); }}>Öz değerlendirme turu</Dugme>}
             </div>
           </div>
         </Kart>

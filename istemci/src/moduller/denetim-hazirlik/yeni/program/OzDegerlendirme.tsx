@@ -313,8 +313,8 @@ export function OzDegerlendirme() {
         <Kart>
           <div className="tc-dhp-bos-durum">
             <span className="tc-dhp-bos-simge"><PSimge ad="repeat" /></span>
-            <h2>Nasıl çalışır?</h2>
-            <p>{`${OZF[o.freq].n} kısa bir tur yapın. Araç en uzun süredir bakılmayan, kritik ve zayıf soruları seçer; siz dürüstçe puanlarsınız. Her turun notu kaydedilir, eğilim grafiği ve gerileyen sorular burada görünür. Cevaplar genel hazırlık puanınızı da günceller.`}</p>
+            <h2>{yaz ? 'Nasıl çalışır?' : 'Eski kayıtta öz değerlendirme turu yok'}</h2>
+            {yaz && <p>{`${OZF[o.freq].n} kısa bir tur yapın. Araç en uzun süredir bakılmayan, kritik ve zayıf soruları seçer; siz dürüstçe puanlarsınız. Her turun notu kaydedilir, eğilim grafiği ve gerileyen sorular burada görünür. Cevaplar genel hazırlık puanınızı da günceller.`}</p>}
           </div>
         </Kart>
       )}

@@ -13,6 +13,8 @@ export const BELGELER: readonly { deger: DenetimBelgesi; baslik: string }[] = [
   { deger: 'iso9001', baslik: 'ISO 9001' }, { deger: 'as9100', baslik: 'AS9100' }, { deger: 'iso27001', baslik: 'ISO 27001' }, { deger: 'eydep', baslik: 'EYDEP' },
 ];
 export const belgeAdi = (b: DenetimBelgesi): string => BELGELER.find((x) => x.deger === b)?.baslik ?? b;
+// EYDEP'in denetim adları belgenin adıyla başlar; ad iki kez yazılmaz.
+export const kayitAdi = (d: { belge: DenetimBelgesi; tur: string }): string => (d.tur.startsWith(belgeAdi(d.belge)) ? d.tur : `${belgeAdi(d.belge)} · ${d.tur}`);
 export const gunMetni = (iso: string): string => iso.split('-').reverse().join('.');
 export const tarihAraligi = (d: { baslangic: string; bitis: string }): string => (d.bitis === d.baslangic ? gunMetni(d.baslangic) : `${gunMetni(d.baslangic)} - ${gunMetni(d.bitis)}`);
 
@@ -78,6 +80,6 @@ export function sonrakiOneri(d: BelgeDenetimiSatiri, hepsi: readonly BelgeDeneti
 }
 
 export const takvimOlaylari = (l: readonly BelgeDenetimiSatiri[]): TakvimOlayi[] => l.filter((d) => d.durum === 'planli').map((d) => ({
-  kimlik: `belge-${String(d.id)}`, baslik: `${belgeAdi(d.belge)} · ${d.tur}`, aciklama: [d.kurulus, d.aciklama].filter((x) => x !== null).join('\n'),
+  kimlik: `belge-${String(d.id)}`, baslik: kayitAdi(d), aciklama: [d.kurulus, d.aciklama].filter((x) => x !== null).join('\n'),
   baslangic: d.baslangic, bitis: d.bitis, sonGun: d.sonGun,
 }));

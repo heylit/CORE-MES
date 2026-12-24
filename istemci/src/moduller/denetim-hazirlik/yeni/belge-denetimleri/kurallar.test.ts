@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BelgeDenetimiSatiri } from '#paylasilan/sozlesme/belge-denetimleri.ts';
-import { ayir, belgeSonuGerekir, belgeSonuOner, bosKayit, durumRozeti, ekleGovdesi, formHatalari, kayittanForm, sonrakiOneri, takvimOlaylari, turOnerileri } from './kurallar.ts';
+import { ayir, belgeSonuGerekir, belgeSonuOner, bosKayit, durumRozeti, ekleGovdesi, formHatalari, kayitAdi, kayittanForm, sonrakiOneri, takvimOlaylari, turOnerileri } from './kurallar.ts';
 
 const BUGUN = '2030-01-15';
 const satir = (alan: Partial<BelgeDenetimiSatiri>): BelgeDenetimiSatiri => ({
@@ -45,6 +45,11 @@ describe('belge denetimi kuralları', () => {
     expect(kayittanForm(satir({ bitis: '2030-03-01' })).bitis).toBe('');
     expect(formHatalari({ ...f, bitis: '2030-02-01' })).toEqual({ bitis: 'Bitiş tarihi başlangıçtan önce olamaz.' });
     expect(Object.keys(formHatalari(bosKayit))).toEqual(['belge', 'tur', 'baslangic']);
+  });
+
+  it('belge adı kayıt adında bir kez geçer', () => {
+    expect(kayitAdi(satir({}))).toBe('ISO 9001 · 1. gözetim');
+    expect(kayitAdi(satir({ belge: 'eydep', tur: 'EYDEP saha değerlendirmesi' }))).toBe('EYDEP saha değerlendirmesi');
   });
 
   it('iç denetim burada önerilmez; ISO 27001 öteki belgenin geçiş denetimini önermez', () => {
