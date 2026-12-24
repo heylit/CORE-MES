@@ -459,6 +459,32 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     })), /düğüm bilgisi/);
   });
 
+  test('5019 K7: çok katmanlı emir partilere dağıtılmaz; alt parça üstte bitmişken kök adımdan açılan kol onu yalnız bir kez tüketir', async () => {
+    const k = await kur();
+    const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [k.e]))!.surum;
+    const c = await istek<{ mesaj: string }>('planlama_proje', 'POST', `/adimli-emirler/${String(k.e)}/partilere-dagit`, { surum, partiler: [{ adet: 6 }, { adet: 4 }] });
+    assert.equal(c.durum, 409);
+    assert.match(c.govde.mesaj, /Çok katmanlı emir bölünmez/);
+
+    await malKabul(k.hm2, '20');
+    await teslimEt({ malzemeId: k.hm2, miktar: '20', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: k.ist.b } });
+    await sayim(k, 1010, k.ist.b, '20');
+    await sayim(k, 1020, k.ist.b, '20');
+    await teslimEt({ malzemeId: k.alt, miktar: '20', kaynak: { istasyonId: k.ist.b }, hedef: { istasyonId: k.ist.c } });
+    await malKabul(k.hm1, '5');
+    await teslimEt({ malzemeId: k.hm1, miktar: '5', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: k.ist.c } });
+    const { kol, ie } = await kolAc(k, 20, [10]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET bolunme_sira = 3 WHERE id = $1', [kol]);
+    await o().sahip.sorgu('DELETE FROM uretim_emirleri_is_emri_dali WHERE is_emri_id = $1', [ie[10]]);
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_dali (is_emri_id) VALUES ($1)', [ie[10]]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri_bileseni SET malzeme_no = $2, miktar = 0.5 WHERE is_emri_id = $1", [ie[10], k.hm1]);
+    assert.equal((await kolSayim(kol, ie[10]!, k.ist.c, '4')).uyari, null);
+    assert.deepEqual([await bakiye(k.alt, k.ist.c, null), await bakiye(k.hm1, k.ist.c, null), await bakiye(k.urun, k.ist.c, k.s.kok)], [12, 3, 4]);
+    assert.equal((await sayim(k, 10, k.ist.c, '6')).uyari, null);
+    assert.deepEqual([await bakiye(k.alt, k.ist.c, null), await bakiye(k.hm1, k.ist.c, null), await bakiye(k.urun, k.ist.c, k.s.kok)], [0, 0, 10]);
+    assert.equal(await eksiSatir(k), 0);
+  });
+
   test('4772: alt düğümün kalanı düğüm çarpanıyla bir kez çarpılır; dal çarpanı yazılmamış emirde düğümünkinden, kesirlide yukarı yuvarlanır', async () => {
     const k = await kur();
     const operator = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('operator')!)))!;

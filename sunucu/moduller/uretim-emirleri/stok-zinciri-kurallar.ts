@@ -1,0 +1,108 @@
+// Stok zinciri: parçanın bir emirde geçtiği ve geçeceği adımlar, öncül bağlarıyla. Bölünen işe (parti, kol) yalnız kalan adımlar kopyalanır;
+// kopya adımın üst emirde kalmış öncülü yazılmaz ("kola gelmeyen öncül düşer"). Sıra, başlama ve plan kuralları kopyanın kendi listesiyle
+// yürür; stok ise parçanın üst emirde aldığı hâli bilmek zorundadır, yoksa birleşme adımı üst emirde yapılmış dalın parçasını düşmez. Zincir
+// okunurken tamamlanır, veriye yazılmaz: açık duran işler de düzelir.
+
+export interface ZincirAdimSatiri {
+  kokEmirId: number; emirId: number; derinlik: number; bolunmeSira: number | null; birlesmeOpNo: number | null; kardes: boolean;
+  id: number; sira: number; opNo: number; operasyonTipiId: number; dal: string | null; adetCarpani: number | null;
+  kontrolDisi: boolean; hatali: boolean; kabul: boolean; onculler: number[] | null; girdiler: { malzemeNo: number; miktar: string }[];
+}
+// miras: adım bu emirde değil, kimliği verilen üst emirde yapılmıştır.
+export interface StokZinciriAdimi {
+  opNo: number; dal: string | null; adetCarpani: number | null; onculOpNolari: number[] | null; girdiler: { malzemeNo: number; miktar: string }[]; miras?: number;
+}
+type Dugum = Pick<ZincirAdimSatiri, 'id' | 'emirId' | 'sira' | 'opNo' | 'operasyonTipiId' | 'dal' | 'adetCarpani' | 'kontrolDisi' | 'hatali' | 'kabul' | 'girdiler'> & { onculler: readonly number[] | null; miras: boolean };
+
+const sirali = <T extends { sira: number }>(l: readonly T[]): T[] => [...l].sort((a, b) => a.sira - b.sira);
+
+// Bölünen adımdan öncül zinciriyle ulaşılanlar: bölünen işin yapacağı adımlar. Ötekiler paralel daldır, üst emirde yapılır.
+function ulasilanlar(kendi: readonly Dugum[], bolunmeSira: number): Set<number> {
+  const s = new Set(kendi.filter((x) => x.sira === bolunmeSira).map((x) => x.id));
+  for (const x of sirali(kendi)) if (x.onculler?.some((o) => s.has(o)) === true) s.add(x.id);
+  return s;
+}
+
+// Üst emrin zinciri bölünen işin gözüyle: kopyalanan adımın yerine kopyası geçer, bölünmeden önce ya da paralel dalda yapılan adımlar kalır.
+// Kopya, op numarası ve operasyon tipi aynı olan adımdır (bölmeden sonra rotası değişen adım yanlış adıma bağlanmaz); hatalı parçanın kalite
+// ve rework adımı kimsenin kopyası değildir. Bölmeden sonra yalnız bölünen işten kaldırılmış adım zincire girmez; kabul edilen hatalı
+// parçanın adımı girer (parça onu geçmiştir).
+function devral(ust: readonly Dugum[], alt: readonly Dugum[], g: { bolunmeSira: number; birlesmeOpNo: number | null; kardes: boolean }): Dugum[] {
+  const ustun = ust.filter((x) => !x.miras);
+  const kopya = new Map<number, Dugum>();
+  for (const a of alt) {
+    const k = a.hatali ? undefined : ustun.find((x) => !x.hatali && x.sira >= g.bolunmeSira && x.opNo === a.opNo && x.operasyonTipiId === a.operasyonTipiId);
+    if (k !== undefined) kopya.set(k.id, a);
+  }
+  const birlesmeSira = g.birlesmeOpNo === null ? null : ustun.find((x) => x.opNo === g.birlesmeOpNo)?.sira ?? null;
+  const kolunIsi = ulasilanlar(ustun, g.bolunmeSira);
+  const ilkKopyaSira = Math.min(...ustun.filter((x) => kopya.has(x.id)).map((x) => x.sira));
+  const kalir = (x: Dugum): boolean => x.miras || x.sira < g.bolunmeSira
+    || ((birlesmeSira === null || x.sira < birlesmeSira) && (!kolunIsi.has(x.id) || x.kabul || (g.kardes && x.sira < ilkKopyaSira)));
+  const kalanlar = new Set(ust.filter((x) => !kopya.has(x.id) && kalir(x)).map((x) => x.id));
+  const altSirali = sirali(alt);
+  const sonuc: Dugum[] = [];
+  const koy = (sinir: number) => { while (altSirali[0] !== undefined && altSirali[0].sira <= sinir) sonuc.push(altSirali.shift()!); };
+  for (const x of ust) {
+    const k = kopya.get(x.id);
+    if (k !== undefined) koy(k.sira);
+    else if (kalanlar.has(x.id)) sonuc.push({ ...x, miras: true });
+  }
+  koy(Infinity);
+  const kaynaklar = new Map(ust.flatMap((x) => { const k = kopya.get(x.id); return k === undefined ? [] : [[k.id, x] as const]; }));
+  return sonuc.map((x) => {
+    const eksik = (kaynaklar.get(x.id)?.onculler ?? []).filter((o) => kalanlar.has(o));
+    return x.onculler === null || eksik.length === 0 ? x : { ...x, onculler: [...x.onculler, ...eksik] };
+  });
+}
+
+// Dış kontrol (parça üretmez, 4368) ile hatalı parçanın kalite ve rework adımı (4641) öncül listesinde kendi öncülleriyle değiştirilir: parça
+// onlardan önceki hâlinde sürer.
+function gorunenOnculler(zincir: readonly Dugum[], x: Dugum): number[] | null {
+  if (x.onculler === null) return null;
+  const yer = new Map(zincir.map((a, i) => [a.id, i]));
+  const bulunan = new Set<number>();
+  const gorulen = new Set<number>();
+  const kuyruk = [x];
+  for (const a of kuyruk) {
+    for (const o of a.onculler ?? []) {
+      const i = yer.get(o);
+      if (i === undefined || i >= yer.get(a.id)! || gorulen.has(o)) continue;
+      gorulen.add(o);
+      const p = zincir[i]!;
+      if (p.kontrolDisi || p.hatali) kuyruk.push(p); else bulunan.add(i);
+    }
+  }
+  return [...bulunan].sort((a, b) => a - b).map((i) => zincir[i]!.opNo);
+}
+
+function zinciriTamamla(satirlar: readonly ZincirAdimSatiri[]): Dugum[] {
+  const katlar = new Map<number, ZincirAdimSatiri[]>();
+  for (const s of satirlar) katlar.set(s.derinlik, [...(katlar.get(s.derinlik) ?? []), s]);
+  const dugumler = (kat: number): Dugum[] => sirali(katlar.get(kat) ?? []).map((s) => ({ ...s, miras: false }));
+  const enUst = Math.max(0, ...katlar.keys());
+  let zincir = dugumler(enUst);
+  for (let kat = enUst - 1; kat >= 0; kat -= 1) {
+    const { bolunmeSira, birlesmeOpNo, kardes } = katlar.get(kat + 1)![0]!;
+    zincir = devral(zincir, dugumler(kat), { bolunmeSira: bolunmeSira ?? 0, birlesmeOpNo, kardes });
+  }
+  return zincir;
+}
+
+// Adıma parçasını üst emirden veren öncüller. Parçanın yeri, ayrılanı ve sahibi o emirden aranır.
+export function mirasOnculleri(satirlar: readonly ZincirAdimSatiri[], isEmriId: number): { isEmriId: number; uretimEmriId: number }[] {
+  const zincir = zinciriTamamla(satirlar);
+  const onculler = new Set(zincir.find((x) => x.id === isEmriId)?.onculler ?? []);
+  return zincir.filter((x) => x.miras && onculler.has(x.id)).map((x) => ({ isEmriId: x.id, uretimEmriId: x.emirId }));
+}
+
+// satirlar: tek emrin ve (bölünmüşse) üst emirlerinin adımları. bakilan: zinciri isteyen adım; op numarası üst emirdeki bir adımla çakışan
+// kalite adımında kendisi kalır, öteki okumada parçanın geçtiği adım.
+export function stokZinciri(satirlar: readonly ZincirAdimSatiri[], bakilan?: number): StokZinciriAdimi[] {
+  const zincir = zinciriTamamla(satirlar);
+  const secilen = zincir.filter((x) => !zincir.some((y) => y !== x && y.opNo === x.opNo
+    && (y.id === bakilan || (x.id !== bakilan && x.hatali && !y.hatali) || (x.id !== bakilan && x.miras && !y.miras && !y.hatali))));
+  return secilen.map((x) => ({
+    opNo: x.opNo, dal: x.dal, adetCarpani: x.adetCarpani, onculOpNolari: gorunenOnculler(zincir, x), girdiler: x.girdiler, ...(x.miras ? { miras: x.emirId } : {}),
+  }));
+}
