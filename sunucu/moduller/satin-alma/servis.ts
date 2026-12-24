@@ -3421,9 +3421,7 @@ async function hizmetKartlari(db: Db, nolar: readonly number[]): Promise<number[
 export interface SonAlisFiyati { birimFiyat: string; paraBirimi: string; tryBirimFiyat: string | null; zaman: string }
 export async function sonAlisFiyatlari(db: Db, malzemeNolar: readonly number[]): Promise<Map<number, SonAlisFiyati>> {
   if (malzemeNolar.length === 0) return new Map();
-  return sonAlisHaritasi(await s.sonAlisFiyatlariOku(db, [...new Set(malzemeNolar)], await hizmetKartlari(db, malzemeNolar)));
-}
-function sonAlisHaritasi(l: readonly s.SonAlisFiyatiSatiri[]): Map<number, SonAlisFiyati> {
+  const l = await s.sonAlisFiyatlariOku(db, [...new Set(malzemeNolar)], await hizmetKartlari(db, malzemeNolar));
   return new Map(l.map(({ malzemeNo, ...x }) => [malzemeNo, { ...x, birimFiyat: sade(x.birimFiyat), tryBirimFiyat: x.tryBirimFiyat === null ? null : sade(x.tryBirimFiyat) }]));
 }
 // Plan motoru: açık siparişte gelecek malzeme, termin sırasıyla (tarihsiz en sonda). Miktar kalemin birimiyle; fiyat yok.
@@ -4208,8 +4206,7 @@ export async function malzemeKgFiyatlari(db: Db, malzemeNolar: readonly number[]
   return new Map([...(await kgFiyatlariHesapla(db, malzemeNolar, null))].map(([no, { tryTalasBirimFiyati: _, ...f }]) => [no, f]));
 }
 // Malzemenin tek birim fiyatı (4675, kural gecerliBirimFiyat): proje maliyeti, plan ve Reçete ve Rota aynı sayıyı okur. Yanında kg fiyatı
-// (talaş değeri ve başvuru için) döner; son alıştan gelen fiyatta kg fiyatı boştur, talaş düşülemez. Hiç fiyatı olmayan malzeme haritada
-// yoktur. Son alış yalnız ilk iki basamağı sonuç vermeyen kartlar için okunur. Yetki denetlemez.
+// (talaş değeri ve başvuru için) döner. İkisi de olmayan malzeme haritada yoktur. Yetki denetlemez.
 export interface MalzemeBirimFiyati extends GecerliBirimFiyat { kg: MalzemeKgFiyati | null }
 export async function malzemeBirimFiyatlari(db: Db, malzemeNolar: readonly number[]): Promise<Map<number, MalzemeBirimFiyati>> {
   const sonuc = new Map<number, MalzemeBirimFiyati>();
@@ -4217,20 +4214,10 @@ export async function malzemeBirimFiyatlari(db: Db, malzemeNolar: readonly numbe
   const finans = await birimMaliyetleri(db, 'malzeme');
   const kg = await malzemeKgFiyatlari(db, malzemeNolar);
   const kur = new Map([...(await kurlar(db, await s.bugun(db)))].map(([p, k]) => [p, k.kur]));
-  const fiyatsiz: number[] = [];
   for (const no of new Set(malzemeNolar)) {
     const f = kg.get(no) ?? null;
     const m = finans.get(no);
-    const g = gecerliBirimFiyat(m, kur, f?.tryBirimFiyati ?? null);
-    if (g.tryBirimFiyati === null) fiyatsiz.push(no);
-    if (f !== null || m !== undefined) sonuc.set(no, { ...g, kg: f });
-  }
-  if (fiyatsiz.length === 0) return sonuc;
-  const alislar = sonAlisHaritasi(await s.sonAlisFiyatlariOku(db, fiyatsiz, await hizmetKartlari(db, fiyatsiz), true));
-  for (const [no, a] of alislar) {
-    const f = kg.get(no) ?? null;
-    const g = gecerliBirimFiyat(finans.get(no), kur, f?.tryBirimFiyati ?? null, { tryBirimFiyat: a.tryBirimFiyat, gun: tesisGunu(Date.parse(a.zaman)) });
-    if (g.tryBirimFiyati !== null) sonuc.set(no, { ...g, kg: f });
+    if (f !== null || m !== undefined) sonuc.set(no, { ...gecerliBirimFiyat(m, kur, f?.tryBirimFiyati ?? null), kg: f });
   }
   return sonuc;
 }

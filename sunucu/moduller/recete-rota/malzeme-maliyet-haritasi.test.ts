@@ -18,8 +18,6 @@ test('4675: geçerli fiyat TL ve kaynağıyla; sürüm yalnız Finans kaydının
     [4, { tryBirimFiyati: '150', kaynak: 'satin-alma' as const }],
     [5, { tryBirimFiyati: '240', kaynak: 'satin-alma' as const }],
     [6, { tryBirimFiyati: null, kaynak: null }],
-    // 4897: son alıştan gelen fiyat günüyle.
-    [7, { tryBirimFiyati: '40', kaynak: 'son-alis' as const, alisGunu: '2026-10-05' }],
   ]));
   assert.deepEqual(sonuc, {
     1: { birimMaliyet: '80.0000', paraBirimi: 'TRY', surum: 4, kaynak: 'finans' },
@@ -27,6 +25,5 @@ test('4675: geçerli fiyat TL ve kaynağıyla; sürüm yalnız Finans kaydının
     3: { birimMaliyet: '5.0000', paraBirimi: 'USD', surum: 7 },
     4: { birimMaliyet: '150', paraBirimi: 'TRY', surum: 5, kaynak: 'satin-alma' },
     5: { birimMaliyet: '240', paraBirimi: 'TRY', surum: null, kaynak: 'satin-alma' },
-    7: { birimMaliyet: '40', paraBirimi: 'TRY', surum: null, kaynak: 'son-alis', alisGunu: '2026-10-05' },
   });
 });
