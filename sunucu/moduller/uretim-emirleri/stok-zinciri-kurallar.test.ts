@@ -5,7 +5,7 @@ import { mirasOnculleri, stokZinciri, type ZincirAdimSatiri } from './stok-zinci
 // 5019: bölünen işin zinciri üst işte yapılmış dallarla tamamlanır. Üst iş 1 (OP 10 dal A, OP 20 dal B, OP 30 birleşme), bölünen iş 2.
 const satir = (x: Partial<ZincirAdimSatiri> & Pick<ZincirAdimSatiri, 'emirId' | 'id' | 'sira' | 'opNo'>): ZincirAdimSatiri => ({
   kokEmirId: 2, derinlik: x.emirId === 2 ? 0 : 1, bolunmeSira: x.emirId === 2 ? null : 3, birlesmeOpNo: null, kardes: false,
-  operasyonTipiId: 7, dal: null, adetCarpani: null, kontrolDisi: false, hatali: false, kabul: false, onculler: [], girdiler: [], ...x,
+  operasyonTipiId: 7, dal: null, adetCarpani: null, kontrolDisi: false, hatali: false, kabul: false, onculler: [], girdiler: [], hataliAdimId: null, ...x,
 });
 const UST = [satir({ emirId: 1, id: 11, sira: 1, opNo: 10, dal: 'A' }), satir({ emirId: 1, id: 12, sira: 2, opNo: 20, dal: 'B' }), satir({ emirId: 1, id: 13, sira: 3, opNo: 30, onculler: [11, 12] })];
 const oncul = (satirlar: ZincirAdimSatiri[], op: number) => stokZinciri(satirlar).find((x) => x.opNo === op)?.onculOpNolari;
@@ -36,5 +36,19 @@ describe('stok zinciri', () => {
   test('doğrusal iş ve öncül satırı olmayan eski iş değişmez', () => {
     const eski = [satir({ emirId: 2, id: 21, sira: 1, opNo: 10, onculler: null }), satir({ emirId: 2, id: 22, sira: 2, opNo: 20, onculler: null })];
     assert.deepEqual(stokZinciri(eski).map((x) => [x.opNo, x.onculOpNolari, x.miras]), [[10, null, undefined], [20, null, undefined]]);
+  });
+  // 5066: kol açılmadan ayrılan parça. Kalite adımı bağımsızdır (öncülü yok), rework onu, tekrar rework'ü bekler; birleşme sonuncuyu.
+  const kolsuz = (sira: number, id: number, op: number, x: Partial<ZincirAdimSatiri>) => satir({ emirId: 2, id, sira, opNo: op, dal: 'A', ...x });
+  const ONCE = [kolsuz(1, 11, 10, {}), kolsuz(2, 12, 20, { onculler: [11] }), kolsuz(3, 13, 21, { hatali: true, hataliAdimId: 12 })];
+  const SON = (sira: number, o: number) => [satir({ emirId: 2, id: 30, sira, opNo: 40, dal: 'B' }), satir({ emirId: 2, id: 31, sira: sira + 1, opNo: 60, onculler: [o, 30] })];
+  test('5066: kabul edilen parça birleşmeye hatalı adımdan gelir', () => {
+    assert.deepEqual(oncul([...ONCE, ...SON(4, 13)], 60), [20, 40]);
+  });
+  test('5066: tekrar adımı hatalı adımın yerine geçer, onun öncülünden gelir; tekrarın tekrarı da', () => {
+    const tekrar = [...ONCE, kolsuz(4, 14, 22, { hatali: true, onculler: [13] }), kolsuz(5, 15, 23, { hataliAdimId: 12, onculler: [14] })];
+    assert.deepEqual([oncul([...tekrar, ...SON(6, 15)], 23), oncul([...tekrar, ...SON(6, 15)], 60)], [[10], [23, 40]]);
+    assert.deepEqual([stokZinciri(tekrar).map((x) => x.opNo), stokZinciri(tekrar, 12).map((x) => x.opNo)], [[10, 21, 22, 23], [10, 20, 21, 22, 23]]);
+    const yine = [...tekrar, kolsuz(6, 16, 24, { hatali: true, hataliAdimId: 15 }), kolsuz(7, 17, 25, { hatali: true, onculler: [16] }), kolsuz(8, 18, 26, { hataliAdimId: 15, onculler: [17] })];
+    assert.deepEqual([oncul([...yine, ...SON(9, 18)], 26), oncul([...yine, ...SON(9, 18)], 60)], [[10], [26, 40]]);
   });
 });
