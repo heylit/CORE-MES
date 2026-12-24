@@ -10,7 +10,7 @@ import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { FormBasligi } from './FormBasligi.tsx';
-import { ImzaBlogu, ImzaKutulari, ogeSinifi } from './FormOnizleme.tsx';
+import { ImzaBlogu, ImzaKutulari, OgeGovdesi, ogeSinifi } from './FormOnizleme.tsx';
 import { BagliSecici } from './BagliSecici.tsx';
 import { formPdfIndir } from './form-pdf.ts';
 import { KAYIT_DURUMU, ogeNumaralari, yinelenenBasliklar, zamanMetni } from './gorunum.ts';
@@ -18,6 +18,8 @@ import { Izgara, Yaklasinca, cokHucreli } from './Izgara.tsx';
 import { useKayit } from './veri.ts';
 import './formlar.css';
 
+// Formu kuranın denemesi: kayıt yoktur, bu yüzden kayıttan seçilen alan arama yapmaz.
+const DENEME = 0;
 type Cevaplar = Record<string, OgeCevabi>;
 type Oge_<T extends Oge['tur']> = Extract<Oge, { tur: T }>;
 interface OgeOz<T extends Oge['tur']> { oge: Oge_<T>; cevap: OgeCevabi | undefined; yaz: (c: OgeCevabi) => void; kapali: boolean; baslikId: string; kayitId: number }
@@ -226,7 +228,7 @@ function FaaliyetTablosu({ oge, cevap, yaz, kapali, baslikId, kayitId }: OgeOz<'
               <tr key={i}>
                 <td data-baslik="Faaliyet" className="tc-frm-genis-hucre"><input className="tc-alan-kutu" aria-label={`${String(i + 1)}. faaliyet`} maxLength={300} disabled={kapali} value={s.faaliyet} onChange={(e) => yazSatir(i, { ...s, faaliyet: e.target.value })} /></td>
                 <td data-baslik="Sorumlu" className="tc-frm-genis-hucre tc-frm-sorumlu-hucre">
-                  <BagliSecici kaynak="kisi" kayitId={kayitId} oge={oge.anahtar} kapali={kapali} sikisik etiket={`${String(i + 1)}. faaliyet sorumlusu`}
+                  <BagliSecici kaynak="kisi" kayitId={kayitId} oge={oge.anahtar} kapali={kapali || kayitId === DENEME} sikisik etiket={`${String(i + 1)}. faaliyet sorumlusu`}
                     deger={s.sorumluId === null ? null : { id: s.sorumluId, ad: s.sorumluAd ?? `Kişi ${String(s.sorumluId)}` }}
                     sec={(d) => yazSatir(i, { ...s, sorumluId: d?.id ?? null, sorumluAd: d?.ad ?? null })} />
                 </td>
@@ -254,6 +256,7 @@ function OgeGirdisi(p: { oge: Oge; cevap: OgeCevabi | undefined; yaz: (c: OgeCev
   switch (oge.tur) {
     case 'alan': return <AlanGirdisi {...p} oge={oge} />;
     case 'bagli-alan': {
+      if (p.kayitId === DENEME) return <OgeGovdesi oge={oge} />;
       const b = p.cevap !== undefined && 'bagli' in p.cevap ? p.cevap.bagli : null;
       return <BagliSecici kaynak={oge.kaynak} kayitId={p.kayitId} oge={oge.anahtar} deger={b} sec={(d) => p.yaz({ bagli: d })} kapali={p.kapali} etiket={oge.baslik} />;
     }
@@ -301,6 +304,13 @@ function DoldurmaOgeleri({ ogeler, cevaplar, yaz, kapali, kayitId }: { ogeler: r
       ))}
     </ol>
   );
+}
+
+// Kurulan form kaydedilmeden doldurularak denenir; yazılanlar hiçbir yere gitmez.
+export function DoldurmaDenemesi({ ogeler }: { ogeler: readonly Oge[] }) {
+  const [cevaplar, cevaplarYaz] = useState<Cevaplar>({});
+  const ogeYaz = useCallback<OgeYaz>((a, c) => cevaplarYaz((onceki) => ({ ...onceki, [a]: c })), []);
+  return <div className="tc-frm-kagit"><DoldurmaOgeleri ogeler={ogeler} cevaplar={cevaplar} kapali={false} kayitId={DENEME} yaz={ogeYaz} /></div>;
 }
 
 // Boş faaliyet satırı sözleşmede geçersizdir (faaliyet metni zorunlu); kaydederken düşer.

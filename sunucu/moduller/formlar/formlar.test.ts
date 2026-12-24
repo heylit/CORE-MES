@@ -238,6 +238,23 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     assert.notEqual(ac2.no, kayit.no);
   });
 
+  test('yeni sürüm yayımlanınca açık taslak kendi sürümüyle doldurulmaya devam eder, yeni kayıt yeni sürümle açılır', async () => {
+    const { id, surum } = await yayinda('ORN-FR-200', ICERIK);
+    type Kayit = { id: number; surum: number; sablon: { revNo: string; icerik: { ogeler: { anahtar: string }[] } } };
+    const acik = (await istek(okuyucu, 'POST', `/formlar/sablonlar/${id}/kayit-ac`, {})).json() as Kayit;
+    // Sıra değişir, bir öğe kalkar, birinin adı değişir; kalan öğelerin anahtarı aynıdır.
+    const yeni = { ogeler: [ICERIK.ogeler[2], { ...ICERIK.ogeler[1], baslik: 'ORN-Yeni ad' }] };
+    const kaydet = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/kaydet`, { bilgi: { ...BILGI, kod: 'ORN-FR-200' }, icerik: yeni, surum });
+    assert.equal(kaydet.statusCode, 200, kaydet.body);
+    const yayin = await istek(tasarimci, 'POST', `/formlar/tasarim/${id}/yayinla`, { revNo: '02', revTarihi: '2026-12-01', ozet: 'ORN-Sıra değişti', surum: (kaydet.json() as { surum: number }).surum });
+    assert.equal(yayin.statusCode, 200, yayin.body);
+    const yaz = await istek(okuyucu, 'POST', `/formlar/kayitlar/${acik.id}/kaydet`, { cevaplar: { kontrol: { maddeler: [{ cevap: 'uygun', aciklama: null }] } }, surum: acik.surum });
+    assert.equal(yaz.statusCode, 200, yaz.body);
+    const anahtarlar = (k: Kayit) => [k.sablon.revNo, ...k.sablon.icerik.ogeler.map((o) => o.anahtar)];
+    assert.deepEqual(anahtarlar(yaz.json() as Kayit), ['01', 'tedarikci', 'kontrol', 'olcum']);
+    assert.deepEqual(anahtarlar((await istek(okuyucu, 'POST', `/formlar/sablonlar/${id}/kayit-ac`, {})).json() as Kayit), ['02', 'olcum', 'kontrol']);
+  });
+
   test('şablonun dolduran rol listesi işlemi olanı da daraltır; arşivdeki şablon doldurulmaz', async () => {
     const kalite = await ortam.vt.tx((db) => db.tek<{ id: number }>(`SELECT id FROM rol WHERE kod = 'kalite'`));
     const { id, surum } = await yayinda('ORN-FR-041', ICERIK, [(kalite as { id: number }).id]);

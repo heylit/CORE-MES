@@ -8,7 +8,7 @@ type Hucreler = Readonly<Record<string, string>>;
 
 // Büyük çizelgede tuşa basınca yalnız yazılan hücre yeniden çizilir.
 const HucreKutusu = memo(function HucreKutusu({ yer, ad, deger, yaz }: { yer: string; ad: string; deger: string; yaz: (yer: string, d: string) => void }) {
-  return <input className="tc-frm-izgara-kutu" data-yer={yer} aria-label={ad} title={ad} maxLength={500} value={deger} onChange={(e) => yaz(yer, e.target.value)} />;
+  return <input className="tc-frm-izgara-kutu" data-yer={yer} aria-label={ad} title={deger === '' ? ad : `${ad}: ${deger}`} maxLength={500} value={deger} onChange={(e) => yaz(yer, e.target.value)} />;
 });
 
 // Aşağı, yukarı ok ve Enter aynı sütunun komşu kutusuna götürür; arada başlık varsa atlanır.
@@ -44,8 +44,12 @@ export function Izgara({ oge, hucreler = {}, yaz, baslikId }: { oge: IzgaraOgesi
     tablo.current?.style.setProperty('--frm-izgara-pay', String(toplam));
     tablo.current?.querySelectorAll('col').forEach((c, i) => { c.style.setProperty('width', `${String(((paylar[i] ?? 0) / toplam) * 100)}%`); });
   }, [paylar]);
+  // Dar ekranda satır ve sütun başlığı görüş dışında kalır; yazılan hücrenin yeri tablonun üstünde yazar.
+  const [odak, odakYaz] = useState<string | null>(null);
   return (
-    <div className="tc-frm-tablo-sar tc-frm-izgara-sar">
+    <>
+    {odak !== null && <p className="tc-frm-izgara-yer" aria-hidden="true">{adlar.get(odak) ?? ''}</p>}
+    <div className="tc-frm-tablo-sar tc-frm-izgara-sar" onFocus={(e) => odakYaz(e.target instanceof HTMLElement ? e.target.dataset['yer'] ?? null : null)}>
       <table ref={tablo} className="tc-frm-izgara" aria-labelledby={baslikId} aria-label={baslikId === undefined ? oge.baslik : undefined}
         onKeyDown={yaz === undefined ? undefined : okla}>
         <colgroup>{paylar.map((_, i) => <col key={i} />)}</colgroup>
@@ -65,6 +69,7 @@ export function Izgara({ oge, hucreler = {}, yaz, baslikId }: { oge: IzgaraOgesi
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 

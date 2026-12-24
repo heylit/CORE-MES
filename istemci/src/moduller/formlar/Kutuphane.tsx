@@ -4,7 +4,6 @@ import type { SablonOzeti } from '#paylasilan/sozlesme/formlar.ts';
 import { DurumKutusu, Rozet, SayfaBasligi, Secim, Tablo, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
-import { FormTasarlayici } from './FormTasarlayici.tsx';
 import { SABLON_DURUMU, kucukHarf, listeOlabilir, tarihMetni } from './gorunum.ts';
 import { AdHucresi } from './AdHucresi.tsx';
 import { TopluAl } from './TopluAl.tsx';
@@ -116,18 +115,6 @@ export function FormListesi() {
       </div>
       {pencere === 'al' && <TopluAl sablonlar={sablonlar} kapat={() => pencereYaz(null)} />}
       {yayimlanacak !== null && <TopluYayin secilen={yayimlanacak} kapat={() => yayimlanacakYaz(null)} />}
-    </div>
-  );
-}
-
-// Stüdyo kütüphaneden kendi adresiyle açılır: Sistem Ayarları'nı açamayan form hazırlayan da kullanır.
-export function FormStudyosu({ id }: { id: number | null }) {
-  const git = useNavigate();
-  const [adres] = useSearchParams();
-  const bolum = Number(adres.get('bolum') ?? '') || null;
-  return (
-    <div className="tc-frm-sayfa">
-      <FormTasarlayici ilk={id === null ? { tur: 'yeni', bolum, kaynak: '' } : { tur: 'studyo', id }} cikis={() => { void git('/formlar'); }} />
     </div>
   );
 }

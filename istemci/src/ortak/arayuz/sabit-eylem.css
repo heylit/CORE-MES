@@ -9,5 +9,7 @@
   }
   .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu > * { flex: 1; }
   .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu :is(.tc-dugme, button) { min-block-size: var(--dokunma-ana); box-shadow: var(--shadow); }
+  /* Kapalı düğme saydamdır; altından kayan yazı okunmasın diye kutunun zemini vardır. */
+  .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu:has(:disabled) { background: var(--bg); }
   .tc-pencere .tc-pencere-govde[data-sabit-eylem] { padding-block-end: calc(var(--alt-cubuk) + env(safe-area-inset-bottom, 0px) + var(--dokunma-ana) + var(--b-6)); }
 }
