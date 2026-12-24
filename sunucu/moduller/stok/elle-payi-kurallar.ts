@@ -1,4 +1,4 @@
-import { binde, bindenMetin } from './kurallar.ts';
+import { adetMiktari, tamAdetSayisi, binde, bindenMetin } from './kurallar.ts';
 
 // 5010: emre elle verilen malzemenin (üretime sarf) bölünen işe geçen payı. Saf hesap; miktarlar binde.
 export interface EllePayi { kaynakEmirId: number; hedefEmirId: number; malzemeId: number; statuId: number | null; geri: boolean; miktar: bigint }
@@ -64,6 +64,12 @@ export function siraylaAl(miktar: bigint, kaynaklar: readonly { emirId: number; 
     kalan -= al;
     return al > 0n ? [{ emirId: k.emirId, miktar: al }] : [];
   });
+}
+// 5020: stokta bulunan, istenen adede yetmiyorsa elle verilenden eklenecek miktar. Yalnız adedi tamamlayan kadar eklenir: tam adet etmeyen
+// elle verilen işte kalır, stokta sahipsiz küsurat bırakmaz.
+export function elleTamamlama(g: { adet: bigint; birim: string; mevcut: bigint; olan: bigint }): bigint {
+  const n = enAzi(g.adet / 1000n, tamAdetSayisi(g.mevcut + sifirdan(g.olan), g.birim));
+  return sifirdan(adetMiktari(n * 1000n, g.birim) - g.mevcut);
 }
 export const ellePayiKullanildi = (kullananlar: readonly { emirNo: string; miktar: string }[]): string =>
   `Bu malzeme bölünen işlerin sayımında kullanıldı (${kullananlar.map((k) => `${k.emirNo}: ${k.miktar}`).join(', ')}). Önce o işin sayımını azaltın ya da miktarı kullanılan kadar bırakacak biçimde düzeltin.`;

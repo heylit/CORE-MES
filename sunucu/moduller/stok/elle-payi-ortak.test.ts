@@ -98,7 +98,7 @@ export function ellePayiOrtami(ad: string) {
   const surum = async (id: number): Promise<number> => (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
 
   // 3 adımlı iş; hammadde OP10'da, istenirse ikinci malzeme ikinciOp'ta girer. statusuz: Reçete ve Rota'da adım hâli açılmamış.
-  async function kur(g: { adet?: number; birAdet?: string; stok?: string; birim?: string; ikinciOp?: number; statusuz?: boolean; dalli?: boolean; fasonFirma?: number } = {}): Promise<Dizi> {
+  async function kur(g: { adet?: number; birAdet?: string; stok?: string; birim?: string; ikinciOp?: number; statusuz?: boolean; dalli?: boolean; fasonFirma?: number; fasonOp?: number; fasonEk?: Partial<IsEmriGirdisi>; sonFason?: number } = {}): Promise<Dizi> {
     istasyonId = await istasyonAc();
     const urun = await kartAc('mamul', 'adet'), ham = await kartAc('hammadde', g.birim ?? 'kg'), ikinci = await kartAc('hammadde', 'kg');
     const rev = (await o().sahip.tek<{ id: number }>(
@@ -116,7 +116,8 @@ export function ellePayiOrtami(ad: string) {
       isEmirleri: makineler.map((m, i): IsEmriGirdisi => ({
         ...adim(i + 1, m),
         ...(g.dalli !== true ? {} : i < 2 ? { dal: i === 0 ? 'A' : 'B', onculler: [] } : { onculler: [10, 20].map((opNo) => ({ opNo, tur: 'bekleyen' as const, devirAdedi: null })) }),
-        ...(g.fasonFirma === undefined || i !== 1 ? {} : { kaynak: { tur: 'fason' as const, id: g.fasonFirma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 }),
+        ...(g.fasonFirma === undefined || i !== (g.fasonOp ?? 20) / 10 - 1 ? {} : { kaynak: { tur: 'fason' as const, id: g.fasonFirma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, ...g.fasonEk }),
+        ...(g.sonFason === undefined || i !== 2 ? {} : { kaynak: { tur: 'fason' as const, id: g.sonFason }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 }),
       })),
     }))).uretimEmriId;
     const bilesen = (op: number, m: number, miktar: string) => o().sahip.sorgu(`INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar)
@@ -126,7 +127,7 @@ export function ellePayiOrtami(ad: string) {
     const depo = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_depo ORDER BY id LIMIT 1'))!.id;
     const konum = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id) VALUES ($1, $2, 'istasyon', $3) RETURNING id", [depo, `EP-IST-${istasyonId}`, istasyonId]))!.id;
     const koy = (m: number, miktar: string) => o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'serbest', $3, now())", [m, konum, miktar]);
-    await koy(ham, g.stok ?? '45');
+    if (g.stok !== '0') await koy(ham, g.stok ?? '45');
     if (g.ikinciOp !== undefined) await koy(ikinci, '18');
     return { id, ham, ikinci, konum, statuler };
   }
