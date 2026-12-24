@@ -8,11 +8,11 @@ import * as sorgular from './sorgular.ts';
 import { hareketYaz } from './sorgular.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import { numuneTeslimi } from './servis/dis-akis.ts';
-import { statuTasi } from './servis/uretim.ts';
+import { isMalzemeleri, statuTasi } from './servis/uretim.ts';
 
 // 4985: artan parçaya dokunan öteki yollar ve onaydan sonraki okumalar.
 describe('stok: artan parçanın öteki yolları (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { yer, almadanSay, artanlar, artanli, ayrilan, bakiye, denge, durumYaz, ekle, fasonFirma, geriAl, isEmriNo, istek, istasyon, kisiler, kismiFason, liste, lotAc, isAc, o, olur, paylar, reddedildi, say, statu, tx, ver } = artanOrtami('artanyollar');
+  const { yer, almadanSay, artanlar, artanli, ayrilan, bakiye, denge, durumYaz, ekle, fasonFirma, geriAl, isEmriNo, istek, istasyon, kisi, kisiler, kismiFason, liste, lotAc, isAc, o, olur, paylar, reddedildi, say, statu, tx, ver } = artanOrtami('artanyollar');
   // A'nın artanı eski lotta, açık B'nin kendi 3 parçası yeni lotta; ikisi de tornadadır. A'nın lotunda hammadde kalmaz.
   const ayriLotlu = async () => {
     const ist = await istasyon('talasli');
@@ -141,6 +141,31 @@ describe('stok: artan parçanın öteki yolları (gerçek PostgreSQL)', { timeou
     await almadanSay(b, 3);
     assert.deepEqual([await artanlar(), await bakiye(yer.freze.konum, null), await ayrilan(b.id)], [[], 0, 0]);
     await denge();
+  });
+  test('5049: iş yazılmadan hâl değiştiren artan, eski operasyonda stok kalmasa da sahibini korur', async () => {
+    const { a, ist, l1 } = await artanli();
+    await tx((db) => statuTasi(db, kisiler.get('yonetici')!, { malzemeId: yer.hm, partiId: l1, kaynakKonumId: ist.konum, hedefKonumId: ist.konum, kaynakStatuId: statu.get(10)!, hedefStatuId: statu.get(30)!, miktar: 3000n, aciklama: 'ORN' }));
+    assert.deepEqual([await artanlar(), await artanlar(30)], [[], [[a.id, ist.konum, l1, 3]]]);
+  });
+  test('5049: stokta parçası kalmayan operasyonun geçmişi okunmaz', async () => {
+    const { a, ist, l1 } = await artanli();
+    await tx((db) => statuTasi(db, kisiler.get('yonetici')!, { malzemeId: yer.hm, partiId: l1, kaynakKonumId: ist.konum, hedefKonumId: ist.konum, kaynakStatuId: statu.get(10)!, hedefStatuId: statu.get(30)!, miktar: 3000n, aciklama: 'ORN', uretimEmriId: a.id }));
+    const okunan = await sorgular.artanHareketleri(o().vt, [yer.hm]);
+    assert.deepEqual(okunan.map((h) => [h.uretimEmriId, h.kaynak, h.hedef?.statuId]), [[a.id, null, statu.get(30)]]);
+    assert.deepEqual(await artanlar(30), [[a.id, ist.konum, l1, 3]]);
+  });
+  test('5049: terminal listesi malzemenin geçmişini bir istekte bir kez okur', async () => {
+    const { b } = await lotsuzArtan();
+    await almadanSay(b, 3);
+    let okuma = 0;
+    await tx(async (db) => {
+      const sayan = new Proxy(db, { get: (h, ad, alici) => {
+        const d = Reflect.get(h, ad, alici) as unknown;
+        return typeof d !== 'function' ? d : (...x: unknown[]) => { if (String(x[0]).includes('WITH RECURSIVE canli(')) okuma += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
+      } });
+      await isMalzemeleri(sayan, await kisi('operator'), yer.freze.id);
+    });
+    assert.equal(okuma, 1);
   });
   test('K1, K8: onaysız sayım lotsuz artanı harcamaz; sonradan verilebilir', async () => {
     const { a, b } = await lotsuzArtan();

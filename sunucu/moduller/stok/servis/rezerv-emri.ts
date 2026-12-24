@@ -320,8 +320,8 @@ export async function emrinDuranEksisi(db: Db, malzemeId: number, statuId: numbe
   return { pay: x.pay, duranEksi: fazlasi <= 0n ? 0n : fazlasi < x.eksi ? fazlasi : x.eksi };
 }
 // 4985: eksinin artan parçayı gizlediği lotsuz satırlarda, gizlenen de sayılınca açık emirlerin orada duran (yola çıkmamış) payı.
-export async function gizliSatirlarinAcikPayi(db: Db, malzemeler: readonly number[], gizliler: readonly GizliSatir[]): Promise<(y: Pick<GizliSatir, 'malzemeId' | 'konumId' | 'statuId'>) => bigint> {
-  const c = malzemeler.length === 0 ? null : await emirPaylari(db, malzemeler, [], undefined, gizliler);
+export async function gizliSatirlarinAcikPayi(db: Db, malzemeler: readonly number[], gizliler: readonly GizliSatir[], defter: ArtanDefteri): Promise<(y: Pick<GizliSatir, 'malzemeId' | 'konumId' | 'statuId'>) => bigint> {
+  const c = malzemeler.length === 0 ? null : await emirPaylari(db, malzemeler, [], defter, gizliler);
   return (y) => (c?.dagitilan ?? []).filter((d) => d.yer.partiId === null && d.yer.malzemeId === y.malzemeId && d.yer.konumId === y.konumId && d.yer.statuId === y.statuId)
     .reduce((t, { yer, pay }) => { const m = pay.miktar - c!.netler(yer, pay.uretimEmriId).yolda; return m > 0n ? t + m : t; }, 0n);
 }
@@ -368,7 +368,7 @@ export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string 
 // listesi, alma ve iş panosu aynı bölmeyi okur. 4985: ayrılmamış kalandaki, bitmiş işten artan parça o işin payıdır; başka iş onu kullanamaz. Sorgu malzemeyle artar, emir ve konumla artmaz.
 export interface EmirsizKaynak { malzemeId: number; statuId: number | null; konumId: number; partiId: number | null; kaliteDurumu?: KaliteDurumu; serbest: string }
 export type KaynakPaylari = (k: EmirsizKaynak) => { uretimEmriId: number | null; miktar: bigint }[];
-export async function kaynakPaylari(db: Db, kaynaklar: readonly EmirsizKaynak[]): Promise<KaynakPaylari> {
+export async function kaynakPaylari(db: Db, kaynaklar: readonly EmirsizKaynak[], okunan?: ArtanDefteri): Promise<KaynakPaylari> {
   const anahtar = (x: Omit<EmirsizKaynak, 'serbest'>): string => [x.malzemeId, x.konumId, x.partiId, x.statuId, x.kaliteDurumu ?? 'serbest'].join(':');
   const serbestler = new Map(kaynaklar.map((k) => [anahtar(k), binde(k.serbest)]));
   const satirlar: (BakiyeHam & { yolda: string })[] = [];
@@ -379,7 +379,7 @@ export async function kaynakPaylari(db: Db, kaynaklar: readonly EmirsizKaynak[])
     }
   }
   const paylar = new Map<string, { uretimEmriId: number | null; miktar: bigint }[]>();
-  const defter = await artanDefteri(db, satirlar.map((x) => x.malzemeId));
+  const defter = okunan ?? await artanDefteri(db, satirlar.map((x) => x.malzemeId));
   for (const x of await emirsizSatirlariBol(db, satirlar, defter)) {
     const artanlar = x.uretimEmriId === null ? durandanArtan(binde(x.miktar), defter(x)).map((a) => ({ uretimEmriId: a.emirId, miktar: a.miktar })) : [];
     const kalan = artanlar.reduce((t, a) => t - a.miktar, binde(x.miktar));

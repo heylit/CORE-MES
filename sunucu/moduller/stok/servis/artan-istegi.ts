@@ -8,8 +8,8 @@ import { emirlerinBaskiRevizyonlari, emirlerinParcaRevizyonlari, uretimEmriOzetl
 import { artanDevirEngeli, artanYeriEngeli, CIZIMSIZ, type DevirIsi } from '../artan-kurallar.ts';
 import { bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { defterdekiEksiler } from './artan-defteri.ts';
-import { verilecekArtanlar } from './artan-kapisi.ts';
+import { dokumunEksileri, type ArtanDokumleri } from './artan-defteri.ts';
+import { verilecekArtanlariOku } from './artan-kapisi.ts';
 import { istasyonEksileri } from './lotsuz-eksi.ts';
 import { isMalzemeleri } from './uretim.ts';
 
@@ -31,25 +31,27 @@ export async function devirIsleri(db: Db, emirler: readonly number[]): Promise<M
 
 // İşlerin beklediği parçayı bitmiş işlerden artanın ne kadarı karşılayabilir: yalnız Planlama'nın o işe verebileceği satırlar sayılır.
 export interface ArtanBeklentisi { uretimEmriId: number; malzemeId: number; statuId: number }
-async function verilebilenler(db: Db, istenen: readonly ArtanBeklentisi[]): Promise<bigint[]> {
-  if (istenen.length === 0) return [];
-  const satirlar = (await verilecekArtanlar(db, [...new Set(istenen.map((x) => x.malzemeId))])).filter((s) => s.artanlar.length > 0 && satirEngeli(s) === null);
-  if (satirlar.length === 0) return istenen.map(() => 0n);
+async function verilebilenler(db: Db, istenen: readonly ArtanBeklentisi[], okunan?: ArtanDokumleri): Promise<{ adetler: bigint[]; dokum: ArtanDokumleri }> {
+  if (istenen.length === 0) return { adetler: [], dokum: new Map() };
+  const { satirlar: hepsi, dokum } = await verilecekArtanlariOku(db, [...new Set(istenen.map((x) => x.malzemeId))], okunan);
+  const satirlar = hepsi.filter((s) => s.artanlar.length > 0 && satirEngeli(s) === null);
+  if (satirlar.length === 0) return { adetler: istenen.map(() => 0n), dokum };
   const isler = await devirIsleri(db, [...new Set([...satirlar.flatMap((s) => s.artanlar.map((a) => a.emirId)), ...istenen.map((x) => x.uretimEmriId)])]);
-  return istenen.map((x) => satirlar.filter((s) => s.malzemeId === x.malzemeId && s.statuId === x.statuId).flatMap((s) => s.artanlar)
+  const adetler = istenen.map((x) => satirlar.filter((s) => s.malzemeId === x.malzemeId && s.statuId === x.statuId).flatMap((s) => s.artanlar)
     .filter((a) => {
       const [eski, yeni] = [isler.get(a.emirId), isler.get(x.uretimEmriId)];
       return a.emirId !== x.uretimEmriId && eski !== undefined && yeni !== undefined && artanDevirEngeli(eski, yeni) === null;
     }).reduce((t, a) => t + a.miktar, 0n));
+  return { adetler, dokum };
 }
 type ArtanBilgisi = NonNullable<IsMalzemeleriCevabi['isler'][number]['malzemeler'][number]['artan']>;
-// bekleniyor: işin istasyondaki parçası bütün adedine yetmiyor. Hepsini saymış ama eksiye düşmüş iş de parça bekler.
-export async function bekleyenArtanlar(db: Db, istenen: readonly (ArtanBeklentisi & { bekleniyor: boolean })[]): Promise<(ArtanBilgisi | null)[]> {
-  const verilebilen = await verilebilenler(db, istenen);
+// bekleniyor: işin istasyondaki parçası bütün adedine yetmiyor. Hepsini saymış ama eksiye düşmüş iş de parça bekler. dokum: istenen malzemelerinki.
+export async function bekleyenArtanlar(db: Db, istenen: readonly (ArtanBeklentisi & { bekleniyor: boolean })[], dokum: ArtanDokumleri): Promise<(ArtanBilgisi | null)[]> {
+  const { adetler: verilebilen } = await verilebilenler(db, istenen, dokum);
   if (verilebilen.every((m) => m === 0n)) return istenen.map(() => null);
   const sayanlar = istenen.filter((x, n) => !x.bekleniyor && verilebilen[n] !== 0n);
   const eksiler = await istasyonEksileri(db, [...new Set(sayanlar.map((x) => x.uretimEmriId))]);
-  const defterde = await defterdekiEksiler(db, [...new Set(sayanlar.map((x) => x.malzemeId))]);
+  const defterde = dokumunEksileri(dokum);
   const olan = istenen.map((x, n) => (x.bekleniyor || defterde(x) > 0n || eksiler.some((e) => e.uretimEmriId === x.uretimEmriId && e.malzemeId === x.malzemeId && e.statuId === x.statuId) ? verilebilen[n]! : 0n));
   const istekler = await sorgular.emirlerinAcikArtanIstekleri(db, [...new Set(istenen.map((x) => x.uretimEmriId))]);
   return istenen.map((x, n) => (olan[n]! === 0n ? null : {
@@ -86,7 +88,7 @@ async function kapat(db: Db, istekler: readonly sorgular.ArtanIstegiHam[]): Prom
 export async function artanIstekleriniUzlastir(db: Db, malzemeler: readonly number[], verilenIs: number): Promise<void> {
   const acik = await sorgular.malzemelerinAcikArtanIstekleri(db, malzemeler);
   if (acik.length === 0) return;
-  const kalan = await verilebilenler(db, acik);
+  const { adetler: kalan } = await verilebilenler(db, acik);
   await kapat(db, acik.filter((x, n) => x.uretimEmriId === verilenIs || kalan[n] === 0n));
 }
 export const isinArtanIstekleriniKapat = async (db: Db, uretimEmriId: number): Promise<void> => kapat(db, await sorgular.emirlerinAcikArtanIstekleri(db, [uretimEmriId]));

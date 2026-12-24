@@ -10,20 +10,31 @@ export interface ArtanHareketiHam {
 }
 // Malzemelerin hâlli satırlarına dokunan hareketler yazılış sırasıyla, lotu bir emrin olmayan uçlarıyla; geri alınan hareket ile geri alması birlikte
 // çıkarılır. Devir, son hareketinin arkasındadır: kaynak ve hedefi aynı satır, uretimEmriId eski, yeniEmirId yeni iş. Yoldaki teslim en sondadır.
-const UC = (konum: string, parti: string, statu: string, kalite: string, emirli: string): string =>
-  `CASE WHEN ${konum} IS NOT NULL AND ${statu} IS NOT NULL AND ${emirli} IS NULL THEN json_build_object('konumId', ${konum}, 'partiId', ${parti}, 'statuId', ${statu}, 'kaliteDurumu', COALESCE(${kalite}, 'serbest')) END`;
+// Yalnız canlı operasyonlar okunur: stokta parçası ya da onaylı eksisi olanlar ve iş yazılmadan oraya geçen parçanın geldiği operasyonlar. Ötekilerde
+// artan olamaz; malzemenin yıllarca biriken geçmişi her istekte taşınmaz.
+const UC = (konum: string, parti: string, statu: string, kalite: string, emirli: string, canli = statu): string =>
+  `CASE WHEN ${konum} IS NOT NULL AND ${canli} IS NOT NULL AND ${emirli} IS NULL THEN json_build_object('konumId', ${konum}, 'partiId', ${parti}, 'statuId', ${statu}, 'kaliteDurumu', COALESCE(${kalite}, 'serbest')) END`;
 export const artanHareketleri = (db: Db, malzemeIdler: readonly number[]): Promise<ArtanHareketiHam[]> =>
   db.sorgu(
-    `SELECT a.malzeme AS "malzemeId", a.emir AS "uretimEmriId", a.m::text AS miktar, a.eksi, a.kaynak, a.hedef, a.yeni AS "yeniEmirId" FROM (
+    `WITH RECURSIVE canli(malzeme, statu) AS (
+       SELECT x.* FROM (
+         SELECT b.malzeme_id, b.statu_id FROM stok_bakiye b WHERE b.malzeme_id = ANY($1::int[]) AND b.statu_id IS NOT NULL AND b.miktar <> 0
+         UNION SELECT h.malzeme_id, h.kaynak_statu_id FROM stok_hareketi h WHERE h.malzeme_id = ANY($1::int[]) AND h.onayli_eksi AND h.kaynak_statu_id IS NOT NULL) x
+       UNION
+       SELECT h.malzeme_id, h.kaynak_statu_id FROM canli c JOIN stok_hareketi h ON h.malzeme_id = c.malzeme AND h.hedef_statu_id = c.statu
+        WHERE h.uretim_emri_id IS NULL AND h.kaynak_statu_id <> h.hedef_statu_id)
+     SELECT a.malzeme AS "malzemeId", a.emir AS "uretimEmriId", a.m::text AS miktar, a.eksi, a.kaynak, a.hedef, a.yeni AS "yeniEmirId" FROM (
        SELECT h.id AS sira, 0 AS devir, h.malzeme_id AS malzeme, h.uretim_emri_id AS emir, h.miktar AS m, h.onayli_eksi AS eksi, NULL::int AS yeni,
-              ${UC('h.kaynak_konum_id', 'h.parti_id', 'h.kaynak_statu_id', 'h.kaynak_kalite_durumu', 'p.uretim_emri_id')} AS kaynak,
-              ${UC('h.hedef_konum_id', 'COALESCE(h.hedef_parti_id, h.parti_id)', 'h.hedef_statu_id', 'h.hedef_kalite_durumu', 'COALESCE(q.uretim_emri_id, CASE WHEN h.hedef_parti_id IS NULL THEN p.uretim_emri_id END)')} AS hedef
+              ${UC('h.kaynak_konum_id', 'h.parti_id', 'h.kaynak_statu_id', 'h.kaynak_kalite_durumu', 'p.uretim_emri_id', 'ck.statu')} AS kaynak,
+              ${UC('h.hedef_konum_id', 'COALESCE(h.hedef_parti_id, h.parti_id)', 'h.hedef_statu_id', 'h.hedef_kalite_durumu', 'COALESCE(q.uretim_emri_id, CASE WHEN h.hedef_parti_id IS NULL THEN p.uretim_emri_id END)', 'ch.statu')} AS hedef
          FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id LEFT JOIN stok_parti q ON q.id = h.hedef_parti_id
-        WHERE h.malzeme_id = ANY($1::int[]) AND (h.kaynak_statu_id IS NOT NULL OR h.hedef_statu_id IS NOT NULL) AND h.geri_alinan_id IS NULL
+              LEFT JOIN canli ck ON ck.malzeme = h.malzeme_id AND ck.statu = h.kaynak_statu_id LEFT JOIN canli ch ON ch.malzeme = h.malzeme_id AND ch.statu = h.hedef_statu_id
+        WHERE h.malzeme_id = ANY($1::int[]) AND (ck.statu IS NOT NULL OR ch.statu IS NOT NULL) AND h.geri_alinan_id IS NULL
           AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
        UNION ALL
        SELECT v.son_hareket_id, v.id, v.malzeme_id, v.eski_emir_id, v.miktar, false, v.yeni_emir_id, y.uc, y.uc
-         FROM stok_artan_devri v CROSS JOIN LATERAL (SELECT ${UC('v.konum_id', 'v.parti_id', 'v.statu_id', 'v.kalite_durumu', 'NULL::int')} AS uc) y WHERE v.malzeme_id = ANY($1::int[])
+         FROM stok_artan_devri v CROSS JOIN LATERAL (SELECT ${UC('v.konum_id', 'v.parti_id', 'v.statu_id', 'v.kalite_durumu', 'NULL::int')} AS uc) y JOIN canli c ON c.malzeme = v.malzeme_id AND c.statu = v.statu_id
+        WHERE v.malzeme_id = ANY($1::int[])
        UNION ALL
        SELECT NULL, t.id, t.malzeme_id, t.uretim_emri_id, t.miktar, false, NULL,
               ${UC('t.kaynak_konum_id', 't.parti_id', 't.statu_id', 't.kalite_durumu', 'p.uretim_emri_id')}, NULL

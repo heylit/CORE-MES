@@ -4,7 +4,7 @@ import { kapananAileler } from '../../uretim-emirleri/disari.ts';
 import { durandanArtan, type ArtanPayi } from '../artan-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { artanDefteri, artanDokumuOku, dokumunDefteri } from './artan-defteri.ts';
+import { artanDokumuOku, dokumunDefteri, type ArtanDokumleri } from './artan-defteri.ts';
 import { emirNoDe, emirNoHaritasi } from './ortak.ts';
 import { kaynakPaylari, gizliSatirlarinAcikPayi } from './rezerv-emri.ts';
 
@@ -12,11 +12,14 @@ import { kaynakPaylari, gizliSatirlarinAcikPayi } from './rezerv-emri.ts';
 export interface ArtanSatiri extends sorgular.ArtanSatirHam { artanlar: ArtanPayi[] }
 export async function artanSatirlari(db: Db, malzemeler: readonly number[] | null): Promise<ArtanSatiri[]> {
   const satirlar = await sorgular.halliSatirlar(db, malzemeler);
+  return satirlar.length === 0 ? [] : artanlariyla(db, satirlar, await artanDokumuOku(db, satirlar.map((x) => x.malzemeId)));
+}
+async function artanlariyla(db: Db, satirlar: readonly sorgular.ArtanSatirHam[], dokum: ArtanDokumleri): Promise<ArtanSatiri[]> {
   if (satirlar.length === 0) return [];
+  const defter = dokumunDefteri(dokum);
   const lotlular = [...new Set(satirlar.flatMap((x) => x.partiEmriId ?? []))];
   const kapali = new Set(await kapananAileler(db, lotlular));
-  const pay = await kaynakPaylari(db, satirlar.filter((x) => x.partiEmriId === null));
-  const defter = await artanDefteri(db, satirlar.map((x) => x.malzemeId));
+  const pay = await kaynakPaylari(db, satirlar.filter((x) => x.partiEmriId === null), defter);
   return satirlar.map((x) => {
     if (x.partiEmriId !== null) return { ...x, artanlar: kapali.has(x.partiEmriId) ? [{ emirId: x.partiEmriId, miktar: binde(x.serbest) }] : [] };
     const bitenler = new Set(defter(x).map((a) => a.emirId));
@@ -29,11 +32,13 @@ export async function artanSatirlari(db: Db, malzemeler: readonly number[] | nul
 // Onaysız sayan işin eksisi lotsuz satırda artanla toplanır ve onu bakiyeden siler; parça yine oradadır. Listeleme, verme, geri alma ve operatöre
 // yazılan not onu da görür. Malzeme ihtiyacı, ayırma ve taşıma sınırı artanSatirlari'nı okur: gizli parça eksisi olan işin sayımını karşılar,
 // orada da sayılsa aynı parça iki kez arz olurdu.
-export async function verilecekArtanlar(db: Db, malzemeler: readonly number[] | null): Promise<ArtanSatiri[]> {
-  const satirlar = await artanSatirlari(db, malzemeler);
-  const dokum = await artanDokumuOku(db, malzemeler ?? await sorgular.halliEksiliMalzemeler(db));
+export const verilecekArtanlar = async (db: Db, malzemeler: readonly number[] | null): Promise<ArtanSatiri[]> => (await verilecekArtanlariOku(db, malzemeler)).satirlar;
+export async function verilecekArtanlariOku(db: Db, malzemeler: readonly number[] | null, okunan?: ArtanDokumleri): Promise<{ satirlar: ArtanSatiri[]; dokum: ArtanDokumleri }> {
+  const ham = await sorgular.halliSatirlar(db, malzemeler);
+  const dokum = okunan ?? await artanDokumuOku(db, malzemeler ?? [...ham.map((x) => x.malzemeId), ...await sorgular.halliEksiliMalzemeler(db)]);
+  const satirlar = await artanlariyla(db, ham, dokum);
   const gizliler = [...dokum.values()].map((d) => ({ ...d, eksi: d.eksiler.reduce((t, e) => t + e.miktar, 0n) })).filter((d) => d.eksi > 0n && d.yer.partiId === null && d.yer.kaliteDurumu === 'serbest');
-  if (gizliler.length === 0) return satirlar;
+  if (gizliler.length === 0) return { satirlar, dokum };
   const yerNo = (y: { malzemeId: number; konumId: number; statuId: number }): string => [y.malzemeId, y.konumId, y.statuId].join(':');
   const gizli = new Set(gizliler.map((d) => yerNo(d.yer)));
   const gizliMi = (s: sorgular.ArtanSatirHam): boolean => s.partiId === null && s.kaliteDurumu === 'serbest' && gizli.has(yerNo(s));
@@ -41,8 +46,9 @@ export async function verilecekArtanlar(db: Db, malzemeler: readonly number[] | 
   const acilan = (await sorgular.halliSatirlar(db, ilgili, gizliler.map((d) => ({ ...d.yer, miktar: bindenMetin(d.eksi) })))).filter(gizliMi);
   // Pay yalnız artanı olan satırda sınırdır; malzeme başına okunur.
   const artanlilar = gizliler.filter((d) => d.paylar.length > 0);
-  const [defter, acikPay] = [dokumunDefteri(dokum), await gizliSatirlarinAcikPayi(db, [...new Set(artanlilar.map((d) => d.yer.malzemeId))], artanlilar.map((d) => ({ ...d.yer, ortulen: d.eksi })))];
-  return [...satirlar.filter((s) => !gizliMi(s)), ...acilan.map((s): ArtanSatiri => ({ ...s, artanlar: durandanArtan(binde(s.serbest) - acikPay(s), defter(s)) }))];
+  const defter = dokumunDefteri(dokum);
+  const acikPay = await gizliSatirlarinAcikPayi(db, [...new Set(artanlilar.map((d) => d.yer.malzemeId))], artanlilar.map((d) => ({ ...d.yer, ortulen: d.eksi })), defter);
+  return { satirlar: [...satirlar.filter((s) => !gizliMi(s)), ...acilan.map((s): ArtanSatiri => ({ ...s, artanlar: durandanArtan(binde(s.serbest) - acikPay(s), defter(s)) }))], dokum };
 }
 
 export const artanIletisi = (emirNo: string | null): string => `Bu parça bitmiş ${emirNo ?? ''} işinden arttı; Planlama onayı gerekir.`.replace('  ', ' ');
@@ -51,14 +57,16 @@ export async function artaniAsmasin(
   db: Db, x: { malzemeId: number; statuId: number; konumId: number; partiId: number | null; kaliteDurumu: string }, uretimEmriId: number, miktar: bigint,
 ): Promise<void> {
   const burada = (s: sorgular.ArtanSatirHam): boolean => s.statuId === x.statuId && s.konumId === x.konumId && s.partiId === x.partiId && s.kaliteDurumu === x.kaliteDurumu;
-  const ham = (await sorgular.halliSatirlar(db, [x.malzemeId])).find(burada);
+  const satirlar = await sorgular.halliSatirlar(db, [x.malzemeId]);
+  const ham = satirlar.find(burada);
   if (ham === undefined) return;
+  const dokum = await artanDokumuOku(db, [x.malzemeId]);
   if (ham.partiEmriId === null) {
     // Gerçek artan defterdekinden çok olamaz: çoğu gönderim payları kurmadan burada geçer.
-    const defterde = (await artanDefteri(db, [x.malzemeId]))(ham).reduce((t, a) => (a.emirId === uretimEmriId ? t : t + a.miktar), 0n);
+    const defterde = dokumunDefteri(dokum)(ham).reduce((t, a) => (a.emirId === uretimEmriId ? t : t + a.miktar), 0n);
     if (defterde === 0n || binde(ham.serbest) - defterde >= miktar) return;
   }
-  const satir = (await artanSatirlari(db, [x.malzemeId])).find(burada);
+  const satir = (await artanlariyla(db, satirlar, dokum)).find(burada);
   const baskasinin = (satir?.artanlar ?? []).filter((a) => a.emirId !== uretimEmriId);
   if (satir === undefined || baskasinin.length === 0) return;
   if (binde(satir.serbest) - baskasinin.reduce((t, a) => t + a.miktar, 0n) >= miktar) return;

@@ -13,7 +13,9 @@ const urunVeHal = (satir: string): string => satir.split(':', 2).join(':');
 
 // Bitmiş işlerden artanı ya da açık eksisi olan satırlar, yeriyle.
 export interface DokumSatiri extends ArtanDokumu { yer: sorgular.ArtanYeri }
-export async function artanDokumuOku(db: Db, malzemeler: readonly number[]): Promise<Map<string, DokumSatiri>> {
+// Malzemenin bütün hareketleri okunur: bir istekte bir kez okunur, ihtiyacı olana verilir.
+export type ArtanDokumleri = ReadonlyMap<string, DokumSatiri>;
+export async function artanDokumuOku(db: Db, malzemeler: readonly number[]): Promise<ArtanDokumleri> {
   const ham = malzemeler.length === 0 ? [] : await sorgular.artanHareketleri(db, [...new Set(malzemeler)]);
   const emirler = [...new Set(ham.flatMap((h) => [h.uretimEmriId ?? [], h.yeniEmirId ?? []].flat()))];
   if (emirler.length === 0) return new Map();
@@ -30,11 +32,11 @@ export async function artanDokumuOku(db: Db, malzemeler: readonly number[]): Pro
   const yerler = new Map(ham.flatMap((h) => [h.kaynak, h.hedef].flatMap((u) => (u === null ? [] : [{ malzemeId: h.malzemeId, ...u }]))).map((y) => [satirNo(y), y]));
   return new Map([...artanDokumu(hareketler, kapananlar, urunVeHal, ustleri)].map(([no, d]) => [no, { ...d, yer: yerler.get(no)! }]));
 }
-export const dokumunDefteri = (dokum: ReadonlyMap<string, DokumSatiri>): ArtanDefteri => (x) => (x.statuId === null ? [] : dokum.get(satirNo(x))?.paylar ?? []);
+export const dokumunDefteri = (dokum: ArtanDokumleri): ArtanDefteri => (x) => (x.statuId === null ? [] : dokum.get(satirNo(x))?.paylar ?? []);
 export const artanDefteri = async (db: Db, malzemeler: readonly number[]): Promise<ArtanDefteri> => dokumunDefteri(await artanDokumuOku(db, malzemeler));
 // İşin operasyondaki açık eksisi. İş yazılmadan gelmiş parça lotsuz satırda eksiyi kapatmış görünür; sahibi bitmiş işse eksi açıktır, onu defter bilir.
-export async function defterdekiEksiler(db: Db, malzemeler: readonly number[]): Promise<(y: { malzemeId: number; statuId: number; uretimEmriId: number }) => bigint> {
-  const satirlar = [...(await artanDokumuOku(db, malzemeler)).values()];
+export function dokumunEksileri(dokum: ArtanDokumleri): (y: { malzemeId: number; statuId: number; uretimEmriId: number }) => bigint {
+  const satirlar = [...dokum.values()];
   return (y) => satirlar.filter((d) => d.yer.malzemeId === y.malzemeId && d.yer.statuId === y.statuId).flatMap((d) => d.eksiler)
     .filter((e) => e.emirId === y.uretimEmriId).reduce((t, e) => t + e.miktar, 0n);
 }

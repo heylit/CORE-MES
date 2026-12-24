@@ -10,7 +10,7 @@ import { artanDevirEngeli, devirdeAyrilacak } from '../artan-kurallar.ts';
 import { binde, bindenMetin } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { artanIstekleriniUzlastir, devirIsleri, satirEngeli } from './artan-istegi.ts';
-import { defterdekiEksiler } from './artan-defteri.ts';
+import { artanDokumuOku, dokumunEksileri } from './artan-defteri.ts';
 import { verilecekArtanlar } from './artan-kapisi.ts';
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { paylaraBol } from './kol-emri.ts';
@@ -67,7 +67,7 @@ async function rotasindaMi(db: Db, emir: number, malzemeNo: number, statuId: num
 
 async function isinPayi(db: Db, y: { malzemeId: number; statuId: number }, uretimEmriId: number): Promise<{ pay: bigint; eksi: bigint }> {
   const p = await emrinStatuPayi(db, y.malzemeId, y.statuId, uretimEmriId);
-  const defterde = (await defterdekiEksiler(db, [y.malzemeId]))({ ...y, uretimEmriId });
+  const defterde = dokumunEksileri(await artanDokumuOku(db, [y.malzemeId]))({ ...y, uretimEmriId });
   return { pay: p.pay, eksi: defterde > p.eksi ? defterde : p.eksi };
 }
 
