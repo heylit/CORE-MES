@@ -111,14 +111,14 @@ function isiVerisi(b: Bitti, adlar: Adlar): { sutunlar: IsiSutunu[]; satirlar: Y
         etiket: `%${Math.round(pct)} dolu (${saat(x.yuk)} / ${saat(x.kap)})${x.o > 0.5 ? `, ${saat(x.o)} ek mesai` : ''}${x.e > 0.5 ? `, ${saat(x.e)} karşılanamıyor` : ''}`,
       });
     });
-    const kisi = v.sinir[g] === 'kisi' ? `kişi sınırlı: haftada ${saat(v.kapH[g] ?? 0)}, tezgâh ${saat(v.tezKap[g] ?? 0)}` : null;
+    const kisi = v.sinir[g] === 'kisi' ? `kişi ${sayi(v.kapH[g] ?? 0, 1)} / tezgâh ${saat(v.tezKap[g] ?? 0)}` : null;
     return { k: g, ad: grupAdi(g, adlar), alt: kisi ?? 'tezgâh sınırlı', simge: 'layers' as const, ton: Object.values(h).some((x) => x.kd === 4) ? 'hata' as const : mx >= 90 ? 'uyari' as const : '' as const, h, mx };
   }).sort((p, q) => q.mx - p.mx);
   const en = satirlar[0];
   const esik = en ? yukKademesi(en.mx) : 0;
   const blok = en ? sutunlar.filter((c) => (en.h[c.k]?.kd ?? -1) >= esik) : [];
   const ilk = blok[0]; const sonB = blok[blok.length - 1];
-  const metin = `${en ? `En sıcak blok ${en.ad}, ${ilk ? `${ilk.ad}${sonB && blok.length > 1 ? `–${sonB.ad}` : ''}` : ''}: en çok %${Math.round(en.mx)} dolu. ` : ''}`
+  const metin = `${en ? `En sıcak blok ${en.ad}, ${ilk ? (sonB && blok.length > 1 ? (sonB.alt === ilk.alt ? `${ilk.ad}–${sonB.ad}` : `${ilk.uzun ?? ilk.ad} – ${(sonB.uzun ?? sonB.ad).replace(/ \(.*\)$/, '')}`) : ilk.ad) : ''}: en çok %${Math.round(en.mx)} dolu. ` : ''}`
     + `${o.acil > 0.5 ? `${saat(o.acil)} yük karşılanamıyor` : 'Bütün yük karşılanıyor'}${o.mesai > 0.5 ? `, ${saat(o.mesai)} ek mesai gerekiyor` : ''}.`;
   return { sutunlar, satirlar, ust: { ton: o.acil > 0.5 ? 'hata' : o.mesai > 0.5 ? 'uyari' : 'tamam', simge: 'chart', metin } };
 }
@@ -134,6 +134,7 @@ function YillikAcilim({ r, ck, b, varsayim, yok, coz, kapat, son, bitti }: {
   const P = b.P[Number(ck.slice(1))];
   const yer = P?.uzun ?? P?.ad ?? '';
   const kd = c.kd ?? 0;
+  const kisi = b.v.sinir[r.k] === 'kisi' ? ` Kişi sınırlı: haftada kişiyle ${saat(b.v.kapH[r.k] ?? 0)}, tezgâhla ${saat(b.v.tezKap[r.k] ?? 0)} çalışılabilir.` : '';
   let govde: ReactNode;
   if (varsayim && form) {
     govde = <Sihirbaz key={no} tanim={{ ...varsayim, ad: 'Kapasite varsayımları' }} acilis={{ deg: {}, adim: 1, geriSiniri: true }} vazgec={kapat}
@@ -150,7 +151,7 @@ function YillikAcilim({ r, ck, b, varsayim, yok, coz, kapat, son, bitti }: {
   }
   return (
     <Acilim baslik={`${r.ad} · ${yer}`} simge="chart" ton={kd >= 4 ? 'hata' : kd >= 3 ? 'uyari' : ''} kapat={kapat}
-      neden={`${r.ad} ${yer}: ${c.etiket ?? ''}. ${kd >= 3 ? 'Kapasite sınırı ve ek mesai sınırı varsayımlardan gelir.' : 'Kapasite yetiyor.'}`}
+      neden={`${r.ad} ${yer}: ${c.etiket ?? ''}. ${kd >= 3 ? 'Kapasite sınırı ve ek mesai sınırı varsayımlardan gelir.' : 'Kapasite yetiyor.'}${kisi}`}
       form={govde}
       secenekler={[{ ad: 'Yıllık planı yeniden çöz', etki: 'Son varsayımlarla bütün dönemleri yeniden hesaplar.', simge: 'cpu', yap: yok ? undefined : coz, pasif: yok }]} />
   );

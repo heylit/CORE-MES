@@ -214,7 +214,7 @@ describe('P2 Terminler', () => {
     await parca('terminler');
     await waitFor(() => { expect(screen.getAllByRole('button', { name: /^7, / }).length).toBeGreaterThan(0); }, BEKLE);
     expect(document.querySelectorAll('.tc-pys-h[data-kapali]').length).toBe(0);
-    expect(screen.getByText(/^En koyu satır 7: plan 19\.10 Pzt istiyor, geliş 19\.10 Pzt \(0 gün bekleme\)/)).toBeTruthy();
+    expect(screen.getByText(/^En koyu satır 7: plan 19\.10 Pzt istiyor, geliş 19\.10 Pzt \(zamanında\)/)).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /^7, / })[0]!);
     const acilim = screen.getByRole('region', { name: '7 · Sipariş geç kaldı' });
     expect(within(acilim).queryByRole('form')).toBeNull();

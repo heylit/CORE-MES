@@ -10,7 +10,7 @@ import { ATAMA_OKUNAMADI, PlanSirasiBakis, type BakisSurukleme, type IstasyonTas
 import { SIRA_BAKISLARI, SIRA_KIPLERI, TERCIH_ANAHTARI, islerEmreGore, tercihCoz, type PlanKisisi, type SiraBakisi, type SiraKipi, type SiraTercihi } from './plan-sirasi-bakis.ts';
 import { EMIR_SAYFASI, uretimEmriKimligi, useHazirlik } from './hazirlik.ts';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
-import { malzemeNotu, type EmirMalzemeleri } from './malzeme.ts';
+import { malzemeKisaNotu, malzemeNotu, type EmirMalzemeleri } from './malzeme.ts';
 import { SUREN_TASIMA, sureYaz, type EmirDurumu, type KokpitEmri, type KokpitModeli } from './kurallar.ts';
 import { KAYNAK_ADI, adimSatirlari, kaynakBaslangici, type AdimSatiri } from './plan-sirasi-adim.ts';
 import {
@@ -330,11 +330,13 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, malzeme, suzgecli, zaman, 
     { anahtar: 'adet', sirala: true, baslik: 'Adet', hizala: 'sag', kartta: true, csv: (s) => (s.adet === null ? '' : String(s.adet)), hucre: (s) => (s.adet === null ? null : s.adet.toLocaleString('tr-TR')) },
     { anahtar: 'termin', sirala: true, baslik: 'Termin', kirilmaz: true, kartta: true, csv: (s) => (s.termin === null ? '' : zaman(s.termin)), hucre: (s) => (s.termin === null ? 'yok' : zaman(s.termin)) },
     { anahtar: 'durum', sirala: true, baslik: 'Durum', csv: (s) => durumYazisi(s), hucre: (s) => {
-      const not = s.emirler.map((e) => malzemeNotu(malzeme?.[e.id])).find((x) => x !== null) ?? null;
+      const satir = s.emirler.map((e) => malzeme?.[e.id]).find((x) => malzemeNotu(x) !== null);
+      const not = malzemeNotu(satir);
+      const kisa = malzemeKisaNotu(satir);
       return (
         <span className="tc-pyq-ps-durum">
           <span title={durumYazisi(s)}><Rozet ton={TON[s.durum]} gorunum="cizgi">{kisaDurum(s)}</Rozet></span>
-          {not !== null && <span className="tc-pyq-ps-malzeme" role="img" aria-label={not} title={not}><Simge ad="box" boyut="k" /></span>}
+          {not !== null && <span className="tc-pyq-ps-malzeme" role="img" aria-label={not} title={not}><Simge ad={kisa === 'termini yok' ? 'calendar' : 'box'} boyut="k" /><span>{kisa}</span></span>}
         </span>
       );
     } },

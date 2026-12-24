@@ -54,15 +54,16 @@ export function fasonIsisi(c: PlanlamaCalismasi, h: Hazirlik): IsiVerisi<Satir> 
     };
   }).sort((a, b) => b.veri.kotu - a.veri.kotu);
   const tah = h.L.filter((x) => x.T === null).length;
-  const gec = h.L.filter((x) => fasonDurumu(x)[1] === 'hata').length;
+  const acil = h.L.some((x) => fasonDurumu(x)[1] === 'hata');
+  const gec = h.L.filter((x) => x.T !== null && fasonDurumu(x)[1] === 'hata').length;
   const en = satirlar[0];
   const blok = en ? G.l.filter((col) => (en.h[col.k]?.kd ?? 0) >= Math.max(en.veri.kotu, 1)) : [];
   const ilk = blok[0], son = blok[blok.length - 1];
-  const metin = `${en && en.veri.kotu >= 2 && ilk && son ? `En sıcak blok ${en.ad}, ${ilk.ad}${blok.length > 1 ? `–${son.ad}` : ''}: ${en.h[ilk.k]?.etiket ?? ''}. ` : ''}${String(h.L.length)} fason işinden ${String(gec)} tanesi siparişi geciktiriyor, ${String(tah)} tanesinin dönüş tarihi yok.`;
+  const metin = `${en && en.veri.kotu >= 2 && ilk && son ? `En sıcak blok ${en.ad}, ${ilk.ad}${blok.length > 1 ? `–${son.ad}` : ''}: ${en.h[ilk.k]?.etiket ?? ''}. ` : ''}${String(h.L.length)} fason işinden ${String(gec)} tanesi siparişi geciktiriyor, ${String(tah)} tanesinin dönüş tarihi girilmedi.`;
   return {
     genis: 'gun', baslik: 'Fasoncu × gün, kapasite ve gecikme', satirAd: 'Fasoncu', sutunlar: G.l, satirlar,
-    ust: { ton: gec ? 'hata' : tah ? 'uyari' : 'tamam', simge: 'truck', metin },
-    lejant: { kdAd: { 1: 'Zamanında', 2: 'Plandan geç', 3: 'Kapasite aşılıyor', 4: 'Siparişi geciktirir' }, tahmin: 'Dönüş tarihi yok', simge: [['alert', 'Kapasite aşımı']] },
+    ust: { ton: acil ? 'hata' : tah ? 'uyari' : 'tamam', simge: 'truck', metin },
+    lejant: { kdAd: { 1: 'Zamanında', 2: 'Plandan geç', 3: 'Kapasite aşılıyor', 4: 'Siparişi geciktirir ya da yakında çıkıyor, tarihi yok' }, tahmin: 'Dönüş tarihi yok', simge: [['alert', 'Kapasite aşımı']] },
     not: 'Hücredeki sayı o gün fasoncuda olan iş sayısıdır.',
   };
 }

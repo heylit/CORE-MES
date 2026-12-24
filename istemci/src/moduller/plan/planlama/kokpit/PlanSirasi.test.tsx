@@ -46,9 +46,12 @@ const satir = (anahtar: string): HTMLElement => document.querySelector(`[data-ps
 
 describe('PlanSirasi (4211)', () => {
   it('malzemesi eksik emrin durumunun yanında işaret ve nedeni yazar; malzemesi stokta olanda yok (4950 PL-8)', () => {
-    const sat = (durum: 'eksik' | 'stokta') => [{ kod: 'ORN-M', ad: 'ORN çubuk', birim: 'kg', adimId: null, ihtiyac: 5, stoktan: 0, siparisten: 0, eksik: durum === 'eksik' ? 5 : 0, durum, an: null, siparisler: [] }];
+    const sat = (durum: 'eksik' | 'stokta' | 'terminsiz') => [{ kod: 'ORN-M', ad: 'ORN çubuk', birim: 'kg', adimId: null, ihtiyac: 5, stoktan: 0, siparisten: 0, eksik: durum === 'eksik' ? 5 : 0, durum, an: null, siparisler: [] }];
     kur({ malzeme: { C1: sat('eksik'), B1: sat('stokta') } });
-    expect(screen.getAllByRole('img', { name: 'Malzemesi eksik ve siparişi yok; plan zamanında gelmiş saydı' })).toHaveLength(1);
+    expect(screen.getAllByRole('img', { name: 'Malzemesi eksik ve siparişi yok; plan zamanında gelmiş saydı' }).map((x) => x.textContent)).toEqual(['malzeme eksik']);
+    cleanup();
+    kur({ malzeme: { C1: sat('terminsiz') } });
+    expect(screen.getAllByRole('img', { name: 'Malzemesi siparişte ama termini yok; plan zamanında gelmiş saydı' }).map((x) => x.textContent)).toEqual(['termini yok']);
   });
 
   it('4233 D2: varsayılan katlı; başlık emir sayısını yazar, basınca açılır ve seçim saklanır; seçim varken katlanmaz', () => {

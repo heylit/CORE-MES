@@ -362,11 +362,22 @@ export function terminIsisi(c: PlanlamaCalismasi, K: TerminKalemi[]): TerminIsis
     if (x.ger != null) hucreKoy(h, `g${G.kis(gunNo(x.ger))}`, { bayrak: true, etiket: `plan ${gunYaz(D, x.ger)} istiyor` });
     satirlar.push({ k: x.k, ad: x.ad, alt: x.durum, simge: sm, ton: x.ton, gizli: x.ton === 'tamam', h, kalem: x, gun: gec ? (x.son! - x.ger!) / 24 : x.son == null ? null : 0 });
   }
-  // Eski sayım (486/3 a): yalnız hiç geliş tarihi olmayan kalem sayılır; tahmini dönüşü olan fason kalemi tarihli sayılır.
-  const hata = satirlar.filter((r) => r.ton === 'hata'); const bek = satirlar.filter((r) => (r.gun ?? 0) > 0);
+  const hata = satirlar.filter((r) => r.ton === 'hata');
   const en = [...satirlar].filter((r) => r.ton !== 'tamam').sort((a, b) => Number(b.ton === 'hata') - Number(a.ton === 'hata') || (b.gun ?? 99) - (a.gun ?? 99))[0];
-  const metin = !en ? `Bütün ${satirlar.length} malzeme ve fason kalemi gerektiği gün geliyor.`
-    : `En koyu satır ${en.ad}: ${en.kalem.son == null ? `geliş tarihi yok, plan ${gunYaz(D, en.kalem.ger)} istiyor` : `plan ${gunYaz(D, en.kalem.ger)} istiyor, geliş ${gunYaz(D, en.kalem.son)} (${sayi(en.gun, 1)} gün bekleme)`}. ${bek.length} kalem gerekenden geç geliyor, ${satirlar.filter((r) => r.kalem.son == null).length} kalemin geliş tarihi yok; ${hata.length} kalem işi kaydırıyor.`;
+  // Tahmini dönüşü olan fason kalemi tarihli sayılır (486/3 a), dönüş tarihinin girilmediği ayrıca söylenir: plan onu kaydırmaz, varsayar.
+  const donussuz = (r: TerminSatiri) => r.kalem.grup === 'fas' && r.kalem.tahmini;
+  const say: [number, string][] = [
+    [satirlar.filter((r) => (r.gun ?? 0) > 0).length, 'kalem gerekenden geç geliyor'], [satirlar.filter((r) => r.kalem.son == null).length, 'kalemin geliş tarihi yok'],
+    [satirlar.filter((r) => r.kalem.grup === 'mal' && r.kalem.m.durum === 'gec-kaldi').length, 'kalemin sipariş günü geçti'], [satirlar.filter(donussuz).length, 'kalemin dönüş tarihi girilmedi'],
+  ];
+  const ozet = say.filter(([n]) => n > 0).map(([n, ad]) => `${n} ${ad}`).join(', ');
+  const enYazi = (r: TerminSatiri): string => {
+    const ger = gunYaz(D, r.kalem.ger);
+    if (r.kalem.son == null) return `geliş tarihi yok, plan ${ger} istiyor`;
+    if (donussuz(r) && !(r.gun ?? 0)) return `dönüş tarihi girilmedi, plan ${ger} istiyor`;
+    return `plan ${ger} istiyor, geliş ${gunYaz(D, r.kalem.son)} (${(r.gun ?? 0) > 0 ? `${sayi(r.gun, 1)} gün geç` : 'zamanında'})`;
+  };
+  const metin = !en ? `Bütün ${satirlar.length} malzeme ve fason kalemi gerektiği gün geliyor.` : `En koyu satır ${en.ad}: ${enYazi(en)}.${ozet ? ` ${ozet}.` : ''}`;
   return { sutunlar: G.l, satirlar, ust: { ton: hata.length ? 'hata' : en ? 'uyari' : 'tamam', simge: hata.length ? 'alert' : en ? 'clock' : 'check', metin } };
 }
 
