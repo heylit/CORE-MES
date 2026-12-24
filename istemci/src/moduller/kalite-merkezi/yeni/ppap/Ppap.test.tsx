@@ -111,7 +111,7 @@ function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap'
       return json({ musteriler: MUSTERILER.filter((m) => `${m.ad} ${m.kod ?? ''}`.toLocaleLowerCase('tr-TR').includes(ara.toLocaleLowerCase('tr-TR'))) });
     }
     if (yontem === 'GET' && icerik) { icerikIstekleri.push(Number(icerik[1])); return json({ icerik: ICERIK[Number(icerik[1])] ?? { tur: 'yok' } }); }
-    if (yontem === 'GET') return yol === '/kalite-merkezi/ppap' ? json({ dosyalar: [{ ...dosya.dosya }] }) : yol === '/kalite-merkezi/ppap/7' ? json(dosya) : null;
+    if (yontem === 'GET') return yol === '/kalite-merkezi/ppap' ? json({ dosyalar: [{ ...dosya.dosya, iz: { acan: { ad: 'Deneme Açan', zaman: '2026-12-01T08:00:00.000Z' }, duzenleyen: { ad: 'Deneme Düzenleyen', zaman: '2026-12-02T08:00:00.000Z' } } }] }) : yol === '/kalite-merkezi/ppap/7' ? json(dosya) : null;
     yazmalar.push({ yol, govde });
     const secim = /^\/kalite-merkezi\/ppap\/7\/ogeler\/(\d+)\/secim$/.exec(yol);
     if (secim) return json({ icerik: ICERIK[Number(secim[1])] });
@@ -123,6 +123,12 @@ function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap'
 const klasoruAc = async () => { fireEvent.click(await screen.findByText('PPAP-7')); return screen.findByRole('navigation', { name: 'PPAP öğeleri' }); };
 
 describe('PPAP dosyaları', () => {
+  test('5047 liste dosyayı açanı ve son düzenleyeni gösterir', async () => {
+    ac(MUHENDIS);
+    expect(await screen.findByText('Deneme Açan')).toBeTruthy();
+    expect(screen.getByText('Deneme Düzenleyen')).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: /Açan \/ düzenleyen/ })).toBeTruthy();
+  });
   test('4206 D3a paket şeridi: paket yoksa yazılır; yazan hazırlar (sürümle), son paket P{n} · zaman · hazırlayan ve sayı; gönderilen dosyada ve okuyanda düğme yok', async () => {
     const { yazmalar } = ac(MUHENDIS);
     await klasoruAc();
