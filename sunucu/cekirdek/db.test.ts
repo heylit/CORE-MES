@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { ondalikMetinSemasi } from '#paylasilan/ondalik.ts';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/tesis-zamani.ts';
-import { SURE_UZATMA_TX_DISI, sorguSuresiniUzat, uygulamaHavuzuAc, uygulamaKimliginiDogrula, veritabaniAc, vtSureDoldu } from './db.ts';
+import { SURE_UZATMA_TX_DISI, sorguSuresiniUzat, surecHavuzDurumu, uygulamaHavuzuAc, uygulamaKimliginiDogrula, veritabaniAc, vtSureDoldu } from './db.ts';
 import type { Db, Veritabani } from './db.ts';
 import { testSemasiAc } from './test-vt.ts';
 import type { TestVeritabani } from './test-vt.ts';
@@ -488,6 +488,19 @@ describe('db (gerçek PostgreSQL)', () => {
     await assert.rejects(uygulamaHavuzuAc({ pg: { ...ayar.pg, ...ayar.goc } }, { sema }, {}), /şemayı değiştirebilen kullanıcıyla açılamaz/);
     for (const ad of ['TMIV2_PG_GOC_USER', 'TMIV2_PG_GOC_PASSWORD']) {
       await assert.rejects(uygulamaHavuzuAc(ayar, { sema }, { [ad]: 'x' }), /Göç kimliği bu süreçte tanımlı \(TMIV2_PG_GOC_USER, TMIV2_PG_GOC_PASSWORD\)/, ad);
+    }
+  });
+
+  test('süreç havuzu: ikinci açılan iş havuzu istek havuzunun durumunu örtmez; istek havuzu kapanınca durum yoktur', async () => {
+    const istek = await uygulamaHavuzuAc(ayar, { sema, havuzBoyutu: 2 }, {});
+    const is = await uygulamaHavuzuAc(ayar, { sema, havuzBoyutu: 3 }, {});
+    try {
+      assert.equal(surecHavuzDurumu()?.boyut, 2);
+      await istek.kapat();
+      assert.equal(surecHavuzDurumu(), null);
+    } finally {
+      await is.kapat();
+      if (surecHavuzDurumu() !== null) await istek.kapat();
     }
   });
 

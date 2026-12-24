@@ -431,7 +431,7 @@ export function havuzDurumu(vt: object): HavuzDurumu | null {
   return havuzDurumlari.get(vt)?.() ?? null;
 }
 
-// Sunucunun uygulama havuzu; sağlık ölçümü isteğin transaction'ından değil buradan okur. Süreçte açılmadıysa null.
+// Sunucunun istek havuzu; sağlık ölçümü isteğin transaction'ından değil buradan okur. Süreçte açılmadıysa null.
 export function surecHavuzDurumu(): HavuzDurumu | null {
   return surecHavuzu === null ? null : havuzDurumu(surecHavuzu);
 }
@@ -477,7 +477,8 @@ export async function uygulamaHavuzuAc(
     await vt.kapat();
     throw hata;
   }
-  surecHavuzu = vt;
+  // Sunucu ikinci olarak iş havuzunu açar; sağlık, kullanıcının beklediği istek havuzunu göstermeyi sürdürür.
+  surecHavuzu ??= vt;
   return vt;
 }
 
