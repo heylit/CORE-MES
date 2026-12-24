@@ -2,7 +2,7 @@
 
 Telefonun bağlandığı kapı (4101, sunucunun arayüz kapısı; `TMIV2_ARAYUZ_PORT` ile değişir) HTTPS ile sunulunca Android Chrome TMI'yi uygulama olarak kurar ve service worker çalışır (kart #1269).
 Şirket dışından iç uygulamaya erişim VPN ile olur (2026-10-14 kullanıcı kararı): telefon VPN'e bağlanınca iç ağdaki gibi aynı adres ve aynı
-sertifikayla girer. İç uygulama internete açılmaz. Portal ve Mesaj'ın dış kullanımı ayrı dış sunucudan olur (ADR 0021); Let's Encrypt yalnız o sunucudadır.
+sertifikayla girer. İç uygulama internete açılmaz. Portal ve Mesaj'ın dış kullanımı ayrı dış sunucudan olur (ADR 0021).
 VPN'in kurulumu bilgi işlemindir. Canlıda bu yol varsayılandır (2275-1 a); canlıya özgü kural ve ayarlar `kurulum/canli.md`'de.
 
 ## Nasıl çalışır
@@ -30,23 +30,45 @@ VPN'in kurulumu bilgi işlemindir. Canlıda bu yol varsayılandır (2275-1 a); c
 - `.env` varsa değişkenler oraya yazılır (`.env.ornek`); yoksa süreç ortamından okunur.
 - Arkon (`/arkon-mes/`) aynı kapıdan aynı içerik ilkesiyle (CSP) sunulmaya devam eder.
 
-## Kurum sertifika otoritesiyle (asıl yol)
+## Genel sertifikayla (asıl yol; kullanıcı kararı 23.12.2026)
 
-1. Bilgi işlemden sunucu için sertifika isteyin. Sertifikada telefonların yazacağı ad ya da IP "Subject Alternative Name" olarak bulunmalı
-   (ör. `DNS:tmi.kurum.local`, `IP:192.168.1.10`). Süre en çok 825 gün olmalı; iPhone daha uzununu kabul etmez.
-2. Sertifikayı ve anahtarı PEM olarak sunucuda bir klasöre koyun (ör. `D:\TMIV2-SERTIFIKA\tmi.crt` ve `tmi.key`); klasörü yalnız servis hesabı okusun.
-3. `.env`'e iki satırı yazın ve `npm run baslat` ile yeniden başlatın:
+Sertifika, şirketin kendi internet alan adındaki bir ad için herkesçe güvenilen bir sertifika otoritesinden alınır. Telefon, tablet ve bilgisayar
+ona zaten güvenir: hiçbir cihaza kök sertifika yüklenmez, Android'de "Yükle" bu yüzden kapalı kalmaz. Kurum CA'sı yolunun (2280-1) yerine geçer.
+Aşağıda `mes.sirket.example` yer tutucudur; gerçek ad depoya yazılmaz. Ad herkese açık sertifika kayıtlarında görünür: müşteri, ürün ya da
+sunucu bilgisi taşımaz.
+
+1. **İç DNS:** kurumun DNS sunucusunda yalnız `mes.sirket.example` için ayrı bir bölge açılır; adı boş A kaydı CORE sunucusunun iç IP'sini gösterir.
+   Bütün `sirket.example` içeride açılmaz (web sitesi ve e-posta içeriden çözülmez olur). İnternet DNS'ine A kaydı girilmez, güvenlik duvarında
+   yönlendirme açılmaz.
+2. **Sertifika:** Let's Encrypt gibi bir otoriteden DNS doğrulamasıyla (DNS-01) alınır; bu yöntemde sunucunun internetten görünmesi gerekmez.
+   Aracı CORE sunucusu değil, internete çıkabilen ayrı bir bilgisayar çalıştırır: CORE sunucusu internete çıkmaz. DNS sağlayıcısının anahtarına
+   yalnız `_acme-challenge` kaydını yazma yetkisi verilir ve anahtar CORE sunucusuna konmaz.
+3. **Dosyalar:** sertifika ile ara sertifikanın birlikte durduğu dosya (zincir) ve parolasız gizli anahtar, PEM olarak sunucuda yeni bir klasöre
+   konur; klasörü yalnız servis hesabı ve yöneticiler okur. Ara sertifikası olmayan dosya kullanılmaz: bazı telefonlar uyarı verir.
    ```
-   TMIV2_HTTPS_SERTIFIKA=D:\TMIV2-SERTIFIKA\tmi.crt
-   TMIV2_HTTPS_ANAHTAR=D:\TMIV2-SERTIFIKA\tmi.key
+   TMIV2_HTTPS_SERTIFIKA=D:\TMIV2-SERTIFIKA\genel\mes-chain.pem
+   TMIV2_HTTPS_ANAHTAR=D:\TMIV2-SERTIFIKA\genel\mes-key.pem
    ```
-4. Kurum CA'sının kök sertifikası telefonlarda yoksa her telefona bir kez yüklenir (aşağıda). Cihaz yönetimi (MDM) kullanılıyorsa bilgi işlem dağıtır.
-5. Yenileme: süre dolmadan yeni sertifika aynı yollara konur, uygulama yeniden başlatılır. Telefonlara dokunulmaz (kök aynı kaldıkça).
+   Sertifika yalnız açılışta okunur: uygulama yeniden başlatılır.
+4. **Yenileme:** genel sertifikanın süresi kısadır (en çok birkaç ay), elle yenilemek unutulur. Ayrı bilgisayar kendiliğinden yeniler; sunucudaki
+   zamanlanmış görev yeni dosyaları oradan alır ve mesai dışında uygulamayı yeniden başlatır. Dosyayı sunucu çeker; öteki bilgisayara sunucuda yazma
+   yetkisi verilmez. Bitiş Güvenlik Merkezi > Durum > Sunucu durumu kartında görünür, son 30 günde uyarı verir; kartı izleyen kişi belirlenir.
 
-## Telefona kök sertifika yükleme
+### Eski adresten geçiş
 
-Yüklenen dosya kurum CA'sının KÖK sertifikasıdır (`.crt`/`.cer`), sunucu sertifikası ya da anahtar değildir. Menü adları üreticiye ve
-sürüme göre değişir (doğrulanmadı).
+- Sunucu aynı anda tek sertifika sunar: geçişten sonra eski ad uyarı verir ve yenisine yönlenmez. Yeni adres önceden duyurulur.
+- Tarayıcı yeni adı ayrı site sayar: herkes bir kez yeniden giriş yapar; telefon ve tabletlerde eski kısayol silinip uygulama yeni adresten eklenir;
+  ortak cihaz kaydı ve cihaz bildirimi izni yeniden verilir; eski adreste kalan kaydedilmemiş taslaklar taşınmaz.
+- Sistem Ayarları'ndaki "Uygulama adresi" yeni ada çevrilir. Kart okuyucu gibi CORE'a kendisi gönderen cihazın adresi değiştirilir.
+- `TMIV2_DIS_BEKCI_VEKIL` yalnız özel IP ya da tek parçalı ad kabul eder; yeni ad yazılırsa dış bekçi hata verip durur. Satır boş bırakılır
+  (sunucu yine yoklanır, HTTPS kapısı yoklanmaz).
+- Geri dönüş: `.env`'deki iki satır eski dosyalara çevrilir, uygulama yeniden başlatılır. Eski sertifika dosyaları ve DNS kaydı, yeni sertifika
+  bir kez kendiliğinden yenilenene kadar saklanır.
+
+## Telefona kök sertifika yükleme (yalnız deneme sertifikası)
+
+Canlıda gerekmez. Yalnız aşağıdaki deneme sertifikasıyla ya da genel sertifikaya geçmemiş kurulumda, sertifikayı imzalayan KÖK sertifika
+(`.crt`/`.cer`; sunucu sertifikası ya da anahtar değil) her telefona bir kez yüklenir. Menü adları üreticiye ve sürüme göre değişir (doğrulanmadı).
 
 - Android: dosyayı telefona alın (e-posta, USB). Ayarlar > Güvenlik ve gizlilik > Diğer güvenlik ayarları > Şifreleme ve kimlik bilgileri >
   Sertifika yükle > CA sertifikası. Uyarıyı onaylayıp dosyayı seçin. Chrome kullanıcının yüklediği CA'ya güvenir.
@@ -59,7 +81,7 @@ Sonra telefonda `https://<sunucu>:4101` açılır; adres çubuğunda uyarı olma
 ## Kendi bilgisayarında deneme (geçici sertifika)
 
 Yeni paket gerekmez; Windows'ta Git ile gelen OpenSSL kullanılır (`C:\Program Files\Git\usr\bin\openssl.exe`). Bu sertifikalar yalnız
-denemedir; gerçek kurulumda kurum CA'sı kullanılır. Dosyaları depo DIŞINDA bir klasörde üretin; anahtar depoya girmez.
+denemedir; canlıda genel sertifika kullanılır. Dosyaları depo DIŞINDA bir klasörde üretin; anahtar depoya girmez.
 
 PowerShell'de, `192.168.1.10` yerine bilgisayarın yerel IP'sini yazın (`ipconfig`):
 
