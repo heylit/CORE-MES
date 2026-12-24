@@ -4,6 +4,7 @@ import { Dugme, IsaretKutusu, OnayPenceresi, Rozet, Simge, useBildirim } from '.
 import { ApiHatasi, hataIletisi } from '../../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { numuneKuraliMetni } from './kurallar.ts';
+import { opunPlani } from './gruplar.ts';
 import { AQL_DEGERLERI, aqlMetni, aqlPlani, SEVIYELER, SIKI, YUZDE_YUZ } from '../yeni/aql.ts';
 import {
   ilkParcaAcik, ilkParcaKarari, kurallarAyni, nGerekir, olceniOku, olceniYaz, OLCENLER, olcuSecimi, olcuYaz, planEksigi, SABLONLAR, VARSAYILAN_AQL, yeniKural, zamanYaz, ZAMANLAR, type Olcen, type Zaman,
@@ -132,21 +133,27 @@ export function NumunePlani({ malzemeNo, veri, gruplar, duzenler }: {
   if (malzemeNo === null) return <span className="km-st-soluk">Parça seçin.</span>;
   if (!veri) return <span className="km-st-soluk">Yükleniyor</span>;
   const operasyonlar: readonly Operasyon[] = veri.operasyonlar ?? [];
-  const planBul = (opNo: number): KmNumunePlani | null => veri.numunePlanlari.find((p) => p.opNo === opNo) ?? null;
-  const rotadaYok = veri.numunePlanlari.filter((p) => !operasyonlar.some((o) => o.opNo === p.opNo));
+  // Açık operasyon kimliğiyle izlenir: ekran açıkken rota yeniden dizilirse taslak başka operasyona geçmez.
+  const planBul = (operasyonId: number): KmNumunePlani | null => {
+    const o = operasyonlar.find((x) => x.operasyonId === operasyonId);
+    return (o && opunPlani(veri.numunePlanlari, o)) ?? null;
+  };
+  const bagli = new Set(operasyonlar.map((o) => opunPlani(veri.numunePlanlari, o)));
+  const rotadaYok = [...veri.numunePlanlari.filter((p) => !bagli.has(p)), ...(veri.bagsizNumunePlanlari ?? [])];
   const kirli = acik !== null && taslak !== null && !kurallarAyni(taslak, planBul(acik)?.kurallar ?? []);
 
-  const ac = (opNo: number) => {
+  const ac = (operasyonId: number) => {
     if (kirli) return;
     gecmisYaz(false); cakismaYaz(false);
-    if (acik === opNo) { acikYaz(null); taslakYaz(null); return; }
-    acikYaz(opNo); taslakYaz(planBul(opNo)?.kurallar.map((k) => ({ ...k })) ?? []);
+    if (acik === operasyonId) { acikYaz(null); taslakYaz(null); return; }
+    acikYaz(operasyonId); taslakYaz(planBul(operasyonId)?.kurallar.map((k) => ({ ...k })) ?? []);
   };
+  const acikOp = operasyonlar.find((o) => o.operasyonId === acik);
   const vazgec = () => { if (acik !== null) taslakYaz(planBul(acik)?.kurallar.map((k) => ({ ...k })) ?? []); cakismaYaz(false); };
   const kaydet = () => {
-    if (acik === null || taslak === null) return;
+    if (acikOp === undefined || taslak === null) return;
     ilkYokOnayiYaz(false);
-    yaz.mutate({ opNo: acik, surum: planBul(acik)?.surum ?? null, kurallar: taslak }, {
+    yaz.mutate({ opNo: acikOp.opNo, operasyonId: acikOp.operasyonId, surum: planBul(acikOp.operasyonId)?.surum ?? null, kurallar: taslak }, {
       onSuccess: ({ plan }) => { taslakYaz(plan.kurallar.map((k) => ({ ...k }))); bildir('tamam', `Op ${String(plan.opNo)} numune planı kaydedildi (sürüm ${String(plan.surum)}).`); },
       onError: (h) => {
         if (h instanceof ApiHatasi && h.durum === 409) { cakismaYaz(true); return; }
@@ -163,12 +170,12 @@ export function NumunePlani({ malzemeNo, veri, gruplar, duzenler }: {
     <div className="km-np">
       <ul className="km-np-oplar">
         {operasyonlar.map((o) => {
-          const plan = planBul(o.opNo);
-          const bu = acik === o.opNo;
+          const plan = planBul(o.operasyonId);
+          const bu = acik === o.operasyonId;
           const kurallar = bu && taslak !== null ? taslak : plan?.kurallar ?? [];
           return (
             <li key={o.operasyonId} className="km-np-op" data-acik={bu ? '' : undefined}>
-              <button type="button" className="km-np-op-bas" aria-expanded={bu} disabled={kirli && !bu} title={kirli && !bu ? 'Önce kaydedin ya da vazgeçin' : undefined} onClick={() => { ac(o.opNo); }}>
+              <button type="button" className="km-np-op-bas" aria-expanded={bu} disabled={kirli && !bu} title={kirli && !bu ? 'Önce kaydedin ya da vazgeçin' : undefined} onClick={() => { ac(o.operasyonId); }}>
                 <Simge ad={bu ? 'down' : 'chev-right'} boyut="k" />
                 <b>Op {o.opNo}</b><span className="km-np-op-ad">{o.ad ?? ''}</span>
                 {plan === null ? <Rozet ton="bilgi">Plan yok</Rozet> : <IlkParcaRozeti kurallar={plan.kurallar} />}
@@ -236,8 +243,8 @@ export function NumunePlani({ malzemeNo, veri, gruplar, duzenler }: {
         <div className="km-np-eski">
           <span className="km-st-soluk">Rotada olmayan operasyonların eski planları (salt okunur):</span>
           {rotadaYok.map((p) => (
-            <div key={p.opNo} className="km-st-plan">
-              <b>Op {p.opNo} <Rozet ton="uyari">Rotada yok</Rozet></b>
+            <div key={`${String(p.opNo)}-${String(p.operasyonId ?? '')}`} className="km-st-plan">
+              <b>{veri.bagsizNumunePlanlari?.includes(p) ? 'Eski Op' : 'Op'} {p.opNo} <Rozet ton="uyari">Rotada yok</Rozet></b>
               {p.kurallar.length ? <ul className="km-st-liste">{p.kurallar.map((k) => <li key={k.kimlik}>{numuneKuraliMetni(k)}</li>)}</ul> : <span className="km-st-soluk">Kural yok</span>}
             </div>
           ))}
@@ -245,7 +252,7 @@ export function NumunePlani({ malzemeNo, veri, gruplar, duzenler }: {
       ) : null}
       <OnayPenceresi acik={ilkYokOnayi} baslik="İlk parça onayı olmayacak" onayMetni="Yine de kaydet" yukleniyor={yaz.isPending}
         onayla={kaydet} vazgec={() => { ilkYokOnayiYaz(false); }}>
-        <p>{`Op ${String(acik ?? '')} planı kuralsız ("İlk parça yok") kaydedilecek. Kaydedilince bu opta ilk parça onayı istenmez: sayım kilitlenmez, terminal ilk parça beklemez; rotadaki seçim de geçmez.`}</p>
+        <p>{`Op ${String(acikOp?.opNo ?? '')} planı kuralsız ("İlk parça yok") kaydedilecek. Kaydedilince bu opta ilk parça onayı istenmez: sayım kilitlenmez, terminal ilk parça beklemez; rotadaki seçim de geçmez.`}</p>
       </OnayPenceresi>
     </div>
   );

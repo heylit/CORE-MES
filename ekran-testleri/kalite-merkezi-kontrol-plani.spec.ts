@@ -34,7 +34,7 @@ const PFMEA = { bagli: true, pfmea: { surum: 2, yayinliRevizyon: 2, zincirler: [
   { zincirNo: 3, opNo: 20, balonNo: null, hataTuru: 'ORN- sertlik düşük', etki: null, siddet: 7, neden: 'ORN- fırın sıcaklığı sapması', onleme: 'ORN- fırın kaydı', tespit: null, oncelik: 'orta' },
   { zincirNo: 4, opNo: 20, balonNo: null, hataTuru: 'ORN- çapak', etki: null, siddet: 6, neden: 'ORN- soğutma basıncı düşük', onleme: null, tespit: 'ORN- gözle kontrol', oncelik: 'yuksek' },
 ] } };
-const PROSES = [{ opNo: 20, karakteristik: 'ORN- fırın sıcaklığı', spesifikasyon: 'ORN-STD-1', olcum: 'Fırın kaydı', numune: '1', siklik: 'Her parti', tepki: 'ORN- partiyi ayır', zincirNo: 3 }];
+const PROSES = [{ operasyonId: 102, kayitliOpNo: 20, opNo: 20, karakteristik: 'ORN- fırın sıcaklığı', spesifikasyon: 'ORN-STD-1', olcum: 'Fırın kaydı', numune: '1', siklik: 'Her parti', tepki: 'ORN- partiyi ayır', zincirNo: 3 }];
 
 async function sahte(page: Page, pfmea: unknown = { pfmea: null, bagli: false }, parca: unknown = PARCA): Promise<void> {
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001/pfmea', (r) => r.fulfill({ json: pfmea }));
@@ -98,6 +98,30 @@ test.describe('yönetici', () => {
     await expect(p.getByRole('button', { name: 'Planı düzenle' })).toBeVisible();
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar.filter((y) => y.includes('kontrol-tablosu') || y.includes('kontrol-plani/yayinla')), 'vazgeçince yazılmaz').toEqual([]);
+  });
+
+  test('4999: operasyonu belirsiz proses satırı ve numarasını başka operasyona bırakan numune planı görünür, taşmaz', async ({ page, ag, ac }, bilgi) => {
+    const belirsiz = { ...PROSES[0], operasyonId: null, kayitliOpNo: 20, opNo: null, zincirNo: null };
+    await sahte(page, PFMEA, {
+      ...PARCA, resimler: [{ ...RESIM, prosesKarakteristikleri: [...PROSES, belirsiz] }],
+      bagsizNumunePlanlari: [{ opNo: 20, operasyonId: 103, surum: 2, kurallar: [{ kimlik: 'e', ne: 'ilk', kim: ['kalite'], balonlar: 'hepsi', kapi: true }] }],
+    });
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
+    const p = await isSekmesi(page, 'Kontrol planı');
+    await expect(p.getByText('Belirsiz (eski Op 20)').first()).toBeVisible();
+    await expect(p.getByText(/hangi operasyona ait olduğu bilinmiyor/)).toBeInViewport();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-belirsiz.png'), fullPage: true });
+    await p.getByRole('button', { name: 'Planı düzenle' }).click();
+    await expect(p.getByRole('button', { name: /^Proses satırı 2 Operasyon: Belirsiz/ })).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (düzenleme)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-belirsiz-duzenle.png'), fullPage: true });
+    await p.getByRole('button', { name: 'Vazgeç' }).click();
+    const n = await isSekmesi(page, 'Numune');
+    await expect(n.getByText(/^Eski Op 20/)).toBeVisible();
+    await expect(n.getByText('Rotada yok')).toBeVisible();
+    await page.screenshot({ path: bilgi.outputPath('numune-bagsiz.png'), fullPage: true });
+    expect(ag.hatalar).toEqual([]);
   });
 
   test('3970 a: PFMEA bağlı plan: yöntem ve zincir sütunu, proses satırı, eksik satırı; proses satırı düzenlemesi taşmaz', async ({ page, ag, ac }, bilgi) => {
