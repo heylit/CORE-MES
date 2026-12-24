@@ -2920,7 +2920,10 @@ export function teslimEtiketAdimlari<A extends TeslimRotaAdimi>(
 
 // 4492: sayım düzeltmesi önce emrin eksiden çevirdiği partisiz payı geri çevirir; istasyondaki açık eksi kapanır, partili parça adım
 // statüsünde kalır. Pay partisiz satırların gerçek bakiyesini aşmaz (Risk U1: adım statüsünde kimliksiz eksi doğmaz); kalan bugünkü sırayla.
-export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: string }>(kaynaklar: readonly T[], istenen: bigint, eksiPayi: bigint): (T & { miktar: bigint })[] {
+// paylar (4989): önce kendi sırasıyla, her sınırda satırdan en çok o kadar alınır; kalan bugünkü sırayla.
+export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: string }>(
+  kaynaklar: readonly T[], istenen: bigint, eksiPayi: bigint, paylar: { sira: readonly T[]; sinirlar: readonly ((kaynak: T) => bigint)[] } = { sira: [], sinirlar: [] },
+): (T & { miktar: bigint })[] {
   const alinan = new Map<T, bigint>();
   let kalan = istenen;
   const al = (k: T, sinir: bigint): bigint => {
@@ -2932,8 +2935,16 @@ export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: s
   };
   let pay = enAzi(eksiPayi, istenen);
   for (const k of kaynaklar) if (k.partiId === null && pay > 0n) pay -= al(k, pay);
+  for (const sinir of paylar.sinirlar) for (const k of paylar.sira) al(k, sinir(k) - (alinan.get(k) ?? 0n));
   for (const k of kaynaklar) if (kalan > 0n) al(k, kalan);
   return [...alinan].map(([k, miktar]) => ({ ...k, miktar }));
+}
+
+// 4989: aynı lotta birden çok emrin parçası, ayrı kalite satırlarında durabilir. Geri çevrilen parça önce emrin satırdaki kendi payı, sonra geldiği
+// emirlerinki, sonra kimsenin olmayanıdır; öteki emirlerin kesin payına (kapanmış emrinki dahil) ancak bunlar yetmeyince geçilir.
+export function geriCevirmeSinirlari<T>(emir: number, ustler: readonly number[], satir: (kaynak: T) => { serbest: bigint; kesin: ReadonlyMap<number, bigint> }): ((kaynak: T) => bigint)[] {
+  const payi = (kaynak: T, emirler: readonly number[]): bigint => emirler.reduce((t, e) => t + (satir(kaynak).kesin.get(e) ?? 0n), 0n);
+  return [(k) => payi(k, [emir]), (k) => payi(k, [emir, ...ustler]), (k) => satir(k).serbest - payi(k, [...satir(k).kesin.keys()].filter((e) => e !== emir && !ustler.includes(e)))];
 }
 
 // 4883: sağlam sayı istasyondan ayrılmış parçanın altına inemez. Miktarlar binde, malzeme biriminde; adetler binde.

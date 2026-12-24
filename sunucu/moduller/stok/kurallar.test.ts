@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1692,6 +1692,27 @@ describe('4492: sayım düzeltmesinde açık eksi önce kapanır', () => {
       [['partisiz', 300n], ['parti', 900n]], 'pay partisiz satırın bakiyesini aşmaz (Risk U1)');
     assert.deepEqual(eksiOnceGeriCevir([satir('partisiz', null, '1'), satir('parti', 7, '3')], 1500n, 600n).map((x) => [x.ad, x.miktar]),
       [['partisiz', 1000n], ['parti', 500n]], 'aynı satır payla ve sırayla alınınca birleşir');
+  });
+  test('4989: geri çevrilen parça önce emrin, sonra geldiği emrin, sonra kimsenin; öteki emrinkine en son geçilir', () => {
+    // Emir 1, geldiği emir 9, öteki emir 2.
+    const kesin: Record<string, ReadonlyMap<number, bigint>> = {
+      otekinin: new Map([[2, 5000n]]), ustun: new Map([[9, 1000n], [2, 1000n]]), kendi: new Map([[1, 2000n], [2, 1000n]]), sahipsiz: new Map([[2, 1000n]]),
+    };
+    const satir = (ad: string, serbest: string, partiId: number | null = 7) => ({ ad, partiId, serbest });
+    const satirlar = [satir('otekinin', '5'), satir('sahipsiz', '3'), satir('ustun', '2'), satir('kendi', '3')];
+    const sinirlar = geriCevirmeSinirlari<(typeof satirlar)[number]>(1, [9], (k) => ({ serbest: BigInt(k.serbest) * 1000n, kesin: kesin[k.ad]! }));
+    const al = (istenen: bigint, sira = satirlar) => Object.fromEntries(eksiOnceGeriCevir(satirlar, istenen, 0n, { sira, sinirlar }).map((x) => [x.ad, x.miktar]));
+    assert.deepEqual(al(2000n), { kendi: 2000n });
+    assert.deepEqual(al(3000n), { kendi: 2000n, ustun: 1000n });
+    assert.deepEqual(al(5000n), { kendi: 2000n, ustun: 1000n, sahipsiz: 2000n });
+    assert.deepEqual(al(6000n), { kendi: 2000n, ustun: 1000n, sahipsiz: 2000n, otekinin: 1000n });
+    assert.deepEqual(al(13000n), { otekinin: 5000n, sahipsiz: 3000n, ustun: 2000n, kendi: 3000n }, 'toplam bakiyeyi aşmaz');
+    const ikisi = [satir('a', '2'), satir('b', '2')];
+    const benim = geriCevirmeSinirlari<(typeof ikisi)[number]>(1, [], () => ({ serbest: 2000n, kesin: new Map([[1, 2000n]]) }));
+    assert.deepEqual(eksiOnceGeriCevir(ikisi, 2000n, 0n, { sira: [...ikisi].reverse(), sinirlar: benim }).map((x) => x.ad), ['b'], 'kendi payında verilen sıra');
+    const eksili = [satir('partisiz', '1', null), satir('kendi', '3')];
+    const s2 = geriCevirmeSinirlari<(typeof eksili)[number]>(1, [], (k) => ({ serbest: BigInt(k.serbest) * 1000n, kesin: new Map([[1, BigInt(k.serbest) * 1000n]]) }));
+    assert.deepEqual(eksiOnceGeriCevir(eksili, 2500n, 1000n, { sira: eksili, sinirlar: s2 }).map((x) => [x.ad, x.miktar]), [['partisiz', 1000n], ['kendi', 1500n]], 'eksi payı bir kez sayılır');
   });
   test('eksiOnceGeriAlimi: açık eksili yerin onaylı eksi partisiz çıkışı önce, açık eksi kadar; eksi kapalıysa sıra değişmez', () => {
     const cikis = (id: number, miktar: string, partiId: number | null, onayliEksi: boolean, statuId: number | null = 5) =>
