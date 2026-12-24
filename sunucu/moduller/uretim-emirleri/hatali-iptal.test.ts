@@ -9,13 +9,13 @@ import { uretimEmirleriBaglari } from '../../kablolama/uretim-emirleri.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { adimliEmirCevabi, hataliCevabi, hataliIptalAdayiCevabi, hataliIptalCevabi, hataliListeCevabi, terminalVardiyaCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { adimliEmirCevabi, hataliCevabi, hataliIptalAdayiCevabi, hataliIptalCevabi, hataliListeCevabi, sikNedenlerCevabi, terminalVardiyaCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimliEmirAyrintisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { acikEmir, acikEmirKimlikleri, emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from './disari.ts';
+import { acikEmir, acikEmirKimlikleri, emirBaslat, emirBitir, emirDevam, emirDurdur, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hataliKarariVer, hataliKaydiIptal, karantinaCozucusuKaydet, karantinaIptalCozucusuKaydet } from './hatali-parca.ts';
 import { HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN } from './kurallar.ts';
@@ -336,6 +336,57 @@ describe('uretim-emirleri hatalı kaydı iptali (4637 D6; gerçek PostgreSQL)', 
     assert.deepEqual([Date.parse((await isi(once))!.baslama), (await isi(once))!.iyi], [ilk, 0], 'sayım başı kaydırmaz');
     const bekleyen = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira DESC LIMIT 1', [id]))!.id;
     assert.equal(terminalVardiyaCevabi.parse((await vardiya(ist, once, bekleyen)).govde).is, null);
+  });
+
+  // 4870: terminalin Hatalı ve Durdur pencerelerinde istasyonun sık nedenleri.
+  const sik = async (istasyonId: number, kimle = 'operator') => {
+    const kod = (await o().sahip.tek<{ kod: string }>('SELECT kod FROM istasyon WHERE id = $1', [istasyonId]))!.kod;
+    return istek(kimle, 'GET', `/uretim-emirleri/sik-nedenler?istasyon=${kod}`);
+  };
+  const sikligi = async (istasyonId: number) => sikNedenlerCevabi.parse((await sik(istasyonId)).govde);
+
+  test('4870 sık nedenler, hatalı: adet değil kayıt sayılır; geri alınan ve 30 günden eski kayıt ile başka istasyonunki girmez', async () => {
+    const { id, ie2 } = await ikinciAdimda();
+    const ist = (await o().sahip.tek<{ ist: number }>('SELECT istasyon_id AS ist FROM uretim_emirleri_is_emri WHERE id = $1', [ie2]))!.ist;
+    const baskaKod = 'HI-SK';
+    await o().sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ($1, 'Deneme ikinci neden', 901)", [baskaKod]);
+    await hatali(id, 3);
+    await hatali(id, 1, { hurdaNedeniKodu: baskaKod });
+    await hatali(id, 1, { hurdaNedeniKodu: baskaKod });
+    assert.deepEqual((await sikligi(ist)).hatali, [{ kod: baskaKod, kayit: 2 }, { kod: 'HI-TK', kayit: 1 }]);
+    const son = await hatali(id, 1);
+    assert.equal((await iptal(id, son.kayitId)).durum, 200);
+    assert.deepEqual((await sikligi(ist)).hatali[1], { kod: 'HI-TK', kayit: 1 });
+    assert.deepEqual(await sikligi((await istasyon()).ist), { durus: [], hatali: [] });
+    await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hatali_kaydi DISABLE TRIGGER USER');
+    await o().sahip.sorgu("UPDATE uretim_emirleri_hatali_kaydi SET zaman = now() - interval '31 days' WHERE is_emri_id = $1 AND adet = 3", [ie2]);
+    await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hatali_kaydi ENABLE TRIGGER USER');
+    assert.deepEqual((await sikligi(ist)).hatali, [{ kod: baskaKod, kayit: 2 }]);
+  });
+
+  test('4870 sık nedenler, duruş: istasyonun nedenli duruşları; SmartES başlatan işin duruşu sayılmaz', async () => {
+    const { id, ie2 } = await ikinciAdimda();
+    const ist = (await o().sahip.tek<{ ist: number }>('SELECT istasyon_id AS ist FROM uretim_emirleri_is_emri WHERE id = $1', [ie2]))!.ist;
+    const [a, b] = await o().sahip.sorgu<{ id: number; kod: string }>("SELECT id, kod FROM durus_nedeni WHERE aktif AND kategori = 'plansiz' ORDER BY kod LIMIT 2");
+    const dur = async (neden: number) => { await tx((db) => emirDurdur(db, op(), id, neden)); await bekle(); await tx((db) => emirDevam(db, op(), id)); await bekle(); };
+    await dur(a!.id);
+    await dur(b!.id);
+    await dur(b!.id);
+    assert.deepEqual((await sikligi(ist)).durus, [{ kod: b!.kod, kayit: 2 }, { kod: a!.kod, kayit: 1 }]);
+    await o().sahip.sorgu('ALTER TABLE uretim_kaydi DISABLE TRIGGER USER');
+    await o().sahip.sorgu("UPDATE uretim_kaydi SET baslatan_kaynak = 'smartes' WHERE is_emri_id = $1 AND olay = 'baslat'", [ie2]);
+    await o().sahip.sorgu('ALTER TABLE uretim_kaydi ENABLE TRIGGER USER');
+    assert.deepEqual((await sikligi(ist)).durus, []);
+  });
+
+  test('4870 sık nedenler okuma kapsamı: iş merkezi dışındaki istasyon 403, bilinmeyen istasyon 404', async () => {
+    const a = await istasyon();
+    const b = await istasyon();
+    const im = (await o().sahip.tek<{ im: number }>('SELECT is_merkezi_id AS im FROM istasyon WHERE id = $1', [a.ist]))!.im;
+    await kisiEkle('operator4', 'operator');
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kim('operator4').id, im]);
+    assert.deepEqual([(await sik(a.ist, 'operator4')).durum, (await sik(b.ist, 'operator4')).durum], [200, 403]);
+    assert.equal((await istek('operator', 'GET', '/uretim-emirleri/sik-nedenler?istasyon=YOK-1')).durum, 404);
   });
 
   test('4876 okuma kapsamı: kişinin iş merkezi dışındaki istasyon 403, bilinmeyen istasyon 404, saatsiz başlangıç 400', async () => {
