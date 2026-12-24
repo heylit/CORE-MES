@@ -3,8 +3,8 @@ import { cakisma } from '#cekirdek/hata.ts';
 import { BEKLEME_NEDENI_ADLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { BeklemeNedeni } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
-import { durduranKarar, durduranKararAdi, durduranKararCikisi, durduranKararGunIhlali, durduranKararIhlali } from './karar-bekleyen-kurallar.ts';
-import type { DegisiklikKarari, DurduranKarar } from './karar-bekleyen-kurallar.ts';
+import { durduranKarar, durduranKararAdi, durduranKararCikisi, durduranKararGunIhlali, durduranKararIhlali, katilanHurdaKararlari } from './karar-bekleyen-kurallar.ts';
+import type { DegisiklikKarari, DurduranKarar, KararZinciri, KatilanHurdaKarari } from './karar-bekleyen-kurallar.ts';
 import { grupla } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
@@ -17,16 +17,25 @@ export function degisiklikKarariCozucusuKaydet(c: DegisiklikKarariCozucusu | nul
   return onceki;
 }
 
-// Planlı ve başlamış emirlerden değişiklik emri kararıyla duranlar; sorgu sayısı emir sayısıyla büyümez.
-async function durduranKararlar(db: Db, emirIdleri: readonly number[]): Promise<Map<number, DurduranKarar>> {
-  if (kararCozucusu === null || emirIdleri.length === 0) return new Map();
+// Planlı ve başlamış emirlerin zinciri ve o zincirdeki kararlar; sorgu sayısı emir sayısıyla büyümez.
+async function emirKararlari(db: Db, emirIdleri: readonly number[]): Promise<{ zincir: readonly KararZinciri[]; kararlar: readonly DegisiklikKarari[] }> {
+  if (kararCozucusu === null || emirIdleri.length === 0) return { zincir: [], kararlar: [] };
   const zincir = await s.kararZincirleri(db, emirIdleri);
-  const kararlar = zincir.length === 0 ? [] : await kararCozucusu(db, [...new Set(zincir.map((z) => z.kaynakId))]);
+  return { zincir, kararlar: zincir.length === 0 ? [] : await kararCozucusu(db, [...new Set(zincir.map((z) => z.kaynakId))]) };
+}
+async function durduranKararlar(db: Db, emirIdleri: readonly number[]): Promise<Map<number, DurduranKarar>> {
+  const { zincir, kararlar } = await emirKararlari(db, emirIdleri);
   if (kararlar.length === 0) return new Map();
   return new Map([...grupla(zincir, (z) => z.emirId)].flatMap(([id, z]) => {
     const d = durduranKarar(z, kararlar);
     return d === null ? [] : [[id, d] as const];
   }));
+}
+
+// Hurda kararı katılmış kolda kalan parçalar; emir durmaz, başlatma ve emir sayfası uyarır.
+export async function emreKatilanHurdaKararlari(db: Db, emirId: number): Promise<KatilanHurdaKarari[]> {
+  const { zincir, kararlar } = await emirKararlari(db, [emirId]);
+  return katilanHurdaKararlari(zincir, kararlar);
 }
 
 export interface EmirBeklemesi { uretimEmriId: number; neden: BeklemeNedeni; ad: string; not: string | null; kisiId: number; zaman: string }

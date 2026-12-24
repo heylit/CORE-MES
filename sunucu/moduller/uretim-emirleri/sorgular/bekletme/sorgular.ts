@@ -25,10 +25,11 @@ export async function aktifBekletmeler(db: Db, emirIdleri: readonly number[]): P
 }
 
 // 4943: açık emir, bölündüğü aynı parçalı üst emirler ve ona katılmış kollar (kolun kolu da); basladi: o emrin adımı başlamış mı.
+// Malzemesiz emir değişiklik emrine girmez, gelmez.
 export function kararZincirleri(db: Db, emirIdleri: readonly number[]): Promise<KararZinciri[]> {
   return db.sorgu<KararZinciri>(
     `WITH RECURSIVE acik(id) AS (
-       SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) AND durum IN ('planli', 'basladi')
+       SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) AND durum IN ('planli', 'basladi') AND malzeme_no IS NOT NULL
      ), yol(emir_id, id, derinlik) AS (
        SELECT id, id, 0 FROM acik
        UNION ALL
@@ -39,7 +40,7 @@ export function kararZincirleri(db: Db, emirIdleri: readonly number[]): Promise<
        UNION ALL
        SELECT k.emir_id, e.id, k.derinlik + 1 FROM katilan k JOIN uretim_emri e ON e.birlestigi_emir_id = k.id WHERE k.derinlik < 20
      )
-     SELECT x.emir_id AS "emirId", x.id AS "kaynakId", x.derinlik, x.katilan,
+     SELECT x.emir_id AS "emirId", x.id AS "kaynakId", x.derinlik, x.katilan, e.adet,
             (e.baslama IS NOT NULL OR EXISTS (
               SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.baslama IS NOT NULL)) AS basladi
        FROM (SELECT emir_id, id, derinlik, false AS katilan FROM yol

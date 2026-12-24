@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { durduranKarar, durduranKararAdi, durduranKararGunIhlali, durduranKararIhlali, durduranKararIletisi, durduranKararIletisiMi, kesinKararIletisiMi } from './karar-bekleyen-kurallar.ts';
+import { durduranKarar, durduranKararAdi, durduranKararGunIhlali, durduranKararIhlali, durduranKararIletisi, durduranKararIletisiMi, katilanHurdaKararlari, katilanHurdaMetni, kesinKararIletisiMi } from './karar-bekleyen-kurallar.ts';
 import type { DegisiklikKarari, DurduranKarar, KararZinciri } from './karar-bekleyen-kurallar.ts';
 
 const ERKEN = '2026-12-10T08:00:00+03:00';
 const GEC = '2026-12-12T08:00:00+03:00';
-const halka = (kaynakId: number, derinlik = 0, ek: Partial<KararZinciri> = {}): KararZinciri => ({ emirId: 1, kaynakId, derinlik, katilan: false, basladi: false, ...ek });
+const halka = (kaynakId: number, derinlik = 0, ek: Partial<KararZinciri> = {}): KararZinciri => ({ emirId: 1, kaynakId, derinlik, katilan: false, basladi: false, adet: 10, ...ek });
 const karar = (etki: DegisiklikKarari['etki'], ek: Partial<DegisiklikKarari> = {}): DegisiklikKarari => ({ uretimEmriId: 1, no: 'ECO-0001', yayin: ERKEN, kisiId: 7, etki, ...ek });
 const ozet = (d: DurduranKarar | null) => (d === null ? null : [d.no, d.etki]);
 
@@ -35,6 +35,16 @@ describe('değişiklik emri kararıyla duran emir kuralları (4943)', () => {
     const katilan = [halka(1), halka(5, 0, { katilan: true })];
     assert.deepEqual([ozet(durduranKarar(katilan, [karar('serbest'), karar('bekliyor', { uretimEmriId: 5 })])), durduranKarar(katilan, [karar('yeniden', { uretimEmriId: 5 })])],
       [['ECO-0001', 'bekliyor'], null]);
+  });
+
+  test('K18: katılan kolun verilmiş kararı emri durdurmaz; hurda kararı değişiklik emri başına adediyle uyarı olur, emrin kendi kararı uyarı değildir', () => {
+    const zincir = [halka(1), halka(5, 1, { katilan: true, adet: 3 }), halka(6, 2, { katilan: true, adet: 2 })];
+    const hurda = [karar('serbest'), karar('hurda', { uretimEmriId: 5 }), karar('hurda', { uretimEmriId: 6 }), karar('hurda', { uretimEmriId: 6, no: 'ECO-0002' })];
+    assert.equal(durduranKarar(zincir, hurda), null);
+    assert.deepEqual(katilanHurdaKararlari(zincir, hurda), [{ no: 'ECO-0001', adet: 5 }, { no: 'ECO-0002', adet: 2 }]);
+    assert.deepEqual(katilanHurdaKararlari(zincir, [karar('hurda'), karar('bekliyor', { uretimEmriId: 5 })]), []);
+    assert.equal(katilanHurdaMetni([]), null);
+    assert.equal(katilanHurdaMetni([{ no: 'ECO-0001', adet: 5 }]), 'Bu emre katılan 5 parça değişiklik emri kararıyla (ECO-0001) hurdaya ayrılacak. Sağlamlardan ayırıp hurda sayın.');
   });
 
   test('K7, K17: yayından önce yapılmış iş yazılır; an verilmezse şimdi; geçmiş girişte gün yayının tesis gününden önce olmalı', () => {

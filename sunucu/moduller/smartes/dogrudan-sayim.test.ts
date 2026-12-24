@@ -353,9 +353,11 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     etki = 'hurda';
     await tur();
     assert.match((await iz(9851))[0]?.hata ?? '', /hurdaya ayrılacak \(ECO-0001\).*sayımını reddedin\.$/);
+    // Karar geri alınmaz: ileti bir kez yazılır, sonraki turlar satırı yeniden denemez. Düğme yine dener.
+    assert.equal((await tur()).hatali, 0);
 
     etki = 'serbest';
-    await tur();
+    await vt().tx((db) => hareketleriYaz(db, new Date(simdi), { yeniden: true }));
     await vt().tx((db) => sayimlariYaz(db, new Date(simdi)));
     await vt().tx((db) => kararliSayimiSonuclandir(db, yoneticiId, bekleyen.emirId, 'onay'));
     await tur();

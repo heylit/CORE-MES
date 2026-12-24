@@ -101,6 +101,20 @@ describe('3050 bekletme: emir sayfası', () => {
     expect(nedenler.filter((n) => n?.startsWith('Değişiklik emri'))).toEqual([]);
   });
 
+  it('4943: katılan kolun hurda kararı emir sayfasında adet ve değişiklik emri numarasıyla yazar; karar yoksa şerit yoktur', async () => {
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri/4': () => json(200, { emir: URETIMDE, kayitlar: [], katilanHurda: [{ no: 'ECO-0001', adet: 3 }] } satisfies EmirAyrintiCevabi),
+      'GET /uretim-emirleri/1': () => json(200, { emir: PLANLI, kayitlar: [], katilanHurda: [] } satisfies EmirAyrintiCevabi),
+    });
+    ac(ekran, '/uretim-emirleri/4');
+    const serit = await screen.findByRole('status', { name: 'Hurdaya ayrılacak parçalar' });
+    expect(serit.textContent).toContain('Hurdaya ayrılacak parça: 3 adet (ECO-0001)');
+    cleanup();
+    ac(ekran, '/uretim-emirleri/1');
+    await screen.findAllByText(/ORN-1/);
+    expect(screen.queryByRole('status', { name: 'Hurdaya ayrılacak parçalar' })).toBeNull();
+  });
+
   it('3207 a: "Devam ettir" yalnız bekletme eylemine bakar; öbür yedi eylemi olan görmez', async () => {
     const tek = (islem: string) => ({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, islem] }) as typeof OKUYUCU;
     for (const [islem, gorur] of [

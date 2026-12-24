@@ -3201,8 +3201,9 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
       const anahtar = `${String(h.smartesId)}:${String(h.sira)}`;
       const adim = h.adimId;
       const iz = (adim === null ? undefined : izler.get(adim)) ?? '-';
-      // 4943: değişiklik emri kararını bekleyen hareket her turda yeniden denenir; karar verilince sırasıyla kendiliğinden yazılır.
-      if (denenen.has(anahtar) || (h.durum === 'hata' && !secenek.yeniden && h.denemeIzi === iz && !durduranKararIletisiMi(h.hata))) continue;
+      // 4943: değişiklik emri kararını bekleyen hareket her turda yeniden denenir; karar verilince sırasıyla kendiliğinden yazılır. Verilmiş
+      // hurda ya da yeniden oluştur kararı geri alınmaz: ileti bir kez yazılır.
+      if (denenen.has(anahtar) || (h.durum === 'hata' && !secenek.yeniden && h.denemeIzi === iz && (h.hata === null || !durduranKararIletisiMi(h.hata) || kesinKararIletisiMi(h.hata)))) continue;
       denenen.add(anahtar);
       // 4677: kapanmış SmartES emrinin hareketi yazılmaz (hareket adet ve stok taşımaz).
       if (adim !== null && await smartesEmriKapandiMi(db, adim)) {

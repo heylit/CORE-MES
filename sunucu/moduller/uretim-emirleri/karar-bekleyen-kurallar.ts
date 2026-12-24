@@ -14,7 +14,7 @@ export interface DegisiklikKarari {
 }
 
 // Emrin kendisi (derinlik 0), bölündüğü üst emirler (1, 2, ...) ve ona katılmış kollar.
-export interface KararZinciri { emirId: number; kaynakId: number; derinlik: number; katilan: boolean; basladi: boolean }
+export interface KararZinciri { emirId: number; kaynakId: number; derinlik: number; katilan: boolean; basladi: boolean; adet: number }
 
 export interface DurduranKarar {
   no: string;
@@ -26,8 +26,9 @@ export interface DurduranKarar {
   basladi: boolean;
 }
 
-// ECO başına emrin kendi satırı, yoksa bölündüğü en yakın üst emrin satırı geçerlidir; katılmış kolun satırı ayrıca sayılır. "Yeniden
-// oluştur" yalnız başlamamış emri durdurur: başlamış emir, kararın sahada uygulanmadığını gösterir (Risk 4).
+// ECO başına emrin kendi satırı, yoksa bölündüğü en yakın üst emrin satırı geçerlidir; katılmış kolun bekleyen kararı da durdurur.
+// Katılanın verilmiş kararı durdurmaz: karar geri alınmaz, kol ayrılmaz; üst emrin sağlam parçası kilitli kalırdı (katilanHurdaKararlari).
+// "Yeniden oluştur" yalnız başlamamış emri durdurur: başlamış emir, kararın sahada uygulanmadığını gösterir (Risk 4).
 export function durduranKarar(zincir: readonly KararZinciri[], kararlar: readonly DegisiklikKarari[]): DurduranKarar | null {
   const yol = zincir.filter((z) => !z.katilan).sort((a, b) => a.derinlik - b.derinlik);
   const gecerli: { k: DegisiklikKarari; basladi: boolean }[] = [];
@@ -37,7 +38,7 @@ export function durduranKarar(zincir: readonly KararZinciri[], kararlar: readonl
     if (i >= 0) gecerli.push({ k: satiri(yol[i]!.kaynakId)!, basladi: yol.slice(0, i + 1).some((z) => z.basladi) });
     for (const z of zincir.filter((x) => x.katilan)) {
       const k = satiri(z.kaynakId);
-      if (k !== undefined) gecerli.push({ k, basladi: true });
+      if (k?.etki === 'bekliyor') gecerli.push({ k, basladi: true });
     }
   }
   const durduran = gecerli.filter(({ k, basladi }) => k.etki === 'bekliyor' || k.etki === 'hurda' || (k.etki === 'yeniden' && !basladi))
@@ -46,6 +47,18 @@ export function durduranKarar(zincir: readonly KararZinciri[], kararlar: readonl
   if (ilk === undefined || ilk.etki === 'serbest') return null;
   return { no: ilk.no, etki: ilk.etki, kisiId: ilk.kisiId, zaman: ilk.yayin, basladi: yol[0]?.basladi ?? false };
 }
+
+// Emre katılmış kollardan hurdaya ayrılması kararlaştırılanlar: parçası emrin sağlamına karışmıştır, atölye ayırır.
+export interface KatilanHurdaKarari { no: string; adet: number }
+export function katilanHurdaKararlari(zincir: readonly KararZinciri[], kararlar: readonly DegisiklikKarari[]): KatilanHurdaKarari[] {
+  const kollar = zincir.filter((z) => z.katilan);
+  return [...new Set(kararlar.map((k) => k.no))].sort().flatMap((no) => {
+    const adet = kollar.filter((z) => kararlar.some((k) => k.no === no && k.uretimEmriId === z.kaynakId && k.etki === 'hurda')).reduce((t, z) => t + z.adet, 0);
+    return adet === 0 ? [] : [{ no, adet }];
+  });
+}
+export const katilanHurdaMetni = (l: readonly KatilanHurdaKarari[]): string | null =>
+  l.length === 0 ? null : l.map((x) => `Bu emre katılan ${String(x.adet)} parça değişiklik emri kararıyla (${x.no}) hurdaya ayrılacak. Sağlamlardan ayırıp hurda sayın.`).join(' ');
 
 const ON_EK = BEKLEME_NEDENI_ADLARI.degisiklik;
 // Terminal, liste ve hazırlık takibi bu adı gösterir; 360 px'te sığacak kadar kısadır.

@@ -21,7 +21,7 @@ import type { IsEmriGirdisi } from './disari.ts';
 import { gecmisGir } from './gecmis-giris.ts';
 import { hazirlikCozucusuKaydet, operasyonaOzguCozuculeriKaldir } from './hazirlik.ts';
 import type { HazirlikCozucusu } from './hazirlik.ts';
-import { adimliIptal, fasonGidis, partileriBirlestir, partilereDagit, partiyiBol, planaAl } from './is-emri-servis.ts';
+import { adimliIptal, fasonGidis, fasonGidisiKaydet, partileriBirlestir, partilereDagit, partiyiBol, planaAl } from './is-emri-servis.ts';
 import { degisiklikKarariCozucusuKaydet, emirBeklemeleri } from './karar-bekleyen.ts';
 import { emirAyrintisi, emirBeklet, emirBekletmeKaldir } from './servis.ts';
 
@@ -349,6 +349,24 @@ describe('uretim-emirleri değişiklik emri kararı bekleyen emir (4943; gerçek
     await tx((db) => fasonGidis(db, yonetici, y.id, y.ie[0]!, 4));
   });
 
+  test('K16: yayından önce yapılmış ilk gidiş sonradan yazılınca geçer, yayından sonraki 409', async () => {
+    const p = await parcaAc();
+    const e = await ac(p, [adim(1, { tur: 'fason', id: firma })]);
+    const once = await vtSaati('clock_timestamp()');
+    const c = await eco(p);
+    const gidis = (an: string) => tx((db) => fasonGidisiKaydet(db, yonetici.id, e.id, e.ie[0]!, 4, null, undefined, undefined, { an }));
+    await durur(gidis(await vtSaati('clock_timestamp()')), bekleniyor(c));
+    await gidis(once);
+  });
+
+  test('üst ürünün kararı alt parça emrini durdurmaz: karar yalnız aynı parçanın bölünmesinde taşınır', async () => {
+    const [ust, alt] = [await parcaAc(), await parcaAc()];
+    const [u, a] = [await ac(ust, await makineler(1)), await ac(alt, await makineler(1))];
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $2, bolunme_sira = 1 WHERE id = $1', [a.id, u.id]);
+    await eco(ust);
+    assert.deepEqual((await tx((db) => emirBeklemeleri(db, [u.id, a.id]))).map((b) => b.uretimEmriId), [u.id]);
+  });
+
   test('K17: geçmiş üretim girişinde ölçü yayının tesis günüdür; önceki gün başlayan iş yazılır, yayın günü 409', async () => {
     const p = await parcaAc();
     const [x, y, z] = [await ac(p, await makineler(2)), await ac(p, await makineler(2)), await ac(p, await makineler(3))];
@@ -389,7 +407,33 @@ describe('uretim-emirleri değişiklik emri kararı bekleyen emir (4943; gerçek
     const ustAdim = await adimlar(ust.id);
     await durur(baslat(ust.id, ustAdim[0]), bekleniyor(c));
     await karar(c, kol, 'eskiyle_tamamla');
-    await baslat(ust.id, ustAdim[0]);
+    assert.equal((await baslat(ust.id, ustAdim[0])).uyari, null);
+  });
+
+  test('K18: hurda kararı alan kol üste katılınca üst emrin sağlam parçaları durmaz; adım başlarken ve emir sayfasında kaç parçanın ayrılacağı yazar', async () => {
+    // Karar katılmadan önce de sonra da verilebilir; sonuç aynıdır.
+    for (const once of [true, false]) {
+      const p = await parcaAc();
+      const ust = await ac(p, await makineler(3));
+      const kol = (await tx(async (db) => partiyiBol(db, yonetici, ust.id, { adimSira: 1, adet: 3, birlesmeOpNo: 30, surum: await surum(ust.id) }))).altEmirId;
+      await kaynakVer(kol, ust.id);
+      const kolAdim = await adimlar(kol);
+      await baslat(kol, kolAdim[0]);
+      await bitir(kol, kolAdim[0], 3);
+      await baslat(kol, kolAdim[1]);
+      const c = await eco(p);
+      await karar(c, ust.id, 'eskiyle_tamamla');
+      if (once) await karar(c, kol, 'hurda');
+      await bitir(kol, kolAdim[1], 3);
+      const ustAdim = await adimlar(ust.id);
+      if (!once) {
+        await durur(baslat(ust.id, ustAdim[0]), bekleniyor(c));
+        await karar(c, kol, 'hurda');
+      }
+      assert.match((await baslat(ust.id, ustAdim[0])).uyari ?? '', new RegExp(`3 parça değişiklik emri kararıyla \\(${c.no}\\) hurdaya ayrılacak`));
+      const a = await tx((db) => emirAyrintisi(db, ust.id));
+      assert.deepEqual([a.emir.bekletme ?? null, a.katilanHurda], [null, [{ no: c.no, adet: 3 }]]);
+    }
   });
 
   test('K19: yayından önce taslak olan emir plana alınınca da durur', async () => {
