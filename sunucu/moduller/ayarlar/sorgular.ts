@@ -1,6 +1,7 @@
 import { sorguSuresiniUzat, type Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import type { KayitIziHam } from '../kisiler/disari.ts';
 
 export interface SaklananDeger {
   deger: unknown;
@@ -206,6 +207,12 @@ export interface FirmaKoduSatiri { id: number; kod: string; ad: string; varsayil
 
 export function firmaKodlariniOku(db: Db): Promise<FirmaKoduSatiri[]> {
   return db.sorgu<FirmaKoduSatiri>(`SELECT ${FIRMA_KODU} FROM ayar_firma_kodu ORDER BY varsayilan DESC, aktif DESC, kod`);
+}
+
+// Listenin "Açan / düzenleyen" sütunu (5047).
+export function firmaKoduIzleri(db: Db): Promise<(KayitIziHam & { id: number })[]> {
+  return db.sorgu(
+    `SELECT id, olusturan_kisi_id AS "acanId", ${zamanMetni('olusturma')} AS acilis, guncelleyen_kisi_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme FROM ayar_firma_kodu`);
 }
 
 export function firmaKoduOku(db: Db, kod: string): Promise<FirmaKoduSatiri | null> {
