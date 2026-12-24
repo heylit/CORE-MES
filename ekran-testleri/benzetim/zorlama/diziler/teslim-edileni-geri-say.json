@@ -1,0 +1,9 @@
+{
+  "tohum": 486112, "surum": "0a4b93e33", "kart": "4883", "kural": "K4", "yer": "emir 1, OP 10, HM-BNZ-00001", "bitir": false,
+  "dizi": [
+    {"islem":"baslat","secim":[0,0,0,0]},
+    {"islem":"say-saglam","secim":[0,0,0,0]},
+    {"islem":"teslim-gonder","secim":[0,0,0,0]},
+    {"islem":"say-geri","secim":[0,0,0,0]}
+  ]
+}

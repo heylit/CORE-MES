@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { senaryo } from '../senaryo.ts';
 import { alan, arkonKaydi, gunEkle, haftayiKur, kartAc, kod, liste, rotaAdimi, rotaTaslagiAc, sayi, yetkinlikBirlesimi } from './uretim.ts';
@@ -35,17 +36,35 @@ async function istasyonAc(b: SenaryoBaglami, isMerkeziId: number, ad: string): P
   return { id: sayi(i, 'id'), kod: String(alan(i, 'kod')), makineId: sayi(m, 'id') };
 }
 
-// Her kopya kendi parçası, rotası ve üç istasyonuyla başlar; önceki senaryonun artığı sayıları bozmaz.
-async function hazirla(b: SenaryoBaglami): Promise<Hazirlik> {
-  const mamul = gerek(await kartAc(b, 'mamul', OPERASYONLAR.map(([no, k, ad]) => ({ no, kod: k, ad }))));
-  const hammadde = gerek(await kartAc(b, 'hammadde'));
+// Akış temiz bitince tezgâhları ertesi güne kalır; her gün yenisi açılsa plan hesabı gerçek atölyede olmayan biçimde ağırlaşır. Yarıda
+// kalan akışın tezgâhında açık iş kalabilir: o kopya ertesi gün yenisini açar.
+const BOSTA = new WeakMap<object, Map<number, Istasyon[]>>();
+const bostakiler = (b: SenaryoBaglami): Map<number, Istasyon[]> => {
+  const m = BOSTA.get(b.rol) ?? new Map<number, Istasyon[]>();
+  BOSTA.set(b.rol, m);
+  return m;
+};
+
+async function istasyonlariAc(b: SenaryoBaglami): Promise<Istasyon[]> {
+  const eski = bostakiler(b).get(b.kopya);
+  if (eski !== undefined) {
+    bostakiler(b).delete(b.kopya);
+    return eski;
+  }
   const im = sayi(gerek(await b.bekle(MUDUR, 'iş merkezi aç', 'POST', '/api/is-merkezleri', 200, { kod: kod(b, 'im'), ad: kod(b, 'merkez'), aciklama: null })), 'id');
   gerek(await haftayiKur(b, im));
   const istasyonlar: Istasyon[] = [];
   for (const [, , ad] of OPERASYONLAR) istasyonlar.push(await istasyonAc(b, im, ad));
   const oturum = gerek(await b.bekle(OPERATOR, 'operatör oturumu', 'GET', '/api/oturum', 200));
-  const kisiId = sayi(oturum, 'kullanici', 'id');
-  gerek(await yetkinlikSirasi(b, kisiId, istasyonlar.map((i) => i.id)));
+  gerek(await yetkinlikSirasi(b, sayi(oturum, 'kullanici', 'id'), istasyonlar.map((i) => i.id)));
+  return istasyonlar;
+}
+
+// Her kopya her gün kendi parçası ve rotasıyla, üç istasyonuyla başlar; önceki senaryonun artığı sayıları bozmaz.
+async function hazirla(b: SenaryoBaglami): Promise<Hazirlik> {
+  const mamul = gerek(await kartAc(b, 'mamul', OPERASYONLAR.map(([no, k, ad]) => ({ no, kod: k, ad }))));
+  const hammadde = gerek(await kartAc(b, 'hammadde'));
+  const istasyonlar = await istasyonlariAc(b);
 
   const tipler = liste(gerek(await b.bekle(PLANLAMA, 'rota seçenekleri', 'GET', '/api/rota/secenekler', 200)), 'operasyonTipleri');
   const tip = (k: string): number => sayi(tipler.find((t) => alan(t, 'kod') === k), 'id');
@@ -106,7 +125,7 @@ async function hammaddeAl(b: SenaryoBaglami, h: Hazirlik, ad: string, adet: numb
 
 // Emir açılır, hammaddesi birinci istasyona taşınır; OP 10 oradan harcar.
 async function emirAc(b: SenaryoBaglami, h: Hazirlik, ad: string, adet: number): Promise<Emir> {
-  const teslim = gunEkle(new Date().toISOString().slice(0, 10), 20);
+  const teslim = gunEkle(tesisGunu(Date.now()), 20);
   const e = gerek(await b.bekle(PLANLAMA, `${ad} emrini aç`, 'POST', `/api/rota/revizyonlar/${String(h.rota)}/emre-kopyala`, 200,
     { adet, teslim, emirTuru: 'stok', projeId: null, stoktanRezerve: false }));
   const { partiId: parti, konumId } = await hammaddeAl(b, h, ad, adet);
@@ -295,7 +314,9 @@ export default senaryo({
   sonAdim: (kopya) => AKISLAR[kopya - 1]?.son ?? '',
   async kos(b) {
     try {
-      await AKISLAR[b.kopya - 1]?.kos(b, await hazirla(b));
+      const h = await hazirla(b);
+      await AKISLAR[b.kopya - 1]?.kos(b, h);
+      bostakiler(b).set(b.kopya, h.istasyonlar);
     } catch (hata) {
       if (!(hata instanceof Durdu)) throw hata;
     }

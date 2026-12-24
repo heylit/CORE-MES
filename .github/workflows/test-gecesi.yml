@@ -1,13 +1,23 @@
 name: test-gecesi
 
 # Test robotu (ADR 0019, kart 4861) her gece ana dalda, boş veritabanı ve örnek veriyle bütün rollerin işini baştan sona yapar.
+# Turlar ayrı makinede, ayrı veritabanında yan yana koşar: robot, tarayıcıda tıklayan operatör, hata yapan insan, sayfa yerleşimi, telefon ve tablet, zorlama.
+# Main'e giren her paketten sonra yalnız kısa tur (altı tıklama senaryosu) koşar; ikisi de elle, tur seçilerek başlatılabilir.
 # Birleştirmeyi durdurmaz; sonuç koşunun özet sayfasındadır. Düşen ya da denenmeyen adım varsa iş kırmızı olur. İstenince elle de başlar.
 on:
   schedule:
-    # Her gece 01:47 UTC (tesis saatiyle 04:47): iş günü başlamadan sonuç hazırdır.
-    - cron: '47 1 * * *'
+    # 19:17 UTC (tesis saatiyle 22:17) istenir. GitHub bu depoda saatli işi 6-7,5 saat geç başlatıyor; koşu gece yarısından sonraya, sonuç iş gününden önceye düşer.
+    - cron: '17 19 * * *'
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'belgeler/**']
   workflow_dispatch:
     inputs:
+      tur:
+        description: 'Hangi tur koşsun'
+        type: choice
+        default: hepsi
+        options: [hepsi, kisa, robot, tiklama, hata-yapan-insan, yerlesim, telefon, zorlama, zorlama-sinavi]
       gun:
         description: 'Kaç iş günü koşsun (1-22)'
         default: '5'
@@ -37,7 +47,44 @@ env:
   TMIV2_PG_BOS_TX_SURE_MS: 30000
 
 jobs:
-  robot:
+  # Tek liste buradadır. Kısa tur tıklayan operatörün altı senaryosudur; ötekiler geceyi bekler ki sıradaki paketin koşucularını tutmasın.
+  secim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      turlar: ${{ steps.sec.outputs.turlar }}
+    steps:
+      - id: sec
+        env:
+          TUR: ${{ github.event_name == 'push' && 'kisa' || inputs.tur || 'hepsi' }}
+          # Dar tur denetçinin her kuralına veri üretmez; boş kalan kuralı yalnız robot turunda kırmızı sayarız.
+          # Yerleşim bütün sayfaları altı pencereyle gezer; yanındaki senaryoyu yavaşlatmasın diye kendi makinesindedir.
+          # Zorlama rastgele iş dizileri ve kesintilerdir; sınavı, bilerek bozulan sürümde denetçinin neyi gördüğünü ölçer. Her dizi veritabanının kopyasında koşar.
+          # haber: yeni tur önce yalnız haber verir: düşerse kendi satırı kırmızı olur, koşu olmaz.
+          TURLAR: |
+            [
+              {"ad": "robot", "komut": "npm run robot"},
+              {"ad": "tiklama", "komut": "npx playwright test -c ekran-testleri/benzetim/tiklama kosu.tiklama --trace off", "rapor": "--bos-kural-serbest"},
+              {"ad": "hata-yapan-insan", "komut": "npx playwright test -c ekran-testleri/benzetim/tiklama kosu.hata --trace off", "rapor": "--bos-kural-serbest"},
+              {"ad": "yerlesim", "komut": "npx playwright test -c ekran-testleri/benzetim/tiklama kosu.yerlesim --trace off", "rapor": "--bos-kural-serbest", "haber": true},
+              {"ad": "telefon", "komut": "npx playwright test -c ekran-testleri/benzetim/telefon --grep uzun --trace off", "rapor": "--bos-kural-serbest", "haber": true},
+              {"ad": "zorlama", "komut": "node ekran-testleri/benzetim/zorlama/zorla.ts", "rapor": "--bos-kural-serbest", "haber": true},
+              {"ad": "zorlama-sinavi", "komut": "node ekran-testleri/benzetim/zorlama/zorla.ts sinav", "rapor": "--bos-kural-serbest", "haber": true}
+            ]
+        run: |
+          [ "$TUR" = kisa ] && TUR=tiklama
+          turlar=$(jq -c --arg tur "$TUR" 'map(select($tur == "hepsi" or .ad == $tur))' <<< "$TURLAR")
+          [ "$turlar" != '[]' ] || { echo "Bilinmeyen tur: $TUR"; exit 1; }
+          echo "turlar=$turlar" | tee -a "$GITHUB_OUTPUT"
+
+  tur:
+    name: ${{ matrix.ad }}
+    needs: secim
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.secim.outputs.turlar) }}
+    continue-on-error: ${{ matrix.haber == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -47,8 +94,13 @@ jobs:
       TMIV2_ROBOT_TOHUM: ${{ inputs.tohum || github.run_number }}
       TMIV2_ROBOT_DENETCI_PAROLASI: gece-denetci-parolasi
       TMIV2_ROBOT_SONUC: /tmp/tmiv2-robot
-      # Senaryonun kendi açtığı yerel taklit; gerçek servise istek gitmez.
+      # Zorlama kopyayı veritabanı açabilen kullanıcıyla alır; süresi tur adımının sınırından kısadır ki raporunu yazabilsin.
+      TMIV2_ROBOT_VT_KURUCU_PAROLASI: postgres
+      TMIV2_ROBOT_ZORLAMA_DK: 35
+      # Senaryonun kendi açtığı yerel taklitler; gerçek servise istek gitmez.
       TMIV2_SMARTES_ADRESI: http://127.0.0.1:4197/Servis.asmx
+      TMIV2_LOGO_KOPRU_ADRESI: http://127.0.0.1:4198
+      TMIV2_LOGO_KOPRU_ANAHTARI: gece-deneme-anahtari
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:18
@@ -94,22 +146,22 @@ jobs:
         run: node ekran-testleri/benzetim/denetci/sinav.ts
       - run: npm run ekran:hazirla
       - run: npm run derle:istemci
-      # Süre dolarsa ya da robot çökerse sonraki adım yarım koşuyu "tamamlanmadı" diye yazar.
-      - name: Robot
+      # Süre dolarsa ya da tur çökerse sonraki adım yarım koşuyu "tamamlanmadı" diye yazar.
+      - name: Tur
         timeout-minutes: 40
-        run: npm run robot > /tmp/robot-cikti.txt 2>&1 || { tail -n 40 /tmp/robot-cikti.txt; exit 1; }
+        run: ${{ matrix.komut }} > /tmp/tur-cikti.txt 2>&1 || { tail -n 40 /tmp/tur-cikti.txt; exit 1; }
       - name: Rapor
         if: always()
         run: |
           kod=0
-          node ekran-testleri/benzetim/rapor.ts "$TMIV2_ROBOT_SONUC" > /tmp/rapor.md || kod=$?
+          node ekran-testleri/benzetim/rapor.ts "$TMIV2_ROBOT_SONUC" ${{ matrix.rapor }} > /tmp/rapor.md || kod=$?
           cat /tmp/rapor.md | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$kod"
       - name: Koşu klasörü
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: robot-kosusu
+          name: kosu-${{ matrix.ad }}
           path: /tmp/tmiv2-robot
           if-no-files-found: ignore
           retention-days: 14

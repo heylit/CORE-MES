@@ -1,8 +1,9 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { haritaUclari } from './harita-uclari.ts';
 import { kapsamaHesapla, kapsamaTablosu } from './kapsama.ts';
+import { bosKuralMi } from './denetci/robot-adimi.ts';
 import { DOSYA, adimSatiriOku, kosuOzetiOku } from './sozlesme.ts';
 import type { AdimSatiri, KosuOzeti, Sonuc } from './sozlesme.ts';
 
@@ -47,15 +48,20 @@ function tablo(baslik: string, gruplar: readonly Grup[]): string[] {
   ];
 }
 
-export function kararVer(ozet: KosuOzeti): Karar {
+// Dar bir tur, denetçinin bütün kurallarına veri üretmez. Bu seçenekle yalnız kaydı olmayan denetçi kuralı kararı bozmaz; tabloda yine görünür.
+export interface RaporSecenegi { bosKuralSerbest?: boolean }
+const BOS_KURAL_SECENEGI = '--bos-kural-serbest';
+
+export function kararVer(ozet: KosuOzeti, denenmeyen: number = ozet.sayac.denenmedi): Karar {
   const yarim = Object.values(ozet.ilerleme).some((i) => i.biten < i.beklenen) || Object.keys(ozet.ilerleme).length === 0;
   if (ozet.durum !== 'bitti' || yarim) return 'tamamlanmadi';
   if (ozet.sayac.dustu > 0) return 'kaldi';
-  return ozet.sayac.denenmedi > 0 ? 'denenmedi' : 'gecti';
+  return denenmeyen > 0 ? 'denenmedi' : 'gecti';
 }
 
-export function raporYaz(ozet: KosuOzeti, adimlar: readonly AdimSatiri[]): Rapor {
-  const karar = kararVer(ozet);
+export function raporYaz(ozet: KosuOzeti, adimlar: readonly AdimSatiri[], { bosKuralSerbest = false }: RaporSecenegi = {}): Rapor {
+  const bosKural = bosKuralSerbest ? adimlar.filter(bosKuralMi).length : 0;
+  const karar = kararVer(ozet, ozet.sayac.denenmedi - bosKural);
   const s = ozet.sayac;
   const yarim = Object.entries(ozet.ilerleme).filter(([, i]) => i.biten < i.beklenen);
   const metin = [
@@ -73,50 +79,62 @@ export function raporYaz(ozet: KosuOzeti, adimlar: readonly AdimSatiri[]): Rapor
   return { karar, metin };
 }
 
-export function sonKosu(kok: string): string | null {
+const KOSU_ZAMANI = /\d{4}-\d{2}-\d{2}T[\d-]+Z/;
+// Koşu adından zamanı ve tohumu çıkarınca türü kalır: robotta boş, turda `tiklama`, zorlamada `zorlama-<kip>`.
+const kosuTuru = (ad: string): string => ad.replace(KOSU_ZAMANI, '').replace(/-t\d+$/, '');
+const kosuZamani = (ad: string): string => KOSU_ZAMANI.exec(ad)?.[0] ?? ad;
+
+// Kökteki her türün son koşusu. Türler ayrı okunur: yeşil bir tur, aynı köke yazan kırmızı robotu örtmez.
+export function sonKosular(kok: string): string[] {
   let adlar: string[];
   try {
-    adlar = readdirSync(kok, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+    adlar = readdirSync(kok, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
   } catch {
-    return null;
+    return [];
   }
-  return adlar.at(-1) ?? null;
+  const sonlar = new Map<string, string>();
+  for (const ad of adlar.sort((a, b) => kosuZamani(a).localeCompare(kosuZamani(b)))) sonlar.set(kosuTuru(ad), ad);
+  return [...sonlar.values()].sort((a, b) => kosuTuru(a).localeCompare(kosuTuru(b)));
 }
 
-export function klasordenRapor(klasor: string): Rapor {
+export function klasordenRapor(klasor: string, secenek: RaporSecenegi = {}): Rapor {
   const ozet = kosuOzetiOku(readFileSync(join(klasor, DOSYA.ozet), 'utf8'));
   if (typeof ozet === 'string') throw new Error(`Koşu özeti okunamadı: ${ozet}`);
   const adimlar = readFileSync(join(klasor, DOSYA.adimlar), 'utf8').split('\n').filter((s) => s !== '')
     .map(adimSatiriOku).filter((a): a is AdimSatiri => typeof a !== 'string');
-  return raporYaz(ozet, adimlar);
+  return raporYaz(ozet, adimlar, secenek);
 }
 
 // Kapsama kararı değiştirmez; okunamazsa nedeni yazılır.
 export async function klasordenKapsama(klasor: string): Promise<string> {
   try {
-    return kapsamaTablosu(kapsamaHesapla(await haritaUclari(), readFileSync(join(klasor, DOSYA.istekler), 'utf8').split('\n').filter((s) => s !== '')));
+    const izler = readFileSync(join(klasor, DOSYA.istekler), 'utf8').split('\n').filter((s) => s !== '');
+    if (izler.length === 0) return '### Kapsama\n\nBu tur istek kaydı tutmadı; kapsama ölçülmedi.\n';
+    return kapsamaTablosu(kapsamaHesapla(await haritaUclari(), izler));
   } catch (hata) {
     return `### Kapsama\n\nÖlçülemedi: ${hata instanceof Error ? hata.message.slice(0, 300) : String(hata)}\n`;
   }
 }
 
-// `node ekran-testleri/benzetim/rapor.ts <sonuç kökü>`: son koşunun raporu; yeşil olmayan koşuda çıkış kodu 1.
+// `node ekran-testleri/benzetim/rapor.ts <sonuç kökü ya da koşu klasörü> [--bos-kural-serbest]`: her türün son koşusunun raporu; biri
+// yeşil değilse çıkış kodu 1.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const kok = process.argv[2];
-  if (kok === undefined) throw new Error('Kullanım: node ekran-testleri/benzetim/rapor.ts <sonuç kökü>');
-  const ad = sonKosu(kok);
-  if (ad === null) {
+  if (kok === undefined) throw new Error('Kullanım: node ekran-testleri/benzetim/rapor.ts <sonuç kökü ya da koşu klasörü>');
+  const klasorler = existsSync(join(kok, DOSYA.ozet)) ? [kok] : sonKosular(kok).map((ad) => join(kok, ad));
+  if (klasorler.length === 0) {
     console.log(`## Test robotu: ${KARAR_ADI.tamamlanmadi}\n\nKoşu klasörü yok: robot hiç başlamadı.`);
     process.exitCode = 1;
-  } else {
+  }
+  for (const klasor of klasorler) {
     let r: Rapor;
     try {
-      r = klasordenRapor(join(kok, ad));
+      r = klasordenRapor(klasor, { bosKuralSerbest: process.argv.includes(BOS_KURAL_SECENEGI) });
     } catch (hata) {
-      r = { karar: 'tamamlanmadi', metin: `## Test robotu: ${KARAR_ADI.tamamlanmadi}\n\nKoşu ${ad} okunamadı: ${hata instanceof Error ? hata.message : String(hata)}` };
+      r = { karar: 'tamamlanmadi', metin: `## Test robotu: ${KARAR_ADI.tamamlanmadi}\n\nKoşu ${basename(klasor)} okunamadı: ${hata instanceof Error ? hata.message : String(hata)}` };
     }
     console.log(r.metin);
-    console.log(await klasordenKapsama(join(kok, ad)));
+    console.log(await klasordenKapsama(klasor));
     if (r.karar !== 'gecti') process.exitCode = 1;
   }
 }

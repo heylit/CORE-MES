@@ -36,6 +36,7 @@ bir aylık kullanım bir saat içinde koşmalı. Yorum dil modeli ister. CLAUDE.
 Kullanıcı kararı: 4861 "a Hepsi kurulsun"; bu ek ve iş akışı için onay aynı gün yazıldı. "Günde bir ya da istendiğinde" sıklığı da oradandır.
 
 1. **Takvim.** `.github/workflows/test-gecesi.yml` robotu her gece ana dalda, boş veritabanı ve örnek veriyle koşar; elle de başlatılır.
+   Ana dala giren her paketten sonra aynı akışın yalnız kısa turu koşar (4861; kullanıcı kuralı 23.12.2026).
    Model bu koşuda kapalıdır, anahtar verilmez. İş akışı birleştirmenin koşulu değildir: önce yalnız haber verir, sürümü durduran bir
    kapıya dönmesi ayrıca sorulur.
 2. **Yeşil ne demektir.** Koşu ancak her senaryo sona vardıysa, hiçbir adım düşmediyse ve her denetim gerçekten kayıt gördüyse geçer.
