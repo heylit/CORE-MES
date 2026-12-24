@@ -11,8 +11,8 @@ import {
   BIRLESTIRME_TASLAK, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, BOLME_URETILMIS, birlestirmeIhlali, bolmeIhlali, eldekiAdet,
   katilanKollar, BIRLESME_ADIMI_BASLAMIS, BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESME_KOL_ILERLEDI, BIRLESME_PLANI_KOLDA,
   BIRLESME_PLANI_VAR, BIRLESME_PLANI_YOK, BIRLESTIRME_EK_ADIM, BOLME_BIRLESME_ADIMI, EK_ADIM_BASLAMIS, EK_ADIM_KALDIR_BASLAMIS,
-  EK_ADIM_OP, EK_ADIM_ROTA, EK_ADIM_YERI_YOK, KOL_ALT_PARTILI, KOL_ONCEKI_BITMEDI, birlesmeBeklemeIhlali, birlesmeKaymasi, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali,
-  birlesmePlaniKaldirIhlali, ekAdimIhlali, ekAdimKaldirIhlali, kolBaslamaIhlali,
+  EK_ADIM_OP, EK_ADIM_ROTA, EK_ADIM_YERI_YOK, KOL_ALT_PARTILI, KOL_ONCEKI_BITMEDI, birlesmeBeklemeIhlali, birlesmeKaymasi, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, BIRLESME_UST_KAYIT,
+  birlesmeAdimiUstteYok, birlesmePlaniKaldirIhlali, ekAdimIhlali, ekAdimKaldirIhlali, kolBaslamaIhlali,
   DAGITIM_ADET, DAGITIM_EN_AZ, DAGITIM_EN_COK, UST_KAYIT_ISLEM, dagitimIhlali, dagitimSonrasiAna, dagitilacakAdet, ustKaydinGorunenDurumu, ustKaydinKapanisi, ustKaydinOzeti,
   IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, adimAdetleri, bilesenOlabilirMi, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali,
 } from './kurallar.ts';
@@ -468,11 +468,12 @@ describe('uretim-emirleri iş emri kuralları', () => {
   });
 
   test('UE-PB8 birleşme planı: kolda, üstte bölünme adımından sonra gelen başlamamış adıma; kolun önünde bitmemiş adım kalır', () => {
-    const ust = { durum: 'planli' as const, arsiv: false, isEmirleri: [1, 2, 3, 4].map((n) => ({ sira: n, opNo: n * 10, durum: n === 1 ? 'tamam' as const : 'bekliyor' as const })) };
+    const ust = { durum: 'planli' as const, arsiv: false, ustKayit: false, isEmirleri: [1, 2, 3, 4].map((n) => ({ sira: n, opNo: n * 10, durum: n === 1 ? 'tamam' as const : 'bekliyor' as const })) };
     const k = { ...kol({ isEmirleri: [{ sira: 2, opNo: 20, durum: 'bekliyor' }, { sira: 3, opNo: 30, durum: 'bekliyor' }, { sira: 4, opNo: 40, durum: 'bekliyor' }] }), bolunmeSira: 2 };
     assert.equal(birlesmePlaniIhlali(k, ust, 40), null);
     assert.equal(birlesmePlaniIhlali(k, ust, 30), null);
     assert.equal(birlesmePlaniIhlali({ ...k, ustEmirId: null }, ust, 40), BIRLESME_PLANI_KOLDA);
+    assert.equal(birlesmePlaniIhlali(k, { ...ust, ustKayit: true }, 40), BIRLESME_UST_KAYIT, 'dağıtılmış ana emir üretmez');
     assert.equal(birlesmePlaniIhlali({ ...k, birlesmeOpNo: 40 }, ust, 30), BIRLESME_PLANI_VAR);
     assert.equal(birlesmePlaniIhlali(k, ust, 20), BIRLESME_ADIMI_YOK, 'bölünme adımının kendisi');
     assert.equal(birlesmePlaniIhlali(k, ust, 99), BIRLESME_ADIMI_YOK);
@@ -482,9 +483,10 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(birlesmePlaniIhlali(ilerlemis, ust, 40), BIRLESME_KOL_ILERLEDI, 'önünde bitmemiş adım kalmadı');
     const birlesmeyeGelmis = { ...k, isEmirleri: [{ sira: 2, opNo: 20, durum: 'tamam' as const }, { sira: 3, opNo: 30, durum: 'calisiyor' as const }] };
     assert.equal(birlesmePlaniIhlali(birlesmeyeGelmis, ust, 30), BIRLESME_KOL_ILERLEDI, 'kol o adımı başlatmış');
-    assert.equal(birlesmePlaniKaldirIhlali({ ...k, birlesmeOpNo: 40 }), null);
-    assert.equal(birlesmePlaniKaldirIhlali(k), BIRLESME_PLANI_YOK);
-    assert.equal(birlesmePlaniKaldirIhlali({ ...k, birlesmeOpNo: 40, acikAltPartiVar: true }), KOL_ALT_PARTILI);
+    assert.equal(birlesmePlaniKaldirIhlali({ ...k, birlesmeOpNo: 40 }, true), null);
+    assert.equal(birlesmePlaniKaldirIhlali({ ...k, birlesmeOpNo: 40 }, false), birlesmeAdimiUstteYok(40), 'kopyalanacak adım yoksa kol o işi görmeden biterdi');
+    assert.equal(birlesmePlaniKaldirIhlali(k, false), BIRLESME_PLANI_YOK);
+    assert.equal(birlesmePlaniKaldirIhlali({ ...k, birlesmeOpNo: 40, acikAltPartiVar: true }, true), KOL_ALT_PARTILI);
   });
 
   test('UE-PB6, 6a, UE-PB2: birleşme adımı kol gelmeden bitmez, bekleyende başlamaz, akışlıda başlar; kol üstün önceki adımını bekler', () => {

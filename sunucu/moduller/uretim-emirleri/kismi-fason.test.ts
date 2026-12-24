@@ -17,7 +17,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirDilimi, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { kismiFason } from './is-emri-servis.ts';
-import { BOLME_ADET, BOLME_URETILMIS, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, KISMI_FASON_ZATEN } from './kurallar.ts';
+import { BOLME_ADET, BOLME_URETILMIS, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, KISMI_FASON_ZATEN, dagitimKatilacakKol } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -202,6 +202,17 @@ describe('4669 kısmi fason: kol ayır + kolu fasona al tek işlemde (gerçek Po
     const ek = await o().sahip.tek<{ ek: unknown }>("SELECT govde->'_ek' AS ek FROM denetim_kaydi WHERE yol = $1 ORDER BY id DESC LIMIT 1",
       ['/adimli-emirler/:id/is-emirleri/:isEmriId/kismi-fason']);
     assert.ok(JSON.stringify(ek?.ek ?? null).includes(`firma:${String(f)}`), 'işaretleme isteğin denetim ekinde');
+  });
+
+  test('5021: fasona ayrılan kol ana işe katılacaktır; partilere dağıtılmaz, kol ve adedi değişmez', async () => {
+    const t = await istasyon();
+    const e = await ac(20, [t.makine, t.makine]);
+    const c = await istek<KismiFasonCevabi>('planlama_proje', 'POST', `/adimli-emirler/${e.id}/is-emirleri/${e.adimlar[0]}/kismi-fason`, { adet: 5, firmaId, surum: await surum(e.id) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const kol = c.govde.altEmirId;
+    const d = await istek<{ mesaj: string }>('planlama_proje', 'POST', `/adimli-emirler/${kol}/partilere-dagit`, { surum: await surum(kol), partiler: [{ adet: 3 }, { adet: 2 }] });
+    assert.deepEqual([d.durum, d.govde.mesaj], [409, dagitimKatilacakKol(20)]);
+    assert.deepEqual([await emirAdedi(kol), await emirAdedi(e.id), (await kollari(kol)).length], [5, 15, 0]);
   });
 
   test('çok katmanlı emir 409, yazma yok', async () => {
