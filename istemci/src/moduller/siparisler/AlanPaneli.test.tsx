@@ -196,6 +196,7 @@ describe('3794 teklif formu penceresinde alan paneli', () => {
     fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' })[0]!);
     expect(kapat).toHaveBeenCalledTimes(1);
     await duzenleAc(pencere);
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Ünvan alanını gizle' }));
     expect(kirliAdlar()).toEqual(['Teklif formu']);
     fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' })[0]!);

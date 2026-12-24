@@ -46,10 +46,11 @@ export function kartTusu(d: OkuyucuDurumu, tus: string, zaman: number): { durum:
 }
 
 // Kanca yönlendiricinin dışında (App) durur: ana sayfaya tarayıcı geçmişiyle dönülür, yönlendirici popstate ile izler. Yeni kişi
-// öncekinin açık sayfasında kalmasın.
-function anaSayfayaDon(): void {
+// öncekinin açık sayfasında kalmasın. Adıma yönlendiricinin sırası yazılır: sırasız adıma dönen Geri, kaydedilmemiş işi sormadan geçerdi.
+export function anaSayfayaDon(): void {
   if (window.location.pathname === '/') return;
-  window.history.pushState(null, '', '/');
+  const sira = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+  window.history.pushState({ idx: sira + 1 }, '', '/');
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 

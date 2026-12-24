@@ -639,6 +639,7 @@ describe('bildirim alıcı seçimi (3594)', () => {
     const { yazilanlar } = matrisSunucusu();
     ac();
     const panel = await ayrintiAc('Satın alma talebi onay bekliyor');
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.click(within(panel).getByRole('button', { name: 'Kişi ekle' }));
     const ara = await screen.findByRole('combobox', { name: 'Kişi ekle ara' });
     fireEvent.change(ara, { target: { value: 'plan' } });

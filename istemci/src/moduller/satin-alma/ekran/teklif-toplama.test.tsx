@@ -615,6 +615,7 @@ describe('TeklifToplama teklif girişi (4442)', () => {
     fireEvent.click(within(cubuk()).getByRole('button', { name: 'Vazgeç' }));
     expect(screen.queryByRole('region', { name: 'Teklif girişi' })).toBeNull();
     ac();
+    expect(kirliAdlar()).toEqual([]);
     yazKutu('ORN-K1: ORN Bir birim fiyat', '10');
     expect(kirliAdlar()).toEqual(['Teklif fiyatları']);
     fireEvent.click(within(cubuk()).getByRole('button', { name: 'Vazgeç' }));

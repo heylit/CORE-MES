@@ -1195,6 +1195,7 @@ describe('cizimler PDF düzenleme (2123)', () => {
     const alan = await screen.findByLabelText('Sayfa 1 düzenleme alanı');
     alan.getBoundingClientRect = () => ({ left: 0, top: 0, width: 595, height: 842, right: 595, bottom: 842, x: 0, y: 0, toJSON: () => ({}) });
     await screen.findByRole('button', { name: 'Sonraki' });
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.pointerDown(alan, { clientX: 400, clientY: 700, pointerId: 1 });
     fireEvent.pointerMove(alan, { clientX: 580, clientY: 830, pointerId: 1 });
     fireEvent.pointerUp(alan, { clientX: 580, clientY: 830, pointerId: 1 });
