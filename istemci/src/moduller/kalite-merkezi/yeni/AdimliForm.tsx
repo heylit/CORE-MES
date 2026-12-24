@@ -5,6 +5,7 @@ import { Dugme } from '../../../ortak/arayuz/Dugme.tsx';
 import { OnayPenceresi } from '../../../ortak/arayuz/OnayPenceresi.tsx';
 import { Pencere } from '../../../ortak/arayuz/Pencere.tsx';
 import { Rozet } from '../../../ortak/arayuz/Rozet.tsx';
+import { useAyrilmaUyarisi } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { GecmisPenceresi } from './GecmisPenceresi.tsx';
 import type { KmKoleksiyonu } from './tipler.ts';
@@ -289,6 +290,7 @@ export function AdimliForm({ baslik, alanlar, ilk, adimlar, kaydet, topla, denet
   };
   const taslakYoksay = () => { if (taslakAnahtari) taslakYaz(taslakAnahtari, null); taslakTeklifiYaz(null); };
 
+  useAyrilmaUyarisi(baslik, kirli);
   const kapatmayiDene = () => (kirli && !kaydediliyor ? soruyorYaz(true) : kapat());
 
   const kaydetDene = async () => {

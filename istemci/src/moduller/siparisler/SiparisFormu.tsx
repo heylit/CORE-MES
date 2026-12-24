@@ -8,6 +8,7 @@ import type {
 import {
   CokSatir, Dugme, DurumKutusu, FormHucre, FormIzgara, Girdi, KalemTablosu, KilitliDeger, OnayPenceresi, Rozet, SayfaIciForm, Secim, YETKI_ADI, useBildirim, useLogoRozetleri,
 } from '../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
@@ -389,7 +390,9 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
     ? 'Teklif süreci olmadan doğrudan sipariş taslağı açın; onay sonrası satırlar değişmez.'
     : yeniSurum ? 'Fiyat, termin, açıklama ve ticari şartlar değişir; kayıt nedeniyle yeni sürüm olur, eski hâl sürüm geçmişinde kalır.' : 'Yalnız taslak sipariş düzenlenir.';
   // Sayfa içi formda kapatma tek tıktır; yazılmış sipariş sorulmadan silinmesin.
-  const kapatSor = () => { if (kapat === undefined) return; if (JSON.stringify(form.degerler) === ilkDegerMetni) kapat(); else kapatmaSoruyorYaz(true); };
+  const degisti = JSON.stringify(form.degerler) !== ilkDegerMetni;
+  useAyrilmaUyarisi(baslik, degisti);
+  const kapatSor = () => { if (kapat === undefined) return; if (degisti) kapatmaSoruyorYaz(true); else kapat(); };
   const govde = (
       <form ref={kok} className="tc-sp-form" onSubmit={form.gonder} noValidate>
         {yeniSurum && logoda && (

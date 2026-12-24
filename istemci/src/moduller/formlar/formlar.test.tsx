@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { KayitCevabi, KayitListesiCevabi, SablonListesiCevabi, SablonTasarimCevabi } from '#paylasilan/sozlesme/formlar.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { KayitSayfasi } from './FormDoldur.tsx';
 import { FormListesi, KayitListesi } from './Formlar.tsx';
 import { BolumAyarlari } from './BolumAyarlari.tsx';
@@ -520,6 +521,7 @@ describe('Form bölümleri ve numara (4102)', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByTitle('PDF ön izleme')).toBeNull());
     expect(adresler.birakilan).toEqual(['blob:orn-1']);
+    expect(kirliAdlar()).toEqual(['Form şablonu taslağı']);
     // Kaydedilmemiş değişiklikle galeriye dönmek sorulur.
     fireEvent.click(screen.getByRole('button', { name: 'Galeri' }));
     const soru = await screen.findByRole('dialog', { name: 'Kaydedilmemiş değişiklikler var' });

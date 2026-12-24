@@ -4,6 +4,7 @@ import type {
   TeklifAyrintiCevabi, TeklifFormuCevabi, TeklifFormuIcerigi, TeklifFormuMetni, TeklifFormuVerisiCevabi, TeklifSurumuCevabi,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import { DurumKutusu, Dugme, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, useBildirim } from '../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
@@ -100,6 +101,7 @@ export function TeklifFormuPenceresi({ acik, kapat, teklif, surum }: Ozellikler)
     }
   };
   const baslikBos = metin !== null && metin.icerik.baslik.trim() === '';
+  useAyrilmaUyarisi('Teklif formu', acik && kaydedilmedi);
   const kapatIste = () => { if (kaydedilmedi) onayYaz('kapat'); else kapat(); };
   const gizliAna = metin === null ? [] : ANA_ALANLAR.filter((k) => !alanBasilir(metin.icerik, k)).map((k) => alanEtiketi(metin.icerik, k, metin.dil));
   const kayit = veri.data === undefined || metin === null ? undefined : {

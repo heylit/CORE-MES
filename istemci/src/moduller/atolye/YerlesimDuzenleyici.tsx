@@ -9,6 +9,7 @@ import type { KareHedefi } from './UretimAlanlari.tsx';
 import { URETIM_ALANI_ADI as URETIM_ADI, kareAraligi } from './uretim-alanlari.ts';
 import type { UretimAlaniTuru } from './uretim-alanlari.ts';
 import { Dugme, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Secim, useBildirim, type KoduDegisenYer } from '../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { RafSilmePenceresi } from './RafSilmePenceresi.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -283,6 +284,7 @@ export function YerlesimDuzenleyici({ salonId, bolumler, kapat, kaydedildi }: Oz
   const svg = useRef<SVGSVGElement>(null);
   const surukleme = useRef<Surukleme | null>(null);
   const degisti = gecmis.onceki.length > 0;
+  useAyrilmaUyarisi('Salon yerleşimi', degisti);
 
   const istasyonlar = useQuery({
     queryKey: anahtarlar.istasyonlar,

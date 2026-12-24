@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SiparisAyrintisi, SiparisFormuMetniCevabi, TeklifFormuCevabi, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuMetni } from '#paylasilan/sozlesme/siparisler.ts';
 import { DurumKutusu, Dugme, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, useBildirim } from '../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
@@ -85,6 +86,7 @@ export function SiparisFormuPenceresi({ acik, kapat, siparis, fiyatGorur }: Ozel
     }
   };
   const baslikBos = metin !== null && metin.icerik.baslik.trim() === '';
+  useAyrilmaUyarisi('Sipariş formu', acik && kaydedilmedi);
   const kapatIste = () => { if (kaydedilmedi) onayYaz('kapat'); else kapat(); };
 
   // 4763: bir satırı Logo'da eksik kalan siparişin formu "EKSİK BELGE" ibaresiyle basılır.

@@ -9,6 +9,7 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { CerceveSayacBaglami } from '../../ortak/rota/cerceve-sayaclari.ts';
 import { gorunenKomutlar } from '../../ortak/rota/komutlar.ts';
 import { IKINCI_MENULER, SAYFALAR } from '#paylasilan/sayfalar.ts';
+import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { Belgeler } from './Belgeler.tsx';
 import { komutlar } from './komutlar.ts';
 import { BelgeSayfasi } from './BelgeSayfasi.tsx';
@@ -1198,6 +1199,7 @@ describe('cizimler PDF düzenleme (2123)', () => {
     fireEvent.pointerMove(alan, { clientX: 580, clientY: 830, pointerId: 1 });
     fireEvent.pointerUp(alan, { clientX: 580, clientY: 830, pointerId: 1 });
     expect(await screen.findByRole('button', { name: 'Dolgu alanı' })).toBeTruthy();
+    expect(kirliAdlar()).toEqual(['PDF düzenlemesi']);
     fireEvent.click(screen.getByRole('button', { name: 'Yeni belge olarak kaydet' }));
     const pencere = await screen.findByRole('dialog', { name: baslik });
     // 3468-2: yayındaki revizyondan düzenleme türev olur; kullanım seçilmeden kaydedilmez.

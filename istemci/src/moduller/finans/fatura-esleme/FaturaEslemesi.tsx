@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { FaturaEslemesiCevabi, SATIR_YOLLARI, SatinAlmaUclari } from '#paylasilan/sozlesme/satin-alma.ts';
 import { DurumKutusu, Dugme, Rozet, SayfaBasligi, Simge, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { ucCagrisi } from '../../../ortak/veri/uc-cagrisi.ts';
@@ -88,13 +89,7 @@ function EslemeIcerigi() {
     girdiYaz(Object.fromEntries(l.data.satirlar.filter((r) => r.tutar !== null).map((r) => [r.siparisSatiriId, metne(r.tutar!)])));
     degistiYaz(false);
   }, [l.data]);
-  // Arayüz K4: kaydedilmemiş değişiklikle sayfadan çıkışta tarayıcı uyarır.
-  useEffect(() => {
-    if (!degisti) return undefined;
-    const uyar = (e: BeforeUnloadEvent) => { e.preventDefault(); };
-    window.addEventListener('beforeunload', uyar);
-    return () => window.removeEventListener('beforeunload', uyar);
-  }, [degisti]);
+  useAyrilmaUyarisi('Fatura eşlemesi', degisti);
 
   const d = l.data;
   const liste = useMemo(() => Object.entries(girdi).filter(([, v]) => v.trim() !== '').map(([k, v]) => ({ siparisSatiriId: Number(k), tutar: tutarCoz(v) })), [girdi]);
@@ -106,7 +101,7 @@ function EslemeIcerigi() {
     mutationFn: () => cagri.post('/satin-alma-fatura-eslemeleri/:belgeId/kaydet', {
       parametre: { belgeId }, govde: { surum: d!.surum, satirlar: liste.map((x) => ({ siparisSatiriId: x.siparisSatiriId, tutar: x.tutar! })) }, ...SURE,
     }),
-    onSuccess: (cevap) => { istemci.setQueryData(anahtar(belgeId), cevap); bildir('tamam', 'Eşleme kaydedildi.'); },
+    onSuccess: (cevap) => { degistiYaz(false); istemci.setQueryData(anahtar(belgeId), cevap); bildir('tamam', 'Eşleme kaydedildi.'); },
     onError: (h) => { if (h instanceof ApiHatasi && h.durum === 409) void istemci.invalidateQueries({ queryKey: anahtar(belgeId) }); },
   });
   // Fatura ayrıntısından gelindiyse geri gidilir (pencerenin açıldığı liste); adresle açıldıysa Finans kayıtlarına. İkisi de Kayıtlar.

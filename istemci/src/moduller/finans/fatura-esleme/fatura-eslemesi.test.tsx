@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { FaturaEslemesiCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
+import { kirliAdlar } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { FaturaEslemesi, kalaniDagit, tutarCoz } from './FaturaEslemesi.tsx';
 import { ESLEME_ROTASI, eslemeYolu } from './acik.ts';
 import { EslemeBaglantisi, eslemeyeUygun } from './EslemeBaglantisi.tsx';
@@ -90,7 +91,9 @@ describe('2642 b, 2675: fatura eşlemesi ekranı (Finans)', () => {
     expect(screen.getByRole('heading', { name: /Fatura eşlemesi: DNM-2642/ })).toBeTruthy();
     expect(screen.getByText(/Deneme Tedarik · Fatura tutarı/)).toBeTruthy();
     const stok = screen.getByLabelText('Deneme stoklu: faturaya düşen (₺)');
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.change(stok, { target: { value: '12.5' } });
+    expect(kirliAdlar()).toEqual(['Fatura eşlemesi']);
     expect(stok.getAttribute('aria-describedby')).toBe('finans-fe-gecersiz');
     expect(document.getElementById('finans-fe-gecersiz')?.textContent).toMatch(/Geçersiz tutar/);
     fireEvent.change(stok, { target: { value: '140' } });
@@ -103,6 +106,7 @@ describe('2642 b, 2675: fatura eşlemesi ekranı (Finans)', () => {
     await waitFor(() => expect(istekler.some((x) => x.yontem === 'POST')).toBe(true));
     expect(istekler.find((x) => x.yontem === 'POST')).toEqual({ yontem: 'POST', yol: '/satin-alma-fatura-eslemeleri/7/kaydet',
       govde: { surum: 0, satirlar: [{ siparisSatiriId: 1, tutar: '100' }, { siparisSatiriId: 2, tutar: '10' }] } });
+    await waitFor(() => { expect(kirliAdlar()).toEqual([]); });
   });
 
   it('salt okur: girdi, Kaydet ve dağıt yok (Arayüz K8); okuma yetkisi yoksa istek atılmaz', async () => {
