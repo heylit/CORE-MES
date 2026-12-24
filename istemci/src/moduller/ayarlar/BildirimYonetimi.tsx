@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { CagriYonlendirmeCevabi, CagriYonlendirmeSatiri } from '#paylasilan/sozlesme/bildirim.ts';
 import type { CagriEkibi } from '#paylasilan/sozlesme/durus-nedenleri.ts';
-import { DurumKutusu, IsaretKutusu, Kart, Sekmeler, Simge, useBildirim, type Sekme } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, IsaretKutusu, Kart, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { BildirimMatrisi } from './BildirimMatrisi.tsx';
 import { KimAlir } from './KimAlir.tsx';
+import type { EpostaBolumu } from './EpostaAyarlari.tsx';
 import { EpostaSayfasi } from './SistemAyarlari.tsx';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -22,42 +23,64 @@ interface Degisim { ekip: CagriEkibi; rolIdleri: number[]; surum: number }
 
 const zaman = (deger: string) => new Date(deger).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 
-// 3435-3 a: bildirim ve uyarının bütün ayarları tek sayfada. Olaylar sekmesi olay başına kanalları (alıcı, ekran ortası, telefon,
-// e-posta, şablon) birlikte gösterir; şablonlar, kademeli uyarı kaynakları ve ekip çağrıları kendi sekmesindedir. Her sekme
-// bugünkü işlemiyle görünür; yetki modeli değişmez.
+// 4875 a: bildirimin bütün ayarları tek düzey listede (dar ekranda tek seçim); sekme içinde sekme yoktur. Olaylar olay başına kanalları
+// (alıcı, ekran ortası, telefon, e-posta, şablon) birlikte gösterir. Her madde bugünkü işlemiyle görünür; yetki modeli değişmez.
 // Olaylar tablosu alıcı, gösterim, telefon ve e-posta uçlarından dolar: yalnız kademeli uyarı yöneten kişiye boş kalır, ona gösterilmez.
-// 3478-1 a: kademeli uyarı kaynakları olay listesinde tek satırdır (merdiveniyle); ayrı sekme yoktur.
-// 3456: Kim alır sekmesi eklendi; e-posta şablonları, sunucu ve gönderim defteri tek E-posta sekmesindedir.
-type YonetimSekmesi = 'olaylar' | 'kim-alir' | 'ekip' | 'eposta';
+// 3478-1 a: kademeli uyarı kaynakları olay listesinde tek satırdır (merdiveniyle); ayrı madde yoktur.
+type YonetimBolumu = 'olaylar' | 'kim-alir' | 'ekip' | EpostaBolumu;
 type YonetimIslemi = 'ayarlar.yaz' | 'bildirim.eposta-yonet' | 'bildirim.kademe-yonet';
-const SEKMELER: readonly (Sekme<YonetimSekmesi> & { islemler: readonly YonetimIslemi[] })[] = [
-  { anahtar: 'olaylar', baslik: 'Olaylar', simge: 'grid', islemler: ['ayarlar.yaz', 'bildirim.eposta-yonet', 'bildirim.kademe-yonet'] },
-  { anahtar: 'kim-alir', baslik: 'Kim alır', simge: 'user', islemler: ['ayarlar.yaz'] },
-  { anahtar: 'ekip', baslik: 'Ekip çağrıları', simge: 'users', islemler: ['ayarlar.yaz'] },
-  { anahtar: 'eposta', baslik: 'E-posta', simge: 'mail', islemler: ['bildirim.eposta-yonet'] },
+interface Madde { anahtar: YonetimBolumu; baslik: string; simge: SimgeAdi; islemler: readonly YonetimIslemi[] }
+const EPOSTA_ISLEMI = ['bildirim.eposta-yonet'] as const;
+const GRUPLAR: readonly { ad: string; maddeler: readonly Madde[] }[] = [
+  { ad: 'Bildirim', maddeler: [
+    { anahtar: 'olaylar', baslik: 'Olaylar', simge: 'grid', islemler: ['ayarlar.yaz', 'bildirim.eposta-yonet', 'bildirim.kademe-yonet'] },
+    { anahtar: 'kim-alir', baslik: 'Kim alır', simge: 'user', islemler: ['ayarlar.yaz'] },
+    { anahtar: 'ekip', baslik: 'Ekip çağrıları', simge: 'users', islemler: ['ayarlar.yaz'] },
+  ] },
+  { ad: 'E-posta', maddeler: [
+    { anahtar: 'sablonlar', baslik: 'Şablonlar', simge: 'edit', islemler: EPOSTA_ISLEMI },
+    { anahtar: 'belge', baslik: 'Belge e-postası', simge: 'file', islemler: EPOSTA_ISLEMI },
+    { anahtar: 'sunucu', baslik: 'Sunucu', simge: 'mail', islemler: EPOSTA_ISLEMI },
+    { anahtar: 'defter', baslik: 'Gönderim defteri', simge: 'list', islemler: EPOSTA_ISLEMI },
+  ] },
 ];
-const sekmeMi = (d: string | null): d is YonetimSekmesi => SEKMELER.some((s) => s.anahtar === d);
-// Eski yer imi: şablonlar sekmesi E-posta sekmesine, kademeli uyarı sekmesi olay listesine girdi (3478-1 a).
-const ESKI_SEKME: Record<string, YonetimSekmesi> = { sablonlar: 'eposta', kademe: 'olaylar' };
+// Eski yer imi: E-posta sekmesi Şablonlar'la açılırdı, kademeli uyarı sekmesi olay listesine girdi (3478-1 a).
+const ESKI_SEKME: Record<string, YonetimBolumu> = { eposta: 'sablonlar', kademe: 'olaylar' };
 
 export function BildirimYonetimi() {
   const yetki = useYetki();
   const [sorgu, setSorgu] = useSearchParams();
-  const gorunen = SEKMELER.filter((s) => s.islemler.some((i) => yetki.var(i)));
-  const ilk = gorunen[0]?.anahtar ?? 'olaylar';
+  const gruplar = GRUPLAR.map((g) => ({ ...g, maddeler: g.maddeler.filter((m) => m.islemler.some((i) => yetki.var(i))) })).filter((g) => g.maddeler.length > 0);
+  const gorunen = gruplar.flatMap((g) => g.maddeler);
   const ham = sorgu.get('sekme');
   const istenen = ham !== null ? (ESKI_SEKME[ham] ?? ham) : null;
-  const secili = sekmeMi(istenen) && gorunen.some((s) => s.anahtar === istenen) ? istenen : ilk;
-  const sec = (s: YonetimSekmesi) => { setSorgu(s === ilk ? {} : { sekme: s }, { replace: true }); };
+  const secili = gorunen.find((m) => m.anahtar === istenen) ?? gorunen[0];
+  const bolum = secili?.anahtar ?? 'olaylar';
+  // Kaydedilmemiş şablon adres değişirken sorulur (KaydedilmemisKorumasi adreseBagli); seçim bu yüzden yalnız adresle değişir.
+  const sec = (s: string) => { setSorgu(s === gorunen[0]?.anahtar ? {} : { sekme: s }, { replace: true }); };
   return (
-    <div className="tc-eposta">
-      <Sekmeler etiket="Bildirim ayarları" sekmeler={gorunen} secili={secili} sec={sec} />
-      <div className="tc-ayar-bolum" role="tabpanel" aria-label={gorunen.find((s) => s.anahtar === secili)?.baslik}>
-        {secili === 'olaylar' && <BildirimMatrisi />}
-        {secili === 'kim-alir' && <KimAlir />}
-        {secili === 'ekip' && <EkipCagrilari />}
-        {secili === 'eposta' && <EpostaSayfasi />}
+    <div className="tc-eposta tc-bildirim-ayarlari">
+      <nav className="tc-bildirim-ayar-listesi" aria-label="Bildirim ayarları">
+        {gruplar.map((g) => (
+          <div key={g.ad} role="group" aria-label={g.ad}>
+            <p className="tc-bildirim-ayar-grubu" aria-hidden="true">{g.ad}</p>
+            {g.maddeler.map((m) => (
+              <button key={m.anahtar} type="button" className="tc-bildirim-ayar-maddesi" aria-current={m.anahtar === bolum ? 'page' : undefined} onClick={() => { sec(m.anahtar); }}>
+                <Simge ad={m.simge} boyut="k" />{m.baslik}
+              </button>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="tc-bildirim-ayar-secimi">
+        <Secim
+          etiket="Ayar" value={bolum} onChange={(o) => { sec(o.target.value); }}
+          secenekler={gruplar.flatMap((g) => g.maddeler.map((m) => ({ deger: m.anahtar, baslik: g.ad === 'E-posta' && m.anahtar !== 'belge' ? `E-posta: ${m.baslik}` : m.baslik })))}
+        />
       </div>
+      <section className="tc-ayar-bolum" aria-label={secili?.baslik}>
+        {bolum === 'olaylar' ? <BildirimMatrisi /> : bolum === 'kim-alir' ? <KimAlir /> : bolum === 'ekip' ? <EkipCagrilari /> : <EpostaSayfasi bolum={bolum} />}
+      </section>
     </div>
   );
 }

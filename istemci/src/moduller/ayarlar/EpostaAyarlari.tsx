@@ -12,8 +12,8 @@ import type {
   EpostaSinamaCevabi, EpostaTetikleyicileriCevabi,
 } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 import {
-  CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SayiKarti, Secim, Sekmeler, Simge, Tablo, useBildirim,
-  type RozetTonu, type Sekme, type Sutun,
+  CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SayiKarti, Secim, Simge, Tablo, useBildirim,
+  type RozetTonu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
@@ -21,22 +21,15 @@ import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useKurallar } from './BildirimKurallari.tsx';
 import type { AyarListesiEki } from './SistemAyarlari.tsx';
 import { BelgeEpostasi } from './BelgeEpostasi.tsx';
-import { useAyrilma } from './kaydedilmemis.tsx';
 import { ANAHTAR, SIMGE } from './eposta-ortak.ts';
 import { KurulumBilgisi } from './KurulumBilgisi.tsx';
 import { ILK_OLAY, OlaySablonListesi, OlaySablonu } from './OlaySablonlari.tsx';
 import './eposta.css';
 
 // E-posta kanalı (ADR 0015, 3397): sunucu bağlantısı ortam değişkenindedir ve burada yalnız okunur; şablonlar, gönderim ayarları ve
-// gönderim defteri buradadır; ekran Bildirim ayarlarının E-posta sekmesidir (3456). Olay başına e-posta ayarı Olaylar sekmesindedir. Uçlar `bildirim.eposta-yonet` ister.
-type EpostaSekmesi = 'sablonlar' | 'belge' | 'sunucu' | 'defter';
-const SEKMELER: readonly Sekme<EpostaSekmesi>[] = [
-  { anahtar: 'sablonlar', baslik: 'Şablonlar', simge: 'edit' },
-  // 4425: satın alma belgelerinin e-postası (kişi hesapları, belge şablonları).
-  { anahtar: 'belge', baslik: 'Belge e-postası', simge: 'file' },
-  { anahtar: 'sunucu', baslik: 'Sunucu', simge: 'mail' },
-  { anahtar: 'defter', baslik: 'Gönderim defteri', simge: 'list' },
-];
+// gönderim defteri buradadır; her biri Bildirim ayarları listesinin bir maddesidir (4875 a). Olay başına e-posta ayarı Olaylar'dadır. Uçlar `bildirim.eposta-yonet` ister.
+// `belge` (4425): satın alma belgelerinin e-postası (kişi hesapları, belge şablonları).
+export type EpostaBolumu = 'sablonlar' | 'belge' | 'sunucu' | 'defter';
 
 const SONUC_ADI: Record<EpostaSonucu, string> = { gonderildi: 'Gönderildi', gonderilemedi: 'Gönderilemedi', atlandi: 'Atlandı' };
 const SONUC_TONU: Record<EpostaSonucu, RozetTonu> = { gonderildi: 'tamam', gonderilemedi: 'hata', atlandi: 'pasif' };
@@ -51,20 +44,12 @@ const SIMGE_ADI: Record<EpostaSimgesi, string> = {
 
 const zaman = (deger: string) => new Date(deger).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 
-export function EpostaAyarlari({ gonderimAyarlari, belgeAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) => ReactNode; belgeAyarlari?: (ek: AyarListesiEki) => ReactNode }) {
-  const [secili, setSecili] = useState<EpostaSekmesi>('sablonlar');
-  const ayril = useAyrilma();
-  return (
-    <div className="tc-eposta">
-      <Sekmeler etiket="E-posta" sekmeler={SEKMELER} secili={secili} sec={(s) => { ayril(() => { setSecili(s); }); }} />
-      <div className="tc-ayar-bolum" role="tabpanel" aria-label={SEKMELER.find((s) => s.anahtar === secili)?.baslik}>
-        {secili === 'sablonlar' && <EpostaSablonlari />}
-        {secili === 'belge' && <BelgeEpostasi ayarlar={belgeAyarlari ?? (() => null)} />}
-        {secili === 'sunucu' && <Sunucu gonderimAyarlari={gonderimAyarlari} />}
-        {secili === 'defter' && <Defter />}
-      </div>
-    </div>
-  );
+export function EpostaAyarlari({ bolum, gonderimAyarlari, belgeAyarlari }: {
+  bolum: EpostaBolumu; gonderimAyarlari: (ek: AyarListesiEki) => ReactNode; belgeAyarlari?: (ek: AyarListesiEki) => ReactNode;
+}) {
+  if (bolum === 'sablonlar') return <EpostaSablonlari />;
+  if (bolum === 'belge') return <BelgeEpostasi ayarlar={belgeAyarlari ?? (() => null)} />;
+  return bolum === 'sunucu' ? <Sunucu gonderimAyarlari={gonderimAyarlari} /> : <Defter />;
 }
 
 // --- Sunucu -------------------------------------------------------------------------------------------------------------

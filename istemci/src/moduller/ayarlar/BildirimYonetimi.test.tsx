@@ -245,7 +245,7 @@ describe('bildirim ve uyarı yönetimi: olaylar (3435-3, 3456)', () => {
     expect(makine?.textContent).toMatch(/Yetkisi olanlar .*\(varsayılan\)/);
     expect(within(tablo).getByText('Malzeme bırakıldı').closest('tr')?.textContent).toMatch(/Kayda bağlı kişi/);
     expect(within(tablo).queryByText('Zil')).toBeNull();
-    expect(screen.queryByRole('tab', { name: /Kademeli uyarı/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Kademeli uyarı/ })).toBeNull();
     expect(anahtar('Makine durdu: Açık').getAttribute('aria-checked')).toBe('true');
   });
 
@@ -377,7 +377,7 @@ describe('bildirim ve uyarı yönetimi: olaylar (3435-3, 3456)', () => {
     expect(screen.queryByRole('switch', { name: 'Makine durdu: Telefon' })).toBeNull();
     expect(okunanlar).not.toContain('/bildirimler/alicilar');
     expect(okunanlar).not.toContain('/bildirim-kademe/kaynaklar');
-    expect(screen.queryByRole('tab', { name: /Ekip çağrıları/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Ekip çağrıları/ })).toBeNull();
   });
 
   it('günlük özet seçimi zaman olarak "ozet" yazar', async () => {
@@ -415,23 +415,34 @@ describe('bildirim ve uyarı yönetimi: olaylar (3435-3, 3456)', () => {
     expect(await screen.findByText('Geri alındı.')).toBeTruthy();
   });
 
-  it('eski şablonlar adresi E-posta sekmesini açar; E-posta sekmesi yalnız e-posta yöneticisine görünür', async () => {
+  it('4875: ayarlar tek düzey listedir; eski e-posta adresi Şablonlar\'ı açar, seçim adrese yazılır, e-posta maddeleri yalnız yöneticisine görünür', async () => {
     matrisSunucusu();
-    ac(HEPSI, '/bildirim-merkezi/yonetim?sekme=sablonlar');
-    expect((await screen.findByRole('tab', { name: /E-posta/ })).getAttribute('aria-selected')).toBe('true');
+    ac(HEPSI, '/bildirim-merkezi/yonetim?sekme=eposta');
+    const liste = () => within(screen.getByRole('navigation', { name: 'Bildirim ayarları' })).getAllByRole('button');
+    expect(liste().map((d) => d.textContent)).toEqual(['Olaylar', 'Kim alır', 'Ekip çağrıları', 'Şablonlar', 'Belge e-postası', 'Sunucu', 'Gönderim defteri']);
+    const secili = () => liste().filter((d) => d.getAttribute('aria-current') === 'page').map((d) => d.textContent);
+    expect(secili()).toEqual(['Şablonlar']);
+    expect(screen.queryByRole('tab')).toBeNull();
+    fireEvent.click(liste()[6]!);
+    expect(secili()).toEqual(['Gönderim defteri']);
+    fireEvent.change(screen.getByLabelText('Ayar'), { target: { value: 'olaylar' } });
+    expect(secili()).toEqual(['Olaylar']);
     cleanup();
-    ac(['ayarlar.yaz']);
+    ac(HEPSI, '/bildirim-merkezi/yonetim?sekme=sablonlar');
+    expect(secili()).toEqual(['Şablonlar']);
+    cleanup();
+    ac(['ayarlar.yaz'], '/bildirim-merkezi/yonetim?sekme=sunucu');
     await screen.findByRole('table', { name: 'Bildirim olayları' });
-    expect(screen.queryByRole('tab', { name: /E-posta/ })).toBeNull();
-    expect(screen.getByRole('tab', { name: /Kim alır/ })).toBeTruthy();
+    expect(liste().map((d) => d.textContent)).toEqual(['Olaylar', 'Kim alır', 'Ekip çağrıları']);
+    expect(secili()).toEqual(['Olaylar']);
   });
 
   it('eski kademe sekmesi adresi Olaylar\'ı açar; kademe yetkisi olmayan kademe ucunu okumaz', async () => {
     const { okunanlar } = matrisSunucusu();
     ac(['ayarlar.yaz'], '/bildirim-merkezi/yonetim?sekme=kademe');
     expect(await screen.findByRole('table', { name: 'Bildirim olayları' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /Olaylar/ }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.queryByRole('tab', { name: /Kademeli uyarı/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Olaylar' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.queryByRole('button', { name: /Kademeli uyarı/ })).toBeNull();
     expect(okunanlar).not.toContain('/bildirim-kademe/kaynaklar');
   });
 
