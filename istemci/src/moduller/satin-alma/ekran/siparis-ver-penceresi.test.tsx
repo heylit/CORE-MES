@@ -251,7 +251,7 @@ describe('4467 sipariş penceresi', () => {
     expect(SIPARIS_PENCERESI.talepId).toBeNull();
     kapat();
     V.page = 'orders';
-    const BEKLEYEN: Talep = { ...TALEP, siparisOnerisi: { tur: 'siparis-ver', onayliTutar: '5440', yeniTutar: '6000', yeniFirmalar: [], gerekce: 'ORN', onerenKisiId: 7, onerenAdi: 'ORN Alıcı', zaman: '2026-12-07T08:00:00.000Z', govde: null, degisiklik: null } };
+    const BEKLEYEN: Talep = { ...TALEP, siparisOnerisi: { tur: 'siparis-ver', onayliTutar: '5440', yeniTutar: '6000', yeniFirmalar: [], gerekce: 'ORN', onerenKisiId: 7, onerenAdi: 'ORN Alıcı', zaman: '2026-12-07T08:00:00.000Z', govde: null, degisiklik: null, butceAsimi: null } };
     const ikinci = await bagla([], () => { S.ready = false; merkezAc({ talep: BEKLEYEN.id, bolum: 'order' }); }, BEKLEYEN);
     expect(siparisVerilecekMi(S.requests[BEKLEYEN.id]!)).toBe(false);
     await vi.waitFor(() => expect(V.page).toBe('request'));
