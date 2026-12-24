@@ -797,10 +797,10 @@ export function malzemeninSonEmirleriGetir(db: Db, malzemeNo: number, sinir: num
 // başlayanının başlama anı (adımı olmayan eski emirde emrin kendisi). İptal emrin bitmiş adımı da üretimdir; üst kayıt üretmez. Yarım kaldı:
 // son adımı sağlamla bitmeden iptal edilen emir; ondan bitmiş parça çıkmamıştır.
 export interface UretimIziSatiri {
-  id: number; emirNo: string; malzemeNo: number; bitti: boolean; ustKayit: boolean; rotasiDegisir: boolean; acilma: string; baslamaGunu: string | null; rotaRevizyonId: number | null;
+  id: number; emirNo: string; malzemeNo: number; bitti: boolean; acik: boolean; ustKayit: boolean; rotasiDegisir: boolean; acilma: string; baslamaGunu: string | null; rotaRevizyonId: number | null;
   cizimRevizyonId: number | null; sonBitenBaslama: string | null; yarimKaldi: boolean;
 }
-const URETIM_IZI = `e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.durum = 'bitti' AS bitti, e.ust_kayit AS "ustKayit", ${ISO('e.acilma')} AS acilma,
+const URETIM_IZI = `e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.durum = 'bitti' AS bitti, e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.arsiv AS acik, e.ust_kayit AS "ustKayit", ${ISO('e.acilma')} AS acilma,
   (e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.arsiv AND e.ust_emir_id IS NULL
     AND NOT EXISTS (SELECT 1 FROM uretim_emri c WHERE c.ust_emir_id = e.id AND c.durum <> 'iptal')) AS "rotasiDegisir",
   (e.durum = 'iptal' AND NOT coalesce((SELECT i.durum = 'tamam' AND i.saglam_adet > 0 FROM uretim_emirleri_is_emri i

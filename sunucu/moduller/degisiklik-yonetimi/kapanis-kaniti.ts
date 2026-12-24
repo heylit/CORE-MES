@@ -6,7 +6,7 @@ import { revizyonRotalari, revizyonYururlukleri } from '../rota/disari.ts';
 import { bilesenIzleri, malzemelerinUretimIzleri } from '../uretim-emirleri/disari.ts';
 import {
   SABITLENEN_OGELER, emirSerisiUyumu, eskideKalis, gecirilmedi, kalemHali, kalemUretimKaniti, operasyonUretimKosulu, seriEsigi, seriGrubuUyumu, seriIsiSonraMi,
-  seriUretimKosulu, sonUrunHali, uyumsuzSeriKosulu, yeniBeklenir,
+  seriUretimKosulu, sonUrunHali, uretilenBilesenler, uyumsuzSeriKosulu, yeniBeklenir,
 } from './kapanis-kurallari.ts';
 import type { EmirKarari, KanitKalemi, KanitOgesi, SeriOzeti, UretimIzi } from './kapanis-kurallari.ts';
 import type { KosulSonucu } from './kurallar.ts';
@@ -100,13 +100,17 @@ export async function kapanisKaniti(
     const gruplar = ozetler.flatMap((ozet) => {
       const e = sonUrunEmirleri.find((x) => x.id === ozet.uretimEmriId);
       if (e === undefined) return [];
-      return [{ ozet, e, bitti: e.bitti, hal: sonUrunHali(kalemler, e, bilesenler.filter((b) => b.emirId === e.id).map((b) => b.iz), ozet.sonra, yayin) }];
+      const kendiBilesenleri = bilesenler.filter((b) => b.emirId === e.id).map((b) => b.iz);
+      return [{
+        ozet, e, bitti: e.bitti, hal: sonUrunHali(kalemler, e, kendiBilesenleri, ozet.sonra, yayin),
+        kilitli: [e, ...uretilenBilesenler(kendiBilesenleri)].some(kilitliMi), suruyor: [e, ...kendiBilesenleri].some((iz) => iz.acik),
+      }];
     });
     return {
       uyumsuzSeri: uyumsuzSeriKosulu(gruplar.map((x) => ({
         emirNo: x.e.emirNo, sonuc: seriGrubuUyumu(x.ozet, x.hal, gecerlilik.ilkSeri, kararlar.get(x.e.id)?.kod === 'eskiyle_tamamla_sapma'),
         gecirilmedi: gecirilmedi(kararlar.get(x.e.id), kalemler.find((k) => k.malzemeId === x.e.malzemeNo)?.ogeler ?? [], x.e),
-        kilitli: [x.e, ...bilesenler.filter((b) => b.emirId === x.e.id).map((b) => b.iz)].some(kilitliMi),
+        kilitli: x.kilitli, suruyor: x.suruyor,
       }))),
       yeniRevizyonlaUretim: seriUretimKosulu(gruplar, gecerlilik.ilkSeri),
       kalemKaniti,
@@ -127,7 +131,7 @@ export async function kapanisKaniti(
       const x = emirler.find(({ e }) => e.id === ozet.uretimEmriId);
       return x === undefined ? [] : [{
         emirNo: x.e.emirNo, sonuc: emirSerisiUyumu(ozet, kalemHali(x.kalem.ogeler, x.e, seriIsiSonraMi(ozet.sonra, x.e, yayin)), true),
-        gecirilmedi: gecirilmedi(kararlar.get(x.e.id), x.kalem.ogeler, x.e), kilitli: kilitliMi(x.e),
+        gecirilmedi: gecirilmedi(kararlar.get(x.e.id), x.kalem.ogeler, x.e), kilitli: kilitliMi(x.e), suruyor: x.e.acik,
       }];
     })),
     yeniRevizyonlaUretim,

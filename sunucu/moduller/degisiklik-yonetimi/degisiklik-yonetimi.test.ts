@@ -1446,6 +1446,50 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     }]);
   });
 
+  test('DY-29: kanıtı hâlâ oluşabilecek seri aşılmaz: geçirilebilir ya da üretilmemiş bileşen, rotası yazılmamış açık emir; engel kalmadıysa kapanış olağandır', async () => {
+    const { sahip } = ortam!;
+    const oku = async (id: number) => { const x = await tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${id}`); return [kosul(x, 'uyumsuz_seri')[0], kosul(x, 'yeni_revizyonla_uretim')[0], x.gerekceyleKapanir]; };
+    const besle = (alt: number, ust: number) => sahip.sorgu("UPDATE uretim_emri SET besledigi_emir_id = $2, besledigi_dugum = '0.1' WHERE id = $1", [alt, ust]);
+    const uretilmedi = (id: number) => sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'bekliyor', baslama = NULL, bitis = NULL, saglam_adet = NULL WHERE uretim_emri_id = $1", [id]);
+    const [urun, bilesen] = [await kapanisParcasi(21), await kapanisParcasi(22)];
+    const urunRotasi = await urun.rota('A');
+    const [a, b] = [await bilesen.rota('A'), await bilesen.rota('B')];
+    const e = await yayinaHazir(await emreKadar('P2', [bilesen.parca]), { yeniRotaRevizyonuId: b });
+    await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'seri', sonUrunMalzemeId: urun.parca, ilkSeri: 1 }, surum: e.surum });
+    const uygun = await urun.emir({ rota: urunRotasi });
+    await urun.seri(uygun.id, 1);
+    await besle((await bilesen.emir({ rota: b })).id, uygun.id);
+    const son = await urun.emir({ rota: urunRotasi, bitti: false });
+    const seri = await urun.seri(son.id, 2);
+    await besle((await bilesen.emir({ rota: a, bitti: false })).id, son.id);
+    assert.deepEqual(await oku(e.id), ['eksik', 'tamam', false], 'açık bileşen emrinin rotası geçirilebilir');
+    const iptal = await bilesen.emir({ rota: a, bitti: false });
+    await uretilmedi(iptal.id);
+    await besle(iptal.id, son.id);
+    await sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [iptal.id]);
+    assert.deepEqual(await oku(e.id), ['eksik', 'tamam', false], 'üretimsiz iptal edilen bileşen emri aşmayı açmaz');
+    await sahip.sorgu("UPDATE markalama_birimi SET durum = 'hurda' WHERE id = $1", [seri]);
+    const bekleyen = await urun.emir({ rota: urunRotasi, bitti: false });
+    await urun.seri(bekleyen.id, 3);
+    const acilan = await bilesen.emir({ rota: b, bitti: false });
+    await uretilmedi(acilan.id);
+    await besle(acilan.id, bekleyen.id);
+    assert.deepEqual(await oku(e.id), ['bilinmiyor', 'tamam', false], 'açık bileşen emri daha üretilmedi');
+
+    const p = await kapanisParcasi(23);
+    const yeniRota = await p.rota('B');
+    const f = await yayinaHazir(await emreKadar('P2', [p.parca]), { yeniRotaRevizyonuId: yeniRota });
+    let x = await ecnUygula(await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${f.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: f.surum }));
+    await p.emir({ rota: yeniRota });
+    const rotasiz = await p.emir({ rota: null, bitti: false });
+    await p.seri(rotasiz.id, 1);
+    assert.deepEqual(await oku(f.id), ['bilinmiyor', 'tamam', false], 'açık emre rota hâlâ yazılabilir');
+    await sahip.sorgu('UPDATE uretim_emri SET kaynak_rota_revizyonu_id = $2 WHERE id = $1', [rotasiz.id, yeniRota]);
+    // Pencere açıkken son engel kalkarsa gerekçeli istek olağan kapanıştır: "aşıldı" yazılmaz, imza doğrulandı der.
+    x = await tamam(onaylayan, 'POST', `${K}/emirler/${f.id}/kapat`, { gerekceyle: true, aciklama: 'ORN- gerekçe', surum: x.surum });
+    assert.deepEqual([x.gecmis.at(-1)?.ozet, x.gecmis.at(-1)?.imzaAnlami], ['Değişiklik emri kapandı', IMZA_ANLAMLARI.kapandi]);
+  });
+
   test('4944: seri geçerliliğinde sınırdan başlayan seri yeni revizyonla ve emri bitmiş olmalı; sınırın altındaki eski seri uyumludur', async () => {
     const p = await kapanisParcasi(3);
     const [a, b] = [await p.rota('A'), await p.rota('B')];
@@ -1478,8 +1522,11 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'seri', sonUrunMalzemeId: urun.parca, ilkSeri: 1 }, surum: e.surum });
     const oku = () => tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${e.id}`);
     const besle = (alt: number, ust: number) => sahip.sorgu("UPDATE uretim_emri SET besledigi_emir_id = $2, besledigi_dugum = '0.1' WHERE id = $1", [alt, ust]);
-    const stoktan = await urun.emir({ rota: urunRotasi });
+    const stoktan = await urun.emir({ rota: urunRotasi, bitti: false });
     const seri = await urun.seri(stoktan.id, 1);
+    assert.deepEqual([kosul(await oku(), 'uyumsuz_seri')[0], (await oku()).gerekceyleKapanir], ['bilinmiyor', false], 'son ürün emri açık: bileşen emri hâlâ bağlanabilir');
+    await sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 4 WHERE id = $1", [stoktan.id]);
+    assert.equal((await oku()).gerekceyleKapanir, true, 'stoktan gelen bileşenin revizyonu artık belli olamaz');
     assert.deepEqual([kosul(await oku(), 'uyumsuz_seri')[0], kosul(await oku(), 'yeni_revizyonla_uretim')[0]], ['bilinmiyor', 'bilinmiyor']);
     await besle((await bilesen.emir({ rota: a })).id, stoktan.id);
     assert.deepEqual(kosul(await oku(), 'uyumsuz_seri'), ['eksik', `Geçerliliğe uymayan seri var: ${stoktan.no}.`]);
@@ -1515,6 +1562,9 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     await besle(acilan.id, beklenen.id);
     await sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'bekliyor', baslama = NULL, bitis = NULL, saglam_adet = NULL WHERE uretim_emri_id = $1", [acilan.id]);
     assert.deepEqual(kosul(await oku(), 'uyumsuz_seri'), ['bilinmiyor', `Hangi revizyonla yapıldığı bilinmeyen seri var: ${beklenen.no}.`]);
+    assert.equal((await oku()).gerekceyleKapanir, false, 'bileşen emri sürüyor');
+    await sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [acilan.id]);
+    assert.equal((await oku()).gerekceyleKapanir, true, 'bileşen artık üretilmeyecek');
   });
 
   test('4944: NC değişikliğinde yayından önce yapılıp sonra markalanan seri eskidir; dağıtılan ana emrin serisi de denetlenir', async (t) => {
@@ -1537,6 +1587,26 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     await sahip.sorgu("UPDATE markalama_birimi SET durum = 'hurda' WHERE uretim_emri_id = $1", [oncekiIs.id]);
     await p.seri((await p.emir({ rota })).id, 2);
     assert.deepEqual(await oku(), [['tamam', null], 'tamam']);
+  });
+
+  test('4944 a: üretimi süren emrin serisi iş bitince belli olur; yönetici o arada gerekçeyle kapatamaz', async (t) => {
+    const { sahip } = ortam!;
+    const p = await kapanisParcasi(13);
+    const rota = await p.rota('A');
+    const onceki = ncProgramCozucusuKaydet(() => Promise.resolve([{ id: 910002, opNo: 10, ad: 'ORN_OP10.H', surum: 1, durum: 'onayli' as const }]));
+    t.after(() => { ncProgramCozucusuKaydet(onceki); });
+    const e = await yayinaHazir(await emreKadar('P2', [p.parca]), { yeniRotaRevizyonuId: null, ogeler: [{ tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: 910002 }] });
+    await ecnUygula(await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: e.surum }));
+    const oku = async () => { const x = await tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${e.id}`); return [kosul(x, 'uyumsuz_seri')[0], kosul(x, 'yeni_revizyonla_uretim')[0], x.gerekceyleKapanir]; };
+    await p.emir({ rota });
+    const suren = await p.emir({ rota, bitti: false });
+    await sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', bitis = NULL, saglam_adet = NULL WHERE uretim_emri_id = $1", [suren.id]);
+    await p.seri(suren.id, 1);
+    assert.deepEqual(await oku(), ['bilinmiyor', 'tamam', false]);
+    const x = await tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${e.id}`);
+    await kod(onaylayan, `${K}/emirler/${e.id}/kapat`, { gerekceyle: true, aciklama: 'ORN- gerekçe', surum: x.surum }, 409, /Kapanış koşullarının hepsi/);
+    await sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', bitis = now(), saglam_adet = 4 WHERE uretim_emri_id = $1", [suren.id]);
+    assert.equal((await oku())[0], 'tamam');
   });
 
   test('4944: çizim değişikliğinde emre sabitlenen çizim revizyonu; taslak çizimle üretim kanıtı olmaz; yeni parça numarasında yeni kartın üretimi', async () => {

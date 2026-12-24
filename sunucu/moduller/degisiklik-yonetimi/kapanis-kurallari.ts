@@ -12,6 +12,8 @@ export interface UretimIzi {
   emirNo: string;
   malzemeNo: number;
   bitti: boolean;
+  // Sürebilir: bitmedi, iptal ya da arşiv değil.
+  acik: boolean;
   // Partilere dağıtılmış ana emir: serisi onda kalabilir, üretim kanıtı partilerindendir.
   ustKayit: boolean;
   // Rota değişikliği bu emre geçirilebilir mi: açık ve bölünmemiş emir. Emre sabitlenen çizim hiçbir emirde değişmez (3755).
@@ -95,10 +97,13 @@ const isSonraMi = (e: UretimIzi, yayin: string): boolean | null => (e.sonBitenBa
 // Yayından önce markalanan seri eskidir. Sonra markalananda ölçü markalama değil işin anıdır: eski işin serisi geç markalanabilir.
 export const seriIsiSonraMi = (sonra: boolean, e: UretimIzi, yayin: string): boolean | null => (sonra ? isSonraMi(e, yayin) : false);
 
+// Son ürünün içine parçası girmiş olabilecek bileşen emirleri.
+export const uretilenBilesenler = (bilesenler: readonly UretimIzi[]): UretimIzi[] => bilesenler.filter((b) => b.sonBitenBaslama !== null && !b.yarimKaldi);
+
 // Son ürünün serisinde bütün kalemler: son ürünün kendi kalemi emrinden, bileşen kalemi son ürüne bağlı bileşen emrinden okunur. Hiç
 // üretilmemiş ya da yarım kalmış (iptal edilmiş) bileşen emrinden parça gelmemiştir, sayılmaz; hiç kalmazsa bileşen stoktandır ve revizyonu bilinmez.
 export function sonUrunHali(kalemler: readonly KanitKalemi[], e: UretimIzi, bilesenler: readonly UretimIzi[], markalamaSonra: boolean, yayin: string): RevizyonHali {
-  const uretilen = bilesenler.filter((b) => b.sonBitenBaslama !== null && !b.yarimKaldi);
+  const uretilen = uretilenBilesenler(bilesenler);
   return birlesikHal(kalemler.map((k): RevizyonHali => {
     const yeniId = k.yeniParca?.malzemeId ?? null;
     if (k.yeniParca !== null && e.malzemeNo === yeniId) return 'yeni';
@@ -192,10 +197,12 @@ export function emirSerisiUyumu(o: SeriOzeti, hal: RevizyonHali, beklenir: boole
 }
 
 // kilitli: serinin emri eski revizyonda ve bu artık değiştirilemez; koşul kendiliğinden tamamlanamaz, yönetici gerekçeyle aşabilir (DY-29).
-export function uyumsuzSeriKosulu(sonuclar: readonly { emirNo: string; sonuc: SeriSonucu; gecirilmedi?: Gecirilmedi; kilitli?: boolean }[]): KosulSonucu {
+// suruyor: serinin emri ya da bileşen emri açık; bilinmeyen revizyon iş bitince ya da emre yazılınca belli olabilir, beklenir.
+export function uyumsuzSeriKosulu(sonuclar: readonly { emirNo: string; sonuc: SeriSonucu; gecirilmedi?: Gecirilmedi; kilitli?: boolean; suruyor?: boolean }[]): KosulSonucu {
   const nolar = (s: SeriSonucu) => sonuclar.filter((x) => x.sonuc === s).map((x) => x.emirNo);
   const uyumsuz = nolar('uyumsuz');
   const bilinmeyen = nolar('bilinmiyor');
+  const beklenen = sonuclar.some((x) => x.sonuc === 'bilinmiyor' && x.suruyor === true);
   const bilinmeyenKaydi = `Hangi revizyonla yapıldığı bilinmeyen seri: ${emirListesi(bilinmeyen, KAYIT_EMIR_SINIRI)}`;
   if (uyumsuz.length > 0) {
     const eskide = (g: Gecirilmedi) => sonuclar.filter((x) => x.sonuc === 'uyumsuz' && x.gecirilmedi === g).map((x) => x.emirNo);
@@ -206,20 +213,22 @@ export function uyumsuzSeriKosulu(sonuclar: readonly { emirNo: string; sonuc: Se
     ].join('');
     return {
       durum: 'eksik', ayrinti: `Geçerliliğe uymayan seri var: ${emirListesi(uyumsuz)}.${yol}`,
-      asilabilir: sonuclar.every((x) => x.sonuc !== 'uyumsuz' || x.kilitli === true),
+      asilabilir: !beklenen && sonuclar.every((x) => x.sonuc !== 'uyumsuz' || x.kilitli === true),
       kayit: `Geçerliliğe uymayan seri: ${emirListesi(uyumsuz, KAYIT_EMIR_SINIRI)}${bilinmeyen.length > 0 ? `; ${bilinmeyenKaydi}` : ''}`,
     };
   }
-  if (bilinmeyen.length > 0) return { durum: 'bilinmiyor', ayrinti: `Hangi revizyonla yapıldığı bilinmeyen seri var: ${emirListesi(bilinmeyen)}.`, asilabilir: true, kayit: bilinmeyenKaydi };
+  if (bilinmeyen.length > 0) return { durum: 'bilinmiyor', ayrinti: `Hangi revizyonla yapıldığı bilinmeyen seri var: ${emirListesi(bilinmeyen)}.`, asilabilir: !beklenen, kayit: bilinmeyenKaydi };
   return { durum: 'tamam', ayrinti: null };
 }
 
 // DY-32: seri geçerliliğinde sınırdan başlayan sağlam bir seri yeni revizyonla ve emri bitmiş olmalı.
-export function seriUretimKosulu(gruplar: readonly { ozet: SeriOzeti; hal: RevizyonHali; bitti: boolean }[], ilkSeri: number): KosulSonucu {
+export function seriUretimKosulu(gruplar: readonly { ozet: SeriOzeti; hal: RevizyonHali; bitti: boolean; suruyor?: boolean }[], ilkSeri: number): KosulSonucu {
   const adaylar = gruplar.filter((g) => g.ozet.malzemeSayaci && (g.ozet.saglamEnBuyukSira ?? 0) >= ilkSeri);
   if (adaylar.some((g) => g.hal === 'yeni' && g.bitti)) return { durum: 'tamam', ayrinti: null };
   if (adaylar.some((g) => g.hal === 'yeni')) return { durum: 'eksik', ayrinti: 'Yeni revizyonlu serinin üretim emri bitmedi.' };
-  if (adaylar.some((g) => g.hal === 'bilinmiyor')) return { durum: 'bilinmiyor', ayrinti: 'Serilerin hangi revizyonla yapıldığı kayıtlı değil.', asilabilir: true };
+  if (adaylar.some((g) => g.hal === 'bilinmiyor')) {
+    return { durum: 'bilinmiyor', ayrinti: 'Serilerin hangi revizyonla yapıldığı kayıtlı değil.', asilabilir: !adaylar.some((g) => g.hal === 'bilinmiyor' && g.suruyor === true) };
+  }
   return { durum: 'eksik', ayrinti: `${ilkSeri} ve sonrası seri yeni revizyonla henüz markalanmadı.` };
 }
 
