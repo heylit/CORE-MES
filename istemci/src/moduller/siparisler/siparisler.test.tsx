@@ -3874,7 +3874,7 @@ describe('4612 a: siparişte proje', () => {
     await screen.findByText('Düzenle: SS-2026-0005');
     const kalem = screen.getByLabelText(/^Kalem 1 proje/) as HTMLSelectElement;
     expect(kalem.disabled).toBe(true);
-    expect(kalem.title).toBe('Üretim emrine bağlı; proje değişmez.');
+    expect(screen.getByText('Üretim emrine bağlı; proje değişmez.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     const govde = yazmalar(istekler)[0]?.govde as { satirlar: Record<string, unknown>[] };

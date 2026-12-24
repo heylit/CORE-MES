@@ -19,6 +19,7 @@ import type { SecilenFirma } from './FirmaSecici.tsx';
 import { BAGLI_METNI, BAGLI_ROZETI, BELIRSIZ_SAYI, KARSILAMA_YOLU_ADLARI, belirsizSayi, bosYap, bugun, girdiMetni, gunEkle, gunSayisi, paraBirimiSecenekleri, sayiGirdisi, sifirFiyat, tutarMetni } from './gorunum.ts';
 import { useKalemKlavyesi, useSatirYamasi } from './kalem-klavye.ts';
 import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
+import { KalemEki } from './KalemEki.tsx';
 import { KartArama } from './KartArama.tsx';
 import { TeslimTakvimi, ToplamRozeti, takvimAnahtari, takvimdeErkenGun, takvimKalemTermini, type TakvimDegeri } from './TeslimTakvimi.tsx';
 import { KART_ONAY_BEKLIYOR, KART_ONAY_IPUCU, type SecilenKart } from './MalzemeSecici.tsx';
@@ -396,6 +397,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
     adet: d.satirlar.length, kalemEkle: yeniSurum ? null : () => form.degistir({ satirlar: [...d.satirlar, bosSatir()] }),
     bosMu: (i) => { const s = d.satirlar[i]; return s === undefined || (s.kart === null && (s.kod ?? '').trim() === '' && s.miktar.trim() === ''); },
   });
+  const projeAdi = (deger: string) => (deger === 'yeni' ? 'Ayrı yeni proje' : projeler.find((p) => p.deger === deger)?.baslik ?? '—');
   const geri = siparis === null ? '/siparisler' : `/siparisler/${siparis.id}`;
   // Gün yazılınca tarih, tarih yazılınca gün hesaplanır; sipariş tarihi değişince tarih kalır, gün yeniden hesaplanır.
   const gunYaz = (metin: string) => {
@@ -495,6 +497,15 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
             {...(yeniSurum ? {} : { ekle: { metin: 'Kalem ekle', yap: klavye.ekle } })}
             sil={(i) => form.degistir({ satirlar: d.satirlar.filter((_, j) => j !== i) })}
             silinir={(s) => d.satirlar.length > 1 && !(yeniSurum || s.kilitli)}
+            altNot={(s) => (
+              <KalemEki
+                sigmazsa={[['kart', s.kart?.ad ?? ''], ['aciklama', s.aciklama]]}
+                notlar={yeniSurum ? [] : [
+                  ...(s.proje === '' ? [] : [`Proje: ${projeAdi(s.proje)}`]),
+                  ...(s.kilitli ? ['Üretim emrine bağlı; proje değişmez.'] : []),
+                ]}
+              />
+            )}
             ayrintiOzeti={(s) => [
               s.takvim.length > 0 && 'teslim takvimi',
               s.partiler.length > 0 && 'partiler',
@@ -530,7 +541,7 @@ function Form({ siparis, yeniSurum = false, odemeListeleri, kapat }: FormOzellik
                 case 'proje': return (
                   <Secim
                     etiket={`Kalem ${i + 1} proje`} bosSecenek="Aynı" disabled={d.firma === null || s.kilitli}
-                    title={s.kilitli ? 'Üretim emrine bağlı; proje değişmez.' : projeler.find((p) => p.deger === s.proje)?.baslik ?? (s.proje === 'yeni' ? 'Ayrı yeni proje' : 'Siparişin projesi')}
+                    title={s.proje === '' ? 'Siparişin projesi' : projeAdi(s.proje)}
                     secenekler={[{ deger: 'yeni', baslik: 'Ayrı yeni proje' }, ...projeler]}
                     value={s.proje}
                     onChange={(o) => satirDegistir(i, { proje: o.target.value })}

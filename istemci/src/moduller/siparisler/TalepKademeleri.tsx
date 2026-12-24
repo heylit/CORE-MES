@@ -12,6 +12,7 @@ import type { SecilenFirma } from './FirmaSecici.tsx';
 import { CubukHatasi, GonderimHatasi } from './GonderimHatasi.tsx';
 import { BELIRSIZ_SAYI, belirsizSayi, bosYap, girdiMetni, miktarMetni, paraBirimiSecenekleri, paraMetni, sayiGirdisi, tutarMetni } from './gorunum.ts';
 import { useKalemKlavyesi, useSatirYamasi } from './kalem-klavye.ts';
+import { KalemEki } from './KalemEki.tsx';
 import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { KartAciklamasi } from './KartAciklamasi.tsx';
@@ -181,6 +182,7 @@ function govdeKur(d: Degerler) {
 // Yeni teklifte sürüm yalnız bütün kalemler fiyatlıysa verilir; eksikte talep açılır, fiyat teklifin sayfasında girilir.
 const kalemFiyatlari = (d: Degerler): string[] => d.satirlar.map((s) => s.birimFiyat);
 const fiyatsizSayisi = (d: Degerler): number => d.satirlar.filter((s) => s.birimFiyat.trim() === '').length;
+const KARTSIZ = 'Kartsız kalem: siparişe dönüşmeden malzeme seçilir.';
 const kalemTutari = (s: SatirDegeri): number | null => {
   const f = Number(sayiGirdisi(s.birimFiyat)); const m = Number(sayiGirdisi(s.miktar));
   return s.birimFiyat.trim() === '' || s.miktar.trim() === '' || !Number.isFinite(f) || !Number.isFinite(m) ? null : f * m;
@@ -345,6 +347,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
   const birincil = verilmis ? `Sürüm ${String((teklif.sonSurumNo ?? 0) + 1)} olarak ver` : teklif !== null ? 'Talebi kaydet' : fiyatli ? 'Teklifi kaydet' : 'Talebi aç';
   const fiyatsiz = fiyatli ? fiyatsizSayisi(d) : 0;
   const tutarlar = d.satirlar.map(kalemTutari);
+  const projeAdi = (deger: string) => (deger === 'yeni' ? 'Ayrı yeni proje' : projeler.find((p) => p.deger === deger)?.baslik ?? '—');
   const toplam = tutarlar.some((t) => t === null) ? null : tutarlar.reduce<number>((a, t) => a + (t ?? 0), 0);
   const iskonto = Number(sayiGirdisi(d.iskontoOrani) || '0');
   const net = toplam === null || !Number.isFinite(iskonto) ? null : toplam * (1 - iskonto / 100);
@@ -407,6 +410,15 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
             ekle={{ metin: 'Kalem ekle', yap: klavye.ekle }}
             sil={(i) => form.degistir({ satirlar: d.satirlar.filter((_, j) => j !== i) })}
             silinir={() => d.satirlar.length > 1}
+            altNot={(s) => (
+              <KalemEki
+                sigmazsa={[['tanim', s.tanim], ['aciklama', s.kart?.aciklamalar.join(' · ') ?? '']]}
+                notlar={[
+                  ...(s.kart === null && s.tanim.trim() !== '' ? [KARTSIZ] : []),
+                  ...(s.proje === '' ? [] : [`Proje: ${projeAdi(s.proje)}`]),
+                ]}
+              />
+            )}
             hucre={(s, i, sutun) => {
               switch (sutun) {
                 case 'kod': return (
@@ -428,11 +440,11 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
                     {...(form.hata(`satirlar.${i}.tanim`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.tanim`) })}
                   />
                 );
-                case 'aciklama': return <KartAciklamasi kart={s.kart} kartsiz="Kartsız kalem: siparişe dönüşmeden malzeme seçilir." />;
+                case 'aciklama': return <KartAciklamasi kart={s.kart} kartsiz={KARTSIZ} />;
                 case 'proje': return (
                   <Secim
                     etiket={`Kalem ${i + 1} proje`} bosSecenek="Aynı" disabled={d.firma === null}
-                    title={projeler.find((p) => p.deger === s.proje)?.baslik ?? (s.proje === 'yeni' ? 'Ayrı yeni proje' : 'Teklifin projesi')}
+                    title={s.proje === '' ? 'Teklifin projesi' : projeAdi(s.proje)}
                     secenekler={[{ deger: 'yeni', baslik: 'Ayrı yeni proje' }, ...projeler]}
                     value={s.proje}
                     onChange={(o) => satirDegistir(i, { proje: o.target.value })}

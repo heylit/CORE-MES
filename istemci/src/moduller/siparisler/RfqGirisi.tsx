@@ -12,6 +12,7 @@ import type { SecilenFirma } from './FirmaSecici.tsx';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { BELIRSIZ_SAYI, belirsizSayi, bosYap, bugun, girdiMetni, paraBirimiSecenekleri, sayiGirdisi } from './gorunum.ts';
 import { useKalemKlavyesi, useSatirYamasi } from './kalem-klavye.ts';
+import { KalemEki } from './KalemEki.tsx';
 import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { type SecilenKart } from './MalzemeSecici.tsx';
@@ -227,6 +228,7 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
             ekle={{ metin: 'Kalem ekle', yap: klavye.ekle }}
             sil={(i) => form.degistir({ kalemler: d.kalemler.filter((_, j) => j !== i) })}
             silinir={() => d.kalemler.length > 1}
+            altNot={(k) => <KalemEki sigmazsa={[['tanim', k.tanim]]} notlar={k.kart === null || k.kart.aciklamalar.length === 0 ? [] : [k.kart.aciklamalar.join(' · ')]} />}
             hucre={(k, i, sutun) => {
               const sayi = (alan: 'miktar' | 'yillikAdet' | 'partiMiktari', etiket: string, yer: string, zorunlu = false) => (
                 <Girdi

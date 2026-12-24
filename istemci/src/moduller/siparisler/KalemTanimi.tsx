@@ -31,7 +31,7 @@ export function KalemTanimi({ etiket, tanim, tanimYaz, sec, kart, ilerle, hata }
         etiket={etiket}
         genis
         zorunlu={!karta}
-        placeholder={karta ? 'Boşsa malzeme adı yazılır' : 'Ad ya da tanım yazın'}
+        placeholder={karta ? 'Boşsa kart adı' : 'Ad ya da tanım'}
         metin={tanim}
         yaz={tanimYaz}
         secenekler={arama.secenekler}

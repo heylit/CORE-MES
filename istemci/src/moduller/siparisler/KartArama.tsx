@@ -26,7 +26,7 @@ export function KartArama({ etiket, deger, degistir, ilerle, hata }: Ozellikler)
       <AramaKutusu
         etiket={etiket}
         genis
-        placeholder="Ad yazın, listeden seçin"
+        placeholder="Adla ara"
         metin={metin}
         yaz={yazilanYaz}
         bayat={arama.bayat}
