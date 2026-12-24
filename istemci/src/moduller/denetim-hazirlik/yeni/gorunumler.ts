@@ -69,7 +69,7 @@ export const BOLUMLER: readonly { anahtar: Bolum; baslik: string; simge: SimgeAd
 
 // İç denetim bölümünün sekmeleri.
 export const IC_DENETIM_SEKMELERI: readonly { anahtar: GorunumKodu; baslik: string }[] = [
-  { anahtar: 'icy', baslik: 'Denetimler' }, { anahtar: 'soru', baslik: 'Soru listeleri' }, { anahtar: 'icd', baslik: 'Eski kayıt' },
+  { anahtar: 'icy', baslik: 'Yürütme' }, { anahtar: 'soru', baslik: 'Soru listeleri' }, { anahtar: 'icd', baslik: 'Eski kayıt' },
 ];
 
 // Program sekmeleri ve alt sekmeleri (prototip PTABS, SUBN). Sekmeye dönülünce son açılan alt görünüm açılır (prototip lastIn).
