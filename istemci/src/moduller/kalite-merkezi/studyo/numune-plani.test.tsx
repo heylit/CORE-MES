@@ -92,6 +92,18 @@ describe('Numune planı düzenleyicisi (3689-2, A)', () => {
     expect(s.yazmalar.find((y) => y.yol.endsWith('/numune-planlari/10'))?.govde).toMatchObject({ surum: 2, kurallar: [{ ne: 'ilk', kapi: false }] });
   });
 
+  it('4999: plan operasyonla bulunur ve operasyonla yazılır; numarasını başka operasyona bırakan plan ayrı ve salt okunur görünür', async () => {
+    // Rota yeniden dizilmiş: Op 20'nin planı sürüm 2; eski Op 10 planı rotadan çıkmış operasyonun (103), bugünkü Op 10'un planı yok.
+    const p0 = parca({ numunePlanlari: [{ opNo: 20, operasyonId: 102, surum: 2, kurallar: [ILK] }], bagsizNumunePlanlari: [{ opNo: 10, operasyonId: 103, surum: 4, kurallar: [{ ...ILK, kimlik: 'e1' }] }] });
+    const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek({}, p0));
+    const p = await opAc(/Op 10/);
+    expect(within(p).getByText(/Plan yok: rotadaki eski ilk parça seçimi geçerli/)).toBeTruthy();
+    expect(within(p).getByText('Rotada yok')).toBeTruthy();
+    fireEvent.change(within(p).getByLabelText('Şablon uygula'), { target: { value: 'ilk' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(s.yazmalar.find((x) => x.yol.endsWith('/numune-planlari/10'))?.govde).toMatchObject({ surum: null, operasyonId: 101 }); });
+  });
+
   it('eski planda ilk parça dışındaki kapı kaydı kapatır; kaldırılınca açılır', async () => {
     const p0 = parca({ numunePlanlari: [{ opNo: 10, surum: 2, kurallar: [{ kimlik: 'k9', ne: 'son', kim: ['kalite'], balonlar: 'hepsi', kapi: true }] }] });
     kmAc('resimler?parca=7', MUHENDIS, {}, secenek({}, p0));

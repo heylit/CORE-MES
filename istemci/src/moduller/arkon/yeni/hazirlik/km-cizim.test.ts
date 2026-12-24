@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { KmNumunePlani } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { etkinResimler, kmBagi, kmIlkParcaAcik, kmPlanBagsiz, kmPlaniBagli, kmPlanFarki, kmNumuneDurumu, kmNumuneKurallari, kmNumunePlani, kmPlani, kmResimDurumu, kmSahibi, kmAlimEtiketi, kmOtomatikKarari, kmTopluPlani, otoKaynakOku, otoKaynakYaz, otomatikKmNumunesi, type KmParcaVerisi } from './km-cizim.ts';
 
 // Kalite Merkezi resmi ve balonları (789, 795 a); değerler uydurmadır.
@@ -62,11 +63,15 @@ describe('Kalite Merkezi çizimi', () => {
   it('adıma bağlı grup varsa yalnız o grubun balonları gelir; yoksa resmin hepsi', () => {
     const b2 = { ...BALON, id: 8, no: 4 };
     const r = { balonlar: [BALON, b2], gruplar: [{ id: 1, ad: 'Ön yüz', balonlar: [4], operasyonlar: [{ operasyonId: 90, opNo: 20 }] }] };
-    expect(kmPlani(r, 20).map((m) => m.id)).toEqual([4]);
-    expect(kmPlani(r, 30).map((m) => m.id)).toEqual([3, 4]);
+    const op20 = { opNo: 20 };
+    expect(kmPlani(r, op20).map((m) => m.id)).toEqual([4]);
+    expect(kmPlani(r, { opNo: 30 }).map((m) => m.id)).toEqual([3, 4]);
     expect(kmPlani(r).map((m) => m.id)).toEqual([3, 4]);
-    expect(kmAlimEtiketi({ ...resim, ...r }, 20)).toBe('A · 1 balon · "Ön yüz" grubu');
-    expect(kmAlimEtiketi({ ...resim, ...r }, 30)).toBe('A · 2 balon · adıma göre ayırma yok');
+    // 4999: rota yeniden dizilmiş, açık emrin adımı eski numarasında (10); grup operasyonun kimliğiyle bulunur, numarası aynı başka operasyona geçmez.
+    expect(kmPlani(r, { operasyonId: 90, opNo: 10 }).map((m) => m.id)).toEqual([4]);
+    expect(kmPlani(r, { operasyonId: 91, opNo: 20 }).map((m) => m.id)).toEqual([3, 4]);
+    expect(kmAlimEtiketi({ ...resim, ...r }, op20)).toBe('A · 1 balon · "Ön yüz" grubu');
+    expect(kmAlimEtiketi({ ...resim, ...r }, { opNo: 30 })).toBe('A · 2 balon · adıma göre ayırma yok');
   });
   it('kaynak satırı okunur ve yazılır; bozuk kayıt kaynak sayılmaz', () => {
     const y = otoKaynakYaz({ otoKaynak: { depo: { kaynak: 'rota' } } }, 'plan', { kaynak: 'km', etiket: 'x' });
@@ -89,6 +94,7 @@ describe('Kalite Merkezi çizimi', () => {
     { kimlik: 'b', ne: 'her' as const, n: 25, kim: ['operator' as const, 'kalite' as const], balonlar: 'kritik' as const },
     { kimlik: 'c', ne: 'vardiya' as const, kim: ['operator' as const], balonlar: [3, 5] },
   ] };
+  const parca = (...numunePlanlari: KmNumunePlani[]) => ({ numunePlanlari });
   it('Kalite Merkezi kuralı paket numune kuralına çevrilir', () => {
     expect(kmNumuneKurallari(PLAN)).toEqual([
       { id: 'a', when: 'first', who: ['q'], items: 'all', gate: true },
@@ -103,8 +109,12 @@ describe('Kalite Merkezi çizimi', () => {
   });
   it('plan paketin operasyon numarasıyla bulunur; sürüm farkı "değişti" der', () => {
     const p = { malzemeNo: 5, tmi: { opNo: 20 }, kmNumune: { surum: 3 } };
-    expect(kmNumunePlani(p, [PLAN, { ...PLAN, opNo: 30 }])?.opNo).toBe(20);
-    expect(kmNumunePlani({ malzemeNo: 5, tmi: { opNo: 99 } }, [PLAN])).toBeNull();
+    expect(kmNumunePlani(p, parca(PLAN, { ...PLAN, opNo: 30 }))?.opNo).toBe(20);
+    expect(kmNumunePlani({ malzemeNo: 5, tmi: { opNo: 99 } }, parca(PLAN))).toBeNull();
+    // 4999: kimlikli pakette plan operasyonla bulunur; aynı numaralı başka operasyonun planı alınmaz.
+    const kimlikli = { malzemeNo: 5, tmi: { opNo: 20, operasyonId: 90 } };
+    expect(kmNumunePlani(kimlikli, parca({ ...PLAN, operasyonId: 91 }, { ...PLAN, operasyonId: 90, opNo: 10, surum: 7 }))?.surum).toBe(7);
+    expect(kmNumunePlani(kimlikli, parca({ ...PLAN, operasyonId: 91 }))).toBeNull();
     expect(kmNumuneDurumu(p, PLAN)).toBe('pakette');
     expect(kmNumuneDurumu(p, { ...PLAN, surum: 4 })).toBe('degisti');
     expect(kmNumuneDurumu({ malzemeNo: 5 }, PLAN)).toBe('bagsiz');
@@ -112,14 +122,14 @@ describe('Kalite Merkezi çizimi', () => {
   });
   it('otomatik numune planı: yalnız taslakta, bağsız ve kuralsız pakette, kuralı olan planla', () => {
     const t = { malzemeNo: 5, status: 'draft' as const, tmi: { opNo: 20 }, samp: [] };
-    expect(otomatikKmNumunesi(t, [PLAN])?.surum).toBe(3);
-    expect(otomatikKmNumunesi({ ...t, status: 'published' as const }, [PLAN])).toBeNull();
+    expect(otomatikKmNumunesi(t, parca(PLAN))?.surum).toBe(3);
+    expect(otomatikKmNumunesi({ ...t, status: 'published' as const }, parca(PLAN))).toBeNull();
     // 3689-2: plan değişince bağlı taslak kendiliğinden güncellenir; aynı sürümde dokunulmaz.
-    expect(otomatikKmNumunesi({ ...t, kmNumune: { surum: 1 } }, [PLAN])?.surum).toBe(3);
-    expect(otomatikKmNumunesi({ ...t, kmNumune: { surum: 3 } }, [PLAN])).toBeNull();
-    expect(otomatikKmNumunesi({ ...t, samp: [{ id: 'x', when: 'first', who: ['q'], items: 'all' }] as unknown as never[] }, [PLAN])).toBeNull();
-    expect(otomatikKmNumunesi({ ...t, malzemeNo: null }, [PLAN])).toBeNull();
-    expect(otomatikKmNumunesi(t, [{ ...PLAN, kurallar: [] }])).toBeNull();
+    expect(otomatikKmNumunesi({ ...t, kmNumune: { surum: 1 } }, parca(PLAN))?.surum).toBe(3);
+    expect(otomatikKmNumunesi({ ...t, kmNumune: { surum: 3 } }, parca(PLAN))).toBeNull();
+    expect(otomatikKmNumunesi({ ...t, samp: [{ id: 'x', when: 'first', who: ['q'], items: 'all' }] as unknown as never[] }, parca(PLAN))).toBeNull();
+    expect(otomatikKmNumunesi({ ...t, malzemeNo: null }, parca(PLAN))).toBeNull();
+    expect(otomatikKmNumunesi(t, parca({ ...PLAN, kurallar: [] }))).toBeNull();
   });
   it('R1 geçiş: kapılı ilk parça açık, kuralsız plan kapalı, kapısız planda karar rotada (null)', () => {
     const ilk = { kimlik: 'a', ne: 'ilk' as const, kim: ['kalite' as const], balonlar: 'hepsi' as const };

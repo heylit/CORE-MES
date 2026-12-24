@@ -72,8 +72,8 @@ const pfmea: KmPfmeaKaynagi = {
   ],
 };
 const proses = [
-  { opNo: 10, karakteristik: 'ORN- fırın sıcaklığı', spesifikasyon: null, olcum: null, numune: '1', siklik: null, tepki: null, zincirNo: 3 },
-  { opNo: 20, karakteristik: 'ORN- basınç', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: 77 },
+  { operasyonId: 101, kayitliOpNo: 10, opNo: 10, karakteristik: 'ORN- fırın sıcaklığı', spesifikasyon: null, olcum: null, numune: '1', siklik: null, tepki: null, zincirNo: 3 },
+  { operasyonId: 102, kayitliOpNo: 20, opNo: 20, karakteristik: 'ORN- basınç', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: 77 },
 ];
 
 describe('Kontrol planı PFMEA bağı (3970 a)', () => {
@@ -120,13 +120,13 @@ describe('Kontrol planı PFMEA bağı (3970 a)', () => {
   });
 
   it('proses taslağı kırpılır; boş metin null; adı boş satır gitmez; gövde yalnız alan bilinen resimde ya da satır varsa taşır', () => {
-    const t = [prosesTaslagi({ opNo: 10, karakteristik: '  ORN- tork ', numune: ' ', zincirNo: 3 }, 1), prosesTaslagi({ opNo: 20 }, 2)];
-    expect(prosesGovdesi(t)).toEqual([{ opNo: 10, karakteristik: 'ORN- tork', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: 3 }]);
+    const t = [prosesTaslagi({ operasyonId: 101, kayitliOpNo: 10, karakteristik: '  ORN- tork ', numune: ' ', zincirNo: 3 }, 1), prosesTaslagi({ operasyonId: 102, kayitliOpNo: 20 }, 2)];
+    expect(prosesGovdesi(t)).toEqual([{ operasyonId: 101, kayitliOpNo: 10, karakteristik: 'ORN- tork', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: 3 }]);
     const eski = resim();
     expect(kontrolGovdesi(eski, kontrolTaslagiKur(eski))).not.toHaveProperty('prosesKarakteristikleri');
     const yeni = resim({ prosesKarakteristikleri: proses });
     const taslak = kontrolTaslagiKur(yeni);
-    expect(kontrolGovdesi(yeni, taslak).prosesKarakteristikleri).toEqual(proses);
+    expect(kontrolGovdesi(yeni, taslak).prosesKarakteristikleri).toEqual(proses.map(({ opNo: _bugunku, ...kalan }) => kalan));
     expect(kontrolTaslagiDegisti(yeni, taslak)).toBe(false);
     expect(kontrolGovdesi(yeni, { ...taslak, proses: [] }).prosesKarakteristikleri).toEqual([]);
     expect(kontrolTaslagiDegisti(yeni, { ...taslak, proses: [] })).toBe(true);
@@ -142,7 +142,7 @@ describe('4181 b: PFMEA sırası', () => {
   it('operasyon, sonra zincir; operasyonu bilinmeyen sonda: önce zincirli, en son PFMEA\'da olmayan', () => {
     const plan = [
       satir('a', { zincirler: [1] }), satir('b', {}), satir('c', { zincirler: [3] }),
-      satir('d', { cesit: 'proses', proses: { opNo: 10, karakteristik: 'ORN', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: null } }),
+      satir('d', { cesit: 'proses', proses: { operasyonId: 101, kayitliOpNo: 10, opNo: 10, karakteristik: 'ORN', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: null } }),
       satir('e', { zincirler: [2] }), satir('f', { zincirler: [4] }),
     ];
     expect(pfmeaSirasi(plan, pf).map((s) => s.anahtar)).toEqual(['e', 'c', 'd', 'a', 'f', 'b']);
