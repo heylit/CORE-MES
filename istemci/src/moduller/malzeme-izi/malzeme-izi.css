@@ -3,6 +3,7 @@
 .tc-miz-baslik { margin: 0; font-size: var(--yazi-xl); }
 .tc-miz-alt { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-miz-mono { font-family: var(--font-mono); }
+.tc-miz-bag { color: var(--done); font-weight: 600; }
 .tc-miz-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .tc-miz-arac { max-inline-size: 32rem; }
 .tc-miz-eylemler { display: flex; flex-wrap: wrap; gap: var(--b-2); }

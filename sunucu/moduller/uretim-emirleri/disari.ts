@@ -1087,6 +1087,8 @@ export async function emirlerinBirlesmisKollari(db: Db, emirIdleri: readonly num
 export const emirlerinKatildigi = async (db: Db, emirIdleri: readonly number[]): Promise<Map<number, { emirId: number; opNo: number | null }>> =>
   new Map((await katildigiEmirler(db, emirIdleri)).map(({ id, ...k }) => [id, k]));
 export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle, emriStoktanOnceKilitle, ustleriyleStoktanOnceKilitle, ustleriPaylas } from './sorgular/ust-emir/sorgular.ts';
+// Stok lot izi: düşümü başka emirde kalan (bölünen, birleşen) parçanın emirleri. Yetki denetlemez.
+export { parcaninEmirleri } from './sorgular.ts';
 // 1868: adimUretimBilgisi ve emirDugumleri'nin toplu biçimi (stok Teslim al, istasyondaki her adım için tek okuma).
 export const { adimUretimBilgileri, emirlerinDugumleri, emirlerinAdimIstasyonlari, emirlerinTasinanGirdisi } = isEmri;
 

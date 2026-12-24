@@ -266,7 +266,8 @@ describe('Partiler ve sertifikalar', () => {
   it('malzeme ayrıntısı son partileri ve bağlı sertifikayı stok ucundan açılan bağlantıyla gösterir (#1013)', async () => {
     sunucuKur(DEPOCU, {
       'GET /stok/malzemeler/901': () => json(200, AYRINTI),
-      'GET /stok/malzemeler/901/son-partiler': () => json(200, { partiler: [
+      'GET /stok/malzemeler/901/son-partiler?sinir=50&uretilen=1': () => json(200, { partiler: [] } satisfies SonPartilerCevabi),
+      'GET /stok/malzemeler/901/son-partiler?sinir=50': () => json(200, { partiler: [
         { partiId: 12, lotNo: 'LT-000012', tedarikciPartiNo: 'TP-1', dokumNo: 'D-77', sertifikaNo: 'S-1', kayitZamani: '2026-10-13T09:00:00+03:00', belgeler: [{ id: 70, ad: 'Sertifika S-1 (HM-001)', tur: 'sertifika', harf: 'A', revKodu: '02' }] },
       ] } satisfies SonPartilerCevabi),
     });
@@ -279,11 +280,13 @@ describe('Partiler ve sertifikalar', () => {
   });
   it('partinin izi emirleri ve o emirlerin sevklerini müşteriyle gösterir; sevk yoksa uydurmaz (bulgu 40)', async () => {
     const iz = (sevkler: PartiIziCevabi['sevkler']) => () => json(200, {
-      parti: { id: 12, malzemeId: 901, lotNo: 'LT-000012' }, hareketler: [], emirler: [41], sevkler,
+      parti: { id: 12, malzemeId: 901, lotNo: 'LT-000012' }, hareketler: [], emirler: [41], sevkler, kartlar: [], ciktilar: [], sevkCikislari: [],
+      yapildigi: null, emirCiktilari: [], emirCiktilariKesildi: false, emirNolari: [{ id: 41, emirNo: 'UE-000041' }],
     } as unknown as PartiIziCevabi);
     sunucuKur(DEPOCU, {
       'GET /stok/malzemeler/901': () => json(200, AYRINTI),
-      'GET /stok/malzemeler/901/son-partiler': () => json(200, { partiler: [
+      'GET /stok/malzemeler/901/son-partiler?sinir=50&uretilen=1': () => json(200, { partiler: [] } satisfies SonPartilerCevabi),
+      'GET /stok/malzemeler/901/son-partiler?sinir=50': () => json(200, { partiler: [
         { partiId: 12, lotNo: 'LT-000012', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null, kayitZamani: '2026-10-13T09:00:00+03:00', belgeler: [] },
       ] } satisfies SonPartilerCevabi),
       'GET /stok/partiler/12/iz': iz([{ emirId: 41, isId: 7, kalemId: 7, gun: '2026-10-15', durum: 'tamamlandi', adet: '10', firmaId: 3, firmaAdi: 'Deneme Müşteri' }]),
@@ -295,23 +298,50 @@ describe('Partiler ve sertifikalar', () => {
     expect(within(satir).getByText('Teslim edildi')).toBeTruthy();
     expect(within(satir).getByText('10')).toBeTruthy();
     expect(within(satir).getByText('#7')).toBeTruthy();
-    const emirBaglari = within(pencere).getAllByRole('link', { name: '#41' });
-    expect(emirBaglari).toHaveLength(2);
-    for (const bag of emirBaglari) expect(bag.getAttribute('href')).toBe('/uretim-emirleri/41');
+    // Emir numarasıyla yazar; depocu emir sayfasını açamadığı için bağlantı değildir.
+    expect(within(pencere).getAllByText('UE-000041')).toHaveLength(2);
+    expect(within(pencere).queryByRole('link', { name: 'UE-000041' })).toBeNull();
   });
   it('partinin emirleri sevk edilmediyse iz penceresi bunu söyler', async () => {
     sunucuKur(DEPOCU, {
       'GET /stok/malzemeler/901': () => json(200, AYRINTI),
-      'GET /stok/malzemeler/901/son-partiler': () => json(200, { partiler: [
+      'GET /stok/malzemeler/901/son-partiler?sinir=50&uretilen=1': () => json(200, { partiler: [] } satisfies SonPartilerCevabi),
+      'GET /stok/malzemeler/901/son-partiler?sinir=50': () => json(200, { partiler: [
         { partiId: 12, lotNo: 'LT-000012', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null, kayitZamani: '2026-10-13T09:00:00+03:00', belgeler: [] },
       ] } satisfies SonPartilerCevabi),
-      'GET /stok/partiler/12/iz': () => json(200, { parti: { id: 12 }, hareketler: [], emirler: [], sevkler: [] } as unknown as PartiIziCevabi),
+      'GET /stok/partiler/12/iz': () => json(200, { parti: { id: 12 }, hareketler: [], emirler: [], sevkler: [], kartlar: [], ciktilar: [], sevkCikislari: [], yapildigi: null, emirCiktilari: [], emirCiktilariKesildi: false, emirNolari: [] } as unknown as PartiIziCevabi),
     });
     ac('/stok/malzemeler/901?bolum=partiler');
     fireEvent.click(await screen.findByRole('button', { name: 'İz' }));
     const pencere = await screen.findByRole('dialog', { name: 'LT-000012 izi' });
     expect(await within(pencere).findByText('Bu partinin emirleri için sevk yok.')).toBeTruthy();
     expect(within(pencere).getByText('Bu parti bir üretim emrine bağlı değil.')).toBeTruthy();
+  });
+  it('4927: mamulün üretilen partileri emriyle ayrı listede görünür; hiç parti yoksa sekme boş kalmaz', async () => {
+    sunucuKur(DEPOCU, {
+      'GET /stok/malzemeler/901': () => json(200, AYRINTI),
+      'GET /stok/malzemeler/901/son-partiler?sinir=50': () => json(200, { partiler: [] } satisfies SonPartilerCevabi),
+      'GET /stok/malzemeler/901/son-partiler?sinir=50&uretilen=1': () => json(200, { partiler: [false, true].map((geriAlindi, i) => (
+        { partiId: 40 + i, lotNo: `UP-00004${i}`, tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null, kayitZamani: '2026-10-13T09:00:00+03:00', belgeler: [], uretim: { emirId: 41, emirNo: 'UE-000041', geriAlindi } })) } satisfies SonPartilerCevabi),
+    });
+    ac('/stok/malzemeler/901?bolum=partiler');
+    const tablo = within(await screen.findByRole('table', { name: 'Üretilen partiler' }));
+    expect(tablo.getByText('UP-000040').closest('tr')!.textContent).toContain('UE-000041');
+    expect(tablo.getByText('UP-000041').closest('tr')!.textContent).toContain('Girişi geri alındı');
+    expect(tablo.getAllByRole('button', { name: 'İz' })).toHaveLength(2);
+    expect(screen.queryByRole('table', { name: 'Partiler ve sertifikalar' })).toBeNull();
+    cleanup();
+    // Başka modülün verdiği adres o lotun izini açar; kapatınca adresten düşer.
+    sunucuKur(DEPOCU, { 'GET /stok/malzemeler/901': () => json(200, AYRINTI), 'GET /stok/malzemeler/901/son-partiler': () => json(200, { partiler: [] } satisfies SonPartilerCevabi),
+      'GET /stok/partiler/77/iz': () => json(200, { parti: { id: 77, lotNo: 'LT-000077' }, hareketler: [], emirler: [], sevkler: [], kartlar: [], ciktilar: [], sevkCikislari: [], yapildigi: null, emirCiktilari: [], emirCiktilariKesildi: false, emirNolari: [] } as unknown as PartiIziCevabi) });
+    ac('/stok/malzemeler/901?bolum=partiler&iz=77');
+    const pencere = await screen.findByRole('dialog', { name: 'LT-000077 izi' });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    cleanup();
+    sunucuKur(DEPOCU, { 'GET /stok/malzemeler/901': () => json(200, AYRINTI), 'GET /stok/malzemeler/901/son-partiler': () => json(200, { partiler: [] } satisfies SonPartilerCevabi) });
+    ac('/stok/malzemeler/901?bolum=partiler');
+    expect(await screen.findByText('Bu malzemenin partisi yok.')).toBeTruthy();
   });
   it('134 a: red ve karar bekleyen bakiye rozetle görünür, taşı ve çıkış yalnız serbest satırda', async () => {
     const red = { ...BAKIYE, id: 13, konumId: 9, konumKod: 'C-01-01', kaliteDurumu: 'red' as const };

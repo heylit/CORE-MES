@@ -9,7 +9,7 @@ const ARAMA: MalzemeAramaCevabi = {
   satirlar: [{ id: 9, kod: 'HM-000009', ad: 'Deneme çubuk', tur: 'hammadde', birim: 'kg' }], toplam: 1, sayfa: 1, sayfaBoyu: 50,
 };
 const V360: Malzeme360Cevabi = {
-  kart: { id: 9, kod: 'HM-000009', ad: 'Deneme çubuk', tur: 'hammadde', birim: 'kg', onayDurumu: 'aktif' },
+  kart: { id: 9, kimlik: 'hm/9', kod: 'HM-000009', ad: 'Deneme çubuk', tur: 'hammadde', birim: 'kg', onayDurumu: 'aktif' },
   stok: { toplam: '880', serbest: '820', gruplar: [{ grup: 'kullanilabilir', miktar: '820' }, { grup: 'kalite', miktar: '60' }] },
   gelecek: [{ siparisNo: 'SA-000412', tarih: '2026-11-04', miktar: '700', birim: 'kg' }, { siparisNo: 'SA-000418', tarih: null, miktar: '500', birim: 'kg' }],
   partiler: [
@@ -25,11 +25,12 @@ const V360: Malzeme360Cevabi = {
 };
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
-function sunucuKur(v: Malzeme360Cevabi = V360) {
+function sunucuKur(v: Malzeme360Cevabi = V360, islemler: string[] = []) {
   const istekler: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     const yol = adres.replace('/api', '');
     istekler.push(yol);
+    if (yol === '/oturum') return json(200, { kullanici: { id: 5, ad: 'Deneme', islemler } });
     if (yol.startsWith('/malzeme-izi/malzemeler?')) return json(200, ARAMA);
     if (yol === '/malzeme-izi/malzemeler/9') return json(200, v);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Malzeme kartı bulunamadı.' });
@@ -70,7 +71,7 @@ describe('Malzeme 360 (kart 1296)', () => {
   });
 
   it('şerit stok grupları ve siparişte gelen toplamı; tarihsiz sipariş "Tarihsiz"; açık NCR partisi işaretli', async () => {
-    sunucuKur();
+    sunucuKur(V360, ['sayfa.stok']);
     ac('/malzeme-izi/9');
     expect(await screen.findByRole('heading', { name: 'Deneme çubuk' })).toBeTruthy();
     const serit = screen.getByRole('list', { name: 'Malzemenin hâli' });
@@ -79,7 +80,20 @@ describe('Malzeme 360 (kart 1296)', () => {
     expect(within(serit).getByText('Siparişte (gelecek)').closest('li')?.textContent).toContain('1.200 kg');
     expect(screen.getByText('Tarihsiz')).toBeTruthy();
     expect(within(screen.getByText('LT-000001').closest('tr')!).getByText('Açık NCR')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Stok/ }).getAttribute('href')).toBe('/stok/malzemeler/9');
+    expect((await screen.findByRole('link', { name: /Stok/ })).getAttribute('href')).toBe('/stok/malzemeler/9');
+  });
+
+  it('4927: lot Stok\'taki izine, düğme o malzemenin kartına götürür; yetkisi olmayanda ikisi de bağlantı değildir', async () => {
+    sunucuKur(V360, ['sayfa.stok', 'sayfa.malzemeler']);
+    ac('/malzeme-izi/9');
+    expect((await screen.findByRole('link', { name: 'LT-000002' })).getAttribute('href')).toBe('/stok/malzemeler/9?bolum=partiler&iz=2');
+    expect(document.querySelector('a[href^="/malzemeler"]')?.getAttribute('href')).toBe('/malzemeler/kart/hm%2F9');
+    cleanup();
+    sunucuKur(V360, ['sayfa.malzeme-izi']);
+    ac('/malzeme-izi/9');
+    expect(await screen.findByText('LT-000002')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'LT-000002' })).toBeNull();
+    expect(document.querySelector('a[href^="/malzemeler"], a[href^="/stok"]')).toBeNull();
   });
 
   it('farklı birimdeki sipariş satırları toplanmaz: her birim ayrı kutu, kartın birimi önce', async () => {
