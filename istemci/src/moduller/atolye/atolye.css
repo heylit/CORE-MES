@@ -38,13 +38,13 @@
   background: var(--panel-solid); border: 1px solid var(--edge2); border-radius: var(--yari-2); box-shadow: var(--shadow);
 }
 .tc-dugme.tc-atolye-sonuc {
-  display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; justify-content: stretch; text-align: left;
+  display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); justify-content: stretch; text-align: left;
   white-space: normal; font-weight: 600; border-color: transparent;
 }
-.tc-atolye-sonuc small { color: var(--muted); }
-/* Stoktaki yer: miktar ve parti alt satırda (parti etiketi uzun; dar ekranda üç sütun sığmaz). */
-.tc-dugme.tc-atolye-sonuc.tc-atolye-stok-sonuc { grid-template-columns: minmax(0, auto) minmax(0, 1fr); }
-.tc-atolye-stok-sonuc small { grid-column: 1 / -1; overflow-wrap: anywhere; }
+/* Yer, miktar ve parti alt satırdadır: parti etiketi uzundur, dar ekranda üç sütun sığmaz. */
+.tc-atolye-sonuc small { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
+/* Haritada yeri olmayan iş seçilemez ama satırı bir cevaptır (Fasonda): soluklaştırılmaz, yalnız düğme zemini kalkar. */
+.tc-dugme.tc-atolye-sonuc:disabled { opacity: 1; background: transparent; color: var(--muted); }
 
 /* Araç sütunu: sahnenin sağ üstünde, simge düğmeler; sığmazsa ikinci sütun. */
 .tc-atolye-arac {
@@ -291,6 +291,10 @@
   /* Dar ekranda öğe kartı sahnenin altındadır; liste yalnız sahnenin boyunca açılır, kartı örtmez. */
   .tc-atolye-ana > .tc-kuyruk { bottom: auto; max-height: calc(max(var(--kadran-enaz), var(--ekran-boy-62)) - var(--b-4)); }
   .tc-atolye-arama { width: calc(100% - var(--dokunma) * 2 - var(--b-5)); }
+  /* Açık sonuç listesi araç düğmelerinin üstünde ve sahne boyunca durur: dar kutuda metinler üst üste biniyordu. */
+  .tc-atolye-arama[data-acik="evet"] { z-index: calc(var(--z-ust) + 1); }
+  .tc-atolye-sonuclar { right: calc(var(--dokunma) * -2 - var(--b-1)); }
+  .tc-dugme.tc-atolye-sonuc { grid-template-columns: minmax(0, 1fr); }
   .tc-atolye-gosterge { padding: var(--pay-ince) var(--b-2); }
   .tc-atolye-duzen-govde { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .tc-atolye-duzen-plan { grid-column: 1; grid-row: 1; }
