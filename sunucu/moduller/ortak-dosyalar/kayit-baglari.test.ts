@@ -88,6 +88,9 @@ describe('kayıt olayları klasör açar (kart 3288-2; gerçek PostgreSQL, gerç
     assert.equal(await klasor('proje', p.id), null);
     kokYokSiparis = s.id;
     kokYokProje = p.id;
+    // Kök yokken düşen kayıt denenmemiştir: yönetici, kökü açmadan önce de kaç klasör bekleyeceğini görür (4972).
+    const m = (await app.inject({ method: 'GET', url: '/api/ortak-dosyalar/ayarlar/mevcut', headers: { cookie: cerez } })).json<MevcutCevabi>();
+    assert.deepEqual([m.kokVar, m.klasorsuz], [false, { firma: 1, siparis: 1, proje: 2 }]);
     await tamam('/ortak-dosyalar/ayarlar/kok-ac');
     await tamam(`/ortak-dosyalar/ayarlar/acilamayan/firma/${f.id}/yeniden-dene`);
     assert.equal((await klasor('firma', f.id))?.ad, ad);
