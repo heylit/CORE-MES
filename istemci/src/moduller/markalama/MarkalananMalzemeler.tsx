@@ -1,24 +1,28 @@
 import { useState } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import type { MarkalananMalzeme, MarkalananMalzemelerCevabi } from '#paylasilan/sozlesme/markalama.ts';
-import { AramaKutusu, Dugme, DurumKutusu, Kart, Rozet, Secim, Tablo, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { AramaKutusu, Dugme, DurumKutusu, Kart, Rozet, Secim, Tablo, useBildirim, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
 import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { csvIndir, type CsvDegeri } from '../../ortak/veri/csv.ts';
 import { DONEM_ADLARI, MARKALAMA_DONEMLERI, SEVK_DURUM_ADLARI, SEVK_SUZGECLERI, SEVK_DURUM_TONLARI, SEVK_SUZGEC_ADLARI, sevkOzeti } from './adlar.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
 const SAYFA_BOYU = 50;
+const AKTARMA_SAYFASI = 200;
+const yok = (m: string | null | undefined): string => (m == null || m === '' ? '—' : m);
+const gunu = (zaman: string): string => tarihMetni(tesisGunu(Date.parse(zaman)));
 
-function seriAraligi(m: MarkalananMalzeme): string {
-  return m.ilkSeri === m.sonSeri ? m.ilkSeri : `${m.ilkSeri} – ${m.sonSeri}`;
-}
 function toplam(m: MarkalananMalzeme): number {
   return m.sayilar.saglam + m.sayilar.red + m.sayilar.rework + m.sayilar.hurda;
 }
+const lotAdi = (l: MarkalananMalzeme['lotlar'][number]): string => l.lotNo ?? l.tedarikciPartiNo ?? l.dokumNo ?? 'Lotsuz';
+// Boş hücre nedenini söyler: emre çıkış yapılmamış ya da çıkan malzemenin lotu yok.
 function lotMetni(m: MarkalananMalzeme): string {
   const ilk = m.lotlar[0];
-  if (ilk === undefined) return '—';
-  const ad = ilk.lotNo ?? ilk.tedarikciPartiNo ?? ilk.dokumNo ?? '—';
+  if (ilk === undefined) return 'Çıkış yok';
+  const ad = lotAdi(ilk);
   return m.lotlar.length > 1 ? `${ad} +${String(m.lotlar.length - 1)}` : ad;
 }
 
@@ -40,12 +44,12 @@ const SUTUNLAR: readonly Sutun<MarkalananMalzeme>[] = [
       <span className="tc-mrk-yigin">
         <b className="mono tc-mrk-kirilmaz">{m.emirNo ?? `#${String(m.uretimEmriId)}`}</b>
         <span>{[m.malzemeKod ?? `#${String(m.malzemeId)}`, m.malzemeAd].filter(Boolean).join(' · ')}</span>
-        <span>Markalandı {tarihMetni(m.ilkZaman.slice(0, 10))}</span>
+        <span>{[m.revizyon === null ? null : `Rev ${m.revizyon}`, m.uretimLotlari.length === 0 ? null : `Lot ${m.uretimLotlari.join(', ')}`].filter(Boolean).join(' · ')}</span>
+        <span>{[`Markalandı ${gunu(m.ilkZaman)}`, ...m.yapanlar].join(' · ')}</span>
       </span>
     ),
-    csv: (m) => [m.emirNo ?? String(m.uretimEmriId), m.malzemeKod, m.malzemeAd].filter(Boolean).join(' '),
   },
-  { anahtar: 'sevk', baslik: 'Sevk', hucre: (m) => <SevkHucresi m={m} />, csv: (m) => sevkOzeti(m.sevkler)?.firma ?? '' },
+  { anahtar: 'sevk', baslik: 'Sevk', hucre: (m) => <SevkHucresi m={m} /> },
   {
     anahtar: 'seri', baslik: 'Seri aralığı', kartTamSatir: true,
     hucre: (m) => (
@@ -55,7 +59,6 @@ const SUTUNLAR: readonly Sutun<MarkalananMalzeme>[] = [
         {m.kesintili && <span>kesintili</span>}
       </span>
     ),
-    csv: seriAraligi,
   },
   {
     anahtar: 'adet', baslik: 'Adet', hizala: 'sag', kirilmaz: true,
@@ -63,9 +66,30 @@ const SUTUNLAR: readonly Sutun<MarkalananMalzeme>[] = [
       const sorun = [m.sayilar.red + m.sayilar.rework > 0 ? `${String(m.sayilar.red + m.sayilar.rework)} red` : null, m.sayilar.hurda > 0 ? `${String(m.sayilar.hurda)} hurda` : null].filter(Boolean);
       return <span className="tc-mrk-yigin"><b>{m.sayilar.saglam} / {toplam(m)}</b>{sorun.length > 0 && <span>{sorun.join(' · ')}</span>}</span>;
     },
-    csv: (m) => `${String(m.sayilar.saglam)}/${String(toplam(m))}`,
   },
   { anahtar: 'lot', baslik: 'Hammadde lotu', mono: true, hucre: lotMetni },
+];
+
+// Dışa aktarma şirketin takip listesinin alanlarını taşır; bilinmeyen alan "—" yazılır, boş bırakılmaz.
+const AKTARMA: readonly [string, (m: MarkalananMalzeme) => CsvDegeri][] = [
+  ['Emir no', (m) => m.emirNo ?? `#${String(m.uretimEmriId)}`],
+  ['Firma', (m) => yok([...new Set(m.sevkler.flatMap((x) => (x.firmaAdi === null ? [] : [x.firmaAdi])))].join(', '))],
+  ['Parça tanımı', (m) => yok(m.malzemeAd)],
+  ['Parça no', (m) => yok(m.malzemeKod)],
+  ['Revizyon', (m) => yok(m.revizyon)],
+  ['Kafile (üretim lotu)', (m) => yok(m.uretimLotlari.join(', '))],
+  ['İlk seri no', (m) => m.ilkSeri],
+  ['Son seri no', (m) => m.sonSeri],
+  ['Adet', toplam],
+  ['Sağlam', (m) => m.sayilar.saglam],
+  ['Red ve rework', (m) => m.sayilar.red + m.sayilar.rework],
+  ['Hurda', (m) => m.sayilar.hurda],
+  ['Sonraki numara', (m) => yok(m.sonrakiSeri)],
+  ['Başlama', (m) => gunu(m.ilkZaman)],
+  ['Bitiş', (m) => gunu(m.sonZaman)],
+  ['Yapan', (m) => yok(m.yapanlar.join(', '))],
+  ['Hammadde lotu', (m) => (m.lotlar.length === 0 ? 'Çıkış yok' : m.lotlar.map(lotAdi).join(', '))],
+  ['Açıklama', (m) => yok([m.kesintili ? 'Aralık kesintili' : null, ...m.aciklamalar].filter((x) => x !== null).join(' | '))],
 ];
 
 // Satırın altında: emrin bütün lotları ve sevkleri. Seriler tek tek "Serileri göster" ile alttaki seri listesinde açılır.
@@ -78,7 +102,7 @@ function Ayrinti({ m, serileriGoster }: { m: MarkalananMalzeme; serileriGoster: 
           <ul className="tc-mrk-liste">
             {m.lotlar.map((l, i) => (
               <li key={`${l.lotNo ?? ''}-${String(i)}`}>
-                <b className="mono">{l.lotNo ?? '—'}</b>
+                <b className="mono">{l.lotNo ?? 'Lotsuz'}</b>
                 <span className="tc-mrk-ipucu">{[l.malzemeKod, l.tedarikciPartiNo && `Tedarikçi parti ${l.tedarikciPartiNo}`, l.dokumNo && `Döküm ${l.dokumNo}`, l.miktar].filter(Boolean).join(' · ')}</span>
               </li>
             ))}
@@ -99,7 +123,16 @@ function Ayrinti({ m, serileriGoster }: { m: MarkalananMalzeme; serileriGoster: 
         )}
         {m.sevkler.length > 1 && <p className="tc-mrk-ipucu">Parçalar birden çok sevkiyata bölündü; hangi seri hangi sevkiyatta, tutulmaz.</p>}
       </section>
-      <p className="tc-mrk-ipucu">Markalama {zamanMetni(m.ilkZaman)} – {zamanMetni(m.sonZaman)}</p>
+      <section aria-label="Takip bilgileri">
+        <h3 className="tc-mrk-alt-baslik">Takip bilgileri</h3>
+        <dl className="tc-mrk-bilgi">
+          <dt>Sonraki numara</dt><dd className="mono">{yok(m.sonrakiSeri)}</dd>
+          <dt>Başlama</dt><dd>{zamanMetni(m.ilkZaman)}</dd>
+          <dt>Bitiş</dt><dd>{zamanMetni(m.sonZaman)}</dd>
+          <dt>Yapan</dt><dd>{yok(m.yapanlar.join(', '))}</dd>
+          <dt>Açıklama</dt><dd>{yok(m.aciklamalar.join(' · '))}</dd>
+        </dl>
+      </section>
       <div className="tc-mrk-eylemler">
         <Dugme simge="list" onClick={() => serileriGoster(m.uretimEmriId)}>Serileri göster</Dugme>
       </div>
@@ -121,8 +154,31 @@ export function MarkalananMalzemeler({ serileriGoster }: { serileriGoster: (emir
     queryFn: () => api.get<MarkalananMalzemelerCevabi>(`/markalama/markalanan-malzemeler?${q.toString()}`),
     placeholderData: keepPreviousData,
   });
+  const { bildir } = useBildirim();
+  // Süzülen satırların hepsi aktarılır, yalnız ekrandaki sayfa değil.
+  const aktar = useMutation({
+    mutationFn: async () => {
+      const hepsi: MarkalananMalzeme[] = [];
+      for (let s = 1; ; s += 1) {
+        const p = new URLSearchParams(q);
+        p.set('sayfa', String(s));
+        p.set('sayfaBoyu', String(AKTARMA_SAYFASI));
+        const c = await api.get<MarkalananMalzemelerCevabi>(`/markalama/markalanan-malzemeler?${p.toString()}`);
+        hepsi.push(...c.satirlar);
+        if (c.satirlar.length < AKTARMA_SAYFASI || hepsi.length >= (c.toplam ?? 0)) return { hepsi, sinirli: c.toplamSinirli === true };
+      }
+    },
+    onSuccess: ({ hepsi, sinirli }) => {
+      csvIndir('markalama-takip-listesi', AKTARMA.map(([ad]) => ad), hepsi.map((m) => AKTARMA.map(([, deger]) => deger(m))));
+      if (sinirli) bildir('uyari', `En yeni ${String(hepsi.length)} satır aktarıldı; eskileri için dönemi daraltın.`);
+    },
+    onError: (h) => bildir('hata', hataIletisi(h, 'Liste aktarılamadı')),
+  });
   return (
-    <Kart baslik="Markalanan malzemeler" simge="tag">
+    <Kart
+      baslik="Markalanan malzemeler" simge="tag"
+      sag={<Dugme simge="download" yukleniyor={aktar.isPending} disabled={(liste.data?.toplam ?? 0) === 0} onClick={() => aktar.mutate()}>Listeyi aktar</Dugme>}
+    >
       <div className="tc-mrk-satir">
         <AramaKutusu etiket="Emir ya da seri no" deger={metin} degistir={(d) => { metinYaz(d); sayfaYaz(1); }} />
         <Secim

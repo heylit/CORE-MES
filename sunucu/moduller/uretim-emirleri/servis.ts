@@ -669,11 +669,11 @@ async function adimGirisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri
 // Operasyona giren parça (seri verme denetimi): önceki adım varsa onun sağlamı, yoksa emirden giren. onayBekleyen: önceki adımda ilk parça
 // kararı bekleyen, henüz sağlam sayılmayan adet. hedef: emrin bu operasyondan beklediği adet. Emirde o operasyon yoksa null.
 export interface OperasyonGirisi { isEmriId: number; giren: number; ilkAdim: boolean; onayBekleyen: number; hedef: number }
-export async function operasyonGirisi(db: Db, emirId: number, opNo: number): Promise<OperasyonGirisi | null> {
+export async function operasyonGirisi(db: Db, emirId: number, isEmriId: number): Promise<OperasyonGirisi | null> {
   const emir = await sorgular.emirBul(db, emirId);
   if (emir === null) return null;
   const hepsi = await sorgular.isEmirleriGetir(db, [emirId]);
-  const adim = hepsi.find((i) => i.opNo === opNo && i.durum !== 'iptal');
+  const adim = hepsi.find((i) => i.id === isEmriId && i.durum !== 'iptal');
   if (adim === undefined) return null;
   const hedef = await emirdenGiren(db, emir, hepsi, adim);
   const oncekinden = adim.bagimlilik === 'bagimsiz' ? null : await adimaGiren(db, emirId, hepsi, adim);

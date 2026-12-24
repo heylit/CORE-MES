@@ -3386,7 +3386,7 @@ export function hurdaTabaniIhlali(
     const y = sonra.find((x) => x.opNo === t.opNo)?.hurda ?? 0;
     if (y >= t.adet || y >= o) continue;
     const seriler = t.seriler.slice(0, 5).join(', ') + (t.seriler.length > 5 ? ` ve ${String(t.seriler.length - 5)} seri daha` : '');
-    return `OP ${String(t.opNo)}: ${String(t.adet)} parça hatalı markalamadan hurdada (${seriler}); hurda bunun altına düşürülmez.`;
+    return `OP ${String(t.opNo)}: ${String(t.adet)} parça seri numarasıyla hurdada (${seriler}); hurda bunun altına düşürülmez.`;
   }
   return null;
 }

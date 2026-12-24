@@ -9,6 +9,8 @@ export const ICERIKLER = ['seri', 'sabit'] as const;
 export const SAYAC_KAPSAMLARI = ['malzeme', 'emir', 'yil'] as const;
 export const BIRIM_DURUMLARI = ['saglam', 'red', 'rework', 'hurda'] as const;
 export const BIRIM_OLAYLARI = ['markalandi', 'hatali_markalama', 'dogrulandi', 'red', 'rework', 'kabul', 'hurda'] as const;
+// Hurdaya ayrılan parça emre yazılamadıysa nedeni.
+export const HURDA_YAZILMAMA_NEDENLERI = ['emir-kapali', 'dagitilmis', 'kol', 'kilitli', 'smartes', 'yazilamiyor'] as const;
 // Birimin durumunu değiştiren komutlar; markalama ve doğrulama ayrı uçtur.
 export const DURUM_KOMUTLARI = ['red', 'rework', 'kabul', 'hurda'] as const;
 export const SABLON_PARCALARI = ['{PARCA}', '{EMIR}', '{YY}', '{YYYY}', '{WW}', '{MM}', '{DD}', '{SEQ:5}'] as const;
@@ -195,10 +197,34 @@ export const seriSiniriSemasi = z.object({
 
 export const dogrulaGovdesi = z.object({ tanimId: id, seriNo: metin(80) });
 
+// Hurda buradan girilmez: emrin hurdasıyla birlikte kendi ucundan yazılır.
 export const durumGovdesi = z.object({
-  komut: z.enum(DURUM_KOMUTLARI),
-  hurdaNedeniId: id.nullable().prefault(null),
+  komut: z.enum(['red', 'rework', 'kabul']),
   aciklama: metin(300).nullable().prefault(null),
+  ...beklenenSurum,
+});
+
+const adetSayisi = z.number().int().nonnegative().max(2147483647);
+const gorulenSayilar = z.strictObject({ saglam: adetSayisi.nullable(), hurda: adetSayisi.nullable() });
+const engelSemasi = z.strictObject({ isEmriId: id, metin: z.string() });
+// saglam: parça o operasyonda sağlam sayılmıştı (sağlam 1 azalır, hurda 1 artar). sayilmadi: yalnız hurda artar.
+export const HURDA_YAZMA_YOLLARI = ['saglam', 'sayilmadi'] as const;
+export const hurdaKontrolGovdesi = z.strictObject({ yol: z.enum(HURDA_YAZMA_YOLLARI), isEmriId: id, operatorId: id, hurdaNedeniId: id });
+export const birimHurdaGovdesi = z.strictObject({
+  hurdaNedeniId: id,
+  aciklama: metin(300).nullable().prefault(null),
+  hurda: z.discriminatedUnion('yol', [
+    // gorulen, lotlar, onaylanan: kontrol penceresinde görülenler; kayıtta farklıysa 409, hiçbir şey yazılmaz.
+    z.strictObject({
+      yol: z.enum(HURDA_YAZMA_YOLLARI), isEmriId: id, operatorId: id, gorulen: gorulenSayilar, lotlar: z.array(z.string()).max(10), onaylanan: z.array(engelSemasi).max(1000),
+    }),
+    // Hurda sayımı zaten yazılmış: birim operasyonun seriye bağlanmamış hurdasına bağlanır.
+    z.strictObject({ yol: z.literal('yazildi'), isEmriId: id }),
+    // Aynı parçanın başka markalama operasyonundaki numarası hurda: ikisi tek hurdadır.
+    z.strictObject({ yol: z.literal('oteki'), birimId: id }),
+    // Emre yazılamıyor; açıklama zorunlu.
+    z.strictObject({ yol: z.literal('yalniz-seri') }),
+  ]),
   ...beklenenSurum,
 });
 
@@ -227,11 +253,52 @@ export const olaySemasi = z.object({
   zaman: zamanSemasi,
 });
 
-// Emir no okunur ad içindir; emir silinmişse boş.
-export const birimAyrintisiCevabi = birimSemasi.extend({ emirNo: z.string().nullable(), olaylar: z.array(olaySemasi) });
+// Emir no okunur ad içindir; emir silinmişse boş. hurda: hurdanın emirdeki yeri; hurda değilse ya da eski kayıtta boş.
+export const birimAyrintisiCevabi = birimSemasi.extend({
+  emirNo: z.string().nullable(), olaylar: z.array(olaySemasi),
+  hurda: z.object({ opNo: z.number().int().nullable(), ayniSeriNo: z.string().nullable(), yazilmamaNedeni: z.enum(HURDA_YAZILMAMA_NEDENLERI).nullable() }).nullable(),
+});
+
+export const hurdaSecenekleriCevabi = z.strictObject({
+  operasyonlar: z.array(z.strictObject({
+    isEmriId: id, opNo: z.number().int(), ad: z.string(), saglam: adetSayisi.nullable(), hurda: adetSayisi.nullable(),
+    // Buraya hurda yazılamıyorsa nedeni; yine de yazılmış hurdaya bağlanabilir.
+    kilit: z.string().nullable(),
+    bagsizHurda: adetSayisi,
+    // Sayılardan kesin çıkıyorsa; yoksa kişi seçer.
+    onSecim: z.enum(HURDA_YAZMA_YOLLARI).nullable(),
+    operatorId: id.nullable(),
+  })),
+  // Markalama operasyonu; emirde yoksa ya da seçilemiyorsa boş.
+  secili: id.nullable(),
+  otekiler: z.array(z.strictObject({ birimId: id, seriNo: z.string(), opNo: z.number().int() })),
+  yalnizSeri: z.enum(HURDA_YAZILMAMA_NEDENLERI).nullable(),
+  sevkEdilen: z.string().nullable(),
+  kisiler: z.array(z.strictObject({ id, ad: z.string() })),
+});
+export const hurdaKontrolCevabi = z.strictObject({
+  // Emre yazılamıyorsa nedeni; yalnizSeri doluysa hiçbir operasyona yazılamıyordur.
+  ret: z.string().nullable(),
+  yalnizSeri: z.enum(HURDA_YAZILMAMA_NEDENLERI).nullable(),
+  gorulen: gorulenSayilar,
+  lotlar: z.array(z.string()),
+  engeller: z.array(engelSemasi),
+  uyarilar: z.array(z.string()),
+  yenidenAcilir: z.boolean(),
+  stok: z.array(z.strictObject({ malzeme: z.string(), birim: z.string(), fark: z.string() })),
+});
+export const birimHurdaCevabi = birimSemasi.extend({ uyarilar: z.array(z.string()) });
+export type HurdaYazilmamaNedeni = (typeof HURDA_YAZILMAMA_NEDENLERI)[number];
+export type HurdaYazmaYolu = (typeof HURDA_YAZMA_YOLLARI)[number];
+export type HurdaKontrolGirdisi = z.output<typeof hurdaKontrolGovdesi>;
+export type BirimHurdaGovdesi = z.output<typeof birimHurdaGovdesi>;
+export type HurdaSecenekleriCevabi = z.output<typeof hurdaSecenekleriCevabi>;
+export type HurdaKontrolCevabi = z.output<typeof hurdaKontrolCevabi>;
+export type BirimHurdaCevabi = z.output<typeof birimHurdaCevabi>;
 
 // uyari: hurda sayımının uyarısı (örneğin lotu kendiliğinden seçildi).
-export const markalaCevabi = birimSemasi.extend({ uyari: z.string().nullable() });
+// verilen: bu numarayla birlikte emrin bu operasyonunda verilen numara.
+export const markalaCevabi = birimSemasi.extend({ uyari: z.string().nullable(), verilen: z.number().int() });
 export type MarkalaCevabi = z.output<typeof markalaCevabi>;
 
 // Seri no parçası: numaranın herhangi bir yerinde geçen birimler, tam eşleşen önde.
@@ -241,7 +308,12 @@ export const birimSorgusu = z.object({
   tanimId: id.optional(),
   durum: z.enum(BIRIM_DURUMLARI).optional(),
 });
-export const birimlerCevabi = z.object({ birimler: z.array(birimSemasi) });
+// Bilinmeyen alan boştur: revizyon emrin sabitlenen teknik resmi, üretim lotu emrin hazırlanan lotudur (birden çoksa hangisi olduğu tutulmaz).
+export const birimlerCevabi = z.object({
+  birimler: z.array(birimSemasi.extend({
+    revizyon: z.string().nullable(), uretimLotlari: z.array(z.string()), markalayan: z.string().nullable(), aciklama: z.string().nullable(),
+  })),
+});
 
 // Özet bir tanımla sınırlanabilir (istasyon yalnız kendi işini sayar); verilmezse emrin bütün markaları.
 export const emirOzetiSorgusu = z.object({ tanimId: id.optional() });
@@ -300,8 +372,14 @@ export const markalananMalzemeSemasi = z.object({
   malzemeId: z.number().int(),
   malzemeKod: z.string().nullable(),
   malzemeAd: z.string().nullable(),
+  revizyon: z.string().nullable(),
+  uretimLotlari: z.array(z.string()),
   ilkSeri: z.string(),
   sonSeri: z.string(),
+  // Aralıktan sonraki numara; şablon sonradan değiştiyse boş.
+  sonrakiSeri: z.string().nullable(),
+  yapanlar: z.array(z.string()),
+  aciklamalar: z.array(z.string()),
   // Aynı parçayı iki emir aynı anda markaladıysa (sayaç malzeme başına) aralıkta öteki emrin numaraları da vardır.
   kesintili: z.boolean(),
   sayilar: z.object({ saglam: z.number().int(), red: z.number().int(), rework: z.number().int(), hurda: z.number().int() }),

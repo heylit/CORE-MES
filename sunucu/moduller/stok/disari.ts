@@ -124,6 +124,14 @@ export async function istasyonKonumlari(db: Db, istasyonIdler: readonly number[]
 }
 // Üretim emrine sarf olarak çıkan partiler (net: geri alınan düşülür). Parti izi emirden partiye okunur (DEP-25).
 export const emrinPartileri = (db: Db, uretimEmriId: number) => sorgular.emrinPartileri(db, uretimEmriId);
+// Markalama takip listesi: emirlerin üretim lotları ve net sarfın hammadde lotları. Yetki denetlemez.
+type HammaddeLotu = Omit<Awaited<ReturnType<typeof sorgular.emirlerinHammaddeLotlari>>[number], 'emirId'>;
+export async function emirlerinTakipLotlari(db: Db, emirIdler: readonly number[]): Promise<Map<number, { uretim: string[]; hammadde: HammaddeLotu[] }>> {
+  const m = new Map(emirIdler.map((id) => [id, { uretim: [] as string[], hammadde: [] as HammaddeLotu[] }]));
+  for (const x of await sorgular.emirlerinUretimLotNolari(db, emirIdler)) m.get(x.emirId)?.uretim.push(x.lotNo);
+  for (const { emirId, ...x } of await sorgular.emirlerinHammaddeLotlari(db, emirIdler)) m.get(emirId)?.hammadde.push(x);
+  return m;
+}
 // Proje maliyeti: emirlere verilmiş net sarf, emir ve malzeme başına (geri alınan düşülür) ve ilk sarf zamanı (ISO; sarf çıkışı yoksa null). Yetki denetlemez.
 // 335: Logo'ya gidecek emir başına sarf ve üretimden giriş fişinin satırları (malzeme, stok kodu, birim, net miktar; düzeltme düşülmüş).
 // Sarf, emre bağlı üretime sarf ve fire çıkışıdır (elle yollar dahil); hurda, sarfın içindeki fire payıdır (girdi biriminde). Salt okur.
@@ -706,3 +714,5 @@ export const istasyonlaraYoldaki = (db: Db, istasyonIdleri: readonly number[]): 
   (istasyonIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlaraYoldaki(db, istasyonIdleri));
 export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number[]): Promise<sorgular.IstasyondanCikanTeslim[]> =>
   (emirIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlardanEmirTeslimleri(db, emirIdleri));
+// 4961: üretim girişi tablosunun yazması; seri numarasıyla hurdaya ayrılan parça da bu yoldan yazılır. Uç yetkisini çağıran arar.
+export { uretimGirisiniKaydet, uretimGirisiniKontrolEt } from './servis/uretim-girisi-yaz.ts';

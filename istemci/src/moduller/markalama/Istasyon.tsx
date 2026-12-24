@@ -17,7 +17,7 @@ import { BIRIM_DURUMLARI, DURUM_ADLARI, DURUM_TONLARI, YONTEM_ADLARI } from './a
 import { anahtarlar } from './anahtarlar.ts';
 import { EmirArama, OperasyonListesi } from './IsSecimi.tsx';
 import { IS_TANIMI_YOK_ILETISI } from './TerminalMarkalama.ts';
-import { SeriSiniriSeridi, useMarkalamaSorulari, type MarkalamaIstegi } from './MarkalamaSorulari.tsx';
+import { SeriSiniriSeridi, sonNumaraIletisi, useMarkalamaSorulari, type MarkalamaIstegi } from './MarkalamaSorulari.tsx';
 import { ModelPaneli } from './ModelPaneli.tsx';
 import { yaziOlculeri } from './taslak.ts';
 import './markalama.css';
@@ -39,6 +39,7 @@ function Calisma({ tanim, emirId, istasyonId, yazabilir }: {
   const { bildir, kaldir } = useBildirim();
   // Art arda markalamada eski bildirimler birikip soruyu ve düğmeleri örtmesin: yalnız son numaranınki durur.
   const sonBildirim = useRef<number | null>(null);
+  const bildirimiKaldir = () => { if (sonBildirim.current !== null) kaldir(sonBildirim.current); sonBildirim.current = null; };
   const [son, sonYaz] = useState<MarkalamaBirimi | null>(null);
   const onizleme = useQuery({
     queryKey: anahtarlar.onizleme(tanim.id, emirId),
@@ -79,14 +80,14 @@ function Calisma({ tanim, emirId, istasyonId, yazabilir }: {
   const sorular = useMarkalamaSorulari({
     gonder: (istek) => {
       hataYaz(null);
-      if (sonBildirim.current !== null) kaldir(sonBildirim.current);
       return markala.mutateAsync(istek);
     },
     siradaki,
+    acilirken: bildirimiKaldir,
     basarili: (b) => {
       sonYaz(b);
-      sonBildirim.current = bildir(b.durum === 'hurda' ? 'bilgi' : 'tamam', b.durum === 'hurda' ? `${b.seriNo} hatalı, emrin hurdasına yazıldı` : `${b.seriNo} markalandı`);
-      if (b.uyari !== null) bildir('uyari', b.uyari);
+      bildirimiKaldir();
+      sonBildirim.current = bildir(b.uyari !== null ? 'uyari' : b.durum === 'hurda' ? 'bilgi' : 'tamam', sonNumaraIletisi(b));
     },
     hata: hataYaz,
   });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType, type FormEvent } from 'react';
 import { Dugme, Qr, Simge } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import { IS_TANIMI_YOK_ILETISI, SeriSiniriSeridi, tanimOzeti, useMarkalamaSorulari, useTerminalMarkalama, type TerminalMarkalamaIsi } from '../../../markalama/disari.ts';
+import { IS_TANIMI_YOK_ILETISI, SeriSiniriSeridi, sonNumaraIletisi, tanimOzeti, useMarkalamaSorulari, useTerminalMarkalama, type TerminalMarkalamaIsi } from '../../../markalama/disari.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { sayimKartAlani } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
 import { YOK, sayi } from '../cekirdek/bicim.ts';
@@ -42,6 +42,8 @@ export interface PanelArayuzu {
   // Sunucunun zaten yazdığı sayım: ekran değişir, sayım kaydı gönderilmez.
   sunucuSaydi(f: IsDegisikligi): void;
   soyle(metin: string, ton: Ton): void;
+  // Panelin tek yenilenen bildirimi: yenisi eskisinin yerine geçer, null kaldırır.
+  sonIleti(metin: string | null, ton?: Ton): void;
   okut(o: { baslik: string; ipucu?: string; okundu: (kod: string) => void }): void;
 }
 export interface PanelOzellikleri { api: PanelArayuzu; kurallar?: IsKurallari | null }
@@ -191,10 +193,11 @@ export function MarkaPaneli({ api }: PanelOzellikleri) {
     basarili: (b) => {
       const ok = b.durum !== 'hurda';
       bip(ok ? 'ok' : 'nok');
-      api.soyle((ok ? 'Markalandı · ' : 'Hatalı markalama · hurda · ') + b.seriNo + (b.uyari === null ? '' : ' · ' + b.uyari), ok ? 'run' : 'stop');
+      api.sonIleti(sonNumaraIletisi(b), ok ? 'run' : 'hold');
       if (ok) api.sessiz((x) => ({ good: x.good + 1 })); else api.sunucuSaydi((x) => ({ scrap: x.scrap + 1 }));
     },
     hata: (h) => { bip('nok'); api.soyle(hataIletisi(h, 'Seri verilemedi.'), 'stop'); },
+    acilirken: () => api.sonIleti(null),
   });
   if (is === null) return <div className="tc-ay2-panel tc-ay2-marka"><p className="tc-ay2-soluk">Bu iş CORE emrine bağlı değil; seri verilmez.</p></div>;
   if (m.okunuyor) return <div className="tc-ay2-panel tc-ay2-marka"><p className="tc-ay2-soluk">Markalama bilgisi okunuyor…</p></div>;
