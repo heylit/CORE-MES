@@ -7,6 +7,8 @@ import { statuListesi } from './servis.ts';
 // Stok üretim sayımında adımın statüsünü ve çıktı kartını bunlarla çözer; stok bu modülü ithal edemez, bağı sunucu/kablolama.ts kurar.
 export { adimCiktisi, adimStatusu, emirAdimininRotaNumarasi, sayimCozumunuHazirla } from './servis.ts';
 export type { EmirAdimiRotada } from './kurallar.ts';
+// 4967 RT-1: süreçteki malzeme ve statülerin rota adımı; stok karşılaştırma tablosu okur, bağı kablolama kurar. Emir miktarı yalnız emir okuyana.
+export { statuluKarsilastirmaKaynagi } from './servis.ts';
 // Patlamış rota önizlemesinin ara hal çözücüsü (2610 a); bağı kablolama.ts kurar, yazmaz, yetki denetlemez.
 export { adimAraHalleri } from './servis.ts';
 // Rota OP numaralarını yeniden dizince adım bağları adımı izler (3252 b); bağı kablolama.ts kurar.
