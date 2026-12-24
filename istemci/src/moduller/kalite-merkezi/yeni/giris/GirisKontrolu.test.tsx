@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmGirisAyrintisi, KmGirisBekleyenCevabi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { kmAc, MUAYENECI, MUHENDIS, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
+import { kmAc, kmAdresi, MUAYENECI, MUHENDIS, type TestKayitlari, type TestKullanicisi } from '../test-ortak.tsx';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
@@ -203,6 +203,9 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Kabul/ }));
     expect(screen.queryByText(/uygun değil işaretli/)).toBeNull();
     fireEvent.click(within(screen.getByRole('group', { name: 'İrsaliye ve sipariş uyumlu' })).getByRole('button', { name: 'Uygun değil' }));
+    // 4877: Kabul seçiliyken "Uygun değil" denirse seçim kalkar; kişi bilerek yeniden seçer.
+    expect(screen.getByRole('button', { name: /^Kabul/ }).getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: /^Kabul/ }));
     expect(screen.getByText(/1 madde uygun değil işaretli; yine de kabul yazılabilir/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: "GKK'yı kaydet" }));
     expect(screen.getByRole('dialog', { name: "GKK'yı kaydet" })).toBeTruthy();
@@ -508,13 +511,16 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     expect(document.querySelector('dl[aria-label="İade bilgisi"]')).toBeNull();
   });
 
-  it('Bugün: bekleyen satırın GKK düğmesi ve kısayol GKK sayfasına gider; Tümü listeyi açar', async () => {
+  it('Bugün: bekleyen satırın GKK formu listeden ayrılmadan pencerede açılır', async () => {
     ac(MUHENDIS, '', [GKK]);
     const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
     expect(within(bolum).getByText('Sertifika yok')).toBeTruthy();
     fireEvent.click(within(bolum).getByRole('button', { name: 'GKK yap' }));
     expect(await screen.findByRole('button', { name: "GKK'yı kaydet" })).toBeTruthy();
-    expect(screen.getByText('LT-000123')).toBeTruthy();
+    const pencere = screen.getByRole('dialog', { name: 'Giriş kontrolü · MK-0001' });
+    expect(within(pencere).getByText('LT-000123')).toBeTruthy();
+    expect(within(pencere).queryByRole('button', { name: 'Listeye dön' })).toBeNull();
+    expect(kmAdresi()).toBe('/kalite-merkezi');
   });
 
   it('onay yetkisi olmayan kişide liste istenmez; kısayol bugünkü boş giriş muayenesini açar', async () => {

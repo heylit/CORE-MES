@@ -94,3 +94,8 @@ button.tc-km1-olcu-satir:focus-visible { outline: var(--cizgi-orta) solid var(--
 .tc-km1-olc, .tc-km1-olc > section { display: flex; flex-direction: column; min-height: 0; }
 .tc-km1-olc { height: 100%; }
 .tc-km1-olc > section, .tc-km1-olc > section > :last-child { flex: 1; }
+/* 4877 D2: karar panelinde önceki işin sonucu üstte, kararın etkisi düğmenin yanında. */
+.tc-km1-son { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); padding-bottom: var(--b-3); border-bottom: var(--cizgi-ince) solid var(--edge); min-width: 0; }
+.tc-km1-son > span:not(.tc-rozet) { flex: 1 1 calc(var(--dokunma) * 4); min-width: 0; overflow-wrap: anywhere; }
+.tc-km1-panel-alt-metin { flex: 1 1 calc(var(--dokunma) * 5); align-self: center; margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-km1-panel .tc-km-gkk-kagit { max-width: none; padding: 0; border: 0; }

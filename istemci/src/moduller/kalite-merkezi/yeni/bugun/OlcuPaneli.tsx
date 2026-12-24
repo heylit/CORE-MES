@@ -4,6 +4,7 @@ import { CokSatir, DurumKutusu, Dugme, OnayPenceresi, Pencere } from '../../../.
 import type { KmOlcumGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { KaliteFormu } from '../../studyo/KaliteFormu.tsx';
 import { OlcuSatirlari, useOlcuYazimi } from './OlcuSatirlari.tsx';
+import { SonIs, useAcilisKilidi } from '../is-akisi.tsx';
 import type { IsKarari, KararDurumu } from './olcum-kurallari.ts';
 
 export interface OlcuPaneliOzellikleri {
@@ -25,6 +26,7 @@ export interface OlcuPaneliOzellikleri {
 
 // 4877: bekleyen ölçüm ve ilk parça aynı panelde açılır: ölçülen değerler, eksik kalanlar ve karar tek yerdedir.
 export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kararlar, etki, karar, yaziliyor, olc, kapat }: OlcuPaneliOzellikleri) {
+  const kilitli = useAcilisKilidi();
   const [gerekce, gerekceYaz] = useState('');
   const [eksik, eksikYaz] = useState(0);
   const [olcuyor, olcuyorYaz] = useState(false);
@@ -57,13 +59,14 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
             {giris.engel !== null && kararlar.dugmeler.length > 0 && <p className="tc-km1-panel-engel" role="status">{giris.engel}</p>}
             {olc !== null && <Dugme tur={olcBirincil ? 'birincil' : 'ikincil'} simge="ruler" disabled={yaziliyor !== null} onClick={giris.baslat}>Ölç</Dugme>}
             {kararlar.dugmeler.map((k) => (
-              <Dugme key={k.karar} tur={k.karar === 'ret' ? 'tehlike' : olcBirincil ? 'ikincil' : 'birincil'} yukleniyor={yaziliyor === k.karar} disabled={yaziliyor !== null || giris.engel !== null}
+              <Dugme key={k.karar} tur={k.karar === 'ret' ? 'tehlike' : olcBirincil ? 'ikincil' : 'birincil'} yukleniyor={yaziliyor === k.karar} disabled={yaziliyor !== null || giris.engel !== null || kilitli}
                 onClick={() => { ver(k); }}>{k.etiket}</Dugme>
             ))}
           </>
         )}
       >
         <div className="tc-km1-panel" ref={govde}>
+          <SonIs yazildi={giris.engel !== null || gerekce.trim() !== ''} />
           {bilgi}
           {hazir && kararlar.not !== null && <p className="tc-km1-panel-not" role="status">{kararlar.not}</p>}
           {hazir

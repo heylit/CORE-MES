@@ -7,13 +7,15 @@ import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../../ortak/veri/i
 import { MuayeneBelgeleri, useMuayeneBelgeleri } from '../../../uretim-emirleri/disari.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import { YOK, zamanKisa } from '../bicim.ts';
+import { SonIs, useAcilisKilidi, useKapatmaSorusu, type PanelAkisi } from '../is-akisi.tsx';
 import { muayeneOnayIhlali } from './ortak.ts';
 
 const sayi = (m: string): number => (m.trim() === '' ? 0 : Number(m));
 
 // 3809: kaynağında muayene onayı. Kalite zorunlu belgeleri yükler, sağlam ve red adedini girer, onaylar; adım kapanır ve 3708 kuralı
 // yürür (sonraki adım fasonsa aktarım, değilse dönüş muayenenin sağlamıyla sınırlı). Onay bir kez verilir.
-export function KaynaktaMuayene({ satir, kapat }: { satir: KmKaynaktaMuayeneSatiri; kapat: () => void }) {
+export function KaynaktaMuayene({ satir, kapat, bitti }: { satir: KmKaynaktaMuayeneSatiri; kapat: () => void; bitti?: PanelAkisi['bitti'] }) {
+  const kilitli = useAcilisKilidi();
   const istemci = useQueryClient();
   const formKimligi = useId();
   const [saglam, saglamYaz] = useState('');
@@ -27,28 +29,30 @@ export function KaynaktaMuayene({ satir, kapat }: { satir: KmKaynaktaMuayeneSati
   const onayla = useMutation({
     mutationFn: (g: KmKaynaktaMuayeneOnayGovdesi) => tekrarKorumaliGonder(
       (d) => api.post<{ uretimEmriId: number }>(`/kalite-merkezi/kaynakta-muayene/${String(satir.muayeneIsEmriId)}/onay`, g, d), { istekKimligi: kimlik }),
-    onSuccess: async () => {
+    onSuccess: async (_c, g) => {
       kimlikYaz(yeniIstekKimligi());
+      if (bitti !== undefined) { await bitti({ ileti: `${satir.emirNo} · Op ${String(satir.opNo)}: ${String(g.saglam)} sağlam, ${String(g.red)} red` }); return; }
       await istemci.invalidateQueries({ queryKey: GIRIS_ANAHTARI });
       kapat();
     },
   });
   const ozetId = `${formKimligi}-ozet`;
-  const kapali = ihlal !== null || belgeler.isPending;
+  const kapali = ihlal !== null || belgeler.isPending || kilitli;
+  const yazildi = saglam.trim() !== '' || red.trim() !== '';
+  const cikis = useKapatmaSorusu(yazildi, kapat);
   return (
+    <>
     <Pencere
-      acik tur="yan" kapat={() => { if (!onayla.isPending) kapat(); }}
-      baslik={`Kaynağında muayene · ${satir.emirNo} · OP ${String(satir.opNo)}`}
+      acik tur="yan" kapat={() => { if (!onayla.isPending) cikis.kapat(); }}
+      baslik={`Kaynağında muayene · ${satir.emirNo} · Op ${String(satir.opNo)}`}
       alt={(
-        <>
-          <Dugme onClick={kapat} disabled={onayla.isPending}>Vazgeç</Dugme>
-          <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={onayla.isPending} disabled={kapali} aria-describedby={ozetId}>
-            Muayeneyi onayla
-          </Dugme>
-        </>
+        <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={onayla.isPending} disabled={kapali} aria-describedby={ozetId}>
+          Muayeneyi onayla
+        </Dugme>
       )}
     >
       <div className="tc-km-gkk-alanlar">
+        <SonIs yazildi={yazildi} />
         <dl className="tc-km-gkk-bilgi">
           <div><dt>Parça</dt><dd><b>{satir.parcaNo}</b> {satir.parcaAd}</dd></div>
           <div><dt>Firma</dt><dd>{satir.firmaAdi ?? YOK}</dd></div>
@@ -72,5 +76,7 @@ export function KaynaktaMuayene({ satir, kapat }: { satir: KmKaynaktaMuayeneSati
         </form>
       </div>
     </Pencere>
+    {cikis.soru}
+    </>
   );
 }

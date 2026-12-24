@@ -97,7 +97,7 @@ describe('bekleyen ölçüm satırı', () => {
     expect(await p.findByText('10,01')).toBeTruthy();
     v.karar = () => { s.yazmalar.push({ yol: 'karar', govde: null }); v.isler = []; return json(200, { numune: {} }); };
     fireEvent.click(p.getByRole('button', { name: 'Onayla' }));
-    expect(await screen.findByText('ORN-UE-0007 · Op 20: Numune onaylandı')).toBeTruthy();
+    expect(await screen.findByText('ORN-UE-0007 · Op 20: Numune onaylandı. Burada bitirilecek başka iş kalmadı.')).toBeTruthy();
     const istek = s.fetch.mock.calls.find(([a]) => String(a).endsWith('/studyo/numuneler/41/karar'))![1] as RequestInit;
     expect(JSON.parse(String(istek.body))).toEqual({ karar: 'onay', sonOlcumId: 90 });
     await waitFor(() => { expect(screen.queryByText('ORN-UE-0007 · Op 20')).toBeNull(); });
