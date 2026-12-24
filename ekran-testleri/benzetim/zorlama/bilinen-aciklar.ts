@@ -20,5 +20,6 @@ export const BILINEN_ACIKLAR: readonly BilinenAcik[] = [
   { kart: 4980, kural: 'K6', yer: /, lot /, islemler: [['hatali-ayir', 'kismi-fason', 'emir-bol']], ne: 'bölünen işin payı satırda yanlış yazılıyor' },
 ];
 
-export const bilinenAcik = (i: Pick<Ihlal, 'kural' | 'yer'>, islemler: ReadonlySet<string>): BilinenAcik | null =>
-  BILINEN_ACIKLAR.find((b) => b.kural === i.kural && b.yer.test(i.yer) && b.islemler.every((l) => l.some((x) => islemler.has(x)))) ?? null;
+// Kayıtlı dizi yalnız kendi kartıyla bilinir: kapanmış hatanın dönüşü, deseni benzeyen açık kartın arkasında kalmaz.
+export const bilinenAcik = (i: Pick<Ihlal, 'kural' | 'yer'>, islemler: ReadonlySet<string>, diziKarti?: string | null): BilinenAcik | null =>
+  BILINEN_ACIKLAR.find((b) => (diziKarti === undefined || String(b.kart) === diziKarti) && b.kural === i.kural && b.yer.test(i.yer) && b.islemler.every((l) => l.some((x) => islemler.has(x)))) ?? null;
