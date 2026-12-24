@@ -189,7 +189,7 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
     tamam(await cikis(kalemId));
     assert.deepEqual(await akis(siparisId), { asama: 'sevk-tamam', sevk: [4, 0], eksik: [] });
     assert.equal(await emirSatiri(emirId), undefined, 'biten ve firmanın aldığı emrin satırı düşer');
-    assert.deepEqual(await secim(siparisId), [{ id: null, kalemId, tarih: await cikisGunu(kalemId), belgeNo: null, durum: 'tamamlandi', adet: '4.0000' }]);
+    assert.deepEqual(await secim(siparisId), [{ id: null, kalemId, tarih: await cikisGunu(kalemId), belgeNo: null, durum: 'tamamlandi', adet: '4.0000', malzemeAd: 'Deneme ürün', birim: 'adet' }]);
 
     const f = belgeCevabi.parse(tamam(await faturala(siparisId, { sevkKalemiId: kalemId }))).belge;
     assert.deepEqual([f.sevkKalemiId, f.sevkiyatIsiId, f.siparisId], [kalemId, null, siparisId]);
@@ -205,6 +205,24 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
     tamam(await cikis(kalemId));
     const iki = await kilitliyken(kalemId, [() => faturala(siparisId, { sevkKalemiId: kalemId }), () => faturala(siparisId, { sevkKalemiId: kalemId })]);
     assert.deepEqual(iki.map((x) => x.durum).sort(), [200, 400], 'aynı anda iki fatura: biri geçer');
+  });
+
+  test('4935 T6, E20: firmasız kargo noktasında ürünün müşterisi siparişindendir; aynı müşterinin iki ürünü ortak irsaliyeye girer, başka müşterininki ve siparişsiz ürün girmez', async () => {
+    const kargo = await tek("INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam) VALUES ('ORN Kargo', 'kargo', 39.96, 32.76) RETURNING id");
+    const baska = await tek("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri 9', 'musteri', $1) RETURNING id", [yonetici.id]);
+    const is = async (satirId: number | null) => {
+      const emirId = await emirAc(satirId, 4);
+      await say(emirId, 4);
+      await bitir(emirId);
+      const kalemId = await birak(`urun:${String(emirId)}`, 'biz');
+      return tamam(await istek<{ is: { id: number; surum: number } }>('POST', `/sevkiyat/bekleyenler/${String(kalemId)}/ise-cevir`, { ...isGovdesi(), birakisNoktasiId: kargo })).is;
+    };
+    const satir = async (firma: number) => (await siparisAc(urunNo, 4, 'uret', firma)).satirId;
+    const [a, b, c, siparissiz] = [await is(await satir(firmaId)), await is(await satir(firmaId)), await is(await satir(baska)), await is(null)];
+    const yaz = (...isler: { id: number; surum: number }[]) => istek('POST', '/sevkiyat/isler/belge-no', { isler: isler.map((i) => ({ id: i.id, surum: i.surum, belgeNo: 'ORN-IRS-1' })) });
+    red(await yaz(a, c), 400, /ortak olamaz/);
+    red(await yaz(a, siparissiz), 400, /ortak olamaz/);
+    tamam(await yaz(a, b));
   });
 
   test('fatura yalnız kalemin kendi müşterisine ve siparişine bağlanır; ürün olmayan kaleme bağlanmaz', async () => {
@@ -647,9 +665,8 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
       };
       const { siparisId, emirId, kalemId } = await erkenKalem(yol);
       const ilkBag = await cikar(kalemId);
-      const faturadaki = yol === 'firma' ? '2.0000' : null; // araçlı sevk faturada işiyle seçilir, adet satırı yoktur
       const kismi = { asama: 'kismi-sevk', sevk: [2, 0], eksik: ['Kalem 1: teslim edilen 2 / 4.'] };
-      assert.deepEqual([(await akis(siparisId)).sevk, (await secim(siparisId)).map((x) => x.adet), await sevkCikisi(emirId)], [[2, 0], [faturadaki], 2]);
+      assert.deepEqual([(await akis(siparisId)).sevk, (await secim(siparisId)).map((x) => x.adet), await sevkCikisi(emirId)], [[2, 0], ['2.0000'], 2]);
       tamam(await faturala(siparisId, ilkBag));
 
       await saglamEkle(emirId, 2);
@@ -663,7 +680,7 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
       const kalan = await birak(anahtar!, yol);
       const ikinciBag = await cikar(kalan);
       assert.deepEqual(await akis(siparisId), { asama: 'sevk-tamam', sevk: [4, 0], eksik: [] });
-      assert.deepEqual([(await secim(siparisId)).map((x) => x.adet), await sevkCikisi(emirId), await ozet(emirId)], [[faturadaki, faturadaki], 4, [['2', true], ['2', true]]]);
+      assert.deepEqual([(await secim(siparisId)).map((x) => x.adet), await sevkCikisi(emirId), await ozet(emirId)], [['2.0000', '2.0000'], 4, [['2', true], ['2', true]]]);
       tamam(await faturala(siparisId, ikinciBag));
       red(await faturala(siparisId, ilkBag), 400, /zaten faturalandı/);
       assert.deepEqual(await birakilacak(emirId), [], 'gidecek parça kalmadı');
@@ -787,8 +804,7 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
       const kalan = (await kalemler(emirId))[1]!;
       assert.deepEqual((await kalemler(emirId)).map((k) => [k.adet, k.cikti, k.serbest]), [['6', true, true], ['4', false, false]]);
       assert.deepEqual([(await akis(siparisId)).sevk, await sevkCikisi(emirId), await depoda()], [[6, 0], 6, 4]);
-      const faturadaki = (adet: string) => (yol === 'firma' ? adet : null); // araçlı sevk faturada işiyle seçilir, adet satırı yoktur
-      assert.deepEqual((await secim(siparisId)).map((x) => x.adet), [faturadaki('6.0000')], 'kalan faturaya girmez');
+      assert.deepEqual((await secim(siparisId)).map((x) => x.adet), ['6.0000'], 'kalan faturaya girmez');
       tamam(await faturala(siparisId, bag));
       const depo = tamam(await istek<IslerCevabi>('GET', '/stok/isler')).satirlar.filter((s) => s.emir?.id === emirId);
       const emir = tamam(await istek<UretimEmriIsleriCevabi>('GET', '/stok/uretim-emri-isleri')).satirlar.find((s) => s.emirId === emirId);

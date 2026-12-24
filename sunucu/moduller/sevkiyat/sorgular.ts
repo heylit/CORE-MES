@@ -154,7 +154,7 @@ export interface IsSatiri {
   agirlikKilogram: string; paletSayisi: number; durakSuresiDakika: number | null;
   alisEnErken: string | null; alisEnGec: string | null; birakisEnErken: string | null; birakisEnGec: string | null;
   belgeNo: string | null; aciklama: string | null; sabitAracId: number | null; iptalEdildi: boolean;
-  istenenTarih: string; durum: string; yapilamadiSayisi: number; sonNot: string | null; surum: number;
+  istenenTarih: string; durum: string; yapilamadiSayisi: number; sonNot: string | null; sonYapilamadiTarihi: string | null; surum: number;
 }
 const IS_ALANLARI = `id, tarih, tur, alis_noktasi_id AS "alisNoktasiId", birakis_noktasi_id AS "birakisNoktasiId",
   agirlik_kilogram AS "agirlikKilogram", palet_sayisi AS "paletSayisi", durak_suresi_dakika AS "durakSuresiDakika",
@@ -163,7 +163,8 @@ const IS_ALANLARI = `id, tarih, tur, alis_noktasi_id AS "alisNoktasiId", birakis
   belge_no AS "belgeNo", aciklama, sabit_arac_id AS "sabitAracId", iptal_edildi IS NOT NULL AS "iptalEdildi",
   istenen_tarih AS "istenenTarih", durum, surum,
   (SELECT count(DISTINCT d.plan_id)::int FROM sevkiyat_plan_duragi d WHERE d.is_id = sevkiyat_isi.id AND d.sonuc = 'yapilamadi') AS "yapilamadiSayisi",
-  (SELECT d.sonuc_notu FROM sevkiyat_plan_duragi d WHERE d.is_id = sevkiyat_isi.id AND d.sonuc = 'yapilamadi' ORDER BY d.sonuc_zamani DESC LIMIT 1) AS "sonNot"`;
+  (SELECT d.sonuc_notu FROM sevkiyat_plan_duragi d WHERE d.is_id = sevkiyat_isi.id AND d.sonuc = 'yapilamadi' ORDER BY d.sonuc_zamani DESC LIMIT 1) AS "sonNot",
+  (SELECT max(p.tarih) FROM sevkiyat_plan_duragi d JOIN sevkiyat_plani p ON p.id = d.plan_id WHERE d.is_id = sevkiyat_isi.id AND d.sonuc = 'yapilamadi') AS "sonYapilamadiTarihi"`;
 
 // Günün sevkiyat listesi: o günün planındaki işler, o güne kadarki havuz (geciken ve yapılamayıp dönen dahil),
 // bugünden önceki bir günün taslağında unutulmuş işler ve o gün elle kapatılanlar.
@@ -229,6 +230,23 @@ export function isBelgeNoYaz(db: Db, id: number, surum: number, belgeNo: string 
   return db.tek<IsSatiri>(
     `UPDATE sevkiyat_isi SET belge_no = $3, surum = surum + 1 WHERE id = $1 AND iptal_edildi IS NULL AND surum = $2 RETURNING ${IS_ALANLARI}`, [id, surum, belgeNo],
   );
+}
+// 4935: aynı durağın işleri kimlik sırasıyla kilitlenir; iki toplu yazım birbirini beklerken kilitlenmez.
+export function isleriKilitle(db: Db, idler: readonly number[]): Promise<IsSatiri[]> {
+  return db.sorgu<IsSatiri>(`SELECT ${IS_ALANLARI} FROM sevkiyat_isi WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE`, [idler]);
+}
+export interface IsinKalemKaynagi { isId: number; kaynak: KalemKaynagi; uretimEmriId: number | null; firmaId: number | null }
+// İşin kaleminin türü ve firması; kalemi olmayan (elle açılmış) iş gelmez. Ürünün firması boşsa emrin siparişindedir.
+export function islerinKalemKaynaklari(db: Db, isIdleri: readonly number[]): Promise<IsinKalemKaynagi[]> {
+  return db.sorgu<IsinKalemKaynagi>(
+    `SELECT b.is_id AS "isId", b.kaynak, b.uretim_emri_id AS "uretimEmriId", COALESCE(b.firma_id, n.firma_id) AS "firmaId"
+       FROM ${KALEM_KAYNAKLARI} WHERE b.is_id = ANY($1::int[]) ORDER BY b.id`, [isIdleri]);
+}
+// Aynı irsaliyeyle giden öteki işler: numara aynı ve bırakış noktası aynı (irsaliye tek adrese kesilir).
+export async function ayniIrsaliyeninIsleri(db: Db, isId: number): Promise<{ id: number; belgeNo: string }[]> {
+  return db.sorgu<{ id: number; belgeNo: string }>(
+    `SELECT o.id, o.belge_no AS "belgeNo" FROM sevkiyat_isi i JOIN sevkiyat_isi o ON o.belge_no = i.belge_no AND o.birakis_noktasi_id = i.birakis_noktasi_id AND o.id <> i.id
+      WHERE i.id = $1 AND i.tur <> 'alim' AND o.tur <> 'alim' AND o.iptal_edildi IS NULL ORDER BY o.id`, [isId]);
 }
 export function isIptalEt(db: Db, id: number): Promise<IsSatiri | null> {
   return db.tek<IsSatiri>(`UPDATE sevkiyat_isi SET iptal_edildi = now(), surum = surum + 1 WHERE id = $1 AND iptal_edildi IS NULL RETURNING ${IS_ALANLARI}`, [id]);
@@ -683,10 +701,10 @@ export const isIptalMi = async (db: Db, isId: number): Promise<boolean> =>
 // anında yazılan firma, yoksa bırakış noktasınınki. Firmanın aldığı kalem işsiz satırdır; adedi bilinmiyorsa (emir bitmeden erken çıkış) gelmez.
 export interface EmirIsiSatiri {
   isId: number | null; kalemId: number; uretimEmriId: number; tarih: string; durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi'; durumZamani: string;
-  adet: string | null; firmaId: number | null; belgeNo: string | null; iptal: boolean;
+  adet: string | null; firmaId: number | null; belgeNo: string | null; malzemeNo: number | null; iptal: boolean;
 }
 const SIPARIS_SEVKI = `i.id AS "isId", b.id AS "kalemId", ${SEVK_TARIHI} AS tarih, ${SEVK_DURUMU} AS durum, ${zamanMetni(`(${SEVK_ZAMANI})`)} AS "durumZamani",
-       b.adet::text AS adet, COALESCE(b.firma_id, n.firma_id) AS "firmaId", i.belge_no AS "belgeNo", i.iptal_edildi IS NOT NULL AS iptal
+       b.adet::text AS adet, COALESCE(b.firma_id, n.firma_id) AS "firmaId", i.belge_no AS "belgeNo", b.malzeme_no AS "malzemeNo", i.iptal_edildi IS NOT NULL AS iptal
      FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id LEFT JOIN sevkiyat_noktasi n ON n.id = i.birakis_noktasi_id`;
 const SIPARIS_SEVKI_KOSULU = `(i.tur = 'teslimat' OR (${FIRMA_ALDI} AND b.adet IS NOT NULL))`;
 export function emirlerinIsleri(db: Db, emirIdleri: readonly number[]): Promise<EmirIsiSatiri[]> {
