@@ -7,6 +7,8 @@ import * as servis from './servis.ts';
 import { maliyetKaldir } from './maliyet-kaldir/servis.ts';
 import { malzemeMaliyetleri } from './malzeme-maliyet/servis.ts';
 import { saatlikMaliyetler } from './saatlik-maliyet/servis.ts';
+import * as yilButcesi from './yil-butcesi/servis.ts';
+import { yilButcesiAcGovdesi, yilButcesiCevabi, yilButcesiDurumGovdesi, yilButcesiGeriGonderGovdesi, yilButcesiHucreleriGovdesi, yilButcesiParametresi, yilButcesiSorgusu, yilButcesiYazmaCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { z as zod } from 'zod';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
@@ -266,4 +268,22 @@ export const paraUclari = [
   uc({ yontem: 'POST', yol: '/finans/kapanis/isaretle', yetki: 'finans.yaz', govde: kapanisGovdesi, cevap: anahtarCevap, isle: ({ db, kullanici, govde }) => servis.kapanisIsaretle(db, kullanici, govde) }),
 ];
 
-export const uclar = [...firmaUclari, ...paraUclari];
+// 4947 madde 22: yıllık bütçe. Taslağı yalnız giren ve onaylayan görür; hiçbir hesap onu okumaz.
+const BUTCE_OKUMA = { biri: ['finans.butce-yaz', 'finans.butce-onayla'] } as const;
+const yilButcesiUclari = [
+  uc({ yontem: 'GET', yol: '/finans/yil-butcesi', yetki: BUTCE_OKUMA, sorgu: yilButcesiSorgusu, cevap: yilButcesiCevabi, isle: ({ db, sorgu }) => yilButcesi.yilButcesi(db, sorgu.yil) }),
+  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/ac', yetki: 'finans.butce-yaz', tekrarKorumali: true, govde: yilButcesiAcGovdesi, cevap: yilButcesiYazmaCevabi,
+    isle: ({ db, kullanici, govde }) => yilButcesi.yilButcesiAc(db, kullanici, govde.yil) }),
+  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/tutarlar', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiHucreleriGovdesi, cevap: yilButcesiYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.hucreleriYaz(db, kullanici, parametre.id, govde) }),
+  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/eskiden-doldur', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiDurumGovdesi, cevap: yilButcesiYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.eskidenDoldur(db, kullanici, parametre.id, govde.surum) }),
+  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/gonder', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiDurumGovdesi, cevap: yilButcesiYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'gonder') }),
+  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/geri-cek', yetki: 'finans.butce-yaz', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiDurumGovdesi, cevap: yilButcesiYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'geri_cek') }),
+  uc({ yontem: 'POST', yol: '/finans/yil-butcesi/:id/geri-gonder', yetki: 'finans.butce-onayla', tekrarKorumali: true, parametre: yilButcesiParametresi, govde: yilButcesiGeriGonderGovdesi, cevap: yilButcesiYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => yilButcesi.durumDegistir(db, kullanici, parametre.id, govde.surum, 'geri_gonder', govde.neden) }),
+];
+
+export const uclar = [...firmaUclari, ...paraUclari, ...yilButcesiUclari];

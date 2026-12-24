@@ -71,6 +71,8 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'etiket-merkezi.sablon-yaz': 'Etiket şablonu düzenleme',
   'etiket-merkezi.yazici-yaz': 'Etiket yazıcısı tanımlama',
   'finans.beyan-yaz': 'Vergi beyanı verildi işaretleme',
+  'finans.butce-onayla': 'Yıllık bütçeyi onaylama ya da geri gönderme',
+  'finans.butce-yaz': 'Yıllık bütçeyi girme ve onaya gönderme',
   'finans.donem-ac': 'Kilitli finans dönemini gerekçeyle açma',
   'finans.onay': 'Eşiği aşan ödeme, iptal ve bakiye eşitlemesini ikinci kişi olarak onaylama',
   'finans.onay-ayar': 'İkinci kişi onayının eşik tutarlarını yazma',

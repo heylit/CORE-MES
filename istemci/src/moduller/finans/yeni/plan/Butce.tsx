@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { ChartConfiguration } from 'chart.js';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Dugme, Kart, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
@@ -10,6 +11,7 @@ import type { EkranOzellikleri } from '../sekmeler.ts';
 import { useFinansKomutu } from '../veri.ts';
 import { Grafik, saydam, temelAyar, type Renkler } from './grafik.tsx';
 import { OzetSeridi, SecimSeridi } from './parcalar.tsx';
+import { YilButcesi } from './YilButcesi.tsx';
 import {
   altiAyKomutlari, BUTCE_DURUM_ADI, butceAylari, butceKalemi, butceKomutu, butceTablosu, ilkButceAyi, type ButceDurumu, type ButceSatiri,
 } from './plan.ts';
@@ -18,7 +20,7 @@ const DURUM_TONU: Record<ButceDurumu, RozetTonu> = { yok: 'pasif', asildi: 'hata
 const kisaKalem = (k: string): string => k.replace(' (net maaş)', '').replace('Mal / hammadde alımı', 'Mal alımı');
 
 // Bütçe (prototip VIEWS.butce). Tutar "bu aydan itibaren" geçerlidir; girişi finans.ayar yapar (uç), öteki rol yalnız okur.
-export function Butce({ finans, yetki }: EkranOzellikleri) {
+function AylikButce({ finans, yetki }: EkranOzellikleri) {
   const [ay, ayYaz] = useState<string>(() => ilkButceAyi(finans?.motor.bugun ?? tesisGunu(Date.now())));
   const komut = useFinansKomutu();
   const { bildir } = useBildirim();
@@ -58,7 +60,7 @@ export function Butce({ finans, yetki }: EkranOzellikleri) {
   const satirlar: Satir[] = [...T.satirlar, { hedef: true }];
 
   return (
-    <div className="tc-fy-bolum tc-fc">
+    <>
       <p className="tc-fy-not">Her gider kalemi için aylık bütçe; gerçekleşenle fark anında görünür.{yetki.ayar ? ' Bütçe tutarını tabloda doğrudan değiştirebilirsiniz.' : ''}</p>
       <OzetSeridi etiket="Bütçe özeti" hucreler={[
         { etiket: 'Aylık gider bütçesi', deger: tl(T.toplamButce) },
@@ -81,6 +83,20 @@ export function Butce({ finans, yetki }: EkranOzellikleri) {
       <Kart baslik="Görsel karşılaştırma" baslikEki={<span className="tc-fy-not">{ymLong(ay)}</span>}>
         <ButceGrafigi motor={motor} ay={ay} />
       </Kart>
+    </>
+  );
+}
+
+// Yıl bütçesini yalnız giren (muhasebe ve finans) ve onaylayan (Genel Müdür) görür; öteki rolde ekran bugünkü gibidir.
+export function Butce(ozellikler: EkranOzellikleri) {
+  const { finans, yetki } = ozellikler;
+  const [arama, aramaYaz] = useSearchParams();
+  const yilGorur = yetki.butceYaz || yetki.butceOnayla;
+  const gorunum = yilGorur && arama.get('gorunum') === 'yil' ? 'yil' : 'aylik';
+  const serit = (pasif: boolean) => <SecimSeridi etiket="Bütçe görünümü" secenekler={[['aylik', 'Aylık bütçe'], ['yil', 'Yıl bütçesi']] as const} secili={gorunum} sec={(g) => aramaYaz(g === 'yil' ? { gorunum: g } : {}, { replace: true })} pasif={pasif} />;
+  return (
+    <div className="tc-fy-bolum tc-fc">
+      {gorunum === 'yil' ? <YilButcesi yetki={yetki} bugun={finans?.motor.bugun ?? tesisGunu(Date.now())} gorunumSeridi={serit} /> : <>{yilGorur && serit(false)}<AylikButce {...ozellikler} /></>}
     </div>
   );
 }

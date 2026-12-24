@@ -54,6 +54,8 @@ export {
   dolayliPersonelCozucusuKaydet as dolayliPersonelCozucusu, emilmeyenDogrudanCozucusuKaydet as emilmeyenDogrudanCozucusu, genelGiderOraniCozucusuKaydet as genelGiderOraniCozucusu,
   projeMasrafiCozucusuKaydet as projeMasrafiCozucusu, stokCikisiCozucusuKaydet as stokCikisiCozucusu,
 } from './genel-gider/servis.ts';
+// 4947 madde 22: bütçenin birimleri İK departmanlarıdır; liste kablolamada bağlanır, finans İK'yı ithal etmez.
+export { birimCozucusuKaydet as butceBirimCozucusu } from './yil-butcesi/servis.ts';
 // 4106 (a): Malzeme maliyetleri listesinin kartları ve rota bilgisi kablolamada bağlanır; finans malzemeler ve rotayı ithal etmez.
 export { malzemeKartlariCozucusuKaydet as malzemeKartlariCozucusu } from './malzeme-maliyet/servis.ts';
 export type { MalzemeKartlariCozucusu } from './malzeme-maliyet/servis.ts';
