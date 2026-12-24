@@ -239,11 +239,18 @@ describe('stok fason dönüşü karantina modelinde (4477 D2c; gerçek PostgreSQ
     assert.equal(k1.durum, 200, JSON.stringify(k1.govde));
     const k2 = await karar(e.adimlar[1]!, { serbest: 1, sartli: 1 }, 'kalite2');
     assert.deepEqual([k2.durum, k2.govde.bekleyenAdet, k2.govde.adimKapandi], [200, 0, false], JSON.stringify(k2.govde));
+    // 4923: telafi hesabı kararı bekletmeden görür; GKK reddi ile fasoncudaki hurda ayrı parçadır, ikisi de bir kez sayılır.
+    const telafi = async () => {
+      const { govde: g } = await istek<{ hurda: number; red: number; onerilen: number }>('planlama_proje', 'GET', `/adimli-emirler/${String(e.id)}/telafi`);
+      return [g.hurda, g.red, g.onerilen];
+    };
+    assert.deepEqual(await telafi(), [0, 2, 2]);
     const oz = await istek<{ serbest: number; sartli: number; red: number; son: { kisiAd: string | null } | null }>(
       'planlama_proje', 'GET', `/kalite-merkezi/giris/fason/${String(e.adimlar[1]!)}/ozet`);
     assert.deepEqual([oz.govde.serbest, oz.govde.sartli, oz.govde.red, oz.govde.son?.kisiAd], [5, 1, 2, 'Deneme kalite2']);
     // Dönmeyen 2 adet fasoncuda hurda yazılır (stoksuz dönüş); sonra adım elle tamamlanır.
     await o().vt.tx((db) => fasonDonusuKaydet(db, yoneticiId, e.id, e.adimlar[1]!, 0, 2));
+    assert.deepEqual(await telafi(), [2, 2, 4]);
     const t = await tamamla(e.id, e.adimlar[1]!);
     assert.equal(t.durum, 200, JSON.stringify(t.govde));
     assert.deepEqual(await satir(e.adimlar[1]!), { durum: 'tamam', saglam: 6, kabul: 6 });

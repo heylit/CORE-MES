@@ -22,7 +22,7 @@ import { elleSayimVar as elleSayimVarOku, emrinSonAni as emrinSonAniOku, emreBag
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
-  tasinanGirdiGetir, birlesmisKollar, katildigiEmirler, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, yeniBitenEmirleriGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, isEmriMakineAdetleriGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
+  tasinanGirdiGetir, birlesmisKollar, katildigiEmirler, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ihtiyaciBitenEmirleriGetir, yeniBitenEmirleriGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, isEmriMakineAdetleriGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, istasyonSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
 } from './sorgular.ts';
 import type {
@@ -284,6 +284,12 @@ export async function emirDurumlari(db: Db, idler: readonly number[]): Promise<M
   const tekil = [...new Set(idler)];
   if (tekil.length === 0) return new Map();
   return new Map((await emirDurumlariGetir(db, tekil)).map((r) => [r.id, r.durum]));
+}
+
+// 4898: verilen emirlerden iptal edilip ihtiyacı başka emirde sürmeyenler (birleşen kaynak ve geri alınan hatalı kolu gittiği emre bakar).
+export async function ihtiyaciBitenEmirler(db: Db, idler: readonly number[]): Promise<Set<number>> {
+  const tekil = [...new Set(idler)];
+  return tekil.length === 0 ? new Set() : new Set((await ihtiyaciBitenEmirleriGetir(db, tekil)).map((r) => r.id));
 }
 
 // Verilen emirlerden son `gun` gün içinde bitenler.
@@ -726,6 +732,10 @@ export {
   devreyeStokGeriAlmaCozucusuKaydet as devreyeStokGeriAlmaCozucusu,
   type DevreyeEmriKaydi, type DevreyeSatirSecimi, type DevreyeStokGeriAlicisi, type DevreyeStokGeriAlmaCozucusu, type DevreyeStokGeriAlmaHesabi, type DevreyeStokYazimi, type DevreyeStokHesabi, type DevreyeStokIstegi,
 } from './devreye-alma.ts';
+// 4898: emirle birlikte kapanan satın alma talebi.
+export {
+  kapatilabilirTalepCozucusuKaydet as kapatilabilirTalepCozucusu, talepKilitleyicisiKaydet as talepKilitleyicisi, talepKapaticisiKaydet as talepKapaticisi,
+} from './talep-kapatma.ts';
 // 4695 D5: öncülsüz adıma giren hammaddeyi stok bilir.
 export const ilkGirenCozucusu = (c: isEmri.IlkGirenCozucusu | null): void => { isEmri.ilkGirenCozucusuKaydet(c); };
 // 4298 (Risk n2): stok, istasyonunda parçası olan adımları söyler; o adım dış kontrole çevrilmez.
@@ -941,6 +951,7 @@ export const kisininAcikIsleri = (db: Db, kisiId: number): Promise<KisiAcikIsSat
 // Stok kendi dinleyicisini kaydeder; stok bu modülü okuduğu için çağrı bu yönde kurulur (modül döngüsü olmaz).
 export { hurdaSayimDinle, kaliteKarariDinle, saglamSayimDinle, stokYansimasiDinle } from './sayim-olayi.ts';
 export { hataliLotlariCozucusuKaydet, type HataliLotlariCozucusu } from './hatali-parca.ts';
+export { fasonGkkReddiCozucusuKaydet, type FasonGkkReddiCozucusu } from './telafi.ts';
 export { karantinaCozucusuKaydet, karantinaIptalCozucusuKaydet, karantinaKarariCozucusuKaydet, type KarantinaCozucusu, type KarantinaIstegi, type KarantinaKarariCozucusu, type KarantinaKarariIstegi } from './hatali-parca.ts';
 export { lotluSayimCozucusuKaydet, sayimEmriCozucusuKaydet, sayimLotuCozucusuKaydet, type LotluSayimCozucusu, type SayimEmriCozucusu, type SayimLotuCozucusu } from './sayim-olayi.ts';
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.

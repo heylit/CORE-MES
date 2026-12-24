@@ -19,7 +19,8 @@
   (`ChFi3d.DefineConnectType`: içbükey, dışbükey, teğet; 1 dereceden küçük kırılma teğet) çıkar; kural `kurallar.ts`
   `ozellikleriTani` saftır. Yüz sırası şeklin yüz dizinindedir (`TopExp.MapShapes`, aynı yüz bir kez); `geometri_yuz.sira` ve
   `geometri_ozellik.yuzler` bu sıradır. Delik derinliği girişten dibe eksen boyudur; çapraz delikle kesilen ya da iki duvardan geçen aynı
-  çaplı delik tek delik sayılır (matkap tek geçer). Eğik delik de tanınır (eksen yönünden bağımsız; `GEO-OZ9`). Tanınmayan: cep, kanal, basamak, diş,
+  çaplı delik tek delik sayılır (matkap tek geçer); boşluğa bakan uçta dip varsa iki ayrı kör deliktir (4914). Eski okumalar
+  kendiliğinden yenilenmez: model "Yeniden hesapla" ile ya da yeni revizyonla düzelir. Eğik delik de tanınır (eksen yönünden bağımsız; `GEO-OZ9`). Tanınmayan: cep, kanal, basamak, diş,
   tolerans (PMI); düzlem pah yalnız iki düzlem arasında. Ölçüler yalnız sentetik modelle denendi; gerçek dosyada oran bilinmiyor.
 - Montaj ağacı (kart 2109, M1; 2101-1 b): occt-import-js'in aynı okumasından (`root`), ek okuma ve paket yok. Düğümler montajdır, parçalar
   düğümün ağlarıdır; ağ konumları dünya koordinatındadır (yerleşim uygulanmış; paketin CAx-IF as1 örneğiyle ve `montajStep` ile denendi).

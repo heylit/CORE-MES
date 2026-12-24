@@ -23,6 +23,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'satin-alma.talep-onaylandi': 'Talep onaylanınca, talebi açana',
   'satin-alma.talep-reddedildi': 'Talep reddedilince, talebi açana',
   'satin-alma.ihtiyac-kaydi': 'Plan canlıya alınırken malzemenin ihtiyaç tarihi eşik kadar kayınca (malzeme başına günde bir)',
+  'satin-alma.emir-iptal': 'Satın alma talebi açık olan üretim emri iptal edilince, satın almaya',
   'satin-alma.talep-ihtiyaci-kaydi': 'Aynı kayma, malzemenin açık talebini açana ve talep edene',
   'satin-alma.hatirlatma-ihtiyac-yaklasiyor': 'Talebin ihtiyaç tarihi yaklaşınca',
   'satin-alma.hatirlatma-taslak-bekliyor': 'Onaya gönderilen talep süre dolup onaylanmadan beklerken',

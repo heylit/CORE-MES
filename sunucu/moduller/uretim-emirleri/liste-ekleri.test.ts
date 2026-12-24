@@ -7,7 +7,7 @@ import { izlemeEmirSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { planZamaniCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
-import { emirAc, izlemeListesi } from './servis.ts';
+import { bitenEmirler, emirAc, emirAyrintisi, izlemeListesi } from './servis.ts';
 import { HATALI_LISTE_SINIRI } from './sorgular.ts';
 
 // 4081: izleme listesi planlanan başlangıç ve bitişi (canlı plan, çözücüyle), termini, kapanış anını ve hatalı adedi taşır; olmayan değer null.
@@ -118,6 +118,33 @@ describe('uretim-emirleri liste ekleri (4081, gerçek PostgreSQL)', () => {
     assert.equal((await listedeki(id)).hataliAdet, HATALI_LISTE_SINIRI - 1, 'sınırın altında toplam');
     await ekle(kaliteAdimlari.slice(HATALI_LISTE_SINIRI - 1));
     assert.equal((await listedeki(id)).hataliAdet, null, 'sınıra ulaşınca null');
+  });
+
+  test('4922: listedeki biten adet emir sayfasıyla aynıdır: ilk adımda 14 sayılan 12 adetlik emirde 0, son adımdan 5 çıkınca 5', async () => {
+    const { uretimEmriId: id } = await o().vt.tx((db) => uretimEmriAc(db, planlamaci, {
+      malzemeNo: urunNo, adet: 12, teslim: null, kaynakRotaRevizyonId: revId, projeId, isEmirleri: [adim(1), adim(2)],
+    }));
+    const [ilk, son] = (await o().sahip.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [id])).map((r) => r.id);
+    const say = (isEmriId: number, adet: number) => o().sahip.sorgu(
+      "INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, zaman, is_emri_id) VALUES ($1, $2, $3, 'saglam', $4, false, '2026-12-05T08:00:00Z', $5)",
+      [id, yoneticiId, istasyonId, adet, isEmriId]);
+    const ayni = async () => {
+      const liste = await listedeki(id);
+      const sayfa = (await o().vt.tx((db) => emirAyrintisi(db, id))).emir;
+      assert.deepEqual(liste.bitenUrun, sayfa.bitenUrun);
+      return liste;
+    };
+    assert.deepEqual((await ayni()).bitenUrun, { adet: 0, opNo: 20 }, 'sayım yok');
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'basladi', baslama = '2026-12-05T06:00:00Z', istasyon_id = $2 WHERE id = $1", [id, istasyonId]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = '2026-12-05T06:00:00Z' WHERE id = $1", [ilk!]);
+    await say(ilk!, 14);
+    const l = await ayni();
+    assert.deepEqual([l.canli?.saglam, l.bitenUrun], [14, { adet: 0, opNo: 20 }], 'o anki adımın sayacı biten ürün değildir');
+    await say(son!, 5);
+    assert.deepEqual((await ayni()).bitenUrun, { adet: 5, opNo: 20 });
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', bitis = '2026-12-05T10:00:00Z', saglam_adet = 11 WHERE id = $1", [id]);
+    const { satirlar } = await o().vt.tx((db) => bitenEmirler(db, { durum: null, ara: null }, true, { sayfa: 1 }));
+    assert.deepEqual(satirlar.find((x) => x.id === id)?.bitenUrun, { adet: 11, opNo: null }, 'biten emirde kapanış adedi');
   });
 
   test('iş emirsiz emir: hatalı adet, termin ve plan null; tamamlanmış kapanışın anı gelir, açık kapanışta null', async () => {

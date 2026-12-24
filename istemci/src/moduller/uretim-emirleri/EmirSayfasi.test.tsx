@@ -13,7 +13,7 @@ import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 const EMIR = {
   id: 5, emirNo: 'ORN-0005', parcaNo: 'ORN-005', parcaAd: 'Örnek flanş', adet: 40, istasyon: { id: 3, ad: 'Örnek İstasyon' }, durum: 'basladi', acan: { id: 7, ad: 'Deneme Planlamaci' },
   acilma: '2027-01-02T08:00:00+00:00', baslama: '2027-01-04T08:00:00+00:00', bitis: null, iptal: null, saglamAdet: null, malzemeNo: 501,
-  canli: { calisma: 'calisiyor', saglam: 31, hurda: 1, durusNedeni: null, durusBaslangic: null },
+  canli: { calisma: 'calisiyor', saglam: 31, hurda: 1, durusNedeni: null, durusBaslangic: null }, bitenUrun: { adet: 12, opNo: 30 },
 } as unknown as Emir;
 const PLAN_BITISI = '2027-01-18T14:00:00+00:00';
 const TARIHLI = { ...EMIR, termin: '2027-01-20', musteriTermini: '2027-02-10', planBitis: PLAN_BITISI } as Emir;

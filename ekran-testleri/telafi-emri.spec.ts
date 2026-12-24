@@ -13,7 +13,7 @@ test('emir sayfası: "Telafi emri aç" önerilen adetle açar, fazlası onay ist
   await page.route(/\/api\/adimli-emirler\/\d+\/telafi$/, (r) => {
     const id = idOku(r);
     return r.fulfill({ json: telafiDurumuCevabi.parse({
-      kaynak: { id, emirNo: 'MM-ORN-KAYNAK' }, hurda: 3, red: 2, onceki: acilan === null ? 0 : 5, onerilen: acilan === null ? 5 : 0,
+      kaynak: { id, emirNo: 'MM-ORN-KAYNAK' }, hurda: 3, red: 2, fazla: 0, onceki: acilan === null ? 0 : 5, onerilen: acilan === null ? 5 : 0,
       teslim: '2027-03-10', engel: null, telafiKaynagi: null,
       telafiler: acilan === null ? [] : [{ id: 900001, emirNo: 'MM-ORN-TELAFI', adet: 5, durum: 'planli' }],
     }) });

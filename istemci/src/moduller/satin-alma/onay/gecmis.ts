@@ -10,6 +10,8 @@ export interface OnayGecmisiSatiri {
   anahtar: string; tur: OnayTuru; talepId: string; talepNo: string; baslik: string;
   /** TL, KDV hariç; hesaplanamazsa null. */
   tutar: number | null;
+  /** 4920: bekleyen öneride onaylı (önceki) tutar; başka satırda yok. */
+  eskiTutar?: number | null;
   gonderenAdi: string | null;
   /** Onaya düşüş anı (ms); bilinmiyorsa null. */
   gonderim: number | null;
@@ -103,7 +105,7 @@ export function onayGecmisi(talepler: readonly PurchaseRequest[], o: GecmisOrtam
     const on = r.siparisOnerisi;
     if (on) {
       satirlar.push({
-        ...ortak, anahtar: `s:${r.id}`, tur: on.tur === 'siparis-degistir' ? 'degisiklik' : 'siparis', tutar: on.yeniTutar,
+        ...ortak, anahtar: `s:${r.id}`, tur: on.tur === 'siparis-degistir' ? 'degisiklik' : 'siparis', tutar: on.yeniTutar, eskiTutar: on.onayliTutar,
         gonderenAdi: on.onerenAdi || null, gonderim: on.zaman, durum: 'bekliyor', kararVerenAdi: null, vekaletenAdi: null, karar: null, not: on.gerekce,
       });
     }

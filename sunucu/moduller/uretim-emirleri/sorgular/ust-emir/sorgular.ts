@@ -666,6 +666,22 @@ export function emirDurumlariGetir(db: Db, idler: readonly number[]): Promise<{ 
   return db.sorgu(`SELECT id, durum FROM uretim_emri WHERE id = ANY($1::int[])`, [[...idler]]);
 }
 
+const DEVRALAN = `SELECT coalesce(e.birlestigi_emir_id, CASE WHEN EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h
+  WHERE h.hedef_emir_id = e.id AND h.uretim_emri_id <> e.id AND h.iptal_zamani IS NOT NULL) THEN e.ust_emir_id END) AS devralan`;
+// 4898: iptal yazılan her emrin ihtiyacı bitmiş değildir. Başka emre katılan kaynağın ihtiyacı hedefte, hatalı kaydı geri alınan kolunki üst
+// emirde sürer; bağ sonuna kadar izlenir ve sondaki emir iptalse ihtiyaç bitmiştir. UNION yineleneni attığı için bağ döngüsü sonsuza gitmez.
+export function ihtiyaciBitenEmirleriGetir(db: Db, idler: readonly number[]): Promise<{ id: number }[]> {
+  return db.sorgu(
+    `WITH RECURSIVE z AS (
+       SELECT id AS kok, id FROM uretim_emri WHERE id = ANY($1::int[])
+       UNION
+       SELECT z.kok, d.devralan FROM z JOIN uretim_emri e ON e.id = z.id AND e.durum = 'iptal' CROSS JOIN LATERAL (${DEVRALAN}) d
+        WHERE d.devralan IS NOT NULL)
+     SELECT DISTINCT z.kok AS id FROM z JOIN uretim_emri e ON e.id = z.id AND e.durum = 'iptal' CROSS JOIN LATERAL (${DEVRALAN}) d
+      WHERE d.devralan IS NULL ORDER BY 1`,
+    [[...idler]],
+  );
+}
 export function yeniBitenEmirleriGetir(db: Db, idler: readonly number[], gun: number): Promise<{ id: number }[]> {
   return db.sorgu(`SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) AND durum = 'bitti' AND bitis >= now() - make_interval(days => $2)`, [[...idler], gun]);
 }

@@ -21,7 +21,7 @@ export type TxDisiIs = (vt: Veritabani, gunluk: Gunluk) => Promise<void | IsBekl
 export interface IsTanimi {
   readonly ad: string;
   readonly aralikMs: number;
-  // İlk tur başlatmadan bu kadar sonra koşar (verilmezse aralikMs). Süreç belleğine durum kuran iş (güvenlik taraması) açılışta
+  // İlk tur başlatmadan bu kadar sonra koşar (verilmezse aralikMs; aralığı eşit işler birbirinden ayrılır). Süreç belleğine durum kuran iş (güvenlik taraması) açılışta
   // beklemesin diye 0 verilir; sonraki turlar yine aralikMs arayla.
   readonly ilkGecikmeMs?: number;
   // İşin yazdığı her satır kendi tablosunda zamanı ve sonucuyla iz bırakır: iş istek değildir, uç denetimi ona uygulanmaz.
@@ -78,6 +78,9 @@ export interface Zamanlayici {
   durumlar(): IsDurumu[];
 }
 
+// Keşfin işi bulduğu modül klasörü; keşiften geçmemiş iş (test) kendi başına bir modül sayılır.
+const isModulleri = new WeakMap<IsTanimi, string>();
+
 // Keşif yalnız bu işlevden geçmiş tanımı kabul eder: denetimsiz düz nesne işe dönüşmez.
 const tanimlar = new WeakSet<IsTanimi>();
 
@@ -126,9 +129,11 @@ export async function modulIsleriniKesfet(klasor: string = MODUL_KLASORU): Promi
     if (!Array.isArray(modul.isler)) {
       throw new Error(`Modül iş dizisi vermiyor (export const isler): moduller/${ad}/isler.ts`);
     }
-    sonuc.push(...(modul.isler as IsTanimi[]));
+    const bulunan = modul.isler as IsTanimi[];
+    sonuc.push(...bulunan);
+    adlariDenetle(sonuc);
+    for (const is of bulunan) isModulleri.set(is, ad);
   }
-  adlariDenetle(sonuc);
   return sonuc;
 }
 
@@ -191,11 +196,78 @@ export function hataOzeti(hata: unknown): string {
 }
 
 // Zamanlanmış işler uygulamanın havuzunu paylaşmaz (1750): yük altında isteklerin sırası dolunca işler de MESGUL alıyordu.
-// Boyut iş sayısı + 1: her işin aynı anda en çok bir turu koşar ve txDisi turu kilit için bir oturum bağlantısını tur boyunca
-// tutup sorgularını ikinci bir bağlantıdan yapar. Bütün işler aynı anda oturum tutsa da en az bir bağlantı boş kalır; sorgular
-// sırayla ondan geçer ve hiçbir tur ötekini beklerken kilitlenmez. İş sayısı kadar havuzda bu boş bağlantı yoktur.
+// Boyut, aynı anda koşabilen tur sayısının iki katı + 1: txDisi turu kilit için bir oturum bağlantısını tur boyunca tutup
+// sorgularını ikinci bir bağlantıdan yapar. Koşan bütün turlar oturum tutsa da tur başına bir sorgu bağlantısı kalır: hiçbir tur
+// ötekini beklerken kilitlenmez, birinin uzun sorgusu ötekilere sıra süresini doldurtmaz. +1 durum tablosunun açılış okumasınındır.
+// Tek turda birden çok kısa transaction açan iş (makine başına okuma) ötekilerin payından ödünç alır; onlar birbirini beklemez.
+// Tur sayısı sınırlıdır: iş sayısıyla büyüyen havuz, istek havuzuyla birlikte PostgreSQL'in bağlantı sınırını (varsayılan 100) aşar.
+export const EN_COK_TUR = 24;
+// Dış sistemi susan modülün turları süre sınırına kadar asılı kalır; ayrı sınır olmasa öteki modüllerin işleri de onları beklerdi.
+// Birkaç modül birden asılıyken de yer kalacak kadar küçüktür: saniyede bir koşan tezgah okuması beklerse araya "bağlantı yok" yazar.
+export const MODUL_BASINA_EN_COK_TUR = 5;
+
 export function isHavuzuBoyutu(isler: readonly IsTanimi[]): number {
-  return isler.length + 1;
+  return 2 * Math.min(isler.length, EN_COK_TUR) + 1;
+}
+
+// Aralığı eşit işler aynı anda tetiklenirse hepsi aynı anda yeni bağlantı ister; bağlantısı yavaş kurulan sunucuda (Windows her
+// bağlantıya süreç açar) sondakiler bağlantı süresini doldurur. Araları açılınca biri ötekinin bıraktığı bağlantıyı kullanır.
+export const BASLANGIC_ARASI_MS = 200;
+
+// İlk turların gecikmesi. Tur bitişinden sayılan sonraki turlar bu ayrılığı korur. İlk gecikmesi yazılı iş kaydırılmaz.
+export function ilkGecikmeler(isler: readonly IsTanimi[]): number[] {
+  const adet = new Map<number, number>();
+  for (const is of isler) if (is.ilkGecikmeMs === undefined) adet.set(is.aralikMs, (adet.get(is.aralikMs) ?? 0) + 1);
+  const sira = new Map<number, number>();
+  return isler.map((is) => {
+    if (is.ilkGecikmeMs !== undefined) return is.ilkGecikmeMs;
+    const n = sira.get(is.aralikMs) ?? 0;
+    sira.set(is.aralikMs, n + 1);
+    return is.aralikMs + Math.floor(n * Math.min(BASLANGIC_ARASI_MS, is.aralikMs / (adet.get(is.aralikMs) ?? 1)));
+  });
+}
+
+interface TurYeri {
+  // Yer açılınca true; sıra kapatıldıysa false.
+  al(modul: string): Promise<boolean>;
+  birak(modul: string): void;
+  // Bekleyenler koşmadan döner, sonraki istekler de yer alamaz.
+  kapat(): void;
+}
+
+function turYeriKur(): TurYeri {
+  let kosan = 0;
+  let kapali = false;
+  const modulde = new Map<string, number>();
+  const bekleyenler: Array<{ modul: string; coz: (alindi: boolean) => void }> = [];
+  const sayi = (modul: string): number => modulde.get(modul) ?? 0;
+  const yerVar = (modul: string): boolean => kosan < EN_COK_TUR && sayi(modul) < MODUL_BASINA_EN_COK_TUR;
+  const tut = (modul: string): void => { kosan += 1; modulde.set(modul, sayi(modul) + 1); };
+  return {
+    al(modul) {
+      if (kapali) return Promise.resolve(false);
+      if (yerVar(modul)) {
+        tut(modul);
+        return Promise.resolve(true);
+      }
+      return new Promise((coz) => { bekleyenler.push({ modul, coz }); });
+    },
+    birak(modul) {
+      kosan -= 1;
+      modulde.set(modul, sayi(modul) - 1);
+      // Modülü dolu olan bekleyen atlanır, sırasını korur.
+      const sira = bekleyenler.findIndex((b) => yerVar(b.modul));
+      if (sira === -1) return;
+      const [siradaki] = bekleyenler.splice(sira, 1);
+      if (siradaki === undefined) return;
+      tut(siradaki.modul);
+      siradaki.coz(true);
+    },
+    kapat() {
+      kapali = true;
+      for (const b of bekleyenler.splice(0)) b.coz(false);
+    },
+  };
 }
 
 let etkin: Zamanlayici | null = null;
@@ -271,6 +343,7 @@ export function zamanlayiciKur({ vt, gunluk, isler, kalici = false }: Zamanlayic
   };
   const saatler = new Map<string, NodeJS.Timeout>();
   const surenler = new Set<Promise<void>>();
+  const turYeri = turYeriKur();
   let basladi = false;
   let durdu = false;
 
@@ -279,11 +352,22 @@ export function zamanlayiciKur({ vt, gunluk, isler, kalici = false }: Zamanlayic
     const saat = setTimeout(() => {
       saatler.delete(is.ad);
       // Her tur kendi izini taşır: turun ve içinde koşan çekirdek yardımcılarının satırları tek aramayla bulunur.
-      const tur = izIle(istekIziUret(), () => turCalistir(is)).finally(() => { surenler.delete(tur); kur(is); });
+      const tur = izIle(istekIziUret(), () => yerindeCalistir(is)).finally(() => { surenler.delete(tur); kur(is); });
       surenler.add(tur);
     }, gecikmeMs);
     saat.unref();
     saatler.set(is.ad, saat);
+  };
+
+  // Durum yazımı da yerin içindedir: yer sayısı, havuzdan bağlantı isteyen turların tamamını sınırlar.
+  const yerindeCalistir = async (is: IsTanimi): Promise<void> => {
+    const modul = isModulleri.get(is) ?? is.ad;
+    if (!await turYeri.al(modul)) return;
+    try {
+      await turCalistir(is);
+    } finally {
+      turYeri.birak(modul);
+    }
   };
 
   // Tur hatası süreci düşürmez: günlüğe ve duruma yazılır, sonraki tur yine kurulur.
@@ -337,12 +421,14 @@ export function zamanlayiciKur({ vt, gunluk, isler, kalici = false }: Zamanlayic
       basladi = true;
       etkin = zamanlayici;
       if (kalici) void yukle();
-      for (const is of isler) kur(is, is.ilkGecikmeMs);
+      const gecikmeler = ilkGecikmeler(isler);
+      isler.forEach((is, i) => { kur(is, gecikmeler[i]); });
     },
     async durdur(beklemeMs) {
       durdu = true;
       for (const saat of saatler.values()) clearTimeout(saat);
       saatler.clear();
+      turYeri.kapat();
       if (etkin === zamanlayici) etkin = null;
       let sure: NodeJS.Timeout | undefined;
       const doldu = new Promise<void>((coz) => { sure = setTimeout(coz, beklemeMs); });

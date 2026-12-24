@@ -25,7 +25,7 @@ import {
   bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
   KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, adimIlerlemeleri, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
-  bekletmeBaslatmaIhlali, bekletmeIhlali, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
+  bekletmeBaslatmaIhlali, bekletmeIhlali, bitenUrun, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
 import { grupla, ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsimiIhlali, hedefAsimiUyarisi, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
@@ -386,6 +386,7 @@ async function izlemeyeCevir(db: Db, satirlar: readonly EmirSatiri[]): Promise<I
   const bekletmeler = await bekletmeHaritasi(db, satirlar);
   const parcaRevizyonlari = await listeParcaRevizyonlari(db, satirlar.filter((s) => s.malzemeNo !== null).map((s) => s.id));
   const ekler = await listeEkleri(db, satirlar, adimlar);
+  const ilerlemeler = await emirlerinIlerlemesi(db, satirlar.filter((s) => s.durum !== 'bitti' && adimlar.has(s.id)));
   return satirlar.map((s) => {
     const { istasyonId, acanId, ...kalan } = s;
     return {
@@ -398,6 +399,7 @@ async function izlemeyeCevir(db: Db, satirlar: readonly EmirSatiri[]): Promise<I
       istasyon: istasyonId === null ? null : adli(adlar.istasyon, istasyonId, 'İstasyon'),
       acan: adli(adlar.kisi, acanId, 'Kişi'),
       canli: canli.get(s.id) ?? null,
+      bitenUrun: bitenUrun(s, canli.get(s.id)?.saglam ?? null, ilerlemeler.get(s.id) ?? null),
       ...(paralel.get(s.id) ?? PARALELSIZ),
       bekletme: bekletmeler.get(s.id) ?? null,
     };
