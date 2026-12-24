@@ -43,6 +43,7 @@ const cevap = (fiyatGorunur: boolean, o: Partial<ProjeMaliyetCevabi> = {}): Proj
   kalanPlan: 600,
   sapma: fiyatGorunur ? 100 : null,
   katkiPayi: fiyatGorunur ? 900 : null,
+  iscilikHaricKatki: null,
   katkiOrani: fiyatGorunur ? 0.45 : null,
   planlananKatkiOrani: fiyatGorunur ? 0.5 : null,
   karRiski: { gecikmeGunu: 5, gunlukOran: 0.3, tutar: fiyatGorunur ? 13.5 : null, ceza: null },
@@ -316,6 +317,31 @@ describe('Proje maliyet sekmesi', () => {
     cizdir();
     expect(await screen.findByText(/Rotada işçilik \(kişi\) süresi planlanmamış/)).toBeTruthy();
     expect(screen.getAllByText('İşçilik planı yok')).toHaveLength(2);
+  });
+
+  it('4947 madde 24: işçilik planı yokken işçilik hariç sayı kendi adıyla yazılır, gerçek katkı ve oranı yazılmaz; eksi sonuç eksi görünür', async () => {
+    const eksik = { katkiPayi: null, katkiOrani: null, karRiski: { gecikmeGunu: 5, gunlukOran: 0.3, tutar: null, ceza: null }, eksikler: ['iscilik_plani_yok'] } satisfies Partial<ProjeMaliyetCevabi>;
+    sunucuKur(() => json(200, cevap(true, { ...eksik, iscilikHaricKatki: -450 })));
+    cizdir();
+    const kart = (await screen.findByText('Katkı payı (işçilik hariç)')).closest('.tc-sayi-govde') as HTMLElement;
+    expect(kart.textContent).toContain('-450 TL');
+    expect(kart.textContent).toContain('İşçilik planı yok; gerçek katkı bundan düşüktür');
+    expect(screen.queryByText('Tahmini katkı payı')).toBeNull();
+    // Kâr riski bu sayıdan beslenmez, nedeni yazar.
+    expect(screen.getAllByText('İşçilik planı yok')).toHaveLength(1);
+  });
+
+  it('4947 madde 24: gerçek katkı varsa yalnız o yazılır; gizli ayda ikisi de yazılmaz', async () => {
+    sunucuKur(() => json(200, cevap(true, { iscilikHaricKatki: 1200 })));
+    const { unmount } = cizdir();
+    expect(await screen.findByText('Tahmini katkı payı')).toBeTruthy();
+    expect(screen.queryByText(/işçilik hariç/)).toBeNull();
+    expect(screen.queryByText('1.200 TL')).toBeNull();
+    unmount();
+    sunucuKur(() => json(200, cevap(true, { genelGiderGizli: true, katkiPayi: null, iscilikHaricKatki: null, eksikler: ['iscilik_plani_yok'] })));
+    cizdir();
+    expect(await screen.findByText('Tahmini katkı payı')).toBeTruthy();
+    expect(screen.queryByText(/işçilik hariç/)).toBeNull();
   });
 
   it('4947: eksikler kartların altında kapalı gelir, sayısı yazar; toplamlara girmeyen kalem listenin dışındadır; eksik yoksa satır yoktur', async () => {

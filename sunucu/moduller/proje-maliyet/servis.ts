@@ -26,7 +26,7 @@ import {
 } from './kurallar.ts';
 import { MASRAF_YOK, aramaKalibi, bilesenTutariBilinmiyor, gercekBilesenFiyatlari, gercekCiftTutarlari, butceTl, maliyetFarki, masrafReddi, masrafSayilmaz, tabanKarari } from './kurallar.ts';
 import { faturaDurumu, genelGiderGizliMaskesi, genelGiderGizliMi, tabanMaskesi } from './kurallar.ts';
-import { MASRAF_KALDIRMA_YETKISI, projeMasrafReddi, telafiPayi } from './kurallar.ts';
+import { iscilikHaricKatki, MASRAF_KALDIRMA_YETKISI, projeMasrafReddi, telafiPayi } from './kurallar.ts';
 import { fasonEksikleri, faturalananTutar, kalemdenFazlaAdet, kalemGelirleri } from './kurallar.ts';
 import { siparisSatirlarininGelirEmirleri, siparisSatirlarininGelirTelafileri } from '../uretim-emirleri/disari.ts';
 import type { FaturaDurumu, FaturaKaydi, FaturaPayi, GelirPayi, MalzemeBileseni, MaliyetKaydi, ProjeGeliri as ProjeGeliriSonucu, TalasAdedi } from './kurallar.ts';
@@ -382,6 +382,7 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
     kalanPlan: g.kalanPlan,
     sapma: fiyat(g.sapma),
     katkiPayi: fiyat(g.katkiPayi),
+    iscilikHaricKatki: fiyat(iscilikHaricKatki(kayitlar, gelir, finansman !== null)),
     katkiOrani: fiyat(g.katkiOrani),
     planlananKatkiOrani: fiyat(g.planlananKatkiOrani),
     karRiski: {

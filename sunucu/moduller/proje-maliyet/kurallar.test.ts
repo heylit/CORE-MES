@@ -6,7 +6,7 @@ import {
 } from './kurallar.ts';
 import { fasonEksikleri, faturalananTutar } from './kurallar.ts';
 import type { FaturaDurumu, FaturaPayi, GelirPayi, IsEmriGirdisi, MaliyetKaydi } from './kurallar.ts';
-import { butceTl, iscilikPlaniEksik, planTarihiEksik, beklemeFinansmani, genelGiderEksikleri, genelGiderTutari, genelGiderYukAlir, gercekTalasAdedi, gunlukFaizOrani, malzemePlani, tahminiIsEmriMaliyeti } from './kurallar.ts';
+import { butceTl, iscilikHaricKatki, iscilikPlaniEksik, planTarihiEksik, beklemeFinansmani, genelGiderEksikleri, genelGiderTutari, genelGiderYukAlir, gercekTalasAdedi, gunlukFaizOrani, malzemePlani, tahminiIsEmriMaliyeti } from './kurallar.ts';
 import { MALIYET_KALEMLERI, PROJE_MASRAF_KATEGORILERI } from '#paylasilan/sozlesme/proje-maliyet.ts';
 import type { MalzemeBileseni } from './kurallar.ts';
 import { MASRAF_KAPALI_PROJE, dondurulacakMalzemeler, katkiKalemleri, projeMasrafReddi, telafiPayi } from './kurallar.ts';
@@ -553,6 +553,25 @@ test('PM-48 (PM-1 a): işçiliğin planı yoksa bildirilir; işçilik kalemi olm
   // 4118 a: bitmiş kayıtta kalan plan yok; uyarı yalnız açık kayıtta.
   assert.equal(iscilikPlaniEksik([kayit({ bitti: true, plan: { isleme: 100, iscilik: null } })]), false);
   assert.equal(iscilikPlaniEksik([kayit({ bitti: true, plan: { isleme: 100, iscilik: null } }), kayit({ plan: { isleme: 100, iscilik: null } })]), true);
+});
+
+test('4947 madde 24: işçilik hariç katkı yalnız işçiliğin planı eksik süren projede; gerçekleşen işçilik sayıyı değiştirmez', () => {
+  const TAM = { malzeme: 100, isleme: 1000, ayar: 200, fason: 0, iscilik: null, genel_gider: 300, finansman: 0 };
+  const surenle = (o: Partial<MaliyetKaydi> = {}): MaliyetKaydi => kayit({ adet: 10, saglam: 5, plan: TAM, gercek: { ...TAM, isleme: 700, iscilik: 40 }, ...o });
+  // Gerçekleşen 100+700+200+300 = 1300, kalan plan 1600 x 0,5 = 800.
+  assert.equal(iscilikHaricKatki([surenle()], 5000, true), 2900);
+  assert.equal(iscilikHaricKatki([surenle({ gercek: { ...TAM, isleme: 700, iscilik: 9000 } })], 5000, true), 2900);
+  assert.equal(iscilikHaricKatki([surenle({ gercek: { ...TAM, isleme: 700, iscilik: null } })], 5000, true), 2900);
+  assert.equal(iscilikHaricKatki([surenle()], 1000, true), -1100);
+  // İşçilik planı tamsa ya da proje bitmişse yalnız gerçek katkı vardır.
+  assert.equal(iscilikHaricKatki([surenle({ plan: { ...TAM, iscilik: 50 } })], 5000, true), null);
+  assert.equal(iscilikHaricKatki([surenle({ bitti: true })], 5000, true), null);
+  assert.equal(iscilikHaricKatki([], 5000, true), null);
+  // Başka bilinmeyen varken uydurulmaz.
+  assert.equal(iscilikHaricKatki([surenle({ plan: { ...TAM, fason: null } })], 5000, true), null);
+  assert.equal(iscilikHaricKatki([surenle({ gercek: { ...TAM, malzeme: null } })], 5000, true), null);
+  assert.equal(iscilikHaricKatki([surenle()], null, true), null);
+  assert.equal(iscilikHaricKatki([surenle()], 5000, false), null);
 });
 
 test('PM-49 (2599 a): sayılmayan türdeki eski bağ ve sonradan siparişe bağlanan belge toplama ve farka girmez', () => {

@@ -80,6 +80,9 @@ export const projeMaliyetCevabi = z.object({
   kalanPlan: tutar,
   sapma: tutar,
   katkiPayi: tutar,
+  // 4947 madde 24: süren projede yalnız işçiliğin planı bilinmiyorsa (katkiPayi null) gelirden işçilik dışındaki maliyet düşülmüş sayı.
+  // Kâr riskine ve toplamlara girmez; gizli ayda ve fiyat yetkisi yokken null.
+  iscilikHaricKatki: tutar,
   katkiOrani: oran,
   planlananKatkiOrani: oran,
   karRiski: z.object({
