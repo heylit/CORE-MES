@@ -1,4 +1,4 @@
-import { expect, test, yazi130 } from './ortak.ts';
+import { expect, panelKapali, test, yazi130 } from './ortak.ts';
 import { createHash } from 'node:crypto';
 import type { Page } from '@playwright/test';
 
@@ -36,9 +36,10 @@ async function kur(page: Page, genislik: number, yukseklik: number, buyuk: boole
   await page.route('**/api/arkon/is-emirleri/*/talimat-medyasi', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
   if (buyuk) await yazi130(page);
+  await panelKapali(page);
   await ac('/uretim-terminali');
-  // 4637: sekmeler sağ kenardaki açılır sekmeden açılan pencerededir; Teknik resim sekmesiyle açılır.
-  await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Teknik resim/ }).click({ timeout: 15_000 });
+  // 4637: sekmeler sağ kenardaki açılır sekmeden açılan pencerededir; Resim ve ölçü sekmesiyle açılır.
+  await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Resim ve ölçü/ }).click({ timeout: 15_000 });
   await expect(page.locator(SERIT)).toBeVisible({ timeout: 15_000 });
 }
 
@@ -74,7 +75,7 @@ test.describe('terminal sekmeleri ve teknik resim çubuğu', () => {
         }
       }).toPass({ timeout: 10_000 });
 
-      await page.getByRole('tab', { name: /^Teknik resim/ }).click();
+      await page.getByRole('tab', { name: /^Resim ve ölçü/ }).click();
       const cubuk = page.getByRole('toolbar', { name: 'Teknik resim araçları' });
       await expect(cubuk).toHaveClass(/tc-ay5-besli/);
       await expect(cubuk.getByRole('button', { name: 'Odak modu · tam ekran' })).toBeVisible();
@@ -110,7 +111,7 @@ test.describe('terminal sekmeleri ve teknik resim çubuğu', () => {
   test('Odak modu düğmesi resmi tam ekran açar ve kapatır', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
     await kur(page, 1280, 800, false, ac);
-    await page.getByRole('tab', { name: /^Teknik resim/ }).click();
+    await page.getByRole('tab', { name: /^Resim ve ölçü/ }).click();
     const cubuk = page.getByRole('toolbar', { name: 'Teknik resim araçları' });
     await cubuk.getByRole('button', { name: 'Odak modu · tam ekran' }).click();
     await expect(page.getByRole('region', { name: 'Teknik resim' })).toHaveClass(/tc-ay5-tam/);
@@ -121,7 +122,7 @@ test.describe('terminal sekmeleri ve teknik resim çubuğu', () => {
   test('resim açıkken Uzaklaştır ölçeği küçültür, Yakınlaştır büyütür', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
     await kur(page, 1280, 800, false, ac, true);
-    await page.getByRole('tab', { name: /^Teknik resim/ }).click();
+    await page.getByRole('tab', { name: /^Resim ve ölçü/ }).click();
     const cubuk = page.getByRole('toolbar', { name: 'Teknik resim araçları' });
     const durum = page.getByRole('region', { name: 'Teknik resim' }).getByRole('status');
     await expect(cubuk.getByRole('button', { name: 'Uzaklaştır' })).toBeEnabled({ timeout: 15_000 });
@@ -135,7 +136,7 @@ test.describe('terminal sekmeleri ve teknik resim çubuğu', () => {
   test('Ölçüm listesi resim alanının tamamını kaplar, araç sütunu açık kalır', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
     await kur(page, 1366, 768, false, ac, true);
-    await page.getByRole('tab', { name: /^Teknik resim/ }).click();
+    await page.getByRole('tab', { name: /^Resim ve ölçü/ }).click();
     await page.getByRole('toolbar', { name: 'Teknik resim araçları' }).getByRole('button', { name: 'Ölçüm listesi' }).click();
     const liste = page.getByRole('dialog', { name: 'Ölçüm listesi' });
     await expect(liste).toBeVisible();

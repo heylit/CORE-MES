@@ -1,4 +1,4 @@
-import { expect, kontrolKutusu, kontroluOnayla, test, yazi130 } from './ortak.ts';
+import { expect, kontrolKutusu, kontroluOnayla, panelKapali, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4696, 4749: bildirim yerleşimi itmez, düğme örtmez. Uyarı ve ret, sayı panelinin alt kenarında (telefonda iş kartının emir satırında) yüzen karttadır; sayı rıhtımdaki Bildirim
@@ -96,6 +96,7 @@ test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
   test('uyarılar penceresinde bildirimler görünür', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'rıhtım geniş düzendedir');
     await kur(page);
+    await panelKapali(page);
     await ac('/uretim-terminali');
     await expect(rihtim(page).locator('em')).toHaveText('1', { timeout: 15_000 });
     await rihtim(page).click();
@@ -112,6 +113,7 @@ test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
   test('seçili işin rotası', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'rıhtım geniş düzendedir');
     await kur(page);
+    await panelKapali(page);
     await ac('/uretim-terminali');
     await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Rota/ }).click({ timeout: 15_000 });
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });

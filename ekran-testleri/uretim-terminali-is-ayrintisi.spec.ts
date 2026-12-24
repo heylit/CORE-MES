@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, panelKapali, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4240 D1 (4637 F: rıhtımın İşler'i) İş ayrıntısı penceresini açar (İşler sekmesi); D2: Proje bilgileri başlığı Aktif iş sekmesini açar; D3: rıhtımın Rota'sı Rota sekmesini açar (D4: adımın yeri ve adedi); D5: Bildirimler sekmesi bugünkü Bilgiler penceresidir; İşler tablosunda satıra dokunmak yalnız seçer, ekrandaki iş
@@ -43,9 +43,10 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
   test.use({ hesap: 'ornek.operator1' });
   test('İşler tabloyu açar; satır yalnız seçer; Bu işe geç ekrandaki işi değiştirir', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
+    await panelKapali(page);
     await ac('/uretim-terminali');
     const dar = bilgi.project.name !== 'g1280';
-    const ac1 = dar ? isKarti(page) : ritim(page, /^İşler/);
+    const ac1 = dar ? isKarti(page) : ritim(page, /^Sıradaki/);
     const tabloyuAc = async () => { await ac1.click(); if (dar) await sekmeSec(page, /İşler/); };
     await expect(ac1).toBeVisible({ timeout: 15_000 });
     const kutu = await ac1.boundingBox();
@@ -117,6 +118,7 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
 
   test('Bildirimler: işin bildirimleri tabloda (tür, bildirim, eylem), altında bilgiler; taşmaz (4240 D5)', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
+    await panelKapali(page);
     await ac('/uretim-terminali');
     const bas = ritim(page, /^Bildirim/);
     const sira = isKarti(page);
@@ -148,6 +150,7 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
 
   test('Rota: emrin adımları tabloda, ekrandaki adım işaretli; başka iş seçilince onun adımı "Bu adım" olur; taşmaz (4240 D3)', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
+    await panelKapali(page);
     await ac('/uretim-terminali');
     const rotaBas = ritim(page, /^Rota/);
     const sira = isKarti(page);

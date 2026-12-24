@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { HESAPLAR, type Hesap } from './hesaplar.ts';
-import { ADRES, expect, test, yazi130 } from './ortak.ts';
+import { ADRES, expect, panelKapali, test, yazi130 } from './ortak.ts';
 
 // Üretim Hazırlık TS ekranı (Soru 271 c). Ölçüt bugünkü çerçevedir: her sayfanın testi parçasıyla gelir ve eski ekranda bugün
 // çalışan davranışı yeni yolda sınar. İskelet yalnız kabuğu sınar; bölümlerin içine bakmaz.
@@ -223,8 +223,9 @@ test.describe('A1 Operatör', () => {
     // 4637 F: şeritten önizleme yok; İşler penceresinde satıra dokunmak yalnız seçer, ekrandaki iş "Bu işe geç" ile değişir.
     test('İşler penceresinde başka işi seçmek ekrandaki işi değiştirmez; "Bu işe geç" değiştirir', async ({ page, ag, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'telefonda İşler sekmesi uretim-terminali-telefon.spec.ts\'de');
+      await panelKapali(page);
       await ac900(page, ac, 4);
-      await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^İşler/ }).click();
+      await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Sıradaki/ }).click();
       const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
       const ekranda = pencere.locator('tr', { hasText: 'Ekranda' });
       await expect(ekranda).toHaveCount(1);
@@ -395,6 +396,7 @@ test.describe('A1 Operatör', () => {
             test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
             const tur = `${hesap}-${String(boy.width)}x${String(boy.height)}-${String(Date.now())}`;
             await page.setViewportSize(boy);
+            await panelKapali(page);
             await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
             await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [0, 1, 2].map((i) => {
               const p = { ...paket(i), id: `ekran-3353-${tur}-${String(i)}`, target: 100 };
@@ -421,7 +423,7 @@ test.describe('A1 Operatör', () => {
             await adim('açılış', async () => {
               await expect(grup).toBeVisible();
               // 4637: teknik resim sağ kenardaki açılır sekmededir; üretim alanı tam genişliktir.
-              await expect(page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Teknik resim/ })).toHaveAttribute('aria-expanded', 'false');
+              await expect(page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Resim ve ölçü/ })).toHaveAttribute('aria-expanded', 'false');
               await expect.poll(() => kayanlar(page), 'beklerken').toEqual([]);
             });
             await adim('başlat', async () => {
@@ -454,7 +456,7 @@ test.describe('A1 Operatör', () => {
             expect(orb.kayma, JSON.stringify(orb)).toBeLessThanOrEqual(2);
             expect(await tasma(page)).toBeLessThanOrEqual(0);
             // 4637: teknik resim açılır sekmeden pencerede açılır; araç çubuğu ekranda, resim kutusu taşanı keser.
-            await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Teknik resim/ }).click();
+            await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Resim ve ölçü/ }).click();
             await expect(page.locator('.tc-ay1-resim .tc-ay5-araclar')).toBeInViewport({ ratio: 1 });
             const kesik = await page.evaluate(() => {
               const k = document.querySelector('.tc-ay1-resim .tc-ay5-resim')!.getBoundingClientRect();
