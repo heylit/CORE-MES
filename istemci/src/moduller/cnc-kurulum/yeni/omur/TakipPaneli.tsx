@@ -1,4 +1,3 @@
-import { magazinGirildi } from '../secici.ts';
 import { useState } from 'react';
 import { Dugme, Girdi, IsaretKutusu, OnayPenceresi, Secim, Simge } from '../../../../ortak/arayuz/index.ts';
 import {
@@ -7,7 +6,7 @@ import {
 import { lifeChain } from './analiz.ts';
 import { HesapZinciri } from './HesapZinciri.tsx';
 import { Baslik, Bolum, degisince, depoOzeti, durumOzeti, Not, Ozet, Uyari } from './parcalar.tsx';
-import { clearDemo } from './ornek.ts';
+import { clearDemo, seedDemo } from './ornek.ts';
 import {
   depoAdedi, kullanimDuzelt, parcaSuresi, satirKotu, takimDegisti, toplamlar, type CarkSatiri,
 } from './takip.ts';
@@ -54,7 +53,9 @@ export function TakipPaneli({ defs, active, secili, yetki, satiraGit, tezgahaGit
           Örnek verilerle gösteriliyor: takım kullanımları ve stok adetleri uydurma. Kendi verinizi girdikçe yerini alır.
           {yetki.yazabilir && <Dugme simge="trash" onClick={() => onayYaz('clear')}>Örnek verileri temizle</Dugme>}
         </div>
-      ) : null}
+      ) : yetki.yazabilir && (
+        <div className="tc-co-satir"><Dugme simge="download" onClick={() => { seedDemo(); degisti(); }}>Örnek verileri yükle</Dugme></div>
+      )}
       <Bolum baslik="Çark satırları" ek={`${active + 1} / ${defs.length}`} acik={satirlarAcik} degisti={satirlarYaz}>
         <div className="tc-co-satirlar">
           {defs.map((x, i) => {
@@ -113,7 +114,7 @@ function TezgahBaglami({ d }: { d: Extract<CarkSatiri, { depot?: false }> }) {
   const m = d.m, arr = toolsOf(m), cyc = cycleOf(m, arr), g = !!state.gsim && state.gsim.machine === m.id;
   return (
     <div className="tc-co-baglam">
-      <div><small>Takım</small><b>{magazinGirildi(m) ? d.cards.length : 'Girilmedi'}</b></div>
+      <div><small>Takım</small><b>{d.cards.length}</b></div>
       <div><small>Parça başı çevrim</small><b>{fmtT(cyc)}{g ? '' : ' ≈'}</b></div>
       <div className="tc-co-genis">
         <small>Süre kaynağı</small>

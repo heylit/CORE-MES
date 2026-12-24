@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { save, state } from '../depo.ts';
-import { clamp } from '../bicim.ts';
+import { clamp, num } from '../bicim.ts';
 import { dirtyUsage, invKey, machine, material, toolById, tools } from '../secici.ts';
 import { tStation, type GHareket, type GProgram, type GTakim } from '../hesap/gkod.ts';
-import { denemeBitti, partiAdedi, prPerTool, prProg, prStk, prTs } from '../hesap/hazirlik.ts';
+import { PS, denemeBitti, prPerTool, prProg, prStk, prTs } from '../hesap/hazirlik.ts';
 import { cycleOf, lifeCard, wearRec } from '../hesap/omur.ts';
 import type { Kalem } from '../veri/tipler.ts';
 import { renk } from './renk.ts';
@@ -67,7 +67,7 @@ export function prtInit(): void {
   // Hazırlık programı testte sahte konabilsin diye dar tiplidir; gerçeği gParse sonucudur.
   const p = prProg() as unknown as GProgram | null, m = machine(); PRT.err = null; PRT.playing = false; prtClearHM();
   if (!p || p.err || !p.moves.length) { PRT.err = 'Önce bir program seçin (adım 2) — deneme programdaki yolu keser.'; PRT.p = null; bildir(); return; }
-  PRT.p = p; PRT.k = 0; PRT.frac = 0; PRT.part = 0; PRT.target = partiAdedi(); PRT.log = []; PRT.done = false; PRT.removed = 0; PRT.curT = null; PRT.chgEv = [];
+  PRT.p = p; PRT.k = 0; PRT.frac = 0; PRT.part = 0; PRT.target = Math.max(1, Math.round(num(PS().qty, 1))); PRT.log = []; PRT.done = false; PRT.removed = 0; PRT.curT = null; PRT.chgEv = [];
   PRT.wear = {}; PRT.w0 = {}; PRT.TR = {}; PRT.spare = {}; PRT.spK = {}; PRT.chg = {}; PRT.over = {}; PRT.cutT = {};
   prTs().forEach((T) => {
     const t = prtTool(T); if (!t) return; let c = null;

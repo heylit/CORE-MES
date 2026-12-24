@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { test as temel, expect } from '@playwright/test';
 import type { Frame, Locator, Page } from '@playwright/test';
 import { depoYolu, gecerliKarantina, karantinaBul } from '../araclar/karantina.ts';
-import type { Hesap, OturumHesabi } from './hesaplar.ts';
+import type { Hesap } from './hesaplar.ts';
 import { oturumDosyasi } from './yollar.ts';
 
 export { expect };
@@ -43,7 +43,7 @@ export interface Ag {
   sifirla(): void;
 }
 
-type TestFixture = { hesap: OturumHesabi; ag: Ag; ac: (yol: string) => Promise<void>; karantina: undefined };
+type TestFixture = { hesap: Hesap; ag: Ag; ac: (yol: string) => Promise<void>; karantina: undefined };
 
 // Karantinadaki ekran testi (araclar/karantina.ts, 3849 a) koşmadan atlanır; raporda atlanan olarak kartıyla görünür.
 const karantinadakiler = gecerliKarantina().filter((s) => s.dosya.startsWith('ekran-testleri/'));

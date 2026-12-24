@@ -1,4 +1,4 @@
-import { useLayoutEffect, useEffect, useRef, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type InputHTMLAttributes, type ReactNode } from 'react';
 import type { KalemStokOzeti } from '../secici.ts';
 
 // Kurulum ve Hazırlık görünümlerinin ortak küçük parçaları (prototipin kv ve stockHTML'i).
@@ -19,20 +19,12 @@ export function Kv({ k, children }: { k: string; children: ReactNode }) { return
 // Prototipin `change` olayı: değer alan bırakılınca ya da Enter'la işlenir (React'in onChange'i her tuşta çalışırdı).
 export function DegisinceGirdi({ deger, isle, ...geri }: { deger: string | number; isle: (v: string) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue' | 'onChange'>) {
   const son = useRef(String(deger));
-  // Karşılaştırma geçerli değerledir: başka yoldan değişen değerin üstüne eskisi yeniden yazılabilir.
-  useEffect(() => { son.current = String(deger); }, [deger]);
-  const bitir = (el: HTMLInputElement): void => {
-    const v = el.value;
-    if (v === son.current) return;
-    // Boşaltılan alan değeri değiştirmezse kutu yeniden kurulmaz; geçerli değer geri yazılır.
-    if (v === '') el.value = String(deger);
-    son.current = el.value; isle(v);
-  };
+  const bitir = (v: string): void => { if (v === son.current) return; son.current = v; isle(v); };
   return (
     <input
       {...geri} key={String(deger)} defaultValue={deger}
-      onBlur={(e) => { bitir(e.currentTarget); }}
-      onKeyDown={(e) => { if (e.key === 'Enter') bitir(e.currentTarget); }}
+      onBlur={(e) => { bitir(e.currentTarget.value); }}
+      onKeyDown={(e) => { if (e.key === 'Enter') bitir(e.currentTarget.value); }}
     />
   );
 }

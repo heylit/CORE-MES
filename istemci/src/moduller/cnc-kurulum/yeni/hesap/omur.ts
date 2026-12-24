@@ -2,8 +2,8 @@ import { state } from '../depo.ts';
 import { LIFE_DEF, type OmurAyari } from '../durum.ts';
 import { clamp, fmtN, num } from '../bicim.ts';
 import {
-  allCons, allGauges, allLathe, allMachines, allMaterials, allMill, byId, cust, invKey, machine, material, stockOf, toolById,
-  toolLib, tools, usage, type KalemStokOzeti, type Kullanim, magaziniUydur,
+  allCons, allGauges, allLathe, allMachines, allMaterials, allMill, byId, cust, dirtyUsage, invKey, machine, material, stockOf, toolById,
+  toolLib, tools, usage, type KalemStokOzeti, type Kullanim,
 } from '../secici.ts';
 import { D } from '../veri/cncdata.ts';
 import { isLatheTool } from '../veri/takim-turu.ts';
@@ -213,8 +213,22 @@ export const DEF_TP: Record<string, number> = {
   lt_knurl: 0.2,
 };
 
-// Tezgâhın kayıttaki magazini; girilmemişse boştur (öneri yalnız Kurulum'da görünür).
-export function toolsOf(m: Tezgah): string[] { return magaziniUydur(m, state.tools[m.id] ?? []); }
+// Seçili tezgâh dışındaki tezgâhın magazini (tools()'un tezgâh alan karşılığı); eksik magazini durumda kurar.
+export function toolsOf(m: Tezgah): string[] {
+  let arr = state.tools[m.id];
+  const lib = toolLib(m), ok: Record<string, 1> = {};
+  lib.forEach((t) => { ok[t.id] = 1; });
+  if (!arr) {
+    arr = (D.LOAD[m.type] || []).slice();
+    if (m.type !== 'lathe') { while (arr.length < m.pockets - 1) arr.push('empty'); arr.push('probe'); }
+    state.tools[m.id] = arr;
+    dirtyUsage();
+  }
+  while (arr.length < m.pockets) arr.push('empty');
+  if (arr.length > m.pockets) arr.length = m.pockets;
+  for (let i = 0; i < arr.length; i++) if (!ok[arr[i] ?? '']) arr[i] = 'empty';
+  return arr;
+}
 export interface SureBilgisi { tp: number; src: 'program' | 'elle' | 'varsayılan'; g?: ProgramTakimi }
 export function tpInfo(m: Tezgah, p: number, t: Kalem): SureBilgisi {
   const g = progFor(m, p);
