@@ -423,6 +423,15 @@ export function gorevKilitli(db: Db, id: number): Promise<GorevSatiri | null> {
   return db.tek<GorevSatiri>(`${GOREV_SECIMI} WHERE id = $1 FOR UPDATE`, [id]);
 }
 
+// PRJ-59: kimlik sırasıyla kilitlenir; toplu iptalle aynı sıra (3580).
+export function acikGorevlerKilitli(db: Db, projeId: number): Promise<{ id: number; surum: number }[]> {
+  return db.sorgu<{ id: number; surum: number }>(
+    "SELECT id, surum FROM projeler_gorev WHERE proje_id = $1 AND durum NOT IN ('bitti', 'iptal') ORDER BY id FOR UPDATE", [projeId]);
+}
+export async function acikGorevSay(db: Db, projeId: number): Promise<number> {
+  return (await db.tek<{ n: number }>("SELECT count(*)::int AS n FROM projeler_gorev WHERE proje_id = $1 AND durum NOT IN ('bitti', 'iptal')", [projeId]))?.n ?? 0;
+}
+
 export async function gorevVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM projeler_gorev WHERE id = $1', [id])) !== null;
 }
