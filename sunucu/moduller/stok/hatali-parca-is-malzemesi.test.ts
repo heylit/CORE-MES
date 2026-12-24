@@ -211,10 +211,18 @@ describe('stok: hatalı parça istasyonun iş malzemesinde (gerçek PostgreSQL)'
   });
 
   test('4826 rework kolu partilere dağıtılır: tekrar adımını yapan partinin parçası düşer, partinin yeniden hatalısı bir kez izlenir', async () => {
+    const kolSatiri = (id: number) => o().vt.tek('SELECT adet, surum, birlesme_op_no FROM uretim_emri WHERE id = $1', [id]);
     const dagit = async (x: Awaited<ReturnType<typeof yediGelmis>>, adetler: number[]): Promise<number[]> => {
+      const iste = async () => istek<Hata>('planlama_proje', 'POST', `/adimli-emirler/${String(x.kol)}/partilere-dagit`, { surum: await surum(x.kol), partiler: adetler.map((adet) => ({ adet })) });
+      assert.equal((await iste()).durum, 409, 'kararı bekleyen hatalı kol');
       await karar(x.kayit, 'rework');
       await x.tekraraGel(x.kol);
-      const c = await istek<Hata>('planlama_proje', 'POST', `/adimli-emirler/${String(x.kol)}/partilere-dagit`, { surum: await surum(x.kol), partiler: adetler.map((adet) => ({ adet })) });
+      const once = await kolSatiri(x.kol);
+      const ret = await iste();
+      assert.deepEqual([ret.durum, await kolSatiri(x.kol)], [409, once], 'ana emre katılacak kol dağıtılmaz');
+      const ayri = await istek<Hata>('planlama_proje', 'POST', `/adimli-emirler/${String(x.kol)}/birlesme-plani`, { birlesmeOpNo: null, surum: await surum(x.kol) });
+      assert.equal(ayri.durum, 200, JSON.stringify(ayri.govde));
+      const c = await iste();
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
       const partiler = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emri WHERE ust_emir_id = $1 ORDER BY id', [x.kol])).map((r) => r.id);
       for (const p of partiler) { await bekleyenlereMakine(p, await makineEkle(x.a.id)); await baslat(p); }

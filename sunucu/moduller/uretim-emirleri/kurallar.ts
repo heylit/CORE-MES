@@ -1266,6 +1266,8 @@ export const EK_ADIM_KALDIR_BASLAMIS = 'Yalnız başlamamış ek adım çıkarı
 export const BIRLESME_PLANI_KOLDA = 'Birleşme planı yalnız bölünmüş partide (kolda) olur.';
 export const BIRLESME_PLANI_VAR = 'Kolun birleşme planı var; önce onu kaldırın.';
 export const BIRLESME_PLANI_YOK = 'Kolun kaldırılacak birleşme planı yok.';
+export const birlesmeAdimiUstteYok = (opNo: number): string =>
+  `Ana emirde OP ${String(opNo)} adımı yok; kolun kalan adımları oradan kopyalanamaz, kol ayrı ilerleyemez.`;
 export const BIRLESME_ADIMI_YOK = 'Birleşme adımı üst emirde, kolun bölündüğü adımdan sonra gelen bir adım olmalı.';
 export const BIRLESME_ADIMI_BASLAMIS = 'Üst emirde birleşme adımı başlamış; plan konamaz.';
 export const BIRLESME_KOL_ILERLEDI = 'Kol birleşme adımına ulaşmış ya da adımlarını bitirmiş; plan konamaz, birleştir komutunu kullanın.';
@@ -1336,6 +1338,9 @@ export const PARTI_BOL_KAPALI = 'Partilere bölme "Partilere dağıt" ile yapıl
 export const UST_KAYIT_ISLEM = 'Bu emir partilere dağıtıldı; ana emir üretmez. İşlemi partilerden birinde yapın.';
 // Açık kolu (planlı birleşmeli ya da hatalı parça kolu) olan emir dağıtılmaz: kol katılınca üst kayda adet düşer, üretilemezdi.
 export const DAGITIM_ACIK_KOL = 'Emrin ana emre katılacak açık kolu var; kol katıldıktan sonra partilere dağıtın.';
+// Katılacak kol birleşme adımını taşımaz: dağıtılsa partileri o adımı görmeden biter, ana emir de onları beklerdi.
+export const dagitimKatilacakKol = (birlesmeOpNo: number): string =>
+  `Bu emir ana emre OP ${String(birlesmeOpNo)} adımında katılacak; dağıtılan partiler o adımı görmeden biter. Önce emrin ayrıntısında "Kolun devamı" altından "Ayrı ilerler" deyin, sonra partilere dağıtın.`;
 
 // 4282 madde 6 (Risk p3/p4): üst kaydın doğrudan partileri (birleşip kapananlar sayılmaz) kapanınca üst kayıt da kapanır. Karar durumdan:
 // biri bitmişse 'bitti' (sağlamı 0: üretim partilerde sayılır, çift sayılmaz); başlama biten partilerin dolu başlamalarının en erkeni (yoksa
@@ -1555,9 +1560,10 @@ export function birlesmePlaniIhlali(
   return sirali.slice(0, kesim).some((i) => i.durum !== 'tamam') ? null : BIRLESME_KOL_ILERLEDI;
 }
 
-export function birlesmePlaniKaldirIhlali(k: KolDurumu): string | null {
+// ustteAdimVar: kol birleşme adımı ve sonrasını üstten kopyalar; adım üstte yoksa kol o işi görmeden biterdi.
+export function birlesmePlaniKaldirIhlali(k: KolDurumu, ustteAdimVar: boolean): string | null {
   if (k.ustEmirId === null) return BIRLESME_PLANI_KOLDA;
-  return kolOrtak(k) ?? (k.birlesmeOpNo == null ? BIRLESME_PLANI_YOK : null);
+  return kolOrtak(k) ?? (k.birlesmeOpNo == null ? BIRLESME_PLANI_YOK : ustteAdimVar ? null : birlesmeAdimiUstteYok(k.birlesmeOpNo));
 }
 
 // UE-PB6, 6a: planlı birleşme adımı, kol gelmeden bekleyen bağımlılıkta başlamaz; hiçbir bağımlılıkta kol gelmeden bitmez.
