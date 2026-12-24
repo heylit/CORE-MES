@@ -28,7 +28,7 @@ import {
   YENIDEN_ACILDI, gorevDurumuDuzelt, oncekiDonguVarMi, projeAcikReddi, projeIlerlemesi, siparisFirmasiReddi, siparisReddi, statuReddi,
   tabanReddi, yenidenAcmaMi, yenidenAcmaReddi, KOD_KALIBI_GECERSIZ, genelVarIletisi, projeOneki,
   BASKASI_USTLENDI, KENDI_ISIN, KONTROLUN_DEGIL, SABLON_KAPALI, SABLON_YOK, SANA_ATANMADI, USTLENILEMEZ, baslaReddi, bitirSonucu, duzenlemeDurumReddi,
-  cevirReddi, gorevAtamasiCoz, gorevIzinleri, kabulSonu, rolKisiReddi, gorevlerimTuru, iptalReddi, kendiGoreviMi, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
+  cevirReddi, gorevAtamasiCoz, gorevIzinleri, kabulSonu, rolKisiReddi, gorevlerimTuru, iptalReddi, kendiGoreviMi, kendiKontroluMu, KENDI_KONTROLU, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
   ADIM_EN_COK, ADIM_ISARETLI_SILINMEZ, HAZIRLIK_ADIMI_SILINMEZ, ADIM_SINIRI, ADIM_YOK, KANIT_AZAMI_BAYT, KANIT_TURLERI, KANIT_YOK, adimIlerlemesi, adimListesiReddi,
   icerikReddi, kanitKaydi, kanitReddi, enGecTermin, siparisCikarReddi, siparisEkleReddi,
   APQP_BAGSIZ, APQP_SATIRI_GOREVLI, APQP_SATIRI_YOK, TESLIMAT_TANIMLARI, apqpBelgeReddi, apqpTeslimatBilinir,
@@ -503,6 +503,7 @@ export async function gorevEkle(db: Db, kullanici: Kullanici, projeId: number, g
   await projeKilitle(db, projeId, true);
   // 4205 D3: APQP satırına bağlı görev yalnız APQP'si açık projede ve bilinen satıra verilir; satırın ikinci etkin görevi 409 (dizin).
   if (g.apqpTeslimat !== null && (!apqpTeslimatBilinir(g.apqpTeslimat) || !(await sorgular.apqpVarMi(db, projeId)))) throw dogrulama(APQP_SATIRI_YOK, 'apqpTeslimat');
+  if (kendiKontroluMu(g)) throw dogrulama(KENDI_KONTROLU, 'kontrolKisiId');
   const id = await kisitKorumali(YONETIM_KISITLARI, () => sorgular.gorevEkle(db, projeId, g, kisiId));
   await atamaBildir(db, projeId, [{ sorumluKisiId: g.sorumluKisiId, yapanRolId: g.yapanRolId }], kisiId, id);
   return projeYonetimi(db, kullanici, projeId);
@@ -525,6 +526,12 @@ export async function gorevDuzenle(db: Db, kullanici: Kullanici, id: number, g: 
     yedekKontrolKisiId: mevcut.yedek_kontrol_kisi_id, yedekKontrolRolId: mevcut.yedek_kontrol_rol_id,
   }, g);
   if (atamaReddi !== null) throw cakisma(atamaReddi);
+  // Eski kayıt zaten böyleyse öteki alanların düzenlenmesi kilitlenmez; yalnız atama böyle kurulurken durdurulur.
+  const oncedenKendi = kendiKontroluMu({
+    sorumluKisiId: mevcut.sorumlu_kisi_id, kontrolKisiId: mevcut.kontrol_kisi_id,
+    yedekKontrolKisiId: mevcut.yedek_kontrol_kisi_id, yedekKontrolRolId: mevcut.yedek_kontrol_rol_id,
+  });
+  if (kendiKontroluMu(g) && !oncedenKendi) throw dogrulama(KENDI_KONTROLU, 'kontrolKisiId');
   const durumReddi = duzenlemeDurumReddi(mevcut.durum, g.durum, kontrollu);
   if (durumReddi !== null) throw dogrulama(durumReddi, 'durum');
   if (g.oncekiGorevId !== null) {
