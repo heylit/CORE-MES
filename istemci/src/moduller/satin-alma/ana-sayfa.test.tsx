@@ -120,10 +120,11 @@ describe('Satın alma pano kartları (#489)', () => {
     ac(['satin-alma.oku']);
     await screen.findByRole('table', { name: 'Tedarik akışı' });
     expect(document.querySelector('a[href^="/satin-alma"]')?.getAttribute('href')).toBe('/satin-alma/siparisler');
-    expect([basinca(/Geciken teslim/), basinca(/Bu hafta gelecek/)]).toEqual(['/satin-alma/siparisler', '/satin-alma/siparisler']);
+    expect([basinca(/Geciken teslim/), basinca(/Bu hafta gelecek/), basinca(/Sipariş verilecek/)])
+      .toEqual(['/satin-alma/siparisler?durum=geciken', '/satin-alma/siparisler?durum=hafta', '/satin-alma/siparisler']);
     cleanup();
     ac(['satin-alma.oku', 'satin-alma.talep-ac']);
     await screen.findByRole('table', { name: 'Tedarik akışı' });
-    expect(basinca(/Geciken teslim/)).toBe('/satin-alma/talepler?durum=late');
+    expect([basinca(/Geciken teslim/), basinca(/Sipariş verilecek/)]).toEqual(['/satin-alma/siparisler?durum=geciken', '/satin-alma/talepler']);
   });
 });

@@ -668,14 +668,16 @@ export function awardTotals(r: PurchaseRequest): AwardTotals | null {
   const x = ev.all.find((x) => x.q.id === a.quoteId);
   return x ? { totalTRY: x.c.totalTRY, pvTRY: x.c.pvTRY, ev, x, suppliers: [x.q.supplierId] } : null;
 }
-export function savingsOf(r: PurchaseRequest): { avg: number; neg: number } {
+/** Pazarlıkla inen tutar (TL): seçilen teklifin ilk toplamı eksi son toplamı. Öteki tekliflere göre kazanç yalnız Analiz'dedir
+ *  (sunucu, kaçınılan maliyet): aynı alımın iki yerde iki ayrı hesabı olmaz (2477-1 a). İlk toplam yazılmamışsa null. */
+export function pazarlikIndirimi(r: PurchaseRequest): number | null {
   const t = awardTotals(r);
-  if (!t) return { avg: 0, neg: 0 };
-  const full = t.ev.elig.filter((x) => x.c.covered === (r.items ?? []).length).map((x) => x.c.pvTRY);
-  // Ortalamadan pahalı seçim eksi tasarruftur; kırpılırsa raporda pahalı seçim görünmez (TMI G8).
-  const avg = full.length > 1 ? sum(full) / full.length - t.pvTRY : 0;
-  const neg = t.x && isNum(t.x.q.firstTotal) ? Math.max(0, (t.x.q.firstTotal - t.x.c.total) * t.x.c.rate) : 0;
-  return { avg, neg };
+  return t?.x && isNum(t.x.q.firstTotal) ? Math.max(0, (t.x.q.firstTotal - t.x.c.total) * t.x.c.rate) : null;
+}
+/** Hiçbir alımda ilk toplam yazılmamışsa null; sıfır uydurulmaz. */
+export function pazarlikToplami(reqs: readonly PurchaseRequest[]): number | null {
+  const l = reqs.map(pazarlikIndirimi).filter((x): x is number => x !== null);
+  return l.length ? sum(l) : null;
 }
 export function requiredApprover(amountTRY: number): ApprovalLimit | null {
   const lim = [...(settings().approvalLimits ?? [])].sort((a, b) => (a.max ?? Infinity) - (b.max ?? Infinity));

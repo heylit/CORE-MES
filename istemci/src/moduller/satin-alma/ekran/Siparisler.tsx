@@ -217,6 +217,13 @@ function SiparisListesi() {
   useEffect(() => {
     if (hedefTalep !== undefined) adresYaz({ talep: hedefTalep, bolum: 'order' }, { replace: true });
   }, [hedefTalep, adresYaz]);
+  // Mini panonun teslim kutucukları listeyi saydığı süzgeçle açar (?durum=geciken); seçim uygulanınca adresten düşer.
+  const istenenDurum = BOLUMLER.find(([a]) => a === adres.get('durum'))?.[0];
+  useEffect(() => {
+    if (istenenDurum === undefined) return;
+    bolumYaz(istenenDurum);
+    adresYaz((eski) => { const y = new URLSearchParams(eski); y.delete('durum'); return y; }, { replace: true });
+  }, [istenenDurum, adresYaz]);
   // 4217-2: grup kurmak sipariş vermekle aynı işlemdir (satin-alma.yaz); seçim kutuları ve düğme yalnız yazana görünür.
   const yazar = yetki.var('satin-alma.yaz');
   // 4763: eksiği yüzünden sipariş olmamış Logo belgesi listede satırdır ve orada tamamlanır; senkrondan önceki fişler kendi seçeneğindedir.

@@ -431,6 +431,7 @@ describe('4921 talep açamayan okuyan', () => {
     for (const adres of ['/satin-alma/talepler', `/satin-alma/talepler?talep=${liste[0]!.id}`]) {
       sar(<TaleplerSayfasi />, MUHASEBE, adres);
       expect(await screen.findByText('Yetkiniz yok')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Siparişleri aç' }).getAttribute('href')).toBe('/satin-alma/siparisler');
       expect(screen.queryByRole('table')).toBeNull();
       cleanup();
     }
