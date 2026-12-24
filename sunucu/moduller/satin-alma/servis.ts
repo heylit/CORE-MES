@@ -61,6 +61,7 @@ import {
   kararTeklifIdleri,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
+import { LOGODAN_TALEP_ONEKI, talepLogodanMi } from './kurallar.ts';
 import { SIPARIS_RET_ONEKI, firmaKartiSec, siparisBekliyorMu, talepOnayiYolu, kendiYetkisi, onTalepBagiVar, onTalepGorur, onayFormuBandi, proformaDosyaAdi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
 import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { talepProjesi, alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
@@ -303,6 +304,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
       })),
       surum: t.surum, olusturma: t.olusturma, guncelleme: t.guncelleme,
       cizimSayisi: cizimSayilari.get(talepCizimiKaydi(t.id)) ?? 0, rfqNo: t.rfqNo,
+      logodanAlindi: talepLogodanMi(t.logoBagli, grup(a.hareketler, t.id), grup(a.siparisler, t.id)),
     };
   }).map((t) => ({ ...t, statu: talepStatusu(t) }));
 }
@@ -4915,7 +4917,7 @@ export async function logodanTalepAc(
   if (!islemVarMi(k, ISLEM.yaz)) throw yetkiYok(ILETILER.yetkiYok);
   if (g.kalemler.length === 0) throw gecersiz('Logo fişinde alınacak satır yok.');
   const kalemler = await logodanKalemler(db, k, g.kalemler);
-  const notlar = `Logo'dan alındı: talep fişi ${g.logoNo}${g.logoTarihi === null ? '' : `, ${g.logoTarihi.split('-').reverse().join('.')}`}${g.kaynak === undefined ? '' : ` (${g.kaynak})`}.`;
+  const notlar = `${LOGODAN_TALEP_ONEKI}${g.logoNo}${g.logoTarihi === null ? '' : `, ${g.logoTarihi.split('-').reverse().join('.')}`}${g.kaynak === undefined ? '' : ` (${g.kaynak})`}.`;
   const t: TalepYazimi = {
     id: randomUUID(), baslik: `Logo talebi ${g.logoNo}`.slice(0, 160), birim: null, talepEdenKisiId: k.id, oncelik: 'normal', ihtiyacTarihi: null,
     notlar, durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler, teklifIstekleri: [], teklifler: [], karar: null,

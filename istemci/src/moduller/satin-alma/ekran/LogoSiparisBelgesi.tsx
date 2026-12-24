@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BilgiListesi, DurumKutusu, Dugme, Kart, KilitliDeger, Rozet, SayfaBasligi, YETKI_ADI, useBildirim } from '../../../ortak/arayuz/index.ts';
+import { BilgiListesi, DurumKutusu, Dugme, Kart, KilitliDeger, LogodanIsareti, Rozet, SayfaBasligi, YETKI_ADI, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import { BEKLEYEN_HALI, LogoBelgeEksikleri, aynaParaMetni, eksikOzeti, useLogoBelgesi } from '../../logo/disari.ts';
@@ -49,6 +49,7 @@ export function LogoSiparisBelgesi({ logoKayitNo }: { logoKayitNo: number }) {
         alt={(
           <span className="sa-tek-bilgi">
             <span className="sa-sp-tedarikci">{logoFirmaAdi(b)}</span>
+            <LogodanIsareti />
             <Rozet ton={hal.ton}>{hal.metin}</Rozet>
             {eksik !== null && <Rozet ton="uyari" gorunum="cizgi">{`Eksik: ${eksik}`}</Rozet>}
           </span>

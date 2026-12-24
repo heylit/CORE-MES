@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { SiparisFasonu } from '#paylasilan/sozlesme/satin-alma.ts';
-import { AsamaSeridi, AyrintiliRozet, BilgiListesi, type BilgiSatiri, Dugme, OzetSeridi, Pencere, Rozet, SayfaBasligi, SayiKarti, Sekmeler, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
+import { AsamaSeridi, AyrintiliRozet, BilgiListesi, type BilgiSatiri, Dugme, LogodanIsareti, OzetSeridi, Pencere, Rozet, SayfaBasligi, SayiKarti, Sekmeler, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import type { OrderInfo, SiparisSatiri } from '../merkez/calc.ts';
 import { V } from '../merkez/store.ts';
@@ -58,7 +58,8 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
   const qid = s.anahtar.slice(r.id.length + 1);
   const d = siparisSayfasiVerisi(r, qid);
   const durum = s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : s.teslimVar ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : <Rozet ton="pasif">Bekleniyor</Rozet>;
-  const logo = logoDurumu(s.logo);
+  // Kaynak başlıkta işaretlidir; alttaki satır yalnız Logo kayıt numarasını yazar.
+  const logo = s.logo?.logodanAlindi ? { ...logoDurumu(s.logo)!, metin: s.logo.kayitNo ?? '—' } : logoDurumu(s.logo);
   // 4763: Logo'dan eksik gelen siparişin Logo'da kalan satırları; tamamlanan satır siparişe girince sayfa tazelenir.
   const logodanSiparisId = s.logo?.logodanAlindi ? s.siparisId : null;
   const logodaKalan = useSiparisinLogoEksigi('satin-alma-siparisi', logodanSiparisId ?? 0).data;
@@ -83,7 +84,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
       <SayfaBasligi
         baslik={s.orderNo || 'Sipariş'}
         geri={{ etiket: donus, yap: () => { if (AYRINTI.geri) AYRINTI.geri(); else go(AYRINTI.donus); } }}
-        alt={<span className="sa-tek-bilgi"><span className="sa-sp-tedarikci">{s.tedarikci}</span>{durum}{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}{duzenle && bekleyenDegisiklik && <span className="sa-tek-bilgi-oge" data-sa-sd-bekleyen>Önce bekleyen değişiklik sonuçlansın.</span>}</span>}
+        alt={<span className="sa-tek-bilgi"><span className="sa-sp-tedarikci">{s.tedarikci}</span>{s.logo?.logodanAlindi === true && <LogodanIsareti />}{durum}{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}{duzenle && bekleyenDegisiklik && <span className="sa-tek-bilgi-oge" data-sa-sd-bekleyen>Önce bekleyen değişiklik sonuçlansın.</span>}</span>}
         eylemler={eylemler}
         ek={belge && (belgePenceresiVar() || belgeEpostasiVar()) ? (
           // 4467: Sipariş Emri formu ve tedarikçiye onay e-postası (form PDF'i ekli) başlıkta görünür durur, menüde aranmaz.

@@ -122,7 +122,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     ...(t.talepOnaylari?.length ? { talepOnaylari: t.talepOnaylari } : {}), acanKisiId: t.acanKisiId, ...(t.iptalNedeni ? { cancelReason: t.iptalNedeni } : {}), teslimYontemi: t.teslimYontemi,
     uretimEmriId: t.uretimEmriId, uretimEmriNo: t.uretimEmriNo,
     // 3279-2 a: teklifte projenin müşterisinin onayı (emirli talepte proje emirdedir; burada gelmez).
-    projeId: t.proje?.id ?? null, proje: t.proje ?? null, ...(t.sebep ? { sebep: t.sebep } : {}),
+    projeId: t.proje?.id ?? null, proje: t.proje ?? null, ...(t.sebep ? { sebep: t.sebep } : {}), ...(t.logodanAlindi ? { logodanAlindi: true } : {}),
     ...(t.guncellemeGrubu ? { guncellemeGrubu: t.guncellemeGrubu.map((x) => ({ id: x.id, no: x.no, status: DURUM_T[x.durum], kok: x.kok })) } : {}),
     ...(t.ayrilma ? { ayrilma: t.ayrilma } : {}),
     ...(t.birlesme ? { birlesme: { id: t.birlesme.talepId, no: t.birlesme.no, status: DURUM_T[t.birlesme.durum] } } : {}),

@@ -20,6 +20,8 @@ export interface TeklifSatiri {
   kalemListesi: { ad: string; miktar: number | null; birim: string }[];
   /** 4615: talebin projesi; projesiz talepte null. */
   proje: { kod: string; ad: string } | null;
+  /** 5050: teklifin toplandığı talep Logo'dan geldi. */
+  logodan: boolean;
 }
 
 const durumGrubu = (d: RequestStatus): TeklifDurumGrubu => (d === 'cancelled' ? 'iptal' : OPEN.includes(d) ? 'acik' : 'siparis');
@@ -91,7 +93,7 @@ export function teklifSatiri(r: PurchaseRequest, bugun: string, fiyatGorur: bool
     sonGun, gecenGun: sonGun !== null && sonGun < bugun ? dayDiff(sonGun, bugun) : null, firmalar,
     kalemAdlari: kalemler.map((k) => k.name).join(', '),
     kalemListesi: kalemler.map((k) => ({ ad: k.name, miktar: k.qty, birim: k.unit })),
-    proje: r.proje ? { kod: r.proje.kod, ad: r.proje.ad } : null,
+    proje: r.proje ? { kod: r.proje.kod, ad: r.proje.ad } : null, logodan: r.logodanAlindi === true,
   };
 }
 

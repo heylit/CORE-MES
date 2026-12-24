@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Dugme, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Tablo, YETKI_ADI, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import type { KayitKaynagi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import { Dugme, KaynakSuzgeci, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Tablo, YETKI_ADI, kaynakMi, kaynakSutunu, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
@@ -53,6 +54,7 @@ const talepMiktari = (s: TeklifSatiri) => (s.kalemListesi.length === 1 ? miktarM
 export function Teklifler() {
   const [durum, durumYaz] = useState<Durum>(DURUMLAR.some(([k]) => k === tekliflerSecimi.durum) ? tekliflerSecimi.durum as Durum : 'acik');
   const [ara, araYaz] = useState(tekliflerSecimi.ara);
+  const [kaynak, kaynakYaz] = useState<KayitKaynagi | ''>('');
   useEffect(() => { tekliflerSecimi.durum = durum; tekliflerSecimi.ara = ara; }, [durum, ara]);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [belge, belgeYaz] = useState<{ talepId: string; firmaId: string } | null>(null);
@@ -69,6 +71,7 @@ export function Teklifler() {
   const aranan = norm(ara.trim());
   const liste = hepsi
     .filter(suz)
+    .filter((s) => kaynak === '' || s.logodan === (kaynak === 'logo'))
     .filter((s) => !aranan || norm([s.rfqNo ?? '', s.talepNo, s.talepAdi, s.proje?.kod ?? '', s.proje?.ad ?? '', s.kalemAdlari, ...s.firmalar.map((f) => f.ad)].join(' ')).includes(aranan))
     .sort(varsayilanSira);
 
@@ -76,6 +79,8 @@ export function Teklifler() {
   const tumSutunlar: Sutun<TeklifSatiri>[] = [
     // 4813 (kullanıcı 23.12): hücrede tek bilgi; her sütun sıralanır ve süzülür. Açılan firma satırı aynı sütunları doldurur.
     { anahtar: 'rfq', baslik: 'RFQ no', mono: true, sirala: true, sabit: 'sol', kirilmaz: true, csv: (s) => s.rfqNo ?? '', hucre: (s) => s.rfqNo ?? '–' },
+    // 5050: teklif talebin üstünde toplanır, Logo'dan teklif alınmaz; kaynak talebin kaynağıdır.
+    { ...kaynakSutunu<TeklifSatiri>((s) => (s.logodan ? 'logo' : 'core')), sirala: true },
     { anahtar: 'tarih', baslik: 'RFQ tarihi', sirala: true, kirilmaz: true, kartta: true, csv: (s) => s.tarih, suzgecMetni: (s) => tarihMetni(s.tarih), hucre: (s) => tarihMetni(s.tarih) },
     { anahtar: 'durum', baslik: 'Durum', sirala: true, kirilmaz: true, kartRozet: true, csv: (s) => s.durumAdi, hucre: (s) => <Rozet ton={DURUM_TONU[s.durum] ?? 'bilgi'}>{s.durumAdi}</Rozet> },
     { anahtar: 'konu', baslik: 'Konu', sirala: true, kes: true, kartta: true, csv: (s) => s.talepAdi, hucre: (s) => s.talepAdi },
@@ -130,10 +135,11 @@ export function Teklifler() {
   const altSatirlar = (s: Satir): Satir[] | null => (s.firma ? null : s.firmalar.map((f): Satir => ({ ...s, firma: f })));
   const sirali = saSirala(liste, tumSutunlar, siralama, SIRA_DEGERI);
   const izgara = useSaIzgara('satin-alma-teklifler', sutunlar, {
-    simdiki: () => ({ durum, ara, siralama }),
+    simdiki: () => ({ durum, ara, kaynak, siralama }),
     uygula: (d) => {
       if (typeof d.durum === 'string' && DURUMLAR.some(([k]) => k === d.durum)) durumYaz(d.durum as Durum);
       if (typeof d.ara === 'string') araYaz(d.ara);
+      kaynakYaz(kaynakMi(d.kaynak) ? d.kaynak : '');
       if (d.siralama === null) siralamaYaz(null);
       else if (typeof d.siralama === 'object' && typeof (d.siralama as Siralama).alan === 'string') siralamaYaz(d.siralama as Siralama);
     },
@@ -153,6 +159,7 @@ export function Teklifler() {
         bosMesaj={hepsi.length === 0 ? 'Henüz teklif istenmiş talep yok.' : 'Bu süzgece uyan talep yok.'}
         arac={{
           arama: { deger: ara, degistir: araYaz, etiket: 'Tekliflerde ara', yerTutucu: 'RFQ no, talep, proje, kalem ya da tedarikçi' },
+          sol: <KaynakSuzgeci dardaPencerede secili={kaynak} sec={kaynakYaz} />,
           csv: { ad: 'teklifler', satirlar: gorunen },
           gorunum: { anahtar: 'satin-alma-teklifler', gruplar: GRUPLAR, varsayilanGrup: 'yok' },
           // 4547: durum çipleri sayısıyla (Talepler gibi).

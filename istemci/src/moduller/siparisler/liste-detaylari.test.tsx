@@ -85,12 +85,13 @@ describe('Satış siparişleri listesinin ayrıntıları (5045)', () => {
     expect([hucre('SS-2026-0011', 'odemeKosulu'), hucre('SS-2026-0011', 'aciklama')]).toEqual(['60 gün', 'ORN not']);
   });
 
-  it('adı satırda zaten yazan projenin yalnız kodu yazılır; Durum ve Termin, Kalem sütununun hemen yanındadır', async () => {
+  it('adı satırda zaten yazan projenin yalnız kodu yazılır; Durum kaynağın, Termin kalemin hemen yanındadır', async () => {
     ciz('/siparisler', FIYATLI, { siparisler: [siparis(11, { musteriSiparisNo: 'ORN-PO-1', proje: { ...GOVDE, ad: 'ORN-PO-1' } }), siparis(12, { proje: { ...KAPAK, ad: 'SS-2026-0012' } })] });
     await screen.findByText('SS-2026-0011');
     expect([hucre('SS-2026-0011', 'proje'), hucre('SS-2026-0012', 'proje')]).toEqual(['26-ORN-001', '26-ORN-002']);
     const sira = [...satir('SS-2026-0011').querySelectorAll('td[data-sutun]')].map((h) => h.getAttribute('data-sutun'));
-    expect(sira.slice(sira.indexOf('kalem'), sira.indexOf('kalem') + 4)).toEqual(['kalem', 'durum', 'termin', 'miktar']);
+    expect(sira.slice(sira.indexOf('no'), sira.indexOf('no') + 3)).toEqual(['no', 'kaynak', 'durum']);
+    expect(sira.slice(sira.indexOf('kalem'), sira.indexOf('kalem') + 3)).toEqual(['kalem', 'termin', 'miktar']);
     cleanup();
     ciz('/siparisler/teklifler', FIYATLI, { teklifler: [teklif(21, { proje: { ...GOVDE, ad: 'ORN talep 21' } })] });
     await screen.findByText('TK-2026-0021');
@@ -116,6 +117,35 @@ describe('Satış siparişleri listesinin ayrıntıları (5045)', () => {
     await waitFor(() => expect(hucre('SS-2026-0011', 'kalem')).toBe('2 kalemEşleşen: ORN-KOD-2 · ORN Çelik flanş'));
     fireEvent.change(kutu, { target: { value: '' } });
     await waitFor(() => expect(hucre('SS-2026-0011', 'kalem')).toBe('2 kalem'));
+  });
+});
+
+describe('Kaydın kaynağı (5050)', () => {
+  it('teklif numarasının yanındaki dar ekran işareti yalnız Logo\'dan gelen teklifte vardır', async () => {
+    ciz('/siparisler/teklifler', FIYATLI, { teklifler: [teklif(11, { logodanAlindi: true }), teklif(12, { logodanAlindi: false })] });
+    await screen.findByText(/^TK-2026-0012/);
+    expect(['TK-2026-0011', 'TK-2026-0012'].map((no) => satir(no).querySelector('.tc-kaynak-dar')?.textContent ?? null)).toEqual(["Logo'dan", null]);
+  });
+
+  it.each([
+    ['/siparisler', 'birlesik', { siparisler: [siparis(11, { logodanAlindi: true, kalemler: [sKalem(1, 1), sKalem(2, 2)] }), siparis(12, { logodanAlindi: false })] }, 'SS-2026-0011', 'SS-2026-0012'],
+    ['/siparisler/teklifler', 'teklifler/birlesik', { teklifler: [teklif(11, { logodanAlindi: true, kalemler: [tKalem(1, 1), tKalem(2, 2)] }), teklif(12, { logodanAlindi: false })] }, 'TK-2026-0011', 'TK-2026-0012'],
+  ])('%s: Kaynak numaranın hemen yanında; kalem satırında boş; süzgeç sunucudan ister, yeniden basınca kalkar', async (adres, uc, veri, logodan, core) => {
+    const istekler = ciz(adres, FIYATLI, veri);
+    await screen.findByText(logodan);
+    expect([hucre(logodan, 'kaynak'), hucre(core, 'kaynak')]).toEqual(["Logo'dan", 'CORE']);
+    expect(satir(logodan).querySelector('td[data-sutun="no"]')?.nextElementSibling?.getAttribute('data-sutun')).toBe('kaynak');
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: / }));
+    expect(hucre('2. kalem', 'kaynak')).toBe('');
+    const son = () => istekler.filter((y) => y.startsWith(`/siparisler/${uc}?`)).at(-1) ?? '';
+    const cip = (ad: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Kaynak' })).getByRole('button', { name: ad }));
+    cip("Logo'dan gelen");
+    await waitFor(() => expect(son()).toContain('kaynak=logo'));
+    cip("CORE'da açılan");
+    await waitFor(() => expect(son()).toContain('kaynak=core'));
+    cip("CORE'da açılan");
+    await waitFor(() => expect(istekler.length).toBeGreaterThan(3));
+    expect(screen.getByRole('group', { name: 'Kaynak' }).querySelector('[aria-pressed="true"]')).toBeNull();
   });
 });
 
