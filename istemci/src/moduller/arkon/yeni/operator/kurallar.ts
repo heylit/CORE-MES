@@ -122,6 +122,15 @@ export function oncekiVardiyadaBitti(x: Pick<Is, 'state'>, sonuc: Pick<Result, '
   return !(sonuc && typeof sonuc.at === 'number' && sonuc.at >= vardiyaBasi);
 }
 
+// Sunucu biten adımın paketini artık vermez; ekrandaki biten iş yine de vardiya sonuna ya da operatör başka işe geçene kadar kalır (4059 a).
+// Kalmazsa ekran kendiliğinden kuyruğun başına, önceki adımı bitmemiş bir operasyona geçer. Sonucu henüz yazılmamış iş yeni bitmiştir.
+export function ekrandakiBiteniTut(liste: readonly Is[], ekrandaki: Is | undefined, sonuclar: Readonly<Record<string, Result>>, vardiyaBasi: number | null): Is[] {
+  const id = ekrandaki?.state === 'done' ? ekrandaki.pkg?.id : undefined;
+  if (ekrandaki === undefined || id === undefined || liste.some((x) => x.pkg?.id === id)) return [...liste];
+  const r = sonuclar[id];
+  return r !== undefined && vardiyaBasi !== null && oncekiVardiyadaBitti(ekrandaki, r, vardiyaBasi) ? [...liste] : [ekrandaki, ...liste];
+}
+
 // CORE bitirmeyi reddetmişken sonuç belgesi "bitti" yazılmış iş kilitli kalıyordu; sunucu böyle işin CORE'daki hâlini `tmi.bitisYazilmadi`
 // ile söyler, iş o hâlle açılır.
 export function gercekSonuc(r: Result | undefined, p: Pick<Pkg, 'tmi'>): Result | undefined {

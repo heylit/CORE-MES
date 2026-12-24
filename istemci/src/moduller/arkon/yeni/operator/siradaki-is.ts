@@ -51,8 +51,8 @@ export const beklenenAdimMetni = (b: BekleyenIs): string =>
 export const bekleyenIsMetni = (b: BekleyenIs): string => `${beklenenAdimMetni(b)} bekleniyor · ${b.no}`;
 
 // Pano okuması pahalıdır: sayım iletileriyle değil dakikada bir ve ekrandaki işin durumu değişince okunur.
-export function useSiraTakibi(istasyon: string | null, isDurumu: string): TakipOzeti | null {
-  const { data } = useQuery({
+export function useSiraTakibi(istasyon: string | null, isDurumu: string): { takip: TakipOzeti | null; guncel: boolean } {
+  const { data, isPlaceholderData } = useQuery({
     queryKey: ['arkon', 'terminal-sirasi', istasyon, isDurumu],
     queryFn: () => api.get<IsTakibiCevabi>(`/arkon/is-takibi?istasyon=${encodeURIComponent(istasyon!)}`),
     enabled: istasyon !== null,
@@ -60,5 +60,6 @@ export function useSiraTakibi(istasyon: string | null, isDurumu: string): TakipO
     placeholderData: (onceki) => onceki,
     retry: false,
   });
-  return data ?? null;
+  // guncel: ekrandaki işin bu durumu için okundu; yeni okuma gelene dek önceki pano gösterilir.
+  return { takip: data ?? null, guncel: data !== undefined && !isPlaceholderData };
 }

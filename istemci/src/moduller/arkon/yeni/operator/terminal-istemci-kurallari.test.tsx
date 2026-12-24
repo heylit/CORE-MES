@@ -476,6 +476,7 @@ describe('5031 sıradaki iş önceki adımı bekliyorsa atlanmaz', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Sıradaki işe geç/ }, { timeout: 10000 }));
     expect((await screen.findAllByText(/^Op 20 Kaplama \(fason\) bekleniyor · UE-DENEME-79$/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
     expect(screen.queryByText('Op 40 · Torna')).toBeNull();
+    expect(screen.getByText('Sıradaki iş bekliyor')).toBeTruthy();
   }, 40000);
 
   it('sırası gelmiş başka iş varsa o açılır', async () => {
@@ -517,6 +518,65 @@ describe('5031 terminal açılınca kuyruğun başı önceki adımı bekliyorsa'
     expect((await screen.findAllByText(/Önceki adım bitmedi · Op 5 Kaplama \(fason\)/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
     expect(screen.getByRole('heading', { name: /UE-DENEME-79/ })).toBeTruthy();
   }, 40000);
+});
+
+// Biten adımın paketini sunucu artık vermez; başlamamış işin paketi de geri çekilebilir. İkisinde de yenilenen liste ekrandaki işi taşımaz.
+describe('5031 ekrandaki iş yenilenen listede yoksa', () => {
+  const is40 = { ...paket(20), id: 'tmi-ie-794', op: 'Op 40 · Torna', publishedAt: 5, tmi: { emirId: 79, isEmriId: 794, opNo: 40 } };
+  const baska = { ...paket(20), id: 'tmi-ie-810', no: 'UE-DENEME-81', publishedAt: 4, tmi: { emirId: 81, isEmriId: 810, opNo: 10 } };
+  const yenile = async (kalan: ReturnType<typeof paket>[], biter: boolean) => {
+    const { istekler } = kur({ [BITIRME]: 'gec' }, 20, [], false, kalan);
+    const once = globalThis.fetch;
+    let dustu = false;
+    let okuma = 0;
+    let iletiler: unknown[] = [];
+    const adim = (isEmriId: number, opNo: number, ad: string, durum: string, fason = false) => ({ isEmriId, opNo, ad, durum, fason });
+    const cevap = (g: unknown) => new Response(JSON.stringify(g), { status: 200 });
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      const a = String(adres);
+      if (a.includes('/arkon/is-takibi')) {
+        return cevap({
+          an: '2026-12-24T10:00:00.000Z', malzemeOkunur: false,
+          isler: [...(dustu ? [] : [{ isEmriId: 790, emirId: 79, sutun: 'simdi' }]), { isEmriId: 794, emirId: 79, sutun: 'onceki' }, { isEmriId: 810, emirId: 81, sutun: 'baslayabilir' }],
+          emirler: [{ emirId: 79, adimlar: [adim(790, 10, 'Torna', dustu && biter ? 'tamam' : 'calisiyor'), adim(792, 20, 'Kaplama', 'bekliyor', true), adim(794, 40, 'Torna', 'bekliyor')] }],
+        });
+      }
+      if (a.includes('/arkon/iletiler') && (istek?.method ?? 'GET') === 'GET') { const l = iletiler; iletiler = []; return cevap({ son: 5, iletiler: l }); }
+      if (dustu && /\/arkon\/belgeler\/pkgs(\?|$)/.test(a) && ++okuma > 0) return cevap({ belgeler: kalan.map((x) => ({ kimlik: x.id, surum: 99999999, govde: x })) });
+      return once(adres, istek);
+    });
+    if (biter) {
+      await baslat(istekler);
+      await bitir();
+      await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 });
+      fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    } else expect(await screen.findByText('Op 10 · Torna', undefined, { timeout: 10000 })).toBeTruthy();
+    dustu = true;
+    iletiler = [{ type: '$db', store: 'pkgs', id: '', plan: true }];
+    await waitFor(() => { expect(okuma).toBeGreaterThan(0); }, { timeout: 15000 });
+    await new Promise((r) => setTimeout(r, 1000));
+  };
+
+  it('biten iş ekranda kalır; sıradaki işe geçiş sırası gelmiş işi açar', async () => {
+    await yenile([is40, baska], true);
+    expect(screen.getByText('Op 10 · Torna')).toBeTruthy();
+    expect(screen.queryByText('Op 40 · Torna')).toBeNull();
+    fireEvent.click(grup().getByRole('button', { name: /Sıradaki İş/ }));
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
+  }, 60000);
+
+  it('biten işin ardındaki adım fasonu bekliyorsa ekran değişmez', async () => {
+    await yenile([is40], true);
+    fireEvent.click(grup().getByRole('button', { name: /Sıradaki İş/ }));
+    expect((await screen.findAllByText(/^Op 20 Kaplama \(fason\) bekleniyor · UE-DENEME-79$/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+    expect(screen.getByText('Op 10 · Torna')).toBeTruthy();
+    expect(screen.queryByText('Op 40 · Torna')).toBeNull();
+  }, 60000);
+
+  it('paketi geri çekilen işin yerine sırası gelmiş iş gelir', async () => {
+    await yenile([is40, baska], false);
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 15000 })).toBeTruthy();
+  }, 60000);
 });
 
 describe('4213-3 B2 hedef üst sınırı (toplu giriş, sayı düzeltme)', () => {
