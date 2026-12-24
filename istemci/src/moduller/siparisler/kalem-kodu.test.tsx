@@ -6,13 +6,16 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { FirmaSecimCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { BirimSecenekleriCevabi, MalzemeSecenegi, MalzemeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { KART_ONAY_IPUCU } from './MalzemeSecici.tsx';
 import { rotalar } from './rotalar.tsx';
 
 // 5044: kalem kodla girilir; tam kod kartı kendiliğinden seçer, karta bağlanmamış kod kaydı durdurur. Veriler uydurmadır (ORN-).
 const kart = (no: number, kod: string, ek: Partial<MalzemeSecenegi> = {}): MalzemeSecenegi => ({
   no, kod, ad: `Ad ${kod}`, tur: 'mamul', birim: 'adet', aciklamalar: [], yerlilikOrani: null, revizyon: null, ...ek,
 });
+const rev = (yururlukte: boolean) => ({ etiket: yururlukte ? 'R02' : 'R01', yururlukte, yururluktekiNo: 62, yururluktekiKodu: 'ORN-R2', yururluktekiEtiketi: 'R02' });
 const KARTLAR: MalzemeSecenegi[] = [
+  kart(61, 'ORN-R1', { revizyon: rev(false) }), kart(62, 'ORN-R2', { revizyon: rev(true) }), kart(71, 'ORN-TASLAK', { onayBekliyor: true }), kart(81, 'ORN-KILO', { birim: 'kg' }),
   kart(100, 'ORN-A100', { aciklamalar: ['Kart aciklamasi'] }), kart(200, 'ORN-A200'), kart(300, 'ORN-A300'), kart(12, 'ORN-I12'),
   kart(41, 'ORN-CIFT'), kart(42, 'ORN-CIFT', { onayBekliyor: true }), kart(51, 'ORN-IKI'), kart(52, 'ORN-IKI'),
   // "S-1" bu kodların hepsinin içinde geçer ve sıralamada sona düşer: ilk sayfada yoktur.
@@ -31,7 +34,7 @@ function kur({ beklet = {}, hatali = new Set() }: Ayar = {}) {
     if (s?.method === 'POST') { yazmalar.push({ yol, govde: JSON.parse(String(s.body)) as never }); return YANIT(409, { kod: 'CAKISMA', mesaj: 'deneme' }); }
     if (yol.startsWith('/musteri-tedarikci/firmalar/secim')) return YANIT(200, FIRMALAR);
     if (yol.startsWith('/siparisler/rfq?')) return YANIT(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 });
-    if (yol === '/siparisler/birim-secenekleri') return YANIT(200, { birimler: [{ kod: 'adet', logo: 'ADET' }] } satisfies BirimSecenekleriCevabi);
+    if (yol === '/siparisler/birim-secenekleri') return YANIT(200, { birimler: [{ kod: 'adet', logo: 'ADET' }, { kod: 'kg', logo: 'KG' }] } satisfies BirimSecenekleriCevabi);
     if (yol === '/siparisler/odeme-secenekleri') return YANIT(200, { secenekler: [] });
     if (yol.startsWith('/siparisler/malzeme-secenekleri')) {
       const p = new URLSearchParams(yol.split('?')[1]);
@@ -240,6 +243,26 @@ describe('5044 sipariş kaleminde malzeme kodu', () => {
     expect([alan(/^Kalem 1 malzeme adı/).value, alan(/^Kalem 1 miktar/).value]).toEqual(['Ad ORN-A100', '5']);
   });
 
+  it('T12, T13: eski revizyonun kodu yürürlüktekini seçer; onay bekleyen kart uyarısıyla seçilir', async () => {
+    kur();
+    await formAc();
+    kodGir(1, 'ORN-R1');
+    await waitFor(() => expect(kutu(1).value).toBe('ORN-R2'));
+    expect(screen.getByRole('button', { name: 'Eski revizyonu kullan' })).toBeTruthy();
+    expect(screen.queryAllByText(KART_ONAY_IPUCU)).toHaveLength(0);
+    kodGir(1, 'ORN-TASLAK');
+    await waitFor(() => expect(alan(/^Kalem 1 malzeme adı/).value).toBe('Ad ORN-TASLAK'));
+    expect(screen.getAllByText(KART_ONAY_IPUCU).length).toBeGreaterThan(0);
+  });
+
+  it('T16: seçim kutusunda Enter kutunun kendi işidir; yeni kalem açmaz', async () => {
+    kur();
+    await formAc();
+    yaz(alan(/^Kalem 1 miktar/), '5');
+    expect(fireEvent.keyDown(alan(/^Kalem 1 karşılama/), { key: 'Enter' })).toBe(true);
+    expect(document.querySelectorAll('.tc-kt-kalem')).toHaveLength(1);
+  });
+
   it('T5: ad kutusuna yazılan metin kaydedilmez; çıkınca kartın adı döner', async () => {
     kur();
     await formAc();
@@ -319,5 +342,37 @@ describe('5044 teklif ve RFQ kaleminde malzeme kodu', () => {
     expect(await screen.findByText(/Bu kodda satılabilir kart yok/)).toBeTruthy();
     kodGir(1, 'ORN-A100');
     await waitFor(() => expect(alan(/^Kalem 1 tanım/).value).toBe('Ad ORN-A100'));
+  });
+
+  it('T27, T28: RFQ\'da da karta bağlanmayan kod kaydı durdurur; kod boşaltılınca kart gider, tanım ve kartın birimi kalır', async () => {
+    const yazmalar = kur();
+    ac('/siparisler/rfq/yeni');
+    await screen.findByRole('combobox', { name: /^Kalem 1 malzeme kodu/ });
+    const musteri = screen.getByRole('combobox', { name: /^Müşteri/ });
+    odakla(musteri); yaz(musteri, 'ORN');
+    fireEvent.click(await screen.findByRole('option', { name: /ORN Musteri/ }));
+    yaz(alan(/^Müşteri RFQ no/), 'ORN-RFQ-1');
+    yaz(alan(/^Konu/), 'ORN ihtiyac');
+    yaz(alan(/^Kalem 1 miktar/), '3');
+    kodGir(1, 'ORN-KILO');
+    await waitFor(() => expect(alan(/^Kalem 1 tanım/).value).toBe('Ad ORN-KILO'));
+    odakla(kutu(1)); yaz(kutu(1), 'ORN-YOK'); tabla(1);
+    fireEvent.click(screen.getByRole('button', { name: "RFQ'yu aç" }));
+    await ses();
+    expect(yazmalar).toHaveLength(0);
+    odakla(kutu(1)); yaz(kutu(1), ''); tabla(1);
+    fireEvent.click(screen.getByRole('button', { name: "RFQ'yu aç" }));
+    await waitFor(() => expect(yazmalar).toHaveLength(1));
+    expect((yazmalar[0]?.govde as unknown as { kalemler: unknown[] }).kalemler[0]).toMatchObject({ malzemeNo: null, tanim: 'Ad ORN-KILO', miktar: '3', birim: 'kg' });
+  });
+
+  it('T27: teklifte kod boşaltılınca kartın birimi kalır', async () => {
+    kur();
+    ac('/siparisler/teklifler/yeni');
+    await screen.findByRole('combobox', { name: /^Kalem 1 malzeme kodu/ });
+    kodGir(1, 'ORN-KILO');
+    await waitFor(() => expect(alan(/^Kalem 1 tanım/).value).toBe('Ad ORN-KILO'));
+    odakla(kutu(1)); yaz(kutu(1), ''); tabla(1);
+    await waitFor(() => expect(alan(/^Kalem 1 birim( \*)?$/).value).toBe('kg'));
   });
 });
