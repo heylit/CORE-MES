@@ -19,7 +19,7 @@ import { ornekMalzemeNo } from '../../malzemeler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { numuneIste } from '../disari.ts';
 import { resimMerkezdenEkle } from '../studyo.ts';
-import { BELGE_ILETILERI, cikarmaEngeli, raporResimleri } from './kurallar.ts';
+import { ayriRaporlananKollar, BELGE_ILETILERI, cikarmaEngeli, raporResimleri } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -52,27 +52,33 @@ describe('kayıttan çıkan belge: saf kurallar', () => {
     assert.deepEqual([cikarmaEngeli(['x'], 'sor', 'neden'), cikarmaEngeli(['x'], 'durdur', 'neden'), cikarmaEngeli([], 'durdur', null)], [null, 'durdur', null]);
   });
 
+  test('BK-R5 ayrı raporlanan kol: yalnız emrin altındaki, birleşmemiş, iptal olmayan; üst ve kardeş girmez, kolun kolu girer', () => {
+    const u = (id: number, ustId: number | null, iptal = false) => ({ id, ustId, iptal });
+    const aile = [u(9, 4), u(1, null), u(2, 1), u(3, 1), u(4, 2), u(5, 2, true), u(6, 2)];
+    assert.deepEqual([ayriRaporlananKollar(aile, 2, [2, 6]), ayriRaporlananKollar(aile, 1, [1]), ayriRaporlananKollar([], 7, [7])], [[4, 9], [2, 3, 4, 6, 9], []]);
+  });
+
   test('BK-R3 kâğıt: ölçülmeyen "Ölçülmedi", tek taraflı sınır ve aralık sözle; bekleyen ve neden kâğıda girmez; çok resimde satır resmini söyler', () => {
     const satir = (ek: Partial<KmRaporSatiri> = {}): KmRaporSatiri => ({
-      balonId: 1, no: 1, resim: 'Flanş', revizyon: 'A', nominal: 'Ø10', alt: '9.95', ust: '10.05', kritik: true, adet: 2, enAz: '9.99', enCok: '10.2',
+      balonId: 1, no: 1, resim: 'Flanş', revizyon: 'A', nominal: 'Ø10', alt: '9.95', ust: '10.05', kritik: true, kaldirildi: false, adet: 2, enAz: '9.99', enCok: '10.2', oncekiDisi: 0,
       son: { deger: '10.01', nitel: null, uygun: true, kisi: 'Deneme Kişi', zaman: '2026-12-01T08:00:00.000Z', alet: 'ORN-KMP-1' }, ...ek,
     });
     assert.deepEqual([raporDegeri(satir()), raporDegeri(satir({ son: null })), raporSiniri(satir({ alt: null })), raporSiniri(satir({ alt: null, ust: null })), raporAraligi(satir()), raporAraligi(satir({ adet: 1 }))],
       ['10,01', 'Ölçülmedi', 'en çok 10,05', 'Geçer / geçmez', '9,99 – 10,2', '']);
-    const k = olcumRaporuKagidi({ emirNo: 'ORN-1', emirAdedi: 5, parcaNo: 'ORN-P', parcaAd: 'Flanş', satirlar: [satir(), satir({ no: 2, resim: 'Kapak', son: null, adet: 0 })], olculmemis: 1, sinirDisi: 0, yanlisYazim: 1 },
+    const k = olcumRaporuKagidi({ emirNo: 'ORN-1', emirAdedi: 5, parcaNo: 'ORN-P', parcaAd: 'Flanş', satirlar: [satir(), satir({ no: 2, resim: 'Kapak', son: null, adet: 0, kaldirildi: true })], olculmemis: 1, sinirDisi: 0, oncekiDisi: 0, yanlisYazim: 1 },
       { no: 'OR-1', tarih: '2026-12-02T08:00:00.000Z', kisi: 'Deneme Kişi' }, { dokNo: '', revNo: '', revTarihi: '', gizlilik: '', uyari: '' }, null);
-    assert.deepEqual(k.satirlar.map((s) => [s.hucreler[3], s.hucreler[6], s.altlar?.[1]]), [['10,01', 'Uygun', 'Kritik · Flanş, Rev A'], ['Ölçülmedi', '—', 'Kritik · Kapak, Rev A']]);
+    assert.deepEqual(k.satirlar.map((s) => [s.hucreler[3], s.hucreler[6], s.altlar?.[1]]), [['10,01', 'Uygun', 'Kritik · Flanş, Rev A'], ['Ölçülmedi', '—', 'Kritik · Resimden kaldırıldı · Kapak, Rev A']]);
     assert.match(JSON.stringify(k.giris), /Yanlış yazılıp düşürülen/);
   });
 
   test('BK-R4 60 ve 61 balon: her balon bir kez basılır, satır sayfa altına taşmaz, imza alanı kaybolmaz', async () => {
     for (const n of [60, 61]) {
       const satirlar = Array.from({ length: n }, (_x, i): KmRaporSatiri => ({
-        balonId: i + 1, no: i + 1, resim: 'Flanş', revizyon: 'A', nominal: `ORN-OLCU-${String(i + 1)}`, alt: '9.95', ust: '10.05', kritik: false, adet: 1, enAz: '10', enCok: '10',
+        balonId: i + 1, no: i + 1, resim: 'Flanş', revizyon: 'A', nominal: `ORN-OLCU-${String(i + 1)}`, alt: '9.95', ust: '10.05', kritik: false, kaldirildi: false, adet: 1, enAz: '10', enCok: '10', oncekiDisi: 0,
         son: { deger: '10', nitel: null, uygun: true, kisi: 'Deneme Kişi', zaman: '2026-12-01T08:00:00.000Z', alet: 'ORN-KMP-1' },
       }));
       const kayit: CizimKaydi[] = [];
-      await satinAlmaFormPdf(olcumRaporuKagidi({ emirNo: 'ORN-1', emirAdedi: 5, parcaNo: 'ORN-P', parcaAd: 'Flanş', satirlar, olculmemis: 0, sinirDisi: 0, yanlisYazim: 0 },
+      await satinAlmaFormPdf(olcumRaporuKagidi({ emirNo: 'ORN-1', emirAdedi: 5, parcaNo: 'ORN-P', parcaAd: 'Flanş', satirlar, olculmemis: 0, sinirDisi: 0, oncekiDisi: 0, yanlisYazim: 0 },
         { no: 'OR-1', tarih: '2026-12-02T08:00:00.000Z', kisi: 'Deneme Kişi' }, { dokNo: '', revNo: '', revTarihi: '', gizlilik: '', uyari: '' }, null), await formYaziTipleri(), kayit);
       const metin = kayit.flatMap((k) => (k.tur === 'metin' ? [k] : []));
       const olculer = metin.filter((k) => k.metin.startsWith('ORN-OLCU-'));
@@ -133,8 +139,8 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
   const cikar = async (ek: { damga?: string; neden?: string } = {}, kimlik?: string, cerez = kalite) => yaz(cerez, yol(emir), { damga: (await rapor()).damga, ...ek }, kimlik);
   const belge = (r: LightMyRequestResponse): KmCikanBelge => { assert.equal(r.statusCode, 200, r.body); return (r.json() as { belge: KmCikanBelge }).belge; };
   const pdf = async (id: number): Promise<Buffer> => { const r = await oku(kalite, `/kalite-merkezi/belge-kaydi/${String(id)}/pdf`); assert.equal(r.statusCode, 200, r.body); return r.rawPayload; };
-  const olc = async (balonId: number, deger: string, numuneId?: number): Promise<number> => {
-    const r = await yaz(kalite, '/kalite-merkezi/studyo/olcumler/yaz', { uretimEmriId: emir, ...(numuneId === undefined ? {} : { numuneId }), olcumler: [{ balonId, deger }] });
+  const olc = async (balonId: number, deger: string, numuneId?: number, uretimEmriId = emir): Promise<number> => {
+    const r = await yaz(kalite, '/kalite-merkezi/studyo/olcumler/yaz', { uretimEmriId, ...(numuneId === undefined ? {} : { numuneId }), olcumler: [{ balonId, deger }] });
     assert.equal(r.statusCode, 200, r.body);
     return (r.json() as { olcumler: { id: number }[] }).olcumler[0]!.id;
   };
@@ -186,6 +192,13 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
     const r = (await rapor()).rapor;
     assert.deepEqual([deger(await rapor()), r.olculmemis, r.sinirDisi, r.yanlisYazim], [[10.01, 10.2, null], 1, 1, 1]);
     assert.deepEqual([r.satirlar[0]?.adet, Number(r.satirlar[0]?.enAz), Number(r.satirlar[0]?.enCok), r.satirlar[1]?.son?.uygun], [2, 10, 10.01, false]);
+    // Son ölçüm uygun, önceki sınır dışı: sonuç uygun kalır, öncekiler ayrıca sayılır; düşürülen (100) sayılmaz.
+    assert.deepEqual([r.oncekiDisi, r.satirlar.map((s) => s.oncekiDisi)], [0, [0, 0, 0]]);
+    await olc(b2, '9.9'); await olc(b2, '10');
+    const d = (await rapor()).rapor;
+    assert.deepEqual([d.satirlar[1]?.son?.uygun, d.satirlar[1]?.oncekiDisi, d.oncekiDisi, d.sinirDisi], [true, 2, 1, 0]);
+    assert.deepEqual(olcumRaporuKagidi(d, { no: 'OR-1', tarih: '2026-12-02T08:00:00.000Z', kisi: '' }, { dokNo: '', revNo: '', revTarihi: '', gizlilik: '', uyari: '' }, null).satirlar.map((s) => [s.hucreler[6], s.altlar?.[6]]),
+      [['Uygun', null], ['Uygun', 'önceki 2 dışarıda'], ['—', null]]);
   });
 
   test('BK-2 çıkan belge donar: sonra ölçüm, parça adı ve baskı düzeni değişir; içerik, özet ve PDF aynı kalır, yeniden çıkarınca yeni numara', async () => {
@@ -248,5 +261,65 @@ describe('kayıttan ölçüm raporu (gerçek PostgreSQL, gerçek giriş)', () =>
     assert.equal((await oku(okur, `/kalite-merkezi/belge-kaydi/${String(sonBelge)}/pdf`)).statusCode, 200);
     assert.equal((await cikar({ neden: 'Deneme' }, undefined, okur)).statusCode, 403);
     assert.deepEqual([(await oku(kalite, yol(99999999))).statusCode, (await oku(kalite, '/kalite-merkezi/belge-kaydi/99999999/pdf')).statusCode], [404, 404]);
+  });
+
+  test('BK-6 ölçülen balon resimden kaldırılınca rapordan düşmez; ölçülmemiş ya da ölçümü düşürülmüş kaldırılan balon girmez', async () => {
+    const once = (await rapor()).rapor;
+    const satir2 = once.satirlar.find((s) => s.balonId === b2)!;
+    await olc(b2, '10.3');
+    const ek = async (no: number) => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, alt, ust, guncelleyen_id) SELECT resim_id, $2, 'Ø10', 9.95, 10.05, guncelleyen_id FROM kalite_merkezi_balon WHERE id = $1 RETURNING id", [b1, no]))!.id;
+    const [bos, dusen] = [await ek(8), await ek(9)];
+    assert.equal((await yaz(kalite, `/kalite-merkezi/olcum-cevaplari/${String(await olc(dusen, '99'))}`, { cevap: 'yanlis-yazim' })).statusCode, 200);
+    await o().sahip.sorgu('UPDATE kalite_merkezi_balon SET aktif = false WHERE id = ANY($1::int[])', [[b2, bos, dusen]]);
+    const r = (await rapor()).rapor;
+    assert.deepEqual(r.satirlar.map((s) => [s.no, s.kaldirildi]), [[1, false], [2, true], [3, false]]);
+    const s2 = r.satirlar.find((s) => s.balonId === b2)!;
+    assert.deepEqual([s2.adet, s2.son?.uygun, r.sinirDisi], [satir2.adet + 1, false, once.sinirDisi + 1]);
+  });
+
+  test('BK-7 cevapsız sınır dışı ölçü ve uygunsuz çıkan aletle alınan ölçüm bekleyendir; cevap ve karar satırı kaldırır', async () => {
+    const tur = (await o().sahip.tek<{ id: number }>('SELECT id FROM olcu_aleti_turu ORDER BY id LIMIT 1'))!.id;
+    const gun = async (geri: number) => (await o().vt.tek<{ g: string }>("SELECT to_char((now() AT TIME ZONE 'Europe/Istanbul')::date - $1::int, 'YYYY-MM-DD') AS g", [geri]))!.g;
+    const alet = await merkez<{ id: number }>(yonetici, '/olcu-aletleri', { no: 'ORN-BK-7', turId: tur, ilkKalibrasyon: { tarih: await gun(40), sonuc: 'uygun' } });
+    const kimlik = await olc(b1, '12');
+    await o().sahip.sorgu(
+      `INSERT INTO kalite_merkezi_olcum (balon_id, uretim_emri_id, deger, uygun, kaynak, kisi_id, olcu_aleti_id, iz_tutuldu, zaman)
+       SELECT balon_id, uretim_emri_id, 10, true, kaynak, kisi_id, $2, true, now() - interval '5 days' FROM kalite_merkezi_olcum WHERE id = $1`, [kimlik, alet.id]);
+    const cevapsiz = async () => (await rapor()).bekleyen.filter((x) => x.endsWith('sınır dışı ölçüm cevap bekliyor')).map((x) => Number.parseInt(x, 10))[0] ?? 0;
+    const say = await cevapsiz();
+    assert.ok(say >= 1);
+    assert.equal((await yaz(kalite, `/kalite-merkezi/olcum-cevaplari/${String(kimlik)}`, { cevap: 'yanlis-yazim' })).statusCode, 200);
+    assert.equal(await cevapsiz(), say - 1);
+    const aletli = async (e = emir) => (await rapor(e)).bekleyen.filter((x) => x.includes('ORN-BK-7'));
+    assert.deepEqual(await aletli(), []);
+    await merkez(yonetici, `/olcu-aletleri/${String(alet.id)}/kalibrasyon-kaydet`, { tarih: await gun(1), sonuc: 'uygunsuz' });
+    assert.deepEqual([await aletli(), await aletli(baskaEmir)], [['1 ölçüm, kalibrasyonu uygunsuz çıkan ORN-BK-7 ile alınmış; karar bekliyor'], []]);
+    const etki = ((await oku(kalite, '/kalite-merkezi/alet-etkileri')).json() as { etkiler: { kayitId: number; aletId: number; sonOlcumId: number; oncekiUygun: string | null }[] }).etkiler.find((e) => e.aletId === alet.id)!;
+    await merkez(kalite, `/kalite-merkezi/alet-etkileri/${String(etki.kayitId)}/kapat`, { sonOlcumId: etki.sonOlcumId, oncekiUygun: etki.oncekiUygun, gerekce: 'Yeniden ölçüldü' });
+    assert.deepEqual(await aletli(), []);
+  });
+
+  test('BK-8 kolda yapılan ölçüm: birleşmeden önce ana işin raporuna girmez ve kol adıyla söylenir; birleşince değeri, bekleyeni ve sonucu girer', async () => {
+    const kol = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, istasyon_id, malzeme_no, ust_emir_id, bolunme_sira)
+       SELECT parca_no, parca_ad, 1, acan_id, istasyon_id, malzeme_no, id, 1 FROM uretim_emri WHERE id = $1 RETURNING id`, [emir]))!.id;
+    await olc(b3, '10', undefined, emir);
+    const kolNo = (await rapor(kol)).rapor.emirNo;
+    const once = await rapor();
+    const kolOlcumu = await olc(b3, '10.4', undefined, kol);
+    const { id: numuneId } = await o().vt.tx((db) => numuneIste(db, yonId, { uretimEmriId: kol, opNo: 10, balonlar: [b3], neden: 'Her 20 parça' }));
+    const ayri = await rapor();
+    assert.deepEqual([ayri.rapor, ayri.bekleyen, ayri.ayriKollar], [once.rapor, once.bekleyen, [kolNo]]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET birlestigi_emir_id = $2, durum = 'iptal', iptal = now() WHERE id = $1", [kol, emir]);
+    const birlesik = await rapor();
+    const satir3 = (r: KmOlcumRaporuCevabi) => r.rapor.satirlar.find((s) => s.balonId === b3)!;
+    assert.deepEqual([Number(satir3(birlesik).son?.deger), satir3(birlesik).adet, birlesik.rapor.sinirDisi, birlesik.ayriKollar], [10.4, satir3(once).adet + 1, once.rapor.sinirDisi + 1, []]);
+    assert.ok(birlesik.bekleyen.includes('1 numune karar bekliyor') && !once.bekleyen.includes('1 numune karar bekliyor'));
+    assert.notEqual(birlesik.damga, once.damga);
+    assert.equal((await yaz(kalite, `/kalite-merkezi/olcum-cevaplari/${String(kolOlcumu)}`, { cevap: 'yanlis-yazim' })).statusCode, 200);
+    await olc(b3, '10.4', numuneId, kol);
+    assert.equal((await yaz(kalite, `/kalite-merkezi/studyo/numuneler/${String(numuneId)}/karar`, { karar: 'ret', not: 'Sınır dışı' })).statusCode, 200);
+    assert.ok((await rapor()).bekleyen.some((x) => x.startsWith(`${kolNo}: `) && x.includes('açık NCR')), 'kolun uygunsuzluğu kolun numarasıyla');
   });
 });

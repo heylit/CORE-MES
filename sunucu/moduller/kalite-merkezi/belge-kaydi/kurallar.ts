@@ -19,9 +19,20 @@ export function raporResimleri<T extends { id: number; merkezBelgeId: number; oz
   return resimler.filter((r) => r.olculdu || (r.aktif && !eski.has(r.id) && !olculen.has(r.merkezBelgeId)));
 }
 
-export const raporSayilari = (satirlar: readonly Pick<KmRaporSatiri, 'son'>[]): { olculmemis: number; sinirDisi: number } => ({
+export const raporSayilari = (satirlar: readonly Pick<KmRaporSatiri, 'son' | 'oncekiDisi'>[]): { olculmemis: number; sinirDisi: number; oncekiDisi: number } => ({
   olculmemis: satirlar.filter((s) => s.son === null).length, sinirDisi: satirlar.filter((s) => s.son?.uygun === false).length,
+  oncekiDisi: satirlar.filter((s) => s.oncekiDisi > 0).length,
 });
+
+// Emrin altındaki, ona birleşmemiş ve iptal edilmemiş kollar: ölçümleri bu rapora girmez.
+export function ayriRaporlananKollar(aile: readonly { id: number; ustId: number | null; iptal: boolean }[], emirId: number, raporda: readonly number[]): number[] {
+  const alti = new Set([emirId]);
+  for (let once = 0; once !== alti.size;) {
+    once = alti.size;
+    for (const u of aile) if (u.ustId !== null && alti.has(u.ustId)) alti.add(u.id);
+  }
+  return aile.filter((u) => alti.has(u.id) && !u.iptal && !raporda.includes(u.id)).map((u) => u.id).sort((a, b) => a - b);
+}
 
 export function cikarmaEngeli(bekleyen: readonly string[], kip: KmBelgeKipi, neden: string | null): 'neden' | 'durdur' | null {
   if (bekleyen.length === 0 || kip === 'gec') return null;

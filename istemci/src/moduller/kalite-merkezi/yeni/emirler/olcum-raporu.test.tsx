@@ -6,13 +6,13 @@ import { MUAYENECI, OKUYAN, kmAc, type TestKullanicisi } from '../test-ortak.tsx
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const satir = (no: number, ek: Partial<KmRaporSatiri> = {}): KmRaporSatiri => ({
-  balonId: 100 + no, no, resim: 'Mil resmi', revizyon: 'B', nominal: `Ø${String(no * 10)}`, alt: '9.95', ust: '10.05', kritik: false, adet: 1, enAz: '10.01', enCok: '10.01',
+  balonId: 100 + no, no, resim: 'Mil resmi', revizyon: 'B', nominal: `Ø${String(no * 10)}`, alt: '9.95', ust: '10.05', kritik: false, kaldirildi: false, adet: 1, enAz: '10.01', enCok: '10.01', oncekiDisi: 0,
   son: { deger: '10.01', nitel: null, uygun: true, kisi: 'Deneme Operatör', zaman: '2026-12-04T06:40:00.000Z', alet: 'ORN-KMP-03' }, ...ek,
 });
 const BELGE = { id: 5, no: 'OR-2026-0005', kisi: 'Deneme Kaliteci', zaman: '2026-12-05T06:40:00.000Z', neden: null, bekleyen: [] };
-const cevap = (ek: Partial<KmOlcumRaporuCevabi> = {}, satirlar = [satir(1, { adet: 3, enAz: '9.99', enCok: '10.2' }), satir(2, { son: null, adet: 0, enAz: null, enCok: null })]): KmOlcumRaporuCevabi => ({
-  rapor: { emirNo: 'UE-1', emirAdedi: 10, parcaNo: 'P-1', parcaAd: 'Deneme Mil', satirlar, olculmemis: 1, sinirDisi: 0, yanlisYazim: 1 },
-  bekleyen: [], kip: 'sor', damga: 'd1', belgeler: [], ...ek,
+const cevap = (ek: Partial<KmOlcumRaporuCevabi> = {}, satirlar = [satir(1, { adet: 3, enAz: '9.99', enCok: '10.2', oncekiDisi: 1 }), satir(2, { son: null, adet: 0, enAz: null, enCok: null })]): KmOlcumRaporuCevabi => ({
+  rapor: { emirNo: 'UE-1', emirAdedi: 10, parcaNo: 'P-1', parcaAd: 'Deneme Mil', satirlar, olculmemis: 1, sinirDisi: 0, oncekiDisi: satirlar.filter((s) => s.oncekiDisi > 0).length, yanlisYazim: 1 },
+  bekleyen: [], kip: 'sor', damga: 'd1', ayriKollar: [], belgeler: [], ...ek,
 });
 const EMIRLER = [
   { kimlik: 'ue-1', no: 'UE-1', tip: 'İş emri' as const, acik: true, parcaNo: 'P-1', parcaAdi: 'Deneme Mil', miktar: 10, termin: null, firmaId: null, firmaAd: null },
@@ -44,10 +44,13 @@ describe('Ölçüm raporu (4877 D4a)', () => {
     expect(within(tablo).getByText('10,01')).toBeTruthy();
     expect(within(tablo).getByText('3 ölçüm: 9,99 – 10,2')).toBeTruthy();
     expect(within(tablo).getByText('Ölçülmedi')).toBeTruthy();
+    expect(within(tablo).getByText('Önceki 1 ölçüm sınır dışı')).toBeTruthy();
+    expect(within(panel).getAllByText('Mil resmi, Rev B')).toHaveLength(1);
     expect(within(panel).queryByRole('textbox')).toBeNull();
     const d = await dugme(panel);
     fireEvent.click(d); fireEvent.click(d);
     const cikan = await within(panel).findByRole('table', { name: 'Çıkmış raporlar' });
+    expect(cikan.compareDocumentPosition(within(panel).getByRole('table', { name: 'Rapordaki ölçüler' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(cikan).getByRole('link', { name: BELGE.no }).getAttribute('href')).toBe('/api/kalite-merkezi/belge-kaydi/5/pdf');
     expect(within(panel).getByText('Rapor çıktı')).toBeTruthy();
     expect(within(panel).queryByRole('button', { name: 'Raporu çıkar' })).toBeNull();
@@ -101,5 +104,15 @@ describe('Ölçüm raporu (4877 D4a)', () => {
     fireEvent.click(await screen.findByText('SP-3'));
     expect(await screen.findByRole('button', { name: 'Uygunsuzluk bildir' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Ölçüm raporu' })).toBeNull();
+  });
+
+  it('resimden kaldırılmış ölçü ve ayrı raporlanan kol söylenir; yoksa satırları çıkmaz', async () => {
+    const { panel } = await ac(cevap({ ayriKollar: ['UE-1-2', 'UE-1-3'] }, [satir(1, { kaldirildi: true }), satir(2)]));
+    expect(await within(panel).findByText('UE-1-2, UE-1-3')).toBeTruthy();
+    expect(within(panel).getAllByText('Resimden kaldırıldı')).toHaveLength(1);
+    cleanup();
+    const bos = await ac(cevap());
+    await within(bos.panel).findByRole('table', { name: 'Rapordaki ölçüler' });
+    expect(within(bos.panel).queryByText('Ayrı raporlanan kollar')).toBeNull();
   });
 });

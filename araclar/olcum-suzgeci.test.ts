@@ -6,10 +6,10 @@ import { test } from 'node:test';
 // 4877 D3b: ölçüm tablosunu okuyan her sorgu düşürülmüş ölçümü süzer. Bilerek süzmeyen okuma burada nedeniyle yazılır; yeni okuma eklenince
 // bu test düşer ve süzgeç ya da neden istenir.
 const SUZMEYEN: Record<string, { adet: number; neden: string }> = {
-  'alet-etkisi/sorgular.ts': { adet: 4, neden: 'aletle gerçekten yapılmış ölçümün kaydıdır; düşürülmüş olması aletin durumunu değiştirmez' },
+  'alet-etkisi/sorgular.ts': { adet: 5, neden: 'aletle gerçekten yapılmış ölçümün kaydıdır; düşürülmüş olması aletin durumunu değiştirmez' },
   'belge-kaydi/sorgular.ts': { adet: 3, neden: 'son ölçüm düşürülme işaretiyle okunur, düşen satır "Ölçülmedi" basılır; öteki ikisi ölçülen resmi bulur ve düşürüleni sayar' },
   'ilk-parca-olcusu/sorgular.ts': { adet: 2, neden: 'dönemin son ölçümü düşürülme işaretiyle okunur, süzgeci kuraldadır; öteki kararın gördüğü son ölçümün kimliği' },
-  'olcum-cevabi/sorgular.ts': { adet: 7, neden: 'cevabın ve kararın kendisini okur; ortak süzgeç tanımı da buradadır' },
+  'olcum-cevabi/sorgular.ts': { adet: 8, neden: 'cevabın ve kararın kendisini okur; ortak süzgeç tanımı da buradadır' },
 };
 const KLASOR = join(import.meta.dirname, '../sunucu/moduller/kalite-merkezi');
 
