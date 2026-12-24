@@ -2228,11 +2228,13 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 }
 /* Telefonda kişi adı saatin yanında iki satıra iner, yarım yazılmaz. */
 /* Üst çubukta Çağır da durur: yer kalmayınca saatin altındaki vardiya kısalır (tamamı ipucunda), açık çağrıda kişi adı yer bırakır; istasyon ve
-   makine kodu kısalmaz (3392), yalnız çok uzun kod düğmelerin üstüne binecekse üç noktayla biter. */
-.tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-ust > .tc-ay1-yer:has(.tc-ay1-yer-kod) { flex: 0 1 auto; min-inline-size: calc(var(--dokunma) * 2); }
+   makine kodu kısalmaz (3392). Yalnız açık çağrıda, çok uzun kod düğmelerin üstüne binecekse üç noktayla biter; orada saat payını baştan verir ki
+   sığan kod pikselin kesriyle kısalıp son harflerini yitirmesin. */
+.tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-ust:has(.tc-ay1-cagri-cip) > .tc-ay1-yer:has(.tc-ay1-yer-kod) { flex: 0 1 auto; min-inline-size: calc(var(--dokunma) * 2); }
 .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-yer b > .tc-ay1-yer-kod { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1679px) { .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-ust:has(.tc-ay1-cagri-cip) > .tc-ay1-kisi-kalem { display: none; } }
 @media (min-width: 1280px) {
+  .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-ust:has(.tc-ay1-cagri-cip) > .tc-ay1-saat-buyuk { inline-size: calc(var(--dokunma) * 1.75); }
   .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-ust > .tc-ay1-saat-buyuk { flex: 0 999 auto; min-inline-size: calc(var(--dokunma) * 1.75); padding-inline: var(--b-1); }
   .tc-ay1-kabukta:not(.tc-ay1-dar) .tc-ay1-saat-buyuk > .tc-ay1-saat-alt { display: block; min-inline-size: 0; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

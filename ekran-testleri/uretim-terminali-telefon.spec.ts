@@ -891,7 +891,12 @@ for (const en of [1024, 1180, 1280, 1366, 1440, 1600]) test(`${String(en)} geni�
   await git('/uretim-terminali');
   const kodlar = page.locator('.tc-ay1-kabukta .tc-ay1-yer-kod');
   await expect(kodlar).toHaveCount(2, { timeout: 20_000 });
-  const kesik = await page.locator('.tc-ay1-kabukta :is(.tc-ay1-yer-kod, .tc-ay1-kisi-kalem b)').evaluateAll((l) => l.filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+  const kesik = await page.locator('.tc-ay1-kabukta :is(.tc-ay1-yer-kod, .tc-ay1-kisi-kalem b)').evaluateAll((l) => l.filter((e) => {
+    // Tarayıcı bir pikselin kesri eksik kalınca da üç nokta koyar; scrollWidth tam sayıdır, bunu görmez.
+    const r = document.createRange();
+    r.selectNodeContents(e);
+    return e.clientWidth > 0 && r.getBoundingClientRect().width > e.getBoundingClientRect().width + 0.01;
+  }).map((e) => e.textContent));
   expect(kesik).toEqual([]);
 });
 
