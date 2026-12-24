@@ -2314,7 +2314,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: {}, cozDurumu: 400, kartlar: [elde(4, 'UL-2600004')] });
     await hazir(istekler);
     okut('CM1/TS:70/UE:8/LOT:UL-2600004');
-    expect(await screen.findByText(/ORN kod süresi doldu\. Malzeme alınmadı; iş Sıradaki'den açılabilir/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText(/Malzeme alınmadı; iş Sıradaki'den açılabilir\. ORN kod süresi doldu/, {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
   }, 40000);
 

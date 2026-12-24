@@ -11,9 +11,6 @@ import { paneliAc, type PanelIstemi } from './panel-olayi.ts';
 export const MALZEME_TESLIM_AC = 'tmi:malzeme-teslim-ac';
 // malzemeId null: işin bütün malzemesi ("Bu iş" bölümü, terminalin malzeme çipi; 618).
 export interface MalzemeTeslimOdagi { istasyonId: number; uretimEmriId: number; malzemeId: number | null }
-export function isMalzemesiniAc(odak: MalzemeTeslimOdagi): void {
-  window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: odak }));
-}
 export { baslatmaMalzemesiMetni, durumMetni, useBaslatmaMalzemesi, useIsMalzemeDurumu, useIsMalzemeleri, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
 export { buradaUretilen, CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri, type AdimMalzemeSayilari } from './IstasyonSepetleri.tsx';
 export { EtiketSatiri } from './IstasyonEtiketleri.tsx';
@@ -109,7 +106,8 @@ export type { OkunanIs, TeslimSonucu } from './teslim-onayi-kurallar.ts';
 // 4868 D1c: İşim ekranının Malzeme, Gönder ve Diğer bölümü ile sıradaki malzeme işi; okutma ve onay kutusu içindedir.
 export { useIsim, type IsimIstemi } from './Isim.tsx';
 export { parcaAdi, parcaMiktari } from './isim-metinleri.ts';
-export type { SiradakiMalzeme } from './isim-kurallar.ts';
+export type { SiradakiMalzeme } from './Isim.tsx';
+export type { MalzemeEylemi } from './isim-kurallar.ts';
 export { BEKLEYEN_SAYFA_BOYU, TerminalMalKabul, useBekleyenKabulSayisi } from './TerminalMalKabul.tsx';
 export { FasonKabulOnayi, SatinAlmaKabulu, kabulKalani, useKabulIsleri, useKabulLotlari, type KabulIsi, type KabulLotu } from './TerminalKabul.tsx';
 export type { YazilanKabul } from './PanelMalKabul.tsx';

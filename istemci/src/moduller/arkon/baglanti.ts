@@ -18,7 +18,7 @@ import { hazirlikMetni } from './kurallar.ts';
 // Malzeme · Teslim panelini o malzemeyle açtıran olay; panel stok modülündedir (stok/ust-eylem.tsx dinler).
 export { MALZEME_TESLIM_AC } from '../stok/disari.ts';
 // Terminalin malzeme çipi (618): işin malzeme durumu ve paneli işle açma stok modülündedir.
-export { baslatmaMalzemesiMetni, durumMetni, isMalzemesiniAc, useBaslatmaMalzemesi, useIsMalzemeDurumu } from '../stok/disari.ts';
+export { baslatmaMalzemesiMetni, durumMetni, useBaslatmaMalzemesi, useIsMalzemeDurumu } from '../stok/disari.ts';
 // Terminalin iki sepeti (745, 758 a): gelen ve çıkan, seçili emir için; okuma ve düğmeler stok modülündedir.
 // 4646 D2: rotadaki adımdan Malzeme iste (panel stok modülünde).
 export { adetMetni, adimMalzemesiniIste, buradaUretilen, CikanSepet, EtiketSatiri, IstasyonSepetleri, KaliteRozeti, satirAnahtari, teslimeUygun, useAdimMalzemeSayilari, useIsMalzemeleri, useIstasyonSepetiSayilari, useIstasyonSepetleri, useTerminalStokunuYenile } from '../stok/disari.ts';

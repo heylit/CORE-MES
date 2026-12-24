@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IsMalzemeleriCevabi, IstasyonSepetiSatiri } from '#paylasilan/sozlesme/stok.ts';
-import { gonderParcasi, isimKur, okutulanParcalar, siradakiMalzeme, type IsimVerisi, type Parca } from './isim-kurallar.ts';
+import { gonderParcasi, isimKur, okutulanParcalar, malzemeIsleri, topluya, type IsimVerisi, type Parca } from './isim-kurallar.ts';
 import { parcaNotu } from './isim-metinleri.ts';
 import { ornekTeslim } from './test-ortak.tsx';
 
@@ -93,15 +93,31 @@ describe('4868 İşim: Gönder ve kaybolmaması gerekenler', () => {
     expect([g.gonder.map((p) => p.anahtar), g.oteki.map((p) => p.anahtar)]).toEqual([['s9-5-2-1'], ['t2', 's9-5-2-2']]);
     expect(ozet(g.alinmadi)).toEqual([['Alınmadı', 3, 'geri-cek'], ['Almadı', 3, null]]);
   });
-  it('sıradaki malzeme işi: önce al, sonra iste, sonra gönder; yapılacak yoksa yok', () => {
+  describe('malzeme işleri: eylem başına bir satır (4870 M6-M9)', () => {
+    const isleri = (v: Partial<IsimVerisi>) => malzemeIsleri(kur(v)).map((x) => [x.eylem, x.parcalar.map((p) => Number(p.miktar))]);
     const sepet = { emirler: [], satirlar: [s()] };
-    expect(siradakiMalzeme(kur({ sepet, gelenler: [gelen(1, '5.000')] }))).toMatchObject({ hal: 'is', eylem: 'al' });
-    expect(siradakiMalzeme(kur({ sepet }))).toMatchObject({ hal: 'is', eylem: 'iste' });
-    expect(siradakiMalzeme(kur({ sepet, isler: [] }))).toMatchObject({ hal: 'is', eylem: 'gonder' });
-    expect(siradakiMalzeme(kur({ isler: [] }))).toEqual({ hal: 'yok' });
     const onceki = { ...s({ malzemeId: 7, statuId: 1, miktar: '5.000' }), kaynak: { id: 2, kod: 'IST-2', ad: 'Torna' } };
-    const cekli = kur({ isler: [is([m({ malzemeId: 8 }), m({ tasinan: true })])], gelecek: [onceki] });
-    expect(siradakiMalzeme(cekli), 'önceki istasyonda duran, depodan istemekten önce').toMatchObject({ hal: 'is', eylem: 'cek' });
+    it('eksik malzeme gönderilecek parçayı örtmez; sıra al, çek, iste, gönder', () => {
+      expect(isleri({ sepet, gelenler: [gelen(1, '5.000')] }).map((x) => x[0])).toEqual(['al', 'iste', 'gonder']);
+      expect(isleri({ sepet }).map((x) => x[0])).toEqual(['iste', 'gonder']);
+      expect(isleri({ sepet, isler: [] })).toEqual([['gonder', [12]]]);
+      expect(isleri({ isler: [] })).toEqual([]);
+      expect(isleri({ isler: [is([m({ malzemeId: 8 }), m({ tasinan: true })])], gelecek: [onceki] }).map((x) => x[0])).toEqual(['cek', 'iste']);
+    });
+    it('önceki istasyondaki malzeme eldeki yetiyorsa iş değildir, bir birim eksikse iştir', () => {
+      const eldeki = (istasyonda: string) => isleri({ isler: [is([m({ tasinan: true, istasyonda })])], gelecek: [onceki] });
+      expect(eldeki('40.000')).toEqual([]);
+      expect(eldeki('39.999')).toEqual([['cek', [5]]]);
+    });
+    it('aynı eylemin satırları birliktedir; yeri seçilecek satır tek başına ve ötekilerden sonra gelir', () => {
+      const son = (partiId: number) => s({ partiId, sonraki: null, sonrakiYok: 'son-adim' });
+      expect(isleri({ isler: [], sepet: { emirler: [], satirlar: [son(1), s({ miktar: '3.000' }), s({ partiId: 6, miktar: '4.000' })] } })).toEqual([['gonder', [3, 4]]]);
+      expect(isleri({ isler: [], sepet: { emirler: [], satirlar: [son(1), son(2)] } })).toEqual([['gonder', [12]]]);
+      expect(topluya(gonderParcasi(son(1)))).toBe(false);
+    });
+    it('fasona giden, kararı bekleyen ve red parça gönderme işi değildir', () => {
+      expect(isleri({ isler: [], sepet: { emirler: [], satirlar: [s({ sonraki: null, sonrakiYok: 'fason' }), s({ kaliteDurumu: 'red' }), s({ kaliteDurumu: 'karar_bekliyor' })] } })).toEqual([]);
+    });
   });
 });
 

@@ -158,9 +158,12 @@ describe('4876 eksik malzeme başlatmadan önce', () => {
     window.addEventListener(MALZEME_TESLIM_AC, acilan);
     const satir = document.querySelector<HTMLElement>('.tc-ay1-simdi')!;
     expect(satir.textContent).toContain('Malzeme: 1 eksik, 1 istendi');
-    fireEvent.click(within(satir).getByRole('button', { name: 'İste' }));
+    // Düğme Okut paneline gitmez, onay kutusunu açar; kalan işe yetmeyen ama bir parçaya yeten malzeme de istenebilir (iki satır).
+    fireEvent.click(within(satir).getByRole('button', { name: 'İste (2)' }));
     window.removeEventListener(MALZEME_TESLIM_AC, acilan);
-    expect((acilan.mock.calls[0]![0] as CustomEvent).detail).toMatchObject({ istasyonId: 4, uretimEmriId: EMIR });
+    expect(within(await screen.findByRole('list', { name: 'Kontrol et' })).getAllByRole('listitem')).toHaveLength(2);
+    expect(acilan).not.toHaveBeenCalled();
+    expect(istekler.some((i) => i.yontem === 'POST' && /iste$/.test(i.yol))).toBe(false);
     cleanup();
     await ac({ malzemeler: [malzeme({})], siradaki: false }, 'queued');
     await bekle(800);

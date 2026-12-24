@@ -1,29 +1,22 @@
-import { useState, type ComponentProps } from 'react';
-import { Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
+import type { ComponentProps } from 'react';
+import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi as sayiYaz } from '../cekirdek/bicim.ts';
 import type { IstasyonSepetleriCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { adetMetni, adimMalzemesiniIste, buradaUretilen, CikanSepet, EtiketSatiri, IstasyonSepetleri, KaliteRozeti, satirAnahtari, teslimeUygun, useAdimMalzemeSayilari, useIsMalzemeDurumu, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../../baglanti.ts';
+import { adetMetni, adimMalzemesiniIste, buradaUretilen, CikanSepet, EtiketSatiri, KaliteRozeti, satirAnahtari, teslimeUygun, useAdimMalzemeSayilari, useIsMalzemeDurumu, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../../baglanti.ts';
 
-// Terminalin iki sepeti (745, karar 758 a; 317 b'nin yerine): gelen önceki istasyonun ürettiğidir (teslim al, çekme), çıkan burada
-// üretilendir (sonraki istasyona, itme). Çip iki sayıyı söyler, dokununca sepetler açılır.
-export function Sepetler({ istasyon, emirId }: { istasyon: string; emirId: number | null }) {
+// Malzemeyi açanlar (çip, tüp, bekleyen malzeme) hangi yöne bakıldığını söyler; içeriği terminal gösterir (İşim'in Malzeme ve Gönder görünümü).
+export type MalzemeYonu = 'gelen' | 'cikan';
+type Acan = (yon: MalzemeYonu) => void;
+
+// Gelen önceki istasyonun ürettiğidir (teslim al), çıkan burada üretilendir (sonraki istasyona). Çip iki sayıyı söyler.
+export function Sepetler({ istasyon, emirId, ac }: { istasyon: string; emirId: number | null; ac: Acan }) {
   const { istasyonId } = useIsMalzemeDurumu(istasyon, emirId);
   const sayi = useIstasyonSepetiSayilari(istasyonId, emirId);
-  const [acikEmir, setAcikEmir] = useState<number | null>(null);
-  if (istasyonId === null) return null;
+  if (istasyonId === null || emirId === null || sayi === null) return null;
   return (
-    <>
-      {emirId !== null && sayi !== null && (
-        <button type="button" className="tc-ay1-malzeme-cip" data-ton={sayi.gelen > 0 ? 'bilgi' : undefined} onClick={() => setAcikEmir(emirId)}>
-          <Simge ad="layers" boyut="k" /><span>Sepet</span><b>Gelen {sayi.gelen} · Çıkan {sayi.cikan}</b>
-        </button>
-      )}
-      {acikEmir !== null && (
-        <Pencere acik kapat={() => setAcikEmir(null)} baslik="Sepetler" tur="yan">
-          <IstasyonSepetleri istasyonId={istasyonId} uretimEmriId={acikEmir} />
-        </Pencere>
-      )}
-    </>
+    <button type="button" className="tc-ay1-malzeme-cip" data-ton={sayi.gelen > 0 ? 'bilgi' : undefined} onClick={() => ac('gelen')}>
+      <Simge ad="layers" boyut="k" /><span>Sepet</span><b>Gelen {sayi.gelen} · Çıkan {sayi.cikan}</b>
+    </button>
   );
 }
 
@@ -36,7 +29,7 @@ export function BitenSepet({ istasyon, emirId }: { istasyon: string; emirId: num
 
 // 4564 a (C): sayı panelinin altında iki tüp. Giren: elde (istasyondaki girdinin kaç adete yettiği) ve gelecek (önceki istasyonda bekleyen
 // ve yoldaki); Çıkan: teslim edildi (bu istasyondan giden, yoldaki dahil) ve bekliyor (burada üretilmiş, verilmemiş). İkisi de hedef
-// ölçeğindedir, soldan dolar. Tüpün kendisi düğmedir ve sepet penceresini açar; komutlar sepet satırlarınındır, yeni komut yoktur.
+// ölçeğindedir, soldan dolar. Tüpün kendisi düğmedir; Giren Malzeme'yi, Çıkan Gönder'i açar.
 // Elde kalan işe yetmiyorsa sayı uyarı renginde, eksik adet ipucunda ve okunan adda. Okunamayan sayı "—" yazar, sıfır uydurulmaz; okunamayan parça çizilmez. Emir bağı yoksa tüp yoktur.
 type Parca = { c: 'elde' | 'gelecek' | 'edilen' | 'bekleyen'; ad: string; n: number | null; eksik?: number | null };
 export const TUP_YONU = {
@@ -76,35 +69,25 @@ function Tup({ yon, hedef, parcalar, ac, hazir = false, kucuk = false, ince = fa
     : <div className="tc-sp-tup tc-ay1-tup" data-yon={yon} data-kucuk={kucuk || undefined} data-ince={ince || undefined} role="group" aria-label={`${t.ad}: ${ozet}`}>{govde}</div>;
 }
 
-export function SayacTupleri({ istasyon, emirId, urunKodu, hedef, etiketli = true }: { istasyon: string; emirId: number | null; urunKodu: string | null; hedef: number; etiketli?: boolean }) {
+export function SayacTupleri({ istasyon, emirId, urunKodu, hedef, ac, etiketli = true }: { istasyon: string; emirId: number | null; urunKodu: string | null; hedef: number; ac: Acan; etiketli?: boolean }) {
   const { durum, istasyonId } = useIsMalzemeDurumu(istasyon, emirId);
   const s = useIstasyonSepetiSayilari(istasyonId, emirId, urunKodu);
-  const [acik, setAcik] = useState<'gelen' | 'cikan' | null>(null);
   const y = durum?.yetme ?? null;
-  const ac = (yon: 'gelen' | 'cikan') => (istasyonId !== null && emirId !== null ? () => setAcik(yon) : null);
+  const acan = (yon: MalzemeYonu) => (istasyonId === null ? null : () => ac(yon));
   // Emir bağı olmayan işte sepet ve girdi okunmaz: tüp çizilmez, sayaç tek başına kalır.
   if (emirId === null) return null;
   return (
     <div className="tc-sp-tupler">
-      <Tup yon="gelen" hedef={hedef} ac={ac('gelen')} hazir={(s?.gelen ?? 0) > 0} parcalar={[
+      <Tup yon="gelen" hedef={hedef} ac={acan('gelen')} hazir={(s?.gelen ?? 0) > 0} parcalar={[
         { c: 'elde', ad: 'Elde', n: y?.adetlik ?? null, eksik: y && y.adetlik < y.kalanAdet ? y.kalanAdet - y.adetlik : null },
         { c: 'gelecek', ad: 'Gelecek', n: s?.gelenAdet ?? null },
       ]} />
-      <Tup yon="cikan" hedef={hedef} ac={ac('cikan')} hazir={s?.teslimHazir ?? false} parcalar={[
+      <Tup yon="cikan" hedef={hedef} ac={acan('cikan')} hazir={s?.teslimHazir ?? false} parcalar={[
         { c: 'edilen', ad: 'Edildi', n: s?.edilenAdet ?? null },
         { c: 'bekleyen', ad: 'Bekliyor', n: s?.cikanAdet ?? null },
       ]} />
       {etiketli ? <SayacEtiketi istasyon={istasyon} emirId={emirId} urunKodu={urunKodu} /> : null}
-      {acik !== null && istasyonId !== null ? <SepetPenceresi yon={acik} istasyonId={istasyonId} emirId={emirId} kapat={() => setAcik(null)} /> : null}
     </div>
-  );
-}
-
-export function SepetPenceresi({ yon, istasyonId, emirId, kapat }: { yon: 'gelen' | 'cikan'; istasyonId: number; emirId: number; kapat: () => void }) {
-  return (
-    <Pencere acik kapat={kapat} baslik={TUP_YONU[yon].eylem} tur="yan">
-      <IstasyonSepetleri istasyonId={istasyonId} uretimEmriId={emirId} once={yon} />
-    </Pencere>
   );
 }
 
@@ -155,8 +138,7 @@ export function AdimMalzemeIste({ istasyonId, emirId, opNo, urunKodu, bitti, eti
 }
 
 // 4637 F (D4): genişte sayaç ve tüplerin altında işin bekleyen malzemesi tek tabloda (F2): yön, etiket, malzeme, miktar, nereden ya da
-// nereye ve satırın eylemi. Eylem (Teslim al / Teslim et) tüplerin açtığı sepet penceresini açar; komutlar ve okuma oradakiyle aynıdır
-// (yeni uç yok). Alçak pencerede yalnız özet satırı kalır ("Gelen n · Çıkan m"), tuşlar ilk ekranda kalsın diye.
+// nereye ve satırın eylemi. Eylem (Teslim al / Teslim et) tüplerin açtığı görünümü açar. Alçak pencerede yalnız özet satırı kalır ("Gelen n · Çıkan m"), tuşlar ilk ekranda kalsın diye.
 // Emir bağı, istasyon ya da bekleyen satır yoksa ya da okunamadıysa çizilmez.
 type BekleyenSatir = { anahtar: string; yon: 'gelen' | 'cikan'; etiket: string | null; malzeme: string; miktar: string; yer: string; kalite?: ComponentProps<typeof KaliteRozeti>['durum'] };
 export function bekleyenSatirlari(d: IstasyonSepetleriCevabi): BekleyenSatir[] {
@@ -172,10 +154,9 @@ export function bekleyenSatirlari(d: IstasyonSepetleriCevabi): BekleyenSatir[] {
     })),
   ];
 }
-export function BekleyenMalzeme({ istasyon, emirId }: { istasyon: string; emirId: number | null }) {
+export function BekleyenMalzeme({ istasyon, emirId, ac }: { istasyon: string; emirId: number | null; ac: Acan }) {
   const { istasyonId } = useIsMalzemeDurumu(istasyon, emirId);
   const s = useIstasyonSepetleri(istasyonId, emirId);
-  const [acik, setAcik] = useState<'gelen' | 'cikan' | null>(null);
   if (emirId === null || istasyonId === null || !s.data) return null;
   const satirlar = bekleyenSatirlari(s.data);
   if (!satirlar.length) return null;
@@ -183,7 +164,7 @@ export function BekleyenMalzeme({ istasyon, emirId }: { istasyon: string; emirId
   const cikan = satirlar.length - gelen;
   return (
     <section className="tc-ay1-bekleyen-malzeme" aria-label="Bekleyen malzeme">
-      <button type="button" className="tc-ay1-bekleyen-ozet" onClick={() => setAcik('gelen')}>
+      <button type="button" className="tc-ay1-bekleyen-ozet" onClick={() => ac('gelen')}>
         <Simge ad="layers" boyut="k" /><b>Bekleyen malzeme</b><span>Gelen {sayiYaz(gelen)} · Çıkan {sayiYaz(cikan)}</span><Simge ad="chev-right" boyut="k" />
       </button>
       <table className="tc-ay1-bekleyen-tablo">
@@ -196,16 +177,11 @@ export function BekleyenMalzeme({ istasyon, emirId }: { istasyon: string; emirId
               <td className="tc-ay1-mono">{x.malzeme}{x.kalite !== undefined && x.kalite !== 'serbest' && <> <KaliteRozeti durum={x.kalite} /></>}</td>
               <td className="tc-ay1-mono">{x.miktar}</td>
               <td>{x.yer}</td>
-              <td>{x.yon === 'gelen' || teslimeUygun({ kaliteDurumu: x.kalite }) ? <button type="button" className="tc-ay1-bekleyen-eylem" onClick={() => setAcik(x.yon)}>{TUP_YONU[x.yon].eylem}</button> : null}</td>
+              <td>{x.yon === 'gelen' || teslimeUygun({ kaliteDurumu: x.kalite }) ? <button type="button" className="tc-ay1-bekleyen-eylem" onClick={() => ac(x.yon)}>{TUP_YONU[x.yon].eylem}</button> : null}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {acik !== null ? (
-        <Pencere acik kapat={() => setAcik(null)} baslik="Sepetler" tur="yan">
-          <IstasyonSepetleri istasyonId={istasyonId} uretimEmriId={emirId} once={acik} />
-        </Pencere>
-      ) : null}
     </section>
   );
 }

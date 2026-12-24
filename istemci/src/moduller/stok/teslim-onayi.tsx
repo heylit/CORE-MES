@@ -54,7 +54,7 @@ const anahtari = (t: Teslim): string => `t${String(t.id)}`;
 // çağrılır ve gerçekten alınanları taşır. `dokunma`: kutuyu etiket değil satırın düğmesi açtı; terminal başka işe geçmez.
 export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string | null; bitti: (s: TeslimSonucu, kaynak: 'okutma' | 'dokunma') => void }): {
   okut: (kod: string) => Promise<OkutmaCevabi>; sor: (teslimler: readonly Teslim[]) => void; acik: boolean; pencere: ReactNode; kapat: () => void;
-  acikNo: () => number | null; yazilarakKapandi: (no: number) => boolean;
+  acikNo: () => number | null; yazilarakKapandi: (no: number) => boolean; yenileniyor: boolean;
 } {
   const yetkili = useIslem('stok.istek');
   const kisiId = useOturum().data?.id ?? null;
@@ -238,5 +238,5 @@ export function useTeslimOnayi({ istasyonKodu, bitti }: { istasyonKodu: string |
     if (!yetkili) return Promise.resolve({ hal: 'yetki-yok' });
     return sirala(kod, async (k) => siraCevabi(k) ?? okuRef.current(kod));
   };
-  return { okut, sor: dokun, acik: kontrol.acik, pencere: kontrol.pencere, kapat: zorlaKapat, acikNo, yazilarakKapandi };
+  return { okut, sor: dokun, acik: kontrol.acik, pencere: kontrol.pencere, kapat: zorlaKapat, acikNo, yazilarakKapandi, yenileniyor: kontrol.yenileniyor };
 }
