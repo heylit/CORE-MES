@@ -1,8 +1,8 @@
 import type { KayitlarCevabi, YazCevabi } from '#paylasilan/sozlesme/cnc-kurulum.ts';
-import { ALAN_CAKISMASI, alanFarki, alanOku, alanYaz, BASKA_IS_EMRI, hesapGirdisiMi, type Alan } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
+import { ALAN_CAKISMASI, alanFarki, alanOku, alanYaz, ayniMi, BASKA_IS_EMRI, hesapGirdisiMi, type Alan } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { paraAlanlariniAyikla } from './maliyet.ts';
-import { kopruHatasi, type KopruIsleyici } from '../kopru.ts';
+import { farktanTureyenMi, kopruHatasi, type KopruIsleyici } from '../kopru.ts';
 
 // Kayıt yazma katmanı. Kurallar eski ekrandakiyle aynıdır (cerceve-kopru.ts "yerel depo"): anahtar başına bir kayıt, sürüm
 // denetimli; başkasının yazdığının üstüne yazılmaz (409'da yazma durur), yetki yoksa durur, 1 MB'ı aşan kayıt gönderilmez,
@@ -13,6 +13,7 @@ import { kopruHatasi, type KopruIsleyici } from '../kopru.ts';
 
 export const CATISMA_ILETISI = 'Kurulum kayıtları başka bir kişi tarafından değiştirildi; son değişikliğiniz kaydedilmedi. Sayfayı yenileyin.';
 export const ALAN_ILETISI = 'Aynı bilgiyi siz yazarken başka bir kişi değiştirdi; sizin değeriniz ekranda duruyor ama kaydedilmedi. Kaydetmek için yeniden değiştirin, onun değerini almak için sayfayı yenileyin.';
+export const TAKIM_ILETISI = 'Aynı takımı siz yazarken başka bir kişi değiştirdi; onun kaydı ekrana geldi, sizinki kaydedilmedi. Gerekiyorsa işlemi yeniden yapın.';
 export const BUYUK_ILETISI = 'Kurulum kaydı 1 MB sınırını aştı ve sunucuya yazılamadı (büyük NC programı olabilir). Daha küçük bir program yükleyin.';
 export const YAZMA_HATASI_ILETISI = 'Değişiklik sunucuya kaydedilemedi; bağlantı dönünce kendiliğinden yeniden denenir. Sayfayı kapatmayın; sorun sürerse son değişikliği not alın.';
 export const YETKI_ILETISI = 'Bu değişikliği kaydetme yetkiniz yok; bundan sonraki değişiklikler kaydedilmez.';
@@ -36,7 +37,8 @@ export interface KayitAyari {
   emirAnahtari: string;
   // Durum kaydı alan alan yazılır: ayrı ortak alanları değiştiren iki kişinin yazdığı ikisi de kalır.
   durumAnahtari?: string;
-  baskasi?: (degisenler: readonly BaskasininAlani[]) => void;
+  // Döner: kişinin kendi değişikliği kalkan alanlar.
+  baskasi?: (degisenler: readonly BaskasininAlani[]) => readonly Alan[] | undefined;
   uyar: (ileti: string) => void;
   // Bir kayıt sunucuya yazılınca (hazırlık onay defteri yenilenir).
   yazildi?: (anahtar: string) => void;
@@ -70,6 +72,9 @@ export class KayitYazici {
   private readonly ertelenen = new Set<string>();
   // kabul: sunucunun son kabul ettiği durum; değişen alanlar ona göre bulunur.
   private durum: DurumSurumu = { ortak: null, emir: null, kabul: {} };
+  // Çakıştığı söylenen alanlar ve kişinin o anki değeri: kişi yeniden değiştirene kadar gönderilmez, yoksa sonraki ilgisiz kayıt
+  // ötekinin değerini habersiz silerdi.
+  private tutulan: { alan: Alan; deger: unknown }[] = [];
   private durdu = false;
   private eylemVar = false;
   private buyukUyarildi = false;
@@ -131,21 +136,37 @@ export class KayitYazici {
       ortak: kayit.ortakSurum === undefined ? this.durum.ortak : kayit.ortakSurum, emir: kayit.emirSurum === undefined ? this.durum.emir : kayit.emirSurum,
       kabul: degisen.reduce((d, b) => alanYaz(d, b.alan, b.deger), deger as Record<string, unknown>),
     };
-    if (degisen.length > 0) this.ayar.baskasi?.(degisen);
+    this.baskasiniVer(degisen);
+  }
+
+  private baskasiniVer(degisen: readonly BaskasininAlani[]): boolean {
+    const kalkan = degisen.length === 0 ? [] : this.ayar.baskasi?.(degisen) ?? [];
+    if (kalkan.length > 0) this.ayar.uyar(TAKIM_ILETISI);
+    return kalkan.length > 0;
+  }
+
+  // Kişinin yeniden değiştirmediği çakışan alanlar güncel değeriyle gider.
+  private tutulanlariCikar(deger: unknown): unknown {
+    this.tutulan = this.tutulan.filter((t) => ayniMi(alanOku(deger, t.alan), t.deger));
+    return this.tutulan.reduce((d, t) => alanYaz(d, t.alan, alanOku(this.durum.kabul, t.alan)), deger as Record<string, unknown>);
   }
 
   // Aynı ortak alanı başkası da değiştirdi: güncel kayıt okunur, kişinin değeri ekranda kalır ve kendisi yeniden değiştirince yazılır.
   // Kendiliğinden yinelenmez: ötekinin değeri habersiz silinirdi.
-  private async guncelKaydiAl(anahtar: string, benimkiler: readonly Alan[], hata: unknown): Promise<void> {
+  private async guncelKaydiAl(anahtar: string, gonderilen: unknown, benimkiler: readonly Alan[], hata: unknown): Promise<void> {
     const guncel = (await this.ayar.isle('kayitlar', {}) as KayitlarCevabi).kayitlar.find((k) => k.anahtar === anahtar);
     if (guncel === undefined || (guncel.emirSurum ?? null) !== this.durum.emir) throw hata;
     const once = this.durum.kabul;
-    const degisen = alanFarki(once, guncel.deger).filter((a) => !hesapGirdisiMi(a) && !benimkiler.some((b) => b[0] === a[0] && (b[1] === undefined || a[1] === undefined || a[1] === b[1])))
+    const arada = alanFarki(once, guncel.deger).filter((a) => !hesapGirdisiMi(a));
+    const ustuste = (a: Alan, b: Alan): boolean => b[0] === a[0] && (b[1] === undefined || a[1] === undefined || a[1] === b[1]);
+    const cakisan = benimkiler.filter((b) => !farktanTureyenMi(b) && arada.some((a) => ustuste(a, b)) && !ayniMi(alanOku(gonderilen, b), alanOku(guncel.deger, b)));
+    this.tutulan = [...this.tutulan.filter((t) => !cakisan.some((a) => ustuste(a, t.alan))), ...cakisan.map((alan) => ({ alan, deger: alanOku(gonderilen, alan) }))];
+    const degisen = arada.filter((a) => farktanTureyenMi(a) || !benimkiler.some((b) => ustuste(a, b)))
       .map((alan) => ({ alan, eski: alanOku(once, alan), deger: alanOku(guncel.deger, alan) }));
     this.surumler.set(anahtar, guncel.surum);
     this.durum = { ortak: guncel.ortakSurum ?? null, emir: guncel.emirSurum ?? null, kabul: guncel.deger };
-    if (degisen.length > 0) this.ayar.baskasi?.(degisen);
-    this.ayar.uyar(ALAN_ILETISI);
+    const takim = this.baskasiniVer(degisen);
+    if (cakisan.length > 0 || !takim) this.ayar.uyar(ALAN_ILETISI);
   }
 
   private metinKoy(anahtar: string, metin: string | null): boolean {
@@ -186,6 +207,7 @@ export class KayitYazici {
       try { govde = { bicim: 'json', deger: JSON.parse(metin) as unknown }; } catch { govde = { bicim: 'metin', deger: metin }; }
       if (!this.ayar.maliyetGorur && govde.bicim === 'json') govde = { ...govde, deger: paraAlanlariniAyikla(govde.deger) };
       const durumMu = anahtar === this.ayar.durumAnahtari && govde.bicim === 'json';
+      if (durumMu) govde = { ...govde, deger: this.tutulanlariCikar(govde.deger) };
       const alanlar = durumMu ? alanFarki(this.durum.kabul, govde.deger) : [];
       const veri = {
         anahtar, ...govde, beklenenSurum: beklenen, ...(this.ayar.durumAnahtari === undefined ? {} : this.gorunenEmir()),
@@ -202,7 +224,7 @@ export class KayitYazici {
         this.ayar.yazildi?.(anahtar);
       }).catch(async (h: unknown) => {
         if (!durumMu || nedeni(h) !== ALAN_CAKISMASI) throw h;
-        await this.guncelKaydiAl(anahtar, alanlar, h);
+        await this.guncelKaydiAl(anahtar, govde.deger, alanlar, h);
       });
     }
     this.yolda.add(anahtar);
