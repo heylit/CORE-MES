@@ -290,6 +290,8 @@ export function Kurulum() {
 
   useEffect(() => {
     rebuildAll();
+    // Adımlar bu etkide kurulur; bildirilmezse ilk açılışta ekran hazırlık cevabı gelene dek (gelmezse hep) boş kalır.
+    kurulumYenile();
     isaretlemeyiKur(yetki.yazabilir && !yetki.saltOnay && seciliEmir() !== null);
     hazirlikKaydi().then((c) => { kurulumKaydi(c.kurulum); }, () => { /* kayıt alınamazsa durum boş kalır */ });
     return () => { carkBirak(); onizlemeBirak(); isaretlemeyiKur(false); };
@@ -335,6 +337,8 @@ export function Kurulum() {
   }, [sondanCik, sonaGit]);
   useTuslar(burada, tus);
 
+  // Adımlar kurulmadan sahne çizilmez; kurulunca dinleyici bağlanmalıdır.
+  const kuruldu = K.defs.length > 0;
   // Tekerlek: adım; Shift+tekerlek ya da yatay: seçim (prototip 17810-17818). Pasif olmayan dinleyici gerekir.
   useEffect(() => {
     const el = sahne.current; if (!el) return;
@@ -352,7 +356,7 @@ export function Kurulum() {
     };
     el.addEventListener('wheel', tekerlek, { passive: false });
     return () => { el.removeEventListener('wheel', tekerlek); };
-  }, [sondanCik, mod]);
+  }, [sondanCik, mod, kuruldu]);
 
   const def = K.defs[K.active], k = focusIdx(K.active), opt = def?.options[k], m = machine();
   const ilerleme = useOran<HTMLSpanElement>(K.defs.length ? (K.active + 1) / K.defs.length : 0);

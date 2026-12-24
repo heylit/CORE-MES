@@ -64,6 +64,14 @@ describe('Kurulum düğmeleri (izinli ve reddedilen)', () => {
   });
 });
 
+describe('ilk açılış', () => {
+  it('adımlar kurulur kurulmaz çizilir; hazırlık cevabı beklenmez', () => {
+    v.yetki = yetki({ yazabilir: true }); K.defs = [];
+    ac();
+    expect(screen.getByRole('button', { name: 'Yazdır' })).toBeTruthy();
+  });
+});
+
 describe('kartlı akış (1843)', () => {
   it('2B modda kartlı akış gelir, sayfada ayrı gezinme anahtarı yoktur (1921 a); karta tıklamak seçer ve sonraki adıma geçer', async () => {
     v.yetki = yetki({ yazabilir: true });
