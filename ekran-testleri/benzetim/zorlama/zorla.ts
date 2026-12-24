@@ -58,13 +58,13 @@ export class Yazici {
     this.kayit.adim({ gun: 1, rol: 'zorlama', senaryo, adim, tur: 'degismez', sonuc, sureMs: 0, yontem: null, yol: null, beklenen: null, gelen: null, ileti: null, ek: [], ...ek });
   }
   // İhlal yoksa geçti, denenmediyse nedeni; her ihlal ayrı satır.
-  deney(senaryo: string, adim: string, s: { ihlaller: readonly Ihlal[]; denenmedi: string | null; sureMs: number; iz?: readonly string[] }, islemler: ReadonlySet<string> = new Set()): void {
+  deney(senaryo: string, adim: string, s: { ihlaller: readonly Ihlal[]; denenmedi: string | null; sureMs: number; iz?: readonly string[] }, islemler: ReadonlySet<string> = new Set(), diziKarti?: string | null): void {
     const ek = s.ihlaller.length > 0 && s.iz !== undefined ? [this.kayit.ek(`${senaryo}-${adim}.txt`, s.iz.join('\n'))] : [];
-    for (const i of s.ihlaller) this.ihlal(senaryo, adim, i, islemler, { sureMs: s.sureMs, ek });
+    for (const i of s.ihlaller) this.ihlal(senaryo, adim, i, islemler, { sureMs: s.sureMs, ek }, diziKarti);
     if (s.ihlaller.length === 0) this.yaz(senaryo, adim, s.denenmedi === null ? 'gecti' : 'denenmedi', { ileti: s.denenmedi, sureMs: s.sureMs });
   }
-  ihlal(senaryo: string, adim: string, i: Ihlal, islemler: ReadonlySet<string>, ek: { sureMs?: number; ek?: string[]; ileti?: string } = {}): void {
-    const b = bilinenAcik(i, islemler);
+  ihlal(senaryo: string, adim: string, i: Ihlal, islemler: ReadonlySet<string>, ek: { sureMs?: number; ek?: string[]; ileti?: string } = {}, diziKarti?: string | null): void {
+    const b = bilinenAcik(i, islemler, diziKarti);
     this.yaz(senaryo, `${adim}: ${i.kural} ${i.yer}`, b === null ? 'dustu' : 'denenmedi', { beklenen: i.beklenen, gelen: i.gelen, ...ek, ileti: b === null ? ek.ileti ?? null : `bilinen hata, kart ${String(b.kart)}: ${b.ne}` });
   }
   dosya(ad: string, veri: unknown): string { return this.kayit.ek(ad, JSON.stringify(veri)); }
@@ -91,7 +91,7 @@ async function deneyler<T>(c: Calisma, senaryo: string, isler: readonly T[], ad:
 const kayitliDizi = (c: Calisma, l: readonly KayitliDizi[]): Promise<void> => deneyler(c, 'eski-hatalar', l, (d) => d.ad, async (d, n) => {
   const s = await tekDizi(c, `eski_${String(n)}`, { dizi: d.dizi, bitir: d.bitir });
   const atlanan = s.izler.filter((i) => i.sonuc === 'atlandi').length;
-  c.y.deney('eski-hatalar', d.ad, { ...s, denenmedi: atlanan > 0 && s.ihlaller.length === 0 ? `${String(atlanan)} adımın kaydı bulunamadı, dizi eskimiş` : null }, islemleri(d.dizi));
+  c.y.deney('eski-hatalar', d.ad, { ...s, denenmedi: atlanan > 0 && s.ihlaller.length === 0 ? `${String(atlanan)} adımın kaydı bulunamadı, dizi eskimiş` : null }, islemleri(d.dizi), d.kart);
 });
 
 const kesintiler = (c: Calisma): Promise<void> => {
