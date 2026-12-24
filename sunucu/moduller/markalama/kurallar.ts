@@ -239,12 +239,24 @@ export function adetMetni(adet: string | null): string | null {
   return adet.replace(/0+$/, '').replace(/\.$/, '');
 }
 
-// MRK-17: kalan, operasyona giren parçaya ve emrin adedine göre hesaplanır; numara vermeyi engellemez. Hatalı markalanan da giren parçayı tüketir; emrin adedine sayılmaz.
-// hedef: emrin bu operasyondan beklediği adet (dal adımında çarpanlı). Emirde operasyon yoksa giren bilinmez, yalnız emrin adedine bakılır.
+// MRK-17: seri sayısı operasyona giren parçayla ve emrin adediyle sınırlıdır. Hatalı markalanan da giren parçayı tüketir; emrin adedine sayılmaz.
+// hedef: emrin bu operasyondan beklediği adet (dal adımında çarpanlı). Emirde operasyon yoksa giren bilinmez, yalnız emrin adedi sınırdır.
 export function seriSiniri(g: { hedef: number; giren: number | null; ilkAdim: boolean; onayBekleyen: number; verilen: number; iyi: number }): SeriSiniri {
   const kalan = Math.min(g.hedef - g.iyi, g.giren === null ? Infinity : g.giren - g.verilen);
   return { emirAdedi: g.hedef, giren: g.giren, ilkAdim: g.ilkAdim, onayBekleyen: g.onayBekleyen, verilen: g.verilen, iyi: g.iyi, kalan };
 }
+
+export function seriAsimi(x: SeriSiniri, sonuc: 'iyi' | 'hatali'): string | null {
+  if (x.giren !== null && x.verilen >= x.giren) {
+    if (x.ilkAdim) return `Emrin adedi ${x.giren}, ${x.verilen} numara verildi.`;
+    const bekleyen = x.onayBekleyen > 0 ? ` İlk parça onayı bekleyen ${x.onayBekleyen} adet var.` : '';
+    return `Önceki adımdan ${x.giren} parça geldi, ${x.verilen} numara verildi.${bekleyen}`;
+  }
+  return sonuc === 'iyi' && x.iyi >= x.emirAdedi ? `Emrin adedi ${x.emirAdedi}, ${x.iyi} sağlam numara verildi.` : null;
+}
+
+export const asimNotu = (x: SeriSiniri, gerekce: string): string =>
+  `Sınır aşıldı (emir ${x.emirAdedi}, gelen ${x.giren ?? 'bilinmiyor'}, verilen ${x.verilen}): ${gerekce}`;
 
 // MRK-18: hatalı markalama hurdadır ve nedensiz hurda olmaz; sağlam numarada neden verilmez.
 export const HATALI_NEDEN_GEREKLI = 'Hurda nedeni seçin; hatalı markalanan parça emrin hurdasına yazılır.';

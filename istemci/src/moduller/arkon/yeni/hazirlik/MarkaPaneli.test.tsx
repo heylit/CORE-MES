@@ -88,7 +88,7 @@ describe('terminal markalama paneli (2028)', () => {
     await waitFor(() => expect(p.sonIleti).toHaveBeenCalledWith('Son: ORN-A-00005 · bu emirde 6', 'run'));
     const markalar = cagrilar.filter((c) => c.yol === '/markalama/birimler/markala');
     expect(markalar).toHaveLength(1);
-    expect(markalar[0]!.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'iyi', hurdaNedeniId: null, refakatPartisiId: null });
+    expect(markalar[0]!.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'iyi', hurdaNedeniId: null, asimGerekcesi: null, refakatPartisiId: null });
     expect(markalar[0]!.kimlik).toMatch(/^[0-9a-f-]{36}$/);
     expect(p.yap).not.toHaveBeenCalled();
     expect(p.sayim().good).toBe(1);
@@ -122,11 +122,32 @@ describe('terminal markalama paneli (2028)', () => {
     fireEvent.click(yak);
     await waitFor(() => expect(p.sonIleti).toHaveBeenCalledWith('Son: ORN-A-00005 hatalı, emrin hurdasına yazıldı · Deneme lot uyarısı · bu emirde 6', 'hold'));
     expect(cagrilar.filter((c) => c.yol === '/markalama/birimler/markala').at(-1)!.govde)
-      .toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'hatali', hurdaNedeniId: 9, refakatPartisiId: 71 });
+      .toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'hatali', hurdaNedeniId: 9, asimGerekcesi: null, refakatPartisiId: 71 });
     expect(p.sayim().scrap).toBe(1);
     expect(p.sunucuSaydi).toHaveBeenCalledTimes(1);
     expect(p.sessiz).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /Numarayı yak/ })).toBeNull();
+  });
+
+  it('4959: adet aşılınca gerekçe sorulur; vazgeçilirse sayım değişmez, gerekçeyle yeniden gönderilir', async () => {
+    const asim: Yanit = [409, { kod: 'CAKISMA', mesaj: 'Önceki adımdan 5 parça geldi, 5 numara verildi.', ayrinti: { seriAsimi: { ...SINIR, giren: 5, kalan: 0 } } }];
+    const cagrilar = sunucuKur(['sayfa.uretim-terminali', 'markalama.seri-ver'], isTanimi(TANIM), [asim, asim]);
+    const p = ac();
+    const dugme = await screen.findByRole('button', { name: /Markalandı/ });
+    await waitFor(() => expect((dugme as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(dugme);
+    expect(await screen.findByText('Önceki adımdan 5 parça geldi, 5 numara verildi.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    expect(p.sayim().good).toBe(0);
+    await waitFor(() => expect((dugme as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(dugme);
+    const ver = await screen.findByRole('button', { name: /Yine de ver/ });
+    expect((ver as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Fazla üretildi' }));
+    fireEvent.click(ver);
+    await waitFor(() => expect(p.sayim().good).toBe(1));
+    const govdeler = cagrilar.filter((c) => c.yol === '/markalama/birimler/markala').map((c) => (c.govde as { asimGerekcesi: string | null }).asimGerekcesi);
+    expect(govdeler).toEqual([null, null, 'Fazla üretildi']);
   });
 
   it('doğrulama sunucuya gider; tanımda doğrulama açıksa düğme görünür', async () => {
