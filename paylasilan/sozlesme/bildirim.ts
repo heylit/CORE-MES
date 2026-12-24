@@ -230,6 +230,10 @@ const ELLE_TANIMLI_TURLER = {
   'stok.istek-teslim-edildi': {
     baslik: 'Malzeme isteği teslim edildi', onem: 'bilgi', alanIslemler: [], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
   },
+  // 4868: arabasındaki isteği başka depocu alınca eski sahibine.
+  'stok.araba-devralindi': {
+    baslik: 'Arabandaki malzemeyi başkası aldı', onem: 'uyari', alanIslemler: [], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
+  },
   // 3596: gerçekleşen iş olayları (varsayılan kapalı, 3478-2 a). Mal kabul belge başına bir kez satın almaya; yapan kendisi almaz.
   'stok.mal-kabul-yapildi': {
     baslik: 'Mal kabul yapıldı', onem: 'bilgi', alanIslemler: ['satin-alma.yaz'], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
@@ -548,7 +552,7 @@ const KAYDA_BAGLI_TURLER: readonly string[] = [
   'ik.izin-onaylandi', 'ik.izin-reddedildi',
   'plan.taslak-onaylandi', 'plan.taslak-geri-gonderildi', 'rota.revizyon-onaylandi', 'rota.revizyon-geri-gonderildi', 'formlar.kayit-onay-bekliyor',
   'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi', 'finans.onaylandi', 'finans.reddedildi', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
-  'stok.teslim-yolda', 'stok.teslim-alindi', 'stok.teslim-reddedildi', 'stok.istek-hazir', 'stok.istek-teslim-edildi',
+  'stok.teslim-yolda', 'stok.teslim-alindi', 'stok.teslim-reddedildi', 'stok.istek-hazir', 'stok.istek-teslim-edildi', 'stok.araba-devralindi',
   'projeler.hazirlik-hatirlatma', 'projeler.hazirlik-gecikti', 'projeler.hazirlik-yoneticiye', 'projeler.hazirlik-devret', ...KADEME_TURLERI,
 ];
 // 3597 a: kayda bağlı türlerin çoğuna ek alıcı seçilir. Kayıttaki kişi (siparişi açan, görevi atanan) her durumda alır; seçim onun
@@ -564,7 +568,7 @@ export const EK_ALICI_GORME_ISLEMLERI = {
   'ik.izin-onaylandi': 'ik.izin-oku', 'ik.izin-reddedildi': 'ik.izin-oku',
   // 3619: teslim ve istek kaydını teslim kutusu gösterir; kutuyu stok.istek açar.
   'stok.teslim-yolda': 'stok.istek', 'stok.teslim-alindi': 'stok.istek', 'stok.teslim-reddedildi': 'stok.istek', 'stok.istek-hazir': 'stok.istek',
-  'stok.istek-teslim-edildi': 'stok.istek',
+  'stok.istek-teslim-edildi': 'stok.istek', 'stok.araba-devralindi': 'stok.istek',
   // 4445: onay sonucu; ek alıcı kaydın ekranını açabilen kişidir.
   'plan.taslak-onaylandi': 'plan.oku', 'plan.taslak-geri-gonderildi': 'plan.oku', 'rota.revizyon-onaylandi': 'sayfa.rota', 'rota.revizyon-geri-gonderildi': 'sayfa.rota',
   'formlar.kayit-onaylandi': 'sayfa.formlar', 'formlar.kayit-geri-gonderildi': 'sayfa.formlar', 'finans.onaylandi': 'finans.oku', 'finans.reddedildi': 'finans.oku',

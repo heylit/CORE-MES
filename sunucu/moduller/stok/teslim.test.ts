@@ -712,11 +712,11 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const kapandi = malzemeIstegiCevabi.parse((await istek('depo', 'GET', `/stok/malzeme-istekleri/${ist.id}`)).govde).istek;
     assert.deepEqual([kapandi.durum, kapandi.karsilanan], ['teslim', '6.000']);
     assert.equal((await ekle({ miktar: '1', partiId: l2, istekId: ist.id })).durum, 400, 'kapanan istek sepete bağlanmaz');
-    // Aynı lot bağsız ya da başka istekle yeniden eklenince bağ düşer: fazlası isteği karşılamış sayılmaz.
+    // 4868: aynı lot isteksiz yeniden eklenince kendi satırıdır; isteğin bağı ve miktarı değişmez.
     const ist2 = await ac('1');
     await ekle({ miktar: '1', partiId: l2, istekId: ist2.id });
-    const birlesik = (await ekle({ miktar: '1', partiId: l2 })).govde.satirlar.find((x) => x.partiId === l2)!;
-    assert.deepEqual([birlesik.istekId, birlesik.hedef?.istasyonId], [null, a.id]);
+    const ayri = (await ekle({ miktar: '1', partiId: l2 })).govde.satirlar.filter((x) => x.partiId === l2);
+    assert.deepEqual(ayri.map((x) => [x.istekId, x.hedef?.istasyonId ?? null]), [[ist2.id, a.id], [null, null]]);
   });
 
   test('3924 a emre bağlı istek (4595 a): kartsız lot sepete atılır, kart gönderimde açılır; başka emrin kartı reddedilir; istek kapanır', async () => {
