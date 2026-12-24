@@ -1228,6 +1228,13 @@ export async function aktarimAcilisiYaz(db: Db, acik: boolean, zaman: Date): Pro
   return r?.acilis ?? null;
 }
 
+// Aktarım sırası: SmartES satırını saklayan, kuyruğa alan ya da CORE'a yazan her işlem başka satır kilidi almadan önce bunu alır; bu
+// işlemler birbirini bekler. aktarimAcilisiYaz de aynı satırı kilitler: kuyruk satırı ya da emir kilidi tutularak ilk kez orada
+// beklenseydi, sırayı tutup o satırı ya da emri bekleyen işlemle kilitlenirdi (yazılamayan satırın kilidi ara noktada düşer, sonucu sonra yazılır).
+export async function aktarimSirasiAl(db: Db): Promise<void> {
+  await db.sorgu('SELECT 1 FROM smartes_sayim_aktarimi FOR NO KEY UPDATE');
+}
+
 // Okuma uçları (salt okunur işlem) için: açılış yazılmaz; anahtar açık ama açılış henüz yazılmamışsa null.
 export async function aktarimAcilisiOku(db: Db, acik: boolean): Promise<Date | null> {
   if (!acik) return null;

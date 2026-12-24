@@ -230,6 +230,7 @@ export async function okumaTuru(vt: Veritabani, kaynak: OkumaKaynagi, o: TurOrta
     hatali: (db, zaman, ileti) => s.okumaHatali(db, kaynak, zaman, ileti),
     atlandi: (db, sonBitis, zaman, ileti) => s.okumaAtlandi(db, kaynak, sonBitis, zaman, ileti),
     yaz: (db, satir, zaman) => satirYaz(db, kaynak, satir, zaman),
+    aktarilan: kaynak === 'is-emri-durumu',
   }).then(async (r) => {
     // 4277: sayım hareketlerden önce yazılır; yazılmamış sayımı olan satırın "bitir" hareketi bekler (Risk k3).
     if (kaynak === 'is-emri-durumu' && r.tur === 'okundu') {
@@ -275,6 +276,7 @@ export async function acikIsTuru(vt: Veritabani, o: TurOrtami): Promise<AcikIsSo
     return { tur: 'hata', ileti };
   }
   const acik = await vt.tx(async (db) => {
+    await s.aktarimSirasiAl(db);
     let n = 0;
     for (const satir of yeniBaslayanOnce(r.deger)) {
       const k = isEmriDurumuOku(satir);
@@ -330,6 +332,7 @@ export async function gecmisSayimOku(vt: Veritabani, o: TurOrtami, istemci: Smar
         break;
       }
       sonuc.okunan += await vt.tx(async (db) => {
+        await s.aktarimSirasiAl(db);
         let n = 0;
         for (const satir of r.deger) {
           // Süzgeç sunucuda çalışmasa da başka iş emrinin kaydı bu emre yazılmaz.
@@ -370,6 +373,8 @@ interface OkumaIslemleri {
   atlandi: (db: Db, sonBitis: Date, zaman: Date, ileti: string) => Promise<void>;
   // Satırı yazar; kimliği olmadığı için yazılamayan satırda false.
   yaz: (db: Db, satir: TabloSatiri, zaman: Date) => Promise<boolean>;
+  // Satırları sayım ya da hareket kuyruğuna giren kaynak: ilk satırdan önce aktarım sırası alınır.
+  aktarilan: boolean;
 }
 
 type PencereSonucu = Exclude<OkumaSonucu, Engel>;
@@ -394,6 +399,7 @@ async function pencereliOkuma(vt: Veritabani, o: TurOrtami, istemci: SmartesIste
   }
   // Yazılamayan satır (kimliksiz ya da veri biçimi reddi) sayılır; tur düşmez, öteki satırlar ve pencere ilerler.
   const kimliksiz = await vt.tx(async (db) => {
+    if (k.aktarilan) await s.aktarimSirasiAl(db);
     let n = 0;
     for (const satir of r.deger) {
       if (!(await satirYazKorumali(db, () => k.yaz(db, satir, zaman)))) n++;
@@ -481,6 +487,7 @@ export async function kaliteAmbarTuru(vt: Veritabani, kaynak: KaliteAmbarKaynagi
     hatali: (db, zaman, ileti) => s.akisHatali(db, kaynak, zaman, ileti),
     atlandi: (db, sonBitis, zaman, ileti) => s.akisAtlandi(db, kaynak, sonBitis, zaman, ileti),
     yaz,
+    aktarilan: kaynak === 'red',
   }).then(async (r) => {
     // 4277: doğrudan kipte okunan fire aynı turda yazılır.
     if (kaynak === 'red' && r.tur === 'okundu') await vt.tx((db) => sayimlariYaz(db, o.saat()));
@@ -2730,6 +2737,7 @@ export interface SayimYazimSonucu { yazilan: number; bekleyen: number; hatali: n
 export async function sayimlariYaz(db: Db, zaman: Date, secenek: { yeniden?: boolean; kaynaklar?: s.DogrudanKaynaklari } = {}): Promise<SayimYazimSonucu> {
   const sonuc: SayimYazimSonucu = { yazilan: 0, bekleyen: 0, hatali: 0 };
   if (await sayimKipi(db) !== 'dogrudan' || !(await sistemAyariOku(db, SAYIM_AKTARIMI_AYARI))) return sonuc;
+  await s.aktarimSirasiAl(db);
   const kisiler = await kisiCozucu(db);
   const makineler = await s.eslemeler(db, 'makine');
   const fireler = new Map((await s.adEslemeleri(db, 'fire')).map((e) => [e.ad, e]));
@@ -2858,6 +2866,7 @@ export async function adetOnaylari(db: Db, q: Sayfa & { gorunum: s.OnayGorunumu;
 export async function adetOnayla(
   db: Db, kisiId: number, idler: readonly number[], beklenen: Readonly<Record<string, s.OnayTuru>> = {},
 ): Promise<AdetKarariCevabi> {
+  await s.aktarimSirasiAl(db);
   const makineler = new Map((await s.eslemeler(db, 'makine')).map((e) => [e.smartesKod, e.tmiId]));
   const fireler = new Map((await s.adEslemeleri(db, 'fire')).map((e) => [e.ad, e]));
   const hurdaKodlari = new Map((await hurdaNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n.kod]));
@@ -2929,6 +2938,7 @@ export async function hurdaOnayinaAl(db: Db, k: RedKaydi, zaman: Date, kip: Sayi
 
 // Red CORE'a yazmaz ve SmartES'e dokunmaz (ADR 0013 karar 6); reddedilen adet aynı satırdan yeniden gelmez.
 export async function adetReddet(db: Db, kisiId: number, idler: readonly number[], neden: string): Promise<AdetKarariCevabi> {
+  await s.aktarimSirasiAl(db);
   const zaman = new Date().toISOString();
   let islenen = 0;
   const hatalar: AdetKarariCevabi['hatalar'] = [];
@@ -2968,11 +2978,12 @@ async function hareketKapsami(
 
 // 4623 B (Risk k4): adımın SmartES'te açık ama CORE'a yazılmamış işinin makineleri (eşlenmemiş makine null). Hareket yazacak satırlarla
 // aynı kapsam (etkin kaynak, geçerlilik) kullanılır; 5 dakikadan eski bilgi sayılmaz. uretim-emirleri terminal başlatmasında Uyarır.
+// Yalnız okur: çağıran emri kilitlemiştir, burada aktarım sırasını beklerse emri bekleyen sayım yazımıyla kilitlenirdi.
 export async function acikIsMakineleri(db: Db, isEmriId: number, an: string): Promise<(number | null)[]> {
   const zaman = new Date(an);
   const sonuc: (number | null)[] = [];
   for (const k of await s.yazilmamisAcikSatirlar(db, new Date(zaman.getTime() - ACIK_IS_ESKI_MS))) {
-    const kapsam = await hareketKapsami(db, k, zaman);
+    const kapsam = await hareketKapsami(db, k, zaman, true);
     if (kapsam?.isEmriId === isEmriId) sonuc.push(kapsam.makineId);
   }
   return sonuc;
@@ -3047,6 +3058,7 @@ async function ikiYerdeMi(db: Db, h: { isEmriNo: string | null; operasyonKodu: s
 // tablolarında kişi zorunlu); eşleme gelince aynı anla yazılır. CORE reddederse hareket "hata"da kalır, satırın sonraki hareketleri bekler.
 // yeniden: "hata"daki hareket de yeniden denenir (izlemedeki düğme). baslayan: adımı bu çağrıda çalışmaya başlayan satırlar buraya yazılır.
 export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?: number; yeniden?: boolean; baslayan?: Set<number> } = {}): Promise<{ yazilan: number; bekleyen: number; hatali: number }> {
+  await s.aktarimSirasiAl(db);
   const kisiler = await kisiCozucu(db);
   const durusAdlari = new Map((await s.adEslemeleri(db, 'durus')).map((e) => [e.ad, e.nedenId]));
   const sonuc = { yazilan: 0, bekleyen: 0, hatali: 0 };

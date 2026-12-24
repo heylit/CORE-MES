@@ -666,6 +666,22 @@ export function emirDurumlariGetir(db: Db, idler: readonly number[]): Promise<{ 
   return db.sorgu(`SELECT id, durum FROM uretim_emri WHERE id = ANY($1::int[])`, [[...idler]]);
 }
 
+const DEVRALAN = `SELECT coalesce(e.birlestigi_emir_id, CASE WHEN EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h
+  WHERE h.hedef_emir_id = e.id AND h.uretim_emri_id <> e.id AND h.iptal_zamani IS NOT NULL) THEN e.ust_emir_id END) AS devralan`;
+// 4898: iptal yazılan her emrin ihtiyacı bitmiş değildir. Başka emre katılan kaynağın ihtiyacı hedefte, hatalı kaydı geri alınan kolunki üst
+// emirde sürer; bağ sonuna kadar izlenir ve sondaki emir iptalse ihtiyaç bitmiştir. UNION yineleneni attığı için bağ döngüsü sonsuza gitmez.
+export function ihtiyaciBitenEmirleriGetir(db: Db, idler: readonly number[]): Promise<{ id: number }[]> {
+  return db.sorgu(
+    `WITH RECURSIVE z AS (
+       SELECT id AS kok, id FROM uretim_emri WHERE id = ANY($1::int[])
+       UNION
+       SELECT z.kok, d.devralan FROM z JOIN uretim_emri e ON e.id = z.id AND e.durum = 'iptal' CROSS JOIN LATERAL (${DEVRALAN}) d
+        WHERE d.devralan IS NOT NULL)
+     SELECT DISTINCT z.kok AS id FROM z JOIN uretim_emri e ON e.id = z.id AND e.durum = 'iptal' CROSS JOIN LATERAL (${DEVRALAN}) d
+      WHERE d.devralan IS NULL ORDER BY 1`,
+    [[...idler]],
+  );
+}
 export function yeniBitenEmirleriGetir(db: Db, idler: readonly number[], gun: number): Promise<{ id: number }[]> {
   return db.sorgu(`SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) AND durum = 'bitti' AND bitis >= now() - make_interval(days => $2)`, [[...idler], gun]);
 }
@@ -767,6 +783,37 @@ export function malzemeninSonEmirleriGetir(db: Db, malzemeNo: number, sinir: num
     [malzemeNo, sinir],
   );
 }
+
+// ECO kapanışının üretim kanıtı (4944): malzemelerin emirleri, emre sabitlenen rota ve çizim revizyonu ve sağlam adetle biten adımların en son
+// başlayanının başlama anı (adımı olmayan eski emirde emrin kendisi). İptal emrin bitmiş adımı da üretimdir; üst kayıt üretmez.
+export interface UretimIziSatiri {
+  id: number; emirNo: string; malzemeNo: number; bitti: boolean; ustKayit: boolean; rotasiDegisir: boolean; acilma: string; baslamaGunu: string | null; rotaRevizyonId: number | null;
+  cizimRevizyonId: number | null; sonBitenBaslama: string | null;
+}
+const URETIM_IZI = `e.id, e.emir_no AS "emirNo", e.malzeme_no AS "malzemeNo", e.durum = 'bitti' AS bitti, e.ust_kayit AS "ustKayit", ${ISO('e.acilma')} AS acilma,
+  (e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.arsiv AND e.ust_emir_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM uretim_emri c WHERE c.ust_emir_id = e.id AND c.durum <> 'iptal')) AS "rotasiDegisir",
+  ${TARIH('e.baslama')} AS "baslamaGunu", e.kaynak_rota_revizyonu_id AS "rotaRevizyonId", e.parca_cizim_revizyon_id AS "cizimRevizyonId",
+  (SELECT ${NULLU_ISO('b.an')} FROM (
+     SELECT CASE WHEN EXISTS (SELECT 1 FROM uretim_emirleri_is_emri v WHERE v.uretim_emri_id = e.id)
+       THEN (SELECT max(i.baslama) FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum = 'tamam' AND i.saglam_adet > 0)
+       WHEN e.durum = 'bitti' AND e.saglam_adet > 0 THEN e.baslama END AS an) b) AS "sonBitenBaslama"`;
+// Partilere dağıtılan ana emir de gelir: dağıtımdan önce markalanan seri onda kalır.
+export const malzemelerinUretimIzleriniGetir = (db: Db, malzemeNolari: readonly number[]): Promise<UretimIziSatiri[]> => db.sorgu(
+  `SELECT ${URETIM_IZI} FROM uretim_emri e WHERE e.malzeme_no = ANY($1::int[]) ORDER BY e.id`, [[...malzemeNolari]],
+);
+// Emrin (partiyse bölündüğü emrin de) altındaki ve onu besleyen bileşen emirleri.
+export const bilesenIzleriniGetir = (db: Db, emirIdleri: readonly number[], malzemeNolari: readonly number[]): Promise<(UretimIziSatiri & { emirId: number })[]> => db.sorgu(
+  `WITH RECURSIVE yukari(bas, id) AS (
+     SELECT id, id FROM uretim_emri WHERE id = ANY($1::int[])
+     UNION SELECT y.bas, u.id FROM yukari y JOIN uretim_emri k ON k.id = y.id JOIN uretim_emri u ON u.id = k.ust_emir_id AND u.malzeme_no = k.malzeme_no
+   ), asagi(bas, id) AS (
+     SELECT bas, id FROM yukari
+     UNION SELECT a.bas, c.id FROM asagi a JOIN uretim_emri c ON c.ust_emir_id = a.id OR c.besledigi_emir_id = a.id
+   )
+   SELECT a.bas AS "emirId", ${URETIM_IZI} FROM asagi a JOIN uretim_emri e ON e.id = a.id
+    WHERE e.malzeme_no = ANY($2::int[]) AND NOT e.ust_kayit ORDER BY a.bas, e.id`, [[...emirIdleri], [...malzemeNolari]],
+);
 
 // Planlama kaynağının emir dilimi (2216-1 a): açık emirler, son `gun` günde kapananlar ve çağıranın verdiği kimlikler. Kapanış anı biten
 // emirde bitiş, iptalde iptal anıdır. Bütün kapalı tarihçe her okumada gitmesin diye süzgeç sorgudadır.

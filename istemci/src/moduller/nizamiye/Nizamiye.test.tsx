@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
@@ -42,10 +42,17 @@ const KARTLAR: KartlarCevabi = {
   ],
 };
 
-const ACIL: AcilDurumCevabi = { zaman: SIMDI, yazdiran: 'Örnek Görevli', ziyaretler: KAPI.iceride, personel: [], pdksSonAktarim: null };
+const ACIL: AcilDurumCevabi = {
+  zaman: SIMDI, yazdiran: 'Örnek Görevli', ziyaretler: KAPI.iceride, personel: [], cikan: [], pdksSonAktarim: null, planOkunamadi: false, ikOkunamadi: false, eslesmeyenKayit: 0,
+  belirsiz: [
+    { kisiId: 8, ikNo: null, ad: 'Örnek Vardiyalı', sicilNo: 'S-002', sonHareket: null, plan: { durum: 'vardiyada', baslangic: '2026-10-19T05:00:00.000Z', bitis: '2026-10-19T15:00:00.000Z' } },
+    { kisiId: 9, ikNo: null, ad: 'Örnek Plansız', sicilNo: null, sonHareket: { yon: 'giris', zaman: '2026-10-17T05:00:00.000Z' }, plan: { durum: 'bilinmiyor', baslangic: null, bitis: null } },
+  ],
+};
 const ACIL_PDKS: AcilDurumCevabi = {
   ...ACIL, pdksSonAktarim: '2026-10-19T08:30:00.000Z',
-  personel: [{ kisiId: 7, ad: 'Örnek Personel', sicilNo: 'S-001', giris: '2026-10-19T05:00:00.000Z' }],
+  personel: [{ kisiId: 7, ikNo: null, ad: 'Örnek Personel', sicilNo: 'S-001', giris: '2026-10-19T05:00:00.000Z' }],
+  cikan: [{ kisiId: 11, ikNo: null, ad: 'Örnek Çıkan', sicilNo: 'S-003', cikis: '2026-10-19T08:10:00.000Z' }],
 };
 
 const CIHAZ: PdksCihaz = { id: 4, ad: 'Ana kapı okuyucu', ip: '10.0.7.21', aktif: true, sonGonderim: null, surum: 1 };
@@ -79,6 +86,7 @@ function sunucuKur(islemler: Islem[], acil: AcilDurumCevabi = ACIL) {
 function ac(ekran: JSX.Element) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<MemoryRouter><QueryClientProvider client={istemci}><BildirimSaglayici>{ekran}</BildirimSaglayici></QueryClientProvider></MemoryRouter>);
+  return istemci;
 }
 
 const GOREVLI: Islem[] = ['nizamiye.oku', 'nizamiye.yaz'];
@@ -247,23 +255,63 @@ describe('Kart rafı', () => {
 });
 
 describe('Acil durum', () => {
-  it('PDKS hiç aktarılmadıysa personel sayısı bilinmiyor görünür; sayfada aktarma yok, yazdırılır', async () => {
+  it('PDKS hiç aktarılmadıysa personel sayısı bilinmiyor görünür, bütün personel adıyla yazılır; sayfada aktarma yok, yazdırılır', async () => {
     sunucuKur(['nizamiye.oku', 'nizamiye.yaz']);
     const yazdir = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     ac(<AcilDurum />);
     expect(await screen.findByText('İçerdeki Kişi')).toBeTruthy();
-    expect(screen.getByText('1 ziyaretçi, — personel içeride.')).toBeTruthy();
-    expect(screen.getByText(/PDKS dosyası hiç aktarılmadı/)).toBeTruthy();
+    expect(screen.getByText('1 ziyaretçi içeride görünüyor; personel giriş kaydı yok.')).toBeTruthy();
+    expect(screen.getByText('2 personelin içeride olup olmadığı bilinmiyor.')).toBeTruthy();
+    expect(screen.getByText('Personel giriş kaydı hiç aktarılmadı.')).toBeTruthy();
+    expect(screen.queryByText(/İçeride görünen personel/)).toBeNull();
+    const satir = (ad: string) => screen.getByText(ad).closest('tr')!.textContent;
+    expect(satir('Örnek Vardiyalı')).toBe('Örnek VardiyalıS-002Şu an vardiyada (08:00-18:00)Kaydı yok');
+    expect(satir('Örnek Plansız')).toBe('Örnek Plansız—Vardiyası bilinmiyorGiriş 17.10 08:00');
     expect(screen.queryByRole('button', { name: 'PDKS aktar' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Yazdır' }));
     expect(yazdir).toHaveBeenCalledOnce();
   });
 
-  it('PDKS personeli listede görünür', async () => {
+  it('içeride görünen, bilinmeyen ve çıkmış personel ayrı başlıkta, üçü de listede', async () => {
     sunucuKur(['nizamiye.oku'], ACIL_PDKS);
     ac(<AcilDurum />);
     expect(await screen.findByText('Örnek Personel')).toBeTruthy();
-    expect(screen.getByText('1 ziyaretçi, 1 personel içeride.')).toBeTruthy();
+    expect(screen.getByText('1 ziyaretçi, 1 personel içeride görünüyor.')).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 2 }).map((b) => b.textContent?.trim())).toEqual([
+      'İçeride görünen personel (1)', 'Ziyaretçiler (1)', 'İçeride olup olmadığı bilinmeyen personel (2)', 'Çıkış kaydı olan personel (1)',
+    ]);
+    expect(screen.getByText('Örnek Çıkan')).toBeTruthy();
+    expect(screen.getByText('1 personelin çıkış kaydı var; dönmüş olabilirler.')).toBeTruthy();
+    expect(screen.getByText(/son aktarım .* listede yok/).closest('.tc-bant')).toBeNull();
+    expect(screen.queryByText('Vardiya planı okunamadı; sıralama yalnız ada göredir.')).toBeNull();
+  });
+
+  it('plan okunamadıysa ekranda yazar', async () => {
+    sunucuKur(['nizamiye.oku'], { ...ACIL_PDKS, planOkunamadi: true });
+    ac(<AcilDurum />);
+    expect(await screen.findByText('Vardiya planı okunamadı; sıralama yalnız ada göredir.')).toBeTruthy();
+    expect(screen.queryByText(/olması gerekenler üsttedir/)).toBeNull();
+  });
+
+  it('İK okunamayınca, aktarım bir günden eskiyse ve sicili eşleşmeyen kayıt varsa uyarı yazar; hesabı olmayan çalışan adıyla listededir', async () => {
+    const hesapsiz = { ...ACIL.belirsiz[1]!, kisiId: null, ikNo: 31, ad: 'Örnek Hesapsız' };
+    sunucuKur(['nizamiye.oku'], { ...ACIL_PDKS, belirsiz: [...ACIL.belirsiz, hesapsiz], pdksSonAktarim: '2026-10-18T08:30:00.000Z', ikOkunamadi: true, eslesmeyenKayit: 3 });
+    ac(<AcilDurum />);
+    expect(await screen.findByText('Örnek Hesapsız')).toBeTruthy();
+    expect(screen.getByText('Liste eksik olabilir')).toBeTruthy();
+    expect(screen.getByText(/son aktarım .* listede yok/).closest('.tc-bant')).not.toBeNull();
+    expect(screen.getByText(/^Son 24 saatte gelen 3 giriş ve çıkış kaydının sicili kimseyle eşleşmedi/)).toBeTruthy();
+  });
+
+  it('yenileme başarısız olunca son liste ekranda kalır ve saati uyarıda yazar', async () => {
+    sunucuKur(['nizamiye.oku'], ACIL_PDKS);
+    const istemci = ac(<AcilDurum />);
+    await screen.findByText('Örnek Personel');
+    vi.stubGlobal('fetch', vi.fn(async () => json(500, {})));
+    await act(async () => { await istemci.refetchQueries(); });
+    expect(await screen.findByText('Liste yenilenemiyor')).toBeTruthy();
+    expect(screen.getByText(/Görünen liste 2026-10-19 12:00 saatinindir/)).toBeTruthy();
+    expect(screen.getByText('Örnek Personel')).toBeTruthy();
   });
 
   it('üst çubukta PDKS düğmesi yok (341 a)', () => {

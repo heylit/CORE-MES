@@ -267,6 +267,23 @@ export function birimleriOku(
   );
 }
 
+// ECO kapanışı (4944): emir başına hurda dışı serilerin sıra aralığı, verilen andan öncesi ve sonrası ayrı satır.
+export interface EmirSeriOzeti {
+  uretimEmriId: number; sonra: boolean; enKucukSira: number; enBuyukSira: number; saglamEnBuyukSira: number | null; malzemeSayaci: boolean;
+}
+export async function emirSeriOzetleri(db: Db, emirler: readonly { uretimEmriId: number; esik: string }[]): Promise<EmirSeriOzeti[]> {
+  if (emirler.length === 0) return [];
+  return db.sorgu<EmirSeriOzeti>(
+    `SELECT b.uretim_emri_id AS "uretimEmriId", b.zaman >= g.esik AS sonra, min(b.sira) AS "enKucukSira", max(b.sira) AS "enBuyukSira",
+            max(b.sira) FILTER (WHERE b.durum = 'saglam') AS "saglamEnBuyukSira", bool_and(t.sayac_kapsami = 'malzeme') AS "malzemeSayaci"
+       FROM unnest($1::int[], $2::timestamptz[]) AS g(emir_id, esik)
+       JOIN markalama_birimi b ON b.uretim_emri_id = g.emir_id AND b.durum <> 'hurda'
+       JOIN markalama_tanimi t ON t.id = b.tanim_id
+      GROUP BY 1, 2 ORDER BY 1, 2`,
+    [emirler.map((e) => e.uretimEmriId), emirler.map((e) => e.esik)],
+  );
+}
+
 // Genel arama: seri noda geçen birimler, tam eşleşme ve baştan eşleşme önde. Seri yalnız markalanabilir ASCII'dir;
 // sadeleştirme gerekmez, büyük harfe çevrilir.
 export function seriKayitAra(db: Db, q: string, sinir: number): Promise<{ id: number; seriNo: string; durum: BirimDurumu; uretimEmriId: number }[]> {

@@ -322,6 +322,14 @@ export function pdksSonHareketler(db: Db): Promise<{ kisiId: number; yon: 'giris
   );
 }
 
+// Son 24 saatte gelen, sicili hiçbir personelle eşleşmeyen satırlar (dosya ve kart okuyucu).
+export async function sonGunEslesmeyen(db: Db): Promise<number> {
+  return (await db.tek<{ sayi: number }>(
+    `SELECT ((SELECT coalesce(sum(eslesmeyen), 0) FROM nizamiye_pdks_aktarim WHERE zaman > now() - interval '24 hours')
+           + (SELECT coalesce(sum(eslesmeyen), 0) FROM nizamiye_pdks_gonderim WHERE zaman > now() - interval '24 hours'))::int AS sayi`,
+  ))!.sayi;
+}
+
 // Son aktarım: dosya aktarımı ya da kart okuyucu gönderimi, hangisi sonraysa.
 export async function pdksSonAktarim(db: Db): Promise<string | null> {
   return (await db.tek<{ zaman: string | null }>(

@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import {
+  birlesikHal, emirListesi, emirSerisiUyumu, gecirilmedi, kalemHali, kalemUretimKaniti, ogeHali, operasyonUretimKosulu, seriEsigi, seriGrubuUyumu,
+  seriIsiSonraMi, seriUretimKosulu, sonUrunHali, uyumsuzSeriKosulu, yeniBeklenir,
+} from './kapanis-kurallari.ts';
+import type { KanitKalemi, KanitOgesi, SeriOzeti, UretimIzi } from './kapanis-kurallari.ts';
+
+const YAYIN = '2026-12-10T08:00:00+03:00';
+const ONCE = '2026-12-09T08:00:00+03:00';
+const SONRA = '2026-12-10T05:00:00Z';
+// 1 ve 2 Standart rotanın, 3 öteki rotanın revizyonu.
+const rota: KanitOgesi = { tip: 'rota', yeniId: 2, rotaIdleri: new Map([[1, 10], [2, 10], [3, 11], [4, 10]]) };
+const cizim: KanitOgesi = { tip: 'cizim', yeniId: 22, siralar: new Map([[21, 1], [22, 2], [20, 3]]) };
+const iz = (ek: Partial<UretimIzi> = {}): UretimIzi => ({
+  id: 1, emirNo: 'UE-1', malzemeNo: 7, bitti: true, ustKayit: false, rotasiDegisir: true, acilma: ONCE, baslamaGunu: '2026-12-09', rotaRevizyonId: 2, cizimRevizyonId: 22, sonBitenBaslama: SONRA, ...ek,
+});
+const seri = (ek: Partial<SeriOzeti> = {}): SeriOzeti => ({ uretimEmriId: 1, sonra: true, enKucukSira: 5, enBuyukSira: 8, saglamEnBuyukSira: 8, malzemeSayaci: true, ...ek });
+
+describe('ECO kapanış kanıtı kuralları', () => {
+  test('DY-32: öğe hâli emre sabitlenen revizyondan; sonraki revizyon yeni, öteki rota ilgisiz, yazılmamış revizyon bilinmiyor', () => {
+    assert.deepEqual([1, 2, 4, 3, null, 99].map((id) => ogeHali(rota, { rotaRevizyonId: id, cizimRevizyonId: null }, true)),
+      ['eski', 'yeni', 'yeni', 'ilgisiz', 'bilinmiyor', 'bilinmiyor']);
+    // Çizimde sıra revizyon sırasıdır, kimlik değil.
+    assert.deepEqual([21, 22, 20, null, 99].map((id) => ogeHali(cizim, { rotaRevizyonId: null, cizimRevizyonId: id }, true)), ['eski', 'yeni', 'yeni', 'bilinmiyor', 'bilinmiyor']);
+    // Biten işi yayından önce olan emir sonradan yeni revizyona geçirilmiştir: iş eskidir. Biten iş yoksa revizyon yeter.
+    assert.deepEqual([rota, cizim].map((o) => [true, false, null].map((s) => ogeHali(o, { rotaRevizyonId: 2, cizimRevizyonId: 22 }, s))), [['yeni', 'eski', 'yeni'], ['yeni', 'eski', 'yeni']]);
+    assert.deepEqual([true, false, null].map((s) => ogeHali({ tip: 'zaman' }, iz(), s)), ['yeni', 'eski', 'bilinmiyor']);
+    assert.equal(ogeHali({ tip: 'yayinlanmadi' }, iz(), true), 'eski');
+  });
+
+  test('DY-32: emir bütün öğelerde yeniyse yeni; eski bilinmeyenden, bilinmeyen yeniden baskın', () => {
+    assert.equal(birlesikHal(['yeni', 'eski', 'bilinmiyor']), 'eski');
+    assert.equal(birlesikHal(['yeni', 'bilinmiyor']), 'bilinmiyor');
+    assert.equal(birlesikHal(['yeni', 'ilgisiz']), 'yeni');
+    assert.equal(birlesikHal(['ilgisiz']), 'ilgisiz');
+    assert.equal(birlesikHal([]), 'ilgisiz');
+    assert.equal(kalemHali([rota, cizim], iz({ cizimRevizyonId: 21 }), true), 'eski');
+    assert.deepEqual([true, false].map((s) => kalemHali([], iz(), s)), ['yeni', 'eski'], 'öğesi yazılmamış kalemde ölçü yayın anı');
+  });
+
+  test('DY-32: kalem kanıtı sağlamla biten iş ister; başka parçanın emri sayılmaz; yeni parça numarasında kart ve üretimi', () => {
+    const kalem = (ek: Partial<KanitKalemi> = {}): KanitKalemi => ({ kalemId: 1, malzemeId: 7, yeniParca: null, ogeler: [rota], ...ek });
+    assert.equal(kalemUretimKaniti(kalem(), [iz()], YAYIN), true);
+    assert.equal(kalemUretimKaniti(kalem(), [iz({ sonBitenBaslama: null })], YAYIN), false);
+    assert.equal(kalemUretimKaniti(kalem(), [iz({ malzemeNo: 8 })], YAYIN), false);
+    assert.equal(kalemUretimKaniti(kalem(), [iz({ ustKayit: true })], YAYIN), false, 'dağıtılmış ana emrin üretimi partilerindendir');
+    assert.equal(kalemUretimKaniti(kalem(), [iz({ rotaRevizyonId: 1 })], YAYIN), false);
+    assert.equal(kalemUretimKaniti(kalem(), [iz({ rotaRevizyonId: 1 }), iz({ rotaRevizyonId: null })], YAYIN), null);
+    assert.equal(kalemUretimKaniti(kalem(), [iz({ rotaRevizyonId: null }), iz()], YAYIN), true);
+    // Emre sabitlenmeyen öğe: iş yayından önce başladıysa kanıt değildir (an karşılaştırması dilimden bağımsız).
+    assert.deepEqual([SONRA, ONCE].map((an) => kalemUretimKaniti(kalem({ ogeler: [{ tip: 'zaman' }] }), [iz({ sonBitenBaslama: an })], YAYIN)), [true, false]);
+    assert.equal(kalemUretimKaniti(kalem({ yeniParca: { malzemeId: null } }), [iz()], YAYIN), false);
+    assert.deepEqual([9, 7].map((no) => kalemUretimKaniti(kalem({ yeniParca: { malzemeId: 9 } }), [iz({ malzemeNo: no })], YAYIN)), [true, false]);
+  });
+
+  // 7 bileşen, 5 son ürün.
+  test('DY-31: son ürünün hâli üretilmiş bileşenden; hiç üretilmemiş ya da iptal bileşen emri sayılmaz, hiç kalmazsa bilinmiyor', () => {
+    const kalem: KanitKalemi = { kalemId: 1, malzemeId: 7, yeniParca: null, ogeler: [rota] };
+    const urun = iz({ id: 9, malzemeNo: 5, rotaRevizyonId: 30 });
+    const hal = (bilesenler: UretimIzi[], k = kalem) => sonUrunHali([k], urun, bilesenler, true, YAYIN);
+    const uretimsiz = { sonBitenBaslama: null };
+    assert.deepEqual([hal([]), hal([iz(uretimsiz)]), hal([iz(), iz({ rotaRevizyonId: 1, ...uretimsiz })]), hal([iz({ rotaRevizyonId: 1 }), iz(uretimsiz)]), hal([iz(), iz({ rotaRevizyonId: 1 })])],
+      ['bilinmiyor', 'bilinmiyor', 'yeni', 'eski', 'eski']);
+    const yeniNo: KanitKalemi = { ...kalem, yeniParca: { malzemeId: 8 } };
+    assert.deepEqual([hal([iz({ malzemeNo: 8 })], yeniNo), hal([iz({ malzemeNo: 8, ...uretimsiz })], yeniNo), hal([iz(), iz({ malzemeNo: 8 })], yeniNo)], ['yeni', 'bilinmiyor', 'eski']);
+  });
+
+  test('DY-31: emre sabitlenmeyen öğede ölçü işin anıdır, markalamanın değil; biten adım yoksa bilinmiyor', () => {
+    const nc: KanitKalemi = { kalemId: 1, malzemeId: 7, yeniParca: null, ogeler: [{ tip: 'zaman' }] };
+    const urun = iz({ id: 9, malzemeNo: 5 });
+    assert.deepEqual([SONRA, ONCE].map((an) => sonUrunHali([nc], urun, [iz({ sonBitenBaslama: an })], true, YAYIN)), ['yeni', 'eski'], 'bileşende bileşenin işi');
+    const kendi = { ...nc, malzemeId: 5 };
+    assert.deepEqual([SONRA, ONCE, null].map((an) => sonUrunHali([kendi], { ...urun, sonBitenBaslama: an }, [], true, YAYIN)), ['yeni', 'eski', 'bilinmiyor'], 'son üründe kendi işi');
+    assert.deepEqual([true, false].map((sonra) => seriIsiSonraMi(sonra, iz(), YAYIN)), [true, false], 'yayından önce markalanan seri eskidir');
+  });
+
+  test('DY-31: "kalanları geçir" kararlı emir hâlâ eskideyse satır yapılabilecek işi söyler: rota geçirilir; çizim ve bölünmüş emrin rotası değişmez', () => {
+    const karar = (kod: 'kalanlari_gecir' | 'yeniden_olustur') => ({ kod, verilme: SONRA });
+    const eskiRota = iz({ rotaRevizyonId: 1 });
+    assert.deepEqual([
+      gecirilmedi(karar('kalanlari_gecir'), [rota], eskiRota), gecirilmedi(karar('kalanlari_gecir'), [rota], { ...eskiRota, rotasiDegisir: false }),
+      gecirilmedi(karar('kalanlari_gecir'), [rota, cizim], { ...eskiRota, cizimRevizyonId: 21 }), gecirilmedi(karar('kalanlari_gecir'), [rota, cizim], iz()),
+      gecirilmedi(karar('yeniden_olustur'), [rota], eskiRota), gecirilmedi(undefined, [rota], eskiRota), gecirilmedi(karar('kalanlari_gecir'), [{ tip: 'zaman' }], iz()),
+    ], ['gecirilebilir', 'gecirilemez', 'gecirilemez', null, null, null, null]);
+    const satir = (g: 'gecirilebilir' | 'gecirilemez') => uyumsuzSeriKosulu([{ emirNo: 'UE-1', sonuc: 'uyumsuz', gecirilmedi: g }, { emirNo: 'UE-2', sonuc: 'uyumsuz' }]).ayrinti;
+    assert.equal(satir('gecirilebilir'),
+      'Geçerliliğe uymayan seri var: UE-1, UE-2. Kararı "yeni revizyona geçir" olan emrin rotası hâlâ eski (UE-1); emre yenisini geçirin.');
+    assert.equal(satir('gecirilemez'),
+      'Geçerliliğe uymayan seri var: UE-1, UE-2. Kararı "yeni revizyona geçir" olan emrin revizyonu artık değiştirilemez (UE-1); kalan adedi yeni emirle üretin, eski revizyonlu seri hurdaya ayrılmadan koşul tamamlanmaz.');
+  });
+
+  test('DY-31: yeni revizyon ne zaman beklenir: karar verilmişse karardan, yoksa tarih başlama gününden, tüm açılıştan; bekleyen kararda beklenmez', () => {
+    const tum = { tur: 'tum' } as const;
+    const tarih = { tur: 'tarih', tarih: '2026-12-15' } as const;
+    const karar = (kod: 'eskiyle_tamamla' | 'eskiyle_tamamla_sapma' | 'kalanlari_gecir' | 'yeniden_olustur' | 'islem_yok') => ({ kod, verilme: SONRA });
+    assert.deepEqual([ONCE, SONRA].map((acilma) => yeniBeklenir(tum, iz({ acilma }), undefined, false, YAYIN)), [false, true]);
+    assert.deepEqual(['2026-12-14', '2026-12-15', null].map((baslamaGunu) => yeniBeklenir(tarih, iz({ baslamaGunu }), undefined, false, YAYIN)), [false, true, false]);
+    assert.deepEqual((['eskiyle_tamamla', 'eskiyle_tamamla_sapma', 'islem_yok', 'kalanlari_gecir', 'yeniden_olustur'] as const).map((k) => yeniBeklenir(tum, iz(), karar(k), false, YAYIN)),
+      [false, false, false, true, true]);
+    assert.equal(yeniBeklenir(tum, iz({ acilma: SONRA }), undefined, true, YAYIN), false);
+    assert.deepEqual([seriEsigi(undefined, YAYIN), seriEsigi(karar('kalanlari_gecir'), YAYIN)], [YAYIN, SONRA]);
+  });
+
+  test('DY-31: tarih ve tüm geçerliliğinde eşikten sonraki eski seri uyumsuz, bilinmeyeni bilinmiyor; önceki ve beklenmeyen uyumlu', () => {
+    assert.deepEqual((['eski', 'bilinmiyor', 'yeni', 'ilgisiz'] as const).map((h) => emirSerisiUyumu(seri(), h, true)), ['uyumsuz', 'bilinmiyor', 'uyumlu', 'uyumlu']);
+    assert.equal(emirSerisiUyumu(seri({ sonra: false }), 'eski', true), 'uyumlu');
+    assert.equal(emirSerisiUyumu(seri(), 'eski', false), 'uyumlu');
+  });
+
+  test('DY-31: seri geçerliliğinde DY-16 emrin iki ucuna uygulanır; sapma kabul; emir başına sayaç bilinmiyor', () => {
+    assert.equal(seriGrubuUyumu(seri(), 'eski', 9, false), 'uyumlu');
+    assert.equal(seriGrubuUyumu(seri(), 'eski', 8, false), 'uyumsuz');
+    assert.equal(seriGrubuUyumu(seri(), 'yeni', 5, false), 'uyumlu');
+    assert.equal(seriGrubuUyumu(seri(), 'yeni', 6, false), 'uyumsuz');
+    assert.equal(seriGrubuUyumu(seri(), 'eski', 8, true), 'uyumlu');
+    assert.equal(seriGrubuUyumu(seri(), 'ilgisiz', 8, false), 'uyumlu');
+    assert.equal(seriGrubuUyumu(seri(), 'bilinmiyor', 8, false), 'bilinmiyor');
+    assert.deepEqual([false, true].map((sonra) => seriGrubuUyumu(seri({ sonra }), 'bilinmiyor', 9, false)), ['uyumlu', 'bilinmiyor'], 'yayından önceki, sınırın altındaki seri eskidir');
+    assert.equal(seriGrubuUyumu(seri({ malzemeSayaci: false }), 'yeni', 5, false), 'bilinmiyor');
+  });
+
+  test('DY-31 ve DY-32: koşul metinleri emri ve nedeni söyler; uyumsuz bilinmeyenden önce', () => {
+    assert.deepEqual(uyumsuzSeriKosulu([]), { durum: 'tamam', ayrinti: null });
+    assert.deepEqual(uyumsuzSeriKosulu([{ emirNo: 'UE-2', sonuc: 'bilinmiyor' }, { emirNo: 'UE-1', sonuc: 'uyumsuz' }]), { durum: 'eksik', ayrinti: 'Geçerliliğe uymayan seri var: UE-1.' });
+    assert.equal(uyumsuzSeriKosulu([{ emirNo: 'UE-2', sonuc: 'bilinmiyor' }]).durum, 'bilinmiyor');
+    assert.equal(emirListesi(['UE-4', 'UE-1', 'UE-2', 'UE-1', 'UE-3', 'UE-5']), 'UE-1, UE-2, UE-3 ve 2 emir daha');
+    const grup = (hal: 'yeni' | 'eski' | 'bilinmiyor', bitti: boolean, ek: Partial<SeriOzeti> = {}) => ({ ozet: seri(ek), hal, bitti });
+    assert.equal(seriUretimKosulu([grup('yeni', true)], 8).durum, 'tamam');
+    assert.equal(seriUretimKosulu([grup('yeni', true)], 9).durum, 'eksik', 'sınırın altı kanıt değil');
+    assert.equal(seriUretimKosulu([grup('yeni', false)], 8).ayrinti, 'Yeni revizyonlu serinin üretim emri bitmedi.');
+    assert.equal(seriUretimKosulu([grup('yeni', true, { saglamEnBuyukSira: null })], 5).durum, 'eksik', 'sağlam seri yok');
+    assert.equal(seriUretimKosulu([grup('eski', true)], 5).durum, 'eksik');
+    assert.equal(seriUretimKosulu([grup('bilinmiyor', true)], 5).durum, 'bilinmiyor');
+    assert.deepEqual([[false, true], [false, null], [false], []].map((k) => operasyonUretimKosulu(k).durum), ['tamam', 'bilinmiyor', 'eksik', 'eksik']);
+  });
+});

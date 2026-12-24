@@ -96,6 +96,8 @@ describe('4421, 4436: Onaylar tablosu', () => {
     );
   });
   const tablo = () => within(screen.getByRole('table', { name: 'Onaylar' }));
+  const ozetOku = (): Record<string, string> => Object.fromEntries([...screen.getByRole('dialog').querySelectorAll('.sa-fiyat-ozeti > div')]
+    .map((d) => [d.querySelector('dt')!.textContent, d.querySelector('dd')!.textContent]));
   const nolar = () => tablo().queryAllByText(/^T-/).map((e) => e.textContent);
 
   it('bekleyen önce, kararlar yeniden eskiye; aralık dışı (60 gün önce) karar varsayılan aralıkta yok; vekaletli karar eki', () => {
@@ -125,9 +127,10 @@ describe('4421, 4436: Onaylar tablosu', () => {
 
   it('4436: Onayla penceresi özeti gösterir, not isteğe bağlı; Vazgeç karar göndermez', async () => {
     fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-c' }));
-    const pencere = within(screen.getByRole('dialog', { name: 'Karar onayı: onayla' }));
-    expect(pencere.getByText('T-c')).toBeTruthy();
-    expect(pencere.getByText(/Deneme c, 100 TL/)).toBeTruthy();
+    const pencere = within(screen.getByRole('dialog', { name: 'Karar onayı: T\u2011c' }));
+    expect(pencere.getByText('Deneme c')).toBeTruthy();
+    expect(ozetOku()).toMatchObject({ 'Seçilen tedarikçi': 'Deneme Tedarikçi', 'Karar tutarı': '100,00 TL', 'En düşük teklif': '100,00 TL', Teklif: '1 firma', 'Onay basamağı': 'Genel müdür' });
+    expect(Object.keys(ozetOku())).not.toContain('Önceki tutar');
     fireEvent.click(pencere.getByRole('button', { name: 'Vazgeç' }));
     expect(satirKarari).not.toHaveBeenCalled();
     fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-c' }));
@@ -137,13 +140,22 @@ describe('4421, 4436: Onaylar tablosu', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('4920: vurgulu ve sondaki düğme satırda basılan karardır; Reddet ile açılınca Onayla vurgulanmaz', () => {
+    const dugmeler = () => [...screen.getByRole('dialog').querySelectorAll('.tc-pencere-alt button')].map((b) => `${b.textContent ?? ''}:${/tc-dugme-(birincil|tehlike)/.exec(b.className)?.[1] ?? ''}`);
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-c' }));
+    expect(dugmeler()).toEqual(['Vazgeç:', 'Reddet:', 'Onayla:birincil']);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(tablo().getByRole('button', { name: 'Reddet: T-c' }));
+    expect(dugmeler()).toEqual(['Vazgeç:', 'Onayla:', 'Reddet:tehlike']);
+  });
+
   it('4436: Reddet notsuz gitmez (alan hatası), notla gider', async () => {
     fireEvent.click(tablo().getByRole('button', { name: 'Reddet: T-c' }));
-    const pencere = within(screen.getByRole('dialog', { name: 'Karar onayı: reddet' }));
+    const pencere = within(screen.getByRole('dialog', { name: 'Karar onayı: T\u2011c' }));
     fireEvent.click(pencere.getByRole('button', { name: 'Reddet' }));
-    expect(pencere.getByText('Ret nedeni zorunlu.')).toBeTruthy();
+    expect(pencere.getByRole('alert').textContent).toContain('Ret nedenini Not alanına yazın');
     expect(satirKarari).not.toHaveBeenCalled();
-    fireEvent.change(pencere.getByLabelText(/Ret nedeni/), { target: { value: '  vade kısa  ' } });
+    fireEvent.change(pencere.getByLabelText(/Not \(ret için zorunlu\)/), { target: { value: '  vade kısa  ' } });
     fireEvent.click(pencere.getByRole('button', { name: 'Reddet' }));
     await waitFor(() => expect(satirKarari).toHaveBeenCalledWith(expect.objectContaining({ anahtar: 'k:c' }), 'ret', 'vade kısa'));
   });
@@ -251,7 +263,7 @@ describe('4421, 4436: Onaylar tablosu', () => {
     bump();
     render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
     fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-c' }));
-    const pencere = within(screen.getByRole('dialog', { name: 'Karar onayı: onayla' }));
+    const pencere = within(screen.getByRole('dialog', { name: 'Karar onayı: T\u2011c' }));
     expect(pencere.getByRole('note').textContent).toContain('Bu kararı siz verdiniz. Onaylayınca sipariş verilebilir.');
     fireEvent.click(pencere.getByRole('button', { name: 'Onayla' }));
     await waitFor(() => expect(satirKarari).toHaveBeenCalledTimes(1));
@@ -296,6 +308,115 @@ describe('4421, 4436: Onaylar tablosu', () => {
       ['RFQ-ORN-1', 'Deneme İsteyen', 'Deneme ikinci kalem', '4 kg', 'Deneme Tedarikçi'],
     ]);
     expect(e.map((v) => v[sutun('Karşılaştırma')])).toEqual(['En ucuz; sonraki teklif +%20', 'Daha ucuzu var: Deneme İkinci Tedarikçi %67 ucuz']);
+  });
+
+  // 4920: 100 birimlik sipariş 38'den 45'e çıkarıldı, öteki teklif 40. Karar 38 ile verilmişti.
+  const zamliTalep = (oneri: Partial<NonNullable<PurchaseRequest['siparisOnerisi']>>, ek: Partial<PurchaseRequest> = {}): PurchaseRequest => {
+    const t = talep('z', 'ordered', [onay('oz', 1, {})]);
+    return {
+      ...t, items: [{ ...t.items[0]!, qty: 100, unit: 'kg' }], quotes: [{ ...teklif, prices: { k1: 38 } }, { ...teklif, id: 'q2', supplierId: 'f2', supplierName: 'f2', prices: { k1: 40 } }],
+      award: { ...t.award!, lines: [{ id: 1, itemId: 'k1', quoteId: 'q1', qty: 100, unit: 'kg', received: 0 }] },
+      siparisOnerisi: { tur: 'siparis-degistir', onayliTutar: 3800, yeniTutar: 4500, yeniFirmalar: [], gerekce: 'ORN zam', onerenId: '4', onerenAdi: 'Deneme Alıcı', zaman: Date.now(), paylar: [], basliklar: [],
+        degisiklik: { teklifId: 'q1', ozet: [{ alan: 'birimFiyat', kalemId: 'k1', kalemAdi: 'Deneme kalem', once: '38', sonra: '45', onayaDusurur: false }], onayNedenleri: ['Tutar artışı'], teyitKisi: '', teyitTarihi: null, degisiklikNo: 1 }, ...oneri },
+      ...ek,
+    };
+  };
+  const zamCiz = (t: PurchaseRequest) => {
+    cleanup();
+    S.requests = { ...S.requests, z: t };
+    S.suppliers = { ...S.suppliers, f2: { id: 'f2', name: 'Deneme İkinci Tedarikçi' } as Supplier, f3: { id: 'f3', name: 'Deneme Yeni Tedarikçi' } as Supplier };
+    bump();
+    return render(<MemoryRouter><TumOnaylar /></MemoryRouter>);
+  };
+
+  it('4920: artırılan sipariş fiyatında satır yeni tutarı, farkı ve "Ucuzu var" gösterir; verilmiş karar satırı değişmez', () => {
+    zamCiz(zamliTalep({}));
+    const s = satir('s:z:k1');
+    expect(['firma', 'tutar', 'fark', 'onceki-tutar', 'birim-fiyat'].map((x) => hucre(s, x))).toEqual(['Deneme Tedarikçi', '4.500 TL', '+700 TL', '3.800 TL', '45,00 TL / kg']);
+    expect(hucre(s, 'kars')).toBe('Ucuzu var%13 pahalı');
+    const k = satir('o:oz:k1');
+    expect([hucre(k, 'tutar'), hucre(k, 'birim-fiyat'), hucre(k, 'fark')]).toEqual(['3.800 TL', '38,00 TL / kg', '—Girilmemiş']);
+  });
+
+  it('4920, SA-6: öneri penceresi tedarikçiyi, önceki ve yeni tutarı, farkı, en düşük teklifi ve gerekçeyi yazar', () => {
+    zamCiz(zamliTalep({}));
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-z' }));
+    expect(ozetOku()).toMatchObject({
+      'Seçilen tedarikçi': 'Deneme Tedarikçi', 'Önceki tutar': '3.800,00 TL', 'Yeni tutar': '4.500,00 TL', Fark: '+700 TL (+%18)',
+      'En düşük teklif': '4.000,00 TL, Deneme İkinci Tedarikçi (fark 500,00\u00a0TL)', Gerekçe: 'ORN zam',
+    });
+    expect(within(screen.getByRole('dialog', { name: 'Sipariş değişikliği: T\u2011z' })).getByText('Ucuzu var')).toBeTruthy();
+  });
+
+  it('4920: pencere açıkken öneri değişirse özet ve kalem aynı yeni tutarı yazar, Onayla kapanır; yeniden açınca açılır; öneri kalkarsa karar verilemez', () => {
+    const t = zamliTalep({});
+    const d = t.siparisOnerisi!.degisiklik!;
+    const { rerender } = zamCiz(t);
+    const yenile = (oneri: PurchaseRequest['siparisOnerisi']) => { S.requests = { ...S.requests, z: { ...t, siparisOnerisi: oneri } }; bump(); rerender(<MemoryRouter><TumOnaylar /></MemoryRouter>); };
+    const pencere = () => within(screen.getByRole('dialog'));
+    const onayla = () => pencere().queryByRole<HTMLButtonElement>('button', { name: 'Onayla' });
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-z' }));
+    yenile({ ...t.siparisOnerisi! });
+    expect(onayla()!.disabled).toBe(false);
+    const altmis = { ...t.siparisOnerisi!, yeniTutar: 6000, degisiklik: { ...d, ozet: [{ ...d.ozet[0]!, sonra: '60' }] } };
+    yenile(altmis);
+    expect(ozetOku()).toMatchObject({ 'Yeni tutar': '6.000,00 TL', Fark: '+2.200 TL (+%58)' });
+    expect(pencere().getByRole('table', { name: 'Talep kalemleri' }).textContent).toContain('6.000,00 TL');
+    expect(pencere().getByRole('note').textContent).toContain('pencere açıkken değişti');
+    expect(onayla()!.disabled).toBe(true);
+    fireEvent.click(onayla()!);
+    expect(satirKarari).not.toHaveBeenCalled();
+    fireEvent.click(pencere().getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-z' }));
+    expect(onayla()!.disabled).toBe(false);
+    yenile(null);
+    expect(pencere().getByRole('note').textContent).toContain('artık beklemiyor');
+    expect([onayla(), pencere().queryByRole('button', { name: 'Reddet' })]).toEqual([null, null]);
+  });
+
+  it('4920: dövizli, iskontolu, nakliyeli ve kademeli teklifte satır siparişe yazılan fiyatla, en düşük teklif nakliyesiyle hesaplanır', () => {
+    const t = zamliTalep({ onayliTutar: 140_800, yeniTutar: 166_000 });
+    t.quotes = [
+      { ...t.quotes[0]!, currency: 'EUR', fxRate: 40, discountPct: 10, shipping: 100, deliveryIncluded: false, tiers: { k1: [{ min: 50, price: 30 }] } },
+      { ...t.quotes[1]!, prices: { k1: 1500 }, shipping: 3000, deliveryIncluded: false },
+    ];
+    zamCiz(t);
+    // 100 x 45 x 0,9 x 40 = 162.000; önceki 38 ile 136.800. Nakliye 100 x 40 = 4.000 yalnız toplamdadır.
+    expect(['tutar', 'fark', 'onceki-tutar'].map((x) => hucre(satir('s:z:k1'), x))).toEqual(['162.000 TL', '+25.200 TL', '136.800 TL']);
+    fireEvent.click(tablo().getByRole('button', { name: 'Onayla: T-z' }));
+    expect(ozetOku()).toMatchObject({ 'Önceki tutar': '140.800,00 TL', 'Yeni tutar': '166.000,00 TL', 'En düşük teklif': '153.000,00 TL, Deneme İkinci Tedarikçi (fark 13.000,00\u00a0TL)' });
+  });
+
+  it('4920: miktar artışında karşılaştırma yeni miktarladır; iptal edilen satırda rozet yoktur; değişmeyen kalemde fark 0', () => {
+    const t = zamliTalep({ yeniTutar: 7600, degisiklik: { teklifId: 'q1', ozet: [
+      { alan: 'miktar', kalemId: 'k1', kalemAdi: 'Deneme kalem', once: '100', sonra: '200', onayaDusurur: true },
+      { alan: 'iptal', kalemId: 'k2', kalemAdi: 'Deneme ikinci kalem', once: '4', sonra: null, onayaDusurur: false },
+    ], onayNedenleri: [], teyitKisi: '', teyitTarihi: null, degisiklikNo: 1 } });
+    const ek = (id: string, ad: string) => ({ id, materialId: null, name: ad, spec: '', qty: 4, unit: 'kg' });
+    t.items = [...t.items, ek('k2', 'Deneme ikinci kalem'), ek('k3', 'Deneme üçüncü kalem'), ek('k4', 'Başka siparişin kalemi')];
+    t.quotes = t.quotes.map((q) => ({ ...q, prices: { ...q.prices, k2: 5, k3: 5, k4: 5 } }));
+    t.award = { ...t.award!, lines: [...t.award!.lines!, { id: 2, itemId: 'k2', quoteId: 'q1', qty: 4, unit: 'kg' }, { id: 3, itemId: 'k3', quoteId: 'q1', qty: 4, unit: 'kg' }] };
+    zamCiz(t);
+    expect(['miktar', 'tutar', 'fark', 'kars'].map((x) => hucre(satir('s:z:k1'), x))).toEqual(['200 kg', '7.600 TL', '+3.800 TL', 'En ucuzsonraki +%5']);
+    expect([hucre(satir('s:z:k2'), 'tutar'), hucre(satir('s:z:k2'), 'fark'), hucre(satir('s:z:k2'), 'kars')]).toEqual(['0 TL', '−20 TL', '—Girilmemiş']);
+    expect(hucre(satir('s:z:k3'), 'fark')).toBe('0 TL');
+    expect(satir('s:z:k4')).toBeUndefined();
+  });
+
+  it('4920: siparişten önceki öneride kalem ikinci firmaya bölününce tutarlar toplanır; siparişteki iskonto hesaba girer', () => {
+    const pay = (quoteId: string, qty: number, price: number) => ({ itemId: 'k1', quoteId, qty, price, exp: '', note: '' });
+    const baslik = (quoteId: string, yeniFirmaId: string | null, kosul: { iskontoYuzdesi: string; nakliye: string; nakliyeDahil: boolean; vadeGun: number; avansYuzdesi: string } | null) =>
+      ({ quoteId, yeniFirmaId, currency: 'TRY' as const, poNo: '', orderDate: '2026-12-01', expectedDate: '2026-12-20', teslimYeri: '', tedarikciNotu: '', icNot: '', kosul });
+    zamCiz(zamliTalep({ tur: 'siparis-ver', degisiklik: null, yeniTutar: 4240, yeniFirmalar: ['Deneme Yeni Tedarikçi'], paylar: [pay('q1', 60, 40), pay('q9', 40, 46)],
+      basliklar: [baslik('q1', null, { iskontoYuzdesi: '10', nakliye: '0', nakliyeDahil: true, vadeGun: 0, avansYuzdesi: '0' }), baslik('q9', 'f3', null)] }, { status: 'approval' }));
+    const s = satir('s:z:k1');
+    // 60 x 40 x 0,9 + 40 x 46 = 4.000; öteki teklif 100 x 40 = 4.000.
+    expect(['miktar', 'firma', 'tutar', 'onceki-tutar', 'kars'].map((x) => hucre(s, x))).toEqual(['100 kg', 'Deneme Tedarikçi, Deneme Yeni Tedarikçi', '4.000 TL', '3.800 TL', 'En ucuzsonraki +%0']);
+  });
+
+  it('4920: öneri yokken Fark ve Önceki tutar sütunları hiç çizilmez', () => {
+    const basliklar = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
+    expect(basliklar.some((b) => /Fark|Önceki tutar/.test(b))).toBe(false);
   });
 
   it('4454 T1: üç teklifli kalemde karşılaştırma öteki en ucuzu yazar (seçilen en ucuzsa en yakın sonrakini)', () => {
@@ -344,7 +465,7 @@ describe('4421, 4436: Onaylar tablosu', () => {
   });
 
   it('4454: eşit tutarda seçilen en ucuz sayılır', () => {
-    const k = { kalem: null, tedarikci: 'A', birimTL: 10, tutar: 100, diger: { ad: 'B', tutar: 100 } };
+    const k = { kalem: null, tedarikci: 'A', birimTL: 10, tutar: 100, eski: null, diger: { ad: 'B', tutar: 100 } };
     expect(karsMetni(k)).toBe('En ucuz; sonraki teklif +%0');
     expect(karsMetni({ ...k, diger: { ad: 'B', tutar: 99 } })).toBe('Daha ucuzu var: B %1 ucuz');
   });

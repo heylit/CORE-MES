@@ -355,7 +355,10 @@ export const emirRotasiSemasi = z.object({
 export type EmirRotasi = z.output<typeof emirRotasiSemasi>;
 export const izlemeEmirSemasi = emirSemasi.extend({
   istasyon: adliKayit.nullable(),
-  birlestigiEmir: z.object({ id: KIMLIK, emirNo: z.string() }).nullable().optional(),
+  // hurda: kolun kendi adımlarında sayılan hurdası. ayrilan: kolun bütün adedi ayrıldı, ana emre parça dönmedi (4924); yoksa null.
+  birlestigiEmir: z.object({
+    id: KIMLIK, emirNo: z.string(), hurda: z.number().int().optional(), ayrilan: z.enum(['hurda', 'red']).nullable().optional(),
+  }).nullable().optional(),
   // 4081: listenin planlanan ve kapanış alanları. Hepsi isteğe bağlı: izleme okumaları yazar, bu alanlardan önce yazılmış istemci verisi geçerli kalır.
   // Planlanan: emrin adımlarının güncel canlı plandaki ilk başlangıcı ve son bitişi; canlı planda adımı yoksa null.
   planBaslangic: zaman.nullable().optional(),
@@ -368,6 +371,9 @@ export const izlemeEmirSemasi = emirSemasi.extend({
   kapanis: zaman.nullable().optional(),
   // Adımlarda girilmiş hatalı parça kayıtlarının adet toplamı (kol açılsa da, karar verilse de); kaydı yoksa 0. İş emirsiz emirde null.
   hataliAdet: z.number().int().nonnegative().nullable().optional(),
+  // 4710, 4922: biten ürün: emrin kendi (dalsız) son adımından çıkan sağlam ve o adımın OP'si; liste ve emir sayfası aynı alanı gösterir. Biten
+  // emirde kapanış adedi, iş emri olmayan emirde sayaçtır (opNo null); adedi bilinmeyende adet null. İsteğe bağlı: önceki istemci verisi geçerli kalır.
+  bitenUrun: z.object({ adet: z.number().int().nullable(), opNo: z.number().int().nullable() }).optional(),
   // 4484: emrin açıldığı rota (ad, Standart mı), revizyon harfi, revizyonun yürürlüğe alındığı an ve aynı rotanın şimdi yürürlükteki
   // revizyonunun harfi (yoksa null). Rotasız ya da iş emirsiz emirde null. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
   rota: emirRotasiSemasi.nullable().optional(),
@@ -594,7 +600,11 @@ export const adimliIptalGovdesi = z.object({
   surum: surumSemasi,
   altlariyla: z.literal(true).optional(),
   altEmirIdleri: z.array(KIMLIK).max(500).optional(),
+  // 4898: emirle birlikte kapatılacak satın alma talepleri, pencerede görülen sürümleriyle. Gönderilmeyen talep açık kalır.
+  kapatilacakTalepler: z.array(z.object({ id: z.uuid(), surum: surumSemasi }).strict()).max(100).optional(),
 }).strict().superRefine((g, ctx) => {
+  const talepler = g.kapatilacakTalepler ?? [];
+  if (new Set(talepler.map((t) => t.id)).size !== talepler.length) ctx.addIssue({ code: 'custom', path: ['kapatilacakTalepler'], message: 'Aynı talep iki kez gönderilemez.' });
   if (g.altlariyla === true && g.altEmirIdleri === undefined) ctx.addIssue({ code: 'custom', path: ['altEmirIdleri'], message: 'Alt emirleriyle iptalde pencerede görülen alt emirler gönderilir.' });
   if (g.altlariyla === undefined && g.altEmirIdleri !== undefined) ctx.addIssue({ code: 'custom', path: ['altlariyla'], message: 'Alt emir listesi yalnız alt emirleriyle iptalde gönderilir.' });
 });
@@ -608,9 +618,10 @@ export const iptalOnizlemeCevabi = z.object({
   })),
   // Kapanacak açık hazırlık görevleri (kök ve alt emirler).
   hazirlikGorevi: z.number().int().nonnegative(),
-  // Emre bağlı açık, siparişe dönmemiş satın alma talepleri; yalnız uyarı, iptal edilmez.
+  // Emre bağlı açık, siparişe dönmemiş satın alma talepleri. `kapatmaSurumu` doluysa talep emirle birlikte kapatılabilir ve komuta bu
+  // sürüm gider (4898); boşsa yalnız uyarıdır.
   // `id` satın alma talebinin kimliği (ekran bağlantı kurar); çözücü vermediyse null.
-  satinAlmaTalepleri: z.array(z.object({ id: z.string().nullable(), no: z.string() })),
+  satinAlmaTalepleri: z.array(z.object({ id: z.string().nullable(), no: z.string(), kapatmaSurumu: surumSemasi.optional() })),
   // Dolu ise iptal verilemez; metin komutun reddiyle aynı kuraldan.
   engel: z.string().nullable(),
 });
@@ -1096,11 +1107,12 @@ export const gecmisGirisAdimi = z.object({
   hurdaNedeniId: KIMLIK.nullable(),
   operatorId: KIMLIK.nullable(),
 }).strict();
-// 4322 a: telafi emri. Kaynak kök emirdir (Risk x4); önerilen = kararlı hurda + red - iptal olmayan önceki telafiler, eksiye inmez.
+// 4322 a: telafi emri. Kaynak kök emirdir (Risk x4); önerilen = hurda + red - fazla - iptal olmayan önceki telafiler, eksiye inmez.
+// 4923: hurda ve red net sayımdan ve fason dönüşünden gelir; fazla, hurdanın yerine zaten üretilmiş adettir (yalnız biten emirde, süren emirde 0).
 // Önerilenden fazla adet "Uyarıyla geç"tir: fazlaOnay olmadan 409, onayla geçer ve denetimde iz kalır.
 export const telafiDurumuCevabi = z.object({
   kaynak: z.object({ id: z.number().int(), emirNo: z.string() }),
-  hurda: z.number().int(), red: z.number().int(), onceki: z.number().int(), onerilen: z.number().int(),
+  hurda: z.number().int(), red: z.number().int(), fazla: z.number().int(), onceki: z.number().int(), onerilen: z.number().int(),
   teslim: tarihSemasi.nullable(),
   // Açılamıyorsa (kaynak iptal, arşiv ya da rotasız) neden; açılabilir emirde null.
   engel: z.string().nullable(),

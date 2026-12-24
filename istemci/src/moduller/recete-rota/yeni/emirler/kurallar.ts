@@ -27,9 +27,12 @@ export const DURUM_ADI = Object.fromEntries(
   Object.entries(EMIR_DURUMU_KARSILIGI).map(([s, d]) => [s, EMIR_DURUMU[d].etiket]),
 ) as Readonly<Record<Emir['status'], string>>;
 // 1082 a: son adımda emir "Üretimi bitti" olur; kalite ve müdür onayından sonra sahibinin kapanış sonucu yazılır.
-export const durumGosterimi = (o: Pick<Emir, 'status' | 'kapanisSonucu'>): DurumGosterimi =>
-  emirDurumuGosterimi({ durum: EMIR_DURUMU_KARSILIGI[o.status], kapanisSonucu: o.kapanisSonucu ?? null });
-export const durumAdi = (o: Pick<Emir, 'status' | 'kapanisSonucu'>): string => durumGosterimi(o).etiket;
+// Başka emirle birleşen emir sunucuda iptal durumuyla kapanır; ekranda iptal görünmez.
+type DurumAlanlari = Pick<Emir, 'status' | 'kapanisSonucu'> & Partial<Pick<Emir, 'birlestigiId'>>;
+export const durumGosterimi = (o: DurumAlanlari): DurumGosterimi => ((o.birlestigiId ?? null) !== null
+  ? { etiket: 'Birleşti', ton: 'pasif' }
+  : emirDurumuGosterimi({ durum: EMIR_DURUMU_KARSILIGI[o.status], kapanisSonucu: o.kapanisSonucu ?? null }));
+export const durumAdi = (o: DurumAlanlari): string => durumGosterimi(o).etiket;
 const ACIK_DURUMLAR: ReadonlySet<Emir['status']> = new Set(['taslak', 'serbest', 'uretimde']);
 export const acikMi = (o: Pick<Emir, 'status'>): boolean => ACIK_DURUMLAR.has(o.status);
 // Plana giren emir: serbest ve üretimdeki (taslak plana girmez; bugünkü ekranla aynı).

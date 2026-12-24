@@ -266,14 +266,15 @@ describe('3576 alt emirleriyle tek seferde iptal (gerçek PostgreSQL)', () => {
   test('satın alma: emre bağlı açık, siparişe dönmemiş talepler yalnız uyarıdır; sipariş aşamasındaki ve başka emrin talebi listelenmez, talep iptal edilmez', async () => {
     const { kok, a, b } = await agac();
     const baska = (await ac(2, [await makine()])).id;
+    const kimlikler = new Map(['ORN-ST-0001', 'ORN-ST-0002', 'ORN-ST-0003', 'ORN-ST-0009'].map((no) => [no, randomUUID() as string]));
     const satir = (uretimEmriId: number, asama: 'talep' | 'siparis', talepNo: string): EmirTedarikSatiri =>
-      ({ uretimEmriId, isEmriId: null, malzemeNo: 1, asama, talepId: `id-${talepNo}`, talepNo, siparisNo: asama === 'siparis' ? 'ORN-SP-1' : null, termin: null });
+      ({ uretimEmriId, isEmriId: null, malzemeNo: 1, asama, talepId: kimlikler.get(talepNo)!, talepNo, siparisNo: asama === 'siparis' ? 'ORN-SP-1' : null, termin: null });
     const onceki = tedarikCozucusuKaydet(() => Promise.resolve([
       satir(a, 'talep', 'ORN-ST-0002'), satir(kok, 'talep', 'ORN-ST-0001'), satir(b, 'siparis', 'ORN-ST-0003'), satir(baska, 'talep', 'ORN-ST-0009'),
     ]));
     try {
       const p = await onizle(kok);
-      assert.deepEqual(p.satinAlmaTalepleri, [{ id: 'id-ORN-ST-0001', no: 'ORN-ST-0001' }, { id: 'id-ORN-ST-0002', no: 'ORN-ST-0002' }]);
+      assert.deepEqual(p.satinAlmaTalepleri, ['ORN-ST-0001', 'ORN-ST-0002'].map((no) => ({ id: kimlikler.get(no), no })));
     } finally {
       tedarikCozucusuKaydet(onceki);
     }

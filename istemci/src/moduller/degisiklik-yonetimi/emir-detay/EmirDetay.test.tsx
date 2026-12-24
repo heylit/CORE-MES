@@ -220,7 +220,7 @@ describe('ECO detay', () => {
     ac();
     const bagsiz = await screen.findAllByRole('button', { name: 'ECO’yu kapat' });
     expect(bagsiz.every((d) => (d as HTMLButtonElement).disabled)).toBe(true);
-    expect(screen.getByText(/değişiklik yönetimi bağlanana kadar ECO kapanmaz/)).toBeTruthy();
+    expect(screen.getByText(/Kanıtı bulunamayan koşul var/)).toBeTruthy();
     cleanup();
 
     const istekler = sunucuKur({ ...EMIR, durum: 'dogrulama', kapanisKosullari: [{ kosul: 'kararlar', durum: 'tamam', ayrinti: null }, { kosul: 'uyumsuz_seri', durum: 'tamam', ayrinti: null }] });

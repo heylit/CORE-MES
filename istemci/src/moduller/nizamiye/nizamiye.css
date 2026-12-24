@@ -92,6 +92,8 @@ button.tc-nz-sayac { cursor: pointer; }
 .tc-nz-acil-sayfa > p { margin: 0; }
 .tc-nz-acil-tablo { inline-size: 100%; border-collapse: collapse; }
 .tc-nz-acil-tablo th, .tc-nz-acil-tablo td { padding: var(--b-2); border-block-end: thin solid var(--edge); text-align: start; }
+.tc-nz-acil-tablo :is([data-etiket='Sicil'], [data-etiket='Son kayıt'], [data-etiket='Telefon']) { white-space: nowrap; }
+.tc-nz-acil-ozet strong + strong { color: var(--hold); }
 .tc-nz-yoklama { display: inline-block; inline-size: var(--b-5); block-size: var(--b-5); border: var(--cizgi-orta) solid var(--ink); }
 
 /* Kart okuyucular (Sistem Ayarları > Bağlantılar): eylemler her genişlikte satırın altındadır. */
@@ -112,15 +114,25 @@ button.tc-nz-sayac { cursor: pointer; }
   .tc-nz-panel { position: sticky; inset-block-start: var(--b-3); }
 }
 
-/* Telefonda tablo kaydırılır; sayfa yatay kaymaz. */
-@media (max-width: 767px) {
-  .tc-nz-acil-sayfa { overflow-x: auto; }
+/* Telefonda satır karttır: yoklamada ad, son kayıt ve telefon yana kaydırmadan birlikte görünür. Yazdırma tablo kalır. */
+@media screen and (max-width: 767px) {
+  .tc-nz-acil-tablo thead { display: none; }
+  .tc-nz-acil-tablo, .tc-nz-acil-tablo tbody, .tc-nz-acil-tablo td { display: block; }
+  .tc-nz-acil-tablo tr { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--b-3); align-items: center; padding-block: var(--b-2); border-block-end: thin solid var(--edge); }
+  .tc-nz-acil-tablo td { grid-column: 2; padding: 0; border: none; overflow-wrap: anywhere; }
+  .tc-nz-acil-tablo td:first-child:not([colspan]) { grid-column: 1; }
+  .tc-nz-acil-tablo td[colspan] { grid-column: 1 / -1; }
+  .tc-nz-acil-tablo td[data-etiket]::before { content: attr(data-etiket) ': '; color: var(--muted); font-size: var(--yazi-s); }
 }
 
+/* Yazdırmada yalnız liste kalır. Kabuk ekrana sığacak yüksekliktedir ve taşanı keser: listeyi saran kutular açılır ki uzun liste sayfalara bölünsün. */
 @media print {
-  body:has(.tc-nz-acil-sayfa) * { visibility: hidden; }
-  .tc-nz-acil-sayfa, .tc-nz-acil-sayfa * { visibility: visible; }
-  .tc-nz-acil-sayfa { position: absolute; inset: 0; overflow: visible; }
+  body:has(.tc-nz-acil-sayfa) :not(:has(.tc-nz-acil-sayfa), .tc-nz-acil-sayfa, .tc-nz-acil-sayfa *) { display: none; }
+  body:has(.tc-nz-acil-sayfa), body :has(.tc-nz-acil-sayfa) { display: block; position: static; block-size: auto; min-block-size: 0; max-block-size: none; margin: 0; padding: 0; overflow: visible; }
+  .tc-nz-acil-sayfa { display: block; color: CanvasText; background: Canvas; }
+  .tc-nz-acil-sayfa .tc-nz-soluk, .tc-nz-acil-ozet strong + strong { color: CanvasText; }
+  .tc-nz-acil-sayfa h2 { margin-block-start: var(--b-4); break-after: avoid; }
+  .tc-nz-acil-tablo tr { break-inside: avoid; }
   .tc-nz-acil-sayfa button { display: none; }
 }
 

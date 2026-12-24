@@ -11,9 +11,10 @@ describe('3576 iptal penceresi metinleri', () => {
   it('satın alma uyarısı: yoksa yazılmaz, ilk üç talep ve fazlası sayıyla', () => {
     const t = (n: number) => ({ id: `kimlik-${String(n)}`, no: `ST-${String(n)}` });
     expect(talepUyarisi([])).toBeNull();
-    expect(talepMetni(talepUyarisi([t(1)])!)).toContain('1 açık satın alma talebi var (ST-1)');
+    expect(talepMetni(talepUyarisi([t(1)])!)).toContain('1 açık satın alma talebi emirle kapatılamaz (ST-1)');
     expect(talepMetni(talepUyarisi([t(1), t(2), t(3), t(4), t(5)])!)).toContain('(ST-1, ST-2, ST-3 +2 talep)');
-    expect(talepMetni(talepUyarisi([t(1)])!)).toContain('Talep iptal edilmez; satın alma karar verir.');
+    expect(talepMetni(talepUyarisi([t(1)])!)).toContain('(ST-1): teklif aşamasına geçmiş ya da bu emre bağlı olmayan kalemi var. Açık kalır, satın alma karar verir.');
+    expect(talepMetni(talepUyarisi([t(1)])!, true)).toBe('Bu emre bağlı 1 açık satın alma talebi var (ST-1).');
   });
   it('bilgi satırları: hazırlık görevi yoksa o satır yazılmaz', () => {
     const o = { surum: 1, altEmirler: [], hazirlikGorevi: 0, satinAlmaTalepleri: [], engel: null };

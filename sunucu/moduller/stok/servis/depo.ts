@@ -500,8 +500,9 @@ export async function gozOzetleri(db: Db, gozIdler: number[]): Promise<GozOzetle
   const gozler = new Map<number, GozOzetleriCevabi['gozler'][number]>();
   for (const s of satirlar) {
     const g = gozler.get(s.gozId) ?? { gozId: s.gozId, konumId: s.konumId, malzemeler: [] };
+    const kart = ozet.get(s.malzemeId);
     g.malzemeler.push({
-      malzemeId: s.malzemeId, ad: ad.get(s.malzemeId) ?? null, birim: ozet.get(s.malzemeId)?.birim ?? null, miktar: s.miktar,
+      malzemeId: s.malzemeId, stokKodu: kart?.kod ?? null, ad: ad.get(s.malzemeId) ?? null, birim: kart?.birim ?? null, miktar: s.miktar,
       ambalaj: AMBALAJ_TURU.has(s.ambalaj ?? '') ? (s.ambalaj as AmbalajTuru) : null,
     });
     gozler.set(s.gozId, g);

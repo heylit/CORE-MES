@@ -26,6 +26,7 @@ import {
   talepAdimiUygunMu, talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi,
 } from './kurallar.ts';
 import type { EMIR_ADIMLARI, EtkilenenEmir, OgeDegisikligi, TALEP_ADIMLARI } from './kurallar.ts';
+import { kapanisKaniti } from './kapanis-kaniti.ts';
 import * as s from './sorgular.ts';
 import type { EcnTeyitSatiri, EmirSatiri, GecmisSatiriHam, KararSatiriHam, OgeSatiri, TalepSatiri } from './sorgular.ts';
 
@@ -243,6 +244,33 @@ function gecerlilikCevabi(e: EmirSatiri, ozet: (id: number) => MalzemeOzeti): Em
   }
 }
 
+// Yayının geçerliliği; yayınlanmamış emirde null.
+function emirGecerliligi(e: EmirSatiri): Gecerlilik | null {
+  if (e.gecerlilikTuru === 'tarih' && e.gecerlilikTarihi !== null) return { tur: 'tarih', tarih: e.gecerlilikTarihi };
+  if (e.gecerlilikTuru === 'seri' && e.gecerlilikSonUrunId !== null && e.gecerlilikIlkSeri !== null) {
+    return { tur: 'seri', sonUrunMalzemeId: e.gecerlilikSonUrunId, ilkSeri: e.gecerlilikIlkSeri };
+  }
+  return e.gecerlilikTuru === 'tum' ? { tur: 'tum' } : null;
+}
+
+// Kapanış koşulları ve kalem başına üretim kanıtı; ekran ve kapatma aynı hesabı kullanır.
+async function kapanisDurumu(
+  db: Db, e: EmirSatiri,
+  g: { kalemler: s.KalemSatiri[]; ogeler: OgeSatiri[]; kararlar: KararSatiriHam[]; fai: { durum: string }[]; teyitler: EcnTeyitSatiri[] },
+): Promise<{ kosullar: ReturnType<typeof kapanisKosullari>; kalemKaniti: ReadonlyMap<number, boolean | null> }> {
+  const kanit = await kapanisKaniti(db, { yayin: e.yayinZamani, gecerlilik: emirGecerliligi(e), kalemler: g.kalemler, ogeler: g.ogeler, kararlar: g.kararlar });
+  return {
+    kosullar: kapanisKosullari({
+      kaynakBagli: e.kararKaynagiBagli === true,
+      bekleyenKarar: g.kararlar.filter((k) => k.verilenKod === null).length,
+      bekleyenFai: g.fai.filter((f) => f.durum === 'bekliyor').length,
+      bekleyenEcn: ecnBekleyen(g.teyitler),
+      uyumsuzSeri: kanit.uyumsuzSeri, yeniRevizyonlaUretim: kanit.yeniRevizyonlaUretim,
+    }),
+    kalemKaniti: kanit.kalemKaniti,
+  };
+}
+
 const revizyonBagi = (id: number | null): { id: number; etiket: string | null } | null => (id === null ? null : { id, etiket: null });
 
 // Kullanıcı verilirse onun ECN aşma hakkı hesaplanır (yalnız yönetici); verilmezse aşma yok sayılır.
@@ -273,12 +301,7 @@ export async function emirCevabi(db: Db, id: number, kullanici?: Kullanici): Pro
     ...teyitler.flatMap((t) => [t.okuyanKisiId, t.uygulayanKisiId].filter((x): x is number => x !== null)),
   ]);
   const kisi = (kisiId: number, zaman: string) => ({ kisiId, kisiAdi: adlar.get(kisiId) ?? null, zaman });
-  const kosullar = kapanisKosullari({
-    kaynakBagli: e.kararKaynagiBagli === true,
-    bekleyenKarar: kararlar.filter((k) => k.verilenKod === null).length,
-    bekleyenFai: fai.filter((f) => f.durum === 'bekliyor').length,
-    bekleyenEcn: ecnBekleyen(teyitler),
-  });
+  const { kosullar, kalemKaniti } = await kapanisDurumu(db, e, { kalemler, ogeler, kararlar, fai, teyitler });
   const ecnAsilabilir = kullanici !== undefined && e.durum === 'dogrulama' && ecnAsilabilirMi(kosullar) && await yoneticiMi(db, kullanici);
   return {
     id: e.id, no: e.no, baslik: e.baslik, sinif: e.sinif, durum: e.durum,
@@ -308,7 +331,7 @@ export async function emirCevabi(db: Db, id: number, kullanici?: Kullanici): Pro
       sapmaReferansi: k.sapmaReferansi, not: k.not,
     })),
     fai: fai.map((f) => ({
-      id: f.id, kalemId: f.kalemId, tur: f.tur, durum: f.durum, kanitVar: null,
+      id: f.id, kalemId: f.kalemId, tur: f.tur, durum: f.durum, kanitVar: kalemKaniti.get(f.kalemId) ?? null,
       onaylayan: f.onaylayanKisiId === null || f.onayZamani === null ? null : kisi(f.onaylayanKisiId, f.onayZamani),
     })),
     kapanisKosullari: kosullar,
@@ -697,7 +720,7 @@ export async function faiOnayla(db: Db, kullanici: Kullanici, id: number, g: Fai
   const f = (await s.emirIlkParcalari(db, id)).find((x) => x.id === g.faiId);
   if (f === undefined) throw bulunamadi('İlk parça şartı bu değişiklik emrinde yok.');
   if (f.durum === 'onaylandi') throw cakisma('Bu ilk parça zaten onaylı.');
-  // Yeni rotayla üretim kanıtı (prototipte onay öncesi şart) rota ve üretim emirleri bağlanınca denetlenir; Aşama 1'de bilinmiyor (UYUM-BORCU).
+  // Yeni revizyonla üretim kanıtı pencerede gösterilir, onayı durdurmaz; kapanışta koşuldur (DY-32).
   await s.ilkParcaOnayla(db, id, f.id, kullanici.id);
   await emirGecmisiYaz(db, id, kullanici.id, 'fai_onaylandi', `İlk parça onaylandı (${f.tur === 'tam' ? 'tam' : 'kısmi'})`, g.aciklama ?? null);
   await s.olayEkle(db, { tur: 'fai_onaylandi', ilgili: 'kalite-merkezi', kayitNo: e.no, alanlar: { kalemId: String(f.kalemId), tur: f.tur } });
@@ -709,9 +732,8 @@ export async function kapat(db: Db, kullanici: Kullanici, id: number, g: KapatGo
   const e = await emirAdimi(db, id, g.surum, 'kapat');
   const kararlar = await s.emirKararlari(db, id);
   const fai = await s.emirIlkParcalari(db, id);
-  const kosullar = kapanisKosullari({
-    kaynakBagli: e.kararKaynagiBagli === true, bekleyenKarar: kararlar.filter((k) => k.verilenKod === null).length,
-    bekleyenFai: fai.filter((f) => f.durum === 'bekliyor').length, bekleyenEcn: ecnBekleyen(await s.emirEcnTeyitleri(db, id)),
+  const { kosullar } = await kapanisDurumu(db, e, {
+    kalemler: await s.emirKalemleri(db, id), ogeler: await s.emirOgeleri(db, id), kararlar, fai, teyitler: await s.emirEcnTeyitleri(db, id),
   });
   // Engel yalnız ECN teyidiyse yönetici gerekçeyle aşar (DY-29); gerekçe sözleşmede zorunludur, kayda geçer.
   const ecnAsma = g.ecnAsma === true;

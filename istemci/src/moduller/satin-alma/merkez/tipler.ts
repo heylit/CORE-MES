@@ -345,6 +345,8 @@ export interface PurchaseRequest {
   /** 4658 D2: "Düzenlemeye aç" ile iptal edilen siparişlerin izi ve Logo iptali bekliyorsa ya da hatadaysa uyarı; sunucu yazar, yalnız okunur. */
   iptalEdilenSiparisler?: IptalEdilenSiparis[];
   siparisIptalUyarisi?: string | null;
+  /** 4898: üretim emri iptal edilen kalemler; sunucu yazar, yalnız okunur. */
+  iptalEmirler?: { kalemId: string; emirNo: string }[];
   /** 2414 a: bu talep başka bir talepte birleştirildiyse o birleşik talep; sunucu yazar, yalnız okunur. */
   birlesme?: { id: string; no: string; status: RequestStatus } | null;
   /** 2414 a: birleşik talebin kaynak talepleri (boş ya da yok: birleşik değil); sunucu yazar, yalnız okunur. */
@@ -376,7 +378,9 @@ export interface SiparisOnerisiEkrani {
   onayliTutar: number | null; yeniTutar: number | null; yeniFirmalar: string[]; gerekce: string; onerenId: string; onerenAdi: string; zaman: number;
   /** Onaylanacak siparişin kendisi (yalnız okunur): pay ve firma başlıkları. */
   paylar: { itemId: string; quoteId: string; qty: number; price: number; exp: string; note: string }[];
-  basliklar: { quoteId: string; yeniFirmaId: string | null; currency: Currency | null; poNo: string; orderDate: string; expectedDate: string; teslimYeri: string; tedarikciNotu: string; icNot: string }[];
+  basliklar: { quoteId: string; yeniFirmaId: string | null; currency: Currency | null; poNo: string; orderDate: string; expectedDate: string; teslimYeri: string; tedarikciNotu: string; icNot: string;
+    /** 4467 D6: siparişte tekliften farklı girilen koşul; yoksa teklifteki. */
+    kosul?: { iskontoYuzdesi: string; nakliye: string; nakliyeDahil: boolean; vadeGun: number; avansYuzdesi: string } | null }[];
 }
 
 export interface AppUser { id: string; email: string; name: string }

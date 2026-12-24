@@ -1,4 +1,4 @@
-import type { KartDurumu, KartTuru, KimlikTuru, Neden, Ziyaret } from '#paylasilan/sozlesme/nizamiye.ts';
+import type { BelirsizPersonel, KartDurumu, KartTuru, KimlikTuru, Neden, YoklamaPlani, Ziyaret } from '#paylasilan/sozlesme/nizamiye.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
@@ -58,3 +58,12 @@ export function uyari(z: Ziyaret, simdi: number): string | null {
   if (z.durum === 'iceride' && z.dizustu) return 'Dizüstü / kamera ile girdi';
   return null;
 }
+
+const PLAN_ADLARI: Record<YoklamaPlani['durum'], string> = {
+  vardiyada: 'Şu an vardiyada', 'is-gunu': 'Bugün iş günü', bilinmiyor: 'Vardiyası bilinmiyor', 'vardiya-disi': 'Şu an vardiyası yok', izinli: 'Bugün izinli',
+};
+export const planMetni = (p: YoklamaPlani): string =>
+  (p.baslangic === null || p.bitis === null ? PLAN_ADLARI[p.durum] : `${PLAN_ADLARI[p.durum]} (${saat(p.baslangic)}-${saat(p.bitis)})`);
+
+export const sonKayitMetni = (h: BelirsizPersonel['sonHareket'], simdi: number): string =>
+  (h === null ? 'Kaydı yok' : `${h.yon === 'giris' ? 'Giriş' : 'Çıkış'} ${kapiZamani(h.zaman, simdi)}`);

@@ -26,3 +26,5 @@ export {
 export {
   markalamaCozucusuKaydet, markalamaKapisi, markalamaKapisiKur, type MarkalamaCozucusu, type MarkalamaKapisi, type MarkalamaKapisiGirdisi, type MarkalamaSurumu,
 } from './servis.ts';
+// 4944: ECO kapanışının seri kanıtı markalamadan; bağı kablolama kurar.
+export { seriOzetiCozucusuKaydet, type SeriOzetiCozucusu } from './kapanis-kaniti.ts';

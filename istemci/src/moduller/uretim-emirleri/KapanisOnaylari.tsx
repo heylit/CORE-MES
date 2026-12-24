@@ -91,9 +91,7 @@ export function KapanisOnaylari() {
             siralama={sira} siralamaDegistir={(s) => { siraYaz(s); sayfaYaz(1); }}
             sayfalama={{ sayfa: liste.data.sayfa, sayfaBoyu: liste.data.sayfaBoyu, toplam: liste.data.toplam, degistir: sayfaYaz, etiket: 'Kapanış sayfaları' }} />
         )}
-        <p className="tc-emir-not">
-          Satıra tıklayınca emrin kapanışı aşağıda açılır.
-        </p>
+        {satirlar.length > 0 && <p className="tc-emir-not">Satıra tıklayınca emrin kapanışı aşağıda açılır.</p>}
       </Kart>
       {secili !== null && <SeciliKapanis id={secili} yetkili={yetkili} />}
     </div>

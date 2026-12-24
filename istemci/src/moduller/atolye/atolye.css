@@ -478,12 +478,13 @@
 .tc-atolye-parca-bloklar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--b-4); align-items: start; }
 .tc-atolye-parca-bloklar h4, .tc-atolye-uretilen h4 { font-size: var(--yazi-s); font-weight: 800; margin-bottom: var(--b-2); }
 .tc-atolye-parca-gorunum { display: grid; gap: var(--b-2); }
+.tc-atolye-parca-gozleri { display: inline-grid; white-space: nowrap; }
 .tc-atolye-liste { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
 .tc-atolye-liste li {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); padding: var(--b-1) var(--b-2);
   border: 1px solid var(--edge); border-radius: var(--yari-1); font-size: var(--yazi-s);
 }
-.tc-atolye-liste li > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tc-atolye-liste li > span:nth-child(2):not(.tc-rozet) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .tc-atolye-liste small { color: var(--muted); }
 .tc-atolye-uretilen { display: grid; gap: var(--b-1); padding-top: var(--b-3); border-top: 1px solid var(--edge); }
 

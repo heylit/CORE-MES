@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import type { Canli, Emir, EmirAyrintiCevabi, EmirlerCevabi, EmirAdimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { Canli, Emir, EmirAyrintiCevabi, EmirAdimi, IzlemeEmri, IzlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { EmirAyrintisi } from './EmirAyrintisi.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
@@ -19,7 +19,7 @@ const ekran = [{ yol: '/uretim-emirleri', ekran: UretimEmirleri }, { yol: '/uret
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
-  const ayrinti = (emir: Emir, ek: Partial<EmirAyrintiCevabi> = {}) =>
+  const ayrinti = (emir: IzlemeEmri, ek: Partial<EmirAyrintiCevabi> = {}) =>
     json(200, { emir, kayitlar: [], adimlar: [], ...ek } satisfies EmirAyrintiCevabi);
   // 3039: emrin canlı hâli başlıktaki durum rozetinde ve dört özet kutusundadır (Biten ürün, Rota ilerlemesi, Şu an, Son hareket).
   const kutu = (baslik: string) => {
@@ -31,7 +31,7 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
     esas: 'adim', rota: 0, adimlar: [{ opNo: 10, ad: 'Tornalama', dal: null, durum, hedef: 10, yapilan: 4, yuzde: 40 }],
   });
 
-  async function ayrintiAc(emir: Emir, ek: Partial<EmirAyrintiCevabi> = {}) {
+  async function ayrintiAc(emir: IzlemeEmri, ek: Partial<EmirAyrintiCevabi> = {}) {
     sunucuKur(OKUYUCU, { [`GET /uretim-emirleri/${emir.id}`]: () => ayrinti(emir, ek) });
     ac(ekran, `/uretim-emirleri/${emir.id}`);
     await screen.findByRole('heading', { name: emir.emirNo });
@@ -54,7 +54,7 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
   });
 
   it('çalışıyor: rozet, sayaçlar; duruş satırı yok', async () => {
-    await ayrintiAc(basladi(1, { ...CANLI, hurda: 2 }), { ilerleme: ilerleme('calisiyor') });
+    await ayrintiAc({ ...basladi(1, { ...CANLI, hurda: 2 }), bitenUrun: { adet: 4, opNo: 10 } }, { ilerleme: ilerleme('calisiyor') });
     expect(screen.getByText('Başladı · Çalışıyor')).toBeTruthy();
     expect(kutu('Biten ürün')).toEqual({ deger: '4 / 10', alt: 'OP 10 çıkışı · Hurda 2' });
     expect(kutu('Şu an')).toEqual({ deger: 'OP 10 Tornalama', alt: 'Çalışıyor · 4 / 10' });
@@ -76,7 +76,7 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
 
   it('bitmiş: sağlam adet, hurda ve fark; çalışma durumu yok', async () => {
     await ayrintiAc({
-      ...basladi(4, { ...CANLI, calisma: null, saglam: 12, hurda: 3 }), durum: 'bitti', bitis: '2026-10-06T11:00:00+00:00', saglamAdet: 12,
+      ...basladi(4, { ...CANLI, calisma: null, saglam: 12, hurda: 3 }), durum: 'bitti', bitis: '2026-10-06T11:00:00+00:00', saglamAdet: 12, bitenUrun: { adet: 12, opNo: null },
     });
     expect(screen.getByText('Üretimi bitti', { selector: '.tc-rozet' })).toBeTruthy();
     expect(kutu('Biten ürün')).toEqual({ deger: '12 / 10', alt: 'Hurda 3' });
@@ -141,22 +141,22 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
 });
 
 describe('Liste: canlı sayaç ve çalışma rozeti', () => {
-  it('başlamışta canlı sayaç ve hurda, duraklı/durmuş ayrı rozet; bitmişte kapanış adedi', async () => {
-    const emirler: Emir[] = [
-      basladi(1, { ...CANLI, saglam: 4, hurda: 2 }),
-      basladi(2, { ...CANLI, calisma: 'durakli', saglam: 7, durusBaslangic: '2026-10-06T10:00:00+00:00' }),
+  it('başlamışta son adımın çıkışı ve hurda, duraklı/durmuş ayrı rozet; bitmişte kapanış adedi', async () => {
+    const emirler: IzlemeEmri[] = [
+      { ...basladi(1, { ...CANLI, saglam: 4, hurda: 2 }), bitenUrun: { adet: 0, opNo: 20 } },
+      { ...basladi(2, { ...CANLI, calisma: 'durakli', saglam: 7, durusBaslangic: '2026-10-06T10:00:00+00:00' }), bitenUrun: { adet: 7, opNo: 20 } },
       basladi(3, { ...CANLI, calisma: 'durdu', saglam: 1, durusNedeni: { id: 1, ad: 'Arıza' }, durusBaslangic: '2026-10-06T10:00:00+00:00' }),
-      { ...basladi(4, { ...CANLI, calisma: null, saglam: 9 }), durum: 'bitti', saglamAdet: 9 },
+      { ...basladi(4, { ...CANLI, calisma: null, saglam: 9 }), durum: 'bitti', saglamAdet: 9, bitenUrun: { adet: 9, opNo: null } },
     ];
-    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler } satisfies EmirlerCevabi) });
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler } satisfies IzlemeListeCevabi) });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('UE-000001');
     const satir = (no: string) => screen.getByText(no).closest('tr')!;
-    // 4070: sağlam ve hurda ayrı sütunlardır; başlamışta canlı sayaç, bitmişte kapanış adedi.
+    // 4922: biten adet son adımın çıkışıdır (4 sayan ilk adım değil), bitmişte kapanış adedi.
     const hucre = (no: string, b: string) => satir(no).querySelector(`td[data-baslik="${b}"]`)?.textContent;
-    expect([hucre('UE-000001', 'Sağlam'), hucre('UE-000001', 'Hurda')]).toEqual(['4', '2']);
-    expect([hucre('UE-000002', 'Sağlam'), hucre('UE-000002', 'Hurda')]).toEqual(['7', '0']);
-    expect(hucre('UE-000004', 'Sağlam')).toBe('9');
+    expect([hucre('UE-000001', 'Biten adet'), hucre('UE-000001', 'Hurda')]).toEqual(['0', '2']);
+    expect([hucre('UE-000002', 'Biten adet'), hucre('UE-000002', 'Hurda')]).toEqual(['7', '0']);
+    expect(hucre('UE-000004', 'Biten adet')).toBe('9');
     expect(within(satir('UE-000001')).getByText('Başladı · Çalışıyor')).toBeTruthy();
     expect(within(satir('UE-000002')).getByText('Başladı · Duraklı')).toBeTruthy();
     expect(within(satir('UE-000003')).getByText('Başladı · Durdu')).toBeTruthy();

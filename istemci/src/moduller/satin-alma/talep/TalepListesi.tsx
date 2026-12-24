@@ -1,6 +1,7 @@
 // 4414: Talepler tek tablodur (kullanıcı yazısı 12.12 19:36): ön talepler (fason adım, plan ihtiyacı, satış siparişi) ve bütün talepler aynı
 // tabloda, hangi kısımdan geldiği "Talep sebebi" sütununda. Talebe basınca talebin sayfası açılır (TalepSayfasi); ön talep satırında
 // "Talebe çevir" ve "Yoksay" durur. RFQ ve sipariş numarası herkese görünür; bağlantı yalnız satın alma okuyabilene (satin-alma.oku).
+import { emirIptaliMetni } from './EmirIptali.tsx';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { FasonOnTalep, OnTalep, PlanOnTalep, Talebim, TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -193,7 +194,7 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
   const metin = ara.trim().toLocaleLowerCase('tr');
   const aranan = (x: TalepSatiri) => (x.tur === 'logo' ? [x.b.no ?? '', x.b.logoNo, logoCsv('konu', x.b)] : x.tur === 'on'
     ? [onBaslik(x.o), onAlt(x.o), SEBEP_ADI[x.o.kaynak]]
-    : [x.t.no, x.t.baslik, x.t.talepEdenAdi ?? '', x.t.rfqNo ?? '', SEBEP_ADI[talepSebebi(x.t)], x.t.uretimEmriNo ?? '', ...x.t.kalemler.flatMap((k) => [k.ad, k.uretimEmriNo ?? '']), ...(x.t.siparisler ?? []).map((s) => s.no ?? '')]
+    : [x.t.no, x.t.baslik, x.t.talepEdenAdi ?? '', x.t.rfqNo ?? '', SEBEP_ADI[talepSebebi(x.t)], x.t.uretimEmriNo ?? '', emirIptaliMetni(x.t.emirIptali) ?? '', ...x.t.kalemler.flatMap((k) => [k.ad, k.uretimEmriNo ?? '', k.iptalEmirNo ?? '']), ...(x.t.siparisler ?? []).map((s) => s.no ?? '')]
   ).join(' ').toLocaleLowerCase('tr');
   const satirlar = kapsamda.filter((x) => uyar(x, durum) && (metin === '' || aranan(x).includes(metin)));
   const say = (d: Durum) => (d === 'logo-gecmis' ? logoVerisi?.senkronOncesi ?? 0 : kapsamda.filter((x) => uyar(x, d)).length);
@@ -229,6 +230,9 @@ export function TalepListesi({ talepler, onTalepler, logo: logodan = null, yukle
       return i === null ? statuMetni(t) : i.bekleyenGun === null ? i.metin : `${i.metin} (${beklemeMetni(i.bekleyenGun)})`;
     }, () => 'Ön talep', 'durum'),
       hucre: talepte((t) => <TalepDurumu t={t} />, () => <Rozet ton="pasif" gorunum="cizgi">Ön talep</Rozet>, 'durum') },
+    // 4898: yalnız listede emri iptal edilmiş talep varken çizilir; başlık menüsündeki değer listesinden süzülür.
+    { anahtar: 'emir-iptali', baslik: 'Emir durumu', sirala: true, kirilmaz: true, kartta: true, bossaGizle: true, csv: talepteCsv((t) => emirIptaliMetni(t.emirIptali), () => null),
+      hucre: talepte((t) => { const m = emirIptaliMetni(t.emirIptali); return m === null ? null : <Rozet ton="uyari">{m}</Rozet>; }, () => null) },
     // 4763: neyin eksik olduğu; yalnız Logo'da eksiği olan varken çizilir.
     { anahtar: 'eksik', baslik: 'Eksik', sirala: true, kirilmaz: true, kartta: true, bossaGizle: true, csv: (x) => eksikHucreMetni(eksigi(x)),
       hucre: (x) => (x.tur === 'on' ? null

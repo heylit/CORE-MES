@@ -1,31 +1,39 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import type { GozKalemi, KalemGorunumu, KalemMalzemesi } from '#paylasilan/sozlesme/atolye.ts';
+import type { KalemGorunumu, KalemMalzemesi } from '#paylasilan/sozlesme/atolye.ts';
 import type { Emir } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Dugme, DurumKutusu, Girdi, Rozet, Tablo, useBildirim } from '../../ortak/arayuz/index.ts';
 import type { Sutun } from '../../ortak/arayuz/index.ts';
 import { KalemGorunumuFormu } from './KalemGorunumu.tsx';
 import { AMBALAJ_ADI, parcaListesi, saatMetni, sayi, sayiMetni } from './kurallar.ts';
-import type { ParcaSatiri } from './kurallar.ts';
+import type { ParcaGozu, ParcaSatiri } from './kurallar.ts';
+import type { RafOzetleri } from './depo-ozeti.ts';
 import { modelDosyasi } from './veri.ts';
 
-// Parçalar ve malzemeler: kod başına bir satır (göz kaydı, görünüm ya da üretim emri olan her kod). Satırda nerede
-// durduğu (göz ve doluluk), hangi makinede üretildiği (emirlerden) ve rafta nasıl göründüğü; seçilince 3B modeli,
+// Parçalar ve malzemeler: kod başına bir satır (rafta stoğu, görünümü ya da üretim emri olan her kod). Satırda nerede
+// durduğu (Stok'taki göz ve miktar), hangi makinede üretildiği (emirlerden) ve rafta nasıl göründüğü; seçilince 3B modeli,
 // görünüm formu ve depoya ya da makineye gitme düğmeleri.
 
 const ModelOnizleme = lazy(() => import('./ModelOnizleme.tsx').then((m) => ({ default: m.ModelOnizleme })));
 const ModelKutuphanesi = lazy(() => import('./ModelKutuphanesi.tsx').then((m) => ({ default: m.ModelKutuphanesi })));
 
 interface Ozellikler {
-  gozKalemleri: readonly GozKalemi[];
+  // Rafların stoğu: Depo sekmesi, 3B raf ve harita aramasıyla aynı kaynak (Stok).
+  stok: Pick<RafOzetleri, 'okur' | 'okunuyor' | 'hata' | 'gozler'>;
   gorunumler: readonly KalemGorunumu[];
   emirler: readonly Emir[];
   // Emirler okunamadıysa makine sütunu "bilinmiyor" der (boş liste "üretilmemiş" demek olurdu).
   emirHatasi: boolean;
-  // Göz kalemleri okunamadıysa "Depoda" sütunu bilinmiyor der.
-  gozHatasi: boolean;
+  // Tek bölüm gösteriliyorsa öteki bölümlerin rafları okunmaz; boş cevap bunu söyler.
+  tekBolum: boolean;
   yazabilir: boolean;
-  gozeGit: (g: GozKalemi) => void;
+  gozeGit: (g: ParcaGozu) => void;
   istasyonaGit: (istasyonId: number) => void;
+}
+
+// Stok okunmadan "gözde yok" denmez. Gözü bulunan parçada bilinen gözler gösterilir.
+function depoBoslugu(stok: Ozellikler['stok']): string | null {
+  if (!stok.okur || stok.hata) return 'bilinmiyor';
+  return stok.okunuyor ? 'okunuyor…' : null;
 }
 
 const gorunumMetni = (g: KalemGorunumu | null): string => {
@@ -60,12 +68,12 @@ function ParcaModeli({ g }: { g: KalemGorunumu }) {
   );
 }
 
-export function ParcaListesi({ gozKalemleri, gorunumler, emirler, emirHatasi, gozHatasi, yazabilir, gozeGit, istasyonaGit }: Ozellikler) {
+export function ParcaListesi({ stok, gorunumler, emirler, emirHatasi, tekBolum, yazabilir, gozeGit, istasyonaGit }: Ozellikler) {
   const [arama, aramaYaz] = useState('');
   const [secili, seciliYaz] = useState<string | null>(null);
   const [yeni, yeniYaz] = useState(false);
   const [kutuphane, kutuphaneYaz] = useState(false);
-  const satirlar = useMemo(() => parcaListesi(gozKalemleri, gorunumler, emirler), [gozKalemleri, gorunumler, emirler]);
+  const satirlar = useMemo(() => parcaListesi(stok.gozler, gorunumler, emirler), [stok.gozler, gorunumler, emirler]);
   const suzulmus = useMemo(() => {
     const a = arama.trim().toLocaleLowerCase('tr');
     if (a === '') return satirlar;
@@ -78,10 +86,13 @@ export function ParcaListesi({ gozKalemleri, gorunumler, emirler, emirHatasi, go
     { anahtar: 'kod', baslik: 'Kod', hucre: (r) => r.kod, mono: true, kirilmaz: true },
     { anahtar: 'ad', baslik: 'Ad', hucre: (r) => r.malzeme?.ad ?? r.ad ?? '—' },
     { anahtar: 'kart', baslik: 'Malzeme kartı', hucre: (r) => <MalzemeKarti m={r.malzeme} emirKartiNo={r.emirKartiNo} /> },
-    { anahtar: 'gorunum', baslik: 'Rafta', hucre: (r) => gorunumMetni(r.gorunum) },
+    { anahtar: 'gorunum', baslik: 'Raf görünümü', hucre: (r) => gorunumMetni(r.gorunum) },
     {
-      anahtar: 'depo', baslik: 'Depoda', hucre: (r) => (gozHatasi ? 'bilinmiyor' : r.gozler.length === 0 ? '—' : (
-        <span className="mono">{r.gozler.slice(0, 2).map((g) => `${g.adres} %${g.doluluk}`).join(', ')}{r.gozler.length > 2 ? ` +${r.gozler.length - 2}` : ''}</span>
+      anahtar: 'depo', baslik: 'Depoda', hucre: (r) => (r.gozler.length === 0 ? depoBoslugu(stok) ?? '—' : (
+        <span className="tc-atolye-parca-gozleri mono">
+          {r.gozler.slice(0, 2).map((g) => <span key={`${g.rafId}:${g.adres}`}>{`${g.adres} · ${g.miktar}`}</span>)}
+          {r.gozler.length > 2 && <span>{`+${r.gozler.length - 2} göz`}</span>}
+        </span>
       )),
     },
     {
@@ -109,14 +120,15 @@ export function ParcaListesi({ gozKalemleri, gorunumler, emirler, emirHatasi, go
         </section>
       )}
       {emirHatasi && <p className="tc-atolye-hata">Üretim emirleri okunamadı; makine bilgisi gösterilmiyor.</p>}
-      {gozHatasi && <p className="tc-atolye-hata">Göz kalemleri okunamadı; depo bilgisi gösterilmiyor.</p>}
+      {!stok.okur && <p className="tc-atolye-ipucu">Rafta ne olduğu Stok'tan gelir; görmek için stok görme yetkisi gerekir.</p>}
+      {stok.hata && <p className="tc-atolye-hata">Stok'un raf bilgisi okunamadı; depo bilgisi eksik olabilir.</p>}
       <Tablo
         etiket="Parçalar ve malzemeler"
         sutunlar={sutunlar}
         satirlar={suzulmus}
         satirAnahtari={(r) => r.anahtar}
         satirSec={(r) => seciliYaz((x) => (x === r.anahtar ? null : r.anahtar))}
-        bosMesaj={arama.trim() === '' ? 'Henüz kalem yok: göze kalem koyun, görünüm ekleyin ya da üretim emri açın.' : 'Eşleşen kalem yok.'}
+        bosMesaj={arama.trim() === '' ? 'Henüz kalem yok: rafta stok, kalem görünümü ya da üretim emri olunca burada görünür.' : 'Eşleşen kalem yok.'}
       />
       {s && (
         <section className="tc-atolye-parca-ayrinti" aria-label={`${s.kod} ayrıntısı`}>
@@ -133,12 +145,17 @@ export function ParcaListesi({ gozKalemleri, gorunumler, emirler, emirHatasi, go
           <div className="tc-atolye-parca-bloklar">
             <section aria-label="Depoda">
               <h4>Depoda</h4>
-              {gozHatasi ? <p className="tc-atolye-ipucu">Bilinmiyor (göz kalemleri okunamadı).</p> : s.gozler.length === 0 ? <p className="tc-atolye-ipucu">Hiçbir gözde değil.</p> : (
+              {s.gozler.length === 0 ? (
+                <p className="tc-atolye-ipucu">
+                  {!stok.okur ? 'Bilinmiyor (stok görme yetkisi gerekir).' : stok.hata ? 'Bilinmiyor (Stok okunamadı).' : stok.okunuyor ? 'Okunuyor…'
+                    : tekBolum ? 'Bu bölümün raflarında stoğu yok.' : 'Haritadaki raflarda stoğu yok.'}
+                </p>
+              ) : (
                 <ul className="tc-atolye-liste">
                   {s.gozler.map((g) => (
-                    <li key={g.id}>
+                    <li key={g.adres + String(g.rafId)}>
                       <span className="mono">{g.adres}</span>
-                      <span>%{g.doluluk}</span>
+                      <span>{g.miktar}</span>
                       <Dugme simge="box" onClick={() => gozeGit(g)}>Rafta göster</Dugme>
                     </li>
                   ))}

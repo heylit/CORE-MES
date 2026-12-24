@@ -450,6 +450,9 @@ async function yetkinlikIstasyonlari(db: Db, liste: readonly { id: number; aktif
 
 export interface BasladigiGun { araliklar: TakvimAraligi[]; molalar: TakvimAraligi[]; bitis: string | null }
 interface TakvimHesabi { takvim: KaynakTakvimi; basladigiGunler: BasladigiGun[] }
+// Girdisi aynı kaynakların paylaştığı kısım; aynı nesne birden çok kaynağın cevabındadır, okuyan değiştirmez.
+interface OrtakGunler extends Pick<KaynakTakvimi, 'gunler' | 'araliklar'> { basladigiGunler: BasladigiGun[] }
+interface OrtakHesap { ortakDakikalar: readonly number[]; kur: (anlar: readonly string[]) => OrtakGunler }
 
 // basladigiGunSayisi: ilk kaç günün, o gün başlayan vardiyalarının net aralıkları ve bitişi de çevrilsin (günlük mesai ve Arkon gün kaydı
 // ister; ek dönüşüm ötekilere yüklenmez).
@@ -504,10 +507,15 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
   // Aralığın herhangi bir gününde tanımlı olması yeter: düzeni sonradan kapatılan merkezin eski günlerinin süresi gizlenmez.
   const tanimliMerkezler = aralikDuzenleri.map((d) => new Set(d.matris.filter((m) => d.vardiyalar.get(m.vardiyaId)?.aktif === true).map((m) => m.isMerkeziId)));
   // Dakikalar bütün kaynaklar için tek sorguda ana çevrilir: önce her kaynağın dakikaları toplanır, sonra sonuç kurulur.
-  const kurulacaklar: { anahtar: string; dakikalar: readonly number[]; kur: (anlar: readonly string[]) => TakvimHesabi }[] = [];
-  // Kişi olmayan kaynağın hesabı yalnız bağından (iş merkezi, istasyon, vardiya) bellidir: aynı istasyonun makineleri ve istasyonun
-  // kendisi aynı takvimi verir, bir kez hesaplanır. Kişide izin ve son gün kişiye özeldir, ortak hesap yoktur.
-  const ortakHesaplar = new Map<string, ReturnType<typeof hesapla>>();
+  const kurulacaklar: { anahtar: string; ortak: OrtakHesap; kur: (gunleri: OrtakGunler) => TakvimHesabi }[] = [];
+  // Hesap yalnız girdisinden bellidir: iş merkezinin haftası, uyan duruş ve fazla mesai, kişide izin ve son gün. Girdisi aynı olan
+  // kaynaklar (tezgâh, istasyon, merkez, kişi) tek hesabı paylaşır; süre kaynak sayısıyla değil farklı düzen sayısıyla büyür.
+  const ortakHesaplar = new Map<string, OrtakHesap>();
+  const merkezHaftalari = aralikDuzenleri.map((d) => {
+    const haftalar = new Map<number, MatrisSatiri[]>();
+    for (const m of d.matris) { const l = haftalar.get(m.isMerkeziId); if (l === undefined) haftalar.set(m.isMerkeziId, [m]); else l.push(m); }
+    return haftalar;
+  });
   for (const k of kaynaklar) {
     const anahtar = takvimAnahtari(k);
     if (sonuc.has(anahtar)) continue;
@@ -516,66 +524,52 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
     const bag = await merkezVeVardiya(k);
     if (bag === null) continue;
     const kisiId = k.tur === 'kisi' ? k.id : null;
-    const ortakAnahtar = kisiId === null ? `${bag.isMerkeziId}:${String(bag.istasyonId)}:${String(bag.vardiyaId)}` : null;
-    let h = ortakAnahtar === null ? undefined : ortakHesaplar.get(ortakAnahtar);
-    if (h === undefined) {
-      h = hesapla(bag, kisiId);
-      if (ortakAnahtar !== null) ortakHesaplar.set(ortakAnahtar, h);
+    const girdi = hesapGirdisi(bag, kisiId);
+    let ortak = ortakHesaplar.get(girdi.imza);
+    if (ortak === undefined) {
+      ortak = hesapla(girdi);
+      ortakHesaplar.set(girdi.imza, ortak);
     }
-    const { izinli, ayrildi, dakikalar, gunluk, gunDakikalari } = h;
-    // Kaynağın anları, bütün kaynakların tek çevirisinden kendi payıyla gelir.
-    const kur = (anlar: readonly string[]): TakvimHesabi => {
-      const cevir = (i: number): TakvimAraligi => ({ baslangic: anlar[2 * i]!, bitis: anlar[2 * i + 1]! });
-      let sira = 2 * dakikalar.length;
-      const basladigiGunler = gunluk.map((g): BasladigiGun => {
-        const al = () => { sira += 2; return { baslangic: anlar[sira - 2]!, bitis: anlar[sira - 1]! }; };
-        const araliklar = g.araliklar.map(al);
-        const molalar = g.molalar.map(al);
-        const bitis = g.son === null ? null : anlar[sira++]!;
-        return { araliklar, molalar, bitis };
-      });
-      const gunHesabi = gunDakikalari();
-      return { basladigiGunler, takvim: {
-        isMerkeziId: bag.isMerkeziId,
-        vardiyaId: bag.vardiyaId,
-        gunler: Array.from({ length: gunSayisi }, (_, i) => {
-          const tarih = tarihEkle(aralik.baslangic, i);
-          const g = gunler.get(tarih);
-          const { dakika, fazlaMesaiDakika } = gunHesabi[i]!;
-          return {
-            tarih, dakika, kapali: g ? { tur: g.tur, ad: g.ad } : null,
-            ...(izinli(tarih) ? { izinli: true } : {}),
-            ...(ayrildi(tarih) ? { ayrildi: true } : {}),
-            ...(fazlaMesaiDakika > 0 ? { fazlaMesaiDakika } : {}),
-          };
-        }),
-        araliklar: dakikalar.map((_, i) => cevir(i)),
-        // VR-26: kişinin çalışma payı; kapasite hesabı tam zamanla çarpar.
-        ...(kisiId !== null ? { yuzde: atamaPayi(kisininAtamalari(atamalar, kisiId)) } : {}),
-        // 2511 a: vardiyası seçilmemiş kişi iş merkezinin bütün vardiyalarını alır (VR-08) ama plan için vardiyası tanımsızdır.
-        vardiyaTanimli: aralikDuzenleri.some((d, i) => tanimliMerkezler[i]!.has(bag.isMerkeziId) && (kisiId === null || d.kisiVardiyasi.has(kisiId))),
-      } };
-    };
-    kurulacaklar.push({ anahtar, dakikalar: h.kaynaginDakikalari, kur });
+    const kur = ({ basladigiGunler, gunler: takvimGunleri, araliklar }: OrtakGunler): TakvimHesabi => ({ basladigiGunler, takvim: {
+      isMerkeziId: bag.isMerkeziId,
+      vardiyaId: bag.vardiyaId,
+      gunler: takvimGunleri,
+      araliklar,
+      // VR-26: kişinin çalışma payı; kapasite hesabı tam zamanla çarpar.
+      ...(kisiId !== null ? { yuzde: atamaPayi(kisininAtamalari(atamalar, kisiId)) } : {}),
+      // 2511 a: vardiyası seçilmemiş kişi iş merkezinin bütün vardiyalarını alır (VR-08) ama plan için vardiyası tanımsızdır.
+      vardiyaTanimli: aralikDuzenleri.some((d, i) => tanimliMerkezler[i]!.has(bag.isMerkeziId) && (kisiId === null || d.kisiVardiyasi.has(kisiId))),
+    } });
+    kurulacaklar.push({ anahtar, ortak, kur });
   }
 
-  // Bir kaynağın (ya da ortak bağın) takvim hesabı, anlara çevrilmeden önce: dakika ekseninde aralıklar ve gün dakikaları.
-  function hesapla(bag: Bag, kisiId: number | null) {
+  // Takvimi belirleyen her şey ve onun imzası: imzası aynı olan iki kaynağın takvimi aynıdır.
+  function hesapGirdisi(bag: Bag, kisiId: number | null) {
     // VR-25: kişi tam gün onaylı izindeyse o gün çalışmaz (vardiya da fazla mesai de); kısmi izin (soru 54) aşağıda düşülür.
     const izinOranlari = kisiId === null ? new Map<string, number>() : izinliler.get(kisiId) ?? new Map<string, number>();
-    const izinli = (tarih: string) => izinOranlari.get(tarih) === 1;
     // VR-29: son çalışma gününden sonra kişinin vardiyası da fazla mesaisi de yoktur (izinli gün gibi 0 dakika, ayrı işaretle).
     const sonGun = kisiId === null ? null : sonGunler.get(kisiId) ?? null;
+    // VR-34: aralıktaki her düzende iş merkezinin haftası ve kişinin vardiyası. İmza hepsini taşır: bugünkü düzeni aynı, geçmişi ayrı iki
+    // kaynak takvimi paylaşmaz.
+    const haftalar = new Map(aralikDuzenleri.map((d, i) => [d, { hafta: merkezHaftalari[i]!.get(bag.isMerkeziId) ?? [], vardiyaId: kisiId === null ? null : d.kisiVardiyasi.get(kisiId) ?? null }]));
+    const uyanMesailer = fazlaMesaiUyanlar(fazlaMesailer, { isMerkeziId: bag.isMerkeziId, istasyonId: bag.istasyonId, kisiId });
+    const uyanDuruslar = kaynagaUyanlar(duruslar, bag.isMerkeziId, bag.istasyonId);
+    const imza = JSON.stringify([[...haftalar.values()].map((x) => [x.hafta.map((m) => [m.gun, m.vardiyaId]), x.vardiyaId]), uyanMesailer.map((f) => f.id), uyanDuruslar.map((d) => d.id), [...izinOranlari], sonGun]);
+    return { bag, izinOranlari, sonGun, haftalar, uyanMesailer, uyanDuruslar, imza };
+  }
+  // Takvim hesabı, anlara çevrilmeden önce: dakika ekseninde aralıklar ve gün dakikaları.
+  function hesapla({ bag, izinOranlari, sonGun, haftalar, uyanMesailer, uyanDuruslar }: ReturnType<typeof hesapGirdisi>) {
+    const izinli = (tarih: string) => izinOranlari.get(tarih) === 1;
     const ayrildi = (tarih: string) => ayrildiMi(sonGun, tarih);
     const calismaz = (tarih: string) => izinli(tarih) || ayrildi(tarih);
-    const uyanMesailer = fazlaMesaiUyanlar(fazlaMesailer, { isMerkeziId: bag.isMerkeziId, istasyonId: bag.istasyonId, kisiId });
     const gununVardiyalariniVer = (tarih: string) => {
       const d = gunDuzenleri.get(tarih)!;
-      return calismaz(tarih) ? [] : gununVardiyalari(tarih, bag.isMerkeziId, d.matris, d.vardiyalar, kapali, kisiId === null ? null : d.kisiVardiyasi.get(kisiId) ?? null);
+      const { hafta, vardiyaId } = haftalar.get(d)!;
+      return calismaz(tarih) ? [] : gununVardiyalari(tarih, bag.isMerkeziId, hafta, d.vardiyalar, kapali, vardiyaId);
     };
     const gununMesaileriniVer = (tarih: string) => (calismaz(tarih) ? [] : uyanMesailer.filter((f) => f.tarih === tarih).map(fazlaMesaiVardiyasi));
     const hepsiniVer = (tarih: string) => [...gununVardiyalariniVer(tarih), ...gununMesaileriniVer(tarih)];
-    const planliDuruslar = kaynagaUyanlar(duruslar, bag.isMerkeziId, bag.istasyonId).flatMap((d) => durusAraliklari(d, aralik.baslangic, gunSayisi));
+    const planliDuruslar = uyanDuruslar.flatMap((d) => durusAraliklari(d, aralik.baslangic, gunSayisi));
     // Soru 54: kısmi izinli saatler duruş gibi çıkar; fazla mesai izinden etkilenmez (izinli kısım yalnız vardiyanın içindedir).
     const kisiIzinleri = [...izinOranlari].filter(([, oran]) => oran < 1).flatMap(([tarih, oran]) =>
       izinliKisim(gununCalismaAraliklari(gunFarki(aralik.baslangic, tarih) - 1, gununVardiyalariniVer(tarih), planliDuruslar), oran));
@@ -586,25 +580,47 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
       const vardiyasi = hepsiniVer(tarihEkle(aralik.baslangic, i));
       return { araliklar: gununCalismaAraliklari(i, vardiyasi, durusDakikalari), molalar: gununMolaAraliklari(i, vardiyasi), son: gununSonDakikasi(i, vardiyasi) };
     });
-    const kaynaginDakikalari = [
+    const ortakDakikalar = [
       ...dakikalar.flatMap((a) => [a.bas, a.bit]),
       ...gunluk.flatMap((g) => [...g.araliklar.flatMap((a) => [a.bas, a.bit]), ...g.molalar.flatMap((a) => [a.bas, a.bit]), ...(g.son === null ? [] : [g.son])]),
     ];
-    let gunHesabi: { dakika: number; fazlaMesaiDakika: number }[] | null = null;
-    const gunDakikalari = () => (gunHesabi ??= Array.from({ length: gunSayisi }, (_, i) => {
-      const tarih = tarihEkle(aralik.baslangic, i);
-      const vardiyasi = gununVardiyalariniVer(tarih);
-      const dakika = gunNetDakikasiEk(i, vardiyasi, gununMesaileriniVer(tarih), durusDakikalari);
-      return { dakika, fazlaMesaiDakika: dakika - gunNetDakikasi(i, vardiyasi, durusDakikalari) };
-    }));
-    return { izinli, ayrildi, dakikalar, gunluk, kaynaginDakikalari, gunDakikalari };
+    const kur = (anlar: readonly string[]): OrtakGunler => {
+      const cevir = (i: number): TakvimAraligi => ({ baslangic: anlar[2 * i]!, bitis: anlar[2 * i + 1]! });
+      let sira = 2 * dakikalar.length;
+      const basladigiGunler = gunluk.map((g): BasladigiGun => {
+        const al = () => { sira += 2; return { baslangic: anlar[sira - 2]!, bitis: anlar[sira - 1]! }; };
+        const araliklar = g.araliklar.map(al);
+        const molalar = g.molalar.map(al);
+        const bitis = g.son === null ? null : anlar[sira++]!;
+        return { araliklar, molalar, bitis };
+      });
+      return {
+        basladigiGunler,
+        araliklar: dakikalar.map((_, i) => cevir(i)),
+        gunler: Array.from({ length: gunSayisi }, (_, i) => {
+          const tarih = tarihEkle(aralik.baslangic, i);
+          const g = gunler.get(tarih);
+          const vardiyasi = gununVardiyalariniVer(tarih);
+          const dakika = gunNetDakikasiEk(i, vardiyasi, gununMesaileriniVer(tarih), durusDakikalari);
+          const fazlaMesaiDakika = dakika - gunNetDakikasi(i, vardiyasi, durusDakikalari);
+          return {
+            tarih, dakika, kapali: g ? { tur: g.tur, ad: g.ad } : null,
+            ...(izinli(tarih) ? { izinli: true } : {}),
+            ...(ayrildi(tarih) ? { ayrildi: true } : {}),
+            ...(fazlaMesaiDakika > 0 ? { fazlaMesaiDakika } : {}),
+          };
+        }),
+      };
+    };
+    return { ortakDakikalar, kur };
   }
 
-  // Aynı dakika aynı ana çevrilir: veritabanına her dakika bir kez gider, kaynaklar kendi sıralarıyla geri alır.
-  const tekDakikalar = [...new Set(kurulacaklar.flatMap((k) => k.dakikalar))];
+  // Aynı dakika aynı ana çevrilir: veritabanına her dakika bir kez gider, hesaplar kendi sıralarıyla geri alır.
+  const tekDakikalar = [...new Set([...ortakHesaplar.values()].flatMap((h) => h.ortakDakikalar))];
   const anlar = new Map(tekDakikalar.map((d, i) => [d, i]));
   const tumAnlar = await s.anlaraCevir(db, aralik.baslangic, tekDakikalar);
-  for (const k of kurulacaklar) sonuc.set(k.anahtar, k.kur(k.dakikalar.map((d) => tumAnlar[anlar.get(d)!]!)));
+  const kurulan = new Map([...ortakHesaplar.values()].map((h) => [h, h.kur(h.ortakDakikalar.map((d) => tumAnlar[anlar.get(d)!]!))]));
+  for (const k of kurulacaklar) sonuc.set(k.anahtar, k.kur(kurulan.get(k.ortak)!));
   return sonuc;
 }
 

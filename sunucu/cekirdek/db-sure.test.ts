@@ -9,7 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { ayarOku, testAyari } from './ayar.ts';
 import type { PgAyari } from './ayar.ts';
-import { mesgulGunlugu, veritabaniAc, vtUlasilamadi } from './db.ts';
+import { BAGLANTI_PAYI, baglantiSiniriniDenetle, mesgulGunlugu, veritabaniAc, vtBaglantiDoldu, vtUlasilamadi } from './db.ts';
 import type { Db, Veritabani } from './db.ts';
 import { uc, uclariKaydet } from './uc.ts';
 import { hataYonetiminiKur } from './uygulama.ts';
@@ -22,7 +22,8 @@ const UST_SINIR = { timeout: 15_000 };
 // elSikis: PostgreSQL açılış el sıkışmasını tamamlar, sonra susar (bağlandıktan sonra kopan ağ).
 // geriAlmaReddi: sorgulara cevap verir, yalnız ROLLBACK'i sunucu hatasıyla reddeder.
 // cevapVerir: her sorguya cevap verir; sus() çağrılınca açık ve yeni bağlantılarda susar (gelen sorguyu yine kaydeder).
-type Kip = 'sessiz' | 'elSikis' | 'geriAlmaReddi' | 'cevapVerir';
+// sinirDolu: açılışta bağlantı sınırı hatası verip kapatır.
+type Kip = 'sessiz' | 'elSikis' | 'geriAlmaReddi' | 'cevapVerir' | 'sinirDolu';
 
 interface SahteSunucu {
   pg: PgAyari;
@@ -44,6 +45,7 @@ function ileti(tur: string, govde: Buffer): Buffer {
 const HAZIR = ileti('Z', Buffer.from('I'));
 const KIMLIK_TAMAM = ileti('R', Buffer.from([0, 0, 0, 0]));
 const TAMAMLANDI = ileti('C', Buffer.from('TAMAM\0'));
+const SINIR_DOLU = ileti('E', Buffer.from('SFATAL\0VFATAL\0C53300\0Msorry, too many clients already\0\0'));
 const SUNUCU_HATASI = ileti('E', Buffer.from('SERROR\0VERROR\0CXX000\0Mreddedildi\0\0'));
 
 async function sahteSunucu(t: TestContext, sure: { baglantiSureMs: number; sorguSureMs: number }, kip: Kip): Promise<SahteSunucu> {
@@ -61,6 +63,7 @@ async function sahteSunucu(t: TestContext, sure: { baglantiSureMs: number; sorgu
     soket.resume();
     if (kip === 'sessiz') return;
     soket.once('data', () => {
+      if (kip === 'sinirDolu') { soket.end(SINIR_DOLU); return; }
       if (sustu) return;
       soket.write(Buffer.concat([KIMLIK_TAMAM, HAZIR]));
       soket.on('data', (parca) => {
@@ -517,4 +520,44 @@ test('sağlam bağlantıda sürücünün attığı hata (bozuk parametre) ulaş�
   assert.equal(vtUlasilamadi(hata), false);
   // Bağlantı sonraki iş için sağlam kalır ya da yenilenir: uç cevap verir.
   assert.deepEqual((await deneme.app.inject(OKU)).json(), { tamam: true });
+});
+
+test('bağlantı sınırı denetimi: gereken izin verileni aşınca tek uyarı, tam yetince uyarı yok; sınır okunamazsa hata atmaz', async () => {
+  const satirlar: Array<{ nesne: object; ileti: string }> = [];
+  const gunluk = { warn: (nesne: object, ileti: string) => { satirlar.push({ nesne, ileti }); } };
+  const izinli = (izin: number): Db => ({ sorgu: async () => [], tek: async <T>() => ({ izin }) as T });
+  await baglantiSiniriniDenetle(izinli(55 + BAGLANTI_PAYI), 55, gunluk);
+  assert.equal(satirlar.length, 0);
+  await baglantiSiniriniDenetle(izinli(54 + BAGLANTI_PAYI), 55, gunluk);
+  assert.deepEqual(satirlar.map((s) => s.nesne), [{ izin: 54 + BAGLANTI_PAYI, havuzToplami: 55, pay: BAGLANTI_PAYI }]);
+  await baglantiSiniriniDenetle({ sorgu: async () => [], tek: async () => { throw new Error('kapalı'); } }, 55, gunluk);
+  assert.match(satirlar[1]?.ileti ?? '', /denetlenemedi/);
+  assert.equal(satirlar.length, 2);
+});
+
+test('bağlantı sınırı denetimi: gerçek sunucuda sınır uygulama kullanıcısıyla okunur', UST_SINIR, async (t) => {
+  const vt = veritabaniAc({ pg: testAyari(ayarOku()).pg });
+  t.after(() => vt.kapat());
+  const satirlar: object[] = [];
+  await baglantiSiniriniDenetle(vt, 1_000_000, { warn: (nesne) => { satirlar.push(nesne); } });
+  assert.equal(satirlar.length, 1);
+  assert.ok('izin' in satirlar[0]! && typeof satirlar[0].izin === 'number' && satirlar[0].izin > 0);
+});
+
+test('PostgreSQL bağlantı sınırı doluyken okuma da yazma da 500 SUNUCU alır (ADR 0004 madde 7); hata ulaşılamama sayılmaz, günlüğe hata düşer', UST_SINIR, async (t) => {
+  const sunucu = await sahteSunucu(t, { baglantiSureMs: 2000, sorguSureMs: 2000 }, 'sinirDolu');
+  const vt = veritabaniAc({ pg: sunucu.pg });
+  t.after(() => vt.kapat());
+  const hata = await vt.sorgu('SELECT 1').then(() => null, (h: unknown) => h);
+  assert.equal(vtBaglantiDoldu(hata), true, String(hata));
+  assert.equal(vtUlasilamadi(hata), false);
+  assert.equal(vtBaglantiDoldu(new Error('too many clients')), false);
+
+  const { app, beklenmeyenSayisi } = denemeUygulamasi(vt);
+  for (const istek of [OKU, YAZ]) {
+    const yanit = await app.inject(istek);
+    assert.equal(yanit.statusCode, 500);
+    assert.equal((yanit.json() as { kod: string }).kod, 'SUNUCU');
+  }
+  assert.equal(beklenmeyenSayisi(), 2);
 });

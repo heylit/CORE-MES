@@ -239,6 +239,40 @@ export function vtDiskDolu(hata: unknown): boolean {
   return hata instanceof pg.DatabaseError && hata.code === '53100';
 }
 
+// Bağlantı sınırı dolu (53300): sunucu, veritabanı ya da rol için izin verilen oturumların hepsi açık. Bağlantı kurulamadığından
+// hiçbir şey yazılmamıştır; oturumlar kapanınca geçer.
+export function vtBaglantiDoldu(hata: unknown): boolean {
+  return hata instanceof pg.DatabaseError && hata.code === '53300';
+}
+
+// Yedek araçları (pg_dump, pg_basebackup), göç ve yönetim araçları havuzların dışında kendi bağlantısını açar.
+export const BAGLANTI_PAYI = 10;
+
+// Sınır dolunca hata yük altında ve rastgele uçlarda görünür; yetmeyeceği açılışta bellidir. Denetim yalnız uyarır.
+export async function baglantiSiniriniDenetle(
+  db: Db, havuzToplami: number, gunluk: { warn(nesne: object, ileti: string): void },
+): Promise<void> {
+  try {
+    const satir = await db.tek<{ izin: number }>(
+      `SELECT least(
+          current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int
+            - coalesce(current_setting('reserved_connections', true), '0')::int,
+          CASE WHEN d.datconnlimit >= 0 THEN d.datconnlimit END,
+          CASE WHEN r.rolconnlimit >= 0 THEN r.rolconnlimit END) AS izin
+         FROM pg_database d CROSS JOIN pg_roles r
+        WHERE d.datname = current_database() AND r.rolname = current_user`,
+    );
+    if (satir === null) throw new Error('Bağlantı sınırı okunamadı');
+    const gereken = havuzToplami + BAGLANTI_PAYI;
+    if (satir.izin < gereken) {
+      gunluk.warn({ izin: satir.izin, havuzToplami, pay: BAGLANTI_PAYI },
+        `PostgreSQL bağlantı sınırı yetmeyebilir: uygulamaya ${String(satir.izin)} bağlantı açık, ${String(gereken)} gerekir. max_connections büyütülmeli ya da TMIV2_PG_HAVUZ küçültülmeli`);
+    }
+  } catch (hata) {
+    gunluk.warn({ err: vtHataIzi(hata) ?? hata }, 'PostgreSQL bağlantı sınırı denetlenemedi');
+  }
+}
+
 const SURE_SINIRI_KODLARI = new Set(['57014', '55P03']);
 
 // Sunucu sorguyu süre sınırıyla kesti mi (ifade süresi ya da kilit bekleme süresi)? Bağlantı sağlamdır.

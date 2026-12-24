@@ -7,8 +7,8 @@ import { geciciHataMi } from './servis.ts';
 // A11: yansıma sınıflaması doğrudan ölçülür. Geçici hata satırı bekliyor tutar (sınırsız deneme); geçici olmayan HATALI_DENEME denemeden sonra "hatali" olur.
 const vtHatasi = (code: string) => Object.assign(new pg.DatabaseError(`sunucu iletisi ${code}`, 0, 'error'), { code });
 
-test('geçici: süre ve kilit aşımı, kilitlenme, serileştirme, bağlantı sınıfı, sunucu hazır değil, ağ hatası, 5xx uygulama hatası', () => {
-  for (const code of ['57014', '55P03', '40P01', '40001', '08006', '57P01']) assert.equal(geciciHataMi(vtHatasi(code)), true, code);
+test('geçici: süre ve kilit aşımı, kilitlenme, serileştirme, bağlantı sınıfı, bağlantı sınırı, sunucu hazır değil, ağ hatası, 5xx uygulama hatası', () => {
+  for (const code of ['57014', '55P03', '40P01', '40001', '08006', '57P01', '53300']) assert.equal(geciciHataMi(vtHatasi(code)), true, code);
   assert.equal(geciciHataMi(Object.assign(new Error('bağlantı reddedildi'), { code: 'ECONNREFUSED' })), true);
   assert.equal(geciciHataMi(mesgul()), true);
 });

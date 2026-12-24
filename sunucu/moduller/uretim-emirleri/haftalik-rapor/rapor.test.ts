@@ -14,6 +14,7 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
+import { planZamaniCozucusuKaydet } from '../servis.ts';
 import { haftalikHedefCozucusuKaydet } from './hedef.ts';
 import { haftalikRapor } from './rapor.ts';
 
@@ -185,6 +186,22 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
     assert.deepEqual(w3.oncekiOzet, { hafta: '2030-W02', tamamlanan: 4, zamaninda: 2 / 3, saglam: 41, hurda: 7, geciken: 0, hedef: null, yapilan: null }, 'önceki hafta aynı sayılarla');
     assert.deepEqual(r.istasyonlar, [{ ad: 'ORN-Torna 1', adim: 4 }, { ad: 'İstasyonsuz adım', adim: 1 }]);
     assert.deepEqual(r.gelecek.map((e) => [e.emirNo, e.termin, e.kalanAdim, e.planBitis, e.risk]), [['HR-9', '2030-01-15', 3, null, false], ['HR-11/1', '2030-01-16', 1, null, false]]);
+
+    // 4924: plan bitişi listedeki canlı plandan; kök, partisiyle birlikte en geç biten adımla ölçülür, bitmiş adım sorulmaz.
+    const partiAdimi = (await sahip.tek<{ id: number }>("SELECT i.id FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE e.emir_no = 'HR-9/1/1'"))!.id;
+    const biten = (await sahip.tek<{ id: number }>("SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'tamam'", [g1]))!.id;
+    const sorulan: number[] = [];
+    planZamaniCozucusuKaydet(async (_db, idler) => {
+      sorulan.push(...idler);
+      return idler.map((isEmriId) => ({ isEmriId, baslangic: t('2030-01-14', 8).toISOString(), bitis: t(isEmriId === partiAdimi ? '2030-01-16' : '2030-01-15', 1).toISOString() }));
+    });
+    try {
+      const p = await vt().vt.tx((db) => haftalikRapor(db, { hafta: '2030-W02' }, t('2030-01-20', 9)));
+      assert.deepEqual(p.gelecek.map((e) => [e.emirNo, e.planBitis, e.risk]), [['HR-9', '2030-01-16', true], ['HR-11/1', '2030-01-15', false]]);
+      assert.equal(sorulan.includes(biten), false);
+    } finally {
+      planZamaniCozucusuKaydet(null);
+    }
   });
   // 2030-W05: Pazartesi 2030-01-28 ... Pazar 2030-02-03. Gecikme satırları 4319 tablosundan; okuyanın kaynak yetkisiyle süzülür (Risk 4318 n1).
   test('gecikenler: hafta sonunda açık olanlar, yalnız okuyanın kaynağından; gecikme günü yalnız geçen haftanın raporunda', async () => {

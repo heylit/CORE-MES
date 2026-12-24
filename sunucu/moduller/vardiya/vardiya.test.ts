@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
@@ -498,6 +499,21 @@ describe('vardiya (gerçek PostgreSQL)', () => {
     }
     assert.equal(toplu.get(`makine:${pasif.id}`)?.gunler[0]?.dakika, 480 - 30);
     assert.equal(toplu.get(`makine:${OLMAYAN_ID}`), null);
+    // Haftası aynı olan yeni merkez, istasyon ve makineler hesabı paylaşır: süre kaynak sayısıyla değil farklı düzen sayısıyla büyür (4864).
+    const yeniMerkez = (await tamam<{ id: number }>(c.yonetici, 'POST', '/is-merkezleri', { kod: 'VR-ES', ad: 'Deneme eş merkez', aciklama: null })).id;
+    await tamam(c.planlama, 'POST', '/vardiya-matrisi/kopyala', { kaynakIsMerkeziId: merkezA, hedefIsMerkeziIdleri: [yeniMerkez] });
+    const esler: { tur: 'makine' | 'istasyon'; id: number }[] = [];
+    for (const n of [1, 2]) {
+      const ist = (await tamam<{ id: number }>(c.yonetici, 'POST', '/istasyonlar', { kod: `VR-ES${n}`, ad: `Deneme eş istasyon ${n}`, isMerkeziId: yeniMerkez })).id;
+      esler.push({ tur: 'istasyon', id: ist }, { tur: 'makine', id: (await tamam<{ id: number }>(c.yonetici, 'POST', '/makineler', { kod: `VR-EM${n}`, ad: `Deneme eş makine ${n}`, istasyonId: ist })).id });
+    }
+    const eslik = await vt().tx((db) => calismaTakvimleri(db, [{ tur: 'is-merkezi', id: merkezA }, ...esler], aralik));
+    const merkezTakvimi = eslik.get(`is-merkezi:${merkezA}`)!;
+    for (const e of esler) {
+      const t = eslik.get(`${e.tur}:${e.id}`)!;
+      assert.equal(t.isMerkeziId, yeniMerkez);
+      assert.ok(t.araliklar === merkezTakvimi.araliklar && t.gunler === merkezTakvimi.gunler, `${e.tur}:${e.id} takvimi yeniden hesaplandı`);
+    }
 
     const sorguSayisi = async (liste: readonly { tur: 'makine' | 'istasyon' | 'is-merkezi' | 'kisi'; id: number }[]): Promise<number> => {
       let n = 0;
@@ -865,6 +881,45 @@ describe('vardiya (gerçek PostgreSQL)', () => {
       assert.match(kisi.araliklar[0]!.bitis, /T11:45:00/);
       assert.equal((await tamam<CalismaTakvimiCevabi>(c.operator, 'GET', `/calisma-takvimi?tur=makine&id=${makineA}&baslangic=${IZIN_GUNU}&bitis=${IZIN_GUNU}`)).takvim!.gunler[0]!.dakika, 450, 'izin makineyi etkilemez');
       for (const im of [merkezA, merkezB]) await tamam(c.planlama, 'POST', '/vardiya-matrisi/degistir', { isMerkeziId: im, gun: 4, vardiyaId: v.id, acik: false });
+    });
+
+    test('4864: ortak hesap yalnız düzeni aynı kaynakta paylaşılır; hafta, kişi vardiyası, duruş, fazla mesai, izin ve son gün takvimi ayırır', async () => {
+      // Yarım gün izin (emp_vr) önceki testtedir. Yazılanlar işlemle geri alınır.
+      const GUNU = '2099-11-05';
+      const v1 = await vardiyaAc(), v2 = await vardiyaAc({ baslangic: '16:00', bitis: '20:00' });
+      const GERI_AL = new Error('deneme geri alındı');
+      const dakikalar: Record<string, number | null | undefined> = {};
+      const farklar: string[] = [];
+      await assert.rejects(vt().tx(async (db) => {
+        const ekle = async (sql: string, p: unknown[]) => (await db.tek<{ id: number }>(`${sql} RETURNING id`, p))!.id;
+        for (const [m, v] of [[merkezA, v1.id], [merkezB, v1.id], [merkezB, v2.id]] as const) await db.sorgu('INSERT INTO vardiya_matrisi (is_merkezi_id, gun, vardiya_id) VALUES ($1, 4, $2)', [m, v]);
+        const istasyon = (kod: string) => ekle('INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ($1, $1, $2)', [kod, merkezA]);
+        const duz = await istasyon('VR-O1'), es = await istasyon('VR-O2'), duruslu = await istasyon('VR-O3'), mesaili = await istasyon('VR-O4');
+        await db.sorgu("INSERT INTO vardiya_planli_durus (baslik, durus_nedeni_id, kapsam, istasyon_id, baslangic, bitis, yazan_id) VALUES ('Bakım', (SELECT min(id) FROM durus_nedeni WHERE kategori = 'planli'), 'istasyon', $1, $2, $3, $4)",
+          [duruslu, `${GUNU}T10:00:00+03:00`, `${GUNU}T11:00:00+03:00`, yoneticiId]);
+        await db.sorgu("INSERT INTO vardiya_fazla_mesai (tarih, baslangic, bitis, kapsam, istasyon_id, yazan_id) VALUES ($1, '18:00', '20:00', 'istasyon', $2, $3)", [GUNU, mesaili, yoneticiId]);
+        const kisi = async (ad: string, aktif: boolean, vardiyaId: number | null) => {
+          const id = await ekle('INSERT INTO kisi (ad, aktif) VALUES ($1, $2)', [ad, aktif]);
+          await db.sorgu('INSERT INTO istasyon_kisi (istasyon_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, CURRENT_DATE - 1, 100)', [istasyonB, id]);
+          if (vardiyaId !== null) await db.sorgu('INSERT INTO vardiya_kisi (kisi_id, vardiya_id) VALUES ($1, $2)', [id, vardiyaId]);
+          return id;
+        };
+        const kaynaklar = {
+          duz: { tur: 'istasyon', id: duz }, es: { tur: 'istasyon', id: es }, duruslu: { tur: 'istasyon', id: duruslu }, mesaili: { tur: 'istasyon', id: mesaili }, baskaHafta: { tur: 'is-merkezi', id: merkezB },
+          kisi: { tur: 'kisi', id: await kisi('Deneme ortak', true, null) }, vardiyali: { tur: 'kisi', id: await kisi('Deneme vardiyalı', true, v2.id) },
+          ayrilan: { tur: 'kisi', id: await kisi('Deneme ayrılan', false, null) }, izinli: { tur: 'kisi', id: kisiler['personel']! },
+        } as const;
+        const aralik = { baslangic: GUNU, bitis: GUNU };
+        const toplu = await calismaTakvimleri(db, Object.values(kaynaklar), aralik);
+        for (const [ad, k] of Object.entries(kaynaklar)) {
+          const anahtar = `${k.tur}:${k.id}`, t = toplu.get(anahtar);
+          dakikalar[ad] = t?.gunler[0]?.dakika;
+          if (!isDeepStrictEqual(t, (await calismaTakvimleri(db, [k], aralik)).get(anahtar))) farklar.push(ad);
+        }
+        throw GERI_AL;
+      }), (e) => e === GERI_AL || assert.fail(e as Error));
+      assert.deepEqual(farklar, [], 'toplu okuma tek okumayla aynıdır');
+      assert.deepEqual(dakikalar, { duz: 480, es: 480, duruslu: 420, mesaili: 600, baskaHafta: 720, kisi: 720, vardiyali: 240, ayrilan: 0, izinli: 360 });
     });
 
     test('VR-27 (karar 140 a): kişi takvimini kendisi, İK, kapsamındaki amir ve planlama görür; başkası 403 alır, kişisiz kaynak açıktır', async () => {

@@ -1,3 +1,4 @@
+import { EmirIptaliBandi } from '../talep/EmirIptali.tsx';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { CURRENCIES, type Currency, type PurchaseRequest, type RequestItem } from '../merkez/tipler.ts';
 import type { TeklifEki } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -408,6 +409,7 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
           )}
         </div>
       )}
+      {baslikli && <EmirIptaliBandi emirler={(r.iptalEmirler ?? []).map((x) => x.emirNo)} siparisVerildi={r.status === 'ordered'} />}
       {r.siparisIptalUyarisi && <p className="sa-tt-uyari" role="alert"><Rozet ton="uyari">Logo</Rozet> {r.siparisIptalUyarisi}</p>}
       {kilit && <KilitliSutunNotu ne="Fiyatlar" yetki={YETKI_ADI.satinAlmaFiyati} />}
       {firmalar.length === 0 && (

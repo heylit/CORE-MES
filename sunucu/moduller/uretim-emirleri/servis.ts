@@ -25,7 +25,7 @@ import {
   bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
   KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, adimIlerlemeleri, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
-  bekletmeBaslatmaIhlali, bekletmeIhlali, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
+  bekletmeBaslatmaIhlali, bekletmeIhlali, ayrilanKol, bitenUrun, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
 import { grupla, ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsimiIhlali, hedefAsimiUyarisi, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, emirBeklemedeMetni, kartsizBaslatmaIhlali, kontrolAdimiMi, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
@@ -335,9 +335,13 @@ async function paralelAlanlari(db: Db, satirlar: readonly EmirSatiri[]): Promise
 export type PlanZamaniCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Promise<{ isEmriId: number; baslangic: string; bitis: string }[]>;
 let planZamani: PlanZamaniCozucusu | null = null;
 export function planZamaniCozucusuKaydet(cozucu: PlanZamaniCozucusu | null): void { planZamani = cozucu; }
-// 4711: iş emrinin canlı plandaki başlangıcı; yerleşimi olmayan iş emri haritada yoktur.
+// 4711, 4924: iş emrinin canlı plandaki başlangıcı ve bitişi; yerleşimi olmayan iş emri haritada yoktur.
+const planZamanlari = async (db: Db, isEmriIdleri: readonly number[]): ReturnType<PlanZamaniCozucusu> =>
+  (planZamani === null || isEmriIdleri.length === 0 ? [] : planZamani(db, isEmriIdleri));
 export const planBaslangiclari = async (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string>> =>
-  new Map((planZamani === null || isEmriIdleri.length === 0 ? [] : await planZamani(db, isEmriIdleri)).map((p) => [p.isEmriId, p.baslangic]));
+  new Map((await planZamanlari(db, isEmriIdleri)).map((p) => [p.isEmriId, p.baslangic]));
+export const planBitisleri = async (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string>> =>
+  new Map((await planZamanlari(db, isEmriIdleri)).map((p) => [p.isEmriId, p.bitis]));
 
 interface ListeEki { planBaslangic: string | null; planBitis: string | null; termin: string | null; musteriTermini: string | null; kapanis: string | null; hataliAdet: number | null }
 
@@ -349,7 +353,7 @@ async function listeEkleri(db: Db, satirlar: readonly EmirSatiri[], adimlar: Rea
   if (idler.length === 0) return sonuc;
   const isEmriEmri = new Map([...adimlar].flatMap(([emirId, l]) => l.map((i) => [i.id, emirId] as const)));
   const plan = new Map<number, { baslangic: string; bitis: string }>();
-  for (const p of planZamani === null || isEmriEmri.size === 0 ? [] : await planZamani(db, [...isEmriEmri.keys()])) {
+  for (const p of await planZamanlari(db, [...isEmriEmri.keys()])) {
     const emirId = isEmriEmri.get(p.isEmriId);
     if (emirId === undefined) continue;
     const o = plan.get(emirId);
@@ -382,10 +386,11 @@ async function izlemeyeCevir(db: Db, satirlar: readonly EmirSatiri[]): Promise<I
   const adimlar = new Map<number, sorgular.IsEmriSatiri[]>();
   for (const i of await sorgular.isEmirleriGetir(db, satirlar.map((s) => s.id))) adimlar.set(i.uretimEmriId, [...(adimlar.get(i.uretimEmriId) ?? []), i]);
   const kapanislar = new Map((await sorgular.kapanisDurumlari(db, satirlar.map((s) => s.id))).map((k) => [k.uretimEmriId, kapanisSonucu(k.durum, k.saglamAdet)]));
-  const birlesmeler = new Map((await sorgular.birlesmeHedefleri(db, satirlar.map((s) => s.id))).map((b) => [b.id, { id: b.hedefId, emirNo: b.hedefNo }]));
+  const birlesmeler = new Map((await sorgular.birlesmeHedefleri(db, satirlar.map((s) => s.id))).map((b) => [b.id, { id: b.hedefId, emirNo: b.hedefNo, hurda: b.hurda, ayrilan: ayrilanKol(b) }]));
   const bekletmeler = await bekletmeHaritasi(db, satirlar);
   const parcaRevizyonlari = await listeParcaRevizyonlari(db, satirlar.filter((s) => s.malzemeNo !== null).map((s) => s.id));
   const ekler = await listeEkleri(db, satirlar, adimlar);
+  const ilerlemeler = await emirlerinIlerlemesi(db, satirlar.filter((s) => s.durum !== 'bitti' && adimlar.has(s.id)));
   return satirlar.map((s) => {
     const { istasyonId, acanId, ...kalan } = s;
     return {
@@ -398,6 +403,7 @@ async function izlemeyeCevir(db: Db, satirlar: readonly EmirSatiri[]): Promise<I
       istasyon: istasyonId === null ? null : adli(adlar.istasyon, istasyonId, 'İstasyon'),
       acan: adli(adlar.kisi, acanId, 'Kişi'),
       canli: canli.get(s.id) ?? null,
+      bitenUrun: bitenUrun(s, canli.get(s.id)?.saglam ?? null, ilerlemeler.get(s.id) ?? null),
       ...(paralel.get(s.id) ?? PARALELSIZ),
       bekletme: bekletmeler.get(s.id) ?? null,
     };
