@@ -189,5 +189,10 @@ describe('kuyruk şablonu önceliği (3639)', () => {
     assert.equal(olayYazimi({ ...gorev, acik: true, kapaliykenYazilmaz: true }), 'tam');
     assert.equal(olayYazimi({ anahtarli: false, acik: false, sinif: 'gorev', onayIstenir: false, kapaliykenYazilmaz: true }), 'tam');
     assert.equal(olayYazimi({ anahtarli: true, acik: false, sinif: 'bilgi', onayIstenir: false }), 'yok');
+    const sonuc = { anahtarli: true, sinif: 'bilgi', onayIstenir: false, onaySonucu: true };
+    assert.equal(olayYazimi({ ...sonuc, acik: false }), 'yalniz-gelenler', 'onay sonucu kapalıyken de Gelenler\'e düşer (5046)');
+    assert.equal(olayYazimi({ ...sonuc, onaySonucu: false, acik: false }), 'yok');
+    assert.equal(olayYazimi({ ...sonuc, acik: true }), 'tam');
+    assert.equal(olayYazimi({ ...sonuc, acik: false, kapaliykenYazilmaz: true }), 'yok');
   });
 });

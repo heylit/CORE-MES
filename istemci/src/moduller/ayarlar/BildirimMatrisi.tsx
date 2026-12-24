@@ -22,7 +22,7 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import { KADEME_AYAR_ANAHTARI, KademeAyarPenceresi, kademeGovdesi, MiniMerdiven, modulAdi } from '../bildirim/disari.ts';
 import { KuralBolumu, useKurallar } from './BildirimKurallari.tsx';
 import { kuralliTurMu } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
-import { BASLATAN_ALMAZ, NE_ZAMAN, ONAY_OLAYLARI, ONAYLAR_SUZGECI } from './bildirim-ne-zaman.ts';
+import { BASLATAN_ALMAZ, KAPALIYKEN_GELENLERE, NE_ZAMAN, ONAY_OLAYLARI, ONAYLAR_SUZGECI } from './bildirim-ne-zaman.ts';
 import './eposta.css';
 
 // 3435-3 a: olay başına bütün kanallar tek tabloda (satır olay, sütun kanal); satıra basınca tek panel, tek Kaydet. Yetki modeli
@@ -441,6 +441,7 @@ export function BildirimMatrisi() {
               {NE_ZAMAN[m.tur] !== undefined && (
                 <span className="tc-matris-alt tc-matris-ne-zaman"><Simge ad="clock" boyut="k" />{NE_ZAMAN[m.tur]}</span>
               )}
+              {acikMi(m) === false && ONAY_OLAYLARI.has(m.tur) && <span className="tc-matris-alt">{KAPALIYKEN_GELENLERE}</span>}
               {km !== null && <span className="tc-matris-alt">{km}</span>}
               {m.kaynak && <MiniMerdiven ayar={m.kaynak} etiket={m.baslik} />}
             </span>
