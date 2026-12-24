@@ -2551,7 +2551,7 @@ export async function adimUretimBilgileri(db: Db, isEmriIdleri: readonly number[
   const emirIdleri = [...new Set(satirlar.map((a) => a.uretimEmriId))];
   const hepsi = await s.isEmirleriGetir(db, emirIdleri);
   const girdiler = await s.adimGirdileriTopluGetir(db, satirlar.map((a) => a.girdiIsEmriId));
-  const tasinanlar = new Map((await s.tasinanGirdileriGetir(db, emirIdleri)).map((t) => [t.uretimEmriId, { malzemeNo: t.malzemeNo, miktar: t.miktar }]));
+  const tasinanlar = await emirlerinTasinanGirdisi(db, emirIdleri);
   const zincirler = await s.emirAdimZincirleriGetir(db, emirIdleri);
   let gkkTipi: number | null | undefined;
   const sonuc = new Map<number, AdimUretimBilgisi>();
@@ -2570,6 +2570,11 @@ export async function adimUretimBilgileri(db: Db, isEmriIdleri: readonly number[
     });
   }
   return sonuc;
+}
+// Emrin taşıdığı girdi (kökün ilk girdisi) ve bir adet için miktarı; girdisi olmayan emir haritada yoktur.
+export async function emirlerinTasinanGirdisi(db: Db, emirIdleri: readonly number[]): Promise<Map<number, { malzemeNo: number; miktar: string }>> {
+  if (emirIdleri.length === 0) return new Map();
+  return new Map((await s.tasinanGirdileriGetir(db, emirIdleri)).map((t) => [t.uretimEmriId, { malzemeNo: t.malzemeNo, miktar: t.miktar }]));
 }
 // emirDugumleri'nin toplu biçimi: emir başına op numarasıyla düğüm haritası; düğümsüz emirde harita boştur.
 export async function emirlerinDugumleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, Map<number, AdimDugumu>>> {

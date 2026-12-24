@@ -32,7 +32,6 @@ export const KAPISIZ = kisi(4, ['sayfa.recete-rota', 'recete-rota.oku', 'recete-
 export async function bolumleriYukle(): Promise<void> {
   await import('./rotalar/index.tsx');
   await import('./kaynaklar/index.tsx');
-  await import('./emirler/index.tsx');
   await import('./sartnameler/index.tsx');
 }
 // Bu dosyayı ithal eden her test dosyası toplama sırasında bu kancayı kendi kök takımına alır.
