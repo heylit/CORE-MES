@@ -18,7 +18,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { BAGLI_METNI, BAGLI_ROZETI, BELIRSIZ_SAYI, KARSILAMA_YOLU_ADLARI, belirsizSayi, bosYap, bugun, girdiMetni, gunEkle, gunSayisi, paraBirimiSecenekleri, sayiGirdisi, sayiHatasi, sifirFiyat, tutarMetni } from './gorunum.ts';
 import { useKalemKlavyesi, useSatirYamasi } from './kalem-klavye.ts';
-import { YAPISTIRMA_IPUCU, useKalemYapistirma } from './kalem-yapistir.ts';
+import { YAPISTIRMA_IPUCU, fiyatHatasi, useKalemYapistirma } from './kalem-yapistir.ts';
 import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemEki } from './KalemEki.tsx';
 import { KartArama } from './KartArama.tsx';
@@ -173,8 +173,8 @@ const dogrula = (yeniSurum: boolean, katsayi: (s: SatirDegeri) => number = () =>
     else if (s.kart === null) hata[`satirlar.${i}.kart`] = 'Malzeme kartı seçin.';
     if (s.miktar.trim() === '') hata[`satirlar.${i}.miktar`] = 'Miktar zorunlu.';
     else { const h = sayiHatasi(s.miktar); if (h !== undefined) hata[`satirlar.${i}.miktar`] = h; }
-    const fiyatHatasi = sayiHatasi(s.birimFiyat);
-    if (fiyatHatasi !== undefined) hata[`satirlar.${i}.birimFiyat`] = fiyatHatasi;
+    const fh = fiyatHatasi(s.birimFiyat, d.paraBirimi);
+    if (fh !== undefined) hata[`satirlar.${i}.birimFiyat`] = fh;
     if (s.takvim.length > 0) {
       const alan = `satirlar.${i}.teslimTakvimi`;
       if (s.takvim.some((t) => t.adet.trim() === '' || t.termin === '')) hata[alan] = 'Her teslim satırına adet ve gün girin ya da satırı silin.';

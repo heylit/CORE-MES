@@ -473,9 +473,28 @@ describe('5044 D4: Excel\'den kalem yapıştırma', () => {
     const yazmalar = kur();
     await acSiparis();
     tablo(kutu(1), 'ORN-A100\tabc\t12 EUR\nORN-A200\t1.250\t');
+    // Kart arkada çözülünce kalem değişir ve alan hataları temizlenir; kaydet ondan sonra basılır.
+    await waitFor(() => expect([1, 2].map((i) => alan(new RegExp(`^Kalem ${String(i)} malzeme adı`)).value)).toEqual(['Ad ORN-A100', 'Ad ORN-A200']));
     fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
-    expect(await screen.findAllByText('Sayı okunamadı; yalnız rakam yazın.')).toHaveLength(2);
-    expect(screen.getByText(/Noktanın binlik mi ondalık mı/)).toBeTruthy();
+    expect(await screen.findAllByText('Sayı okunamadı; yalnız rakam yazın.')).toHaveLength(1);
+    expect(screen.getByText('Fiyat EUR, form TRY; tutarı TRY olarak yazın.')).toBeTruthy();
+    expect(screen.getAllByText(/^Noktanın binlik mi ondalık mı/)).toHaveLength(1);
+    expect(yazmalar).toHaveLength(0);
+  });
+
+  it('T33: İngilizce biçimli tablodaki 1,250 ve 1,250.5 sessizce okunmaz; virgülün ondalık olduğu belliyse sorulmaz', async () => {
+    const oku = (m: string) => (yapistirilanKalemler(m, 'TRY') ?? []).map((k) => [k.miktar, k.fiyat]);
+    expect(oku('A\t1,250\t12\nB\t1,250,000\t145.50')).toEqual([['1.250', '12'], ['1.250.000', '145.50']]);
+    expect(oku('A\t1,250\t145,50\nB\t2\t3')).toEqual([['1,250', '145,50'], ['2', '3']]);
+    expect(oku('A\t1,250\t\nB\t0,125\t')).toEqual([['1,250', ''], ['0,125', '']]);
+    expect(oku('A\t1,250\t1.250,125\n')).toEqual([['1,250', '1.250,125']]);
+    const yazmalar = kur();
+    await acSiparis();
+    tablo(kutu(1), 'ORN-A100\t1,250\t1,250.5\nORN-A200\t3\t');
+    await waitFor(() => expect([1, 2].map((i) => alan(new RegExp(`^Kalem ${String(i)} malzeme adı`)).value)).toEqual(['Ad ORN-A100', 'Ad ORN-A200']));
+    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    expect(await screen.findAllByText(/^Noktanın binlik mi ondalık mı/)).toHaveLength(1);
+    expect(screen.getAllByText(/^Virgülden sonra nokta olmaz/)).toHaveLength(1);
     expect(yazmalar).toHaveLength(0);
   });
 
@@ -506,5 +525,30 @@ describe('5044 D4: Excel\'den kalem yapıştırma', () => {
     await waitFor(() => expect(yazmalar).toHaveLength(1));
     expect(JSON.stringify(yazmalar[0]?.govde)).not.toContain('99');
     expect(yazmalar[0]?.govde.satirlar[0]).toMatchObject({ malzemeNo: 100, miktar: '4' });
+  });
+
+  // Sipariş gövdesi fiyatı yetkiye bakmadan taşır; görmediği fiyatı kaydetmesin diye yapıştırmada hiç alınmaz.
+  it('T34: siparişte de fiyat yetkisi olmayan kişinin yapıştırdığı fiyat gitmez', async () => {
+    const yazmalar = kur({ islemler: YAZAR.filter((x) => x !== 'siparisler.fiyat-oku') });
+    await acSiparis();
+    const musteri = screen.getByRole('combobox', { name: /^Müşteri/ });
+    odakla(musteri); yaz(musteri, 'ORN');
+    fireEvent.click(await screen.findByRole('option', { name: /ORN Musteri/ }));
+    yaz(alan(/^Termin \*$/), '2099-01-15');
+    tablo(kutu(1), 'ORN-A100\t4\t99\nORN-A200\t5\t98');
+    await waitFor(() => expect([1, 2].map((i) => alan(new RegExp(`^Kalem ${String(i)} malzeme adı`)).value)).toEqual(['Ad ORN-A100', 'Ad ORN-A200']));
+    fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
+    await waitFor(() => expect(yazmalar).toHaveLength(1));
+    expect(yazmalar[0]?.govde.satirlar.map((x) => [x['malzemeNo'], x['miktar'], x['birimFiyat']])).toEqual([[100, '4', null], [200, '5', null]]);
+  });
+
+  it('T32: RFQ\'da da yapıştırılan satırlar kalem olur', async () => {
+    kur();
+    ac('/siparisler/rfq/yeni');
+    await screen.findByRole('combobox', { name: /^Kalem 1 malzeme kodu/ });
+    tablo(kutu(1), 'ORN-A100\t5\nORN-KILO\t2,5');
+    await waitFor(() => expect([1, 2].map((i) => alan(new RegExp(`^Kalem ${String(i)} tanım`)).value)).toEqual(['Ad ORN-A100', 'Ad ORN-KILO']));
+    expect([1, 2].map((i) => alan(new RegExp(`^Kalem ${String(i)} miktar`)).value)).toEqual(['5', '2,5']);
+    expect(kalemSayisi()).toBe(2);
   });
 });

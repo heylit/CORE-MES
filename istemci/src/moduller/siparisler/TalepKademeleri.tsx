@@ -13,7 +13,7 @@ import { CubukHatasi, GonderimHatasi } from './GonderimHatasi.tsx';
 import { bosYap, girdiMetni, miktarMetni, paraBirimiSecenekleri, paraMetni, sayiGirdisi, sayiHatasi, tutarMetni } from './gorunum.ts';
 import { useKalemKlavyesi, useSatirYamasi } from './kalem-klavye.ts';
 import { KalemEki } from './KalemEki.tsx';
-import { YAPISTIRMA_IPUCU, useKalemYapistirma } from './kalem-yapistir.ts';
+import { YAPISTIRMA_IPUCU, fiyatHatasi, useKalemYapistirma } from './kalem-yapistir.ts';
 import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { type SecilenKart } from './MalzemeSecici.tsx';
@@ -163,8 +163,8 @@ function dogrula(d: Degerler, fiyatli: boolean, odemeListeleri: OdemeListeleri |
     if (s.miktar.trim() === '') hata[`satirlar.${i}.miktar`] = 'Miktar zorunlu.';
     else { const h = sayiHatasi(s.miktar); if (h !== undefined) hata[`satirlar.${i}.miktar`] = h; }
     if (s.yerlilik.trim() !== '' && !yerlilikGecerli(sayiGirdisi(s.yerlilik))) hata[`satirlar.${i}.yerlilikOrani`] = YERLILIK_HATASI;
-    const fiyatHatasi = fiyatli ? sayiHatasi(s.birimFiyat) : undefined;
-    if (fiyatHatasi !== undefined) hata[`satirlar.${i}.birimFiyat`] = fiyatHatasi;
+    const fh = fiyatli ? fiyatHatasi(s.birimFiyat, d.paraBirimi) : undefined;
+    if (fh !== undefined) hata[`satirlar.${i}.birimFiyat`] = fh;
   });
   return hata;
 }
