@@ -1,9 +1,11 @@
+import { saatFarkli, yerFarki, type YerFarkiTuru } from '#paylasilan/plan-farki.ts';
 import type { CanliyaAlmaGecmisiCevabi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { TabanVeCanliCevabi } from '#paylasilan/sozlesme/planlama.ts';
-import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
-import type { PlanlamaCalismasi, PlanVerisi } from '../../tipler.ts';
+import { TESIS_SAAT_DILIMI, tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
+import { siparisRotasi, type PlanlamaCalismasi, type PlanVerisi } from '../../tipler.ts';
 import { acikSaat, elleSayilari, saatOku, tabanMs, zamanTanisiYazisi, type Derleme, type FailNedeni, type OkunanPlan, type PlanIslemi } from '../kurallar.ts';
 import { emirKuyrugu, isAdi, type EmirNo } from '../../ortak/emir-no.ts';
+import { vardiyaSaati } from '../../tezgah-takvimi.ts';
 import { ufukGunu } from '../../ufuk-olcegi.ts';
 import { gunBaslayanlar, gunDonuk, gunNumarasi } from '../cizelge/kurallar.ts';
 
@@ -477,7 +479,8 @@ export function paKontrol(s: SunucuSenaryosu, canli: Gostergeler | null, canliSu
 // Plan farkı (paFark): senaryonun ve canlının yerleşimleri (GET /plan?taslak=, GET /plan) iş emri kimliğiyle karşılaştırılır. Kaynağı değişen
 // "tezgâh", saati çeyrek saatten çok kayan "saat", canlıda yerleşmemiş olan "yeni"dir. Bitişi değişen emirler en çok değişenden.
 export interface EmirFarki { emirNo: string; once: string | null; sonra: string | null; d: number; teslim: string | null; T0: number | null; T1: number | null }
-export interface PlanFarki { tasinan: number; tezgah: number; saat: number; yeni: number; tez: Record<string, number>; sip: EmirFarki[]; baslamis: number; sabit: number }
+// tasinan: tezgah, sira ve saat toplamı (yalnız saati kayan dahil).
+export interface PlanFarki { tasinan: number; tezgah: number; sira: number; saat: number; yeni: number; tez: Record<string, number>; sip: EmirFarki[]; baslamis: number; sabit: number }
 const SAAT = 3_600_000;
 const ms = (z: string | null | undefined): number | null => { if (!z) return null; const t = Date.parse(z); return Number.isNaN(t) ? null : t; };
 // Termin günün sonudur [VARSAYIM: eski sayfada due saat ekseninde; sunucu teslimi tarih verir].
@@ -489,16 +492,34 @@ export const kaynakAdi = (p: PlanCevabi, k: { tur: string; id: number }): string
   const x = p.kaynaklar.find((y) => y.tur === k.tur && y.id === k.id);
   return x ? x.kod ?? x.ad : `${k.tur === 'kisi' ? 'Kişi' : 'Makine'} ${k.id}`;
 };
-export function planFarki(a: PlanCevabi, b: PlanCevabi | null): PlanFarki {
-  const f: PlanFarki = { tasinan: 0, tezgah: 0, saat: 0, yeni: 0, tez: {}, sip: [], baslamis: 0, sabit: 0 };
-  const bo = new Map((b?.yerlesimler ?? []).map((y) => [y.isEmriId, y]));
+// İki planda da olan ya da yeni gelen işlerin farkı, iş emri kimliğiyle; farkı olmayan iş yoktur. Kural sunucunun canlı farkıyla ortaktır
+// (4949): iki ekran aynı plana aynı sayıyı verir. Elle kilitli iş tam saatinde kalır, onda dakikası aranır. simdi: canlıyla karşılaştırmada
+// şimdi (geçmişteki saat fark sayılmaz); iki eski sürüm karşılaştırılırken 0.
+export function isFarklari(a: PlanCevabi, b: PlanCevabi | null, simdi: number): Map<number, YerFarkiTuru | 'saat'> {
+  type Yerlesim = PlanCevabi['yerlesimler'][number];
+  const parcalari = (y: Yerlesim) => (y.parcalar !== undefined && y.parcalar.length > 0 ? y.parcalar : [y]).map((p) => ({ kaynak: `${p.kaynak.tur}:${String(p.kaynak.id)}`, an: Date.parse(p.baslangic) }));
+  const eski = new Map((b?.yerlesimler ?? []).map((y) => [y.isEmriId, y]));
+  const isler = a.yerlesimler.flatMap((y) => parcalari(y).map((p, n) => ({ ...p, id: y.isEmriId, kimlik: `${String(y.isEmriId)}~${String(n)}`, anahtar: String(y.isEmriId) })));
+  const f = new Map<number, YerFarkiTuru | 'saat'>();
+  for (const { is, tur } of yerFarki(isler, new Map([...eski.values()].map((y) => [String(y.isEmriId), parcalari(y)])))) if (f.get(is.id) !== 'tezgah') f.set(is.id, tur);
+  for (const y of a.yerlesimler) {
+    const e = eski.get(y.isEmriId);
+    if (e !== undefined && !f.has(y.isEmriId) && saatFarkli(Date.parse(e.baslangic), Date.parse(y.baslangic), simdi, y.kilitli)) f.set(y.isEmriId, 'saat');
+  }
+  return f;
+}
+export function planFarki(a: PlanCevabi, b: PlanCevabi | null, simdi = 0): PlanFarki {
+  const f: PlanFarki = { tasinan: 0, tezgah: 0, sira: 0, saat: 0, yeni: 0, tez: {}, sip: [], baslamis: 0, sabit: 0 };
+  const bo = new Map((b?.yerlesimler ?? []).map((y) => [y.isEmriId, y])), farklar = isFarklari(a, b, simdi);
   for (const r of a.yerlesimler) {
     const e = bo.get(r.isEmriId); const m = kaynakAdi(a, r.kaynak);
-    if (!e) { f.yeni++; f.tez[m] = (f.tez[m] ?? 0) + 1; continue; }
+    const tur = farklar.get(r.isEmriId);
+    if (tur !== undefined) { f[tur]++; f.tez[m] = (f.tez[m] ?? 0) + 1; }
+    if (!e) continue;
+    if (tur !== undefined) f.tasinan++;
     const yerDegisti = e.kaynak.tur !== r.kaynak.tur || e.kaynak.id !== r.kaynak.id;
     const kayma = Math.abs((ms(e.baslangic) ?? 0) - (ms(r.baslangic) ?? 0)) / SAAT > 0.25;
-    if (yerDegisti) f.tezgah++; else if (kayma) f.saat++; else continue;
-    f.tasinan++; f.tez[m] = (f.tez[m] ?? 0) + 1;
+    if (!yerDegisti && !kayma) continue;
     if (e.durum === 'basladi' || e.durum === 'bitti') f.baslamis++;
     if (e.kilitli || e.dondurulmus) f.sabit++;
   }
@@ -544,19 +565,12 @@ export const paRedVar = (K: KontrolMaddesi[]): boolean => K.some((k) => k[0] ===
 // 7 günlük dilim, bütçe çalışmanın mesaiHafta'sı (yoksa 8). Senaryonunki sunucunun ekMesai'sinden. Bütçe 0 her yerde sınırsızdır (525 3 a).
 export const MESAI_HAFTA = 8;
 export interface EkMesaiOzeti { saat: number; butce: number; asildi: boolean }
-const saatDakika = (x: unknown): number => { const [h, m] = String(x).split(':').map(Number); return (h || 0) + (m || 0) / 60; };
-export function vardiyaSaati(D: PlanVerisi, id: string): number {
-  const v = (D.vardiyalar ?? []).find((x) => String(x.id) === id);
-  if (!v) return 0;
-  const h = saatDakika(v.bit) - saatDakika(v.bas);
-  return h <= 0 ? h + 24 : h;
-}
 export function calismaEkMesai(c: PlanlamaCalismasi): EkMesaiOzeti {
   const b = Number(c.param.mesaiHafta ?? MESAI_HAFTA); const butce = Number.isFinite(b) ? b : 0;
   const hafta: Record<number, number> = {}; let saat = 0;
   for (const e of c.ekMesai) {
     const gun = Number(e.gun); if (!Number.isFinite(gun)) continue;
-    const h = vardiyaSaati(c.D, String(e.vardiya)); saat += h;
+    const h = vardiyaSaati(c.D, String(e.vardiya), gun); saat += h;
     const k = Math.floor(gun / 7); hafta[k] = (hafta[k] ?? 0) + h;
   }
   return { saat, butce, asildi: butce > 0 && Object.values(hafta).some((h) => h > butce + 1e-9) };
@@ -636,7 +650,7 @@ export function paCalismaKontrol(guncel: boolean, yerlesmeyen: number, farkli: b
 export function zamanYaz(z: string | null | undefined): string {
   if (!z) return '—';
   const d = new Date(z);
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: TESIS_SAAT_DILIMI }).replace('/', '.');
 }
 export function saatFarki(a: string | null, b: string | null): number | null {
   if (!a || !b) return null;
@@ -734,7 +748,7 @@ export function pgGercekBitis(c: PlanlamaCalismasi, p: OkunanPlan, j: string): G
 function standart(c: PlanlamaCalismasi, cx: Derleme, id: string, m: string): { su: number; cyc: number } | null {
   const o = cx.byId[id]; const j = cx.jobs[o?.job ?? '']; if (!o || !j) return null;
   const sp = c.D.siparisler.find((x) => x.id === j.id); const u = c.D.urunler.find((x) => x.id === sp?.urun);
-  const k = id.slice(j.id.length + 1); const a = u?.rota?.find((x) => String(x.k) === k);
+  const k = id.slice(j.id.length + 1); const a = siparisRotasi(sp, u).find((x) => String(x.k) === k);
   const tz2 = a?.tezgahlar ?? []; const t = tz2.find((x) => x.id === m) ?? tz2[0]; if (!t) return null;
   const mm = c.D.tezgahlar.find((x) => x.id === t.id) as { verim?: unknown; arizaGun?: unknown; onarimSaat?: unknown } | undefined;
   const verim = Number(mm?.verim) || 1; const x = cx.g.sapma[id] ?? 1;

@@ -84,13 +84,14 @@ export function IsMerkeziSuzgeci({ deger, degistir }: { deger: string; degistir:
 }
 
 // İstasyon seçimi (StationSelect): iş merkezine göre gruplu, tanımsız kayıtlı değer de görünür.
-export function IstasyonSecimi({ deger, degistir, etiket = 'İstasyon', hepsi = false }: { deger: string; degistir: (v: string) => void; etiket?: string; hepsi?: boolean }) {
+// alan: formda öteki alanlarla aynı kutu.
+export function IstasyonSecimi({ deger, degistir, etiket = 'İstasyon', hepsi = false, alan = false }: { deger: string; degistir: (v: string) => void; etiket?: string; hepsi?: boolean; alan?: boolean }) {
   const { ayarlar } = useArkon();
   const liste = istasyonListesi(ayarlar.tesis, hepsi);
   const wcs = ayarlar.tesis.wcs.filter((w) => liste.some((m) => m.wc === w.id));
   const serbest = liste.filter((m) => !ayarlar.tesis.wcs.some((w) => w.id === m.wc));
   return (
-    <select className="tc-ay3-secim" aria-label={etiket} value={deger || ''} onChange={(o) => degistir(o.target.value)}>
+    <select className={alan ? 'tc-alan-kutu' : 'tc-ay3-secim'} aria-label={etiket} required={alan} value={deger || ''} onChange={(o) => degistir(o.target.value)}>
       {!liste.some((m) => m.id === deger) && <option value={deger || ''}>{deger ? `${deger} · tanımsız istasyon` : 'İstasyon seç'}</option>}
       {wcs.map((w) => (
         <optgroup key={w.id} label={w.name}>
@@ -175,4 +176,13 @@ export function useTvModu(): [boolean, () => void] {
     else if (!ac && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
   };
   return [tv, tvDegistir];
+}
+
+export function VardiyaTanimsiz() {
+  return (
+    <div className="tc-ay3-ozet-kutu" role="status">
+      <span className="tc-ay3-uyari"><Simge ad="alert" /> Vardiya tanımsız</span>
+      <small>Aktif vardiya tanımlanmadığı için OEE ve vardiya süresi gösterilmiyor. Yönetici Ayarlar › Vardiyalar&apos;dan tanımlar.</small>
+    </div>
+  );
 }

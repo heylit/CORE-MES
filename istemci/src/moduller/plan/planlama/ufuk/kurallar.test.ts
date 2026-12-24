@@ -5,8 +5,8 @@ import { calismaOku } from '../durum.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import {
   DEGER_VARSAYILAN_TL, bedelsizGruplar, darbogazlar, geriIsGunu, geriZamanla, grupSaatTL, gunAyHafta, gunAyYil, mesaiSaatTL, mesaiSiraKaynagi, mesaiTLKaynagi, SIRA_KATSAYI, pencereSaati, planUretimi, saatOku, simdiOku,
-  talepHizi, tezgahPencereleri, ufukMalzemesi, ufukTakvimi, ufukVerisi, urunAileleri, yatirimTL, yillikAyarOku, yillikAyarYaz, yillikDonemler,
-  yillikHedefKur, yillikModel, yillikOzet, yillikSonuc, yillikTalep, yillikVeri, zamanKur, type CozumCevabi, type Zaman,
+  gunlukSaatler, talepHizi, tezgahPencereleri, ufukMalzemesi, ufukTakvimi, ufukVerisi, urunAileleri, yatirimTL, yillikAyarOku, yillikAyarYaz, yillikDonemler,
+  yillikHedefKur, yukKademesi, yillikModel, yillikOzet, yillikSonuc, yillikTalep, yillikVeri, zamanKur, type CozumCevabi, type Zaman,
 } from './kurallar.ts';
 import { ufukKur } from '../ufuk-olcegi.ts';
 
@@ -84,21 +84,20 @@ describe('zaman ve takvim', () => {
 
   it('açık pencereler motorla aynı kuralda: mola düşer, tatil kapalı, ek mesai eklenir, arıza düşer, ışıksız tezgâh bütün gün', () => {
     const c = calisma();
-    const W = tezgahPencereleri(c, zaman(c));
+    const W = tezgahPencereleri(c);
     expect(pencereSaati(W.T1 ?? [], 0, 63 * 24)).toBe(45 * 7.5);
     const t = calisma({ tatiller: ['2026-10-06'] });
-    expect(pencereSaati(tezgahPencereleri(t, zaman(t)).T1 ?? [], 0, 24 * 7)).toBe(4 * 7.5);
+    expect(pencereSaati(tezgahPencereleri(t).T1 ?? [], 0, 24 * 7)).toBe(4 * 7.5);
     const e = calisma({}, { ekMesai: [{ m: 'T1', gun: 5, vardiya: 'V1' }], down: [{ m: 'T1', from: 8, to: 10 }] });
-    expect(pencereSaati(tezgahPencereleri(e, zaman(e)).T1 ?? [], 0, 24 * 7)).toBe(6 * 7.5 - 2);
+    expect(pencereSaati(tezgahPencereleri(e).T1 ?? [], 0, 24 * 7)).toBe(6 * 7.5 - 2);
     const i = calisma({ tezgahlar: [{ id: 'T1', grup: 'torna', isiksiz: true }] });
-    expect(pencereSaati(tezgahPencereleri(i, zaman(i)).T1 ?? [], 0, 24 * 7)).toBe(5 * 24);
+    expect(pencereSaati(tezgahPencereleri(i).T1 ?? [], 0, 24 * 7)).toBe(5 * 24);
   });
 
-  it('ufuk takvimi molasız vardiya süresi; geriye iş günü tatil ve hafta sonunu atlar', () => {
+  it('günün açık saati mola düşülerek; geriye iş günü tatil ve hafta sonunu atlar', () => {
     const c = calisma();
-    const cal = ufukTakvimi(c.D, zaman(c));
-    expect(cal.tezSaat({ id: 'T1' }, 0)).toBe(8);
-    expect(cal.tezSaat({ id: 'T1' }, 5)).toBe(0);
+    const cal = ufukTakvimi(c);
+    expect(gunlukSaatler(tezgahPencereleri(c, 7).T1 ?? [], 7)).toEqual([7.5, 7.5, 7.5, 7.5, 7.5, 0, 0]);
     // Pazartesi (gün 7) 00:00'dan bir iş günü geri: cuma (gün 4) 00:00.
     expect(geriIsGunu(cal, 7 * 24, 1)).toBe(4 * 24);
     expect(geriIsGunu(cal, 7 * 24, 0.5)).toBe(4 * 24 + 12);
@@ -151,10 +150,19 @@ describe('yıllık plan', () => {
     const k = calisma({ personel: [{ id: 'P1', vardiya: 'V1', gruplar: ['torna'] }], maliyetSis: { verim: 100 } });
     const vk = yillikVeri(k, z, yillikAyarOku(k.D));
     expect(vk.kapH.torna).toBe(37.5);
-    const az = calisma({ personel: [{ id: 'P1', vardiya: 'V1', gruplar: ['torna', 'freze'] }] });
+    const az = { ...calisma({ personel: [{ id: 'P1', vardiya: 'V1', gruplar: ['torna', 'freze'] }] }), kapali: [] as string[] };
     const va = yillikVeri(az, z, yillikAyarOku(az.D));
     expect(va.sinir.torna).toBe('kisi');
     expect(va.kapH.torna).toBe(8 * 5 / 2);
+    // Personel kısıtı kapalıyken plan kişi sayısıyla sınırlanmaz; yıllık kapasite de tezgâhındır (4950 PL-7).
+    const kapali = { ...az, kapali: ['personel'] };
+    const vp = yillikVeri(kapali, z, yillikAyarOku(kapali.D));
+    expect([vp.sinir.torna, vp.kapH.torna]).toEqual(['tezgah', vp.tezKap.torna]);
+    expect(vp.kapH.torna!).toBeGreaterThan(va.kapH.torna!);
+  });
+
+  it('tam dolu dönem kırmızı değildir; kırmızı yalnız kapasitenin üstünde (4950 PL-7)', () => {
+    expect([0, 50, 80, 95, 100, 100.2, 101].map(yukKademesi)).toEqual([0, 1, 2, 3, 3, 3, 4]);
   });
 
   it('gelir yoksa birim değer eski sayfanın model ağırlığıdır ve işaretlenir', () => {
@@ -331,7 +339,7 @@ describe('ufuk', () => {
     expect(v.fasN).toBe(1);
     const torna = v.sat.find((s) => s.g === 'torna');
     expect(torna?.w[0]?.plan).toBeCloseTo(8);
-    expect(torna?.w[0]?.kap).toBeCloseTo(40 * 0.85);
+    expect(torna?.w[0]?.kap).toBeCloseTo(5 * 7.5 * 0.85);
     expect(v.kaba.map((k) => k.s.id)).toEqual(['S2']);
     expect(v.kaba[0]?.havuz).toBe(true);
     expect(v.kaba[0]?.gec).toBe(0);
@@ -347,8 +355,7 @@ describe('ufuk', () => {
 
   it('geriye zamanlama en hızlı tezgâhta, iş günü olarak; fason adım adımın günü (4381 a), firmanın süresi sayılmaz', () => {
     const c = calisma({ fasoncular: [{ id: 'F1', sureGun: 9, cikisGunleri: ['pzt', 'per'] }] });
-    const z = zaman(c);
-    const cal = ufukTakvimi(c.D, z);
+    const cal = ufukTakvimi(c);
     const fs = { F1: { id: 'F1', sureGun: 9, cikisGunleri: ['pzt', 'per'] } };
     const u = { id: 'U2', rota: [{ k: '10', tezgahlar: [{ id: 'T1', ayar: 60, cevrim: 6 }, { id: 'T2', ayar: 0, cevrim: 12 }] }, { k: '20', fason: 'F1', fasonGun: 3 }] };
     const tezOf = Object.fromEntries(c.D.tezgahlar.map((t) => [t.id, t]));
@@ -373,7 +380,7 @@ describe('ufuk', () => {
     };
     expect(bas(5) - bas(9)).toBe(4 * 24);
     const c = calisma();
-    const cal = ufukTakvimi(c.D, zaman(c));
+    const cal = ufukTakvimi(c);
     const hat = { '~S9.10': { id: '~S9.10', hemen: true, sureGun: 4, cikisGunleri: ['pzt'] } };
     const r = geriZamanla(cal, { id: 'U9', rota: [{ k: '10', fason: '~S9.10' }] }, 10, 14 * 24, 1, {}, hat, {}, 9);
     expect(r.adim[0]?.a).toBe(14 * 24 - 4 * 24);
@@ -382,7 +389,7 @@ describe('ufuk', () => {
   it('malzeme: stok önce, sonra açık sipariş öne çekilir, kalanı yeni alım; en geç talep ihtiyaç − muayene − tedarik', () => {
     const c = calisma({ satinalma: [{ kod: 'M1', miktar: 100, gelis: '2026-10-30', tedarikci: 'TD1' }], tedarikciler: [{ id: 'TD1', ortGecikmeGun: 2 }] });
     const z = zaman(c);
-    const cal = ufukTakvimi(c.D, z);
+    const cal = ufukTakvimi(c);
     const H = Array.from({ length: 8 }, (_, k) => ({ k, a: k * 168, b: k * 168 + 168, ad: '', plan: true }));
     const wOf = (t: number) => Math.min(7, Math.max(0, Math.floor(t / 168)));
     const [m] = ufukMalzemesi(c.D, z, [{ kod: 'M1', t: 200, q: 300, kat: 'plan', j: 'S1' }], 7, false, wOf, H, cal);

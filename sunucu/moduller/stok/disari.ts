@@ -35,6 +35,8 @@ export async function stokMiktarlari(db: Db, malzemeIdler: number[]): Promise<Ma
   const satirlar = await sorgular.stokMiktarlari(db, [...new Set(malzemeIdler)]);
   return new Map(satirlar.map(({ malzemeId, ...m }) => [malzemeId, m]));
 }
+// Bütün konumlardaki toplamı sıfırdan büyük malzemeler; listeyi "stoğu olan önce" sıralayan ekranlar için.
+export const stoguOlanMalzemeler = (db: Db): Promise<number[]> => sorgular.stoguOlanMalzemeler(db);
 
 // 3201: Logo ambarıyla eşli depolarda malzemenin miktarı (malzeme kartının "Logo'da" bölümü karşılaştırır); yetki denetlemez.
 export type { LogoEsliDepoMiktari } from './sorgular.ts';
@@ -103,6 +105,7 @@ export const karantinaDisiKonumlar = (db: Db) => sorgular.karantinaDisiKonumlar(
 export const hareketPartileri = (db: Db, hareketIdler: readonly number[]): Promise<Map<number, number>> => sorgular.hareketPartileri(db, hareketIdler);
 // NCR'nin kapsamadığı red (ör. ilk parça reddi) olan parti NCR kapanışında serbest kalmasın diye: parti -> şu anki redi oluşturan giriş hareketleri.
 export const partilerinRedGirisleri = (db: Db, partiIdler: readonly number[]): Promise<Map<number, number[]>> => sorgular.partilerinRedGirisleri(db, partiIdler);
+export const partilerinSayimdaBulunanRedi = (db: Db, partiIdler: readonly number[]): Promise<{ partiId: number; miktar: string }[]> => sorgular.partilerinSayimdaBulunanRedi(db, partiIdler);
 // Etiket Merkezi: partinin ya da mal kabul belgesinin lot etiketleri (LotEtiketleriCevabi.etiketler biçimi); olmayan kayıt boş dizi.
 export type { LotEtiketi } from '#paylasilan/sozlesme/stok.ts';
 export const lotEtiketleri = (db: Db, a: { partiId: number } | { malKabulId: number }) => servis.lotEtiketleri(db, a);
@@ -124,12 +127,26 @@ export async function istasyonKonumlari(db: Db, istasyonIdler: readonly number[]
 }
 // Üretim emrine sarf olarak çıkan partiler (net: geri alınan düşülür). Parti izi emirden partiye okunur (DEP-25).
 export const emrinPartileri = (db: Db, uretimEmriId: number) => sorgular.emrinPartileri(db, uretimEmriId);
+// Markalama takip listesi: emirlerin üretim lotları ve net sarfın hammadde lotları. Yetki denetlemez.
+type HammaddeLotu = Omit<Awaited<ReturnType<typeof sorgular.emirlerinHammaddeLotlari>>[number], 'emirId'>;
+export async function emirlerinTakipLotlari(db: Db, emirIdler: readonly number[]): Promise<Map<number, { uretim: string[]; hammadde: HammaddeLotu[] }>> {
+  const m = new Map(emirIdler.map((id) => [id, { uretim: [] as string[], hammadde: [] as HammaddeLotu[] }]));
+  for (const x of await sorgular.emirlerinUretimLotNolari(db, emirIdler)) m.get(x.emirId)?.uretim.push(x.lotNo);
+  for (const { emirId, ...x } of await sorgular.emirlerinHammaddeLotlari(db, emirIdler)) m.get(emirId)?.hammadde.push(x);
+  return m;
+}
 // Proje maliyeti: emirlere verilmiş net sarf, emir ve malzeme başına (geri alınan düşülür) ve ilk sarf zamanı (ISO; sarf çıkışı yoksa null). Yetki denetlemez.
 // 335: Logo'ya gidecek emir başına sarf ve üretimden giriş fişinin satırları (malzeme, stok kodu, birim, net miktar; düzeltme düşülmüş).
 // Sarf, emre bağlı üretime sarf ve fire çıkışıdır (elle yollar dahil); hurda, sarfın içindeki fire payıdır (girdi biriminde). Salt okur.
 export type { EmirFisSatiri } from './servis.ts';
 export const emirMalzemeFisleri = (db: Db, emirIdler: readonly number[]) => servis.emirMalzemeFisleri(db, emirIdler);
 export const emirlerinNetSarfi = (db: Db, emirIdler: readonly number[]) => sorgular.emirlerinNetSarfi(db, emirIdler);
+// 5010: emre verilen, planlama gözüyle: net sarf ve elle verilenin bölmede geçen payı. Maliyet emirlerinNetSarfi okur.
+export const emirlereVerilen = (db: Db, emirIdler: readonly number[]) => servis.emirlereVerilen(db, emirIdler);
+// 5023: ihtiyaçtan düşülecek verilen: sarf ile işlenmiş hâlde emre ayrılan; bölünmüş işte ham malzemeyi çeken emre yazılır. Okuma yetkisini
+// çağıran korur.
+export const ihtiyacaVerilen = (db: Db, emirIdler: readonly number[]) => servis.ihtiyacaVerilen(db, emirIdler);
+export const emirdeKullanilan = (db: Db, emirId: number, malzemeId: number) => servis.emirdeKullanilan(db, emirId, malzemeId);
 // 2727-1 (2613-3 a): proje maliyetinin siparişsiz sarfı. emirlerinNetSarfi ile aynı çift ve miktar; tutar geri alınmamış her çıkışın
 // miktarı x çıkış anındaki son alış (TL kuruşlu metin, emirsizCikisTutari ile aynı hesap); çiftte son alışı bilinmeyen çıkış varsa null.
 // ilkZaman (2739-2): çiftin geri alınmamış ilk sarf ya da fire çıkışının anı; yoksa null.
@@ -140,8 +157,8 @@ export const emirSarfSonAlisTutarlari = (db: Db, emirIdler: readonly number[]): 
 export async function emrinRezerveleri(db: Db, emirId: number): Promise<Map<number, string>> {
   return new Map((await sorgular.emrinRezerveToplamlari(db, emirId)).map((r) => [r.malzemeId, r.miktar]));
 }
-// B-2482-8: emrin statü zincirinde duran hammaddesi (ilk adımın çevirmesi, statüden sarf düşülmüş). Malzeme ihtiyacında verilene eklenir:
-// verilen = emirlerinNetSarfi + bu. Okuma yetkisini çağıran korur.
+// B-2482-8: emrin statü zincirinde duran hammaddesi (ilk adımın çevirmesi, statüden sarf düşülmüş). İhtiyaçtan düşülen
+// verilen `ihtiyacaVerilen`dir. Okuma yetkisini çağıran korur.
 export const emirlerinZincirdekiMiktari = (db: Db, emirIdler: readonly number[]) => sorgular.emirlerinZincirdekiMiktari(db, emirIdler);
 // 2547 a (B-2482-12): statüde durup açık hiçbir emre ayrılmamış stok; plan aynı ürün ve OP'nin emrine kullanılabilir sayar. Yalnız
 // kullanılabilir kalite (serbest, şartlı) döner; karar bekleyen ve red plana stok sayılmaz. Okuma yetkisini çağıran korur.
@@ -206,6 +223,21 @@ export async function isEmriTeslimleri(
 export async function partiGirisZamanlari(db: Db, partiIdler: number[]): Promise<Map<number, { lotNo: string; malKabulZamani: string | null }>> {
   if (partiIdler.length === 0) return new Map();
   return new Map((await sorgular.partiGirisZamanlari(db, [...new Set(partiIdler)])).map(({ partiId, ...p }) => [partiId, p]));
+}
+
+// Üretim lotunun partisinin mal kabulle gelen kaynak partileri (akış süresi). Kaynağı olmayan parti haritada yoktur.
+export async function partiKaynaklari(db: Db, partiIdler: number[]): Promise<Map<number, number[]>> {
+  const kaynaklar = new Map<number, number[]>();
+  if (partiIdler.length === 0) return kaynaklar;
+  for (const k of await sorgular.partiKaynaklari(db, [...new Set(partiIdler)])) kaynaklar.set(k.partiId, [...(kaynaklar.get(k.partiId) ?? []), k.kaynakId]);
+  return kaynaklar;
+}
+
+// 4924 D3: elle üretim girişinin hammadde sorusu. Girişten önce çağrılır; dönen okuma, girişin yazdığı çıkışların partisini ayırır.
+export type { EmirHammaddesi } from './sorgular.ts';
+export async function hammaddeGirisiIzle(db: Db): Promise<(uretimEmriId: number, urunId: number) => Promise<sorgular.EmirHammaddesi[]>> {
+  const son = await sorgular.sonHareketId(db);
+  return (uretimEmriId, urunId) => sorgular.emrinHammaddeGirisleri(db, uretimEmriId, urunId, son);
 }
 
 // 3118: partinin tedarikçi parti no, döküm no ve sertifika no'su (Kalite Merkezi GKK formu). Olmayan parti haritada yoktur; yetki denetlemez.
@@ -312,6 +344,7 @@ export const ilkAdimGireni = (db: Db, g: servis.IlkGirenIstegi): ReturnType<type
 export const lotluSayimMi = (db: Db, g: Parameters<typeof servis.lotluSayimMi>[1]): Promise<boolean> => servis.lotluSayimMi(db, g);
 // 4620 D7a: kartsız sayımın lotu (tek aday kendiliğinden; operatörde birden çok aday 400); uretim-emirleri çözücüsü, kablolama bağlar.
 export const sayimLotu = (db: Db, g: servis.SayimLotuIstegi): ReturnType<typeof servis.sayimLotu> => servis.sayimLotu(db, g);
+export const sayimLotuSoyu = (db: Db, g: servis.SayimLotuSoyuIstegi): ReturnType<typeof servis.sayimLotuSoyu> => servis.sayimLotuSoyu(db, g);
 export const sayimEmri = (db: Db, uretimEmriId: number): Promise<servis.SayimEmri> => servis.sayimEmri(db, uretimEmriId);
 // 4620 D8: Kalite Merkezi listesinde hatalı kaydının -K ve doğan lot numarası (salt okunur, tek sorgu).
 // 4694: emir lot akışında mı (Etiket Merkezi: lotu ayrılmamış hatalı kaydı etikette açıkça yazılır).
@@ -706,3 +739,5 @@ export const istasyonlaraYoldaki = (db: Db, istasyonIdleri: readonly number[]): 
   (istasyonIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlaraYoldaki(db, istasyonIdleri));
 export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number[]): Promise<sorgular.IstasyondanCikanTeslim[]> =>
   (emirIdleri.length === 0 ? Promise.resolve([]) : sorgular.istasyonlardanEmirTeslimleri(db, emirIdleri));
+// 4961: üretim girişi tablosunun yazması; seri numarasıyla hurdaya ayrılan parça da bu yoldan yazılır. Uç yetkisini çağıran arar.
+export { uretimGirisiniKaydet, uretimGirisiniKontrolEt } from './servis/uretim-girisi-yaz.ts';

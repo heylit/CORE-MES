@@ -3,6 +3,7 @@ import * as cncKurulum from '../moduller/cnc-kurulum/disari.ts';
 import * as etiketMerkezi from '../moduller/etiket-merkezi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliKaynaklar, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
+import { hataliMarkaHurdalari } from '../moduller/markalama/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
 import { emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, emirRotaKunyeleri as rotaEmirRotaKunyeleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
 import { emirIptalYansit as satinAlmaEmirIptalYansit, emirleKapatilabilirTalepler, emirleTalepleriKapat, emirSiparisSatirlari, talepleriEmirIcinKilitle, emirTedarikDurumlari, emrinAlternatifSiparisleri, fasonSiparisTedarikcileri } from '../moduller/satin-alma/disari.ts';
@@ -41,6 +42,7 @@ export function uretimEmirleriBaglari(): Bag[] {
   return [
     bag('emir açıldı -> stok', uretimEmirleri.emirAcildiDinle, stok.emirAcildiYansit),
     bag('sağlam sayım -> stok', uretimEmirleri.saglamSayimDinle, stok.uretimSayimiYansitUyarili),
+    bag('hatalı markalama hurdası -> üretim emirleri sayım düzeltmesi', uretimEmirleri.hurdaTabaniCozucusuKaydet, hataliMarkaHurdalari),
     bag('hurda sayım -> stok', uretimEmirleri.hurdaSayimDinle, stok.hurdaSayimiYansitUyarili),
     // 4514 b: önceki adımın sayımı değişince sonraki adımın stoğa yansıyanı (sayımsız; takım ömrü dinlemez).
     bag('stok yansıması -> stok', uretimEmirleri.stokYansimasiDinle, stok.uretimSayimiYansitUyarili),
@@ -72,6 +74,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 4620 D7a: kartsız sayımın lotunu stok seçer (sayım satırı ve stok yansıması aynı lot).
     bag('sayım emri lotlu mu -> stok', uretimEmirleri.sayimEmriCozucusuKaydet, stok.sayimEmri),
     bag('sayımın lotu -> stok', uretimEmirleri.sayimLotuCozucusuKaydet, stok.sayimLotu),
+    // Eksi sayım seçilen lotun elindekini aşamaz; lotun soyunu stok bilir (salt okunur).
+    bag('eksi sayımın lot soyu -> stok', uretimEmirleri.lotSoyuCozucusuKaydet, stok.sayimLotuSoyu),
     bag('emir bitti -> stok', uretimEmirleri.emirBittiDinle, stok.emirBittiYansit),
     bag('emir iptal -> stok', uretimEmirleri.emirIptalDinle, stok.emirIptalYansit),
     bag('emir birleşti -> stok', uretimEmirleri.emirBirlestiDinle, stok.emirBirlestiYansit),
@@ -92,7 +96,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     }),
     // 4280 D4: emirde elle alternatif seçimi ve geri alma önce emirdeki kullanımı (net sarf + ayrılan) sorar.
     bag('stok emir kart kullanımı -> emirde alternatif seçimi', uretimEmirleri.ikameKullanimCozucusu, async (db: Db, emirId: number, malzemeNo: number) =>
-      Number((await stok.emirlerinNetSarfi(db, [emirId])).find((x) => x.malzemeId === malzemeNo)?.miktar ?? '0') + Number((await stok.emrinRezerveleri(db, emirId)).get(malzemeNo) ?? '0')),
+      Number(await stok.emirdeKullanilan(db, emirId, malzemeNo)) + Number((await stok.emrinRezerveleri(db, emirId)).get(malzemeNo) ?? '0')),
     // 4280 D6a: emirde alternatif seçiminde PPAP uyarısı (kalite merkezi) ve koşula uymayan alternatif siparişi (satın alma, Risk r5).
     bag('kalite merkezi PPAP durumu -> emirde alternatif seçimi', uretimEmirleri.ppapDurumuCozucusu, kaliteMerkezi.parcaninOnayliPpapDurumu),
     bag('satın alma alternatif siparişleri -> emirde alternatif seçimi', uretimEmirleri.emirAlternatifSiparisleriCozucusu, emrinAlternatifSiparisleri),
@@ -141,6 +145,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('arkon saha ataması -> üretim emirleri başlatma', uretimEmirleri.sahaAtamasiCozucusu, arkon.sahaAtamasiHedefi),
     bag('arkon haftalık hedef -> haftalık rapor', uretimEmirleri.haftalikHedefCozucusu, arkon.haftalikHedef),
     bag('arkon ilk parça isteği -> üretim akışı elle giriş', uretimEmirleri.elleIlkParcaCozucusu, arkon.adimIlkParcaIstegi),
+    bag('stok hammadde girişi -> üretim akışı elle giriş', uretimEmirleri.hammaddeGirisiCozucusu, stok.hammaddeGirisiIzle),
     bag('rota, satın alma ve stok -> sipariş açılışı', (emirBaglari: typeof siparisEmirBaglari) => uretimEmirleri.siparisAcilisiCozuculeriKaydet({
       turunRotasi: rotaSiparisAcilisiRotasi, revizyonunRotasi: rotaRevizyonunRotasi, emreKopyala: rotaEmreKopyala, emirBaglari,
       rezervesiVar: async (db, emirId) => (await stok.emrinRezerveleri(db, emirId)).size > 0,

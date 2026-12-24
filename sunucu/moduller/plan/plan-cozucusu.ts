@@ -5,8 +5,8 @@ import { calismayaMotorAyari } from './motor-ayari-kurallar.ts';
 import { kisiTezgahiCoz } from './girdi/kaynaklar-kurallar.ts';
 import { planAni } from './planlama-kurallar.ts';
 import { hedef, istasyonKisiVardiyasiz, surenOncul, istasyonPasif, makineYok, yetkinKisiYok, NEDEN_OLCULEMEDI, sureBos, yerlesmemeNedeni, zamanNedeni, type YerlesmemeNedeni, type ZamanAdayi } from './planlanamama-kurallar.ts';
-import { cozumGirdisi, type EkAdim, type PlanBenzetimi } from './plan-girdisi.ts';
-import { planCoz, type MotorDurumu, type MotorPlani } from './plan-motoru.ts';
+import { cozumHazirligi, type EkAdim, type PlanBenzetimi } from './plan-girdisi.ts';
+import { hazirlaVeCoz, type MotorDurumu, type MotorPlani } from './plan-motoru.ts';
 import { hesapSuresiMs } from './hesap-suresi.ts';
 import { planCozumKaynagi } from './planlama-servis.ts';
 import { baglantiyiYokla } from './sorgular.ts';
@@ -50,13 +50,13 @@ async function cozumKaynagi(db: Db, istek: PlanMotoruIstegi): Promise<CozumKayna
 
 // 686 a: ek adım alanı plan modülünün isteğine ayrıca girer; çözücü alanı olan ve olmayan isteği aynı okur.
 export async function coz(
-  kaynak: { calisma: unknown; kayit: unknown; kaynak: Parameters<typeof cozumGirdisi>[0]['kaynak'] },
+  kaynak: { calisma: unknown; kayit: unknown; kaynak: Parameters<typeof cozumHazirligi>[0]['kaynak'] },
   istek: PlanMotoruIstegi & { ekAdimlar?: readonly EkAdim[]; sonAn?: number; sureMs?: number } & PlanBenzetimi,
-  cozucu: typeof planCoz = planCoz,
+  cozucu: typeof hazirlaVeCoz = hazirlaVeCoz,
 ): Promise<Awaited<ReturnType<PlanMotoruCozucusu>> & { vardiyasiz: string[]; malzemeBekleyen: string[]; nedenler: Record<string, YerlesmemeNedeni> }> {
   // 1952 iş 2b: paralel bölme yalnız motor önerisindedir ('yeni'); sabit kip kuyruğun tezgâh sırasını korur, pay oraya sığmaz.
   const calisma = istek.kip === 'yeni' ? kaynak.calisma : bolmesiz(kaynak.calisma);
-  const g = cozumGirdisi({
+  const hazirlik = cozumHazirligi({
     ...kaynak,
     calisma,
     kaynak: sanalAdimAdetleriyle(kaynak.kaynak, istek.sanalEmirler),
@@ -76,14 +76,14 @@ export async function coz(
       ...(istek.kapaliGunler ? { kapaliGunler: [...istek.kapaliGunler] } : {}),
     },
   });
+  const { girdi: g, plan } = await cozucu({ hazirlik, kip: istek.kip, olcu: true, ...(istek.sonAn === undefined ? {} : { sonAn: istek.sonAn }) }, istek.sureMs);
   if (g === null) throw cakisma('Sunucu plan motoru planlama sayfasının çalışma kaydı olmadan plan kuramaz. Planlama sayfasını açıp bir kez kaydedin.');
   const yerlesmeyen = [...g.yerlesmeyen];
   const nedenler: Record<string, YerlesmemeNedeni> = Object.fromEntries(g.yerlesmeyen.map((a) => [a, ROTADA_YOK]));
   const vardiyasiz = [...g.vardiyasiz];
   const malzemeBekleyen: string[] = [];
   const kisiYerlesimleri: KisiYerlesimi[] = [];
-  if (g.sira.length === 0) return { yerlesimler: [], yerlesmeyen, vardiyasiz, malzemeBekleyen, nedenler };
-  const plan = await cozucu({ durum: g.st, kip: istek.kip, taban: g.taban, olcu: true, ...(istek.sonAn === undefined ? {} : { sonAn: istek.sonAn }) }, istek.sureMs);
+  if (plan === null) return { yerlesimler: [], yerlesmeyen, vardiyasiz, malzemeBekleyen, nedenler };
   const basarisiz = new Set((plan.fail ?? []).map(String));
   const gelmeyen = new Set(plan.olcu?.gelmeyen ?? []);
   const vardiyasizSuren = new Set((plan.vardiyasizSuren ?? []).filter((id) => !vardiyasiz.includes(g.kimlik[id] ?? '')));
@@ -220,7 +220,7 @@ export function adayNedeni(kaynak: AdayKaynagi | null, anahtar: string): Yerlesm
     machines?: { stationId: string; aktif?: boolean }[]; people?: { id: string; active?: boolean; skills?: string[] }[];
     emirler?: { orders?: { no: string; itemId: string }[] };
   } | null;
-  const ek = (kaynak?.ek ?? null) as { insanliIstasyonlar?: unknown[]; takvim?: { kisiVardiyasi?: Record<string, string> } | null } | null;
+  const ek = (kaynak?.ek ?? null) as { insanliIstasyonlar?: unknown[]; takvim?: { kisiVardiyasi?: Record<string, string>; donemler?: { kisiVardiyasi?: Record<string, string> }[] } | null } | null;
   const ayrac = anahtar.lastIndexOf('|');
   const no = anahtar.slice(0, ayrac), opNo = Number(anahtar.slice(ayrac + 1));
   const emir = d?.emirler?.orders?.find((o) => o.no === no);
@@ -236,9 +236,10 @@ export function adayNedeni(kaynak: AdayKaynagi | null, anahtar: string): Yerlesm
   if (istasyon !== undefined && istasyon.aktif === false && ist !== null) return istasyonPasif(ist);
   const insanli = new Set((ek?.insanliIstasyonlar ?? []).map(String));
   if (insanli.has(adim.stationId)) {
-    const vardiya = ek?.takvim?.kisiVardiyasi ?? {};
+    // 4931: vardiyası ileri dönemde başlayan kişi de adaydır.
+    const vardiyalar = [ek?.takvim, ...(ek?.takvim?.donemler ?? [])].map((y) => y?.kisiVardiyasi ?? {});
     const yetkin = (d?.people ?? []).filter((k) => k.active !== false && (k.skills ?? []).map(String).includes(adim.stationId as string));
-    if (yetkin.some((k) => !!vardiya[k.id])) return null;
+    if (yetkin.some((k) => vardiyalar.some((v) => !!v[k.id]))) return null;
     if (ist === null) return null;
     return yetkin.length === 0 ? yetkinKisiYok(ist) : istasyonKisiVardiyasiz(ist);
   }

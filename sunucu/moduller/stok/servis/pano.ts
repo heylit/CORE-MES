@@ -16,6 +16,7 @@ import { YAPILAN_GORUNUM_ISLERI, binde, bindenMetin, partiEtiketi, stokDegeri, a
 import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
 import { fasonYariParcasi } from './dis-akis.ts';
+import { ihtiyacaVerilen } from './verilen.ts';
 import { siparisSatiriProjeleri } from './giris.ts';
 import { malKabullerinIrsaliyeleri } from './irsaliye.ts';
 import { emirNoDe, emirNoHaritasi, hareketleriCevir } from './ortak.ts';
@@ -102,7 +103,7 @@ async function eksikEmirSayisi(db: Db): Promise<number> {
   const onbellek: TamamlamaOnbellegi = { bakiye: new Map(), ozet: new Map() };
   const ids = (await acikEmirler(db)).map((e) => e.id);
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, ids);
-  const verilenler = await sorgular.emirlerinNetSarfi(db, ids);
+  const verilenler = await ihtiyacaVerilen(db, ids);
   let n = 0;
   for (const id of ids) {
     const satirlar = ihtiyaclar.get(id) ?? null;
@@ -301,6 +302,12 @@ export async function sonPartiler(db: Db, malzemeId: number, sinir: number): Pro
   const partiler = await sorgular.sonPartiler(db, malzemeId, sinir);
   const belgeler = await partiBelgeleri(db, partiler.map((p) => p.partiId));
   return partiler.map((p) => ({ ...p, belgeler: belgeler.get(p.partiId) ?? [] }));
+}
+export async function sonUretilenPartiler(db: Db, malzemeId: number, sinir: number): Promise<SonParti[]> {
+  const partiler = await sorgular.sonUretilenPartiler(db, malzemeId, sinir);
+  const belgeler = await partiBelgeleri(db, partiler.map((p) => p.partiId));
+  const nolar = await emirNoHaritasi(db, partiler.map((p) => p.emirId));
+  return partiler.map(({ emirId, geriAlindi, ...p }) => ({ ...p, belgeler: belgeler.get(p.partiId) ?? [], uretim: { emirId, emirNo: emirNoDe(nolar, emirId), geriAlindi } }));
 }
 // Dosya yalnız o partiye bağlıysa verilir: stok, kendi gösterdiği kaydın belgesini kendi ucundan verir.
 export async function partiBelgeDosyasi(db: Db, partiId: number, belgeId: number): Promise<IkiliCevap> {

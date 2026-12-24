@@ -14,6 +14,7 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
+import { aralikAdetleri } from '../disari.ts';
 import { planZamaniCozucusuKaydet } from '../servis.ts';
 import { haftalikHedefCozucusuKaydet } from './hedef.ts';
 import { haftalikRapor } from './rapor.ts';
@@ -124,9 +125,9 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
           bitti ? e.bitis ?? null : null, durum === 'iptal' ? t('2030-01-08', 9) : null, bitti ? e.saglam ?? 10 : null, e.ust ?? null, e.ust ? 1 : null, e.ustKayit ?? false]))!.id;
     };
     const neden = (await sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('HR-H', 'Deneme hurdası', 950) RETURNING id"))!.id;
-    const hurda = (emirId: number, adet: number) => sahip.sorgu(
-      "INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme) VALUES ($1, $2, $3, 'hurda', $4, $5, $6)",
-      [emirId, yoneticiId, ist, adet, neden, adet < 0]);
+    const hurda = (emirId: number, adet: number, an = t('2030-01-08', 10)) => sahip.sorgu(
+      "INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, zaman) VALUES ($1, $2, $3, 'hurda', $4, $5, $6, $7)",
+      [emirId, yoneticiId, ist, adet, neden, adet < 0, an]);
     const adim = (emirId: number, sira: number, bitis: Date | null, istasyonId: number | null = ist) => sahip.sorgu(
       `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, istasyon_id, durum, baslama, bitis, saglam_adet)
        VALUES ($1, $2, $3, $4, 'Adım', $5, $6, $7, $8, $9)`,
@@ -146,7 +147,7 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
     await emir({ no: 'HR-6', durum: 'planli', teslim: '2030-01-09' });
     // 4391: dağıtım kaydı (üst kayıt) satır olmaz, kapanışta sağlamı 0'dır; partisi rapor köküdür.
     const ana = await emir({ no: 'HR-7', teslim: '2030-01-12', bitis: t('2030-01-12', 9), saglam: 0, ustKayit: true, adet: 0 });
-    // Dağıtımdan önce üst kayıtta sayılan hurda satırsız, bir kez özete (Risk 4391 k2).
+    // Dağıtımdan önce üst kayıtta sayılan hurda satırsız, bir kez haftanın hurdasına (Risk 4391 k2).
     await hurda(ana, 2);
     const parti = await emir({ no: 'HR-7/1', teslim: '2030-01-12', bitis: t('2030-01-11', 9), saglam: 20, ust: ana });
     await hurda(parti, 3);
@@ -181,9 +182,9 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
       ['HR-2', '2030-01-09', 1], ['HR-1', '2030-01-09', 0], ['HR-7/1', '2030-01-11', -1], ['HR-3', '2030-01-13', null],
     ], 'üst kayıt yerine partisi; partinin partisi ayrı sayılmaz; Pazar 23:30 bu hafta, Pazartesi 00:30 sonraki hafta; termin+1 01:00 geç');
     assert.deepEqual(r.tamamlananlar.map((e) => [e.saglam, e.hurda]), [[5, 0], [9, 1], [20, 4], [7, 0]], 'partinin partisinin hurdası partinin satırına');
-    assert.deepEqual(r.ozet, { tamamlanan: 4, zamaninda: 2 / 3, terminiYok: 1, saglam: 41, hurda: 7, bitenAdim: 5, geciken: null, nedensiz: null });
+    assert.deepEqual(r.ozet, { tamamlanan: 4, zamaninda: 2 / 3, terminiYok: 1, saglam: 41, hurda: { hurda: 7, sayilan: 7, oran: 1 }, bitenAdim: 5, geciken: null, nedensiz: null });
     const w3 = await vt().vt.tx((db) => haftalikRapor(db, { hafta: '2030-W03' }, t('2030-01-28', 9), okuyan('arkon.yonetici')));
-    assert.deepEqual(w3.oncekiOzet, { hafta: '2030-W02', tamamlanan: 4, zamaninda: 2 / 3, saglam: 41, hurda: 7, geciken: 0, hedef: null, yapilan: null }, 'önceki hafta aynı sayılarla');
+    assert.deepEqual(w3.oncekiOzet, { hafta: '2030-W02', tamamlanan: 4, zamaninda: 2 / 3, saglam: 41, hurda: { hurda: 7, sayilan: 7, oran: 1 }, geciken: 0, hedef: null, yapilan: null }, 'önceki hafta aynı sayılarla');
     assert.deepEqual(r.istasyonlar, [{ ad: 'ORN-Torna 1', adim: 4 }, { ad: 'İstasyonsuz adım', adim: 1 }]);
     assert.deepEqual(r.gelecek.map((e) => [e.emirNo, e.termin, e.kalanAdim, e.planBitis, e.risk]), [['HR-9', '2030-01-15', 3, null, false], ['HR-11/1', '2030-01-16', 1, null, false]]);
 
@@ -203,6 +204,76 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
       planZamaniCozucusuKaydet(null);
     }
   });
+  // 2030-W10: Pazartesi 2030-03-04 ... Pazar 2030-03-10. Karar 24.12: oran o hafta sayılan bütün hurdadan.
+  test('4924 hurda oranı: süren, iptal ve önce biten emir, üst kayıt ve fason dönüşü girer; hafta sayımın anıyla; deneme, geçmiş aktarımı ve komşu hafta girmez', async () => {
+    const sahip = vt().sahip;
+    const t = (gun: string, saat = 10, dakika = 0) => new Date(tesisGunBasi(gun) + saat * 3_600_000 + dakika * 60_000);
+    const im = (await sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('HO-IM', 'Deneme merkezi 2') RETURNING id"))!.id;
+    const ist = (await sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ('HO-IST', 'ORN-Freze 1', $1, true) RETURNING id", [im]))!.id;
+    const neden = (await sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('HO-H', 'Deneme hurdası 2', 951) RETURNING id"))!.id;
+    const tip = (await sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('HOT', 'Freze', 'TAL') RETURNING id"))!.id;
+    const firma = (await sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (kod, ad, tur, olusturan_id) VALUES ('ORN-HO', 'ORN-Fasoncu', 'tedarikci', $1) RETURNING id", [yoneticiId]))!.id;
+    const kart = (await sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('ho-1', 'mamul', 'HR-', 2, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'ho-1', com: { ad: 'ORN-Mamul 2' } }), yoneticiId]))!.no;
+    const emir = async (no: string, durum: 'basladi' | 'bitti' | 'iptal', e: { ust?: number; ustKayit?: boolean; bitis?: Date } = {}): Promise<number> =>
+      (await sahip.tek<{ id: number }>(
+        `INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, acan_id, istasyon_id, durum, baslama, bitis, iptal, saglam_adet, ust_emir_id, bolunme_sira, ust_kayit, malzeme_no)
+         VALUES ($1, 'ORN-P', 'ORN-Parça', 100, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+        [no, yoneticiId, ist, durum, t('2030-02-20'), durum === 'bitti' ? e.bitis ?? t('2030-02-27') : null, durum === 'iptal' ? t('2030-03-06') : null,
+          durum === 'bitti' ? 10 : null, e.ust ?? null, e.ust === undefined ? null : 1, e.ustKayit ?? false, kart]))!.id;
+    const say = (emirId: number, tur: 'saglam' | 'hurda' | 'red', adet: number, an: Date, kaynak: string | null = null) => sahip.sorgu(
+      `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, zaman, kaynak) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [emirId, yoneticiId, ist, tur, adet, tur === 'hurda' ? neden : null, adet < 0, an, kaynak]);
+    const oran = async (hafta: string) => (await vt().vt.tx((db) => haftalikRapor(db, { hafta }, t('2030-04-20')))).ozet.hurda;
+
+    assert.deepEqual(await oran('2030-W10'), { hurda: 0, sayilan: 0, oran: null }, 'sayım yoksa %0 değil boş');
+    const suren = await emir('HO-1', 'basladi');
+    await say(suren, 'saglam', 12, t('2030-03-04', 0, 0));
+    await say(suren, 'hurda', 3, t('2030-03-10', 23, 59));
+    assert.deepEqual(await oran('2030-W10'), { hurda: 3, sayilan: 15, oran: 0.2 }, 'süren emir; Pazartesi 00:00 ve Pazar 23:59 bu haftanın');
+    await say(suren, 'hurda', 50, t('2030-03-03', 23, 59));
+    await say(suren, 'hurda', 60, t('2030-03-11', 0, 0));
+    await say(suren, 'red', 7, t('2030-03-06'));
+    await say(suren, 'hurda', 70, t('2030-03-06'), 'gecmis');
+    const deneme = await emir('HO-2', 'basladi', { ustKayit: true });
+    await sahip.sorgu("INSERT INTO ayarlar_deneme_isareti (tur, kimlik, isaretleyen_id) VALUES ('uretim_emri', $1, $2)", [String(deneme), yoneticiId]);
+    await say(await emir('HO-2/1', 'basladi', { ust: deneme }), 'hurda', 80, t('2030-03-06'));
+    assert.deepEqual(await oran('2030-W10'), { hurda: 3, sayilan: 15, oran: 0.2 }, 'komşu hafta, kalite reddi, geçmiş aktarımı ve denemenin partisi girmez');
+    const sonraki = await vt().vt.tx((db) => haftalikRapor(db, { hafta: '2030-W11' }, t('2030-04-20'), okuyan('arkon.yonetici')));
+    assert.deepEqual(sonraki.oncekiOzet?.hurda, { hurda: 3, sayilan: 15, oran: 0.2 }, 'ertesi haftanın geçen hafta satırı aynı hesaptır');
+
+    await say(await emir('HO-3', 'iptal'), 'hurda', 1, t('2030-03-06'));
+    await say(await emir('HO-4', 'bitti'), 'hurda', 1, t('2030-03-06'));
+    const ustKayit = await emir('HO-5', 'basladi', { ustKayit: true });
+    await say(ustKayit, 'hurda', 1, t('2030-03-06'));
+    await say(await emir('HO-5/1', 'basladi', { ust: ustKayit }), 'hurda', 1, t('2030-03-06'));
+    assert.deepEqual(await oran('2030-W10'), { hurda: 7, sayilan: 19, oran: 7 / 19 }, 'iptal, geçen hafta biten, üst kayıt ve partisi birer kez');
+
+    const fason = (await sahip.tek<{ id: number }>(
+      `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, durum, baslama) VALUES ($1, 1, 10, $2, 'Fason', 'calisiyor', $3) RETURNING id`,
+      [suren, tip, t('2030-03-01')]))!.id;
+    const fasonHareketi = (yon: 'gidis' | 'donus', adet: number, hurda: number | null, an: Date) => sahip.sorgu(
+      'INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman) VALUES ($1, $2, $3, $4, $5, $6)', [fason, yon, adet, hurda, yoneticiId, an]);
+    await fasonHareketi('gidis', 40, null, t('2030-03-05'));
+    await fasonHareketi('donus', 8, 2, t('2030-03-07'));
+    await fasonHareketi('donus', 9, 9, t('2030-03-12'));
+    await sahip.sorgu('INSERT INTO uretim_emirleri_fason_aktarimi (is_emri_id, hedef_firma_id, saglam_adet, hurda_adet, kisi_id, zaman) VALUES ($1, $2, 10, 1, $3, $4)',
+      [fason, firma, yoneticiId, t('2030-03-08')]);
+    assert.deepEqual(await oran('2030-W10'), { hurda: 10, sayilan: 40, oran: 0.25 }, 'fasondan dönen ve firmadan firmaya aktarılan; gidiş sayım değildir');
+
+    // W12: Pano fason adımını saymaz (kendi sayımı yoktur), haftalık rapor sayar.
+    await say(suren, 'saglam', 10, t('2030-03-19'));
+    await fasonHareketi('donus', 0, 2, t('2030-03-20'));
+    assert.deepEqual(await oran('2030-W12'), { hurda: 2, sayilan: 12, oran: 2 / 12 });
+    const pano = await vt().vt.tx((db) => aralikAdetleri(db, 'istasyon', [ist], t('2030-03-18').toISOString(), t('2030-03-25').toISOString()));
+    assert.deepEqual(pano.get(ist), { saglam: 10, hurda: 0 });
+
+    // W14: yalnız geçmiş haftanın düzeltmesi var.
+    await say(suren, 'hurda', -3, t('2030-04-03'));
+    assert.deepEqual(await oran('2030-W14'), { hurda: -3, sayilan: -3, oran: null }, 'eksi yüzde gösterilmez');
+  });
+
   // 2030-W05: Pazartesi 2030-01-28 ... Pazar 2030-02-03. Gecikme satırları 4319 tablosundan; okuyanın kaynak yetkisiyle süzülür (Risk 4318 n1).
   test('gecikenler: hafta sonunda açık olanlar, yalnız okuyanın kaynağından; gecikme günü yalnız geçen haftanın raporunda', async () => {
     const sahip = vt().sahip;

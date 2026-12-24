@@ -17,7 +17,7 @@ const ac = (merkezli: boolean) => render(
 );
 
 describe('Kuyruk panosu (4705)', () => {
-  it('iş merkezi seçimi yalnız çipi olan Plan Kuyruğu\'nda süzer; operatörün panosunu görünmeden süzmez', () => {
+  it('iş merkezi seçimi yalnız çipi olan İş panosu sekmesinde süzer; operatörün panosunu görünmeden süzmez', () => {
     ac(false);
     expect(screen.getByRole('button', { name: 'İşlerim 1' })).toBeTruthy();
     cleanup();

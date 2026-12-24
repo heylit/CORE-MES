@@ -1264,8 +1264,12 @@ export const EK_ADIM_OP = 'Op numarası emirde tekil ve önceki ile sonraki adı
 export const EK_ADIM_ROTA = 'Rotadan gelen adım koldan çıkarılmaz.';
 export const EK_ADIM_KALDIR_BASLAMIS = 'Yalnız başlamamış ek adım çıkarılır.';
 export const BIRLESME_PLANI_KOLDA = 'Birleşme planı yalnız bölünmüş partide (kolda) olur.';
+// Dağıtılmış ana emir üretmez: ona katılan parti kalan adımları görmeden kapanırdı.
+export const BIRLESME_UST_KAYIT = 'Ana emir partilere dağıtıldı, kendisi üretmez; parti ona katılamaz, adımlarını kendisi bitirir.';
 export const BIRLESME_PLANI_VAR = 'Kolun birleşme planı var; önce onu kaldırın.';
 export const BIRLESME_PLANI_YOK = 'Kolun kaldırılacak birleşme planı yok.';
+export const birlesmeAdimiUstteYok = (opNo: number): string =>
+  `Ana emirde OP ${String(opNo)} adımı yok; kolun kalan adımları oradan kopyalanamaz, kol ayrı ilerleyemez.`;
 export const BIRLESME_ADIMI_YOK = 'Birleşme adımı üst emirde, kolun bölündüğü adımdan sonra gelen bir adım olmalı.';
 export const BIRLESME_ADIMI_BASLAMIS = 'Üst emirde birleşme adımı başlamış; plan konamaz.';
 export const BIRLESME_KOL_ILERLEDI = 'Kol birleşme adımına ulaşmış ya da adımlarını bitirmiş; plan konamaz, birleştir komutunu kullanın.';
@@ -1336,6 +1340,9 @@ export const PARTI_BOL_KAPALI = 'Partilere bölme "Partilere dağıt" ile yapıl
 export const UST_KAYIT_ISLEM = 'Bu emir partilere dağıtıldı; ana emir üretmez. İşlemi partilerden birinde yapın.';
 // Açık kolu (planlı birleşmeli ya da hatalı parça kolu) olan emir dağıtılmaz: kol katılınca üst kayda adet düşer, üretilemezdi.
 export const DAGITIM_ACIK_KOL = 'Emrin ana emre katılacak açık kolu var; kol katıldıktan sonra partilere dağıtın.';
+// Katılacak kol birleşme adımını taşımaz: dağıtılsa partileri o adımı görmeden biter, ana emir de onları beklerdi.
+export const dagitimKatilacakKol = (birlesmeOpNo: number): string =>
+  `Bu emir ana emre OP ${String(birlesmeOpNo)} adımında katılacak; dağıtılan partiler o adımı görmeden biter. Önce emrin ayrıntısında "Kolun devamı" altından "Ayrı ilerler" deyin, sonra partilere dağıtın.`;
 
 // 4282 madde 6 (Risk p3/p4): üst kaydın doğrudan partileri (birleşip kapananlar sayılmaz) kapanınca üst kayıt da kapanır. Karar durumdan:
 // biri bitmişse 'bitti' (sağlamı 0: üretim partilerde sayılır, çift sayılmaz); başlama biten partilerin dolu başlamalarının en erkeni (yoksa
@@ -1538,10 +1545,11 @@ export function ekAdimKaldirIhlali(k: KolDurumu, opNo: number): string | null {
 // başlamamıştır (kaldırılırlar) ve önünde en az bir bitmemiş adım kalır.
 export function birlesmePlaniIhlali(
   k: KolDurumu & { bolunmeSira: number | null },
-  ust: { durum: EmirDurumu; arsiv: boolean; isEmirleri: readonly PartiAdimi[] },
+  ust: { durum: EmirDurumu; arsiv: boolean; ustKayit: boolean; isEmirleri: readonly PartiAdimi[] },
   birlesmeOpNo: number,
 ): string | null {
   if (k.ustEmirId === null) return BIRLESME_PLANI_KOLDA;
+  if (ust.ustKayit) return BIRLESME_UST_KAYIT;
   const ortak = kolOrtak(k) ?? acikEmirIhlali(ust.durum, ust.arsiv);
   if (ortak !== null) return ortak;
   if (k.birlesmeOpNo != null) return BIRLESME_PLANI_VAR;
@@ -1555,9 +1563,10 @@ export function birlesmePlaniIhlali(
   return sirali.slice(0, kesim).some((i) => i.durum !== 'tamam') ? null : BIRLESME_KOL_ILERLEDI;
 }
 
-export function birlesmePlaniKaldirIhlali(k: KolDurumu): string | null {
+// ustteAdimVar: kol birleşme adımı ve sonrasını üstten kopyalar; adım üstte yoksa kol o işi görmeden biterdi.
+export function birlesmePlaniKaldirIhlali(k: KolDurumu, ustteAdimVar: boolean): string | null {
   if (k.ustEmirId === null) return BIRLESME_PLANI_KOLDA;
-  return kolOrtak(k) ?? (k.birlesmeOpNo == null ? BIRLESME_PLANI_YOK : null);
+  return kolOrtak(k) ?? (k.birlesmeOpNo == null ? BIRLESME_PLANI_YOK : ustteAdimVar ? null : birlesmeAdimiUstteYok(k.birlesmeOpNo));
 }
 
 // UE-PB6, 6a: planlı birleşme adımı, kol gelmeden bekleyen bağımlılıkta başlamaz; hiçbir bağımlılıkta kol gelmeden bitmez.
@@ -2874,11 +2883,12 @@ export const ayrilanKol = (k: { adet: number; hurda: number; red: number }): 'hu
   (k.hurda + k.red < k.adet || k.hurda + k.red <= 0 ? null : k.hurda > 0 ? 'hurda' : 'red');
 
 // 4710, 4922: biten ürün emrin kendi (dalsız) son adımından çıkan sağlamdır; o anki adımın sayacı biten ürün değildir. Biten emirde kapanış adedi,
-// iş emri olmayan emirde sayaçtır (başlamamışsa bilinmez).
+// iş emri olmayan emirde sayaçtır (başlamamışsa bilinmez). İptal emrin iptal edilmemiş son adımı ara adımdır; biten ürünü yoktur (4990).
 export function bitenUrun(
   e: { durum: EmirDurumu; saglamAdet: number | null }, sayac: number | null, ilerleme: EmirIlerlemesi | null,
 ): { adet: number | null; opNo: number | null } {
   if (e.durum === 'bitti') return { adet: e.saglamAdet, opNo: null };
+  if (e.durum === 'iptal') return { adet: null, opNo: null };
   const son = ilerleme?.adimlar.filter((a) => a.dal === null && a.durum !== 'iptal').at(-1);
   return son === undefined ? { adet: e.durum === 'basladi' ? sayac : null, opNo: null } : { adet: son.yapilan, opNo: son.opNo };
 }
@@ -3374,3 +3384,19 @@ export function grupla<A, T>(satirlar: Iterable<T>, anahtar: (x: T) => A): Map<A
 // 4620 D5c2 (karar madde 3 a, KURGU T8): üretim lotunda hurda -K lotu ve kalite kararıyla ayrılır; operatörün hurda sayımı kural geçişidir.
 export const LOTTA_HURDA = 'Üretim lotunda hurda sayılmaz: hatalı parçayı Hatalı ile ayırın (-H lotu), kalite karar verir.';
 export const LOTTA_HURDA_UYARISI = 'Üretim lotunda hurda yazıldı; hatalı parça normalde Hatalı ile -H lotuna ayrılır. Geçiş iş geçmişine yazıldı.';
+
+// Hatalı markalamadan gelen hurda (operasyon başına adet ve seriler) sayım düzeltmesiyle düşürülemez. Zaten altındaysa (eski kayıt) düşürmeyen
+// yazma geçer.
+export interface HurdaTabani { opNo: number; adet: number; seriler: readonly string[] }
+export function hurdaTabaniIhlali(
+  taban: readonly HurdaTabani[], once: readonly { opNo: number; hurda: number }[], sonra: readonly { opNo: number; hurda: number }[],
+): string | null {
+  for (const t of taban) {
+    const o = once.find((x) => x.opNo === t.opNo)?.hurda ?? 0;
+    const y = sonra.find((x) => x.opNo === t.opNo)?.hurda ?? 0;
+    if (y >= t.adet || y >= o) continue;
+    const seriler = t.seriler.slice(0, 5).join(', ') + (t.seriler.length > 5 ? ` ve ${String(t.seriler.length - 5)} seri daha` : '');
+    return `OP ${String(t.opNo)}: ${String(t.adet)} parça seri numarasıyla hurdada (${seriler}); hurda bunun altına düşürülmez.`;
+  }
+  return null;
+}

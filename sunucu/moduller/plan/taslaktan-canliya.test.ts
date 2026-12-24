@@ -448,4 +448,30 @@ describe('plan (gerçek PostgreSQL): taslaktan tek işlemde canlıya', () => {
     assert.equal((await taslagim(c.planlama2)).taslak!.surum, v);
     assert.equal((await fark()).yayinda, true);
   });
+
+  test('TC-19 (4992): canlıya almadan önce başlayıp sonra biten uygulama "canlıda" sayılmaz; değişikliği listede durur ve gönderilir', async () => {
+    const { ka, kb, ops } = await kur();
+    const { calismaSurumu } = await tamam<{ calismaSurumu: number }>(c.planlama, 'POST', '/plan/taslagim/uygula', { taslakSurumu: await tasi(ka, makineA(), ops[ka]!.S + 72) });
+    const v = await tasi(kb, makineB(), ops[kb]!.S + 96, c.planlama2);
+    // Öteki planlamacının isteği başlar ve taslağının kilidinde bekler; ortak plan bu sırada taslaksız canlıya alınır, sonra istek sürer.
+    const { bekleyen } = await vt().tx(async (db) => {
+      await db.sorgu('SELECT 1 FROM plan_taslagi FOR UPDATE');
+      const uygula = istek(c.planlama2, 'POST', '/plan/taslagim/uygula', { taslakSurumu: v });
+      const bekliyor = () => vt().tek("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM plan_taslagi%'");
+      for (let i = 0; await bekliyor() === null; i++) {
+        assert.ok(i < 100, 'istek kilitte beklemedi');
+        await new Promise((t) => { setTimeout(t, 20); });
+      }
+      await yayinla({ calismaSurumu });
+      return { bekleyen: uygula };
+    });
+    const r = await bekleyen;
+    assert.deepEqual([r.statusCode, r.json<TaslakUygulaCevabi>().durum], [200, 'uygulandi'], r.body.slice(0, 300));
+    const f = await fark();
+    assert.deepEqual([f.yayinda, f.isler.map((x) => [x.k, x.tur])], [false, [[kb, 'saat']]]);
+    const s = await planSurumu();
+    await yayinla({ calismaSurumu: f.gonderme!.calismaSurumu, planSurumu: f.planSurumu });
+    const son = await fark();
+    assert.deepEqual([son.yayinda, son.isler, await planSurumu()], [true, [], s + 1]);
+  });
 });

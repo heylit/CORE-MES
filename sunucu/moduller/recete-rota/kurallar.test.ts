@@ -241,8 +241,49 @@ describe('recete-rota çok katmanlı emrin düğümleri (saf, 1476-D)', () => {
     assert.deepEqual(emirleriCevir([e]).opStatus, {});
   });
 
+  // Adımın emirdeki yeri kendi testlerindedir (4981, 4984); öteki testler onsuz karşılaştırır.
+  const yersiz = (e: EmirKaydi) => dugumleriCevir(e)?.map((d) => ({ ...d, adimlar: d.adimlar.map(({ yer: _y, bitenYer: _b, ...a }) => a) }));
+
+  test('4981: bitmemiş düğüm adımı emirdeki yerini kökteki opYer ile aynı biçimde taşır; biten adım taşımaz', () => {
+    const e = katmanliEmir();
+    const yerleri = (degisen: Partial<EmirKaydi['isEmirleri'][number]>) => {
+      const c = emirleriCevir([{ ...e, isEmirleri: e.isEmirleri.map((i) => (i.sira === 2 || i.sira === 5 ? { ...i, ...degisen } : i)) }]);
+      assert.doesNotThrow(() => durumEmirlerSemasi.parse(c));
+      return [c.orders[0]!.dugumler!.find((d) => d.dugum === '0.1')!.adimlar[0]!.yer, c.opYer!['7|root|2']];
+    };
+    const bos = { fasonId: null, terminGun: null, stationId: '4', setup: 5, cycle: 2 };
+    for (const [degisen, beklenen] of [
+      [{}, bos],
+      [{ istasyonId: 6, ayarSuresiDk: '7.5', birimSureDk: '3', beklemeDk: '90.0000' }, { ...bos, stationId: '6', setup: 7.5, cycle: 3, bekleme: 90 }],
+      [{ istasyonId: null, ayarSuresiDk: null, birimSureDk: null, beklemeDk: null }, { ...bos, stationId: null, setup: null, cycle: null, bekleme: null }],
+      [{ istasyonId: null, kontrolDisi: true, terminGun: 3, disKontrolGecenGun: 1 }, { ...bos, stationId: null, terminGun: 3, kontrolDisi: true, gecenGun: 1 }],
+      [{ kaynak: { tur: 'fason', id: 9 }, tahminGun: 6 }, { ...bos, fasonId: '9', tahminGun: 6 }],
+      [{ kaynak: { tur: 'fason', id: null as unknown as number } }, bos],
+    ] as const) {
+      const [dugum, kok] = yerleri(degisen);
+      assert.deepEqual(dugum, beklenen);
+      assert.deepEqual(kok, beklenen, 'kök adımla aynı kural');
+    }
+    assert.equal('yer' in emirleriCevir([e]).orders[0]!.dugumler!.find((d) => d.dugum === '0.1.1')!.adimlar[0]!, false, 'biten adım');
+  });
+
+  test('4984: açık emrin biten adımı yerini ayrı alanda taşır (kökte opBitenYer, düğümde bitenYer); biten ve iptal emrinki gönderilmez', () => {
+    const e = katmanliEmir(), kok = Math.max(...e.isEmirleri.map((i) => i.sira));
+    const biten = { ...e, isEmirleri: e.isEmirleri.map((i) => (i.sira === kok ? { ...i, durum: 'tamam' as const } : i.sira === 1 ? { ...i, kaynak: { tur: 'fason' as const, id: 9 }, terminGun: 2 } : i)) };
+    const c = emirleriCevir([biten]), adim = c.orders[0]!.dugumler!.find((d) => d.dugum === '0.1.1')!.adimlar[0]!;
+    assert.doesNotThrow(() => durumEmirlerSemasi.parse(c));
+    assert.deepEqual([adim.bitenYer?.fasonId, adim.bitenYer?.terminGun, 'yer' in adim], ['9', 2, false]);
+    const anahtarlar = Object.keys(c.opBitenYer!);
+    assert.ok(anahtarlar.length > 0);
+    assert.deepEqual(anahtarlar.filter((a) => a in c.opYer! || c.opStatus[a] !== 'tamam'), []);
+    for (const durum of ['bitti', 'iptal'] as const) {
+      const k = emirleriCevir([{ ...biten, durum }]);
+      assert.equal('opBitenYer' in k || k.orders[0]!.dugumler!.some((d) => d.adimlar.some((a) => 'bitenYer' in a)), false, durum);
+    }
+  });
+
   test('1476-D: alt düğümler ürün, kök ve üst başına adet, tüketen üst adım ve adım eşlemesiyle gider', () => {
-    assert.deepEqual(dugumleriCevir(katmanliEmir()), [
+    assert.deepEqual(yersiz(katmanliEmir()), [
       { dugum: '0.1.1', itemId: '3', carpan: 6, birim: 3, ust: '0.1', ustOpNo: 20, adimlar: [{ opNo: 1030, kaynakOpNo: 10, durum: 'tamam' }] },
       { dugum: '0.1', itemId: '2', carpan: 2, birim: 2, ust: '0', ustOpNo: 20,
         adimlar: [{ opNo: 1010, kaynakOpNo: 10, durum: 'bekliyor' }, { opNo: 1020, kaynakOpNo: 20, durum: 'bekliyor' }] },
@@ -254,16 +295,16 @@ describe('recete-rota çok katmanlı emrin düğümleri (saf, 1476-D)', () => {
     const e = katmanliEmir();
     const fasonlu = { ...e, isEmirleri: e.isEmirleri.map((i) => (i.sira === 3 ? { ...i, kaynak: { tur: 'fason', id: 9 }, terminGun: 4 }
       : i.sira === 1 ? { ...i, kaynak: { tur: 'fason', id: 9 }, terminGun: 2 } : i.sira === 2 ? { ...i, kaynak: { tur: 'makine', id: 3 } } : i)) };
-    const d = dugumleriCevir(fasonlu)!;
+    const d = yersiz(fasonlu)!;
     assert.deepEqual(d.find((x) => x.dugum === '0.1')!.adimlar, [
       { opNo: 1010, kaynakOpNo: 10, durum: 'bekliyor' }, { opNo: 1020, kaynakOpNo: 20, durum: 'bekliyor', fasonId: '9', terminGun: 4 },
     ]);
     assert.deepEqual(d.find((x) => x.dugum === '0.1.1')!.adimlar, [{ opNo: 1030, kaynakOpNo: 10, durum: 'tamam' }], 'biten fason adım plana girmez');
     const terminsiz = { ...e, isEmirleri: e.isEmirleri.map((i) => (i.sira === 2 ? { ...i, kaynak: { tur: 'fason', id: 9 } } : i)) };
-    assert.deepEqual(dugumleriCevir(terminsiz)!.find((x) => x.dugum === '0.1')!.adimlar[0], { opNo: 1010, kaynakOpNo: 10, durum: 'bekliyor', fasonId: '9', terminGun: null });
+    assert.deepEqual(yersiz(terminsiz)!.find((x) => x.dugum === '0.1')!.adimlar[0], { opNo: 1010, kaynakOpNo: 10, durum: 'bekliyor', fasonId: '9', terminGun: null });
     // 2694: kimliği olmayan fason kaynak "null" firma yazmaz.
     const kimliksiz = { ...e, isEmirleri: e.isEmirleri.map((i) => (i.sira === 2 ? { ...i, kaynak: { tur: 'fason', id: null as unknown as number } } : i)) };
-    assert.deepEqual(dugumleriCevir(kimliksiz)!.find((x) => x.dugum === '0.1')!.adimlar[0], { opNo: 1010, kaynakOpNo: 10, durum: 'bekliyor' });
+    assert.deepEqual(yersiz(kimliksiz)!.find((x) => x.dugum === '0.1')!.adimlar[0], { opNo: 1010, kaynakOpNo: 10, durum: 'bekliyor' });
     assert.deepEqual(Object.keys(emirleriCevir([fasonlu]).opYer ?? {}), ['7|root|2'], 'düğüm adımı kök anahtarına yazılmaz');
     assert.doesNotThrow(() => durumEmirlerSemasi.parse(emirleriCevir([fasonlu])));
   });
@@ -271,10 +312,10 @@ describe('recete-rota çok katmanlı emrin düğümleri (saf, 1476-D)', () => {
   test('4375 a: biten düğüm adımının kalan beklemesi taşınır; bitmemiş, sıfır ve sonsuz kalan taşınmaz; sözleşme pozitif ister', () => {
     const e = katmanliEmir();
     const kalanli = (kalan: number, sira = 1) => ({ ...e, isEmirleri: e.isEmirleri.map((i) => (i.sira === sira ? { ...i, beklemeKalanSaat: kalan } : i)) });
-    const ilk = (x: EmirKaydi) => dugumleriCevir(x)!.find((d) => d.dugum === '0.1.1')!.adimlar[0];
+    const ilk = (x: EmirKaydi) => yersiz(x)!.find((d) => d.dugum === '0.1.1')!.adimlar[0];
     assert.deepEqual(ilk(kalanli(3.5)), { opNo: 1030, kaynakOpNo: 10, durum: 'tamam', beklemeKalanSaat: 3.5 });
     for (const k of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) assert.deepEqual(ilk(kalanli(k)), { opNo: 1030, kaynakOpNo: 10, durum: 'tamam' }, String(k));
-    assert.deepEqual(dugumleriCevir(kalanli(2, 2))!.find((d) => d.dugum === '0.1')!.adimlar[0], { opNo: 1010, kaynakOpNo: 10, durum: 'bekliyor' }, 'bitmemiş adım');
+    assert.deepEqual(yersiz(kalanli(2, 2))!.find((d) => d.dugum === '0.1')!.adimlar[0], { opNo: 1010, kaynakOpNo: 10, durum: 'bekliyor' }, 'bitmemiş adım');
     const d = emirleriCevir([kalanli(3.5)]);
     assert.doesNotThrow(() => durumEmirlerSemasi.parse(d));
     assert.equal(d.opBekleme, undefined, 'düğüm adımı kökün opBekleme anahtarına yazılmaz');

@@ -2,6 +2,7 @@ import { type Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { KisitEslemesi } from '#cekirdek/kisit.ts';
+import { yiginAnahtari } from '#paylasilan/sayim-yigini.ts';
 import type { NumaraAnahtari } from '#paylasilan/ayarlar.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { BakiyeSatiri, KaliteDurumu, Hareket } from '#paylasilan/sozlesme/stok.ts';
@@ -10,6 +11,7 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirNolari, emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
 import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, partiEtiketi, stoklanirMi, teslimAdimiBul } from '../kurallar.ts';
+import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam, BelgeTablosu, HareketHam, HareketYeni } from '../sorgular.ts';
@@ -89,13 +91,21 @@ export const emirNoDe = (nolar: EmirNolari, id: number | null | undefined): stri
 // Tek sorguyla (N+1 yok); kimlik listesi boşsa sorgu atılmaz.
 export const emirNoHaritasi = (db: Db, idler: readonly (number | null | undefined)[]): Promise<EmirNolari> =>
   emirNolari(db, idler.filter((x): x is number => x !== null && x !== undefined));
-export function bakiyeSatiri(b: BakiyeHam, ad: Map<number, string>, nolar: EmirNolari): BakiyeSatiri {
+// Sayılacak göz: satırlar, satırdan yola çıkan miktarla. Son hareket satırlardan önce okunur: arada yazılan hareket sayımda "sonradan"
+// sayılır, tersi kaçardı.
+export async function gozBakiyeleri(db: Db, konumId: number): Promise<{ sonHareketId: number; bakiyeler: (BakiyeHam & { yolda?: string })[] }> {
+  const sonHareketId = await sorgular.sonHareketKimligi(db);
+  const b = await sorgular.konumBakiyeleri(db, konumId);
+  const yoldakiler = new Map((await sorgular.konumdakiYoldaAyrilanlar(db, konumId)).map((y) => [yiginAnahtari(y), y.miktar]));
+  return { sonHareketId, bakiyeler: b.map((x) => { const yolda = yoldakiler.get(yiginAnahtari(x)); return yolda === undefined ? x : { ...x, yolda }; }) };
+}
+export function bakiyeSatiri(b: BakiyeHam & { yolda?: string }, ad: Map<number, string>, nolar: EmirNolari): BakiyeSatiri {
   return {
     id: b.id, malzemeId: b.malzemeId, malzemeAd: ad.get(b.malzemeId) ?? null, konumId: b.konumId, konumKod: b.konumKod, partiId: b.partiId,
     partiEtiketi: b.partiId === null ? null : partiEtiketi({ lotNo: b.lotNo, tedarikciPartiNo: b.tedarikciPartiNo, dokumNo: b.dokumNo, uretimEmriId: b.uretimEmriId }, emirNoDe(nolar, b.uretimEmriId)),
     miktar: b.miktar, ilkGiris: b.ilkGiris,
     ambalaj: b.ambalajTur === null ? null : { tur: b.ambalajTur, olcu: b.ambalajOlcu ?? '', adet: b.ambalajAdet }, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu,
-    sonKullanma: b.sonKullanma, konumaGelis: b.konumaGelis,
+    sonKullanma: b.sonKullanma, konumaGelis: b.konumaGelis, ...(b.yolda === undefined ? {} : { yolda: b.yolda }),
   };
 }
 export async function hareketleriCevir(db: Db, satirlar: HareketHam[]): Promise<Hareket[]> {
@@ -103,12 +113,13 @@ export async function hareketleriCevir(db: Db, satirlar: HareketHam[]): Promise<
   const kartlar = await malzemeOzetleri(db, satirlar.map((h) => h.malzemeId));
   const kisiler = await kisiAdlari(db, [...new Set(satirlar.map((h) => h.kisiId))]);
   const nolar = await emirNoHaritasi(db, satirlar.flatMap((h) => [h.partiEmirId, h.uretimEmriId]));
+  const kapanislar = await geriAlinmazKapanislar(db, satirlar);
   return satirlar.map((h) => ({
     id: h.id, zaman: h.zaman, tur: h.tur, malzemeId: h.malzemeId, malzemeAd: ad.get(h.malzemeId) ?? null, partiId: h.partiId,
     partiEtiketi: h.partiId === null ? null : partiEtiketi({ lotNo: h.lotNo, tedarikciPartiNo: h.tedarikciPartiNo, dokumNo: h.dokumNo, uretimEmriId: h.partiEmirId }, emirNoDe(nolar, h.partiEmirId)),
     kaynakKonumKod: h.kaynakKonumKod, hedefKonumKod: h.hedefKonumKod, miktar: h.miktar, onayliEksi: h.onayliEksi, girisKaynagi: h.girisKaynagi, baslangicBelgeNo: h.baslangicBelgeNo,
     cikisNedeni: h.cikisNedeni, uretimEmriId: h.uretimEmriId, emirNo: emirNoDe(nolar, h.uretimEmriId), geriAlinanId: h.geriAlinanId, geriAlindi: h.geriAlindi, fisId: h.fisId, fisNo: h.fisNo,
-    hareketFisiId: h.hareketFisiId, hareketFisiNo: h.hareketFisiNo, otomatik: h.akis !== null,
+    hareketFisiId: h.hareketFisiId, hareketFisiNo: h.hareketFisiNo, otomatik: h.akis !== null || kapanislar.has(h.id),
     kisiAd: kisiler.get(h.kisiId) ?? null, aciklama: h.aciklama, kaynakStatuId: h.kaynakStatuId, hedefStatuId: h.hedefStatuId,
     kaynakKaliteDurumu: h.kaynakKaliteDurumu, hedefKaliteDurumu: h.hedefKaliteDurumu,
     is: h.is, birim: kartlar.get(h.malzemeId)?.birim ?? null, malKabulId: h.malKabulId, malKabulNo: h.malKabulNo,

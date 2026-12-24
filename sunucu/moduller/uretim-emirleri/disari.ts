@@ -5,6 +5,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { AsimlarCevabi, Emir, EmirDurumu, KaliteKarari, KartEmri, KatilimCevabi, RefakatKartiCevabi, SayimKaydi, SureOzetiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ACIK_EMIR_DURUMLARI, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { baslamaGunluMu } from './elle-hareket-kurallar.ts';
 import { adimlardanGorunum, hazirligiKapatanEmir, kontrolAdimiMi, SAYIM_DUZELTME_ISLEMI, ustKaydinOzeti } from './kurallar.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { hataliKaydet } from './hatali-parca.ts';
@@ -21,12 +22,12 @@ import './is-olayi-bildirimi.ts';
 import { elleSayimVar as elleSayimVarOku, emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTakvimSatirlariOku, type CalisilanMakine, calisilanMakineleriGetir } from './sorgular.ts';
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
-  adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
+  adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir, akisKullanimlariGetir, gunluBaslamalariGetir,
   tasinanGirdiGetir, birlesmisKollar, katildigiEmirler, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ihtiyaciBitenEmirleriGetir, yeniBitenEmirleriGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, isEmriMakineAdetleriGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir, durusSureleriGetir, hurdaNedeniAdetleriGetir, istasyonlarinAcikIsleriGetir, type IstasyonAcikIsi,
-  bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, istasyonSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
+  bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, istasyonSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir, plansizDurusAraliklari as plansizDurusAraliklariGetir, makineIsDurumlariGetir, makineDuruslariGetir,
 } from './sorgular.ts';
 import type {
-  AkisEmirSatiri, AkisFasonSatiri, AkisIsEmriSatiri, AkisOlaySatiri, AkisSayimSatiri, BitenIsEmriSatiri, EmirSatiri, EtkilenenEmirSatiri, AcikDurusSatiri, IsEmriZamanSatiri, IstasyonSayimAniSatiri, KisiAcikIsSatiri, MakinedekiIsSatiri, KisiIsEmriSatiri, SayimKirilimi,
+  AkisEmirSatiri, AkisFasonSatiri, AkisIsEmriSatiri, AkisKullanimSatiri, AkisOlaySatiri, AkisSayimSatiri, BitenIsEmriSatiri, EmirSatiri, EtkilenenEmirSatiri, AcikDurusSatiri, IsEmriZamanSatiri, IstasyonSayimAniSatiri, KisiAcikIsSatiri, MakineDurusSatiri, MakinedekiIsSatiri, KisiIsEmriSatiri, SayimKirilimi,
 } from './sorgular.ts';
 import { hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
@@ -144,6 +145,17 @@ export const emirSayim = (
   db, uretenKisi(kullanici), id, govde,
   { kararBekliyor: secenek?.kararBekliyor, duzeltebilir: islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId: secenek?.isEmriId, ilkParca: secenek?.ilkParca },
 )));
+// Hatalı markalanan parçanın hurdası (4959): terminal sayımıyla aynı komut, tek adet. Terminal yetkisi istemez: seri verme yetkisini çağıran
+// markalama denetler; iş merkezi kapsamı, adımın hâli ve lot kuralları terminaldekiyle aynıdır, ret seri verilmeden döner.
+export const markalamaHurdasi = (
+  db: Db, kisiId: number, g: { uretimEmriId: number; isEmriId: number; hurdaNedeniId: number; refakatPartisiId: number | null },
+): Promise<{ emir: Emir; uyari: string | null }> => servis.sayimKanaliyla(db, 'terminal', () => servis.emirSayim(
+  db, kisiId, g.uretimEmriId, { tur: 'hurda', adet: 1, hurdaNedeniId: g.hurdaNedeniId, ...(g.refakatPartisiId === null ? {} : { refakatPartisiId: g.refakatPartisiId }) },
+  { isEmriId: g.isEmriId },
+));
+export { operasyonGirisi, type OperasyonGirisi } from './servis.ts';
+export { hurdaTabaniCozucusuKaydet, type HurdaTabaniCozucusu } from './hurda-tabani.ts';
+export { emriUstuyleKilitle, seriHurdaEmri, type SeriHurdaAdimi, type SeriHurdaEmri } from './seri-hurda.ts';
 // 3173 (ADR 0013 eki): onaylanan SmartES sayımı terminal sayımıyla aynı komuttan geçer (ilk parça, aşım, stok bildirimi aynı);
 // satır "SmartES" kaynağını ve onay kaydının kimliğini taşır, aynı onay ikinci kez yazılamaz (kısıt). Terminal yetkisi istemez: onay
 // yetkisini çağıran (smartes) denetler; kişi onaylayandır. Adım çalışmıyorsa komutun reddi aynen döner.
@@ -893,6 +905,8 @@ export const ncrKapanisCozucusu = (c: KapanisCozucusu | null): void => { kapanis
 export type { KapanisCozucusu };
 // Kapanış sonucu (1082 a): reçete-rota ve etiket kendi emir okumalarına buradan alır; yetki denetlemez, çağıran korur.
 export { kapanisSonuclari } from './kapanis.ts';
+// 5007: sayılmış parçanın sayımının düşürüleceği yer ve sıra; yalnız okur, yetki denetlemez.
+export { sayimDusmeYolu, type SayimDusmeYolu } from './sayim-yolu.ts';
 // Gerçekleşen süreler (plan ve rota karşılaştırması için): brüt ve net birim süre, hazırlık, 1'er giriş dizisi.
 export const isEmriSureOzeti = (db: Db, isEmriId: number): Promise<SureOzetiCevabi> => servis.isEmriSureOzeti(db, isEmriId);
 export const partiKomutuReddi = isEmri.partiKomutuReddi;
@@ -903,6 +917,8 @@ export type { EmirHurdasi } from './is-emri-servis.ts';
 export const fasonHareketiOzeti = isEmri.fasonHareketiOzeti;
 export const donmusFasonGidisleri = isEmri.donmusFasonGidisleri;
 export const fasonDonusuKaydet = isEmri.fasonDonusuKaydet;
+export const fasonFirmadaki = isEmri.fasonFirmadaki;
+export const fasonDonusuBeklenir = isEmri.fasonDonusuBeklenir;
 // 3708: kaynağında muayene ve kontrolsüz geçişte fason adımını sonraki firmaya aktarım kaydıyla kapatır (stok hareketi yok).
 export const fasonAktarimiKaydet = isEmri.fasonAktarimiKaydet;
 export const fasonYoluOku = isEmri.fasonYoluOku;
@@ -920,7 +936,7 @@ export const karantinaGkkAdimiMi = isEmri.karantinaGkkAdimiMi;
 // kalmayınca adımı kapatır; kaynağında muayene onayı belge kapısından geçer ve 3708 kuralıyla adımı kapatır. Listeler Kalite Merkezi'nin
 // Giriş kontrolü ekranı içindir. Çağıranın transaction'ında yürür; fasonGkkKarariniIsle yetki denetlemez (çağıran korur).
 export {
-  fasonEmriniKilitle, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, kaynaktaMuayeneOnayla, kaynaktaMuayeneGorevleri, fasonGkkBaglamlari, fasonGkkAnahtari,
+  fasonEmriniKilitle, fasonEmirleriniKilitle, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, kaynaktaMuayeneOnayla, kaynaktaMuayeneGorevleri, fasonGkkBaglamlari, fasonGkkAnahtari,
   type KaynaktaMuayeneGorevi, type FasonGkkBaglami,
 } from './kontrol-adimi.ts';
 // Satın alma dış operasyonlar (#542 U3); yetki denetlemez, çağıran korur.
@@ -981,7 +997,8 @@ export { hurdaSayimDinle, kaliteKarariDinle, saglamSayimDinle, stokYansimasiDinl
 export { hataliLotlariCozucusuKaydet, type HataliLotlariCozucusu } from './hatali-parca.ts';
 export { fasonGkkReddiCozucusuKaydet, type FasonGkkReddiCozucusu } from './telafi.ts';
 export { karantinaCozucusuKaydet, karantinaIptalCozucusuKaydet, karantinaKarariCozucusuKaydet, type KarantinaCozucusu, type KarantinaIstegi, type KarantinaKarariCozucusu, type KarantinaKarariIstegi } from './hatali-parca.ts';
-export { lotluSayimCozucusuKaydet, sayimEmriCozucusuKaydet, sayimLotuCozucusuKaydet, type LotluSayimCozucusu, type SayimEmriCozucusu, type SayimLotuCozucusu } from './sayim-olayi.ts';
+export type { LotSoyuBagi } from './lot-siniri-kurallar.ts';
+export { lotSoyuCozucusuKaydet, lotluSayimCozucusuKaydet, sayimEmriCozucusuKaydet, sayimLotuCozucusuKaydet, type LotluSayimCozucusu, type SayimEmriCozucusu, type SayimLotuCozucusu } from './sayim-olayi.ts';
 // 4514 b: adımların stoğa yansıyanı (dolu olanlar; boş = sayılan). Stok, öncülün ve kardeş dalın sayılanı yerine bunu okur.
 export { stogaYansiyanlariGetir as stogaYansiyanlari } from './sorgular.ts';
 // Başlatma denetimi (kart #1289, karar 110 b): stok, adımın girdisi istasyonda yoksa eksiği istek olarak açar ve uyarı döner; denetçisini
@@ -1013,10 +1030,13 @@ export interface EmirAkisKaydi {
   emir: AkisEmirSatiri;
   isEmirleri: AkisIsEmriSatiri[];
   olaylar: AkisOlaySatiri[];
+  kullanimlar: AkisKullanimSatiri[];
   sayimlar: AkisSayimSatiri[];
   fason: AkisFasonSatiri[];
   // 4851: SmartES'in başlattığı adımın tezgâhta olmadığı aralıklar (süre özeti bunları düşer).
   tezgahsiz: { isEmriId: number; bas: string; bitis: string | null }[];
+  // Emrin başlamasını yalnız günüyle yazılmış bir giriş verdi (elle ya da Geçmiş giriş): saati bilinmez.
+  baslamaGunlu: boolean;
 }
 // İş emri süre özetinin saf hesabı: Akış Süresi refakat kartının adımdaki penceresini ve sayımlarını aynı kuralla ölçer (kart #708).
 export { isEmriSureOzeti as sureOzetiHesapla } from './kurallar.ts';
@@ -1029,8 +1049,10 @@ export async function emirAkisKaydi(db: Db, emirId: number): Promise<EmirAkisKay
   const { durum, baslama } = adimlardanGorunum({ ...satir, saglamAdet: null }, isEmirleri.map((i) => ({ ...i, saglamAdet: null })));
   return {
     emir: { ...satir, durum, baslama }, isEmirleri, olaylar: await akisOlaylariGetir(db, emirId),
+    kullanimlar: await akisKullanimlariGetir(db, isEmirleri.map((i) => i.id)),
     sayimlar: await akisSayimlariGetir(db, emirId), fason: await akisFasonGetir(db, emirId),
     tezgahsiz: await tezgahsizAraliklarGetir(db, isEmirleri.map((i) => i.id)),
+    baslamaGunlu: baslamaGunluMu(baslama, await gunluBaslamalariGetir(db, emirId)),
   };
 }
 
@@ -1087,6 +1109,8 @@ export async function emirlerinBirlesmisKollari(db: Db, emirIdleri: readonly num
 export const emirlerinKatildigi = async (db: Db, emirIdleri: readonly number[]): Promise<Map<number, { emirId: number; opNo: number | null }>> =>
   new Map((await katildigiEmirler(db, emirIdleri)).map(({ id, ...k }) => [id, k]));
 export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle, emriStoktanOnceKilitle, ustleriyleStoktanOnceKilitle, ustleriPaylas } from './sorgular/ust-emir/sorgular.ts';
+// Stok lot izi: düşümü başka emirde kalan (bölünen, birleşen) parçanın emirleri. Yetki denetlemez.
+export { parcaninEmirleri } from './sorgular.ts';
 // 1868: adimUretimBilgisi ve emirDugumleri'nin toplu biçimi (stok Teslim al, istasyondaki her adım için tek okuma).
 export const { adimUretimBilgileri, emirlerinDugumleri, emirlerinAdimIstasyonlari, emirlerinTasinanGirdisi } = isEmri;
 
@@ -1108,6 +1132,12 @@ export { ayniParcaRevizyonuMu, parcaRevizyonuMetni } from './kurallar.ts';
 export const refakatKarti = (db: Db, emirId: number): Promise<RefakatKartiCevabi> => isEmri.refakatKarti(db, emirId);
 // Refakat kartları listesi (3716): basım denetimi olmadan emir özeti; iptal emir `iptal: true` ile gelir, okunamayan emir null.
 export const refakatEmirOzeti = (db: Db, emirId: number): Promise<isEmri.RefakatEmirOzeti | null> => isEmri.refakatEmirOzeti(db, emirId);
+
+// Ana sayfanın makine kartları: işi süren ya da işi o makinede duran makineler; işi olmayan makine haritada yoktur. Yetki denetlemez, çağıran korur.
+import type { MakineIsDurumu } from './sorgular.ts';
+export type { MakineIsDurumu };
+export const makineIsDurumlari = async (db: Db, makineIdleri: readonly number[]): Promise<Map<number, MakineIsDurumu>> =>
+  new Map(makineIdleri.length === 0 ? [] : (await makineIsDurumlariGetir(db, [...new Set(makineIdleri)])).map((r) => [r.makineId, r.durum]));
 
 // İstasyon kapatılırken gösterilen açık işler (4967); yetki denetlemez, çağıran korur.
 export type { IstasyonAcikIsi } from './sorgular.ts';
@@ -1131,6 +1161,16 @@ export async function istasyonDurusSureleri(db: Db, istasyonIdleri: readonly num
   if (istasyonIdleri.length === 0) return new Map();
   return new Map((await istasyonDuruslariGetir(db, istasyonIdleri, baslangic, bitis)).map((r) => [r.istasyonId, r.saniye]));
 }
+// OEE (4924): makine başına duruşlar, başlama sırasıyla; yetki denetlemez, çağıran korur.
+export async function makineDuruslari(db: Db, makineIdleri: readonly number[], baslangic: string, bitis: string): Promise<Map<number, MakineDurusSatiri[]>> {
+  const sonuc = new Map<number, MakineDurusSatiri[]>();
+  if (makineIdleri.length === 0) return sonuc;
+  for (const d of await makineDuruslariGetir(db, makineIdleri, baslangic, bitis)) sonuc.set(d.id, [...(sonuc.get(d.id) ?? []), d]);
+  return sonuc;
+}
+// Üretim panosu (4714): istasyonların plansız duruş aralıkları, pencereye kırpılmış. Yetki denetlemez, çağıran korur.
+export const plansizDurusAraliklari = async (db: Db, istasyonIdleri: readonly number[], baslangic: string, bitis: string): Promise<{ istasyonId: number; baslangic: string; bitis: string }[]> =>
+  (istasyonIdleri.length === 0 ? [] : plansizDurusAraliklariGetir(db, istasyonIdleri, baslangic, bitis));
 // Toplantı girdisi (3863): istasyonlarda şu an süren duruşlar; yetki denetlemez, çağıran korur.
 export type { AcikDurusSatiri as AcikDurus } from './sorgular.ts';
 export async function acikDuruslar(db: Db, istasyonIdleri: readonly number[]): Promise<AcikDurusSatiri[]> {
@@ -1154,6 +1194,8 @@ export { SMARTES_CALISIYOR } from './servis.ts';
 export const sahaAtamasiCozucusu = (cozucu: servis.SahaAtamasiCozucusu | null): void => servis.sahaAtamasiCozucusuKaydet(cozucu);
 // 4248 E1: Arkon, elle giriş sağlamının ilk parça isteğini verir (kablolama.ts); kayıtsızsa emir başına eski kural (327 a).
 export { elleIlkParcaCozucusuKaydet as elleIlkParcaCozucusu } from './elle-hareket.ts';
+// 4924 D3: stok, emrin mal kabulle girmiş hammaddelerini verir (kablolama.ts); kayıtsızsa elle girişte hammadde sorusu yoktur.
+export { hammaddeGirisiCozucusuKaydet as hammaddeGirisiCozucusu } from './hammadde-once.ts';
 // 3784: saha ataması çalışan adımı aynı işlemde duraklatır; duruştaki adım CAKISMA. Kapsam ve kilit komutunkiyle aynıdır.
 export const atamaIcinDuraklat = (db: Db, kullanici: Kullanici, isEmriId: number) => servis.atamaIcinDuraklat(db, uretenKisi(kullanici), isEmriId);
 export const payIcinMakineyiBirak = (db: Db, kullanici: Kullanici, isEmriId: number, makineId: number) => servis.payIcinMakineyiBirak(db, uretenKisi(kullanici), isEmriId, makineId);
@@ -1324,7 +1366,7 @@ export { type AcikEmirCiktisi, acikEmirCiktilariGetir as acikEmirCiktilari } fro
 export { projeyeBagliEmirVarMi } from './sorgular.ts';
 
 // 4620 D7a: üretim lotlarının son biten adımı (sağlam sayımı artıda kalan, rota sırası en büyük adım); stok lot listesi okur.
-export { type LotSonAdimiHam, lotlarinSonAdimi } from './sorgular.ts';
+export { type LotSonAdimiHam, lotlarinSonAdimi, adimdakiLotSayimlari } from './sorgular.ts';
 
 // 4658 D2 (Risk): siparişi düzenlemeye açılan fason adımın firması boşalır ("firma bekleniyor"); yetki denetlemez, çağıran (satın alma) korur.
 export const fasonFirmasiniSiparisIptalindeBosalt = isEmri.fasonFirmasiniSiparisIptalindeBosalt;

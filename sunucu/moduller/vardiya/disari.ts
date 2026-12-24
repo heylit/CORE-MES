@@ -3,9 +3,9 @@
 // Arkon planlı duruş takvimi (kart #519) `planliDuruslarinHepsi` ile okur, `planliDurusYaz` ve `planliDurusSilArkon` ile yazar (çağıranın
 // transaction'ında; `vardiya.durus-yaz`, kapsam ve kurallar çağıran kişiye göre denetlenir; Arkon belge sürümü kilitten sonra `guncelMi` ile).
 export {
-  calismaSuresi, calismaTakvimi, calismaTakvimleri, gunYaz, makinePlanliDuruslari, planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz, takvimAnahtari, takvimGunleri,
+  calismaSuresi, calismaTakvimi, calismaTakvimleri, gunYaz, makinePlanliDuruslari, panoPlanliDuruslari, planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz, takvimAnahtari, takvimGunleri,
 } from './servis.ts';
-export type { ArkonDurusHedefi, ArkonDurusSonucu, MakineDurusu, PlanliDurusKaydi, TakvimAraligiGirdisi, TakvimKaynagi } from './servis.ts';
+export type { ArkonDurusHedefi, ArkonDurusSonucu, IstasyonDurusu, MakineDurusu, PlanliDurusKaydi, TakvimAraligiGirdisi, TakvimKaynagi } from './servis.ts';
 // Arkon (A7, #517) vardiya saatlerini ve molalarını buradan okur; Arkon'da vardiya yazılmaz. Haftanın hangi günü hangi vardiyanın
 // çalıştığını (`vardiyaMatrisi`, takvim ekranının matrisi) ve tatil günlerini (`takvimGunleri`) de buradan okur.
 export { vardiyaMatrisi, vardiyaTanimlari } from './servis.ts';
@@ -13,7 +13,13 @@ export { vardiyaMatrisi, vardiyaTanimlari } from './servis.ts';
 export { gunlerinVardiyaTanimlari } from './servis.ts';
 // Kişi -> vardiya (takvim ekranının `kisiVardiyalari` alanıyla aynı okuma). Satış teklifi denemesi (R&R) sunucuda takvim ekini bununla ve
 // `vardiyaMatrisi` ile kurar. Vardiyası olmayan kişi listede yoktur. Yetki denetlemez: çağıran uç denetler.
-export { kisiVardiyalari } from './sorgular.ts';
+export { kisiVardiyalari } from './servis.ts';
+// 4931 D2: planın okuması. Bugünkü düzen, bugünkünden farklıysa dünkü ve bugünden sonra başlayan dönemler tek anlık görüntüden gelir;
+// yukarıdaki okumalar yalnız bugünün düzenidir. Düzen değişince `duzenDegistiDinle` komutla aynı işlemde haber verir (sunucu/kablolama).
+export { planDuzenleri } from './ileri.ts';
+export type { PlanDuzeni } from './ileri.ts';
+export { duzenDegistiDinle } from './servis.ts';
+export type { DuzenDegistiOlayi } from './servis.ts';
 // Tek tanım (kullanıcı kararı "Tek tanım"): iş merkezi x vardiya kadrosu (kişiler ve atama payı, sent) ve iş merkezinin çalışan makine sayısı.
 // İstasyonlar ve Vardiya ekranları, kapasite ve OEE kişi ve makine sayısını yalnız buradan alır.
 export { calisirMakineSayilari, isMerkeziKisiPaylari, vardiyaKadrosu } from './servis.ts';

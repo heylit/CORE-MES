@@ -4,7 +4,7 @@ import type { GunlukHedefCevabi, IsHedefi, KaynakHedefi } from '#paylasilan/sozl
 import { YENI_EKRAN_ISLEMI } from '../../../../ortak/rota/yeni-ekran.tsx';
 import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
 
-// 4640: Üretim > Günlük hedef. Sayılar sunucudan gelir; ekran yalnız gösterir ve okur (yazmaz). Adlar uydurmadır (ORN-).
+// 4640: Raporlar > Günlük hedef. Sayılar sunucudan gelir; ekran yalnız gösterir ve okur (yazmaz). Adlar uydurmadır (ORN-).
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
@@ -30,7 +30,7 @@ const bolum = async (ad: string) => screen.findByRole('region', { name: ad }, { 
 describe('Günlük hedef (4640)', () => {
   it('makine satırında hedef, yapılan ve plana göre; vardiyasız makinede neden; okur, yazmaz', async () => {
     const istekler = sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': CEVAP } });
-    arkonAc('/arkon/uretim?bolum=hedef');
+    arkonAc('/arkon/raporlar?bolum=hedef');
     const b = await bolum('Günlük hedef');
     const tablo = await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
     expect(within(tablo).getByText('ORN-M1')).toBeTruthy();
@@ -48,11 +48,19 @@ describe('Günlük hedef (4640)', () => {
     expect(istekler.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/arkon/gunluk'))).toEqual([]);
   }, 20000);
 
+  it('4965: bir iş başlayınca makinenin hedefi yalnız ona düşmez; bekleyen işin planlananı da hedeftedir', async () => {
+    const isler = [is({ planlanan: 10, kesin: 10, yapilan: 3, planaGore: 0 }), is({ isEmriId: 12, emirNo: 'ORN-UE-2', durum: 'bekliyor', baslama: null, planlanan: 125, kesin: null, yapilan: 0, planaGore: null })];
+    sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': { ...CEVAP, kaynaklar: [kaynak({ planlanan: 135, kesin: 10, yapilan: 3, planaGore: 0, isler })] } } });
+    arkonAc('/arkon/raporlar?bolum=hedef');
+    const tablo = await within(await bolum('Günlük hedef')).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
+    expect(tablo.querySelector('.tc-gh-hedef')?.textContent).toBe('13510 kesin · plan 135');
+  }, 20000);
+
   it('4953: plan dışı işin adedi hedefle karşılaştırılmaz, satırda ve özette ayrı yazılır; hedefi yalnız iş listesindedir', async () => {
     const disi = is({ isEmriId: 12, emirNo: 'ORN-UE-2', planBaslangic: null, planBitis: null, planlanan: null, kesin: 95, yapilan: 90, planaGore: 40, planDisi: true });
     const cevap = { ...CEVAP, kaynaklar: [kaynak({ kesin: 179, yapilan: 92, planaGore: 36, isler: [is(), disi] }), kaynak({ id: 3, kod: 'ORN-M3', planlanan: null, kesin: 95, yapilan: 90, planaGore: 40, isler: [disi] })] };
     sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': cevap } });
-    arkonAc('/arkon/uretim?bolum=hedef');
+    arkonAc('/arkon/raporlar?bolum=hedef');
     const b = await bolum('Günlük hedef');
     const tablo = await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
     const satir = (kod: string) => within(tablo).getByText(kod).closest('tr')!;
@@ -73,7 +81,7 @@ describe('Günlük hedef (4640)', () => {
     sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': CEVAP } });
     const tarihler = () => vi.mocked(fetch).mock.calls.map(([a]) => new URL(String(a), 'http://tmi.yerel'))
       .filter((u) => u.pathname.endsWith('/arkon/gunluk-hedefler')).map((u) => u.searchParams.get('tarih'));
-    arkonAc('/arkon/uretim?bolum=hedef');
+    arkonAc('/arkon/raporlar?bolum=hedef');
     const b = await bolum('Günlük hedef');
     await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
     expect(tarihler()).toContain('2026-12-21');
@@ -87,7 +95,7 @@ describe('Günlük hedef (4640)', () => {
   it('plana göre 0 olan satır "Planda" görünür ve geride sayılmaz', async () => {
     const cevap = { ...CEVAP, kaynaklar: [...CEVAP.kaynaklar, kaynak({ id: 3, kod: 'ORN-M3', ad: 'ORN Makine 3', planaGore: 0, isler: [is({ isEmriId: 13, planaGore: 0 })] })] };
     sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': cevap } });
-    arkonAc('/arkon/uretim?bolum=hedef');
+    arkonAc('/arkon/raporlar?bolum=hedef');
     const b = await bolum('Günlük hedef');
     const tablo = await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
     expect(within(tablo).getByText('Planda')).toBeTruthy();
@@ -97,7 +105,7 @@ describe('Günlük hedef (4640)', () => {
 
   it('Kişiler görünümü kişi satırını ve makine üzerinden notunu gösterir', async () => {
     sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': CEVAP } });
-    arkonAc('/arkon/uretim?bolum=hedef');
+    arkonAc('/arkon/raporlar?bolum=hedef');
     const b = await bolum('Günlük hedef');
     await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
     fireEvent.click(within(b).getAllByRole('button', { name: /Kişiler/ })[0]!);
@@ -109,7 +117,7 @@ describe('Günlük hedef (4640)', () => {
 
   it('hiçbir satırda hedef yoksa özet boş gösterir, sıfır yazmaz', async () => {
     sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': { ...CEVAP, kaynaklar: [CEVAP.kaynaklar[1]!] } } });
-    arkonAc('/arkon/uretim?bolum=hedef');
+    arkonAc('/arkon/raporlar?bolum=hedef');
     const b = await bolum('Günlük hedef');
     await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
     const ozet = b.querySelector<HTMLElement>('.tc-gh-ozet')!;
@@ -119,7 +127,7 @@ describe('Günlük hedef (4640)', () => {
 
   it('geçmiş gün kayıttan gelir: ekran kaydın ne olduğunu yazar', async () => {
     sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': { ...CEVAP, hesap: 'kayit' } } });
-    arkonAc('/arkon/uretim?bolum=hedef');
+    arkonAc('/arkon/raporlar?bolum=hedef');
     const b = await bolum('Günlük hedef');
     const t = await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
     expect(within(b).getByText(/Kayıtlı gün: planlanan gün başındaki plandan, kesin hedef işin ilk başlamasındaki hedeftir/)).toBeTruthy();
@@ -130,7 +138,7 @@ describe('Günlük hedef (4640)', () => {
 
   it('canlı günde "Şu an" sütunu ve canlı plan notu var, kayıt notu yok', async () => {
     sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': CEVAP } });
-    arkonAc('/arkon/uretim?bolum=hedef');
+    arkonAc('/arkon/raporlar?bolum=hedef');
     const b = await bolum('Günlük hedef');
     const t = await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
     expect(within(t).getByRole('columnheader', { name: /Şu an/ })).toBeTruthy();
@@ -140,7 +148,7 @@ describe('Günlük hedef (4640)', () => {
 
   it('okuma hatasında hata kutusu; sayı uydurulmaz', async () => {
     sunucuKur(YONETICI);
-    arkonAc('/arkon/uretim?bolum=hedef');
+    arkonAc('/arkon/raporlar?bolum=hedef');
     const b = await bolum('Günlük hedef');
     await waitFor(() => { expect(within(b).getByText('Günlük hedef okunamadı.')).toBeTruthy(); }, { timeout: 10000 });
     expect(within(b).queryByRole('table')).toBeNull();
@@ -151,7 +159,7 @@ describe('Günlük hedef (4640)', () => {
     const istekler = sunucuKur(KUYRUKCU, { uclar: { 'GET /arkon/gunluk-hedefler': CEVAP } });
     arkonAc('/arkon/uretim?bolum=hedef');
     const b = await bolum('Üretim');
-    await waitFor(() => { expect(b.querySelector('[data-bolum]')?.getAttribute('data-bolum')).toBe('kuyruk'); }, { timeout: 10000 });
+    await waitFor(() => { expect(b.querySelector('[data-bolum]')?.getAttribute('data-bolum')).toBe('is-panosu'); }, { timeout: 10000 });
     expect(within(b).queryByRole('region', { name: 'Günlük hedef' })).toBeNull();
     expect(istekler.filter((i) => i.yol === '/arkon/gunluk-hedefler')).toEqual([]);
   }, 20000);

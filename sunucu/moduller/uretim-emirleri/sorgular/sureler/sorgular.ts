@@ -556,3 +556,23 @@ export const makinelerdekiIslerGetir = (db: Db, makineIdleri: readonly number[])
       ORDER BY m.makine_id`,
     [[...makineIdleri]],
   );
+
+export type MakineIsDurumu = 'calisiyor' | 'duruyor';
+// Makinenin işinin durumu: açık kullanım varsa çalışıyor; yoksa son çalışmasını o makinede yapmış ve orada duraklatılmış ya da durdurulmuş
+// iş varsa duruyor. Başka makinede sürmüş ya da bitmiş iş sayılmaz; işi olmayan makine satır vermez.
+export const makineIsDurumlariGetir = (db: Db, makineIdleri: readonly number[]): Promise<{ makineId: number; durum: MakineIsDurumu }[]> =>
+  db.sorgu(
+    `SELECT x.makine_id AS "makineId", CASE WHEN bool_or(x.acik) THEN 'calisiyor' ELSE 'duruyor' END AS durum FROM (
+       SELECT k.makine_id, true AS acik FROM uretim_emirleri_makine_kullanimi k WHERE k.makine_id = ANY($1::int[]) AND k.bitis IS NULL
+       UNION ALL
+       SELECT k.makine_id, false FROM uretim_emri e
+         JOIN uretim_emirleri_makine_kullanimi k ON k.emir_id = e.id AND k.makine_id = ANY($1::int[]) AND k.bitis IS NOT NULL
+         LEFT JOIN uretim_emirleri_is_emri i ON i.id = k.is_emri_id
+        WHERE e.durum = 'basladi' AND COALESCE(i.durum, 'calisiyor') = 'calisiyor'
+          AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_makine_kullanimi y WHERE y.emir_id = k.emir_id AND y.is_emri_id IS NOT DISTINCT FROM k.is_emri_id
+                            AND (y.bitis IS NULL OR y.bitis > k.bitis))
+          AND (SELECT o.olay FROM uretim_olayi o WHERE o.emir_id = k.emir_id AND o.is_emri_id IS NOT DISTINCT FROM k.is_emri_id AND o.olay <> 'ayar'
+                ORDER BY o.id DESC LIMIT 1) IN ('durdur', 'duraklat')) x
+      GROUP BY 1 ORDER BY 1`,
+    [[...makineIdleri]],
+  );

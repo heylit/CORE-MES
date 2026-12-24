@@ -96,6 +96,7 @@ function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
   const tmiRetiniUstlen = useCallback((ileti: string) => {
     // Kayıttan önce gelen reddi köprü kendi önekiyle söyler ("Kayıt kaydedilmedi (events): ...").
     const onekli = ['events', 'counts'].map((tur) => reddiBildirimi('POST', `/log/${tur}`, { durum: 409, govde: { error: ileti } }));
+    onekli.push(reddiBildirimi('POST', '/log/calls', { durum: 409, govde: { error: ileti } }, '{"phase":"ack"}'));
     for (const metin of [tmiRetMetni(ileti), ...onekli]) {
       const no = metin === null ? undefined : retBildirimleri.current.get(metin);
       if (metin === null || no === undefined) continue;
@@ -292,7 +293,7 @@ function AcikEkran({
   if (baglam === null) return <DurumKutusu durum="yukleniyor" />;
 
   // Madde hem TMI menüsünde (işlemle) hem Arkon'un sayfa yetkisinde görünür olmalı.
-  // Plan Kuyruğu'nu Kuyruk yetkisiyle gören Arkon sayfa yetkisi olmadan da açar, iş panosunu görür (4082, 4705).
+  // Sıra'yı Kuyruk yetkisiyle gören Arkon sayfa yetkisi olmadan da açar, iş panosunu görür (4082, 4705).
   const gecerli = arkonIslemleri(islemler);
   const gorunur = (m: SekmeMaddesi): boolean => maddeGorunurMu(m, gecerli) && sekmeliGorunur(m.anahtar, islemler, baglam.sayfaGorunur);
   const sekmeler = maddeler.filter(gorunur);
@@ -550,7 +551,7 @@ function OnizlemePenceresi({ paketId, baglam, kapat }: { paketId: string; baglam
 
 // Sayfanın adresle açılıp açılmadığı, açılışın kuralıyla aynı: ayrı sayfa (Üretim Terminali, Kuyruk) kendi TMI işlemiyle, sekmedeki
 // sayfa menü maddesinin işlemiyle; ikisi de Arkon sayfa yetkisi ister. Kuyruk salt okunurdur ve eskisi Arkon sayfa yetkisi istemiyordu
-// (pano-planlama.ts KuyrukApp): Plan Kuyruğu yetkisi olmayan operatör de görür, TMI işlemi yeter.
+// (pano-planlama.ts KuyrukApp): Sıra yetkisi olmayan operatör de görür, TMI işlemi yeter.
 export function sayfaAcilabilir(s: string, maddeler: readonly SekmeMaddesi[], islemler: readonly string[], arkonGorur: (s: string) => boolean): boolean {
   if (!sayfaMi(s)) return false;
   const t: SayfaTanimi = SAYFALAR[s];
@@ -558,7 +559,7 @@ export function sayfaAcilabilir(s: string, maddeler: readonly SekmeMaddesi[], is
   const sekme = t.ust ?? s;
   const madde = maddeler.find((m) => m.anahtar === sekme);
   if (madde === undefined || !maddeGorunurMu(madde, arkonIslemleri(islemler))) return false;
-  // Sekmeye dönen eski sayfa (Pano, Plan Kuyruğu, Anomali, Bakım) kendi sekmesinin kuralıyla açılır (4487).
+  // Sekmeye dönen eski sayfa (Pano, Kuyruk, Anomali, Bakım) kendi sekmesinin kuralıyla açılır (4487).
   if (t.ust !== undefined && Object.hasOwn(SEKMELI_SAYFALAR, t.ust)) return sekmeAcikMi(s, islemler, arkonGorur);
   return arkonGorur(sekme) && arkonGorur(s);
 }

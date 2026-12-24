@@ -21,6 +21,8 @@ import {
   HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, HATALI_NEDEN_YOK, HATALI_OP_YERI, HATALI_SAYILMAMIS, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliIhlali,
   hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
 } from './kurallar.ts';
+import { adimLotlari } from './lot-siniri.ts';
+import { lottaSayilmisYetmez } from './lot-siniri-kurallar.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import { emirBitir, emirSayim, hataliYeri, sayiminLotu, sayimKanaliyla, smartesDenetimsiz } from './servis.ts';
 import * as s from './sorgular.ts';
@@ -96,12 +98,17 @@ async function sayimdanDus(
 ): Promise<string | null> {
   const lot = await sayimKanaliyla(db, 'terminal', () => sayiminLotu(db, emirId, adim.istasyonId, kisiId, g.refakatPartisiId ?? null));
   const [sayac] = await s.adimSayaclariGetir(db, [adim.id]);
-  const { lotun, lotsuz } = await bekleyenLotAdetleri(db, kisiId, emirId, adim, lot.refakatPartisiId);
+  const saglam = Math.max(sayac?.saglam ?? 0, 0);
+  const bekleyen = Math.max(sayac?.kararBekliyor ?? 0, 0);
+  const elde = await lottakiSayim(db, emirId, adim.id, lot.refakatPartisiId, { saglam, bekleyen });
   // Başka lotun karar bekleyeni düşülmez: kalite onu reddederse ayrılan parça kendi lotunda sağlam kalırdı. Lotu yazılmamış bekleyen en son düşer.
-  const lottan = Math.min(lotun, g.adet);
-  const saglamdan = Math.min(Math.max(sayac?.saglam ?? 0, 0), g.adet - lottan);
+  const lottan = Math.min(elde.bekleyen - elde.lotsuzBekleyen, g.adet);
+  const saglamdan = Math.min(elde.saglam, g.adet - lottan);
   const bekleyenden = g.adet - saglamdan;
-  if (bekleyenden > lotun + lotsuz) throw dogrulama(HATALI_SAYILMAMIS, 'adet');
+  if (bekleyenden > elde.bekleyen) {
+    if (!elde.sinirli || g.adet > saglam + bekleyen) throw dogrulama(HATALI_SAYILMAMIS, 'adet');
+    throw cakisma(lottaSayilmisYetmez(elde.saglam + elde.bekleyen));
+  }
   const acik = g.payNo !== undefined && makineId !== null && (await s.adiminAcikMakineleri(db, adim.id)).some((m) => m.makineId === makineId);
   const uyarilar = lot.uyari === null ? [] : [lot.uyari];
   for (const [adet, kararBekliyor] of [[bekleyenden, true], [saglamdan, false]] as const) {
@@ -114,21 +121,17 @@ async function sayimdanDus(
   return [...new Set(uyarilar)].join(' ') || null;
 }
 
-// Adımın karar bekleyeni: verilen lotunki ve lotu yazılmamış olan. Devredilen lotun eski kartındaki sayım bugünkü lotun sayılır; lotsuz işte
-// bekleyenin tamamı düşülebilir.
-async function bekleyenLotAdetleri(
-  db: Db, kisiId: number, emirId: number, adim: { id: number; istasyonId: number }, lotId: number | null,
-): Promise<{ lotun: number; lotsuz: number }> {
-  const adetler = new Map<number | null, number>();
-  for (const x of await s.kararBekleyenSatirlari(db, emirId, adim.id)) adetler.set(x.refakatPartisiId, (adetler.get(x.refakatPartisiId) ?? 0) + x.adet);
-  if (lotId === null) return { lotun: Math.max([...adetler.values()].reduce((a, b) => a + b, 0), 0), lotsuz: 0 };
-  let lotun = 0;
-  for (const [id, adet] of adetler) {
-    if (id === null) continue;
-    const bugunku: number | null = id === lotId ? id : (await sayimKanaliyla(db, 'terminal', () => sayiminLotu(db, emirId, adim.istasyonId, kisiId, id))).refakatPartisiId;
-    if (bugunku === lotId) lotun += adet;
-  }
-  return { lotun: Math.max(lotun, 0), lotsuz: Math.max(adetler.get(null) ?? 0, 0) };
+// Lottan düşülebilecek sayılmış parça. Lotsuz işte adımın tamamıdır; numarasız kartta yalnız bekleyen karta bağlıdır.
+async function lottakiSayim(
+  db: Db, emirId: number, isEmriId: number, lotId: number | null, toplam: { saglam: number; bekleyen: number },
+): Promise<{ saglam: number; bekleyen: number; lotsuzBekleyen: number; sinirli: boolean }> {
+  if (lotId === null) return { ...toplam, lotsuzBekleyen: 0, sinirli: false };
+  const { lotlar, numarali } = await adimLotlari(db, emirId, isEmriId, lotId);
+  const bekleyen = lotlar.lotun(lotId, 'karar_bekliyor');
+  return {
+    saglam: numarali ? Math.min(toplam.saglam, lotlar.lotun(lotId, 'saglam')) : toplam.saglam, bekleyen,
+    lotsuzBekleyen: Math.min(Math.max(lotlar.ortak('karar_bekliyor'), 0), bekleyen), sinirli: numarali,
+  };
 }
 
 // 1034, 1036 a, 4 a: operatör hatalı nedeni ve adedi verir. Adet çalışan adımdan kola ayrılır (kalite kararı, rework, adımın tekrarı;

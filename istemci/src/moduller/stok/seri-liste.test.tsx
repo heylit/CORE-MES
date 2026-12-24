@@ -13,7 +13,7 @@ const bakiye = (malzemeId: number, partiId: number, konumId: number, konumKod: s
   miktar: '10.000', ilkGiris: '2026-10-28T09:00:00+03:00', ambalaj: null, statuId, kaliteDurumu: 'serbest',
 });
 const goz = (id: number, kod: string, bakiyeler: BakiyeSatiri[] = []): KodCozCevabi => ({
-  tur: 'konum', bakiyeler,
+  tur: 'konum', bakiyeler, sonHareketId: 90,
   konum: { id, kod, tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: bakiyeler.length, haritaGozId: null, haritaAlanId: null, surum: 1 },
 });
 const lot = (partiId: number, malzemeId: number, bakiyeler: BakiyeSatiri[]): KodCozCevabi => ({
@@ -62,12 +62,19 @@ describe('seri-liste kurallari', () => {
     expect(sayimPlani(seriBloklari([satir(5, 'LOT:LT-7', '1')])[0]!, new Set([5]), coz)).toEqual({ hata: 'Göz okutulmadan sayım olmaz' });
   });
 
-  it('5003: gözde yalnız işlem görmüş duran lot sayıma girmez, listede işlenmemiş kalır', () => {
-    const cozStatulu = (k: string) => (k === 'LOC:A-01-1' ? goz(41, 'A-01-1', [bakiye(1, 7, 41, 'A-01-1', 3)]) : COZ[k]);
-    const p = sayimPlani(seriBloklari([satir(1, 'LOC:A-01-1'), satir(2, 'LOT:LT-7', '3')])[0]!, new Set([2]), cozStatulu);
-    if ('hata' in p) throw new Error(p.hata);
-    expect(p.govde.satirlar).toEqual([]);
-    expect(p.atlanan).toEqual([{ satirId: 2, neden: 'Deneme 1: bu sayıma girmez' }]);
+  it('4997: tek durumdaki işlem görmüş lot kendi satırında sayılır; iki durumu olan lot atlanır ve 0 yazılmaz', () => {
+    const planla = (...b: BakiyeSatiri[]) => {
+      const p = sayimPlani(seriBloklari([satir(1, 'LOC:A-01-1'), satir(2, 'LOT:LT-7', '3')])[0]!, new Set([2]), (k: string) => (k === 'LOC:A-01-1' ? goz(41, 'A-01-1', b) : COZ[k]));
+      if ('hata' in p) throw new Error(p.hata);
+      return p;
+    };
+    const islenmis = bakiye(1, 7, 41, 'A-01-1', 3);
+    const tek = planla(islenmis);
+    expect(tek.govde).toEqual({ konumId: 41, satirlar: [{ malzemeId: 1, partiId: 7, statuId: 3, kaliteDurumu: 'serbest', sayilanMiktar: '3', beklenenMiktar: islenmis.miktar }] });
+    expect([tek.satirIdler, tek.atlanan]).toEqual([[1, 2], []]);
+    const iki = planla(islenmis, bakiye(1, 7, 41, 'A-01-1'), bakiye(2, 8, 41, 'A-01-1'));
+    expect(iki.govde.satirlar).toEqual([{ malzemeId: 2, partiId: 8, sayilanMiktar: '0' }]);
+    expect(iki.atlanan).toEqual([{ satirId: 2, neden: 'Gözde birden çok durumu var; Göz say\'dan sayın' }]);
   });
 
   it('csv ayiraci noktali virgul; ayirac iceren alan tirnaklanir', () => {

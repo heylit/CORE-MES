@@ -11,7 +11,7 @@ import { basHarfler, gunAySaat, YOK } from '../cekirdek/bicim.ts';
 import { ROL_ADLARI, ROLLER, YETKILER } from '../cekirdek/sabitler.ts';
 import { aktif, isMerkeziBul } from '../cekirdek/tesis.ts';
 import type { Policy, Role, Station } from '../cekirdek/tipler.ts';
-import { hafifKip, ozellikler, yerel } from '../cekirdek/yerel.ts';
+import { hafifKip, yerel } from '../cekirdek/yerel.ts';
 import { ArkonBandi } from '../ortak/SaatSeridi.tsx';
 import { useArkon } from '../veri/baglam.ts';
 import {
@@ -110,9 +110,7 @@ export function AyarlarEkrani() {
 
 function Genel() {
   const { kisi, depo, yetkiVar, git } = useArkon();
-  const [ozellik, ozellikYaz] = useState(() => ozellikler.oku());
   const [hafif, hafifYaz] = useState(() => hafifKip());
-  const ozellikDegistir = (k: 'spindle' | 'autoCount', v: boolean) => { ozellikler.yaz(k, v); ozellikYaz(ozellikler.oku()); };
   return (
     <>
       <AyarKarti ust="Hesap" baslik={kisi ? kisi.name : 'Giriş yapılmadı'}>
@@ -125,16 +123,6 @@ function Genel() {
         )}
       </AyarKarti>
       <AyarKarti ust="Operatör ekranı" baslik="Ekran modülleri">
-        <Anahtar
-          etiket="İş mili yükü ve devir grafiği"
-          aciklama="Analiz sekmesinde. Tezgâh bağlantısı (FOCAS / OPC UA / MTConnect) kurulana kadar gerçek veri değil, deneme verisi gösterir."
-          acik={ozellik.spindle} degistir={(v) => ozellikDegistir('spindle', v)}
-        />
-        <Anahtar
-          etiket="Otomatik parça sayımı (tanıtım)"
-          aciklama="Kapalıyken parça yalnız operatörün İyi +1 düğmesiyle artar. Açılırsa çalışırken her çevrim süresinde 1 parça kendiliğinden eklenir — yalnız tanıtım içindir."
-          acik={ozellik.autoCount} degistir={(v) => ozellikDegistir('autoCount', v)}
-        />
         <Anahtar
           etiket="Performans modu" aciklama="Zayıf tablette efektleri azaltır, pili korur"
           acik={hafif} degistir={(v) => { yerel.yaz('lite', v); hafifYaz(v); }}

@@ -26,6 +26,13 @@ export const panoMakinesi = z.object({
 });
 export type PanoMakinesi = z.output<typeof panoMakinesi>;
 
+// Aktif makinesi olmayan aktif istasyon (montaj, kontrol) ve çağrısı ya da arızası açık öteki makinesiz istasyon.
+export const panoIstasyonu = z.object({
+  id: kimlik, kod: z.string(), ad: z.string(), isler: z.array(kimlik), dikkat: z.enum(MAKINE_DIKKATLERI).nullable(),
+  planliDurus: z.object({ baslik: z.string(), baslangic: zamanSemasi, bitis: zamanSemasi }).nullable(),
+});
+export type PanoIstasyonu = z.output<typeof panoIstasyonu>;
+
 export const panoIsi = z.object({
   isEmriId: kimlik, emirId: kimlik, emirNo: z.string(), opNo: z.number().int(), opAd: z.string(), parcaNo: z.string().nullable(), parcaAd: z.string().nullable(),
   istasyonId: kimlik, istasyon: z.string(),
@@ -56,12 +63,15 @@ export const makineBolumu = z.object({
     bugunHatali: z.number().int(),
   })),
   // Bugünün sunucu OEE'si (OEE sayfasıyla aynı hesap); oranlar 0-1 arasındadır. Karar bekleyen parça kalite oranına girmez.
-  oee: z.object({ tesis: oeeOranlari, makineler: z.array(oeeOranlari.extend({ makineId: kimlik, kararBekleyen: z.number().int() })) }),
+  // vardiyasiz: vardiyası girilmediği için tesis oranına girmeyen makine sayısı.
+  oee: z.object({ tesis: oeeOranlari, vardiyasiz: z.number().int(), makineler: z.array(oeeOranlari.extend({ makineId: kimlik, kararBekleyen: z.number().int() })) }),
   // makineId null: çağrı istasyondan açıldı ve istasyonda birden çok makine var.
   cagrilar: z.array(z.object({
     id: z.string(), ekip: z.string(), istasyonId: kimlik.nullable(), makineId: kimlik.nullable(), acilis: zamanSemasi, ustlenildi: z.boolean(), yukseltildi: z.boolean(),
-    acan: z.string().nullable(), not: z.string().nullable(),
+    acan: z.string().nullable(), ustlenen: z.string().nullable(), not: z.string().nullable(),
   })),
+  // Bugün istasyonun vardiyası içinde geçen plansız duruş. Duruşu ya da vardiya tanımı olmayan istasyon listede yoktur.
+  plansizDuruslar: z.array(z.object({ istasyonId: kimlik, dakika: z.number().positive() })),
 });
 export const sapmaBolumu = z.object({
   // İş başına en ağır açık olay; birimi dakika olmayan türde dakika null.
@@ -95,7 +105,7 @@ export const bakimBolumu = z.object({
 
 export const uretimPanosuCevabi = z.object({
   an: zamanSemasi, tarih: tarihSemasi,
-  makineler: z.array(panoMakinesi), isler: z.array(panoIsi),
+  makineler: z.array(panoMakinesi), istasyonlar: z.array(panoIstasyonu), isler: z.array(panoIsi),
   makine: makineBolumu.nullable(),
   // Günlük hedef ucuyla aynı satırlar: makine ve kişi.
   hedef: z.object({ kaynaklar: z.array(kaynakHedefiSemasi) }).nullable(),

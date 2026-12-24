@@ -1,4 +1,5 @@
 // Vardiya kuralları (saf). Saat "SS:DD" metnidir; gün 1 pazartesi ... 7 pazar; tarih "YYYY-AA-GG".
+import type { DuzeltmeSatiri } from '#paylasilan/sozlesme/vardiya.ts';
 
 const GUN_DK = 24 * 60;
 
@@ -623,5 +624,180 @@ export function duzenDonemleri(saklananlar: readonly { sonGun: string; duzen: Sa
   return donemler;
 }
 
+// 4931: "bundan sonra" düzeltmesinin bugüne yazdığı hedeflerin yazmadan önceki değeri. Boş değer de yazılır: "hiç tanımlanmamış" değil "o gün boş".
+export function hedefleriPaketle(d: Duzen, satirlar: readonly DuzeltmeSatiri[]): SakliDuzen {
+  const p: SakliDuzen = { vardiyalar: [], matris: {}, kisiler: {}, vardiyaGunleri: {}, departmanlar: {} };
+  for (const s of satirlar) {
+    switch (s.tur) {
+      case 'vardiya': { const v = d.vardiyalar.get(s.hedefId); if (v) p.vardiyalar.push(v); break; }
+      case 'matris': p.matris[s.hedefId] = d.matris.filter((m) => m.isMerkeziId === s.hedefId).map(({ gun, vardiyaId }) => ({ gun, vardiyaId })); break;
+      case 'vardiya-gunu': p.vardiyaGunleri[s.hedefId] = d.vardiyaGunleri.filter((g) => g.vardiyaId === s.hedefId).map((g) => g.gun); break;
+      case 'kisi': p.kisiler[s.hedefId] = d.kisiVardiyasi.get(s.hedefId) ?? null; break;
+      case 'departman': p.departmanlar[s.hedefId] = d.departmanVardiyasi.get(s.hedefId) ?? null; break;
+      case 'varsayilan': p.varsayilan = d.varsayilanVardiya; break;
+    }
+  }
+  return p;
+}
+
+// Saklanan düzende anahtarı olmayan hedefler ek düzenden alınır; saklanan değer üstündür.
+function duzeniTamamla(t: SakliDuzen, ek: SakliDuzen): SakliDuzen {
+  const varsayilan = t.varsayilan === undefined ? ek.varsayilan : t.varsayilan;
+  return {
+    vardiyalar: [...t.vardiyalar, ...ek.vardiyalar.filter((v) => !t.vardiyalar.some((x) => x.id === v.id))],
+    matris: { ...ek.matris, ...t.matris }, kisiler: { ...ek.kisiler, ...t.kisiler },
+    vardiyaGunleri: { ...ek.vardiyaGunleri, ...t.vardiyaGunleri }, departmanlar: { ...ek.departmanlar, ...t.departmanlar },
+    ...(varsayilan === undefined ? {} : { varsayilan }),
+  };
+}
+
+// Saklanan düzende olmayan hedef, aynı günde yazılmış "bundan sonra" düzeltmesinin önceki değeriyle tamamlanır (oncekiler kayıt sırasında:
+// aynı hedefte ilki geçerlidir). Düzeltme geri alınmış olsa da tamamlanır: bugüne yazılan değer yerinde durur.
+export function oncekiyleTamamla<K extends { sonGun: string; duzen: SakliDuzen }>(saklananlar: readonly K[], oncekiler: readonly { sonGun: string; duzen: SakliDuzen }[]): K[] {
+  return saklananlar.map((k) => ({ ...k, duzen: oncekiler.filter((o) => o.sonGun === k.sonGun).reduce((t, o) => duzeniTamamla(t, o.duzen), k.duzen) }));
+}
+
 export const gununDuzeni = (donemler: readonly DuzenDonemi[], tarih: string): Duzen =>
   donemler.find((d) => d.sonGun === null || d.sonGun >= tarih)!.duzen;
+
+// 4931: geçmişe dönük düzeltme. Her satır tek hedefi değiştirir; matriste ve vardiya gününde hedef haftanın tek günüdür, aynı haftanın
+// başka gününü düzelten kayıtla karışmaz.
+// id kayıt sırasıdır (kilitten sonra alınır); ilk ve son gün dahildir.
+export interface Duzeltme { id: number; ilkGun: string; sonGun: string; satirlar: readonly DuzeltmeSatiri[] }
+
+const atamaYaz = (harita: ReadonlyMap<number, number>, id: number, deger: number | null): Map<number, number> => {
+  const yeni = new Map(harita);
+  if (deger === null) yeni.delete(id); else yeni.set(id, deger);
+  return yeni;
+};
+
+function satiriUygula(d: Duzen, s: DuzeltmeSatiri): Duzen {
+  switch (s.tur) {
+    case 'vardiya': {
+      const v = d.vardiyalar.get(s.hedefId);
+      return v === undefined ? d : { ...d, vardiyalar: new Map(d.vardiyalar).set(s.hedefId, { id: v.id, ad: v.ad, ...s.deger }) };
+    }
+    case 'matris':
+      return { ...d, matris: [...d.matris.filter((m) => m.isMerkeziId !== s.hedefId || m.gun !== s.gun),
+        ...s.deger.map((vardiyaId) => ({ isMerkeziId: s.hedefId, gun: s.gun, vardiyaId }))] };
+    case 'vardiya-gunu': {
+      const oteki = d.vardiyaGunleri.filter((g) => g.vardiyaId !== s.hedefId || g.gun !== s.gun);
+      return { ...d, vardiyaGunleri: s.deger ? [...oteki, { vardiyaId: s.hedefId, gun: s.gun }] : oteki };
+    }
+    case 'kisi': return { ...d, kisiVardiyasi: atamaYaz(d.kisiVardiyasi, s.hedefId, s.deger) };
+    case 'departman': return { ...d, departmanVardiyasi: atamaYaz(d.departmanVardiyasi, s.hedefId, s.deger) };
+    case 'varsayilan': return { ...d, varsayilanVardiya: s.deger };
+  }
+}
+
+// Düzeltmeler, bütün dönemler kurulduktan sonra konur: ilk tanımın geriye taşınması (duzenDonemleri) düzeltilen değeri aralığın dışına
+// taşırdı. Dönemler düzeltmenin ilk gününden önce ve son gününde bölünür; aynı hedefte sonra yazılan geçerlidir.
+export function duzeltmeleriUygula(donemler: readonly DuzenDonemi[], duzeltmeler: readonly Duzeltme[]): readonly DuzenDonemi[] {
+  if (duzeltmeler.length === 0) return donemler;
+  const sirali = [...duzeltmeler].sort((a, b) => a.id - b.id);
+  const sonGunler = [...new Set([...donemler.flatMap((d) => (d.sonGun === null ? [] : [d.sonGun])), ...sirali.flatMap((d) => [tarihEkle(d.ilkGun, -1), d.sonGun])])].sort();
+  return [
+    ...sonGunler.map((sonGun) => ({
+      sonGun,
+      duzen: sirali.filter((d) => d.ilkGun <= sonGun && d.sonGun >= sonGun).flatMap((d) => d.satirlar).reduce(satiriUygula, gununDuzeni(donemler, sonGun)),
+    })),
+    { sonGun: null, duzen: donemler.at(-1)!.duzen },
+  ];
+}
+
+// 4931 D2a: ileri tarihli değişiklik; ilk gününden başlayarak geçerlidir. id kayıt sırasıdır.
+export interface IleriDegisiklik { id: number; ilkGun: string; satir: DuzeltmeSatiri }
+// Bekleyen satırların hedeflerinden var olanlar.
+export interface VarOlanHedefler { merkezler: ReadonlySet<number>; kisiler: ReadonlySet<number>; departmanlar: ReadonlySet<number> }
+
+// Kayıt yazıldıktan sonra hedefi ya da vardiyası silinmiş, vardiyası kapatılmış satır uygulanmaz. Matris hücresinde kapalı vardiya bugün de
+// durabilir (çalışma saymaz); hücre ancak bütün vardiyaları kapalıysa uygulanmaz.
+export function ileriGecerli(x: DuzeltmeSatiri, duzen: Duzen, varOlan: VarOlanHedefler): boolean {
+  const acik = (id: number | null) => id === null || duzen.vardiyalar.get(id)?.aktif === true;
+  switch (x.tur) {
+    case 'vardiya': case 'vardiya-gunu': return duzen.vardiyalar.has(x.hedefId);
+    case 'matris': return varOlan.merkezler.has(x.hedefId) && x.deger.every((v) => duzen.vardiyalar.has(v)) && (x.deger.length === 0 || x.deger.some(acik));
+    case 'kisi': return varOlan.kisiler.has(x.hedefId) && acik(x.deger);
+    case 'departman': return varOlan.departmanlar.has(x.hedefId) && acik(x.deger);
+    case 'varsayilan': return acik(x.deger);
+  }
+}
+
+// Bir ilk günün değişiklikleri: o güne kadarki düzen (saklanacak biçimde) ve o günden başlayan düzen.
+export interface IleriAdim<K extends IleriDegisiklik = IleriDegisiklik> {
+  ilkGun: string; onceki: (sonKayit: SakliDuzen | null) => SakliDuzen; sonraki: Duzen; gecerli: readonly K[]; gecersiz: readonly K[];
+}
+
+// Tablolardaki düzenden başlayarak ilk gün sırasıyla adımlar. Vardiya saatleri önce uygulanır: aynı gün açılan vardiyaya atama geçerlidir.
+// Değişen hedefin önceki değeri boşsa da yazılır: yoksa ilk tanım sayılır ve değişiklikten önceki günlere taşınırdı.
+export function ileriAdimlar<K extends IleriDegisiklik>(tablo: Duzen, degisiklikler: readonly K[], varOlan: VarOlanHedefler): IleriAdim<K>[] {
+  let duzen = tablo;
+  return [...new Set(degisiklikler.map((d) => d.ilkGun))].sort().map((ilkGun) => {
+    const once = duzen;
+    const satirlar = degisiklikler.filter((d) => d.ilkGun === ilkGun).sort((a, b) => a.id - b.id);
+    const saatli = satirlar.filter((d) => d.satir.tur === 'vardiya').map((d) => d.satir).reduce(satiriUygula, once);
+    const gecerli = satirlar.filter((d) => ileriGecerli(d.satir, saatli, varOlan));
+    duzen = duzeniSirala(gecerli.map((d) => d.satir).reduce(satiriUygula, once));
+    return {
+      ilkGun, sonraki: duzen, gecerli, gecersiz: satirlar.filter((d) => !gecerli.includes(d)),
+      onceki: (sonKayit) => duzeniTamamla(duzeniPaketle(once, sonKayit), hedefleriPaketle(once, gecerli.map((d) => d.satir))),
+    };
+  });
+}
+
+// Satırların tablodan okunduğu sıra: işlenmemiş kayıtla kurulan düzen, işlendikten sonra okunanla aynıdır.
+function duzeniSirala(d: Duzen): Duzen {
+  return {
+    ...d,
+    vardiyalar: new Map([...d.vardiyalar].sort(([a, x], [b, y]) => dakika(x.baslangic) - dakika(y.baslangic) || a - b)),
+    matris: [...d.matris].sort((a, b) => a.isMerkeziId - b.isMerkeziId || a.gun - b.gun || a.vardiyaId - b.vardiyaId),
+    kisiVardiyasi: new Map([...d.kisiVardiyasi].sort(([a], [b]) => a - b)),
+    vardiyaGunleri: [...d.vardiyaGunleri].sort((a, b) => a.vardiyaId - b.vardiyaId || a.gun - b.gun),
+    departmanVardiyasi: new Map([...d.departmanVardiyasi].sort(([a], [b]) => a - b)),
+  };
+}
+
+// Bugünden sonraki adımlar dönem listesinin sonuna eklenir: son dönem ilk değişiklikten önceki günde biter.
+export function ileriDonemlerleUzat(donemler: readonly DuzenDonemi[], adimlar: readonly IleriAdim[]): readonly DuzenDonemi[] {
+  if (adimlar.length === 0) return donemler;
+  const bugunku = donemler.at(-1)!.duzen;
+  return [
+    ...donemler.slice(0, -1),
+    ...adimlar.map((a, i) => ({ sonGun: tarihEkle(a.ilkGun, -1), duzen: i === 0 ? bugunku : adimlar[i - 1]!.sonraki })),
+    { sonGun: null, duzen: adimlar.at(-1)!.sonraki },
+  ];
+}
+
+// Bir günden başlayarak geçerli düzen; sonraki dönemin ilk gününe dek sürer.
+export interface DuzenBaslangici { ilkGun: string; duzen: Duzen }
+// hepsi: saati, vardiya günü, departmanı ya da varsayılanı değişen düzen hangi merkezi ve kişiyi etkilediğini söylemez, hepsi sayılır.
+export interface DuzenFarki { isMerkeziIdleri: number[]; kisiIdleri: number[]; hepsi: boolean }
+
+// İki düzenin çalışma saatini değiştiren farkı; yoksa null. Vardiyanın adı, satırların sırası, yalnız birinde bulunan vardiyanın kendisi
+// (kullanılıyorsa matriste ve atamalarda görünür) ve kapalı vardiyanın saati fark değildir.
+export function duzenFarki(a: Duzen, b: Duzen): DuzenFarki | null {
+  const saat = (v: DuzenVardiyasi) => (v.aktif ? JSON.stringify([v.baslangic, v.bitis, v.molalar.map((m) => [m.baslangic, m.bitis])]) : 'kapali');
+  const metin = (l: readonly { vardiyaId: number; gun: number }[]) => l.map((x) => `${String(x.gun)}:${String(x.vardiyaId)}`).sort().join();
+  const farkli = (x: ReadonlyMap<number, number>, y: ReadonlyMap<number, number>) => [...new Set([...x.keys(), ...y.keys()])].filter((k) => x.get(k) !== y.get(k)).sort((p, q) => p - q);
+  const merkezin = (d: Duzen, m: number) => metin(d.matris.filter((x) => x.isMerkeziId === m));
+  const isMerkeziIdleri = [...new Set([...a.matris, ...b.matris].map((x) => x.isMerkeziId))].filter((m) => merkezin(a, m) !== merkezin(b, m)).sort((p, q) => p - q);
+  const kisiIdleri = farkli(a.kisiVardiyasi, b.kisiVardiyasi);
+  const hepsi = [...a.vardiyalar].some(([id, v]) => { const y = b.vardiyalar.get(id); return y !== undefined && saat(y) !== saat(v); })
+    || metin(a.vardiyaGunleri) !== metin(b.vardiyaGunleri) || a.varsayilanVardiya !== b.varsayilanVardiya || farkli(a.departmanVardiyasi, b.departmanVardiyasi).length > 0;
+  return hepsi || isMerkeziIdleri.length > 0 || kisiIdleri.length > 0 ? { isMerkeziIdleri, kisiIdleri, hepsi } : null;
+}
+
+// İki dönem listesinin (aynı ilk günle başlar) ilk ayrıldığı gün ve o günden sonraki bütün farkları; dönemlerin bölünmesi fark değildir.
+export function donemFarki(once: readonly DuzenBaslangici[], sonra: readonly DuzenBaslangici[]): (DuzenFarki & { ilkGun: string }) | null {
+  const gunun = (l: readonly DuzenBaslangici[], gun: string) => l.findLast((d) => d.ilkGun <= gun)!.duzen;
+  const farklar = [...new Set([...once, ...sonra].map((d) => d.ilkGun))].sort().flatMap((ilkGun) => {
+    const f = duzenFarki(gunun(once, ilkGun), gunun(sonra, ilkGun));
+    return f === null ? [] : [{ ...f, ilkGun }];
+  });
+  if (farklar.length === 0) return null;
+  const birlesim = (l: number[]) => [...new Set(l)].sort((p, q) => p - q);
+  return {
+    ilkGun: farklar[0]!.ilkGun, isMerkeziIdleri: birlesim(farklar.flatMap((f) => f.isMerkeziIdleri)), kisiIdleri: birlesim(farklar.flatMap((f) => f.kisiIdleri)),
+    hepsi: farklar.some((f) => f.hepsi),
+  };
+}

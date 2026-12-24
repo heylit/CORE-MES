@@ -1,6 +1,8 @@
 import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
 import type { DonemOlcegi } from '../../gorunumler.ts';
-import { sureAdedi, type PlanlamaCalismasi, type PlanVerisi } from '../../tipler.ts';
+import { donemSecici, kisiVardiyasi } from '#paylasilan/vardiya-donemi.ts';
+import { gununVardiyalari, vardiyaSaati } from '../../tezgah-takvimi.ts';
+import { siparisRotasi, sureAdedi, type PlanlamaCalismasi, type PlanVerisi } from '../../tipler.ts';
 import { haritaGruplari, siparisRengi, type Aralik } from '../harita/kurallar.ts';
 import {
   acikSaat, AY_AD, hm, ikincilKaynaklari, ikincilSecimi, kaynakIstekleri, nedenMetni, saatOku, saatYaz, saatYazi, sayiYaz, tabanMs, type Derleme, type IkincilKaynak,
@@ -392,7 +394,7 @@ export function ikincilAyrintisi(c: PlanlamaCalismasi, p: OkunanPlan, cx: Derlem
 }
 
 // Adımın adedi: adım başına girilen adet (opAdet) yoksa siparişin adedi.
-function adimAdedi(D: PlanVerisi, id: string, siparis: number): number {
+export function adimAdedi(D: PlanVerisi, id: string, siparis: number): number {
   const x = D.opAdet && typeof D.opAdet === 'object' ? (D.opAdet as Record<string, unknown>)[id] : undefined;
   return x != null && Number.isFinite(Number(x)) ? Number(x) : siparis;
 }
@@ -408,7 +410,7 @@ export interface AdaySuresi { m: string; su: number | null; run: number | null }
 export function adaySureleri(c: PlanlamaCalismasi, cx: Derleme, id: string): AdaySuresi[] {
   const o = cx.byId[id]; if (!o) return [];
   const D = cx.g.D; const j = D.siparisler.find((s) => s.id === o.job);
-  const k = id.slice(o.job.length + 1); const adim = D.urunler.find((u) => u.id === j?.urun)?.rota?.find((x) => String(x.k) === k);
+  const k = id.slice(o.job.length + 1); const adim = siparisRotasi(j, D.urunler.find((u) => u.id === j?.urun)).find((x) => String(x.k) === k);
   const adet = adimAdedi(D, id, Number(j?.adet) || 0);
   const acilPay = Number(c.param.acilPay) || 0; const x = cx.g.sapma[id] || 1;
   return o.c.map((m): AdaySuresi => {
@@ -493,9 +495,9 @@ export function gunlukDagilim(c: PlanlamaCalismasi, p: OkunanPlan, cx: Derleme):
   }
   // Motor kişi seçmez, grup başına kişi sayar. Kişi satırları bu yüzden bir atama önerisidir: her vardiyada tezgâh, o vardiyada çalışan ve
   // tezgâhın grubunda yetkin, en az yüklü kişiye verilir.
-  const vs = new Map((D.vardiyalar ?? []).map((v) => [String(v.id), v]));
+  const donem = donemSecici(D);
   const pen = (d: number, sid: string): [number, number] | null => {
-    const v = vs.get(sid); if (!v) return null;
+    const v = gununVardiyalari(D, d).find((x) => String(x['id']) === sid); if (!v) return null;
     const a = d * 24 + hm(v.bas); let b = d * 24 + hm(v.bit); if (b <= a) b += 24; return [a, b];
   };
   const yuk = new Map<string, number>(); const bakar = new Map<string, string[]>();
@@ -507,7 +509,7 @@ export function gunlukDagilim(c: PlanlamaCalismasi, p: OkunanPlan, cx: Derleme):
       const uret = acikSaat(M.rw, Math.max(Su, w[0]), Math.min(r.C, w[1])); if (uret <= 1e-6) continue;
       const x = (adet * uret) / top; const an = `${d}|${sid}`;
       const y = (k: string) => yuk.get(`${k}|${an}`) ?? 0;
-      const aday = (D.personel ?? []).filter((k) => k.vardiya === sid && (k.gruplar ?? []).includes(M.grup));
+      const aday = (D.personel ?? []).filter((k) => kisiVardiyasi(donem(d), k) === sid && (k.gruplar ?? []).includes(M.grup));
       const yer = aday.filter((k) => y(k.id) + M.op <= 1.0001 || (bakar.get(`${k.id}|${an}`) ?? []).includes(r.m)).sort((a, b) => y(a.id) - y(b.id))[0];
       const kid = yer ? yer.id : KISI_BOS;
       const ml = bakar.get(`${kid}|${an}`) ?? [];
@@ -564,7 +566,6 @@ function ipucu(h: DagilimHucresi): string {
 export function matris(c: PlanlamaCalismasi, p: OkunanPlan, cx: Derleme, v: GunlukDagilim, gor: MatrisGorunumu, olcek: DonemOlcegi, mGun: number): Matris {
   const D = c.D; const sutunlar = matrisSutunlari(D, cx, olcek, v.d0, mGun);
   const toplamG = sutunlar.map(() => 0);
-  const acikGun = (k: MatrisSutunu) => { let n = 0; for (let d = k.a; d < k.b; d++) if (cx.gunler[d]?.length) n++; return n; };
   const satir = (sat: Record<number, DagilimHucresi> | undefined, kapasite: (k: MatrisSutunu) => number, s: Omit<MatrisSatiri, 'hucreler' | 'toplam'>, hep = false): MatrisSatiri => {
     let top = 0;
     const hucreler = sutunlar.map((k, i): MatrisHucre | null => {
@@ -585,14 +586,16 @@ export function matris(c: PlanlamaCalismasi, p: OkunanPlan, cx: Derleme, v: Gunl
       gruplar.push({ ad, satirlar: l.map((m) => { const M = cx.M[m.id]; return satir(v.tez[m.id], (k) => (M ? acikSaat(M.rw, k.a * 24, k.b * 24) : 0), { id: m.id, ad: m.id, alt: m.ad ?? '', uyari: false }); }) });
     }
   } else if (gor === 'kisi') {
-    const vs = new Map((D.vardiyalar ?? []).map((x) => [String(x.id), x]));
+    const donem = donemSecici(D);
     const l = D.personel ?? []; const sira = [...l.filter((k) => v.kisi[k.id]), ...l.filter((k) => !v.kisi[k.id])];
     gruplar.push({
       ad: null,
       satirlar: sira.map((k) => {
-        const x = k.vardiya != null ? vs.get(k.vardiya) : undefined; const fark = x ? hm(x.bit) - hm(x.bas) : 8; const sure = fark <= 0 ? fark + 24 : fark;
+        // Kişinin o günkü vardiyasının saati; vardiyası bilinmiyorsa 8.
+        const sure = (d: number): number => vardiyaSaati(D, kisiVardiyasi(donem(d), k), d) || 8;
+        const kapasite = (s: MatrisSutunu): number => { let h = 0; for (let d = s.a; d < s.b; d++) if (cx.gunler[d]?.length) h += sure(d); return h; };
         // Kapasite: kırılımdaki açık gün sayısı kadar vardiya (eski sayfa haftada, ayda da tek vardiya sayıyordu, SORU-P1c3 2).
-        return satir(v.kisi[k.id], (s) => acikGun(s) * sure, { id: k.id, ad: k.ad ?? k.id, alt: `${k.vardiya ?? ''} · ${(k.gruplar ?? []).join(', ')}`, uyari: false });
+        return satir(v.kisi[k.id], kapasite, { id: k.id, ad: k.ad ?? k.id, alt: `${k.vardiya ?? ''} · ${(k.gruplar ?? []).join(', ')}`, uyari: false });
       }),
     });
     if (v.kisi[KISI_BOS]) bos = satir(v.kisi[KISI_BOS], () => 0, { id: KISI_BOS, ad: 'Kişi atanamadı', alt: 'vardiyada yetkin kişi yok ya da dolu', uyari: true }, true);

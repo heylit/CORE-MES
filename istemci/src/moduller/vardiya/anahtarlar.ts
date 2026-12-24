@@ -1,5 +1,8 @@
 export const anahtarlar = {
   takvim: ['vardiya', 'takvim'] as const,
+  gununTakvimi: (tarih: string) => ['vardiya', 'gunun-takvimi', tarih] as const,
+  duzeltmeler: ['vardiya', 'duzeltmeler'] as const,
+  ileriDegisiklikler: ['vardiya', 'ileri-degisiklikler'] as const,
   personel: ['vardiya', 'personel'] as const,
   ofisMesaisi: ['vardiya', 'ofis'] as const,
   planliDuruslar: (sayfa?: number) => (sayfa === undefined ? ['vardiya', 'planli-duruslar'] as const : ['vardiya', 'planli-duruslar', sayfa] as const),

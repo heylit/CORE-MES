@@ -190,7 +190,7 @@ async function taslagiKat<G extends CalismaGonderGovdesi>(db: Db, kullanici: Kul
     await sorgular.planlamaSurumKilitle(db, PLANLAMA_ANAHTARI);
     return { durum: 'hazir', g };
   }
-  const u = await taslagiUygula(db, kullanici, { taslakSurumu: g.taslak.surum, calismaSurumu: g.calismaSurumu, secimler: g.taslak.secimler }, simdi);
+  const u = await taslagiUygula(db, kullanici, { taslakSurumu: g.taslak.surum, calismaSurumu: g.calismaSurumu, secimler: g.taslak.secimler }, simdi, true);
   if (u.durum === 'secim') return u;
   return {
     durum: 'hazir', g: { ...g, calismaSurumu: u.calismaSurumu },
@@ -284,9 +284,10 @@ function ihlalNedeni(p: CalismaPlani | null, yazim: Awaited<ReturnType<typeof pl
   };
 }
 
-// Canlıya alma adımına giden seçenekler: 4 saat gerekçesi ve başlayan işi sabitleme komuttan aynen geçer; "canlı değişti" hiç kabul edilmez.
-export const canliyaAlSecenekleri = (surum: number, g: Pick<CalismaCanliyaAlGovdesi, 'dortSaatGerekcesi' | 'baslayanlar'>): Parameters<typeof canliyaAl>[3] => ({
+// Canlıya alma adımına giden seçenekler: 4 saat gerekçesi, başlayan işi sabitleme ve görülen kapalı saat listesi komuttan aynen geçer; "canlı değişti" hiç kabul edilmez.
+export const canliyaAlSecenekleri = (surum: number, g: Pick<CalismaCanliyaAlGovdesi, 'dortSaatGerekcesi' | 'baslayanlar' | 'kapaliSaatKabul'>): Parameters<typeof canliyaAl>[3] => ({
   surum, cakismalariKabul: false, dortSaatGerekcesi: g.dortSaatGerekcesi, ...(g.baslayanlar ? { baslayanlar: g.baslayanlar } : {}),
+  ...(g.kapaliSaatKabul ? { kapaliSaatKabul: g.kapaliSaatKabul } : {}),
 });
 
 const taslakSurumu = (l: { senaryolar: readonly { id: number; surum: number }[] }, t: { id: number; surum: number }): number =>

@@ -6,6 +6,7 @@ import { SayiKarti } from '../../ortak/arayuz/SayiKarti.tsx';
 import type { AnaSayfaKarti } from '../../ortak/rota/ana-sayfa.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { vardiyasizlar, vardiyasizNotu } from './gorunum.ts';
 
 const GUN_MS = 86_400_000;
 const gunOnce = (gun: number): string => tesisGunu(Date.now() - gun * GUN_MS);
@@ -29,8 +30,9 @@ function TesisOee() {
   const k = t?.kullanilabilirlik ?? null;
   const p = t?.performans ?? null;
   const q = t?.kalite ?? null;
+  const not = o.data === undefined ? '' : vardiyasizNotu(vardiyasizlar(o.data).length);
   const alt = k !== null && p !== null && q !== null ? `Kullanım ${yuzde(k)} · Performans ${yuzde(p)} · Kalite ${yuzde(q)}` : 'Vardiya takvimine göre';
-  return <SayiKarti baslik="Tesis OEE, son 7 gün" simge="gauge" metin={metin} sayi={sayi} altMetin={alt} yol="/oee" hata={o.isError} />;
+  return <SayiKarti baslik="Tesis OEE, son 7 gün" simge="gauge" metin={metin} sayi={sayi} altMetin={`${alt}${not}`} yol="/oee" hata={o.isError} />;
 }
 
 function IsMerkeziOee() {

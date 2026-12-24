@@ -37,14 +37,14 @@ const Kalite = kaynakOzet((o) => ozetKalemi(o, 'kaliteBekleyen', {
 }));
 const Bakim = kaynakOzet((o) => ozetKalemi(o, 'bakimAcik', {
   baslik: (n) => `${n.toLocaleString('tr-TR')} açık arıza`, ayrinti: 'Kapanmamış arıza kaydı', aciliyet: 'bekliyor',
-  yol: '/arkon/uretim?bolum=bakim', eylem: 'Aç', neden: 'Arızalı tezgâh üretim yapamıyor.',
+  yol: '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim', eylem: 'Aç', neden: 'Arızalı tezgâh üretim yapamıyor.',
 }));
 
 // Operatörün günü: Özetim kartının verisi ölçü olarak. Plan, Üretim Anomalisi'nin kişi hesabıdır (basari.beklenen).
 export function operatorOlculeri(o: OperatorOzetiCevabi): GidisatOlcusu[] {
   const bos = { kiyas: null, plan: null, seri: [], dagilim: [] };
   return [
-    { ...bos, anahtar: 'bugun-saglam', ad: 'Bugün ürettiğim', deger: o.saglam, birim: 'adet', plan: o.basari?.beklenen ?? null },
+    { ...bos, anahtar: 'bugun-saglam', ad: 'Bugün ürettiğim, bütün operasyonlarda', deger: o.saglam, birim: 'adet', plan: o.basari?.beklenen ?? null },
     { ...bos, anahtar: 'bugun-hurda', ad: 'Bugünkü hurdam', deger: o.hurda, birim: 'adet' },
     { ...bos, anahtar: 'bugun-calisma', ad: 'Bugün çalıştığım', deger: o.calismaSn === null ? null : Math.round(o.calismaSn / 360) / 10, birim: 'saat' },
     { ...bos, anahtar: 'kalan-izin', ad: 'Kalan yıllık izin', deger: o.izinler?.kalanGun ?? null, birim: 'gün' },

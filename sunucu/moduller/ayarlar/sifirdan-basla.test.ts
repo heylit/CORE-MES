@@ -84,7 +84,11 @@ describe('sıfırdan başla (gerçek PostgreSQL)', () => {
       "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no) VALUES ('ORN-P', 'ORN deneme', 5, $1, $2, $3)", [ist, yoneticiId, mlz]);
     await s.sorgu("INSERT INTO vardiya_duzen_gecmisi (son_gun, duzen) VALUES ('2026-01-01'::date + $1::int, '{}')", [n]);
     const kullaniciAdi = `planci${n}`;
-    await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN Planci', kullaniciAdi, parola: PAROLA }));
+    const planciId = await o().vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN Planci', kullaniciAdi, parola: PAROLA }));
+    await s.sorgu(`WITH i AS (INSERT INTO vardiya_duzeltme_islemi (ilk_gun, son_gun, bundan_sonra, gerekce, yazan_id) VALUES ('2026-01-01', '2026-01-02', false, 'ORN', $1) RETURNING id),
+      s AS (INSERT INTO vardiya_duzeltme_satiri (islem_id, tur, deger) SELECT id, 'varsayilan', 'null' FROM i)
+      INSERT INTO vardiya_duzeltme_iptali (islem_id, gerekce, yazan_id) SELECT id, 'ORN', $1 FROM i`, [planciId]);
+    await s.sorgu("INSERT INTO vardiya_ileri_degisiklik (ilk_gun, tur, deger, yazan_id) VALUES ('2027-01-01'::date + $2::int, 'varsayilan', 'null', $1)", [planciId, n]);
     return { planci: kullaniciAdi, istasyon: ist };
   }
   async function izinAl(cerez: string = yonetici, gizli?: KeyObject): Promise<{ istek: string; imza: string }> {
@@ -246,7 +250,7 @@ describe('sıfırdan başla (gerçek PostgreSQL)', () => {
     // Yöneticinin açtığı e-posta şablonu sistem ayarıdır, sıfırlamada kalır (3435-2); değiştiren kişi silinse de satır kalır.
     await s.sorgu("INSERT INTO bildirim_eposta_ozel_sablon (ad, simge, konu_kalibi, govde, degistiren_kisi_id) VALUES ('ORN Ozel', 'bell', '{olay}', '{olay}', $1)", [planciId]);
     const sistemOnce = await sayilar();
-    assert.ok(Number(sistemOnce.get('vardiya_duzen_gecmisi')) > 0);
+    for (const t of ['vardiya_duzen_gecmisi', 'vardiya_duzeltme_satiri', 'vardiya_duzeltme_iptali', 'vardiya_ileri_degisiklik']) assert.ok(Number(sistemOnce.get(t)) > 0, t);
     const c = await sifirla({ kullanicilar: false, tanimlar: false });
     assert.equal(c.statusCode, 200, c.body);
     assert.ok((c.json<{ toplam: number }>()).toplam > 0);
@@ -309,7 +313,7 @@ describe('sıfırdan başla (gerçek PostgreSQL)', () => {
     assert.equal(sonra.get('uretim_emri'), 0);
     assert.equal(sonra.get('siparisler_siparis'), 0);
     assert.equal(sonra.get('malzeme_katalog_karti'), 0);
-    assert.ok(Number(sonra.get('vardiya_duzen_gecmisi')) > 0, 'vardiya tanımları kalınca geçmiş düzenleri de kalır');
+    for (const t of ['vardiya_duzen_gecmisi', 'vardiya_duzeltme_satiri', 'vardiya_duzeltme_iptali', 'vardiya_ileri_degisiklik']) assert.ok(Number(sonra.get(t)) > 0, `vardiya tanımları kalınca geçmişi de kalır: ${t}`);
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM istasyon WHERE id = $1', [istasyon]))!.n, 1);
     assert.equal((await istek(bagli, 'GET', '/veri-temizleme/sifirlama-ozeti?kullanicilar=1&tanimlar=1')).statusCode, 401);
     assert.equal((await giris(planci)).statusCode, 200, 'kullanıcı kalır, yeniden girer');

@@ -5,7 +5,7 @@ import {
   vardiyaSaati, ymAyar, type GunTuru, type Takvim,
 } from '../kurallar.ts';
 import { carpanYaz, ekMesaiKaldirYaz, kisiBazliYaz, kisiYilYaz, mesaiKarariBul, mesaiKararlari, mesaiKuralYaz, type MesaiKurali, type Yaz } from '../yazmalar.ts';
-import { Alan, AltNot, AsilKart, Kpi, MOTOR_KAPALI, Not, SayiGir, Segment } from './girdi.tsx';
+import { Alan, AltNot, AsilKart, Kpi, Not, SayiGir, Segment } from './girdi.tsx';
 
 // Ek mesai planının "Tüm satırlar"ı: bugünkü sayfanın kartları (zu-yan-sayfalar sMesaiPlani, zz6 msMesaiKartlar). Önerileri plan motoru
 // hesaplar; motor tarayıcıda yoktur, kart görünür ve düğmesi kapalıdır (357 b).
@@ -24,7 +24,7 @@ export function MesaiSayfasi({ c, T, para, yaz }: { c: PlanlamaCalismasi; T: Tak
   const bedel = (i: number): number | null => { const e = EK[i]; return T && e ? mesaiBedeli(c, T, e) : null; };
   const tlL = EK.map((_, i) => bedel(i));
   const topTL = tlL.some((x) => x === null) ? null : tlL.reduce<number>((a, x) => a + (x ?? 0), 0);
-  const topH = EK.reduce((a, e) => a + vardiyaSaati(D, e.vardiya), 0);
+  const topH = EK.reduce((a, e) => a + vardiyaSaati(D, e.vardiya, e.gun), 0);
   const butce = sayiOku(c.param.mesaiHafta) ?? MESAI_HAFTA0;
   const red = mesaiKararlari(D).filter((k) => k.karar === 'red').length;
   // Grup saat maliyeti istemciye gelmez (2742); bu sayfadaki tutar her zaman yalın ücretledir. Kişi bazlı seçiliyken bunu açıkça söyler.
@@ -52,7 +52,7 @@ export function MesaiSayfasi({ c, T, para, yaz }: { c: PlanlamaCalismasi; T: Tak
                   <tr key={`${e.m}-${String(e.gun)}-${e.vardiya}-${String(i)}`}>
                     <td><b className="tc-pyk-mono">{e.m}</b></td>
                     <td>{gunYaz(D, e.gun * 24)}</td>
-                    <td>{e.vardiya} · {sayi(vardiyaSaati(D, e.vardiya), 1)} sa</td>
+                    <td>{e.vardiya} · {sayi(vardiyaSaati(D, e.vardiya, e.gun), 1)} sa</td>
                     {para && <td className="tc-pyk-num">{tl(bedel(i))}</td>}
                     <td>{k ? <><Rozet ton="tamam">Kabul</Rozet> <span className="tc-pyk-soluk">{k.kim}{k.net !== null && para ? ` · net ${tl(k.net)}` : ''}</span></> : <Rozet ton="pasif">Elle girildi</Rozet>}</td>
                     <td>{yaz && <Dugme simge="trash" aria-label={`${ad} ek mesaisini kaldır`} className="tc-pyk-ikon" onClick={() => { y((z) => ekMesaiKaldirYaz(z, i, ad)); }} />}</td>
@@ -63,8 +63,7 @@ export function MesaiSayfasi({ c, T, para, yaz }: { c: PlanlamaCalismasi; T: Tak
           </table>
         </div>
       </AsilKart>
-      <AsilKart simge="target" baslik="Plan önerisi" eylem={<Dugme simge="play" disabled title={MOTOR_KAPALI}>Önerileri hesapla</Dugme>}>
-        <Not>Öneri için güncel plan gerekir. Plan, darboğaz tezgâhlara ek vardiya açmayı tek tek dener ve her birini motorla ölçer. {MOTOR_KAPALI}</Not>
+      <AsilKart simge="target" baslik="Ek mesai ne zaman kazandırır">
         <Not>Darboğaz tezgâhın 1 saatinin değeri, orada tamponsuz kalan geç işlerin gecikme bedelleri toplamıdır. Net kazanç = önlenen gecikme bedeli × plan dengesi çarpanı ({katYaz(pdDenge(D))}, Termin ve kâr sayfası) − mesai maliyeti − ayar ve işleme farkı; artıysa plan "açılsın" der. Kabul edilen mesai planın takvimine girer, plan yeniden çözülünce kullanılır. Reddedilen öneri tekrar gelmez{red ? ` (${String(red)} red)` : ''}.</Not>
       </AsilKart>
       <div className="tc-pyk-ms">

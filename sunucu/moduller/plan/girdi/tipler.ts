@@ -46,6 +46,15 @@ export interface MotorKisisi {
   ayar: boolean;
 }
 
+// 4931: vardiya düzeninin ilkGun'den başlayan dönemi. Tezgâhın haftası ve listesi ile kişinin vardiyası ('' yok) o dönemindir.
+export interface MotorDuzenDonemi {
+  ilkGun: string;
+  vardiyalar: MotorVardiyasi[];
+  calismaGunleri: Partial<Record<GunAdi, MotorKimligi[]>>;
+  tezgahlar: Record<MotorKimligi, Pick<MotorTezgahi, 'hafta' | 'vardiyalar'>>;
+  personel: Record<MotorKimligi, MotorKimligi>;
+}
+
 // [öncül adım anahtarı, 'b' bitişi bekler | 'o' akışlı devri bekler, ...sayfanın eklediği ek değerler]
 export type MotorBagi = [string, 'b' | 'o', ...unknown[]];
 export interface MotorTezgahSuresi { id: MotorKimligi; ayar: number; cevrim: number }
@@ -122,6 +131,8 @@ export interface MotorSiparisi {
   dugumBekleKalan?: Record<string, number>;
   dugumFirma?: Record<string, string>;
   dugumFirmaKim?: Record<string, string[]>;
+  // Emirde yeri değişen adımların farkı (adım anahtarı -> değişen alanlar, null = yok).
+  adimYeri?: Record<string, Record<string, unknown>>;
   // Sayfanın öncelik ağırlığı (durum.betik agHazirla): elle çarpan, gerekçesi, giren ve geçişte saklanan eski sınıf.
   elle?: number;
   elleGerekce?: string;
@@ -161,6 +172,10 @@ export interface MotorVerisi {
   meta: { ad: string; baslangic: string };
   vardiyalar: MotorVardiyasi[];
   calismaGunleri: Partial<Record<GunAdi, MotorKimligi[]>>;
+  // Bugünden sonra başlayan dönemler (ilk güne göre) ve bugünkünden farklıysa dünün düzeni (ilkGun dün); öteki alanlar bugünün düzenidir.
+  // Bekleyen değişiklik yoksa alan yoktur.
+  donemler?: MotorDuzenDonemi[];
+  dunkuDuzen?: MotorDuzenDonemi;
   tatiller: string[];
   tezgahlar: MotorTezgahi[];
   personel: MotorKisisi[];
@@ -191,7 +206,7 @@ export interface AlanKaynagi {
   // Verinin sahibi modül (klasör adı); sayfa alanında 'plan'. elle alanda önerilen sahiptir: kesin sahip 1719'un sahiplik sorusuyla belli olur.
   sahip: string;
   // Yeni yolu kuran kart (1683 b planı).
-  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362 | 4366 | 4367 | 4375 | 4381;
+  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362 | 4366 | 4367 | 4375 | 4381 | 4931 | 4971;
 }
 
 // Üst düzey alanların kaynak tablosu; satisfies her MotorVerisi alanının yazılmasını zorlar (TASARIM.md 3).
@@ -199,6 +214,8 @@ export const UST_ALAN_KAYNAKLARI = {
   meta: { kaynak: 'sayfa', sahip: 'plan', kart: 1720 },
   vardiyalar: { kaynak: 'sunucu', sahip: 'vardiya', kart: 1716 },
   calismaGunleri: { kaynak: 'sunucu', sahip: 'vardiya', kart: 1716 },
+  donemler: { kaynak: 'sunucu', sahip: 'vardiya', kart: 4931 },
+  dunkuDuzen: { kaynak: 'sunucu', sahip: 'vardiya', kart: 4931 },
   tatiller: { kaynak: 'sunucu', sahip: 'vardiya', kart: 1716 },
   tezgahlar: { kaynak: 'karma', sahip: 'istasyonlar', kart: 1716 },
   personel: { kaynak: 'karma', sahip: 'kisiler', kart: 1716 },
@@ -319,6 +336,7 @@ export const SIPARIS_ALANLARI = {
   dugumBekleKalan: { kaynak: 'sunucu', sahip: 'uretim-emirleri', kart: 4375 },
   dugumFirma: { kaynak: 'sunucu', sahip: 'satin-alma', kart: 3330 },
   dugumFirmaKim: { kaynak: 'sunucu', sahip: 'uretim-emirleri', kart: 3383 },
+  adimYeri: { kaynak: 'sunucu', sahip: 'uretim-emirleri', kart: 4971 },
   elle: { kaynak: 'sayfa', sahip: 'plan', kart: 1720 },
   elleGerekce: { kaynak: 'sayfa', sahip: 'plan', kart: 1720 },
   elleKim: { kaynak: 'sayfa', sahip: 'plan', kart: 1720 },

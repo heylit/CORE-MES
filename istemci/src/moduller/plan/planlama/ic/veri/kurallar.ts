@@ -1,6 +1,8 @@
+import { gununDuzeni, kisiVardiyasi, tezgahDuzeni, type DuzenDonemi } from '#paylasilan/vardiya-donemi.ts';
 import type { ExtraAlanlar, PlanVerisi, PlanlamaCalismasi, Siparis } from '../../tipler.ts';
 import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
 import { saatOku, tabanMs, type Derleme } from '../../motor/kurallar.ts';
+import { gununVardiyalari, tezgahVardiyalari } from '../../tezgah-takvimi.ts';
 import { ufukGunu } from '../../ufuk-olcegi.ts';
 
 // "Veri ve kısıtlar" ekranının saf hesapları (bugünkü sayfa: cerceve/planlama/parca/02-orta.betik, d-kisitlar.betik, 05-olaylar.betik).
@@ -37,8 +39,9 @@ export interface SatinAlma { kod: string; miktar: number | null; gelis: string |
 export interface AyarGecisi { den: string; ye: string; dk: number }
 export interface Devamsizlik { personel: string; gun: string }
 
-export function vardiyalar(D: PlanVerisi): Vardiya[] {
-  return nesneler(D.vardiyalar).flatMap((v) => (typeof v.id === 'string' ? [{ id: v.id, bas: String(v.bas ?? ''), bit: String(v.bit ?? '') }] : []));
+// Bir günün vardiyaları; gün verilmezse bugünün düzeni.
+export function vardiyalar(D: PlanVerisi, gun?: number): Vardiya[] {
+  return (gun === undefined ? nesneler(D.vardiyalar) : gununVardiyalari(D, gun)).flatMap((v) => (typeof v.id === 'string' ? [{ id: v.id, bas: String(v.bas ?? ''), bit: String(v.bit ?? '') }] : []));
 }
 export function aparatlar(D: PlanVerisi): Aparat[] {
   return nesneler(D.aparatlar).flatMap((a) => (typeof a.id === 'string' ? [{ id: a.id, ad: metin(a.ad) ?? '', adet: sayi(a.adet) }] : []));
@@ -231,6 +234,57 @@ export function bedelOku(c: PlanlamaCalismasi): KisitBedeli | null {
 export const bedelEsigi = (b: KisitBedeli): number => Math.max(1, 0.03 * b.temel.wT);
 
 // --- ürün ve rota (sRotalar) ---
+
+// --- ileri tarihli vardiya düzeni (4931): her dönemin kendinden önceki düzene göre değişenleri; aynı değişen tezgâhlar ve kişiler tek satırdır ---
+export interface DuzenDegisikligi { tur: 'Vardiya' | 'Çalışma günleri' | 'Tezgâh' | 'Personel'; ad: string; once: string; sonra: string }
+export interface DonemOzeti { ilkGun: string; degisen: DuzenDegisikligi[] }
+const YOK = 'yok';
+const vardiyaYazisi = (v: ExtraAlanlar | undefined): string => (v === undefined ? YOK
+  : [`${String(v['bas'] ?? '')}-${String(v['bit'] ?? '')}`, ...nesneler(v['molalar']).map((m) => `mola ${String(m['bas'] ?? '')}-${String(m['bit'] ?? '')}`)].join(', '));
+// "Pzt-Cum V1, V2; Cmt V1": art arda aynı günler birleşir, kapalı gün yazılmaz.
+function haftaYazisi(gunu: (g: (typeof GUNLER)[number]) => string[]): string {
+  const l: { ilk: string; son: string; v: string }[] = [];
+  let onceki = '';
+  for (const g of GUNLER) {
+    const v = [...gunu(g)].sort((a, b) => a.localeCompare(b, 'tr', { numeric: true })).join(', '), son = l.at(-1);
+    if (v !== '' && v === onceki && son !== undefined) son.son = GUN_AD[g]; else if (v !== '') l.push({ ilk: GUN_AD[g], son: GUN_AD[g], v });
+    onceki = v;
+  }
+  return l.map((x) => `${x.ilk === x.son ? x.ilk : `${x.ilk}-${x.son}`} ${x.v}`).join('; ') || YOK;
+}
+export function donemOzetleri(D: PlanVerisi, tezgahAdi: (id: string) => string): DonemOzeti[] {
+  const kimlikler = (x: unknown): string[] => (Array.isArray(x) ? x.map(String) : []);
+  const haftasi = (x: unknown) => (g: string): string[] => (nesne(x) ? kimlikler(x[g]) : []);
+  let onceki: DuzenDonemi | null = null;
+  return (D.donemler ?? []).map((y) => {
+    const o = onceki; onceki = y;
+    const degisen: DuzenDegisikligi[] = [];
+    const ekle = (tur: DuzenDegisikligi['tur'], ad: string, once: string, sonra: string): void => {
+      if (once === sonra) return;
+      const ayni = tur === 'Tezgâh' || tur === 'Personel' ? degisen.find((x) => x.tur === tur && x.once === once && x.sonra === sonra) : undefined;
+      if (ayni) ayni.ad += `, ${ad}`; else degisen.push({ tur, ad, once, sonra });
+    };
+    const eski = gununDuzeni(D, o), yeni = gununDuzeni(D, y);
+    const vEski = nesneler(eski.vardiyalar), vYeni = nesneler(yeni.vardiyalar);
+    for (const id of new Set([...vEski, ...vYeni].map((v) => String(v['id'])))) ekle('Vardiya', id, vardiyaYazisi(vEski.find((v) => String(v['id']) === id)), vardiyaYazisi(vYeni.find((v) => String(v['id']) === id)));
+    // Atölyenin haftasında vardiya çok olabilir: yalnız açılan ve kapanan yazılır.
+    const [hEski, hYeni] = [haftasi(eski.calismaGunleri), haftasi(yeni.calismaGunleri)];
+    const fark = (bir: typeof hEski, oteki: typeof hEski): string => haftaYazisi((g) => bir(g).filter((v) => !oteki(g).includes(v)));
+    const [kapanan, acilan] = [fark(hEski, hYeni), fark(hYeni, hEski)];
+    if (kapanan !== YOK) ekle('Çalışma günleri', 'Kapanan', `${kapanan} açık`, `${kapanan} kapalı`);
+    if (acilan !== YOK) ekle('Çalışma günleri', 'Açılan', `${acilan} kapalı`, `${acilan} açık`);
+    for (const t of D.tezgahlar) {
+      const yazi = (duzen: typeof eski, donem: DuzenDonemi | null): string => {
+        const { hafta, vardiyalar: kendi } = tezgahDuzeni(donem, t), acik = haftasi(nesne(hafta) ? hafta : duzen.calismaGunleri), yalniz = kimlikler(kendi);
+        return haftaYazisi((g) => (yalniz.length > 0 || t.id.startsWith('kisi-') ? acik(g).filter((v) => yalniz.includes(v)) : acik(g)));
+      };
+      // Kişinin el tezgâhı kişinin satırında görünür.
+      if (!t.id.startsWith('kisi-')) ekle('Tezgâh', tezgahAdi(t.id), yazi(eski, o), yazi(yeni, y));
+    }
+    for (const p of D.personel ?? []) ekle('Personel', p.ad ?? p.id, kisiVardiyasi(o, p) || YOK, kisiVardiyasi(y, p) || YOK);
+    return { ilkGun: String(y['ilkGun']).split('-').reverse().join('.'), degisen };
+  });
+}
 export type BagTuru = 'o' | 'b';
 export const bagTuru = (b: unknown[]): BagTuru => (b[1] === 'o' ? 'o' : 'b');
 export function adimEkleri(o: ExtraAlanlar): string[] {
@@ -245,11 +299,12 @@ export function kapasiteMatrisi(D: PlanVerisi): { gruplar: string[]; vardiyalar:
   const per = D.personel ?? [];
   const gunler = D.calismaGunleri ?? {};
   const vardiyaAcik = (v: string) => GUNLER.some((g) => (gunler[g] ?? []).map(String).includes(v));
-  const tezgahta = (t: PlanVerisi['tezgahlar'][number], v: string) => !t.vardiyalar?.length || t.vardiyalar.includes(v);
+  const calisir = new Map(D.tezgahlar.map((t) => [t, tezgahVardiyalari(D, t)]));
+  const tezgahta = (t: PlanVerisi['tezgahlar'][number], v: string) => calisir.get(t)!.includes(v);
   return {
     gruplar, vardiyalar: vs,
     hucre: (g, v) => {
-      const acik = D.tezgahlar.some((t) => (t.grup ?? '') === g && (t.opOran == null || Number(t.opOran) > 0) && tezgahta(t, v)) && vardiyaAcik(v);
+      const acik = D.tezgahlar.some((t) => (t.grup ?? '') === g && (t.opOran == null || Number(t.opOran) > 0) && tezgahta(t, v));
       const kisi = per.filter((p) => p.vardiya === v && (p.gruplar ?? []).includes(g)).length;
       const ihtiyac = D.tezgahlar.filter((t) => (t.grup ?? '') === g && tezgahta(t, v)).reduce((a, t) => a + (t.opOran == null ? 1 : Number(t.opOran)), 0);
       return { acik, kisi, ihtiyac, ton: acik && kisi === 0 ? 'hata' : acik && kisi < ihtiyac ? 'uyari' : null };
@@ -342,6 +397,7 @@ export function durusHatasi(a: number | null, b: number | null): { alan: 'bas' |
 }
 export function ekMesaiDenetle(c: PlanlamaCalismasi, e: { m: string; gun: number | null; vardiya: string }): string | null {
   if (e.gun === null || !(e.gun >= 0 && e.gun < ufukGunu())) return 'Gün plan ufku içinde olmalı.';
+  if (!vardiyalar(c.D, e.gun).some((v) => v.id === e.vardiya)) return 'Bu vardiya o gün yok; vardiya düzeni o tarihte değişiyor.';
   if (ekMesailer(c).some((x) => x.m === e.m && x.gun === e.gun && x.vardiya === e.vardiya)) return 'Bu ek mesai zaten var.';
   return null;
 }

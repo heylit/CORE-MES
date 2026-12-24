@@ -31,15 +31,17 @@ interface Ozellikler {
   // Planı kurmayan sayfa (3537 a: Malzeme satın alma planı, Sevk takvimi): plan Kokpit'te kurulur ve güncellenir (3282-1 a). Şerit birincil
   // taşımaz; Planı kur ya da güncelle yerine Kokpit'e götüren ikincil düğme çizer (sayfanın tek birincili kendi işidir).
   kokpiteGit?: (() => void) | null;
+  // Plana alınmamış siparişler (4948): sayısı geciken sayısının yanında yazar.
+  planDisi?: { sayi: number; termin: string; kisa: string; ac: () => void } | null;
 }
 
-// Durum ışığı: geciken yoksa yeşil; bir iki geciken ya da darboğaz %95 üstündeyse sarı; daha çok gecikende kırmızı.
+// Durum ışığı: geciken yoksa yeşil; bir iki geciken, darboğaz %95 üstünde ya da plana alınmamış siparişin termini yakın ya da geçmişse sarı; daha çok gecikende kırmızı.
 type Isik = 'yok' | 'iyi' | 'dikkat' | 'sorun';
 const ISIK_ADI: Record<Isik, string> = { yok: 'plan yok', iyi: 'yolunda', dikkat: 'dikkat', sorun: 'sorun var' };
-function isikOf(n: NabizDurumu | null): Isik {
+function isikOf(n: NabizDurumu | null, disiYakin: boolean): Isik {
   if (!n) return 'yok';
   const gec = n.cur.late ?? 0, dar = n.cur.dar ?? 0;
-  return gec >= 3 ? 'sorun' : gec > 0 || dar >= 95 ? 'dikkat' : 'iyi';
+  return gec >= 3 ? 'sorun' : gec > 0 || dar >= 95 || disiYakin ? 'dikkat' : 'iyi';
 }
 const OLAY_ADI: Record<string, string> = { ariza: 'Arıza', acil: 'Acil sipariş', malzeme: 'Malzeme gecikmesi', eksik: 'Eksik kişi', fason: 'Fason gecikmesi' };
 const olayOzeti = (x: Record<string, unknown>): string => {
@@ -52,7 +54,7 @@ export function Cubuk(o: Ozellikler) {
   const n = o.nabiz;
   const olaylar = o.olaylar ?? [];
   const kokpit = o.kokpiteGit ?? null;
-  const isik = isikOf(n); const kur = !o.plan && !kokpit ? o.planKur ?? null : null; const uyg = o.plan && !o.guncel && !kokpit ? o.bekleyenUygula ?? null : null;
+  const isik = isikOf(n, Boolean(o.planDisi?.termin)); const kur = !o.plan && !kokpit ? o.planKur ?? null : null; const uyg = o.plan && !o.guncel && !kokpit ? o.bekleyenUygula ?? null : null;
   // Düğme pasifse nedeni: plan yokken çalışma açılmamıştır (Planı kur çalışmayla açılır).
   const pasifNot = o.planYaz && !kokpit && !uyg && !kur && !o.plan ? 'Çalışma açılınca' : null;
   return (
@@ -77,6 +79,12 @@ export function Cubuk(o: Ozellikler) {
                 </button>
               );
             })}
+            {o.planDisi && (
+              <button type="button" className="tc-pym-sb-nb-k" data-plan-disi="" onClick={o.planDisi.ac}
+                title={`${String(o.planDisi.sayi)} sipariş plana alınmadı${o.planDisi.termin ? `; ${o.planDisi.termin}` : ''}. Geciken sayısı bunları içermez. Listeyi aç.`}>
+                <Simge ad="alert" boyut="k" /><b className="tc-pym-mono">{o.planDisi.sayi}</b><span>planda değil{o.planDisi.kisa && <small> · {o.planDisi.kisa}</small>}</span>
+              </button>
+            )}
 {!o.yuva && !o.ek && (
                         <button type="button" className="tc-pym-sb-nb-k" data-ikincil="" data-olaylar="" aria-expanded={o.nabizAcik} title="Olaylar: arıza, acil sipariş, malzeme, eksik kişi, fason. Aç ya da kapat." onClick={() => o.nabizAc(!o.nabizAcik)}>
               <Simge ad="alert" boyut="k" /><b className="tc-pym-mono">{olaylar.length}</b><span>olay</span>

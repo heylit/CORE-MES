@@ -2106,6 +2106,7 @@ export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.elle-engel-yetkinlik', 'uretim-emirleri.elle-engel-kapsam', 'uretim-emirleri.elle-engel-smartes-makinesi',
   'uretim-emirleri.elle-engel-hazirlik', 'uretim-emirleri.elle-engel-cizim', 'uretim-emirleri.elle-engel-malzeme-yok',
   'uretim-emirleri.elle-engel-atama-disi', 'uretim-emirleri.elle-engel-makine-ayrimi', 'uretim-emirleri.elle-engel-fason-gidis-asimi', 'uretim-emirleri.elle-engel-fason-sira',
+  'uretim-emirleri.elle-engel-hammadde-once',
   // 4471: gönderirken eksik bilgi satırları aynı tek kartta, aynı yazma kuralıyla (yalnız yönetici).
   'uretim-emirleri.gonderme-adim', 'uretim-emirleri.gonderme-bilgi', 'uretim-emirleri.gonderme-resim', 'uretim-emirleri.gonderme-plan',
   'uretim-emirleri.gonderme-liste', 'uretim-emirleri.gonderme-seri',

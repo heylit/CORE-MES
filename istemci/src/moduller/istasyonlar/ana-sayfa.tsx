@@ -1,18 +1,10 @@
 import { ISTASYON_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
-import { useQuery } from '@tanstack/react-query';
 import type { Islem } from '#paylasilan/islemler.ts';
-import type { PanoOzetiCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { ParcaCubuguKarti, type Parca } from '../../ortak/arayuz/PanoGrafikleri.tsx';
 import { SayiKarti } from '../../ortak/arayuz/SayiKarti.tsx';
 import type { AnaSayfaKarti } from '../../ortak/rota/ana-sayfa.ts';
-import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { anahtarlar } from './anahtarlar.ts';
-
-// Üç kart tek ucu okur; sorgu anahtarı ortak olduğundan istek bir kez gider (#483).
-function usePanoOzeti() {
-  return useQuery({ queryKey: anahtarlar.panoOzeti, queryFn: () => api.get<PanoOzetiCevabi>('/istasyonlar/pano-ozeti') });
-}
+import { usePanoOzeti } from './pano-kaynaklari.tsx';
 
 // Kart herkese görünebilir ama sayfayı açamayan için bağlantı olmaz: tıklayan yetki sayfasına düşmesin.
 function useYol(...secenekler: [Islem, string][]): string | undefined {
@@ -22,42 +14,39 @@ function useYol(...secenekler: [Islem, string][]): string | undefined {
 
 function DuranMakine() {
   const ozet = usePanoOzeti();
-  const yol = useYol(['sayfa.istasyonlar', '/istasyonlar/makineler'], ['arkon.bakim', '/arkon/uretim?bolum=bakim']);
+  const yol = useYol(['sayfa.istasyonlar', '/istasyonlar/makineler'], ['arkon.bakim', '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=bakim']);
   const m = ozet.data?.makine;
   return (
     <SayiKarti
-      baslik="Duran makine" simge="alert" ton="uyari" yol={yol} hata={ozet.isError}
+      baslik="Arızalı ya da bakımda" simge="alert" ton="uyari" yol={yol} hata={ozet.isError}
       sayi={m && m.ariza + m.bakim} altMetin={m && `${m.ariza} arıza, ${m.bakim} bakım`}
     />
   );
 }
 
-const girilmemis = (m: PanoOzetiCevabi['makine']): number => Math.max(0, m.toplam - m.calisir - m.bakim - m.ariza);
-
-// Durumu girilmemiş makine çalışana katılmaz, ayrı yazılır (IST-4, kullanıcı kararı): "0 çalışan" tek başına "hiçbiri çalışmıyor" okunmasın.
 function CalisanMakine() {
   const ozet = usePanoOzeti();
   const yol = useYol(['sayfa.istasyonlar', '/istasyonlar/makineler']);
   const m = ozet.data?.makine;
-  const alt = m && (girilmemis(m) > 0 ? `${m.toplam} makineden; durumu girilmemiş ${girilmemis(m)}` : `${m.toplam} makineden`);
-  return <SayiKarti baslik="Çalışan makine" simge="cpu" yol={yol} hata={ozet.isError} sayi={m?.calisir} altMetin={alt} />;
+  return <SayiKarti baslik="Çalışan makine" simge="cpu" yol={yol} hata={ozet.isError} sayi={m?.calisiyor} altMetin={m && `${m.toplam} makineden; ${m.duruyor} duruyor, ${m.bos} boş`} />;
 }
 
-// Şirket özeti: makinelerin durum dağılımı. Durum satırı olmayan makine çalışır sayılmaz, "Durumu girilmemiş" diliminde kalır.
+// Şirket özeti: makinelerin şu anki dağılımı.
 function MakineDurumu() {
   const ozet = usePanoOzeti();
   const yol = useYol(['sayfa.istasyonlar', '/istasyonlar/makineler']);
   const m = ozet.data?.makine;
   const parcalar: Parca[] | undefined = m && [
-    { etiket: 'Çalışıyor', deger: m.calisir, durum: 'calisiyor' },
+    { etiket: 'Çalışıyor', deger: m.calisiyor, durum: 'calisiyor' },
+    { etiket: 'Duruyor', deger: m.duruyor, durum: 'durakli' },
     { etiket: 'Bakımda', deger: m.bakim, durum: 'durakli' },
     { etiket: 'Arızada', deger: m.ariza, durum: 'durdu' },
-    { etiket: 'Durumu girilmemiş', deger: girilmemis(m), durum: 'sirada' },
+    { etiket: 'Boş', deger: m.bos, durum: 'sirada' },
   ];
   return (
     <ParcaCubuguKarti
       baslik="Makine durumu" simge="cpu" birim="makine" parcalar={parcalar} yol={yol} hata={ozet.isError}
-      ozet={m && `${m.calisir.toLocaleString('tr-TR')} / ${m.toplam.toLocaleString('tr-TR')}`} bosMetin="Kayıtlı makine yok"
+      ozet={m && `${m.calisiyor.toLocaleString('tr-TR')} / ${m.toplam.toLocaleString('tr-TR')}`} bosMetin="Kayıtlı makine yok"
     />
   );
 }

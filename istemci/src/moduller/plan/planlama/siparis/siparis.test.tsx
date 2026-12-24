@@ -45,6 +45,19 @@ describe('P2 Siparişler', () => {
     expect(istekler.filter((i) => i.includes('/carpan'))).toEqual([]);
   }, 20000);
 
+  it('plana alınmamış sipariş haritadan önce ayrı listede durur ve emrine götürür (4948)', async () => {
+    const deger = structuredClone(CALISMA_DEGERI);
+    (deger.D.siparisler as Record<string, unknown>[]).push(...[31, 32, 33, 34, 35, 36].map((id) => ({ id: String(id), urun: 'U1', adet: 400, termin: '2099-01-01 17:00', havuz: true })));
+    sunucuKur({ ...YONETICI, islemler: [...YONETICI.islemler, 'sayfa.uretim-emirleri' as Islem] }, [{ ...KAYIT[0]!, deger }]);
+    ac('/plan/ysiparis');
+    await parca('ysiparis');
+    const liste = screen.getByRole('heading', { name: 'Planda olmayan siparişler (6)' }).closest('section')!;
+    expect(liste.compareDocumentPosition(screen.getByRole('region', { name: 'Isı haritası' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(liste).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['31', '32', '33', '34', '35'].map((x) => `/uretim-emirleri/${x}`));
+    fireEvent.click(within(liste).getByRole('button', { name: /Hepsini göster/ }));
+    expect(within(liste).getAllByRole('link')).toHaveLength(6);
+  }, 20000);
+
   it('Esc açılımı kapatır, odak hücreye döner', async () => {
     sunucuKur(YONETICI, KAYIT);
     ac('/plan/ysiparis');
@@ -190,6 +203,23 @@ describe('P2 Terminler', () => {
     expect(govdeler[0]).toMatchObject({ deger: { D: { fasonTermin: { 'S1.a2': '2026-10-22 16:00' }, fasonRef: { 'S1.a2': '2026-10-21 20:00' } } } });
   }, 20000);
 
+  it('malzeme satırında planın numarası değil kartın kodu yazar (4950 PL-12)', async () => {
+    const deger = structuredClone(CALISMA_DEGERI);
+    Object.assign(deger.D.siparisler[0]!, { malzeme: [{ kod: '7', miktar: 2 }] });
+    Object.assign(deger.D, { malzemeler: [{ kod: '7', ad: 'Deneme cubuk', birim: 'kg', stok: 5, tedarikGun: 3, muayeneGun: 0 }] });
+    sunucuKur(YONETICI, [{ ...KAYIT[0]!, deger }]);
+    const once = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
+      if (adres.startsWith('/api/stok/malzemeler?')) return new Response(JSON.stringify({ satirlar: [{ malzemeId: 7, stokKodu: 'ORN-CUBUK', birim: 'kg', serbest: '5' }], toplam: 1, sayfaBoyu: 200 }), { status: 200 });
+      if (adres === '/api/stok/acik-siparis-satirlari') return new Response(JSON.stringify({ satirlar: [] }), { status: 200 });
+      return once(adres, istek);
+    }));
+    ac('/plan/terminler');
+    await parca('terminler');
+    await waitFor(() => { expect(screen.getAllByRole('button', { name: /^ORN-CUBUK, / }).length).toBeGreaterThan(0); }, BEKLE);
+    expect(screen.queryByRole('button', { name: /^7, / })).toBeNull();
+  }, 20000);
+
   it('malzeme kalemleri satın alma planından gelir (518 a): haritada satırı, kartta termin bekleyeni; ekran yazmaz (izinli)', async () => {
     // S1'in malzemesi 20 kg, stok 5: 15 kg için sipariş verilmedi. Stok ucu cevap vermez; planın kendi kopyası kullanılır. Satın Alma termini
     // yok: malzeme olması gereken tarihte gelmiş sayılır (554 a); plan yazan malzeme başına termini girebilir (533 a).
@@ -201,7 +231,7 @@ describe('P2 Terminler', () => {
     await parca('terminler');
     await waitFor(() => { expect(screen.getAllByRole('button', { name: /^7, / }).length).toBeGreaterThan(0); }, BEKLE);
     expect(document.querySelectorAll('.tc-pys-h[data-kapali]').length).toBe(0);
-    expect(screen.getByText(/^En koyu satır 7: plan 19\.10 Pzt istiyor, geliş 19\.10 Pzt \(0 gün bekleme\)/)).toBeTruthy();
+    expect(screen.getByText(/^En koyu satır 7: plan 19\.10 Pzt istiyor, geliş 19\.10 Pzt \(zamanında\)/)).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /^7, / })[0]!);
     const acilim = screen.getByRole('region', { name: '7 · Sipariş geç kaldı' });
     expect(within(acilim).queryByRole('form')).toBeNull();

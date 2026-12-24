@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BildirimSaglayici } from '../../../ortak/arayuz/Bildirim.tsx';
+import { kirliAdlar } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import { AdimliForm, TASLAK_ONEKI, eksikler, ilkDegerler, taslakOku, type KmAlan } from './AdimliForm.tsx';
 import { YONETICI, sunucuKur, type SunucuSecenegi } from './test-ortak.tsx';
 import { emirAlaniEtiketten, emirdenDoldur } from './uretimden.ts';
@@ -45,7 +46,9 @@ describe('AdimliForm', () => {
     const kaydet = ac();
     fireEvent.click(await screen.findByRole('button', { name: 'Kaydet' }));
     expect(kaydet).not.toHaveBeenCalled();
+    expect(kirliAdlar()).toEqual([]);
     fireEvent.change(screen.getByLabelText(/Parça no/), { target: { value: 'P-1' } });
+    expect(kirliAdlar()).toEqual(['Deneme']);
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(kaydet).toHaveBeenCalledTimes(1));
     expect(kaydet.mock.calls[0]?.[0]).toMatchObject({ parcaNo: 'P-1' });

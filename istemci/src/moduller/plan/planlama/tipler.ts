@@ -2,6 +2,7 @@
 // (sunucu/moduller/plan/motor/girdi.betik rrCevir, tmiCevir). Kayıt anahtarı `recete-rota-motoru-v1:planlama`, biçim json.
 // Alanlar sunucunun sakladığı belgeden gelir, şeması yoktur: yalnız ekranın kullandığı alanlar adıyla yazılır, gerisi `ExtraAlanlar` ile
 // taşınır (belge yazılırsa bilinmeyen alan düşmesin). Saat ekseni planın başlangıç günü 00:00'dan saattir (girdi.betik parseT).
+import type { DuzenDonemi } from '#paylasilan/vardiya-donemi.ts';
 
 // Belgenin bilinmeyen alanları: ekran okumaz, ama bütün belge yazıldığında olduğu gibi geri gider.
 export interface ExtraAlanlar { readonly [alan: string]: unknown }
@@ -50,6 +51,20 @@ export interface Siparis extends ExtraAlanlar {
   gelir?: number | null;
   cezaGun?: number | null;
   malzeme?: { kod: string; miktar: number }[];
+  // Emirde yeri değişen adımların farkı (adım anahtarı -> değişen alanlar, null = yok; motor/girdi.js rrCevir).
+  adimYeri?: Record<string, { tezgahlar?: AdimTezgahi[] | null; fason?: string | null; fasonGun?: number | null; bekleme?: number | null }>;
+}
+
+// Siparişin gecikmesi bugünkü terminle sayılır: plan kurulduktan sonra değişen termin plandaki T'yi eskitir. Termini olmayan işte plandaki kalır.
+export const guncelGecikme = (termin: number | null, C: number | null, T: number | null): number | null => (termin === null || C === null ? T : Math.max(0, C - termin));
+
+// Siparişin rotası: ürününki, emirde yeri değişen adımlar emirdeki hâliyle (motorun kuralı, engine.js emirAdimi).
+export function siparisRotasi(s: Pick<Siparis, 'adimYeri'> | undefined, u: Pick<Urun, 'rota'> | undefined): RotaAdimi[] {
+  const rota = u?.rota ?? [], yer = s?.adimYeri;
+  return yer === undefined ? rota : rota.map((o) => {
+    const y = yer[o.k];
+    return y === undefined ? o : { ...o, ...Object.fromEntries(Object.entries(y).map(([a, v]) => [a, v ?? undefined])) };
+  });
 }
 
 // Planın dışındaki sipariş: havuzdaki (taslak, teklif) ya da iptal edilen. Plan, maliyet, malzeme ve gecikme hesapları bunları saymaz.
@@ -127,6 +142,9 @@ export interface PlanVerisi extends ExtraAlanlar {
   fasoncular?: Fasoncu[];
   vardiyalar?: ExtraAlanlar[];
   calismaGunleri?: Record<string, unknown[]>;
+  // İleri tarihli vardiya düzenleri ve dün farklıysa dünkü düzen (4931); okuyan yer `#paylasilan/vardiya-donemi.ts`tir. Değişiklik yoksa alan yoktur.
+  donemler?: DuzenDonemi[];
+  dunkuDuzen?: DuzenDonemi;
   tatiller?: string[];
   devamsizlik?: ExtraAlanlar[];
   meta?: ExtraAlanlar & { baslangic?: string };

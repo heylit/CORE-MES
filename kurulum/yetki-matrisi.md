@@ -411,6 +411,16 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `sevkiyat` | Sevkiyat | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` |
 | `muhasebe_finans` | Muhasebe ve Finans | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` `logo.giden-oku` |
 
+### Malzeme 360 (`malzeme-izi`)
+
+| Rol | Ad | Sayfalar | İşlemler |
+|---|---|---|---|
+| `mudur` | Müdür | `sayfa.malzeme-izi` | - |
+| `planlama_proje` | Planlama ve Proje | `sayfa.malzeme-izi` | - |
+| `kalite` | Kalite | `sayfa.malzeme-izi` | - |
+| `satin_alma` | Satın Alma | `sayfa.malzeme-izi` | - |
+| `depo` | Depo | `sayfa.malzeme-izi` | - |
+
 ### Malzeme kataloğu (`malzemeler`)
 
 | Rol | Ad | Sayfalar | İşlemler |
@@ -958,6 +968,7 @@ Tabloda hiçbir rolde geçmeyen kayıtlı işlem de yalnız yöneticidedir.
   Öteki roller panoda yalnız kendi işlerini, uyarılarını ve özetini görür.
 - Operatör yalnız terminal ve kuyruğu görür (kart #713, #775); malzeme, sevkiyat, fabrika haritası ve Arkon MES sayfası verilmez. Arkon okuma uçları terminal ve kuyruk sayfasıyla açılır; Arkon işlemi `arkon.operator` kalır.
 - Markalama (kart 2730-1 a+c, 10.11.2026; 2030 a ve 2048 b'nin yerine): Markalama sayfası, seri verme ve tanım yazma yalnız Markalama Görevlisi'ndedir; operatör almaz. Terminaldeki markalama panelini kullanacak kişiye iki rol birden verilir. Birim durumu (`markalama.durum-yaz`) rol almaz. Kalite sayfayı salt okur (4527 a, 16.12.2026): markalanan malzemeler ve seri izleme; yazma işlemi almaz.
+- Malzeme 360 (4927 MZ-1, 24.12.2026): müdür, planlama, satın alma, kalite ve depo sayfayı açar; sayfa yalnız okur. Fiyat bölümü `finans.oku` ister: bu beş rolden yalnız müdür görür, satın alma fiyatı kendi sayfasında görür.
 - NC/CAM program kaydı (3800 A, 27.11.2026): `proses.nc-yaz` yalnız üretim müdüründe (yönetici bayraklı rolle zaten alır); proses mühendisi okur.
 - NC/CAM yazma ve onay (3923 a, 29.11.2026): `proses.nc-yaz` proses mühendisine de verildi; onay (imza) `proses.nc-onayla` yalnız üretim müdüründe (yönetici bayrakla). Yazma "onaylı" yazamaz; onaylı program kaydedilince onay düşer.
 - PFMEA (3848-2 a, 29.11.2026): `proses.pfmea-yaz` proses mühendisi, kalite ve üretim müdüründe; proses dosyasını okuyan PFMEA'yı okur. AP ayar tablosu (`proses.pfmea-ap-ayar`) yalnız yöneticide (bayraklı rol).

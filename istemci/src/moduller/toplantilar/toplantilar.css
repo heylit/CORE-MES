@@ -156,6 +156,20 @@ ol.tc-top-satirlar { list-style: decimal inside; }
 .tc-top-isaret-grup { display: inline-flex; flex-wrap: nowrap; gap: var(--b-2); }
 .tc-top-isaret-ad, .tc-top-isaret-eylem { display: inline-flex; align-items: center; gap: var(--b-2); white-space: nowrap; }
 @media (max-width: 767px) { .tc-top-isaret-grup { gap: var(--b-1); } }
+/* 4129-5: yapılmış toplantının Ortak Dosyalar'daki işaretli kopyaları; çizimlerin ve notların altında. Ad en az 16 harf yer
+   tutar, durum ve eylem sığmazsa alt satıra iner. */
+.tc-top-kopyalar { display: grid; gap: var(--b-2); min-width: 0; margin-block-start: var(--b-4); }
+.tc-top-kopya-baslik { display: flex; align-items: center; gap: var(--b-1); margin: 0; font-size: var(--yazi-s); }
+.tc-top-kopya-liste { list-style: none; margin: 0; padding: 0; display: grid; }
+.tc-top-kopya-oge {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-1) var(--b-3); min-width: 0;
+  min-block-size: var(--dokunma); padding-block: var(--b-1); border-block-end: 1px solid var(--edge);
+}
+.tc-top-kopya-oge > .tc-top-ad { flex: 1 1 16ch; }
+.tc-top-kopya-durum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; max-inline-size: 100%; }
+.tc-top-kopya-bilgi, .tc-top-kopya-hata { display: inline-flex; align-items: center; gap: var(--b-1); font-size: var(--yazi-s); color: var(--muted); }
+.tc-top-kopya-hata { color: var(--stop); }
+.tc-top-kopya-durum :is(a, button) { min-block-size: var(--dokunma); }
 
 /* 4142-3: listede ilgili kayıt sütunu; ana kayıt başta ve kalın. */
 .tc-top-ilgili-liste { max-inline-size: 36ch; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }

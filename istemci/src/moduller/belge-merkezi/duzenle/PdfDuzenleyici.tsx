@@ -5,6 +5,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { BelgeAyrintisi, BelgeOlusturGovdesi, Kullanim, Revizyon, TurevGirdisi } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Simge } from '../../../ortak/arayuz/index.ts';
+import { useAyrilmaUyarisi } from '../../../ortak/rota/ayrilma-uyarisi.tsx';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
@@ -221,6 +222,8 @@ export function PdfDuzenleyici() {
   const [kutular, kutularYaz] = useState<SayfaKutusu[]>([]);
   const [acmaHatasi, acmaHatasiYaz] = useState<string | null>(null);
   const [gecmis, gecmisYaz] = useState<Gecmis>(() => gecmisBaslat(0));
+  const degisti = degisiklikVarMi(gecmis);
+  useAyrilmaUyarisi('PDF düzenlemesi', degisti);
   const [sayfa, sayfaYaz] = useState(0);
   const [arac, aracYaz] = useState<Arac>('dolgu');
   const [renk, renkYaz] = useState(VARSAYILAN_DOLGU);
@@ -487,7 +490,6 @@ export function PdfDuzenleyici() {
   if (acmaHatasi) return <DurumKutusu durum="hata" mesaj={acmaHatasi} />;
 
   const seciliOge = secili === null ? undefined : kayitli[secili];
-  const degisti = degisiklikVarMi(gecmis);
   const cik = () => { void yonlendir(`/cizimler/belge/${String(belge.id)}`); };
 
   return (

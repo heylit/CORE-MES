@@ -83,17 +83,18 @@ export function gunlukUretimGetir(db: Db, gun: number, gizli: readonly number[])
 // Durdurma, aynı emrin aynı adımındaki zamanca sonraki olayına (devam) ya da bitirme kaydına kadar sürer; ikisi de yoksa şimdiye
 // kadar. Paralel adımda (639) öteki adımın olayı bu adımın duruşunu kesmez.
 // Sıra kimlikle değil zamanla bulunur: sonradan eklenmiş geçmiş tarihli satır öncekini kısaltamaz.
+const DURUS_SONU = `LEAST(
+                      COALESCE((SELECT min(n.zaman) FROM uretim_olayi n WHERE n.emir_id = o.emir_id AND n.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
+                                     AND (n.zaman, n.id) > (o.zaman, o.id) AND n.olay <> 'ayar'), 'infinity'),
+                      COALESCE((SELECT min(k.zaman) FROM uretim_kaydi k WHERE k.emir_id = o.emir_id AND k.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
+                                     AND k.olay = 'bitir' AND k.zaman >= o.zaman), 'infinity'),
+                      clock_timestamp())`;
 export function durusSureleriGetir(db: Db, gun: number): Promise<{ nedenId: number; adet: number; dakika: string }[]> {
   return db.sorgu(
     `SELECT d.durus_nedeni_id AS "nedenId", count(*)::int AS adet,
             round(sum(extract(epoch FROM (d.son - d.zaman)) / 60)::numeric, 2)::text AS dakika
        FROM (SELECT o.durus_nedeni_id, o.zaman,
-                    LEAST(
-                      COALESCE((SELECT min(n.zaman) FROM uretim_olayi n WHERE n.emir_id = o.emir_id AND n.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
-                                     AND (n.zaman, n.id) > (o.zaman, o.id) AND n.olay <> 'ayar'), 'infinity'),
-                      COALESCE((SELECT min(k.zaman) FROM uretim_kaydi k WHERE k.emir_id = o.emir_id AND k.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
-                                     AND k.olay = 'bitir' AND k.zaman >= o.zaman), 'infinity'),
-                      clock_timestamp()) AS son
+                    ${DURUS_SONU} AS son
                FROM uretim_olayi_gecerli o
               WHERE o.olay = 'durdur' AND o.zaman >= (current_date - ($1::int - 1))::timestamptz) d
       GROUP BY d.durus_nedeni_id`,
@@ -171,16 +172,56 @@ export function istasyonDurusSureleri(
     `SELECT d.istasyon_id AS "istasyonId",
             round(sum(extract(epoch FROM (LEAST(d.son, $3::timestamptz) - GREATEST(d.zaman, $2::timestamptz)))))::int AS saniye
        FROM (SELECT o.istasyon_id, o.zaman,
-                    LEAST(
-                      COALESCE((SELECT min(n.zaman) FROM uretim_olayi n WHERE n.emir_id = o.emir_id AND n.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
-                                     AND (n.zaman, n.id) > (o.zaman, o.id) AND n.olay <> 'ayar'), 'infinity'),
-                      COALESCE((SELECT min(k.zaman) FROM uretim_kaydi k WHERE k.emir_id = o.emir_id AND k.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
-                                     AND k.olay = 'bitir' AND k.zaman >= o.zaman), 'infinity'),
-                      clock_timestamp()) AS son
+                    ${DURUS_SONU} AS son
                FROM uretim_olayi o
               WHERE o.olay = 'durdur' AND o.istasyon_id = ANY($1::int[]) AND o.zaman < $3::timestamptz) d
       WHERE d.son > $2::timestamptz
       GROUP BY d.istasyon_id`,
+    [[...istasyonIdleri], baslangic, bitis],
+  );
+}
+
+// Makinelerin [baslangic, bitis) ile kesişen duruşları (4924): duruş, durdurmanın kapattığı kullanımın makinelerine yazılır; makinesi
+// bilinmeyen duruş satır vermez. İşin kendi olayından, bitişinden ya da iptalinden önce makinede başka kullanım başlarsa duruş orada
+// biter: makine artık durmuyordur (devralınan makine hiç durmamıştır). Süren duruş pencerenin sonuna kadardır; çağıran pencereyi şimdide
+// bitirir. Neden düzeltmeleriyle okunur. LEAST boş değeri saymaz.
+export interface MakineDurusSatiri { id: number; durusNedeniId: number; baslangic: string; bitis: string }
+export function makineDuruslariGetir(db: Db, makineIdleri: readonly number[], baslangic: string, bitis: string): Promise<MakineDurusSatiri[]> {
+  return db.sorgu<MakineDurusSatiri>(
+    `SELECT d.makine_id AS id, d.durus_nedeni_id AS "durusNedeniId", ${ISO('GREATEST(d.zaman, $2::timestamptz)')} AS baslangic, ${ISO('d.son')} AS bitis
+       FROM (SELECT DISTINCT k.makine_id, o.id, o.durus_nedeni_id, o.zaman,
+                    LEAST($3::timestamptz, e.iptal, CASE WHEN i.bitis >= o.zaman THEN i.bitis END,
+                      (SELECT min(n.zaman) FROM uretim_olayi n WHERE n.emir_id = o.emir_id AND n.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
+                          AND (n.zaman, n.id) > (o.zaman, o.id) AND n.olay <> 'ayar'),
+                      (SELECT min(b.zaman) FROM uretim_kaydi b WHERE b.emir_id = o.emir_id AND b.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
+                          AND b.olay = 'bitir' AND b.zaman >= o.zaman),
+                      (SELECT min(y.baslama) FROM uretim_emirleri_makine_kullanimi y
+                        WHERE y.makine_id = k.makine_id AND y.baslama >= k.bitis AND y.id <> k.id)) AS son
+               FROM uretim_olayi_gecerli o
+               JOIN uretim_emri e ON e.id = o.emir_id
+               LEFT JOIN uretim_emirleri_is_emri i ON i.id = o.is_emri_id
+               JOIN uretim_emirleri_makine_kullanimi k ON k.emir_id = o.emir_id AND k.is_emri_id IS NOT DISTINCT FROM o.is_emri_id
+                AND k.makine_id IS NOT NULL AND k.bitis = (
+                  SELECT max(x.bitis) FROM uretim_emirleri_makine_kullanimi x
+                   WHERE x.emir_id = o.emir_id AND x.is_emri_id IS NOT DISTINCT FROM o.is_emri_id AND x.bitis <= o.zaman)
+              WHERE o.olay = 'durdur' AND o.zaman < $3::timestamptz AND k.makine_id = ANY($1::int[])) d
+      WHERE d.son > GREATEST(d.zaman, $2::timestamptz)
+      ORDER BY d.makine_id, d.zaman, d.id`,
+    [[...makineIdleri], baslangic, bitis],
+  );
+}
+
+// Üretim panosu (4714): pencereyle kesişen plansız duruşlar, süreyle değil aralıkla (vardiya dışı kısmı çağıran düşer). Neden düzeltilmişse
+// düzeltilmiş nedenin türüne bakılır.
+export function plansizDurusAraliklari(db: Db, istasyonIdleri: readonly number[], baslangic: string, bitis: string): Promise<{ istasyonId: number; baslangic: string; bitis: string }[]> {
+  return db.sorgu(
+    `SELECT d.istasyon_id AS "istasyonId", ${ISO('GREATEST(d.zaman, $2::timestamptz)')} AS baslangic, ${ISO('LEAST(d.son, $3::timestamptz)')} AS bitis
+       FROM (SELECT o.istasyon_id, o.id, o.zaman, ${DURUS_SONU} AS son
+               FROM uretim_olayi_gecerli o
+               LEFT JOIN durus_nedeni dn ON dn.id = o.durus_nedeni_id
+              WHERE o.olay = 'durdur' AND o.istasyon_id = ANY($1::int[]) AND o.zaman < $3::timestamptz AND dn.kategori IS DISTINCT FROM 'planli') d
+      WHERE d.son > $2::timestamptz
+      ORDER BY d.zaman, d.id`,
     [[...istasyonIdleri], baslangic, bitis],
   );
 }

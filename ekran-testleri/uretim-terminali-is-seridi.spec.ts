@@ -1,4 +1,4 @@
-import { expect, test, yazi130 } from './ortak.ts';
+import { expect, panelKapali, test, yazi130 } from './ortak.ts';
 import type { Locator, Page } from '@playwright/test';
 
 // 4696: iş kartında uzun değer yerini bozmaz: emir no ve operasyon tireden ya da kelime ortasından bölünmez, etiketler kesilmez, alanlar tek
@@ -82,6 +82,7 @@ test.describe('iş kartı', () => {
   // İşaretler kartın içindedir ama kart düğme değildir (iç içe düğme olmaz).
   test('kart düğme değildir; Rota işareti İş ayrıntısını Rota sekmesinde açar', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
+    await panelKapali(page);
     const kart = await kartAc(page, 1280, 'olagan', false, ac);
     await expect(kart.locator('button button')).toHaveCount(0);
     await kart.locator('.tc-ay1-isaret', { hasText: /^Rota/ }).click();

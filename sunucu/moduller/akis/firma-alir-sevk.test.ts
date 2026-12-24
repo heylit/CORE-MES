@@ -23,6 +23,7 @@ import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBittiYansit, emirlerinSevkDurumu, emirlerinSevkleri } from '../sevkiyat/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { oturumlariTazele } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Hata { mesaj?: string; alan?: string }
@@ -562,6 +563,7 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
   test('eski kayıtlar (4726): siparişsiz emirde yalnız kalem düzelir; çıkışı geri alma ile yarışta kalemler sağlamı aşmaz; liste satır başına sorgu açmaz', async () => {
     const sorgular = async (): Promise<number> => {
       const say = () => istekBoyutlari().filter((b) => b.yontem === 'GET' && b.yol === '/api/stok/eski-kayitlar').reduce((t, b) => t + b.toplamSorgu, 0);
+      await oturumlariTazele(o().vt);
       const once = say();
       await eskiListe();
       return say() - once;

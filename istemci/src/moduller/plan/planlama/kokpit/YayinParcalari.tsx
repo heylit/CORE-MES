@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { KapaliSaatIsi } from '#paylasilan/sozlesme/plan.ts';
 import type { TaslakCatismasi } from '#paylasilan/sozlesme/planlama.ts';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { gunSaat } from '../motor/atolye/canli-onizleme.ts';
-import { baskasiVarMi, kaynakYazisi, SECENEKLER, type YayinSatiri, type YayinYeri } from './yayin.ts';
+import { baskasiVarMi, degisenOzeti, kaynakYazisi, SECENEKLER, type YayinSatiri, type YayinYeri } from './yayin.ts';
 
 export const NOT_EN_COK = 500;
 const ILK_SATIR = 8;
@@ -14,6 +15,7 @@ export function Degisenler({ l, gosterilen, goster, bos }: { l: readonly YayinSa
   if (l.length === 0) return <p className="ypn-sessiz">{bos}</p>;
   return (
     <>
+      <p className="ypn-sessiz">{degisenOzeti(l)}</p>
       <ul className="ypn-liste">
         {(tumu ? l : l.slice(0, ILK_SATIR)).map((x) => (
           <li key={x.anahtar} data-tur={x.tur}>
@@ -32,6 +34,36 @@ export function Degisenler({ l, gosterilen, goster, bos }: { l: readonly YayinSa
     </>
   );
 }
+
+// Az satırla açılır: yanındaki değişenler listesi ve karar düğmeleri telefonda da yakın kalır.
+const ILK_KAPALI = 4;
+// Aynı günde biten işte ikinci tarih yazılmaz.
+const aralikYazisi = (bas: string, bit: string): string => {
+  const [b, z] = [gunSaat(bas), gunSaat(bit)], gun = b.slice(0, b.lastIndexOf(' ') + 1);
+  return `${b} → ${z.startsWith(gun) ? z.slice(gun.length) : z}`;
+};
+// 4931: kapalı saate düşen işler. Önerilen yol planı yeniden kurmaktır; canlıya alınırsa saatler aynen yayınlanır. odakla: liste kararın
+// reddiyle geldi; kişi ikinci kez basmadan görsün diye sayfa ona kayar ve odak ona geçer.
+export function KapaliSaatUyarisi({ isler, odakla = false, children }: { isler: readonly KapaliSaatIsi[]; odakla?: boolean; children: ReactNode }) {
+  const [tumu, setTumu] = useState(false);
+  const kutu = useRef<HTMLElement>(null);
+  useEffect(() => { if (odakla) { kutu.current?.scrollIntoView?.({ block: 'start' }); kutu.current?.focus({ preventScroll: true }); } }, [odakla, isler]);
+  return (
+    <section ref={kutu} tabIndex={-1} className="ypn-tam ypn-kapali" role="alert" aria-label="Kapalı saate düşen işler">
+      <h3><Simge ad="clock" boyut="k" />Kapalı saate düşen iş <span>{isler.length}</span></h3>
+      <p>Bu işler makinenin ya da kişinin çalışmadığı saate düşüyor. {children}</p>
+      <ul>
+        {(tumu ? isler : isler.slice(0, ILK_KAPALI)).map((x) => (
+          <li key={`${String(x.isEmriId)}-${x.kaynak}-${x.baslangic}`}><b className="mono">{x.emirNo}</b><span>{`OP ${String(x.opNo)}`}</span><span>{x.kaynak}</span><span>{aralikYazisi(x.baslangic, x.bitis)}</span></li>
+        ))}
+      </ul>
+      {!tumu && isler.length > ILK_KAPALI && <button type="button" className="ypn-bag" onClick={() => { setTumu(true); }}>{`${String(isler.length - ILK_KAPALI)} tane daha`}</button>}
+    </section>
+  );
+}
+// Karar düğmesinin üstünde: telefonda liste ekranın dışında kalır.
+export const KapaliSaatSayisi = ({ adet }: { adet: number }) => <p className="ypn-kapali-sayi"><Simge ad="clock" boyut="k" />{`${String(adet)} iş kapalı saate düşüyor; liste yukarıda.`}</p>;
+export const KAPALI_SAAT_SONUCU = 'Yine de canlıya alırsanız saatler aynen yayınlanır ve işler onay kaydına yazılır.';
 
 export function MetinAlani({ etiket, deger, yaz, zorunlu, odakla = false }: { etiket: string; deger: string; yaz: (v: string) => void; zorunlu: boolean; odakla?: boolean }) {
   const alan = useRef<HTMLTextAreaElement>(null);

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { BastanKurSonucu } from './BastanKurSonucu.tsx';
 import { KilitIhlali } from './KilitIhlali.tsx';
-import { kilitIhlaliAyir } from './bastan-kur.ts';
+import { bastanOlcusu, kilitIhlaliAyir } from './bastan-kur.ts';
 
 afterEach(cleanup);
 
@@ -19,6 +19,17 @@ describe('Baştan kur sonucu ve sıra hatası kısayolu (3600)', () => {
     cleanup();
     render(<BastanKurSonucu ileti="x" geriAl={null} kapat={kapat} />);
     expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull();
+  });
+
+  it('4950: bütün plan baştan kurulunca geciken sayısının öncesi ve sonrası yazılır; ölçü yoksa satır uydurmaz', () => {
+    expect(bastanOlcusu({ bastan: { once: 9, sonra: 2, siraAyni: false } })).toBe('Sıra yeniden kuruldu; eski sırayla 9 sipariş gecikecekti, şimdi 2.');
+    expect(bastanOlcusu({ bastan: { once: 2, sonra: 2, siraAyni: false } })).toBe('Sıra yeniden kuruldu; eski sırayla da 2 sipariş gecikecekti, sayı değişmedi.');
+    expect(bastanOlcusu({ bastan: { once: 0, sonra: 0, siraAyni: false } })).toBe('Sıra yeniden kuruldu; geciken sipariş yok.');
+    expect(bastanOlcusu({ bastan: { once: 2, sonra: 2, siraAyni: true } })).toBe('Daha iyi bir sıra bulunamadı; işlerin sırası korundu, geciken sipariş 2.');
+    expect(bastanOlcusu({ bastan: { once: 9, sonra: 2, siraAyni: false, yeni: 1 } })).toBe('Sıra yeniden kuruldu; eski sırayla 9 sipariş gecikecekti, şimdi 2 (yeni yerleşen 1 sipariş sayılmadı).');
+    for (const p of [null, undefined, {}, { ozet: { late: 2 } }, { bastan: { once: 2 } }]) expect(bastanOlcusu(p)).toBeNull();
+    render(<BastanKurSonucu ileti="Plan baştan kuruldu." olcu="ORN ölçü." geriAl={null} kapat={() => undefined} />);
+    expect(screen.getByRole('status').textContent).toContain('Plan baştan kuruldu. ORN ölçü. Taslakta;');
   });
 
   it('Y8: hata iletisinden kilitli adım ayrılır; kısayol kapsamı yazar, yetkisizde pasif ve nedeni yazılı, role=alert', () => {

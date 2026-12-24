@@ -20,11 +20,13 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, dalBasiKalani, emirBaslat, emirBitir, emirDugumleri, emirSayim, hataliKolTekrarlari, isEmriKaynagiYaz, kararliSayimiSonuclandir, makineSayimAnlari, planPaylariCozucusu, planlanacakIsEmirleri, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hataliKarariVer, hataliKaydet, hataliKaydiIptal, karantinaCozucusuKaydet, karantinaKarariCozucusuKaydet } from './hatali-parca.ts';
-import { hurdaSayimDinle, lotluSayimCozucusuKaydet, saglamSayimDinle, sayimEmriCozucusuKaydet, sayimLotuCozucusuKaydet } from './sayim-olayi.ts';
+import { hurdaSayimDinle, lotluSayimCozucusuKaydet, lotSoyuCozucusuKaydet, saglamSayimDinle } from './sayim-olayi.ts';
+import { LOTTA_SAYILMIS_YOK } from './lot-siniri-kurallar.ts';
 import { hurdaSayimiYansitUyarili } from '../stok/disari.ts';
 import { elleHareketSecenekleri } from './elle-hareket.ts';
 import { adimaGiren, adimlariKoy, birlesmePlani, bolmeDurumu, fasonGidis, isEmirleriniYenile, kilitliEmriBol, partiKomutuReddi, partileriBirlestir, partiyiBol, reworkAdimiYaz } from './is-emri-servis.ts';
 import { emirKapat } from './kapanis.ts';
+import { haftaninSayimi } from './haftalik-rapor/sorgular.ts';
 import { bitisiGeriAl, emrinIlerlemesi } from './servis.ts';
 import { isEmirleriGetir, ustEmirBul } from './sorgular.ts';
 import {
@@ -500,13 +502,18 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.deepEqual(kolAdimi.get(30)?.onculler?.map((x) => x.id), [kolAdimi.get(20)?.id]);
   });
 
+  // saat-serbest: karar anını sunucu yazar.
+  const buSaat = async () => (await tx((db) => haftaninSayimi(db, new Date(Date.now() - 3_600_000), new Date(Date.now() + 3_600_000), []))).hurda;
   test('4694-1 a: kaymadan sonra hurda ve red kolun bütün açık adımlarını kapatır; emir 8 ile sürer', async () => {
     for (const karar of ['hurda', 'red'] as const) {
       const { id, kol, kayit } = await karariBekleyen(4);
       await akisli(id, 30);
       await adimiYap(id, 8);
       assert.equal(await birlesmeOpu(kol), 40);
+      const once = await buSaat();
       await tx((db) => hataliKarariVer(db, yonetici, kayit, { karar, not: null, ncrKimlik: null }));
+      // 4924 D3: hurda kararı verildiği anın haftasına girer, red girmez.
+      assert.deepEqual([(await buSaat()) - once], [karar === 'hurda' ? 2 : 0], karar);
       assert.deepEqual(await kolunOplari(kol), [[15, 'tamam']], karar);
       assert.deepEqual(await hedefleri(id), [[40, 8]], karar);
     }
@@ -1096,8 +1103,8 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       const y = await kur();
       await y.say(1, y.a, true);
       const ret = await y.ayir(1, y.b);
-      assert.equal(ret.durum, 400);
-      assert.equal((ret.govde as { mesaj?: string }).mesaj, HATALI_SAYILMAMIS);
+      assert.equal(ret.durum, 409, 'parça sayılmış ama başka lotta');
+      assert.equal((ret.govde as { mesaj?: string }).mesaj, LOTTA_SAYILMIS_YOK);
       assert.equal((await y.ayir(1, y.a)).durum, 200);
       assert.deepEqual(await y.net(), {});
 
@@ -1105,15 +1112,14 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       await z.say(1, undefined, true);
       assert.equal((await z.ayir(1, z.b)).durum, 200, 'lotu yazılmamış sayım ayrılır');
 
-      // Bekleyen sayım eski kartta (a), lot bugün b: aynı lottur, ayrılır.
+      // Bekleyen sayım eski kartta (a), lotun numarası değişti, bugün b: aynı lottur, ayrılır.
       const w = await kur();
       await w.say(1, w.a, true);
-      sayimEmriCozucusuKaydet((_db, emir) => Promise.resolve({ lotlu: true, emirler: [emir], tasinanMalzeme: null }));
-      sayimLotuCozucusuKaydet((_db, g) => Promise.resolve({ refakatPartisiId: g.refakatPartisiId === w.a ? w.b : g.refakatPartisiId, uyari: null }));
+      lotSoyuCozucusuKaydet(() => Promise.resolve([{ tur: 'birlesme', ust: w.a, alt: w.b }]));
       try {
         const d = await w.ayir(1, w.b);
         assert.equal(d.durum, 200, JSON.stringify(d.govde));
-      } finally { sayimEmriCozucusuKaydet(null); sayimLotuCozucusuKaydet(null); }
+      } finally { lotSoyuCozucusuKaydet(null); }
     });
 
     test('geri alınan kayıt parçayı sayılmamışa döndürür; adım bitmişse ayrılmaz', async () => {

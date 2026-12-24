@@ -3,15 +3,13 @@ import type { TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
 import { Dugme, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { GUNLER } from './gosterim.ts';
 import { IkiAdimli } from './IkiAdimli.tsx';
-import type { useVardiyaYaz } from './komut.ts';
+import type { Yazici } from './komut.ts';
 import { GUN_KISAYOLLARI, degistir, reddedilenler } from './secim.ts';
-
-type Yaz = ReturnType<typeof useVardiyaYaz>;
 
 // Seçilen iş merkezlerine tek komut (kart #1305): sunucu hepsini ya da hiçbirini yazar; kapsam dışı merkezler satırda işaretlenir.
 // Gün ve vardiya seçimi komutlar arasında korunur: aynı düzen başka merkez grubuna da art arda uygulanabilir.
 export function TopluMatris({ t, secili, y, bitti, reddedildi }: {
-  t: TakvimCevabi; secili: readonly number[]; y: Yaz; bitti: () => void; reddedildi: (idler: number[]) => void;
+  t: TakvimCevabi; secili: readonly number[]; y: Yazici; bitti: () => void; reddedildi: (idler: number[]) => void;
 }) {
   const [gunler, gunlerYaz] = useState<ReadonlySet<number>>(new Set([1, 2, 3, 4, 5]));
   const [vardiyalar, vardiyalarYaz] = useState<ReadonlySet<number>>(new Set());
@@ -21,7 +19,7 @@ export function TopluMatris({ t, secili, y, bitti, reddedildi }: {
   const kaynaklar = t.isMerkezleri.filter((m) => m.aktif && !secili.includes(m.id));
   const sirali = (k: ReadonlySet<number>) => [...k].sort((a, b) => a - b);
   const sonuc = {
-    onSuccess: () => { reddedildi([]); bildir('tamam', `${secili.length.toLocaleString('tr-TR')} iş merkezine uygulandı.`); },
+    onSuccess: () => { reddedildi([]); if (!y.taslak) bildir('tamam', `${secili.length.toLocaleString('tr-TR')} iş merkezine uygulandı.`); },
     onError: (e: Error) => reddedildi(reddedilenler(e, 'isMerkeziIdleri')),
   };
   const yaz = (kip: 'ekle' | 'kaldir' | 'ayarla') => y.mutate(

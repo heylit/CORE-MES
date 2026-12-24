@@ -13,7 +13,7 @@ export const LOGO_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'Logo bağlantısı',
-    aciklama: 'Kurum içindeki Logo köprüsüyle bütün alışverişin ana anahtarı; her gönderim ve okuma ayrıca kendi anahtarıyla açılır. Köprü adresi ve anahtarı sunucunun ortam değişkenlerinde yoksa açık olsa da istek çıkmaz.',
+    aciklama: 'Kurum içindeki Logo köprüsüyle bütün alışverişin ana anahtarı; her gönderim ve okuma ayrıca kendi anahtarıyla açılır. Köprü adresi ve anahtarı sunucuda tanımlı değilse açık olsa da istek çıkmaz.',
   },
   // Kart gönderimi Logo'ya yazar: öteki yazmalar gibi kendi anahtarıyla açılır, kapalı gelir.
   'logo.malzeme-gonderimi': {

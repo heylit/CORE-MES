@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { ORNEK_AYAR } from '../ornek-veri.ts';
 import { OKUYAN, YONETICI, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 
@@ -17,6 +17,27 @@ describe('M4 Kılavuz', () => {
       'Yeni kart mı, değişiklik mi?', 'Mükerrer gerekçesi nasıl yazılır?', 'Roller', 'Sahada QR ile kart açma', 'Sık yapılan hatalar',
     ]);
     expect(screen.getAllByRole('listitem').filter((l) => l.classList.contains('tc-ml-tur'))).toHaveLength(7);
+  });
+
+  test('4927 MLZ-6: telefonda bölümler kapalı başlar, dokununca açılır; geniş ekranda açık durur', async () => {
+    vi.stubGlobal('matchMedia', (sorgu: string) => ({ matches: sorgu === '(max-width: 767px)', media: sorgu, addEventListener: () => {}, removeEventListener: () => {} }));
+    sunucuKur(YONETICI);
+    yeniEkranAc(ADRES);
+    await screen.findByRole('heading', { name: 'Kart nasıl açılır?' });
+    const bolumler = [...document.querySelectorAll<HTMLDetailsElement>('details.tc-ml-acilir')];
+    expect(bolumler.map((b) => b.querySelector('summary')?.textContent)).toEqual([
+      'Akış şeması', 'Hangi türü seçmeliyim?', 'Kod nasıl oluşur?', 'Arama kutusuna nasıl yazmalıyım?',
+      'Yeni kart mı, değişiklik mi?', 'Mükerrer gerekçesi nasıl yazılır?', 'Roller', 'Sahada QR ile kart açma', 'Sık yapılan hatalar',
+    ]);
+    expect(bolumler.some((b) => b.open)).toBe(false);
+    fireEvent.click(screen.getByText('Roller'));
+    expect(bolumler.filter((b) => b.open).map((b) => b.querySelector('summary')?.textContent)).toEqual(['Roller']);
+    cleanup();
+
+    vi.stubGlobal('matchMedia', (sorgu: string) => ({ matches: false, media: sorgu, addEventListener: () => {}, removeEventListener: () => {} }));
+    yeniEkranAc(ADRES);
+    expect(await screen.findByRole('table', { name: 'Roller ve yetkiler' })).toBeTruthy();
+    expect(document.querySelector('details.tc-ml-acilir')).toBeNull();
   });
 
   test('arama örnekleri arama ayrıştırıcısıyla çözülür (yıldızlı ölçü varsayılan)', async () => {

@@ -55,7 +55,9 @@
 .tc-pys-ad[data-ton="uyari"] { --c: var(--hold); }
 .tc-pys-ad[data-ton="tamam"] { --c: var(--run); }
 .tc-pys-ad > span { display: grid; min-width: 0; }
-.tc-pys-ad b, .tc-pys-ad small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-pys-ad b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Satırın açıklaması iki satıra iner; daha uzunu kısalır, tamamı ipucunda. */
+.tc-pys-ad small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.2; }
 .tc-pys-ad b { font-size: var(--yazi-s); font-family: var(--font-mono); }
 .tc-pys-ad small { font-size: var(--yazi-xs); color: var(--muted); }
 .tc-pys-bas .tc-pys-ad { font-size: var(--yazi-xs); font-weight: 700; letter-spacing: var(--harf-aralik-06); text-transform: uppercase; color: var(--muted); }

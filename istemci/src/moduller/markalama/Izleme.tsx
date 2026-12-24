@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { HurdaNedenleriCevabi } from '#paylasilan/sozlesme/durus-nedenleri.ts';
 import type { BirimAyrintisi, BirimDurumu, BirimlerCevabi, DurumGovdesi, DurumKomutu, MarkalamaBirimi } from '#paylasilan/sozlesme/markalama.ts';
 import {
   CokSatir, Dugme, DurumKutusu, Kart, KodOkuyucu, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sutun,
@@ -9,35 +8,30 @@ import {
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
-import { BIRIM_DURUMLARI, DURUM_ADLARI, DURUM_TONLARI, GECERLI_KOMUTLAR, KOMUT_ADLARI, KOMUT_SIMGELERI, OLAY_ADLARI } from './adlar.ts';
+import { BIRIM_DURUMLARI, DURUM_ADLARI, DURUM_TONLARI, GECERLI_KOMUTLAR, HURDA_YAZILMAMA_ADLARI, KOMUT_ADLARI, KOMUT_SIMGELERI, OLAY_ADLARI } from './adlar.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { HurdaPenceresi } from './HurdaPenceresi.tsx';
 import { MarkalananMalzemeler } from './MarkalananMalzemeler.tsx';
 import './markalama.css';
 
-const SUTUNLAR: readonly Sutun<MarkalamaBirimi>[] = [
-  { anahtar: 'seri', baslik: 'Seri no', mono: true, hucre: (b) => b.seriNo },
+type ListeBirimi = BirimlerCevabi['birimler'][number];
+const SUTUNLAR: readonly Sutun<ListeBirimi>[] = [
+  { anahtar: 'seri', baslik: 'Seri no', mono: true, kirilmaz: true, hucre: (b) => b.seriNo },
   { anahtar: 'durum', baslik: 'Durum', hucre: (b) => <Rozet ton={DURUM_TONLARI[b.durum]}>{DURUM_ADLARI[b.durum]}</Rozet> },
-  { anahtar: 'zaman', baslik: 'Markalandı', hucre: (b) => zamanMetni(b.zaman) },
+  { anahtar: 'zaman', baslik: 'Markalandı', hucre: (b) => <span className="tc-mrk-yigin"><span>{zamanMetni(b.zaman)}</span><span>{b.markalayan ?? '—'}</span></span> },
+  { anahtar: 'lot', baslik: 'Rev ve üretim lotu', hucre: (b) => <span className="tc-mrk-yigin">{b.revizyon !== null && <span>Rev {b.revizyon}</span>}<span className="mono">{b.uretimLotlari.length === 0 ? 'Lotsuz' : b.uretimLotlari.join(', ')}</span></span> },
+  { anahtar: 'aciklama', baslik: 'Açıklama', hucre: (b) => b.aciklama ?? '—' },
 ];
 
-function KomutPenceresi({ birim, komut, kapat }: { birim: BirimAyrintisi; komut: DurumKomutu; kapat: () => void }) {
+type DigerKomut = Exclude<DurumKomutu, 'hurda'>;
+
+function KomutPenceresi({ birim, komut, kapat }: { birim: BirimAyrintisi; komut: DigerKomut; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const [nedenId, nedenIdYaz] = useState('');
   const [aciklama, aciklamaYaz] = useState('');
-  const hurda = komut === 'hurda';
-  const nedenler = useQuery({
-    queryKey: anahtarlar.hurdaNedenleri,
-    queryFn: () => api.get<HurdaNedenleriCevabi>('/hurda-nedenleri?yalnizAktif=true'),
-    enabled: hurda,
-  });
   const gonder = useMutation({
-    mutationFn: () => {
-      const govde: DurumGovdesi = {
-        komut, hurdaNedeniId: hurda && nedenId !== '' ? Number(nedenId) : null, aciklama: aciklama.trim() === '' ? null : aciklama.trim(), surum: birim.surum,
-      };
-      return api.post<MarkalamaBirimi>(`/markalama/birimler/${birim.id}/durum`, govde);
-    },
+    mutationFn: () => api.post<MarkalamaBirimi>(
+      `/markalama/birimler/${birim.id}/durum`, { komut, aciklama: aciklama.trim() === '' ? null : aciklama.trim(), surum: birim.surum } satisfies DurumGovdesi),
     onSuccess: async (b) => {
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
       bildir('tamam', `${b.seriNo}: ${DURUM_ADLARI[b.durum]}`);
@@ -52,32 +46,23 @@ function KomutPenceresi({ birim, komut, kapat }: { birim: BirimAyrintisi; komut:
       alt={(
         <>
           <Dugme onClick={kapat}>Vazgeç</Dugme>
-          <Dugme tur={hurda ? 'tehlike' : 'birincil'} simge={KOMUT_SIMGELERI[komut]} yukleniyor={gonder.isPending} disabled={hurda && nedenId === ''} onClick={() => gonder.mutate()}>
-            {KOMUT_ADLARI[komut]}
-          </Dugme>
+          <Dugme tur="birincil" simge={KOMUT_SIMGELERI[komut]} yukleniyor={gonder.isPending} onClick={() => gonder.mutate()}>{KOMUT_ADLARI[komut]}</Dugme>
         </>
       )}
     >
       <div className="tc-mrk-form">
-        {hurda && (
-          nedenler.isError
-            ? <p className="tc-mrk-hata" role="alert">{hataIletisi(nedenler.error, 'Hurda nedenleri okunamadı')}</p>
-            : (
-              <Secim
-                etiket="Hurda nedeni"
-                required
-                secenekler={(nedenler.data?.nedenler ?? []).map((n) => ({ deger: String(n.id), baslik: `${n.kod} · ${n.ad}` }))}
-                bosSecenek={nedenler.isPending ? 'Okunuyor' : 'Seçin'}
-                value={nedenId}
-                onChange={(o) => nedenIdYaz(o.target.value)}
-              />
-            )
-        )}
         <CokSatir etiket="Açıklama" maxLength={300} value={aciklama} onChange={(o) => aciklamaYaz(o.target.value)} />
         {gonder.isError && <p className="tc-mrk-hata" role="alert">{hataIletisi(gonder.error, 'Durum değiştirilemedi')}</p>}
       </div>
     </Pencere>
   );
+}
+
+// Eski kayıtta hurdanın emirdeki yeri bilinmez.
+function hurdaYeri(b: BirimAyrintisi): string {
+  if (b.hurda === null) return 'Bilinmiyor (eski kayıt)';
+  if (b.hurda.yazilmamaNedeni !== null) return `Emre yazılmadı: ${HURDA_YAZILMAMA_ADLARI[b.hurda.yazilmamaNedeni]}`;
+  return [b.hurda.opNo === null ? 'Emre yazıldı' : `OP ${String(b.hurda.opNo)}`, b.hurda.ayniSeriNo && `${b.hurda.ayniSeriNo} ile aynı parça`].filter(Boolean).join(' · ');
 }
 
 function BirimKarti({ id, yazabilir }: { id: number; yazabilir: boolean }) {
@@ -92,6 +77,7 @@ function BirimKarti({ id, yazabilir }: { id: number; yazabilir: boolean }) {
         <dt>Üretim emri</dt><dd className="mono">{b.emirNo ?? `#${b.uretimEmriId}`}</dd>
         <dt>Markalandı</dt><dd>{zamanMetni(b.zaman)}</dd>
         <dt>Doğrulama</dt><dd>{b.dogrulamaZamani === null ? 'Okutulmadı' : zamanMetni(b.dogrulamaZamani)}</dd>
+        {b.durum === 'hurda' && <><dt>Emrin hurdası</dt><dd>{hurdaYeri(b)}</dd></>}
       </dl>
       <h3 className="tc-mrk-bolum">Geçmiş</h3>
       <ol className="tc-mrk-gecmis">
@@ -113,7 +99,8 @@ function BirimKarti({ id, yazabilir }: { id: number; yazabilir: boolean }) {
           ))}
         </div>
       )}
-      {komut && <KomutPenceresi birim={b} komut={komut} kapat={() => komutYaz(null)} />}
+      {komut === 'hurda' && <HurdaPenceresi birim={b} kapat={() => komutYaz(null)} />}
+      {komut !== null && komut !== 'hurda' && <KomutPenceresi birim={b} komut={komut} kapat={() => komutYaz(null)} />}
     </Kart>
   );
 }

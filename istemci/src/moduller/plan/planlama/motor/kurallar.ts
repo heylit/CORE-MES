@@ -1,9 +1,11 @@
 import type { ExtraAlanlar, PlanlamaCalismasi, PlanVerisi, Siparis } from '../tipler.ts';
 import type { Metin } from './ozet/veri.ts';
+import { atolyeTakvimi, kapanisVeMesailer, tezgahVardiyalari, type Pencere } from '../tezgah-takvimi.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
-import { kolYerleri, planDisi } from '../tipler.ts';
+import { guncelGecikme, kolYerleri, planDisi, siparisRotasi } from '../tipler.ts';
 import { isAdi, type EmirNo } from '../ortak/emir-no.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
+import { duzenleri, kisiVardiyasi } from '#paylasilan/vardiya-donemi.ts';
 
 // P1'in saf hesapları. Plan saat eksenlidir: 0, D.meta.baslangic günü 00:00 duvar saatidir (engine.betik baseMs, parseT, fmtDT).
 // Motor burada koşmaz (357 b); kayıttaki çözülmüş plan okunur. Eski sayfanın tarayıcıda motorun derlemesinden (compile) aldığı takvim,
@@ -155,8 +157,8 @@ export function planOku(c: PlanlamaCalismasi | null): OkunanPlan | null {
     };
   }
   const o = p.ozet;
-  const J: OkunanPlan['J'] = {};
-  if (nesne(p.J)) for (const [j, x] of Object.entries(p.J)) if (nesne(x)) J[j] = { C: sayi(x.C), T: sayi(x.T), dueB: sayi(x.dueB) };
+  const J: OkunanPlan['J'] = {}, termin = new Map(c.D.siparisler.map((s) => [s.id, saatOku(c.D, s.termin)]));
+  if (nesne(p.J)) for (const [j, x] of Object.entries(p.J)) if (nesne(x)) J[j] = { C: sayi(x.C), T: guncelGecikme(termin.get(j) ?? null, sayi(x.C), sayi(x.T)), dueB: sayi(x.dueB) };
   const util: OkunanPlan['util'] = {};
   if (nesne(p.util)) for (const [m, x] of Object.entries(p.util)) if (nesne(x) && sayi(x.u) !== null) util[m] = { u: x.u as number, n: sayi(x.n) ?? 0, busy: sayi(x.busy) ?? 0, open: sayi(x.open) ?? 0 };
   return {
@@ -226,11 +228,6 @@ export function saatYaz(D: PlanVerisi, t: number | null | undefined): string {
   const d = new Date(b + t * 3_600_000);
   return `${iki(d.getUTCDate())}.${iki(d.getUTCMonth() + 1)} ${GUN_AD[(d.getUTCDay() + 6) % 7]} ${iki(d.getUTCHours())}:${iki(d.getUTCMinutes())}`;
 }
-// Gün kodu (wdOf): planın d. günü.
-function gunKodu(D: PlanVerisi, d: number): (typeof GUN)[number] {
-  const b = tabanMs(D) ?? 0;
-  return GUN[(new Date(b + d * 86_400_000).getUTCDay() + 6) % 7] ?? 'pzt';
-}
 export const hm = (s: unknown): number => { const [h, m] = String(s).split(':').map(Number); return (h ?? 0) + (m || 0) / 60; };
 
 // Sayı yazımı (sayi): Türkçe ondalık, verilen basamakla.
@@ -268,31 +265,8 @@ export function simdiSaati(c: PlanlamaCalismasi, an?: number): number {
   return s !== null && s >= 0 ? s : BASLANGIC_SAATI;
 }
 
-// --- pencereler (engine.betik merge, subtract, wi, workIn) ---
-export type Pencere = [number, number];
-function birlestir(W: Pencere[]): Pencere[] {
-  const s = [...W].sort((a, b) => a[0] - b[0]); const o: Pencere[] = [];
-  for (const w of s) {
-    if (w[1] <= w[0]) continue;
-    const son = o[o.length - 1];
-    if (son && w[0] <= son[1] + 1e-9) son[1] = Math.max(son[1], w[1]); else o.push([w[0], w[1]]);
-  }
-  return o;
-}
-function cikar(W: Pencere[], D: Pencere[]): Pencere[] {
-  if (!D.length) return W;
-  const o: Pencere[] = [];
-  for (const [a, b] of W) {
-    let par: Pencere[] = [[a, b]];
-    for (const [c, d] of D) {
-      const y: Pencere[] = [];
-      for (const [x, z] of par) { if (d <= x || c >= z) { y.push([x, z]); continue; } if (c > x) y.push([x, c]); if (d < z) y.push([d, z]); }
-      par = y;
-    }
-    o.push(...par);
-  }
-  return o;
-}
+// --- pencereler (engine.betik wi, workIn) ---
+export type { Pencere };
 function pencereNo(W: Pencere[], t: number): number {
   let lo = 0, hi = W.length;
   while (lo < hi) { const m = (lo + hi) >> 1; if ((W[m]?.[1] ?? 0) <= t + 1e-9) lo = m + 1; else hi = m; }
@@ -323,7 +297,6 @@ export interface Derleme {
   byId: Record<string, DerlenenAdim & { job: string }>;
 }
 
-interface Vardiya { bas: number; bit: number; mol: Pencere[] }
 // Biten iş (girdi.betik tmiBitenler): biten ve iptal emir plana girmez; biten adım düşer, ardılı onu beklemez. Kaynak sunucunun iş emri
 // durumu (`durum.emirler`): adım anahtarı "emir|root|sıra", sıra rotadaki yeri (1'den). Bütün adımı biten emir de düşer.
 // 3512: `kolDisi` adım ortasından bölünen partinin (kol) işlemediği adımlarıdır. Bitmiş değildir, üst emir yapar: plana girmez (girdiKur),
@@ -434,15 +407,16 @@ export interface Girdi {
   sapma: Record<string, number>;
 }
 const GUN_KODLARI = [...GUN];
+// Bugünün düzeninde ya da bekleyen bir düzende tanımlı vardiyalar.
+const vardiyaKimlikleri = (D: PlanVerisi): string[] => [...new Set(duzenleri(D).flatMap((y) => (Array.isArray(y['vardiyalar']) ? y['vardiyalar'] : []).filter(nesne).map((v) => String(v['id']))))];
 const GEVSEK: Record<string, (g: Girdi) => void> = {
   // 3920: kişinin el tezgâhı kişinin kendi vardiyasıdır (3601); kısıt yalnız makine tezgâhının vardiya listesini kaldırır (motor/girdi.js GEVSEK).
   tvardiya: (g) => { g.D.tezgahlar = g.D.tezgahlar.map((t) => { if (t.id.startsWith('kisi-')) return t; const { vardiyalar: _, ...m } = t; return m; }); },
   tatil: (g) => { g.D.tatiller = []; },
-  ariza: (g) => { g.down = []; },
   personel: (g) => { g.D.tezgahlar = g.D.tezgahlar.map((m) => ({ ...m, opOran: 0 })); },
   yetkin: (g) => { const gr = [...new Set(g.D.tezgahlar.map((m) => m.grup ?? ''))]; g.D.personel = (g.D.personel ?? []).map((p) => ({ ...p, gruplar: [...gr] })); },
   ayarci: (g) => {
-    for (const v of g.D.vardiyalar ?? []) for (let i = 0; i < 40; i++) (g.D.personel ??= []).push({ id: `~A${String(v.id)}${i}`, ad: 'sanal ayarcı', vardiya: String(v.id), gruplar: [], ayar: true });
+    for (const id of vardiyaKimlikleri(g.D)) for (let i = 0; i < 40; i++) (g.D.personel ??= []).push({ id: `~A${id}${i}`, ad: 'sanal ayarcı', vardiya: id, gruplar: [], ayar: true });
   },
   // 3652: aparat ve kalibrasyon anahtarları artık çalışmanın kapali listesinden okunmaz (kaynakKipleri); yalnız ek listesi ve eski ad için kalır.
   aparat: (g) => {
@@ -486,21 +460,18 @@ export function girdiKur(c: PlanlamaCalismasi, biten: Bitenler = { siparis: new 
   const D = structuredClone(c.D) as Girdi['D'];
   D.ayarlar = nesne(D.ayarlar) ? D.ayarlar : {};
   D.siparisler = D.siparisler.filter((s) => !planDisi(s) && !biten.siparis.has(s.id));
-  const g: Girdi = { D, now: simdiSaati(c, an), kapali: new Set(c.kapali.filter((k) => k !== 'aparat' && k !== 'kalibrasyon')), bitti: biten.kolDisi?.size ? new Set([...biten.adim, ...biten.kolDisi]) : biten.adim, down: [], ekMesai: [], saGecik: {}, sapma: {} };
-  for (const d of c.down) { const m = metin(d.m), a = sayi(d.from), b = sayi(d.to); if (m !== null && a !== null && b !== null) g.down.push({ m, from: a, to: b }); }
-  for (const e of c.ekMesai) { const m = metin(e.m), gun = sayi(e.gun), v = metin(e.vardiya); if (m !== null && gun !== null && v !== null) g.ekMesai.push({ m, gun, vardiya: v }); }
+  const now = simdiSaati(c, an), { kapanis, ekMesai } = kapanisVeMesailer(c, now);
+  const g: Girdi = { D, now, kapali: new Set(c.kapali.filter((k) => k !== 'aparat' && k !== 'kalibrasyon')), bitti: biten.kolDisi?.size ? new Set([...biten.adim, ...biten.kolDisi]) : biten.adim, down: kapanis, ekMesai, saGecik: {}, sapma: {} };
   for (const k of g.kapali) GEVSEK[k]?.(g);
   kaynakKipiUygula(g, kaynakKipleri(c));
-  // Ek adım bir iştir, arıza değil: arıza kısıtı kapalıyken de tezgâhı tutar.
-  for (const d of c.ekAdimlar ?? []) { const m = metin(d.m), a = sayi(d.from), b = sayi(d.to); if (m !== null && a !== null && b !== null) g.down.push({ m, from: a, to: b }); }
   // Soru 159 b: vardiyası olan ayarcı yoksa ayarcı sınırı uygulanmaz.
-  const vids = new Set((D.vardiyalar ?? []).map((v) => String(v.id)));
-  if (!g.kapali.has('ayarci') && !(D.personel ?? []).some((p) => p.ayar && vids.has(String(p.vardiya)))) GEVSEK.ayarci?.(g);
+  const ayarcili = (y: Record<string, unknown>): boolean => {
+    const ids = new Set((Array.isArray(y['vardiyalar']) ? y['vardiyalar'] : []).filter(nesne).map((v) => String(v['id'])));
+    return (D.personel ?? []).some((p) => p.ayar && ids.has(kisiVardiyasi(y === D ? null : y, p)));
+  };
+  if (!g.kapali.has('ayarci') && !duzenleri(D).some(ayarcili)) GEVSEK.ayarci?.(g);
   for (const ev of c.olaylar) {
-    if (ev.tip === 'ariza' && typeof ev.m === 'string') {
-      const from = ev.bas != null ? saatOku(D, ev.bas) ?? g.now : g.now;
-      g.down.push({ m: ev.m, from, to: from + (Number(ev.saat) || 8) });
-    } else if (ev.tip === 'acil' && typeof ev.urun === 'string') {
+    if (ev.tip === 'acil' && typeof ev.urun === 'string') {
       let k = 901; while (D.siparisler.some((j) => j.id === `SP-${k}`)) k++;
       const u = D.urunler.find((x) => x.id === ev.urun);
       D.siparisler.push({ id: `SP-${k}`, ad: `${u?.ad ?? ev.urun} (acil)`, urun: ev.urun, adet: Number(ev.adet), termin: metin(ev.termin), oncelik: Number(ev.oncelik) || 1, serbest: null });
@@ -514,8 +485,6 @@ export function girdiKur(c: PlanlamaCalismasi, biten: Bitenler = { siparis: new 
     } else if (ev.tip === 'fason') {
       // 4381 a: dönüş süresi adımındır; olay firmanın her dönüşüne gecikme ekler (engine.js applyEvent ile aynı).
       D.fasoncular = (D.fasoncular ?? []).map((f) => (f.id === ev.f ? { ...f, ekGun: (Number(f.ekGun) || 0) + Number(ev.gun) } : f));
-    } else if (ev.tip === 'mesai' && typeof ev.m === 'string' && typeof ev.vardiya === 'string' && sayi(ev.gun) !== null) {
-      g.ekMesai.push({ m: ev.m, gun: ev.gun as number, vardiya: ev.vardiya });
     }
   }
   return g;
@@ -524,42 +493,12 @@ export function girdiKur(c: PlanlamaCalismasi, biten: Bitenler = { siparis: new 
 export function derle(g: Girdi): Derleme {
   const bitti = (id: string) => g.bitti.has(id);
   const { D, now } = g;
-  const vs: Record<string, Vardiya> = {};
-  for (const v of D.vardiyalar ?? []) {
-    const id = metin(v.id); if (id === null) continue;
-    const mol = Array.isArray(v.molalar) ? v.molalar.filter(nesne).map((x): Pencere => [hm(x.bas), hm(x.bit)]) : [];
-    vs[id] = { bas: hm(v.bas), bit: hm(v.bit), mol };
-  }
-  const tatil = new Set((D.tatiller ?? []).map((s) => Math.floor((saatOku(D, s) ?? Number.NaN) / 24)));
-  const gunVardiyalari = (d: number): string[] => {
-    const wd = gunKodu(D, d); const v = D.calismaGunleri?.[wd];
-    return tatil.has(d) ? [] : Array.isArray(v) ? v.map(String) : [];
-  };
-  const gunler = Array.from({ length: ufukGunu() }, (_, d) => gunVardiyalari(d));
-  // Başlangıç gününden önceki günün gece vardiyası gece yarısını aşar; 0'dan sonraki kısmı da çalışma saatidir (engine.betik, 741 a).
-  const dun = gunVardiyalari(-1);
-  const gunu = (d: number): string[] => (d < 0 ? dun : gunler[d] ?? []);
-  const an = (d: number, sid: string): Pencere | null => {
-    const v = vs[sid]; if (!v) return null;
-    const a = d * 24 + v.bas; let b = d * 24 + v.bit; if (b <= a) b += 24; return b > 1e-9 ? [Math.max(0, a), b] : null;
-  };
-  // Mola yalnız kendi vardiyasından düşer; gece vardiyasında vardiya başından önceki mola ertesi güne düşer.
-  const molalar = (d: number, sid: string): Pencere[] => {
-    const v = vs[sid]; if (!v) return [];
-    return v.mol.map(([x, y]) => { let a = d * 24 + x; if (a < d * 24 + v.bas) a += 24; let b = d * 24 + y; if (b <= a) b += 24; return [a, b]; });
-  };
-  const { down, ekMesai: ek } = g; const siparisler = D.siparisler;
+  const siparisler = D.siparisler;
+  const takvim = atolyeTakvimi(D, g.kapali);
+  const gunler = Array.from({ length: ufukGunu() }, (_, d) => takvim.gunVardiyalari(d));
   const M: Derleme['M'] = {};
   for (const m of D.tezgahlar) {
-    const kendi = Array.isArray(m.vardiyalar) && m.vardiyalar.length ? new Set(m.vardiyalar) : null;
-    let sw: Pencere[] = [];
-    for (let d = -1; d < ufukGunu(); d++) for (const sid of gunu(d)) if (!kendi || kendi.has(sid)) { const w = an(d, sid); if (w) sw.push(...cikar([w], molalar(d, sid))); }
-    for (const e of ek) if (e.m === m.id) { const w = an(e.gun, e.vardiya); if (w) sw.push(...cikar([w], molalar(e.gun, e.vardiya))); }
-    sw = birlestir(sw);
-    let rw = sw;
-    if (m.isiksiz) { const t: Pencere[] = []; for (let d = 0; d < ufukGunu(); d++) if (gunler[d]?.length) t.push([d * 24, d * 24 + 24]); rw = birlestir(t.concat(sw)); }
-    const dn = down.filter((x) => x.m === m.id).map((x): Pencere => [x.from, x.to]);
-    M[m.id] = { id: m.id, grup: m.grup ?? '', op: m.opOran == null ? 1 : Number(m.opOran), sw: cikar(sw, dn), rw: cikar(rw, dn) };
+    M[m.id] = { id: m.id, grup: m.grup ?? '', op: m.opOran == null ? 1 : Number(m.opOran), ...takvim.pencereler(m, { kapanis: g.down, ekMesai: g.ekMesai }) };
   }
   const urun = Object.fromEntries(D.urunler.map((u) => [u.id, u]));
   const A = D.ayarlar;
@@ -571,7 +510,7 @@ export function derle(g: Girdi): Derleme {
       id: j.id, due: saatOku(D, j.termin), rel: saatOku(D, j.serbest), oncelik: Number(j.oncelik) || 2, adet: Number(j.adet) || 0,
       malzeme: Array.isArray(j.malzeme) ? j.malzeme : [], ops: [],
     };
-    for (const o of u.rota ?? []) {
+    for (const o of siparisRotasi(j, u)) {
       const id = `${j.id}.${o.k}`;
       if (bitti(id)) continue;
       const cs: string[] = o.fason ? [`@${o.fason}`] : (o.tezgahlar ?? []).filter((t) => M[t.id]).map((t) => t.id);
@@ -687,7 +626,7 @@ export function nabizOlc(src: NabizKaynagi, kume: Set<string>, cx: Derleme, r: D
   let say = 0, late = 0, wT = 0; const gecikenler: string[] = [];
   for (const id of kume) {
     const x = src.J[id]; if (x == null) continue; say++;
-    const T = Array.isArray(x) ? Number(x[1]) : nesne(x) ? Number(x.T) : 0;
+    const T = guncelGecikme(cx.jobs[id]?.due ?? null, sayi(Array.isArray(x) ? x[0] : nesne(x) ? x.C : null), Array.isArray(x) ? Number(x[1]) : nesne(x) ? Number(x.T) : 0) ?? 0;
     if (T > 0.05) { late++; wT += T; gecikenler.push(id); }
   }
   const busy: Record<string, number> = {}; let suH = 0, tam = true;
@@ -787,16 +726,23 @@ export function malzemeHazir(cx: Derleme): Record<string, number> {
 export interface VeriBulgusu { k: string; t: string }
 export function veriDenetimi(c: PlanlamaCalismasi, cx: Derleme): VeriBulgusu[] {
   const D = cx.g.D; const out: VeriBulgusu[] = []; const bul = (k: string, t: string) => out.push({ k, t });
-  const kim: Record<string, Set<string>> = {};
-  for (const p of D.personel ?? []) for (const g of p.gruplar ?? []) (kim[g] ??= new Set()).add(String(p.vardiya));
-  const ayarci = new Set((D.personel ?? []).filter((p) => p.ayar).map((p) => String(p.vardiya)));
-  const tumVardiya = [...new Set(Object.values(D.calismaGunleri ?? {}).flat().map(String))];
-  for (const m of D.tezgahlar) {
-    const vs = m.vardiyalar?.length ? m.vardiyalar : tumVardiya;
-    const op = m.opOran == null ? 1 : Number(m.opOran);
-    for (const v of vs) {
-      if (op > 0 && !kim[m.grup ?? '']?.has(v)) bul('personel', `${m.id} ${v} vardiyasında açık ama ${m.grup ?? ''} yetkinliğinde personel yok; bu vardiyadaki işler yerleşemez.`);
-      if (!ayarci.has(v)) bul('ayarci', `${m.id} ${v} vardiyasında ayarcı yok; ayar bu vardiyada yapılamaz.`);
+  // Her vardiya düzeni ayrı sınanır; bugünün düzeninde olmayan bulgu düzenin ilk gününü yazar.
+  const bugunku = new Set<string>();
+  for (const y of duzenleri(D)) {
+    const donem = y === D ? null : y;
+    const donemBul = (k: string, t: string): void => {
+      if (donem === null) { bugunku.add(t); bul(k, t); }
+      else if (!bugunku.has(t)) bul(k, `${String(donem['ilkGun']).split('-').reverse().join('.')} gününden başlayarak: ${t}`);
+    };
+    const kim: Record<string, Set<string>> = {};
+    for (const p of D.personel ?? []) for (const g of p.gruplar ?? []) (kim[g] ??= new Set()).add(kisiVardiyasi(donem, p));
+    const ayarci = new Set((D.personel ?? []).filter((p) => p.ayar).map((p) => kisiVardiyasi(donem, p)));
+    for (const m of D.tezgahlar) {
+      const op = m.opOran == null ? 1 : Number(m.opOran);
+      for (const v of tezgahVardiyalari(D, m, donem)) {
+        if (op > 0 && !kim[m.grup ?? '']?.has(v)) donemBul('personel', `${m.id} ${v} vardiyasında açık ama ${m.grup ?? ''} yetkinliğinde personel yok; bu vardiyadaki işler yerleşemez.`);
+        if (!ayarci.has(v)) donemBul('ayarci', `${m.id} ${v} vardiyasında ayarcı yok; ayar bu vardiyada yapılamaz.`);
+      }
     }
   }
   const aparat = new Set((Array.isArray(D.aparatlar) ? D.aparatlar : []).filter(nesne).map((a) => String(a.id)));

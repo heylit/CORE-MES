@@ -13,6 +13,8 @@ import {
 // Nedenleri kendi sayfası, terminal (duruş ve hurda seçimi) ve Vardiya'nın planlı duruş ekranı (195 a) okur. Arkon ve üretim emirleri
 // `disari.ts` ile okur; o yol uçtan geçmez.
 const OKUMA = { biri: ['sayfa.durus-nedenleri', 'sayfa.terminal', 'sayfa.vardiya'] } as const;
+// Markalama terminali hatalı markalamada hurda nedeni sorar.
+const HURDA_OKUMA = { biri: [...OKUMA.biri, 'sayfa.markalama'] } as const;
 
 export const uclar = [
   uc({
@@ -59,7 +61,7 @@ export const uclar = [
   uc({
     yontem: 'GET',
     yol: '/hurda-nedenleri',
-    yetki: OKUMA,
+    yetki: HURDA_OKUMA,
     sorgu: nedenSorgusu,
     cevap: hurdaNedenleriCevabi,
     isle: ({ db, sorgu }) => hurdaListesi(db, sorgu.yalnizAktif),

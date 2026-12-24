@@ -1,22 +1,26 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import type { OeeCevabi, OeeOlcusu } from '#paylasilan/sozlesme/oee.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, SayiKarti, Sekmeler, Tablo, useIzgaraListesi, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, Dugme, DurumKutusu, Girdi, Kart, Rozet, SayiKarti, Sekmeler, Tablo, useIzgaraListesi, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { TabloGrubu } from '../../ortak/arayuz/Tablo.tsx';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { ApiHatasi, api } from '../../ortak/veri/api.ts';
+import { saatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { ApqHalkalari, MakineSiralamasi } from './Grafikler.tsx';
-import { isiTonu, makineSatirlari, SIRA_DEGERLERI, type OeeSatiri } from './gorunum.ts';
+import { durusSatirlari, hesabaGirenYok, isiTonu, makineSatirlari, SIRA_DEGERLERI, uretilenStandartDk, vardiyasizCumlesi, vardiyasizlar, type OeeSatiri } from './gorunum.ts';
 import './oee.css';
 
-type Aralik = 'dun' | 'hafta' | 'ay' | 'ozel';
+type Aralik = 'bugun' | 'dun' | 'hafta' | 'ay' | 'ozel';
 
 const GUN_MS = 86_400_000;
 const gunOnce = (gun: number): string => tesisGunu(Date.now() - gun * GUN_MS);
 const ayBasi = (): string => `${gunOnce(0).slice(0, 8)}01`;
 
 function aralikTarihleri(a: Aralik, ozel: { bas: string; bit: string }): { bas: string; bit: string } {
+  if (a === 'bugun') return { bas: gunOnce(0), bit: gunOnce(0) };
   if (a === 'dun') return { bas: gunOnce(1), bit: gunOnce(1) };
   if (a === 'hafta') return { bas: gunOnce(6), bit: gunOnce(0) };
   if (a === 'ay') return { bas: ayBasi(), bit: gunOnce(0) };
@@ -27,7 +31,8 @@ const yuzde = (x: number | null): string => (x === null ? '—' : `%${(x * 100).
 const tl = (x: number | null): string => (x === null ? '—' : `${x.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`);
 const saat = (dk: number | null): string => (dk === null ? '—' : `${(dk / 60).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sa`);
 // Tesis özeti makinelerin toplamıdır: 5 makinenin 1 saati 5 makine-saattir; takvim saatiyle karışmasın.
-const makineSaat = (dk: number | null): string => (dk === null ? '—' : `${(dk / 60).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} makine-sa`);
+const makineSaat = (dk: number | null): string => (dk === null ? '—' : `${(dk / 60).toLocaleString('tr-TR', { maximumFractionDigits: dk < 600 ? 2 : 1 })} makine-saat`);
+const sureYazisi = (dk: number): string => (dk < 60 ? `${Math.round(dk)} dk` : saat(dk));
 const kisi = (x: number | null): string => (x === null ? '—' : x.toLocaleString('tr-TR', { maximumFractionDigits: 2 }));
 
 // 4084 ısı haritası: oran hücresi değerinin tonuyla boyanır (eşikler gorunum.ts; yalnız renk). Ton metinle de söylenir: renk tek başına anlam taşımaz.
@@ -39,6 +44,7 @@ function isiHucresi(x: number | null, ek?: { uyari: string }): ReactNode {
 }
 // Çalışma kaydı yok ya da planlı süreden uzun (OE-10): yüzde yazılmaz, kayıt üst toplama girmez.
 const veriEksikRozeti = <span className="tc-oee-sarar" title="Sayım çalışma kaydıyla açıklanamıyor ya da çalışma planlı süreden uzun; ortalamaya girmez"><Rozet ton="uyari">Veri eksik</Rozet></span>;
+const vardiyasizRozeti = <span className="tc-oee-sarar" title="İş merkezine vardiya girilmemiş; ortalamaya girmez"><Rozet ton="uyari">Vardiyası yok</Rozet></span>;
 // Performansı %100'ü aşan makine (OE-10b) ortalamada kalır; değeri gizlenmez, işaretlenir.
 const STANDART_YANLIS = 'Performans %100\'ü aşıyor: iş emrinin birim süresi uzun girilmiş ya da çalışma kaydı eksik. OEE\'de hız %100 sayıldı.';
 
@@ -47,7 +53,7 @@ const csvSaat = (dk: number | null): number | null => (dk === null ? null : Math
 
 function olcuSutunlari<S extends OeeSatiri>(maliyet: boolean): Sutun<S>[] {
   const sutunlar: Sutun<S>[] = [
-    { anahtar: 'oee', baslik: 'OEE', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => (s.veriEksik ? veriEksikRozeti : isiHucresi(s.oee)), csv: (s) => (s.veriEksik ? null : csvOran(s.oee)) },
+    { anahtar: 'oee', baslik: 'OEE', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => (!s.vardiyaTanimli ? vardiyasizRozeti : s.veriEksik ? veriEksikRozeti : isiHucresi(s.oee)), csv: (s) => (s.veriEksik ? null : csvOran(s.oee)) },
     { anahtar: 'kullanilabilirlik', baslik: 'Kullanım', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => isiHucresi(s.kullanilabilirlik), csv: (s) => csvOran(s.kullanilabilirlik) },
     { anahtar: 'performans', baslik: 'Performans', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => (s.veriEksik ? '—' : isiHucresi(s.performans, s.standartAsildi ? { uyari: STANDART_YANLIS } : undefined)), csv: (s) => (s.veriEksik ? null : csvOran(s.performans)) },
     { anahtar: 'kalite', baslik: 'Kalite', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => isiHucresi(s.kalite), csv: (s) => csvOran(s.kalite) },
@@ -122,7 +128,7 @@ function sutunlar(maliyet: boolean, gruplama: Gruplama, kaynakGoster: boolean): 
 // Tesis maliyeti bir makinenin bile tutarı bilinmezse bilinmez (OE-04): hangi makinelerin eksik olduğu yazılır.
 function maliyetAltMetni(veri: OeeCevabi): string {
   const t = veri.tesis;
-  const eksikler = veri.makineler.filter((m) => !m.veriEksik && (m.makineMaliyeti === null || m.iscilikMaliyeti === null)).map((m) => m.kod);
+  const eksikler = veri.makineler.filter((m) => !m.veriEksik && m.vardiyaTanimli && (m.makineMaliyeti === null || m.iscilikMaliyeti === null)).map((m) => m.kod);
   if (eksikler.length === 0 || (t.makineMaliyeti !== null && t.iscilikMaliyeti !== null)) return `Makine ${tl(t.makineMaliyeti)}, işçilik ${tl(t.iscilikMaliyeti)}`;
   const ilk = eksikler.slice(0, 3).join(', ');
   return `Maliyeti eksik: ${ilk}${eksikler.length > 3 ? ` ve ${eksikler.length - 3} makine daha` : ''} (istasyon saat maliyeti ya da kişi ataması)`;
@@ -132,13 +138,14 @@ function Ozet({ veri }: { veri: OeeCevabi }) {
   const t = veri.tesis;
   const eksik = veri.makineler.filter((m) => m.veriEksik).length;
   const asan = veri.makineler.filter((m) => m.standartAsildi).length;
+  const bos = hesabaGirenYok(veri) ? 'Hesaba giren makine yok' : null;
   return (
     <div className="tc-oee-kartlar">
-      <SayiKarti baslik="OEE (vardiyaya göre)" simge="gauge" metin={yuzde(t.oee)} altMetin={eksik > 0 ? `Planlı ${makineSaat(t.planliDk)} · ${eksik} makine veri eksik, girmedi` : `Planlı ${makineSaat(t.planliDk)}`} />
-      <SayiKarti baslik="TEEP (takvime göre)" simge="clock" metin={yuzde(t.teep)} altMetin={`Takvim ${makineSaat(t.takvimDk)}`} />
-      <SayiKarti baslik="Kullanılabilirlik" simge="play" metin={yuzde(t.kullanilabilirlik)} altMetin={`Çalışma ${makineSaat(t.calismaDk)}`} />
-      <SayiKarti baslik="Performans" simge="bolt" metin={yuzde(t.performans)} altMetin={asan > 0 ? `${asan} makinede standart süre yanlış` : `Standart ${makineSaat(t.standartDk)}`} />
-      <SayiKarti baslik="Kalite" simge="check" metin={yuzde(t.kalite)} altMetin={`${t.saglam.toLocaleString('tr-TR')} sağlam, ${t.hurda.toLocaleString('tr-TR')} hurda${t.red > 0 ? `, ${t.red.toLocaleString('tr-TR')} red` : ''}${t.kararBekleyen > 0 ? `; ${t.kararBekleyen.toLocaleString('tr-TR')} karar bekliyor` : ''}`} />
+      <SayiKarti baslik="OEE (vardiyaya göre)" simge="gauge" metin={yuzde(t.oee)} altMetin={`${bos ?? `Planlı ${makineSaat(t.planliDk)}`}${eksik > 0 ? ` · ${eksik} makine veri eksik, girmedi` : ''}`} />
+      <SayiKarti baslik="TEEP (takvime göre)" simge="clock" metin={yuzde(t.teep)} altMetin={bos ?? `Takvim ${makineSaat(t.takvimDk)}`} />
+      <SayiKarti baslik="Kullanılabilirlik" simge="play" metin={yuzde(t.kullanilabilirlik)} altMetin={bos ?? `Çalışma ${makineSaat(t.calismaDk)}`} />
+      <SayiKarti baslik="Performans" simge="bolt" metin={yuzde(t.performans)} altMetin={bos ?? (asan > 0 ? `${asan} makinede standart süre yanlış` : `Standart ${makineSaat(uretilenStandartDk(t))}, hurda dahil`)} />
+      <SayiKarti baslik="Kalite" simge="check" metin={yuzde(t.kalite)} altMetin={bos ?? `${t.saglam.toLocaleString('tr-TR')} sağlam, ${t.hurda.toLocaleString('tr-TR')} hurda${t.red > 0 ? `, ${t.red.toLocaleString('tr-TR')} red` : ''}${t.kararBekleyen > 0 ? `; ${t.kararBekleyen.toLocaleString('tr-TR')} karar bekliyor` : ''}`} />
       {(t.vardiyaDisi.calismaDk > 0 || t.vardiyaDisi.saglam > 0) && (
         <SayiKarti baslik="Vardiya dışı" simge="moon" metin={makineSaat(t.vardiyaDisi.calismaDk)} altMetin={`${t.vardiyaDisi.saglam.toLocaleString('tr-TR')} sağlam; OEE'ye girmez`} />
       )}
@@ -147,17 +154,42 @@ function Ozet({ veri }: { veri: OeeCevabi }) {
   );
 }
 
+// Vardiyası girilmemiş makineler özetin üstünde adıyla durur; vardiyayı görebilene oraya bağlantı.
+function VardiyasizUyarisi({ veri }: { veri: OeeCevabi }) {
+  const vardiyaAcabilir = useYetki().var('sayfa.vardiya');
+  const cumle = vardiyasizCumlesi(vardiyasizlar(veri));
+  if (cumle === null) return null;
+  return <p className="tc-oee-vardiyasiz" role="status">{cumle}.{vardiyaAcabilir && <> <Link to="/vardiya">Vardiyaları aç</Link></>}</p>;
+}
+
+// Satır açılınca makinenin süre kaybettiren duruş nedenleri (4924).
+function DurusNedenleri({ s }: { s: OeeSatiri }) {
+  const satirlar = durusSatirlari(s.duruslar);
+  if (satirlar.length === 0) return <div className="tc-oee-duruslar"><p className="tc-oee-not">Bu dönemde vardiya içinde duruş kaydı yok.</p></div>;
+  return (
+    <div className="tc-oee-duruslar">
+      <p className="tc-oee-bulgu">Duruşta geçen süre: {sureYazisi(s.duruslar.toplamDk)}</p>
+      <ul className="tc-oee-durus-listesi" aria-label={`${s.kod} duruş nedenleri`}>
+        {satirlar.map((d) => <li key={d.ad}><span>{d.ad}</span><span className="tc-oee-kirilmaz">{sureYazisi(d.dk)}</span></li>)}
+      </ul>
+    </div>
+  );
+}
+
 const IZGARA = 'oee-makineler';
 
 // Grup başlığı sunucunun üst düzey toplamıdır (OE-04: oranların ortalaması değil, makinelerin ham toplamı): OEE ve A, P, Q yanında.
-// Verisi eksik makine toplama girmez; başlıkta sayısı yazılır.
-function GrupBasligi({ ad, o, eksik, makine }: { ad: string; o: OeeOlcusu | undefined; eksik: number; makine: number }) {
+// Verisi eksik ve vardiyası girilmemiş makine toplama girmez; başlıkta sayısı yazılır.
+function GrupBasligi({ ad, o, uyeler }: { ad: string; o: OeeOlcusu | undefined; uyeler: OeeCevabi['makineler'] }) {
+  const eksik = uyeler.filter((m) => m.veriEksik).length;
+  const vardiyasiz = uyeler.filter((m) => !m.vardiyaTanimli).length;
   return (
     <span className="tc-oee-grup">
       <b>{ad}</b>
-      <small className="tc-oee-grup-sayi">{makine} makine</small>
+      <small className="tc-oee-grup-sayi">{uyeler.length} makine</small>
       {o && <span className="tc-oee-grup-olcu">OEE {isiHucresi(o.oee)} <small>A {yuzde(o.kullanilabilirlik)} · P {yuzde(o.performans)} · Q {yuzde(o.kalite)}</small></span>}
       {eksik > 0 && <span title={`${eksik} makinenin verisi eksik; toplama girmedi`}><Rozet ton="uyari">{`Veri eksik: ${eksik}`}</Rozet></span>}
+      {vardiyasiz > 0 && <span title={`${vardiyasiz} makinenin iş merkezine vardiya girilmemiş; toplama girmedi`}><Rozet ton="uyari">{`Vardiyası yok: ${vardiyasiz}`}</Rozet></span>}
     </span>
   );
 }
@@ -170,19 +202,17 @@ let sonGruplama: Gruplama = VARSAYILAN_GRUPLAMA;
 
 function grubu(veri: OeeCevabi, g: Gruplama): TabloGrubu<OeeSatiri> | undefined {
   if (g === 'yok') return undefined;
-  const eksik = (f: (m: OeeCevabi['makineler'][number]) => boolean) => veri.makineler.filter((m) => m.veriEksik && f(m)).length;
-  const say = (f: (m: OeeCevabi['makineler'][number]) => boolean) => veri.makineler.filter(f).length;
   if (g === 'istasyon') {
     const istasyon = new Map(veri.istasyonlar.map((i) => [String(i.id), i]));
     return {
       yol: (s) => [String(s.istasyonId)],
-      baslik: (yol) => { const i = istasyon.get(yol[0] ?? ''); return <GrupBasligi ad={i ? `${i.kod} ${i.ad}` : '—'} o={i} eksik={eksik((x) => String(x.istasyonId) === yol[0])} makine={say((x) => String(x.istasyonId) === yol[0])} />; },
+      baslik: (yol) => { const i = istasyon.get(yol[0] ?? ''); return <GrupBasligi ad={i ? `${i.kod} ${i.ad}` : '—'} o={i} uyeler={veri.makineler.filter((x) => String(x.istasyonId) === yol[0])} />; },
     };
   }
   const merkez = new Map(veri.isMerkezleri.map((m) => [String(m.id), m]));
   return {
     yol: (s) => [String(s.isMerkeziId)],
-    baslik: (yol) => { const m = merkez.get(yol[0] ?? ''); return <GrupBasligi ad={m ? `${m.kod} ${m.ad}` : '—'} o={m} eksik={eksik((x) => String(x.isMerkeziId) === yol[0])} makine={say((x) => String(x.isMerkeziId) === yol[0])} />; },
+    baslik: (yol) => { const m = merkez.get(yol[0] ?? ''); return <GrupBasligi ad={m ? `${m.kod} ${m.ad}` : '—'} o={m} uyeler={veri.makineler.filter((x) => String(x.isMerkeziId) === yol[0])} />; },
   };
 }
 
@@ -201,13 +231,14 @@ function Liste({ veri }: { veri: OeeCevabi }) {
         bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen makine yok' : 'Görebileceğin istasyonda makine yok'}
         bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara} grup={grup}
+        ayrinti={(s) => <DurusNedenleri s={s} />}
         arac={{ gorunum: izgara.gorunum, csv: { ad: 'oee-makineler', satirlar: izgara.satirlar } }} />
     </div>
   );
 }
 
 const ARALIKLAR = [
-  { anahtar: 'dun', baslik: 'Dün' }, { anahtar: 'hafta', baslik: 'Son 7 gün' }, { anahtar: 'ay', baslik: 'Bu ay' }, { anahtar: 'ozel', baslik: 'Tarih seç' },
+  { anahtar: 'bugun', baslik: 'Bugün' }, { anahtar: 'dun', baslik: 'Dün' }, { anahtar: 'hafta', baslik: 'Son 7 gün' }, { anahtar: 'ay', baslik: 'Bu ay' }, { anahtar: 'ozel', baslik: 'Tarih seç' },
 ] as const;
 
 // Seçilen dönem sayfadan çıkıp dönünce korunur (sayfa yenilenene dek).
@@ -241,20 +272,28 @@ export function Oee() {
             </div>
           )}
         </div>
-        <p className="tc-oee-not">
-          OEE planlı süreye (vardiya ve fazla mesai, planlı duruşlar hariç), TEEP takvimin bütün saatlerine göre hesaplanır. Vardiya dışındaki
-          çalışma ve üretim OEE'ye girmez, ayrı gösterilir; kalite reddi hurda gibi kalite kaybıdır. Bir kişi birden çok
-          makineye bakıyorsa "Kişi / makine" sütununda payı görünür; birim maliyet makine ve işçilik saatini birlikte sayar.
-        </p>
+        {aralik === 'bugun' && sorgu.data && <p className="tc-oee-not">Sürüyor: saat {saatMetni(sorgu.data.pencere.bitis)} itibarıyla; gelmemiş vardiya saati hesaba girmez.</p>}
+        <AcilirBolum baslik="Nasıl hesaplanır?">
+          <p className="tc-oee-not">
+            OEE planlı süreye (vardiya ve fazla mesai, planlı duruşlar hariç), TEEP takvimin bütün saatlerine göre hesaplanır. Vardiya dışındaki
+            çalışma ve üretim OEE'ye girmez, ayrı gösterilir; kalite reddi hurda gibi kalite kaybıdır. Bir kişi birden çok
+            makineye bakıyorsa "Kişi / makine" sütununda payı görünür; birim maliyet makine ve işçilik saatini birlikte sayar.
+            Makine-saat makinelerin süresinin toplamıdır: 5 makinenin 1 saati 5 makine-saattir. Performansın standart süresine hurda ve
+            red girer, kalite kararı bekleyen parça girmez.
+          </p>
+        </AcilirBolum>
         {sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
           : istemciHatasi !== null ? <DurumKutusu durum="hata" mesaj={istemciHatasi} />
           : sorgu.isError ? <DurumKutusu durum="hata" yenile={() => { void sorgu.refetch(); }} />
             : (
               <>
-                <Ozet veri={sorgu.data} />
-                <div className="tc-oee-grafikler">
-                  <MakineSiralamasi veri={sorgu.data} />
-                  <ApqHalkalari o={sorgu.data.tesis} />
+                <VardiyasizUyarisi veri={sorgu.data} />
+                <div className="tc-oee-ozet">
+                  <Ozet veri={sorgu.data} />
+                  <div className="tc-oee-grafikler">
+                    <MakineSiralamasi veri={sorgu.data} />
+                    <ApqHalkalari o={sorgu.data.tesis} />
+                  </div>
                 </div>
                 <Liste veri={sorgu.data} />
               </>

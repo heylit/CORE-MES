@@ -6,9 +6,10 @@ import type { PlanlamaCalismasi } from '../../tipler.ts';
 import type { PlanlamaYetkisi } from '../../yetki.ts';
 import type { CalismaKomutu } from '../../kayit.ts';
 import { useBekleyenUygula, usePlanKur } from '../coz.ts';
-import { bekleyenSiparisler, bitenler, derle, girdiKur, planOku, plandanBitenler, type OkunanPlan } from '../kurallar.ts';
+import { bekleyenSiparisler, bitenler, derle, girdiKur, planOku, plandanBitenler, simdiSaati, type OkunanPlan } from '../kurallar.ts';
 import { Cubuk } from './Cubuk.tsx';
 import { nabizDurumu, sabitReferans, type NabizDurumu } from './nabiz.ts';
+import { planDisiKisaYazisi, planDisiOzeti, planDisiTerminYazisi } from '../../siparis/plan-disi.ts';
 import type { SeritYuvaBaglari } from './yuva.ts';
 import '../motor.css';
 import { useAn } from '../saat.ts';
@@ -47,11 +48,14 @@ export function PlanSeridi(o: PlanlamaEkranOzellikleri & { gorunum: PlanlamaGoru
   const bilgi = useCallback((ileti: string) => bildir('bilgi', ileti), [bildir]);
   const planKur = usePlanKur(o, hata, bilgi);
   const bekleyenUygula = useBekleyenUygula(o, hata, bilgi);
+  const disi = useMemo(() => (c ? planDisiOzeti(c.D, simdiSaati(c, an)) : null), [c, an]);
+  const git = o.git;
+  const planDisi = disi !== null && disi.siparisler.length > 0 ? { sayi: disi.siparisler.length, termin: planDisiTerminYazisi(disi), kisa: planDisiKisaYazisi(disi), ac: () => { git('siparisler'); } } : null;
   const kokpiteGit = KOKPITE_GIDEN.has(o.gorunum) ? () => { o.git('kokpit'); } : null;
   return (
     <div className="tc-pym" data-serit="">
       <Cubuk plan={!!p} guncel={c ? planGuncel(c) : false} planYaz={o.yetki.planYaz} nabiz={nabiz} nabizAcik={acik} nabizAc={setAcik}
-        ozeteGit={() => { o.git('kokpit'); }} planKur={planKur} bekleyenUygula={bekleyenUygula} kokpiteGit={kokpiteGit} olaylar={c?.olaylar ?? []} yuva={o.yuva ?? null} {...y} />
+        ozeteGit={() => { o.git('kokpit'); }} planKur={planKur} bekleyenUygula={bekleyenUygula} kokpiteGit={kokpiteGit} planDisi={planDisi} olaylar={c?.olaylar ?? []} yuva={o.yuva ?? null} {...y} />
     </div>
   );
 }

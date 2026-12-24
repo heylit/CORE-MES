@@ -22,7 +22,8 @@ export interface KaynakDilimiOkumasi {
     makineler: { id: number; kod: string; ad: string; istasyonId: number | null }[];
   } | null;
   // İş merkezi haftası ve kişinin vardiyası; okunmadıysa null (takvim bilinmez).
-  takvim: { hafta: { merkezId: number; gun: HaftaGunu; vardiyaId: number }[]; kisiVardiyasi: { kisiId: number; vardiyaId: number }[] } | null;
+  // donemKisileri (4931): bekleyen bir düzen değişikliğinden sonra vardiyası olan kişiler.
+  takvim: { hafta: { merkezId: number; gun: HaftaGunu; vardiyaId: number }[]; kisiVardiyasi: { kisiId: number; vardiyaId: number }[]; donemKisileri?: number[] } | null;
   // İstasyonun TL saat maliyeti; satırı olmayan ya da TL olmayan istasyon yoktur. Maliyet okunamazsa null.
   istasyonMaliyeti: ReadonlyMap<number, number> | null;
   // Aktif kişiler; kişi okunamazsa null. Yetkinlik, makine ve sınır istasyon okunamazsa boştur.
@@ -109,14 +110,16 @@ export function tekIsKaynagi(m: string): string {
   const k = kisiTezgahiCoz(m);
   return k === null ? m : `${KISI_TEZGAH_ONEKI}${String(k.kisiId)}`;
 }
-function elKisileri(o: KaynakDilimiOkumasi): { id: number; ad: string; vardiya: string; gruplar: number[] }[] {
+// 4931: bugün vardiyası olmayıp ileri dönemde olan kişinin tezgâhı da kurulur; o güne dek vardiyası yoktur (null), çalışmaz.
+function elKisileri(o: KaynakDilimiOkumasi): { id: number; ad: string; vardiya: string | null; gruplar: number[] }[] {
   if (o.istasyon === null || o.kisiler === null) return [];
   const insanli = new Set(o.istasyon.istasyonlar.filter((i) => i.insanli === true).map((i) => i.id));
   const vardiya = new Map((o.takvim?.kisiVardiyasi ?? []).map((k) => [k.kisiId, String(k.vardiyaId)]));
+  const donemli = new Set(o.takvim?.donemKisileri);
   return o.kisiler.flatMap((k) => {
     const gruplar = k.yetkinlikler.filter((g) => insanli.has(g)).sort((a, b) => a - b);
     const v = vardiya.get(k.id);
-    return gruplar.length > 0 && v !== undefined ? [{ id: k.id, ad: k.ad, vardiya: v, gruplar }] : [];
+    return gruplar.length > 0 && (v !== undefined || donemli.has(k.id)) ? [{ id: k.id, ad: k.ad, vardiya: v ?? null, gruplar }] : [];
   });
 }
 
@@ -131,7 +134,7 @@ function tezgahlar(o: KaynakDilimiOkumasi, elle: KaynakElleVerisi, sira: Readonl
     if (a !== undefined) { ucretIzle(a, o, ist.id); verimIzle(a, istasyonVerimi(ist.verimYuzde)); }
     const ilk = a === undefined ? { ucret: maliyet, ucretIst: maliyet, verim: istasyonVerimi(ist.verimYuzde), verimIst: istasyonVerimi(ist.verimYuzde) } : {};
     return ustuneYaz<MotorTezgahi>(a, {
-      id, ad: k.ad, grup: String(ist.id), grupKod: ist.kod || undefined, grupAd: ist.ad || undefined, ...ilk, vardiyalar: [k.vardiya],
+      id, ad: k.ad, grup: String(ist.id), grupKod: ist.kod || undefined, grupAd: ist.ad || undefined, ...ilk, vardiyalar: k.vardiya === null ? [] : [k.vardiya],
       hafta: merkezHaftasi(o, ist.merkezId, sira), opOran: 1,
     });
   }));

@@ -4,6 +4,8 @@ import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinMalzemeIhtiyaci, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import { girmeyenBitmisler } from './devreye-girmeyen.ts';
 import { binde, ihtiyacToplami, kapanisFasonu, kapanisIzlenebilirligi, kapanisStoguIslendi, stoklanirMi } from './kurallar.ts';
+import { yalnizGkkKusurati } from './servis/fason-gkk.ts';
+import { istasyonArtilari, istasyonEksileri } from './servis/lotsuz-eksi.ts';
 import * as sorgular from './sorgular.ts';
 
 // Onaylı kapanışın stok maddeleri (1074 a): Üretim Emirleri bu çözücüleri madde başına kaydeder (bağı kablolama kurar; stok onu
@@ -48,19 +50,23 @@ export async function stokDurumlari(db: Db, emirIdleri: readonly number[]): Prom
   const saglamli = emirler.filter((e) => e.saglamAdet !== 0);
   const girisler = new Map((await sorgular.emirlerinUretimGirisi(db, saglamli)).map((x) => [x.uretimEmriId, binde(x.miktar)]));
   const girmeyenler = await girmeyenBitmisler(db, saglamli.map((e) => e.id));
-  const eksiler = await sorgular.emirlerinIstasyonEksileri(db, saglamli.map((e) => e.id));
-  const artilar = await sorgular.emirlerinIstasyonArtilari(db, emirler.map((e) => e.id));
+  const eksiler = await istasyonEksileri(db, saglamli.map((e) => e.id));
+  const artilar = await istasyonArtilari(db, emirler.map((e) => e.id));
   const kartlar = await malzemeOzetleri(db, [...new Set([...eksiler, ...artilar].map((x) => x.malzemeId))]);
+  const beklenenler = await uretimEmriOzetleri(db, [...new Set(artilar.flatMap((x) => x.beklenenler))]);
   const kod = (id: number): string => kartlar.get(id)?.kod ?? `#${String(id)}`;
   const emrinEksileri = grupla(eksiler);
   const emrinArtilari = grupla(artilar);
   return new Map(emirler.map((emir) => {
-    const istasyonEksileri = (emrinEksileri.get(emir.id) ?? []).map((x) => ({
-      malzeme: kod(x.malzemeId), konum: x.konumKod, miktar: binde(x.miktar), statulu: x.statuId !== null,
-      karsiliklar: x.karsiliklar.map((k) => ({ konum: k.konumKod, miktar: binde(k.miktar) })),
+    const eksikler = (emrinEksileri.get(emir.id) ?? []).map((x) => ({
+      malzeme: kod(x.malzemeId), konum: x.konumKod, miktar: x.miktar, statulu: x.statuId !== null,
+      karsiliklar: x.karsiliklar.map((k) => ({ konum: k.konumKod, miktar: k.miktar })),
     }));
-    const istasyonArtilari = (emrinArtilari.get(emir.id) ?? []).map((x) => ({ malzeme: kod(x.malzemeId), konum: x.konumKod, miktar: binde(x.miktar), statulu: x.statuId !== null }));
-    return [emir.id, kapanisStoguIslendi({ adet: emir.adet, saglamAdet: emir.saglamAdet, girilen: girisler.get(emir.id) ?? 0n, girmeyen: girmeyenler.get(emir.id) ?? 0, istasyonEksileri, istasyonArtilari })];
+    const kalanlar = (emrinArtilari.get(emir.id) ?? []).map((x) => ({
+      malzeme: kod(x.malzemeId), konum: x.konumKod, miktar: x.miktar, statulu: x.statuId !== null,
+      ...(x.bekleyen > 0n ? { bekleyen: { miktar: x.bekleyen, isler: x.beklenenler.map((id) => beklenenler.get(id)?.emirNo ?? `#${String(id)}`) } } : {}),
+    }));
+    return [emir.id, kapanisStoguIslendi({ adet: emir.adet, saglamAdet: emir.saglamAdet, girilen: girisler.get(emir.id) ?? 0n, girmeyen: girmeyenler.get(emir.id) ?? 0, istasyonEksileri: eksikler, istasyonArtilari: kalanlar })];
   }));
 }
 
@@ -70,6 +76,7 @@ export async function fasonDurumlari(db: Db, emirIdleri: readonly number[]): Pro
   const satirlar = await sorgular.emirlerinFasonParcalari(db, idler);
   const kartlar = await malzemeOzetleri(db, [...new Set(satirlar.map((x) => x.malzemeId))]);
   const emrinSatirlari = grupla(satirlar);
+  for (const x of satirlar) if (binde(x.kararBekliyor) > 0n && await yalnizGkkKusurati(db, x.uretimEmriId, x.malzemeId, binde(x.kararBekliyor))) x.kararBekliyor = '0';
   return new Map(idler.map((id) => [id, kapanisFasonu((emrinSatirlari.get(id) ?? []).map((x) => ({
     malzeme: kartlar.get(x.malzemeId)?.kod ?? `#${String(x.malzemeId)}`, birim: kartlar.get(x.malzemeId)?.birim ?? null,
     firmada: binde(x.firmada), kararBekliyor: binde(x.kararBekliyor),

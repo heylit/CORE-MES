@@ -78,9 +78,12 @@ export const hammaddePartisiSemasi = z.object({
   // Partinin emirde ilk kullanılması: sarf, HM statüsünden çevirme ya da ilk adımın başlaması; hangisi önceyse.
   kullanim: zamanSemasi.nullable(),
   beklemeDk: dakika.nullable(),
+  // Mal kabul kullanımdan sonra: süre yoktur, ekran "Tarihler tutmuyor" yazar.
+  ters: z.boolean().optional(),
 });
 
-export const olcuSemasi = z.object({ dk: dakika.nullable(), acik: z.boolean() });
+// ters: ölçünün bitişi başlangıcından önce (dk null); "Tarihler tutmuyor" diye okunur, veri yok sayılmaz.
+export const olcuSemasi = z.object({ dk: dakika.nullable(), acik: z.boolean(), ters: z.boolean().optional() });
 
 // Parçayı izle (2224): emrin stok hareketleri konumlarıyla, zaman sırasıyla. Konumdan konuma yolu istemci çizer; aynı konumda kalan
 // statü ve kalite değişimi de listededir (kaynak ve hedef aynı). İstasyon konumunda `istasyon` istasyonun adıdır.
@@ -259,7 +262,11 @@ export const EMIR_LISTESI_AZAMI_SAYFA = 50;
 
 export const EMIR_ARAMA_SINIRI = 100;
 // Sayfalı emir listesi (AKS-5 a); ara emir no ve ürün metninde Türkçe harfi düz harfle eşleyerek arar.
-export const emirListesiSorgusu = z.object({ ...sayfaSorguAlanlari, ara: z.string().trim().max(EMIR_ARAMA_SINIRI).optional() });
+// goster: 'baslamis' yalnız ölçülecek süresi olabilecek emirler (başlamış ve biten); verilmezse hepsi.
+export const EMIR_LISTESI_SUZGECLERI = ['baslamis', 'hepsi'] as const;
+export const emirListesiSorgusu = z.object({
+  ...sayfaSorguAlanlari, ara: z.string().trim().max(EMIR_ARAMA_SINIRI).optional(), goster: z.enum(EMIR_LISTESI_SUZGECLERI).optional(),
+});
 export const emirListesiCevabi = listeCevapSemasi(z.object({
   id: KIMLIK,
   emirNo: z.string(),
