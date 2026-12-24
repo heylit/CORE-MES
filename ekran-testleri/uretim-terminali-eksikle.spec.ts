@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, panelKapali, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4212: eksikle gönderilen iş terminalde "Eksikle gönderildi" işaretiyle görünür. Geniş düzende iş, bilgi panelinin "Sıradaki işler"
@@ -29,8 +29,9 @@ test.describe('4212 eksikle gönderildi işareti', () => {
   test('genişte İşler penceresinde işaret tam görünür, yazısı kesilmez', async ({ page, ag, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'rıhtım geniş düzende; dar düzende işaret İşler sekmesindeki listede (birim testi)');
     await kur(page);
+    await panelKapali(page);
     await ac('/uretim-terminali');
-    await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^İşler/ }).click({ timeout: 15_000 });
+    await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Sıradaki/ }).click({ timeout: 15_000 });
     const isaret = page.getByRole('dialog', { name: /^İş ayrıntısı/ }).locator('.tc-ay1-etiket', { hasText: 'Eksikle gönderildi' }).first();
     await expect(isaret).toBeVisible({ timeout: 15_000 });
     expect(await isaret.evaluate((x) => x.scrollWidth - x.clientWidth)).toBeLessThanOrEqual(0);

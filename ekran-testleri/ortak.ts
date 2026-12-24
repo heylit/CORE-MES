@@ -162,3 +162,8 @@ export async function ustCubukCakisanlar(page: Page): Promise<string[]> {
     return cakisan;
   });
 }
+
+// 4870 T3b: genişte resim, işler, rota ve bildirim sağdaki panelde açılır. Paneli kapatan operatörde bunlar penceredir; pencereyi sınayan test böyle başlar.
+export async function panelKapali(page: Page): Promise<void> {
+  await page.addInitScript(() => { localStorage.setItem('arkon:yanPanel', 'false'); });
+}
