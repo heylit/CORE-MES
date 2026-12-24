@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
+import type { IleriListesi, TakvimCevabi } from '#paylasilan/sozlesme/vardiya.ts';
 import type { Komut } from './komut.ts';
-import { aralikHatasi, ayMetni, duzeltmeSatirlari, satirMetni, taslagaUygula } from './taslak.ts';
+import { aralikHatasi, ayMetni, bekleyenleriBul, duzeltmeSatirlari, ileriHatasi, komutunSatirlari, satirMetni, sonrakiPazartesi, taslagaUygula } from './taslak.ts';
 
 const T: TakvimCevabi = {
   vardiyalar: [
@@ -56,5 +56,29 @@ describe('4931: geçmiş düzeltmesinin taslağı', () => {
       aralikHatasi('2026-10-09', '2026-10-09', T.bugun), aralikHatasi('2026-10-01', null, T.bugun),
     ]).toEqual([null, null]);
     for (const [ilk, son] of [['2026-10-10', null], ['2026-10-01', '2026-10-10'], ['2026-10-05', '2026-10-04']] as const) expect(aralikHatasi(ilk, son, T.bugun)).not.toBeNull();
+  });
+});
+
+describe('4931: ileri tarihli değişiklik', () => {
+  it('önerilen ilk gün her zaman bugünden sonraki pazartesidir', () => {
+    // 12.10.2026 pazartesidir.
+    expect(['2026-10-10', '2026-10-11', '2026-10-12', '2026-10-13', '2026-12-31'].map(sonrakiPazartesi)).toEqual(['2026-10-12', '2026-10-12', '2026-10-19', '2026-10-19', '2027-01-04']);
+  });
+  it('ilk gün yarından bir yıl sonrasına kadardır', () => {
+    expect(['2026-10-09', '2026-10-10', '2026-10-11', '2027-10-11', '2027-10-12'].map((g) => ileriHatasi(g, '2026-10-10') === null)).toEqual([false, false, true, true, false]);
+  });
+  it('bekleyen kayıt aynı hedefte aranır: aynı günden başlayanın yerine geçilir, sonraki gününde geçerli olur', () => {
+    const satir = matris(10, 1, 2) as IleriListesi['degisiklikler'][number]['satirlar'][number]['satir'];
+    const kayit = (ilkGun: string, ek: Partial<IleriListesi['degisiklikler'][number]['satirlar'][number]> = {}, durum: 'bekliyor' | 'islenemedi' = 'bekliyor'): IleriListesi['degisiklikler'][number] => (
+      { ilkGun, yazan: null, yazildi: '2026-10-10T08:00:00Z', durum, iptalEdilebilir: true, satirlar: [{ id: 1, surum: 1, satir, hedefAd: null, uygulanir: true, ...ek }] });
+    const l = { degisiklikler: [kayit('2026-10-12'), kayit('2026-10-26'), kayit('2026-10-26'), kayit('2026-10-19'), kayit('2026-11-02', { uygulanir: false }), kayit('2026-11-03', { satir: null }), kayit('2026-11-04', {}, 'islenemedi')] };
+    const bul = (hedefId: number, gun: number, ilkGun: string) => bekleyenleriBul(l, [{ tur: 'matris', hedefId, gun, deger: [] }], ilkGun);
+    expect(bul(10, 1, '2026-10-19')).toEqual({ yerine: 1, sonraki: ['2026-10-26'] });
+    expect(bul(10, 1, '2026-10-10')).toEqual({ yerine: 0, sonraki: ['2026-10-12', '2026-10-19', '2026-10-26'] });
+    expect([bul(10, 2, '2026-10-10'), bul(11, 1, '2026-10-10'), bekleyenleriBul(undefined, [], '2026-10-10')]).toEqual(Array(3).fill({ yerine: 0, sonraki: [] }));
+  });
+  it('bugünkü komutun değiştirdiği kayıtlar bulunur; yeni vardiya ve kapalı gün düzen satırı değildir', () => {
+    expect(komutunSatirlari(T, { yol: '/kisi-vardiyalari/7/belirle', govde: { vardiyaId: 2 } })).toEqual([{ tur: 'kisi', hedefId: 7, deger: 2 }]);
+    for (const yol of ['/vardiyalar', '/takvim-gunleri', '/takvim-gunleri/temizle', '/takvim-gunleri/2026-10-29/kaldir']) expect(komutunSatirlari(T, { yol })).toEqual([]);
   });
 });

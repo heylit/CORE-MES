@@ -3,10 +3,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { IstasyonSecimiCevabi, MakinelerCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { CalismaTakvimiCevabi, DuzeltmeListesi, DuzeltmeOzeti, OfisMesaisiCevabi, TakvimCevabi, VardiyaPersoneliCevabi } from '#paylasilan/sozlesme/vardiya.ts';
+import type { CalismaTakvimiCevabi, DuzeltmeListesi, DuzeltmeOzeti, IleriListesi, OfisMesaisiCevabi, TakvimCevabi, VardiyaPersoneliCevabi } from '#paylasilan/sozlesme/vardiya.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { taslakYaz } from './taslak-deposu.ts';
 import { PersonelEkrani, TakvimEkrani, VardiyaEkrani } from './Vardiya.tsx';
@@ -86,6 +87,7 @@ function sunucuKur(kullanici: Kullanici, ek: Record<string, () => Response> = {}
     if (yol === '/vardiya-takvimi') return json(200, TAKVIM);
     if (yol.startsWith('/vardiya-takvimi?tarih=')) return json(200, GECMIS_GUN);
     if (yol === '/vardiya-personeli') return json(200, PERSONEL);
+    if (yol === '/vardiya-ileri-degisiklikleri') return json(200, { degisiklikler: [] } satisfies IleriListesi);
     if (yol === '/vardiya-ofis') return json(200, OFIS);
     if (yontem === 'POST') return json(200, TAKVIM);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
@@ -768,5 +770,142 @@ describe('4931: geçmişi düzelt', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Düzeltmeyi kaydet (1)' }));
     expect(within(await screen.findByRole('dialog')).getByText('Deneme Kişi: vardiya seçilmedi')).toBeTruthy();
     expect(postlar(cagrilar)[0]!.govde).toMatchObject({ satirlar: [{ tur: 'kisi', hedefId: 7, deger: null }] });
+  });
+});
+
+describe('4931: ileri tarihten değişiklik', () => {
+  // 10.10.2026 cumartesidir; önerilen ilk gün sonraki pazartesi.
+  const BEKLEYEN: IleriListesi['degisiklikler'][number] = {
+    ilkGun: '2026-10-19', yazan: 'Deneme Yazan', yazildi: '2026-10-10T08:00:00Z', durum: 'bekliyor', iptalEdilebilir: true,
+    satirlar: [
+      { id: 41, surum: 1, satir: { tur: 'matris', hedefId: 10, gun: 1, deger: [2] }, hedefAd: 'Deneme A', uygulanir: true },
+      { id: 42, surum: 2, satir: { tur: 'kisi', hedefId: 7, deger: 2 }, hedefAd: 'Deneme Kişi', uygulanir: false },
+    ],
+  };
+  const YOL = '/vardiya-ileri-degisiklikleri';
+  const uclar = (...degisiklikler: IleriListesi['degisiklikler']) => ({
+    [`GET ${YOL}`]: () => json(200, { degisiklikler }), [`POST ${YOL}`]: () => json(200, { degisiklikler }), [`POST ${YOL}/iptal`]: () => json(200, { degisiklikler: [] }),
+  });
+  const ileriyeGec = async () => { fireEvent.click(await screen.findByRole('button', { name: 'İleri tarihten' })); };
+  const tarihYaz = (metin: string) => { const a = screen.getByLabelText('İlk gün'); fireEvent.change(a, { target: { value: metin } }); fireEvent.blur(a); };
+
+  it('düzeni yazabilen kişi görür; yalnız okuyan ve başka adreste okuyan görmez ama bekleyenleri okur, iptal edemez', async () => {
+    const okunan = { ...BEKLEYEN, iptalEdilebilir: false };
+    for (const [kim, ekran, yol, gorur] of [[PLANLAMA, 'duzen', undefined, true], [PLANLAMA, 'personel', undefined, true], [IZLEYEN, 'duzen', undefined, false], [IK_ACAN, 'duzen', '/vardiya', false]] as const) {
+      sunucuKur(kim, uclar(okunan));
+      ac(ekran, yol);
+      expect((await screen.findByRole('listitem', { name: /19\.10\.2026/ })).textContent).toContain('Deneme A, Pzt: Akşam');
+      expect(screen.queryByRole('button', { name: 'İleri tarihten' }) !== null).toBe(gorur);
+      expect(screen.queryByRole('button', { name: 'İptal et' })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('sonraki pazartesinin düzeni açılır; değişiklik taslakta kalır, onaydan sonra tek istekle ve gerekçesiz yazılır', async () => {
+    const cagrilar = sunucuKur(PLANLAMA, uclar());
+    ac();
+    await ileriyeGec();
+    expect(screen.getByLabelText<HTMLInputElement>('İlk gün').value).toBe('12.10.2026');
+    await waitFor(() => expect(cagrilar.some((c) => c.yol === '/vardiya-takvimi?tarih=2026-10-12')).toBe(true));
+    fireEvent.click(await screen.findByRole('button', { name: 'IM-A Pzt Gündüz' }));
+    expect(postlar(cagrilar)).toHaveLength(0);
+    fireEvent.click(await screen.findByRole('button', { name: 'Değişikliği kaydet (1)' }));
+    const pencere = await screen.findByRole('dialog');
+    for (const m of ['Deneme A, Pzt: Gündüz, Akşam', '12.10.2026 Pzt', /Bugünkü düzen o güne kadar değişmez/]) expect(within(pencere).getByText(m)).toBeTruthy();
+    expect(within(pencere).queryByText(/yerine geçer|daha sonraki değişikliği/)).toBeNull();
+    expect(within(pencere).queryByLabelText(/Gerekçe/)).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await screen.findByText('Kaydedildi. Değişiklik 12.10.2026 Pzt günü başlar.');
+    expect(postlar(cagrilar).map((p) => [p.yol, p.govde])).toEqual([[YOL, { ilkGun: '2026-10-12', satirlar: [{ tur: 'matris', hedefId: 10, gun: 1, deger: [1, 2] }] }]]);
+    expect(postlar(cagrilar)[0]!.baslik[ISTEK_KIMLIGI_BASLIGI.toLowerCase()]).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Değişiklik yok' })).toBeTruthy();
+  });
+
+  it('R11: aynı günden bekleyen kaydın yerine geçeceği ve sonraki değişikliğin üstüne geleceği kaydetmeden yazılır', async () => {
+    sunucuKur(PLANLAMA, uclar(BEKLEYEN));
+    ac();
+    await ileriyeGec();
+    fireEvent.click(await screen.findByRole('button', { name: 'IM-A Pzt Gündüz' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Değişikliği kaydet (1)' }));
+    expect(within(await screen.findByRole('dialog')).getByText(/daha sonraki değişikliği var \(19\.10\.2026 Pzt\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    tarihYaz('19.10.2026');
+    fireEvent.click(await screen.findByRole('button', { name: 'Değişikliği kaydet (1)' }));
+    expect(within(await screen.findByRole('dialog')).getByText('Aynı günden bekleyen 1 kaydın yerine geçer.')).toBeTruthy();
+  });
+
+  it('R11: bekleyen değişikliği olan kayıt bugün değişince ekran söyler; başka kayıtta ve uygulanmayacak satırda söylemez', async () => {
+    const cagrilar = sunucuKur({ ...PLANLAMA, islemler: [...PLANLAMA.islemler, 'ik.oku'] }, uclar(BEKLEYEN));
+    ac();
+    await screen.findByRole('listitem', { name: /19\.10\.2026/ });
+    fireEvent.click(screen.getByRole('button', { name: 'IM-B Sal Gündüz' }));
+    await waitFor(() => expect(postlar(cagrilar)).toHaveLength(1));
+    expect(screen.queryByText(/o günden itibaren onun değeri geçerli olur/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'IM-A Pzt Gündüz' }));
+    await screen.findByText(/bekleyen değişikliği var \(19\.10\.2026 Pzt\); o günden itibaren onun değeri geçerli olur/);
+    expect(postlar(cagrilar)[1]).toMatchObject({ yol: '/vardiya-matrisi/degistir', govde: { isMerkeziId: 10, gun: 1, vardiyaId: 1, acik: false } });
+  });
+
+  it('R13: bekleyen kayıt yazanıyla ve uygulanmayacak satırıyla görünür; onaydan sonra tamamı iptal edilir', async () => {
+    const cagrilar = sunucuKur(PLANLAMA, uclar(BEKLEYEN));
+    ac();
+    const kayit = await screen.findByRole('listitem', { name: /19\.10\.2026/ });
+    expect(kayit.textContent).toContain('Deneme Yazan, 10.10.2026 11:00');
+    expect(kayit.textContent).toContain('Deneme Kişi: Akşam (bu hâliyle uygulanmaz)');
+    fireEvent.click(within(kayit).getByRole('button', { name: 'İptal et' }));
+    expect(postlar(cagrilar)).toHaveLength(0);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'İptal et' }));
+    await screen.findByText('Bekleyen değişiklik iptal edildi.');
+    expect(postlar(cagrilar).map((p) => [p.yol, p.govde])).toEqual([[`${YOL}/iptal`, { kayitlar: [{ id: 41, surum: 1 }, { id: 42, surum: 2 }] }]]);
+  });
+
+  it('uygulanamayan ve okunamayan kayıt görünür, iptal düğmesi yoktur; kayıt yoksa bugünkü ekranda bölüm açılmaz', async () => {
+    sunucuKur(PLANLAMA, uclar({ ...BEKLEYEN, durum: 'islenemedi', iptalEdilebilir: false, satirlar: [{ id: 43, surum: 2, satir: null, hedefAd: null, uygulanir: false }] }));
+    ac();
+    const kayit = await screen.findByRole('listitem', { name: /19\.10\.2026/ });
+    expect(kayit.textContent).toMatch(/Uygulanamadı.*Kayıt 43 okunamadı.*eski biçimde.*yeniden gir/);
+    expect(within(kayit).queryByRole('button')).toBeNull();
+    cleanup();
+    const cagrilar = sunucuKur(PLANLAMA, uclar());
+    ac();
+    await screen.findByText('Haftalık vardiya matrisi');
+    await waitFor(() => expect(cagrilar.some((c) => c.yol === YOL)).toBe(true));
+    expect(screen.queryByText('Bekleyen değişiklikler')).toBeNull();
+  });
+
+  it('birden çok kayıt bugünkü ekranda kapalı başlar, uygulanamayan başlıkta söylenir; ileri kipte hepsi açıktır, vardiya adı hatalı günde de okunur', async () => {
+    const eski = { ...BEKLEYEN, ilkGun: '2026-10-09', durum: 'islenemedi' as const, iptalEdilebilir: false, satirlar: [{ ...BEKLEYEN.satirlar[1]!, id: 50 }] };
+    sunucuKur(PLANLAMA, uclar(BEKLEYEN, eski));
+    ac();
+    const bolum = (await screen.findByText('Bekleyen değişiklikler, ilki 19.10.2026 Pzt')).closest('details')!;
+    expect(bolum.open).toBe(false);
+    expect(screen.getByText('1 değişiklik uygulanamadı; ayrıntısı listede.')).toBeTruthy();
+    await ileriyeGec();
+    tarihYaz('01.10.2026');
+    await screen.findByText('İlk gün en erken yarın olabilir.');
+    const kayit = await screen.findByRole('listitem', { name: /19\.10\.2026/ });
+    expect(kayit.closest('details')).toBeNull();
+    expect(kayit.textContent).toContain('Deneme A, Pzt: Akşam');
+  });
+
+  it('yanlış ilk günde neden yazar ve kaydettirmez; kip değiştirmek kaydedilmemiş değişikliği sorar', async () => {
+    sunucuKur({ ...PLANLAMA, islemler: [...PLANLAMA.islemler, 'vardiya.gecmis-yaz'] }, { ...uclar(), 'GET /vardiya-duzeltmeleri': () => json(200, { duzeltmeler: [] }) });
+    ac();
+    await ileriyeGec();
+    fireEvent.click(await screen.findByRole('button', { name: 'IM-A Pzt Gündüz' }));
+    for (const [gun, neden] of [['10.10.2026', 'İlk gün en erken yarın olabilir.'], ['12.10.2027', 'İlk gün en çok bir yıl sonrası olabilir.']] as const) {
+      tarihYaz(gun);
+      expect((await screen.findByText(neden)).getAttribute('role') ?? 'alert').toBe('alert');
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Önce ilk günü düzelt' }).disabled).toBe(true);
+    }
+    tarihYaz('11.10.2027');
+    await screen.findByRole('button', { name: 'Değişikliği kaydet (1)' });
+    fireEvent.click(screen.getByRole('button', { name: 'Geçmişi düzelt' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Vazgeç' }));
+    expect(screen.getByRole('button', { name: 'İleri tarihten' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Geçmişi düzelt' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kaydetmeden çık' }));
+    expect(await screen.findByText('Hangi günler düzeltilecek?')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Değişiklik yok' })).toBeTruthy();
   });
 });

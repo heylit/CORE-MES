@@ -118,12 +118,13 @@ export const duzeltmeSatiriSemasi = z.discriminatedUnion('tur', [
 export type DuzeltmeSatiri = z.output<typeof duzeltmeSatiriSemasi>;
 export const duzeltmeHedefi = (s: DuzeltmeSatiri): string => [s.tur, 'hedefId' in s ? s.hedefId : '', 'gun' in s ? s.gun : ''].join(':');
 const gerekce = z.string().trim().min(1, 'Gerekçe zorunlu.').max(300);
+const duzeltmeSatirlari = z.array(duzeltmeSatiriSemasi).min(1, 'Değişecek kayıt seç.').max(1400)
+  .refine((l) => new Set(l.map(duzeltmeHedefi)).size === l.length, 'Aynı kayıt iki kez yazılmış.');
 // sonGun null: "ilk günden beri ve bundan sonra"; geçmiş dünde biter, aynı komut bugünkü düzeni de yazar.
 const duzeltmeAlanlari = z.object({
   ilkGun: tarihSemasi,
   sonGun: tarihSemasi.nullable(),
-  satirlar: z.array(duzeltmeSatiriSemasi).min(1, 'Düzeltilecek kayıt seç.').max(1400)
-    .refine((l) => new Set(l.map(duzeltmeHedefi)).size === l.length, 'Aynı kayıt iki kez yazılmış.'),
+  satirlar: duzeltmeSatirlari,
   // Bugünkü vardiya saati de değişecekse okunan sürümler (vardiya kimliği -> sürüm): arada başkası yazdıysa 409.
   vardiyaSurumleri: z.record(z.string().regex(/^[1-9]\d*$/), surumSemasi).optional(),
 });
@@ -154,6 +155,30 @@ export type DuzeltmeGovdesi = z.output<typeof duzeltmeGovdesi>;
 export type DuzeltmeOzetiGovdesi = z.output<typeof duzeltmeOzetiGovdesi>;
 export type DuzeltmeOzeti = z.output<typeof duzeltmeOzetiCevabi>;
 export type DuzeltmeListesi = z.output<typeof duzeltmeListeCevabi>;
+
+// İleri tarihli değişiklik (4931): satırlar ilk gününden başlayarak geçerlidir.
+export const ileriDegisiklikGovdesi = z.object({ ilkGun: tarihSemasi, satirlar: duzeltmeSatirlari });
+export const ileriIptalGovdesi = z.object({
+  kayitlar: z.array(z.object({ id: kimlik, surum: surumSemasi })).min(1).max(1400).refine((l) => new Set(l.map((k) => k.id)).size === l.length, 'Aynı kayıt iki kez yazılmış.'),
+});
+// Birlikte yazılan satırlar tek kayıttır; iptal kaydın tamamınadır.
+export const ileriListeCevabi = z.object({
+  degisiklikler: z.array(z.object({
+    ilkGun: tarihSemasi, yazan: z.string().nullable(), yazildi: zamanSemasi,
+    durum: z.enum(['bekliyor', 'islenemedi']),
+    satirlar: z.array(z.object({
+      id: kimlik, surum: surumSemasi,
+      // Biçimi artık okunamayan satır null; silinmiş hedefin adı null.
+      satir: duzeltmeSatiriSemasi.nullable(), hedefAd: z.string().nullable(),
+      // Bekleyen satırın hedefi ya da vardiyası bugünkü hâliyle silinmiş ya da kapalıysa yanlış: günü gelince uygulanmaz.
+      uygulanir: z.boolean(),
+    })),
+    iptalEdilebilir: z.boolean(),
+  })),
+});
+export type IleriDegisiklikGovdesi = z.output<typeof ileriDegisiklikGovdesi>;
+export type IleriIptalGovdesi = z.output<typeof ileriIptalGovdesi>;
+export type IleriListesi = z.output<typeof ileriListeCevabi>;
 // Takvim, verilen günde geçerli olan düzenle; verilmezse bugünkü.
 export const takvimSorgusu = z.object({ tarih: tarihSemasi.optional() });
 

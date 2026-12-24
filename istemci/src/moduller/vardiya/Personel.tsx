@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import type { TakvimCevabi, VardiyaPersoneliCevabi } from '#paylasilan/sozlesme/vardiya.ts';
 import { Dugme, DurumKutusu, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { DuzenKipi } from './GecmisDuzeltme.tsx';
+import { DuzenKipi } from './DuzenKipi.tsx';
 import { useVardiyaYaz, type Yazici } from './komut.ts';
 import { aramaUyar } from './secim.ts';
 import { usePersonel, useTakvim, useTanimYazabilir } from './veri.ts';

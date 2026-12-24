@@ -393,20 +393,24 @@ export async function vardiyaGunuYaz(db: Db, vardiyaId: number, gun: number, aci
 
 // 4931 D2a: ileri tarihli değişiklikler. Satır, düzeltmede olduğu gibi okunurken de şemadan geçer.
 const ILERI_SATIR = `jsonb_build_object('id', x.id, 'ilkGun', to_char(x.ilk_gun, 'YYYY-MM-DD'), 'yazanId', x.yazan_id,
-  'satir', jsonb_strip_nulls(jsonb_build_object('tur', x.tur, 'hedefId', x.hedef_id, 'gun', x.gun)) || jsonb_build_object('deger', x.deger))`;
-export interface IleriKayit extends IleriDegisiklik { yazanId: number }
+  'surum', x.surum, 'yazildi', ${zamanMetni('x.yazildi')}, 'satir', jsonb_strip_nulls(jsonb_build_object('tur', x.tur, 'hedefId', x.hedef_id, 'gun', x.gun)) || jsonb_build_object('deger', x.deger))`;
+export interface IleriKayit extends IleriDegisiklik { yazanId: number; surum: number; yazildi: string }
 type HamIleri = Omit<IleriKayit, 'satir'> & { satir: unknown };
-const ileriyiCoz = (l: readonly HamIleri[]): IleriKayit[] => l.map((x) => ({ ...x, satir: duzeltmeSatiriSemasi.parse(x.satir) }));
+// Biçimi artık okunamayan kayıt (sözleşme sonradan daralmışsa) satırsızdır: hiçbir okumayı durdurmaz, uygulanmaz.
+export type CozulmusIleri = Omit<IleriKayit, 'satir'> & { satir: DuzeltmeSatiri | null };
+const ileriyiCoz = (x: HamIleri): CozulmusIleri => ({ ...x, satir: duzeltmeSatiriSemasi.safeParse(x.satir).data ?? null });
+const okunan = (x: CozulmusIleri): x is IleriKayit => x.satir !== null;
 
 export interface DuzenTablolari {
   vardiyalar: (VardiyaSatiri & { molalar: { baslangic: string; bitis: string }[] })[];
   matris: MatrisSatiri[]; kisiler: { kisiId: number; vardiyaId: number }[]; vardiyaGunleri: { vardiyaId: number; gun: number }[];
   departmanlar: { departmanNo: number; vardiyaId: number }[]; varsayilan: number | null; bugun: string; bekleyenler: IleriKayit[];
+  okunamayanlar: CozulmusIleri[];
 }
 // Düzenin tabloları ve bekleyen değişiklikler tek anlık görüntüden: ayrı okunsa araya giren işleme bir değişikliği iki kez ya da hiç
 // saydırırdı. Bugün, işlemin başladığı gündür.
 export async function duzenTablolari(db: Db): Promise<DuzenTablolari> {
-  const r = (await db.tek<Omit<DuzenTablolari, 'bekleyenler'> & { bekleyenler: HamIleri[] }>(
+  const r = (await db.tek<Omit<DuzenTablolari, 'bekleyenler' | 'okunamayanlar'> & { bekleyenler: HamIleri[] }>(
     `SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object('id', v.id, 'ad', v.ad, 'baslangic', ${SAAT('v.baslangic')}, 'bitis', ${SAAT('v.bitis')}, 'aktif', v.aktif, 'surum', v.surum,
                         'molalar', COALESCE((SELECT jsonb_agg(jsonb_build_object('baslangic', ${SAAT('m.baslangic')}, 'bitis', ${SAAT('m.bitis')}) ORDER BY m.baslangic, m.id)
                           FROM vardiya_molasi m WHERE m.vardiya_id = v.id), '[]')) ORDER BY v.baslangic, v.id) FROM vardiya v), '[]') AS vardiyalar,
@@ -417,7 +421,8 @@ export async function duzenTablolari(db: Db): Promise<DuzenTablolari> {
             (SELECT vardiya_id FROM vardiya_varsayilani) AS varsayilan,
             to_char(current_date, 'YYYY-MM-DD') AS bugun,
             COALESCE((SELECT jsonb_agg(${ILERI_SATIR} ORDER BY x.ilk_gun, x.id) FROM vardiya_ileri_degisiklik x WHERE x.durum = 'bekliyor'), '[]') AS bekleyenler`))!;
-  return { ...r, bekleyenler: ileriyiCoz(r.bekleyenler) };
+  const kayitlar = r.bekleyenler.map(ileriyiCoz);
+  return { ...r, bekleyenler: kayitlar.filter(okunan), okunamayanlar: kayitlar.filter((x) => !okunan(x)) };
 }
 
 export async function oturumKisisi(db: Db): Promise<number | null> {
@@ -443,11 +448,18 @@ export async function ileriKapat(db: Db, idler: readonly number[], durum: 'islen
   await db.sorgu(`UPDATE vardiya_ileri_degisiklik SET durum = $2, kapatan_id = $3, kapandi = clock_timestamp(), surum = surum + 1 WHERE id = ANY($1::int[]) AND durum = 'bekliyor'`, [idler, durum, kapatanId]);
 }
 
-export interface IleriDurumu extends IleriKayit { durum: 'bekliyor' | 'islendi' | 'islenemedi' | 'iptal'; surum: number }
-export async function ileriDegisiklik(db: Db, id: number): Promise<IleriDurumu | null> {
-  const r = await db.tek<{ kayit: HamIleri; durum: IleriDurumu['durum']; surum: number }>(
-    `SELECT ${ILERI_SATIR} AS kayit, x.durum, x.surum FROM vardiya_ileri_degisiklik x WHERE x.id = $1`, [id]);
-  return r === null ? null : { ...ileriyiCoz([r.kayit])[0]!, durum: r.durum, surum: r.surum };
+export type IleriDurumu = CozulmusIleri & { durum: 'bekliyor' | 'islendi' | 'islenemedi' | 'iptal' };
+export async function ileriDegisiklikler(db: Db, idler: readonly number[]): Promise<IleriDurumu[]> {
+  const l = await db.sorgu<{ kayit: HamIleri; durum: IleriDurumu['durum'] }>(
+    `SELECT ${ILERI_SATIR} AS kayit, x.durum FROM vardiya_ileri_degisiklik x WHERE x.id = ANY($1::int[]) ORDER BY x.id`, [idler]);
+  return l.map((r) => ({ ...ileriyiCoz(r.kayit), durum: r.durum }));
+}
+
+// Son günlerde günü gelip uygulanamayan kayıtlar, yeniden eskiye.
+export async function islenemeyenler(db: Db, gun: number, sinir: number): Promise<CozulmusIleri[]> {
+  const l = await db.sorgu<{ kayit: HamIleri }>(
+    `SELECT ${ILERI_SATIR} AS kayit FROM vardiya_ileri_degisiklik x WHERE x.durum = 'islenemedi' AND x.kapandi > now() - make_interval(days => $1) ORDER BY x.ilk_gun DESC, x.id LIMIT $2`, [gun, sinir]);
+  return l.map((r) => ileriyiCoz(r.kayit));
 }
 
 // Sürüm istenmez ve artmaz: kayıt kendiliğinden işlenirken vardiyayı düzenleyen kişinin okuduğu sürüm bayatlamaz.

@@ -1,10 +1,10 @@
 import type {
-  DuzeltmeSatiri, MatrisKopyalaGovdesi, MatrisTopluGovdesi, TakvimCevabi, Vardiya, VardiyaGunleriGovdesi,
+  DuzeltmeSatiri, IleriListesi, MatrisKopyalaGovdesi, MatrisTopluGovdesi, TakvimCevabi, Vardiya, VardiyaGunleriGovdesi,
 } from '#paylasilan/sozlesme/vardiya.ts';
 import type { Komut } from './komut.ts';
-import { GUNLER, tarihMetni } from './gosterim.ts';
+import { GUNLER, haftaGunuAdi, tarihEkle, tarihMetni } from './gosterim.ts';
 
-// 4931: geçmişi düzeltirken ekranın kendi komutları sunucuya gitmez; seçilen günün düzenine taslak olarak uygulanır. Kaydedilecek satırlar
+// 4931: başka bir günün düzeni yazılırken ekranın kendi komutları sunucuya gitmez; seçilen günün düzenine taslak olarak uygulanır. Kaydedilecek satırlar
 // o günün düzeni ile taslağın farkıdır: geri çevrilen değişiklik satır bırakmaz.
 type Hucre = TakvimCevabi['matris'][number];
 const HAFTA = [1, 2, 3, 4, 5, 6, 7];
@@ -53,6 +53,10 @@ export function taslagaUygula(t: TakvimCevabi, { yol, govde }: Komut): TakvimCev
     default: throw new Error(`Taslakta karşılığı olmayan komut: ${yol}`);
   }
 }
+
+// Bugünkü düzene giden komutun değiştirdiği kayıtlar. Yeni vardiya ve kapalı gün düzen satırı değildir.
+export const komutunSatirlari = (t: TakvimCevabi, k: Komut): DuzeltmeSatiri[] =>
+  (k.yol === '/vardiyalar' || k.yol.startsWith('/takvim-gunleri') ? [] : duzeltmeSatirlari(t, taslagaUygula(t, k)));
 
 const saatleri = (v: Vardiya) => ({ baslangic: v.baslangic, bitis: v.bitis, aktif: v.aktif, molalar: v.molalar.map((m) => ({ baslangic: m.baslangic, bitis: m.bitis })) });
 const ayni = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -109,4 +113,28 @@ export function aralikHatasi(ilkGun: string, sonGun: string | null, bugun: strin
   if (sonGun === null) return null;
   if (sonGun >= bugun) return 'Son gün en geç dün olabilir. Bugün de değişecekse "Bundan sonra da geçerli"yi işaretle.';
   return sonGun < ilkGun ? 'Son gün ilk günden önce olamaz.' : null;
+}
+
+const AZAMI_ILERI_GUN = 366;
+export function ileriHatasi(ilkGun: string, bugun: string): string | null {
+  if (ilkGun <= bugun) return 'İlk gün en erken yarın olabilir.';
+  return ilkGun > tarihEkle(bugun, AZAMI_ILERI_GUN) ? 'İlk gün en çok bir yıl sonrası olabilir.' : null;
+}
+
+export const gunYaz = (tarih: string): string => `${tarihMetni(tarih)} ${haftaGunuAdi(tarih)}`;
+export const gunleriYaz = (l: readonly string[]): string => l.map(gunYaz).join(', ');
+// Değişiklikler çoğunlukla hafta başında başlar.
+export function sonrakiPazartesi(bugun: string): string {
+  const gun = GUNLER.findIndex((g) => g === haftaGunuAdi(bugun));
+  return tarihEkle(bugun, 7 - gun);
+}
+
+const hedef = (s: DuzeltmeSatiri): string => [s.tur, 'hedefId' in s ? s.hedefId : '', 'gun' in s ? s.gun : ''].join(':');
+// Verilen günden başlayarak yazılan satırlarla aynı kayda ait bekleyen değişiklikler: aynı günden başlayanın yerine geçilir, sonraki kendi
+// gününde bu değerin yerini alır.
+export function bekleyenleriBul(l: IleriListesi | undefined, satirlar: readonly DuzeltmeSatiri[], ilkGun: string): { yerine: number; sonraki: string[] } {
+  const hedefler = new Set(satirlar.map(hedef));
+  const gunler = (l?.degisiklikler ?? []).filter((d) => d.durum === 'bekliyor' && d.ilkGun >= ilkGun)
+    .flatMap((d) => d.satirlar.filter((x) => x.uygulanir && x.satir !== null && hedefler.has(hedef(x.satir))).map(() => d.ilkGun));
+  return { yerine: gunler.filter((g) => g === ilkGun).length, sonraki: [...new Set(gunler.filter((g) => g > ilkGun))].sort() };
 }
