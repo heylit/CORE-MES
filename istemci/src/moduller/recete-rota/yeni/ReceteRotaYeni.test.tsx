@@ -58,7 +58,7 @@ describe('sekme tablosu', () => {
     expect(sekmeBul('/recete-rota/schema/')?.anahtar).toBe('schema');
     expect(sekmeBul('/recete-rota/orders')).toBeUndefined();
     expect(sekmeBul('/recete-rota/plan')).toBeUndefined();
-    expect(sekmeBul('/recete-rota/res')?.anahtar).toBe('res');
+    expect(sekmeBul('/recete-rota/stock')?.anahtar).toBe('stock');
     expect(sekmeBul('/recete-rota/eski/res')).toBeUndefined();
   });
 });
@@ -74,8 +74,8 @@ describe('yeni Reçete ve Rota ekranı: yetki', () => {
 
   it('sayfa işlemi olmayana bölüm açılmaz, veri okunmaz', async () => {
     const istekler = sunucuKur(SAYFASIZ);
-    rrAc('/recete-rota/res');
-    await screen.findByText('Kaynaklar için yetkiniz yok.');
+    rrAc('/recete-rota/stock');
+    await screen.findByText('Stok için yetkiniz yok.');
     expect(istekler.some((i) => i.yol.startsWith('/recete-rota/'))).toBe(false);
   });
 
@@ -105,8 +105,8 @@ describe('yeni Reçete ve Rota ekranı: gezinme ve veri', () => {
     const okuma = istekler.filter((i) => i.yol === '/plan/planlama-kaynagi').length;
     seritteSec('Süreler');
     await parcaCizildi(await acikBolum('Süreler'), 'R2');
-    seritteSec('Kaynaklar');
-    await parcaCizildi(await acikBolum('Kaynaklar'), 'R2');
+    seritteSec('Stok');
+    await parcaCizildi(await acikBolum('Stok'), 'R3');
     expect(istekler.filter((i) => i.yol === '/plan/planlama-kaynagi')).toHaveLength(okuma);
   });
 
@@ -147,23 +147,18 @@ describe('yeni Reçete ve Rota ekranı: bölüm başı ve sekme sayıları (805 
     expect(aciklama.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('Ürün ve rotalar başlıksız, Kaynaklar açıklamasız açılır', async () => {
+  it('Ürün ve rotalar başlıksız açılır', async () => {
     sunucuKur(OKUYAN);
     rrAc('/recete-rota/schema');
     await acikBolum('Ürün ve rotalar');
     expect(screen.queryByRole('button', { expanded: false })).toBeNull();
-    cleanup();
-    sunucuKur(OKUYAN);
-    rrAc('/recete-rota/res');
-    const bolge = await acikBolum('Kaynaklar');
-    expect(bolge.closest('.tc-rry-govde')?.querySelector('.tc-rry-ipucu')).toBeNull();
   });
 
   it('veri gelince sekme sayıları kabuğa yazılır', async () => {
     const istekler = sunucuKur(OKUYAN);
     rrAc('/recete-rota/schema');
     await durumOkundu(istekler);
-    await waitFor(() => expect(sayacYazici.yaz).toHaveBeenCalledWith({ stock: 0, schema: 0, items: 1 }));
+    await waitFor(() => expect(sayacYazici.yaz).toHaveBeenCalledWith({ stock: 0, schema: 0 }));
   });
 
   it('sayılar eski ekranın kuralıyladır; okunamayan dilimin sayısı null, boş stok ya da minimum sayılmaz', () => {
@@ -174,8 +169,8 @@ describe('yeni Reçete ve Rota ekranı: bölüm başı ve sekme sayıları (805 
       ...d,
       items: [{ ...kalem, stock: 1, min: 5 }, { ...kalem, id: '12', stock: null, min: 5 }, { ...kalem, id: '13', stock: 9, min: 5 }, { ...kalem, id: '14', stock: 0, min: null }],
       routeRevs: [rev('taslak'), rev('taslak'), rev('onayli')],
-    })).toEqual({ stock: 1, schema: 2, items: 4 });
+    })).toEqual({ stock: 1, schema: 2 });
     expect(menuSayaclari({ ...d, routeRevs: [rev('taslak'), rev('onay')] }).schema).toBe(1);
-    expect(menuSayaclari({ ...d, items: null, routeRevs: null })).toEqual({ stock: null, schema: null, items: null });
+    expect(menuSayaclari({ ...d, items: null, routeRevs: null })).toEqual({ stock: null, schema: null });
   });
 });
