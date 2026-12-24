@@ -196,10 +196,12 @@ describe('stok: başka işin eksisi altında duran kendi parçası (gerçek Post
     let sayim = Promise.resolve();
     await tx(async (db) => {
       await eksiYerleriniKilitle(db, yer.hm, [{ konumId: yer.freze.konum, statuId: statu.get(10)! }]);
+      const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!;
       sayim = say(x.c.e.id, 3).then(() => { bitti = true; });
-      const bekleyen = async () => (await o().sahip.tek<{ n: number }>(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`))!.n;
-      for (let i = 0; i < 100 && !bitti && await bekleyen() === 0; i += 1) await new Promise((r) => { setTimeout(r, 50); });
-      assert.deepEqual([bitti, await bekleyen()], [false, 1]);
+      // Yalnız bu işlemin yer kilidinde bekleyenler: aynı veritabanını paylaşan öteki test dosyalarının kurulum ve temizlik kilitleri sayılmaz.
+      const bekleyen = async () => (await o().sahip.tek<{ l: string[] }>(`SELECT COALESCE(array_agg(locktype), '{}') AS l FROM (SELECT DISTINCT pid, locktype FROM pg_locks WHERE NOT granted) b WHERE $1 = ANY(pg_blocking_pids(b.pid))`, [pid]))!.l;
+      for (let i = 0; i < 100 && !bitti && (await bekleyen()).length === 0; i += 1) await new Promise((r) => { setTimeout(r, 50); });
+      assert.deepEqual([bitti, await bekleyen()], [false, ['advisory']]);
     });
     await sayim;
     assert.deepEqual([await cevrilenler(x.c.e), await net(x.a.e)], [[[3, false]], ACIK(3)]);
