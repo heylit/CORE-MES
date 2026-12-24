@@ -1,4 +1,4 @@
-import type { AlanGovdesi, BirimDurumu, DurumKomutu, SayacKapsami } from '#paylasilan/sozlesme/markalama.ts';
+import type { AlanGovdesi, BirimDurumu, DurumKomutu, SayacKapsami, SeriSiniri } from '#paylasilan/sozlesme/markalama.ts';
 
 // MRK-01: şablonun parçaları bilinir, sıra numarası tek kez geçer. Sayaç malzeme başına olduğundan (806 2a) parça kodu
 // zorunludur; emir ya da yıl kapsamında o kapsamın parçası da şablonda olmalıdır, yoksa iki kapsam aynı numarayı üretir.
@@ -212,4 +212,18 @@ export const DONEM_GUNLERI: Readonly<Record<'7' | '30' | '90' | 'hepsi', number 
 export function adetMetni(adet: string | null): string | null {
   if (adet === null || !adet.includes('.')) return adet;
   return adet.replace(/0+$/, '').replace(/\.$/, '');
+}
+
+// MRK-17: kalan, operasyona giren parçaya ve emrin adedine göre hesaplanır; numara vermeyi engellemez. Hatalı markalanan da giren parçayı tüketir; emrin adedine sayılmaz.
+// hedef: emrin bu operasyondan beklediği adet (dal adımında çarpanlı). Emirde operasyon yoksa giren bilinmez, yalnız emrin adedine bakılır.
+export function seriSiniri(g: { hedef: number; giren: number | null; ilkAdim: boolean; onayBekleyen: number; verilen: number; iyi: number }): SeriSiniri {
+  const kalan = Math.min(g.hedef - g.iyi, g.giren === null ? Infinity : g.giren - g.verilen);
+  return { emirAdedi: g.hedef, giren: g.giren, ilkAdim: g.ilkAdim, onayBekleyen: g.onayBekleyen, verilen: g.verilen, iyi: g.iyi, kalan };
+}
+
+// MRK-18: hatalı markalama hurdadır ve nedensiz hurda olmaz; sağlam numarada neden verilmez.
+export const HATALI_NEDEN_GEREKLI = 'Hurda nedeni seçin; hatalı markalanan parça emrin hurdasına yazılır.';
+export function hataliNedeniHatasi(sonuc: 'iyi' | 'hatali', hurdaNedeniId: number | null): string | null {
+  if (sonuc === 'hatali') return hurdaNedeniId === null ? HATALI_NEDEN_GEREKLI : null;
+  return hurdaNedeniId === null ? null : 'Sağlam numarada hurda nedeni verilmez.';
 }

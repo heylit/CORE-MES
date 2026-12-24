@@ -335,6 +335,26 @@ export async function emirSayilari(
   );
 }
 
+export async function verilenSeriler(db: Db, emirId: number, tanimIdleri: readonly number[]): Promise<{ verilen: number; iyi: number }> {
+  return (await db.tek<{ verilen: number; iyi: number }>(
+    `SELECT count(*)::int AS verilen, count(*) FILTER (WHERE durum <> 'hurda')::int AS iyi
+       FROM markalama_birimi WHERE uretim_emri_id = $1 AND tanim_id = ANY($2::int[])`,
+    [emirId, tanimIdleri],
+  )) ?? { verilen: 0, iyi: 0 };
+}
+
+// Hatalı markalanıp aynı anda nedeniyle emrin hurdasına yazılan birimler; sonradan hurdaya ayrılan ve nedensiz eski hatalı birim girmez.
+export function hurdasiYazilanHatalilar(db: Db, emirId: number): Promise<{ seriNo: string; tanimId: number; malzemeId: number }[]> {
+  return db.sorgu<{ seriNo: string; tanimId: number; malzemeId: number }>(
+    `SELECT b.seri_no AS "seriNo", b.tanim_id AS "tanimId", b.malzeme_id AS "malzemeId" FROM markalama_birimi b
+      WHERE b.uretim_emri_id = $1
+        AND EXISTS (SELECT 1 FROM markalama_birim_olayi o WHERE o.birim_id = b.id AND o.olay = 'hatali_markalama')
+        AND EXISTS (SELECT 1 FROM markalama_birim_olayi o WHERE o.birim_id = b.id AND o.olay = 'hurda')
+      ORDER BY b.id`,
+    [emirId],
+  );
+}
+
 // Arşivdeki silinmiş malzeme kartlarının bu modüldeki izi (2114c); malzemeler kablolamadan okur.
 export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiAnahtari[]): Promise<MalzemeKartiIzi[]> {
   if (kartlar.length === 0) return [];

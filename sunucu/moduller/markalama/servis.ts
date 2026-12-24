@@ -8,7 +8,7 @@ import { cm1Coz } from '#paylasilan/etiket-kodu.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   BirimAyrintisi, BirimDurumu, BirimlerCevabi, DogrulaGovdesi, DurumGovdesi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi,
-  MarkalaGovdesi, MarkalamaBirimi, MarkalamaTanimi, IstasyonOperasyonlariCevabi, OnizlemeCevabi, OperasyonlarCevabi, TanimAktiflikGovdesi, TanimEkleGovdesi,
+  MarkalaCevabi, MarkalaGovdesi, MarkalamaBirimi, SeriSiniri, MarkalamaTanimi, IstasyonOperasyonlariCevabi, OnizlemeCevabi, OperasyonlarCevabi, TanimAktiflikGovdesi, TanimEkleGovdesi,
   TanimEmirleriCevabi, TanimKaydetGovdesi, TanimlarCevabi, MarkalananMalzeme, MarkalananMalzemeSorgusuCikti, MarkalananMalzemelerCevabi,
 } from '#paylasilan/sozlesme/markalama.ts';
 import { VARSAYILAN_SAYFA_BOYU, AZAMI_SAYFA_BOYU } from '#paylasilan/liste.ts';
@@ -19,10 +19,11 @@ import { hurdaNedeniGetir } from '../durus-nedenleri/disari.ts';
 import { istasyonGetir, istasyonlar as istasyonListesi, makineler as makineListesi, operasyonTipleri } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { acikEmirler, emirAdimlari, emirNolari, parcaRevizyonuMetni, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { acikEmirler, emirAdimlari, emirNolari, markalamaHurdasi, operasyonGirisi, parcaRevizyonuMetni, uretimEmriOzeti, type OperasyonGirisi } from '../uretim-emirleri/disari.ts';
 import {
   alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, hurdaNedeniHatasi, kapsamAnahtari, normalHatasi, olcuHatasi, revizyonAnahtari,
   sablonCakismasi, sablonHatasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec, aralikKesintiliMi, sevkSuzgecindenGecer, DONEM_GUNLERI, adetMetni,
+  hataliNedeniHatasi, seriSiniri,
 } from './kurallar.ts';
 import type { SablonAdayi, TanimSecimi } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -374,10 +375,48 @@ export async function malzemeOperasyonlari(db: Db, malzemeId: number): Promise<O
 // İşin tanımı (MRK-14): emir ve operasyon için. Terminal ve markalama terminali bununla okur; seçimi sunucu yapar.
 // Operasyon numarası bugünkü rotadan okunur: tanım operasyon kimliğiyle bağlıysa numara değişse de aynı adımdadır.
 // Hedef ya numaradır ya da bir tanımın kendi adımı (seri verilirken).
+// Tanımın bugünkü operasyon numarası.
+const opNumarasi = (t: s.TanimSatiri, guncel: ReadonlyMap<number, number>): number =>
+  (t.operasyonId === null ? undefined : guncel.get(t.operasyonId)) ?? t.opNo;
+const guncelNumaralar = async (db: Db, malzemeId: number): Promise<ReadonlyMap<number, number>> =>
+  new Map((await yururlukteOperasyonlar(db, [malzemeId])).map((o): [number, number] => [o.operasyonId, o.opNo]));
+
+// Emrin bir operasyonunda seri durumu. Sayım tanım değil operasyon başınadır: iş ortasında emre özel tanım açılırsa verilenler sıfırlanmaz;
+// aynı emrin öteki markalama operasyonu karışmaz.
+async function operasyonSiniri(db: Db, t: s.TanimSatiri, emir: { id: number; adet: number }): Promise<{ giris: OperasyonGirisi | null; sinir: SeriSiniri }> {
+  const guncel = await guncelNumaralar(db, t.malzemeId);
+  const opNo = opNumarasi(t, guncel);
+  const tanimIdleri = (await s.tanimlariOku(db, t.malzemeId)).filter((x) => opNumarasi(x, guncel) === opNo).map((x) => x.id);
+  const giris = await operasyonGirisi(db, emir.id, opNo);
+  const { verilen, iyi } = await s.verilenSeriler(db, emir.id, tanimIdleri);
+  return {
+    giris,
+    sinir: seriSiniri({ hedef: giris?.hedef ?? emir.adet, giren: giris?.giren ?? null, ilkAdim: giris?.ilkAdim ?? true, onayBekleyen: giris?.onayBekleyen ?? 0, verilen, iyi }),
+  };
+}
+
+// Emrin hatalı markalamadan yazılmış hurdası (operasyon başına); üretim emirleri sayım düzeltmesinde bunun altına inmez. Emre yazılmamış eski
+// hatalı birim sayılmaz.
+export async function hataliMarkaHurdalari(db: Db, uretimEmriId: number): Promise<{ opNo: number; adet: number; seriler: string[] }[]> {
+  const birimler = await s.hurdasiYazilanHatalilar(db, uretimEmriId);
+  if (birimler.length === 0) return [];
+  const tanimlari = new Map<number, number>();
+  for (const malzemeId of new Set(birimler.map((b) => b.malzemeId))) {
+    const guncel = await guncelNumaralar(db, malzemeId);
+    for (const t of await s.tanimlariOku(db, malzemeId)) tanimlari.set(t.id, opNumarasi(t, guncel));
+  }
+  const sonuc = new Map<number, string[]>();
+  for (const b of birimler) {
+    const opNo = tanimlari.get(b.tanimId);
+    if (opNo !== undefined) sonuc.set(opNo, [...(sonuc.get(opNo) ?? []), b.seriNo]);
+  }
+  return [...sonuc].map(([opNo, seriler]) => ({ opNo, adet: seriler.length, seriler }));
+}
+
 async function emirdekiSecim(db: Db, emir: EmirSecimi, hedef: number | s.TanimSatiri): Promise<TanimSecimi> {
   const satirlar = await s.tanimlariOku(db, emir.malzemeId);
-  const guncel = new Map((await yururlukteOperasyonlar(db, [emir.malzemeId])).map((o): [number, number] => [o.operasyonId, o.opNo]));
-  const no = (t: s.TanimSatiri) => (t.operasyonId === null ? undefined : guncel.get(t.operasyonId)) ?? t.opNo;
+  const guncel = await guncelNumaralar(db, emir.malzemeId);
+  const no = (t: s.TanimSatiri) => opNumarasi(t, guncel);
   const opNo = typeof hedef === 'number' ? hedef : no(hedef);
   return tanimSec(satirlar.filter((t) => no(t) === opNo), emir.id, emir.cizimRevizyonKodu);
 }
@@ -391,10 +430,11 @@ export async function isTanimi(db: Db, emirId: number, opNo: number): Promise<Is
 
 // MRK-16 (3788): seri yalnız emrin o operasyonu için seçilen tanımdan verilir; emre özel ya da revizyonlu tanım varken genel tanımla
 // seri alınamaz (ekranı atlayan istek de).
-async function seciliTanimDenetle(db: Db, t: s.TanimSatiri, emirId: number): Promise<void> {
+async function seciliTanimDenetle(db: Db, t: s.TanimSatiri, emirId: number): Promise<EmirSecimi> {
   const emir = await acikEmirSecimi(db, emirId);
   const secim = await emirdekiSecim(db, emir, t);
   if (secim.durum !== 'bulundu' || secim.id !== t.id) throw gecersiz('Bu emirde bu operasyon için başka bir markalama tanımı geçerli; seri verilmez.');
+  return emir;
 }
 
 // Sıradaki numaralar sayacı tüketmez; gün sunucunun tesis günüdür.
@@ -409,13 +449,15 @@ export async function onizleme(db: Db, tanimId: number, emirId: number | null): 
   return { numaralar: [0, 1, 2].map((i) => seriNoUret(t.seriSablonu, { parca: k.parca, emir: k.emirNo, gun }, ilk + i)) };
 }
 
-export async function markala(db: Db, kullanici: Kullanici, g: MarkalaGovdesi): Promise<MarkalamaBirimi> {
+export async function markala(db: Db, kullanici: Kullanici, g: MarkalaGovdesi): Promise<MarkalaCevabi> {
+  const nedenHatasi = hataliNedeniHatasi(g.sonuc, g.hurdaNedeniId);
+  if (nedenHatasi !== null) throw dogrulama(nedenHatasi, 'hurdaNedeniId');
   const t = await varOlanTanim(db, g.tanimId);
   if (!t.aktif) throw gecersiz('Bu markalama tanımı pasif; seri verilmez.');
   const alanlar = (await s.alanlariOku(db, [t.id])).get(t.id) ?? [];
   if (!seriAlaniVarMi(alanlar)) throw gecersiz('Bu tanımda seri no taşıyan marka yok; seri verilmez.');
   const k = await seriKaynagi(db, t, g.uretimEmriId);
-  await seciliTanimDenetle(db, t, g.uretimEmriId);
+  const emir = await seciliTanimDenetle(db, t, g.uretimEmriId);
   // MRK-12, 2036 a: seri yalnız markalama istasyonunda verilir; istasyon zorunlu, kayıtlı, aktif ve tipi markalama (yabancı anahtar Aşama 2'de).
   // Seri alma yetkisi rol düzeyindedir (2030); hangi tezgâhta verildiğini bu kural sınırlar.
   if (g.istasyonId === null) throw dogrulama('Markalama istasyonu seçin; seri yalnız markalama istasyonunda verilir.', 'istasyonId');
@@ -437,7 +479,15 @@ export async function markala(db: Db, kullanici: Kullanici, g: MarkalaGovdesi): 
     }, kullanici.id),
   );
   await s.olayYaz(db, birim.id, iyi ? 'markalandi' : 'hatali_markalama', kullanici.id);
-  return birim;
+  if (g.hurdaNedeniId === null) return { ...birim, uyari: null };
+  // Hurda emrin sayımıdır (telafi ve stok oradan okur); ikinci bir hurda hesabı tutulmaz. Ret bütün işlemi geri alır, sayaç ilerlemez.
+  const { giris } = await operasyonSiniri(db, t, emir);
+  if (giris === null) throw cakisma('Bu emirde bu operasyon yok; hatalı markalama emrin hurdasına yazılamaz, numara verilmedi.');
+  const { uyari } = await markalamaHurdasi(db, kullanici.id, {
+    uretimEmriId: g.uretimEmriId, isEmriId: giris.isEmriId, hurdaNedeniId: g.hurdaNedeniId, refakatPartisiId: g.refakatPartisiId,
+  });
+  await s.olayYaz(db, birim.id, 'hurda', kullanici.id, { hurdaNedeniId: g.hurdaNedeniId });
+  return { ...birim, uyari };
 }
 
 // MRK-06: okutulan numara bu tanımda markalanmış olmalı; hurda birim doğrulanmaz. Yinelenen okutma kaydı değiştirmez.
@@ -506,12 +556,14 @@ export async function birimler(
 
 // Olmayan emrin özeti sıfırlarla dönmez: sıfır "hiç markalanmadı" demektir, emrin yokluğu bulunamadıdır.
 export async function emirOzeti(db: Db, emirId: number, tanimId: number | null): Promise<EmirOzetiCevabi> {
-  if ((await uretimEmriOzeti(db, emirId)) === null) throw bulunamadi('Üretim emri bulunamadı.');
+  const emir = await uretimEmriOzeti(db, emirId);
+  if (emir === null) throw bulunamadi('Üretim emri bulunamadı.');
   const satirlar = await s.emirSayilari(db, emirId, tanimId);
   const sayilar = { saglam: 0, red: 0, rework: 0, hurda: 0 };
   let dogrulanan = 0;
   for (const r of satirlar) { sayilar[r.durum] = r.adet; dogrulanan += r.dogrulanan; }
-  return { uretimEmriId: emirId, sayilar, dogrulanan };
+  const sinir = tanimId === null ? null : (await operasyonSiniri(db, await varOlanTanim(db, tanimId), { id: emirId, adet: emir.adet })).sinir;
+  return { uretimEmriId: emirId, sayilar, dogrulanan, sinir };
 }
 
 const DURUM_ACIKLAMASI: Readonly<Record<BirimDurumu, string>> = { saglam: 'Sağlam', red: 'Red', rework: 'Rework', hurda: 'Hurda' };

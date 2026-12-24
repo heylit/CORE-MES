@@ -11,7 +11,7 @@ import {
   KAYIT_ANI_ESKI, KAYIT_ANI_GECERSIZ, KAYIT_ANI_ILERI, kayitAniIhlali, ADIM_GIRDI_ASIMI, adimGirdiAsimiIhlali, kartAdimi, kartDagilimi, kartSiniri,
   SAYIM_KATILIMSIZ, sayimYetkiIhlali, kararAnlari, fasonSirasindaMi, fasonGidisAcikMi, fasonaGidenAltinaIhlali, siradakiFasonAdimi, siradakiFasonEngeli, firmaBekleniyorMetni, ELLE_KAYNAK, TERMINAL_KAYNAK, kaynakReddi, sahipReddiMetni } from './kurallar.ts';
 import { terminKarariAnahtari, terminOnerisiVarMi } from './kurallar.ts';
-import { adimUretenleri, uretenAdaylariSec } from './kurallar.ts';
+import { adimUretenleri, hurdaTabaniIhlali, uretenAdaylariSec } from './kurallar.ts';
 import { DUGUM_GECERSIZ, dugumGirdisiIhlali, kaynakSuresi, kararBekleyenBitisIhlali, malzemeIhtiyaci } from './kurallar.ts';
 import { LISTE_ADIM_BITTI, LISTE_DOLU, LISTE_ZATEN, kanitMetni, listeEkleReddi, listeIsaretReddi, ATLAMA_TEK_IS_EMRI, atlamaIhlali } from './kurallar.ts';
 import type { SureGirdisi, SureSayimi } from './kurallar.ts';
@@ -21,6 +21,17 @@ import { KARTLA_GEREKCE_BIRDEN, KARTSIZ_GEREKCE_AZAMI, KARTSIZ_GEREKCE_UZUN, KAR
 const digerleri = (haric: EmirDurumu): EmirDurumu[] => EMIR_DURUMLARI.filter((d) => d !== haric);
 
 describe('üretim emri kuralları', () => {
+  test('4959: hatalı markalamadan gelen hurdanın altına düzeltilmez; seriler iletide, zaten altındaysa düşürmeyen yazma geçer', () => {
+    const taban = [{ opNo: 40, adet: 2, seriler: ['ORN-1', 'ORN-2'] }];
+    const o = (hurda: number, opNo = 40) => [{ opNo, hurda }];
+    assert.equal(hurdaTabaniIhlali(taban, o(3), o(2)), null);
+    assert.match(hurdaTabaniIhlali(taban, o(3), o(1)) ?? '', /^OP 40: 2 parça hatalı markalamadan hurdada \(ORN-1, ORN-2\)/);
+    assert.equal(hurdaTabaniIhlali(taban, o(1), o(1)), null);
+    assert.notEqual(hurdaTabaniIhlali(taban, o(1), o(0)), null);
+    assert.equal(hurdaTabaniIhlali(taban, [...o(2), ...o(5, 20)], [...o(2), ...o(0, 20)]), null);
+    const cok = [{ opNo: 40, adet: 7, seriler: ['1', '2', '3', '4', '5', '6', '7'] }];
+    assert.match(hurdaTabaniIhlali(cok, o(7), o(6)) ?? '', /\(1, 2, 3, 4, 5 ve 2 seri daha\)/);
+  });
   test('185 a: sayımı işe katılan ya da düzeltme işlemi olan yazar', () => {
     assert.equal(sayimYetkiIhlali(true, false), null);
     assert.equal(sayimYetkiIhlali(false, true), null);

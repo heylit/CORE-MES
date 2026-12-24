@@ -125,11 +125,11 @@ function sunucuKur(
     if (yol === '/markalama/tanimlar/ekle') return json(200, { ...TANIM, id: 9, uretimEmriId: 5, emirNo: 'UE-DNM-1', cizimRevizyonKodu: 'B', surum: 1 });
     if (yol === '/markalama/tanimlar/7/kaydet') return json(200, { ...TANIM, surum: 4 });
     if (yol === '/markalama/emirler/5/ozet?tanimId=7') {
-      return json(200, { uretimEmriId: 5, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 1 }, dogrulanan: 3 } satisfies EmirOzetiCevabi);
+      return json(200, { uretimEmriId: 5, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 1 }, dogrulanan: 3, sinir: { emirAdedi: 10, giren: null, ilkAdim: false, onayBekleyen: 0, verilen: 12, iyi: 11, kalan: -2 } } satisfies EmirOzetiCevabi);
     }
     if (yol.startsWith('/markalama/markalanan-malzemeler?')) return json(200, MARKALANANLAR);
     if (yol.startsWith('/markalama/birimler?') || yol === '/markalama/birimler') return json(200, { birimler: [birim({ durum: birimDurumu })] } satisfies BirimlerCevabi);
-    if (yol === '/markalama/birimler/markala') return json(200, birim());
+    if (yol === '/markalama/birimler/markala') return json(200, { ...birim(), uyari: null });
     if (yol === '/markalama/birimler/31') {
       return json(200, {
         ...birim({ durum: birimDurumu }), emirNo: 'UE-DNM-1',
@@ -360,7 +360,7 @@ describe('Markalama istasyonu', () => {
     fireEvent.click(screen.getByRole('button', { name: /Markalandı/ }));
     await waitFor(() => expect(cagrilar.some((c) => c.yol === '/markalama/birimler/markala')).toBe(true));
     const c = cagrilar.find((x) => x.yol === '/markalama/birimler/markala')!;
-    expect(c.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'iyi' });
+    expect(c.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'iyi', hurdaNedeniId: null, refakatPartisiId: null });
     expect(c.kimlik).toMatch(/^[0-9a-f-]{36}$/);
     expect(cagrilar.some((x) => x.yol === '/markalama/birimler?emirId=5&tanimId=7')).toBe(true);
     expect(await screen.findByText('4')).toBeTruthy();
@@ -385,6 +385,8 @@ describe('Çift dokunuş', () => {
     fireEvent.click(screen.getByRole('button', { name: /Markalandı/ }));
     await waitFor(() => expect(markalar()).toHaveLength(2));
     expect(markalar()[1]!.kimlik).not.toBe(markalar()[0]!.kimlik);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Markalandı/ }).hasAttribute('disabled')).toBe(false));
+    await waitFor(() => expect(screen.getAllByText(/ markalandı$/)).toHaveLength(1));
   });
 });
 
@@ -500,10 +502,20 @@ describe('Hatalı markalama', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(markalar()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: /Hatalı markalama/ }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Numarayı yak/ }));
+    const yak = within(await screen.findByRole('dialog')).getByRole('button', { name: /Numarayı yak/ });
+    expect((yak as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Deneme hurda' }));
+    fireEvent.click(yak);
     await waitFor(() => expect(markalar()).toHaveLength(1));
-    expect(markalar()[0]!.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'hatali' });
+    expect(markalar()[0]!.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'hatali', hurdaNedeniId: 9, refakatPartisiId: null });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('4959: fazla verilen adet yazılır, bilinmeyen gelen sıfır gösterilmez', async () => {
+    sunucuKur(YONETICI);
+    ac(<Istasyon />);
+    await emirOkut();
+    expect((await screen.findByLabelText('Seri durumu')).textContent).toBe('Emir adedi10Gelen—Verilen12Fazla verildi2');
   });
 });
 

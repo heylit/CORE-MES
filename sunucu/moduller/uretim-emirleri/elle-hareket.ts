@@ -12,6 +12,7 @@ import {
   elleAdimIhlali, elleAsimIletisi, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleZamanlari, sonrakiAsimIhlali, type ElleZamanlari,
 } from './elle-hareket-kurallar.ts';
 import { grupla, adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
+import { hurdaTabaniniKoru } from './hurda-tabani.ts';
 import { adimaGiren, adimliListe, emirdenGiren, fasonaGidenleKoru, fasonSayaclari, oncekiAdim, topluGirenOkumasi } from './is-emri-servis.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { firmaOzetleri } from '../musteri-tedarikci/disari.ts';
@@ -304,7 +305,7 @@ export async function elleDuzelt(db: Db, kullanici: Kullanici, id: number, g: El
   if (g.notr === true && b.etkin.adet === 0) throw cakisma(DUZELT_NOTR_ZATEN);
   const once = await girenAsimlari(db, id, await s.isEmirleriGetir(db, [id]));
   // 4657: öncülün sağlamı fasona gidenin altına inmez (emir kilidi duzeltmeHazirla'da alındı).
-  const r = await fasonaGidenleKoru(db, id, () => duzeltmeUygula(db, kullanici, id, b, g));
+  const r = await hurdaTabaniniKoru(db, id, () => fasonaGidenleKoru(db, id, () => duzeltmeUygula(db, kullanici, id, b, g)));
   await netDenetle(db, id, [b.isEmriId], once);
   return r;
 }
@@ -385,10 +386,10 @@ export async function elleYenidenYaz(db: Db, kullanici: Kullanici, id: number, g
     if (canli) haric = k; else await s.kullanimlariSifirla(db, k, kullanici.id);
   }
   const { uretimEmriId, ...yeni } = g.yeni;
-  const { r, notr } = await fasonaGidenleKoru(db, id, async () => {
+  const { r, notr } = await hurdaTabaniniKoru(db, id, () => fasonaGidenleKoru(db, id, async () => {
     const r = await servis.elleHaricKullanimlarla(db, haric, () => elleHareketGir(db, kullanici, uretimEmriId, yeni, { isEmriId: b.isEmriId, adet: b.etkin.adet }));
     return { r, notr: await duzeltmeUygula(db, kullanici, id, b, { adet: 0, hurdaNedeniId: null, neden: g.neden }) };
-  });
+  }));
   await netDenetle(db, id, [b.isEmriId], once);
   const uyarilar = [r.uyari, notr.uyari, haric.length === 0 ? null : YENIDEN_YAZ_SURE_ESKIDE].filter((u): u is string => u !== null);
   return { hareketId: r.hareketId, uyari: uyarilar.length === 0 ? null : uyarilar.join(' ') };

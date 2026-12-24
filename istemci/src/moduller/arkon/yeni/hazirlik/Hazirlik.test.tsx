@@ -966,7 +966,7 @@ const sahteApi = (paket: Partial<Pkg>, is: Partial<Order> = {}) => {
   const o = { no: 'IE', part: '', op: '', due: '', state: 'running', target: 10, good: 0, scrap: 0, cycle: 0, sr: {}, ...is } as Order;
   const api: PanelArayuzu = {
     is: o, paket: paket as Pkg, ayar: istasyonAyari(paket as Pkg), kayit: (o.sr || {}) as PanelArayuzu['kayit'],
-    yap: (etiket, _s, _t, f) => { yapilan.push({ etiket, sonuc: f(o) }); }, sessiz: (f) => { yapilan.push({ etiket: '', sonuc: f(o) }); },
+    yap: (etiket, _s, _t, f) => { yapilan.push({ etiket, sonuc: f(o) }); }, sessiz: (f) => { yapilan.push({ etiket: '', sonuc: f(o) }); }, sunucuSaydi: (f) => { yapilan.push({ etiket: '', sonuc: f(o) }); },
     soyle: (m) => { yapilan.push({ etiket: m, sonuc: {} }); }, okut: () => {},
   };
   return { api, yapilan };

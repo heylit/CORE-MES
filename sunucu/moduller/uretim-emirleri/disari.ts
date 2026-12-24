@@ -144,6 +144,16 @@ export const emirSayim = (
   db, uretenKisi(kullanici), id, govde,
   { kararBekliyor: secenek?.kararBekliyor, duzeltebilir: islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId: secenek?.isEmriId, ilkParca: secenek?.ilkParca },
 )));
+// Hatalı markalanan parçanın hurdası (4959): terminal sayımıyla aynı komut, tek adet. Terminal yetkisi istemez: seri verme yetkisini çağıran
+// markalama denetler; iş merkezi kapsamı, adımın hâli ve lot kuralları terminaldekiyle aynıdır, ret seri verilmeden döner.
+export const markalamaHurdasi = (
+  db: Db, kisiId: number, g: { uretimEmriId: number; isEmriId: number; hurdaNedeniId: number; refakatPartisiId: number | null },
+): Promise<{ emir: Emir; uyari: string | null }> => servis.sayimKanaliyla(db, 'terminal', () => servis.emirSayim(
+  db, kisiId, g.uretimEmriId, { tur: 'hurda', adet: 1, hurdaNedeniId: g.hurdaNedeniId, ...(g.refakatPartisiId === null ? {} : { refakatPartisiId: g.refakatPartisiId }) },
+  { isEmriId: g.isEmriId },
+));
+export { operasyonGirisi, type OperasyonGirisi } from './servis.ts';
+export { hurdaTabaniCozucusuKaydet, type HurdaTabaniCozucusu } from './hurda-tabani.ts';
 // 3173 (ADR 0013 eki): onaylanan SmartES sayımı terminal sayımıyla aynı komuttan geçer (ilk parça, aşım, stok bildirimi aynı);
 // satır "SmartES" kaynağını ve onay kaydının kimliğini taşır, aynı onay ikinci kez yazılamaz (kısıt). Terminal yetkisi istemez: onay
 // yetkisini çağıran (smartes) denetler; kişi onaylayandır. Adım çalışmıyorsa komutun reddi aynen döner.

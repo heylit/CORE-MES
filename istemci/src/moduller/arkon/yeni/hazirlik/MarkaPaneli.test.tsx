@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { IstasyonSecimiCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
-import type { IsTanimiCevabi, IsTanimiDurumu, MarkalamaBirimi, MarkalamaTanimi } from '#paylasilan/sozlesme/markalama.ts';
+import type { IsTanimiCevabi, IsTanimiDurumu, MarkalamaBirimi, MarkalamaTanimi, SeriSiniri } from '#paylasilan/sozlesme/markalama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '../../../../ortak/veri/api.ts';
 import { MarkaPaneli, type IsDegisikligi, type PanelArayuzu } from './IstasyonPanelleri.tsx';
 import type { IstasyonAyari } from './kurallar.ts';
@@ -32,7 +32,10 @@ const isTanimi = (tanim: MarkalamaTanimi | null, durum: IsTanimiDurumu = tanim =
   durum, tanim, emir: { id: 5, emirNo: 'ORN-UE-1', malzemeId: 11, malzemeKodu: 'ORN-A', adet: 10, durum: 'basladi', cizimRevizyonKodu: 'C' },
 });
 
-function sunucuKur(islemler: string[], is: IsTanimiCevabi = isTanimi(TANIM)) {
+const SINIR: SeriSiniri = { emirAdedi: 10, giren: 8, ilkAdim: false, onayBekleyen: 0, verilen: 5, iyi: 4, kalan: 3 };
+type Yanit = [durum: number, govde: unknown];
+
+function sunucuKur(islemler: string[], is: IsTanimiCevabi = isTanimi(TANIM), yanitlar: Yanit[] = []) {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -42,9 +45,10 @@ function sunucuKur(islemler: string[], is: IsTanimiCevabi = isTanimi(TANIM)) {
     if (yol === '/istasyonlar/secim') return json(200, ISTASYONLAR);
     if (yol === '/markalama/emirler/5/tanim?opNo=40') return json(200, is);
     if (yol === '/markalama/tanimlar/7/onizleme?emirId=5') return json(200, { numaralar: ['ORN-A-00005', 'ORN-A-00006'] });
-    if (yol === '/markalama/emirler/5/ozet?tanimId=7') return json(200, { uretimEmriId: 5, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 1 }, dogrulanan: 3 });
+    if (yol === '/markalama/emirler/5/ozet?tanimId=7') return json(200, { uretimEmriId: 5, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 1 }, dogrulanan: 3, sinir: SINIR });
     if (yol === '/markalama/birimler?emirId=5&tanimId=7') return json(200, { birimler: [birim(), birim({ id: 30, seriNo: 'ORN-A-00003', durum: 'hurda' })] });
-    if (yol === '/markalama/birimler/markala') return json(200, birim({ id: 32, seriNo: 'ORN-A-00005' }));
+    if (yol === '/hurda-nedenleri?yalnizAktif=true') return json(200, { nedenler: [{ id: 9, kod: 'H-01', ad: 'Deneme hurda', aktif: true, sira: 1, surum: 1 }], onerilenKod: 'H-02' });
+    if (yol === '/markalama/birimler/markala') { const y = yanitlar.shift(); return y ? json(...y) : json(200, { ...birim({ id: 32, seriNo: 'ORN-A-00005' }), uyari: null }); }
     if (yol === '/markalama/birimler/dogrula') return json(200, birim({ dogrulamaZamani: '2026-10-27T09:05:00Z' }));
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
@@ -54,18 +58,19 @@ function sunucuKur(islemler: string[], is: IsTanimiCevabi = isTanimi(TANIM)) {
 const PAKET = { id: 'p1', no: 'UE-DNM-1', partNo: 'ORN-A', part: 'Deneme parça', machine: 'DNM-L1', malzemeNo: 11, tmi: { emirId: 5, isEmriId: 9, opNo: 40 } } as unknown as Pkg;
 const AYAR = { method: 'lazer', pos: 'Flanş yüzü', fmt: '{PARCA}-{SEQ:4}', start: 1, verify: false } as IstasyonAyari;
 
-function ac(paket: Pkg = PAKET) {
-  let is = { good: 0, scrap: 0, sr: {} } as unknown as Order;
+function ac(paket: Pkg = PAKET, kart: number | null = null) {
+  let is = { good: 0, scrap: 0, sr: {}, kart } as unknown as Order;
   const yap = vi.fn();
   const sessiz = vi.fn((f: IsDegisikligi) => { is = { ...is, ...f(is) }; });
   const soyle = vi.fn();
   const okundu: { f: ((kod: string) => void) | null } = { f: null };
+  const sunucuSaydi = vi.fn((f: IsDegisikligi) => { is = { ...is, ...f(is) }; });
   const api: PanelArayuzu = {
-    is, paket, ayar: AYAR, kayit: {}, yap, sessiz, soyle, okut: (o) => { okundu.f = o.okundu; },
+    is, paket, ayar: AYAR, kayit: {}, yap, sessiz, sunucuSaydi, soyle, okut: (o) => { okundu.f = o.okundu; },
   };
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={istemci}><MarkaPaneli api={api} /></QueryClientProvider>);
-  return { yap, sessiz, soyle, okundu, sayim: () => is };
+  return { yap, sessiz, sunucuSaydi, soyle, okundu, sayim: () => is };
 }
 
 describe('terminal markalama paneli (2028)', () => {
@@ -82,12 +87,43 @@ describe('terminal markalama paneli (2028)', () => {
     await waitFor(() => expect(p.soyle).toHaveBeenCalledWith('Markalandı · ORN-A-00005', 'run'));
     const markalar = cagrilar.filter((c) => c.yol === '/markalama/birimler/markala');
     expect(markalar).toHaveLength(1);
-    expect(markalar[0]!.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'iyi' });
+    expect(markalar[0]!.govde).toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'iyi', hurdaNedeniId: null, refakatPartisiId: null });
     expect(markalar[0]!.kimlik).toMatch(/^[0-9a-f-]{36}$/);
     expect(p.yap).not.toHaveBeenCalled();
     expect(p.sayim().good).toBe(1);
     expect(p.soyle).toHaveBeenCalledTimes(1);
     expect(p.sayim().sr).toEqual({});
+  });
+
+  it('4959: emir adedi, gelen, verilen ve kalan görünür', async () => {
+    sunucuKur(['sayfa.uretim-terminali', 'markalama.seri-ver']);
+    ac();
+    expect((await screen.findByLabelText('Seri durumu')).textContent).toBe('Emir adedi10Gelen8Verilen5Kalan3');
+  });
+
+  it('4959: hatalı markalama hurda nedeni ister; hurdayı sunucu yazar, panel ayrıca sayım göndermez', async () => {
+    const cagrilar = sunucuKur(['sayfa.uretim-terminali', 'markalama.seri-ver'], isTanimi(TANIM), [
+      [409, { kod: 'CAKISMA', mesaj: 'Operasyon başlatılmadı.' }], [200, { ...birim({ id: 33, seriNo: 'ORN-A-00005', durum: 'hurda' }), uyari: 'Deneme lot uyarısı' }],
+    ]);
+    const p = ac(PAKET, 71);
+    const dugme = await screen.findByRole('button', { name: /Hatalı/ });
+    await waitFor(() => expect((dugme as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(dugme);
+    const yak = await screen.findByRole('button', { name: /Numarayı yak/ });
+    expect((yak as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Deneme hurda' }));
+    fireEvent.click(yak);
+    expect((await screen.findByText(/Operasyon başlatılmadı/)).getAttribute('role')).toBe('alert');
+    expect(p.sunucuSaydi).not.toHaveBeenCalled();
+    await waitFor(() => expect((yak as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(yak);
+    await waitFor(() => expect(p.soyle).toHaveBeenCalledWith('Hatalı markalama · hurda · ORN-A-00005 · Deneme lot uyarısı', 'stop'));
+    expect(cagrilar.filter((c) => c.yol === '/markalama/birimler/markala').at(-1)!.govde)
+      .toEqual({ tanimId: 7, uretimEmriId: 5, istasyonId: 21, sonuc: 'hatali', hurdaNedeniId: 9, refakatPartisiId: 71 });
+    expect(p.sayim().scrap).toBe(1);
+    expect(p.sunucuSaydi).toHaveBeenCalledTimes(1);
+    expect(p.sessiz).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /Numarayı yak/ })).toBeNull();
   });
 
   it('doğrulama sunucuya gider; tanımda doğrulama açıksa düğme görünür', async () => {
