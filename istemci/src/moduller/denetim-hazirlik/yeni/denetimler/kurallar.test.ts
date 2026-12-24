@@ -10,10 +10,10 @@ const satir = (ek: Partial<IcDenetimSatiri>): IcDenetimSatiri => ({
 
 describe('iç denetim kuralları', () => {
   it('cevap gövdesi yalnız sonucun istediği alanları taşır', () => {
-    const dolu = { ...bosForm('uygun_degil', BUGUN), gorulen: ' Görülen ', sorumluId: '4', bakilmamaNedeni: 'eski' };
-    expect(govde(9, dolu, 2)).toEqual({ soruId: 9, sonuc: 'uygun_degil', surum: 2, gorulen: 'Görülen', bakilmamaNedeni: null, sorumluId: 4, takipTarihi: '2030-02-14', seviye: 'minor' });
-    expect(govde(9, { ...dolu, sonuc: 'gozlem' }, 2)).toMatchObject({ gorulen: 'Görülen', sorumluId: null, takipTarihi: null, seviye: null });
-    expect(govde(9, { ...dolu, sonuc: 'bakilmadi', gorulen: ' ' }, 0)).toMatchObject({ gorulen: null, bakilmamaNedeni: 'eski', sorumluId: null });
+    const dolu = { ...bosForm('uygun_degil', BUGUN), surum: 2, gorulen: ' Görülen ', sorumluId: '4', bakilmamaNedeni: 'eski' };
+    expect(govde(9, dolu)).toEqual({ soruId: 9, sonuc: 'uygun_degil', surum: 2, gorulen: 'Görülen', bakilmamaNedeni: null, sorumluId: 4, takipTarihi: '2030-02-14', seviye: 'minor' });
+    expect(govde(9, { ...dolu, sonuc: 'gozlem' })).toMatchObject({ gorulen: 'Görülen', sorumluId: null, takipTarihi: null, seviye: null });
+    expect(govde(9, { ...dolu, sonuc: 'bakilmadi', gorulen: ' ' })).toMatchObject({ gorulen: null, bakilmamaNedeni: 'eski', sorumluId: null });
   });
 
   it('eksik alan sonuca göre söylenir; Uygun hiçbir alan istemez', () => {
