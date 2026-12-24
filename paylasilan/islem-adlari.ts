@@ -254,6 +254,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'stok.malzeme-ayari': 'Malzemenin stok ayarı',
   'stok.geri-al': 'Stok hareketini geri alma',
   'stok.fason-donus': 'Fason dönüşünü üretim akışından yazma',
+  'stok.artan-ver': 'Bitmiş işten artan parçayı başka işe verme',
   'stok.eksi-onayla': 'Stoğu eksiye düşürmeyi onaylama',
   'stok.skt-onayla': 'Son kullanma tarihi geçmiş lotu onaylama',
   'stok.sayim-onayla': 'Sayım farkını onaylama',

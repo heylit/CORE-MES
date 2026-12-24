@@ -15,3 +15,5 @@ export const STOK_SAYIM_ONAY_ISLEMLERI = ['stok.sayim-onayla'] as const;
 // Fason dönüşünü Üretim akışından yazma (4394 yetki kartı a): mal kabul ucu yalnız her satırı fason işine bağlı dönüş olan
 // isteği bu işlemle kabul eder; başka mal kabul açmaz. Planlama ve üretim müdüründe. Stok okuma açmaz.
 export const STOK_FASON_DONUS_ISLEMLERI = ['stok.fason-donus'] as const;
+// Bitmiş işten artan parçayı başka işe verme (4985 a): Planlama ve müdürler. Depo parçayı görür, taşır, vermez. Stok okuma açmaz.
+export const STOK_ARTAN_ISLEMLERI = ['stok.artan-ver'] as const;

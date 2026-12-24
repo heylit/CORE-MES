@@ -1,0 +1,66 @@
+import type { Db } from '#cekirdek/db.ts';
+import { dogrulama } from '#cekirdek/hata.ts';
+import { kapananAileler } from '../../uretim-emirleri/disari.ts';
+import { durandanArtan, type ArtanPayi } from '../artan-kurallar.ts';
+import { binde, bindenMetin } from '../kurallar.ts';
+import * as sorgular from '../sorgular.ts';
+import { artanDefteri } from './artan-defteri.ts';
+import { emirNoDe, emirNoHaritasi } from './ortak.ts';
+import { kaynakPaylari } from './rezerv-emri.ts';
+
+// 4985: bitmiş işten artan parçalar, durdukları satırla: miktarları yolda olmayan ve hiçbir açık işe ayrılmamış kadardır.
+export interface ArtanSatiri extends sorgular.ArtanSatirHam { artanlar: ArtanPayi[]; sahipsiz: bigint }
+export async function artanSatirlari(db: Db, malzemeler: readonly number[] | null): Promise<ArtanSatiri[]> {
+  const satirlar = await sorgular.halliSatirlar(db, malzemeler);
+  if (satirlar.length === 0) return [];
+  const lotlular = [...new Set(satirlar.flatMap((x) => x.partiEmriId ?? []))];
+  const kapali = new Set(await kapananAileler(db, lotlular));
+  const pay = await kaynakPaylari(db, satirlar.filter((x) => x.partiEmriId === null));
+  const defter = await artanDefteri(db, satirlar.map((x) => x.malzemeId));
+  return satirlar.map((x) => {
+    if (x.partiEmriId !== null) return { ...x, sahipsiz: 0n, artanlar: kapali.has(x.partiEmriId) ? [{ emirId: x.partiEmriId, miktar: binde(x.serbest) }] : [] };
+    const bitenler = new Set(defter(x).map((a) => a.emirId));
+    const paylar = pay(x);
+    const ayrilmamis = paylar.filter((p) => p.uretimEmriId === null || bitenler.has(p.uretimEmriId)).reduce((t, p) => t + p.miktar, 0n);
+    const artanlar = durandanArtan(ayrilmamis, defter(x));
+    return { ...x, artanlar, sahipsiz: artanlar.reduce((t, a) => t - a.miktar, ayrilmamis) };
+  });
+}
+
+export const artanIletisi = (emirNo: string | null): string => `Bu parça bitmiş ${emirNo ?? ''} işinden arttı; Planlama onayı gerekir.`.replace('  ', ' ');
+// Başka işin adıyla yola çıkan ya da taşınan parça, satırda bitmiş işten artanın dışında kalanı aşamaz. Malzeme ayrılan kilidi altında çağrılır.
+export async function artaniAsmasin(
+  db: Db, x: { malzemeId: number; statuId: number; konumId: number; partiId: number | null; kaliteDurumu: string }, uretimEmriId: number, miktar: bigint,
+): Promise<void> {
+  const burada = (s: sorgular.ArtanSatirHam): boolean => s.statuId === x.statuId && s.konumId === x.konumId && s.partiId === x.partiId && s.kaliteDurumu === x.kaliteDurumu;
+  const ham = (await sorgular.halliSatirlar(db, [x.malzemeId])).find(burada);
+  if (ham === undefined) return;
+  if (ham.partiEmriId === null) {
+    // Gerçek artan defterdekinden çok olamaz: çoğu gönderim payları kurmadan burada geçer.
+    const defterde = (await artanDefteri(db, [x.malzemeId]))(ham).reduce((t, a) => (a.emirId === uretimEmriId ? t : t + a.miktar), 0n);
+    if (defterde === 0n || binde(ham.serbest) - defterde >= miktar) return;
+  }
+  const satir = (await artanSatirlari(db, [x.malzemeId])).find(burada);
+  const baskasinin = (satir?.artanlar ?? []).filter((a) => a.emirId !== uretimEmriId);
+  if (satir === undefined || baskasinin.length === 0) return;
+  if (binde(satir.serbest) - baskasinin.reduce((t, a) => t + a.miktar, 0n) >= miktar) return;
+  const nolar = await emirNoHaritasi(db, baskasinin.map((a) => a.emirId));
+  throw dogrulama(artanIletisi(emirNoDe(nolar, baskasinin[0]!.emirId)), 'miktar');
+}
+// "Emre ayır" yer seçmez: artan parça ayrılmaz, Sahipsiz statülü listesinden verilir.
+// ayrilabilen: hiçbir açık işe ayrılmamış miktar, istenene kadar.
+export async function artandanAyrilmasin(db: Db, malzemeId: number, statuId: number, miktar: bigint, ayrilabilen: (istenen: bigint) => Promise<bigint>): Promise<void> {
+  const artan = (await artanSatirlari(db, [malzemeId])).filter((s) => s.statuId === statuId).flatMap((s) => s.artanlar).reduce((t, a) => t + a.miktar, 0n);
+  if (artan === 0n) return;
+  const bos = await ayrilabilen(miktar + artan);
+  if (bos - artan >= miktar) return;
+  const kalan = bos > artan ? bos - artan : 0n;
+  throw dogrulama(`Bu operasyonda bitmiş işten artan ${bindenMetin(artan)} parça var; Planlama "Başka işe ver" ile verir. Ayrılabilen: ${bindenMetin(kalan)}.`, 'miktar');
+}
+// Parçası eksik kalan işin operatörüne: istasyonda bitmiş işten artan parça duruyorsa onu söyler; durmuyorsa boş metin.
+export async function buradakiArtanNotu(db: Db, y: { malzemeId: number; statuId: number | null; konumId: number }, uretimEmriId: number): Promise<string> {
+  if (y.statuId === null) return '';
+  const artan = (await artanSatirlari(db, [y.malzemeId])).filter((s) => s.statuId === y.statuId && s.konumId === y.konumId)
+    .flatMap((s) => s.artanlar).filter((a) => a.emirId !== uretimEmriId).reduce((t, a) => t + a.miktar, 0n);
+  return artan === 0n ? '' : ` Burada bitmiş işten artan ${bindenMetin(artan)} parça var; kullanmak için Planlama onayı gerekir.`;
+}

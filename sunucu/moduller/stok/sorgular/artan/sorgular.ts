@@ -1,0 +1,64 @@
+import type { Db } from '#cekirdek/db.ts';
+import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { zamanMetni } from '#cekirdek/zaman.ts';
+
+// 4985: bitmiş işten artan işlenmiş parça ve onayla başka işe geçişi.
+export interface ArtanYeri { malzemeId: number; konumId: number; partiId: number | null; statuId: number; kaliteDurumu: KaliteDurumu }
+type Uc = Pick<ArtanYeri, 'konumId' | 'partiId' | 'statuId' | 'kaliteDurumu'>;
+export interface ArtanHareketiHam {
+  malzemeId: number; uretimEmriId: number | null; miktar: string; eksi: boolean; kaynak: Uc | null; hedef: Uc | null; yeniEmirId: number | null;
+}
+// Malzemelerin hâlli satırlarına dokunan hareketler yazılış sırasıyla, lotu bir emrin olmayan uçlarıyla; geri alınan hareket ile geri alması birlikte
+// çıkarılır. Devir, son hareketinin arkasındadır: kaynak ve hedefi aynı satır, uretimEmriId eski, yeniEmirId yeni iş. Yoldaki teslim en sondadır.
+const UC = (konum: string, parti: string, statu: string, kalite: string, emirli: string): string =>
+  `CASE WHEN ${konum} IS NOT NULL AND ${statu} IS NOT NULL AND ${emirli} IS NULL THEN json_build_object('konumId', ${konum}, 'partiId', ${parti}, 'statuId', ${statu}, 'kaliteDurumu', COALESCE(${kalite}, 'serbest')) END`;
+export const artanHareketleri = (db: Db, malzemeIdler: readonly number[]): Promise<ArtanHareketiHam[]> =>
+  db.sorgu(
+    `SELECT a.malzeme AS "malzemeId", a.emir AS "uretimEmriId", a.m::text AS miktar, a.eksi, a.kaynak, a.hedef, a.yeni AS "yeniEmirId" FROM (
+       SELECT h.id AS sira, 0 AS devir, h.malzeme_id AS malzeme, h.uretim_emri_id AS emir, h.miktar AS m, h.onayli_eksi AS eksi, NULL::int AS yeni,
+              ${UC('h.kaynak_konum_id', 'h.parti_id', 'h.kaynak_statu_id', 'h.kaynak_kalite_durumu', 'p.uretim_emri_id')} AS kaynak,
+              ${UC('h.hedef_konum_id', 'COALESCE(h.hedef_parti_id, h.parti_id)', 'h.hedef_statu_id', 'h.hedef_kalite_durumu', 'COALESCE(q.uretim_emri_id, CASE WHEN h.hedef_parti_id IS NULL THEN p.uretim_emri_id END)')} AS hedef
+         FROM stok_hareketi h LEFT JOIN stok_parti p ON p.id = h.parti_id LEFT JOIN stok_parti q ON q.id = h.hedef_parti_id
+        WHERE h.malzeme_id = ANY($1::int[]) AND (h.kaynak_statu_id IS NOT NULL OR h.hedef_statu_id IS NOT NULL) AND h.geri_alinan_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+       UNION ALL
+       SELECT v.son_hareket_id, v.id, v.malzeme_id, v.eski_emir_id, v.miktar, false, v.yeni_emir_id, y.uc, y.uc
+         FROM stok_artan_devri v CROSS JOIN LATERAL (SELECT ${UC('v.konum_id', 'v.parti_id', 'v.statu_id', 'v.kalite_durumu', 'NULL::int')} AS uc) y WHERE v.malzeme_id = ANY($1::int[])
+       UNION ALL
+       SELECT NULL, t.id, t.malzeme_id, t.uretim_emri_id, t.miktar, false, NULL,
+              ${UC('t.kaynak_konum_id', 't.parti_id', 't.statu_id', 't.kalite_durumu', 'p.uretim_emri_id')}, NULL
+         FROM stok_teslim t LEFT JOIN stok_parti p ON p.id = t.parti_id WHERE t.malzeme_id = ANY($1::int[]) AND t.durum = 'yolda' AND t.statu_id IS NOT NULL) a
+      WHERE a.kaynak IS NOT NULL OR a.hedef IS NOT NULL
+      ORDER BY a.sira NULLS LAST, a.devir`, [malzemeIdler]);
+
+// Kullanılabilir hâlli satırlar; malzeme verilmezse bütün malzemeler. serbest: yoldaki teslim düşülmüş. Yolda, fasonda, sevk kutusunda ve hurda alanında
+// duran parça verilemez.
+export interface ArtanSatirHam extends ArtanYeri { konumKod: string; konumTuru: string; lotNo: string | null; uretimLotuId: number | null; partiEmriId: number | null; serbest: string }
+export const halliSatirlar = (db: Db, malzemeIdler: readonly number[] | null): Promise<ArtanSatirHam[]> =>
+  db.sorgu(
+    `SELECT x.* FROM (
+       SELECT b.malzeme_id AS "malzemeId", b.konum_id AS "konumId", k.kod AS "konumKod", k.tur AS "konumTuru", b.parti_id::int AS "partiId", p.lot_no AS "lotNo", p.uretim_emri_id AS "partiEmriId",
+              (SELECT r.id FROM stok_refakat_partisi r WHERE r.id = p.refakat_partisi_id AND r.lot_no IS NOT NULL) AS "uretimLotuId",
+              b.statu_id AS "statuId", b.kalite_durumu AS "kaliteDurumu", b.ilk_giris, b.id,
+              (b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
+                                    AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id = b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
+         FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
+        WHERE b.statu_id IS NOT NULL AND b.kalite_durumu IN ('serbest', 'sartli') AND b.miktar > 0 AND ($1::int[] IS NULL OR b.malzeme_id = ANY($1::int[]))) x
+      WHERE x.serbest::numeric > 0 ORDER BY x."malzemeId", x."statuId", x.ilk_giris, x.id`, [malzemeIdler === null ? null : [...malzemeIdler]]);
+
+export interface DevirYeni extends ArtanYeri { miktar: string; eskiEmirId: number; yeniEmirId: number; geriAlinanId?: number; kisiId: number }
+export const artanDevriYaz = async (db: Db, d: DevirYeni): Promise<number> => (await db.tek<{ id: number }>(
+  `INSERT INTO stok_artan_devri (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, eski_emir_id, yeni_emir_id, son_hareket_id, geri_alinan_id, kisi_id)
+   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (SELECT max(id) FROM stok_hareketi WHERE malzeme_id = $1), $9, $10) RETURNING id`,
+  [d.malzemeId, d.konumId, d.partiId, d.statuId, d.kaliteDurumu, d.miktar, d.eskiEmirId, d.yeniEmirId, d.geriAlinanId ?? null, d.kisiId]))!.id;
+export interface DevirHam extends ArtanYeri {
+  id: number; konumKod: string; lotNo: string | null; miktar: string; eskiEmirId: number; yeniEmirId: number; kisiId: number; zaman: string; geriAlinanId: number | null; geriAlindi: boolean;
+}
+const DEVIR_SECIMI = `SELECT v.id, v.malzeme_id AS "malzemeId", v.konum_id AS "konumId", k.kod AS "konumKod", v.parti_id::int AS "partiId", p.lot_no AS "lotNo", v.statu_id AS "statuId",
+         v.kalite_durumu AS "kaliteDurumu", v.miktar::text AS miktar, v.eski_emir_id AS "eskiEmirId", v.yeni_emir_id AS "yeniEmirId", v.kisi_id AS "kisiId",
+         ${zamanMetni('v.zaman')} AS zaman, v.geri_alinan_id AS "geriAlinanId", EXISTS (SELECT 1 FROM stok_artan_devri g WHERE g.geri_alinan_id = v.id) AS "geriAlindi"
+    FROM stok_artan_devri v JOIN stok_konum k ON k.id = v.konum_id LEFT JOIN stok_parti p ON p.id = v.parti_id`;
+export const artanDevriBul = (db: Db, id: number): Promise<DevirHam | null> => db.tek(`${DEVIR_SECIMI} WHERE v.id = $1`, [id]);
+// Geri alınmamış devirler, en yenisi önce.
+export const sonArtanDevirleri = (db: Db, adet: number): Promise<DevirHam[]> => db.sorgu(
+  `${DEVIR_SECIMI} WHERE v.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_artan_devri g WHERE g.geri_alinan_id = v.id) ORDER BY v.id DESC LIMIT $1`, [adet]);
