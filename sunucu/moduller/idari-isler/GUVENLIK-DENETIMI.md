@@ -27,6 +27,8 @@ Periyodik kontroller (2. parça):
 | `POST /idari-isler/kontroller/ekle` | `idari-isler.kontrol-yaz` | tekrar korumalı; firma etkin; sıklık bütün; açan sunucudan | `IDR-12` | `ekleme reddi` (400, 403, kayıt sayısı değişmez) |
 | `POST .../:id/guncelle` | `idari-isler.kontrol-yaz` | kilit, etkin kalem, sürüm | `güncelleme` | `güncelleme` (409, 404) |
 | `POST .../:id/yapildi` | `idari-isler.kontrol-yaz` | kilit, etkin kalem, IDR-13, sürüm; kaydeden ve zaman sunucudan | `IDR-13 yapıldı`, `IDR-13 red` | `IDR-13 red` (400), `IDR-13 yapıldı` (409), `IDR-15` (422) |
+| `POST .../:id/kayitlar/:kayitId/rapor-ekle` | `idari-isler.kontrol-yaz` | kilit, sürüm, kayıt bu kalemin; dosyayı kişinin kendisi yüklemiş olmalı; PDF ya da resim, en çok 20 MB | `IDR-36 rapor`, `IDR-36 eski kayıt` | `IDR-36 rapor` (400, 403, 404, 409) |
+| `GET .../:id/kayitlar/:kayitId/raporlar/:ozet/dosya` | `idari-isler.oku` | yalnız bu kalemin bu kaydına bağlı dosya akar | `IDR-36 rapor` | `IDR-36 rapor` (403, 404) |
 | `POST .../:id/bitir` | `idari-isler.kontrol-yaz` | kilit, etkin kalem, sürüm | `IDR-15` | `IDR-15` (422) |
 
 Yemek sayısı (3. parça):

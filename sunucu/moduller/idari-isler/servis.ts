@@ -2,18 +2,20 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
+import type { IkiliCevap } from '#cekirdek/uc.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import {
-  ARAC_EN_COK, DEMIRBAS_EN_COK, GOREV_EN_COK, GOREV_KAPANAN_GUN, KONTROL_EN_COK, MASRAF_EN_COK, PANO_EN_COK, SON_YER_EN_COK, YEMEK_GECMIS_GUN,
+  ARAC_EN_COK, DEMIRBAS_EN_COK, GOREV_EN_COK, GOREV_KAPANAN_GUN, KONTROL_EN_COK, MASRAF_EN_COK, PANO_EN_COK, RAPOR_AZAMI_BAYT, RAPOR_TURLERI, SON_YER_EN_COK, YEMEK_GECMIS_GUN,
   type Arac, type AracEkleVerisi, type AracGorevi, type AracTalebiAcVerisi, type BugunCevabi,
   type Demirbas, type DemirbasEkleVerisi, type DemirbasGuncelleVerisi, type IadeVerisi, type Zimmet, type ZimmetleVerisi, type ZimmetlerimCevabi,
   type Masraf, type MasrafEkleVerisi, type MasraflarCevabi, type BugunIsi, type FirmaSecenekleriCevabi, type KisiSecenekleriCevabi, type Kontrol, type KontrolEkleVerisi,
   type KontrolGuncelleVerisi, type KontrolKaydi, type Talep, type TalepAcVerisi, type TalepPanosuCevabi, type TaleplerimSuzgeci,
-  type YapildiVerisi, type YemekBildirVerisi, type YemekGunuCevabi,
+  type YapildiCevabi, type YapildiVerisi, type YemekBildirVerisi, type YemekGunuCevabi,
 } from '#paylasilan/sozlesme/idari-isler.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
 import { bildirimGonder, kararMetni } from '../bildirim/disari.ts';
+import { dosyaTutamagi } from '../dosya/disari.ts';
 import { gununFazlaMesaisi, hesapsizCalisanlar, izinliKisiler, kisilerinDepartmanlari } from '../ik/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kisileriListele, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAra, firmaVarMi } from '../musteri-tedarikci/disari.ts';
@@ -21,9 +23,9 @@ import { basladigiGunTakvimleri, calismaTakvimleri, departmanIsGunleri, gununKis
 import {
   DEGER_GECERSIZ, DEMIRBAS_YOK, ZIMMET_BAGLI, ZIMMET_IADE_EDILMIS, ZIMMET_YOK, degerReddi, demirbasNo, elleDurumReddi, iadeReddi, iadeSonrasiDurum,
   zimmetlemeReddi,
-  ARAC_DOLU, ARAC_VERILEMEZ, ARAC_YOK, ATANAMAZ, BUGUN_GUN, FIRMA_YOK, GOREV_YOK, KISI_YOK, KONTROL_BITTI, KONTROL_YOK, MASRAF_IPTALLI, MASRAF_YOK,
+  ARAC_DOLU, ARAC_VERILEMEZ, ARAC_YOK, ATANAMAZ, BUGUN_GUN, FIRMA_YOK, GOREV_YOK, KAYIT_YOK, KISI_YOK, KONTROL_BITTI, KONTROL_YOK, MASRAF_IPTALLI, MASRAF_YOK,
   PLAKA_GECERSIZ, PLAKA_VAR,
-  TALEP_YOK, YAKIN_GUN, aracBelgeReddi, aracBugundeMi, aracUyarilari, aracVerilemezMi, bugunSirasi, cikisGunuReddi, cikisKmReddi, donusKmReddi, elleAracDurumReddi,
+  RAPOR_YOK, TALEP_YOK, YAKIN_GUN, YALNIZ_YASAL_SONUC, aracBelgeReddi, aracBugundeMi, aracUyarilari, aracVerilemezMi, bekleyenNeden, bugunSirasi, gecmisKontrolMu, cikisGunuReddi, cikisKmReddi, donusKmReddi, elleAracDurumReddi,
   gecisHedefi, gecisReddi,
   geriCekmeReddi, gorevGecisReddi, gorevTarihReddi, kmReddi, kontrolGrubu, masrafReddi, plakaBicimle, senden, yapildiSonucu,
   yemekBildirimReddi, kartinKisisi, yemekKadrosu, yemekSayisi, type GorevKomutu, type TalepKomutu, type YemekHesabi,
@@ -197,11 +199,17 @@ export async function menuSayaclari(db: Db, kullanici: Kullanici): Promise<Recor
   };
 }
 
+function bekleyenCevir(s: KontrolSatiri): Kontrol['bekleyen'] {
+  const neden = bekleyenNeden(s.bekleyen_sonuc, false);
+  if (s.bekleyen_kayit_id === null || s.bekleyen_yapilma === null || neden === null) return null;
+  return { kayitId: s.bekleyen_kayit_id, neden, belgeNo: s.bekleyen_belge_no, yapilma: s.bekleyen_yapilma };
+}
+
 async function kontrolCevir(db: Db, satirlar: KontrolSatiri[]): Promise<Kontrol[]> {
   const adlar = await firmaAdlari(db, satirlar.map((s) => s.firma_id).filter((f): f is number => f !== null));
   return satirlar.map((s) => ({
     id: s.id, ad: s.ad, tur: s.tur, siklikDeger: s.siklik_deger, siklikBirim: s.siklik_birim, sonrakiTarih: s.sonraki_tarih,
-    grup: kontrolGrubu(s.kalan_gun), kalanGun: s.kalan_gun, firmaId: s.firma_id, firmaAd: s.firma_id === null ? null : adlar.get(s.firma_id) ?? null,
+    grup: kontrolGrubu(s.kalan_gun), kalanGun: s.kalan_gun, bekleyen: bekleyenCevir(s), firmaId: s.firma_id, firmaAd: s.firma_id === null ? null : adlar.get(s.firma_id) ?? null,
     aciklama: s.aciklama, aktif: s.aktif, surum: s.surum,
   }));
 }
@@ -228,7 +236,7 @@ async function kontrolKilitle(db: Db, id: number): Promise<KontrolSatiri> {
   return mevcut;
 }
 
-const kontrolSurumlu = (db: Db, id: number, guncelle: () => Promise<{ id: number } | null>) =>
+const kontrolSurumlu = <T>(db: Db, id: number, guncelle: () => Promise<T | null>): Promise<T> =>
   surumluGuncelle({ guncelle, varMi: () => sorgular.kontrolVarMi(db, id), bulunamadiIletisi: KONTROL_YOK });
 
 export async function kontrolEkle(db: Db, kullanici: Kullanici, g: KontrolEkleVerisi): Promise<Kontrol> {
@@ -243,17 +251,48 @@ export async function kontrolGuncelle(db: Db, id: number, g: KontrolGuncelleVeri
   return kontrol(db, id);
 }
 
-// IDR-13: kayıt eklenir, sonraki tarih kayıttan ya da sıklıktan; firma boşsa kalemin firması yazılır.
-export async function yapildi(db: Db, kullanici: Kullanici, id: number, g: YapildiVerisi): Promise<Kontrol> {
+// Yasal kontrolün raporu ortak dosya deposunda, kontrol kaydına bağlı durur (IDR-36).
+const raporlar = dosyaTutamagi('idari-isler');
+const raporKaydi = (kayitId: number): string => `kontrol-kaydi:${kayitId}`;
+const raporBagla = (db: Db, kullanici: Kullanici, kayitId: number, r: { ozet: string; dosyaAdi: string }) => raporlar.dosyaBagla(
+  db, kullanici, { ozet: r.ozet, kayit: raporKaydi(kayitId), ad: r.dosyaAdi, belgeTuru: null }, { turler: RAPOR_TURLERI, azamiBayt: RAPOR_AZAMI_BAYT });
+
+// IDR-13: kayıt eklenir, sonraki tarih kayıttan ya da sıklıktan; firma boşsa kalemin firması yazılır. IDR-36: tamamlanmayan kayıt bekler,
+// daha yeni kontrolü olan kalemde eski kontrol yalnız geçmişe yazılır.
+export async function yapildi(db: Db, kullanici: Kullanici, id: number, g: YapildiVerisi): Promise<YapildiCevabi> {
   const mevcut = await kontrolKilitle(db, id);
   const sonuc = yapildiSonucu({ tur: mevcut.tur, siklikDeger: mevcut.siklik_deger, siklikBirim: mevcut.siklik_birim }, g, await sorgular.bugunTarihi(db));
   if ('ileti' in sonuc) throw dogrulama(sonuc.ileti, sonuc.alan);
   await firmaDenetle(db, g.firmaId, mevcut.firma_id);
-  await kontrolSurumlu(db, id, () => sorgular.yapildiYaz(db, id, g.surum, {
-    yapilma: g.yapilma, oncekiTarih: mevcut.sonraki_tarih, sonrakiTarih: sonuc.sonraki, belgeNo: g.belgeNo, not: g.not,
+  const gecmise = gecmisKontrolMu(mevcut.tur, g.yapilma, await sorgular.sonYapilma(db, id));
+  const bekler = bekleyenNeden(g.sonuc, g.rapor !== null) !== null;
+  const { kayitId } = await kontrolSurumlu(db, id, () => sorgular.yapildiYaz(db, id, g.surum, {
+    yapilma: g.yapilma, oncekiTarih: mevcut.sonraki_tarih, sonrakiTarih: sonuc.sonraki, sonuc: g.sonuc, belgeNo: g.belgeNo, not: g.not,
     miktar: g.miktar, birim: g.birim, firmaId: g.firmaId ?? mevcut.firma_id,
-  }, kullanici.id));
+  }, gecmise ? 'gecmise' : bekler ? 'bekler' : 'tamam', kullanici.id));
+  if (g.rapor !== null) await raporBagla(db, kullanici, kayitId, g.rapor);
+  return { kontrol: await kontrol(db, id), gecmise };
+}
+
+// IDR-36: uygun çıkan bekleyen kaydın raporu gelince kayıttaki tarih kaleme işlenir; öteki kayıtlarda rapor yalnız saklanır.
+export async function raporEkle(
+  db: Db, kullanici: Kullanici, id: number, kayitId: number, g: { surum: number; ozet: string; dosyaAdi: string },
+): Promise<Kontrol> {
+  const mevcut = await sorgular.kontrolKilitle(db, id);
+  if (mevcut === null) throw bulunamadi(KONTROL_YOK);
+  const kayit = await sorgular.kontrolKaydi(db, id, kayitId);
+  if (kayit === null) throw bulunamadi(KAYIT_YOK);
+  if (mevcut.tur !== 'yasal') throw dogrulama(YALNIZ_YASAL_SONUC, 'ozet');
+  const tamamlandi = mevcut.bekleyen_kayit_id === kayitId && bekleyenNeden(kayit.sonuc, true) === null;
+  await kontrolSurumlu(db, id, () => sorgular.raporIslendi(db, id, g.surum, tamamlandi ? kayit.sonraki_tarih : null));
+  await raporBagla(db, kullanici, kayitId, g);
   return kontrol(db, id);
+}
+
+export async function raporDosyasi(db: Db, id: number, kayitId: number, ozet: string): Promise<IkiliCevap> {
+  const dosya = (await sorgular.kontrolKaydi(db, id, kayitId)) === null ? null : await raporlar.dosyaAkisi(db, raporKaydi(kayitId), ozet);
+  if (dosya === null) throw bulunamadi(RAPOR_YOK);
+  return dosya;
 }
 
 export async function bitir(db: Db, kullanici: Kullanici, id: number, surum: number, neden: string | null): Promise<Kontrol> {
@@ -278,8 +317,14 @@ export async function kontrolKayitlari(db: Db, id: number): Promise<KontrolKaydi
   const satirlar = await sorgular.kontrolKayitlari(db, id, KAYIT_EN_COK);
   const firmalar = await firmaAdlari(db, satirlar.map((s) => s.firma_id).filter((f): f is number => f !== null));
   const kisiler = await kisiAdlari(db, satirlar.map((s) => s.kaydeden_kisi_id));
+  const raporlu = await raporlar.bagSayilari(db, satirlar.map((s) => raporKaydi(s.id)));
+  const ekler = new Map<number, { ozet: string; ad: string }[]>();
+  for (const s of satirlar) {
+    if (raporlu.has(raporKaydi(s.id))) ekler.set(s.id, (await raporlar.bagliDosyalar(db, raporKaydi(s.id))).map((d) => ({ ozet: d.ozet, ad: d.ad })));
+  }
   return satirlar.map((s) => ({
-    id: s.id, yapilma: s.yapilma, oncekiTarih: s.onceki_tarih, sonrakiTarih: s.sonraki_tarih, belgeNo: s.belge_no, not: s.not_metni,
+    id: s.id, yapilma: s.yapilma, oncekiTarih: s.onceki_tarih, sonrakiTarih: s.sonraki_tarih, sonuc: s.sonuc,
+    raporlar: ekler.get(s.id) ?? [], belgeNo: s.belge_no, not: s.not_metni,
     miktar: s.miktar, birim: s.birim, firmaAd: s.firma_id === null ? null : firmalar.get(s.firma_id) ?? null,
     kaydedenAd: kisiler.get(s.kaydeden_kisi_id) ?? null, kayit: s.kayit,
   }));
