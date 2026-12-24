@@ -98,6 +98,8 @@ describe('PFMEA kuralları (saf)', () => {
     assert.equal(zincirOgeReddi([{ operasyonId: 2, opNo: 10, nedenIsOgesiSira: 1 }], [oge])?.alan, 'satirlar');
     assert.equal(zincirOgeReddi([{ operasyonId: null, opNo: 10, nedenIsOgesiSira: 1 }], [oge])?.alan, 'satirlar', 'belirsiz zincir bilinen öğeye bağlanmaz');
     assert.equal(zincirOgeReddi([{ operasyonId: null, opNo: 10, nedenIsOgesiSira: 1 }], [{ ...oge, operasyonId: null }]), null);
+    assert.equal(zincirOgeReddi([{ operasyonId: 2, opNo: null, nedenIsOgesiSira: 1 }], [oge])?.alan, 'satirlar', 'numarası boş gelen kimlik de denetlenir');
+    assert.equal(pfmeaYapiReddi([oge], [], new Set(), [{ operasyonId: 2, opNo: null, nedenIsOgesiSira: 1 }])?.alan, 'isOgeleri');
     const kayitli = [{ no: 1, operasyonId: null, opNo: 10 }, { no: 2, operasyonId: 5, opNo: 20 }];
     const red = (x: { no: number | null; operasyonId: number | null; opNo: number | null }) => operasyonBagiReddi([x], kayitli, new Set([5]), 'satirlar')?.alan ?? null;
     assert.deepEqual([
@@ -738,6 +740,7 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await tasi('proses', { surum: kalkan.surum - 1 })).durum, 409);
     assert.equal((await tasi('proses', { hedefOperasyonId: ara.operasyonId })).durum, 400, 'hedef yürürlükteki rotada olmalı');
     assert.equal((await tasi('proses', { kaynak: { operasyonId: null, opNo: 10 } })).durum, 400, 'belirsiz kayıt yok');
+    assert.match(JSON.stringify((await tasi('proses', { kaynak: { operasyonId: komsu.operasyonId, opNo: komsu.opNo } })).govde), /Kaynak operasyon yürürlükteki rotada/);
     assert.equal((await oku('proses')).pfmea!.surum, kalkan.surum, 'reddedilen taşıma sürümü artırmaz');
     assert.equal((await tasi('proses')).durum, 200);
     const t = (await oku('proses')).pfmea!;

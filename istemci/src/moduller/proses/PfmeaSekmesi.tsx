@@ -61,7 +61,7 @@ export function pfmeaCsv(veri: PfmeaCevabi, parca: ProsesParcaCevabi, satirlar: 
     const op = adimlar.find((a) => a.anahtar === opAnahtari(s));
     const oge = veri.pfmea?.isOgeleri.find((o) => o.sira === s.nedenIsOgesiSira);
     // Rotadan kalkanın eski numarası bugün başka operasyonda olabilir.
-    return [s.sira, op?.durum === 'kalkan' ? null : s.opNo, op === undefined ? null : op.durum === 'kalkan' ? `${op.ad} (rotada yok)` : op.ad, op?.fason === true ? 'Evet' : null, oge === undefined ? null : `${IS_OGESI_TURU[oge.tur]} · ${oge.ad}`, s.islev, s.hataTuru,
+    return [s.sira, op?.durum === 'kalkan' ? null : s.opNo, op === undefined ? null : op.durum === 'kalkan' ? `${op.ad} (rotadan kalktı)` : op.ad, op?.fason === true ? 'Evet' : null, oge === undefined ? null : `${IS_OGESI_TURU[oge.tur]} · ${oge.ad}`, s.islev, s.hataTuru,
       s.etki, s.siddet, s.neden, s.olasilik, s.onleme, s.tespit, s.tespitPuani, s.oncelik === null ? null : AP[s.oncelik].metin, s.balonNo, b?.sinif ?? null,
       aksiyonMetni(s), s.sonraSiddet, s.sonraOlasilik, s.sonraTespit, s.sonraOncelik === null ? null : AP[s.sonraOncelik].metin, s.gerekce];
   }));
