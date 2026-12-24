@@ -441,6 +441,117 @@ describe('takimhane (gerçek PostgreSQL)', () => {
   const giris = (kim: string, kartKimlik: number, konumKimligi: number, adet: number) =>
     istek<Giris>(kim, 'POST', '/takimhane/giris', { kartKimlik, konumKimligi, adet, istekKimligi: randomUUID() });
 
+  describe('4958: emir yalnız kendi tezgâhındaki ve gerçekten rafta duran takımı sayar', () => {
+    type Satir = { cep: string; durum: string; eksik: number; gozler: { kod: string; adet: number }[]; baskaYerde: { yer: string; adet: number }[] };
+    type Liste = { hazir: boolean; satirlar: Satir[]; hazirlik: { teslimEdildi: string | null; surum: number } | null };
+    let baskaIstasyon = 0;
+    const emirAc = async (istasyon: number, satirlar: [cep: string, kart: number, adet: number][]): Promise<number> => {
+      const e = (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('P-ORN-4958', 'Deneme parça', 5, $1, $2) RETURNING id", [istasyon, kisiler.get('depo')]))!.id;
+      const y = await istek('depo', 'POST', `/takimhane/emirler/${String(e)}/takimlar`, { satirlar: satirlar.map(([cep, kartKimlik, adet]) => ({ cep, kartKimlik, adet })) });
+      assert.equal(y.durum, 200, JSON.stringify(y.govde));
+      return e;
+    };
+    const oku = async (e: number): Promise<Liste> => (await istek<Liste>('depo', 'GET', `/takimhane/emirler/${String(e)}/takimlar`)).govde;
+    const ozet = async (e: number) => (await oku(e)).satirlar.map((x) => [x.cep, x.durum, x.eksik, x.gozler.reduce((t, g) => t + g.adet, 0)]);
+    const hazirla = (e: number) => istek<Liste>('depo', 'POST', `/takimhane/emirler/${String(e)}/hazirla`, {});
+    const gonder = (e: number, surum: number) => istek<Liste>('depo', 'POST', `/takimhane/emirler/${String(e)}/tezgaha-gonder`, { surum, istekKimligi: randomUUID() });
+    const yoldakiler = (k: number) => o().vt.sorgu<{ id: number; surum: number }>("SELECT id, surum FROM stok_teslim WHERE malzeme_id = $1 AND durum = 'yolda' ORDER BY id", [k]);
+
+    before(async () => {
+      baskaIstasyon = (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) SELECT 'TKM-IST2', 'Deneme tezgâhı 2', is_merkezi_id, true FROM istasyon WHERE id = $1 RETURNING id", [istasyonId]))!.id;
+      await o().sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur, ad, istasyon_id) SELECT depo_id, 'IST-TKM2', 'istasyon', 'Deneme tezgâhı 2', $1 FROM stok_konum WHERE istasyon_id = $2", [baskaIstasyon, istasyonId]);
+    });
+
+    test('başka istasyonda duran takım bu emre eksiktir ve yeri yazılır; o istasyonun emrinde tezgâhtadır', async () => {
+      const k = await kart();
+      await rafaKoy(k, '1');
+      const t = await cikis(k, 1, { kisiId: null, istasyonId: baskaIstasyon });
+      assert.equal((await teslimAl('kisi-a', t, '1')).durum, 200);
+      const bu = await emirAc(istasyonId, [['T1', k, 1]]);
+      const oteki = await emirAc(baskaIstasyon, [['T1', k, 1]]);
+      const l = await oku(bu);
+      assert.equal(l.hazir, false);
+      assert.deepEqual(l.satirlar.map((x) => [x.durum, x.eksik, x.baskaYerde.map((b) => b.adet)]), [['eksik', 1, [1]]]);
+      assert.match(l.satirlar[0]!.baskaYerde[0]!.yer, /Deneme tezgâhı 2/);
+      assert.equal((await hazirla(bu)).durum, 400);
+      assert.deepEqual(await ozet(oteki), [['T1', 'tezgahta', 0, 0]]);
+      assert.deepEqual((await oku(oteki)).satirlar[0]!.baskaYerde, []);
+      // Hepsi tezgâhtaysa toplanacak bir şey yoktur; boş hazırlık açılmaz.
+      assert.equal((await hazirla(oteki)).durum, 400);
+      assert.equal((await oku(oteki)).hazirlik, null);
+    });
+
+    test('verilip alınmamış takım rafta görünmez: kendi istasyonuna yolda, başka emre eksik; alınınca tezgâhta, iptal edilince yine rafta', async () => {
+      const k = await kart();
+      await rafaKoy(k, '1');
+      const bu = await emirAc(istasyonId, [['T1', k, 1]]);
+      const oteki = await emirAc(baskaIstasyon, [['T1', k, 1]]);
+      assert.deepEqual(await ozet(bu), [['T1', 'rafta', 0, 1]]);
+      const ilk = await cikis(k, 1, { kisiId: null, istasyonId });
+      assert.equal(await bakiye(k, rafKonumu), 1, 'alınana dek bakiye rafta kalır');
+      assert.deepEqual(await ozet(bu), [['T1', 'yolda', 0, 0]]);
+      assert.deepEqual(await ozet(oteki), [['T1', 'eksik', 1, 0]]);
+      assert.equal((await istek('depo', 'POST', `/stok/teslimler/${String(ilk.id)}/iptal-et`, { surum: ilk.surum })).durum, 200);
+      assert.deepEqual(await ozet(oteki), [['T1', 'rafta', 0, 1]]);
+      const ikinci = await cikis(k, 1, { kisiId: null, istasyonId });
+      assert.equal((await teslimAl('kisi-a', ikinci, '1')).durum, 200);
+      assert.deepEqual(await ozet(bu), [['T1', 'tezgahta', 0, 0]]);
+      assert.deepEqual(await ozet(oteki), [['T1', 'eksik', 1, 0]]);
+    });
+
+    test('tezgâhtaki tek takım iki cebe birden sayılmaz; bir kısmı tezgâhtaysa yalnız kalanı gönderilir', async () => {
+      const k = await kart();
+      await rafaKoy(k, '1');
+      assert.equal((await teslimAl('kisi-a', await cikis(k, 1, { kisiId: null, istasyonId }), '1')).durum, 200);
+      const ikiCep = await emirAc(istasyonId, [['T1', k, 1], ['T2', k, 1]]);
+      assert.deepEqual(await ozet(ikiCep), [['T1', 'tezgahta', 0, 0], ['T2', 'eksik', 1, 0]]);
+      await rafaKoy(k, '5');
+      const kismi = await emirAc(istasyonId, [['T1', k, 3]]);
+      assert.deepEqual(await ozet(kismi), [['T1', 'rafta', 0, 2]]);
+      const h = await hazirla(kismi);
+      assert.equal(h.durum, 200, JSON.stringify(h.govde));
+      assert.equal((await gonder(kismi, h.govde.hazirlik!.surum)).durum, 200);
+      assert.equal((await o().vt.tek<{ m: number }>("SELECT sum(miktar)::int AS m FROM stok_teslim WHERE uretim_emri_id = $1", [kismi]))!.m, 2);
+    });
+
+    test('gönderilen çıkış iptal edilince set yeniden hazırlanıp gönderilir; başka emir için yolda olan takım bu emre sayılmaz', async () => {
+      const k = await kart();
+      await rafaKoy(k, '1');
+      const e = await emirAc(istasyonId, [['T1', k, 1]]);
+      const h = await hazirla(e);
+      const g = await gonder(e, h.govde.hazirlik!.surum);
+      assert.equal(g.durum, 200, JSON.stringify(g.govde));
+      assert.deepEqual(await ozet(e), [['T1', 'yolda', 0, 0]]);
+      assert.equal((await hazirla(e)).durum, 400, 'hepsi yoldayken yeni tur açılmaz');
+      const komsu = await emirAc(istasyonId, [['T1', k, 1]]);
+      assert.deepEqual(await ozet(komsu), [['T1', 'eksik', 1, 0]], 'aynı istasyondaki öteki emir');
+      const [t] = await yoldakiler(k);
+      assert.equal((await istek('depo', 'POST', `/stok/teslimler/${String(t!.id)}/iptal-et`, { surum: t!.surum })).durum, 200);
+      const h2 = await hazirla(e);
+      assert.equal(h2.durum, 200, JSON.stringify(h2.govde));
+      assert.equal(h2.govde.hazirlik!.teslimEdildi, null);
+      assert.equal((await hazirla(e)).durum, 409);
+      assert.equal((await gonder(e, g.govde.hazirlik!.surum)).durum, 409, 'ilk turun sürümü geçmez');
+      assert.equal((await gonder(e, h2.govde.hazirlik!.surum)).durum, 200);
+      assert.equal((await yoldakiler(k)).length, 1);
+    });
+
+    test('raftaki tek takım için iki emir aynı anda gönderilirse yalnız biri gider', async () => {
+      const k = await kart();
+      await rafaKoy(k, '1');
+      const emirler = [await emirAc(istasyonId, [['T1', k, 1]]), await emirAc(baskaIstasyon, [['T1', k, 1]])];
+      const surumler: number[] = [];
+      for (const e of emirler) { const h = await hazirla(e); assert.equal(h.durum, 200, JSON.stringify(h.govde)); surumler.push(h.govde.hazirlik!.surum); }
+      const sonuc = await Promise.all(emirler.map((e, i) => gonder(e, surumler[i]!)));
+      assert.deepEqual(sonuc.map((x) => x.durum).sort((a, b) => a - b), [200, 400], JSON.stringify(sonuc.map((x) => x.govde)));
+      assert.equal((await yoldakiler(k)).length, 1);
+      const kaybeden = emirler[sonuc.findIndex((x) => x.durum === 400)]!;
+      assert.equal((await oku(kaybeden)).hazirlik?.teslimEdildi, null, 'gidemeyen emir gönderildi görünmez');
+    });
+  });
+
   test('3762: kütüphaneye bağlı kart TKM kodu olmadan da takım listesindedir; gözleri ve kütüphane kimliği gelir', async () => {
     const k = await bagliKart('ORN_tm_10');
     const goz = await bosGoz('ORN-TH-L1');

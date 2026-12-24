@@ -101,15 +101,22 @@ describe('takimhane kuralları (saf)', () => {
 
   describe('Hazırla toplama planı (4090-5)', () => {
     const gozler = new Map([[1, [{ konumId: 10, kod: 'ORN-A', adet: 4 }, { konumId: 11, kod: 'ORN-B', adet: 1 }]], [2, [{ konumId: 12, kod: 'ORN-C', adet: 1 }]]]);
-    test('en dolu gözden başlar; aynı kart ikinci cepte kalandan alır; tezgâhtaki satır toplanmaz; yetmeyen eksik', () => {
+    test('en dolu gözden başlar; aynı kart ikinci cepte kalandan alır; tezgâhtaki adet toplanmaz; yetmeyen eksik', () => {
       const p = toplamaPlani([
-        { kartNo: 1, adet: 3, tezgahta: false }, { kartNo: 1, adet: 2, tezgahta: false }, { kartNo: 2, adet: 1, tezgahta: true }, { kartNo: 2, adet: 2, tezgahta: false },
-      ], gozler);
-      assert.deepEqual(p.map((x) => [x.gozler.map((g) => `${g.kod}:${String(g.adet)}`), x.eksik]), [
-        [['ORN-A:3'], 0], [['ORN-A:1', 'ORN-B:1'], 0], [[], 0], [['ORN-C:1'], 1],
+        { kartNo: 1, adet: 3 }, { kartNo: 1, adet: 2 }, { kartNo: 2, adet: 1 }, { kartNo: 2, adet: 2 },
+      ], gozler, new Map([[2, { tezgahta: 1, yolda: 0 }]]));
+      assert.deepEqual(p.map((x) => [x.gozler.map((g) => `${g.kod}:${String(g.adet)}`), x.eksik, x.durum]), [
+        [['ORN-A:3'], 0, 'rafta'], [['ORN-A:1', 'ORN-B:1'], 0, 'rafta'], [[], 0, 'tezgahta'], [['ORN-C:1'], 1, 'eksik'],
       ]);
       assert.equal(gozler.get(1)![0]!.adet, 4, 'girdi değişmez');
-      assert.deepEqual(toplamaPlani([{ kartNo: 3, adet: 1, tezgahta: false }], gozler), [{ gozler: [], eksik: 1 }]);
+      assert.deepEqual(toplamaPlani([{ kartNo: 3, adet: 1 }], gozler, new Map()), [{ gozler: [], eksik: 1, durum: 'eksik' }]);
+    });
+    test('4958: tezgâhtaki tek takım iki cebe yetmez; bir kısmı tezgâhta ya da yoldaysa yalnız kalanı toplanır', () => {
+      const istasyonda = new Map([[1, { tezgahta: 1, yolda: 1 }]]);
+      const p = toplamaPlani([{ kartNo: 1, adet: 1 }, { kartNo: 1, adet: 1 }, { kartNo: 1, adet: 1 }], gozler, istasyonda);
+      assert.deepEqual(p.map((x) => [x.durum, x.gozler.reduce((t, g) => t + g.adet, 0)]), [['tezgahta', 0], ['yolda', 0], ['rafta', 1]]);
+      assert.deepEqual(toplamaPlani([{ kartNo: 1, adet: 4 }], gozler, istasyonda), [{ gozler: [{ konumId: 10, kod: 'ORN-A', adet: 2 }], eksik: 0, durum: 'rafta' }]);
+      assert.deepEqual(istasyonda.get(1), { tezgahta: 1, yolda: 1 }, 'girdi değişmez');
     });
     test('gönderim aynı kart ve gözü tek kalemde toplar', () => {
       assert.deepEqual(gonderimKalemleri([

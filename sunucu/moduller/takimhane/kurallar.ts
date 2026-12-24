@@ -120,15 +120,23 @@ export function konumdakiEmirler(olaylar: readonly { emirId: number | null; adet
 }
 
 // 4090-5 Hazırla: emrin takım listesi raftan hangi gözden kaç adet toplanır. Gözler kart başına en doludan boşa sıralı gelir; aynı kart
-// iki cepte geçerse ikinci satır ilkinin aldığından kalanı alır. Tezgâhta duran satır toplanmaz. Yetmeyen adet eksik olarak döner.
+// iki cepte geçerse ikinci satır ilkinin aldığından kalanı alır. Önce emrin istasyonunda duran, sonra o istasyona verilip henüz alınmamış
+// adet sayılır; yalnız kalanı raftan toplanır. Yetmeyen adet eksik olarak döner.
 export interface ToplamaGozu { konumId: number; kod: string; adet: number }
-export interface ToplamaIstegi { kartNo: number; adet: number; tezgahta: boolean }
-export interface ToplamaSonucu { gozler: ToplamaGozu[]; eksik: number }
-export function toplamaPlani(satirlar: readonly ToplamaIstegi[], gozler: ReadonlyMap<number, readonly ToplamaGozu[]>): ToplamaSonucu[] {
+export interface ToplamaIstegi { kartNo: number; adet: number }
+export interface IstasyondakiAdet { tezgahta: number; yolda: number }
+export interface ToplamaSonucu { gozler: ToplamaGozu[]; eksik: number; durum: 'rafta' | 'yolda' | 'tezgahta' | 'eksik' }
+export function toplamaPlani(
+  satirlar: readonly ToplamaIstegi[], gozler: ReadonlyMap<number, readonly ToplamaGozu[]>, istasyonda: ReadonlyMap<number, IstasyondakiAdet>,
+): ToplamaSonucu[] {
   const kalan = new Map([...gozler].map(([kart, l]) => [kart, l.map((g) => ({ ...g }))]));
+  const buradaki = new Map([...istasyonda].map(([kart, x]) => [kart, { ...x }]));
   return satirlar.map((s) => {
-    if (s.tezgahta) return { gozler: [], eksik: 0 };
-    let istenen = s.adet;
+    const b = buradaki.get(s.kartNo) ?? { tezgahta: 0, yolda: 0 };
+    const tezgahtan = Math.min(s.adet, b.tezgahta), yoldan = Math.min(s.adet - tezgahtan, b.yolda);
+    b.tezgahta -= tezgahtan;
+    b.yolda -= yoldan;
+    let istenen = s.adet - tezgahtan - yoldan;
     const secim: ToplamaGozu[] = [];
     for (const g of kalan.get(s.kartNo) ?? []) {
       if (istenen === 0) break;
@@ -138,7 +146,8 @@ export function toplamaPlani(satirlar: readonly ToplamaIstegi[], gozler: Readonl
       g.adet -= al;
       istenen -= al;
     }
-    return { gozler: secim, eksik: istenen };
+    const durum = istenen > 0 ? 'eksik' : secim.length > 0 ? 'rafta' : yoldan > 0 ? 'yolda' : 'tezgahta';
+    return { gozler: secim, eksik: istenen, durum };
   });
 }
 

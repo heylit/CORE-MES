@@ -28,6 +28,35 @@ export const kullanilabilirRafAdetleri = (db: Db, malzemeIdler: readonly number[
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
       WHERE b.malzeme_id = ANY($1::int[]) AND k.tur = 'raf_gozu' AND b.miktar > 0 AND ${SERBEST_BAKIYE_SQL('b', 'k')} GROUP BY b.malzeme_id`, [[...malzemeIdler]]);
 
+// Emir için toplanabilecek raf adedi, göz göz (en doludan). Takım çıkışı yalnız statüsüz serbest kaliteden yapılır; ondan, o
+// gözden verilip henüz alınmamış adet düşülür (alan almadan bakiye rafta kalır; ikinci emre hazır sayılmasın).
+export const toplanabilirGozler = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; konumId: number; kod: string; miktar: string }[]> =>
+  malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `WITH raf AS (
+       SELECT b.malzeme_id, b.konum_id, sum(b.miktar) AS miktar FROM stok_bakiye b
+        WHERE b.malzeme_id = ANY($1::int[]) AND b.miktar > 0 AND b.statu_id IS NULL AND b.kalite_durumu = 'serbest' GROUP BY b.malzeme_id, b.konum_id),
+     yolda AS (
+       SELECT t.malzeme_id, t.kaynak_konum_id AS konum_id, sum(t.miktar) AS miktar FROM stok_teslim t
+        WHERE t.malzeme_id = ANY($1::int[]) AND t.durum = 'yolda' AND t.statu_id IS NULL AND t.kalite_durumu = 'serbest'
+        GROUP BY t.malzeme_id, t.kaynak_konum_id)
+     SELECT raf.malzeme_id AS "malzemeId", k.id AS "konumId", k.kod, (raf.miktar - coalesce(yolda.miktar, 0))::text AS miktar
+       FROM raf JOIN stok_konum k ON k.id = raf.konum_id AND k.tur = 'raf_gozu' AND k.aktif
+       LEFT JOIN yolda ON yolda.malzeme_id = raf.malzeme_id AND yolda.konum_id = raf.konum_id
+      WHERE raf.miktar > coalesce(yolda.miktar, 0) ORDER BY raf.malzeme_id, raf.miktar - coalesce(yolda.miktar, 0) DESC, k.kod`, [[...malzemeIdler]]);
+
+// Bir istasyonda duran (tezgahta) ve o istasyona verilip henüz alınmamış (yolda) takım adedi. Başka emir için yolda olan sayılmaz:
+// o takım o emrindir, bu emre de hazır denirse ikinci takım hiç gönderilmez.
+export const istasyondakiTakimlar = (db: Db, malzemeIdler: readonly number[], istasyonId: number, emirId: number): Promise<{ malzemeId: number; tezgahta: string; yolda: string }[]> =>
+  malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT x.malzeme_id AS "malzemeId", sum(x.tezgahta)::text AS tezgahta, sum(x.yolda)::text AS yolda
+       FROM (SELECT b.malzeme_id, b.miktar AS tezgahta, 0 AS yolda FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+              WHERE b.malzeme_id = ANY($1::int[]) AND k.tur = 'istasyon' AND k.istasyon_id = $2 AND b.miktar > 0 AND ${SERBEST_BAKIYE_SQL('b', 'k')}
+             UNION ALL
+             SELECT t.malzeme_id, 0, t.miktar FROM stok_teslim t JOIN stok_konum k ON k.id = t.hedef_konum_id
+              WHERE t.malzeme_id = ANY($1::int[]) AND k.tur = 'istasyon' AND k.istasyon_id = $2 AND t.durum = 'yolda'
+                AND (t.uretim_emri_id IS NULL OR t.uretim_emri_id = $3)) x
+      GROUP BY x.malzeme_id`, [[...malzemeIdler], istasyonId, emirId]);
+
 export interface AlandakiTakim { malzemeId: number; konumId: number; konumTur: string; konumAd: string | null; kisiId: number | null; istasyonId: number | null; miktar: string; gelis: string | null }
 // Kişide ve istasyonda duran takım bakiyesi (teslimdekiler).
 export const alandakiTakimlar = (db: Db, malzemeIdler: readonly number[]): Promise<AlandakiTakim[]> =>
