@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { KUYRUK_BITTI_OLAYI, SAYIM_YENIDEN_YAZILDI_OLAYI, tmiBitti } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { kayitIlgili, seyrelt } from '../../../../../../arkon/web/src/data/log-tepki.ts';
 import type { ArkonDeposu } from '../veri/depo.ts';
@@ -71,7 +71,9 @@ export interface EsCihazGirdisi {
   uygula: (paket: string, r: Result | null, p: Pkg | null, iz: string) => boolean;
 }
 
-export function useEsCihaz(girdi: EsCihazGirdisi): void {
+// Dönen işlev işi sunucudan yeniden okutur: sunucunun kendisinin değiştirdiği sayı bildirim beklenmeden ekrana gelir.
+export function useEsCihaz(girdi: EsCihazGirdisi): (paket: string) => void {
+  const okut = useRef<(paket: string) => void>(() => undefined);
   const g = useRef(girdi);
   g.current = girdi;
   const { depo, istasyon, kapali } = girdi;
@@ -104,12 +106,14 @@ export function useEsCihaz(girdi: EsCihazGirdisi): void {
       if (kirli.size > 0) kur(ES_CIHAZ_TEKRAR_MS);
     };
     const isaretle = (id: string | null) => { if (id !== null) { kirli.add(id); kur(ES_CIHAZ_BEKLEME_MS); } };
+    okut.current = isaretle;
     const birakLog = depo.Log.on((tur, satir) => { if (uzakKayitMi(tur, satir as Record<string, unknown> | null, istasyon)) isaretle(g.current.etkin()); });
     const birakBus = depo.Bus.on((m) => isaretle(sonucIletisiIsi(m as Record<string, unknown>, g.current.paketler())));
     const kuyrukBitti = () => { for (const id of g.current.kuyruktanAcilanlar()) isaretle(id); };
     window.addEventListener(KUYRUK_BITTI_OLAYI, kuyrukBitti);
-    return () => { bitti = true; birakLog(); birakBus(); window.removeEventListener(KUYRUK_BITTI_OLAYI, kuyrukBitti); if (bekleyen !== null) clearTimeout(bekleyen); };
+    return () => { bitti = true; okut.current = () => undefined; birakLog(); birakBus(); window.removeEventListener(KUYRUK_BITTI_OLAYI, kuyrukBitti); if (bekleyen !== null) clearTimeout(bekleyen); };
   }, [depo, istasyon, kapali]);
+  return useCallback((paket: string) => { okut.current(paket); }, []);
 }
 
 export const STOK_YENILEME_MS = 500;

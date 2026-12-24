@@ -2375,6 +2375,81 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual([(await sonucBelgesi(p1))?.['state'], (await sonucBelgesi(p2))?.['state']], ['paused', 'done']);
   });
 
+  // 4870: sayılmış parça hatalıya ayrılınca CORE'un sağlamı, terminalin sayım defteri, sonuç belgesi ve parça sınırı birlikte düşer.
+  const sayilmisiAyir = (emirId: number, ek: Record<string, unknown>) =>
+    istek(yonetici, 'POST', `/uretim-emirleri/${emirId}/hatali`, { hurdaNedeniKodu: hurdaKodu, aciklama: null, saglamdan: true, ...ek });
+  const defter = async (k: string) => (await ortam!.sahip.tek<{ adet: number }>(PARCA_SAGLAMI_SQL, [k, null]))?.adet;
+  const coreSaglami = async (ie: number) =>
+    (await ortam!.sahip.tek<{ n: number }>("SELECT coalesce(sum(adet), 0)::int AS n FROM uretim_sayimi WHERE is_emri_id = $1 AND tur = 'saglam'", [ie]))?.n;
+
+  test('4870: sayılmış parça ayrılınca defter ve sonuç belgesi de düşer, düşme CORE\'a ikinci kez yansımaz; sayılmamış parçada ikisi de değişmez', async () => {
+    const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
+    const [ie1] = await isEmriIdleri(r.emirId);
+    const k = ieKimligi(ie1!);
+    await yayinla(k);
+    assert.equal((await ekle(operator, 'events', { cid: cid(), pkgId: k, machine: r.ilk, state: 'running' })).durum, 200);
+    assert.equal((await ekle(operator, 'counts', { cid: cid(), pkgId: k, machine: r.ilk, kind: 'good', delta: 5 })).durum, 200);
+    await sonucYaz(k, { state: 'running', good: 5, scrap: 0, meas: { 1: { v: 20.3, ok: false } } });
+    const onceBelge = await sonucBelgesi(k);
+    const c = await sayilmisiAyir(r.emirId, { isEmriId: ie1, adet: 1 });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([await coreSaglami(ie1!), await defter(k)], [4, 4]);
+    const { meas: _olcum, ...onceki } = onceBelge!, { meas, ...sonra } = (await sonucBelgesi(k))!;
+    assert.deepEqual(sonra, { ...onceki, good: 4 });
+    assert.deepEqual(meas, onceBelge!['meas'], 'ölçümler olduğu gibi kalır');
+    const satir = await ortam!.sahip.tek<{ makine: string; kisi: number; yansima: number }>(
+      `SELECT k.makine, k.kisi_id AS kisi, (SELECT count(*)::int FROM arkon_tmi_yansima y WHERE y.kayit_id = k.id) AS yansima
+         FROM arkon_kayit k WHERE k.tur = 'counts' AND k.paket_id = $1 AND k.cid LIKE 'hatali-%'`, [k]);
+    assert.deepEqual(satir, { makine: r.ilk, kisi: yoneticiId, yansima: 0 });
+    assert.equal((await istek(yonetici, 'POST', `/uretim-emirleri/${r.emirId}/hatali`, { isEmriId: ie1, hurdaNedeniKodu: hurdaKodu, adet: 1, aciklama: null })).durum, 200);
+    assert.deepEqual([await coreSaglami(ie1!), await defter(k), (await sonucBelgesi(k))?.['good']], [4, 4, 4]);
+    assert.equal((await sayilmisiAyir(r.emirId, { isEmriId: ie1, adet: 5 })).durum, 400, 'sayılandan fazla');
+    assert.deepEqual([await coreSaglami(ie1!), await defter(k), (await sonucBelgesi(k))?.['good']], [4, 4, 4]);
+    // Sonucu henüz yazılmamış işte, emrin eski paketinde belge kalmışsa da düşme sayımın yapıldığı defterdedir.
+    const emirPaketi = `tmi-ue-${String(r.emirId)}`;
+    await ortam!.sahip.sorgu("UPDATE arkon_belge SET kimlik = $2 WHERE depo = 'results' AND kimlik = $1", [k, emirPaketi]);
+    assert.equal((await sayilmisiAyir(r.emirId, { isEmriId: ie1, adet: 1 })).durum, 200);
+    assert.deepEqual([await coreSaglami(ie1!), await defter(k), (await sonucBelgesi(emirPaketi))?.['good']], [3, 3, 4]);
+  });
+
+  test('4870: elle girilen adet sayım defterinde yoktur; ondan ayrılan defteri eksiye düşürmez', async () => {
+    const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
+    const [ie1] = await isEmriIdleri(r.emirId);
+    const k = ieKimligi(ie1!);
+    await yayinla(k);
+    assert.equal((await ekle(operator, 'events', { cid: cid(), pkgId: k, machine: r.ilk, state: 'running' })).durum, 200);
+    assert.equal((await ekle(operator, 'counts', { cid: cid(), pkgId: k, machine: r.ilk, kind: 'good', delta: 2 })).durum, 200);
+    await ortam!.sahip.sorgu("INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, is_emri_id) SELECT emir_id, kisi_id, istasyon_id, tur, 3, false, is_emri_id FROM uretim_sayimi WHERE is_emri_id = $1 AND tur = 'saglam'", [ie1]);
+    assert.deepEqual([await coreSaglami(ie1!), await defter(k)], [5, 2]);
+    assert.equal((await sayilmisiAyir(r.emirId, { isEmriId: ie1, adet: 4 })).durum, 200);
+    assert.deepEqual([await coreSaglami(ie1!), await defter(k)], [1, 0]);
+  });
+
+  test('4870 bölünmüş iş: yalnız ayrılan parçanın defteri düşer; adedi dolmuş parçada ayırdıktan sonra +1 yazılır', async () => {
+    const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
+    const [ie1, ie2] = await isEmriIdleri(r.emirId);
+    const m1 = (await makinesi(ie1!)).id, m2 = (await makinesi(ie2!)).id;
+    await ortam!.sahip.sorgu(
+      `WITH p AS (INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis) VALUES
+       ($1, 1, 12, $2, now() + interval '10 minutes', now() + interval '30 minutes'), ($1, 2, 8, $3, now() + interval '12 minutes', now() + interval '25 minutes'))
+       UPDATE plan_yerlesimi SET baslangic = now() + interval '10 minutes', bitis = now() + interval '30 minutes' WHERE is_emri_id = $1`,
+      [ie1, m1, m2]);
+    const p1 = `${ieKimligi(ie1!)}-p1`, p2 = `${ieKimligi(ie1!)}-p2`;
+    await yayinla(p1, p2);
+    const say = (k: string, delta: number) => ekle(operator, 'counts', { cid: cid(), pkgId: k, machine: k === p1 ? r.ilk : r.ikinci, kind: 'good', delta });
+    assert.equal((await ekle(operator, 'events', { cid: cid(), pkgId: p1, machine: r.ilk, state: 'running' })).durum, 200);
+    assert.equal((await say(p1, 5)).durum, 200);
+    assert.equal((await say(p2, 8)).durum, 200);
+    await sonucYaz(p1, { state: 'running', good: 5 });
+    await sonucYaz(p2, { state: 'running', good: 8 });
+    assert.equal((await say(p2, 1)).durum, 409, 'parça adedi dolu');
+    const c = await sayilmisiAyir(r.emirId, { isEmriId: ie1, payNo: 2, adet: 1 });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([await defter(p1), await defter(p2), await coreSaglami(ie1!)], [5, 7, 12]);
+    assert.deepEqual([(await sonucBelgesi(p1))?.['good'], (await sonucBelgesi(p2))?.['good']], [5, 7]);
+    assert.equal((await say(p2, 1)).durum, 200, 'ayrılan yerine sayılır');
+  });
+
   // Test2 3820 B1: bölünmüş işin kişiye yerleşmiş parçasının paketinde de kişi adı (Hazırlık "Kişi" sütunu parça planından okur).
   test('elle bölünmüş iş: kişiye yerleşmiş parçanın plan kaynağında kişi adı', async () => {
     const r = await rotaliEmirKur();

@@ -470,7 +470,7 @@ function SayimTusuDugmesi({ tus: t }: { tus: SayimTusu }) {
   return (
     <button type="button" className="tc-ay1-tus" data-tur={t.ton} data-duzeltme={t.simge === 'minus' || undefined} disabled={t.kapali} onClick={t.bas} aria-label={t.aria}>
       <Simge ad={t.simge} />{t.etiket}
-      {t.alt ? <span className="tc-ay1-tus-alt">{t.alt}</span> : null}
+      {t.alt ? <span className="tc-ay1-tus-alt" title={t.alt}>{t.alt}</span> : null}
     </button>
   );
 }

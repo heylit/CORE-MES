@@ -1,8 +1,23 @@
+import type { Locator, Page } from '@playwright/test';
+import { islerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { expect, test } from './ortak.ts';
 
 // Kart 3676 dilim 2c: telefonda kalem kalem mal kabul. Açık sipariş satırları ve kabul gönderimi sahte yanıtla verilir (örnek veride
 // açık sipariş yok). Geniş ekranda akış düğmesi görünmez; form olduğu gibi kalır.
 test.use({ hesap: 'ornek.depo' });
+
+// Pencerenin arkasındaki depo işleri listesinde de "Kabul et" olur. Başka testin bıraktığı kayda kalmasın diye satır burada hep vardır;
+// düğme ve alanlar bu yüzden pencerede aranır.
+const arkadakiIs = islerCevabi.parse({
+  satirlar: [{
+    anahtar: 'sevk:41', tur: 'sevk', no: 'ORN-UE-0202', ozet: 'Depoya kabul edilecek', malzeme: 'ORN Mil 40', miktar: '9', birim: null, nereden: 'ORN Isıl İşlem', nereye: 'Depo',
+    aciklama: 'Gelen kalem mal kabul belgesiyle kapanır.', durum: 'Bekliyor', ton: 'bilgi', zaman: '2026-12-22T09:00:00+03:00', eylemler: [{ anahtar: 'kabul-et', kayitId: null }], etiket: null,
+    emir: { id: 9, no: 'ORN-UE-0202', urun: 'ORN Mil 40', opNo: 20 },
+  }],
+  sayilar: { mal_kabul: 0, sevk: 1, transfer: 0, istek: 0, teslim: 0, fason: 0, sayim: 0, uyari: 0, uretim: 0 }, okunamayanlar: [],
+});
+test.beforeEach(async ({ page }) => { await page.route('**/api/stok/isler', (r) => r.fulfill({ json: arkadakiIs })); });
+const formu = (page: Page): Locator => page.getByRole('dialog', { name: 'Mal kabul', exact: true });
 
 const satir = (id: number, ad: string, kalan: string) => ({
   id, siparisNo: `ORN-SIP-${String(id)}`, talepNo: '', tedarikciAdi: 'ORN Tedarikçi', malzemeId: 1, malzemeTur: 'hammadde', kalemAdi: ad,
@@ -21,9 +36,10 @@ test('telefonda kalem kalem sayılır, fazla teslim uyarılır, sonuç sunucudan
     await r.fulfill({ json: { belge: { id: 1, no: 'ORN-MK-1', tur: 'satin_alma', irsaliyeNo: null, irsaliyeTarihi: null, zaman: new Date().toISOString(), kisiAd: null, satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [1] } });
   });
   await ac('/stok/mal-kabul');
+  const form = formu(page);
   const genislik = page.viewportSize()?.width ?? 0;
-  const baslat = page.getByRole('button', { name: 'Kalem kalem say ve kabul et' });
-  const secimler = page.getByRole('button', { name: 'Ekle', exact: true });
+  const baslat = form.getByRole('button', { name: 'Kalem kalem say ve kabul et' });
+  const secimler = form.getByRole('button', { name: 'Ekle', exact: true });
   await expect(secimler.first()).toBeVisible();
   if (genislik >= 768) {
     await secimler.first().click();
@@ -33,7 +49,7 @@ test('telefonda kalem kalem sayılır, fazla teslim uyarılır, sonuç sunucudan
   }
   // 4601: eklenen kalemden sonra liste kapanır; ikinci kalem aramayla bulunur.
   await secimler.nth(0).click();
-  await page.getByLabel('Sipariş ya da malzeme ara').fill('ORN kalem B');
+  await form.getByLabel('Sipariş ya da malzeme ara').fill('ORN kalem B');
   await secimler.first().click();
   await baslat.click();
   const akis = page.getByRole('dialog', { name: 'Kalem kalem mal kabul' });
@@ -73,8 +89,9 @@ test('telefonda çıkışta girdiler silinsin mi sorulur', async ({ page, ac }) 
   test.skip((page.viewportSize()?.width ?? 0) >= 768, 'akış yalnız telefonda');
   await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [satir(9001, 'ORN kalem A', '10')] } }));
   await ac('/stok/mal-kabul');
-  await page.getByRole('button', { name: 'Ekle', exact: true }).first().click();
-  await page.getByRole('button', { name: 'Kalem kalem say ve kabul et' }).click();
+  const form = formu(page);
+  await form.getByRole('button', { name: 'Ekle', exact: true }).first().click();
+  await form.getByRole('button', { name: 'Kalem kalem say ve kabul et' }).click();
   const akis = page.getByRole('dialog', { name: 'Kalem kalem mal kabul' });
   await akis.getByRole('button', { name: '4', exact: true }).click();
   await akis.getByRole('button', { name: 'Kapat' }).click();
@@ -100,8 +117,9 @@ test('4820: telefonda akış siparişi aşan kabulü kaydetmeden önce sorar; D�
     await r.fulfill({ json: { belge: { id: 1, no: 'ORN-MK-1', tur: 'satin_alma', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-12-23T10:00:00+03:00', kisiAd: null, satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [1] } });
   });
   await ac('/stok/mal-kabul');
-  await page.getByRole('button', { name: 'Ekle', exact: true }).first().click();
-  await page.getByRole('button', { name: 'Kalem kalem say ve kabul et' }).click();
+  const form = formu(page);
+  await form.getByRole('button', { name: 'Ekle', exact: true }).first().click();
+  await form.getByRole('button', { name: 'Kalem kalem say ve kabul et' }).click();
   const akis = page.getByRole('dialog', { name: 'Kalem kalem mal kabul' });
   for (const t of ['1', '2']) await akis.getByRole('button', { name: t, exact: true }).click();
   await akis.getByRole('button', { name: 'Özete geç' }).click();
@@ -147,10 +165,11 @@ test('4820: formda siparişi aşan kabul sayılarıyla sorulur; Düzelt formu b�
     await r.fulfill({ json: { belge: { id: 1, no: 'ORN-MK-1', tur: 'satin_alma', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-12-23T10:00:00+03:00', kisiAd: null, satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [1] } });
   });
   await ac('/stok/mal-kabul');
-  await page.getByRole('button', { name: 'Ekle', exact: true }).first().click();
-  const miktar = page.getByLabel(/Sayılan miktar/).first();
+  const form = formu(page);
+  await form.getByRole('button', { name: 'Ekle', exact: true }).first().click();
+  const miktar = form.getByLabel(/Sayılan miktar/).first();
   await miktar.fill('12');
-  const kabulEt = page.getByRole('button', { name: 'Kabul et', exact: true });
+  const kabulEt = form.getByRole('button', { name: 'Kabul et', exact: true });
   await kabulEt.click();
   const soru = page.getByRole('dialog', { name: 'Siparişten fazla mal kabul' });
   await expect(soru.getByRole('definition')).toHaveText(['10', '0', '12', '2 adet']);
@@ -175,14 +194,15 @@ test('4841: aynı sipariş kalemi iki lotla tek kabulde girilir; telefonda akı�
     await r.fulfill({ json: { belge: { id: 1, no: 'ORN-MK-1', tur: 'satin_alma', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-12-23T10:00:00+03:00', kisiAd: null, satirSayisi: 2, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [1, 2] } });
   });
   await ac('/stok/mal-kabul');
-  await page.getByRole('button', { name: 'Ekle', exact: true }).first().click();
-  const baskaLot = page.getByRole('button', { name: 'Kalem 1: başka lot ekle' });
+  const form = formu(page);
+  await form.getByRole('button', { name: 'Ekle', exact: true }).first().click();
+  const baskaLot = form.getByRole('button', { name: 'Kalem 1: başka lot ekle' });
   // Sona kaydırınca düğme telefondaki sabit "Kabul et"in altında kalmaz; dokunuş kendisine gider.
   await expect(baskaLot).toBeVisible();
-  await page.locator('.tc-pencere-govde').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await form.locator('.tc-pencere-govde').evaluate((e) => { e.scrollTop = e.scrollHeight; });
   await expect.poll(() => baskaLot.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
   await baskaLot.click();
-  const [bir, iki] = [page.getByRole('group', { name: 'Kalem 1', exact: true }), page.getByRole('group', { name: 'Kalem 2', exact: true })];
+  const [bir, iki] = [form.getByRole('group', { name: 'Kalem 1', exact: true }), form.getByRole('group', { name: 'Kalem 2', exact: true })];
   const lot = iki.getByLabel('Tedarikçi parti no');
   await expect(lot).toBeFocused();
   await expect(iki.getByLabel(/Sayılan miktar/)).toHaveValue('');
@@ -193,7 +213,7 @@ test('4841: aynı sipariş kalemi iki lotla tek kabulde girilir; telefonda akı�
   await lot.fill('ORN-LOT-B');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   if ((page.viewportSize()?.width ?? 0) < 768) {
-    await page.getByRole('button', { name: 'Kalem kalem say ve kabul et' }).click();
+    await form.getByRole('button', { name: 'Kalem kalem say ve kabul et' }).click();
     const akis = page.getByRole('dialog', { name: 'Kalem kalem mal kabul' });
     await expect(akis.getByText('ORN kalem A · ORN-LOT-A')).toBeVisible();
     await akis.getByRole('button', { name: '4', exact: true }).click();
@@ -205,7 +225,7 @@ test('4841: aynı sipariş kalemi iki lotla tek kabulde girilir; telefonda akı�
     await akis.getByRole('button', { name: 'Kabul et' }).click();
     await expect(akis.getByText('Mal kabul kaydedildi')).toBeVisible();
   } else {
-    await page.getByRole('button', { name: 'Kabul et', exact: true }).click();
+    await form.getByRole('button', { name: 'Kabul et', exact: true }).click();
     await expect(page.getByText('ORN-MK-1 kaydedildi.')).toBeVisible();
   }
   expect(govdeler.map((g) => g.satirlar.map((s) => [s.siparisSatirId, s.miktar, s.parti?.tedarikciPartiNo]))).toEqual([[[9001, '4', 'ORN-LOT-A'], [9001, '3', 'ORN-LOT-B']]]);
