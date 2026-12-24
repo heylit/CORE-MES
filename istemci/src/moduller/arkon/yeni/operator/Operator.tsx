@@ -318,7 +318,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     return () => window.removeEventListener(ONIZLEME_SEKME_OLAYI, f);
   }, [pv, dar]);
   const [depoSekme, depoSekmeYaz] = useState<DepoSekmesi>('toplama');
-  const [odak, odakYaz] = useState<{ id: number; n: number } | null>(null);
+  // İstenen ölçü işinindir: başka işin aynı numaralı ölçüsünü açmaz.
+  const [odakIstegi, odakIstegiYaz] = useState<{ id: number; n: number; is: string } | null>(null);
+  const odak = odakIstegi?.is === ekrandakiAnahtar ? odakIstegi : null;
+  const odakYaz = (i: { id: number; n: number }) => odakIstegiYaz({ ...i, is: ekrandakiAnahtar });
   const [odakKipi, odakKipiYaz] = useState(false);
   const [ov, ovYaz] = useState<Pencereler | null>(null);
   const [segs, segsYaz] = useState<DurumParcasi[]>([]);

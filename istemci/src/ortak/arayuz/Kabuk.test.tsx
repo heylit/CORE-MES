@@ -649,6 +649,28 @@ describe('Kabuk', () => {
     expect(container.querySelector('.tc-kabuk')?.hasAttribute('data-ust-yuva')).toBe(false);
   });
 
+  it('4870: kendi alt sekmeleri olan sayfada genel alt menü işareti kalkar, Hesap\'ta "Tüm sayfalar" açılır; yuva kalkınca eskisi döner', () => {
+    const kur = (yuva: 'altsiz' | 'altli' | null) => (
+      <MemoryRouter initialEntries={['/']}>
+        <Kabuk sayfalar={SAYFALAR} kullaniciAdi="Deneme Kişi" cikis={() => undefined}>
+          {yuva ? <KabukUstYuvasi altMenusuz={yuva === 'altsiz'}><span>terminal şeridi</span></KabukUstYuvasi> : <p>icerik</p>}
+        </Kabuk>
+      </MemoryRouter>
+    );
+    const { container, rerender } = render(kur('altsiz'));
+    const altsiz = () => container.querySelector('.tc-kabuk')?.hasAttribute('data-alt-menusuz');
+    expect(altsiz()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Hesap/ }));
+    expect(screen.getByRole('menuitem', { name: 'Tüm sayfalar' })).toBeTruthy();
+    rerender(kur('altli'));
+    expect(altsiz()).toBe(false);
+    expect(screen.queryByRole('menuitem', { name: 'Tüm sayfalar' })).toBeNull();
+    rerender(kur('altsiz'));
+    expect(altsiz()).toBe(true);
+    rerender(kur(null));
+    expect(altsiz()).toBe(false);
+  });
+
   it('2097: kalıcı terminal görünürken şeridi üst çubukta; başka sayfada gizlenince üst çubuk normale döner', () => {
     function Terminal() { return <KabukUstYuvasi><span>terminal şeridi</span></KabukUstYuvasi>; }
     let git: NavigateFunction = () => undefined;

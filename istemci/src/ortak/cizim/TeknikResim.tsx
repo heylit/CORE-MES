@@ -229,7 +229,13 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   useEffect(() => {
     if (ctl.odak) { setMode3d(false); setSel(ctl.odak.id); setEdit(null); setDrawer(null); }
   }, [ctl.odak?.n]); // odak numarası değişince açılır
-  useEffect(() => { setSel(null); setEdit(null); setZ({ k: 1, x: 0, y: 0 }); setGecmis(BOS_GECMIS); setOnizleme(null); }, [doc.key]);
+  // Belge değişince seçim kapanır; boş alandan ilk belgeye geçişte açılışta istenen ölçü açık kalır.
+  const oncekiBelgeTuru = useRef(doc.kind);
+  useEffect(() => {
+    const bostan = oncekiBelgeTuru.current === 'bos';
+    oncekiBelgeTuru.current = doc.kind;
+    setSel((id) => (bostan ? id : null)); setEdit(null); setZ({ k: 1, x: 0, y: 0 }); setGecmis(BOS_GECMIS); setOnizleme(null);
+  }, [doc.key]);
 
   useEffect(() => () => { void pdfRef.current?.loadingTask.destroy(); pdfRef.current = null; }, []);
 

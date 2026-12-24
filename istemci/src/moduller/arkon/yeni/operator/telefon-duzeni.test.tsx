@@ -500,10 +500,10 @@ describe('4773 önizlemede düğmelerin yazdığı iş', () => {
     expect(screen.getByRole('button', { name: /^Aktif iş: Deneme flanş/ })).toBeTruthy();
   }, 40000);
 
-  it('Rota ve İşler\'de satır şimdiki iş çubuğunun üstünde; çubuktaki +1 satırdaki işe yazar', async () => {
+  it('Resim ve ölçü ile Sıradaki\'nde satır şimdiki iş çubuğunun üstünde; çubuktaki +1 satırdaki işe yazar', async () => {
     const istekler = kur([A, B], [], { results: [sonuc(A, 'running', 0)] });
     await onizle(B);
-    for (const ad of ['Rota', 'İşler']) {
+    for (const ad of ['Resim ve ölçü', 'Sıradaki']) {
       await sekme(ad);
       expect(within(satir()!).getByText('UE-TEL-1')).toBeTruthy();
       expect(satir()!.nextElementSibling).toBe(mini());
