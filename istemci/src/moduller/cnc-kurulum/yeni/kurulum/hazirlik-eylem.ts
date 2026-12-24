@@ -9,7 +9,7 @@ import {
   prSig, prStep, prToolEval, type AdimSecenegi, type AdimSecimi, type HamOlcu, type HazirlikAdimi, prKaynak, programMi,
 } from '../hesap/hazirlik.ts';
 import type { Kalem, Tezgah } from '../veri/tipler.ts';
-import type { CncYetkisi } from '../veri.ts';
+import { seciliEmir, type CncYetkisi } from '../veri.ts';
 import { prtSync, prtToggle } from './deneme.ts';
 import { sahneKirli } from './hazirlik-sahnesi.ts';
 
@@ -188,7 +188,12 @@ export function prLoadFile(f: File | null | undefined): void {
   rd.readAsText(f);
 }
 
-export function prQty(v: string): void { PS().qty = Math.max(1, Math.round(num(v, 1))); sahneKirli(); save(); prUI(); }
+// Boş bırakılan ya da işin adediyle aynı yazılan adet işe bağlı kalır.
+export function prQty(v: string): void {
+  const p = PS(), n = v.trim() === '' ? null : Math.max(1, Math.round(num(v, 1)));
+  if (n === null || n === seciliEmir()?.adet) { p.qty = null; delete p['qtyEl']; } else { p.qty = n; p['qtyEl'] = true; }
+  sahneKirli(); save(); prUI();
+}
 export function prWcs(v: string): void { state.wcs[machine().ctrl] = v; sahneKirli(); save(); prUI(); }
 export function prStkSet(k: 'd' | 'l' | 'x' | 'y' | 'z', v: string, s0: HamOlcu): void {
   PS().stk = { ...s0, [k]: Math.max(0.1, num(v, 1)), src: 'man' }; sahneKirli(); save(); prUI();

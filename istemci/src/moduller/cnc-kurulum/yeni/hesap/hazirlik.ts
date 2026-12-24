@@ -7,6 +7,7 @@ import {
 import { D } from '../veri/cncdata.ts';
 import type { IsMalzemesi, Kalem, Tezgah } from '../veri/tipler.ts';
 import { S } from '../parca-durumu.ts';
+import { seciliEmir } from '../veri.ts';
 import { gParse, tStation } from './gkod.ts';
 import { coolHint, cutData, type KesmeOnerisi } from './kesme.ts';
 import { cycleOf, lifeCard } from './omur.ts';
@@ -74,14 +75,23 @@ export interface HazirlikDurumu {
   fixN?: Record<string, number | undefined>;
   [alan: string]: unknown;
 }
-export const PREP_DEF: HazirlikDurumu = { done: {}, src: '', qty: 10, stk: null, cat: {}, fin: null, at: 0 };
+export const PREP_DEF: HazirlikDurumu = { done: {}, src: '', qty: null, stk: null, cat: {}, fin: null, at: 0 };
 export function PS(): HazirlikDurumu {
   if (!state['prep']) state['prep'] = JSON.parse(JSON.stringify(PREP_DEF)) as HazirlikDurumu;
   const p = state['prep'] as HazirlikDurumu;
   if (!p.done) p.done = {};
   if (!p.cat) p.cat = {};
-  if (p.qty == null) p.qty = 10;
   return p;
+}
+// Elle yazılmayan parti adedi işin adedidir; iş seçili değilse prototipin varsayılanı kullanılır. Eski kayıtlarda ekranın kendisi 10
+// yazardı: işaretsiz 10 seçim sayılmaz; yalnız 10 adetle verilmiş son onayın imzası onu taşıyorsa değişmez.
+const VARSAYILAN_PARTI = 10;
+export function partiElle(): boolean {
+  const p = PS();
+  return p.qty != null && p.qty !== '' && (p['qtyEl'] === true || String(p.fin?.sig).endsWith(`#${String(VARSAYILAN_PARTI)}`) || p.qty !== VARSAYILAN_PARTI);
+}
+export function partiAdedi(): number {
+  return Math.max(1, Math.round(num(partiElle() ? PS().qty : seciliEmir()?.adet ?? VARSAYILAN_PARTI, 1)));
 }
 
 export interface HazirlikAdimi { key: string; g: string; T?: number }
@@ -389,7 +399,7 @@ export function prSig(st: HazirlikAdimi): string {
     default: return `${b}${String(secim(st))}${st.g === 'fixture' ? `|${String(prFixN())}` : ''}`;
   }
 }
-export function prAllSig(): string { return `${PR.seq.filter((s) => s.g !== 'final' && s.g !== 'trial').map(prSig).join('#')}#${String(PS().qty)}`; }
+export function prAllSig(): string { return `${PR.seq.filter((s) => s.g !== 'final' && s.g !== 'trial').map(prSig).join('#')}#${String(partiAdedi())}`; }
 export function prIsDone(st: HazirlikAdimi): boolean {
   if (st.g === 'trial') return prtBitti;
   if (st.g === 'final') { const f = PS().fin; return !!(f && f.sig === prAllSig()); }
@@ -423,7 +433,7 @@ export interface TakimDegerlendirmesi {
   cutT?: number | null; S?: number | null; F?: number | null; c?: OmurKarti; need?: number;
 }
 export function prToolEval(T: number): TakimDegerlendirmesi {
-  const m = machine(), arr = tools(), qty = Math.max(1, Math.round(num(PS().qty, 1))), r: TakimDegerlendirmesi = { T, lvl: 'ok', msgs: [] };
+  const m = machine(), arr = tools(), qty = partiAdedi(), r: TakimDegerlendirmesi = { T, lvl: 'ok', msgs: [] };
   if (T > m.pockets) { r.lvl = 'err'; r.msgs.push(`Tezgâhta T${String(T)} cebi yok (${String(m.pockets)} cep)`); return r; }
   const id = arr[T - 1];
   if (!id || id === 'empty') { r.lvl = 'err'; r.msgs.push('Cep boş — takım seçin'); return r; }
@@ -500,7 +510,7 @@ export function prChecks(): KontrolMaddesi[] {
     if (e.lvl === 'err') { bad++; add('err', `T${String(T)}: ${e.msgs.join(' · ')}`, `T${String(T)}`); }
     else if (e.lvl === 'warn') { wn++; add('warn', `T${String(T)}: ${e.msgs.filter((x) => !x.includes('Ömür yeterli')).join(' · ')}`, `T${String(T)}`); }
   });
-  if (prTs().length && !bad && !wn) add('ok', `${String(prTs().length)} takım hazır, ömürler ${String(PS().qty)} adet için yeterli`, null);
+  if (prTs().length && !bad && !wn) add('ok', `${String(prTs().length)} takım hazır, ömürler ${String(partiAdedi())} adet için yeterli`, null);
   ([['fixture', prFixList(), bt().fixture], ['jaw', prJawList(), bt().jaw]] as const).forEach(([key, list, sec]) => {
     const it = byId(list, sec);
     if (!it) return;
