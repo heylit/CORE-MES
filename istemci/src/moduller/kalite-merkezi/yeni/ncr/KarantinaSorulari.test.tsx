@@ -12,7 +12,7 @@ describe('serbest bırakılan adet penceresi', () => {
     const sarmal = ({ children }: { children: ReactNode }) => <BildirimSaglayici>{children}</BildirimSaglayici>;
     const { result } = renderHook(() => useKarantinaSorulari(), { wrapper: sarmal });
     let cevap: Promise<unknown> = Promise.resolve();
-    act(() => { cevap = result.current.miktarSor([{ partiId: 7, lotNo: 'L-1', redMiktar: '10' }]); });
+    act(() => { cevap = result.current.miktarSor([{ partiId: 7, lotNo: 'L-1', redMiktar: '10', sayimdaBulunan: null }]); });
     render(<BildirimSaglayici>{result.current.pencere}</BildirimSaglayici>);
     const pencere = screen.getByRole('dialog', { name: 'Serbest bırakılan adet' });
     expect(within(pencere).getAllByRole('button', { name: 'Kapat' })).toHaveLength(1);

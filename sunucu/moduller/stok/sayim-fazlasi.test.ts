@@ -10,16 +10,16 @@ import { sayimFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { SayimCevabi, SayimFarklariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
-import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { kaliteDegistir, statuTasi, teslimGonder } from './servis.ts';
+import { kaliteDegistir, statuTasi } from './servis.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
 
-// 5003: sayım yalnız statüsüz serbest stoğu sayar; gözde işlem görmüş ya da kalitesi serbest olmayan parça varken sayılan fazla serbest
-// stoğa yazılmaz, yoksa aynı parça stokta iki kez durur. Veriler uydurmadır.
+// 5003: durumu bilmeyen (statü ve kalite göndermeyen) sayım, gözde işlem görmüş ya da kalitesi serbest olmayan parça varken yazılmaz; böyle
+// açılmış eski bekleyen fazla da onaylanmaz, yoksa aynı parça stokta iki kez durur. Veriler uydurmadır.
 describe('stok: başka durumdaki parça serbest sayım fazlası olmaz (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
@@ -112,26 +112,25 @@ describe('stok: başka durumdaki parça serbest sayım fazlası olmaz (gerçek P
     await esikYaz('0');
     assert.equal(c.durum, 409, JSON.stringify(c.govde));
     const metin = JSON.stringify(c.govde);
-    assert.match(metin, /işlem görmüş ya da kalite kararı bekleyen parçası var ya da az önce çıktı/);
+    assert.match(metin, /aynı gözde .*OP 20.* parçası da var; ikisini aynı kayıtta sayın/);
     assert.doesNotMatch(metin, /5 adet|sistem/i);
     assert.equal(await bakiye(k), '5.000');
     assert.equal(await bakiye(k2), '8.000');
     assert.equal(await bekleyen(k), undefined);
   });
 
-  test('karar bekleyen, şartlı ve red parça da fazla olarak yazılmaz; serbest eksik ve tam sayım yazılır', async () => {
+  test('karar bekleyen, şartlı ve red parça varken de durumu bilmeyen sayım yazılmaz: fazla, eksik ve tam', async () => {
     const z = await kabul();
-    for (const q of ['karar_bekliyor', 'sartli', 'red']) {
+    for (const [q, ad] of [['karar_bekliyor', 'Karar bekliyor'], ['sartli', 'Şartlı'], ['red', 'Red']] as const) {
       const k = await kart(), p = await malKabul(k, '10');
       await durumaGecir(k, '4', null, q);
-      assert.equal((await sayim('depo', z, k, p, '10')).durum, 409, q);
-      assert.equal((await sayim('depo', z, k, p, '6')).durum, 200, q);
+      for (const sayilan of ['10', '6', '5']) {
+        const c = await sayim('depo', z, k, p, sayilan);
+        assert.equal(c.durum, 409, q);
+        assert.ok(c.govde.mesaj?.includes(`"${ad}"`), c.govde.mesaj);
+      }
       assert.equal(await bekleyen(k), undefined, q);
-      assert.equal((await sayim('depo', z, k, p, '5')).govde.onayaGiden, 1, q);
-      const f = (await bekleyen(k))!;
-      assert.equal(f.baskaDurumda, true, q);
-      assert.equal((await onayla(f.id)).durum, 200, q);
-      assert.equal(await bakiye(k), '9.000', q);
+      assert.equal(await bakiye(k), '10.000', q);
     }
   });
 
@@ -146,7 +145,7 @@ describe('stok: başka durumdaki parça serbest sayım fazlası olmaz (gerçek P
     assert.equal(cift.durum, 400);
   });
 
-  test('önceden açılmış bekleyen fazla onaylanmaz (tek ve toplu), stok değişmez; reddedilip yeniden sayılabilir', async () => {
+  test('önceden açılmış bekleyen fazla onaylanmaz (tek ve toplu), stok değişmez; reddedilebilir', async () => {
     const z = await kabul(), k = await kart(), p = await malKabul(k, '5'), k2 = await kart(), p2 = await malKabul(k2, '5');
     await durumaGecir(k, '5', await statuAc());
     const f = await eskiFark(k, z, p, '0', '5'), f2 = await eskiFark(k2, z, p2, '5', '6');
@@ -161,7 +160,6 @@ describe('stok: başka durumdaki parça serbest sayım fazlası olmaz (gerçek P
     assert.equal(await bakiye(k), '5.000');
     assert.equal(await bakiye(k2), '6.000');
     assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f}/reddet`, { surum: 1, neden: 'ORN yeniden say' })).durum, 200);
-    assert.equal((await sayim('depo', z, k, p, '0')).durum, 200);
   });
 
   test('fazla beklerken işlem görmüş parça gözden çıkmış ya da serbeste dönmüşse onay yine durur; sayımdan önceki eski çıkış durdurmaz', async () => {
@@ -195,15 +193,13 @@ describe('stok: başka durumdaki parça serbest sayım fazlası olmaz (gerçek P
     assert.deepEqual(satirlar.map((x) => [x.s, x.m]), [[null, '6.000'], [st, '-3.000']]);
   });
 
-  test('eksiye düşmüş serbest satır 0 sayılıp kapatılır: gözdeki işlem görmüş parça bunu durdurmaz ve değişmez; 0 dışında fazla yine yazılmaz', async () => {
+  test('önceden açılmış fark eksiye düşmüş serbest satırı 0 ile kapatıyorsa onaylanır, işlem görmüş parça değişmez', async () => {
     const z = await kabul(), k = await kart(), p = await malKabul(k, '7'), st = await statuAc();
     await durumaGecir(k, '7', st);
     await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris) SELECT malzeme_id, konum_id, parti_id, -2, ilk_giris FROM stok_bakiye WHERE malzeme_id = $1", [k]);
-    assert.equal((await sayim('depo', z, k, p, '1')).durum, 409);
-    assert.equal((await sayim('depo', z, k, p, '0')).govde.onayaGiden, 1);
-    const f = (await bekleyen(k))!;
-    assert.equal(f.baskaDurumda, false);
-    assert.equal((await onayla(f.id)).durum, 200);
+    const f = await eskiFark(k, z, p, '-2', '0');
+    assert.equal((await bekleyen(k))!.baskaDurumda, false);
+    assert.equal((await onayla(f)).durum, 200);
     const satirlar = await o().vt.sorgu<{ s: number | null; m: string }>('SELECT statu_id AS s, miktar::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND miktar <> 0', [k]);
     assert.deepEqual(satirlar.map((x) => [x.s, x.m]), [[st, '7.000']]);
   });
@@ -233,35 +229,6 @@ describe('stok: başka durumdaki parça serbest sayım fazlası olmaz (gerçek P
     assert.equal((await bekleyen(k))!.baskaDurumda, true);
     await o().vt.tx((db) => statuTasi(db, kisiler.get('depo')!, { kaynakKonumId: z, hedefKonumId: hedef, miktar: 5_000n, aciklama: 'ORN deneme', malzemeId: k, partiId: p, kaynakStatuId: st, hedefStatuId: st }));
     assert.equal((await bekleyen(k))!.baskaDurumda, true);
-  });
-
-  test('gönderilip alınmamış parça hâlâ gözdeyse hepsinin sayılması fark doğurmaz, stok artmaz', async () => {
-    const z = await kabul(), k = await kart(), p = await malKabul(k, '10');
-    const hedef = await ekle("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-ODA-2', 'oda' FROM stok_depo WHERE kod = 'ANA' RETURNING id");
-    await o().vt.tx(async (db) => teslimGonder(db, (await kullaniciYukle(db, kisiler.get('yonetici')!))!, {
-      malzemeId: k, partiId: p, statuId: null, kaynak: { konumId: z }, hedef: { konumId: hedef }, emirsiz: true, kaynakKimligi: randomUUID(), miktar: '4',
-    }));
-    const c = await sayim('depo', z, k, p, '10');
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.deepEqual([c.govde.onayaGiden, c.govde.hareketIdler], [0, []]);
-    assert.equal(await bekleyen(k), undefined);
-    assert.equal(await bakiye(k), '10.000');
-  });
-
-  test('gözde işlem görmüş ve kararı bekleyen parça varken bütün serbest satırlar sayılınca göz sayılmış olur', async () => {
-    const z = await ekle("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-ODA-5', 'oda' FROM stok_depo WHERE kod = 'ANA' RETURNING id");
-    const sonSayim = async () => (await o().vt.tek<{ s: string | null }>('SELECT son_sayim::text AS s FROM stok_konum WHERE id = $1', [z]))!.s;
-    const k = await kart(), p = await malKabul(k, '5'), k2 = await kart(), p2 = await malKabul(k2, '5'), k3 = await kart(), k4 = await kart();
-    await malKabul(k3, '5');
-    await malKabul(k4, '5');
-    await durumaGecir(k3, '5', await statuAc());
-    await durumaGecir(k4, '5', null, 'karar_bekliyor');
-    await o().sahip.sorgu('UPDATE stok_bakiye SET konum_id = $1 WHERE malzeme_id IN ($2, $3, $4, $5)', [z, k, k2, k3, k4]);
-    assert.equal((await sayim('depo', z, k, p, '5')).durum, 200);
-    assert.equal(await sonSayim(), null, 'serbest satırlardan biri sayılmadı');
-    const c = await istek('depo', 'POST', '/stok/sayim', { konumId: z, satirlar: [{ malzemeId: k, partiId: p, sayilanMiktar: '5' }, { malzemeId: k2, partiId: p2, sayilanMiktar: '5' }] });
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.notEqual(await sonSayim(), null);
   });
 
   test('az önce gözden çıkan işlem görmüş parça başka lottansa lotlu fazlayı durdurmaz', async () => {

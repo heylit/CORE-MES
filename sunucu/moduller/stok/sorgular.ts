@@ -12,7 +12,7 @@ export {
 } from './sorgular/depo/sorgular.ts';
 export {
   bakiyeKilitle, dogrudanSevkMi, partileriBul, partininBakiyeleri, partininKarantinaBakiyeleri, partilerinRedBakiyeleri, karantinaOncesiKonumu, karantinaDisiKonumlar,
-  partilerinRedGirisleri, hareketPartileri, type BakiyeAnahtari, bakiyeleriKilitle, bakiyeOku, konumBakiyeleri, malzemeBakiyeleri, lotsuzHalliMalzemeler, serbestBakiyeler,
+  partilerinRedGirisleri, partilerinSayimdaBulunanRedi, hareketPartileri, type BakiyeAnahtari, bakiyeleriKilitle, bakiyeOku, konumBakiyeleri, malzemeBakiyeleri, lotsuzHalliMalzemeler, serbestBakiyeler,
   gozdekiPartiler, type BakiyeYeni, bakiyeEkle, bakiyeGuncelle, bakiyeSil, konumaGelisYenile, partiBul, lotNoylaParti, lotBakiyeleri, type LotEtiketiHam, malKabulLotEtiketleri,
   partiLotEtiketi, type MalzemeEtiketiHam, type MalzemeEtiketiKaynagi, malzemeEtiketleri, type PartiAnahtari, emirPartisiBul, partiAc, refakatCiktiPartisiBul, refakatCiktiPartisiAc, refakatStokPartileri, lotlarinKendiPartileri, partiKaynagi,
   refakatUretimiVar, lotNoVarMi, type PartiSuzgeci, PARTI_SIRALAMASI, partiSay, partiler, type HareketYeni, hareketYaz, akisAyarla, hareketBul,
@@ -87,7 +87,10 @@ export {
   teslimFisleriBul, toplamalarBul, hareketFisleriBul, belgeNoBul, malKabullerBul, emirlerinMalzemeFisleri, degisenMalzemeFisleri, type MalzemeFisiSatirHam,
   malzemeFisiSatirlari, malzemeFisininHareketleri, gonderimIstegiYaz, gonderimIstegiKapat, type DevreyeFisiHam, devreyeFisleriBul, devreyeFisleriKilitle, almaninDevreyeFisleri, emrinDevreyeFisleri, malzemeFisiVarMi, type KaliteEtiketiHam, kaliteEtiketleri,
 } from './sorgular/malzeme-fisi/sorgular.ts';
-export { gozdeBaskaDurumVar } from './sorgular/sayim/sorgular.ts';
+export {
+  gozdeBaskaDurumVar, sayarkenDegistiMi, gozunSatirlariniKilitle, sonHareketKimligi, sonrakiKaliteKarariVarMi, type LotSayimHareketi, lotlarinSayimHareketleri, type LotKararliBakiyesi,
+  lotlarinKararliBakiyeleri, farklarinYoldakisi,
+} from './sorgular/sayim/sorgular.ts';
 export {
   konumunSayimEsigi, type SayimFarkiYeni, sayimFarkiEkle, type SayimFarkiHam, sayimFarklari, sayimFarkiBul, sayimFarkiVarMi, bekleyenSayimFarkiSayisi, kisininBekleyenSayimFarkiSayisi,
   sayimFarkiKarar, sayimEsikleri, sayimEsigiYaz, type PartiBakiyesi, malzemePartiBakiyeleri, sonDefterKarsilastirmasi, defterKarsilastirmaZamaniMi,

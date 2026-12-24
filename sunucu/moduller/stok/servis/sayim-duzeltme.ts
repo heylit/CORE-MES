@@ -105,7 +105,7 @@ export async function sonDuzeltmeler(db: Db, gun: number, malzemeId: number | nu
       partiEtiketi: h.partiId === null ? null : partiEtiketi({ lotNo: h.lotNo, tedarikciPartiNo: h.tedarikciPartiNo, dokumNo: h.dokumNo, uretimEmriId: h.partiEmirId }, emirNoDe(nolar, h.partiEmirId)),
       fark: h.tur === 'sayim_fazla' ? bindenMetin(binde(h.miktar)) : bindenMetin(-binde(h.miktar)),
       kaynak: h.kaynak, neden: h.neden, sayanAd: kisiler.get(h.sayanKisiId) ?? null,
-      onaylayanAd: h.onaylayanKisiId === null ? null : kisiler.get(h.onaylayanKisiId) ?? null, geriAlindi: h.geriAlindi, dortGozsuz: h.dortGozsuz,
+      onaylayanAd: h.onaylayanKisiId === null ? null : kisiler.get(h.onaylayanKisiId) ?? null, geriAlindi: h.geriAlindi, dortGozsuz: h.dortGozsuz, statuId: h.statuId, kaliteDurumu: h.kaliteDurumu,
     })),
     kesildi: ham.length > SON_DUZELTME_SINIRI,
   };
