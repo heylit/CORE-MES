@@ -1,4 +1,4 @@
-import { useDeferredValue, useId, useState, type FormEvent } from 'react';
+import { useDeferredValue, useId, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   FirmaSecenekleriCevabi, Proje, ProjeDurumu, ProjeGuncelleGovdesi, ProjeOlusturGovdesi, SablonSecenekleriCevabi, SiparisSecenekleriCevabi,
@@ -7,6 +7,7 @@ import { GENEL_PROJE_EKI, MUSTERI_KATEGORISI, PROJE_KATEGORILERI, genelOlurMu, k
 import { CokSatir, Dugme, Girdi, IsaretKutusu, Pencere, Secim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi } from '../../ortak/veri/firma-kodlari.tsx';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { DURUMLAR, DURUM_METNI, MALIYET_ISLEMI, tarihMetni } from './gosterim.ts';
@@ -128,6 +129,10 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
     // Maliyet görmeyen bütçe göndermez; sunucu da yok sayar ve var olanı korur.
     ...(maliyetGorur ? { butceTutari: butceTutari.trim() === '' ? null : butceTutari.trim().replace(',', '.'), butceParaBirimi } : {}),
   };
+  // Proje no'yu sunucu verdiği için aynı kaydın ikinci gelişi yeni proje açardı: pencere tek kimlik taşır, kopan bağlantıdan sonraki
+  // Kaydet de aynı isteği yineler. İşaret, düğme kapanmadan gelen ikinci basışı durdurur.
+  const [istekKimligi] = useState(yeniIstekKimligi);
+  const suruyor = useRef(false);
   const komut = useMutation({
     mutationFn: () => (proje === null
       ? api.post<Proje>('/projeler', {
@@ -136,7 +141,7 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
         firmaId: kategori === MUSTERI_KATEGORISI && siparisId === '' && firmaId !== '' ? Number(firmaId) : null,
         ...(firmaKodu === null ? {} : { firmaKodu }),
         ...(sablon === '' ? {} : { sablonId: sablon === SABLONSUZ ? null : Number(sablon) }),
-      } satisfies ProjeOlusturGovdesi)
+      } satisfies ProjeOlusturGovdesi, { istekKimligi })
       : api.post<Proje>(`/projeler/${proje.id}/guncelle`, {
         ...ortak, firmaId: firmaId === '' ? null : Number(firmaId), firmaKodu, durum, surum: proje.surum,
         ...(yenidenAcma ? { yenidenAcmaGerekcesi: gerekce } : {}),
@@ -147,6 +152,7 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
       // Yeni projede ilk iş görev ve kilometre taşı yazmaktır; kullanıcı listede aramadan ayrıntıya geçer.
       if (proje === null) acildi?.(kayit, sablon === SABLONSUZ ? null : sablon);
     },
+    onSettled: () => { suruyor.current = false; },
   });
   const ilet = (o: FormEvent) => {
     o.preventDefault();
@@ -156,6 +162,8 @@ export function ProjeFormu({ proje, kapat, acildi }: { proje: Proje | null; kapa
       return;
     }
     if (yenidenAcma && gerekce.trim() === '') { gerekceHatasiYaz('Kapanmış projeyi yeniden açmak için gerekçe yazın.'); return; }
+    if (suruyor.current) return;
+    suruyor.current = true;
     komut.mutate();
   };
 

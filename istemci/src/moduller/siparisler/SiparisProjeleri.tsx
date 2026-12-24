@@ -1,10 +1,11 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { Proje, ProjeDurumu, SiparisProjeleriCevabi, SiparistenProjeGovdesi } from '#paylasilan/sozlesme/projeler.ts';
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, Kart, Pencere, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { tarihMetni } from './gorunum.ts';
@@ -94,17 +95,26 @@ function ProjeAcmaFormu({ siparis, kapat }: { siparis: SiparisAyrintisi; kapat: 
   const [baslangic, baslangicYaz] = useState('');
   const [bitis, bitisYaz] = useState(siparis.termin ?? '');
   const [aciklama, aciklamaYaz] = useState('');
+  // Pencere tek kimlik taşır: çift basış ya da kopan bağlantıdan sonraki yeniden deneme ikinci projeyi açmaz.
+  const [istekKimligi] = useState(yeniIstekKimligi);
+  const suruyor = useRef(false);
   const komut = useMutation({
     mutationFn: () => api.post<Proje>(`/projeler/siparisten/${siparis.id}/ac`, {
       kod, ad, baslangic: baslangic || null, bitis: bitis || null, aciklama: aciklama || null,
-    } satisfies SiparistenProjeGovdesi),
+    } satisfies SiparistenProjeGovdesi, { istekKimligi }),
     onSuccess: (p) => {
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparis.id) });
       bildir('tamam', `${p.kod} projesi açıldı.`);
       kapat();
     },
+    onSettled: () => { suruyor.current = false; },
   });
-  const ilet = (o: FormEvent) => { o.preventDefault(); komut.mutate(); };
+  const ilet = (o: FormEvent) => {
+    o.preventDefault();
+    if (suruyor.current) return;
+    suruyor.current = true;
+    komut.mutate();
+  };
 
   return (
     <Pencere
