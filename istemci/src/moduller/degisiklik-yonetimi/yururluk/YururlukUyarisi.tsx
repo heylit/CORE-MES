@@ -14,6 +14,9 @@ function uyariOku(govde: { kod: string; ayrinti?: unknown } | null): YururlukUya
   return ayrinti?.neden === YURURLUK_UYARI_NEDENI ? ayrinti as YururlukUyarisi : null;
 }
 
+// Rota onayının cevabı: onay yazıldı ama Durdurur revizyonu yürürlüğe almadıysa engeli taşır.
+export const yururlukEngeli = (cevap: unknown): YururlukUyarisi | null => (cevap as { yururlukEngeli?: YururlukUyarisi } | null | undefined)?.yururlukEngeli ?? null;
+
 export interface YururlukOnayi {
   sor: <T>(gonder: (emirsizOnay: boolean) => Promise<T>) => Promise<T | null>;
   // Komut kısmen uygulandı: revizyon onaylandı ama ayar Durdurur olduğu için yürürlüğe girmedi.

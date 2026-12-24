@@ -37,6 +37,8 @@ export interface YururlukKapisiGirdisi {
   emirsizOnay: boolean;
   // Durdurur'da 'hata' 409 verir, 'don' uyarıyı döner: çağıran yürürlük dışındaki işini yazar (rotanın onayı, karttan eklenen taslak).
   dursa: 'hata' | 'don';
+  // Kişiye sorulacak ekranı olmayan yol: Uyarır da Durdurur gibi yürürlüğe almaz, uyarıyı döner.
+  sorulamaz?: boolean;
   // Yalnız kayıt ya da ayar gerekince hesaplanır. yalnizSure rotada ayarın türünü seçer.
   degisenler: () => Promise<{ yalnizSure: boolean; satirlar: readonly YururlukDegiseni[] }>;
 }
@@ -73,6 +75,7 @@ export async function ecoKapisi(db: Db, g: YururlukKapisiGirdisi): Promise<Yurur
     }
     if (sorulurMu(kip, g.emirsizOnay)) {
       const uyari = await uyariKur(db, tur, 'uyar', bakilan, talepler);
+      if (g.sorulamaz === true) return uyari;
       throw onayGerekli(`${parcaAdlari(uyari)}: ${revizyonAdi({ tur, etiket: g.etiket })} değişiklik emrinde yok. Sürdürürseniz yürürlüğe girer, dört birimin onayı arkadan toplanır.`, uyari);
     }
     kayitId = await s.kayitEkle(db, {

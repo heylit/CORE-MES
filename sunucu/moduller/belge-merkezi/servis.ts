@@ -202,7 +202,7 @@ export async function revizyonYayinla(db: Db, kullanici: Kullanici, id: number, 
 // Kapı ayara göre geçirir, sorar ya da durdurur (4952); 'don' istenmişse durdurduğunda neden döner.
 export interface CizimEcoKapisiGirdisi {
   tur: 'cizim'; malzemeler: readonly { malzemeId: number; ilk: boolean }[]; revizyonId: number; yerineGecilenId: number | null;
-  eskiEtiket: string | null; etiket: string; geriDonus: boolean; kisiId: number; emirsizOnay: boolean; dursa: 'hata' | 'don';
+  eskiEtiket: string | null; etiket: string; geriDonus: boolean; kisiId: number; emirsizOnay: boolean; dursa: 'hata' | 'don'; sorulamaz?: boolean;
   degisenler: () => Promise<{ yalnizSure: boolean; satirlar: { yer: string | null; alan: string; eski: string | null; yeni: string | null }[] }>;
 }
 export type CizimEcoKapisi = (db: Db, g: CizimEcoKapisiGirdisi) => Promise<object | null>;
@@ -219,21 +219,28 @@ const revizyonEtiketi = (r: { sira: number; antetRev: string | null }): string =
 // eklenen revizyon da yayına hemen girdiği için aynı kapıdan geçer; orada durdurma hata değildir, revizyon taslak kalır (3937-1 a) ve
 // değişiklik emrinde seçilip Belge Merkezi'nden yayınlanır. Dönen değer yayına girebilir mi.
 async function teknikResimKapisi(
-  db: Db, kullanici: Kullanici, malzemeIdleri: readonly number[], tur: BelgeTuru, r: { id: number; sira: number; antetRev: string | null; yayinlandi: string | null },
-  yayindaki: { id: number; sira: number; antetRev: string | null } | null, g: { emirsizOnay: boolean; dursa: 'hata' | 'don'; baglama?: true },
+  db: Db, kullanici: Kullanici, malzemeIdleri: readonly number[], tur: BelgeTuru, r: { id: number; sira: number; antetRev: string | null; not: string | null; yayinlandi: string | null },
+  yayindaki: { id: number; sira: number; antetRev: string | null } | null, g: { emirsizOnay: boolean; dursa: 'hata' | 'don'; sorulamaz?: boolean; baglama?: true },
 ): Promise<boolean> {
   if (ecoKapisi === null || tur !== 'teknik-resim' || malzemeIdleri.length === 0) return true;
   const malzemeler: { malzemeId: number; ilk: boolean }[] = [];
   for (const malzemeId of new Set(malzemeIdleri)) {
     malzemeler.push({ malzemeId, ilk: !(await sorgular.malzemeninTeknikResimRevizyonlari(db, malzemeId)).some((x) => x.durum !== 'taslak') });
   }
-  const [eskiEtiket, etiket] = [yayindaki === null ? null : revizyonEtiketi(yayindaki), revizyonEtiketi(r)];
+  // Antetteki revizyon değişmeden yüklenen resim yükleme sırasıyla ayrılır.
+  const ayniAntet = yayindaki !== null && revizyonEtiketi(yayindaki) === revizyonEtiketi(r);
+  const adi = (x: { sira: number; antetRev: string | null }): string => (ayniAntet ? `${revizyonEtiketi(x)} (yükleme ${revizyonHarfi(x.sira)})` : revizyonEtiketi(x));
+  const [eskiEtiket, etiket] = [yayindaki === null ? null : adi(yayindaki), adi(r)];
   const durdu = await ecoKapisi(db, {
-    tur: 'cizim', malzemeler, revizyonId: r.id, yerineGecilenId: yayindaki?.id ?? null, eskiEtiket, etiket, kisiId: kullanici.id, emirsizOnay: g.emirsizOnay, dursa: g.dursa,
+    tur: 'cizim', malzemeler, revizyonId: r.id, yerineGecilenId: yayindaki?.id ?? null, eskiEtiket, etiket, kisiId: kullanici.id, emirsizOnay: g.emirsizOnay, dursa: g.dursa, sorulamaz: g.sorulamaz === true,
     // Bağlanan resim yayındadır ama bu malzemede hiç yürürlükte olmamıştır.
     geriDonus: g.baglama !== true && r.yayinlandi !== null,
     degisenler: () => Promise.resolve({
-      yalnizSure: false, satirlar: [{ yer: null, alan: 'Teknik resim', eski: eskiEtiket === null ? null : `Revizyon ${eskiEtiket}`, yeni: `Revizyon ${etiket}` }],
+      yalnizSure: false,
+      satirlar: [
+        { yer: null, alan: 'Teknik resim', eski: eskiEtiket === null ? 'Yok' : `Revizyon ${eskiEtiket}`, yeni: `Revizyon ${etiket}` },
+        ...(r.not === null ? [] : [{ yer: null, alan: 'Revizyon notu', eski: null, yeni: r.not }]),
+      ],
     }),
   });
   return durdu === null;
@@ -572,7 +579,10 @@ export async function malzemeBelgeEkle(
   const id = await sorgular.belgeEkle(db, { ad: g.ad.trim(), tur: g.tur, aciklama: null, resimNo, kisiId: kullanici.id });
   const revizyonId = await revizyonYaz(db, kullanici, { id, tur: g.tur }, g, denetimEki);
   const r = await sorgular.revizyon(db, id, revizyonId);
-  const yayinlanir = r === null || await teknikResimKapisi(db, kullanici, [no], g.tur, r, null, { emirsizOnay: g.emirsizOnay === true, dursa: 'don' });
+  const yayinlanir = r === null || await teknikResimKapisi(db, kullanici, [no], g.tur, r, null, {
+    // Kart açılırken seçilen dosyalar arka arkaya gider, kişiye sorulacak ekran yoktur: sorulması gereken resim taslak kalır.
+    emirsizOnay: g.emirsizOnay === true, dursa: 'don', sorulamaz: g.acilis === true,
+  });
   if (yayinlanir && (malzemedenYayinda(g.tur) || await acilistaModelYayinda(db, no, g))) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
   await bagYaz(db, kullanici, id, 'malzemeler', no);
   await modelYayinGorevi(db, id, kullanici);

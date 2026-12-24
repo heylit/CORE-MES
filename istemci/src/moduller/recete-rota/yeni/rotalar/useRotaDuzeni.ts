@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBildirim } from '../../../../ortak/arayuz/index.ts';
-import { useYururlukOnayi } from '../../../degisiklik-yonetimi/disari.ts';
+import { useYururlukOnayi, yururlukEngeli } from '../../../degisiklik-yonetimi/disari.ts';
 import { RrHatasi, useRrKomutu, type KomutGovdesi, type RrDurumu, type RrVerisi } from '../veri.ts';
 import type { RrYetkisi } from '../yetki.ts';
 import {
@@ -333,6 +333,12 @@ export function useRotaDuzeni(veri: RrVerisi, yetki: RrYetkisi, adimaGit: (urunI
         revizyonId: Number(g.id), surum: g.surum, ...tanim.ek, ...(e === 'geriGonder' ? { neden: metin } : {}), ...(emirsizOnay ? { emirsizOnay } : {}),
       }));
       if (sonuc === null) return false;
+      const engel = yururlukEngeli(sonuc.sonuc);
+      if (engel !== null) {
+        yururlukOnayi.onaylandiAmaDurdu(engel);
+        ciz();
+        return true;
+      }
     } catch (x) {
       const k = x instanceof RrHatasi ? x : null;
       const metin = `${tanim.baslik}: ${rotaHataMetni(k?.message ?? (x as Error).message, k?.alan ?? null, g.data.steps, opAdi)}`;
