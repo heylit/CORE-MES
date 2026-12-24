@@ -104,13 +104,13 @@ function AksiyonSatiri({ t, a }: { t: Toplanti; a: ToplantiAksiyonu }) {
         <span className="mono">{gunMetni(a.sonTarih)}</span>
         {a.gorev !== null && <Rozet ton="tamam">Görev açıldı</Rozet>}
       </div>
-      {yaz && a.durum === 'acik' && (
+      {a.durum === 'acik' && (yaz || a.bitirebilir) && (
         <div className="tc-top-grup">
-          {a.gorev === null && t.izinler.gorevAc && (
+          {yaz && a.gorev === null && t.izinler.gorevAc && (
             <Dugme simge="clipboard-check" yukleniyor={komut.yukleniyor} onClick={() => komut.gonder(`/aksiyonlar/${String(a.id)}/gorev`, { surum: a.surum })}>Göreve çevir</Dugme>
           )}
-          <Dugme simge="check" disabled={komut.yukleniyor} onClick={() => durumYaz('bitti')}>Bitti</Dugme>
-          <Dugme simge="x" disabled={komut.yukleniyor} onClick={() => durumYaz('iptal')}>İptal</Dugme>
+          {a.bitirebilir && <Dugme simge="check" disabled={komut.yukleniyor} onClick={() => durumYaz('bitti')}>Bitti</Dugme>}
+          {yaz && <Dugme simge="x" disabled={komut.yukleniyor} onClick={() => durumYaz('iptal')}>İptal</Dugme>}
         </div>
       )}
       {yaz && a.durum !== 'acik' && (a.gorev === null || a.gorev.toplantidanAcilir) && (
