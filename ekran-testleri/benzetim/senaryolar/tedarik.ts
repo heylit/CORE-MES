@@ -65,10 +65,11 @@ export function kayitGovdesi(t: Talep, degisen: Nesne = {}): Nesne {
 }
 
 export interface Kart { no: number; kod: string; birim: string }
-// Talepte seçilebilen aktif, birimli kart; liste boşsa örnek veri yüklenmemiştir.
+// Talepte seçilebilen aktif, birimli kart; liste boşsa örnek veri yüklenmemiştir. Öteki senaryoların kendine açtığı kart (HM-BNZ-, MM-BNZ-)
+// seçilmez: gelen mal, aynı anda o kartın stoğunu ölçen senaryonun sonucunu bozar.
 export function kartSec(d: unknown, r: Rastgele): Kart {
   const liste = dizi(nesne(d, 'malzeme seçenekleri')['malzemeler'], 'malzemeler').filter(nesneMi)
-    .filter((m) => typeof m['no'] === 'number' && typeof m['birim'] === 'string' && m['birim'].trim() !== '');
+    .filter((m) => typeof m['no'] === 'number' && typeof m['birim'] === 'string' && m['birim'].trim() !== '' && !String(m['kod']).includes('-BNZ-'));
   if (liste.length === 0) throw new Error('Talepte seçilecek aktif, birimli malzeme kartı yok (örnek veri yüklü mü?)');
   const m = r.sec(liste);
   return { no: m['no'] as number, kod: String(m['kod']), birim: m['birim'] as string };
@@ -190,7 +191,8 @@ export default senaryo({
     const bugun = new Date().toISOString().slice(0, 10);
     const ret = retYoluMu(b.kopya);
 
-    const kart = await cagir(b, TALEP_EDEN, 'malzeme kartı seç', 'GET', '/api/satin-alma-malzeme-secenekleri?tur=malzeme', undefined, (g) => kartSec(g, r));
+    // Uç koda göre ilk 50 kartı verir: aramasız istekte uzun koşunun ilk sayfasını robotun kartları (HM-BNZ-) doldurur, örnek hammadde hiç görünmez.
+    const kart = await cagir(b, TALEP_EDEN, 'malzeme kartı seç', 'GET', '/api/satin-alma-malzeme-secenekleri?tur=malzeme&ara=ORN-', undefined, (g) => kartSec(g, r));
     if (kart === null) return;
     const talepId = randomUUID();
     // En az 2: depocu önce bir eksik sayar, sonra düzeltir.

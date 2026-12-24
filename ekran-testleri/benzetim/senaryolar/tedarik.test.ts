@@ -35,6 +35,9 @@ describe('tedarik yardımcıları', () => {
     const r = rastgeleUret(1);
     assert.deepEqual(kartSec({ malzemeler: [{ no: 1, kod: 'A', birim: null }, { no: 2, kod: 'B', birim: 'adet' }] }, r), { no: 2, kod: 'B', birim: 'adet' });
     assert.throws(() => kartSec({ malzemeler: [{ no: 1, kod: 'A', birim: ' ' }] }, r), /örnek veri/);
+    const robotunKarti = { no: 3, kod: 'HM-BNZ-00001-26-12-007', birim: 'adet' };
+    for (let i = 0; i < 20; i += 1) assert.equal(kartSec({ malzemeler: [robotunKarti, { no: 2, kod: 'HM-ORN-1', birim: 'kg' }] }, r).no, 2, 'başka senaryonun kartı seçilmez');
+    assert.throws(() => kartSec({ malzemeler: [robotunKarti] }, r), /örnek veri/);
     assert.throws(() => kartSec({ hata: 'x' }, r), /dizi değil/);
   });
 
@@ -89,7 +92,8 @@ function sahteSunucu(bozuk: { malKabul?: number } = {}): { istemci: (h: Hesap) =
     istek(yontem, yol, govde) {
       cagrilar.push(`${h} ${yontem} ${yol.split('?')[0] ?? yol}`);
       const g = (govde ?? {}) as Record<string, unknown>;
-      if (yol.startsWith('/api/satin-alma-malzeme-secenekleri')) return cevap(200, { malzemeler: [{ no: 7, kod: 'K', birim: 'adet' }] });
+      // Uzun koşudaki gibi: aramasız ilk sayfada yalnız robotun kartları kalır.
+      if (yol.startsWith('/api/satin-alma-malzeme-secenekleri')) return cevap(200, { malzemeler: [yol.includes('ara=ORN-') ? { no: 7, kod: 'HM-ORN-00001', birim: 'adet' } : { no: 8, kod: 'HM-BNZ-00001', birim: 'adet' }] });
       if (yol === '/api/satin-alma-talepleri/hizli-ac') {
         const id = String(g['id']);
         const kalem = (g['kalemler'] as { miktar: string }[])[0]!;
