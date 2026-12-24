@@ -54,6 +54,12 @@ function elleVerilmisEmir(v: OrnekVeri, sayilan: number, harcananKg: number): vo
   if (harcananKg === 7.5) sil(v, 'stok_bakiye', 1);
   ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 2, parti_id: 1, statu_id: 3, kalite_durumu: S, miktar: harcananKg });
 }
+// Biten emrin 1 adetlik kolu birleşmeden iptal edildi; taşlamada duran parça sayısı verilir.
+function iptalKolunParcasi(v: OrnekVeri, duran: number): void {
+  ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-1/3', malzeme_no: 2, adet: 1, durum: 'iptal', ust_emir_id: 1 });
+  yaz(v, 'stok_hareketi', 11, { miktar: 22.5 - duran * 2.5 });
+  ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 5, parti_id: 1, statu_id: 2, kalite_durumu: S, miktar: duran * 2.5 });
+}
 // Biten emrin 1 parçası (2,5 kg) taşlamada arttı, onu emir 4 oradan aldı. kapanis: BNZ-1'in kapandığı an.
 function artigiKullanildi(v: OrnekVeri, kapanis: string): void {
   yaz(v, 'uretim_emri', 1, { bitis: kapanis });
@@ -461,6 +467,19 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: {
       K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 1')],
       K6: [b('BNZ-HAM, TASLAMA, lot L1, statü 2, emir BNZ-2', 'en çok 0 (kendi parçası) + 0 (emirsiz)', '2.500')],
+    },
+  },
+  {
+    ad: 'K3: 1 adetlik kol iptal edildi, parçası biten emrin istasyonunda; açıklanan parça K5 değildir',
+    boz(v) { iptalKolunParcasi(v, 1); },
+    yanan: { K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 1')] },
+  },
+  {
+    ad: 'K3, K5: 1 adetlik kol iptal edildi ama istasyonda 2 parça duruyor',
+    boz(v) { iptalKolunParcasi(v, 2); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 2')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2', '0', '5')],
     },
   },
   {

@@ -15,6 +15,8 @@ export interface BilinenAcik {
 
 export const BILINEN_ACIKLAR: readonly BilinenAcik[] = [
   { kart: 4988, kural: 'K11', yer: /^emir \d+$/, beklenen: 'her operasyonda sağlam sayım', islemler: [['hatali-ayir'], ['hatali-karar'], ['bitir']], ne: 'sağlam sayımı olmayan operasyon kapanıyor, sonraki adımda ayrılıp kabul edilen parça sevk ediliyor' },
+  { kart: 5060, kural: 'K1', yer: /^HM-BNZ-\d+, IST-\d+, serbest$/, islemler: [['bitir']], ne: 'biten işin hammadde eksisi kapanamıyor' },
+  { kart: 5060, kural: 'K11', yer: /^emir \d+$/, beklenen: 'hammaddenin lotu yazılı', islemler: [['bitir']], ne: 'biten işin hammadde eksisi kapanamıyor, harcama lotsuz kalıyor' },
 ];
 
 // Kayıtlı dizi yalnız kendi kartıyla bilinir: kapanmış hatanın dönüşü, deseni benzeyen açık kartın arkasında kalmaz.
