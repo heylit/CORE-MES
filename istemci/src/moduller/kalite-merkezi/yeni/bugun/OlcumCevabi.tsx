@@ -45,7 +45,7 @@ export function OlcumCevabiPaneli({ olcum: o, kapat, bitti }: PanelAkisi & { olc
         <>
           <p className="tc-km1-panel-alt-metin" role="status">{o.emirKapandi ? 'Emir kapandı: değer artık düşürülemez.' : 'Yanlış yazım silinmez; hesaplara girmez ve ölçü yeniden ölçülür.'}</p>
           {!o.emirKapandi && <Dugme disabled={kapali} yukleniyor={giden === 'yanlis-yazim'} onClick={() => { gonder(o.olcumId, 'yanlis-yazim'); }}>Yanlış yazıldı</Dugme>}
-          <Dugme tur="birincil" disabled={kapali} yukleniyor={giden === 'dogru'} onClick={() => { gonder(o.olcumId, 'dogru'); }}>Değer doğru</Dugme>
+          <Dugme disabled={kapali} yukleniyor={giden === 'dogru'} onClick={() => { gonder(o.olcumId, 'dogru'); }}>Değer doğru</Dugme>
         </>
       )}
     >
