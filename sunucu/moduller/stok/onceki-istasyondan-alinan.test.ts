@@ -111,6 +111,22 @@ describe('önceki istasyondan alınıp sayılan parça (4982; gerçek PostgreSQL
     await dus(b.id, 5);
     assert.deepEqual([await sayimi(b.id, 20), await hal()], [0, [0, 7, 0, 3]]);
   });
+  test('eksi, parça sonraki istasyona geçtikten sonra kapanırsa parça yine sayıldığı istasyona yazılı kalır', async () => {
+    const op30 = await istasyon('talasli');
+    await yeniFreze();
+    const e = await emirAc(10, { oncekiIstasyondan: true, op30, adimlar: 4 });
+    await op10(e, 10);
+    const gelen = await gonder(e, 10);
+    await basla(e.id);
+    await say(e.id, 10);
+    await alindi(await gonder({ ...e, ist: yer.freze }, 3, { partiId: null, statuId: statu.get(20)!, hedef: { istasyonId: op30.id } }), 3);
+    await alindi(gelen, 10);
+    assert.deepEqual([await hal(), await hal(op30.konum)], [[0, 0, 0, 7], [0, 0, 0, 3]]);
+    await redde(e.id, 10, /^OP 20: 3 adet bu istasyondan ayrıldı/u);
+    await dus(e.id, 7);
+    assert.deepEqual([await hal(), await hal(op30.konum)], [[0, 7, 0, 0], [0, 0, 0, 3]]);
+    await denge();
+  });
   test('C8: ofis düzeltmesi ve makine sayımı da aynı iletiyle durur; E8: parça dönünce geçer', async () => {
     const { e, op30 } = await karma();
     const ret = await ofis(e.id, 20, 10);
