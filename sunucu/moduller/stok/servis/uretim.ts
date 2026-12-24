@@ -32,7 +32,7 @@ import {
   isMalzemesiYeterli, istenecekGirdi, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, type GelenOrani, type ReceteGirdisi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
   rezerveSiniri, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, type RedKaydi, havuzAkisi, istasyondanBeklenen, statuAkisi, type ElleVerilen, type HavuzAkisi, enKotuKalite, kaliteSirasi, girdiSec, satirBasinaTek, kendiHaldenHurda, kapaliIsIletisi, gelecekHamPayi, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, KARTSIZ_BASLATMA, baslatmaKartiEngeli, baslatmaEksikUyarisi,
   rezerveSecimi, sahipsizStatuluHesapla, refakatEtiketi, ayrilanEngeli, ayrilanSiniri, konumdakiPay, ayrilanUyarisi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli, kartFazlaNotu, kartPayliSatir,
-  hangiLotla, planaSayilirMi,
+  hangiLotla, planaSayilirMi, EMIR_BITTI_NEDENI,
 } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
 import { bugunkuLot, hammaddeLotuKarti, hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, kapananLotStogunuTasi, lotaDevret, lotGonderimiCoz, lotTeslimPartisi, lotuBol, lotuKilitle, numarasizKartAcilmaz, verisHazirla, verisLotDogurur, verisPartisi, veristeDogur, type BolunenLot } from './uretim-lotu.ts';
@@ -2886,7 +2886,7 @@ async function emrinIstekleriniKapat(db: Db, uretimEmriId: number, kisiId: numbe
   }
   await sorgular.emrinYoldakiTeslimlerineYaz(db, uretimEmriId, 'Emir kapandı: teslimi alın ya da iptal edin');
 }
-export const emirBittiYansit = (db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> => emirKapandi(db, olay.uretimEmriId, olay.kisiId, 'Emir bitti');
+export const emirBittiYansit = (db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> => emirKapandi(db, olay.uretimEmriId, olay.kisiId, EMIR_BITTI_NEDENI);
 export async function emirIptalYansit(db: Db, olay: { uretimEmriId: number; kisiId: number }): Promise<void> {
   // 4641 D2 (Risk D2 soru 1): kol iptal olunca kullanılmamış ayrılanı açık üst emre döner (parça üstün işidir); serbest kalsa üstün sonraki
   // sayımı eksik çıkar ya da parça başka emre kayardı. Üst kapalıysa (ya da emir kol değilse) bugünkü gibi bırakılır.
