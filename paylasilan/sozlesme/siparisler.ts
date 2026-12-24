@@ -258,6 +258,7 @@ export const siparisListeKalemiSemasi = z.object({
   tutar: ondalikMetinSemasi.nullable(),
   termin: tarihSemasi.nullable(),
   siparisBirimi: z.object({ ad: z.string(), miktar: ondalikMetinSemasi, birimFiyat: ondalikMetinSemasi.nullable() }).nullable(),
+  proje: satisProjesiOzetiSemasi.nullable().optional(),
 });
 // Alanı taşımayan eski sabit cevaplar (ekran testleri) kalemsiz sayılır; sunucu her zaman yazar.
 export const siparisListeSatiriSemasi = siparisSemasi.extend({ kalemler: z.array(siparisListeKalemiSemasi).optional() });

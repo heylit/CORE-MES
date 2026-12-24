@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   KAYIT_TURLERI, KAYIT_TURU_SIRASI, SADE_HEDEF, SADE_KAYNAK, aramaSade, aramaSorgusuGecerliMi, aramaSorgusunuAyir, basDeseni, eslesmePuani, icindeDeseni, kayitTuruMu,
-  turBasinaSinir,
-} from './kayit-aramasi.ts';
+  turBasinaSinir, aramaEslesir, aramaMetni } from './kayit-aramasi.ts';
 
 test('önekler tekil ve kısa, türler modül adlarıyla', () => {
   const onekler = KAYIT_TURU_SIRASI.map((t) => KAYIT_TURLERI[t].onek);
@@ -52,4 +51,18 @@ test('tür denetimi ve sınırlar', () => {
   assert.equal(kayitTuruMu('toString'), false);
   assert.equal(turBasinaSinir(false), 5);
   assert.equal(turBasinaSinir(true), 25);
+});
+
+test('liste araması: boş arama süzmez; Türkçe harf, büyük-küçük ve çift boşluk fark etmez', () => {
+  for (const bos of [undefined, null, '', '   ']) assert.equal(aramaMetni(bos), null);
+  assert.equal(aramaMetni('  ÇELİK   Mil '), 'celik mil');
+  assert.equal(aramaEslesir(aramaMetni('IŞIK')!, 'ORN ışık  parça'), true);
+  assert.equal(aramaEslesir(aramaMetni('celik mil')!, 'ORN-1', 'Çelik  mil'), true);
+});
+
+test('liste araması: kod ile ad birlikte aranır; boş parça eşleşmez; % ve _ düz karakterdir', () => {
+  assert.equal(aramaEslesir(aramaMetni('orn-1 flans')!, 'ORN-1', 'Flanş'), true);
+  assert.equal(aramaEslesir('null', null, undefined, ''), false);
+  assert.equal(aramaEslesir('%', 'ORN-1'), false);
+  assert.equal(aramaEslesir('_', 'ORN_1'), true);
 });

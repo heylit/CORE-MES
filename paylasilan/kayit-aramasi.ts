@@ -65,6 +65,17 @@ const kacir = (q: string): string => q.replace(/[\\%_]/g, (c) => `\\${c}`);
 export const icindeDeseni = (q: string): string => `%${kacir(aramaSade(q))}%`;
 export const basDeseni = (q: string): string => `${kacir(aramaSade(q))}%`;
 
+// Liste aramasında iki yan aynı biçime iner: Türkçe harf ve büyük-küçük farkı yok, art arda boşluk tektir. Sunucu kaydı bulurken, ekran
+// eşleşen kalemi gösterirken bunu kullanır; ikisi ayrılırsa ekranda nedeni görünmeyen satır çıkar.
+const tekBosluklu = (m: string): string => aramaSade(m.trim().replace(/\s+/g, ' '));
+
+// Boş arama null'dır (süzmez).
+export const aramaMetni = (ara: string | null | undefined): string | null => tekBosluklu(ara ?? '') || null;
+
+// `aranan` aramaMetni'nden gelir; parçalar aralarında bir boşlukla tek metin sayılır (kod ve ad birlikte yazılabilir).
+export const aramaEslesir = (aranan: string, ...parcalar: readonly (string | null | undefined)[]): boolean =>
+  tekBosluklu(parcalar.filter((p) => p !== null && p !== undefined && p !== '').join(' ')).includes(aranan);
+
 // Modül kaynağına giden istek. Çekirdek sorguyu doğrulamış ve kırpmıştır; `sade` ve desenler hazırdır.
 // SQL kalıbı: aranan sütun da aynı işlevden geçer; pg_trgm GIN indeksi bu ifadeye kurulur ve LIKE '%x%'i hızlandırır
 // (strpos, position ve sadeleşmemiş sütunda ILIKE indeksi kullanmaz):
