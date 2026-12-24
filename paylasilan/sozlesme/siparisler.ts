@@ -86,6 +86,8 @@ export const siparisSatiriGovdesi = z.object({
   ayriProje: z.boolean().optional(),
 });
 
+const satirListesi = <T extends z.ZodType>(satir: T) =>
+  z.array(satir).min(1, 'Siparişte en az bir satır olmalı.').max(SATIR_EN_COK, `Siparişte en çok ${SATIR_EN_COK} satır olabilir.`);
 const siparisAlanlari = {
   firmaId: z.number().int().positive(),
   // 3399 a: kendi firma kodumuz; yalnız açılışta okunur (boşsa varsayılan), numara bu kodla verilir, sonra değişmez.
@@ -103,7 +105,7 @@ const siparisAlanlari = {
   // 4612 a: siparişin projesi; seçilmezse müşteri projesi kendiliğinden açılır (tekliften dönüşte teklifin projesi sürer).
   projeId: z.number().int().positive().max(2147483647).nullable().optional(),
   projeAdi: istege(200).optional(),
-  satirlar: z.array(siparisSatiriGovdesi).min(1, 'Siparişte en az bir satır olmalı.').max(SATIR_EN_COK, `Siparişte en çok ${SATIR_EN_COK} satır olabilir.`),
+  satirlar: satirListesi(siparisSatiriGovdesi),
 };
 
 // SIP-07: termin sipariş tarihinden önce olamaz (başlık ve satır; veritabanında başlık kısıtı da var).
@@ -119,10 +121,15 @@ export const logodanSiparisGovdesi = z.object({ ...siparisAlanlari, termin: tari
 // Güncelleme tam kayıttır: satırlar bütün olarak yeniden yazılır (SIP-03: yalnız taslak).
 export const siparisGuncelleGovdesi = z.object({ ...siparisAlanlari, ...beklenenSurum }).refine(tarihSirasi, TARIH_SIRASI);
 // SIP-40 (3427-4 a): onaylı siparişte "Düzenle" yeni sürüm açar; gövde tam kayıttır, gerekçe zorunludur. Değişmeyecek alanlar
-// (müşteri, para birimi, sipariş tarihi, kalem, malzeme, miktar) sunucuda denetlenir.
+// (müşteri, para birimi, sipariş tarihi, kalem, malzeme) sunucuda denetlenir.
 export const REVIZYON_GEREKCESI_EN_AZ = 3;
+const revizyonMiktari = z.string().trim().regex(MIKTAR, 'Miktar en çok üç ondalıklı bir sayı olmalı (örnek: 12.5).')
+  .refine((v) => /[1-9]/.test(v), 'Adet 0 olamaz; siparişin tamamı istenmiyorsa siparişi iptal edin.');
 export const siparisRevizyonGovdesi = z.object({
   ...siparisAlanlari, ...beklenenSurum,
+  satirlar: satirListesi(siparisSatiriGovdesi.extend({ miktar: revizyonMiktari })),
+  // 4895: adet değişince sunucu yazmadan önce etkiyi döner (ONAY_GEREKLI, adetEtkisi); kişi onaylayınca aynı istek etkinin özetiyle gelir.
+  adetOnayi: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   gerekce: z.string().trim().min(REVIZYON_GEREKCESI_EN_AZ, 'Değişiklik gerekçesi zorunlu (en az 3 harf).').max(500, 'En çok 500 karakter.'),
 }).refine(tarihSirasi, TARIH_SIRASI);
 export const durumGovdesi = z.object({ ...beklenenSurum });
@@ -280,6 +287,23 @@ export const siparisRevizyonuSemasi = z.object({
   kaynakSurumNo: z.number().int().nullable(),
 });
 export const siparisRevizyonlariCevabi = z.object({ revizyonlar: z.array(siparisRevizyonuSemasi) });
+
+// 4895: adet değişikliğinin kaydedilmeden önce sorulan etkisi. Adetler kartın birimindedir; tutar ve para birimi hiç yazılmaz (fiyatı
+// görmeyen de onaylar). ozet kararın özetidir: üretilen adet ve yeni emrin numarası girmez, yalnız karar değişince yeniden sorulur.
+export const ADET_ETKISI_ISLEMLERI = ['buyur', 'kuculur', 'iptal', 'yeni'] as const;
+export const adetEtkisiSemasi = z.object({
+  ozet: z.string(),
+  kalemler: z.array(z.object({
+    satirId: z.number().int(), sira: z.number().int(), malzemeKodu: z.string().nullable(), malzemeAdi: z.string().nullable(), birim: z.string().nullable(),
+    eski: z.number(), yeni: z.number(), sevkEdilen: z.number(),
+    emirler: z.array(z.object({
+      no: z.string().nullable(), tur: z.enum(EMIR_TURLERI), islem: z.enum(ADET_ETKISI_ISLEMLERI), eski: z.number().nullable(), yeni: z.number(), rota: z.string().nullable(),
+    })),
+    notlar: z.array(z.string()),
+  })),
+  uyarilar: z.array(z.string()),
+});
+export type AdetEtkisi = z.output<typeof adetEtkisiSemasi>;
 
 
 export type SiparisDurumu = z.output<typeof siparisDurumuSemasi>;

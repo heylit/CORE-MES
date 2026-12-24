@@ -80,6 +80,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'uretim-emirleri.kartsiz-izin-istendi': 'Operatör kart olmadan başlatmak için yetkiliyi çağırınca',
   'uretim-emirleri.adim-tamamlandi': 'Adım bitince, sıradaki adımın istasyonuna atananlara',
   'uretim-emirleri.emir-acildi': 'Üretim emri açılınca (SmartES’ten alınan emir ve bölünen parti hariç)',
+  'uretim-emirleri.siparis-adedi-degisti': 'Onaylı siparişin adedi değişip üretim emrini etkileyince',
   'uretim-emirleri.emir-tamamlandi': 'Üretim emri bitince',
   'uretim-emirleri.haftalik-rapor': 'Her Pazartesi 07:00, geçen haftanın üretim raporu',
   'arkon.gec-giris': 'İş üretime planlanandan geç girince',

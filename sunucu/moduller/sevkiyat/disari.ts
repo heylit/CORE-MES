@@ -81,6 +81,8 @@ export { firmaSevkiOzeti } from './servis.ts';
 export { siparisinSevkleri } from './servis.ts';
 // 4929: aynı okuma, satış satırları kilitlenerek (sipariş iptali).
 export { siparisinSevkleriniKilitle } from './servis.ts';
+// 4895: satış satırlarının sevke alınmış kalemleri (depodan çıkmış ve çıkmamış); yeni sipariş adedi bununla karşılaştırılır.
+export { satirlarinSayilanSevkleri } from './fazla-sevk.ts';
 // 3429-3 F4: emirsiz satış kalemi (sipariş kaynağı): sipariş değişince işe girmemiş kalem kaldırılır; işe girmiş kalem siparişte kilitlidir.
 export { sevkeBagliSiparisSatirlari, siparisDegistiYansit } from './servis.ts';
 export type { SiparisSevki } from './servis.ts';

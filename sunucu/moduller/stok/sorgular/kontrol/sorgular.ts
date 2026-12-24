@@ -88,6 +88,8 @@ export const ayirmaIstegiIlerlet = (db: Db, id: number, durum: 'ayrildi' | 'tesl
 // 4935: satırın istekleri kilitli, yeniden eskiye; kısmi çıkış açık isteği böler, çıkışın geri alınması teslimi geri açar (servis/kontrol.ts).
 export const siparisSatiriAyirmalari = (db: Db, siparisSatiriId: number): Promise<AyirmaIstegiHam[]> =>
   db.sorgu(`${AYIRMA_SECIMI} WHERE kaynak = 'siparis' AND siparis_satiri_id = $1 ORDER BY karar_zamani DESC NULLS FIRST, id DESC FOR UPDATE`, [siparisSatiriId]);
+export const siparisSatiriAyirmalariOku = (db: Db, siparisSatiriId: number): Promise<{ durum: AyirmaIstegiHam['durum']; miktar: string; iptalNedeni: string | null }[]> =>
+  db.sorgu(`SELECT durum, miktar::text AS miktar, iptal_nedeni AS "iptalNedeni" FROM stok_ayirma_istegi WHERE kaynak = 'siparis' AND siparis_satiri_id = $1`, [siparisSatiriId]);
 // İsteğin miktarı ve tuttuğu stok birlikte değişir; durumu, isteyeni ve istek zamanı kalır.
 export const ayirmaMiktariYaz = (db: Db, id: number, miktar: string, kaynaklar: AyirmaKaynagiHam[]): Promise<unknown> =>
   db.sorgu('UPDATE stok_ayirma_istegi SET miktar = $2::numeric, kaynaklar = $3::jsonb, surum = surum + 1 WHERE id = $1', [id, miktar, JSON.stringify(kaynaklar)]);

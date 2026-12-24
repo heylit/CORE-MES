@@ -8,6 +8,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { AdimGirdisi, KomutCevabi, SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { SiparisAcilisiCevabi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
+import type { AdetEtkisi, SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { AdimliEmirCevabi, AdimliListeCevabi, TakvimPartileriCevabi, TerminOnerileriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -200,6 +201,76 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
     await tamam(c.yazan, 'POST', `/adimli-emirler/${p3!.id}/teslim-bagla`, { surum: await surum('uretim_emri', p3!.id) });
     assert.deepEqual((await emirler(s.satirlar[0]!)).find((e) => e.id === p3!.id)?.teslim, '2027-01-22');
   });
+  // 4895: onaylı siparişin yeni sürümünde teslim satırı adedi; sor, onayla, yaz.
+  async function adetDegistir(id: number, takvim: readonly string[], ek: { takvimsiz?: boolean; termin?: string } = {}): Promise<{ durum: number; govde: { mesaj?: string; alan?: string; notlar?: string[]; emirler?: unknown[] } }> {
+    const sp = await tamam<SiparisAyrintisi>(c.yazan, 'GET', `/siparisler/${String(id)}`);
+    const k = sp.satirlar[0]!;
+    const govde = {
+      firmaId: sp.firmaId, musteriSiparisNo: null, siparisTarihi: sp.siparisTarihi, termin: sp.termin, paraBirimi: sp.paraBirimi, kdvOrani: sp.kdvOrani, odemeKosulu: null, aciklama: null,
+      satirlar: [{
+        id: k.id, malzemeNo: k.malzemeNo, miktar: String(takvim.reduce((t, a) => t + Number(a), 0)), birimFiyat: k.birimFiyat, termin: k.termin, aciklama: null, karsilama: k.karsilama, siparisBirimiId: null, partiler: [],
+        ...(ek.takvimsiz ? {} : { teslimTakvimi: k.teslimTakvimi!.map((t, i) => ({ id: t.id, adet: takvim[i]!, termin: ek.termin ?? t.termin })) }),
+      }],
+      surum: sp.surum, gerekce: 'Teslim adedi değişti',
+    };
+    const soru = await istek(c.yazan, 'POST', `/siparisler/${String(id)}/yeni-surum`, govde);
+    const g = soru.json<{ kod?: string; mesaj?: string; alan?: string; ayrinti?: { adetEtkisi: AdetEtkisi } }>();
+    if (g.kod !== 'ONAY_GEREKLI') return { durum: soru.statusCode, govde: g };
+    const e = g.ayrinti!.adetEtkisi;
+    const r = await istek(c.yazan, 'POST', `/siparisler/${String(id)}/yeni-surum`, { ...govde, adetOnayi: e.ozet });
+    assert.equal(r.statusCode, 200, r.body);
+    return { durum: 200, govde: { notlar: e.kalemler[0]!.notlar, emirler: e.kalemler[0]!.emirler } };
+  }
+
+  test('4895 A24: dağıtılmış kalemde artan teslime bağlı ek emir açılır, ek emir sonra yerinde değişir; azalan teslimin partisi kalır ve fazlası yazılır; onay geri alınıp yeniden verilince çiftlenmez', async () => {
+    const urun = await rotaliUrun();
+    const s = await siparisOnayla([{ malzemeNo: urun, miktar: '90', termin: '2027-01-20', takvim: [['30', '2027-01-10'], ['30', '2027-01-15'], ['30', '2027-01-20']] }]);
+    const [t1, t2, t3] = s.takvim[0]!;
+    const hal = async () => (await emirler(s.satirlar[0]!)).filter((e) => !e.ustKayit && e.durum !== 'iptal').map((e) => [e.adet, e.teslim, e.takvim, e.ust === null]);
+    const ilk = [[30, '2027-01-10', t1, false], [30, '2027-01-15', t2, false], [30, '2027-01-20', t3, false]];
+    const adetler = async () => (await o().sahip.sorgu<{ a: number }>('SELECT adet::float8 AS a FROM siparisler_teslim_takvimi WHERE satir_id = $1 ORDER BY sira', [s.satirlar[0]])).map((x) => x.a);
+
+    const artis = await adetDegistir(s.id, ['30', '35', '30']);
+    assert.deepEqual(artis.govde.notlar, ['Yeni emir 2. teslime bağlanır (15.01.2027).']);
+    const ek = [5, '2027-01-15', t2, true];
+    assert.deepEqual([await adetler(), (await hal()).sort()], [[30, 35, 30], [...ilk, ek].sort()]);
+    await adetDegistir(s.id, ['30', '38', '30']);
+    assert.deepEqual((await hal()).at(0), [8, '2027-01-15', t2, true], 'ek emir yerinde büyür');
+    await adetDegistir(s.id, ['30', '35', '30']);
+
+    await tamam(c.yazan, 'POST', `/siparisler/${s.id}/onay-geri-al`, { surum: await surum('siparisler_siparis', s.id), neden: 'Deneme' });
+    await tamam(c.yazan, 'POST', `/siparisler/${s.id}/onayla`, { surum: await surum('siparisler_siparis', s.id) });
+    assert.deepEqual((await hal()).sort(), [...ilk, ek].sort(), 'yeniden onay ek emri çözmez, yenisini açmaz');
+
+    await adetDegistir(s.id, ['30', '30', '30']);
+    assert.deepEqual((await hal()).sort(), [...ilk].sort(), 'dokunulmamış ek emir iptal olur');
+    const azalis = await adetDegistir(s.id, ['30', '25', '30']);
+    assert.match(azalis.govde.notlar?.[0] ?? '', /^5 adet fazla üretilecek: .* 30 kalır/);
+    assert.deepEqual([await adetler(), (await hal()).sort()], [[30, 25, 30], [...ilk].sort()]);
+    const kayan = await adetDegistir(s.id, ['20', '35', '30']);
+    assert.deepEqual([kayan.govde.emirler, kayan.govde.notlar?.length, (await hal()).length], [[], 2, 3], 'teslimler arasında kayan adet üretim açmaz');
+    const surumler = await tamam<{ revizyonlar: { degisiklikler: { alan: string; eski: string | null; yeni: string | null }[] }[] }>(c.yazan, 'GET', `/siparisler/${String(s.id)}/surumler`);
+    assert.deepEqual(surumler.revizyonlar[0]?.degisiklikler, [{ alan: 'takvim', kalemSira: 1, eski: '1. teslim 30, 2. teslim 25, 3. teslim 30', yeni: '1. teslim 20, 2. teslim 35, 3. teslim 30', fiyat: false }]);
+  });
+
+  test('4895 A25: teslim satırı kendi çıkanının altına inmez, ret satır alanındadır; satır eklenmez, termini değişmez; dağıtılmamış kalemde emrin kendisi büyür', async () => {
+    const urun = await rotaliUrun();
+    const s = await siparisOnayla([{ malzemeNo: urun, miktar: '90', termin: '2027-01-20', takvim: [['30', '2027-01-10'], ['60', '2027-01-20']] }]);
+    const parti = (await emirler(s.satirlar[0]!)).find((e) => e.takvim === s.takvim[0]![1])!;
+    await o().sahip.sorgu(
+      `INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, firma_id, malzeme_no, adet, serbest_zamani, tasima, depo_zamani, depo_kisi_id, son_yazan_kisi_id, son_yazan_yer, son_yazan_zamani)
+       VALUES ('urun', 'gidis', $1, $2, $3, 40, now(), 'firma', now(), $4, $4, 'tum-isler', now())`, [parti.id, firmaId, urun, yoneticiId]);
+    const ret = await adetDegistir(s.id, ['55', '35']);
+    assert.deepEqual([ret.durum, ret.govde.alan, ret.govde.mesaj], [409, 'satirlar.0.teslimTakvimi.1.adet', '2. teslim en az 40 olabilir: 40 adet sevk edildi.']);
+    assert.equal((await adetDegistir(s.id, ['30', '40'])).durum, 200);
+    assert.deepEqual([(await adetDegistir(s.id, ['30', '45'], { takvimsiz: true })).govde.alan, (await adetDegistir(s.id, ['30', '45'], { termin: '2027-01-19' })).durum], ['satirlar.0.teslimTakvimi', 400]);
+
+    const { s: d, ana } = await dagitilmamis([['4', '2027-01-10'], ['6', '2027-01-20']]);
+    await adetDegistir(d.id, ['4', '9']);
+    assert.deepEqual((await emirler(d.satirlar[0]!)).map((e) => [e.id, e.adet, e.takvim]), [[ana.id, 13, null]]);
+    assert.deepEqual((await takvimPartileri(ana.id)).partiler.map((p) => p.adet), [4, 9], 'Bölme yeni adetleri önerir');
+  });
+
   // 4323 D3b: Bölme penceresinden takvime bağlanan dağıtım. Onaydaki dağıtım yalnız bu kurulumda tetikleyiciyle reddedilir; emir takvimli
   // kalemde dağıtılmamış kalır (bugün rota sonradan gelen ya da dağıtımı reddedilen emrin durumu).
   async function dagitilmamis(takvim: readonly (readonly [string, string])[], ekKalem = false): Promise<{ s: Awaited<ReturnType<typeof siparisOnayla>>; ana: Emir }> {

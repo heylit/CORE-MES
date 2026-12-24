@@ -18,6 +18,11 @@ export type TeslimSevkiCozucusu = (db: Db, satirIdleri: readonly number[]) => Pr
 
 let cozucu: TeslimSevkiCozucusu | null = null;
 export function teslimSevkiCozucusuKaydet(c: TeslimSevkiCozucusu | null): void { cozucu = c; }
+// 4895: adedin alt sınırı aynı depo çıkışlarından okunur.
+export async function teslimSevkleriniOku(db: Db, satirIdleri: readonly number[]): Promise<TeslimSevki[]> {
+  if (cozucu === null) throw new Error('Siparişin depo çıkışları için sevk çözücüsü kayıtlı değil (kablolama.ts).');
+  return cozucu(db, satirIdleri);
+}
 
 
 export async function teslimPerformansi(db: Db, q: TeslimPerformansiSorgusu, simdi: number = Date.now()): Promise<TeslimPerformansiCevabi> {

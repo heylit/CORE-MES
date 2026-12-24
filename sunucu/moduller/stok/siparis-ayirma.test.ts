@@ -96,7 +96,27 @@ describe('stok: sipariş kaleminden ayırma isteği (3429-3 F2, gerçek PostgreS
     assert.deepEqual((await istekler(5)).map((r) => [r.satir, r.miktar, r.durum]).at(-1), [51, '2.0000', 'bekliyor'], 'artan miktarda yalnız teslim edilmeyen kalan');
   });
 
-  test('depo ayırdıysa (ayrildi) miktar değişse de istek kalır; kısıt: sipariş kaynağında talep alanı olmaz, kalem başına tek açık istek', async () => {
+  test('4895: ayrılmış istek azalan adette yerinde küçülür, ayrılmış kalır; artan adette eldeki yetiyorsa yeni kalanla yeniden açılır, yetmiyorsa kalır', async () => {
+    const m = await kart();
+    await giris(m, '20');
+    await esitle(6, true, [kalem(61, m, '20')]);
+    await o().sahip.sorgu("UPDATE stok_ayirma_istegi SET durum = 'ayrildi', karar_kisi_id = $1, karar_zamani = now() WHERE siparis_id = 6", [kisi]);
+    const son = async () => (await istekler(6)).map((r) => [r.miktar, r.durum, r.neden]);
+    const tutulan = async () => (await o().sahip.tek<{ t: string }>("SELECT sum((k->>'karsilanan')::numeric)::text AS t FROM stok_ayirma_istegi, jsonb_array_elements(kaynaklar) k WHERE siparis_id = 6 AND durum IN ('bekliyor', 'ayrildi')"))!.t;
+    await esitle(6, true, [kalem(61, m, '12')]);
+    assert.deepEqual([await son(), Number(await tutulan())], [[['12.0000', 'ayrildi', null]], 12]);
+    await esitle(6, true, [kalem(61, m, '15')]);
+    assert.deepEqual(await son(), [['12.0000', 'ayrildi', null]], 'artış söylenmezse kısmi istek kalır');
+    await esitle(6, true, [{ ...kalem(61, m, '30'), artti: true }]);
+    assert.deepEqual([await son(), Number(await tutulan())], [[['12.0000', 'iptal', SIPARIS_AYIRMA_NEDENI.miktarArtti], ['20.0000', 'bekliyor', null]], 20], 'eldeki kadar');
+    await o().sahip.sorgu("UPDATE stok_ayirma_istegi SET durum = 'ayrildi', karar_kisi_id = $1, karar_zamani = now() WHERE siparis_id = 6 AND durum = 'bekliyor'", [kisi]);
+    await esitle(6, true, [{ ...kalem(61, m, '40'), artti: true }]);
+    assert.deepEqual((await son()).at(-1), ['20.0000', 'ayrildi', null], 'stok yoksa hazırlanmış mal yeniden istenmez');
+    await esitle(6, true, [kalem(61, m, '5', true, 5)]);
+    assert.deepEqual((await son()).at(-1), ['20.0000', 'iptal', SIPARIS_AYIRMA_NEDENI.miktarDegisti], 'kalan yoksa istek kapanır');
+  });
+
+  test('depo ayırdıysa (ayrildi) artış söylenmeden istek kalır; kısıt: sipariş kaynağında talep alanı olmaz, kalem başına tek açık istek', async () => {
     const m = await kart();
     await giris(m, '9');
     await esitle(4, true, [kalem(41, m, '3')]);

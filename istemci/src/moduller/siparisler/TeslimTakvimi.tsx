@@ -23,18 +23,25 @@ interface Ozellikler {
   birim: string | null;
   baslangicTermini: string;
   siparisTarihi: string;
-  // Onaylı ya da emre bağlı kalem: satır eklenmez, silinmez, adet değişmez; yalnız günler değişir (onaylıda hiçbiri).
+  // Onaylı ya da emre bağlı kalem: satır eklenmez, silinmez. Emre bağlı taslakta yalnız günler, onaylının yeni sürümünde yalnız adetler değişir.
   kilitli: boolean;
-  yalnizGoster: boolean;
+  yalnizAdet: boolean;
   uret: boolean;
   hata: string | undefined;
+  satirHatasi: (sira: number) => string | undefined;
   degistir: (takvim: TakvimDegeri[]) => void;
 }
 
-export function TeslimTakvimi({ kalem, takvim, hedef, birim, baslangicTermini, siparisTarihi, kilitli, yalnizGoster, uret, hata, degistir }: Ozellikler) {
+const sayi = (n: number): string => n.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
+// Bölünen adetlerin kalem miktarını tutup tutmadığı; teslimlerde ve partilerde aynı.
+export const ToplamRozeti = ({ toplam, hedef }: { toplam: number; hedef: number }) => (
+  <Rozet ton={Math.abs(toplam - hedef) < 0.0005 ? 'tamam' : 'uyari'} gorunum="cizgi">{`Toplam ${sayi(toplam)} / ${sayi(hedef)}`}</Rozet>
+);
+
+export function TeslimTakvimi({ kalem, takvim, hedef, birim, baslangicTermini, siparisTarihi, kilitli, yalnizAdet, uret, hata, satirHatasi, degistir }: Ozellikler) {
   const etiket = `Kalem ${kalem} teslim takvimi`;
   if (takvim.length === 0) {
-    if (kilitli || yalnizGoster) return null;
+    if (kilitli) return null;
     return (
       <div className="tc-sp-kalem-cesit" aria-label={etiket}>
         <span className="tc-sp-parti-bos">Tek termin. Kalem farklı günlerde teslim edilecekse takvim ekleyin.</span>
@@ -51,27 +58,28 @@ export function TeslimTakvimi({ kalem, takvim, hedef, birim, baslangicTermini, s
   const toplam = takvim.reduce((t, x) => t + (x.adet.trim() === '' || belirsizSayi(x.adet) ? 0 : Number(sayiGirdisi(x.adet))), 0);
   const enGec = takvimKalemTermini(takvim);
   const erken = new Set(siparistenOnceSatirlar(siparisTarihi, takvim.map((t) => ({ adet: '1', termin: t.termin === '' ? siparisTarihi : t.termin }))));
-  const sayi = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
   return (
     <div className="tc-sp-kalem-cesit" aria-label={etiket}>
       {takvim.map((t, i) => (
         <span key={t.anahtar} className="tc-sp-takvim-satir">
           <Girdi etiket={`Teslim ${i + 1} adet${birim === null ? '' : ` (${birim})`}`} inputMode="decimal" autoComplete="off" value={t.adet}
-            disabled={kilitli || yalnizGoster} onChange={(o) => yaz(i, { adet: o.target.value })} />
-          <Girdi etiket={`Teslim ${i + 1} termin`} type="date" value={t.termin} disabled={yalnizGoster}
+            // Tek teslim kalemin bütünüdür; adedi kalem miktarını izler.
+            disabled={yalnizAdet ? takvim.length === 1 : kilitli} onChange={(o) => yaz(i, { adet: o.target.value })}
+            {...(satirHatasi(i) === undefined ? {} : { hata: satirHatasi(i) })} />
+          <Girdi etiket={`Teslim ${i + 1} termin`} type="date" value={t.termin} disabled={yalnizAdet}
             onChange={(o) => yaz(i, { termin: o.target.value })} {...(erken.has(i) ? { ipucu: TAKVIM_SIPARISTEN_ONCE } : {})} />
-          {!kilitli && !yalnizGoster && <Dugme simge="trash" aria-label={`Teslim ${i + 1} satırını sil`} onClick={() => degistir(takvim.filter((_, j) => j !== i))} />}
+          {!kilitli && <Dugme simge="trash" aria-label={`Teslim ${i + 1} satırını sil`} onClick={() => degistir(takvim.filter((_, j) => j !== i))} />}
         </span>
       ))}
       <span className="tc-sp-parti-cipleri">
-        {!kilitli && !yalnizGoster && (
+        {!kilitli && (
           <Dugme simge="plus" onClick={() => degistir([...takvim, { anahtar: takvimAnahtari(), id: null, adet: '', termin: '' }])}>Satır ekle</Dugme>
         )}
-        {hedef !== null && <Rozet ton={Math.abs(toplam - hedef) < 0.0005 ? 'tamam' : 'uyari'} gorunum="cizgi">{`Toplam ${sayi(toplam)} / ${sayi(hedef)}`}</Rozet>}
+        {hedef !== null && <ToplamRozeti toplam={toplam} hedef={hedef} />}
         {enGec !== null && <Rozet ton="pasif" gorunum="cizgi">{`Kalem termini ${tarihMetni(enGec)} (en geç)`}</Rozet>}
         {erken.size > 0 && <Rozet ton="uyari" gorunum="cizgi">{`${String(erken.size)} teslim günü sipariş tarihinden önce`}</Rozet>}
       </span>
-      {!yalnizGoster && (
+      {yalnizAdet ? takvim.length > 1 && <span className="tc-sp-parti-bos">Onaylı siparişte teslim günleri değişmez, yalnız adetler değişir.</span> : (
         <span className="tc-sp-parti-bos">
           {uret ? 'Kalemin termini en geç teslim günüdür; onayda tek emir açılır.' : 'Kalemin termini en geç teslim günüdür.'}
           {!kilitli && ' Tek termine dönmek için bütün satırları silin.'}

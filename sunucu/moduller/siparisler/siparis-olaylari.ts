@@ -20,6 +20,8 @@ export interface SiparisOnaylandiOlayi {
 export interface SiparisDurumOlayi {
   siparisId: number;
   kullanici: Kullanici;
+  // 4895: yeni sürümde adedi artan kalemler; depo ayırması yalnız bunlarda büyür.
+  adediArtanlar?: readonly number[] | undefined;
 }
 
 type Dinleyici<O> = (db: Db, olay: O) => Promise<void>;

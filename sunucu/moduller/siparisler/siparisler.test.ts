@@ -515,7 +515,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
 
     const kalem = { id: satirId, malzemeNo: mamulNo, miktar: '100', birimFiyat: '12.5', termin: null, aciklama: null };
     const miktar = await guncelle(t, { satirlar: [{ ...kalem, miktar: '90' }] });
-    assert.deepEqual([miktar.statusCode, miktar.json().mesaj], [409, 'Emre, satın alma talebine ya da sevk işine bağlı kalemde yalnız termin değişir (kalem 1).']);
+    assert.deepEqual([miktar.statusCode, miktar.json().mesaj], [409, 'Kalem 1 emre, satın alma talebine ya da sevk işine bağlı. Adedi değiştirmek için siparişi onaylayın, sonra Düzenle (yeni sürüm).']);
     const silme = await guncelle(t, { satirlar: [{ ...kalem, id: undefined }] });
     assert.deepEqual([silme.statusCode, silme.json().mesaj], [409, 'Emre, satın alma talebine ya da sevk işine bağlı kalem silinemez (kalem 1).']);
     const sira = await guncelle(t, { satirlar: [{ ...kalem, id: undefined }, kalem] });
@@ -559,8 +559,7 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     const yok = await yeniSurum(onayli, { satirlar: [kalem] });
     assert.deepEqual([yok.statusCode, yok.json().mesaj], [422, 'Değişiklik yok; yeni sürüm açılmadı.']);
     const miktar = await yeniSurum(onayli, { satirlar: [{ ...kalem, miktar: '90' }] });
-    assert.equal(miktar.statusCode, 400, miktar.body);
-    assert.match(miktar.json().mesaj, /malzeme ve miktar değişmez/);
+    assert.deepEqual([miktar.statusCode, miktar.json().kod], [409, 'ONAY_GEREKLI'], '4895: adet etkisi görülmeden yazılmaz');
     const ekle = await yeniSurum(onayli, { satirlar: [kalem, { ...kalem, id: undefined }] });
     assert.equal(ekle.statusCode, 400, ekle.body);
     const firma = await yeniSurum(onayli, { firmaId: tedarikciId, satirlar: [kalem] });

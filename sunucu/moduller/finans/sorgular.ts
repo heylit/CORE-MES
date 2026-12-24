@@ -744,9 +744,16 @@ export interface BeklenenTahsilatSatiri {
   id: number; siparisId: number; siparisNo: string; firmaId: number; paraBirimi: string; tutar: string; faturalanan: string; kalan: string; kalanTl: string | null;
   sevkTarihi: string; sevkKaynagi: 'termin' | 'plan' | 'gercek'; vadeGun: number; vade: string; baskaParaBirimi: boolean;
 }
-const SIPARIS_FATURALANAN = `COALESCE((SELECT sum(CASE WHEN b.tur = 'iade' THEN -b.toplam ELSE b.toplam END) FROM finans_belge b
-                       WHERE b.siparis_id = t.siparis_id AND b.durum <> 'iptal' AND b.para_birimi = t.para_birimi
-                         AND ((b.yon = 'gelir' AND b.tur = 'fatura') OR (b.yon = 'gider' AND b.tur = 'iade'))), 0)`;
+const SATIS_FATURASI_MI = "((b.yon = 'gelir' AND b.tur = 'fatura') OR (b.yon = 'gider' AND b.tur = 'iade'))";
+const faturalanan = (siparis: string, para: string) => `COALESCE((SELECT sum(CASE WHEN b.tur = 'iade' THEN -b.toplam ELSE b.toplam END) FROM finans_belge b
+                       WHERE b.siparis_id = ${siparis} AND b.durum <> 'iptal' AND b.para_birimi = ${para}
+                         AND ${SATIS_FATURASI_MI}), 0)`;
+const SIPARIS_FATURALANAN = faturalanan('t.siparis_id', 't.para_birimi');
+// 4895: sipariş adedi azalırken alt sınır. Ölçü yukarıdakiyle aynıdır; beklenen tahsilatı olmayan sipariş de okunur.
+export const siparisFaturalanani = (db: Db, siparisId: number, paraBirimi: string) => db.tek<{ tutar: string; baskaParaBirimi: boolean }>(
+  `SELECT ${faturalanan('$1::int', '$2::text')}::numeric(18,2)::text AS tutar,
+          EXISTS (SELECT 1 FROM finans_belge b WHERE b.siparis_id = $1 AND b.durum <> 'iptal' AND b.para_birimi <> $2::text AND ${SATIS_FATURASI_MI}) AS "baskaParaBirimi"`,
+  [siparisId, paraBirimi]);
 export const beklenenTahsilatlar = (db: Db, bugun: string) => db.sorgu<BeklenenTahsilatSatiri>(
   `WITH f AS (
      SELECT t.id, ${SIPARIS_FATURALANAN} AS faturalanan,

@@ -333,15 +333,18 @@ export async function ayirmaIptal(db: Db, kul: Kullanici, id: number, g: z.outpu
 // ---- 3429-3 F2: satış siparişinin "Stoktan" kalemi. Onaylı siparişin her stoktan kalemi için en çok bir açık ayırma isteği olur.
 // Açılacak miktar kalem miktarından teslim edilenler düşülerek bulunur (istek eldekiyle sınırlı kaldıysa çıkan daha çoktur, o düşülür) ve eldeki kullanılabilir stokla (açık isteklerin tuttuğu düşülür)
 // sınırlanır; stok yoksa istek açılmaz, onay reddedilmez. Açık istek varken ek istek açılmaz (kısmi istek kalır, kalan için depo ya
-// da satın alma). Bekleyen istek kalanı aşarsa (miktar düştü) iptal edilip kalan kadar yeniden açılır; ayrılmış isteğe dokunulmaz.
+// da satın alma). Bekleyen istek kalanı aşarsa (miktar düştü) iptal edilip kalan kadar yeniden açılır; ayrılmış istek yerinde küçülür ve
+// ayrılmış kalır (4895: yeniden açılsa depocu aynı malı ikinci kez hazırlardı). Adedi artan kalemin isteği, eldeki daha çoğuna yetiyorsa
+// yeni kalanla yeniden açılır; yetmiyorsa eski istek durumuyla kalır.
 // Depo bir isteği kendi nedeniyle iptal ettiyse o kaleme yeniden istek açılmaz. Sipariş onaylı değilse (onay geri alındı, iptal,
 // kapandı) ya da kalem stoktan çıktıysa açık istek iptal olur.
-export interface SiparisAyirmaKalemi { id: number; malzemeNo: number; ad: string; miktar: string; birim: string | null; stoktan: boolean; cikan: number }
+export interface SiparisAyirmaKalemi { id: number; malzemeNo: number; ad: string; miktar: string; birim: string | null; stoktan: boolean; cikan: number; artti?: boolean | undefined }
 export interface SiparisAyirmaGirdisi { siparisId: number; siparisNo: string; onayli: boolean; kalemler: readonly SiparisAyirmaKalemi[] }
 export const SIPARIS_AYIRMA_NEDENI = {
   kapandi: 'Sipariş artık onaylı değil (onay geri alındı, iptal ya da kapandı).',
   yolDegisti: 'Sipariş kalemi artık stoktan karşılanmıyor.',
   miktarDegisti: 'Sipariş kaleminin miktarı azaldı; istek kalan kadar yeniden açıldı.',
+  miktarArtti: 'Sipariş kaleminin miktarı arttı; istek yeni kalanla yeniden açıldı.',
   cikisGeriAlindi: 'Depo çıkışı geri alındı; teslim edilen miktar geri döndü.',
 } as const;
 const SISTEM_NEDENLERI: readonly string[] = Object.values(SIPARIS_AYIRMA_NEDENI);
@@ -353,7 +356,7 @@ export async function siparisAyirmalariniEsitle(db: Db, kisiId: number, g: Sipar
   const iptal = async (r: sorgular.AyirmaIstegiHam, neden: string) => {
     if ((await sorgular.ayirmaIstegiIptal(db, r.id, neden, false, kisiId)) === null) throw new Error('Ayırma isteği yazılamadı.');
   };
-  const acilacak: { k: SiparisAyirmaKalemi; miktar: number }[] = [];
+  const acilacak: { k: SiparisAyirmaKalemi; miktar: number; acik?: sorgular.AyirmaIstegiHam }[] = [];
   for (const r of hepsi) {
     if (acikMi(r) && (r.siparisSatiriId === null || !kalemler.has(r.siparisSatiriId))) await iptal(r, g.onayli ? SIPARIS_AYIRMA_NEDENI.yolDegisti : SIPARIS_AYIRMA_NEDENI.kapandi);
   }
@@ -363,7 +366,15 @@ export async function siparisAyirmalariniEsitle(db: Db, kisiId: number, g: Sipar
     const kalan = yuvarla4(Number(k.miktar) - Math.max(k.cikan, ait.filter((r) => r.durum === 'teslim').reduce((t, r) => t + Number(r.miktar), 0)));
     const acik = ait.find(acikMi);
     if (acik !== undefined) {
-      if (acik.durum === 'ayrildi' || Number(acik.miktar) <= kalan + 1e-9) continue;
+      const miktar = Number(acik.miktar);
+      if (miktar <= kalan + 1e-9) {
+        if (k.artti === true && miktar < kalan - 1e-9) acilacak.push({ k, miktar: kalan, acik });
+        continue;
+      }
+      if (acik.durum === 'ayrildi' && kalan > 1e-9) {
+        await sorgular.ayirmaMiktariYaz(db, acik.id, String(kalan), ayirmaPayi(acik.kaynaklar, miktar, kalan));
+        continue;
+      }
       await iptal(acik, SIPARIS_AYIRMA_NEDENI.miktarDegisti);
     }
     if (kalan > 1e-9) acilacak.push({ k, miktar: kalan });
@@ -373,14 +384,18 @@ export async function siparisAyirmalariniEsitle(db: Db, kisiId: number, g: Sipar
   const stoklar = new Map((await sorgular.kullanilabilirStoklar(db, nolar)).map((x) => [x.malzemeId, x]));
   const ozetler = await malzemeOzetleri(db, nolar);
   const ayrilan = await ayrilanOku(db);
-  for (const { k, miktar } of acilacak) {
+  for (const { k, miktar, acik } of acilacak) {
     const st = stoklar.get(k.malzemeNo);
     const kartBirimi = ozetler.get(k.malzemeNo)?.birim ?? null;
     const birim = k.birim ?? kartBirimi;
     if (st === undefined || birim === null || !ayniBirim(kartBirimi ?? birim, birim)) continue;
-    const eldeki = Math.max(0, Number(st.miktar) - (ayrilan.stok.get(k.malzemeNo) ?? 0));
+    const eldeki = Math.max(0, Number(st.miktar) - (ayrilan.stok.get(k.malzemeNo) ?? 0) + Number(acik?.miktar ?? 0));
     const al = yuvarla4(Math.min(miktar, eldeki));
-    if (al <= 1e-9) continue;
+    if (al <= Number(acik?.miktar ?? 0) + 1e-9) continue;
+    if (acik !== undefined) {
+      await iptal(acik, SIPARIS_AYIRMA_NEDENI.miktarArtti);
+      ayrilan.stok.set(k.malzemeNo, (ayrilan.stok.get(k.malzemeNo) ?? 0) - Number(acik.miktar));
+    }
     const r = await sorgular.siparisAyirmaIstegiEkle(db, {
       siparisId: g.siparisId, siparisSatiriId: k.id, siparisNo: g.siparisNo, kalemAd: k.ad.slice(0, 160), malzemeId: k.malzemeNo, miktar: String(al), birim,
       kaynaklar: [{ malzemeNo: k.malzemeNo, artikId: null, stokMiktari: al, karsilanan: al, konumlar: st.konumlar }], kisiId,
@@ -388,6 +403,13 @@ export async function siparisAyirmalariniEsitle(db: Db, kisiId: number, g: Sipar
     if (r === null) throw new Error('Ayırma isteği yazılamadı.');
     ayrilan.stok.set(k.malzemeNo, (ayrilan.stok.get(k.malzemeNo) ?? 0) + al);
   }
+}
+
+// 4895: sipariş adedi penceresi; satırın açık isteği ve deponun kendi iptali. Kilitsiz okuma, yazmaz.
+export async function siparisSatirininAyirmasi(db: Db, siparisSatiriId: number): Promise<{ acik: number | null; depoIptal: boolean }> {
+  const ait = await sorgular.siparisSatiriAyirmalariOku(db, siparisSatiriId);
+  const acik = ait.find((r) => r.durum === 'bekliyor' || r.durum === 'ayrildi');
+  return { acik: acik === undefined ? null : Number(acik.miktar), depoIptal: ait.some((r) => r.durum === 'iptal' && !SISTEM_NEDENLERI.includes(r.iptalNedeni ?? '')) };
 }
 
 // 4935: depo çıkışı satırın açık isteğini çıkan kadar teslim eder. İstek çıkandan büyükse bölünür: teslim parçası ayrı satır olur, açık

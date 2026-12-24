@@ -45,6 +45,9 @@ export type { BagliTalepCozucusu } from './bagli-emirler.ts';
 // SIP-78 (4929): siparişin sevkleri (iptal reddi); sevkEngeli siparişin akışında aynı kuralı ekrana taşır.
 export { bagliSevkCozucusuKaydet as bagliSevkCozucusu } from './bagli-emirler.ts';
 export type { BagliSevkCozucusu } from './bagli-emirler.ts';
+// 4895: onaylı siparişin adedi değişince emirlerin ve sevklerin etkisi; hesabı üretim emirleri ve sevkiyat verir (kablolama).
+export { adetEtkisiCozucusuKaydet as adetEtkisiCozucusu, type AdetEtkisiCozucusu } from './siparis-adedi.ts';
+export { ayirmaNotu, talepNotu } from './siparis-adedi-kurallar.ts';
 export { acikSevkIsleri, sevkEngeli } from './kurallar.ts';
 export { satinAlinacakKalemler } from './servis.ts';
 export type { SatinAlinacakKalem } from './servis.ts';
