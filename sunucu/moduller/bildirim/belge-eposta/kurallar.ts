@@ -28,9 +28,9 @@ export const sablonEkKaydi = (tur: BelgeTuru): string => `belge-sablonu:${tur}`;
 
 // BEP-02: özellik ancak ayar açık, hesap şifreleme anahtarı geçerli ve seçili kipin posta adresi tanımlıyken açıktır.
 export function ozellikDurumu(g: { ayarAcik: boolean; anahtar: 'tamam' | 'yok' | 'gecersiz'; postaVar: boolean }): { acik: boolean; neden: string | null } {
-  if (g.anahtar === 'yok') return { acik: false, neden: 'Hesap şifreleme anahtarı sunucunun ortam ayarında yok (TMIV2_POSTA_HESAP_ANAHTARI).' };
-  if (g.anahtar === 'gecersiz') return { acik: false, neden: 'TMIV2_POSTA_HESAP_ANAHTARI 32 baytlık base64 değil.' };
-  if (!g.postaVar) return { acik: false, neden: 'Posta sunucusu adresi ortam ayarında tanımlı değil.' };
+  if (g.anahtar === 'yok') return { acik: false, neden: 'Posta hesabı şifreleme anahtarı sunucuda tanımlı değil; bilgi işlem tanımlar.' };
+  if (g.anahtar === 'gecersiz') return { acik: false, neden: 'Posta hesabı şifreleme anahtarı geçersiz; bilgi işlem düzeltir.' };
+  if (!g.postaVar) return { acik: false, neden: 'Posta sunucusu adresi sunucuda tanımlı değil; bilgi işlem tanımlar.' };
   if (!g.ayarAcik) return { acik: false, neden: 'Belge e-postası kapalı (Bildirim ayarları > E-posta > Belge e-postası).' };
   return { acik: true, neden: null };
 }

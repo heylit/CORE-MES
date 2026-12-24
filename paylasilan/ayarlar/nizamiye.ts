@@ -8,6 +8,6 @@ export const NIZAMIYE_AYARLARI = {
   // Varsayılan kapalı (289 b, ADR 0016): kapalıyken kart okuyucunun gönderdiği hiçbir şey yazılmaz.
   'nizamiye.pdks-cihaz-girisi': {
     modul: 'nizamiye', tur: 'boolean', varsayilan: false, baslik: 'Kart okuyucudan PDKS kaydı',
-    aciklama: 'Açıkken kayıtlı kart okuyucular giriş-çıkış hareketlerini doğrudan TMI\'ye gönderir. Yalnız TMIV2_PDKS_CIHAZ_AGI ortam değişkenindeki kurum içi aralıktan ve cihazın kayıtlı adresiyle anahtarından gelen istek kabul edilir. Kapalıyken istek reddedilir; PDKS dosyası yine elle aktarılabilir.',
+    aciklama: 'Açıkken kayıtlı kart okuyucular giriş-çıkış hareketlerini doğrudan TMI\'ye gönderir. Yalnız bilgi işlemin sunucuya yazdığı kurum içi adres aralığından ve cihazın kayıtlı adresiyle anahtarından gelen istek kabul edilir. Kapalıyken istek reddedilir; PDKS dosyası yine elle aktarılabilir.',
   },
 } as const satisfies Record<string, AyarTanimi>;

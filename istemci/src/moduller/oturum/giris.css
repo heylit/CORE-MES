@@ -224,3 +224,8 @@
 @media (prefers-reduced-motion: reduce) {
   .tc-giris-tanitim-ic > *, .tc-giris-kart, .tc-giris-serit-ic { animation: none; }
 }
+
+.tc-giris-kapandi {
+  display: flex; align-items: center; gap: var(--b-2); margin: 0; padding: var(--b-2) var(--b-3);
+  border-radius: var(--yari-2); background: var(--panel2); font-weight: 700;
+}
