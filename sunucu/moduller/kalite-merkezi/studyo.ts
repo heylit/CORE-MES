@@ -524,8 +524,8 @@ async function kapanmisEmreYazma(db: Db, uretimEmriId: number): Promise<void> {
   if (red !== null) throw cakisma(STUDYO_ILETILER[red]);
 }
 
-// Ölçümün adımı: verildiyse emrin ya da bölünme kollarının adımı olmalı; verilmediyse numunenin op numarasını taşıyan tek adım.
-// Birden çok aday varsa boş kalır, tahmin yazılmaz.
+// Ölçümün adımı: verildiyse emrin ya da bölünme kollarının adımı olmalı; verilmediyse numunenin op numarasını taşıyan adım
+// (op numarası emirde tektir). Yoksa boş kalır.
 async function olcumunAdimi(db: Db, uretimEmriId: number, isEmriId: number | undefined, opNo: number | null): Promise<number | null> {
   if (isEmriId !== undefined) {
     const emirId = (await isEmriOzeti(db, isEmriId))?.uretimEmriId;
@@ -533,13 +533,13 @@ async function olcumunAdimi(db: Db, uretimEmriId: number, isEmriId: number | und
     if (emirId !== uretimEmriId && !((await bolunmeAgaclari(db, [uretimEmriId])).get(uretimEmriId) ?? []).some((e) => e.id === emirId)) throw ret('isEmriEmirDisi', 'isEmriId');
     return isEmriId;
   }
-  const adaylar = opNo === null ? [] : (await emirAdimlari(db, [uretimEmriId])).filter((a) => a.opNo === opNo);
-  return adaylar.length === 1 ? adaylar[0]!.isEmriId : null;
+  return opNo === null ? null : (await emirAdimlari(db, [uretimEmriId])).find((a) => a.opNo === opNo)?.isEmriId ?? null;
 }
 
 // Ölçüm yalnız eklenir; uygunluk balonun sınırından sunucuda hesaplanır. Numuneye giren ölçü numunenin kilidini alır: aynı anda
 // verilen kararla yarışmaz. Makineyi yalnız terminal bilir; bilinmeyen makine ve alet boş yazılır.
-export async function olcumYaz(db: Db, kisiId: number, kaynak: KmOlcumKaynagi, g: KmOlcumVerisi, makineId: number | null = null): Promise<KmOlcum[]> {
+// `aletDenetimsiz`: tezgah ölçümü yapılmıştır ve terminalde kalır; aleti sonradan geçersiz olduysa da yazılır ki uygunsuz aletin ölçümleri eksik sayılmasın.
+export async function olcumYaz(db: Db, kisiId: number, kaynak: KmOlcumKaynagi, g: KmOlcumVerisi, { makineId = null, aletDenetimsiz = false }: { makineId?: number | null; aletDenetimsiz?: boolean } = {}): Promise<KmOlcum[]> {
   const malzemeNo = await emirParcasi(db, g.uretimEmriId);
   await kapanmisEmreYazma(db, g.uretimEmriId);
   let numune: sorgular.NumuneSatiri | null = null;
@@ -551,7 +551,7 @@ export async function olcumYaz(db: Db, kisiId: number, kaynak: KmOlcumKaynagi, g
   const balonlar = await sorgular.etkinBalonlar(db, istenen);
   const red = olcumIstegiReddi({ uretimEmriId: g.uretimEmriId, emirMalzemeNo: malzemeNo, istenen, balonlar, numune });
   if (red !== null) throw ret(red, red === 'numuneEmirDisi' || red === 'numuneKararli' ? 'numuneId' : 'olcumler');
-  for (const id of new Set(g.olcumler.flatMap((o) => o.aletId ?? []))) if (!(await olcumAletiGecerliMi(db, id))) throw ret('aletGecersiz', 'olcumler');
+  if (!aletDenetimsiz) for (const id of new Set(g.olcumler.flatMap((o) => o.aletId ?? []))) if (!(await olcumAletiGecerliMi(db, id))) throw ret('aletGecersiz', 'olcumler');
   const isEmriId = await olcumunAdimi(db, g.uretimEmriId, g.isEmriId, numune?.opNo ?? null);
   const balonHaritasi = new Map(balonlar.map((b) => [b.id, b]));
   const satirlar = g.olcumler.map((o) => {

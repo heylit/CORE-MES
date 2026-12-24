@@ -4442,6 +4442,14 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.match(String(r2.govde['kmUyari']), /Kalite Merkezi'ne yazılamadı/);
     assert.equal(((r2.govde['meas'] as Record<string, Record<string, unknown>>)['5'])?.['v'], 1, 'ölçü Arkon\'da kalır');
     assert.equal((await sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM kalite_merkezi_olcum WHERE uretim_emri_id = $1 AND numune_id IS NULL', [r.emirId]))?.n, 1, 'değişmeyen ölçü yeniden gitmez');
+    // Aleti sonradan kullanım dışı kalan ya da silinen, operatörün girmediği ölçü de yazılır; silinen aletin yeri boş kalır.
+    await sahip.sorgu("UPDATE olcu_aleti SET kullanim_disi = true, kullanim_disi_nedeni = 'Deneme' WHERE id = $1", [alet]);
+    const kalan = r2.govde['meas'] as Record<string, unknown>;
+    const s3 = await sonuc(r2.surum, { ...kalan, 2: { v: 10.01, ok: true, who: 'qc', gid: `tmi-alet-${String(alet)}` } });
+    assert.equal(s3.durum, 200, JSON.stringify(s3.govde));
+    const s4 = await sonuc(s3.govde.surum, { ...kalan, 2: { v: 10.02, ok: true, who: 'qc', gid: 'tmi-alet-99999999' } });
+    assert.equal(s4.durum, 200, JSON.stringify(s4.govde));
+    assert.deepEqual((await izler('uretim_emri_id = $1 AND numune_id IS NULL', [r.emirId])).map((x) => (x as { a: number | null }).a), [alet, alet, null]);
   });
 
   // 3701: kontrol planı taslakta Kalite Merkezi'nin tek balonlu resminden kendiliğinden kurulur; kişinin Kalite Merkezi'ni okuma yetkisi gerekmez.

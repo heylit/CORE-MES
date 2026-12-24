@@ -18,9 +18,8 @@ export const useAletEtkileri = () => useQuery({
 
 export const aletMetni = (e: Pick<KmAletEtkisi, 'aletNo' | 'aletTuru'>): string => `${e.aletTuru} ${e.aletNo}`.trim();
 export const etkiOzeti = (e: Pick<KmAletEtkisi, 'olcum' | 'aletsiz' | 'oncekiKarar'>): string => {
-  const sonra = e.oncekiKarar !== null;
-  if (e.olcum > 0) return `${sonra ? 'Karardan sonra ' : ''}${String(e.olcum)} ölçüm etkilendi`;
-  return `${sonra ? 'Karardan sonra aleti' : 'Aleti'} yazılmamış ${String(e.aletsiz)} ölçüm`;
+  if (e.olcum > 0) return `${e.oncekiKarar === null ? '' : 'Karardan sonra '}${String(e.olcum)} ölçüm etkilendi`;
+  return `Aleti yazılmamış ${String(e.aletsiz)} ölçüm`;
 };
 export const etkiAraligi = (e: Pick<KmAletEtkisi, 'tarih' | 'oncekiUygun'>): string => (e.oncekiUygun === null ? `${trd(e.tarih)} ve öncesi, daha önce uygun kaydı yok` : `${trd(e.oncekiUygun)} – ${trd(e.tarih)}`);
 

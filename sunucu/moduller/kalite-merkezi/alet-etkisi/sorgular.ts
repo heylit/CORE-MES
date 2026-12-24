@@ -8,12 +8,13 @@ export interface EtkiSayimi {
 }
 
 // Aralığın iki günü de tesisin saatiyle bütündür. CMM'nin aleti kendisidir, aletsiz sayılmaz.
+// Karardan sonra yalnız bu aletle yazılan ölçüm sayılır: alet seçmek zorunlu değildir, gün içinde her aletsiz ölçüm işi yeniden açardı.
 const GUN_BASI = (gun: string) => `(${gun}::timestamp AT TIME ZONE 'Europe/Istanbul')`;
 const ARALIKLAR = `unnest($1::int[], $2::int[], $3::date[], $4::date[]) AS a(kayit_id, alet_id, tarih, onceki)`;
 const ARALIKTA = `(a.onceki IS NULL OR o.zaman >= ${GUN_BASI('a.onceki')}) AND o.zaman < ${GUN_BASI('(a.tarih + 1)')} AND o.id > coalesce(k.son_olcum_id, 0)`;
 const SON_KARAR = `LEFT JOIN LATERAL (SELECT son_olcum_id, gerekce, kisi_id, zaman FROM kalite_merkezi_alet_etkisi_karari
     WHERE kalibrasyon_kaydi_id = a.kayit_id ORDER BY son_olcum_id DESC LIMIT 1) k ON true`;
-const ETKIDEN = `(o.olcu_aleti_id = a.alet_id OR (o.olcu_aleti_id IS NULL AND o.kaynak <> 'cmm' AND o.iz_tutuldu AND a.onceki IS NOT NULL))`;
+const ETKIDEN = `(o.olcu_aleti_id = a.alet_id OR (o.olcu_aleti_id IS NULL AND o.kaynak <> 'cmm' AND o.iz_tutuldu AND a.onceki IS NOT NULL AND k.son_olcum_id IS NULL))`;
 const parametreler = (a: readonly EtkiAraligi[]) => [a.map((x) => x.kayitId), a.map((x) => x.aletId), a.map((x) => x.tarih), a.map((x) => x.oncekiUygun)];
 
 // Önceki uygun kaydı olmayan alette aletsiz ölçüm sayılmaz: aralığın başı bilinmez, bütün geçmiş sayılırdı.
@@ -26,7 +27,7 @@ export function etkiSayimlari(db: Db, araliklar: readonly EtkiAraligi[]): Promis
          WHERE o.olcu_aleti_id = a.alet_id AND ${ARALIKTA}) x
        CROSS JOIN LATERAL (SELECT count(*) FILTER (WHERE o.iz_tutuldu)::int AS aletsiz, count(*) FILTER (WHERE o.iz_tutuldu IS NULL)::int AS izsiz,
            max(o.id) FILTER (WHERE o.iz_tutuldu) AS son FROM kalite_merkezi_olcum o
-         WHERE o.olcu_aleti_id IS NULL AND o.kaynak <> 'cmm' AND a.onceki IS NOT NULL AND ${ARALIKTA}) y`,
+         WHERE o.olcu_aleti_id IS NULL AND o.kaynak <> 'cmm' AND a.onceki IS NOT NULL AND k.son_olcum_id IS NULL AND ${ARALIKTA}) y`,
     parametreler(araliklar),
   );
 }

@@ -150,7 +150,7 @@ describe('ölçümün izi ve uygunsuz çıkan alet (gerçek PostgreSQL, gerçek 
     const once = (await o().vt.tek<{ id: number }>('SELECT max(id)::int AS id FROM kalite_merkezi_olcum'))!.id;
     assert.equal((await yaz(kalite, olcumYolu, { uretimEmriId: emir, olcumler: [{ balonId: olcu, deger: '10' }] })).statusCode, 200);
     assert.deepEqual(await izler('id > $1', [once]), [{ b: olcu, ie: null, m: null, a: null, iz: true }], 'bilinmeyen tahmin edilmez');
-    // Aynı op numarasını taşıyan iki adım varsa adım bilinmez.
+    // Op numarası emrin adımlarında yoksa adım bilinmez.
     const yokOp = await o().vt.tx((db) => numuneIste(db, yonId, { uretimEmriId: emir, opNo: 9990, balonlar: [olcu], neden: 'Her 20 parça' }));
     assert.equal((await yaz(kalite, olcumYolu, { uretimEmriId: emir, numuneId: yokOp.id, olcumler: [{ balonId: olcu, deger: '10' }] })).statusCode, 200);
     assert.deepEqual((await izler('numune_id = $1', [yokOp.id])).map((x) => x.ie), [null]);
@@ -220,6 +220,28 @@ describe('ölçümün izi ve uygunsuz çıkan alet (gerçek PostgreSQL, gerçek 
     assert.equal((await etki(ikinci))?.olcum, 2);
   });
 
+  test('A4c önceki uygun kayıt iptal edilmişse aralık ondan önceki uygun günden başlar', async () => {
+    const alet = await aletAc(30);
+    const iptalli = await kalibre(alet, 20, 'uygun');
+    const kayit = await kalibre(alet, 10, 'uygunsuz');
+    await olcumKoy({ aletId: alet, an: `${await gun(25)} 12:00:00` });
+    assert.equal(await etki(kayit), undefined);
+    const r = await yaz(yonetici, `/olcu-aletleri/${String(alet)}/kayitlar/${String(iptalli)}/iptal`, { neden: 'Yanlış alet' });
+    assert.equal(r.statusCode, 200, r.body);
+    const e = (await etki(kayit))!;
+    assert.deepEqual([e.olcum, e.oncekiUygun], [1, await gun(30)]);
+  });
+
+  test('500 den çok ölçüm kırpılır ve kırpıldığı söylenir', async () => {
+    const alet = await aletAc(30);
+    const kayit = await kalibre(alet, 20, 'uygunsuz');
+    await o().sahip.sorgu(
+      `INSERT INTO kalite_merkezi_olcum (balon_id, uretim_emri_id, deger, uygun, kaynak, kisi_id, olcu_aleti_id, zaman)
+       SELECT $1, $2, 10, true, 'operator', $3, $4, $5::date + interval '12 hours' FROM generate_series(1, 501)`, [olcu, emir, kaliteId, alet, await gun(25)]);
+    const c = (await oku(kalite, `/kalite-merkezi/alet-etkileri/${String(kayit)}`)).json() as KmAletEtkisiCevabi;
+    assert.deepEqual([c.etki.olcum, c.olcumler.length, c.kirpildi], [501, 500, true]);
+  });
+
   test('A9 aleti yazılmamış ölçüm ayrı sayılır ve iki alette aynıdır; izden önceki ölçüm iş açmaz; CMM ölçümü aletsiz sayılmaz', async () => {
     const [bas, son] = [await gun(60), await gun(50)];
     const [x, y] = [await aletAc(60), await aletAc(60)];
@@ -232,6 +254,17 @@ describe('ölçümün izi ve uygunsuz çıkan alet (gerçek PostgreSQL, gerçek 
       const e = (await etki(k))!;
       assert.deepEqual([e.olcum, e.aletsiz, e.izsiz, e.sonOlcumId], [0, 1, 1, m]);
     }
+    // Karardan sonra aleti yazılmamış ölçüm işi yeniden açmaz; bu aletle yazılan açar ve yalnız o görünür.
+    assert.equal((await kapat(kalite, kx, m)).statusCode, 200);
+    const sonraki = await olcumKoy({ an: `${son} 11:00:00` });
+    assert.equal(await etki(kx), undefined);
+    assert.equal((await kapat(kalite, kx, sonraki)).statusCode, 409);
+    assert.equal((await etki(ky))!.aletsiz, 2);
+    const aletle = await olcumKoy({ aletId: x, an: `${son} 12:00:00` });
+    const e = (await etki(kx))!;
+    assert.deepEqual([e.olcum, e.aletsiz, e.izsiz, e.sonOlcumId], [1, 0, 0, aletle]);
+    const c = (await oku(kalite, `/kalite-merkezi/alet-etkileri/${String(kx)}`)).json() as KmAletEtkisiCevabi;
+    assert.deepEqual(c.olcumler.map((y2) => y2.id), [aletle]);
   });
 
   test('A5, A9b karar yalnız görülen ölçüme kadar geçer; sonra gelen ölçüm işi yalnız kendisiyle yeniden açar; kayıt iptalinde iş düşer, karar kalır', async () => {
@@ -270,6 +303,23 @@ describe('ölçümün izi ve uygunsuz çıkan alet (gerçek PostgreSQL, gerçek 
     assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM kalite_merkezi_alet_etkisi_karari WHERE kalibrasyon_kaydi_id = $1', [kayit]))!.n, 1);
     assert.equal(await etki(kayit), undefined);
     await assert.rejects(o().sahip.sorgu("UPDATE kalite_merkezi_alet_etkisi_karari SET gerekce = 'x' WHERE kalibrasyon_kaydi_id = $1", [kayit]));
+  });
+
+  test('A5 kayıt iptali sürerken gelen kapatma bekler, iptal bitince 409 alır', async () => {
+    const alet = await aletAc(40);
+    const kayit = await kalibre(alet, 38, 'uygunsuz');
+    const id = await olcumKoy({ aletId: alet, an: `${await gun(39)} 10:00:00` });
+    let bitti = false;
+    const bekleyen = await o().vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM olcu_aleti WHERE id = $1 FOR UPDATE', [alet]);
+      await db.sorgu("INSERT INTO kalibrasyon_kaydi_iptal (kayit_id, kisi_id, neden) VALUES ($1, $2, 'Yanlış alet')", [kayit, yonId]);
+      const istek = kapat(kalite, kayit, id).then((r) => { bitti = true; return r; });
+      await new Promise((tamam) => { setTimeout(tamam, 400); });
+      assert.equal(bitti, false, 'kapatma iptali bekler');
+      return { istek };
+    });
+    const r = await bekleyen.istek;
+    assert.deepEqual([r.statusCode, ileti(r)], [409, ETKI_BITTI]);
   });
 
   test('A8 sorgu sayısı alet ve ölçüm sayısıyla artmaz', async () => {

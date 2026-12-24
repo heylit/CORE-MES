@@ -22,7 +22,7 @@ import type { HazirlikMaddeleriCevabi, HazirlikMaddesiOlayi, KuyrukSiralaGovdesi
 import type { IlkParcaSecimi } from '#paylasilan/sozlesme/rota.ts';
 import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
-import { aletlerVeKayitlari, olcumAletiGecerliMi } from '../kalibrasyon/disari.ts';
+import { aletKimlikleri, aletlerVeKayitlari, olcumAletiGecerliMi } from '../kalibrasyon/disari.ts';
 import { kmNumuneDegisimiGecerli, kmNumuneDegisimiGerekli } from './km-numune-ceviri.ts';
 import { paketinNumunePlani } from '#paylasilan/km-operasyon.ts';
 import { etkinAqlKurallari, isEmriIlkParcaPlanlari, studyoParcasi, taslakResimleri } from '../kalite-merkezi/disari.ts';
@@ -2397,10 +2397,12 @@ async function tezgahOlcumunuKmyeYaz(db: Db, kullanici: Kullanici, rol: ArkonRol
   if (gruplar.length > 0 && emirId === null) return kmUyarisiniYaz(govde, onceki, KM_UYARILARI.olcumYazilmadi('üretim emri yok'));
   const kaynak = olcumKaynagi(rol);
   const makineId = gruplar.length === 0 ? null : await paketinMakinesi(db, kimlik);
+  // Silinmiş aletin kimliği yazılamaz: ölçü aletsiz yazılır, kaybolmaz.
+  const aletler = gruplar.some((x) => x.olcumler.some((o) => o.aletId !== undefined)) ? new Set((await aletKimlikleri(db)).map((a) => a.id)) : new Set<number>();
   for (const grup of gruplar) {
     const yazilan = await kayitNoktasi(db, () => olcumYaz(db, kullanici.id, kaynak, {
-      uretimEmriId: emirId!, ...paketAdimi(kimlik), olcumler: grup.olcumler, ...(grup.parcaSayisi === null ? {} : { parcaSayisi: grup.parcaSayisi }),
-    }, makineId));
+      uretimEmriId: emirId!, ...paketAdimi(kimlik), olcumler: grup.olcumler.map(({ aletId, ...o }) => (aletId !== undefined && aletler.has(aletId) ? { ...o, aletId } : o)), ...(grup.parcaSayisi === null ? {} : { parcaSayisi: grup.parcaSayisi }),
+    }, { makineId, aletDenetimsiz: true }));
     if (!yazilan.tamam) return kmUyarisiniYaz(govde, onceki, KM_UYARILARI.olcumYazilmadi(yazilan.hata.message));
   }
   return kmUyarisiniYaz(govde, onceki, bagsiz > 0 ? KM_UYARILARI.bagsizOlcu(bagsiz) : null);
@@ -2426,7 +2428,7 @@ export async function numuneOlcumuYaz(
   if (emirId === null) throw dogrulama(ILETILER.kmNumuneYok, 'kimlik');
   await olcumYaz(db, kullanici.id, olcumKaynagi(rol), {
     uretimEmriId: emirId, numuneId: kmNumune, ...paketAdimi(paketId), olcumler: g.olcumler, ...(g.parcaSayisi === undefined ? {} : { parcaSayisi: g.parcaSayisi }),
-  }, await paketinMakinesi(db, paketId));
+  }, { makineId: await paketinMakinesi(db, paketId) });
   const numune = await numuneOku(db, kmNumune);
   const govde = kmKarariniAynala(guncel.govde, { numune: { karar: null, olculen: new Set(numune.olcumler.map((o) => o.balonId)).size }, ilkParcaKarari: null });
   if (govde === null) return { tamam: true };
