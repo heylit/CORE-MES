@@ -1259,6 +1259,8 @@ export interface IhtiyacGirdisi {
   sarflar: readonly { emirId: number; malzemeId: number; miktar: string }[];
   // Ara adım stoğu, anahtar `<ürün>|<adım kimliği>`; stok okunamıyorsa boş.
   araStok: ReadonlyMap<string, number>;
+  // 5026: açık işlerin çıktı kartı ürettiği adımlar (surec-kurallar.ts); stok okunamıyorsa yok.
+  kartUretimi?: { satirlar: readonly { emirId: number; opNo: number; kartNo: number; uretilen: number; elde: number; disaridan: number; bitti: boolean }[]; ara: readonly { malzemeNo: number; opNo: number; miktar: number }[]; belirsiz: ReadonlySet<number> };
 }
 export interface IhtiyacHamSatiri { malzemeNo: number; brut: number; verilen: number; stoktan: number; alinacak: number }
 export interface EmirIhtiyacSonucu { emirId: number; hammadde: IhtiyacHamSatiri[]; yanUrun: { malzemeNo: number; miktar: number }[]; uyarilar: string[] }
@@ -1308,7 +1310,29 @@ export function emirMalzemeIhtiyaclari(g: IhtiyacGirdisi): EmirIhtiyacSonucu[] {
   const d = g.durum;
   const malzeme = new Map((d.items ?? []).map((i) => [i.id, i]));
   const havuz = new Map<string, number>((d.items ?? []).map((i) => [i.id, Math.max(0, i.stock ?? 0)]));
+  // Açık işin yapıp kullanmadığı kart hazır stok sayılmaz: malzemesi zaten verilendedir. Miktarı hesaplanamayan işin ürettiği kart hiç sayılmaz.
+  const kartUretimi = g.kartUretimi?.satirlar ?? [];
+  const disaridan = new Map<string, number>();
+  const kartIsi = (emirId: number, opNo: number): string => `${String(emirId)}|${String(opNo)}`;
+  for (const kartNo of new Set(kartUretimi.map((x) => x.kartNo))) {
+    const l = kartUretimi.filter((x) => x.kartNo === kartNo);
+    const stok = havuz.get(String(kartNo)) ?? 0;
+    const elde = l.reduce((t, x) => t + x.elde, 0);
+    havuz.set(String(kartNo), Math.max(0, stok - elde));
+    // İşin yapmadan kullandığı kart sahipsizse yeniden istenmez; başka açık işin yaptığıysa (stokta o kadar eksik) malzemesi yine gerekir.
+    let baskasinin = Math.max(0, elde - stok);
+    for (const x of l) {
+      const kendi = Math.min(baskasinin, x.disaridan);
+      baskasinin -= kendi;
+      disaridan.set(kartIsi(x.emirId, x.opNo), x.disaridan - kendi);
+    }
+  }
+  for (const kartNo of g.kartUretimi?.belirsiz ?? []) havuz.set(String(kartNo), 0);
   const araHavuz = new Map(g.araStok);
+  for (const x of g.kartUretimi?.ara ?? []) {
+    const a = `${String(x.malzemeNo)}|${String(x.malzemeNo)}-o${String(x.opNo)}`;
+    if (araHavuz.has(a)) araHavuz.set(a, Math.max(0, (araHavuz.get(a) ?? 0) - x.miktar));
+  }
   const sira = d.emirler ? ihtiyacPlanSirasi(d.emirler) : [];
   const revizyonu = (o: IhtiyacEmri) => (o.rev === null ? null
     : (d.routeRevs ?? []).find((r) => r.itemId === o.itemId && r.id === o.rev && (r.status === 'yururlukte' || r.status === 'onayli')) ?? null);
@@ -1354,14 +1378,19 @@ export function emirMalzemeIhtiyaclari(g: IhtiyacGirdisi): EmirIhtiyacSonucu[] {
     // Ara stok son adımdan geriye: adımın çıktısı olarak bekleyen sonraki adımın girdisini karşılar. Çıktısı kart olan adımda (3320 a)
     // bekleyen, kartın serbest stoğudur; aynı havuzdan düşülür ki kart başka yerde de girense iki kez sayılmasın.
     // Dallı rotada ara stok düşülmez: geri yürüyüş tek hattır (VARSAYIM, ekranla aynı kapsam).
-    const araStokDus = (urunId: string, sirali: readonly IhtiyacAdimi[], yapilacak: number[]): void => {
+    // Kökte emrin yaptığı ve dışarıdan kullandığı kart bilinir: sahipsiz stok yalnız yapılmamış kısmı karşılar.
+    const araStokDus = (urunId: string, sirali: readonly IhtiyacAdimi[], yapilacak: number[], emirId: number | null = null): void => {
       if (dalliMi(sirali) || (araHavuz.size === 0 && !sirali.some((x) => (x.ciktiId ?? null) !== null))) return;
       for (let k = sirali.length - 2; k >= 0; k--) {
         const kart = sirali[k]?.ciktiId ?? null;
         const kaynak = kart === null ? araHavuz : havuz;
         const a = kart ?? `${urunId}|${sirali[k]?.id ?? ''}`;
-        const kullan = Math.min(kaynak.get(a) ?? 0, yapilacak[k + 1] ?? 0);
-        if (kullan > IHTIYAC_EPS) kaynak.set(a, (kaynak.get(a) ?? 0) - kullan);
+        const is = kart === null || emirId === null ? undefined : kartUretimi.find((x) => x.emirId === emirId && x.opNo === sirali[k]?.opNo);
+        const kullanilmis = is === undefined ? 0 : Math.min(yapilacak[k + 1] ?? 0, disaridan.get(kartIsi(is.emirId, is.opNo)) ?? 0);
+        const yapilmamis = is?.bitti === true ? 0 : Math.max(0, (yapilacak[k + 1] ?? 0) - (is?.uretilen ?? 0) - kullanilmis);
+        const stoktan = Math.min(kaynak.get(a) ?? 0, yapilmamis);
+        if (stoktan > IHTIYAC_EPS) kaynak.set(a, (kaynak.get(a) ?? 0) - stoktan);
+        const kullan = kullanilmis + stoktan;
         const ret = Math.min(0.95, Math.max(0, (sirali[k]?.rejectPct ?? 0) / 100));
         yapilacak[k] = Math.max(0, (yapilacak[k + 1] ?? 0) - Math.max(0, kullan)) / (1 - ret);
       }
@@ -1386,7 +1415,7 @@ export function emirMalzemeIhtiyaclari(g: IhtiyacGirdisi): EmirIhtiyacSonucu[] {
     // Ara stok kökte adım oranıyla uygulanır: adımın yapacağı miktar azaldıkça o adımın kopyadaki bileşeni de aynı oranda azalır.
     const tam = sirali.map((_, j) => o.qty * (adimRetCarpanlari(sirali)[j] ?? 1));
     const azalan = [...tam];
-    if (tut === null) araStokDus(o.itemId, sirali, azalan);
+    if (tut === null) araStokDus(o.itemId, sirali, azalan, o.kayitNo);
     const oran = new Map(sirali.map((s, j) => [s.opNo, (tam[j] ?? 0) > IHTIYAC_EPS ? (azalan[j] ?? 0) / (tam[j] ?? 1) : 1]));
     sirali.forEach((s, j) => {
       const kf = tut ? tut(j) : 1;
