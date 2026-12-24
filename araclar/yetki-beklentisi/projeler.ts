@@ -1,7 +1,7 @@
 import type { RolParcasi } from './tur.ts';
 
 // Projeler (`projeler`): bu modülün sayfa ve işlemlerinden hangi rolün neyi aldığı. Yalnız kullanıcı kararıyla değişir.
-// 3845 dilim 3 a: APQP (Soru Merkezi, 29.11).
+// 3845 dilim 3 a: APQP (Soru Merkezi, 29.11). 4947 madde 25 a: harcama yüzdesi planlamaya (Soru Merkezi, 24.12).
 export const PROJELER: RolParcasi = {
   bakim: ['projeler.gorev-isle', 'sayfa.proje-gorevlerim'],
   cam: ['projeler.oku', 'sayfa.projeler', 'projeler.gorev-isle', 'sayfa.proje-gorevlerim'],
@@ -29,11 +29,12 @@ export const PROJELER: RolParcasi = {
   operator: ['projeler.gorev-isle', 'sayfa.proje-gorevlerim', 'projeler.gorev-kontrol'],
   planlama_muduru: [
     'projeler.gorev-yaz', 'projeler.oku', 'projeler.statu-yaz', 'projeler.yaz', 'sayfa.projeler', 'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
-    'projeler.gorev-kontrol', 'projeler.sablon-yaz', 'projeler.hazirlik-dagit',
+    'projeler.gorev-kontrol', 'projeler.sablon-yaz', 'projeler.hazirlik-dagit', 'projeler.maliyet-yuzdesi-oku',
   ],
   planlama_proje: [
     'projeler.gorev-yaz', 'projeler.oku', 'projeler.statu-yaz', 'projeler.yaz', 'sayfa.projeler', 'projeler.gorev-isle', 'sayfa.proje-gorevlerim',
     'projeler.gorev-kontrol', 'projeler.sablon-yaz', 'projeler.hazirlik-dagit', 'projeler.apqp-yaz',
+    'projeler.maliyet-yuzdesi-oku',
   ],
   proses_muhendisi: [
     'projeler.gorev-isle', 'projeler.gorev-kontrol', 'sayfa.proje-gorevlerim', 'projeler.hazirlik-dagit', 'projeler.oku', 'sayfa.projeler',

@@ -34,6 +34,13 @@ button.tc-prj-statu { cursor: pointer; font: inherit; font-size: var(--yazi-s); 
 .tc-prj-ilerleme progress { width: 6em; max-width: 100%; accent-color: var(--hazard); }
 .tc-prj-gec { color: var(--stop); font-weight: 700; }
 .tc-prj-ozet { display: grid; gap: var(--b-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+/* Üç kart yan yanayken değer sütunu daralır; ad sütunu yerini paylaşır, yüzde çubuğun yanında bölünmeden kalır. */
+.tc-prj-ozet .tc-prj-bilgi { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.tc-prj-ozet .tc-prj-bilgi dd { overflow-wrap: break-word; }
+.tc-prj-ozet .tc-prj-ilerleme { display: flex; }
+.tc-prj-ozet .tc-prj-ilerleme progress { flex: 0 1 6em; min-width: 0; }
+.tc-prj-ozet .tc-prj-ilerleme span { white-space: nowrap; }
+.tc-prj-bilgi .tc-prj-tam-satir { grid-column: 1 / -1; }
 .tc-prj-liste { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--b-2); }
 .tc-prj-liste li { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: baseline; overflow-wrap: anywhere; }
 .tc-prj-soluk { color: var(--muted); }

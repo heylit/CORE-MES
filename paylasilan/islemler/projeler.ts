@@ -10,4 +10,6 @@ export const PROJELER_ISLEMLERI = [
   'projeler.apqp-yaz', 'projeler.apqp-kapi',
   // 3905-1 a: başkasının görevini görmek ayrı işlemdir; yönetici bayrağıyla kendiliğinden gelir, başka role matristen verilir.
   'projeler.gorev-tumu',
+  // 4947 madde 25 a: maliyetin kendisini görmeden hedefin harcanan yüzdesini görmek.
+  'projeler.maliyet-yuzdesi-oku',
 ] as const;

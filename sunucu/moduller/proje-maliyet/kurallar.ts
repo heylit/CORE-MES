@@ -1,7 +1,7 @@
 // Proje maliyet kuralları (197 a, 194 a). Saf: veritabanı ve saat yok. Tutarlar TRY, KDV hariç; tarihler tesis günü (YYYY-AA-GG).
 import { aylikFaizdenGunluk } from '#paylasilan/sozlesme/finansman.ts';
 import { MALIYET_KALEMLERI } from '#paylasilan/sozlesme/proje-maliyet.ts';
-import type { EksikVeri, KalemSatiri, MaliyetKalemi, ProjeMaliyetCevabi, SapanIsEmri } from '#paylasilan/sozlesme/proje-maliyet.ts';
+import type { EksikVeri, HedefYuzdesiCevabi, HedefYuzdesiNedeni, KalemSatiri, MaliyetKalemi, ProjeMaliyetCevabi, SapanIsEmri } from '#paylasilan/sozlesme/proje-maliyet.ts';
 
 export const SAPAN_IS_EMRI_SAYISI = 5;
 // Sipariş tavanı boşken plan motoru da %10 kullanır (plan/motor/engine.betik CEZA_TAVANI_VARSAYILAN); rapor ile motor aynı
@@ -735,6 +735,7 @@ export const MASRAF_IPTAL = 'İptal edilmiş belge projeye bağlanamaz.';
 export const MASRAF_SATIN_ALMA = 'Satın alma siparişine bağlı belge üretim maliyetine satın almadan girer; projeye ayrıca bağlanamaz.';
 export const MASRAF_KATEGORI = 'Bu gider türü proje masrafı sayılmaz; projeye yalnız lojistik, pazarlama ve diğer gider bağlanır.';
 export const MASRAF_KAPALI_PROJE = 'Tamamlanmış ya da iptal edilmiş projeye masraf bağlanamaz.';
+export const HEDEF_YUZDESI_YETKISI = 'Harcama yüzdesini yalnız projeleri görebilen kişi görür.';
 export const MASRAF_KALDIRMA_YETKISI = 'Masraf bağını yalnız proje maliyetini gören kaldırabilir.';
 
 // PM-45 (K18 a): masraf yalnız aktif projeye bağlanır.
@@ -786,6 +787,38 @@ export function butceTl(tutar: string | null, paraBirimi: string | null, kur: nu
   if (tutar === null) return { butce: null, kurYok: false };
   if (paraBirimi === null || paraBirimi === 'TRY') return { butce: Number(tutar), kurYok: false };
   return kur === null ? { butce: null, kurYok: true } : { butce: Number(tutar) * kur, kurYok: false };
+}
+
+// PM-57 (4947 madde 25 a): planlamanın gördüğü tek sayı, hedefin harcanan yüzdesi. Harcanan, gerçekleşenin bütün kalemleridir; birinin
+// gerçekleşeni bilinmiyorsa yüzde eksik çıkar ve yanıltır, o yüzden boş kalır.
+export function harcananMaliyet(kayitlar: readonly MaliyetKaydi[]): number | null {
+  if (kayitlar.length === 0) return null;
+  let toplam = 0;
+  for (const k of kayitlar) {
+    for (const kalem of MALIYET_KALEMLERI) {
+      const t = kalemDegeri(k.gercek, kalem);
+      if (t === null) return null;
+      toplam += t;
+    }
+  }
+  return toplam;
+}
+
+// Bütçe girilmişse planın eksiği yüzdeyi engellemez (K9); bütçe yoksa hedef plandır ve planın tam olması gerekir. Yüzde aşağı yuvarlanır:
+// 99,9 "bitti" diye görünmez; aşım kuruşla bile olsa ayrıca bildirilir.
+export function hedefYuzdesi(g: {
+  emirVar: boolean; gizli: boolean; butce: number | null; butceKuruYok: boolean; plan: number | null; harcanan: number | null;
+}): HedefYuzdesiCevabi {
+  const bos = (neden: HedefYuzdesiNedeni): HedefYuzdesiCevabi => ({ yuzde: null, asildi: false, neden });
+  if (!g.emirVar) return bos('emir_yok');
+  if (g.butceKuruYok) return bos('kur_yok');
+  if (g.gizli) return bos('gizli');
+  const hedef = g.butce ?? g.plan;
+  if (hedef === null) return bos('plan_eksik');
+  if (!(hedef > 0)) return bos('hedef_yok');
+  if (g.harcanan === null) return bos('gerceklesen_eksik');
+  // Kayan noktada 29/100 28,999… çıkar; aşağı yuvarlama bir eksik göstermesin.
+  return { yuzde: Math.max(0, Math.floor((g.harcanan / hedef) * 100 + 1e-9)), asildi: g.harcanan - hedef > 0.005, neden: null };
 }
 
 // PM-47: projenin üretim kayıtlarından biri canlı planda değilse (plan tarihi yok) bekleme finansmanının planı eksiktir.

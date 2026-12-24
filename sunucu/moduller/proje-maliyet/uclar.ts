@@ -1,9 +1,9 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  masrafBaglaGovdesi, masrafParametresi, masrafSecenekleriCevabi, masrafSecenekleriSorgusu, projeMaliyetCevabi, projeMaliyetParametresi,
+  hedefYuzdesiCevabi, masrafBaglaGovdesi, masrafParametresi, masrafSecenekleriCevabi, masrafSecenekleriSorgusu, projeMaliyetCevabi, projeMaliyetParametresi,
   tabanAlGovdesi, yazmaCevabi,
 } from '#paylasilan/sozlesme/proje-maliyet.ts';
-import { masrafBagiKaldir, masrafBagla, masrafSecenekleri, projeMaliyeti, tabanAl } from './servis.ts';
+import { masrafBagiKaldir, masrafBagla, masrafSecenekleri, projeHedefYuzdesi, projeMaliyeti, tabanAl } from './servis.ts';
 
 export const uclar = [
   // Projeler'in Maliyet sekmesi (197 a). Maliyet finans.maliyet-oku ister; tutar, katkı ve kâr ayrıca siparisler.fiyat-oku (servis).
@@ -14,6 +14,15 @@ export const uclar = [
     parametre: projeMaliyetParametresi,
     cevap: projeMaliyetCevabi,
     isle: ({ db, kullanici, parametre }) => projeMaliyeti(db, kullanici, parametre.projeId),
+  }),
+  // 4947 madde 25 a: planlama maliyeti görmez, yalnız hedefin harcanan yüzdesini görür; servis ayrıca projeler.oku ister.
+  uc({
+    yontem: 'GET',
+    yol: '/proje-maliyet/:projeId/hedef-yuzdesi',
+    yetki: 'projeler.maliyet-yuzdesi-oku',
+    parametre: projeMaliyetParametresi,
+    cevap: hedefYuzdesiCevabi,
+    isle: ({ db, kullanici, parametre }) => projeHedefYuzdesi(db, kullanici, parametre.projeId),
   }),
   // 940 c: taban alma ve masraf bağı proje yazma işlemiyle. Yazma cevabı tutar taşımaz; ekran maliyeti okuma ucundan tazeler.
   uc({

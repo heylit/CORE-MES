@@ -118,6 +118,18 @@ export type KalemSatiri = z.output<typeof kalemSatiriSemasi>;
 export type SapanIsEmri = z.output<typeof sapanIsEmriSemasi>;
 
 
+// 4947 madde 25 a: planlama maliyetin kendisini görmez, yalnız hedefin ne kadarının harcandığını görür. Tutar, hedef ve kalem adı taşımaz;
+// strict, sonradan eklenen bir tutarın bu uçtan sızmasını önler.
+export const HEDEF_YUZDESI_NEDENLERI = ['emir_yok', 'kur_yok', 'gizli', 'plan_eksik', 'hedef_yok', 'gerceklesen_eksik'] as const;
+export type HedefYuzdesiNedeni = (typeof HEDEF_YUZDESI_NEDENLERI)[number];
+export const hedefYuzdesiCevabi = z.object({
+  yuzde: z.number().int().nonnegative().nullable(),
+  // Harcanan hedefi geçti; %100 yazan proje de aşmış olabilir (yüzde aşağı yuvarlanır).
+  asildi: z.boolean(),
+  neden: z.enum(HEDEF_YUZDESI_NEDENLERI).nullable(),
+}).strict();
+export type HedefYuzdesiCevabi = z.output<typeof hedefYuzdesiCevabi>;
+
 // --- Taban fotoğrafı (934, 936 a) ve üretim dışı masraf (911 b, 940 c) ---
 
 // Taban: projenin plan maliyetinin elle alınan fotoğrafı. İlk taban gerekçesiz, her yenileme gerekçeli; eskiler geçmişte kalır.

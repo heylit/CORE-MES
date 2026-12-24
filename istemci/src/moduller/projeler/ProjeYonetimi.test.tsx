@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
+import type { HedefYuzdesiCevabi } from '#paylasilan/sozlesme/proje-maliyet.ts';
 import type { Gorev, KilometreTasi, Proje, ProjeYonetimiCevabi, StatuListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { Gorevler } from './Gorevler.tsx';
@@ -41,6 +42,7 @@ const YONETIM: ProjeYonetimiCevabi = {
 };
 const STATULER: StatuListesiCevabi = { statuler: YONETIM.statuler, serbestStatu: false, ayarSurum: 4 };
 
+let hedefYuzdesi: HedefYuzdesiCevabi = { yuzde: 45, asildi: false, neden: null };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Cagri { yontem: string; yol: string; govde: unknown; kimlik: string | undefined }
 
@@ -54,6 +56,7 @@ function sunucuKur(kullanici: Kullanici, durum: Proje['durum'] = 'aktif') {
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yontem === 'GET' && yol === '/projeler/1') return json(200, proje(durum));
     if (yontem === 'GET' && yol === '/projeler/1/yonetim') return json(200, YONETIM);
+    if (yontem === 'GET' && yol === '/proje-maliyet/1/hedef-yuzdesi') return json(200, hedefYuzdesi);
     if (yontem === 'GET' && yol === '/projeler/statuler') return json(200, STATULER);
     if (yontem === 'GET' && yol.startsWith('/projeler?')) return json(200, { satirlar: [proje(durum)], toplam: 1, sayfa: 1, sayfaBoyu: 200 });
     if (yontem === 'GET' && yol === '/projeler/gorevlerim/liste') return json(200, { gorevler: [] });
@@ -120,6 +123,38 @@ describe('Proje yönetimi (890 c)', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /Kilometre taşları/ }));
     await screen.findByRole('table', { name: 'Projenin kilometre taşları' });
     expect(screen.queryByRole('button', { name: /Kilometre taşı ekle/ })).toBeNull();
+  });
+
+  // 4947 madde 25 a: planlama maliyeti görmez, hedefin harcanan yüzdesini görür.
+  it('Özet hedef maliyetin harcanan yüzdesini yazar; boşsa nedenini, aşımı ayrıca söyler; yetkisiz ve maliyeti gören kişide satır yoktur', async () => {
+    const yuzdeci: Kullanici = { ...PLANLAMACI, islemler: [...PLANLAMACI.islemler, 'projeler.maliyet-yuzdesi-oku'] };
+    const satir = async () => (await screen.findByText('Harcanan / hedef')).nextElementSibling as HTMLElement;
+    sunucuKur(yuzdeci);
+    ac();
+    const dd = await satir();
+    expect(await within(dd).findByText('%45')).toBeTruthy();
+    expect(screen.queryByText('Hedef maliyet aşıldı')).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Maliyet/ })).toBeNull();
+    cleanup();
+    hedefYuzdesi = { yuzde: 100, asildi: true, neden: null };
+    sunucuKur(yuzdeci);
+    ac();
+    expect(await screen.findByText('Hedef maliyet aşıldı')).toBeTruthy();
+    cleanup();
+    hedefYuzdesi = { yuzde: null, asildi: false, neden: 'gerceklesen_eksik' };
+    sunucuKur(yuzdeci);
+    ac();
+    expect(await screen.findByText(/henüz bilinmiyor/)).toBeTruthy();
+    expect(within(await satir()).getByText('—')).toBeTruthy();
+    cleanup();
+    for (const kisi of [PLANLAMACI, { ...yuzdeci, islemler: [...yuzdeci.islemler, 'finans.maliyet-oku' as const] }]) {
+      const cagrilar = sunucuKur(kisi);
+      ac();
+      await screen.findByText('Açık görev');
+      expect(screen.queryByText('Harcanan / hedef')).toBeNull();
+      expect(cagrilar.some((c) => c.yol.includes('hedef-yuzdesi'))).toBe(false);
+      cleanup();
+    }
   });
 
   // 3430 a, 3444 a: Hazırlık ve Görevler projede sekme değil; Görevler sayfasında proje seçili Liste, Emir × madde (emri okuyana) ve Pano.
