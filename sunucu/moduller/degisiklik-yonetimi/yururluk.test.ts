@@ -164,21 +164,22 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
 
   /* ---------------- Talep ve emir ---------------- */
 
-  async function talep(parcalar: number[], sinif: 'P2' | 'D1'): Promise<TalepCevabi> {
-    const c = sinif === 'P2' ? { cizim: 'hayir', fff: null, proses: 'hayir', sure: 'hayir' } : { cizim: 'evet', fff: 'evet', proses: null, sure: null };
+  async function talep(parcalar: number[], sinif: 'P2' | 'D1' | 'D2'): Promise<TalepCevabi> {
+    const c = sinif === 'P2' ? { cizim: 'hayir', fff: null, proses: 'hayir', sure: 'hayir' } : { cizim: 'evet', fff: sinif === 'D1' ? 'evet' : 'hayir', proses: null, sure: null };
     let t = await komut<TalepCevabi>('sistem2', `${K}/talepler/ac`, { baslik: 'Deneme değişiklik', aciliyet: 'normal', malzemeIdleri: parcalar });
     t = await komut('sistem2', `${K}/talepler/${t.id}/siniflandir`, { sinif, aciliyet: 'normal', cevaplar: c, surum: t.surum });
     t = await komut('sistem2', `${K}/talepler/${t.id}/etki-analizi`, { maliyetEtkisi: 'yok', teslimatEtkisi: 'yok', surum: t.surum });
     for (const birim of KURUL_BIRIMLERI) t = await komut(birim, `${K}/talepler/${t.id}/ccb`, { birim, karar: 'onay' });
     return t;
   }
-  async function emirYayinla(secim: { parca: number; rotaId: number }[]): Promise<EmirCevabi> {
-    const t = await talep(secim.map((x) => x.parca), 'P2');
+  async function emirYayinla(secim: { parca: number; rotaId?: number; cizimId?: number }[]): Promise<EmirCevabi> {
+    const cizimli = secim.some((x) => x.cizimId !== undefined);
+    const t = await talep(secim.map((x) => x.parca), cizimli ? 'D2' : 'P2');
     let e = await komut<EmirCevabi>('sistem2', `${K}/talepler/${t.id}/emir-ac`, { surum: t.surum });
     e = await komut('sistem2', `${K}/emirler/${e.id}/taslak-ac`, { surum: e.surum });
     for (const x of e.kalemler) {
       e = await komut('sistem2', `${K}/emirler/${e.id}/kalem-kaydet`, {
-        kalemId: x.id, yeniCizimRevizyonuId: null, yeniRotaRevizyonuId: secim.find((y) => y.parca === x.malzeme.malzemeId)?.rotaId, eskiYeniyeUyar: null, yeniEskiyeUyar: null, ozet: 'Deneme', surum: e.surum,
+        kalemId: x.id, yeniCizimRevizyonuId: secim.find((y) => y.parca === x.malzeme.malzemeId)?.cizimId ?? null, yeniRotaRevizyonuId: secim.find((y) => y.parca === x.malzeme.malzemeId)?.rotaId ?? null, eskiYeniyeUyar: cizimli ? 'evet' : null, yeniEskiyeUyar: cizimli ? 'evet' : null, ozet: 'Deneme', surum: e.surum,
       });
     }
     e = await komut('sistem2', `${K}/emirler/${e.id}/yayina-gonder`, { surum: e.surum });
@@ -656,7 +657,7 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     });
   });
 
-  test('A16, A27, A40: iki parçalı resim tek kayıt açar; reddedilen kayıt bir parçada yerine yenisi girse de öteki parça için açık kalır', async () => {
+  test('A27, A40: iki parçalı resim tek kayıt açar; reddedilen kayıt bir parçada yerine yenisi girse de öteki parça için açık kalır', async () => {
     const [p1, p2] = [await kartAc(), await kartAc()];
     let b = await resimEkle(p1);
     const bag = await yaz('sistem', `/cizimler/${b.id}/bag-ekle`, { hedefModul: 'malzemeler', hedefId: p2, surum: b.surum });
@@ -693,6 +694,132 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     b = resimler(0, await oku('sistem', `/cizimler/malzemeler/${p1}/belgeler`));
     assert.equal((await resimRevizyonu(p1, b)).statusCode, 200);
     assert.deepEqual([(await kayit(id)).hal, await gorevler('planlama', id)], ['yerine_gecti', []]);
+  });
+
+  // İki parçaya bağlı, yayında resmi ve taslak yeni revizyonu olan belge.
+  async function ikiParcaliTaslak(): Promise<{ p1: number; p2: number; belge: number; taslak: number; surum: () => Promise<number> }> {
+    const [p1, p2] = [await kartAc(), await kartAc()];
+    let b = await resimEkle(p1);
+    const bag = await yaz('sistem', `/cizimler/${b.id}/bag-ekle`, { hedefModul: 'malzemeler', hedefId: p2, surum: b.surum });
+    assert.equal(bag.statusCode, 200, bag.body);
+    const surum = async () => (await oku('sistem', `/cizimler/${b.id}`)).json<{ surum: number }>().surum;
+    await ayarliyken('teknik-resim', 'durdur', async () => { b = resimler(0, await resimRevizyonu(p1, { id: b.id, surum: await surum() })); });
+    assert.equal(b.revizyonlar[0]?.durum, 'taslak');
+    return { p1, p2, belge: b.id, taslak: b.revizyonlar[0]!.id, surum };
+  }
+
+  test('A16: resim iki parçaya bağlı, yayına alınmış emirde biri var: eksik parça için ayara bakılır, ileti ve kayıt yalnız onu taşır', async () => {
+    const x = await ikiParcaliTaslak();
+    await emirYayinla([{ parca: x.p1, cizimId: x.taslak }]);
+    const yayinla = async (ek: object = {}) => yaz('sistem', `/cizimler/${x.belge}/revizyonlar/${x.taslak}/yayinla`, { surum: await x.surum(), ...ek });
+    await ayarliyken('teknik-resim', 'durdur', async () => {
+      const c = await yayinla({ emirsizOnay: true });
+      assert.deepEqual([c.statusCode, uyari(c).kip, uyari(c).malzemeler.map((m) => m.malzemeId)], [409, 'durdur', [x.p2]]);
+      assert.ok(c.json<{ mesaj: string }>().mesaj.includes(uyari(c).malzemeler[0]!.kod!), 'ileti eksik parçayı adıyla söyler');
+    });
+    assert.equal((await yayinla()).statusCode, 200);
+    assert.deepEqual([await halleri(x.p1), await halleri(x.p2)], [[], ['onay_istenmedi']]);
+  });
+
+  test('A23: iki parçalı kayıt, emir parçaların yalnız birini yayına alınca kapanmaz; öteki de alınınca emirle onaylanır', async () => {
+    const x = await ikiParcaliTaslak();
+    await ayarliyken('teknik-resim', 'uyar', async () => {
+      const c = await yaz('sistem', `/cizimler/${x.belge}/revizyonlar/${x.taslak}/yayinla`, { surum: await x.surum(), emirsizOnay: true });
+      assert.equal(c.statusCode, 200, c.body);
+    });
+    const id = await tekKayit(x.p1);
+    await emirYayinla([{ parca: x.p1, cizimId: x.taslak }]);
+    assert.deepEqual([(await kayit(id)).hal, (await gorevler('kalite', id)).length], ['bekliyor', 1]);
+    await emirYayinla([{ parca: x.p2, cizimId: x.taslak }]);
+    assert.deepEqual([(await kayit(id)).hal, await gorevler('kalite', id)], ['emirle_onaylandi', []]);
+  });
+
+  test('A39: dört onayla kapanmış kayıt sonradan emirle yayınlanınca hâli değişmez, emre bağlanır', async () => {
+    const { parca, b, id } = await bekleyen();
+    await hepsiOnaylar(id);
+    const e = await emirYayinla([{ parca, rotaId: b }]);
+    const x = await kayit(id);
+    assert.deepEqual([x.hal, x.emir?.id], ['onaylandi', e.id]);
+  });
+
+  test('A15, A17: karttan ikinci resim eklemek ve önerilen resmi bağlamak Uyarır\'da sorar, sürdürülünce girer; öneri Durdurur\'da durur', async () => {
+    const parca = await kartAc();
+    await resimEkle(parca);
+    await ayarliyken('teknik-resim', 'uyar', async () => {
+      const ekle = async (ek: object = {}) => yaz('sistem', `/cizimler/malzemeler/${parca}/belge-ekle`, { ad: 'Deneme ikinci', tur: 'teknik-resim', ozet: await resimYukle(), dosyaAdi: 'c.pdf', ...ek });
+      assert.deepEqual([uyari(await ekle()).kip, await halleri(parca)], ['uyar', []]);
+      const c = await ekle({ emirsizOnay: true });
+      assert.deepEqual([c.statusCode, resimler(1, c).revizyonlar[0]?.durum, await halleri(parca)], [200, 'yayinda', ['bekliyor']]);
+    });
+    const [kaynak, hedef] = [await kartAc(), await kartAc()];
+    const belge = await resimEkle(kaynak, { resimNo: 'ORN-RES-77' });
+    await resimEkle(hedef);
+    await o().sahip.sorgu(`UPDATE malzeme_katalog_karti SET kayit = jsonb_set(kayit, '{g}', '{"resim":"ORN-RES-77"}') WHERE no = $1`, [hedef]);
+    const bagla = (ek: object = {}) => yaz('sistem', `/cizimler/malzemeler/${hedef}/belgeler/${belge.id}/bagla`, { surum: belge.surum, ...ek });
+    await ayarliyken('teknik-resim', 'durdur', async () => { const c = await bagla({ emirsizOnay: true }); assert.deepEqual([c.statusCode, uyari(c).kip], [409, 'durdur'], c.body); });
+    await ayarliyken('teknik-resim', 'uyar', async () => {
+      const c = await bagla();
+      assert.deepEqual([c.statusCode, uyari(c).kip, await halleri(hedef)], [409, 'uyar', []], c.body);
+      assert.equal((await bagla({ emirsizOnay: true })).statusCode, 200);
+      const x = await kayit(await tekKayit(hedef));
+      assert.deepEqual([x.hal, x.eskiRevizyon, x.degisenler.satirlar[0]?.eski], ['bekliyor', null, 'Yok']);
+    });
+  });
+
+  test('A2: Standart olmayan rota ayara bakılmadan yürürlüğe girer, kayıt açmaz', async () => {
+    const { parca } = await rotaliParca();
+    const l = await komut<{ rotalar: { id: number; standart: boolean }[] }>('proses', `/rota/urunler/${parca}/rotalar`, { emirTuru: 'numune' });
+    const rotaId = l.rotalar.find((r) => !r.standart)!.id;
+    await ayarliyken('rota-operasyon', 'durdur', async () => {
+      for (const fark of [{}, OPERASYON]) {
+        const { id } = await komut<KomutCevabi>('proses', `/rota/urunler/${parca}/taslak-ac`, { kaynak: { tur: 'bos' }, rotaId });
+        const { surum } = await komut<KomutCevabi>('proses', rota(id, 'kaydet'), { surum: 1, aciklama: null, adimlar: [adim(fark)] });
+        const t = { id, surum: (await komut<KomutCevabi>('proses', rota(id, 'onaya-gonder'), { surum })).surum };
+        const c = await onayla(t);
+        assert.deepEqual([c.statusCode, c.json<OnaylaCevabi>().durum], [200, 'yururlukte'], c.body);
+      }
+    });
+    assert.deepEqual(await halleri(parca), []);
+  });
+
+  test('A3, A33: yalnız şartname değişen rota operasyondur; çok satırlı farkın ilk 50 satırı ve toplamı yazılır', async () => {
+    const { parca, a } = await rotaliParca();
+    const sartname = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO rota_islem_sartnamesi (kod, kategori_id, ad, kapsam, kaynak) SELECT 'ORN-YR-1', min(id), 'Deneme şartname', 'ikisi', 'firma' FROM rota_islem_kategorisi RETURNING id`))!.id;
+    await o().sahip.sorgu("INSERT INTO rota_islem_sartnamesi_surumu (sartname_id, surum_no, durum, yayin) VALUES ($1, 1, 'yururlukte', now())", [sartname]);
+    const { id } = await komut<KomutCevabi>('proses', `/rota/urunler/${parca}/taslak-ac`, { kaynak: { tur: 'revizyon', revizyonId: a } });
+    await o().sahip.sorgu('INSERT INTO rota_adim_sartnamesi (revizyon_id, op_no, sira, sartname_id) VALUES ($1, 10, 1, $2)', [id, sartname]);
+    const { surum } = await komut<KomutCevabi>('proses', rota(id, 'onaya-gonder'), { surum: 1 });
+    assert.equal((await onayla({ id, surum })).statusCode, 200);
+    const x = await kayit(await tekKayit(parca));
+    assert.deepEqual([x.tur, x.degisenler.satirlar], ['rota-operasyon', [{ yer: 'OP 10 Deneme adım', alan: 'Şartname: ORN-YR-1 Deneme şartname', eski: null, yeni: 'Var' }]]);
+
+    const cok = await rotaliParca();
+    const t = await komut<KomutCevabi>('proses', `/rota/urunler/${cok.parca}/taslak-ac`, { kaynak: { tur: 'revizyon', revizyonId: cok.a } });
+    const k2 = await komut<KomutCevabi>('proses', rota(t.id, 'kaydet'), {
+      surum: 1, aciklama: null, adimlar: [adim({ opNo: 10 }), ...Array.from({ length: 53 }, (_, i) => adim({ ad: `Deneme ek ${i}`, bilesenler: [] }))],
+    });
+    const son = await komut<KomutCevabi>('proses', rota(t.id, 'onaya-gonder'), { surum: k2.surum });
+    assert.equal((await onayla({ id: t.id, surum: son.surum })).statusCode, 200);
+    const d = (await kayit(await tekKayit(cok.parca))).degisenler;
+    assert.deepEqual([d.satirlar.length, d.toplam], [50, 53]);
+  });
+
+  test('A12: reddedilmiş talep müşteri onayı satırı yazmaz; bitmiş emirde satır kalmaz', async () => {
+    const { parca, a } = await rotaliParca();
+    let t = await komut<TalepCevabi>('sistem2', `${K}/talepler/ac`, { baslik: 'Deneme ret', aciliyet: 'normal', malzemeIdleri: [parca] });
+    t = await komut('sistem2', `${K}/talepler/${t.id}/siniflandir`, { sinif: 'D1', aciliyet: 'normal', cevaplar: { cizim: 'evet', fff: 'evet', proses: null, sure: null }, surum: t.surum });
+    t = await komut('sistem2', `${K}/talepler/${t.id}/etki-analizi`, { maliyetEtkisi: 'yok', teslimatEtkisi: 'yok', surum: t.surum });
+    await komut('kalite', `${K}/talepler/${t.id}/ccb`, { birim: 'kalite', karar: 'ret', aciklama: 'ORN- gerek yok' });
+    const bekleyenTalep = await talep([parca], 'D1');
+    await rotaGir(parca, OPERASYON, a);
+    assert.deepEqual((await kayit(await tekKayit(parca))).musteriOnayi.map((x) => x.id), [bekleyenTalep.id]);
+    const emir = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, malzeme_no, acan_id) VALUES ('ORN-YR-2', 'ORN', 'Deneme parça', 10, $1, $2) RETURNING id", [parca, k('sistem').id]))!.id;
+    const satirlar = async () => (await oku('sistem', `/uretim-emirleri/${emir}`)).json<EmirAyrintiCevabi>().musteriOnayiBekleyen?.length;
+    assert.equal(await satirlar(), 1);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 10 WHERE id = $1", [emir]);
+    assert.equal(await satirlar(), 0);
   });
 
   test('Liste: iş isteyen kayıtlar üstte ve eskiden yeniye; açık sayısı ve en eskisi; yetkisiz okuyamaz; kayıt silinmez ve içeriği değişmez', async () => {
