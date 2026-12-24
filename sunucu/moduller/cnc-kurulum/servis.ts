@@ -274,19 +274,20 @@ export async function kurulumTamam(db: Db, kullanici: Kullanici, g: KurulumTamam
   const eksik = kurulumEksikAdimlari(durum, (await sorgular.kayitGetir(db, SECIM_ANAHTARI))?.deger ?? null);
   if (eksik.length > 0) throw gecersiz(`${KURULUM_EKSIK_ILETISI} Eksik: ${eksik.slice(0, 5).join(', ')}${eksik.length > 5 ? ` ve ${String(eksik.length - 5)} adım daha` : ''}.`);
   const imza = kurulumImzasi(durum);
+  // Defterden ve yinelenen istek dönüşünden önce: iş emri arada kapandıysa ya da istasyonu değiştiyse karar o anki haline göredir.
+  const istasyon = await isEmriIstasyonu(db, secili.isEmriId);
+  if (istasyon === null) throw gecersiz('İş emri artık açık değil ya da istasyonu yok; kurulum tamamlanmadı.');
+  const engel = kurulumTezgahEngeli(durum, await makineler(db, { pasiflerDahil: true }), istasyon);
+  if (engel !== null) throw gecersiz(engel);
+  // Takım ömrü (295 a): kurulan magazin iş emrinin istasyonuna yük olarak yazılır. Yinelenen istekte de yazılır: iş emri tamamlandıktan
+  // sonra başka istasyona alındıysa yük orada yoktur.
+  await sorgular.takimYukleriniYaz(db, istasyon.id, kurulumYukleri(durum), kullanici.id);
   // Aynı seçimlerle ikinci "kurulum tamam" (çift tıklama, yinelenen istek) deftere ikinci satır yazmaz: kayıt zaten geçerlidir.
   if ((await sorgular.kurulumSonu(db, secili.isEmriId))?.imza === imza) {
     const mevcut = await kurulumDurumu(db, secili.isEmriId, durum);
     if (mevcut !== null) return { kurulum: mevcut };
   }
-  // Defterden önce: iş emri arada kapandıysa ya da istasyonu değiştiyse karar o anki haline göredir.
-  const istasyon = await isEmriIstasyonu(db, secili.isEmriId);
-  if (istasyon === null) throw gecersiz('İş emri artık açık değil ya da istasyonu yok; kurulum tamamlanmadı.');
-  const engel = kurulumTezgahEngeli(durum, await makineler(db, { pasiflerDahil: true }), istasyon);
-  if (engel !== null) throw gecersiz(engel);
   await sorgular.hazirlikOlaylariEkle(db, [{ adim: KURULUM_ADIMI, olay: 'tamam', imza }], secili, kullanici.id);
-  // Takım ömrü (295 a): kurulan magazin iş emrinin istasyonuna yük olarak yazılır.
-  await sorgular.takimYukleriniYaz(db, istasyon.id, kurulumYukleri(durum), kullanici.id);
   const kurulum = await kurulumDurumu(db, secili.isEmriId, durum);
   if (kurulum === null) throw new Error('Kurulum kaydı okunamadı.');
   return { kurulum };
