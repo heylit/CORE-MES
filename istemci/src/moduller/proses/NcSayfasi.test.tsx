@@ -188,7 +188,7 @@ describe('NC/CAM sayfası (3923-5)', () => {
     const tablo = await screen.findByRole('table', { name: 'NC program kütüphanesi' });
     expect(screen.getByRole('button', { name: 'Onay bekleyen (2)' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Onaylı (0)' })).toBeTruthy();
-    expect([within(tablo).getByText('Eski OP 20'), within(tablo).getByText('Yeniden onay gerekir')]).toHaveLength(2);
+    expect([within(tablo).getByText('Eski OP 20 · belirsiz'), within(tablo).getByText('Yeniden onay gerekir')]).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Hepsi (3)' }));
     expect(within(tablo).getByText('Rotadan kalktı')).toBeTruthy();
   });

@@ -54,7 +54,7 @@ function ProgramKarti({ p, grup, seciliRevizyon, yazabilir, onaylayabilir, geri,
         <p className="tc-proses-uyari" data-ton="bilgi"><Simge ad="help" />Rev {seciliRevizyon}'ye özel {rotada ? `OP ${String(p.opNo)} kaydı` : 'kayıt'} yok; tüm revizyonlar için yazılan kayıt gösteriliyor.</p>
       )}
       <dl className="tc-proses-alanlar">
-        {p.durum === 'onayli' && <div><dt>Onay</dt><dd>{p.onay === null ? 'Onaylayan kayıtlı değil' : `${p.onaylayan ?? '—'} · ${zaman(p.onay)}`}</dd></div>}
+        {p.durum === 'onayli' && <div><dt>Onay</dt><dd>{p.onay === null ? 'Onaylayan kayıtlı değil' : `${p.onaylayan ?? '—'} · ${zaman(p.onay)}`}{p.operasyonDurumu === 'belirsiz' && ' (sayılmaz)'}</dd></div>}
         {p.durum === 'dogrulandi' && <div><dt>Onay</dt><dd>{rotada ? 'Üretim müdürü onayı bekliyor' : 'Önce operasyonuna bağlanmalı'}</dd></div>}
         {p.programKimligi !== null && p.programKimligi !== p.ad && <div><dt>Tezgâhtaki ad</dt><dd className="tc-proses-mono">{p.ad}</dd></div>}
         <div><dt>Operasyon</dt><dd>{grup.baslik}</dd></div>
