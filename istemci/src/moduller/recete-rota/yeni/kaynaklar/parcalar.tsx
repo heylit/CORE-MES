@@ -78,23 +78,12 @@ export function SatirGirdisi({
   );
 }
 
-// Tek düzenleme yeri sahibinin sayfasıdır: bu alanlar burada yalnız okunur, düğme o sayfayı açar.
-export const SAHIP_SAYFASI = {
-  istasyon: { yol: '/istasyonlar/is-merkezleri', ad: 'İstasyonlar', dugme: "İstasyonlar'da düzenle" },
-  makine: { yol: '/istasyonlar/makineler', ad: 'İstasyonlar', dugme: "İstasyonlar'da düzenle" },
-  vardiya: { yol: '/vardiya', ad: 'Vardiya', dugme: "Vardiya'da düzenle" },
-  personel: { yol: '/istasyonlar/personel', ad: 'İstasyonlar', dugme: "İstasyonlar'da düzenle" },
-  operasyon: { yol: '/istasyonlar/operasyon-tipleri', ad: 'İstasyonlar', dugme: "İstasyonlar'da düzenle" },
-  malzeme: { yol: '/malzemeler/yeni', ad: 'Malzeme Kataloğu', dugme: "Malzeme Kataloğu'nda oluştur" },
-  maliyet: { yol: '/finans/malzeme-maliyet', ad: 'Finans', dugme: "Finans'ta düzenle" },
-} as const;
-
-export function SahibindeDuzenle({ sahip, metin }: { sahip: keyof typeof SAHIP_SAYFASI; metin?: string }) {
+// Operasyon tipi burada yalnız okunur; tek düzenleme yeri İstasyonlar'dır.
+export function IstasyonlardaDuzenle({ metin = "İstasyonlar'da düzenle" }: { metin?: string }) {
   const git = useNavigate();
-  const s = SAHIP_SAYFASI[sahip];
   return (
-    <Dugme simge="expand" onClick={() => { void git(s.yol); }} title={`Bu bilgi ${s.ad} sayfasında düzenlenir`}>
-      {metin ?? s.dugme}
+    <Dugme simge="expand" onClick={() => { void git('/istasyonlar/operasyon-tipleri'); }} title="Bu bilgi İstasyonlar sayfasında düzenlenir">
+      {metin}
     </Dugme>
   );
 }
