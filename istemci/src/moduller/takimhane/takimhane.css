@@ -60,6 +60,7 @@
 .tc-tkm-masa { min-width: 0; }
 .tc-tkm-dar { display: none; min-width: 0; }
 @media (max-width: 767px) { .tc-tkm-masa { display: none; } .tc-tkm-dar { display: block; } }
+@media (max-width: 1023px) { .tc-tkm-masa[data-tablette] { display: none; } .tc-tkm-dar[data-tablette] { display: block; } }
 
 .tc-tkm-kompakt { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .tc-tkm-kompakt-satir {
@@ -73,6 +74,9 @@
 .tc-tkm-kompakt-ek { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
 .tc-tkm-kompakt-ek:empty { display: none; }
 .tc-tkm-kompakt-dugme { padding: 0; background: none; border: 0; text-align: left; font-weight: 600; cursor: pointer; min-height: var(--dugme-boy); }
+/* Düğmenin basılan alanı satırın tamamıdır. */
+.tc-tkm-kompakt-satir:has(.tc-tkm-satir-boyu) { position: relative; }
+.tc-tkm-satir-boyu::after { content: ''; position: absolute; inset: 0; }
 .tc-tkm-dar-arac { display: flex; flex-direction: column; gap: var(--b-3); margin-bottom: var(--b-3); }
 
 .tc-tkm-konum { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); margin: 0; }

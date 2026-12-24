@@ -40,6 +40,20 @@ async function acikEmirIsEmirleri(db: Db): Promise<{ emirler: Awaited<ReturnType
   return { emirler, isEmriEmri };
 }
 
+// Açık emirler ve canlı plandaki en erken başlangıçları (plan yerleştirmediyse haritada yok).
+export async function acikEmirBaslangiclari(db: Db): Promise<{ emirler: Awaited<ReturnType<typeof acikEmirler>>; baslangiclar: Map<number, string> }> {
+  const { emirler, isEmriEmri } = await acikEmirIsEmirleri(db);
+  const baslangiclar = new Map<number, string>();
+  if (planOkuyucusu === null || isEmriEmri.size === 0) return { emirler, baslangiclar };
+  for (const p of await planOkuyucusu(db, [...isEmriEmri.keys()])) {
+    const emirId = isEmriEmri.get(p.isEmriId);
+    if (emirId === undefined) continue;
+    const once = baslangiclar.get(emirId);
+    if (once === undefined || Date.parse(p.baslangic) < Date.parse(once)) baslangiclar.set(emirId, p.baslangic);
+  }
+  return { emirler, baslangiclar };
+}
+
 // Çıkış, iade ve teslimdekiler bu kümedeki kartlarla çalışır (Takımhane'nin takım kümesi aparatı da kapsar); pencere ve stok hesabı gerekmez.
 export async function aparatKartListesi(db: Db): Promise<Kart[]> {
   const kapasiteler = (await aparatKapasiteleri(db)).filter((k) => k.tur === 'aparat');
