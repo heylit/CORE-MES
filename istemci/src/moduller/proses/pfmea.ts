@@ -1,4 +1,4 @@
-import type { PfmeaAksiyonDurumu, PfmeaAksiyonu, PfmeaAksiyonTuru, PfmeaApKurali, PfmeaCevabi, PfmeaIsOgesiTuru, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
+import type { PfmeaGorevDurumu, PfmeaAksiyonDurumu, PfmeaAksiyonu, PfmeaAksiyonTuru, PfmeaApKurali, PfmeaCevabi, PfmeaIsOgesiTuru, PfmeaOnceligi, PfmeaSatirGirdisi, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
 // AP rozeti kelimedir (Arayüz tur 2 ORTA 3): kısaltma S/O/D ile karışmasın.
@@ -51,8 +51,16 @@ export function pfmeaUyarilari(s: PfmeaSatiri, balonlar: PfmeaCevabi['balonlar']
 
 export const girdiyeCevir = (s: PfmeaSatiri): PfmeaSatirGirdisi => {
   const { sira: _s, oncelik: _o, sonraOncelik: _so, ...g } = s;
-  return g;
+  return { ...g, aksiyonlar: g.aksiyonlar.map(({ gorevDurumu: _g, ...a }) => a) };
 };
+
+// Aksiyonun görevi sorumlunun Görevler listesindedir; iş bitince sonucu ve kanıtı PFMEA'yı yazan girer.
+export const GOREV_METNI: Readonly<Record<PfmeaGorevDurumu, string>> = {
+  yapilacak: 'Görev açık', suruyor: 'Görev sürüyor', bekliyor: 'Görev bekliyor', kontrolde: 'Görev kontrolde', bitti: 'Görev bitti, sonucu yazın', iptal: 'Görev iptal edildi',
+  'geri-cevrildi': 'Sorumlu geri çevirdi, başka kişi seçin',
+};
+// Yalnız açık aksiyonda yazılır: kapanan aksiyonun görevi de kapanmıştır.
+export const gorevMetni = (a: { durum: PfmeaAksiyonDurumu; gorevDurumu: PfmeaGorevDurumu | null }): string | null => (a.durum !== 'acik' || a.gorevDurumu === null ? null : GOREV_METNI[a.gorevDurumu]);
 
 // Satır formu ve silme bütün listeyi yazar: yerine koy (sira verilmişse) ya da sona ekle.
 export function listeKur(satirlar: readonly PfmeaSatiri[], sira: number | null, yeni: PfmeaSatirGirdisi | null): PfmeaSatirGirdisi[] {

@@ -25,6 +25,9 @@ export type { KapaliEmirCozucusu } from './hazirlik-kademe.ts';
 // 3448: projeli toplantının aksiyonu göreve çevrilir; Görevler ekranı görevi her zamanki gibi gösterir.
 export { toplantiAksiyonundanGorevAc, toplantiAksiyonGorevleri } from './toplanti-gorevleri.ts';
 export type { ToplantiGoreviVerisi } from './toplanti-gorevleri.ts';
+// 4967 PR-2: PFMEA aksiyonunun görevi; yalnız Proses çağırır.
+export { pfmeaGoreviAc, pfmeaGoreviGuncelle, pfmeaGoreviKapat, pfmeaGorevleri } from './pfmea-gorevleri.ts';
+export type { PfmeaGorevDurumu, PfmeaGoreviVerisi } from './pfmea-gorevleri.ts';
 // APQP teslimatları parçanın proses halkalarını okur; bağ kablolamadadır.
 export {
   apqpKontrolPlaniCozucusuKaydet, apqpMsaCozucusuKaydet, apqpOnRotaCozucusuKaydet, apqpParcaCozucusuKaydet, apqpPfmeaCozucusuKaydet, apqpPpapCozucusuKaydet,

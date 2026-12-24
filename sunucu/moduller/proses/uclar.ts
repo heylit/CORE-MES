@@ -8,6 +8,7 @@ import {
   onRotaAktarCevabi, onRotaAktarGovdesi, onRotaAktarimCevabi, onRotaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaListeCevabi, onRotaMaddeleriCevabi, onRotaMaddeleriKaydetGovdesi, onRotaOnaylaGovdesi, onRotaParametresi,
   onRotaSecenekleriCevabi, onRotaYazmaCevabi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import { kisiSecimCevabi, kisiSecimSorgusu } from '#paylasilan/sozlesme/kisiler.ts';
 import { benzerParcalarCevabi, benzerParcalarSorgusu } from '#paylasilan/sozlesme/proses-benzer.ts';
 import { sureOnerileriCevabi, sureOnerileriSorgusu } from '#paylasilan/sozlesme/proses-sure-onerisi.ts';
 import { takimOnerileriCevabi, takimOnerileriSorgusu } from '#paylasilan/sozlesme/proses-takim-onerisi.ts';
@@ -19,6 +20,7 @@ import {
 import {
   kesmeDegeriEkleGovdesi, kesmeDegeriKaydetGovdesi, kesmeDegeriParametresi, kesmeDegeriYazmaCevabi, kesmeDegerleriCevabi,
 } from '#paylasilan/sozlesme/proses-kesme.ts';
+import { kisiSecimAra } from '../kisiler/disari.ts';
 import { benzerParcalar } from './benzer.ts';
 import { kesmeDegeriEkle, kesmeDegeriKaydet, kesmeDegerleriListesi } from './kesme.ts';
 import { operasyonKuraliEkle, operasyonKuraliKaydet, operasyonKurallariListesi } from './kural.ts';
@@ -226,6 +228,18 @@ export const uclar = [
     sorgu: pfmeaSorgusu,
     cevap: pfmeaCevabi,
     isle: ({ db, sorgu }) => pfmeaGetir(db, sorgu.malzemeNo),
+  }),
+  // Aksiyonun sorumlusunu yalnız PFMEA yazan seçer; kişi listesi yetkisi olmadığı için ad araması buradan verilir (sicil no dönmez).
+  uc({
+    yontem: 'GET',
+    yol: '/proses/pfmea/kisi-ara',
+    yetki: 'proses.pfmea-yaz',
+    sorgu: kisiSecimSorgusu,
+    cevap: kisiSecimCevabi,
+    isle: async ({ db, sorgu }) => {
+      const c = await kisiSecimAra(db, { ...sorgu, pasifler: false });
+      return { ...c, sonuclar: c.sonuclar.map((k) => ({ ...k, kod: '' })) };
+    },
   }),
   uc({
     yontem: 'POST',
