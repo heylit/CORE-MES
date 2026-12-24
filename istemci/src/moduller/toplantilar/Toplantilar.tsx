@@ -5,7 +5,7 @@ import type { Toplanti, ToplantiIlgiliKaydi, ToplantiKapsami, ToplantiListesiCev
 import {
   GUNDEM_EN_COK, ILGILI_KAYIT_TUR_ADLARI, ILGILI_KAYIT_TURLERI, SABLON_TANIMLARI, TOPLANTI_DURUM_ADLARI, TOPLANTI_TUR_ADLARI, type IlgiliKayitTuru,
 } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
-import { DurumKutusu, Kart, Rozet, Sekmeler, Simge, Tablo, Dugme, useIzgaraListesi, type Sutun, type TabloSuzgeci } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Kart, Rozet, Sekmeler, Simge, Tablo, Dugme, kayitIziSutunu, useIzgaraListesi, type Sutun, type TabloSuzgeci } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { DURUM_TONU, gunMetni, konuYolu, saati, tarihi, zamanMetni } from './gosterim.ts';
@@ -53,7 +53,8 @@ const SUTUNLAR: Sutun<ToplantiOzeti>[] = [
   { anahtar: 'ilgili', baslik: 'İlgili kayıt', hucre: (t) => <IlgiliHucresi ilgililer={t.ilgililer} />, csv: (t) => t.ilgililer.map(ilgiliMetni).join('; '), kartta: true, kartTamSatir: true },
   { anahtar: 'durum', baslik: 'Durum', hucre: (t) => <Rozet ton={DURUM_TONU[t.durum]}>{TOPLANTI_DURUM_ADLARI[t.durum]}</Rozet>, csv: (t) => TOPLANTI_DURUM_ADLARI[t.durum], sirala: true },
   { anahtar: 'tur', baslik: 'Tür', hucre: (t) => (t.sablon === null ? TOPLANTI_TUR_ADLARI[t.tur] : SABLON_TANIMLARI[t.sablon].kisaAd) },
-  { anahtar: 'duzenleyen', baslik: 'Düzenleyen', hucre: (t) => t.duzenleyen.ad, sirala: true },
+  // Toplantıyı açan, onun düzenleyenidir; ayrı sütunu yoktur.
+  kayitIziSutunu((t) => t.iz),
   { anahtar: 'katilimci', baslik: 'Katılımcı', hucre: (t) => t.katilimciSayisi, hizala: 'sag', sirala: true },
   { anahtar: 'aksiyon', baslik: 'Açık aksiyon', hucre: (t) => t.acikAksiyon, hizala: 'sag', kartta: true, sirala: true },
 ];

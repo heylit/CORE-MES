@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import type { KayitIziHam } from '../kisiler/disari.ts';
 import type {
   AksiyonDurumu, GirdiBloguVerisi, IlgiliKayitTuru, KatilimDurumu, ToplantiDurumu, ToplantiSablonu, ToplantiTuru,
 } from '#paylasilan/sozlesme/toplantilar.ts';
@@ -81,6 +82,13 @@ export function cakismalar(db: Db, s: { baslangic: string; bitis: string; yer: s
       ORDER BY 3, 1 NULLS FIRST LIMIT 50`,
     [s.baslangic, s.bitis, s.yer, s.kisiler, s.haric],
   );
+}
+
+// Listenin "Açan / düzenleyen" sütunu (5047). Toplantıyı açan, onun düzenleyenidir; sonradan değişmez.
+export function toplantiIzleri(db: Db, idler: readonly number[]): Promise<(KayitIziHam & { id: number })[]> {
+  return db.sorgu(
+    `SELECT id, duzenleyen_kisi_id AS "acanId", ${zamanMetni('olusturma')} AS acilis, guncelleyen_kisi_id AS "duzenleyenId", ${zamanMetni('guncelleme')} AS duzenleme
+       FROM toplantilar_toplanti WHERE id = ANY($1::int[])`, [idler]);
 }
 
 // Takvim kaynağı: aralıkla kesişen toplantılar (iptal edilen dahil, takvimde iptal diye görünür); kişi verilirse yalnız onunkiler.
