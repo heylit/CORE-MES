@@ -806,6 +806,36 @@ describe('istasyonlar (gerçek PostgreSQL)', () => {
     assert.deepEqual([await kisinin(operatorId), await kisinin(tesisciId)], [[], []]);
   });
 
+  test('4964: toplu kaldırma, bitişi, dayanağı ve makineleriyle tek istekte geri verilir; var olan yetkinliğin ayrıntısı toplu istekle değişmez', async () => {
+    const im = await isMerkeziKur();
+    const a = await istasyonKur(im.id);
+    const m = await makineKur({ istasyonId: a.id });
+    const okunan = async (kisiId = operatorId) => {
+      const y = (await oku<{ yetkinlikler: { kisiId: number; makineIdleri: number[]; ayrintilar: { istasyonId: number; gecerlilikBitis: string | null; dayanak: string | null }[] }[] }>('/kisi-yetkinlikleri'))
+        .govde.yetkinlikler.find((x) => x.kisiId === kisiId);
+      const s = y?.ayrintilar.find((x) => x.istasyonId === a.id);
+      return s === undefined ? null : [s.gecerlilikBitis, s.dayanak, y?.makineIdleri.includes(m.id)];
+    };
+    const geri = {
+      degisiklikler: [
+        { kisiId: operatorId, istasyonId: a.id, yetkin: true, gecerlilikBitis: '2099-01-31', dayanak: 'Eğitim 12' },
+        { kisiId: tesisciId, istasyonId: a.id, yetkin: true, gecerlilikBitis: '2098-06-30', dayanak: null },
+      ],
+      makineler: [{ kisiId: operatorId, makineId: m.id, yetkin: true }],
+    };
+    const ver = await yaz('/kisi-yetkinlikleri/toplu', geri);
+    assert.equal(ver.durum, 200, JSON.stringify(ver.govde));
+    assert.deepEqual(await okunan(), ['2099-01-31', 'Eğitim 12', true]);
+    assert.deepEqual(await okunan(tesisciId), ['2098-06-30', null, false], 'her kişi kendi bitişini ve dayanağını alır');
+    const defter = await vt().sorgu<{ islem: string; bitis: string | null; dayanak: string | null }>(
+      'SELECT islem, gecerlilik_bitis::text AS bitis, dayanak FROM istasyonlar_yetkinlik_gecmisi WHERE kisi_id = $1 AND istasyon_id = $2 ORDER BY id', [operatorId, a.id]);
+    assert.deepEqual(defter, [{ islem: 'ver', bitis: '2099-01-31', dayanak: 'Eğitim 12' }]);
+    assert.equal((await yaz('/kisi-yetkinlikleri/toplu', { degisiklikler: [{ kisiId: operatorId, istasyonId: a.id, yetkin: true, gecerlilikBitis: null, dayanak: null }] })).durum, 200);
+    assert.deepEqual(await okunan(), ['2099-01-31', 'Eğitim 12', true]);
+    assert.equal((await yaz('/kisi-yetkinlikleri/toplu', { degisiklikler: [{ kisiId: operatorId, istasyonId: a.id, yetkin: false }] })).durum, 200);
+    assert.equal(await okunan(), null);
+  });
+
   test('563 c: makine yetkinliği yalnız yetkin olunan istasyonun aktif makinesine verilir; istasyon yetkinliği kalkınca makine kaydı da kalkar ve deftere düşer', async () => {
     const im = await isMerkeziKur();
     const a = await istasyonKur(im.id), b = await istasyonKur(im.id);

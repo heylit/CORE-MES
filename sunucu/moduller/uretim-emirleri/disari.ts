@@ -538,7 +538,7 @@ export const isEmriKontrolAdimiMi = (i: { tur?: string; ekAciklama?: string | nu
 // adımsız kullanımda null, ilk parça onayı adımın ilk sağlam sayımıdır (yoksa null). Çevrimde parça iş emri adımınındır (3814 a); OP adımsız
 // kullanımda null. Penceresinde kullanımı olmayan makine haritada yoktur.
 export interface MakineIsAraligi {
-  baslangic: string; bitis: string | null; isEmriId: number | null; isEmriNo: string; op: number | null; parcaNo: string; ilkParcaOnayi: string | null;
+  baslangic: string; bitis: string | null; isEmriId: number | null; isEmriNo: string; op: number | null; operasyonId: number | null; parcaNo: string; ilkParcaOnayi: string | null;
   cevrimdeParca: number | null;
 }
 export async function makineIsAraliklari(
@@ -735,7 +735,12 @@ export const isEmirleriniYenile = isEmri.isEmirleriniYenile;
 // gönderilmez, plan canlıya almaz).
 // 4850: SmartES emrinin CORE'a devralınması (yönetim, çalışmanın sahibi, izi). Yetki denetlemez, çağıran (smartes) denetler.
 export { type DevralmaKaydi, devralmaOku, yonetimiDevral } from './smartes-devralma.ts';
+export { coreYonetimindeAc, type DevralinanSmartesAdimi, devralinanSmartesAdimlari, kisininYonettikleri } from './sorgular.ts';
 export { type AdimYonetimi, adimYonetimi, adimYonetimleri, devralinanSayimlari, yonetimIzi } from './sorgular.ts';
+// 4850: bağı koparıp baştan alma; ara parçayı stok, engelleri satın alma ve sevkiyat verir (kablolama.ts).
+export { emriBirak, type KopmaAraParcaIstegi, type KopmaAraParcasi, kopmaCozuculeriKaydet as kopmaCozuculeri, kopmaDurumu, type KopmaDurumu, kopmayiYaz } from './smartes-kopma.ts';
+export { kopmaIzleri, kopmaZinciri, yerineAcilanEmir } from './sorgular.ts';
+export { devreyeStogunuKilitle } from './devreye-alma.ts';
 export { smartesAdimlari, smartesEmriAc, smartesKaynakliEmirler, smartesYonetilenEmirler } from './smartes-emri.ts';
 export { acikSmartesEmriVarMi } from './sorgular.ts';
 // 4677: SmartES'te kapanan emrin CORE kapanışı. Kapanış iptal ve arşiv komutlarının kendisidir; kapıyı smartes'in çözücüsü verir (kablolama.ts).

@@ -181,7 +181,15 @@ export async function uretimIziVarMi(db: Db, emirId: number): Promise<boolean> {
   return r?.var === true;
 }
 
-// SmartES'in yönettiği açık emirlerin adımları (emirId verilirse yalnız o emir): smartesId boşsa adım CORE'da sayılır (4607 a).
+// 4850: CORE yönetiminde açılmış ama kimsenin dokunmadığı emir: kişi devralmamış, bağını koparmamış, CORE'da başlatılmamış ve sayılmamış.
+const DOKUNULMAMIS = (emir: string) => `(${emir}.smartes_yonetim = 'core' AND ${emir}.acilis_kaynagi = 'smartes'
+    AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_smartes_yonetim_kaydi y WHERE y.uretim_emri_id = ${emir}.id)
+    AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_smartes_kopma x WHERE x.yeni_emir_id = ${emir}.id)
+    AND NOT EXISTS (SELECT 1 FROM uretim_kaydi b WHERE b.emir_id = ${emir}.id AND b.baslatan_kaynak IN ('terminal', 'elle'))
+    AND NOT EXISTS (SELECT 1 FROM uretim_sayimi c WHERE c.emir_id = ${emir}.id AND c.kaynak IN ('terminal', 'elle')))`;
+
+// Kapanışı SmartES'ten gelen açık emirlerin adımları (emirId verilirse yalnız o emir): SmartES'in yönettiği emir ve CORE'da açılıp dokunulmamış
+// emir. smartesId boşsa adım CORE'da sayılır (4607 a).
 export interface AcikSmartesAdimi {
   emirId: number; emirNo: string; surum: number; isEmriId: number; smartesId: number | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; sayimVar: boolean;
 }
@@ -190,7 +198,7 @@ export function acikSmartesAdimlari(db: Db, emirId: number | null = null): Promi
     `SELECT e.id AS "emirId", e.emir_no AS "emirNo", e.surum, i.id AS "isEmriId", i.smartes_id::float8 AS "smartesId", i.durum,
             EXISTS (SELECT 1 FROM uretim_sayimi u WHERE u.is_emri_id = i.id) AS "sayimVar"
        FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id
-      WHERE uretim_emri_smartes_yonetir_mi(e.acilis_kaynagi, e.smartes_yonetim) AND e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.arsiv AND ($1::int IS NULL OR e.id = $1)
+      WHERE (uretim_emri_smartes_yonetir_mi(e.acilis_kaynagi, e.smartes_yonetim) OR ${DOKUNULMAMIS('e')}) AND e.durum IN ('taslak', 'planli', 'basladi') AND NOT e.arsiv AND ($1::int IS NULL OR e.id = $1)
       ORDER BY e.id, i.sira`, [emirId]);
 }
 

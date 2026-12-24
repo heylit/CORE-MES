@@ -18,7 +18,7 @@ const dogrulanmis: ProsesParcaCevabi = { ...ORNEK_PARCA, ncProgramlari: [{ ...pr
 
 // Biçim sunucunun cevabından (nc-programi.test.ts kütüphane); örnek veri uydurmadır.
 const satir = (id: number, durum: NcKutuphaneCevabi['programlar'][number]['durum'], ad: string): NcKutuphaneCevabi['programlar'][number] => ({
-  id, programKimligi: `O${String(id)}`, onRota: null, malzeme: { no: 7, kod: 'ORN-PRC-1042', ad: 'Gövde flanşı' }, opNo: 20, revizyonKodu: id === 42 ? 'C' : null, ad, kontrol: 'heidenhain',
+  id, programKimligi: `O${String(id)}`, onRota: null, malzeme: { no: 7, kod: 'ORN-PRC-1042', ad: 'Gövde flanşı' }, opNo: 20, operasyonDurumu: 'rotada', revizyonKodu: id === 42 ? 'C' : null, ad, kontrol: 'heidenhain',
   makine: { id: 3, kod: 'ORN-F2' }, durum, guncelleme: '2026-11-27T08:00:00.000Z',
   onay: durum === 'onayli' ? '2026-11-28T09:30:00.000Z' : null, onaylayan: durum === 'onayli' ? 'Örnek Müdür' : null,
 });
@@ -134,5 +134,62 @@ describe('NC/CAM sayfası (3923-5)', () => {
     cizdir('/proses/nc?malzemeNo=7');
     expect(await screen.findByRole('region', { name: 'ORN-1042-OP20 programı' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+  });
+
+  // 4996: rota yeniden dizilince eski numara bugün başka operasyondadır; program numarayla değil kimlikle yerleşir.
+  const belirsiz: ProsesParcaCevabi = {
+    ...ORNEK_PARCA, ncProgramlari: [
+      { ...program, id: 51, operasyonId: 9, opNo: 10, operasyonDurumu: 'kalkan', kalkanAdi: 'Taşlama', ad: 'ORN-KALKAN', programKimligi: null, durum: 'onayli', genelYerine: false },
+      { ...program, id: 52, operasyonId: null, opNo: 10, operasyonDurumu: 'belirsiz', ad: 'ORN-ESKI', programKimligi: null, durum: 'onayli', genelYerine: false },
+    ],
+  };
+
+  it('rotadan kalkan ve operasyonu belirsiz program aynı numaralı bugünkü operasyonda görünmez; belirsiz onaylı sayılmaz ve onaylanamaz', async () => {
+    islemler.liste = ['proses.oku', 'proses.nc-onayla'];
+    sunucuKur({ ...belirsiz, ncProgramlari: [...belirsiz.ncProgramlari, { ...belirsiz.ncProgramlari[1]!, id: 53, ad: 'ORN-DOGRU', durum: 'dogrulandi' }] });
+    cizdir('/proses/nc?malzemeNo=7');
+    expect((await screen.findAllByRole('heading', { level: 3 })).map((h) => h.textContent).filter((x) => /OP|Rotadan/.test(x))).toEqual(
+      ['OP 10 · Torna', 'OP 20 · Freze', 'Rotadan kalktı · Taşlama', 'Eski OP 10 · operasyonu belirsiz']);
+    expect(within(screen.getByRole('region', { name: 'OP 10' })).getByText('Program yok.')).toBeTruthy();
+    const grup = screen.getByRole('region', { name: 'Eski OP 10 · operasyonu belirsiz' });
+    expect(within(grup).getByText('Yeniden onay gerekir')).toBeTruthy();
+    expect(within(grup).queryByText('Onaylı')).toBeNull();
+    fireEvent.click(within(grup).getByRole('button', { name: /ORN-DOGRU/ }));
+    const kart = screen.getByRole('region', { name: 'ORN-DOGRU programı' });
+    expect(within(kart).getByText('Önce operasyonuna bağlanmalı')).toBeTruthy();
+    expect(within(kart).queryByRole('button', { name: 'Onayla' })).toBeNull();
+    expect(within(kart).queryByRole('button', { name: 'Operasyona bağla' })).toBeNull();
+  });
+
+  it('belirsiz program operasyonuna bağlanır: seçilmeden gitmez, fason sunulmaz, sürüm ve kimlik gider', async () => {
+    islemler.liste = ['proses.oku', 'proses.nc-yaz'];
+    const yollar = sunucuKur({ ...belirsiz, operasyonlar: [...belirsiz.operasyonlar, { ...belirsiz.operasyonlar[0]!, operasyonId: 3, opNo: 30, ad: 'Kaplama', fason: true }] });
+    cizdir('/proses/nc?malzemeNo=7');
+    fireEvent.click(await screen.findByRole('button', { name: /ORN-ESKI/ }));
+    expect(within(screen.getByRole('region', { name: 'ORN-ESKI programı' })).getByText(/Onayı sayılmaz/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Operasyona bağla' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Operasyona bağla · ORN-ESKI' });
+    const secim = within(pencere).getByRole('combobox', { name: /Operasyon/ });
+    expect(within(secim).getAllByRole('option').map((x) => x.textContent)).toEqual(['Seçilmedi', 'OP 10 · Torna · ORN-T1', 'OP 20 · Freze']);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    expect(await within(pencere).findByText('Operasyon seçilmeli.')).toBeTruthy();
+    expect(yollar.govdeler).toEqual([]);
+    fireEvent.change(secim, { target: { value: '2' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await vi.waitFor(() => { expect(yollar).toContain('/proses/nc-programlari/52/operasyon'); });
+    expect(yollar.govdeler).toEqual([{ surum: 4, operasyonId: 2 }]);
+    expect(await screen.findByText('ORN-ESKI OP 20 · Freze operasyonuna bağlandı. Yeniden onay bekliyor.')).toBeTruthy();
+  });
+
+  it('kütüphanede belirsiz program onay bekleyenlerle listelenir; kalkanın eski numarası yazılmaz', async () => {
+    const [a, b, c] = KUTUPHANE.programlar as [NcKutuphaneCevabi['programlar'][number], NcKutuphaneCevabi['programlar'][number], NcKutuphaneCevabi['programlar'][number]];
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { programlar: [a, { ...b, operasyonDurumu: 'kalkan' }, { ...c, operasyonDurumu: 'belirsiz' }] } satisfies NcKutuphaneCevabi)));
+    cizdir();
+    const tablo = await screen.findByRole('table', { name: 'NC program kütüphanesi' });
+    expect(screen.getByRole('button', { name: 'Onay bekleyen (2)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Onaylı (0)' })).toBeTruthy();
+    expect([within(tablo).getByText('Eski OP 20 · belirsiz'), within(tablo).getByText('Yeniden onay gerekir')]).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Hepsi (3)' }));
+    expect(within(tablo).getByText('Rotadan kalktı')).toBeTruthy();
   });
 });

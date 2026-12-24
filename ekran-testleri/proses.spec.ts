@@ -26,15 +26,15 @@ const CEVAP = {
     halka('ilk-parca', 'eksik', '1/2 açık emirde karar yok', 'Kalite Merkezi', '/kalite-merkezi'),
   ],
   operasyonlar: [
-    { opNo: 10, ad: 'Torna ön işleme', fason: false, tezgah: 'ORN-T01', ayarSuresiDk: '30.00', birimSureDk: '6.5000', gercek: { ortancaDk: '7.2000', n: 4 }, karakteristik: 8, talimat: true, numunePlani: true, olusan: 5, kontrolEdilen: 6 },
-    { opNo: 20, ad: 'Isıl işlem', fason: true, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 0 },
-    { opNo: 30, ad: 'Freze son işleme', fason: false, tezgah: 'ORN-F02', ayarSuresiDk: '45.00', birimSureDk: '11.0000', gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 3, kontrolEdilen: 2 },
+    { operasyonId: 1, opNo: 10, ad: 'Torna ön işleme', fason: false, tezgah: 'ORN-T01', ayarSuresiDk: '30.00', birimSureDk: '6.5000', gercek: { ortancaDk: '7.2000', n: 4 }, karakteristik: 8, talimat: true, numunePlani: true, olusan: 5, kontrolEdilen: 6 },
+    { operasyonId: 2, opNo: 20, ad: 'Isıl işlem', fason: true, tezgah: null, ayarSuresiDk: null, birimSureDk: null, gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 0, kontrolEdilen: 0 },
+    { operasyonId: 3, opNo: 30, ad: 'Freze son işleme', fason: false, tezgah: 'ORN-F02', ayarSuresiDk: '45.00', birimSureDk: '11.0000', gercek: null, karakteristik: null, talimat: false, numunePlani: false, olusan: 3, kontrolEdilen: 2 },
   ],
   revizyonlar: [{ kod: 'C', durum: 'yururlukte' }, { kod: 'B', durum: 'eski' }, { kod: 'A', durum: 'eski' }],
   seciliRevizyon: 'C',
   ncProgramlari: [
     {
-      id: 11, opNo: 10, revizyonKodu: null, ad: 'ORN1042_OP10', kontrol: 'iso', makine: { id: 1, kod: 'ORN-T01' },
+      id: 11, operasyonId: 1, opNo: 10, operasyonDurumu: 'rotada', kalkanAdi: null, revizyonKodu: null, ad: 'ORN1042_OP10', kontrol: 'iso', makine: { id: 1, kod: 'ORN-T01' },
       camYazilimi: 'ORN-CAM 2026', camDosyasi: 'ornek/1042/op10.cam', sifirNoktasi: 'Ön yüz merkezi', cevrimSuresiDk: '6.50', durum: 'onayli',
       aciklama: null, surum: 3, guncelleme: '2026-11-20T08:00:00.000Z', onay: '2026-11-21T09:00:00.000Z', onaylayan: 'Deneme Müdür',
       takimlar: [
@@ -45,7 +45,7 @@ const CEVAP = {
       genelYerine: false,
     },
     {
-      id: 12, opNo: 30, revizyonKodu: 'C', ad: 'ORN1042_OP30_RC', kontrol: 'heidenhain', makine: { id: 2, kod: 'ORN-F02' },
+      id: 12, operasyonId: 3, opNo: 30, operasyonDurumu: 'rotada', kalkanAdi: null, revizyonKodu: 'C', ad: 'ORN1042_OP30_RC', kontrol: 'heidenhain', makine: { id: 2, kod: 'ORN-F02' },
       camYazilimi: 'ORN-CAM 2026', camDosyasi: 'ornek/1042/op30-revc.cam', sifirNoktasi: 'G54, üst yüzey merkezi (3B prob)', cevrimSuresiDk: '11.70', durum: 'taslak',
       aciklama: 'Rev C: cep derinliği 12 mm oldu, T12 eklendi.', surum: 1, guncelleme: '2026-11-27T07:30:00.000Z', onay: null, onaylayan: null,
       takimlar: [
@@ -106,7 +106,7 @@ test('parça seçilmemişken seçim ister ve sunucuya gitmez', async ({ page, ac
 
 // 3923-5: NC/CAM kendi sayfasında; parçasız açılış kütüphanedir (onay bekleyen önce), parçada operasyona göre programlar ve müdür onayı.
 const kutuphaneSatiri = (p: (typeof CEVAP)['ncProgramlari'][number], durum: string) => ({
-  id: p.id, malzeme: CEVAP.malzeme, opNo: p.opNo, revizyonKodu: p.revizyonKodu, ad: p.ad, kontrol: p.kontrol, makine: p.makine, durum,
+  id: p.id, malzeme: CEVAP.malzeme, opNo: p.opNo, operasyonDurumu: p.operasyonDurumu, revizyonKodu: p.revizyonKodu, ad: p.ad, kontrol: p.kontrol, makine: p.makine, durum,
   guncelleme: p.guncelleme, onay: durum === 'onayli' ? p.onay : null, onaylayan: durum === 'onayli' ? p.onaylayan : null,
   programKimligi: `O${String(4100 + p.id)}`, onRota: null as { id: number; tanim: string; opNo: number } | null,
 });
@@ -161,6 +161,40 @@ test('NC/CAM sayfası: revizyon seçili, operasyona göre programlar, program ka
   await page.screenshot({ path: bilgi.outputPath('proses-nc-form.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'açıp bakmak yazmaz').toEqual([]);
+});
+
+// 4996: rota yeniden dizilince eski numaralı onaylı program bugünkü operasyonun onaylı programı gibi görünmez; operasyonuna bağlanır.
+const ESKI_NC = {
+  ...CEVAP, ncProgramlari: [
+    ...CEVAP.ncProgramlari,
+    { ...CEVAP.ncProgramlari[0]!, id: 13, operasyonId: 9, operasyonDurumu: 'kalkan', kalkanAdi: 'Silindirik taşlama', ad: 'ORN1042_TASLAMA' },
+    { ...CEVAP.ncProgramlari[0]!, id: 14, operasyonId: null, operasyonDurumu: 'belirsiz', ad: 'ORN1042_ESKI' },
+  ],
+};
+test('NC/CAM sayfası: operasyonu belirsiz ve rotadan kalkmış program ayrı grupta; onaylı görünmez, operasyona bağlama penceresi; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: ESKI_NC }));
+  await ac('/proses/nc?malzemeNo=1');
+  await expect(page.getByRole('region', { name: 'Rotadan kalktı · Silindirik taşlama' })).toBeVisible();
+  const grup = page.getByRole('region', { name: 'Eski OP 10 · operasyonu belirsiz' });
+  await expect(grup.getByText('Yeniden onay gerekir')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'OP 10', exact: true }).getByText('ORN1042_ESKI')).toHaveCount(0);
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('proses-nc-belirsiz-liste.png'), fullPage: true });
+  await grup.getByRole('button', { name: /ORN1042_ESKI/ }).click();
+  const kart = page.getByRole('region', { name: 'ORN1042_ESKI programı' });
+  await expect(kart.getByText(/Onayı sayılmaz/)).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'kartta yatay taşma').toBeLessThanOrEqual(0);
+  expect(await kesilenIcerikBasliklari(page)).toEqual([]);
+  await page.screenshot({ path: bilgi.outputPath('proses-nc-belirsiz.png'), fullPage: true });
+  await kart.getByRole('button', { name: 'Operasyona bağla' }).click();
+  const pencere = page.getByRole('dialog', { name: /Operasyona bağla/ });
+  await expect(pencere.getByText(/Bağlanınca onay düşer/)).toBeVisible();
+  await pencere.getByRole('button', { name: 'Kaydet' }).click();
+  await expect(pencere.getByText('Operasyon seçilmeli.')).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'pencerede yatay taşma').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('proses-nc-bagla.png'), fullPage: true });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'seçim yapılmadan yazılmaz').toEqual([]);
 });
 
 test.describe('NC/CAM yazma yetkisi olmayan hesap', () => {
@@ -224,27 +258,27 @@ test.describe('NC/CAM onayı', () => {
 
 // PFMEA (3848-2): biçim sunucu testiyle (sunucu/moduller/proses/pfmea.test.ts) aynı, veri uydurmadır.
 const pfmeaSatiri = (sira: number, ek: Record<string, unknown>) => ({
-  sira, zincirNo: sira, opNo: 10, islev: null, hataTuru: '', etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null, tespitPuani: null,
+  sira, zincirNo: sira, operasyonId: 1, opNo: 10, islev: null, hataTuru: '', etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null, tespitPuani: null,
   balonNo: null, nedenIsOgesiSira: null, aksiyonlar: [], sonraSiddet: null, sonraOlasilik: null, sonraTespit: null, gerekce: null, oncelik: null, sonraOncelik: null, ...ek,
 });
 const PFMEA = {
   pfmea: {
     surum: 3, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'Deneme Proses',
-    yayinlar: [{ revizyon: 1, pfmeaSurum: 2, yayin: '2026-11-27T10:00:00.000Z', yayinlayan: 'Deneme Kalite' }], bosOperasyonlar: [],
+    yayinlar: [{ revizyon: 1, pfmeaSurum: 2, yayin: '2026-11-27T10:00:00.000Z', yayinlayan: 'Deneme Kalite' }], bosOperasyonlar: [], rotadanKalkanlar: [],
     kapsam: 'OP 10 ve OP 30 talaşlı işlemler; ısıl işlem fasonda, kapsam dışı.', baslangic: '2026-12-01', hedefTarih: '2026-12-20',
     ekip: [{ ad: 'Deneme Proses', gorev: 'Lider' }, { ad: 'Deneme Kalite', gorev: null }],
     isOgeleri: [
-      { sira: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01 torna' }, { sira: 2, opNo: 10, tur: 'insan', ad: 'Operatör' },
-      { sira: 3, opNo: 30, tur: 'makine', ad: 'ORN-F02 freze' }, { sira: 4, opNo: 30, tur: 'olcum', ad: 'Derinlik mikrometresi' },
+      { sira: 1, operasyonId: 1, opNo: 10, tur: 'makine', ad: 'ORN-T01 torna' }, { sira: 2, operasyonId: 1, opNo: 10, tur: 'insan', ad: 'Operatör' },
+      { sira: 3, operasyonId: 3, opNo: 30, tur: 'makine', ad: 'ORN-F02 freze' }, { sira: 4, operasyonId: 3, opNo: 30, tur: 'olcum', ad: 'Derinlik mikrometresi' },
     ],
     islevler: [
-      { sira: 1, opNo: 30, isOgesiSira: null, metin: 'Cebi 12 mm derinlikte işle', balonNo: 3 },
-      { sira: 2, opNo: 30, isOgesiSira: 3, metin: 'Takım boyunu ölçülü tut', balonNo: null },
+      { sira: 1, operasyonId: 3, opNo: 30, isOgesiSira: null, metin: 'Cebi 12 mm derinlikte işle', balonNo: 3 },
+      { sira: 2, operasyonId: 3, opNo: 30, isOgesiSira: 3, metin: 'Takım boyunu ölçülü tut', balonNo: null },
     ],
     satirlar: [
       pfmeaSatiri(1, { hataTuru: 'Ön yüzde çapak', etki: 'Montajda takılma', siddet: 4, neden: 'Pah takımı aşınmış', olasilik: 3, tespit: 'Gözle', tespitPuani: 3, oncelik: 'dusuk' }),
       pfmeaSatiri(2, {
-        opNo: 30, islev: 'Cep derinliği 12 mm', hataTuru: 'Cep derinliği üst sınır dışı', etki: 'Conta sızdırır', siddet: 9, neden: 'Takım boyu ölçülmedi', olasilik: 4,
+        operasyonId: 3, opNo: 30, islev: 'Cep derinliği 12 mm', hataTuru: 'Cep derinliği üst sınır dışı', etki: 'Conta sızdırır', siddet: 9, neden: 'Takım boyu ölçülmedi', olasilik: 4,
         onleme: 'Takım ön ayarı', tespit: 'Derinlik mikrometresi', tespitPuani: 5, balonNo: 3, oncelik: 'yuksek',
       }),
       pfmeaSatiri(3, {
@@ -327,6 +361,38 @@ test('PFMEA sayfası (4053): planlama, rota ve hata zincirleri tek sayfada; faso
   await page.screenshot({ path: bilgi.outputPath('proses-pfmea-form.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'açıp bakmak yazmaz').toEqual([]);
+});
+
+// 4991: rota yeniden dizilince kayıt numaraya değil operasyona bağlı kalır; operasyonu bilinmeyen ve rotadan kalkan grup tek pencereden bağlanır.
+const PFMEA_DAGINIK = { ...PFMEA, pfmea: { ...PFMEA.pfmea,
+  satirlar: [...PFMEA.pfmea.satirlar,
+    pfmeaSatiri(8, { operasyonId: null, opNo: 20, hataTuru: 'Sertlik düşük', siddet: 7, olasilik: 3, tespitPuani: 4, oncelik: 'orta' }),
+    pfmeaSatiri(9, { operasyonId: 9, opNo: 10, hataTuru: 'Yüzey yanığı', siddet: 5, olasilik: 2, tespitPuani: 3, oncelik: 'dusuk' })],
+  rotadanKalkanlar: [{ operasyonId: 9, opNo: 10, ad: 'Silindirik taşlama' }],
+} };
+test('PFMEA operasyonu belirsiz ve rotadan kalkmış grup: kendi başlığında durur, seçilen operasyona birlikte bağlanır (4991)', async ({ page, ac }, bilgi) => {
+  await page.route('**/api/proses/parca?*', (r) => r.fulfill({ json: CEVAP }));
+  await page.route('**/api/proses/pfmea?*', (r) => r.fulfill({ json: PFMEA_DAGINIK }));
+  let govde: unknown = null;
+  await page.route('**/api/proses/pfmea/1/operasyon-tasi', (r) => { govde = r.request().postDataJSON(); return r.fulfill({ json: { surum: 5 } }); });
+  await ac('/proses/pfmea?malzemeNo=1');
+  const rota = page.getByRole('list', { name: 'Rota adımları' });
+  await expect(rota.getByRole('listitem')).toHaveCount(5);
+  const zincirler = bilgi.project.name === 'g360' ? page.locator('[aria-label="PFMEA zincirleri"]') : page.getByRole('table', { name: 'PFMEA matrisi' });
+  await expect(zincirler.getByText('Rotadan kalktı · Silindirik taşlama').first()).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  const kesilen = await rota.locator('.tc-proses-pf-adim').evaluateAll((l) => l.filter((k) => [k, ...k.querySelectorAll('button, button *')]
+    .some((e) => e.getBoundingClientRect().right > k.getBoundingClientRect().right || e.scrollWidth > e.clientWidth + 1 && e.tagName === 'BUTTON')).map((e) => e.textContent));
+  expect(kesilen, 'rota kutusunda taşan düğme').toEqual([]);
+  await page.screenshot({ path: bilgi.outputPath('proses-pfmea-daginik.png'), fullPage: true });
+  await zincirler.getByRole('button', { name: 'Eski OP 20 · operasyonu belirsiz: operasyona bağla' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Operasyona bağla · Eski OP 20 · operasyonu belirsiz' });
+  await expect(pencere.getByText(/1 zincir, 0 iş öğesi ve 0 işlev/)).toBeVisible();
+  await pencere.getByLabel('Operasyon', { exact: true }).selectOption({ label: 'OP 20 · Isıl işlem · fason' });
+  await page.screenshot({ path: bilgi.outputPath('proses-pfmea-bagla.png') });
+  await pencere.getByRole('button', { name: 'Kaydet' }).click();
+  await expect(pencere).toBeHidden();
+  expect(govde).toEqual({ surum: PFMEA.pfmea.surum, kaynak: { operasyonId: null, opNo: 20 }, hedefOperasyonId: 2 });
 });
 
 test.describe('PFMEA yazma yetkisi olmayan hesap', () => {

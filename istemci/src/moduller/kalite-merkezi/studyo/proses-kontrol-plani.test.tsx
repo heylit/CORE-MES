@@ -39,8 +39,8 @@ const pfmea = (isOgeleri: NonNullable<PfmeaCevabi['pfmea']>['isOgeleri'] | null)
   pfmea: isOgeleri === null ? null : { isOgeleri }, apKurallari: [], apVarsayilan: true, balonlar: [],
 }) as unknown as PfmeaCevabi;
 const OGELER = [
-  { sira: 1, opNo: 10, tur: 'makine', ad: 'ORN-TZG-03' }, { sira: 2, opNo: 10, tur: 'insan', ad: 'ORN operatör' },
-  { sira: 3, opNo: 20, tur: 'makine', ad: 'ORN-TZG-05' }, { sira: 4, opNo: 20, tur: 'makine', ad: 'ORN-APR-11' },
+  { sira: 1, operasyonId: 101, opNo: 10, tur: 'makine', ad: 'ORN-TZG-03' }, { sira: 2, operasyonId: 101, opNo: 10, tur: 'insan', ad: 'ORN operatör' },
+  { sira: 3, operasyonId: 102, opNo: 20, tur: 'makine', ad: 'ORN-TZG-05' }, { sira: 4, operasyonId: 102, opNo: 20, tur: 'makine', ad: 'ORN-APR-11' },
 ] as const;
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -144,7 +144,7 @@ describe('Proses kontrol planı (4181 b)', () => {
 
   it('makinesi olmayan operasyonda makine hücresi boştur (ad uydurulmaz)', async () => {
     islemler.liste = ['proses.oku', 'kalite-merkezi.oku'];
-    sunucuKur(resim(), pfmea([{ sira: 1, opNo: 20, tur: 'makine', ad: 'ORN-TZG-05' }]));
+    sunucuKur(resim(), pfmea([{ sira: 1, operasyonId: 102, opNo: 20, tur: 'makine', ad: 'ORN-TZG-05' }]));
     ac();
     const tablo = await screen.findByRole('table', { name: 'Kontrol planı' });
     await within(tablo).findByText('ORN-TZG-05');
@@ -189,13 +189,21 @@ describe('Proses kontrol planı (4181 b)', () => {
   });
 });
 
+const ROTA = [{ operasyonId: 101, opNo: 10 }, { operasyonId: 102, opNo: 20 }, { operasyonId: 103, opNo: 30 }];
 describe('makineHaritasi (4181 b)', () => {
   it('yalnız makine öğeleri, operasyon başına sırayla ve tekrarsız; makinesiz op yok', () => {
-    const h = makineHaritasi([...OGELER, { sira: 5, opNo: 20, tur: 'makine', ad: ' ORN-TZG-05 ' }, { sira: 6, opNo: 30, tur: 'olcum', ad: 'ORN CMM' }]);
+    const h = makineHaritasi([...OGELER, { sira: 5, operasyonId: 102, opNo: 20, tur: 'makine', ad: ' ORN-TZG-05 ' }, { sira: 6, operasyonId: 103, opNo: 30, tur: 'olcum', ad: 'ORN CMM' }], ROTA);
     expect([...h]).toEqual([[10, 'ORN-TZG-03'], [20, 'ORN-TZG-05, ORN-APR-11']]);
   });
   it('aynı operasyonda makineler verilen dizide değil PFMEA sırasıyla birleşir', () => {
-    const h = makineHaritasi([{ sira: 7, opNo: 10, tur: 'makine', ad: 'ORN-B' }, { sira: 2, opNo: 10, tur: 'makine', ad: 'ORN-A' }]);
+    const h = makineHaritasi([{ sira: 7, operasyonId: 101, opNo: 10, tur: 'makine', ad: 'ORN-B' }, { sira: 2, operasyonId: 101, opNo: 10, tur: 'makine', ad: 'ORN-A' }], ROTA);
     expect(h.get(10)).toBe('ORN-A, ORN-B');
+  });
+  it('rotadan kalkmış ya da operasyonu belirsiz öğenin eski numarası başka operasyona makine yazmaz (4991)', () => {
+    const h = makineHaritasi([
+      { sira: 1, operasyonId: 999, opNo: 10, tur: 'makine', ad: 'ORN-KALKAN' }, { sira: 2, operasyonId: null, opNo: 20, tur: 'makine', ad: 'ORN-BELIRSIZ' },
+      { sira: 3, operasyonId: 101, opNo: 20, tur: 'makine', ad: 'ORN-A' },
+    ], ROTA);
+    expect([...h], 'numara rotanın bugünkü numarasıdır').toEqual([[10, 'ORN-A']]);
   });
 });

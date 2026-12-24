@@ -47,12 +47,42 @@ export const devralGovdesi = z.object({ sayim, adet, gerekce, ozet }).strict();
 export const sayimDegistirGovdesi = z.object({ sayim, gerekce, ozet }).strict();
 export const devralmaCevabi = z.object({ uretimEmriId: tam });
 
+// Bağı koparıp baştan alma: eski emir sayımlarıyla arşive gider, aynı SmartES işine SmartES'in o anki adediyle yeni emir açılır.
+export const KOPMA_YERLERI = ['terminal', 'kalite', 'fason', 'stok', 'satin-alma', 'sevkiyat', 'eksik-emirler'] as const;
+// yer: engelin giderileceği ekran.
+export const kopmaEngeli = z.object({ metin: z.string(), yer: z.enum(KOPMA_YERLERI).nullable() });
+export type KopmaEngeli = z.output<typeof kopmaEngeli>;
+export const kopmaOnizlemesi = z.object({
+  uretimEmriId: tam, emirNo: z.string(), engeller: z.array(kopmaEngeli),
+  // Yeni emrin adedi; açılamıyorsa null. fazla: CORE'da SmartES'ten çok yazılmış, yeni emre taşınmayacak adet.
+  yeniAdet: tam.nullable(),
+  adimlar: z.array(z.object({ isEmriId: tam, opNo: tam, ad: z.string(), smartes: tam.nullable(), core: tam, fazla: tam })),
+  araParcalar: z.array(z.object({ oncekiOpNo: tam, ad: z.string(), statu: z.string().nullable(), miktar: z.string(), birim: z.string().nullable() })),
+  // yazilamayan: kapanacak sayım ve fire kaydı sayısı; yazilamayanFire: o kayıtlardaki fire adedi (yeni emre geçmez).
+  kaybolanlar: z.array(z.string()), yazilamayan: tam, yazilamayanFire: tam, hareket: tam, bekleyenIstek: z.boolean(), ozet: z.string(),
+});
+export type KopmaOnizlemesi = z.output<typeof kopmaOnizlemesi>;
+export const koparGovdesi = z.object({ gerekce, ozet, fazlaOnayi: z.boolean() }).strict();
+export const koparCevabi = z.object({ yeniEmirId: tam, yeniEmirNo: z.string() });
+
 export const yonetimKayitlariCevabi = z.object({
   kayitlar: z.array(z.object({
     zaman: zamanSemasi, kisiAd: z.string().nullable(), tur: z.enum(['devral', 'sayim']), sayim, adet: adet.nullable(), gerekce: z.string(), kapananSayim: tam, kapananHareket: tam,
     adimlar: z.array(z.object({
       opNo: tam, smartesAdet: tam.nullable(), coreAdet: tam, eklenen: tam, kapanan: tam, kapananFire: tam, durduruldu: z.boolean(), kalmaNedeni: z.string().nullable(),
     })),
+  })),
+  // Devralınmış emrin SmartES'teki satırları. acik: SmartES'te kapanmamış; guncellenir: adet ve kapanış SmartES'e gider (ayar açık, SmartES sayımı sürüyor).
+  satirlar: z.array(z.object({
+    opNo: tam, smartesNo: z.string(), acik: z.boolean(), guncellenir: z.boolean(), adimKapali: z.boolean(), sonGonderim: zamanSemasi.nullable(),
+    // Sıradaki gönderimde gidecek değişiklik var; neden: son denemenin gitmeme nedeni.
+    bekliyor: z.boolean(), neden: z.string().nullable(),
+  })),
+  // Emrin SmartES bağı koparılıp baştan alındıysa: bu emir eski ya da yeni emirdir.
+  kopmalar: z.array(z.object({
+    zaman: zamanSemasi, kisiAd: z.string().nullable(), gerekce: z.string(), kapananSayim: tam, kapananHareket: tam,
+    eski: z.object({ id: tam, no: z.string() }), yeni: z.object({ id: tam, no: z.string() }),
+    adimlar: z.array(z.object({ opNo: tam, smartesAdet: tam, coreAdet: tam, kapanan: tam, kapananFire: tam })),
   })),
 });
 export type YonetimKayitlariCevabi = z.output<typeof yonetimKayitlariCevabi>;

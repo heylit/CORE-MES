@@ -23,8 +23,8 @@ export const AKSIYON_DURUMU: Record<PfmeaAksiyonDurumu, { metin: string; ton: Ro
 };
 
 // "Öncelik" bütün satırları Yüksek önce dizer (öncelik hesaplanmayan sonda); öbürleri yalnız süzer, sıra kayıttaki gibi kalır.
-export function pfmeaSuz(satirlar: readonly PfmeaSatiri[], s: PfmeaSuzgeci, fasonOplar: ReadonlySet<number> = new Set()): PfmeaSatiri[] {
-  if (s === 'fason') return satirlar.filter((x) => x.opNo !== null && fasonOplar.has(x.opNo));
+export function pfmeaSuz(satirlar: readonly PfmeaSatiri[], s: PfmeaSuzgeci, fasonOplar: ReadonlySet<string> = new Set()): PfmeaSatiri[] {
+  if (s === 'fason') return satirlar.filter((x) => fasonOplar.has(opAnahtari(x)));
   if (s === 'yuksek') return satirlar.filter((x) => x.oncelik === 'yuksek');
   if (s === 'acik') return satirlar.filter(aksiyonAcik);
   if (s === 'hepsi') return [...satirlar];
@@ -32,11 +32,12 @@ export function pfmeaSuz(satirlar: readonly PfmeaSatiri[], s: PfmeaSuzgeci, faso
   return [...satirlar].sort((a, b) => r(a) - r(b) || a.sira - b.sira);
 }
 
-export type PfmeaUyarisi = 'aksiyonsuz-yuksek' | 'sinifsiz-yuksek' | 'rotada-yok';
+export type PfmeaUyarisi = 'aksiyonsuz-yuksek' | 'sinifsiz-yuksek' | 'rotada-yok' | 'belirsiz';
 export const UYARI_METNI: Record<PfmeaUyarisi, string> = {
   'aksiyonsuz-yuksek': 'Öncelik Yüksek ama aksiyon ya da aksiyonsuz bırakma gerekçesi yazılmadı.',
   'sinifsiz-yuksek': 'Öncelik Yüksek ama karakteristik CC/SC değil; sınıf verilmeli mi?',
   'rotada-yok': 'Operasyon yürürlükteki rotada yok.',
+  belirsiz: 'Operasyonu belirsiz; grup başlığından operasyonuna bağlayın.',
 };
 
 // Uyarılar yalnız bilgi verir, kaydı durdurmaz. Sınıf uyarısı karakteristiği seçilmiş satırda çıkar (balonsuz satırda sorulacak yer yok).
@@ -45,7 +46,8 @@ export function pfmeaUyarilari(s: PfmeaSatiri, balonlar: PfmeaCevabi['balonlar']
   if (yuksekGerekcesiz(s)) u.push('aksiyonsuz-yuksek');
   const b = s.balonNo === null ? undefined : balonlar.find((x) => x.no === s.balonNo);
   if (s.oncelik === 'yuksek' && b !== undefined && b.sinif === null && !b.kritik) u.push('sinifsiz-yuksek');
-  if (s.opNo !== null && !operasyonlar.some((o) => o.opNo === s.opNo)) u.push('rotada-yok');
+  if (s.operasyonId !== null) { if (!operasyonlar.some((o) => o.operasyonId === s.operasyonId)) u.push('rotada-yok'); }
+  else if (s.opNo !== null) u.push('belirsiz');
   return u;
 }
 
@@ -70,15 +72,22 @@ export function listeKur(satirlar: readonly PfmeaSatiri[], sira: number | null, 
 
 export const puanMetni = (x: number | null): string => (x === null ? '—' : String(x));
 
-export const sayac = (satirlar: readonly PfmeaSatiri[], fasonOplar: ReadonlySet<number> = new Set()) => ({
+export const sayac = (satirlar: readonly PfmeaSatiri[], fasonOplar: ReadonlySet<string> = new Set()) => ({
   yuksek: satirlar.filter((x) => x.oncelik === 'yuksek').length,
   acik: satirlar.filter(aksiyonAcik).length,
-  fason: satirlar.filter((x) => x.opNo !== null && fasonOplar.has(x.opNo)).length,
+  fason: satirlar.filter((x) => fasonOplar.has(opAnahtari(x))).length,
   hepsi: satirlar.length,
 });
 
 export const aralikMetni = (a: readonly [number, number]): string => (a[0] === a[1] ? String(a[0]) : `${String(a[0])}–${String(a[1])}`);
 export const bosKural = (): PfmeaApKurali => ({ siddet: [1, 10], olasilik: [1, 10], tespit: [1, 10], oncelik: 'dusuk' });
+
+/* ---------------- Operasyon bağı (4991) ---------------- */
+
+// OP numarası her rota revizyonunda baştan verilir; kayıtlar numarayla değil operasyonun kimliğiyle gruplanır. Kimliği doldurulamamış
+// (belirsiz) kayıt yalnız kendi numarasındaki öbür belirsizlerle birdir. Operasyon seçilmemişse boş metin (formdaki boş seçenek).
+export const opAnahtari = (x: { operasyonId: number | null; opNo: number | null }): string =>
+  (x.operasyonId !== null ? `k${String(x.operasyonId)}` : x.opNo !== null ? `n${String(x.opNo)}` : '');
 
 /* ---------------- Yedi adım (3923-2) ---------------- */
 
@@ -95,8 +104,8 @@ export const yeniSira = (xs: readonly { sira: number }[]): number => xs.reduce((
 export const sonYayin = <T>(p: { yayinlar: readonly T[] }): T | undefined => p.yayinlar[0];
 
 // 4967 PR-1: rotada olup zinciri olmayan operasyon yayında gerekçe ister (sunucu kurallar.bosOperasyonReddi ile aynı).
-export const bosOperasyonlar = <T extends { opNo: number }>(operasyonlar: readonly T[], p: { satirlar: readonly PfmeaSatiri[] }): T[] =>
-  operasyonlar.filter((o) => !p.satirlar.some((s) => s.opNo === o.opNo));
+export const bosOperasyonlar = <T extends { operasyonId: number | null }>(operasyonlar: readonly T[], p: { satirlar: readonly PfmeaSatiri[] }): (T & { operasyonId: number })[] =>
+  operasyonlar.filter((o): o is T & { operasyonId: number } => o.operasyonId !== null && !p.satirlar.some((s) => s.operasyonId === o.operasyonId));
 
 // Yayın kapısı ekranda da sunucudakiyle aynıdır; düğme kapı geçilmeden açılmaz.
 export function yayinKapisi(p: Pfmea): { metin: string; tamam: boolean }[] {
@@ -121,16 +130,35 @@ export function kontrolPlaniAdaylari(p: { satirlar: readonly PfmeaSatiri[] }, ba
 
 /* ---------------- Tek matris (4053) ---------------- */
 
-export interface RotaAdimi { opNo: number; ad: string; fason: boolean; tezgah: string | null; rotadaYok: boolean }
-
-// PFMEA bütün rotayı kapsar, fason adımlar dahil (AIAG-VDA yapı analizi). Rotadan kalkmış ama PFMEA'da verisi kalan operasyon da
-// görünür, düzeltilebilsin diye.
-export function rotaAdimlari(operasyonlar: readonly ProsesOperasyonu[], p: Pfmea | null): RotaAdimi[] {
-  const adimlar: RotaAdimi[] = operasyonlar.map((o) => ({ opNo: o.opNo, ad: o.ad, fason: o.fason, tezgah: o.tezgah, rotadaYok: false }));
-  const veride = new Set([...(p?.satirlar ?? []).flatMap((s) => (s.opNo === null ? [] : [s.opNo])), ...(p?.isOgeleri ?? []).map((x) => x.opNo), ...(p?.islevler ?? []).map((x) => x.opNo)]);
-  for (const n of veride) if (!adimlar.some((a) => a.opNo === n)) adimlar.push({ opNo: n, ad: 'rotada yok', fason: false, tezgah: null, rotadaYok: true });
-  return adimlar.sort((a, b) => a.opNo - b.opNo);
+export interface RotaAdimi {
+  anahtar: string; operasyonId: number | null; opNo: number; ad: string; fason: boolean; tezgah: string | null;
+  // kalkan: PFMEA'da kaydı var, yürürlükteki rotada yok. belirsiz: hangi operasyona ait olduğu bilinmeyen kayıtların grubu.
+  durum: 'rotada' | 'kalkan' | 'belirsiz';
 }
+
+// PFMEA bütün rotayı kapsar, fason adımlar dahil (AIAG-VDA yapı analizi). Rotadan kalkmış operasyonun ve operasyonu belirsiz kalmış
+// numaranın kayıtları da ayrı grup olarak görünür, operasyonuna bağlanabilsin diye.
+export function rotaAdimlari(operasyonlar: readonly ProsesOperasyonu[], p: Pfmea | null): RotaAdimi[] {
+  const adimlar: RotaAdimi[] = operasyonlar.map((o) => ({ anahtar: opAnahtari(o), operasyonId: o.operasyonId, opNo: o.opNo, ad: o.ad, fason: o.fason, tezgah: o.tezgah, durum: 'rotada' }));
+  const disarida: RotaAdimi[] = [];
+  for (const x of [...(p?.satirlar ?? []), ...(p?.isOgeleri ?? []), ...(p?.islevler ?? [])]) {
+    const anahtar = opAnahtari(x);
+    if (x.opNo === null || [...adimlar, ...disarida].some((a) => a.anahtar === anahtar)) continue;
+    const ad = x.operasyonId === null ? 'operasyonu belirsiz' : p?.rotadanKalkanlar.find((k) => k.operasyonId === x.operasyonId)?.ad ?? 'adsız';
+    disarida.push({ anahtar, operasyonId: x.operasyonId, opNo: x.opNo, ad, fason: false, tezgah: null, durum: x.operasyonId === null ? 'belirsiz' : 'kalkan' });
+  }
+  return [...adimlar, ...disarida.sort((a, b) => a.opNo - b.opNo)];
+}
+
+// Rotadan kalkan operasyonun bugünkü numarası yoktur; eski numarası bugün başka operasyonda olabilir, yazılmaz.
+// Belirsiz grubun numarası da eskidir; bugünkü aynı numaralı operasyon sanılmasın.
+export const adimNo = (a: RotaAdimi): string => (a.durum === 'kalkan' ? 'Rotadan kalktı' : `${a.durum === 'belirsiz' ? 'Eski ' : ''}OP ${String(a.opNo)}`);
+export const adimEtiketi = (a: RotaAdimi): string => `${adimNo(a)} · ${a.ad}`;
+export const satirOpEtiketi = (s: PfmeaSatiri, adimlar: readonly RotaAdimi[]): string => {
+  const a = adimlar.find((x) => x.anahtar === opAnahtari(s));
+  return a === undefined ? 'Operasyonsuz' : adimNo(a) + (a.durum === 'rotada' ? '' : ` · ${a.ad}`);
+};
+export const belirsizSayisi = (p: { satirlar: readonly PfmeaSatiri[] }): number => p.satirlar.filter((s) => s.operasyonId === null && s.opNo !== null).length;
 
 export type HucreAlani = 'islev' | 'etki' | 'hataTuru' | 'neden' | 'onleme' | 'tespit' | 'siddet' | 'olasilik' | 'tespitPuani';
 export const PUAN_ALANLARI: ReadonlySet<HucreAlani> = new Set(['siddet', 'olasilik', 'tespitPuani']);
@@ -159,13 +187,14 @@ export const aksiyonGecikti = (a: Pick<PfmeaAksiyonu, 'durum' | 'sonGun'>, bugun
 // Yedi adımın her biri tek satır durum verir; eksik yoksa null. 4, 6 ve 7 bugünkü rota sayımı ve yayın kapısıdır; 2 ve 3 yalnız
 // göstergedir, yayını durdurmaz. Açık aksiyon yayını durdurmaz ama 6 ve 7'yi tamam göstermez: sonuç aksiyon kapanınca değerlendirilir. Rotadan kalkmış adım kapsama sayılmaz.
 export function adimDurumlari(p: Pfmea, adimlar: readonly RotaAdimi[], apTablosuVar: boolean, bugun: string): AdimDurumu[] {
-  const rotada = adimlar.filter((a) => !a.rotadaYok);
-  const eksikAdim = (var_: (op: number) => boolean) => rotada.filter((a) => !var_(a.opNo)).length;
+  const rotada = adimlar.filter((a) => a.durum === 'rotada');
+  const eksikAdim = (var_: (a: RotaAdimi) => boolean) => rotada.filter((a) => !var_(a)).length;
+  const icinde = (a: RotaAdimi, liste: readonly { operasyonId: number | null; opNo: number | null }[]) => liste.some((x) => opAnahtari(x) === a.anahtar);
   const say = (n: number, metin: string) => (n === 0 ? null : `${String(n)} ${metin}`);
-  const oge = eksikAdim((op) => p.isOgeleri.some((x) => x.opNo === op));
-  const islev = eksikAdim((op) => p.islevler.some((x) => x.opNo === op));
+  const oge = eksikAdim((a) => icinde(a, p.isOgeleri));
+  const islev = eksikAdim((a) => icinde(a, p.islevler));
   // Son yayında gerekçesi yazılmış operasyon bilerek boştur.
-  const zincir = eksikAdim((op) => p.satirlar.some((x) => x.opNo === op) || p.bosOperasyonlar.some((x) => x.opNo === op));
+  const zincir = eksikAdim((a) => icinde(a, p.satirlar) || p.bosOperasyonlar.some((x) => x.operasyonId === a.operasyonId));
   const puan = p.satirlar.filter((s) => s.siddet === null || s.olasilik === null || s.tespitPuani === null).length;
   const kapi = yayinKapisi(p).filter((k) => !k.tamam).length;
   const son = sonYayin(p);

@@ -1,7 +1,7 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  ncKutuphaneCevabi, ncProgramCevabi, ncProgramEkleGovdesi, ncProgramOnRotaBaglaGovdesi, ncProgramKaydetGovdesi, ncProgramOnaylaGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
-  pfmeaParametresi, pfmeaPlanlamaGovdesi, pfmeaSorgusu, pfmeaYapiGovdesi, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
+  ncKutuphaneCevabi, ncProgramCevabi, ncProgramEkleGovdesi, ncProgramOnRotaBaglaGovdesi, ncProgramOperasyonGovdesi, ncProgramKaydetGovdesi, ncProgramOnaylaGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
+  pfmeaOperasyonTasiGovdesi, pfmeaParametresi, pfmeaPlanlamaGovdesi, pfmeaSorgusu, pfmeaYapiGovdesi, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
   pfmeaYayinCevabi, pfmeaYayinlaCevabi, pfmeaYayinlaGovdesi, pfmeaYayinSorgusu,
 } from '#paylasilan/sozlesme/proses.ts';
 import {
@@ -28,7 +28,7 @@ import { operasyonOnerileri } from './oneri.ts';
 import { parcaSop } from './sop.ts';
 import { sureOnerileri } from './sure-onerisi.ts';
 import { takimOnerileri } from './takim-onerisi.ts';
-import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
+import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, ncProgramOperasyonaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaOperasyonTasi, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
   onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaMaddeleriGetir, onRotaMaddeleriKaydet, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
 
 export const uclar = [
@@ -204,6 +204,17 @@ export const uclar = [
     cevap: ncProgramYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => ncProgramOnRotaBagla(db, kullanici.id, parametre.id, govde),
   }),
+  // Rota operasyonu bağı (4996): programı yazan bağlar, onay düşer; onay yine üretim müdüründedir.
+  uc({
+    yontem: 'POST',
+    yol: '/proses/nc-programlari/:id/operasyon',
+    yetki: 'proses.nc-yaz',
+    tekrarKorumali: true,
+    parametre: ncProgramParametresi,
+    govde: ncProgramOperasyonGovdesi,
+    cevap: ncProgramYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => ncProgramOperasyonaBagla(db, kullanici.id, parametre.id, govde),
+  }),
   uc({
     yontem: 'GET',
     yol: '/proses/nc-programlari/:id',
@@ -271,6 +282,16 @@ export const uclar = [
     govde: pfmeaYapiGovdesi,
     cevap: pfmeaYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => pfmeaYapiKaydet(db, kullanici.id, parametre.malzemeNo, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/pfmea/:malzemeNo/operasyon-tasi',
+    yetki: 'proses.pfmea-yaz',
+    tekrarKorumali: true,
+    parametre: pfmeaParametresi,
+    govde: pfmeaOperasyonTasiGovdesi,
+    cevap: pfmeaYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => pfmeaOperasyonTasi(db, kullanici.id, parametre.malzemeNo, govde),
   }),
   // Adım 7 sonuç (3923-4): okunan sürüm donmuş revizyon olarak yayınlanır; yetki PFMEA yazmayla aynı.
   uc({

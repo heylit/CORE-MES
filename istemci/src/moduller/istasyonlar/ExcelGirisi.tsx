@@ -7,7 +7,7 @@ import { tesisTanimi, tesisYaz, yetkinlikTanimi, yetkinlikYaz } from './excel.ts
 import type { TesisVerisi } from './tesisVerisi.ts';
 
 // Excel ile toplu giriş (2627): bölümün ⋯ menüsünde, yalnız yazma yetkisi olana (Arayüz 1). Tesis dosyası iş merkezi, istasyon ve makineyi birlikte taşır.
-export function ExcelMenusu({ tur, v, bolum }: { tur: 'tesis' | 'yetkinlik'; v: TesisVerisi; bolum: string }) {
+export function ExcelMenusu({ tur, v, bolum, yazilirken }: { tur: 'tesis' | 'yetkinlik'; v: TesisVerisi; bolum: string; yazilirken?: () => void }) {
   const [acik, acikYaz] = useState(false);
   const istemci = useQueryClient();
   const tanim = useMemo(() => (!acik || v.yukleniyor ? null : tur === 'tesis' ? tesisTanimi(v) : yetkinlikTanimi(v)), [acik, tur, v]);
@@ -19,6 +19,7 @@ export function ExcelMenusu({ tur, v, bolum }: { tur: 'tesis' | 'yetkinlik'; v: 
           tanim={tanim}
           kapat={() => acikYaz(false)}
           yaz={async (satirlar, istekKimligi) => {
+            yazilirken?.();
             const sonuc = tur === 'tesis' ? await tesisYaz(satirlar, istekKimligi) : await yetkinlikYaz(satirlar);
             await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
             return sonuc;
