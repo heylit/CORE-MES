@@ -16,6 +16,9 @@ const EN_COK_SONUC = 20;
 // Tam kod, kendisini içeren çok sayıda kodun arasındaysa ilk sayfada olmayabilir (sunucu koda göre sıralar).
 const EN_COK_SAYFA = 20;
 
+// Çok satır yapıştırılınca aynı kod hem çözülür hem aranır; kısa süre içinde ikinci kez sorulmaz.
+const TAZE_MS = 10_000;
+
 const secenekleriAl = (ara: string, sayfa = 1) => api.get<MalzemeSecenekleriCevabi>(`/siparisler/malzeme-secenekleri${sorguMetni(sayfa === 1 ? { ara } : { ara, sayfa })}`);
 export const ayniKod = (a: string | null | undefined, b: string): boolean => a != null && b.trim() !== '' && kodBicimi(a) === kodBicimi(b);
 
@@ -71,7 +74,7 @@ export function useKartAramasi({ metin, aranmaz, kart, sec, yururluktekiniSec }:
     return () => clearTimeout(sayac);
   }, [aranacak]);
   const aranir = ara.length >= EN_AZ_HARF && aranacak.length >= EN_AZ_HARF;
-  const liste = useQuery({ queryKey: anahtarlar.malzemeArama(ara), queryFn: () => secenekleriAl(ara), enabled: aranir, placeholderData: keepPreviousData });
+  const liste = useQuery({ queryKey: anahtarlar.malzemeArama(ara), queryFn: () => secenekleriAl(ara), enabled: aranir, staleTime: TAZE_MS, placeholderData: keepPreviousData });
   // Yanıt sonradan gelir: o anki kart ve geri çağırma kullanılır.
   const son = useRef({ kart, sec });
   son.current = { kart, sec };
@@ -107,7 +110,7 @@ export function useKartAramasi({ metin, aranmaz, kart, sec, yururluktekiniSec }:
       const k = kod.trim();
       const uyanlar: MalzemeSecenegi[] = [];
       for (let sayfa = 1; sayfa <= EN_COK_SAYFA; sayfa += 1) {
-        const c = sayfa === 1 ? await istemci.fetchQuery({ queryKey: anahtarlar.malzemeArama(k), queryFn: () => secenekleriAl(k) }) : await secenekleriAl(k, sayfa);
+        const c = sayfa === 1 ? await istemci.fetchQuery({ queryKey: anahtarlar.malzemeArama(k), queryFn: () => secenekleriAl(k), staleTime: TAZE_MS }) : await secenekleriAl(k, sayfa);
         uyanlar.push(...c.satirlar.filter((x) => ayniKod(x.kod, k)));
         if (!gecerli()) return 'gecersiz';
         if (uyanlar.length > 0 || c.satirlar.length === 0 || c.toplam === null || sayfa * c.sayfaBoyu >= c.toplam) break;

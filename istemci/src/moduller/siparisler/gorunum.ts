@@ -170,6 +170,8 @@ export function sayiGirdisi(v: string): string {
   return t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
 }
 export const belirsizSayi = (v: string): boolean => !v.includes(',') && BELIRSIZ.test(v.trim());
+// Boş geçerlidir; harf ya da para işareti taşıyan (Excel'den gelen) metin sunucuya gitmeden işaretlenir.
+export const sayiHatasi = (v: string): string | undefined => (/[^\d.,\s+-]/.test(v) ? 'Sayı okunamadı; yalnız rakam yazın.' : belirsizSayi(v) ? BELIRSIZ_SAYI : undefined);
 // Sunucunun "1.000" gibi ondalık metni forma virgüllü döner; yoksa belirsiz sayı sayılıp kayıt düzenlenemez.
 export const girdiMetni = (m: string): string => miktarMetni(m).replace(/\./g, '');
 

@@ -10,9 +10,10 @@ import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
-import { BELIRSIZ_SAYI, belirsizSayi, bosYap, bugun, girdiMetni, paraBirimiSecenekleri, sayiGirdisi } from './gorunum.ts';
+import { BELIRSIZ_SAYI, belirsizSayi, bosYap, bugun, girdiMetni, paraBirimiSecenekleri, sayiGirdisi, sayiHatasi } from './gorunum.ts';
 import { useKalemKlavyesi, useSatirYamasi } from './kalem-klavye.ts';
 import { KalemEki } from './KalemEki.tsx';
+import { useKalemYapistirma } from './kalem-yapistir.ts';
 import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemTanimi } from './KalemTanimi.tsx';
 import { type SecilenKart } from './MalzemeSecici.tsx';
@@ -74,7 +75,7 @@ function dogrula(d: Degerler): AlanHatalari {
     if (k.kod !== null && k.kod.trim() !== '') hata[`kalemler.${i}.kart`] = KOD_BAGLANMADI;
     if (k.kart === null && k.tanim.trim() === '') hata[`kalemler.${i}.tanim`] = 'Malzeme seçin ya da tanımı yazın.';
     if (k.miktar.trim() === '') hata[`kalemler.${i}.miktar`] = 'Miktar zorunlu.';
-    else if (belirsizSayi(k.miktar)) hata[`kalemler.${i}.miktar`] = BELIRSIZ_SAYI;
+    else { const h = sayiHatasi(k.miktar); if (h !== undefined) hata[`kalemler.${i}.miktar`] = h; }
     if (k.yillikAdet.trim() !== '' && belirsizSayi(k.yillikAdet)) hata[`kalemler.${i}.yillikAdet`] = BELIRSIZ_SAYI;
     if (k.partiMiktari.trim() !== '' && belirsizSayi(k.partiMiktari)) hata[`kalemler.${i}.partiMiktari`] = BELIRSIZ_SAYI;
   });
@@ -173,9 +174,14 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
     klavye.secildi(i);
     kalemDegistir(i, { kart, kod: null, ...(tanimKalir ? {} : { tanim: kart.ad }) });
   };
+  const bosMu = (i: number) => { const s = d.kalemler[i]; return s === undefined || (s.kart === null && (s.kod ?? '').trim() === '' && s.tanim.trim() === '' && s.miktar.trim() === ''); };
   const klavye = useKalemKlavyesi({
     adet: d.kalemler.length, kalemEkle: () => form.degistir({ kalemler: [...d.kalemler, bosKalem()] }),
-    bosMu: (i) => { const s = d.kalemler[i]; return s === undefined || (s.kart === null && (s.kod ?? '').trim() === '' && s.tanim.trim() === '' && s.miktar.trim() === ''); },
+    bosMu,
+  });
+  const yapistir = useKalemYapistirma({
+    satirlar: d.kalemler, yaz: (kalemler) => form.degistir({ kalemler }), bosMu, paraBirimi: d.paraBirimi, yerlesti: klavye.miktaraOdakla,
+    kur: (k) => ({ ...bosKalem(), kod: k.kod === '' ? null : k.kod, miktar: k.miktar }),
   });
   const birimSecenekleri = (secili: string) => {
     const liste = (birimler.data?.birimler ?? []).map((b) => ({ deger: b.kod, baslik: b.kod }));
@@ -240,7 +246,7 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
               switch (sutun) {
                 case 'kod': return (
                   <KalemKodu
-                    etiket={`Kalem ${i + 1} malzeme kodu`}
+                    etiket={`Kalem ${i + 1} malzeme kodu`} cokluYapistir={yapistir(i)}
                     kart={k.kart} yazilan={k.kod} yaz={(kod) => kalemDegistir(i, { kod })} sec={(kart) => kartSec(i, kart, true)} ilerle={() => klavye.miktaraGec(i)}
                     birak={() => kalemDegistir(i, { kart: null, kod: null, birim: k.kart?.birim ?? k.birim })}
                     {...(form.hata(`kalemler.${i}.kart`) === undefined ? {} : { hata: form.hata(`kalemler.${i}.kart`) })}
@@ -273,6 +279,7 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
               }
             }}
           />
+          <p className="tc-spk-ipucu">Excel'den satırları kod kutusuna yapıştırın: kod, miktar.</p>
           </div>
         </FormBolumu>
     </>
