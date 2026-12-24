@@ -241,6 +241,28 @@ describe('satin-alma onaylı olmayan tedarikçi 4921 (gerçek PostgreSQL)', () =
     assert.deepEqual((await kayitlar(o.t.id)).map((x) => x.gerekce), ['ORN ilk', 'ORN ikinci']);
   });
 
+  test('siparişteyken teklifin firması onaylı firmaya çevrilince eski firmanın gerekçesi görünmez, kaydı durur', async () => {
+    await durumYaz(firmaA, 'aday');
+    await durumYaz(firmaB, 'onayli');
+    const o = await onayli();
+    const r = tamam<Talep>(await siparisVer(c.sa, o.t, [baslik(o.a, { tedarikciGerekcesi: 'ORN yalnız A' })], paylar(o)));
+    assert.equal(r.karar!.siparisler[0]!.onaysizTedarikci!.gerekce, 'ORN yalnız A');
+    const g = govde(r);
+    const yeni = tamam<Talep>(await kaydet(c.sa, { ...g, teklifler: g.teklifler.map((q) => (q.id === o.a ? { ...q, firmaId: firmaB, tedarikciAdi: 'ORN Tedarik B' } : q)) }));
+    assert.deepEqual([yeni.teklifler.find((q) => q.id === o.a)!.firmaId, yeni.karar!.siparisler[0]!.onaysizTedarikci], [firmaB, null]);
+    assert.deepEqual((await kayitlar(o.t.id)).map((x) => [x.firma, x.gerekce]), [[firmaA, 'ORN yalnız A']]);
+  });
+
+  test('iptal edilip geri alınan siparişte gerekçe yeniden istenmez; ilk kayıt siparişte kalır', async () => {
+    await durumYaz(firmaA, 'aday');
+    const o = await onayli();
+    const r = tamam<Talep>(await siparisVer(c.sa, o.t, [baslik(o.a, { tedarikciGerekcesi: 'ORN acil' })], paylar(o)));
+    const iptal = tamam<Talep>(await kaydet(c.sa, { ...govde(r), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
+    const { talep } = tamam<{ talep: Talep }>(await istek(c.sa, 'POST', `/satin-alma-talepleri/${o.t.id}/iptali-geri-al`, { gerekce: 'ORN geri', surum: iptal.surum }));
+    assert.deepEqual([talep.durum, talep.karar!.siparisler[0]!.onaysizTedarikci?.gerekce], ['siparis_verildi', 'ORN acil']);
+    assert.equal((await kayitlar(o.t.id)).length, 1);
+  });
+
   test('fiyat görmeyen okuyucu durumu, yazanı ve zamanı görür, gerekçe metnini görmez', async () => {
     await durumYaz(firmaA, 'aday');
     const o = await onayli();
