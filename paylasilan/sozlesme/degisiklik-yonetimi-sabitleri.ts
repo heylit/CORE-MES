@@ -157,15 +157,14 @@ export const IMZA_ANLAMLARI = {
   fai_onaylandi: 'İlk parçanın tasarıma uygunluğunu onaylıyorum',
   kapandi: 'Değişikliğin uygulandığını ve doğrulandığını onaylıyorum',
 } as const satisfies Partial<Record<(typeof GECMIS_OLAYLARI)[number], string>>;
-// ECO yalnız bütün koşullar kanıtlıyken kapanır (K16 a): kanıtı sistemde olmayan koşul ('bilinmiyor') da kapanışı engeller,
+// ECO bütün koşullar kanıtlıyken kapanır (K16 a; yöneticinin gerekçeli kapanışı ayrı imzalıdır): kanıtı sistemde olmayan koşul ('bilinmiyor') da kapanışı engeller,
 // yoksa imza sistemde kanıtı olmayan uygulamayı onaylamış olur. İstemci düğmesi ve sunucu aynı kuralı kullanır.
 export const kapatilabilirMi = (kosullar: readonly { durum: (typeof KOSUL_HALLERI)[number] }[]): boolean => kosullar.every((k) => k.durum === 'tamam');
 export const KAPANIS_ENGELI = 'Kapanış koşullarının hepsi tamam olmadan değişiklik emri kapanmaz. Eksik koşulun nedeni kapanış listesinde yazar.';
-// Yönetici aşması (3832, "Kapanmaz, yönetici aşar"): kalan tek engel ECN teyidiyse (eksik teyit ya da 3832'den önce yayınlanmış ECO'da
-// ECN kaydı yok) yalnız yönetici gerekçeyle kapatır. Öteki koşullar aşılmaz.
-export const ecnAsilabilirMi = (kosullar: readonly { kosul: string; durum: (typeof KOSUL_HALLERI)[number] }[]): boolean =>
-  kosullar.some((k) => k.kosul === 'ecn' && k.durum !== 'tamam') && kosullar.every((k) => k.kosul === 'ecn' || k.durum === 'tamam');
-export const ECN_ASMA_GEREKCESI = 'Bölüm teyidi eksikken kapatmak için gerekçe yazın.';
+// Yönetici aşması (3832, 4944 a): kalan engeller ECN teyidi ya da artık oluşamayacak kanıtsa yalnız yönetici gerekçeyle kapatır; ölçü sunucudadır.
+// Doğrulanmayan koşulla kapatan "doğrulandı" diye imzalamaz.
+export const GEREKCEYLE_KAPANIS_IMZASI = 'Doğrulanmayan koşullarla, yazdığım gerekçeyle kapattığımı onaylıyorum';
+export const GEREKCEYLE_KAPANIS_ILETISI = 'Koşullar tamam değilken kapatmak için gerekçe yazın.';
 
 // İç olay günlüğü (1124 a): salt okunur, dışarı gönderilmez. `ilgili`, Aşama 2'de olayı işleyecek modüldür.
 export const OLAY_TURLERI = [

@@ -1,4 +1,4 @@
-import { ECN_BOLUMLERI, HEDEF_IS_GUNU, ecnAsilabilirMi, ETKI_DEGERI_ADLARI, kapatilabilirMi, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ECN_BOLUMLERI, HEDEF_IS_GUNU, ETKI_DEGERI_ADLARI, kapatilabilirMi, KARAR_KODLARI, MRB_KODLARI, OGE_TURU_ADLARI, TEKIL_OGE_TURLERI, mrbKarariMi, onerilenSinif } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
   Aciliyet, Cevap, EcnBolumu, EmirDurumu, GorevIslemi, HatAsamasi, EtkiAnalizi, FaiTuru, Gecerlilik, KapanisKosulu, KararHedefi, KararKodu, KararModu, KosulHali, OgeTuru, Sinif,
   BelgeUyumHali, SiniflandirmaSorusu, TalepDurumu, UyumHali,
@@ -237,7 +237,8 @@ export function emirIlerler(durum: EmirDurumu, kararlarTamam: boolean, faiTamam:
   return d;
 }
 
-export interface KosulSonucu { durum: KosulHali; ayrinti: string | null }
+// asilabilir: tamam olmayan koşulun kanıtı artık oluşamaz, yönetici gerekçeyle aşabilir (DY-29). kayit: kapanış kaydına yazılan bütün liste.
+export interface KosulSonucu { durum: KosulHali; ayrinti: string | null; asilabilir?: boolean; kayit?: string }
 export interface KapanisGirdisi {
   kaynakBagli: boolean;
   bekleyenKarar: number;
@@ -250,7 +251,7 @@ export interface KapanisGirdisi {
 }
 
 // DY-15: kapanış koşulları. 'eksik' de 'bilinmiyor' da kapanışı durdurur (K16 a); nedeni ayrıntıda yazar.
-export function kapanisKosullari(g: KapanisGirdisi): { kosul: KapanisKosulu; durum: KosulHali; ayrinti: string | null }[] {
+export function kapanisKosullari(g: KapanisGirdisi): ({ kosul: KapanisKosulu } & KosulSonucu)[] {
   const kararDurumu: KosulHali = g.bekleyenKarar > 0 ? 'eksik' : g.kaynakBagli ? 'tamam' : 'bilinmiyor';
   return [
     { kosul: 'kararlar', durum: kararDurumu, ayrinti: g.bekleyenKarar > 0 ? `${g.bekleyenKarar} karar bekliyor.` : g.kaynakBagli ? null : 'Etkilenen emir ve stok kaynağı bağlı değil.' },
@@ -259,19 +260,39 @@ export function kapanisKosullari(g: KapanisGirdisi): { kosul: KapanisKosulu; dur
       kosul: 'ecn',
       durum: g.bekleyenEcn === null ? 'bilinmiyor' : g.bekleyenEcn > 0 ? 'eksik' : 'tamam',
       ayrinti: g.bekleyenEcn === null ? 'Bildirim kaydı yok.' : g.bekleyenEcn > 0 ? `${g.bekleyenEcn} bölüm uygulamayı teyit etmedi.` : null,
+      asilabilir: g.bekleyenEcn !== 0,
     },
     { kosul: 'uyumsuz_seri', ...g.uyumsuzSeri },
     { kosul: 'yeni_revizyonla_uretim', ...g.yeniRevizyonlaUretim },
   ];
 }
 
-// DY-29 (3832, "Kapanmaz, yönetici aşar"): koşulların hepsi tamamsa kapanır; kalan tek engel ECN ise yalnız yönetici, aşmayı açıkça
-// isteyerek (gerekçe sözleşmede zorunlu) kapatır; başka engel aşılmaz.
+// DY-29 (3832, 4944 a): koşulların hepsi tamamsa kapanır. Kalan her engel ya ECN teyidi ya da artık oluşamayacak kanıtsa (revizyonu
+// yazılmamış iş, eski çizimle süren emrin serisi) yalnız yönetici, aşmayı açıkça isteyerek (gerekçe sözleşmede zorunlu) kapatır.
+type AsmaKosulu = Pick<KosulSonucu, 'durum' | 'asilabilir'>;
+export const gerekceyleKapanirMi = (kosullar: readonly AsmaKosulu[]): boolean =>
+  !kapatilabilirMi(kosullar) && kosullar.every((k) => k.durum === 'tamam' || k.asilabilir === true);
 export type KapanisKarari = 'kapanir' | 'asarak_kapanir' | 'engel' | 'yetkisiz';
-export function kapanisKarari(kosullar: readonly { kosul: string; durum: KosulHali }[], g: { ecnAsma: boolean; yonetici: boolean }): KapanisKarari {
+export function kapanisKarari(kosullar: readonly AsmaKosulu[], g: { gerekceyle: boolean; yonetici: boolean }): KapanisKarari {
   if (kapatilabilirMi(kosullar)) return 'kapanir';
-  if (!g.ecnAsma || !ecnAsilabilirMi(kosullar)) return 'engel';
+  if (!g.gerekceyle || !gerekceyleKapanirMi(kosullar)) return 'engel';
   return g.yonetici ? 'asarak_kapanir' : 'yetkisiz';
+}
+
+// Aşılan koşullar kapanış kaydında kalır: ayrıntı sonradan yeniden hesaplanır, kayıt kapanış anını tutar.
+const ASILAN_ADLARI: Readonly<Partial<Record<KapanisKosulu, string>>> = {
+  ecn: 'bölüm teyidi', uyumsuz_seri: 'seri uygunluğu', yeni_revizyonla_uretim: 'yeni revizyonla üretim',
+};
+const GECMIS_OZETI_SINIRI = 300;
+export function asilanKosullar(kosullar: readonly ({ kosul: KapanisKosulu } & KosulSonucu)[]): { ozet: string; kayit: string } {
+  const acik = kosullar.filter((k) => k.durum !== 'tamam');
+  // Ayrıntının ilk cümlesi durumu, sonrası yapılacak işi söyler; kayda durum girer.
+  const durumu = (k: KosulSonucu) => (k.ayrinti ?? '').split('. ')[0]!.replace(/\.$/, '');
+  const ozet = `Değişiklik emri kapandı; yönetici kararıyla aşıldı: ${acik.map((k) => `${ASILAN_ADLARI[k.kosul] ?? k.kosul} (${durumu(k)})`).join(', ')}`;
+  return {
+    ozet: ozet.length <= GECMIS_OZETI_SINIRI ? ozet : `${ozet.slice(0, GECMIS_OZETI_SINIRI - 1)}…`,
+    kayit: acik.map((k) => k.kayit ?? durumu(k)).join('; '),
+  };
 }
 
 // DY-27 (3832): ECN'nin gideceği bölümler yayında değişen öğelerden ve karar hedeflerinden önerilir. Çizim tezgâhta ve ölçümde,

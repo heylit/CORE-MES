@@ -5,7 +5,7 @@ import { malzemeAra } from '../malzemeler/disari.ts';
 import { revizyonRotalari, revizyonYururlukleri } from '../rota/disari.ts';
 import { bilesenIzleri, malzemelerinUretimIzleri } from '../uretim-emirleri/disari.ts';
 import {
-  SABITLENEN_OGELER, emirSerisiUyumu, gecirilmedi, kalemHali, kalemUretimKaniti, operasyonUretimKosulu, seriEsigi, seriGrubuUyumu, seriIsiSonraMi,
+  SABITLENEN_OGELER, emirSerisiUyumu, eskideKalis, gecirilmedi, kalemHali, kalemUretimKaniti, operasyonUretimKosulu, seriEsigi, seriGrubuUyumu, seriIsiSonraMi,
   seriUretimKosulu, sonUrunHali, uyumsuzSeriKosulu, yeniBeklenir,
 } from './kapanis-kurallari.ts';
 import type { EmirKarari, KanitKalemi, KanitOgesi, SeriOzeti, UretimIzi } from './kapanis-kurallari.ts';
@@ -92,6 +92,8 @@ export async function kapanisKaniti(
     else kararlar.set(k.hedefId, { kod: k.verilenKod, verilme: k.verilme });
   }
 
+  const kilitliMi = (e: UretimIzi): boolean => kalemler.some((k) => k.yeniParca === null && k.malzemeId === e.malzemeNo && eskideKalis(k.ogeler, e) === 'gecirilemez');
+
   if (gecerlilik.tur === 'seri') {
     if (seriOzetiCozucusu === null) return { uyumsuzSeri: SERI_BAGLI_DEGIL, yeniRevizyonlaUretim: SERI_BAGLI_DEGIL, kalemKaniti };
     const ozetler = await seriOzetiCozucusu(db, sonUrunEmirleri.map((e) => ({ uretimEmriId: e.id, esik: yayin })));
@@ -104,6 +106,7 @@ export async function kapanisKaniti(
       uyumsuzSeri: uyumsuzSeriKosulu(gruplar.map((x) => ({
         emirNo: x.e.emirNo, sonuc: seriGrubuUyumu(x.ozet, x.hal, gecerlilik.ilkSeri, kararlar.get(x.e.id)?.kod === 'eskiyle_tamamla_sapma'),
         gecirilmedi: gecirilmedi(kararlar.get(x.e.id), kalemler.find((k) => k.malzemeId === x.e.malzemeNo)?.ogeler ?? [], x.e),
+        kilitli: [x.e, ...bilesenler.filter((b) => b.emirId === x.e.id).map((b) => b.iz)].some(kilitliMi),
       }))),
       yeniRevizyonlaUretim: seriUretimKosulu(gruplar, gecerlilik.ilkSeri),
       kalemKaniti,
@@ -124,7 +127,7 @@ export async function kapanisKaniti(
       const x = emirler.find(({ e }) => e.id === ozet.uretimEmriId);
       return x === undefined ? [] : [{
         emirNo: x.e.emirNo, sonuc: emirSerisiUyumu(ozet, kalemHali(x.kalem.ogeler, x.e, seriIsiSonraMi(ozet.sonra, x.e, yayin)), true),
-        gecirilmedi: gecirilmedi(kararlar.get(x.e.id), x.kalem.ogeler, x.e),
+        gecirilmedi: gecirilmedi(kararlar.get(x.e.id), x.kalem.ogeler, x.e), kilitli: kilitliMi(x.e),
       }];
     })),
     yeniRevizyonlaUretim,

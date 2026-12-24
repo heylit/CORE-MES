@@ -89,7 +89,7 @@ test('cevaplar: bağlı olmayan modül alanları null olabilir', () => {
       izinliKodlar: ['eski_yedek', 'hurda'], verilenKod: null, veren: null, sapmaReferansi: null, not: null,
     }],
     fai: [{ id: 1, kalemId: 1, tur: 'tam', durum: 'bekliyor', kanitVar: null, onaylayan: null }],
-    kapanisKosullari: [{ kosul: 'uyumsuz_seri', durum: 'bilinmiyor', ayrinti: null }], ecn: null, ecnOnerisi: ['uretim'], ecnAsilabilir: false,
+    kapanisKosullari: [{ kosul: 'uyumsuz_seri', durum: 'bilinmiyor', ayrinti: null }], ecn: null, ecnOnerisi: ['uretim'], gerekceyleKapanir: false,
     hurdaMaliyeti: null, reworkMaliyeti: null, yayinBekleyen: [], koordinator: kisi, kapanis: null, gecmis: [], surum: 4,
   }), true);
 });
@@ -105,9 +105,9 @@ test('3832: ECN cevabı ve teyit gövdesi; yayında boş ya da tekrarlı bölüm
   assert.equal(gecer(yayinlaGovdesi, yayin), true, 'bölüm verilmezse öneri kullanılır');
   assert.equal(gecer(yayinlaGovdesi, { ...yayin, ecnBolumleri: [] }), false);
   assert.equal(gecer(yayinlaGovdesi, { ...yayin, ecnBolumleri: ['uretim', 'uretim'] }), false);
-  assert.equal(gecer(kapatGovdesi, { ecnAsma: true, surum: 1 }), false, 'yönetici aşması gerekçesiz olmaz');
-  assert.equal(gecer(kapatGovdesi, { ecnAsma: true, aciklama: '  ', surum: 1 }), false);
-  assert.equal(gecer(kapatGovdesi, { ecnAsma: true, aciklama: 'Bölümler bilgilendirildi', surum: 1 }), true);
+  assert.equal(gecer(kapatGovdesi, { gerekceyle: true, surum: 1 }), false, 'yönetici aşması gerekçesiz olmaz');
+  assert.equal(gecer(kapatGovdesi, { gerekceyle: true, aciklama: '  ', surum: 1 }), false);
+  assert.equal(gecer(kapatGovdesi, { gerekceyle: true, aciklama: 'Bölümler bilgilendirildi', surum: 1 }), true);
   assert.equal(gecer(kapatGovdesi, { surum: 1 }), true);
 });
 

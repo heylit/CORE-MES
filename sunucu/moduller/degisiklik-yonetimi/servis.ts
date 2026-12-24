@@ -4,7 +4,7 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
-import { ACILIYET_ADLARI, BELGE_SATIR_ADLARI, EMIR_ASAMASI, EMIR_DURUM_ADLARI, TALEP_ASAMASI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, IMZA_ANLAMLARI, ecnNo, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, ecnAsilabilirMi, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { ACILIYET_ADLARI, BELGE_SATIR_ADLARI, EMIR_ASAMASI, EMIR_DURUM_ADLARI, TALEP_ASAMASI, ECN_BILDIRIM_TURLERI, ECN_BOLUMLERI, ECN_BOLUM_ADLARI, ECN_BOLUM_ISLEMLERI, GEREKCEYLE_KAPANIS_IMZASI, IMZA_ANLAMLARI, ecnNo, KARAR_HEDEFI_ADLARI, KARAR_KODU_ADLARI, OGE_TURLERI, SINIF_ADLARI, TALEP_DURUM_ADLARI, KAPANIS_ENGELI, SINIF_GEREKCESI_ILETISI, onerilenSinif, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { YAYINI_IZLENEN_OGELER } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
   EtkiAnaliziGovdesi,
@@ -26,7 +26,7 @@ import { emirDurumlari } from '../uretim-emirleri/disari.ts';
 import type { EtkilenenEmir as UretimdekiEmir } from '../uretim-emirleri/disari.ts';
 import {
   MRB_KODU_LISTESI, PARAMETRE_ILETISI, belgeUyumu, benimGorevimMi, eskiRevizyonuBul, ncOgeSurumleri, ogeEksigi, yeniKonfigurasyon, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, gorevSuresi,
-  cevrimIsGunu, ecnBolumOnerisi, ecnTeyitHatasi, kararBolumleri, ilkParcaTuru, izinliKodlar, kapanisKarari, kapanisKosullari, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, siparisKarariOner, stokKarariOner, rotaOgesiEksigi,
+  asilanKosullar, cevrimIsGunu, ecnBolumOnerisi, ecnTeyitHatasi, kararBolumleri, gerekceyleKapanirMi, ilkParcaTuru, izinliKodlar, kapanisKarari, kapanisKosullari, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, siparisKarariOner, stokKarariOner, rotaOgesiEksigi,
   talepAdimiUygunMu, talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi,
 } from './kurallar.ts';
 import { etkiOzeti, yayiniIzlenirMi } from './kurallar.ts';
@@ -339,7 +339,7 @@ async function hedefEtiketleri(db: Db, kararlar: readonly HedefBagi[], ozet: (id
   };
 }
 
-// Kullanıcı verilirse onun ECN aşma hakkı hesaplanır (yalnız yönetici); verilmezse aşma yok sayılır.
+// Kullanıcı verilirse onun gerekçeyle kapatma hakkı hesaplanır (yalnız yönetici); verilmezse yok sayılır.
 export async function emirCevabi(db: Db, id: number, kullanici?: Kullanici): Promise<EmirCevabi> {
   const e = await s.emirGetir(db, id);
   if (e === null) throw bulunamadi(EMIR_YOK);
@@ -366,7 +366,7 @@ export async function emirCevabi(db: Db, id: number, kullanici?: Kullanici): Pro
   ]);
   const kisi = (kisiId: number, zaman: string) => ({ kisiId, kisiAdi: adlar.get(kisiId) ?? null, zaman });
   const { kosullar, kalemKaniti } = await kapanisDurumu(db, e, { kalemler, ogeler, kararlar, fai, teyitler });
-  const ecnAsilabilir = kullanici !== undefined && e.durum === 'dogrulama' && ecnAsilabilirMi(kosullar) && await yoneticiMi(db, kullanici);
+  const gerekceyleKapanir = kullanici !== undefined && e.durum === 'dogrulama' && gerekceyleKapanirMi(kosullar) && await yoneticiMi(db, kullanici);
   return {
     id: e.id, no: e.no, baslik: e.baslik, sinif: e.sinif, durum: e.durum,
     talep: e.talepId === null || e.talepNo === null ? null : { id: e.talepId, no: e.talepNo },
@@ -410,7 +410,7 @@ export async function emirCevabi(db: Db, id: number, kullanici?: Kullanici): Pro
       })),
     },
     ecnOnerisi: ecnBolumOnerisi({ ogeler: ogeler.map((o) => o.tur), kararHedefleri: [] }),
-    ecnAsilabilir,
+    gerekceyleKapanir,
     hurdaMaliyeti: null, reworkMaliyeti: null,
     koordinator: kisi(e.koordinatorKisiId, e.acilis),
     kapanis: e.kapanis,
@@ -449,8 +449,8 @@ async function emirYaz(db: Db, e: EmirSatiri, surum: number, y: s.EmirYazimi): P
   await surumluGuncelle({ guncelle: () => s.emirGuncelle(db, e.id, surum, y), varMi: () => s.emirVarMi(db, e.id), bulunamadiIletisi: EMIR_YOK });
 }
 
-async function emirGecmisiYaz(db: Db, emirId: number, kisiId: number, olay: GecmisOlayi, ozet: string, aciklama: string | null = null): Promise<void> {
-  await s.gecmisEkle(db, { emirId, olay, kisiId, imzaAnlami: imza(olay), aciklama, ozet });
+async function emirGecmisiYaz(db: Db, emirId: number, kisiId: number, olay: GecmisOlayi, ozet: string, aciklama: string | null = null, imzaAnlami = imza(olay)): Promise<void> {
+  await s.gecmisEkle(db, { emirId, olay, kisiId, imzaAnlami, aciklama, ozet });
 }
 
 export async function taslakAc(db: Db, kullanici: Kullanici, id: number, surum: number): Promise<EmirCevabi> {
@@ -808,28 +808,24 @@ export async function kapat(db: Db, kullanici: Kullanici, id: number, g: KapatGo
   const { kosullar } = await kapanisDurumu(db, e, {
     kalemler: await s.emirKalemleri(db, id), ogeler: await s.emirOgeleri(db, id), kararlar, fai, teyitler: await s.emirEcnTeyitleri(db, id),
   });
-  // Engel yalnız ECN teyidiyse yönetici gerekçeyle aşar (DY-29); gerekçe sözleşmede zorunludur, kayda geçer.
-  const ecnAsma = g.ecnAsma === true;
-  const karar = kapanisKarari(kosullar, { ecnAsma, yonetici: ecnAsma && await yoneticiMi(db, kullanici) });
+  // Kalan engeller ECN teyidi ya da oluşamayacak kanıtsa yönetici gerekçeyle aşar (DY-29); gerekçe sözleşmede zorunludur, kayda geçer.
+  const gerekceyle = g.gerekceyle === true;
+  const karar = kapanisKarari(kosullar, { gerekceyle, yonetici: gerekceyle && await yoneticiMi(db, kullanici) });
   if (karar === 'engel') throw cakisma(KAPANIS_ENGELI);
   if (karar === 'yetkisiz') throw yetkiYok();
-  const asma = karar === 'asarak_kapanir';
+  const asilan = karar === 'asarak_kapanir' ? asilanKosullar(kosullar) : null;
   await emirYaz(db, e, g.surum, { durum: 'kapandi', kapandi: true });
   // Aşılan ECN'nin bekleyen görevi de kapanır: kapanmış ECO'da teyit verilmez (ECN_TEYIT_DURUMLARI).
   for (const t of await s.emirEcnTeyitleri(db, id)) await ecnBildirimiKapat(db, id, t.bolum);
-  await emirGecmisiYaz(db, id, kullanici.id, 'kapandi',
-    asma ? `Değişiklik emri kapandı; ${bekleyenEcnMetni(kosullar)} yönetici kararıyla aşıldı` : 'Değişiklik emri kapandı', g.aciklama ?? null);
-  await s.olayEkle(db, { tur: 'emir_kapandi', ilgili: null, kayitNo: e.no, alanlar: asma ? { ecnAsildi: 'evet' } : {} });
+  await emirGecmisiYaz(db, id, kullanici.id, 'kapandi', asilan?.ozet ?? 'Değişiklik emri kapandı', g.aciklama ?? null,
+    asilan === null ? undefined : GEREKCEYLE_KAPANIS_IMZASI);
+  await s.olayEkle(db, { tur: 'emir_kapandi', ilgili: null, kayitNo: e.no, alanlar: asilan === null ? {} : { dogrulanmayan: asilan.kayit } });
   return emirCevabi(db, id, kullanici);
 }
 
 /* ---------------- ECN teyidi (3832) ---------------- */
 
 const yoneticiMi = async (db: Db, kullanici: Kullanici): Promise<boolean> => (await kisininRolleri(db, kullanici.id)).some((r) => r.yonetici);
-const bekleyenEcnMetni = (kosullar: readonly { kosul: string; ayrinti: string | null }[]): string => {
-  const ayrinti = kosullar.find((k) => k.kosul === 'ecn')?.ayrinti;
-  return ayrinti === 'Bildirim kaydı yok.' || ayrinti == null ? 'Bildirim kaydı yokken' : `bölüm teyidi eksikken (${ayrinti.replace(/\.$/, '')})`;
-};
 
 // Yayından sonra, kapanışa kadar teyit verilir.
 const ECN_TEYIT_DURUMLARI = ['karar', 'uygulamada', 'dogrulama'] as const;

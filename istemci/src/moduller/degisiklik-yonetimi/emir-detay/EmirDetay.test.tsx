@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { EmirCevabi, KararSatiri, OlayListeCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { GEREKCEYLE_KAPANIS_IMZASI, IMZA_ANLAMLARI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { EmirDetay } from './EmirDetay.tsx';
@@ -33,7 +34,7 @@ const EMIR: EmirCevabi = {
     eskiCizimRevizyonu: { id: 5, etiket: 'B' }, yeniCizimRevizyonu: null, eskiRotaRevizyonu: { id: 6, etiket: 'R2' }, yeniRotaRevizyonu: null,
     eskiYeniyeUyar: 'evet', yeniEskiyeUyar: 'evet', yeniParcaNoGerekir: false, yeniParcaNo: null, yeniParcaAdi: null, yeniParcaRevizyonu: null, ogeler: [], ozet: 'Delik büyüdü.',
   }],
-  gecerlilik: null, kararlar: [], fai: [], kapanisKosullari: [], ecn: null, ecnOnerisi: ['uretim', 'kalite'], ecnAsilabilir: false, hurdaMaliyeti: null, reworkMaliyeti: null,
+  gecerlilik: null, kararlar: [], fai: [], kapanisKosullari: [], ecn: null, ecnOnerisi: ['uretim', 'kalite'], gerekceyleKapanir: false, hurdaMaliyeti: null, reworkMaliyeti: null,
   koordinator: kisi, kapanis: null, yayinBekleyen: [],
   gecmis: [{ ...kisi, olay: 'emir_acildi', imzaAnlami: null, aciklama: null, ozet: 'Emir açıldı' }],
   surum: 4,
@@ -280,9 +281,9 @@ describe('ECO detay', () => {
     ]));
   });
 
-  it('ECN eksikken kapat pasif; aşabilen yönetici gerekçesiz gönderemez, gerekçeyle ecnAsma gövdesi gider (3832, DY-29)', async () => {
+  it('ECN eksikken kapat pasif; aşabilen yönetici gerekçesiz gönderemez, gerekçeyle istek gider (3832, DY-29)', async () => {
     const asilabilir: EmirCevabi = {
-      ...EMIR, durum: 'dogrulama', ecnAsilabilir: true,
+      ...EMIR, durum: 'dogrulama', gerekceyleKapanir: true,
       kapanisKosullari: [{ kosul: 'kararlar', durum: 'tamam', ayrinti: null }, { kosul: 'ecn', durum: 'eksik', ayrinti: '1 bölüm uygulamayı teyit etmedi.' }],
       ecn: { no: 'ECN-0007', teyitler: [{ bolum: 'uretim', hal: 'okundu', okuyan: kisi, uygulayan: null, aciklama: null }] },
     };
@@ -291,21 +292,54 @@ describe('ECO detay', () => {
     const [kapatDugmesi] = await screen.findAllByRole('button', { name: 'Değişiklik emrini kapat' });
     expect((kapatDugmesi as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Gerekçeyle kapat' }));
-    const pencere = await screen.findByRole('dialog', { name: 'Bölüm teyidi eksikken kapanış: ECO-0007' });
+    const pencere = await screen.findByRole('dialog', { name: 'Gerekçeyle kapanış: ECO-0007' });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Gerekçeyle imzala ve kapat' }));
-    expect(await within(pencere).findByText('Bölüm teyidi eksikken kapatmak için gerekçe yazın.')).toBeTruthy();
+    expect(await within(pencere).findByText('Koşullar tamam değilken kapatmak için gerekçe yazın.')).toBeTruthy();
     expect(komutlar(istekler)).toEqual([]);
-    fireEvent.change(within(pencere).getByLabelText(/Gerekçe/), { target: { value: 'Bölüm toplantıda bilgilendirildi' } });
+    fireEvent.change(within(pencere).getByRole('textbox', { name: /Gerekçe/ }), { target: { value: 'Bölüm toplantıda bilgilendirildi' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Gerekçeyle imzala ve kapat' }));
     await waitFor(() => expect(komutlar(istekler)).toEqual([
-      { yol: '/degisiklik-yonetimi/emirler/7/kapat', yontem: 'POST', govde: { aciklama: 'Bölüm toplantıda bilgilendirildi', ecnAsma: true, surum: 4 } },
+      { yol: '/degisiklik-yonetimi/emirler/7/kapat', yontem: 'POST', govde: { aciklama: 'Bölüm toplantıda bilgilendirildi', gerekceyle: true, surum: 4 } },
     ]));
     cleanup();
 
     // Aşamayan (yönetici değil ya da başka engel var) düğmeyi görmez.
-    sunucuKur({ ...asilabilir, ecnAsilabilir: false });
+    sunucuKur({ ...asilabilir, gerekceyleKapanir: false });
     ac();
     await screen.findAllByRole('button', { name: 'Değişiklik emrini kapat' });
+    expect(screen.queryByRole('button', { name: 'Gerekçeyle kapat' })).toBeNull();
+  });
+
+  it('DY-29: kanıtı oluşamayan koşulda yönetici gerekçeyle kapatabildiğini ve kapananın doğrulanmadığını okur; başkası yalnız nedeni okur', async () => {
+    const takili: EmirCevabi = {
+      ...EMIR, durum: 'dogrulama', gerekceyleKapanir: true,
+      kapanisKosullari: [{ kosul: 'uyumsuz_seri', durum: 'bilinmiyor', ayrinti: 'Hangi revizyonla yapıldığı bilinmeyen seri var: UE-1.' }],
+    };
+    sunucuKur(takili);
+    ac();
+    expect(await screen.findByText(/Kalan koşulun kanıtı artık oluşamaz; yönetici olarak gerekçeyle kapatabilirsiniz/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Gerekçeyle kapat' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Gerekçeyle kapanış: ECO-0007' });
+    expect(within(pencere).getByText(/Tamam olmayan koşullar doğrulanmadan kapanır ve geçmişte öyle kalır/)).toBeTruthy();
+    expect(within(pencere).getByText(/bilinmeyen seri var: UE-1/)).toBeTruthy();
+    expect(within(pencere).getByText(GEREKCEYLE_KAPANIS_IMZASI)).toBeTruthy();
+    expect(within(pencere).queryByText(IMZA_ANLAMLARI.kapandi)).toBeNull();
+    cleanup();
+
+    const kapanan = (imzaAnlami: string): EmirCevabi => ({ ...EMIR, durum: 'kapandi', gecmis: [{ ...kisi, olay: 'kapandi', imzaAnlami, aciklama: null, ozet: 'Kapandı' }] });
+    sunucuKur(kapanan(GEREKCEYLE_KAPANIS_IMZASI));
+    ac();
+    expect(await screen.findByText('Değişiklik gerekçeyle kapandı')).toBeTruthy();
+    expect(screen.getByText(/Doğrulanmayan koşullar ve gerekçe Kayıt sekmesinde/)).toBeTruthy();
+    cleanup();
+    sunucuKur(kapanan(IMZA_ANLAMLARI.kapandi));
+    ac();
+    expect(await screen.findByText('Değişiklik kapandı')).toBeTruthy();
+    cleanup();
+
+    sunucuKur({ ...takili, gerekceyleKapanir: false });
+    ac();
+    expect(await screen.findByText(/Kanıtı bulunamayan koşul var/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Gerekçeyle kapat' })).toBeNull();
   });
 

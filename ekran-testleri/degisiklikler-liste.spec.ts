@@ -52,7 +52,7 @@ const EMIR = {
   kararlar: [karar(1, 'emir', null), karar(2, 'emir', 'beklet'), karar(3, 'emir', null), karar(4, 'stok', null), karar(5, 'stok', null), karar(6, 'siparis_satiri', 'beklet')],
   yayinBekleyen: [],
   fai: [{ id: 1, kalemId: 1, tur: 'kismi', durum: 'bekliyor', kanitVar: null, onaylayan: null }],
-  kapanisKosullari: [], ecn: null, ecnOnerisi: [], ecnAsilabilir: false, hurdaMaliyeti: null, reworkMaliyeti: null,
+  kapanisKosullari: [], ecn: null, ecnOnerisi: [], gerekceyleKapanir: false, hurdaMaliyeti: null, reworkMaliyeti: null,
   koordinator: kisi('ORNEK Proses'), kapanis: null, gecmis: [], surum: 3,
 };
 

@@ -9,7 +9,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
-import { IMZA_ANLAMLARI, KAPANIS_ENGELI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import { GEREKCEYLE_KAPANIS_IMZASI, IMZA_ANLAMLARI, KAPANIS_ENGELI } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type {
   DegisiklikListeCevabi, EmirCevabi, EmirListeCevabi, EtkiOnizlemeCevabi, OgeAdaylariCevabi, GorevlerimCevabi, IzlenebilirlikCevabi, KonfigurasyonCevabi, OlayListeCevabi, ParcaAdaylariCevabi, ParcaRevizyonlariCevabi, RaporCevabi,
   KararHedefi, SeriListeCevabi, SonUrunlerCevabi, TalepCevabi, TalepListeCevabi,
@@ -401,10 +401,10 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.deepEqual(x.ecn?.teyitler.map((t) => [t.bolum, t.hal, t.okuyan, t.uygulayan]), [['kalite', 'bekliyor', null, null], ['takimhane', 'bekliyor', null, null]]);
     assert.deepEqual(x.kapanisKosullari.find((k) => k.kosul === 'ecn'), { kosul: 'ecn', durum: 'eksik', ayrinti: '2 bölüm uygulamayı teyit etmedi.' });
     assert.match(x.gecmis.find((g) => g.olay === 'yayinlandi')?.ozet ?? '', /ECN-\d+: Kalite, Takımhane$/);
-    // DY-29: yönetici aşması yalnız kalan tek engel ECN iken; burada üretim kanıtı da yok, aşılmaz. Gerekçesiz aşma isteği 400.
-    assert.deepEqual([x.durum, (await tamam<EmirCevabi>(acan, 'GET', `${K}/emirler/${x.id}`)).ecnAsilabilir], ['dogrulama', false]);
-    await kod(acan, `${K}/emirler/${x.id}/kapat`, { ecnAsma: true, surum: x.surum }, 400, /gerekçe/);
-    await kod(acan, `${K}/emirler/${x.id}/kapat`, { ecnAsma: true, aciklama: 'Bölümler toplantıda bilgilendirildi', surum: x.surum }, 409, new RegExp(KAPANIS_ENGELI.slice(0, 30)));
+    // DY-29: yeni revizyonla üretim henüz olabilir; ECN ile birlikte de aşılmaz. Gerekçesiz aşma isteği 400.
+    assert.deepEqual([x.durum, (await tamam<EmirCevabi>(acan, 'GET', `${K}/emirler/${x.id}`)).gerekceyleKapanir], ['dogrulama', false]);
+    await kod(acan, `${K}/emirler/${x.id}/kapat`, { gerekceyle: true, surum: x.surum }, 400, /gerekçe/);
+    await kod(acan, `${K}/emirler/${x.id}/kapat`, { gerekceyle: true, aciklama: 'Bölümler toplantıda bilgilendirildi', surum: x.surum }, 409, new RegExp(KAPANIS_ENGELI.slice(0, 30)));
     const ilkSurum = x.surum;
     // Yetki bölümün işlemidir: başka bölümün işlemi, işlemsiz kişi ve listede olmayan bölüm geçmez.
     await kod(operator, `${K}/emirler/${x.id}/ecn-teyit`, { bolum: 'kalite', adim: 'okudum' }, 403);
@@ -1399,18 +1399,51 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     x = await oku();
     assert.deepEqual([kosul(x, 'uyumsuz_seri'), kosul(x, 'yeni_revizyonla_uretim')], [
       ['bilinmiyor', `Hangi revizyonla yapıldığı bilinmeyen seri var: ${rotasiz.no}.`], ['bilinmiyor', 'Biten işlerin hangi revizyonla yapıldığı kayıtlı değil.']]);
-    assert.equal(x.ecnAsilabilir, false);
+    // Teyit bekleyen bölüm ve oluşamayacak kanıt birlikte aşılabilir; ama yalnız yöneticinin isteğiyle.
+    assert.equal(x.gerekceyleKapanir, true);
+    assert.equal((await tamam<EmirCevabi>(tekIslemli.get('degisiklik-yonetimi.kapat') ?? '', 'GET', `${K}/emirler/${e.id}`)).gerekceyleKapanir, false);
     await ortam!.sahip.sorgu("UPDATE markalama_birimi SET durum = 'hurda' WHERE id = $1", [seri]);
     await p.emir({ rota: b });
     x = await oku();
-    assert.equal(x.ecnAsilabilir, true);
+    assert.equal(x.gerekceyleKapanir, true);
     await kod(onaylayan, `${K}/emirler/${e.id}/kapat`, { surum: x.surum }, 409);
-    x = await tamam(onaylayan, 'POST', `${K}/emirler/${e.id}/kapat`, { ecnAsma: true, aciklama: 'Bölümler toplantıda bilgilendirildi', surum: x.surum });
+    x = await tamam(onaylayan, 'POST', `${K}/emirler/${e.id}/kapat`, { gerekceyle: true, aciklama: 'Bölümler toplantıda bilgilendirildi', surum: x.surum });
     assert.equal(x.durum, 'kapandi');
     assert.match(x.gecmis.at(-1)?.ozet ?? '', /yönetici kararıyla aşıldı/);
     const teyitGorevi = (await ortam!.sahip.tek<{ acik: number; toplam: number }>(
       "SELECT count(*) FILTER (WHERE yapildi IS NULL)::int AS acik, count(*)::int AS toplam FROM bildirim_kaydi WHERE tekil_anahtar = 'degisiklik-yonetimi.ecn-uretim:' || $1", [String(e.id)]))!;
     assert.deepEqual([teyitGorevi.acik, teyitGorevi.toplam > 0], [0, true], 'aşılan ECN teyidinin görevi de kapanır');
+  });
+
+  test('4944 a: revizyonu yazılmamış işle ve eski rotayla bitmiş emrin serisiyle takılı ECO yönetici gerekçesiyle kapanır; doğrulanmayan kayıtta kalır', async () => {
+    const p = await kapanisParcasi(12);
+    const [a, b] = [await p.rota('A'), await p.rota('B')];
+    const e = await yayinaHazir(await emreKadar('P2', [p.parca]), { yeniRotaRevizyonuId: b });
+    let x = await ecnUygula(await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: e.surum }));
+    const oku = () => tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${e.id}`);
+    // Eski rotayla açılmış emir hâlâ açıkken rotası geçirilebilir: aşılmaz.
+    const eski = await p.emir({ rota: a, bitti: false });
+    await p.seri(eski.id, 1);
+    const rotasiz = await p.emir({ rota: null });
+    await p.seri(rotasiz.id, 2);
+    x = await oku();
+    assert.deepEqual([kosul(x, 'uyumsuz_seri')[0], kosul(x, 'yeni_revizyonla_uretim')[0], x.gerekceyleKapanir], ['eksik', 'bilinmiyor', false]);
+    await kod(onaylayan, `${K}/emirler/${e.id}/kapat`, { gerekceyle: true, aciklama: 'ORN- gerekçe', surum: x.surum }, 409, /Kapanış koşullarının hepsi/);
+    await ortam!.sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 4 WHERE id = $1", [eski.id]);
+    x = await oku();
+    assert.equal(x.gerekceyleKapanir, true);
+    await kod(onaylayan, `${K}/emirler/${e.id}/kapat`, { surum: x.surum }, 409);
+    await kod(onaylayan, `${K}/emirler/${e.id}/kapat`, { gerekceyle: true, surum: x.surum }, 400, /gerekçe/);
+    await kod(tekIslemli.get('degisiklik-yonetimi.kapat') ?? '', `${K}/emirler/${e.id}/kapat`, { gerekceyle: true, aciklama: 'ORN- gerekçe', surum: x.surum }, 403);
+    x = await tamam(onaylayan, 'POST', `${K}/emirler/${e.id}/kapat`, { gerekceyle: true, aciklama: 'ORN- eski işin kaydı yok', surum: x.surum });
+    const son = x.gecmis.at(-1);
+    assert.deepEqual([x.durum, son?.olay, son?.imzaAnlami, son?.aciklama], ['kapandi', 'kapandi', GEREKCEYLE_KAPANIS_IMZASI, 'ORN- eski işin kaydı yok']);
+    assert.equal(son?.ozet, 'Değişiklik emri kapandı; yönetici kararıyla aşıldı: '
+      + `seri uygunluğu (Geçerliliğe uymayan seri var: ${eski.no}), yeni revizyonla üretim (Biten işlerin hangi revizyonla yapıldığı kayıtlı değil)`);
+    const olay = await tamam<OlayListeCevabi>(onaylayan, 'GET', `${K}/olaylar?tur=emir_kapandi&ara=${x.no}`);
+    assert.deepEqual(olay.satirlar.map((o) => o.alanlar), [{
+      dogrulanmayan: `Geçerliliğe uymayan seri: ${eski.no}; Hangi revizyonla yapıldığı bilinmeyen seri: ${rotasiz.no}; Biten işlerin hangi revizyonla yapıldığı kayıtlı değil`,
+    }]);
   });
 
   test('4944: seri geçerliliğinde sınırdan başlayan seri yeni revizyonla ve emri bitmiş olmalı; sınırın altındaki eski seri uyumludur', async () => {
@@ -1455,6 +1488,10 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     await urun.seri(yeni.id, 2);
     await besle((await bilesen.emir({ rota: b })).id, yeni.id);
     assert.deepEqual([kosul(await oku(), 'uyumsuz_seri'), kosul(await oku(), 'yeni_revizyonla_uretim')], [['tamam', null], ['tamam', null]]);
+    // DY-29: eski rotayla bitmiş bileşen son ürünün içindedir; serisi artık yeni olamaz, yönetici gerekçeyle kapatabilir.
+    await sahip.sorgu("UPDATE markalama_birimi SET durum = 'saglam' WHERE id = $1", [seri]);
+    assert.deepEqual([kosul(await oku(), 'uyumsuz_seri')[0], (await oku()).gerekceyleKapanir], ['eksik', true]);
+    await sahip.sorgu("UPDATE markalama_birimi SET durum = 'hurda' WHERE id = $1", [seri]);
     // "İptal et, yenisini aç": üretimsiz iptal edilen eski revizyonlu bileşen emri seriyi uyumsuz yapmaz.
     const iptal = await bilesen.emir({ rota: a, bitti: false });
     await besle(iptal.id, yeni.id);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { EmirCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
-import { EMIR_DURUM_ADLARI, OGE_TURU_ADLARI, SINIF_ADLARI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
+import { EMIR_DURUM_ADLARI, GEREKCEYLE_KAPANIS_IMZASI, OGE_TURU_ADLARI, SINIF_ADLARI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import { AsamaSeridi, DurumKutusu, Dugme, SayfaBasligi, Sekmeler, Simge, useBildirim, type Sekme } from '../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
@@ -25,7 +25,7 @@ import './emir-detay.css';
 export const DEGISIKLIKLER_YOLU = '/degisiklik-yonetimi/degisiklikler';
 export const talepYolu = (id: number) => `${DEGISIKLIKLER_YOLU}/talepler/${id}`;
 
-type Pencere = 'yayin' | 'geri' | 'kapat' | 'ecn-asma' | null;
+type Pencere = 'yayin' | 'geri' | 'kapat' | 'gerekceyle' | null;
 
 // Prototipin pEco ekranı: künye, aşama şeridi, sıradaki adım ve dört sekme.
 export function EmirDetay() {
@@ -86,7 +86,7 @@ function Emir({ emir }: { emir: EmirCevabi }) {
       {pencere === 'yayin' && <YayinPenceresi emir={emir} kapat={kapat} yayinlandi={() => { kapat(); sec('karar'); }} />}
       {pencere === 'geri' && <GeriGonderPenceresi emir={emir} kapat={kapat} />}
       {pencere === 'kapat' && <KapatPenceresi emir={emir} kapat={kapat} />}
-      {pencere === 'ecn-asma' && <KapatPenceresi emir={emir} kapat={kapat} ecnAsma />}
+      {pencere === 'gerekceyle' && <KapatPenceresi emir={emir} kapat={kapat} gerekceyle />}
     </div>
   );
 }
@@ -187,12 +187,14 @@ function Siradaki({ emir, sec, ac }: { emir: EmirCevabi; sec: (s: EmirSekmesi) =
         <SiradakiAdim tur={hazir ? 'sirada' : 'bekliyor'} baslik={hazir ? 'Sıradaki adım: değişiklik emrini kapatın' : 'Doğrulama sürüyor'}
           aciklama={hazir ? 'Bütün kapanış koşulları tamam.' : ecnEksik > 0
             ? <>{`Kapatılamaz: ${ecnEksik} bölüm değişikliği uyguladığını teyit etmedi. `}<Link className="dy-baglanti" to="?sekme=ecn" replace>Bölüm teyitlerine git</Link></>
+            : emir.gerekceyleKapanir
+            ? 'Kalan koşulun kanıtı artık oluşamaz; yönetici olarak gerekçeyle kapatabilirsiniz. Nedeni İlk parça ve kapanış sekmesinde yazar.'
             : bilinmeyenKosulVar(emir)
             ? 'Kanıtı bulunamayan koşul var; nedeni İlk parça ve kapanış sekmesinde yazar.'
             : 'Kapanış koşulları için İlk parça ve kapanış sekmesine bakın.'}>
           {yetki.var('degisiklik-yonetimi.kapat') && <Dugme tur="birincil" simge="check" disabled={!hazir} onClick={() => ac('kapat')}>Değişiklik emrini kapat</Dugme>}
-          {!hazir && emir.ecnAsilabilir && yetki.var('degisiklik-yonetimi.kapat') && (
-            <Dugme tur="ikincil" simge="alert" onClick={() => ac('ecn-asma')}>Gerekçeyle kapat</Dugme>
+          {!hazir && emir.gerekceyleKapanir && yetki.var('degisiklik-yonetimi.kapat') && (
+            <Dugme tur="ikincil" simge="alert" onClick={() => ac('gerekceyle')}>Gerekçeyle kapat</Dugme>
           )}
         </SiradakiAdim>
       );
@@ -201,8 +203,8 @@ function Siradaki({ emir, sec, ac }: { emir: EmirCevabi; sec: (s: EmirSekmesi) =
       const son = emir.gecmis.filter((g) => g.olay === 'kapandi').sort((a, b) => b.zaman.localeCompare(a.zaman))[0];
       const kim = son ? `${son.kisiAdi ?? 'Bilinmeyen kişi'}, ${tarihMetniZamandan(son.zaman)}. ` : '';
       return (
-        <SiradakiAdim tur="bitti" baslik="Değişiklik kapandı"
-          aciklama={`${kim}Hurda ${tutarMetni(emir.hurdaMaliyeti)}, yeniden işlem ${tutarMetni(emir.reworkMaliyeti)}.`} />
+        <SiradakiAdim tur="bitti" baslik={son?.imzaAnlami === GEREKCEYLE_KAPANIS_IMZASI ? 'Değişiklik gerekçeyle kapandı' : 'Değişiklik kapandı'}
+          aciklama={`${kim}${son?.imzaAnlami === GEREKCEYLE_KAPANIS_IMZASI ? 'Doğrulanmayan koşullar ve gerekçe Kayıt sekmesinde. ' : ''}Hurda ${tutarMetni(emir.hurdaMaliyeti)}, yeniden işlem ${tutarMetni(emir.reworkMaliyeti)}.`} />
       );
     }
   }

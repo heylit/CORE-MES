@@ -4,7 +4,7 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import {
-  ACILIYETLER, BELGE_SATIR_TURLERI, BELGE_UYUM_HALLERI, CEVAPLAR, DEGISIKLIK_SUZGECLERI, EMIR_DURUMLARI, ETKI_DEGERLERI, ETKI_NOTU_ILETISI, FAI_DURUMLARI, FAI_TURLERI, GECMIS_OLAYLARI, GOREV_ISLEMLERI, GOREV_KAPSAMLARI, HAT_ASAMALARI, IPLIK_HALLERI, IPLIK_KATMANLARI, KAPANIS_KOSULLARI, ECN_ADIMLARI, ECN_ASMA_GEREKCESI, ECN_BOLUMLERI, ECN_TEYIT_HALLERI,
+  ACILIYETLER, BELGE_SATIR_TURLERI, BELGE_UYUM_HALLERI, CEVAPLAR, DEGISIKLIK_SUZGECLERI, EMIR_DURUMLARI, ETKI_DEGERLERI, ETKI_NOTU_ILETISI, FAI_DURUMLARI, FAI_TURLERI, GECMIS_OLAYLARI, GOREV_ISLEMLERI, GOREV_KAPSAMLARI, HAT_ASAMALARI, IPLIK_HALLERI, IPLIK_KATMANLARI, KAPANIS_KOSULLARI, ECN_ADIMLARI, GEREKCEYLE_KAPANIS_ILETISI, ECN_BOLUMLERI, ECN_TEYIT_HALLERI,
   KARAR_HEDEFLERI, KARAR_KODLARI, KARAR_MODLARI, KILIT_KAYNAKLARI, KOSUL_HALLERI, LISTE_KAPSAMLARI, OGE_TURLERI, OLAY_ILGILILERI, OLAY_TURLERI, PARCA_HALLERI, SERI_DURUMLARI,
   HEDEF_DURUMLARI, SINIFLAR, STOK_HALLERI, TALEP_DURUMLARI, TASARIM_OTORITELERI, UYUM_HALLERI, YAYINI_IZLENEN_OGELER,
 } from './degisiklik-yonetimi-sabitleri.ts';
@@ -142,9 +142,9 @@ export const kararGovdesi = z.object({
   message: 'Sapma için müşteri veya iç onay referansını yazın.', path: ['sapmaReferansi'],
 });
 export const faiOnayGovdesi = z.object({ faiId: KIMLIK, aciklama, surum: surumSemasi }).strict();
-// ecnAsma: yalnız ECN teyidi eksikken yöneticinin kapatması (3832); açıklama gerekçedir, zorunludur.
-export const kapatGovdesi = z.object({ aciklama, ecnAsma: z.boolean().optional(), surum: surumSemasi }).strict()
-  .refine((g) => g.ecnAsma !== true || g.aciklama !== null, { message: ECN_ASMA_GEREKCESI, path: ['aciklama'] });
+// gerekceyle: ECN teyidi eksikken ya da kanıt artık oluşamazken yöneticinin kapatması (3832, 4944 a); açıklama gerekçedir, zorunludur.
+export const kapatGovdesi = z.object({ aciklama, gerekceyle: z.boolean().optional(), surum: surumSemasi }).strict()
+  .refine((g) => g.gerekceyle !== true || g.aciklama !== null, { message: GEREKCEYLE_KAPANIS_ILETISI, path: ['aciklama'] });
 // ECN teyidi (3832): bölüm önce okudum, sonra uyguladım der; yetki bölümün işlemidir. Sürüm istenmez: bölümler aynı anda teyit verir.
 export const ecnTeyitGovdesi = z.object({ bolum: z.enum(ECN_BOLUMLERI), adim: z.enum(ECN_ADIMLARI), aciklama }).strict();
 
@@ -278,8 +278,8 @@ export const emirCevabi = z.object({
   ecn: ecnCevabi.nullable(),
   // Yayında ECN'nin gideceği önerilen bölümler (öğelerden); yayında stok ve sipariş kararı çıkarsa depo ve satın alma eklenir.
   ecnOnerisi: z.array(z.enum(ECN_BOLUMLERI)),
-  // Okuyan kişi ECN engelini gerekçeyle aşabilir mi (yalnız yönetici, doğrulamada, kalan tek engel ECN iken; 3832).
-  ecnAsilabilir: z.boolean(),
+  // Okuyan kişi kalan engelleri gerekçeyle aşıp kapatabilir mi (yalnız yönetici, doğrulamada; DY-29).
+  gerekceyleKapanir: z.boolean(),
   // Maliyet sahibi modülden (stok, finans); bağlı değilse null.
   hurdaMaliyeti: ondalikMetinSemasi.nullable(),
   reworkMaliyeti: ondalikMetinSemasi.nullable(),

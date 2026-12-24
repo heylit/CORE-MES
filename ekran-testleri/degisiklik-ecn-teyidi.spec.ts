@@ -19,7 +19,7 @@ const EMIR = {
     { bolum: 'uretim', hal: 'bekliyor', okuyan: null, uygulayan: null, aciklama: null },
     { bolum: 'kalite', hal: 'okundu', okuyan: kisi('ORNEK Kalite', '2026-11-28T11:30:00Z'), uygulayan: null, aciklama: null },
   ] },
-  ecnOnerisi: ['uretim', 'kalite'], ecnAsilabilir: false, hurdaMaliyeti: null, reworkMaliyeti: null, koordinator: kisi('ORNEK Proses', '2026-11-20T09:00:00Z'), kapanis: null,
+  ecnOnerisi: ['uretim', 'kalite'], gerekceyleKapanir: false, hurdaMaliyeti: null, reworkMaliyeti: null, koordinator: kisi('ORNEK Proses', '2026-11-20T09:00:00Z'), kapanis: null,
   gecmis: [], surum: 9,
 };
 

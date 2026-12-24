@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ecnAsilabilirMi, kapatilabilirMi, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
+import { kapatilabilirMi, sinifGerekcesiGerekir, geriCekilebilirMi } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import {
-  kararinEmreEtkisi, benimGorevimMi, cevrimIsGunu, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, faiGereksinimi, gorevSuresi, ilkParcaTuru, isGunuFarki,
-  ecnBolumOnerisi, ecnTeyitHatasi, izinliKodlar, kapanisKarari, kapanisKosullari, kararBolumleri, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, seriUyumu, siparisKarariOner, stokKarariOner, talepAdimiUygunMu,
+  asilanKosullar, kararinEmreEtkisi, benimGorevimMi, cevrimIsGunu, emirAdimiUygunMu, emirGorevleri, emirHatti, emirIlerler, emirKarariOner, etkiAnaliziKur, faiGereksinimi, gorevSuresi, ilkParcaTuru, isGunuFarki,
+  ecnBolumOnerisi, ecnTeyitHatasi, gerekceyleKapanirMi, izinliKodlar, kapanisKarari, kapanisKosullari, kararBolumleri, kararIslemi, kendiTalebiMi, musteriOnayiIstenirMi, seriUyumu, siparisKarariOner, stokKarariOner, talepAdimiUygunMu,
   talepGerekmezMi, talepGorevi, talepHatti, topluUygulanirMi, yayinaGonderimEksigi, yeniParcaNoGerekirMi, eskiRevizyonuBul, etkiOzeti, yayiniIzlenirMi, ogeEksigi, yeniKonfigurasyon, rotaOgesiEksigi,
 } from './kurallar.ts';
 import type { EtkilenenEmir, EtkiVerisi, KalemTaslagi, Konfigurasyon } from './kurallar.ts';
@@ -222,21 +222,36 @@ describe('degisiklik-yonetimi kuralları', () => {
     assert.match(ecnTeyitHatasi('uyguladim', { okundu: true, uygulandi: true }) ?? '', /zaten/);
   });
 
-  test('DY-29: kalan tek engel ECN ise yalnız aşmayı isteyen yönetici kapatır; başka engel aşılmaz', () => {
-    const t = (kosul: string) => ({ kosul, durum: 'tamam' as const });
-    const ecnEksik = [t('kararlar'), t('fai'), { kosul: 'ecn', durum: 'eksik' as const }, t('uyumsuz_seri')];
-    const ecnYok = [t('kararlar'), { kosul: 'ecn', durum: 'bilinmiyor' as const }];
-    const faiEksik = [t('kararlar'), { kosul: 'fai', durum: 'eksik' as const }, { kosul: 'ecn', durum: 'eksik' as const }];
-    const seriBilinmiyor = [{ kosul: 'ecn', durum: 'eksik' as const }, { kosul: 'uyumsuz_seri', durum: 'bilinmiyor' as const }];
-    assert.equal(kapanisKarari([t('kararlar'), t('ecn')], { ecnAsma: false, yonetici: false }), 'kapanir');
-    assert.equal(kapanisKarari([t('kararlar'), t('ecn')], { ecnAsma: true, yonetici: false }), 'kapanir', 'engel yoksa aşma isteği zararsız');
-    assert.equal(kapanisKarari(ecnEksik, { ecnAsma: false, yonetici: true }), 'engel', 'yönetici de istemeden aşmaz');
-    assert.equal(kapanisKarari(ecnEksik, { ecnAsma: true, yonetici: false }), 'yetkisiz');
-    assert.equal(kapanisKarari(ecnEksik, { ecnAsma: true, yonetici: true }), 'asarak_kapanir');
-    assert.equal(kapanisKarari(ecnYok, { ecnAsma: true, yonetici: true }), 'asarak_kapanir', '3832 öncesi ECO');
-    assert.equal(kapanisKarari(faiEksik, { ecnAsma: true, yonetici: true }), 'engel');
-    assert.equal(kapanisKarari(seriBilinmiyor, { ecnAsma: true, yonetici: true }), 'engel');
-    assert.deepEqual([ecnAsilabilirMi(ecnEksik), ecnAsilabilirMi(faiEksik), ecnAsilabilirMi([t('ecn')])], [true, false, false]);
+  test('DY-29: kalan her engel ECN ya da oluşamayacak kanıtsa yalnız aşmayı isteyen yönetici kapatır; tamamlanabilecek koşul aşılmaz', () => {
+    const girdi = { kaynakBagli: true, bekleyenKarar: 0, bekleyenFai: 0, bekleyenEcn: 0, uyumsuzSeri: TAMAM, yeniRevizyonlaUretim: TAMAM };
+    const kur = (ek: Partial<Parameters<typeof kapanisKosullari>[0]> = {}) => kapanisKosullari({ ...girdi, ...ek });
+    const kilitli = { durum: 'eksik', ayrinti: 'x', asilabilir: true } as const;
+    const bilinmiyor = { durum: 'bilinmiyor', ayrinti: 'x', asilabilir: true } as const;
+    const beklenen = { durum: 'eksik', ayrinti: 'Yeni revizyonla biten operasyon yok.' } as const;
+    const [iste, isteme] = [{ gerekceyle: true, yonetici: true }, { gerekceyle: false, yonetici: true }];
+    assert.equal(kapanisKarari(kur(), { gerekceyle: false, yonetici: false }), 'kapanir');
+    assert.equal(kapanisKarari(kur(), { gerekceyle: true, yonetici: false }), 'kapanir', 'engel yoksa aşma isteği zararsız');
+    assert.equal(kapanisKarari(kur({ bekleyenEcn: 1 }), isteme), 'engel', 'yönetici de istemeden aşmaz');
+    assert.equal(kapanisKarari(kur({ bekleyenEcn: 1 }), { gerekceyle: true, yonetici: false }), 'yetkisiz');
+    const asilir = [kur({ bekleyenEcn: 1 }), kur({ bekleyenEcn: null }), kur({ uyumsuzSeri: kilitli }), kur({ uyumsuzSeri: bilinmiyor, yeniRevizyonlaUretim: bilinmiyor }), kur({ bekleyenEcn: 2, uyumsuzSeri: kilitli })];
+    assert.deepEqual(asilir.map((k) => kapanisKarari(k, iste)), asilir.map(() => 'asarak_kapanir'));
+    const asilmaz = [
+      kur({ bekleyenFai: 1, bekleyenEcn: 1 }), kur({ bekleyenKarar: 1, uyumsuzSeri: kilitli }), kur({ kaynakBagli: false }),
+      kur({ uyumsuzSeri: { durum: 'eksik', ayrinti: 'x', asilabilir: false } }), kur({ uyumsuzSeri: kilitli, yeniRevizyonlaUretim: beklenen }),
+    ];
+    assert.deepEqual(asilmaz.map((k) => kapanisKarari(k, iste)), asilmaz.map(() => 'engel'));
+    assert.equal(gerekceyleKapanirMi(kur()), false, 'engel yoksa gerekçeli kapanış önerilmez');
+  });
+
+  test('DY-29: aşılan koşullar kayda durumlarıyla geçer; özet geçmiş satırına sığar', () => {
+    const kosul = (ayrinti: string, kayit?: string) => ({ durum: 'eksik', ayrinti, asilabilir: true, ...(kayit === undefined ? {} : { kayit }) }) as const;
+    const g = { kaynakBagli: true, bekleyenKarar: 0, bekleyenFai: 0, bekleyenEcn: 1, yeniRevizyonlaUretim: TAMAM };
+    assert.deepEqual(asilanKosullar(kapanisKosullari({ ...g, uyumsuzSeri: kosul('Geçerliliğe uymayan seri var: UE-1. Kararı verilmiş.', 'Uymayan: UE-1, UE-2') })), {
+      ozet: 'Değişiklik emri kapandı; yönetici kararıyla aşıldı: bölüm teyidi (1 bölüm uygulamayı teyit etmedi), seri uygunluğu (Geçerliliğe uymayan seri var: UE-1)',
+      kayit: '1 bölüm uygulamayı teyit etmedi; Uymayan: UE-1, UE-2',
+    });
+    const uzun = asilanKosullar(kapanisKosullari({ ...g, uyumsuzSeri: kosul('U'.repeat(400)) }));
+    assert.deepEqual([uzun.ozet.length, uzun.ozet.endsWith('…'), uzun.kayit.includes('U'.repeat(400))], [300, true, true]);
   });
 
   test('DY-16: seri uyumu', () => {
