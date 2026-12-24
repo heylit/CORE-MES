@@ -127,3 +127,16 @@
 .tc-vr-mesai-kisiler { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
 .tc-vr-mesai-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-1); }
 .tc-vr-mesai-liste li { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
+/* 4931: geçmiş düzeltilirken ekran bugünkü düzenden ayrılsın. */
+.tc-vr-gecmis-kipi { border-color: var(--hold); }
+.tc-vr-degisenler { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding-inline-start: var(--b-4); font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-vr-duzeltmeler { display: flex; flex-direction: column; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-vr-duzeltmeler [data-iptal] { color: var(--muted); }
+.tc-vr-gecmis-kipi .tc-vr-satir { align-items: flex-end; }
+.tc-vr-gecmis-kipi .tc-vr-sec { min-height: var(--dokunma); }
+/* Kaydedilebilir değişiklik varken Kaydet uzun sayfada değiştirilen hücreyle birlikte görünür, toplu düzenleme çubuğu onun üstünde durur;
+   telefonda SabitEylem alt çubuğun üstünde tutar. */
+@media (min-width: 768px) {
+  .tc-vr-kaydet[data-degisti] { position: sticky; inset-block-end: var(--b-3); z-index: 1; }
+  .tc-vr-sayfa:has(> .tc-vr-kaydet[data-degisti]) .tc-vr-toplu { inset-block-end: calc(var(--b-6) * 2 + var(--b-1)); }
+}

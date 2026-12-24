@@ -4,8 +4,10 @@ import {
   fazlaMesaiParametresi, gunlukMesaiCevabi, gunlukMesaiSorgusu, haftaUygulaGovdesi, kisiParametresi, kisiVardiyasiGovdesi, kisiVardiyasiTopluGovdesi, matrisGovdesi, matrisKopyalaGovdesi, matrisTopluGovdesi, planliDurusCevabi,
   planliDurusGovdesi, planliDurusGuncelleGovdesi, planliDurusKaldirCevabi, planliDurusKaldirGovdesi, planliDurusListeCevabi, planliDurusListeSorgusu, planliDurusParametresi,
   takvimCevabi, takvimGunuGovdesi, vardiyaPersoneliCevabi, tarihParametresi, vardiyaGovdesi, vardiyaGuncelleGovdesi,
+  duzeltmeGeriAlGovdesi, duzeltmeGovdesi, duzeltmeListeCevabi, duzeltmeOzetiCevabi, duzeltmeOzetiGovdesi, duzeltmeParametresi, takvimSorgusu,
   vardiyaParametresi, departmanParametresi, departmanVardiyasiGovdesi, ofisMesaisiCevabi, vardiyaGunleriGovdesi, varsayilanVardiyaGovdesi,
 } from '#paylasilan/sozlesme/vardiya.ts';
+import * as duzeltme from './duzeltme.ts';
 import * as servis from './servis.ts';
 
 // Okuma oturumla açıktır: takvimi plan, rota Kaynaklar ekranı ve operatör ekranı okur; kişi takvimi izin taşır ve VR-27 ile süzülür. Yazmalar `vardiya.yaz`; geçmiş tarih servis içinde
@@ -14,7 +16,7 @@ import * as servis from './servis.ts';
 const TANIM = { biri: ['vardiya.yaz', 'vardiya.tanim-yaz'] } as const;
 
 export const uclar = [
-  uc({ yontem: 'GET', yol: '/vardiya-takvimi', yetki: 'oturum', sahiplik: 'yok', cevap: takvimCevabi, isle: ({ db }) => servis.takvim(db) }),
+  uc({ yontem: 'GET', yol: '/vardiya-takvimi', yetki: 'oturum', sahiplik: 'yok', sorgu: takvimSorgusu, cevap: takvimCevabi, isle: ({ db, sorgu }) => servis.takvim(db, sorgu.tarih) }),
   uc({
     yontem: 'GET', yol: '/calisma-takvimi', yetki: 'oturum', sahiplik: 'kendi', sorgu: calismaTakvimiSorgusu, cevap: calismaTakvimiCevabi,
     isle: async ({ db, kullanici, sorgu }) => ({
@@ -92,6 +94,24 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/vardiya-varsayilani/belirle', yetki: TANIM, govde: varsayilanVardiyaGovdesi, cevap: takvimCevabi,
     isle: ({ db, kullanici, govde }) => servis.varsayilanVardiyaBelirle(db, kullanici, govde.vardiyaId),
+  }),
+  // VR-35 (4931): geçmiş günün düzenini düzeltme. Hedefin kendi yazma yetkisi (VR-33) ve kapsamı serviste. Gerekçe ve yazan yalnız listededir;
+  // oturumla açık takvim onları taşımaz.
+  uc({
+    yontem: 'GET', yol: '/vardiya-duzeltmeleri', yetki: { biri: ['sayfa.vardiya', 'vardiya.yaz', 'vardiya.gecmis-yaz'] }, cevap: duzeltmeListeCevabi,
+    isle: ({ db, kullanici }) => duzeltme.duzeltmeListesi(db, kullanici),
+  }),
+  uc({
+    yontem: 'POST', yol: '/vardiya-duzeltmeleri/ozet', yetki: 'vardiya.gecmis-yaz', govde: duzeltmeOzetiGovdesi, cevap: duzeltmeOzetiCevabi,
+    isle: ({ db, kullanici, govde }) => duzeltme.duzeltmeOzeti(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/vardiya-duzeltmeleri', yetki: 'vardiya.gecmis-yaz', tekrarKorumali: true, govde: duzeltmeGovdesi, cevap: duzeltmeListeCevabi,
+    isle: ({ db, kullanici, govde }) => duzeltme.duzeltmeYaz(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/vardiya-duzeltmeleri/:id/geri-al', yetki: 'vardiya.gecmis-yaz', parametre: duzeltmeParametresi, govde: duzeltmeGeriAlGovdesi, cevap: duzeltmeListeCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => duzeltme.duzeltmeGeriAl(db, kullanici, parametre.id, govde.gerekce),
   }),
   // Planlı duruş (kart #519): okuma oturumla açık (takvim gibi); yazma `vardiya.durus-yaz`, kapsam ve kurallar serviste.
   uc({

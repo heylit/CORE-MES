@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { VardiyaPersoneliCevabi } from '#paylasilan/sozlesme/vardiya.ts';
+import type { TakvimCevabi, VardiyaPersoneliCevabi } from '#paylasilan/sozlesme/vardiya.ts';
 import { Dugme, DurumKutusu, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { DuzenKipi } from './GecmisDuzeltme.tsx';
+import { useVardiyaYaz, type Yazici } from './komut.ts';
 import { aramaUyar } from './secim.ts';
-import { usePersonel, useTakvim } from './veri.ts';
+import { usePersonel, useTakvim, useTanimYazabilir } from './veri.ts';
 import './vardiya.css';
 
 type PersonelSatiri = VardiyaPersoneliCevabi['personel'][number];
@@ -14,20 +16,26 @@ const HEPSI = '';
 const YOK = 'yok';
 const uyar = (suzgec: string, deger: number | null) => suzgec === HEPSI || (suzgec === YOK ? deger === null : deger === Number(suzgec));
 
-// Kişinin vardiyası İstasyonlar > Personel'de yazılır (1927 a: tek giriş yeri); burada yalnız okunur.
+// Kişinin bugünkü vardiyası İstasyonlar > Personel'de yazılır (1927 a: tek giriş yeri); burada okunur, yalnız geçmişi düzeltilir (4931).
 export function PersonelEkrani() {
   const takvim = useTakvim();
   const personel = usePersonel();
+  const yazabilir = useTanimYazabilir();
+  const y = useVardiyaYaz();
+  if (takvim.isPending || personel.isPending) return <DurumKutusu durum="yukleniyor" />;
+  if (takvim.isError || personel.isError) return <DurumKutusu durum="hata" yenile={() => { void takvim.refetch(); void personel.refetch(); }} />;
+  return <DuzenKipi t={takvim.data} y={y} yazabilir={yazabilir}>{(t, yazici) => <Personel t={t} liste={personel.data.personel} y={yazici} />}</DuzenKipi>;
+}
+
+function Personel({ t, liste: bugunku, y }: { t: TakvimCevabi; liste: readonly PersonelSatiri[]; y: Yazici }) {
   const istasyonlarVar = useOturum().data?.islemler.includes('sayfa.istasyonlar') ?? false;
   const [arama, aramaYaz] = useState('');
   const [merkez, merkezYaz] = useState(HEPSI);
   const [vardiya, vardiyaYaz] = useState(HEPSI);
   // Özetteki sayıya dokununca liste o hücrenin kişilerine süzülür (kişi birden çok iş merkezinde sayılabilir).
   const [kisiSuzgeci, kisiSuzgeciYaz] = useState<{ baslik: string; idler: ReadonlySet<number> } | null>(null);
-  if (takvim.isPending || personel.isPending) return <DurumKutusu durum="yukleniyor" />;
-  if (takvim.isError || personel.isError) return <DurumKutusu durum="hata" yenile={() => { void takvim.refetch(); void personel.refetch(); }} />;
-  const t = takvim.data;
-  const liste = personel.data.personel;
+  // Geçmiş düzeltilirken kişinin vardiyası seçilen günün düzenindendir; iş merkezi ve istasyon ataması bugünküdür.
+  const liste = y.taslak ? bugunku.map((p) => ({ ...p, vardiyaId: t.kisiVardiyalari.find((k) => k.kisiId === p.kisiId)?.vardiyaId ?? null })) : bugunku;
   const merkezAdi = (id: number | null) => { const m = t.isMerkezleri.find((x) => x.id === id); return m ? `${m.kod} ${m.ad}` : null; };
   const secenekler = t.vardiyalar.map((v) => ({ deger: String(v.id), baslik: `${v.ad} ${v.baslangic}–${v.bitis}` }));
   const vardiyaAdi = (id: number | null) => secenekler.find((s) => s.deger === String(id))?.baslik ?? 'Seçilmedi';
@@ -46,11 +54,17 @@ export function PersonelEkrani() {
       ),
     },
     { anahtar: 'merkez', baslik: 'İş merkezi', hucre: (p) => merkezAdi(p.isMerkeziId) },
-    { anahtar: 'vardiya', baslik: 'Vardiya', hucre: (p) => vardiyaAdi(p.vardiyaId) },
+    {
+      anahtar: 'vardiya', baslik: 'Vardiya', hucre: (p) => (y.taslak ? (
+        <Secim etiket={`${p.ad} vardiyası`} value={p.vardiyaId === null ? YOK : String(p.vardiyaId)} secenekler={[{ deger: YOK, baslik: 'Seçilmedi' }, ...secenekler]}
+          onChange={(e) => y.mutate({ yol: `/kisi-vardiyalari/${String(p.kisiId)}/belirle`, govde: { vardiyaId: e.target.value === YOK ? null : Number(e.target.value) } })} />
+      ) : vardiyaAdi(p.vardiyaId)),
+    },
   ];
   return (
     <div className="tc-vr-sayfa">
-      <section className="tc-vr-panel" aria-label="Vardiya başına personel">
+      {/* Özet kaydedilmemiş değişikliği saymaz; geçmiş düzeltilirken gösterilmez. */}
+      {!y.taslak && <section className="tc-vr-panel" aria-label="Vardiya başına personel">
         <h3>Vardiya başına personel</h3>
         <div className="tc-vr-matris-kap">
           <table className="tc-vr-matris">
@@ -82,7 +96,7 @@ export function PersonelEkrani() {
           </table>
         </div>
         <p className="tc-vr-ipucu">Kırmızı hücre: o vardiya iş merkezinde çalışıyor ama kimse yok. İstasyon, makine ve ekip ataması sayılır; vardiyası seçilmeyen kişi iş merkezinin bütün açık vardiyalarında sayılır. Sayıya dokununca aşağıdaki liste o kişilere süzülür.</p>
-      </section>
+      </section>}
       <section className="tc-vr-panel" aria-label="Personelin vardiyası">
         <h3>Personelin vardiyası</h3>
         <div className="tc-vr-satir tc-vr-suzgec">
@@ -96,10 +110,10 @@ export function PersonelEkrani() {
         </div>
         <Tablo etiket="Personel" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(p) => p.kisiId}
           bosMesaj={liste.length === 0 ? 'Atanmış personel yok' : 'Süzgece uyan personel yok'} />
-        <p className="tc-vr-ipucu">
+        {!y.taslak && <p className="tc-vr-ipucu">
           Kişinin iş merkezi en büyük yüzdeli istasyon atamasından, o yoksa makine ya da ekip atamasından gelir. Kişinin vardiyası ve ataması İstasyonlar
           sayfasında yazılır{istasyonlarVar ? <>: <Link to="/istasyonlar/personel">İstasyonlar &gt; Personel</Link></> : ''}.
-        </p>
+        </p>}
       </section>
     </div>
   );

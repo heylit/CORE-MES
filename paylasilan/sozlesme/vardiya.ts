@@ -105,6 +105,58 @@ export const departmanParametresi = z.object({ departmanNo: z.coerce.number<numb
 export const departmanVardiyasiGovdesi = z.object({ vardiyaId: kimlik.nullable() });
 export const varsayilanVardiyaGovdesi = z.object({ vardiyaId: kimlik.nullable() });
 
+// VR-35 (4931): geçmiş günlerin düzenini gerekçeyle düzeltme. Her satır tek hedeftir; matriste ve vardiya gününde hedef haftanın tek günüdür.
+const haftaGunu = z.number().int().min(1).max(7);
+export const duzeltmeSatiriSemasi = z.discriminatedUnion('tur', [
+  z.object({ tur: z.literal('vardiya'), hedefId: kimlik, deger: z.object({ baslangic: saat, bitis: saat, aktif: z.boolean(), molalar: z.array(mola).max(AZAMI_MOLA) }) }),
+  z.object({ tur: z.literal('matris'), hedefId: kimlik, gun: haftaGunu, deger: z.array(kimlik).max(50).refine((d) => new Set(d).size === d.length, 'Aynı vardiya iki kez seçilmiş.') }),
+  z.object({ tur: z.literal('vardiya-gunu'), hedefId: kimlik, gun: haftaGunu, deger: z.boolean() }),
+  z.object({ tur: z.literal('kisi'), hedefId: kimlik, deger: kimlik.nullable() }),
+  z.object({ tur: z.literal('departman'), hedefId: kimlik, deger: kimlik.nullable() }),
+  z.object({ tur: z.literal('varsayilan'), deger: kimlik.nullable() }),
+]);
+export type DuzeltmeSatiri = z.output<typeof duzeltmeSatiriSemasi>;
+export const duzeltmeHedefi = (s: DuzeltmeSatiri): string => [s.tur, 'hedefId' in s ? s.hedefId : '', 'gun' in s ? s.gun : ''].join(':');
+const gerekce = z.string().trim().min(1, 'Gerekçe zorunlu.').max(300);
+// sonGun null: "ilk günden beri ve bundan sonra"; geçmiş dünde biter, aynı komut bugünkü düzeni de yazar.
+const duzeltmeAlanlari = z.object({
+  ilkGun: tarihSemasi,
+  sonGun: tarihSemasi.nullable(),
+  satirlar: z.array(duzeltmeSatiriSemasi).min(1, 'Düzeltilecek kayıt seç.').max(1400)
+    .refine((l) => new Set(l.map(duzeltmeHedefi)).size === l.length, 'Aynı kayıt iki kez yazılmış.'),
+  // Bugünkü vardiya saati de değişecekse okunan sürümler (vardiya kimliği -> sürüm): arada başkası yazdıysa 409.
+  vardiyaSurumleri: z.record(z.string().regex(/^[1-9]\d*$/), surumSemasi).optional(),
+});
+export const duzeltmeOzetiGovdesi = duzeltmeAlanlari;
+export const duzeltmeGovdesi = duzeltmeAlanlari.extend({ gerekce });
+export const duzeltmeGeriAlGovdesi = z.object({ gerekce });
+export const duzeltmeParametresi = z.object({ id: z.coerce.number<number>().pipe(kimlik) });
+export const duzeltmeOzetiCevabi = z.object({
+  sonGun: tarihSemasi,
+  gunSayisi: z.number().int(),
+  // Bordrosu kesinleşmiş aylar (YYYY-AA): bordro değişmez.
+  kesinlesmisAylar: z.array(z.string()),
+  // Düzeltilen saatle örtüşecek kayıtlı fazla mesailer.
+  fazlaMesaiSayisi: z.number().int(),
+  // Aynı kaydı aynı günlerde daha önce düzelten işlemler; yenisi onların üstüne geçer.
+  oncekiDuzeltmeSayisi: z.number().int(),
+});
+export const duzeltmeListeCevabi = z.object({
+  duzeltmeler: z.array(z.object({
+    id: kimlik, ilkGun: tarihSemasi, sonGun: tarihSemasi, bundanSonra: z.boolean(), gerekce: z.string(), yazan: z.string().nullable(), yazildi: zamanSemasi,
+    // Silinmiş hedefin adı null.
+    satirlar: z.array(z.object({ satir: duzeltmeSatiriSemasi, hedefAd: z.string().nullable() })),
+    iptal: z.object({ gerekce: z.string(), yazan: z.string().nullable(), yazildi: zamanSemasi }).nullable(),
+    geriAlinabilir: z.boolean(),
+  })),
+});
+export type DuzeltmeGovdesi = z.output<typeof duzeltmeGovdesi>;
+export type DuzeltmeOzetiGovdesi = z.output<typeof duzeltmeOzetiGovdesi>;
+export type DuzeltmeOzeti = z.output<typeof duzeltmeOzetiCevabi>;
+export type DuzeltmeListesi = z.output<typeof duzeltmeListeCevabi>;
+// Takvim, verilen günde geçerli olan düzenle; verilmezse bugünkü.
+export const takvimSorgusu = z.object({ tarih: tarihSemasi.optional() });
+
 // Vardiya başına personel: istasyon ataması olan kişiler, iş merkezleri (en büyük yüzdeli atama) ve vardiyalarıyla; ada göre.
 export const vardiyaPersoneliCevabi = z.object({
   personel: z.array(z.object({

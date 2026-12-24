@@ -11,6 +11,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { anMetni, haftaGunuAdi, saat, tarihEkle, tarihMetni, yerelGun } from './gosterim.ts';
 import { useVardiyaYaz } from './komut.ts';
 import { TarihGirdisi } from './ZamanAlani.tsx';
+import { DuzenKipi } from './GecmisDuzeltme.tsx';
 import { VardiyaDuzeni } from './VardiyaDuzeni.tsx';
 import { usePersonel, useIkAcabilir, useTakvim, useTanimYazabilir, useYazabilir } from './veri.ts';
 import './vardiya.css';
@@ -41,7 +42,9 @@ export function VardiyaEkrani() {
       {yazabilir && ikte && !matrisYazabilir && (
         <p className="tc-vr-ipucu">Haftalık vardiya düzenini vardiya yazma yetkisi olanlar Vardiya ekranında değiştirir; burada vardiya saatleri, kapalı günler ve ofis mesaisi yazılır.</p>
       )}
-      <VardiyaDuzeni t={takvim.data} yaz={yazabilir && yazilir} matrisYaz={matrisYazabilir && yazilir} ofis={ikte} y={y} />
+      <DuzenKipi t={takvim.data} y={y} yazabilir={yazabilir && yazilir}>
+        {(t, yazici) => <VardiyaDuzeni t={t} yaz={yazabilir && yazilir} matrisYaz={matrisYazabilir && yazilir} ofis={ikte} y={yazici} />}
+      </DuzenKipi>
     </>
   );
 }
