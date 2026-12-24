@@ -34,11 +34,16 @@ export default kural({
         SELECT f.ana_id, sum(y.miktar / p.miktar) AS adet FROM ayak y JOIN stok_konum k ON k.id = y.konum_id AND k.tur IN ('fason', 'yolda')
           JOIN aile f ON f.emir_id = y.uretim_emri_id JOIN parca_basi p ON p.ana_id = f.ana_id AND p.malzeme_no = y.malzeme_id GROUP BY 1
       ),
-      gidis AS (
+      gidis_kaydi AS (
         SELECT f.id, f.zaman, a.ana_id, i.uretim_emri_id, f.adet + COALESCE((SELECT sum(t.adet) FROM uretim_emirleri_fason_hareketi t WHERE t.ters_hareket_id = f.id), 0) AS adet,
           (SELECT max(o.op_no) FROM uretim_emirleri_is_emri o JOIN aile x ON x.emir_id = o.uretim_emri_id WHERE x.ana_id = a.ana_id AND o.tur = 'rota' AND o.op_no < i.op_no) AS onceki_op
         FROM uretim_emirleri_fason_hareketi f JOIN uretim_emirleri_is_emri i ON i.id = f.is_emri_id JOIN aile a ON a.emir_id = i.uretim_emri_id
         WHERE f.yon = 'gidis' AND f.ters_hareket_id IS NULL
+      ),
+      -- an: taşımanın saati. Taşıma işlemin başıyla, gidiş kaydı biraz sonraki saatle yazılır; gidişin kendi taşıdığı parça gidişten önce yerindeydi.
+      gidis AS (
+        SELECT g.*, LEAST(g.zaman, (SELECT min(h.zaman) FROM stok_hareketi h WHERE h.uretim_emri_id = g.uretim_emri_id AND h.aciklama LIKE '%· gidis ' || g.id)) AS an
+        FROM gidis_kaydi g
       ),
       giden_statu AS (
         SELECT DISTINCT g.id, s.id AS statu_id FROM gidis g JOIN aile x ON x.ana_id = g.ana_id JOIN uretim_emirleri_is_emri o ON o.uretim_emri_id = x.emir_id AND o.op_no = g.onceki_op
@@ -47,20 +52,20 @@ export default kural({
       -- Gidişten önce ailenin elinde: önceki operasyonun statüsündeki parça, statüsü yoksa ailenin ürettiği kart.
       yerinde AS (
         SELECT g.id, y.malzeme_id, y.uretim_emri_id, y.statu_id, sum(y.miktar) AS miktar
-        FROM gidis g JOIN aile f ON f.ana_id = g.ana_id JOIN ayak y ON y.uretim_emri_id = f.emir_id JOIN stok_hareketi h ON h.id = y.hareket_id AND h.zaman < g.zaman
+        FROM gidis g JOIN aile f ON f.ana_id = g.ana_id JOIN ayak y ON y.uretim_emri_id = f.emir_id JOIN stok_hareketi h ON h.id = y.hareket_id AND h.zaman < g.an
           JOIN stok_konum k ON k.id = y.konum_id AND k.tur NOT IN ('fason', 'yolda')
         WHERE y.kalite IN ('serbest', 'sartli') AND (y.statu_id IN (SELECT s.statu_id FROM giden_statu s WHERE s.id = g.id)
           OR (y.statu_id IS NULL AND EXISTS (SELECT FROM stok_hareketi u JOIN aile z ON z.emir_id = u.uretim_emri_id WHERE z.ana_id = g.ana_id AND u.malzeme_id = y.malzeme_id AND u.giris_kaynagi = 'uretim')))
         GROUP BY 1, 2, 3, 4
       ),
       ayrilmis AS (
-        SELECT g.id, t.malzeme_id, t.miktar FROM gidis g JOIN stok_teslim t ON t.gonderim < g.zaman AND (t.kapanis IS NULL OR t.kapanis >= g.zaman) JOIN aile f ON f.emir_id = t.uretim_emri_id AND f.ana_id = g.ana_id
+        SELECT g.id, t.malzeme_id, t.miktar FROM gidis g JOIN stok_teslim t ON t.gonderim < g.an AND (t.kapanis IS NULL OR t.kapanis >= g.an) JOIN aile f ON f.emir_id = t.uretim_emri_id AND f.ana_id = g.ana_id
         WHERE t.statu_id IN (SELECT s.statu_id FROM giden_statu s WHERE s.id = g.id)
         UNION ALL
         SELECT p.id, p.malzeme_id, greatest(0, p.miktar + COALESCE((SELECT sum(y.miktar) FROM yerinde y
           WHERE y.id = p.id AND y.uretim_emri_id = p.uretim_emri_id AND y.malzeme_id = p.malzeme_id AND y.statu_id = p.statu_id), 0))
         FROM (SELECT g.id, r.malzeme_id, r.statu_id, r.uretim_emri_id, sum(CASE r.tur WHEN 'ayir' THEN r.miktar ELSE -r.miktar END) AS miktar
-          FROM gidis g JOIN aile f ON f.ana_id = g.ana_id AND f.emir_id NOT IN (g.ana_id, g.uretim_emri_id) JOIN stok_rezerve_kaydi r ON r.uretim_emri_id = f.emir_id AND r.zaman < g.zaman
+          FROM gidis g JOIN aile f ON f.ana_id = g.ana_id AND f.emir_id NOT IN (g.ana_id, g.uretim_emri_id) JOIN stok_rezerve_kaydi r ON r.uretim_emri_id = f.emir_id AND r.zaman < g.an
           WHERE r.statu_id IN (SELECT s.statu_id FROM giden_statu s WHERE s.id = g.id) GROUP BY 1, 2, 3, 4) p
       ),
       parcasiz AS (
