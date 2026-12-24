@@ -1,9 +1,13 @@
-import type { KmGruplarGovdesi, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import type { KmGruplarGovdesi, KmNumunePlani, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 
 // 3693: grup planı ekranda taslak olarak düzenlenir, Kaydet'le resim başına bütün yazılır. Taslak yerel anahtarla izlenir (yeni grubun kimliği yoktur).
 export interface GrupTaslagi { anahtar: string; id: number | null; ad: string; balonlar: number[]; operasyonlar: number[] }
 export interface RotaOperasyonu { operasyonId: number; opNo: number; ad?: string | undefined }
 export const operasyonMetni = (o: Pick<RotaOperasyonu, 'opNo' | 'ad'>): string => (o.ad ? `Op ${String(o.opNo)} · ${o.ad}` : `Op ${String(o.opNo)}`);
+
+// Operasyonun numune planı: kimlikle; kimliği bilinmeyen eski planı sunucu bağsızlar listesinde ayrı gönderir.
+export const opunPlani = (planlar: readonly KmNumunePlani[], op: Pick<RotaOperasyonu, 'operasyonId' | 'opNo'>): KmNumunePlani | undefined =>
+  planlar.find((p) => (p.operasyonId === undefined ? p.opNo === op.opNo : p.operasyonId === op.operasyonId));
 
 // Resimde balonun yanında yazan kısa kod: grubun sırası (A, B, ... Z, AA); ad uzun olabilir, kod hep kısadır.
 export function grupKodu(sira: number): string {

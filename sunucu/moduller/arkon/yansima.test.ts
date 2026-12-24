@@ -19,7 +19,7 @@ import { baslatmaDenetle, emirBaslat, emirDevam, hataliKarariVer, kararSayaclari
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from '../plan/disari.ts';
 import { isler } from './isler.ts';
-import { belgeSil, belgeYaz, belgeler, isEmirleriPaketIletisiGonder } from './servis.ts';
+import { belgeSil, belgeYaz, belgeler, ilkParcaIsteyenler, isEmirleriPaketIletisiGonder } from './servis.ts';
 import { ALET_ONEKI, BITMIS_BITIR, KARTSIZ_GEREKCE_ALANI, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI, GIZLI_YANSIMA_TURLERI, gizliYansimaTuru, ISTEK_KILIT_BUTCESI_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, SAYIM_BEKLIYOR_UYARISI, SAYIM_ERTELEME, TEK_MAKINE, ZATEN_CALISIYOR, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI } from './kurallar.ts';
 import { BEKLEYEN_EMIRLER_SQL, BEKLEYEN_YANSIMALAR_SQL, KAYITLAR_SQL, PARCA_SAGLAMI_SQL, YANSIMA_SAYIM_SQL, bekleyenlereNedenYaz, yansimaSayimParametreleri } from './sorgular.ts';
 
@@ -5019,6 +5019,40 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal(lot?.govde['karar'], 'Kabul');
     const majör = (lot?.govde['plan'] as Record<string, { n: number; ac: number; re: number; aql: string }>)['Majör'];
     assert.deepEqual([majör?.n, majör?.ac, majör?.re, majör?.aql], [8, 1, 2, '6.5']);
+  });
+
+  // 4999: açık emir eski OP numarasını korur. Rota yeniden dizilmiş gibi iki adımın operasyonu değiş tokuş edilir: OP 20 adımı planın operasyonudur.
+  test('4999: rota yeniden dizilince açık emrin ilk parça gereği, numune planı, lot planı ve lot kararı adımın operasyonundan; numarası tutan adım planı almaz', async () => {
+    const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
+    const [ie1, ie2] = (await isEmriIdleri(r.emirId)) as [number, number];
+    const kurallar = [{ kimlik: 'a', ne: 'ilk', kim: ['kalite'], balonlar: 'hepsi', kapi: true }, { kimlik: 'q', ne: 'aql', kim: ['kalite'], balonlar: 'hepsi', aql: { seviye: 'II', kr: '%100', mj: '6.5', mn: '6.5' } }];
+    await ortam!.sahip.sorgu('INSERT INTO kalite_merkezi_numune_plani (malzeme_no, op_no, kurallar, guncelleyen_id) VALUES ($1, 10, $2::jsonb, $3)', [r.kart, JSON.stringify(kurallar), yoneticiId]);
+    const plan = (await ortam!.sahip.tek<{ surum: number }>('SELECT surum FROM kalite_merkezi_numune_plani WHERE malzeme_no = $1', [r.kart]))!;
+    const kimlikler = (await ortam!.sahip.sorgu<{ id: number }>('SELECT id FROM rota_op_numarasi WHERE malzeme_id = $1 AND op_no IN (10, 20) ORDER BY op_no', [r.kart])).map((x) => x.id);
+    assert.equal(kimlikler.length, 2);
+    await ortam!.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET operasyon_id = CASE id WHEN $1 THEN $3::int ELSE $4::int END WHERE id IN ($1, $2)', [ie1, ie2, kimlikler[1], kimlikler[0]]);
+
+    const isler4999 = [ie1, ie2].map((id, i) => ({ id, malzemeNo: r.kart, opNo: (i + 1) * 10, kaynakRotaRevizyonId: null, istasyonTipi: 'talasli' as const }));
+    assert.deepEqual([...await vt().tx((db) => ilkParcaIsteyenler(db, isler4999))], [ie2], 'üretim panosu');
+    const numune = { kmNumune: { surum: plan.surum }, samp: [{ id: 'a', when: 'first', who: ['q'], items: 'all', gate: true }] };
+    const taslak = async (ie: number) => (await paketler()).get(ieKimligi(ie))!.govde;
+    const yayin = { status: 'published', steps: [{ id: 's1' }], plan: [{ id: 1 }] };
+    const t2 = await taslak(ie2);
+    assert.deepEqual(t2['rules'], { q: { firstPiece: true } });
+    assert.equal((await paketYaz(ieKimligi(ie1), null, { ...await taslak(ie1), ...yayin, ...numune })).durum, 403, 'plan bu adımın operasyonunun değil');
+    const y2 = await paketYaz(ieKimligi(ie2), null, { ...t2, ...yayin, ...numune });
+    assert.equal(y2.durum, 200, JSON.stringify(y2.govde));
+
+    await ortam!.sahip.sorgu("UPDATE istasyon SET tip = 'kalite' WHERE id = $1", [r.ikinciId]);
+    const gkk = (await ortam!.sahip.tek<{ id: number }>("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'GKK'"))!.id;
+    await ortam!.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET operasyon_tipi_id = $2 WHERE id = ANY($1::int[])', [[ie1, ie2], gkk]);
+    const n = async (ie: number) => ((await taslak(ie))['tmi'] as { aql: { n: number } }).aql.n;
+    assert.deepEqual([await n(ie1), await n(ie2)], [13, 8], 'lot planı: genel ayar, planın kuralı');
+    const kimlik = ieKimligi(ie2);
+    const c = await istek(yonetici, 'POST', `/arkon/belgeler/results/${kimlik}/yaz`, {
+      taban: 0, govde: { id: kimlik, meas: {}, pins: [], lotKarari: { karar: 'kabul', bulunan: { Kritik: 0, Majör: 1, Minör: 0 }, at: 1 } }, kaynak: 'lk',
+    });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
   });
 
   // 4367 D5: opun kuralı yoksa emrin müşterisinin AQL'i (Kalite Merkezi Ayarlar listesi) terminalin lot planını ve lot kararını belirler.

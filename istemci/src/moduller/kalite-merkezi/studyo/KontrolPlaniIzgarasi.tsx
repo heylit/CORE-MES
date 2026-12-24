@@ -5,7 +5,7 @@ import { KONTROL_SIKLIKLARI, OLCU_ALETLERI } from '../../../ortak/cizim/kurallar
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import { TopluDoldur } from './TopluDoldur.tsx';
 import {
-  BIRIMLER, KARAKTERISTIK_TIPLERI, SINIF_SIKLIK_ONERISI, balonHatalari, kontrolTaslagiKur, prosesHatalari, prosesTaslagi, prosesZincirleri, siklikOnerileri,
+  BIRIMLER, KARAKTERISTIK_TIPLERI, SINIF_SIKLIK_ONERISI, balonHatalari, kontrolTaslagiKur, operasyonDegeri, prosesHatalari, prosesOperasyonMetni, prosesTaslagi, prosesZincirleri, siklikOnerileri,
   aralikSec, topluYaz, yapistirilanBalon, yapistirmaHatalari, yapistirmayiUygula, type YapistirilanBalon, type YapistirmaAlani, type BalonAlani, type BalonTaslagi, type KontrolSatiri, type KontrolTaslagi, type ProsesTaslagi,
 } from './kontrol-plani.ts';
 
@@ -54,7 +54,7 @@ function balonOku(s: BalonSatiri, sutun: string): string {
   return s.t[sutun as BalonAlani];
 }
 
-const PROSES_ALANLARI = ['opNo', 'karakteristik', 'zincirNo', 'spesifikasyon', 'olcum', 'numune', 'siklik', 'tepki'] as const;
+const PROSES_ALANLARI = ['operasyon', 'karakteristik', 'zincirNo', 'spesifikasyon', 'olcum', 'numune', 'siklik', 'tepki'] as const;
 const prosesOku = (p: ProsesTaslagi, sutun: string): string => p[sutun as (typeof PROSES_ALANLARI)[number]];
 
 export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, taslakYaz, yaziyor }: {
@@ -125,8 +125,13 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
     ...[...new Set(taslak.proses.map((p) => p.zincirNo))].filter((z) => z !== '' && !zincirler.some((x) => String(x.zincirNo) === z))
       .map((z) => ({ deger: z, baslik: `Z${z} · PFMEA'da yok` })),
   ];
+  // Operasyonu bilinmeyen ya da rotadan kalkan satır kendi seçeneğiyle durur; kişi doğru operasyonu seçince bağlanır.
+  const bagsizlar = new Map((resim.prosesKarakteristikleri ?? []).flatMap((p) => { const m = prosesOperasyonMetni(p, rota); return m.bagli ? [] : [[operasyonDegeri(p), m.metin] as const]; }));
   const prosesSutunlari: DuzenSutunu[] = [
-    { anahtar: 'opNo', baslik: 'Operasyon', tur: 'secim', secenekler: rota.map((o) => ({ deger: String(o.opNo), baslik: operasyonMetni(o) })) },
+    {
+      anahtar: 'operasyon', baslik: 'Operasyon', tur: 'secim',
+      secenekler: [...rota.map((o) => ({ deger: String(o.operasyonId), baslik: operasyonMetni(o) })), ...[...bagsizlar].map(([deger, baslik]) => ({ deger, baslik }))],
+    },
     { anahtar: 'karakteristik', baslik: 'Karakteristik' },
     ...(zincirSecenekleri.length > 0 ? [{ anahtar: 'zincirNo', baslik: 'PFMEA zinciri', tur: 'secim' as const, secenekler: zincirSecenekleri }] : []),
     { anahtar: 'spesifikasyon', baslik: 'Spesifikasyon' },
@@ -146,7 +151,8 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
           // Zincir seçilince boş ad ve operasyon zincirin nedeninden ve operasyonundan dolar; yazılmış değer ezilmez.
           const z = alan === 'zincirNo' ? zincirler.find((x) => String(x.zincirNo) === v) : undefined;
           if (z && yeni.karakteristik.trim() === '' && z.neden) yeni.karakteristik = z.neden.slice(0, 120);
-          if (z?.opNo != null && rota.some((o) => o.opNo === z.opNo)) yeni.opNo = String(z.opNo);
+          const zincirOpu = z?.opNo == null ? undefined : rota.find((o) => o.opNo === z.opNo);
+          if (zincirOpu) yeni.operasyon = String(zincirOpu.operasyonId);
           return yeni;
         }),
       };
@@ -163,13 +169,13 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
   }, [acilacak, taslak.proses, prosesDuzeni]);
   const prosesEkle = () => {
     const anahtar = Math.max(0, ...taslak.proses.map((p) => p.anahtar)) + 1;
-    taslakYaz((t) => (t === null ? t : { ...t, proses: [...t.proses, prosesTaslagi({ opNo: rota[0]?.opNo }, anahtar)] }));
+    taslakYaz((t) => (t === null ? t : { ...t, proses: [...t.proses, prosesTaslagi({ operasyonId: rota[0]?.operasyonId, kayitliOpNo: rota[0]?.opNo }, anahtar)] }));
     acilacakYaz(String(anahtar));
   };
   const prosesTablosu: Sutun<ProsesTaslagi>[] = [
     ...prosesSutunlari.map((x): Sutun<ProsesTaslagi> => ({
-      anahtar: x.anahtar, baslik: x.baslik, csv: false, sabit: x.anahtar === 'opNo' ? 'sol' : undefined, kartTamSatir: x.tur === 'uzun' ? true : undefined,
-      kartta: x.anahtar === 'opNo' ? undefined : true,
+      anahtar: x.anahtar, baslik: x.baslik, csv: false, sabit: x.anahtar === 'operasyon' ? 'sol' : undefined, kartTamSatir: x.tur === 'uzun' ? true : undefined,
+      kartta: x.anahtar === 'operasyon' ? undefined : true,
       hucre: (p) => prosesDuzeni.hucre(p, x, { hata: prosesHatalari(p)[x.anahtar as keyof ProsesTaslagi], degisti: prosesDegisen.get(String(p.anahtar))?.has(x.anahtar) ?? false }),
     })),
     {

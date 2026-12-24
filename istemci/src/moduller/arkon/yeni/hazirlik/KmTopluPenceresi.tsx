@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { paketOperasyonu } from '#paylasilan/km-operasyon.ts';
 import type { KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
@@ -76,7 +77,7 @@ function Icerik({ hedefler, kapat, uygula }: { hedefler: readonly Pkg[]; kapat: 
             {dolacak.length ? (
               <section className="tc-ay2-toplu-grup" aria-label="Doldurulacak">
                 <h3 data-ton="run"><Simge ad="check" boyut="k" />Doldurulacak<b>{dolacak.length}</b></h3>
-                <ul>{dolacak.map(({ hedef, resim }) => <li key={hedef.id}>{kmPaketAdi(hedef)} ← {resim!.ad}{resim!.revizyon ? ` Rev ${resim!.revizyon}` : ''} ({String(kmOpBalonlari(resim!, typeof hedef.tmi?.opNo === 'number' ? hedef.tmi.opNo : null).balonlar.length)} balon)</li>)}</ul>
+                <ul>{dolacak.map(({ hedef, resim }) => <li key={hedef.id}>{kmPaketAdi(hedef)} ← {resim!.ad}{resim!.revizyon ? ` Rev ${resim!.revizyon}` : ''} ({String(kmOpBalonlari(resim!, paketOperasyonu(hedef.tmi)).balonlar.length)} balon)</li>)}</ul>
               </section>
             ) : null}
             {atlanan.length ? (

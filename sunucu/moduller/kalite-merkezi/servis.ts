@@ -38,7 +38,7 @@ import {
 } from './kurallar.ts';
 import { TEDARIKCI_FIRMA_ALANI, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi } from './kurallar.ts';
 import { HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
-import { aqlKurallari, gosterilenRevizyonlar, numuneKarari } from './studyo.ts';
+import { aqlKurallari, gosterilenRevizyonlar, isEmriAqlKurallari, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
 import { iadeKararMetni, iadeKararOzeti, iadeKarariDurumu } from './iade-karari-kurallar.ts';
@@ -1042,17 +1042,18 @@ export async function kararBekleyenNcrler(db: Db): Promise<{ kimlik: string; no:
 
 // 4367 D5: adımın geçerli AQL kuralı: opun kuralı (Kalite Merkezi numune planı), yoksa emrin müşterisinin kuralı (Ayarlar'daki
 // müşteri AQL listesi). Müşteri emrin sipariş satırındandır; satırı verilmeyen emirde (ya da satırsız bölünmüş kolda üst emrinkinden)
-// okunur. Liste boşsa emir ve sipariş okunmaz. Kuralı olmayan adım haritada yoktur (genel ayar çağıranın). Yetki denetlemez.
+// okunur. `isEmriId` verilen adımın kuralı iş emrinin operasyonundan bulunur (emir eski OP numarasını korur). Liste boşsa emir ve sipariş okunmaz. Kuralı olmayan adım haritada yoktur (genel ayar çağıranın). Yetki denetlemez.
 export type AqlKaynagi = 'op' | 'musteri';
 export interface EtkinAqlKurali { ayar: MuayeneAqlAyari; kaynak: AqlKaynagi }
 export async function etkinAqlKurallari(
-  db: Db, adimlar: readonly { anahtar: string; malzemeNo: number; opNo: number; uretimEmriId?: number | null | undefined; siparisSatiriId?: number | null | undefined }[],
+  db: Db, adimlar: readonly { anahtar: string; malzemeNo: number; opNo: number; isEmriId?: number | undefined; uretimEmriId?: number | null | undefined; siparisSatiriId?: number | null | undefined }[],
 ): Promise<Map<string, EtkinAqlKurali>> {
   const sonuc = new Map<string, EtkinAqlKurali>();
   if (adimlar.length === 0) return sonuc;
-  const kurallar = await aqlKurallari(db, adimlar.map((a) => a.malzemeNo));
+  const isEmriKurallari = await isEmriAqlKurallari(db, adimlar.flatMap((a) => (a.isEmriId === undefined ? [] : [{ ...a, isEmriId: a.isEmriId }])));
+  const kurallar = await aqlKurallari(db, adimlar.flatMap((a) => (a.isEmriId === undefined ? [a.malzemeNo] : [])));
   const kalan = adimlar.filter((a) => {
-    const ayar = kurallar.get(a.malzemeNo)?.get(a.opNo);
+    const ayar = a.isEmriId === undefined ? kurallar.get(a.malzemeNo)?.get(a.opNo) : isEmriKurallari.get(a.isEmriId);
     if (ayar !== undefined) sonuc.set(a.anahtar, { ayar, kaynak: 'op' });
     return ayar === undefined && (a.siparisSatiriId != null || a.uretimEmriId != null);
   });
@@ -1088,7 +1089,7 @@ export async function etkinAqlKurallari(
 // çağıran tek seferde alır): verilirse yeniden okunmaz. Yetki denetlemez.
 export type MuayenePlaniSonucu = { plan: MuayenePlani } | { durduruldu: true } | { gecersiz: true };
 export async function muayenePlaniOner(db: Db, g: {
-  parcaNo: string; N: number; ayar: MuayeneAqlAyari | null; op?: { malzemeNo: number; opNo: number }; uretimEmriId?: number; aqlKurali?: MuayeneAqlAyari | null;
+  parcaNo: string; N: number; ayar: MuayeneAqlAyari | null; op?: { malzemeNo: number; opNo: number; isEmriId?: number }; uretimEmriId?: number; aqlKurali?: MuayeneAqlAyari | null;
   yenidenSunum?: true;
 }): Promise<MuayenePlaniSonucu> {
   const kural = g.ayar !== null ? null
@@ -1112,7 +1113,7 @@ export async function muayenePlaniOner(db: Db, g: {
 // 4376 a: basamaklar adımın paylarının (bölünmüş adım) numunesidir: plan her payı terminal gibi kendi adediyle lot sayar.
 export interface NumuneAdedi { n: number; N: number; siddet: AqlSiddeti | typeof AQL_DURDURULDU; ayar: MuayeneAqlAyari; kaynak: AqlKaynagi; basamaklar: NumuneBasamagi[] }
 export async function numuneAdetleri(
-  db: Db, adimlar: readonly { anahtar: string; malzemeNo: number; opNo: number; parcaNo: string; N: number; uretimEmriId?: number | null | undefined; siparisSatiriId?: number | null | undefined }[],
+  db: Db, adimlar: readonly { anahtar: string; malzemeNo: number; opNo: number; isEmriId?: number | undefined; parcaNo: string; N: number; uretimEmriId?: number | null | undefined; siparisSatiriId?: number | null | undefined }[],
 ): Promise<Map<string, NumuneAdedi>> {
   const sonuc = new Map<string, NumuneAdedi>();
   const kurallar = await etkinAqlKurallari(db, adimlar);

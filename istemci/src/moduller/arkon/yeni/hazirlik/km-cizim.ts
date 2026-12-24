@@ -1,4 +1,5 @@
-import type { KmNumunePlani, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { ayniOperasyon, paketinNumunePlani, paketOperasyonu, type PaketOperasyonu } from '#paylasilan/km-operasyon.ts';
+import type { KmNumunePlani, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { cizimBalonu } from '../../../kalite-merkezi/disari.ts';
 import type { NumuneKurali, NumuneZamani, Olcen, Pkg, PlanItem } from './tipler.ts';
 
@@ -19,22 +20,22 @@ export function kmBagi(p: Readonly<Record<string, unknown>>): KmBagi | null {
 export const kmSahibi = (p: Pick<Pkg, 'malzemeNo'>): boolean => typeof p.malzemeNo === 'number';
 
 // Operasyona (adıma) Kalite Merkezi'nde balon grubu bağlıysa yalnız o grubun balonları gelir; bağlı grup yoksa resmin bütün balonları (3693).
-// Eşleşme rotanın güncel operasyon numarasıyladır (paketteki tmi.opNo).
-export function kmOpBalonlari(r: Pick<KmResim, 'balonlar'> & { gruplar?: KmResim['gruplar'] }, opNo: number | null): { balonlar: KmResim['balonlar']; grup: string | null } {
-  const atanan = opNo === null ? [] : (r.gruplar ?? []).filter((g) => g.operasyonlar.some((o) => o.opNo === opNo));
+// Eşleşme paketin operasyonuyladır (tmi.operasyonId; kimliği olmayan pakette OP numarası).
+export function kmOpBalonlari(r: Pick<KmResim, 'balonlar'> & { gruplar?: KmResim['gruplar'] }, op: PaketOperasyonu | null): { balonlar: KmResim['balonlar']; grup: string | null } {
+  const atanan = op === null ? [] : (r.gruplar ?? []).filter((g) => g.operasyonlar.some((o) => ayniOperasyon(o, op)));
   if (atanan.length === 0) return { balonlar: r.balonlar, grup: null };
   const nolar = new Set(atanan.flatMap((g) => g.balonlar));
   return { balonlar: r.balonlar.filter((b) => nolar.has(b.no)), grup: atanan.map((g) => g.ad).join(', ') };
 }
 
-export function kmPlani(r: Pick<KmResim, 'balonlar'> & { gruplar?: KmResim['gruplar'] }, opNo: number | null = null): PlanItem[] {
+export function kmPlani(r: Pick<KmResim, 'balonlar'> & { gruplar?: KmResim['gruplar'] }, op: PaketOperasyonu | null = null): PlanItem[] {
   // Ortak parçanın yazı kutusu (ar) dizi, modelin tipi sayı der; Hazırlık balonları aynı biçimde saklar (balonlarYaz).
-  return kmOpBalonlari(r, opNo).balonlar.map((b) => ({ freq: 'İlk parça', crit: false, ...cizimBalonu(b), kmBalon: b.id }) as PlanItem);
+  return kmOpBalonlari(r, op).balonlar.map((b) => ({ freq: 'İlk parça', crit: false, ...cizimBalonu(b), kmBalon: b.id }) as PlanItem);
 }
 
 // Kendiliğinden ya da elle alınan planın kaynak satırı: resim adı, revizyon, balon sayısı ve adıma göre ayırma durumu.
-export function kmAlimEtiketi(r: Pick<KmResim, 'ad' | 'revizyon' | 'balonlar'> & { gruplar?: KmResim['gruplar'] }, opNo: number | null): string {
-  const { balonlar, grup } = kmOpBalonlari(r, opNo);
+export function kmAlimEtiketi(r: Pick<KmResim, 'ad' | 'revizyon' | 'balonlar'> & { gruplar?: KmResim['gruplar'] }, op: PaketOperasyonu | null): string {
+  const { balonlar, grup } = kmOpBalonlari(r, op);
   return [r.ad, r.revizyon ? 'Rev ' + r.revizyon : null, `${String(balonlar.length)} balon`, grup === null ? 'adıma göre ayırma yok' : `"${grup}" grubu`].filter((x) => x !== null).join(' · ');
 }
 
@@ -148,7 +149,7 @@ export function kmYenileNedeni(p: Readonly<Pkg>, veri: KmParcaVerisi | undefined
   if (adaylar.length > 1) return yok(`balonlu ${String(adaylar.length)} resim var, önce resmi seçin`);
   if (adaylar.length === 0) return yok(KM_BOS_KISA[etkinResimler(veri.resimler).some((r) => r.eski !== true && r.tur === 'resim') ? 'balonsuz' : 'resimsiz']);
   const resim = adaylar[0]!;
-  return { resim, neden: null, elle, fark: kmPlanFarki(p.plan, kmPlani(resim, typeof p.tmi?.opNo === 'number' ? p.tmi.opNo : null)) };
+  return { resim, neden: null, elle, fark: kmPlanFarki(p.plan, kmPlani(resim, paketOperasyonu(p.tmi))) };
 }
 export const kmYenilePlani = (hedefler: readonly Pkg[], veri: ReadonlyMap<number, KmParcaVerisi>): KmYenileSatiri[] =>
   hedefler.map((hedef) => ({ hedef, ...kmYenileNedeni(hedef, typeof hedef.malzemeNo === 'number' ? veri.get(hedef.malzemeNo) : undefined) }));
@@ -179,11 +180,11 @@ export function kmNumuneBagi(p: Readonly<Record<string, unknown>>): KmNumuneBagi
   const { surum } = b as Record<string, unknown>;
   return typeof surum === 'number' ? { surum } : null;
 }
-// Paket tek operasyona bağlıdır (tmi.opNo); Kalite Merkezi planı operasyon numarasıyla bulunur.
-export function kmNumunePlani(p: Readonly<Record<string, unknown>>, planlar: readonly KmNumunePlani[]): KmNumunePlani | null {
-  const t = p['tmi'];
-  const opNo = t !== null && typeof t === 'object' ? (t as { opNo?: unknown }).opNo : undefined;
-  return typeof opNo === 'number' ? planlar.find((x) => x.opNo === opNo) ?? null : null;
+// Paket tek operasyona bağlıdır; Kalite Merkezi planı o operasyonunkidir (sunucu aynı eşlemeyi yazarken denetler).
+type ParcaPlanlari = Pick<KmStudyoParcaCevabi, 'numunePlanlari' | 'bagsizNumunePlanlari'>;
+export function kmNumunePlani(p: Readonly<Record<string, unknown>>, parca: ParcaPlanlari): KmNumunePlani | null {
+  const op = paketOperasyonu(p['tmi']);
+  return op === null ? null : paketinNumunePlani(parca, op);
 }
 // yok: Kalite Merkezi'nde bu operasyonun planı tanımlı değil; pakette: pakettekiyle aynı sürüm; degisti: Kalite Merkezi'nde daha yeni sürüm var;
 // bagsiz: plan var ama pakete alınmamış.
@@ -195,10 +196,10 @@ export function kmNumuneDurumu(p: Readonly<Record<string, unknown>>, plan: Pick<
 }
 // Taslakta, bağı ve elle yazılmış kuralı olmayan pakete kendiliğinden gelir (3687 ile aynı ilke); yayındaki paket "Güncelle" ile elle alır.
 // 3689-2: Kalite Merkezi'ne bağlı taslak, plan değişince (yeni sürüm) kendiliğinden güncellenir; yayımlanmamış paketi operatör görmez.
-export function otomatikKmNumunesi(p: Readonly<Pick<Pkg, 'malzemeNo' | 'status' | 'samp'>> & Readonly<Record<string, unknown>>, planlar: readonly KmNumunePlani[]): KmNumunePlani | null {
+export function otomatikKmNumunesi(p: Readonly<Pick<Pkg, 'malzemeNo' | 'status' | 'samp'>> & Readonly<Record<string, unknown>>, parca: ParcaPlanlari): KmNumunePlani | null {
   if (!kmSahibi(p) || p.status !== 'draft') return null;
   const bag = kmNumuneBagi(p);
-  const plan = kmNumunePlani(p, planlar);
+  const plan = kmNumunePlani(p, parca);
   if (plan === null) return null;
   if (bag !== null) return bag.surum === plan.surum ? null : plan;
   if (Array.isArray(p.samp) && p.samp.length > 0) return null;

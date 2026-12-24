@@ -874,7 +874,7 @@ export interface LotKarariIstegi {
   kaynak: LotKaynagi; kaynakAnahtari: string; uretimEmriId: number; parcaNo: string; parcaAdi: string | null; N: number;
   ayar: MuayeneAqlAyari | null; bulunan: LotBulunani; not: string | null;
   // 4367: lotun parçası ve opu; ayar verilmezse opun AQL lot kuralı geçerlidir (terminal planı gösterirken aynı kuralı okur).
-  op?: { malzemeNo: number; opNo: number };
+  op?: { malzemeNo: number; opNo: number; isEmriId?: number };
   // 4816: reddedilmiş lotun ayıklanıp yeniden sunulan kalanı; sıkılık geçişine sayılmaz (`lotSikiligi`) ve durdurulmuş muayenede de karara girer.
   yenidenSunum?: true;
 }
@@ -1127,11 +1127,15 @@ export function tepkiPlaniReddi(i: { girdiler: readonly { no: number }[]; balonN
 
 // 3970 a: proses karakteristiği parçanın yürürlükteki rotasındaki operasyona yazılır; aynı operasyonda aynı ad ve aynı PFMEA zinciri
 // bir kez yer alır (zincir yoksa bağ yoktur, birden çok satır bağsız olabilir). Ad büyük-küçük harf ve boşluk farkı gözetmeden karşılaştırılır.
+// Operasyonu rotada olmayan ya da bilinmeyen satır yalnız kayıtlıysa korunur; yeni satır yürürlükteki rotanın operasyonuna yazılır.
 export function prosesKarakteristigiReddi(
-  satirlar: readonly { opNo: number; karakteristik: string; zincirNo: number | null }[], rotaOpNolari: ReadonlySet<number>,
+  satirlar: readonly { operasyonId: number | null; kayitliOpNo: number; karakteristik: string; zincirNo: number | null }[],
+  rotaOperasyonlari: ReadonlySet<number>, kayitli: readonly { operasyonId: number | null; kayitliOpNo: number }[],
 ): StudyoIletisi | null {
-  if (satirlar.some((s) => !rotaOpNolari.has(s.opNo))) return 'prosesOpRotadaYok';
-  const adlar = satirlar.map((s) => `${String(s.opNo)}:${s.karakteristik.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr')}`);
+  const op = (s: { operasyonId: number | null; kayitliOpNo: number }): string => (s.operasyonId === null ? `no-${String(s.kayitliOpNo)}` : String(s.operasyonId));
+  const korunan = new Set(kayitli.map(op));
+  if (satirlar.some((s) => !(s.operasyonId !== null && rotaOperasyonlari.has(s.operasyonId)) && !korunan.has(op(s)))) return 'prosesOpRotadaYok';
+  const adlar = satirlar.map((s) => `${op(s)}:${s.karakteristik.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr')}`);
   if (new Set(adlar).size !== adlar.length) return 'prosesTekrar';
   const zincirler = satirlar.flatMap((s) => (s.zincirNo === null ? [] : [s.zincirNo]));
   return new Set(zincirler).size !== zincirler.length ? 'prosesZincirTekrar' : null;
@@ -1146,7 +1150,7 @@ export interface KontrolPlaniKaynagi {
     kritik: boolean; yontem: string | null; tur: string | null; sinif?: string | null; olusturanOperasyonId?: number | null; tepkiPlani?: string | null;
   }[];
   gruplar?: readonly { ad: string; balonlar: readonly number[]; operasyonlar: readonly { opNo: number | null }[] }[];
-  prosesKarakteristikleri?: readonly unknown[];
+  prosesKarakteristikleri?: readonly { opNo: number | null; operasyonId: number | null; kayitliOpNo: number }[];
 }
 export function kontrolPlaniIcerigi(
   r: KontrolPlaniKaynagi, numunePlanlari: readonly { opNo: number; kurallar: unknown }[], operasyonlar: readonly { operasyonId: number; opNo: number; ad: string }[],
@@ -1159,7 +1163,8 @@ export function kontrolPlaniIcerigi(
       tepki: b.tepkiPlani ?? null,
     })),
     gruplar: (r.gruplar ?? []).map((g) => ({ ad: g.ad, balonlar: [...g.balonlar].sort((a, b) => a - b), opNolari: g.operasyonlar.map((o) => o.opNo).sort((a, b) => (a ?? 0) - (b ?? 0)) })),
-    proses: r.prosesKarakteristikleri ?? [],
+    // Kimlik ve kayıtlı numara içerik değildir (eski yayınlarda yoktur); operasyonu rotada olmayan satır yayında öyle durur.
+    proses: (r.prosesKarakteristikleri ?? []).map(({ operasyonId: _o, kayitliOpNo, opNo, ...p }) => ({ ...p, opNo: opNo ?? kayitliOpNo, ...(opNo === null ? { operasyonRotadaYok: true } : {}) })),
     numunePlanlari: [...numunePlanlari].sort((a, b) => a.opNo - b.opNo).map((p) => ({ opNo: p.opNo, kurallar: p.kurallar })),
     operasyonlar: [...operasyonlar].sort((a, b) => a.opNo - b.opNo).map((o) => ({ operasyonId: o.operasyonId, opNo: o.opNo, ad: o.ad })),
   };

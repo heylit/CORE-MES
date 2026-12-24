@@ -15,7 +15,7 @@ const resim = (): KmResim => ({
   id: 1, malzemeNo: 7, tur: 'resim', merkezBelgeId: 11, ozet: 'a'.repeat(64), ad: 'ORN- resim', revizyon: 'B', aktif: true, surum: 3,
   eklendi: '2026-10-20T08:00:00.000Z', kontrolAsamasi: 'seri', kontrolTablosuSurum: 5,
   balonlar: [balon(2, { alt: null, ust: '1.6', sinif: 'IC' }), balon(1, { ayrinti, sinif: 'CC' })],
-  prosesKarakteristikleri: [{ opNo: 10, karakteristik: 'ORN- fırın', spesifikasyon: null, olcum: null, numune: '1', siklik: 'Her parti', tepki: null, zincirNo: 3 }],
+  prosesKarakteristikleri: [{ operasyonId: 101, kayitliOpNo: 10, opNo: 10, karakteristik: 'ORN- fırın', spesifikasyon: null, olcum: null, numune: '1', siklik: 'Her parti', tepki: null, zincirNo: 3 }],
 });
 
 describe('Kontrol planı Excel dökümü (4207 dilim 4)', () => {

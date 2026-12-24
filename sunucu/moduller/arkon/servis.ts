@@ -24,7 +24,8 @@ import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts'
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { aletlerVeKayitlari, olcumAletiGecerliMi } from '../kalibrasyon/disari.ts';
 import { kmNumuneDegisimiGecerli, kmNumuneDegisimiGerekli } from './km-numune-ceviri.ts';
-import { etkinAqlKurallari, ilkParcaPlanlari, studyoParcasi, taslakResimleri } from '../kalite-merkezi/disari.ts';
+import { paketinNumunePlani } from '#paylasilan/km-operasyon.ts';
+import { etkinAqlKurallari, isEmriIlkParcaPlanlari, studyoParcasi, taslakResimleri } from '../kalite-merkezi/disari.ts';
 import { kmPlaniBagli, kmTaslakDoldur, sablonPlaniniAyikla } from './km-plan-ceviri.ts';
 import { adimIlkParcaKararlari, ilkParcaKararlari, lotKarariYaz, muayenePlaniOner, emirNumuneleri, numuneIste, numuneKarariVer, numuneOku, olcumYaz } from '../kalite-merkezi/disari.ts';
 import type { KmOlcumKaynagi, KmOlcumVerisi } from '../kalite-merkezi/disari.ts';
@@ -397,6 +398,7 @@ async function isEmriTaslaklari(
       oncullu: oncul.oncullu.has(ie.id),
       yayinElle: elleOnaylar.get(ie.id)?.has('yayin') === true,
       gonderme: gondermeler.get(ie.id) ?? {},
+      operasyonId: operasyonlar.get(ie.id) ?? null,
       opTipi: ie.operasyonTipiId === undefined ? null : tipler.get(ie.operasyonTipiId)?.kod ?? null,
       opGrubu: ie.operasyonTipiId === undefined ? null : tipler.get(ie.operasyonTipiId)?.grup ?? null,
     };
@@ -433,9 +435,9 @@ async function isEmriTaslaklari(
   const talimatSayilari = await isEmriTalimatSayilari(db, girdiler.map((g) => g.isEmri.id));
   const ilkParcaSecimleri = await adimIlkParcaSecimleri(db, [...new Set(girdiler.flatMap((g) => { const r = anahtar(g.isEmri).revizyonId; return r === null ? [] : [r]; }))]);
   // 3689-2: Kalite Merkezi planı rotadaki seçimin önündedir; plan yoksa ya da kapılı ilk parça taşımıyorsa rotadaki seçim, o da yoksa ilk parça yok.
-  const kmIlkParcalar = await ilkParcaPlanlari(db, girdiler.map((g) => g.isEmri.malzemeNo));
+  const kmIlkParcalar = await isEmriIlkParcaPlanlari(db, girdiler.map(({ isEmri: ie }) => ({ isEmriId: ie.id, malzemeNo: ie.malzemeNo, opNo: ie.opNo })));
   const ilkParcaSecimiBul = (ie: IsEmriPaketGirdisi['isEmri']): IlkParcaSecimi =>
-    ilkParcaSecimiCoz(kmIlkParcalar.get(ie.malzemeNo)?.get(ie.opNo), ilkParcaSecimiOku(ilkParcaSecimleri, anahtar(ie)));
+    ilkParcaSecimiCoz(kmIlkParcalar.get(ie.id), ilkParcaSecimiOku(ilkParcaSecimleri, anahtar(ie)));
   const kayitsizlar = girdiler.filter((g) => !kayitliKimlik.has(g.parca ? parcaPaketKimligi(g.isEmri.id, g.parca.no) : isEmriPaketKimligi(g.isEmri.id)));
   const depolar = girdiler.filter((g) => paketTuru(g.opGrubu, g.istasyon) === 'depo');
   const girenler = await adimGirenleri(db, [...new Set([...kayitsizlar, ...depolar])]);
@@ -451,7 +453,7 @@ async function isEmriTaslaklari(
   const aqlPlanlari = new Map<string, ReturnType<typeof tmiAqlPlani>>();
   const kaliteGirdileri = girdiler.filter((g) => paketTuru(g.opGrubu, g.istasyon) === 'kalite');
   const etkinKurallar = await etkinAqlKurallari(db, kaliteGirdileri.map((g) => ({
-    anahtar: String(g.isEmri.id), malzemeNo: g.isEmri.malzemeNo, opNo: g.isEmri.opNo, uretimEmriId: g.isEmri.uretimEmriId,
+    anahtar: String(g.isEmri.id), isEmriId: g.isEmri.id, malzemeNo: g.isEmri.malzemeNo, opNo: g.isEmri.opNo, uretimEmriId: g.isEmri.uretimEmriId,
   })));
   const aqlKuraliBul = (g: IsEmriPaketGirdisi) => etkinKurallar.get(String(g.isEmri.id))?.ayar ?? null;
   const aqlAnahtari = (g: IsEmriPaketGirdisi) => `${g.emir.parcaNo}\n${JSON.stringify(aqlKuraliBul(g))}\n${String(g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet)}`;
@@ -1293,7 +1295,7 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
   await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, paketKayitIletisi(kimlik, [istasyon.kod]));
   const kayit = await lotKarariYaz(db, kullanici, {
     kaynak: 'arkon', kaynakAnahtari: `${kimlik}:${girdi.anahtar}`, uretimEmriId: emirId, parcaNo: lot.parcaNo, parcaAdi: lot.parcaAdi, N,
-    ayar: null, bulunan: girdi.bulunan, not: yeniden === undefined ? girdi.not : yenidenSunumNotu(girdi.not, yeniden), ...(lot.op === null ? {} : { op: lot.op }),
+    ayar: null, bulunan: girdi.bulunan, not: yeniden === undefined ? girdi.not : yenidenSunumNotu(girdi.not, yeniden), ...(lot.op === null ? {} : { op: { ...lot.op, ...(isEmriId === null ? {} : { isEmriId }) } }),
     ...(yeniden === undefined ? {} : { yenidenSunum: true }),
   }, yeniden === undefined ? undefined : async () => {
     // Kişinin baktığı numune o adedin planındandır: araya hatalı ayrılırsa ya da sayım girerse karar yeni adede yazılmaz.
@@ -1548,7 +1550,7 @@ async function adimIlkParcaSecimi(db: Db, onbellek: OkumaOnbellegi, isEmriId: nu
   const emir = adim === null ? null : await uretimEmriOzetiOku(db, onbellek, adim.uretimEmriId);
   if (adim === null || emir?.malzemeNo == null) return 'yok';
   const malzemeNo = emir.malzemeNo;
-  const plan = (await onbellek.oku(`kmIlkParca:${malzemeNo}`, () => ilkParcaPlanlari(db, [malzemeNo]))).get(malzemeNo)?.get(adim.opNo);
+  const plan = (await onbellek.oku(`kmIlkParca:${isEmriId}`, () => isEmriIlkParcaPlanlari(db, [{ isEmriId, malzemeNo, opNo: adim.opNo }]))).get(isEmriId);
   // R1 geçiş: kapılı ilk parça taşımayan planda (`ilkParca` null) karar rotadaki seçime düşer.
   if ((plan !== undefined && plan.ilkParca !== null) || emir.kaynakRotaRevizyonId == null) return ilkParcaSecimiCoz(plan, undefined);
   const rota = (await rotaAnahtarlari(db, [{ id: isEmriId, malzemeNo, opNo: adim.opNo, kaynakRotaRevizyonId: emir.kaynakRotaRevizyonId }])).get(isEmriId);
@@ -1563,11 +1565,11 @@ export async function ilkParcaIsteyenler(
   db: Db, isler: readonly { id: number; malzemeNo: number; opNo: number; kaynakRotaRevizyonId: number | null; istasyonTipi: Parameters<typeof ilkParcaGereksinimi>[1] }[],
 ): Promise<Set<number>> {
   const anahtarlar = await rotaAnahtarlari(db, isler);
-  const planlar = await ilkParcaPlanlari(db, isler.map((i) => i.malzemeNo));
+  const planlar = await isEmriIlkParcaPlanlari(db, isler.map((i) => ({ isEmriId: i.id, malzemeNo: i.malzemeNo, opNo: i.opNo })));
   const secimler = await adimIlkParcaSecimleri(db, [...new Set([...anahtarlar.values()].flatMap((a) => (a.revizyonId === null ? [] : [a.revizyonId])))]);
   return new Set(isler.filter((i) => {
     const rota = anahtarlar.get(i.id);
-    return ilkParcaGereksinimi(ilkParcaSecimiCoz(planlar.get(i.malzemeNo)?.get(i.opNo), rota === undefined ? undefined : ilkParcaSecimiOku(secimler, rota)), i.istasyonTipi) === 'gerekli';
+    return ilkParcaGereksinimi(ilkParcaSecimiCoz(planlar.get(i.id), rota === undefined ? undefined : ilkParcaSecimiOku(secimler, rota)), i.istasyonTipi) === 'gerekli';
   }).map((i) => i.id));
 }
 async function adimIlkParcaGereksinimi(db: Db, onbellek: OkumaOnbellegi, isEmriId: number, istasyonId: number | null) {
@@ -4074,8 +4076,10 @@ async function kmNumunePlaniGecerliOku(db: Db, govde: unknown): Promise<boolean>
   const tmi = g['tmi'] !== null && typeof g['tmi'] === 'object' ? g['tmi'] as Record<string, unknown> : {};
   const opNo = tmi['opNo'];
   if (typeof malzemeNo !== 'number' || typeof opNo !== 'number') return false;
-  const plan = (await studyoParcasi(db, malzemeNo)).numunePlanlari.find((x) => x.opNo === opNo) ?? null;
-  return kmNumuneDegisimiGecerli(govde, plan);
+  const parca = await studyoParcasi(db, malzemeNo);
+  const isEmriId = tmi['isEmriId'];
+  const operasyonId = typeof isEmriId === 'number' ? (await isEmriOperasyonKimlikleri(db, [isEmriId])).get(isEmriId) ?? null : null;
+  return kmNumuneDegisimiGecerli(govde, paketinNumunePlani(parca, { opNo, ...(operasyonId === null ? {} : { operasyonId }) }));
 }
 const kmNumunePlaniGecerli = kmNumunePlaniGecerliOku;
 

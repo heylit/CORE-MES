@@ -1,3 +1,4 @@
+import { paketOperasyonu } from '#paylasilan/km-operasyon.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Dugme, Ilerleme, Menu, Pencere, SabitEylem, Simge, useBildirim, type BildirimTonu, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
@@ -407,10 +408,10 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
       const f = await depo.Server.merkezdenAl(r.merkezBelgeId);
       // Elle eklenmiş dosyaya dokunulmaz: Kalite Merkezi resmi yanına eklenir, ana resim elle konan kalır.
       const elle = kmDosyaElle(p), k = elle ? { files: [...p.files.filter((x) => x.name !== f.name), f], primary: p.primary } : merkezDosyasiniKoy(p, f);
-      const opNo = typeof p.tmi?.opNo === 'number' ? p.tmi.opNo : null, plan = kmPlani(r, opNo);
+      const op = paketOperasyonu(p.tmi), plan = kmPlani(r, op);
       yama({
         files: k.files, primary: elle ? p.primary : f.name, plan, kmResim: { id: r.id, surum: r.surum }, partNo: p.partNo || r.ad,
-        ...otoKaynakYaz(p, 'plan', { kaynak: 'km', etiket: (otomatik ? 'Kendiliğinden alındı · ' : 'Elle alındı · ') + kmAlimEtiketi(r, opNo), at: Date.now(), by: benAdi() }),
+        ...otoKaynakYaz(p, 'plan', { kaynak: 'km', etiket: (otomatik ? 'Kendiliğinden alındı · ' : 'Elle alındı · ') + kmAlimEtiketi(r, op), at: Date.now(), by: benAdi() }),
       });
       soyle('“' + r.ad + '” Kalite Merkezi’nden alındı · ' + plan.length + ' kontrol noktası', 'run');
     } catch (e) { soyle('Kalite Merkezi resmi alınamadı: ' + (e instanceof Error ? e.message : String(e)), 'stop'); }
@@ -467,7 +468,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     if (!p || !duzenler || !kmParca.data || dosyaBekliyor || merkezMesgul || kmNumuneOtomatik.current.has(p.id)) return;
     // Resim alımı planı yeniden yazar; numune çevirisi (ölçü sıklığı etiketleri) onun bitmesini bekler.
     if (kmOtomatikKarari(p, kmParca.data.resimler)?.tur === 'al') return;
-    const plan = otomatikKmNumunesi(p, kmParca.data.numunePlanlari);
+    const plan = otomatikKmNumunesi(p, kmParca.data);
     if (plan === null) return;
     kmNumuneOtomatik.current.add(p.id);
     kmNumuneAl(plan);
@@ -657,10 +658,10 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
         const taze = (await depo.DB.get('pkgs', hedef.id).catch(() => undefined)) as Pkg | undefined;
         if (!taze || resim === null || !kmDoldurulabilir(taze)) { hatalar.push({ paket: ad, neden: 'paket bu arada değişti' }); continue; }
         const f = await depo.Server.merkezdenAl(resim.merkezBelgeId), k = merkezDosyasiniKoy(taze, f);
-        const opNo = typeof taze.tmi?.opNo === 'number' ? taze.tmi.opNo : null;
+        const op = paketOperasyonu(taze.tmi);
         const g: Pkg = {
-          ...taze, files: k.files, primary: f.name, plan: kmPlani(resim, opNo), kmResim: { id: resim.id, surum: resim.surum }, partNo: taze.partNo || resim.ad,
-          ...otoKaynakYaz(taze, 'plan', { kaynak: 'km', etiket: 'Kendiliğinden alındı · ' + kmAlimEtiketi(resim, opNo), at: Date.now(), by: benAdi() }), dirty: true, updatedAt: Date.now(),
+          ...taze, files: k.files, primary: f.name, plan: kmPlani(resim, op), kmResim: { id: resim.id, surum: resim.surum }, partNo: taze.partNo || resim.ad,
+          ...otoKaynakYaz(taze, 'plan', { kaynak: 'km', etiket: 'Kendiliğinden alındı · ' + kmAlimEtiketi(resim, op), at: Date.now(), by: benAdi() }), dirty: true, updatedAt: Date.now(),
         };
         await depo.DB.put('pkgs', g); doldu++; seciliYaz((c) => (c && c.id === g.id ? g : c));
       } catch (e) { hatalar.push({ paket: ad, neden: e instanceof Error ? e.message : 'resim dosyası alınamadı' }); }
@@ -682,11 +683,11 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
         if (!taze || resim === null || taze.status !== 'draft' || !kmPlanBagsiz(taze)) { hatalar.push({ paket: ad, neden: 'paket bu arada değişti' }); continue; }
         const f = await depo.Server.merkezdenAl(resim.merkezBelgeId);
         const elle = kmDosyaElle(taze), k = elle ? { files: [...taze.files.filter((x) => x.name !== f.name), f], primary: taze.primary } : merkezDosyasiniKoy(taze, f);
-        const opNo = typeof taze.tmi?.opNo === 'number' ? taze.tmi.opNo : null;
+        const op = paketOperasyonu(taze.tmi);
         const { kmNumune: _n, ...bagsiz } = taze as Pkg & { kmNumune?: unknown };
         const g: Pkg = {
-          ...bagsiz, files: k.files, primary: elle ? taze.primary : f.name, plan: kmPlani(resim, opNo), samp: [], kmResim: { id: resim.id, surum: resim.surum }, partNo: taze.partNo || resim.ad,
-          ...otoKaynakYaz(taze, 'plan', { kaynak: 'km', etiket: 'Yenilendi · ' + kmAlimEtiketi(resim, opNo), at: Date.now(), by: benAdi() }), dirty: true, updatedAt: Date.now(),
+          ...bagsiz, files: k.files, primary: elle ? taze.primary : f.name, plan: kmPlani(resim, op), samp: [], kmResim: { id: resim.id, surum: resim.surum }, partNo: taze.partNo || resim.ad,
+          ...otoKaynakYaz(taze, 'plan', { kaynak: 'km', etiket: 'Yenilendi · ' + kmAlimEtiketi(resim, op), at: Date.now(), by: benAdi() }), dirty: true, updatedAt: Date.now(),
         };
         await depo.DB.put('pkgs', g); doldu++; seciliYaz((c) => (c && c.id === g.id ? g : c));
       } catch (e) { hatalar.push({ paket: ad, neden: e instanceof Error ? e.message : 'resim dosyası alınamadı' }); }
@@ -1097,11 +1098,11 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
               ) : null}
               {sekme === 'st' ? <IstasyonDuzenleyici paket={p} yama={yama} /> : null}
               {sekme === 'rules' ? (() => {
-                const kmPlan = kmParca.data ? kmNumunePlani(p, kmParca.data.numunePlanlari) : null;
+                const kmPlan = kmParca.data ? kmNumunePlani(p, kmParca.data) : null;
                 return <KuralSekmesi paket={p} yama={yama} sonuc={res ?? null} ilkParca={kmSahibi(p) ? { durum: kmOkunur && kmParca.data ? kmNumuneDurumu(p, kmPlan) : null, plan: kmPlan, duzenler, al: kmNumuneAl } : null} />;
               })() : null}
               {sekme === 'samp' ? (() => {
-                const kmPlan = kmParca.data ? kmNumunePlani(p, kmParca.data.numunePlanlari) : null;
+                const kmPlan = kmParca.data ? kmNumunePlani(p, kmParca.data) : null;
                 return <NumuneSekmesi paket={p} yama={yama} km={kmSahibi(p) ? { durum: kmNumuneDurumu(p, kmPlan), plan: kmPlan, yukleniyor: kmOkunur && !kmParca.data, okunur: kmOkunur, duzenler, al: kmNumuneAl } : null} />;
               })() : null}
               {sekme === 'pub' ? (
