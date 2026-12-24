@@ -16,7 +16,7 @@ import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../ureti
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
-import { binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, fasonDonusParcaGitmedi, FASON_DONUS_HEPSI_DONDU, fasondaRedVar, fasonRedDondu, karantinaYokIletisi, kaliteSirasi, tasinanAdet, gidisGeriMiktari, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli, adetleSayilirMi, uretimGirisiKesirEngeli } from '../kurallar.ts';
+import { binde, bindenMetin, gelenBirimi, planPayi, stoklanirMi, kaynaklardanAl, adetMiktari, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, fasonDonusParcaGitmedi, FASON_DONUS_HEPSI_DONDU, fasondaRedVar, fasonRedDondu, karantinaYokIletisi, kaliteSirasi, tasinanAdet, gidisGeriMiktari, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli, adetleSayilirMi, uretimGirisiKesirEngeli } from '../kurallar.ts';
 import type { SevkBakiyesi, UretimAdimPlani } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { siparisAyirmasiniTeslimEt, siparisAyirmaTesliminiGeriAl } from './kontrol.ts';
@@ -53,7 +53,10 @@ export async function adimParcasi(db: Db, uretimEmriId: number, isEmriId: number
   const bilgi = await adimBilgisi(db, isEmriId);
   if (bilgi === null) return null;
   const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo, opNo: bilgi.opNo, uretimEmriId });
-  const { tasinan, cikti } = await adimTasinani(db, malzemeNo, bilgi, uretimEmriId);
+  const { tasinan: siradan, cikti } = await adimTasinani(db, malzemeNo, bilgi, uretimEmriId);
+  // Dallı rotada taşınan, emrin ilk girdisi değil adımın kendi dalınınkidir.
+  const dalli = await dalliTasima(db, malzemeNo, bilgi, uretimEmriId);
+  const tasinan = dalli === null ? siradan : dalli.tasinan;
   // Taşınansız rotada son adımın ürünü adım statüsüyle girer (uretimSayimiYansit'in eski yolu); taşınanlıda statüsüz.
   if (bilgi.sonAdim) return { malzemeId: malzemeNo, statuId: tasinan === null ? statuId : null, miktar: adet };
   const ara = await cikti(bilgi.opNo);
@@ -226,7 +229,7 @@ async function emirParcasiniTasi(db: Db, kisiId: number, d: FasonAdimi & { malze
 
 // Girdili emirde fasona giden yarı parça (kart #1289): önceki adımın çıktısı varsa o (emrin partisi), yoksa taşınan malzemenin önceki adım
 // statüsündeki hâli (tedarikçi partisi). Taşınan yoksa (girdisiz rota) ya da fason ilk adımsa null: emrin ürünü gider.
-// birim: bir adetin stok miktarı (taşınan girdinin reçete miktarı; çıktı için 1).
+// birim: bir adetin stok miktarı (taşınan girdinin reçete miktarı; çıktı için 1), dal çarpanıyla kesirli olabilir (gelenBirimi).
 export interface YariParca { malzemeId: number; statuId: number | null; emirPartisi: boolean; birim: string }
 export async function fasonYariParcasi(db: Db, uretimEmriId: number, urunNo: number, isEmriId: number): Promise<YariParca | null> {
   const bilgi = await adimBilgisi(db, isEmriId);
@@ -239,7 +242,7 @@ export async function fasonYariParcasi(db: Db, uretimEmriId: number, urunNo: num
     const ciktili = adimCiktisi !== null && (await adimCiktisi(db, { malzemeNo: urunNo, opNo: p.opNo, uretimEmriId })) !== null;
     // Birleştirmeden çıkan ürün statüdedir ama emrin partisiyle girer.
     const emirPartisi = ciktili || p.malzemeId === urunNo;
-    return { malzemeId: p.malzemeId, statuId: p.statuId, emirPartisi, birim: p.miktar };
+    return { malzemeId: p.malzemeId, statuId: p.statuId, emirPartisi, birim: gelenBirimi(p.miktar, p.bolen, p.oran) };
   }
   const onceki = bilgi.oncekiOpNolari.at(-1);
   if (onceki === undefined) return null;
@@ -671,7 +674,7 @@ export async function fasonIsindenDonus(
 }
 // Dönen parça taşındığı miktarla çevrilir ya da sarf edilir: planın adetten hesapladığı miktar taşınandan yuvarlama payı kadar ayrılabilir.
 function tasinanlaYaz(plan: UretimAdimPlani, yari: YariParca, tasinan: bigint, hareket: number): UretimAdimPlani {
-  const pay = yuvarlamaPayi(yari.birim, hareket);
+  const pay = planPayi(yari.birim, hareket);
   const miktari = (m: bigint): bigint => (m - tasinan <= pay && tasinan - m <= pay ? tasinan : m);
   return {
     ...plan,

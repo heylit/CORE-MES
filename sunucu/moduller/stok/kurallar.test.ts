@@ -9,7 +9,7 @@ import {
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, eksiKapanisiCikisNotu, eksiKapanisiEngeli, eksiKapanisiMi, eksiKapanisiNotu, geriAlmaEngeli, sayilmisTeslimEngeli, teslimdenEksilen, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, kapananEmrinIstegiDuserMi, adimMiktarEngeli, istekKarsilamalari,
-  adetMiktari, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
+  adetMiktari, birimSayisi, gelenBirimi, planPayi, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
@@ -2037,6 +2037,32 @@ test('4842 işlenmemiş hammaddenin sonraki yeri işleneceği adımdandır; onda
   assert.deepEqual(hammaddeninSonrakiYeri(once, null, ops(30)), { istasyonId: 3, opNo: 30 });
   assert.deepEqual(hammaddeninSonrakiYeri([a(10, 5), a(20, null)], null, ops()), { istasyonId: 5, opNo: 10 });
   assert.deepEqual(hammaddeninSonrakiYeri([], null, ops()), { yok: 'rota-disi' });
+});
+
+describe('dal çarpanlı fason birimi (5064)', () => {
+  const B = gelenBirimi('2.0000', 3, undefined);
+  const adet = (n: number, birim = B): bigint => adetMiktari(BigInt(n) * 1000n, birim);
+  test('birim tam çıkıyorsa düz sayı, çıkmıyorsa kesirdir; oran da çarpılır', () => {
+    assert.deepEqual([gelenBirimi('2.0000', 1, undefined), gelenBirimi('3.0000', 3, undefined), B], ['2.0000', '1.0000', '2.0000/3']);
+    assert.deepEqual([gelenBirimi('2.0000', 3, { pay: 3, payda: 1 }), gelenBirimi('5.0000', undefined, { pay: 1, payda: 3 })], ['2.0000', '5.0000/3']);
+    assert.deepEqual([birimSayisi('2.5'), birimSayisi('2.0000/4')], [2.5, 0.5]);
+  });
+  test('90 parça tam 60 kg eder; parça parça da toplamı aşmaz', () => {
+    assert.equal(adet(90), 60000n);
+    assert.equal(adet(40) + adetMiktari(50000n, B, 1, 40000n), 60000n);
+    assert.equal(tasinanAdet(60000n, 90, B), 90);
+    assert.equal(tamAdetSayisi(60000n, B), 90n);
+    assert.equal(tamAdetSayisi(59999n, B), 89n);
+    assert.equal(kayipMiktari(90000n, B), 60000n);
+  });
+  test('yuvarlanmış kalan, hareket sayısı kadar payla tam adet sayılır; tam bölünen kesirde pay yoktur', () => {
+    assert.deepEqual([tamAdetSayisi(1999n, B), tamAdetSayisi(1999n, B, 1), tamAdetSayisi(1665n, B, 20)], [2n, 3n, 2n]);
+    assert.equal(tamAdetSayisi(1999n, '2.0000/2', 5), 1n);
+  });
+  test('sayım planının payı: kesirli birimde bindelik adet yuvarlaması kadar geniş, düz birimde yuvarlama payı', () => {
+    assert.equal(planPayi('2', 5), yuvarlamaPayi('2', 5));
+    assert.equal(planPayi(B, 1), yuvarlamaPayi(B, 1) + 3n);
+  });
 });
 
 describe('fason gidiş düzeltmesinde geri gelen miktar (4844)', () => {
