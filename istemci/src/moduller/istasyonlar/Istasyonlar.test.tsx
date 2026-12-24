@@ -646,6 +646,21 @@ describe('istasyonlar ekranı (#1109, IS25)', () => {
     expect((ad as HTMLInputElement).selectionEnd).toBe('Yeni iş merkezi'.length);
   });
 
+  it('istasyon satırı açanı ve son düzenleyeni İşlem\'den önceki sütunda yazar; izi olmayan satırda çizgi kalır (5047)', async () => {
+    const iz = { acan: { ad: 'Deneme Açan', zaman: '2026-12-01T09:00:00+03:00' }, duzenleyen: { ad: 'Deneme Düzenleyen', zaman: '2026-12-02T10:30:00+03:00' } };
+    sunucuKur(OKUYUCU, {
+      '/istasyonlar?pasifler=true': { istasyonlar: [{ ...ISTASYONLAR.istasyonlar[0]!, iz }, { ...ISTASYONLAR.istasyonlar[0]!, id: 12, kod: 'F-01', ad: 'Freze' }] },
+    });
+    goster(<Istasyonlar />);
+    const satir = await screen.findByRole('row', { name: 'T-01' });
+    const basliklar = within(satir.closest<HTMLElement>('[role="table"]')!).getAllByRole('columnheader').map((b) => b.textContent);
+    expect(basliklar.slice(-2)).toEqual(['Açan / düzenleyen', 'İşlem']);
+    const hucre = (s: HTMLElement) => within(s).getAllByRole('cell').at(-2)!;
+    expect(within(hucre(satir)).getByTitle('Açan: Deneme Açan, 01.12.2026 09:00')).toBeTruthy();
+    expect(within(hucre(satir)).getByTitle('Düzenleyen: Deneme Düzenleyen, 02.12.2026 10:30')).toBeTruthy();
+    expect(hucre(screen.getByRole('row', { name: 'F-01' })).textContent).toBe('Açan / düzenleyen—');
+  });
+
   it('arama kod, ad ya da sorumluda bulur; CSV görünen satırları plan ayarı ve makine sayısıyla aktarır', async () => {
     sunucuKur(OKUYUCU, {
       '/istasyonlar?pasifler=true': { istasyonlar: [...ISTASYONLAR.istasyonlar, { ...ISTASYONLAR.istasyonlar[0]!, id: 12, kod: 'F-01', ad: 'Freze', sorumluAd: 'Deneme Şef' }] },
