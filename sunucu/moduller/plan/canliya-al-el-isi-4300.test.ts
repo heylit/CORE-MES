@@ -149,7 +149,7 @@ describe('plan (gerçek PostgreSQL): el işi istasyonun takvimiyle yazılır (43
     await o.tamam(o.c.yonetici, 'POST', '/ik/personel/emp_4300/kaydet',
       { govde: { id: 'emp_4300', kind: 'emp', ad: 'Deneme', soyad: 'Operator', isMerkeziId: o.durum().merkezId, kisiId: o.durum().operatorId }, surum: null });
     await o.tamam(o.c.yonetici, 'POST', '/ik/izinler/leave_4300/kaydet',
-      { govde: { id: 'leave_4300', kind: 'leave', empId: 'emp_4300', tur: 'Ücretsiz izin', baslangic: gun, bitis: gun, gun: 1, durum: 'Onaylandı' }, surum: null });
+      { govde: { id: 'leave_4300', kind: 'leave', empId: 'emp_4300', tur: 'Hastalık / rapor', baslangic: gun, bitis: gun, gun: 1, durum: 'Onaylandı' }, surum: null });
     // İzin bu dosyanın son testindedir: dosyanın veritabanı kendinindir, ötekiler etkilenmez.
     const id = await tekAdim(cb);
     const k = await yaz(await o.planOku(), [id]);

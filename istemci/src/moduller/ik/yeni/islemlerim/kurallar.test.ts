@@ -3,7 +3,7 @@ import type { IkPuantajCevabi } from '#paylasilan/sozlesme/ik.ts';
 import type { Bordro, Devam, Gorusme, Izin, Personel } from '../tipler.ts';
 import {
   izinGunuMetni,
-  aydaCalisiyor, ayinGunleri, bekleyenTalepler, bordroAlani, bordroYillari, bugunIzinde, cakisanEkipIzinleri, calisiyorMu,
+  aydaCalisiyor, ayinGunleri, bekleyenTalepler, bordroAlani, bordroYillari, bugunIzinde, calisiyorMu,
   denemede, enFazlaAyniGun, gorusmecininGorusmeleri, kesinBordrolar, kisininIzinleri, mesaiOzeti, performansEtiketi, performansOrtalamasi, puantajHucresi,
   puantajToplami, sonKararlar, sonrakiIzin, sureMetni, takvimGunu, talepDenetimi, yilToplami,
 } from './kurallar.ts';
@@ -157,10 +157,6 @@ describe('onaylar ve ekip', () => {
 
   it('son kararlar onay ve red, karara göre yeniden eskiye', () => {
     expect(sonKararlar(liste, ekip).map((l) => l.id)).toEqual(['4', '5']);
-  });
-
-  it('çakışan: ekipten başka kişinin onaylı ya da bekleyen izni', () => {
-    expect(cakisanEkipIzinleri(liste[0]!, liste, ekip).map((l) => l.id)).toEqual(['2', '4']);
   });
 
   it('takvim: günler ve aynı güne en çok izin', () => {

@@ -48,12 +48,13 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'siparisler.termin-onaylandi': 'Teklif termini onaylanınca, teklifi açana',
   'ik.izin-onaylandi': 'İzin talebi onaylanınca, talep edene',
   'ik.izin-reddedildi': 'İzin talebi reddedilince, talep edene',
+  'ik.izin-degisti': 'Bekleyen izin talebini İK değiştirince, talep edene',
   'siparisler.teklif-verildi': 'Teklif sürümü müşteriye verilebilir hâle gelince; onay gerekiyorsa son onayla',
   'siparisler.teklif-siparise-dondu': 'Kabul edilen tekliften sipariş açılınca; teklifi hazırlayana da gider',
   'siparisler.onay-bekliyor': 'Yeni satış siparişi açılınca',
   'siparisler.iskonto-onay-bekliyor': 'Teklifte iskonto onay sınırını aşınca',
   'siparisler.termin-onay-bekliyor': 'Teklifin istenen termini başka siparişi geciktirince',
-  'ik.izin-onay-bekliyor': 'İzin talebi onaya gelince',
+  'ik.izin-onay-bekliyor': 'İzin talebinde onay sırası gelince, sıradaki onaycıya',
   'istasyonlar.makine-durdu': 'Makineye arıza girilince',
   'smartes.sayim-yazilamadi': 'Bir üretim emrinin SmartES sayımı 15 dakika CORE’a yazılamayınca; emir başına bir kez, sayım yazılınca kapanır',
   'smartes.adim-yeniden-acildi': 'SmartES, biten üretim emrinde ya da açık telafi emri olan emirde bitmiş adımı yeniden çalıştırınca',
@@ -158,7 +159,7 @@ export const NE_ZAMAN: Readonly<Partial<Record<string, string>>> = METINLER;
 // Olayı başlatan kişinin kendi işlemi için bildirim almadığı alıcı ayarlı türler (sunucuda bildirimGonder `haric`).
 export const BASLATAN_ALMAZ: ReadonlySet<string> = new Set([
   'siparisler.onay-bekliyor', 'siparisler.iskonto-onay-bekliyor', 'siparisler.termin-onay-bekliyor', 'satin-alma.talep-onay-bekliyor',
-  'malzemeler.kart-onay-bekliyor', 'malzemeler.degisiklik-talebi-bekliyor', 'ik.izin-onay-bekliyor', 'istasyonlar.makine-durdu', 'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor',
+  'malzemeler.kart-onay-bekliyor', 'malzemeler.degisiklik-talebi-bekliyor', 'istasyonlar.makine-durdu', 'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor',
   'finans.onay-bekliyor', 'stok.sayim-farki-onay-bekliyor',
 ]);
 

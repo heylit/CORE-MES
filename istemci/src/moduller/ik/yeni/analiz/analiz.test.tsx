@@ -42,7 +42,7 @@ describe('Bugün ekranı', () => {
     const { yazmalar } = ikAc('/ik');
     expect(await screen.findByText('Aktif çalışan')).toBeTruthy();
     for (const [i, metin, yol, govde] of [
-      [1, /Yıllık izin talebi/, '/ik/izinler/leave_1/kaydet', { govde: { durum: 'Onaylandı' }, surum: 3 }],
+      [1, /Yıllık izin talebi/, '/ik/izinler/leave_1/karar', { durum: 'Onaylandı', surum: 3, basamak: 1 }],
       [2, /Fazla mesai, 2 saat/, '/ik/devam/att_1/kaydet', { govde: { onay: 'Onaylandı' }, surum: 2 }],
       [3, /kadro talebi/, '/ik/pozisyonlar/job_1/kaydet', { govde: { durum: 'Açık' }, surum: 4 }],
     ] as const) {
