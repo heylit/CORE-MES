@@ -1,18 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { islemAdi } from '#paylasilan/islem-adlari.ts';
 import type { RolIslemiGovdesi, RolIslemleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
-import { Dugme, DurumKutusu, IsaretKutusu, Kart, Secim, Simge, TabloYanCubuk, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, IsaretKutusu, Kart, OnayPenceresi, Secim, Simge, TabloYanCubuk, useBildirim, useTelefon } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { SISTEM_ISLERI, harfi, matrisRolleri, onaylayaniYok, type IsTuru, type SistemIsi } from './sistem-yetkileri.ts';
+import { SISTEM_ISLERI, degisimSorulurMu, harfi, matrisRolleri, onaylayaniYok, type IsTuru, type SistemIsi } from './sistem-yetkileri.ts';
 import './sistem-yetkileri.css';
 
 // Personel > Sistem yetkileri (RACI, 4100 a "Ayrı sekme"): rol-işlem matrisinin kendisidir; onu yalnız rol yöneten görür (kart #586),
 // sayfa maddesi ve /rol-islemleri ucu kisiler.rol-yonet ister. Harfe basmak rolün o yetkisini verir ya da alır (4100 madde 2 b): Yetkiler
-// ekranıyla aynı uç ve aynı kural; sunucu yalnız bütün yetkileri veren role sahip kişiye değiştirtir (kart #684), ayarlar.yaz onun işaretidir.
+// ekranıyla aynı uç ve aynı kural. Değişiklik "Geri al" ile döner; onaylama yetkisinde ve telefonda önce sorulur (4872 madde 26 a); sunucu yalnız bütün yetkileri veren role sahip kişiye değiştirtir (kart #684), ayarlar.yaz onun işaretidir.
 const DUZENLEME_ISARETI = 'ayarlar.yaz';
 const TUR_ADI: Record<IsTuru, string> = { onay: 'Onaylama', uygulama: 'Uygulama' };
 const HARF_ADI = { A: 'Onaylama yetkisi var', R: 'Uygulama yetkisi var' } as const;
@@ -22,11 +23,11 @@ function Harf({ harf, etiket, tikla, bekliyor }: { harf: 'A' | 'R' | null; etike
   const ad = `${etiket}: ${harf ? HARF_ADI[harf] : 'yetkisi yok'}`;
   const sinif = `tc-sy-harf${harf ? ` tc-sy-${harf}` : ' tc-sy-bos'}`;
   if (!tikla) return <span className={sinif} role="img" aria-label={ad} title={ad}>{harf ?? '·'}</span>;
-  const eylem = harf ? 'yetkiyi al' : 'yetkiyi ver';
+  const eylem = harf ? 'yetkiyi kaldır' : 'yetkiyi ver';
   return <button type="button" className={sinif} aria-label={`${ad}. Basınca ${eylem}`} title={`${ad}. Basınca ${eylem}`} disabled={bekliyor} onClick={tikla}>{harf ?? '·'}</button>;
 }
 
-interface Degisim extends RolIslemiGovdesi { rolId: number }
+interface Degisim extends RolIslemiGovdesi { rolId: number; geriAlma?: true }
 
 export function SistemYetkileri() {
   const [modul, modulYaz] = useState('');
@@ -38,16 +39,28 @@ export function SistemYetkileri() {
   const [dokunulan, dokunulanYaz] = useState<{ isler: ReadonlySet<string>; roller: ReadonlySet<number> }>({ isler: new Set(), roller: new Set() });
   const veri = useQuery({ queryKey: anahtarlar.rolIslemleri, queryFn: () => api.get<RolIslemleriCevabi>('/rol-islemleri') });
   const istemci = useQueryClient();
-  const { bildir } = useBildirim();
+  const { bildir, kaldir } = useBildirim();
   const duzenler = useOturum().data?.islemler.includes(DUZENLEME_ISARETI) === true;
+  const telefon = useTelefon();
+  const [soru, soruYaz] = useState<{ is: SistemIsi; degisim: Degisim } | null>(null);
+  // Aynı hücrenin eski "Geri al"ı yeni değişiklikte kalkar; yoksa basınca bir önceki değil daha eski hâl yazılır.
+  const geriAller = useRef(new Map<string, number>());
+  const rolAdi = (id: number): string => veri.data?.roller.find((r) => r.id === id)?.ad ?? '';
   const degisim = useMutation({
-    mutationFn: ({ rolId, ...govde }: Degisim) => api.post<RolIslemleriCevabi>(`/roller/${rolId}/islem-degistir`, govde),
+    mutationFn: ({ rolId, islem, verildi }: Degisim) => api.post<RolIslemleriCevabi>(`/roller/${rolId}/islem-degistir`, { islem, verildi } satisfies RolIslemiGovdesi),
     onSuccess: (guncel, d) => {
       dokunulanYaz((o) => ({ isler: new Set([...o.isler, d.islem]), roller: new Set([...o.roller, d.rolId]) }));
       istemci.setQueryData(anahtarlar.rolIslemleri, guncel);
-      bildir('tamam', d.verildi ? 'Yetki verildi.' : 'Yetki alındı.');
+      const hucre = `${String(d.rolId)}|${d.islem}`;
+      const eski = geriAller.current.get(hucre);
+      if (eski !== undefined) kaldir(eski);
+      geriAller.current.delete(hucre);
+      const ileti = `${rolAdi(d.rolId)}: ${islemAdi(d.islem)} yetkisi ${d.verildi ? 'verildi' : 'kaldırıldı'}.`;
+      if (d.geriAlma) { bildir('tamam', `Geri alındı. ${ileti}`); return; }
+      soruYaz(null);
+      geriAller.current.set(hucre, bildir('tamam', ileti, { eylem: { etiket: 'Geri al', yap: () => degisim.mutate({ rolId: d.rolId, islem: d.islem, verildi: !d.verildi, geriAlma: true }) } }));
     },
-    onError: (hata) => { bildir('hata', hataIletisi(hata, 'Yetki değiştirilemedi.')); },
+    onError: (hata, d) => { if (!d.geriAlma) soruYaz(null); bildir('hata', hataIletisi(hata, 'Yetki değiştirilemedi.')); },
   });
   const roller = useMemo(() => matrisRolleri(veri.data?.roller ?? []), [veri.data]);
   const yetki = useMemo(() => new Map(roller.map((r) => [r.id, new Set(r.islemler)])), [roller]);
@@ -95,7 +108,8 @@ export function SistemYetkileri() {
                       <th scope="row" className="tc-sy-ilk">{i.ad}<small>{TUR_ADI[i.tur]}</small></th>
                       {sutunlar.map((r) => {
                         const var_ = yetki.get(r.id)?.has(i.islem) === true;
-                        const tikla = () => degisim.mutate({ rolId: r.id, islem: i.islem, verildi: !var_ });
+                        const yeni = { rolId: r.id, islem: i.islem, verildi: !var_ };
+                        const tikla = () => { if (degisimSorulurMu(i.tur, telefon)) soruYaz({ is: i, degisim: yeni }); else degisim.mutate(yeni); };
                         return (
                           <td key={r.id}>
                             <Harf harf={var_ ? harfi(i.tur) : null} etiket={`${i.ad}, ${r.ad}`} bekliyor={degisim.isPending} {...(duzenler ? { tikla } : {})} />
@@ -122,7 +136,7 @@ export function SistemYetkileri() {
         <p className="tc-sy-not"><Simge ad="help" boyut="k" />
           <span>
             Harfler rol yetkilerinden okunur.{duzenler
-              ? ' Harfe basmak o rolün yetkisini hemen verir ya da alır; o roldeki kişilerin açık oturumunda da geçerli olur.'
+              ? ' Harfe basmak o rolün yetkisini verir ya da alır, açık oturumlarda da geçerli olur; Geri al ile döner.'
               : ' Yetkiyi yalnız bütün yetkileri veren role sahip kişi değiştirir.'} Elle yazılan C ve I Sorumluluk sekmesindedir.
           </span>
         </p>
@@ -142,6 +156,16 @@ export function SistemYetkileri() {
         </p>
         {govde()}
       </div>
+      <OnayPenceresi acik={soru !== null} baslik={soru?.degisim.verildi ? 'Yetki verilsin mi?' : 'Yetki kaldırılsın mı?'}
+        onayMetni={soru?.degisim.verildi ? 'Yetkiyi ver' : 'Yetkiyi kaldır'} yukleniyor={degisim.isPending}
+        onayla={() => { if (soru) degisim.mutate(soru.degisim); }} vazgec={() => soruYaz(null)}>
+        {soru && (
+          <p>
+            <b>{rolAdi(soru.degisim.rolId)}</b> rolündeki herkes <b>{soru.is.ad}</b> yetkisini {soru.degisim.verildi ? 'kazanır' : 'kaybeder'}.
+            {soru.is.tur === 'onay' ? ' Bu bir onaylama yetkisidir.' : ''}
+          </p>
+        )}
+      </OnayPenceresi>
     </Kart>
   );
 }

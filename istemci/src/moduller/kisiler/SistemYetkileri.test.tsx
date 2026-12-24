@@ -25,7 +25,7 @@ const MATRIS: RolIslemleriCevabi = {
   ],
 };
 
-function sunucuKur(kullanici: Kullanici) {
+function sunucuKur(kullanici: Kullanici, reddet = false) {
   const istekler: { yol: string; govde: unknown }[] = [];
   let matris = MATRIS;
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: { body?: string }) => {
@@ -37,6 +37,7 @@ function sunucuKur(kullanici: Kullanici) {
     if (yol === '/rol-islemleri') return cevap(matris);
     const m = /^\/roller\/(\d+)\/islem-degistir$/.exec(yol);
     if (m && govde) {
+      if (reddet) return new Response(JSON.stringify({ kod: 'yetki_yok', mesaj: 'Deneme ret nedeni' }), { status: 403 });
       matris = { ...matris, roller: matris.roller.map((r) => (r.id !== Number(m[1]) ? r : {
         ...r, islemler: govde.verildi ? [...r.islemler, govde.islem] : r.islemler.filter((i) => i !== govde.islem),
       })) };
@@ -78,13 +79,92 @@ describe('Sistem yetkileri (RACI)', () => {
     expect(screen.getByText(/Yetkiyi yalnız bütün yetkileri veren role sahip kişi değiştirir/)).toBeTruthy();
   });
 
+  const degisimler = (istekler: { yol: string; govde: unknown }[]) => istekler.filter((i) => i.yol.endsWith('/islem-degistir'));
+
+  it('4872 madde 26 a: uygulama yetkisi sorulmadan değişir; "Geri al" aynı uçla eski hâline döndürür', async () => {
+    const istekler = sunucuKur(YONETEN);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /^Satın alma talebi açma, Satın alma: Uygulama yetkisi var/ }));
+    expect(await screen.findByText('Satın alma: Satın alma talebi açma yetkisi kaldırıldı.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Geri al' }));
+    expect(await screen.findByText('Geri alındı. Satın alma: Satın alma talebi açma yetkisi verildi.')).toBeTruthy();
+    expect(degisimler(istekler)).toEqual([false, true].map((verildi) => ({ yol: '/roller/5/islem-degistir', govde: { islem: 'satin-alma.talep-ac', verildi } })));
+    expect(screen.getByRole('button', { name: /^Satın alma talebi açma, Satın alma: Uygulama yetkisi var/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull();
+  });
+
+  it('4872 madde 26 a: onaylama yetkisi verilirken ve alınırken önce sorulur; vazgeçince değişmez, geri alırken sorulmaz', async () => {
+    const istekler = sunucuKur(YONETEN);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /^Satın almayı onaylama, Satın alma: yetkisi yok/ }));
+    let soru = await screen.findByRole('dialog', { name: 'Yetki verilsin mi?' });
+    expect(soru.textContent).toContain('Satın alma rolündeki herkes Satın almayı onaylama yetkisini kazanır.');
+    fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(degisimler(istekler)).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /^Satın almayı onaylama, Üretim müdürü: Onaylama yetkisi var/ }));
+    soru = await screen.findByRole('dialog', { name: 'Yetki kaldırılsın mı?' });
+    fireEvent.click(within(soru).getByRole('button', { name: 'Yetkiyi kaldır' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Geri al' }));
+    await screen.findByText(/^Geri alındı/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(degisimler(istekler).map((i) => i.govde)).toEqual([false, true].map((verildi) => ({ islem: 'satin-alma.onayla', verildi })));
+  });
+
+  it('4872 madde 26 a: telefonda uygulama yetkisi de sorulur', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', media: q }));
+    const istekler = sunucuKur(YONETEN);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /^Satın alma talebi açma, Operatör: yetkisi yok/ }));
+    const soru = await screen.findByRole('dialog', { name: 'Yetki verilsin mi?' });
+    expect(degisimler(istekler)).toEqual([]);
+    fireEvent.click(within(soru).getByRole('button', { name: 'Yetkiyi ver' }));
+    await waitFor(() => { expect(degisimler(istekler)).toEqual([{ yol: '/roller/7/islem-degistir', govde: { islem: 'satin-alma.talep-ac', verildi: true } }]); });
+  });
+
+  it('aynı hücre yeniden değişince eski "Geri al" kalkar; başka hücreninki kalır', async () => {
+    sunucuKur(YONETEN);
+    ac();
+    const bas = async (ad: RegExp, ileti: string) => { fireEvent.click(await screen.findByRole('button', { name: ad })); await screen.findByText(ileti); };
+    await bas(/^Satın alma talebi açma, Satın alma: Uygulama/, 'Satın alma: Satın alma talebi açma yetkisi kaldırıldı.');
+    await bas(/^Satın alma talebi açma, Operatör: yetkisi yok/, 'Operatör: Satın alma talebi açma yetkisi verildi.');
+    await bas(/^Satın alma talebi açma, Satın alma: yetkisi yok/, 'Satın alma: Satın alma talebi açma yetkisi verildi.');
+    expect(screen.queryByText('Satın alma: Satın alma talebi açma yetkisi kaldırıldı.')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Geri al' })).toHaveLength(2);
+  });
+
+  it('soru açıkken önceki değişikliğin "Geri al"ı sonuçlanınca soru açık kalır', async () => {
+    sunucuKur(YONETEN);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /^Satın alma talebi açma, Satın alma: Uygulama/ }));
+    const geriAl = await screen.findByRole('button', { name: 'Geri al' });
+    fireEvent.click(screen.getByRole('button', { name: /^Satın almayı onaylama, Satın alma: yetkisi yok/ }));
+    await screen.findByRole('dialog');
+    fireEvent.click(geriAl);
+    await screen.findByText(/^Geri alındı/);
+    expect(screen.getByRole('dialog', { name: 'Yetki verilsin mi?' })).toBeTruthy();
+  });
+
+  it('değişiklik reddedilirse soru kapanır, neden yazar ve "Geri al" çıkmaz', async () => {
+    sunucuKur(YONETEN, true);
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /^Satın almayı onaylama, Satın alma: yetkisi yok/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Yetkiyi ver' }));
+    expect(await screen.findByText('Deneme ret nedeni')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull();
+  });
+
   it('4100 madde 2 b: düzenleyen harfe basınca rolün yetkisi alınır, boş hücreye basınca verilir; aynı uç kullanılır', async () => {
     const istekler = sunucuKur(YONETEN);
     ac();
     fireEvent.click(await screen.findByRole('button', { name: /^Satın almayı onaylama, Üretim müdürü: Onaylama yetkisi var/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Yetkiyi kaldır' }));
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/roller/6/islem-degistir')).toBe(true); });
     expect(istekler.find((i) => i.yol === '/roller/6/islem-degistir')?.govde).toEqual({ islem: 'satin-alma.onayla', verildi: false });
     fireEvent.click(await screen.findByRole('button', { name: /^Satın almayı onaylama, Satın alma: yetkisi yok/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Yetkiyi ver' }));
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/roller/5/islem-degistir')).toBe(true); });
     expect(istekler.find((i) => i.yol === '/roller/5/islem-degistir')?.govde).toEqual({ islem: 'satin-alma.onayla', verildi: true });
     expect(await screen.findByRole('button', { name: /^Satın almayı onaylama, Satın alma: Onaylama yetkisi var/ })).toBeTruthy();
@@ -107,6 +187,7 @@ describe('Sistem yetkileri (RACI)', () => {
     expect(screen.queryByText('Satın almayı onaylama')).toBeNull();
     expect(screen.queryByText('Uygulama', { selector: 'small' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /^Malzeme kartını onaylama, Satın alma: yetkisi yok/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Yetkiyi ver' }));
     await waitFor(() => { expect(istekler.find((i) => i.yol === '/roller/5/islem-degistir')?.govde).toEqual({ islem: 'malzemeler.onayla', verildi: true }); });
     expect(await screen.findByRole('button', { name: /^Malzeme kartını onaylama, Satın alma: Onaylama yetkisi var/ })).toBeTruthy();
     expect([screen.getByLabelText('Tür'), screen.getByLabelText('Kimsede olmayan işler')].map((e) => (e as HTMLInputElement).disabled)).toEqual([true, true]);
