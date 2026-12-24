@@ -234,6 +234,36 @@ describe('stok: sayı düşünce işin kendi parçası döner (gerçek PostgreSQ
     }
     await denge();
   });
+  test('işin henüz işlenmemiş, serbest duran parçası sayılmış parçasının yerine geçmez', async () => {
+    await yeniFreze();
+    const a = await emirAc(8);
+    const b = await emirAc(5, { ist: a.ist, parti: a.parti });
+    await makineAyir(b.id);
+    for (const [e, adet, sayilan] of [[a, 8, 5], [b, 5, 5]] as const) {
+      await op10(e, adet);
+      await alindi(await gonder(e, adet), adet);
+      await basla(e.id);
+      await say(e.id, sayilan);
+    }
+    await cevir(a.id, a.parti, 'serbest', 'sartli', 5);
+    assert.deepEqual([await satirlar(20), await satirlar(10)], [{ serbest: 5, sartli: 5 }, { serbest: 3 }]);
+    await dus(a.id, 5);
+    assert.deepEqual([await satirlar(20), await satirlar(10)], [{ serbest: 5 }, { serbest: 3, sartli: 5 }]);
+    await denge();
+  });
+  test('emirsiz serbest bırakılan parça önce iptal edilmiş işinkidir; açık işin reddi kendisinde kalır', async () => {
+    const [a, c] = await isler([5, 5]) as [Emir, Emir];
+    for (const e of [a, c]) await cevir(e.id, a.parti, 'serbest', 'red', 5);
+    await o().sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+      await db.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [c.id]);
+      await db.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    });
+    await cevir(null, a.parti, 'red', 'serbest', 5);
+    await dus(a.id, 5);
+    assert.deepEqual([await satirlar(20), await satirlar(10)], [{ serbest: 5 }, { red: 5 }]);
+    await denge();
+  });
   test('K16: tek satırda ek okuma yok; okuma sayısı işlerin sayısıyla artmaz', async () => {
     const olc = async (adetler: readonly number[], g: { satir: 1 | 2 }): Promise<number> => {
       const l = await isler(adetler);
