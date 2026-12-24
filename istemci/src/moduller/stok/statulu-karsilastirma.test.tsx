@@ -45,10 +45,10 @@ describe('Depo ve emir karşılaştırması (4967 RT-1)', () => {
     kur(() => json(200, CEVAP));
     ac('/stok/malzemeler?gorunum=sahipsiz');
     const [eksik, fazla, bilinmez] = satirlari(await screen.findByRole('table', { name: AD }));
-    expect(eksik?.slice(0, 7)).toEqual(['Deneme eksikORN-HM-1', 'OP 10 TornalamaORN-MM-1 için', '62 karar bekliyor', '7', '-1', 'adet', 'ORN-61: 7']);
+    expect(eksik?.slice(0, 7)).toEqual(['Deneme eksikORN-HM-1', 'OP 10 TornalamaORN-MM-1 için', '-1', '62 karar bekliyor', '7', 'adet', '7: ORN-61']);
     expect(eksik?.[8]).toBe('ORN-60');
-    expect(fazla?.slice(1, 5)).toEqual(['OP 20 çıktısıORN-MM-1 için', '9,5', '7', '+2,5']);
-    expect(bilinmez?.slice(3, 7)).toEqual(['—Adım rotada yok', '—', 'adet', '—']);
+    expect(fazla?.slice(1, 5)).toEqual(['OP 20 çıktısıORN-MM-1 için', '+2,5', '9,5', '7']);
+    expect([bilinmez?.[2], ...(bilinmez?.slice(4, 7) ?? [])]).toEqual(['—', '—Adım rotada yok', 'adet', '—']);
     expect(screen.getAllByRole('link', { name: 'ORN-61' })[0]?.getAttribute('href')).toBe('/uretim-emirleri/61');
     expect(screen.getByRole('link', { name: 'Deneme eksik' }).getAttribute('href')).toBe('/stok/malzemeler/12');
   });
