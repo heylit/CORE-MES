@@ -17,6 +17,18 @@ test('durum kayması: toplam tutarsa yalnız ret, tutmazsa yalnız onay; aynı y
   }
 });
 
+test("durum kayması (5013): eksi satırı 0'a getiren miktar sayılmış parça değildir; ters görünür ama yalnız reddedilir yapmaz", () => {
+  const eksi = (fark: bigint, kapanis: bigint) => ({ ...f(fark, { statuId: 3 }), eksiKapanisi: kapanis });
+  const kapanan = [eksi(10000n, 10000n), f(-10000n)];
+  assert.deepEqual(durumKaymasi(kapanan), { ters: anahtarlar(kapanan), yalnizRet: new Set() });
+  // Eksi satırda 3 parça sayıldı, serbest 3 eksik: parça başka durumda.
+  const kayan = [eksi(13000n, 10000n), f(-3000n)];
+  assert.deepEqual(durumKaymasi(kayan).yalnizRet, anahtarlar(kayan));
+  // Öteki iki satır birbirini tutuyor: yalnız onlar reddedilir, eksi satır kapanabilir.
+  const uclu = [eksi(10000n, 10000n), f(-2000n), f(2000n, { statuId: 4 })];
+  assert.deepEqual(durumKaymasi(uclu).yalnizRet, anahtarlar(uclu.slice(1)));
+});
+
 test('durum kayması: lotsuz fark varsa malzemenin bütün lotları birlikte bakılır; başka malzeme karışmaz', () => {
   const l = [f(-3000n, { partiId: 7 }), f(3000n, { partiId: null, statuId: 3 })];
   assert.deepEqual(durumKaymasi([...l, f(5000n, { malzemeId: 2 })]).yalnizRet, anahtarlar(l));
