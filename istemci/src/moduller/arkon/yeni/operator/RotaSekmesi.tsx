@@ -134,7 +134,7 @@ export function RotaSekmesi({ bilgi }: { bilgi: RotaSekmesiBilgisi }) {
       ] satisfies Sutun<Adim>[]),
     ];
     govde = (
-      <Tablo<Adim> etiket={`${x?.no ?? ''} rotası`} sabitSira sutunlar={sutunlar} satirlar={v.adimlar} satirAnahtari={(a) => String(a.isEmriId)}
+      <Tablo<Adim> etiket={`${x?.no ?? ''} rotası`} sutunlar={sutunlar} satirlar={v.adimlar} satirAnahtari={(a) => String(a.isEmriId)}
         bosMesaj="Bu işin rota adımı yok" />
     );
   }

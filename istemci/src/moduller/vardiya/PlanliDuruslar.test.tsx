@@ -24,7 +24,7 @@ const LISTE: PlanliDurusListeCevabi = { satirlar: [DURUS], sayfa: 1, sayfaBoyu: 
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici, liste: PlanliDurusListeCevabi = LISTE, istenen: string[] = []) {
+function sunucuKur(kullanici: Kullanici) {
   const postlar: { yol: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '').split('?')[0] ?? '';
@@ -34,10 +34,7 @@ function sunucuKur(kullanici: Kullanici, liste: PlanliDurusListeCevabi = LISTE, 
     }
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol === '/vardiya-takvimi') return json(200, TAKVIM);
-    if (yol === '/planli-duruslar') {
-      istenen.push(adres.split('?')[1] ?? '');
-      return json(200, { ...liste, sayfa: Number(new URL(adres, 'http://x').searchParams.get('sayfa')) });
-    }
+    if (yol === '/planli-duruslar') return json(200, LISTE);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
   return postlar;
@@ -51,20 +48,6 @@ function ac() {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Planlı duruşlar', () => {
-  it('4814: sütun başlığı sırayı sunucuya sorar; ikinci sayfadan birinciye döner, ikinci basış yönü çevirir', async () => {
-    const istenen: string[] = [];
-    sunucuKur(IZLEYEN, { ...LISTE, toplam: 120 }, istenen);
-    ac();
-    await screen.findByRole('table');
-    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
-    await waitFor(() => { expect(istenen.at(-1)).toBe('sayfa=2&sayfaBoyu=50'); });
-    const baslik = () => screen.getByRole('table').querySelector('[data-sutun="baslangic"] .tc-tablo-sirala')!;
-    fireEvent.click(baslik());
-    await waitFor(() => { expect(istenen.at(-1)).toBe('sayfa=1&sayfaBoyu=50&sirala=baslangic&yon=artan'); });
-    fireEvent.click(baslik());
-    await waitFor(() => { expect(istenen.at(-1)).toBe('sayfa=1&sayfaBoyu=50&sirala=baslangic&yon=azalan'); });
-  });
-
   it('kaydı kapsam ve haftalık günleriyle listeler; yetkisiz kişi ekleme ve silme görmez', async () => {
     sunucuKur(IZLEYEN);
     ac();

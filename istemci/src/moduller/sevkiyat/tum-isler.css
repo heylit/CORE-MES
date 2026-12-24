@@ -235,7 +235,7 @@
 .tc-ti-ana-ince { overflow-wrap: anywhere; }
 .tc-ti-bag-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
 .tc-ti-tablo td { padding-top: var(--b-3); padding-bottom: var(--b-3); }
-.tc-ti-tablo thead th { white-space: nowrap; }
+.tc-ti-tablo th { white-space: nowrap; }
 .tc-ti-son .tc-ti-karar { flex-wrap: nowrap; }
 .tc-ti-serbest { white-space: nowrap; }
 
@@ -245,11 +245,10 @@
 .tc-ti-tablo th.tc-ti-son, .tc-ti-tablo td.tc-ti-son { text-align: right; }
 .tc-ti-son .tc-ti-karar { display: flex; justify-content: flex-end; }
 
-/* Kart kipi: etiket listesi yerine sabit yerleşim. Üstte durum ve kalem, ortada parça ve adet, altta firma ve depo, en altta eylem.
-   Durum sütunu en uzun sözcüğünden dar olmaz: büyük yazıda rozet yön etiketinin üstüne taşmaz. */
+/* Kart kipi: etiket listesi yerine sabit yerleşim. Üstte durum ve kalem, ortada parça ve adet, altta firma ve depo, en altta eylem. */
 .tc-ti-tablo-kap[data-kip="kart"] .tc-ti-tablo tr[data-is] {
-  display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, 1fr) auto auto; gap: var(--b-2) var(--b-3);
-  grid-template-areas: "durum kalem kalem sec" "is is adet adet" "firma depo depo depo" "son son son son"; padding: var(--b-3);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--b-2) var(--b-3);
+  grid-template-areas: "durum kalem sec" "is is adet" "firma depo depo" "son son son"; padding: var(--b-3);
 }
 .tc-ti-tablo-kap[data-kip="kart"] .tc-ti-tablo tr[data-is] td { display: block; min-height: 0; padding: 0; border: 0; text-align: left; }
 .tc-ti-tablo-kap[data-kip="kart"] .tc-ti-tablo tr[data-is] td::before { content: none; }

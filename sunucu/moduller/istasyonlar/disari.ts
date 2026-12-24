@@ -17,7 +17,6 @@ import { KAYNAK_BOS, KAYNAK_SUREN_IS, MAKINE_DURUMU_ISLEMLERI, etkinUretimKaynag
 export type { EtkinKaynak, UretimKaynagi } from './kurallar.ts';
 export { KAYNAK_BOS, KAYNAK_SUREN_IS, ikisiGecisiMi, kaynakSecimiIhlali };
 export { isMerkeziIzinliMi } from './kurallar.ts';
-export { makineIsiOkuyucusuKaydet, makineSinyaliOkuyucusuKaydet, type MakineIsiOkuyucusu, type MakineSinyaliOkuyucusu } from './canli-durum.ts';
 export { acikIsOkuyucusuKaydet, type AcikIsOkuyucusu } from './acik-isler.ts';
 
 interface PasifSecenegi {
@@ -319,6 +318,3 @@ export { istasyonAcildiDinle, istasyonSilinecekDinle, type IstasyonAcildiOlayi }
 
 // Genel arama (Ctrl K, 1233): çekirdek bu listeyi ad kuralıyla bulur; yetkiyi çekirdek denetler.
 export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [istasyonAramaKaynagi];
-
-// 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
-export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

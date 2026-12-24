@@ -52,9 +52,9 @@ export function TabloYanCubuk() {
       if (c.offsetHeight <= c.clientHeight) { k.removeAttribute('data-yan-cubuk'); return; }
       kaptan();
     };
-    // Tek eksenli `clip`i bilmeyen tarayıcı (eski Chrome ve Edge, Safari, Firefox) onu `hidden`, `clip`i hiç bilmeyen `auto`
-    // hesaplar: başlık orada sayfaya yapışamaz ve listeyle gider. O tarayıcıda kap kendi içinde kayar, başlık kabın üstünde kalır.
-    if (getComputedStyle(k).overflowY === 'hidden' || globalThis.CSS?.supports?.('overflow-y', 'clip') === false) k.setAttribute('data-ic-kayar', '');
+    // Tek eksenli `clip`i bilmeyen tarayıcı (eski Chrome ve Edge, Safari, Firefox) onu `hidden` hesaplar: başlık orada sayfaya yapışamaz
+    // ve listeyle gider. O tarayıcıda kap kendi içinde kayar, başlık kabın üstünde kalır.
+    if (getComputedStyle(k).overflowY === 'hidden') k.setAttribute('data-ic-kayar', '');
     const izleyen = new ResizeObserver(olc);
     izleyen.observe(k);
     izleyen.observe(tablo);

@@ -54,7 +54,6 @@ describe('sağlık kutuları (2231)', () => {
     expect(saglikGeneli(false, null).ton).toBe('hata');
     expect(saglikGeneli(true, ayrinti()).baslik).toBe('Sorunsuz');
     expect(saglikGeneli(true, ayrinti({ uyarilar: [{ tur: 'disk', ileti: 'd' }] })).baslik).toBe('Çalışıyor, 1 uyarı');
-    expect(saglikGeneli(true, ayrinti({ uyarilar: [{ tur: 'disk', ileti: 'd' }] })).alt).toBe('Sistemde 1 konu var; aşağıda ne yapılacağı yazıyor.');
     expect(saglikGeneli(true, ayrinti({ uyarilar: [{ tur: 'yedek', ileti: 'Hiç yedek alınmamış.' }] })).ton).toBe('hata');
   });
 

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   EPOSTA_ALT_BILGI_EN_UZUN, EPOSTA_ALT_SATIR_EN_UZUN, EPOSTA_BASLIK_EN_UZUN, EPOSTA_DUGME_EN_UZUN, EPOSTA_DUGME_RENKLERI, EPOSTA_DUGME_RENK_ADLARI, EPOSTA_SATIR_ADI_EN_UZUN, EPOSTA_UST_BANT_EN_UZUN, EPOSTA_VARSAYILAN_ALT_SATIR, type EpostaDugmeRengi, type EpostaDuzeni, EPOSTA_GOVDE_EN_UZUN, EPOSTA_KIP_ADLARI, EPOSTA_KONU_ADLARI,
   EPOSTA_KONU_EN_UZUN, EPOSTA_SABLON_AD_EN_UZUN, EPOSTA_SERITLERI, EPOSTA_SERIT_ADLARI, EPOSTA_SIMGELERI, EPOSTA_TABLO_ADLARI, EPOSTA_TABLO_ALANLARI,
@@ -16,14 +16,11 @@ import {
   type RozetTonu, type Sekme, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { useKurallar } from './BildirimKurallari.tsx';
 import type { AyarListesiEki } from './SistemAyarlari.tsx';
 import { BelgeEpostasi } from './BelgeEpostasi.tsx';
-import { useAyrilma } from './kaydedilmemis.tsx';
 import { ANAHTAR, SIMGE } from './eposta-ortak.ts';
-import { KurulumBilgisi } from './KurulumBilgisi.tsx';
 import { ILK_OLAY, OlaySablonListesi, OlaySablonu } from './OlaySablonlari.tsx';
 import './eposta.css';
 
@@ -53,10 +50,9 @@ const zaman = (deger: string) => new Date(deger).toLocaleString('tr-TR', { dateS
 
 export function EpostaAyarlari({ gonderimAyarlari, belgeAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) => ReactNode; belgeAyarlari?: (ek: AyarListesiEki) => ReactNode }) {
   const [secili, setSecili] = useState<EpostaSekmesi>('sablonlar');
-  const ayril = useAyrilma();
   return (
     <div className="tc-eposta">
-      <Sekmeler etiket="E-posta" sekmeler={SEKMELER} secili={secili} sec={(s) => { ayril(() => { setSecili(s); }); }} />
+      <Sekmeler etiket="E-posta" sekmeler={SEKMELER} secili={secili} sec={setSecili} />
       <div className="tc-ayar-bolum" role="tabpanel" aria-label={SEKMELER.find((s) => s.anahtar === secili)?.baslik}>
         {secili === 'sablonlar' && <EpostaSablonlari />}
         {secili === 'belge' && <BelgeEpostasi ayarlar={belgeAyarlari ?? (() => null)} />}
@@ -69,7 +65,7 @@ export function EpostaAyarlari({ gonderimAyarlari, belgeAyarlari }: { gonderimAy
 
 // --- Sunucu -------------------------------------------------------------------------------------------------------------
 
-function KilitliSatir({ baslik, deger, aciklama = 'Bilgi işlem sunucuya yazar; buradan değişmez.' }: { baslik: string; deger: string | null; aciklama?: string }) {
+function KilitliSatir({ baslik, deger, aciklama = 'Sunucunun ortam ayarındadır; buradan değişmez.' }: { baslik: string; deger: string | null; aciklama?: string }) {
   return (
     <li className="tc-ayar">
       <div className="tc-ayar-metin">
@@ -115,7 +111,8 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
       <Kart baslik="Posta sunucusu" sag={rozet}>
         {!hazir && (
           <p className="tc-ayar-aciklama">
-            {EPOSTA_KIP_ADLARI[d.kip]} adresi sunucuda tanımlı değil; bilgi işlem tanımlar. Tanımlanana dek e-posta kuyruğa girmez ve gönderilmez. Sunucu türü aşağıdaki gönderim ayarlarından değişir.
+            {EPOSTA_KIP_ADLARI[d.kip]} adresi ortam ayarında tanımlı değil ({d.kip === 'dis-servis' ? 'TMIV2_POSTA_DIS_SUNUCUSU' : 'TMIV2_POSTA_SUNUCUSU'}).
+            Tanımlanana dek e-posta kuyruğa girmez ve gönderilmez. Sunucu türü aşağıdaki gönderim ayarlarından değişir.
           </p>
         )}
         {hazir && !d.ayarAcik && (
@@ -128,7 +125,7 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
           <SayiKarti baslik="İş e-postası olmayan kişi" simge="users" sayi={d.epostasizKisi} ton="uyari" altMetin="İK kartında iş e-postası" />
         </div>
         <ul className="tc-ayarlar" aria-label="Sunucu bağlantısı">
-          <KilitliSatir baslik="Sunucu türü" deger={EPOSTA_KIP_ADLARI[d.kip]} aciklama="Aşağıdaki gönderim ayarlarından seçilir; adresi bilgi işlem sunucuya yazar." />
+          <KilitliSatir baslik="Sunucu türü" deger={EPOSTA_KIP_ADLARI[d.kip]} aciklama="Aşağıdaki gönderim ayarlarından seçilir; adres ortam ayarındadır." />
           <KilitliSatir baslik="Sunucu adresi" deger={d.adres} />
           <KilitliSatir baslik="Güvenlik" deger={d.guvenlik === null ? null : d.guvenlik === 'yok' ? 'Şifresiz' : d.guvenlik.toUpperCase()} />
           <KilitliSatir baslik="İzinli alan adları" deger={d.alanAdlari.length === 0 ? null : d.alanAdlari.join(', ')} />
@@ -141,10 +138,6 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
           <Dugme simge="mail" disabled={!hazir} yukleniyor={deneme.isPending} onClick={() => { deneme.mutate(); }}>Kendime deneme gönder</Dugme>
           <Dugme simge="check" disabled={!hazir} yukleniyor={sina.isPending} onClick={() => { sina.mutate(); }}>Bağlantıyı sına</Dugme>
         </div>
-        <KurulumBilgisi>
-          Kurum içi sunucu ya da yerel aktarıcı adresi: TMIV2_POSTA_SUNUCUSU. Dış posta servisi adresi: TMIV2_POSTA_DIS_SUNUCUSU.
-          Kişilerin posta hesabı şifreleme anahtarı: TMIV2_POSTA_HESAP_ANAHTARI.
-        </KurulumBilgisi>
       </Kart>
       {gonderimAyarlari({
         // Açmak kuyruğu hemen gönderir; dış servise geçmek ve ayrıntıyı oradan göndermek içeriği firma dışına çıkarır: üçü de önce onay ister.
@@ -152,7 +145,7 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
           if (anahtar === 'bildirim.eposta' && deger === true) {
             return hazir
               ? `Gönderimi aç: kuyruktaki ${String(d.kuyrukta)} e-posta ${EPOSTA_KIP_ADLARI[d.kip]} üzerinden hemen gidecek.`
-              : `Gönderimi aç: ${EPOSTA_KIP_ADLARI[d.kip]} adresi sunucuda tanımlanınca e-postalar gitmeye başlar.`;
+              : `Gönderimi aç: ${EPOSTA_KIP_ADLARI[d.kip]} adresi ortam ayarında tanımlanınca e-postalar gitmeye başlar.`;
           }
           if (anahtar === 'bildirim.eposta-kipi' && deger === 'dis-servis' && d.kip !== 'dis-servis') {
             return `E-postalar bundan sonra ${EPOSTA_KIP_ADLARI['dis-servis']} üzerinden, firma dışındaki sunucudan gidecek.${d.ayarAcik ? ` Gönderim açık; kuyruktaki ${String(d.kuyrukta)} e-posta da bu yoldan gider.` : ''}`;
@@ -591,19 +584,17 @@ function SablonDuzenleyici({ hedef, icerik, olay, kullananlar, grupSayisi, sonra
 function Defter() {
   const [sayfa, setSayfa] = useState(1);
   const [sonuc, setSonuc] = useState('');
-  const [siralama, setSiralama] = useState<Siralama | null>(null);
   const liste = useQuery({
-    queryKey: ANAHTAR.defter(sayfa, sonuc, siralama),
-    queryFn: () => api.get<EpostaDefterCevabi>(`/bildirimler/eposta/defter?sayfa=${sayfa}${sonuc === '' ? '' : `&sonuc=${sonuc}`}${siralama === null ? '' : `&sirala=${siralama.alan}&yon=${siralama.yon}`}`),
-    placeholderData: keepPreviousData,
+    queryKey: ANAHTAR.defter(sayfa, sonuc),
+    queryFn: () => api.get<EpostaDefterCevabi>(`/bildirimler/eposta/defter?sayfa=${sayfa}${sonuc === '' ? '' : `&sonuc=${sonuc}`}`),
   });
   const durum = useQuery({ queryKey: ANAHTAR.durum, queryFn: () => api.get<EpostaDurumuCevabi>('/bildirimler/eposta/durum') });
   const sutunlar: readonly Sutun<EpostaDefterSatiri>[] = [
-    { anahtar: 'zaman', baslik: 'Zaman', sirala: true, kirilmaz: true, hucre: (s) => zaman(s.zaman), csv: (s) => s.zaman },
-    { anahtar: 'kisi', baslik: 'Kişi', sirala: true, hucre: (s) => s.kisiAdi ?? '—' },
-    { anahtar: 'olay', baslik: 'Olay', sirala: true, hucre: (s) => s.baslik },
-    { anahtar: 'kayit', baslik: 'Kayıt no', sirala: true, mono: true, hucre: (s) => <span className="tc-eposta-kayit-no">{s.kayitNo ?? '—'}</span> },
-    { anahtar: 'sonuc', baslik: 'Sonuç', sirala: true, hucre: (s) => <Rozet ton={SONUC_TONU[s.sonuc]}>{SONUC_ADI[s.sonuc]}</Rozet>, csv: (s) => SONUC_ADI[s.sonuc] },
+    { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (s) => zaman(s.zaman), csv: (s) => s.zaman },
+    { anahtar: 'kisi', baslik: 'Kişi', hucre: (s) => s.kisiAdi ?? '—' },
+    { anahtar: 'olay', baslik: 'Olay', hucre: (s) => s.baslik },
+    { anahtar: 'kayit', baslik: 'Kayıt no', mono: true, hucre: (s) => <span className="tc-eposta-kayit-no">{s.kayitNo ?? '—'}</span> },
+    { anahtar: 'sonuc', baslik: 'Sonuç', hucre: (s) => <Rozet ton={SONUC_TONU[s.sonuc]}>{SONUC_ADI[s.sonuc]}</Rozet>, csv: (s) => SONUC_ADI[s.sonuc] },
     { anahtar: 'neden', baslik: 'Neden', hucre: (s) => s.neden ?? '' },
   ];
   return (
@@ -618,9 +609,6 @@ function Defter() {
           satirlar={liste.data?.satirlar ?? []}
           satirAnahtari={(s) => s.id}
           yukleniyor={liste.isPending}
-          mesgul={liste.isPlaceholderData}
-          siralama={siralama}
-          siralamaDegistir={(s) => { setSiralama(s); setSayfa(1); }}
           bosMesaj="Henüz gönderim yok."
           arac={{
             suzgec: {

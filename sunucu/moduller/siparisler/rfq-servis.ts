@@ -12,7 +12,7 @@ import type {
 import { firmaKoduSecimi, numaraAl } from '../ayarlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri, satisBirimleri } from '../malzemeler/disari.ts';
-import { firmaAdlari, firmaAdSirasi, firmaAra } from '../musteri-tedarikci/disari.ts';
+import { firmaAdlari, firmaAra } from '../musteri-tedarikci/disari.ts';
 import {
   BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, RFQ_GECIS_KAYNAKLARI, RFQ_KALEMI_YOK, RFQ_YOK, aramaKalibi, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi,
   rfqAramaSiniri, rfqGecisReddi, rfqIptalReddi, rfqKalemTekrari, rfqKararReddi, rfqMusteriReddi, rfqTeklifAciklamasi,
@@ -47,10 +47,9 @@ async function cevir(db: Db, satirlar: RfqSatiri[]): Promise<Rfq[]> {
 
 export async function rfqListesi(db: Db, sorgu: RfqListesiSuzgeci): Promise<SayfaliListe<Rfq>> {
   const suzgec = { kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null };
-  const firmaSirasi = sorgu.sirala === 'firma' ? await firmaAdSirasi(db) : [];
   return sayfaliListe(sorgu, {
     say: () => sorgular.rfqSay(db, suzgec),
-    satirlar: async (dilim) => cevir(db, await sorgular.rfqSatirlari(db, suzgec, sorgu, { firmaSirasi }, dilim)),
+    satirlar: async (dilim) => cevir(db, await sorgular.rfqSatirlari(db, suzgec, sorgu, dilim)),
   });
 }
 

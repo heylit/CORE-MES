@@ -1,6 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { siralamaSql } from '#cekirdek/liste.ts';
-import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
+import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
   Aciliyet, EcnBolumu, EmirDurumu, EtkiAnalizi, FaiDurumu, FaiTuru, GecerlilikTuru, GecmisOlayi, KararHedefi, KararKodu, KararModu, ListeKapsami,
@@ -525,14 +524,13 @@ export async function olaySay(db: Db, s: OlaySuzgeci): Promise<number> {
   return (await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM degisiklik_yonetimi_olay ${n.sql}`, n.parametreler))?.toplam ?? 0;
 }
 
-const OLAY_SIRALAMASI: SiralamaTanimi<'zaman'> = { sutunlar: { zaman: 'o.zaman' }, ikincil: 'o.id', varsayilan: { sutun: 'o.zaman', yon: 'azalan' } };
 export function olayListesi(
-  db: Db, s: OlaySuzgeci, siralama: SiralamaIstegi<'zaman'>, dilim: Dilim,
+  db: Db, s: OlaySuzgeci, dilim: Dilim,
 ): Promise<{ id: number; zaman: string; tur: OlayTuru; ilgili: OlayIlgilisi | null; kayitNo: string; alanlar: Record<string, string> }[]> {
   const n = olayNerede(s);
   return db.sorgu(
-    `SELECT id, ${zamanMetni('zaman')} AS zaman, tur, ilgili, kayit_no AS "kayitNo", alanlar FROM degisiklik_yonetimi_olay o
-      ${n.sql} ORDER BY ${siralamaSql(OLAY_SIRALAMASI, siralama)} LIMIT $4 OFFSET $5`,
+    `SELECT id, ${zamanMetni('zaman')} AS zaman, tur, ilgili, kayit_no AS "kayitNo", alanlar FROM degisiklik_yonetimi_olay
+      ${n.sql} ORDER BY zaman DESC, id DESC LIMIT $4 OFFSET $5`,
     [...n.parametreler, dilim.sinir, dilim.atla],
   );
 }

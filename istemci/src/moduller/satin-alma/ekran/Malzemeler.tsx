@@ -19,7 +19,6 @@ const varsayilanSira = (a: Satir, b: Satir) => (b.st.quotes - a.st.quotes) || a.
 const DEGER: Record<string, (s: Satir) => string | number> = {
   kod: (s) => s.m.code || '', ad: (s) => norm(s.m.name), kategori: (s) => norm(s.m.category || ''), alim: (s) => s.st.count,
   son: (s) => s.st.last?.unitTRY ?? -1, degisim: (s) => s.st.change ?? -Infinity, teklif: (s) => s.tedarikci,
-  risk: (s) => (tekKaynak(s) ? 0 : 1),
 };
 
 export function Malzemeler() {
@@ -63,7 +62,7 @@ export function Malzemeler() {
       hucre: (s) => (s.st.change === null ? '–' : <Rozet ton={s.st.change > 1 ? 'uyari' : s.st.change < -1 ? 'tamam' : 'pasif'}>{degisimMetni(s.st.change)}</Rozet>),
     },
     { anahtar: 'teklif', baslik: 'Teklif veren', hizala: 'sag', sirala: true, hucre: (s) => s.tedarikci, csv: (s) => s.tedarikci },
-    { anahtar: 'risk', baslik: 'Risk', kirilmaz: true, sirala: true, kartRozet: true, hucre: (s) => (tekKaynak(s) ? <Rozet ton="uyari">tek kaynak</Rozet> : ''), csv: (s) => (tekKaynak(s) ? 'tek kaynak' : '') },
+    { anahtar: 'risk', baslik: 'Risk', kirilmaz: true, kartRozet: true, hucre: (s) => (tekKaynak(s) ? <Rozet ton="uyari">tek kaynak</Rozet> : ''), csv: (s) => (tekKaynak(s) ? 'tek kaynak' : '') },
   ];
   // Fiyat görmeyen okuyucuda fiyat sütunları çizilmez; üstte tek kilit notu durur (Talepler gibi).
   const sutunlar = tumSutunlar.filter((x) => !(kilit && (x.anahtar === 'son' || x.anahtar === 'degisim')));

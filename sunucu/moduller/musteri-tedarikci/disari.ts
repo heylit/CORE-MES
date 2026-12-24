@@ -5,7 +5,7 @@ import { firmaKayitKaynagi } from './servis.ts';
 // Başka modüller (finans, satın alma, stok, sevkiyat, projeler, rota, üretim emirleri, Logo, portal) firmayı buradan alır.
 // Fonksiyonlar çağıranın db'sini kullanır, transaction açmaz ve yetki denetlemez (denetim çağıran modülün ucundadır).
 export {
-  fasonFirmalari, firmaAdlari, firmaAdSirasi, firmaKisaltmasi, firmaLogoKodlari, firmaAra, logoCarisiOlanFirmalar, firmaDurumuDegistir, firmaKonumlari, firmaNoKoddan, firmaOzeti, firmaOzetleri, firmaVarMi, musteriSiniflari, tumFirmalar,
+  fasonFirmalari, firmaAdlari, firmaKisaltmasi, firmaLogoKodlari, firmaAra, logoCarisiOlanFirmalar, firmaDurumuDegistir, firmaKonumlari, firmaNoKoddan, firmaOzeti, firmaOzetleri, firmaVarMi, musteriSiniflari, tumFirmalar,
 } from './servis.ts';
 export type { DefterEki, FirmaKonumu, FirmaOzeti } from './servis.ts';
 // 4707: dışarıda işi olan firmaların harita kaydı (tek sorgu); koordinatı göstermek için musteri-tedarikci.oku çağıranda denetlenir.
@@ -37,6 +37,3 @@ export type { LogoCariBilgisi } from './kurallar.ts';
 // 4466: kategori ağacı çözücüsü (malzemeler kablolamada bağlar) ve satın alma önerisi için firma kategorileri (yalnız tür|kod; yetki denetlemez).
 export { firmaKategoriAnahtarlari, kategoriAgaciCozucusuKaydet } from './servis.ts';
 export type { KategoriAgaciCozucusu } from './servis.ts';
-
-// 4970: Denetim Kaydı'nda kaydın görünen numarası; yetki denetlemez, çağıran uç denetler.
-export * as denetimEtiketleri from './denetim-etiketi/sorgular.ts';

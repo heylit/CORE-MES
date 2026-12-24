@@ -280,16 +280,15 @@ export function YatayCubukKarti({ satirlar, bicim = (n) => sayi(n), tavan: sabit
 }
 
 // ---- Makine durumu: her makine bir kutu; durum simge ve yazıyla, renk yalnız destek -------------------------------------
-export type MakineDurumTonu = 'ariza' | 'bakim' | 'duruyor' | 'calisiyor' | 'bos';
+export type MakineDurumTonu = 'calisiyor' | 'ariza' | 'bakim' | 'bilinmiyor';
 export interface MakineKutusu { anahtar: string; kod: string; ad: string; ton: MakineDurumTonu; aciklama: string | null; yol?: string }
 
 // Sıra okuma satırının sırasıdır: önce dikkat isteyen.
 const MAKINE_TONU: Readonly<Record<MakineDurumTonu, { ad: string; simge: SimgeAdi }>> = {
   ariza: { ad: 'Arızalı', simge: 'alert' },
   bakim: { ad: 'Bakımda', simge: 'wrench' },
-  duruyor: { ad: 'Duruyor', simge: 'pause' },
-  calisiyor: { ad: 'Çalışıyor', simge: 'play' },
-  bos: { ad: 'Boş', simge: 'dash' },
+  bilinmiyor: { ad: 'Durum yok', simge: 'dash' },
+  calisiyor: { ad: 'Çalışabilir', simge: 'play' },
 };
 
 export function MakineDurumuKarti({ makineler, yuklendi, ...kabuk }: Kabuk & { makineler: readonly MakineKutusu[]; yuklendi: boolean }) {

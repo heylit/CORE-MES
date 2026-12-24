@@ -147,7 +147,7 @@ function AkisIcerigi({ i }: { i: IcerikOf<'akis'> }) {
   return (
     <>
       <p className="km-ppap-not">Rota Rev {i.rotaRevizyonu} · {String(i.adimlar.length)} operasyon</p>
-      <Tablo<Adim> etiket="Proses akışı" sabitSira sutunlar={AKIS_SUTUNLARI} satirlar={i.adimlar} satirAnahtari={(a) => a.opNo} bosMesaj="Rotada operasyon yok." />
+      <Tablo<Adim> etiket="Proses akışı" sutunlar={AKIS_SUTUNLARI} satirlar={i.adimlar} satirAnahtari={(a) => a.opNo} bosMesaj="Rotada operasyon yok." />
     </>
   );
 }

@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { Navigate } from 'react-router-dom';
-import { YONETIM_MODULLERI } from '#paylasilan/denetim-adlari.ts';
+import { useNavigate } from 'react-router-dom';
 import type { AyarDenetimiCevabi, AyarDenetimiDurumu, KorumaCevabi, KurallarCevabi, SunucuDurumuCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
-import { DurumKutusu, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -152,10 +151,21 @@ export function GuvenlikKurallar() {
   );
 }
 
-// Yönetici işlemlerinin listesi denetim kaydıdır; burada kopyası durmaz, menü maddesi oraya yönetim modülleriyle süzülmüş götürür.
+// Denetim modülü dışarıya okuma vermiyor; yönetici işlemleri denetim kaydı sayfasında okunur.
 export function GuvenlikYoneticiIslemleri() {
-  const islemler = useOturum().data?.islemler;
-  if (islemler === undefined) return <DurumKutusu durum="yukleniyor" />;
-  if (!islemler.includes('sayfa.denetim')) return <DurumKutusu durum="bos" mesaj="Denetim kaydını görme yetkiniz yok." />;
-  return <Navigate to={`/denetim?modul=${YONETIM_MODULLERI}`} replace />;
+  const git = useNavigate();
+  const oturum = useOturum();
+  const denetimGorur = oturum.data?.islemler.includes('sayfa.denetim') ?? false;
+  return (
+    <div className="tc-guvenlik">
+      <Kart baslik="Yönetici işlemleri">
+        <p className="tc-guvenlik-not">
+          Alarm onaylama ve kapatma, oturum kapatma, yetki ve kişi değişiklikleri denetim kaydına yazılır: kim, ne zaman, hangi işlemi yaptı.
+        </p>
+        {denetimGorur
+          ? <Dugme simge="eye" onClick={() => { void git('/denetim'); }}>Denetim kaydını aç</Dugme>
+          : <DurumKutusu durum="bos" mesaj="Denetim kaydını görme yetkiniz yok." />}
+      </Kart>
+    </div>
+  );
 }

@@ -107,7 +107,7 @@ export function OnRotaOperasyonlari({ r }: { r: OnRota }) {
           {hata.genel ?? `OP ${ilkHata?.o.opNo ?? '?'} · ${ilkHata?.e ?? ''}`}
         </p>
       )}
-      <Tablo<OpSatiri> etiket="Operasyon sırası" sabitSira kip="kaydir" sutunlar={SUT} satirlar={gorunen} satirAnahtari={(o) => o.k}
+      <Tablo<OpSatiri> etiket="Operasyon sırası" kip="kaydir" sutunlar={SUT} satirlar={gorunen} satirAnahtari={(o) => o.k}
         serit={(o) => (hata.hucre.has(o.k) ? 'hata' : null)} bosMesaj="Operasyon yok. Excel'den yapıştırın ya da tek tek ekleyin." />
       {/* Excel'deki gibi tablonun son satırı: basınca yeni operasyon açılır; üstündeyken Ctrl+V yapıştırma penceresini doldurur. */}
       <button type="button" className="tc-proses-om-giris" onClick={ekle}

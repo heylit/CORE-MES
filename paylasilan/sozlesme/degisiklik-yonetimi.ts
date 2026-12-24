@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { listeCevapSemasi, listeSorguAlanlari, sayfaSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
@@ -493,7 +493,7 @@ export const raporCevabi = z.object({
 
 // Arama kayıt no ve olay alanlarında (1175 a).
 export const olaylarSorgusu = z.object({
-  ...listeSorguAlanlari(['zaman']), ilgili: z.enum(OLAY_ILGILILERI).optional(), tur: z.enum(OLAY_TURLERI).optional(), ara: aramaMetni,
+  ...sayfaSorguAlanlari, ilgili: z.enum(OLAY_ILGILILERI).optional(), tur: z.enum(OLAY_TURLERI).optional(), ara: aramaMetni,
 });
 export const olaySatiri = z.object({
   id: KIMLIK, zaman: zamanSemasi, tur: z.enum(OLAY_TURLERI), ilgili: z.enum(OLAY_ILGILILERI).nullable(),

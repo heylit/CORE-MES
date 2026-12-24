@@ -424,12 +424,12 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
       )}
       {firmalar.length > 0 && !kalemKalem && (
         <div className={giris.acik ? 'sa-tt-giris' : undefined}>
-          <Tablo kip="kaydir" etiket="Teklif tablosu" sabitSira sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => x.anahtar} satirTuru={satirBicimi} bosMesaj="Kalem yok." />
+          <Tablo kip="kaydir" etiket="Teklif tablosu" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(x) => x.anahtar} satirTuru={satirBicimi} bosMesaj="Kalem yok." />
         </div>
       )}
       {firmalar.length > 0 && kalemKalem && (
         <div className="sa-tt-kk">
-          <Tablo kip="kayit" etiket="Kalem kalem karşılaştırma" sabitSira sutunlar={kkSutunlar} satirlar={kalemKalemSatirlari(r, firmalar.map((f) => f.firmaId))} satirAnahtari={(x) => x.anahtar}
+          <Tablo kip="kayit" etiket="Kalem kalem karşılaştırma" sutunlar={kkSutunlar} satirlar={kalemKalemSatirlari(r, firmalar.map((f) => f.firmaId))} satirAnahtari={(x) => x.anahtar}
             grup={kkGrup} bosMesaj="Kalem yok." />
         </div>
       )}

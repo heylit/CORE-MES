@@ -1,4 +1,4 @@
-import { Fragment, useId, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useId, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { agAraligiHatasi } from '#paylasilan/ag-araligi.ts';
@@ -15,7 +15,6 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { gorulenDeger } from './gorulen.ts';
-import { KaydedilmemisKorumasi, useAyrilma, useKaydedilmemis } from './kaydedilmemis.tsx';
 import { BaglantiHazirligi } from './BaglantiHazirligi.tsx';
 import { PostaHesaplari } from './BelgeEpostasi.tsx';
 import { EpostaAyarlari } from './EpostaAyarlari.tsx';
@@ -53,29 +52,13 @@ export function sayiCoz(metin: string): { deger: number | null } | { hata: strin
   return { deger: Number(temiz) };
 }
 
-// Sunucunun sınırıyla aynı iletiler (paylasilan/sozlesme/ayarlar.ts): kişi hatayı kaydetmeden, kutunun altında görür.
-export function sayiSiniri(ayar: Pick<SayiAyari, 'enAz' | 'enCok' | 'ondalik'>, deger: number | null): string | undefined {
-  if (deger === null) return undefined;
-  const yazi = (d: number) => d.toLocaleString('tr-TR', { maximumFractionDigits: ayar.ondalik });
-  if (deger < ayar.enAz) return `En az ${yazi(ayar.enAz)} olabilir.`;
-  if (deger > ayar.enCok) return `En çok ${yazi(ayar.enCok)} olabilir.`;
-  if (Number(deger.toFixed(ayar.ondalik)) !== deger) return ayar.ondalik === 0 ? 'Tam sayı olmalı.' : `En çok ${String(ayar.ondalik)} ondalık basamak olabilir.`;
-  return undefined;
-}
-
-// Sunucunun reddettiği değer: ileti, kutuda o değer durdukça altında kalır.
-interface Red { deger: AyarDegeri; ileti: string }
-
-function SayiSatiri({ ayar, mesgul, red, degistir }: { ayar: SayiAyari; mesgul: boolean; red: Red | null; degistir: (deger: number | null) => void }) {
+function SayiSatiri({ ayar, mesgul, degistir }: { ayar: SayiAyari; mesgul: boolean; degistir: (deger: number | null) => void }) {
   const [metin, setMetin] = useState(() => sayiMetni(ayar.deger));
   const [kayitli, setKayitli] = useState(ayar.deger);
   // Sunucu yeni değeri kabul edince kutu onu gösterir; yazılmakta olan metin başka değer gelmedikçe korunur.
   if (kayitli !== ayar.deger) { setKayitli(ayar.deger); setMetin(sayiMetni(ayar.deger)); }
   const cozum = sayiCoz(metin);
-  const hata = 'hata' in cozum ? cozum.hata : sayiSiniri(ayar, cozum.deger);
-  const degisti = 'deger' in cozum && hata === undefined && (cozum.deger !== ayar.deger || ayar.gecersiz === true);
-  const reddedildi = red !== null && 'deger' in cozum && red.deger === cozum.deger ? red.ileti : undefined;
-  useKaydedilmemis(ayar.baslik, 'hata' in cozum || cozum.deger !== ayar.deger);
+  const degisti = 'deger' in cozum && (cozum.deger !== ayar.deger || ayar.gecersiz === true);
   const gonder = (olay: FormEvent) => {
     olay.preventDefault();
     if ('deger' in cozum && degisti) degistir(cozum.deger);
@@ -94,7 +77,7 @@ function SayiSatiri({ ayar, mesgul, red, degistir }: { ayar: SayiAyari; mesgul: 
           value={metin}
           onChange={(olay) => setMetin(olay.target.value)}
           ipucu={`${sayiMetni(ayar.enAz)} ile ${sayiMetni(ayar.enCok)} arası; boş bırakılabilir.`}
-          hata={hata ?? reddedildi}
+          hata={'hata' in cozum ? cozum.hata : undefined}
           disabled={mesgul}
         />
         {/* Sayfada en çok bir birincil düğme kuralı (2155-9): sayı satırlarının Kaydet'i de metin satırları gibi çizgilidir. */}
@@ -106,7 +89,7 @@ function SayiSatiri({ ayar, mesgul, red, degistir }: { ayar: SayiAyari; mesgul: 
 
 
 // Sunucu baştaki ve sondaki boşluğu atar; kutu aynı ölçüyle karşılaştırır ki boşluk eklemek "değişti" sayılmasın.
-function MetinSatiri({ ayar, mesgul, red, degistir }: { ayar: MetinAyari; mesgul: boolean; red: Red | null; degistir: (deger: string) => void }) {
+function MetinSatiri({ ayar, mesgul, degistir }: { ayar: MetinAyari; mesgul: boolean; degistir: (deger: string) => void }) {
   const [metin, setMetin] = useState(ayar.deger ?? '');
   const [kayitli, setKayitli] = useState(ayar.deger);
   if (kayitli !== ayar.deger) { setKayitli(ayar.deger); setMetin(ayar.deger ?? ''); }
@@ -116,7 +99,6 @@ function MetinSatiri({ ayar, mesgul, red, degistir }: { ayar: MetinAyari; mesgul
     : (ayar.bicim === 'ag-araligi' ? agAraligiHatasi(temiz) ?? undefined
       : ayar.bicim === 'tarih-araligi' ? tarihAraligiHatasi(temiz) ?? undefined : undefined);
   const degisti = hata === undefined && (temiz !== ayar.deger || ayar.gecersiz === true);
-  useKaydedilmemis(ayar.baslik, temiz !== (ayar.deger ?? ''));
   const gonder = (olay: FormEvent) => {
     olay.preventDefault();
     if (degisti) degistir(temiz);
@@ -136,7 +118,7 @@ function MetinSatiri({ ayar, mesgul, red, degistir }: { ayar: MetinAyari; mesgul
           onChange={(olay) => setMetin(olay.target.value)}
           ipucu={ayar.bicim === 'ag-araligi' ? 'Virgülle ayırın, örnek: 10.30.0.0/16. Boş bırakılabilir.'
             : ayar.bicim === 'tarih-araligi' ? 'gg.aa.yyyy - gg.aa.yyyy ya da tek gün. Boş bırakılabilir.' : `En çok ${String(ayar.enUzun)} karakter.`}
-          hata={hata ?? (red?.deger === temiz ? red.ileti : undefined)}
+          hata={hata}
           disabled={mesgul}
         />
         {/* Sayfada en çok bir birincil düğme kuralı (2155-9): metin satırlarının Kaydet'i çizgilidir. */}
@@ -264,16 +246,16 @@ function SaltOkunurSatir({ ayar, ekran }: { ayar: Ayar; ekran: string }) {
   );
 }
 
-function AyarSatiri({ ayar, mesgul, red, degistir }: { ayar: Ayar; mesgul: boolean; red: Red | null; degistir: (deger: AyarDegeri) => void }) {
+function AyarSatiri({ ayar, mesgul, degistir }: { ayar: Ayar; mesgul: boolean; degistir: (deger: AyarDegeri) => void }) {
   const aciklamaKimligi = useId();
   // Başka kayıtlarla birlikte değişen ayar (raf kodlama) burada yalnız okunur; değiştirdiği ekran adıyla gösterilir.
   if (ayar.degistirenEkran !== undefined) return <SaltOkunurSatir ayar={ayar} ekran={ayar.degistirenEkran} />;
   if (ayar.tur === 'sayi' && ayar.bicim === 'kisi') return <KisiSatiri ayar={ayar} mesgul={mesgul} degistir={degistir} />;
-  if (ayar.tur === 'sayi') return <SayiSatiri ayar={ayar} mesgul={mesgul} red={red} degistir={degistir} />;
+  if (ayar.tur === 'sayi') return <SayiSatiri ayar={ayar} mesgul={mesgul} degistir={degistir} />;
   // Numara kalıpları kendi sekmesinde, sayaçlarıyla birlikte çizilir (NumaraKurallari).
   if (ayar.tur === 'numara') return null;
   if (ayar.tur === 'metin' && ayar.bicim === 'lsv2-makineleri') return <Lsv2MakineListesi ayar={ayar} mesgul={mesgul} degistir={degistir} />;
-  if (ayar.tur === 'metin') return <MetinSatiri ayar={ayar} mesgul={mesgul} red={red} degistir={degistir} />;
+  if (ayar.tur === 'metin') return <MetinSatiri ayar={ayar} mesgul={mesgul} degistir={degistir} />;
   if (ayar.tur === 'secim') return <SecimSatiri ayar={ayar} mesgul={mesgul} degistir={degistir} />;
   return (
     <li className="tc-ayar">
@@ -333,7 +315,6 @@ function AyarListesi({ baslik, kategori, bossaGizle = false, ek = {} }: { baslik
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [bekleyen, setBekleyen] = useState<{ anahtar: string; deger: AyarDegeri; metin: string } | null>(null);
-  const gidiyor = useRef(false);
   const liste = useQuery({ queryKey: anahtarlar.liste, queryFn: () => api.get<AyarlarCevabi>('/ayarlar') });
 
   // Anahtar sunucunun kabul ettiği değeri gösterir: cevap gelene kadar yerinde kalır. Ekranın gördüğü değer `beklenen` olarak
@@ -353,17 +334,7 @@ function AyarListesi({ baslik, kategori, bossaGizle = false, ek = {} }: { baslik
       bildir('hata', hataIletisi(hata, 'Ayar kaydedilemedi.'));
       if (hata instanceof ApiHatasi && hata.durum === 409) void istemci.invalidateQueries({ queryKey: anahtarlar.liste });
     },
-    onSettled: () => { gidiyor.current = false; },
   });
-  // Art arda iki basış, düğme kilitlenmeden önce gelir: ikinci istek gönderilmez.
-  const yaz = (istek: { anahtar: string; deger: AyarDegeri }) => {
-    if (gidiyor.current) return;
-    gidiyor.current = true;
-    degistir.mutate(istek);
-  };
-  const red = (anahtar: string): Red | null => (degistir.isError && degistir.variables.anahtar === anahtar
-    && !(degistir.error instanceof ApiHatasi && degistir.error.durum === 409)
-    ? { deger: degistir.variables.deger, ileti: hataIletisi(degistir.error, 'Ayar kaydedilemedi.') } : null);
 
   const ayarlar = liste.data?.ayarlar.filter((a) => ayarKategorisi(a) === kategori);
   if (bossaGizle && (liste.isPending || ayarlar?.length === 0)) return null;
@@ -380,10 +351,9 @@ function AyarListesi({ baslik, kategori, bossaGizle = false, ek = {} }: { baslik
               <AyarSatiri
                 ayar={ayar}
                 mesgul={degistir.isPending}
-                red={red(ayar.anahtar)}
                 degistir={(deger) => {
                   const metin = ek.onayMetni?.(ayar.anahtar, deger) ?? null;
-                  if (metin === null) yaz({ anahtar: ayar.anahtar, deger });
+                  if (metin === null) degistir.mutate({ anahtar: ayar.anahtar, deger });
                   else setBekleyen({ anahtar: ayar.anahtar, deger, metin });
                 }}
               />
@@ -394,7 +364,7 @@ function AyarListesi({ baslik, kategori, bossaGizle = false, ek = {} }: { baslik
       )}
       <OnayPenceresi
         acik={bekleyen !== null} baslik={ayarlar?.find((a) => a.anahtar === bekleyen?.anahtar)?.baslik ?? 'Ayar'} onayMetni="Onayla"
-        onayla={() => { if (bekleyen !== null) yaz({ anahtar: bekleyen.anahtar, deger: bekleyen.deger }); setBekleyen(null); }}
+        onayla={() => { if (bekleyen !== null) degistir.mutate({ anahtar: bekleyen.anahtar, deger: bekleyen.deger }); setBekleyen(null); }}
         vazgec={() => { setBekleyen(null); }}
       >
         {bekleyen?.metin}
@@ -435,7 +405,6 @@ function ModulAyarlari({ ekran }: { ekran: AyarEkrani }) {
 // ("Sistem Ayarları > Stok" bağlantısı Stok'a düşer).
 function ModulSekmeleri({ ekranlar }: { ekranlar: readonly AyarEkrani[] }) {
   const [secili, setSecili] = useState<string | null>(useSearchParams()[0].get('modul'));
-  const ayril = useAyrilma();
   const gecerli = ekranlar.find((e) => e.anahtar === secili) ?? ekranlar[0];
   if (!gecerli) return null;
   return (
@@ -445,7 +414,7 @@ function ModulSekmeleri({ ekranlar }: { ekranlar: readonly AyarEkrani[] }) {
           etiket="Modüller"
           sekmeler={ekranlar.map((e) => ({ anahtar: e.anahtar, baslik: e.baslik, simge: e.simge }))}
           secili={gecerli.anahtar}
-          sec={(s) => { ayril(() => { setSecili(s); }); }}
+          sec={setSecili}
         />
       )}
       <ModulAyarlari key={gecerli.anahtar} ekran={gecerli} />
@@ -471,12 +440,11 @@ function Baglantilar({ ekranlar, hazirlikGorur }: { ekranlar: readonly AyarEkran
     ...ekranlar.filter((e) => !sabit(e.anahtar)).map((e) => ({ anahtar: e.anahtar, baslik: e.baslik, simge: e.simge })),
   ];
   const [secim, setSecili] = useState<string | null>(null);
-  const ayril = useAyrilma();
   const secili = sekmeler.find((s) => s.anahtar === secim)?.anahtar ?? sekmeler[0]?.anahtar ?? 'logo';
   const sabitSecili = BAGLANTI_SEKMELERI.find((s) => s.anahtar === secili)?.anahtar ?? null;
   return (
     <>
-      <Sekmeler etiket="Bağlantılar" sekmeler={sekmeler} secili={secili} sec={(s) => { ayril(() => { setSecili(s); }); }} />
+      <Sekmeler etiket="Bağlantılar" sekmeler={sekmeler} secili={secili} sec={setSecili} />
       {sabitSecili === 'hazirlik' && <BaglantiHazirligi />}
       {sabitSecili === 'logo' && <><MerkezBaglantisi sistem="logo" /><AyarListesi baslik="Logo" kategori="logo" /></>}
       {sabitSecili === 'smartes' && <><MerkezBaglantisi sistem="smartes" /><AyarListesi baslik="SmartES" kategori="smartes" bossaGizle /></>}
@@ -489,11 +457,10 @@ function Baglantilar({ ekranlar, hazirlikGorur }: { ekranlar: readonly AyarEkran
 function Formlar({ ekranlar }: { ekranlar: readonly AyarEkrani[] }) {
   const sekmeler: readonly Sekme<string>[] = ekranlar.map((e) => ({ anahtar: e.anahtar, baslik: e.baslik, simge: e.simge }));
   const [secim, setSecili] = useState<string | null>(null);
-  const ayril = useAyrilma();
   const secili = sekmeler.find((s) => s.anahtar === secim)?.anahtar ?? sekmeler[0]?.anahtar ?? null;
   return (
     <>
-      {sekmeler.length > 1 && <Sekmeler etiket="Formlar" sekmeler={sekmeler} secili={secili ?? ''} sec={(s) => { ayril(() => { setSecili(s); }); }} />}
+      {sekmeler.length > 1 && <Sekmeler etiket="Formlar" sekmeler={sekmeler} secili={secili ?? ''} sec={setSecili} />}
       {ekranlar.filter((e) => e.anahtar === secili).map((e) => <ModulAyarlari key={e.anahtar} ekran={e} />)}
     </>
   );
@@ -522,10 +489,8 @@ const SEKMELER: readonly Sekme<SayfaSekmesi>[] = [
 export function EpostaSayfasi() {
   return (
     <div className="tc-ayar-sayfa">
-      <KaydedilmemisKorumasi adreseBagli>
-        <EpostaAyarlari gonderimAyarlari={(ek) => <AyarListesi baslik="Gönderim ayarları" kategori="eposta" ek={ek} />}
-          belgeAyarlari={(ek) => <AyarListesi baslik="Belge e-postası" kategori="belge-eposta" ek={ek} />} />
-      </KaydedilmemisKorumasi>
+      <EpostaAyarlari gonderimAyarlari={(ek) => <AyarListesi baslik="Gönderim ayarları" kategori="eposta" ek={ek} />}
+        belgeAyarlari={(ek) => <AyarListesi baslik="Belge e-postası" kategori="belge-eposta" ek={ek} />} />
     </div>
   );
 }
@@ -533,11 +498,6 @@ export function EpostaSayfasi() {
 // Sayfanın görünürlüğü yine `sayfa.ayarlar`dır; modül sekmesi yalnız modülün ayar menü maddesini gören kişiye çıkar.
 // Kategoriler yalnız düzendir: her bölüm eskisi gibi kendi ucunu okur ve yazar.
 export function SistemAyarlari({ ekranlar = ayarEkranlari }: { ekranlar?: readonly AyarEkrani[] }) {
-  return <KaydedilmemisKorumasi><AyarSayfasi ekranlar={ekranlar} /></KaydedilmemisKorumasi>;
-}
-
-function AyarSayfasi({ ekranlar }: { ekranlar: readonly AyarEkrani[] }) {
-  const ayril = useAyrilma();
   const islemler = useOturum().data?.islemler ?? [];
   const gorunen = gorunenAyarEkranlari(ekranlar, islemler);
   const moduller = gorunen.filter((e) => e.bolum === undefined);
@@ -564,7 +524,7 @@ function AyarSayfasi({ ekranlar }: { ekranlar: readonly AyarEkrani[] }) {
   const gecerli = sekmeler.some((s) => s.anahtar === secili) ? secili : 'genel';
   return (
     <div className="tc-ayar-sayfa">
-      <Sekmeler etiket="Ayar kategorileri" sekmeler={sekmeler} secili={gecerli} sec={(s) => { ayril(() => { setSecili(s); }); }} />
+      <Sekmeler etiket="Ayar kategorileri" sekmeler={sekmeler} secili={gecerli} sec={setSecili} />
       <div className="tc-ayar-bolum" role="tabpanel" aria-label={sekmeler.find((s) => s.anahtar === gecerli)?.baslik}>
         {gecerli === 'genel' && (
           <>

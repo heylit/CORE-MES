@@ -1,7 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, dogrulama, eskiSurum, gecersiz } from '#cekirdek/hata.ts';
-import { bellekteSirala, sayfaliListe } from '#cekirdek/liste.ts';
-import type { SiralamaIstegi } from '#cekirdek/liste.ts';
+import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import { agAraliklariniCoz } from '#paylasilan/ag-araligi.ts';
 import type { AgAraligi } from '#paylasilan/ag-araligi.ts';
@@ -343,11 +342,11 @@ export async function cihazEngelListesiniYenile(db: Db): Promise<void> {
   topluIslemEngelleriniKur((await s.uygulananIslemEngelleri(db)).map((e) => ({ kisiId: e.kisiId, bitisMs: Date.parse(e.bitis), kod: basvuruKodu(e.id) })));
 }
 
-export function engelListesi(db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; gorunum: EngelGorunumu } & SiralamaIstegi<'basladi' | 'bitis'>): Promise<SayfaliListe<Engel>> {
+export function engelListesi(db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; gorunum: EngelGorunumu }): Promise<SayfaliListe<Engel>> {
   return sayfaliListe(sorgu, {
     say: () => s.engelSay(db, sorgu.gorunum),
     satirlar: async (dilim) => {
-      const satirlar = await s.engelSatirlari(db, sorgu.gorunum, sorgu, dilim);
+      const satirlar = await s.engelSatirlari(db, sorgu.gorunum, dilim);
       const adlar = await kisiAdlari(db, satirlar.flatMap((e) => [e.kisiId, e.kaldiranKisiId]).filter((id): id is number => id !== null));
       const ad = (id: number | null): string | null => (id === null ? null : adlar.get(id) ?? null);
       return satirlar.map(({ kaldiranKisiId, ...e }) => ({ ...e, basvuruKodu: basvuruKodu(e.id), kural: e.kural as Engel['kural'], kapsam: e.kapsam as Engel['kapsam'], kisiAdi: ad(e.kisiId), kaldiranAdi: ad(kaldiranKisiId) }));
@@ -375,10 +374,10 @@ async function adlarlaAlarmlar(db: Db, satirlar: s.AlarmSatiri[]): Promise<Alarm
   }));
 }
 
-export function alarmListesi(db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; gorunum: AlarmGorunumu } & SiralamaIstegi<'son'>): Promise<SayfaliListe<Alarm>> {
+export function alarmListesi(db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; gorunum: AlarmGorunumu }): Promise<SayfaliListe<Alarm>> {
   return sayfaliListe(sorgu, {
     say: () => s.alarmSay(db, sorgu.gorunum),
-    satirlar: async (dilim) => adlarlaAlarmlar(db, await s.alarmSatirlari(db, sorgu.gorunum, sorgu, dilim)),
+    satirlar: async (dilim) => adlarlaAlarmlar(db, await s.alarmSatirlari(db, sorgu.gorunum, dilim)),
   });
 }
 
@@ -451,15 +450,14 @@ export async function menuSayaclari(db: Db, islemler: readonly string[]): Promis
 }
 
 export function girisler(
-  db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; sonuc?: 'basarili' | 'hatali' | undefined; ara?: string | undefined } & SiralamaIstegi<'zaman'>,
+  db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; sonuc?: 'basarili' | 'hatali' | undefined; ara?: string | undefined },
 ): Promise<GirisListeCevabi> {
   return girisDenemeleriListesi(db, sorgu);
 }
 
 // Açık oturumlar oturum modülünden tek parça gelir (sayısı kişi başına sınırlı); arama ve sayfa burada uygulanır.
 export async function oturumlar(
-  db: Db, istek: { cerez(ad: string): string | null },
-  sorgu: { sayfa: number; sayfaBoyu?: number | undefined; ara?: string | undefined } & SiralamaIstegi<'kisi' | 'acildi' | 'son' | 'ip'>,
+  db: Db, istek: { cerez(ad: string): string | null }, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; ara?: string | undefined },
 ): Promise<OturumlarCevabi> {
   const liste = await acikOturumlar(db, istek);
   const adlar = await kisiAdlari(db, liste.map((o) => o.kisiId));
@@ -467,12 +465,9 @@ export async function oturumlar(
   const aranan = sorgu.ara === undefined || sorgu.ara === '' ? null : sorgu.ara.toLocaleLowerCase('tr-TR');
   const suzulmus = aranan === null ? satirlar
     : satirlar.filter((o) => [o.kisiAdi, o.ip ?? '', o.tarayici ?? ''].some((m) => m.toLocaleLowerCase('tr-TR').includes(aranan)));
-  const sirali = bellekteSirala(suzulmus, sorgu, {
-    kisi: (o) => o.kisiAdi, acildi: (o) => o.acildi, son: (o) => o.sonGorulme, ip: (o) => o.ip,
-  });
   return sayfaliListe(sorgu, {
-    say: () => Promise.resolve(sirali.length),
-    satirlar: (dilim) => Promise.resolve(sirali.slice(dilim.atla, dilim.atla + dilim.sinir)),
+    say: () => Promise.resolve(suzulmus.length),
+    satirlar: (dilim) => Promise.resolve(suzulmus.slice(dilim.atla, dilim.atla + dilim.sinir)),
   });
 }
 
@@ -499,14 +494,14 @@ async function adiUyanKisiler(db: Db, ara: string): Promise<number[]> {
 }
 
 export async function reddedilenIstekler(
-  db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; neden?: RetNedeni | undefined; ara?: string | undefined } & SiralamaIstegi<'zaman'>,
+  db: Db, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; neden?: RetNedeni | undefined; ara?: string | undefined },
 ): Promise<RetListeCevabi> {
   const ara = sorgu.ara === undefined || sorgu.ara === '' ? null : sorgu.ara;
   const suzgec = { neden: sorgu.neden ?? null, ara, kisiIdleri: ara === null ? [] : await adiUyanKisiler(db, ara) };
   return sayfaliListe(sorgu, {
     say: () => s.retSay(db, suzgec),
     satirlar: async (dilim) => {
-      const satirlar = await s.retSatirlari(db, suzgec, sorgu, dilim);
+      const satirlar = await s.retSatirlari(db, suzgec, dilim);
       const adlar = await kisiAdlari(db, satirlar.flatMap((r) => (r.kisiId === null ? [] : [r.kisiId])));
       return satirlar.map((r) => ({ ...r, kisiAdi: r.kisiId === null ? null : adlar.get(r.kisiId) ?? null }));
     },

@@ -152,7 +152,7 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
           <>
             {r.teminTipi === 'alim'
               ? <p className="tc-proses-not">Alım parçası: operasyonu yoktur, üst parçanın girdisidir.</p>
-              : <Tablo etiket="Operasyon sırası" sabitSira sutunlar={SUT} satirlar={r.operasyonlar} satirAnahtari={(o) => o.opNo} bosMesaj="Operasyon yazılmadı." />}
+              : <Tablo etiket="Operasyon sırası" sutunlar={SUT} satirlar={r.operasyonlar} satirAnahtari={(o) => o.opNo} bosMesaj="Operasyon yazılmadı." />}
             <OnRotaMaddeleri id={r.id} tanim={r.tanim} yazabilir={yazabilir} />
           </>
         )}
@@ -212,7 +212,7 @@ export function OnRotaSayfasi() {
                   duzenle={(r) => { formYaz({ onRota: r, ustId: null }); }} altEkle={(ustId) => { formYaz({ onRota: null, ustId }); }} />
               )}
               {parca.cubuk}
-              <Tablo etiket="Ön rota matrisi" sabitSira kip="kayit" sutunlar={parca.sutunlar} satirlar={satirlar} satirAnahtari={(r) => r.id} arac={arac}
+              <Tablo etiket="Ön rota matrisi" kip="kayit" sutunlar={parca.sutunlar} satirlar={satirlar} satirAnahtari={(r) => r.id} arac={arac}
                 satirSec={(r) => { sec(r.id); }} serit={parca.serit}
                 bosMesaj={tumu.length === 0 ? 'Henüz ön rota yazılmadı.' : 'Bu süzgece uyan ön rota yok.'} />
               <p className="tc-proses-not">

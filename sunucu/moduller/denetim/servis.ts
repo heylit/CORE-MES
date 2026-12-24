@@ -15,7 +15,6 @@ import {
   type DegisiklikAlani, OKUMA_SAKLAMA_GUN, akisAlanlari, akisIstegiHatasi, degisiklikAlanlari, gizle, icerenKalibi, kimlikParametreleri,
   okumaIzi,
 } from './kurallar.ts';
-import { kayitEtiketleri } from './kayit-etiketleri.ts';
 import * as sorgular from './sorgular.ts';
 
 // Kayıt tabloları yalnız büyür; 10.000 üstünde kesin sayının işte karşılığı yok, liste "10.000+" yazar (2216-8 a).
@@ -106,7 +105,7 @@ export async function kayitListesi(db: Db, sorgu: KayitListesiSorgusuCikti): Pro
     say: (ust) => sorgular.kayitSay(db, s, ust),
     sayimSiniri: SAYIM_SINIRI,
     satirlar: async (dilim) => {
-      const ham = await sorgular.kayitlar(db, s, sorgu, dilim);
+      const ham = await sorgular.kayitlar(db, s, dilim);
       const adlar = await kisiAdlari(db, ham.flatMap((k) => (k.kisi_id === null ? [] : [k.kisi_id])));
       return ham.map((k) => ({
         id: k.id, zaman: k.zaman, kisiId: k.kisi_id, kisiAd: k.kisi_id === null ? null : adlar.get(k.kisi_id) ?? null,
@@ -138,12 +137,11 @@ export async function degisiklikListesi(db: Db, sorgu: DegisiklikListesiSorgusuC
     say: (ust) => sorgular.degisiklikSay(db, s, ust),
     sayimSiniri: SAYIM_SINIRI,
     satirlar: async (dilim) => {
-      const ham = await sorgular.degisiklikler(db, s, sorgu, dilim);
+      const ham = await sorgular.degisiklikler(db, s, dilim);
       const adlar = await kisiAdlari(db, ham.flatMap((d) => (d.kisi_id === null ? [] : [d.kisi_id])));
-      const etiketler = await kayitEtiketleri(db, ham);
-      return ham.map((d, i) => ({
+      return ham.map((d) => ({
         id: d.id, zaman: d.zaman, kisiId: d.kisi_id, kisiAd: d.kisi_id === null ? null : adlar.get(d.kisi_id) ?? null,
-        tablo: d.tablo, anahtar: d.anahtar, islem: d.islem, alanAdlari: d.alan_adlari, etiketler: etiketler[i] ?? {},
+        tablo: d.tablo, anahtar: d.anahtar, islem: d.islem, alanAdlari: d.alan_adlari,
       }));
     },
   });

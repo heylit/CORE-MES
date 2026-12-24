@@ -11,7 +11,6 @@ import {
   AyrintiliRozet, Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { useKorumaliKomut, useTekGonderim } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -96,13 +95,11 @@ export function LogoMalzemeGecisi({ turAdlari }: Ozellikler) {
     },
     onError: (e) => { bitirSor(false); bildir('hata', hataIletisi(e, 'Yapılamadı')); },
   });
-  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const aranan = ara.trim().length >= 2 ? ara.trim() : '';
   const liste = useQuery({
-    queryKey: [...LOGO_GECIS_ANAHTARI, suzgec, aranan, sayfa, siralama],
+    queryKey: [...LOGO_GECIS_ANAHTARI, suzgec, aranan, sayfa],
     queryFn: () => api.get<LogoGecisCevabi>(`/malzeme-logo-gecisi?${new URLSearchParams({
       ...(suzgec ? { suzgec } : {}), sayfa: String(sayfa - 1), ...(aranan ? { ara: aranan } : {}),
-      ...(siralama ? { sirala: siralama.alan, yon: siralama.yon } : {}),
     }).toString()}`),
     placeholderData: (onceki) => onceki,
   });
@@ -164,7 +161,7 @@ export function LogoMalzemeGecisi({ turAdlari }: Ozellikler) {
   const turMetni = (kt: string | null): string | null => logoTurMetni(kt, durum.data, turAdlari);
   const sutunlar: readonly Sutun<Satir>[] = [
     {
-      anahtar: 'logo', baslik: 'Logo', sirala: true,
+      anahtar: 'logo', baslik: 'Logo',
       hucre: (k) => (
         <span className="tc-lg-taraf">
           <span className="tc-lg-kod">{k.kod}</span>
@@ -175,7 +172,7 @@ export function LogoMalzemeGecisi({ turAdlari }: Ozellikler) {
       csv: (k) => `${k.kod} ${k.ad ?? ''}`.trim(),
     },
     {
-      anahtar: 'durum', baslik: 'Eşleşme', sirala: true, kirilmaz: true,
+      anahtar: 'durum', baslik: 'Eşleşme', kirilmaz: true,
       hucre: (k) => (
         <span className="tc-lg-taraf">
           <span className="tc-lg-rozetler">
@@ -191,7 +188,7 @@ export function LogoMalzemeGecisi({ turAdlari }: Ozellikler) {
       csv: (k) => DURUM[k.durum].ad,
     },
     {
-      anahtar: 'core', baslik: 'CORE kartı', sirala: true,
+      anahtar: 'core', baslik: 'CORE kartı',
       hucre: (k) => (k.tmi === null ? <span className="tc-lg-yok">CORE'da yok</span> : (
         <span className="tc-lg-taraf">
           <span className="tc-lg-kod">{k.tmi.stokKodu}</span>
@@ -244,8 +241,6 @@ export function LogoMalzemeGecisi({ turAdlari }: Ozellikler) {
           sutunlar={sutunlar}
           satirlar={veri.kartlar}
           satirAnahtari={(k) => k.logoKayitNo}
-          siralama={siralama}
-          siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(1); }}
           mesgul={liste.isFetching}
           bosMesaj={bosMesaj}
           {...(aranan && !okumaSuruyor && veri.kartlar.length === 0

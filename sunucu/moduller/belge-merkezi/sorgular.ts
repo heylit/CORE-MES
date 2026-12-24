@@ -1,10 +1,9 @@
 import type { Db } from '#cekirdek/db.ts';
-import { durumSirasi, siralamaSql } from '#cekirdek/liste.ts';
+import { siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
-import { BELGE_TURLERI } from '#paylasilan/sozlesme/belge-merkezi.ts';
-import type { BagModulu, BelgeListesiSorgusu, BelgeTuru, Kullanim, RevizyonDurumu, TurevGirdisi } from '#paylasilan/sozlesme/belge-merkezi.ts';
+import type { BagModulu, BelgeTuru, Kullanim, RevizyonDurumu, TurevGirdisi } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
 
 export interface BelgeKaydi {
@@ -266,20 +265,13 @@ export interface BelgeListeSatiri {
 
 // 3468-2 (D): türev orijinalinin altında durur. Sıralama orijinalin değeriyle yapılır (türev için k, kaynak belge); grup anahtarı
 // orijinalin kimliğidir, grupta önce orijinal sonra türevler ada göre gelir (`GRUP_ICI`, yönden bağımsız; satır sırası tekildir).
-export type BelgeSiralamasi = NonNullable<BelgeListesiSorgusu['sirala']>;
-const ORIJINAL = 'COALESCE(k.id, b.id)';
+export type BelgeSiralamasi = 'ad' | 'guncellendi';
 export const SIRALAMA: SiralamaTanimi<BelgeSiralamasi> = {
-  sutunlar: {
-    ad: { sql: 'COALESCE(k.ad, b.ad)', tur: 'metin' }, tur: durumSirasi('COALESCE(k.tur, b.tur)', BELGE_TURLERI),
-    dosya: { sql: `(SELECT o.dosya_turu FROM belge_merkezi_revizyon o WHERE o.belge_id = ${ORIJINAL} ORDER BY o.sira DESC LIMIT 1)`, tur: 'metin' },
-    // Yayında revizyonu olmayan belge (yalnız taslak) sondadır.
-    revizyon: { sql: `(SELECT o.sira FROM belge_merkezi_revizyon o WHERE o.belge_id = ${ORIJINAL} AND o.durum = 'yayinda')`, tur: 'sayi', bosOlabilir: true },
-    guncellendi: 'COALESCE(k.guncellendi, b.guncellendi)',
-  },
-  ikincil: ORIJINAL,
+  sutunlar: { ad: 'COALESCE(k.ad, b.ad)', guncellendi: 'COALESCE(k.guncellendi, b.guncellendi)' },
+  ikincil: 'COALESCE(k.id, b.id)',
   varsayilan: { sutun: 'COALESCE(k.guncellendi, b.guncellendi)', yon: 'azalan' },
 };
-const GRUP_ICI = '(b.kaynak_belge_id IS NOT NULL) ASC, b.ad COLLATE public.tr ASC, b.id ASC';
+const GRUP_ICI = '(b.kaynak_belge_id IS NOT NULL) ASC, b.ad ASC, b.id ASC';
 
 export interface BelgeSuzgeci {
   ara: string | null;

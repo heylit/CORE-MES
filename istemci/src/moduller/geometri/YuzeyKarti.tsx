@@ -460,7 +460,7 @@ export function YuzeyKarti({ revizyonId, durum, revKodu, yuzDurumu, yuzNormaller
       </section>
       <details className="tc-g3b-yz-ayrinti">
         <summary><Simge ad="list" /> Yüz listesi (ayrıntı, {v.yuzler.length} yüz)</summary>
-        <Tablo etiket="Yüzler" sutunlar={sutunlar} satirlar={sayfaSatirlari} butunSatirlar={v.yuzler} satirAnahtari={(y) => y.sira}
+        <Tablo etiket="Yüzler" sutunlar={sutunlar} satirlar={sayfaSatirlari} satirAnahtari={(y) => y.sira}
           sayfalama={v.yuzler.length > SAYFA_BOYU ? { sayfa, sayfaBoyu: SAYFA_BOYU, toplam: v.yuzler.length, degistir: sayfaYaz } : undefined} />
       </details>
       <div className="tc-g3b-yz-alt-cubuk">

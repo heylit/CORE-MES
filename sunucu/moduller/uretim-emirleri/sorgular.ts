@@ -64,7 +64,7 @@ export {
   kisininGunlukIsEmirleriGetir, kisininHurdalariGetir, standartSureleriGetir, isEmriPlanBilgileriGetir, type IsEmriZamanSatiri, isEmriZamanlariGetir,
   type HedefAdimiSatiri, hedefAdimlariGetir, isEmriMakineAdetleriGetir,
   kisiSaglamlariGetir, makineSaglamlariGetir, adiminAcikMakineleri,
-  type MakinedekiIsSatiri, makinelerdekiIslerGetir, type MakineIsDurumu, makineIsDurumlariGetir,
+  type MakinedekiIsSatiri, makinelerdekiIslerGetir,
 } from './sorgular/sureler/sorgular.ts';
 export {
   type AkisEmirSatiri, type AkisIsEmriSatiri, type AkisOlaySatiri, type AkisSayimSatiri, type AkisFasonSatiri, akisEmriGetir, akisIsEmirleriGetir,

@@ -135,7 +135,7 @@ function Emirler({ urunId }: { urunId: number }) {
       <IsaretKutusu etiket="Bitenler de" checked={hepsi} onChange={(e) => { hepsiYaz(e.target.checked); }} />
       {s.isPending ? <DurumKutusu durum="yukleniyor" />
         : s.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(s.error, 'Üretim emirleri alınamadı')} yenile={() => { void s.refetch(); }} />
-        : <Tablo etiket="Üretim emirleri" sabitSira sutunlar={EMIR_SUTUNLARI} satirlar={ustKayitAgaci(s.data.emirler)} satirAnahtari={(r) => r.emir.id} bosMesaj={hepsi ? 'Bu ürünün üretim emri yok.' : 'Bu ürünün açık üretim emri yok.'} />}
+        : <Tablo etiket="Üretim emirleri" sutunlar={EMIR_SUTUNLARI} satirlar={ustKayitAgaci(s.data.emirler)} satirAnahtari={(r) => r.emir.id} bosMesaj={hepsi ? 'Bu ürünün üretim emri yok.' : 'Bu ürünün açık üretim emri yok.'} />}
     </Kart>
   );
 }

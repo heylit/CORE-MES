@@ -13,7 +13,6 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -51,7 +50,6 @@ export function LogoCariGecisi() {
   const [metin, metinYaz] = useState('');
   const [suzgec, suzgecYaz] = useState<Suzgec>('tumu');
   const [sayfa, sayfaYaz] = useState(0);
-  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [secim, secimYaz] = useState<ReadonlyMap<string, CariIslemi>>(new Map());
   const [tercih, tercihYaz] = useState<ReadonlyMap<string, CariIslemi>>(new Map());
   const [kontrol, kontrolYaz] = useState(false);
@@ -59,13 +57,12 @@ export function LogoCariGecisi() {
   const [geriAl, geriAlYaz] = useState<{ islem: string; acilan: number; baglanan: number } | null>(null);
   const yazabilir = oturum.data?.islemler.includes(YAZMA_YETKISI) === true;
   const ara = metin.trim().length >= 2 ? metin.trim() : undefined;
-  const sorgu = { suzgec, ara, sayfa, siralama };
+  const sorgu = { suzgec, ara, sayfa };
   const liste = useQuery({
     queryKey: anahtarlar.logoCariListe(sorgu),
     queryFn: () => {
       const p = new URLSearchParams({ suzgec, sayfa: String(sayfa) });
       if (ara !== undefined) p.set('ara', ara);
-      if (siralama !== null) { p.set('sirala', siralama.alan); p.set('yon', siralama.yon); }
       return api.get<LogoCariListeCevabi>(`/musteri-tedarikci/logo-cari/liste?${p.toString()}`);
     },
     enabled: yazabilir,
@@ -157,7 +154,7 @@ export function LogoCariGecisi() {
       },
     },
     {
-      anahtar: 'logo', baslik: 'Logo carisi', sirala: true,
+      anahtar: 'logo', baslik: 'Logo carisi',
       hucre: (s) => (
         <span className="tc-mt-gecis-taraf">
           <span className={s.durum === 'alinamaz' ? 'tc-mt-gecis-kod' : 'tc-mt-gecis-kod tc-mt-cari-kod'}>{s.kod}</span>
@@ -168,7 +165,7 @@ export function LogoCariGecisi() {
       csv: (s) => `${s.kod} ${s.ad ?? ''}`.trim(),
     },
     {
-      anahtar: 'core', baslik: 'CORE karşılığı', sirala: true, kartTamSatir: true,
+      anahtar: 'core', baslik: 'CORE karşılığı', kartTamSatir: true,
       hucre: (s) => <CoreKarsiligi satir={s} />,
       csv: (s) => [DURUM[s.durum].ad, ...s.adaylar.map((a) => `${a.kod ?? ''} ${a.ad}`.trim())].join(' / '),
     },
@@ -232,8 +229,6 @@ export function LogoCariGecisi() {
             sutunlar={sutunlar}
             satirlar={satirlar}
             satirAnahtari={(s) => s.kod}
-            siralama={siralama}
-            siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(0); }}
             mesgul={liste.isFetching}
             bosMesaj={veri.sayilar.tumu === 0 ? 'Logo listesinde cari yok.' : 'Bu süzgece ya da aramaya uyan cari yok.'}
             arac={{

@@ -24,7 +24,6 @@ export function MakineDurumuPaneli({ makineId }: { makineId: number }) {
       secimYaz(null);
       istemci.setQueryData(anahtarlar.makineDurumlari, cevap);
       void istemci.invalidateQueries({ queryKey: anahtarlar.panoOzeti });
-      void istemci.invalidateQueries({ queryKey: anahtarlar.makineCanliDurumlari });
     },
   });
   if (durumlar.isPending) return <DurumKutusu durum="yukleniyor" />;

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type {
@@ -13,9 +13,9 @@ import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import type { Kullanici } from '../../ortak/veri/oturum.ts';
 import { GuvenlikAlarmlar } from './Alarmlar.tsx';
 import { GuvenlikDurum, genelDurum } from './Durum.tsx';
-import { GuvenlikKoruma, GuvenlikKurallar, GuvenlikYoneticiIslemleri, ayarOzeti } from './Koruma.tsx';
-import { GuvenlikGirisler, GuvenlikOturumlar, GuvenlikReddedilenler } from './Takip.tsx';
-import { UC_SAYFASI, istekNiyeti, istekSayfasi, tarayiciOzeti } from './gorunum.ts';
+import { GuvenlikKoruma, GuvenlikKurallar, ayarOzeti } from './Koruma.tsx';
+import { GuvenlikOturumlar, GuvenlikReddedilenler } from './Takip.tsx';
+import { tarayiciOzeti } from './gorunum.ts';
 
 // Biçim sunucu cevabından (guvenlik.test.ts); adlar ve adresler uydurma deneme değerleridir.
 const T = '2099-10-14T10:00:00.000Z';
@@ -315,41 +315,6 @@ describe('Güvenlik alarmları', () => {
 
 const kilitler = (satirlar: KilitListeCevabi['satirlar']): KilitListeCevabi => ({ satirlar, toplam: satirlar.length, sayfa: 1, sayfaBoyu: 50 });
 
-describe('4814: güvenlik listelerinin sırası sunucudadır', () => {
-  const sayfali = <S,>(satir: S) => () => json(200, { satirlar: [satir], toplam: 120, sayfa: 1, sayfaBoyu: 50 });
-  const bos = () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 });
-  const YOLLAR = {
-    'GET /guvenlik-alarmlari': sayfali(alarm()),
-    'GET /guvenlik/reddedilen-istekler': sayfali({ id: 2, zaman: T, neden: 'yetki', kisiId: 7, kisiAdi: 'Deneme Kişi', yontem: 'GET', yol: '/finans/faturalar', ip: '10.0.0.5' }),
-    'GET /guvenlik/kilitler': bos, 'GET /guvenlik/engeller': bos, 'GET /guvenlik/oturumlar': bos,
-  };
-  const OTURUM = { id: 1, kisiId: 7, kisiAdi: 'Deneme Kişi', acildi: T, sonGorulme: T, ip: '10.0.0.5', tarayici: null, buOturum: false };
-  const ENGEL: Engel = {
-    id: 21, basvuruKodu: 'G-0021', kural: 'adres-taramasi', kip: 'engelle', kapsam: 'tum', ip: '10.66.0.1', kisiId: null, kisiAdi: null, sayi: 5,
-    basladi: T, bitis: T, durum: 'etkin', kaldiranAdi: null, kaldirildi: null,
-  };
-
-  it.each([
-    ['Güvenlik alarmları', <GuvenlikAlarmlar key="a" />, YOLLAR, '/guvenlik-alarmlari', 'son'],
-    ['Reddedilen istekler', <GuvenlikReddedilenler key="r" />, YOLLAR, '/guvenlik/reddedilen-istekler', 'zaman'],
-    ['Açık oturumlar', <GuvenlikOturumlar key="o" />, { ...YOLLAR, 'GET /guvenlik/oturumlar': sayfali(OTURUM) }, '/guvenlik/oturumlar', 'kisi'],
-    ['Otomatik engeller', <GuvenlikOturumlar key="e" />, { ...YOLLAR, 'GET /guvenlik/engeller': sayfali(ENGEL) }, '/guvenlik/engeller', 'bitis'],
-    ['Giriş denemeleri', <GuvenlikGirisler key="g" />, { 'GET /guvenlik/girisler': sayfali({ id: 1, kullaniciAdi: 'deneme', ip: null, sonuc: 'basarili', zaman: T }) }, '/guvenlik/girisler', 'zaman'],
-  ] as const)('%s: başlık sırayı gönderir, ikinci sayfadan birinciye döner', async (tablo, ekran, yollar, yol, sutun) => {
-    const cagrilar = sunucuKur(yollar);
-    cizdir(ekran);
-    const son = () => { const p = new URL(cagrilar.filter((c) => c.yol.split('?')[0] === yol).at(-1)!.yol, 'http://x').searchParams; return [p.get('sayfa'), p.get('sirala'), p.get('yon')]; };
-    await screen.findByRole('table', { name: tablo });
-    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
-    await waitFor(() => expect(son()).toEqual(['2', null, null]));
-    const baslik = () => screen.getByRole('table', { name: tablo }).querySelector(`[data-sutun="${sutun}"] .tc-tablo-sirala`)!;
-    fireEvent.click(baslik());
-    await waitFor(() => expect(son()).toEqual(['1', sutun, 'artan']));
-    fireEvent.click(baslik());
-    await waitFor(() => expect(son()).toEqual(['1', sutun, 'azalan']));
-  });
-});
-
 describe('Oturumlar ve koruma', () => {
   it('kilitli hesap listelenir; yönetici onayla kilidi açar, okuyan açma düğmesi görmez', async () => {
     const satir = { id: 9, kullaniciAdi: 'deneme-kilit', kilitlendi: T, bitis: T };
@@ -518,38 +483,5 @@ describe('Güvenlik Merkezi reddedilen istekler (1370 a)', () => {
     expect(within(tablo).getByText('Adres yok')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Neden'), { target: { value: 'kapsam' } });
     await waitFor(() => expect(cagrilar.some((c) => c.yol.includes('neden=kapsam'))).toBe(true));
-  });
-  it('4970 GUV-2: isteğin sayfası ve niyeti yazılır; var olmayan adres yalnız adresiyle görünür', async () => {
-    sunucuKur({ 'GET /guvenlik/reddedilen-istekler': () => json(200, ret) });
-    cizdir(<GuvenlikReddedilenler />);
-    expect(await screen.findByText(/: açmak istedi$/)).toBeTruthy();
-    expect(screen.getAllByText(/istedi$/)).toHaveLength(1);
-    const yetki = (yol: string) => istekSayfasi({ yol, neden: 'yetki' });
-    expect(yetki('/satin-alma-talepleri/:id')).toBe('Satın Alma');
-    expect(yetki('/adimli-emirler/:id/bitir')).toBe('Üretim Emirleri');
-    expect(yetki('/denetim-kayitlari')).toBe('Denetim Kaydı');
-    expect(yetki('/bilinmeyen-uc')).toBeNull();
-    expect(istekSayfasi({ yol: '/finans', neden: 'adres-yok' })).toBeNull();
-    expect(istekNiyeti('POST')).toBe('değiştirmek istedi');
-    // Elle eşlenen her uç var olan bir sayfayı gösterir.
-    expect(Object.keys(UC_SAYFASI).filter((uc) => yetki(`/${uc}`) === null)).toEqual([]);
-  });
-});
-
-describe('Yönetici işlemleri (4970 GUV-3)', () => {
-  const ac = (islemler: Islem[]) => cizdir(
-    <Routes>
-      <Route path="/" element={<GuvenlikYoneticiIslemleri />} />
-      <Route path="/denetim" element={<Adres />} />
-    </Routes>, islemler,
-  );
-  function Adres() { return <p>Denetim {useLocation().search}</p>; }
-
-  it('ara sayfa göstermeden süzülmüş Denetim Kaydı açılır; yetkisiz kişi nedenini görür', () => {
-    ac(['sayfa.guvenlik', 'guvenlik.oku', 'sayfa.denetim']);
-    expect(screen.getByText('Denetim ?modul=ayarlar,guvenlik,imza-yetkileri,kisiler')).toBeTruthy();
-    cleanup();
-    ac(['sayfa.guvenlik', 'guvenlik.oku']);
-    expect(screen.getByText('Denetim kaydını görme yetkiniz yok.')).toBeTruthy();
   });
 });

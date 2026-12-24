@@ -62,7 +62,7 @@ export function ProjeEmirleri({ projeId }: { projeId: number }) {
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Üretim emirleri alınamadı')} yenile={() => { void sorgu.refetch(); }} />
         : (
           <Tablo
-            etiket="Projenin üretim emirleri" sabitSira
+            etiket="Projenin üretim emirleri"
             sutunlar={SUTUNLAR}
             satirlar={emirler}
             satirAnahtari={(s) => s.emir.id}

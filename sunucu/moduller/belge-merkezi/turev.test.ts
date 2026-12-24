@@ -195,27 +195,6 @@ describe('çizim türevleri (3468-2, gerçek PostgreSQL)', () => {
     assert.deepEqual((await oku<BelgeListesiCevabi>(yonetici, `/cizimler?ara=${ara}&kullanim=kalite`)).satirlar.map((s) => s.id), [t1.id]);
   });
 
-  test('4814 tür, dosya ve revizyon sırası orijinalin değeriyledir; türev altında kalır, yayında revizyonu olmayan iki yönde de sonda', async () => {
-    const on = await orijinal('ORN-Sıra 10');
-    const iki = await orijinal('ORN-Sıra 2');
-    await yeniRevizyonYayinla(iki);
-    const turev = await acTamam('ORN-Sıra 10 kalite', { kaynakBelgeId: on.id, kaynakRevizyonId: on.revizyonlar[0]!.id, kullanim: 'kalite' });
-    const taslak = await acTamam('ORN-Sıra 1');
-    await ortam!.sahip.sorgu("UPDATE belge_merkezi_belge SET tur = 'rapor' WHERE id = $1", [iki.id]);
-    const foto = await gonder(yonetici, '/cizimler', {
-      ad: 'ORN-Sıra 3', tur: 'fotograf', ozet: await yukle(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(2500)])), dosyaAdi: 'orn.jpg',
-    });
-    assert.equal(foto.statusCode, 200, foto.body);
-    const resim = foto.json<BelgeAyrintisi>();
-    const sira = async (alan: string, yon: string) => (await oku<BelgeListesiCevabi>(yonetici, `/cizimler?ara=${encodeURIComponent('ORN-Sıra')}&sirala=${alan}&yon=${yon}`)).satirlar.map((s) => s.id);
-    assert.deepEqual(await sira('ad', 'artan'), [taslak.id, iki.id, resim.id, on.id, turev.id]);
-    assert.deepEqual(await sira('revizyon', 'artan'), [on.id, turev.id, iki.id, taslak.id, resim.id]);
-    assert.deepEqual(await sira('revizyon', 'azalan'), [iki.id, on.id, turev.id, resim.id, taslak.id]);
-    assert.equal((await sira('tur', 'azalan'))[0], iki.id, 'rapor teknik resimden sonra');
-    assert.equal((await sira('dosya', 'artan'))[0], resim.id, 'jpg, pdf');
-    for (const alan of ['tur', 'dosya', 'guncellendi']) assert.deepEqual((await sira(alan, 'azalan')).toSorted((a, b) => a - b), [on.id, iki.id, turev.id, taslak.id, resim.id].toSorted((a, b) => a - b), alan);
-  });
-
   test('TV-5 var olan belge türev olarak bağlanır ve bağı kaldırılır; operatör bağlayamaz', async () => {
     const o = await orijinal('ORN-Kapak');
     const ayri = await acTamam('ORN-Kapak düzenlenmiş');

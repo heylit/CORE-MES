@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { listeCevapSemasi, listeSorguAlanlari, sayfaSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
 export const DENETIM_YONTEMLERI = ['POST', 'PUT', 'DELETE', 'GET'] as const;
@@ -7,15 +7,14 @@ export const DENETIM_YONTEMLERI = ['POST', 'PUT', 'DELETE', 'GET'] as const;
 // Tarih aralığı iki ucu dahil gündür. `yol` yolun içinde geçen parçayla arar; seçim kutusundaki komut yöntem ve tam yol
 // kalıbıyla (`yolTam=true`) gelir (ör. POST /kisiler/:id/duzenle). Tanınmayan parametre 400 olur, sessizce atılmaz.
 export const kayitListesiSorgusu = z.object({
-  ...listeSorguAlanlari(['zaman']),
+  ...sayfaSorguAlanlari,
   kisi: z.coerce.number<number>().int().positive().max(2147483647).optional(),
   baslangic: tarihSemasi.optional(),
   bitis: tarihSemasi.optional(),
   yontem: z.enum(DENETIM_YONTEMLERI).optional(),
   yol: z.string().trim().min(1).max(300).optional(),
   yolTam: z.enum(['true', 'false']).optional().transform((d) => d === 'true'),
-  // Tek modül ya da virgülle ayrılmış küme.
-  modul: z.string().trim().regex(/^[a-z][a-z0-9-]{0,62}(?:,[a-z][a-z0-9-]{0,62}){0,9}$/).optional(),
+  modul: z.string().trim().regex(/^[a-z][a-z0-9-]{0,62}$/).optional(),
 }).strict().superRefine((s, ctx) => {
   if (s.baslangic !== undefined && s.bitis !== undefined && s.baslangic > s.bitis) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['bitis'], message: 'Bitiş tarihi başlangıçtan önce olamaz.' });
@@ -68,7 +67,7 @@ export const kayitSecimi = z.object({
 }).strict();
 
 export const degisiklikListesiSorgusu = z.object({
-  ...listeSorguAlanlari(['zaman']),
+  ...sayfaSorguAlanlari,
   kisi: z.coerce.number<number>().int().positive().max(2147483647).optional(),
   baslangic: tarihSemasi.optional(),
   bitis: tarihSemasi.optional(),
@@ -97,14 +96,7 @@ export const degisiklikSatiri = z.object({
   anahtar: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
   islem: z.enum(DEGISIKLIK_ISLEMLERI),
   alanAdlari: z.array(z.string()),
-  // Anahtar alanının okunur karşılığı (emir no, sipariş no, ad) ve varsa kaydı açan adres. Silinmiş kayıtta ve karşılığı
-  // tanımlanmamış alanda yoktur; ekran o zaman anahtarı gösterir.
-  etiketler: z.record(z.string(), z.object({ ad: z.string(), yol: z.string().nullable() })),
 });
-
-export type KayitEtiketi = z.output<typeof degisiklikSatiri>['etiketler'][string];
-// Modülün kendi tablosundan verdiği karşılık; `ust` adreste kullanılacak kimliktir (satırda siparişin, adımda malzemenin).
-export interface KayitEtiketSatiri { id: number | string; ad: string | null; ust: number | string }
 
 export const degisiklikListesiCevabi = listeCevapSemasi(degisiklikSatiri);
 

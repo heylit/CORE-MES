@@ -103,7 +103,7 @@ export function OnRotaAktarPenceresi({ onRota, liste, kapat }: { onRota: OnRotaC
                   </p>
                 )}
                 {sorgu.data.red === null && (
-                  <Tablo etiket="Açılacak rota adımları" sabitSira sutunlar={SUTUNLAR} satirlar={sorgu.data.adimlar} satirAnahtari={(a) => a.opNo} bosMesaj="Adım yok." />
+                  <Tablo etiket="Açılacak rota adımları" sutunlar={SUTUNLAR} satirlar={sorgu.data.adimlar} satirAnahtari={(a) => a.opNo} bosMesaj="Adım yok." />
                 )}
                 <p className="tc-proses-not">
                   Rota taslak olarak açılır ve Reçete ve Rota'da onaydan geçer. Aparat, takım ve ölçüm durumları rotaya taşınmaz.
