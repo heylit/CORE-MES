@@ -146,7 +146,10 @@ describe('Kalıcı diziler ve karşılaştırma', () => {
   test('bilinen hata yalnız kendi kuralında, yerinde ve işlemiyle tanınır', () => {
     const karar = new Set(['hatali-ayir', 'hatali-karar', 'bitir']);
     assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'her operasyonda sağlam sayım' }, karar)?.kart, 4988);
-    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, karar), null);
+    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'hammadde çıkışı emre yazılı' }, karar), null);
+    assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'hammaddenin lotu yazılı' }, karar)?.kart, 5060);
+    assert.equal(bilinenAcik({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, serbest' }, karar)?.kart, 5060);
+    assert.equal(bilinenAcik({ kural: 'K1', yer: 'HM-BNZ-00001, IST-6, statü OP 10, serbest' }, karar), null, 'yarı mamul eksisi başka hatadır');
     assert.equal(bilinenAcik({ kural: 'K5', yer: 'emir 3', beklenen: 'her operasyonda sağlam sayım' }, karar), null);
     assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3, OP 10', beklenen: 'her operasyonda sağlam sayım' }, karar), null);
     assert.equal(bilinenAcik({ kural: 'K11', yer: 'emir 3', beklenen: 'her operasyonda sağlam sayım' }, new Set(['bitir'])), null);
