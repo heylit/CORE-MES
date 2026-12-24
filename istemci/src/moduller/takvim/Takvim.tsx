@@ -8,7 +8,7 @@ import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { KAYNAK_BILGISI, aramayaUyar, gecikti, gorunenGun, kalanMetni, ozeteUyar, turkceKarsilastir, type OzetSuzgeci } from './kaynaklar.ts';
+import { KAYNAK_BILGISI, adliMi, aramayaUyar, gecikti, gorunenGun, kalanMetni, kutuMetni, ozeteUyar, turkceKarsilastir, type OzetSuzgeci } from './kaynaklar.ts';
 import {
   GUN_ADLARI, ayBasi, ayBasligi, ayEkle, ayIzgarasi, gunEkle, gunler, gunNo, haftaBasi, haftaBasligi, haftaGunu, tarihMetni,
 } from './tarih.ts';
@@ -89,9 +89,9 @@ function OlayDugmesi({ kayit, bugun, ac }: { kayit: TakvimKaydi; bugun: string; 
   const simgeli = kayit.kaynak === 'emir-plan' || kayit.kaynak === 'emir-bitis';
   return (
     <button type="button" className="tc-takvim-olay" data-kaynak={kayit.kaynak} data-gec={gecikti(kayit, bugun) || undefined} data-bitti={kayit.bitti || undefined}
-      title={`${b.ad}: ${kayit.baslik}${kayit.ilgili ? ` · ${kayit.ilgili}` : ''}`} aria-label={`${b.ad}: ${kayit.no ?? kayit.baslik}`} onClick={() => ac(kayit)}>
+      title={`${b.ad}: ${kayit.baslik}${kayit.ilgili ? ` · ${kayit.ilgili}` : ''}`} aria-label={`${b.ad}: ${adliMi(kayit) ? kutuMetni(kayit) : kayit.no ?? kayit.baslik}`} onClick={() => ac(kayit)}>
       {simgeli ? <Simge ad={b.simge} boyut="k" /> : <span className="tc-takvim-nokta" aria-hidden="true" />}
-      <span className="tc-takvim-olay-metin">{kayit.no ?? kayit.baslik}{kayit.ilgili ? ` ${kayit.ilgili}` : ''}</span>
+      <span className="tc-takvim-olay-metin">{kutuMetni(kayit)}</span>
     </button>
   );
 }
@@ -399,7 +399,7 @@ export function Takvim({ gorunum = 'takvim' }: { gorunum?: Gorunum }) {
   return (
     <Kart baslik="Takvim" simge="calendar">
       <div className="tc-takvim">
-        <p className="tc-takvim-not">Siparişlerin, üretim emirlerinin, sevklerin, satın alma siparişlerinin, ölçü aletlerinin, denetimlerin, izinlerin, toplantıların, vergi beyanlarının ve planlı duruşların tarihleri tek yerde. Yalnız okuma yetkiniz olan kaynaklar görünür.</p>
+        <p className="tc-takvim-not">Siparişlerin, üretim emirlerinin, sevklerin, satın alma siparişlerinin, ölçü aletlerinin, denetimlerin, izinlerin, toplantıların, vergi beyanlarının, planlı duruşların, projelerin ve kilometre taşlarının tarihleri tek yerde. Yalnız okuma yetkiniz olan kaynaklar görünür.</p>
         <Ozet kayitlar={tumu} bugun={bugun} secili={ozet} sec={ozetSec} />
         <KaynakSeridi veri={veri} kapali={kapali} degistir={kaynakDegistir} />
         {gorunum !== 'tablo' && (
