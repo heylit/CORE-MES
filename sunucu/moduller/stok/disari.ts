@@ -80,6 +80,10 @@ export const iadeKarariBekleyenCozucusu = (c: servis.IadeKarariBekleyenCozucusu 
 export const acikSikayetCozucusu = (c: servis.AcikSikayetCozucusu | null): void => servis.acikSikayetCozucusuKaydet(c);
 export const iadeSikayetBagiCozucusu = (c: servis.IadeSikayetBagiCozucusu | null): void => servis.iadeSikayetBagiCozucusuKaydet(c);
 export type { IadeSatiri, IadeUygunsuzlugu, MusteriIadesiOlayi } from './servis.ts';
+// 4890: satın alınıp gelmiş, girişte kalite kararı bekleyen miktar (kart -> numeric metin); bekleyeni olmayan kart haritada yoktur. İade
+// gelişi satın alınan mal değildir, sayılmaz. Yetkiyi çağıran korur.
+export const girisKontroluBekleyenleri = async (db: Db): Promise<Map<number, string>> =>
+  new Map((await sorgular.girisKontroluBekleyenToplamlari(db, ['satin_alma', 'diger'])).map((x) => [x.malzemeId, x.bekleyen]));
 // 4686: kontrol satırının mal kabul belgesi ve kontrol satırları; belge kilitlenir (belge, sonra lot). Yetkiyi çağıran korur.
 export { gkkBelgesi } from './servis/gkk-bildirimi.ts';
 // 3809: fason dönüşünün GKK'sı (karantinada karar bekleyen, fason adımı başına) ve Kalite Merkezi'nin adet kararı (serbest ve şartlı

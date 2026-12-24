@@ -1597,9 +1597,18 @@ export async function satisSatiriAcikTalepleriKilitle(db: Db, satirIdleri: reado
   return satisSatiriAcikTalepNolari(db, satirIdleri);
 }
 
+// 4890: plan ihtiyacı okunduğu anda canlı plandan hesaplanır; canlıya almada yazılan tablo gelen malı, sarfı ve kapanan emri bilmez, depoya giren
+// malzeme yeniden istenirdi. Plan satın almayı ithal eder, bağı kablolama kurar. Bağ yoksa hata: boş ya da eski liste gerçek eksiği gizlerdi.
+export type PlanIhtiyaciCozucusu = (db: Db) => Promise<readonly (Omit<s.PlanIhtiyaciYazimi, 'miktar'> & { miktar: number | string })[]>;
+let planIhtiyaciCozucu: PlanIhtiyaciCozucusu | null = null;
+export function planIhtiyaciCozucusuKaydet(cozucu: PlanIhtiyaciCozucusu | null): void { planIhtiyaciCozucu = cozucu; }
+async function guncelPlanIhtiyaclari(db: Db): Promise<s.PlanIhtiyaciSatiri[]> {
+  if (planIhtiyaciCozucu === null) throw new Error('Plan ihtiyacı bağı kurulmamış (sunucu/kablolama/satin-alma.ts).');
+  return (await planIhtiyaciCozucu(db)).map((i) => ({ ...i, miktar: String(i.miktar), emirler: [...i.emirler], dagilim: [...(i.dagilim ?? [])] }));
+}
 // Plan ihtiyacının ön talepleri ve hâlâ ihtiyaçta olan malzemelerin yoksayma kararları.
 async function planOnTalepleri(db: Db) {
-  const ihtiyaclar = await s.planIhtiyaclariOku(db);
+  const ihtiyaclar = await guncelPlanIhtiyaclari(db);
   const nolar = ihtiyaclar.map((i) => i.malzemeNo);
   const kartlar = await malzemeOzetleri(db, nolar);
   const yoksaylar = (await s.planYoksaylari(db)).filter((y) => nolar.includes(y.malzemeNo));
@@ -4343,7 +4352,7 @@ export async function tedarikTerminleriListesi(db: Db): Promise<TedarikTerminler
 }
 // 2433: ihtiyaç canlı plandan (2433-2 a), karşılayan açık talep ve sipariş, elle termin yalnız siparişsiz malzemede (2433-3 a).
 async function terminTakibiKur(db: Db, elleTerminler: readonly TedarikTermini[], bugun: string): Promise<TerminTakipSatiri[]> {
-  const planlar = await s.planIhtiyaclariOku(db);
+  const planlar = await guncelPlanIhtiyaclari(db);
   const kalemler = await s.terminKalemleriOku(db);
   const kartlar = await malzemeOzetleri(db, [...planlar.map((p) => p.malzemeNo), ...elleTerminler.map((t) => t.malzemeNo),
     ...kalemler.flatMap((k) => (k.malzemeNo === null ? [] : [k.malzemeNo]))]);
