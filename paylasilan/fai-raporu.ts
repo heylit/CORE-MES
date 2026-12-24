@@ -12,6 +12,9 @@ export const FAI_NEDEN_ADLARI: Record<KmFaiSecimi['faiNedeni'], string> = {
 };
 export const FAI_KAPSAM_ADLARI: Record<KmFaiSecimi['kapsam'], string> = { tam: 'Tam FAI', kismi: 'Kısmi FAI' };
 export const OZEL_PROSES_BELGESI = 'Özel proses sertifikası';
+// Kısmi raporda ölçülmeyen ölçü beklenir; uygun olmayan her ikisinde de raporu açık bırakır.
+export const FAI_ACIK = 'FAI tamamlanmadı';
+export const faiAcikMi = (r: Pick<KmFaiIcerigi['rapor'], 'sinirDisi' | 'olculmemis'>, kapsam: KmFaiSecimi['kapsam']): boolean => r.sinirDisi > 0 || (kapsam === 'tam' && r.olculmemis > 0);
 // Parçaya bağlı sertifika başka işin olabilir; bu emrin dış işlemini yalnız emre bağlı olan karşılar. Sertifika op'a bağlı değildir,
 // satır onu tek tek göstermez, belge satırlarına yollar.
 export const emreBagliOzelProses = (f: Pick<KmFaiIcerigi, 'belgeler'>): boolean => f.belgeler.some((b) => b.tur === OZEL_PROSES_BELGESI && !b.parcadan);
@@ -35,8 +38,6 @@ export function faiKagitlari(f: KmFaiIcerigi, secim: KmFaiSecimi, belge: { no: s
     { baslik: 'Kalite onayı', ogeler: [{ tur: 'cerceve', yukseklik: 12, etiket: 'Ad, imza' }] },
   ] }];
   const belgeler = f.belgeler.map((b): KalemSatiri => ({ hucreler: [b.tur, b.no, dolu(b.gecerlilik).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1')], altlar: [parcadan(b), null, null] }));
-  // Kısmi raporda ölçülmeyen ölçü beklenir; uygun olmayan her ikisinde de raporu açık bırakır.
-  const acik = r.sinirDisi > 0 || (secim.kapsam === 'tam' && r.olculmemis > 0);
   const form1: FormKagidi = {
     ...ortak('FORM 1'),
     giris: [{ tur: 'kutular', kutular: [
@@ -47,7 +48,7 @@ export function faiKagitlari(f: KmFaiIcerigi, secim: KmFaiSecimi, belge: { no: s
     satirlar: belgeler.length > 0 ? belgeler : [{ hucreler: ['Sertifika ve test raporu', YOK, YOK] }],
     alt: [
       { tur: 'kutular', kutular: [{ baslik: 'Sonuç', ogeler: [{ tur: 'bilgi', satirlar: [
-        ...(acik ? [['Durum', 'FAI tamamlanmadı'] as const] : []), ['Ölçü sayısı', String(r.satirlar.length)], ['Ölçülmedi', String(r.olculmemis)], ['Uygun değil', String(r.sinirDisi)], ['Uygunsuzluk kayıtları', liste(f.ncrler)],
+        ...(faiAcikMi(r, secim.kapsam) ? [['Durum', FAI_ACIK] as const] : []), ['Ölçü sayısı', String(r.satirlar.length)], ['Ölçülmedi', String(r.olculmemis)], ['Uygun değil', String(r.sinirDisi)], ['Uygunsuzluk kayıtları', liste(f.ncrler)],
       ] }] }] },
       ...imza,
     ],

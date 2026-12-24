@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FAI_KAPSAM_ADLARI, FAI_NEDEN_ADLARI, disIslemSertifikasi } from '#paylasilan/fai-raporu.ts';
+import { FAI_ACIK, FAI_KAPSAM_ADLARI, FAI_NEDEN_ADLARI, disIslemSertifikasi, faiAcikMi } from '#paylasilan/fai-raporu.ts';
 import type { KmFaiCevabi, KmFaiIcerigi, KmFaiSecimi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import { Secim, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { BelgePenceresi, EksikBandi } from './BelgePenceresi.tsx';
@@ -31,7 +31,7 @@ export function FaiRaporuPenceresi({ uretimEmriId, emirNo, cikarabilir, kapat }:
       hazir={(v) => olcumHazir(v.icerik.rapor, 'Onaylanmış ilk parçanın ölçümü yok; rapor çıkarılamaz.')} alanEngeli={() => (faiNedeni === '' ? 'İlk parça muayenesinin nedenini seçin.' : null)} alanlarKirli={faiNedeni !== ''}
       ekGovde={() => ({ faiNedeni, kapsam })} cikinca={() => { nedenYaz(''); }}
       uyari={({ icerik: f }) => f.eksikler.length > 0 && (
-        <EksikBandi baslik={`Formlarda ${String(f.eksikler.length)} eksik ya da uygunsuzluk var`} eksikler={f.eksikler} />
+        <EksikBandi baslik={`Formlarda ${String(f.eksikler.length)} eksik ya da uygunsuzluk var${faiAcikMi(f.rapor, kapsam) ? `; Form 1'e "${FAI_ACIK}" yazılır` : ''}`} eksikler={f.eksikler} />
       )}
       alanlar={() => (
         <div className="tc-km2-rapor-secim">

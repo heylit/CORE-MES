@@ -145,7 +145,7 @@ describe('İlk parça raporu, FAI (4877 D4a)', () => {
   it('eksikler sayılır; neden seçilmeden çıkmaz, seçilen neden ve kapsam görülen hâlin damgasıyla gider', async () => {
     const { panel, giden } = await acFai(fai());
     const d = await dugme(panel);
-    expect(within(panel).getByText('Formlarda 1 eksik ya da uygunsuzluk var')).toBeTruthy();
+    expect(within(panel).getByText('Formlarda 1 eksik ya da uygunsuzluk var; Form 1\'e "FAI tamamlanmadı" yazılır')).toBeTruthy();
     expect(within(panel).getByText('Form 1: üretim lotu yok')).toBeTruthy();
     const f2 = within(panel).getByRole('table', { name: 'Form 2' });
     for (const m of ['H-1 Çubuk', 'L-1, Döküm D-1', 'Op 40 Kaplama', 'Deneme Kaplama, FS-1', 'TR-1']) expect(within(f2).getByText(m)).toBeTruthy();
@@ -153,6 +153,7 @@ describe('İlk parça raporu, FAI (4877 D4a)', () => {
     expect(within(panel).getByText('İlk parça muayenesinin nedenini seçin.')).toBeTruthy();
     fireEvent.change(within(panel).getByLabelText(/Muayene nedeni/), { target: { value: 'tasarim' } });
     fireEvent.change(within(panel).getByLabelText('Kapsam'), { target: { value: 'kismi' } });
+    expect(within(panel).getByText('Formlarda 1 eksik ya da uygunsuzluk var')).toBeTruthy();
     await waitFor(() => { expect(d.disabled).toBe(false); });
     fireEvent.click(d);
     await within(panel).findByText('Rapor çıktı');
