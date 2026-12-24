@@ -264,6 +264,17 @@ describe('Konum içi sekmeler (4470 D6, T14)', () => {
     }));
   });
 
+  it('5013: sayılabilen eksi satır kutusuyla ve açıklamasıyla gelir; sayılmayan nedeniyle altta yazar', async () => {
+    const eksi: BakiyeSatiri = { ...bakiye, id: 502, statuId: 3, miktar: '-5.000', sayilmazNedeni: null };
+    const bekleyen: BakiyeSatiri = { ...bakiye, id: 503, malzemeId: 922, malzemeAd: 'Deneme çubuk', partiId: null, partiEtiketi: null, statuId: 3, miktar: '-1.000', sayilmazNedeni: 'UE-7 açık; OP 10 sayımı bu satırı kapatır.' };
+    sunucuKur(DEPOCU, { 'GET /stok/hareketler': () => json(200, BOS), 'GET /stok/konumlar/41': () => json(200, { ...KONUM, bakiyeler: [eksi, bekleyen] }) });
+    ac('/stok/konumlar/41?bolum=sayim');
+    fireEvent.click(await screen.findByRole('button', { name: /Kör sayım/ }));
+    expect((await screen.findAllByLabelText(/^Sayılan /)).map((x) => x.getAttribute('aria-label')?.includes('flanş'))).toEqual([true]);
+    expect(screen.getByText('Sayılabilir. Kaydı eksi kalmış; gözdeki miktar yazılır, hiç yoksa 0.')).toBeTruthy();
+    expect(screen.getByText(/^Sayılmaz: Deneme çubuk \(.+\): UE-7 açık; OP 10 sayımı bu satırı kapatır\.$/)).toBeTruthy();
+  });
+
   it('4997: stok sayılırken değiştiyse göz yeniden açılır, yazılanlar ve düğme silinir; başka engelde düğme çıkmaz', async () => {
     let okuma = 0;
     let neden: string | undefined;

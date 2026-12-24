@@ -5,10 +5,12 @@ import { bindenMetin } from './kurallar.ts';
 // 4997: sayımın saf kuralları; miktarlar binde.
 // Aynı lotta bir durum artı öteki eksi çıktıysa parça başka durumda sayılmış olabilir: farklar eşiğe bakılmadan onaya gider. Toplam da
 // tutuyorsa sayım yazılamaz, kalite kararı ya da statü değişikliği gerekir. Lotsuz fark varsa malzemenin bütün lotları birlikte bakılır.
-export function durumKaymasi(farklar: readonly (SayimYigini & { fark: bigint })[]): { ters: Set<string>; yalnizRet: Set<string> } {
+// eksiKapanisi (5013): işlem görmüş eksi satırı 0'a getiren miktar. O kadarı sayılmış parça değildir, başka durumdaki eksiği karşılamaz.
+type SayilanFark = SayimYigini & { fark: bigint; eksiKapanisi?: bigint };
+export function durumKaymasi(farklar: readonly SayilanFark[]): { ters: Set<string>; yalnizRet: Set<string> } {
   const dolu = farklar.filter((f) => f.fark !== 0n);
   const lotsuz = new Set(dolu.filter((f) => f.partiId === null).map((f) => f.malzemeId));
-  const gruplar = new Map<string, (SayimYigini & { fark: bigint })[]>();
+  const gruplar = new Map<string, SayilanFark[]>();
   for (const f of dolu) {
     const k = lotsuz.has(f.malzemeId) ? String(f.malzemeId) : `${String(f.malzemeId)}:${String(f.partiId)}`;
     gruplar.set(k, [...(gruplar.get(k) ?? []), f]);
@@ -16,8 +18,9 @@ export function durumKaymasi(farklar: readonly (SayimYigini & { fark: bigint })[
   const ters = new Set<string>(), yalnizRet = new Set<string>();
   for (const g of gruplar.values()) {
     if (!g.some((f) => f.fark > 0n) || !g.some((f) => f.fark < 0n) || g.every(serbestYiginMi)) continue;
-    const tutuyor = g.reduce((t, f) => t + f.fark, 0n) === 0n;
-    for (const f of g) { ters.add(yiginAnahtari(f)); if (tutuyor) yalnizRet.add(yiginAnahtari(f)); }
+    const parca = (f: SayilanFark): bigint => f.fark - (f.eksiKapanisi ?? 0n);
+    const tutuyor = g.reduce((t, f) => t + parca(f), 0n) === 0n;
+    for (const f of g) { ters.add(yiginAnahtari(f)); if (tutuyor && parca(f) !== 0n) yalnizRet.add(yiginAnahtari(f)); }
   }
   return { ters, yalnizRet };
 }
@@ -36,7 +39,13 @@ export const yiginAdi = (y: Pick<SayimYigini, 'statuId' | 'kaliteDurumu'>, statu
 
 export const bekleyenFarkEngeli = (ad: string, durum: string): string => `${ad}: bu gözde "${durum}" parçanın onay bekleyen sayım farkı var; önce o karara bağlanır.`;
 export const birlikteSayimEngeli = (ad: string, durum: string): string => `${ad}: aynı gözde "${durum}" parçası da var; ikisini aynı kayıtta sayın.`;
-export const eksiYiginEngeli = (ad: string, durum: string): string => `${ad} (${durum}): teslim alınmamış parça var, bu satır sayılmaz; önce parça teslim alınır.`;
+// 5013: eksiye düşmüş işlem görmüş satırın sayılmama nedeni; miktar söylenmez (kör sayım).
+export const EKSI_TESLIM_BEKLIYOR = 'teslim alınmamış parça var; önce parça teslim alınır.';
+export const eksiAdimBekliyor = (emirNo: string, opNo: number): string => `${emirNo} açık; OP ${String(opNo)} sayımı bu satırı kapatır.`;
+export const eksiParcaBekliyor = (emirNo: string, konumKod: string): string => `${emirNo} işinin parçası ${konumKod} yerinde duruyor; teslim alınınca bu satır kapanır.`;
+export const eksiYiginEngeli = (ad: string, durum: string, neden: string): string => `${ad} (${durum}) sayılmaz: ${neden}`;
+export const EKSI_DEGISTI_ENGELI = 'Sayımdan sonra eksiye düşmüş satırın miktarı değişti; farkı reddedip gözü yeniden saydırın.';
+export const eksiOnayEngeli = (neden: string): string => `Sayımdan sonra durum değişti: ${neden} Farkı reddedin.`;
 export const azOnceCiktiEngeli = (ad: string): string =>
   `${ad}: işlem görmüş ya da kararı bekleyen parçası bu gözden az önce çıktı; onu katmadan yeniden sayın. Fazla yine çıkarsa 10 dakika sonra kaydedin.`;
 export const FASON_SAYIM_ENGELI = 'Fasondaki ve yoldaki işlem görmüş ya da kararı bekleyen parça sayılmaz; adedi gidiş ve dönüş fişleri belirler.';
@@ -56,9 +65,10 @@ export interface SayimNotuBaglami {
 }
 const m = (x: bigint): string => bindenMetin(x < 0n ? -x : x).replace('.', ',');
 // Onaylayana gösterilen notlar; sayan kişi görmez.
-export function sayimFarkiNotlari(f: SayimOlayi & { yalnizRet: boolean }, b: SayimNotuBaglami): string[] {
+export function sayimFarkiNotlari(f: SayimOlayi & { yalnizRet: boolean; eksiKapanisi?: boolean }, b: SayimNotuBaglami): string[] {
   const notlar: string[] = [];
   if (f.yalnizRet) notlar.push('Toplam aynı, parça başka durumda: kalite kararı ya da statü değişikliği gerekir. Bu fark onaylanmaz.');
+  if (f.eksiKapanisi === true) notlar.push('Eksi satır kapatılıyor: satır sayılan miktara getirilir.');
   for (const o of b.olaylar) {
     if (!karisirMi(f, o) || (f.fark > 0n) === (o.fark > 0n)) continue;
     if ((f.partiId === null || o.partiId === null) && o.konumId !== f.konumId) continue;

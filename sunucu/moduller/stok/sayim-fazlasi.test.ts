@@ -182,13 +182,12 @@ describe('stok: başka durumdaki parça serbest sayım fazlası olmaz (gerçek P
     }
   });
 
-  test('eksi işlem görmüş satır parça değildir: serbest fazla eskisi gibi onaya gider ve sayım eksi satırı değiştirmez', async () => {
+  test('5013: sayılabilen eksi işlem görmüş satır varken durumu bilmeyen sayım yazılmaz; bekleyen eski fark eksi satırı değiştirmez', async () => {
     const z = await kabul(), k = await kart(), p = await malKabul(k, '5'), st = await statuAc();
     await durumaGecir(k, '-3', st);
     await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 5 WHERE malzeme_id = $1 AND statu_id IS NULL', [k]);
-    assert.equal((await sayim('depo', z, k, p, '5')).govde.onayaGiden, 0);
-    assert.equal((await sayim('depo', z, k, p, '6')).govde.onayaGiden, 1);
-    assert.equal((await onayla((await bekleyen(k))!.id)).durum, 200);
+    for (const sayilan of ['5', '6']) assert.equal((await sayim('depo', z, k, p, sayilan)).durum, 409);
+    assert.equal((await onayla(await eskiFark(k, z, p, '5', '6'))).durum, 200);
     const satirlar = await o().vt.sorgu<{ s: number | null; m: string }>('SELECT statu_id AS s, miktar::text AS m FROM stok_bakiye WHERE malzeme_id = $1 ORDER BY statu_id NULLS FIRST', [k]);
     assert.deepEqual(satirlar.map((x) => [x.s, x.m]), [[null, '6.000'], [st, '-3.000']]);
   });

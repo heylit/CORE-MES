@@ -9,7 +9,7 @@ import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { binde, bindenMetin, partiEtiketi, sifirlamaKartEngeli, sifirlamaSatirEngeli, stoklanirMi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { adlar, emirNoDe, emirNoHaritasi, korumali, siraliKilitle } from './ortak.ts';
-import { sayimFarkiOnayYaz, sayimFarklari } from './hareket.ts';
+import { eksiFarkSahipleriniKilitle, sayimFarkiOnayYaz, sayimFarklari } from './hareket.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
 
 // ---- Sayım ve düzeltme (3417 a) -------------------------------------------------------------------------------------------------
@@ -82,6 +82,7 @@ export async function sifirla(db: Db, kisiId: number, g: SifirlamaKomutu, gunluk
 export async function sayimFarklariniOnayla(db: Db, kisiId: number, g: { farklar: { id: number; surum: number }[] }, gunluk?: Gunluk): Promise<TopluSayimOnayCevabi> {
   const sonuclar: TopluSayimOnayCevabi['sonuclar'] = [];
   const onaylanan: { id: number; sayan: number }[] = [];
+  await eksiFarkSahipleriniKilitle(db, g.farklar.map((f) => Number(f.id)));
   for (const f of g.farklar) {
     const id = Number(f.id);
     const r = await kayitNoktasi(db, () => sayimFarkiOnayYaz(db, kisiId, id, { surum: f.surum }));

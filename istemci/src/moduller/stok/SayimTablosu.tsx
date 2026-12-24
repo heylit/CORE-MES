@@ -55,6 +55,8 @@ export function useSayimGirisi(g: SayilacakGoz | undefined) {
     govde: (goz: SayilacakGoz) => sayimGovdesiKur(goz, girilen.map((s) => ({ ...s, sayilanMiktar: miktarGirdisi(sayilan[yiginAnahtari(s)] ?? '') }))),
   };
 }
+// 5013: sistemde eksi görünen, kendiliğinden kapanmayacak satır.
+export const EKSI_SAYILIR = 'Sayılabilir. Kaydı eksi kalmış; gözdeki miktar yazılır, hiç yoksa 0.';
 type Giris = ReturnType<typeof useSayimGirisi>;
 
 export function SayimTablosu({ goz, giris, bosMesaj, suz, arac, yenidenAc, hata }: {
@@ -69,6 +71,7 @@ export function SayimTablosu({ goz, giris, bosMesaj, suz, arac, yenidenAc, hata 
         <span><Link to={`/stok/malzemeler/${s.malzemeId}`}>{s.malzemeAd ?? `Kart ${s.malzemeId}`}</Link> {giris.ekler.includes(s) && <Rozet ton="bilgi">Kayıt yok</Rozet>}</span>
         <small>{s.partiEtiketi ?? 'Parti bilinmiyor'}{serbestYiginMi(s) && cokDurumlu.has(`${s.malzemeId}:${s.partiId ?? ''}`) ? ' · Serbest' : ''}</small>
         <DurumRozeti statuId={s.statuId} kaliteDurumu={s.kaliteDurumu} />
+        {s.eksiSayilir === true && <small>{EKSI_SAYILIR}</small>}
         {s.yolda !== null && <small>{miktarMetni(s.yolda)} gönderildi, alınmadı; buradaysa saymayın.</small>}
       </span>
     ) },
@@ -84,7 +87,7 @@ export function SayimTablosu({ goz, giris, bosMesaj, suz, arac, yenidenAc, hata 
   return (
     <div className="tc-stok-sayim-bolum">
       {goz.satirlar.some((s) => !serbestYiginMi(s)) && <p className="tc-stok-not">Rozet, sistemde kaydı girilmiş son adımı ya da kalite durumunu gösterir. İşlenmiş ama kaydı girilmemiş parçayı eski durumuna yazın.</p>}
-      {goz.teslimsiz > 0 && <p className="tc-stok-not">{goz.teslimsiz} satırda teslim alınmamış parça var; sayılmaz, parça teslim alınınca kapanır.</p>}
+      {goz.sayilmayanlar.map((s) => <p key={yiginAnahtari(s)} className="tc-stok-not">Sayılmaz: {s.malzemeAd ?? `Kart ${s.malzemeId}`} ({durumAdi(s)}): {s.neden}</p>)}
       {goz.yolaCikan > 0 && <p className="tc-stok-not">{goz.yolaCikan} satırın tamamı gönderildi, alınmadı; listede yoktur. Parça hâlâ buradaysa saymayın.</p>}
       {goz.firmadakiler.length > 0 && <p className="tc-stok-not">Firmadaki işlem görmüş ve kararı bekleyen parça sayılmaz; adedi gidiş ve dönüş fişleri belirler.</p>}
       <Tablo etiket="Sayılacak satırlar" kip="kaydir" sutunlar={sutunlar} satirlar={l} satirAnahtari={yiginAnahtari} bosMesaj={bosMesaj} {...(arac === undefined ? {} : { arac })} />
