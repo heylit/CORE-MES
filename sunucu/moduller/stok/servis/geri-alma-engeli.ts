@@ -4,7 +4,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import { islemleriTasiyanRoller } from '../../kisiler/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { bolunmeAilesi, sayimDusmeYolu } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, eksiKapanisiEngeli, eksiKapanisiMi, parcaninCiktigiAdim, sayilmisTeslimEngeli, teslimdenEksilen, type SayimDusmesi } from '../kurallar.ts';
+import { ELLE_CIKIS_DURUYOR, binde, bindenMetin, eksiKapanisiEngeli, eksiKapanisiMi, parcaninCiktigiAdim, sayilmisTeslimEngeli, teslimdenEksilen, type SayimDusmesi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
@@ -20,8 +20,20 @@ async function dusurmeYolu(db: Db, emirler: readonly number[], istasyonId: numbe
   return yol === null ? null : { ...yol, roller: await islemleriTasiyanRoller(db, yol.yer === 'terminal' ? TERMINAL_ISLEMLERI : AKIS_ISLEMLERI) };
 }
 
+// Kişinin elle yazdığı çıkışın kapanışında düşecek sayım yoktur: çıkış lotuyla geri alınır, lotu getiren taşıma ondan sonra.
+export async function geriAlinmazKapanislar(db: Db, satirlar: readonly { id: number; aciklama: string | null }[]): Promise<Set<number>> {
+  const kapanislar = satirlar.filter((x) => eksiKapanisiMi(x.aciklama)).map((x) => x.id);
+  const elle = new Set((await sorgular.elleCikisKapanislari(db, kapanislar)).filter((x) => x.cikisId === x.id || !x.duruyor).map((x) => x.id));
+  return new Set(kapanislar.filter((id) => !elle.has(id)));
+}
+
 export async function eksiKapanisiDenetle(db: Db, h: HareketHam): Promise<void> {
   if (!eksiKapanisiMi(h.aciklama)) return;
+  const [elle] = await sorgular.elleCikisKapanislari(db, [h.id]);
+  if (elle !== undefined) {
+    if (elle.cikisId === h.id || !elle.duruyor) return;
+    throw cakisma(ELLE_CIKIS_DURUYOR);
+  }
   const istasyonId = (await sorgular.teslimUclari(db, [h.hedefKonumId, h.kaynakKonumId].filter((x) => x !== null))).find((x) => x.istasyonId !== null)?.istasyonId ?? null;
   throw cakisma(eksiKapanisiEngeli(h.aciklama, istasyonId === null || h.uretimEmriId === null ? null : await dusurmeYolu(db, [h.uretimEmriId], istasyonId, null)));
 }
@@ -43,12 +55,15 @@ export async function teslimParcasiDenetle(db: Db, h: HareketHam): Promise<void>
     net: h.uretimEmriId === null ? null : topla(netler.map((n) => (n.isin ? n.net : 0n))), emirsiz: bakiye - yolda - topla(netler.map((n) => n.net)),
   });
   if (eksik === 0n) return;
-  const sayanlar = aile.length === 0 ? [] : await sorgular.satirdanSayanlar(db, { ...satir, emirler: aile });
+  const kullananlar = aile.length === 0 ? [] : await sorgular.satirdanSayanlar(db, { ...satir, emirler: aile });
+  // Elle yazılan çıkış eksiği açıklıyorsa sayım doğrudur: önce o çıkış geri alınır.
+  const elle = topla(kullananlar.filter((x) => x.elle).map((x) => binde(x.miktar)));
+  const sayanlar = elle >= eksik ? [] : kullananlar.filter((x) => !x.elle);
   const [uc] = await sorgular.teslimUclari(db, [satir.konumId]);
   const yol = await dusurmeYolu(db, sayanlar.map((x) => x.uretimEmriId), uc?.istasyonId ?? null, satir.statuId);
-  const sayilan = sayanlar.reduce((x, y) => x + binde(y.miktar), 0n);
+  const [sayilan, kalan] = [topla(sayanlar.map((x) => binde(x.miktar))), eksik - elle];
   const parca = satir.statuId !== null;
   throw cakisma(sayilmisTeslimEngeli({
-    miktar: bindenMetin(yol !== null && sayilan < eksik ? sayilan : eksik), parca, birim: parca ? null : (await malzemeOzeti(db, h.malzemeId))?.birim ?? null, yol,
+    miktar: bindenMetin(yol === null ? eksik : sayilan < kalan ? sayilan : kalan), parca, birim: parca ? null : (await malzemeOzeti(db, h.malzemeId))?.birim ?? null, yol,
   }));
 }

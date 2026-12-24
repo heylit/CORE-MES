@@ -1,11 +1,14 @@
 // 5007: sayılmış parçanın teslimi ve eksiyi kapatan hareket, sayım düşmeden geri alınmaz ve düzeltilmez. Rota: OP 10 torna, OP 20 ve OP 30 freze.
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
+import { cikisGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { ayrilanParcaOrtami } from './ayrilan-parca-ortak.test.ts';
 import type { Emir, Teslim } from './karar-eksisi-ortak.test.ts';
+import { cikisYap } from './servis/hareket.ts';
+import { akisAyarla } from './sorgular.ts';
 
 describe('stok: sayılmış parçanın teslimi geri alınmaz (gerçek PostgreSQL)', { timeout: 300_000 }, () => {
-  const { yer, alindi, ayir, basla, bitir, denge, dus, emirAc, gonder, istek, karar, kolAyir, o, ofis, op10, say, statu, yeniFreze } = ayrilanParcaOrtami('stok_sayilmis_teslim');
+  const { istasyon, yer, alindi, ayir, basla, bitir, denge, dus, emirAc, gonder, istek, karar, kolAyir, o, ofis, op10, say, statu, yeniFreze } = ayrilanParcaOrtami('stok_sayilmis_teslim');
   beforeEach(yeniFreze);
 
   type Ret = { mesaj?: string };
@@ -284,6 +287,151 @@ describe('stok: sayılmış parçanın teslimi geri alınmaz (gerçek PostgreSQL
     await olur(geri(id));
   });
 
+  // Kişinin Stok Merkezi'nde eksi onayıyla elle yazdığı çıkış: hammadde lotuyla sonradan gelir, kapanış çıkışı lotla yeniden yazar.
+  const elleCikis = async (e: Emir, miktar: number, cikisNedeni: 'uretime_sarf' | 'fire') => {
+    const r = await istek<Ret>('yonetici', 'POST', '/stok/cikis', { malzemeId: yer.hm, konumId: e.ist.konum, partiId: null, miktar: String(miktar), cikisNedeni, uretimEmriId: e.id, eksiOnay: true, aciklama: 'ORN elle' });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+  };
+  const hamGonder = (e: Emir, miktar: number) => gonder(e, miktar, { statuId: null, kaynak: { istasyonId: yer.depo.id }, hedef: { istasyonId: e.ist.id } });
+  const hamlar = () => o().vt.sorgu<{ konum: number; lot: boolean; m: number }>(
+    'SELECT konum_id AS konum, parti_id IS NOT NULL AS lot, miktar::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND miktar <> 0 AND statu_id IS NULL ORDER BY 1, 2', [yer.hm]);
+  const listede = async (id: number) => (await istek<{ satirlar: { id: number; otomatik: boolean }[] }>('yonetici', 'GET', `/stok/hareketler?malzemeId=${String(yer.hm)}`)).govde.satirlar.find((x) => x.id === id)?.otomatik;
+
+  for (const neden of ['uretime_sarf', 'fire'] as const) {
+    test(`elle yazılan çıkış (${neden}): eksisi kapandıktan sonra lotuyla geri alınır, sonra teslim de; yazı işin ilgisiz sayımına yollamaz`, async () => {
+      const e = await emirAc(10, { hamYeri: yer.depo });
+      await alindi(await hamGonder(e, 2), 2);
+      await basla(e.id);
+      await say(e.id, 2);
+      await elleCikis(e, 3, neden);
+      const t = await hamGonder(e, 3);
+      await alindi(t, 3);
+      const [cikis] = await kapananlar("('cikis')");
+      assert.equal(await listede(cikis!), false, 'Geri al düğmesi açık');
+      const h = await tasimasi(t);
+      await redde(() => geri(h), /^Bu teslimden 3 .*önce sonraki hareketi geri alın\.$/);
+      if (neden === 'uretime_sarf') await olur(akistan(cikis!, { eylem: 'geri_al' })); else await olur(geri(cikis!, { eksiOnay: false }));
+      assert.deepEqual((await hamlar()).filter((x) => x.konum === e.ist.konum), [{ konum: e.ist.konum, lot: true, m: 3 }]);
+      await olur(geri(h, { eksiOnay: false }));
+      assert.deepEqual(await hamlar(), [{ konum: yer.depo.konum, lot: true, m: 38 }]);
+      await denge();
+    });
+  }
+
+  test('elle yazılan çıkışın bir kısmı kapanınca lotlu ve lotsuz yarısı da geri alınır, kalanı sonraki teslimle kapanınca da', async () => {
+    for (const kalaniDa of [false, true]) {
+      await yeniFreze();
+      const e = await emirAc(10, { hamYeri: yer.depo });
+      await elleCikis(e, 3, 'fire');
+      await alindi(await hamGonder(e, 2), 2);
+      if (kalaniDa) await alindi(await hamGonder(e, 1), 1);
+      const cikislar = (await o().vt.sorgu<{ id: number }>(`SELECT h.id::int AS id FROM stok_hareketi h WHERE h.malzeme_id = $1 AND h.tur = 'cikis'
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) ORDER BY h.id`, [yer.hm])).map((x) => x.id);
+      assert.equal(cikislar.length, 2);
+      for (const c of cikislar) { assert.equal(await listede(c), false); await olur(geri(c)); }
+      assert.deepEqual((await hamlar()).filter((x) => x.konum === e.ist.konum), [{ konum: e.ist.konum, lot: true, m: kalaniDa ? 3 : 2 }]);
+      await denge();
+    }
+  });
+
+  test('aynı teslim hem elle yazılan hem sayımın yazdığı çıkışı kapatır: yalnız elle yazılan geri alınır, teslimin yazısı sayımı söyler', async () => {
+    const e = await emirAc(10, { hamYeri: yer.depo });
+    await elleCikis(e, 3, 'fire');
+    await basla(e.id);
+    await say(e.id, 2, 'hurda');
+    const t = await hamGonder(e, 5);
+    await alindi(t, 5);
+    const cikislar = await o().vt.sorgu<{ id: number; elle: boolean }>(
+      "SELECT id::int AS id, is_emri_id IS NULL AS elle FROM stok_hareketi WHERE malzeme_id = $1 AND tur = 'cikis' AND aciklama LIKE '%eksiyi kapattı%' ORDER BY id", [yer.hm]);
+    assert.deepEqual(cikislar.map((x) => x.elle).sort(), [false, true]);
+    const [elle, sayimin] = [cikislar.find((x) => x.elle)!.id, cikislar.find((x) => !x.elle)!.id];
+    assert.equal(await listede(sayimin), true);
+    await redde(() => geri(sayimin), /eksi kapatma yazdı/);
+    await olur(geri(elle));
+    await redde(async () => geri(await tasimasi(t)), /^Bu teslimin 2 parçası|^Bu teslimden 2 /);
+  });
+
+  test('elle yazılan çıkış geri alındıysa eksiği sayım açıklar', async () => {
+    const e = await emirAc(10, { hamYeri: yer.depo });
+    const t = await hamGonder(e, 3);
+    await alindi(t, 3);
+    const c = await istek<{ hareketIdler: number[] } & Ret>('yonetici', 'POST', '/stok/cikis', { malzemeId: yer.hm, konumId: e.ist.konum, partiId: e.parti, miktar: '3', cikisNedeni: 'fire', uretimEmriId: e.id });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    await olur(geri(c.govde.hareketIdler[0]!));
+    await basla(e.id);
+    await say(e.id, 2);
+    await redde(async () => geri(await tasimasi(t)), /^Bu teslimden 2 .*OP 10 sayımında/);
+  });
+
+  test('elle yazılan çıkıştan önce sayımın eksisi için getirilen lotun taşıması geri alınmaz', async () => {
+    const e = await emirAc(10, { hamYeri: yer.depo });
+    await alindi(await gonder(e, 5, { statuId: null, kaynak: { istasyonId: yer.depo.id } }), 5);
+    await basla(e.id);
+    await say(e.id, 2);
+    await elleCikis(e, 2, 'fire');
+    await alindi(await gonder(e, 4, { statuId: null, kaynak: { istasyonId: yer.freze.id }, hedef: { istasyonId: e.ist.id } }), 1);
+    const tasimalar = await kapananlar("('transfer')");
+    for (const h of tasimalar.slice(0, -1)) await redde(() => geri(h), /eksi kapatma yazdı/);
+    await redde(() => geri(tasimalar.at(-1)!), /önce o çıkışı geri alın/);
+  });
+
+  test('elle yazılan sayılmaz: bir akışın yazdığı adımsız çıkışın kapanışı geri alınmaz', async () => {
+    const e = await emirAc(10, { hamYeri: yer.depo });
+    const kisiId = (await o().vt.tek<{ id: number }>('SELECT id FROM kisi ORDER BY id LIMIT 1'))!.id;
+    await o().vt.tx(async (db) => {
+      await akisAyarla(db, 'fason');
+      await cikisYap(db, kisiId, cikisGovdesi.parse({ malzemeId: yer.hm, konumId: e.ist.konum, partiId: null, miktar: '3', cikisNedeni: 'fire', uretimEmriId: e.id, eksiOnay: true }));
+    });
+    await alindi(await hamGonder(e, 2), 2);
+    await alindi(await hamGonder(e, 1), 1);
+    for (const c of await kapananlar("('cikis')")) if ((await listede(c)) !== undefined) await redde(() => geri(c), /eksi kapatma yazdı|zaten geri alındı/);
+    assert.equal(await listede((await kapananlar("('cikis')")).at(-1)!), true);
+  });
+
+  test('elle yazılan sayılmaz: sayımın sarfı Üretim akışından düzeltilmişse de kapanışı geri alınmaz', async () => {
+    const e = await emirAc(3);
+    await op10(e, 3);
+    const t = await gonder(e, 3);
+    await basla(e.id);
+    await say(e.id, 3);
+    await bitir(e.id);
+    await basla(e.id);
+    await say(e.id, 3);
+    const sarf = (await o().vt.tek<{ id: number }>("SELECT max(id)::int AS id FROM stok_hareketi WHERE malzeme_id = $1 AND tur = 'cikis'", [yer.hm]))!.id;
+    await olur(akistan(sarf, { eylem: 'miktar', miktar: '2' }));
+    await alindi(t, 3);
+    const kapanan = await kapananlar("('cikis')");
+    assert.ok(kapanan.length > 0);
+    for (const c of kapanan) await redde(() => geri(c), /eksi kapatma yazdı/);
+  });
+
+  test('elle yazılan çıkış eksiğin yalnız bir kısmıysa yazı kalan kısım için sayımı söyler', async () => {
+    const e = await emirAc(10, { hamYeri: yer.depo });
+    await alindi(await hamGonder(e, 2), 2);
+    await basla(e.id);
+    await say(e.id, 2);
+    await elleCikis(e, 2, 'fire');
+    await say(e.id, 1);
+    const t = await hamGonder(e, 3);
+    await alindi(t, 3);
+    await redde(async () => geri(await tasimasi(t)), /^Bu teslimden 1 .*OP 10 sayımında/);
+  });
+
+  test('elle yazılan çıkışın lotu kaynaktan getirilmişse taşıma çıkıştan önce geri alınmaz, sonra alınır', async () => {
+    const e = await emirAc(10, { hamYeri: yer.depo });
+    await alindi(await gonder(e, 5, { statuId: null, kaynak: { istasyonId: yer.depo.id } }), 5);
+    await elleCikis(e, 3, 'fire');
+    await alindi(await gonder(e, 3, { statuId: null, kaynak: { istasyonId: yer.freze.id }, hedef: { istasyonId: e.ist.id } }), 1);
+    const [tasima] = await kapananlar("('transfer')");
+    const [cikis] = await kapananlar("('cikis')");
+    assert.equal(await listede(tasima!), true);
+    await redde(() => geri(tasima!), /elle yazılan çıkışın lotunu yerine getirdi; önce o çıkışı geri alın/);
+    await olur(geri(cikis!));
+    assert.equal(await listede(tasima!), false);
+    await olur(geri(tasima!, { eksiOnay: false }));
+    await denge();
+  });
+
   test('K25: biri sayımı düşürürken öteki teslimi geri alır: ya ret ya doğru stok, eksi kalmaz', async () => {
     for (let i = 0; i < 4; i += 1) {
       await yeniFreze();
@@ -300,5 +448,116 @@ describe('stok: sayılmış parçanın teslimi geri alınmaz (gerçek PostgreSQL
     const { e, h } = await sayilan('sonra');
     await dus(e.id, 1);
     await redde(() => geri(h), /^Bu teslimin 2 parçası/);
+  });
+
+  test('sayımda harcanan hammaddenin teslimi de reddedilir; düşünce olur', async () => {
+    const ist = await istasyon('talasli');
+    const ham = await istasyon('talasli');
+    const e = await emirAc(3, { ist, hamYeri: ham });
+    const t = await gonder({ ...e, ist: ham }, 3, { statuId: null, hedef: { istasyonId: ist.id } });
+    await alindi(t, 3);
+    await basla(e.id);
+    await say(e.id, 2);
+    const h = await tasimasi(t);
+    await redde(() => geri(h), /^Bu teslimden 2 adet .+ OP 10 sayımında\. Önce sayımı düşürün: terminalden/);
+    await dus(e.id, 2);
+    await olur(geri(h, { eksiOnay: false }));
+  });
+
+  test('sonraki hareket ile teslim birlikte seçilirse ikisi de geri alınır', async () => {
+    const e = await emirAc(3);
+    await op10(e, 3);
+    const t = await gonder(e, 3);
+    await alindi(t, 3);
+    const ileri = await gonder({ ...e, ist: yer.freze }, 2, { hedef: { istasyonId: yer.depo.id } });
+    await alindi(ileri, 2);
+    await olur(topluca([await tasimasi(t), await tasimasi(ileri)]));
+    assert.deepEqual(await satirlar(), [onceki(e, 3)]);
+  });
+
+  test('sayılan hurdanın teslimi de reddedilir; kısmen düşünce yazı kalanı söyler, hepsi düşünce olur', async () => {
+    const e = await emirAc(3);
+    await op10(e, 3);
+    const t = await gonder(e, 3);
+    await alindi(t, 3);
+    await basla(e.id);
+    await say(e.id, 2, 'hurda');
+    const h = await tasimasi(t);
+    await redde(() => geri(h), /^Bu teslimin 2 parçası .+ OP 20 sayımında/);
+    await olur(ofis(e.id, 20, 1));
+    await redde(() => geri(h), /^Bu teslimin 1 parçası .+ OP 20 sayımında/);
+    await olur(ofis(e.id, 20, 2));
+    await olur(geri(h, { eksiOnay: false }));
+    assert.deepEqual(await satirlar(), [onceki(e, 3)]);
+  });
+
+  test('operasyon bitince yazı yalnız Üretim akışını kullanabilen rolleri sayar', async () => {
+    const { e, h } = await sayilan('sonra');
+    const roller = (yazi: string) => /yapabilenler: ([^)]+)\)/.exec(yazi)?.[1]?.split(', ') ?? [];
+    const terminal = roller(await redde(() => geri(h)));
+    const rol = terminal[0]!;
+    await o().sahip.sorgu("DELETE FROM rol_islemi WHERE islem = 'uretim-emirleri.uretim-ekle' AND rol_id = (SELECT id FROM rol WHERE ad = $1)", [rol]);
+    assert.ok(roller(await redde(() => geri(h))).includes(rol), 'terminalden düşürebilen rol kalır');
+    await bitir(e.id);
+    assert.ok(!roller(await redde(() => geri(h))).includes(rol), 'akışta üretim ekleyemeyen rol sayılmaz');
+  });
+
+  test('aynı istasyon iki operasyonda çalışıyorsa yazı teslimden sonra sayılanı söyler', async () => {
+    const ist = await istasyon('talasli');
+    const e = await emirAc(3, { ist, op30: ist });
+    await op10(e, 3);
+    await alindi(await gonder(e, 3), 3);
+    await basla(e.id);
+    await say(e.id, 3);
+    await bitir(e.id);
+    const t = await gonder({ ...e, ist: yer.freze }, 3, { statuId: statu.get(20)!, hedef: { istasyonId: ist.id } });
+    await alindi(t, 3);
+    await basla(e.id);
+    await say(e.id, 3);
+    await redde(async () => geri(await tasimasi(t)), /^Bu teslimin 3 parçası .+ OP 30 sayımında/);
+  });
+
+  test("SmartES'in ve geçmiş girişin yazdığı sayımda yazı Düzelt'e yollamaz; terminal sayımı da varsa yollar", async () => {
+    const { e, h } = await sayilan('sonra', { sayi: 1 });
+    const kaynak = (k: string) => o().sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE uretim_sayimi DISABLE TRIGGER USER');
+      await db.sorgu("UPDATE uretim_sayimi SET kaynak = $2::text, kaynak_kimligi = CASE WHEN $2::text = 'smartes' THEN 990000 + id END WHERE emir_id = $1 AND is_emri_id = (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20)", [e.id, k]);
+      await db.sorgu('ALTER TABLE uretim_sayimi ENABLE TRIGGER USER');
+    });
+    await kaynak('gecmis');
+    assert.doesNotMatch(await redde(() => geri(h), /önce o giriş geri alınır/), /Düzelt/);
+    await kaynak('smartes');
+    assert.doesNotMatch(await redde(() => geri(h), /OP 20 sayımı SmartES'te düşürülür/), /Düzelt/);
+    await say(e.id, 1);
+    await redde(() => geri(h), /^Bu teslimin 2 parçası .+ Önce sayımı düşürün: terminalden/);
+  });
+
+  test('başka işin lotsuz eksisi, yerinde duran lotsuz teslimi sayılmış göstermez', async () => {
+    const op30 = await istasyon('talasli');
+    const lotsuz = async () => {
+      const e = await emirAc(3, { op30 });
+      await op10(e, 3);
+      await basla(e.id);
+      await say(e.id, 3);
+      await bitir(e.id);
+      return e;
+    };
+    const [a, b] = [await lotsuz(), await lotsuz()];
+    const t = await gonder({ ...a, ist: yer.freze }, 3, { statuId: statu.get(20)!, partiId: null, hedef: { istasyonId: op30.id } });
+    await alindi(t, 3);
+    await basla(b.id);
+    await say(b.id, 3);
+    assert.deepEqual((await satirlar()).filter((x) => x.konum === op30.konum && x.op === statu.get(20)), [], '3 parça ile 3 eksi aynı satırda');
+    await olur(geri(await tasimasi(t)));
+  });
+
+  test('Üretim akışı eksi kapatma satırında düzeltme eylemi sunmaz, nedenini söyler', async () => {
+    await sayilan('once');
+    const r = await istek<{ satirlar: { id: string; stokDuzelt: { eylemler: string[]; engel: string | null } | null }[] }>('yonetici', 'GET', '/akis/uretim-akisi?aralik=tumu&sayfaBoyu=200');
+    for (const id of await kapananlar()) {
+      const s = r.govde.satirlar.find((x) => x.id === `sh${String(id)}`)?.stokDuzelt;
+      assert.deepEqual(s?.eylemler, []);
+      assert.match(s?.engel ?? '', /eksi kapatma yazdı/);
+    }
   });
 });
