@@ -103,7 +103,7 @@ export const kmTedarikciFirmalariCevabi = z.object({
 // İlk parça (FAI) kararı (229 a): emrin karar bekleyen sayımı onayda sağlama, retde redde geçer; `adet` geçen parça sayısıdır.
 export const kmIlkParcaParametresi = z.object({ uretimEmriId: z.coerce.number<number>().int().positive() });
 // isEmriId (744 a): kararın ait olduğu adım; iş emirsiz emirde verilmez.
-// sonOlcumId (4877): ekranda görülen en yeni ölçü; arada yeni ölçü girildiyse onay yazılmaz.
+// sonOlcumId (4877): ekranda görülen en yeni ölçü; arada yeni ölçü girildiyse karar yazılmaz.
 // gerekce (4901): rette ve ölçüsü tam olmayan ilk parçanın onayında istenir; gerekip gerekmediğine sunucu karar verir.
 export const kmIlkParcaGovdesi = z.object({
   karar: z.enum(KALITE_KARARLARI), isEmriId: z.number().int().positive().max(2147483647).nullish(), gerekce: z.string().trim().min(1).max(500).optional(),

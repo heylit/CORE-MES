@@ -52,7 +52,8 @@ for (const buyuk of [false, true]) {
     for (const ad of ['Ölç', 'Reddet', 'Sapmayla onayla']) await expect(olcum.getByRole('button', { name: ad, exact: true })).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
     await olcum.getByRole('button', { name: 'Reddet' }).click();
-    await expect(olcum.getByText('Gerekçe yazın.')).toBeVisible();
+    await expect(olcum.getByText('Gerekçe yazın.')).toBeInViewport({ ratio: 1 });
+    await expect(olcum.getByLabel(/Gerekçe/)).toBeFocused();
     expect(kararlar).toEqual([]);
     await olcum.getByLabel(/Gerekçe/).fill('ORN- delik büyük');
     await olcum.getByRole('button', { name: 'Reddet' }).click();

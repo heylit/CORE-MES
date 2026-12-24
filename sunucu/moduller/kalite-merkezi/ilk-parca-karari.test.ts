@@ -479,7 +479,7 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     assert.deepEqual([biten.statusCode, biten.json().mesaj], [404, 'Bu iş bitti: kararı verilmiş ya da emri kapanmış.']);
   });
 
-  test('KM-OI2 ilk parça: eski görüntüyle onay 409; karar numuneyi kapatır; ikinci kişi "Bu iş bitti" görür ve ikinci karar yazılmaz', async () => {
+  test('KM-OI2 ilk parça: eski görüntüyle onay ve ret 409; karar numuneyi kapatır; ikinci kişi "Bu iş bitti" görür ve ikinci karar yazılmaz', async () => {
     const { oku, yaz } = istekler(await girisYap('kaliteci4877'));
     const urun = await planliUrun();
     const emir = await baslamisEmir(true, urun);
@@ -497,6 +497,9 @@ describe('Kalite Merkezi ilk parça kararı (gerçek PostgreSQL)', () => {
     assert.deepEqual(await numuneler(), [acilan.numuneId, op20]);
 
     await yaz('/studyo/olcumler/yaz', { uretimEmriId: emir, numuneId: acilan.numuneId, olcumler: [{ balonId: b1, deger: '11' }] });
+    const eskiRet = await yaz(`/ilk-parca/${String(emir)}/karar`, { karar: 'ret', isEmriId, gerekce: GEREKCE, sonOlcumId: acilan.sonOlcumId });
+    assert.equal(eskiRet.statusCode, 409, eskiRet.body);
+    assert.deepEqual(await sayaclar(emir), { kararBekliyor: 3, red: 0 }, 'reddedilen ret sayımı değiştirmez');
     const eski = await yaz(`/ilk-parca/${String(emir)}/karar`, { karar: 'onay', isEmriId, gerekce: GEREKCE, sonOlcumId: acilan.sonOlcumId });
     assert.equal(eski.statusCode, 409, eski.body);
     assert.equal((await sayaclar(emir))?.kararBekliyor, 3, 'eski görüntüyle parça serbest kalmaz');

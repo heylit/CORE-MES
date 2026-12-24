@@ -494,10 +494,9 @@ export async function ilkParcaKarari(
   if (kapilar.some((k) => k.periyodikRet && !k.ilkParca)) throw cakisma(PERIYODIK_BEKLIYOR);
   const malzemeNo = (await uretimEmriOzeti(db, uretimEmriId))?.malzemeNo ?? null;
   const olcu = ilkParcaOlculeriBirlesik(await ilkParcaOlculeri(db, bekleyen.map((a) => ({ uretimEmriId, isEmriId: a.isEmriId, opNo: a.opNo, malzemeNo }))));
-  if (karar === 'onay') {
-    if (goruntuEskiMi(gorulenOlcumId, olcu.sonOlcumId)) throw cakisma(OLCUMLER_DEGISTI);
-    await onayaIzin(db, olcu, gerekce);
-  }
+  // Ret de geri alınamaz: iki karar da yalnız görülen ölçülerle yazılır.
+  if (goruntuEskiMi(gorulenOlcumId, olcu.sonOlcumId)) throw cakisma(OLCUMLER_DEGISTI);
+  if (karar === 'onay') await onayaIzin(db, olcu, gerekce);
   // Periyodik ret, parçaların iyi olmadığını söyler: ilk parça onayı onu geçersiz kılmaz, sayımı periyodik karar kapatır.
   const bekler = karar === 'onay' && kapilar.some((k) => k.periyodikRet);
   const adet = bekler ? 0 : (await kararliSayimiSonuclandir(db, kisiId, uretimEmriId, karar, isEmriId)).adet;

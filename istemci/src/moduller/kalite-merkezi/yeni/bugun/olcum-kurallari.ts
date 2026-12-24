@@ -39,7 +39,7 @@ export function numuneKararlari(is: Pick<KmOlcumIsi, 'beklenen' | 'girilen' | 's
   const eksik = is.beklenen - is.girilen;
   const ret: KararDugmesi[] = is.girilen > 0 ? [{ karar: 'ret', etiket: 'Reddet', gerekceIster: true }] : [];
   if (eksik > 0) return { dugmeler: ret, not: `Önce ${String(eksik)} ölçü daha girin.` };
-  if (is.sinirDisi > 0) return { dugmeler: [...ret, { karar: 'sapma', etiket: 'Sapmayla onayla', gerekceIster: false }], not: 'Sınır dışı ölçü var: reddedin ya da nedenini yazıp sapmayla onaylayın.' };
+  if (is.sinirDisi > 0) return { dugmeler: [...ret, { karar: 'sapma', etiket: 'Sapmayla onayla', gerekceIster: false }], not: 'Sınır dışı ölçü var: reddedin ya da sapmayla onaylayın; nedenini yazmanız önerilir.' };
   return { dugmeler: [...ret, { karar: 'onay', etiket: 'Onayla', gerekceIster: false }], not: null };
 }
 

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { KmIsOlcusu } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import { CokSatir, DurumKutusu, Dugme, Pencere, Rozet } from '../../../../ortak/arayuz/index.ts';
 import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
@@ -46,11 +46,19 @@ export interface OlcuPaneliOzellikleri {
 // 4877: bekleyen ölçüm ve ilk parça aynı panelde açılır: ölçülen değerler, eksik kalanlar ve karar tek yerdedir.
 export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kararlar, etki, karar, yaziliyor, olc, kapat }: OlcuPaneliOzellikleri) {
   const [gerekce, gerekceYaz] = useState('');
-  const [eksik, eksikYaz] = useState(false);
+  const [eksik, eksikYaz] = useState(0);
   const [olcuyor, olcuyorYaz] = useState(false);
+  const govde = useRef<HTMLDivElement>(null);
   const hazir = olculer !== undefined;
+  // Alan dar ekranda düğmelerin altında kalır: gerekçesiz basışta görünür yere gelmezse düğme çalışmamış sanılır.
+  useEffect(() => {
+    if (eksik === 0) return;
+    const alan = govde.current?.querySelector('textarea');
+    alan?.focus({ preventScroll: true });
+    alan?.closest('.tc-alan')?.scrollIntoView?.({ block: 'center' });
+  }, [eksik]);
   const ver = (k: KararDurumu['dugmeler'][number]) => {
-    if (k.gerekceIster && gerekce.trim() === '') { eksikYaz(true); return; }
+    if (k.gerekceIster && gerekce.trim() === '') { eksikYaz((n) => n + 1); return; }
     karar(k.karar, gerekce.trim());
   };
   // Eksik ölçüde öne çıkan iş ölçmektir; gerekçeli onay ancak ondan sonra gelir.
@@ -69,17 +77,17 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
           </>
         )}
       >
-        <div className="tc-km1-panel">
+        <div className="tc-km1-panel" ref={govde}>
           {bilgi}
+          {hazir && kararlar.not !== null && <p className="tc-km1-panel-not" role="status">{kararlar.not}</p>}
           {hazir
             ? <OlcuListesi olculer={olculer} bosMesaj={bosMesaj} />
             : hata !== null && hata !== undefined ? <DurumKutusu durum="hata" hata={hata} yenile={yenile} /> : <DurumKutusu durum="yukleniyor" />}
-          {hazir && kararlar.not !== null && <p className="tc-km1-panel-not" role="status">{kararlar.not}</p>}
           {hazir && kararlar.dugmeler.length > 0 && (
             <>
-              <CokSatir etiket="Gerekçe" rows={2} maxLength={500} value={gerekce} {...(eksik ? { hata: 'Gerekçe yazın.' } : {})}
-                ipucu={kararlar.dugmeler.every((k) => k.gerekceIster) ? 'Karar için zorunlu.' : 'Ret için zorunlu, onayda isteğe bağlı.'}
-                onChange={(o) => { gerekceYaz(o.target.value); eksikYaz(false); }} />
+              <CokSatir etiket="Gerekçe" rows={2} maxLength={500} value={gerekce} {...(eksik > 0 ? { hata: 'Gerekçe yazın.' } : {})}
+                ipucu={kararlar.dugmeler.every((k) => k.gerekceIster) ? 'Karar için zorunlu.' : 'Ret için zorunlu, onayda önerilir.'}
+                onChange={(o) => { gerekceYaz(o.target.value); eksikYaz(0); }} />
               {etki}
             </>
           )}
@@ -87,7 +95,7 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
       </Pencere>
       {olc !== null && olcuyor && (
         <Pencere acik tur="tam" baslik={`Ölç · ${baslik}`} kapat={() => { olcuyorYaz(false); yenile(); }}>
-          <KaliteFormu malzemeNo={olc.malzemeNo} uretimEmriId={olc.uretimEmriId} numuneId={olc.numuneId} yaz={olc.yaz} yazabilir />
+          <div className="tc-km1-olc"><KaliteFormu malzemeNo={olc.malzemeNo} uretimEmriId={olc.uretimEmriId} numuneId={olc.numuneId} yaz={olc.yaz} yazabilir /></div>
         </Pencere>
       )}
     </>
