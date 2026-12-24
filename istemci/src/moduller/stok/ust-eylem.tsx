@@ -7,7 +7,7 @@ import { AcilirBolum, DurumKutusu, Dugme, Girdi, KodOkuyucu, Pencere, Rozet, Sim
 import type { UstEylem } from '../../ortak/rota/ust-eylemler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { acikIstek, durumMetni, eldekiMalzeme, isMalzemeDurumu, isMalzemeleriAnahtari, isteMiktari, TESLIM_KUTUSU, yerdenAlinacak } from './is-malzeme-durumu.ts';
+import { gelecekSepetAnahtari, istasyonSepetiAnahtari, acikIstek, durumMetni, eldekiMalzeme, isMalzemeDurumu, isMalzemeleriAnahtari, isteMiktari, TESLIM_KUTUSU, yerdenAlinacak } from './is-malzeme-durumu.ts';
 import { teslimAlIstasyonu, terminalIstasyonKodu } from './teslim-yeri.ts';
 import { BilgiOkut, OkutAlani } from './OkutPaneli.tsx';
 import { OkutarakSayim } from './OkutarakSayim.tsx';
@@ -24,6 +24,7 @@ import { AlinanSatir, IstasyonIstekleri, useDepoIstekleri } from './IstasyonIste
 import { OkutarakAl } from './OkutarakAl.tsx';
 import { OkutmaSonucu, type Okunan, type SonucEylemi } from './OkutmaSonucu.tsx';
 import { hataMetni, kaliteAdi, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { depodanIsteIsi, isKalemi, isteYolla } from './iste-isi.ts';
 import { isMetni, type KontrolIsi } from './kontrol-kurallar.ts';
 import { useKontrol } from './kontrol.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
@@ -39,7 +40,7 @@ import { KonumSatiri, SesDugmesi, SonYaptiklarim, useSonIslemlerim } from './Oku
 import { DepoSepeti } from './Sepet.tsx';
 import { kaliteGovdesi, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { cekGovdesi, cekIsi, GelenTeslim, kaliteliAd, oncekiAnahtari, OncekiSepetSatiri, rotadaGidenler, RotayaGoreGonder, rotayaGonderIsi, SepetSatiri, sepetSatiriAnahtari, teslimAlIsi, useIstasyonAdi } from './sepet-satirlari.tsx';
-import { BURADA, EKSIK, GELDI, gelenBolumleri, girdiHali, HAZIR, iseGore, ISTENDI, yereGore } from './malzeme-isleri.ts';
+import { BURADA, EKSIK, GELDI, gelenBolumleri, girdiHali, HAZIR, iseGore, ISTENDI, yereGore, YOLDA } from './malzeme-isleri.ts';
 import { MalzemeIsleri, type MalzemeKartiCizimi } from './MalzemeIsleri.tsx';
 import { teslimRozeti, TeslimSatiri } from './TeslimSatiri.tsx';
 import { urunSatiri, useAraStok } from './statu.ts';
@@ -293,7 +294,7 @@ function Kutucuklar({ kutu, gorunum, sayimda, git, istasyonId, sec, sepetSayi, s
   const digerleri = kutu.istasyonlar.length > DIGER_SEPET_SINIRI ? [] : kutu.istasyonlar.filter((i) => i.id !== sepetIstasyonu);
   const digerSepetler = useQueries({
     queries: digerleri.map((i) => ({
-      queryKey: sepetAnahtari(i.id),
+      queryKey: istasyonSepetiAnahtari(i.id),
       queryFn: () => api.get<IstasyonSepetiCevabi>(`/stok/teslim-kutusu/sepet?istasyonId=${i.id}`),
     })),
   });
@@ -302,12 +303,12 @@ function Kutucuklar({ kutu, gorunum, sayimda, git, istasyonId, sec, sepetSayi, s
     return sayi > 0 ? [{ ...i, sayi }] : [];
   });
   const gelecek = useQuery({
-    queryKey: [...KUTU, 'gelecek', alIstasyonu ?? 0],
+    queryKey: gelecekSepetAnahtari(alIstasyonu ?? 0),
     queryFn: () => api.get<GelecekSepetCevabi>(`/stok/teslim-kutusu/sepet/gelecek?istasyonId=${alIstasyonu}`),
     enabled: alIstasyonu !== null,
   });
   const sepet = useQuery({
-    queryKey: sepetAnahtari(sepetIstasyonu ?? 0),
+    queryKey: istasyonSepetiAnahtari(sepetIstasyonu ?? 0),
     queryFn: () => api.get<IstasyonSepetiCevabi>(`/stok/teslim-kutusu/sepet?istasyonId=${sepetIstasyonu}`),
     enabled: sepetIstasyonu !== null,
   });
@@ -550,8 +551,9 @@ function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: number; 
   const yer = m.yerler.slice(0, 4).map((y) => `${y.konum} · ${miktarMetni(y.miktar)}`).join(', ');
   const verilen = m.emreVerilen === undefined ? '' : `, emre verilen ${birimliMiktar(m.emreVerilen, m.birim)}`;
   const eldeki = m.emreVerilen === undefined ? m.istasyonda : eldekiMalzeme(m).toFixed(3);
+  const yolda = m.eksik && Number(isteMiktari(m)) === 0;
   return (
-    <li className="tc-stok-kart tc-stok-is-kart" data-eksik={m.eksik ? '' : undefined} aria-current={secili ? 'true' : undefined} ref={satir}>
+    <li className="tc-stok-kart tc-stok-is-kart" data-eksik={m.eksik && !yolda ? '' : undefined} data-yolda={yolda ? '' : undefined} aria-current={secili ? 'true' : undefined} ref={satir}>
       <span className="tc-stok-kart-ust">
         <strong className="tc-stok-kart-ad">{m.ad ?? m.kod ?? `Malzeme #${m.malzemeId}`}</strong>
         <span className="tc-stok-kart-adet" aria-label={`İstasyonda ${birimliMiktar(m.istasyonda, m.birim)}${verilen}, gereken ${birimliMiktar(m.gereken, m.birim)}`}>
@@ -559,7 +561,7 @@ function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: number; 
         </span>
       </span>
       <span className="tc-stok-kart-durum">
-        {m.eksik ? <Rozet ton="hata">Eksik</Rozet> : (m.emreVerilen === undefined || Number(m.istasyonda) > 0) && <Rozet ton="tamam">İstasyonda</Rozet>}
+        {yolda ? <Rozet ton="bilgi">Yolda</Rozet> : m.eksik ? <Rozet ton="hata">Eksik</Rozet> : (m.emreVerilen === undefined || Number(m.istasyonda) > 0) && <Rozet ton="tamam">İstasyonda</Rozet>}
         {m.emreVerilen !== undefined && <Rozet ton="tamam">{Number(m.emreVerilen) < Number(m.gereken) ? `Emre verilen ${miktarMetni(m.emreVerilen)}` : 'Emre verildi'}</Rozet>}
         {/* 3987: önceki adımın parçası rotada hammaddenin adım statülü hâlidir; kart adı tek başına "hammadde istiyor" diye okunuyordu. */}
         {m.tasinan && <Rozet ton="bilgi" gorunum="cizgi">Önceki adımın parçası</Rozet>}
@@ -578,20 +580,6 @@ function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: number; 
     </li>
   );
 }
-
-type IsMalzemesi = IsSatiri['malzemeler'][number];
-const isteYolla = (g: IsMalzemesiIsteGovdesi) => korumaliPost<IsMalzemeleriCevabi>('/stok/teslim-kutusu/is-malzemeleri/iste', g);
-const isKalemi = (is: IsSatiri, m: IsMalzemesi) => ({ ad: m.ad ?? m.kod ?? `Malzeme #${m.malzemeId}`, is: isMetni(is) });
-// Depo malzemeyi hangi raftan vereceğini kendi seçer; istek bulunduğu yeri yalnız not olarak taşır.
-const depodanIsteIsi = (istasyonId: number, buradaki: string, is: IsSatiri, m: IsMalzemesi, yolla: (g: IsMalzemesiIsteGovdesi) => Promise<unknown> = isteYolla): KontrolIsi => {
-  const miktar = isteMiktari(m);
-  return {
-    ...isKalemi(is, m), anahtar: `i${is.uretimEmriId}-${is.opNo}-${m.malzemeId}`, miktar: birimliMiktar(miktar, m.birim), nereden: 'Depo', nereye: buradaki,
-    yaz: (kaynakKimligi) => yolla({
-      istasyonId, uretimEmriId: is.uretimEmriId, opNo: is.opNo, malzemeId: m.malzemeId, kaynakKonumId: m.yerler.find((y) => y.istasyonId === null)?.konumId ?? null, buEmrin: null, beklenenMiktar: miktar, kaynakKimligi,
-    }),
-  };
-};
 
 // Eksik malzemeyi iste (kart #1418): depodaysa eksik miktarla istek açılır, emrin rotasındaki başka istasyondaysa oradan alınır.
 // Önceki adımın parçası depodan istenmez (sunucu reddeder): onda bulunduğu istasyondan, fason dönüşüyse mal kabulden alma düğmeleri çizilir.
@@ -647,7 +635,7 @@ function IsMalzemesiIste({ istasyonId, is, m }: { istasyonId: number; is: IsMalz
 function GelenIsleri({ gelenler, istasyonId, buIs }: { gelenler: Teslim[]; istasyonId: number; buIs: number | null }) {
   const buradaki = useIstasyonAdi(istasyonId);
   const gelecek = useQuery({
-    queryKey: [...KUTU, 'gelecek', istasyonId],
+    queryKey: gelecekSepetAnahtari(istasyonId),
     queryFn: () => api.get<GelecekSepetCevabi>(`/stok/teslim-kutusu/sepet/gelecek?istasyonId=${istasyonId}`),
     enabled: istasyonId > 0,
   });
@@ -686,6 +674,9 @@ function GelenIsleri({ gelenler, istasyonId, buIs }: { gelenler: Teslim[]; istas
 }
 
 const isBilgisi = (id: number | null, x: { urunAd?: string | null | undefined; emirNo?: string | null | undefined }) => ({ isId: id, isAd: x.urunAd ?? null, isNo: x.emirNo ?? null });
+const GIRDI_ROZETI = {
+  tamam: { durum: BURADA, ton: 'tamam' }, istendi: { durum: ISTENDI, ton: 'uyari' }, yolda: { durum: YOLDA, ton: 'bilgi' }, eksik: { durum: EKSIK, ton: 'hata' },
+} as const;
 // İşlerin girdileri (kart #1289): bitmemiş her adımın girdisi adım bitene kadar durur. Gelen teslimin karşıladığı girdi ayrıca çizilmez.
 function girdiKartlari(isler: IsMalzemeleriCevabi['isler'], istasyonId: number, buradaki: string, gelenler: readonly Teslim[], bekleyenler: GelecekSepetCevabi['satirlar']): MalzemeKartiCizimi[] {
   return isler.flatMap((is) => is.malzemeler.flatMap((m): MalzemeKartiCizimi[] => {
@@ -694,7 +685,7 @@ function girdiKartlari(isler: IsMalzemeleriCevabi['isler'], istasyonId: number, 
     const isi = hal === 'eksik' && !m.tasinan ? depodanIsteIsi(istasyonId, buradaki, is, m) : null;
     return [{
       anahtar: `g${is.uretimEmriId}-${is.opNo}-${m.malzemeId}`, ...isBilgisi(is.uretimEmriId, is), yer: m.yerler[0]?.konum ?? '', ad: m.ad ?? m.kod ?? `Malzeme #${m.malzemeId}`,
-      miktar: birimliMiktar(m.gereken, m.birim), durum: hal === 'tamam' ? BURADA : hal === 'istendi' ? ISTENDI : EKSIK, ton: hal === 'tamam' ? 'tamam' : hal === 'istendi' ? 'uyari' : 'hata',
+      miktar: birimliMiktar(m.gereken, m.birim), ...GIRDI_ROZETI[hal],
       eylem: isi === null ? null : 'iste', isi: isi === null || m.yolda === undefined ? isi : { ...isi, not: `Yolda ${birimliMiktar(m.yolda, m.birim)} daha var; bu sayıya katılmadı` },
       ciz: () => <IsMalzemesiSatiri istasyonId={istasyonId} is={is} m={m} secili={false} />,
     }];
@@ -762,7 +753,7 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
   // İstasyondan gönderimde sepet okunur: satır, emrin rotasındaki sonraki istasyonu da taşır.
   const istasyondan = kaynakYeri !== null && 'istasyonId' in kaynakYeri;
   const yerdeki = useQuery<{ satirlar: (YerdekiStokCevabi['satirlar'][number] & Partial<Pick<IstasyonSepetiSatiri, 'sonraki'>>)[] }>({
-    queryKey: istasyondan ? sepetAnahtari(kaynakYeri.istasyonId) : [...KUTU, 'yerdeki', kaynak],
+    queryKey: istasyondan ? istasyonSepetiAnahtari(kaynakYeri.istasyonId) : [...KUTU, 'yerdeki', kaynak],
     queryFn: () => (istasyondan
       ? api.get<IstasyonSepetiCevabi>(`/stok/teslim-kutusu/sepet?istasyonId=${kaynakYeri.istasyonId}`)
       : api.get<YerdekiStokCevabi>(`/stok/teslim-kutusu/yerdeki-stok?${new URLSearchParams(yerSorgusu(kaynakYeri))}`)),
@@ -926,7 +917,6 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
   );
 }
 
-const sepetAnahtari = (istasyonId: number) => [...KUTU, 'sepet', istasyonId] as const;
 // İstasyon sepeti (kart #1353): istasyona teslim alınan ve orada üretilen malzeme, getiren ya da üreten kişiyle. Kapsamdaki
 // herkes görür ve gönderebilir; sayımla statü dönüşümü de burada görünür (stok aynı istasyon konumundadır).
 // Süzgeç operatörün sorusudur (4843): ne göndereceğim, ne işleyeceğim, gönderdiğim alındı mı. Sepetim herkesin kendi sepetidir (Soru 133).
@@ -940,7 +930,7 @@ function Sepet({ kutu, depoSepeti, buradaki }: { kutu: TeslimKutusuCevabi; depoS
   const etiketle = useTeslimEtiketi();
   const teslimler = useRef<Teslim[]>([]);
   const sepet = useQuery({
-    queryKey: sepetAnahtari(istasyonId),
+    queryKey: istasyonSepetiAnahtari(istasyonId),
     queryFn: () => api.get<IstasyonSepetiCevabi>(`/stok/teslim-kutusu/sepet?istasyonId=${istasyonId}`),
     enabled: istasyonId > 0,
   });
@@ -1204,7 +1194,7 @@ function useEksikIsler(kutu: TeslimKutusuCevabi, istasyonId: number | null): { s
     enabled: id > 0,
   });
   const gelecek = useQuery({
-    queryKey: [...KUTU, 'gelecek', id],
+    queryKey: gelecekSepetAnahtari(id),
     queryFn: () => api.get<GelecekSepetCevabi>(`/stok/teslim-kutusu/sepet/gelecek?istasyonId=${id}`),
     enabled: id > 0,
   });

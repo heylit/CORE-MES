@@ -982,6 +982,17 @@ for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonr
     assert.deepEqual([await rezerv(ana), await rezerv(kol), await yerde(freze.konum), await urunu(freze.konum)], [6, 2, [2, 0], [2, 0]]);
     await denge();
   });
+  test('4868: kolun önüne düşen, üstün yoldaki parçasından yalnız kolun payıdır; üst bütününü görür', async () => {
+    const { ana, kol } = await kolUstle();
+    const yolda = async (e: Emir) => {
+      const c = isMalzemeleriCevabi.parse((await istek('yonetici', 'GET', `/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(freze.id)}`)).govde);
+      const m = c.isler.find((x) => x.uretimEmriId === e.id && x.opNo === 20)!.malzemeler.find((x) => x.malzemeId === hm)!;
+      return [Number(m.gereken), Number(m.istasyonda), Number(m.yolda ?? 0)];
+    };
+    assert.deepEqual(await yolda(kol), [4, 2, 0]);
+    await yolla(ana, 8);
+    assert.deepEqual([await yolda(kol), (await yolda(ana))[2]], [[4, 2, 2], 8]);
+  });
   test('4756: kol sayarken aynı satırdan başka emrin parçası gönderilir; kilitlenme olmaz', async () => {
     const { ana, kol, yonetici } = await kolUstle();
     const x = await emir(3, { ist: ana.ist, parti: ana.parti });

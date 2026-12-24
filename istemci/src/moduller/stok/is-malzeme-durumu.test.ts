@@ -32,6 +32,14 @@ describe('isin malzeme durumu (618)', () => {
     expect(isMalzemeDurumu(c, [], 2, 70)).toEqual({ girdi: 4, eksik: 2, istendi: 1, gelen: 0, yetme: { adetlik: 0, kalanAdet: 10, miktar: '0.000', birim: null, kod: 'HM-1', ad: null, malzemeId: 1, birAdet: '1.000' } });
   });
 
+  it('4868: eksigi yoldaki karsiliyorsa cip ve baslatma uyarisi eksik demez; bir kismi yoldaysa eksik kalir', () => {
+    const y = (yolda: string): IsMalzemeleriCevabi => ({ isler: [{ ...is(70, [{ ...malzeme(1, '10.000', '0.000'), yolda }]), siradaki: true }] });
+    expect(isMalzemeDurumu(y('10.000'), [], 2, 70)).toMatchObject({ eksik: 0, istendi: 1 });
+    expect(baslatmaMalzemesi(y('10.000'), 70)).toEqual({ hal: 'eksik', eksik: 0, istendi: 1 });
+    expect(isMalzemeDurumu(y('9.000'), [], 2, 70)).toMatchObject({ eksik: 1, istendi: 0 });
+    expect(baslatmaMalzemesi(y('9.000'), 70)).toEqual({ hal: 'eksik', eksik: 1, istendi: 0 });
+  });
+
   it('gelen: yalniz bu emir icin bu istasyona yolda olan teslimler', () => {
     const gelenler = [teslim(70, 2), teslim(70, 3), teslim(71, 2), teslim(null, 2), teslim(70, 2, 'teslim')];
     expect(isMalzemeDurumu(c, gelenler, 2, 70).gelen).toBe(1);

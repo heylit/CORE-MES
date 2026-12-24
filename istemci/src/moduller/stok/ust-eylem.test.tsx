@@ -969,6 +969,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: { istasyonId: 2, uretimEmriId: 70, malzemeId: 902 } }));
     const [kismi, tam] = within(await screen.findByRole('list', { name: 'Bu işin malzemeleri' })).getAllByRole('listitem');
     expect(within(tam!).getByText('Yolda 30 adet')).toBeTruthy();
+    expect([within(tam!).queryByText('Yolda') !== null, within(tam!).queryByText('Eksik'), within(kismi!).queryByText('Eksik') !== null]).toEqual([true, null, true]);
     expect(within(tam!).queryByRole('group', { name: 'Malzemeyi iste' })).toBeNull();
     expect(within(kismi!).getByText('Yolda 15 adet')).toBeTruthy();
     fireEvent.click(within(kismi!).getByRole('button', { name: 'Depodan iste' }));

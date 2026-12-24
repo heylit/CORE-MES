@@ -100,6 +100,10 @@ describe('Engeller (3457-1 A)', () => {
     expect(g[0]?.engeller[0]?.duzelt.map((d) => d.baslik)).toEqual(dugmeler);
   });
 
+  it('eksik malzeme Stok Merkezi\'nin malzemelerine gider; düğme o sayfayı açabilene görünür (4967)', () => {
+    expect(DUZELTME_YERLERI.malzeme).toEqual([{ tur: 'adres', baslik: 'Stoku aç', sayfa: 'Stok', yol: '/stok/malzemeler', islem: 'sayfa.stok' }]);
+  });
+
   it('nedeni ölçülemeyen adım Veri sağlığı sayfasının planlanamayan emirlerine gider (4109 B)', () => {
     expect(DUZELTME_YERLERI.bilinmiyor).toEqual([{ tur: 'adres', baslik: 'Planlanamayan emirleri aç', sayfa: 'Veri sağlığı', yol: '/plan/veri-sagligi', islem: 'plan.planlama-oku' }]);
   });

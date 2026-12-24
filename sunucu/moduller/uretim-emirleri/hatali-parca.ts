@@ -13,12 +13,12 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { baslatmaDenetle } from './baslatma-denetimi.ts';
 import { emirBittiBildir, isEmirleriDegistiBildir, kolGeriAlindiBildir, sayilmisAyrildiBildir } from './emir-olaylari.ts';
 import {
-  adimlariKoy, bekleyeniSil, bolmeDurumu, fasonaGidenleKoru, gkkHesabi, kilitliEmriBol, kolSonuysaKatil, siradakiIstasyonuYaz, ustuOnceKilitle,
+  adimlariKoy, bekleyeniSil, bolmeDurumu, fasonaGidenleKoru, gkkHesabi, hataliDurdu, kilitliEmriBol, kolSonuysaKatil, siradakiIstasyonuYaz, ustuOnceKilitle,
 } from './is-emri-servis.ts';
 import type { EklenenAdim } from './is-emri-servis.ts';
 import {
   ADIM_ACIK_DEGIL, ADIM_SECILMELI, EMIR_YOK, FIRMA_HATALISI_GKK_DISI, firmaHatalisiIhlali, HATALI_ADET, HATALI_ADIMSIZ, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KALITE_TIPI_YOK, HATALI_INCELEME_KARARLI, HATALI_KAYIT_YOK,
-  HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, HATALI_NEDEN_YOK, HATALI_OP_YERI, HATALI_SAYILMAMIS, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliDurduMu, hataliIhlali,
+  HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, HATALI_NEDEN_YOK, HATALI_OP_YERI, HATALI_SAYILMAMIS, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliIhlali,
   hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
 } from './kurallar.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
@@ -73,12 +73,6 @@ baslatmaDenetle(async (db, o) => ((await s.acikKaliteAdimiMi(db, o.isEmriId)) ? 
 // 1045 b: emrin kendisinde (4 a) bütün parça hurda ya da red olduysa sonraki adım başlamaz; emir durur, planlama yeniden başlatır ya da
 // kapatır. Durma ayrı bir durum değildir: önceki adım bu kararın sağlamsız kalite adımıdır.
 baslatmaDenetle(async (db, o) => ((await hataliDurdu(db, o.uretimEmriId, o.isEmriId)) ? { engel: HATALI_EMIR_DURDU } : null));
-
-export async function hataliDurdu(db: Db, emirId: number, adimId?: number, adimlar?: readonly IsEmriSatiri[]): Promise<boolean> {
-  const kayitlar = await s.hataliKayitlariGetir(db, { acik: false, emirId });
-  if (!kayitlar.some((k) => k.karar === 'hurda' || k.karar === 'red')) return false;
-  return hataliDurduMu(adimlar ?? (await s.isEmirleriGetir(db, [emirId])), kayitlar, adimId);
-}
 
 // Operatörün adımı: verilen, verilmezse emrin terminaldeki tek çalışan adımı (paralel adımda sorulur, servis.ts komutAdimi ile aynı).
 function hataliAdim(hepsi: readonly IsEmriSatiri[], isEmriId: number | undefined): IsEmriSatiri {
@@ -333,11 +327,12 @@ async function ayrilaniKapat(db: Db, kayit: HataliKaydiSatiri, hedefId: number, 
   for (const [n, i] of [...kalan].sort((a, b) => a.sira - b.sira).entries()) if (i.sira !== n + 1) await s.isEmriSirasiYaz(db, i.id, n + 1);
   if (siradakiIsEmri(kalan) !== null) {
     await siradakiIstasyonuYaz(db, hedefId);
-    return kolda || !durur ? null : HATALI_EMIR_DURDU;
+    return !kolda && durur && await hataliDurdu(db, hedefId) ? HATALI_EMIR_DURDU : null;
   }
   const e = await s.ustEmirBul(db, hedefId);
   if (e === null) throw bulunamadi(EMIR_YOK);
-  if (await kolSonuysaKatil(db, e, kisiId)) return null;
+  // Üst emrin parçası bu kolda son kez aranıyordu: kol sağlamsız katılınca üst emir durabilir.
+  if (await kolSonuysaKatil(db, e, kisiId)) return durur && e.ustEmirId !== null && await hataliDurdu(db, e.ustEmirId) ? HATALI_EMIR_DURDU : null;
   const son = [...kalan].sort((a, b) => b.sira - a.sira)[0];
   await s.fasonlaBitir(db, hedefId, son?.saglamAdet ?? 0, an);
   await emirBittiBildir(db, { uretimEmriId: hedefId, saglamAdet: son?.saglamAdet ?? 0, kisiId });

@@ -441,6 +441,15 @@ async function satisBagiDenetle(db: Db, g: G<typeof belgeEkleGovdesi>): Promise<
 }
 // Soru 186 a: sevki bağlayan faturaların numaraları (iptal ya da tamamı iade edilen bağlamaz). Boşsa çıkış geri alınabilir, iş iptal edilebilir.
 export const acikSevkFaturaNolari = async (db: Db, b: sorgular.SevkBagi): Promise<string[]> => acikFaturaNolari(await sorgular.sevkFaturalari(db, b));
+// Kalem kimliği -> kalemi ya da işini bağlayan faturaların numaraları; faturası olmayan kalem haritada yoktur.
+export async function kalemlerinSevkFaturalari(db: Db, kalemler: readonly { kalemId: number; isId: number | null }[]): Promise<Map<number, string[]>> {
+  if (kalemler.length === 0) return new Map();
+  const l = await sorgular.sevkFaturalariToplu(db, [...new Set(kalemler.flatMap((k) => (k.isId === null ? [] : [k.isId])))], kalemler.map((k) => k.kalemId));
+  return new Map(kalemler.flatMap((k) => {
+    const nolar = acikFaturaNolari(l.filter((f) => f.kalemId === k.kalemId || (k.isId !== null && f.isId === k.isId)));
+    return nolar.length === 0 ? [] : [[k.kalemId, nolar] as const];
+  }));
+}
 
 // Dağıtımlar: her satır belgenin para birimine göre hesaplanır (K-9); sınırları tetikleyici denetler.
 async function dagit(db: Db, odemeId: number, odemePb: string, satirlar: readonly DagitimIstegi[], tarih: string, kisi: number): Promise<void> {

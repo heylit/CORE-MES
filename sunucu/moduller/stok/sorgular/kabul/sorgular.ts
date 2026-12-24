@@ -117,6 +117,21 @@ export const siparisBagiBekleyenler = (db: Db, satirId: number | null): Promise<
      FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
     WHERE ${BAG_BEKLIYOR} AND ($1::int IS NULL OR s.id = $1)
     ORDER BY m.zaman, s.id LIMIT 500`, [satirId]);
+// 4839: siparişe bağlı fason dönüşü satırları (düzeltilmiş belge hariç); belgede aynı işin kaçıncı satırı olduğu dönüş kaydının eşini bulur.
+export interface FasonTeslimSatiri { satirId: number; malKabulNo: string; zaman: string; malzemeId: number; miktar: string; isEmriId: number; siparisSatirId: number; isSirasi: number; isSatirSayisi: number }
+export const fasonTeslimSatirlari = (db: Db, satirIdler: readonly number[] | null): Promise<FasonTeslimSatiri[]> => db.sorgu(
+  `SELECT s.id AS "satirId", m.no AS "malKabulNo", ${zamanMetni('m.zaman')} AS zaman, s.malzeme_id AS "malzemeId", s.sayilan_miktar::text AS miktar,
+      s.fason_is_emri_id AS "isEmriId", s.siparis_satir_id AS "siparisSatirId",
+      (SELECT count(*)::int FROM stok_mal_kabul_satiri o WHERE o.mal_kabul_id = s.mal_kabul_id AND o.fason_is_emri_id = s.fason_is_emri_id AND o.sira < s.sira) AS "isSirasi",
+      (SELECT count(*)::int FROM stok_mal_kabul_satiri o WHERE o.mal_kabul_id = s.mal_kabul_id AND o.fason_is_emri_id = s.fason_is_emri_id) AS "isSatirSayisi"
+     FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
+    WHERE s.fason_is_emri_id IS NOT NULL AND s.siparis_satir_id IS NOT NULL AND ($1::int[] IS NULL OR s.id = ANY($1::int[]))
+      AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = s.mal_kabul_id)
+    ORDER BY m.zaman, s.id`, [satirIdler]);
+// Fason işlerinin bütün mal kabul anları (belge başına bir): bir belgenin dönüşü sonrakinin anından öncedir.
+export const fasonIsiKabulZamanlari = (db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; zaman: string }[]> => db.sorgu(
+  `SELECT DISTINCT s.fason_is_emri_id AS "isEmriId", m.id, ${zamanMetni('m.zaman')} AS zaman FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
+    WHERE s.fason_is_emri_id = ANY($1::int[]) ORDER BY 1, 3`, [isEmriIdleri]);
 export const malKabulSatiriKilitle = (db: Db, satirId: number): Promise<unknown> => db.sorgu('SELECT 1 FROM stok_mal_kabul_satiri WHERE id = $1 FOR UPDATE', [satirId]);
 // Atomik: iki istek aynı satırı bağlarsa yalnız biri satır döndürür (ötekine 409).
 export const siparisBagiYaz = async (db: Db, satirId: number, siparisSatirId: number): Promise<boolean> =>
