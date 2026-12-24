@@ -8,12 +8,13 @@ import { SiparisAyarlari } from './SiparisAyarlari.tsx';
 import { ayarEkranlari } from './ayar-ekranlari.tsx';
 
 // 4341: Sistem Ayarları > Siparişler iki bölümdür: satış birimleri ve ödeme seçenekleri (çeşit, yöntem). Veriler ORN- örnektir.
-const BIRIMLER = { birimler: [], temelBirimler: ['adet'] } satisfies SiparisBirimleriCevabi;
+const IZ = { acan: { ad: 'ORN Açan', zaman: '2026-12-01T10:00:00+03:00' }, duzenleyen: { ad: 'ORN Düzenleyen', zaman: '2026-12-02T11:30:00+03:00' } };
+const BIRIMLER = { birimler: [{ id: 1, ad: 'ORN set', katsayi: '10', temelBirim: 'adet', aktif: true, kalemSayisi: 0, surum: 1, iz: IZ }], temelBirimler: ['adet'] } satisfies SiparisBirimleriCevabi;
 const SECENEKLER = {
   secenekler: [
-    { id: 1, tur: 'cesit', ad: 'Peşin', vadeli: false, aktif: true, sira: 1, surum: 1 },
+    { id: 1, tur: 'cesit', ad: 'Peşin', vadeli: false, aktif: true, sira: 1, surum: 1, iz: IZ },
     { id: 2, tur: 'cesit', ad: 'Vadeli', vadeli: true, aktif: true, sira: 2, surum: 1 },
-    { id: 3, tur: 'yontem', ad: 'Çek', vadeli: false, aktif: true, sira: 1, surum: 1 },
+    { id: 3, tur: 'yontem', ad: 'Çek', vadeli: false, aktif: true, sira: 1, surum: 1, iz: IZ },
     { id: 4, tur: 'yontem', ad: 'Senet', vadeli: false, aktif: false, sira: 2, surum: 3 },
   ],
 } satisfies OdemeSecenekleriCevabi;
@@ -62,6 +63,21 @@ describe('4341: Sistem Ayarları > Siparişler > ödeme seçenekleri', () => {
     const yontemler = screen.getByRole('table', { name: 'Ödeme yöntemleri' });
     const senet = within(within(yontemler).getAllByRole('row').find((r) => r.textContent?.includes('Senet'))!);
     expect(senet.getByText('Pasif')).toBeTruthy();
+  });
+
+  it.each(['Satış birimleri', 'Ödeme çeşitleri', 'Ödeme yöntemleri'])('5047: %s kaydı açanı ve son düzenleyeni gösterir', async (etiket) => {
+    sunucuKur();
+    ac();
+    const tablo = within(await screen.findByRole('table', { name: etiket }));
+    expect(tablo.getByRole('columnheader', { name: /Açan \/ düzenleyen/ })).toBeTruthy();
+    expect(tablo.getByText('ORN Açan')).toBeTruthy();
+    expect(tablo.getByText('ORN Düzenleyen')).toBeTruthy();
+  });
+
+  it.each(['Satış birimleri', 'Ödeme çeşitleri', 'Ödeme yöntemleri'])('5047: %s geniş ekranda karta dönmez, yana kayar', async (etiket) => {
+    sunucuKur();
+    ac();
+    expect((await screen.findByRole('table', { name: etiket })).closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
   });
 
   it('yeni vadeli çeşit adı ve vadeli işaretiyle eklenir; formda metin önizlenir', async () => {
