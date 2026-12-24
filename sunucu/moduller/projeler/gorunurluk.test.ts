@@ -150,6 +150,81 @@ describe('3905 görev görünürlüğü (gerçek PostgreSQL, gerçek giriş)', (
     assert.equal(yeni.json<ProjeYonetimiCevabi>().gorevler.some((g) => g.id === baskasi.id), false, 'yazma cevabı da süzülür');
   });
 
+  test('PRJ-59: açık görevi olan proje gerekçesiz tamamlanmaz; gerekçeyle görülmeyen dahil açık görevler iptal olur, biten kalır', async () => {
+    const p = await projeAc();
+    const [kendi, gizli, biten] = [await gorevAc(planlama, p, { sorumluKisiId: kalite1.id }), await gorevAc(yonetici, p, { sorumluKisiId: operator.id }), await gorevAc(yonetici, p, { sorumluKisiId: operator.id })];
+    await vt().sorgu("UPDATE projeler_gorev SET durum = 'bitti', gercek_baslangic = plan_baslangic, gercek_bitis = plan_bitis, ilerleme = 100, surum = surum + 1 WHERE id = $1", [biten.id]);
+    assert.equal((await yonetimi(planlama, p)).acikGorevSayisi, 2, 'görülmeyen de sayılır');
+    const durumlar = async () => (await vt().sorgu<{ id: number; durum: string }>('SELECT id, durum FROM projeler_gorev WHERE proje_id = $1 ORDER BY id', [p])).map((x) => x.durum);
+    const kapat = async (ek: object) => {
+      const s = (await vt().tek<{ surum: number; ad: string }>('SELECT surum, ad FROM projeler_proje WHERE id = $1', [p]))!;
+      return gonder(planlama, `/projeler/${String(p)}/guncelle`, { ad: s.ad, firmaId: null, baslangic: null, bitis: null, aciklama: null, durum: 'tamamlandi', surum: s.surum, acikGorevDamgasi: (await yonetimi(planlama, p)).acikGorevDamgasi, ...ek });
+    };
+    const bos = await kapat({});
+    assert.deepEqual([bos.statusCode, bos.json<{ alan: string }>().alan], [400, 'acikGorevIptalGerekcesi'], bos.body);
+    assert.match(bos.json<{ mesaj: string }>().mesaj, /2 açık görev/);
+    assert.equal((await kapat({ acikGorevIptalGerekcesi: 'ab' })).statusCode, 400, 'kısa gerekçe');
+    assert.equal((await kapat({ acikGorevIptalGerekcesi: 'ORN gerek kalmadı', surum: 99 })).statusCode, 409);
+    assert.deepEqual(await durumlar(), ['yapilacak', 'yapilacak', 'bitti'], 'ret hiçbir görevi değiştirmez');
+    const tamam = await kapat({ acikGorevIptalGerekcesi: 'ORN gerek kalmadı' });
+    assert.equal(tamam.statusCode, 200, tamam.body);
+    assert.deepEqual(await durumlar(), ['iptal', 'iptal', 'bitti']);
+    const olaylar = await vt().sorgu<{ gorev_id: number; kisi_id: number; gerekce: string }>(
+      "SELECT gorev_id, kisi_id, gerekce FROM projeler_gorev_olayi WHERE olay = 'iptal' AND gorev_id = ANY($1::int[]) ORDER BY gorev_id", [[kendi.id, gizli.id]]);
+    assert.deepEqual(olaylar, [kendi.id, gizli.id].map((id) => ({ gorev_id: id, kisi_id: planlama.id, gerekce: 'ORN gerek kalmadı' })));
+    assert.equal((await yonetimi(planlama, p)).acikGorevSayisi, 0);
+    assert.equal((await kapat({})).statusCode, 200, 'kapalı projenin öteki alanları gerekçesiz düzenlenir');
+  });
+
+  test('PRJ-59: önceden tamamlanmış projede kalan açık görev, öteki alanların düzenlenmesini durdurmaz ve iptal olmaz', async () => {
+    const p = await projeAc();
+    const g = await gorevAc(yonetici, p, { sorumluKisiId: operator.id });
+    const s = (await vt().tek<{ surum: number }>("UPDATE projeler_proje SET durum = 'tamamlandi', surum = surum + 1 WHERE id = $1 RETURNING surum", [p]))!;
+    const cevap = await gonder(planlama, `/projeler/${String(p)}/guncelle`, { ad: 'ORN yeni ad', firmaId: null, baslangic: null, bitis: null, aciklama: null, durum: 'tamamlandi', surum: s.surum });
+    assert.equal(cevap.statusCode, 200, cevap.body);
+    assert.equal((await vt().tek<{ durum: string }>('SELECT durum FROM projeler_gorev WHERE id = $1', [g.id]))!.durum, 'yapilacak');
+  });
+
+  test('PRJ-59: formda görülmeyen görev iptal olmaz: biri kapanıp biri eklenince sayı aynı kalsa da 409, damgasız istek de 409', async () => {
+    const p = await projeAc();
+    const eski = await gorevAc(yonetici, p, { sorumluKisiId: operator.id });
+    const gorulen = (await yonetimi(planlama, p)).acikGorevDamgasi;
+    await vt().sorgu("UPDATE projeler_gorev SET durum = 'iptal', surum = surum + 1 WHERE id = $1", [eski.id]);
+    const yeni = await gorevAc(yonetici, p, { sorumluKisiId: operator.id });
+    const s = (await vt().tek<{ surum: number; ad: string }>('SELECT surum, ad FROM projeler_proje WHERE id = $1', [p]))!;
+    const kapat = (ek: object) => gonder(planlama, `/projeler/${String(p)}/guncelle`, {
+      ad: s.ad, firmaId: null, baslangic: null, bitis: null, aciklama: null, durum: 'tamamlandi', surum: s.surum, acikGorevIptalGerekcesi: 'ORN gerek kalmadı', ...ek,
+    });
+    const ret = await kapat({ acikGorevDamgasi: gorulen });
+    assert.deepEqual([ret.statusCode, ret.json<{ ayrinti: unknown }>().ayrinti], [409, { neden: 'acik-gorevler-degisti' }], ret.body);
+    assert.equal((await kapat({})).statusCode, 409);
+    const durum = async () => (await vt().tek<{ durum: string }>('SELECT durum FROM projeler_gorev WHERE id = $1', [yeni.id]))!.durum;
+    assert.equal(await durum(), 'yapilacak');
+    assert.equal((await kapat({ acikGorevDamgasi: (await yonetimi(planlama, p)).acikGorevDamgasi })).statusCode, 200);
+    assert.equal(await durum(), 'iptal');
+  });
+
+  test('PRJ-59: kapanış projeyi beklerken görev eklenirse kapanış 409 olur, görev açık kalır', async () => {
+    const p = await projeAc();
+    const s = (await vt().tek<{ surum: number; ad: string }>('SELECT surum, ad FROM projeler_proje WHERE id = $1', [p]))!;
+    let kapanis: ReturnType<typeof gonder> | undefined;
+    await vt().tx(async (db) => {
+      await db.sorgu('SELECT 1 FROM projeler_proje WHERE id = $1 FOR UPDATE', [p]);
+      kapanis = gonder(planlama, `/projeler/${String(p)}/guncelle`, { ad: s.ad, firmaId: null, baslangic: null, bitis: null, aciklama: null, durum: 'tamamlandi', surum: s.surum });
+      let bekleyen = 0;
+      for (let i = 0; i < 100 && bekleyen === 0; i += 1) {
+        await db.sorgu('SELECT pg_sleep(0.02)');
+        bekleyen = (await db.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))'))!.n;
+      }
+      assert.equal(bekleyen, 1, 'kapanış proje kilidini beklemeliydi');
+      await db.sorgu("INSERT INTO projeler_gorev (proje_id, ad, sorumlu_kisi_id, plan_baslangic, plan_bitis, olusturan_id) VALUES ($1, 'ORN araya giren', $2, current_date, current_date, $2)", [p, planlama.id]);
+    });
+    const cevap = await kapanis!;
+    assert.equal(cevap.statusCode, 409, cevap.body);
+    const son = await vt().tek<{ proje: string; gorev: string }>('SELECT p.durum AS proje, g.durum AS gorev FROM projeler_proje p JOIN projeler_gorev g ON g.proje_id = p.id WHERE p.id = $1', [p]);
+    assert.deepEqual([son!.proje === 'tamamlandi', son!.gorev], [false, 'yapilacak']);
+  });
+
   test('ayrıntı, kanıt, kademe, iptal, düzenle: başkasının görevi 404; işleyen sonradan da görür', async () => {
     const p = await projeAc();
     const g = await gorevAc(yonetici, p, { yapanRolId: rolId('kalite') });
