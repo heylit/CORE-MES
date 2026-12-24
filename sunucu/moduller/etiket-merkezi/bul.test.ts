@@ -61,6 +61,22 @@ describe('etiket-merkezi: bul', () => {
     assert.deepEqual((await ara('LOC:KABUL')).kayitlar.map((k) => k.baslik), ['KABUL']);
   });
 
+  test('üretimden doğan lot: kartı numarasızsa lot etiketi, kartı lot numarası taşıyorsa malzeme kartı bulunur; yazınca da okutunca da', async () => {
+    const tek = async (sql: string, p: unknown[]) => (await o().sahip.tek<{ id: number }>(sql, p))!.id;
+    const merkez = await tek("INSERT INTO is_merkezi (kod, ad) VALUES ('ORN-EBU', 'Deneme') RETURNING id", []);
+    const ist = await tek("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('ORN-EBU', 'Deneme', $1) RETURNING id", [merkez]);
+    const emir = await tek("INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id) VALUES ('ORN-P1', 'Deneme', 10, $1, $2) RETURNING id", [ist, kisi.id]);
+    const kart = (sira: number, lotNo: string | null) => tek(
+      'INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no, adet) VALUES ($1, $2, $3, $4, $5, 5) RETURNING id', [emir, sira, malzeme, kisi.id, lotNo]);
+    const parti = (kartId: number, lotNo: string) => tek(
+      'INSERT INTO stok_parti (malzeme_id, uretim_emri_id, refakat_partisi_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4, $5) RETURNING id::int AS id', [malzeme, emir, kartId, kisi.id, lotNo]);
+    const dogan = await parti(await kart(1, null), 'ORN-DOGAN-1');
+    const numarali = await kart(2, 'ORN-DOGAN-2');
+    await parti(numarali, 'ORN-DOGAN-2');
+    for (const q of ['orn-dogan-1', 'LOT:ORN-DOGAN-1']) assert.deepEqual(await kisa(q), [`lot:${String(dogan)}`], q);
+    for (const q of ['orn-dogan-2', 'LOT:ORN-DOGAN-2']) assert.deepEqual(await kisa(q), [`malzeme-karti:${String(numarali)}`], q);
+  });
+
   test('basılamayan ve bulunamayan kayıtta neden yazılır', async () => {
     assert.deepEqual(await ara(`TS:${String(iptal)}`), { kayitlar: [], neden: 'TS-920002 iptal edildi.' });
     assert.deepEqual((await ara('TS-920002')).kayitlar, []);

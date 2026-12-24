@@ -45,8 +45,9 @@ async function okutulan(db: Db, kullanici: Kullanici, q: string): Promise<Bulma>
     ({ adaylar: (await numarayla(db, metin, [])).filter((a) => turler.includes(a.tur) && aramaSade(a.baslik) === aramaSade(metin)) });
   switch (t.tur) {
     case 'lot': {
-      const kart = await partininKarti(db, t.deger);
-      return kart === null ? turde(t.deger, 'lot', 'malzeme-karti') : kartla(db, kart);
+      const l = await turde(t.deger, 'lot', 'malzeme-karti');
+      const kart = l.adaylar.length > 0 ? null : await partininKarti(db, t.deger);
+      return kart === null ? l : kartla(db, kart);
     }
     case 'konum': return turde(t.deger, 'konum', 'istasyon');
     case 'raf': return { adaylar: (await rafAdaylari(db, t.deger)).filter((r) => aramaSade(r.baslik) === aramaSade(t.deger)) };
