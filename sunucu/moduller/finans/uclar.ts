@@ -8,11 +8,11 @@ import { maliyetKaldir } from './maliyet-kaldir/servis.ts';
 import { malzemeMaliyetleri } from './malzeme-maliyet/servis.ts';
 import { saatlikMaliyetler } from './saatlik-maliyet/servis.ts';
 import * as yilButcesi from './yil-butcesi/servis.ts';
-import { butceBirimleriCevabi, yilButcesiAcGovdesi, yilButcesiCevabi, yilButcesiDurumGovdesi, yilButcesiGeriGonderGovdesi, yilButcesiHucreleriGovdesi, yilButcesiParametresi, yilButcesiSorgusu, yilButcesiYazmaCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import { butceBirimleriCevabi, gecerliButceCevabi, yilButcesiAcGovdesi, yilButcesiCevabi, yilButcesiDurumGovdesi, yilButcesiGeriGonderGovdesi, yilButcesiHucreleriGovdesi, yilButcesiParametresi, yilButcesiSorgusu, yilButcesiYazmaCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { z as zod } from 'zod';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
-  satisSevkleriCevabi, satisSevkleriSorgusu, satisSiparisleriCevabi, satisSiparisleriSorgusu, ayarCevabi, ayarGuncelleGovdesi, belgeCevabi, belgeDuzeltGovdesi, belgeEkleGovdesi, belgeListesiCevabi, butceGovdesi, butceListesiCevabi,
+  satisSevkleriCevabi, satisSevkleriSorgusu, satisSiparisleriCevabi, satisSiparisleriSorgusu, ayarCevabi, ayarGuncelleGovdesi, belgeCevabi, belgeDuzeltGovdesi, belgeEkleGovdesi, belgeListesiCevabi, butceGovdesi, 
   cekCevabi, cekDuzeltGovdesi, cekEkleGovdesi, cekListesiCevabi, cekSonucGovdesi, ciroGovdesi, dagilimListesiCevabi, dagitGovdesi,
   duzenliOdemeGovdesi, duzenliOdemeGuncelleGovdesi, duzenliOdemeListesiCevabi, duzenliOdemeSemasi, duzenliOdendiGovdesi, esitleGovdesi,
   aylikSeriCevabi, aylikSeriSorgusu, beklenenOdemelerCevabi, beklenenTahsilatlarCevabi, esitlemeListesiCevabi, finansListeSorgusu, finansOzetiCevabi, hesapCevabi, hesapEkleGovdesi, hesapGuncelleGovdesi, hesapListesiCevabi, donemAcGovdesi, donemKilidiDurumuCevabi, donemKilitleGovdesi, donemKilitleriCevabi, iptalGovdesi, kapanisGovdesi, onayAyariCevabi, onayAyariGovdesi, onayKararGovdesi, onayRedGovdesi, onayTalepGovdesi, onayTalepleriCevabi, onayTalepleriSorgusu, onayTalebiCevabi, onayUygulaGovdesi, onayVazgecGovdesi, onayliBosGovdesi, onayliSurumGovdesi,
@@ -76,7 +76,6 @@ export const paraUclari = [
   oku('/finans/kur-ciftleri', 'kurCifti', kurCiftiListesiCevabi),
   oku('/finans/oranlar', 'oran', oranListesiCevabi),
   oku('/finans/duzenli-odemeler', 'duzenli', duzenliOdemeListesiCevabi),
-  oku('/finans/butce', 'butce', butceListesiCevabi),
   oku('/finans/bakiye-esitlemeleri', 'esitleme', esitlemeListesiCevabi),
   oku('/finans/oneri-durumlari', 'oneri', oneriListesiCevabi),
   oku('/finans/kapanis', 'kapanis', kapanisListesiCevabi),
@@ -268,11 +267,12 @@ export const paraUclari = [
   uc({ yontem: 'POST', yol: '/finans/kapanis/isaretle', yetki: 'finans.yaz', govde: kapanisGovdesi, cevap: anahtarCevap, isle: ({ db, kullanici, govde }) => servis.kapanisIsaretle(db, kullanici, govde) }),
 ];
 
-// 4947 madde 22: yıllık bütçe. Taslağı yalnız giren ve onaylayan görür; hiçbir hesap onu okumaz.
+// 4947 madde 22: yıllık bütçe. Taslağı yalnız giren ve onaylayan görür; hesaplar yalnız geçerli (onaylı) bütçeyi okur.
 const BUTCE_OKUMA = { biri: ['finans.butce-yaz', 'finans.butce-onayla'] } as const;
 const yilButcesiUclari = [
   uc({ yontem: 'GET', yol: '/finans/butce-birimleri', yetki: 'finans.oku', cevap: butceBirimleriCevabi,
     isle: async ({ db }) => ({ birimler: (await yilButcesi.birimler(db)).map(({ no, ad }) => ({ no, ad })) }) }),
+  uc({ yontem: 'GET', yol: '/finans/gecerli-butce', yetki: 'finans.oku', cevap: gecerliButceCevabi, isle: ({ db }) => yilButcesi.gecerliButce(db, tesisGunu(new Date())) }),
   uc({ yontem: 'GET', yol: '/finans/yil-butcesi', yetki: BUTCE_OKUMA, sorgu: yilButcesiSorgusu, cevap: yilButcesiCevabi, isle: ({ db, sorgu }) => yilButcesi.yilButcesi(db, sorgu.yil) }),
   uc({ yontem: 'POST', yol: '/finans/yil-butcesi/ac', yetki: 'finans.butce-yaz', tekrarKorumali: true, govde: yilButcesiAcGovdesi, cevap: yilButcesiYazmaCevabi,
     isle: ({ db, kullanici, govde }) => yilButcesi.yilButcesiAc(db, kullanici, govde.yil) }),

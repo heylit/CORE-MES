@@ -25,7 +25,7 @@ export const anahtarlar = {
 export const LISTELER = {
   belgeler: '/finans/belgeler', odemeler: '/finans/odemeler', dagitimlar: '/finans/dagitimlar', mahsuplar: '/finans/mahsuplar',
   cekler: '/finans/cekler', hesaplar: '/finans/hesaplar', virmanlar: '/finans/virmanlar', kurlar: '/finans/kurlar',
-  kdvOranlari: '/finans/kdv-oranlari', faizler: '/finans/faizler', duzenliOdemeler: '/finans/duzenli-odemeler', butce: '/finans/butce',
+  kdvOranlari: '/finans/kdv-oranlari', faizler: '/finans/faizler', duzenliOdemeler: '/finans/duzenli-odemeler',
   esitlemeler: '/finans/bakiye-esitlemeleri', oneriler: '/finans/oneri-durumlari', kapanis: '/finans/kapanis', skorlar: '/finans/skorlar',
   // Firma kartının sahibi musteri-tedarikci'dir (#1164); finansta firma listesi ucu yoktur.
   sabitKiymetler: '/finans/sabit-kiymetler', firmalar: '/musteri-tedarikci/firmalar',
@@ -45,6 +45,7 @@ export async function tumu(yol: string): Promise<unknown[]> {
 export async function finansVerisiOku(): Promise<FinansHamVerisi> {
   const listeler = {} as Record<ListeAdi, unknown[]>;
   await Promise.all((Object.entries(LISTELER) as [ListeAdi, string][]).map(async ([ad, yol]) => { listeler[ad] = await tumu(yol); }));
+  const butce = await api.get<FinansHamVerisi['butce']>('/finans/gecerli-butce');
   const ayar = (await api.get<{ ayar: FinansHamVerisi['ayar'] }>('/finans/ayar')).ayar;
   const amortisman = (await api.get<{ aylar: FinansHamVerisi['amortisman'] }>('/finans/amortisman')).aylar;
   const kurOzeti = await api.get<FinansHamVerisi['kurOzeti']>('/finans/kur-ozeti');
@@ -52,7 +53,7 @@ export async function finansVerisiOku(): Promise<FinansHamVerisi> {
   const beklenenOdemeler = (await api.get<{ odemeler: FinansHamVerisi['beklenenOdemeler'] }>('/finans/beklenen-odemeler')).odemeler;
   // Şirket adının esası Sistem Ayarları > Firma adı'dır (1942 a); boşsa null, Finans kendi ayarındaki adı gösterir.
   const sirketAdi = (await api.get<KurumCevabi>('/kurum')).ad.trim() || null;
-  return { ...(listeler as unknown as Pick<FinansHamVerisi, ListeAdi>), ayar, amortisman, kurOzeti, beklenenOdemeler, sirketAdi };
+  return { ...(listeler as unknown as Pick<FinansHamVerisi, ListeAdi>), butce, ayar, amortisman, kurOzeti, beklenenOdemeler, sirketAdi };
 }
 
 // Logo'dan okunan, finansa girilmemiş alış faturaları (yetki finans.oku). Yapılacaklar'daki sayı ile Logo uyumu'ndaki liste aynı cevaptır; anahtarı

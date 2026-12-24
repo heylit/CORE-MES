@@ -5,7 +5,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Dugme, Kart, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import type { Komut } from '../akislar.ts';
-import { sayiMetni, tl } from '../bicim.ts';
+import { sayiMetni, tarih, tl } from '../bicim.ts';
 import { fmtK, pct, ymLabel, ymLong, type FinansMotoru } from '../motor.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { useFinansKomutu } from '../veri.ts';
@@ -28,6 +28,10 @@ function AylikButce({ finans, yetki }: EkranOzellikleri) {
   const { motor } = finans;
   const T = butceTablosu(motor, ay);
   const A = motor.runAnalysis();
+  // Girilen tutar bu aydan başlar: bu ay ya da gösterilen ay onaylı yıl bütçesinden okunuyorsa buradan değişmez.
+  const girilir = yetki.ayar && T.kaynak === null && motor.ayButcesi(motor.monthly(1)[0]!).kaynak === null;
+  const onayliVar = Object.keys(motor.durum.yilButceleri ?? {}).length > 0;
+  const kaynakAdi = T.kaynak ? `${T.kaynak.yil} bütçesi, onay ${tarih(T.kaynak.onayGunu)}` : onayliVar ? 'Eski aylık bütçe' : null;
   const gonder = (komutlar: Komut[]) => {
     if (!komutlar.length) return;
     komut.mutate({ komutlar }, {
@@ -35,9 +39,9 @@ function AylikButce({ finans, yetki }: EkranOzellikleri) {
       onError: (h) => bildir('hata', hataIletisi(h, 'Bütçe kaydedilemedi.')),
     });
   };
-  const tutarGirdisi = (etiket: string, deger: number, kalem: ReturnType<typeof butceKalemi>, adim: number) => {
-    if (!yetki.ayar || !kalem) return deger ? tl(deger) : '—';
-    return <ButceGirdisi key={deger} etiket={etiket} deger={deger} adim={adim} kaydet={(v) => gonder([butceKomutu(kalem, motor.bugun, v)])} />;
+  const tutarGirdisi = (etiket: string, deger: number | null, kalem: ReturnType<typeof butceKalemi>, adim: number) => {
+    if (!girilir || !kalem) return deger === null ? '—' : tl(deger);
+    return <ButceGirdisi key={deger} etiket={etiket} deger={deger ?? 0} adim={adim} kaydet={(v) => gonder([butceKomutu(kalem, motor.bugun, v)])} />;
   };
 
   // Satış hedefi tablonun son satırıdır (prototipteki gibi): durum ve yıl ortalaması boş kalır.
@@ -47,7 +51,7 @@ function AylikButce({ finans, yetki }: EkranOzellikleri) {
     { anahtar: 'kalem', baslik: 'Kalem', hucre: (s) => (hedefMi(s) ? <b>Aylık satış hedefi</b> : s.kalem) },
     {
       anahtar: 'butce', baslik: 'Aylık bütçe', hizala: 'sag', mono: true,
-      hucre: (s) => (hedefMi(s) ? tutarGirdisi('Satış hedefi', T.hedef, 'satis_hedefi', 10000) : tutarGirdisi(`${s.kalem} bütçesi`, s.butce, butceKalemi(s.kalem), 1000)),
+      hucre: (s) => (hedefMi(s) ? tutarGirdisi('Satış hedefi', T.hedef || null, 'satis_hedefi', 10000) : tutarGirdisi(`${s.kalem} bütçesi`, s.butce, butceKalemi(s.kalem), 1000)),
     },
     { anahtar: 'gercek', baslik: 'Gerçekleşen', hizala: 'sag', mono: true, hucre: (s) => tl(hedefMi(s) ? T.satis : s.gercek) },
     {
@@ -61,18 +65,19 @@ function AylikButce({ finans, yetki }: EkranOzellikleri) {
 
   return (
     <>
-      <p className="tc-fy-not">Her gider kalemi için aylık bütçe; gerçekleşenle fark anında görünür.{yetki.ayar ? ' Bütçe tutarını tabloda doğrudan değiştirebilirsiniz.' : ''}</p>
+      <p className="tc-fy-not">Her gider kalemi için aylık bütçe; gerçekleşenle fark anında görünür.{girilir ? ' Bütçe tutarını tabloda doğrudan değiştirebilirsiniz.' : T.kaynak ? ' Tutarlar onaylı yıl bütçesindendir, burada değişmez.' : ''}</p>
       <OzetSeridi etiket="Bütçe özeti" hucreler={[
-        { etiket: 'Aylık gider bütçesi', deger: tl(T.toplamButce) },
+        { etiket: T.kaynak ? 'Aylık bütçe (gider ve yatırım)' : 'Aylık gider bütçesi', deger: tl(T.toplamButce) },
         { etiket: 'Gerçekleşen gider', deger: tl(T.toplamGercek), alt: T.buAy ? `Ayın %${sayiMetni(T.ayOrani * 100)}'i geçti` : `${ymLong(T.ay)}, ay tamamlandı`, ton: T.toplamGercek > T.toplamButce ? 'eksi' : null },
         { etiket: 'Satış hedefi', deger: tl(T.hedef), alt: A.hf ? `Model tahmini: ${tl(A.hf.fc[0]!.v)}` : '' },
         { etiket: 'Satış (KDV hariç)', deger: tl(T.satis), alt: T.hedef ? `Hedefin ${pct(T.satis / T.hedef, 0)}'i` : 'Hedef girilmedi', ton: T.hedef && T.satis >= T.hedef * T.ayOrani ? 'arti' : 'uyari' },
       ]} />
       <Kart
         baslik={`Bütçe ve gerçekleşen: ${ymLong(ay)}`}
+        baslikEki={kaynakAdi && <span className="tc-fy-not">{kaynakAdi}</span>}
         sag={(
           <div className="tc-fc-arac">
-            {yetki.ayar && <Dugme simge="rotate" yukleniyor={komut.isPending} onClick={() => gonder(altiAyKomutlari(motor))}>Son 6 ay ortalamasıyla doldur</Dugme>}
+            {girilir && <Dugme simge="rotate" yukleniyor={komut.isPending} onClick={() => gonder(altiAyKomutlari(motor))}>Son 6 ay ortalamasıyla doldur</Dugme>}
             <SecimSeridi etiket="Ay" secenekler={butceAylari(motor.bugun).map((m) => [m, ymLabel(m)] as const)} secili={ay} sec={ayYaz} />
           </div>
         )}
@@ -123,7 +128,7 @@ function ButceGrafigi({ motor, ay }: { motor: FinansMotoru; ay: string }) {
         labels: satirlar.map((s) => kisaKalem(s.kalem)),
         datasets: [
           { label: 'Bütçe', data: satirlar.map((s) => s.butce), backgroundColor: saydam(r.bakiye, 0.25), borderColor: r.bakiye, borderWidth: 1, borderRadius: 4 },
-          { label: 'Gerçekleşen', data: satirlar.map((s) => s.gercek), backgroundColor: satirlar.map((s) => (s.gercek > (s.butce || Infinity) ? r.cikis : r.giris)), borderRadius: 4 },
+          { label: 'Gerçekleşen', data: satirlar.map((s) => s.gercek), backgroundColor: satirlar.map((s) => (s.gercek > (s.butce ?? Infinity) ? r.cikis : r.giris)), borderRadius: 4 },
         ],
       },
       options: temelAyar(r, {

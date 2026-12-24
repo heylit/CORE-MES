@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { YilButcesi as Butce, YilButcesiCevabi, YilButcesiKalemi, YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import type { YilButcesi as Butce, YilButcesiCevabi, YilButcesiDurumu, YilButcesiKalemi, YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Bant, CokSatir, Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { Bant, CokSatir, Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, useBildirim, type RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { useTelefon } from '../../../../ortak/arayuz/telefon.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -15,7 +15,10 @@ import {
 } from './yil-butcesi.ts';
 
 export const yilButcesiAnahtari = (yil: number) => ['finans', 'yil-butcesi', yil] as const;
-const OLAY_ADI: Record<YilButcesiOlayi, string> = { gonder: 'onaya gönderdi', geri_cek: 'geri çekti', geri_gonder: 'geri gönderdi' };
+const OLAY_ADI: Record<YilButcesiOlayi, string> = { gonder: 'onaya gönderdi', geri_cek: 'geri çekti', geri_gonder: 'geri gönderdi', onayla: 'onayladı', onay_geri_al: 'onayı geri aldı' };
+const DURUM: Record<YilButcesiDurumu, { ad: string; ton: RozetTonu }> = {
+  taslak: { ad: 'Taslak', ton: 'pasif' }, onayda: { ad: 'Onayda', ton: 'bilgi' }, onayli: { ad: 'Onaylı', ton: 'tamam' }, geri_alindi: { ad: 'Onayı geri alındı', ton: 'uyari' },
+};
 // Gece yarısından sonraki işlem UTC'de bir önceki gündür; gün tesis saatinden okunur.
 const olayGunu = (zaman: string): string => tarih(tesisGunu(Date.parse(zaman)));
 type Yazma = { yol: string; govde: object; basari: string };
@@ -111,7 +114,7 @@ function ButceIci({ veri, b, yetki, birim, birimYaz, taslak, taslakYaz, bekliyor
   return (
     <>
       <OzetSeridi etiket={`${b.yil} bütçesi özeti`} hucreler={[
-        { etiket: 'Durum', deger: b.durum === 'onayda' ? 'Onayda' : 'Taslak', alt: son ? `${son.kisi.ad ?? 'Bilinmeyen kişi'} ${OLAY_ADI[son.islem]}, ${olayGunu(son.zaman)}` : 'Henüz gönderilmedi' },
+        { etiket: 'Durum', deger: DURUM[b.durum].ad, alt: son ? `${son.kisi.ad ?? 'Bilinmeyen kişi'} ${OLAY_ADI[son.islem]}, ${olayGunu(son.zaman)}` : 'Henüz gönderilmedi' },
         { etiket: 'Yıllık gelir', deger: varsaTl(ozet.gelir), alt: 'Bütün birimler' },
         { etiket: 'Yıllık gider', deger: varsaTl(ozet.gider), alt: 'Yatırım hariç' },
         { etiket: 'Yıllık yatırım', deger: varsaTl(ozet.yatirim) },
@@ -120,7 +123,7 @@ function ButceIci({ veri, b, yetki, birim, birimYaz, taslak, taslakYaz, bekliyor
       {b.durum === 'onayda' && <Bant rol="note" baslik="Onay henüz verilemiyor">Onay, Satın Alma tek bütçeyi okumaya başlayınca açılır. O zamana kadar bugünkü bütçe tutarları geçerlidir.</Bant>}
       <Kart
         baslik={`${b.yil} bütçesi`}
-        baslikEki={<Rozet ton={b.durum === 'onayda' ? 'bilgi' : 'pasif'}>{b.durum === 'onayda' ? 'Onayda' : 'Taslak'}</Rozet>}
+        baslikEki={<Rozet ton={DURUM[b.durum].ton}>{DURUM[b.durum].ad}</Rozet>}
         sag={(
           <>
             {yetki.butceYaz && b.durum === 'taslak' && <Dugme tur="birincil" simge="check" disabled={kirli || b.hucreler.length === 0} onClick={() => soruYaz('gonder')}>Onaya gönder</Dugme>}

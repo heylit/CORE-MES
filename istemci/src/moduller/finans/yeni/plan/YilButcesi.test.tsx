@@ -152,6 +152,16 @@ describe('Yıl bütçesi ekranı (4947 madde 22)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it.each([['onayli', 'onayla', 'Onaylı', /onayladı/, null], ['geri_alindi', 'onay_geri_al', 'Onayı geri alındı', /onayı geri aldı/, 'Deneme neden']] as const)('%s bütçe yalnız okunur: durumu yazar, tutar ve işlem düğmesi yoktur', async (durum, islem, ad, olay, neden) => {
+    sunucu(cevap(butce({ durum, olaylar: [{ islem, kisi: { id: 2, ad: 'Deneme Müdür' }, zaman: '2026-10-02T07:00:00.000Z', neden }] }), { eskidenDolacak: 3 }));
+    await ac({ ...GIREN, butceOnayla: true });
+    expect(screen.getAllByText(ad).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(olay).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText('Personel, Oca')).toBeNull();
+    for (const d of [/Onaya gönder/, 'Geri çek', 'Geri gönder', /doldur/i]) expect(screen.queryByRole('button', { name: d })).toBeNull();
+    expect(screen.queryByText(/Onay henüz verilemiyor/)).toBeNull();
+  });
+
   it('eski tutarlardan doldurma yalnız Şirket geneli taslağında ve boş ay varken çıkar', async () => {
     const yazmalar = sunucu(cevap(butce(), { eskidenDolacak: 9 }));
     await ac(GIREN);

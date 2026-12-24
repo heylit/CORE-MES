@@ -119,7 +119,7 @@ describe('akış D: finans uçtan uca, gerçek rollerle (gerçek PostgreSQL)', (
     // Raporların okuduğu her liste müdürde aynı rakamla açılır; müdür hiçbir şey yazamaz.
     assert.equal((await bul<Hesap>('mudur', '/finans/hesaplar', hesap)).bakiye, '900.00');
     assert.equal((await bul<Belge>('mudur', '/finans/belgeler', satis2.id)).kalan, '900.00');
-    for (const yol of ['/finans/odemeler', '/finans/dagitimlar', '/finans/mahsuplar', '/finans/cekler', '/finans/kurlar', '/finans/butce', '/finans/ayar']) {
+    for (const yol of ['/finans/odemeler', '/finans/dagitimlar', '/finans/mahsuplar', '/finans/cekler', '/finans/kurlar', '/finans/gecerli-butce', '/finans/ayar']) {
       assert.equal((await oku('mudur', yol)).durum, 200, yol);
     }
     assert.equal((await yaz('mudur', '/finans/belgeler/ekle', { yon: 'gelir', kategori: 'urun_satisi', firmaId: firma, belgeTarihi: TARIH, vade: TARIH, tutar: 1, kdvOrani: 20 })).durum, 403);

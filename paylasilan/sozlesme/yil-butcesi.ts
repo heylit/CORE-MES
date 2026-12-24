@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
-import { BUTCE_GIDER_KALEMLERI, negatifOlmayanTutar } from './finans.ts';
+import { BUTCE_GIDER_KALEMLERI, BUTCE_KALEMLERI, negatifOlmayanTutar } from './finans.ts';
 
 // 4947 madde 22: yıllık bütçe, birim (İK departmanı) ve kalem başına aylık TL tutar. Birim boşsa "Şirket geneli".
 export const YIL_BUTCESI_KALEMLERI = ['gelir', ...BUTCE_GIDER_KALEMLERI] as const;
 export type YilButcesiKalemi = (typeof YIL_BUTCESI_KALEMLERI)[number];
-export const YIL_BUTCESI_DURUMLARI = ['taslak', 'onayda'] as const;
-export const YIL_BUTCESI_OLAYLARI = ['gonder', 'geri_cek', 'geri_gonder'] as const;
+export const YIL_BUTCESI_DURUMLARI = ['taslak', 'onayda', 'onayli', 'geri_alindi'] as const;
+export const YIL_BUTCESI_OLAYLARI = ['gonder', 'geri_cek', 'geri_gonder', 'onayla', 'onay_geri_al'] as const;
 export const ILK_BUTCE_YILI = 2027;
 export const SON_BUTCE_YILI = 2100;
 
@@ -47,6 +47,16 @@ export const yilButcesiCevabi = z.object({
   // Eski aylık bütçeden "Şirket geneli"nin boş hücrelerine yazılabilecek hücre sayısı.
   eskidenDolacak: z.number().int(),
 });
+// Geçerli bütçe: seçimi sunucu yapar, okuyan hiçbir ekran ya da hesap sürüm seçmez. Onaylı yılın her ayı yıl bütçesinden okunur (şirket
+// toplamı; satırı olmayan kalem ve ay girilmemiştir); öteki aylar eski aylık bütçenin bugün geçerli tutarlarını kullanır.
+export const gecerliButceCevabi = z.object({
+  eski: z.array(z.object({ kategori: z.enum(BUTCE_KALEMLERI), tutar: numerik })),
+  yillar: z.array(z.object({
+    yil: z.number().int(), surumNo: z.number().int(), onay: zamanSemasi,
+    satirlar: z.array(z.object({ kalem: z.enum(YIL_BUTCESI_KALEMLERI), ay: z.number().int(), tutar: numerik })),
+  })),
+});
+export type GecerliButce = z.output<typeof gecerliButceCevabi>;
 // Gider formlarının birim listesi: bütçeyi görmeyen de belgeye birim yazar, bu yüzden bütçe cevabından ayrıdır.
 export const butceBirimleriCevabi = z.object({ birimler: z.array(z.object({ no: z.number().int(), ad: z.string() })) });
 export type ButceBirimleriCevabi = z.output<typeof butceBirimleriCevabi>;

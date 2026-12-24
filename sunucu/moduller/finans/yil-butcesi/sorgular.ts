@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import type { BUTCE_KALEMLERI } from '#paylasilan/sozlesme/finans.ts';
 import type { YilButcesiKalemi, YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import type { ButceHucresi, EskiButceSatiri } from './kurallar.ts';
 
@@ -33,5 +34,14 @@ export const hucreleriSil = (db: Db, id: number, birimNo: number | null, h: read
   `DELETE FROM finans_yil_butcesi_satiri s USING unnest($3::text[], $4::smallint[]) AS x (kalem, ay)
     WHERE s.butce_id = $1 AND s.birim_no IS NOT DISTINCT FROM $2::int AND s.kalem = x.kalem AND s.ay = x.ay`, [id, birimNo, ...dizi(h)]);
 
-export const eskiButce = (db: Db) => db.sorgu<EskiButceSatiri>(
-  `SELECT kategori, baslangic_ayi::text AS "baslangicAyi", aylik_tutar::text AS "aylikTutar" FROM finans_butce`);
+// Geçerli sürüm: onayı geri alınmamış en yeni onaylı sürüm.
+export const onayliYillar = (db: Db) => db.sorgu<{ id: number; yil: number; surumNo: number; onay: string }>(
+  `SELECT DISTINCT ON (b.yil) b.id, b.yil, b.surum_no AS "surumNo", ${zamanMetni('o.zaman')} AS onay
+     FROM finans_yil_butcesi b
+     JOIN LATERAL (SELECT islem, zaman FROM finans_yil_butcesi_olayi WHERE butce_id = b.id ORDER BY id DESC LIMIT 1) o ON o.islem = 'onayla'
+    ORDER BY b.yil, b.surum_no DESC`);
+export const sirketToplamlari = (db: Db, idler: readonly number[]) => db.sorgu<{ butceId: number; kalem: YilButcesiKalemi; ay: number; tutar: string }>(
+  `SELECT butce_id AS "butceId", kalem, ay, sum(tutar)::text AS tutar FROM finans_yil_butcesi_satiri WHERE butce_id = ANY($1::int[]) GROUP BY butce_id, kalem, ay ORDER BY butce_id, kalem, ay`, [idler]);
+
+export const eskiButce = (db: Db) => db.sorgu<EskiButceSatiri & { kategori: (typeof BUTCE_KALEMLERI)[number] }>(
+  `SELECT kategori, baslangic_ayi::text AS "baslangicAyi", aylik_tutar::text AS "aylikTutar" FROM finans_butce ORDER BY kategori, baslangic_ayi`);

@@ -297,6 +297,16 @@ describe('finans ekranı: skor ve kritik öneri rozeti', () => {
   });
 });
 
+describe('finans ekranı: geçerli bütçe', () => {
+  it('4947 K23: bütçe bölümü sunucunun verdiği onaylı yılı gösterir', async () => {
+    const ham = ornekHamVeri(), yil = new Date().getFullYear(); // saat-serbest: ekran da bugünün yılını okur; iki yıl birden onaylı verildiği için yıl dönümünde de geçer
+    ham.butce.yillar = [yil - 1, yil].map((y) => ({ yil: y, surumNo: 1, onay: '2026-01-05T08:00:00.000Z', satirlar: [] }));
+    sunucuKur(YONETEN, {}, ham);
+    finansAc('/finans/butce');
+    expect(await screen.findByText(/^\d{4} bütçesi, onay 5 Oca 2026$/)).toBeTruthy();
+  });
+});
+
 describe('finans ekranı: kurulum uyarısı', () => {
   const kurulmamis = () => { const h = ornekHamVeri(); h.ayar = { ...h.ayar, kurulumTamam: false }; return h; };
 

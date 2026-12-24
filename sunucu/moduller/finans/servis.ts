@@ -21,14 +21,15 @@ import type { FinansHamVerisi, FirmaCekirdegi } from '#paylasilan/finans-motor/d
 import { ERKEN_ODEME_GUNU } from '#paylasilan/finans-motor/motor.ts';
 import {
   belgeEkleGovdesi as belgeEkleSemasi, cekEkleGovdesi as cekEkleSemasi, ciroGovdesi as ciroSemasi, duzenliOdendiGovdesi as duzenliOdendiSemasi, esitleGovdesi as esitleSemasi, iptalGovdesi as iptalSemasi, odemeEkleGovdesi as odemeEkleSemasi, onayliBosGovdesi as onayliBosSemasi, onayliSurumGovdesi as onayliSurumSemasi,
-  amortismanCevabi, ayarCevabi, beklenenOdemelerCevabi, belgeListesiCevabi, butceListesiCevabi, cekListesiCevabi, dagilimListesiCevabi, duzenliOdemeListesiCevabi,
+  amortismanCevabi, ayarCevabi, beklenenOdemelerCevabi, belgeListesiCevabi, cekListesiCevabi, dagilimListesiCevabi, duzenliOdemeListesiCevabi,
   esitlemeListesiCevabi, faizListesiCevabi, hesapListesiCevabi, kapanisListesiCevabi, kdvOraniListesiCevabi, kurFaizOzetiCevabi, kurListesiCevabi, mahsupListesiCevabi,
   odemeListesiCevabi, oneriListesiCevabi, sabitKiymetListesiCevabi, skorListesiCevabi, virmanListesiCevabi,
 } from '#paylasilan/sozlesme/finans.ts';
 import { firmaAdlari, firmaDurumuDegistir as firmaDurumuYaz, firmaOzeti, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import type { FirmaDurumu } from '../musteri-tedarikci/disari.ts';
 import * as sorgular from './sorgular.ts';
-import { birimler as butceBirimleri } from './yil-butcesi/servis.ts';
+import { gecerliButceCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import { birimler as butceBirimleri, gecerliButce } from './yil-butcesi/servis.ts';
 import { cekTarihGovdesi, onayKimligi, FATURASIZ_KATEGORILER, GELIR_KATEGORILERI, IADE_KATEGORILERI, KUR_FAIZ_GECMISI_BOYU, yillikFaizdenGunluk } from '#paylasilan/sozlesme/finans.ts';
 import type { ButceGiderKalemi, DuzenliFaturaAdayi, KayitUyarisi, OnayTalebi, vergiBeyaniGovdesi, VergiBeyaniSatiri, MaliyetSatiri, AylikSeriCevabi, Belge, SatisSiparisi, SatisSevki, BeklenenOdemelerCevabi, BeklenenTahsilatlarCevabi, Cek, FinansOzetiCevabi, SiparisOdemeYontemi, KurFaizAraligi, KurFaizOzeti, OranAraligi, OranOzeti, Odeme, SabitKiymetSatiri } from '#paylasilan/sozlesme/finans.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
@@ -1151,7 +1152,7 @@ const SKOR_LISTELERI = {
   belgeler: ['belge', belgeListesiCevabi.shape.satirlar], odemeler: ['odeme', odemeListesiCevabi.shape.satirlar], dagitimlar: ['dagilim', dagilimListesiCevabi.shape.satirlar],
   mahsuplar: ['mahsup', mahsupListesiCevabi.shape.satirlar], cekler: ['cek', cekListesiCevabi.shape.satirlar], hesaplar: ['hesap', hesapListesiCevabi.shape.satirlar],
   virmanlar: ['virman', virmanListesiCevabi.shape.satirlar], kurlar: ['kur', kurListesiCevabi.shape.satirlar], kdvOranlari: ['kdv', kdvOraniListesiCevabi.shape.satirlar],
-  faizler: ['faiz', faizListesiCevabi.shape.satirlar], duzenliOdemeler: ['duzenli', duzenliOdemeListesiCevabi.shape.satirlar], butce: ['butce', butceListesiCevabi.shape.satirlar],
+  faizler: ['faiz', faizListesiCevabi.shape.satirlar], duzenliOdemeler: ['duzenli', duzenliOdemeListesiCevabi.shape.satirlar],
   esitlemeler: ['esitleme', esitlemeListesiCevabi.shape.satirlar], oneriler: ['oneri', oneriListesiCevabi.shape.satirlar], kapanis: ['kapanis', kapanisListesiCevabi.shape.satirlar],
   skorlar: ['skor', skorListesiCevabi.shape.satirlar],
 } as const satisfies Record<string, readonly [sorgular.ListeAdi, z.ZodTypeAny]>;
@@ -1168,6 +1169,7 @@ export async function skorGirdisi(db: Db, bugun: string): Promise<FinansHamVeris
     ayar: telden(ayarCevabi, { ayar: await ayarOku(db) }).ayar,
     amortisman: telden(amortismanCevabi, await amortismanAylari(db)).aylar,
     kurOzeti: telden(kurFaizOzetiCevabi, await kurFaizOzeti(db, bugun)),
+    butce: telden(gecerliButceCevabi, await gecerliButce(db, bugun)),
     beklenenOdemeler: telden(beklenenOdemelerCevabi, await beklenenOdemeler(db)).odemeler,
     sirketAdi: null,
   };

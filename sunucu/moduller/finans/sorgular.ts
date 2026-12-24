@@ -96,7 +96,6 @@ const LISTELER = {
     kaynak: 'finans_genel_gider_orani', iptal: 'true', sira: 'gecerlilik_baslangic, id' },
   kdv: { secim: `oran, ${tarihMetni('gecerlilik_baslangic')} AS "gecerlilikBaslangic", ${tarihMetni('gecerlilik_bitis')} AS "gecerlilikBitis", surum`, kaynak: 'finans_kdv_orani', iptal: 'true', sira: 'oran, gecerlilik_baslangic' },
   duzenli: { secim: DUZENLI, kaynak: 'finans_duzenli_odeme', iptal: 'true', sira: 'id' },
-  butce: { secim: `kategori, ${tarihMetni('baslangic_ayi')} AS "baslangicAyi", aylik_tutar AS "aylikTutar", surum`, kaynak: 'finans_butce', iptal: 'true', sira: 'kategori, baslangic_ayi' },
   esitleme: { secim: `id, hesap_id AS "hesapId", ${tarihMetni('tarih')} AS tarih, gercek_bakiye AS "gercekBakiye", fark, neden, ${zamanMetni('olusturma')} AS olusturma`, kaynak: 'finans_bakiye_esitleme', iptal: 'true', sira: 'id' },
   oneri: { secim: `bulgu_kimligi AS "bulguKimligi", durum, ${tarihMetni('ertele_bitis')} AS "erteleBitis"`, kaynak: 'finans_oneri_durumu', iptal: 'true', sira: 'bulgu_kimligi' },
   kapanis: { secim: 'rtrim(donem) AS donem, madde, isaretli', kaynak: 'finans_kapanis', iptal: 'true', sira: 'donem, madde' },

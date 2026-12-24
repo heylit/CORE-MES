@@ -75,12 +75,7 @@ export function ornekHamVeri(): FinansHamVerisi {
       { id: 1, ad: 'Kira', kategori: 'kira', firmaId: null, hesapId: 1, paraBirimi: 'TRY', tutar: '8000.00', kdvOrani: '0', ayinGunu: 5, aktif: true, butceBirimNo: null, butceKalemi: null, olusturma: Z, surum: 1 },
       { id: 2, ad: 'Eski', kategori: 'enerji', firmaId: null, hesapId: null, paraBirimi: 'TRY', tutar: '100.00', kdvOrani: '20', ayinGunu: 1, aktif: false, butceBirimNo: null, butceKalemi: null, olusturma: Z, surum: 1 },
     ],
-    butce: [
-      { kategori: 'kira', baslangicAyi: '2026-01-01', aylikTutar: '7000.00', surum: 1 },
-      { kategori: 'kira', baslangicAyi: '2026-09-01', aylikTutar: '8000.00', surum: 1 },
-      { kategori: 'kira', baslangicAyi: '2027-01-01', aylikTutar: '9000.00', surum: 1 },
-      { kategori: 'satis_hedefi', baslangicAyi: '2026-01-01', aylikTutar: '50000.00', surum: 1 },
-    ],
+    butce: { eski: [{ kategori: 'kira', tutar: '8000.00' }, { kategori: 'satis_hedefi', tutar: '50000.00' }], yillar: [] },
     esitlemeler: [],
     oneriler: [{ bulguKimligi: 'dso', durum: 'ertelendi', erteleBitis: '2026-10-22' }, { bulguKimligi: 'conc', durum: 'kapatildi', erteleBitis: null }],
     kapanis: [{ donem: '2026-09', madde: 'banka', isaretli: true }, { donem: '2026-09', madde: 'kasa', isaretli: false }],

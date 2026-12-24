@@ -449,7 +449,6 @@ export const duzenliOdendiGovdesi = z.object({
 // Aynı firmanın o dönemdeki kayıtlı gider belgesi; düzenli ödemenin faturası olabilir. `engel` doluysa bağlanmaz, nedeni yazılır.
 export interface DuzenliFaturaAdayi { id: number; belgeNo: string | null; aciklama: string | null; belgeTarihi: string; vade: string; paraBirimi: string; toplam: string; kalan: string; engel: string | null }
 export const butceGovdesi = z.object({ kategori: z.enum(BUTCE_KALEMLERI), baslangicAyi: tarihSemasi.refine((t) => t.endsWith('-01'), 'Dönem ayın ilk günüdür.'), aylikTutar: negatifOlmayanTutar });
-export const butceSatiri = z.object({ kategori: z.enum(BUTCE_KALEMLERI), baslangicAyi: tarihSemasi, aylikTutar: numerik, surum: surumSemasi });
 
 // ---- Ayar ----
 const istegeBagliTutar = negatifOlmayanTutar.nullish().transform((v) => v ?? null);
@@ -549,7 +548,6 @@ export const kdvOraniListesiCevabi = listeCevapSemasi(kdvOraniSatiri);
 export const faizListesiCevabi = listeCevapSemasi(faizSatiri);
 export const genelGiderOraniListesiCevabi = listeCevapSemasi(genelGiderOraniSatiri);
 export const duzenliOdemeListesiCevabi = listeCevapSemasi(duzenliOdemeSemasi);
-export const butceListesiCevabi = listeCevapSemasi(butceSatiri);
 export const esitlemeListesiCevabi = listeCevapSemasi(esitlemeSemasi);
 export const oneriListesiCevabi = listeCevapSemasi(oneriDurumuSatiri);
 export const kapanisListesiCevabi = listeCevapSemasi(kapanisSatiri);
