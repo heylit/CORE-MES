@@ -2,7 +2,7 @@ import type { KayitlarCevabi, YazCevabi } from '#paylasilan/sozlesme/cnc-kurulum
 import { ALAN_CAKISMASI, alanFarki, alanOku, alanYaz, ayniMi, BASKA_IS_EMRI, hesapGirdisiMi, type Alan } from '#paylasilan/sozlesme/cnc-alan-farki.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { paraAlanlariniAyikla } from './maliyet.ts';
-import { farktanTureyenMi, kopruHatasi, type KopruIsleyici } from '../kopru.ts';
+import { farktanTureyenMi, kopruHatasi, type KayitYazSonucu, type KopruIsleyici } from '../kopru.ts';
 
 // Kayıt yazma katmanı. Kurallar eski ekrandakiyle aynıdır (cerceve-kopru.ts "yerel depo"): anahtar başına bir kayıt, sürüm
 // denetimli; başkasının yazdığının üstüne yazılmaz (409'da yazma durur), yetki yoksa durur, 1 MB'ı aşan kayıt gönderilmez,
@@ -16,6 +16,7 @@ export const ALAN_ILETISI = 'Aynı bilgiyi siz yazarken başka bir kişi değiş
 export const TAKIM_ILETISI = 'Aynı takımı siz yazarken başka bir kişi değiştirdi; onun kaydı ekrana geldi, sizinki kaydedilmedi. Gerekiyorsa işlemi yeniden yapın.';
 export const BUYUK_ILETISI = 'Kurulum kaydı 1 MB sınırını aştı ve sunucuya yazılamadı (büyük NC programı olabilir). Daha küçük bir program yükleyin.';
 export const YAZMA_HATASI_ILETISI = 'Değişiklik sunucuya kaydedilemedi; bağlantı dönünce kendiliğinden yeniden denenir. Sayfayı kapatmayın; sorun sürerse son değişikliği not alın.';
+export const RET_BASI = 'Kurulum kaydedilmedi: ';
 export const YETKI_ILETISI = 'Bu değişikliği kaydetme yetkiniz yok; bundan sonraki değişiklikler kaydedilmez.';
 // Sunucunun JSON gövde sınırı 1 MiB'dir; zarf ve kaçış payı bırakılır.
 export const AZAMI_BAYT = 1_000_000;
@@ -42,6 +43,8 @@ export interface KayitAyari {
   uyar: (ileti: string) => void;
   // Bir kayıt sunucuya yazılınca (hazırlık onay defteri yenilenir).
   yazildi?: (anahtar: string) => void;
+  // Kayıt göstergesi: bekleyen ya da yoldaki yazma, son yazmanın sonucu.
+  kayitDurumu?: (d: KayitDurumu | null) => void;
   azamiBayt?: number;
   beklemeMs?: number;
 }
@@ -49,7 +52,8 @@ export interface KayitAyari {
 // Hata eski ekrandaki gibi durum koduna çevrilir (ağ hatası 0, geçersiz istek 400).
 const durumKodu = (h: unknown): number => kopruHatasi(h).durum;
 
-type IstegeBagli = 'yazildi' | 'durumAnahtari' | 'baskasi';
+export type KayitDurumu = 'kaydediliyor' | 'kaydedildi' | 'kaydedilmedi';
+type IstegeBagli = 'yazildi' | 'kayitDurumu' | 'durumAnahtari' | 'baskasi';
 interface DurumSurumu { ortak: number | null; emir: number | null; kabul: unknown }
 // Üretim emri kimliği taşımayan eski biçim ve okunamayan seçim yok sayılır (sunucu da saymaz).
 function secimKimligi(metin: string | undefined): number | null {
@@ -77,6 +81,10 @@ export class KayitYazici {
   private tutulan: { alan: Alan; deger: unknown }[] = [];
   private durdu = false;
   private eylemVar = false;
+  // Son yazması kabul edilmeyen kayıtlar; yeniden yazılınca düşer.
+  private readonly yazilamayan = new Set<string>();
+  // Son değişiklik sunucuya gitmediyse "Kaydedildi" denmez.
+  private gonderildi = false;
   private buyukUyarildi = false;
   private yazmaUyarildi = false;
 
@@ -169,6 +177,11 @@ export class KayitYazici {
     if (cakisan.length > 0 || !takim) this.ayar.uyar(ALAN_ILETISI);
   }
 
+  private durumuBildir(): void {
+    const suruyor = this.yolda.size > 0 || this.sirada.size > 0 || this.zamanlayicilar.size > 0;
+    this.ayar.kayitDurumu?.(this.yazilamayan.size > 0 || this.tutulan.length > 0 ? 'kaydedilmedi' : suruyor ? 'kaydediliyor' : this.gonderildi ? 'kaydedildi' : null);
+  }
+
   private metinKoy(anahtar: string, metin: string | null): boolean {
     if (metin === null) { if (!this.degerler.has(anahtar)) return false; this.degerler.delete(anahtar); return true; }
     if (this.degerler.get(anahtar) === metin) return false;
@@ -187,6 +200,7 @@ export class KayitYazici {
     const eski = this.zamanlayicilar.get(anahtar);
     if (eski !== undefined) clearTimeout(eski);
     this.zamanlayicilar.set(anahtar, setTimeout(() => { this.yaz(anahtar); }, this.ayar.beklemeMs));
+    this.durumuBildir();
   }
 
   private yaz(anahtar: string): void {
@@ -200,7 +214,7 @@ export class KayitYazici {
     const metin = this.degerler.get(anahtar);
     if (metin === undefined) {
       if (beklenen === null) return;
-      is = this.ayar.isle('kayit-sil', { anahtar, beklenenSurum: beklenen }).then(() => { this.surumler.set(anahtar, null); });
+      is = this.ayar.isle('kayit-sil', { anahtar, beklenenSurum: beklenen }).then(() => { this.surumler.set(anahtar, null); this.gonderildi = true; });
     } else {
       // JSON ise ayrıştırılmış saklanır (sunucuda sorgulanabilir); değilse düz metin.
       let govde: { bicim: 'json' | 'metin'; deger: unknown };
@@ -214,21 +228,27 @@ export class KayitYazici {
         ...(durumMu ? { ortak: { surum: this.durum.ortak, alanlar } } : {}),
       };
       if (new TextEncoder().encode(JSON.stringify(veri)).length > this.ayar.azamiBayt) {
+        this.yazilamayan.add(anahtar);
+        this.durumuBildir();
         if (!this.buyukUyarildi) { this.buyukUyarildi = true; this.ayar.uyar(BUYUK_ILETISI); }
         return;
       }
       is = this.ayar.isle('kayit-yaz', veri).then((c) => {
-        const { kayit, baskasi } = c as YazCevabi;
+        const { kayit, baskasi, gonderilmedi } = c as KayitYazSonucu;
+        this.gonderildi = gonderilmedi !== true;
         this.surumler.set(anahtar, kayit.surum);
         if (durumMu) this.kabulEt(govde.deger, kayit, (baskasi ?? []) as { alan: Alan; deger: unknown }[]);
         this.ayar.yazildi?.(anahtar);
       }).catch(async (h: unknown) => {
         if (!durumMu || nedeni(h) !== ALAN_CAKISMASI) throw h;
         await this.guncelKaydiAl(anahtar, govde.deger, alanlar, h);
+        this.yazilamayan.add(anahtar);
       });
     }
     this.yolda.add(anahtar);
+    this.yazilamayan.delete(anahtar);
     is.then(() => { this.yazmaUyarildi = false; }, (h: unknown) => {
+      this.yazilamayan.add(anahtar);
       const d = durumKodu(h);
       if (d === 409) {
         this.durdu = true;
@@ -238,6 +258,7 @@ export class KayitYazici {
         this.ayar.uyar(YETKI_ILETISI);
       } else if (d >= 400 && d < 500) {
         // Sunucunun reddettiği kayıt (geçersiz değer) yinelenmez; sonraki değişiklik yeniden dener.
+        this.ayar.uyar(RET_BASI + kopruHatasi(h).hata);
       } else {
         setTimeout(() => { this.planla(anahtar); }, YENIDEN_DENEME_MS);
         if (!this.yazmaUyarildi) { this.yazmaUyarildi = true; this.ayar.uyar(YAZMA_HATASI_ILETISI); }
@@ -245,6 +266,7 @@ export class KayitYazici {
     }).finally(() => {
       this.yolda.delete(anahtar);
       if (this.sirada.delete(anahtar)) this.planla(anahtar);
+      this.durumuBildir();
     });
   }
 }
