@@ -169,13 +169,20 @@ describe('R2 Malzemeler', () => {
     rrAc('/recete-rota/items');
     const bolge = await bolumAc('Malzemeler');
     expect(await within(bolge).findByText('1.234,5678 ₺')).toBeTruthy();
-    expect(within(bolge).queryByText('Satın Alma kg fiyatından')).toBeNull();
+    expect(within(bolge).queryByText('Satın Alma kg fiyatı')).toBeNull();
     cleanup();
     // 4675: Finans'ta girilmemiş maliyet Satın Alma kg fiyatından gelir ve kaynağı yazılır.
     d.maliyet = { yazabilir: true, malzeme: { 11: { birimMaliyet: '150', paraBirimi: 'TRY', surum: null, kaynak: 'satin-alma' } }, istasyon: {}, kisi: {} };
     sunucuKur(MALIYETCI, { durum: d });
     rrAc('/recete-rota/items');
-    expect(await within(await bolumAc('Malzemeler')).findByText('Satın Alma kg fiyatından')).toBeTruthy();
+    expect(await within(await bolumAc('Malzemeler')).findByText('Satın Alma kg fiyatı')).toBeTruthy();
+    cleanup();
+    // 4897: kg fiyatı da yoksa son alıştan, teslim günüyle.
+    d.maliyet = { yazabilir: true, malzeme: { 11: { birimMaliyet: '40', paraBirimi: 'TRY', surum: null, kaynak: 'son-alis', alisGunu: '2026-10-05' } }, istasyon: {}, kisi: {} };
+    sunucuKur(MALIYETCI, { durum: d });
+    rrAc('/recete-rota/items');
+    const sonAlis = await within(await bolumAc('Malzemeler')).findByText(/^Son alış/);
+    expect(sonAlis.textContent).toMatch(/^Son alış, 05\.10\.2026$/);
     cleanup();
     sunucuKur(MALIYETCI, { durum: statuluDurum() });
     rrAc('/recete-rota/items');

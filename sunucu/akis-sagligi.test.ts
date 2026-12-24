@@ -471,7 +471,7 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
       }
       // İlk parça onayına kadar sağlam kararda bekler ve sonraki adıma geçmez (327 a); onayı kalite verir. Karar adım başınadır (744 a):
       // talaşlı her adımın ilk parçası kendi onayını ister, onay adım bitmeden gelir.
-      tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${S.emir}/karar`, { karar: 'onay', isEmriId: ie }));
+      tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${S.emir}/karar`, { gerekce: 'Deneme gerekçesi', karar: 'onay', isEmriId: ie }));
       const bitti = `deneme-${(n += 1)}`;
       assert.deepEqual(tamam(await ekle('events', { cid: bitti, pkgId: `tmi-ie-${ie}`, state: 'done', machine })).reddedilen, [], bitti);
     }
@@ -560,9 +560,9 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     assert.equal(mud.fiyatGorunur, true);
     assert.equal(Number(mud.gelir), 2500);
     // 2613 2/2 (PM-51): emre sarf edilen hammadde emre bağlı siparişin fiyatıyla: 10 x 40 (siparişin tamamı 50 değil). Kartın liste kg
-    // fiyatı yok, plan bilinmez.
+    // fiyatı yok; plan son teslim alınan siparişin birim fiyatıyla (4897): 10 x 40.
     assert.deepEqual(mud.kalemler.filter((k) => k.gerceklesen !== null).map((k) => [k.kalem, k.gerceklesen]), [['malzeme', 400], ['fason', 0]]);
-    assert.equal(mud.kalemler.find((k) => k.kalem === 'malzeme')?.plan, null);
+    assert.equal(mud.kalemler.find((k) => k.kalem === 'malzeme')?.plan, 400);
     // Kalemler eksikken katkı payı hesaplanmaz (veri yoksa null).
     assert.equal(mud.katkiPayi, null);
     yasak(await oku('planlama', `/proje-maliyet/${S.proje}`));
@@ -758,7 +758,7 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     // 1. adım: operatör yürütür, ilk parçayı kalite onaylar; girdisiz ara adımın sayımı stok yazmaz, parçayı depo istasyona girer.
     await vt().tx((db) => emirBaslat(db, operator, emir, undefined, undefined, ie1));
     await vt().tx((db) => emirSayim(db, operator, emir, { tur: 'saglam', adet: ADET }, { isEmriId: ie1 }));
-    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { karar: 'onay', isEmriId: ie1 }));
+    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { gerekce: 'Deneme gerekçesi', karar: 'onay', isEmriId: ie1 }));
     await vt().tx((db) => emirBitir(db, operator, emir, undefined, undefined, ie1));
     const istKonum = (await vt().tek<{ id: number }>("SELECT id FROM stok_konum WHERE tur = 'istasyon' AND istasyon_id = $1", [S.ist[0]?.id]))?.id;
     assert.ok(istKonum, 'istasyon konumu');
@@ -840,7 +840,7 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
     assert.deepEqual([await bakiye('k.tur', 'kabul'), await bakiye('k.tur', 'istasyon')], [2, ADET - 2], 'geri alma parçayı kabule taşır');
     await sonAdim('2');
     assert.deepEqual([await bakiye('k.tur', 'kabul'), await bakiye('k.tur', 'istasyon')], [0, ADET]);
-    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { karar: 'onay', isEmriId: ie3 }));
+    tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { gerekce: 'Deneme gerekçesi', karar: 'onay', isEmriId: ie3 }));
     await vt().tx((db) => emirBitir(db, operator, emir, undefined, undefined, ie3));
     const em = tamam(await oku<AdimliEmir>('mudur', `/adimli-emirler/${emir}`)).emir;
     assert.equal(em.durum, 'bitti');

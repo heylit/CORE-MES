@@ -5,12 +5,12 @@ import { smartesKilitliMi, smartesYazarIsareti } from './sorgular.ts';
 export const SMARTES_EMRI_ILETISI = "Bu emir SmartES'ten gelir; üretim kaydı ve değişiklik SmartES'te yapılır, CORE'a senkronla gelir.";
 
 // Terminal, tezgah, elle hareket ve geçmiş giriş komutlarının kapısı (emir kilitlendikten sonra): kural tetikleyicide de durur, burada
-// kullanıcıya nedeniyle 409 döner. Kaynak çağıranın zaten okuduğu emir satırından gelir: CORE emrinde sorgu yok (kayıt başına sorgu
+// kullanıcıya nedeniyle 409 döner. Yöneten çağıranın zaten okuduğu emir satırından gelir: CORE'un yönettiği emirde sorgu yok (kayıt başına sorgu
 // sayısı değişmez); yalnız SmartES emrinde senkron işareti okunur.
 // 4607 a: adımı verilen komut, adım SmartES satırına bağlı değilse geçer (SmartES'te olmayan adım CORE'da sayılır); adımsız (emir
 // düzeyi) komut SmartES emrinde yine 409.
-export async function smartesEmriEngeli(db: Db, emirId: number, smartesKaynakli: boolean, isEmriId: number | null = null): Promise<void> {
-  if (!smartesKaynakli) return;
+export async function smartesEmriEngeli(db: Db, emirId: number, smartesYonetiyor: boolean, isEmriId: number | null = null): Promise<void> {
+  if (!smartesYonetiyor) return;
   // 4531 D3c: SmartES makine kaydı (sayım, hareket) SmartES emrine senkronun kendisidir: kapı geçer, işaret kapsam boyunca açılır.
   const kapsam = senkronKapsamlari.get(db);
   if (kapsam !== undefined) {
@@ -26,8 +26,8 @@ export async function smartesEmriEngeli(db: Db, emirId: number, smartesKaynakli:
 // 4531 D3c: SmartES'in "hatalı parça" (rework) kaydı SmartES emrine yazılmaz: CORE'da hatalı kayıt emre kol ve tekrar adımı ekler, SmartES
 // emrinin adımları ise SmartES'tedir. Kayıt nedeniyle "yazılamadı"da görünür; hurda ve sayım düzeltmesi yazılır.
 export const SMARTES_HATALI_ILETISI = "SmartES'ten gelen emirde hatalı parça (rework) CORE'a yazılmaz; SmartES'te izlenir.";
-export async function hataliKaydiEngeli(db: Db, emirId: number, smartesKaynakli: boolean): Promise<void> {
-  if (!smartesKaynakli) return;
+export async function hataliKaydiEngeli(db: Db, emirId: number, smartesYonetiyor: boolean): Promise<void> {
+  if (!smartesYonetiyor) return;
   if (senkronKapsamlari.has(db)) throw cakisma(SMARTES_HATALI_ILETISI);
   await smartesEmriEngeli(db, emirId, true);
 }

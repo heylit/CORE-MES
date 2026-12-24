@@ -22,7 +22,7 @@
 .tc-fa-ilerleme { width: 100%; height: var(--b-2); accent-color: var(--run); }
 .tc-fa-tamlik { display: flex; flex-direction: column; margin: var(--b-2) 0 0; padding: 0; list-style: none; }
 .tc-fa-tamlik li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); min-height: var(--dokunma); padding: var(--b-1) 0; border-bottom: 1px solid var(--edge); }
-.tc-fa-tamlik li > span { display: flex; flex: 1 1 12rem; flex-direction: column; min-width: 0; }
+.tc-fa-tamlik li > span:not(.tc-rozet) { display: flex; flex: 1 1 12rem; flex-direction: column; min-width: 0; }
 .tc-fa-tamlik li[data-tamam] b { color: var(--muted); }
 .tc-fa-tamlik small { color: var(--muted); }
 

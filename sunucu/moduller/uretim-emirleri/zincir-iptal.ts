@@ -74,8 +74,8 @@ export async function altlariylaIptal(db: Db, kullanici: Kullanici, id: number, 
   const kok = await s.ustEmirBul(db, id, true);
   if (kok === null || kok.malzemeNo === null) throw bulunamadi(EMIR_YOK);
   if (kok.surum !== g.surum) throw eskiSurum();
-  // 4677: SmartES emri bölünmez, altı yoktur; tek emrin iptaliyle (SmartES kapısı ve işareti) kapanır.
-  if (kok.acilisKaynagi === 'smartes') {
+  // 4677: SmartES'in yönettiği emir bölünmez, altı yoktur; tek emrin iptaliyle (SmartES kapısı ve işareti) kapanır.
+  if (kok.smartesYonetiyor) {
     if (g.altEmirIdleri.length > 0) throw cakisma(ZINCIR_LISTE_DEGISTI);
     return adimliIptal(db, kullanici, id, g.surum, talepler);
   }
@@ -94,6 +94,8 @@ export async function altlariylaIptal(db: Db, kullanici: Kullanici, id: number, 
   for (const e of [...[...altlar].reverse(), kok]) {
     if ((await s.ustIptalYaz(db, e.id, e.surum)) === null) throw eskiSurum();
     await emirIptalBildir(db, { uretimEmriId: e.id, kisiId: kullanici.id });
+    // CORE'a devralınan SmartES emrinde açılış tabanı adımı başlatmadan sayım yazmıştır: tek emrin iptalindeki gibi arşive düşer.
+    if (e.acilisKaynagi === 'smartes' && await s.uretimIziVarMi(db, e.id)) await s.kapanisAc(db, e.id);
   }
   // Zincirin altları kökle birlikte iptal edildi; yalnız kökün üstü (üst kayıtsa) kapanabilir.
   await ustKaydiKapat(db, kok.id);

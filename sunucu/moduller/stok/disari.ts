@@ -460,6 +460,7 @@ export async function refakatPartisi(db: Db, id: number): Promise<RefakatPartisi
 export type { FisDegisikligi, LogoDurumuSorusu, LogoIcinFis, MalzemeFisiLogoCozucusu } from './malzeme-fisi.ts';
 export const malzemeFisiDegisiklikleri = (db: Db, a: { zaman: string | null; id: number; sinir: number }) => malzemeFisi.malzemeFisiDegisiklikleri(db, a);
 export const logoIcinMalzemeFisleri = (db: Db, idler: readonly number[]) => malzemeFisi.logoIcinFisler(db, idler);
+export const malzemeFisiBasliklari = (db: Db, idler: readonly number[]) => malzemeFisi.fisBasliklari(db, idler);
 export const emirlerinMalzemeFisleri = (db: Db, emirIdler: readonly number[]) => malzemeFisi.emirlerinFisKimlikleri(db, emirIdler);
 // 4760 D4: devreye alma fişinin Logo durumu ve bekleyen gönderimin kapatılması.
 export const devreyeLogoCozucusu = (c: devreyeFisi.DevreyeLogoCozucusu): void => devreyeFisi.devreyeLogoCozucusuKaydet(c);

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { EksikVeri, KalemSatiri, ProjeMaliyetCevabi, SapanIsEmri } from '#paylasilan/sozlesme/proje-maliyet.ts';
-import { DurumKutusu, IkiSeriKarti, Kart, Rozet, SayiKarti, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, DurumKutusu, IkiSeriKarti, Kart, Rozet, SayiKarti, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { KALEM_ADI, MaliyetTabani, tl } from './MaliyetTabani.tsx';
@@ -30,11 +30,21 @@ const EKSIK_METNI: Record<EksikVeri, string> = {
   butce_kuru_yok: 'Proje bütçesinin para birimi için kur girilmemiş; hedef plan maliyetidir.',
   is_emri_yok: 'Projenin üretim emri yok; maliyet ve gelir emir açılınca hesaplanır.',
   plan_tarihi_yok: 'Bazı iş emirleri canlı planda değil; bu işlerin bekleme finansmanı planı hesaplanmadı.',
+  fason_siparisi_yok: 'Bazı fason işlerin siparişi açılmamış; fason tutarı ve katkı payı bilinmez.',
   iscilik_plani_yok: 'Rotada işçilik (kişi) süresi planlanmamış; katkı payı ve kâr riski plan girilince hesaplanır.',
 };
 
-// PM-1 a: işçilik planı yokken katkı ve kâr riski yerine neden yazılır; sayı uydurulmaz.
-const ISCILIK_PLANI_YOK = 'İşçilik planı yok';
+// Hesaplanamayan sayının yerine nedeni yazılır: eksik bilgi listesi kapalı gelir, boş kart tek başına anlaşılmalı (PM-1 a, 4947).
+const KART_NEDENI: Partial<Record<EksikVeri, string>> = {
+  is_emri_yok: 'Üretim emri yok', is_emirleri_bagli_degil: 'Emir süreleri yok', kur_yok: 'Kur girilmemiş',
+  iscilik_plani_yok: 'İşçilik planı yok', fason_siparisi_yok: 'Fason siparişi yok',
+};
+const KATKI_NEDENLERI: readonly EksikVeri[] = ['is_emri_yok', 'kur_yok', 'iscilik_plani_yok', 'fason_siparisi_yok'];
+function nedenliTutar(m: ProjeMaliyetCevabi, tutar: number | null, adaylar: readonly EksikVeri[]): string {
+  const olan = tutar === null ? adaylar.filter((e) => m.eksikler.includes(e)) : [];
+  if (olan.includes('iscilik_plani_yok') && olan.includes('fason_siparisi_yok')) return 'İşçilik planı ve fason siparişi yok';
+  return (olan[0] && KART_NEDENI[olan[0]]) ?? tl(tutar);
+}
 
 const yuzde = (x: number | null): string => (x === null ? '—' : `%${(x * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`);
 const isaretliYuzde = (x: number | null): string => (x === null ? '—' : `${x > 0 ? '+' : ''}${yuzde(x)}`);
@@ -69,7 +79,6 @@ const PLAN_SAYFASI = 'sayfa.plan';
 
 function KarRiskiSeridi({ m }: { m: ProjeMaliyetCevabi }) {
   const { gecikmeGunu, gunlukOran, tutar, ceza } = m.karRiski;
-  const iscilikYok = m.eksikler.includes('iscilik_plani_yok');
   const planGorur = useOturum().data?.islemler.includes(PLAN_SAYFASI) === true;
   const oranMetni = `%${gunlukOran.toLocaleString('tr-TR')}/gün`;
   return (
@@ -83,7 +92,7 @@ function KarRiskiSeridi({ m }: { m: ProjeMaliyetCevabi }) {
           <>
             <span className="tc-pm-risk-deger">
               <span className="tc-pm-risk-etiket">Kâr riski (katkı × {oranMetni} × gün)</span>
-              <span className="mono">{m.genelGiderGizli ? GIZLI : tutar !== null && tutar > 0 ? <Rozet ton="hata">{tl(tutar)}</Rozet> : tutar === null && iscilikYok ? ISCILIK_PLANI_YOK : tl(tutar)}</span>
+              <span className="mono">{m.genelGiderGizli ? GIZLI : tutar !== null && tutar > 0 ? <Rozet ton="hata">{tl(tutar)}</Rozet> : nedenliTutar(m, tutar, KATKI_NEDENLERI)}</span>
             </span>
             {ceza !== null && (
               <span className="tc-pm-risk-deger">
@@ -119,18 +128,9 @@ export function ProjeMaliyeti({ projeId }: { projeId: number }) {
     ? [] : [{ etiket: KALEM_ADI[k.kalem], birinci: k.plan, ikinci: k.gerceklesen }]));
   // 3384-c a: gizli ayda (2661 a) öneri kartı çizilmez.
   const fiyatsiz = g ? [] : (m.fiyatsizMalzemeler ?? []);
-  const uyarilar = [
-    ...m.eksikler.map((e) => EKSIK_METNI[e]),
-    ...(m.eksikKalemler.length > 0 ? [`Toplamlara girmeyen kalemler (bilinmeyen tutar var): ${m.eksikKalemler.map((k) => KALEM_ADI[k]).join(', ')}.`] : []),
-  ];
 
   return (
     <div className="tc-pm">
-      {uyarilar.length > 0 && (
-        <ul className="tc-pm-uyarilar" aria-label="Eksik veri">
-          {uyarilar.map((u) => <li key={u} className="tc-pm-uyari"><Simge ad="alert" boyut="k" />{u}</li>)}
-        </ul>
-      )}
       {g && (
         <p className="tc-pm-uyari" role="note">
           <Rozet ton="bilgi"><Simge ad="lock" boyut="k" /> {GIZLI}</Rozet> {GIZLI_ACIKLAMA}
@@ -144,14 +144,22 @@ export function ProjeMaliyeti({ projeId }: { projeId: number }) {
       )}
       <div className="tc-pm-kartlar">
         {m.fiyatGorunur && (
-          <SayiKarti baslik="Proje geliri" simge="lira" metin={tl(m.gelir)}
+          <SayiKarti baslik="Proje geliri" simge="lira" metin={nedenliTutar(m, m.gelir, ['kur_yok'])}
             altMetin={m.siparis === null ? 'Siparişe bağlı değil' : `${m.siparis.no} · ${m.siparis.termin === null ? 'termin yok' : `termin ${gunAy(m.siparis.termin)}`}`} />
+        )}
+        {m.faturalanan !== null && (
+          // 4897: gelir siparişten hesaplanır, iade orada görünmez; kesilen fatura ve iadesi yanında durur.
+          <SayiKarti baslik="Faturalanan" simge="file" metin={tl(m.faturalanan)}
+            altMetin={m.iade === null ? 'İade yok · KDV hariç' : `${tl(m.iade)} iade düşüldü · KDV hariç`} {...(m.iade === null ? {} : { ton: 'uyari' as const })} />
+        )}
+        {m.faturalananBilinmiyor && (
+          <SayiKarti baslik="Faturalanan" simge="file" metin="—" altMetin="Fatura var; fiyatı ya da adedi eksik kalem yüzünden projenin payı hesaplanamıyor" />
         )}
         {m.fiyatGorunur && m.siparis !== null && m.siparis.paraBirimi !== 'TRY' && (
           <SayiKarti baslik="Kur farkı" simge="rotate" metin={m.kurFarki === null ? '—' : `${m.kurFarki > 0 ? '+' : ''}${tl(m.kurFarki)}`}
             altMetin="Faturalanan kısım bugünün kuruyla; tutara ve katkıya eklenmez" />
         )}
-        <SayiKarti baslik="Gerçekleşen maliyet" simge="chart" metin={gizliVeyaDeger(tl(m.gerceklesen), g)}
+        <SayiKarti baslik="Gerçekleşen maliyet" simge="chart" metin={gizliVeyaDeger(nedenliTutar(m, m.gerceklesen, ['is_emri_yok', 'is_emirleri_bagli_degil']), g)}
           altMetin={g ? `${m.butce === null ? 'Hedef (plan)' : 'Bütçe'} ${gizliVeyaDeger(tl(m.hedef), m.butce === null)}`
             : planaOran === null ? `Hedef ${tl(m.hedef)}` : `Hedefin ${yuzde(planaOran)}'i · ${m.butce === null ? 'plan' : 'bütçe'} ${tl(m.hedef)}`} />
         {m.telafi !== null && (
@@ -161,7 +169,7 @@ export function ProjeMaliyeti({ projeId }: { projeId: number }) {
         )}
         {m.fiyatGorunur && (
           <SayiKarti baslik="Tahmini katkı payı" simge="target"
-            metin={g ? GIZLI : m.katkiPayi === null && m.eksikler.includes('iscilik_plani_yok') ? ISCILIK_PLANI_YOK : tl(m.katkiPayi)}
+            metin={g ? GIZLI : nedenliTutar(m, m.katkiPayi, KATKI_NEDENLERI)}
             altMetin={`${gizliVeyaDeger(yuzde(m.katkiOrani), g)} · planlanan ${gizliVeyaDeger(yuzde(m.planlananKatkiOrani), g && m.butce === null)}`}
             ton={m.katkiPayi !== null && m.katkiPayi < 0 ? 'hata' : 'bilgi'} />
         )}
@@ -173,6 +181,18 @@ export function ProjeMaliyeti({ projeId }: { projeId: number }) {
           <SayiKarti baslik="Fiyatı bilinmeyen" simge="alert" metin={String(fiyatsiz.length)} altMetin="malzeme toplamlara girmedi" ton="uyari" />
         )}
       </div>
+      {m.eksikKalemler.length > 0 && (
+        <p className="tc-pm-uyari" role="note">
+          <Simge ad="alert" boyut="k" />{`Toplamlara girmeyen kalemler (bilinmeyen tutar var): ${m.eksikKalemler.map((k) => KALEM_ADI[k]).join(', ')}.`}
+        </p>
+      )}
+      {m.eksikler.length > 0 && (
+        <AcilirBolum baslik={`${m.eksikler.length} eksik bilgi`} simge="alert">
+          <ul className="tc-pm-uyarilar" aria-label="Eksik bilgiler">
+            {m.eksikler.map((e) => <li key={e} className="tc-pm-uyari">{EKSIK_METNI[e]}</li>)}
+          </ul>
+        </AcilirBolum>
+      )}
       <MaliyetTabani projeId={projeId} ozet={m.ozet} kalemler={m.kalemler} yazabilir={yazabilir} gizli={g} />
       <KarRiskiSeridi m={m} />
       <div className="tc-pm-grafikler">

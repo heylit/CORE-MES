@@ -138,6 +138,7 @@
 
 /* Malzemeler: kod kalın; statülü kartlar ana satırın altında girintili satır. */
 .tc-rr2-tablo tr:has(+ .tc-rr2-statulu) td { border-bottom-style: dashed; }
+.tc-rr2-maliyet-kaynagi { display: block; white-space: nowrap; }
 .tc-rr2-sag { justify-content: flex-end; }
 .tc-rr2-statulu td { padding-top: 0; padding-left: var(--b-5); }
 .tc-rr2-skart {

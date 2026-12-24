@@ -43,7 +43,7 @@ import {
   gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, isEmriDuzenlemeIhlali, emirDuzenlemeIhlali, emirKilitleri, isEmriKilitleri, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, kalemTermini, kalemProjesiFarkiUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
   BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
-  BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri, katilanKollar, katilaninYaptigi,
+  BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SMARTESE_BAGLI, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri, katilanKollar, katilaninYaptigi,
   adimEksigi, adimKalani, adimTuketimi, raftakiHatali, hedefiSifirlayanOp, GIREN_BILINMIYOR, girenAsimi, girenSiniri, reworkAdimiIhlali, reworkTermini, adimArdillari, adimOnculleri, fasonSirasindaMi, fasonGidisAcikMi, siradakiFasonEngeli, fasonaGidenAltinaIhlali, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali, birlesmeKaymasi,
   SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, TESLIM_TERMINSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, FASON_DEGIL, firmaBekleniyorMetni, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, kismiFasonBirlesmesi, KISMI_FASON_ZATEN, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARETSIZ, GIDIS_FIRMASI_ISARET_YETKISI, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
@@ -238,7 +238,7 @@ async function listeIsaretsiz(db: Db, isEmriId: number): Promise<void> {
 // kullanıcı genel kısıt iletisi yerine bağı görür. Adı bilinmeyen bağ için tür yedeği.
 const BAGLI_IS_EMRI = {
   satin_alma_siparis_satiri_is_emri: IS_EMRI_SIPARISE_BAGLI, stok_hareketi_is_emri_id_fkey: IS_EMRI_STOK_HAREKETLI,
-  proje_maliyet_defteri_is_emri: IS_EMRI_MALIYETI_DONDURULMUS,
+  proje_maliyet_defteri_is_emri: IS_EMRI_MALIYETI_DONDURULMUS, uretim_emri_smartes_salt_okunur: IS_EMRI_SMARTESE_BAGLI,
 };
 export const bekleyeniSil = async (db: Db, id: number): Promise<void> => {
   await listeIsaretsiz(db, id);
@@ -709,7 +709,7 @@ function ozet(
     parti: { ustEmirId: e.ustEmirId, bolunmeSira: e.bolunmeSira, altEmirIdleri, birlestigiEmirId: e.birlestigiEmirId, birlesmeOpNo: e.birlesmeOpNo },
     kaynakRotaRevizyonId: e.kaynakRotaRevizyonId, parcaRevizyonu: parcaRevizyonuOf(e), emirTuru: e.emirTuru, projeId: e.projeId, siparisSatiriId: e.siparisSatiriId,
     teslimBagli: e.teslimBagli, siparisPartiId: e.siparisPartiId, siparisTakvimId: e.siparisTakvimId, rotaBekliyor: e.rotaBekliyor,
-    smartesKaynakli: e.acilisKaynagi === 'smartes',
+    smartesKaynakli: e.smartesYonetiyor,
     ustKayit: e.ustKayit, partiOzeti: e.ustKayit ? partiOzeti : null, adimSayisi: kendi.length, tamamAdim: kendi.filter((i) => i.durum === 'tamam').length,
     siradaki: sira === null ? null : {
       id: sira.id, opNo: sira.opNo, ad: sira.ad, durum: sira.durum, kaynak: kaynakAdi(ad, sira), istasyon: istasyonAdi(ad, sira.istasyonId),
@@ -892,7 +892,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
   const gecmis = await gecmisRozetleri(db, id);
   const smartesAdimlari = await smartesSahibiAdimlar(db, kendi.filter((i) => i.durum === 'bekliyor' && !fasonMu(i)));
   // 4607 a: SmartES emrinde SmartES satırına bağlı olmayan adımlar CORE'da sayılır; CORE emrinde hepsi CORE'dur.
-  const bagsiz = e.acilisKaynagi === 'smartes' ? await s.bagsizAdimlar(db, id) : null;
+  const bagsiz = e.smartesYonetiyor ? await s.bagsizAdimlar(db, id) : null;
   const simdi = Date.now();
   const beklemeBitisiOf = (i: IsEmriSatiri): string | null => {
     const b = i.durum === 'bekliyor' ? beklemeBitisi(kendi, i) : null;
@@ -957,7 +957,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
   });
   const altEmirIdleri = (await s.altPartilerGetir(db, [id])).filter((a) => a.ustEmirId === id && a.durum !== 'iptal').map((a) => a.id);
   const hataliKayitlar = await s.hataliKayitlariGetir(db, { acik: false, emirId: id });
-  const kilitEmri = { durum: e.durum, arsiv: e.arsiv, smartesKaynakli: e.acilisKaynagi === 'smartes', teslimBagli: e.teslimBagli };
+  const kilitEmri = { durum: e.durum, arsiv: e.arsiv, smartesKaynakli: e.smartesYonetiyor, teslimBagli: e.teslimBagli };
   return {
     ...ozet(e, kendi, ad, altEmirIdleri, e.ustKayit && (await s.partisiBaslamisUstKayitlar(db, [e.id])).has(e.id), e.ustKayit ? ustKaydinOzeti(await s.ustKaydinPartileri(db, e.id)) : null),
     isEmirleri,
@@ -1016,7 +1016,7 @@ async function gecmisRozetleri(db: Db, emirId: number): Promise<Map<number, NonN
 async function kilitliUstEmir(db: Db, id: number, isEmriId: number | null = null): Promise<UstEmirSatiri> {
   const e = await s.ustEmirBul(db, id, true);
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
-  await smartesEmriEngeli(db, id, e.acilisKaynagi === 'smartes', isEmriId);
+  await smartesEmriEngeli(db, id, e.smartesYonetiyor, isEmriId);
   return e;
 }
 

@@ -224,6 +224,9 @@ export const kararliSayimiSonuclandir = (db: Db, kisiId: number, id: number, kar
 // Adım (iş emri) başına karar bekleyen ve redde kalan adet (744 a); karar satırı olmayan adım gelmez.
 export type { AdimKararSayaci } from './servis.ts';
 export const adimKararSayaclari = (db: Db, idler: readonly number[]): Promise<Map<number, servis.AdimKararSayaci[]>> => servis.adimKararSayaclari(db, idler);
+// 4901: emri kilitler ve karar bekleyen adımlarını verir; kararını buna göre verecek çağıran aynı işlemde kararliSayimiSonuclandir çağırır.
+export const kararBekleyenAdimlariKilitle = (db: Db, id: number, isEmriId?: number | null): Promise<servis.AdimKararSayaci[]> =>
+  servis.kararBekleyenAdimlariKilitle(db, id, isEmriId ?? null);
 // 3894: adım başına sağlam ve karar bekleyen toplamı (terminal sayacı); sayımı olmayan adım 0 ile gelir.
 export const adimSaglamlari = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> => servis.adimSaglamlari(db, isEmriIdleri);
 export const adimSaglamVeRedleri = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; red: number }>> => servis.adimSaglamVeRedleri(db, isEmriIdleri);
@@ -729,7 +732,7 @@ export const uretimEmriAc = isEmri.uretimEmriAc;
 export const isEmirleriniYenile = isEmri.isEmirleriniYenile;
 // 4531 D3: SmartES grubunun salt okunur emri (rota açar, girdiyi kurar); SmartES satırının adımı; SmartES kaynaklı emirler (geri
 // gönderilmez, plan canlıya almaz).
-export { smartesAdimlari, smartesEmriAc, smartesKaynakliEmirler } from './smartes-emri.ts';
+export { smartesAdimlari, smartesEmriAc, smartesKaynakliEmirler, smartesYonetilenEmirler } from './smartes-emri.ts';
 export { acikSmartesEmriVarMi } from './sorgular.ts';
 // 4677: SmartES'te kapanan emrin CORE kapanışı. Kapanış iptal ve arşiv komutlarının kendisidir; kapıyı smartes'in çözücüsü verir (kablolama.ts).
 export { acikSmartesAdimlari, smartesEmriKapandiMi, uretimIziVarMi, type AcikSmartesAdimi } from './sorgular.ts';

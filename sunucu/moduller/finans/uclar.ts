@@ -236,7 +236,7 @@ export const paraUclari = [
   uc({ yontem: 'POST', yol: '/finans/oneriler/durum', yetki: 'finans.yaz', govde: oneriDurumuGovdesi, cevap: anahtarCevap, isle: ({ db, kullanici, govde }) => servis.oneriDurumu(db, kullanici, govde) }),
   // Vergi beyanı (1846): okuma finans.oku, işaret ayrı işlem; zaman ve kişi sunucudan.
   uc({ yontem: 'GET', yol: '/finans/vergi-beyanlari', yetki: 'finans.oku', sorgu: vergiBeyaniSorgusu, cevap: vergiBeyanlariCevabi,
-    isle: ({ db, sorgu }) => servis.vergiBeyanlari(db, sorgu.baslangic, sorgu.bitis) }),
+    isle: ({ db, sorgu }) => servis.vergiBeyanlari(db, sorgu.baslangic, sorgu.bitis, tesisGunu(new Date())) }),
   uc({ yontem: 'POST', yol: '/finans/vergi-beyani/isaretle', yetki: 'finans.beyan-yaz', tekrarKorumali: true, govde: vergiBeyaniGovdesi, cevap: vergiBeyaniGovdesi,
     isle: ({ db, kullanici, govde }) => servis.vergiBeyaniIsaretle(db, kullanici, govde, tesisGunu(new Date())) }),
   // 3673: ikinci kişi onayı. Eşik yazma finans.onay-ayar (yalnız yönetici); talep açma ve kullanma komutun kendi yetkisiyle; karar finans.onay (Müdür, Genel Müdür ve yönetici).

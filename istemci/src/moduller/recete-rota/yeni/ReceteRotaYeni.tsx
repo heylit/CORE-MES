@@ -30,7 +30,7 @@ export const BOLUM_ACIKLAMALARI: Readonly<Record<SekmeAnahtari, string | null>> 
     + '(işlem boş ya da 0 ise boş). Plan teorik süreyle hesaplanır. Gerçekleşen değer elle girilir ya da terminalden gelir ve ölçüm olarak bekler; '
     + 'kabul edilince ürünün rota taslağına teorik süre olarak yazılır, taslak yürürlüğe girince plan onu kullanır.',
   items: 'Kalemler Malzeme Kataloğu kartlarından okunur; kod, ad, birim ve kategori orada değişir. Stok miktarı salt '
-    + 'okunurdur. Birim maliyet Finans\'ta tutulur: rotası olan yarı mamul ve mamullerin malzeme maliyeti adımlara giren malzemelerden toplanır.',
+    + 'okunurdur. Birim maliyet Finans > Malzeme maliyetleri\'nde yazılır, yazılmamışsa Satın Alma kg fiyatından, o da yoksa son alıştan gelir: rotası olan yarı mamul ve mamullerin malzeme maliyeti adımlara giren malzemelerden toplanır.',
   res: null,
   'rota-sablonlari': 'Boş rotada önerilen hazır operasyon sıraları. Ürün adında öneri sözcüğü geçen şablon önce gelir; adımların istasyon ve süresi '
     + 'her kullanımda operasyon kataloğundan alınır (tahmini). Kullanılmış şablon silinmez, kullanımdan kaldırılır.',

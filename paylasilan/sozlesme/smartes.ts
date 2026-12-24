@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { gidenBelgeKaydi } from './giden-belge-kaydi.ts';
 import { DEVREYE_DURUMLARI } from './smartes-devreye-alma.ts';
 import { SMARTES_URETIM_KAYNAKLARI } from './uretim-kaynagi-sabitleri.ts';
 
@@ -158,6 +159,8 @@ export const smartesGidenIzlemeCevabi = z.object({
     neden: z.string().nullable(),
     sonrakiDeneme: zamanSemasi.nullable(),
     durdu: z.boolean(),
+    // 4947: CORE'daki emir; yol yalnız emri görebilene gelir.
+    kayit: gidenBelgeKaydi.nullable(),
   }).strict()),
   kesildi: z.boolean(),
 });

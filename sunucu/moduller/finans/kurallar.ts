@@ -460,7 +460,8 @@ export function topluKurCiftiKarari(yeni: { alis: string; satis: string }, kayit
 // Vergi takvimi (891, 1162 b): Finans ekranının vergi takvimiyle aynı genel kural (istemci finans motoru `taxDay` ve
 // `taxCalendar`; iki kopya UYUM-BORCU'dadır). Son gün ayın verilen günüdür, ay kısaysa son günü; cumartesi ve pazar
 // pazartesiye kayar. Resmî tatil ve süre uzatma sirküleri hesaba katılmaz. Dönem bir önceki aydır.
-export interface VergiGunu { tarih: string; kod: string; ad: string; donem: string }
+// sonAy: beyan döneminin son ayı (aylıkta önceki ay, geçici vergide çeyreğin, yıllıkta önceki yılın son ayı).
+export interface VergiGunu { tarih: string; kod: string; ad: string; donem: string; sonAy: string }
 
 const AY_ADLARI = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const ikiHane = (n: number): string => String(n).padStart(2, '0');
@@ -485,18 +486,25 @@ export function vergiTakvimi(baslangic: string, bitis: string): VergiGunu[] {
   while (yil < sonYil || (yil === sonYil && ay <= sonAy)) {
     const onceki = ay === 1 ? { y: yil - 1, a: 12 } : { y: yil, a: ay - 1 };
     const donem = `${AY_ADLARI[onceki.a - 1] ?? ''} ${String(onceki.y)}`;
-    const ekle = (gun: number, kod: string, ad: string, d = donem) => { sonuc.push({ tarih: vergiSonGunu(yil, ay, gun), kod, ad, donem: d }); };
+    const oncekiAy = `${String(onceki.y)}-${ikiHane(onceki.a)}`;
+    const ekle = (gun: number, kod: string, ad: string, d = donem, sonAy = oncekiAy) => { sonuc.push({ tarih: vergiSonGunu(yil, ay, gun), kod, ad, donem: d, sonAy }); };
     ekle(25, 'kdv-tevkifat', "KDV tevkifatı (2 no'lu) beyanı ve ödemesi");
     ekle(26, 'muhtasar', 'Muhtasar ve prim hizmet beyannamesi');
     ekle(28, 'kdv', 'KDV beyannamesi ve ödemesi');
-    if ([2, 5, 8, 11].includes(ay)) ekle(17, 'gecici-vergi', 'Geçici vergi beyanı ve ödemesi', 'Önceki çeyrek');
-    if (ay === 4) ekle(30, 'kurumlar-vergisi', 'Yıllık kurumlar vergisi beyannamesi', 'Önceki yıl');
-    if (ay === 3) ekle(31, 'gelir-vergisi', 'Yıllık gelir vergisi beyannamesi', 'Önceki yıl');
+    if ([2, 5, 8, 11].includes(ay)) ekle(17, 'gecici-vergi', 'Geçici vergi beyanı ve ödemesi', 'Önceki çeyrek', ayEkle(oncekiAy, -1));
+    if (ay === 4) ekle(30, 'kurumlar-vergisi', 'Yıllık kurumlar vergisi beyannamesi', 'Önceki yıl', `${String(yil - 1)}-12`);
+    if (ay === 3) ekle(31, 'gelir-vergisi', 'Yıllık gelir vergisi beyannamesi', 'Önceki yıl', `${String(yil - 1)}-12`);
     ay += 1;
     if (ay === 13) { ay = 1; yil += 1; }
   }
   return sonuc.filter((v) => v.tarih >= baslangic && v.tarih <= bitis)
     .sort((a, b) => (a.tarih < b.tarih ? -1 : a.tarih > b.tarih ? 1 : a.kod < b.kod ? -1 : 1));
+}
+
+// 4947: son günü geçmiş ve işaretsiz beyan yalnız sistemde kaydı olan dönem için listelenir; ilk kayıttan önce biten dönem "Kaçırıldı"
+// sayılmaz, hiç kayıt yoksa geçmiş dönem yoktur. "Verildi" işaretli dönem her durumda kalır.
+export function listelenenBeyanlar(gunler: readonly VergiGunu[], bugun: string, ilkAy: string | null, verildiMi: (v: VergiGunu) => boolean): VergiGunu[] {
+  return gunler.filter((v) => v.tarih >= bugun || verildiMi(v) || (ilkAy !== null && v.sonAy >= ilkAy));
 }
 
 // 1456 b: günlük sağlık skoru sunucuda, ekranla aynı motor ve dönüşümle hesaplanır (paylasilan/finans-motor). Skor

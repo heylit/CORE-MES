@@ -14,6 +14,7 @@ import type {
 import { SMARTES_GIDEN_EMIR_SAYFA_BOYU, type EksikEmirAlCevabi, type EksikEmirlerCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { ayarSonlari, sistemAyariOku } from '../ayarlar/disari.ts';
 import { durusNedenleriEkle, durusNedenleriniListele, hataNedenleriEkle, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
@@ -1934,9 +1935,19 @@ export const alarmlar = (db: Db, q: Sayfa): Promise<AlarmlarCevabi> =>
   sayfaliListe(q, { say: () => s.alarmSay(db), satirlar: (d) => s.alarmSatirlari<Satir<AlarmlarCevabi>>(db, d) });
 // 3313: bağlantı izleme ekranının SmartES giden bölümü; yalnız okur.
 const IZLEME_SINIRI = 500;
-export async function gidenIzleme(db: Db): Promise<SmartesGidenIzlemeCevabi> {
-  const satirlar = await s.gidenHataSatirlari<SmartesGidenIzlemeCevabi['belgeler'][number]>(db, IZLEME_SINIRI + 1);
-  return { belgeler: satirlar.slice(0, IZLEME_SINIRI), kesildi: satirlar.length > IZLEME_SINIRI };
+export async function gidenIzleme(db: Db, islemler: readonly Islem[] = []): Promise<SmartesGidenIzlemeCevabi> {
+  const satirlar = await s.gidenHataSatirlari<Omit<SmartesGidenIzlemeCevabi['belgeler'][number], 'kayit'>>(db, IZLEME_SINIRI + 1);
+  const gorunen = satirlar.slice(0, IZLEME_SINIRI);
+  const emirler = await isEmriOzetleri(db, gorunen.map((g) => g.isEmriId));
+  // 4947: emrin yeri yalnız Üretim Emirleri'ni görebilene; numara herkese (SmartES numarası zaten satırda).
+  const gorur = islemler.includes('sayfa.uretim-emirleri');
+  return {
+    belgeler: gorunen.map((g) => {
+      const e = emirler.get(g.isEmriId);
+      return { ...g, kayit: e === undefined ? null : { no: e.emirNo, tarih: null, firma: null, yol: gorur ? `/uretim-emirleri/${String(e.uretimEmriId)}` : null } };
+    }),
+    kesildi: satirlar.length > IZLEME_SINIRI,
+  };
 }
 
 // Duran ya da yeniden denenecek iş emrini yeniden gönderme (4651): yalnız sıraya koyar, SmartES'e istek atmaz; gönderim işi ilk turda gönderir.

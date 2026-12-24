@@ -144,10 +144,13 @@ test.describe('F3 raporlar', () => {
     await expect(tablo.getByRole('columnheader')).toHaveCount(14);
 
     await ac('/finans/karar-araclari');
-    const sabit = page.getByLabel('Aylık sabit gider');
-    await sabit.fill('840000');
-    // Sonuç prototipteki gibi değer kesinleşince yenilenir.
-    await sabit.press('Enter');
+    // Alanlar boş açılır; sonuç yalnız bütün alanlar yazılınca çıkar.
+    await expect(page.getByText('Aylık sabit gideri yazın.')).toBeVisible();
+    await expect(page.getByText('Başabaş adedi')).toHaveCount(0);
+    for (const [alan, deger] of [['Birim satış fiyatı', '1200'], ['Birim değişken maliyet', '780'], ['Aylık satış adedi', '2500'], ['Aylık sabit gider', '840000']] as const) {
+      await page.getByLabel(alan).fill(deger);
+      await page.getByLabel(alan).press('Enter');
+    }
     await expect(page.getByText('2.000 adet')).toBeVisible();
 
     await ac('/finans/durum');

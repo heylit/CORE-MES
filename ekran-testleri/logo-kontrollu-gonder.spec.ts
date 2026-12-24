@@ -8,7 +8,7 @@ test('3626 belirsiz belge: önce kontrol sonucu, sonra ayrı onayla gönderme', 
   await page.route('**/api/logo/giden', (r) => r.fulfill({ json: {
     sayac: { durdu: 0, yenidenDenenecek: 1, kartBekliyor: 0, projeBekliyor: 0, sirada: 0 },
     belgeler: [{ belge: 'satin-alma-talebi', belgeAdi: 'Satın alma talebi ST-ORN-912', no: 912, islem: 'gonder', durum: 'yeniden-denenecek', neden: 'Logo belgeyi alıp almadığını bilmiyoruz.',
-      neYapmali: 'Önce Logo\'da aranır.', yenidenGonderilebilir: false, kontrolEdilebilir: true, denemeSayisi: 1, sonDeneme: zaman, sonrakiDeneme: zaman }],
+      neYapmali: 'Önce Logo\'da aranır.', yenidenGonderilebilir: false, kontrolEdilebilir: true, denemeSayisi: 1, sonDeneme: zaman, sonrakiDeneme: zaman, kayit: null, eksikKartlar: [] }],
     kesildi: false,
   } }));
   await page.route('**/api/logo/giden/kontrol?*', (r) => r.fulfill({ json: { karar: 'yok', ileti: "Logo'da bu numaralı belge yok; gönderilebilir.", logoKayitNo: null } }));
