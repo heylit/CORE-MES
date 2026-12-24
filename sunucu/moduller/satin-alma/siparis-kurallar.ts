@@ -27,6 +27,7 @@ export const SIPARIS_ILETILERI = {
   kademeFiyati: (ad: string) => `${ad}: kademeli fiyatlı kalemin birim fiyatı siparişte değişmez.`,
   paraBirimi: (pb: string) => `${pb} kararda sabitlenmedi; yeni firmanın para birimi TRY ya da kararda kullanılan bir para birimi olur.`,
   gerekceZorunlu: 'Onaya giden siparişte gerekçe zorunlu.',
+  butceGerekcesi: 'Bu sipariş bütçeyi aşıyor ve onaya gidecek; gerekçe yazın.',
   oneriYok: 'Onay bekleyen sipariş yok.',
   kalemArtisiOnayIster: 'Siparişteki miktarı artırmak ya da birimi değiştirmek onay yetkisi ister; miktarı düşürmek satın almanındır.',
   oneriTutarDegisti: 'Talep öneriden sonra değişti; tutar öneridekini aşıyor. Öneriyi reddedip yeniden gönderin.',

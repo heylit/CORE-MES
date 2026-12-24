@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { baglananTutar, faturaDagilimi, satirKalemi, type PaySatiri } from './butce-kurallar.ts';
+import type { AlimKalemi } from '#paylasilan/sozlesme/finans.ts';
+import { artisSatirlari, baglananTutar, butceSiniri, faturaDagilimi, satirKalemi, type AlimPayiSatiri, type PaySatiri } from './butce-kurallar.ts';
 
 const satir = (satirId: number, mal: number, birimNo: number | null = 1, kalem: PaySatiri['kalem'] = 'uretim_maliyeti'): PaySatiri => ({ satirId, mal, kalan: mal * 100, birimNo, kalem });
 
@@ -77,4 +78,35 @@ test('baglananTutar: teslimi bitmiş satırın faturalanmamış kalanı 90 günd
   assert.deepEqual(baglananTutar({ ...f, sonTeslim: '2027-03-31' }), { kurus: 100_000, durum: 'faturasi_baglanmamis', faturasiEksik: false });
   assert.deepEqual(baglananTutar({ ...f, sonTeslim: '2027-03-31', faturalanan: 40_000, sonFatura: '2027-04-02' }), { kurus: 60_000, durum: 'faturasi_baglanmamis', faturasiEksik: false });
   assert.equal(baglananTutar({ ...f, teslimBitti: false, sonTeslim: '2027-01-01' }).durum, 'acik');
+});
+
+const pay = (kurus: number | null, ek: Partial<AlimPayiSatiri> = {}): AlimPayiSatiri => ({
+  yil: 2030, birimNo: 1, kalem: 'egitim', kurus, birimYazili: true, paraBirimi: 'TRY', deger: kurus ?? 0, ...ek,
+});
+
+test('artisSatirlari: aynı birim, yıl ve kalem birlikte; azalan ve değişmeyen satır çıkmaz, birim değişince yeni birim tam artar', () => {
+  assert.deepEqual(artisSatirlari([pay(100), pay(50)], [pay(120), pay(40)]).map((x) => x.kurus), [10]);
+  assert.deepEqual(artisSatirlari([pay(100)], [pay(100)]), []);
+  assert.deepEqual(artisSatirlari([pay(100)], [pay(90)]), []);
+  assert.deepEqual(artisSatirlari([pay(100)], [pay(100, { birimNo: 2 })]).map((x) => [x.birimNo, x.kurus]), [[2, 100]]);
+  assert.deepEqual(artisSatirlari([pay(100, { yil: 2029 })], [pay(100)]).map((x) => [x.yil, x.kurus]), [[2030, 100]]);
+});
+test('artisSatirlari: kuru bilinmeyen tutar değişmediyse artış yok, değiştiyse bilinmeyen artış', () => {
+  const usd = (deger: number) => pay(null, { paraBirimi: 'USD', deger });
+  assert.deepEqual(artisSatirlari([usd(5)], [usd(5)]), []);
+  assert.deepEqual(artisSatirlari([usd(5)], [usd(4)]).map((x) => x.kurus), [null]);
+});
+test('butceSiniri: kalan kadar artış sığar, bir kuruş fazlası aşar; kalan artıştan öncedir', () => {
+  const sinir = (artis: number | null, kullanilan: number, butce: [AlimKalemi, number][], ek: { kalem?: AlimKalemi | null; birimYazili?: boolean; birimNo?: number | null } = {}) => {
+    const h = { yil: 2030, birimNo: ek.birimNo === undefined ? 1 : ek.birimNo, kalem: ek.kalem === undefined ? 'egitim' : ek.kalem };
+    const [r] = butceSiniri([{ ...h, kurus: artis, birimYazili: ek.birimYazili ?? true }], butce.map(([kalem, kurus]) => ({ yil: 2030, birimNo: 1, kalem, kurus })), [{ ...h, kurus: kullanilan }]);
+    return [r!.durum, r!.butce, r!.kalan];
+  };
+  assert.deepEqual(sinir(40, 100, [['egitim', 100]]), ['sigiyor', 100, 40]);
+  assert.deepEqual(sinir(41, 101, [['egitim', 100]]), ['asiyor', 100, 40]);
+  assert.deepEqual(sinir(1, 1, [['yatirim', 100]]), ['asiyor', 0, 0], 'birimin boş kalemi sıfır bütçedir');
+  assert.deepEqual(sinir(1, 1, []), ['butcesiz', null, null]);
+  assert.deepEqual(sinir(1, 1, [], { birimNo: null, birimYazili: false }), ['asiyor', null, null], 'birimi boş bırakmak sınırı dolanmaz');
+  assert.deepEqual(sinir(90, 90, [['egitim', 50], ['yatirim', 50]], { kalem: null }), ['sigiyor', 100, 100], 'eşlenmemiş kalem birimin toplamıyla');
+  assert.equal(sinir(null, 0, [['egitim', 100]])[0], 'hesaplanamadi');
 });
