@@ -656,7 +656,7 @@ export function paCalismaKontrol(guncel: boolean, yerlesmeyen: number, farkli: b
 export function zamanYaz(z: string | null | undefined): string {
   if (!z) return '—';
   const d = new Date(z);
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: TESIS_SAAT_DILIMI });
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: TESIS_SAAT_DILIMI }).replace('/', '.');
 }
 export function saatFarki(a: string | null, b: string | null): number | null {
   if (!a || !b) return null;
