@@ -2310,12 +2310,15 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     <KaliteGorunumu sayim={kaliteSayimi} istasyon={MACHINE} is={o} izinli={yetkiVar('q.decide')} olcebilir={yetkiVar('q.meas')} okut={pv ? null : kartiKameraylaOkut} soyle={(m, t) => say(m, t === 'ok' ? 'check' : 'alert', t === 'ok' ? 'run' : 'stop')} />
   ) : null;
   // 4637 D5 Arayüz: genişte büyük Devam et tuş sütunundayken Şimdi yuvası aynı düğmeyi tekrarlamaz; yalnız durumu yazar.
-  const gorevYap = (mobil: boolean) => (a: GorevEylemi, g: Gorev) => { gorevlerAcikYaz(false); if (mobil && (a === 'measure' || a === 'drawing')) mvYaz('draw'); act(a, g); };
+  const gorevYap = (mobil: boolean) => (a: GorevEylemi, g: Gorev) => { if (a !== 'madde') gorevlerAcikYaz(false); if (mobil && (a === 'measure' || a === 'drawing')) mvYaz('draw'); act(a, g); };
   // Hedef dolunca Bitir büyük tuştadır, satır yalnız durumu yazar.
   const dugmesiz = (g: Gorev, mobil: boolean): Gorev => ((!mobil && devamDugmesi !== null && g.act === devamDugmesi.eylem) || (bitirmeyeYonlendir && g.act === 'finish') ? { ...g, act: null, btn: null } : g);
   // Bekleyişler bildirimdedir; satırda ve "+N" listesinde yapılacak görevler durur.
-  const satirGorevleri = (mobil: boolean) => gorevler.filter((g) => !g.quiet
-    && !(smartesIs && typeof g.act === 'string' && URETIM_EYLEMLERI.includes(g.act)) && (mobil || !(o.state === 'queued' && g.act === 'start')));
+  const satirGorevleri = (mobil: boolean) => {
+    const l = gorevler.filter((g) => !g.quiet && !(smartesIs && typeof g.act === 'string' && URETIM_EYLEMLERI.includes(g.act)));
+    // Başlat zaten büyük tuştur; telefonda satırda yalnız başka yapılacak yoksa yazar.
+    return mobil && l.length === 1 ? l : l.filter((g) => !(o.state === 'queued' && g.act === 'start'));
+  };
   // 566: numune planı paketten (Hazırlık), ilerleme terminalin ölçümleri, kontrol takvimi ve kalitedeki numuneden.
   const seritGirdisi = o.pkg ? {
       kurallar: numunePlani(o.pkg).map((r) => ({

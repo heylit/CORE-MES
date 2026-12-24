@@ -155,7 +155,7 @@ export function GorevKarti({ gorev, eylem, ertele, izinli, ek, kalan = 0, kalani
         </span>
       ) : null}<small>{gorev.d}</small>{ek}</div>
       {gorev.act2 && gorev.btn2 && izinli(gorev.act2) ? <Dugme tur="ikincil" onClick={() => eylem(gorev.act2!, gorev)}>{gorev.btn2}</Dugme> : null}
-      {gorev.btn && gorev.act && izinli(gorev.act) ? <Dugme simge="next" onClick={() => eylem(gorev.act!, gorev)}>{gorev.btn}</Dugme> : null}
+      {gorev.btn && gorev.act && izinli(gorev.act) ? <Dugme simge={gorev.act === 'madde' ? 'check' : 'next'} onClick={() => eylem(gorev.act!, gorev)}>{gorev.btn}</Dugme> : null}
       {gorev.dismiss ? (
         <button type="button" className="tc-ay1-gorev-ertele" onClick={() => ertele(gorev)} aria-label="Sonra hatırlat" title="10 dk sonra hatırlat"><Simge ad="x" /></button>
       ) : null}
