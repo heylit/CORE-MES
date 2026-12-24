@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
+import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { kapaliEmirOrtami } from './kapali-emir-ortak.test.ts';
 import type { Emir, Teslim, Yer } from './karar-eksisi-ortak.test.ts';
 import { teslimAl, teslimGonder } from './servis/uretim.ts';
@@ -134,12 +135,7 @@ describe('stok: kapanmış işin hammadde eksisi (gerçek PostgreSQL)', { timeou
     await tx(async (db) => {
       await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [e.id]);
       bekleyen = yolla(e, 3);
-      for (let i = 0; ; i += 1) {
-        const n = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE a.datname = current_database() AND NOT l.granted");
-        if (n!.n > 0) break;
-        assert.ok(i < 200, 'gönderim emir kilidini beklemedi');
-        await new Promise((r) => { setTimeout(r, 50); });
-      }
+      await kilitteBekleyenler(o().sahip, (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid, 1);
       const { teslim } = await teslimGonder(db, yonetici, govde(e, 3) as never);
       await teslimAl(db, yonetici, teslim.id, { surum: teslim.surum, alinan: '3' } as never);
     });
