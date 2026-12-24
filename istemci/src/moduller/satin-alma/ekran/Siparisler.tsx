@@ -371,9 +371,9 @@ function SiparisListesi() {
     },
     { anahtar: 'kalan', baslik: 'Kalan', sirala: true, hizala: 'sag', kirilmaz: true, csv: (s) => (s.onaylandi ? '' : nfm.format(kalanSayi(s))), hucre: (s) => (s.onaylandi || (!s.tek && !s.kalem) ? null : s.tek ? `${nfm.format(kalanSayi(s))} ${s.tek.birim}` : `${nfm.format(kalanSayi(s))} kalem`) },
     // 4921 (4872 madde 17 a): denetimde listelenen kayıt; yalnız listede onaylı olmayan tedarikçiye verilmiş sipariş varken çizilir.
-    { anahtar: 'onaysiz', baslik: 'Onaylı olmayan tedarikçi', sirala: true, kes: true, kartta: false, bossaGizle: true,
+    { anahtar: 'onaysiz', baslik: 'Onaylı olmayan tedarikçi', sirala: true, kirilmaz: true, kartta: true, bossaGizle: true,
       csv: (s) => (s.onaysizTedarikci ? onaysizMetni(s.onaysizTedarikci) : ''),
-      hucre: (s) => (s.onaysizTedarikci ? <span title={onaysizMetni(s.onaysizTedarikci)}>{[onaysizDurumAdi(s.onaysizTedarikci), s.onaysizTedarikci.gerekce].filter(Boolean).join(': ')}</span> : null) },
+      hucre: (s) => (s.onaysizTedarikci ? <span title={onaysizMetni(s.onaysizTedarikci)}>{onaysizDurumAdi(s.onaysizTedarikci)}</span> : null) },
     { anahtar: 'rfq', baslik: 'RFQ no', sirala: true, mono: true, kirilmaz: true, csv: (s) => s.rfqNo ?? '', hucre: (s) => s.rfqNo ?? null },
     { anahtar: 'grup', baslik: 'Grup', sirala: true, kirilmaz: true, kartta: false, hucre: (s) => (s.grup ? <Rozet ton="bilgi">{s.grup.no}</Rozet> : null), csv: (s) => s.grup?.no ?? '' },
     // 4547: satırın sıradaki işi son sütunda, geniş ekranda sağda yapışık (Talepler gibi). Onaylanmış kararda Siparişi ver; teslimli siparişte
