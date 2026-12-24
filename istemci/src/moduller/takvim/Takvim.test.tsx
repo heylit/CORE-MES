@@ -185,6 +185,25 @@ describe('Takvim ekranı', () => {
     expect(screen.getByText('Sipariş S-7')).toBeTruthy();
   });
 
+  it('TAK-1: proje bitişi ve kilometre taşı görünür, ikisi de projenin sayfasını açar', async () => {
+    sunucuKur(() => json(200, { ...CEVAP, kaynaklar: ['proje-bitis', 'kilometre-tasi'], kayitlar: [
+      kayit({ kaynak: 'proje-bitis', kimlik: '4', no: '31-ORN-001', baslik: 'ORN proje', durum: 'Aktif' }),
+      kayit({ kaynak: 'kilometre-tasi', kimlik: '4-17', no: '31-ORN-001', baslik: 'ORN taş · ORN proje', durum: 'Bekliyor' }),
+    ] }));
+    const Adres = () => <output data-testid="adres">{useLocation().pathname}</output>;
+    for (const baslik of ['ORN proje', 'ORN taş · ORN proje']) {
+      cizdir(<><TakvimTablo /><Adres /></>, '/takvim/tablo');
+      fireEvent.click(await screen.findByText(baslik));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /ekranında aç/ }));
+      expect(screen.getByTestId('adres').textContent, baslik).toBe('/projeler/4');
+      cleanup();
+    }
+    // Aynı projenin taşı ve bitişi ızgarada adıyla ayrılır.
+    cizdir(<Takvim />);
+    expect((await screen.findByRole('button', { name: 'Kilometre taşı: ORN taş · ORN proje 31-ORN-001' })).textContent).toBe('ORN taş · ORN proje 31-ORN-001');
+    expect(screen.getByRole('button', { name: 'Proje bitişi: ORN proje 31-ORN-001' })).toBeTruthy();
+  });
+
   it('TKV-4: tablo metni Türkçe harf ve sayı sırasıyla dizer', async () => {
     sunucuKur(() => json(200, { ...CEVAP, kaynaklar: ['siparis'], kayitlar: [
       kayit({ kimlik: '10', no: 'S-10', baslik: 'Sipariş S-10', ilgili: 'Zeta' }),

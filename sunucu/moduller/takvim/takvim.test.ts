@@ -126,7 +126,7 @@ describe('takvim (gerçek PostgreSQL)', () => {
 
   test('TK-02: yönetici bütün kaynakları okur, bekleyen kaynak kalmadı; vergi tarihleri sıralı gelir', async () => {
     const g = (await oku(c.yonetici)).govde;
-    assert.deepEqual(g.kaynaklar, ['siparis', 'emir-plan', 'emir-bitis', 'sevk', 'satin-alma', 'kalibrasyon', 'denetim', 'izin', 'vergi', 'planli-durus', 'toplanti']);
+    assert.deepEqual(g.kaynaklar, ['siparis', 'emir-plan', 'emir-bitis', 'sevk', 'satin-alma', 'kalibrasyon', 'denetim', 'izin', 'vergi', 'planli-durus', 'toplanti', 'proje-bitis', 'kilometre-tasi']);
     assert.deepEqual(g.bekleyenler, []);
     const vergi = g.kayitlar.filter((k) => k.kaynak === 'vergi');
     assert.deepEqual(vergi.map((k) => k.tarih), ['2031-03-25', '2031-03-26', '2031-03-28', '2031-03-31']);
@@ -188,6 +188,36 @@ describe('takvim (gerçek PostgreSQL)', () => {
     const z = (await gecikenOku(c.izleyici)).govde;
     assert.ok(z.kayitlar.every((k) => ['izin', 'vergi', 'planli-durus', 'toplanti'].includes(k.kaynak)));
     assert.deepEqual(z.kayitlar.filter((k) => k.kaynak === 'izin').map((k) => k.kimlik).sort(), ['leave_dun', 'leave_eski_bekleyen']);
+  });
+
+  test('TAK-1 (4974, 4872 madde 29 a): proje bitişi ve kilometre taşı takvimde; iptal, arşiv ve kapalı taş yok; projeleri okuyamayan görmez; kapanan proje gecikmez', async () => {
+    const yaz = <T>(url: string, govde: unknown) => tamam<T>(c.yonetici, 'POST', url, govde, { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() });
+    const kaynaktan = (g: TakvimCevabi | TakvimGecikenCevabi) => g.kayitlar.filter((k) => k.kaynak === 'proje-bitis' || k.kaynak === 'kilometre-tasi');
+    const ac = async (ad: string, bitis: string) => (await yaz<{ id: number; kod: string }>('/projeler', { kategori: 'IDR', ad, bitis }));
+    const tasEkle = (id: number, ad: string, sira: number, tabanTarih: string) => yaz(`/projeler/${String(id)}/kilometre-taslari`, { ad, sira, tabanTarih });
+    const [p, iptal, arsiv] = [await ac('ORN proje', '2031-03-20'), await ac('ORN iptal', '2031-03-21'), await ac('ORN arşiv', '2031-03-22')];
+    for (const x of [p, iptal, arsiv]) await tasEkle(x.id, 'ORN taş', 1, '2031-03-12');
+    await tasEkle(p.id, 'ORN biten taş', 2, '2031-03-13');
+    await tasEkle(p.id, 'ORN kullanılmayan taş', 3, '2031-03-14');
+    await vt().sorgu("UPDATE projeler_kilometre_tasi SET gercek_tarih = '2031-03-13', surum = surum + 1 WHERE proje_id = $1 AND sira = 2", [p.id]);
+    await vt().sorgu('UPDATE projeler_kilometre_tasi SET etkin = false, surum = surum + 1 WHERE proje_id = $1 AND sira = 3', [p.id]);
+    await vt().sorgu("UPDATE projeler_proje SET durum = 'iptal', surum = surum + 1 WHERE id = $1", [iptal.id]);
+    await vt().sorgu('UPDATE projeler_proje SET arsiv = true, surum = surum + 1 WHERE id = $1', [arsiv.id]);
+    const mart = kaynaktan((await oku(c.yonetici)).govde);
+    assert.deepEqual(mart.map((k) => [k.kaynak, k.kimlik.split('-')[0], k.tarih, k.no, k.baslik, k.durum, k.bitti]), [
+      ['kilometre-tasi', String(p.id), '2031-03-12', p.kod, 'ORN taş · ORN proje', 'Bekliyor', false],
+      ['kilometre-tasi', String(p.id), '2031-03-13', p.kod, 'ORN biten taş · ORN proje', 'Tamamlandı', true],
+      ['proje-bitis', String(p.id), '2031-03-20', p.kod, 'ORN proje', 'Aktif', false],
+    ]);
+    assert.equal(new Set(mart.map((k) => `${k.kaynak} ${k.kimlik}`)).size, 3, 'taşın kimliği tekildir');
+    assert.deepEqual(kaynaktan((await oku(c.izleyici)).govde), []);
+
+    const eski = await ac('ORN eski', gunOnce(30));
+    await tasEkle(eski.id, 'ORN eski taş', 1, gunOnce(40));
+    const geciken = async () => kaynaktan((await gecikenOku(c.yonetici)).govde).map((k) => k.baslik);
+    assert.deepEqual(await geciken(), ['ORN eski taş · ORN eski', 'ORN eski']);
+    await vt().sorgu("UPDATE projeler_proje SET durum = 'tamamlandi', surum = surum + 1 WHERE id = $1", [eski.id]);
+    assert.deepEqual(await geciken(), [], 'tamamlanan projenin taşı ve bitişi gecikmiş görünmez');
   });
 
   test('TK-07 (1846, TKV-2 a): işaretsiz geçmiş vergi günü geciken ve "Kaçırıldı"; "verildi" işaretlenince kapanır ve gecikenden düşer', async () => {

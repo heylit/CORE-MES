@@ -5,6 +5,8 @@ export {
   siparistenProjeAcDisari as siparistenProjeAc, projeyeSiparisEkleDisari as projeyeSiparisEkle,
 } from './servis.ts';
 export type { ProjeAyrintiOzeti, ProjeOzeti } from './servis.ts';
+// TAK-1: Takvim'in proje bitişi ve kilometre taşı kaynakları; yetkiyi çağıran denetler (sayfa.projeler ya da projeler.oku).
+export { projeTakvimKayitlari } from './takvim.ts';
 // 3905: hazırlık matrisi görev hücrelerini kişinin görebildikleriyle süzer.
 export { gorunenGorevIdleri } from './servis.ts';
 export { projeAcildiDinle, projeDegistiDinle } from './proje-olaylari.ts';

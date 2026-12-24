@@ -19,6 +19,9 @@ export const KAYNAK_BILGISI: Readonly<Record<TakvimKaynagi, { ad: string; simge:
   'planli-durus': { ad: 'Planlı duruş', simge: 'pause', modul: 'Vardiya', yol: () => '/vardiya/planli-duruslar' },
   // 3448: katılımcı ekranı herkese açıktır; toplantıyı gören kişi orada açar.
   'toplanti': { ad: 'Toplantı', simge: 'users', modul: 'Toplantılar', yol: (k) => `/profil/toplantilarim/${k.kimlik}` },
+  'proje-bitis': { ad: 'Proje bitişi', simge: 'layers', modul: 'Projeler', yol: (k) => `/projeler/${k.kimlik}` },
+  // Kimlik `<proje>-<taş>`tır; taşın kendi adresi yok, projesi açılır.
+  'kilometre-tasi': { ad: 'Kilometre taşı', simge: 'target', modul: 'Projeler', yol: (k) => `/projeler/${k.kimlik.split('-')[0] ?? ''}` },
 };
 
 // Çok günlük kayıt (izin) son günü geçince gecikir; ilk günü geçmiş ama son günü gelmemiş kayıt sürüyor sayılır ve bugünün kaydıdır.
@@ -56,3 +59,7 @@ export const aramayaUyar = (k: TakvimKaydi, ara: string): boolean => {
 // Tablo sıralaması Türkçe harf sırasıyla, sayılar sayı gibi ("SS-9" "SS-10"dan önce).
 const TURKCE = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
 export const turkceKarsilastir = (a: string, b: string): number => TURKCE.compare(a, b);
+
+// TAK-1: bir projenin bitişi ve taşları aynı kodu taşır; dar kutuda ilk harfler okunur, onun için ad önde kod sonda.
+export const adliMi = (k: TakvimKaydi): boolean => k.kaynak === 'proje-bitis' || k.kaynak === 'kilometre-tasi';
+export const kutuMetni = (k: TakvimKaydi): string => (adliMi(k) ? [k.baslik, k.no] : [k.no ?? k.baslik, k.ilgili]).filter(Boolean).join(' ');

@@ -10,6 +10,8 @@
 [data-kaynak='vergi'] { --k: var(--bp); }
 [data-kaynak='planli-durus'] { --k: var(--faint); }
 [data-kaynak='toplanti'] { --k: var(--grafik-3); }
+[data-kaynak='proje-bitis'] { --k: var(--ink); }
+[data-kaynak='kilometre-tasi'] { --k: color-mix(in srgb, var(--run) 50%, var(--bp)); }
 
 .tc-takvim { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .tc-takvim-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); max-width: 80ch; }
