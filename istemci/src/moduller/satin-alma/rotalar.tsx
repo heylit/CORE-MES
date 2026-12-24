@@ -3,6 +3,7 @@ import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import {
   DisOperasyonlarSayfasi, KokSayfasi, MalzemelerSayfasi, OnaylarSayfasi, RaporlarSayfasi, SiparislerSayfasi, TaleplerSayfasi, TedarikcilerSayfasi, TekliflerSayfasi,
 } from './SatinAlma.tsx';
+import { GitmeyenBelgeler } from '../logo/disari.ts';
 import { TalepLogodanAl } from './ekran/TalepLogodanAl.tsx';
 
 // 3906 b: menüden kalkan sayfaların eski adresleri (bildirim, başka modülün bağlantısı, yer imi) yeni sekmeye gider; adresteki
@@ -34,6 +35,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/satin-alma/teklifler', ekran: TekliflerSayfasi },
   { yol: '/satin-alma/onaylar', ekran: OnaylarSayfasi },
   { yol: '/satin-alma/dis-operasyonlar', ekran: DisOperasyonlarSayfasi },
+  { yol: '/satin-alma/logoya-gitmeyen', ekran: () => <GitmeyenBelgeler /> },
   { yol: '/satin-alma/malzemeler', ekran: MalzemelerSayfasi },
   { yol: '/satin-alma/tedarikciler', ekran: TedarikcilerSayfasi },
   { yol: '/satin-alma/siparisler', ekran: SiparislerSayfasi },

@@ -59,6 +59,7 @@ const CEVAP: FaturaEslesmeCevabi = {
   okuma: { acik: true, sonOkuma: new Date(simdi - 20 * 60_000).toISOString() },
 };
 
+let gitmeyen: { durum: string }[] = [];
 const json = (kod: number, govde: unknown) => new Response(JSON.stringify(govde), { status: kod });
 function sunucuKur(kullanici: Kullanici, kaynak: FaturaEslesmeCevabi | ((yol: string) => Response | FaturaEslesmeCevabi) = CEVAP) {
   const istekler: { yol: string; yontem: string }[] = [];
@@ -67,6 +68,7 @@ function sunucuKur(kullanici: Kullanici, kaynak: FaturaEslesmeCevabi | ((yol: st
     istekler.push({ yol, yontem: secenek?.method ?? 'GET' });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol === '/logo/bekleyen-alis-faturalari') return json(200, { satirlar: [], okumaAcik: true });
+    if (yol === '/logo/gitmeyen-belgeler') return json(200, { belgeler: gitmeyen, kesildi: false });
     if (yol.startsWith('/logo/fatura-eslesme?')) {
       const c = typeof kaynak === 'function' ? kaynak(yol) : kaynak;
       return c instanceof Response ? c : json(200, c);
@@ -84,7 +86,7 @@ function ciz() {
 const SAYAC_GRUBU = { name: /bir duruma dokununca/ } as const;
 const eslesmeIstekleri = (i: { yol: string }[]) => i.filter((x) => x.yol.startsWith('/logo/fatura-eslesme?')).map((x) => new URLSearchParams(x.yol.split('?')[1]));
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { gitmeyen = []; cleanup(); vi.unstubAllGlobals(); });
 
 describe('Logo uyumu: kurallar', () => {
   it('fark Logo eksi finanstır; bir taraf yoksa, cari kodu yoksa ve para birimi farklıysa "—", eşitse "0,00"', () => {
@@ -285,6 +287,27 @@ describe('Logo uyumu: ekran', () => {
     expect(within((within(liste).getByText('ORN-A-0398').closest('li') as HTMLElement)).getByText(/^Logo: 1\.416,00 ₺ · Finans: 1\.416,00 €$/)).toBeTruthy();
     expect(screen.queryAllByText(/^son 90 gün$/)).toHaveLength(0);
     expect(screen.getAllByText(/Son 90 günde/)).toHaveLength(1);
+  });
+
+  it('4947 madde 23: Logo\'ya gitmeyen belge sayısı ve listesinin yolu üstte durur; yalnız sırada olan ya da izin yoksa çizilmez', async () => {
+    const gorur = { ...OKUYAN, islemler: [...OKUYAN.islemler, 'logo.giden-oku'] } as Kullanici;
+    gitmeyen = [{ durum: 'durdu' }, { durum: 'kart-bekliyor' }, { durum: 'sirada' }];
+    sunucuKur(gorur);
+    ciz();
+    expect(await screen.findByText('2 belge Logo\'ya gitmedi, 1 tanesi durdu.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Listeyi aç' }).getAttribute('href')).toBe('/satin-alma/logoya-gitmeyen');
+    cleanup();
+    gitmeyen = [{ durum: 'sirada' }];
+    const sirada = sunucuKur(gorur);
+    ciz();
+    await screen.findByRole('list', { name: 'Fatura karşılaştırması' });
+    await waitFor(() => { expect(sirada.some((i) => i.yol === '/logo/gitmeyen-belgeler')).toBe(true); });
+    expect(screen.queryByText(/Logo'ya gitmedi/)).toBeNull();
+    cleanup();
+    const izinsiz = sunucuKur(OKUYAN);
+    ciz();
+    await screen.findByRole('list', { name: 'Fatura karşılaştırması' });
+    expect(izinsiz.some((i) => i.yol === '/logo/gitmeyen-belgeler')).toBe(false);
   });
 
   it('Cari kodu yok sayacı seçilince açıklama gelir (ayrı uyarı şeridi yok)', async () => {

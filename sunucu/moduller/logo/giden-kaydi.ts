@@ -17,16 +17,18 @@ interface Kaynak {
   // Firma bu işlemlerden biri olana; yer ayrıca sayfayı açabilene görünür (açamayacağı sayfaya bağlantı verilmez).
   oku: readonly Islem[];
   sayfa: Islem;
+  // Belgeyi düzeltebilen işlemler: gitmeyen belgesini görür (4947 madde 23 a). Boşsa belge yalnız yöneticinin izlemesindedir.
+  duzelt: readonly Islem[];
   bul: (db: Db, kimlikler: readonly number[]) => Promise<Map<number, Baslik>>;
 }
 
 const MALZEME_YOLU = (kimlik: string): string => `/malzemeler?kart=${encodeURIComponent(kimlik)}`;
 const donustur = <X>(m: ReadonlyMap<number, X>, f: (x: X, id: number) => Baslik): Map<number, Baslik> => new Map([...m].map(([id, x]) => [id, f(x, id)]));
 const satinAlma = (tur: LogoBelgeBasligiTuru): Kaynak => ({
-  oku: ['satin-alma.oku', 'satin-alma.yaz'], sayfa: 'sayfa.satin-alma', bul: (db, k) => logoBelgeBasliklari(db, tur, k),
+  oku: ['satin-alma.oku', 'satin-alma.yaz'], sayfa: 'sayfa.satin-alma', duzelt: ['satin-alma.yaz', 'satin-alma.fatura-bagla'], bul: (db, k) => logoBelgeBasliklari(db, tur, k),
 });
 const satis = (tur: 'teklif' | 'siparis'): Kaynak => ({
-  oku: ['siparisler.oku'], sayfa: 'sayfa.siparisler',
+  oku: ['siparisler.oku'], sayfa: 'sayfa.siparisler', duzelt: ['siparisler.yaz'],
   bul: async (db, k) => donustur(await logoSiraBasliklari(db, tur, k), (s) => ({
     no: s.no, tarih: s.tarih, firmaId: s.firmaId, yol: `/siparisler/${tur === 'teklif' ? 'teklifler/' : ''}${String(s.belgeId)}`,
   })),
@@ -34,7 +36,7 @@ const satis = (tur: 'teklif' | 'siparis'): Kaynak => ({
 
 const KAYNAKLAR = {
   'malzeme-karti': {
-    oku: ['sayfa.malzemeler'], sayfa: 'sayfa.malzemeler',
+    oku: ['sayfa.malzemeler'], sayfa: 'sayfa.malzemeler', duzelt: ['malzemeler.yaz'],
     bul: async (db, k) => donustur(await malzemeOzetleri(db, [...k]), (m) => ({ no: m.kod, tarih: null, firmaId: null, yol: MALZEME_YOLU(m.kimlik) })),
   },
   'satin-alma-siparisi': satinAlma('siparis'),
@@ -44,16 +46,16 @@ const KAYNAKLAR = {
   'satis-teklifi-sirasi': satis('teklif'),
   'satis-siparisi-sirasi': satis('siparis'),
   proje: {
-    oku: ['sayfa.projeler', 'projeler.oku'], sayfa: 'sayfa.projeler',
+    oku: ['sayfa.projeler', 'projeler.oku'], sayfa: 'sayfa.projeler', duzelt: ['projeler.yaz'],
     bul: async (db, k) => donustur(await projeKodFirmalari(db, k), (p, id) => ({ no: p.kod, tarih: null, firmaId: p.firmaId, yol: `/projeler/${String(id)}` })),
   },
   'stok-fisi': {
-    oku: ['sayfa.stok', ...STOK_ISLEMLERI], sayfa: 'sayfa.stok',
+    oku: ['sayfa.stok', ...STOK_ISLEMLERI], sayfa: 'sayfa.stok', duzelt: [],
     bul: async (db, k) => donustur(await malzemeFisiBasliklari(db, k), (f, id) => ({ no: f.no, tarih: f.tarih, firmaId: null, yol: `/stok/malzeme-fisleri/${String(id)}` })),
   },
   // Devreye alma fişinin kendi sayfası yoktur; emrin Fişler sekmesinden düzeltilir ve gönderilir.
   'devreye-fisi': {
-    oku: ['sayfa.uretim-emirleri'], sayfa: 'sayfa.uretim-emirleri',
+    oku: ['sayfa.uretim-emirleri'], sayfa: 'sayfa.uretim-emirleri', duzelt: [],
     bul: async (db, k) => donustur(await malzemeFisiBasliklari(db, k), (f) => ({
       no: f.no, tarih: f.tarih, firmaId: null, yol: f.uretimEmriId === null ? null : `/uretim-emirleri/${String(f.uretimEmriId)}?sekme=fisler`,
     })),
@@ -78,6 +80,14 @@ export const GIDEN_KAYNAGI: Readonly<Record<BelgeTuru, KaynakAdi | null>> = {
   // İrsaliye gönderiminin kaynağı bağlı değil (irsaliye-gonderim.ts): kimliğin hangi kayda ait olacağı orada belli olur.
   'satin-alma-irsaliyesi': null, 'satis-irsaliyesi': null, 'konsinye-irsaliyesi': null,
 };
+
+// Kaynağı tanımsız tür kimsenin sayılmaz.
+export function duzeltilebilenTurler(islemler: readonly Islem[]): BelgeTuru[] {
+  return (Object.keys(GIDEN_KAYNAGI) as BelgeTuru[]).filter((tur) => {
+    const ad = GIDEN_KAYNAGI[tur];
+    return ad !== null && (KAYNAKLAR[ad].duzelt as readonly Islem[]).some((i) => islemler.includes(i));
+  });
+}
 
 export async function gidenKayitlari(
   db: Db, belgeler: readonly { belge: string; no: number }[], islemler: readonly Islem[],

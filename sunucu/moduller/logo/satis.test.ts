@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '#cekirdek/db.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { SiparisAyrintisi, SiparisDonusumCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
@@ -24,7 +25,7 @@ import { sahteKopruAc } from './sahte-kopru.ts';
 import { sahteSatisSiparisiKur } from './sahte-satis-siparisi.ts';
 import { gidenSatirlariniBirak } from './sorgular.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
-import { belgeRozetleri, satisTuru, yeniSurecBellegi } from './servis.ts';
+import { belgeRozetleri, gitmeyenBelgeler, satisTuru, yeniSurecBellegi } from './servis.ts';
 import type { LogoyaGidecekSatisTeklifi, SatisKaynagi, SatisTurOrtami, SiparisLogoSonucu, TurSonucu } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -373,6 +374,10 @@ describe('Logo satış gönderimi (teklif, tekliften sipariş), sahte köprü ve
     assert.equal(await sahip.tek("SELECT 1 FROM logo_giden WHERE belge_turu = 'siparisler-teklifi' AND belge_no = $1", [sira]), null, 'deneme izi yok');
     // 3374 T2: giden satırı olmayan, yalnız kart bekleyen teklifin rozeti "Kart bekliyor" der (iz sırada kart beklemesinden de aranır).
     assert.deepEqual((await belgeRozetleri(vt(), 'teklif', [t.id], new Date(simdi))).durumlar.map((d) => d.durum), ['kart-bekliyor']);
+    // 4947 madde 23 a: giden satırı olmayan bekleyen belge de yalnız düzeltebilene görünür.
+    const gitmeyen = async (islem: Islem) => (await vt().tx((db) => gitmeyenBelgeler(db, new Date(simdi), [islem]))).belgeler.filter((b) => b.belge === 'siparisler-teklifi' && b.no === sira).map((b) => [b.belge, b.no, b.durum, b.neden, b.eksikKartlar.map((k) => k.kod)]);
+    assert.deepEqual(await gitmeyen('siparisler.yaz'), [['siparisler-teklifi', sira, 'kart-bekliyor', null, ['LGT-DNM-00001']]]);
+    assert.deepEqual(await gitmeyen('satin-alma.yaz'), []);
     // Kart Logo'ya gidince (burada okunmuş kopyada görünür) teklif kendiliğinden gider.
     await sahip.sorgu("INSERT INTO logo_malzeme_karti (logical_ref, kod, aktif, son_okuma) VALUES (889001, 'LGT-DNM-00001', true, now())");
     assert.deepEqual(await satisTuru(vt(), o), { tur: 'siparisler-teklifi-niyet', no: sira });

@@ -402,14 +402,14 @@ Rol satırları modül başına bölümdedir; bir rolün yetkisi bütün bölüm
 | `genel_mudur` | Genel Müdür | `sayfa.logo-gecisi` | - |
 | `genel_mudur_yardimcisi` | Genel Müdür Yardımcısı | `sayfa.logo-gecisi` | - |
 | `planlama_muduru` | Planlama Müdürü | `sayfa.logo-gecisi` | - |
-| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.logo-gecisi` `sayfa.logo-irsaliyeleri` | `logo.siparis-duzelt` `logo.irsaliye-oku` |
+| `satin_alma_muduru` | Satın Alma Müdürü | `sayfa.logo-gecisi` `sayfa.logo-irsaliyeleri` | `logo.siparis-duzelt` `logo.irsaliye-oku` `logo.giden-oku` |
 | `planlama_proje` | Planlama ve Proje | `sayfa.logo-gecisi` | - |
 | `kalite` | Kalite | `sayfa.logo-gecisi` | - |
 | `cam` | CAM | `sayfa.logo-gecisi` | - |
-| `satin_alma` | Satın Alma | `sayfa.logo-gecisi` `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` |
+| `satin_alma` | Satın Alma | `sayfa.logo-gecisi` `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` `logo.giden-oku` |
 | `depo` | Depo | `sayfa.logo-gecisi` `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` |
 | `sevkiyat` | Sevkiyat | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` |
-| `muhasebe_finans` | Muhasebe ve Finans | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` |
+| `muhasebe_finans` | Muhasebe ve Finans | `sayfa.logo-irsaliyeleri` | `logo.irsaliye-oku` `logo.giden-oku` |
 
 ### Malzeme kataloğu (`malzemeler`)
 

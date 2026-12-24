@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { LOGO_IRSALIYE_TURLERI, type IRSALIYE_ESLESME_DURUMLARI, type SiparisLogoKalemDurumu } from '#paylasilan/sozlesme/logo.ts';
 import type { DevreyeLogoFisi, FisGonderimSekli, LogoFisBilgisi, LogoFisDurumu, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
-import type { LogoBelgeAramaTuru, LogoRozetDurumu, LogoRozetTuru } from '#paylasilan/sozlesme/logo.ts';
+import type { GitmeyenNedeni, LogoBelgeAramaTuru, LogoRozetDurumu, LogoRozetTuru } from '#paylasilan/sozlesme/logo.ts';
 import { LISANS_DOLU_BASLIGI, LISANS_DOLU_ILETISI, lisansDoluMetniMi, lisansDoluMu } from '#paylasilan/logo-baglanti-metni.ts';
 import type { EntegrasyonGunlukSatiri } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { olcekle, olcekliMetin } from '#paylasilan/ondalik.ts';
@@ -435,6 +435,18 @@ const DURDU_ADIMLARI: readonly (readonly [RegExp, string])[] = [
   [/kayıt numarası/i, 'Belgenin Logo kaydını Logo\'da denetleyin; kayıt silinmişse belgeyi CORE\'da yeniden onaylayın.'],
   [/kart|malzeme|stok kodu/i, 'Kartı Logo geçişinde kodla canlı arayıp eşleyin ya da kartı Logo\'ya gönderin, sonra "Yeniden gönder".'],
 ];
+// 4947 madde 23 a: duran belgenin nedeni, ham hata metni gösterilmeden. Sıra DURDU_ADIMLARI ile aynıdır: özel kalıp önce.
+const GITMEYEN_KALIPLARI: readonly (readonly [RegExp, GitmeyenNedeni])[] = [
+  [/hizmet kartının yönü/i, 'hizmet-yonu'], [/Logo yardımcısı güncellenmeli|hizmet türünde|karşılama.*hizmet|hizmet satırının talep karşılaması|satırlar.*tutmuyor|elle bakın|kayıt numarası/i, 'diger'],
+  [/cari/i, 'cari'], [/birim/i, 'birim'], [/kart|malzeme|stok kodu/i, 'kart'],
+];
+export function gitmeyenNedeni(hata: string | null): GitmeyenNedeni {
+  if (hata === null) return 'diger';
+  // Belge Logo'da olabilir: düzeltip yeniden girmek ikinci belge açar.
+  if (hata.startsWith(SONUCU_BILINMIYOR)) return 'belirsiz';
+  return GITMEYEN_KALIPLARI.find(([kalip]) => kalip.test(hata))?.[1] ?? 'diger';
+}
+
 export function durduNeYapmali(neden: string | null): string {
   const bulunan = neden === null ? undefined : DURDU_ADIMLARI.find(([kalip]) => kalip.test(neden));
   if (bulunan === undefined && gonderilmediMi(neden)) return 'Gönderilmedi (Logo\'ya sorulmadı). Nedeni düzeltin, sonra "Yeniden gönder".';

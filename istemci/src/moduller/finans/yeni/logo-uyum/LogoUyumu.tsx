@@ -7,6 +7,7 @@ import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { BekleyenAlislar } from './BekleyenAlislar.tsx';
+import { GitmeyenSeridi } from './GitmeyenSeridi.tsx';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { tarihMetni, tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import {
@@ -101,6 +102,10 @@ function Satir({ satir, acik, degistir, kimlik }: { satir: FaturaEslesmeSatiri; 
 }
 
 export function LogoUyumu(ozellik: EkranOzellikleri) {
+  return <><GitmeyenSeridi /><Karsilastirma {...ozellik} /></>;
+}
+
+function Karsilastirma(ozellik: EkranOzellikleri) {
   const yetki = useYetki();
   const onek = useId();
   const [gun, gunYaz] = useState('90');
