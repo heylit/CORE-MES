@@ -329,7 +329,7 @@ export function MerkezIstasyonlari({ v, y, yazabilir, merkezYazabilir, sablonYaz
       {!merkezSekmesi && <TopluCubuk sayi={seciliKayitlar.length} temizle={() => { seciliYaz(new Set()); t.temizle(); }} ret={t.ret?.ileti ?? null}>
         <AranabilirSecim etiket="Seçilenleri iş merkezine taşı" tur="merkez" deger="" yerTutucu="İş merkezine taşı" secenekler={merkezSecenekleri} disabled={t.mesgul}
           sec={(d) => { if (d !== '') toplu('/istasyonlar/toplu-tasi', { isMerkeziId: Number(d) }); }} />
-        <Dugme disabled={t.mesgul || kapatma.bakiliyor} onClick={() => kapatma.iste(seciliKayitlar.filter((i) => i.aktif), () => { kapananiGoster(seciliKayitlar.map((i) => i.id)); toplu('/istasyonlar/toplu-aktiflik', { aktif: false }); })}>Pasife al</Dugme>
+        <Dugme disabled={t.mesgul || kapatma.bakiliyor || !seciliKayitlar.some((i) => i.aktif)} onClick={() => kapatma.iste(seciliKayitlar.filter((i) => i.aktif), () => { kapananiGoster(seciliKayitlar.map((i) => i.id)); toplu('/istasyonlar/toplu-aktiflik', { aktif: false }); })}>Pasife al</Dugme>
         <Dugme disabled={t.mesgul} onClick={() => toplu('/istasyonlar/toplu-aktiflik', { aktif: true })}>Aktif yap</Dugme>
       </TopluCubuk>}
       <details className="tc-ist-nasil">
