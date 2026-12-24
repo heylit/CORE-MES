@@ -23,7 +23,7 @@ export function GenelBakis() {
   const ds = dokumanIstatistigi(kb);
   const dm = kapananlar(kb);
   const na = siradakiDenetim(d.profil, d.program);
-  const adimlar = useMemo(() => siradakiAdimlar(kb, d.cihazlar, r), [kb, d.cihazlar, r]);
+  const adimlar = useMemo(() => siradakiAdimlar(kb, r), [kb, r]);
   const plan = useMemo(() => haftalariKur(kb), [kb]);
   const buHafta = plan?.weeks.find((x) => x.cur);
   const hizliTur = useHizliTur();

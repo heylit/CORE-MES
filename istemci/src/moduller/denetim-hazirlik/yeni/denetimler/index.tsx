@@ -123,12 +123,12 @@ function DenetimAyrintisi({ id, geri, liste }: { id: number; geri: () => void; l
       : <DurumKutusu durum="yukleniyor" />;
   }
   const d = sorgu.data;
-  const yazar = yetki.yazabilir && d.yazmaEngeli === null;
+  const yazar = yetki.denetimYazabilir && d.yazmaEngeli === null;
   const acik = d.durum === 'planli' || d.durum === 'suruyor';
   const rozet = denetimRozeti(d, liste.bugun);
   const kaydedildi = (ileti: string) => (x: IcDenetimCevabi) => { yazildi(x); pencereYaz(null); bildir('tamam', ileti); };
   // Süren denetimin denetçisini ve iptalini denetlenen bölümün kişisi değiştiremez.
-  const islemler = (yazar || (d.durum === 'planli' && yetki.yazabilir)) && acik && (
+  const islemler = (yazar || (d.durum === 'planli' && yetki.denetimYazabilir)) && acik && (
     <div className="tc-dhv-dugmeler">
       {d.durum === 'planli' && yazar && <Dugme tur="birincil" simge="play" yukleniyor={baslat.isPending} onClick={() => { baslat.mutate(d.surum); }}>Başlat</Dugme>}
       <Dugme simge="edit" onClick={() => { pencereYaz('duzenle'); }}>{d.durum === 'planli' ? 'Planı düzenle' : 'Denetçiyi değiştir'}</Dugme>
@@ -147,7 +147,7 @@ function DenetimAyrintisi({ id, geri, liste }: { id: number; geri: () => void; l
               ...(d.bitis && d.bitiren ? [`Bitiren: ${d.bitiren.ad}, ${gunMetni(d.bitis)}`] : [])].join(' · ')}
           </p>
           {d.iptal && <Bant ton="uyari">{`${d.iptal.kisi.ad} ${gunMetni(d.iptal.zaman)} tarihinde iptal etti: ${d.iptal.neden}`}</Bant>}
-          {acik && yetki.yazabilir && d.yazmaEngeli !== null && <Bant ton="bilgi">{d.yazmaEngeli}</Bant>}
+          {acik && yetki.denetimYazabilir && d.yazmaEngeli !== null && <Bant ton="bilgi">{d.yazmaEngeli}</Bant>}
           {d.durum === 'planli' && islemler}
         </div>
       </Kart>
@@ -176,7 +176,7 @@ function Satir({ d, bugun, ac, baslat }: { d: IcDenetimSatiri; bugun: string; ac
 }
 
 export function IcDenetimler() {
-  const { yetki } = useDenetim();
+  const { yetki, profil, git } = useDenetim();
   const { data: ben } = useOturum();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -202,15 +202,21 @@ export function IcDenetimler() {
   // Kişi kendi bölümünü yürütemez; satırda başlatma düğmesi çıkmaz, ayrıntıda nedeni yazar.
   const kendiBolumum = liste.denetciler.find((k) => k.id === ben?.id)?.departmanNo ?? null;
   const { siradaki, kapanan } = ayir(liste.denetimler);
+  const eskiYarim = profil.ic.runs.filter((r) => !r.done).length;
   return (
     <div className="tc-dhv">
-      <Kart baslik="Sıradaki denetimler" sag={yetki.yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz(true); }}>Denetim planla</Dugme>}>
+      {eskiYarim > 0 && (
+        <Bant ton="uyari" eylem={<Dugme simge="layers" onClick={() => { git('icd'); }}>Eski kaydı aç</Dugme>}>
+          {`Eski kayıtta bitmemiş ${String(eskiYarim)} iç denetim var; orada artık sürdürülemez. Gerekiyorsa buradan yeniden planlayın.`}
+        </Bant>
+      )}
+      <Kart baslik="Sıradaki denetimler" sag={yetki.denetimYazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz(true); }}>Denetim planla</Dugme>}>
         {siradaki.length === 0 ? <p>Planlı ya da süren denetim yok.</p> : (
           <ul className="tc-dhv-liste" aria-label="Sıradaki denetimler">
             {siradaki.map((d) => (
               <Satir
                 key={d.id} d={d} bugun={liste.bugun} ac={() => { ac(d.id); }}
-                baslat={yetki.yazabilir && d.departman.no !== kendiBolumum ? () => { if (d.durum === 'planli') baslat.mutate(d); else ac(d.id); } : null}
+                baslat={yetki.denetimYazabilir && d.departman.no !== kendiBolumum ? () => { if (d.durum === 'planli') baslat.mutate(d); else ac(d.id); } : null}
               />
             ))}
           </ul>

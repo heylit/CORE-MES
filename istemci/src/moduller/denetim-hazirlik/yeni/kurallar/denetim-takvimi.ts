@@ -77,7 +77,7 @@ export function sonrakiDenetimOnerisi(a: Denetim): DenetimOnerisi {
   if (a.prog === 'eydep') {
     if (T === TYPES_EY[0]) return { type: TYPES_EY[1] ?? '', date: ayEkle(taban, 3), why: 'Ön değerlendirmeden sonra gelişim için yaklaşık 3 ay bırakıldı' };
     if (a.res.score !== '' && a.res.score < 50) return { type: TYPES_EY[1] ?? '', date: ayEkle(taban, 12), why: 'Olumsuz sonuçta değerlendirmeden 1 yıl geçmeden yeniden başvurulamaz' };
-    return { type: TYPES_EY[2] ?? '', date: ayEkle(taban, 33), why: 'Sertifika süresini kamuya açık bir kaynakta doğrulayamadım; 3 yıl varsayılıp süre dolmadan planlandı. Tarihi sertifikanızdaki geçerlilik tarihine göre düzeltin' };
+    return { type: TYPES_EY[2] ?? '', date: ayEkle(taban, 33), why: 'Sertifika süresi 3 yıl varsayıldı; tarihi sertifikanızdaki geçerlilik tarihine göre düzeltin' };
   }
   const ty = PROGRAMLAR[a.prog].types;
   if (/^Aşama 1/.test(T)) return { type: ty[1] ?? '', date: gunEkle(taban, 42), why: "Aşama 2 genellikle Aşama 1'den birkaç hafta sonra yapılır" };

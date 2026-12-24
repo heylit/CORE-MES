@@ -208,8 +208,8 @@ export interface Depo {
 }
 
 export type GorunumKodu =
-  | 'eksik' | 'home' | 'dash' | 'rehber' | 'sim' | 'kontrol' | 'hazirlik' | 'sorular' | 'rapor'
-  | 'icy' | 'soru' | 'kys' | 'icd' | 'kalib' | 'takvim' | 'perf' | 'profil';
+  | 'eksik' | 'belge' | 'dash' | 'rehber' | 'sim' | 'kontrol' | 'hazirlik' | 'sorular' | 'rapor'
+  | 'icy' | 'soru' | 'kys' | 'icd' | 'takvim' | 'perf' | 'profil';
 
 // Ekran durumu kişinin tarayıcısında kalır, ortak kayda yazılmaz (204 a). Açılışta kayıttaki son değerden başlar.
 export interface ProgramEkrani {
@@ -231,7 +231,6 @@ export interface ProgramEkrani {
 export interface EkranDurumu {
   program: ProgramKodu;
   ux: 'rehber' | 'uzman';
-  onbHide: boolean;
   pw: Record<ProgramKodu, ProgramEkrani>;
   // dok: başka bölümden açılması istenen doküman (KYS açınca okur ve boşaltır).
   kys: { tab: KysSekmesi; sv: string; fl: string; tp: string; filter: string; dok?: string };

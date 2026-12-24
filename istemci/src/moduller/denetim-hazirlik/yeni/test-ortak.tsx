@@ -67,7 +67,7 @@ export function sahteSunucu(s: SahteSunucuSecenegi = {}): SahteSunucu {
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol === '/kurum') return json(200, { ad: null });
     if (yontem === 'GET' && yol === '/denetim-hazirlik/ben') {
-      return json(200, { kisi: { id: kullanici.id, ad: kullanici.ad }, yazabilir: s.yazabilir ?? true, yonetici: s.yonetici ?? true, kurulumGerekli: false } satisfies BenCevabi);
+      return json(200, { kisi: { id: kullanici.id, ad: kullanici.ad }, yazabilir: s.yazabilir ?? true, yonetici: s.yonetici ?? true, denetimYazabilir: s.yazabilir ?? true, kurulumGerekli: false } satisfies BenCevabi);
     }
     if (yontem === 'GET' && yol.startsWith('/denetim-hazirlik/belge?')) {
       s.okumadan?.();
@@ -110,12 +110,12 @@ const sarmala = (cocuk: ReactNode, adres: string) => {
 };
 
 // Bütün ekranı adresle açar (yetki, yükleme, kabuk).
-export function ekraniAc(adres = '/denetim-hazirlik/yeni/bugun') {
+export function ekraniAc(adres = '/denetim-hazirlik/yeni/eksikler') {
   return render(sarmala(null, adres));
 }
 
 // Parçayı bağlamla açar: sahte sunucudan yükler, `gorunum` kabuksuz verilir. Önce sahteSunucu() kurulmalıdır.
-export async function baglamlaAc(cocuk: ReactNode, gorunum: GorunumKodu = 'home') {
+export async function baglamlaAc(cocuk: ReactNode, gorunum: GorunumKodu = 'eksik') {
   const yukleme = await yukle();
   return render(sarmala(<DenetimSaglayici yukleme={yukleme} gorunum={gorunum}>{cocuk}</DenetimSaglayici>, '/denetim-hazirlik/yeni'));
 }
