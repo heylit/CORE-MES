@@ -1,6 +1,13 @@
 .tc-denetim { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .tc-denetim-suzgec { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); }
 .tc-denetim-suzgec > * { flex: 1 1 auto; min-width: 0; }
+.tc-denetim-suzgec-ac, .tc-denetim-suzulen { display: none; }
+@media (max-width: 599px) {
+  .tc-denetim-suzgec-ac { display: inline-flex; }
+  .tc-denetim-suzgec-kapali { display: none; }
+  .tc-denetim-suzulen { display: block; flex-basis: 100%; margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+}
+.tc-denetim-bag { color: var(--done); text-decoration: underline; }
 .tc-denetim-ayrinti { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 .tc-denetim-ozet { display: grid; grid-template-columns: max-content 1fr; gap: var(--b-2) var(--b-4); margin: 0; }
 .tc-denetim-ozet dt { color: var(--muted); }
