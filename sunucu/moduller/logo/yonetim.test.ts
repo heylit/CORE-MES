@@ -35,8 +35,7 @@ describe('Logo yönetimi: sıklık kapısı, akış günlüğü ve sayfa uçlar�
   let yonetici = '';
   let depocu = '';
   let izleyici = '';
-  // Yönetim ucu son 30 günün günlüğünü gerçek saate göre süzer; her test bir gün ilerler, bu yüzden başlangıç 25 gün öncesidir (sabit tarih bir gün pencereden çıkar).
-  let simdi = Date.parse(`${new Date(Date.now() - 25 * 86_400_000).toISOString().slice(0, 10)}T08:00:00Z`);
+  let simdi = Date.parse('2026-11-19T08:00:00Z');
   let bellek: SurecBellegi = yeniSurecBellegi();
 
   const o = (): TestVeritabani => {
