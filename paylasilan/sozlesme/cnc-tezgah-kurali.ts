@@ -11,8 +11,8 @@ export const tezgahKimligi = (t: { makineId: number; kod: string }): string => G
 export interface TezgahUyumu { engel: string | null; uyari: string | null }
 export function tezgahUyumu(tezgah: { ad: string; istasyonId: number | null }, istasyon: { id: number; ad: string }): TezgahUyumu {
   if (tezgah.istasyonId === null) {
-    return { engel: null, uyari: `${tezgah.ad} tezgâhının istasyonu tanımlı değil; iş emrinin istasyonuyla (${istasyon.ad}) karşılaştırılamadı.` };
+    return { engel: null, uyari: `${tezgah.ad}: istasyonu tanımlı değil, iş emriyle (${istasyon.ad}) karşılaştırılamadı.` };
   }
   if (tezgah.istasyonId === istasyon.id) return { engel: null, uyari: null };
-  return { engel: `${tezgah.ad} iş emrinin istasyonunda (${istasyon.ad}) değil. Tezgâhı değiştirin ya da iş emrinin istasyonunu düzeltin.`, uyari: null };
+  return { engel: `${tezgah.ad} iş emrinin istasyonunda (${istasyon.ad}) değil; tezgâhı değiştirin.`, uyari: null };
 }

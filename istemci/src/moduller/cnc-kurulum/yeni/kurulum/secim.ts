@@ -23,8 +23,8 @@ export function emirAdaylari(liste: readonly EmirSecenegi[], metin: string): Emi
 // Seçili emrin "kurulum tamam" kaydı hazırlık okumasıyla gelir.
 export const S = {
   kurulum: null as KurulumDurumu | null,
-  // İş emrinin o anki istasyonu; okunana kadar null (karşılaştırma yapılmaz, sunucu yine denetler).
-  istasyon: null as HazirlikCevabi['istasyon'],
+  // İş emrinin o anki istasyonu; okunana kadar tanımsız (karşılaştırma yapılmaz, sunucu yine denetler), null: istasyonu yok.
+  istasyon: undefined as HazirlikCevabi['istasyon'] | undefined,
   isaretleyebilir: false,
 };
 
@@ -34,10 +34,11 @@ export function hazirlikKaydiGeldi(c: Pick<HazirlikCevabi, 'kurulum' | 'istasyon
 // Ekrandaki tezgâh iş emrinin istasyonunda mı; sunucu "Kurulum tamam"da aynı kuralla karar verir.
 export function tezgahDurumu(): TezgahUyumu {
   const ist = S.istasyon;
-  if (ist === null || seciliEmir() === null) return { engel: null, uyari: null };
-  const m = machine(), u = tezgahUyumu({ ad: m.name, istasyonId: typeof m.istasyonId === 'number' ? m.istasyonId : null }, ist);
+  if (ist === undefined || seciliEmir() === null) return { engel: null, uyari: null };
+  if (ist === null) return { engel: 'İş emri kapalı ya da şu an bir istasyonda değil; kurulum tamamlanamaz.', uyari: null };
+  const m = machine(), u = tezgahUyumu({ ad: m.no || m.name, istasyonId: typeof m.istasyonId === 'number' ? m.istasyonId : null }, ist);
   if (u.engel === null || allMachines().some((x) => x.istasyonId === ist.id)) return u;
-  return { engel: `${ist.ad} istasyonunda ayarı tamamlanmış tezgâh yok. Tezgâh ayarını Tanımlar'dan girin ya da iş emrinin istasyonunu düzeltin.`, uyari: null };
+  return { engel: `${ist.ad} istasyonunda hazır tezgâh yok; ayarını Tanımlar'dan girin.`, uyari: null };
 }
 
 export function isaretler(): Record<string, unknown> { return secimIsaretleri(); }

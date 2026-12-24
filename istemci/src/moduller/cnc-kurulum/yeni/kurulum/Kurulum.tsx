@@ -132,7 +132,14 @@ function Ayrinti({ def, opt }: { def: CarkAdimi; opt: Kalem }) {
 function KurulumKarti({ meta }: { meta: boolean }) {
   const m = machine(), mat = material(), arr = tools(), a = isaretler(), secili = (k: string) => (a[k] === true ? ' tc-ck-secildi' : '');
   const takip = useRef(true), aktif = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { if (takip.current) aktif.current?.scrollIntoView?.({ block: 'nearest' }); });
+  // Yalnız panelin kendi listesi kayar: scrollIntoView, dar ekranda alta itilmiş çekmecedeki satırı göstermek için taşması gizli
+  // ekranı da kaydırır ve iş emri satırı dokunmatikte geri dönülmez biçimde ekrandan çıkar.
+  useEffect(() => {
+    const el = aktif.current, liste = el?.closest('.tc-ck-yan-kaydir');
+    if (!takip.current || !el || !liste) return;
+    const s = el.getBoundingClientRect(), l = liste.getBoundingClientRect();
+    if (s.top < l.top) liste.scrollTop -= l.top - s.top; else if (s.bottom > l.bottom) liste.scrollTop += s.bottom - l.bottom;
+  });
   const git = (i: number) => { takip.current = false; goRow(i); setTimeout(() => { takip.current = true; }, 400); };
   const loaded = arr.filter((id) => id !== 'empty').length, gi = GENEL_ADIM + arr.length;
   return (

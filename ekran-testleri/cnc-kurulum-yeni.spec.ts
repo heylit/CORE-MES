@@ -143,6 +143,34 @@ test.describe('P1 Kurulum ve Hazırlık', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
+  // 4957: panelin seçili satırı göstermesi ekranı kaydırmaz; iş emri, düğme ve uyarı açılışta birlikte görünür.
+  kayitYazan('Kurulum: iş emri satırı ve tezgâh uyarısı 360, 768 ve 1280 genişlikte ekranda kalır', async ({ page, ac }) => {
+    await page.route('**/api/cnc-kurulum/hazirlik', async (r) => {
+      const c = await r.fetch();
+      await r.fulfill({ response: c, json: { ...await c.json() as object, istasyon: { id: 987_654, ad: 'ORN-CNC-05' } } });
+    });
+    await ac('/cnc-kurulum/yeni/kurulum');
+    const alan = page.getByRole('combobox', { name: /Üretim emri/ });
+    const secenek = page.locator('#tc-ck-emirler option');
+    await expect(secenek.first()).toBeAttached();
+    if (await alan.inputValue() === '') {
+      const acildi = page.waitForResponse((r) => r.url().endsWith('/cnc-kurulum/emir-sec') && r.ok());
+      await alan.fill(await secenek.first().evaluate((o) => (o as HTMLOptionElement).value));
+      await acildi;
+    }
+    for (const genislik of [360, 768, 1280]) {
+      await page.setViewportSize({ width: genislik, height: 800 });
+      await page.reload();
+      await expect(page.locator('.tc-ck-yan-kaydir [aria-current="step"]')).toBeAttached();
+      await bekle(500);
+      await expect(alan).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.tc-ck-tamam')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.tc-ck-emir-uyari')).toContainText('ORN-CNC-05');
+      await expect(page.locator('.tc-ck-emir-uyari')).toBeInViewport({ ratio: 1 });
+      expect(await page.locator('.tc-ck-kurulum').evaluate((e) => e.scrollTop)).toBe(0);
+    }
+  });
+
   for (const genislik of [360, 768, 1280]) {
     test(`Kurulum ve Hazırlık ${String(genislik)} genişlikte taşmaz, panel erişilir`, async ({ page, ac }) => {
       await page.setViewportSize({ width: genislik, height: 800 });
