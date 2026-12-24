@@ -4,6 +4,7 @@ import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { FormTuru, KarsilamaYolu, SiparisDurumu, TeklifArsivNedeni, TeklifDurumu, TeklifFormuMetni, TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BaslikDurumu, NoGoNedeni, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import type { OnayNedenleri } from './teklif-onay-kurallari.ts';
 import type { RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
@@ -789,6 +790,15 @@ export interface TeklifSurumSatiri {
   onaylayan_id: number | null;
   onay_ani: string | null;
   kalem_kumesi: number;
+  // 4935: iskontodan başka onay nedenleri; satırı olmayan sürümde neden_var yanlış, ötekiler null.
+  neden_var: boolean;
+  indirim: string | null;
+  neden_tutari: string | null;
+  sinir: string | null;
+  sinir_para_birimi: string | null;
+  kur: string | null;
+  sinir_kuru: string | null;
+  kur_gunu: string | null;
 }
 
 export function teklifSurumleri(db: Db, teklifId: number): Promise<TeklifSurumSatiri[]> {
@@ -796,8 +806,10 @@ export function teklifSurumleri(db: Db, teklifId: number): Promise<TeklifSurumSa
     `SELECT v.id, v.surum_no, v.kalem_kumesi, v.iskonto_orani, v.teslim_gun, v.termin_tarihi, v.odeme_kosulu, v.gecerlilik, v.aciklama, ${zamanMetni('v.olusturma')} AS olusturma,
             o.onaylayan_id, ${zamanMetni('o.an')} AS onay_ani, t.toplam, v.kdv_orani,
             round(t.toplam * v.kdv_orani / 100, 2)::numeric(20,2) AS kdv_tutari,
-            (t.toplam + round(t.toplam * v.kdv_orani / 100, 2))::numeric(20,2) AS genel_toplam
+            (t.toplam + round(t.toplam * v.kdv_orani / 100, 2))::numeric(20,2) AS genel_toplam,
+            n.surum_id IS NOT NULL AS neden_var, n.indirim, n.tutar AS neden_tutari, n.sinir, n.sinir_para_birimi, n.kur, n.sinir_kuru, n.kur_gunu::text AS kur_gunu
        FROM siparisler_teklif_surumu v LEFT JOIN siparisler_teklif_iskonto_onayi o ON o.surum_id = v.id
+       LEFT JOIN siparisler_teklif_onay_nedeni n ON n.surum_id = v.id
       CROSS JOIN LATERAL (SELECT coalesce(sum(round(round(f.birim_fiyat * (100 - v.iskonto_orani) / 100, 4) * r.miktar, 2)), 0)::numeric(20,2) AS toplam
                FROM siparisler_teklif_fiyati f JOIN siparisler_teklif_satiri r ON r.id = f.satir_id WHERE f.surum_id = v.id) t
       WHERE v.teklif_id = $1 ORDER BY v.surum_no`, [teklifId],
@@ -863,11 +875,21 @@ export async function surumEkle(
   return { id: satir.id, surumNo: satir.surum_no };
 }
 
-// Son sürümün iskontosu eşiği aşıyor ve onaysızsa iskonto onayı bekler (291 a).
-export async function sonSurumIskontosu(db: Db, teklifId: number): Promise<{ iskonto_orani: string; onayli: boolean } | null> {
-  return db.tek<{ iskonto_orani: string; onayli: boolean }>(
-    `SELECT v.iskonto_orani, o.surum_id IS NOT NULL AS onayli
+export async function onayNedeniEkle(db: Db, surumId: number, n: OnayNedenleri): Promise<void> {
+  const t = n.tutar;
+  await db.sorgu(
+    `INSERT INTO siparisler_teklif_onay_nedeni (surum_id, indirim, tutar, sinir, sinir_para_birimi, kur, sinir_kuru, kur_gunu) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [surumId, n.indirim, t?.tutar ?? null, t?.sinir ?? null, t?.paraBirimi ?? null, t?.kur ?? null, t?.sinirKuru ?? null, t?.kurGunu ?? null],
+  );
+}
+
+// Son sürüm onay ister (iskonto, indirim ya da tutar) ve onaysızsa onay bekler (291 a, 4935).
+export interface SonSurumOnayi { iskonto_orani: string; onayli: boolean; neden_var: boolean }
+export async function sonSurumOnayi(db: Db, teklifId: number): Promise<SonSurumOnayi | null> {
+  return db.tek<SonSurumOnayi>(
+    `SELECT v.iskonto_orani, o.surum_id IS NOT NULL AS onayli, n.surum_id IS NOT NULL AS neden_var
        FROM siparisler_teklif_surumu v LEFT JOIN siparisler_teklif_iskonto_onayi o ON o.surum_id = v.id
+       LEFT JOIN siparisler_teklif_onay_nedeni n ON n.surum_id = v.id
       WHERE v.teklif_id = $1 ORDER BY v.surum_no DESC LIMIT 1`, [teklifId],
   );
 }
@@ -1037,6 +1059,11 @@ export async function yerTutaniKaldir(db: Db, teklifId: number): Promise<void> {
     `UPDATE siparisler_teklif_plan_taslagi SET durum = CASE WHEN gecerlilik < current_date THEN 'suresi-doldu' ELSE 'kalkti' END
       WHERE teklif_id = $1 AND ${YER_TUTAR}`, [teklifId],
   );
+}
+
+// Teklifin herhangi bir sürümü termin onayına düştü mü; onayın hangi sürümün olduğu yeni sürümle taşındığı için sürüm başına bilinmez.
+export async function terminOnayaDustuMu(db: Db, teklifId: number): Promise<boolean> {
+  return (await db.tek("SELECT 1 FROM siparisler_teklif_plan_taslagi WHERE teklif_id = $1 AND tur = 'satis' AND onay_gerekli LIMIT 1", [teklifId])) !== null;
 }
 
 // Yer değişmeden yeni sürüme taşınır: geçerlilik ve kâr yeni sürümündür.

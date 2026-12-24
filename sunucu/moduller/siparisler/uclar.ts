@@ -5,7 +5,7 @@ import {
   adetDenemesiCevabi, adetDenemesiSorgusu, atolyeTaslaklariCevabi, denemeTaslagiGovdesi, idParametresi, kapatGovdesi, planTaslaklariCevabi, terminDenemesiCevabi, terminDenemesiSorgusu, terminOnayGovdesi, iskontoOnayGovdesi, malzemeSecenekSorgusu, malzemeSecenekleriCevabi, birimSecenekleriCevabi, iptalGovdesi, siparisArsivGovdesi, kartBaglaGovdesi, teklifProjeGovdesi, teklifProjeSecenekleriCevabi, teklifProjeSecenekleriSorgusu, onayGeriAlGovdesi, onayGovdesi, siparisAyrintiSemasi, siparisDonusumCevabi, siparisDonusumGovdesi, teklifSiparisUygulaGovdesi,
   siparisEkleGovdesi, siparisGuncelleGovdesi, siparisListesiCevabi, siparisRevizyonGovdesi, siparisRevizyonlariCevabi, siparisListesiSorgusu, siparisOzetiCevabi, teklifAyrintiCevabi, terminDagilimiCevabi, teklifEkleGovdesi,
   teklifGuncelleGovdesi, teklifKabulGovdesi, teklifListesiCevabi, teklifListesiSorgusu, teklifNotGovdesi, teklifSatirParametresi,
-  teklifDuzenleGovdesi, teklifSurumuGovdesi, teklifArsivGovdesi, teklifSilGovdesi, teklifSilmeCevabi, teklifFormuCevabi, teklifFormuKurumKaydetGovdesi, teklifFormuMetniGovdesi, siparisFormuMetniCevabi, teklifFormuSorgusu, teklifFormuVerisiCevabi, teklifFormuSablonKaydetGovdesi,
+  teklifDuzenleGovdesi, teklifSurumuGovdesi, teklifArsivGovdesi, teklifOnaySiniriCevabi, teklifSilGovdesi, teklifSilmeCevabi, teklifFormuCevabi, teklifFormuKurumKaydetGovdesi, teklifFormuMetniGovdesi, siparisFormuMetniCevabi, teklifFormuSorgusu, teklifFormuVerisiCevabi, teklifFormuSablonKaydetGovdesi,
   teklifFormuSablonKopyalaGovdesi, teklifFormuVarsayilanGovdesi,
   topluSiparisDenetleCevabi, topluSiparisDenetleGovdesi, topluSiparisYukleCevabi, topluSiparisYukleGovdesi,
   siparisBirimleriCevabi, siparisBirimiEkleGovdesi, siparisBirimiGuncelleGovdesi,
@@ -649,7 +649,15 @@ export const uclar = [
     cevap: teklifAyrintiCevabi,
     isle: ({ db, kullanici, parametre, govde }) => teklifCevabi(kullanici)(teklif.teklifArsivdenCikar(db, kullanici, parametre.id, govde)),
   }),
-  // 291 a: eşiği aşan iskontoyu yalnız müdür onaylar; yazma işlemi tek başına yetmez.
+  // 4935: sürüm verirken hangi tutarın onaya gideceği yazılır; tutar sınırı fiyat bilgisidir.
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/teklif-onay-siniri',
+    yetki: 'siparisler.fiyat-oku',
+    cevap: teklifOnaySiniriCevabi,
+    isle: ({ db }) => teklif.teklifOnaySiniri(db),
+  }),
+  // 291 a: iskontosu, fiyat indirimi ya da tutarı yüzünden bekleyen sürümü yalnız müdür onaylar; yazma işlemi tek başına yetmez.
   uc({
     yontem: 'POST',
     yol: '/siparisler/teklifler/:id/iskonto-onayla',

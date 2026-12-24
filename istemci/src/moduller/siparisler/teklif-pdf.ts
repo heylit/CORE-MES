@@ -184,6 +184,7 @@ export function teklifKagidi({ dil, icerik, kurum, veri, logo }: TeklifPdfGirdis
     logo: logoVerisi(logo),
     kunye,
     giris: [
+      ...(veri.onayBekler === true ? kutular([{ baslik: z.onayBekler, ogeler: [{ tur: 'ad', metin: z.onaysizVerilmez }] }]) : []),
       // Referans formda müşteri / teklifi veren satırı adres için bir satır boş yer bırakır.
       ...kutular([...musteriKutusu, ...veren].map((k) => ({ ...k, enAz: 20 }))),
       ...kutular([

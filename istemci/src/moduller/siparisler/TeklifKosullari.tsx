@@ -1,9 +1,14 @@
+import { useQuery } from '@tanstack/react-query';
+import type { TeklifOnaySiniriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { TEKLIF_GEREKCESI_EN_COK, TEKLIF_GEREKCESI_GEREKIR, teklifUyarilari } from '#paylasilan/teklif-uyarisi.ts';
 import { CokSatir, Girdi, Secim } from '../../ortak/arayuz/index.ts';
+import { api } from '../../ortak/veri/api.ts';
 import type { AlanHatalari, FormDurumu } from '../../ortak/veri/form.ts';
-import { BELIRSIZ_SAYI, ISKONTO_ONAY_ESIGI, belirsizSayi, bosYap, kdvSecimleri, sayiGirdisi, tarihMetni } from './gorunum.ts';
+import { anahtarlar } from './anahtarlar.ts';
+import { BELIRSIZ_SAYI, belirsizSayi, bosYap, kdvSecimleri, sayiGirdisi, tarihMetni } from './gorunum.ts';
 import { odemeHatasi, odemeMetni, type OdemeListeleri, type OdemeSecimi } from './odeme-kosulu.ts';
 import { OdemeSecici } from './OdemeSecici.tsx';
+import { onayKuraliMetni } from './surum-kosullari.ts';
 import { bugun, teslimGunu, terminGunu } from './teslim-suresi.ts';
 
 // Teklif sürümünün koşulları: yeni teklifin tek formu ve var olan teklifin sürüm formu aynı alanları aynı kuralla kullanır.
@@ -72,6 +77,7 @@ interface Ozellikler<D extends KosulDegerleri> {
 export function KosulAlanlari<D extends KosulDegerleri>({ form, kdvOranlari, istenenTarih, fiyatlar, odemeListeleri }: Ozellikler<D>) {
   const d = form.degerler;
   const uyarilar = kosulUyarilari(d, fiyatlar);
+  const sinir = useQuery({ queryKey: anahtarlar.teklifOnaySiniri, queryFn: () => api.get<TeklifOnaySiniriCevabi>('/siparisler/teklif-onay-siniri') });
   const yaz = (yama: Partial<KosulDegerleri>) => form.degistir(yama as Partial<D>);
   const alan = (ad: MetinKosulu) => ({
     name: ad, value: d[ad], hata: form.hata(ad),
@@ -79,7 +85,7 @@ export function KosulAlanlari<D extends KosulDegerleri>({ form, kdvOranlari, ist
   });
   return (
     <>
-      <Girdi etiket="İskonto (%)" inputMode="decimal" autoComplete="off" ipucu={`%${ISKONTO_ONAY_ESIGI} üstü müdür onayından sonra gider.`} {...alan('iskontoOrani')} />
+      <Girdi etiket="İskonto (%)" inputMode="decimal" autoComplete="off" {...alan('iskontoOrani')} />
       {kdvOranlari.length > 0
         ? <Secim etiket="KDV oranı" required bosSecenek="Seçin" secenekler={kdvSecimleri(kdvOranlari, d.kdvOrani)} {...alan('kdvOrani')} />
         : <Girdi etiket="KDV oranı (%)" required inputMode="decimal" autoComplete="off" {...alan('kdvOrani')} />}
@@ -104,6 +110,7 @@ export function KosulAlanlari<D extends KosulDegerleri>({ form, kdvOranlari, ist
       <div className="tc-sp-kosul-not">
         <CokSatir etiket="Müşteriye not" rows={1} placeholder="Fiyata kaplama dahildir, nakliye alıcıya aittir vb." {...alan('musteriNotu')} />
       </div>
+      <p className="tc-sp-kosul-onay tc-sp-ipucu">{onayKuraliMetni(sinir.data)}</p>
       {/* Sunucu günü ekranınkinden ilerideyse uyarı yalnız cevapta gelir; alan o zaman da açılır. */}
       {(uyarilar.length > 0 || form.hata('gerekce') !== undefined) && (
         <div className="tc-sp-kosul-not tc-sp-yigin">

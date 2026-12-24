@@ -549,6 +549,15 @@ export const teklifSurumuSemasi = z.object({
   // 291 a: eşiği aşan iskontoyu onaylayan ve anı; onay gerekmeyen ya da bekleyen sürümde null.
   iskontoOnaylayan: z.string().nullable(),
   iskontoOnayAni: zamanSemasi.nullable(),
+  // 4935 (SIP-5 a): sürüm onay istiyor mu ve iskontodan başka nedeni. Tutar iskonto öncesi, KDV hariç toplamdır. Para birimleri farklıysa kur teklifin,
+  // sinirKuru sınırın TL kurudur; null ise kayıtlı kur yoktur, kurEski ise tutar sınırı aşmaz ama kur eskidir. Fiyat görmeyene yalnız `gerekir` gider.
+  onay: z.object({
+    gerekir: z.boolean(), indirim: ondalikMetinSemasi.nullable(),
+    tutar: z.object({
+      tutar: ondalikMetinSemasi, sinir: ondalikMetinSemasi, paraBirimi: z.string(), kur: ondalikMetinSemasi.nullable(), sinirKuru: ondalikMetinSemasi.nullable(),
+      kurGunu: tarihSemasi.nullable(), kurEski: z.boolean(),
+    }).nullable(),
+  }),
 });
 
 export const teklifSemasi = z.object({
@@ -618,6 +627,9 @@ export const teklifSurumuCevapSemasi = teklifSurumuSemasi.extend({
   toplam: fiyat,
 });
 export const teklifAyrintiCevabi = teklifAyrintiSemasi.extend({ surumler: z.array(teklifSurumuCevapSemasi) });
+// 4935: sürüm verirken gösterilen tutar sınırı; girilmemişse tutar null.
+export const teklifOnaySiniriCevabi = z.object({ tutar: ondalikMetinSemasi.nullable(), paraBirimi: z.string() });
+export type TeklifOnaySiniriCevabi = z.output<typeof teklifOnaySiniriCevabi>;
 export const siparisDonusumCevabi = z.object({ teklif: teklifAyrintiCevabi, siparisId: z.number().int() });
 export type SiparisDonusumCevabi = z.output<typeof siparisDonusumCevabi>;
 export type TeklifSurumuCevabi = z.output<typeof teklifSurumuCevapSemasi>;
