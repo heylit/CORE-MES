@@ -86,6 +86,39 @@ describe('Ölçüm analizi (4877 D4b)', () => {
     expect(await screen.findByText(/Deneme resim · Rev A · Emirlerde girilen/)).toBeTruthy();
   });
 
+  it('resim ya da parça değişince seçili karakteristik kapanır; arşivli ve balonsuz resim seçeneklere girmez', async () => {
+    const s = secenek([resim(5, { revizyon: 'A', eski: true }), resim(3), resim(8, { ad: 'Arşivli', aktif: false }), resim(9, { ad: 'Balonsuz', balonlar: [] })]);
+    s.parcalar!.push({ malzemeNo: 9, kod: 'ORN-09', ad: 'Deneme kapak', aktif: true });
+    s.studyo!.ozetler!.push({ malzemeNo: 9, resim: 1, model: 0, balon: 4, numunePlani: 0, merkezde: 1 });
+    s.studyo!.parcalar![9] = { resimler: [resim(12, { malzemeNo: 9 })], alinmamis: 0, operasyonlar: [], numunePlanlari: [] };
+    kmAc('olcum-analizi', MUAYENECI, {}, s);
+    fireEvent.click(satir(await parcaSec(), '1 · Ø10'));
+    expect(await screen.findByRole('region', { name: 'ORN-07: 1 · Ø10' })).toBeTruthy();
+    const secim = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Resim' });
+    expect(secim.options.length).toBe(2);
+    fireEvent.change(secim, { target: { value: '5' } });
+    await screen.findByText(/Deneme resim · Rev A · Emirlerde girilen/);
+    const eskiTablo = within(await screen.findByRole('table', { name: 'Proses yeterliliği' }));
+    expect(screen.queryByRole('region', { name: /^ORN-07: / })).toBeNull();
+    fireEvent.click(satir(eskiTablo, '1 · Ø10'));
+    expect(await screen.findByRole('region', { name: 'ORN-07: 1 · Ø10' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Parça/ }));
+    fireEvent.click(await within(await screen.findByRole('listbox')).findByText('ORN-09'));
+    await waitFor(() => { expect(screen.queryByRole('combobox', { name: 'Resim' })).toBeNull(); });
+    await screen.findByRole('table', { name: 'Proses yeterliliği' });
+    expect(screen.queryByRole('region', { name: /^ORN-0\d: / })).toBeNull();
+  });
+
+  it('değerlendirme yazısındaki eşik ayardan gelir', async () => {
+    const s = secenek();
+    s.studyo!.yeterlilik!.esikler = { ppkEnAz: 2.75, enAzOlcum: 5 };
+    kmAc('olcum-analizi', MUAYENECI, {}, s);
+    fireEvent.click(satir(await parcaSec(), '1 · Ø10'));
+    const a = within(await screen.findByRole('region', { name: 'ORN-07: 1 · Ø10' }));
+    expect(a.getByText(/2,75/)).toBeTruthy();
+    expect(a.queryByText(/1,33/)).toBeNull();
+  });
+
   it('değer yazılmaz: eski seri salt okunur, yöneticide de ekleme ve silme yok', async () => {
     kmAc('olcum-analizi', YONETICI, ESKI);
     const eski = within(await screen.findByRole('region', { name: 'Eski kayıt' }));
