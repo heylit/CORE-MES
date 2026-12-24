@@ -317,22 +317,23 @@ export interface YemekSatiri {
   duzeltme: number;
   duzeltme_nedeni: string | null;
   sayi: number;
+  aksam_yemegi: number | null;
   bildiren_kisi_id: number;
   bildirim: string;
 }
 
-const YEMEK_SECIM = `SELECT id, tarih, kadro, izinli, fazla_mesai, ziyaretci, duzeltme, duzeltme_nedeni, sayi, bildiren_kisi_id,
+const YEMEK_SECIM = `SELECT id, tarih, kadro, izinli, fazla_mesai, ziyaretci, duzeltme, duzeltme_nedeni, sayi, aksam_yemegi, bildiren_kisi_id,
                             ${zamanMetni('bildirim')} AS bildirim
                        FROM idari_isler_yemek_bildirimi`;
 
 export async function yemekBildirimiEkle(
-  db: Db, v: { tarih: string; kadro: number; izinli: number; fazlaMesai: number; ziyaretci: number; duzeltme: number; neden: string | null; sayi: number },
+  db: Db, v: { tarih: string; kadro: number; izinli: number; fazlaMesai: number; ziyaretci: number; duzeltme: number; neden: string | null; sayi: number; aksamYemegi: number | null },
   kisiId: number,
 ): Promise<number> {
   const satir = await db.tek<{ id: number }>(
-    `INSERT INTO idari_isler_yemek_bildirimi (tarih, kadro, izinli, fazla_mesai, ziyaretci, duzeltme, duzeltme_nedeni, sayi, bildiren_kisi_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [v.tarih, v.kadro, v.izinli, v.fazlaMesai, v.ziyaretci, v.duzeltme, v.neden, v.sayi, kisiId],
+    `INSERT INTO idari_isler_yemek_bildirimi (tarih, kadro, izinli, fazla_mesai, ziyaretci, duzeltme, duzeltme_nedeni, sayi, aksam_yemegi, bildiren_kisi_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [v.tarih, v.kadro, v.izinli, v.fazlaMesai, v.ziyaretci, v.duzeltme, v.neden, v.sayi, v.aksamYemegi, kisiId],
   );
   if (satir === null) throw new Error('Yemek bildirimi yazılamadı');
   return satir.id;

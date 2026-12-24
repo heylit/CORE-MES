@@ -17,7 +17,7 @@ import { bildirimGonder, kararMetni } from '../bildirim/disari.ts';
 import { gununFazlaMesaisi, hesapsizCalisanlar, izinliKisiler, kisilerinDepartmanlari } from '../ik/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { firmaAdlari, firmaAra, firmaVarMi } from '../musteri-tedarikci/disari.ts';
-import { basladigiGunTakvimleri, departmanIsGunleri, kisilerinIsGunleri, vardiyaKadrosu } from '../vardiya/disari.ts';
+import { basladigiGunTakvimleri, calismaTakvimleri, departmanIsGunleri, kisilerinIsGunleri, vardiyaKadrosu } from '../vardiya/disari.ts';
 import {
   DEGER_GECERSIZ, DEMIRBAS_YOK, ZIMMET_BAGLI, ZIMMET_IADE_EDILMIS, ZIMMET_YOK, degerReddi, demirbasNo, elleDurumReddi, iadeReddi, iadeSonrasiDurum,
   zimmetlemeReddi,
@@ -292,7 +292,8 @@ export async function firmaSecenekleri(db: Db, ara: string): Promise<FirmaSecene
 }
 
 // IDR-18: takvimi olan kişi (atama ya da yetkinlik) o gün vardiyası ya da fazla mesaisi başlıyorsa, iş merkezi olmayan ya da iş merkezinin
-// düzeni girilmemiş personel o gün iş günüyse kadrodadır (VR-32). İkisi de Vardiya'dan; izinli ve fazla mesai İK'dan.
+// düzeni girilmemiş personel o gün iş günüyse kadrodadır (VR-32). İkisi de Vardiya'dan; izinli İK'dan, fazla mesai
+// İK kaydından ve Vardiya'nın mesai planından.
 async function gununKadrosu(db: Db, tarih: string): Promise<YemekHesabi> {
   const aralik = { baslangic: tarih, bitis: tarih };
   const hesaplar = await kisiSecenekleri(db);
@@ -305,11 +306,16 @@ async function gununKadrosu(db: Db, tarih: string): Promise<YemekHesabi> {
   const eslenenDepartmanlari = new Map(hesapsizlar.flatMap((p) => (p.kisiId === null ? [] : [[p.kisiId, p.departmanNo] as const])));
   const personel = [...bagliPersonel, ...eslenenDepartmanlari.keys()];
   const kisiler = [...new Set([...(await vardiyaKadrosu(db, tarih)).flatMap((s) => s.kisiIdleri), ...personel])];
-  const takvim = await basladigiGunTakvimleri(db, kisiler.map((id) => ({ tur: 'kisi' as const, id })), aralik);
+  const kaynaklar = kisiler.map((id) => ({ tur: 'kisi' as const, id }));
+  const takvim = await basladigiGunTakvimleri(db, kaynaklar, aralik);
+  const gunler = await calismaTakvimleri(db, kaynaklar, aralik);
+  const gun = (id: number) => gunler.get(`kisi:${id}`)?.gunler[0];
   const vardiyasiBaslar = (id: number) => (takvim.get(`kisi:${id}`)?.get(tarih)?.araliklar.length ?? 0) > 0;
   const isGunleri = await kisilerinIsGunleri(db, personel, aralik, eslenenDepartmanlari);
   const ofisGunu = (id: number) => { const g = isGunleri.get(id); return g !== undefined && g.kaynak !== 'is-merkezi' && g.gunler.includes(tarih); };
   const calisanlar = kisiler.filter((id) => vardiyasiBaslar(id) || ofisGunu(id));
+  const planliMesaililer = calisanlar.filter((id) => gun(id)?.fazlaMesaiDakika !== undefined);
+  const yalnizMesaiyeGelenler = planliMesaililer.filter((id) => gun(id)?.fazlaMesaiDakika === gun(id)?.dakika && !ofisGunu(id));
   const kisisiz = hesapsizlar.filter((p) => p.kisiId === null);
   const departmanGunleri = await departmanIsGunleri(db, kisisiz.map((p) => p.departmanNo), aralik);
   const kisi = (id: number) => `kisi:${String(id)}`;
@@ -317,14 +323,15 @@ async function gununKadrosu(db: Db, tarih: string): Promise<YemekHesabi> {
   return yemekKadrosu(
     [...calisanlar.map(kisi), ...anahtarlari(kisisiz.filter((p) => departmanGunleri.get(p.departmanNo)?.includes(tarih)))],
     [...(await izinliKisiler(db, tarih)).map(kisi), ...anahtarlari(hesapsizlar.filter((p) => p.izinli))],
-    [...(await gununFazlaMesaisi(db, tarih)).map(kisi), ...anahtarlari(hesapsizlar.filter((p) => p.calismaKaydi))],
+    [...[...(await gununFazlaMesaisi(db, tarih)), ...planliMesaililer].map(kisi), ...anahtarlari(hesapsizlar.filter((p) => p.calismaKaydi))],
+    yalnizMesaiyeGelenler.map(kisi),
   );
 }
 
 function yemekCevir(s: YemekSatiri, adlar: ReadonlyMap<number, string>) {
   return {
     id: s.id, tarih: s.tarih, kadro: s.kadro, izinli: s.izinli, fazlaMesai: s.fazla_mesai, ziyaretci: s.ziyaretci, duzeltme: s.duzeltme,
-    duzeltmeNedeni: s.duzeltme_nedeni, sayi: s.sayi, bildirenAd: adlar.get(s.bildiren_kisi_id) ?? null, bildirim: s.bildirim,
+    duzeltmeNedeni: s.duzeltme_nedeni, sayi: s.sayi, aksamYemegi: s.aksam_yemegi, bildirenAd: adlar.get(s.bildiren_kisi_id) ?? null, bildirim: s.bildirim,
   };
 }
 
@@ -336,9 +343,9 @@ export async function yemekGunu(db: Db, tarih: string | null): Promise<YemekGunu
   const gecmis = await sorgular.yemekGecmisi(db, gun, YEMEK_GECMIS_GUN);
   const adlar = await kisiAdlari(db, son === null ? [] : [son.bildiren_kisi_id]);
   return {
-    tarih: gun, bugun, kadro: hesap.kadro, izinli: hesap.izinli, fazlaMesai: hesap.fazlaMesai,
+    tarih: gun, bugun, kadro: hesap.kadro, izinli: hesap.izinli, fazlaMesai: hesap.fazlaMesai, aksamYemegi: hesap.aksamYemegi,
     son: son === null ? null : yemekCevir(son, adlar),
-    gecmis: gecmis.map((g) => ({ tarih: g.tarih, hesaplanan: g.sayi - g.duzeltme, sayi: g.sayi })),
+    gecmis: gecmis.map((g) => ({ tarih: g.tarih, hesaplanan: g.sayi - g.duzeltme, sayi: g.sayi, aksamYemegi: g.aksam_yemegi })),
   };
 }
 
@@ -349,7 +356,7 @@ export async function yemekBildir(db: Db, kullanici: Kullanici, g: YemekBildirVe
   if (ret !== null) throw dogrulama(ret.ileti, ret.alan);
   await sorgular.yemekBildirimiEkle(db, {
     tarih: g.tarih, kadro: g.kadro, izinli: g.izinli, fazlaMesai: g.fazlaMesai, ziyaretci: g.ziyaretci, duzeltme: g.duzeltme,
-    neden: g.duzeltme === 0 ? null : g.duzeltmeNedeni, sayi: yemekSayisi(g),
+    neden: g.duzeltme === 0 ? null : g.duzeltmeNedeni, sayi: yemekSayisi(g), aksamYemegi: g.aksamYemegi,
   }, kullanici.id);
   return yemekGunu(db, g.tarih);
 }
