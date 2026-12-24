@@ -53,8 +53,8 @@ const tasma = (page: Page) => govde(page).evaluate((e) => {
   const sag = e.getBoundingClientRect().right;
   return [e.scrollWidth - e.clientWidth, [...e.querySelectorAll('.tc-mi *')].filter((x) => x.getBoundingClientRect().right > sag + 1).map((x) => x.className)];
 });
-// Kaydırılan boyun görünen boya oranı.
-const ekranBoyu = (page: Page) => govde(page).evaluate((e) => e.scrollHeight / (e.clientHeight - (e.querySelector<HTMLElement>('.tc-stok-terminal-gezinme')?.offsetHeight ?? 0)));
+// Kaydırılan boyun ekran yüksekliğine oranı (sınırlar piksel olarak aynıdır): pencerenin üstünde ileti için bırakılan pay (4870) listeyi uzatmaz.
+const ekranBoyu = (page: Page) => govde(page).evaluate((e) => e.scrollHeight / window.innerHeight);
 
 test.describe('operatör', () => {
   test.use({ hesap: 'ornek.operator1' });
@@ -68,7 +68,7 @@ test.describe('operatör', () => {
     await expect(bolge.getByRole('button', { name: /Malzemesi eksik işler 33 iş/ })).toBeVisible();
     await expect(bolge.getByRole('button', { name: /Malzemesi tamam 33 iş/ })).toBeVisible();
     expect(await tasma(page)).toEqual([0, []]);
-    expect(await ekranBoyu(page), 'ekran boyu').toBeLessThan(5);
+    expect(await ekranBoyu(page), 'ekran boyu').toBeLessThan(3.9);
     // Aranan iş tek satır kalır; kapalı bölümdeki de bulunur.
     await bolge.getByRole('searchbox').or(bolge.getByRole('textbox')).first().fill('ue-orn-1001');
     await expect(bolge.locator('.tc-mi-is')).toHaveCount(1);
@@ -119,7 +119,7 @@ test.describe('operatör', () => {
       const gonder = page.getByRole('button', { name: `${emirOf(0).urunAd}: Gönder` });
       await expect(gonder).toBeVisible();
       expect(await tasma(page)).toEqual([0, []]);
-      expect(await ekranBoyu(page), 'ekran boyu').toBeLessThan(6);
+      expect(await ekranBoyu(page), 'ekran boyu').toBeLessThan(4.7);
       await gonder.click();
       const kutusu = kontrolKutusu(page);
       await expect(kutusu.locator('.tc-pencere-alt').getByRole('button').last()).toBeInViewport({ ratio: 1 });
@@ -153,7 +153,7 @@ test.describe('depocu', () => {
       await expect(bolge.locator('.tc-mi-is')).toHaveCount(2);
       await expect(bolge.getByText('50 iş · 50 malzeme').first()).toBeVisible();
       expect(await tasma(page)).toEqual([0, []]);
-      expect(await ekranBoyu(page), 'ekran boyu').toBeLessThan(2);
+      expect(await ekranBoyu(page), 'ekran boyu').toBeLessThan(1.55);
       await bolge.getByRole('button', { name: new RegExp(FREZE.ad) }).click();
       await expect(bolge.getByText(`${emirOf(0).urunAd} · ${emirOf(0).emirNo} için`)).toBeVisible();
       const ver = bolge.getByRole('button', { name: 'Lot seç ve gönder' }).first();
