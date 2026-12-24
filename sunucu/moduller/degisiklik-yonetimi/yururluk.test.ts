@@ -12,6 +12,7 @@ import type {
   EmirCevabi, GorevlerimCevabi, KurulBirimi, TalepCevabi, YururlukKaydiCevabi, YururlukKayitlariCevabi, YururlukKipi, YururlukUyarisi,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import type { AdimGirdisi, KomutCevabi, RevizyonAyrintisi, SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
+import type { EmirAyrintiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -432,7 +433,15 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     const id = await tekKayit(parca);
     const emirSatiri = () => o().vt.tx((db) => musteriOnayiBekleyenRevizyonlar(db, parca));
     assert.deepEqual((await kayit(id)).musteriOnayi, [{ id: t1.id, no: t1.no }, { id: t2.id, no: t2.no }]);
-    assert.deepEqual(await emirSatiri(), [{ talepNo: t1.no, ad: 'Rota B' }, { talepNo: t2.no, ad: 'Rota B' }]);
+    const SATIRLAR = [{ talepNo: t1.no, ad: 'Rota B' }, { talepNo: t2.no, ad: 'Rota B' }];
+    assert.deepEqual(await emirSatiri(), SATIRLAR);
+    const emir = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, malzeme_no, acan_id) VALUES ('ORN-YR-1', 'ORN', 'Deneme parça', 10, $1, $2) RETURNING id", [parca, k('sistem').id],
+    ))!.id;
+    const emirdeki = async () => (await oku('sistem', `/uretim-emirleri/${emir}`)).json<EmirAyrintiCevabi>().musteriOnayiBekleyen;
+    assert.deepEqual(await emirdeki(), SATIRLAR);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [emir]);
+    assert.deepEqual(await emirdeki(), [], 'iptal edilen emirde satır kalmaz');
     await komut('sistem', `${K}/talepler/${t1.id}/musteri-onayi`, { referans: 'ORN-ONAY-1', surum: t1.surum });
     assert.deepEqual([(await kayit(id)).musteriOnayi, (await emirSatiri()).map((x) => x.talepNo)], [[{ id: t2.id, no: t2.no }], [t2.no]]);
     // Yürürlükten inen revizyon emirde görünmez; talebi olmayan parçada satır yoktur.
@@ -440,6 +449,14 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     assert.deepEqual([await emirSatiri(), (await revizyon(b)).durum], [[], 'onayli']);
     await rotaGir(baska.parca, OPERASYON, baska.a);
     assert.deepEqual((await kayit(await tekKayit(baska.parca))).musteriOnayi, []);
+  });
+
+  test('A14: ayarı yalnız ayar yetkisi olan değiştirir; üç seçenek dışında değer girmez', async () => {
+    const degistir = (ad: string, deger: string) => yaz(ad, '/ayarlar/degisiklik-yonetimi.yururluk-teknik-resim/degistir', { deger, beklenen: 'gec' });
+    for (const ad of ['planlama', 'kalite', 'tasarim', 'operator']) assert.equal((await degistir(ad, 'durdur')).statusCode, 403, ad);
+    assert.equal((await degistir('sistem', 'baska')).statusCode, 400);
+    const c = await degistir('sistem', 'gec');
+    assert.equal(c.statusCode, 200, c.body);
   });
 
   test('A13, A29: ayar geriye işlemez; Geçer\'le girene sonradan onay istenmez, bekleyen onay Durdurur\'da ve Geçer\'de açık kalır', async () => {
