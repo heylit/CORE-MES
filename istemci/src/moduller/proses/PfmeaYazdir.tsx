@@ -20,8 +20,8 @@ function Govde({ y }: { y: PfmeaYayinCevabi }) {
   const opAdi = (x: { operasyonId: number | null; opNo: number | null }): string => {
     if (x.opNo === null) return '—';
     const o = opKaydi(x);
-    if (o === undefined) return `OP ${String(x.opNo)} · operasyonu belirsiz`;
-    return o.rotada ? `OP ${String(o.opNo)} ${o.ad}` : `${o.ad} (rotada yok)`;
+    if (o === undefined) return `Eski OP ${String(x.opNo)} · operasyonu belirsiz`;
+    return o.rotada ? `OP ${String(o.opNo)} ${o.ad}` : `${o.ad} (rotadan kalktı)`;
   };
   const balon = (no: number) => {
     const b = balonlar.find((x) => x.no === no);

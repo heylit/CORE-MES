@@ -585,8 +585,11 @@ export async function pfmeaYapiKaydet(db: Db, kisiId: number, malzemeNo: number,
 // 4991: operasyonu belirsiz kalan ya da rotadan kalkan operasyonda duran kayıtların tamamı yürürlükteki rotanın bir operasyonuna bağlanır.
 export async function pfmeaOperasyonTasi(db: Db, kisiId: number, malzemeNo: number, g: ReturnType<typeof pfmeaOperasyonTasiGovdesi.parse>): Promise<{ surum: number }> {
   if ((await sorgular.pfmeaBasligi(db, malzemeNo)) === null) throw bulunamadi('PFMEA başlatılmamış.');
-  const hedef = (await parcaOperasyonlari(db, malzemeNo)).hedef(g.hedefOperasyonId);
+  const op = await parcaOperasyonlari(db, malzemeNo);
+  const hedef = op.hedef(g.hedefOperasyonId);
   if (hedef === undefined) throw dogrulama('Seçilen operasyon yürürlükteki rotada yok; sayfayı yenileyin.', 'hedefOperasyonId');
+  // Rotada duran iki operasyonun kayıtları birleşirse topluca geri ayrılamaz.
+  if (g.kaynak.operasyonId !== null && op.hedef(g.kaynak.operasyonId) !== undefined) throw dogrulama('Kaynak operasyon yürürlükteki rotada; kayıtları topluca taşınmaz.', 'kaynak');
   const surum = await sorgular.pfmeaSurumuArtir(db, malzemeNo, g.surum, kisiId);
   if (surum === null) throw eskiSurum();
   if ((await sorgular.pfmeaOperasyonTasi(db, malzemeNo, g.kaynak, hedef)) === 0) throw dogrulama('Taşınacak kayıt yok; sayfayı yenileyin.', 'kaynak');

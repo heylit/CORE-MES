@@ -345,14 +345,14 @@ test('PFMEA operasyonu belirsiz ve rotadan kalkmış grup: kendi başlığında 
   const rota = page.getByRole('list', { name: 'Rota adımları' });
   await expect(rota.getByRole('listitem')).toHaveCount(5);
   const zincirler = bilgi.project.name === 'g360' ? page.locator('[aria-label="PFMEA zincirleri"]') : page.getByRole('table', { name: 'PFMEA matrisi' });
-  await expect(zincirler.getByText('Rotada yok · Silindirik taşlama').first()).toBeVisible();
+  await expect(zincirler.getByText('Rotadan kalktı · Silindirik taşlama').first()).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   const kesilen = await rota.locator('.tc-proses-pf-adim').evaluateAll((l) => l.filter((k) => [k, ...k.querySelectorAll('button, button *')]
     .some((e) => e.getBoundingClientRect().right > k.getBoundingClientRect().right || e.scrollWidth > e.clientWidth + 1 && e.tagName === 'BUTTON')).map((e) => e.textContent));
   expect(kesilen, 'rota kutusunda taşan düğme').toEqual([]);
   await page.screenshot({ path: bilgi.outputPath('proses-pfmea-daginik.png'), fullPage: true });
-  await zincirler.getByRole('button', { name: 'OP 20 · operasyonu belirsiz: operasyona bağla' }).click();
-  const pencere = page.getByRole('dialog', { name: 'Operasyona bağla · OP 20 · operasyonu belirsiz' });
+  await zincirler.getByRole('button', { name: 'Eski OP 20 · operasyonu belirsiz: operasyona bağla' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Operasyona bağla · Eski OP 20 · operasyonu belirsiz' });
   await expect(pencere.getByText(/1 zincir, 0 iş öğesi ve 0 işlev/)).toBeVisible();
   await pencere.getByLabel('Operasyon', { exact: true }).selectOption({ label: 'OP 20 · Isıl işlem · fason' });
   await page.screenshot({ path: bilgi.outputPath('proses-pfmea-bagla.png') });

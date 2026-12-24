@@ -61,7 +61,7 @@ describe('PFMEA yazdırılabilir revizyon (3923-4)', () => {
     const y = { ...yayin, icerik: { ...yayin.icerik,
       pfmea: { ...yayin.icerik.pfmea, satirlar: [{ ...a, operasyonId: 9, opNo: 10 }, { ...b, operasyonId: null, opNo: 10 }] },
       operasyonlar: [...yayin.icerik.operasyonlar, { operasyonId: 9, opNo: 10, ad: 'Taşlama', rotada: false }] } };
-    expect(await ac(y)).toEqual(['Taşlama (rotada yok)', 'OP 10 · operasyonu belirsiz']);
+    expect(await ac(y)).toEqual(['Taşlama (rotadan kalktı)', 'Eski OP 10 · operasyonu belirsiz']);
   });
   it('kimlikten önce yayınlanmış revizyon o günkü numarasıyla basılır (4991)', async () => {
     const kimliksiz = <T extends object>(l: readonly T[]) => l.map((x) => ({ ...x, operasyonId: null }));
