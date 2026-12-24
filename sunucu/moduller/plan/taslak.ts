@@ -229,12 +229,12 @@ export async function taslakUygulanirsa(db: Db, kullanici: Kullanici, g: UygulaI
 
 // Uygula (Risk K2): ortak çalışma bugünkü yazma işlemiyle (plan.yaz) ve kilitle yazılır. Çatışmanın seçimi eksikse yazılmaz, çatışmalar
 // döner. Seçimden kalan komutlardan biri artık uygulanamıyorsa hiçbiri yazılmaz; kişi o komutu geri alır ya da taslaktan vazgeçer.
-export async function taslagiUygula(db: Db, kullanici: Kullanici, g: UygulaIstegi, simdi: number = Date.now()): Promise<TaslakUygulaCevabi> {
+export async function taslagiUygula(db: Db, kullanici: Kullanici, g: UygulaIstegi, simdi: number = Date.now(), gonderim = false): Promise<TaslakUygulaCevabi> {
   const { k, surum, c, taslakSurumu } = await uygulanacak(db, kullanici, g, simdi, true);
   if (k.durum === 'secim') return k;
   let calismaSurumu = surum;
   if (k.deger !== c.calisma) {
-    const y = await planlamaYaz(db, kullanici, { anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: k.deger as Record<string, unknown>, beklenenSurum: surum });
+    const y = await planlamaYaz(db, kullanici, { anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: k.deger as Record<string, unknown>, beklenenSurum: surum }, gonderim);
     calismaSurumu = y.kayit.surum;
   }
   await sorgular.taslakSil(db, kullanici.id, taslakSurumu);

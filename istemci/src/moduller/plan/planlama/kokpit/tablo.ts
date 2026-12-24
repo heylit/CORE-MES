@@ -154,6 +154,14 @@ export const adimDurumu = (x: KokpitIsi | undefined): AdimDurumu | null => (x ==
 // Tarih ve saat tek parça ("23.11 08:00"); zaman() "23.11 Pzt 08:00" biçimindedir.
 export const tarihSaat = (zaman: (t: number) => string, t: number): string => { const z = zaman(t); return `${z.slice(0, 5)} ${z.slice(-5)}`; };
 
+// Bitişin yazısı: başlangıçla aynı gündeyse yalnız saat, değilse günüyle.
+export const bitisYazisi = (zaman: (t: number) => string, S: number, C: number): string => { const z = zaman(C); return z.slice(0, 5) === zaman(S).slice(0, 5) ? z.slice(-5) : z; };
+// Kısa aralık: aynı günde "Pzt 08:00–14:00", güne taşınca iki ucu da tarihli.
+export const aralikYazisi = (zaman: (t: number) => string, S: number, C: number): string => {
+  const bitis = bitisYazisi(zaman, S, C);
+  return `${bitis.length > 5 ? zaman(S) : zaman(S).slice(6)}–${bitis}`;
+};
+
 // Tezgâhın "şu an" durumu: duruşta, süren iş var, ya da planda şu an süren iş yok. Yeni veri kaynağı yok (plan kaydı ve duruş listesi).
 export type SuAn = 'durus' | 'calisiyor' | 'bosta';
 export const SU_AN_ADI: Readonly<Record<SuAn, string>> = { durus: 'Duruş', calisiyor: 'Çalışıyor', bosta: 'Boşta' };

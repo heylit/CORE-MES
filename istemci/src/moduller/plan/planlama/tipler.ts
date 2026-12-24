@@ -50,6 +50,20 @@ export interface Siparis extends ExtraAlanlar {
   gelir?: number | null;
   cezaGun?: number | null;
   malzeme?: { kod: string; miktar: number }[];
+  // Emirde yeri değişen adımların farkı (adım anahtarı -> değişen alanlar, null = yok; motor/girdi.js rrCevir).
+  adimYeri?: Record<string, { tezgahlar?: AdimTezgahi[] | null; fason?: string | null; fasonGun?: number | null; bekleme?: number | null }>;
+}
+
+// Siparişin gecikmesi bugünkü terminle sayılır: plan kurulduktan sonra değişen termin plandaki T'yi eskitir. Termini olmayan işte plandaki kalır.
+export const guncelGecikme = (termin: number | null, C: number | null, T: number | null): number | null => (termin === null || C === null ? T : Math.max(0, C - termin));
+
+// Siparişin rotası: ürününki, emirde yeri değişen adımlar emirdeki hâliyle (motorun kuralı, engine.js emirAdimi).
+export function siparisRotasi(s: Pick<Siparis, 'adimYeri'> | undefined, u: Pick<Urun, 'rota'> | undefined): RotaAdimi[] {
+  const rota = u?.rota ?? [], yer = s?.adimYeri;
+  return yer === undefined ? rota : rota.map((o) => {
+    const y = yer[o.k];
+    return y === undefined ? o : { ...o, ...Object.fromEntries(Object.entries(y).map(([a, v]) => [a, v ?? undefined])) };
+  });
 }
 
 // Planın dışındaki sipariş: havuzdaki (taslak, teklif) ya da iptal edilen. Plan, maliyet, malzeme ve gecikme hesapları bunları saymaz.

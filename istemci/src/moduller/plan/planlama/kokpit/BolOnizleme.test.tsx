@@ -110,7 +110,7 @@ describe('Kokpit: bölmenin etkisi tahtada taslak olarak görünür (3792)', () 
       expect(b.querySelector('[data-taslak-rozet]')?.textContent).toBe('taslak');
       expect(b.querySelector('[data-makas]')).not.toBeNull();
     }
-    expect(document.querySelector('.tc-pyq-tahta [data-bol-eski="2.20"]')?.textContent).toMatch(/^eski yer · .+ \d\d:\d\d–\d\d:\d\d$/);
+    expect(document.querySelector('.tc-pyq-tahta [data-bol-eski="2.20"]')?.textContent).toMatch(/^eski yer · .+ \d\d:\d\d–(\d\d\.\d\d [A-ZÇ][a-z]{2} )?\d\d:\d\d$/);
     // Eski yerden paylara ve kayan işin eski yerinden yeni yerine kesik ok.
     await waitFor(() => { expect(document.querySelectorAll('.tc-pyq-tahta [data-bol-ok]').length).toBeGreaterThan(0); });
     expect([...document.querySelectorAll('.tc-pyq-tahta [data-bol-ok-tur="pay"]')].map((g) => g.getAttribute('data-bol-ok')).sort()).toEqual(['2.20>2.20', '2.20>2.20~2']);

@@ -6,9 +6,6 @@ import { sayiGirdisi, sayiOku } from '../kurallar.ts';
 // "Tüm satırlar"ın parçaları: bugünkü sayfanın kartı, gösterge sırası, satır içi girdi ve iki düğmeli seçim (zu-yan-sayfalar kart, ymKpi,
 // ymSayi, pm-seg). Satır içi girdi alandan çıkınca ya da Enter'da tek değişiklik olarak yazar (sayfanın "change" olayı).
 
-// Plan motoru tarayıcıda yoktur: motorla ölçülen öneriler motor bağlanınca açılır (357 b).
-export const MOTOR_KAPALI = 'Plan motoru bağlanınca açılır.';
-
 export function AsilKart({ simge, baslik, eylem, children }: { simge: SimgeAdi; baslik: string; eylem?: ReactNode; children: ReactNode }) {
   return (
     <section className="tc-kart tc-pyk-akart" aria-label={baslik}>

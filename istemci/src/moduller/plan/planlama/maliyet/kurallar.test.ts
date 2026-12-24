@@ -168,6 +168,33 @@ describe('P3 saf hesaplar', () => {
     if (!y) throw new Error('fason işi yok');
     expect(y.T).toBe(64);
     expect(fasonDurumu(y)).toEqual(['Karşılıyor', 'tamam']);
+    const gec = (termin: string | null) => {
+      const g = ornekCalisma({ D: { fasonTermin: { 'S1.20': '2026-06-01 16:00' } } }); Object.assign(g.D.siparisler[0]!, { termin });
+      const z = fasonIsleri(g, isTanimlari(g, takvimKur(g)))[0]!;
+      return [z.enGec !== null, fasonDurumu(z)[0]];
+    };
+    expect([gec('2026-01-20 17:00'), gec(null)]).toEqual([[true, 'Siparişi geciktirir'], [false, 'Karşılıyor']]);
+  });
+
+  it('gecikme bedeli bugünkü terminle hesaplanır; plan kurulduktan sonra ertelenen termin bedeli kaldırır (4950 PL-12)', () => {
+    const T = (termin: string): number | null => {
+      const c = ornekCalisma(); Object.assign(c.D.siparisler[0]!, { termin }); Object.assign(c.plan!, { J: { S1: { C: 60, T: 7 } } });
+      return siparisMaliyeti(maliyetBaglami(c)!, c.D.siparisler[0]!)!.T;
+    };
+    expect(T('2027-01-04')).toBe(0);
+    expect(T('2026-01-05 12:00')).toBeGreaterThan(7);
+  });
+
+  it('fasondan sonra adımı olan terminsiz siparişte geç dönüş yalnız plandan geçtir; siparişi geciktirmez (4950 PL-11)', () => {
+    const durum = (termin: string | null): unknown[] => {
+      const c = ornekCalisma({ D: { fasonTermin: { 'S1.20': '2026-06-01 16:00' } } });
+      Object.assign(c.D.siparisler[0]!, { termin });
+      c.D.urunler.find((u) => u.id === c.D.siparisler[0]!.urun)!.rota!.push({ k: '30', ad: 'Paketleme', tezgahlar: [{ id: 'T1', cevrim: 1 }], bag: [['20']] } as never);
+      Object.assign((c.plan as unknown as { ops: Record<string, unknown> }).ops, { 'S1.30': { id: 'S1.30', job: 'S1', m: 'T1', S: 60, C: 62, su: 0, run: 2 } });
+      const x = fasonIsleri(c, isTanimlari(c, takvimKur(c)))[0]!;
+      return [x.ger, x.enGec !== null, fasonDurumu(x)[0]];
+    };
+    expect([durum('2026-01-20 17:00'), durum(null)]).toEqual([[60, true, 'Siparişi geciktirir'], [60, false, 'Plandan geç']]);
   });
 
   it('kayıtlı olaylar: süre sapması adımın süresini çarpar, sonraki olay ezer; fason gecikmesi dönüş tahminini uzatır', () => {
@@ -278,6 +305,18 @@ describe('P3 saf hesaplar', () => {
     // Biten adımın tezgâh ücreti bilinmezse katkı bilinmez (null), sıfır uydurulmaz.
     const ucretsiz = { ...yariBitti, D: { ...yariBitti.D, tezgahlar: yariBitti.D.tezgahlar.map((t) => ({ ...t, ucret: null })) } };
     expect(katkiPayi(ucretsiz, ucretsiz.D.siparisler[0]!)).toBeNull();
+  });
+
+  it('4984: biten adım emirde işlendiği yerden sayılır; dış kontrol kalem eklemez, katkıyı bilinmez yapmaz', () => {
+    const yari = ornekCalisma({ plan: { dataVer: 1, ops: { 'S1.20': { id: 'S1.20', job: 'S1', m: '@F1', S: 10, C: 58, su: 0, run: 0, fas: true } }, J: { S1: { C: 58, T: 0 } } } });
+    const c = { ...yari, bitti: { 'S1.10': 1 } }, s = c.D.siparisler[0]!;
+    // Tornalama fasona alındı: 200 yerine 2 × 5 = 10.
+    expect(bitenAdimMaliyeti(c, { ...s, adimYeri: { 10: { tezgahlar: null, fason: 'F1' } } })).toBe(10);
+    const disKontrol = { ...s, adimYeri: { 10: { tezgahlar: null, fason: '~dis-kontrol' } } };
+    expect(bitenAdimMaliyeti(c, disKontrol)).toBe(0);
+    expect(katkiPayi(c, disKontrol)).toBe(960);
+    const planda = ornekCalisma({ plan: { dataVer: 1, ops: { 'S1.20': { id: 'S1.20', job: 'S1', m: '@~dis-kontrol', S: 10, C: 58, su: 0, run: 0, fas: true } }, J: { S1: { C: 58, T: 0 } } } });
+    expect(katkiPayi(planda, planda.D.siparisler[0]!)).toBe(970);
   });
 });
 

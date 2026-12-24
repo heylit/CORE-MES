@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { TaslakCatismasi } from '#paylasilan/sozlesme/planlama.ts';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { gunSaat } from '../motor/atolye/canli-onizleme.ts';
-import { baskasiVarMi, kaynakYazisi, SECENEKLER, type YayinSatiri, type YayinYeri } from './yayin.ts';
+import { baskasiVarMi, degisenOzeti, kaynakYazisi, SECENEKLER, type YayinSatiri, type YayinYeri } from './yayin.ts';
 
 export const NOT_EN_COK = 500;
 const ILK_SATIR = 8;
@@ -14,6 +14,7 @@ export function Degisenler({ l, gosterilen, goster, bos }: { l: readonly YayinSa
   if (l.length === 0) return <p className="ypn-sessiz">{bos}</p>;
   return (
     <>
+      <p className="ypn-sessiz">{degisenOzeti(l)}</p>
       <ul className="ypn-liste">
         {(tumu ? l : l.slice(0, ILK_SATIR)).map((x) => (
           <li key={x.anahtar} data-tur={x.tur}>

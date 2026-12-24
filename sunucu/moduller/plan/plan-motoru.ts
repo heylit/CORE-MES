@@ -5,6 +5,8 @@ import vm from 'node:vm';
 import { Worker } from 'node:worker_threads';
 import { mesgul } from '#cekirdek/hata.ts';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
+import { BIRLESTIRME_ADRESI } from './girdi/birlestirme.ts';
+import type { CozumGirdisi, CozumHazirligi } from './plan-girdisi.ts';
 import { motorGirdisiDenetle, motorPlaniDenetle, type MotorPlani } from './motor-sinir.ts';
 import { hataSonucu, hesapBasladi, isciSinirlari, type HesapSonucu } from './isci-izleme.ts';
 import { HESAP_SURESI_MS, KUYRUK_DOLU, sureDoldu } from './hesap-suresi.ts';
@@ -62,14 +64,34 @@ const BUYUME_PAYI = 0.75;
 const ISCI = `
 const { parentPort, workerData } = require('node:worker_threads');
 const vm = require('node:vm');
+// Girdi kendi bağlamında kurulur: hazırlığın betikleri motorun bağlamındakilerle karışmaz. Girdi çözümden önce gider; çözüm onu değiştirebilir.
+async function hazirla({ kod, girdiler, kaynakDilimi }) {
+  const h = vm.createContext({ GIRDI_SAAT_DILIMI: workerData.dilim });
+  const { sunucuCozumGirdisi } = vm.runInContext(kod, h, { filename: 'plan-cozumu.js' });
+  // Yüklenemezse çözüm hatayla biter: eski kaynakla kurulan plan sessizce kaydedilmez.
+  if (kaynakDilimi) h.kaynakBirlestir = (await import(workerData.birlestirmeAdresi)).tipliKaynakBirlestir(h.kaynakBirlestir, kaynakDilimi);
+  const sonuc = sunucuCozumGirdisi(...girdiler.map((x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)))));
+  return sonuc === null ? null : structuredClone(sonuc);
+}
+(async () => {
+  const { hazirlik, ...istek } = workerData.istek;
+  if (hazirlik) {
+    const g = await hazirla(hazirlik);
+    parentPort.postMessage({ girdi: g });
+    if (g === null || g.sira.length === 0) return;
+    istek.durum = g.st; istek.taban = g.taban;
+  }
+  parentPort.postMessage({ plan: cozum(istek) });
+})();
+function cozum({ durum, kip, taban, olcu }) {
 const b = vm.createContext({ GIRDI_SAAT_DILIMI: workerData.dilim });
 b.self = b;
 const m = vm.runInContext(workerData.kod, b, { filename: 'plan-motoru.js' });
-const { durum, kip, taban, olcu } = workerData.istek;
 const p = m.takvimliCoz(m.stHazirla({ ...durum, w: { ...m.W0, ...(durum.w || {}) } }), kip, taban, { buyumeSonu: Date.now() + workerData.buyumeMs });
 const fail = p.fail || [], takvimGun = m.takvimGunu();
 const vardiyasizSuren = fail.map(String).filter((id) => { const n = (p.failNeden || {})[id]; return n && n.tani && n.tani.alt === 'vardiya'; });
-parentPort.postMessage({ ops: p.ops, fail, takvimGun, ...(vardiyasizSuren.length > 0 ? { vardiyasizSuren } : {}), ...(p.buyumeKesildi ? { buyumeKesildi: true } : {}), ...(olcu && fail.length > 0 ? { olcu: olc(durum, fail.map(String), takvimGun) } : {}) });
+return { ops: p.ops, fail, takvimGun, ...(vardiyasizSuren.length > 0 ? { vardiyasizSuren } : {}), ...(p.buyumeKesildi ? { buyumeKesildi: true } : {}), ...(olcu && fail.length > 0 ? { olcu: olc(durum, fail.map(String), takvimGun) } : {}) };
+}
 // Ölçü yeni bağlamda, çözümün kurduğu takvimle (3501 a) derlenir; çözümün bağlamındaki durum ölçüye taşınmaz. Malzeme hazır olma anı
 // (525 4 a, engine.js matAlloc) yalnız katı malzeme kipinde okunur; zaman ölçüsü motorun zamanOlcusu'dur (3457).
 function olc(durum, idler, takvimGun) {
@@ -90,11 +112,24 @@ function olc(durum, idler, takvimGun) {
 // 3724: sonAn'da hâlâ sırada bekleyen çağrı orada reddedilir; sırası gelince iş parçacığı açılmaz.
 let sira: Promise<unknown> = Promise.resolve();
 export function planCoz(istek: PlanIstegi, sureMs: number = COZUM_SURESI_MS, buyumeMs: number = sureMs * BUYUME_PAYI): Promise<MotorPlani> {
+  try { girdiDenetle(istek.durum, istek.taban); } catch (e) { return Promise.reject(e as Error); }
+  return sirala(istek, sureMs, buyumeMs).then((s) => s.plan!);
+}
+
+// Girdi de çözümün iş parçacığında kurulur (4955): komut sürerken sunucu öteki istekleri bekletmez. girdi null: çalışma yok; plan null:
+// dizilecek iş yok.
+export interface HazirlikliIstek extends Omit<PlanIstegi, 'durum' | 'taban'> { hazirlik: CozumHazirligi }
+export interface HazirlikliSonuc { girdi: CozumGirdisi | null; plan: MotorPlani | null }
+export const hazirlaVeCoz = (istek: HazirlikliIstek, sureMs: number = COZUM_SURESI_MS, buyumeMs: number = sureMs * BUYUME_PAYI): Promise<HazirlikliSonuc> =>
+  sirala(istek, sureMs, buyumeMs);
+
+function girdiDenetle(durum: MotorDurumu, taban: MotorPlani | null): void {
+  motorGirdisiDenetle(durum);
+  if (taban !== null) motorPlaniDenetle(taban, 'taban');
+}
+
+function sirala(istek: PlanIstegi | HazirlikliIstek, sureMs: number, buyumeMs: number): Promise<HazirlikliSonuc> {
   if (!SUNUCU_KIPLERI.includes(istek.kip)) return Promise.reject(new Error(`Plan motoru kipi geçersiz: ${String(istek.kip)}`));
-  try {
-    motorGirdisiDenetle(istek.durum);
-    if (istek.taban !== null) motorPlaniDenetle(istek.taban, 'taban');
-  } catch (e) { return Promise.reject(e as Error); }
   let basladi = false, vazgecildi = false;
   const is = sira.then(() => {
     if (vazgecildi) throw siradaKaldi();
@@ -113,19 +148,29 @@ export function planCoz(istek: PlanIstegi, sureMs: number = COZUM_SURESI_MS, buy
 const yetismedi = (sureMs: number): Error => mesgul(`${sureDoldu(sureMs)} Plan değişmedi.`);
 const siradaKaldi = (): Error => mesgul(`${KUYRUK_DOLU} Plan değişmedi.`);
 
-function calistir(istek: PlanIstegi, sureMs: number, buyumeMs: number): Promise<MotorPlani> {
+function calistir(istek: PlanIstegi | HazirlikliIstek, sureMs: number, buyumeMs: number): Promise<HazirlikliSonuc> {
   const kalan = istek.sonAn === undefined ? sureMs : Math.min(sureMs, istek.sonAn - Date.now());
-  const ileti = yetismedi(sureMs);
-  if (kalan <= 0) return Promise.reject(ileti);
+  const yetismeyen = yetismedi(sureMs);
+  if (kalan <= 0) return Promise.reject(yetismeyen);
   return new Promise((coz, reddet) => {
-    const isci = new Worker(ISCI, { eval: true, resourceLimits: isciSinirlari(), workerData: { kod: motorKodu(), dilim: TESIS_SAAT_DILIMI, istek, buyumeMs: Math.min(buyumeMs, kalan * BUYUME_PAYI) } });
+    const isci = new Worker(ISCI, { eval: true, resourceLimits: isciSinirlari(), workerData: { kod: motorKodu(), dilim: TESIS_SAAT_DILIMI, birlestirmeAdresi: BIRLESTIRME_ADRESI, istek, buyumeMs: Math.min(buyumeMs, kalan * BUYUME_PAYI) } });
     let bitti = false;
     const bitir = hesapBasladi('motor');
     const sonlan = (f: () => void, sonuc: HesapSonucu = 'hata'): void => { if (bitti) return; bitti = true; clearTimeout(sayac); bitir(sonuc); f(); void isci.terminate(); };
-    const sayac = setTimeout(() => sonlan(() => reddet(ileti), 'zaman-asimi'), kalan);
-    isci.once('message', (p: unknown) => sonlan(() => {
-      try { coz(motorPlaniDenetle(p)); } catch (e) { reddet(e as Error); }
-    }, 'tamam'));
+    const sayac = setTimeout(() => sonlan(() => reddet(yetismeyen), 'zaman-asimi'), kalan);
+    let girdi: CozumGirdisi | null = null;
+    isci.on('message', (ileti: { girdi: CozumGirdisi | null } | { plan: unknown }) => {
+      try {
+        if ('girdi' in ileti) {
+          ({ girdi } = ileti);
+          if (girdi === null || girdi.sira.length === 0) sonlan(() => coz({ girdi, plan: null }), 'tamam');
+          else girdiDenetle(girdi.st, girdi.taban);
+          return;
+        }
+        const plan = motorPlaniDenetle(ileti.plan);
+        sonlan(() => coz({ girdi, plan }), 'tamam');
+      } catch (e) { sonlan(() => reddet(e as Error), 'plan' in ileti ? 'tamam' : 'hata'); }
+    });
     isci.once('error', (e) => sonlan(() => reddet(e), hataSonucu(e)));
     isci.once('exit', (kodu) => sonlan(() => reddet(new Error(`Plan motoru iş parçacığı ${String(kodu)} koduyla kapandı.`))));
   });

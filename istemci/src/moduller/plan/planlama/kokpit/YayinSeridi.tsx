@@ -18,6 +18,7 @@ import { Bekleyenler, Karsilastir, Kontrol, Yapilanlar } from '../motor/atolye/o
 import { hesapSuresiEki, useGecenSaniye } from '../motor/ust/HesapSuresi.tsx';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { emirNoOkuyucu } from '../ortak/emir-no.ts';
+import { malzemeEksigiYazisi, type EmirMalzemeleri } from './malzeme.ts';
 import { sonDegisiklikleriGeriAl, taslakOzeti, type TaslakYazici } from './taslak.ts';
 import { farkSatirlari, planSatirlari, yayinDurumu, type YayinSatiri } from './yayin.ts';
 import { Degisenler, MetinAlani, SecimListesi } from './YayinParcalari.tsx';
@@ -93,6 +94,7 @@ export interface YayinSeridiOzellikleri {
   // Kişinin gördüğü çalışma (taslağı varsa onun görünümü) ve planı.
   c: PlanlamaCalismasi;
   p: OkunanPlan | null;
+  malzeme: EmirMalzemeleri['satirlar'];
   taslak: TaslakYazici | null;
   fark: OkunanFark;
   sen: SenaryolarCevabi | null;
@@ -132,7 +134,7 @@ export function YayinSeridi(x: YayinSeridiOzellikleri) {
   const canliPlan = planlar[canliAnahtari];
   const plan = s === null ? null : planlar[planAnahtari(s)];
   const onceki = gi < 0 ? canliPlan : oncekiSurum === null ? null : planlar[planAnahtari(oncekiSurum)];
-  const satirlar = useMemo(() => (s === null ? farkSatirlari(fark.cevap, canliPlan ?? null) : plan && onceki !== undefined ? planSatirlari(plan, onceki) : []), [s, fark.cevap, canliPlan, plan, onceki]);
+  const satirlar = useMemo(() => (s === null ? farkSatirlari(fark.cevap, canliPlan ?? null) : plan && onceki !== undefined ? planSatirlari(plan, onceki, gi < 0 ? Date.now() : 0) : []), [s, fark.cevap, canliPlan, plan, onceki, gi]);
 
   // Geçmiş sürümün işleri bugünkü tahtada yanmaz: yerleri artık başka olabilir.
   const emirler = [...new Set(satirlar.map((q) => q.emirNo))].join('\n');
@@ -246,7 +248,7 @@ function Kayitlar({ c, o, l, sen, kars, karsYaz, planlar, canliPlan, anahtar }: 
 }) {
   const secilebilir = [...paAdaylar([...l]), ...paGecmisler([...l]).slice(1, 9)];
   const kimlikle: Record<string, PlanCevabi | null> = { canli: canliPlan, ...Object.fromEntries(l.map((s) => [String(s.id), planlar[anahtar(s)] ?? null])) };
-  const farkAl = (id: number): PlanFarki | null => { const a = kimlikle[String(id)]; return a ? planFarki(a, canliPlan) : null; };
+  const farkAl = (id: number): PlanFarki | null => { const a = kimlikle[String(id)]; return a ? planFarki(a, canliPlan, Date.now()) : null; };
   return (
     <details className="ypn-ayrinti">
       <summary>Planları karşılaştır, canlıdan sonra yapılanlar</summary>
@@ -265,7 +267,7 @@ function Kayitlar({ c, o, l, sen, kars, karsYaz, planlar, canliPlan, anahtar }: 
 }
 
 // Kişinin planı: ortak plan ve üstünde kendi değişiklikleri.
-function KendiPlani({ o, c, p, taslak, fark, sen, senYaz, kilit, ustteGuncelle, satirlar, gosterilen, gosterVeTut, bitti, ustu, alti }: YayinSeridiOzellikleri & {
+function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteGuncelle, satirlar, gosterilen, gosterVeTut, bitti, ustu, alti }: YayinSeridiOzellikleri & {
   satirlar: readonly YayinSatiri[]; gosterilen: string | null; gosterVeTut: (x: YayinSatiri) => void; bitti: (ileti: string) => void; ustu: ReactNode; alti: ReactNode;
 }) {
   const { bildir } = useBildirim();
@@ -297,14 +299,15 @@ function KendiPlani({ o, c, p, taslak, fark, sen, senYaz, kilit, ustteGuncelle, 
   const karar = useBekleyenKarari(taslakVar ? { ...o, komut: null } : o, hataBildir);
   const bekleyen = useMemo(() => bekleyenListesi(c), [c]);
   const emirler = o.depo.durum?.emirler ?? null;
+  const malzemeEksigi = useMemo(() => (p === null ? null : malzemeEksigiYazisi(malzeme, p)), [malzeme, p]);
   const K = useMemo((): KontrolMaddesi[] => {
     if (p === null) return [];
     const biten = emirler ? bitenler(emirler, c.D) : plandanBitenler(c, p);
     const planDisi = yerlesmeyenSiparisler(c, p, biten);
     const emirNo = emirNoOkuyucu({ orders: c.D.siparisler.map((s) => ({ id: s.id, no: s['no'] })) }, emirler);
     const ayrinti = p.fail.length > 0 || planDisi.length > 0 ? yerlesmeyenAyrintisi(derle(girdiKur(c, biten, Date.now())), p.fail, planDisi, p.failNeden, emirNo) : '';
-    return [...paCalismaKontrol(planGuncel(c), p.fail.length, true, bekleyen.length, planDisi.length, ayrinti, p.kisiTezgahIsleri?.length ?? 0), ...ekMesaiKontrol(calismaEkMesai(c))];
-  }, [c, p, emirler, bekleyen]);
+    return [...paCalismaKontrol(planGuncel(c), p.fail.length, true, bekleyen.length, planDisi.length, ayrinti, p.kisiTezgahIsleri?.length ?? 0), ...ekMesaiKontrol(calismaEkMesai(c)), ...(malzemeEksigi === null ? [] : [['uyari', malzemeEksigi] as KontrolMaddesi])];
+  }, [c, p, emirler, bekleyen, malzemeEksigi]);
   const yazilamaz = fark.cevap?.yazilamaz ?? [];
   const kontrol: KontrolMaddesi[] = [...K, ...(yazilamaz.length > 0 ? [['uyari', `${String(yazilamaz.length)} iş canlı plana yazılamaz (iş emri yok ya da kapalı)`] as KontrolMaddesi] : []),
     ...(gerekceIster === null ? [] : [['uyari', gerekceIster] as KontrolMaddesi])];

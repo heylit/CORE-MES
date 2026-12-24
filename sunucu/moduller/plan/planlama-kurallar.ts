@@ -1,3 +1,4 @@
+import { saatFarkli, yerFarki } from '#paylasilan/plan-farki.ts';
 import type { PlanAyari } from '#paylasilan/sozlesme/plan.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { tesisGunBasi, tesisSaati } from '#paylasilan/zaman.ts';
@@ -282,8 +283,7 @@ export function ekAdimlariKat(yazilacak: readonly CalismaIsi[], ekler: readonly 
 export type FarkTuru = 'yeni' | 'tezgah' | 'sira' | 'eksik';
 // 499 a: çalışma planı ile canlı plan. Saat kıyaslanmaz: canlıya almada saatleri plan modülü kurar (ADR 0018, son söz sunucuda), çalışmanın
 // canlıya taşıdığı tezgâh ve tezgâhtaki sıradır. canli: anahtar -> canlıdaki parçalar (bölünmemiş işte tek), kaynağıyla.
-// yeni: canlıda yeri yok; tezgah: canlıdaki hiçbir parçası o tezgâhta değil; sira: aynı tezgâhtaki ortak işlerin sırasında yeri değişen
-// (en uzun ortak sıranın dışında kalan, en az iş); eksik: canlıda var, çalışmada yazılacak değil (dokunulmaz hariç).
+// eksik: canlıda var, çalışmada yazılacak değil (dokunulmaz hariç); öteki türler ortak kuralındır (paylasilan/plan-farki.ts).
 export function calismaFarki(
   isler: readonly CalismaIsi[], dokunulmaz: ReadonlySet<string>,
   canli: ReadonlyMap<string, readonly { kaynak: CalismaKaynagi; baslangic: string }[]>, kimligi: (anahtar: string) => string | null,
@@ -291,22 +291,9 @@ export function calismaFarki(
   const y = { tezgah: 0, sira: 0, yeni: 0, eksik: 0, isler: [] as { k: string | null; anahtar: string; tur: FarkTuru }[] };
   const ekle = (k: string | null, anahtar: string, tur: FarkTuru) => { y[tur]++; y.isler.push({ k, anahtar, tur }); };
   const calismada = new Set<string>();
-  const tezgahta = new Map<string, { i: CalismaIsi; canliAn: number }[]>();
-  for (const i of isler) {
-    calismada.add(i.anahtar);
-    const parcalar = canli.get(i.anahtar);
-    if (parcalar === undefined || parcalar.length === 0) { ekle(i.k, i.anahtar, 'yeni'); continue; }
-    const ayni = parcalar.filter((p) => kaynakKodu(p.kaynak) === kaynakKodu(i.kaynak));
-    if (ayni.length === 0) { ekle(i.k, i.anahtar, 'tezgah'); continue; }
-    tezgahta.set(kaynakKodu(i.kaynak), [...(tezgahta.get(kaynakKodu(i.kaynak)) ?? []), { i, canliAn: Math.min(...ayni.map((p) => Date.parse(p.baslangic))) }]);
-  }
-  for (const l of tezgahta.values()) {
-    // Çalışmada aynı anda başlayan işlerin (aynı kişide) kendi sırası yoktur; canlı onları art arda dizer, o diziliş fark değildir.
-    const canliSirasi = new Map([...l].sort((p, q) => p.canliAn - q.canliAn || p.i.S - q.i.S || p.i.k.localeCompare(q.i.k)).map((x, n) => [x.i.k, n]));
-    const calismaSirasi = [...l].sort((p, q) => p.i.S - q.i.S || canliSirasi.get(p.i.k)! - canliSirasi.get(q.i.k)!);
-    const yerinde = enUzunArtan(calismaSirasi.map((x) => canliSirasi.get(x.i.k)!));
-    calismaSirasi.forEach((x, n) => { if (!yerinde.has(n)) ekle(x.i.k, x.i.anahtar, 'sira'); });
-  }
+  for (const i of isler) calismada.add(i.anahtar);
+  const eski = new Map([...canli].map(([a, l]) => [a, l.map((p) => ({ kaynak: kaynakKodu(p.kaynak), an: Date.parse(p.baslangic) }))]));
+  for (const { is, tur } of yerFarki(isler.map((i) => ({ kimlik: i.k, anahtar: i.anahtar, kaynak: kaynakKodu(i.kaynak), an: i.S })), eski)) ekle(is.kimlik, is.anahtar, tur);
   for (const anahtar of canli.keys()) if (!calismada.has(anahtar) && !dokunulmaz.has(anahtar)) ekle(kimligi(anahtar), anahtar, 'eksik');
   return y;
 }
@@ -324,9 +311,7 @@ export const farkYerleri = (
   };
 };
 
-// Tezgâhı ve sırası aynı kalıp başlangıcı değişen işler. Canlıya alma, saati gelen işi yazıldığı ana koyar ve arkasındakileri iter: çalışma
-// ile canlı, değişiklik olmadan da bir dizme adımı kadar ayrılır. Kişinin taşıdığı işte (tasinan) dakikası, ötekilerde yarım saat aranır.
-const KAYMA_PAYI_MS = 30 * 60_000;
+// Tezgâhı ve sırası aynı kalıp başlangıcı değişen işler; tasinan: kişinin elle taşıdığı.
 export const saatiDegisenler = (
   isler: readonly CalismaIsi[], farkli: ReadonlySet<string>, canli: ReadonlyMap<string, readonly IsYeri[]>, baslangic: string, simdi: number, tasinan: ReadonlySet<string>,
 ): { k: string; anahtar: string; tur: 'saat' }[] =>
@@ -334,25 +319,8 @@ export const saatiDegisenler = (
     if (farkli.has(i.anahtar)) return [];
     const { eski, yeni } = farkYerleri(i.anahtar, isler, canli, baslangic);
     if (eski === null || yeni === null) return [];
-    const an = (x: IsYeri) => Math.max(simdi, Date.parse(x.baslangic));
-    return Math.abs(an(eski) - an(yeni)) >= (tasinan.has(i.k) ? 60_000 : KAYMA_PAYI_MS) ? [{ k: i.k, anahtar: i.anahtar, tur: 'saat' as const }] : [];
+    return saatFarkli(Date.parse(eski.baslangic), Date.parse(yeni.baslangic), simdi, tasinan.has(i.k)) ? [{ k: i.k, anahtar: i.anahtar, tur: 'saat' as const }] : [];
   });
-
-// En uzun artan alt dizinin konumları (O(n log n)); eşitlikte ilk bulunan.
-function enUzunArtan(a: readonly number[]): Set<number> {
-  const uclar: number[] = [];
-  const onceki = new Array<number>(a.length).fill(-1);
-  for (let n = 0; n < a.length; n++) {
-    let alt = 0;
-    let ust = uclar.length;
-    while (alt < ust) { const o = (alt + ust) >> 1; if (a[uclar[o]!]! < a[n]!) alt = o + 1; else ust = o; }
-    if (alt > 0) onceki[n] = uclar[alt - 1]!;
-    uclar[alt] = n;
-  }
-  const y = new Set<number>();
-  for (let n = uclar.length > 0 ? uclar[uclar.length - 1]! : -1; n >= 0; n = onceki[n]!) y.add(n);
-  return y;
-}
 
 // 4840: Kokpit şimdiyi çeyrek saate indirerek dizer (motor S.simdi) ve plan canlıya birkaç dakika sonra gider. Yazım gerçek şimdiden başlasa
 // ilk işler birkaç dakika kayar; dolu planda vardiya sonuna tam sığan iş ertesi vardiyaya taşar, fark bir güne büyür. Bu yüzden yazım
