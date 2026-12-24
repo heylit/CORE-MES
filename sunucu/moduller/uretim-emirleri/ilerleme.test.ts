@@ -87,6 +87,13 @@ test('biten ürün (4710, 4922): son adımın çıkışıdır, o anki adımın s
   assert.deepEqual(bitenUrun(acik, 5, il(adim(1, { canliSaglam: 3 }), adim(2, { dal: 'K1', canliSaglam: 5 }), adim(3, { durum: 'iptal', canliSaglam: 1 }))), { adet: 3, opNo: 10 });
 });
 
+test('biten ürün (4990): iptal emirde boştur; biten ara adımın adedi de, sayılmamış son adımın sıfırı da yazılmaz', () => {
+  const iptal = { durum: 'iptal' as const, saglamAdet: null };
+  assert.deepEqual(bitenUrun(iptal, 14, emirIlerlemesi(12, [adim(1, { durum: 'tamam', saglamAdet: 14 }), adim(2, { durum: 'iptal' })])), { adet: null, opNo: null });
+  assert.deepEqual(bitenUrun(iptal, null, emirIlerlemesi(12, [adim(1), adim(2)])), { adet: null, opNo: null });
+  assert.deepEqual(bitenUrun(iptal, 4, null), { adet: null, opNo: null });
+});
+
 test('biten ürün: biten emirde kapanış adedi, iş emri olmayan başlamış emirde sayaç, başlamamışta bilinmez', () => {
   assert.deepEqual(bitenUrun({ durum: 'bitti', saglamAdet: 38 }, 40, emirIlerlemesi(40, [adim(1, { durum: 'tamam', saglamAdet: 40 })])), { adet: 38, opNo: null });
   assert.deepEqual(bitenUrun({ durum: 'basladi', saglamAdet: null }, 4, null), { adet: 4, opNo: null });

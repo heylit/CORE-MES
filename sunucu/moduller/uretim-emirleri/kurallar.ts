@@ -2874,11 +2874,12 @@ export const ayrilanKol = (k: { adet: number; hurda: number; red: number }): 'hu
   (k.hurda + k.red < k.adet || k.hurda + k.red <= 0 ? null : k.hurda > 0 ? 'hurda' : 'red');
 
 // 4710, 4922: biten ürün emrin kendi (dalsız) son adımından çıkan sağlamdır; o anki adımın sayacı biten ürün değildir. Biten emirde kapanış adedi,
-// iş emri olmayan emirde sayaçtır (başlamamışsa bilinmez).
+// iş emri olmayan emirde sayaçtır (başlamamışsa bilinmez). İptal emrin iptal edilmemiş son adımı ara adımdır; biten ürünü yoktur (4990).
 export function bitenUrun(
   e: { durum: EmirDurumu; saglamAdet: number | null }, sayac: number | null, ilerleme: EmirIlerlemesi | null,
 ): { adet: number | null; opNo: number | null } {
   if (e.durum === 'bitti') return { adet: e.saglamAdet, opNo: null };
+  if (e.durum === 'iptal') return { adet: null, opNo: null };
   const son = ilerleme?.adimlar.filter((a) => a.dal === null && a.durum !== 'iptal').at(-1);
   return son === undefined ? { adet: e.durum === 'basladi' ? sayac : null, opNo: null } : { adet: son.yapilan, opNo: son.opNo };
 }
