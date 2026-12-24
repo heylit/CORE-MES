@@ -3,7 +3,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { NcrAramaSatiri } from './kurallar.ts';
-import type { KmProsesKarakteristigi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import type { KmProsesSatiri } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { HataliKokNedeni } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
@@ -162,6 +162,15 @@ export function ilkParcaSonKararlari(db: Db, uretimEmriIdler: readonly number[])
   return db.sorgu(
     `SELECT DISTINCT ON (uretim_emri_id) uretim_emri_id AS "uretimEmriId", karar, to_json(zaman) #>> '{}' AS zaman, kisi_id AS "kisiId"
      FROM kalite_merkezi_ilk_parca_karari WHERE uretim_emri_id = ANY($1::int[]) ORDER BY uretim_emri_id, zaman DESC, id DESC`,
+    [[...uretimEmriIdler]],
+  );
+}
+
+// 4877: emrin adım başına son karar anı; adımsız eski kararda adım boştur.
+export function ilkParcaSonKararZamanlari(db: Db, uretimEmriIdler: readonly number[]): Promise<{ uretimEmriId: number; isEmriId: number | null; zaman: string }[]> {
+  return db.sorgu(
+    `SELECT uretim_emri_id AS "uretimEmriId", is_emri_id AS "isEmriId", to_json(max(zaman)) #>> '{}' AS zaman
+     FROM kalite_merkezi_ilk_parca_karari WHERE uretim_emri_id = ANY($1::int[]) GROUP BY uretim_emri_id, is_emri_id`,
     [[...uretimEmriIdler]],
   );
 }
@@ -385,6 +394,10 @@ const NUMUNE_SECIMI = `SELECT n.id::int AS id, n.uretim_emri_id AS "uretimEmriId
 
 export function numune(db: Db, id: number): Promise<NumuneSatiri | null> {
   return db.tek(`${NUMUNE_SECIMI} WHERE n.id = $1`, [id]);
+}
+
+export function numuneler(db: Db, idler: readonly number[]): Promise<NumuneSatiri[]> {
+  return db.sorgu(`${NUMUNE_SECIMI} WHERE n.id = ANY($1::bigint[]) ORDER BY n.istendi, n.id`, [idler]);
 }
 
 // Kararsız numuneler eskiden yeniye; emir verilirse yalnız o emrin (kararlılar dahil) son numuneleri, yeniden eskiye.
@@ -639,28 +652,28 @@ export async function tepkileriYaz(db: Db, resimId: number, satirlar: readonly {
 }
 
 // 3970 a: proses karakteristiği satırları resim başına sırayla okunur ve bütün yazılır.
-export interface ProsesKarakteristigiSatiri extends KmProsesKarakteristigi { resimId: number }
+export interface ProsesKarakteristigiSatiri extends KmProsesSatiri { resimId: number }
 export function prosesKarakteristikleri(db: Db, resimIdleri: readonly number[]): Promise<ProsesKarakteristigiSatiri[]> {
   if (resimIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu(
-    `SELECT resim_id AS "resimId", op_no AS "opNo", karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no AS "zincirNo"
+    `SELECT resim_id AS "resimId", op_no AS "kayitliOpNo", operasyon_id AS "operasyonId", karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no AS "zincirNo"
        FROM kalite_merkezi_proses_karakteristigi WHERE resim_id = ANY($1::int[]) ORDER BY resim_id, sira`,
     [resimIdleri],
   );
 }
 
-export async function prosesKarakteristikleriniYaz(db: Db, resimId: number, satirlar: readonly KmProsesKarakteristigi[], kisiId: number): Promise<void> {
+export async function prosesKarakteristikleriniYaz(db: Db, resimId: number, satirlar: readonly KmProsesSatiri[], kisiId: number): Promise<void> {
   await db.sorgu('DELETE FROM kalite_merkezi_proses_karakteristigi WHERE resim_id = $1', [resimId]);
   if (satirlar.length === 0) return;
   await db.sorgu(
     `INSERT INTO kalite_merkezi_proses_karakteristigi
-       (resim_id, sira, op_no, karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no, guncelleyen_id)
-     SELECT $1, t.sira, t.op_no, t.karakteristik, t.spesifikasyon, t.olcum, t.numune, t.siklik, t.tepki, t.zincir_no, $10
-       FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::int[])
-            WITH ORDINALITY AS t(op_no, karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no, sira)`,
+       (resim_id, sira, op_no, operasyon_id, karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no, guncelleyen_id)
+     SELECT $1, t.sira, t.op_no, t.operasyon_id, t.karakteristik, t.spesifikasyon, t.olcum, t.numune, t.siklik, t.tepki, t.zincir_no, $10
+       FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::int[], $11::int[])
+            WITH ORDINALITY AS t(op_no, karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no, operasyon_id, sira)`,
     [
-      resimId, satirlar.map((x) => x.opNo), satirlar.map((x) => x.karakteristik), satirlar.map((x) => x.spesifikasyon), satirlar.map((x) => x.olcum),
-      satirlar.map((x) => x.numune), satirlar.map((x) => x.siklik), satirlar.map((x) => x.tepki), satirlar.map((x) => x.zincirNo), kisiId,
+      resimId, satirlar.map((x) => x.kayitliOpNo), satirlar.map((x) => x.karakteristik), satirlar.map((x) => x.spesifikasyon), satirlar.map((x) => x.olcum),
+      satirlar.map((x) => x.numune), satirlar.map((x) => x.siklik), satirlar.map((x) => x.tepki), satirlar.map((x) => x.zincirNo), kisiId, satirlar.map((x) => x.operasyonId),
     ],
   );
 }
@@ -682,8 +695,8 @@ export async function kontrolTablosunuKopyala(db: Db, kaynakResimId: number, hed
   // 3970 a: proses karakteristikleri balona bağlı değildir; olduğu gibi kopyalanır. Hedefe önceden yazılmışsa ona dokunulmaz.
   await db.sorgu(
     `INSERT INTO kalite_merkezi_proses_karakteristigi
-       (resim_id, sira, op_no, karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no, guncelleyen_id)
-     SELECT $2, sira, op_no, karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no, $3
+       (resim_id, sira, op_no, operasyon_id, karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no, guncelleyen_id)
+     SELECT $2, sira, op_no, operasyon_id, karakteristik, spesifikasyon, olcum, numune, siklik, tepki, zincir_no, $3
        FROM kalite_merkezi_proses_karakteristigi
       WHERE resim_id = $1 AND NOT EXISTS (SELECT 1 FROM kalite_merkezi_proses_karakteristigi WHERE resim_id = $2)`,
     [kaynakResimId, hedefResimId, kisiId],
@@ -851,9 +864,11 @@ export async function numunePlaniYaz(
   }
   if (g.surum === null) {
     return db.tek(
-      `INSERT INTO kalite_merkezi_numune_plani (malzeme_no, op_no, kurallar, guncelleyen_id)
+      // Operasyonu bilinmeyen eski plan aynı kayıtlı numarayı tutuyorsa, kişinin bu operasyona yazdığı plan onun yerini alır.
+      `INSERT INTO kalite_merkezi_numune_plani AS p (malzeme_no, op_no, kurallar, guncelleyen_id)
        SELECT $1, $2, $3::jsonb, $4 WHERE NOT EXISTS (SELECT 1 FROM kalite_merkezi_numune_plani WHERE operasyon_id = $5)
-       ON CONFLICT (malzeme_no, op_no) DO NOTHING RETURNING kurallar, surum`,
+       ON CONFLICT (malzeme_no, op_no) DO UPDATE SET kurallar = excluded.kurallar, surum = p.surum + 1, operasyon_id = $5, guncelleyen_id = $4, guncellendi = now()
+         WHERE p.operasyon_id IS NULL RETURNING kurallar, surum`,
       [g.malzemeNo, g.operasyon.kayitliOpNo, metin, g.kisiId, g.operasyon.id],
     );
   }
@@ -1020,16 +1035,23 @@ export async function girisKarariYaz(db: Db, k: {
 
 // ---- Hatalı parça incelemesi (4694) ----
 export interface HataliIncelemeSatiri { sira: number; kokNeden: HataliKokNedeni | null; bulgu: string | null; olcumler: unknown; kisiId: number; zaman: string }
-export function hataliIncelemeleri(db: Db, kayitId: number): Promise<HataliIncelemeSatiri[]> {
+// İncelemesi okunacak kayıt; kadar verilirse yalnız o ana dek yazılanlar.
+export interface IncelemeKaynagi { kayitId: number; kadar: string | null }
+
+export function hataliIncelemeleri(db: Db, k: IncelemeKaynagi): Promise<HataliIncelemeSatiri[]> {
   return db.sorgu(
     `SELECT sira, kok_neden AS "kokNeden", bulgu, olcumler, kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman
-       FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = $1 ORDER BY sira`, [kayitId]);
+       FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = $1 AND ($2::timestamptz IS NULL OR zaman <= $2::timestamptz) ORDER BY sira`, [k.kayitId, k.kadar]);
 }
 
-export async function incelenenHatalilar(db: Db, kayitIdleri: readonly number[]): Promise<Set<number>> {
-  if (kayitIdleri.length === 0) return new Set();
-  const l = await db.sorgu<{ id: number }>('SELECT DISTINCT hatali_kaydi_id AS id FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = ANY($1::int[])', [[...kayitIdleri]]);
-  return new Set(l.map((r) => r.id));
+// Her kaynak için en az bir inceleme var mı; cevap kaynakların sırasıyladır.
+export async function incelenenHatalilar(db: Db, kaynaklar: readonly IncelemeKaynagi[]): Promise<boolean[]> {
+  if (kaynaklar.length === 0) return [];
+  const l = await db.sorgu<{ incelendi: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM kalite_merkezi_hatali_inceleme i WHERE i.hatali_kaydi_id = k.id AND (k.kadar IS NULL OR i.zaman <= k.kadar)) AS incelendi
+       FROM unnest($1::int[], $2::timestamptz[]) WITH ORDINALITY AS k(id, kadar, sira) ORDER BY k.sira`,
+    [kaynaklar.map((k) => k.kayitId), kaynaklar.map((k) => k.kadar)]);
+  return l.map((r) => r.incelendi);
 }
 
 // Sıra beklenen değilse ya da aynı anda başkası yazdıysa satır yazılmaz (false): önceki kaydedişin üstüne görmeden yazılmaz.

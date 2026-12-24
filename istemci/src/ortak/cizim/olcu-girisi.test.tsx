@@ -207,4 +207,20 @@ describe('OlcuGirisi', () => {
     expect(duzeltildi).toHaveBeenCalledTimes(1);
     expect(p.kaydet).not.toHaveBeenCalled();
   });
+
+  it('yarım: değer yazılınca ve soru açıkken true, kayıttan ve kaldırılınca false', () => {
+    const yarim = vi.fn();
+    const { unmount } = render(<OlcuGirisi olcu={CAP} engel={() => null} kaydet={vi.fn()} yarim={yarim} />);
+    expect(yarim).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Ölçülen değer'), { target: { value: '99' } });
+    expect(yarim).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(yarim).toHaveBeenLastCalledWith(true);
+    saat += 10_000;
+    fireEvent.click(screen.getByRole('button', { name: 'Yanlış yazdım' }));
+    expect(yarim).toHaveBeenLastCalledWith(false);
+    fireEvent.change(screen.getByLabelText('Ölçülen değer'), { target: { value: '1' } });
+    unmount();
+    expect(yarim).toHaveBeenLastCalledWith(false);
+  });
 });

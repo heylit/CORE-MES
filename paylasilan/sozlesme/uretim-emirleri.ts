@@ -1527,6 +1527,9 @@ export const hataliKaydiSemasi = z.object({
   sayilmayan: z.object({
     adet: z.number().int().positive(), opNo: z.number().int(), gelmedi: z.boolean(), neden: z.string().nullable(), nedenYok: z.enum(['smartes', 'eski']).nullable(),
   }).nullable().optional(),
+  // 4877: kısmi kararla ayrılan kaydın geldiği kayıt; bölünmüş kayıtta bölünmeden önceki adet.
+  bolunenKayitId: KIMLIK.nullable().optional(),
+  ilkAdet: z.number().int().positive().nullable().optional(),
 });
 // 4637 D6 (Hatalı −1, 20.12 a): operatör kendi son hatalı kaydını kalite karar vermeden iptal eder (kol üst emre döner, -K iptal olur).
 // Aday okuması terminal tuşunu açar ya da "kaliteden düzeltilir" diye kapatır; kayıt yoksa null. bitis: iptalin son anı (engel yoksa);

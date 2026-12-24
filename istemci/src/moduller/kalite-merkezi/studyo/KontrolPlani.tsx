@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { KmKontrolAsamasi, KmNumunePlani, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import type { KmKontrolAsamasi, KmNumunePlani, KmProsesKarakteristigi, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { SiddetUyarisi, SinifRozeti, SinifVeUyari } from './SinifRozeti.tsx';
 import { Dugme, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { KontrolPlaniIzgarasi } from './KontrolPlaniIzgarasi.tsx';
@@ -12,7 +12,7 @@ import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
   ASAMALAR, ONCELIK_ADI, asamaAdi, balonGirdileri, balonlarDegisti, kontrolGovdesi, kontrolPlaniKur, hataOzeti, kontrolTaslagiDegisti, kontrolTaslagiHatali, kontrolTaslagiKur,
-  pfmeaPlaniKur, pfmeaSirasi, tepkiSirasi, planOpNo, balonSiddetleri, siddetUyarisi,
+  pfmeaPlaniKur, pfmeaSirasi, prosesOperasyonMetni, tepkiSirasi, planOpNo, balonSiddetleri, siddetUyarisi,
   type KontrolSatiri, type KontrolTaslagi, type PfmeaOnceligi, type PlanSatiri,
 } from './kontrol-plani.ts';
 import { useBalonPlaniYaz, useKontrolPlaniniYayinla, useKontrolTablosunuYaz, useParcaPfmeasi } from './veri.ts';
@@ -72,6 +72,7 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
     return sira === 'pfmea' ? pfmeaSirasi(p, pfmea) : p;
   }, [satirlar, resim.prosesKarakteristikleri, pfmea, sira]);
   const tepkiSatirlari = useMemo(() => tepkiSirasi(satirlar, plan), [satirlar, plan]);
+  const bagsizProses = resim.eski === true ? [] : (resim.prosesKarakteristikleri ?? []).filter((p) => !prosesOperasyonMetni(p, rota).bagli);
   const eksikSayisi = plan.filter((s) => s.eksik !== null).length;
   const [taslak, taslakYaz] = useState<KontrolTaslagi | null>(null);
   const duzenlenebilir = duzenler && resim.eski !== true;
@@ -122,15 +123,16 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
   const pfmeaVar = pfmea !== null;
   const siddetler = balonSiddetleri(pfmea);
   const toleransi = (s: PlanSatiri): string => (s.urun ? s.urun.tolerans : s.proses?.spesifikasyon ?? '');
-  const olusturani = (s: PlanSatiri): string | null => (s.urun ? s.urun.olusturan : opMetni(rota, s.proses?.opNo ?? s.zincir?.opNo ?? null));
+  const olusturani = (s: PlanSatiri): string | null => (s.urun ? s.urun.olusturan : s.proses ? prosesOperasyonMetni(s.proses, rota).metin : opMetni(rota, s.zincir?.opNo ?? null));
+  const prosesOpu = (p: KmProsesKarakteristigi) => { const m = prosesOperasyonMetni(p, rota); return m.bagli ? m.metin : <Rozet ton="uyari">{m.metin}</Rozet>; };
   const sutunlar: Sutun<PlanSatiri>[] = [
     {
       anahtar: 'no', baslik: 'Karakteristik', sabit: 'sol', kartTamSatir: true, csv: karakteristikMetni,
       hucre: (s) => (s.urun ? karakteristikMetni(s) : <>{karakteristikMetni(s)} <Rozet ton={s.cesit === 'eksik' ? 'uyari' : 'bilgi'}>{s.cesit === 'eksik' ? 'PFMEA' : 'Proses'}</Rozet></>),
     },
     ...(sira === 'pfmea' ? [{
-      anahtar: 'op', baslik: 'Operasyon', kartta: true, csv: (s: PlanSatiri) => opMetni(rota, planOpNo(s, pfmea)) ?? '',
-      hucre: (s: PlanSatiri) => opMetni(rota, planOpNo(s, pfmea)) ?? <Rozet ton="pasif">PFMEA'da yok</Rozet>,
+      anahtar: 'op', baslik: 'Operasyon', kartta: true, csv: (s: PlanSatiri) => (s.proses ? prosesOperasyonMetni(s.proses, rota).metin : opMetni(rota, planOpNo(s, pfmea)) ?? ''),
+      hucre: (s: PlanSatiri) => (s.proses ? prosesOpu(s.proses) : opMetni(rota, planOpNo(s, pfmea)) ?? <Rozet ton="pasif">PFMEA'da yok</Rozet>),
     }] : []),
     ...(makineler ? [{
       anahtar: 'makine', baslik: 'Makine', kartta: true, csv: (s: PlanSatiri) => { const o = planOpNo(s, pfmea); return o === null ? '' : makineler.get(o) ?? ''; },
@@ -160,9 +162,9 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
     { anahtar: 'olusturan', baslik: 'Oluşturan op', kartta: true, hucre: (s) => olusturani(s) ?? '—', csv: (s) => olusturani(s) ?? '' },
     {
       anahtar: 'kontrol', baslik: 'Kontrol eden op', kartta: true, kartTamSatir: true,
-      csv: (s) => (s.urun ? satirMetni(s.urun.kontrolEden) : opMetni(rota, s.proses?.opNo ?? null) ?? ''),
+      csv: (s) => (s.urun ? satirMetni(s.urun.kontrolEden) : (s.proses ? prosesOperasyonMetni(s.proses, rota).metin : '')),
       hucre: (s) => {
-        if (!s.urun) return opMetni(rota, s.proses?.opNo ?? null) ?? '—';
+        if (!s.urun) return s.proses ? prosesOpu(s.proses) : '—';
         return s.urun.kontrolEden.length ? <span className="km-st-kp-uzun">{satirMetni(s.urun.kontrolEden)}</span> : <Rozet ton="uyari">Atanmamış</Rozet>;
       },
     },
@@ -228,6 +230,9 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
         </p>
         <p className="km-st-soluk" role="status">{pfmeaDurumu}</p>
         <p className="km-st-soluk">{yayinDurumu}{yayin !== null && !yayin.guncel ? <> <Rozet ton="uyari">Yayınlanmamış değişiklik</Rozet></> : null}</p>
+        {bagsizProses.length > 0 ? (
+          <p className="km-st-soluk"><Rozet ton="uyari">Operasyonu belirsiz</Rozet> {`${bagsizProses.map((p) => p.karakteristik).join(', ')}: satırın hangi operasyona ait olduğu bilinmiyor. ${duzenlenebilir ? 'Planı düzenle ile operasyonunu seçin.' : 'Kalite onayı yetkisi olan operasyonunu seçer.'}`}</p>
+        ) : null}
         {resim.eski ? <p className="km-st-soluk">Eski revizyon salt okunur; güncel revizyonda düzenlenir.</p> : null}
         {duzenlenebilir && taslak === null && kilitNedeni !== null ? <p className="km-st-soluk" role="status">{kilitNedeni}</p> : null}
         {taslak !== null ? (
