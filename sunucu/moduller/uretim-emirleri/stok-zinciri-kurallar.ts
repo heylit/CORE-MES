@@ -7,12 +7,14 @@ export interface ZincirAdimSatiri {
   kokEmirId: number; emirId: number; derinlik: number; bolunmeSira: number | null; birlesmeOpNo: number | null; kardes: boolean;
   id: number; sira: number; opNo: number; operasyonTipiId: number; dal: string | null; adetCarpani: number | null;
   kontrolDisi: boolean; hatali: boolean; kabul: boolean; onculler: number[] | null; girdiler: { malzemeNo: number; miktar: string }[];
+  hataliAdimId: number | null;
 }
+// hataliAdimId: kol açılmadan ayrılmış hatalı parçanın kalite adımında ve tekrar adımında, parçanın hatalı bulunduğu adım.
 // miras: adım bu emirde değil, kimliği verilen üst emirde yapılmıştır.
 export interface StokZinciriAdimi {
   opNo: number; dal: string | null; adetCarpani: number | null; onculOpNolari: number[] | null; girdiler: { malzemeNo: number; miktar: string }[]; miras?: number;
 }
-type Dugum = Pick<ZincirAdimSatiri, 'id' | 'emirId' | 'sira' | 'opNo' | 'operasyonTipiId' | 'dal' | 'adetCarpani' | 'kontrolDisi' | 'hatali' | 'kabul' | 'girdiler'> & { onculler: readonly number[] | null; miras: boolean };
+type Dugum = Pick<ZincirAdimSatiri, 'id' | 'emirId' | 'sira' | 'opNo' | 'operasyonTipiId' | 'dal' | 'adetCarpani' | 'kontrolDisi' | 'hatali' | 'kabul' | 'girdiler' | 'hataliAdimId'> & { onculler: readonly number[] | null; miras: boolean };
 
 const sirali = <T extends { sira: number }>(l: readonly T[]): T[] => [...l].sort((a, b) => a.sira - b.sira);
 
@@ -57,20 +59,25 @@ function devral(ust: readonly Dugum[], alt: readonly Dugum[], g: { bolunmeSira: 
 }
 
 // Dış kontrol (parça üretmez, 4368) ile hatalı parçanın kalite ve rework adımı (4641) öncül listesinde kendi öncülleriyle değiştirilir: parça
-// onlardan önceki hâlinde sürer.
+// onlardan önceki hâlinde sürer. Kol açılmadan ayrılan parçanın kalite adımı bağımsızdır (öncülü yazılmaz): parça hatalı adımdan gelir.
+// Tekrar adımı hatalı adımın yerine geçer: parça o adımdan geçmiş sayılmaz, onun öncüllerinden gelir.
 function gorunenOnculler(zincir: readonly Dugum[], x: Dugum): number[] | null {
   if (x.onculler === null) return null;
   const yer = new Map(zincir.map((a, i) => [a.id, i]));
   const bulunan = new Set<number>();
   const gorulen = new Set<number>();
   const kuyruk = [x];
+  const atlanan = new Set<number>();
   for (const a of kuyruk) {
-    for (const o of a.onculler ?? []) {
+    const tekrar = !a.hatali && a.hataliAdimId !== null && (a === x || atlanan.has(a.id));
+    if (tekrar) atlanan.add(a.hataliAdimId!);
+    const kaliteden = a !== x && a.hatali && a.hataliAdimId !== null ? [a.hataliAdimId] : [];
+    for (const o of [...(a.onculler ?? []), ...kaliteden]) {
       const i = yer.get(o);
       if (i === undefined || i >= yer.get(a.id)! || gorulen.has(o)) continue;
       gorulen.add(o);
       const p = zincir[i]!;
-      if (p.kontrolDisi || p.hatali) kuyruk.push(p); else bulunan.add(i);
+      if (p.kontrolDisi || p.hatali || atlanan.has(o)) kuyruk.push(p); else bulunan.add(i);
     }
   }
   return [...bulunan].sort((a, b) => a - b).map((i) => zincir[i]!.opNo);
@@ -102,7 +109,10 @@ export function stokZinciri(satirlar: readonly ZincirAdimSatiri[], bakilan?: num
   const zincir = zinciriTamamla(satirlar);
   const secilen = zincir.filter((x) => !zincir.some((y) => y !== x && y.opNo === x.opNo
     && (y.id === bakilan || (x.id !== bakilan && x.hatali && !y.hatali) || (x.id !== bakilan && x.miras && !y.miras && !y.hatali))));
-  return secilen.map((x) => ({
+  // Tekrar adımı, yerine geçtiği hatalı adımın öncülünü devralır; ikisi birden listede kalırsa parçayı ilki taşır görünür. Dal başındaki hatalı
+  // adım kendi girdisini taşır, kalır.
+  const yerineGecilen = new Set(secilen.filter((x) => !x.hatali && x.hataliAdimId !== null).map((x) => x.hataliAdimId));
+  return secilen.filter((x) => x.id === bakilan || !yerineGecilen.has(x.id) || (gorunenOnculler(zincir, x)?.length ?? 0) === 0).map((x) => ({
     opNo: x.opNo, dal: x.dal, adetCarpani: x.adetCarpani, onculOpNolari: gorunenOnculler(zincir, x), girdiler: x.girdiler, ...(x.miras ? { miras: x.emirId } : {}),
   }));
 }

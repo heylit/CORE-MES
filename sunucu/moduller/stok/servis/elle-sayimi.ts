@@ -3,7 +3,7 @@ import { adimKararSayaclari, aralikAdetleri, elleKanalindaMi, emirlerinIsEmriIdl
 import { binde, birikimliMiktar, havuzAkisi, havuzGeriPayi, havuzPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { birimi, elleSarfi, firesizIhtiyac } from './elle-payi.ts';
-import { adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu } from './uretim.ts';
+import { type AdimBilgisi, adimaGelenParcalar, adimBilgileri, adimPlaniKur, adimStatusu } from './uretim.ts';
 
 // 5029: zincir hesabının (elle-payi.ts, yalnız doğrusal rotanın taşınanı) dışında kalan sayımda elle verilenin mahsubu: dallı rota ve taşınan
 // olmayan girdi. Kural aynıdır (havuzPayi): sayım önce gerçek stoktan, sonra elle verilenden, biterse yine stoktan karşılanır. Fark yalnız
@@ -31,15 +31,24 @@ async function havuzlariCikar(db: Db, uretimEmriId: number, urunNo: number, bu: 
   const adetler = await aralikAdetleri(db, 'is_emri', idler, '-infinity', 'infinity');
   const kararlar = new Map([...(await adimKararSayaclari(db, birim)).values()].flat().map((k) => [k.isEmriId, k]));
   const yansiyan = await stogaYansiyanlari(db, idler);
+  // Kabul edilen hatalı parça stoğa hatalı adımdan yazılır: kalite adımının sağlamı o adımın planından geçer. Kararın kendi yazımında
+  // çağıran o adımın sayılanını verir, kalite adımınınki ikinci kez eklenmez.
+  const parcaninAdimi = (b: AdimBilgisi): AdimBilgisi | null => {
+    if (!b.zincirDisi) return b;
+    if (b.yerineOpNo === null || (bu !== null && bu.uretimEmriId === b.uretimEmriId && bu.opNo === b.yerineOpNo)) return null;
+    const adaylar = [...bilgiler.values()].filter((x) => !x.zincirDisi && x.opNo === b.yerineOpNo);
+    return adaylar.find((x) => x.uretimEmriId === b.uretimEmriId) ?? adaylar[0] ?? null;
+  };
   for (const [id, bilgi] of bilgiler) {
     const kendi = bu !== null && bilgi.uretimEmriId === bu.uretimEmriId && bilgi.opNo === bu.opNo ? bu : null;
     const a = adetler.get(id), k = kararlar.get(id);
     const saglam = kendi?.saglam ?? BigInt(yansiyan.get(id) ?? (a?.saglam ?? 0) + (k?.kararBekliyor ?? 0) + (k?.red ?? 0)) * 1000n;
     const hurda = kendi?.hurda ?? BigInt(a?.hurda ?? 0) * 1000n;
     if (saglam <= 0n && hurda <= 0n) continue;
-    const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: urunNo, opNo: bilgi.opNo, uretimEmriId: bilgi.uretimEmriId });
-    // Hatalı parçanın kalite ve rework adımının sağlamı stok yazmaz, yalnız hurdası çeker.
-    const plan = saglam > 0n && !bilgi.zincirDisi ? await adimPlaniKur(db, bilgi.uretimEmriId, urunNo, statuId, bilgi, saglam) : null;
+    const statusu = async (x: AdimBilgisi): Promise<number | null> => (adimStatusu === null ? null : adimStatusu(db, { malzemeNo: urunNo, opNo: x.opNo, uretimEmriId: x.uretimEmriId }));
+    // Hatalı parçanın kalite ve rework adımının sağlamı kabul dışında stok yazmaz, yalnız hurdası çeker.
+    const adim = saglam > 0n ? parcaninAdimi(bilgi) : null;
+    const plan = adim === null ? null : await adimPlaniKur(db, adim.uretimEmriId, urunNo, await statusu(adim), adim, saglam);
     for (const s of plan?.sarflar ?? []) havuz(s.malzemeId, s.statuId).cikan += s.miktar;
     if (plan?.cevirme != null) {
       havuz(plan.cevirme.malzemeId, plan.cevirme.kaynakStatuId).cikan += plan.cevirme.miktar;
@@ -48,7 +57,7 @@ async function havuzlariCikar(db: Db, uretimEmriId: number, urunNo: number, bu: 
       h.besleyen = plan.cevirme.kaynakStatuId;
     }
     if (hurda <= 0n) continue;
-    for (const p of (await adimaGelenParcalar(db, urunNo, bilgi, bilgi.uretimEmriId, statuId)).parcalar) {
+    for (const p of (await adimaGelenParcalar(db, urunNo, bilgi, bilgi.uretimEmriId, await statusu(bilgi))).parcalar) {
       havuz(p.malzemeId, p.statuler[0] ?? null).cikan += birikimliMiktar(hurda, 0n, p.miktar, p.bolen, p.oran);
     }
   }
