@@ -357,9 +357,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const [yanAcik, yanAcikDurumu] = useState(() => yerel.oku<boolean>('yanPanel') !== false);
   const yanAcikYaz = (v: boolean) => { yanAcikDurumu(v); yerel.yaz('yanPanel', v); };
   const yanda = !dar && yanSigar && yanAcik;
-  const [yanSecim, yanSecimYaz] = useState<{ is: string; id: Gorunum } | null>(null);
-  const yanSecilen = yanSecim?.is === ekrandakiAnahtar ? yanSecim.id : null;
-  const yanSec = (id: Gorunum) => { acilirSekmeYaz(null); yanSecimYaz({ is: ekrandakiAnahtar, id }); };
+  const [yanSecim, yanSecimYaz] = useState<{ is: string | null; id: Gorunum } | null>(null);
+  // İş listesi gelmeden basılan görünüm (is: null) gelen ilk işe bağlanır; yavaş ağda operatörün basışı düşmez.
+  if (ilkIsSecildi && yanSecim?.is === null) yanSecimYaz({ ...yanSecim, is: ekrandakiAnahtar });
+  const yanSecilen = yanSecim && (yanSecim.is ?? ekrandakiAnahtar) === ekrandakiAnahtar ? yanSecim.id : null;
+  const yanSec = (id: Gorunum) => { acilirSekmeYaz(null); yanSecimYaz({ is: ilkIsSecildi ? ekrandakiAnahtar : null, id }); };
   const yanIlk: Gorunum = istasyonPaneli(isTuru(o.pkg), o.pkg) ? 'st' : o.pkg?.files?.length || o.pkg?.plan.length ? 'draw' : 'queue';
   const yanGorunum = yanSecilen ?? yanIlk;
   // Resim ve ölçü girişi tek yerdedir: panel açıkken yalnız panelde, pencere açıkken yalnız pencerede.

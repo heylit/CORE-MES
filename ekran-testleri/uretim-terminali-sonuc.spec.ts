@@ -91,6 +91,21 @@ test.describe('sıranın nedeni ve bildirilenin sonucu', () => {
     });
   }
 
+  test('5062: iş listesi gelmeden basılan Bildirim, liste gelince açık kalır', async ({ page, ac, ag }) => {
+    await terminal(page);
+    let gelsin = (): void => undefined;
+    const kapi = new Promise<void>((c) => { gelsin = c; });
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, async (r) => { await kapi; await r.fallback(); });
+    await ac('/uretim-terminali');
+    const bolum = page.getByRole('region', { name: 'Bildirdiklerim' });
+    await page.getByRole('navigation', { name: /^(Terminal görünümleri|Açılır sekmeler)$/ }).filter({ visible: true }).getByRole('button', { name: /^Bildirim/ }).click();
+    await expect(bolum).toBeVisible();
+    await expect(page.getByText('ORN yataklı flanş')).toHaveCount(0);
+    gelsin();
+    await expect(bolum.getByRole('listitem')).toHaveCount(3, { timeout: 20_000 });
+    expect(ag.hatalar).toEqual([]);
+  });
+
   test('hatalı parçayı görme yetkisi yoksa nedeni yazar, çağrı yerinde kalır, reddedilen istek gitmez', async ({ page, ac, ag }) => {
     await terminal(page, { okur: false });
     await ac('/uretim-terminali');
