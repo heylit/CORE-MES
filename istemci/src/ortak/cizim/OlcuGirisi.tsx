@@ -15,6 +15,8 @@ export interface OlcuGirisiOzellikleri {
   parcayiAyir?: ((metin: string) => void) | undefined;
   // Sorudaki değer yanlış yazılmış çıktı (silindi ya da öneriyle değişti): çağıran ilk değeri ölçüm saymadan saklar.
   duzeltildi?: ((ilk: number | string) => void) | undefined;
+  // Alanda kaydedilmemiş değer ya da cevap bekleyen soru varken true: çağıran o sırada karar aldırmaz, ekranı sormadan kapatmaz.
+  yarim?: ((yarim: boolean) => void) | undefined;
   odaklan?: boolean;
 }
 
@@ -24,7 +26,7 @@ const CIFT_BASIS_MS = 400;
 let sonBasis = Number.NEGATIVE_INFINITY;
 const erkenBasis = (): boolean => performance.now() - sonBasis < CIFT_BASIS_MS;
 
-export function OlcuGirisi({ olcu, engel, kaydet, parcayiAyir, duzeltildi, odaklan = false }: OlcuGirisiOzellikleri) {
+export function OlcuGirisi({ olcu, engel, kaydet, parcayiAyir, duzeltildi, yarim, odaklan = false }: OlcuGirisiOzellikleri) {
   const [deger, degerYaz] = useState('');
   const [soru, soruYaz] = useState<{ v: number | string; alt: number | null } | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
@@ -32,6 +34,15 @@ export function OlcuGirisi({ olcu, engel, kaydet, parcayiAyir, duzeltildi, odakl
   const [yeniden, yenidenYaz] = useState(false);
   // Soru çıkınca yazı alanı kalkar; odak düğmeye verilmez ki basılı kalan Enter soruyu kendiliğinden cevaplamasın.
   useEffect(() => { if (soru) kutu.current?.focus(); }, [soru]);
+
+  const yarimda = soru !== null || deger.trim() !== '';
+  const haber = useRef(yarim);
+  useEffect(() => { haber.current = yarim; });
+  useEffect(() => {
+    if (!yarimda) return undefined;
+    haber.current?.(true);
+    return () => { haber.current?.(false); };
+  }, [yarimda]);
 
   const yaz = (k: OlcuKarari): boolean => {
     if (erkenBasis()) return false;

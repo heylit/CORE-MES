@@ -162,10 +162,15 @@ describe('ölçü satırından giriş', () => {
     fireEvent.change(p.getByLabelText('Ölçülen değer'), { target: { value: '10,2' } });
     fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
     expect(yazilan()).toBe(0);
+    // Soru açıkken görülen değer kayıtlı değildir: karar verilmez, panel sormadan kapanmaz.
+    for (const ad of ['Reddet', 'Onayla']) expect((p.getByRole('button', { name: ad }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(p.getByRole('button', { name: 'Kapat' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Ölçü kaydedilmedi' })).getByRole('button', { name: 'Geri dön' }));
     fireEvent.click(p.getByRole('button', { name: 'Doğru, kaydet' }));
     expect(await p.findByText('Kaydedilmedi. Deneme reddi.')).toBeTruthy();
     expect(p.getByText('10,2')).toBeTruthy();
     expect((p.getByRole('button', { name: 'Onayla' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(p.getByText('Kaydedilmemiş ölçü var: 1')).toBeTruthy();
     v.yaz = () => { v.isler = [{ ...IS, sinirDisi: 1 }]; v.olculer = [olcu(1, '10.01'), olcu(2, '10.2', false)]; return json(200, { olcumler: [] }); };
     fireEvent.click(p.getByRole('button', { name: 'Yeniden kaydet' }));
     expect(((await p.findByRole('button', { name: 'Sapmayla onayla' })) as HTMLButtonElement).disabled).toBe(false);

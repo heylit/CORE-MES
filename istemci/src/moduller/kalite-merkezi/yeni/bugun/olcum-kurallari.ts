@@ -63,3 +63,11 @@ export function sonrakiEksik(olculer: readonly KmIsOlcusu[], sonra: number | nul
   const yer = olculer.findIndex((o) => o.balonId === sonra);
   return [...olculer.slice(yer + 1), ...olculer.slice(0, Math.max(yer, 0))].find((o) => o.son === null && !girilen.has(o.balonId))?.balonId ?? null;
 }
+
+export type YazimDurumu = 'gidiyor' | 'yazildi' | 'hata';
+export function kayitEngeli(yarim: boolean, durumlar: readonly YazimDurumu[]): string | null {
+  const hatali = durumlar.filter((d) => d === 'hata').length;
+  if (hatali > 0) return `Kaydedilmemiş ölçü var: ${String(hatali)}`;
+  if (yarim) return 'Girdiğiniz ölçü henüz kaydedilmedi.';
+  return durumlar.length > 0 ? 'Ölçü kaydediliyor.' : null;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { KmIsOlcusu } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
-import { CokSatir, DurumKutusu, Dugme, Pencere } from '../../../../ortak/arayuz/index.ts';
+import { CokSatir, DurumKutusu, Dugme, OnayPenceresi, Pencere } from '../../../../ortak/arayuz/index.ts';
 import type { KmOlcumGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { KaliteFormu } from '../../studyo/KaliteFormu.tsx';
 import { OlcuSatirlari, useOlcuYazimi } from './OlcuSatirlari.tsx';
@@ -28,6 +28,7 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
   const [gerekce, gerekceYaz] = useState('');
   const [eksik, eksikYaz] = useState(0);
   const [olcuyor, olcuyorYaz] = useState(false);
+  const [cikis, cikisYaz] = useState(false);
   const giris = useOlcuYazimi(olculer, olc && ((satir) => olc.yaz({ uretimEmriId: olc.uretimEmriId, ...(olc.numuneId === undefined ? {} : { numuneId: olc.numuneId }), olcumler: [satir] })), yenile);
   const govde = useRef<HTMLDivElement>(null);
   const hazir = olculer !== undefined;
@@ -47,12 +48,13 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
   return (
     <>
       <Pencere
-        acik tur="yan" baslik={baslik} kapat={() => { if (yaziliyor === null) kapat(); }}
+        acik tur="yan" baslik={baslik} kapat={() => { if (yaziliyor !== null) return; if (giris.engel === null) kapat(); else cikisYaz(true); }}
         alt={hazir && (olc !== null || kararlar.dugmeler.length > 0) && (
           <>
+            {giris.engel !== null && kararlar.dugmeler.length > 0 && <p className="tc-km1-panel-engel" role="status">{giris.engel}</p>}
             {olc !== null && <Dugme tur={olcBirincil ? 'birincil' : 'ikincil'} simge="ruler" disabled={yaziliyor !== null} onClick={giris.baslat}>Ölç</Dugme>}
             {kararlar.dugmeler.map((k) => (
-              <Dugme key={k.karar} tur={k.karar === 'ret' ? 'tehlike' : olcBirincil ? 'ikincil' : 'birincil'} yukleniyor={yaziliyor === k.karar} disabled={yaziliyor !== null || giris.bekliyor || giris.hatali}
+              <Dugme key={k.karar} tur={k.karar === 'ret' ? 'tehlike' : olcBirincil ? 'ikincil' : 'birincil'} yukleniyor={yaziliyor === k.karar} disabled={yaziliyor !== null || giris.engel !== null}
                 onClick={() => { ver(k); }}>{k.etiket}</Dugme>
             ))}
           </>
@@ -79,6 +81,9 @@ export function OlcuPaneli({ baslik, bilgi, olculer, hata, yenile, bosMesaj, kar
           )}
         </div>
       </Pencere>
+      {/* Kayıt bu arada bittiyse sorulacak bir şey kalmaz; soru kendiliğinden kalkar. */}
+      <OnayPenceresi acik={cikis && giris.engel !== null} baslik="Ölçü kaydedilmedi" onayMetni="Kaydetmeden kapat" vazgecMetni="Geri dön" tehlikeli
+        onayla={kapat} vazgec={() => { cikisYaz(false); }}><p>{giris.engel}</p><p>Kapatırsanız bu değer kaybolabilir.</p></OnayPenceresi>
       {olc !== null && olcuyor && (
         <Pencere acik tur="tam" baslik={`Ölç · ${baslik}`} kapat={() => { olcuyorYaz(false); yenile(); }}>
           <div className="tc-km1-olc"><KaliteFormu malzemeNo={olc.malzemeNo} uretimEmriId={olc.uretimEmriId} numuneId={olc.numuneId} yaz={olc.yaz} yazabilir /></div>

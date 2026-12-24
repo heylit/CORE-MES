@@ -5,16 +5,17 @@ import { OlcuGirisi, type OlcuKarari } from '../../../../ortak/cizim/OlcuGirisi.
 import { ondalikYazi } from '../../../../ortak/cizim/kurallar.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
-import { girisOlcusu, olcumSatiri, olculenMetni, olculenTonu, olcuSiniri, sonrakiEksik, type OlcumSatiri } from './olcum-kurallari.ts';
+import { girisOlcusu, kayitEngeli, olcumSatiri, olculenMetni, olculenTonu, olcuSiniri, sonrakiEksik, type OlcumSatiri, type YazimDurumu } from './olcum-kurallari.ts';
 
 const KAYNAK_ADI = { operator: 'operatör', kalite: 'kalite', cmm: 'CMM' } as const;
 
-interface Yazim { karar: OlcuKarari; durum: 'gidiyor' | 'yazildi' | 'hata'; ileti: string | null }
+interface Yazim { karar: OlcuKarari; durum: YazimDurumu; ileti: string | null }
 
 // Girilen ölçü, kaydı ekrana dönene dek satırında durur; kaydedilemeyen değer silinmez, "Kaydedilmedi" diye kalır ve yeniden gönderilir.
 export function useOlcuYazimi(olculer: readonly KmIsOlcusu[] | undefined, gonder: ((s: OlcumSatiri) => Promise<unknown>) | null, yenile: () => void) {
   const [yazimlar, yazimlarYaz] = useState<Readonly<Record<number, Yazim>>>({});
   const [acik, acikYaz] = useState<number | null>(null);
+  const [yarim, yarimYaz] = useState(false);
   useEffect(() => {
     yazimlarYaz((o) => (Object.values(o).some((y) => y.durum === 'yazildi') ? Object.fromEntries(Object.entries(o).filter(([, y]) => y.durum !== 'yazildi')) : o));
   }, [olculer]);
@@ -34,8 +35,9 @@ export function useOlcuYazimi(olculer: readonly KmIsOlcusu[] | undefined, gonder
   };
   return {
     yazimlar, acik, acikYaz, yaz, kaydet, birak: (balonId: number) => { yazimlarYaz((o) => Object.fromEntries(Object.entries(o).filter(([k]) => Number(k) !== balonId))); }, yazilabilir: gonder !== null,
-    // Kaydı bitmemiş ya da kaydedilememiş ölçü varken karar verilmez: karar ekrandaki değerlerin tamamınadır.
-    bekliyor: Object.values(yazimlar).some((y) => y.durum !== 'hata'), hatali: Object.values(yazimlar).some((y) => y.durum === 'hata'),
+    yarimYaz,
+    // Kaydı bitmemiş, kaydedilememiş ya da yazılıp bırakılmış ölçü varken karar verilmez ve panel sormadan kapanmaz.
+    engel: kayitEngeli(yarim, Object.values(yazimlar).map((y) => y.durum)),
     baslat: () => { acikYaz(sonrakiEksik(olculer ?? [], null, new Set()) ?? olculer?.[0]?.balonId ?? null); },
   };
 }
@@ -70,13 +72,13 @@ export function OlcuSatirlari({ olculer, bosMesaj, y }: { olculer: readonly KmIs
                 <span>Kaydedilmedi. {yazim.ileti}</span>
                 <span className="tc-km1-gorev-eylem">
                   <Dugme onClick={() => { y.birak(o.balonId); }}>Vazgeç</Dugme>
-                  <Dugme onClick={() => { y.yaz(o, yazim.karar); }}>Yeniden kaydet</Dugme>
+                  <Dugme tur="birincil" onClick={() => { y.yaz(o, yazim.karar); }}>Yeniden kaydet</Dugme>
                 </span>
               </div>
             )}
             {acik && (
               <div className="tc-km1-olcu-govde" ref={acikGovde}>
-                <OlcuGirisi olcu={girisOlcusu(o)} engel={() => (yazim?.durum === 'gidiyor' ? 'Önceki değer kaydediliyor.' : null)} kaydet={(k) => { y.kaydet(o, k); }} odaklan />
+                <OlcuGirisi olcu={girisOlcusu(o)} engel={() => (yazim?.durum === 'gidiyor' ? 'Önceki değer kaydediliyor.' : null)} kaydet={(k) => { y.kaydet(o, k); }} yarim={y.yarimYaz} odaklan />
               </div>
             )}
           </li>
