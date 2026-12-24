@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { KmOlcumRaporu } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import type { KmFaiIcerigi, KmFaiSecimi, KmOlcumRaporu } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import { ILK_PARCA_NEDENI } from '../olcum-isleri/kurallar.ts';
 import { DUSEN_ISARETI, SAYILAN } from '../olcum-cevabi/sorgular.ts';
 
 export interface RaporResmi { id: number; ad: string; merkezBelgeId: number; ozet: string; aktif: boolean; olculdu: boolean }
@@ -28,15 +29,50 @@ export function raporOlcumleri(db: Db, emirIdler: readonly number[]): Promise<Ra
       WHERE o.uretim_emri_id = ANY($1::int[]) ORDER BY o.balon_id, o.id DESC`, [emirIdler]);
 }
 
+export interface IlkParcaOnayOlcumu { balonId: number; kaldirildi: boolean; kararId: number; id: number; deger: string | null; nitel: 'gecer' | 'gecmez' | null; kisiId: number; zaman: string; aletId: number | null; dustu: boolean }
+// Onaylanmış ilk parça kararlarının dönemindeki ölçümler: dönem, adımın bir önceki kararından bu karara kadardır. Periyodik numune seri
+// parçasıdır, girmez. Karar, gördüğü son ölçümün kimliğiyle; bu alandan önceki kararda zamanla kesilir. Balon ve karar başına son ölçüm.
+export function ilkParcaOnayOlcumleri(db: Db, uretimEmriId: number, adimlar: readonly { isEmriId: number; opNo: number }[]): Promise<IlkParcaOnayOlcumu[]> {
+  return db.sorgu(
+    `WITH karar AS (
+       SELECT a.is_emri_id, a.op_no, k.id, k.karar, k.zaman, k.olcu_durumu IS NOT NULL AS kimlikli, coalesce(k.son_olcum_id, 0) AS son,
+              lag(k.zaman) OVER d AS once_zaman, lag(k.olcu_durumu IS NOT NULL) OVER d AS once_kimlikli, lag(coalesce(k.son_olcum_id, 0)) OVER d AS once_son
+         FROM unnest($2::int[], $3::int[]) AS a(is_emri_id, op_no)
+         JOIN kalite_merkezi_ilk_parca_karari k ON k.uretim_emri_id = $1 AND (k.is_emri_id = a.is_emri_id OR k.is_emri_id IS NULL) AND (k.olcu_durumu IS NOT NULL OR k.adet > 0)
+       WINDOW d AS (PARTITION BY a.is_emri_id ORDER BY k.id))
+     SELECT DISTINCT ON (o.balon_id, k.id) o.balon_id AS "balonId", NOT b.aktif AS kaldirildi, k.id::int AS "kararId", o.id::int AS id, o.deger::text AS deger, o.nitel, o.kisi_id AS "kisiId",
+            ${zamanMetni('o.zaman')} AS zaman, o.olcu_aleti_id AS "aletId", ${DUSEN_ISARETI('o')}
+       FROM karar k
+       JOIN kalite_merkezi_olcum o ON o.uretim_emri_id = $1
+        AND CASE WHEN k.kimlikli THEN o.id <= k.son ELSE o.zaman <= k.zaman END
+        AND (k.once_zaman IS NULL OR CASE WHEN k.once_kimlikli THEN o.id > k.once_son ELSE o.zaman > k.once_zaman END)
+       JOIN kalite_merkezi_balon b ON b.id = o.balon_id
+       LEFT JOIN kalite_merkezi_numune n ON n.id = o.numune_id
+      WHERE k.karar = 'onay' AND (n.id IS NULL OR n.neden = $4) AND coalesce(o.is_emri_id = k.is_emri_id, n.op_no = k.op_no, true)
+      ORDER BY o.balon_id, k.id, o.id DESC`,
+    [uretimEmriId, adimlar.map((a) => a.isEmriId), adimlar.map((a) => a.opNo), ILK_PARCA_NEDENI]);
+}
+
+// Parçaya ya da emre bağlanmış sertifika ve test raporları (Belgeler); arşivdeki girmez.
+export function faiBelgeleri(db: Db, g: { emirKimligi: string; emirNo: string; parcaNo: string }, turler: readonly string[]): Promise<{ tur: string; no: string; gecerlilik: string | null }[]> {
+  return db.sorgu(
+    `SELECT govde->>'tur' AS tur, coalesce(nullif(btrim(govde->>'belgeNo'), ''), govde->>'ad', '') AS no, nullif(btrim(govde->>'gecerlilik'), '') AS gecerlilik
+       FROM kalite_merkezi_belge
+      WHERE koleksiyon = 'belge' AND govde->>'tur' = ANY($4::text[]) AND coalesce(govde->>'arsiv', '') <> 'true'
+        AND ((govde->'bagli'->>'col' = 'emir' AND (govde->'bagli'->>'id' = $1 OR btrim(govde->'bagli'->>'no') = $2))
+          OR (govde->'bagli'->>'col' = 'parca' AND $3 <> '' AND btrim(coalesce(govde->'bagli'->>'parcaNo', govde->'bagli'->>'no')) = $3))
+      ORDER BY 1, 2, kimlik`, [g.emirKimligi, g.emirNo, g.parcaNo, turler]);
+}
+
 export async function belgeNoVarMi(db: Db, no: string): Promise<boolean> {
   return (await db.tek('SELECT 1 FROM kalite_merkezi_cikan_belge WHERE no = $1', [no])) !== null;
 }
 
-export type BelgeTuru = 'olcum-raporu';
+export type BelgeTuru = 'olcum-raporu' | 'fai';
 export interface CikanBelgeSatiri { id: number; no: string; kisiId: number; zaman: string; neden: string | null; bekleyen: string[] }
 const BELGE = `id, no, kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman, neden, bekleyen`;
 export async function belgeEkle(
-  db: Db, g: { tur: BelgeTuru; no: string; uretimEmriId: number; icerik: KmOlcumRaporu; pdfOzeti: string; bekleyen: readonly string[]; neden: string | null; kisiId: number },
+  db: Db, g: { tur: BelgeTuru; no: string; uretimEmriId: number; icerik: KmOlcumRaporu | (KmFaiIcerigi & KmFaiSecimi); pdfOzeti: string; bekleyen: readonly string[]; neden: string | null; kisiId: number },
 ): Promise<CikanBelgeSatiri> {
   return (await db.tek<CikanBelgeSatiri>(
     `INSERT INTO kalite_merkezi_cikan_belge (tur, no, uretim_emri_id, icerik, pdf_ozeti, bekleyen, neden, kisi_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${BELGE}`,

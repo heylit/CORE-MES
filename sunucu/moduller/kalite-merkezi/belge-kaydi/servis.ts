@@ -5,7 +5,9 @@ import type { IkiliCevap } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { olcumRaporuKagidi } from '#paylasilan/olcum-raporu.ts';
 import { formYaziTipleri } from '#paylasilan/pdf/yazi-tipleri-oku.ts';
-import { satinAlmaFormPdf } from '#paylasilan/satin-alma-form-pdf.ts';
+import type { BelgeLogosu } from '#paylasilan/pdf/belge-pdf.ts';
+import { pdfArkasinaEkle } from '#paylasilan/pdf/pdf-ekle.ts';
+import { satinAlmaFormPdf, type FormBandi, type FormKagidi } from '#paylasilan/satin-alma-form-pdf.ts';
 import type { KmBelgeCikarCevabi, KmBelgeKipi, KmCikanBelge, KmOlcumRaporu, KmOlcumRaporuCevabi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import { numaraAl, sistemAyariOku } from '../../ayarlar/disari.ts';
 import { modulDeposuTutamagi } from '../../dosya/disari.ts';
@@ -28,16 +30,19 @@ const PDF_SINIRI = { turler: ['pdf'] as const, azamiBayt: 20 * 1024 * 1024 };
 const dosyaKaydi = (belgeId: number): string => `cikan-belge/${String(belgeId)}`;
 
 // Birleşen kolun parçası ana işte sürer; ölçümü ve bekleyeni de ana işin sayılır.
-const raporEmirleri = async (db: Db, uretimEmriId: number): Promise<number[]> => [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)];
+export const raporEmirleri = async (db: Db, uretimEmriId: number): Promise<number[]> => [uretimEmriId, ...await emrinBirlesmisKollari(db, uretimEmriId)];
 
-async function raporuKur(db: Db, uretimEmriId: number, emirIdler: readonly number[]): Promise<KmOlcumRaporu> {
+type OlcumKaynagi = (db: Db, emirIdler: readonly number[]) => Promise<ReadonlyMap<number, sorgular.RaporOlcumu>>;
+const butunOlcumler: OlcumKaynagi = async (db, idler) => new Map((await sorgular.raporOlcumleri(db, idler)).map((o) => [o.balonId, o]));
+
+export async function raporuKur(db: Db, uretimEmriId: number, emirIdler: readonly number[], olcumleriOku: OlcumKaynagi): Promise<KmOlcumRaporu> {
   const emir = (await uretimEmriOzetleri(db, [uretimEmriId])).get(uretimEmriId);
   if (emir === undefined) throw bulunamadi(BELGE_ILETILERI.emirYok);
   const parca = emir.malzemeNo === null ? undefined : (await malzemeOzetleri(db, [emir.malzemeNo])).get(emir.malzemeNo);
   const resimler = emir.malzemeNo === null ? [] : raporResimleri(await sorgular.emrinResimleri(db, emirIdler, emir.malzemeNo));
   const revizyonlar = await gosterilenRevizyonlar(db, resimler);
   const resim = new Map(resimler.map((r) => [r.id, r]));
-  const olcumler = new Map((await sorgular.raporOlcumleri(db, emirIdler)).map((o) => [o.balonId, o]));
+  const olcumler = await olcumleriOku(db, emirIdler);
   const kisiler = await kisiAdlari(db, [...new Set([...olcumler.values()].map((o) => o.kisiId))]);
   const aletler = new Map((await aletKimlikleri(db)).map((a) => [a.id, a.no]));
   const olculenler = [...olcumler.values()].filter((o) => o.adet > 0).map((o) => o.balonId);
@@ -60,7 +65,7 @@ async function raporuKur(db: Db, uretimEmriId: number, emirIdler: readonly numbe
 }
 
 // Yalnız bu emrin ve birleşmiş kollarının bekleyeni; başka emrin kaydı belgeyi etkilemez. Kolun satırı kolun numarasıyla başlar.
-async function bekleyenler(db: Db, uretimEmriId: number, emirIdler: readonly number[]): Promise<string[]> {
+export async function bekleyenler(db: Db, uretimEmriId: number, emirIdler: readonly number[]): Promise<string[]> {
   const nolar = emirIdler.length === 1 ? new Map<number, string>() : await emirNolari(db, emirIdler);
   const on = (emirId: number, opNo: number | null): string => {
     const bas = [emirId === uretimEmriId ? '' : nolar.get(emirId) ?? '', opNo === null ? '' : `Op ${String(opNo)}`].filter(Boolean).join(' ');
@@ -87,55 +92,69 @@ async function bekleyenler(db: Db, uretimEmriId: number, emirIdler: readonly num
   return satirlar;
 }
 
-async function ayriKollar(db: Db, uretimEmriId: number, emirIdler: readonly number[]): Promise<string[]> {
-  const kollar = ayriRaporlananKollar(await bolunmeAileleri(db, [uretimEmriId], true), uretimEmriId, emirIdler);
-  const nolar = await emirNolari(db, kollar);
-  return kollar.flatMap((id) => nolar.get(id) ?? []);
+async function bolunme(db: Db, uretimEmriId: number, emirIdler: readonly number[]): Promise<Pick<KmOlcumRaporuCevabi, 'ayriKollar' | 'ustEmir'>> {
+  const aile = await bolunmeAileleri(db, [uretimEmriId], true);
+  const kollar = ayriRaporlananKollar(aile, uretimEmriId, emirIdler);
+  const ustId = aile.find((u) => u.id === uretimEmriId)?.ustId ?? null;
+  const nolar = await emirNolari(db, ustId === null ? kollar : [...kollar, ustId]);
+  return { ayriKollar: kollar.flatMap((id) => nolar.get(id) ?? []), ustEmir: ustId === null ? null : nolar.get(ustId) ?? null };
 }
 
-async function belgeKipi(db: Db): Promise<KmBelgeKipi> {
+export async function belgeKipi(db: Db): Promise<KmBelgeKipi> {
   const kip = await sistemAyariOku(db, 'kalite-merkezi.belge-bekleyen-karar');
   return kip === 'durdur' || kip === 'gec' ? kip : 'sor';
 }
 
-const damgala = (rapor: KmOlcumRaporu, bekleyen: readonly string[]): string => createHash('sha256').update(JSON.stringify([rapor, bekleyen])).digest('hex');
+export const damgala = (icerik: object, bekleyen: readonly string[]): string => createHash('sha256').update(JSON.stringify([icerik, bekleyen])).digest('hex');
 
-async function belgeleriAdlandir(db: Db, satirlar: readonly sorgular.CikanBelgeSatiri[]): Promise<KmCikanBelge[]> {
+export async function belgeleriAdlandir(db: Db, satirlar: readonly sorgular.CikanBelgeSatiri[]): Promise<KmCikanBelge[]> {
   const adlar = await kisiAdlari(db, [...new Set(satirlar.map((b) => b.kisiId))]);
   return satirlar.map(({ kisiId, ...b }) => ({ ...b, kisi: adlar.get(kisiId) ?? null }));
 }
 
 export async function olcumRaporu(db: Db, uretimEmriId: number): Promise<KmOlcumRaporuCevabi> {
   const emirIdler = await raporEmirleri(db, uretimEmriId);
-  const rapor = await raporuKur(db, uretimEmriId, emirIdler);
+  const rapor = await raporuKur(db, uretimEmriId, emirIdler, butunOlcumler);
   const bekleyen = await bekleyenler(db, uretimEmriId, emirIdler);
   return {
-    rapor, bekleyen, kip: await belgeKipi(db), damga: damgala(rapor, bekleyen), ayriKollar: await ayriKollar(db, uretimEmriId, emirIdler),
+    rapor, bekleyen, kip: await belgeKipi(db), damga: damgala(rapor, bekleyen), ...await bolunme(db, uretimEmriId, emirIdler),
     belgeler: await belgeleriAdlandir(db, await sorgular.emrinBelgeleri(db, uretimEmriId, 'olcum-raporu')),
   };
 }
 
-export async function olcumRaporuCikar(db: Db, kullanici: Kullanici, uretimEmriId: number, g: { damga: string; neden: string | null }): Promise<KmBelgeCikarCevabi> {
-  const emirIdler = await raporEmirleri(db, uretimEmriId);
-  const rapor = await raporuKur(db, uretimEmriId, emirIdler);
-  if (rapor.satirlar.length === 0) throw cakisma(BELGE_ILETILERI.olcuYok);
-  if (rapor.satirlar.every((s) => s.son === null)) throw cakisma(BELGE_ILETILERI.olcumYok);
-  const bekleyen = await bekleyenler(db, uretimEmriId, emirIdler);
-  if (damgala(rapor, bekleyen) !== g.damga) throw cakisma(BELGE_ILETILERI.degisti);
+// Bütün belge türlerinin tek çıkış yolu: görülen içerik değiştiyse durur, ayara göre neden ister, numara verir, içeriği ve PDF'i saklar.
+export async function belgeCikar<T extends object>(db: Db, kullanici: Kullanici, uretimEmriId: number, g: { damga: string; neden: string | null }, b: {
+  tur: sorgular.BelgeTuru; icerik: T; kayit: Parameters<typeof sorgular.belgeEkle>[1]['icerik'];
+  kagitlar: (belge: { no: string; tarih: string; kisi: string }, bant: FormBandi, logo: BelgeLogosu | null) => readonly FormKagidi[];
+}): Promise<KmBelgeCikarCevabi> {
+  const bekleyen = await bekleyenler(db, uretimEmriId, await raporEmirleri(db, uretimEmriId));
+  if (damgala(b.icerik, bekleyen) !== g.damga) throw cakisma(BELGE_ILETILERI.degisti);
   const engel = cikarmaEngeli(bekleyen, await belgeKipi(db), g.neden);
   if (engel === 'durdur') throw cakisma(BELGE_ILETILERI.durdur);
   if (engel === 'neden') throw dogrulama(BELGE_ILETILERI.neden, 'neden');
-  const no = await numaraAl(db, 'kalite-merkezi.olcum-raporu-no', { varMi: (n) => sorgular.belgeNoVarMi(db, n) });
+  const no = await numaraAl(db, `kalite-merkezi.${b.tur}-no`, { varMi: (n) => sorgular.belgeNoVarMi(db, n) });
   const kisi = (await kisiAdlari(db, [kullanici.id])).get(kullanici.id) ?? '';
-  const kagit = olcumRaporuKagidi(rapor, { no, tarih: new Date().toISOString(), kisi }, await formBandi(db, 'olcum-raporu'), await formLogosu(db));
-  const pdf = Buffer.from(await satinAlmaFormPdf(kagit, await formYaziTipleri()));
-  const ozet = createHash('sha256').update(pdf).digest('hex');
+  const yazi = await formYaziTipleri();
+  let pdf: Uint8Array | null = null;
+  for (const k of b.kagitlar({ no, tarih: new Date().toISOString(), kisi }, await formBandi(db, b.tur), await formLogosu(db))) {
+    const form = await satinAlmaFormPdf(k, yazi);
+    pdf = pdf === null ? form : await pdfArkasinaEkle(pdf, form);
+  }
+  const dosya = Buffer.from(pdf!);
+  const ozet = createHash('sha256').update(dosya).digest('hex');
   const belge = await sorgular.belgeEkle(db, {
-    tur: 'olcum-raporu', no, uretimEmriId, icerik: rapor, pdfOzeti: ozet, bekleyen, neden: bekleyen.length === 0 ? null : g.neden, kisiId: kullanici.id,
+    tur: b.tur, no, uretimEmriId, icerik: b.kayit, pdfOzeti: ozet, bekleyen, neden: bekleyen.length === 0 ? null : g.neden, kisiId: kullanici.id,
   });
-  await depo.icerikYaz(db, kullanici.id, ozet, pdf);
+  await depo.icerikYaz(db, kullanici.id, ozet, dosya);
   await depo.dosyaBagla(db, kullanici, { ozet, kayit: dosyaKaydi(belge.id), ad: `${no}.pdf`, belgeTuru: null }, PDF_SINIRI);
   return { belge: (await belgeleriAdlandir(db, [belge]))[0]! };
+}
+
+export async function olcumRaporuCikar(db: Db, kullanici: Kullanici, uretimEmriId: number, g: { damga: string; neden: string | null }): Promise<KmBelgeCikarCevabi> {
+  const rapor = await raporuKur(db, uretimEmriId, await raporEmirleri(db, uretimEmriId), butunOlcumler);
+  if (rapor.satirlar.length === 0) throw cakisma(BELGE_ILETILERI.olcuYok);
+  if (rapor.satirlar.every((s) => s.son === null)) throw cakisma(BELGE_ILETILERI.olcumYok);
+  return belgeCikar(db, kullanici, uretimEmriId, g, { tur: 'olcum-raporu', icerik: rapor, kayit: rapor, kagitlar: (b, bant, logo) => [olcumRaporuKagidi(rapor, b, bant, logo)] });
 }
 
 // Saklanan dosya açılır, yeniden üretilmez.

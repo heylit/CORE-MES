@@ -47,11 +47,43 @@ export const kmOlcumRaporuCevabi = z.object({
   damga: z.string(),
   // Bu emirden ayrılmış ve geri birleşmemiş kollar: ölçümleri kendi raporlarına girer.
   ayriKollar: z.array(z.string()),
+  // Emir bir kolsa ayrıldığı emir: bölünmeden önceki ölçümler onun raporundadır.
+  ustEmir: z.string().nullable(),
   belgeler: z.array(kmCikanBelge),
 });
 export const kmBelgeCikarGovdesi = z.object({ damga: z.string().min(1).max(100), neden: z.string().trim().min(1).max(500).optional() });
 export const kmBelgeCikarCevabi = z.object({ belge: kmCikanBelge });
 
+// AS9102 ilk parça muayenesi. Ölçüler ilk parça onayının ölçümleridir; malzeme, özel proses ve lot emrin kayıtlarındandır, kişi yalnız neden ve kapsam seçer.
+export const KM_FAI_KAPSAMLARI = ['tam', 'kismi'] as const;
+export const KM_FAI_NEDENLERI = ['yeni-parca', 'tasarim', 'proses', 'tedarikci', 'takim', 'uzun-ara'] as const;
+const faiBelgesi = z.object({ tur: z.string(), no: z.string(), gecerlilik: z.string().nullable() });
+export const kmFaiIcerigi = z.object({
+  rapor: kmOlcumRaporu,
+  kurum: z.string(),
+  musteri: z.string().nullable(),
+  siparisNo: z.string().nullable(),
+  lotlar: z.array(z.string()),
+  malzemeler: z.array(z.object({
+    kod: z.string(), ad: z.string(), lotNo: z.string().nullable(), partiNo: z.string().nullable(), dokumNo: z.string().nullable(), sertifikaNo: z.string().nullable(), belgeler: z.array(z.string()),
+  })),
+  lotsuzMalzeme: z.number().int().nonnegative(),
+  ozelProsesler: z.array(z.object({ opNo: z.number().int(), ad: z.string(), firma: z.string().nullable(), siparisNo: z.string().nullable() })),
+  // Parçaya ya da emre elle bağlanmış sertifika ve test raporları.
+  belgeler: z.array(faiBelgesi),
+  ncrler: z.array(z.string()),
+  // Basılacak formlarda boş kalan yerler; belge çıkınca kayıtta kalır.
+  eksikler: z.array(z.string()),
+});
+export const kmFaiCevabi = z.object({
+  icerik: kmFaiIcerigi, bekleyen: z.array(z.string()), kip: z.enum(KM_BELGE_KIPLERI), damga: z.string(), belgeler: z.array(kmCikanBelge),
+});
+export const kmFaiCikarGovdesi = kmBelgeCikarGovdesi.extend({ faiNedeni: z.enum(KM_FAI_NEDENLERI), kapsam: z.enum(KM_FAI_KAPSAMLARI) });
+
+export type KmFaiIcerigi = z.output<typeof kmFaiIcerigi>;
+export type KmFaiCevabi = z.output<typeof kmFaiCevabi>;
+export type KmFaiCikarGovdesi = z.input<typeof kmFaiCikarGovdesi>;
+export type KmFaiSecimi = Pick<z.output<typeof kmFaiCikarGovdesi>, 'faiNedeni' | 'kapsam'>;
 export type KmRaporSatiri = z.output<typeof kmRaporSatiri>;
 export type KmOlcumRaporu = z.output<typeof kmOlcumRaporu>;
 export type KmCikanBelge = z.output<typeof kmCikanBelge>;

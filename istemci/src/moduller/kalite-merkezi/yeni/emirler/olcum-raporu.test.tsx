@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { KmOlcumRaporuCevabi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import type { KmFaiCevabi, KmOlcumRaporuCevabi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import { MUAYENECI, OKUYAN, kmAc, type TestKullanicisi } from '../test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -12,7 +12,7 @@ const satir = (no: number, ek: Partial<KmRaporSatiri> = {}): KmRaporSatiri => ({
 const BELGE = { id: 5, no: 'OR-2026-0005', kisi: 'Deneme Kaliteci', zaman: '2026-12-05T06:40:00.000Z', neden: null, bekleyen: [] };
 const cevap = (ek: Partial<KmOlcumRaporuCevabi> = {}, satirlar = [satir(1, { adet: 3, enAz: '9.99', enCok: '10.2', oncekiDisi: 1 }), satir(2, { son: null, adet: 0, enAz: null, enCok: null })]): KmOlcumRaporuCevabi => ({
   rapor: { emirNo: 'UE-1', emirAdedi: 10, parcaNo: 'P-1', parcaAd: 'Deneme Mil', satirlar, olculmemis: 1, sinirDisi: 0, oncekiDisi: satirlar.filter((s) => s.oncekiDisi > 0).length, yanlisYazim: 1 },
-  bekleyen: [], kip: 'sor', damga: 'd1', ayriKollar: [], belgeler: [], ...ek,
+  bekleyen: [], kip: 'sor', damga: 'd1', ayriKollar: [], ustEmir: null, belgeler: [], ...ek,
 });
 const EMIRLER = [
   { kimlik: 'ue-1', no: 'UE-1', tip: 'İş emri' as const, acik: true, parcaNo: 'P-1', parcaAdi: 'Deneme Mil', miktar: 10, termin: null, firmaId: null, firmaAd: null },
@@ -107,12 +107,67 @@ describe('Ölçüm raporu (4877 D4a)', () => {
   });
 
   it('resimden kaldırılmış ölçü ve ayrı raporlanan kol söylenir; yoksa satırları çıkmaz', async () => {
-    const { panel } = await ac(cevap({ ayriKollar: ['UE-1-2', 'UE-1-3'] }, [satir(1, { kaldirildi: true }), satir(2)]));
+    const { panel } = await ac(cevap({ ayriKollar: ['UE-1-2', 'UE-1-3'], ustEmir: 'UE-0' }, [satir(1, { kaldirildi: true }), satir(2)]));
     expect(await within(panel).findByText('UE-1-2, UE-1-3')).toBeTruthy();
+    expect(within(panel).getByText('UE-0 raporunda')).toBeTruthy();
     expect(within(panel).getAllByText('Resimden kaldırıldı')).toHaveLength(1);
     cleanup();
     const bos = await ac(cevap());
     await within(bos.panel).findByRole('table', { name: 'Rapordaki ölçüler' });
     expect(within(bos.panel).queryByText('Ayrı raporlanan kollar')).toBeNull();
+  });
+});
+
+describe('İlk parça raporu, FAI (4877 D4a)', () => {
+  const fai = (ek: Partial<KmFaiCevabi> = {}, son = true): KmFaiCevabi => ({
+    icerik: {
+      rapor: { ...cevap({}, [satir(1), satir(2, { son: null, adet: 0 })].map((s) => (son ? s : { ...s, son: null }))).rapor, yanlisYazim: 0 },
+      kurum: 'ORN', musteri: null, siparisNo: 'SP-9', lotlar: [], lotsuzMalzeme: 0, ncrler: ['NCR-1'], belgeler: [{ tur: 'Test raporu', no: 'TR-1', gecerlilik: null }],
+      malzemeler: [{ kod: 'H-1', ad: 'Çubuk', lotNo: 'L-1', partiNo: null, dokumNo: 'D-1', sertifikaNo: 'SRT-1', belgeler: [] }], ozelProsesler: [{ opNo: 40, ad: 'Kaplama', firma: 'Deneme Kaplama', siparisNo: 'FS-1' }],
+      eksikler: ['Form 1: üretim lotu yok'],
+    },
+    bekleyen: [], kip: 'sor', damga: 'f1', belgeler: [], ...ek,
+  });
+  async function acFai(v: KmFaiCevabi, k: TestKullanicisi = MUAYENECI) {
+    const giden: unknown[] = [];
+    kmAc('is-emirleri', k, {}, { emirler: EMIRLER, uc: (yontem, yol, govde) => {
+      if (yol !== '/kalite-merkezi/belge-kaydi/fai/1') return null;
+      if (yontem === 'GET') return new Response(JSON.stringify(v), { status: 200 });
+      giden.push(govde);
+      return new Response(JSON.stringify({ belge: BELGE }), { status: 200 });
+    } });
+    fireEvent.click(await screen.findByText('UE-1'));
+    fireEvent.click(await screen.findByRole('button', { name: 'İlk parça raporu' }));
+    return { panel: await screen.findByRole('dialog', { name: 'İlk parça raporu (FAI) · UE-1' }), giden };
+  }
+
+  it('eksikler sayılır; neden seçilmeden çıkmaz, seçilen neden ve kapsam görülen hâlin damgasıyla gider', async () => {
+    const { panel, giden } = await acFai(fai());
+    const d = await dugme(panel);
+    expect(within(panel).getByText('Formlarda 1 eksik var')).toBeTruthy();
+    expect(within(panel).getByText('Form 1: üretim lotu yok')).toBeTruthy();
+    const f2 = within(panel).getByRole('table', { name: 'Form 2' });
+    for (const m of ['H-1 Çubuk', 'L-1, Döküm D-1', 'Op 40 Kaplama', 'Deneme Kaplama, FS-1', 'TR-1']) expect(within(f2).getByText(m)).toBeTruthy();
+    expect(d.disabled).toBe(true);
+    expect(within(panel).getByText('İlk parça muayenesinin nedenini seçin.')).toBeTruthy();
+    fireEvent.change(within(panel).getByLabelText(/Muayene nedeni/), { target: { value: 'tasarim' } });
+    fireEvent.change(within(panel).getByLabelText('Kapsam'), { target: { value: 'kismi' } });
+    await waitFor(() => { expect(d.disabled).toBe(false); });
+    fireEvent.click(d);
+    await within(panel).findByText('Rapor çıktı');
+    expect(giden).toEqual([{ damga: 'f1', faiNedeni: 'tasarim', kapsam: 'kismi' }]);
+    expect(within(panel).queryByLabelText('Kapsam')).toBeNull();
+  });
+
+  it('onaylı ilk parça ölçümü yoksa ve yetkisi olmayana seçim gösterilmez, düğme çıkarmaz', async () => {
+    const { panel } = await acFai(fai({}, false));
+    expect((await dugme(panel)).disabled).toBe(true);
+    expect(within(panel).getByText('Onaylanmış ilk parçanın ölçümü yok; rapor çıkarılamaz.')).toBeTruthy();
+    expect(within(panel).queryByLabelText('Kapsam')).toBeNull();
+    cleanup();
+    const okur = await acFai(fai(), OKUYAN);
+    await within(okur.panel).findByRole('table', { name: 'Form 3' });
+    expect(within(okur.panel).queryByLabelText('Kapsam')).toBeNull();
+    expect(within(okur.panel).queryByRole('button', { name: 'Raporu çıkar' })).toBeNull();
   });
 });

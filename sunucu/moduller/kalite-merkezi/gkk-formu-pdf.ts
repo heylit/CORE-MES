@@ -19,7 +19,7 @@ export async function formLogosu(db: Db): Promise<BelgeLogosu | null> {
   return m ? { tur: m[1] === 'png' ? 'png' : 'jpg', veri: Buffer.from(m[2] ?? '', 'base64') } : null;
 }
 const metin = (v: unknown): string => (typeof v === 'string' ? v : '');
-export async function formBandi(db: Db, form: 'gkk-formu' | 'hatali-formu' | 'olcum-raporu'): Promise<FormBandi> {
+export async function formBandi(db: Db, form: 'gkk-formu' | 'hatali-formu' | 'olcum-raporu' | 'fai'): Promise<FormBandi> {
   const oku = async (a: Parameters<typeof sistemAyariOku>[1]) => metin(await sistemAyariOku(db, a));
   return {
     dokNo: await oku(`kalite-merkezi.${form}-dok-no`), revNo: await oku(`kalite-merkezi.${form}-rev-no`), revTarihi: await oku(`kalite-merkezi.${form}-rev-tarihi`),

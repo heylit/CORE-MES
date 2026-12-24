@@ -32,7 +32,7 @@ for (const buyuk of [false, true]) {
         belgeler = [belge(2, 'Müşteri sevkten önce istedi'), ...belgeler];
         return r.fulfill({ json: { belge: belgeler[0] } });
       }
-      return r.fulfill({ json: { rapor: RAPOR, bekleyen: ['Op 20: 2 parça kalite kararı bekliyor', '1 numune karar bekliyor'], kip: 'sor', damga, ayriKollar: ['ORN-UE-0207-2'], belgeler } });
+      return r.fulfill({ json: { rapor: RAPOR, bekleyen: ['Op 20: 2 parça kalite kararı bekliyor', '1 numune karar bekliyor'], kip: 'sor', damga, ayriKollar: ['ORN-UE-0207-2'], ustEmir: null, belgeler } });
     });
 
     await ac('/kalite-merkezi/is-emirleri');
@@ -62,6 +62,56 @@ for (const buyuk of [false, true]) {
     expect((await tasmaOlc(page)).belge).toBe(0);
     await panel.getByRole('heading', { name: 'Çıkmış raporlar' }).scrollIntoViewIfNeeded();
     await panel.getByRole('table', { name: 'Çıkmış raporlar' }).getByText('Müşteri sevkten önce istedi').scrollIntoViewIfNeeded();
+    expect((await tasmaOlc(page)).belge).toBe(0);
+  });
+}
+
+const FAI = {
+  icerik: {
+    rapor: { ...RAPOR, oncekiDisi: 0, yanlisYazim: 0, satirlar: RAPOR.satirlar.map((s) => ({ ...s, oncekiDisi: 0, adet: Math.min(s.adet, 1) })) },
+    kurum: 'ORN Atölye', musteri: 'Deneme Müşteri', siparisNo: 'ORN-SP-0007', lotlar: ['ORN-UL-0012'], lotsuzMalzeme: 0, ncrler: ['NCR-2026-0003'],
+    malzemeler: [{ kod: 'ORN-HM-7075', ad: 'Alüminyum çubuk Ø60', lotNo: 'ORN-LOT-0031', partiNo: 'P-55', dokumNo: 'D-991', sertifikaNo: 'ORN-SRT-31', belgeler: ['malzeme-sertifikasi.pdf'] }],
+    ozelProsesler: [{ opNo: 40, ad: 'Eloksal kaplama', firma: 'Deneme Kaplama', siparisNo: 'ORN-FS-0004' }], belgeler: [{ tur: 'Test raporu', no: 'ORN-TR-1', gecerlilik: null }],
+    eksikler: ['Form 2: özel proses sertifikası yok', 'Form 3: 1 ölçü ilk parçada ölçülmemiş', 'Form 3: 1 ölçü uygun değil'],
+  },
+  bekleyen: ['1 numune karar bekliyor'], kip: 'sor', damga: 'f1',
+};
+
+for (const buyuk of [false, true]) {
+  test(`İş emri: ilk parça raporu neden seçilince çıkar${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }) => {
+    if (buyuk) await yazi130(page);
+    let belgeler: object[] = [];
+    const giden: unknown[] = [];
+    await page.route('**/api/kalite-merkezi/emir-kaynaklari**', (r) => r.fulfill({ json: { emirler: [EMIR] } }));
+    await page.route('**/api/kalite-merkezi/belge-kaydi/fai/7', (r) => {
+      if (r.request().method() === 'POST') {
+        giden.push(r.request().postDataJSON());
+        belgeler = [{ ...belge(1, 'Müşteri istedi'), no: 'FAI-2026-0001' }];
+        return r.fulfill({ json: { belge: belgeler[0] } });
+      }
+      return r.fulfill({ json: { ...FAI, belgeler } });
+    });
+    await ac('/kalite-merkezi/is-emirleri');
+    await page.getByText(EMIR.no).first().click();
+    const dugme = page.getByRole('button', { name: 'İlk parça raporu' });
+    await expect(dugme).toBeInViewport({ ratio: 1 });
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await dugme.click();
+    const panel = page.getByRole('dialog', { name: `İlk parça raporu (FAI) · ${EMIR.no}` });
+    const cikar = panel.getByRole('button', { name: 'Raporu çıkar' });
+    await expect(cikar).toBeDisabled();
+    await expect(cikar).toBeInViewport({ ratio: 1 });
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await panel.getByLabel(/Muayene nedeni/).selectOption('yeni-parca');
+    await panel.getByRole('textbox', { name: /Çıkarma nedeni/ }).fill('Müşteri istedi');
+    await expect(cikar).toBeEnabled();
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await panel.getByRole('table', { name: 'Form 2' }).scrollIntoViewIfNeeded();
+    expect((await tasmaOlc(page)).belge).toBe(0);
+    await cikar.click();
+    await expect(panel.getByText('Rapor çıktı')).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByRole('link', { name: 'FAI-2026-0001' }).last()).toHaveAttribute('href', '/api/kalite-merkezi/belge-kaydi/1/pdf');
+    expect(giden).toEqual([{ damga: 'f1', faiNedeni: 'yeni-parca', kapsam: 'tam', neden: 'Müşteri istedi' }]);
     expect((await tasmaOlc(page)).belge).toBe(0);
   });
 }

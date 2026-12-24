@@ -1,11 +1,12 @@
-import type { KmBelgeKipi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import type { KmBelgeKipi, KmFaiIcerigi, KmRaporSatiri } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import { eskiRevizyonlar } from '../kurallar.ts';
 
 export const BELGE_ILETILERI = {
   emirYok: 'Üretim emri bulunamadı.',
   belgeYok: 'Belge bulunamadı.',
-  olcuYok: 'Bu parçanın balonlanmış resmi yok; ölçüm raporu çıkarılamaz.',
+  olcuYok: 'Bu parçanın balonlanmış resmi yok; belge çıkarılamaz.',
   olcumYok: 'Bu emirde ölçüm yok; ölçüm raporu çıkarılamaz.',
+  ilkParcaYok: 'Bu emirde onaylanmış ilk parçanın ölçümü yok; FAI çıkarılamaz.',
   degisti: 'Rapor açıldıktan sonra ölçümler ya da bekleyenler değişti. Rapor yenilendi, bakıp yeniden çıkarın.',
   neden: 'Karar bekleyen varken belge çıkarmak için neden yazın.',
   durdur: 'Emrin karar bekleyeni varken belge çıkarılamaz.',
@@ -18,6 +19,9 @@ export function raporResimleri<T extends { id: number; merkezBelgeId: number; oz
   const olculen = new Set(resimler.filter((r) => r.olculdu).map((r) => r.merkezBelgeId));
   return resimler.filter((r) => r.olculdu || (r.aktif && !eski.has(r.id) && !olculen.has(r.merkezBelgeId)));
 }
+
+export const OZEL_PROSES_BELGESI = 'Özel proses sertifikası';
+export const FAI_BELGE_TURLERI = ['Malzeme sertifikası', OZEL_PROSES_BELGESI, 'Uygunluk sertifikası (CoC)', 'Test raporu'] as const;
 
 export const raporSayilari = (satirlar: readonly Pick<KmRaporSatiri, 'son' | 'oncekiDisi'>[]): { olculmemis: number; sinirDisi: number; oncekiDisi: number } => ({
   olculmemis: satirlar.filter((s) => s.son === null).length, sinirDisi: satirlar.filter((s) => s.son?.uygun === false).length,
@@ -32,6 +36,31 @@ export function ayriRaporlananKollar(aile: readonly { id: number; ustId: number 
     for (const u of aile) if (u.ustId !== null && alti.has(u.ustId)) alti.add(u.id);
   }
   return aile.filter((u) => alti.has(u.id) && !u.iptal && !raporda.includes(u.id)).map((u) => u.id).sort((a, b) => a - b);
+}
+
+// İlk onaylı ilk parça esastır; onda ölçülmemiş (ya da ölçümü düşürülmüş) balon sonraki onaylı ilk parçadan tamamlanır. Seri ölçümü FAI'ye girmez.
+export function ilkParcaninOlcumleri<T extends { balonId: number; kararId: number; dustu: boolean }>(olcumler: readonly T[]): Map<number, T> {
+  const secilen = new Map<number, T>();
+  for (const o of olcumler) {
+    const onceki = secilen.get(o.balonId);
+    if (!o.dustu && (onceki === undefined || o.kararId < onceki.kararId)) secilen.set(o.balonId, o);
+  }
+  return secilen;
+}
+
+// Formlarda boş kalacak yerler. Belgeyi durdurmaz; çıkarmadan önce sayılır ve belgeyle saklanır.
+export function faiEksikleri(f: Omit<KmFaiIcerigi, 'eksikler'>): string[] {
+  const l: string[] = [];
+  if (f.lotlar.length === 0) l.push('Form 1: üretim lotu yok');
+  if (f.siparisNo === null) l.push('Form 1: müşteri siparişi bağlı değil');
+  if (f.rapor.satirlar.some((s) => s.revizyon === null)) l.push('Form 1: resmin revizyonu yok');
+  if (f.malzemeler.length === 0) l.push('Form 2: emre malzeme lotu çıkılmamış');
+  for (const m of f.malzemeler) if (m.sertifikaNo === null && m.belgeler.length === 0) l.push(`Form 2: ${m.kod}${m.lotNo === null ? '' : ` ${m.lotNo}`} malzeme sertifikası yok`);
+  if (f.lotsuzMalzeme > 0) l.push(`Form 2: ${String(f.lotsuzMalzeme)} malzeme çıkışının lotu yok`);
+  if (f.ozelProsesler.length > 0 && !f.belgeler.some((b) => b.tur === OZEL_PROSES_BELGESI)) l.push('Form 2: özel proses sertifikası yok');
+  if (f.rapor.olculmemis > 0) l.push(`Form 3: ${String(f.rapor.olculmemis)} ölçü ilk parçada ölçülmemiş`);
+  if (f.rapor.sinirDisi > 0) l.push(`Form 3: ${String(f.rapor.sinirDisi)} ölçü uygun değil`);
+  return l;
 }
 
 export function cikarmaEngeli(bekleyen: readonly string[], kip: KmBelgeKipi, neden: string | null): 'neden' | 'durdur' | null {
