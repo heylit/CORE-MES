@@ -21,6 +21,7 @@ import type {
 } from './tipler.ts';
 
 import { ONAYLI } from './onayli.ts';
+import { ONAY_BUTCESI } from './onay-butcesi.ts';
 
 const uc = ucCagrisi<SatinAlmaUclari>();
 // Cevap bu sürede gelmezse istek kesilir (TMI kalıbı; modülün sabiti).
@@ -163,7 +164,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     })),
     ...(k ? { siparisGecmisi: Object.fromEntries(k.siparisler.map((s) => [s.teklifId, { no: s.degisiklikNo ?? 0, kdvOrani: s.kdvOrani ?? null, genelKdvOrani: s.genelKdvOrani ?? null, degisiklikler: s.degisiklikler ?? null }])) } : {}),
     siparisOnerisi: t.siparisOnerisi == null ? null : {
-      tur: t.siparisOnerisi.tur, degisiklik: t.siparisOnerisi.degisiklik ?? null,
+      tur: t.siparisOnerisi.tur, degisiklik: t.siparisOnerisi.degisiklik ?? null, butceAsimi: t.siparisOnerisi.butceAsimi ?? null,
       onayliTutar: sayi(t.siparisOnerisi.onayliTutar), yeniTutar: sayi(t.siparisOnerisi.yeniTutar), yeniFirmalar: t.siparisOnerisi.yeniFirmalar,
       gerekce: t.siparisOnerisi.gerekce, onerenId: kullaniciEkle(t.siparisOnerisi.onerenKisiId, t.siparisOnerisi.onerenAdi),
       onerenAdi: t.siparisOnerisi.onerenAdi ?? '', zaman: ms(t.siparisOnerisi.zaman),
@@ -414,6 +415,7 @@ async function yaz(coll: Coll | 'settings', id: string, d: Veri, kimlik: string)
       ? await korumali((deneme) => uc.post('/satin-alma-talepleri/ac', { ...deneme, govde: g }), kimlik)
       : await uc.post('/satin-alma-talepleri/:id/kaydet', { parametre: { id }, govde: { ...g, surum: sun.surum }, ...sure });
     applyLocal('requests', id, talepEkrana(t));
+    onayButcesiYenile();
     return;
   }
   if (coll === 'materials') {
@@ -463,6 +465,16 @@ async function hata(h: unknown): Promise<void> {
 /* ---------------- yükleme ---------------- */
 const kimlikle = <T extends { id: string }>(l: T[]): Record<string, T> => Object.fromEntries(l.map((x) => [x.id, x]));
 
+// Fiyat görmeyen okuyamaz; okunamayan bütçe onayı kapatmaz, sunucu karar anında denetler.
+async function onayButcesiOku(): Promise<void> {
+  try {
+    const v = await uc.get('/satin-alma-onay-butcesi', sure);
+    ONAY_BUTCESI.veri = Array.isArray(v?.talepler) ? v : null;
+  } catch { ONAY_BUTCESI.veri = null; }
+}
+// Bir alımın kararı ya da siparişi öteki bekleyenlerin kalanını değiştirir.
+const onayButcesiYenile = (): void => { if (ONAY_BUTCESI.veri !== null) void onayButcesiOku().then(() => { S.ver++; scheduleRender(); }); };
+
 async function yukle(): Promise<void> {
   const a: AcilisCevabi = await uc.get('/satin-alma-acilis', sure);
   talepSunucu.clear(); sunucudaki.suppliers.clear(); sunucudaki.materials.clear();
@@ -485,6 +497,7 @@ async function yukle(): Promise<void> {
     const v = await uc.get('/satin-alma-onayli-liste', sure);
     ONAYLI.veri = Array.isArray(v?.firmalar) && Array.isArray(v.kategoriler) && Array.isArray(v.malzemeKategorileri) ? v : null;
   } catch { ONAYLI.veri = null; }
+  await onayButcesiOku();
   // Henüz gitmemiş değişiklik sunucudan gelen hâlin üstünde kalır: yeniden yükleme onu ekrandan silmez (S-07).
   for (const [anahtar, w] of Q) {
     const d = w.sonraki !== undefined ? w.sonraki : w.belirsiz?.d;
@@ -532,8 +545,11 @@ const backend: Backend = {
       try {
         const t = await uc.post('/satin-alma-talepleri/:id/siparis-ver', { parametre: { id }, govde: { ...govde, surum: sun.surum }, ...sure });
         applyLocal('requests', id, talepEkrana(t));
+        onayButcesiYenile();
         return t.siparisOnerisi ? 'onayda' : 'verildi';
       } catch (h) {
+        // Ekran onay gerekmediğini sanıyordu; bütçe aşımını sunucu bulur ve gerekçe ister. Girilenler durur.
+        if (h instanceof ApiHatasi && h.durum === 400 && (govde.gerekce ?? '').trim() === '' && (h.govde as { alan?: unknown } | null)?.alan === 'gerekce') return 'gerekce';
         await hata(h);
         return null;
       }
@@ -612,6 +628,7 @@ const backend: Backend = {
       try {
         const t = await uc.post('/satin-alma-talepleri/:id/siparis-onerisi-karari', { parametre: { id }, govde: { sonuc, notlar, surum: sun.surum }, ...sure });
         applyLocal('requests', id, talepEkrana(t));
+        onayButcesiYenile();
         return true;
       } catch (h) {
         await hata(h);

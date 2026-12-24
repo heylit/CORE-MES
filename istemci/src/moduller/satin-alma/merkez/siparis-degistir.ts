@@ -3,6 +3,7 @@
  * Pencere siparişin bütün satırlarını son hâliyle gönderir (POST /siparis-degistir). Onaysız / onaya gider ayrımı burada tahmindir;
  * kesin karar sunucudadır (S1 a, S2 a). Tutar tahmini siparişin kendi para birimindedir, KDV hariç.
  */
+import { butceEngeli } from "./onay-butcesi.ts";
 import type { SiparisDegisikligi, SiparisDegisikligiOgesi, SiparisDegistirGovdesi, TeslimYontemi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { Currency, PurchaseRequest } from "./tipler.ts";
 import { awardOrders, orderDue, siparisEtiketi, supName } from "./calc.ts";
@@ -194,11 +195,12 @@ export function degisiklikOnerisiHTML(r: PurchaseRequest, onaylayabilir: boolean
   const eylem = onaylayabilir && !benimMi
     ? `<label class="f"><span>Not <small>reddederken zorunlu</small></span><textarea id="sd-oneri-not" rows="2" maxlength="500" aria-describedby="sd-oneri-not-hata"></textarea><span class="sub" id="sd-oneri-not-hata"></span></label>
     <p class="small muted">Onayda sunucu yeniden doğrular: arada teslim girdiyse ya da tutar önerideki tutarı aşıyorsa onay reddedilir ve nedeni yazılır.</p>
-    <div class="row"><button class="btn bad" data-act="sp-oneri-reddet">Reddet</button><span class="spacer"></span><button class="btn good" data-act="sp-oneri-onayla">Onayla, ${farkMetni ?? "tutar hesaplanamadı"}</button></div>`
+    <div class="row"><button class="btn bad" data-act="sp-oneri-reddet">Reddet</button><span class="spacer"></span><button class="btn good" data-act="sp-oneri-onayla"${butceEngeli(r) ? ' disabled aria-describedby="sp-butce-asimi"' : ""}>Onayla, ${farkMetni ?? "tutar hesaplanamadı"}</button></div>`
     : benimMi ? `<div class="row"><span class="small muted">Bu değişikliği siz önerdiniz; onayı başka bir yetkili verir.</span><span class="spacer"></span><button class="btn" data-act="sd-geri-al">Öneriyi geri al</button></div>`
     : '<p class="small muted">Onay, onay yetkisi olan kişide.</p>';
   return `<div class="callout stack" data-sa-siparis-degisikligi-onerisi><p><b>Sipariş değişikliği onay bekliyor${sip ? `: ${esc(sip.etiket)}, ${esc(sip.firma)}` : ""}.</b> R${d.degisiklikNo - 1} → R${d.degisiklikNo}. Öneren ${esc(o.onerenAdi)}. Onaylanana kadar sipariş eski hâliyle geçerli.</p>
     <p class="small"><b>Neden onayda:</b> ${esc(d.onayNedenleri.join("; "))}. <b>Tutar:</b> ${tutar}.</p>
+    ${o.butceAsimi ? `<p class="small sa-oi-uyari" id="sp-butce-asimi"><b>${esc(o.butceAsimi)}</b></p>` : ""}
     <div class="tw"><table class="itbl rt"><caption class="sr-only">Bekleyen değişiklikler</caption><thead><tr><th>Kalem</th><th>Alan</th><th>Önce → sonra</th><th>Onay</th></tr></thead><tbody>${satirlar}</tbody></table></div>
     <p class="small"><b>Gerekçe:</b> ${esc(o.gerekce)}${d.teyitKisi ? `. <b>Tedarikçi teyidi:</b> ${esc(d.teyitKisi)}${d.teyitTarihi ? `, ${fmtDate(d.teyitTarihi)}` : ""}` : ""}</p>
     ${eylem}</div>`;
