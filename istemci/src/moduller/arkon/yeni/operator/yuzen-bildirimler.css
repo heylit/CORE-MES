@@ -13,8 +13,8 @@
   .tc-ay1-kabukta:not(.tc-ay1-dar) > .tc-ay1-yuzen-yuva > .tc-ay1-yuzen { inline-size: calc(100% - var(--dokunma) * 7); }
   .tc-ay1-kabukta > .tc-ay1-ust .tc-ay1-saat-alt { display: none; }
 }
-/* Kişi adı ya okunur ya hiç yazılmaz: yatay tablette sığmaz, baş harfleri sağdaki hesap düğmesindedir. */
-@media (max-width: 1279px) { .tc-ay1-kabukta:not(.tc-ay1-dar) > .tc-ay1-ust > .tc-ay1-kisi-kalem { display: none; } }
+/* Kişi adı ya okunur ya hiç yazılmaz: menü açıkken 1440'tan darda sığmaz, baş harfleri sağdaki hesap düğmesindedir. */
+@media (max-width: 1439px) { .tc-ay1-kabukta:not(.tc-ay1-dar) > .tc-ay1-ust > .tc-ay1-kisi-kalem { display: none; } }
 /* Çubuğun altına taşan satır sayfanın arkasında kalmaz; kart çubuğun renklerini taşır (çubuk yazı değişkenlerini açık renge çevirir). */
 .tc-kabuk-ust:has(.tc-ay1-yuzen) { z-index: var(--z-ust); }
 .tc-kabuk-ust .tc-ay1-yuzen-kart { background: color-mix(in srgb, var(--c) 24%, var(--kusak)); }

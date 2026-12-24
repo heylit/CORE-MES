@@ -869,8 +869,22 @@ for (const mc of [null, 'ORN-CNC-TORNA-T12-YATAY']) test(`geniş ekranda üst ş
   expect(o.saatSag, JSON.stringify(o)).toBeLessThanOrEqual(o.zilSol);
 });
 
+// 4870: olağan kodlar kısalmaz (3392) ve yazılan kişi adı yarım kalmaz; ad sığmayan boyda hiç yazılmaz, baş harfleri hesap düğmesindedir.
+for (const en of [1024, 1180, 1280, 1366, 1440, 1600]) test(`${String(en)} genişlikte üst çubukta istasyon, makine ve kişi adı kesilmez`, async ({ page, ac: git }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
+  await page.setViewportSize({ width: en, height: 800 });
+  const t = String(Date.now());
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: t, surum: 1, govde: { ...paket(1), id: t } }] } }));
+  await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+  await git('/uretim-terminali');
+  const kodlar = page.locator('.tc-ay1-kabukta .tc-ay1-yer-kod');
+  await expect(kodlar).toHaveCount(2, { timeout: 20_000 });
+  const kesik = await page.locator('.tc-ay1-kabukta :is(.tc-ay1-yer-kod, .tc-ay1-kisi-kalem b)').evaluateAll((l) => l.filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+  expect(kesik).toEqual([]);
+});
+
 // 4870: açık çağrının çipi "Çağır"dan uzundur; uzun makine koduyla birlikte de kutular üst üste binmez, çubuk sayfadan taşmaz.
-for (const [en, boy] of [[1024, 768], [1280, 800]] as const) test(`${String(en)}x${String(boy)}: açık çağrı ve uzun makine koduyla üst çubukta kutular üst üste binmez`, async ({ page, ac: git }, bilgi) => {
+for (const [en, boy] of [[1024, 768], [1280, 800], [1440, 900]] as const) test(`${String(en)}x${String(boy)}: açık çağrı ve uzun makine koduyla üst çubukta kutular üst üste binmez`, async ({ page, ac: git }, bilgi) => {
   test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
   await page.setViewportSize({ width: en, height: boy });
   const t = String(Date.now()), mc = 'ORN-CNC-TORNA-T12-YATAY';
