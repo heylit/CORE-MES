@@ -347,7 +347,8 @@ export interface EmirKaydi {
 // Rotasız emrin (revizyonsuz) bütün adımları kendi adımlarıdır (adim-ekle 'ek' yazar); orada sıra adımın yeridir (rotasizAdimlariCevir).
 const ekAdimMi = (i: EmirKaydi['isEmirleri'][number]): boolean => (i.tur ?? 'rota') !== 'rota';
 const kokAdimiMi = (i: EmirKaydi['isEmirleri'][number]): boolean => i.dugum == null || i.dugum.ad === '0';
-// 701: kolun iş emri sırası 1'den başlar, ilk adımı ise rotanın n+1. adımıdır (n: ayrıldığı yer, kolCevir); kolun yeri n kadar kayar.
+// 5006: bölünen emrin iş emri sırası baştan da başlayabilir, ana emirdeki sırayla da devam edebilir; op numarası ise kopyada değişmez. Aynı
+// revizyondan bölünen emrin adımı bu yüzden ana emirdeki aynı op numaralı adımın yerindedir (rotaYerleri), sıradan kayma hesaplanmaz.
 // 1476-D: çok katmanlı emirde alt düğüm adımları kökten önce sıralanır ve kökün rotasında yer almaz; kök adımın yeri yalnız kökün rota
 // adımları arasındaki sırasıdır. Alt düğüm adımı kendi düğümüyle gider (dugumleriCevir).
 export function rotaYeri(e: EmirKaydi, sira: number, kolKaymasi = 0): number | null {
@@ -438,6 +439,13 @@ export function beslemeleriCevir(
   return sonuc;
 }
 
+// Emrin iş emri sırası -> rotadaki yeri. anaYerleri: ana emirde op numarası -> yer (kök, ana emri okunmayan ya da başka revizyondan emirde
+// null). Orada bulunmayan adım kolda kolun başından, kol olmayan emirde kendi sırasından sayılır.
+type RotaYerleri = ReadonlyMap<number, number>;
+function rotaYerleri(e: EmirKaydi, kolKaymasi: number, anaYerleri: RotaYerleri | null): RotaYerleri {
+  const kendi = e.isEmirleri.filter((i) => rotaYeri(e, i.sira) !== null).sort((a, b) => a.sira - b.sira);
+  return new Map(kendi.map((i, n) => [i.sira, anaYerleri?.get(i.opNo) ?? (kolKaymasi > 0 ? kolKaymasi + n + 1 : rotaYeri(e, i.sira) ?? n + 1)]));
+}
 function kolAyrilmaYeri(e: EmirKaydi, ana: EmirKaydi): number {
   // Bölünme sırası ana emrin sırasıdır; önündeki ek adımlar rotada yer tutmaz.
   const b = e.bolunmeSira ?? 1;
@@ -452,18 +460,19 @@ const EMIR_DURUMU_PROTOTIP = { taslak: 'taslak', planli: 'serbest', basladi: 'ur
 // Ana emir kendisi kolsa (koldan bölünen parti) sıraları kolun içindedir; rotadaki yer ananın kolu kadar kayar (anaKolu.n). Kolun ilk
 // adımından ayrılan parti de koldur: ananın adımları rotanın başından değil.
 export function kolCevir(
-  e: EmirKaydi, ana: EmirKaydi | undefined, anaKolu: DurumEmirleri['orders'][number]['kol'] = null,
+  e: EmirKaydi, ana: EmirKaydi | undefined, anaKolu: DurumEmirleri['orders'][number]['kol'] = null, anaYerleri: RotaYerleri | null = null,
 ): DurumEmirleri['orders'][number]['kol'] {
   if (ana === undefined || e.ustEmirId === null) return null;
   const kayma = anaKolu?.n ?? 0;
-  const yerel = kolAyrilmaYeri(e, ana);
-  const n = kayma + yerel;
+  // Partiden yeniden ayrılan kardeş parti bölünme sırasını ilk bölünmeden taşır ama daha sonraki adımdan başlar: yer kendi ilk adımındandır.
+  const ilk = e.isEmirleri.filter((i) => !ekAdimMi(i) && kokAdimiMi(i)).reduce<number | null>((t, i) => { const y = anaYerleri?.get(i.opNo); return y === undefined || (t !== null && t <= y) ? t : y; }, null);
+  const n = ilk === null ? kayma + kolAyrilmaYeri(e, ana) : ilk - 1;
   if (e.birlesmeOpNo !== null) {
     const katilma = ana.isEmirleri.find((i) => i.opNo === e.birlesmeOpNo);
-    const m = katilma === undefined ? null : rotaYeri(ana, katilma.sira, kayma);
+    const m = anaYerleri?.get(e.birlesmeOpNo) ?? (katilma === undefined ? null : rotaYeri(ana, katilma.sira, kayma));
     return m === null ? null : { n, m };
   }
-  return yerel > 0 || anaKolu !== null
+  return n > 0 || anaKolu !== null
     ? { n, m: kayma + (ana.kaynakRotaRevizyonId === null ? ana.isEmirleri : ana.isEmirleri.filter((i) => !ekAdimMi(i))).length + 1 } : null;
 }
 
@@ -519,14 +528,18 @@ export function fasonSiparisleriniYaz(
 // kapanislar: sahibinin (uretim-emirleri) onaylı kapanış sonucu; haritada olmayan bitmiş emir onay bekliyordur (null).
 export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: ReadonlyMap<number, 'tamamlandi' | 'saglamsiz' | null> = new Map()): DurumEmirleri {
   const kimlige = new Map(emirler.map((e) => [e.id, e]));
-  const kollar = new Map<number, DurumEmirleri['orders'][number]['kol']>();
-  const kolu = (e: EmirKaydi, yol: readonly number[] = []): DurumEmirleri['orders'][number]['kol'] => {
-    const hazir = kollar.get(e.id);
+  const yerlesimler = new Map<number, { kol: DurumEmirleri['orders'][number]['kol']; yerler: RotaYerleri }>();
+  const yerlesimi = (e: EmirKaydi, yol: readonly number[] = []): { kol: DurumEmirleri['orders'][number]['kol']; yerler: RotaYerleri } => {
+    const hazir = yerlesimler.get(e.id);
     if (hazir !== undefined) return hazir;
     const ana = e.ustEmirId === null || yol.includes(e.ustEmirId) ? undefined : kimlige.get(e.ustEmirId);
-    const k = kolCevir(e, ana, ana === undefined ? null : kolu(ana, [...yol, e.id]));
-    kollar.set(e.id, k);
-    return k;
+    const anaYerlesimi = ana === undefined ? null : yerlesimi(ana, [...yol, e.id]);
+    const anaYerleri = ana === undefined || anaYerlesimi === null || e.kaynakRotaRevizyonId === null || e.kaynakRotaRevizyonId !== ana.kaynakRotaRevizyonId ? null
+      : new Map(ana.isEmirleri.flatMap((i) => { const y = anaYerlesimi.yerler.get(i.sira); return y === undefined ? [] : [[i.opNo, y] as const]; }));
+    const kol = kolCevir(e, ana, anaYerlesimi?.kol ?? null, anaYerleri);
+    const sonuc = { kol, yerler: rotaYerleri(e, kol?.n ?? 0, anaYerleri) };
+    yerlesimler.set(e.id, sonuc);
+    return sonuc;
   };
   const opStatus: DurumEmirleri['opStatus'] = {};
   const opProg: DurumEmirleri['opProg'] = {};
@@ -535,11 +548,10 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
   const opBekleme: NonNullable<DurumEmirleri['opBekleme']> = {};
   const orders = emirler.map((e): DurumEmirleri['orders'][number] => {
     // Sayfa kolu kol (n, m) geçerliyse rotanın n+1. adımından kurar; kol değilse emir kendi sırasıyla rotanın başından yürür.
-    const kol = kolu(e);
-    const kolKaymasi = kol?.n ?? 0;
+    const { kol, yerler } = yerlesimi(e);
     for (const i of e.isEmirleri) {
-      const yer = rotaYeri(e, i.sira, kolKaymasi);
-      if (yer === null) continue;
+      const yer = yerler.get(i.sira);
+      if (yer === undefined) continue;
       const anahtar = `${String(e.id)}|root|${String(yer)}`;
       // İptal adım (arşivlenen emir) rota görünümünde süren ya da biten sayılmaz.
       if (i.durum === 'calisiyor' || i.durum === 'tamam') opStatus[anahtar] = i.durum;
