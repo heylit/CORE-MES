@@ -1245,7 +1245,7 @@ export async function tekGidenIsEmri(db: Db, isEmriNo: string | null, operasyonK
 
 export type OnayTuru = 'saglam' | 'red' | 'hurda' | 'sayim-duzeltme' | 'hatali';
 
-export type OnayDurumu = 'bekliyor' | 'onaylandi' | 'reddedildi' | 'yazildi' | 'hata';
+export type OnayDurumu = 'bekliyor' | 'onaylandi' | 'reddedildi' | 'yazildi' | 'hata' | 'kapandi';
 
 export interface KilitliOnaySatiri {
   id: number;
@@ -1759,10 +1759,10 @@ export async function hareketDurumuYaz(
     );
   } else if (d.durum === 'hata') {
     await db.sorgu(`UPDATE smartes_hareket SET durum = 'hata', hata = $3, smartes_kullanici = $4, smartes_kullanici_adi = $5
-                     WHERE smartes_id = $1 AND sira = $2 AND durum <> 'yazildi'`, [smartesId, sira, d.hata, ...k]);
+                     WHERE smartes_id = $1 AND sira = $2 AND durum NOT IN ('yazildi', 'kapandi')`, [smartesId, sira, d.hata, ...k]);
   } else {
     await db.sorgu(`UPDATE smartes_hareket SET durum = 'kisi-bekliyor', hata = NULL, smartes_kullanici = $3, smartes_kullanici_adi = $4
-                     WHERE smartes_id = $1 AND sira = $2 AND durum <> 'yazildi'`, [smartesId, sira, ...k]);
+                     WHERE smartes_id = $1 AND sira = $2 AND durum NOT IN ('yazildi', 'kapandi')`, [smartesId, sira, ...k]);
   }
 }
 
@@ -1960,6 +1960,9 @@ export async function gunlukteVarMi(db: Db, akis: string, ileti: string, sinir: 
   return (await db.tek<{ id: number }>(
     'SELECT id::int AS id FROM smartes_akis_gunlugu WHERE akis = $1 AND ileti = $2 AND zaman > $3 LIMIT 1', [akis, ileti, sinir])) !== null;
 }
+
+// Bir grubun emri aynı anda alınmaz ve devralınmaz.
+export const alimGrubuKilidi = (grup: string): string => `smartes-alim:${grup}`;
 
 // Kapanmış emrin satırında bekleyen hareketler bir daha denenmez.
 export async function hareketleriKapat(db: Db, smartesId: number, hata: string): Promise<void> {

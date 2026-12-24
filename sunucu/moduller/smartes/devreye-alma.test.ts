@@ -10,6 +10,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { AdimGirdisi, KomutCevabi } from '#paylasilan/sozlesme/rota.ts';
+import type { DevralmaOnizlemesi } from '#paylasilan/sozlesme/smartes-devralma.ts';
 import type { DevreyeGeriAlGovdesi, DevreyeGeriAlmaOnizlemesi, DevreyeKayitlariCevabi, DevreyeListeCevabi, DevreyeOnizlemesi, DevreyeSayimCevabi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import type { DevreyeDuzeltGovdesi, DevreyeHareketiCevabi, EmirFisleriCevabi, EmirTamamlamaCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -1460,6 +1461,43 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     await assert.rejects(o().vt.sorgu("UPDATE uretim_emri SET besledigi_emir_id = $2, besledigi_dugum = '0.1' WHERE id = $1", [e.id, baska.id]), /SmartES'ten gelen/);
   });
 
+  // ---- 4850: CORE'a devralma ile sıra ------------------------------------------------------------------------------------------------
+  const devralmasi = (e: Emir) => tamam<DevralmaOnizlemesi>(c.yazan, 'GET', `/smartes/devralma/${String(e.id)}`);
+  const coreaDevral = async (e: Emir, adet: 'kalsin' | 'getir', cerez = c.yazan) =>
+    istek(cerez, 'POST', `/smartes/devralma/${String(e.id)}/devral`, { sayim: 'durdur', adet, gerekce: 'ORN gerekçe', ozet: (await devralmasi(e)).ozetler[adet] });
+  const okumaAcikken = async (yap: () => Promise<void>) => {
+    await tamam(c.yazan, 'POST', '/ayarlar/smartes.sayim-aktarimi/degistir', { deger: true });
+    try { await yap(); } finally { await tamam(c.yazan, 'POST', '/ayarlar/smartes.sayim-aktarimi/degistir', { deger: false }); }
+  };
+  const coreAdetleri = async (e: Emir) => (await devralmasi(e)).adimlar.map((a) => a.core);
+
+  test('4850 T10: devralırken getirilen adet devreye almada fark olarak çıkmaz; hammadde bir kez düşer', () => okumaAcikken(async () => {
+    const u = await kendiUrunu('ORN-V-1');
+    const e = await al('ORN-V1', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    await ilerlet(e, [125, 60, 20]);
+    const r = await coreaDevral(e, 'getir');
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual([await coreAdetleri(e), await stokta(u.hm)], [[125, 60, 20], 80]);
+    const s = await onizle(e);
+    assert.deepEqual([s.adimlar.map((a) => a.fark), s.girdiler.map((x) => [x.adet, x.miktar])], [[null, null, null], [[125, '62.5']]]);
+    await yaz(e);
+    assert.deepEqual([await coreAdetleri(e), await stokta(u.hm), (await onizle(e)).girdiler], [[125, 60, 20], 17.5, []]);
+  }));
+
+  test('4850 T11: devreye almanın yazdığı fark devralırken ikinci kez getirilmez', () => okumaAcikken(async () => {
+    const u = await kendiUrunu('ORN-V-2');
+    const e = await al('ORN-V2', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    await ilerlet(e, [125, 60, 20]);
+    await yaz(e);
+    assert.deepEqual((await devralmasi(e)).adimlar.map((a) => [a.smartes, a.core, a.eklenecek]), [[125, 125, 0], [60, 60, 0], [20, 20, 0]]);
+    await ilerlet(e, [130, 60, 20]);
+    const r = await coreaDevral(e, 'getir');
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual([await coreAdetleri(e), await stokta(u.hm)], [[130, 60, 20], 17.5]);
+  }));
+
   // ---- İkinci kişi onayı ------------------------------------------------------------------------------------------------------------
   const ikinciOnay = (deger: boolean) => tamam(c.yazan, 'POST', '/ayarlar/smartes.devreye-dort-goz/degistir', { deger });
   const istekAc = (e: Emir, payload: unknown, cerez = c.yazan) => istek(cerez, 'POST', `/smartes/devreye-alma/${String(e.id)}/onaya-gonder`, payload);
@@ -1484,6 +1522,24 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
   describe('ikinci kişi onayı açıkken', () => {
     before(() => ikinciOnay(true));
     after(() => ikinciOnay(false));
+
+    test('4850 T26: onay bekleyen istek varken emir devralınırsa istek kapanır, sonra onaylanamaz; istek sonradan açılmışsa eski önizleme geçmez', async () => {
+      for (const kim of [c.yazan, c.onayci]) {
+        const u = await kendiUrunu(`ORN-V-${kim === c.yazan ? '3' : '4'}`);
+        const e = await al(`ORN-V${kim === c.yazan ? '3' : '4'}`, u.kod, DUZ);
+        await depoda(u.hm, '80');
+        await ilerlet(e, [125, 60, 20]);
+        const eski = await devralmasi(e);
+        const id = await istegi(e);
+        const { ozet } = await onaycininki(e);
+        assert.deepEqual([eski.bekleyenIstek, (await devralmasi(e)).bekleyenIstek], [false, true]);
+        assert.equal((await istek(kim, 'POST', `/smartes/devralma/${String(e.id)}/devral`, { sayim: 'durdur', adet: 'kalsin', gerekce: 'ORN gerekçe', ozet: eski.ozetler.kalsin })).statusCode, 409);
+        const r = await coreaDevral(e, 'kalsin', kim);
+        assert.equal(r.statusCode, 200, r.body);
+        await kaldi(istekte(e, id, 'onayla', { ozet }), 409, DEVREYE_ISTEK_KAPANDI);
+        assert.equal((await o().sahip.tek<{ durum: string }>('SELECT durum FROM smartes_devreye_alma_istegi WHERE id = $1', [id]))!.durum, kim === c.yazan ? 'geri_cekildi' : 'reddedildi');
+      }
+    });
 
     test('T38 (kabul 11): istek hiçbir satır yazmaz; hazırlayan onaylayamaz ve reddedemez; ikinci kişi hazırlayanın seçimini görür ve yazar, iz iki kişiyi de taşır', async () => {
       const u = await kendiUrunu('ORN-I-1');
