@@ -53,7 +53,8 @@ export interface Komut {
   tekrar: boolean;
   basari: string;
 }
-export type KomutSonucu = { komutlar: Komut[] } | { hata: string };
+// `alan` verilirse ileti o alanın altında çıkar ve form oraya kayar; verilmezse formun genel iletisidir.
+export type KomutSonucu = { komutlar: Komut[] } | { hata: string; alan?: 'kdv' | 'due' };
 
 export const NAKIT_YONTEMI: Record<Hesap['tur'], 'nakit' | 'banka' | 'kredi_karti'> = { kasa: 'nakit', banka: 'banka', kredi_karti: 'kredi_karti' };
 export type OdemeSekli = 'vadeli' | 'pesin' | 'cek' | 'banka' | 'senet';
@@ -95,6 +96,8 @@ export interface AkisDegerleri {
   odeme: string;
   belge: string;
   asil: string;
+  // Logo'dan okunan alış faturasından açılan form: numara değişmez, vade ve gerekiyorsa KDV oranı kişiden istenir, toplam Logo'nunkiyle karşılaştırılır.
+  logo?: { toplam: string };
 }
 
 export const OLAY_KATEGORILERI: Record<'satis' | 'alis' | 'sabit', readonly (readonly [string, string])[]> = {
@@ -216,6 +219,8 @@ export function akisKomutu(tur: OlayTuru, d: AkisDegerleri, V: HazirVeri, motor:
     if ('hata' in fr) return hata(fr.hata);
     const k = sayi(d.kdv), a = sayi(d.amount);
     if (!(a > 0)) return hata('Tutar girin.');
+    if (d.kdv === '') return { hata: 'KDV oranını seçin.', alan: 'kdv' };
+    if (d.logo && d.method === 'vadeli' && !d.due) return { hata: 'Vade tarihini yazın.', alan: 'due' };
     const { pb, kur } = kurDegeri(d);
     if (!(kur > 0)) return hata('Kur girin.');
     const [tp, tpd] = (d.tevk || '').split('/').map(Number);

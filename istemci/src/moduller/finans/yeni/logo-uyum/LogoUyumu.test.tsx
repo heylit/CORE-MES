@@ -7,6 +7,7 @@ import type { FaturaEslesmeCevabi, FaturaEslesmeSatiri } from '#paylasilan/sozle
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { aciklama, bayatMi, farkKurusu, farkMetni, turAdi } from './kurallar.ts';
 import { LogoUyumu } from './LogoUyumu.tsx';
+import type { EkranOzellikleri } from '../sekmeler.ts';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
@@ -65,6 +66,7 @@ function sunucuKur(kullanici: Kullanici, kaynak: FaturaEslesmeCevabi | ((yol: st
     const yol = adres.replace('/api', '');
     istekler.push({ yol, yontem: secenek?.method ?? 'GET' });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
+    if (yol === '/logo/bekleyen-alis-faturalari') return json(200, { satirlar: [], okumaAcik: true });
     if (yol.startsWith('/logo/fatura-eslesme?')) {
       const c = typeof kaynak === 'function' ? kaynak(yol) : kaynak;
       return c instanceof Response ? c : json(200, c);
@@ -73,9 +75,10 @@ function sunucuKur(kullanici: Kullanici, kaynak: FaturaEslesmeCevabi | ((yol: st
   }));
   return istekler;
 }
+const OZELLIK: EkranOzellikleri = { finans: null, yetki: { oku: true } as EkranOzellikleri['yetki'], kayitGir: () => undefined };
 function ciz() {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const sonuc = render(<QueryClientProvider client={istemci}><MemoryRouter><LogoUyumu /></MemoryRouter></QueryClientProvider>);
+  const sonuc = render(<QueryClientProvider client={istemci}><MemoryRouter><LogoUyumu {...OZELLIK} /></MemoryRouter></QueryClientProvider>);
   return { ...sonuc, istemci };
 }
 const SAYAC_GRUBU = { name: /bir duruma dokununca/ } as const;
@@ -142,7 +145,7 @@ describe('Logo uyumu: ekran', () => {
     expect(within(kdvSatiri).getAllByText(/765,00 ₺|720,00 ₺|\+45,00/)).toHaveLength(3);
     expect(within(within(alan).getByRole('rowheader', { name: /^Net$/ }).closest('tr') as HTMLElement).queryByText('farklı')).toBeNull();
     expect(within(alan).getByText(/KDV, Toplam tutarı iki tarafta farklı girilmiş/)).toBeTruthy();
-    expect(within(alan).getByText(/Salt okunur/)).toBeTruthy();
+    expect(within(alan).getByText(/Karşılaştırma Logo'ya ya da finansa hiçbir şey yazmaz/)).toBeTruthy();
     fireEvent.click(dugme);
     expect(screen.queryByRole('region', { name: 'ORN-B-0087 ayrıntısı' })).toBeNull();
   });
@@ -154,7 +157,7 @@ describe('Logo uyumu: ekran', () => {
     fireEvent.click(within(within(liste).getByText('ORN-A-0420').closest('li') as HTMLElement).getByRole('button'));
     const logoda = screen.getByRole('region', { name: 'ORN-A-0420 ayrıntısı' });
     expect(within(logoda).getAllByText('Kayıt yok').length).toBeGreaterThanOrEqual(5);
-    expect(within(logoda).getByText(/Faturayı finansa elle girmek gerekir; bu ekran yazmaz/)).toBeTruthy();
+    expect(within(logoda).getByText(/Faturayı finansa elle girmek gerekir/)).toBeTruthy();
     fireEvent.click(within(within(liste).getByText('ORN-A-0398').closest('li') as HTMLElement).getByRole('button'));
     expect(within(screen.getByRole('region', { name: 'ORN-A-0398 ayrıntısı' })).getByText(/Logo TRY, finans EUR/)).toBeTruthy();
     fireEvent.click(within(within(liste).getByText('ORN-B-0089').closest('li') as HTMLElement).getByRole('button'));

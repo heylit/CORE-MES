@@ -765,6 +765,23 @@ export const faturaEslesmeCevabi = z.object({
 });
 export type FaturaEslesmeCevabi = z.output<typeof faturaEslesmeCevabi>;
 
+// ---- 4947 LOG-3 a: Logo'dan okunan, finansa girilmemiş alış faturaları (yalnız okuma; kaydı kişi finans formundan açar) ----
+export const bekleyenAlisFaturasi = z.object({
+  faturaNo: z.string(),
+  tarih: tarihSemasi,
+  cariKodu: z.string().nullable(),
+  // Logo cari kodu hiçbir firmada yoksa null: firmayı kişi seçer.
+  firmaId: z.number().int().nullable(),
+  firmaAdi: z.string().nullable(),
+  net: ondalikMetinSemasi, kdv: ondalikMetinSemasi, toplam: ondalikMetinSemasi, paraBirimi: z.string(),
+  // Aynı firma, gün, toplam ve para biriminde numarasız girilmiş belge: ikinci kayıt yerine onun numarası yazılır.
+  numarasizBelgeId: z.number().int().nullable(),
+});
+export type BekleyenAlisFaturasi = z.output<typeof bekleyenAlisFaturasi>;
+// Logo okuması kapalıyken liste boştur: eski kopyadan borç kaydı istenmez.
+export const bekleyenAlisFaturalariCevabi = z.object({ satirlar: z.array(bekleyenAlisFaturasi), okumaAcik: z.boolean() });
+export type BekleyenAlisFaturalariCevabi = z.output<typeof bekleyenAlisFaturalariCevabi>;
+
 // 3694 ekran dilimi: sevkiyat durağındaki Logo irsaliye durumu. acik=false iken ekran hiçbir şey göstermez ve satır dönmez.
 export const IRSALIYE_GONDERIM_DURUMLARI = ['gitmedi', 'sirada', 'gitti', 'hata', 'belirsiz'] as const;
 export type IrsaliyeGonderimDurumu = (typeof IRSALIYE_GONDERIM_DURUMLARI)[number];

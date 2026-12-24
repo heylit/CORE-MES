@@ -13,11 +13,11 @@ export const KDV_SECENEKLERI = [20, 10, 1, 0] as const;
 // Döviz belgesinde tutar, tevkifatlı belgede KDV oranı formda değişmez (gönderimde belgenin kendi değeri gider).
 export const tutarKilitli = (b: Belge): boolean => b.paraBirimi !== 'TRY';
 export const kdvKilitli = (b: Belge): boolean => b.tevkifatPay !== null;
-// Açılış ve faturasız giderin numarası yoktur. Ödemesi olan ya da Logo'daki belgeyle eşleşen numara değişmez; nedeni alanın altında yazar.
+// Açılış ve faturasız giderin numarası yoktur. Boş numara sonradan yazılır (ödenmiş düzenli ödemenin faturası sonra gelir). Yazılmış numara: ödemesi olan ya da Logo'daki belgeyle eşleşen numara değişmez; nedeni alanın altında yazar.
 export const NO_EN_COK = 16;
 export const noVar = (b: Belge): boolean => b.tur !== 'acilis' && b.tur !== 'faturasiz';
 export const noKilidi = (b: Belge): string | null => (
-  Number(b.kapanan) > 0 ? 'Ödemesi olan belgenin numarası değişmez; önce ödemesini iptal edin.'
+  Number(b.kapanan) > 0 && b.belgeNo !== null ? 'Ödemesi olan belgenin numarası değişmez; önce ödemesini iptal edin.'
     : b.kaynak === 'logo' || b.logoEsleme === 'eslesti' ? 'Logo\'dan gelen ya da Logo ile eşleşen belgenin numarası değişmez.' : null
 );
 
