@@ -352,6 +352,8 @@ export async function statuluStoklar(db: Db, malzemeIdler: readonly number[]): P
 }
 // Reçete ve Rota statü listesini veren işlevi kaydeder; stok bunu `GET /stok/statuler` ucundan stok okuyanlara sunar.
 export const statuListesiCozucusu = (cozucu: servis.StatuListesiCozucusu): void => servis.statuListesiCozucusuKaydet(cozucu);
+// 4967 RT-1: süreçteki malzemeyi ve statülerin rota adımını veren işlevi kaydeder; bağı kablolama kurar.
+export { surecKaynagiCozucusu } from './statulu-karsilastirma.ts';
 // 1222 a: Kalite Merkezi verilen partilerden açık uygunsuzluğu (NCR) olanları veren işlevi kaydeder; ürün sevki ve depo çıkışı onları almaz.
 // 1647: değişiklik yönetimi partinin parça revizyonunu verir; bağı kablolama.ts kurar.
 export type { ParcaRevizyonuCozucusu } from './servis.ts';

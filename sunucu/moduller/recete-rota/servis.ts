@@ -32,6 +32,7 @@ import {
   bagliDilimleriAyikla, beslemeKoku, beslemeleriCevir, eskiCiktilariYerlestir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, fasonSiparisiSorulacaklar, fasonSiparisleriniYaz, rotaDilimiCevir, sayimBelgesiTablodan, sayimKartKimlikleri, sunucuKaynaklariyla, surumUyarMi, tatilTarihleri, vardiyaCevir, type EmirKaydi, type AdimBagiSatiri,
 } from './kurallar.ts';
 import { DURUM_ANAHTARI } from './disari.ts';
+import { statuAdimi, surectekiMalzeme, type Surec } from './surec-kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 // Akış: yetkiyi uç verir; burada biçim ve sürüm denetimi uygulanır.
@@ -325,6 +326,19 @@ export async function durumVeEmirler(
     malzemeKesildi: kesildi,
   };
   return { durum, emirKayitlari: emirDilimleri };
+}
+
+// Depodaki statülü stoğun karşılaştırıldığı emir tarafı (4967 RT-1); bağı kablolama kurar. Statü listesi stok okuyana açıktır, emir miktarı
+// yalnız emir okuyana: yetkisi yoksa surec null döner.
+export async function statuluKarsilastirmaKaynagi(db: Db, kullanici: Kullanici): Promise<{
+  statuler: { id: number; ad: string; adim: { malzemeNo: number; opNo: number } | null }[]; surec: Surec | null;
+}> {
+  const revizyonlar = await durumRevizyonlari(db, null, true);
+  const statuler = (await sorgular.statuler(db)).map((x) => ({ id: x.id, ad: x.ad, adim: statuAdimi(revizyonlar, x.kaynakAdim) }));
+  if (!yetkiliMi(kullanici, EMIR_OKUMA)) return { statuler, surec: null };
+  const kayitlar: EmirKaydi[] = await emirDilimi(db);
+  const adimAdetleri = adimAdetleriCevir(await planlanacakIsEmirleri(db));
+  return { statuler, surec: surectekiMalzeme({ kayitlar, orders: emirleriCevir(kayitlar).orders, revizyonlar, adimAdetleri }) };
 }
 
 // Planın satın alma eki ve sunucu çözücüsü aktif malzemeleri durumdaki biçimiyle okur; malzeme okuma yetkisi yoksa null (stok alanları boş).
