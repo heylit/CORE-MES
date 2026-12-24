@@ -3,20 +3,23 @@ import { describe, test } from 'node:test';
 import { aparatAyirmalari, ozelKalemler, takimKartiMi, aparatUyumu, planKaydiMi, type AparatIstegi, bosDagilim, dagilimToplami, dagilimaEkle, konumGrubu, konumdakiEmirler, stokDurumu, takimKoduMu, toplamaPlani, gonderimKalemleri, istasyondakiAdetler, emirTakimDurumu } from './kurallar.ts';
 
 describe('takimhane kuralları (saf)', () => {
-  test('sipariş noktası yoksa durum uydurulmaz: yalnız sıfır bilinir, kalan eşiksiz', () => {
-    assert.equal(stokDurumu(0, null), 'sifir');
-    assert.equal(stokDurumu(3, null), 'esiksiz');
-    assert.equal(stokDurumu(3, 3), 'kritik');
-    assert.equal(stokDurumu(4, 3), 'yeterli');
-    assert.equal(stokDurumu(0, 3), 'sifir');
+  test('4968: durum eşiği raftan alınabilecek adetle karşılaştırır; hiç sağlam adet yoksa stok yoktur, eşik yoksa durum uydurulmaz', () => {
+    const d = (saglam: number, kullanilabilir: number, kritikSeviye: number | null) => stokDurumu({ saglam, kullanilabilir, kritikSeviye });
+    assert.equal(d(0, 0, null), 'sifir');
+    assert.equal(d(0, 0, 4), 'sifir');
+    assert.equal(d(5, 0, 4), 'kritik', 'beşi tezgâhta, raf boş');
+    assert.equal(d(5, 0, null), 'esiksiz');
+    assert.equal(d(9, 4, 4), 'kritik');
+    assert.equal(d(5, 5, 4), 'yeterli');
   });
 
   test('konum türü gruba döner; hurda ve yolda gruba girmez; boş dağılım null, toplam sıfır uydurmaz', () => {
-    assert.deepEqual(['raf_gozu', 'istasyon', 'kisi', 'fason', 'ara_alan', 'hurda', 'yolda'].map(konumGrubu), ['raf', 'tezgah', 'kisi', 'bileme', 'ara', null, null]);
+    assert.deepEqual(['raf_gozu', 'istasyon', 'kisi', 'bileme_bekler', 'bilemede', 'fason', 'ara_alan', 'hurda', 'yolda'].map(konumGrubu),
+      ['raf', 'tezgah', 'kisi', 'bekler', 'bileme', 'bileme', 'ara', null, null]);
     const d = bosDagilim();
     assert.equal(d.raf, null);
-    dagilimaEkle(d, 'raf', 4); dagilimaEkle(d, 'raf', 1); dagilimaEkle(d, 'kisi', 2);
-    assert.deepEqual([d.raf, d.kisi, d.tezgah, dagilimToplami(d)], [5, 2, null, 7]);
+    dagilimaEkle(d, 'raf', 4); dagilimaEkle(d, 'raf', 1); dagilimaEkle(d, 'kisi', 2); dagilimaEkle(d, 'bekler', 3);
+    assert.deepEqual([d.raf, d.kisi, d.tezgah, dagilimToplami(d)], [5, 2, null, 10]);
   });
 
   test('takım kartı TKM koduyla tanınır', () => {

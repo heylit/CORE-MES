@@ -6,7 +6,7 @@ import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BITEN_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   AcikTeslim, SeceneklerCevabi, CikisGovdesi, EmirGonderimGovdesi, EmirTakimiGovdesi, HazirlanacaklarCevabi, EmirTakimListesi, EmirTakimOzetleriCevabi, GirisCevabi, GirisGovdesi, IadeGovdesi, KategoriOzeti, KutuphaneCevabi,
-  KartAcCevabi, KartAcGovdesi, OzellikGovdesi, TakimHareketi, RafGozleriCevabi, TakimhaneOzeti, TakimSatiri, TopluGirisCevabi, TopluGirisGovdesi,
+  KartAcCevabi, KartAcGovdesi, OzellikGovdesi, TakimHareketi, RafGozleriCevabi, TakimhaneOzeti, TakimSatiri, TopluGirisCevabi, TopluGirisGovdesi, TasimaGovdesi,
 } from '#paylasilan/sozlesme/takimhane.ts';
 import { cncKurulumDurumu, takimOmruDurumlari } from '../cnc-kurulum/disari.ts';
 import { aktifIstasyonlar, istasyonAdlari } from '../istasyonlar/disari.ts';
@@ -14,14 +14,14 @@ import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { cncKimligiBagla, cncKimlikliMalzemeler, malzemeAra, takimKartiAc } from '../malzemeler/disari.ts';
 import {
   aktifRafGozleri, alandakiTakimlar, alanTeslimOlaylari, emirAparatCikislari, istasyonTakimlari, kartHareketleri, takimAcilisi, takimCikisi, takimEsikleri, takimGozleri, takimGozTuru,
-  kullanilabilirRafAdetleri, takimIadesi, takimKonumTurToplamlari,
-  takimSayimi, takimTopluDenetle, takimTopluYaz, toplanabilirGozler, yoldakiTakimlar, type YoldakiTakim,
+  kullanilabilirRafAdetleri, saglamTakimAdetleri, takimIadesi, takimKonumTurToplamlari, takimTasi,
+  takimSayimi, takimTopluDenetle, takimTopluYaz, toplanabilirGozler, yazilmisKomut, yoldakiTakimlar, type YoldakiTakim,
 } from '../stok/disari.ts';
 import { acikEmir, acikEmirler, emirDurumlari, emirNolari } from '../uretim-emirleri/disari.ts';
 import {
-  bosDagilim, dagilimToplami, dagilimaEkle, emirTakimDurumu, gonderimKalemleri, istasyondakiAdetler, konumGrubu, konumdakiEmirler, kritikMi, ozelKalemler, stokDurumu, takimKoduMu, toplamaPlani, type ToplamaGozu,
+  TASIMA_KONUMU, bosDagilim, dagilimToplami, dagilimaEkle, emirTakimDurumu, gonderimKalemleri, istasyondakiAdetler, konumGrubu, konumdakiEmirler, kritikMi, ozelKalemler, stokDurumu, takimKoduMu, toplamaPlani, type ToplamaGozu,
 } from './kurallar.ts';
-import { acikEmirBaslangiclari, aparatKartKimlikleri, aparatKartListesi } from './aparat.ts';
+import { acikEmirBaslangiclari, aparatKartKimlikleri, aparatKartListesi, tasinabilirYerler } from './aparat.ts';
 import * as sorgular from './sorgular.ts';
 
 const SAYFA_BOYU = 200;
@@ -68,6 +68,10 @@ export async function takimlar(db: Db, metin: string | null): Promise<TakimSatir
     const anahtar = d.takimKimligi.replace(/^lv_/, '');
     omur.set(anahtar, Math.min(omur.get(anahtar) ?? 100, Math.round(d.kalanPay * 100)));
   }
+  const kullanilabilir = new Map<number, number>();
+  for (const g of await toplanabilirGozler(db, idler)) kullanilabilir.set(g.malzemeId, (kullanilabilir.get(g.malzemeId) ?? 0) + tamSayi(g.miktar));
+  const saglam = new Map((await saglamTakimAdetleri(db, idler)).map((x) => [x.malzemeId, tamSayi(x.miktar)]));
+  const tasinabilir = await tasinabilirYerler(db, idler);
   const gozler = new Map<number, TakimSatiri['gozler']>();
   for (const g of await takimGozleri(db, idler)) gozler.set(g.malzemeId, [...(gozler.get(g.malzemeId) ?? []), { konumKimligi: g.konumId, kod: g.kod, adet: tamSayi(g.miktar) }]);
   const ozellikHaritasi = new Map(ozellikler.map((o) => [o.kartNo, o]));
@@ -89,6 +93,7 @@ export async function takimlar(db: Db, metin: string | null): Promise<TakimSatir
       sinif: (o?.sinif ?? 'diger') as TakimSatiri['sinif'], capMm: o?.capMm ?? null, kesiciSayisi: o?.kesiciSayisi ?? null, isoKodu: o?.isoKodu ?? null,
       malzemeGruplari: (o?.malzemeGruplari ?? []) as TakimSatiri['malzemeGruplari'], yenidenBilenir: o?.yenidenBilenir ?? false,
       izleme: (o?.izleme ?? 'adet') as TakimSatiri['izleme'], rafKodu: e?.rafKodu ?? null, konumlar, toplam: dagilimToplami(konumlar),
+      kullanilabilir: kullanilabilir.get(k.id) ?? 0, saglam: saglam.get(k.id) ?? 0, tasinabilir: tasinabilir.get(k.id) ?? [],
       kritikSeviye: e?.kritikSeviye == null ? null : tamSayi(e.kritikSeviye),
       kutuphaneKimligi: k.kutuphaneKimligi, kartDurumu: k.durum, gozler: gozler.get(k.id) ?? [],
       omurYuzde: k.kutuphaneKimligi === null ? null : omur.get(k.kutuphaneKimligi) ?? null,
@@ -125,8 +130,8 @@ export async function ozet(db: Db): Promise<TakimhaneOzeti> {
   let adet = 0; let kritik = 0; let sifir = 0; let esiksiz = 0;
   for (const t of liste) {
     adet += t.toplam;
-    for (const g of ['raf', 'tezgah', 'kisi', 'bileme', 'ara'] as const) if (t.konumlar[g] !== null) dagilimaEkle(konumlar, g, t.konumlar[g]);
-    const durum = stokDurumu(t.toplam, t.kritikSeviye);
+    for (const g of ['raf', 'tezgah', 'kisi', 'bekler', 'bileme', 'ara'] as const) if (t.konumlar[g] !== null) dagilimaEkle(konumlar, g, t.konumlar[g]);
+    const durum = stokDurumu(t);
     if (durum === 'sifir') sifir += 1;
     if (durum === 'esiksiz') esiksiz += 1;
     if (kritikMi(t)) kritik += 1;
@@ -185,7 +190,7 @@ async function kartiDenetle(db: Db, kartKimlik: number): Promise<void> {
 export async function gecmis(db: Db, kartKimlik: number): Promise<TakimHareketi[]> {
   await kartiDenetle(db, kartKimlik);
   return (await kartHareketleri(db, kartKimlik, 30)).map((h) => ({
-    id: h.id, zaman: h.zaman, tur: h.tur, adet: tamSayi(h.miktar), emirNo: h.emirNo, kisiAd: h.kisiAd, geriAlindi: h.geriAlindi, kaynak: h.kaynak, hedef: h.hedef,
+    id: h.id, zaman: h.zaman, tur: h.tur, adet: tamSayi(h.miktar), emirNo: h.emirNo, kisiAd: h.kisiAd, geriAlindi: h.geriAlindi, iade: h.iade, kaynak: h.kaynak, hedef: h.hedef,
   }));
 }
 
@@ -199,6 +204,10 @@ export async function cikis(db: Db, k: Kullanici, g: CikisGovdesi): Promise<Tesl
 
 export async function iade(db: Db, k: Kullanici, g: IadeGovdesi): Promise<TeslimCevabi> {
   await kartiDenetle(db, g.kartKimlik);
+  const kaynakKimligi = `tkm:iade:${g.istekKimligi}`.slice(0, 120);
+  // Tekrar gelen istek eldeki adetten önce tanınır: ilk kayıt adedi zaten taşımıştır.
+  const onceki = await yazilmisKomut(db, k, kaynakKimligi);
+  if (onceki !== null) return onceki;
   const eldeki = (await alandakiTakimlar(db, [g.kartKimlik])).find((s) => s.konumId === g.konumKimligi);
   if (eldeki === undefined) throw dogrulama('Bu konumda iade edilecek bu takım yok.', 'konumKimligi');
   if (g.adet > tamSayi(eldeki.miktar)) throw dogrulama(`Konumda yalnız ${String(tamSayi(eldeki.miktar))} adet var.`, 'adet');
@@ -206,8 +215,16 @@ export async function iade(db: Db, k: Kullanici, g: IadeGovdesi): Promise<Teslim
   const emir = (await emirAparatCikislari(db, [g.kartKimlik])).filter((r) => r.konumId === g.konumKimligi && r.emirId !== null && tamSayi(r.disarida) > 0)
     .sort((a, b) => a.emirId! - b.emirId!)[0];
   return takimIadesi(db, k, {
-    malzemeId: g.kartKimlik, konumId: g.konumKimligi, adet: g.adet, durum: g.durum, neden: g.neden, kaynakKimligi: `tkm:iade:${g.istekKimligi}`.slice(0, 120),
+    malzemeId: g.kartKimlik, konumId: g.konumKimligi, adet: g.adet, durum: g.durum, neden: g.neden, sonuc: g.sonuc, kaynakKimligi,
     uretimEmriId: emir?.emirId ?? null,
+  });
+}
+
+// Bileme bekleyen, bilemedeki ve hurdaya ayrılan takımın taşınması (4968); yanlış seçim ters yöne taşımayla düzelir.
+export async function tasi(db: Db, k: Kullanici, g: TasimaGovdesi): Promise<TeslimCevabi> {
+  await kartiDenetle(db, g.kartKimlik);
+  return takimTasi(db, k, {
+    malzemeId: g.kartKimlik, konumId: g.konumKimligi, adet: g.adet, hedef: TASIMA_KONUMU[g.hedef], hedefKonumId: g.hedefKonumKimligi, kaynakKimligi: `tkm:tasi:${g.istekKimligi}`.slice(0, 100),
   });
 }
 
