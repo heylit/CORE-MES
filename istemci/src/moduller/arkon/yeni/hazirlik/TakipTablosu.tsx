@@ -805,6 +805,7 @@ export const TakipTablosu = memo(function TakipTablosu({
         <div className="tc-ay2-takip-izgara" data-kutulu={yayinlar && topluSecim ? '' : undefined} data-dar={dar ? '' : undefined}>
           <Tablo
             etiket="Hazırlık listesi"
+            sabitSira
             kip="kaydir"
             sutunlar={sutunlar}
             satirlar={satirlar}
