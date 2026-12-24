@@ -368,6 +368,8 @@ describe('alet ayrıntısı', () => {
     expect(within(form).getByRole('alert').textContent).toBe('Sertifika numarası boş; varsa yazın.10.01.2025 tarihli bir kayıt zaten var; ikinci kayıt eklenecek.');
     // Çift dokunuş uyarı okunmadan kaydetmez.
     fireEvent.click(within(form).getByRole('button', { name: 'Yine de kaydet' }));
+    // İstek basıştan sonra eşzamansız çıkar; hemen saymak hep sıfır verir.
+    await new Promise((r) => { setTimeout(r, 50); });
     expect(gonderilen()).toHaveLength(0);
     ilerle();
     fireEvent.click(within(form).getByRole('button', { name: 'Yine de kaydet' }));
