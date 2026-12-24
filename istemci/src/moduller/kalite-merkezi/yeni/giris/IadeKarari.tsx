@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import type { KmGirisCevabi, KmGirisKaydi, KmIadeKarariGovdesi, KmIadeYenidenKontrolGovdesi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
-import { CokSatir, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, Girdi, OnayPenceresi, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, Girdi, OnayPenceresi, Secim } from '../../../../ortak/arayuz/index.ts';
 import { YOK, zamanKisa } from '../bicim.ts';
 import {
   IADE_KARARI_ADI, bosIadeSatiri, iadeKarariIhlali, iadeKalani, iadeSatiriMetni, miktarMetni, noktali, stoktanCikaran, yenidenKontrolIhlali, type IadeKararGirdisi,
@@ -15,7 +15,7 @@ interface Ozellikler {
   k: KmGirisKaydi;
   iade: Iade;
   gonder: <G>(yol: string, govde: G) => Promise<KmGirisCevabi>;
-  yazildi: (c: KmGirisCevabi) => void;
+  yazildi: (c: KmGirisCevabi, ileti: string) => Promise<void> | void;
   hata: (h: unknown, varsayilan: string) => void;
 }
 
@@ -42,7 +42,6 @@ export function IadeKarari({ ilkNo, ...o }: Ozellikler & { ilkNo: () => number }
 }
 
 function KararFormu({ k, iade, gonder, yazildi, hata, birim }: Ozellikler & { birim: string }) {
-  const { bildir } = useBildirim();
   const [satirlar, satirlarYaz] = useState<IadeKararGirdisi[]>(() => [bosIadeSatiri(1, iade.bekleyen)]);
   const [ciddiyet, ciddiyetYaz] = useState<Ciddiyet>('Majör');
   const [onay, onayYaz] = useState(false);
@@ -54,8 +53,7 @@ function KararFormu({ k, iade, gonder, yazildi, hata, birim }: Ozellikler & { bi
     mutationFn: (g: KmIadeKarariGovdesi) => gonder(`/kalite-merkezi/giris/${String(k.malKabulSatirId)}/iade-karari`, g),
     onSuccess: (c, g) => {
       onayYaz(false);
-      bildir('tamam', `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: ${g.satirlar.map((s) => iadeSatiriMetni(s, birim, true)).join(', ')}${c.kayit.ncrNo === null ? '' : ` (${c.kayit.ncrNo})`}`);
-      yazildi(c);
+      return yazildi(c, `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: ${g.satirlar.map((s) => iadeSatiriMetni(s, birim, true)).join(', ')}${c.kayit.ncrNo === null ? '' : ` (${c.kayit.ncrNo})`}`);
     },
     onError: (h) => { onayYaz(false); hata(h, 'Karar yazılamadı.'); },
   });
@@ -114,7 +112,6 @@ function KararFormu({ k, iade, gonder, yazildi, hata, birim }: Ozellikler & { bi
 }
 
 function YenidenKontrol({ k, iade, gonder, yazildi, hata, birim }: Ozellikler & { birim: string }) {
-  const { bildir } = useBildirim();
   const [saglam, saglamYaz] = useState('');
   const [hatali, hataliYaz] = useState('');
   const [not, notYaz] = useState('');
@@ -125,7 +122,7 @@ function YenidenKontrol({ k, iade, gonder, yazildi, hata, birim }: Ozellikler & 
   const metin = `${miktarMetni(s)} ${birim} sağlam, ${miktarMetni(h)} ${birim} hatalı`;
   const yaz = useMutation({
     mutationFn: (g: KmIadeYenidenKontrolGovdesi) => gonder(`/kalite-merkezi/giris/${String(k.malKabulSatirId)}/yeniden-kontrol`, g),
-    onSuccess: (c) => { onayYaz(false); bildir('tamam', `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: yeniden kontrol yazıldı, ${metin}`); yazildi(c); },
+    onSuccess: (c) => { onayYaz(false); return yazildi(c, `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: yeniden kontrol yazıldı, ${metin}`); },
     onError: (e) => { onayYaz(false); hata(e, 'Yeniden kontrol yazılamadı.'); },
   });
   return (

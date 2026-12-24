@@ -6,6 +6,7 @@ import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import { YOK, zamanKisa } from '../bicim.ts';
+import { SonIs, useAcilisKilidi, useKapatmaSorusu, type PanelAkisi } from '../is-akisi.tsx';
 import { GIRIS_KAYITLARI_ANAHTARI, fasonKararIhlali, miktarMetni } from './ortak.ts';
 
 type Alan = 'serbest' | 'sartli' | 'red';
@@ -18,7 +19,8 @@ const sayi = (m: string): number => (m.trim() === '' ? 0 : Number(m));
 
 // 3809: fason dönüşünün GKK kararı. Karar adetle ve parça parça verilir; üç sonucun toplamı bekleyeni aşamaz. Serbest ve şartlı
 // adet sonraki adıma girdi olur; bekleyen kalmayınca emrin GKK adımı kendiliğinden kapanır (sunucu).
-export function FasonKarari({ satir, kapat }: { satir: KmFasonGkkSatiri; kapat: () => void }) {
+export function FasonKarari({ satir, kapat, bitti }: { satir: KmFasonGkkSatiri; kapat: () => void; bitti?: PanelAkisi['bitti'] }) {
+  const kilitli = useAcilisKilidi();
   const istemci = useQueryClient();
   const formKimligi = useId();
   const [degerler, degerYaz] = useState<Record<Alan, string>>({ serbest: '', sartli: '', red: '' });
@@ -31,24 +33,32 @@ export function FasonKarari({ satir, kapat }: { satir: KmFasonGkkSatiri; kapat: 
   const yaz = useMutation({
     mutationFn: (g: KmFasonGkkKararGovdesi) => tekrarKorumaliGonder(
       (d) => api.post<KmFasonGkkKararCevabi>(`/kalite-merkezi/giris/fason/${String(satir.fasonIsEmriId)}/karar`, g, d), { istekKimligi: kimlik }),
-    onSuccess: async () => {
+    onSuccess: async (c, g) => {
       kimlikYaz(yeniIstekKimligi());
+      if (bitti !== undefined) {
+        void istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI });
+        const yazilan = ALANLAR.flatMap((a) => (g[a.ad] ? [`${String(g[a.ad])} ${a.etiket.toLocaleLowerCase('tr')}`] : [])).join(', ');
+        await bitti({ ileti: `${satir.emirNo} · Op ${String(satir.opNo)}: ${yazilan}${c.bekleyenAdet > 0 ? `, ${String(c.bekleyenAdet)} adet bekliyor` : ''}` });
+        return;
+      }
       await Promise.all([istemci.invalidateQueries({ queryKey: GIRIS_ANAHTARI }), istemci.invalidateQueries({ queryKey: GIRIS_KAYITLARI_ANAHTARI })]);
       kapat();
     },
   });
   const gonder = () => {
-    if (ihlal !== null || yaz.isPending) return;
+    if (ihlal !== null || kilitli || yaz.isPending) return;
     yaz.mutate({ ...adetler, not: not.trim() === '' ? null : not.trim() });
   };
   const ozetId = `${formKimligi}-ozet`;
+  const cikis = useKapatmaSorusu(toplam > 0 || not.trim() !== '', kapat);
   return (
+    <>
     <Pencere
-      acik kapat={() => { if (!yaz.isPending) kapat(); }} baslik={`Fason dönüşü kararı · ${satir.emirNo} · OP ${String(satir.opNo)}`}
+      acik tur="yan" kapat={() => { if (!yaz.isPending) cikis.kapat(); }} baslik={`Fason dönüşü kararı · ${satir.emirNo} · OP ${String(satir.opNo)}`}
       alt={(
         <>
-          <Dugme onClick={kapat} disabled={yaz.isPending}>Vazgeç</Dugme>
-          <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={yaz.isPending} disabled={ihlal !== null}
+          <Dugme onClick={cikis.kapat} disabled={yaz.isPending}>Vazgeç</Dugme>
+          <Dugme tur="birincil" type="submit" form={formKimligi} yukleniyor={yaz.isPending} disabled={ihlal !== null || kilitli}
             aria-describedby={ozetId}>
             {toplam > 0 ? `Kararı yaz (${String(toplam)} adet)` : 'Kararı yaz'}
           </Dugme>
@@ -56,6 +66,7 @@ export function FasonKarari({ satir, kapat }: { satir: KmFasonGkkSatiri; kapat: 
       )}
     >
       <form id={formKimligi} className="tc-km-gkk-alanlar" onSubmit={(e) => { e.preventDefault(); gonder(); }} noValidate>
+        <SonIs />
         <dl className="tc-km-gkk-bilgi">
           <div><dt>Parça</dt><dd><b>{satir.parcaNo}</b> {satir.parcaAd}</dd></div>
           <div><dt>Firma</dt><dd>{satir.firmaAdi ?? YOK}</dd></div>
@@ -70,6 +81,9 @@ export function FasonKarari({ satir, kapat }: { satir: KmFasonGkkSatiri; kapat: 
         <p id={ozetId} className={ihlal !== null && toplam > 0 ? 'tc-km-gkk-hata' : 'tc-km-gkk-soluk'} role={ihlal !== null && toplam > 0 ? 'alert' : undefined}>
           {ihlal ?? `${String(toplam)} adet karar yazılır; ${String((bekleyen ?? 0) - toplam)} adet bekler.`}
         </p>
+        {bekleyen !== null && bekleyen > 0 && (
+          <span><Dugme simge="check" disabled={yaz.isPending} onClick={() => { degerYaz({ serbest: String(bekleyen), sartli: '', red: '' }); }}>Tamamı serbest ({bekleyen})</Dugme></span>
+        )}
         <div className="tc-km-gkk-ikili">
           {ALANLAR.map((a) => (
             <Girdi
@@ -84,5 +98,7 @@ export function FasonKarari({ satir, kapat }: { satir: KmFasonGkkSatiri; kapat: 
         {yaz.isError && <p className="tc-km-gkk-hata" role="alert">{hataIletisi(yaz.error, 'Karar yazılamadı; yeniden deneyin.')}</p>}
       </form>
     </Pencere>
+    {cikis.soru}
+    </>
   );
 }

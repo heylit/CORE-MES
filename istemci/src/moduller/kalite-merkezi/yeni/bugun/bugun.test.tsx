@@ -270,11 +270,14 @@ describe('Hatalı parça kararı', () => {
     expect(within(await satir('UE-0008')).queryByText(/UL-/)).toBeNull();
   });
 
-  it('"Karar ver" kaydın inceleme formunu açar; karar burada verilmez', async () => {
+  it('"Karar ver" paneli listede açar; ölçüm ve kök neden kaydın inceleme formundadır', async () => {
     const s = ac(MUHENDIS, {}, { emirler: [] }, { kayitlar: [{ ...HATALI, id: 6, uretimEmri: { ...HATALI.uretimEmri, emirNo: 'UE-0006' } }, HATALI] });
     const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
     const satir = (await within(bolum).findAllByText('UE-0007 · Op 20'))[0]!.closest('tr')!;
     fireEvent.click(within(satir).getByRole('button', { name: 'Karar ver' }));
+    const panel = await screen.findByRole('dialog', { name: 'Hatalı parça · UE-0007 · Op 20' });
+    expect(kmAdresi()).toBe('/kalite-merkezi');
+    fireEvent.click(within(panel).getByRole('button', { name: /^Ölçüm, fotoğraf ve kök neden/ }));
     await waitFor(() => { expect(kmAdresi()).toBe('/kalite-merkezi/hatali-parcalar'); });
     await waitFor(() => { expect(s.fetch.mock.calls.some(([a]) => String(a).endsWith('/kalite-merkezi/hatali/5'))).toBe(true); });
     expect(s.yazmalar).toHaveLength(0);

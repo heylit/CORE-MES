@@ -6,6 +6,7 @@ import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { useOlcumYaz } from '../../studyo/veri.ts';
+import { useTekYazim, type PanelAkisi } from '../is-akisi.tsx';
 import { OlcuPaneli } from './OlcuPaneli.tsx';
 import { numuneKararlari, olcuOzeti, type IsKarari } from './olcum-kurallari.ts';
 
@@ -17,10 +18,11 @@ export const useOlcumIsleri = () => useQuery({
   queryKey: OLCUM_ISLERI_ANAHTARI, queryFn: () => api.get<KmOlcumIsleriCevabi>('/kalite-merkezi/olcum-isleri'), refetchInterval: YOKLAMA_MS,
 });
 
-export function OlcumIsiPaneli({ is: satir, yazabilir, onaylayabilir, kapat }: { is: KmOlcumIsi; yazabilir: boolean; onaylayabilir: boolean; kapat: () => void }) {
+export function OlcumIsiPaneli({ is: satir, yazabilir, onaylayabilir, kapat, bitti }: PanelAkisi & { is: KmOlcumIsi; yazabilir: boolean; onaylayabilir: boolean }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const olcumYaz = useOlcumYaz();
+  const tek = useTekYazim();
   const ayrinti = useQuery({
     queryKey: [...OLCUM_ISLERI_ANAHTARI, satir.numuneId],
     queryFn: () => api.get<KmOlcumIsiCevabi>(`/kalite-merkezi/olcum-isleri/${String(satir.numuneId)}`), refetchInterval: YOKLAMA_MS, retry: false,
@@ -35,7 +37,8 @@ export function OlcumIsiPaneli({ is: satir, yazabilir, onaylayabilir, kapat }: {
       { karar: secim, sonOlcumId: veri?.sonOlcumId ?? null, ...(gerekce === '' ? {} : { not: gerekce }) } satisfies KmNumuneKarariGovdesi,
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) },
     )),
-    onSuccess: (_c, { secim }) => { bildir('tamam', `${satir.emirNo} · Op ${String(satir.opNo)}: ${SONUC[secim]}`); void yenile(); kapat(); },
+    onSuccess: (_c, { secim }) => bitti({ ileti: `${satir.emirNo} · Op ${String(satir.opNo)}: ${SONUC[secim]}` }),
+    onSettled: tek.birak,
     onError: (h) => { bildir('hata', hataIletisi(h, 'Karar verilemedi.')); void yenile(); },
   });
   const ozet = olcuOzeti(is);
@@ -50,7 +53,7 @@ export function OlcumIsiPaneli({ is: satir, yazabilir, onaylayabilir, kapat }: {
       ]} />}
       olculer={veri?.olculer} hata={ayrinti.error} yenile={yenile} bosMesaj="Bu numunenin ölçüleri kontrol planından kaldırılmış."
       kararlar={numuneKararlari(is, onaylayabilir)} etki={<p className="tc-km1-panel-etki">Ret, uygunsuzluk kaydı açar.</p>}
-      karar={(secim, gerekce) => { karar.mutate({ secim, gerekce }); }} yaziliyor={karar.isPending ? karar.variables.secim : null}
+      karar={(secim, gerekce) => { if (tek.al()) karar.mutate({ secim, gerekce }); }} yaziliyor={karar.isPending ? karar.variables.secim : null}
       olc={yazabilir && is.malzemeNo !== null ? { malzemeNo: is.malzemeNo, uretimEmriId: is.uretimEmriId, numuneId: is.numuneId, yaz: (g) => olcumYaz.mutateAsync(g) } : null}
     />
   );
