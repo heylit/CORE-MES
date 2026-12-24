@@ -8,6 +8,7 @@ import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { gorunenUstEylemler } from '../../../ortak/rota/ust-eylemler.ts';
 import { rotalar } from '../rotalar.tsx';
 import { ustEylemler } from '../ust-eylem.tsx';
+import { arsivlenirMi } from './Isler.tsx';
 
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
@@ -74,6 +75,17 @@ describe('Bildirim Merkezi: Senden bekleyen (4875 a)', () => {
     ac('/bildirim-merkezi', merkez([IS('d')], [], { acil }));
     await screen.findByText('ORN-İş d');
     await waitFor(() => expect(document.querySelector('.bm-ust')?.hasAttribute('data-acil')).toBe(acil));
+  });
+
+  it('EKR-1: süren gecikme, "Okudum, anladım" bekleyen iş ve bildirimi olmayan iş arşive kalkmaz', () => {
+    expect([GECIKEN, ONAY, IS('d'), IS('d', { olaylar: [gorev(1)] })].map(arsivlenirMi)).toEqual([false, false, false, true]);
+  });
+
+  it('nedeni yazılmış gecikmede neden ve yapılan iş görünür; darda kesilen metnin tamamı ipucundadır', async () => {
+    ac('/bildirim-merkezi', merkez([{ ...GECIKEN, kokNeden: 'makine', aksiyon: 'ORN-Yedek takım istendi' }]));
+    const neden = (await screen.findByText('Makine arızası, takım ya da aparat')).closest('button');
+    expect(neden?.title).toBe('Makine arızası, takım ya da aparat: ORN-Yedek takım istendi');
+    expect(screen.queryByText('Nedeni yaz')).toBeNull();
   });
 
   it('işler dört bölümde sırayla durur; bir iş bütün bildirimleriyle tek satırdır, sekmede iş sayısı yazar', async () => {
@@ -203,10 +215,10 @@ describe('Bildirim Merkezi: Bilgin olsun ve Geçmiş (4875 a)', () => {
     const satir = async (ad: string) => within((await screen.findByText(ad)).closest('li') as HTMLElement);
     expect((await satir('ORN-Yapılan')).getByText('Yapıldı')).toBeTruthy();
     expect(screen.getByText('Yapıldı').closest('li')?.hasAttribute('data-yapildi')).toBe(true);
-    expect(document.querySelectorAll('[data-yapildi]')).toHaveLength(1);
     fireEvent.change(screen.getByLabelText('Göster'), { target: { value: 'arsiv' } });
     expect((await satir('ORN-Kaldırılan')).getByText('İş bitmedi')).toBeTruthy();
     expect((await satir('ORN-Bilgi 3')).queryByText(/İş bitmedi|Yapıldı/)).toBeNull();
+    expect(document.querySelectorAll('[data-yapildi]')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: /Arşive kaldır/ })).toBeNull();
   });
 
