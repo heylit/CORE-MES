@@ -236,6 +236,11 @@ describe('4947: bütçeyi aşan alım', () => {
     expect([...k.querySelectorAll<HTMLButtonElement>('[data-act="reject"], [data-act="ret-penceresi"], [data-act="oneri-penceresi"]')].every((b) => !b.disabled)).toBe(true);
     expect(viewApprovals()).toContain('Bütçe aşımı');
   });
+  it('aşım, aşımı onaylayabilene de başlığın altındaki işaretlerin ilki olarak yazılır; sığan alımda yazılmaz', () => {
+    const ilk = (k: HTMLElement) => k.querySelector('.sa-oy-uyari .flag')?.textContent?.trim();
+    expect([ilk(ac(true)), ilk(ac(false))]).toEqual(['Bütçe aşımı', 'Bütçe aşımı']);
+    expect(ac(true, { durum: 'sigiyor' } as never).querySelector('.sa-oy-uyari')?.textContent ?? '').not.toContain('Bütçe aşımı');
+  });
   it('aşımı onaylayabilende ve sığan alımda Onayla açıktır; bütçe okunamadıysa sunucu karar verir', () => {
     for (const k of [ac(true), ac(false, { durum: 'sigiyor' } as never)]) { expect(onaylar(k)).toEqual([false, false]); expect(k.querySelector('#ap-butce-engeli')).toBeNull(); }
     ONAY_BUTCESI.veri = null;

@@ -416,6 +416,10 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
     await esle(null);
     tamam(await karar(c.mudur, await genel('11')));
     asar(await karar(c.mudur, await genel('50')), /Deneme Üretim/);
+    await alimlariKapat();
+    // Kalemi seçilmemiş alım birimin bütçesini doldurunca kalemi belli alıma yer kalmaz.
+    tamam(await karar(c.mudur, await genel('60')));
+    asar(await karar(c.mudur, await bekleyen('Deneme Üretim', '50')), /Deneme Üretim, Üretim maliyeti/);
     const iz = await ortam!.sahip.sorgu<{ kalem: string | null }>("SELECT govde->'kategoriKalemleri'->0->>'kalem' AS kalem FROM denetim_kaydi WHERE yol = '/satin-alma-ayarlari/kaydet' ORDER BY id");
     assert.deepEqual(iz.map((x) => x.kalem), ['egitim', null]);
   });
