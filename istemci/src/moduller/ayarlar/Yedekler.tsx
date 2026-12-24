@@ -9,6 +9,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { derlemeTarihi } from '../../ortak/veri/surum.ts';
 import { useSaglikAyrintisi } from '../sistem/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { useKaydedilmemis } from './kaydedilmemis.tsx';
 import { KurulumBilgisi } from './KurulumBilgisi.tsx';
 
 const KAPALI_METNI: Readonly<Record<Exclude<YedekDurumu, 'acik'>, string>> = {
@@ -192,6 +193,7 @@ function KlasorSecimi({ dizin, kaynak }: { dizin: string | null; kaynak: YedekDi
     onSettled: () => istemci.invalidateQueries({ queryKey: anahtarlar.yedekler }),
   });
   const temiz = metin.trim();
+  useKaydedilmemis('Yedek klasörü', temiz !== (dizin ?? ''));
   const degisti = temiz !== '' && (temiz !== dizin || kaynak !== 'ayar');
   const gonder = (olay: FormEvent) => {
     olay.preventDefault();

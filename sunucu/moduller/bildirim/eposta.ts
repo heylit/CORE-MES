@@ -221,7 +221,7 @@ const SIRA_SINIRI = 50;
 // satır bitişe, günlük sınırı aşan özet saatine ertelenir. Geçici hata 3 denemeye dek yeniden denenir (BIL-48).
 export async function epostaTuru(vt: Veritabani, gunluk: Gunluk, ac?: HatAc, simdi: () => number = Date.now): Promise<EpostaTuruSonucu | IsBekliyor> {
   const ayar = await vt.tx((db) => postaAyari(db));
-  if (ayar === null) return isBekliyor('E-posta kapalı (seçili kipin posta sunucusu ortam ayarında yok)');
+  if (ayar === null) return isBekliyor('E-posta kapalı (seçili kipin posta sunucusu tanımlı değil)');
   if (!(await vt.tx((db) => sistemAyariOku(db, 'bildirim.eposta')))) return isBekliyor('E-posta gönderimi Sistem Ayarları\'nda kapalı');
   const sonuc: EpostaTuruSonucu = { gonderilen: 0, hata: 0, atlanan: 0, ertelenen: 0 };
   await vt.tx((db) => kademeleriAc(db));
@@ -565,7 +565,7 @@ export async function epostaDenemesi(
   const ayar = await postaAyari(db);
   const kayit = (r: { sonuc: EpostaSonucu; neden: string | null }) =>
     s.epostaDefterineYaz(db, [{ kisiId: kullanici.id, tur: 'bildirim.deneme', baslik: 'Deneme e-postası', kayitNo: null, sonuc: r.sonuc, neden: r.neden }]).then(() => r);
-  if (ayar === null) return { sonuc: 'atlandi', neden: 'Posta sunucusu ortam ayarında tanımlı değil' };
+  if (ayar === null) return { sonuc: 'atlandi', neden: 'Posta sunucusu tanımlı değil; bilgi işlem tanımlar' };
   const adres = adresCozucusu === null ? undefined : (await adresCozucusu(db, [kullanici.id])).get(kullanici.id);
   if (adres === undefined) return kayit({ sonuc: 'atlandi', neden: 'İK\'da iş e-postanız yok' });
   if (!izinliAdresMi(adres, ayar.alanAdlari)) return kayit({ sonuc: 'atlandi', neden: 'İş e-postanız izinli alan adında değil' });
@@ -588,7 +588,7 @@ export async function epostaDenemesi(
 // Bağlantı sınaması: yalnız karşılama ve EHLO (ileti gönderilmez). Neden metni adresi taşımaz.
 export async function epostaSinamasi(db: Db, ac?: HatAc): Promise<EpostaSinamaCevabi> {
   const ayar = await postaAyari(db);
-  if (ayar === null) return { tamam: false, neden: 'Posta sunucusu ortam ayarında tanımlı değil' };
+  if (ayar === null) return { tamam: false, neden: 'Posta sunucusu tanımlı değil; bilgi işlem tanımlar' };
   const r = await postaGonder(ayar, '', '', ac, true);
   return r.tamam ? { tamam: true, neden: null } : { tamam: false, neden: r.neden };
 }

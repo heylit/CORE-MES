@@ -129,7 +129,7 @@ export async function hesapDenemesi(db: Db, kullanici: Kullanici, ac?: HatAc): P
   };
   if (p.durum !== 'tamam') return sonuc(PAROLA_NEDENI[p.durum]);
   const ayar = await postaAyari(db);
-  if (ayar === null) return sonuc('Posta sunucusu ortam ayarında tanımlı değil.');
+  if (ayar === null) return sonuc('Posta sunucusu tanımlı değil; bilgi işlem tanımlar.');
   const adres = (await kisiIsEpostalari(db, [kullanici.id])).get(kullanici.id);
   if (adres === undefined) return sonuc('İK kaydında iş e-postanız yok.');
   const k = kisiHesabiAyari(ayar, adres, p.parola);

@@ -68,7 +68,7 @@ export function EpostaAyarlari({ gonderimAyarlari, belgeAyarlari }: { gonderimAy
 
 // --- Sunucu -------------------------------------------------------------------------------------------------------------
 
-function KilitliSatir({ baslik, deger, aciklama = 'Sunucunun ortam ayarındadır; buradan değişmez.' }: { baslik: string; deger: string | null; aciklama?: string }) {
+function KilitliSatir({ baslik, deger, aciklama = 'Bilgi işlem sunucuya yazar; buradan değişmez.' }: { baslik: string; deger: string | null; aciklama?: string }) {
   return (
     <li className="tc-ayar">
       <div className="tc-ayar-metin">
