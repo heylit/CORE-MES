@@ -2359,7 +2359,7 @@ describe('Kokpit Plan menüsü (3335-2, 3504 b)', () => {
     fireEvent.click(satir(await menu(), /Baştan kur…/));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Planı baştan kur' })).getByRole('button', { name: 'Bütün planı baştan kur' }));
     await waitFor(() => { expect(screen.getAllByRole('group', { name: 'Son baştan kur' })).toHaveLength(1); });
-    expect(screen.getByRole('group', { name: 'Son baştan kur' }).textContent).toContain('geciken sipariş 9 yerine 2.');
+    expect(screen.getByRole('group', { name: 'Son baştan kur' }).textContent).toContain('eski sırayla 9 sipariş gecikecekti, şimdi 2.');
   });
 
   // 3504 b: menüdeki Planı güncelle şeritteki düğmeyle aynı işi yapar: bekleyen veri değişikliklerini plana işler (önce taslak kaydedilir).

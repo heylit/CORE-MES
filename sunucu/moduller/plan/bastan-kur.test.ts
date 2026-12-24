@@ -121,3 +121,15 @@ test('BK-4950-6: planda olmayan yeni emir varken sayılar yalnız eski emirlerin
   assert.ok(p.ops['Y.10'] && !p.ops['T.10']);
   assert.equal(p.ozet.late, 2);
 });
+
+// Öncelikli iş öne alınınca ağırlıklı gecikme azalır ama geciken sipariş çoğalır: arama böyle sonucu bulur, geciken sınırı onu almaz.
+test('BK-4950-7: ağırlıklı gecikme azalsa da geciken sipariş çoğalacaksa sıra alınmaz', async () => {
+  const k = kayit([{ ...emir('S0', '50', 26, '2026-10-21'), priority: 2 }, { ...emir('S1', '51', 8, '2026-10-24'), priority: 2 }, { ...emir('S2', '50', 6, '2026-10-19'), priority: 1 }, { ...emir('S3', '50', 1, '2026-10-22'), priority: 3 }, { ...emir('S4', '50', 37, '2026-10-19'), priority: 3 }, { ...emir('S5', '51', 7, '2026-10-22'), priority: 1 }]);
+  const p = await bastanKur(planli(k), k);
+  assert.ok(p.ozet.late <= p.bastan!.once, JSON.stringify([p.bastan, p.ozet.late]));
+});
+test('BK-4950-8: iki tezgâhtan geçen işlerde de geciken sipariş çoğalmaz', async () => {
+  const k = kayit([{ ...emir('S0', '51', 7, '2026-10-21'), priority: 2 }, { ...emir('S1', '50', 8, '2026-10-22'), priority: 1 }, { ...emir('S2', '51', 9, '2026-10-23'), priority: 3 }, { ...emir('S3', '50', 25, '2026-10-25'), priority: 1 }, { ...emir('S4', '51', 2, '2026-10-25'), priority: 2 }, { ...emir('S5', '50', 1, '2026-10-25'), priority: 2 }, { ...emir('S6', '50', 3, '2026-10-24'), priority: 2 }]);
+  const p = await bastanKur(planli(k), k);
+  assert.ok(p.ozet.late <= p.bastan!.once, JSON.stringify([p.bastan, p.ozet.late]));
+});
