@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
-import type { Dilim } from '#cekirdek/liste.ts';
-import type { EmirDurumu, EmirKaydi, KayitOlayi, SayimTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { siralamaSql } from '#cekirdek/liste.ts';
+import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
+import type { BitenEmirlerSorgusu, EmirDurumu, EmirKaydi, KayitOlayi, SayimTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 import { ARAMA, CALISMA_SAHIBI, ISO, KAPALI, KARAR_SATIRI, NULLU_ISO, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
 
@@ -94,9 +95,19 @@ export async function bitenEmirSay(db: Db, s: BitenSuzgeci, yalnizIstasyonlu: bo
   return (await db.tek<{ n: number }>(`SELECT count(*)::int AS n ${BITEN_IZLEME}`, [s.durum, yalnizIstasyonlu, s.ara, [...(s.gizli ?? [])]]))?.n ?? 0;
 }
 
-export function bitenEmirleriGetir(db: Db, s: BitenSuzgeci, yalnizIstasyonlu: boolean, d: Dilim): Promise<EmirSatiri[]> {
+type BitenSiralamasi = NonNullable<BitenEmirlerSorgusu['sirala']>;
+const BITEN_SIRALAMASI: SiralamaTanimi<BitenSiralamasi> = {
+  sutunlar: {
+    emirNo: { sql: 'e.emir_no', tur: 'metin' }, parca: { sql: 'e.parca_no', tur: 'metin' }, termin: { sql: 'e.teslim', tur: 'zaman', bosOlabilir: true },
+    adet: { sql: 'e.adet', tur: 'sayi' },
+    // İptal emirde ekran sağlam adet yazmaz; sıra da onu boş sayar.
+    saglam: { sql: "CASE WHEN e.durum = 'bitti' THEN e.saglam_adet END", tur: 'sayi', bosOlabilir: true },
+  },
+  ikincil: 'e.id', varsayilan: { sutun: 'e.id', yon: 'azalan' },
+};
+export function bitenEmirleriGetir(db: Db, s: BitenSuzgeci, yalnizIstasyonlu: boolean, sira: SiralamaIstegi<BitenSiralamasi>, d: Dilim): Promise<EmirSatiri[]> {
   return db.sorgu<EmirSatiri>(
-    `SELECT ${EMIR} ${BITEN_IZLEME} ORDER BY e.id DESC LIMIT $5 OFFSET $6`, [s.durum, yalnizIstasyonlu, s.ara, [...(s.gizli ?? [])], d.sinir, d.atla],
+    `SELECT ${EMIR} ${BITEN_IZLEME} ORDER BY ${siralamaSql(BITEN_SIRALAMASI, sira)} LIMIT $5 OFFSET $6`, [s.durum, yalnizIstasyonlu, s.ara, [...(s.gizli ?? [])], d.sinir, d.atla],
   );
 }
 

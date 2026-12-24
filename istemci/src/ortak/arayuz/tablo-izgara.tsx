@@ -19,6 +19,8 @@ export interface TabloIzgarasi {
   // Verilince süzülebilen her sütunun başlık menüsünde süzgeç girdisi çıkar. Yalnız bütün listeye (istemcide) ya da sunucuya
   // uygulanan süzgeç verilir; eldeki sayfaya uygulanacaksa ekran `suzgec` vermez (çip ve sayaç bütün kayıtlar diye okunur, 4284 r1).
   suzgec?: TabloSutunSuzgeci;
+  // Sıralama bütün listeye uygulanıyor (useIzgaraListesi): değeri olan her sütun sıralanır, sütun başına `sirala: true` gerekmez.
+  butunListe?: boolean;
 }
 
 // 4284: bütün listesi istemcide olan tabloda süzgeç girdisinin altında sütunun değer listesi (Excel gibi) de çıkar.

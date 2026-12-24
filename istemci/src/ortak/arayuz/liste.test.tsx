@@ -172,8 +172,8 @@ describe('Tablo: siralama ve sayfalama', () => {
     ]);
   });
 
-  it('siralama bildirimi verilmeyen tabloda baslik dugme olmaz', () => {
-    render(<Tablo etiket="Liste" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(s) => s.no} />);
+  it('satir sirasi sabit tabloda baslik dugme olmaz', () => {
+    render(<Tablo etiket="Liste" sabitSira sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(s) => s.no} />);
     expect(basliklar().map((b) => b.textContent)).toEqual(['Ad', 'Adet', 'No']);
     expect(siralar()).toEqual([null, null, null]);
     expect(screen.queryAllByRole('button')).toHaveLength(0);

@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiDene } from '#cekirdek/kilit.ts';
-import type { Dilim } from '#cekirdek/liste.ts';
+import { siralamaSql } from '#cekirdek/liste.ts';
+import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { AlarmDurumu, AlarmGorunumu, Onem, RetNedeni, Sinyal } from '#paylasilan/sozlesme/guvenlik.ts';
 import type { Bulgu, CihazTaramaOzeti, KisiRetOzeti } from './kurallar.ts';
@@ -143,9 +144,11 @@ export async function alarmSay(db: Db, gorunum: AlarmGorunumu): Promise<number> 
   return r?.toplam ?? 0;
 }
 
-export function alarmSatirlari(db: Db, gorunum: AlarmGorunumu, dilim: Dilim): Promise<AlarmSatiri[]> {
+const ALARM_SIRALAMASI: SiralamaTanimi<'son'> = { sutunlar: { son: 'a.son_goruldu' }, ikincil: 'a.id' };
+// Sıra istenmemişse önce önem, sonra zaman.
+export function alarmSatirlari(db: Db, gorunum: AlarmGorunumu, siralama: SiralamaIstegi<'son'>, dilim: Dilim): Promise<AlarmSatiri[]> {
   return db.sorgu<AlarmSatiri>(
-    `SELECT ${SECIM} FROM guvenlik_alarmi a WHERE ${GORUNUM_SUZGECI[gorunum]} ORDER BY ${SIRA} LIMIT $1 OFFSET $2`,
+    `SELECT ${SECIM} FROM guvenlik_alarmi a WHERE ${GORUNUM_SUZGECI[gorunum]} ORDER BY ${siralama.sirala === undefined ? SIRA : siralamaSql(ALARM_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [dilim.sinir, dilim.atla],
   );
 }
@@ -255,10 +258,11 @@ export async function retSay(db: Db, s: RetSuzgeci): Promise<number> {
   return r?.toplam ?? 0;
 }
 
-export function retSatirlari(db: Db, s: RetSuzgeci, dilim: Dilim): Promise<RetListeSatiri[]> {
+const RET_SIRALAMASI: SiralamaTanimi<'zaman'> = { sutunlar: { zaman: 'r.zaman' }, ikincil: 'r.id', varsayilan: { sutun: 'r.zaman', yon: 'azalan' } };
+export function retSatirlari(db: Db, s: RetSuzgeci, siralama: SiralamaIstegi<'zaman'>, dilim: Dilim): Promise<RetListeSatiri[]> {
   return db.sorgu<RetListeSatiri>(
     `SELECT r.id::int AS id, ${zamanMetni('r.zaman')} AS zaman, r.neden, r.kisi_id AS "kisiId", r.yontem, r.yol, r.ip ${RET_SUZGECI}
-      ORDER BY r.zaman DESC, r.id DESC LIMIT $4 OFFSET $5`,
+      ORDER BY ${siralamaSql(RET_SIRALAMASI, siralama)} LIMIT $4 OFFSET $5`,
     [s.neden, s.ara, s.kisiIdleri, dilim.sinir, dilim.atla],
   );
 }
@@ -361,13 +365,17 @@ export async function engelSay(db: Db, gorunum: keyof typeof ENGEL_GORUNUM_SUZGE
   return r?.sayi ?? 0;
 }
 
-export function engelSatirlari(db: Db, gorunum: keyof typeof ENGEL_GORUNUM_SUZGECI, dilim: Dilim): Promise<EngelSatiri[]> {
+const ENGEL_SIRALAMASI: SiralamaTanimi<'basladi' | 'bitis'> = {
+  sutunlar: { basladi: 'guvenlik_engeli.basladi', bitis: 'guvenlik_engeli.bitis' }, ikincil: 'guvenlik_engeli.id',
+  varsayilan: { sutun: 'guvenlik_engeli.basladi', yon: 'azalan' },
+};
+export function engelSatirlari(db: Db, gorunum: keyof typeof ENGEL_GORUNUM_SUZGECI, siralama: SiralamaIstegi<'basladi' | 'bitis'>, dilim: Dilim): Promise<EngelSatiri[]> {
   return db.sorgu<EngelSatiri>(
     `SELECT id::int AS id, kural, kip, kapsam, ip, kisi_id AS "kisiId", sayi, ${zamanMetni('basladi')} AS basladi, ${zamanMetni('bitis')} AS bitis,
             CASE WHEN kip = 'kaydet' THEN 'kayit' WHEN kaldirildi IS NOT NULL THEN 'kaldirildi' WHEN bitis <= now() THEN 'bitti' ELSE 'etkin' END AS durum,
             kaldiran_kisi_id AS "kaldiranKisiId", ${zamanMetni('kaldirildi')} AS kaldirildi
        FROM guvenlik_engeli WHERE ${ENGEL_GORUNUM_SUZGECI[gorunum]}
-      ORDER BY basladi DESC, id DESC LIMIT $1 OFFSET $2`,
+      ORDER BY ${siralamaSql(ENGEL_SIRALAMASI, siralama)} LIMIT $1 OFFSET $2`,
     [dilim.sinir, dilim.atla],
   );
 }

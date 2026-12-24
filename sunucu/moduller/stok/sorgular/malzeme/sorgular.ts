@@ -45,7 +45,9 @@ const malzemeSuzgeci = (s: MalzemeSuzgeci) => ({
   p: [s.durum ?? null, s.metin ?? null, s.adlaBulunan ?? [], s.statuIdleri ?? [], s.statuluKartlar ?? [], icinde(s.metin)],
 });
 export const MALZEME_SIRALAMASI: SiralamaTanimi<MalzemeSiralamaAlani> = {
-  sutunlar: { malzeme: 'm.malzeme_id', toplam: 't.toplam', serbest: 't.serbest', kritik: 'a.kritik_seviye', son: SON_HAREKET('m.malzeme_id') }, ikincil: 'm.malzeme_id',
+  // `malzeme` kart numarasıdır; ad malzemeler modülünündür ve bu listede sıralanmaz.
+  sutunlar: { malzeme: 'm.malzeme_id', toplam: 't.toplam', serbest: 't.serbest', 
+    kritik: { sql: 'a.kritik_seviye', tur: 'sayi', bosOlabilir: true }, son: { sql: SON_HAREKET('m.malzeme_id'), tur: 'zaman', bosOlabilir: true } }, ikincil: 'm.malzeme_id',
 };
 export async function malzemeSay(db: Db, s: MalzemeSuzgeci): Promise<number> {
   const f = malzemeSuzgeci(s);

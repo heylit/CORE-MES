@@ -10,7 +10,7 @@ import { KALITE_DURUMLARI, KONUM_TURLERI, LOGO_ESLESME_DURUMLARI, MAL_KABUL_BELG
 const kimlik = z.coerce.number<number>().int().min(1).max(2147483647);
 
 export const malKabulSatirlariSorgusu = z.object({
-  ...listeSorguAlanlari(['zaman']),
+  ...listeSorguAlanlari(['zaman', 'kisi', 'irsaliye', 'lot', 'tedarikciParti', 'gkk', 'belge', 'tur']),
   // Belge no, irsaliye no, lot no ya da tedarikçi parti no içinde arar.
   metin: z.string().trim().max(40).optional(),
   malzemeId: kimlik.optional(),

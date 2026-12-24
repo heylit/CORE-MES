@@ -4,6 +4,7 @@ import { eskiSurumMu } from '#paylasilan/hata.ts';
 import type { Alarm, AlarmGorunumu, AlarmKapatGovdesi, AlarmListeCevabi, AlarmOnaylaGovdesi, KurallarCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
 import { CokSatir, Dugme, DurumKutusu, FiltreCipleri, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
@@ -16,17 +17,18 @@ const SUTUNLAR: readonly Sutun<Alarm>[] = [
   { anahtar: 'sinyal', baslik: 'Alarm', hucre: (a) => SINYAL_ADI[a.sinyal] },
   { anahtar: 'kaynak', baslik: 'Kaynak', hucre: (a) => <span className="tc-guvenlik-kaynak">{kaynakMetni(a)}</span> },
   { anahtar: 'gozlenen', baslik: 'Sayı', hizala: 'sag', mono: true, hucre: (a) => a.gozlenenSayi },
-  { anahtar: 'son', baslik: 'Son görülme', kirilmaz: true, hucre: (a) => zamanMetni(a.sonGoruldu) },
+  { anahtar: 'son', baslik: 'Son görülme', sirala: true, kirilmaz: true, hucre: (a) => zamanMetni(a.sonGoruldu) },
   { anahtar: 'durum', baslik: 'Durum', hucre: (a) => <Rozet ton={DURUM_TONU[a.durum]}>{DURUM_ADI[a.durum]}</Rozet> },
 ];
 
 export function GuvenlikAlarmlar() {
   const [gorunum, gorunumYaz] = useState<AlarmGorunumu>('etkin');
   const [sayfa, sayfaYaz] = useState(1);
+  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [secili, seciliYaz] = useState<Alarm | null>(null);
   const sorgu = useQuery({
-    queryKey: anahtarlar.alarmlar(gorunum, sayfa),
-    queryFn: () => api.get<AlarmListeCevabi>(`/guvenlik-alarmlari?${new URLSearchParams({ gorunum, sayfa: String(sayfa) }).toString()}`),
+    queryKey: anahtarlar.alarmlar(gorunum, sayfa, siralama),
+    queryFn: () => api.get<AlarmListeCevabi>(`/guvenlik-alarmlari?${new URLSearchParams({ gorunum, sayfa: String(sayfa), ...(siralama === null ? {} : { sirala: siralama.alan, yon: siralama.yon }) }).toString()}`),
     placeholderData: keepPreviousData,
   });
   return (
@@ -43,6 +45,8 @@ export function GuvenlikAlarmlar() {
               satirAnahtari={(a) => a.id}
               satirSec={seciliYaz}
               bosMesaj={gorunum === 'etkin' ? 'Bakılacak alarm yok' : 'Bu görünümde alarm yok'}
+              siralama={siralama}
+              siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(1); }}
               mesgul={sorgu.isPlaceholderData}
               sayfalama={{ sayfa: sorgu.data.sayfa, sayfaBoyu: sorgu.data.sayfaBoyu, toplam: sorgu.data.toplam, degistir: sayfaYaz }}
             />

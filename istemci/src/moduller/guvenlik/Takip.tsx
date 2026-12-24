@@ -5,6 +5,7 @@ import type {
 } from '#paylasilan/sozlesme/guvenlik.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { OtomatikEngeller } from './Engeller.tsx';
@@ -16,7 +17,7 @@ type OturumSatiri = OturumlarCevabi['satirlar'][number];
 type KilitSatiri = KilitListeCevabi['satirlar'][number];
 
 const GIRIS_SUTUNLARI: readonly Sutun<GirisSatiri>[] = [
-  { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (g) => zamanMetni(g.zaman) },
+  { anahtar: 'zaman', baslik: 'Zaman', sirala: true, kirilmaz: true, hucre: (g) => zamanMetni(g.zaman) },
   { anahtar: 'ad', baslik: 'Kullanıcı adı', hucre: (g) => <span className="tc-guvenlik-kaynak">{g.kullaniciAdi}</span> },
   { anahtar: 'ip', baslik: 'Cihaz', mono: true, hucre: (g) => g.ip ?? BOS },
   { anahtar: 'sonuc', baslik: 'Sonuç', hucre: (g) => <Rozet ton={g.sonuc === 'hatali' ? 'hata' : 'tamam'}>{SONUC_ADI[g.sonuc]}</Rozet> },
@@ -24,14 +25,16 @@ const GIRIS_SUTUNLARI: readonly Sutun<GirisSatiri>[] = [
 
 export function GuvenlikGirisler() {
   const [sayfa, sayfaYaz] = useState(1);
+  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [sonuc, sonucYaz] = useState('');
   const [ara, araYaz] = useState('');
   const sorgu = useQuery({
-    queryKey: anahtarlar.girisler(sayfa, sonuc, ara.trim()),
+    queryKey: anahtarlar.girisler(sayfa, sonuc, ara.trim(), siralama),
     queryFn: () => {
       const q = new URLSearchParams({ sayfa: String(sayfa) });
       if (sonuc) q.set('sonuc', sonuc);
       if (ara.trim()) q.set('ara', ara.trim());
+      if (siralama !== null) { q.set('sirala', siralama.alan); q.set('yon', siralama.yon); }
       return api.get<GirisListeCevabi>(`/guvenlik/girisler?${q.toString()}`);
     },
     placeholderData: keepPreviousData,
@@ -54,6 +57,8 @@ export function GuvenlikGirisler() {
               satirlar={sorgu.data.satirlar}
               satirAnahtari={(g) => g.id}
               bosMesaj="Bu süzgeçte giriş denemesi yok"
+              siralama={siralama}
+              siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(1); }}
               mesgul={sorgu.isPlaceholderData}
               sayfalama={{ sayfa: sorgu.data.sayfa, sayfaBoyu: sorgu.data.sayfaBoyu, toplam: sorgu.data.toplam, degistir: sayfaYaz }}
             />
@@ -65,7 +70,7 @@ export function GuvenlikGirisler() {
 type RetSatiri = RetListeCevabi['satirlar'][number];
 
 const RET_SUTUNLARI: readonly Sutun<RetSatiri>[] = [
-  { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, hucre: (r) => zamanMetni(r.zaman) },
+  { anahtar: 'zaman', baslik: 'Zaman', sirala: true, kirilmaz: true, hucre: (r) => zamanMetni(r.zaman) },
   { anahtar: 'neden', baslik: 'Neden', hucre: (r) => <Rozet ton={RET_NEDENI_TONU[r.neden]}>{RET_NEDENI_ADI[r.neden]}</Rozet> },
   { anahtar: 'kisi', baslik: 'Kişi', hucre: (r) => (r.kisiId === null ? BOS : <span className="tc-guvenlik-kaynak">{r.kisiAdi ?? `Kişi ${r.kisiId}`}</span>) },
   { anahtar: 'yol', baslik: 'İstek', hucre: (r) => {
@@ -81,14 +86,16 @@ const RET_NEDENLERI = Object.keys(RET_NEDENI_ADI) as (keyof typeof RET_NEDENI_AD
 // 1370 a: Girişler listesinin düzeninde; yetkisiz, oturumsuz ve var olmayan adrese gelen istekler.
 export function GuvenlikReddedilenler() {
   const [sayfa, sayfaYaz] = useState(1);
+  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [neden, nedenYaz] = useState('');
   const [ara, araYaz] = useState('');
   const sorgu = useQuery({
-    queryKey: anahtarlar.reddedilen(sayfa, neden, ara.trim()),
+    queryKey: anahtarlar.reddedilen(sayfa, neden, ara.trim(), siralama),
     queryFn: () => {
       const q = new URLSearchParams({ sayfa: String(sayfa) });
       if (neden) q.set('neden', neden);
       if (ara.trim()) q.set('ara', ara.trim());
+      if (siralama !== null) { q.set('sirala', siralama.alan); q.set('yon', siralama.yon); }
       return api.get<RetListeCevabi>(`/guvenlik/reddedilen-istekler?${q.toString()}`);
     },
     placeholderData: keepPreviousData,
@@ -111,6 +118,8 @@ export function GuvenlikReddedilenler() {
               satirlar={sorgu.data.satirlar}
               satirAnahtari={(r) => r.id}
               bosMesaj="Bu süzgeçte reddedilen istek yok"
+              siralama={siralama}
+              siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(1); }}
               mesgul={sorgu.isPlaceholderData}
               sayfalama={{ sayfa: sorgu.data.sayfa, sayfaBoyu: sorgu.data.sayfaBoyu, toplam: sorgu.data.toplam, degistir: sayfaYaz }}
             />
@@ -126,12 +135,14 @@ export function GuvenlikOturumlar() {
   const yonetir = oturum.data?.islemler.includes('guvenlik.yonet') ?? false;
   const [kapanacak, kapanacakYaz] = useState<OturumSatiri | null>(null);
   const [sayfa, sayfaYaz] = useState(1);
+  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [ara, araYaz] = useState('');
   const sorgu = useQuery({
-    queryKey: anahtarlar.oturumListesi(sayfa, ara.trim()),
+    queryKey: anahtarlar.oturumListesi(sayfa, ara.trim(), siralama),
     queryFn: () => {
       const q = new URLSearchParams({ sayfa: String(sayfa) });
       if (ara.trim()) q.set('ara', ara.trim());
+      if (siralama !== null) { q.set('sirala', siralama.alan); q.set('yon', siralama.yon); }
       return api.get<OturumlarCevabi>(`/guvenlik/oturumlar?${q.toString()}`);
     },
     placeholderData: keepPreviousData,
@@ -142,12 +153,12 @@ export function GuvenlikOturumlar() {
     onError: async (h) => { bildir('hata', hataIletisi(h, 'Oturum kapatılamadı.')); kapanacakYaz(null); await istemci.invalidateQueries({ queryKey: anahtarlar.oturumlar }); },
   });
   const sutunlar: readonly Sutun<OturumSatiri>[] = [
-    { anahtar: 'kisi', baslik: 'Kişi', hucre: (o) => (
+    { anahtar: 'kisi', baslik: 'Kişi', sirala: true, hucre: (o) => (
       <span className="tc-guvenlik-kaynak">{o.kisiAdi} {o.buOturum && <Rozet ton="bilgi">Bu oturum</Rozet>}</span>
     ) },
-    { anahtar: 'acildi', baslik: 'Açıldı', kirilmaz: true, hucre: (o) => zamanMetni(o.acildi) },
-    { anahtar: 'son', baslik: 'Son görülme', kirilmaz: true, hucre: (o) => zamanMetni(o.sonGorulme) },
-    { anahtar: 'ip', baslik: 'Cihaz', mono: true, hucre: (o) => o.ip ?? BOS },
+    { anahtar: 'acildi', baslik: 'Açıldı', sirala: true, kirilmaz: true, hucre: (o) => zamanMetni(o.acildi) },
+    { anahtar: 'son', baslik: 'Son görülme', sirala: true, kirilmaz: true, hucre: (o) => zamanMetni(o.sonGorulme) },
+    { anahtar: 'ip', baslik: 'Cihaz', sirala: true, mono: true, hucre: (o) => o.ip ?? BOS },
     { anahtar: 'tarayici', baslik: 'Tarayıcı', hucre: (o) => (o.tarayici === null ? BOS : <span title={o.tarayici}>{tarayiciOzeti(o.tarayici)}</span>) },
     ...(yonetir ? [{
       anahtar: 'islem', baslik: 'İşlem', hizala: 'sag' as const,
@@ -171,6 +182,8 @@ export function GuvenlikOturumlar() {
               satirlar={sorgu.data.satirlar}
               satirAnahtari={(o) => o.id}
               bosMesaj={ara.trim() ? 'Bu aramada açık oturum yok' : 'Açık oturum yok'}
+              siralama={siralama}
+              siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(1); }}
               mesgul={sorgu.isPlaceholderData}
               sayfalama={{ sayfa: sorgu.data.sayfa, sayfaBoyu: sorgu.data.sayfaBoyu, toplam: sorgu.data.toplam, degistir: sayfaYaz }}
             />

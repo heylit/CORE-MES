@@ -36,7 +36,7 @@ const D_ICERIK = { id: 7, alanlar: [{ alan: 'adet', eski: 5, yeni: 7 }, { alan: 
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici, sinirli = false): string[] {
+function sunucuKur(kullanici: Kullanici, sinirli = false, toplam?: number): string[] {
   const yollar: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     const yol = adres.replace('/api', '');
@@ -58,7 +58,7 @@ function sunucuKur(kullanici: Kullanici, sinirli = false): string[] {
     if (yol.startsWith('/denetim-kayitlari?')) {
       const kisi = new URL(yol, 'http://x').searchParams.get('kisi');
       const satirlar = kisi === null ? SATIRLAR : SATIRLAR.filter((s) => String(s.kisiId) === kisi);
-      const sayim = sinirli ? { toplam: 10000, toplamSinirli: true } : { toplam: satirlar.length };
+      const sayim = sinirli ? { toplam: 10000, toplamSinirli: true } : { toplam: toplam ?? satirlar.length };
       return json(200, { satirlar, ...sayim, sayfa: 1, sayfaBoyu: 50 } satisfies KayitListesiCevabi);
     }
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -81,6 +81,19 @@ describe('DenetimKaydi', () => {
     sunucuKur(MUDUR, true);
     ac();
     expect(await screen.findByText(/^10\.000\+ kayıttan 1–/)).toBeTruthy();
+  });
+
+  it('4814: zaman sırası iki görünümde de sunucuya gider ve ikinci sayfadan birinciye döner', async () => {
+    const yollar = sunucuKur(MUDUR, false, 120);
+    ac();
+    const son = (yol: string) => { const p = new URL(yollar.filter((y) => y.startsWith(`${yol}?`)).at(-1) ?? '', 'http://x').searchParams; return [p.get('sayfa'), p.get('sirala'), p.get('yon')]; };
+    fireEvent.click(await screen.findByRole('button', { name: 'Sonraki sayfa' }));
+    await waitFor(() => expect(son('/denetim-kayitlari')[0]).toBe('2'));
+    fireEvent.click(document.querySelector('[data-sutun="zaman"] .tc-tablo-sirala')!);
+    await waitFor(() => expect(son('/denetim-kayitlari')).toEqual(['1', 'zaman', 'artan']));
+    fireEvent.change(screen.getByLabelText('Görünüm'), { target: { value: 'degisiklikler' } });
+    await screen.findByRole('cell', { name: 'Üretim emri' });
+    await waitFor(() => expect(son('/denetim-degisiklikleri')).toEqual(['1', 'zaman', 'artan']));
   });
 
   it('listede modül, işlem ve kayıt Türkçe adıyla görünür; yetkisi boş eski satır komutuyla yazılır; yazma düğmesi yok', async () => {

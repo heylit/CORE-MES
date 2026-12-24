@@ -4,6 +4,7 @@ import type { Engel, EngelDurumu, EngelGorunumu, EngelKurali, EngelListeCevabi }
 import { Dugme, DurumKutusu, Kart, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BOS, zamanMetni } from './gorunum.ts';
 
@@ -27,10 +28,11 @@ export function OtomatikEngeller({ yonetir }: { yonetir: boolean }) {
   const { bildir } = useBildirim();
   const [gorunum, gorunumYaz] = useState<EngelGorunumu>('etkin');
   const [sayfa, sayfaYaz] = useState(1);
+  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [kalkacak, kalkacakYaz] = useState<Engel | null>(null);
   const sorgu = useQuery({
-    queryKey: anahtarlar.engeller(gorunum, sayfa),
-    queryFn: () => api.get<EngelListeCevabi>(`/guvenlik/engeller?gorunum=${gorunum}&sayfa=${String(sayfa)}`),
+    queryKey: anahtarlar.engeller(gorunum, sayfa, siralama),
+    queryFn: () => api.get<EngelListeCevabi>(`/guvenlik/engeller?gorunum=${gorunum}&sayfa=${String(sayfa)}${siralama === null ? '' : `&sirala=${siralama.alan}&yon=${siralama.yon}`}`),
     placeholderData: keepPreviousData,
   });
   const kaldir = useMutation({
@@ -46,8 +48,8 @@ export function OtomatikEngeller({ yonetir }: { yonetir: boolean }) {
     { anahtar: 'kaynak', baslik: 'Cihaz ya da kişi', mono: true, kartTamSatir: true, hucre: (e) => (e.ip === null ? e.kisiAdi ?? BOS : <span className="tc-guvenlik-adres">{e.ip}</span>) },
     { anahtar: 'kapsam', baslik: 'Engellenen', hucre: (e) => KAPSAM_ADI[e.kapsam] },
     { anahtar: 'sayi', baslik: 'Ölçü', hizala: 'sag', hucre: (e) => String(e.sayi) },
-    { anahtar: 'basladi', baslik: 'Başladı', kirilmaz: true, hucre: (e) => zamanMetni(e.basladi) },
-    { anahtar: 'bitis', baslik: 'Biter', kirilmaz: true, hucre: (e) => zamanMetni(e.bitis) },
+    { anahtar: 'basladi', baslik: 'Başladı', sirala: true, kirilmaz: true, hucre: (e) => zamanMetni(e.basladi) },
+    { anahtar: 'bitis', baslik: 'Biter', sirala: true, kirilmaz: true, hucre: (e) => zamanMetni(e.bitis) },
     { anahtar: 'durum', baslik: 'Durum', hucre: (e) => (
       <span title={e.kaldiranAdi === null ? undefined : `${e.kaldiranAdi} · ${zamanMetni(e.kaldirildi)}`}>
         <Rozet ton={ENGEL_DURUMU_TONU[e.durum]}>{ENGEL_DURUMU_ADI[e.durum]}</Rozet>
@@ -73,6 +75,8 @@ export function OtomatikEngeller({ yonetir }: { yonetir: boolean }) {
               satirlar={sorgu.data.satirlar}
               satirAnahtari={(e) => e.id}
               bosMesaj={gorunum === 'etkin' ? 'Etkin engel yok' : 'Engel kaydı yok'}
+              siralama={siralama}
+              siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(1); }}
               mesgul={sorgu.isPlaceholderData}
               sayfalama={{ sayfa: sorgu.data.sayfa, sayfaBoyu: sorgu.data.sayfaBoyu, toplam: sorgu.data.toplam, degistir: sayfaYaz }}
             />
