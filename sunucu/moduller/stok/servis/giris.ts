@@ -341,7 +341,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   // B-4 (1405 a): satırın kabul ettiği sevkiyat kalemi kabulü geri alır; kalem depoda yeniden bekler, yeni satır ona yeniden bağlanabilir.
   await depoKabulunuGeriAl(db, kisiId, satirlar.map((s) => s.id));
   // 3596: ters çevrilen GKK satırının görevi kalkar; doğru satır GKK isterse yeni görev açılır. Düzeltme "mal kabul yapıldı" yaymaz.
-  for (const satirId of gkkSatirlari) await gkkGoreviniKapat(db, satirId);
+  for (const satirId of gkkSatirlari) await gkkGoreviniKapat(db, satirId, kisiId, 'geri-cekildi');
   const yeni = await korumali(async () => sorgular.malKabulAc(db, { no: await belgeNo(db, 'stok.mal-kabul-no', 'stok_mal_kabul'), tur: eski.tur, irsaliyeNo: eski.irsaliyeNo, irsaliyeTarihi: eski.irsaliyeTarihi, duzeltilenId: id, kisiId, musteriFirmaId }));
   const denetim: DenetimDefteri = [];
   const girenler: GirenSatir[] = [];
@@ -514,7 +514,7 @@ export async function girisKontroluUygula(db: Db, kisiId: number, g: {
   malKabulSatirId: number; partiId: number; kaynak: 'karar_bekliyor' | 'red'; miktar: string; sonuc: GirisKontroluSonucu; aciklama: string;
 }): Promise<number[]> {
   // 3596: karar bekleyenden verilen giriş kontrolü (kabul ya da hatalı) lotun GKK görevini kapatır; red kaynaklı karar ikinci aşamadır.
-  if (g.kaynak === 'karar_bekliyor') await gkkLotuBitti(db, g.malKabulSatirId);
+  if (g.kaynak === 'karar_bekliyor') await gkkLotuBitti(db, g.malKabulSatirId, kisiId);
   if (g.sonuc === 'iade' || g.sonuc === 'hurda' || g.sonuc === 'musteriye_iade') {
     if (g.kaynak !== 'red') throw gecersiz('İade ve hurda çıkışı yalnız red kararından sonra yazılır.');
     return redCikisi(db, kisiId, { partiId: g.partiId, miktar: g.miktar, aciklama: g.aciklama, neden: RED_CIKISI[g.sonuc] });

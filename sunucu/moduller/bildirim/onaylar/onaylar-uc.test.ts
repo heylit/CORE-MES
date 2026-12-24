@@ -5,7 +5,9 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { OnaylarCevabi } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
+import { onayKarari } from '../../../test-ortak.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
+import { bildirimGonder, bildirimKapat } from '../disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
@@ -137,12 +139,41 @@ describe('Onaylar ve Vekaletler uçları (4455 D1, gerçek PostgreSQL)', () => {
     await gorevYaz('onayci.a', 'degisiklik-yonetimi.ecn-kalite', 'ORN ECN teyidi verildi', { gelisGun: 3, kapanisGun: 1 });
     const otuz = await onaylar('onayci.a', 'durum=gecmis&gun=30');
     assert.deepEqual(otuz.kayitlar.map((s) => s.baslik), ['ORN-MK-3 kapandı']);
-    assert.equal(otuz.kayitlar[0]?.sonuc, null, 'karar bilgisi D4 ile gelir; şimdilik boş');
+    assert.equal(otuz.kayitlar[0]?.sonuc, null, 'kararı bilinmeyen eski satırda sonuç boştur');
     const doksan = await onaylar('onayci.a', 'durum=gecmis&gun=90');
     assert.deepEqual(doksan.kayitlar.map((s) => s.baslik), ['ORN-MK-3 kapandı', 'ORN-MK-6 eski kapanış']);
     const tumu = await onaylar('onayci.a', 'durum=gecmis');
     assert.equal(tumu.kayitlar.length, 2);
     assert.equal(tumu.sayaclar.bekleyen, 2);
+  });
+
+  test('ONY-3: kararı bildiren kapanış her alıcının geçmişinde sonucu, karar vereni ve vekâleti gösterir; arşivdeki açık görev de kapanır; ikinci kapanış kararı değiştirmez', async () => {
+    const TUR = 'malzemeler.kart-onay-bekliyor';
+    await o().sahip.sorgu('INSERT INTO bildirim_olay_acik (tur, acik) VALUES ($1, true) ON CONFLICT (tur) DO UPDATE SET acik = true', [TUR]);
+    await o().vt.tx((db) => bildirimGonder(db, { tur: TUR, kayitNo: 'ORN-K1', baslik: 'ORN kararlı kart', yol: '/malzemeler', kaynakKimlik: 'ORN-K1' }));
+    await o().sahip.sorgu('UPDATE bildirim_kaydi SET okundu = now(), arsivlendi = now() WHERE tekil_anahtar = $1 AND kisi_id = $2', [`${TUR}:ORN-K1`, kim('onayci.b')]);
+    await o().vt.tx((db) => bildirimKapat(db, { tur: TUR, kaynakKimlik: 'ORN-K1', karar: { sonuc: 'onaylandi', kisiId: kim('onayci.a'), vekaletenId: kim('diger.c') } }));
+    await o().vt.tx((db) => bildirimKapat(db, { tur: TUR, kaynakKimlik: 'ORN-K1', karar: { sonuc: 'reddedildi', kisiId: kim('onayci.b') } }));
+    for (const ad of ['onayci.a', 'onayci.b']) {
+      const s = (await onaylar(ad, 'durum=gecmis&gun=30')).kayitlar.find((x) => x.baslik === 'ORN kararlı kart');
+      assert.deepEqual([s?.sonuc, s?.kararVerenAdi, s?.vekaletenAdi], ['onaylandi', 'Deneme onayci.a', 'Deneme diger.c'], ad);
+    }
+    assert.deepEqual(await onayKarari(o().sahip, TUR, 'ORN-K1'), ['onaylandi', kim('onayci.a'), kim('diger.c')]);
+  });
+
+  test('ONY-3: açık görevde karar, karar vereni olmayan sonuç, sonucu olmayan karar veren ve bilinmeyen sonuç yazılamaz', async () => {
+    const id = await gorevYaz('onayci.a', 'malzemeler.kart-onay-bekliyor', 'ORN kısıt', { gelisGun: 2, kapanisGun: 1 });
+    const acik = await gorevYaz('diger.c', 'malzemeler.kart-onay-bekliyor', 'ORN kısıt açık');
+    const yaz = (kayit: number, sonuc: string | null, veren: number | null, vekaleten: number | null = null) => o().sahip.sorgu(
+      'UPDATE bildirim_kaydi SET karar_sonucu = $2, karar_veren_kisi_id = $3, karar_vekaleten_kisi_id = $4 WHERE id = $1', [kayit, sonuc, veren, vekaleten]);
+    const a = kim('onayci.a');
+    await assert.rejects(yaz(acik, 'onaylandi', a), /bildirim_kaydi_karar_yapildi/);
+    await assert.rejects(yaz(id, 'onaylandi', null), /bildirim_kaydi_karar_butun/);
+    await assert.rejects(yaz(id, null, a), /bildirim_kaydi_karar_butun/);
+    await assert.rejects(yaz(id, null, null, a), /bildirim_kaydi_karar_butun/);
+    await assert.rejects(yaz(id, 'belki', a), /bildirim_kaydi_karar_sonucu_gecerli/);
+    await assert.rejects(yaz(id, 'onaylandi', 2147483647), /bildirim_kaydi_karar_veren_fk/);
+    for (const sonuc of ['onaylandi', 'reddedildi', 'geri-cekildi', 'kapandi']) await yaz(id, sonuc, a, kim('onayci.b'));
   });
 
   test('oturumsuz istek 401', async () => {

@@ -25,13 +25,13 @@ export function onayBekliyorBildir(db: Db, t: OnayTalebi, gunluk?: Gunluk): Prom
   }));
 }
 
-export function onayBekliyorKapat(db: Db, id: number, gunluk?: Gunluk): Promise<void> {
-  return guvenli(db, gunluk, () => bildirimKapat(db, { tur: BEKLIYOR, kaynakKimlik: String(id) }));
+export function onayBekliyorKapat(db: Db, id: number, vazgecen: number, gunluk?: Gunluk): Promise<void> {
+  return guvenli(db, gunluk, () => bildirimKapat(db, { tur: BEKLIYOR, kaynakKimlik: String(id), karar: { sonuc: 'geri-cekildi', kisiId: vazgecen } }));
 }
 
 export function onaySonucuBildir(db: Db, t: OnayTalebi, karar: 'onaylandi' | 'reddedildi', kararVeren: number, gunluk?: Gunluk): Promise<void> {
   return guvenli(db, gunluk, async () => {
-    await bildirimKapat(db, { tur: BEKLIYOR, kaynakKimlik: String(t.id) });
+    await bildirimKapat(db, { tur: BEKLIYOR, kaynakKimlik: String(t.id), karar: { sonuc: karar, kisiId: kararVeren } });
     if (t.talepEdenId === kararVeren) return;
     await bildirimGonder(db, {
       tur: karar === 'onaylandi' ? 'finans.onaylandi' : 'finans.reddedildi',
