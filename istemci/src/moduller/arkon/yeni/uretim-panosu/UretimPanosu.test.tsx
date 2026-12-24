@@ -4,10 +4,11 @@ import type { UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { YENI_EKRAN_ISLEMI } from '../../../../ortak/rota/yeni-ekran.tsx';
 import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
 import { depoModulu } from '../veri/depo.ts';
+import { haliUnut } from './donus.ts';
 import { ornekCevap } from './ornek.ts';
 
 // 4714: Üretim > Tablo ekranı. Sayılar sunucudan gelir; ekran yalnız okur. Veri uydurmadır (ornek.ts).
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.localStorage.clear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.localStorage.clear(); haliUnut(); });
 
 const ac = async (c: UretimPanosuCevabi = ornekCevap(), adres = '/arkon/uretim?bolum=tablo', sunucu: Parameters<typeof sunucuKur>[1] = {}, kisi: Deneme = YONETICI) => {
   const istekler = sunucuKur(kisi, { ...sunucu, uclar: { 'GET /arkon/uretim-panosu': c, ...sunucu?.uclar } });
@@ -385,5 +386,125 @@ describe('Üretim tablosu (4714)', () => {
     expect(document.documentElement.classList.contains('tc-ay-tv')).toBe(true);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(document.documentElement.classList.contains('tc-ay-tv')).toBe(false);
+  }, 30000);
+
+  /* ---- 4714 D4b-3b: toplu seçim, dönüş, kayıtlı görünüm ---- */
+  // 11 terminalde ve çalışıyor, 12 eksiği olan taslak, 13 iki makinede ve terminalde bekliyor, 14 hazır taslak.
+  const secimli = (): UretimPanosuCevabi => { const c = ornekCevap(); return { ...c, hazirlik: { isler: c.hazirlik!.isler.map((h) => (h.isEmriId === 14 ? { ...h, paket: 'draft' as const } : h)) } }; };
+  const HAZIRLIK = '/arkon/uretim?bolum=tablo&satirlar=makine&sutunlar=hazirlik';
+  const secimAc = async (b: HTMLElement) => {
+    fireEvent.click(within(b).getByRole('button', { name: 'Toplu seç', hidden: true }));
+    return within(b).findByRole('toolbar', { name: 'Seçilen işler' });
+  };
+  const sec = (t: HTMLElement, ad: string) => within(t).getAllByRole<HTMLInputElement>('checkbox', { name: ad });
+
+  it('4714: toplu seçim yalnız Hazırlık kümesinde; dal görünen işlerini seçer, iki makinedeki iş bir kez sayılır, seçilemeyen nedenini söyler', async () => {
+    const { b, tablo } = await ac(secimli(), HAZIRLIK);
+    expect(within(tablo).queryByRole('checkbox')).toBeNull();
+    const cubuk = await secimAc(b);
+    expect(within(cubuk).getByRole('status').textContent).toBe('İş seçin');
+    fireEvent.click(sec(tablo, 'ORN-M1: görünen işleri seç')[0]!);
+    expect(within(cubuk).getByRole('status').textContent).toBe('2 iş seçili');
+    expect(sec(tablo, 'Seç: ORN-UE-1 OP 20').map((x) => x.checked)).toEqual([true, true]);
+    expect(satir(tablo, 'ORN-M2').textContent).toContain('1 seçili');
+    expect(within(cubuk).getByRole('button', { name: '1 işi gönder' })).toBeTruthy();
+    const calisan = sec(tablo, 'Seç: ORN-UE-1 OP 10')[0]!;
+    expect(calisan.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(calisan);
+    expect(await screen.findByText('Başlamış iş tek tek geri çekilir')).toBeTruthy();
+    expect(calisan.checked).toBe(false);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(sec(tablo, 'ORN-M3: görünen işleri seç')[0]!);
+    expect(await screen.findByText('Burada seçilebilir iş yok')).toBeTruthy();
+    fireEvent.click(sec(tablo, 'ORN-M1: görünen işleri seç')[0]!);
+    expect(within(cubuk).getByRole('status').textContent).toBe('İş seçin');
+    fireEvent.click(sec(tablo, 'Seç: ORN-UE-2 OP 10')[0]!);
+    expect(sec(tablo, 'ORN-M1: görünen işleri seç')[0]!.indeterminate).toBe(true);
+    fireEvent.change(within(b).getByRole('combobox', { name: 'Sütunlar' }), { target: { value: 'plan' } });
+    await waitFor(() => expect(within(b).queryByRole('toolbar', { name: 'Seçilen işler' })).toBeNull());
+    fireEvent.change(within(b).getByRole('combobox', { name: 'Sütunlar' }), { target: { value: 'hazirlik' } });
+    await waitFor(() => expect(basliklar(tablo)).toContain('Paket'));
+    expect(within(tablo).queryByRole('checkbox')).toBeNull();
+  }, 30000);
+
+  it('4714: süzgeçle gizlenen iş seçili kalmaz; süzgeç kalkınca geri gelmez', async () => {
+    const { b, tablo } = await ac(secimli(), HAZIRLIK);
+    const cubuk = await secimAc(b);
+    for (const ad of ['Seç: ORN-UE-2 OP 10', 'Seç: ORN-UE-3 OP 10']) fireEvent.click(sec(tablo, ad)[0]!);
+    expect(within(cubuk).getByRole('button', { name: '2 işi gönder' })).toBeTruthy();
+    const arama = within(b).getByRole('searchbox');
+    fireEvent.change(arama, { target: { value: 'ORN-UE-3' } });
+    await waitFor(() => expect(within(cubuk).getByRole('button', { name: '1 işi gönder' })).toBeTruthy());
+    fireEvent.change(arama, { target: { value: '' } });
+    expect(within(cubuk).getByRole('status').textContent).toBe('1 iş seçili');
+  }, 30000);
+
+  it('4714: seçilen işler gönderme penceresine birlikte gider; vazgeçince bakış, küme, arama ve seçim durur', async () => {
+    const is = (id: string, isEmriId: number) => { const p = paket(id, 'draft'); return { ...p, govde: { ...p.govde, tmi: { emirId: 1, isEmriId, opNo: 10 } } }; };
+    const { b, tablo } = await ac(secimli(), HAZIRLIK, { belgeler: { ...BELGELER, pkgs: [is('tmi-ie-12', 12), is('tmi-ie-14', 14)], results: [] } });
+    fireEvent.change(within(b).getByRole('searchbox'), { target: { value: 'ORN-UE' } });
+    fireEvent.click(within(within(b).getByRole('group', { name: 'Satırlar' })).getByRole('button', { name: 'Emir' }));
+    const cubuk = await secimAc(b);
+    for (const ad of ['Seç: ORN-UE-2 OP 10', 'Seç: ORN-UE-3 OP 10']) fireEvent.click(sec(tablo, ad)[0]!);
+    fireEvent.click(within(cubuk).getByRole('button', { name: '2 işi gönder' }));
+    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 2 iş seçildi' }, { timeout: 15000 });
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    const yeni = await screen.findByRole('table', { name: 'Üretim' }, { timeout: 15000 });
+    expect(basliklar(yeni)).toEqual(expect.arrayContaining(['Emir / iş', 'Paket']));
+    expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('ORN-UE');
+    expect(within(screen.getByRole('toolbar', { name: 'Seçilen işler' })).getByRole('status').textContent).toBe('2 iş seçili');
+  }, 30000);
+
+  it('4714: birden çok iş birlikte geri çekilir, bitince seçim kapanır', async () => {
+    const c = secimli();
+    const terminalde = { ...c, isler: c.isler.map((i) => (i.isEmriId === 14 ? { ...i, durum: 'bekliyor' as const } : i)), hazirlik: { isler: c.hazirlik!.isler.map((h) => (h.isEmriId === 14 ? { ...h, paket: 'published' as const } : h)) } };
+    const { b, tablo, istekler } = await ac(terminalde, HAZIRLIK, { belgeler: { ...BELGELER, pkgs: [...BELGELER.pkgs, paket('tmi-ie-14', 'published')] } });
+    const cubuk = await secimAc(b);
+    for (const ad of ['Seç: ORN-UE-1 OP 20', 'Seç: ORN-UE-3 OP 10']) fireEvent.click(sec(tablo, ad)[0]!);
+    fireEvent.click(within(cubuk).getByRole('button', { name: '2 işi geri çek' }));
+    const p = await screen.findByRole('dialog', { name: 'Operatörden geri çek' }, { timeout: 10000 });
+    fireEvent.click(within(p).getByRole('button', { name: '2 işi geri çek' }));
+    await waitFor(() => expect(yazilan(istekler, 'pkgs').map(([k, g]) => [k, g['status']])).toEqual([['tmi-ie-13-p1', 'draft'], ['tmi-ie-14', 'draft']]), { timeout: 10000 });
+    await waitFor(() => expect(within(b).queryByRole('toolbar', { name: 'Seçilen işler' })).toBeNull());
+  }, 30000);
+
+  it('4714: müdürde (salt okur) ve TV kipinde toplu seçim yoktur', async () => {
+    const mudur: Deneme = { rol: 'lead', kullanici: { id: 8, ad: 'Deneme Mudur', islemler: ['sayfa.arkon', 'arkon.amir', YENI_EKRAN_ISLEMI] } };
+    const { b } = await ac(secimli(), HAZIRLIK, {}, mudur);
+    expect(within(b).queryByRole('button', { name: 'Toplu seç', hidden: true })).toBeNull();
+    cleanup();
+    const y = await ac(secimli(), HAZIRLIK);
+    await secimAc(y.b);
+    fireEvent.click(within(y.b).getByRole('button', { name: 'TV modu' }));
+    await waitFor(() => expect(within(y.b).queryByRole('toolbar', { name: 'Seçilen işler' })).toBeNull());
+    expect(within(y.b).queryByRole('button', { name: 'Toplu seç', hidden: true })).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+  }, 30000);
+
+  it('4714: adlı görünüm Hazırlık kümesinde kaydedilir, uygulanır, silinir; öteki kümede şerit yoktur', async () => {
+    const { b } = await ac(secimli(), HAZIRLIK);
+    const arama = () => within(b).getByRole<HTMLInputElement>('searchbox');
+    fireEvent.change(arama(), { target: { value: 'ORN Mil' } });
+    fireEvent.click(within(b).getByRole('button', { name: 'Görünümü kaydet', hidden: true }));
+    const serit = () => within(b).getByRole('group', { name: 'Hazırlık: kayıtlı görünümler' });
+    fireEvent.click(within(serit()).getByRole('button', { name: /Görünümü kaydet/ }));
+    fireEvent.change(within(serit()).getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'ORN görünüm' } });
+    fireEvent.click(within(serit()).getByRole('button', { name: 'Kaydet' }));
+    fireEvent.click(within(serit()).getByRole('button', { name: 'Tümü' }));
+    expect(arama().value).toBe('');
+    fireEvent.click(within(serit()).getByRole('button', { name: 'ORN görünüm' }));
+    expect(arama().value).toBe('ORN Mil');
+    fireEvent.change(within(b).getByRole('combobox', { name: 'Sütunlar' }), { target: { value: 'plan' } });
+    await waitFor(() => expect(within(b).queryByRole('group', { name: 'Hazırlık: kayıtlı görünümler' })).toBeNull());
+    fireEvent.change(within(b).getByRole('combobox', { name: 'Sütunlar' }), { target: { value: 'hazirlik' } });
+    await waitFor(() => serit());
+    fireEvent.click(within(serit()).getByRole('button', { name: 'Görünümü sil: ORN görünüm' }));
+    await waitFor(() => expect(within(b).queryByRole('button', { name: 'ORN görünüm' })).toBeNull());
+  }, 30000);
+
+  it('4714: dal "uyarılı" derken hangi işin uyarılı olduğu, rozeti Terminalde olan işte de yazar', async () => {
+    const { tablo } = await ac(secimli(), HAZIRLIK);
+    const hucreler = [...tablo.querySelectorAll('.tc-up-hazirlik')].map((x) => x.textContent);
+    expect(hucreler.filter((x) => x.includes('uyarı'))).toEqual(['Terminalde0 / 1 madde1 uyarı', 'Terminalde0 / 1 madde1 uyarı']);
   }, 30000);
 });

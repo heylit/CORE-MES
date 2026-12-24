@@ -42,6 +42,7 @@ import { kmAlimEtiketi, kmBagi, kmDoldurulabilir, kmDosyaElle, type KmTopluSatir
 import { KmPlanBilgisi } from './KmPlanBilgisi.tsx';
 import { KmTopluPenceresi, type KmTopluSonucu } from './KmTopluPenceresi.tsx';
 import { KmYenilePenceresi } from './KmYenilePenceresi.tsx';
+import { secimiBirak } from '../uretim-panosu/donus.ts';
 import type { KmNumunePlani } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
@@ -66,7 +67,8 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { TakipTablosu, satirHali } from './TakipTablosu.tsx';
 import { BenzerPaketPenceresi, TopluBenzerPenceresi, TopluGonderPenceresi, topluDoldurmaPlani, type GonderimIlerlemesi, type TopluDoldurmaSatiri } from './TopluPencereler.tsx';
 import {
-  GONDER_PARAMETRESI, benzerKopya, enIyiAday, gelecekler, gidecekMi, gonderimHali, gonderParametresiOku, icerikDolu, isinGonderilecekleri, topluGonderilebilir, varsayilanKopya,
+  atlananMetni, benzerKopya, enIyiAday, gelecekler, gidecekMi, GONDER_PARAMETRESI, gonderimHali, icerikDolu, islerinDoldurulacaklari, islerinGonderilecekleri, ISLER_PARAMETRESI, isListesiOku,
+  TOPLU_PARAMETRESI, topluGonderilebilir, topluIslemOku, varsayilanKopya,
   type KopyaAlani,
 } from './toplu.ts';
 import type { OpType, Pkg, PkgFile, PlanItem, Result, SampleRequest, Ton } from './tipler.ts';
@@ -344,26 +346,35 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   const p = secili;
   const yetkisiz = () => { bip('nok'); soyle('Yetkin yok', 'stop'); };
 
-  // 4711: parametre paketler okununca bir kez işlenir ve adresten silinir; yenilemede pencere yeniden açılmaz.
-  const gonderIstegi = arama.get(GONDER_PARAMETRESI);
+  // 4711, 4714: parametre paketler okununca bir kez işlenir ve adresten silinir; yenilemede pencere yeniden açılmaz.
+  const gonderIstegi = arama.get(GONDER_PARAMETRESI), topluIstegi = arama.get(TOPLU_PARAMETRESI), isIstegi = arama.get(ISLER_PARAMETRESI);
   // Pencere başka sayfanın düğmesiyle açıldıysa vazgeçince ya da iş gidince o sayfaya dönülür; doğrudan açılan adreste dönülecek sayfa yoktur.
   const git = useNavigate(), { key: acilisAnahtari, state: acilisDurumu } = useLocation();
   const tabloyaDoner = !!kimlik && tablodanMi(acilisDurumu);
   const gonderenSayfaya = useRef(false);
-  const gondermeyiKapat = (don: boolean) => {
-    gonderSorYaz(null);
+  // Bütün seçilenler işlendiyse tablodaki seçim de kapanır; vazgeçilince seçim durur.
+  const cagirana = (don: boolean, bitti = false) => {
+    if (bitti) secimiBirak();
     if (don && gonderenSayfaya.current) void git(-1);
     gonderenSayfaya.current = false;
   };
+  const gondermeyiKapat = (don: boolean, bitti = false) => { gonderSorYaz(null); cagirana(don, bitti); };
   useEffect(() => {
-    if (gonderIstegi === null || !hazir) return;
-    aramaYaz((a) => { const y = new URLSearchParams(a); y.delete(GONDER_PARAMETRESI); return y; }, { replace: true });
-    const isEmriId = gonderParametresiOku(gonderIstegi);
-    if (isEmriId === null) return;
-    if (!yayinlar) { soyle('Terminale gönderme yetkiniz yok', 'stop'); return; }
-    const l = isinGonderilecekleri(paketler, sonuclar, isEmriId);
-    if (l.length > 0) { gonderenSayfaya.current = acilisAnahtari !== 'default'; gonderSorYaz(l); } else soyle('Bu işin gönderilecek paketi yok: gönderilmiş ya da bitmiş olabilir', 'hold');
-  }, [gonderIstegi, hazir, aramaYaz, acilisAnahtari, yayinlar, paketler, sonuclar, soyle]);
+    if ((gonderIstegi === null && topluIstegi === null) || !hazir) return;
+    aramaYaz((a) => { const y = new URLSearchParams(a); for (const k of [GONDER_PARAMETRESI, TOPLU_PARAMETRESI, ISLER_PARAMETRESI]) y.delete(k); return y; }, { replace: true });
+    const islem = topluIslemOku(topluIstegi), isler = isListesiOku(gonderIstegi ?? isIstegi);
+    if (isler === null || (gonderIstegi === null && islem === null)) { soyle('Bağlantıdaki iş listesi okunamadı; işleri Üretim tablosundan yeniden seçin', 'hold'); return; }
+    if (gonderIstegi !== null ? !yayinlar : !duzenler) { soyle(gonderIstegi !== null ? 'Terminale gönderme yetkiniz yok' : 'Paketleri düzenleme yetkiniz yok', 'stop'); return; }
+    gonderenSayfaya.current = acilisAnahtari !== 'default';
+    const l = gonderIstegi !== null || islem === null ? islerinGonderilecekleri(paketler, sonuclar, isler) : islerinDoldurulacaklari(paketler, isler, islem);
+    if (l.length === 0 && gonderIstegi !== null && isler.length === 1) { gonderenSayfaya.current = false; soyle('Bu işin gönderilecek paketi yok: gönderilmiş ya da bitmiş olabilir', 'hold'); return; }
+    const atlanan = atlananMetni(paketler, sonuclar, isler, l, islem === 'km' ? 'dolu ya da Kalite Merkezi’ne bağlı' : islem === 'km-yenile' ? 'bağsız planı yok' : 'taslak değil');
+    if (l.length === 0) { soyle(`${gonderIstegi !== null ? 'Gönderilecek' : 'Doldurulacak'} iş yok · ${atlanan}`, 'hold'); cagirana(true, true); return; }
+    if (atlanan !== '') soyle(atlanan, 'hold');
+    if (gonderIstegi !== null || islem === null) gonderSorYaz(l);
+    else if (islem === 'benzer') benzerPlanYaz(topluDoldurmaPlani(l, paketler));
+    else if (islem === 'km') kmTopluYaz(l); else kmYenileYaz(l);
+  }, [gonderIstegi, topluIstegi, isIstegi, hazir, aramaYaz, acilisAnahtari, yayinlar, duzenler, paketler, sonuclar, soyle]);
   const yama = (ch: Partial<Pkg>) => {
     if (!duzenler) { yetkisiz(); return; }
     seciliYaz((o) => {
@@ -621,7 +632,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     }
     gonderIlerlemeYaz(null);
     // Gitmeyen iş varsa burada kalınır: paketi bu sayfada düzeltilir.
-    gondermeyiKapat(terminal === l.length);
+    gondermeyiKapat(terminal === l.length, terminal === l.length);
     const parca = [terminal ? `${String(terminal)} iş terminale gönderildi` : '',
       atlanan ? `${String(atlanan)} iş atlandı` : '', cizimsizMetni(cizimsiz), hata ? `${String(hata)} iş gönderilemedi, sayfayı yenileyip tekrar deneyin` : ''].filter(Boolean);
     soyle(parca.join(' · ') || 'Gönderilen iş yok', hata || cizimsiz.length ? 'stop' : terminal ? 'run' : 'hold');
@@ -649,7 +660,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
         try { await depo.DB.put('pkgs', g); n++; seciliYaz((c) => (c && c.id === g.id ? g : c)); } catch { atlanan++; }
       }
       await yenile();
-    } finally { benzerMesgulYaz(false); benzerPlanYaz(null); }
+    } finally { benzerMesgulYaz(false); benzerPlanYaz(null); cagirana(n > 0 && atlanan === 0, atlanan === 0); }
     soyle(`${String(n)} taslak benzer paketten dolduruldu${atlanan ? ` · ${String(atlanan)} atlandı` : ''}`, n ? 'run' : 'hold');
   };
   // 3701: boş ve bağsız paketler Kalite Merkezi'nin tek balonlu resminden dolar; resim dosyası alınamayan paket hiç değişmez ve sonuçta söylenir.
@@ -673,6 +684,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
       } catch (e) { hatalar.push({ paket: ad, neden: e instanceof Error ? e.message : 'resim dosyası alınamadı' }); }
     }
     await yenile();
+    if (hatalar.length === 0) secimiBirak();
     return { doldu, hatalar };
   };
   // 3795: bağsız planlı taslağın planı Kalite Merkezi'nin planıyla değişir; elle dosya varsa yerinde kalır, resim yanına eklenir (kmdenAl gibi).
@@ -699,6 +711,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
       } catch (e) { hatalar.push({ paket: ad, neden: e instanceof Error ? e.message : 'resim dosyası alınamadı' }); }
     }
     await yenile();
+    if (hatalar.length === 0) secimiBirak();
     return { doldu, hatalar };
   };
   const geriCekOnayla = async (l: readonly Pkg[]) => {
@@ -1254,9 +1267,9 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
         />
       ) : null}
       <BenzerPaketPenceresi hedef={benzerAcik ? p : null} paketler={paketler} kapat={() => benzerAcikYaz(false)} uygula={(k, a) => { void benzerUygula(k, a); }} />
-      <KmTopluPenceresi hedefler={kmToplu} kapat={() => kmTopluYaz(null)} uygula={kmTopluUygula} />
-      <KmYenilePenceresi hedefler={kmYenile} kapat={() => kmYenileYaz(null)} uygula={kmYenileUygula} />
-      <TopluBenzerPenceresi plan={benzerPlan} mesgul={benzerMesgul} kapat={() => benzerPlanYaz(null)} uygula={(l) => { void topluDoldur(l); }} />
+      <KmTopluPenceresi hedefler={kmToplu} kapat={() => { kmTopluYaz(null); cagirana(true); }} uygula={kmTopluUygula} />
+      <KmYenilePenceresi hedefler={kmYenile} kapat={() => { kmYenileYaz(null); cagirana(true); }} uygula={kmYenileUygula} />
+      <TopluBenzerPenceresi plan={benzerPlan} mesgul={benzerMesgul} kapat={() => { benzerPlanYaz(null); cagirana(true); }} uygula={(l) => { void topluDoldur(l); }} />
       <GeriCekPenceresi paketler={geriSor ? geriSor.l : null} sonuclar={sonuclar} mesgul={geriMesgul} kapat={() => geriSorYaz(null)} onayla={(l) => { void geriCekOnayla(l); }} />
       {gonderOnay && p ? (
         <PlanOnayPenceresi

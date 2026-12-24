@@ -155,9 +155,9 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
         hucre: (s) => { const h = hazirlikMetni(c, s); if (h === null) return YOK; return s.hazirlik === null ? <Hal ton={h.ton}>{h.metin}</Hal>
           : <span className="tc-up-cubuklu"><span>{h.metin}</span><Ilerleme deger={s.hazirlik.tamam} en={Math.max(s.hazirlik.gerekli, 1)} etiket="Hazır madde" ton={h.ton === 'stop' ? 'hata' : h.ton === 'hold' ? 'uyari' : 'calisiyor'} ince /></span>; },
       }),
-      metin('isDurumu', 'Hazırlık', (s) => { const d = isinDurumu(s); return d === null ? null : [IS_DURUMU_ADI[d], hazirlikMetni(c, s)?.metin].filter(Boolean).join(', '); }, {
+      metin('isDurumu', 'Hazırlık', (s) => { const d = isinDurumu(s); return d === null ? null : [IS_DURUMU_ADI[d], hazirlikMetni(c, s)?.metin, hazirlikNotu(s, d)].filter(Boolean).join(', '); }, {
         kartta: true, suzgecMetni: (s) => { const d = isinDurumu(s); return d === null ? null : IS_DURUMU_ADI[d]; },
-        hucre: (s) => { const d = isinDurumu(s), h = hazirlikMetni(c, s); if (h === null) return YOK; return d === null ? <Hal ton={h.ton}>{h.metin}</Hal> : <span className="tc-up-hazirlik"><Rozet ton={IS_DURUMU_TONU[d]}>{IS_DURUMU_ADI[d]}</Rozet><small>{h.metin}</small>{s.hazirlik?.gonderilecek == null ? null : <small data-ton="hold" title={GONDERILECEK[s.hazirlik.gonderilecek]}>{paketMetni(s.hazirlik)}</small>}</span>; },
+        hucre: (s) => { const d = isinDurumu(s), h = hazirlikMetni(c, s); if (h === null) return YOK; return d === null ? <Hal ton={h.ton}>{h.metin}</Hal> : <span className="tc-up-hazirlik"><Rozet ton={IS_DURUMU_TONU[d]}>{IS_DURUMU_ADI[d]}</Rozet><small>{h.metin}</small>{hazirlikNotu(s, d) === null ? null : <small data-ton={s.hazirlik!.eksik > 0 ? 'stop' : 'hold'}>{hazirlikNotu(s, d)}</small>}{s.hazirlik?.gonderilecek == null ? null : <small data-ton="hold" title={GONDERILECEK[s.hazirlik.gonderilecek]}>{paketMetni(s.hazirlik)}</small>}</span>; },
       }),
       ...maddeler.map((m) => {
         const hal = (s: Satir) => { const h = s.hazirlik?.maddeler.find((x) => x.madde === m)?.hal; return h === undefined ? null : HAL[h]!; };
@@ -201,6 +201,9 @@ export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number,
 export const paketMetni = (h: Satir['hazirlik']): string | null => (h?.paket == null && h?.gonderilecek == null ? null
   : h.gonderilecek !== null ? 'Değişti, gönderilmedi' : h.uyariylaGitti ? 'Uyarıyla gönderildi' : h.paket === null ? null : PAKET[h.paket] ?? null);
 const yeri = (c: UretimPanosuCevabi, s: Pick<Satir, 'is'>): string => makineAdlari(c, s) ?? s.is?.istasyon ?? KAYNAK_BEKLIYOR;
+// Rozet terminal durumunu söylerken eksik ya da uyarı görünmez kalmasın: dal "1 iş uyarılı" derken hangi iş olduğu hücreden okunur.
+const hazirlikNotu = (s: Pick<Satir, 'hazirlik'>, d: IsDurumu): string | null => (s.hazirlik === null || d === 'eksik' || d === 'uyarili' ? null
+  : s.hazirlik.eksik > 0 ? `${String(s.hazirlik.eksik)} eksik` : s.hazirlik.uyari > 0 ? `${String(s.hazirlik.uyari)} uyarı` : null);
 export const satirAdi = (s: Pick<Satir, 'is' | 'ust'>): string => (s.is === null ? s.ust.kod : `${s.is.emirNo} OP ${String(s.is.opNo)}`);
 const MADDE_SIRASI = Object.keys(HAZIRLIK_MADDE_BILGISI);
 export const makineAdlari = (c: UretimPanosuCevabi, s: Pick<Satir, 'is'>): string | null => (s.is?.makineler ?? []).map((id) => c.makineler.find((m) => m.id === id)?.kod).filter(Boolean).join(', ') || null;

@@ -4,7 +4,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { Plant } from '../cekirdek/tipler.ts';
 import {
   KOPYA_ALANLARI, benzerAdaylar, benzerKopya, eksikAnahtari, enIyiAday, gelecekler, gerekceIster, gidecekMi, gonderDugmesi, gonderimHali, gonderimSayilari, icerikDolu,
-  kopyaAcikMi, silinecekler, UYARI_ADLARI, uyariAnahtari, uyariKumeleri, varsayilanKopya, type AdayDerecesi, type GonderimHali, type KopyaAlani,
+  kopyaAcikMi, secilenMetni, silinecekler, UYARI_ADLARI, uyariAnahtari, uyariKumeleri, varsayilanKopya, type AdayDerecesi, type GonderimHali, type KopyaAlani,
 } from './toplu.ts';
 import { GEREKCE_SINIRI, type GondermeEtkileri } from './kurallar.ts';
 import { cizimBekliyor, cizimOnizlemesi } from './malzeme-cizimi.ts';
@@ -103,7 +103,7 @@ export function TopluGonderPenceresi({ paketler, tesis, etkiler = {}, ilerleme, 
   }
   return (
     <Pencere
-      acik={paketler !== null} kapat={kapan} baslik={`Terminale gönder · ${String(satirlar.length)} iş seçildi`}
+      acik={paketler !== null} kapat={kapan} baslik={`Terminale gönder · ${secilenMetni(satirlar.map((x) => x.p))}`}
       alt={(
         <>
           <span className="tc-ay2-soluk tc-ay2-toplu-sayi" aria-live="polite">
