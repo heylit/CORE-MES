@@ -102,7 +102,7 @@ export async function ilkParcaNumuneleriniKilitle(db: Db, uretimEmriId: number, 
   return idler;
 }
 export async function ilkParcaNumuneleriniKapat(
-  db: Db, g: { numuneler: readonly number[]; karar: 'onay' | 'ret'; gerekce: string | null; kisiId: number },
+  db: Db, g: { numuneler: readonly number[]; karar: 'onay' | 'ret' | 'sapma'; gerekce: string | null; kisiId: number },
 ): Promise<void> {
   for (const numuneId of g.numuneler) await numuneKarariYaz(db, { numuneId, karar: g.karar, not: kapanisNotu(g.gerekce), kisiId: g.kisiId });
 }

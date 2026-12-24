@@ -504,7 +504,8 @@ export async function ilkParcaKarari(
     uretimEmriId, karar, adet, kisiId, isEmriId, gerekce,
     olcu: { durum: olcu.durum, eksik: olcu.beklenen - olcu.girilen, sinirDisi: olcu.sinirDisi, sonOlcumId: await emrinSonOlcumu(db, uretimEmriId) },
   });
-  await ilkParcaNumuneleriniKapat(db, { numuneler, karar, gerekce, kisiId });
+  // Sınır dışı ölçüyle verilen onay numunede sapmadır; numune kararının kuralı da böyledir.
+  await ilkParcaNumuneleriniKapat(db, { numuneler, karar: karar === 'onay' && olcu.sinirDisi > 0 ? 'sapma' : karar, gerekce, kisiId });
   return bekler ? { adet, uyari: PERIYODIK_SONRA } : { adet };
 }
 
