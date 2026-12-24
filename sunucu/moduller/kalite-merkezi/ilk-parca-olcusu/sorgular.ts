@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { SAYILAN } from '../olcum-cevabi/sorgular.ts';
 import type { IlkParcaOlcumu } from './kurallar.ts';
 
 export interface BekleyenAdimAnahtari { uretimEmriId: number; isEmriId: number }
@@ -18,7 +19,7 @@ export function donemOlcumleri(db: Db, adimlar: readonly BekleyenAdimAnahtari[])
     `SELECT DISTINCT ON (a.is_emri_id, o.balon_id, n.op_no) a.is_emri_id AS "isEmriId", o.balon_id AS "balonId", o.id::int AS id, o.deger::text AS deger, o.nitel,
             n.op_no AS "numuneOpNo", o.kisi_id AS "kisiId", to_json(o.zaman) #>> '{}' AS zaman, o.kaynak
        ${DONEM}
-       JOIN kalite_merkezi_olcum o ON o.uretim_emri_id = a.emir_id AND ${donemde('o.id', 'o.zaman')}
+       JOIN kalite_merkezi_olcum o ON o.uretim_emri_id = a.emir_id AND ${donemde('o.id', 'o.zaman')} AND ${SAYILAN('o')}
        LEFT JOIN kalite_merkezi_numune n ON n.id = o.numune_id
       ORDER BY a.is_emri_id, o.balon_id, n.op_no, o.id DESC`,
     [adimlar.map((a) => a.uretimEmriId), adimlar.map((a) => a.isEmriId)],
@@ -44,6 +45,7 @@ export async function numunesiReddedilenEmirler(db: Db, uretimEmriIdleri: readon
   return new Set(satirlar.map((s) => s.id));
 }
 
+// Süzülmez: karar anında görülen son ölçümün kimliğidir, düşürülen ölçüm de kararın öncesinde kalır.
 export async function emrinSonOlcumu(db: Db, uretimEmriId: number): Promise<number | null> {
   return (await db.tek<{ id: number | null }>('SELECT max(id)::int AS id FROM kalite_merkezi_olcum WHERE uretim_emri_id = $1', [uretimEmriId]))?.id ?? null;
 }

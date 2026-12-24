@@ -9,7 +9,9 @@ import {
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { kmIlkParcaOlculeriCevabi, kmIlkParcaOlculeriParametresi, kmIlkParcaOlculeriSorgusu, kmOlcumIsiCevabi, kmOlcumIsiParametresi, kmOlcumIsleriCevabi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-isleri.ts';
 import { kmAletEtkileriCevabi, kmAletEtkisiCevabi, kmAletEtkisiKapatGovdesi, kmAletEtkisiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-alet-etkisi.ts';
+import { kmCevapBekleyenlerCevabi, kmOlcumCevabiGovdesi, kmOlcumCevabiParametresi } from '#paylasilan/sozlesme/kalite-merkezi-olcum-cevabi.ts';
 import * as aletEtkisi from './alet-etkisi/servis.ts';
+import * as olcumCevabi from './olcum-cevabi/servis.ts';
 import * as olcumIsleri from './olcum-isleri/servis.ts';
 import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
@@ -390,7 +392,25 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.oku',
     parametre: kmOlcumIsiParametresi,
     cevap: kmOlcumIsiCevabi,
-    isle: ({ db, parametre }) => olcumIsleri.olcumIsi(db, parametre.numuneId),
+    isle: ({ db, kullanici, parametre }) => olcumIsleri.olcumIsi(db, kullanici, parametre.numuneId),
+  }),
+  // 4877 D3b: sınır dışı ölçüme ölçen kişi ya da kalite cevap verir; kimin neye cevap vereceğini servis denetler.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/olcum-cevaplari',
+    yetki: 'kalite-merkezi.oku',
+    cevap: kmCevapBekleyenlerCevabi,
+    isle: ({ db, kullanici }) => olcumCevabi.cevapBekleyenler(db, kullanici),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/olcum-cevaplari/:olcumId',
+    yetki: { biri: ['kalite-merkezi.yaz', 'kalite-merkezi.onayla'] },
+    tekrarKorumali: true,
+    parametre: kmOlcumCevabiParametresi,
+    govde: kmOlcumCevabiGovdesi,
+    cevap: kmTamamCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => olcumCevabi.olcumuCevapla(db, kullanici, parametre.olcumId, govde.cevap),
   }),
   // 4877 D3a: uygunsuz çıkan aletin ölçümleri; okuyan görür, kapatmak kalite kararıdır.
   uc({
@@ -425,7 +445,7 @@ export const uclar: Uc[] = [
     parametre: kmIlkParcaOlculeriParametresi,
     sorgu: kmIlkParcaOlculeriSorgusu,
     cevap: kmIlkParcaOlculeriCevabi,
-    isle: ({ db, parametre, sorgu }) => olcumIsleri.ilkParcaninOlculeri(db, parametre.uretimEmriId, sorgu.isEmriId),
+    isle: ({ db, kullanici, parametre, sorgu }) => olcumIsleri.ilkParcaninOlculeri(db, kullanici, parametre.uretimEmriId, sorgu.isEmriId),
   }),
   // Hatalı parça (1034, 1038 a): terminalde ayrılan parçanın kararı ilk parça kararıyla aynı yetkidedir; bekleyenleri kararı veren görür.
   uc({
