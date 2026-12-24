@@ -75,6 +75,26 @@ describe('Nakit planı', () => {
     expect(within(ozet).getByText('13 hafta giriş').parentElement!.textContent).toBe(once);
   });
 
+  it('4937: gecikmiş kalemin asıl vadesi satırda, gecikmişlerin toplamı 13 hafta çıkışın altında; gecikmiş yoksa yazı yok', () => {
+    const cikisAlti = () => within(screen.getByLabelText('13 haftalık plan')).getByText('13 hafta çıkış').parentElement!.textContent;
+    const ac = (ham: ReturnType<typeof ornekHamVeri>) => { ekranAc(NakitPlani, OKUR, finansKur(ham)); fireEvent.click(screen.getByRole('button', { name: 'Hafta hafta plan' })); };
+    const ham = ornekHamVeri();
+    ham.cekler = ham.cekler.map((c) => (c.id === 2 ? { ...c, vade: '2026-10-10' } : c));
+    ac(ham);
+    fireEvent.click(within(screen.getByRole('table', { name: 'Hafta hafta nakit planı' })).getAllByRole('row')[1]!);
+    const satirlar = within(screen.getByRole('list', { name: '1. hafta kalemleri' })).getAllByRole('listitem').map((x) => x.textContent ?? '');
+    const gecikmis = satirlar.filter((x) => x.includes('geçti'));
+    expect(gecikmis.some((x) => /Verilen çek: Deneme Tedarik · vadesi 10 Eki.* geçti/.test(x))).toBe(true);
+    expect(gecikmis.some((x) => /Kira · vadesi 5 Eki.* geçti/.test(x))).toBe(true);
+    // Toplam, satırların toplamıdır: açık alışın gecikmiş kalanı da içindedir.
+    const tutar = (m: string) => Number(m.slice(m.lastIndexOf('geçti') + 5).replace(/[^\d]/g, ''));
+    const yazan = Number(/Gecikmiş (.*) dahil/.exec(cikisAlti() ?? '')![1]!.replace(/[^\d]/g, ''));
+    expect(yazan).toBe(gecikmis.reduce((a, x) => a + tutar(x), 0));
+    cleanup();
+    ac({ ...ornekHamVeri(), duzenliOdemeler: [], belgeler: ornekHamVeri().belgeler.filter((b) => b.id === 3) });
+    expect(cikisAlti()).not.toContain('Gecikmiş');
+  });
+
   it('4941: kuru girilmemiş düzenli ödeme plana katılmaz, sayısı yazılır', () => {
     const ham = ornekHamVeri();
     ham.duzenliOdemeler = [{ ...ham.duzenliOdemeler[0]!, paraBirimi: 'CHF' }];

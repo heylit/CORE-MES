@@ -97,11 +97,11 @@ describe('finans günlük skor zamanlayıcısı (gerçek PostgreSQL)', () => {
           dagitimlar: [{ belgeId: b.id, belgeTutari: Number(b.toplam) }] });
       }
     }
-    // Bugün vadeli çek, düzenli ödeme ve KDV skoru iki tarafta da aynı değiştirir.
-    const ceksiz = gunlukSkorHesapla(await ekraninGordugu(), BUGUN);
-    await istek('POST', '/finans/cekler/ekle', { yon: 'verilen', tur: 'cek', firmaId: firma, banka: 'Deneme Bankası', seriNo: 'ORN-1', duzenlemeTarihi: gunOnce(BUGUN, 40), vade: BUGUN, tutar: 400000, dagitimlar: [] });
+    // Günü geçmiş ama ödenmemiş çek, düzenli ödeme ve KDV skoru iki tarafta da aynı değiştirir.
+    const gecikmissiz = gunlukSkorHesapla(await ekraninGordugu(), BUGUN);
+    await istek('POST', '/finans/cekler/ekle', { yon: 'verilen', tur: 'cek', firmaId: firma, banka: 'Deneme Bankası', seriNo: 'ORN-1', duzenlemeTarihi: gunOnce(BUGUN, 40), vade: gunOnce(BUGUN, 10), tutar: 400000, dagitimlar: [] });
     const cekli = gunlukSkorHesapla(await ekraninGordugu(), BUGUN);
-    assert.ok(cekli!.skor < ceksiz!.skor, 'çek skoru düşürür');
+    assert.ok(cekli!.skor < gecikmissiz!.skor, 'gecikmiş çek skoru düşürür');
     await istek('POST', '/finans/duzenli-odemeler/ekle', { ad: 'Deneme kira', kategori: 'kira', hesapId: hesap, tutar: 9000, ayinGunu: Number(gunOnce(BUGUN, 2).slice(8)) });
     await vt().sorgu("UPDATE finans_duzenli_odeme SET olusturma = olusturma - interval '90 days'");
     const beklenen = gunlukSkorHesapla(await ekraninGordugu(), BUGUN);
