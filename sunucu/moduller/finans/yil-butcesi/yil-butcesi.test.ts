@@ -416,6 +416,36 @@ describe('4947 madde 22: yıllık bütçe girişi (gerçek PostgreSQL)', () => {
       await durum(r, 'onayla');
     });
 
+    test('onayı geri alınan değişiklikte tutar boşaltan, taşınan yeni sürümü de onaylayamaz', async () => {
+      await onayliAc();
+      const bosaltan = await kisiNo('sahit');
+      let r = await yazT(await degisiklik(), null, [h('personel', 7, null)], bosaltan);
+      r = await durum(await durum(r, 'gonder', 'Deneme gerekçe'), 'onayla');
+      await durum(r, 'onay_geri_al', 'Deneme neden');
+      r = await durum(await degisiklik(), 'gonder', 'Deneme gerekçe');
+      await assert.rejects(tx((db) => durumDegistir(db, kisi(bosaltan), r.id, r.surum, 'onayla', null, `${yil}-06-15`)), /onaylayamaz/);
+      await durum(r, 'onayla');
+    });
+
+    test('geçmiş ayı eksik kalan sürüm veritabanında gönderilmez', async () => {
+      const b1 = await onayliAc();
+      const r = (await vt().tek<{ id: number }>("INSERT INTO finans_yil_butcesi (yil, surum_no, hazirlayan_id, tur, onceki_id, baslangic_ayi) VALUES ($1, 2, $2, 'revizyon', $3, 6) RETURNING id", [yil, giren, b1.id]))!;
+      await assert.rejects(olay(r.id, 'gonder', giren, 'Deneme gerekçe'), /önceki sürümden farklı/);
+      await vt().sorgu('INSERT INTO finans_yil_butcesi_satiri (butce_id, birim_no, kalem, ay, tutar, yazan_id) SELECT $1, birim_no, kalem, ay, tutar, yazan_id FROM finans_yil_butcesi_satiri WHERE butce_id = $2 AND ay < 6', [r.id, b1.id]);
+      await olay(r.id, 'gonder', giren, 'Deneme gerekçe');
+    });
+
+    test('onayı geri alma bitmeden gelen açma bekler, sonra onaylı bütçe bulamaz', async () => {
+      const b1 = await onayliAc();
+      let acma: Promise<unknown> = Promise.resolve();
+      await tx(async (db) => {
+        await durumDegistir(db, kisi(onaylayan), b1.id, b1.surum, 'onay_geri_al', 'Deneme neden', `${yil}-06-15`);
+        acma = degisiklik().then(() => 'açıldı', (e: Error) => e.message);
+        assert.equal(await Promise.race([acma, new Promise((c) => { setTimeout(() => c('bekliyor'), 300); })]), 'bekliyor');
+      });
+      assert.match(String(await acma), /onaylı bütçe yok/);
+    });
+
     test('önceki sürüm geçerliliğini yitirince değişiklik gönderilmez ve onaylanmaz (veritabanında da)', async () => {
       const b1 = await onayliAc();
       const r = await yazT(await degisiklik(), null, [h('personel', 9, 5)]);
