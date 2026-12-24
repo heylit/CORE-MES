@@ -273,7 +273,7 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
                         <dt>Neden</dt><dd>{metin(s.neden)}</dd>
                         <dt>Önleme</dt><dd>{metin(s.onleme)}</dd>
                         <dt>Tespit</dt><dd>{metin(s.tespit)}</dd>
-                        <dt>Aksiyon</dt><dd>{s.aksiyonlar.length === 0 ? metin(null) : s.aksiyonlar.map((a) => `${a.metin} · ${AKSIYON_DURUMU[a.durum].metin}`).join('; ')}</dd>
+                        <dt>Aksiyon</dt><dd>{aksiyonIcerigi(s)}</dd>
                       </dl>
                       <div className="tc-proses-pf-zk-puan">
                         <div><small>Şiddet</small><Puan deger={s.siddet} /></div>

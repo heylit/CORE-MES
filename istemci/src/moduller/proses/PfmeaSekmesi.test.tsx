@@ -236,4 +236,15 @@ describe('PFMEA tek matris (3848-2, 4053)', () => {
     await vi.waitFor(() => { expect(yollar).toContain('/proses/pfmea-ap/kaydet'); });
     expect((yollar.govdeler[1] as { kurallar: { oncelik: string }[] }).kurallar.map((k) => k.oncelik)).toEqual(['dusuk', 'yuksek']);
   });
+
+  it('telefon kartında da geciken aksiyon "Gecikti" ve son günüyle yazar; gelmemiş gün "Açık" kalır', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const aks = (metin: string, sonGun: string) => ({ tur: 'onleme' as const, metin, sorumlu: 'ORN Kalite', sonGun, durum: 'acik' as const, tamamlanma: null, kanit: null });
+    sunucuKur({ ...dolu, pfmea: { ...dolu.pfmea!, satirlar: [{ ...bos, sira: 1, zincirNo: 1, hataTuru: 'Çapak', aksiyonlar: [aks('ORN Eski iş', '2020-01-15'), aks('ORN İleri iş', '2999-01-15')] }] } });
+    cizdir();
+    const kart = (await screen.findByText('ORN Eski iş')).closest('article')!;
+    const [eski, ileri] = within(kart).getAllByRole('listitem');
+    expect(eski!.textContent).toContain('Gecikti · 15.01.2020');
+    expect(ileri!.textContent).toContain('Açık · 15.01.2999');
+  });
 });
