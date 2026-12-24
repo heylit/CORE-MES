@@ -94,6 +94,9 @@ describe('Takımhane', () => {
     it('yeniden bilenmez takımda bilenecek uyarır ama engellemez; hurdada ve aparatta uyarı yoktur', () => {
       const { dugme } = kur({ ilkDurum: 'asinmis', yenidenBilenir: false });
       fireEvent.click(screen.getByRole('button', { name: 'Normal aşınma' }));
+      // Bu takımda sonuç seçili gelmez: dikkat edilmeden bilemeye gitmesin.
+      expect([secili(/Bilenecek/), secili(/Hurda/), dugme.disabled]).toEqual(['false', 'false', true]);
+      fireEvent.click(screen.getByRole('button', { name: /Bilenecek/ }));
       expect(screen.getByRole('status').textContent).toMatch(/yeniden bilenir diye işaretli değil/);
       expect(dugme.disabled).toBe(false);
       fireEvent.click(screen.getByRole('button', { name: /Hurda/ }));
