@@ -35,4 +35,4 @@ function bolumler({ tanim, alanlar }: TanimSurumIcerigi): FarkBolumu[] {
     })),
   ];
 }
-export const tanimSurumFarki = (eski: TanimSurumIcerigi, yeni: TanimSurumIcerigi): FarkSatiri[] => icerikFarki(bolumler(eski), bolumler(yeni), ALANLAR);
+export const tanimSurumFarki = (eski: TanimSurumIcerigi, yeni: TanimSurumIcerigi): FarkSatiri[] => icerikFarki(bolumler(eski), bolumler(yeni), ALANLAR, ['yaziYuksekligiMm', 'yaziDerinligiMm']);

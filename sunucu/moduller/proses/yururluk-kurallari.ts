@@ -25,7 +25,7 @@ function ncBolumleri(s: NcSurumIcerigi, adlar: NcAdlari): FarkBolumu[] {
     ...s.icerik.aparatlar.map(({ malzemeId, ...a }): FarkBolumu => ({ kimlik: `aparat ${String(malzemeId)}`, yer: `Aparat ${adli(malzemeId, adlar.kart(malzemeId)).metin}`, alanlar: a })),
   ];
 }
-export const ncSurumFarki = (eski: NcSurumIcerigi, yeni: NcSurumIcerigi, adlar: NcAdlari): FarkSatiri[] => icerikFarki(ncBolumleri(eski, adlar), ncBolumleri(yeni, adlar), NC_ALANLARI);
+export const ncSurumFarki = (eski: NcSurumIcerigi, yeni: NcSurumIcerigi, adlar: NcAdlari): FarkSatiri[] => icerikFarki(ncBolumleri(eski, adlar), ncBolumleri(yeni, adlar), NC_ALANLARI, ['cevrimSuresiDk', 'cikintiMm']);
 
 type YayinIcerigi = PfmeaYayinCevabi['icerik'];
 const PFMEA_ALANLARI = {

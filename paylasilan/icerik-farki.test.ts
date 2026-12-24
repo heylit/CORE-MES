@@ -5,6 +5,7 @@ import { AdliDeger, icerikFarki, kodAdi, type FarkBolumu } from './icerik-farki.
 const ADLAR = { a: 'Birinci', b: 'İkinci' };
 const bolum = (alanlar: Record<string, unknown>, kimlik = 'x', yer: string | null = null): FarkBolumu => ({ kimlik, yer, alanlar });
 const fark = (eski: FarkBolumu[], yeni: FarkBolumu[]) => icerikFarki(eski, yeni, ADLAR);
+const sayi = (eski: unknown, yeni: unknown) => icerikFarki([bolum({ a: eski })], [bolum({ a: yeni })], ADLAR, ['a']).map((s) => [s.eski, s.yeni]);
 const deger = (eski: unknown, yeni: unknown) => fark([bolum({ a: eski })], [bolum({ a: yeni })]).map((s) => [s.eski, s.yeni]);
 
 describe('donmuş iki içeriğin farkı (4952)', () => {
@@ -20,12 +21,17 @@ describe('donmuş iki içeriğin farkı (4952)', () => {
     assert.deepEqual(fark([bolum({})], [bolum({ a: null })]), [], 'eklenen boş alan fark değildir');
   });
 
-  test('sayı virgülle ve sondaki sıfırsız yazılır; addaki nokta, tarih ve tam sayının sıfırı değişmez', () => {
-    assert.deepEqual(deger('2.50', '-10.0'), [['2,5', '-10']]);
-    assert.deepEqual(deger('100', 'ORN-10.50.H'), [['100', 'ORN-10.50.H']]);
+  test('sayı alanı virgülle ve sondaki sıfırsız yazılır; tam sayının sıfırı ve sayı olmayan metin değişmez', () => {
+    assert.deepEqual(sayi('2.50', '-10.0'), [['2,5', '-10']]);
+    assert.deepEqual(sayi('100', 'ORN-10.50.H'), [['100', 'ORN-10.50.H']]);
+    assert.deepEqual(deger(2.5, 100), [['2,5', '100']]);
+  });
+
+  test('metin sayıya benzese de yazıldığı gibi kalır', () => {
+    assert.deepEqual(deger('1.1', '1.10'), [['1.1', '1.10']]);
     assert.deepEqual(deger('2026-12-24', 0), [['2026-12-24', '0']]);
     assert.deepEqual(deger(false, true), [['Hayır', 'Evet']]);
-    assert.deepEqual(deger(['1.50', 'a'], ['a']), [['1,5, a', 'a']]);
+    assert.deepEqual(deger(['1.50', 'a'], [1.5]), [['1.50, a', '1,5']]);
   });
 
   test('nesnede anahtar sırası fark değildir, değeri farktır', () => {

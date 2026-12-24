@@ -17,7 +17,7 @@ export const kodAdi = (adlar: Readonly<Record<string, string>>, kod: unknown): A
 export const kanonik = (d: unknown): string => JSON.stringify(d ?? null, (_k, v: unknown) =>
   (v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v ?? null));
 
-// Yalnız sayı virgülle yazılır ve sondaki sıfırları düşer; adın ya da notun içindeki nokta değişmez.
+// Sayı virgülle yazılır ve sondaki sıfırları düşer; içinde sayıdan başka bir şey olan metin değişmez.
 export function sadeMetin(d: unknown): string {
   if (typeof d === 'object') return kanonik(d);
   const metin = String(d);
@@ -25,11 +25,14 @@ export function sadeMetin(d: unknown): string {
   return (metin.includes('.') ? metin.replace(/\.?0+$/, '') : metin).replace('.', ',');
 }
 
-function alanMetni(d: unknown): string | null {
+// Metin yazıldığı gibi kalır: "1.10" revizyonu ya da "12.50" adlı program sayı değildir. Veritabanından metin olarak gelen ölçü ve süre
+// alanlarını çağıran `sayiAlanlari` ile söyler.
+function alanMetni(d: unknown, sayi: boolean): string | null {
+  const sade = (x: unknown): string => (typeof x === 'string' && !sayi ? x : sadeMetin(x));
   if (d === null || d === undefined || d === '' || (Array.isArray(d) && d.length === 0)) return null;
   if (d instanceof AdliDeger) return d.metin;
   if (typeof d === 'boolean') return d ? 'Evet' : 'Hayır';
-  return Array.isArray(d) ? d.map(sadeMetin).join(', ') : sadeMetin(d);
+  return Array.isArray(d) ? d.map(sade).join(', ') : sade(d);
 }
 const karsilastirma = (d: unknown): string => kanonik(d instanceof AdliDeger ? d.kimlik : d);
 
@@ -45,7 +48,7 @@ function kimlikle(bolumler: readonly FarkBolumu[]): Map<string, FarkBolumu> {
   return sonuc;
 }
 
-export function icerikFarki(eski: readonly FarkBolumu[], yeni: readonly FarkBolumu[], adlar: Readonly<Record<string, string>>): FarkSatiri[] {
+export function icerikFarki(eski: readonly FarkBolumu[], yeni: readonly FarkBolumu[], adlar: Readonly<Record<string, string>>, sayiAlanlari: readonly string[] = []): FarkSatiri[] {
   const [eskiler, yeniler] = [kimlikle(eski), kimlikle(yeni)];
   const satirlar: FarkSatiri[] = [];
   for (const [kimlik, y] of yeniler) {
@@ -53,7 +56,8 @@ export function icerikFarki(eski: readonly FarkBolumu[], yeni: readonly FarkBolu
     if (e === undefined) { satirlar.push({ yer: y.yer, alan: 'Satır', eski: null, yeni: 'Eklendi' }); continue; }
     for (const alan of new Set([...Object.keys(y.alanlar), ...Object.keys(e.alanlar)])) {
       if (karsilastirma(e.alanlar[alan]) === karsilastirma(y.alanlar[alan])) continue;
-      satirlar.push({ yer: y.yer, alan: adlar[alan] ?? alan, eski: alan in e.alanlar ? alanMetni(e.alanlar[alan]) : 'Kayıtta yok', yeni: alanMetni(y.alanlar[alan]) });
+      const metin = (d: unknown) => alanMetni(d, sayiAlanlari.includes(alan));
+      satirlar.push({ yer: y.yer, alan: adlar[alan] ?? alan, eski: alan in e.alanlar ? metin(e.alanlar[alan]) : 'Kayıtta yok', yeni: metin(y.alanlar[alan]) });
     }
   }
   for (const [kimlik, e] of eskiler) if (!yeniler.has(kimlik)) satirlar.push({ yer: e.yer, alan: 'Satır', eski: null, yeni: 'Çıkarıldı' });

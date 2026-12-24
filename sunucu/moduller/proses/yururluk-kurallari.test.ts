@@ -23,6 +23,7 @@ describe('onaylanan NC sürümü öncekinden neyle ayrılıyor (4952)', () => {
       [{ makineId: 2 }, ['Tezgâh', 'ORN-M1', 'ORN-M2']], [{ makineId: 9 }, ['Tezgâh', 'ORN-M1', 'No 9']], [{ makineId: null }, ['Tezgâh', 'ORN-M1', null]], [{ camYazilimi: 'ORN-CAM' }, ['CAM yazılımı', null, 'ORN-CAM']],
       [{ camDosyasi: 'ORN-11.cam' }, ['CAM dosyası', 'ORN-10.50.cam', 'ORN-11.cam']], [{ sifirNoktasi: 'Preset 1' }, ['Sıfır noktası', null, 'Preset 1']], [{ cevrimSuresiDk: '15.00' }, ['Çevrim süresi (dk)', '14,2', '15']],
       [{ aciklama: 'ORN' }, ['Açıklama', null, 'ORN']],
+      [{ cizimRevizyonKodu: '1.10' }, ['Teknik resim revizyonu', 'A', '1.10']], [{ programKimligi: '12.50' }, ['Program kimliği', 'O1001', '12.50']],
     ];
     for (const [p, beklenen] of degisenler) assert.deepEqual(ncFarki({}, p), [[null, ...beklenen]], JSON.stringify(p));
     assert.deepEqual(ncFarki({ ad: 'ORN-10B.H', opNo: 20 }), [[null, 'Program adı', 'ORN-10.H', 'ORN-10B.H'], [null, 'Operasyon', 'OP 10', 'OP 20']]);

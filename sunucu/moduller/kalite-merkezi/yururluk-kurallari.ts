@@ -40,4 +40,4 @@ function bolumler(i: KontrolPlaniIcerigi): FarkBolumu[] {
       { kimlik: `numune ${String(p.opNo)} ${k.kimlik}`, yer: `OP ${String(p.opNo)} numune planı: ${ZAMAN_ADLARI[k.ne]}`, alanlar: { kural: new AdliDeger(k, kuralMetni(k)) } }))),
   ];
 }
-export const kontrolPlaniFarki = (eski: KontrolPlaniIcerigi, yeni: KontrolPlaniIcerigi): FarkSatiri[] => icerikFarki(bolumler(eski), bolumler(yeni), ALANLAR);
+export const kontrolPlaniFarki = (eski: KontrolPlaniIcerigi, yeni: KontrolPlaniIcerigi): FarkSatiri[] => icerikFarki(bolumler(eski), bolumler(yeni), ALANLAR, ['alt', 'ust']);

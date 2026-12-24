@@ -286,6 +286,8 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
     };
   }
   const BELGELER: readonly [BelgeTuru, (parca: number) => Promise<Belge>][] = [['nc-programi', ncAc], ['pfmea', pfmeaAc], ['kontrol-plani', (parca) => planAc(parca)], ['markalama', tanimAc]];
+  // Üçüncü hâlin kaydındaki eski ve yeni değer: imzalayan yönü buradan okur.
+  const DEGERLERI: Readonly<Record<BelgeTuru, readonly [string, string]>> = { 'nc-programi': ['11', '12'], pfmea: ['5', '4'], 'kontrol-plani': ['10,3', '10,4'], markalama: ['4', '5'] };
   const kilitle = (parca: number) => komut('sistem', `${K}/parca-revizyonlari/${parca}/ilk-kilit`, {});
   async function gir(b: Belge, ek: object = {}): Promise<void> {
     const c = await (await b.hazirla())(ek);
@@ -942,6 +944,7 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
         const id = await tekKayit(b.parca);
         const x = await kayit(id);
         assert.deepEqual([x.tur, x.hal, x.kip, x.onaySayisi, x.degisenler.satirlar.map((s) => s.alan)], [tur, 'bekliyor', 'uyar', 0, [b.alan]], JSON.stringify(x.degisenler));
+        assert.deepEqual(x.degisenler.satirlar.map((s) => [s.eski, s.yeni]), [DEGERLERI[tur]]);
         assert.ok(b.adi(2).endsWith(x.eskiRevizyon!) && b.adi(3).endsWith(x.revizyon), `${x.eskiRevizyon} ${x.revizyon}`);
         assert.deepEqual((await gunluk(b.parca)).map((s) => [s.ilgili, s.kayitNo, s.alanlar['kayit']]), [[b.olay, tur === 'nc-programi' ? `NC programı ${b.adi(3)}` : b.adi(3), `YK-${id}`]]);
         await hepsiOnaylar(id);
@@ -971,6 +974,33 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
       assert.equal((await onaylayan()).statusCode, 409);
     });
     assert.deepEqual([await b.sayi(), await halleri(b.parca)], [2, ['yerine_gecti']]);
+  });
+
+  test('A11 NC programı: rotadaki yeri belirsiz program operasyona bağlanınca onayı düşer, reddedilenin işi de biter', async () => {
+    const { b, id } = await bekleyenBelge('nc-programi', ncAc);
+    await reddet(id);
+    // 4996'dan önce onaylanmış, operasyonu taşınamamış program.
+    await o().sahip.sorgu('UPDATE proses_nc_programi SET operasyon_id = NULL WHERE id = $1', [b.id]);
+    const { program } = (await oku('sistem2', `/proses/nc-programlari/${b.id}`)).json<{ program: { surum: number } }>();
+    await komut('sistem2', `/proses/nc-programlari/${b.id}/operasyon`, { surum: program.surum, operasyonId: await operasyonu(b.parca) });
+    assert.deepEqual([(await kayit(id)).hal, await gorevler('planlama', id)], ['yerine_gecti', []]);
+  });
+
+  test('A31 kontrol planı: resmin yeni revizyonunun planı eskisininkini indirir ve onunla karşılaştırılır', async () => {
+    const { b, id } = await bekleyenBelge('kontrol-plani', (parca) => planAc(parca));
+    await reddet(id);
+    const belge = (await oku('sistem', `/cizimler/malzemeler/${b.parca}/belgeler`)).json<MalzemeBelgeleriCevabi>().belgeler.find((x) => x.tur === 'teknik-resim')!;
+    const c = await resimRevizyonu(b.parca, belge);
+    assert.equal(c.statusCode, 200, c.body);
+    const { resim } = await komut<{ resim: Resim }>('sistem2', '/kalite-merkezi/studyo/resimler/al', { malzemeNo: b.parca, merkezBelgeId: belge.id });
+    assert.notEqual(resim.id, b.id);
+    const son = await komut<{ resim: Resim }>('sistem2', `/kalite-merkezi/studyo/resimler/${resim.id}/balonlar`, {
+      surum: resim.surum, balonlar: [{ no: 1, nominal: 'Ø10', alt: '9.9', ust: '10.9', kritik: false, olcuAletiGerekir: false }] });
+    await komut('sistem2', `/kalite-merkezi/studyo/resimler/${resim.id}/kontrol-plani/yayinla`, { kontrolTablosuSurum: son.resim.kontrolTablosuSurum, planSurum: son.resim.surum });
+    assert.deepEqual([(await kayit(id)).hal, await gorevler('planlama', id)], ['yerine_gecti', []]);
+    const x = await kayit((await kayitlar(b.parca)).filter((k) => k.tur === 'kontrol-plani').at(-1)!.id);
+    assert.deepEqual([x.eskiRevizyon, x.revizyon], ['Rev 2', 'Rev 3']);
+    assert.ok(x.degisenler.satirlar.some((s) => s.alan === 'Üst sınır' && s.yeni === '10,9'), JSON.stringify(x.degisenler));
   });
 
   test('A31 kontrol planı: parçanın öteki güncel resminin planı yürürlükte kalır; kaldırılan resmin planı yeni yayınla iner', async () => {
