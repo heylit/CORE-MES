@@ -18,18 +18,22 @@ export const useAletEtkileri = () => useQuery({
 
 export const aletMetni = (e: Pick<KmAletEtkisi, 'aletNo' | 'aletTuru'>): string => `${e.aletTuru} ${e.aletNo}`.trim();
 export const etkiOzeti = (e: Pick<KmAletEtkisi, 'olcum' | 'aletsiz' | 'oncekiKarar'>): string => {
-  const ek = e.oncekiKarar === null ? '' : 'Karardan sonra ';
-  return e.olcum > 0 ? `${ek}${String(e.olcum)} ölçüm` : `${ek}aleti yazılmamış ${String(e.aletsiz)} ölçüm`;
+  const sonra = e.oncekiKarar !== null;
+  if (e.olcum > 0) return `${sonra ? 'Karardan sonra ' : ''}${String(e.olcum)} ölçüm etkilendi`;
+  return `${sonra ? 'Karardan sonra aleti' : 'Aleti'} yazılmamış ${String(e.aletsiz)} ölçüm`;
 };
 export const etkiAraligi = (e: Pick<KmAletEtkisi, 'tarih' | 'oncekiUygun'>): string => (e.oncekiUygun === null ? `${trd(e.tarih)} ve öncesi, daha önce uygun kaydı yok` : `${trd(e.oncekiUygun)} – ${trd(e.tarih)}`);
 
+// Gerekçe listelerin altındadır: uzun liste kısa açılır ki kutuya kaydırmadan yaklaşılsın. Sunucu sınır dışı olanları önce verir.
+const ILK_GOSTERILEN = 10;
 function Olcumler({ baslik, olcumler }: { baslik: string; olcumler: readonly KmAletEtkisiOlcumu[] }) {
+  const [hepsi, hepsiYaz] = useState(false);
   if (olcumler.length === 0) return null;
   return (
     <section className="tc-km1-grup" aria-label={baslik}>
       <h3 className="tc-km1-grup-baslik">{baslik}</h3>
       <ul className="tc-km1-olculer">
-        {olcumler.map((o) => (
+        {(hepsi ? olcumler : olcumler.slice(0, ILK_GOSTERILEN)).map((o) => (
           <li key={o.id} data-disi={o.uygun ? undefined : ''}>
             <div className="tc-km1-olcu-satir">
               <span className="tc-km1-balon"><span className="tc-gizli-etiket">Balon </span>{o.balonNo}</span>
@@ -42,6 +46,7 @@ function Olcumler({ baslik, olcumler }: { baslik: string; olcumler: readonly KmA
           </li>
         ))}
       </ul>
+      {!hepsi && olcumler.length > ILK_GOSTERILEN && <span><Dugme onClick={() => { hepsiYaz(true); }}>{olcumler.length - ILK_GOSTERILEN} ölçüm daha göster</Dugme></span>}
     </section>
   );
 }
@@ -89,7 +94,7 @@ export function AletEtkisiPaneli({ etki: satir, kapatabilir, kapat, bitti }: Pan
             ['Bu aletle', `${String(e.olcum)} ölçüm`],
             ...(e.aletsiz > 0 ? [['Aleti yazılmamış', `${String(e.aletsiz)} ölçüm, bu alete ait olduğu bilinmiyor`] as const] : []),
             ...(e.izsiz > 0 ? [['Alet bilgisi tutulmadan önce', `${String(e.izsiz)} ölçüm, aleti bilinmiyor`] as const] : []),
-            ...(e.oncekiKarar ? [['Önceki değerlendirme', `${e.oncekiKarar.gerekce} (${[e.oncekiKarar.kisi, tarihSaatMetni(e.oncekiKarar.zaman)].filter(Boolean).join(', ')})`] as const] : []),
+            ...(e.oncekiKarar ? [['Önceki karar', `${e.oncekiKarar.gerekce} (${[e.oncekiKarar.kisi, tarihSaatMetni(e.oncekiKarar.zaman)].filter(Boolean).join(', ')})`] as const] : []),
           ]} />
           {veri === undefined
             ? ayrinti.isError ? <DurumKutusu durum="hata" hata={ayrinti.error} yenile={() => { void ayrinti.refetch(); }} /> : <DurumKutusu durum="yukleniyor" />

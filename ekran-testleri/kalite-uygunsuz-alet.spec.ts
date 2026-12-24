@@ -36,7 +36,7 @@ for (const buyuk of [false, true]) {
     await ac('/kalite-merkezi');
     const liste = page.getByRole('region', { name: 'Kalite işleri' });
     const satir = liste.getByRole('row').filter({ hasText: 'Kumpas ORN-KMP-03' });
-    await expect(satir.getByText('3 ölçüm')).toBeVisible();
+    await expect(satir.getByText('3 ölçüm etkilendi')).toBeVisible();
     await satir.getByRole('button', { name: 'Aç' }).click();
     const panel = page.getByRole('dialog', { name: 'Uygunsuz alet · Kumpas ORN-KMP-03' });
     await expect(panel.getByRole('region', { name: 'Bu aletle ölçülenler' }).getByRole('listitem')).toHaveCount(3);

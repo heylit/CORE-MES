@@ -18,7 +18,7 @@ import { emirAdimlari } from '../../uretim-emirleri/disari.ts';
 import { numuneIste } from '../disari.ts';
 import { STUDYO_ILETILER } from '../kurallar.ts';
 import { resimMerkezdenEkle } from '../studyo.ts';
-import { ETKI_BITTI, aletEtkileri } from './servis.ts';
+import { ETKI_BITTI, aletEtkileri, aletEtkisi } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -80,10 +80,10 @@ describe('ölçümün izi ve uygunsuz çıkan alet (gerçek PostgreSQL, gerçek 
   // Günler tesisin (İstanbul) bugününe göredir; ölçüm anı bilerek yazılır, tetik yalnız değiştirmeyi yasaklar.
   const gun = async (geri: number): Promise<string> =>
     (await o().vt.tek<{ g: string }>("SELECT ((now() AT TIME ZONE 'Europe/Istanbul')::date - $1::int)::text AS g", [geri]))!.g;
-  const olcumKoy = async (g: { aletId?: number; an: string; izsiz?: boolean; kaynak?: string }): Promise<number> => (await o().sahip.tek<{ id: number }>(
+  const olcumKoy = async (g: { aletId?: number; an: string; izsiz?: boolean; kaynak?: string; uygun?: boolean }): Promise<number> => (await o().sahip.tek<{ id: number }>(
     `INSERT INTO kalite_merkezi_olcum (balon_id, uretim_emri_id, deger, uygun, kaynak, kisi_id, olcu_aleti_id, iz_tutuldu, zaman)
-     VALUES ($1, $2, 10, true, $3, $4, $5, $6, $7::timestamp AT TIME ZONE 'Europe/Istanbul') RETURNING id::int AS id`,
-    [olcu, emir, g.kaynak ?? 'operator', kaliteId, g.aletId ?? null, g.izsiz === true ? null : true, g.an]))!.id;
+     VALUES ($1, $2, 10, $8, $3, $4, $5, $6, $7::timestamp AT TIME ZONE 'Europe/Istanbul') RETURNING id::int AS id`,
+    [olcu, emir, g.kaynak ?? 'operator', kaliteId, g.aletId ?? null, g.izsiz === true ? null : true, g.an, g.uygun ?? true]))!.id;
   async function aletAc(uygunGun: number | null): Promise<number> {
     sira += 1;
     const r = await yaz(yonetici, '/olcu-aletleri', {
@@ -200,6 +200,9 @@ describe('ölçümün izi ve uygunsuz çıkan alet (gerçek PostgreSQL, gerçek 
     assert.equal(r.statusCode, 200, r.body);
     const c = r.json() as KmAletEtkisiCevabi;
     assert.deepEqual(c.olcumler.filter((x) => x.aletli).map((x) => x.id), [icte[1], icte[0]]);
+    // Sınır dışı ölçüm, daha eski de olsa önce gelir.
+    const disi = await olcumKoy({ aletId: c.etki.aletId, an: `${c.etki.oncekiUygun!} 06:00:00`, uygun: false });
+    assert.equal((await o().vt.tx((db) => aletEtkisi(db, c.etki.kayitId))).olcumler[0]?.id, disi);
     assert.deepEqual([c.kirpildi, c.olcumler[0]?.balonNo, c.olcumler[0]?.kisi], [false, 1, 'Deneme kma-kalite']);
     assert.ok(c.olcumler[0]!.emirNo !== '' && c.olcumler[0]!.parcaNo !== '');
   });

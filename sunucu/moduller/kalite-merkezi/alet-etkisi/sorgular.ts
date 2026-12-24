@@ -43,7 +43,7 @@ export function etkiOlcumleri(db: Db, aralik: EtkiAraligi, sinir: number): Promi
        JOIN kalite_merkezi_olcum o ON ${ARALIKTA}
         AND ${ETKIDEN}
        JOIN kalite_merkezi_balon b ON b.id = o.balon_id
-      ORDER BY o.olcu_aleti_id IS NULL, o.zaman DESC, o.id DESC LIMIT $5`,
+      ORDER BY o.olcu_aleti_id IS NULL, o.uygun, o.zaman DESC, o.id DESC LIMIT $5`,
     [...parametreler([aralik]), sinir],
   );
 }

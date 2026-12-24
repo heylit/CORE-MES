@@ -17,12 +17,12 @@ const ETKI: KmAletEtkisi = {
 const olcum = (id: number, aletli: boolean, ek: Partial<KmAletEtkisiOlcumu> = {}): KmAletEtkisiOlcumu => ({
   id, aletli, emirNo: 'ORN-UE-0007', parcaNo: 'ORN-P-01', balonNo: id, nominal: 'Ø10', deger: '10.01', nitel: null, uygun: true, kaynak: 'operator', kisi: 'Deneme Operatör', zaman: '2026-02-04T06:40:00Z', ...ek,
 });
-interface Sunucu { etkiler: KmAletEtkisi[]; kapat?: () => Response }
+interface Sunucu { etkiler: KmAletEtkisi[]; olcumler?: KmAletEtkisiOlcumu[]; kapat?: () => Response }
 const ac = (k: TestKullanicisi, v: Sunucu) => kmAc('', k, {}, {
   uc: (yontem, yol) => {
     if (yontem === 'POST') return v.kapat !== undefined && yol === '/kalite-merkezi/alet-etkileri/9/kapat' ? v.kapat() : null;
     if (yol === '/kalite-merkezi/alet-etkileri') return json(200, { etkiler: v.etkiler });
-    if (yol === '/kalite-merkezi/alet-etkileri/9') return json(200, { etki: v.etkiler[0] ?? ETKI, olcumler: [olcum(75, true), olcum(77, true, { deger: '10.2', uygun: false }), olcum(76, false)], kirpildi: false });
+    if (yol === '/kalite-merkezi/alet-etkileri/9') return json(200, { etki: v.etkiler[0] ?? ETKI, olcumler: v.olcumler ?? [olcum(75, true), olcum(77, true, { deger: '10.2', uygun: false }), olcum(76, false)], kirpildi: false });
     return null;
   },
 });
@@ -34,9 +34,9 @@ const paneliAc = async () => {
 
 describe('uygunsuz çıkan aletin ölçümleri', () => {
   it('metinler: yalnız aletsiz ölçüm, karardan sonra gelen, uygun kaydı olmayan alet', () => {
-    expect(etkiOzeti(ETKI)).toBe('2 ölçüm');
-    expect(etkiOzeti({ ...ETKI, olcum: 0 })).toBe('aleti yazılmamış 1 ölçüm');
-    expect(etkiOzeti({ ...ETKI, oncekiKarar: { gerekce: 'x', kisi: null, zaman: '2026-03-02T06:00:00Z' } })).toBe('Karardan sonra 2 ölçüm');
+    expect(etkiOzeti(ETKI)).toBe('2 ölçüm etkilendi');
+    expect(etkiOzeti({ ...ETKI, olcum: 0 })).toBe('Aleti yazılmamış 1 ölçüm');
+    expect(etkiOzeti({ ...ETKI, oncekiKarar: { gerekce: 'x', kisi: null, zaman: '2026-03-02T06:00:00Z' } })).toBe('Karardan sonra 2 ölçüm etkilendi');
     expect(etkiAraligi({ ...ETKI, oncekiUygun: null })).toMatch(/ve öncesi, daha önce uygun kaydı yok$/);
   });
 
@@ -45,7 +45,7 @@ describe('uygunsuz çıkan aletin ölçümleri', () => {
     const s = ac(MUHENDIS, v);
     const { satir, p } = await paneliAc();
     expect(within(satir).getByText('Uygunsuz alet')).toBeTruthy();
-    expect(within(satir).getByText('2 ölçüm')).toBeTruthy();
+    expect(within(satir).getByText('2 ölçüm etkilendi')).toBeTruthy();
     expect(within(await p.findByRole('region', { name: 'Bu aletle ölçülenler' })).getAllByRole('listitem')).toHaveLength(2);
     expect(within(p.getByRole('region', { name: 'Aleti yazılmamış ölçümler' })).getAllByRole('listitem')).toHaveLength(1);
     expect(p.getByText('4 ölçüm, aleti bilinmiyor')).toBeTruthy();
@@ -58,6 +58,16 @@ describe('uygunsuz çıkan aletin ölçümleri', () => {
     expect(JSON.parse(String(istek.body))).toEqual({ sonOlcumId: 77, gerekce: 'Yeniden ölçüldü' });
     expect(new Headers(istek.headers).get('istek-kimligi')).toBeTruthy();
     expect(screen.queryByText('Kumpas ORN-KMP-03')).toBeNull();
+  });
+
+  it('uzun listede ilk on ölçüm görünür, kalanı istenince açılır', async () => {
+    ac(MUHENDIS, { etkiler: [ETKI], olcumler: Array.from({ length: 32 }, (_, i) => olcum(i + 1, true)) });
+    const { p } = await paneliAc();
+    const grup = within(await p.findByRole('region', { name: 'Bu aletle ölçülenler' }));
+    expect(grup.getAllByRole('listitem')).toHaveLength(10);
+    fireEvent.click(grup.getByRole('button', { name: '22 ölçüm daha göster' }));
+    expect(grup.getAllByRole('listitem')).toHaveLength(32);
+    expect(grup.queryByRole('button')).toBeNull();
   });
 
   it('arada yeni ölçüm geldiyse nedeni yazar, gerekçe silinmez', async () => {
