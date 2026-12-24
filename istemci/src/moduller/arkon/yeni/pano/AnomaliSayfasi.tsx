@@ -20,10 +20,13 @@ const YENILEME_MS = 60000;
 
 // Veri modülünün renk değeri ('var(--run)') tasarım değişkeninin adına çevrilir.
 const renk = (v: string): Renk => v.replace(/^var\(--|\)$/g, '') as Renk;
-const durumCipi = (d: AnomaliDurumu) => <Cip renk={renk(ANOMALI_DURUM_RENGI[d])}>{ANOMALI_DURUM_ETIKETI[d]}</Cip>;
+// Beklenen de üretilen de yoksa hüküm verilmez: boş veri iyi durum gibi okunmasın.
+type Adetler = { beklenen: number | null; uretilen: number | null; planDisi: number | null };
+const verisiz = (x: Adetler): boolean => !x.beklenen && !x.uretilen && !x.planDisi;
+const durumCipi = (d: AnomaliDurumu, x?: Adetler) => (d === 'normal' && x !== undefined && verisiz(x)) ? <Cip renk="idle">Veri yok</Cip> : <Cip renk={renk(ANOMALI_DURUM_RENGI[d])}>{ANOMALI_DURUM_ETIKETI[d]}</Cip>;
 const istasyonCipi = (i: AnomaliIstasyonu) => {
   const h = istasyonIsareti(i);
-  return h === true ? <Cip renk="stop">{i.girisYok ? 'Giriş yok' : 'Eksik adet'}</Cip> : durumCipi(h === false ? 'normal' : 'bilinmiyor');
+  return h === true ? <Cip renk="stop">{i.girisYok ? 'Giriş yok' : 'Eksik adet'}</Cip> : durumCipi(h === false ? 'normal' : 'bilinmiyor', i);
 };
 const yerelGun = (): string => { const d = new Date(); return `${d.getFullYear()}-${iki(d.getMonth() + 1)}-${iki(d.getDate())}`; };
 const yasakMi = (e: unknown): boolean => !!e && typeof e === 'object' && (e as { status?: unknown }).status === 403;
@@ -110,7 +113,8 @@ function Bugun({ sekme }: { sekme: ReactNode }) {
   }, [bagli, sor]);
 
   const sayi = a ? isaretliSayisi(a.istasyonlar) : null;
-  const ek = sayi !== null ? <Cip renk={sayi ? 'stop' : 'run'}>{sayi ? `${sayi} istasyon eksik` : 'Eksik yok'}</Cip> : null;
+  const veriYok = a ? a.istasyonlar.every(verisiz) : false;
+  const ek = sayi === null ? null : sayi > 0 ? <Cip renk="stop">{`${sayi} istasyon geride`}</Cip> : <Cip renk={veriYok ? 'idle' : 'run'}>{veriYok ? 'Veri yok' : 'Geride istasyon yok'}</Cip>;
   const kapali = [...(a ? kapaliKurallar(a.esikler) : []), ...(z ? kapaliZamanKurallari(z.esikler) : []), ...(e ? kapaliEksikKurallari(e.esikler) : [])];
   return (
     <SayfaCercevesi simge="alert" baslik="Üretim Anomalisi" renk="stop" ek={ek}>
@@ -142,14 +146,14 @@ function Bugun({ sekme }: { sekme: ReactNode }) {
               </Bolum>
               <Bolum baslik="Makine" simge="gauge" adet={a.makineler.length} bos="Makine kaydı yok">
                 {a.makineler.map((m) => (
-                  <Satir key={`m${m.makineId}`} ad={m.kod} alt={m.ad} beklenen={m.beklenen} uretilen={m.uretilen}>{durumCipi(m.durum)}{hurda(m.hurda)}{planDisi(m.planDisi)}</Satir>
+                  <Satir key={`m${m.makineId}`} ad={m.kod} alt={m.ad} beklenen={m.beklenen} uretilen={m.uretilen}>{durumCipi(m.durum, m)}{hurda(m.hurda)}{planDisi(m.planDisi)}</Satir>
                 ))}
               </Bolum>
               {a.kisiler && (
                 <Bolum baslik="Kişi" simge="user" adet={a.kisiler.length} bos="Kişi kaydı yok">
                   {a.kisiler.map((k) => (
                     <Satir key={`k${k.kisiId}`} ad={k.ad} beklenen={k.beklenen} uretilen={k.uretilen}>
-                      {durumCipi(k.durum)}{hurda(k.hurda)}{planDisi(k.planDisi)}{k.performans !== null ? <small>performans {anomaliOrani(k.performans)}</small> : null}{emek(k.emekVerimi)}
+                      {durumCipi(k.durum, k)}{hurda(k.hurda)}{planDisi(k.planDisi)}{k.performans !== null ? <small>performans {anomaliOrani(k.performans)}</small> : null}{emek(k.emekVerimi)}
                     </Satir>
                   ))}
                 </Bolum>

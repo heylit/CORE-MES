@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
+import type { KapaliSaatIsi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { Dugme, Rozet, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { planGuncel } from '../durum.ts';
@@ -21,7 +21,7 @@ import { emirNoOkuyucu } from '../ortak/emir-no.ts';
 import { malzemeEksigiYazisi, type EmirMalzemeleri } from './malzeme.ts';
 import { sonDegisiklikleriGeriAl, taslakOzeti, type TaslakYazici } from './taslak.ts';
 import { farkSatirlari, planSatirlari, yayinDurumu, type YayinSatiri } from './yayin.ts';
-import { Degisenler, MetinAlani, SecimListesi } from './YayinParcalari.tsx';
+import { Degisenler, KAPALI_SAAT_SONUCU, KapaliSaatSayisi, KapaliSaatUyarisi, MetinAlani, SecimListesi } from './YayinParcalari.tsx';
 import { YayinPlani } from './YayinPlani.tsx';
 import '../motor/motor.css';
 import '../motor/atolye/atolye.css';
@@ -279,6 +279,7 @@ function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteG
   const [hata, setHata] = useState<string | null>(null);
   const [gerekceIster, setGerekceIster] = useState<string | null>(null);
   const [canliUyarisi, setCanliUyarisi] = useState<string | null>(null);
+  const [kapaliSaatRed, setKapaliSaatRed] = useState<{ gorulen: GorulenSurumler; isler: readonly KapaliSaatIsi[] } | null>(null);
   const gonderiliyor = useRef(false);
   const g = fark.cevap?.gonderme;
   const planSurumu = fark.cevap?.planSurumu ?? null;
@@ -340,6 +341,8 @@ function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteG
   const catismalar = onizleme.tur === 'secim' ? onizleme.catismalar : [];
   // 4857: başlama saati geçmiş, başlamamış iş varken canlıya yazılan saatler Kokpit'tekinden ayrılır; karar plan güncellenince açılır.
   const eskidi = onizleme.tur === 'hazir' ? onizleme.veri.planEskidi ?? null : null;
+  // 4931: kapalı saate düşen işler önizlemeden, arada düzen değiştiyse canlıya almanın reddinden gelir; ret yalnız gördüğü sürümler için geçerlidir.
+  const kapaliSaat = kapaliSaatRed !== null && kapaliSaatRed.gorulen === gorulen ? kapaliSaatRed.isler : onizleme.tur === 'hazir' ? onizleme.veri.kapaliSaat ?? [] : [];
   const eksikGerekce = gerekceIster !== null && metin.trim() === '';
   const neden = p === null ? 'Plan kurulmadı; önce planı kurun.'
     : kilit !== null ? kilit
@@ -360,7 +363,7 @@ function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteG
     gonderiliyor.current = true;
     setGidiyor(hedef); setHata(null);
     try {
-      const r = await calismayiYolla({ o, c, gorulen, hedef, not: metin.trim() || null, dortSaatGerekcesi: hedef === 'canli' && gerekceIster !== null ? metin.trim() : null });
+      const r = await calismayiYolla({ o, c, gorulen, hedef, not: metin.trim() || null, dortSaatGerekcesi: hedef === 'canli' && gerekceIster !== null ? metin.trim() : null, ...(hedef === 'canli' && kapaliSaat.length > 0 ? { kapaliSaatKabul: kapaliSaat.map((x) => x.isEmriId) } : {}) });
       if (r.tur === 'secim') { setHata('Plan bu arada değişti, hiçbir şey gönderilmedi. Aşağıdaki seçimi yapın.'); fark.yenile(); yenidenDene(); return; }
       setMetin(''); setNotAcik(false); setGerekceIster(null); setCanliUyarisi(null);
       if (r.sonuc.senaryolar) senYaz(r.sonuc.senaryolar);
@@ -369,9 +372,10 @@ function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteG
     } catch (e) {
       const engel = e instanceof GonderHatasi ? e.engel : null;
       if (engel === 'gerekce') setGerekceIster(gonderHataIletisi(e));
+      else if (e instanceof GonderHatasi && engel === 'kapali-saat') setKapaliSaatRed({ gorulen, isler: e.kapaliSaat });
       else if (engel === 'canli-degisti') setCanliUyarisi(await canliDegistiOku());
       else setHata(gonderHataIletisi(e));
-      if (engel !== 'gerekce') { taslak?.yenile(); fark.yenile(); if (engel !== null) o.yenile(); else yenidenDene(); }
+      if (engel !== 'gerekce' && engel !== 'kapali-saat') { taslak?.yenile(); fark.yenile(); if (engel !== null) o.yenile(); else yenidenDene(); }
     } finally { gonderiliyor.current = false; setGidiyor(null); }
   };
   const geciken = sen?.canli?.geciken ?? null;
@@ -412,6 +416,12 @@ function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteG
                 {taslak !== null && <Dugme simge="rotate" disabled={bekle} onClick={() => { setHata(null); void taslak.yaz({ tur: 'yeniden-planla', isler: ['*'] }); }}>Planı güncelle</Dugme>}
               </span></p>
             )}
+            {kapaliSaat.length > 0 && eskidi === null && (
+              <KapaliSaatUyarisi isler={kapaliSaat} odakla={kapaliSaat === kapaliSaatRed?.isler}>
+                {`Önerilen: planı yeniden kurun. ${KAPALI_SAAT_SONUCU} `}
+                {taslak !== null && <Dugme tur="birincil" simge="rotate" disabled={bekle} onClick={() => { setHata(null); void taslak.yaz({ tur: 'yeniden-planla', isler: ['*'] }); }}>Planı yeniden kur</Dugme>}
+              </KapaliSaatUyarisi>
+            )}
             {/* Veri güncel, saatler geride: iki satır yan yana çelişkili okunur, yalnız eskime söylenir. */}
             <Kontrol K={eskidi === null ? kontrol : kontrol.filter(([, yazi]) => yazi !== PLAN_GUNCEL)} />
             {bekleyen.length > 0 && !oz.bayat && <Bekleyenler c={c} l={bekleyen} karar={karar} gidiyor={gidiyor !== null} />}
@@ -444,9 +454,10 @@ function KendiPlani({ o, c, p, malzeme, taslak, fark, sen, senYaz, kilit, ustteG
                 {taslakVar && <button type="button" className="ypn-bag" disabled={bekle} onClick={() => { setSilSor(true); }}><Simge ad="trash" boyut="k" />Değişiklikleri sil</button>}
               </span>
             )}
+            {yazC && kapaliSaat.length > 0 && eskidi === null && <KapaliSaatSayisi adet={kapaliSaat.length} />}
             <span className="ypn-dugmeler">
               <Dugme tur={yazC ? 'ikincil' : 'birincil'} simge="upload" disabled={kapali} yukleniyor={gidiyor === 'onay'} onClick={() => { void gonder('onay'); }}>Onaya gönder</Dugme>
-              {yazC && <Dugme tur="birincil" simge="check" disabled={kapali} yukleniyor={gidiyor === 'canli'} onClick={() => { void gonder('canli'); }}>{canliUyarisi !== null ? 'Yine de canlıya al' : 'Canlıya al'}</Dugme>}
+              {yazC && <Dugme tur={kapaliSaat.length > 0 ? 'ikincil' : 'birincil'} simge="check" disabled={kapali} yukleniyor={gidiyor === 'canli'} onClick={() => { void gonder('canli'); }}>{canliUyarisi !== null || kapaliSaat.length > 0 ? 'Yine de canlıya al' : 'Canlıya al'}</Dugme>}
             </span>
             {hata !== null && <p className="ypn-hata" role="alert">{hata}</p>}
             {neden !== null && gidiyor === null && <p className="ypn-sessiz" role="status">{neden}</p>}

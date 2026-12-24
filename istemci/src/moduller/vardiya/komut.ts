@@ -13,6 +13,14 @@ export interface Komut {
   tekrar?: boolean;
 }
 
+// Ekranların yazma kapısı: bugünkü düzende sunucuya gider; başka bir günün düzeni yazılırken (DuzenTaslagi) taslağa yazılır.
+export interface Yazici {
+  mutate: (k: Komut, sonuc?: { onSuccess?: () => void; onError?: (e: Error) => void }) => void;
+  mutateAsync: (k: Komut) => Promise<unknown>;
+  isPending: boolean;
+  taslak?: true;
+}
+
 // Her yazma takvimin tamamını döner: ekran cevabı doğrudan yazar, öbür vardiya sorguları yenilenir.
 export function useVardiyaYaz() {
   const istemci = useQueryClient();

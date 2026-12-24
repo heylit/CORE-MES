@@ -4,6 +4,7 @@ import type { AtolyeOlayi } from '#paylasilan/sozlesme/planlama-atolye.ts';
 import type { PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import type { KaynakAdlari } from '../../kaynak-kodu.tsx';
 import { gercekFasoncular } from '../../kaynak-kodu.tsx';
+import { gununVardiyalari } from '../../tezgah-takvimi.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import { useAtolyeKomutlari, useOtomatikUygula } from '../atolye/gonder.ts';
 import { saatOku, simdiSaati } from '../kurallar.ts';
@@ -24,14 +25,17 @@ interface FormOzellikleri { c: PlanlamaCalismasi; ad: KaynakAdlari; ekle: (o: At
 export function OlayFormu({ c, ad, ekle, kapat, on }: FormOzellikleri) {
   const D = c.D;
   const tezgahlar = D.tezgahlar; const urunler = D.urunler; const malzemeler = D.malzemeler ?? []; const fasoncular = gercekFasoncular(D.fasoncular);
-  const vardiyalar = (D.vardiyalar ?? []).flatMap((v) => (typeof v.id === 'string' ? [{ id: v.id, ad: typeof v.ad === 'string' ? v.ad : v.id }] : []));
+  const vardiyalari = (gun: number | null) => gununVardiyalari(D, gun ?? Math.floor(simdiSaati(c, Date.now()) / 24)).flatMap((v) => (typeof v.id === 'string' ? [{ id: v.id, ad: typeof v.ad === 'string' ? v.ad : v.id }] : []));
   const gruplar = [...new Set(tezgahlar.map((t) => (typeof t.grup === 'string' ? t.grup : '')).filter(Boolean))];
   const [tur, setTur] = useState<OlayTuru>(on ?? 'ariza');
   const [f, setF] = useState<Record<OlayAlani, string>>({ m: tezgahlar[0]?.id ?? '', bas: '', saat: '8', urun: urunler[0]?.id ?? '', adet: '1', termin: '',
-    kod: malzemeler[0]?.kod ?? '', gun: '1', vardiya: vardiyalar[0]?.id ?? '', grup: gruplar[0] ?? 'ayar', n: '1', f: fasoncular[0]?.id ?? '', tarih: '' });
+    kod: malzemeler[0]?.kod ?? '', gun: '1', vardiya: '', grup: gruplar[0] ?? 'ayar', n: '1', f: fasoncular[0]?.id ?? '', tarih: '' });
   const [gidiyor, setGidiyor] = useState(false);
   const al = (k: OlayAlani) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const sayi = (k: OlayAlani) => Number(f[k]);
+  // Personel eksiği seçilen günün vardiyasındadır; o gün olmayan seçim ilk vardiyaya döner.
+  const eksikGun = f.tarih ? gunFarki(D.meta?.baslangic, f.tarih) : null, vardiyalar = vardiyalari(eksikGun);
+  const vardiya = vardiyalar.some((v) => v.id === f.vardiya) ? f.vardiya : vardiyalar[0]?.id ?? '';
   // Boş başlangıç "şimdi" demektir; geçmiş bir an seçilse de olay şimdiden başlar (2506 a).
   const basSaati = f.bas ? saatOku(D, f.bas.replace('T', ' ')) : null;
   const basGecerli = !f.bas || basSaati !== null;
@@ -41,8 +45,8 @@ export function OlayFormu({ c, ad, ekle, kapat, on }: FormOzellikleri) {
       case 'acil': return f.urun && Number.isInteger(sayi('adet')) && sayi('adet') > 0 && f.termin ? { tip: 'acil', urun: f.urun, adet: sayi('adet'), termin: f.termin.replace('T', ' ') } : null;
       case 'malzeme': return f.kod && Number.isInteger(sayi('gun')) && sayi('gun') >= 1 ? { tip: 'malzeme', kod: f.kod, gun: sayi('gun') } : null;
       case 'eksik': {
-        const g = f.tarih ? gunFarki(D.meta?.baslangic, f.tarih) : null;
-        return g !== null && g >= 0 && f.vardiya && Number.isInteger(sayi('n')) && sayi('n') >= 1 ? { tip: 'eksik', gun: g, vardiya: f.vardiya, grup: f.grup, n: sayi('n') } : null;
+        const g = eksikGun;
+        return g !== null && g >= 0 && vardiya && Number.isInteger(sayi('n')) && sayi('n') >= 1 ? { tip: 'eksik', gun: g, vardiya, grup: f.grup, n: sayi('n') } : null;
       }
       case 'fason': return f.f && Number.isInteger(sayi('gun')) && sayi('gun') >= 1 ? { tip: 'fason', f: f.f, gun: sayi('gun') } : null;
     }
@@ -56,7 +60,7 @@ export function OlayFormu({ c, ad, ekle, kapat, on }: FormOzellikleri) {
   };
   const alan = (k: OlayAlani, etiket: string, ic: ReactNode) => <><label htmlFor={`tc-pym-of-${k}`}>{etiket}</label>{ic}</>;
   const secim = (k: OlayAlani, l: { id: string; ad: string }[]) => (
-    <select id={`tc-pym-of-${k}`} value={f[k]} onChange={al(k)}>{l.map((x) => <option key={x.id} value={x.id}>{x.ad}</option>)}</select>
+    <select id={`tc-pym-of-${k}`} value={k === 'vardiya' ? vardiya : f[k]} onChange={al(k)}>{l.map((x) => <option key={x.id} value={x.id}>{x.ad}</option>)}</select>
   );
   const giris = (k: OlayAlani, tip: 'number' | 'date' | 'datetime-local', min?: number) => (
     <input id={`tc-pym-of-${k}`} type={tip} min={min} value={f[k]} onChange={al(k)} />

@@ -162,11 +162,16 @@ function Bolum({ baslik, csv, genis, children }: { baslik: string; csv?: () => v
   );
 }
 
+// Çalışması, adedi ve duruşu olmayan istasyonda oran hesaplanmaz: %0 kötü makine gibi okunurdu.
+type Olcu = Pick<Rapor['tot'], 'run' | 'good' | 'scrap' | 'stopMs' | 'stopPMs'>;
+const verisiz = (c: Olcu): boolean => !c.run && !c.good && !c.scrap && !c.stopMs && !c.stopPMs;
+const oran = (c: Olcu, v: number | null | undefined): number | null => (verisiz(c) ? null : v ?? null);
 const yuzdeHucresi = (v: number | null | undefined): CsvHucresi => (v != null ? v * 100 : '');
 
 function RaporGovdesi({ R }: { R: Rapor }) {
   const { ayarlar } = useArkon();
   const t = R.tot;
+  const gunler = R.days.map((d) => (verisiz(d) ? { ...d, oee: null, A: null } : d));
   const per = R.per.slice().sort((a, b) => (b.c.planned > 1 ? 1 : 0) - (a.c.planned > 1 ? 1 : 0) || (a.c.oee ?? 2) - (b.c.oee ?? 2));
   const ad = `rapor-${gunAy(R.from).replace('.', '')}-${gunAy(R.to).replace('.', '')}`;
   const nedenL = (k: string) => durusNedeni(ayarlar, k)?.l ?? null;
@@ -174,19 +179,19 @@ function RaporGovdesi({ R }: { R: Rapor }) {
   return (
     <div className="tc-ay3-sayfa">
       <div className="tc-ay3-ozet">
-        <Kpi etiket="OEE" deger={yuzdeMetni(t.oee)} alt={`Kullanılabilirlik ${yuzdeMetni(t.A)}`} />
+        <Kpi etiket="OEE" deger={verisiz(t) ? 'Veri yok' : yuzdeMetni(t.oee)} alt={`Kullanılabilirlik ${yuzdeMetni(oran(t, t.A))}`} />
         <Kpi etiket="Performans" deger={yuzdeMetni(t.P)} alt={`Kalite ${yuzdeMetni(t.Q)}`} />
         <Kpi etiket="İyi parça" deger={sayi(t.good)} alt={`${sayi(t.scrap)} hurda · %${t.good + t.scrap ? ((t.scrap / (t.good + t.scrap)) * 100).toFixed(1) : '0'}`} />
-        <Kpi etiket="Plansız duruş" deger={dakikaMetni(t.stopMs)} alt={`${t.stops} olay`} renk="stop" />
+        <Kpi etiket="Plansız duruş" deger={dakikaMetni(t.stopMs)} alt={`${t.stops} olay`} renk={t.stopMs > 0 ? 'stop' : undefined} />
         <Kpi etiket="Planlı duruş" deger={dakikaMetni(Math.max(t.stopPMs, t.downMs))} alt="OEE dışı" renk="done" />
         <Kpi etiket="Arıza" deger={R.faults.n} alt={R.faults.mttr != null ? `MTTR ${dakika(R.faults.mttr)} dk` : 'MTTR —'} />
       </div>
       <div className="tc-ay4-rapor">
         <Bolum baslik="OEE · günlük" genis csv={() => csvIndir(`${ad}-oee`, [
           ['Gün', 'OEE %', 'Kullanılabilirlik %', 'Performans %', 'Kalite %', 'İyi', 'Hurda', 'Plansız duruş dk', 'Planlı duruş dk'],
-          ...R.days.map((d) => [gunAy(d.d), yuzdeHucresi(d.oee), yuzdeHucresi(d.A), yuzdeHucresi(d.P), yuzdeHucresi(d.Q), d.good, d.scrap, dakika(d.stopMs), dakika(Math.max(d.stopPMs, d.downMs))]),
+          ...gunler.map((d) => [gunAy(d.d), yuzdeHucresi(d.oee), yuzdeHucresi(d.A), yuzdeHucresi(d.P), yuzdeHucresi(d.Q), d.good, d.scrap, dakika(d.stopMs), dakika(Math.max(d.stopPMs, d.downMs))]),
         ])}>
-          <GunlukOee gunler={R.days} />
+          <GunlukOee gunler={gunler} />
           <small className="tc-ay3-not">Çubuk: günlük OEE (%) · çizgi: %85 hedef · üzerine gelince kullanılabilirlik / performans / kalite</small>
         </Bolum>
         <Bolum baslik="Duruş nedenleri · Pareto" csv={() => csvIndir(`${ad}-durus`, [
@@ -210,7 +215,7 @@ function RaporGovdesi({ R }: { R: Rapor }) {
         </Bolum>
         <Bolum baslik="İstasyonlar" genis csv={() => csvIndir(`${ad}-istasyon`, [
           ['İstasyon', 'İş merkezi', 'OEE %', 'Kullanılabilirlik %', 'Performans %', 'Kalite %', 'Planlı süre dk', 'Çalışma dk', 'İyi', 'Hurda', 'Plansız duruş dk', 'Planlı duruş dk', 'En uzun neden'],
-          ...per.map(({ s, c }) => [s.id, s.wcName, yuzdeHucresi(c.oee), yuzdeHucresi(c.A), yuzdeHucresi(c.P), yuzdeHucresi(c.Q), dakika(c.planned), dakika(c.run), c.good, c.scrap,
+          ...per.map(({ s, c }) => [s.id, s.wcName, yuzdeHucresi(oran(c, c.oee)), yuzdeHucresi(oran(c, c.A)), yuzdeHucresi(c.P), yuzdeHucresi(c.Q), dakika(c.planned), dakika(c.run), c.good, c.scrap,
             dakika(c.stopMs), dakika(Math.max(c.stopPMs, c.downMs)), c.topReason ? nedenL(c.topReason) ?? c.topReason : '']),
         ])}>
           <div className="tc-ay4-tablo-kutu">
@@ -220,7 +225,7 @@ function RaporGovdesi({ R }: { R: Rapor }) {
                 {per.map(({ s, c }) => (
                   <tr key={s.id}>
                     <td><b>{s.id}</b> <small className="tc-ay3-not">{s.wcName}</small></td>
-                    <td className="tc-ay4-sayi"><b>{yuzdeMetni(c.oee)}</b></td><td className="tc-ay4-sayi">{yuzdeMetni(c.A)}</td><td className="tc-ay4-sayi">{yuzdeMetni(c.P)}</td><td className="tc-ay4-sayi">{yuzdeMetni(c.Q)}</td>
+                    <td className="tc-ay4-sayi">{verisiz(c) ? <span className="tc-ay3-not">Veri yok</span> : <b>{yuzdeMetni(c.oee)}</b>}</td><td className="tc-ay4-sayi">{yuzdeMetni(oran(c, c.A))}</td><td className="tc-ay4-sayi">{yuzdeMetni(c.P)}</td><td className="tc-ay4-sayi">{yuzdeMetni(c.Q)}</td>
                     <td className="tc-ay4-sayi">{sayi(c.good)}</td><td className="tc-ay4-sayi">{c.scrap}</td><td className="tc-ay4-sayi">{dakikaMetni(c.stopMs)}</td><td className="tc-ay4-sayi">{dakikaMetni(Math.max(c.stopPMs, c.downMs))}</td>
                     <td>{c.topReason ? nedenAdi(c.topReason, nedenL) : '—'}</td>
                   </tr>
@@ -257,7 +262,7 @@ function RaporGovdesi({ R }: { R: Rapor }) {
             <div><dt>MTTR</dt><dd>{R.faults.mttr != null ? `${dakika(R.faults.mttr)} dk` : '—'}</dd></div>
             <div><dt>MTBF</dt><dd>{R.faults.mtbf != null ? `${(R.faults.mtbf / 3600e3).toFixed(1)} sa` : '—'}</dd></div>
           </dl>
-          <small className="tc-ay3-not">Makine bazında ayrıntı: Bakım › Makine güvenilirliği</small>
+          <small className="tc-ay3-not">Makine bazında ayrıntı: Makine güvenilirliği sekmesi</small>
         </Bolum>
       </div>
     </div>

@@ -57,6 +57,10 @@ export const tabanPlani = (db: Db, g: { uretimEmriIdleri?: readonly number[]; is
   tabanOku(db, g);
 export type { TabanSatiri };
 
+// 4890: canlı planın bugünkü malzeme eksiği (stok, sarf ve açık emirler okunduğu andaki haliyle). Satın almanın ön talebi kablolamadan okur;
+// yetki denetlemez, çağıran korur.
+export { canliPlanIhtiyaclari } from './plan-ihtiyaci.ts';
+
 // 781 a: plandan sapma plan modülünde hesaplanır (ADR 0006: plan Arkon'u okumaz); Arkon okur, kendi eşiğiyle olaya çevirir.
 export { planSapmalari } from './sapma.ts';
 export type { PlanSapmasi } from './sapma.ts';
@@ -127,7 +131,7 @@ export { malzemeKartiIzleri } from './sorgular.ts';
 
 // 2319 (2311 S7): emir bitti ve fason dönüşü canlı planı "bayat" işaretler (yalnız işaret); bağ kablolama.ts'te. Okuma: son canlıya almadan
 // sonraki olaylar ve makine duruşları.
-export { emirBittiYansit as bayatEmirBittiYansit, emirIptalYansit as bayatEmirIptalYansit, adimBittiYansit as bayatAdimBittiYansit, fasonHareketiYansit as bayatFasonHareketiYansit, fasonGidisiDuzeltildiYansit as bayatFasonGidisiDuzeltildiYansit, isEmirleriDegistiYansit as bayatIsEmirleriDegistiYansit, satinAlmaTerminiYansit as bayatSatinAlmaTerminiYansit, planBayatligi } from './bayat/servis.ts';
+export { emirBittiYansit as bayatEmirBittiYansit, emirIptalYansit as bayatEmirIptalYansit, adimBittiYansit as bayatAdimBittiYansit, fasonHareketiYansit as bayatFasonHareketiYansit, fasonGidisiDuzeltildiYansit as bayatFasonGidisiDuzeltildiYansit, isEmirleriDegistiYansit as bayatIsEmirleriDegistiYansit, satinAlmaTerminiYansit as bayatSatinAlmaTerminiYansit, vardiyaDuzeniYansit as bayatVardiyaDuzeniYansit, planBayatligi } from './bayat/servis.ts';
 export type { BayatNedeni, BayatOlayi, PlanBayatligi } from './bayat/kurallar.ts';
 
 // 2319 (2311 S10): Arkon periyodik bakımı plan girdisine duruş olarak girer; plan Arkon'u okumaz (ADR 0006), sağlayıcıyı kablolama.ts bağlar.
@@ -142,15 +146,15 @@ export const canliPlanAraligi = async (db: Db, baslangic: Date, bitis: Date): Pr
   (await canliAraliktakiIsler(db, baslangic, bitis)).map((x) => ({ isEmriId: x.isEmriId, makineId: x.makineId, baslangic: x.baslangic.toISOString() }));
 
 // 4640: aralıkla kesişen canlı plan yerleri, bölünmüş işte her parça ayrı yer (adet parçanın adedi; bölünmemişte null). Yetki denetlemez;
-// çağıran (Arkon Günlük hedef) kendi uç yetkisiyle okur.
+// çağıran (Arkon Günlük hedef) kendi uç yetkisiyle okur. `butunParcalar`: aralıktaki bölünmüş işin aralık dışında kalan parçaları da gelir.
 export interface CanliYer { isEmriId: number; kaynak: Kaynak; baslangic: Date; bitis: Date; adet: number | null }
-export async function canliYerlerAraligi(db: Db, baslangic: Date, bitis: Date): Promise<CanliYer[]> {
+export async function canliYerlerAraligi(db: Db, baslangic: Date, bitis: Date, butunParcalar = false): Promise<CanliYer[]> {
   const idler = [...new Set((await canliAraliktakiIsler(db, baslangic, bitis)).map((x) => x.isEmriId))];
   if (idler.length === 0) return [];
   return (await canliYerlesimleri(db, idler)).flatMap((y): CanliYer[] => (y.parcalar !== undefined && y.parcalar.length > 0
     ? y.parcalar.map((p) => ({ isEmriId: y.isEmriId, kaynak: p.kaynak, baslangic: p.baslangic, bitis: p.bitis, adet: p.adet }))
     : [{ isEmriId: y.isEmriId, kaynak: y.kaynak, baslangic: y.baslangic, bitis: y.bitis, adet: null }]))
-    .filter((y) => y.baslangic < bitis && y.bitis > baslangic);
+    .filter((y) => butunParcalar || (y.baslangic < bitis && y.bitis > baslangic));
 }
 
 // Sağlık izlemesi (3668-1): iş parçacığı hesaplarının sayaçları; bellekte, süreç yeniden açılınca sıfırlanır.

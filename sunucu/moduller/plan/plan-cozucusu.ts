@@ -220,7 +220,7 @@ export function adayNedeni(kaynak: AdayKaynagi | null, anahtar: string): Yerlesm
     machines?: { stationId: string; aktif?: boolean }[]; people?: { id: string; active?: boolean; skills?: string[] }[];
     emirler?: { orders?: { no: string; itemId: string }[] };
   } | null;
-  const ek = (kaynak?.ek ?? null) as { insanliIstasyonlar?: unknown[]; takvim?: { kisiVardiyasi?: Record<string, string> } | null } | null;
+  const ek = (kaynak?.ek ?? null) as { insanliIstasyonlar?: unknown[]; takvim?: { kisiVardiyasi?: Record<string, string>; donemler?: { kisiVardiyasi?: Record<string, string> }[] } | null } | null;
   const ayrac = anahtar.lastIndexOf('|');
   const no = anahtar.slice(0, ayrac), opNo = Number(anahtar.slice(ayrac + 1));
   const emir = d?.emirler?.orders?.find((o) => o.no === no);
@@ -236,9 +236,10 @@ export function adayNedeni(kaynak: AdayKaynagi | null, anahtar: string): Yerlesm
   if (istasyon !== undefined && istasyon.aktif === false && ist !== null) return istasyonPasif(ist);
   const insanli = new Set((ek?.insanliIstasyonlar ?? []).map(String));
   if (insanli.has(adim.stationId)) {
-    const vardiya = ek?.takvim?.kisiVardiyasi ?? {};
+    // 4931: vardiyası ileri dönemde başlayan kişi de adaydır.
+    const vardiyalar = [ek?.takvim, ...(ek?.takvim?.donemler ?? [])].map((y) => y?.kisiVardiyasi ?? {});
     const yetkin = (d?.people ?? []).filter((k) => k.active !== false && (k.skills ?? []).map(String).includes(adim.stationId as string));
-    if (yetkin.some((k) => !!vardiya[k.id])) return null;
+    if (yetkin.some((k) => vardiyalar.some((v) => !!v[k.id]))) return null;
     if (ist === null) return null;
     return yetkin.length === 0 ? yetkinKisiYok(ist) : istasyonKisiVardiyasiz(ist);
   }
