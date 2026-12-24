@@ -107,7 +107,7 @@ describe('Emir sayfası: tek işlem menüsü (4710)', () => {
     const smartes = (durum: 'smartesten' | 'gonderildi') => [{ emirId: 5, devreye: null, toplam: { durum, gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] }];
     const yonetici = { ...YETKILI, islemler: [...YETKILI.islemler, 'ayarlar.yaz'] } as Kullanici;
     const madde = () => screen.queryByRole('button', { name: 'SmartES devreye alma' });
-    for (const [kullanici, durum, metin] of [[YETKILI, 'smartesten', "SmartES'ten"], [yonetici, 'gonderildi', "SmartES'te"]] as const) {
+    for (const [kullanici, durum, metin] of [[YETKILI, 'smartesten', 'SmartES yönetiyor'], [yonetici, 'gonderildi', "SmartES'te"]] as const) {
       await sayfa({ kullanici, smartes: smartes(durum) });
       await screen.findByText((m) => m.includes(metin));
       expect(madde()).toBeNull();
@@ -125,6 +125,31 @@ describe('Emir sayfası: tek işlem menüsü (4710)', () => {
       uclar: { 'GET /smartes/devreye-alma/5/kayitlar': () => json(200, { kayitlar: [kayit] }) }, adres: '?sekme=kayitlar',
     });
     expect((await screen.findByRole('table', { name: 'Devreye almalar' })).textContent).toContain('ORN gerekçe');
+  });
+
+  it("SmartES'ten alınan emrin işlemleri yöneten sisteme göredir; yetkisiz kişide ve bitmiş emirde yok, kayıtları kalır (4850)", async () => {
+    const smartes = (durum: 'smartesten' | 'core-yonetir' | 'core-yonetir-al') => [{ emirId: 5, devreye: null, toplam: { durum, gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] }];
+    const yonetici = { ...YETKILI, islemler: [...YETKILI.islemler, 'ayarlar.yaz'] } as Kullanici;
+    const maddeler = () => within(screen.getByRole('list', { name: 'İşlemler 5' })).getAllByRole('button').map((b) => b.textContent).filter((m) => m.includes('devral') || m.includes('sayımını'));
+    for (const [durum, rozet, madde] of [['smartesten', 'SmartES yönetiyor', "CORE'a devral"], ['core-yonetir', 'CORE yönetiyor', 'SmartES sayımını değiştir'], ['core-yonetir-al', 'CORE yönetiyor, SmartES sayıyor', 'SmartES sayımını değiştir']] as const) {
+      await sayfa({ kullanici: yonetici, smartes: smartes(durum) });
+      await screen.findByText(rozet);
+      expect(maddeler()).toEqual([madde]);
+      expect(screen.getByRole('button', { name: 'SmartES devreye alma' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: madde }));
+      expect(await screen.findByRole('dialog')).toBeTruthy();
+      cleanup();
+      await sayfa({ smartes: smartes(durum) });
+      await screen.findByText(rozet);
+      expect(maddeler()).toEqual([]);
+      cleanup();
+    }
+    await sayfa({
+      kullanici: yonetici, emir: { ...EMIR, durum: 'bitti', bitis: '2027-01-10T08:00:00+00:00', saglamAdet: 40 } as Emir, smartes: smartes('core-yonetir'), adres: '?sekme=kayitlar',
+      uclar: { 'GET /smartes/devralma/5/kayitlar': () => json(200, { kayitlar: [{ zaman: '2030-01-02T08:00:00Z', kisiAd: 'Örnek Kişi', tur: 'devral', sayim: 'durdur', adet: 'kalsin', gerekce: 'ORN gerekçe', kapananSayim: 0, kapananHareket: 0, adimlar: [] }] }) },
+    });
+    expect((await screen.findByRole('table', { name: 'SmartES yönetimi' })).textContent).toContain('ORN gerekçe');
+    expect(maddeler()).toEqual([]);
   });
 
   it('işlem menüsü olmayan sayfada bağlantılar başlıkta kendi menüsünde kalır', async () => {

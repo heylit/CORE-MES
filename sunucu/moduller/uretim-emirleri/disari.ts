@@ -201,7 +201,7 @@ export const smartesHareketi = (
   switch (h.tur) {
     case 'yeniden-ac': return servis.bitisiGeriAl(db, kisiId, id, isEmriId);
     case 'ayar': return servis.emirAyar(db, kisiId, id, isEmriId);
-    case 'baslat': return servis.emirBaslat(db, kisiId, id, h.makineIdleri, isEmriId);
+    case 'baslat': return servis.smartesBaslat(db, kisiId, id, h.makineIdleri, isEmriId);
     case 'duraklat': return servis.emirDuraklat(db, kisiId, id, isEmriId);
     case 'devam': return servis.emirDevam(db, kisiId, id, h.makineIdleri, isEmriId);
     case 'durdur': return servis.emirDurdur(db, kisiId, id, h.durusNedeniId, isEmriId);
@@ -732,6 +732,9 @@ export const uretimEmriAc = isEmri.uretimEmriAc;
 export const isEmirleriniYenile = isEmri.isEmirleriniYenile;
 // 4531 D3: SmartES grubunun salt okunur emri (rota açar, girdiyi kurar); SmartES satırının adımı; SmartES kaynaklı emirler (geri
 // gönderilmez, plan canlıya almaz).
+// 4850: SmartES emrinin CORE'a devralınması (yönetim, çalışmanın sahibi, izi). Yetki denetlemez, çağıran (smartes) denetler.
+export { type DevralmaKaydi, devralmaOku, yonetimiDevral } from './smartes-devralma.ts';
+export { type AdimYonetimi, adimYonetimi, devralinanSayimlari, yonetimIzi } from './sorgular.ts';
 export { smartesAdimlari, smartesEmriAc, smartesKaynakliEmirler, smartesYonetilenEmirler } from './smartes-emri.ts';
 export { acikSmartesEmriVarMi } from './sorgular.ts';
 // 4677: SmartES'te kapanan emrin CORE kapanışı. Kapanış iptal ve arşiv komutlarının kendisidir; kapıyı smartes'in çözücüsü verir (kablolama.ts).

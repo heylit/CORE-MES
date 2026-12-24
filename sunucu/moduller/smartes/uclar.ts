@@ -15,6 +15,8 @@ import {
   devreyeGeriAlGovdesi, devreyeGeriAlmaOnizlemesi, devreyeIstekParametresi, devreyeKayitlariCevabi, devreyeListeCevabi, devreyeListeSorgusu, devreyeOnayGovdesi, devreyeOnizlemesi as devreyeOnizlemesiCevabi, devreyeParametresi, devreyeRetGovdesi, devreyeSayimCevabi, devreyeSorgusu, devreyeYazCevabi, devreyeYazGovdesi,
 } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import { devreyeGeriAl, devreyeGeriAlmaOnizle, devreyeIstegiBirak, devreyeIstegiGonder, devreyeIstegiOnayla, devreyeIzi, devreyeListesi, devreyeOnizlemesi, devreyeSayimlariDene, devreyeYaz } from './devreye-alma.ts';
+import { devral, devralmaOnizle, sayimiDegistir, yonetimKayitlari } from './devralma.ts';
+import { devralGovdesi, devralmaCevabi, devralmaOnizlemesi, devralmaParametresi, sayimDegistirGovdesi, yonetimKayitlariCevabi } from '#paylasilan/sozlesme/smartes-devralma.ts';
 import * as servis from './servis.ts';
 import { gonderimiTetikle } from './isler.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
@@ -486,6 +488,53 @@ export const uclar = [
     parametre: devreyeParametresi,
     cevap: devreyeKayitlariCevabi,
     isle: ({ db, parametre }) => devreyeIzi(db, parametre.uretimEmriId),
+  }),
+  // 4850: SmartES emrini CORE'a devralma; yalnız yönetici. İzini emri okuyan görür.
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/devralma/:uretimEmriId',
+    yetki: 'ayarlar.yaz',
+    parametre: devralmaParametresi,
+    cevap: devralmaOnizlemesi,
+    isle: ({ db, kullanici, parametre }) => devralmaOnizle(db, kullanici, parametre.uretimEmriId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/devralma/:uretimEmriId/devral',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    parametre: devralmaParametresi,
+    govde: devralGovdesi,
+    cevap: devralmaCevabi,
+    isle: async ({ db, govde, kullanici, parametre, denetimEki }) => {
+      const r = await devral(db, kullanici, parametre.uretimEmriId, govde);
+      denetimEki([{ olay: "SmartES emri CORE'a devralındı", uretimEmriId: parametre.uretimEmriId, emirNo: r.emirNo, sayim: govde.sayim, adet: govde.adet }]);
+      return { uretimEmriId: parametre.uretimEmriId };
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/devralma/:uretimEmriId/sayim',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    parametre: devralmaParametresi,
+    govde: sayimDegistirGovdesi,
+    cevap: devralmaCevabi,
+    isle: async ({ db, govde, kullanici, parametre, denetimEki }) => {
+      const r = await sayimiDegistir(db, kullanici, parametre.uretimEmriId, govde);
+      denetimEki([{ olay: 'Devralınan emirde SmartES sayımı değişti', uretimEmriId: parametre.uretimEmriId, emirNo: r.emirNo, sayim: govde.sayim }]);
+      return { uretimEmriId: parametre.uretimEmriId };
+    },
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/devralma/:uretimEmriId/kayitlar',
+    yetki: { biri: ADIMLI_OKUMA_ISLEMLERI },
+    parametre: devralmaParametresi,
+    cevap: yonetimKayitlariCevabi,
+    isle: ({ db, parametre }) => yonetimKayitlari(db, parametre.uretimEmriId),
   }),
   // 3346: üretim emrinde SmartES gönderim rozeti; emri okuyan görür (emir listesi ve ayrıntısıyla aynı yetki). SmartES'e istek atmaz.
   uc({

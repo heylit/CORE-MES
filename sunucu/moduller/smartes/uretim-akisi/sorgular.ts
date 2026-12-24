@@ -40,7 +40,7 @@ export function uretimAkisiHareketleri(db: Db, p: UretimAkisiPenceresi): Promise
        FROM smartes_hareket h
        JOIN smartes_is_emri_durumu d USING (smartes_id)
        LEFT JOIN LATERAL (SELECT x.is_emri_id FROM smartes_giden x WHERE x.smartes_is_emri_no = d.is_emri_no ORDER BY x.is_emri_id LIMIT 1) g ON true
-      WHERE (h.durum <> 'yazildi' OR h.durus_eslenmemis) AND ${AKIS_KOLU('h.an', KIMLIK)}`,
+      WHERE (h.durum NOT IN ('yazildi', 'kapandi') OR h.durus_eslenmemis) AND ${AKIS_KOLU('h.an', KIMLIK)}`,
     akisParametreleri(p),
   );
 }
