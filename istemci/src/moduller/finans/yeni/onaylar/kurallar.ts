@@ -1,5 +1,6 @@
 import type { OnayTalebi } from '#paylasilan/sozlesme/finans.ts';
 import type { RozetTonu } from '../../../../ortak/arayuz/index.ts';
+import { tl } from '../bicim.ts';
 
 // 3971: ikinci kişi onayının ekran kuralları (saf). Kapı ve yetki sunucudadır; ekran yalnız düğmeyi gösterir ya da gizler.
 const HEDEF_ADLARI: readonly [RegExp, string][] = [
@@ -26,6 +27,13 @@ export const DURUM_ADI: Record<OnayTalebi['durum'], string> = {
 export const DURUM_TONU: Record<OnayTalebi['durum'], RozetTonu> = {
   bekliyor: 'uyari', onaylandi: 'bilgi', reddedildi: 'hata', kullanildi: 'tamam', vazgecildi: 'pasif',
 };
+
+// Sınıra aynı gün aynı firmaya giden ödemeler birlikte sayılır; karar veren, bölünmüş ödemeyi görsün.
+export function ayniGunMetni(t: Pick<OnayTalebi, 'ayrinti'>): string | null {
+  const { ayniGunTl, ayniGunTalepTl } = t.ayrinti;
+  const parcalar = [ayniGunTl && `aynı gün ödenen ${tl(Number(ayniGunTl))}`, ayniGunTalepTl && `aynı gün açık öteki talepler ${tl(Number(ayniGunTalepTl))}`].filter(Boolean);
+  return parcalar.length === 0 ? null : `Bu firmaya ${parcalar.join(', ')}`;
+}
 
 export type OnayEylemi = 'onayla' | 'reddet' | 'vazgec' | 'uygula';
 // Onaylayan kendi talebine karar veremez (sunucu ve veritabanı da reddeder); uygulamak ve vazgeçmek yalnız talep edenindir.

@@ -236,6 +236,7 @@ function FaturaAlanlari(p: GovdeOzellikleri) {
       <Serit etiket={side === 'gelir' ? 'Ne sattınız?' : 'Ne için?'} secenekler={kategoriler} secili={d.cat} sec={(cat) => dg({ cat })} />
       <Girdi etiket="Fatura tarihi" type="date" required value={d.date} hata={hata('date')} onChange={(e) => dg({ date: e.target.value })} />
       <Girdi etiket="Fatura no" maxLength={16} value={d.fno} hata={hata('fno')} placeholder="İsteğe bağlı" onChange={(e) => dg({ fno: e.target.value })} />
+      {a > 0 && d.fno.trim() === '' && <p className="tc-fy-not"><Rozet ton="uyari">Fatura no boş</Rozet> Kaydedebilirsiniz; aynı faturanın ikinci kez girildiği numarasından anlaşılmaz.</p>}
       <Girdi etiket="Not" value={d.desc} placeholder="İsteğe bağlı" onChange={(e) => dg({ desc: e.target.value })} />
       {tur === 'satis' && <SiparisAlanlari {...p} />}
       <Girdi etiket={d.incl ? 'Tutar (KDV dahil)' : 'Tutar (KDV hariç)'} type="number" min="0" step="0.01" inputMode="decimal" required value={d.amount} hata={hata('amount')} placeholder="0,00"

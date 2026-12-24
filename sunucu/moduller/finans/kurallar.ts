@@ -252,6 +252,7 @@ export function toplamOdeme(dagitimlar: readonly { odemeTutari: string }[]): str
   return tl(dagitimlar.reduce((a, d) => a + kurus(d.odemeTutari), 0));
 }
 export function asiyorMu(a: string, sinir: string): boolean { return kurus(a) > kurus(sinir); }
+export function toplamTutar(a: string, b: string): string { return tl(kurus(a) + kurus(b)); }
 export function farkTutar(a: string, b: string): string { return tl(kurus(a) - kurus(b)); }
 
 // K-12: mahsupta aynı para biriminde iki taraf eşit kapanır; farklı para biriminde alış tarafı tutarı zorunludur.
@@ -580,6 +581,12 @@ export function tlKarsiligi(tutar: string, kur: string): string { return tl(Math
 // hesaplanır. Kayıtlı kur, işlem gününe kadarki son alış kurudur; o yoksa günden sonraki ilk alış kuru (esikTl).
 export function esikKuru(girilen: string, kayitli: string | null): string {
   return kayitli !== null && Number(kayitli) > Number(girilen) ? kayitli : girilen;
+}
+// Elle yazılan kur kayıtlı kurdan bu orandan çok saparsa sorulur (yanlış basamak, ters kur); sınırın kendisi sapma sayılmaz.
+export const KUR_SAPMA_SINIRI = 0.2;
+export function kurSapmasi(girilen: string, kayitli: string): number | null {
+  const oran = Math.abs(Number(girilen) / Number(kayitli) - 1);
+  return oran > KUR_SAPMA_SINIRI + 1e-9 ? oran : null;
 }
 export function onayDurumuHatasi(durum: string): string | null {
   switch (durum) {

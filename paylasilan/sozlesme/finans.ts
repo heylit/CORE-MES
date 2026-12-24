@@ -62,6 +62,11 @@ export { iptalGovdesi };
 export const onayliSurumGovdesi = z.object({ ...beklenenSurum, ...onayKimligi });
 export const onayliBosGovdesi = z.object({ ...onayKimligi });
 
+// Sunucunun sorduğu, kişinin "yine de kaydet" ile geçtiği uyarılar. Onaylanmayan uyarı kaydı durdurur ve hata ayrıntısında (`uyarilar`) döner.
+// Anahtar neyin görüldüğünü taşır (benzer belgenin kimliği, kayıtlı kurun değeri): arada başka bir ikiz girerse yeniden sorulur.
+export interface KayitUyarisi { anahtar: string; ileti: string }
+const uyariOnayi = { onaylananUyarilar: z.array(z.string().min(1).max(60)).max(10).optional() };
+
 // ---- Belge ----
 const tevkifat = { tevkifatPay: z.number().int().min(1).max(100).nullish().transform((v) => v ?? null), tevkifatPayda: z.number().int().min(1).max(100).nullish().transform((v) => v ?? null) };
 export const belgeAlanlari = z.object({
@@ -92,9 +97,10 @@ export const belgeEkleGovdesi = belgeAlanlari.extend({
   pesin: pesinOdemeSemasi.nullish().transform((v) => v ?? null),
   cek: cekBilgisiSemasi.nullish().transform((v) => v ?? null),
   ...onayKimligi,
+  ...uyariOnayi,
 });
 export type BelgeEkleGovdesi = z.input<typeof belgeEkleGovdesi>;
-export const belgeDuzeltGovdesi = belgeAlanlari.omit({ yon: true, tur: true }).extend(beklenenSurum);
+export const belgeDuzeltGovdesi = belgeAlanlari.omit({ yon: true, tur: true }).extend({ ...beklenenSurum, ...uyariOnayi });
 export type BelgeDuzeltGovdesi = z.input<typeof belgeDuzeltGovdesi>;
 
 export const belgeSemasi = z.object({
@@ -117,7 +123,7 @@ export const dagitimlarSemasi = z.array(dagitimSatiri).max(200, 'Tek seferde en 
 export const odemeEkleGovdesi = z.object({
   yon: z.enum(YONLER), firmaId: kimlikSayisi.nullish().transform((v) => v ?? null), tarih: tarihSemasi,
   yontem: z.enum(NAKIT_YONTEMLERI), hesapId: kimlikSayisi, paraBirimi: paraBirimiSemasi.prefault('TRY'), kur: kurBos,
-  tutar: tutarSemasi, aciklama: metin(500), dagitimlar: dagitimlarSemasi, ...onayKimligi,
+  tutar: tutarSemasi, aciklama: metin(500), dagitimlar: dagitimlarSemasi, ...onayKimligi, ...uyariOnayi,
 });
 export type OdemeEkleGovdesi = z.input<typeof odemeEkleGovdesi>;
 export const dagitGovdesi = z.object({ tarih: tarihSemasi, dagitimlar: z.array(dagitimSatiri).min(1).max(200) });
@@ -149,7 +155,7 @@ export const mahsupCevabi = z.object({ mahsup: mahsupSemasi });
 export const cekEkleGovdesi = z.object({
   yon: z.enum(CEK_YONLERI), tur: z.enum(CEK_TURLERI), firmaId: kimlikSayisi, banka: metin(100), seriNo: metin(40),
   duzenlemeTarihi: tarihSemasi, vade: tarihSemasi, paraBirimi: paraBirimiSemasi.prefault('TRY'), kur: kurBos, tutar: tutarSemasi,
-  dagitimlar: dagitimlarSemasi, ...onayKimligi,
+  dagitimlar: dagitimlarSemasi, ...onayKimligi, ...uyariOnayi,
 });
 export type CekEkleGovdesi = z.input<typeof cekEkleGovdesi>;
 export const cekDuzeltGovdesi = z.object({ ...beklenenSurum, banka: metin(100), seriNo: metin(40), vade: tarihSemasi });
@@ -486,7 +492,7 @@ export const topluSatir = z.object({
   belgeNo: metin(16), aciklama: metin(500), tutar: tutarSemasi, kdvOrani: oranSemasi, vade: tarihSemasi,
   paraBirimi: paraBirimiSemasi.prefault('TRY'), kur: kurBos,
 });
-export const topluAktarGovdesi = z.object({ satirlar: z.array(topluSatir).min(1).max(TOPLU_AKTARIM_SINIRI, `Tek seferde en çok ${TOPLU_AKTARIM_SINIRI} satır.`) });
+export const topluAktarGovdesi = z.object({ satirlar: z.array(topluSatir).min(1).max(TOPLU_AKTARIM_SINIRI, `Tek seferde en çok ${TOPLU_AKTARIM_SINIRI} satır.`), ...uyariOnayi });
 export const topluAktarCevabi = z.object({ eklenen: z.number().int() });
 
 // ---- Listeler ----
@@ -677,8 +683,10 @@ export const onayTalepGovdesi = z.object({ tur: z.enum(ONAY_TURLERI), hedef: z.s
 export const onayKararGovdesi = z.object({ ...beklenenSurum, not: metin(300) });
 export const onayRedGovdesi = z.object({ ...beklenenSurum, not: z.string().trim().min(3, 'Red gerekçesi en az 3 karakter.').max(300) });
 export const onayVazgecGovdesi = z.object({ ...beklenenSurum });
+export const onayUygulaGovdesi = z.object({ ...beklenenSurum, ...uyariOnayi });
 // 3673 N1: ikinci kişi komutu görerek karar verir: firma, hesap, tarih ve belge para biriminde tutar (komutun gövdesinden ve kayıtlardan okunur).
-export const onayAyrintisiSemasi = z.object({ firma: z.string().nullable(), hesap: z.string().nullable(), tarih: z.string().nullable(), tutar: z.string().nullable() });
+// Sonuçlanmamış ödeme talebinde: ayniGunTl firmaya aynı gün yapılmış ödemelerin, ayniGunTalepTl aynı firma ve gün için açık öteki taleplerin TL toplamı; yoksa boş.
+export const onayAyrintisiSemasi = z.object({ firma: z.string().nullable(), hesap: z.string().nullable(), tarih: z.string().nullable(), tutar: z.string().nullable(), ayniGunTl: numerik.nullable(), ayniGunTalepTl: numerik.nullable() });
 export const onayTalepSemasi = z.object({
   id: z.number().int(), tur: z.enum(ONAY_TURLERI), hedef: z.string(), tutarTl: numerik, gerekce: z.string().nullable(), ayrinti: onayAyrintisiSemasi,
   talepEdenId: z.number().int(), talepEdenAdi: z.string().nullable(), talepZamani: zamanSemasi,

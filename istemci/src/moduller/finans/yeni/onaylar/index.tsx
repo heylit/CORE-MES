@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { OnayTalebi } from '#paylasilan/sozlesme/finans.ts';
 import { CokSatir, Dugme, DurumKutusu, Kart, OnayPenceresi, Rozet, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
@@ -7,9 +7,10 @@ import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { kisaTarih, tl, YOK } from '../bicim.ts';
+import { ONAY_AYARI_ANAHTARI, onayAyariOku } from '../ayarlar/onay-esikleri.tsx';
 import type { EkranOzellikleri } from '../sekmeler.ts';
-import { komutGonder } from '../veri.ts';
-import { DURUM_ADI, DURUM_TONU, hedefAdi, onayEylemleri, onaySirasi, type OnayEylemi } from './kurallar.ts';
+import { UyariBaglami, uyariliGonder } from '../veri.ts';
+import { ayniGunMetni, DURUM_ADI, DURUM_TONU, hedefAdi, onayEylemleri, onaySirasi, type OnayEylemi } from './kurallar.ts';
 import { ONAYLAR_ANAHTARI, onayTalepleriOku } from './veri.ts';
 import './onaylar.css';
 
@@ -31,6 +32,7 @@ export function Onaylar(_: EkranOzellikleri) {
   const benimId = oturum.data?.id ?? null;
   const onaylayabilir = izin.var('finans.onay');
   const q = useQuery({ queryKey: ONAYLAR_ANAHTARI, queryFn: onayTalepleriOku });
+  const ayar = useQuery({ queryKey: ONAY_AYARI_ANAHTARI, queryFn: onayAyariOku });
   const [secim, secimYaz] = useState<{ eylem: OnayEylemi; talep: OnayTalebi } | null>(null);
 
   if (q.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -44,6 +46,7 @@ export function Onaylar(_: EkranOzellikleri) {
         <span className="tc-fc-yigin tc-fo-islem">
           <b>{hedefAdi(t.hedef)}</b>
           <small className="tc-fy-not">{[t.ayrinti.firma, t.ayrinti.hesap].filter(Boolean).join(' · ') || YOK}</small>
+          {ayniGunMetni(t) && <small className="tc-fy-not">{ayniGunMetni(t)}</small>}
         </span>
       ),
       csv: (t) => hedefAdi(t.hedef),
@@ -90,6 +93,7 @@ export function Onaylar(_: EkranOzellikleri) {
   return (
     <div className="tc-fo">
       <p className="tc-fy-not">Eşiği aşan ödeme, iptal ve bakiye eşitlemesi ikinci kişinin onayıyla kaydedilir. Onaylanan işlemi talebi açan kişi &quot;Uygula&quot; ile kaydeder.</p>
+      {ayar.data?.ayar.esikOdeme === null && <p className="tc-fy-not"><Rozet ton="uyari">Ödeme eşiği girilmedi</Rozet> Ödemeler onaysız geçer. Eşik, Ayarlar bölümünden girilir.</p>}
       <Kart baslik="Onay talepleri" simge="clipboard-check">
         <Tablo<OnayTalebi>
           etiket="Onay talepleri"
@@ -107,6 +111,7 @@ export function Onaylar(_: EkranOzellikleri) {
 function KararPenceresi({ eylem, talep, kapat }: { eylem: OnayEylemi; talep: OnayTalebi; kapat: () => void }) {
   const { bildir } = useBildirim();
   const istemci = useQueryClient();
+  const uyariSor = useContext(UyariBaglami);
   const [not, notYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
   const [notHatasi, notHatasiYaz] = useState<string | null>(null);
@@ -118,7 +123,8 @@ function KararPenceresi({ eylem, talep, kapat }: { eylem: OnayEylemi; talep: Ona
     mesgulYaz(true);
     try {
       const govde = notlu ? { surum: talep.surum, not: not.trim() === '' ? null : not.trim() } : { surum: talep.surum };
-      await komutGonder({ uc: `POST /finans/onay-talepleri/:id/${e.yol}`, parametre: { id: talep.id }, govde, tekrar: true, basari: e.basari });
+      const c = await uyariliGonder({ uc: `POST /finans/onay-talepleri/:id/${e.yol}`, parametre: { id: talep.id }, govde, tekrar: true, basari: e.basari }, uyariSor);
+      if ('hata' in c) throw c.hata;
       // Uygulanan komut finans kayıtlarını değiştirir: ekranın bütün finans verisi yeniden okunur.
       void istemci.invalidateQueries({ queryKey: ['finans'] });
       bildir('tamam', e.basari);
@@ -134,6 +140,7 @@ function KararPenceresi({ eylem, talep, kapat }: { eylem: OnayEylemi; talep: Ona
     <OnayPenceresi acik baslik={e.baslik} onayMetni={e.etiket} tehlikeli={e.tehlikeli} yukleniyor={mesgul} onayla={() => { void yap(); }} vazgec={kapat}>
       <div className="tc-fo-iste">
         <p><b>{hedefAdi(talep.hedef)}</b> · {tl(Number(talep.tutarTl))}{talep.ayrinti.firma ? ` · ${talep.ayrinti.firma}` : ''}</p>
+        {ayniGunMetni(talep) && <p>{ayniGunMetni(talep)}</p>}
         {talep.gerekce && <p className="tc-fy-not">Gerekçe: {talep.gerekce}</p>}
         {eylem === 'uygula' && <p className="tc-fy-not">İşlem talepteki bilgilerle kaydedilir. Kayıt arada değiştiyse sunucu reddeder; o durumda yeni talep açın.</p>}
         {notlu && <CokSatir etiket={eylem === 'reddet' ? 'Red gerekçesi' : 'Not (isteğe bağlı)'} value={not} onChange={(o) => { notYaz(o.target.value); notHatasiYaz(null); hataYaz(null); }} hata={notHatasi ?? undefined} maxLength={300} />}

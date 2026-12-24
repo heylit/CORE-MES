@@ -4,6 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { yineDeKaydet } from '../../test-ortak.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Belge, OnayTalebi, Odeme } from '#paylasilan/sozlesme/finans.ts';
@@ -99,8 +100,8 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     assert.equal(c.durum, 400);
     assert.match(ileti(c), /ikinci kişinin onayını/);
     // 3971: ekran talebi bu ayrıntıyla açar.
-    assert.deepEqual((c.govde as { ayrinti?: unknown }).ayrinti, { onay: { tur: 'odeme', hedef: 'odeme:ekle' } });
-    assert.equal((await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 999.99))).durum, 400, 'eşik altı tutar için talep açılmaz');
+    assert.deepEqual((c.govde as { ayrinti?: unknown }).ayrinti, { onay: { tur: 'odeme', hedef: 'odeme:ekle', ayniGun: { onceTl: '999.99', toplamTl: '1999.99' } } });
+    assert.equal((await talepAc('odeme', 'odeme:ekle', odemeGovdesi(await firma(), h, 999.99))).durum, 400, 'eşik altı tutar için talep açılmaz');
     const t = tamam(await talepAc('odeme', 'odeme:ekle', odemeGovdesi(f, h, 1000))).talep;
     assert.deepEqual([t.durum, t.tutarTl, t.talepEdenAdi], ['bekliyor', '1000.00', 'Deneme muhasebe']);
     // N1: ikinci kişi kime, hangi hesaptan, hangi tarihte ve belge para biriminde ne kadar ödendiğini görür.
@@ -155,7 +156,7 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     tamam(await yaz(`/finans/belgeler/${kucuk.id}/iptal`, { surum: kucuk.surum, neden: 'Yanlış giriş' }));
     const c = await yaz(`/finans/belgeler/${b.id}/iptal`, { surum: b.surum, neden: 'Yanlış giriş' });
     assert.equal(c.durum, 400);
-    assert.match(ileti(c), /iptal için 5000.00 TL/);
+    assert.match(ileti(c), /iptal için 5\.000,00 TL/);
     const t = tamam(await talepAc('iptal', `belge:${b.id}:iptal`, { surum: b.surum, neden: 'Yanlış giriş' })).talep;
     assert.deepEqual([t.ayrinti.tarih, t.ayrinti.tutar, t.ayrinti.hesap], [TARIH, '6000.00 TRY', null]);
     assert.match(t.ayrinti.firma ?? '', /^Deneme Firma \d+$/);
@@ -181,7 +182,7 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     const govde = { tarih: TARIH, gercekBakiye: 1000800, neden: 'Sayım farkı' };
     const c = await yaz(`/finans/hesaplar/${h}/esitle`, govde);
     assert.equal(c.durum, 400);
-    assert.match(ileti(c), /bakiye eşitleme için 400.00 TL/);
+    assert.match(ileti(c), /bakiye eşitleme için 400,00 TL/);
     const t = tamam(await talepAc('esitleme', `hesap:${h}:esitle`, govde)).talep;
     assert.equal(t.tutarTl, '500.00');
     assert.match(t.ayrinti.hesap ?? '', /^Deneme Hesap \d+$/);
@@ -241,7 +242,7 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     assert.equal((await yaz('/finans/cekler/ekle', { ...cekGovdesi, onayId: tc.id })).durum, 400, 'onay bir kez kullanılır');
     tamam(await yaz(`/finans/cekler/${c.id}/odendi`, { surum: c.surum, hesapId: h, tarih: TARIH }));
     // Eşik altı çek onaysız düzenlenir; alınan çek düzenlemesi kapıya girmez.
-    tamam(await yaz('/finans/cekler/ekle', { ...cekGovdesi, tutar: 999 }));
+    tamam(await yaz('/finans/cekler/ekle', { ...cekGovdesi, firmaId: await firma(), tutar: 999 }));
     const alinan = tamam(await yaz<{ cek: { id: number; surum: number } }>('/finans/cekler/ekle', { yon: 'alinan', tur: 'cek', firmaId: f, duzenlemeTarihi: TARIH, vade: '2026-12-01', tutar: 4000 })).cek;
     const ciro = { surum: alinan.surum, firmaId: f, tarih: TARIH, dagitimlar: [] };
     assert.equal((await yaz(`/finans/cekler/${alinan.id}/ciro`, ciro)).durum, 400, 'ciro eşik üstünde onay ister');
@@ -260,10 +261,10 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     const td = tamam(await talepAc('odeme', `duzenli:${d.id}:odendi`, dGovde)).talep;
     tamam(await onayla(td));
     tamam(await yaz(`/finans/duzenli-odemeler/${d.id}/odendi`, { ...dGovde, onayId: td.id }));
-    const o = tamam(await yaz<{ odeme: Odeme }>('/finans/odemeler/ekle', { ...odemeGovdesi(f, h, 900) })).odeme;
+    const o = tamam(await yaz<{ odeme: Odeme }>('/finans/odemeler/ekle', odemeGovdesi(await firma(), h, 900))).odeme;
     const kucukIptal = await yaz(`/finans/odemeler/${o.id}/iptal`, { surum: o.surum, neden: 'Yanlış' });
     assert.equal(kucukIptal.durum, 200, 'iptal eşiğinin altı onaysız geçer');
-    const o2 = tamam(await yaz<{ odeme: Odeme }>('/finans/odemeler/ekle', { ...odemeGovdesi(f, h, 950) })).odeme;
+    const o2 = tamam(await yaz<{ odeme: Odeme }>('/finans/odemeler/ekle', odemeGovdesi(await firma(), h, 950))).odeme;
     assert.equal(o2.tutar, '950.00');
     tamam(await esikleriYaz('1000', '900', '400'));
     assert.equal((await yaz(`/finans/odemeler/${o2.id}/iptal`, { surum: o2.surum, neden: 'Yanlış' })).durum, 400, 'iptal eşiği 900: 950 onay ister');
@@ -274,13 +275,14 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     tamam(await yaz('/finans/kur-ciftleri/ekle', { paraBirimi: 'USD', tarih: TARIH, alis: 34.25, satis: 34.4 }, 'yonetici'));
     // Ödeme eşiği 1000 TL: 100 USD kur 0,01 ile 1 TL görünür, kayıtlı alış kuruyla 3425 TL'dir.
     const govde = { ...odemeGovdesi(f, h, 100), paraBirimi: 'USD', kur: 0.01 };
-    const c = await yaz('/finans/odemeler/ekle', govde);
+    assert.match(ileti(await yaz('/finans/odemeler/ekle', govde)), /kayıtlı alış kuru 34,25; fark yüzde 100/, 'sapan kur önce sorulur');
+    const c = await yineDeKaydet((g) => yaz('/finans/odemeler/ekle', g), govde);
     assert.equal(c.durum, 400, 'küçük kurla tek kişi geçemez');
     assert.match(ileti(c), /ikinci kişinin onayını/);
-    const t = tamam(await talepAc('odeme', 'odeme:ekle', govde)).talep;
+    const t = tamam(await yineDeKaydet((g) => talepAc('odeme', 'odeme:ekle', g), govde)).talep;
     assert.equal(t.tutarTl, '3425.00', 'talep tutarı kapının kullandığı tutardır');
     tamam(await onayla(t));
-    const o = tamam(await yaz<{ odeme: Odeme }>('/finans/odemeler/ekle', { ...govde, onayId: t.id })).odeme;
+    const o = tamam(await yineDeKaydet((g) => yaz<{ odeme: Odeme }>('/finans/odemeler/ekle', g), { ...govde, onayId: t.id })).odeme;
     assert.equal(o.kur, '0.010000', 'kaydın kuru değişmez; yalnız eşik kayıtlı kurla hesaplanır');
     // R1: ilk kayıtlı kurdan önceye tarih atılırsa eşik günden sonraki ilk alış kuruyla hesaplanır.
     const onceki = { ...govde, tarih: '2026-11-01' };
@@ -293,15 +295,16 @@ describe('finans ikinci kişi onayı (3673, gerçek PostgreSQL)', () => {
     assert.equal(tamam(await talepAc('odeme', 'odeme:ekle', kursuz)).talep.tutarTl, '1.00');
     // Kayıtlı kurdan büyük elle kur eşiği yükseltir: 20 USD kur 60 ile 1200 TL.
     assert.equal((await yaz('/finans/odemeler/ekle', { ...odemeGovdesi(f, h, 20), paraBirimi: 'USD', kur: 60 })).durum, 400);
-    tamam(await yaz('/finans/odemeler/ekle', { ...odemeGovdesi(f, h, 20), paraBirimi: 'USD', kur: 34.25 }));
+    assert.match(ileti(await yineDeKaydet((g) => yaz('/finans/odemeler/ekle', g), { ...odemeGovdesi(await firma(), h, 20), paraBirimi: 'USD', kur: 60 })), /ikinci kişinin onayını/);
+    tamam(await yaz('/finans/odemeler/ekle', { ...odemeGovdesi(await firma(), h, 20), paraBirimi: 'USD', kur: 34.25 }));
     // Verilen çek de aynı kapıdan geçer.
     const cek = { yon: 'verilen', tur: 'cek', firmaId: f, duzenlemeTarihi: TARIH, vade: '2026-12-01', paraBirimi: 'USD', kur: 0.01, tutar: 100 };
-    assert.equal((await yaz('/finans/cekler/ekle', cek)).durum, 400, 'küçük kurlu verilen çek onay ister');
+    assert.match(ileti(await yineDeKaydet((g) => yaz('/finans/cekler/ekle', g), cek)), /ikinci kişinin onayını/, 'küçük kurlu verilen çek onay ister');
     // Kapısız gelir ödemesi küçük kurla yazılır; iptali (eşik 900 TL) kayıtlı kurla onay ister.
-    const gelir = tamam(await yaz<{ odeme: Odeme }>('/finans/odemeler/ekle', { ...odemeGovdesi(f, h, 100), yon: 'gelir', paraBirimi: 'USD', kur: 0.01 })).odeme;
+    const gelir = tamam(await yineDeKaydet((g) => yaz<{ odeme: Odeme }>('/finans/odemeler/ekle', g), { ...odemeGovdesi(f, h, 100), yon: 'gelir', paraBirimi: 'USD', kur: 0.01 })).odeme;
     assert.equal((await yaz(`/finans/odemeler/${gelir.id}/iptal`, { surum: gelir.surum, neden: 'Yanlış' })).durum, 400, 'iptal kapısı da kayıtlı kurla');
     // Küçük kurla alınan çek ciroda kayıtlı kurla kapıya girer.
-    const alinan = tamam(await yaz<{ cek: { id: number; surum: number } }>('/finans/cekler/ekle', { ...cek, yon: 'alinan' })).cek;
+    const alinan = tamam(await yineDeKaydet((g) => yaz<{ cek: { id: number; surum: number } }>('/finans/cekler/ekle', g), { ...cek, yon: 'alinan' })).cek;
     assert.equal((await yaz(`/finans/cekler/${alinan.id}/ciro`, { surum: alinan.surum, firmaId: f, tarih: TARIH, dagitimlar: [] })).durum, 400, 'ciro kayıtlı kurla onay ister');
   });
   test('ON-12 (3955): dövizli hesapta virman iptali ve bakiye eşitlemesi eşikle TL karşılığıyla karşılaştırılır', async () => {

@@ -9,6 +9,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '../paylasilan/istek-kimligi.ts';
 import type { Belge, FinansOzetiCevabi } from '../paylasilan/sozlesme/finans.ts';
 import { rolAl, rolAta, yoneticiOlustur } from './moduller/kisiler/disari.ts';
 import { uygulamaSecenekleri } from './uygulama-secenekleri.ts';
+import { yineDeKaydet } from './test-ortak.ts';
 
 // Uçtan uca finans akışları (4230): D1 satış faturası > tahsilat > belge kapanır, alacak ve gecikmiş tahsilat sıfıra iner; D2 kısmi
 // tahsilat belgeyi açık bırakır, kalan vadesiyle gecikmişte görünür, vadesi gelmemiş belge gecikmişe girmez; kalanı aşan dağıtım reddedilir.
@@ -65,7 +66,7 @@ describe('akış D (4230): fatura, tahsilat ve vade uçtan uca, gerçek PostgreS
 
   let firma = 0;
   let hesap = 0;
-  const fatura = async (tutar: number, vade: string): Promise<Belge> => tamam(await yaz<{ belge: Belge }>('muhasebe', '/finans/belgeler/ekle', {
+  const fatura = async (tutar: number, vade: string): Promise<Belge> => tamam(await yineDeKaydet((g) => yaz<{ belge: Belge }>('muhasebe', '/finans/belgeler/ekle', g), {
     yon: 'gelir', kategori: 'urun_satisi', firmaId: firma, belgeTarihi: BELGE_TARIHI, vade, tutar, kdvOrani: 20,
   })).belge;
   const tahsilat = (belgeId: number, tutar: number, belgeTutari = tutar) => yaz<unknown>('muhasebe', '/finans/odemeler/ekle', {

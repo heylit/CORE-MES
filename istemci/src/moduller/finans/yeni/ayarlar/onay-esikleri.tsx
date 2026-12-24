@@ -13,7 +13,7 @@ import { esikDenetimi, esikGovdesi, esikMetni, type EsikDegerleri } from './onay
 // (yönetici); Ayarlar'ı açan herkes eşikleri okur. Asıl denetim uçtadır.
 export const ONAY_AYARI_ANAHTARI = ['finans', 'onay-ayari'] as const;
 type OnayAyari = z.output<typeof onayAyariCevabi>['ayar'];
-const onayAyariOku = () => api.get<{ ayar: OnayAyari }>('/finans/onay-ayari');
+export const onayAyariOku = () => api.get<{ ayar: OnayAyari }>('/finans/onay-ayari');
 
 export function OnayEsikleriSekmesi() {
   const q = useQuery({ queryKey: ONAY_AYARI_ANAHTARI, queryFn: onayAyariOku });
