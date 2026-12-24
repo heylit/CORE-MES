@@ -8,6 +8,9 @@ test('TK-K1: yetkisi olmayan kaynak hiç görünmez; emir kaynakları emir liste
   assert.deepEqual(gorulenKaynaklar(['kalibrasyon.oku', 'plan.oku', 'sevkiyat.oku']), {
     okunan: ['sevk', 'kalibrasyon', 'izin', 'planli-durus', 'toplanti'], bekleyen: [],
   });
+  for (const islem of ['sayfa.projeler', 'projeler.oku']) {
+    assert.deepEqual(gorulenKaynaklar([islem]).okunan, ['izin', 'planli-durus', 'toplanti', 'proje-bitis', 'kilometre-tasi'], `TAK-1: ${islem}`);
+  }
   assert.deepEqual(gorulenKaynaklar(['sayfa.uretim-emirleri', 'siparisler.oku', 'denetim-hazirlik.oku', 'finans.oku', 'satin-alma.oku']), {
     okunan: ['siparis', 'emir-plan', 'emir-bitis', 'satin-alma', 'denetim', 'izin', 'vergi', 'planli-durus', 'toplanti'], bekleyen: [],
   });
