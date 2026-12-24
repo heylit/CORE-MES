@@ -8,7 +8,7 @@ import {
   adimKararSayaclari, adimdakiLotSayimlari, aralikAdetleri, bolunmeAileleri, elleKanalindaMi, emirDugumleri, emirDurumlari, emirMalzemeIhtiyaci, emirlerinFiresizIhtiyaci, emirNolari, emirlerinIsEmriIdleri, emriStoktanOnceKilitle, emrinBirlesmisKollari, isEmriOzeti, uretimEmriOzeti, UST_KAYIT_ISLEM,
 } from '../../uretim-emirleri/disari.ts';
 import { birimPaylari, emreVerilenler, ellePayiKullanildi, ellePaylariBol, payToplami, siraylaAl, type EllePayi } from '../elle-payi-kurallar.ts';
-import { adetMiktari, binde, bindenMetin, dalYolu, havuzAkisi, havuzGeriPayi, havuzPayi, ihtiyacToplami } from '../kurallar.ts';
+import { adetMiktari, binde, bindenMetin, birikimliMiktar, dalYolu, type GelenOrani, gelenOrani, havuzAkisi, havuzGeriPayi, havuzPayi, ihtiyacToplami } from '../kurallar.ts';
 import type { ElleVerilen, ReceteGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { type AdimBilgisi, acikRezerveler, adimBilgileri, adimCiktisi, adimStatusu, ayrilaniDevret, cikislariGeriAl, statuTasi, tasinanStatusu } from './uretim.ts';
@@ -22,7 +22,8 @@ import { lotaDevret } from './uretim-lotu.ts';
 // 5010: bölünen işin zinciri üst emirde başlar; ilk adımı üstün son geçtiği adımın hâlinden çeker (miras). Elle verilen üst emirdedir ve iki
 // yoldan geçer: hammaddenin payı bölmede (planlama da görsün), işlenmiş parçanınki sayımda, bölünen işe ayrılan yetmediği kadar. Böylece
 // kullanılmamış işlenmiş payı hep üstte durur; iptalde, yeniden bölmede ve kardeşler arasında taşınacak bir şey kalmaz.
-interface HavuzAdimi { opNo: number; zincirde: boolean; kaynak: number | null; hedef: number | null | 'tuketim'; girdiler: ReceteGirdisi[] }
+// oran: dalda bir mamuldeki parça sayısı değişiyorsa adımın adedinden zincirin ilk adımının adedine.
+interface HavuzAdimi { opNo: number; zincirde: boolean; kaynak: number | null; hedef: number | null | 'tuketim'; girdiler: ReceteGirdisi[]; oran?: GelenOrani }
 export interface ElleZinciri {
   // ilkOpNo: hammaddenin girdiği adım (hatalı parça kolunda kalite ve rework adımından sonraki).
   uretimEmriId: number; malzemeId: number; tasinan: ReceteGirdisi; opNo: number; ilkOpNo: number | null; adimlar: HavuzAdimi[]; sayilan: Map<number, { saglam: bigint; hurda: bigint }>;
@@ -194,11 +195,13 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
       if (beslenen.has(hedef)) return null;
       beslenen.add(hedef);
     }
-    adimlar.push({ opNo: a.opNo, zincirde, kaynak, hedef, girdiler: a.girdiler });
+    adimlar.push({ opNo: a.opNo, zincirde, kaynak, hedef, girdiler: a.girdiler, ...(yol === null ? {} : { oran: gelenOrani(yol.adimlar[0]!, a) }) });
     if (hedef === 'tuketim') zincirde = false; else kaynak = hedef;
   }
   const ilkOpNo = adimlar.find((a) => kendi.find((b) => b.opNo === a.opNo)?.zincirDisi !== true)?.opNo ?? null;
   const cocuklar = (await bolunmeAileleri(db, birim, true)).filter((u) => u.ustId !== null && birim.includes(u.ustId) && !birim.includes(u.id) && !u.iptal);
+  // Bölünen işle paylaşım emrin adedinden hesaplanır; parça sayısı yolda değişiyorsa o adet parçanınki değildir.
+  if (yol !== null && (ustler.length > 0 || cocuklar.length > 0) && yol.adimlar.some((a) => (a.adetCarpani ?? 1) !== (yol.adimlar[0]!.adetCarpani ?? 1))) return null;
   const firePayi = kendiIhtiyaci === null ? 0n : ((await hamIhtiyaci(db, uretimEmriId)).get(malzemeId) ?? 0n) - kendiIhtiyaci;
   let ihtiyac = kendiIhtiyaci ?? 0n;
   // Üstün adımları hammaddeyi hâl değiştirmeden geçirdiyse bölünen işin kopyasında ihtiyaç yazmaz (üstünkündedir); adedinden bulunur.
@@ -209,6 +212,7 @@ export async function zinciriKur(db: Db, uretimEmriId: number, urunNo: number, g
     elle, ihtiyac: sifirdan(ihtiyac), fireli: sifirdan(ihtiyac + firePayi), gelen, giden, miras, dalOp: yol?.adimlar[0]!.opNo ?? null,
   };
 }
+const parcaMiktari = (z: ElleZinciri, a: HavuzAdimi, adet: bigint): bigint => birikimliMiktar(adet, 0n, z.tasinan.miktar, z.tasinan.bolen, a.oran);
 // Havuzdan çeken sayımların toplam payı (bu sayım dahil; sayım satırı olaydan önce yazılır). Zincirdeki adım sağlamıyla (kaynağı hedefinden
 // ayrıysa) ve hurdasıyla kaynağından çeker; statüsüz havuzdan ayrıca adımların taşınan dışındaki aynı malzemeli girdileri sağlamla çeker.
 export function havuzSayilani(z: ElleZinciri, havuz: number | null): bigint {
@@ -225,8 +229,8 @@ export function havuzSayilani(z: ElleZinciri, havuz: number | null): bigint {
       }
     }
     if (!a.zincirde || a.kaynak !== havuz) continue;
-    if (a.hedef !== a.kaynak) t += adetMiktari(s.saglam, z.tasinan.miktar, z.tasinan.bolen);
-    t += adetMiktari(s.hurda, z.tasinan.miktar);
+    if (a.hedef !== a.kaynak) t += parcaMiktari(z, a, s.saglam);
+    t += parcaMiktari(z, a, s.hurda);
   }
   return t;
 }
@@ -251,7 +255,7 @@ export async function havuzDurumu(db: Db, z: ElleZinciri, havuz: number | null, 
   // 4275 D2c: elle giriş önceki adım sayılmadan gelebilir; besleyenin henüz geçirmediği elle verilen de bu havuzdan geçmiş sayılır
   // (üst sınır elle verilen). Sayılmasaydı ara adımın elle eksisi geç gelen sayımın mahsup ettiği kadar kalıcı kalırdı.
   const gecen = !yalnizSayilan && elleKanalindaMi(db) ? (z.miras === null || z.miras.havuz === null ? z.elle : mirasElle(z, z.miras.havuz)) - verilen
-    : adetMiktari(z.sayilan.get(besleyen!.opNo)?.saglam ?? 0n, z.tasinan.miktar, z.tasinan.bolen) - giren - verilen;
+    : parcaMiktari(z, besleyen!, z.sayilan.get(besleyen!.opNo)?.saglam ?? 0n) - giren - verilen;
   // Havuza girenin bir kısmı bölünen işe ayrıldıysa emir onu kullanmaz: kota kendisine kalandır.
   const kota = z.cocuklu ? enAzi(giren, cekilen + await ayrilan([z.uretimEmriId])) : giren;
   return { kota, cekilen, sayilan, giren, gecen: sifirdan(gecen) };

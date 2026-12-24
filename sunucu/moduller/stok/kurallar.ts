@@ -1739,7 +1739,7 @@ export function parcaMirasi(zincir: readonly ZincirAdimi[], opNo: number, ciktil
   return k?.tur === 'oncul' && parcaMirasi(zincir, k.opNo, ciktili) !== undefined ? { tur: 'zincir', opNo } : undefined;
 }
 // Adımın taşıdığı parçanın dal başından birleşmeye (yoksa son adıma) kadar geçtiği adımlar; birleşme parçayı tüketir ve yolun sonudur. Parça
-// yolda başka dala da gidiyorsa ya da bir mamuldeki parça sayısı değişiyorsa yol yoktur.
+// yolda başka dala da gidiyorsa yol yoktur. Bir mamuldeki parça sayısı yolda değişebilir: adımın adedi gelenOrani ile ilk adımınkine çevrilir.
 export function dalYolu<T extends ZincirAdimi>(zincir: readonly T[], opNo: number): { adimlar: T[]; girdi: ReceteGirdisi; birlesir: boolean } | null {
   const bul = (op: number): T | undefined => zincir.find((a) => a.opNo === op);
   const yol: T[] = [];
@@ -1761,7 +1761,7 @@ export function dalYolu<T extends ZincirAdimi>(zincir: readonly T[], opNo: numbe
     yol.push(sonrakiler[0]!);
     birlesir = k.tur === 'birlesme';
   }
-  return yol.some((a) => (a.adetCarpani ?? 1) !== (yol[0]!.adetCarpani ?? 1)) ? null : { adimlar: yol, girdi, birlesir };
+  return { adimlar: yol, girdi, birlesir };
 }
 // Üst emrin parçasından ilerletilen hâlde kabul edilen eksik: öncül adımın bırakması gerekenle bıraktığı arasındaki, bu adımda henüz
 // eksik sayılmamış fark.
