@@ -1,14 +1,16 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { PfmeaCevabi, PfmeaSatiri, ProsesParcaCevabi } from '#paylasilan/sozlesme/proses.ts';
 import { Menu, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
+import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { sinifTonu } from './kontrol-plani.ts';
 import { pfmeaYaz } from './PfmeaFormu.tsx';
 import {
-  AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, MATRIS_GRUPLARI, PUAN_ALANLARI, UYARI_METNI, grupDegistir, hucreYaz, listeKur, pfmeaSuz, pfmeaUyarilari,
+  aksiyonGecikti, AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, MATRIS_GRUPLARI, PUAN_ALANLARI, UYARI_METNI, grupDegistir, hucreYaz, listeKur, pfmeaSuz, pfmeaUyarilari,
   rotaAdimlari, sayac, type HucreAlani, type MatrisGrubu, type PfmeaSuzgeci, type RotaAdimi,
 } from './pfmea.ts';
 
@@ -187,16 +189,20 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
     );
   };
   const metin = (x: string | null) => x ?? <span className="tc-proses-pf-bos">Yazılmadı</span>;
+  const bugun = tesisGunu(Date.now());
   const aksiyonIcerigi = (s: PfmeaSatiri) => (s.aksiyonlar.length === 0
     ? <span className="tc-proses-pf-bos">{s.gerekce === null ? 'Aksiyon yok' : `Aksiyonsuz: ${s.gerekce}`}</span>
     : (
       <ul className="tc-proses-pf-aks">
-        {s.aksiyonlar.map((a, i) => (
-          <li key={i} data-durum={a.durum}>
-            <Simge ad={a.durum === 'tamam' ? 'check' : a.durum === 'iptal' ? 'x' : 'clock'} />
-            <span>{a.metin}<small className="tc-proses-pf-ikincil">{[a.sorumlu, `${AKSIYON_DURUMU[a.durum].metin}${a.sonGun === null ? '' : ` · ${a.sonGun}`}`].filter(Boolean).join(' · ')}</small></span>
-          </li>
-        ))}
+        {s.aksiyonlar.map((a, i) => {
+          const gecikti = aksiyonGecikti(a, bugun);
+          return (
+            <li key={i} data-durum={a.durum} data-gecikti={gecikti || undefined}>
+              <Simge ad={a.durum === 'tamam' ? 'check' : a.durum === 'iptal' ? 'x' : gecikti ? 'alert' : 'clock'} />
+              <span>{a.metin}<small className="tc-proses-pf-ikincil">{[a.sorumlu, gecikti ? 'Gecikti' : AKSIYON_DURUMU[a.durum].metin, a.sonGun === null ? null : tarihMetni(a.sonGun)].filter(Boolean).join(' · ')}</small></span>
+            </li>
+          );
+        })}
       </ul>
     ));
   const hataIcerigi = (s: PfmeaSatiri) => {

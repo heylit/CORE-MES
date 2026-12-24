@@ -7,12 +7,12 @@ import type {
   HurdaNedeni, HurdaNedeniGuncelleGovdesi, HurdaNedeniOlusturGovdesi, HurdaNedenleriCevabi,
 } from '#paylasilan/sozlesme/durus-nedenleri.ts';
 import {
-  DURUS_ONEKI, HURDA_ONEKI, cagriyiDuzenle, kodOner, sabitKodEngeli, topluDurusuDuzenle, topluHatayiDuzenle,
+  DURUS_ONEKI, HURDA_ONEKI, adDenetlenirMi, ayniAdEngeli, cagriyiDuzenle, kodOner, sabitKodEngeli, topluDurusuDuzenle, topluHatayiDuzenle, yeniSira,
 } from './kurallar.ts';
-import type { TopluDurusGirdisi, TopluHataGirdisi } from './kurallar.ts';
+import type { AdliNeden, TasimaYonu, TopluDurusGirdisi, TopluHataGirdisi } from './kurallar.ts';
 import {
-  durusKodlariniOku, durusKoduylaKimlikOku, durusNedeniEkle, durusNedeniTopluEkle, durusTablosunuKilitle, durusNedeniVarMi, durusNedeniniGuncelle, durusNedeniniOku, durusNedenleriniOku,
-  hurdaKodlariniOku, hurdaKoduylaKimlikOku, hurdaNedeniEkle, hurdaNedeniTopluEkle, hurdaTablosunuKilitle, hurdaNedeniVarMi, hurdaNedeniniGuncelle, hurdaNedeniniOku, hurdaNedenleriniOku,
+  durusKodlariniOku, durusKoduylaKimlikOku, durusNedeniEkle, durusNedeniTopluEkle, durusTablosunuKilitle, durusNedeniVarMi, durusNedeniniGuncelle, durusNedeniniOku, durusNedenleriniOku, durusSirasiniYaz,
+  hurdaKodlariniOku, hurdaKoduylaKimlikOku, hurdaNedeniEkle, hurdaNedeniTopluEkle, hurdaTablosunuKilitle, hurdaNedeniVarMi, hurdaNedeniniGuncelle, hurdaNedeniniOku, hurdaNedenleriniOku, hurdaSirasiniYaz,
 } from './sorgular.ts';
 
 const KOD_CAKISMASI = 'Bu kod başka bir nedende kullanılıyor.';
@@ -35,6 +35,14 @@ async function kodCakismasiniCevir<T>(is: () => Promise<T>): Promise<T> {
 function varOlan<T>(kayit: T | null): T {
   if (kayit === null) throw bulunamadi(NEDEN_YOK);
   return kayit;
+}
+
+// Tablo kilidi altında çağrılır: iki kişi aynı anda aynı adı açarsa ikincisi birincinin kaydını görür.
+function adiDenetle(yeni: { id: number | null; ad: string; aktif: boolean }, nedenler: readonly AdliNeden[]): void {
+  const eski = nedenler.find((n) => n.id === yeni.id);
+  if (eski !== undefined && !adDenetlenirMi(eski, yeni)) return;
+  const engel = ayniAdEngeli(yeni, nedenler);
+  if (engel !== null) throw cakisma(engel);
 }
 
 export function durusNedenleriniListele(db: Db, { yalnizAktif }: { yalnizAktif: boolean }): Promise<DurusNedeni[]> {
@@ -67,10 +75,23 @@ function durusYazimi(govde: DurusNedeniOlusturGovdesi) {
 }
 
 export async function durusNedeniOlustur(db: Db, govde: DurusNedeniOlusturGovdesi): Promise<DurusNedeni> {
-  return varOlan(await kodCakismasiniCevir(() => durusNedeniEkle(db, durusYazimi(govde))));
+  const yazim = durusYazimi(govde);
+  await durusTablosunuKilitle(db);
+  adiDenetle({ id: null, ad: yazim.ad, aktif: true }, await durusNedenleriniOku(db, true));
+  return varOlan(await kodCakismasiniCevir(() => durusNedeniEkle(db, yazim)));
 }
 
-export function durusNedeniGuncelle(db: Db, id: number, govde: DurusNedeniGuncelleGovdesi): Promise<DurusNedeni> {
+export async function durusNedeniTasi(db: Db, id: number, yon: TasimaYonu): Promise<DurusNedenleriCevabi> {
+  await durusTablosunuKilitle(db);
+  varOlan(await durusNedeniniOku(db, id));
+  const sira = yeniSira(await durusNedenleriniOku(db, false), id, yon);
+  if (sira !== null) await durusSirasiniYaz(db, sira);
+  return durusNedenleriCevabi(db, false);
+}
+
+export async function durusNedeniGuncelle(db: Db, id: number, govde: DurusNedeniGuncelleGovdesi): Promise<DurusNedeni> {
+  await durusTablosunuKilitle(db);
+  adiDenetle({ id, ad: govde.ad, aktif: govde.aktif }, await durusNedenleriniOku(db, false));
   return kodCakismasiniCevir(() => surumluGuncelle({
     guncelle: () => durusNedeniniGuncelle(db, id, { ...durusYazimi(govde), aktif: govde.aktif, surum: govde.surum }),
     varMi: () => durusNedeniVarMi(db, id),
@@ -94,13 +115,25 @@ export async function hurdaNedenleriCevabi(db: Db, yalnizAktif: boolean): Promis
 }
 
 export async function hurdaNedeniOlustur(db: Db, govde: HurdaNedeniOlusturGovdesi): Promise<HurdaNedeni> {
+  await hurdaTablosunuKilitle(db);
+  adiDenetle({ id: null, ad: govde.ad, aktif: true }, await hurdaNedenleriniOku(db, true));
   return varOlan(await kodCakismasiniCevir(() => hurdaNedeniEkle(db, govde.kod, govde.ad)));
+}
+
+export async function hurdaNedeniTasi(db: Db, id: number, yon: TasimaYonu): Promise<HurdaNedenleriCevabi> {
+  await hurdaTablosunuKilitle(db);
+  varOlan(await hurdaNedeniniOku(db, id));
+  const sira = yeniSira(await hurdaNedenleriniOku(db, false), id, yon);
+  if (sira !== null) await hurdaSirasiniYaz(db, sira);
+  return hurdaNedenleriCevabi(db, false);
 }
 
 export async function hurdaNedeniGuncelle(db: Db, id: number, govde: HurdaNedeniGuncelleGovdesi): Promise<HurdaNedeni> {
   const eski = await hurdaNedeniniOku(db, id);
   const engel = eski === null ? null : sabitKodEngeli(eski.kod, govde.kod);
   if (engel !== null) throw cakisma(engel);
+  await hurdaTablosunuKilitle(db);
+  adiDenetle({ id, ad: govde.ad, aktif: govde.aktif }, await hurdaNedenleriniOku(db, false));
   return kodCakismasiniCevir(() => surumluGuncelle({
     guncelle: () => hurdaNedeniniGuncelle(db, id, govde),
     varMi: () => hurdaNedeniVarMi(db, id),

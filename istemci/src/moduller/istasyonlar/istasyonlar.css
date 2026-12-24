@@ -15,6 +15,8 @@
 .tc-ist-atama-bilgi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); min-width: 0; }
 .tc-ist-gizli { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tc-ist-mono { font-family: var(--font-mono); font-weight: 700; }
+/* Uzun kod komşu sütunun üstüne binmez, kendi sütununda alt satıra iner. */
+.tc-ist-tablo-satir .tc-ist-mono { overflow-wrap: anywhere; }
 .tc-ist-calc { font-variant-numeric: tabular-nums; color: var(--muted); }
 
 /* İş merkezi renkleri: kimliğe göre altı ton, her sekmede aynı. */
@@ -125,8 +127,6 @@
   /* Başlık ve satırlar ayrı ızgaradır; aynı genişlikte kalsınlar diye en az genişlik içerikten değil sütun toplamından gelir. */
   .tc-ist-g-st > .tc-ist-tablo-bas, .tc-ist-g-st > .tc-ist-satir-kap { min-inline-size: calc(var(--b-6) * 29); }
   .tc-ist-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tc-ist-g-st .tc-ist-tablo-satir > .tc-ist-h:nth-child(2) .tc-ist-mono { white-space: nowrap; }
-  .tc-ist-g-mk > .tc-ist-tablo-bas, .tc-ist-g-mk > .tc-ist-satir-kap { min-inline-size: calc(var(--b-6) * 32); }
 }
 @media (max-width: 767px) {
   .tc-ist-panel { padding: var(--b-3); }
@@ -206,3 +206,37 @@
 .tc-ist-kaynak-kutular { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); min-width: 0; }
 .tc-ist-kaynak-kutular legend { padding: 0 var(--b-1); font-weight: 700; }
 .tc-ist-kaynak-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-ist-acik-isler { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: 0; max-block-size: calc(var(--b-6) * 8); overflow-y: auto; list-style: none; }
+.tc-ist-acik-isler > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); padding: var(--b-2) 0; border-top: 1px solid var(--edge); }
+.tc-ist-acik-is-ad { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* Makine tablosu ekranın değil kendi yerinin genişliğine göre dizilir: menü ve ağaç açıkken bilgisayarda da daralır. Dokuz sütun sığmayınca
+   tür adın, not durumun altına iner; o da sığmayınca telefondaki gibi iki sütunlu kart olur. Durum hiçbir boyda kaymanın arkasında kalmaz. */
+.tc-ist-g-mk { container: tc-ist-mk / inline-size; }
+@container tc-ist-mk (max-width: 1023px) {
+  .tc-ist-g-mk > .tc-ist-tablo-bas, .tc-ist-g-mk .tc-ist-tablo-satir {
+    grid-template-columns: var(--b-5) var(--b-3) calc(var(--b-6) * 3) minmax(0, 1.2fr) minmax(0, 1.2fr) calc(var(--b-6) * 4.2) calc(var(--b-6) * 5);
+    row-gap: var(--b-1);
+  }
+  .tc-ist-g-mk > .tc-ist-tablo-bas > *, .tc-ist-g-mk .tc-ist-tablo-satir > * { grid-row: 1 / span 2; }
+  .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(4), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(4) { grid-area: 1 / 4; }
+  .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(5), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(5) { grid-area: 2 / 4; }
+  .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(6), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(6) { grid-column: 5; }
+  .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(7), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(7) { grid-area: 1 / 6; }
+  .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(8), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(8) { grid-area: 2 / 6; }
+  .tc-ist-g-mk > .tc-ist-tablo-bas > :nth-child(9), .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(9) { grid-column: 7; }
+}
+@container tc-ist-mk (max-width: 719px) {
+  .tc-ist-g-mk > .tc-ist-tablo-bas, .tc-ist-g-mk .tc-ist-tablo-satir > .tc-ist-led { display: none; }
+  .tc-ist-g-mk .tc-ist-tablo-satir { grid-template-columns: var(--b-5) minmax(0, 1fr) minmax(0, 1fr); row-gap: var(--b-2); }
+  .tc-ist-g-mk .tc-ist-tablo-satir > * { grid-row: auto; }
+  .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(1) { grid-area: 1 / 1; }
+  .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(3) { grid-area: 1 / 2; }
+  .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(4) { grid-area: 1 / 3; }
+  .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(5) { grid-area: 2 / 2; }
+  .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(6) { grid-area: 2 / 3; }
+  .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(7) { grid-area: 3 / 2; }
+  .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(8) { grid-area: 3 / 3; }
+  .tc-ist-g-mk .tc-ist-tablo-satir > :nth-child(9) { grid-area: 4 / 2 / auto / -1; justify-content: flex-start; }
+  .tc-ist-g-mk .tc-ist-tablo-satir .tc-ist-h-baslik { display: block; }
+}

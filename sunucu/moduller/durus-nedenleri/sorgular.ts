@@ -137,3 +137,14 @@ export async function hurdaNedeniTopluEkle(db: Db, kod: string, ad: string, akti
 export async function hurdaTablosunuKilitle(db: Db): Promise<void> {
   await db.sorgu('LOCK TABLE hurda_nedeni IN SHARE ROW EXCLUSIVE MODE');
 }
+
+// Kayıt sürümü artmaz: sıra düzenleme penceresinde yoktur, açık pencere eskimiş sayılmaz.
+export async function durusSirasiniYaz(db: Db, idler: readonly number[]): Promise<void> {
+  await db.sorgu(
+    `UPDATE durus_nedeni n SET sira = y.sira FROM unnest($1::int[]) WITH ORDINALITY AS y(id, sira) WHERE n.id = y.id AND n.sira <> y.sira`, [[...idler]]);
+}
+
+export async function hurdaSirasiniYaz(db: Db, idler: readonly number[]): Promise<void> {
+  await db.sorgu(
+    `UPDATE hurda_nedeni n SET sira = y.sira FROM unnest($1::int[]) WITH ORDINALITY AS y(id, sira) WHERE n.id = y.id AND n.sira <> y.sira`, [[...idler]]);
+}

@@ -35,11 +35,11 @@ describe('Reçete ve Rota adresle açılış: izinli', () => {
 
   it('?yeni=sartname ve ?yeni=talimat kendi sekmesinin yeni penceresini açar', async () => {
     sunucuKur(YAZAN, { yazmalar: KUTUPHANE });
-    rrAc('/proses/sartnameler?yeni=sartname');
+    rrAc('/proses/tanimlar/sartnameler?yeni=sartname');
     expect(await screen.findByRole('dialog', { name: 'Yeni şartname' })).toBeTruthy();
     cleanup();
     sunucuKur(YAZAN, { yazmalar: KUTUPHANE });
-    rrAc('/proses/sartnameler?yeni=talimat');
+    rrAc('/proses/tanimlar/sartnameler?yeni=talimat');
     expect(await screen.findByRole('dialog', { name: 'Yeni talimat şablonu' })).toBeTruthy();
   });
 });
@@ -53,7 +53,7 @@ describe('4099: Şartname ve talimatlar Proses adresinde', () => {
 
   it('rota okuma yetkisi olmayana sayfa yerine yetki iletisi çıkar', async () => {
     sunucuKur(SAYFASIZ);
-    rrAc('/proses/sartnameler');
+    rrAc('/proses/tanimlar/sartnameler');
     expect(await screen.findByText('Şartname ve talimatlar için yetkiniz yok.')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Şartname ve talimatlar', level: 2 })).toBeNull();
   });
@@ -67,7 +67,7 @@ describe('Reçete ve Rota adresle açılış: reddedilen', () => {
     expect(screen.queryByRole('searchbox', { name: 'Ürün ara' })).toBeNull();
     cleanup();
     sunucuKur(YONETICI, { yazmalar: KUTUPHANE });
-    rrAc('/proses/sartnameler?yeni=sartname');
+    rrAc('/proses/tanimlar/sartnameler?yeni=sartname');
     await screen.findByRole('heading', { name: 'Şartname ve talimatlar', level: 2 });
     expect(screen.queryByRole('dialog', { name: 'Yeni şartname' })).toBeNull();
   });
