@@ -47,6 +47,7 @@ export function hatalari(f: CevapFormu): Partial<Record<keyof CevapFormu, string
 
 // Kaydedilmemiş cevaplar sekme kapanana dek kişinin tarayıcısında durur: ara vermek, geri tuşu ve sayfa yenileme yazılanı silmez.
 export type Taslaklar = Record<number, CevapFormu>;
+export const taslaksiz = (t: Taslaklar, soruId: number): Taslaklar => Object.fromEntries(Object.entries(t).filter(([k]) => k !== String(soruId)));
 const taslakAnahtari = (kisiId: number, denetimId: number): string => `tmiv2:denetim-hazirlik:cevap:${String(kisiId)}:${String(denetimId)}`;
 export function taslaklariOku(kisiId: number, denetimId: number): Taslaklar {
   try {
