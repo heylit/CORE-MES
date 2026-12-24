@@ -388,6 +388,8 @@ export interface SiparisOnerisiEkrani {
   /** 3574-2a: öneri sipariş verme ya da verilmiş siparişin değişikliğidir; değişiklikte paylar ve başlıklar boş, `degisiklik` dolu. */
   tur?: "siparis-ver" | "siparis-degistir";
   degisiklik?: SiparisOnerisi["degisiklik"];
+  /** 4947: öneri onaylı yıl bütçesini aşıyorsa aşan birim ve kalem. */
+  butceAsimi?: string | null;
   onayliTutar: number | null; yeniTutar: number | null; yeniFirmalar: string[]; gerekce: string; onerenId: string; onerenAdi: string; zaman: number;
   /** Onaylanacak siparişin kendisi (yalnız okunur): pay ve firma başlıkları. */
   paylar: { itemId: string; quoteId: string; qty: number; price: number; exp: string; note: string }[];

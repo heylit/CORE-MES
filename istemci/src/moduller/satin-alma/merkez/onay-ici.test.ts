@@ -3,7 +3,8 @@ import type { Approval, PurchaseRequest, Quote, Supplier } from './tipler.ts';
 import { DEFAULT_SETTINGS } from './constants.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, bump } from './store.ts';
-import { viewApproval } from './roles.ts';
+import { setOnaylayabilir, viewApproval, viewApprovals } from './roles.ts';
+import { ONAY_BUTCESI } from './onay-butcesi.ts';
 
 // 4454: onay içi; solda talep ve sipariş ön tablosu, sağda kalem x tedarikçi karşılaştırması. Kişi ve firma adları uydurmadır.
 const teklif = (id: string, firma: string, fiyat: Record<string, number>): Quote => ({
@@ -47,7 +48,7 @@ function metin(e: Element | null | undefined): string {
 const kars = (k: HTMLElement, sec = 'tbody tr') => [...k.querySelectorAll(`table.sa-oi-kars ${sec}`)].map((tr) => [metin(tr.querySelector('th')), ...[...tr.querySelectorAll('td:not(.sa-oi-miktar)')].map(metin)]);
 const firmalar = (k: HTMLElement) => [...k.querySelectorAll('table.sa-oi-kars thead th.sa-oi-firma')].map(metin);
 
-beforeEach(() => { S.requests = {}; });
+beforeEach(() => { S.requests = {}; ONAY_BUTCESI.veri = null; });
 
 describe('4454: onay içi ön tablo ve karşılaştırma', () => {
   it('T7 ön tablo talep ve sipariş bilgisini başta gösterir; Not ve üç düğme ön tabloda', () => {
@@ -375,5 +376,41 @@ describe('5131, 5132: fark rozetleri, termin ve puan açılımı', () => {
   it('seçilen teklif değerlendirme dışındaysa rozet de rozet notu da yok', () => {
     const k = kur(talep({ quotes: [Q1, { ...Q1, id: 'q3', supplierId: 'f1' }, { ...Q2, compliant: false }], award: karar('q2') }));
     expect(k.querySelector('.sa-oi-fark, .sa-oi-fark-ayni, .sa-oi-fark-notu')).toBeNull();
+  });
+});
+
+describe('4947: bütçeyi aşan alım', () => {
+  const satir = { yil: 2030, birim: 'Bakım', birimYazili: true, kalem: 'Üretim maliyeti', durum: 'asiyor' as const, butce: '5000.00', kalan: '1000.00', buAlim: '5600.00', kursuz: 2 };
+  const ac = (asimiOnaylar: boolean, ek: Partial<typeof satir> & { durum?: 'sigiyor' } = {}) => { ONAY_BUTCESI.veri = { asimiOnaylar, talepler: [{ talepId: 'a', satirlar: [{ ...satir, ...ek }] }] }; return kur(talep()); };
+  const onaylar = (k: HTMLElement) => [...k.querySelectorAll<HTMLButtonElement>('[data-act="approve"]')].map((b) => b.disabled);
+
+  it('bütçe, kalan ve bu alım yazılır; aşımı onaylayamayana iki Onayla da kapalı ve nedeni bağlı, Reddet ve geri gönderme açık', () => {
+    const k = ac(false);
+    expect(bilgi(k)['Bütçe']).toMatch(/^Bakım, Üretim maliyeti \(2030\) Bütçe aşımı Bütçe .*5\.000,00.*kalan .*1\.000,00.*bu alım .*5\.600,00.* 2 alımın kuru bilinmiyor/);
+    expect(onaylar(k)).toEqual([true, true]);
+    expect(k.querySelector('#ap-butce-engeli')?.textContent).toBe('Bütçe aşımı: Genel Müdür onaylar.');
+    expect(k.querySelector('#ap-onayla')?.getAttribute('aria-describedby')).toBe('ap-butce-engeli');
+    expect([...k.querySelectorAll<HTMLButtonElement>('[data-act="reject"], [data-act="ret-penceresi"], [data-act="oneri-penceresi"]')].every((b) => !b.disabled)).toBe(true);
+    expect(viewApprovals()).toContain('Bütçe aşımı');
+  });
+  it('aşımı onaylayabilende ve sığan alımda Onayla açıktır; bütçe okunamadıysa sunucu karar verir', () => {
+    for (const k of [ac(true), ac(false, { durum: 'sigiyor' } as never)]) { expect(onaylar(k)).toEqual([false, false]); expect(k.querySelector('#ap-butce-engeli')).toBeNull(); }
+    ONAY_BUTCESI.veri = null;
+    const k = kur(talep());
+    expect(onaylar(k)).toEqual([false, false]);
+    expect(bilgi(k)['Bütçe']).toBeUndefined();
+  });
+  it('birimi seçilmemiş ve bütçesi girilmemiş alımın notu yazılır', () => {
+    const k = ac(false, { birim: 'Şirket geneli', birimYazili: false, butce: null, kalan: null, kursuz: 0 } as never);
+    expect(bilgi(k)['Bütçe']).toMatch(/Bütçe girilmemiş, bu alım .*Talebin birimi seçilmemiş/);
+  });
+  it('sipariş önerisi aşıyorsa neden ve kapalı Onayla; Reddet açık', () => {
+    ONAY_BUTCESI.veri = { asimiOnaylar: false, talepler: [] };
+    const oneri = { tur: 'siparis-ver' as const, onayliTutar: 100, yeniTutar: 120, yeniFirmalar: [], gerekce: 'Deneme', onerenId: '9', onerenAdi: 'Deneme Alıcı', zaman: 1, paylar: [], basliklar: [], butceAsimi: 'Bütçe aşımı: Bakım, Üretim maliyeti (2030).' };
+    setOnaylayabilir(true);
+    const k = kur(talep({ siparisOnerisi: oneri }));
+    expect(k.querySelector('#sp-butce-asimi')?.textContent).toContain('Bakım, Üretim maliyeti (2030)');
+    expect(k.querySelector<HTMLButtonElement>('[data-act="sp-oneri-onayla"]')?.disabled).toBe(true);
+    expect(k.querySelector<HTMLButtonElement>('[data-act="sp-oneri-reddet"]')?.disabled).toBe(false);
   });
 });

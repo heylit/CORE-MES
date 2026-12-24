@@ -1747,6 +1747,7 @@ ACTIONS["sp-siparis-ver"] = (el, r) => {
   void backend.siparisVer(r.id, siparisGovdesi(r, t)).then(sonuc => {
     (el as HTMLButtonElement).disabled = false;
     if (!sonuc) return;
+    if (sonuc === "gerekce") { toast("Bu sipariş bütçeyi aşıyor ve onaya gidecek; gerekçe yazın."); $("#sp-gerekce")?.focus(); return; }
     taslagiBirak(r.id);
     toast(sonuc === "onayda" ? "Sipariş onaya gönderildi" : "Sipariş verildi");
   });
