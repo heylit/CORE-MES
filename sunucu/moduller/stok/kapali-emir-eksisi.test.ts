@@ -224,6 +224,36 @@ describe('stok: kapanmış işin eksisini kapatacak kendi parçası (gerçek Pos
     await alindi(await gecti(yolla(a.id, 1, l1, { istasyonId: ist.id })), 1);
     assert.equal(await bakiye(yer.freze.konum, null), 0);
   });
+  // İşin kendi lotu ve kendi kartı eski kuralın dışındadır: bitmiş iş adına da alınır, sınır göndermedekiyle aynıdır.
+  for (const yol of ['kendi lotu, emir yazılı', 'kendi lotu, emir boş', 'kendi kartı'] as const) {
+    test(`K10: bitmiş iş ${yol} okutulunca eksisi kadar alınır, öteki işin parçası çıkmaz`, async () => {
+      const { a, b, ist, l1, l2 } = await kapaliVeAcik({ a: 2, sayilan: 1, ayriLot: true });
+      let kart = 0;
+      if (yol === 'kendi kartı') {
+        await durumYaz(a.id, 'basladi');
+        kart = (await olur(istek<{ refakat: { id: number } }>('yonetici', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: a.id, partiId: l1, malzemeId: yer.hm, adet: 2 }))).refakat.id;
+        await durumYaz(a.id, 'bitti');
+      } else {
+        await o().sahip.tx(async (db: Db) => {
+          await db.sorgu('ALTER TABLE stok_parti DISABLE TRIGGER USER');
+          await db.sorgu('UPDATE stok_parti SET uretim_emri_id = $2 WHERE id = $1', [l1, a.id]);
+          await db.sorgu('ALTER TABLE stok_parti ENABLE TRIGGER USER');
+        });
+      }
+      // B'nin ayrılanı A'nın artan parçasını da tutar.
+      await rezerve(b.id, 4);
+      const [lot, yerKodu] = [(await o().vt.tek<{ n: string }>('SELECT lot_no AS n FROM stok_parti WHERE id = $1', [l1]))!.n, (await o().vt.tek<{ k: string }>('SELECT kod AS k FROM stok_konum WHERE id = $1', [ist.konum]))!.k];
+      const ortak = { partiId: l1, statuId: statu.get(10), istasyonId: yer.freze.id };
+      const al = (miktar: string) => (yol === 'kendi kartı'
+        ? istek<{ mesaj?: string }>('yonetici', 'POST', `/stok/refakat-partileri/${String(kart)}/serbest-al`, { ...ortak, konumId: ist.konum, miktar, kaynakKimligi: randomUUID() })
+        : istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/teslim-kutusu/okutarak-al', { ...ortak, kod: `LOT:${lot}`, yerKodu, miktar, uretimEmriId: yol === 'kendi lotu, emir boş' ? null : a.id, kaynakKimligi: randomUUID() }));
+      await ret(al('2'), 1);
+      await olur(al('1'));
+      assert.deepEqual([await bakiye(yer.freze.konum, null), await bakiye(ist.konum, l2), await ayrilan(b.id)], [0, 3, 4]);
+      assert.equal((await al('1')).durum, 400);
+      await denge();
+    });
+  }
   test('K13, K14: başka işe ayrılan yokken ve sınır yetince ek okuma yapılmaz', async () => {
     const { a, b, ist, l1 } = await kapaliVeAcik();
     const olc = async (miktar: bigint, yer2: boolean): Promise<number> => {
