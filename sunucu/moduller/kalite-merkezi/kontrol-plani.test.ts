@@ -46,14 +46,18 @@ describe('Tepki planı kuralı (saf)', () => {
   });
 
   test('KM-S50 (3970 a) proses karakteristiği rotadaki operasyona yazılır; aynı operasyonda aynı ad ve aynı zincir bir kez', () => {
-    const rota = new Set([10, 20]);
-    const s = (opNo: number, karakteristik: string, zincirNo: number | null = null) => ({ opNo, karakteristik, zincirNo });
-    assert.equal(prosesKarakteristigiReddi([], rota), null);
-    assert.equal(prosesKarakteristigiReddi([s(10, 'Takım ömrü', 1), s(20, 'Takım ömrü', 2), s(10, 'Soğutma', null), s(10, 'Basınç', null)], rota), null);
-    assert.equal(prosesKarakteristigiReddi([s(30, 'Takım ömrü')], rota), 'prosesOpRotadaYok');
-    assert.equal(prosesKarakteristigiReddi([s(10, 'Takım ömrü'), s(10, '  TAKIM   ömrü ')], rota), 'prosesTekrar');
-    assert.equal(prosesKarakteristigiReddi([s(10, 'İç çap'), s(10, 'iç çap')], rota), 'prosesTekrar', 'Türkçe büyük İ');
-    assert.equal(prosesKarakteristigiReddi([s(10, 'Takım ömrü', 3), s(20, 'Basınç', 3)], rota), 'prosesZincirTekrar');
+    const rota = new Set([101, 102]);
+    const s = (operasyonId: number | null, karakteristik: string, zincirNo: number | null = null) => ({ operasyonId, kayitliOpNo: 10, karakteristik, zincirNo });
+    assert.equal(prosesKarakteristigiReddi([], rota, []), null);
+    assert.equal(prosesKarakteristigiReddi([s(101, 'Takım ömrü', 1), s(102, 'Takım ömrü', 2), s(101, 'Soğutma', null), s(101, 'Basınç', null)], rota, []), null);
+    assert.equal(prosesKarakteristigiReddi([s(103, 'Takım ömrü')], rota, []), 'prosesOpRotadaYok');
+    assert.equal(prosesKarakteristigiReddi([s(101, 'Takım ömrü'), s(101, '  TAKIM   ömrü ')], rota, []), 'prosesTekrar');
+    assert.equal(prosesKarakteristigiReddi([s(101, 'İç çap'), s(101, 'iç çap')], rota, []), 'prosesTekrar', 'Türkçe büyük İ');
+    assert.equal(prosesKarakteristigiReddi([s(101, 'Takım ömrü', 3), s(102, 'Basınç', 3)], rota, []), 'prosesZincirTekrar');
+    // 4999: operasyonu belirsiz ya da rotadan kalkmış satır yalnız kayıtlıysa korunur; yenisi yazılamaz.
+    assert.equal(prosesKarakteristigiReddi([s(null, 'Takım ömrü'), s(103, 'Basınç'), s(101, 'Takım ömrü')], rota, [s(null, 'Takım ömrü'), s(103, 'Basınç')]), null);
+    assert.equal(prosesKarakteristigiReddi([s(null, 'Takım ömrü')], rota, [s(101, 'Takım ömrü')]), 'prosesOpRotadaYok');
+    assert.equal(prosesKarakteristigiReddi([{ ...s(null, 'Takım ömrü'), kayitliOpNo: 20 }], rota, [s(null, 'Takım ömrü')]), 'prosesOpRotadaYok', 'başka numaranın belirsiz satırı');
   });
 });
 
@@ -72,8 +76,13 @@ describe('Kontrol planı yayın içeriği (saf, 3998-4)', () => {
       kontrolPlaniIcerigi({ ...r, kontrolAsamasi: 'on_seri' }, [{ opNo: 10, kurallar: [{ kimlik: 'a' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]),
       kontrolPlaniIcerigi({ ...r, balonlar: [b(2, { ust: '10.2' }), b(1, { tepkiPlani: 'ORN- durdur' })] }, [{ opNo: 10, kurallar: [{ kimlik: 'a' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]),
       kontrolPlaniIcerigi(r, [{ opNo: 10, kurallar: [{ kimlik: 'b' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]),
-      kontrolPlaniIcerigi({ ...r, prosesKarakteristikleri: [{ opNo: 10 }] }, [{ opNo: 10, kurallar: [{ kimlik: 'a' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]),
+      kontrolPlaniIcerigi({ ...r, prosesKarakteristikleri: [{ opNo: 10, operasyonId: 1, kayitliOpNo: 10 }] }, [{ opNo: 10, kurallar: [{ kimlik: 'a' }] }], [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]),
     ]) assert.notEqual(icerikMetni(degisen), icerikMetni(ic));
+    // 4999: bağlı satırın içeriği eski yayınlarla aynı biçimdedir (kimlik ve kayıtlı numara içerik değildir); belirsiz satır görünür biçimde ayrılır.
+    const satir = { karakteristik: 'ORN- takım ömrü', zincirNo: null };
+    const prosesIcerigi = (x: { opNo: number | null; operasyonId: number | null; kayitliOpNo: number }) => kontrolPlaniIcerigi({ ...r, prosesKarakteristikleri: [{ ...satir, ...x }] }, [], []).proses;
+    assert.deepEqual(prosesIcerigi({ opNo: 20, operasyonId: 1, kayitliOpNo: 10 }), [{ opNo: 20, ...satir }]);
+    assert.notDeepEqual(prosesIcerigi({ opNo: null, operasyonId: null, kayitliOpNo: 20 }), [{ opNo: 20, ...satir }]);
     // Plan tablosunda görünen her balon alanı, grup, resim adı ve revizyonu, rota operasyonunun adı içeriktir.
     const ic2 = (rr: KontrolPlaniKaynagi, ops = [{ operasyonId: 1, opNo: 10, ad: 'ORN- torna' }]) => icerikMetni(kontrolPlaniIcerigi(rr, [{ opNo: 10, kurallar: [{ kimlik: 'a' }] }], ops));
     const alanlar: [string, unknown][] = [['nominal', 'Ø9'], ['tolerans', '±0.1'], ['alt', '9.8'], ['alet', 'ORN- mikrometre'], ['siklik', 'ORN- 5 parçada 1'],
@@ -230,14 +239,21 @@ describe('Kontrol planı tablosu (gerçek PostgreSQL, gerçek giriş)', () => {
     await assert.rejects(o().sahip.sorgu("UPDATE kalite_merkezi_resim SET kontrol_asamasi = 'canli' WHERE id = $1", [r0.id]));
   });
 
-  const PROSES = [
-    { opNo: 10, karakteristik: 'ORN- takım ömrü', spesifikasyon: 'En çok 400 parça', olcum: 'Sayaç', numune: '1', siklik: 'Her takım değişimi', tepki: TEPKI, zincirNo: 4 },
-    { opNo: 20, karakteristik: 'ORN- soğutma basıncı', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: null },
+  // Örnek rotanın kimlikleri kurulumda bilinir; okunan satır bugünkü numarayı da taşır, yazılan gövde taşımaz.
+  let op10 = 0, op20 = 0;
+  const prosesler = () => [
+    { operasyonId: op10, kayitliOpNo: 10, opNo: 10, karakteristik: 'ORN- takım ömrü', spesifikasyon: 'En çok 400 parça', olcum: 'Sayaç', numune: '1', siklik: 'Her takım değişimi', tepki: TEPKI, zincirNo: 4 },
+    { operasyonId: op20, kayitliOpNo: 20, opNo: 20, karakteristik: 'ORN- soğutma basıncı', spesifikasyon: null, olcum: null, numune: null, siklik: null, tepki: null, zincirNo: null },
   ];
-  const opNolari = async (): Promise<number[]> => (await o().vt.tx((db) => yururlukteOperasyonlar(db, [flans]))).map((x) => x.opNo);
+  const prosesleriKur = async () => {
+    const rota = await o().vt.tx((db) => yururlukteOperasyonlar(db, [flans]));
+    const kimlik = (opNo: number): number => { const x = rota.find((y) => y.opNo === opNo); assert.ok(x, `örnek rota OP ${String(opNo)} taşır`); return x.operasyonId; };
+    op10 = kimlik(10); op20 = kimlik(20);
+    return prosesler();
+  };
 
   test('KM-S51 (3970 a) proses karakteristikleri tabloyla bütün yazılır, sırayla okunur; verilmezse dokunulmaz; boş liste temizler; yazar 403', async () => {
-    assert.ok((await opNolari()).includes(10) && (await opNolari()).includes(20), 'örnek rota OP 10 ve 20 taşır');
+    const PROSES = await prosesleriKur();
     const r0 = await resimAc('Proses karakteristigi resmi');
     assert.deepEqual(r0.prosesKarakteristikleri, []);
     const govde = { surum: 1, planSurum: r0.surum, asama: 'seri', tepkiler: [], prosesKarakteristikleri: PROSES };
@@ -260,11 +276,13 @@ describe('Kontrol planı tablosu (gerçek PostgreSQL, gerçek giriş)', () => {
   });
 
   test('KM-S52 (3970 a) rotada olmayan operasyon, tekrar ad ve tekrar zincir 400; geçersiz gövde 400; eski sürüm 409; red tabloyu değiştirmez; kısıtlar', async () => {
+    const PROSES = await prosesleriKur();
     const r0 = await resimAc('Proses ret resmi');
     assert.equal((await yaz(kalite, yol(r0.id), { surum: 1, planSurum: r0.surum, asama: null, tepkiler: [], prosesKarakteristikleri: [PROSES[0]] })).statusCode, 200);
-    const yokOp = Math.max(...(await opNolari())) + 10;
+    const baskaParcanin = (await o().sahip.tek<{ id: number }>('SELECT min(id) AS id FROM rota_op_numarasi WHERE malzeme_id <> $1', [flans]))!.id;
     const gecersiz = [
-      { satirlar: [{ ...PROSES[1], opNo: yokOp }], ileti: STUDYO_ILETILER.prosesOpRotadaYok },
+      { satirlar: [{ ...PROSES[1], operasyonId: baskaParcanin }], ileti: STUDYO_ILETILER.prosesOpRotadaYok },
+      { satirlar: [{ ...PROSES[1], operasyonId: null }], ileti: STUDYO_ILETILER.prosesOpRotadaYok },
       { satirlar: [PROSES[0], { ...PROSES[0], zincirNo: null, karakteristik: 'orn- TAKIM ömrü' }], ileti: STUDYO_ILETILER.prosesTekrar },
       { satirlar: [PROSES[0], { ...PROSES[1], zincirNo: 4 }], ileti: STUDYO_ILETILER.prosesZincirTekrar },
     ];
@@ -272,7 +290,7 @@ describe('Kontrol planı tablosu (gerçek PostgreSQL, gerçek giriş)', () => {
       const r = await yaz(kalite, yol(r0.id), { surum: 2, planSurum: r0.surum, asama: null, tepkiler: [], prosesKarakteristikleri: g.satirlar });
       assert.deepEqual([r.statusCode, ileti(r)], [400, g.ileti]);
     }
-    for (const satir of [{ karakteristik: '   ' }, { karakteristik: 'x'.repeat(121) }, { numune: 'x'.repeat(61) }, { tepki: 'x'.repeat(301) }, { opNo: 0 }, { zincirNo: 0 }]) {
+    for (const satir of [{ karakteristik: '   ' }, { karakteristik: 'x'.repeat(121) }, { numune: 'x'.repeat(61) }, { tepki: 'x'.repeat(301) }, { operasyonId: 0 }, { operasyonId: undefined }, { zincirNo: 0 }]) {
       const r = await yaz(kalite, yol(r0.id), { surum: 2, planSurum: r0.surum, asama: null, tepkiler: [], prosesKarakteristikleri: [{ ...PROSES[1], ...satir }] });
       assert.equal(r.statusCode, 400, JSON.stringify(satir).slice(0, 60));
     }

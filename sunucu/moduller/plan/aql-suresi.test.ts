@@ -70,6 +70,18 @@ describe('plan (gerçek PostgreSQL): AQL numunesi plan süresinde (4367 a)', () 
     assert.equal(await yerlesimSuresi(e.muayene, makineB, [e.torna, e.muayene]), 30);
   });
 
+  test('4999: rota yeniden dizilince açık emrin numunesi adımın operasyonunun kuralından gelir, numarasının değil', async () => {
+    const e = await emirAc([10]);
+    assert.equal(await yerlesimSuresi(e.muayene, makineB, [e.torna, e.muayene]), 120);
+    const degistir = () => ortamAl().sahip.sorgu(
+      `UPDATE uretim_emirleri_is_emri i SET operasyon_id = d.operasyon_id FROM uretim_emirleri_is_emri d
+        WHERE i.id IN ($1, $2) AND d.id IN ($1, $2) AND d.id <> i.id`, [e.torna, e.muayene]);
+    await degistir();
+    assert.equal(await yerlesimSuresi(e.muayene, makineB, [e.torna, e.muayene]), 30);
+    // Emir sonraki testlerin planına ters sırayla girmesin.
+    await degistir();
+  });
+
   test('motorun kaynak okuması numuneyi emir no|op anahtarıyla taşır; kuralsız ve kalite dışı adım yok', async () => {
     const e = await emirAc([10, 20]);
     const k = await vt().tx((db) => planCozumKaynagi(db));

@@ -879,7 +879,7 @@ export const uclar: Uc[] = [
     govde: kmNumunePlaniGovdesi,
     cevap: kmNumunePlaniCevabi,
     isle: async ({ db, kullanici, parametre, govde }) =>
-      ({ plan: await studyo.numunePlaniYaz(db, kullanici.id, parametre.malzemeNo, parametre.opNo, govde.surum, govde.kurallar) }),
+      ({ plan: await studyo.numunePlaniYaz(db, kullanici.id, parametre.malzemeNo, parametre.opNo, govde.surum, govde.kurallar, govde.operasyonId) }),
   }),
   uc({
     yontem: 'POST',

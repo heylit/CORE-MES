@@ -1,3 +1,4 @@
+import { ayniOperasyon, paketOperasyonu, type PaketOperasyonu } from '#paylasilan/km-operasyon.ts';
 import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 
 // 3701: Kalite Merkezi'nin balonlu resminden kontrol planı. İstemcinin `km-cizim.ts` kuralıyla aynıdır (istemci elle ya da yetkiliyken açılan
@@ -25,15 +26,15 @@ function planKalemi(b: KmResim['balonlar'][number]): Record<string, unknown> {
 }
 
 // Operasyona balon grubu bağlıysa yalnız o grubun balonları, değilse resmin bütün balonları (3693).
-function opBalonlari(r: Pick<KmResim, 'balonlar'> & { gruplar?: KmResim['gruplar'] }, opNo: number | null): { balonlar: KmResim['balonlar']; grup: string | null } {
-  const atanan = opNo === null ? [] : (r.gruplar ?? []).filter((g) => g.operasyonlar.some((o) => o.opNo === opNo));
+function opBalonlari(r: Pick<KmResim, 'balonlar'> & { gruplar?: KmResim['gruplar'] }, op: PaketOperasyonu | null): { balonlar: KmResim['balonlar']; grup: string | null } {
+  const atanan = op === null ? [] : (r.gruplar ?? []).filter((g) => g.operasyonlar.some((o) => ayniOperasyon(o, op)));
   if (atanan.length === 0) return { balonlar: r.balonlar, grup: null };
   const nolar = new Set(atanan.flatMap((g) => g.balonlar));
   return { balonlar: r.balonlar.filter((b) => nolar.has(b.no)), grup: atanan.map((g) => g.ad).join(', ') };
 }
 
-const etiket = (r: Pick<KmResim, 'ad' | 'revizyon' | 'balonlar'> & { gruplar?: KmResim['gruplar'] }, opNo: number | null): string => {
-  const { balonlar, grup } = opBalonlari(r, opNo);
+const etiket = (r: Pick<KmResim, 'ad' | 'revizyon' | 'balonlar'> & { gruplar?: KmResim['gruplar'] }, op: PaketOperasyonu | null): string => {
+  const { balonlar, grup } = opBalonlari(r, op);
   return ['Kendiliğinden alındı', r.ad, r.revizyon ? 'Rev ' + r.revizyon : null, `${String(balonlar.length)} balon`, grup === null ? 'adıma göre ayırma yok' : `"${grup}" grubu`].filter((x) => x !== null).join(' · ');
 };
 
@@ -73,11 +74,11 @@ export function kmTaslakDoldur(taslak: Record<string, unknown>, resimler: readon
   if (adaylar.length !== 1) return null;
   const r = adaylar[0]!;
   const tmi = taslak['tmi'];
-  const opNo = kayitMi(tmi) && typeof tmi['opNo'] === 'number' ? tmi['opNo'] : null;
-  const plan = opBalonlari(r, opNo).balonlar.map(planKalemi);
+  const op = paketOperasyonu(tmi);
+  const plan = opBalonlari(r, op).balonlar.map(planKalemi);
   if (plan.length === 0) return null;
   return {
     ...taslak, plan, kmResim: { id: r.id, surum: r.surum },
-    otoKaynak: { ...(kayitMi(oto) ? oto : {}), plan: { kaynak: 'km', etiket: etiket(r, opNo) } },
+    otoKaynak: { ...(kayitMi(oto) ? oto : {}), plan: { kaynak: 'km', etiket: etiket(r, op) } },
   };
 }

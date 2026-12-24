@@ -63,7 +63,7 @@ export function kontrolPlaniExcel(resim: KmResim, satirlar: readonly KontrolSati
       balonSayfasi(resim, satirlar) as unknown as ExcelSayfasi,
       {
         ad: 'Proses_Karakteristikleri', kayitTuru: 'proses', anahtarSutun: '', kayitlar: resim.prosesKarakteristikleri ?? [],
-        anahtar: (k) => { const p = k as Proses; return `${String(p.opNo)}-${p.karakteristik}`; },
+        anahtar: (k) => { const p = k as Proses; return `${String(p.opNo ?? p.kayitliOpNo)}-${p.karakteristik}`; },
         sutunlar: PROSES_SUTUNLARI.map(([anahtar, baslik, tur]) => ({ anahtar, baslik, tur })),
         satir: (k) => {
           const p = k as Proses;
