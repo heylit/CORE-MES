@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayim } from '../uretim-emirleri/disari.ts';
+import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { kapaliEmirOrtami } from './kapali-emir-ortak.test.ts';
-import type { Emir, Teslim, Yer } from './karar-eksisi-ortak.test.ts';
+import { lotuBagla, type Emir, type Teslim, type Yer } from './karar-eksisi-ortak.test.ts';
 import { girdiSec } from './kurallar.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 
@@ -166,6 +167,36 @@ describe('stok: başka işin eksisi işin kendi payını azaltmaz (gerçek Postg
     for (const e of [b, c]) await basla(e.id);
     await Promise.all([say(b.id, 3), say(c.id, 3)]);
     assert.deepEqual([await cikan(b), await cikan(c), await frezede(l)], [[3, 0], [3, 0], [0, -2]]);
+    await denge();
+  });
+  // B'nin payı, B sayarken başka kayıtta değişiyordur: ilk okumada pay eksiktir, seçim satır kilidini bekleyip yeniden yapılınca tamdır.
+  test('Test 3: eksik görünen seçim, satırı tutan kayıt bitince yeniden yapılır; haksız eksi yazılmaz', async () => {
+    const { b, c, l } = await kur();
+    await rezerve(b.id, 1);
+    await rezerve(c.id, 5);
+    await basla(b.id);
+    let sayim = Promise.resolve();
+    await o().sahip.tx(async (db) => {
+      await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 FOR UPDATE', [yer.hm, yer.freze.konum]);
+      for (const e of [b, c]) await db.sorgu('UPDATE stok_rezerve SET miktar = 3 WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND statu_id = $3', [yer.hm, e.id, statu.get(10)]);
+      sayim = say(b.id, 3);
+      await kilitteBekleyenler(o().sahip, (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid, 1);
+    });
+    await sayim;
+    assert.deepEqual([await cikan(b), await frezede(l), await ayrilan(c.id)], [[3, 0], [3, -2], 3]);
+    await denge();
+  });
+  test('Test 2: parçası işin kendi üretim lotundaysa da A nın eksisi onu azaltmaz', async () => {
+    const ist = await istasyon('talasli');
+    const l2 = await lotAc(ist.konum, 3);
+    const b = await isAc(3, ist, l2);
+    const l1 = await lotAc(ist.konum, 5);
+    const [a, c] = [await isAc(2, ist, l1, [1]), await isAc(3, ist, l1)];
+    await lotuBagla(o().sahip, l2, b.id);
+    for (const [e, l] of [[b, l2], [c, l1]] as const) await alindi(await gecti(yolla(e.id, 3, l, { istasyonId: ist.id })), 3);
+    await almadanSay(a, 2);
+    await almadanSay(b, 3);
+    assert.deepEqual([await cikan(b), await frezede(l2), await ayrilan(c.id)], [[3, 0], [0, -2], 3]);
     await denge();
   });
 
