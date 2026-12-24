@@ -17,6 +17,7 @@ export function CalismaBelgesi({ personel, departmanlar, kapat }: { personel: Pe
   const sure = sureMetni(personel.iseGiris, personel.cikisTarihi ?? bugun());
   return (
     <BelgeYazdir baslik="Çalışma belgesi" kapat={kapat}>
+      <h1>Çalışma belgesi</h1>
       <p>
         {adSoyad(personel)} (T.C. kimlik no: {personel.tckn || NOKTALI}), {tarih(personel.iseGiris)}{' '}
         {cikis ? `– ${cikis} tarihleri arasında` : 'tarihinden bu yana'} işyerimizde {dep ? `${dep} departmanında ` : ''}
@@ -72,6 +73,7 @@ export function BordroPusulasi({ personel, bordro, departmanlar, kapat }: {
   const donem = bordro.donem ?? '';
   return (
     <BelgeYazdir baslik="Ücret bordrosu (pusula)" kapat={kapat}>
+      <h1>Ücret bordrosu (pusula)</h1>
       <dl className="tc-ikm-dl">
         {([
           ['Ad soyad', adSoyad(personel)], ['Sicil no / SGK no', `${personel.sicilNo || '—'} / ${personel.sgkNo || '—'}`],

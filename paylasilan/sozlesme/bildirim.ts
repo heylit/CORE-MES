@@ -125,6 +125,7 @@ const ELLE_TANIMLI_TURLER = {
   'siparisler.termin-onaylandi': { baslik: 'Teklif termini onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true } },
   'ik.izin-onaylandi': { baslik: 'İzin talebin onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/ik-islemlerim/izinlerim', varsayilan: { mesaj: false, eposta: true } },
   'ik.izin-reddedildi': { baslik: 'İzin talebin reddedildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/ik-islemlerim/izinlerim', varsayilan: { mesaj: false, eposta: true } },
+  'ik.izin-degisti': { baslik: 'Bekleyen izin talebin değişti', onem: 'uyari', alanIslemler: [], yol: '/ik-islemlerim/izinlerim', varsayilan: { mesaj: false, eposta: true } },
   'siparisler.onay-bekliyor': {
     baslik: 'Sipariş onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['siparisler.onayla'], yol: '/siparisler', varsayilan: { mesaj: false, eposta: true },
   },
@@ -576,7 +577,7 @@ export const cagriYonlendirmeDegistirGovdesi = z.object({
 const KAYDA_BAGLI_TURLER: readonly string[] = [
   'arkon.ekip-cagrisi', 'projeler.gorev-atandi', 'projeler.gorev-kontrol-bekliyor', 'projeler.gorev-geri-cevrildi', 'projeler.gorev-onaylandi',
   'malzemeler.kart-onaylandi', 'siparisler.siparis-onaylandi', 'siparisler.siparis-iptal-edildi', 'siparisler.iskonto-onaylandi', 'siparisler.termin-onaylandi',
-  'ik.izin-onaylandi', 'ik.izin-reddedildi',
+  'ik.izin-onaylandi', 'ik.izin-reddedildi', 'ik.izin-degisti', 'ik.izin-onay-bekliyor',
   'plan.taslak-onaylandi', 'plan.taslak-geri-gonderildi', 'rota.revizyon-onaylandi', 'rota.revizyon-geri-gonderildi', 'formlar.kayit-onay-bekliyor',
   'formlar.kayit-onaylandi', 'formlar.kayit-geri-gonderildi', 'finans.onaylandi', 'finans.reddedildi', 'stok.sayim-farki-onaylandi', 'stok.sayim-farki-reddedildi',
   'stok.teslim-yolda', 'stok.teslim-alindi', 'stok.teslim-reddedildi', 'stok.istek-hazir', 'stok.istek-teslim-edildi', 'stok.araba-devralindi',

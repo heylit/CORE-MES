@@ -53,7 +53,7 @@ export const uclar: Uc[] = [
   }),
   uc({
     yontem: 'POST', yol: '/ik/izinler/:kimlik/karar', yetki: 'ik.izin-onay', parametre: ikKimlikParametresi, govde: ikKararGovdesi, cevap: ikYazCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.izinKarar(db, kullanici, parametre.kimlik, govde.durum, govde.surum),
+    isle: ({ db, kullanici, parametre, govde }) => servis.izinKarar(db, kullanici, parametre.kimlik, govde.durum, govde.surum, govde.basamak ?? null),
   }),
   // Devam kaydının onayı ayrı işlemdir (IK-77, IK-78); onaycının devam yazma işlemi olmayabilir.
   uc({

@@ -75,6 +75,7 @@ describe('takvim (gerçek PostgreSQL)', () => {
       c[ad] = await girisCerezi(ad);
     }
     await islemVer('izleyici', 'takvim.oku');
+    // Üç onaya gitmeden onaylı yazılan tek tür rapordur (4879-4); tür ardından yıllık izne çevrilir.
     // İzin kaynağı için iki personel: biri izleyiciye, biri operatöre bağlı.
     const merkez = (await tamam<{ id: number }>(c.yonetici, 'POST', '/is-merkezleri', { kod: 'TK-M', ad: 'Deneme merkez', aciklama: null })).id;
     for (const ad of ['izleyici', 'operator'] as const) {
@@ -82,9 +83,10 @@ describe('takvim (gerçek PostgreSQL)', () => {
         govde: { id: `emp_${ad}`, kind: 'emp', ad: `Deneme ${ad}`, soyad: 'Deneme', isMerkeziId: merkez, kisiId: kisiler[ad]! }, surum: null,
       });
       await tamam(c.yonetici, 'POST', `/ik/izinler/leave_${ad}/kaydet`, {
-        govde: { id: `leave_${ad}`, kind: 'leave', empId: `emp_${ad}`, tur: 'Yıllık izin', baslangic: '2031-03-10', bitis: '2031-03-11', gun: 2, durum: 'Onaylandı' }, surum: null,
+        govde: { id: `leave_${ad}`, kind: 'leave', empId: `emp_${ad}`, tur: 'Hastalık / rapor', baslangic: '2031-03-10', bitis: '2031-03-11', gun: 2, durum: 'Onaylandı' }, surum: null,
       });
     }
+    await vt().sorgu("UPDATE ik_izin SET tur = 'Yıllık izin', surum = surum + 1 WHERE kimlik IN ('leave_izleyici', 'leave_operator')");
     // Geciken taraması (1816): 200 gün önce bekleyen (geciken), 200 gün önce onaylanmış (kapanmış), taramanın dışında bekleyen ve bugünden önceki son iş günü bekleyen izin.
     const gecmis: [string, number, string][] = [['eski_bekleyen', -200, 'Beklemede'], ['eski_onayli', -201, 'Onaylandı'], ['cok_eski', -GECIKEN_GERI_GUN - 5, 'Beklemede'], ['dun', -1, 'Beklemede']];
     const dolu = new Set<string>();
@@ -92,7 +94,7 @@ describe('takvim (gerçek PostgreSQL)', () => {
       const t = gunOnce(-gun, dolu);
       dolu.add(t);
       await tamam(c.yonetici, 'POST', `/ik/izinler/leave_${ad}/kaydet`, {
-        govde: { id: `leave_${ad}`, kind: 'leave', empId: 'emp_operator', tur: 'Mazeret izni', baslangic: t, bitis: t, gun: 1, durum }, surum: null,
+        govde: { id: `leave_${ad}`, kind: 'leave', empId: 'emp_operator', tur: durum === 'Onaylandı' ? 'Hastalık / rapor' : 'Mazeret izni', baslangic: t, bitis: t, gun: 1, durum }, surum: null,
       });
     }
   });

@@ -97,6 +97,8 @@ async function yukle(db: Db, baglam: OrnekVeriBaglami): Promise<void> {
     if (no === null) throw new Error(`İK örnek verisi: ${k.kullaniciAdi} kişisi yok (kisiler örnek verisi önce yüklenir).`);
     kisiNo.set(k.kullaniciAdi, no);
   }
+  const yardimci = await kisiNoKullaniciAdindan(db, 'ornek.gmyardimcisi');
+  if (yardimci !== null) kisiNo.set('ornek.gmyardimcisi', yardimci);
   // Personel kartının iş merkezi zorunlu; örnek atölyenin bütün kadrosu talaşlı imalat merkezinde.
   const merkez = (await eskiKoddanKimlikCoz(db, 'is_merkezi', ['ORN-TAL'])).get('ORN-TAL');
   if (merkez === undefined) throw new Error('İK örnek verisi: ORN-TAL iş merkezi yok (istasyonlar örnek verisi önce yüklenir).');
@@ -132,13 +134,17 @@ async function yukle(db: Db, baglam: OrnekVeriBaglami): Promise<void> {
       { id: departmanKimligi(d.anahtar), kind: 'dept', ad: d.ad, kod: d.kod, yoneticiId: kimlikOf.get(yoneticiler[d.anahtar]!)! }, departmanSurumu.get(d.anahtar)!);
   }
 
-  // İzin: çalışan kendi talebini açar (talep ucu); biri yöneticinin kararıyla onaylanır, öteki onay bekler.
+  // İzin: çalışan kendi talebini açar (talep ucu); biri üç onaydan geçer, öteki birim sorumlusunu bekler.
   const op1 = kimlikOf.get('ornek.operator1')!;
   const op2 = kimlikOf.get('ornek.operator2')!;
   const talep1 = await kaydet(db, await kullanici(db, 'ornek.operator1', kisiNo), 'izinler', 'orn_leave_01', {
     id: 'orn_leave_01', kind: 'leave', empId: op1, tur: 'Yıllık izin', baslangic: pazartesiden(gun, 7), bitis: gunEkle(pazartesiden(gun, 7), 2), gun: 3, durum: 'Beklemede', aciklama: 'Örnek izin talebi',
   }, null, 'talep');
-  await izinKarar(db, yon, 'orn_leave_01', 'Onaylandı', talep1.kayit.surum);
+  let surum = talep1.kayit.surum;
+  for (const [i, onayci] of ['ornek.mudur', 'ornek.gmyardimcisi', 'ornek.ik'].entries()) {
+    const k = await kullanici(db, onayci, kisiNo);
+    surum = (await izinKarar(db, k, 'orn_leave_01', 'Onaylandı', surum, i + 1)).kayit.surum;
+  }
   await kaydet(db, await kullanici(db, 'ornek.operator2', kisiNo), 'izinler', 'orn_leave_02', {
     id: 'orn_leave_02', kind: 'leave', empId: op2, tur: 'Mazeret izni', baslangic: pazartesiden(gun, 14), bitis: pazartesiden(gun, 14), gun: 1, durum: 'Beklemede', aciklama: 'Örnek izin talebi',
   }, null, 'talep');
