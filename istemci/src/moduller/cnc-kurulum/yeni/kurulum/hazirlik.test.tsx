@@ -16,6 +16,8 @@ const hz = vi.hoisted(() => ({
 vi.mock('../hesap/hazirlik.ts', () => ({
   PR: hz.PR,
   PS: () => hz.kayit,
+  partiAdedi: () => 10,
+  partiElle: () => false,
   PR_GROUPS: [{ g: 'machine', t: 'Tezgâh', ic: '' }, { g: 'prog', t: 'Program', ic: '' }, { g: 'fixture', t: 'Bağlama', ic: '' }, { g: 'final', t: 'Kontrol', ic: '' }, { g: 'trial', t: 'Deneme', ic: '' }],
   PR_DESC: { machine: 'tezgah', prog: 'program', fixture: 'baglama', final: 'son', trial: 'deneme' },
   STK_SRC: { def: 'varsayılan' },
