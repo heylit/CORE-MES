@@ -19,7 +19,7 @@ import type {
 import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import {
-  KAPIDA_GECIKEN_EN_COK_SAAT, YOKLAMA_GERI_GUN, cikisHatasi, geriAlma, girisHatasi, iptalHatasi, kartBildirHatasi, kartVerilemezse, kapidanGec, kimlikDogru, kimlikHatasi, onKayitZamaniHatasi, pdksCihazGovdesiniCoz,
+  KAPIDA_GECIKEN_EN_COK_SAAT, YOKLAMA_GERI_GUN, ayniGirisMi, cikisHatasi, geriAlma, girisHatasi, iptalHatasi, kartBildirHatasi, kartVerilemezse, kapidanGec, kimlikDogru, kimlikHatasi, onKayitZamaniHatasi, pdksCihazGovdesiniCoz,
   pdksDosyasiniCoz, personelKartNoDuzelt, personelKartOzeti, rafaAlmaHatasi, yoklamaGrubu, yoklamaPlani, yoklanacaklar, type KapiDurumu, type KisiPlani, type PdksSatiri,
 } from './kurallar.ts';
 import { anahtarDogruMu, anahtarOzeti, anahtarUret } from './anahtar.ts';
@@ -345,6 +345,8 @@ export async function kendiZiyaretiniIptalEt(db: Db, kullanici: Kullanici, id: n
 }
 
 export async function girisYap(db: Db, kullanici: Kullanici, id: number, g: Govde<typeof girisGovdesi>): Promise<Ziyaret> {
+  const kayit = await sorgu.ziyaretKilitle(db, id);
+  if (kayit !== null && ayniGirisMi(kayit, { surum: g.surum, kartId: g.kartId, kisiId: kullanici.id })) return ziyaretCevabi(db, id);
   const z = await kilitliZiyaret(db, id, g.surum);
   const hata = girisHatasi({ durum: z.durum, neden: z.neden, kimlikGoruldu: g.kimlikGoruldu, kimlikTuru: g.kimlikTuru, atolye: g.atolye });
   if (hata !== null) throw gecersiz(hata);

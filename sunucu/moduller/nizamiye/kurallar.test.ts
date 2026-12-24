@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  GERI_ALMA_SURESI_DK, PDKS_ICERIDE_EN_COK_SAAT, cikisHatasi, geriAlma, girisHatasi, iptalHatasi, kartBildirHatasi, kartVerilemezse, onKayitZamaniHatasi,
+  GERI_ALMA_SURESI_DK, PDKS_ICERIDE_EN_COK_SAAT, ayniGirisMi, cikisHatasi, geriAlma, girisHatasi, iptalHatasi, kartBildirHatasi, kartVerilemezse, onKayitZamaniHatasi,
   CIHAZ_DAKIKA_ISTEK, CIHAZ_HATA_ESIGI, kapidanGec, kimlikDogru, kimlikHatasi, pdksCihazGovdesiniCoz, pdksDosyasiniCoz, pdksIcerideMi,
   rafaAlmaHatasi, yoklamaGrubu, yoklamaPlani, yoklanacaklar, type KapiDurumu, type KisiPlani,
 } from './kurallar.ts';
@@ -17,6 +17,15 @@ describe('nizamiye kuralları', () => {
     assert.match(girisHatasi({ durum: 'beklenen', neden: 'toplanti', kimlikGoruldu: false, kimlikTuru: 'ehliyet', atolye: false }) ?? '', /Kimlik/);
     assert.match(girisHatasi({ durum: 'beklenen', neden: 'denetim', kimlikGoruldu: true, kimlikTuru: 'ehliyet', atolye: false }) ?? '', /kask/);
     assert.match(girisHatasi({ durum: 'beklenen', neden: 'toplanti', kimlikGoruldu: true, kimlikTuru: null, atolye: false }) ?? '', /türü/);
+  });
+
+  test('NIZ-2 yinelenen giriş: yalnız aynı görevlinin aynı kartla, araya değişiklik girmeden yeniden gönderdiği giriş aynıdır', () => {
+    const kayit = { durum: 'iceride' as const, surum: 2, kartId: 7, girenKisiId: 3 }, istek = { surum: 1, kartId: 7, kisiId: 3 };
+    assert.equal(ayniGirisMi(kayit, istek), true);
+    assert.equal(ayniGirisMi(kayit, { ...istek, kisiId: 4 }), false);
+    assert.equal(ayniGirisMi({ ...kayit, surum: 3 }, istek), false);
+    assert.equal(ayniGirisMi(kayit, { ...istek, kartId: 8 }), false);
+    assert.equal(ayniGirisMi({ ...kayit, durum: 'cikti' }, istek), false);
   });
 
   test('NZ-03 kart yalnız boş ve kimsede değilse verilir', () => {
@@ -152,7 +161,7 @@ describe('nizamiye kuralları', () => {
     assert.equal(yoklamaGrubu(cikis('2026-10-19T09:30'), ofis(['2026-10-19']), SIMDI), 'cikan');
     assert.equal(yoklamaGrubu(cikis('2026-10-16T18:00'), ofis(['2026-10-16', '2026-10-19']), SIMDI), 'belirsiz');
     assert.equal(yoklamaGrubu(cikis('2026-10-16T18:00'), ofis(['2026-10-16', '2026-10-19'], ['2026-10-19']), SIMDI), 'cikan');
-    assert.equal(yoklamaGrubu(cikis('2026-10-19T09:30'), null, SIMDI), 'cikan');
+    assert.equal(yoklamaGrubu(cikis('2026-10-19T09:30'), null, SIMDI), 'belirsiz');
     assert.equal(yoklamaGrubu(cikis('2026-10-18T18:00'), null, SIMDI), 'belirsiz');
   });
 

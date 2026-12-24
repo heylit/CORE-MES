@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { EvSahipleriCevabi, HabersizGovdesi, KapiCevabi, KimlikTuru, Neden, OnerilerCevabi, Ziyaret } from '#paylasilan/sozlesme/nizamiye.ts';
@@ -7,16 +7,26 @@ import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EvetHayir } from './EvetHayir.tsx';
-import { alanHatasi, useKomut } from './komut.ts';
-import { KIMLIK_TURLERI, KIMLIK_TURU_ADLARI, NEDENLER, NEDEN_ADLARI, NEDEN_SIMGELERI, adi, atolyeZorunlu as atolyeGerekir } from './gorunum.ts';
+import { alanHatasi, useKartSecimi, useKomut, useTekGonderim } from './komut.ts';
+import { KIMLIK_TURLERI, KIMLIK_TURU_ADLARI, NEDENLER, NEDEN_ADLARI, NEDEN_SIMGELERI, atolyeZorunlu as atolyeGerekir } from './gorunum.ts';
 import './nizamiye.css';
 
 // Öne çıkan ev sahibi sayısı: geri kalanı "Başka kişi" listesinden seçilir.
 const ONDE_KISI = 5;
 
-function Adim({ no, tamam, baslik }: { no: number; tamam: boolean; baslik: string }) {
-  return <h2 className="tc-nz-adim"><span className={`tc-nz-adim-no${tamam ? ' tc-nz-ton-run' : ''}`}>{tamam ? <Simge ad="check" boyut="k" /> : no}</span>{baslik}</h2>;
+// Eksik, alt çubukta değil ait olduğu adımın başlığında ve ilk denemeden sonra yazar: boş form uyarıyla açılmaz.
+function Adim({ no, eksik, goster, baslik }: { no: number; eksik: readonly string[]; goster: boolean; baslik: string }) {
+  const tamam = eksik.length === 0;
+  return (
+    <div className="tc-nz-adim-satiri">
+      <h2 className="tc-nz-adim"><span className={`tc-nz-adim-no${tamam ? ' tc-nz-ton-run' : ''}`}>{tamam ? <Simge ad="check" boyut="k" /> : no}</span>{baslik}</h2>
+      {goster && !tamam && <span className="tc-nz-adim-eksik">Eksik: {eksik.join(', ')}</span>}
+    </div>
+  );
 }
+// Adımın ilk denetimi olmayan eksikler: odak doğrudan eksik olana gider.
+const EKSIK_DENETIMI: Record<string, string> = { 'kimlik türü': 'select', 'kask ve gözlük': 'button[aria-pressed="false"]' };
+const varsa = (kosul: boolean, ad: string): string[] => (kosul ? [ad] : []);
 
 export function Habersiz() {
   const [ad, adYaz] = useState('');
@@ -32,7 +42,10 @@ export function Habersiz() {
   const [dizustu, dizustuYaz] = useState(false);
   const [kvkk, kvkkYaz] = useState(false);
   const [yemek, yemekYaz] = useState(false);
-  const [kartSira, kartSiraYaz] = useState(0);
+  const kartSecimi = useKartSecimi();
+  const tek = useTekGonderim();
+  const [denendi, denendiYaz] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   const [bitti, bittiYaz] = useState<Ziyaret | null>(null);
 
   // Habersiz giriş yazmadır (195 a): adresle açan okuyucu formu ve ev sahibi listesini istemez; sunucu da reddeder.
@@ -69,37 +82,49 @@ export function Habersiz() {
     );
   }
   if (kapi.isPending || evler.isPending) return <DurumKutusu durum="yukleniyor" />;
-  if (kapi.isError || evler.isError) return <DurumKutusu durum="hata" yenile={() => { void kapi.refetch(); void evler.refetch(); }} />;
+  // Doldurulan form arka plandaki okuma hatasında ekrandan kalkmaz.
+  if (kapi.data === undefined || evler.data === undefined) return <DurumKutusu durum="hata" yenile={() => { void kapi.refetch(); void evler.refetch(); }} />;
 
   const kartlar = kapi.data.bosKartlar.filter((k) => k.tur === 'ziyaretci');
-  const kart = kartlar.length === 0 ? null : kartlar[kartSira % kartlar.length]!;
+  const kart = kartSecimi.kart(kartlar);
   const atolyeZorunlu = neden !== null && atolyeGerekir(neden);
   const kisiler = evler.data.kisiler;
   const onde = kisiler.slice(0, ONDE_KISI);
   const secilenKisi = kisiler.find((k) => k.id === evSahibi);
   // Görülen kimliğin türü yazılır (NZM-5 a; K24 a'yı kapsar): iz kalır, sunucu da reddeder. Son dört hane isteğe bağlı.
-  const eksik = [
-    aranan === '' && 'ad', neden === null && 'neden', evSahibi === null && 'ziyaret edilen kişi', !kimlik && 'kimlik',
-    kimlik && kimlikTuru === '' && 'kimlik türü', atolyeZorunlu && !atolye && 'kask ve gözlük', kart === null && 'boş kart',
-  ].filter(Boolean);
+  const eksikler = {
+    kim: varsa(aranan === '', 'ad'),
+    neden: varsa(neden === null, 'neden'),
+    evSahibi: varsa(evSahibi === null, 'ziyaret edilen kişi'),
+    kontrol: [...varsa(!kimlik, 'kimlik'), ...varsa(kimlik && kimlikTuru === '', 'kimlik türü'), ...varsa(atolyeZorunlu && !atolye, 'kask ve gözlük')],
+    kart: varsa(kart === null, 'boş kart'),
+  };
 
   const gonder = (o: FormEvent) => {
     o.preventDefault();
-    if (eksik.length > 0 || neden === null || evSahibi === null || kart === null) return;
+    const ilkEksik = Object.values(eksikler).findIndex((e) => e.length > 0);
+    if (ilkEksik >= 0 || neden === null || evSahibi === null || kart === null) {
+      denendiYaz(true);
+      const adim = form.current?.querySelectorAll<HTMLElement>('.tc-nz-bolum')[ilkEksik];
+      adim?.scrollIntoView?.({ block: 'start' });
+      adim?.querySelector<HTMLElement>(EKSIK_DENETIMI[Object.values(eksikler)[ilkEksik]?.[0] ?? ''] ?? 'input, button, select')?.focus({ preventScroll: true });
+      return;
+    }
+    if (!tek.basla()) return;
     kaydet.mutate({
       yol: '/nizamiye/ziyaretler/habersiz',
       govde: {
         ad: aranan, firmaAdi: firma, telefon, plaka, neden, aciklama: null, evSahibiKisiId: evSahibi, kartId: kart.id, kimlikGoruldu: true,
         kimlikTuru: kimlikTuru === '' ? null : kimlikTuru, kimlikSon4: son4, atolye, dizustu, kvkkOnayi: kvkk, ogleYemegi: yemek,
       },
-    }, { onSuccess: bittiYaz });
+    }, { onSettled: tek.bitir, onError: (h) => kartSecimi.hata(h, kart), onSuccess: bittiYaz });
   };
 
   return (
     <Kart baslik="Habersiz ziyaretçi" sag={<Link to="/nizamiye" className="tc-dugme tc-dugme-ikincil tc-dugme-normal"><Simge ad="chev-left" />Kapıya dön</Link>}>
-      <form className="tc-nz-form" onSubmit={gonder}>
+      <form ref={form} noValidate className="tc-nz-form" onSubmit={gonder}>
         <section className="tc-nz-bolum">
-          <Adim no={1} tamam={aranan !== ''} baslik="Kim geldi?" />
+          <Adim no={1} eksik={eksikler.kim} goster={denendi} baslik="Kim geldi?" />
           <div className="tc-nz-iki">
             <Girdi etiket="Ad soyad" required hata={alanHatasi(kaydet.error, 'ad')} value={ad} onChange={(o) => adYaz(o.target.value)} list="tc-nz-oneriler" autoComplete="off" />
             <Girdi etiket="Firma (boş bırakılabilir)" hata={alanHatasi(kaydet.error, 'firmaAdi')} value={firma} onChange={(o) => firmaYaz(o.target.value)} />
@@ -119,7 +144,7 @@ export function Habersiz() {
         </section>
 
         <section className="tc-nz-bolum">
-          <Adim no={2} tamam={neden !== null} baslik="Neden geldi?" />
+          <Adim no={2} eksik={eksikler.neden} goster={denendi} baslik="Neden geldi?" />
           <div className="tc-nz-nedenler">
             {NEDENLER.map((n) => (
               <button key={n} type="button" className="tc-nz-neden" aria-pressed={neden === n} onClick={() => nedenYaz(n)}>
@@ -130,7 +155,7 @@ export function Habersiz() {
         </section>
 
         <section className="tc-nz-bolum">
-          <Adim no={3} tamam={evSahibi !== null} baslik="Kimi görecek?" />
+          <Adim no={3} eksik={eksikler.evSahibi} goster={denendi} baslik="Kimi görecek?" />
           <div className="tc-nz-cipler">
             {onde.map((k) => (
               <button key={k.id} type="button" className="tc-nz-cip" aria-pressed={evSahibi === k.id} onClick={() => evSahibiYaz(k.id)}>{k.ad}</button>
@@ -142,7 +167,7 @@ export function Habersiz() {
         </section>
 
         <section className="tc-nz-bolum">
-          <Adim no={4} tamam={kimlik && (!atolyeZorunlu || atolye)} baslik="Kontrol" />
+          <Adim no={4} eksik={eksikler.kontrol} goster={denendi} baslik="Kontrol" />
           <EvetHayir simge="user" ad="Kimlik görüldü" zorunlu deger={kimlik} degistir={kimlikYaz} />
           {kimlik && (
             <div className="tc-nz-iki">
@@ -157,10 +182,17 @@ export function Habersiz() {
           <EvetHayir simge="coffee" ad="Öğle yemeğine kalacak" deger={yemek} degistir={yemekYaz} />
         </section>
 
+        <section className="tc-nz-bolum">
+          <Adim no={5} eksik={eksikler.kart} goster={denendi} baslik="Verilecek kart" />
+          <div className="tc-nz-kart-sec">
+            <Simge ad="tag" />
+            <strong className="tc-nz-kartno">{kart?.kartNo ?? 'Boş kart yok'}</strong>
+            <Dugme onClick={kartSecimi.baska} disabled={kartlar.length < 2}>Başka kart</Dugme>
+          </div>
+        </section>
+
         <div className="tc-nz-alt-cubuk">
-          <span className="tc-nz-soluk" role="status">{eksik.length > 0 ? `Eksik: ${eksik.join(', ')}` : `Hazır: ${adi({ ad: aranan })}`}</span>
-          <Dugme onClick={() => kartSiraYaz((s) => s + 1)} disabled={kartlar.length < 2} simge="tag">Başka kart</Dugme>
-          <Dugme tur="birincil" boyut="ana" type="submit" simge="check" disabled={eksik.length > 0} yukleniyor={kaydet.isPending}>
+          <Dugme tur="birincil" boyut="ana" type="submit" simge="check" disabled={kart === null} yukleniyor={kaydet.isPending}>
             {kart === null ? 'Boş kart yok' : `İçeri al · ${kart.kartNo}`}
           </Dugme>
         </div>

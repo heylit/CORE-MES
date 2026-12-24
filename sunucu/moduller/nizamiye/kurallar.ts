@@ -30,6 +30,13 @@ export function girisHatasi(z: GirisDurumu): string | null {
   return null;
 }
 
+// Çift basış ya da yitirilen cevap: aynı kişinin aynı kartla yaptığı girişin yinelenmesi yeni giriş değildir, hata da sayılmaz (NIZ-2).
+export function ayniGirisMi(
+  z: { durum: ZiyaretDurumu; surum: number; kartId: number | null; girenKisiId: number | null }, g: { surum: number; kartId: number; kisiId: number },
+): boolean {
+  return z.durum === 'iceride' && z.surum === g.surum + 1 && z.kartId === g.kartId && z.girenKisiId === g.kisiId;
+}
+
 // NZ-03 kart yalnız rafta boşsa verilir; ziyaretçiye yalnız ziyaretçi kartı verilir (taşeron kartının izinli bölgesi başkadır).
 export function kartVerilemezse(kart: { durum: string; icerideMi: boolean; tur: KartTuru } | null): string | null {
   if (kart === null) return 'Kart bulunamadı.';
@@ -222,11 +229,12 @@ export function yoklamaPlani(plan: KisiPlani | null, simdi: number): YoklamaPlan
 
 // NIZ-1: kimse listeden düşmez. Çıkış kaydı yalnız süren bir vardiya ve çıkıştan sonra başlamış vardiya ya da iş günü yoksa "çıkmış" sayılır:
 // öğle çıkışından dönenin ya da yeniden gelenin girişi, kapı aktarımı durduğunda kaydedilmemiş olabilir.
+// Plan okunamadıysa bugünkü çıkış da bilinmeyendir; vardiyasının sürüp sürmediği söylenemez.
 export function yoklamaGrubu(son: { yon: PdksYonu; zaman: number } | null, plan: KisiPlani | null, simdi: number): 'iceride' | 'belirsiz' | 'cikan' {
   if (pdksIcerideMi(son, simdi)) return 'iceride';
   if (son === null || son.yon === 'giris') return 'belirsiz';
   const [cikisGunu, bugun] = [tesisGunu(son.zaman), tesisGunu(simdi)];
-  if (plan === null) return cikisGunu === bugun ? 'cikan' : 'belirsiz';
+  if (plan === null) return 'belirsiz';
   if (simdi - son.zaman > YOKLAMA_GERI_GUN * 86_400_000) return 'belirsiz';
   const vardiyada = (plan.vardiyalar ?? plan.olasiVardiyalar).some((v) => v.baslangic <= simdi && (v.baslangic > son.zaman || simdi < v.bitis));
   const gunuBasladi = plan.vardiyalar === null && plan.isGunleri.some((g) => g > cikisGunu && g <= bugun && !plan.izinliGunler.includes(g));
