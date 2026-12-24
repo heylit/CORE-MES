@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { ArkonBaglamiKaynagi, type ArkonBaglami } from '../../veri/baglam.ts';
 import { KaliteGorunumu } from '../KaliteGorunumu.tsx';
 import type { Is } from '../tipler.ts';
+import { BASILI_TUT_MS } from './KararKuyrugu.tsx';
 
 // 2196, 2196-1 a, 2196-2 a: kalite istasyonu terminalinde karar kuyruğu ve form. Değerler uydurmadır; uçlar Kalite Merkezi'nindir.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -121,6 +122,44 @@ describe('kalite terminali sekmeleri', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Müşteri sapma izniyle' }));
     expect(screen.queryByRole('status')).toBeNull();
   });
+
+  it('4877: karar ekranda görülen adetle gider; reddedilince liste yenilenir ve kalan adede karar verilir', async () => {
+    // 5'lik partinin 3'üne masadan karar verildi; terminal hâlâ 5 gösteriyor.
+    const bekleyen: Record<string, unknown>[] = [{ ...hatali, adet: 5 }];
+    let sunucudakiAdet = 5;
+    const { fetch } = sunucu(KM_ONAY, { hatali: bekleyen });
+    const kararlar: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
+      if (!adres.endsWith('/kalite-merkezi/hatali/7/karar')) return fetch(adres, istek);
+      const govde = JSON.parse(String(istek?.body)) as Record<string, unknown>;
+      kararlar.push(govde);
+      if (govde['beklenenAdet'] !== sunucudakiAdet) return json({ kod: 'CAKISMA', mesaj: 'Karar bekleyen adet değişti' }, 409);
+      bekleyen.length = 0;
+      return json({ ncrNo: 'NCR-1' });
+    }));
+    const basiliTut = async () => {
+      const once = kararlar.length;
+      const orb = screen.getByRole('button', { name: /Şartlı kabul · basılı tut/ });
+      fireEvent.pointerDown(orb, { pointerId: 1, button: 0 });
+      await waitFor(() => expect(kararlar.length).toBe(once + 1), { timeout: BASILI_TUT_MS * 3 });
+      fireEvent.pointerUp(orb, { pointerId: 1, button: 0 });
+    };
+    const { soyle } = ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Şartlı kabul/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Gerekçeye geç/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Müşteri sapma izniyle' }));
+    expect(screen.getByText('E-2 · OP30 · 5 hatalı')).toBeTruthy();
+    bekleyen[0] = { ...hatali, adet: 2 };
+    sunucudakiAdet = 2;
+    await basiliTut();
+    await waitFor(() => expect(soyle).toHaveBeenCalledWith('Karar bekleyen adet değişti', 'stop'));
+    expect(await screen.findByText('E-2 · OP30 · 2 hatalı')).toBeTruthy();
+    await basiliTut();
+    expect(await screen.findByText('Karar bekleyen kayıt yok.')).toBeTruthy();
+    expect(kararlar.map((k) => k['beklenenAdet'])).toEqual([5, 2]);
+    expect(kararlar.every((k) => !('adet' in k))).toBe(true);
+  }, 20_000);
 });
 
 describe('kalite terminali formu (2196-2 a)', () => {
