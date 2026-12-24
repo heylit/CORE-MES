@@ -73,3 +73,9 @@
 | ISL-6, ISL-7 (4875 a) Okumak işi düşürmez, işin kapanması düşürür; "Tümünü okundu yap" yalnız bilgiyi işaretler | `is-listesi/sorgular.ts` | `ISL-6`, `ISL-7` |
 | ISL-8 (4875 a) "Okudum, anladım" bekleyen haber bekleyen iştir; geri çekilen yayın onay istemez | `is-listesi/sorgular.ts` `ONAY_BEKLER` | `ISL-8` |
 | ISL-11, ISL-12 (4875 a) Zil sayısı bekleyen iş, kesilmez; geciken ya da acil iş ve okunmamış acil haber zili kırmızı yapar | `is-listesi/servis.ts` `bekleyenSayaci` | `ISL-11`, `ISL-12` |
+| EKR-1 (4875 a) Süren gecikme ve "Okudum" bekleyen iş arşive kalkmaz; toplu işlemde atlanan sayısı yazılır | istemci `bildirim/merkez/Isler.tsx` `arsivlenirMi`; `Merkez.tsx` `TopluCubuk` | istemci `merkez/merkez.test.tsx` "süren gecikmenin ayrıntısında", "toplu arşiv" |
+| EKR-2 (4875 a) Aynı gün aynı türden üç ve daha çok haber tek satırdır; duyuru toplanmaz | istemci `bildirim/merkez/Bilgiler.tsx` `parcala` | `merkez.test.tsx` "bilgi günlere ayrılır" |
+| EKR-3 (4875 a) Eski `?durum=`, gecikenlerim ve arşiv adresleri yeni karşılığına gider | istemci `bildirim/merkez/Merkez.tsx` `ESKI_DURUM`; `bildirim/rotalar.tsx` | `merkez.test.tsx` "eski adresler karşılığına gider" |
+| EKR-4 (4875 a) Zilde sayı bekleyen iştir; iş yokken yeni bilgi yalnız noktadır | istemci `bildirim/ust-eylem.tsx` `ZilDugmesi` | `merkez.test.tsx` "sayı bekleyen iştir" |
+| EKR-5 (4875 a) Bildirim ayarları tek düzey listedir; eski `?sekme=eposta` ve `kademe` adresleri açılır, madde kendi işlemiyle görünür, kaydedilmemiş şablon sorulur | istemci `ayarlar/BildirimYonetimi.tsx` | `ayarlar/BildirimYonetimi.test.tsx` "4875"; `ayarlar/kaydedilmemis-kutular.test.tsx` |
+| EKR-6 (4875 a) Tek maddesi olan kişide menü şeridi yalnız Bildirim Merkezi'nde çizilmez | istemci `ortak/arayuz/Kabuk.tsx` `TEK_MADDEDE_SERITSIZ` | `Kabuk.test.tsx` "4875" |

@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { renderHook } from '@testing-library/react';
-import type { Bildirim, BildirimListeCevabi, BildirimSayacCevabi } from '#paylasilan/sozlesme/bildirim.ts';
+import type { Bildirim, BildirimListeCevabi } from '#paylasilan/sozlesme/bildirim.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { gorunenUstEylemler } from '../../ortak/rota/ust-eylemler.ts';
 import type { CihazIzni, CihazOrtami } from './cihaz.ts';
 import { rotalar } from './rotalar.tsx';
-import { BILDIRIM_CEKMECESI_AC, ZilDugmesi, useCihazBildirimi, ustEylemler } from './ust-eylem.tsx';
+import { BILDIRIM_CEKMECESI_AC, ZilDugmesi, useCihazBildirimi } from './ust-eylem.tsx';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
