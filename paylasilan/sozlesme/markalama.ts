@@ -186,6 +186,8 @@ export const markalaGovdesi = z.object({
   hurdaNedeniId: id.nullable().prefault(null),
   // Okutulmuş malzeme kartı varsa hurda onun lotuna yazılır; yoksa lotu sayımın kendi kuralı seçer.
   refakatPartisiId: id.nullable().prefault(null),
+  // Emrin adedi ya da gelen parça aşılıyorsa sunucu 409 ile sorar; gerekçeyle yeniden gönderilen istek geçer.
+  asimGerekcesi: metin(150).nullable().prefault(null),
 });
 
 // Operasyonun seri durumu. giren: önceki adımın sağlamı, ilk adımda emirden giren. onayBekleyen: önceki adımda ilk parça kararı bekleyen.
@@ -194,6 +196,8 @@ export const seriSiniriSemasi = z.object({
   emirAdedi: z.number().int(), giren: z.number().int().nullable(), ilkAdim: z.boolean(), onayBekleyen: z.number().int(),
   verilen: z.number().int(), iyi: z.number().int(), kalan: z.number().int(),
 });
+// 409 cevabının ayrıntısı.
+export const seriAsimiAyrintisi = z.object({ seriAsimi: seriSiniriSemasi });
 
 export const dogrulaGovdesi = z.object({ tanimId: id, seriNo: metin(80) });
 

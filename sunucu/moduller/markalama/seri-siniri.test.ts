@@ -7,8 +7,8 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { birimAyrintisiCevabi, emirOzetiCevabi, tanimSemasi } from '#paylasilan/sozlesme/markalama.ts';
-import type { MarkalaCevabi } from '#paylasilan/sozlesme/markalama.ts';
+import { birimAyrintisiCevabi, emirOzetiCevabi, seriAsimiAyrintisi, tanimSemasi } from '#paylasilan/sozlesme/markalama.ts';
+import type { MarkalaCevabi, SeriSiniri } from '#paylasilan/sozlesme/markalama.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -16,14 +16,15 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, emirDurdur, emirSayim, hurdaTabaniCozucusuKaydet, sayimLotuCozucusuKaydet, toplamlariYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { sayimLotu } from '../stok/disari.ts';
 import { hataliMarkaHurdalari } from './disari.ts';
+import { markala as markalaKomutu } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Hata { kod?: string; mesaj?: string; ayrinti?: unknown }
 interface Cevap<T = unknown> { durum: number; govde: T }
 type Marka = Cevap<MarkalaCevabi & Hata>;
 
-// 4959: seri durumu emrin adedinden ve gelen parçadan hesaplanır; hatalı markalama emrin hurdasına bir kez yazılır.
-describe('markalama seri durumu ve hurdası (gerçek PostgreSQL)', () => {
+// 4959: seri sayısı emrin adedi ve gelen parçayla sınırlıdır; hatalı markalama emrin hurdasına bir kez yazılır.
+describe('markalama seri sınırı ve hurdası (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   let yonetici: Kullanici;
@@ -118,10 +119,10 @@ describe('markalama seri durumu ve hurdası (gerçek PostgreSQL)', () => {
       assert.equal(c.durum, 200, `${i + 1}. numara: ${JSON.stringify(c.govde)}`);
     }
   }
-  // [gelen, verilen, kalan]
-  async function durum(x: Is, no: number): Promise<(number | null | undefined)[]> {
-    const { sinir } = await ozet(x, no);
-    return [sinir?.giren, sinir?.verilen, sinir?.kalan];
+  function sorulur(c: Marka, ileti: RegExp): SeriSiniri {
+    assert.equal(c.durum, 409, JSON.stringify(c.govde));
+    assert.match(c.govde.mesaj ?? '', ileti);
+    return seriAsimiAyrintisi.parse(c.govde.ayrinti).seriAsimi;
   }
   // Ret hiçbir iz bırakmaz: birim, olay, sayaç ve hurda satırı.
   async function iz(x: Is): Promise<Record<string, number>> {
@@ -131,6 +132,14 @@ describe('markalama seri durumu ve hurdası (gerçek PostgreSQL)', () => {
               (SELECT coalesce(sum(son_sira), 0)::int FROM markalama_sayaci WHERE malzeme_id = $2) AS sayac,
               (SELECT count(*)::int FROM uretim_sayimi WHERE emir_id = $1 AND tur = 'hurda') AS "hurdaSatiri",
               (SELECT coalesce(sum(adet), 0)::int FROM uretim_sayimi WHERE emir_id = $1 AND tur = 'hurda') AS hurda`, [x.emirId, x.malzemeNo]))!;
+  }
+  async function bekleyenVar(): Promise<void> {
+    for (let i = 0; i < 100; i += 1) {
+      const n = (await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"))!.n;
+      if (n > 0) return;
+      await new Promise((r) => { setTimeout(r, 50); });
+    }
+    throw new Error('ikinci istek kilitte beklemedi');
   }
   const ozet = async (x: Is, no: number) => emirOzetiCevabi.parse((await istek('gorevli', 'GET', `/markalama/emirler/${x.emirId}/ozet?tanimId=${x.op.get(no)!.tanimId}`)).govde);
   async function ayar(anahtar: string, deger: string): Promise<void> {
@@ -153,40 +162,42 @@ describe('markalama seri durumu ve hurdası (gerçek PostgreSQL)', () => {
   beforeEach(() => { hurdaTabaniCozucusuKaydet(hataliMarkaHurdalari); });
   after(async () => { hurdaTabaniCozucusuKaydet(null); await ortam?.kaldir(); });
 
-  test('MRK-U19: ilk adımda gelen emrin adedidir; verilen arttıkça kalan düşer', async () => {
+  test('MRK-U19: ilk adımda emrin adedi kadar numara sorusuz; fazlası sorulur ve iz bırakmaz', async () => {
     const x = await isKur([40], [40], 3);
-    assert.deepEqual(await durum(x, 40), [3, 0, 3]);
     await iyiler(x, 40, 3);
-    assert.deepEqual(await durum(x, 40), [3, 3, 0]);
-    await iyiler(x, 40, 1);
-    assert.deepEqual(await durum(x, 40), [3, 4, -1], 'adet dolunca da numara verilir');
+    const once = await iz(x);
+    const s = sorulur(await markala(x, 40), /^Emrin adedi 3, 3 numara verildi\.$/);
+    assert.deepEqual([s.emirAdedi, s.giren, s.verilen, s.iyi, s.kalan], [3, 3, 3, 3, 0]);
+    assert.deepEqual(await iz(x), once);
   });
 
-  test('MRK-U20: gelen önceki adımın sağlamıdır; sayım artınca kalan artar, düşünce fazla görünür', async () => {
+  test('MRK-U20: önceki adımın sağlamı kadar numara verilir; sayım artınca sınır açılır, düşünce fazla görünür', async () => {
     const x = await isKur([10, 40], [40]);
-    assert.deepEqual(await durum(x, 40), [0, 0, 0]);
+    sorulur(await markala(x, 40), /^Önceki adımdan 0 parça geldi, 0 numara verildi\.$/);
     await baslat(x, 10);
-    await say(x, 10, 5);
-    await iyiler(x, 40, 5);
+    await say(x, 10, 3);
+    await iyiler(x, 40, 3);
+    sorulur(await markala(x, 40), /^Önceki adımdan 3 parça geldi, 3 numara verildi\.$/);
+    await say(x, 10, 2);
+    await iyiler(x, 40, 2);
     await say(x, 10, -1);
     const { sinir } = await ozet(x, 40);
     assert.deepEqual([sinir?.giren, sinir?.verilen, sinir?.kalan, sinir?.ilkAdim], [4, 5, -1, false]);
   });
 
-  test('MRK-U21: önceki adım emirden fazla ürettiyse kalanı emrin adedi belirler', async () => {
+  test('MRK-U21: önceki adım emirden fazla ürettiyse emrin adedi sınırdır', async () => {
     const x = await isKur([10, 40], [40], 2);
     await baslat(x, 10);
     await say(x, 10, 3);
     await iyiler(x, 40, 2);
-    assert.deepEqual(await durum(x, 40), [3, 2, 0]);
+    sorulur(await markala(x, 40), /^Emrin adedi 2, 2 sağlam numara verildi\.$/);
   });
 
-  test('MRK-U22: önceki adımda ilk parça kararı bekleyen parça gelmiş sayılmaz', async () => {
+  test('MRK-U22: önceki adımda ilk parça kararı bekleyen parça gelmiş sayılmaz, iletide söylenir', async () => {
     const x = await isKur([10, 40], [40]);
     await baslat(x, 10);
     await o().vt.tx((db) => emirSayim(db, yonetici, x.emirId, { tur: 'saglam', adet: 1 }, { isEmriId: x.op.get(10)!.isEmriId, kararBekliyor: true }));
-    const { sinir } = await ozet(x, 40);
-    assert.deepEqual([sinir?.giren, sinir?.onayBekleyen], [0, 1]);
+    sorulur(await markala(x, 40), /0 parça geldi, 0 numara verildi\. İlk parça onayı bekleyen 1 adet var\.$/);
   });
 
   test('MRK-U23: iki markalama operasyonunun numaraları ayrı sayılır', async () => {
@@ -194,8 +205,38 @@ describe('markalama seri durumu ve hurdası (gerçek PostgreSQL)', () => {
     await iyiler(x, 20, 2);
     await baslat(x, 20);
     await say(x, 20, 2);
-    await iyiler(x, 40, 1);
-    assert.deepEqual([await durum(x, 20), await durum(x, 40)], [[2, 2, 0], [2, 1, 1]]);
+    await iyiler(x, 40, 2);
+    sorulur(await markala(x, 40), /Önceki adımdan 2 parça geldi/);
+  });
+
+  test('MRK-U24: gerekçeyle geçilir; o anki sayılar ve gerekçe geçmişte okunur, sınır altında not yazılmaz', async () => {
+    const x = await isKur([40], [40], 1);
+    const ilk = await markala(x, 40, { asimGerekcesi: 'Deneme' });
+    assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
+    assert.equal((await markala(x, 40, { asimGerekcesi: '  ' })).durum, 400, 'boş gerekçe geçmez');
+    const fazla = await markala(x, 40, { asimGerekcesi: 'Fazla üretildi' });
+    assert.equal(fazla.durum, 200, JSON.stringify(fazla.govde));
+    const aciklama = async (id: number) => birimAyrintisiCevabi.parse((await istek('gorevli', 'GET', `/markalama/birimler/${id}`)).govde).olaylar.map((y) => y.aciklama);
+    assert.deepEqual(await aciklama(ilk.govde.id), [null]);
+    assert.deepEqual(await aciklama(fazla.govde.id), ['Sınır aşıldı (emir 1, gelen 1, verilen 1): Fazla üretildi']);
+  });
+
+  test('MRK-U25: son parçaya aynı anda iki istek: biri numara alır, öteki sorulur; yinelenen istek ikinci numara vermez', async () => {
+    const x = await isKur([40], [40], 2);
+    const kimlik = randomUUID();
+    const a = await markala(x, 40, {}, 'gorevli', kimlik);
+    assert.equal((await markala(x, 40, {}, 'gorevli', kimlik)).govde.seriNo, a.govde.seriNo);
+    // Son numara verilirken (işlem daha bitmemiş) gelen istek onu bekler ve kaydedilmiş hâli görür.
+    let ikinci: Promise<Marka> | undefined;
+    await o().vt.tx(async (db) => {
+      await markalaKomutu(db, yonetici, {
+        tanimId: x.op.get(40)!.tanimId!, uretimEmriId: x.emirId, istasyonId: x.op.get(40)!.istasyonId, sonuc: 'iyi', hurdaNedeniId: null, asimGerekcesi: null, refakatPartisiId: null,
+      });
+      ikinci = markala(x, 40);
+      await bekleyenVar();
+    });
+    sorulur(await ikinci!, /^Emrin adedi 2, 2 numara verildi/);
+    assert.equal((await iz(x))['birim'], 2);
   });
 
   test('MRK-U26: hatalı markalama nedensiz verilmez; hurda emrin sayımına tek satır yazılır ve gelen parçayı tüketir', async () => {
@@ -219,7 +260,8 @@ describe('markalama seri durumu ve hurdası (gerçek PostgreSQL)', () => {
     const telafi = (await istek<{ hurda: number; onerilen: number }>('yonetici', 'GET', `/adimli-emirler/${x.emirId}/telafi`)).govde;
     assert.deepEqual([telafi.hurda, telafi.onerilen], [1, 1], 'telafi önerisi hatalı markalananı bir kez sayar');
     await iyiler(x, 40, 2);
-    assert.deepEqual(await durum(x, 40), [3, 3, 0]);
+    sorulur(await markala(x, 40), /Önceki adımdan 3 parça geldi, 3 numara verildi/);
+    sorulur(await hatali(x, 40), /Önceki adımdan 3 parça geldi, 3 numara verildi/);
     assert.equal((await iz(x))['hurdaSatiri'], 1);
   });
 
@@ -294,7 +336,7 @@ describe('markalama seri durumu ve hurdası (gerçek PostgreSQL)', () => {
     x.op.get(40)!.tanimId = tanimSemasi.parse(c.govde).id;
     assert.equal((await ozet(x, 40)).sinir?.verilen, 2);
     await iyiler(x, 40, 1);
-    assert.deepEqual(await durum(x, 40), [3, 3, 0]);
+    sorulur(await markala(x, 40), /^Emrin adedi 3, 3 numara verildi\.$/);
   });
 
   test('MRK-U32: hatalının hurdası okutulan kartın lotuna yazılır; kart yoksa stoğun seçtiği lota ve uyarısıyla', async () => {

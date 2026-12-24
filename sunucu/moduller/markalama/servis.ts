@@ -23,7 +23,7 @@ import { acikEmirler, emirAdimlari, emirNolari, isEmriOperasyonKimlikleri, marka
 import {
   alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, kapsamAnahtari, normalHatasi, olcuHatasi, revizyonAnahtari,
   sablonCakismasi, sablonHatasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec, aralikKesintiliMi, sevkSuzgecindenGecer, DONEM_GUNLERI, adetMetni,
-  hataliNedeniHatasi, tanimAdimi, seriSiniri, sonrakiSeri,
+  asimNotu, hataliNedeniHatasi, tanimAdimi, seriAsimi, seriSiniri, sonrakiSeri,
 } from './kurallar.ts';
 import type { SablonAdayi, TanimSecimi } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -490,8 +490,10 @@ export async function markala(db: Db, kullanici: Kullanici, g: MarkalaGovdesi): 
   if (istasyon.tip !== 'markalama') throw dogrulama('Bu istasyon markalama istasyonu değil; seri verilmez.', 'istasyonId');
   const gun = tesisGunu(Date.now());
   const sira = await s.sayaciArtir(db, t.malzemeId, kapsamAnahtari(t.sayacKapsami, g.uretimEmriId, gun), t.baslangicSirasi);
-  // Sayaç satırı kilitlendikten sonra okunur: aynı anda markalayan iki istasyon aynı adedi okumaz.
+  // Sayaç satırı kilitlendikten sonra okunur: iki istasyon son parçaya aynı anda numara alamaz. Ret bütün işlemi geri alır, sayaç ilerlemez.
   const { giris, sinir } = await operasyonSiniri(db, t, emir);
+  const asim = seriAsimi(sinir, g.sonuc);
+  if (asim !== null && g.asimGerekcesi === null) throw cakisma(asim, { seriAsimi: sinir });
   const seriNo = seriNoUret(t.seriSablonu, { parca: k.parca, emir: k.emirNo, gun }, sira);
   const uzunluk = seriUzunlukHatasi(seriNo);
   if (uzunluk !== null) throw gecersiz(uzunluk);
@@ -503,10 +505,10 @@ export async function markala(db: Db, kullanici: Kullanici, g: MarkalaGovdesi): 
       durum: iyi ? 'saglam' : 'hurda', hurdaIsEmriId: iyi ? null : giris?.isEmriId ?? null,
     }, kullanici.id),
   );
-  await s.olayYaz(db, birim.id, iyi ? 'markalandi' : 'hatali_markalama', kullanici.id);
+  await s.olayYaz(db, birim.id, iyi ? 'markalandi' : 'hatali_markalama', kullanici.id, { aciklama: asim === null || g.asimGerekcesi === null ? null : asimNotu(sinir, g.asimGerekcesi) });
   const verilen = sinir.verilen + 1;
   if (g.hurdaNedeniId === null) return { ...birim, uyari: null, verilen };
-  // Hurda emrin sayımıdır (telafi ve stok oradan okur); ikinci bir hurda hesabı tutulmaz. Ret bütün işlemi geri alır, sayaç ilerlemez.
+  // Hurda emrin sayımıdır (telafi ve stok oradan okur); ikinci bir hurda hesabı tutulmaz.
   if (giris === null) throw cakisma('Bu emirde bu operasyon yok; hatalı markalama emrin hurdasına yazılamaz, numara verilmedi.');
   const { uyari } = await markalamaHurdasi(db, kullanici.id, {
     uretimEmriId: g.uretimEmriId, isEmriId: giris.isEmriId, hurdaNedeniId: g.hurdaNedeniId, refakatPartisiId: g.refakatPartisiId,

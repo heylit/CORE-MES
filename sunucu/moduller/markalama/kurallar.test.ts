@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { AlanGovdesi } from '#paylasilan/sozlesme/markalama.ts';
 import {
   alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, hurdaOnSecimi, tanimAdimi, yalnizSeriKarari, revizyonAnahtari, isoHafta, kapsamAnahtari, normalHatasi, olcuHatasi, sablonHatasi, sablonCakismasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec,
-  adetMetni, aralikKesintiliMi, sevkSuzgecindenGecer, hataliNedeniHatasi, HATALI_NEDEN_GEREKLI, seriSiniri,
+  adetMetni, aralikKesintiliMi, sevkSuzgecindenGecer, asimNotu, hataliNedeniHatasi, HATALI_NEDEN_GEREKLI, seriAsimi, seriSiniri,
 } from './kurallar.ts';
 import type { SablonAdayi, TanimAdayi } from './kurallar.ts';
 
@@ -12,19 +12,29 @@ const alan = (a: Partial<AlanGovdesi> = {}): AlanGovdesi => ({
 });
 
 describe('markalama kuralları', () => {
-  test('MRK-17: kalan, gelen parçaya ve emrin adedine göre hesaplanır; hatalı da gelen parçayı tüketir', () => {
+  test('MRK-17: seri sayısı gelen parçayla ve emrin adediyle sınırlıdır; hatalı da gelen parçayı tüketir', () => {
     const d = (g: Partial<Parameters<typeof seriSiniri>[0]>) => seriSiniri({ hedef: 10, giren: 10, ilkAdim: true, onayBekleyen: 0, verilen: 0, iyi: 0, ...g });
-    const tablo: [string, Partial<Parameters<typeof seriSiniri>[0]>, kalan: number][] = [
-      ['ilk adım, son parça', { verilen: 9, iyi: 9 }, 1],
-      ['hatalı da parça tüketir', { verilen: 10, iyi: 9 }, 0],
-      ['önceki adım hiç saymadı', { ilkAdim: false, giren: 0 }, 0],
-      ['önceki adım fazla üretti', { ilkAdim: false, giren: 12, verilen: 10, iyi: 10 }, 0],
-      ['dal adımının hedefi çarpanlı', { ilkAdim: false, hedef: 20, giren: 20, verilen: 10, iyi: 10 }, 10],
-      ['gelen sonradan düştü', { ilkAdim: false, giren: 4, verilen: 5, iyi: 5 }, -1],
-      ['emirde operasyon yok: gelen bilinmez', { giren: null, verilen: 9, iyi: 9 }, 1],
-      ['emirde operasyon yok, adet doldu', { giren: null, verilen: 10, iyi: 10 }, 0],
+    const tablo: [string, Partial<Parameters<typeof seriSiniri>[0]>, kalan: number, iyi: RegExp | null, hatali: RegExp | null][] = [
+      ['ilk adım, son parça', { verilen: 9, iyi: 9 }, 1, null, null],
+      ['ilk adım, emrin adedi doldu', { verilen: 10, iyi: 10 }, 0, /^Emrin adedi 10, 10 numara verildi\.$/, /Emrin adedi 10/],
+      ['hatalı da parça tüketir', { verilen: 10, iyi: 9 }, 0, /10 numara verildi/, /10 numara verildi/],
+      ['önceki adım hiç saymadı', { ilkAdim: false, giren: 0 }, 0, /^Önceki adımdan 0 parça geldi, 0 numara verildi\.$/, /0 parça geldi/],
+      ['ilk parça kararı bekliyor', { ilkAdim: false, giren: 0, onayBekleyen: 1 }, 0, /İlk parça onayı bekleyen 1 adet var\.$/, /onayı bekleyen 1/],
+      ['önceki adım fazla üretti', { ilkAdim: false, giren: 12, verilen: 10, iyi: 10 }, 0, /^Emrin adedi 10, 10 sağlam numara verildi\.$/, null],
+      ['dal adımının hedefi çarpanlı', { ilkAdim: false, hedef: 20, giren: 20, verilen: 10, iyi: 10 }, 10, null, null],
+      ['gelen sonradan düştü', { ilkAdim: false, giren: 4, verilen: 5, iyi: 5 }, -1, /4 parça geldi, 5 numara/, /4 parça geldi/],
+      ['emirde operasyon yok: gelen bilinmez', { giren: null, verilen: 9, iyi: 9 }, 1, null, null],
+      ['emirde operasyon yok, adet doldu', { giren: null, verilen: 10, iyi: 10 }, 0, /10 sağlam numara/, null],
     ];
-    for (const [ad, g, kalan] of tablo) assert.equal(d(g).kalan, kalan, ad);
+    for (const [ad, g, kalan, iyi, hatali] of tablo) {
+      const x = d(g);
+      assert.equal(x.kalan, kalan, ad);
+      for (const [sonuc, beklenen] of [['iyi', iyi], ['hatali', hatali]] as const) {
+        const ileti = seriAsimi(x, sonuc);
+        if (beklenen === null) assert.equal(ileti, null, `${ad} (${sonuc})`); else assert.match(ileti ?? '', beklenen, `${ad} (${sonuc})`);
+      }
+    }
+    assert.equal(asimNotu(d({ giren: null, verilen: 10 }), 'Fazla üretildi'), 'Sınır aşıldı (emir 10, gelen bilinmiyor, verilen 10): Fazla üretildi');
   });
 
   test('MRK-18: hatalı markalama hurda nedeni ister, sağlam numara neden taşımaz', () => {
