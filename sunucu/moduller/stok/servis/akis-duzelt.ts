@@ -6,11 +6,12 @@ import type { AkisDuzeltGovdesi, AkisDuzeltYerleriCevabi } from '#paylasilan/soz
 import type { HareketCevabi, KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { UretimAkisiStokDuzeltmeTuru } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
 import { KAPANIS_KILITLI, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
-import { akisDuzeltBilgisi, binde, bindenMetin, eksiKapanisiMi } from '../kurallar.ts';
+import { akisDuzeltBilgisi, binde, bindenMetin } from '../kurallar.ts';
 import type { AkisDuzeltBilgisi, AkisDuzeltEylemi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import * as ua from '../sorgular/uretim-akisi/sorgular.ts';
 import type { HareketHam } from '../sorgular/depo/sorgular.ts';
+import { geriAlinmazKapanislar } from './geri-alma-engeli.ts';
 import { dusumDenetle, tersCevir } from './hareket.ts';
 import { bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
 import { istegiYenidenDene, teslimGonder, teslimIptal } from './uretim.ts';
@@ -38,7 +39,7 @@ async function hareketBaglami(db: Db, hareketId: number): Promise<Baglam> {
   const bilgi = akisDuzeltBilgisi({
     hareketId: h.id, teslimId: b.teslimId, teslimDurumu: b.teslimDurumu, hareketTuru: h.tur, cikisNedeni: h.cikisNedeni, girisKaynagi: h.girisKaynagi,
     statuDegisti: h.tur === 'transfer' && h.kaynakKonumId === h.hedefKonumId && h.kaynakStatuId !== h.hedefStatuId,
-    geriAlindi: h.geriAlindi, malKabulSatiriMi: h.malKabulSatiriMi, kaliteKarari, eksiKapanisi: eksiKapanisiMi(h.aciklama),
+    geriAlindi: h.geriAlindi, malKabulSatiriMi: h.malKabulSatiriMi, kaliteKarari, eksiKapanisi: (await geriAlinmazKapanislar(db, [h])).has(h.id),
   });
   if (bilgi === null || bilgi.tur !== 'hareket') throw cakisma(AKIS_DUZELT_EYLEM_YOK);
   return { h, bilgi, teslimId: b.teslimId, isEmriId: b.isEmriId };
