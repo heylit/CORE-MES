@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Dugme, DurumKutusu, FiltreCipleri, Menu, Simge, Tablo, useIzgaraListesi, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
@@ -7,10 +7,14 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { istasyonBul } from '../cekirdek/tesis.ts';
 import { TABLODAN } from '../hazirlik/HazirlikOzeti.ts';
-import { useTesisSecimi, useTvModu, useYerelSecim, VardiyaTanimsiz } from '../pano/ortak.tsx';
+import { useSoyle, useTesisSecimi, useTvModu, useYerelSecim, VardiyaTanimsiz } from '../pano/ortak.tsx';
 import { useArkon, useSimdi } from '../veri/baglam.ts';
 import { BAKISLAR, baslikSatiri, dallar, kutuGorunumleri, kutuSatirlari, satirlar as satirlariKur, tesiseGore, yarinaCevir, type Bakis, type Eylem, type Gun, type Kutu, type KutuGorunumu, type Satir, type Ust } from './kurallar.ts';
-import { BakimPenceresi, gonderAdresi, hazirlikAdresi, IsPenceresi, MakinePenceresi, SapmaPenceresi, useGeriCek } from './pencereler.tsx';
+import { haliSakla, saklananHal, type TabloHali } from './donus.ts';
+import { useHazirlikGorunumleri } from './gorunumler.tsx';
+import { secilebilirler, secimOzeti } from './secim.ts';
+import { SecimCubugu, secimliSutunlar } from './Secim.tsx';
+import { BakimPenceresi, gonderAdresi, hazirlikAdresi, IsPenceresi, MakinePenceresi, SapmaPenceresi, topluAdresi, useGeriCek } from './pencereler.tsx';
 import { KUME_ADI, kumeler, kumeSutunlari, seritTonu, sutunlariKur, type Kume } from './sutunlar.tsx';
 import { URETIM_PANOSU, useDar, useUretimPanosu, useYarininHedefi } from './veri.ts';
 import './uretim-panosu.css';
@@ -55,9 +59,12 @@ function Kutular({ l, secili, sec }: { l: readonly KutuGorunumu[]; secili: Kutu 
 export function UretimPanosu() {
   const { ayarlar, acilabilir, saltOkunur, yetkiVar } = useArkon();
   const gezin = useNavigate();
+  const { key: yer } = useLocation();
+  const [ilk] = useState(() => saklananHal(yer));
+  const soyle = useSoyle();
   const onbellek = useQueryClient();
   const veri = useUretimPanosu();
-  const [gun, gunYaz] = useState<Gun>('bugun');
+  const [gun, gunYaz] = useState<Gun>(ilk?.gun ?? 'bugun');
   const [tv, tvDegistir] = useTvModu();
   const yarin = useYarininHedefi(gun === 'yarin', veri.data?.tarih ?? tesisGunu(Date.now()));
   const simdi = useSimdi(30_000);
@@ -70,8 +77,10 @@ export function UretimPanosu() {
   }, [veri.data, gun, yarin.data, wc, ayarlar.tesis]);
   const acikKumeler = useMemo(() => (cevap === null ? [] : kumeler(cevap)), [cevap]);
   const kume = acikKumeler.includes(istenenKume) ? istenenKume : 'ozet';
-  const [kutu, kutuYaz] = useState<Kutu | null>(null);
-  const [degisen, degisenYaz] = useState<ReadonlySet<string>>(new Set());
+  const [kutu, kutuYaz] = useState<Kutu | null>(ilk?.kutu ?? null);
+  const [degisen, degisenYaz] = useState<ReadonlySet<string>>(ilk?.degisen ?? new Set());
+  // null: toplu seçim kapalı.
+  const [isaretli, isaretliYaz] = useState<ReadonlySet<number> | null>(ilk?.secim ?? null);
   const dar = useDar();
 
   const duz = useMemo((): Satir[] => {
@@ -81,15 +90,16 @@ export function UretimPanosu() {
   // Pencere satırı kimliğiyle tutar: açıkken gelen yeni okuma pencereyi de tazeler, kalkan satırın penceresi kapanır.
   const [pencere, pencereYaz] = useState<{ tur: 'satir'; anahtar: string } | { tur: 'is'; isEmriId: number } | { tur: 'bakim' } | { tur: 'sapma' } | null>(null);
   const tazele = useCallback(() => { void onbellek.invalidateQueries({ queryKey: URETIM_PANOSU }); }, [onbellek]);
-  const geriCek = useGeriCek(tazele);
+  const topluCekiliyor = useRef(false);
+  const geriCek = useGeriCek((cekildi) => { if (cekildi && topluCekiliyor.current) isaretliYaz(null); tazele(); });
   const gonderir = yetkiVar('pkg.publish') && !saltOkunur;
   const yetki = useMemo(() => ({ hazirlik: acilabilir('hazirlik') && !saltOkunur, gonder: gonderir, bakim: yetkiVar('maint.work') && !saltOkunur }), [acilabilir, gonderir, yetkiVar, saltOkunur]);
   const yap = useRef<(e: Eylem, s: Satir) => void>(() => undefined);
   yap.current = (e, s) => {
     if (e === 'ariza' || e === 'bakim') pencereYaz({ tur: 'satir', anahtar: s.anahtar });
     else if (s.is === null) return;
-    else if (e === 'geri-cek') geriCek.sor(s.is.isEmriId);
-    else if (e === 'gonder') void gezin(gonderAdresi(s.is.isEmriId));
+    else if (e === 'geri-cek') { topluCekiliyor.current = false; geriCek.sor([s.is.isEmriId]); }
+    else if (e === 'gonder') void gezin(gonderAdresi([s.is.isEmriId]));
     else void gezin(hazirlikAdresi(s.is.isEmriId), { state: TABLODAN });
   };
   const maddeAc = useCallback((m: HazirlikMaddesi, s: Satir) => { if (s.is !== null) void gezin(hazirlikAdresi(s.is.isEmriId, m), { state: TABLODAN }); }, [gezin]);
@@ -99,7 +109,8 @@ export function UretimPanosu() {
     // Özet kutularla süzülür; sütun süzgeci ve sıralama öbür kümelerdedir, özet böylece yana kaymadan sığar.
     return kume === 'ozet' ? l.map((s) => ({ ...s, suzgecsiz: true, sirala: false })) : l;
   }, [tum, kume]);
-  const izgara = useIzgaraListesi<Satir>({ anahtar: `uretim-tablosu-${kume}`, sutunlar, satirlar: duz, arama: { yerTutucu: 'Makine, emir, parça ara' }, siraDegeri: SIRA });
+  const izgara = useIzgaraListesi<Satir>({ anahtar: `uretim-tablosu-${kume}`, sutunlar, satirlar: duz, arama: { yerTutucu: 'Makine, emir, parça ara' }, siraDegeri: SIRA, ...(ilk === null ? {} : { ilkSuzgec: ilk.suzgec, ilkArama: ilk.arama, ilkSiralama: ilk.siralama }) });
+  const gorunumler = useHazirlikGorunumleri(kume === 'hazirlik' && !tv, sutunlar, izgara);
 
   // Süzülen ve sıralanan işler dallarına geri toplanır; dalın sırası ilk işinin sırasıdır.
   const { ustler, altlar } = useMemo(() => {
@@ -111,6 +122,23 @@ export function UretimPanosu() {
     }
     return { ustler: [...g.values()].map((d) => baslikSatiri(d.ust)), altlar: new Map([...g].map(([k, d]) => [k, d.isler])) };
   }, [izgara.satirlar]);
+
+  // Seçim yalnız Hazırlık kümesindedir. Süzgeçle gizlenen ya da artık seçilemeyen iş seçili kalmaz.
+  const secimYetkisi = useMemo(() => ({ gonder: yetki.hazirlik && yetki.gonder, duzenle: yetki.hazirlik && yetkiVar('pkg.edit') }), [yetki, yetkiVar]);
+  const secilir = kume === 'hazirlik' && !tv;
+  const secenek = useMemo(() => (secilir ? secilebilirler(izgara.satirlar, secimYetkisi) : new Map<number, Satir>()), [secilir, izgara.satirlar, secimYetkisi]);
+  const secili = useMemo(() => new Set([...(isaretli ?? [])].filter((id) => secenek.has(id))), [isaretli, secenek]);
+  const secimAcik = secilir && isaretli !== null;
+  useEffect(() => {
+    if (isaretli === null || cevap === null) return;
+    if (!secilir) isaretliYaz(null); else if (secili.size !== isaretli.size) isaretliYaz(secili);
+  }, [cevap, secilir, isaretli, secili]);
+  const isaretle = useCallback((isler: readonly number[], acik: boolean) => isaretliYaz((o) => { const y = new Set(o); for (const id of isler) if (acik) y.add(id); else y.delete(id); return y; }), []);
+  const gosterilen = useMemo(() => (secimAcik ? secimliSutunlar(sutunlar, { secili, secenek, altlar, yetki: secimYetkisi, isaretle, soyle: (m) => soyle(m, 'bilgi') }) : sutunlar), [secimAcik, sutunlar, secili, secenek, altlar, secimYetkisi, isaretle, soyle]);
+
+  const hal = useRef<{ yer: string; hal: TabloHali } | null>(null);
+  hal.current = { yer, hal: { suzgec: izgara.izgara.suzgec!.degerler, siralama: izgara.siralama, arama: izgara.arama?.deger ?? '', kutu, gun, degisen, secim: isaretli } };
+  useEffect(() => () => { if (hal.current !== null) haliSakla(hal.current.yer, hal.current.hal); }, []);
 
   if (veri.isError && cevap === null) return <DurumKutusu durum="hata" mesaj="Üretim tablosu okunamadı." />;
   if (cevap === null) return <DurumKutusu durum="yukleniyor" />;
@@ -149,14 +177,16 @@ export function UretimPanosu() {
         {kutu === 'sapma' && cevap.sapma !== null && !tv ? <div className="tc-up-dugmeler"><Dugme simge="flag" onClick={() => pencereYaz({ tur: 'sapma' })}>Açık sapmaları listele ({cevap.sapma.olaylar.length + cevap.sapma.eksikIsler.length})</Dugme></div> : null}
         {veri.isError ? <p className="tc-up-not" role="status"><Simge ad="alert" boyut="k" />Son okuma başarısız; {new Date(cevap.an).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} hâli gösteriliyor.</p> : null}
         {gun === 'yarin' ? <p className="tc-up-not" role="status"><Simge ad={yarin.isError ? 'alert' : 'clock'} boyut="k" />{yarin.isError ? 'Yarının hedefi okunamadı.' : yarin.data === undefined ? 'Yarının hedefi okunuyor.' : 'Hedef yarının planındandır; durum, sıra ve hazırlık şu anı gösterir.'}</p> : null}
+        {gorunumler.serit}
         <Tablo<Satir>
-          etiket="Üretim" kip="kayit" sutunlar={sutunlar} satirlar={ustler} satirAnahtari={(s) => s.anahtar} {...(kume === 'ozet' ? {} : { izgara: izgara.izgara })}
+          etiket="Üretim" kip="kayit" sutunlar={gosterilen} satirlar={ustler} satirAnahtari={(s) => s.anahtar} {...(kume === 'ozet' ? {} : { izgara: izgara.izgara })}
           satirTuru={(s) => (s.is === null ? 'ust' : 'is')} altSatirlar={(s) => altlar.get(s.anahtar) ?? null}
           satirSec={(s) => { if (s.is === null && s.ust.makine === null && s.ust.istasyon === null) acKapa(s.anahtar); else pencereYaz({ tur: 'satir', anahtar: s.anahtar }); }}
           acikSatir={{ acik, degistir: acKapa }}
           serit={seritTonu} siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir}
           arac={{
             sol: araclar, ...(izgara.arama ? { arama: izgara.arama } : {}), gorunum: izgara.gorunum, csv: { ad: 'uretim-tablosu', satirlar: izgara.satirlar },
+            ...(gorunumler.kaydet === null ? {} : { gorunumKaydet: gorunumler.kaydet }), ...(secilir && !secimAcik && secenek.size > 0 ? { topluSec: () => isaretliYaz(new Set()) } : {}),
             sag: tv ? <Dugme simge="expand" onClick={tvDegistir}>TV modundan çık</Dugme> : (
               <>
                 {cevap.bakim !== null || duruslar ? <Dugme simge="wrench" aria-label="Bakım ve planlı duruşlar" title="Bakım ve planlı duruşlar" onClick={() => pencereYaz({ tur: 'bakim' })}>{kume === 'bakim' ? 'Bakım' : undefined}</Dugme> : null}
@@ -166,11 +196,15 @@ export function UretimPanosu() {
           }}
           bosMesaj={kutu === null && !izgara.suzuluyor ? 'Makine ya da açık iş yok.' : 'Seçime uyan iş yok.'}
         />
+        {!secimAcik ? null : (
+          <SecimCubugu ozet={secimOzeti(secili, secenek, secimYetkisi)} yetki={secimYetkisi} dar={dar} bitir={() => isaretliYaz(null)} gonder={(l) => { void gezin(gonderAdresi(l)); }}
+            cek={(l) => { topluCekiliyor.current = true; geriCek.sor(l); }} doldur={(islem, l) => { void gezin(topluAdresi(islem, l)); }} />
+        )}
         {cevap.makine === null ? null : <p className="tc-up-not"><Simge ad="clock" boyut="k" />OEE bugünün bütün vardiyalarından, OEE sayfasıyla aynı hesapla gelir.</p>}
       </section>
       {secilen === undefined ? null : secilen.is === null
         ? <MakinePenceresi c={cevap} s={secilen} simdi={simdi} kapat={kapat} isAc={(isEmriId) => pencereYaz({ tur: 'is', isEmriId })} />
-        : <IsPenceresi c={cevap} s={secilen} kapat={kapat} geriCek={secilen.is.durum === 'bekliyor' && secilen.hazirlik?.paket === 'published' && gonderir ? () => geriCek.sor(secilen.is!.isEmriId) : null} />}
+        : <IsPenceresi c={cevap} s={secilen} kapat={kapat} geriCek={secilen.is.durum === 'bekliyor' && secilen.hazirlik?.paket === 'published' && gonderir ? () => { topluCekiliyor.current = false; geriCek.sor([secilen.is!.isEmriId]); } : null} />}
       {pencere?.tur === 'bakim' ? <BakimPenceresi bakim={cevap.bakim !== null} durus={duruslar} kapat={kapat} /> : null}
       {pencere?.tur === 'sapma' && cevap.sapma !== null ? <SapmaPenceresi sapma={cevap.sapma} kapat={kapat} /> : null}
       {geriCek.pencere}

@@ -8,10 +8,10 @@ import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { tarihMetni, tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
 import { GeriCekPenceresi } from '../hazirlik/GeriCekPenceresi.tsx';
-import { calisiyorMu, geriCekilebilir } from '../hazirlik/kurallar.ts';
+import { calisiyorMu, geriCekilebilir, topluGeriCekilebilir } from '../hazirlik/kurallar.ts';
 import { geriCekMetni, paketleriGeriCek } from '../hazirlik/geri-cek.ts';
 import { maddeSekmesi, SEKME_PARAMETRESI, TABLODAN } from '../hazirlik/HazirlikOzeti.ts';
-import { GONDER_PARAMETRESI, KAYNAK_BEKLIYOR } from '../hazirlik/toplu.ts';
+import { GONDER_PARAMETRESI, ISLER_PARAMETRESI, KAYNAK_BEKLIYOR, TOPLU_PARAMETRESI, type TopluIslem } from '../hazirlik/toplu.ts';
 import { Arizalar, PeriyodikBakim } from '../kalite/BakimSayfasi.tsx';
 import { EksikSatiri } from '../pano/EksikIs.tsx';
 import { OlaySatiri } from '../pano/OlaySatiri.tsx';
@@ -167,21 +167,26 @@ export function IsPenceresi({ c, s, kapat, geriCek }: { c: UretimPanosuCevabi; s
 export const hazirlikAdresi = (isEmriId: number, madde?: HazirlikMaddesi): string =>
   `${sayfaAdresi('hazirlik', `tmi-ie-${String(isEmriId)}`)}${madde === undefined ? '' : `?${SEKME_PARAMETRESI}=${maddeSekmesi(madde)}`}`;
 // Gönderme penceresi Hazırlık'ındır (4711): denetimi ve onayları bir yerde kalır, bölünmüş işin bütün paylarını birlikte gönderir.
-export const gonderAdresi = (isEmriId: number): string => `${sayfaAdresi('hazirlik')}?${GONDER_PARAMETRESI}=${String(isEmriId)}`;
+export const gonderAdresi = (isler: readonly number[]): string => `${sayfaAdresi('hazirlik')}?${GONDER_PARAMETRESI}=${isler.join(',')}`;
+export const topluAdresi = (islem: TopluIslem, isler: readonly number[]): string => `${sayfaAdresi('hazirlik')}?${TOPLU_PARAMETRESI}=${islem}&${ISLER_PARAMETRESI}=${isler.join(',')}`;
 
 /* ---------------- Terminalden geri çekme ---------------- */
 // Bölünmüş işin her parçası ayrı pakettir; pencere hepsini adıyla yazar. Pencere açıkken başlayan iş çekilmez.
-export function useGeriCek(bitti: () => void): { sor: (isEmriId: number) => void; pencere: ReactNode } {
+// Birden çok iş seçildiyse başlamış iş pencereye girmez, sayısı söylenir.
+export function useGeriCek(bitti: (cekilen: boolean) => void): { sor: (isler: readonly number[]) => void; pencere: ReactNode } {
   const { depo, yetkiVar } = useArkon();
   const soyle = useSoyle();
   const [sorulan, sorulanYaz] = useState<{ l: Pkg[]; sonuclar: Record<string, Result> } | null>(null);
   const [mesgul, mesgulYaz] = useState(false);
-  const sor = async (isEmriId: number) => {
+  const sor = async (isler: readonly number[]) => {
     try {
       const [pk, rs] = await Promise.all([depo.DB.all('pkgs'), depo.DB.all('results')]);
       const sonuclar = Object.fromEntries((rs as Result[]).map((r) => [r.id, r]));
-      const l = (pk as Pkg[]).filter((p) => isPaketiMi(p.id, isEmriId) && geriCekilebilir(p) && !calisiyorMu(sonuclar[p.id]));
-      if (l.length === 0) { soyle('Bu iş artık terminalde beklemiyor.', 'bilgi'); bitti(); return; }
+      const uyan = (p: Pkg): boolean => (isler.length > 1 ? topluGeriCekilebilir(p, sonuclar[p.id]) : geriCekilebilir(p) && !calisiyorMu(sonuclar[p.id]));
+      const kimin = new Map(isler.map((id) => [id, (pk as Pkg[]).filter((p) => isPaketiMi(p.id, id) && uyan(p))]));
+      const l = [...kimin.values()].flat(), atlanan = [...kimin.values()].filter((x) => x.length === 0).length;
+      if (l.length === 0) { soyle(isler.length === 1 ? 'Bu iş artık terminalde beklemiyor.' : 'Seçilen işler artık terminalde beklemiyor.', 'bilgi'); bitti(false); return; }
+      if (atlanan > 0) soyle(`${String(atlanan)} iş atlandı: artık terminalde beklemiyor`, 'bilgi');
       sorulanYaz({ l, sonuclar });
     } catch { soyle('İşin terminal kaydı okunamadı, tekrar deneyin.', 'hata'); }
   };
@@ -191,10 +196,10 @@ export function useGeriCek(bitti: () => void): { sor: (isEmriId: number) => void
     try {
       const s = await paketleriGeriCek(depo, l, true);
       soyle(geriCekMetni(l.length, s), s.hata > 0 ? 'hata' : s.atlanan > 0 ? 'bilgi' : 'tamam');
-    } finally { mesgulYaz(false); sorulanYaz(null); bitti(); }
+    } finally { mesgulYaz(false); sorulanYaz(null); bitti(true); }
   };
   return {
-    sor: (id) => { void sor(id); },
+    sor: (isler) => { void sor(isler); },
     pencere: <GeriCekPenceresi paketler={sorulan?.l ?? null} sonuclar={sorulan?.sonuclar ?? BOS_SONUC} mesgul={mesgul} kapat={() => sorulanYaz(null)} onayla={(l) => { void onayla(l); }} />,
   };
 }

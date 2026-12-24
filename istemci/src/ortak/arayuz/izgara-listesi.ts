@@ -19,6 +19,9 @@ export interface IzgaraListesiSecenegi<S> {
   siraDegeri?: Readonly<Record<string, (satir: S) => SiraDegeri>>;
   // Sıralama yokken satırların sırası verildiği gibidir.
   ilkSiralama?: Siralama | null;
+  // Ekran, ayrılırken sakladığı süzgeci ve aramayı dönüşte buradan geri verir.
+  ilkSuzgec?: Readonly<Record<string, string>>;
+  ilkArama?: string;
   // 4284: başlık menüsünde süzgeç girdisinin altında değer listesi (Excel gibi). Modül açar; varsayılan kapalı.
   degerListesi?: boolean;
   // 4284: araç satırında tablo araması; CSV'ye giren başlıklı her sütunun metninde (gizlenmiş sütunlar dahil) arar. Değer verilmezse
@@ -58,9 +61,9 @@ export function sutunaGoreSirala<S>(satirlar: readonly S[], deger: (satir: S) =>
 }
 
 export function useIzgaraListesi<S>(g: IzgaraListesiSecenegi<S>): IzgaraListesi<S> {
-  const [suzgec, suzgecYaz] = useState<Readonly<Record<string, string>>>(BOS);
+  const [suzgec, suzgecYaz] = useState<Readonly<Record<string, string>>>(g.ilkSuzgec ?? BOS);
   const [secim, secimYaz] = useState<Readonly<Record<string, readonly string[]>>>(BOS_SECIM);
-  const [icArama, icAramaYaz] = useState('');
+  const [icArama, icAramaYaz] = useState(g.ilkArama ?? '');
   const [siralama, siralamaDegistir] = useState<Siralama | null>(g.ilkSiralama ?? null);
   const { sutunlar, satirlar, siraDegeri } = g;
   const aramaDegeri = g.arama ? (g.arama.deger ?? icArama) : '';

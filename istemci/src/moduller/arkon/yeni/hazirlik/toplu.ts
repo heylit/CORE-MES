@@ -1,8 +1,8 @@
 import { gonderimUyarisi, istasyonsuzMu, rotaEksigi } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import type { Plant } from '../cekirdek/tipler.ts';
-import { kmDolduruldu } from './km-cizim.ts';
+import { kmDolduruldu, kmDoldurulabilir, kmPlanBagsiz } from './km-cizim.ts';
 import { cizimBekliyor } from './malzeme-cizimi.ts';
-import { type GondermeEtkileri, asilacakEksikler, durdurulanMaddeler, gerekceGecerli, gonderilemezMetni, uyarilacakMaddeler, isTuru, kmBagsizUyarisiGerekir, paketDenetimi, planYokUyarisiGerekir } from './kurallar.ts';
+import { type GondermeEtkileri, asilacakEksikler, calisiyorMu, durdurulanMaddeler, gerekceGecerli, gonderilemezMetni, uyarilacakMaddeler, isTuru, kmBagsizUyarisiGerekir, paketDenetimi, planYokUyarisiGerekir } from './kurallar.ts';
 import type { Pkg, Result } from './tipler.ts';
 
 // 3362-1: takip tablosundan toplu terminale gönderme. Her paket tek paketteki "Terminale gönder" kapılarından aynı sırayla geçer
@@ -192,8 +192,45 @@ export function gelecekler(kopya: Partial<Pkg>): string[] {
 }
 
 // 4711: Hazırlık listesindeki "Terminale gönder" `?gonder=<iş emri kimliği>` ile gelir; pencere o işin gönderilebilir paketleriyle açılır
-// (bölünmüş işte her payın paketi). Sayı olmayan değer yok sayılır.
+// (bölünmüş işte her payın paketi). Üretim tablosunun toplu seçimi (4714) aynı yolla gelir: `?gonder=12,15` ve `?toplu=<işlem>&isler=12,15`.
 export const GONDER_PARAMETRESI = 'gonder';
-export const gonderParametresiOku = (deger: string | null): number | null => (deger !== null && /^[1-9]\d{0,9}$/.test(deger) ? Number(deger) : null);
-export const isinGonderilecekleri = (paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>>, isEmriId: number): Pkg[] =>
-  paketler.filter((p) => p.tmi?.isEmriId === isEmriId && topluGonderilebilir(p, sonuclar[p.id]));
+export const TOPLU_PARAMETRESI = 'toplu';
+export const ISLER_PARAMETRESI = 'isler';
+export const TOPLU_ISLEMLER = ['benzer', 'km', 'km-yenile'] as const;
+export type TopluIslem = (typeof TOPLU_ISLEMLER)[number];
+// Sınır iş emri sayar: bölünmüş iş, pay sayısından bağımsız birdir.
+export const AZAMI_TOPLU_IS = 200;
+// Bozuk, boş, yinelenen ya da sınırı aşan liste okunmaz: eksik okunan bir liste yanlış işi gönderir.
+export function isListesiOku(deger: string | null): number[] | null {
+  if (deger === null || !/^[1-9]\d{0,9}(,[1-9]\d{0,9})*$/.test(deger)) return null;
+  const l = deger.split(',').map(Number);
+  return l.length > AZAMI_TOPLU_IS || new Set(l).size !== l.length ? null : l;
+}
+export const topluIslemOku = (deger: string | null): TopluIslem | null => TOPLU_ISLEMLER.find((x) => x === deger) ?? null;
+
+const isinPaketleri = (paketler: readonly Pkg[], isler: readonly number[]): Pkg[] => { const k = new Set<unknown>(isler); return paketler.filter((p) => k.has(p.tmi?.isEmriId)); };
+export const islerinGonderilecekleri = (paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>>, isler: readonly number[]): Pkg[] =>
+  isinPaketleri(paketler, isler).filter((p) => topluGonderilebilir(p, sonuclar[p.id]));
+export const TOPLU_UYAN: Readonly<Record<TopluIslem, (p: Pkg) => boolean>> = { benzer: (p) => p.status === 'draft', km: kmDoldurulabilir, 'km-yenile': (p) => p.status === 'draft' && kmPlanBagsiz(p) };
+export const islerinDoldurulacaklari = (paketler: readonly Pkg[], isler: readonly number[], islem: TopluIslem): Pkg[] => isinPaketleri(paketler, isler).filter(TOPLU_UYAN[islem]);
+const isKimligi = (p: Pkg): string => String(p.tmi?.isEmriId ?? p.id);
+// Bölünmüş işin payları ayrı pakettir; iş ve paket sayısı farklıysa ikisi de yazılır.
+export function secilenMetni(l: readonly Pkg[]): string {
+  const n = new Set(l.map(isKimligi)).size;
+  return n === l.length ? `${String(n)} iş seçildi` : `${String(n)} iş, ${String(l.length)} paket seçildi`;
+}
+
+// Seçildikten sonra hâli değişen işler nedeniyle sayılır. Kişinin göremediği işin adı yazılmaz: yalnız paketi okunamayanlara eklenir.
+export function atlananMetni(paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>>, isler: readonly number[], alinan: readonly Pkg[], kalanNeden: string): string {
+  const alinanlar = new Set(alinan.map((p) => p.tmi?.isEmriId));
+  const sayac = new Map<string, number>();
+  for (const id of isler) {
+    if (alinanlar.has(id)) continue;
+    const l = isinPaketleri(paketler, [id]);
+    const neden = l.length === 0 ? 'paketi yok' : l.every((p) => p.status === 'done' || sonuclar[p.id]?.state === 'done') ? 'bitmiş' : l.some((p) => calisiyorMu(sonuclar[p.id])) ? 'başlamış'
+      : l.some((p) => p.status === 'published') ? 'zaten gönderilmiş' : kalanNeden;
+    sayac.set(neden, (sayac.get(neden) ?? 0) + 1);
+  }
+  const toplam = [...sayac.values()].reduce((t, n) => t + n, 0);
+  return toplam === 0 ? '' : `${String(toplam)} iş atlandı: ${[...sayac].map(([ad, n]) => `${String(n)} ${ad}`).join(', ')}`;
+}
