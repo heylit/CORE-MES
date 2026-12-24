@@ -178,6 +178,8 @@ function HaftaHafta({ finans }: { finans: FinansVerisi }) {
     + (sp.gecikmis ? ` Vadesi geçmiş ${sp.gecikmis} kalem katılmadı; listede kontrol edin.` : '')
     + ' Firmaya ödenmiş avans düşülür. Fatura gelince açık borç olarak plana zaten girer ve bu satırdan düşer.';
 
+  const gecikmis = -sum(f.weeks, (w) => sum(w.items.filter((x) => x.vade !== undefined), (x) => x.amt));
+
   const kolon = spVar ? 8 : 7;
   const ac = (i: number) => acikHaftaYaz((o) => (o === i ? null : i));
 
@@ -207,7 +209,7 @@ function HaftaHafta({ finans }: { finans: FinansVerisi }) {
       <OzetSeridi etiket="13 haftalık plan" hucreler={[
         { etiket: 'Bugünkü nakit', deger: tl(f.open) },
         { etiket: '13 hafta giriş', deger: tl(sum(f.weeks, (w) => w.inflow)), ton: 'arti' },
-        { etiket: '13 hafta çıkış', deger: tl(sum(f.weeks, (w) => w.outflow)), ton: 'eksi' },
+        { etiket: '13 hafta çıkış', deger: tl(sum(f.weeks, (w) => w.outflow)), alt: gecikmis > 0 ? `Gecikmiş ${tl(gecikmis)} dahil` : '', ton: 'eksi' },
         { etiket: 'En düşük nokta', deger: tl(f.min.close), alt: `${f.min.i + 1}. hafta, ${kisaTarih(f.min.start)}`, ton: ton(f.min.close) },
         {
           etiket: '13. hafta sonu', deger: tl(f.end),
@@ -230,7 +232,7 @@ function HaftaHafta({ finans }: { finans: FinansVerisi }) {
             </thead>
             <tbody>
               {f.weeks.map((w) => {
-                const kalemler = [...w.items, ...sp.weeks[w.i]!.items].sort((a, b) => a.amt - b.amt);
+                const kalemler: typeof w.items = [...w.items, ...sp.weeks[w.i]!.items].sort((a, b) => a.amt - b.amt);
                 return (
                   <Fragment key={w.i}>
                     <tr
@@ -252,7 +254,7 @@ function HaftaHafta({ finans }: { finans: FinansVerisi }) {
                           {kalemler.length ? (
                             <ul className="tc-fc-satirlar" aria-label={`${w.i + 1}. hafta kalemleri`}>
                               {kalemler.map((x, i) => (
-                                <li key={i} className="tc-fc-satir"><span>{kisaTarih(x.date)} · {x.label}</span><b className={`tc-fc-tutar ${x.amt < 0 ? 'tc-fc-eksi' : 'tc-fc-arti'}`}>{tl(x.amt)}</b></li>
+                                <li key={i} className="tc-fc-satir"><span>{kisaTarih(x.date)} · {x.label}{x.vade !== undefined && ` · vadesi ${kisaTarih(x.vade)} geçti`}</span><b className={`tc-fc-tutar ${x.amt < 0 ? 'tc-fc-eksi' : 'tc-fc-arti'}`}>{tl(x.amt)}</b></li>
                               ))}
                             </ul>
                           ) : 'Kalem yok'}

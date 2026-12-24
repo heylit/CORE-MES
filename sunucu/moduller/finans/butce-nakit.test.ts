@@ -41,7 +41,7 @@ describe('bütçe satışı ve nakit planı, sunucu verisinden (gerçek PostgreS
   });
   after(async () => { mock.timers.reset(); await ortam?.kaldir(); });
 
-  test('avans, açılış ve alış iadesi satış değildir; satış iadesi satıştan, alış iadesi mal alımından düşer; gecikmiş çek plana yazılmaz', async () => {
+  test('avans, açılış ve alış iadesi satış değildir; satış iadesi satıştan, alış iadesi mal alımından düşer; gecikmiş çek bu haftadadır', async () => {
     const onceki = await motorKur(), satis0 = buAyinSatisi(onceki), alim0 = onceki.monthly(1)[0]!.kalem['Mal / hammadde alımı'] ?? 0;
     const cikis0 = onceki.forecast().weeks[0]!.outflow;
     const banka = await kimlik("SELECT id FROM finans_hesap WHERE ad = 'ORNEK Banka TL'");
@@ -60,8 +60,8 @@ describe('bütçe satışı ve nakit planı, sunucu verisinden (gerçek PostgreS
     assert.equal(ay.satis - satis0, 45000);
     assert.equal(ay.kalem['Mal / hammadde alımı']! - alim0, 26000);
     const ilk = m.forecast().weeks[0]!;
-    assert.deepEqual(ilk.items.filter((x) => x.label.startsWith('Verilen çek')), []);
-    assert.ok(ilk.outflow - cikis0 < 200000);
+    assert.deepEqual(ilk.items.filter((x) => x.label.startsWith('Verilen çek')).map((x) => [x.date, x.amt, x.vade]), [[BUGUN, -200000, once(10)]]);
+    assert.ok(ilk.outflow - cikis0 >= 200000);
   });
 
   test('geç ödenen dönem kendi gününe yazılır; sonraki dönem planda kalır ve o da ödenebilir, üçüncüsü reddedilir', async () => {

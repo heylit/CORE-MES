@@ -7,7 +7,7 @@ import { belge, cek, ornekHamVeri } from './ornek-ham-veri.ts';
 import { nakitKoprusu } from './plan/plan.ts';
 import { finansiKur } from './veri.ts';
 
-// 4941 ve gecikmiş ödemelerin bulunması. Günü geçmiş çek, düzenli ödeme ve KDV Yapılacaklar'dadır, plana yazılmaz: haftası kararlaştırılmadı (4937).
+// 4937 ve 4941: ödenmemiş para bakiyede durur; günü geçmiş çek, düzenli ödeme ve KDV plana bugün yazılır.
 type Ek = Partial<Pick<MotorDurumu, 'tx' | 'cheques' | 'recurring' | 'bakiyeGunu'>>;
 function kur(bugun: string, ek: Ek): FinansMotoru {
   const m = finansMotoru(bugun);
@@ -21,23 +21,19 @@ function kur(bugun: string, ek: Ek): FinansMotoru {
 const gider = (id: string, date: string, amount: number, ek: Partial<Islem> = {}): Islem =>
   ({ id, type: 'gider', cat: 'Personel (net maaş)', party: 'Personel', date, due: date, amount, kdv: 0, status: 'odendi', paidDate: date, ...ek });
 const maas = (ek: Partial<DuzenliOdeme> = {}): DuzenliOdeme => ({ id: 'r1', name: 'Maaş', cat: 'Personel (net maaş)', amount: 100_000, day: 28, _duzenliId: 1, ...ek });
-// Ödemenin bütün beklenen günleri: önce Yapılacaklar'daki gecikmişi [bugün, tutar, geçen gün], sonra plandakiler [gün, tutar, null].
-const planda = (m: FinansMotoru, ad: string) => m.forecast().weeks.flatMap((w) => w.items.filter((x) => x.label.startsWith(ad)).map((x) => [x.date, -x.amt, null]));
-const kalemler = (m: FinansMotoru, ad: string) => [
-  ...yapilacaklar(m).filter((x) => x.g === 0 && x.kind !== 'in' && x.tutar > 0 && x.baslik.startsWith(ad === 'Tahmini KDV' ? 'KDV' : ad)).map((x) => [m.bugun, x.tutar, x.date]),
-  ...planda(m, ad),
-];
+// Plandaki kalemler: [hafta, tutar, asıl vade].
+const kalemler = (m: FinansMotoru, ad: string) => m.forecast().weeks.flatMap((w) => w.items.filter((x) => x.label.startsWith(ad)).map((x) => [x.date, -x.amt, x.vade ?? null]));
 const isler = (m: FinansMotoru) => yapilacaklar(m).filter((x) => x.kind !== 'in').map((x) => [x.g, x.date, x.baslik]);
 
 describe('gecikmiş çek', () => {
   const c = (id: string, due: string, status = 'bekliyor') => ({ id, dir: 'verilen' as const, kind: 'Çek', party: 'ORN-A', date: '2026-10-01', due, amount: 1000, status });
-  it('dün, bugün ve yarın vadeli çek beklenir; yalnız dünkü gecikmiştir ve plana yazılmaz; ödenen ve iptal edilen yoktur', () => {
+  it('dün, bugün ve yarın vadeli çek ilk haftadadır; yalnız dünkü gecikmiştir; ödenen ve iptal edilen yoktur', () => {
     const m = kur('2026-12-23', { cheques: [c('1', '2026-12-22'), c('2', '2026-12-23'), c('3', '2026-12-24'), c('4', '2026-12-10', 'odendi'), c('5', '2026-12-10', 'iptal')] });
     expect(kalemler(m, 'Verilen')).toEqual([['2026-12-23', 1000, '2026-12-22'], ['2026-12-23', 1000, null], ['2026-12-24', 1000, null]]);
-    expect(m.forecast().weeks[0]!.outflow).toBe(2000);
+    expect(m.forecast().weeks[0]!.outflow).toBe(3000);
   });
   it('olasılık simülasyonunun ilk haftası da aynı çıkışı taşır', () => {
-    const m = kur('2026-12-23', { cheques: [c('1', '2026-12-22'), c('2', '2026-12-24')], tx: [gider('x', '2026-12-01', 1)] });
+    const m = kur('2026-12-23', { cheques: [c('1', '2026-12-22')], tx: [gider('x', '2026-12-01', 1)] });
     expect(m.cashToday() - m.runAnalysis().mc!.bands[0]!.p50).toBe(1000);
   });
 });
@@ -49,6 +45,10 @@ describe('günün özeti', () => {
     const satis: Islem = { ...gider('s', '2026-11-10', 1000), type: 'gelir', cat: 'Ürün satışı', kdv: 20 };
     expect(metin(kur('2026-12-30', { cheques: cekler, recurring: [maas()], tx: [satis] }))).toContain('Günü geçmiş ödeme toplamı ₺101.200.');
     expect(metin(kur('2026-12-20', { cheques: cekler }))).not.toContain('Günü geçmiş');
+  });
+  it('yalnız günü geçmiş ödeme varken "bu hafta ödeme yok" demez; neyin olmadığını söyler', () => {
+    const ozet = metin(kur('2026-12-30', { cheques: [{ id: '1', dir: 'verilen', kind: 'Çek', party: 'ORN-A', due: '2026-12-22', amount: 1000, status: 'bekliyor' }] }));
+    expect(ozet).toContain('Bu hafta vadesi gelen fatura, çek ya da düzenli ödeme yok. Günü geçmiş ödeme toplamı ₺1.000.');
   });
 });
 
@@ -193,14 +193,14 @@ describe('Yapılacaklar ve nakit köprüsü', () => {
     expect(is('2026-12-30', 1)).toMatchObject([{ g: 0, date: '2026-12-01' }, { g: 1, date: '2027-01-01' }]);
   });
 
-  it('gecikmişler köprüye girmez; grupların toplamı planın netidir', () => {
+  it('gecikmişler köprüde kendi grubundadır; grupların toplamı planın netidir', () => {
     const m = kur('2026-12-30', {
       recurring: [maas()], tx: [{ id: 's', type: 'gelir', cat: 'Ürün satışı', party: 'ORN-M', date: '2026-11-10', due: '2026-11-10', amount: 30_000, kdv: 20, status: 'odendi', paidDate: '2026-11-10' }],
       cheques: [{ id: 'c', dir: 'verilen', kind: 'Çek', party: 'ORN-A', due: '2026-12-10', amount: 7000, status: 'bekliyor' }],
     });
     const f = m.forecast(m.emptyState().scen), k = nakitKoprusu(m);
-    expect(k.parts.some((p) => p.g === 'Verilen çekler')).toBe(false);
-    expect(k.parts.find((p) => p.g === 'Maaş, kira ve düzenli ödemeler')!.v).toBe(-300_000);
+    expect(k.parts.find((p) => p.g === 'Verilen çekler')!.v).toBe(-7000);
+    expect(k.parts.find((p) => p.g === 'Maaş, kira ve düzenli ödemeler')!.v).toBe(-400_000);
     expect(k.parts.some((p) => p.g === 'KDV')).toBe(true);
     expect(sum(k.parts, (p) => p.v)).toBeCloseTo(sum(f.weeks, (w) => w.net), 0);
   });

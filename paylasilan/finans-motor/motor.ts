@@ -470,7 +470,7 @@ export function emptyStateAt(today: string): MotorDurumu {
   };
 }
 
-export interface Hafta { i: number; start: string; end: string; inflow: number; outflow: number; items: { date: string; amt: number; label: string }[]; open: number; net: number; close: number }
+export interface Hafta { i: number; start: string; end: string; inflow: number; outflow: number; items: { date: string; amt: number; label: string; vade?: string }[]; open: number; net: number; close: number }
 export interface MusteriOzeti {
   party: string | null; sales12: number; paid: { delay: number; term: number; when: string }[]; open: Islem[]; openBal: number; overdueBal: number;
   maxOverdue: number; bounced: number; bouncedAmt: number; chequeBal: number;
@@ -628,24 +628,26 @@ export function finansMotoru(baslangic?: string) {
     const a = kdvDurumu().acik;
     return a && gecikmis(a.gun) ? a : null;
   }
-  type Koy = (date: string, amt: number, label: string) => void;
-  // Sabit nakit çıkışları: açık borçlar, verilen çekler, düzenli ödemeler, tahmini KDV. Günü geçmiş çek, düzenli ödeme ve KDV
-  // burada yoktur (hangi haftaya yazılacağı kararlaştırılmadı); Yapılacaklar'da "Gecikmiş" grubunda görünür.
-  function fixedFlows(put: Koy): void {
-    for (const t of openItems('gider')) put(t.due < TODAY ? TODAY : t.due, -gross(t), 'Ödeme: ' + t.party);
-    for (const q of state.cheques) if (q.dir === 'verilen' && q.status === 'bekliyor' && q.due >= TODAY) put(q.due, -q.amount, 'Verilen ' + q.kind.toLowerCase() + ': ' + String(q.party));
+  // `vade`: günü geçmiş ödemenin asıl günü; plana bugüne yazılır.
+  type Koy = (date: string, amt: number, label: string, vade?: string) => void;
+  // Sabit nakit çıkışları: açık borçlar, verilen çekler, düzenli ödemeler, tahmini KDV. Ödenmemiş para bakiyede durduğu için
+  // günü geçmiş olan da çıkacaktır; bugüne yazılır.
+  function fixedFlows(koy: Koy): void {
+    const put = (d: string, amt: number, label: string): void => (d < TODAY ? koy(TODAY, amt, label, d) : koy(d, amt, label));
+    for (const t of openItems('gider')) put(t.due, -gross(t), 'Ödeme: ' + t.party);
+    for (const q of state.cheques) if (q.dir === 'verilen' && q.status === 'bekliyor') put(q.due, -q.amount, 'Verilen ' + q.kind.toLowerCase() + ': ' + String(q.party));
     const kayit = duzenliEslesme();
     for (const r of state.recurring) {
       if (r.kursuz) continue;
       const acik = odenmeyenGun(duzenliDonemi(r), kayit);
-      if (acik === TODAY) put(acik, -r.amount, r.name);
+      if (acik !== null) put(acik, -r.amount, r.name);
       for (let k = 0; k < 4; k++) {
         const ym = ymAdd(TODAY.slice(0, 7), k), d = duzenliGunu(r, ym);
         if (d > TODAY && kayit(r.id, ym) === undefined) put(d, -r.amount, r.name);
       }
     }
     const K = kdvDurumu(), kdvAdi = (donem: string): string => 'Tahmini KDV (' + ymLong(donem) + ')';
-    if (K.acik?.gun === TODAY) put(K.acik.gun, -K.acik.tutar, kdvAdi(K.acik.donem));
+    if (K.acik) put(K.acik.gun, -K.acik.tutar, kdvAdi(K.acik.donem));
     const recentK = K.kd.filter((m) => m.ym < TODAY.slice(0, 7)).slice(-3), avgK = recentK.length ? sum(recentK, (m) => m.nakit) / recentK.length : 0;
     for (let k = -1; k < 4; k++) {
       const ym = ymAdd(TODAY.slice(0, 7), k), d = taxDay(ym, 28), per = ymAdd(ym, -1);
@@ -664,12 +666,12 @@ export function finansMotoru(baslangic?: string) {
   // Deterministik senaryo tahmini (Nakit planı > senaryo).
   function forecast(sc: Senaryo = state.scen) {
     const weeks = weekGrid();
-    const put: Koy = (date, amt, label) => {
+    const put: Koy = (date, amt, label, vade) => {
       const i = weekIndex(date);
       if (i > 12) return;
       const w = weeks[i]!;
       if (amt >= 0) w.inflow += amt; else w.outflow += -amt;
-      w.items.push({ date: date < TODAY ? TODAY : date, amt, label });
+      w.items.push({ date: date < TODAY ? TODAY : date, amt, label, ...(vade === undefined ? {} : { vade }) });
     };
     const delay = Number(sc.delay) || 0, growth = (Number(sc.growth) || 0) / 100, collect = Number(sc.collect) / 100, risk = (Number(sc.chequeRisk) || 0) / 100;
     for (const t of openItems('gelir')) { const overdue = t.due < TODAY; put(overdue ? addDays(TODAY, 14 + delay) : addDays(t.due, delay), gross(t) * (overdue ? collect : 1), 'Tahsilat: ' + t.party); }

@@ -22,9 +22,10 @@ describe('yeni finans motoru: bugünkü nakit planı (sabit)', () => {
     const m = ornekMotor();
     const h = m.forecast().weeks;
     expect(m.cashToday()).toBe(136000);
-    expect(h.slice(0, 6).map((w) => [w.inflow, w.outflow])).toEqual([[0, 14400], [0, 0], [60000, 0], [0, 8000], [4850, 0], [0, 0]]);
-    expect(h.map((w) => w.close)).toEqual([121600, 121600, 181600, 173600, 178450, 178450, 175450, 167450, 167450, 167450, 164450, 156450, 156450]);
-    expect(m.forecast().end).toBe(156450);
+    // İlk hafta: açık alışlar 14.400, 5 Ekim'de ödenmemiş kira 8.000, 28 Eylül'de ödenmemiş Ağustos KDV'si 6.000.
+    expect(h.slice(0, 6).map((w) => [w.inflow, w.outflow])).toEqual([[0, 28400], [0, 0], [60000, 0], [0, 8000], [4850, 0], [0, 0]]);
+    expect(h.map((w) => w.close)).toEqual([107600, 107600, 167600, 159600, 164450, 164450, 161450, 153450, 153450, 153450, 150450, 142450, 142450]);
+    expect(m.forecast().end).toBe(142450);
   });
 
   it('FNM-02: sağlık skoru ve alt skorlar bugünkü hesapla aynı kalır', () => {
