@@ -18,19 +18,20 @@ export function gunEkle(iso: string, gun: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export interface CevapFormu { sonuc: CevapSonucu; gorulen: string; bakilmamaNedeni: string; sorumluId: string; takipTarihi: string; seviye: BulguSeviyesi }
+// surum: cevabın yazmaya başlandığı andaki sürümü; araya giren cevap onunla anlaşılır (cevap yokken 0).
+export interface CevapFormu { surum: number; sonuc: CevapSonucu; gorulen: string; bakilmamaNedeni: string; sorumluId: string; takipTarihi: string; seviye: BulguSeviyesi }
 export const bosForm = (sonuc: CevapSonucu, bugun: string): CevapFormu =>
-  ({ sonuc, gorulen: '', bakilmamaNedeni: '', sorumluId: '', takipTarihi: gunEkle(bugun, TAKIP_GUNU), seviye: 'minor' });
+  ({ surum: 0, sonuc, gorulen: '', bakilmamaNedeni: '', sorumluId: '', takipTarihi: gunEkle(bugun, TAKIP_GUNU), seviye: 'minor' });
 export const cevaptanForm = (c: NonNullable<IcDenetimSorusu['cevap']>, bugun: string): CevapFormu => ({
-  ...bosForm(c.sonuc, bugun), gorulen: c.gorulen ?? '', bakilmamaNedeni: c.bakilmamaNedeni ?? '',
+  ...bosForm(c.sonuc, bugun), surum: c.surum, gorulen: c.gorulen ?? '', bakilmamaNedeni: c.bakilmamaNedeni ?? '',
   ...(c.sonuc === 'uygun_degil' ? { sorumluId: String(c.sorumlu?.id ?? ''), takipTarihi: c.takipTarihi ?? '', seviye: c.seviye ?? 'minor' } : {}),
 });
 
 // Sonucun istemediği alan gönderilmez: "uygun değil" kalkınca sorumlu, tarih ve seviye de kalkar.
-export function govde(soruId: number, f: CevapFormu, surum: number): CevapGovdesi {
+export function govde(soruId: number, f: CevapFormu): CevapGovdesi {
   const bulgu = f.sonuc === 'uygun_degil';
   return {
-    soruId, sonuc: f.sonuc, surum, gorulen: f.gorulen.trim() === '' ? null : f.gorulen.trim(), bakilmamaNedeni: f.sonuc === 'bakilmadi' ? f.bakilmamaNedeni.trim() : null,
+    soruId, sonuc: f.sonuc, surum: f.surum, gorulen: f.gorulen.trim() === '' ? null : f.gorulen.trim(), bakilmamaNedeni: f.sonuc === 'bakilmadi' ? f.bakilmamaNedeni.trim() : null,
     sorumluId: bulgu ? Number(f.sorumluId) : null, takipTarihi: bulgu ? f.takipTarihi : null, seviye: bulgu ? f.seviye : null,
   };
 }
@@ -42,6 +43,26 @@ export function hatalari(f: CevapFormu): Partial<Record<keyof CevapFormu, string
     ...(bulgu && f.sorumluId === '' ? { sorumluId: 'Sorumluyu seçin.' } : {}),
     ...(bulgu && f.takipTarihi === '' ? { takipTarihi: 'Takip tarihini girin.' } : {}),
   };
+}
+
+// Kaydedilmemiş cevaplar sekme kapanana dek kişinin tarayıcısında durur: ara vermek, geri tuşu ve sayfa yenileme yazılanı silmez.
+export type Taslaklar = Record<number, CevapFormu>;
+const taslakAnahtari = (kisiId: number, denetimId: number): string => `tmiv2:denetim-hazirlik:cevap:${String(kisiId)}:${String(denetimId)}`;
+export function taslaklariOku(kisiId: number, denetimId: number): Taslaklar {
+  try {
+    const ham = JSON.parse(sessionStorage.getItem(taslakAnahtari(kisiId, denetimId)) ?? '{}') as Record<string, Partial<CevapFormu> | null>;
+    const bos = bosForm('uygun', '2000-01-01');
+    return Object.fromEntries(Object.entries(ham).filter((x): x is [string, CevapFormu] => {
+      const f = x[1];
+      return f !== null && (Object.keys(bos) as (keyof CevapFormu)[]).every((a) => typeof f[a] === typeof bos[a]) && SONUCLAR.some((s) => s.anahtar === f.sonuc);
+    }));
+  } catch { return {}; }
+}
+export function taslaklariSakla(kisiId: number, denetimId: number, t: Taslaklar): void {
+  try {
+    if (Object.keys(t).length === 0) sessionStorage.removeItem(taslakAnahtari(kisiId, denetimId));
+    else sessionStorage.setItem(taslakAnahtari(kisiId, denetimId), JSON.stringify(t));
+  } catch { /* depolama kapalıysa taslak yalnız ekranda durur */ }
 }
 
 // Sıradaki cevapsız soru: önce sonrakiler, yoksa baştan. Hepsi cevaplıysa null.
