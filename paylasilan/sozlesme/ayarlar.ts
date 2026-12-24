@@ -6,6 +6,7 @@ import type { AyarTanimi } from '../ayar-tanimi.ts';
 import { gizli } from '../gizli.ts';
 import { istekKimligiMi } from '../istek-kimligi.ts';
 import { enUzunNumara, kalipHatasi } from '../numara.ts';
+import { kayitIziSemasi } from '../kayit-izi.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { lsv2ListesiHatasi } from '../lsv2-makineleri.ts';
 import { mesaiPenceresiHatasi, rolKodlariHatasi } from '../mesai-penceresi.ts';
@@ -601,7 +602,8 @@ export const firmaKoduSemasi = z.object({
   aktif: z.boolean(),
   surum: surumSemasi,
 });
-export const firmaKodlariCevabi = z.object({ firmaKodlari: z.array(firmaKoduSemasi) });
+// `iz` yalnız listede vardır.
+export const firmaKodlariCevabi = z.object({ firmaKodlari: z.array(firmaKoduSemasi.extend({ iz: kayitIziSemasi.optional() })) });
 export const firmaKoduEkleGovdesi = z.object({
   kod: z.string().trim().toUpperCase().refine(firmaKoduGecerliMi, FIRMA_KODU_ILETISI),
   ad: firmaAdi,
@@ -613,5 +615,6 @@ export const firmaKoduParametresi = z.object({ id: z.coerce.number<number>().int
 export const secilenFirmaKodu = z.string().trim().toUpperCase().refine(firmaKoduGecerliMi, FIRMA_KODU_ILETISI).nullable();
 export type FirmaKodu = z.output<typeof firmaKoduSemasi>;
 export type FirmaKodlariCevabi = z.output<typeof firmaKodlariCevabi>;
+export type FirmaKoduSatiri = FirmaKodlariCevabi['firmaKodlari'][number];
 export type FirmaKoduEkleGovdesi = z.output<typeof firmaKoduEkleGovdesi>;
 export type FirmaKoduDuzenleGovdesi = z.output<typeof firmaKoduDuzenleGovdesi>;

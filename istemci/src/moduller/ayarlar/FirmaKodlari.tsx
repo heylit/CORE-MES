@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { FirmaKodu } from '#paylasilan/sozlesme/ayarlar.ts';
+import type { FirmaKodu, FirmaKoduSatiri } from '#paylasilan/sozlesme/ayarlar.ts';
 import { FIRMA_ADI_EN_UZUN, FIRMA_KODU_ILETISI, firmaKoduGecerliMi } from '#paylasilan/firma-kodu.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Rozet, Simge, Tablo, kayitIziSutunu, useBildirim, useListeKipi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
@@ -69,7 +69,8 @@ function FirmaKoduFormu({ form, bitti }: { form: Form; bitti: () => void }) {
 export function FirmaKodlari({ yazar }: { yazar: boolean }) {
   const { kodlar, yuklendi } = useFirmaKodlari();
   const [form, setForm] = useState<Form | null>(null);
-  const sutunlar: readonly Sutun<FirmaKodu>[] = [
+  const kip = useListeKipi();
+  const sutunlar: readonly Sutun<FirmaKoduSatiri>[] = [
     { anahtar: 'kod', baslik: 'Kod', kirilmaz: true, hucre: (f) => <span className="tc-firma-kodu-kod"><b>{f.kod}</b> <Simge ad="lock" boyut="k" /></span> },
     { anahtar: 'ad', baslik: 'Ad', hucre: (f) => f.ad },
     // Varsayılan rozeti durumla aynı hücrede: telefonda adın yanında sığmıyordu (3399 ekran bakışı).
@@ -82,8 +83,9 @@ export function FirmaKodlari({ yazar }: { yazar: boolean }) {
         </span>
       ),
     },
+    kayitIziSutunu((f) => f.iz),
     ...(yazar ? [{
-      anahtar: 'islem', baslik: 'İşlem',
+      anahtar: 'islem', baslik: 'İşlem', sabit: 'sag' as const,
       hucre: (f: FirmaKodu) => <Dugme simge="edit" aria-label={`${f.kod} düzenle`} onClick={() => { setForm({ kip: 'duzenle', kayit: f }); }}>Düzenle</Dugme>,
     }] : []),
   ];
@@ -99,7 +101,7 @@ export function FirmaKodlari({ yazar }: { yazar: boolean }) {
           Varsayılan kod pasif yapılamaz: önce başka kodu varsayılan yapın.
         </p>
         {!yuklendi ? <DurumKutusu durum="yukleniyor" /> : (
-          <Tablo etiket="Firma kodları" sutunlar={sutunlar} satirlar={kodlar} satirAnahtari={(f) => String(f.id)} bosMesaj="Firma kodu yok. Kod eklenene kadar numaralarda {FIRMA} boş kalır." />
+          <Tablo etiket="Firma kodları" kip={kip} sutunlar={sutunlar} satirlar={kodlar} satirAnahtari={(f) => String(f.id)} bosMesaj="Firma kodu yok. Kod eklenene kadar numaralarda {FIRMA} boş kalır." />
         )}
       </Kart>
       {form && <FirmaKoduFormu key={form.kip === 'yeni' ? 'yeni' : form.kayit.id} form={form} bitti={() => { setForm(null); }} />}

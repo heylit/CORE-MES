@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { FirmaKodlariCevabi, FirmaKodu } from '#paylasilan/sozlesme/ayarlar.ts';
+import type { FirmaKodlariCevabi, FirmaKodu, FirmaKoduSatiri } from '#paylasilan/sozlesme/ayarlar.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu } from '../../ortak/veri/firma-kodlari.tsx';
 import { FirmaKodlari } from './FirmaKodlari.tsx';
@@ -11,7 +11,7 @@ const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govd
 const ORNA: FirmaKodu = { id: 1, kod: 'ORNA', ad: 'Ornek A', varsayilan: true, aktif: true, surum: 1 };
 const ORNB: FirmaKodu = { id: 2, kod: 'ORNB', ad: 'Ornek B', varsayilan: false, aktif: false, surum: 3 };
 
-function sunucuKur(kodlar: FirmaKodu[]) {
+function sunucuKur(kodlar: FirmaKoduSatiri[]) {
   const yazilanlar: { yol: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek: { method?: string; body?: string } = {}) => {
     const yol = adres.replace('/api', '');
@@ -42,6 +42,14 @@ describe('firma kodları', () => {
     expect(screen.getByText('Pasif')).toBeTruthy();
     expect(screen.queryByText('Firma kodu ekle')).toBeNull();
     expect(screen.queryByRole('button', { name: 'ORNA düzenle' })).toBeNull();
+  });
+
+  it('5047: liste kaydı açanı ve son düzenleyeni gösterir', async () => {
+    sunucuKur([{ ...ORNA, iz: { acan: { ad: 'Örnek Açan', zaman: '2026-12-01T08:00:00.000Z' }, duzenleyen: { ad: 'Örnek Düzenleyen', zaman: '2026-12-02T08:00:00.000Z' } } }]);
+    ac(<FirmaKodlari yazar={false} />);
+    expect(await screen.findByText('Örnek Açan')).toBeTruthy();
+    expect(screen.getByText('Örnek Düzenleyen')).toBeTruthy();
+    expect(screen.getByRole('table', { name: 'Firma kodları' }).closest('.tc-tablo-kap')?.hasAttribute('data-kaydir'), 'geniş ekranda karta dönmez').toBe(true);
   });
 
   it('yeni kod büyük harfe çevrilir; bozuk kod kaydedilmez; geçerli kod uca gider', async () => {

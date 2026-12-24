@@ -9,7 +9,7 @@ import { gocleriUygula } from '#cekirdek/goc.ts';
 import { testSemasiAc, testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { FirmaKodlariCevabi, FirmaKodu } from '#paylasilan/sozlesme/ayarlar.ts';
+import type { FirmaKodlariCevabi, FirmaKodu, FirmaKoduSatiri } from '#paylasilan/sozlesme/ayarlar.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
@@ -33,12 +33,12 @@ describe('ayarlar: firma kodları (gerçek PostgreSQL)', () => {
   };
   const yaz = (url: string, payload: object) => app.inject({ method: 'POST', url: `/api${url}`, headers: { cookie: cerez }, payload });
   const ekle = (kod: string, varsayilan = false) => yaz('/firma-kodlari/ekle', { kod, ad: `Deneme ${kod}`, varsayilan });
-  const liste = async (): Promise<FirmaKodu[]> => {
+  const liste = async (): Promise<FirmaKoduSatiri[]> => {
     const c = await app.inject({ method: 'GET', url: '/api/firma-kodlari', headers: { cookie: cerez } });
     assert.equal(c.statusCode, 200, c.body);
     return (c.json() as FirmaKodlariCevabi).firmaKodlari;
   };
-  const bul = async (kod: string): Promise<FirmaKodu> => {
+  const bul = async (kod: string): Promise<FirmaKoduSatiri> => {
     const f = (await liste()).find((k) => k.kod === kod);
     assert.ok(f, kod);
     return f;
@@ -80,6 +80,12 @@ describe('ayarlar: firma kodları (gerçek PostgreSQL)', () => {
     assert.equal((await duzenle(a, { varsayilan: true })).statusCode, 200);
     assert.deepEqual((await liste()).filter((k) => k.varsayilan).map((k) => k.kod), ['ORNA']);
     const b2 = await bul('ORNB');
+    // 5047: liste kodu açanı ve son düzenleyeni verir; dokunulmamış kodda düzenleyen boştur.
+    assert.equal((await ekle('ORNC')).statusCode, 200);
+    const yeni = await bul('ORNC');
+    assert.equal(yeni.iz?.acan.ad, 'Deneme Yönetici');
+    assert.equal(yeni.iz?.duzenleyen, null);
+    assert.equal(b2.iz?.duzenleyen?.ad, 'Deneme Yönetici');
     const p = await duzenle(b2, { aktif: false, ad: 'Deneme pasif' });
     assert.equal(p.statusCode, 200, p.body);
     assert.equal((await duzenle(b2, { aktif: true })).statusCode, 409, 'eski sürüm');

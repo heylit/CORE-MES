@@ -14,11 +14,12 @@ import type { IsAkisiTanimi, IsAkislariCevabi } from '#paylasilan/sozlesme/ayarl
 import type { FirmaKodlariCevabi, FirmaKodu, FirmaKoduDuzenleGovdesi, FirmaKoduEkleGovdesi } from '#paylasilan/sozlesme/ayarlar.ts';
 import type { Ayar, AyarlarCevabi, GirisSesiCevabi, NumaraSayaclariCevabi, GorunumCevabi, KapaliSayfalarCevabi, KarsilamaCevabi, KurumCevabi, KurumLogosuCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { denetimYaz } from '../denetim/disari.ts';
+import { izleriEkle } from '../kisiler/disari.ts';
 import { ayarDegistiBildir } from './ayar-olaylari.ts';
 import { beklenenTutarMi, degeriDogrula, gecerliDeger, isAkisiHatasi, listeDegeri, numaraSayacGorunumu, oncekiDeger } from './kurallar.ts';
 import {
   ayarDegeriniOku, ayarDegeriniSil, ayarDegeriniYaz, ayarDegerleriniOku, ayarGuncellemeleriniOku, ayarKilitle, firmaKoduEkle as firmaKoduSatiriEkle, firmaKoduGuncelle,
-  firmaKoduIdIleOku, firmaKoduOku, firmaKodlariniKilitle, firmaKodlariniOku, numaraSayaclariniOku, sayacArtir, simdikiYilAy, varsayilanFirmaKoduOku, varsayilaniBirak,
+  firmaKoduIdIleOku, firmaKoduIzleri, firmaKoduOku, firmaKodlariniKilitle, firmaKodlariniOku, numaraSayaclariniOku, sayacArtir, simdikiYilAy, varsayilanFirmaKoduOku, varsayilaniBirak,
 } from './sorgular.ts';
 
 const DEGISTIR_YOLU = '/ayarlar/:anahtar/degistir';
@@ -369,7 +370,7 @@ const FIRMA_KODU_KISITLARI = {
 } as const;
 
 export async function firmaKodlari(db: Db): Promise<FirmaKodlariCevabi> {
-  return { firmaKodlari: await firmaKodlariniOku(db) };
+  return { firmaKodlari: await izleriEkle(db, await firmaKodlariniOku(db), await firmaKoduIzleri(db)) };
 }
 
 export async function firmaKoduEkle(db: Db, kisiId: number, g: FirmaKoduEkleGovdesi): Promise<FirmaKodu> {
