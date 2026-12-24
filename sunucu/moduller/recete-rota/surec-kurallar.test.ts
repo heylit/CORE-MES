@@ -15,24 +15,31 @@ const emir = (isEmirleri: IsEmri[], ek: Partial<EmirKaydi> = {}): EmirKaydi => (
 type Adim = SurecRevizyonu['adimlar'][number];
 const adim = (opNo: number, ek: Partial<Adim> = {}): Adim => ({ opNo, bagimlilik: 'bekleyen', dal: null, ciktiMalzemeId: null, ...ek });
 const revizyon = (adimlar: Adim[], ek: Partial<SurecRevizyonu> = {}): SurecRevizyonu => ({ id: 5, malzemeId: 11, durum: 'yururlukte', adimlar, ...ek });
-const URUN = { malzemeNo: 11, miktar: '1' };
 const hesapla = (kayitlar: EmirKaydi[], rota: SurecRevizyonu, adimAdetleri: Record<string, number> = {}, tasinanlar: ReadonlyMap<number, TasinanGirdi> = new Map()) =>
   surectekiMalzeme({ kayitlar, tasinanlar, orders: emirleriCevir(kayitlar).orders, revizyonlar: [rota], adimAdetleri });
+const emirleri = (s: ReturnType<typeof hesapla>) => s.satirlar.map((x) => [x.opNo, x.miktar, ...x.emirler.map((e) => `${e.no}: ${String(e.miktar)}`)]);
 const ozet = (s: ReturnType<typeof hesapla>) => s.satirlar.map((x) => [x.opNo, x.miktar]);
 
 describe('4967 süreçteki malzeme', () => {
   test('biten adımın çıktısı sonraki adımın işleyeceği adettir, sonrakinin sağlam sayacı kadarı tüketilir; son adımın çıktısı sayılmaz', () => {
     const e = emir([ie(10, 'tamam', { saglamAdet: 9 }), ie(20, 'calisiyor', { canliAdet: 4 }), ie(30, 'calisiyor', { canliAdet: 1 })]);
     const s = hesapla([e], revizyon([adim(10), adim(20), adim(30)]), { 'ORN-1|20': 9 });
-    assert.deepEqual(s.satirlar, [
-      { malzemeNo: 11, opNo: 10, miktar: 5, emirler: [{ id: 1, no: 'ORN-1', miktar: 5, tasinan: URUN }] }, { malzemeNo: 11, opNo: 20, miktar: 3, emirler: [{ id: 1, no: 'ORN-1', miktar: 3, tasinan: URUN }] },
-    ]);
+    assert.deepEqual(emirleri(s), [[10, 5, 'ORN-1: 5'], [20, 3, 'ORN-1: 3']]);
+    // Çeviren, stok gibi üretimi ve tüketimi ayrı yuvarlar.
+    assert.deepEqual(s.satirlar[0]?.emirler[0], { id: 1, no: 'ORN-1', miktar: 5, uretilen: [9], tuketilen: [4], tasinan: { malzemeNo: 11, miktar: '1' }, kok: { id: 1, emirSayisi: 1 } });
     assert.equal(s.bilinmeyen.size, 0);
   });
 
   test('bağımsız adım önceki çıktıyı tüketmez, sonraki bağımlı adım tüketir', () => {
     const e = emir([ie(10, 'tamam', { saglamAdet: 10 }), ie(20, 'calisiyor', { canliAdet: 7 }), ie(30, 'calisiyor', { canliAdet: 3 }), ie(40, 'bekliyor')]);
     assert.deepEqual(ozet(hesapla([e], revizyon([adim(10), adim(20, { bagimlilik: 'bagimsiz' }), adim(30), adim(40)]))), [[10, 7], [20, 4], [30, 3]]);
+  });
+
+  test('süren adımın hurdası, reddi ve karar bekleyeni önceki adımdan düşer; karar bekleyen kendi adımında durur, red durmaz', () => {
+    const e = emir([ie(10, 'tamam', { saglamAdet: 10 }), ie(20, 'calisiyor', { canliAdet: 3, canliDiger: { hurda: 2, kararBekliyor: 1, red: 1 } }), ie(30, 'bekliyor')]);
+    const s = hesapla([e], revizyon([adim(10), adim(20), adim(30)]));
+    assert.deepEqual(emirleri(s), [[10, 3, 'ORN-1: 3'], [20, 4, 'ORN-1: 4']]);
+    assert.deepEqual(s.satirlar[0]?.emirler[0]?.tuketilen, [5, 2], 'hurda ayrı yuvarlanır');
   });
 
   test('başlamış adımda sayım yoksa sıfırdır; sonraki adım fazla saydıysa negatif satır çıkmaz', () => {
@@ -44,7 +51,7 @@ describe('4967 süreçteki malzeme', () => {
     const adimlar = () => [ie(10, 'tamam', { saglamAdet: 10 }), ie(20, 'bekliyor')];
     const kapali = (['taslak', 'bitti', 'iptal'] as const).map((durum, i) => emir(adimlar(), { id: 10 + i, emirNo: `ORN-K${String(i)}`, durum }));
     const s = hesapla([emir(adimlar()), emir(adimlar(), { id: 2, emirNo: 'ORN-2', adet: 4 }), ...kapali], revizyon([adim(10), adim(20)]));
-    assert.deepEqual(s.satirlar, [{ malzemeNo: 11, opNo: 10, miktar: 14, emirler: [{ id: 1, no: 'ORN-1', miktar: 10, tasinan: URUN }, { id: 2, no: 'ORN-2', miktar: 4, tasinan: URUN }] }]);
+    assert.deepEqual(emirleri(s), [[10, 14, 'ORN-1: 10', 'ORN-2: 4']]);
   });
 
   test('partilere dağıtılmış üst kaydın adedi sayılmaz', () => {
@@ -67,11 +74,11 @@ describe('4967 süreçteki malzeme', () => {
     assert.deepEqual([s.satirlar, [...s.bilinmeyen]], [[], [[surecAnahtari(11, 10), 'alt-parca']]]);
   });
 
-  test('taşınan malzeme emrin ilk girdisidir; çıktı kartı yazılan adımdan sonra o karttır ve bir adettir', () => {
+  test('taşınan malzeme emrin ilk girdisidir; çıktı kartı yazan adımın parçası statüsüz stoktur, sonraki adımlarda taşınan o karttır', () => {
     const e = emir([ie(10, 'tamam', { saglamAdet: 10 }), ie(20, 'calisiyor', { canliAdet: 6 }), ie(30, 'calisiyor', { canliAdet: 2 }), ie(40, 'bekliyor')]);
     const s = hesapla([e], revizyon([adim(10), adim(20, { ciktiMalzemeId: 31 }), adim(30), adim(40)]), {}, new Map([[1, { malzemeNo: 12, miktar: '5' }]]));
     assert.deepEqual(s.satirlar.map((x) => [x.opNo, x.miktar, x.emirler[0]?.tasinan]), [
-      [10, 4, { malzemeNo: 12, miktar: '5' }], [20, 4, { malzemeNo: 31, miktar: '1' }], [30, 2, { malzemeNo: 31, miktar: '1' }],
+      [10, 4, { malzemeNo: 12, miktar: '5' }], [30, 2, { malzemeNo: 31, miktar: '1' }],
     ]);
   });
 

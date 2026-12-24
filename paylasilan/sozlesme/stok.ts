@@ -2188,7 +2188,7 @@ export const statuluKarsilastirmaCevabi = z.object({
     urunKod: z.string().nullable(), opNo: z.number().int().nullable(), statuler: z.array(z.string()),
     depoda: ondalikMetinSemasi.nullable(), emirlere: ondalikMetinSemasi.nullable(), fark: ondalikMetinSemasi.nullable(),
     sahipsiz: ondalikMetinSemasi.nullable(), kararBekleyen: ondalikMetinSemasi.nullable(),
-    neden: z.enum(['rotada-yok', 'alt-parca', 'dal', 'baska-malzeme']).nullable(),
+    neden: z.enum(['rotada-yok', 'alt-parca', 'dal']).nullable(),
     emirler: z.array(z.object({ id: z.number().int(), no: z.string(), miktar: ondalikMetinSemasi })),
     kaynakEmir: z.object({ id: z.number().int(), no: z.string().nullable() }).nullable(), sonHareket: zamanSemasi.nullable(),
   })),
