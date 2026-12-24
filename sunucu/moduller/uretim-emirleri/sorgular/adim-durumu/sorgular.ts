@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ISO, KALDIRILMAMIS } from '../ortak/sorgular.ts';
+import { adimBirKez } from '../ortak/denetim-bellegi.ts';
 
 // Adım Durumu (2893): elle statü ve elle hazırlık onayı defterleri. Satır silinmez; açık kayıt iş emri (ve madde) başına son satırdır.
 export interface ElleStatuSatiri {
@@ -31,12 +32,12 @@ export function elleStatuEkle(
 }
 
 export function hazirlikOnayDefteri(db: Db, isEmriIdleri: readonly number[]): Promise<HazirlikOnaySatiri[]> {
-  return db.sorgu<HazirlikOnaySatiri>(
+  return adimBirKez(db, 'hazirlikOnayDefteri', isEmriIdleri, () => db.sorgu<HazirlikOnaySatiri>(
     `SELECT id, is_emri_id AS "isEmriId", madde, olay, sistem_hali AS "sistemHali", gerekce, onaylanan_surum AS "onaylananSurum",
             kisi_id AS "kisiId", ${ISO('zaman')} AS zaman
        FROM uretim_emirleri_hazirlik_onayi WHERE is_emri_id = ANY($1::int[]) ORDER BY is_emri_id, id`,
     [[...isEmriIdleri]],
-  );
+  ));
 }
 
 export function hazirlikOnayiEkle(
