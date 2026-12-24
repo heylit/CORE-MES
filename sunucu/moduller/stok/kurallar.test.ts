@@ -1322,6 +1322,10 @@ describe('STK-3 a: göz tamamı sayılınca sayıldı', () => {
     assert.equal(gozTamSayildiMi(b, [{ malzemeId: 1, partiId: null }, { malzemeId: 2, partiId: null }]), false, 'parti farklı satır sayılmış sayılmaz');
     assert.equal(gozTamSayildiMi(b, [{ malzemeId: 1, partiId: 7 }, { malzemeId: 2, partiId: null }]), true);
     assert.equal(gozTamSayildiMi([], []), true, 'boş göz');
+    const durumlu = [{ malzemeId: 1, partiId: 7, statuId: null, kaliteDurumu: 'serbest' as const, miktar: '1' }, { malzemeId: 1, partiId: 7, statuId: 3, kaliteDurumu: 'red' as const, miktar: '1' }];
+    assert.equal(gozTamSayildiMi(durumlu, [durumlu[0]!]), false, 'başka durum sayılmış sayılmaz');
+    assert.equal(gozTamSayildiMi(durumlu, [durumlu[0]!, { ...durumlu[1]!, statuId: null }]), false);
+    assert.equal(gozTamSayildiMi(durumlu, durumlu), true);
   });
   test('2547 a sahipsizStatuluHesapla: red sayılmaz, açık emre ayrılan önce serbest sonra şartlı kalemden düşer, kapanan emrin rezervesi düşmez', () => {
     const st = (statuId: number, kaliteDurumu: 'serbest' | 'sartli' | 'karar_bekliyor' | 'red', miktar: bigint) => ({ malzemeId: 1, statuId, kaliteDurumu, miktar, konumlar: ['K'] });

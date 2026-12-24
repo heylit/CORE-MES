@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { GOZ_DEGISTI_NEDENI } from '#paylasilan/sayim-yigini.ts';
 import type { BakiyeSatiri, KodCozCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OkutarakSayim } from './OkutarakSayim.tsx';
@@ -13,7 +14,7 @@ const bakiye = (malzemeId: number, partiId: number): BakiyeSatiri => ({
   miktar: '10.000', ilkGiris: '2026-10-28T09:00:00+03:00', ambalaj: null, statuId: null, kaliteDurumu: 'serbest',
 });
 const GOZ: KodCozCevabi = {
-  tur: 'konum', bakiyeler: [bakiye(1, 7), bakiye(2, 8)],
+  tur: 'konum', sonHareketId: 90, bakiyeler: [bakiye(1, 7), bakiye(2, 8)],
   konum: { id: 41, kod: 'A-01-1', tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 2, haritaGozId: null, haritaAlanId: null, surum: 1 },
 };
 const LOT: KodCozCevabi = {
@@ -28,7 +29,7 @@ function sayimAc() {
   render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><OkutarakSayim gomulu /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 
-function kur() {
+function kur(sayimEngeli?: () => { ayrinti: unknown }) {
   // Kod çözme sorgu dizgisine göre cevaplanır; sunucuKur yol eşlemesi sorguyu ayırmaz.
   const istekler = sunucuKur(DEPOCU, {});
   vi.mocked(fetch).mockImplementation(async (adres, secenek) => {
@@ -39,6 +40,7 @@ function kur() {
       const kod = decodeURIComponent(yol.split('kod=')[1] ?? '');
       return json(200, cozumler[kod] ?? { tur: 'bilinmiyor', kod });
     }
+    if (yol === '/stok/sayim' && sayimEngeli) return json(409, { kod: 'CAKISMA', mesaj: 'Deneme engeli', ...sayimEngeli() });
     if (yol === '/stok/sayim') return json(200, { hareketIdler: [], farkSayisi: 1, onayaGiden: 1 });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   });
@@ -69,7 +71,7 @@ describe('Okutarak sayım (1905)', () => {
     fireEvent.click(within(onay).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/sayim')).toBe(true));
     expect(istekler.find((i) => i.yol === '/stok/sayim')!.govde).toEqual({
-      konumId: 41, satirlar: [{ malzemeId: 1, partiId: 7, sayilanMiktar: '2' }, { malzemeId: 2, partiId: 8, sayilanMiktar: '0' }],
+      konumId: 41, okunanHareketId: 90, satirlar: [{ malzemeId: 1, partiId: 7, sayilanMiktar: '2' }, { malzemeId: 2, partiId: 8, sayilanMiktar: '0' }],
     });
     expect(await screen.findByText(/1 fark onaya gitti; onay yetkisi olan biri onaylayınca/)).toBeTruthy();
   });
@@ -100,6 +102,30 @@ describe('Okutarak sayım (1905)', () => {
     await waitFor(() => expect(screen.queryByLabelText('Sayılan Deneme 1')).toBeNull());
   });
 
+  it('4997: göz okunduktan sonra değiştiyse yalnız o göz bırakılır, etiketi yeniden okutulunca baştan sayılır; başka engelde göz durur', async () => {
+    let neden: string | undefined;
+    kur(() => ({ ayrinti: { neden } }));
+    sayimAc();
+    const kaydet = async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Sayımı kaydet \(1 göz\)/ }));
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Okutulmayan satırlar' })).getByRole('button', { name: 'Kaydet' }));
+    };
+    await okut('LOC:A-01-1');
+    await okut('LOT:LT-7');
+    await kaydet();
+    expect((await screen.findAllByText(/Deneme engeli/)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Yeniden say' })).toBeNull();
+    neden = GOZ_DEGISTI_NEDENI;
+    await kaydet();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeniden say' }));
+    expect(screen.queryByLabelText('Sayılan Deneme 1')).toBeNull();
+    expect(screen.getByText('Göz A-01-1 bırakıldı')).toBeTruthy();
+    await okut('LOC:A-01-1');
+    await okut('LOT:LT-7');
+    expect((await screen.findByLabelText<HTMLInputElement>('Sayılan Deneme 1')).value).toBe('1');
+    expect(screen.queryByRole('button', { name: 'Yeniden say' })).toBeNull();
+  });
+
   it('1909 komut barkodlari: miktar son satira yazilir, arti ve geri al calisir; Kaydet onayi sorar, Evet hizli okutmayla kaydeder', async () => {
     const istekler = kur();
     sayimAc();
@@ -121,7 +147,7 @@ describe('Okutarak sayım (1905)', () => {
     for (const t of 'CMD:EVET') fireEvent.keyDown(vazgec, { key: t });
     expect(fireEvent.keyDown(vazgec, { key: 'Enter' })).toBe(false);
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sayim')?.govde).toEqual({
-      konumId: 41, satirlar: [{ malzemeId: 1, partiId: 7, sayilanMiktar: '13' }, { malzemeId: 2, partiId: 8, sayilanMiktar: '0' }],
+      konumId: 41, okunanHareketId: 90, satirlar: [{ malzemeId: 1, partiId: 7, sayilanMiktar: '13' }, { malzemeId: 2, partiId: 8, sayilanMiktar: '0' }],
     }));
   });
 
