@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { MalzemeSecenekleriCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { MalzemeSecenekleriCevabi, OnayButcesiCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -230,6 +230,7 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
     tamam(await degistir('80'));
     assert.equal((await oku(a.t.id)).siparisOnerisi ?? null, null, 'bütçe aşılmış olsa da azaltan değişiklik serbest');
     tamam(await degistir('85'));
+    assert.match((await oku(a.t.id)).siparisOnerisi!.butceAsimi!, /^Bütçe aşımı: Deneme Üretim, Üretim maliyeti/);
     asar(await oneriKarari(c.mudur, a), /Bütçe aşımı/);
     tamam(await oneriKarari(c.gm, a));
     assert.deepEqual((await dayanak(a)).at(-1), { islem: 'degisiklik', durum: 'asiyor', butce: '50.00', kalan: '-30.00', artis: '5.00' });
@@ -241,6 +242,7 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
     tamam(await karar(c.mudur, a));
     tamam(await siparisVer(a, '1', '100.50'));
     assert.equal((await oku(a.t.id)).karar!.siparisler.length, 0);
+    assert.match((await oku(a.t.id)).siparisOnerisi!.butceAsimi!, /^Bütçe aşımı: Deneme Üretim, Üretim maliyeti/);
     asar(await oneriKarari(c.mudur, a), /Bütçe aşımı/);
     tamam(await oneriKarari(c.gm, a));
     assert.deepEqual((await dayanak(a)).at(-1), { islem: 'siparis', durum: 'asiyor', butce: '100.00', kalan: '0.00', artis: '0.50' });
@@ -272,12 +274,32 @@ describe('4947 bütçeyi aşan alım (gerçek PostgreSQL)', () => {
     for (const sql of ["UPDATE satin_alma_onay_butcesi SET kalan = 1", 'DELETE FROM satin_alma_onay_butcesi', 'TRUNCATE satin_alma_onay_butcesi']) await assert.rejects(s(sql));
   });
 
+  test('onay ekranı kararla aynı sayıları okur; aşımı onaylayıp onaylayamadığını söyler; fiyat görmeyen okuyamaz', async () => {
+    await butce([[uretim(), URETIM, 100]]);
+    const onayli = await bekleyen('Deneme Üretim', '30'), a = await bekleyen('Deneme Üretim', '70'), b = await bekleyen('Deneme Üretim', '70.01'), d = await bekleyen('Deneme Boş', '5');
+    tamam(await karar(c.mudur, onayli));
+    const ekran = async (cerez: string) => tamam<OnayButcesiCevabi>(await istek(cerez, 'GET', '/satin-alma-onay-butcesi'));
+    const m = await ekran(c.mudur), satirlar = (x: Alim) => m.talepler.find((t) => t.talepId === x.t.id)?.satirlar.map((r) => [r.birim, r.kalem, r.yil, r.durum, r.butce, r.kalan, r.buAlim]);
+    assert.equal(m.talepler.length, 3, 'onaylanmış karar listede yok');
+    assert.deepEqual(satirlar(a), [['Deneme Üretim', 'Üretim maliyeti', yil, 'sigiyor', '100.00', '70.00', '70.00']]);
+    assert.deepEqual(satirlar(b), [['Deneme Üretim', 'Üretim maliyeti', yil, 'asiyor', '100.00', '70.00', '70.01']]);
+    assert.deepEqual(satirlar(d), [['Deneme Boş', 'Üretim maliyeti', yil, 'butcesiz', null, null, '5.00']]);
+    assert.deepEqual([m.asimiOnaylar, (await ekran(c.gm)).asimiOnaylar], [false, true]);
+    assert.equal((await istek(c.talep, 'GET', '/satin-alma-onay-butcesi')).statusCode, 403);
+    tamam(await karar(c.gm, b));
+    assert.deepEqual((await dayanak(b)).map((x) => [x.durum, x.butce, x.kalan, x.artis]), [['asiyor', '100.00', '70.00', '70.01']]);
+  });
+
   test('vekaletle onayda vekaleti verenin yetkisine bakılır', async () => {
     await butce([[uretim(), URETIM, 10]]);
     const vekalet = (veren: number) => s("INSERT INTO kisi_vekaleti (veren_kisi_id, vekil_kisi_id, islem, baslangic, bitis, tanimlayan_kisi_id) VALUES ($1, $2, 'satin-alma.onayla', '2020-01-01', '2099-12-31', $1)", [veren, kisi.vekil!]);
     const a = await bekleyen('Deneme Üretim', '20');
     await vekalet(kisi.mudur!);
+    const asimiOnaylar = async () => tamam<OnayButcesiCevabi>(await istek(c.mudur, 'GET', '/satin-alma-onay-butcesi')).asimiOnaylar;
     asar(await karar(c.vekil, a), /Bütçe aşımı/);
+    assert.equal(await asimiOnaylar(), false);
+    await s("INSERT INTO kisi_vekaleti (veren_kisi_id, vekil_kisi_id, islem, baslangic, bitis, tanimlayan_kisi_id) VALUES ($1, $2, 'satin-alma.onayla', '2020-01-01', '2099-12-31', $1)", [kisi.genelmudur!, kisi.mudur!]);
+    assert.equal(await asimiOnaylar(), true, 'Genel Müdür\'ün vekili aşımı onaylar');
     await vekalet(kisi.genelmudur!);
     tamam(await karar(c.vekil, a));
     const v = (await ortam!.sahip.tek<{ veren: number }>('SELECT v.veren_kisi_id AS veren FROM satin_alma_onay_butcesi b JOIN kisi_vekaleti v ON v.id = b.vekalet_id WHERE b.talep_id = $1', [a.t.id]))!;

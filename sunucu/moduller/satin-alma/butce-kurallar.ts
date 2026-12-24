@@ -82,7 +82,7 @@ export function baglananTutar(g: BaglananGirdisi): Baglanan {
 export interface ButcePayi { yil: number; birimNo: number | null; kalem: AlimKalemi | null; kurus: number | null }
 export interface AlimPayiSatiri extends ButcePayi { birimYazili: boolean; paraBirimi: string; deger: number }
 export interface ButceSinirSatiri {
-  yil: number; birimNo: number | null; kalem: AlimKalemi | null;
+  yil: number; birimNo: number | null; birimYazili: boolean; kalem: AlimKalemi | null;
   // 'butcesiz': birimin o yıl hiç alım bütçesi yok, yalnız uyarır. 'hesaplanamadi': kuru bilinmeyen tutar.
   durum: 'sigiyor' | 'asiyor' | 'butcesiz' | 'hesaplanamadi';
   // Kalan, bu artıştan önceki.
@@ -115,6 +115,6 @@ export function butceSiniri(artislar: readonly (ButcePayi & { birimYazili: boole
     const butcesiVar = hucreler.some(birimde), butce = butcesiVar ? kurusTopla(hucreler.filter(kalemde)) : null;
     const kalan = butce === null ? null : butce - (kurusTopla(kullanilan) - (kurus ?? 0));
     const durum = butce === null && birimYazili ? 'butcesiz' : kurus === null ? 'hesaplanamadi' : kalan === null || kurus > kalan ? 'asiyor' : 'sigiyor';
-    return { ...h, durum, butce, kalan, artis: kurus, kursuz };
+    return { ...h, birimYazili, durum, butce, kalan, artis: kurus, kursuz };
   });
 }
