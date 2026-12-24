@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type {
   AletAyrintiCevabi, AletGuncelleGovdesi, AletOlusturGovdesi, KalibrasyonGovdesi, Kayit, KayitIptalGovdesi, KullanimDisiGovdesi, Sonuc, Tur, TurGuncelleGovdesi,
   TurListesiCevabi,
@@ -24,17 +24,31 @@ const kalibrasyonGovdesi = (d: KalibrasyonDegeri & { sonuc: Sonuc }): Kalibrasyo
 
 const sonucSecili = (d: KalibrasyonDegeri): d is KalibrasyonDegeri & { sonuc: Sonuc } => d.sonuc !== '';
 
+// Çift dokunuş uyarıyı okunmadan geçmesin: ikinci basış bu süreden sonra sayılır.
+const CIFT_DOKUNUS_MS = 600;
+// Uzun formda ileti en alttadır; çıkınca kadraja kaydırılır. Sabit işlev olduğundan yalnız ileti ilk çizilince koşar.
+const kadrajaAl = (e: HTMLElement | null) => { e?.scrollIntoView({ block: 'nearest' }); };
+
 // Uyarı kaydı durdurmaz: ilk basışta gösterilir, ikincisi yazar. Alan değişince uyarı yeniden hesaplanır ve yeniden gösterilir.
 function useKalibrasyonUyarisi(deger: KalibrasyonDegeri, kayitlar: readonly Kayit[]) {
   const [gosterilen, gosterilenYaz] = useState<KalibrasyonDegeri | null>(null);
+  const gosterilme = useRef(0);
   const uyarilar = kalibrasyonUyarilari(deger, kayitlar, tesisGunu(Date.now()));
   const acik = gosterilen === deger && uyarilar.length > 0;
-  return { uyarilar: acik ? uyarilar : [], sor: (): boolean => { gosterilenYaz(deger); return uyarilar.length > 0 && !acik; } };
+  // Kaydetmeden önce sorar: true dönerse kayıt bu basışta gitmez.
+  const sor = (): boolean => {
+    if (uyarilar.length === 0) return false;
+    if (acik) return Date.now() - gosterilme.current < CIFT_DOKUNUS_MS;
+    gosterilme.current = Date.now();
+    gosterilenYaz(deger);
+    return true;
+  };
+  return { uyarilar: acik ? uyarilar : [], sor };
 }
 
 function Uyarilar({ uyarilar }: { uyarilar: readonly string[] }) {
   return uyarilar.length === 0 ? null : (
-    <div className="tc-form-tam tc-kal-uyari" role="alert">{uyarilar.map((u) => <p key={u}>{u}</p>)}</div>
+    <div ref={kadrajaAl} className="tc-form-tam tc-kal-uyari" role="alert">{uyarilar.map((u) => <p key={u}>{u}</p>)}</div>
   );
 }
 
@@ -90,7 +104,7 @@ function FormKabugu({ baslik, kapat, gonder, yukleniyor, hata, onayMetni, childr
     >
       <form id={kimlik} className="tc-form" onSubmit={ilet} noValidate>
         {children}
-        {hata !== null && <p className="tc-form-tam tc-kal-hata" role="alert">{hata}</p>}
+        {hata !== null && <p ref={kadrajaAl} className="tc-form-tam tc-kal-hata" role="alert">{hata}</p>}
       </form>
     </Pencere>
   );

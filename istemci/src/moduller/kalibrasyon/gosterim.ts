@@ -42,7 +42,7 @@ export const SONUC_SECIN = 'Kalibrasyon sonucunu seçin.';
 export function kalibrasyonUyarilari(d: KalibrasyonDegeri, kayitlar: readonly Pick<Kayit, 'tarih' | 'iptal'>[], bugun: string): string[] {
   const tarih = d.tarih === '' ? bugun : d.tarih;
   return [
-    ...(d.sertifikaNo.trim() === '' ? ['Sertifika numarası boş.'] : []),
+    ...(d.sertifikaNo.trim() === '' ? ['Sertifika numarası boş; varsa yazın.'] : []),
     ...(kayitlar.some((k) => k.iptal === null && k.tarih === tarih) ? [`${tarihMetni(tarih) ?? ''} tarihli bir kayıt zaten var; ikinci kayıt eklenecek.`] : []),
   ];
 }
