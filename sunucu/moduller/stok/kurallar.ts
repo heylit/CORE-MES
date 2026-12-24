@@ -2914,14 +2914,17 @@ export const fasonAdedi = (miktar: bigint, olcekli: bigint | null): number | nul
   olcekli === null || olcekli <= 0n ? null : miktar <= 0n ? 0 : Number((miktar * 10_000n + fasonPayi(olcekli)) / olcekli);
 export const fasonKusurati = (miktar: bigint, olcekli: bigint | null): boolean => olcekli !== null && miktar > 0n && miktar * 10_000n <= fasonPayi(olcekli);
 // 5027: GKK kararının miktarı. Kabul, kabul toplamının miktarına tamamlar (kabul edilen adet sonraki adımda eksik gelmez), bekleyenin sonu
-// kabulse kalanın hepsini alır. Red aşağı yuvarlanır; kalan küsuratı ancak firmadan gelecek parça kalmadıysa alır.
+// kabulse kalanın hepsini alır. Red, red toplamının aşağı yuvarlanmış miktarına tamamlar (ayrı ayrı yuvarlanan küçük kararlar adet düşürmez);
+// kalan küsuratı ancak adımda dönecek parça kalmadıysa alır.
 export function gkkKararMiktari(g: {
-  red: boolean; adet: number; bekleyenAdet: number; bekleyen: bigint; kabul: bigint; olcekli: bigint; gelecekVar: boolean;
+  red: boolean; adet: number; bekleyenAdet: number; bekleyen: bigint; kabul: bigint; oncekiRed: bigint; olcekli: bigint; gelecekVar: boolean;
 }): bigint {
   const enCok = (x: bigint): bigint => (x < g.bekleyen ? x : g.bekleyen);
   const sonu = g.adet === g.bekleyenAdet;
   if (g.red) {
-    const m = (BigInt(g.adet) * g.olcekli) / 10_000n;
+    const asagi = (adet: number): bigint => (BigInt(adet) * g.olcekli) / 10_000n;
+    const tamamlayan = asagi((fasonAdedi(g.oncekiRed, g.olcekli) ?? 0) + g.adet) - g.oncekiRed;
+    const m = tamamlayan > asagi(g.adet) ? tamamlayan : asagi(g.adet);
     return sonu && !(g.gelecekVar && fasonKusurati(g.bekleyen - m, g.olcekli)) ? g.bekleyen : enCok(m);
   }
   if (sonu) return g.bekleyen;
