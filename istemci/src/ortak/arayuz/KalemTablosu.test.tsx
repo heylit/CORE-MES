@@ -20,6 +20,7 @@ function ciz(satirlar: readonly K[], sil = vi.fn()) {
       ayrinti={(k) => (k.not === null && !k.hatali ? null : <p>{k.not ?? 'hatalı ayrıntı'}</p>)}
       ayrintiOzeti={(k) => k.not}
       ayrintiAcik={(k) => k.hatali}
+      altNot={(k) => (k.id === 1 ? <p>alt not</p> : null)}
       sil={sil} silinir={() => satirlar.length > 1}
       ekle={{ metin: 'Kalem ekle', yap: vi.fn() }}
       bosMesaj="Kalem yok."
@@ -29,6 +30,13 @@ function ciz(satirlar: readonly K[], sil = vi.fn()) {
 }
 
 describe('4423 ortak kalem tablosu', () => {
+  it('alt not kendi kaleminin içinde, ayrıntı kapalıyken de görünür; sütun adı başlıkta ve hücrede taşınır', () => {
+    ciz(iki);
+    expect(screen.getByText('alt not').closest('li')?.getAttribute('aria-label')).toBe('Kalem 1');
+    expect(screen.queryByText('birinci not')).toBeNull();
+    expect(document.querySelectorAll('[data-sutun="ad"]')).toHaveLength(3);
+  });
+
   it('sütun başlığı bir kez çizilir; her kalem bir satır, hücrede kartta okunan başlık durur', () => {
     ciz(iki);
     const tablo = screen.getByRole('group', { name: 'Kalem' });
