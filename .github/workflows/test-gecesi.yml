@@ -5,8 +5,8 @@ name: test-gecesi
 # Birleştirmeyi durdurmaz; sonuç koşunun özet sayfasındadır. Düşen ya da denenmeyen adım varsa iş kırmızı olur. İstenince elle de başlar.
 on:
   schedule:
-    # Her gece 01:47 UTC (tesis saatiyle 04:47): iş günü başlamadan sonuç hazırdır.
-    - cron: '47 1 * * *'
+    # 19:17 UTC (tesis saatiyle 22:17) istenir. GitHub bu depoda saatli işi 6-7,5 saat geç başlatıyor; koşu gece yarısından sonraya, sonuç iş gününden önceye düşer.
+    - cron: '17 19 * * *'
   workflow_dispatch:
     inputs:
       gun:
