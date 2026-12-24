@@ -39,7 +39,8 @@ CREATE INDEX degisiklik_yonetimi_yururluk_kaydi_acik ON degisiklik_yonetimi_yuru
 CREATE TABLE degisiklik_yonetimi_yururluk_parcasi (
   id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   kayit_id int NOT NULL REFERENCES degisiklik_yonetimi_yururluk_kaydi,
-  malzeme_id int NOT NULL CONSTRAINT degisiklik_yonetimi_yururluk_parcasi_malzeme REFERENCES malzeme_katalog_karti (no),
+  -- Yabancı anahtarı yoktur: yanlış açılmış kartın iptali silme denemesiyle sınanır; bu kendiliğinden yazılan iz iptali engellemez.
+  malzeme_id int NOT NULL CONSTRAINT degisiklik_yonetimi_yururluk_parcasi_malzeme_pozitif CHECK (malzeme_id > 0),
   oge_turu text NOT NULL CONSTRAINT degisiklik_yonetimi_yururluk_parcasi_oge_degeri CHECK (
     oge_turu IN ('cizim', 'rota', 'nc-programi', 'pfmea', 'kontrol-plani', 'markalama-tanimi')
   ),

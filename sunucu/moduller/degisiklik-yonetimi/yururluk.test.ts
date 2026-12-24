@@ -546,6 +546,11 @@ describe('degisiklik-yonetimi yürürlük kayıtları (4952; gerçek PostgreSQL)
       { yer: null, alan: 'Revizyon notu', eski: null, yeni: 'Deneme notu' },
     ]);
 
+    // Kendiliğinden yazılan kayıt, yanlış açılmış kartın iptalini engellemez.
+    const kimlik = (await o().sahip.tek<{ kimlik: string }>('SELECT kimlik FROM malzeme_katalog_karti WHERE no = $1', [acilis]))!.kimlik;
+    const iptal = await yaz('sistem', `/malzeme-katalogu-kartlari/${kimlik}/iptal`, {});
+    assert.equal(iptal.statusCode, 200, iptal.body);
+
     // Bağlama: resmi olan parçaya başka parçanın yayındaki resmi.
     const [ikinci, ucuncu] = [await kartAc(), await kartAc()];
     const kaynak = await resimEkle(ikinci);
