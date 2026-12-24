@@ -82,8 +82,10 @@ test.describe('yönetici', () => {
     const iade = page.getByRole('dialog', { name: /İade al/ });
     await iade.getByRole('button', { name: /Aşınmış/ }).click();
     await expect(iade.getByRole('button', { name: 'İade al' })).toBeDisabled();
-    await expect(iade.getByText(/yeniden bilenir diye işaretli değil/)).toBeVisible();
     await iade.getByRole('button', { name: 'Normal aşınma' }).click();
+    await expect(iade.getByText('Bilenecek mi, hurda mı seçin.')).toBeVisible();
+    await iade.getByRole('button', { name: /^Bilenecek/ }).click();
+    await expect(iade.getByText(/yeniden bilenir diye işaretli değil/)).toBeVisible();
     await expect(iade.getByRole('button', { name: 'İade al' })).toBeEnabled();
     await tasma('iade');
     expect(ag.yazmalar).toEqual([]);
@@ -123,6 +125,7 @@ test.describe('yönetici', () => {
     await page.getByRole('list', { name: `${kisi} üzerindekiler` }).getByRole('button', { name: `${t.ad} teslim al` }).first().click();
     const iade = page.getByRole('dialog', { name: /İade al/ });
     await iade.getByRole('button', { name: /Aşınmış/ }).click();
+    await iade.getByRole('button', { name: /^Bilenecek/ }).click();
     await iade.getByLabel('İade edilen adet').fill('2');
     await iade.getByRole('button', { name: 'Yanlış kesme değeri' }).click();
     await iade.getByRole('button', { name: 'İade al' }).click();
