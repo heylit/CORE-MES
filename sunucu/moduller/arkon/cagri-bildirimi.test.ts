@@ -126,16 +126,6 @@ describe('arkon ekip çağrısı bildirimi (gerçek PostgreSQL)', () => {
     assert.deepEqual([b[0]!.govde['k'], b[0]!.govde['machine'], b[0]!.govde['text'], b[0]!.govde['alici']], ['ayarci', 'IST-9', 'Acil · makine durdu', []]);
   });
 
-  test('4876 kuyrukta bekleyip giden mesaj bantta yazıldığı saatle görünür; ileri saat şimdiye çekilir', async () => {
-    const t0 = 1_800_000_000_011;
-    const { operator, temel } = await cagriKur(t0);
-    const once = Date.now();
-    for (const [n, at] of [[1, once - 20 * 60_000], [2, once + 3_600_000]] as const) assert.equal((await yaz(operator.cerez, { ...temel, cid: `${t0}-m${n}`, phase: 'msg', note: 'ORN', at })).statusCode, 200);
-    const [gec, ileri] = (await bant(t0)).map((x) => Number(x.govde['at']));
-    assert.equal(gec, once - 20 * 60_000);
-    assert.ok(ileri! >= once && ileri! <= Date.now());
-  });
-
   test('4876 üstlenilmiş çağrıya mesaj yalnız üstlenene gider; bilgi mesajı üstlenen yokken bildirim açmaz, bantta görünür', async () => {
     const t0 = 1_800_000_000_002;
     const { operator, alici, temel } = await cagriKur(t0);

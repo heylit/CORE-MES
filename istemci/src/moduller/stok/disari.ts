@@ -16,7 +16,7 @@ export interface MalzemeTeslimOdagi { istasyonId: number; uretimEmriId: number; 
 export function isMalzemesiniAc(odak: MalzemeTeslimOdagi): void {
   window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: odak }));
 }
-export { baslatmaMalzemesiMetni, durumMetni, useBaslatmaMalzemesi, useIsMalzemeDurumu, useIsMalzemeleri, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
+export { durumMetni, useIsMalzemeDurumu, useIsMalzemeleri, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
 export { buradaUretilen, CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri, type AdimMalzemeSayilari } from './IstasyonSepetleri.tsx';
 export { EtiketSatiri } from './IstasyonEtiketleri.tsx';
 export { adetMetni } from './parca-adedi.ts';

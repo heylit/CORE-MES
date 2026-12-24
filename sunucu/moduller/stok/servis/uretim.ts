@@ -46,7 +46,7 @@ import type { BakiyeHam, IstekHam, TeslimHam } from '../sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { lotuEmriyle, lotunEmriniKilitle } from './kol-emri.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
-import { elleKanalindaMi, gorunurUyari, malzemeYokGec, operatorUyarisiAcik, terminalMalzemeYokGecer, teslimsizBaslatmaGec, siradakiIsEmri } from '../../uretim-emirleri/disari.ts';
+import { elleKanalindaMi, gorunurUyari, malzemeYokGec, operatorUyarisiAcik, terminalMalzemeYokGecer, teslimsizBaslatmaGec } from '../../uretim-emirleri/disari.ts';
 import { ilerleyinceEksiyiKapat, eksiKapanisiHazirla, eksiKapanisiKilitleri, eksiyiKapat, teslimdenAlanKollariKilitle } from './eksi-kapat.ts';
 import { uretimGirisi } from './giris.ts';
 import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
@@ -672,7 +672,7 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
       });
     }
     const urunAd = e.malzemeNo === null ? null : kartlar.get(e.malzemeNo)?.ad ?? null;
-    if (malzemeler.length > 0) isler.push({ istasyonId, uretimEmriId: e.id, emirNo: e.emirNo, ...(urunAd === null ? {} : { urunAd }), ...(siradakiIsEmri(e.isEmirleri)?.id === i.id ? { siradaki: true as const } : {}), opNo: i.opNo, adimAd: i.ad, calisiyor: i.durum === 'calisiyor', kalanAdet: Number(kalan), malzemeler });
+    if (malzemeler.length > 0) isler.push({ istasyonId, uretimEmriId: e.id, emirNo: e.emirNo, ...(urunAd === null ? {} : { urunAd }), opNo: i.opNo, adimAd: i.ad, calisiyor: i.durum === 'calisiyor', kalanAdet: Number(kalan), malzemeler });
   }
   // Depo isteği "Yolda" gösterirken operatör de aynı isteği yolda görür (Akış A provası 2. tur Y2).
   const acikIstekler = isler.flatMap((x) => x.malzemeler.flatMap((m) => (m.istek === null ? [] : [m.istek])));

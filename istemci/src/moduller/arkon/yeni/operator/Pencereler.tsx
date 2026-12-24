@@ -315,10 +315,9 @@ export function VardiyaPenceresi({ ozet, vardiyaEtiketi, kapat, devret }: {
 }) {
   const [not, notYaz] = useState('');
   // 1190: hatalı parça üretimdir ama iyi değildir; kalite oranına hurda gibi girer.
-  // Hatalı sayısı sunucudan okunamadıysa (null) sayı da oran da yazılmaz.
   const kotu = ozet.scrap + (ozet.hatali ?? 0);
-  const q = ozet.hatali !== null && ozet.good + kotu ? (100 * ozet.good / (ozet.good + kotu)) : null;
-  const kotuYazi = ozet.hatali === undefined ? `${ozet.scrap} hurda` : `${ozet.hatali ?? '—'} hatalı${ozet.scrap ? ` · ${ozet.scrap} hurda` : ''}`;
+  const q = ozet.good + kotu ? (100 * ozet.good / (ozet.good + kotu)) : null;
+  const kotuYazi = ozet.hatali === undefined ? `${ozet.scrap} hurda` : `${ozet.hatali} hatalı${ozet.scrap ? ` · ${ozet.scrap} hurda` : ''}`;
   const yuzde = ozet.goal > 0 ? Math.min(100, Math.round(ozet.good / ozet.goal * 100)) : null;
   const olcum = ozet.mOk + ozet.mNok;
   return (

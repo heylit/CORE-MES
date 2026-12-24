@@ -44,10 +44,6 @@ describe('Vardiya özeti', () => {
     expect(ikisi).toContain('%80.0');
     cleanup();
     expect(ac(ozet({ good: 5, hatali: 0 })).baseElement.textContent).toContain('0 hatalı');
-    cleanup();
-    // 4876: sayı sunucudan okunamadıysa sıfır ve oran uydurulmaz.
-    const okunmadi = ac(ozet({ good: 5, hatali: null })).baseElement.textContent ?? '';
-    expect(okunmadi).toContain('Kalite—— hatalı');
   });
 });
 

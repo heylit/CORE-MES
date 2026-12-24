@@ -157,18 +157,13 @@ const DEPO_SILICILERI: Readonly<Record<DepoAdi, readonly ArkonRolu[]>> = {
   logi: ['admin'],
 };
 
-// Vardiya devir notu istasyonundur: `handover:<istasyon kodu>`. Yalın `handover` istasyonsuz eski nottur; terminal onu süresi dolana kadar okur.
-const DEVIR_NOTU = 'handover';
-export const devirNotuIstasyonu = (kimlik: string): string | null => (kimlik.startsWith(`${DEVIR_NOTU}:`) ? kimlik.slice(DEVIR_NOTU.length + 1) : null);
-const kvKurali = (kimlik: string): string => (devirNotuIstasyonu(kimlik) === null ? kimlik : DEVIR_NOTU);
-
 // kv: anahtar başına yazarlar. Yönetim ayarları yalnız yöneticidedir; vardiyalar TMI Vardiya modülündedir (TMI_AYARLARI).
 // handover operatör vardiya devridir (page.op: hepsi); ruleTpls ve seed* Hazırlık'ın (pkg.edit) kayıtlarıdır.
 // Tabloda olmayan anahtar için matriste karşılık yoktur: en dar rol (yönetici).
 const KV_YAZARLARI: ReadonlyMap<string, readonly ArkonRolu[]> = new Map<string, readonly ArkonRolu[]>([
   ['mode', ['admin']],
   ['policy', ['admin']],
-  [DEVIR_NOTU, TUM_ROLLER],
+  ['handover', TUM_ROLLER],
   ['ruleTpls', ['admin', 'plan', 'prep']],
   ['seedRules', ['admin', 'plan', 'prep']],
   ['seedV11', ['admin', 'plan', 'prep']],
@@ -196,7 +191,7 @@ export function yazmaReddi(depo: ArkonDeposu, kimlik: string, rol: ArkonRolu, ey
     return (eylem === 'yaz' ? DEPO_YAZARLARI : DEPO_SILICILERI)[depo].includes(rol) ? null : 'rolYetmez';
   }
   if (tmiAyariMi(kimlik)) return 'tmiYonetir';
-  const izinli = (eylem === 'yaz' ? KV_YAZARLARI.get(kvKurali(kimlik)) : undefined) ?? YALNIZ_YONETICI;
+  const izinli = (eylem === 'yaz' ? KV_YAZARLARI.get(kimlik) : undefined) ?? YALNIZ_YONETICI;
   if (izinli.includes(rol)) return null;
   return izinli.every((r) => r === 'admin') ? 'yalnizYonetici' : 'rolYetmez';
 }
@@ -1079,7 +1074,7 @@ function kisiAlaniTuruHatasi(depo: ArkonDeposu, govde: unknown, kimlik: string):
   const hata = (alan: string, ileti: string): BicimHatasi => ({ ileti, alan: `govde.${alan}` });
   const nesneListesi = (d: unknown): boolean => d === undefined || (Array.isArray(d) && d.every(kayitMi));
   if (depo === 'kv') {
-    return kvKurali(kimlik) === DEVIR_NOTU && kayitMi(govde) && !kayitMi(govde['v']) ? hata('v', 'Vardiya devri nesne olmalı.') : null;
+    return kimlik === 'handover' && kayitMi(govde) && !kayitMi(govde['v']) ? hata('v', 'Vardiya devri nesne olmalı.') : null;
   }
   if (!kayitMi(govde)) return null;
   switch (depo) {
@@ -1427,7 +1422,7 @@ const KISI_YOLLARI: Readonly<Partial<Record<ArkonDeposu, readonly string[]>>> = 
   logi: ['by', 'handledBy@handledAt', 'doneBy@doneAt'],
 };
 // kv belgeleri {v: değer} biçimindedir; vardiya devri (operator.ts: { note, by, at }) kişi taşır.
-const KV_KISI_YOLLARI: ReadonlyMap<string, readonly string[]> = new Map([[DEVIR_NOTU, ['v.by@*']]]);
+const KV_KISI_YOLLARI: ReadonlyMap<string, readonly string[]> = new Map([['handover', ['v.by@*']]]);
 
 // Operatör ekranı kişi alanına makineyi de ekler ("Ad · TZG-04"): ek kalır; 'CMM' kişi değildir.
 function kisiDegeri(deger: unknown, ad: string): unknown {
@@ -1498,7 +1493,7 @@ function gecmisOnayi(onceki: unknown, yeni: unknown): unknown {
 
 export function kisiAlanlariniDoldur(depo: ArkonDeposu, kimlik: string, onceki: unknown, yeni: unknown, ad: string): unknown {
   let sonuc = yeni;
-  const yollar = depo === 'kv' ? (KV_KISI_YOLLARI.get(kvKurali(kimlik)) ?? []) : (KISI_YOLLARI[depo] ?? []);
+  const yollar = depo === 'kv' ? (KV_KISI_YOLLARI.get(kimlik) ?? []) : (KISI_YOLLARI[depo] ?? []);
   for (const spec of yollar) {
     const [yol, tetik] = spec.split('@');
     sonuc = kisiUygula(sonuc, onceki, (yol ?? '').split('.'), tetik, ad);

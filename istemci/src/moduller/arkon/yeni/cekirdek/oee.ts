@@ -6,7 +6,7 @@ import { birlesimSuresi, type Aralik, type DurusGerceklesmesi } from './vardiya.
 // OEE çekirdeği (ortak-ayarlar.ts oeeCalc): bir istasyonun [from, to) aralığı. Planlı süre = vardiya süresi − molalar − planlı duruşlar
 // (takvim + planlı nedenli duruşlar); planlı kayıp yalnız vardiya içinde sayılır. Vardiya penceresi yoksa planlı süre ve OEE yoktur.
 
-export interface DurumOlayi { at: number; state: string; reason?: string | null; orderNo?: string | null; pkgId?: string | null }
+export interface DurumOlayi { at: number; state: string; reason?: string | null; orderNo?: string | null }
 
 // 684: istasyonda aynı anda birden çok iş açık olabilir. İstasyonun hâli işlerin son hâllerinden çıkar: biri çalışıyorsa istasyon
 // çalışıyordur (sonra ayar, duruş, duraklatma); hiçbiri bunlardan değilse son olayın hâli. İş nosuz eski olaylar tek iş sayılır,

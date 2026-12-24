@@ -55,9 +55,6 @@ test('CORE ayarı kimse tarafından yazılamaz; ortak ayarı yalnız yönetici y
   assert.equal(yazmaReddi('kv', 'handover', 'operator', 'yaz'), null);
   assert.equal(yazmaReddi('kv', 'constructor', 'operator', 'yaz'), 'yalnizYonetici');
   assert.equal(yazmaReddi('kv', 'handover', 'operator', 'sil'), 'yalnizYonetici');
-  assert.equal(yazmaReddi('kv', 'handover:ORN-1', 'operator', 'yaz'), null);
-  assert.equal(yazmaReddi('kv', 'handover:ORN-1', 'lead', 'sil'), 'yalnizYonetici');
-  assert.equal(yazmaReddi('kv', 'handover-ORN-1', 'operator', 'yaz'), 'yalnizYonetici');
 });
 
 test('depo yazımı ve silmesi rol tablosundandır; silme yazmadan dardır', () => {

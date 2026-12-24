@@ -2091,20 +2091,6 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       assert.deepEqual((await oku('admin', 'pkgs', kimlik)).govde.belge?.govde, { ...govde, samp: [kural] });
     });
 
-    test('4876 devir notu istasyonundur: iki istasyonunki birbirini ezmez; bilinmeyen ve kapsam dışı istasyon reddedilir; kişi oturumdan; silme yalnız yöneticide', async () => {
-      const yazN = (cerez: string, ist: string, v: unknown, taban = 0) => istek(cerez, 'POST', `/arkon/belgeler/kv/${encodeURIComponent(`handover:${ist}`)}/yaz`, { taban, govde: { v }, kaynak: 'g1' });
-      const okuN = async (ist: string) => ((await oku('admin', 'kv', encodeURIComponent(`handover:${ist}`))).govde.belge?.govde as { v: { note: string; by: string } } | undefined)?.v;
-      assert.equal((await yazN(cerezler.operator, A.istasyon, { note: 'torna', by: 'Sahte · Vardiya 1', at: 1 })).durum, 200);
-      assert.equal((await yazN(cerezler.operator, B.istasyon, { note: 'freze', by: 'Sahte', at: 1 })).durum, 200);
-      assert.deepEqual([await okuN(A.istasyon), await okuN(B.istasyon)], [{ note: 'torna', by: 'Deneme k_operator · Vardiya 1', at: 1 }, { note: 'freze', by: 'Deneme k_operator', at: 1 }]);
-      assert.equal((await yazN(cerezler.operator, 'ORN-YOK', { note: 'n', at: 1 })).durum, 404);
-      assert.equal((await yazN(cerezler.operator, '', { note: 'n', at: 1 })).durum, 404);
-      assert.equal((await yazN(cerezler.operator, A.istasyon, ['x'])).durum, 400);
-      assert.equal((await yazN(kapsamliOp.cerez, B.istasyon, { note: 'n', at: 1 })).durum, 403);
-      assert.equal((await okuN(B.istasyon))?.note, 'freze');
-      assert.equal((await sil('lead', 'kv', encodeURIComponent(`handover:${B.istasyon}`))).durum, 403);
-    });
-
     test('istasyona bağlı belgeler: kapsam dışı yazma, ezme, silme 403; liste ve okuma kapsam dışını göstermez', async () => {
       const pa = surum(await yaz('admin', 'pkgs', 'kb-pa', 0, { id: 'kb-pa', machine: A.istasyon }));
       const pb = surum(await yaz('admin', 'pkgs', 'kb-pb', 0, { id: 'kb-pb', machine: B.istasyon }));

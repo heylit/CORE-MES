@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IsMalzemeleriCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
-import { baslatmaMalzemesi, baslatmaMalzemesiMetni, durumMetni, isMalzemeDurumu, malzemeYetmesi } from './is-malzeme-durumu.ts';
+import { durumMetni, isMalzemeDurumu, malzemeYetmesi } from './is-malzeme-durumu.ts';
 
 type Malzeme = IsMalzemeleriCevabi['isler'][number]['malzemeler'][number];
 const malzeme = (malzemeId: number, gereken: string, istasyonda: string, istek: Malzeme['istek'] = null): Malzeme => ({
@@ -70,28 +70,5 @@ describe('isin malzeme durumu (618)', () => {
     expect(durumMetni({ girdi: 3, eksik: 1, istendi: 1, gelen: 0 })).toEqual({ metin: '1 eksik', ton: 'hata' });
     expect(durumMetni({ girdi: 3, eksik: 0, istendi: 2, gelen: 0 })).toEqual({ metin: 'İstendi 2', ton: 'uyari' });
     expect(durumMetni({ girdi: 3, eksik: 0, istendi: 0, gelen: 0 })).toEqual({ metin: 'Girdi tamam', ton: 'tamam' });
-  });
-});
-
-describe('4876 başlatmadan önce eksik malzeme', () => {
-  const c = (malzemeler: Malzeme[], siradaki = true): IsMalzemeleriCevabi => ({ isler: [{ ...is(70, malzemeler), ...(siradaki ? { siradaki: true as const } : {}) }, { ...is(71, [malzeme(9, '5.000', '0.000')]), siradaki: true }] });
-  const yer = [{ konum: 'K', miktar: '1.000', konumId: 1, istasyonId: null, tur: null, buEmrin: true }];
-  it('bir adetlik varsa eksik değil; istenen ayrı sayılır; kapanmış istek ve başka emir sayılmaz', () => {
-    const l = [malzeme(1, '10.000', '0.000'), malzeme(2, '10.000', '2.000'), malzeme(3, '10.000', '0.000', { id: 3, no: 'I-3', durum: 'acik' }), malzeme(4, '10.000', '0.000', { id: 4, no: 'I-4', durum: 'iptal' })];
-    expect(baslatmaMalzemesi(c(l), 70)).toEqual({ hal: 'eksik', eksik: 2, istendi: 1 });
-    expect(baslatmaMalzemesi(c([malzeme(2, '10.000', '2.000')]), 70)).toEqual({ hal: 'tamam' });
-  });
-  it('sıradaki olmayan adımda ve hiçbir yerde olmayan önceki adım parçasında eksik yok; okunmadıysa hâli ayrıdır', () => {
-    expect(baslatmaMalzemesi(c([malzeme(1, '10.000', '0.000')], false), 70)).toEqual({ hal: 'tamam' });
-    const tasinan = { ...malzeme(5, '10.000', '0.000'), tasinan: true };
-    expect(baslatmaMalzemesi(c([tasinan]), 70)).toEqual({ hal: 'tamam' });
-    expect(baslatmaMalzemesi(c([{ ...tasinan, yerler: yer }]), 70)).toEqual({ hal: 'eksik', eksik: 1, istendi: 0 });
-    expect(baslatmaMalzemesi(undefined, 70)).toEqual({ hal: 'okunamadi' });
-  });
-  it('metin', () => {
-    expect(baslatmaMalzemesiMetni({ hal: 'eksik', eksik: 2, istendi: 0 })).toBe('Malzeme eksik · 2 girdi · başlatmayı engellemez');
-    expect(baslatmaMalzemesiMetni({ hal: 'eksik', eksik: 1, istendi: 1 })).toBe('Malzeme: 1 eksik, 1 istendi · başlatmayı engellemez');
-    expect(baslatmaMalzemesiMetni({ hal: 'eksik', eksik: 0, istendi: 1 })).toBe('Malzeme istendi · 1 girdi gelmedi · başlatmayı engellemez');
-    expect([baslatmaMalzemesiMetni({ hal: 'tamam' }), baslatmaMalzemesiMetni({ hal: 'okunamadi' })]).toEqual([null, null]);
   });
 });
