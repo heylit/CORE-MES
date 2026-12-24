@@ -43,13 +43,13 @@ const ac = async (yetki: FinansYetkisi) => {
 const kutu = (ad: string) => screen.getByLabelText<HTMLInputElement>(ad);
 
 describe('Yıl bütçesi ekranı (4947 madde 22)', () => {
-  it('yetkisi olmayan yıl bütçesini görmez, istek de gitmez; aylık bütçe bugünkü gibi durur', () => {
+  it('yetkisi olmayan yıl bütçesini görmez, tutarı da istenmez; aylık bütçe bugünkü gibi durur', () => {
     const yazmalar = sunucu(cevap(butce()));
     ekranAc(Butce, OKUR);
     expect(screen.queryByRole('button', { name: 'Yıl bütçesi' })).toBeNull();
     expect(screen.getByRole('table', { name: /Bütçe ve gerçekleşen/ })).toBeTruthy();
     expect(yazmalar).toEqual([]);
-    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    expect(vi.mocked(fetch).mock.calls.map((c) => c[0])).toEqual(['/api/finans/butce-raporu/kapsam']);
   });
 
   it('yılın bütçesi yoksa giren açar; onaylayan yalnız boş olduğunu okur', async () => {

@@ -7,7 +7,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { AcilisCevabi, Ayarlar, DegerlendirmeCevabi, FaturaEslemesiCevabi, MalzemeSecenekleriCevabi, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
-import type { ButceRaporuCevabi, GecerliButce, YilButcesiCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import type { ButceRaporuCevabi, ButceRaporuKapsami, GecerliButce, YilButcesiCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -341,6 +341,13 @@ describe('4947 alımın bütçe dağılımı ve gerçekleşme raporu (gerçek Po
     assert.deepEqual([await baglananlar(`${YIL + 1}-01-05`), await bagsiz()], [[false, true, true], { adet: 0, tutar: '0.00' }]);
     assert.deepEqual(await baglananlar(`${YIL}-04-20`), [true, false, false]);
     assert.deepEqual([bagsizOnce, await bagsiz(), await bagsiz(`&birim=${departman.dept_a!}`)], [{ adet: 0, tutar: '0.00' }, { adet: 1, tutar: '33.00' }, { adet: 0, tutar: '0.00' }]);
+    await s("UPDATE finans_belge SET belge_no = 'ORN-F' || tutar::int WHERE tutar IN (33, 240) AND tur = 'fatura'");
+    const kayitlar = async (ek: string) => (await rapor(ek)).notKayitlari.filter((x) => x.not === 'siparisiBagsiz' || x.not === 'siparistenDagitilan');
+    assert.deepEqual(await kayitlar(birim), [
+      { not: 'siparistenDagitilan', no: 'ORN-F240', firma: 'ORN Tedarik A', tarih: `${YIL}-04-05`, tutar: '240.00' },
+      { not: 'siparisiBagsiz', no: 'ORN-F33', firma: 'ORN Tedarik A', tarih: `${YIL}-04-02`, tutar: '33.00' },
+    ], 'notta sayılan kayıtlar numarasıyla gelir');
+    assert.deepEqual((await kayitlar(`&birim=${departman.dept_a!}`)).filter((x) => x.no !== null), [], 'başka birimin kaydı gelmez');
     // Bütçe ekranının payı raporunkiyle aynıdır; birim taşımaz. 'mal_alimi' faturasının 20 TL'si eğitime gitti.
     // Siparişi aşan 80 TL belgede seçilen kalemde kalır.
     const k = await belge({ a, tutar: 200, birimNo: departman.dept_b, kalem: 'yatirim', tarih: `${YIL}-04-06` });
@@ -351,6 +358,86 @@ describe('4947 alımın bütçe dağılımı ve gerçekleşme raporu (gerçek Po
     const toplam = async () => (await rapor()).giderToplami!.birikimli.gerceklesen, sirket = await toplam();
     await belge({ tutar: 7000, kategori: 'kredi_anapara', tarih: `${YIL}-04-01` });
     assert.equal(await toplam(), sirket, 'kredi anaparası gider değildir');
+  });
+
+  // Birim müdürünün personel kartı ve departman yöneticiliği İK kaydındandır.
+  test('birim müdürü yalnız yöneticisi olduğu birimi, personel hariç görür; başka birim 403; yönetici değişince ya da işten çıkınca kapanır', async () => {
+    const yol = (ek = '') => `/finans/butce-raporu?yil=${YIL}&ay=4${ek}`, kendi = `&birim=${departman.dept_b!}`;
+    const merkez = (await ortam!.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('ORNBR', 'Deneme Merkezi') RETURNING id"))!.id;
+    const personel = (await ortam!.sahip.tek<{ no: number }>(
+      "INSERT INTO ik_personel (kimlik, ad, soyad, kisi_id, is_merkezi_id, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ('orn-mudur', 'Deneme', 'Müdür', $1, $3, $2, $2) RETURNING no", [kisi.mudur, yoneticiId, merkez]))!.no;
+    const yonetici = (no: number | null) => s('UPDATE ik_departman SET yonetici_no = $2, surum = surum + 1 WHERE no = $1', [departman.dept_b, no]);
+    const kapsam = async (kim: string) => tamam<ButceRaporuKapsami>(await istek(kim, 'GET', '/finans/butce-raporu/kapsam'));
+    const durum = async (ek = '') => (await istek(c.mudur, 'GET', yol(ek))).statusCode;
+    assert.deepEqual([await kapsam(c.mudur), await durum()], [{ tam: false, birimler: [] }, 403], 'departmanı olmayan müdür');
+    assert.deepEqual([(await kapsam(c.gm)).tam, (await kapsam(c.muhasebe)).birimler.length], [true, 2]);
+
+    await yonetici(personel);
+    assert.deepEqual(await kapsam(c.mudur), { tam: false, birimler: [{ no: departman.dept_b, ad: 'Deneme Ofis' }] });
+    const oku = async () => { const x = await istek(c.mudur, 'GET', yol(kendi)); return { ham: x.body, r: tamam<ButceRaporuCevabi>(x) }; };
+    const once = await oku();
+    assert.deepEqual([once.r.birim, once.r.personelHaric, once.r.notYazar, once.r.birimler.length], [departman.dept_b, true, true, 1]);
+    assert.equal(once.ham.includes('personel"'), false, 'personel satırının varlığı da yazmaz');
+    assert.deepEqual([once.r.notlar!.siparisiBagsiz.adet, once.r.notKayitlari], [1, []], 'müdür sayıyı görür, fatura ve firmayı görmez');
+    const maas = await belge({ tutar: 777, kategori: 'personel', birimNo: departman.dept_b, tarih: `${YIL}-04-03` });
+    assert.deepEqual((await oku()).r, once.r, 'personel gideri hiçbir sayıyı değiştirmez');
+    // Kategorisi mal alımı, kalemi personel olan fatura: "siparişe bağlanmamış" notunun tutarına da girmez.
+    await belge({ tutar: 555, birimNo: departman.dept_b, kalem: 'personel', tarih: `${YIL}-04-03` });
+    assert.deepEqual((await oku()).r, once.r, 'kalemi personel olan mal alımı');
+    const tam = tamam<ButceRaporuCevabi>(await istek(c.muhasebe, 'GET', yol(kendi)));
+    assert.equal(Number(tam.giderToplami!.birikimli.gerceklesen) - Number(once.r.giderToplami!.birikimli.gerceklesen), 777 + 555);
+    assert.deepEqual([await durum(), await durum('&birim=hepsi'), await durum('&birim=genel'), await durum(`&birim=${departman.dept_a!}`)], [200, 403, 403, 403]);
+    // Ham belgeden de bulunamaz: personel belgesinin birimi gelmez, ötekilerinki gelir.
+    const birimi = async (kim: string, id: number) => tamam<{ satirlar: { id: number; butceBirimNo: number | null }[] }>(await istek(kim, 'GET', '/finans/belgeler?sayfaBoyu=200')).satirlar.find((b) => b.id === id)?.butceBirimNo;
+    const kira = await belge({ tutar: 1, kategori: 'kira', birimNo: departman.dept_b, tarih: `${YIL}-06-03` });
+    assert.deepEqual([await birimi(c.mudur, maas), await birimi(c.mudur, kira), await birimi(c.muhasebe, maas)], [null, departman.dept_b, departman.dept_b]);
+
+    await yonetici(null);
+    assert.equal(await durum(), 403, 'yöneticiliği bitince');
+    await yonetici(personel);
+    await s("UPDATE ik_personel SET cikis_tarihi = '2020-01-31', surum = surum + 1 WHERE no = $1", [personel]);
+    assert.equal(await durum(), 403, 'işten ayrılınca');
+    await s("UPDATE ik_personel SET cikis_tarihi = NULL, durum = 'Ayrıldı', surum = surum + 1 WHERE no = $1", [personel]);
+    assert.equal(await durum(), 403, 'çıkış tarihi yazılmamış ayrılan');
+    await s("UPDATE ik_personel SET durum = 'Aktif', iptal = true, surum = surum + 1 WHERE no = $1", [personel]);
+    assert.equal(await durum(), 403, 'İK kaydı iptal edilince');
+    await s('UPDATE ik_personel SET iptal = false, surum = surum + 1 WHERE no = $1', [personel]);
+    assert.equal(await durum(), 200);
+    await s('UPDATE ik_departman SET iptal = true, surum = surum + 1 WHERE no = $1', [departman.dept_b]);
+    assert.equal(await durum(), 403, 'departman kapatılınca');
+    await s('UPDATE ik_departman SET iptal = false, surum = surum + 1 WHERE no = $1', [departman.dept_b]);
+    assert.equal(await durum(), 200);
+  });
+
+  test('sapma nedeni: sınırı aşan kaleme müdür kendi biriminde, bütçeyi giren her yerde yazar; onaylayan okur; not değişmez', async () => {
+    const kendi = departman.dept_b!, yol = `/finans/butce-raporu?yil=${YIL}&ay=4`;
+    const rapor = async (kim: string, birim: number | 'hepsi' = kendi) => tamam<ButceRaporuCevabi>(await istek(kim, 'GET', `${yol}&birim=${birim}`));
+    const govde = (ek: object = {}) => ({ yil: YIL, ay: 4, birim: kendi, kalem: 'egitim', neden: 'ORN ek eğitim', onlem: null, ...ek });
+    const yaz = async (kim: string, ek: object = {}) => (await istek(kim, 'POST', '/finans/butce-raporu/sapma-notu', govde(ek))).statusCode;
+    const egitim = async (kim = c.mudur) => (await rapor(kim)).satirlar.find((x) => x.kalem === 'egitim')!;
+    assert.equal((await egitim()).birikimli.sinirAsildi, false);
+    assert.equal(await yaz(c.mudur), 422, 'sınırı aşmayan kaleme not yazılmaz');
+    await belge({ tutar: 900, kategori: 'diger_gider', birimNo: kendi, kalem: 'egitim', tarih: `${YIL}-04-08` });
+    await belge({ tutar: 5000, kategori: 'personel', birimNo: kendi, tarih: `${YIL}-04-08` });
+    const asan = await egitim();
+    assert.deepEqual([asan.birikimli.sinirAsildi, asan.sapmaNotu], [true, null]);
+    assert.deepEqual([(await rapor(c.mudur)).nedenBekleyen, (await rapor(c.muhasebe)).nedenBekleyen], [[{ birim: kendi, kalem: 'egitim' }], [{ birim: kendi, kalem: 'personel' }, { birim: kendi, kalem: 'egitim' }]]);
+    assert.deepEqual((await rapor(c.muhasebe, 'hepsi')).nedenBekleyen.filter((x) => x.birim === kendi).map((x) => x.kalem), ['personel', 'egitim'], 'bütün birimlerde birimin bekleyeni de sayılır');
+
+    assert.deepEqual([await yaz(c.mudur, { kalem: 'personel' }), await yaz(c.mudur, { birim: departman.dept_a }), await yaz(c.mudur, { birim: 'hepsi' }), await yaz(c.mudur, { birim: null }), await yaz(c.gm), await yaz(c.sa)], [403, 403, 403, 403, 403, 403]);
+    assert.deepEqual([await yaz(c.mudur, { neden: ' a ' }), await yaz(c.muhasebe, { yil: YIL + 1 })], [400, 422]);
+    assert.equal(await yaz(c.mudur), 200);
+    assert.equal(await yaz(c.muhasebe, { neden: 'ORN düzeltilmiş neden', onlem: 'ORN önlem' }), 200);
+    const n = (await egitim()).sapmaNotu!;
+    assert.deepEqual([n.neden, n.onlem, n.butce, n.gerceklesen, n.eskiTutar, n.kisi.id], ['ORN düzeltilmiş neden', 'ORN önlem', '600.00', asan.birikimli.gerceklesen, false, kisi.muhasebe]);
+    assert.equal(await yaz(c.muhasebe, { kalem: 'personel', neden: 'ORN gizli neden' }), 200);
+    assert.deepEqual([(await rapor(c.gm)).nedenBekleyen, (await rapor(c.gm)).notYazar], [[], false]);
+    assert.equal(JSON.stringify(await rapor(c.mudur)).includes('gizli'), false, 'personel notu müdüre gitmez');
+    await belge({ tutar: 1, kategori: 'diger_gider', birimNo: kendi, kalem: 'egitim', tarih: `${YIL}-04-09` });
+    assert.equal((await egitim()).sapmaNotu!.eskiTutar, true);
+    const mayis = tamam<ButceRaporuCevabi>(await istek(c.mudur, 'GET', `/finans/butce-raporu?yil=${YIL}&ay=5&birim=${kendi}`));
+    assert.deepEqual([mayis.satirlar.find((x) => x.kalem === 'egitim')!.sapmaNotu!.ay, mayis.nedenBekleyen.length], [4, 1], 'önceki ayın notu görünür, bu ay neden bekler');
+    for (const komut of ["UPDATE finans_butce_sapma_notu SET neden = 'ORN başka'", 'DELETE FROM finans_butce_sapma_notu', 'TRUNCATE finans_butce_sapma_notu']) await assert.rejects(s(komut), /ekleme|değiş/i, komut);
   });
 
   test('alım onayı kararın yılındaki onaylı bütçeyi okur: birimi eşli talepte yıl bütçesi, eşsiz birimde boş', async () => {

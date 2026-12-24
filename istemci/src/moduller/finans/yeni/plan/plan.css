@@ -104,13 +104,24 @@ details.tc-fc-yb-kalem:not([open]) { padding-bottom: 0; }
 
 /* Gerçekleşme raporu: seçimler yan yana, notlar tablonun altında; çıktıda seçim ve düğmeler yoktur (dönem kart başlığında yazar). */
 .tc-fc-rapor-secim { margin-bottom: 0; }
+@media (max-width: 767px) { .tc-fc-rapor-secim { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .tc-fc-rapor-secim > :nth-child(3) { grid-column: 1 / -1; } }
 .tc-fc-iki-satir { display: inline-flex; flex-direction: column; align-items: flex-end; }
 .tc-fc-iki-satir:not(.sol) > span { white-space: nowrap; }
 /* Kart görünümünde uzun başlık alt satıra iner; tutar bölünmez, kesilmez. */
 .tc-fc-rapor-tablo [data-kip="kart"] .tc-tablo td.tc-tablo-sag::before { flex: 0 1 auto; }
 .tc-fc-rapor-tablo [data-kip="kart"] .tc-tablo td.tc-tablo-sag > * { flex: none; }
 .tc-fc-iki-satir.sol { align-items: flex-start; }
+[data-kip="kart"] .tc-fc-iki-satir.sol { align-items: flex-end; }
 .tc-fc-iki-satir > span + span { color: var(--muted); font-size: var(--yazi-xs); }
 .tc-fc-eksi .tc-fc-iki-satir > span + span { color: inherit; }
 .tc-fc-rapor-notlar { margin: var(--b-3) 0 0; padding-inline-start: var(--b-4); color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
-@media print { .tc-fc-arac, .tc-fc-rapor-secim { display: none; } }
+.tc-fc-not-dugmesi { margin-top: var(--b-3); }
+.tc-fc-not-turu > h3 { margin: var(--b-3) 0 var(--b-2); font-size: var(--yazi-m); }
+@media print { .tc-fc-arac, .tc-fc-rapor-secim, .tc-fc-not-dugmesi { display: none; } }
+.tc-fc-nedenler { display: grid; margin: 0; padding: 0; list-style: none; }
+.tc-fc-nedenler > li { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--b-2) var(--b-4); padding: var(--b-3) 0; border-bottom: 1px solid var(--edge); }
+.tc-fc-nedenler > li:last-child { border-bottom: 0; }
+.tc-fc-nedenler > li > div { flex: 1 1 calc(var(--dokunma) * 5); min-width: 0; }
+.tc-fc-nedenler p { margin: var(--b-1) 0 0; overflow-wrap: anywhere; }
+.tc-fc-neden-birimler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-top: var(--b-3); }
+@media print { .tc-fc-nedenler button, .tc-fc-neden-birimler { display: none; } }

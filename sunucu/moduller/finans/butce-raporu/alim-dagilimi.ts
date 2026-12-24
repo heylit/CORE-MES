@@ -8,7 +8,7 @@ import { siparisliBelgeler, type SiparisliBelgeSatiri } from './sorgular.ts';
 // Finans satın almayı ithal edemez; faturanın sipariş satırlarına dağılımı ve faturalanmamış sipariş tutarı kablolamadan gelir.
 export interface AlimDagilimi {
   paylar: ReadonlyMap<number, SatinAlmaPayi & { kaynak: 'esleme' | 'kismi' | 'siparis' | 'dagitilamadi' }>;
-  baglananlar: readonly { birimNo: number | null; kalem: ButceGiderKalemi | null; firmaId: number | null; termin: string | null; teslimBitti: boolean; tl: number | null; durum: 'acik' | 'faturasi_baglanmamis'; faturasiEksik: boolean; yaklasik: boolean }[];
+  baglananlar: readonly { birimNo: number | null; kalem: ButceGiderKalemi | null; firmaId: number | null; siparisNo: string; termin: string | null; teslimBitti: boolean; tl: number | null; durum: 'acik' | 'faturasi_baglanmamis'; faturasiEksik: boolean; yaklasik: boolean }[];
   // Departmanı olmayan satın alma birimleri: alımları birimsiz görünür.
   eslenmemisBirim: number;
 }

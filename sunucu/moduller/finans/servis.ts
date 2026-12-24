@@ -46,7 +46,7 @@ import {
   caprazKurHatasi, defterFarki, duzenliFaturaEngeli, gecerliKdvOranlari, genelKdvOrani, hesapPasifHatasi, kdvDahildenNet, kdvOraniGecerliMi, mahsupTutarlari,
   genelGiderSaatBasi, maliyetYazimi, amortismanPlani, ayEkle, aylikAmortisman, birikmisAmortisman, beklenenOdemeKorumasi, gunEkle, yaklasanSiparisTahmini,
 } from './kurallar.ts';
-import { butceAlaniHatasi, butceAlaniOlurMu } from './kurallar.ts';
+import { birimiKoru, butceAlaniHatasi, butceAlaniOlurMu, butceninTamaminiGorurMu } from './kurallar.ts';
 import type { AmortismanGirdisi, ButceAlanlari, MaliyetTuru } from './kurallar.ts';
 import type { CekKomutu, DagitimIstegi, DefterSatiri } from './kurallar.ts';
 
@@ -420,10 +420,11 @@ async function kdvDenetle(db: Db, oran: string, tarih: string): Promise<void> {
 // 4947 madde 22: birim ve kalem tek kapıdan geçer (form, Logo listesi, düzenli ödeme). Alan hiç gelmezse eski değer durur; kategori
 // bütçe dışına çevrildiyse silinir. Kayıtta duran birim, departmanı sonradan kapatılsa da geçerlidir; yeni yazılan açık departmandır.
 async function butceAlanlari(
-  db: Db, b: { yon: 'gelir' | 'gider'; tur: string; kategori: string }, g: { butceBirimNo?: number | null | undefined; butceKalemi?: ButceGiderKalemi | null | undefined }, eski: ButceAlanlari | null,
+  db: Db, b: { yon: 'gelir' | 'gider'; tur: string; kategori: string }, g: { butceBirimNo?: number | null | undefined; butceKalemi?: ButceGiderKalemi | null | undefined }, eski: (ButceAlanlari & { kategori: string }) | null, tam: boolean,
 ): Promise<ButceAlanlari> {
   const korunan = eski !== null && butceAlaniOlurMu(b) ? eski : { butceBirimNo: null, butceKalemi: null };
-  const a = { butceBirimNo: g.butceBirimNo === undefined ? korunan.butceBirimNo : g.butceBirimNo, butceKalemi: g.butceKalemi === undefined ? korunan.butceKalemi : g.butceKalemi };
+  const birimNo = birimiKoru(tam, eski, g.butceBirimNo);
+  const a = { butceBirimNo: birimNo === undefined ? korunan.butceBirimNo : birimNo, butceKalemi: g.butceKalemi === undefined ? korunan.butceKalemi : g.butceKalemi };
   const hata = butceAlaniHatasi(b, a);
   if (hata) throw dogrulama(hata, a.butceBirimNo === null ? 'butceKalemi' : 'butceBirimNo');
   if (a.butceBirimNo !== null && a.butceBirimNo !== eski?.butceBirimNo && !(await butceBirimleri(db)).some((x) => x.no === a.butceBirimNo)) {
@@ -560,7 +561,7 @@ export function belgeEkle(db: Db, k: Kullanici, g: G<typeof belgeEkleGovdesi>, k
       : { siparisId: asil.siparisId, sevkiyatIsiId: asil.sevkiyatIsiId, sevkKalemiId: asil.sevkKalemiId };
     if (asil === null) await satisBagiDenetle(db, g);
     // Düzenli ödemenin birimi tanımdan gelir: departman sonradan kapatıldı diye ödeme durmaz.
-    const butce = await butceAlanlari(db, g, g, kapiAtla ? { butceBirimNo: g.butceBirimNo ?? null, butceKalemi: g.butceKalemi ?? null } : null);
+    const butce = await butceAlanlari(db, g, g, kapiAtla ? { kategori: g.kategori, butceBirimNo: g.butceBirimNo ?? null, butceKalemi: g.butceKalemi ?? null } : null, true);
     const kur = g.kur ?? (asil !== null ? asil.kur : await kayitKuru(db, g.paraBirimi, null, g.belgeTarihi));
     // Düzenli ödeme ("Ödendi") form açmaz, sorulacak yer yoktur; ayda bir kuralı ikinci kaydı zaten durdurur.
     if (!kapiAtla) uyariKapisi(g, await belgeUyarilari(db, g));
@@ -599,7 +600,7 @@ export function belgeDuzelt(db: Db, k: Kullanici, id: number, g: G<typeof belgeD
     if (eski.belgeTarihi !== g.belgeTarihi) ileriTarihDenetle(g.belgeTarihi, 'belge', 'belgeTarihi');
     await belgeNoDenetle(db, g.firmaId, eski.yon, g.belgeNo, id);
     kategoriDenetle(eski.yon, eski.tur, g.kategori);
-    const butce = await butceAlanlari(db, { yon: eski.yon, tur: eski.tur, kategori: g.kategori }, g, eski);
+    const butce = await butceAlanlari(db, { yon: eski.yon, tur: eski.tur, kategori: g.kategori }, g, eski, butceninTamaminiGorurMu(k.islemler));
     if (eski.satinAlmaSiparisi && eski.firmaId !== g.firmaId) throw gecersiz('Siparişe bağlı faturanın firması değişmez; önce bağı satın almadan kaldırın.');
     if ((eski.siparisId !== null || eski.tur === 'iade') && eski.firmaId !== g.firmaId) throw gecersiz('Siparişe bağlı faturanın ve iade faturasının firması değişmez.');
     if (eski.tur === 'iade' && eski.paraBirimi !== g.paraBirimi) throw gecersiz('İade faturasının para birimi asıl faturanınkidir.');
@@ -1029,15 +1030,15 @@ export function kdvOraniKapat(db: Db, _k: Kullanici, g: G<typeof kdvOraniKapatGo
 }
 export function duzenliEkle(db: Db, k: Kullanici, g: G<typeof duzenliOdemeGovdesi>) {
   return korumali(async () => {
-    const butce = await butceAlanlari(db, { yon: 'gider', tur: 'fatura', kategori: g.kategori }, g, null);
+    const butce = await butceAlanlari(db, { yon: 'gider', tur: 'fatura', kategori: g.kategori }, g, null, true);
     return sorgular.duzenliGetir(db, await sorgular.duzenliEkle(db, { ...g, ...butce }, k.id));
   });
 }
-export function duzenliGuncelle(db: Db, _k: Kullanici, id: number, g: G<typeof duzenliOdemeGovdesi> & { surum: number }, ek: DefterEki) {
+export function duzenliGuncelle(db: Db, k: Kullanici, id: number, g: G<typeof duzenliOdemeGovdesi> & { surum: number }, ek: DefterEki) {
   return korumali(async () => {
-    const eski = await sorgular.duzenliGetir<ButceAlanlari>(db, id, true);
+    const eski = await sorgular.duzenliGetir<ButceAlanlari & { kategori: string }>(db, id, true);
     if (!eski) throw bulunamadi('Düzenli ödeme bulunamadı.');
-    const butce = await butceAlanlari(db, { yon: 'gider', tur: 'fatura', kategori: g.kategori }, g, eski);
+    const butce = await butceAlanlari(db, { yon: 'gider', tur: 'fatura', kategori: g.kategori }, g, eski, butceninTamaminiGorurMu(k.islemler));
     await kosulluYaz(() => sorgular.duzenliGuncelle(db, id, g.surum, { ...g, ...butce }));
     const yeni = await sorgular.duzenliGetir<object>(db, id);
     farkYaz(ek, [`duzenli:${id}`, eski, yeni ?? {}]);

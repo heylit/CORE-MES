@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { ChartConfiguration } from 'chart.js';
+import type { ButceRaporuKapsami } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, Kart, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
-import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import type { Komut } from '../akislar.ts';
 import { sayiMetni, tarih, tl } from '../bicim.ts';
 import { fmtK, pct, ymLabel, ymLong, type FinansMotoru } from '../motor.ts';
@@ -94,22 +96,25 @@ function AylikButce({ finans, yetki }: EkranOzellikleri) {
   );
 }
 
-// Yıl bütçesini yalnız giren (muhasebe ve finans) ve onaylayan (Genel Müdür) görür; öteki rolde ekran bugünkü gibidir.
+// Yıl bütçesini yalnız giren (muhasebe ve finans) ve onaylayan (Genel Müdür) görür. Birim müdürü yalnız kendi biriminin gerçekleşmesini
+// açar; kapsamı sunucu verir, birimi olmayanda ekran bugünkü gibidir.
 export function Butce(ozellikler: EkranOzellikleri) {
   const { finans, yetki } = ozellikler;
   const [arama, aramaYaz] = useSearchParams();
   const yilGorur = yetki.butceYaz || yetki.butceOnayla;
   const istenen = arama.get('gorunum');
-  const gorunum = yilGorur && (istenen === 'yil' || istenen === 'gerceklesme') ? istenen : 'aylik';
+  const kapsam = useQuery({ queryKey: ['finans', 'butce-raporu', 'kapsam'], enabled: !yilGorur && yetki.oku, queryFn: () => api.get<ButceRaporuKapsami>('/finans/butce-raporu/kapsam') });
+  const birimler = kapsam.data?.birimler ?? [], raporGorur = yilGorur || birimler.length > 0;
+  const gorunum = (istenen === 'yil' && yilGorur) || (istenen === 'gerceklesme' && raporGorur) ? istenen : 'aylik';
   const bugun = finans?.motor.bugun ?? tesisGunu(Date.now());
   const serit = (pasif: boolean) => (
-    <SecimSeridi etiket="Bütçe görünümü" secenekler={[['aylik', 'Aylık bütçe'], ['yil', 'Yıl bütçesi'], ['gerceklesme', 'Gerçekleşme']] as const} secili={gorunum} sec={(g) => aramaYaz(g === 'aylik' ? {} : { gorunum: g }, { replace: true })} pasif={pasif} />
+    <SecimSeridi etiket="Bütçe görünümü" secenekler={[['aylik', 'Aylık bütçe'], ...(yilGorur ? [['yil', 'Yıl bütçesi'] as const] : []), ['gerceklesme', 'Gerçekleşme']] as const} secili={gorunum} sec={(g) => aramaYaz(g === 'aylik' ? {} : { gorunum: g }, { replace: true })} pasif={pasif} />
   );
   return (
     <div className="tc-fy-bolum tc-fc">
       {gorunum === 'yil' && <YilButcesi yetki={yetki} bugun={bugun} gorunumSeridi={serit} />}
-      {gorunum === 'gerceklesme' && <Gerceklesme bugun={bugun} gorunumSeridi={serit(false)} />}
-      {gorunum === 'aylik' && <>{yilGorur && serit(false)}<AylikButce {...ozellikler} /></>}
+      {gorunum === 'gerceklesme' && <Gerceklesme bugun={bugun} birimleri={yilGorur ? null : birimler} gorunumSeridi={serit(false)} />}
+      {gorunum === 'aylik' && (istenen === 'gerceklesme' && kapsam.isPending && kapsam.fetchStatus !== 'idle' ? <DurumKutusu durum="yukleniyor" /> : <>{raporGorur && serit(false)}<AylikButce {...ozellikler} /></>)}
     </div>
   );
 }

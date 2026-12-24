@@ -26,6 +26,13 @@ export const baglananYili = (x: { termin: string | null; teslimBitti: boolean },
 // 'hepsi' yalnız bütün birimleri görebilene verilir. Personel görülmüyorsa satır hesaptan önce çıkar: toplam, oran ve tahminden
 // farkla bulunabilecek bir iz kalmaz.
 export interface Kapsam { birim: 'hepsi' | number | null; personel: boolean }
+// Müdür yalnız yöneticisi olduğu birimi, personel hariç görür. Boş dönerse istenen birim ona kapalıdır.
+export interface RaporGoreni { tam: boolean; birimler: readonly number[] }
+export function raporKapsami(goren: RaporGoreni, istenen: Kapsam['birim'] | undefined): Kapsam | null {
+  if (goren.tam) return { birim: istenen === undefined ? 'hepsi' : istenen, personel: true };
+  const birim = istenen === undefined ? goren.birimler[0] : istenen;
+  return typeof birim === 'number' && goren.birimler.includes(birim) ? { birim, personel: false } : null;
+}
 const kapsamda = (k: Kapsam) => (x: { birimNo: number | null; kalem: string | null }): boolean =>
   (k.birim === 'hepsi' || x.birimNo === k.birim) && (k.personel || x.kalem !== 'personel');
 
@@ -86,3 +93,13 @@ export function gerceklesmeRaporu(g: RaporGirdisi): Rapor {
   if (g.kapsam.birim === 'hepsi') satirlar.unshift(satir(g, 'gelir', butce.filter((b) => b.kalem === 'gelir'), g.gelirler, 0));
   return { satirlar, giderToplami };
 }
+
+// Sapmanın nedeni: aynı kapsam ve kalemde seçilen aya kadar yazılmış son not. Önceki ayın notu gösterilir ama bu ayın nedeni sayılmaz.
+export interface SapmaNotuKaydi { ay: number; birim: Kapsam['birim']; kalem: YilButcesiKalemi; butceKurus: number; gerceklesenKurus: number }
+export function satirinNotu<T extends SapmaNotuKaydi>(yenidenEskiye: readonly T[], birim: Kapsam['birim'], ay: number, s: RaporSatiri): (T & { eskiTutar: boolean }) | null {
+  const uyan = yenidenEskiye.filter((n) => n.kalem === s.kalem && n.birim === birim && n.ay <= ay);
+  const son = uyan.reduce<T | null>((e, n) => (e === null || n.ay > e.ay ? n : e), null);
+  return son && { ...son, eskiTutar: son.ay === ay && (son.butceKurus !== s.birikimli.butce || son.gerceklesenKurus !== s.birikimli.gerceklesen) };
+}
+export const nedenBekleyenler = (satirlar: readonly RaporSatiri[], notlar: readonly SapmaNotuKaydi[], birim: Kapsam['birim'], ay: number): { birim: Kapsam['birim']; kalem: YilButcesiKalemi }[] =>
+  satirlar.flatMap((s) => (s.kalem !== null && s.birikimli.sinirAsildi && satirinNotu(notlar, birim, ay, s)?.ay !== ay ? [{ birim, kalem: s.kalem }] : []));

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { ButceRaporuCevabi } from '#paylasilan/sozlesme/yil-butcesi.ts';
+import type { ButceRaporuCevabi, SapmaNotu } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { csvIndir } from '../../../../ortak/veri/csv.ts';
 import { json } from '../test-ortak.tsx';
 import type { FinansYetkisi } from '../veri.ts';
-import { raporAyi, raporCsv, raporIlkSecimi, raporNotlari, satirDurumu, type RaporSatiri } from './gerceklesme.ts';
+import { bekleyenBirimler, nedenSatirlari, notYazani, raporAyi, raporCsv, raporIlkSecimi, raporNotlari, satirDurumu, type RaporSatiri } from './gerceklesme.ts';
 import { Butce } from './index.tsx';
 import { ekranAc, OKUR, tuvalsiz } from './test-yardim.tsx';
 
@@ -15,16 +15,19 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.moc
 const ONAYLAYAN: FinansYetkisi = { ...OKUR, butceOnayla: true };
 const satir = (kalem: RaporSatiri['kalem'], y: Partial<RaporSatiri> = {}): RaporSatiri => ({
   kalem, ay: { butce: '1000.00', gerceklesen: '400.00', sapma: '-600.00' }, birikimli: { butce: '3000.00', gerceklesen: '3400.00', sapma: '400.00', oran: 13.33, sinirAsildi: true },
-  baglanan: '600.00', yillikButce: '12000.00', tahmin: '11500.00', butcesizAy: 0, ...y,
+  baglanan: '600.00', yillikButce: '12000.00', tahmin: '11500.00', butcesizAy: 0, sapmaNotu: null, ...y,
+});
+const not = (y: Partial<SapmaNotu> = {}): SapmaNotu => ({
+  ay: 3, neden: 'ORN neden', onlem: null, butce: '3000.00', gerceklesen: '3400.00', kisi: { id: 2, ad: 'Deneme Kişi' }, zaman: '2027-04-02T08:00:00.000Z', eskiTutar: false, ...y,
 });
 const BOS = { butce: null, gerceklesen: '0.00', sapma: null, oran: null, sinirAsildi: false };
 const NOTLAR: NonNullable<ButceRaporuCevabi['notlar']> = {
   siparistenDagitilan: 0, siparisiBagsiz: { adet: 0, tutar: '0.00' }, faturasiBaglanmamis: { adet: 0, tutar: '0.00' }, faturasiEksik: { adet: 0, tutar: '0.00' }, sonrakiYil: { adet: 0, tutar: '0.00' }, hesaplanamayan: 0, yaklasik: 0, eslenmemisBirim: 0,
 };
 const rapor = (y: Partial<ButceRaporuCevabi> = {}): ButceRaporuCevabi => ({
-  yil: 2027, ay: 1, birim: 'hepsi', personelHaric: false, birimler: [{ no: 4, ad: 'Deneme Birim' }], kaynak: { surumNo: 1, onay: '2026-12-01T21:30:00.000Z' },
+  yil: 2027, ay: 1, birim: 'hepsi', personelHaric: false, notYazar: false, nedenBekleyen: [], birimler: [{ no: 4, ad: 'Deneme Birim' }], kaynak: { surumNo: 1, onay: '2026-12-01T21:30:00.000Z' },
   satirlar: [satir('gelir', { birikimli: { ...BOS, butce: '9000.00', gerceklesen: '9000.00', sapma: '0.00', oran: 0 } }), satir('uretim_maliyeti'), satir('egitim', { ay: { butce: null, gerceklesen: '0.00', sapma: null }, birikimli: BOS, baglanan: '0.00', yillikButce: null, butcesizAy: 12 })],
-  giderToplami: satir(null), notlar: NOTLAR, ...y,
+  giderToplami: satir(null), notlar: NOTLAR, notKayitlari: [], ...y,
 });
 function sunucu(cevap: (p: URLSearchParams) => ButceRaporuCevabi) {
   const istekler: string[] = [];
@@ -34,10 +37,62 @@ function sunucu(cevap: (p: URLSearchParams) => ButceRaporuCevabi) {
 const ac = (yetki = ONAYLAYAN) => { ekranAc(Butce, yetki); fireEvent.click(screen.getByRole('button', { name: 'Gerçekleşme' })); };
 
 describe('4947 madde 22: gerçekleşme raporu', () => {
-  it('yalnız bütçeyi giren ve onaylayan görünümü açar', () => {
-    sunucu(() => rapor());
+  it('birimi olmayan okur görünümü açamaz; birim müdüründe yalnız kendi birimi açılır, birim seçimi ve yıl bütçesi yoktur', async () => {
+    const mudur = (birimler: { no: number; ad: string }[]) => {
+      const istekler: string[] = [];
+      vi.stubGlobal('fetch', vi.fn(async (adres: string) => { istekler.push(adres); return json(200, adres.endsWith('/kapsam') ? { tam: false, birimler } : rapor({ birim: 4, personelHaric: true })); }));
+      return istekler;
+    };
+    const bos = mudur([]);
     ekranAc(Butce, OKUR);
+    await waitFor(() => expect(bos).toHaveLength(1));
     expect(screen.queryByRole('button', { name: 'Gerçekleşme' })).toBeNull();
+    cleanup();
+    const istekler = mudur([{ no: 4, ad: 'Deneme Birim' }]);
+    ekranAc(Butce, OKUR);
+    fireEvent.click(await screen.findByRole('button', { name: 'Gerçekleşme' }));
+    await screen.findByText('Oca 2027, Deneme Birim');
+    expect(istekler.at(-1)).toBe('/api/finans/butce-raporu?yil=2027&ay=1&birim=4');
+    expect(screen.getAllByText(/personel hariç/).map((x) => x.textContent)).toEqual(['Gider ve yatırım, Oca 2027, personel hariç', 'Yıl sonu tahmini, personel hariç', '2027 bütçesi, onay 2 Ara 2026; personel hariç']);
+    expect([screen.queryByLabelText('Birim'), screen.queryByRole('button', { name: 'Yıl bütçesi' })]).toEqual([null, null]);
+  });
+
+  it('sınırı aşan kalemin nedeni yazılır: seçilen dönem ve birimle bir kez gider, rapor yenilenir; yazamayan yalnız okur', async () => {
+    const yazilan: unknown[] = [];
+    let r = rapor({ notYazar: true, nedenBekleyen: [{ birim: 'hepsi', kalem: 'uretim_maliyeti' }, { birim: 4, kalem: 'egitim' }, { birim: 4, kalem: 'personel' }, { birim: null, kalem: 'yatirim' }] });
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
+      if (istek?.method !== 'POST') return json(200, r);
+      yazilan.push([adres, JSON.parse(String(istek.body))]);
+      r = rapor({ notYazar: true, satirlar: r.satirlar.map((s) => (s.kalem === 'uretim_maliyeti' ? { ...s, sapmaNotu: not({ ay: 1, neden: 'ORN zam', onlem: 'ORN yeni teklif', eskiTutar: true }) } : s)) });
+      return json(200, { id: 1 });
+    }));
+    ac();
+    await screen.findByText('1 kalem neden bekliyor');
+    expect(screen.getByRole('button', { name: 'Deneme Birim: Eğitim, Personel' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Şirket geneli: Yatırım' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Neden yaz' }));
+    const pencere = within(screen.getByRole('dialog'));
+    const kaydet = pencere.getByRole<HTMLButtonElement>('button', { name: 'Kaydet' });
+    fireEvent.change(pencere.getByLabelText(/^Neden/), { target: { value: ' a ' } });
+    expect(kaydet.disabled).toBe(true);
+    fireEvent.change(pencere.getByLabelText(/^Neden/), { target: { value: ' ORN zam ' } });
+    fireEvent.change(pencere.getByLabelText(/^Önlem/), { target: { value: 'x' } });
+    expect(kaydet.disabled).toBe(true);
+    fireEvent.change(pencere.getByLabelText(/^Önlem/), { target: { value: 'ORN yeni teklif' } });
+    fireEvent.submit(kaydet.form!);
+    await screen.findByText('Deneme Kişi, 2 Nis 2027; eski tutara göre: gerçekleşen ₺3.400, bütçe ₺3.000');
+    expect(yazilan).toEqual([['/api/finans/butce-raporu/sapma-notu', { yil: 2027, ay: 1, birim: 'hepsi', kalem: 'uretim_maliyeti', neden: 'ORN zam', onlem: 'ORN yeni teklif' }]]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Önlem: ORN yeni teklif')).toBeTruthy();
+    expect(screen.getByText('Oca 2027 için bekleyen yok')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Nedeni değiştir' }));
+    expect(within(screen.getByRole('dialog')).getByLabelText<HTMLTextAreaElement>(/^Neden/).value).toBe('ORN zam');
+
+    cleanup();
+    sunucu(() => rapor({ nedenBekleyen: [{ birim: 'hepsi', kalem: 'uretim_maliyeti' }] }));
+    ac();
+    expect(await screen.findByText('Neden yazılmadı.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Neden yaz' })).toBeNull();
   });
 
   it('tablo sunucunun sayılarını yazar; bütçesi girilmemiş kalem sıfır değil çizgidir, sınırı aşan işaretlenir', async () => {
@@ -69,6 +124,22 @@ describe('4947 madde 22: gerçekleşme raporu', () => {
     expect(istekler).toHaveLength(4);
   });
 
+  it('notlardaki fatura ve siparişler numarasıyla açılır; kaydı gelmeyen rolde düğme yoktur', async () => {
+    const kayit = { not: 'siparisiBagsiz' as const, no: 'ORN-F1', firma: 'Deneme Tedarikçi', tarih: '2027-01-05', tutar: '184250.00' };
+    sunucu((s) => rapor({ notKayitlari: s.get('birim') === '4' ? [] : [kayit, { ...kayit, not: 'hesaplanamayan', no: 'ORN-S1', firma: null, tarih: null, tutar: null }] }));
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notlardaki fatura ve siparişler' }));
+    const pencere = within(screen.getByRole('dialog'));
+    const satirlari = (ad: string) => within(pencere.getByRole('table', { name: ad })).getAllByRole('row').slice(1).map((x) => within(x).getAllByRole('cell').map((h) => h.textContent));
+    const basliklar = (ad: string) => within(pencere.getByRole('table', { name: ad })).getAllByRole('columnheader').map((h) => h.textContent);
+    expect([basliklar('Siparişe bağlanmamış fatura'), basliklar('Kuru olmayan sipariş')]).toEqual([['Fatura no', 'Firma', 'Fatura tarihi', 'Tutar'], ['Sipariş no', 'Firma', 'Termin', 'Tutar']]);
+    expect(satirlari('Siparişe bağlanmamış fatura')).toEqual([['ORN-F1', 'Deneme Tedarikçi', '5 Oca 2027', '₺184.250']]);
+    expect(satirlari('Kuru olmayan sipariş')).toEqual([['ORN-S1', '—', '—', '—']]);
+    fireEvent.click(pencere.getAllByRole('button', { name: 'Kapat' }).at(-1)!);
+    fireEvent.change(screen.getByLabelText('Birim'), { target: { value: '4' } });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Notlardaki fatura ve siparişler' })).toBeNull());
+  });
+
   it('onaylı yıl bütçesi yoksa rapor çizilmez, nedeni yazar', async () => {
     sunucu(() => rapor({ kaynak: null, satirlar: [], giderToplami: null, notlar: null }));
     ac();
@@ -88,10 +159,20 @@ describe('gerçekleşme raporunun hesapları', () => {
     expect(n.at(-1)).toMatch(/Eğitim/);
   });
 
+  it('neden bekleyen: seçilen birimin satırları ile öteki birimler ayrıdır; önceki ayın notu görünür ama beklemeyi bitirmez', () => {
+    const r = rapor({ ay: 3, birim: 'hepsi', satirlar: [satir('uretim_maliyeti', { sapmaNotu: not({ ay: 2 }) }), satir('egitim', { birikimli: { ...BOS }, sapmaNotu: not() }), satir('yatirim', { birikimli: { ...BOS } }), satir(null)], nedenBekleyen: [{ birim: 'hepsi', kalem: 'uretim_maliyeti' }, { birim: 4, kalem: 'egitim' }] });
+    expect(nedenSatirlari(r).map((x) => [x.kalem, x.bekliyor])).toEqual([['uretim_maliyeti', true], ['egitim', false]]);
+    expect(bekleyenBirimler(r)).toEqual([{ birim: 4, kalemler: ['egitim'] }]);
+    expect(bekleyenBirimler({ ...r, birim: 4 })).toEqual([]);
+    expect(notYazani(not({ ay: 2 }), 3)).toBe('Deneme Kişi, 2 Nis 2027; Şub ayı için yazıldı');
+  });
+
   it('CSV toplamı da taşır, boş tutar boş hücredir; durum gelirde hedefi söyler', () => {
     const c = raporCsv(rapor());
-    expect(c.satirlar[1]).toEqual(['Üretim maliyeti (malzeme, fason, takım)', 1000, 400, -600, 3000, 3400, 400, 13.33, 600, 12000, 11500, 'Bütçe aşıldı']);
-    expect(c.satirlar[2]).toEqual(['Eğitim', null, 0, null, null, 0, null, null, 0, null, 11500, '']);
+    expect(c.satirlar[1]).toEqual(['Üretim maliyeti (malzeme, fason, takım)', 1000, 400, -600, 3000, 3400, 400, 13.33, 600, 12000, 11500, 'Bütçe aşıldı', '', '']);
+    expect(c.satirlar[2]).toEqual(['Eğitim', null, 0, null, null, 0, null, null, 0, null, 11500, '', '', '']);
+    const notlu = (y: Partial<SapmaNotu> = {}) => raporCsv(rapor({ ay: 3, satirlar: [satir('egitim', { sapmaNotu: not({ onlem: 'ORN önlem', ...y }) })] })).satirlar[0]!.slice(-2);
+    expect([notlu(), notlu({ ay: 2 })]).toEqual([['ORN neden', 'ORN önlem'], ['Şub: ORN neden', 'ORN önlem']]);
     expect(c.satirlar.at(-1)![0]).toBe('Gider ve yatırım toplamı');
     expect(c.satirlar.every((s) => s.length === c.basliklar.length)).toBe(true);
     const durum = (kalem: RaporSatiri['kalem'], gerceklesen: string, sapma: string, oran: number) => satirDurumu(satir(kalem, { birikimli: { butce: '1000.00', gerceklesen, sapma, oran, sinirAsildi: false } }))?.ad;
