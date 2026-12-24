@@ -20,9 +20,10 @@ export const butceEngeli = (r: Pick<PurchaseRequest, "id" | "siparisOnerisi">): 
 
 const tl = (x: string): string => money(Number(x), "TRY", 2);
 export const satirAdi = (s: ButceSatiri): string => `${s.birim}, ${s.kalem} (${String(s.yil)})`;
-export function satirMetni(s: ButceSatiri): string {
-  const alim = s.buAlim === null ? "bu alım hesaplanamadı (kur yok)" : `bu alım ${tl(s.buAlim)}`;
-  const butce = s.butce === null || s.kalan === null ? "Bütçe girilmemiş" : `Bütçe ${tl(s.butce)}, kalan ${tl(s.kalan)}`;
+/** Para yazımı ekranınkine uyar: onay ayrıntısı "₺", onay penceresi "TL". */
+export function satirMetni(s: ButceSatiri, para: (x: string) => string = tl): string {
+  const alim = s.buAlim === null ? "bu alım hesaplanamadı (kur yok)" : `bu alım ${para(s.buAlim)}`;
+  const butce = s.butce === null || s.kalan === null ? "Bütçe girilmemiş" : `Bütçe ${para(s.butce)}, kalan ${para(s.kalan)}`;
   return `${butce}, ${alim}`;
 }
 export function satirNotlari(s: ButceSatiri): string[] {
