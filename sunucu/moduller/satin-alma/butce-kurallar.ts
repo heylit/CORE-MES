@@ -108,12 +108,19 @@ export function artisSatirlari(once: readonly AlimPayiSatiri[], sonra: readonly 
 // Kullanım artışı da içerir (yazdıktan sonra okunur). Kalemi eşlenmemiş alım birimin bütün alım bütçesiyle kıyaslanır: eşlemesi
 // kaldırılan kategori sınırı dolanmasın. Bütçesi olan birimin boş kalemi sıfır bütçedir, aynı nedenle. Birimi yazılmamış alım şirket
 // geneli bütçesiyle kıyaslanır; o da boşsa onay ister, çünkü birimi boş bırakmak sınırı dolanırdı.
+// Kalemi seçilmemiş kullanım önce birimin öteki kalemlerindeki boş yere sayılır, sığmayanı bu kalemin kalanından düşer: bütün kalemleri
+// birden kapatmaz ama birimin toplamı da aşılamaz.
 export function butceSiniri(artislar: readonly (ButcePayi & { birimYazili: boolean })[], hucreler: readonly ButcePayi[], kullanim: readonly ButcePayi[]): ButceSinirSatiri[] {
   return artislar.map(({ birimYazili, kurus, ...h }) => {
-    const birimde = (x: ButcePayi): boolean => x.yil === h.yil && x.birimNo === h.birimNo, kalemde = (x: ButcePayi): boolean => birimde(x) && (h.kalem === null || x.kalem === h.kalem);
-    const kullanilan = kullanim.filter(kalemde), kursuz = kullanilan.filter((x) => x.kurus === null).length;
-    const butcesiVar = hucreler.some(birimde), butce = butcesiVar ? kurusTopla(hucreler.filter(kalemde)) : null;
-    const kalan = butce === null ? null : butce - (kurusTopla(kullanilan) - (kurus ?? 0));
+    const birimde = (x: ButcePayi): boolean => x.yil === h.yil && x.birimNo === h.birimNo;
+    const butceler = hucreler.filter(birimde), kullanilanlar = kullanim.filter(birimde);
+    const kalemin = (l: readonly ButcePayi[], kalem: AlimKalemi | null): number => kurusTopla(l.filter((x) => x.kalem === kalem));
+    const kursuz = kullanilanlar.filter((x) => x.kurus === null && (h.kalem === null || x.kalem === h.kalem || x.kalem === null)).length;
+    const otekiKalemler = new Set(butceler.flatMap((x) => (x.kalem === null || x.kalem === h.kalem ? [] : [x.kalem])));
+    const otekilerdeBos = [...otekiKalemler].reduce((t, k) => t + Math.max(0, kalemin(butceler, k) - kalemin(kullanilanlar, k)), 0);
+    const kullanilan = h.kalem === null ? kurusTopla(kullanilanlar) : kalemin(kullanilanlar, h.kalem) + Math.max(0, kalemin(kullanilanlar, null) - otekilerdeBos);
+    const butce = butceler.length === 0 ? null : h.kalem === null ? kurusTopla(butceler) : kalemin(butceler, h.kalem);
+    const kalan = butce === null ? null : butce - (kullanilan - (kurus ?? 0));
     const durum = butce === null && birimYazili ? 'butcesiz' : kurus === null ? 'hesaplanamadi' : kalan === null || kurus > kalan ? 'asiyor' : 'sigiyor';
     return { ...h, birimYazili, durum, butce, kalan, artis: kurus, kursuz };
   });
