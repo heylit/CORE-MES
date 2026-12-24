@@ -16,6 +16,7 @@ import { GirdilerPaneli, KatilimIsareti, NotPenceresi, TutanakKarti } from './Tu
 import { AKSIYON_TONU, DURUM_TONU, gunMetni, konuYolu, zamanMetni } from './gosterim.ts';
 import { CizimEklePenceresi, ToplantiCizimleri, useToplantiCizimleri } from './Cizimler.tsx';
 import { RfqMaddesi } from './RfqMaddesi.tsx';
+import { GecmisTarihUyarisi } from './GecmisTarihUyarisi.tsx';
 import { ToplantiFormu } from './ToplantiFormu.tsx';
 import './toplantilar.css';
 
@@ -82,6 +83,7 @@ function AksiyonPenceresi({ t, sira, ilkMetin = '', kapat }: { t: Toplanti; sira
       <Girdi etiket="Aksiyon" required maxLength={200} value={metin} onChange={(e) => metinYaz(e.target.value)} />
       <KisiSecici etiket="Sorumlu" deger={sorumlu} sec={(k) => sorumluYaz(k === null ? null : { id: k.id, kod: k.kod, ad: k.ad })} yerTutucu="Kişi ara" />
       <Girdi etiket="Son tarih" type="date" required value={sonTarih} onChange={(e) => sonTarihYaz(e.target.value)} />
+      <GecmisTarihUyarisi tarih={sonTarih} />
       {komut.hata !== null && <p className="tc-top-hata" role="alert">{komut.hata}</p>}
     </Pencere>
   );
@@ -109,6 +111,11 @@ function AksiyonSatiri({ t, a }: { t: Toplanti; a: ToplantiAksiyonu }) {
           )}
           <Dugme simge="check" disabled={komut.yukleniyor} onClick={() => durumYaz('bitti')}>Bitti</Dugme>
           <Dugme simge="x" disabled={komut.yukleniyor} onClick={() => durumYaz('iptal')}>İptal</Dugme>
+        </div>
+      )}
+      {yaz && a.durum !== 'acik' && (a.gorev === null || a.gorev.toplantidanAcilir) && (
+        <div className="tc-top-grup">
+          <Dugme simge="rotate" yukleniyor={komut.yukleniyor} onClick={() => durumYaz('acik')}>Yeniden aç</Dugme>
         </div>
       )}
       {komut.hata !== null && <p className="tc-top-hata" role="alert">{komut.hata}</p>}
@@ -182,7 +189,7 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
                 <dl className="tc-top-bilgi">
                   <dt>Kayıt</dt>
                   <dd><Link to={konuYolu(t.konu.tur, t.konu.id)} className="mono tc-top-konu-bag">{t.konu.no ?? t.konu.ad}</Link>{t.konu.ad !== null && t.konu.no !== null ? ` · ${t.konu.ad}` : ''}</dd>
-                  {t.konu.durum !== null && (<><dt>Durum</dt><dd>{t.konu.durum}</dd></>)}
+                  {t.konu.durum !== null && (<><dt>Durum</dt><dd><Rozet ton="bilgi">{t.konu.durum}</Rozet></dd></>)}
                   {t.konu.tarih !== null && (<><dt>Teslim</dt><dd className="mono">{gunMetni(t.konu.tarih)}</dd></>)}
                 </dl>
               )}
@@ -206,7 +213,7 @@ export function ToplantiGorunumu({ t, eposta }: { t: Toplanti; eposta: boolean }
           </Kart>
           </div>
           <div className="tc-top-a-katilim">
-          <Kart baslik={`Katılımcılar (${String(t.katilimcilar.length)})`} simge="users">
+          <Kart baslik={`Katılımcılar (${String(1 + t.katilimcilar.filter((k) => k.kisiId !== t.duzenleyen.id).length)})`} simge="users">
             <ul className="tc-top-satirlar">
               <li><span className="tc-top-ad">{t.duzenleyen.ad}</span><Rozet ton="bilgi">Düzenleyen</Rozet></li>
               {t.katilimcilar.filter((k) => k.kisiId !== t.duzenleyen.id).map((k) => (

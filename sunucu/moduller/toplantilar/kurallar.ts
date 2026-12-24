@@ -27,9 +27,14 @@ export function goreveCevirmeReddi(a: { aksiyonDurumu: AksiyonDurumu; gorevVar: 
 }
 
 // TOP-28 (4973): görevi olan aksiyon görevle birlikte kapanır; görevi bitmiş aksiyon toplantıdan geri açılmaz, görev açılınca açılır.
+// Projesiz görev başka yerde açılamaz: onda aksiyon yeniden açılınca görev de açılır.
 export const GOREVI_BITTI = 'Bu aksiyonun görevi bitti; aksiyon yalnız görevi yeniden açılınca açılır.';
-export const aksiyonDurumuReddi = (yeni: AksiyonDurumu, gorevDurumu: string | null): string | null =>
-  (yeni !== 'bitti' && gorevDurumu === 'bitti' ? GOREVI_BITTI : null);
+export const GOREVI_BITTI_PROJESIZ = 'Bu aksiyonun görevi bitti; iptal etmek için önce aksiyonu yeniden açın.';
+export function aksiyonDurumuReddi(yeni: AksiyonDurumu, gorev: { durum: string; toplantidanAcilir: boolean } | null): string | null {
+  if (yeni === 'bitti' || gorev?.durum !== 'bitti') return null;
+  if (!gorev.toplantidanAcilir) return GOREVI_BITTI;
+  return yeni === 'acik' ? null : GOREVI_BITTI_PROJESIZ;
+}
 
 // TOP-6 (3448-2 a): düzenleyen ve katılımcı kendi toplantısını görür; `toplantilar.oku` bütünü görür.
 export const goruntulerMi = (k: { id: number; islemler: readonly string[] }, duzenleyenId: number, katilimci: boolean): boolean =>
@@ -340,6 +345,8 @@ export const rfqYokBlok = (kod: RfqBlogu): GirdiBloguVerisi => tekMesaj(kod, 'RF
 // Kapanış görüntüsünde RFQ bloğunun yerine konan işaret; okurken canlı okumayla değişir.
 export const rfqGoruntuIsareti = (kod: RfqBlogu): GirdiBloguVerisi => ({ kod, durum: 'tamam', ozet: null, ton: 'notr', satirlar: [] });
 // RFQ durumunun ekran adı (siparisler istemcisindeki RFQ_DURUMU ile aynı yazım).
+export const PROJE_DURUM_ADI: Readonly<Record<string, string>> = { aktif: 'Aktif', tamamlandi: 'Tamamlandı', iptal: 'İptal' };
+export const EMIR_DURUM_ADI: Readonly<Record<string, string>> = { taslak: 'Taslak', planli: 'Planlı', basladi: 'Başladı', bitti: 'Bitti', iptal: 'İptal' };
 export const RFQ_DURUM_ADI: Readonly<Record<string, string>> = {
   taslak: 'Taslak', degerlendirmede: 'Değerlendirmede', 'karar-bekliyor': 'Karar bekliyor', go: 'GO', 'teklife-dondu': 'Teklife döndü',
   'no-go': 'NO-GO', beklemede: 'Beklemede', iptal: 'İptal',

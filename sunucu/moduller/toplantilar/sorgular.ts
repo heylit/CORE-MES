@@ -53,7 +53,7 @@ export interface ToplantiListeSatiri extends ToplantiSatiri { katilimciSayisi: n
 export function toplantiListesi(db: Db, s: { kisiId: number | null; gecmis: boolean }): Promise<ToplantiListeSatiri[]> {
   return db.sorgu<ToplantiListeSatiri>(
     `SELECT ${TOPLANTI_SUTUNLARI},
-            (SELECT count(*)::int FROM toplantilar_katilimci k WHERE k.toplanti_id = t.id) AS "katilimciSayisi",
+            (SELECT 1 + count(*)::int FROM toplantilar_katilimci k WHERE k.toplanti_id = t.id AND k.kisi_id <> t.duzenleyen_kisi_id) AS "katilimciSayisi",
             (SELECT count(*)::int FROM toplantilar_aksiyon a WHERE a.toplanti_id = t.id AND a.durum = 'acik') AS "acikAksiyon"
        FROM toplantilar_toplanti t
       WHERE ($1::int IS NULL OR t.duzenleyen_kisi_id = $1
@@ -62,6 +62,24 @@ export function toplantiListesi(db: Db, s: { kisiId: number | null; gecmis: bool
       ORDER BY CASE WHEN $2 THEN t.baslangic END DESC, CASE WHEN NOT $2 THEN t.baslangic END, t.id
       LIMIT 200`,
     [s.kisiId, s.gecmis],
+  );
+}
+
+// TOP-30: verilen saatle kesişen planlı toplantılar; kişi düzenleyen ya da katılımcı olarak, yer yazımı harf farkına bakılmadan eşlenir.
+export interface CakismaSatiri { kisiId: number | null; yer: string | null; baslangic: string; bitis: string }
+export function cakismalar(db: Db, s: { baslangic: string; bitis: string; yer: string; kisiler: readonly number[]; haric: number | null }): Promise<CakismaSatiri[]> {
+  return db.sorgu<CakismaSatiri>(
+    `WITH kesisen AS (
+       SELECT t.id, t.duzenleyen_kisi_id, t.yer, t.baslangic, t.bitis FROM toplantilar_toplanti t
+        WHERE t.durum = 'planlandi' AND t.baslangic < $2::timestamptz AND t.bitis > $1::timestamptz AND t.id IS DISTINCT FROM $5::int)
+     SELECT o.kisi_id AS "kisiId", NULL AS yer, ${zamanMetni('k.baslangic')} AS baslangic, ${zamanMetni('k.bitis')} AS bitis
+       FROM kesisen k CROSS JOIN LATERAL (
+         SELECT k.duzenleyen_kisi_id AS kisi_id UNION SELECT m.kisi_id FROM toplantilar_katilimci m WHERE m.toplanti_id = k.id) o
+      WHERE o.kisi_id = ANY($4::int[])
+     UNION ALL
+     SELECT NULL, k.yer, ${zamanMetni('k.baslangic')}, ${zamanMetni('k.bitis')} FROM kesisen k WHERE $3 <> '' AND lower(k.yer) = lower($3)
+      ORDER BY 3, 1 NULLS FIRST LIMIT 50`,
+    [s.baslangic, s.bitis, s.yer, s.kisiler, s.haric],
   );
 }
 

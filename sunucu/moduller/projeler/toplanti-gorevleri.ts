@@ -3,7 +3,7 @@ import { cakisma } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { bildirimKapat } from '../bildirim/disari.ts';
 import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
-import { toplantidanBitirmeReddi } from './kurallar.ts';
+import { adimIlerlemesi, toplantidanAcilirMi, toplantidanBitirmeReddi } from './kurallar.ts';
 import { atamaBildir, atamaKapat, kanitVeBelgeReddi, projeKilitle, YONETIM_KISITLARI } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -21,16 +21,17 @@ export async function toplantiAksiyonundanGorevAc(db: Db, kisiId: number, g: Top
 }
 
 // Aksiyon kimliğinden açık (iptal edilmemiş) görevi; görevi olmayan aksiyon haritada yoktur.
-export async function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly number[]): Promise<Map<number, { id: number; durum: string }>> {
+export async function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly number[]): Promise<Map<number, { id: number; durum: string; toplantidanAcilir: boolean }>> {
   const tekil = [...new Set(aksiyonIdler)];
   if (tekil.length === 0) return new Map();
-  return new Map((await sorgular.toplantiAksiyonGorevleri(db, tekil)).map((r) => [r.aksiyonId, { id: r.id, durum: r.durum }]));
+  return new Map((await sorgular.toplantiAksiyonGorevleri(db, tekil)).map((r) => [r.aksiyonId, { id: r.id, durum: r.durum, toplantidanAcilir: toplantidanAcilirMi(r) }]));
 }
 
 // Aksiyon yazmasından önce çağrılır: görev tarafı önce görevi, sonra aksiyonu kilitler; ters sıra karşılıklı beklemeye düşerdi.
-export async function toplantiGoreviKilitle(db: Db, aksiyonId: number): Promise<{ durum: string } | null> {
+const acilir = (g: sorgular.GorevSatiri): boolean => toplantidanAcilirMi({ projeId: g.proje_id, kontrolKisiId: g.kontrol_kisi_id, kontrolRolId: g.kontrol_rol_id });
+export async function toplantiGoreviKilitle(db: Db, aksiyonId: number): Promise<{ durum: string; toplantidanAcilir: boolean } | null> {
   const g = await sorgular.toplantiGoreviKilitli(db, aksiyonId);
-  return g === null ? null : { durum: g.durum };
+  return g === null ? null : { durum: g.durum, toplantidanAcilir: acilir(g) };
 }
 
 export const AKSIYON_IPTAL_GEREKCESI = 'Toplantıdaki aksiyon iptal edildi.';
@@ -52,4 +53,16 @@ export async function toplantiGoreviKapat(db: Db, kisiId: number, aksiyonId: num
   }
   await atamaKapat(db, g.id);
   await kademeBildirimleriniKapat(db, g.id);
+}
+
+export const AKSIYON_ACILDI_GEREKCESI = 'Toplantıdaki aksiyon yeniden açıldı.';
+// Bitmiş projesiz görev, aksiyonu yeniden açılınca sürüyor olur ve sorumlusunun listesine döner; kişi haber alır.
+export async function toplantiGoreviAc(db: Db, kisiId: number, aksiyonId: number): Promise<void> {
+  const g = await sorgular.toplantiGoreviKilitli(db, aksiyonId);
+  if (g === null || g.durum !== 'bitti' || !acilir(g)) return;
+  await sorgular.bitinceIsaretlenenleriAc(db, g.id);
+  const sayi = (await sorgular.adimSayilari(db, [g.id])).get(g.id) ?? { toplam: 0, yapilan: 0 };
+  await sorgular.toplantiGoreviAc(db, g.id, kisiId, adimIlerlemesi(sayi.toplam, sayi.yapilan, 0));
+  await sorgular.gorevOlayiEkle(db, g.id, 'geri', kisiId, AKSIYON_ACILDI_GEREKCESI);
+  await atamaBildir(db, null, [{ sorumluKisiId: g.sorumlu_kisi_id, yapanRolId: null }], kisiId, g.id);
 }

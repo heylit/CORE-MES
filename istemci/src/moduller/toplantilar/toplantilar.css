@@ -2,6 +2,15 @@
 .tc-top-sayfa { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; margin-top: var(--b-3); }
 .tc-top-alt { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
 .tc-top-hata { margin: 0; color: var(--stop); font-weight: 700; }
+.tc-top-uyari { margin: 0; color: var(--uyari-ink); font-weight: 700; }
+/* Yapışkan öge ızgarada kendi satırından çıkamaz; form tek sütun olduğundan esnek kutu aynı düzeni verir. */
+.tc-fpencere-form:has(> .tc-top-cakisma) { display: flex; flex-direction: column; }
+.tc-top-cakisma { position: sticky; bottom: 0; z-index: 1; padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--uyari-ink); border-radius: var(--yari-2); background: var(--panel-solid); font-size: var(--yazi-s); }
+.tc-top-uyari p, .tc-top-uyari ul { margin: 0; }
+.tc-top-uyari ul { padding: 0; list-style: none; font-weight: 400; }
+.tc-pencere-govde > .tc-top-uyari { margin-block-start: var(--b-2); }
+/* Odaklanan alan yapışkan uyarının altında kalmasın. */
+.tc-pencere-govde:has(.tc-top-cakisma) { scroll-padding-block-end: calc(var(--dokunma-ana) * 3); }
 .tc-top-ipucu { margin: 0; font-size: var(--yazi-xs); color: var(--muted); }
 .tc-top-soluk { color: var(--muted); font-size: var(--yazi-s); }
 .tc-top-iptal { margin: 0; color: var(--muted); }

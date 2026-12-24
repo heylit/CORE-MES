@@ -308,6 +308,13 @@ export function cevirReddi(g: GorevAtamasi, k: Isleyen): string | null {
   return g.durum === 'kontrolde' || kapaliMi(g.durum) ? CEVRILEMEZ : null;
 }
 
+// 4974 PRO-6: yapan ile kontrol eden aynı kişiyse ve onaylayacak başka yedek yoksa görev "Kontrolde" kalır, kimse kapatamaz.
+export const KENDI_KONTROLU = 'Yapan kişi kendi işini onaylayamaz; başka bir kontrol eden ya da yedek kontrol eden seçin.';
+export function kendiKontroluMu(g: Pick<GorevAtamasi, 'sorumluKisiId' | 'kontrolKisiId' | 'yedekKontrolKisiId' | 'yedekKontrolRolId'>): boolean {
+  if (g.sorumluKisiId === null || g.kontrolKisiId !== g.sorumluKisiId) return false;
+  return g.yedekKontrolRolId === null && (g.yedekKontrolKisiId === null || g.yedekKontrolKisiId === g.sorumluKisiId);
+}
+
 // Onay ve geri gönderme: kontrol eden kişi ya da rolündeki kişi. İşi bitiren kişi (son "bitti" olayı) ve göreve atanmış yapan
 // kontrol edemez. Yedek kontrol eden yalnız asıl kontrol eden işi bitiren kişiyse ya da görev YEDEK_GUN gündür kontroldeyse onaylar.
 export function kontrolReddi(g: GorevAtamasi, k: Isleyen, bitirenId: number | null, kontroldeGun: number): string | null {
@@ -333,6 +340,9 @@ export function duzenlemeDurumReddi(eski: string, yeni: string, kontrollu: boole
 export const TOPLANTI_GOREVI_KONTROLLU = 'Bu aksiyonun görevi kontrol ister; görev onaylanınca aksiyon kendiliğinden biter.';
 export const toplantidanBitirmeReddi = (g: Pick<GorevAtamasi, 'kontrolKisiId' | 'kontrolRolId'> & { durum: string }): string | null =>
   (kontrolluMu(g) || g.durum === 'kontrolde' ? TOPLANTI_GOREVI_KONTROLLU : null);
+// Projesiz görevin proje yönetiminde yeri yoktur: yanlış basılan "Bitti" yalnız toplantıdan geri alınır. Kontrolden geçmiş iş toplantıdan açılmaz.
+export const toplantidanAcilirMi = (g: Pick<GorevAtamasi, 'kontrolKisiId' | 'kontrolRolId'> & { projeId: number | null }): boolean =>
+  g.projeId === null && !kontrolluMu(g);
 
 export const KONTROLDE_ATAMA = 'Kontrol bekleyen görevin kontrol edeni ve yedeği değişmez; önce onaylanmalı ya da geri gönderilmeli.';
 type KontrolAtamasi = { kontrolKisiId: number | null; kontrolRolId: number | null; yedekKontrolKisiId: number | null; yedekKontrolRolId: number | null };

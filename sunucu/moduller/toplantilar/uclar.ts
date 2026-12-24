@@ -1,6 +1,6 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  aksiyonDurumGovdesi, aksiyonEkleGovdesi, aksiyonGorevGovdesi, aksiyonParametresi, girdilerCevabi, kararEkleGovdesi, katilimGovdesi, konuAramaCevabi,
+  cakismaCevabi, cakismaSorgusu, aksiyonDurumGovdesi, aksiyonEkleGovdesi, aksiyonGorevGovdesi, aksiyonParametresi, girdilerCevabi, kararEkleGovdesi, katilimGovdesi, konuAramaCevabi,
   konuAramaSorgusu, gundemParametresi, notDegistirGovdesi, rfqMaddeleriCevabi, rfqMaddeSorgusu, rfqMaddeYazGovdesi, notEkleGovdesi, notParametresi, notSilGovdesi, toplantiAcGovdesi, toplantiDegistirGovdesi, toplantiIptalGovdesi, toplantiListeSorgusu, toplantiListesiCevabi, toplantiParametresi,
   toplantiSemasi, toplantiYapildiGovdesi, cizimEkleGovdesi, cizimParametresi, cizimSeciciCevabi, cizimSeciciSorgusu, toplantiCizimleriCevabi,
   isaretParametresi, isaretEkleGovdesi, isaretDegistirGovdesi, isaretSilGovdesi, toplantiIsaretleriCevabi,
@@ -10,7 +10,7 @@ import { isaretiDegistir, isaretiSil, isaretKoy, toplantiIsaretleri } from './is
 import { CIZIM_GOREN_ISLEMLER, GIRDI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/toplanti-sabitleri.ts';
 import {
   aksiyonDurumuYaz, aksiyonuGorevYap, aksiyonYaz, gundemRfqYaz, kararYaz, rfqGundemMaddeleri, katilimYaz, konuAra, notDegistir, notuSil, notYaz, toplantiAc, toplantiAyrintisi,
-  toplantiDegistir, toplantiGirdileri, toplantiIptalEt, toplantiListesi, toplantiYapildiIsaretle,
+  toplantiCakismalari, toplantiDegistir, toplantiGirdileri, toplantiIptalEt, toplantiListesi, toplantiYapildiIsaretle,
 } from './servis.ts';
 
 // Okuma (3448-2 a): her oturum kendi toplantısını (düzenlediği ya da katıldığı) görür; `toplantilar.oku` hepsini. Süzme serviste.
@@ -28,6 +28,11 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/toplantilar/rfq-maddeleri', yetki: 'toplantilar.yaz', sorgu: rfqMaddeSorgusu, cevap: rfqMaddeleriCevabi,
     isle: ({ db, kullanici, sorgu }) => rfqGundemMaddeleri(db, kullanici, sorgu.rfq, sorgu.madde),
+  }),
+  // TOP-30: uyarıdır, kaydetmeyi durdurmaz.
+  uc({
+    yontem: 'GET', yol: '/toplantilar/cakismalar', yetki: 'toplantilar.yaz', sorgu: cakismaSorgusu, cevap: cakismaCevabi,
+    isle: ({ db, kullanici, sorgu }) => toplantiCakismalari(db, kullanici, sorgu),
   }),
   uc({
     yontem: 'GET', yol: '/toplantilar/:id', yetki: 'oturum', sahiplik: 'kendi', parametre: toplantiParametresi, cevap: toplantiSemasi,
