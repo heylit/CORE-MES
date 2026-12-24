@@ -116,3 +116,5 @@
 | 4877 D3b: son ölçüsü düşürülen balon ölçülmemiş sayılır, eski uygun değer onayı açmaz | `ilk-parca-karari.test.ts` "KM-OC6"; `ilk-parca-olcusu/kurallar.test.ts` "düşürülen" |
 | 4877 D3b: ilk parça kararı yalnız kendi opunun ölçüsünü kapatır; op başlamadan girilen numune ölçüsü de kapanır | `ilk-parca-karari.test.ts` "KM-OC5" |
 | 4877 D3b: karar ile cevap aynı anda yazılmaz; sonra gelen 409 alır | `ilk-parca-karari.test.ts` "KM-OC2", "KM-OC2b" |
+| 4877 D4b: ölçüm analizi emirlerde girilen ölçümlerdendir ve Resim ve modeller'deki Cp / Cpk tablosuyla aynı değeri verir; muayene formundan ve elle girilmiş seri salt okunur eski kayıttır, hesaba girmez | istemci `spc/OlcumAnalizi.test.tsx` "G1, G2", "değer yazılmaz" |
+| 4877 D4b: eşiğin altında endeks ve grafik yerine kaç ölçüm olduğu yazar; olmayan sınır sıfır sayılmaz | istemci `spc/OlcumAnalizi.test.tsx` "G3", "tek taraflı"; `spc/hesap.test.ts` |
