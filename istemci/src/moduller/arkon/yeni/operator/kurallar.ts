@@ -277,6 +277,11 @@ export function numuneYoluGorevi(g: Gorev | null, yol: NumuneYolu | null): Gorev
 // 3718 a: kalite istasyonunda refakat kartı okutulunca stokta alınan teslimler bu olayla kalite görünümüne gider; görünüm yoldaki numunesini
 // (stok teslimi alınanlardan biriyse) "okutma" yoluyla teslim alır.
 export const NUMUNE_KART_TESLIMI_OLAYI = 'arkon:numune-kart-teslimi';
+// İşin operasyon numarası; paket CORE'dan gelmiyorsa ya da yazmıyorsa null.
+export function tmiOpNo(p: unknown): number | null {
+  const n = (p as { tmi?: { opNo?: unknown } | null } | null | undefined)?.tmi?.opNo;
+  return typeof n === 'number' ? n : null;
+}
 export const okutulanNumuneler = <T extends object>(numuneler: readonly T[], teslimIdler: readonly number[]): T[] =>
   numuneler.filter((r) => { const t = (r as { numuneTeslim?: { id?: unknown } }).numuneTeslim; return typeof t?.id === 'number' && teslimIdler.includes(t.id); });
 const gecti = (m: Meas | undefined): boolean => !!(m && (m.ok || m.dev));
