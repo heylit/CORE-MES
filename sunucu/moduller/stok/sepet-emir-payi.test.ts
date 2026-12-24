@@ -31,8 +31,10 @@ import { TESLIM_EMIR_SECIMI } from './servis/rezerv-emri.ts';
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T & { mesaj?: string } }
 
-// Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
-for (const paket of ['sepet', 'lot', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonradan', 'bekleyen', 'sayilan', 'eksili'] as const) describe(`stok: istasyon sepetinde emrin kendi parçası, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+// Paketler ayrı veritabanında koşar; süre sınırı paket başınadır. Paketi sepet-emir-payi-*.test.ts dosyaları koşturur (kendi testi yoktur): tek
+// dosyada sırayla koşunca Windows işinin sınırını tek başına dolduruyordu.
+export type SepetPaketi = 'sepet' | 'lot' | 'sayim' | 'kol' | 'yolda' | 'ilerlemis' | 'sonradan' | 'bekleyen' | 'sayilan' | 'eksili';
+export const sepetTakimi = (paket: SepetPaketi): void => void describe(`stok: istasyon sepetinde emrin kendi parçası, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   const cerezler = new Map<string, string>();
