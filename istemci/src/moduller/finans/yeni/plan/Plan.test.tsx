@@ -173,7 +173,7 @@ describe('Bütçe', () => {
   });
 
   it('4947: onaylı yıl bütçesi varken tutar burada değişmez ve kaynağı yazar; sonraki yıl onaylıysa bugünkü ekran aynı kalır', () => {
-    const butce = (yil: number) => ({ ...ornekHamVeri(), butce: { eski: ornekHamVeri().butce.eski, yillar: [{ yil, surumNo: 1, onay: '2026-01-05T08:00:00.000Z', satirlar: [{ kalem: 'egitim' as const, ay: 10, tutar: '0.00' }] }] } });
+    const butce = (yil: number) => ({ ...ornekHamVeri(), butce: { ...ornekHamVeri().butce, yillar: [{ yil, surumNo: 1, onay: '2026-01-05T08:00:00.000Z', satirlar: [{ kalem: 'egitim' as const, ay: 10, tutar: '0.00' }] }] } });
     ekranAc(Butce, YONETICI, finansKur(butce(2026)));
     expect(screen.queryByRole('spinbutton')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Son 6 ay ortalamasıyla doldur' })).toBeNull();

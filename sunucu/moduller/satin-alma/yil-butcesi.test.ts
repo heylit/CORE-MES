@@ -78,6 +78,7 @@ describe('4947 madde 22: onaylı yıl bütçesini Finans, Satın Alma ve İK ayn
     tamam(await istek('giren', 'POST', '/finans/yil-butcesi/ac', { yil: YIL }));
     tamam(await tutar(departman.dept_a!, [['bakim_kalibrasyon', 1, 100.1], ['yatirim', 12, 50], ['personel', 1, 9000], ['gelir', 1, 77]]));
     tamam(await tutar(departman.dept_b!, [['egitim', 3, 0], ['personel', 2, 40]]));
+    tamam(await tutar(departman.dept_c!, [['egitim', 5, 333.33], ['personel', 5, 8]]));
     tamam(await tutar(null, [['genel_yonetim', 6, 12.5], ['personel', 6, 1]]));
   });
   after(async () => { await ortam?.kaldir(); });
@@ -114,9 +115,10 @@ describe('4947 madde 22: onaylı yıl bütçesini Finans, Satın Alma ve İK ayn
     assert.deepEqual(sa.birimler.map((x) => [x.birim, x.butce]), [['Deneme Bakım', '150.10'], ['Deneme Ofis', '0.00'], ['Deneme Tek', null]], 'sıfır girilmiş, eşlenmemiş boş');
     const gecerli = tamam<GecerliButce>(await istek('yonetici', 'GET', '/finans/gecerli-butce')).yillar.find((y) => y.yil === YIL)!;
     assert.deepEqual(sa.kaynak, { tur: 'yil', onay: gecerli.onay });
-    assert.equal(sa.sirketGeneli, '12.50', 'personelin şirket geneli tutarı girmez');
+    assert.deepEqual([sa.sirketGeneli, sa.birimsizDepartman], ['12.50', '333.33'], 'personelin tutarı girmez; birimi olmayan departman ayrı yazar');
+    assert.equal((await kullanim(YIL - 1)).birimsizDepartman, null);
     const alim = gecerli.satirlar.filter((s) => s.kalem !== 'gelir' && s.kalem !== 'personel').reduce((t, s) => t + Number(s.tutar), 0);
-    assert.equal(alim, 150.1 + 0 + 12.5, 'finansın gösterdiği = birimler + şirket geneli');
+    assert.equal(alim, 150.1 + 0 + 12.5 + 333.33, 'finansın gösterdiği = birimler + şirket geneli + birimsiz departmanlar');
   });
 
   test('onaylı yılda eski tutar değişmez, tutarı değişmeyen kayıt geçer; önceki yıl kendi kaydını gösterir', async () => {

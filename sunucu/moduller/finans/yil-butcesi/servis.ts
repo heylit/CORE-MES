@@ -4,9 +4,11 @@ import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz } from '#cekirdek/h
 import { islemKilidiAl, ortakIslemKilidiAl } from '#cekirdek/kilit.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { ALIM_KALEMLERI } from '#paylasilan/sozlesme/finans.ts';
 import type { GecerliButce, yilButcesiHucreleriGovdesi, YilButcesiCevabi, YilButcesiKalemi, YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { ALIM_KALEMLERI, durumHesapla, eskidenHucreler, eskiGecerliler, eskiTutarKapaliYil, gecisHatasi } from './kurallar.ts';
+import { kalemPaylari } from '../butce-raporu/alim-dagilimi.ts';
+import { durumHesapla, eskidenHucreler, eskiGecerliler, eskiTutarKapaliYil, gecisHatasi } from './kurallar.ts';
 import type { ButceHucresi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -60,6 +62,8 @@ export async function gecerliButce(db: Db, bugun: string): Promise<GecerliButce>
   return {
     eski: eskiGecerliler(await sorgular.eskiButce(db), bugun).map((s) => ({ kategori: s.kategori, tutar: s.aylikTutar })),
     yillar: yillar.map(({ id, yil, surumNo, onay }) => ({ yil, surumNo, onay, satirlar: satirlar.filter((s) => s.butceId === id).map(({ kalem, ay, tutar }) => ({ kalem, ay, tutar })) })),
+    // Onaylı yıl yokken ekranlar eski kalemlerle kıyaslar, pay sorulmaz.
+    kalemPaylari: yillar.length === 0 ? [] : await kalemPaylari(db, bugun),
   };
 }
 

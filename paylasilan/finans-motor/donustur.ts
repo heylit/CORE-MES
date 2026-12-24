@@ -9,6 +9,7 @@ import type { FirmaSatiri } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kurlaKurus, kurusaCevir, kurusBol, kurusTl } from './kdv.ts';
 import type { DuzenliOdeme, FinansMotoru, Islem, IslemDurumu, MotorDurumu } from './motor.ts';
+import { KALEMSIZ_GIDER } from './motor.ts';
 
 // Sunucu verisi prototipin motor biçimine çevrilir: prototipte `verileriHazirla` ve `durumKur` (tam kip). Hesap ve sıra
 // prototiple aynıdır; istemcideki `donustur.test.ts` iki tarafı aynı girdiyle karşılaştırır. Sunucunun günlük skoru da buradan geçer (1456 b).
@@ -76,6 +77,10 @@ const KATEGORI_KALEMI: Partial<Record<string, ButceGiderKalemi>> = {
   pazarlama: 'genel_yonetim', faiz: 'genel_yonetim', diger_gider: 'genel_yonetim', kur_farki_gideri: 'genel_yonetim',
 };
 export const kategoriKalemi = (kategori: string): ButceGiderKalemi | null => KATEGORI_KALEMI[kategori] ?? null;
+const payOranlari = (paylar: GecerliButce['kalemPaylari'][number]['paylar'] | undefined): Islem['butcePaylari'] => {
+  const toplam = paylar?.reduce((t, x) => t + x.kurus, 0) ?? 0;
+  return toplam > 0 ? paylar!.map((x) => ({ kalem: x.kalem ?? KALEMSIZ_GIDER, oran: x.kurus / toplam })) : undefined;
+};
 export const GIDER_KALEMI_ADI: Record<ButceGiderKalemi, string> = {
   uretim_maliyeti: 'Üretim maliyeti (malzeme, fason, takım)', personel: 'Personel', egitim: 'Eğitim', bakim_kalibrasyon: 'Bakım ve kalibrasyon',
   genel_yonetim: 'Genel yönetim (kira, enerji, faiz, nakliye)', yatirim: 'Yatırım',
@@ -190,6 +195,7 @@ export function durumKur(V: HazirVeri<FirmaCekirdegi>, motor: FinansMotoru): Mot
     (mahsuplar[m.satisBelgeId] = mahsuplar[m.satisBelgeId] ?? []).push({ tutar: m.satisTutari, tarih: m.tarih, id: m.id });
     (mahsuplar[m.alisBelgeId] = mahsuplar[m.alisBelgeId] ?? []).push({ tutar: m.alisTutari, tarih: m.tarih, id: m.id });
   }
+  const kalemPaylari = new Map(V.butce.kalemPaylari.map((x) => [x.belgeId, x.paylar]));
   for (const b of V.belgeler) {
     if (b.durum === 'iptal') continue;
     const netTl = sayi(b.tutar) * sayi(b.kur), toplamTl = sayi(b.toplamTl);
@@ -201,7 +207,7 @@ export function durumKur(V: HazirVeri<FirmaCekirdegi>, motor: FinansMotoru): Mot
       type: b.yon, cat: kategoriAdi(b.kategori), party: firmaEtiketi(V, b.firmaId) || kategoriAdi(b.kategori), kdv, due: b.vade, date: b.belgeTarihi, np: b.tur === 'acilis',
       desc: belgeAciklamasi(V, b),
       ...(b.tur === 'iade' ? { iadeCat: kategoriAdi(asil.kategori) } : {}),
-      ...(butceKalemi === null ? {} : { butceKalemi }),
+      ...(butceKalemi === null ? {} : { butcePaylari: payOranlari(kalemPaylari.get(asil.id)) ?? [{ kalem: butceKalemi, oran: 1 }] }),
       ...(b.duzenliOdemeId === null ? {} : { recId: `r${b.duzenliOdemeId}` }),
       _belgeId: b.id, paraBirimi: b.paraBirimi,
     };

@@ -1,4 +1,5 @@
 import type { Priority, Quality, RequestStatus, Settings, SupplierStatus } from "./tipler.ts";
+import type { AlimKalemi } from "#paylasilan/sozlesme/finans.ts";
 import { SAYFALAR } from "#paylasilan/sayfalar.ts";
 import type { MALZEMELER_IKINCI_MENU } from "#paylasilan/sayfalar/malzemeler.ts";
 
@@ -15,6 +16,9 @@ export const STATUSES: { k: RequestStatus; l: string }[] = [
   { k: "approval", l: "Teklif onayında" }, { k: "ordered", l: "Sipariş verildi" }, { k: "received", l: "Teslim alındı" },
   { k: "cancelled", l: "İptal" },
 ];
+export const ALIM_KALEMI_ADI: Record<AlimKalemi, string> = {
+  uretim_maliyeti: "Üretim maliyeti", egitim: "Eğitim", bakim_kalibrasyon: "Bakım ve kalibrasyon", genel_yonetim: "Genel yönetim", yatirim: "Yatırım",
+};
 export const FLOW: RequestStatus[] = ["draft", "rfq", "eval", "approval", "ordered", "received"];
 export const stLabel = (k: RequestStatus): string => (STATUSES.find((s) => s.k === k) ?? STATUSES[0]!).l;
 export const OPEN: RequestStatus[] = ["draft", "rfq", "eval", "approval"];

@@ -19,6 +19,9 @@ export const GIDER_KATEGORILERI = ['mal_alimi', 'personel', 'sgk_stopaj', 'kira'
 // 4947 madde 22: gider belgesinin yıllık bütçedeki kalemi. KDV ödemesi ve kredi anaparası gider olmadığı için bütçeye girmez.
 export const BUTCE_GIDER_KALEMLERI = ['uretim_maliyeti', 'personel', 'egitim', 'bakim_kalibrasyon', 'genel_yonetim', 'yatirim'] as const;
 export type ButceGiderKalemi = (typeof BUTCE_GIDER_KALEMLERI)[number];
+// Alım, personel dışındaki gider kalemleriyle kıyaslanır: personel dahil toplam, alımı gören herkese maaş toplamını verirdi.
+export const ALIM_KALEMLERI = ['uretim_maliyeti', 'egitim', 'bakim_kalibrasyon', 'genel_yonetim', 'yatirim'] as const satisfies readonly ButceGiderKalemi[];
+export type AlimKalemi = (typeof ALIM_KALEMLERI)[number];
 export const BUTCE_DISI_KATEGORILER = ['kdv_vergi', 'kredi_anapara'] as const;
 export const IADE_KATEGORILERI = ['satis_iadesi', 'alis_iadesi'] as const;
 export const FATURASIZ_KATEGORILER = ['personel', 'sgk_stopaj', 'kdv_vergi', 'faiz', 'kredi_anapara'] as const;

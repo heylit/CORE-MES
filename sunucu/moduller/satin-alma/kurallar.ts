@@ -788,7 +788,7 @@ export const fiyatGorurMu = (islemler: readonly string[]): boolean => FIYAT_GORE
 export function fiyatsizAyar(a: Ayarlar): Ayarlar {
   const { butceDurumu, ...kalan } = a;
   return {
-    ...kalan, ...(butceDurumu === undefined ? {} : { butceDurumu: { ...butceDurumu, sirketGeneli: null } }),
+    ...kalan, ...(butceDurumu === undefined ? {} : { butceDurumu: { ...butceDurumu, sirketGeneli: null, birimsizDepartman: null } }),
     birimler: a.birimler.map((b) => ({ ad: b.ad, yillikButce: null, departmanNo: b.departmanNo ?? null, gecerliButce: null })), onayLimitleri: [],
   };
 }
