@@ -3618,11 +3618,14 @@ export function siparisDegerlendirmeleriOku(db: Db, siparisIdler: readonly numbe
 }
 
 // ---- 4921 onaylı olmayan tedarikçiye verilen siparişin gerekçesi (değişmez kayıt)
+// Siparişteyken teklifin firması değişebilir: önceki firma için yazılan gerekçe kayıtta kalır, yeni firmanın siparişinde gösterilmez.
 export function onaysizTedarikciGerekceleriOku(db: Db, siparisIdler: readonly number[]): Promise<{ siparisId: number; durum: string; gerekce: string; kisiId: number; zaman: string }[]> {
   if (siparisIdler.length === 0) return Promise.resolve([]);
   return db.sorgu(
-    `SELECT siparis_id AS "siparisId", durum, gerekce, kisi_id AS "kisiId", ${ISO('zaman')} AS zaman
-       FROM satin_alma_onaysiz_tedarikci_gerekcesi WHERE siparis_id = ANY($1::int[])`, [[...siparisIdler]]);
+    `SELECT g.siparis_id AS "siparisId", g.durum, g.gerekce, g.kisi_id AS "kisiId", ${ISO('g.zaman')} AS zaman
+       FROM satin_alma_onaysiz_tedarikci_gerekcesi g JOIN satin_alma_siparis p ON p.id = g.siparis_id
+       JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id AND q.firma_id = g.firma_id
+      WHERE g.siparis_id = ANY($1::int[])`, [[...siparisIdler]]);
 }
 // Sipariş satırı yazıldıktan sonra çağrılır; zaman boşsa şimdi.
 export function onaysizTedarikciGerekcesiYaz(db: Db, g: {
