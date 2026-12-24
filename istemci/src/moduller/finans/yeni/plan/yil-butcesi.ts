@@ -1,9 +1,11 @@
+import type { ButceGiderKalemi } from '#paylasilan/sozlesme/finans.ts';
 import type { YilButcesiKalemi, YilButcesi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 
 export const KALEMLER: readonly (readonly [YilButcesiKalemi, string])[] = [
   ['gelir', 'Gelir'], ['uretim_maliyeti', 'Üretim maliyeti (malzeme, fason, takım)'], ['personel', 'Personel'], ['egitim', 'Eğitim'],
   ['bakim_kalibrasyon', 'Bakım ve kalibrasyon'], ['genel_yonetim', 'Genel yönetim (kira, enerji, faiz, nakliye)'], ['yatirim', 'Yatırım'],
 ];
+export const GIDER_KALEMLERI = KALEMLER.filter((k): k is readonly [ButceGiderKalemi, string] => k[0] !== 'gelir');
 export const kalemAdi = (k: YilButcesiKalemi): string => KALEMLER.find(([a]) => a === k)![1];
 export const AY_ADLARI = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'] as const;
 export const AYLAR = AY_ADLARI.map((_, i) => i + 1);

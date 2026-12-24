@@ -1,6 +1,6 @@
 import type { FaizTuru } from '#paylasilan/sozlesme/finans.ts';
 import type { Komut } from '../akislar.ts';
-import { sayi, yuvarla, type DuzenliKayit, type FinansAyari, type Hesap, type HazirVeri } from '../donustur.ts';
+import { kategoriKalemi, sayi, yuvarla, type DuzenliKayit, type FinansAyari, type Hesap, type HazirVeri } from '../donustur.ts';
 import { ayarGovdesi, type AyarDegisikligi } from './ayar-govdesi.ts';
 import type { TopluSatir } from './csv.ts';
 
@@ -16,9 +16,9 @@ export const ayarKomutu = (ayar: FinansAyari, sirketAdi: string | null, ek: Ayar
 /* ---------- Düzenli ödemeler ---------- */
 export const duzenliGovdesi = (dz: DuzenliKayit) => ({
   ad: dz.ad, kategori: dz.kategori, firmaId: dz.firmaId, hesapId: dz.hesapId, paraBirimi: dz.paraBirimi, tutar: sayi(dz.tutar), kdvOrani: sayi(dz.kdvOrani),
-  ayinGunu: dz.ayinGunu, aktif: dz.aktif,
+  ayinGunu: dz.ayinGunu, aktif: dz.aktif, butceBirimNo: dz.butceBirimNo, butceKalemi: dz.butceKalemi,
 });
-export type DuzenliAlani = 'ad' | 'kategori' | 'tutar' | 'kdvOrani' | 'ayinGunu';
+export type DuzenliAlani = 'ad' | 'kategori' | 'tutar' | 'kdvOrani' | 'ayinGunu' | 'birim' | 'kalem';
 
 // Prototipteki gibi yeni satır yer tutucu değerlerle açılır, kullanıcı tutarını satırda girer.
 export const duzenliEkleKomutu = (): Komut =>
@@ -26,12 +26,20 @@ export const duzenliEkleKomutu = (): Komut =>
 
 export function duzenliGuncelleKomutu(dz: DuzenliKayit, alan: DuzenliAlani, deger: string): Komut {
   const g = duzenliGovdesi(dz);
+  let ek = '';
   if (alan === 'ad') g.ad = deger;
-  else if (alan === 'kategori') g.kategori = deger as DuzenliKayit['kategori'];
+  else if (alan === 'kategori') {
+    g.kategori = deger as DuzenliKayit['kategori'];
+    if (kategoriKalemi(deger) === null && (g.butceBirimNo !== null || g.butceKalemi !== null)) {
+      g.butceBirimNo = null; g.butceKalemi = null;
+      ek = ' Bu kategori bütçeye girmez; birim ve bütçe kalemi kaldırıldı.';
+    }
+  } else if (alan === 'birim') g.butceBirimNo = deger ? Number(deger) : null;
+  else if (alan === 'kalem') g.butceKalemi = (deger || null) as DuzenliKayit['butceKalemi'];
   else if (alan === 'tutar') g.tutar = sayi(deger);
   else if (alan === 'ayinGunu') g.ayinGunu = Math.min(31, Math.max(1, sayi(deger)));
   else g.kdvOrani = sayi(deger);
-  return komut('POST /finans/duzenli-odemeler/:id/guncelle', { ...g, surum: dz.surum }, 'Düzenli ödeme güncellendi.', { id: dz.id });
+  return komut('POST /finans/duzenli-odemeler/:id/guncelle', { ...g, surum: dz.surum }, `Düzenli ödeme güncellendi.${ek}`, { id: dz.id });
 }
 export const duzenliKaldirKomutu = (dz: DuzenliKayit): Komut =>
   komut('POST /finans/duzenli-odemeler/:id/guncelle', { ...duzenliGovdesi(dz), aktif: false, surum: dz.surum }, 'Düzenli ödeme kaldırıldı.', { id: dz.id });

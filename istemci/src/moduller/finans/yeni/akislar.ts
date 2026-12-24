@@ -1,5 +1,5 @@
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
-import { firmaEtiketi, KAT_KOD, sayi, tlKuru, yuvarla, type Belge, type Hesap, type HazirVeri, type SunucuCeki } from './donustur.ts';
+import { firmaEtiketi, KAT_KOD, kategoriKalemi, sayi, tlKuru, yuvarla, type Belge, type Hesap, type HazirVeri, type SunucuCeki } from './donustur.ts';
 import { kdvDahildenNet } from '#paylasilan/finans-motor/kdv.ts';
 import { addDays, CATS, gross, type FinansMotoru, type Islem } from './motor.ts';
 import { tl } from './bicim.ts';
@@ -99,6 +99,9 @@ export interface AkisDegerleri {
   odeme: string;
   belge: string;
   asil: string;
+  // Giderin birimi (departman numarası) ve bütçe kalemi; boşsa yazılmaz.
+  birim: string;
+  kalem: string;
   // Logo'dan okunan alış faturasından açılan form: numara değişmez, vade ve gerekiyorsa KDV oranı kişiden istenir, toplam Logo'nunkiyle karşılaştırılır.
   logo?: { toplam: string };
 }
@@ -118,7 +121,7 @@ export function bosDegerler(tur: OlayTuru, bugun: string): AkisDegerleri {
     method: tur === 'satis' || tur === 'alis' ? 'vadeli' : tur === 'cekal' || tur === 'cekver' ? 'cek' : 'banka',
     due: addDays(bugun, 30), cbank: '', cno: '', cdue: addDays(bugun, 30), ckind: 'Çek', pb: 'TRY', pbKur: '', tevk: '', hesap: '', siparis: '', sevk: '',
     capraz: '', secili: [], principal: '', interest: '', gercek: '', kaynak: '', hedef: '', aciklama: '', satis: '', alis: '', satisTutari: '', alisTutari: '',
-    odeme: '', belge: '', asil: '',
+    odeme: '', belge: '', asil: '', birim: '', kalem: '',
   };
 }
 
@@ -213,6 +216,10 @@ const fmtPb = (v: number, pb: string): string =>
 const FIRMA_SEVKI = 'k';
 export const firmaSevkiDegeri = (kalemId: number): string => FIRMA_SEVKI + String(kalemId);
 
+// Kişi önce birim seçip sonra kategoriyi bütçe dışına çevirebilir: gizlenen alanın değeri gitmez.
+export const butceGovdesi = (kategori: string, d: { birim: string; kalem: string }) => (
+  kategoriKalemi(kategori) === null ? { butceBirimNo: null, butceKalemi: null } : { butceBirimNo: d.birim ? Number(d.birim) : null, butceKalemi: d.kalem || null });
+
 // Olayın komutu. Firma, hesap ve tutar ön denetimi prototiptekidir; asıl kural uçtadır.
 export function akisKomutu(tur: OlayTuru, d: AkisDegerleri, V: HazirVeri, motor: FinansMotoru): KomutSonucu {
   const date = d.date || motor.bugun;
@@ -234,6 +241,7 @@ export function akisKomutu(tur: OlayTuru, d: AkisDegerleri, V: HazirVeri, motor:
       yon: side, tur: 'fatura', kategori: KAT_KOD[d.cat], firmaId: fr.id, belgeNo: d.fno.trim() || null, aciklama: d.desc.trim() || null, belgeTarihi: date,
       vade: d.method === 'vadeli' ? (d.due || date) : date, paraBirimi: pb, kur, tutar, kdvOrani: k, ...(tp ? { tevkifatPay: tp, tevkifatPayda: tpd } : {}),
     };
+    if (tur === 'alis') Object.assign(govde, butceGovdesi(KAT_KOD[d.cat] ?? '', d));
     if (tur === 'satis' && d.siparis) govde['siparisId'] = Number(d.siparis);
     if (tur === 'satis' && d.siparis && d.sevk) {
       if (d.sevk.startsWith(FIRMA_SEVKI)) govde['sevkKalemiId'] = Number(d.sevk.slice(FIRMA_SEVKI.length));
@@ -286,7 +294,7 @@ export function akisKomutu(tur: OlayTuru, d: AkisDegerleri, V: HazirVeri, motor:
     const pesin = { yontem: NAKIT_YONTEMI[h.tur], hesapId: h.id, tarih: date };
     const belge = (kategori: string, tutar: number, ac: string, basari: string): Komut => ({
       uc: 'POST /finans/belgeler/ekle', tekrar: true, basari,
-      govde: { yon: 'gider', tur: 'faturasiz', kategori, firmaId: null, aciklama: ac, belgeTarihi: date, vade: date, paraBirimi: h.paraBirimi, kur: tlKuru(V, h.paraBirimi) || 1, tutar, kdvOrani: 0, pesin },
+      govde: { yon: 'gider', tur: 'faturasiz', kategori, firmaId: null, aciklama: ac, belgeTarihi: date, vade: date, paraBirimi: h.paraBirimi, kur: tlKuru(V, h.paraBirimi) || 1, tutar, kdvOrani: 0, ...butceGovdesi(kategori, d), pesin },
     });
     if (d.cat === 'kredi') {
       const pr = sayi(d.principal), ir = sayi(d.interest);

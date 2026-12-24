@@ -1,4 +1,4 @@
-import { firmaCoz } from '../akislar.ts';
+import { butceGovdesi, firmaCoz } from '../akislar.ts';
 import type { Komut } from '../akislar.ts';
 import { KAT, KAT_KOD, firmaEtiketi, sayi, yuvarla, type Belge, type HazirVeri, type KategoriKodu, type Odeme } from '../donustur.ts';
 import { addDays, CATS, fmt, nf, sum, type FinansMotoru, type Islem } from '../motor.ts';
@@ -6,7 +6,7 @@ import { addDays, CATS, fmt, nf, sum, type FinansMotoru, type Islem } from '../m
 // Belge düzeltme ve iptal (prototipte tam kipin txForm ve İptal et yakalayıcıları). Saf: komutu kurar, göndermez.
 
 // Form belgenin kayıtlı değerleriyle açılır (Soru 844/1); yalnız uca giden alanlar formdadır (844/2).
-export interface DuzeltDegerleri { no: string; date: string; cat: string; party: string; desc: string; amount: string; kdv: string; due: string }
+export interface DuzeltDegerleri { no: string; date: string; cat: string; party: string; desc: string; amount: string; kdv: string; due: string; birim: string; kalem: string }
 
 export const KDV_SECENEKLERI = [20, 10, 1, 0] as const;
 
@@ -21,10 +21,13 @@ export const noKilidi = (b: Belge): string | null => (
     : b.kaynak === 'logo' || b.logoEsleme === 'eslesti' ? 'Logo\'dan gelen ya da Logo ile eşleşen belgenin numarası değişmez.' : null
 );
 
+// İadenin birimi ve kalemi asıl faturadan okunur; gelir belgesinde ikisi de yoktur.
+export const butceVar = (b: Belge): boolean => b.yon === 'gider' && b.tur !== 'iade';
+
 export function duzeltIlkDegerleri(V: HazirVeri, b: Belge): DuzeltDegerleri {
   return {
     no: b.belgeNo ?? '', date: b.belgeTarihi, cat: KAT[b.kategori as KategoriKodu] ?? '', party: firmaEtiketi(V, b.firmaId) ?? '', desc: b.aciklama ?? '',
-    amount: String(sayi(b.tutar)), kdv: String(sayi(b.kdvOrani)), due: b.vade,
+    amount: String(sayi(b.tutar)), kdv: String(sayi(b.kdvOrani)), due: b.vade, birim: b.butceBirimNo === null ? '' : String(b.butceBirimNo), kalem: b.butceKalemi ?? '',
   };
 }
 
@@ -46,7 +49,8 @@ export const cariOnerileri = (tx: readonly Islem[], yon: 'gelir' | 'gider'): str
 export function duzeltKomutu(V: HazirVeri, b: Belge, d: DuzeltDegerleri): { komut: Komut } | { alan: keyof DuzeltDegerleri; hata: string } {
   let firmaId: number | null = null;
   if (b.firmaId !== null) {
-    const fr = firmaCoz(V, d.party, b.yon);
+    // Satış iadesi giderdir ama firması müşteridir; alış iadesinde tersi.
+    const fr = firmaCoz(V, d.party, b.tur === 'iade' ? (b.yon === 'gider' ? 'gelir' : 'gider') : b.yon);
     if ('hata' in fr) return { alan: 'party', hata: fr.hata };
     firmaId = fr.id;
   }
@@ -55,10 +59,11 @@ export function duzeltKomutu(V: HazirVeri, b: Belge, d: DuzeltDegerleri): { komu
   if (!(tutar > 0)) return { alan: 'amount', hata: 'Tutar sıfırdan büyük olmalı.' };
   const no = d.no.trim();
   if (no.length > NO_EN_COK) return { alan: 'no', hata: `Fatura no en çok ${NO_EN_COK} karakter olabilir.` };
+  const kategori = KAT_KOD[d.cat] ?? b.kategori;
   const govde = {
-    kategori: KAT_KOD[d.cat] ?? b.kategori, firmaId, belgeNo: noVar(b) && noKilidi(b) === null ? no || null : b.belgeNo, aciklama: d.desc.trim() || null, belgeTarihi: d.date, vade: d.due || d.date,
+    kategori, firmaId, belgeNo: noVar(b) && noKilidi(b) === null ? no || null : b.belgeNo, aciklama: d.desc.trim() || null, belgeTarihi: d.date, vade: d.due || d.date,
     paraBirimi: b.paraBirimi, kur: sayi(b.kur), tutar, kdvOrani: kdvKilitli(b) ? sayi(b.kdvOrani) : sayi(d.kdv),
-    tevkifatPay: b.tevkifatPay, tevkifatPayda: b.tevkifatPayda, surum: b.surum,
+    tevkifatPay: b.tevkifatPay, tevkifatPayda: b.tevkifatPayda, ...(butceVar(b) ? butceGovdesi(kategori, d) : {}), surum: b.surum,
   };
   return { komut: { uc: 'POST /finans/belgeler/:id/duzelt', parametre: { id: b.id }, govde, tekrar: false, basari: 'Belge düzeltildi.' } };
 }

@@ -1,3 +1,4 @@
+import { kategoriKalemi } from '#paylasilan/finans-motor/donustur.ts';
 import { YIL_BUTCESI_KALEMLERI, type YilButcesiDurumu, type YilButcesiKalemi, type YilButcesiOlayi } from '#paylasilan/sozlesme/yil-butcesi.ts';
 
 // Durum yazılmaz, son olaydan hesaplanır: onay ve geri alma eklenen kayıttır, sürümün satırını değiştirmez.
@@ -11,11 +12,8 @@ export function gecisHatasi(durum: YilButcesiDurumu, islem: YilButcesiOlayi, huc
   return durum === 'onayda' ? null : 'Bütçe onayda değil.';
 }
 
-// Eski aylık bütçenin kalemleri (finans_butce). Eğitim, bakım ve yatırım eski kalemlerde ayrı değildir; kişi elle ayırır.
-const ESKI_KALEM: Record<string, YilButcesiKalemi> = {
-  satis_hedefi: 'gelir', mal_alimi: 'uretim_maliyeti', personel: 'personel', sgk_stopaj: 'personel', kira: 'genel_yonetim', enerji: 'genel_yonetim',
-  lojistik: 'genel_yonetim', pazarlama: 'genel_yonetim', faiz: 'genel_yonetim', diger_gider: 'genel_yonetim', kur_farki_gideri: 'genel_yonetim',
-};
+// Eski aylık bütçenin kalemleri (finans_butce) gider kategorileridir, gelirinki satış hedefidir.
+const eskiKalem = (kategori: string): YilButcesiKalemi | null => (kategori === 'satis_hedefi' ? 'gelir' : kategoriKalemi(kategori));
 export interface EskiButceSatiri { kategori: string; baslangicAyi: string; aylikTutar: string }
 export interface ButceHucresi { kalem: YilButcesiKalemi; ay: number; tutar: string }
 const kurus = (t: string): number => Math.round(Number(t) * 100);
@@ -33,8 +31,8 @@ export function eskidenHucreler(yil: number, satirlar: readonly EskiButceSatiri[
     }
     const toplam = new Map<YilButcesiKalemi, number>();
     for (const s of gecerli.values()) {
-      const kalem = ESKI_KALEM[s.kategori];
-      if (kalem !== undefined) toplam.set(kalem, (toplam.get(kalem) ?? 0) + kurus(s.aylikTutar));
+      const kalem = eskiKalem(s.kategori);
+      if (kalem !== null) toplam.set(kalem, (toplam.get(kalem) ?? 0) + kurus(s.aylikTutar));
     }
     for (const kalem of YIL_BUTCESI_KALEMLERI) {
       const t = toplam.get(kalem);

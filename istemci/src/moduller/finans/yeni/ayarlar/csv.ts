@@ -1,6 +1,7 @@
 import type { z } from 'zod';
-import type { topluSatir } from '#paylasilan/sozlesme/finans.ts';
+import type { ButceGiderKalemi, topluSatir } from '#paylasilan/sozlesme/finans.ts';
 import type { CsvDegeri } from '../../../../ortak/veri/csv.ts';
+import { GIDER_KALEMLERI } from '../plan/yil-butcesi.ts';
 
 // Prototipin CSV ice aktarimi (parseCSV, csvToTx) saf islev olarak; toplu-aktar govdesi bugunku bicimde kurulur.
 // Durum ve odeme tarihi sutunlari okunur ama sunucuya gitmez: toplu aktarim yalniz acik belge acar (FNS-50).
@@ -52,6 +53,12 @@ export function csvSayisi(s: string): number {
 
 const anahtar = (s: string) => s.toLocaleLowerCase('tr').replace(/[^a-zçğıöşü0-9%]/g, '');
 
+// Kalem ekrandaki adıyla ya da parantezsiz kısa adıyla yazılır.
+const csvKalemi = (metin: string): ButceGiderKalemi | null | undefined => {
+  if (metin === '') return null;
+  return GIDER_KALEMLERI.find(([, ad]) => [ad, ad.split(' (')[0]!].some((x) => anahtar(x) === anahtar(metin)))?.[0];
+};
+
 /** kategori: CSV'deki kategori metnini (prototip etiketi) sunucu koduna cevirir; taninmazsa o yonun ilk kategorisi. */
 export function csvdenBelgeler(metin: string, kategori: (yon: Yon, etiket: string) => TopluSatir['kategori']): CsvSonucu {
   const rows = csvSatirlari(metin);
@@ -61,7 +68,7 @@ export function csvdenBelgeler(metin: string, kategori: (yon: Yon, etiket: strin
   const ci = {
     date: sutun('tarih', 'belgetarihi'), type: sutun('tür', 'tur', 'tip'), cat: sutun('kategori'), party: sutun('cari', 'müşteri', 'tedarikçi'),
     desc: sutun('açıklama', 'aciklama'), amt: sutun('kdvhariç', 'kdvharic', 'tutar', 'matrah'), kdv: sutun('kdv%', 'kdvoranı', 'kdv'), due: sutun('vade'),
-    pb: sutun('parabirimi', 'döviz', 'doviz'), kur: sutun('kur'),
+    pb: sutun('parabirimi', 'döviz', 'doviz'), kur: sutun('kur'), birim: h.indexOf('birim'), kalem: sutun('bütçekalemi', 'butcekalemi'),
   };
   if (ci.date < 0 || ci.amt < 0 || ci.party < 0) return { ok: [], bad: ['Başlıkta Tarih, Cari ve KDV hariç (veya Tutar) sütunları bulunamadı'] };
   const ok: TopluSatir[] = [], bad: string[] = [];
@@ -80,19 +87,22 @@ export function csvdenBelgeler(metin: string, kategori: (yon: Yon, etiket: strin
     if (!/^[A-Z]{3}$/.test(paraBirimi)) { bad.push(`satır ${ln}: para birimi okunamadı (TRY, USD, EUR gibi üç harf)`); return; }
     const kur = csvSayisi(g('kur'));
     if (g('kur') && !(kur > 0)) { bad.push(`satır ${ln}: kur okunamadı`); return; }
+    // Birimin adını sunucu departmanla eşler; kalem burada tanınır. Kişi yazdıysa sessizce atlanmaz, satır düşer.
+    const kalem = csvKalemi(g('kalem'));
+    if (kalem === undefined) { bad.push(`satır ${ln}: bütçe kalemi okunamadı`); return; }
     ok.push({
       belgeTarihi: tarih, yon, kategori: kategori(yon, g('cat')), firma: g('party'), aciklama: g('desc') || (yon === 'gelir' ? 'Satış' : 'Gider'),
       tutar: yuvarla(tutar), kdvOrani: [0, 1, 10, 20].includes(kdvHam) ? kdvHam : 20, vade: csvTarihi(g('due')) ?? tarih,
-      ...(paraBirimi === 'TRY' ? {} : { paraBirimi, ...(kur > 0 ? { kur } : {}) }),
+      ...(paraBirimi === 'TRY' ? {} : { paraBirimi, ...(kur > 0 ? { kur } : {}) }), ...(g('birim') ? { butceBirimi: g('birim') } : {}), ...(kalem ? { butceKalemi: kalem } : {}),
     });
   });
   return { ok, bad };
 }
 
 // İndirilen şablon (prototipteki örnek iki satır); firma adları uydurmadır.
-// Para birimi ve kur sütunları isteğe bağlıdır (FIN-11 a); boş para birimi TRY, boş kur o günün kuru demektir.
-export const SABLON_BASLIKLARI = ['Tarih', 'Tür', 'Kategori', 'Cari', 'Açıklama', 'KDV hariç', 'KDV %', 'Vade', 'Durum', 'Ödeme tarihi', 'Para birimi', 'Kur'] as const;
+// Birim ve bütçe kalemi isteğe bağlıdır; birim İK'daki departman adıdır. Para birimi ve kur sütunları da isteğe bağlıdır (FIN-11 a); boş para birimi TRY, boş kur o günün kuru demektir.
+export const SABLON_BASLIKLARI = ['Tarih', 'Tür', 'Kategori', 'Cari', 'Açıklama', 'KDV hariç', 'KDV %', 'Vade', 'Durum', 'Ödeme tarihi', 'Para birimi', 'Kur', 'Birim', 'Bütçe kalemi'] as const;
 export const SABLON_SATIRLARI: readonly (readonly CsvDegeri[])[] = [
-  ['01.10.2026', 'gelir', 'Ürün satışı', 'Örnek Müşteri A.Ş.', 'Fatura 2026-001', 100000, 20, '31.10.2026', 'açık', '', 'TRY', ''],
-  ['02.10.2026', 'gider', 'Mal / hammadde alımı', 'Örnek Tedarikçi', 'Alış faturası', 40000, 20, '02.10.2026', 'ödendi', '02.10.2026', 'TRY', ''],
+  ['01.10.2026', 'gelir', 'Ürün satışı', 'Örnek Müşteri A.Ş.', 'Fatura 2026-001', 100000, 20, '31.10.2026', 'açık', '', 'TRY', '', '', ''],
+  ['02.10.2026', 'gider', 'Mal / hammadde alımı', 'Örnek Tedarikçi', 'Alış faturası', 40000, 20, '02.10.2026', 'ödendi', '02.10.2026', 'TRY', '', '', 'Üretim maliyeti'],
 ];

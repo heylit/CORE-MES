@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
-import { negatifOlmayanTutar } from './finans.ts';
+import { BUTCE_GIDER_KALEMLERI, negatifOlmayanTutar } from './finans.ts';
 
 // 4947 madde 22: yıllık bütçe, birim (İK departmanı) ve kalem başına aylık TL tutar. Birim boşsa "Şirket geneli".
-export const YIL_BUTCESI_KALEMLERI = ['gelir', 'uretim_maliyeti', 'personel', 'egitim', 'bakim_kalibrasyon', 'genel_yonetim', 'yatirim'] as const;
+export const YIL_BUTCESI_KALEMLERI = ['gelir', ...BUTCE_GIDER_KALEMLERI] as const;
 export type YilButcesiKalemi = (typeof YIL_BUTCESI_KALEMLERI)[number];
 export const YIL_BUTCESI_DURUMLARI = ['taslak', 'onayda'] as const;
 export const YIL_BUTCESI_OLAYLARI = ['gonder', 'geri_cek', 'geri_gonder'] as const;
@@ -47,6 +47,9 @@ export const yilButcesiCevabi = z.object({
   // Eski aylık bütçeden "Şirket geneli"nin boş hücrelerine yazılabilecek hücre sayısı.
   eskidenDolacak: z.number().int(),
 });
+// Gider formlarının birim listesi: bütçeyi görmeyen de belgeye birim yazar, bu yüzden bütçe cevabından ayrıdır.
+export const butceBirimleriCevabi = z.object({ birimler: z.array(z.object({ no: z.number().int(), ad: z.string() })) });
+export type ButceBirimleriCevabi = z.output<typeof butceBirimleriCevabi>;
 export const yilButcesiYazmaCevabi = z.object({ id: z.number().int(), surum: surumSemasi });
 export type YilButcesiCevabi = z.output<typeof yilButcesiCevabi>;
 export type YilButcesi = z.output<typeof yilButcesiSemasi>;
