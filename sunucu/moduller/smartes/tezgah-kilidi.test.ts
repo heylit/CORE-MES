@@ -10,7 +10,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { ADIM_BASLAMIS, emirAkisKaydi, emirBaslat, emirBitir, emirDevam, emirDuraklat, emirNolari, makineDevral, makinelerdekiIsler, planlanacakIsEmirleri, smartesEmriAc, smartesTezgahiniBirak, sureOzetiHesapla, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { ADIM_BASLAMIS, emirAkisKaydi, emirBaslat, emirBitir, emirDevam, emirDuraklat, emirNolari, makineDevral, makinelerdekiIsler, planlanacakIsEmirleri, smartesEmriAc, smartesTezgahiniBirak, sureOzetiHesapla, uretimEmriAc, KAYIT_ANI_ILERI } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { HAREKET_ILETILERI, listeKayitlari, tezgahBirakmaAni, type RedKaydi, type TezgahSatiri } from './kurallar.ts';
@@ -1353,6 +1353,33 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       assert.equal(((await istek('POST', '/smartes/adet-onaylari/reddet', { idler: [onay], neden: 'Terminalde sayıldı' })).json() as { islenen: number }).islenen, 1);
       await oku([]);
       assert.deepEqual([(await hareketler(id)).at(-1), (await acikIs(k)).map((x) => x.emir)], ['bitir:yazildi', [k.core.emirId]]);
+    });
+
+    describe('SmartES saati ilerideyken (5043)', () => {
+      // Yazma kuralı veritabanının saatine bakar: turun saati de gerçek andır; anın gelmesi hareketi geriye çekerek gösterilir.
+      let onceki = 0;
+      before(() => { onceki = simdi; simdi = Math.floor(Date.now() / 1000) * 1000 - 30 * DK; });
+      after(() => { simdi = onceki; });
+
+      test('reddedilen başlatma, anı gelince kendi anıyla ve tezgâhıyla yazılır; adedi bir kez sayılır', async () => {
+        const k = await kur();
+        const [a, b] = [yeniId(), yeniId()];
+        await oku([satir(k, k.smartes.no, a, 0, simdi - 200 * DK)]);
+        const ileri = simdi + 60 * DK;
+        await oku([satir(k, k.core.no, b, 2, ileri)]);
+        assert.deepEqual([await hareketler(b), await sayimlar(k.core)], [[`baslat:hata:${KAYIT_ANI_ILERI}`], []]);
+        const once = await surum(b);
+        await oku([]);
+        assert.deepEqual(await surum(b), once, 'anı gelmeden denenmez');
+
+        const basladi = ileri - 120 * DK;
+        await sahip().sorgu('UPDATE smartes_hareket SET an = $2 WHERE smartes_id = $1', [b, new Date(basladi)]);
+        for (let tur = 0; tur < 2; tur += 1) {
+          await oku([satir(k, k.core.no, b, 2, basladi)]);
+          assert.deepEqual([await hareketler(b), await sayimlar(k.core)], [['baslat:yazildi'], [`karar_bekliyor:2:${String(k.makineId)}`]]);
+          assert.deepEqual((await acikIs(k)).map((x) => [x.emir, x.baslama.getTime()]), [[k.core.emirId, basladi]]);
+        }
+      });
     });
 
     test('göçten önce reddedilmiş 129 hareket tek turda sırayla yazılır', async () => {

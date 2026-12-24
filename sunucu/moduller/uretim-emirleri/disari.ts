@@ -157,7 +157,7 @@ export const emrinSonAni = (db: Db, emirId: number): Promise<string | null> => e
 // 4676: adıma verilen andan sonra terminalden, elle ya da geçmiş girişle artı adet yazılmış mı (SmartES'in beklemiş sayımıyla çakışabilir).
 export const elleSayimVar = (db: Db, isEmriId: number, tur: 'saglam' | 'hurda', an: Date): Promise<boolean> => elleSayimVarOku(db, isEmriId, tur, an);
 // 4277 D4: SmartES doğrudan sayımı yazılamayınca akış nedeni türüyle gösterir (ham ileti akışa çıkmaz); tür bu iletilerden tanınır.
-export { ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL } from './kurallar.ts';
+export { ADIM_ACIK_DEGIL, KAPANIS_KILITLI, KAYIT_ANI_ILERI, MAKINE_ADIMDA_ACIK_DEGIL } from './kurallar.ts';
 // 4391: üst kayda iş yaratan bağ kuran modül (satın alma talebi, stok elle rezervi) aynı iletiyle 409 verir.
 export { UST_KAYIT_ISLEM } from './kurallar.ts';
 // 4560: Fasona gönder penceresinin aşım iletisi (stok testleri yolun ayrımını sınar).
