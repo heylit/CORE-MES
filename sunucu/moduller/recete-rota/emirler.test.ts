@@ -600,6 +600,12 @@ describe('recete-rota emir dilimi (gerçek PostgreSQL)', () => {
     assert.deepEqual(Object.fromEntries(c.orders.map((x) => [x.id, x.kol])), { 1: null, 2: { n: 1, m: 5 }, 3: { n: 2, m: 5 }, 4: { n: 2, m: 4 } });
     assert.deepEqual(c.opStatus, { '1|root|1': 'tamam', '2|root|2': 'tamam', '3|root|3': 'tamam', '4|root|3': 'tamam' });
     assert.deepEqual(emirleriCevir([parti]).opStatus, { '2|root|2': 'tamam' }, 'ana emri okunmayan parti kendi sırasında kalır');
+    // Başka revizyondan açılan parti: op numaraları ana emirle aynı adımı göstermez, yer ayrılma adımından sayılır.
+    const baskaRev = (isEmirleri: EmirKaydi['isEmirleri']) => emirleriCevir([ana, { ...parti, kaynakRotaRevizyonId: 9, isEmirleri }]).opStatus;
+    assert.deepEqual(baskaRev([adim(1, 40, 'tamam'), adim(2, 50, 'bekliyor')]), { '1|root|1': 'tamam', '2|root|2': 'tamam' });
+    // Ana emirde bulunmayan adım partinin başından sayılır.
+    const eksik = emirleriCevir([ana, { ...parti, isEmirleri: [adim(1, 20, 'tamam'), adim(2, 35, 'tamam')] }]);
+    assert.deepEqual(eksik.opStatus, { '1|root|1': 'tamam', '2|root|2': 'tamam', '2|root|3': 'tamam' });
   });
 
   test('EMR-7: rotasız emir (revizyonsuz) kendi iş emirlerini adım olarak taşır; rotalı emirde alan yoktur', () => {
