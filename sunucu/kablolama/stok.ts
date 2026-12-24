@@ -18,6 +18,7 @@ export function stokBaglari(): Bag[] {
     bag('adım statüsü çözücüsü -> stok', stok.adimStatusuCozucusu, receteRota.adimStatusu),
     bag('adım çıktısı çözücüsü -> stok', stok.adimCiktisiCozucusu, receteRota.adimCiktisi),
     bag('adım çözümü toplu okuması -> stok', stok.adimCozumuHazirlayicisi, receteRota.sayimCozumunuHazirla),
+    bag('adım çözümü çağrı belleği -> stok', stok.adimCozumuKapsami, receteRota.sayimCozumKapsaminda),
     bag('statü listesi -> stok', stok.statuListesiCozucusu, receteRota.receteRotaStatuleri),
     bag('parça revizyonu -> stok partisi', stok.parcaRevizyonuCozucusu, yururluktekiParcaRevizyonlari),
     bag('logo durumu -> stok malzeme fişi', stok.malzemeFisiLogoCozucusu, logo.malzemeFisiLogoDurumlari),
