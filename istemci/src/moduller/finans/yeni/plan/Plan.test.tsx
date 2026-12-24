@@ -61,6 +61,7 @@ describe('Nakit planı', () => {
     const anahtar = () => screen.getByRole('checkbox', { name: /Yeni satış ve alımları da kat/ }) as HTMLInputElement;
     ekranAc(NakitPlani, OKUR);
     expect(screen.getByText(AZ)).toBeTruthy();
+    expect(screen.queryByText(/yeni satışlar geçmiş oynaklıktan/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hafta hafta plan' }));
     expect([anahtar().checked, anahtar().disabled]).toEqual([false, true]);
     expect(screen.getByText(AZ)).toBeTruthy();
@@ -69,6 +70,7 @@ describe('Nakit planı', () => {
     ham.belgeler = [...ham.belgeler, belge({ id: 91, belgeTarihi: '2026-07-10', vade: '2026-08-10' }), belge({ id: 92, belgeTarihi: '2026-08-10' })];
     ekranAc(NakitPlani, OKUR, finansKur(ham));
     expect(screen.queryByText(AZ)).toBeNull();
+    expect(screen.getByText(/yeni satışlar geçmiş oynaklıktan/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Hafta hafta plan' }));
     expect([anahtar().checked, anahtar().disabled]).toEqual([true, false]);
   });

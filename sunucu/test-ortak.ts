@@ -29,3 +29,10 @@ export async function kilitteBekleyenler(db: Pick<Db, 'tek'>, pid: number, adet:
   }
   throw new Error(`${String(adet)} iş kilitte buluşmadı`);
 }
+
+// Testler: konusu uyarı olmayan kayıt, sunucunun sorduğu uyarıları (aynı fatura, kur sapması) ekrandaki "Yine de kaydet" gibi geçer.
+export async function yineDeKaydet<C extends { durum: number; govde: unknown }>(gonder: (govde: Record<string, unknown>) => Promise<C>, govde: Record<string, unknown>): Promise<C> {
+  const c = await gonder(govde);
+  const uyarilar = (c.govde as { ayrinti?: { uyarilar?: { anahtar: string }[] } } | undefined)?.ayrinti?.uyarilar;
+  return uyarilar === undefined ? c : gonder({ ...govde, onaylananUyarilar: uyarilar.map((u) => u.anahtar) });
+}

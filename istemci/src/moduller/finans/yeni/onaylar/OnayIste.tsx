@@ -2,9 +2,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { CokSatir, Dugme, Pencere, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import { paraMetni } from '../bicim.ts';
+import { paraMetni, tl } from '../bicim.ts';
 import { komutGonder, OnayIstegiBaglami, type OnayIstegi } from '../veri.ts';
 import { hedefAdi } from './kurallar.ts';
+import { UyariSaglayici } from './UyariSor.tsx';
 import { ONAYLAR_ANAHTARI } from './veri.ts';
 
 // 3971: eşiğe takılan komut için "Onay iste" penceresi. Talep sunucuda aynı komutla açılır; tutarı sunucu hesaplar.
@@ -12,7 +13,7 @@ export function OnayIstegiSaglayici({ children }: { children: ReactNode }) {
   const [istek, istekYaz] = useState<OnayIstegi | null>(null);
   return (
     <OnayIstegiBaglami.Provider value={istekYaz}>
-      {children}
+      <UyariSaglayici>{children}</UyariSaglayici>
       {istek && <OnayIstePenceresi key={`${istek.hedef}:${JSON.stringify(istek.govde)}`} istek={istek} kapat={() => { istekYaz(null); }} />}
     </OnayIstegiBaglami.Provider>
   );
@@ -62,6 +63,7 @@ function OnayIstePenceresi({ istek, kapat }: { istek: OnayIstegi; kapat: () => v
       <div className="tc-fo-iste">
         <p>Bu işlem onay eşiğini aşıyor; ikinci kişinin onayıyla kaydedilir.</p>
         <p><b>{hedefAdi(istek.hedef)}</b>{tutarMetni(istek.govde) && <> · {tutarMetni(istek.govde)}</>}</p>
+        {istek.ayniGun && <p>Bu firmaya aynı gün {tl(Number(istek.ayniGun.onceTl))} ödendi; bu ödemeyle toplam {tl(Number(istek.ayniGun.toplamTl))} olur.</p>}
         <p className="tc-fy-not">Talep, girdiğiniz bilgilerle açılır; onaylanınca Onaylar bölümünden &quot;Uygula&quot; ile kaydedilir.</p>
         <CokSatir etiket="Gerekçe" value={gerekce} onChange={(e) => { gerekceYaz(e.target.value); hataYaz(null); }} hata={hata ?? undefined} maxLength={300} />
       </div>

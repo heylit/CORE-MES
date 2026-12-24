@@ -66,7 +66,7 @@ function GenelGorunum({ finans }: { finans: FinansVerisi }) {
       <Kart baslik="Olası nakit seyri" baslikEki={<span className="tc-fy-not">{sayiMetni(mc.N)} simülasyon</span>}>
         <YelpazeGrafigi motor={motor} />
         <p className="tc-fy-not">
-          Her simülasyonda müşterilerin ödeme günleri kendi geçmiş gecikmelerinden, yeni satışlar geçmiş oynaklıktan, çeklerin karşılıksız çıkması
+          Her simülasyonda müşterilerin ödeme günleri kendi geçmiş gecikmelerinden, {mc.profile.yeniSatis && 'yeni satışlar geçmiş oynaklıktan, '}çeklerin karşılıksız çıkması
           ayarlardaki olasılıktan rastgele çekilir. Sabit ödemeler, açık borçlar ve tahmini KDV her senaryoda aynıdır.{' '}
           <Link to={`${yeniYol('tahminler')}#m-mc`}>Yöntemin ayrıntısı</Link>
         </p>

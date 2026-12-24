@@ -152,6 +152,15 @@ export const kdvOranlari = (db: Db) => db.sorgu<{ oran: string; gecerlilikBaslan
 export const belgeNoVarMi = async (db: Db, firmaId: number, yon: string, belgeNo: string, haricId: number | null) => (await db.tek<{ v: boolean }>(
   `SELECT EXISTS (SELECT 1 FROM finans_belge WHERE firma_id = $1 AND yon = $2 AND lower(belge_no) = lower($3) AND durum <> 'iptal' AND id IS DISTINCT FROM $4) AS v`,
   [firmaId, yon, belgeNo, haricId]))?.v ?? false;
+// Aynı firmaya aynı gün, aynı yönde ve aynı net tutarla yazılmış son belge; iptal ve iade sayılmaz.
+export const ayniFatura = (db: Db, g: { firmaId: number; yon: string; belgeTarihi: string; paraBirimi: string; tutar: string }) => db.tek<{ id: number; belgeNo: string | null }>(
+  `SELECT id, belge_no AS "belgeNo" FROM finans_belge
+    WHERE firma_id = $1 AND yon = $2 AND belge_tarihi = $3 AND para_birimi = $4 AND tutar = $5 AND durum <> 'iptal' AND tur <> 'iade' ORDER BY id DESC LIMIT 1`,
+  [g.firmaId, g.yon, g.belgeTarihi, g.paraBirimi, g.tutar]);
+// Firmaya o gün yapılan, iptal edilmemiş ödemeler (peşin alış, ödeme, verilen çek, ciro ve düzenli ödeme hepsi buradadır).
+export const gununOdemeleri = (db: Db, firmaId: number, tarih: string) => db.sorgu<{ id: number; yontem: string; paraBirimi: string; kur: string; tutar: string; tarih: string }>(
+  `SELECT id, yontem, rtrim(para_birimi) AS "paraBirimi", kur::text AS kur, tutar::text AS tutar, ${tarihMetni('tarih')} AS tarih
+     FROM finans_odeme WHERE firma_id = $1 AND tarih = $2 AND yon = 'gider' AND iptal_zamani IS NULL ORDER BY id`, [firmaId, tarih]);
 export const hesapHareketiVarMi = async (db: Db, id: number) => (await db.tek<{ v: boolean }>(
   `SELECT EXISTS (SELECT 1 FROM finans_odeme WHERE hesap_id = $1) OR EXISTS (SELECT 1 FROM finans_cek WHERE sonuc_hesap_id = $1)
      OR EXISTS (SELECT 1 FROM finans_virman WHERE kaynak_hesap_id = $1 OR hedef_hesap_id = $1)
@@ -903,6 +912,7 @@ export interface OnaySatiri {
 }
 const ONAY = `id, tur, hedef, ozet, tutar_tl AS "tutarTl", gerekce, talep_eden_id AS "talepEdenId", ${zamanMetni('talep_zamani')} AS "talepZamani", durum,
   karar_veren_id AS "kararVerenId", ${zamanMetni('karar_zamani')} AS "kararZamani", karar_notu AS "kararNotu", ${zamanMetni('kullanim_zamani')} AS "kullanimZamani", surum, govde`;
+export const acikOdemeTalepleri = (db: Db) => db.sorgu<OnaySatiri>(`SELECT ${ONAY} FROM finans_onay WHERE tur = 'odeme' AND durum IN ('bekliyor', 'onaylandi') ORDER BY id`);
 export const onayEkle = async (db: Db, o: { tur: string; hedef: string; ozet: string; govde: string; tutarTl: string; gerekce: string }, kisi: number): Promise<number> =>
   ((await db.tek<{ id: number }>(
     `INSERT INTO finans_onay (tur, hedef, ozet, govde, tutar_tl, gerekce, talep_eden_id) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7) RETURNING id`,
