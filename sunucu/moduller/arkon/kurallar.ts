@@ -1627,6 +1627,12 @@ export function yenidenAcilanSonuc(govde: unknown, an: number): Record<string, u
   return kayitMi(govde) && govde['state'] === 'done' && govde['iptal'] !== true ? { ...govde, state: 'paused', geriAlma: an } : null;
 }
 
+// 4870: hatalıya ayrılan sayılmış parça terminalin sonuç belgesinden de düşer; belge sunucunun sayısından gerideyse sıfırın altına inmez.
+export function sayimiDusenSonuc(govde: unknown, adet: number): Record<string, unknown> | null {
+  if (!kayitMi(govde) || typeof govde['good'] !== 'number' || govde['good'] <= 0) return null;
+  return { ...govde, good: Math.max(0, govde['good'] - adet) };
+}
+
 // `$` ile başlayan ileti türlerini (belge ve kayıt değişikliği, cihazı yeniden yükleme) Arkon cihazları sunucudan gelmiş sayar
 // ve sorgusuz uygular; Arkon arayüzü bu türleri göndermez.
 export const sunucuIletisiMi = (ileti: Readonly<Record<string, unknown>>): boolean => {
