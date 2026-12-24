@@ -426,6 +426,8 @@ describe('plan (gerçek PostgreSQL): taslaktan tek işlemde canlıya', () => {
     const f = await fark();
     assert.equal(f.yayinda, !yazdi, 'öteki planlamacının işi canlıda değil');
     assert.equal(f.isler.some((x) => x.k === kb), yazdi, JSON.stringify(f.isler));
+    // Yazma önce bittiyse ortak plan değişmiştir; gönderilmeyen taslak yeniden dizilmeden canlıya geçmez (TC-20).
+    if (!canliAldi) await diz();
     const g2 = canliAldi ? { calismaSurumu: f.gonderme!.calismaSurumu, planSurumu: f.planSurumu } : await gorulen();
     const kimlik = randomUUID(), s1 = await planSurumu();
     const a1 = await istek(c.planlama, 'POST', CANLIYA, govde(g2), kimlik), a2 = await istek(c.planlama, 'POST', CANLIYA, govde(g2), kimlik);
