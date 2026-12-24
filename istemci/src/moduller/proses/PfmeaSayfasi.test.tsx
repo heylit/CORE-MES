@@ -275,12 +275,17 @@ describe('PFMEA adım 7 sonuç (3923-4, 4053 yan pencerede)', () => {
     const dugme = (): HTMLButtonElement => screen.getByRole('button', { name: 'Rev 3 olarak yayınla' });
     const kosul = (): string | null | undefined => screen.getByText('Her operasyonda hata zinciri ya da gerekçe').closest('li')?.getAttribute('data-tamam');
     expect([dugme().disabled, kosul()], 'OP 20 boş, gerekçesi yok').toEqual([true, 'false']);
+    expect(screen.getByText('Önce yayın kapısındaki eksikleri tamamlayın.')).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: /OP 10/ }), 'zinciri olan operasyona sorulmaz').toBeNull();
     const alan = screen.getByRole('textbox', { name: /OP 20 · Freze: neden hata zinciri yok/ });
     fireEvent.change(alan, { target: { value: '   ' } });
     expect(dugme().disabled, 'boşluk gerekçe değildir').toBe(true);
     fireEvent.change(alan, { target: { value: ' ORN yalnız taşıma ' } });
     expect([dugme().disabled, kosul()]).toEqual([false, 'true']);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Yayın ve revizyonlar' })).getByRole('button', { name: 'Kapat' }));
+    await vi.waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Yayın ve revizyonlar' })).toBeNull(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Yayınla' }));
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: /OP 20 · Freze/ })).value, 'pencere kapanınca yazılan silinmez').toBe(' ORN yalnız taşıma ');
     fireEvent.click(dugme());
     const onay = await screen.findByRole('dialog', { name: 'PFMEA Rev 3 yayınla' });
     fireEvent.click(within(onay).getByRole('button', { name: 'Yayınla' }));

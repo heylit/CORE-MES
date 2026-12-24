@@ -265,6 +265,7 @@ function PfmeaEkrani({ parca, veri }: { parca: ProsesParcaCevabi; veri: PfmeaCev
   const bildirim = useBildirim();
   const [pencere, pencereYaz] = useState<Pencere>(null);
   const [siliniyor, siliniyorYaz] = useState(false);
+  const [gerekceler, gerekcelerYaz] = useState<ReadonlyMap<number, string>>(new Map());
   const pfmea = veri.pfmea;
   const no = parca.malzeme.no;
   const apDugmesi = yetki.var('proses.pfmea-ap-ayar') && (
@@ -293,7 +294,7 @@ function PfmeaEkrani({ parca, veri }: { parca: ProsesParcaCevabi; veri: PfmeaCev
       )}
       {pfmea !== null && (
         <Pencere acik={pencere?.tur === 'yayin'} kapat={() => { pencereYaz(null); }} baslik="Yayın ve revizyonlar" tur="yan">
-          <PfmeaSonuc no={no} veri={veri} pfmea={pfmea} operasyonlar={parca.operasyonlar} yazabilir={yazabilir} />
+          <PfmeaSonuc no={no} veri={veri} pfmea={pfmea} operasyonlar={parca.operasyonlar} yazabilir={yazabilir} gerekceler={gerekceler} gerekcelerYaz={gerekcelerYaz} />
         </Pencere>
       )}
     </>

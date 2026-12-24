@@ -15,18 +15,19 @@ const zaman = (t: string): string => new Date(t).toLocaleString('tr-TR', { dateS
 export const yazdirmaAdresi = (no: number, revizyon: number): string => `${PFMEA_YAZDIR_YOLU}?malzemeNo=${String(no)}&revizyon=${String(revizyon)}`;
 
 // Adım 7 sonuç (3923-4): yayın kapısı, yayın (okunan sürüm donar), revizyon listesi ve kontrol planı adayları.
-export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir }: {
+export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir, gerekceler, gerekcelerYaz }: {
   no: number; veri: PfmeaCevabi; pfmea: Pfmea; operasyonlar: readonly ProsesOperasyonu[]; yazabilir: boolean;
+  // Yazılan gerekçe sayfada durur: pencere kapanınca içeriği çizilmez, yazılan kaybolurdu.
+  gerekceler: ReadonlyMap<number, string>; gerekcelerYaz: (g: ReadonlyMap<number, string>) => void;
 }) {
   const istemci = useQueryClient();
   const bildirim = useBildirim();
   const [onay, onayYaz] = useState(false);
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [istekKimligi, istekKimligiYaz] = useState(yeniIstekKimligi);
-  // Son yayının gerekçesi önerilir: bilerek boş bırakılan operasyona her revizyonda yeniden yazılmaz.
-  const [gerekceler, gerekcelerYaz] = useState<ReadonlyMap<number, string>>(() => new Map(pfmea.bosOperasyonlar.map((b) => [b.opNo, b.gerekce])));
   const bos = bosOperasyonlar(operasyonlar, pfmea);
-  const gerekce = (opNo: number): string => gerekceler.get(opNo) ?? '';
+  // Son yayının gerekçesi önerilir: bilerek boş bırakılan operasyona her revizyonda yeniden yazılmaz.
+  const gerekce = (opNo: number): string => gerekceler.get(opNo) ?? pfmea.bosOperasyonlar.find((b) => b.opNo === opNo)?.gerekce ?? '';
   const gerekceEksik = bos.some((o) => gerekce(o.opNo).trim() === '');
   const kapi = [...yayinKapisi(pfmea), { metin: 'Her operasyonda hata zinciri ya da gerekçe', tamam: !gerekceEksik }];
   const kapiTamam = kapi.every((k) => k.tamam);
@@ -43,6 +44,7 @@ export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir }: {
       }), { istekKimligi });
       await istemci.invalidateQueries({ queryKey: anahtarlar.pfmea(no) });
       istekKimligiYaz(yeniIstekKimligi());
+      gerekcelerYaz(new Map());
       onayYaz(false);
       bildirim.bildir('tamam', `PFMEA Rev ${String(c.revizyon)} yayınlandı.`);
     } catch (e) {
@@ -63,10 +65,14 @@ export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir }: {
             </li>
           ))}
         </ul>
-        {yazabilir && !guncel && bos.map((o) => (
-          <CokSatir key={o.opNo} etiket={`OP ${String(o.opNo)} · ${o.ad}: neden hata zinciri yok?`} rows={2} maxLength={300} required value={gerekce(o.opNo)}
-            onChange={(e) => { gerekcelerYaz(new Map(gerekceler).set(o.opNo, e.target.value)); }} />
-        ))}
+        {yazabilir && !guncel && bos.length > 0 && (
+          <div className="tc-proses-pf-gerekceler">
+            {bos.map((o) => (
+              <CokSatir key={o.opNo} etiket={`OP ${String(o.opNo)} · ${o.ad}: neden hata zinciri yok?`} rows={2} maxLength={300} required value={gerekce(o.opNo)}
+                onChange={(e) => { gerekcelerYaz(new Map(gerekceler).set(o.opNo, e.target.value)); }} />
+            ))}
+          </div>
+        )}
         <p className="tc-proses-not">
           {son === undefined ? 'Henüz yayın yok.' : guncel ? `Şimdiki sürüm Rev ${String(son.revizyon)} olarak yayında.`
             : `Rev ${String(son.revizyon)} yayınından sonra PFMEA değişti; yeni revizyon yayınlanmalı.`}
@@ -74,9 +80,10 @@ export function PfmeaSonuc({ no, veri, pfmea, operasyonlar, yazabilir }: {
         {yazabilir && (
           <div className="tc-proses-pf-arac">
             <Dugme tur="birincil" simge="lock" disabled={!kapiTamam || guncel} onClick={() => { onayYaz(true); }}
-              title={!kapiTamam ? 'Önce yayın kapısındaki eksikleri tamamlayın.' : guncel ? 'Bu sürüm zaten yayında.' : undefined}>
+              title={guncel ? 'Bu sürüm zaten yayında.' : undefined}>
               {`Rev ${String((son?.revizyon ?? 0) + 1)} olarak yayınla`}
             </Dugme>
+            {!kapiTamam && !guncel && <span className="tc-proses-not">Önce yayın kapısındaki eksikleri tamamlayın.</span>}
           </div>
         )}
       </section>
