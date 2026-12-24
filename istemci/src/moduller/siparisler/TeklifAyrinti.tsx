@@ -12,7 +12,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { SiparisinLogoEksikleri } from '../logo/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { TeklifBelgeleri } from './RfqBelgeleri.tsx';
-import { ISKONTO_ONAY_ESIGI, PLAN_TASLAGI_GORUNUMU, SIPARIS_DURUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kalanGun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI, teklifKapaliMi } from './gorunum.ts';
+import { PLAN_TASLAGI_GORUNUMU, SIPARIS_DURUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kalanGun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI, teklifKapaliMi } from './gorunum.ts';
 import { MalzemeSecici } from './MalzemeSecici.tsx';
 import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
 
@@ -21,7 +21,7 @@ const logoyaGitmez = (d: string | undefined): boolean => d === 'logoda' || d ===
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import { TeklifProjesiPenceresi } from './TeklifProjesiPenceresi.tsx';
 import { TeklifSiparisUygula } from './TeklifSiparisUygula.tsx';
-import { iskontoOnayiBekler, kabulSonrasiMi, surumVerilir } from './surum-kosullari.ts';
+import { kabulSonrasiMi, onayNedenleri, surumOnayiBekler, surumVerilir } from './surum-kosullari.ts';
 import { TeklifSurumFarki } from './TeklifSurumFarki.tsx';
 import { SurumKosullari, SurumToplamlari, surumFiyatSutunlari } from './TeklifSurumu.tsx';
 import { surumCakismasiMi, useFiyatGorur, useIskontoOnaylar, useOnaylayabilir, useKorumaliGonderim, useMaliyetToplamiGorur, useTerminOnaylar, useYazabilir, yazmaIletisi } from './yazma.ts';
@@ -207,18 +207,20 @@ export function TeklifAyrinti() {
     ...(gosterilen === null ? [] : surumFiyatSutunlari(t, gosterilen, fiyatGorur)),
   ];
 
-  // 63 b: onay bekleyen teklifte iskonto ve termin onayı ayrı bekler; hangisinin beklendiği sürümden ve plan taslağından okunur.
+  // 63 b: onay bekleyen teklifte sürüm (iskonto, fiyat, tutar) ve termin onayı ayrı bekler; hangisinin beklendiği sürümden ve plan taslağından okunur.
   const bekleyenTaslak = taslaklar.data?.taslaklar.find((x) => x.gorunum === 'onay-bekliyor') ?? null;
   const onayAsamasi = t.durum === 'onay-bekliyor' || kabulSonrasi;
-  const iskontoBekler = iskontoOnayiBekler(t);
-  const iskontoOnaylanir = iskontoOnaylar && !arsivde && onayAsamasi && son !== null && (son.iskontoOrani === null || iskontoBekler);
+  const iskontoBekler = surumOnayiBekler(t);
+  const iskontoOnaylanir = iskontoOnaylar && !arsivde && onayAsamasi && iskontoBekler;
+  const nedenler = son === null ? [] : onayNedenleri(son, t.paraBirimi);
+  const nedenMetni = nedenler.length === 0 ? 'nedenini fiyat yetkisi olan görür' : nedenler.join('; ');
   const terminOnaylanir = terminOnaylar && !arsivde && t.durum === 'onay-bekliyor' && bekleyenTaslak !== null;
   const formBasilir = fiyatGorur && gosterilen !== null;
   // 4457: durumun tek ana işi başlıkta sağda (sıradaki ilk iş); öteki işler "Diğer işlemler" menüsünde (sipariş içi ve talep sayfası gibi).
   const siparisAc = () => { donusumYaz((d) => ({ ...d, ...(d.termin === '' && (kabulTermin ?? t.istenenTarih) !== null ? { termin: kabulTermin ?? t.istenenTarih ?? '' } : {}), kdvOrani: kdvBaslangic })); dialogYaz('siparis'); };
   type Is = MenuOgesi & { ana?: boolean; onay?: 'onayla' };
   const isler: Is[] = [
-    ...(iskontoOnaylanir ? [{ anahtar: 'iskonto', baslik: 'İskontoyu onayla', simge: 'check' as const, ana: true, onay: 'onayla' as const, sec: () => dialogYaz('iskonto') }] : []),
+    ...(iskontoOnaylanir ? [{ anahtar: 'iskonto', baslik: 'Teklifi onayla', simge: 'check' as const, ana: true, onay: 'onayla' as const, sec: () => dialogYaz('iskonto') }] : []),
     ...(terminOnaylanir ? [{ anahtar: 'termin', baslik: 'Termini onayla', simge: 'gantt' as const, ana: true, onay: 'onayla' as const, sec: () => dialogYaz('termin') }] : []),
     ...(yazabilir && arsivde ? [{ anahtar: 'arsivden', baslik: 'Arşivden çıkar', simge: 'rotate' as const, ana: true, sec: () => komut.mutate({ yol: 'arsivden-cikar', govde: { surum: t.surum }, basari: 'Teklif arşivden çıkarıldı.' }) }] : []),
     ...(yazabilir && !arsivde && t.durum === 'kabul' ? [{ anahtar: 'siparis', baslik: 'Satış siparişine dönüştür', simge: 'next' as const, ana: true, sec: siparisAc }] : []),
@@ -306,7 +308,7 @@ export function TeklifAyrinti() {
           ['Sürüm', gosterilen === null ? 'Henüz verilmedi' : (
             <span key="s">
               {`${String(gosterilen.surumNo)}${t.kabulSurumu === gosterilen.surumNo ? ' · kabul edilen' : ''} · ${zamanMetni(gosterilen.olusturma)}`}
-              {gosterilen.iskontoOnaylayan !== null && <> <Rozet ton="bilgi">{`İskonto onayı: ${gosterilen.iskontoOnaylayan}`}</Rozet></>}
+              {gosterilen.iskontoOnaylayan !== null && <> <Rozet ton="bilgi">{`Onaylayan: ${gosterilen.iskontoOnaylayan}`}</Rozet></>}
             </span>
           )],
           ['Tutar (KDV dahil)', gosterilen === null ? null : !fiyatGorur ? kilitli : paraMetni(gosterilen.genelToplam ?? gosterilen.toplam, t.paraBirimi)],
@@ -329,8 +331,8 @@ export function TeklifAyrinti() {
       )}
       {!arsivde && t.durum === 'onay-bekliyor' && son && (iskontoBekler || bekleyenTaslak === null) && (
         <p className="tc-sp-ipucu tc-tk-not" role="status">
-          <strong>İskonto onayı bekliyor</strong>
-          {` Sürüm ${son.surumNo} %${ISKONTO_ONAY_ESIGI} sınırını aşıyor; müdür onaylayınca müşteriye gider. Onaylanmazsa yeni sürüm verin ya da reddedin.`}
+          <strong>Müdür onayı bekliyor</strong>
+          {` Sürüm ${son.surumNo}: ${nedenMetni}. Müdür onaylayınca müşteriye gider. Onaylanmazsa yeni sürüm verin ya da reddedin.`}
         </p>
       )}
       {!arsivde && t.durum === 'onay-bekliyor' && bekleyenTaslak !== null && (
@@ -354,7 +356,7 @@ export function TeklifAyrinti() {
       {!arsivde && kabulSonrasi && son !== null && t.kabulSurumu !== null && son.surumNo > t.kabulSurumu && (
         <p className="tc-sp-ipucu tc-tk-not" role="status">
           {iskontoBekler
-            ? <><strong>{`Sürüm ${son.surumNo} iskonto onayı bekliyor`}</strong>{` %${ISKONTO_ONAY_ESIGI} sınırını aşıyor; müdür onaylayınca müşteriye gider. Kabul edilen sürüm ${t.kabulSurumu} yerinde kalır.`}</>
+            ? <><strong>{`Sürüm ${son.surumNo} müdür onayı bekliyor`}</strong>{`: ${nedenMetni}. Müdür onaylayınca müşteriye gider. Kabul edilen sürüm ${t.kabulSurumu} yerinde kalır.`}</>
             : <><strong>{`Sürüm ${son.surumNo} müşteri kabulü bekliyor`}</strong>{` Kabul edilen sürüm ${t.kabulSurumu}${t.durum === 'siparis' ? ' ve sipariş' : ''} yerinde kalır; müşteri yeni sürümü kabul edince kaydedin. Kabul gelmezse yeni sürüm bekler, kabul edilen sürümü etkilemez.`}</>}
         </p>
       )}
@@ -401,7 +403,7 @@ export function TeklifAyrinti() {
                 {t.surumler.map((s, i) => ({ s, onceki: t.surumler[i - 1] ?? null })).reverse().map(({ s, onceki }) => (
                   <li key={s.surumNo}>
                     <span><strong>{`Sürüm ${s.surumNo}`}</strong> <span className="tc-sp-soluk">{zamanMetni(s.olusturma)}</span></span>
-                    <span>{fiyatGorur && paraMetni(s.toplam, t.paraBirimi)}{s.iskontoOnaylayan !== null && <> <Rozet ton="bilgi">{`İskonto onayı: ${s.iskontoOnaylayan}`}</Rozet></>}{t.kabulSurumu === s.surumNo && <> <Rozet ton="tamam">Kabul edilen</Rozet></>}{t.siparisteSurumNo === s.surumNo && <> <Rozet ton="bilgi">Siparişte</Rozet></>}{kabulSonrasi && t.kabulSurumu !== null && s.surumNo > t.kabulSurumu && <> <Rozet ton="uyari">Kabul bekliyor</Rozet></>}</span>
+                    <span>{fiyatGorur && paraMetni(s.toplam, t.paraBirimi)}{s.iskontoOnaylayan !== null && <> <Rozet ton="bilgi">{`Onaylayan: ${s.iskontoOnaylayan}`}</Rozet></>}{t.kabulSurumu === s.surumNo && <> <Rozet ton="tamam">Kabul edilen</Rozet></>}{t.siparisteSurumNo === s.surumNo && <> <Rozet ton="bilgi">Siparişte</Rozet></>}{kabulSonrasi && t.kabulSurumu !== null && s.surumNo > t.kabulSurumu && <> <Rozet ton="uyari">Kabul bekliyor</Rozet></>}</span>
                     <TeklifSurumFarki teklif={t} surum={s} onceki={onceki} />
                   </li>
                 ))}
@@ -479,14 +481,14 @@ export function TeklifAyrinti() {
 
       <OnayPenceresi
         acik={dialog === 'iskonto' && son !== null}
-        baslik="İskontoyu onayla"
+        baslik="Teklifi onayla"
         onayMetni="Onayla"
         yukleniyor={komut.isPending}
         vazgec={kapat}
-        onayla={() => komut.mutate({ yol: 'iskonto-onayla', govde: { surum: t.surum }, basari: 'İskonto onaylandı; teklif müşteride.' })}
+        onayla={() => komut.mutate({ yol: 'iskonto-onayla', govde: { surum: t.surum }, basari: bekleyenTaslak === null ? 'Teklif onaylandı; müşteriye verilebilir.' : 'Teklif onaylandı; termin onayı bekleniyor.' })}
       >
         <div className="tc-sp-yigin">
-          <p>{`${t.no} sürüm ${son?.surumNo ?? ''}: %${son?.iskontoOrani === null || son === null ? '' : miktarMetni(son.iskontoOrani)} iskonto onaylanır ve teklif müşteriye gider.`}</p>
+          <p>{`${t.no} sürüm ${son?.surumNo ?? ''}: ${nedenMetni}. Onaylayınca ${bekleyenTaslak === null ? 'teklif müşteriye gider' : 'yalnız termin onayı kalır'}.`}</p>
           {hata !== null && <p className="tc-sp-hata" role="alert">{hata}</p>}
         </div>
       </OnayPenceresi>

@@ -167,8 +167,8 @@ export const EPOSTA_OLAY_SABLONLARI: readonly EpostaOlaySablonu[] = [
     alanAdlari: { firma: 'Müşteri', son_tarih: 'Termin' }, dugmeYazisi: 'Teklifi aç',
   },
   {
-    tur: 'siparisler.iskonto-onay-bekliyor', ad: 'Satış teklifi iskonto onayı bekliyor', sinif: 'is', simge: 'tag', serit: 'turuncu', akis: ['satis', 0],
-    govde: 'Merhaba {alici_adi},\n\n{islem_yapan} onay sınırını aşan iskontolu bir satış teklifi hazırladı. Sen onaylamadan teklif müşteriye verilemez. Oran ve tutar uygulamadadır.',
+    tur: 'siparisler.iskonto-onay-bekliyor', ad: 'Satış teklifi onay bekliyor', sinif: 'is', simge: 'tag', serit: 'turuncu', akis: ['satis', 0],
+    govde: 'Merhaba {alici_adi},\n\n{islem_yapan} onay isteyen bir satış teklifi hazırladı: iskonto, fiyat indirimi ya da tutar sınırı aşıyor. Sen onaylamadan teklif müşteriye verilemez. Neden, oran ve tutar uygulamadadır.',
     tabloAlanlari: ['kayit_no', 'firma', 'son_tarih', 'islem_yapan', 'miktar'],
     alanAdlari: { firma: 'Müşteri', son_tarih: 'Termin' }, dugmeYazisi: 'Teklifi aç',
   },
@@ -179,8 +179,8 @@ export const EPOSTA_OLAY_SABLONLARI: readonly EpostaOlaySablonu[] = [
     alanAdlari: { firma: 'Müşteri', son_tarih: 'Termin' }, dugmeYazisi: 'Teklifi aç',
   },
   {
-    tur: 'siparisler.iskonto-onaylandi', ad: 'Satış teklifinin iskontosu onaylandı', sinif: 'bilgi', simge: 'tag', serit: 'yesil', akis: ['satis', 0],
-    govde: 'Merhaba {alici_adi},\n\nVerdiğin teklifin iskontosu onaylandı. Teklifin başka onayı kalıp kalmadığı uygulamadadır.',
+    tur: 'siparisler.iskonto-onaylandi', ad: 'Satış teklifi onaylandı', sinif: 'bilgi', simge: 'tag', serit: 'yesil', akis: ['satis', 0],
+    govde: 'Merhaba {alici_adi},\n\nVerdiğin teklif iskontosu, fiyatı ve tutarıyla onaylandı. Teklifin başka onayı kalıp kalmadığı uygulamadadır.',
     tabloAlanlari: ['kayit_no', 'firma', 'son_tarih', 'islem_yapan', 'miktar'],
     alanAdlari: { firma: 'Müşteri', son_tarih: 'Termin' }, dugmeYazisi: 'Teklifi aç',
   },

@@ -71,11 +71,13 @@ const TEKLIF = {
   istenenTarih: '2026-11-15', aciklama: 'Deneme açıklaması', not: null, kabulSurumu: null, siparisId: null, sonSurumNo: 1,
   olusturma: '2026-10-01T09:00:00+03:00', guncelleme: null, surum: 4, olusturanId: 3, arsiv: null, rfqId: null, rfqNo: null,
 } satisfies Teklif;
+// 4935: onay isteyen sürüm.
+const ONAY_ISTER = { gerekir: true, indirim: null, tutar: null };
 const SURUM_1 = {
   surumNo: 1, iskontoOrani: '10.00', teslimGun: 14, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2099-01-01', aciklama: 'Kaplama dahil',
   olusturma: '2026-10-02T09:00:00+03:00',
   fiyatlar: [{ satirId: 11, birimFiyat: '10.0000', iskontoluFiyat: '9.0000', tutar: '360.00', birimFiyati: null }], toplam: '360.00',
-  iskontoOnaylayan: null, iskontoOnayAni: null, kdvOrani: null, kdvTutari: null, genelToplam: null,
+  iskontoOnaylayan: null, iskontoOnayAni: null, onay: { gerekir: false, indirim: null, tutar: null }, kdvOrani: null, kdvTutari: null, genelToplam: null,
 };
 const KDV_SECENEKLERI = { oranlar: ['0.00', '1.00', '10.00', '20.00'], genel: '20.00' };
 const TEKLIF_VERILDI = { ...TEKLIF, siparisteSurumNo: null, kdvSecenekleri: KDV_SECENEKLERI, satirlar: [TEKLIF_SATIR], surumler: [SURUM_1] } satisfies TeklifAyrintisi;
@@ -162,6 +164,7 @@ function sunucuKur(kullanici: Kullanici, ozel: Ozel = () => undefined) {
       if (yol.startsWith('/siparisler/malzeme-secenekleri')) return json(200, MALZEMELER);
       if (yol === '/siparisler/birim-secenekleri') return json(200, BIRIMLER);
       if (yol === '/siparisler/odeme-secenekleri') return json(200, ODEME_SECENEKLERI);
+      if (yol === '/siparisler/teklif-onay-siniri') return json(200, { tutar: null, paraBirimi: 'TRY' });
       if (/^\/plan\/siparisler\/\d+\/carpan$/.test(yol)) return json(200, CARPAN_YOK);
       if (yol === '/uretim-emirleri/siparis-acilisi/5') return json(200, ACILIS);
       if (/^\/siparisler\/\d+\/surumler$/.test(yol)) return json(200, { revizyonlar: [] } satisfies SiparisRevizyonlariCevabi);
@@ -2134,12 +2137,12 @@ describe('Teklifler', () => {
     for (const ad of ['Düzenle', 'Yeni sürüm ver']) expect(ogeler).not.toContain(ad);
   });
 
-  it('4457 D3: kabulden sonra verilen sürüm iskonto onayı beklerken kabul kaydı yok; onaylayanın ana işi "İskontoyu onayla"', async () => {
-    const surum2 = { ...SURUM_1, surumNo: 2, iskontoOrani: '15.00', olusturma: '2026-10-05T09:00:00+03:00' };
+  it('4457 D3: kabulden sonra verilen sürüm onay beklerken kabul kaydı yok; onaylayanın ana işi "Teklifi onayla"', async () => {
+    const surum2 = { ...SURUM_1, surumNo: 2, iskontoOrani: '15.00', onay: ONAY_ISTER, olusturma: '2026-10-05T09:00:00+03:00' };
     const teklif = { ...TEKLIF_VERILDI, durum: 'kabul', kabulSurumu: 1, sonSurumNo: 2, surumler: [SURUM_1, surum2] } satisfies TeklifAyrintisi;
     const istekler = teklifKur({ ...FIYATCI, islemler: [...FIYATCI.islemler, 'siparisler.iskonto-onayla'] }, teklif);
     ac('/siparisler/teklifler/21');
-    expect((await screen.findByRole('button', { name: 'İskontoyu onayla' })).className).toContain('tc-tk-ana');
+    expect((await screen.findByRole('button', { name: 'Teklifi onayla' })).className).toContain('tc-tk-ana');
     await oturumCozuldu(istekler);
     expect(screen.queryByRole('button', { name: 'Sürüm 2 kabulünü kaydet' })).toBeNull();
     expect(await teklifMenuOgeleri(true)).not.toContain('Sürüm 2 kabulünü kaydet');
@@ -2409,8 +2412,8 @@ describe('Teklifler', () => {
     expect(await screen.findByText(not)).toBeTruthy();
   });
 
-  it('291 a: iskonto onayı bekleyen teklifte yazar onaylayamaz; müdür onaylar, teklif müşteriye gider', async () => {
-    const bekleyen = { ...TEKLIF_VERILDI, durum: 'onay-bekliyor', surumler: [{ ...SURUM_1, iskontoOrani: '15.00' }] } satisfies TeklifAyrintisi;
+  it('291 a: müdür onayı bekleyen teklifte yazar onaylayamaz; müdür onaylar, teklif müşteriye gider', async () => {
+    const bekleyen = { ...TEKLIF_VERILDI, durum: 'onay-bekliyor', surumler: [{ ...SURUM_1, iskontoOrani: '15.00', onay: ONAY_ISTER }] } satisfies TeklifAyrintisi;
     const onayli = {
       ...bekleyen, durum: 'verildi', surum: 5, surumler: [{ ...bekleyen.surumler[0]!, iskontoOnaylayan: 'Deneme Mudur', iskontoOnayAni: '2026-10-20T09:00:00+03:00' }],
     } satisfies TeklifAyrintisi;
@@ -2421,28 +2424,63 @@ describe('Teklifler', () => {
     };
     sunucuKur(YAZAR, yaniti);
     ac('/siparisler/teklifler/21');
-    expect(await screen.findByText('İskonto onayı bekliyor', { selector: 'strong' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'İskontoyu onayla' })).toBeNull();
+    expect(await screen.findByText('Müdür onayı bekliyor', { selector: 'strong' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Teklifi onayla' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Müşteri kabulünü kaydet' })).toBeNull();
     cleanup();
     const MUDUR: Kullanici = { id: 5, ad: 'Deneme Mudur', islemler: [...KOK, 'siparisler.iskonto-onayla'] };
     const istekler = sunucuKur(MUDUR, yaniti);
-    // 3431 a: e-postadaki Onayla teklifi açıp İskontoyu onayla düğmesine odaklanır; pencere açılmaz, adresten eylem silinir.
+    // 3431 a: e-postadaki Onayla teklifi açıp Teklifi onayla düğmesine odaklanır; pencere açılmaz, adresten eylem silinir.
     ac('/siparisler/teklifler/21?eylem=onayla');
-    const iskontoDugmesi = await screen.findByRole('button', { name: 'İskontoyu onayla' });
+    const iskontoDugmesi = await screen.findByRole('button', { name: 'Teklifi onayla' });
     await waitFor(() => { expect(document.activeElement).toBe(iskontoDugmesi); });
     await waitFor(() => { expect(screen.getByTestId('arama').textContent).toBe(''); });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(yazmalar(istekler)).toHaveLength(0);
     cleanup();
     ac('/siparisler/teklifler/21');
-    fireEvent.click(await screen.findByRole('button', { name: 'İskontoyu onayla' }));
-    const pencere = await screen.findByRole('dialog', { name: 'İskontoyu onayla' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Teklifi onayla' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Teklifi onayla' });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Onayla' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/teklifler/21/iskonto-onayla', govde: { surum: 4 } });
-    expect(await screen.findByText('İskonto onayı: Deneme Mudur')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'İskontoyu onayla' })).toBeNull();
+    expect(await screen.findByText('Onaylayan: Deneme Mudur')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Teklifi onayla' })).toBeNull();
+  });
+
+  it('4935: %0 iskontolu, tutardan ve fiyat indiriminden bekleyen teklif nedenini yazar ve ekrandan onaylanır; fiyat görmeyen nedeni görmez', async () => {
+    const tutar = { tutar: '120000.00', sinir: '100000.00', paraBirimi: 'TRY', kur: null, sinirKuru: null, kurGunu: null, kurEski: false };
+    const bekleyen = { ...TEKLIF_VERILDI, durum: 'onay-bekliyor', surumler: [{ ...SURUM_1, iskontoOrani: '0.00', onay: { gerekir: true, indirim: '12.50', tutar } }] } satisfies TeklifAyrintisi;
+    const mudur: Kullanici = { id: 5, ad: 'Deneme Mudur', islemler: [...KOK, 'siparisler.fiyat-oku', 'siparisler.iskonto-onayla'] };
+    const kur = (kisi: Kullanici, t: unknown) => sunucuKur(kisi, (yontem, yol) => (yol === '/siparisler/teklifler/21' ? json(200, t)
+      : yontem === 'POST' && yol === '/siparisler/teklifler/21/iskonto-onayla' ? json(200, { ...bekleyen, durum: 'verildi' }) : undefined));
+    const istekler = kur(mudur, bekleyen);
+    ac('/siparisler/teklifler/21');
+    fireEvent.click(await screen.findByRole('button', { name: 'Teklifi onayla' }));
+    const NEDEN = /fiyat önceki sürüme göre %12,5 düşük, sınır %10; iskontosuz toplam \D*120\.000,00\D*, sınır \D*100\.000,00/;
+    const pencere = await screen.findByRole('dialog', { name: 'Teklifi onayla' });
+    expect(within(pencere).getByText(NEDEN)).toBeTruthy();
+    expect(screen.getAllByText(NEDEN)).toHaveLength(2);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    cleanup();
+    kur({ ...mudur, islemler: [...KOK, 'siparisler.iskonto-onayla'] }, { ...bekleyen, surumler: [{ ...bekleyen.surumler[0]!, iskontoOrani: null, onay: { gerekir: true, indirim: null, tutar: null } }] });
+    ac('/siparisler/teklifler/21');
+    expect(await screen.findByText(/nedenini fiyat yetkisi olan görür/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Teklifi onayla' })).toBeTruthy();
+  });
+
+  it('4935: sürüm formu onaya neyin gideceğini yazar; tutar sınırı girilmemişse bunu söyler', async () => {
+    for (const [sinir, metin] of [
+      [{ tutar: null, paraBirimi: 'TRY' }, 'Tutar sınırı girilmedi; yalnız %10 üstü iskonto ya da önceki fiyata göre %10 üstü indirim müdür onayına gider.'],
+      [{ tutar: '100000.00', paraBirimi: 'EUR' }, /^Müdür onayına gider: .* toplamı \D*100\.000,00\D* üstü teklif\.$/],
+    ] as const) {
+      sunucuKur(FIYATCI, (yontem, yol) => (yontem !== 'GET' ? undefined : yol === '/siparisler/teklif-onay-siniri' ? json(200, sinir)
+        : yol === '/siparisler/teklifler/21' ? json(200, TEKLIF_VERILDI) : undefined));
+      ac('/siparisler/teklifler/21/teklif-ver');
+      expect(await screen.findByText(metin)).toBeTruthy();
+      cleanup();
+    }
   });
 
   it('revizyon ve red notsuz gitmez; notla gövdede gider', async () => {
@@ -3215,7 +3253,7 @@ describe('Teklif termin ve fiyat (44)', () => {
     });
     ac('/siparisler/teklifler/21?eylem=onayla');
     expect(await screen.findByText('Termin onayı bekliyor')).toBeTruthy();
-    expect(screen.queryByText('İskonto onayı bekliyor')).toBeNull();
+    expect(screen.queryByText('Müdür onayı bekliyor')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /Plan taslakları/ }));
     expect(await screen.findByText('Plancı onayı bekliyor')).toBeTruthy();
     // 3431 a: e-postadaki Onayla, plan taslakları yüklenince Termini onayla düğmesine odaklanır; pencere açılmaz.
@@ -3430,7 +3468,7 @@ describe('3438 a: kalem yürürlükteki revizyonu seçer', () => {
     it('4687: siparişteki teklifte sayfa son sürümden dolar; iskontosu sınırı aşan sürüm "verildi" değil "onay bekliyor" yazar, form açılmaz', async () => {
       sunucuKur(FIYATCI, (yontem, yol) => {
         if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, { ...SIPARISTE, sonSurumNo: 2 });
-        if (yontem === 'POST' && yol === '/siparisler/teklifler/21/surum-ver') return json(200, { ...SIPARISTE, sonSurumNo: 3, surum: 7, surumler: [...SIPARISTE.surumler, { ...SURUM_2, surumNo: 3, iskontoOrani: '15.00' }] } satisfies TeklifAyrintisi);
+        if (yontem === 'POST' && yol === '/siparisler/teklifler/21/surum-ver') return json(200, { ...SIPARISTE, sonSurumNo: 3, surum: 7, surumler: [...SIPARISTE.surumler, { ...SURUM_2, surumNo: 3, iskontoOrani: '15.00', onay: ONAY_ISTER }] } satisfies TeklifAyrintisi);
         return undefined;
       });
       ac('/siparisler/teklifler/21/teklif-ver');
@@ -3448,7 +3486,8 @@ describe('3438 a: kalem yürürlükteki revizyonu seçer', () => {
 
     it('iskontosu sınırı aşan yeni sürümün kabulü müdür onayından sonra kaydedilir', async () => {
       for (const [iskontoOnaylayan, acik] of [[null, false], ['Deneme Müdür', true]] as const) {
-        const t = { ...KABUL_1, surumler: [SURUM_1, { ...SURUM_2, iskontoOrani: '15.00', iskontoOnaylayan }] } satisfies TeklifAyrintisi;
+        const iskontoOnayAni = acik ? '2026-10-20T09:00:00+03:00' : null;
+        const t = { ...KABUL_1, surumler: [SURUM_1, { ...SURUM_2, iskontoOrani: '15.00', onay: ONAY_ISTER, iskontoOnaylayan, iskontoOnayAni }] } satisfies TeklifAyrintisi;
         sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/teklifler/21' ? json(200, t) : undefined));
         ac('/siparisler/teklifler/21');
         expect((await teklifMenuOgeleri(true)).includes('Sürüm 2 kabulünü kaydet')).toBe(acik);

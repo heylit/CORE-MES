@@ -30,6 +30,14 @@ const hucreMetni = (h: FormKagidi['satirlar'][number]['hucreler'][number]) => (t
 
 // 4457: teklif formu referans form düzeninde (EkoTiger Satış Teklifi; satın alma formlarıyla aynı çizici).
 describe('Teklif formu kâğıdı ve PDF (4457)', () => {
+  it('4935: onayı bekleyen sürümün kâğıdı ilk kutuda müşteriye verilmeyeceğini yazar; onaylı sürümde kutu yok', () => {
+    expect(kutuBasliklari(kagit(), 'giris')).not.toContain('ONAY BEKLİYOR');
+    const tr = kagit({ veri: { ...VERI, onayBekler: true } });
+    expect(kutuBasliklari(tr, 'giris')[0]).toBe('ONAY BEKLİYOR');
+    expect(JSON.stringify(tr.giris[0])).toContain('müşteriye verilmez');
+    expect(kutuBasliklari(kagit({ dil: 'en', veri: { ...VERI, onayBekler: true } }), 'giris')[0]).toBe('PENDING APPROVAL');
+  });
+
   it('referans sırası: bant, künye, müşteri / teklifi veren, ödeme / teslimat, giriş, kalemler, toplamlar, açıklama / şartlar, üç imza', () => {
     const f = kagit();
     expect(f.baslik).toBe('SATIŞ TEKLİFİ');

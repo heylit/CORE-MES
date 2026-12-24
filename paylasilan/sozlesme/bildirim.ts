@@ -121,7 +121,7 @@ const ELLE_TANIMLI_TURLER = {
   'malzemeler.kart-onaylandi': { baslik: 'Malzeme kartın onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/malzemeler', varsayilan: { mesaj: false, eposta: true } },
   'siparisler.siparis-onaylandi': { baslik: 'Açtığın sipariş onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: true } },
   'siparisler.siparis-iptal-edildi': { baslik: 'Açtığın sipariş iptal edildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/siparisler', varsayilan: { mesaj: false, eposta: true } },
-  'siparisler.iskonto-onaylandi': { baslik: 'Teklif iskontosu onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true } },
+  'siparisler.iskonto-onaylandi': { baslik: 'Teklif onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true } },
   'siparisler.termin-onaylandi': { baslik: 'Teklif termini onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true } },
   'ik.izin-onaylandi': { baslik: 'İzin talebin onaylandı', onem: 'bilgi', onaySonucu: true, alanIslemler: [], yol: '/ik-islemlerim/izinlerim', varsayilan: { mesaj: false, eposta: true } },
   'ik.izin-reddedildi': { baslik: 'İzin talebin reddedildi', onem: 'uyari', onaySonucu: true, alanIslemler: [], yol: '/ik-islemlerim/izinlerim', varsayilan: { mesaj: false, eposta: true } },
@@ -136,9 +136,9 @@ const ELLE_TANIMLI_TURLER = {
   'siparisler.teklif-siparise-dondu': {
     baslik: 'Satış teklifi siparişe dönüştü', onem: 'bilgi', alanIslemler: ['siparisler.yaz'], yol: '/siparisler', varsayilan: { mesaj: false, eposta: false },
   },
-  // 291 a: %10 üstü iskontolu teklif sürümü müdür onayını bekler.
+  // 291 a, 4935: %10 üstü iskontolu ya da indirimli, tutar sınırını aşan teklif sürümü müdür onayını bekler.
   'siparisler.iskonto-onay-bekliyor': {
-    baslik: 'Teklif iskonto onayı bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['siparisler.iskonto-onayla'], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true },
+    baslik: 'Teklif onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['siparisler.iskonto-onayla'], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true },
   },
   // 63 b: istenen termini başka siparişi geciktiren satış taslağı termin onayını bekler; bildirim onay yetkilisine gider (871).
   'siparisler.termin-onay-bekliyor': {
