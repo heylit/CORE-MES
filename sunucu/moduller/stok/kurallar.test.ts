@@ -9,7 +9,7 @@ import {
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, eksiKapanisiCikisNotu, eksiKapanisiEngeli, eksiKapanisiMi, eksiKapanisiNotu, geriAlmaEngeli, sayilmisTeslimEngeli, teslimdenEksilen, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, kapananEmrinIstegiDuserMi, adimMiktarEngeli, istekKarsilamalari,
-  adetMiktari, bolunmePayi, birimSayisi, gelenBirimi, oranliGirdi, planPayi, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
+  adetMiktari, bolunmePayi, birimTopla, birlestirmeEksikDal, birimSayisi, gelenBirimi, oranliGirdi, planPayi, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
@@ -1457,6 +1457,17 @@ describe('5027: kesirli birimde parça parça fason (saf)', () => {
     assert.equal(tamAdetSayisi(2667n, B, 20), 8n);
     assert.equal(tamAdetSayisi(4999n, '5', 20), 0n);
     assert.equal(tamAdetSayisi(0n, B, 20), 0n);
+  });
+
+  test('5057: aynı karttaki dalların birimi kesirle toplanır; yuvarlama birikmez', () => {
+    assert.equal(birimTopla('0.3333', '12.75'), '13.0833');
+    assert.equal(birimTopla('2.0000/3', '1.0000/3'), '1.0000');
+    assert.equal(adetMiktari(90000n, birimTopla('2.0000/3', '1')), 150000n);
+  });
+
+  test('5057: eksik dal iletisi en az daldaki adedi önerir; hiç parça yoksa önermez', () => {
+    assert.match(birlestirmeEksikDal(9, [{ opNo: 10, giden: 7 }, { opNo: 20, giden: 6 }]), /OP 10: stokta 7 adetlik parça var; OP 20: stokta 6 adetlik parça var\. Gidiş yazılmadı; 6 adet gönderin/);
+    assert.match(birlestirmeEksikDal(9, [{ opNo: 20, giden: 0 }]), /Gidiş yazılmadı; eksik parçanın sayımını ve yerini düzeltin\.$/);
   });
 
   test('taşınan adet: ikinci gidişin miktarı toplamın farkıdır, taşınmayan parça çıkmaz; hiç taşınmayan sıfırdır', () => {
