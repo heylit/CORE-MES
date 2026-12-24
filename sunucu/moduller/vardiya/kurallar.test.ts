@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  duzeltmeleriUygula, duzenDonemleri, duzeniPaketle, gununDuzeni, isGunleriniSec, isGunuBagi,
+  donemFarki, duzeltmeleriUygula, duzenDonemleri, duzenFarki, duzeniPaketle, gununDuzeni, isGunleriniSec, isGunuBagi,
   aralik, araliklardanCikar, atamaPayi, ayrildiMi, durusAraliklari, fazlaMesaiKisiHatasi, sonCalismaGunu, fazlaMesaiHatasi, fazlaMesaiUyanlar, fazlaMesaiVardiyasi, gunNetDakikasiEk, izinliKisim, onayliIzinGunleri, durusHatasi, durusuDuzenle, gecmisMi, gunFarki, gunNetDakikasi, gununCalismaAraliklari, gununMolaAraliklari, gununSonDakikasi, kaynagaUyanlar, gunlukDakika, gununVardiyalari, haftaGunu, haftaKopyasi, kisininIstasyonu, topluMatris, molaDenetle, netDakika, netSureHatasi, takvimGunleriniBirlestir,
   kisiTakvimiGorunur, takvimAraliklari, tarihEkle, vardiyaKadrosu, vardiyaParcalari, araliklarCakisir, fazlaMesaiDakikaAraligi, vardiyaDakikaAraligi,
 } from './kurallar.ts';
@@ -487,5 +487,39 @@ describe('4931: geçmişe dönük düzeltme', () => {
       { tur: 'departman', hedefId: 8, deger: 1 }, { tur: 'varsayilan', deger: null })]), gun(10));
     assert.deepEqual([...d.vardiyalar.values()], [{ id: 1, ad: 'Gündüz', ...saat }]);
     assert.deepEqual([d.vardiyaGunleri, [...d.departmanVardiyasi], d.varsayilanVardiya, d.matris], [[{ vardiyaId: 1, gun: 6 }], [[7, 1], [8, 1]], null, DUZEN.matris]);
+  });
+
+  test('VR-37: düzen farkı yalnız çalışma saatini değiştirenleri sayar', () => {
+    const v = { id: 1, ad: 'A', baslangic: '08:00', bitis: '16:00', aktif: true, molalar: [{ baslangic: '12:00', bitis: '12:30' }] };
+    const kur = (x: Partial<Duzen> = {}, y: Partial<typeof v> = {}): Duzen => ({
+      vardiyalar: new Map([[1, { ...v, ...y }]]), matris: [{ isMerkeziId: 5, gun: 1, vardiyaId: 1 }, { isMerkeziId: 5, gun: 2, vardiyaId: 1 }], kisiVardiyasi: new Map([[7, 1]]),
+      vardiyaGunleri: [{ vardiyaId: 1, gun: 1 }], departmanVardiyasi: new Map([[9, 1]]), varsayilanVardiya: null, ...x,
+    });
+    const hepsi = { isMerkeziIdleri: [], kisiIdleri: [], hepsi: true };
+    for (const [ad, duzen, beklenen] of [
+      ['aynı', kur(), null],
+      ['ad', kur({}, { ad: 'B' }), null],
+      ['sıra', kur({ matris: kur().matris.toReversed() }), null],
+      ['kullanılmayan yeni vardiya', kur({ vardiyalar: new Map([[1, v], [2, { ...v, id: 2 }]]) }), null],
+      ['başlangıç', kur({}, { baslangic: '07:00' }), hepsi],
+      ['bitiş', kur({}, { bitis: '17:00' }), hepsi],
+      ['mola', kur({}, { molalar: [] }), hepsi],
+      ['kapanan vardiya', kur({}, { aktif: false }), hepsi],
+      ['vardiya günü', kur({ vardiyaGunleri: [] }), hepsi],
+      ['departman', kur({ departmanVardiyasi: new Map() }), hepsi],
+      ['varsayılan', kur({ varsayilanVardiya: 1 }), hepsi],
+      ['matris', kur({ matris: [{ isMerkeziId: 5, gun: 1, vardiyaId: 1 }, { isMerkeziId: 4, gun: 2, vardiyaId: 1 }] }), { isMerkeziIdleri: [4, 5], kisiIdleri: [], hepsi: false }],
+      ['kişi', kur({ kisiVardiyasi: new Map([[8, 1]]) }), { isMerkeziIdleri: [], kisiIdleri: [7, 8], hepsi: false }],
+    ] as const) {
+      assert.deepEqual(duzenFarki(kur(), duzen), beklenen, ad);
+      assert.deepEqual(duzenFarki(duzen, kur()), beklenen, `${ad}, ters`);
+    }
+    const kapali = (d: Partial<Duzen> = {}) => kur(d, { aktif: false });
+    assert.equal(duzenFarki(kapali(), kur({}, { aktif: false, bitis: '17:00' })), null, 'kapalı vardiyanın saati');
+    const gun = (ilkGun: string, duzen: Duzen) => ({ ilkGun, duzen });
+    const once = [gun('2026-01-01', kur())];
+    assert.equal(donemFarki(once, [...once, gun('2026-01-05', kur())]), null, 'dönemin bölünmesi');
+    assert.deepEqual(donemFarki(once, [...once, gun('2026-01-05', kur({ matris: [] })), gun('2026-01-09', kur({ kisiVardiyasi: new Map(), varsayilanVardiya: 1 }))]),
+      { ilkGun: '2026-01-05', isMerkeziIdleri: [5], kisiIdleri: [7], hepsi: true }, 'dönemlerin farkları birleşir');
   });
 });

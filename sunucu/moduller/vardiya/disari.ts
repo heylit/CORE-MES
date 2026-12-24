@@ -14,9 +14,12 @@ export { gunlerinVardiyaTanimlari } from './servis.ts';
 // Kişi -> vardiya (takvim ekranının `kisiVardiyalari` alanıyla aynı okuma). Satış teklifi denemesi (R&R) sunucuda takvim ekini bununla ve
 // `vardiyaMatrisi` ile kurar. Vardiyası olmayan kişi listede yoktur. Yetki denetlemez: çağıran uç denetler.
 export { kisiVardiyalari } from './servis.ts';
-// 4931 D2a: bugünden sonra başlayan düzen dönemleri; bekleyen değişiklik yoksa boştur. Yukarıdaki okumalar yalnız bugünün düzenidir.
-export { ileriDuzenDonemleri } from './ileri.ts';
-export type { IleriDuzenDonemi } from './ileri.ts';
+// 4931 D2: planın okuması. Bugünkü düzen, bugünkünden farklıysa dünkü ve bugünden sonra başlayan dönemler tek anlık görüntüden gelir;
+// yukarıdaki okumalar yalnız bugünün düzenidir. Düzen değişince `duzenDegistiDinle` komutla aynı işlemde haber verir (sunucu/kablolama).
+export { planDuzenleri } from './ileri.ts';
+export type { PlanDuzeni } from './ileri.ts';
+export { duzenDegistiDinle } from './servis.ts';
+export type { DuzenDegistiOlayi } from './servis.ts';
 // Tek tanım (kullanıcı kararı "Tek tanım"): iş merkezi x vardiya kadrosu (kişiler ve atama payı, sent) ve iş merkezinin çalışan makine sayısı.
 // İstasyonlar ve Vardiya ekranları, kapasite ve OEE kişi ve makine sayısını yalnız buradan alır.
 export { calisirMakineSayilari, isMerkeziKisiPaylari, vardiyaKadrosu } from './servis.ts';
