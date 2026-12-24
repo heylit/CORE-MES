@@ -341,3 +341,12 @@ export function devirUyarisi(g: { lotAdedi: number | null; emirAdedi: number; em
   if (g.lotAdedi === null) parcalar.push('Lot adedi bilinmiyor; statüsüz ayrım düşülmedi.');
   return parcalar.join(' ');
 }
+
+// Bölünen parça adımdan geçmiş mi: malzemesi ve statüsü o adımın ya da sonraki bir adımın çıktısıysa evet; önceki adımın çıktısı ya da
+// işlenmemiş malzemeyse hayır. Statüsüz rotada işlenmemiş malzeme ile adımın çıktısı ayırt edilemez: null (bilinmiyor).
+export interface AdimCiktisi { malzemeId: number; statuId: number | null; kendisi: boolean; gecmis: boolean }
+export function bolunenSayildiMi(ciktilar: readonly AdimCiktisi[], p: { malzemeId: number; statuId: number | null; islenmemis: boolean }): boolean | null {
+  const uyan = ciktilar.filter((c) => c.malzemeId === p.malzemeId && c.statuId === p.statuId);
+  if (!uyan.some((c) => c.gecmis)) return false;
+  return p.islenmemis || uyan.some((c) => !c.gecmis) ? null : true;
+}

@@ -384,15 +384,24 @@ export const eskiPartileriyle = async (db: Db, partiId: number): Promise<number[
   (await db.sorgu<{ id: number }>(`${ESKI_PARTILERIYLE} SELECT id::int FROM partiler ORDER BY id`, [partiId])).map((p) => p.id);
 // Canlı sayımın yazdığı giriş açıklamasıyla ayrılır.
 export const URETIM_SAYIMI = 'Üretim sayımı · emir ';
+// Bölünen lotun parçası üst lotun girişinden doğmuştur. ust: üst lotun (numarası değiştiyse yenisinin de) girişi; partinin kendi girişlerinden sonra gelir.
 // Konumda emrin partisine (ve lotunun eski partilerine) yazılmış, geri alınmamış üretim girişleri. Düzeltme önce sayımın kendi girişlerinden,
 // en yeniden eskiye geri alır: elle girilen parça sayım girişine dönerse devreye alma onu bir daha önerirdi. Devreye almanın girişi sayımın değildir: yalnız devreye almanın kendisi geri alınınca döner (4760).
-export const geriAlinmamisUretimGirisleri = (db: Db, konumId: number, partiId: number, statuId: number | null): Promise<{ id: number; miktar: string; partiId: number }[]> =>
+export const geriAlinmamisUretimGirisleri = (db: Db, konumId: number, partiId: number, statuId: number | null): Promise<{ id: number; miktar: string; partiId: number; ust: boolean }[]> =>
   db.sorgu(
-    `${ESKI_PARTILERIYLE}
-     SELECT h.id, h.miktar::text AS miktar, h.parti_id::int AS "partiId" FROM stok_hareketi h
-      WHERE h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.hedef_konum_id = $2 AND h.parti_id IN (SELECT id FROM partiler) AND h.hedef_statu_id IS NOT DISTINCT FROM $3
+    `WITH RECURSIVE soy(lot, ust) AS (
+       SELECT refakat_partisi_id, false FROM stok_parti WHERE id = $1 AND refakat_partisi_id IS NOT NULL
+       UNION SELECT y.lot, y.ust FROM soy CROSS JOIN LATERAL (
+         SELECT s.ust_refakat_partisi_id AS lot, soy.ust OR s.tur = 'bolme' AS ust FROM stok_uretim_lotu_soyu s WHERE s.alt_refakat_partisi_id = soy.lot AND s.tur IN ('birlesme', 'bolme')
+         UNION ALL SELECT s.alt_refakat_partisi_id, true FROM stok_uretim_lotu_soyu s WHERE soy.ust AND s.ust_refakat_partisi_id = soy.lot AND s.tur = 'birlesme') y),
+     partiler(id, ust) AS (
+       SELECT x.id, bool_and(x.ust) FROM (
+         SELECT $1::bigint AS id, false AS ust UNION ALL SELECT e.id, soy.ust FROM stok_parti e JOIN soy ON soy.lot = e.refakat_partisi_id
+          WHERE e.malzeme_id = (SELECT malzeme_id FROM stok_parti WHERE id = $1)) x GROUP BY x.id)
+     SELECT h.id, h.miktar::text AS miktar, h.parti_id::int AS "partiId", p.ust FROM stok_hareketi h JOIN partiler p ON p.id = h.parti_id
+      WHERE h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.hedef_konum_id = $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $3
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND NOT ${devreyeFisiSql('h')}
-      ORDER BY (COALESCE(h.aciklama, '') LIKE '${URETIM_SAYIMI}%') DESC, h.id DESC`, [partiId, konumId, statuId]);
+      ORDER BY p.ust, (COALESCE(h.aciklama, '') LIKE '${URETIM_SAYIMI}%') DESC, h.id DESC`, [partiId, konumId, statuId]);
 
 // ---- Fason firma konumları (kart #1310) ---------------------------------------------------------------------------------
 // Firmanın "Yolda" ve fason konumu firmadan kendiliğinden açılır; eşzamanlı ikinci açılış satır döndürmez, çağıran okur.
