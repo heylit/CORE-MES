@@ -1,0 +1,33 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { islemBul } from './islemler.ts';
+import type { Adim } from './uretici.ts';
+
+// Bir kez yakalanmış en kısa dizi. Klasördeki dosya bulunur, liste yoktur; her koşuda yeni tohumlardan önce koşar.
+export interface KayitliDizi {
+  ad: string;
+  // Dizinin geldiği tohum ve hatayı taşıyan sürüm: nereden çıktığı sonradan da bilinsin.
+  tohum: number;
+  surum: string;
+  kart: string | null;
+  kural: string;
+  yer: string;
+  // İhlal ancak iş sona götürülünce görülüyorsa true.
+  bitir: boolean;
+  dizi: Adim[];
+}
+
+const KLASOR = new URL('./diziler/', import.meta.url);
+
+export function diziCoz(metin: string, ad: string): KayitliDizi {
+  const d = JSON.parse(metin) as Partial<KayitliDizi>;
+  if (typeof d.kural !== 'string' || typeof d.yer !== 'string' || typeof d.tohum !== 'number' || !Array.isArray(d.dizi) || d.dizi.length === 0) throw new Error(`${ad}: kural, yer, tohum ve dizi gerekir`);
+  for (const a of d.dizi) {
+    islemBul(a.islem);
+    if (!Array.isArray(a.secim) || !a.secim.every((x) => Number.isSafeInteger(x) && x >= 0)) throw new Error(`${ad}: ${a.islem} seçimi sayı listesi değil`);
+  }
+  return { ad, tohum: d.tohum, surum: d.surum ?? '', kart: d.kart ?? null, kural: d.kural, yer: d.yer, bitir: d.bitir === true, dizi: d.dizi };
+}
+
+export const kayitliDiziler = (klasor: URL = KLASOR): KayitliDizi[] =>
+  readdirSync(fileURLToPath(klasor)).filter((x) => x.endsWith('.json')).sort().map((x) => diziCoz(readFileSync(new URL(x, klasor), 'utf8'), x.replace(/\.json$/, '')));
