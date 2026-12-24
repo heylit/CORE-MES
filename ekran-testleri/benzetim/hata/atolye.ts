@@ -120,10 +120,10 @@ export class Atolye {
     return { saglam: n('saglam'), hurda: n('hurda'), hatali: n('hatali'), durum: String(alan(is, 'durum')) };
   }
 
-  async istasyonlar(adlar: readonly string[], { vardiyali = true } = {}): Promise<Istasyon[]> {
-    if (!vardiyali) {
-      // Başka senaryo vardiyalı tezgâh bekler; vardiyasız açılan ortak havuza girmez.
-      const yeni = await this.istasyonAc(adlar, false);
+  async istasyonlar(adlar: readonly string[], { vardiyali = true, yeni: yeniAc = false } = {}): Promise<Istasyon[]> {
+    if (!vardiyali || yeniAc) {
+      // Başka senaryo vardiyalı ve boş tezgâh bekler; ayrı açılan ortak havuza girmez.
+      const yeni = await this.istasyonAc(adlar, vardiyali);
       for (const ist of yeni) this.tut(ist);
       return yeni;
     }
