@@ -10,6 +10,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AciliyetMetni, HAT_ADLARI, KOK, kayitYolu } from './gosterim.tsx';
+import { YururlukKutusu } from './yururluk/YururlukKutusu.tsx';
 import { YeniTalep } from './talep/YeniTalep.tsx';
 import './degisiklik-yonetimi.css';
 
@@ -79,27 +80,30 @@ export function Gorevlerim() {
         <SayiKarti baslik="Konfigürasyon uyumu" simge="layers" sayi={null} ton="hata" altMetin="Markalama bağlanınca" />
       </div>
       <div className="tc-dy-iki-bir">
-        <Kart
-          baslik="İş kuyruğu"
-          sag={(
-            <div className="tc-dy-satir-ic" role="group" aria-label="Kuyruk kapsamı">
-              <Dugme tur={kapsam === 'benim' ? 'birincil' : 'ikincil'} aria-pressed={kapsam === 'benim'} onClick={() => { kapsamSec('benim'); }}>
-                Benim işlerim{s.data ? ` (${s.data.benimSayisi})` : ''}
-              </Dugme>
-              <Dugme tur={kapsam === 'ekip' ? 'birincil' : 'ikincil'} aria-pressed={kapsam === 'ekip'} onClick={() => { kapsamSec('ekip'); }}>
-                Tüm ekip{s.data ? ` (${s.data.ekipSayisi})` : ''}
-              </Dugme>
-            </div>
-          )}
-        >
-          <Tablo
-            etiket="İş kuyruğu" sutunlar={kapsam === 'ekip' ? EKIP_SUTUNLARI : SUTUNLAR} satirlar={gorunen} satirAnahtari={(g) => `${g.tur}-${g.id}-${g.adim}`}
-            satirSec={(g) => { void gezin(kayitYolu(g.tur, g.id)); }} mesgul={s.isPending || s.isPlaceholderData}
-            bosMesaj={s.isPending ? 'Yükleniyor' : ara.trim() !== '' ? 'Aramaya uyan iş yok.' : kapsam === 'ekip' ? 'Ekipte bekleyen iş yok.' : 'Sizi bekleyen iş yok. Ekibin işlerini görmek için “Tüm ekip”i seçin.'}
-            arac={{ arama: { deger: ara, degistir: araYaz, yerTutucu: 'İşlerde ara' } }}
-          />
-          <p className="tc-dy-kucuk tc-dy-soluk">Hedef süre aciliyete göre: acil 1, yüksek 3, normal 5 iş günü. Kırmızı satırlar hedefi aştı.</p>
-        </Kart>
+        <div className="tc-dy-yan">
+          <Kart
+            baslik="İş kuyruğu"
+            sag={(
+              <div className="tc-dy-satir-ic" role="group" aria-label="Kuyruk kapsamı">
+                <Dugme tur={kapsam === 'benim' ? 'birincil' : 'ikincil'} aria-pressed={kapsam === 'benim'} onClick={() => { kapsamSec('benim'); }}>
+                  Benim işlerim{s.data ? ` (${s.data.benimSayisi})` : ''}
+                </Dugme>
+                <Dugme tur={kapsam === 'ekip' ? 'birincil' : 'ikincil'} aria-pressed={kapsam === 'ekip'} onClick={() => { kapsamSec('ekip'); }}>
+                  Tüm ekip{s.data ? ` (${s.data.ekipSayisi})` : ''}
+                </Dugme>
+              </div>
+            )}
+          >
+            <Tablo
+              etiket="İş kuyruğu" sutunlar={kapsam === 'ekip' ? EKIP_SUTUNLARI : SUTUNLAR} satirlar={gorunen} satirAnahtari={(g) => `${g.tur}-${g.id}-${g.adim}`}
+              satirSec={(g) => { void gezin(kayitYolu(g.tur, g.id)); }} mesgul={s.isPending || s.isPlaceholderData}
+              bosMesaj={s.isPending ? 'Yükleniyor' : ara.trim() !== '' ? 'Aramaya uyan iş yok.' : kapsam === 'ekip' ? 'Ekipte bekleyen iş yok.' : 'Sizi bekleyen iş yok. Ekibin işlerini görmek için “Tüm ekip”i seçin.'}
+              arac={{ arama: { deger: ara, degistir: araYaz, yerTutucu: 'İşlerde ara' } }}
+            />
+            <p className="tc-dy-kucuk tc-dy-soluk">Hedef süre aciliyete göre: acil 1, yüksek 3, normal 5 iş günü. Kırmızı satırlar hedefi aştı.</p>
+          </Kart>
+          <YururlukKutusu />
+        </div>
         <div className="tc-dy-yan">
           <Kart baslik="Değişiklik hattı">
             <ol className="tc-dy-hat" aria-label="Değişiklik hattı">

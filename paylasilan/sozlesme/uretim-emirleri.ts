@@ -407,6 +407,8 @@ export const emirAyrintiCevabi = z.object({
   adetDegisimleri: z.array(adetDegisimiOlaySemasi).optional(),
   // 4943: emre katılmış kollardan değişiklik emrinin hurdaya ayırdığı parçalar, değişiklik emri başına. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
   katilanHurda: z.array(z.object({ no: z.string(), adet: z.number().int().positive() })).optional(),
+  // 4952: müşteri onayı beklerken yürürlüğe girmiş revizyonların talepleri; onay gelince boşalır. Yalnız bilgidir, emri durdurmaz.
+  musteriOnayiBekleyen: z.array(z.object({ talepNo: z.string(), ad: z.string() })).optional(),
 });
 export const ILERLEME_ESASLARI = ['sure', 'adet', 'adim'] as const;
 const yuzdeSemasi = z.number().int().min(0).max(100);

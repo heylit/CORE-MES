@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { useYururlukOnayi } from '../../../degisiklik-yonetimi/disari.ts';
 import { RrHatasi, useRrKomutu, type KomutGovdesi, type RrDurumu, type RrVerisi } from '../veri.ts';
 import type { RrYetkisi } from '../yetki.ts';
 import {
@@ -74,6 +75,7 @@ export function haritalarKur(d: RrDurumu): Haritalar {
 export function useRotaDuzeni(veri: RrVerisi, yetki: RrYetkisi, adimaGit: (urunId: string, adimId: string) => void) {
   const komut = useRrKomutu();
   const { bildir } = useBildirim();
+  const yururlukOnayi = useYururlukOnayi((x) => (x instanceof RrHatasi ? x.cevap : null));
   const [, ciz] = useReducer((x: number) => x + 1, 0);
   const d = veri.durum;
   const h = useMemo(() => haritalarKur(d), [d]);
@@ -327,7 +329,10 @@ export function useRotaDuzeni(veri: RrVerisi, yetki: RrYetkisi, adimaGit: (urunI
     const tanim = EYLEMLER[e];
     setMesgul(true);
     try {
-      await gonder(tanim.ad, { revizyonId: Number(g.id), surum: g.surum, ...tanim.ek, ...(e === 'geriGonder' ? { neden: metin } : {}) });
+      const sonuc = await yururlukOnayi.sor((emirsizOnay) => gonder(tanim.ad, {
+        revizyonId: Number(g.id), surum: g.surum, ...tanim.ek, ...(e === 'geriGonder' ? { neden: metin } : {}), ...(emirsizOnay ? { emirsizOnay } : {}),
+      }));
+      if (sonuc === null) return false;
     } catch (x) {
       const k = x instanceof RrHatasi ? x : null;
       const metin = `${tanim.baslik}: ${rotaHataMetni(k?.message ?? (x as Error).message, k?.alan ?? null, g.data.steps, opAdi)}`;
@@ -425,6 +430,7 @@ export function useRotaDuzeni(veri: RrVerisi, yetki: RrYetkisi, adimaGit: (urunI
     h, durum: d, mesgul, sonDegisiklik,
     revler: (id: string) => revler(id), gorulen, seciliRev, adimlar, taslakVar, duzenlenebilir,
     kayitHatasi: (id: string) => hatalar.current.get(id) ?? null,
+    yururlukPenceresi: yururlukOnayi.pencere,
     degistir, tasi, tasimaOnayi, tasimaKarari, geriAl, geriAlinabilir, yinelenebilir, revSec, revEylemi, yeniTaslak, ilkRevizyonaCevir, kopyala, sablonEkle, sablondanBasla,
     aktifRota, rotaSec,
     // Sekmedeki rotanın revizyonları (null: Standart); sekme özeti ve yeni rotanın kaynağı için.

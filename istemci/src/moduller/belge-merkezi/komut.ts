@@ -16,19 +16,24 @@ export function useYetki() {
 }
 
 // Belgeyi döndüren yazma komutu: gönder, modül verisini tazele, hatada iletiyi forma bırak. Çift tık tek istek gönderir (CIZ-4).
-export function useKomut(yol: string, tamam: (cevap: BelgeAyrintisi) => void, hataMetni = 'İşlem yapılamadı') {
+// `sor` verilirse komut onunla gider (4952: emirsiz yürürlük uyarısı); vazgeçilince null döner ve hiçbir şey yazılmamıştır.
+type Soran = (gonder: (emirsizOnay: boolean) => Promise<BelgeAyrintisi>) => Promise<BelgeAyrintisi | null>;
+export function useKomut(yol: string, tamam: (cevap: BelgeAyrintisi) => void, hataMetni = 'İşlem yapılamadı', sor?: Soran) {
   const istemci = useQueryClient();
   const [hata, hataYaz] = useState<string | null>(null);
   const komut = useTekGonderim({
-    mutationFn: (govde: unknown) => api.post<BelgeAyrintisi>(yol, govde),
+    mutationFn: (govde: object): Promise<BelgeAyrintisi | null> => (sor === undefined
+      ? api.post<BelgeAyrintisi>(yol, govde)
+      : sor((emirsizOnay) => api.post<BelgeAyrintisi>(yol, emirsizOnay ? { ...govde, emirsizOnay } : govde))),
     onMutate: () => { hataYaz(null); },
     onSuccess: async (cevap) => {
+      if (cevap === null) return;
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
       tamam(cevap);
     },
     onError: (e) => { hataYaz(hataIletisi(e, hataMetni)); },
   });
-  return { gonder: (govde: unknown) => { komut.mutate(govde); }, yukleniyor: komut.isPending, hata };
+  return { gonder: (govde: object) => { komut.mutate(govde); }, yukleniyor: komut.isPending, hata };
 }
 
 // Aynı içerikli dosya bulununca yükleme durur, kullanıcıya sorulur (3468-1); hata değildir.

@@ -3,6 +3,7 @@ import { ARKON_AYARLARI } from './ayarlar/arkon.ts';
 import { ATOLYE_AYARLARI } from './ayarlar/atolye.ts';
 import { BILDIRIM_AYARLARI } from './ayarlar/bildirim.ts';
 import { KABUK_AYARLARI } from './ayarlar/kabuk.ts';
+import { DEGISIKLIK_YONETIMI_AYARLARI } from './ayarlar/degisiklik-yonetimi.ts';
 import { ETIKET_MERKEZI_AYARLARI } from './ayarlar/etiket-merkezi.ts';
 import { GEOMETRI_AYARLARI } from './ayarlar/geometri.ts';
 import { GUVENLIK_AYARLARI } from './ayarlar/guvenlik.ts';
@@ -35,6 +36,7 @@ export const AYAR_TANIMLARI = {
   ...ATOLYE_AYARLARI,
   ...BILDIRIM_AYARLARI,
   ...KABUK_AYARLARI,
+  ...DEGISIKLIK_YONETIMI_AYARLARI,
   ...ETIKET_MERKEZI_AYARLARI,
   ...GEOMETRI_AYARLARI,
   ...GUVENLIK_AYARLARI,

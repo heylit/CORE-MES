@@ -160,6 +160,27 @@ export const KURUL_HALI_ADLARI: Readonly<Record<KurulHali, string>> = {
 export const YERINE_IMZA_ANLAMLARI = { onay: 'Yetkilisi olmayan birimin yerine onaylıyorum', ret: 'Yetkilisi olmayan birimin yerine reddediyorum' } as const satisfies Record<(typeof KURUL_KARARLARI)[number], string>;
 export const RET_GEREKCESI_ILETISI = 'Ret gerekçesini yazın.';
 export const YERINE_GEREKCESI_ILETISI = 'Yetkilisi olmayan birimin yerine imzalıyorsunuz; gerekçeyi yazın.';
+// 4952: değişiklik emri olmadan yürürlüğe giren revizyon. Ne olacağını tür başına ayar söyler (paylasilan/ayarlar/degisiklik-yonetimi.ts).
+export const YURURLUK_TURLERI = ['teknik-resim', 'rota-operasyon', 'rota-sure', 'nc-programi', 'pfmea', 'kontrol-plani', 'markalama'] as const;
+export type YururlukTuru = (typeof YURURLUK_TURLERI)[number];
+export const YURURLUK_TURU_ADLARI: Readonly<Record<YururlukTuru, string>> = {
+  'teknik-resim': 'Teknik resim', 'rota-operasyon': 'Rota: operasyon değişti', 'rota-sure': 'Rota: süre ya da açıklama değişti',
+  'nc-programi': 'NC programı', pfmea: 'PFMEA', 'kontrol-plani': 'Kontrol planı', markalama: 'Markalama tanımı',
+};
+export const YURURLUK_KIPLERI = ['durdur', 'uyar', 'gec'] as const;
+export type YururlukKipi = (typeof YURURLUK_KIPLERI)[number];
+// onay_istenmedi: ayar Geçer'ken girdi, yalnız geçmiştir. yerine_gecti: reddedilen revizyonun yerine yenisi yürürlüğe girdi.
+export const YURURLUK_KAYDI_HALLERI = ['onay_istenmedi', 'bekliyor', 'onaylandi', 'emirle_onaylandi', 'reddedildi', 'kabul_edildi', 'yerine_gecti'] as const;
+export type YururlukKaydiHali = (typeof YURURLUK_KAYDI_HALLERI)[number];
+export const YURURLUK_KAYDI_HALI_ADLARI: Readonly<Record<YururlukKaydiHali, string>> = {
+  onay_istenmedi: 'Onay istenmedi', bekliyor: 'Onay bekliyor', onaylandi: 'Onaylandı', emirle_onaylandi: 'Emirle onaylandı',
+  reddedildi: 'Reddedildi', kabul_edildi: 'Gerekçeyle kabul edildi', yerine_gecti: 'Yerine yenisi geçti',
+};
+export const ACIK_YURURLUK_HALLERI = ['bekliyor', 'reddedildi'] as const satisfies readonly YururlukKaydiHali[];
+// Uzun fark kayıtta kesilir; toplam sayı ayrıca durur.
+export const YURURLUK_DEGISEN_SINIRI = 50;
+export const YURURLUK_UYARI_NEDENI = 'emirsiz-yururluk';
+export const KABUL_GEREKCESI_ILETISI = 'Kabul gerekçesini yazın.';
 export const ECN_ADIMLARI = ['okudum', 'uyguladim'] as const;
 export const ECN_TEYIT_HALLERI = ['bekliyor', 'okundu', 'uygulandi'] as const;
 export const ECN_TEYIT_HALI_ADLARI: Readonly<Record<(typeof ECN_TEYIT_HALLERI)[number], string>> = {

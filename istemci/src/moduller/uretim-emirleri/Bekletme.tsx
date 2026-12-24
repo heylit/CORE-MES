@@ -102,6 +102,19 @@ export function KatilanHurdaSeridi({ liste }: { liste: NonNullable<EmirAyrintiCe
   );
 }
 
+// 4952: revizyon müşteri onayından önce yürürlüğe girdi. Bilgi satırıdır; emri durdurmaz, onay gelince kalkar.
+export function MusteriOnayiSeridi({ liste }: { liste: NonNullable<EmirAyrintiCevabi['musteriOnayiBekleyen']> }) {
+  return (
+    <section className="tc-emir-bekleme" role="status" aria-label="Müşteri onayı bekleyen revizyon">
+      <Simge ad="clock" />
+      <div className="tc-emir-bekleme-metin">
+        <b>Müşteri onayı bekliyor: {liste.map((x) => `${x.ad} (${x.talepNo})`).join(', ')}</b>
+        <span>Revizyon yürürlükte, müşterinin onayı henüz kayıtta yok. Üretim durmaz.</span>
+      </div>
+    </section>
+  );
+}
+
 // "İşlemler" menüsündeki "Beklet": yalnız açık ve beklemeyen emirde, emri düzenleyebilen kişide. Seçilen işlem adreste durur (?islem=beklet).
 export function useBekletOgesi(emir: { durum: string; bekletme?: Bekletme | null } | undefined): MenuOgesi[] {
   const yazar = useBekletmeYazar();

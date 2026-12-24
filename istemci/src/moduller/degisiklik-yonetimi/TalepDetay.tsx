@@ -15,7 +15,7 @@ import { ImzaKutusu } from './ortak/ImzaKutusu.tsx';
 import { Kunye } from './ortak/Kunye.tsx';
 import { SiradakiAdim } from './ortak/SiradakiAdim.tsx';
 import { EtkiAnalizi } from './talep/EtkiAnalizi.tsx';
-import { Kurul } from './talep/Kurul.tsx';
+import { Kurul, type KurulKonusu } from './talep/Kurul.tsx';
 import { Siniflandirma } from './talep/Siniflandirma.tsx';
 import './degisiklik-yonetimi.css';
 
@@ -261,6 +261,12 @@ function Adim({ talep, islemler, kisiId }: { talep: TalepCevabi; islemler: reado
   );
 }
 
+const kurulKonusu = (t: TalepCevabi): KurulKonusu => ({
+  no: t.no, yol: `${KOK}/talepler/${t.id}/ccb`,
+  retNotu: 'Bir birimin reddi talebi kapatır; öteki birimler artık imzalayamaz.', retIletisi: 'Talep reddedildi.',
+  yetkiliNotu: 'Birime yetkili atayın ya da talebi açmayan bir sistem yöneticisi gerekçeyle imzalasın.',
+});
+
 export function TalepDetay() {
   const { id } = useParams();
   const talepId = Number(id);
@@ -300,7 +306,7 @@ export function TalepDetay() {
       <Adim talep={t} islemler={islemler} kisiId={oturum.data?.id} />
       <div className="tc-dy-iki-bir">
         <div className="tc-dy-yan">
-          {t.kurul !== null && <Kurul talep={t} satirlar={t.kurul} />}
+          {t.kurul !== null && <Kurul konu={kurulKonusu(t)} satirlar={t.kurul} />}
           <Kart baslik="Talep">
             <div className="tc-dy-form">
               <p className="tc-dy-metin">{t.aciklama ?? <span className="tc-dy-soluk">Açıklama yok.</span>}</p>

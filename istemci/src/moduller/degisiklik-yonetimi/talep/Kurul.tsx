@@ -2,16 +2,18 @@ import { useState } from 'react';
 import {
   IMZA_ANLAMLARI, KURUL_BIRIM_ADLARI, KURUL_HALI_ADLARI, RET_GEREKCESI_ILETISI, YERINE_GEREKCESI_ILETISI, YERINE_IMZA_ANLAMLARI, type KurulHali, type KurulKarari,
 } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
-import type { CcbGovdesi, KurulSatiri, TalepCevabi } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
+import type { CcbGovdesi, KurulSatiri } from '#paylasilan/sozlesme/degisiklik-yonetimi.ts';
 import { Dugme, Kart, Pencere, Rozet, useBildirim, type RozetTonu } from '../../../ortak/arayuz/index.ts';
 import { zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
-import { KOK } from '../gosterim.tsx';
 import { useKomut } from '../komut.ts';
 import { ImzaKutusu } from '../ortak/ImzaKutusu.tsx';
 
 const HAL_TONU: Readonly<Record<KurulHali, RozetTonu>> = {
   onayladi: 'tamam', reddetti: 'hata', bekliyor: 'bilgi', yetkilisiz: 'uyari', imzalanmadi: 'pasif',
 };
+
+// Aynı kutu talepte ve değişiklik emri olmadan yürürlüğe giren revizyonun kaydında durur; yalnız adres ve sözler ayrıdır.
+export interface KurulKonusu { no: string; yol: string; retNotu: string; retIletisi: string; yetkiliNotu: string }
 
 interface Secim { satir: KurulSatiri; karar: KurulKarari }
 
@@ -20,7 +22,7 @@ function kisiMetni(imza: NonNullable<KurulSatiri['imza']>): string {
 }
 
 // 4952: dört birim ayrı imzalar. Düğme yalnız sunucunun hak tanıdığı satırda çıkar (kendi birimi ya da yetkilisi olmayan birim adına).
-export function Kurul({ talep, satirlar }: { talep: TalepCevabi; satirlar: readonly KurulSatiri[] }) {
+export function Kurul({ konu, satirlar }: { konu: KurulKonusu; satirlar: readonly KurulSatiri[] }) {
   const [secim, secimYaz] = useState<Secim | null>(null);
   const onaylayan = satirlar.filter((s) => s.hal === 'onayladi').length;
   const ozet = satirlar.some((s) => s.hal === 'reddetti')
@@ -36,7 +38,7 @@ export function Kurul({ talep, satirlar }: { talep: TalepCevabi; satirlar: reado
               {s.imza !== null && <span className="tc-dy-soluk">{kisiMetni(s.imza)}</span>}
               {s.imza?.aciklama && <span>{s.imza.aciklama}</span>}
               {s.hal === 'yetkilisiz' && s.hakkim === null && (
-                <span className="tc-dy-soluk">Birime yetkili atayın ya da talebi açmayan bir sistem yöneticisi gerekçeyle imzalasın.</span>
+                <span className="tc-dy-soluk">{konu.yetkiliNotu}</span>
               )}
             </div>
             {s.hakkim !== null && (
@@ -48,19 +50,19 @@ export function Kurul({ talep, satirlar }: { talep: TalepCevabi; satirlar: reado
           </li>
         ))}
       </ul>
-      {secim !== null && <KurulImzaPenceresi talep={talep} secim={secim} kapat={() => { secimYaz(null); }} />}
+      {secim !== null && <KurulImzaPenceresi konu={konu} secim={secim} kapat={() => { secimYaz(null); }} />}
     </Kart>
   );
 }
 
-function KurulImzaPenceresi({ talep, secim, kapat }: { talep: TalepCevabi; secim: Secim; kapat: () => void }) {
+function KurulImzaPenceresi({ konu, secim, kapat }: { konu: KurulKonusu; secim: Secim; kapat: () => void }) {
   const { bildir } = useBildirim();
   const [aciklama, aciklamaYaz] = useState('');
   const [yerelHata, yerelHataYaz] = useState<string | undefined>(undefined);
   const ret = secim.karar === 'ret';
   const yerine = secim.satir.hakkim === 'yerine';
   const birim = KURUL_BIRIM_ADLARI[secim.satir.birim];
-  const komut = useKomut(`${KOK}/talepler/${talep.id}/ccb`, () => { bildir('tamam', ret ? 'Talep reddedildi.' : `${birim} imzası kaydedildi.`); kapat(); }, 'Kaydedilemedi');
+  const komut = useKomut(konu.yol, () => { bildir('tamam', ret ? konu.retIletisi : `${birim} imzası kaydedildi.`); kapat(); }, 'Kaydedilemedi');
   const gonder = () => {
     if ((ret || yerine) && aciklama.trim() === '') { yerelHataYaz(ret ? RET_GEREKCESI_ILETISI : YERINE_GEREKCESI_ILETISI); return; }
     yerelHataYaz(undefined);
@@ -69,7 +71,7 @@ function KurulImzaPenceresi({ talep, secim, kapat }: { talep: TalepCevabi; secim
   };
   return (
     <Pencere
-      acik kapat={kapat} baslik={`Kurul ${ret ? 'reddi' : 'onayı'}: ${talep.no}, ${birim}${yerine ? ' yerine' : ''}`}
+      acik kapat={kapat} baslik={`Kurul ${ret ? 'reddi' : 'onayı'}: ${konu.no}, ${birim}${yerine ? ' yerine' : ''}`}
       alt={(
         <>
           <Dugme onClick={kapat}>Vazgeç</Dugme>
@@ -79,7 +81,7 @@ function KurulImzaPenceresi({ talep, secim, kapat }: { talep: TalepCevabi; secim
     >
       <div className="tc-dy-form">
         {yerine && <p className="tc-dy-soluk">{`${birim} biriminde yetkili kişi yok. Birimin yerine imzalıyorsunuz; kayıtta ayrı görünür.`}</p>}
-        {ret && <p className="tc-dy-soluk">Bir birimin reddi talebi kapatır; öteki birimler artık imzalayamaz.</p>}
+        {ret && <p className="tc-dy-soluk">{konu.retNotu}</p>}
         <ImzaKutusu anlam={yerine ? YERINE_IMZA_ANLAMLARI[secim.karar] : IMZA_ANLAMLARI[ret ? 'ccb_ret' : 'ccb_birim_onayi']} aciklama={aciklama} degistir={aciklamaYaz} hata={yerelHata} zorunlu={ret || yerine} />
         {komut.hata && <p className="tc-dy-hata" role="alert">{komut.hata}</p>}
       </div>
