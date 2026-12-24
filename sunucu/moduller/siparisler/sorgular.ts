@@ -2024,14 +2024,14 @@ export interface RfqSatiri {
   istenen_tarih: string | null; son_tarih: string | null; para_birimi: string; aciklama: string | null; iptal_nedeni: string | null;
   onceki_durum: RfqDurumu | null; bekleme_notu: string | null; karar: 'go' | 'no-go' | null; karar_nedeni: NoGoNedeni | null;
   karar_aciklamasi: string | null; karar_veren_id: number | null; karar_zamani: string | null; yeniden_gerekcesi: string | null;
-  kalem_sayisi: number; teklif_id: number | null; teklif_no: string | null; olusturan_id: number; olusturma: string; guncelleme: string | null; surum: number;
+  kalem_sayisi: number; teklif_id: number | null; teklif_no: string | null; olusturan_id: number; olusturma: string; guncelleyen_id: number | null; guncelleme: string | null; surum: number;
 }
 
 const RFQ_SECIMI = `SELECT r.id, r.no, r.musteri_rfq_no, r.durum, r.firma_id, r.firma_kodu, r.konu, r.ilgili_kisi, r.istenen_tarih, r.son_tarih, r.para_birimi, r.aciklama,
                            r.iptal_nedeni, r.onceki_durum, r.bekleme_notu, r.karar, r.karar_nedeni, r.karar_aciklamasi, r.karar_veren_id,
                            ${zamanMetni('r.karar_zamani')} AS karar_zamani, r.yeniden_gerekcesi, (SELECT count(*) FROM siparisler_rfq_kalemi k WHERE k.rfq_id = r.id)::int AS kalem_sayisi,
                            t.id AS teklif_id, t.no AS teklif_no, r.olusturan_id, ${zamanMetni('r.olusturma')} AS olusturma,
-                           ${zamanMetni('r.guncelleme')} AS guncelleme, r.surum
+                           r.guncelleyen_id, ${zamanMetni('r.guncelleme')} AS guncelleme, r.surum
                       FROM siparisler_rfq r LEFT JOIN siparisler_teklif t ON t.rfq_id = r.id`;
 
 export type RfqSiralamasi = NonNullable<RfqListesiSuzgeci['sirala']>;

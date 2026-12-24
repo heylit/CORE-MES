@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { RfqGirisi } from './RfqGirisi.tsx';
 import { YeniFormDuzeni, useYeniForm } from './yeni-form.tsx';
 import type { Rfq, RfqAyrintisi, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, kayitIziSutunu, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -39,8 +39,10 @@ const SUTUNLAR: Sutun<Rfq>[] = [
   { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (r) => <Rozet ton={RFQ_DURUMU[r.durum].ton}>{RFQ_DURUMU[r.durum].etiket}</Rozet>, csv: (r) => RFQ_DURUMU[r.durum].etiket },
   { anahtar: 'firma', baslik: 'Müşteri', sirala: true, hucre: (r) => r.firmaAd ?? `Firma ${r.firmaId}` },
   { anahtar: 'musteriRfqNo', baslik: 'Müşteri RFQ no', sirala: true, kirilmaz: true, mono: true, hucre: (r) => r.musteriRfqNo ?? '—', csv: (r) => r.musteriRfqNo ?? '' },
-  { anahtar: 'kalem', baslik: 'Kalem', sirala: true, kirilmaz: true, hucre: (r) => String(r.kalemSayisi) },
   { anahtar: 'son', baslik: 'Teklif son tarihi', sirala: true, kirilmaz: true, hucre: (r) => tarihMetni(r.sonTarih) },
+  // Durum ve son tarihten sonra: sığmayan genişlikte onlar değil, bu sütun ve arkası kaydırmaya düşer.
+  kayitIziSutunu((r) => r.iz),
+  { anahtar: 'kalem', baslik: 'Kalem', sirala: true, kirilmaz: true, hucre: (r) => String(r.kalemSayisi) },
   { anahtar: 'olusturma', baslik: 'Açılış', sirala: true, kirilmaz: true, hucre: (r) => tarihMetni(r.olusturma) },
 ];
 

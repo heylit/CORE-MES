@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { RfqAyrintisi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
-import { KOK, OKUYUCU, YAZAR, RFQ, KARAR_BEKLEYEN, SABLONLAR, json, sunucuKur, ac, yazmalar, musteriSec } from './test-ortak.tsx';
+import type { RfqAyrintisi, RfqListesiCevabi } from '#paylasilan/sozlesme/siparisler-rfq.ts';
+import { KOK, LISTE, OKUYUCU, YAZAR, RFQ, KARAR_BEKLEYEN, SABLONLAR, json, sunucuKur, ac, yazmalar, musteriSec } from './test-ortak.tsx';
 
 // RFQ listesi ve RFQ sekmesi: açma, kayıt, düzenleme, iptal.
 
@@ -29,6 +29,20 @@ describe('3829 Satış RFQ', () => {
     expect(screen.getByRole('button', { name: 'RFQ sütunu' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Yeni RFQ' })).toBeNull();
     expect(screen.getByRole('tablist', { name: 'RFQ durumu' })).toBeTruthy();
+  });
+
+  it('5047: açan ve son düzenleyen tek sütunda, Durum ve son tarihten sonra', async () => {
+    const iz = { acan: { ad: 'ORN Açan', zaman: '2026-11-28T09:00:00+03:00' }, duzenleyen: { ad: 'ORN Düzenleyen', zaman: '2026-11-29T10:00:00+03:00' } };
+    sunucuKur(OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol.startsWith('/siparisler/rfq?') ? json(200, { ...LISTE, satirlar: [{ ...RFQ, iz }] } satisfies RfqListesiCevabi) : undefined));
+    ac('/siparisler/rfq');
+    await screen.findByText('RFQ-2026-001');
+    expect(screen.getByTitle('Açan: ORN Açan, 28.11.2026 09:00')).toBeTruthy();
+    expect(screen.getByTitle('Düzenleyen: ORN Düzenleyen, 29.11.2026 10:00')).toBeTruthy();
+    const basliklar = screen.getAllByRole('columnheader').map((b) => b.textContent);
+    const yer = (ad: string): number => basliklar.findIndex((b) => b.startsWith(ad));
+    expect(yer('Durum')).toBeGreaterThan(0);
+    expect(yer('Açan / düzenleyen')).toBeGreaterThan(yer('Durum'));
+    expect(yer('Açan / düzenleyen')).toBe(yer('Teklif son tarihi') + 1);
   });
 
   it('4424: RFQ sütununun süzgeci sunucuda arar; üstte ayrı Ara kutusu yok, sekmeler araç satırında', async () => {
