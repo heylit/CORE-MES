@@ -116,7 +116,7 @@ export function yetkinlikTanimi(v: TesisVerisi): ExcelTanimi | null {
     kilavuz: [
       'Her satır bir kişidir; istasyon ya da makine sütununa Evet yazarsanız kişi yetkin olur, Hayır yazarsanız yetkinliği kalkar. Boş hücre değişmez.',
       'Makine yetkinliği yalnız kişi o makinenin istasyonunda yetkinse açılır (sayfadaki kural).',
-      'Geçerlilik bitişi ve dayanak kişi kartında girilir.',
+      'Düzey sayfadaki tabloda, geçerlilik bitişi ve dayanak kişi kartında girilir.',
     ],
     sayfalar: [
       sayfa('İstasyon yetkinliği', 'istasyon-yetkinligi',
