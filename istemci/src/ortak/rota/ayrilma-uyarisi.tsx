@@ -17,13 +17,14 @@ export function useAyrilmaUyarisi(ad: string, kirli: boolean): void {
   }, [ad, kirli]);
 }
 
-export function AyrilmaSorusu({ adlar, gec, kal }: { adlar: readonly string[] | null; gec: () => void; kal: () => void }) {
+// `cikis`: kişi başka sayfaya değil, oturumdan çıkıyor.
+export function AyrilmaSorusu({ adlar, cikis = false, gec, kal }: { adlar: readonly string[] | null; cikis?: boolean; gec: () => void; kal: () => void }) {
   return (
     <OnayPenceresi
-      acik={adlar !== null} baslik="Kaydedilmemiş değişiklik var" onayMetni="Kaydetmeden geç" vazgecMetni="Burada kal" tehlikeli
+      acik={adlar !== null} baslik="Kaydedilmemiş değişiklik var" onayMetni={cikis ? 'Kaydetmeden çık' : 'Kaydetmeden geç'} vazgecMetni="Burada kal" tehlikeli
       onayla={gec} vazgec={kal}
     >
-      <p>Kaydedilmedi: {adlar?.join(', ')}. Geçerseniz yazdıklarınız silinir.</p>
+      <p>Kaydedilmedi: {adlar?.join(', ')}. {cikis ? 'Çıkarsanız' : 'Geçerseniz'} yazdıklarınız silinir.</p>
     </OnayPenceresi>
   );
 }
@@ -36,10 +37,10 @@ function adimSirasi(): number | null {
 
 type Gezinme = ComponentProps<typeof UNSAFE_NavigationContext.Provider>['value'];
 const SayfaGezinmesiBaglami = createContext<Gezinme | null>(null);
-const AyrilBaglami = createContext<(git: () => void) => void>((git) => { git(); });
+const CikisBaglami = createContext<(cik: () => void) => void>((cik) => { cik(); });
 
-// Adres değiştirmeden sayfayı kaldıran kabuk işi (çıkış) buradan geçer.
-export const useSorarakAyril = (): (git: () => void) => void => useContext(AyrilBaglami);
+// Oturumdan çıkış adres değiştirmeden sayfayı kaldırır; kabuk onu buradan geçirir.
+export const useSorarakCik = (): (cik: () => void) => void => useContext(CikisBaglami);
 
 // Kabuğun içindeki sayfa alanı sormadan gider: ekran kaydettikten sonra kendi gidişini yapar ve yarım iş hâlâ duyurulu olabilir.
 export function SayfaGezinmesi({ children }: { children: ReactNode }) {
@@ -65,11 +66,12 @@ export function AyrilmaKorumasi({ children }: { children?: ReactNode }) {
   const sira = useRef<number | null>(null);
   const geriAlinan = useRef<{ adim: number; adlar: string[] } | null>(null);
   const izinliSira = useRef<number | null>(null);
-  const [bekleyen, bekleyenYaz] = useState<{ git: () => void; adlar: string[] } | null>(null);
+  const [bekleyen, bekleyenYaz] = useState<{ git: () => void; adlar: string[]; cikis?: boolean } | null>(null);
 
-  const ayril = useCallback((git: () => void) => {
-    if (kirliler.size === 0) git(); else bekleyenYaz({ git, adlar: kirliAdlar() });
+  const ayril = useCallback((git: () => void, cikis = false) => {
+    if (kirliler.size === 0) git(); else bekleyenYaz({ git, adlar: kirliAdlar(), cikis });
   }, []);
+  const cik = useCallback((is: () => void) => { ayril(is, true); }, [ayril]);
   // Asıl gidişler bir kez alınır: Ayarlar kendi sayfasında gezgini sarar, ikisi üst üste sormaz. Kalan üyeler (adres, geçmiş) asıl gezgindendir.
   const kabugun = useMemo<Gezinme>(() => {
     const { push, replace } = sayfanin.navigator;
@@ -138,11 +140,11 @@ export function AyrilmaKorumasi({ children }: { children?: ReactNode }) {
 
   return (
     <SayfaGezinmesiBaglami.Provider value={sayfanin}>
-      <AyrilBaglami.Provider value={ayril}>
+      <CikisBaglami.Provider value={cik}>
         <UNSAFE_NavigationContext.Provider value={kabugun}>{children}</UNSAFE_NavigationContext.Provider>
-      </AyrilBaglami.Provider>
+      </CikisBaglami.Provider>
       <AyrilmaSorusu
-        adlar={bekleyen?.adlar ?? null}
+        adlar={bekleyen?.adlar ?? null} cikis={bekleyen?.cikis}
         gec={() => { bekleyenYaz(null); bekleyen?.git(); }}
         kal={() => { bekleyenYaz(null); }}
       />
