@@ -24,17 +24,17 @@ const ESKI_SUTUNLARI: readonly Sutun<Seri>[] = [
 // 4877 D4b: hesap emirlerde girilen ölçümlerdendir. Muayene formundan ve elle girilmiş seriler salt okunur eski kayıttır, hesaba karışmaz.
 export function OlcumAnalizi({ veri, gecis, gecisTamam }: EkranOzellikleri) {
   const eski = useMemo(() => seriler(veri), [veri]);
-  const [sec, secYaz] = useState('');
+  const [sec, secYaz] = useState<{ k: string } | null>(null);
   const ayrinti = useRef<HTMLDivElement>(null);
-  const kaydir = () => { ayrinti.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); };
 
   useEffect(() => {
     if (!gecis) return;
     gecisTamam();
-    if (gecis.ac) { secYaz(gecis.ac); kaydir(); }
+    if (gecis.ac) secYaz({ k: gecis.ac });
   }, [gecis]);
+  useEffect(() => { if (sec !== null) ayrinti.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [sec]);
 
-  const s = eski.find((x) => x.k === sec);
+  const s = eski.find((x) => x.k === sec?.k);
   return (
     <div className="tc-km2-spc">
       <SayfaBasligi baslik="Ölçüm analizi (SPC)" simge="chart" alt="Emirlerde girilen ölçümlerden kontrol grafiği ve süreç yeteneği. Bu sayfada değer yazılmaz." />
@@ -43,8 +43,8 @@ export function OlcumAnalizi({ veri, gecis, gecisTamam }: EkranOzellikleri) {
         <section aria-label="Eski kayıt">
           <h2 className="tc-km2-bolum">Eski kayıt</h2>
           <p className="tc-km2-kucuk">Muayene formundan ve elle girilmiş seriler; salt okunur, yukarıdaki hesaba girmez.</p>
-          <Tablo etiket="Eski ölçüm serileri" satirlar={eski} sutunlar={ESKI_SUTUNLARI} satirAnahtari={(x) => x.k} satirSec={(x) => { secYaz(x.k); kaydir(); }} />
-          <div ref={ayrinti}>{s && <AnalizAyrintisi veri={veri} a={eskiAnaliz(s, sayiMetni(s.nom))} kaynak="Eski kayıt" />}</div>
+          <Tablo etiket="Eski ölçüm serileri" satirlar={eski} sutunlar={ESKI_SUTUNLARI} satirAnahtari={(x) => x.k} satirTuru={(x) => (x.k === sec?.k ? 'secili' : undefined)} satirSec={(x) => { secYaz({ k: x.k }); }} />
+          <div ref={ayrinti} className="tc-km2-hedef">{s && <AnalizAyrintisi veri={veri} a={eskiAnaliz(s, sayiMetni(s.nom))} kaynak="Eski kayıt" />}</div>
         </section>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AramaliSecim, DurumKutusu, Secim } from '../../../../ortak/arayuz/index.ts';
 import { DURUMLAR, yeterlilikKur } from '../../studyo/yeterlilik.ts';
 import { YeterlilikTablosu } from '../../studyo/YeterlilikTablosu.tsx';
@@ -39,8 +39,10 @@ function KarakteristikAyrintisi({ veri, resim, no, pn, pa }: { veri: KmVerisi; r
 export function EmirAnalizi({ veri }: { veri: KmVerisi }) {
   const [malzemeNo, malzemeNoYaz] = useState<number | null>(null);
   const [resimId, resimIdYaz] = useState<number | null>(null);
-  const [balonNo, balonNoYaz] = useState<number | null>(null);
+  const [secim, secimYaz] = useState<{ no: number } | null>(null);
   const ayrinti = useRef<HTMLDivElement>(null);
+  // Ayrıntı çizildikten sonra kaydırılır; her basış yeni nesnedir, aynı satıra yeniden basmak da ayrıntıya götürür.
+  useEffect(() => { if (secim !== null) ayrinti.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [secim]);
   const ozetler = useStudyoOzetleri();
   const balonlular = useMemo(() => (ozetler.data?.parcalar ?? []).filter((p) => p.balon > 0).map((p) => p.malzemeNo), [ozetler.data]);
   const kartlar = useParcaKaynaklari(balonlular);
@@ -57,10 +59,13 @@ export function EmirAnalizi({ veri }: { veri: KmVerisi }) {
   return (
     <section aria-label="Emirlerde girilen ölçümler">
       <div className="tc-km2-iki-sutun">
-        <AramaliSecim etiket="Parça" yerTutucu="Parça seçin" secenekler={secenekler} deger={malzemeNo === null ? '' : String(malzemeNo)}
-          sec={(d) => { malzemeNoYaz(d === '' ? null : Number(d)); resimIdYaz(null); balonNoYaz(null); }} />
+        <div className="tc-alan">
+          <span className="tc-alan-etiket">Parça</span>
+          <AramaliSecim etiket="Parça" yerTutucu="Parça seçin" secenekler={secenekler} deger={malzemeNo === null ? '' : String(malzemeNo)}
+            sec={(d) => { malzemeNoYaz(d === '' ? null : Number(d)); resimIdYaz(null); secimYaz(null); }} />
+        </div>
         {resimler.length > 1 && resim && (
-          <Secim etiket="Resim" value={String(resim.id)} onChange={(o) => { resimIdYaz(Number(o.target.value)); balonNoYaz(null); }}
+          <Secim etiket="Resim" value={String(resim.id)} onChange={(o) => { resimIdYaz(Number(o.target.value)); secimYaz(null); }}
             secenekler={resimler.map((r) => ({ deger: String(r.id), baslik: `${r.ad}${r.revizyon ? ` · Rev ${r.revizyon}` : ''}${r.eski === true ? ' (eski)' : ''}` }))} />
         )}
       </div>
@@ -71,11 +76,10 @@ export function EmirAnalizi({ veri }: { veri: KmVerisi }) {
           : resim === undefined ? <p className="tc-km2-kucuk">Bu parçanın balonlanmış resmi yok.</p>
             : (
               <>
-                <YeterlilikTablosu key={resim.id} resim={resim} satirSec={(s) => { balonNoYaz(s.no); ayrinti.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }} />
-                <div ref={ayrinti}>
-                  {balonNo === null
-                    ? <p className="tc-km2-kucuk">Grafik ve rapor için tablodan karakteristik seçin.</p>
-                    : <KarakteristikAyrintisi veri={veri} resim={resim} no={balonNo} pn={kart?.kod ?? String(malzemeNo)} pa={kart?.ad ?? ''} />}
+                <p className="tc-km2-ipucu">Grafik ve rapor için tablodan karakteristik seçin.</p>
+                <YeterlilikTablosu key={resim.id} resim={resim} secili={secim?.no ?? null} satirSec={(s) => { secimYaz({ no: s.no }); }} />
+                <div ref={ayrinti} className="tc-km2-hedef">
+                  {secim !== null && <KarakteristikAyrintisi veri={veri} resim={resim} no={secim.no} pn={kart?.kod ?? String(malzemeNo)} pa={kart?.ad ?? ''} />}
                 </div>
               </>
             ))}

@@ -95,11 +95,11 @@ for (const buyuk of [false, true]) {
     await expect(satir('1 · Ø10')).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBe(0);
     await satir('1 · Ø10').click();
+    await expect(alan.getByRole('heading', { name: 'ORN-PRC-1042: 1 · Ø10' })).toBeInViewport({ ratio: 1 });
     await expect(alan.getByText('Bireysel değerler (I) grafiği')).toBeVisible();
-    await alan.getByText('Bireysel değerler (I) grafiği').scrollIntoViewIfNeeded();
     expect((await tasmaOlc(page)).belge).toBe(0);
     await satir('2 · Ø20').click();
-    await expect(alan.getByText(/yetersiz veri\. 12 ölçüm var, en az 25 gerekir/)).toBeVisible();
+    await expect(alan.getByText(/yetersiz veri\. 12 ölçüm var, en az 25 gerekir/)).toBeInViewport({ ratio: 1 });
     await expect(alan.getByText('Bireysel değerler (I) grafiği')).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBe(0);
   });
