@@ -359,7 +359,7 @@ describe('Yemek sayısı', () => {
     expect(screen.getByText('Düzeltme girildiği için zorunlu')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Bildirildi olarak kaydet' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/Düzeltme gerekçesi/), { target: { value: 'Deneme eğitmen' } });
-    fireEvent.click(screen.getByRole('button', { name: '88 öğle, 11 akşam bildirildi olarak kaydet' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bildirildi olarak kaydet' }));
     await screen.findByText('88 öğle, 11 akşam bildirildi olarak kaydedildi');
     const [yazma] = yazmalar(istekler);
     expect(yazma?.govde).toEqual({
@@ -384,8 +384,8 @@ describe('Yemek sayısı', () => {
   it('müdür sayıyı ve son günleri görür, bildirim düğmesi görmez', async () => {
     sunucuKur(MUDUR);
     ac('/idari-isler/yemek');
-    expect(await screen.findByText('84')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /bildirildi olarak kaydet/ })).toBeNull();
+    expect((await screen.findByText('17.10')).closest('tr')?.textContent).toBe('17.108485—');
+    expect(screen.queryByRole('button', { name: 'Bildirildi olarak kaydet' })).toBeNull();
     expect((screen.getByLabelText('Yemeğe kalacak ziyaretçi') as HTMLInputElement).disabled).toBe(true);
   });
 });
