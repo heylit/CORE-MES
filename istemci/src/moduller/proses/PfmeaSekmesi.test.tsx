@@ -30,7 +30,7 @@ const bos = {
 } as const;
 const dolu: PfmeaCevabi = {
   pfmea: {
-    surum: 3, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN Proses', kapsam: null, baslangic: null, hedefTarih: null, ekip: [], isOgeleri: [], islevler: [], yayinlar: [],
+    surum: 3, guncelleme: '2026-11-28T08:00:00.000Z', guncelleyen: 'ORN Proses', kapsam: null, baslangic: null, hedefTarih: null, ekip: [], isOgeleri: [], islevler: [], yayinlar: [], bosOperasyonlar: [],
     satirlar: [
       { ...bos, sira: 1, zincirNo: 1, hataTuru: 'Çapak', siddet: 4, olasilik: 3, tespitPuani: 3, oncelik: 'dusuk' },
       { ...bos, sira: 2, zincirNo: 2, opNo: 20, hataTuru: 'Çap büyük', etki: 'Montaj olmaz', siddet: 9, olasilik: 5, tespitPuani: 5, balonNo: 1, oncelik: 'yuksek' },

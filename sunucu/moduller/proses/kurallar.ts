@@ -394,6 +394,20 @@ export const YAYIN_EKSIK_ILETISI: Record<YayinEksigi, string> = {
   'yuksek-gerekcesiz': 'Yüksek öncelikli zincirde aksiyon ya da aksiyonsuz bırakma gerekçesi yok.',
 };
 
+// 4967 PR-1: yürürlükteki rotanın zinciri olmayan her operasyonu gerekçe ister. Gerekçe yalnız o operasyona yazılır; araya giren
+// zincir ya da rota değişikliğinde yazan kişi listeyi yeniden görür.
+export function bosOperasyonReddi(
+  operasyonlar: readonly { opNo: number }[], satirlar: readonly { opNo: number | null }[], gerekceler: readonly { opNo: number }[],
+): string | null {
+  const dolu = new Set(satirlar.map((s) => s.opNo));
+  const bos = new Set(operasyonlar.filter((o) => !dolu.has(o.opNo)).map((o) => o.opNo));
+  const yazilan = new Set(gerekceler.map((g) => g.opNo));
+  const eksik = [...bos].filter((op) => !yazilan.has(op));
+  if (eksik.length > 0) return `Hata zinciri olmayan operasyonda gerekçe yazılmalı: ${eksik.map((op) => `OP ${String(op)}`).join(', ')}.`;
+  if (yazilan.size !== gerekceler.length || [...yazilan].some((op) => !bos.has(op))) return 'Gerekçe listesi PFMEA ile uyuşmuyor; sayfayı yenileyin.';
+  return null;
+}
+
 /* ---------------- Proses panosu (3923-1) ---------------- */
 
 // aksiyon: iptal olmayan aksiyon sayısı; acik: açık aksiyon sayısı; gerekce: aksiyonsuz bırakma gerekçesi yazılmış (3923-4).

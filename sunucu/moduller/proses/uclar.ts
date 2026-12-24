@@ -281,7 +281,7 @@ export const uclar = [
     parametre: pfmeaParametresi,
     govde: pfmeaYayinlaGovdesi,
     cevap: pfmeaYayinlaCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => pfmeaYayinla(db, kullanici.id, parametre.malzemeNo, govde.surum),
+    isle: ({ db, kullanici, parametre, govde }) => pfmeaYayinla(db, kullanici.id, parametre.malzemeNo, govde),
   }),
   uc({
     yontem: 'GET',
