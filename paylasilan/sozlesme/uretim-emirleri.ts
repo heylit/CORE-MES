@@ -297,6 +297,8 @@ export const emirSemasi = z.object({
   // 3755: emrin parça (çizim) revizyonu, gösterim kuralıyla ("R00" -> "00"); seçilmemişte null. Seçim gerekli: açık, boş ve kartın çizimi var.
   // İsteğe bağlı: yalnız izleme listeleri (GET /uretim-emirleri, bitenler, ayrıntı) yazar; iş emirsiz emirde yok, bu alandan önce yazılmış istemci verisi geçerli kalır.
   parcaRevizyonu: z.string().nullable().optional(),
+  // 4945: emre sabit çizim revizyonu. Kod boşken doluysa emir kodu yazılmamış bir çizimle açılmıştır; seçilmemiş sayılmaz.
+  parcaCizimRevizyonId: KIMLIK.nullable().optional(),
   parcaRevizyonuSecimGerekli: z.boolean().optional(),
   // 4282: partilere dağıtılmış ana emir (üst kayıt); üretmez, adımları partilerde yürür. Ayrıntıda durumu partilerinden türer.
   // İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
@@ -889,13 +891,18 @@ export type ParcaRevizyonuDurumu = z.output<typeof parcaRevizyonuDurumuSemasi>;
 // Emir açma ve seçim penceresinin listesi: kartın çiziminin yayına girmiş revizyonları (en yenisi önde); çizimsiz kartta boş.
 // Kod gösterim kuralıyladır ("R01" -> "01"). rotaCizimRevizyonId: rota yürürlüğe alındığı anda yayında olan çizim revizyonu (sorguda rota
 // verildiyse); rotaUyarisi: bu revizyon seçilirse açılışta dönecek uyarı (engel değil), yoksa null.
-export const parcaRevizyonlariSorgusu = z.object({ malzemeNo: z.coerce.number<number>().int().positive(), rotaRevizyonId: z.coerce.number<number>().int().positive().optional() });
+export const parcaRevizyonlariSorgusu = z.object({ malzemeNo: z.coerce.number<number>().int().positive(), rotaRevizyonId: z.coerce.number<number>().int().positive().optional(), emirId: z.coerce.number<number>().int().positive().optional() });
+// 4945: emrin sabit çiziminden sonra kartta yayınlanan çizim. ayniKod: iki çizimin revizyon kodu aynı (antette kod yok); geri: eski revizyon
+// yeniden yayınlandı. Yalnız sorguda emir verildiyse yazılır; değişiklik yoksa null.
+export const yeniCizimSemasi = z.object({ kod: z.string().nullable(), yayinlandi: zamanSemasi, ayniKod: z.boolean(), geri: z.boolean() });
+export type YeniCizim = z.output<typeof yeniCizimSemasi>;
 export const parcaRevizyonlariCevabi = z.object({
   cizim: z.object({ belgeId: KIMLIK, ad: z.string() }).nullable(),
   revizyonlar: z.array(z.object({ revizyonId: KIMLIK, kod: z.string().nullable(), durum: z.enum(['yayinda', 'eski']), yayinlandi: zamanSemasi, rotaUyarisi: z.string().nullable() })),
   varsayilanRevizyonId: KIMLIK.nullable(),
   rotaCizimRevizyonId: KIMLIK.nullable(),
   rotaHarfi: z.string().nullable(),
+  yeniCizim: yeniCizimSemasi.nullable().optional(),
 });
 export type ParcaRevizyonlariCevabi = z.output<typeof parcaRevizyonlariCevabi>;
 export const parcaRevizyonuSecGovdesi = z.object({ revizyonId: KIMLIK, surum: surumSemasi }).strict();

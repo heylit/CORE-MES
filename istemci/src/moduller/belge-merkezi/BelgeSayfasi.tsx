@@ -13,7 +13,7 @@ import { KAYNAK_ESKI_ACIKLAMASI, KaynakEskiRozeti, KullanimRozeti, RevizyonTurev
 import { BAG_ADI, DURUM_ADI, DURUM_TONU, TUR_ADI, TUR_SIMGESI, boyutMetni, zamanMetni } from './gosterim.ts';
 import { useKomut, useYetki } from './komut.ts';
 import { useMenuSayaclari } from './menu-sayaclari.ts';
-import { onizlemeTuruMu } from './onizleme-kurallari.ts';
+import { onizlemeEksigi, onizlemeTuruMu } from './onizleme-kurallari.ts';
 import { useOnizleme } from './onizleme-akisi.ts';
 import { KatmanKarti, useKatmanlar } from './goruntu/Katmanlar.tsx';
 import './belge-merkezi.css';
@@ -262,6 +262,7 @@ export function BelgeSayfasi() {
                   <div className="tc-cz-rev-ust">
                     <b className="mono" title={r.antetRev !== null ? 'Resmin revizyon kodu' : r.revKodu ? 'Malzeme kartının revizyonu' : 'Revizyon kodu girilmemiş'}>{revKoduMetni(r.revKodu)}</b>
                     <Rozet ton={DURUM_TONU[r.durum]}>{DURUM_ADI[r.durum]}</Rozet>
+                    {onizlemeEksigi(belge.tur, r) !== null && <Rozet ton="uyari">Önizleme yok</Rozet>}
                     <span className="tc-cz-dosya">{r.dosyaAdi}</span>
                     <span className="tc-cz-ipucu mono">{r.dosyaTuru.toUpperCase()} · {boyutMetni(r.boyut)}</span>
                   </div>
@@ -270,6 +271,11 @@ export function BelgeSayfasi() {
                     Yükleyen {r.yukleyenAd ?? 'bilinmiyor'} · <span className="mono">{zamanMetni(r.yuklendi)}</span>
                     {r.yayinlandi !== null && <> · Yayınlayan {r.yayinlayanAd ?? 'bilinmiyor'} · <span className="mono">{zamanMetni(r.yayinlandi)}</span></>}
                   </p>
+                  {onizlemeEksigi(belge.tur, r) !== null && (
+                    <p className="tc-cz-ipucu">
+                      {onizlemeEksigi(belge.tur, r)}{onizlemeTuruMu(r.dosyaTuru) && (yayinlar ? ' "Önizleme üret" ile eklenir.' : ' Yayınlama yetkisi olan kişi bu sayfadan üretir.')}
+                    </p>
+                  )}
                   <div className="tc-cz-rev-arac">
                     {r.id !== gosterilen?.id && <Dugme simge="eye" onClick={() => { seciliYaz(r.id); }}>Görüntüle</Dugme>}
                     <IndirDugmesi belgeId={belge.id} r={r} />

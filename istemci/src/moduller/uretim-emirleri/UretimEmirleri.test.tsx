@@ -260,10 +260,11 @@ describe('EmirAyrintisi', () => {
   it('4484: Emir bilgileri formu rota ve parça revizyonunu yazar; tablo emirdekini şu an geçerliyle karşılaştırır', async () => {
     const ROTA = { ad: 'Standart', standart: true, harf: 'A', yururlugeAlma: '2026-11-20T09:30:00+00:00', yururlukteHarf: 'B' };
     const EMIR = { ...BASLAMIS, malzemeNo: 9, parcaRevizyonu: '01', parcaRevizyonuSecimGerekli: false, rota: ROTA } as Emir;
-    const kart = (kod: string) => () => json(200, { cizim: { belgeId: 4, ad: 'Deneme çizim' }, revizyonlar: [
+    const kart = (kod: string, yeni = false) => () => json(200, { cizim: { belgeId: 4, ad: 'Deneme çizim' }, revizyonlar: [
       { revizyonId: 12, kod, durum: 'yayinda', yayinlandi: '2026-12-01T08:00:00+00:00', rotaUyarisi: null },
-    ], varsayilanRevizyonId: 12, rotaCizimRevizyonId: null, rotaHarfi: null } satisfies ParcaRevizyonlariCevabi);
-    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => ayrinti(EMIR), 'GET /adimli-emirler/parca-revizyonlari': kart('02') });
+    ], varsayilanRevizyonId: 12, rotaCizimRevizyonId: null, rotaHarfi: null,
+    yeniCizim: yeni ? { kod, yayinlandi: '2026-12-01T08:00:00+00:00', ayniKod: false, geri: false } : null } satisfies ParcaRevizyonlariCevabi);
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => ayrinti(EMIR), 'GET /adimli-emirler/parca-revizyonlari': kart('02', true) });
     ac(ekran, '/uretim-emirleri/2?sekme=bilgi');
     const bolum = within(await screen.findByRole('region', { name: 'Emir bilgileri' }));
     const deger = (ad: string) => bolum.getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent;

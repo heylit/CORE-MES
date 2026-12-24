@@ -39,8 +39,8 @@ describe('3755: üretim emrinde parça revizyonu (gerçek PostgreSQL)', () => {
     });
     return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
   }
-  const ac = async (): Promise<number> => {
-    const c = await istek<{ uretimEmriId: number }>('POST', '/adimli-emirler/rotasiz', { malzemeNo: urunNo, adet: 3, teslim: null, projeId: null, emirTuru: 'stok' });
+  const ac = async (malzemeNo = urunNo): Promise<number> => {
+    const c = await istek<{ uretimEmriId: number }>('POST', '/adimli-emirler/rotasiz', { malzemeNo, adet: 3, teslim: null, projeId: null, emirTuru: 'stok' });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return c.govde.uretimEmriId;
   };
@@ -50,17 +50,49 @@ describe('3755: üretim emrinde parça revizyonu (gerçek PostgreSQL)', () => {
     return adimliEmirCevabi.parse(c.govde).emir;
   };
   // Yeni revizyon yayınlanınca öncekisi eskiye geçer (Belge Merkezi kuralı); yayın zamanı sırayı verir.
-  async function revizyonYayinla(sira: number, antet: string, zaman: string): Promise<number> {
+  async function revizyonYayinla(sira: number, antet: string | null, zaman: string, { belge = belgeId, kare = true }: { belge?: number; kare?: boolean } = {}): Promise<number> {
     const ozet = randomUUID().replaceAll('-', '').padEnd(64, '0');
     await o().sahip.sorgu('INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, $2, $3)', [ozet, 'pdf', kisiId]);
     const rev = (await o().sahip.tek<{ id: number }>(
       `INSERT INTO belge_merkezi_revizyon (belge_id, sira, ozet, dosya_turu, "not", antet_rev, yukleyen_id) VALUES ($1, $2, $3, 'pdf', NULL, $4, $5) RETURNING id`,
-      [belgeId, sira, ozet, antet, kisiId]))!.id;
-    await o().sahip.sorgu('INSERT INTO belge_merkezi_onizleme (revizyon_id, kare, ozet, kisi_id) VALUES ($1, 0, $2, $3)', [rev, ozet, kisiId]);
-    await o().sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'eski' WHERE belge_id = $1 AND durum = 'yayinda'", [belgeId]);
+      [belge, sira, ozet, antet, kisiId]))!.id;
+    if (kare) await o().sahip.sorgu('INSERT INTO belge_merkezi_onizleme (revizyon_id, kare, ozet, kisi_id) VALUES ($1, 0, $2, $3)', [rev, ozet, kisiId]);
+    await o().sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'eski' WHERE belge_id = $1 AND durum = 'yayinda'", [belge]);
     await o().sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'yayinda', yayinlayan_id = $2, yayinlandi = $3::timestamptz WHERE id = $1", [rev, kisiId, zaman]);
     return rev;
   }
+
+  // 4945: her durum kendi kartında; öteki testlerin çizimine karışmaz.
+  let siradaki = 1;
+  const kartAc = async (revizyon: string | null = null): Promise<number> => {
+    siradaki += 1;
+    return (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 'mamul', 'ORN-PREV-', $2, 'aktif', $3, $4, $4) RETURNING no`,
+      [`parca-rev-${siradaki}`, siradaki, JSON.stringify({ id: `parca-rev-${siradaki}`, com: { ad: 'ORN Parça' }, g: revizyon === null ? {} : { rev: revizyon } }), kisiId]))!.no;
+  };
+  const belgeBagla = async (malzemeNo: number, tur: string, ad: string): Promise<number> => {
+    const id = (await o().sahip.tek<{ id: number }>('INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ($1, $2, $3) RETURNING id', [ad, tur, kisiId]))!.id;
+    await o().sahip.sorgu("INSERT INTO belge_merkezi_bag (belge_id, hedef_modul, hedef_id, ekleyen_id) VALUES ($1, 'malzemeler', $2, $3)", [id, malzemeNo, kisiId]);
+    return id;
+  };
+  const taslakEkle = async (belge: number, sira: number): Promise<void> => {
+    const ozet = randomUUID().replaceAll('-', '').padEnd(64, '0');
+    await o().sahip.sorgu('INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, $2, $3)', [ozet, 'pdf', kisiId]);
+    await o().sahip.sorgu(`INSERT INTO belge_merkezi_revizyon (belge_id, sira, ozet, dosya_turu, "not", antet_rev, yukleyen_id) VALUES ($1, $2, $3, 'pdf', NULL, 'T9', $4)`, [belge, sira, ozet, kisiId]);
+  };
+  const secenekleri = async (malzemeNo: number, emirId?: number): Promise<ParcaRevizyonlariCevabi> => {
+    const c = await istek('GET', `/adimli-emirler/parca-revizyonlari?malzemeNo=${malzemeNo}${emirId === undefined ? '' : `&emirId=${emirId}`}`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return parcaRevizyonlariCevabi.parse(c.govde);
+  };
+  const refakatRev = async (id: number): Promise<string | null> => {
+    const c = await istek<RefakatKartiCevabi>('GET', `/adimli-emirler/${id}/refakat-karti`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return c.govde.revizyon;
+  };
+  const baskiRev = async (id: number) => (await o().vt.okumaTx((db) => emirlerinBaskiRevizyonlari(db, [id]))).get(id);
+  const seciminiSil = (id: number) => o().sahip.sorgu('UPDATE uretim_emri SET parca_revizyon_kodu = NULL, parca_cizim_belge_id = NULL, parca_cizim_revizyon_id = NULL WHERE id = $1', [id]);
 
   before(async () => {
     ortam = await testVeritabaniKur('uretim_parca_revizyonu');
@@ -185,6 +217,72 @@ describe('3755: üretim emrinde parça revizyonu (gerçek PostgreSQL)', () => {
     await revizyon('B', 'yururlukte', '2026-12-01T07:00:00Z');
     assert.equal((await rotasi())?.yururlukteHarf, 'B', 'aynı rotada daha yeni revizyon yürürlükte; emir A da kalır');
     assert.equal((await rotasi())?.harf, 'A');
+  });
+
+  test('4945: önizlemesi üretilemeyen yeni revizyon da yayındaki çizimdir; emir eskide kalır, uyarı çıkar, yeni emir yenisiyle açılır', async () => {
+    const no = await kartAc('A');
+    const belge = await belgeBagla(no, 'teknik-resim', 'ORN-RES-4945');
+    const revA = await revizyonYayinla(1, 'A', '2026-12-01T08:00:00Z', { belge });
+    const id = await ac(no);
+    await taslakEkle(belge, 2);
+    assert.equal((await secenekleri(no, id)).yeniCizim, null, 'taslak uyarı vermez');
+    const revB = await revizyonYayinla(3, 'B', '2026-12-20T08:00:00Z', { belge, kare: false });
+
+    const l = await secenekleri(no, id);
+    assert.deepEqual([l.cizim?.belgeId, l.revizyonlar.map((r) => r.revizyonId), l.varsayilanRevizyonId], [belge, [revB, revA], revB]);
+    assert.deepEqual({ ...l.yeniCizim, yayinlandi: Date.parse(l.yeniCizim?.yayinlandi ?? '') }, { kod: 'B', yayinlandi: Date.parse('2026-12-20T08:00:00Z'), ayniKod: false, geri: false });
+    assert.deepEqual((await ayrinti(id)).parcaRevizyonuDurumu, { yeniRevizyon: 'Rev B', secimGerekli: false });
+    assert.deepEqual([await refakatRev(id), await baskiRev(id)], ['A', 'A'], 'emir A da kalır');
+    assert.equal((await ayrinti(await ac(no))).parcaRevizyonu?.revizyonId, revB);
+
+    // Kartın revizyonu hâlâ A; seçilmemiş emirde üç baskı da yayındaki B yi yazar.
+    const bos = await ac(no);
+    await seciminiSil(bos);
+    assert.deepEqual([await refakatRev(bos), await baskiRev(bos), (await ayrinti(bos)).parcaRevizyonuDurumu?.secimGerekli], ['B', 'B', true]);
+    await o().sahip.sorgu('DELETE FROM belge_merkezi_onizleme WHERE revizyon_id = $1', [revA]);
+    assert.deepEqual((await secenekleri(no)).revizyonlar.map((r) => r.revizyonId), [revB, revA], 'hiçbir revizyonun önizlemesi yokken de aynı');
+  });
+
+  test('4945: teknik resim fotoğraf ve modelden önce; yalnız taslağı olan belge atlanır, emrin belgesi kodla karşılaştırılır', async () => {
+    const no = await kartAc();
+    const foto = await belgeBagla(no, 'fotograf', 'ORN fotoğraf');
+    await revizyonYayinla(1, 'A', '2026-12-01T08:00:00Z', { belge: foto });
+    assert.equal((await secenekleri(no)).cizim?.belgeId, foto, 'çizimi olmayan kartta eski seçim sürer');
+    const fotoylaAcilan = await ac(no);
+
+    const resim = await belgeBagla(no, 'teknik-resim', 'ORN resim');
+    await taslakEkle(resim, 1);
+    const model = await belgeBagla(no, '3b-model', 'ORN model');
+    await revizyonYayinla(1, 'A', '2026-12-02T08:00:00Z', { belge: model, kare: false });
+    assert.deepEqual([(await secenekleri(no, fotoylaAcilan)).cizim?.belgeId, (await secenekleri(no, fotoylaAcilan)).yeniCizim], [model, null], 'taslak resim atlanır; kod aynıysa uyarı yok');
+    // Emrin kendi belgesinde yeni yayın varsa seçilen çizim başka belge olsa da uyarır; belge karttan kaldırılınca o yayına bakılmaz.
+    await revizyonYayinla(2, 'A2', '2026-12-02T09:00:00Z', { belge: foto });
+    assert.equal((await secenekleri(no, fotoylaAcilan)).yeniCizim?.kod, 'A2');
+    assert.equal((await secenekleri(await kartAc(), fotoylaAcilan)).yeniCizim, null, 'başka malzemenin emri sorulursa karşılaştırma yapılmaz');
+    await o().sahip.sorgu('DELETE FROM belge_merkezi_bag WHERE belge_id = $1', [foto]);
+    assert.equal((await secenekleri(no, fotoylaAcilan)).yeniCizim, null);
+    await revizyonYayinla(2, 'B', '2026-12-03T08:00:00Z', { belge: resim, kare: false });
+    const l = await secenekleri(no, fotoylaAcilan);
+    assert.deepEqual([l.cizim?.ad, l.yeniCizim?.kod], ['ORN resim', 'B']);
+    await o().sahip.sorgu('UPDATE belge_merkezi_belge SET aktif = false WHERE id = $1', [foto]);
+    assert.equal(await refakatRev(fotoylaAcilan), 'A', 'belgesi arşivlenen emir kodunu korur');
+  });
+
+  test('4945: antette kod yokken de yeni yayın uyarı verir; çizimi yalnız taslaksa bütün baskılar kartın revizyonunu, hiç yoksa boş yazar', async () => {
+    const no = await kartAc('C');
+    const cizimsiz = await ac(no);
+    assert.deepEqual([await refakatRev(cizimsiz), await baskiRev(cizimsiz)], [null, null]);
+    const belge = await belgeBagla(no, 'teknik-resim', 'ORN antetsiz');
+    await taslakEkle(belge, 1);
+    const id = await ac(no);
+    assert.deepEqual([(await ayrinti(id)).parcaRevizyonu, await refakatRev(id), await baskiRev(id)], [null, 'C', 'C']);
+    await revizyonYayinla(2, null, '2026-12-05T08:00:00Z', { belge, kare: false });
+    const sabit = await ac(no);
+    await revizyonYayinla(3, null, '2026-12-10T08:00:00Z', { belge, kare: false });
+    const yeni = (await secenekleri(no, sabit)).yeniCizim;
+    assert.deepEqual([yeni?.kod, yeni?.ayniKod], ['C', true]);
+    const izleme = async (id: number) => emirAyrintiCevabi.parse((await istek('GET', `/uretim-emirleri/${id}`)).govde).emir.parcaCizimRevizyonId;
+    assert.deepEqual([typeof await izleme(sabit), await izleme(cizimsiz)], ['number', null], 'ekran seçilmemişi kodsuzdan bununla ayırır');
   });
 
   test('göç: kod ve kaynak birlikte; kaynaksız kod yazılamaz', async () => {

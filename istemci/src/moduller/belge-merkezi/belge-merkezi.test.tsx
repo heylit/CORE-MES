@@ -20,7 +20,7 @@ import { base64Yaz, dosyaYukle, PARCA_BAYT, sha256Yazilim } from './dosya-aktari
 import { Box3, Color, Vector3 } from 'three';
 import { modelOku } from './goruntu/model.ts';
 import { IZINLI_DOSYA_TURLERI, dosyaTuruBul, gorunumTuru, kabulMetni, modelBicimi } from './gosterim.ts';
-import { COZUNURLUKLER, KARE_BAYT_SINIRI, KARE_SAYISI, OnizlemeAtlandi, kareAcisi, sinirdaKareler } from './onizleme-kurallari.ts';
+import { COZUNURLUKLER, KARE_BAYT_SINIRI, KARE_SAYISI, OnizlemeAtlandi, kareAcisi, onizlemeEksigi, sinirdaKareler } from './onizleme-kurallari.ts';
 import { KucukResimKutusu } from './KucukResim.tsx';
 import { ResimPaneli, antetAlanlari, resimUretilir, turGruplari } from './ResimPaneli.tsx';
 
@@ -793,6 +793,22 @@ describe('cizimler önizleme akışı', () => {
     ac('/cizimler/belge/7');
     expect(await screen.findByRole('button', { name: 'Revizyon 01 için önizleme üret' })).toBeTruthy();
   });
+
+  it('4945 önizlemesi olmayan yayındaki revizyon "Önizleme yok" diye işaretlenir; üretilemeyen türde "üret" denmez', async () => {
+    sunucu(YAYINCI, yayinda(0));
+    ac('/cizimler/belge/7');
+    expect(await screen.findAllByText('Önizleme yok')).toHaveLength(1);
+    expect(screen.getByText(/küçük resmi yok; emirlerin çizimi bundan etkilenmez\. "Önizleme üret" ile eklenir/)).toBeTruthy();
+    cleanup();
+    sunucu(YAYINCI, yayinda(3));
+    ac('/cizimler/belge/7');
+    await screen.findByText('Görüntü 12');
+    expect(screen.queryByText('Önizleme yok')).toBeNull();
+    cleanup();
+    expect(onizlemeEksigi('teknik-resim', { durum: 'yayinda', dosyaTuru: 'dxf', onizlemeKareSayisi: 0 })).toMatch(/türünden küçük resim üretilmez/);
+    expect(onizlemeEksigi('fotograf', { durum: 'yayinda', dosyaTuru: 'png', onizlemeKareSayisi: 0 })).toBeNull();
+    expect(onizlemeEksigi('teknik-resim', { durum: 'eski', dosyaTuru: 'pdf', onizlemeKareSayisi: 0 })).toBeNull();
+  });
 });
 
 describe('cizimler malzeme küçük resmi (1990 a)', () => {
@@ -1018,6 +1034,7 @@ describe('cizimler malzeme resmini yeniden üretme (4365)', () => {
     cleanup();
     paneliAc(HEPSI, belgeler({ onizlemeKareSayisi: 0 }));
     expect(await screen.findByRole('button', { name: 'Deneme braket için küçük resim üret' })).toBeTruthy();
+    expect(screen.getByText('Önizleme yok')).toBeTruthy();
     expect(screen.queryByRole('button', { name: DUGME })).toBeNull();
     cleanup();
     paneliAc(HEPSI, belgeler({ durum: 'taslak' }));

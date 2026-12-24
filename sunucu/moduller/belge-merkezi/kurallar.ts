@@ -234,6 +234,23 @@ export function kucukResimSec(belgeler: readonly AdayBelge[], kart: KartAnahtari
   return null;
 }
 
+// 4945: emrin ve atölyenin çizimi. Küçük resimden ayrı seçilir: önizleme üretilememiş yeni revizyon da çizimdir. Yayına girmiş revizyonu
+// olmayan belge atlanır (taslak model yayındaki resmi gölgelemez). Aynı türde kapak, sonra kartın resim numarasıyla çelişmeyen, sonra ilk
+// bağlanan. Teknik resmi ya da modeli bağlı kartta fotoğraf çizim sayılmaz; ikisi de yoksa küçük resmin belgesi kullanılır.
+export const CIZIM_TURLERI: readonly BelgeTuru[] = ['teknik-resim', '3b-model'];
+export function parcaCizimiSec(belgeler: readonly AdayBelge[], kart: KartAnahtari | null): number | null {
+  const cizimler = belgeler.filter((b) => CIZIM_TURLERI.includes(b.tur));
+  if (cizimler.length === 0) {
+    const s = kucukResimSec(belgeler, kart);
+    return s === null || s.taslak ? null : s.belgeId;
+  }
+  const kartResim = anahtarMetni(kart?.resimNo);
+  const celisir = (b: AdayBelge): boolean => kartResim !== null && anahtarMetni(b.resimNo) !== null && anahtarMetni(b.resimNo) !== kartResim;
+  return cizimler.filter((b) => b.revizyonlar.some((r) => r.durum !== 'taslak')).sort((a, b) =>
+    CIZIM_TURLERI.indexOf(a.tur) - CIZIM_TURLERI.indexOf(b.tur) || Number(b.kapak) - Number(a.kapak) || Number(celisir(a)) - Number(celisir(b))
+    || a.eklendi.localeCompare(b.eklendi) || a.belgeId - b.belgeId)[0]?.belgeId ?? null;
+}
+
 // 3468-1: aynı dosya uyarısında çizimin satırı. Revizyon antetteki koduyla, yoksa harfiyle yazılır; arşivdeki belge "Arşivde".
 const REVIZYON_DURUM_METNI: Record<RevizyonDurumu, string> = { taslak: 'Taslak', yayinda: 'Yayında', eski: 'Eski' };
 export function ayniDosyaCizimYeri(r: {

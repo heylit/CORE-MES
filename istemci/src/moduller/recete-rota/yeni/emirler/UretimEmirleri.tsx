@@ -471,7 +471,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
           {parca !== undefined && parca.revizyonlar.length > 0 && (
             <Secim
               etiket="Parça revizyonu (çizim)" value={parcaSecili} bosSecenek={parcaSecili === '' ? 'Revizyon seçin' : undefined}
-              secenekler={parca.revizyonlar.map(revizyonSecenegi)} ipucu="Emre sabitlenir; kartta yeni revizyon yayınlansa da emir bu revizyonda kalır."
+              secenekler={parca.revizyonlar.map(revizyonSecenegi)} ipucu={`${parca.cizim ? `Çizim: ${parca.cizim.ad}. ` : ''}Emre sabitlenir; kartta yeni revizyon yayınlansa da emir bu revizyonda kalır.`}
               onChange={(o) => { yaz({ parcaRev: o.target.value }); }}
             />
           )}

@@ -3233,7 +3233,7 @@ export function rotaninCizimRevizyonu(s: readonly ParcaRevizyonuSecenegi[], yuru
   return [...s].filter((r) => Date.parse(r.yayinlandi) <= an).sort((a, b) => Date.parse(b.yayinlandi) - Date.parse(a.yayinlandi))[0] ?? null;
 }
 
-const revMetni = (kod: string | null): string => `Rev ${parcaRevizyonuMetni(kod) ?? '—'}`;
+export const revMetni = (kod: string | null): string => `Rev ${parcaRevizyonuMetni(kod) ?? '—'}`;
 
 // Açılışta uyarı, engel değil: rota başka çizim revizyonu yayındayken yürürlüğe alındı.
 export function rotaCizimFarkiUyarisi(rotaHarfi: string | null, rotaCizimi: ParcaRevizyonuSecenegi | null, secilen: ParcaRevizyonuSecenegi | null): string | null {
@@ -3253,11 +3253,26 @@ export function parcaRevizyonuSecimIhlali(durum: EmirDurumu, arsiv: boolean, sab
   return sabitRevizyonId === null ? null : PARCA_REVIZYONU_SABIT;
 }
 
-// Kartta emirdekinden başka bir revizyon yayındaysa onun kodu (gösterim kuralıyla); yoksa null. Revizyonsuz emirde sorulmaz.
-export function kartinYeniParcaRevizyonu(sabitRevizyonId: number | null, s: readonly ParcaRevizyonuSecenegi[]): string | null {
-  if (sabitRevizyonId === null) return null;
-  const yayinda = varsayilanParcaRevizyonu(s);
-  return yayinda === null || yayinda.revizyonId === sabitRevizyonId ? null : revMetni(yayinda.revKodu);
+// 4945: emir açıldıktan sonra kartın çizimi değişti mi. Aynı belgede revizyon kimliği karşılaştırılır (antette kod yoksa iki revizyon aynı kodu
+// taşıyabilir). Emir başka belgeye sabitse belgeler kodla karşılaştırılır; yalnız biri kodsuzsa fark sayılır, ikisi de kodsuzsa bilinmez ve
+// emrin kendi belgesindeki yeni yayına bakılır. Revizyonsuz emirde sorulmaz. geri: eski bir revizyon yeniden yayınlanmış.
+export interface SabitCizim { belgeId: number; revizyonId: number; kod: string | null }
+export interface KartinCizimi { belgeId: number; revizyonlar: readonly ParcaRevizyonuSecenegi[] }
+export interface YeniCizim { kod: string | null; yayinlandi: string; ayniKod: boolean; geri: boolean }
+export function kartinYeniCizimi(sabit: SabitCizim | null, kart: KartinCizimi | null, sabitBelge: readonly ParcaRevizyonuSecenegi[]): YeniCizim | null {
+  if (sabit === null) return null;
+  const sonuc = (r: ParcaRevizyonuSecenegi, geri: boolean): YeniCizim =>
+    ({ kod: parcaRevizyonuMetni(r.revKodu), yayinlandi: r.yayinlandi, ayniKod: ayniParcaRevizyonuMu(r.revKodu, sabit.kod), geri });
+  if (kart !== null && kart.belgeId !== sabit.belgeId) {
+    const r = varsayilanParcaRevizyonu(kart.revizyonlar);
+    const kodlar = [parcaRevizyonuMetni(r?.revKodu), parcaRevizyonuMetni(sabit.kod)];
+    if (r !== null && kodlar.some((k) => k !== null) && !ayniParcaRevizyonuMu(kodlar[0], kodlar[1])) return sonuc(r, false);
+  }
+  const liste = kart?.belgeId === sabit.belgeId ? kart.revizyonlar : sabitBelge;
+  const r = varsayilanParcaRevizyonu(liste);
+  if (r === null || r.revizyonId === sabit.revizyonId) return null;
+  const yeri = (id: number): number => liste.findIndex((x) => x.revizyonId === id);
+  return sonuc(r, yeri(sabit.revizyonId) >= 0 && yeri(r.revizyonId) > yeri(sabit.revizyonId));
 }
 
 // 3983: emre sabitlenen şartnamenin terminal görünümü. Rota'nın sabit kaydı yapısal olarak alınır (rota bu modülü okur; tersi kablolamadan).
