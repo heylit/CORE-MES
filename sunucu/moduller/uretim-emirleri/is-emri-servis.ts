@@ -48,7 +48,7 @@ import {
   SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, TESLIM_TERMINSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, FASON_SIRA_ENGELI, FASON_SIRASI_DEGIL, FASON_DEGIL, firmaBekleniyorMetni, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, kismiFasonBirlesmesi, KISMI_FASON_ZATEN, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARETSIZ, GIDIS_FIRMASI_ISARET_YETKISI, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, karantinaGkkFasonu, FASON_KARARLA_BITTI, fasonGkkKabulAsimi, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
 import { stokZinciri } from './stok-zinciri-kurallar.ts';
-import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirBolunduBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
+import { kolAdimlariDegistiBildir, emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirBolunduBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
 import { stokUzlastir } from './sayim-olayi.ts';
 import type { AdimOnculu, BolmeDurumu, FasonDurumu, GirenSiniri, IsEmriKaynakTuru, KolDurumu, OnculTuru, RaftakiHatali, UretimYeri } from './kurallar.ts';
@@ -2893,12 +2893,19 @@ export async function birlesmePlani(db: Db, kullanici: Kullanici, id: number, g:
   const kendi = await s.isEmirleriGetir(db, [id]);
   const durum = kolDurumu(kol, kendi, await acikAltPartiVar(db, id));
   const ustIsEmirleri = ust === null ? [] : await s.isEmirleriGetir(db, [ust.id]);
+  const adimlariBildir = async (adimlar: readonly IsEmriSatiri[], geri: boolean): Promise<void> => {
+    if (ust !== null && adimlar.length > 0) await kolAdimlariDegistiBildir(db, { uretimEmriId: ust.id, kolEmirId: id, opNolari: adimlar.map((i) => i.opNo), geri, kisiId });
+  };
+  let kopyalanan: IsEmriSatiri[] = [];
   if (g.birlesmeOpNo === null) {
     const kesim = ustIsEmirleri.find((i) => i.opNo === kol.birlesmeOpNo)?.sira;
     const ihlal = birlesmePlaniKaldirIhlali(durum, kesim !== undefined);
     if (ihlal !== null) throw cakisma(ihlal);
     const sonSira = Math.max(0, ...kendi.map((i) => i.sira));
-    if (kesim !== undefined) await adimlariKopyala(db, kisiId, id, ustIsEmirleri.filter((i) => i.sira >= kesim), sonSira + 1);
+    if (kesim !== undefined) {
+      kopyalanan = ustIsEmirleri.filter((i) => i.sira >= kesim);
+      await adimlariKopyala(db, kisiId, id, kopyalanan, sonSira + 1);
+    }
   } else {
     if (ust === null) throw cakisma(BIRLESME_PLANI_KOLDA);
     const ihlal = birlesmePlaniIhlali({ ...durum, bolunmeSira: kol.bolunmeSira }, { durum: ust.durum, arsiv: ust.arsiv, ustKayit: ust.ustKayit, isEmirleri: ustIsEmirleri }, g.birlesmeOpNo);
@@ -2906,9 +2913,11 @@ export async function birlesmePlani(db: Db, kullanici: Kullanici, id: number, g:
     if (ihlal !== null) throw cakisma(ihlal);
     const sirali = [...kendi].sort((a, b) => a.sira - b.sira);
     const kesim = sirali.findIndex((i) => i.opNo === g.birlesmeOpNo);
+    await adimlariBildir(sirali.slice(kesim), true);
     for (const i of sirali.slice(kesim)) await bekleyeniSil(db, i.id);
   }
   if ((await s.birlesmePlaniYaz(db, id, g.birlesmeOpNo, kol.surum)) === null) throw eskiSurum();
+  await adimlariBildir(kopyalanan, false);
   await siradakiIstasyonuYaz(db, id);
 }
 

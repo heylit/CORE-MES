@@ -151,4 +151,4 @@ export { SMARTES_DEVRI, elleStatuNeti, fasonOnuGirisiVarMi, gidislerinTasidigi }
 export {
   devreyeDuzeltmesiYaz, type DuzeltilecekHareket, duzeltilecekHareket, type DevreyeHareketi, devreyeHareketleri, devreyeRezerveDususuYaz, emirlerinUrunGirisi, emrinStatuNeti, konumPartiEtiketleri, malzemeSayimTarihleri, sayimDisiUrunGirisi, type SonCikis, yazilmisDevir, yerdekiMiktar, yerdenSonCikis,
 } from './sorgular/devreye-alma/sorgular.ts';
-export { type EllePayiHam, ellePaylari, ellePayiYaz, elleMalzemeleri, emirlerinEllePayi, elleCikislari, gidisEksisiVarMi, lotlarinGecen } from './sorgular/elle-payi/sorgular.ts';
+export { type EllePayiHam, ellePaylari, ellePayiYaz, elleMalzemeleri, emirlerinEllePayi, elleCikislari, nedenliEllePayi, nedenliAyrilan, gidisEksisiVarMi, lotlarinGecen } from './sorgular/elle-payi/sorgular.ts';
