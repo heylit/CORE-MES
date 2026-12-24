@@ -110,3 +110,19 @@ test('butceSiniri: kalan kadar artış sığar, bir kuruş fazlası aşar; kalan
   assert.deepEqual(sinir(90, 90, [['egitim', 50], ['yatirim', 50]], { kalem: null }), ['sigiyor', 100, 100], 'eşlenmemiş kalem birimin toplamıyla');
   assert.equal(sinir(null, 0, [['egitim', 100]])[0], 'hesaplanamadi');
 });
+test('butceSiniri: kalemi seçilmemiş kullanım öteki kalemlerin boşuna sayılır, sığmayanı bu kalemin kalanından düşer; sıra sonucu değiştirmez', () => {
+  const h = { yil: 2030, birimNo: 1 };
+  const sinir = (artis: number, kalem: AlimKalemi | null, butce: [AlimKalemi, number][], once: [AlimKalemi | null, number][]) => {
+    const [r] = butceSiniri([{ ...h, kalem, kurus: artis, birimYazili: true }], butce.map(([k, kurus]) => ({ ...h, kalem: k, kurus })), [...once, [kalem, artis] as const].map(([k, kurus]) => ({ ...h, kalem: k, kurus })));
+    return [r!.durum, r!.kalan];
+  };
+  assert.deepEqual(sinir(100, 'egitim', [['egitim', 100]], [[null, 100]]), ['asiyor', 0], 'aynı para iki kez onaylanmaz');
+  assert.deepEqual(sinir(100, null, [['egitim', 100]], [['egitim', 100]]), ['asiyor', 0]);
+  const iki: [AlimKalemi, number][] = [['egitim', 100], ['yatirim', 100]];
+  assert.deepEqual(sinir(50, 'egitim', iki, [[null, 150]]), ['sigiyor', 50]);
+  assert.deepEqual(sinir(51, 'egitim', iki, [[null, 150]]), ['asiyor', 50]);
+  assert.deepEqual(sinir(150, null, iki, [['egitim', 50]]), ['sigiyor', 150]);
+  assert.deepEqual(sinir(151, null, iki, [['egitim', 50]]), ['asiyor', 150]);
+  assert.deepEqual(sinir(60, 'egitim', iki, [['yatirim', 130], [null, 40]]), ['sigiyor', 60], 'öteki kalemin aşımı bu kalemden düşmez');
+  assert.deepEqual(sinir(61, 'egitim', iki, [['yatirim', 130], [null, 40]]), ['asiyor', 60]);
+});

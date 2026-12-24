@@ -20,9 +20,11 @@ const KALEM_SUTUNLARI: Sutun<PencereKalemi>[] = [
 ];
 
 const BUTCE_TONU = { sigiyor: 'tamam', asiyor: 'hata', butcesiz: 'uyari', hesaplanamadi: 'hata' } as const satisfies Record<ButceSatiri['durum'], string>;
+const TL = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const tl = (x: string): string => `${TL.format(Number(x))} TL`;
 /** 4947: alımın onaylı yıl bütçesindeki yeri, birim ve kalem başına bir satır. */
 export const butceOzeti = (satirlar: readonly ButceSatiri[]): OzetSatiri[] => satirlar.map((s) => ({
-  ad: 'Bütçe', deger: <>{satirAdi(s)} <Rozet ton={BUTCE_TONU[s.durum]}>{SATIR_ROZETI[s.durum].ad}</Rozet><br />{satirMetni(s)}{satirNotlari(s).map((n) => <span key={n}><br />{n}</span>)}</>,
+  ad: 'Bütçe', deger: <>{satirAdi(s)} <Rozet ton={BUTCE_TONU[s.durum]}>{SATIR_ROZETI[s.durum].ad}</Rozet><br />{satirMetni(s, tl)}{satirNotlari(s).map((n) => <span key={n}><br />{n}</span>)}</>,
 }));
 
 export function OnayOzeti({ satirlar }: { satirlar: readonly OzetSatiri[] }) {
