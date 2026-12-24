@@ -2591,7 +2591,8 @@ export const gozOzetleriCevabi = z.object({
   gozler: z.array(z.object({
     gozId: z.number().int(), konumId: z.number().int(),
     malzemeler: z.array(z.object({
-      malzemeId: z.number().int(), ad: z.string().nullable(), birim: z.string().nullable(), miktar: ondalikMetinSemasi, ambalaj: z.enum(AMBALAJ_TURLERI).nullable(),
+      malzemeId: z.number().int(), stokKodu: z.string().nullable(), ad: z.string().nullable(), birim: z.string().nullable(), miktar: ondalikMetinSemasi,
+      ambalaj: z.enum(AMBALAJ_TURLERI).nullable(),
     })),
   })),
 });
