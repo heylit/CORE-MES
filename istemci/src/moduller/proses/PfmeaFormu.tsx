@@ -224,7 +224,7 @@ function usePfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat, opNo }: Oz
                 sec={(k) => { aksiyonYaz(i, { sorumluKisiId: k?.id ?? null, sorumlu: k?.ad ?? '', gorevDurumu: k?.id === a.sorumluKisiId ? a.gorevDurumu : null }); }} />
               {form.hata(`aksiyonlar.${String(i)}.sorumluKisiId`) !== undefined
                 ? <small className="tc-proses-form-hata" role="alert">{form.hata(`aksiyonlar.${String(i)}.sorumluKisiId`)}</small>
-                : <small className="tc-alan-ipucu">{gorevIpucu(a)}</small>}
+                : <p className="tc-alan-alt">{gorevIpucu(a)}</p>}
             </div>
             <div className="tc-proses-pf-aksiyon-tarih">
               <Girdi etiket="Son gün" type="date" value={a.sonGun} onChange={(o) => { aksiyonYaz(i, { sonGun: o.target.value }); }} />
