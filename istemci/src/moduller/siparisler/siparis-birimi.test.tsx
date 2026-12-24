@@ -135,7 +135,7 @@ describe('3996 a: Sistem Ayarları > Siparişler > Sipariş birimleri', () => {
 
 describe('3996 a: satış siparişi kaleminde sipariş birimi', () => {
   async function kartSec() {
-    const kutu = screen.getByRole('combobox', { name: /^Kalem 1 malzeme kartı/ });
+    const kutu = screen.getByRole('combobox', { name: /^Kalem 1 malzeme adı/ });
     fireEvent.focus(kutu);
     fireEvent.change(kutu, { target: { value: 'ORN' } });
     fireEvent.click(await screen.findByRole('option', { name: /ORN Flans/ }));

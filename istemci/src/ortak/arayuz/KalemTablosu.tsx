@@ -46,7 +46,7 @@ export function KalemTablosu<T>({
       <div className="tc-kt-satir tc-kt-baslik" aria-hidden="true">
         <span className="tc-kt-hucre tc-kt-no">#</span>
         {sutunlar.map((s) => (
-          <span key={s.anahtar} className={`tc-kt-hucre tc-kt-${s.genislik}${s.hizala === 'sag' ? ' tc-kt-sag' : ''}`}>
+          <span key={s.anahtar} data-sutun={s.anahtar} className={`tc-kt-hucre tc-kt-${s.genislik}${s.hizala === 'sag' ? ' tc-kt-sag' : ''}`}>
             {s.baslik}{s.zorunlu && <span className="tc-alan-zorunlu"> *</span>}
           </span>
         ))}
@@ -65,7 +65,7 @@ export function KalemTablosu<T>({
               <div className="tc-kt-satir">
                 <span className="tc-kt-hucre tc-kt-no">{i + 1}</span>
                 {sutunlar.map((s) => (
-                  <div key={s.anahtar} className={`tc-kt-hucre tc-kt-${s.genislik}${s.hizala === 'sag' ? ' tc-kt-sag' : ''}`} data-baslik={`${s.baslik}${s.zorunlu ? ' *' : ''}`}>
+                  <div key={s.anahtar} data-sutun={s.anahtar} className={`tc-kt-hucre tc-kt-${s.genislik}${s.hizala === 'sag' ? ' tc-kt-sag' : ''}`} data-baslik={`${s.baslik}${s.zorunlu ? ' *' : ''}`}>
                     {hucre(t, i, s.anahtar)}
                   </div>
                 ))}

@@ -118,11 +118,15 @@ export function miktarMetni(m: string | null | undefined): string {
   return `${binlik(tam)}${kalan ? `,${kalan}` : ''}`;
 }
 
-export function paraMetni(t: string | null | undefined, paraBirimi: string): string {
+// Para birimi sütun başlığında yazıyorsa hücrede yinelenmez.
+export function tutarMetni(t: string | null | undefined): string {
   if (t === null || t === undefined) return '—';
   const [tam = '0', ondalik = ''] = t.split('.');
-  return `${binlik(tam)},${ondalik.padEnd(2, '0').slice(0, 2)} ${paraBirimi}`;
+  return `${binlik(tam)},${ondalik.padEnd(2, '0').slice(0, 2)}`;
 }
+
+export const paraMetni = (t: string | null | undefined, paraBirimi: string): string =>
+  (t === null || t === undefined ? '—' : `${tutarMetni(t)} ${paraBirimi}`);
 
 // Birim fiyat dört ondalığa kadar gider: kuruş altı kesilmez.
 export function fiyatMetni(t: string | null | undefined, paraBirimi: string): string {

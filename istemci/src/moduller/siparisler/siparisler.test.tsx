@@ -184,7 +184,7 @@ async function musteriSec(ad = 'Deneme Musteri A') {
 
 // Sipariş kaleminin kartı tek kutudan aranıp seçilir; ayrı pencere yoktur.
 async function kartSec(ad = 'Deneme Braket', sira = 1) {
-  const kutu = screen.getByRole('combobox', { name: new RegExp(`^Kalem ${String(sira)} malzeme kartı`) });
+  const kutu = screen.getByRole('combobox', { name: new RegExp(`^Kalem ${String(sira)} malzeme adı`) });
   fireEvent.focus(kutu);
   fireEvent.change(kutu, { target: { value: 'Deneme' } });
   fireEvent.click(await screen.findByRole('option', { name: new RegExp(ad) }));
@@ -1123,7 +1123,7 @@ describe('Onaylı siparişin yeni sürümü (SIP-40, 3427-4 a)', () => {
     expect((screen.getByLabelText(/^Para birimi/) as HTMLSelectElement).disabled).toBe(true);
     expect((screen.getByLabelText(/^Kalem 1 miktar/) as HTMLInputElement).disabled).toBe(false);
     expect(screen.queryByRole('button', { name: 'Kalem ekle' })).toBeNull();
-    expect(screen.queryByRole('combobox', { name: /^Kalem 1 malzeme kartı/ })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: /^Kalem 1 malzeme adı/ })).toBeNull();
     const fiyat = screen.getByLabelText(/^Kalem 1 birim fiyat/) as HTMLInputElement;
     expect(fiyat.disabled).toBe(false);
     fireEvent.change(fiyat, { target: { value: '13' } });
@@ -1795,11 +1795,11 @@ describe('Yeni satış siparişi', () => {
     await musteriSec();
     fireEvent.change(screen.getByLabelText(/^Termin( \*)?$/), { target: { value: '2026-12-31' } });
     await kartSec();
-    const kutu = screen.getByRole('combobox', { name: /^Kalem 1 malzeme kartı/ }) as HTMLInputElement;
-    expect(kutu.value).toBe('DNM-001 · Deneme Braket');
-    expect(screen.queryByText(/DNM-001 Deneme Braket/, { selector: '.tc-sp-secili' })).toBeNull();
+    const kutu = screen.getByRole('combobox', { name: /^Kalem 1 malzeme adı/ }) as HTMLInputElement;
+    const kod = screen.getByRole('combobox', { name: /^Kalem 1 malzeme kodu/ }) as HTMLInputElement;
+    expect([kod.value, kutu.value]).toEqual(['DNM-001', 'Deneme Braket']);
     fireEvent.change(kutu, { target: { value: 'baska' } });
-    expect(screen.getByText('Seçmezseniz DNM-001 · Deneme Braket kalır.')).toBeTruthy();
+    expect(screen.getByText('Seçmezseniz Deneme Braket kalır.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^Kalem 1 miktar/), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Taslak aç' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
@@ -1874,8 +1874,8 @@ describe('Yeni satış siparişi', () => {
     ayrintiAc();
     expect(screen.getByText('Üretim emri açıldı; yalnız termin değişir.')).toBeTruthy();
     // Kilitli kalemde kart arama kutusu yok, kart metni salt okunur; bağsız kalemde kutu var.
-    expect(screen.queryByRole('combobox', { name: /^Kalem 1 malzeme kartı/ })).toBeNull();
-    expect(screen.getByRole('combobox', { name: /^Kalem 2 malzeme kartı/ })).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: /^Kalem 1 malzeme adı/ })).toBeNull();
+    expect(screen.getByRole('combobox', { name: /^Kalem 2 malzeme adı/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({ satirlar: [{ id: 50, miktar: '100' }, { id: 51, miktar: '20' }] });
@@ -1892,7 +1892,7 @@ describe('Yeni satış siparişi', () => {
     const vade = (await screen.findByLabelText(/^Ödeme vadesi/)) as HTMLInputElement;
     expect(vade.value).toBe('60');
     // E-9: plan sırası vadeyi henüz okumaz; ipucu bunu söyler, yalnız proje maliyeti kullanır.
-    expect(screen.getByText('Proje maliyeti finansmanı bu vadeden hesaplar; plan sırası henüz okumaz.')).toBeTruthy();
+    expect(screen.getByTitle('Proje maliyeti finansmanı bu vadeden hesaplar; plan sırası henüz okumaz.')).toBeTruthy();
     fireEvent.change(vade, { target: { value: '30,5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(await screen.findByText('Ödeme vadesi tam gün olmalı.')).toBeTruthy();
@@ -2978,10 +2978,10 @@ describe('Teklifler', () => {
     expect((tanim as HTMLInputElement).value).toBe('Deneme Braket');
     await sec('Deneme M', 'Deneme Mil');
     expect((tanim as HTMLInputElement).value).toBe('Deneme Mil');
-    expect(screen.getByText(/DNM-002 Deneme Mil/, { selector: '.tc-sp-secili' })).toBeTruthy();
+    expect((screen.getByRole('combobox', { name: /^Kalem 1 malzeme kodu/ }) as HTMLInputElement).value).toBe('DNM-002');
     fireEvent.change(tanim, { target: { value: 'Deneme özel ölçü' } });
     expect(await screen.findByText('Seçmezseniz kart kalır, tanım yazdığınız gibi gider.')).toBeTruthy();
-    expect(screen.getByText(/DNM-002 Deneme Mil/, { selector: '.tc-sp-secili' })).toBeTruthy();
+    expect((screen.getByRole('combobox', { name: /^Kalem 1 malzeme kodu/ }) as HTMLInputElement).value).toBe('DNM-002');
   });
 
   it('malzemeden seçilen kalemde tanım istenmez: boş tanımla talep açılır, kartın adı gider; malzemesiz kalemde tanım zorunlu', async () => {
@@ -3365,12 +3365,12 @@ describe('3438 a: kalem yürürlükteki revizyonu seçer', () => {
     fireEvent.change(screen.getByLabelText(/^Termin( \*)?$/), { target: { value: '2026-12-31' } });
     await kartSec('ORN Mil');
     expect(await screen.findByText('ORN-MM-1 (R01) yürürlükte değil; yürürlükteki ORN-MM-2 (R02) seçildi.')).toBeTruthy();
-    expect((screen.getByRole('combobox', { name: /^Kalem 1 malzeme kartı/ }) as HTMLInputElement).value).toBe('ORN-MM-2 · ORN Mil');
+    expect((screen.getByRole('combobox', { name: /^Kalem 1 malzeme kodu/ }) as HTMLInputElement).value).toBe('ORN-MM-2');
     expect(screen.queryByLabelText(/^Kalem 1 eski revizyon gerekçesi/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Eski revizyonu kullan' }));
     expect(screen.getByText('R01 yürürlükte değil')).toBeTruthy();
-    expect((screen.getByRole('combobox', { name: /^Kalem 1 malzeme kartı/ }) as HTMLInputElement).value).toBe('ORN-MM-1 · ORN Mil');
+    expect((screen.getByRole('combobox', { name: /^Kalem 1 malzeme kodu/ }) as HTMLInputElement).value).toBe('ORN-MM-1');
     const gerekce = screen.getByLabelText(/^Kalem 1 eski revizyon gerekçesi/) as HTMLInputElement;
     // Yeni kalemde zorunlu (yıldız) ve sunucu sınırıyla aynı uzunlukta.
     expect(gerekce.required).toBe(true);
@@ -3575,7 +3575,7 @@ describe('Sipariş formu tek akış ve özet (3903 E)', () => {
     expect(screen.queryByRole('button', { name: /ayrıntısını (aç|kapat)/ })).toBeNull();
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby')).filter((x) => x?.startsWith('siparis-'))).toEqual(['siparis-musteri', 'siparis-kalemler', 'siparis-sozlesme', 'siparis-ozet']);
     const kalem = within(screen.getByRole('listitem', { name: 'Kalem 1' }));
-    expect(kalem.getByLabelText('Kalem 1 tutar').textContent).toBe('1.250,00 TRY');
+    expect(kalem.getByLabelText('Kalem 1 tutar').textContent).toBe('1.250,00');
     expect(kalem.getByLabelText(/^Kalem 1 miktar/)).toBeTruthy();
     expect(kalem.getByLabelText(/^Kalem 1 karşılama/)).toBeTruthy();
   });
@@ -3905,9 +3905,9 @@ describe('4423 D4 teklif formu düzeni', () => {
     expect(izgara).not.toBeNull();
     for (const ad of [/^İstenen teslim tarihi/, /^Para birimi/, /^Açıklama/]) expect(screen.getByLabelText(ad).closest('.tc-fizgara')).toBe(izgara);
     const kalemler = screen.getByRole('group', { name: 'Kalem' });
-    for (const b of ['Tanım ya da malzeme kartı', 'Miktar', 'Birim', 'Yerlilik (%)']) expect(within(kalemler).getAllByText(b)).toHaveLength(1);
+    for (const b of ['Malzeme kodu', 'Ad ya da tanım', 'Açıklama', 'Miktar', 'Birim', 'Yerlilik (%)']) expect(within(kalemler).getAllByText(b)).toHaveLength(1);
     expect(within(kalemler).queryByText('Satış birimi')).toBeNull();
-    expect(screen.getByText('Kartsız kalem: siparişe dönüşmeden malzeme seçilir.')).toBeTruthy();
+    expect(screen.getByTitle('Kartsız kalem: siparişe dönüşmeden malzeme seçilir.')).toBeTruthy();
   });
 });
 
@@ -3936,7 +3936,7 @@ describe('4612 a: siparişte proje', () => {
     await waitFor(() => expect(proje.value).toBe('31'));
     const kalem2 = screen.getByLabelText(/^Kalem 2 proje/) as HTMLSelectElement;
     expect(kalem2.value).toBe('32');
-    expect(within(kalem2).getAllByRole('option').map((o) => o.textContent)).toEqual(['Siparişin projesi', 'Ayrı yeni proje', '26-ORN-001 · ORN set siparisi', '26-ORN-003 · ORN diger is', '26-ORN-002 · ORN ayri is']);
+    expect(within(kalem2).getAllByRole('option').map((o) => o.textContent)).toEqual(['Aynı', 'Ayrı yeni proje', '26-ORN-001 · ORN set siparisi', '26-ORN-003 · ORN diger is', '26-ORN-002 · ORN ayri is']);
     fireEvent.change(screen.getByLabelText(/^Kalem 1 proje/), { target: { value: 'yeni' } });
     fireEvent.change(screen.getByLabelText(/^Proje adı/), { target: { value: 'ORN yeni ad' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
@@ -3954,7 +3954,7 @@ describe('4612 a: siparişte proje', () => {
     await screen.findByText('Düzenle: SS-2026-0005');
     const kalem = screen.getByLabelText(/^Kalem 1 proje/) as HTMLSelectElement;
     expect(kalem.disabled).toBe(true);
-    expect(screen.getByText('Üretim emrine bağlı; proje değişmez.')).toBeTruthy();
+    expect(kalem.title).toBe('Üretim emrine bağlı; proje değişmez.');
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     const govde = yazmalar(istekler)[0]?.govde as { satirlar: Record<string, unknown>[] };
