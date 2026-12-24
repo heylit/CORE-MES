@@ -68,7 +68,13 @@ for (const buyuk of [false, true]) {
     const ilk = page.getByRole('dialog', { name: 'İlk parça · ORN-UE-0102 · Op 20' });
     await expect(ilk.getByText('Ölçülmedi')).toHaveCount(2);
     // Değer rozeti dar satırda büzülmez: yazı rozetten taşmaz.
-    expect(await ilk.getByRole('list', { name: 'Ölçüler' }).locator('li > :last-child').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
+    expect(await ilk.getByRole('list', { name: 'Ölçüler' }).locator('.tc-km1-olcu-satir > :last-child').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
+    // Eksik ölçü satırında girilir: klavye alanı açıkken de düğmeler ve sıradaki ölçü taşmaz.
+    await ilk.getByRole('button', { name: 'Ölç', exact: true }).click();
+    await expect(ilk.getByLabel('Ölçülen değer')).toBeFocused();
+    await expect(ilk.getByLabel('Ölçülen değer')).toBeInViewport({ ratio: 1 });
+    await ilk.getByRole('button', { name: /M8 diş mastarı/ }).click();
+    await expect(ilk.getByRole('button', { name: 'Geçmez', exact: true })).toBeInViewport({ ratio: 1 });
     for (const ad of ['Ölç', 'Reddet', 'Gerekçeyle onayla']) await expect(ilk.getByRole('button', { name: ad, exact: true })).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge).toBe(0);
   });
