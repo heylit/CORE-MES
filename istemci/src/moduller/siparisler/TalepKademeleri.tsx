@@ -16,7 +16,6 @@ import { KalemEki } from './KalemEki.tsx';
 import { YAPISTIRMA_IPUCU, useKalemYapistirma } from './kalem-yapistir.ts';
 import { KOD_BAGLANMADI, KalemKodu } from './KalemKodu.tsx';
 import { KalemTanimi } from './KalemTanimi.tsx';
-import { KartAciklamasi } from './KartAciklamasi.tsx';
 import { type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 import { odemeSecimi, type OdemeListeleri } from './odeme-kosulu.ts';
@@ -29,7 +28,12 @@ interface SatirDegeri {
   kart: SecilenKart | null;
   // Kod kutusuna yazılıp henüz karta çözülmemiş kod; null: kutu kartın kodunu gösterir.
   kod: string | null;
+  // 5044: kayıtlı müşteri kodu; kart sonradan seçilince de kalır. `kodYok`: kutudaki kodun arandığı ve kartının bulunmadığı kesin hâli.
+  musteriKodu: string;
+  kodYok: string | null;
   tanim: string;
+  // Kişinin yazdığı açıklama; kartınki yalnız yer tutucuda görünür, kaydedilmez.
+  aciklama: string;
   miktar: string;
   // 3400-2: kartsız kalemin birimi; karta bağlı kalemde kartın birimi geçerlidir.
   birim: string;
@@ -58,7 +62,7 @@ interface Degerler extends KosulDegerleri {
 
 let satirSayaci = 0;
 const VARSAYILAN_BIRIM = 'adet';
-const bosSatir = (): SatirDegeri => ({ anahtar: ++satirSayaci, kart: null, kod: null, tanim: '', miktar: '', birim: VARSAYILAN_BIRIM, yerlilik: '', siparisBirimiId: null, birimFiyat: '', proje: '' });
+const bosSatir = (): SatirDegeri => ({ anahtar: ++satirSayaci, kart: null, kod: null, musteriKodu: '', kodYok: null, tanim: '', aciklama: '', miktar: '', birim: VARSAYILAN_BIRIM, yerlilik: '', siparisBirimiId: null, birimFiyat: '', proje: '' });
 // Yeni teklifte KDV finansın oran listesi gelmeden yazılır (sipariş formundaki gibi); sürüm bu oranla verilir.
 const VARSAYILAN_KDV = '20';
 
@@ -84,7 +88,10 @@ function ilkDegerler(t: TeklifAyrintiCevabi | null, odemeListeleri: OdemeListele
       anahtar: ++satirSayaci,
       kart: s.malzemeNo === null ? null : { no: s.malzemeNo, kod: s.malzemeKodu, ad: s.malzemeAdi ?? s.tanim, birim: s.birim, aciklamalar: s.aciklamalar, yerlilikOrani: null },
       kod: null,
+      musteriKodu: s.musteriKodu ?? '',
+      kodYok: null,
       tanim: s.tanim,
+      aciklama: s.aciklama ?? '',
       miktar: girdiMetni(s.siparisBirimi?.miktar ?? s.miktar),
       birim: s.malzemeNo === null ? (s.birim ?? '') : '',
       yerlilik: s.yerlilikOrani === null ? '' : girdiMetni(s.yerlilikOrani),
@@ -133,6 +140,14 @@ function projeSecenekleri(liste: readonly TeklifProjeSecenegi[], kayitli: readon
   return tum.map((p) => ({ deger: String(p.id), baslik: projeMetni(p) }));
 }
 
+// Sözleşmedeki sınırların istemci kopyası (istemci paylasilan'dan değer almaz); asıl denetim sunucudadır.
+const ACIKLAMA_EN_COK = 400;
+const MUSTERI_KODU_EN_COK = 60;
+// Kartsız kalemin kodu ancak arama bitip kart bulunmayınca müşteri kodudur; süren, düşen ya da birden çok kart bulan arama kaydı durdurur.
+const yazilanKodKartsiz = (s: SatirDegeri): boolean => s.kart === null && s.kod !== null && s.kod.trim() !== '' && s.kod.trim() === s.kodYok;
+const kodBagsiz = (s: SatirDegeri): boolean => s.kod !== null && s.kod.trim() !== '' && !yazilanKodKartsiz(s);
+const musteriKoduDegeri = (s: SatirDegeri): string => (s.kod === null ? s.musteriKodu : yazilanKodKartsiz(s) ? s.kod.trim() : '');
+
 // Talep bilgileri ve kalemler birlikte denetlenir (3829: tek sayfa).
 function dogrula(d: Degerler, fiyatli: boolean, odemeListeleri: OdemeListeleri | undefined): AlanHatalari {
   const hata: AlanHatalari = fiyatli && odemeListeleri !== undefined ? kosulHatalari(d, kalemFiyatlari(d), odemeListeleri) : {};
@@ -140,7 +155,9 @@ function dogrula(d: Degerler, fiyatli: boolean, odemeListeleri: OdemeListeleri |
   if (d.baslik.trim() === '') hata['baslik'] = 'Başlık zorunlu.';
   if (d.paraBirimi.trim() === '') hata['paraBirimi'] = 'Para birimi zorunlu.';
   d.satirlar.forEach((s, i) => {
-    if (s.kod !== null && s.kod.trim() !== '') hata[`satirlar.${i}.kart`] = KOD_BAGLANMADI;
+    if (kodBagsiz(s)) hata[`satirlar.${i}.kart`] = KOD_BAGLANMADI;
+    else if (musteriKoduDegeri(s).length > MUSTERI_KODU_EN_COK) hata[`satirlar.${i}.kart`] = `Müşteri kodu en çok ${String(MUSTERI_KODU_EN_COK)} karakter.`;
+    if (s.aciklama.trim().length > ACIKLAMA_EN_COK) hata[`satirlar.${i}.aciklama`] = `En çok ${String(ACIKLAMA_EN_COK)} karakter.`;
     // Malzemeden seçilen kalemde tanım isteğe bağlıdır: boşsa kartın adı gider.
     if (s.kart === null && s.tanim.trim() === '') hata[`satirlar.${i}.tanim`] = 'Malzeme seçin ya da tanımı yazın.';
     if (s.miktar.trim() === '') hata[`satirlar.${i}.miktar`] = 'Miktar zorunlu.';
@@ -159,7 +176,7 @@ const karttanOran = (s: SatirDegeri): boolean => s.kart !== null && s.kart.yerli
 
 const alanEsle = (alan: string): string => (alan === 'firmaId' ? 'firma'
   : alan.startsWith('kosullar.') ? kosulAlaniEsle(alan.slice('kosullar.'.length))
-    : alan.replace(/^(satirlar\.\d+)\.malzemeNo$/, '$1.kart'));
+    : alan.replace(/^(satirlar\.\d+)\.(malzemeNo|musteriKodu)$/, '$1.kart'));
 const kalemAdi = (yol: string): string | null => { const i = /^satirlar\.(\d+)\./.exec(yol)?.[1]; return i === undefined ? null : `Kalem ${String(Number(i) + 1)}`; };
 
 function govdeKur(d: Degerler) {
@@ -176,6 +193,8 @@ function govdeKur(d: Degerler) {
       birim: s.kart === null ? bosYap(s.birim) : null,
       yerlilikOrani: karttanOran(s) ? null : bosYap(sayiGirdisi(s.yerlilik)),
       siparisBirimiId: s.siparisBirimiId,
+      aciklama: bosYap(s.aciklama),
+      musteriKodu: bosYap(musteriKoduDegeri(s)),
       ...(s.proje === 'yeni' ? { ayriProje: true } : s.proje === '' ? {} : { projeId: Number(s.proje) }),
     })),
   } satisfies TeklifEkleGovdesi;
@@ -209,7 +228,7 @@ function degisenler(ilk: Degerler, d: Degerler): string[] {
     [ilk.satirlar.filter((s) => !kalan.has(s.anahtar)).length, 'kalem çıkarıldı'],
     [say((e, y) => !ayniDeger(e.miktar, y.miktar)), 'kalemde miktar değişti'],
     [say((e, y) => !ayniDeger(e.birimFiyat, y.birimFiyat)), 'kalemde fiyat değişti'],
-    [say((e, y) => (e.kart?.no ?? null) !== (y.kart?.no ?? null) || e.proje !== y.proje || BILGI_ALANLARI.some((a) => e[a] !== y[a])), 'kalemde bilgi değişti'],
+    [say((e, y) => (e.kart?.no ?? null) !== (y.kart?.no ?? null) || e.proje !== y.proje || e.aciklama.trim() !== y.aciklama.trim() || musteriKoduDegeri(e) !== musteriKoduDegeri(y) || BILGI_ALANLARI.some((a) => e[a] !== y[a])), 'kalemde bilgi değişti'],
   ];
   return [
     ...sayilar.flatMap(([n, m]) => (n === 0 ? [] : [`${String(n)} ${m}`])),
@@ -338,7 +357,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
     const s = d.satirlar[i];
     const tanimKalir = koddan && s !== undefined && s.tanim.trim() !== '' && s.tanim.trim() !== s.kart?.ad;
     klavye.secildi(i);
-    satirDegistir(i, { kart, kod: null, siparisBirimiId: null, ...(tanimKalir ? {} : { tanim: kart.ad }) });
+    satirDegistir(i, { kart, kod: null, kodYok: null, siparisBirimiId: null, ...(tanimKalir ? {} : { tanim: kart.ad }) });
   };
   const bosMu = (i: number) => { const s = d.satirlar[i]; return s === undefined || (s.kart === null && (s.kod ?? '').trim() === '' && s.tanim.trim() === '' && s.miktar.trim() === ''); };
   const klavye = useKalemKlavyesi({
@@ -419,8 +438,10 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
             silinir={() => d.satirlar.length > 1}
             altNot={(s) => (
               <KalemEki
-                sigmazsa={[['tanim', s.tanim], ['aciklama', s.kart?.aciklamalar.join(' · ') ?? '']]}
+                sigmazsa={[['tanim', s.tanim], ['aciklama', s.aciklama.trim() || (s.kart?.aciklamalar.join(' · ') ?? '')]]}
                 notlar={[
+                  ...(yazilanKodKartsiz(s) ? [`Kartı yok: ${musteriKoduDegeri(s)} müşteri kodu olarak kaydedilir`]
+                    : musteriKoduDegeri(s) === '' ? [] : [`Müşteri kodu: ${musteriKoduDegeri(s)}`]),
                   ...(s.kart === null && s.tanim.trim() !== '' ? [KARTSIZ] : []),
                   ...(s.proje === '' ? [] : [`Proje: ${projeAdi(s.proje)}`]),
                 ]}
@@ -432,7 +453,9 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
                   <KalemKodu
                     etiket={`Kalem ${i + 1} malzeme kodu`} cokluYapistir={yapistir(i)}
                     kart={s.kart} yazilan={s.kod} yaz={(kod) => satirDegistir(i, { kod })} sec={(kart) => kartSec(i, kart, true)} ilerle={() => klavye.miktaraGec(i)}
-                    birak={() => satirDegistir(i, { kart: null, kod: null, siparisBirimiId: null, birim: s.kart?.birim ?? s.birim })}
+                    kayitli={s.musteriKodu}
+                    bulunamadi={(k) => { satirDegistir(i, { kodYok: k }); return true; }}
+                    birak={() => satirDegistir(i, s.kart === null ? { kod: null, musteriKodu: '' } : { kart: null, kod: null, siparisBirimiId: null, birim: s.kart.birim ?? s.birim })}
                     {...(form.hata(`satirlar.${i}.kart`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.kart`) })}
                   />
                 );
@@ -447,7 +470,14 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
                     {...(form.hata(`satirlar.${i}.tanim`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.tanim`) })}
                   />
                 );
-                case 'aciklama': return <KartAciklamasi kart={s.kart} kartsiz={KARTSIZ} />;
+                case 'aciklama': return (
+                  <Girdi
+                    etiket={`Kalem ${i + 1} açıklama`} autoComplete="off" value={s.aciklama}
+                    placeholder={s.kart?.aciklamalar.join(' · ')} title={s.aciklama.trim() !== '' ? s.aciklama : s.kart?.aciklamalar.join(' · ')}
+                    onChange={(o) => satirDegistir(i, { aciklama: o.target.value })}
+                    {...(form.hata(`satirlar.${i}.aciklama`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.aciklama`) })}
+                  />
+                );
                 case 'proje': return (
                   <Secim
                     etiket={`Kalem ${i + 1} proje`} bosSecenek="Aynı" disabled={d.firma === null}
@@ -517,7 +547,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
               }
             }}
           />
-          <p className="tc-spk-ipucu">{YAPISTIRMA_IPUCU}</p>
+          <p className="tc-spk-ipucu">{`${YAPISTIRMA_IPUCU} Kalem açıklaması müşteri belgesine ve siparişe geçer.`}</p>
           </div>
         </FormBolumu>
       </section>

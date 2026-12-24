@@ -23,8 +23,8 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { logoTaslakKartDurumlari, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, satisBirimleri } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaAdSirasi, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import {
-  ARSIVDE_DEGIL, UYGULA_KALEM_UYUMSUZ, UYGULA_TERMINSIZ, arsivdeReddi, arsivReddi, silmeReddi, silmeYetkisiReddi, BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, ONAYLANACAK_SURUM_YOK, ONAYLANACAK_TERMIN_YOK, SURUM_YOK, TEKLIF_YOK, fiyatReddi, firmaReddi,
-  formMetniReddi, kartBaglamaReddi, kartsizSatirReddi, malzemeReddi, miktarReddi, onayHedefi, talepDuzenlemeReddi, talepKalemi, dortGozReddi, surumDurumu, kabulSonrasiMi, kabulSonrasiPlanReddi, yenidenKabulReddi, kabulKalemReddi, kalemKumesiDegisir, siparisUygulaReddi, teklifGecisReddi, teklifHedefi, kabulGeriAlmaReddi, kabulGeriAlmaHedefi,
+  ARSIVDE_DEGIL, UYGULA_KALEM_UYUMSUZ, UYGULA_TERMINSIZ, arsivdeReddi, arsivReddi, silmeReddi, silmeYetkisiReddi, BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, ONAYLANACAK_SURUM_YOK, ONAYLANACAK_TERMIN_YOK, SURUM_YOK, TEKLIF_YOK, fiyatReddi, firmaReddi, aramaKalibi,
+  formMetniReddi, kartBaglamaReddi, kartsizSatirReddi, malzemeReddi, miktarReddi, onayHedefi, talepDuzenlemeReddi, talepKalemi, dortGozReddi, surumDurumu, kabulSonrasiMi, kabulSonrasiPlanReddi, yenidenKabulReddi, kabulKalemReddi, kalemKumesiDegisir, siparisUygulaReddi, teklifGecisReddi, teklifHedefi, kabulGeriAlmaReddi, kabulGeriAlmaHedefi, kalemMetinleri, sipariseGecenAciklama,
   bekleyenKumede, bekleyenTeklifSekmede, siparisBirimiFiyati, teklifSatisFiyati,
 } from './kurallar.ts';
 import type { TeklifKomutu } from './kurallar.ts';
@@ -41,7 +41,7 @@ import { satisTaslagiHazirla, satisTaslagiYaz, yerTutaniKaldir } from './teklif-
 import {
   birakilanProjeler, musteriProjeSecenekleri, projeBilgileri, projeOzeti, satisProjeleriniKur, silinenTeklifProjeleri, teklifProjesiDegistir,
 } from './teklif-projesi.ts';
-import type { KilitliTeklif, TeklifAlanlari, TeklifBaslikSatiri, TeklifSurumSatiri } from './sorgular.ts';
+import type { KilitliTeklif, TalepSatiri, TeklifAlanlari, TeklifBaslikSatiri, TeklifSurumSatiri } from './sorgular.ts';
 
 const KISITLAR = {
   siparisler_teklif_firma: { ileti: FIRMA_YOK, alan: 'firmaId' },
@@ -174,6 +174,7 @@ export async function teklifAyrintisi(db: Db, id: number): Promise<TeklifAyrinti
       id: t.id, sira: t.sira, malzemeNo: t.malzeme_no, malzemeKodu: kart?.kod ?? null, malzemeAdi: kart?.ad ?? null, aciklamalar,
       tanim: t.tanim, birim: t.birim ?? kart?.birim ?? null, miktar: t.miktar, yerlilikOrani: t.yerlilik_orani, siparisBirimi: talepSatisBirimi(t),
       proje: t.proje_id === null ? null : projeOzeti(kalemProjesi.get(t.proje_id)),
+      aciklama: t.aciklama, musteriKodu: t.musteri_kodu,
     };
   };
   const eski = talep.filter((t) => !t.gecerli);
@@ -226,12 +227,15 @@ export async function teklifRetleri(
 
 // 3400-2/3: kalemin yazılacak birimi ve yerlilik oranı; kartsız kalemin birimi aktif listede olmalı. 4341: satış birimi seçilen
 // kalemin miktarı kalemin birimine çevrilir; kart ve miktar denetimi çevrilmiş miktarla yapılır (adet birimli kartta tam sayı).
-async function talepKalemleri(db: Db, satirlar: TeklifEkleVerisi['satirlar'], kayitliBirimler: ReadonlySet<number> = new Set()) {
+async function talepKalemleri(db: Db, satirlar: TeklifEkleVerisi['satirlar'], onceki: readonly TalepSatiri[] = []) {
+  const kayitliBirimler = new Set(onceki.flatMap((t) => (t.siparis_birimi_id === null ? [] : [t.siparis_birimi_id])));
   const oranlar = await malzemeYerlilikOranlari(db, satirlar.flatMap((s) => (s.malzemeNo === null ? [] : [s.malzemeNo])));
   const birimler = new Set((await satisBirimleri(db)).map((b) => b.kod));
   const kalemler = satirlar.map((s, i) => {
     if (s.malzemeNo === null && s.birim !== null && !birimler.has(s.birim)) throw dogrulama(BIRIM_LISTEDE_YOK, `satirlar.${i}.birim`);
-    return talepKalemi(s, s.malzemeNo === null ? null : (oranlar.get(s.malzemeNo) ?? null));
+    const t = onceki[i];
+    const metinler = kalemMetinleri(s, t === undefined ? undefined : { malzemeNo: t.malzeme_no, tanim: t.tanim, aciklama: t.aciklama, musteriKodu: t.musteri_kodu });
+    return { ...talepKalemi(s, s.malzemeNo === null ? null : (oranlar.get(s.malzemeNo) ?? null)), ...metinler };
   });
   const cevrilmis = await teklifBirimleriniUygula(db, kalemler, kayitliBirimler);
   await kartlariDenetle(db, cevrilmis, (i, ad) => `satirlar.${i}.${ad}`);
@@ -293,8 +297,7 @@ export async function teklifGuncelle(db: Db, kullanici: Kullanici, id: number, g
   if (ret !== null) throw gecersiz(ret);
   await firmayiDenetle(db, g.firmaId, mevcut.firma_id);
   const onceki = await sorgular.talepSatirlari(db, id);
-  const kayitli = new Set(onceki.flatMap((t) => (t.siparis_birimi_id === null ? [] : [t.siparis_birimi_id])));
-  const kalemler = await talepKalemleri(db, g.satirlar, kayitli);
+  const kalemler = await talepKalemleri(db, g.satirlar, onceki);
   await surumluYaz(db, id, () => sorgular.teklifGuncelle(db, id, alanlar(g), g.surum, kullanici.id));
   // Müşteri değiştiyse eski müşterinin projesi bu teklifte kalmaz; yeni müşteriye proje açılır (ya da seçilen kullanılır).
   const ayniMusteri = g.firmaId === mevcut.firma_id;
@@ -430,7 +433,7 @@ export async function teklifDuzenle(db: Db, kullanici: Kullanici, id: number, g:
   if (mevcut.surum !== g.surum) throw eskiSurum();
   const gerekce = await gerekceDenetle(db, g.kosullar, g.satirlar.map((s) => s.birimFiyat), 'kosullar.gerekce');
   const onceki = await sorgular.talepSatirlari(db, id);
-  const kalemler = await talepKalemleri(db, g.satirlar, new Set(onceki.flatMap((t) => (t.siparis_birimi_id === null ? [] : [t.siparis_birimi_id]))));
+  const kalemler = await talepKalemleri(db, g.satirlar, onceki);
   const projeler = await satisProjeleriniKur(db, kullanici.id, { firmaId: mevcut.firma_id, belgeAdi: mevcut.baslik, satirlar: g.satirlar }, {
     baslikProjesi: mevcut.proje_id, kalemler: new Set(onceki.flatMap((t) => (t.proje_id === null ? [] : [t.proje_id]))),
   });
@@ -439,6 +442,7 @@ export async function teklifDuzenle(db: Db, kullanici: Kullanici, id: number, g:
     malzemeNo: t.malzeme_no, tanim: t.tanim, miktar: t.miktar, birim: t.birim, yerlilikOrani: t.yerlilik_orani,
     birimGirdisi: t.siparis_birimi_id === null || t.birim_miktari === null || t.birim_katsayisi === null ? null
       : { siparisBirimiId: t.siparis_birimi_id, miktar: t.birim_miktari, katsayi: t.birim_katsayisi },
+    aciklama: t.aciklama, musteriKodu: t.musteri_kodu,
   })), kalemler);
   let kume = onceki[0]?.kalem_kumesi ?? 1;
   let idler = onceki.map((t) => t.id);
@@ -625,7 +629,7 @@ export async function siparisDonustur(
       const f = fiyat.get(s.id);
       const sb = s.siparisBirimi;
       return {
-        malzemeNo: s.malzemeNo ?? 0, miktar: s.miktar, birimFiyat: f?.iskontoluFiyat ?? null, termin: null, aciklama: null,
+        malzemeNo: s.malzemeNo ?? 0, miktar: s.miktar, birimFiyat: f?.iskontoluFiyat ?? null, termin: null, aciklama: sipariseGecenAciklama(s),
         // 3438 a: müşteri teklifteki kartı kabul etti; kart sonradan eskiye düştüyse sipariş o revizyonla açılır. Yürürlükteki kartta silinir.
         eskiRevizyonGerekcesi: `${teklif.no} teklifinde kabul edilen revizyon.`,
         // 4341 D5 (Risk r2): satış birimi teklif satırındaki katsayı kopyasıyla geçer.
