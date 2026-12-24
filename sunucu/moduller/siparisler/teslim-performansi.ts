@@ -49,7 +49,7 @@ export async function teslimPerformansi(db: Db, q: TeslimPerformansiSorgusu, sim
           anahtar: b.takvimId === null ? `kalem:${String(k.id)}` : `takvim:${String(b.takvimId)}`, belgeId: k.siparisId, belgeNo: k.siparisNo, kalemSira: k.sira,
           takvimSira: b.takvimSira, firma: { id: k.firmaId, ad: firmalar.get(k.firmaId) ?? null },
           malzeme: { no: k.malzemeNo, kod: kart?.kod ?? null, ad: kart?.ad ?? null }, miktar: b.miktar, termin: b.termin,
-          fiiliGun: s.fiiliGun, teslimEdilen: s.teslimEdilen, sapmaGun: s.sapmaGun, otd: s.otd, inFull: s.inFull, otif: s.otif,
+          fiiliGun: s.fiiliGun, teslimEdilen: s.teslimEdilen, sapmaGun: s.sapmaGun, otd: s.otd, inFull: s.inFull, otif: s.otif, suruyor: s.suruyor,
           kokNeden: kok === undefined ? null : { kod: kok.kod as GecikmeNedeni, aciklama: kok.aciklama, terminDegisti: kok.termin !== b.termin },
         };
       });
