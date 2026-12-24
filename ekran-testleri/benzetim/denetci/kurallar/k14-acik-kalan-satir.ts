@@ -3,6 +3,8 @@ import { kural } from '../kural.ts';
 
 // Her dal bir listenin satırıdır: iş bitmiştir ama satır kapanmamıştır. Birleşen kol iptal durumundadır, işi ana emirde sürer; aranmaz.
 // Örnek veri (kaynaksız sayım) biten emrin isteğini açık bırakır; uygulamadan geçmediği için sayılmaz.
+// Emir kapanınca yoldaki teslim bilerek açık kalır, alana ya da gönderene uyarı yazılır; uyarısı olmayan teslim
+// unutulmuştur. Kapandıktan sonra gönderilen (istasyonda kalan parça depoya dönüyor) sayılmaz.
 const DALLAR: readonly { birim: string; sorgu: string }[] = [
   { birim: 'açık emir', sorgu: `
       SELECT 'emir ' || e.emir_no AS yer, 'bitti (bütün adımları tamam)' AS beklenen, e.durum AS gelen
@@ -20,7 +22,8 @@ const DALLAR: readonly { birim: string; sorgu: string }[] = [
   { birim: 'teslim', sorgu: `
       SELECT 'teslim ' || t.no || ', emir ' || e.emir_no, 'kapalı (emir ' || e.durum || ')', t.durum
       FROM stok_teslim t JOIN aile f ON f.emir_id = t.uretim_emri_id JOIN uretim_emri e ON e.id = f.ana_id
-      WHERE t.durum = 'yolda' AND t.statu_id IS NOT NULL AND e.durum IN ('bitti', 'iptal')` },
+      WHERE t.durum = 'yolda' AND t.statu_id IS NOT NULL AND e.durum IN ('bitti', 'iptal') AND COALESCE(t.aciklama, '') NOT LIKE 'Emir kapandı:%'
+        AND (t.gonderim > COALESCE(e.iptal, e.bitis)) IS NOT TRUE` },
   { birim: 'sevk satırı', sorgu: `
       SELECT 'sevk bekleyen, emir ' || e.emir_no || ', ' || trim_scale(b.adet)::text || ' adet', 'kapalı (emir iptal)', 'bekliyor'
       FROM sevkiyat_bekleyen b JOIN uretim_emri e ON e.id = b.uretim_emri_id
