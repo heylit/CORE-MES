@@ -48,6 +48,7 @@ export function SayimDuzeltme() {
       {secili === 'say' && <GozSay />}
       {secili === 'sifirla' && <KartiSifirla />}
       {secili === 'onay' && <SayimOnayPaneli />}
+      {secili === 'gecmis' && <div className="tc-stok-dugmeler"><SayimListesiDugmesi /></div>}
       {secili === 'gecmis' && <SonDuzeltmeler />}
     </section>
   );
@@ -247,7 +248,6 @@ function SonDuzeltmeler() {
     <Kart baslik="Son düzeltmeler" sag={
       <Secim etiket="Dönem" value={gun} onChange={(e) => setGun(e.target.value)} secenekler={SON_DUZELTME_GUNLERI.map((g) => ({ deger: String(g), baslik: `Son ${g} gün` }))} />
     }>
-      <div className="tc-stok-dugmeler"><SayimListesiDugmesi /></div>
       {l.isPending && <DurumKutusu durum="yukleniyor" />}
       {l.isError && <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />}
       {l.data && (

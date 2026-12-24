@@ -25,11 +25,11 @@ export function BirimKilidiPenceresi({ kilit, kapat, geriAl, yeniKart }: {
       {kilit !== null && (
         <div className="tc-ms-birim-kilidi">
           <p>{`${kilit.kod} kartının birimi "${kilit.eski}" yerine ${kilit.yeni === '' ? 'boş' : `"${kilit.yeni}"`} yapılamaz: kart kullanılıyor ve miktarlar yeni birime çevrilmez.`}</p>
-          <KullanimListesi kullanim={kilit.kullanim} />
           <p>Doğru birimle yeni kart açın, eldeki stoğu yeni karta geçirin, bu kartı pasife alın.</p>
+          <KullanimListesi kullanim={kilit.kullanim} />
           <p>
             {geriAl
-              ? 'Birimi geri alırsanız öteki değişiklikler kalır, yeniden kaydedebilirsiniz. Yeni kart bu kartın kayıtlı hâlinden kopyalanır.'
+              ? 'Birimi geri alırsanız öteki değişiklikler kalır, yeniden kaydedebilirsiniz. Yeni kart bu kartın kayıtlı hâlinden kopyalanır; buradaki değişiklikler geçmez, stok birimini yeni kartta seçin.'
               : 'Talebi reddedin; öteki değişiklikler gerekiyorsa gönderen birimi değiştirmeden yeniden göndersin.'}
           </p>
         </div>

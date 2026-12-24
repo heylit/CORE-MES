@@ -36,6 +36,7 @@
 .tc-ma-tamam { color: var(--run); font-weight: 600; }
 
 .tc-ma-kutu { display: grid; gap: var(--b-3); padding: var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-3); background: var(--panel); min-width: 0; }
+.tc-ma-sifirla .tc-ma-eylemler { margin-block-start: var(--b-3); }
 .tc-ma-kutu h4 { font-size: var(--yazi-m); }
 .tc-ma-alt { display: grid; gap: var(--b-3); padding-top: var(--b-4); border-top: 1px solid var(--edge); }
 .tc-ma-grup { display: grid; gap: var(--b-2); }

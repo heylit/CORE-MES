@@ -5,7 +5,7 @@ import type { KartKaydi, KatalogKarti } from '../tipler.ts';
 import { ortamKur } from '../veri.ts';
 import { malzemeYetkisi } from '../yetki.ts';
 import {
-  asc, autoKod, benzerKartlar, fmtSize, nm, normQ, opGrupAd, tStr, compatIssues, diffItems, finalAd, hizliAra, kartOzeti, kuralBaglami, newDraft, onayAta, stepOk, uyumsuzlariKaldir, weight, withRev,
+  asc, autoKod, benzerKartlar, fmtSize, nm, normQ, opGrupAd, tStr, compatIssues, diffItems, finalAd, gTarihler, hizliAra, kartOzeti, kuralBaglami, newDraft, onayAta, stepOk, uyumsuzlariKaldir, weight, withRev,
   type KuralBaglami,
 } from './index.ts';
 
@@ -68,6 +68,30 @@ describe('kurallar (prototip çekirdeği)', () => {
     delete ayni.id;
     const sonuc = benzerKartlar(ayni, b.kartlar.map((k) => k.kayit), b) as { seviye: string }[];
     expect(sonuc.some((r) => r.seviye === 'ayni')).toBe(true);
+  });
+
+  test('4927: demirbaşta boş bırakılan bakım ve periyodik kontrol süresi yazılmamış gibidir; 0 hatırlatmayı kapatır', () => {
+    const b = baglam();
+    const gun = (g: Record<string, unknown>) => gTarihler({ ...newDraft(b), tur: 'demirbas', g: { kat: 'kaldirma', sonBakim: '2026-01-10', periyodik: '2026-01-10', ...g } } as unknown as KartKaydi, b)
+      .map((x) => `${x.ad} ${tStr(x.sonraki, b)}`);
+    const varsayilan = ['Bakım 10.04.2026', 'Periyodik kontrol 10.01.2027'];
+    expect(gun({})).toEqual(varsayilan);
+    expect(gun({ bakimAy: '', periyodikAy: '' })).toEqual(varsayilan);
+    expect(gun({ bakimAy: 0, periyodikAy: 6 })).toEqual(['Periyodik kontrol 10.07.2026']);
+  });
+
+  test('4927 MLZ-2: aynı adlı ürün kartı ayırt edici bilgi yoksa "aynı"dır; farklı teknik resim, müşteri no ya da revizyon varsa "benzer"dir', () => {
+    const b = baglam();
+    const urun = (id: string, g: Record<string, unknown>, ad = 'Deneme Kapak', tur = 'mamul') => ({ ...structuredClone(newDraft(b)), id, tur, g, com: { kod: `MM-DNM-${id}`, ad } }) as unknown as KartKaydi;
+    const seviye = (g: Record<string, unknown>, h: Record<string, unknown>, ad?: string, tur?: string) => (benzerKartlar(urun('y', g, ad, tur), [urun('x', h, undefined, tur)], b) as { seviye: string; neden: string }[]).map((r) => `${r.seviye}: ${r.neden}`);
+    expect(seviye({}, {}, 'deneme  KAPAK')).toEqual(['ayni: Aynı ad']);
+    expect(seviye({ resim: 'ORN-1' }, {})).toEqual(['ayni: Aynı ad']);
+    expect(seviye({ resim: 'ORN-1' }, { resim: 'ORN-2' })).toEqual(['benzer: Aynı ad']);
+    expect(seviye({ musteri: 'M-1' }, { musteri: 'M-2' })).toEqual(['benzer: Aynı ad']);
+    expect(seviye({ rev: 'B' }, { rev: 'A' })).toEqual(['benzer: Aynı ad']);
+    expect(seviye({ rev: 'B' }, {})).toEqual(['benzer: Aynı ad']);
+    expect(seviye({}, {}, undefined, 'yarimamul')).toEqual(['ayni: Aynı ad']);
+    expect(seviye({}, {}, 'Deneme Mil')).toEqual([]);
   });
 
   test('hızlı arama kod parçasıyla kartı bulur', () => {
