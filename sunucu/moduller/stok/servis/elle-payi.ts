@@ -510,11 +510,12 @@ export async function elleHavuzunuOnceKilitle(db: Db, uretimEmriId: number, malz
   if ((await sorgular.elleMalzemeleri(db, [...await birimi(db, uretimEmriId), ...ustler])).some((x) => x.malzemeId === malzemeId)) await elleHavuzuKilidi(db, [uretimEmriId, ...ustler]);
 }
 // Adımın çektiği hâlde kullanılmamış elle verilen: emrin kendisindeki ve üst işlerdeki. Kapanmış işin elle verileni geri alınmaz.
-export async function fasonaElleVerilen(db: Db, g: { uretimEmriId: number; isEmriId: number; malzemeId: number; statuId: number | null }): Promise<ElleStogu | null> {
+export async function fasonaElleVerilen(db: Db, g: { uretimEmriId: number; isEmriId: number; malzemeId: number; statuId: number | null; yalnizKendi?: true }): Promise<ElleStogu | null> {
   const urunNo = (await uretimEmriOzeti(db, g.uretimEmriId))?.malzemeNo ?? null;
   const bilgi = (await adimBilgileri(db, [g.isEmriId])).get(g.isEmriId);
   if (urunNo === null || g.statuId === null || bilgi === undefined) return null;
-  return statudekiElle(db, await zinciriKur(db, g.uretimEmriId, urunNo, { bilgi, malzemeId: g.malzemeId, kilitle: true, yalnizOku: false, fasonda: true }), { ...g, statuId: g.statuId, urunNo });
+  const e = await statudekiElle(db, await zinciriKur(db, g.uretimEmriId, urunNo, { bilgi, malzemeId: g.malzemeId, kilitle: true, yalnizOku: false, fasonda: true }), { ...g, statuId: g.statuId, urunNo });
+  return e === null || g.yalnizKendi !== true ? e : { ...e, ustte: [], olan: e.kendi };
 }
 const acikMi = (durum: string | undefined): boolean => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durum ?? '');
 async function statudekiElle(db: Db, z: ElleZinciri | null, g: { malzemeId: number; statuId: number; urunNo: number }): Promise<ElleStogu | null> {

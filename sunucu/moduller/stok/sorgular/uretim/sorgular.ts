@@ -1001,12 +1001,12 @@ export const konumlardakiKart = async (db: Db, malzemeId: number, konumlar: read
 // düzeltmelerinin firmadan geri taşıdığı. Bağ açıklamadaki "· gidis <kimlik>" etiketidir; etiketsiz eski gidiş, taşımanın hareket fişinin
 // işlem kimliği gidiş satırını yazan işlemle (xmin, alt 32 bit) aynıysa eşlenir; fiş gidişten önce ve en çok bir gün önce açılmıştır.
 // Kısmi düzeltmede önce gidişe en son eklenen kalite (şartlı) döner. Parçanın kalitesi firmadayken değişmişse gidişte olmayan kaliteden
-// dönmüştür; o satır giden 0 ile gelir.
+// dönmüştür; o satır giden 0 ile gelir. Onaylı eksiyle giden parça önce döner (5051): eksi kapanmadan gerçek parça geri gelmez.
 export interface GidisLotu { malzemeId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; giden: string; donen: string }
 export const fasonGidisLotlari = (db: Db, g: { uretimEmriId: number; yoldaKonumId: number; gidisId: number; islem: string; zaman: string }): Promise<GidisLotu[]> =>
   db.sorgu<GidisLotu>(
     `WITH giden AS (
-       SELECT h.malzeme_id, h.parti_id, h.hedef_statu_id AS statu_id, h.hedef_kalite_durumu AS kalite, sum(h.miktar) AS m
+       SELECT h.malzeme_id, h.parti_id, h.hedef_statu_id AS statu_id, h.hedef_kalite_durumu AS kalite, sum(h.miktar) AS m, bool_or(h.onayli_eksi) AS eksi
          FROM stok_hareketi h
         WHERE h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.hedef_konum_id = $2 AND h.aciklama LIKE '${FASON_GONDERIMI}%'
           AND (h.aciklama LIKE '%· gidis ' || $3::text
@@ -1023,11 +1023,11 @@ export const fasonGidisLotlari = (db: Db, g: { uretimEmriId: number; yoldaKonumI
         GROUP BY 1, 2, 3, 4)
      SELECT x.malzeme_id AS "malzemeId", x.parti_id AS "partiId", x.statu_id AS "statuId", x.kalite AS "kaliteDurumu",
             sum(x.giden)::text AS giden, sum(x.donen)::text AS donen
-       FROM (SELECT malzeme_id, parti_id, statu_id, kalite, m AS giden, 0 AS donen FROM giden
-             UNION ALL SELECT malzeme_id, parti_id, statu_id, kalite, 0, m FROM donen) x
+       FROM (SELECT malzeme_id, parti_id, statu_id, kalite, m AS giden, 0 AS donen, eksi FROM giden
+             UNION ALL SELECT malzeme_id, parti_id, statu_id, kalite, 0, m, false FROM donen) x
       WHERE EXISTS (SELECT 1 FROM giden)
       GROUP BY 1, 2, 3, 4
-      ORDER BY array_position(ARRAY['sartli', 'serbest'], x.kalite) NULLS LAST, x.parti_id NULLS LAST, x.statu_id NULLS LAST, x.kalite`,
+      ORDER BY bool_or(x.eksi) DESC, array_position(ARRAY['sartli', 'serbest'], x.kalite) NULLS LAST, x.parti_id NULLS LAST, x.statu_id NULLS LAST, x.kalite`,
     [g.uretimEmriId, g.yoldaKonumId, String(g.gidisId), g.islem, g.zaman]);
 // Emrin bu firmaya gidiş etiketi olmadan yazılmış taşıması var mı: yoksa hareketi bulunamayan gidişin parçası hiç taşınmamıştır; varsa
 // taşımanın hangi gidişin olduğu bilinemez.

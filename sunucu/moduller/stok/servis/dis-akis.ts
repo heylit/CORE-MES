@@ -494,14 +494,21 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
     const oncekiAdet = BigInt(f.giden - h.adet) * 1000n;
     const miktar = adetMiktari(BigInt(h.adet) * 1000n, p.birim, 1, oncekiAdet);
     let kalan = miktar;
+    // 5051: onaylı fazla (asimEksi) önceki adımda sayılmamış parçadır. Önce işin hakkı kadarı alınır, fazlası yalnız işin kendi payından;
+    // bulunamayan aşağıda eksiye düşer.
+    const asim = olay.asimEksi === undefined ? 0 : Math.min(olay.asimEksi, h.adet);
+    const hakAdedi = h.adet - asim;
+    const turlar: { adim: FasonAdimi; adet: number; birak: bigint }[] = asim === 0 ? [{ adim, adet: h.adet, birak: 0n }]
+      : [...(hakAdedi === 0 ? [] : [{ adim, adet: hakAdedi, birak: miktar - adetMiktari(BigInt(hakAdedi) * 1000n, p.birim, 1, oncekiAdet) }]),
+        { adim: { ...adim, yalnizKendi: true }, adet: h.adet, birak: 0n }];
     if (yari !== null) await elleHavuzunuOnceKilitle(db, h.uretimEmriId, yari.malzemeId);
     if (yari !== null) await ustPayiniGecir(db, { ...adim, kisiId: olay.kisiId }, [{ malzemeId: yari.malzemeId, statuId: yari.statuId, miktar }]);
-    const depodan = async (parca: YariParca, kaliteDurumu: KaliteDurumu): Promise<void> => {
-      kalan -= await depodanTasi(db, olay.kisiId, parca, { ...adim, hedef, aciklama, miktar: kalan, kaliteDurumu });
+    const depodan = async (t: (typeof turlar)[number], parca: YariParca, kaliteDurumu: KaliteDurumu): Promise<void> => {
+      kalan -= await depodanTasi(db, olay.kisiId, parca, { ...t.adim, hedef, aciklama, miktar: kalan - t.birak, kaliteDurumu });
     };
     // 5020: stokta bulunamayan kısım emre elle verilmiş hammaddeden üretilmiştir; firmaya gerçek stok olarak girer.
-    const elleVerilenden = async (parca: YariParca): Promise<void> => {
-      if (kalan > 0n) kalan -= await korumali(() => elledenTamamla(db, olay.kisiId, parca, { ...adim, adet: BigInt(h.adet) * 1000n, onceki: oncekiAdet, mevcut: miktar - kalan, hedef, aciklama }));
+    const elleVerilenden = async (t: (typeof turlar)[number], parca: YariParca): Promise<void> => {
+      if (kalan > t.birak) kalan -= await korumali(() => elledenTamamla(db, olay.kisiId, parca, { ...t.adim, adet: BigInt(t.adet) * 1000n, onceki: oncekiAdet, mevcut: miktar - kalan, hedef, aciklama }));
     };
     // 4000: taşınan stok miktarı adede çevrilir; eksik adet gidişi yazan uca döner.
     const eksikAdet = (): number => h.adet - tasinanAdet(miktar - kalan, h.adet, p.birim, oncekiAdet, f.hareket);
@@ -509,25 +516,29 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
     // işlemdeki girişin konumundan alır.
     if (olay.dogrudanSevk !== undefined || (kaynak === null && rotaKontrollu((await uretimEmriOzeti(db, h.uretimEmriId))?.kontrolModeli))) {
       const statuId = yari === null || olay.statuOpNo === undefined ? yari?.statuId : await kontrolOncesiStatu(db, malzemeId, olay.statuOpNo, h.uretimEmriId);
-      const emirler = await fasonPartiEmirleri(db, adim);
-      kalan -= await korumali(() => kabuldenTasi(db, olay.kisiId, {
-        malzemeId: p.malzemeId, statuId, uretimEmriId: h.uretimEmriId, emirler, hedef, aciklama, miktar,
-        ...(olay.dogrudanSevk === undefined ? {} : { konumId: olay.dogrudanSevk.kaynakKonumId, dogrudanSevk: true }),
-      }));
-      // 4685: GKK'dan sonra rafa kaldırılmış dönüş de sıradaki fasonun kaynağıdır; doğrudan sevk yalnız kendi girişinden çıkar.
-      if (olay.dogrudanSevk === undefined) for (const k of FASON_KALITELERI) await depodan({ ...p, statuId: statuId ?? null }, k);
-      if (olay.dogrudanSevk === undefined && yari !== null) await elleVerilenden({ ...yari, statuId: statuId ?? null });
+      for (const t of turlar) {
+        const emirler = await fasonPartiEmirleri(db, t.adim);
+        kalan -= await korumali(() => kabuldenTasi(db, olay.kisiId, {
+          malzemeId: p.malzemeId, statuId, uretimEmriId: h.uretimEmriId, emirler, hedef, aciklama, miktar: kalan - t.birak,
+          ...(olay.dogrudanSevk === undefined ? {} : { konumId: olay.dogrudanSevk.kaynakKonumId, dogrudanSevk: true }),
+        }));
+        // 4685: GKK'dan sonra rafa kaldırılmış dönüş de sıradaki fasonun kaynağıdır; doğrudan sevk yalnız kendi girişinden çıkar.
+        if (olay.dogrudanSevk === undefined) for (const k of FASON_KALITELERI) await depodan(t, { ...p, statuId: statuId ?? null }, k);
+        if (olay.dogrudanSevk === undefined && yari !== null) await elleVerilenden(t, { ...yari, statuId: statuId ?? null });
+      }
       olay.tasinamayan = eksikAdet();
       return;
     }
     // 4000: önceki adımın stok konumu yoksa (hiç açılmamış ya da istasyonsuz) istasyondan parça taşınmaz; 4657 D4 depoya bakar, kalan eksik sayılır.
     // Şartlı kabul edilen parça serbest parça istasyonda ve depoda bitince gider. Emrin ürünü (girdisiz rota) istasyondan kalitesiyle çıkar.
-    if (yari === null && kaynak !== null) kalan -= await korumali(() => emirParcasiniTasi(db, olay.kisiId, { malzemeId, ...adim, kaynak, hedef, miktar, aciklama }));
-    for (const k of FASON_KALITELERI) {
-      if (yari !== null && kaynak !== null) kalan -= (await korumali(() => yariParcayiTasi(db, olay.kisiId, yari, { ...adim, kaynaklar: [kaynak], hedef, miktar: kalan, aciklama, kaliteler: [k] }))).tasinan;
-      await depodan(p, k);
+    for (const t of turlar) {
+      if (yari === null && kaynak !== null) kalan -= await korumali(() => emirParcasiniTasi(db, olay.kisiId, { malzemeId, ...t.adim, kaynak, hedef, miktar: kalan - t.birak, aciklama }));
+      for (const k of FASON_KALITELERI) {
+        if (yari !== null && kaynak !== null) kalan -= (await korumali(() => yariParcayiTasi(db, olay.kisiId, yari, { ...t.adim, kaynaklar: [kaynak], hedef, miktar: kalan - t.birak, aciklama, kaliteler: [k] }))).tasinan;
+        await depodan(t, p, k);
+      }
+      if (yari !== null) await elleVerilenden(t, yari);
     }
-    if (yari !== null) await elleVerilenden(yari);
     olay.tasinamayan = eksikAdet();
     if (kaynak === null) return;
     // 4560 (karar 17.12 madde 3, Risk tur 1): onaylı aşımda önceki adımda sayılmamış parça istasyonda onaylı eksiye düşer, firmaya tam adet
