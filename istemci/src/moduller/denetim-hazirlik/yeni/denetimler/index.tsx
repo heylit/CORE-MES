@@ -127,7 +127,8 @@ function DenetimAyrintisi({ id, geri, liste }: { id: number; geri: () => void; l
   const acik = d.durum === 'planli' || d.durum === 'suruyor';
   const rozet = denetimRozeti(d, liste.bugun);
   const kaydedildi = (ileti: string) => (x: IcDenetimCevabi) => { yazildi(x); pencereYaz(null); bildir('tamam', ileti); };
-  const islemler = acik && yetki.yazabilir && (
+  // Süren denetimin denetçisini ve iptalini denetlenen bölümün kişisi değiştiremez.
+  const islemler = (yazar || (d.durum === 'planli' && yetki.yazabilir)) && acik && (
     <div className="tc-dhv-dugmeler">
       {d.durum === 'planli' && yazar && <Dugme tur="birincil" simge="play" yukleniyor={baslat.isPending} onClick={() => { baslat.mutate(d.surum); }}>Başlat</Dugme>}
       <Dugme simge="edit" onClick={() => { pencereYaz('duzenle'); }}>{d.durum === 'planli' ? 'Planı düzenle' : 'Denetçiyi değiştir'}</Dugme>
