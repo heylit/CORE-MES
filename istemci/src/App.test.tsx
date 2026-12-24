@@ -305,13 +305,13 @@ describe('App modul rotalari', () => {
     expect(yenile.defaultPrevented).toBe(true);
   });
 
-  it('kabuk kaydedilmemis degisikligi korur: menu, ara ve cikis sorar; sayfanin kendi gidisi sormaz', async () => {
+  it.each([['siradan', false], ['kalici', true]])('kabuk kaydedilmemis degisikligi korur (%s ekran): menu, hesap ve cikis sorar; ekranin kendi gidisi sormaz', async (_ad, kalici) => {
     const KirliEkran = () => {
       const git = useNavigate();
       useAyrilmaUyarisi('Deneme formu', true);
       return <button type="button" onClick={() => { void git('/'); }}>Deneme formunu kaydet</button>;
     };
-    const cagrilar = await ac(STOK_GOREN, '/', [{ yol: '/stok', ekran: KirliEkran }]);
+    const cagrilar = await ac(STOK_GOREN, '/', [{ yol: '/stok', ekran: KirliEkran, kalici }]);
     const menu = within(screen.getByRole('navigation', { name: 'Ana menü' }));
     const soru = () => screen.queryByRole('dialog', { name: 'Kaydedilmemiş değişiklik var' });
     const kal = () => { fireEvent.click(screen.getByRole('button', { name: 'Burada kal' })); };
@@ -326,9 +326,12 @@ describe('App modul rotalari', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Profilim' }));
     expect(soru()).not.toBeNull();
     kal();
+    const gecmis = sessionStorage.getItem('tmi:gezinme');
+    expect(gecmis).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hesap' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Çıkış yap' }));
     expect(soru()).not.toBeNull();
+    expect(sessionStorage.getItem('tmi:gezinme')).toBe(gecmis);
     expect(cagrilar.some((c) => c.yol === '/oturum/cikis')).toBe(false);
     kal();
 
