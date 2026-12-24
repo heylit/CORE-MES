@@ -248,8 +248,41 @@ describe('4967 statülü stok ile emirlerin karşılaştırması (gerçek Postgr
     await girdiKoy(id, ham, '5', '45');
     await isle(id, 9);
     await tx((db) => emirBaslat(db, kim('operator'), id));
-    await tx((db) => emirSayim(db, kim('operator'), id, { tur: 'saglam', adet: 1 }));
+    await tx((db) => emirSayim(db, kim('operator'), id, { tur: 'saglam', adet: 1 }, { kararBekliyor: true }));
     assert.deepEqual([await malzemeSatiri(ham, 10), await malzemeSatiri(ham, 20)], [['40', '40', '0'], ['5', '5', '0']]);
+  });
+
+  // Elle verilen girdi stokta statü zincirine girmez (kurallar.ts elleSarfMahsubu); parça ise adımda bekler. Fark, elle verilen miktardır.
+  test('emre elle sarf edilen girdi kadar eksik görünür; sonraki adıma geçen parçada fark kalmaz', async () => {
+    await urunKur();
+    await statuEkle(10); await statuEkle(20);
+    const id = await ac(9), ham = await hamAc();
+    await girdiKoy(id, ham, '5', '45');
+    const konum = (await o().sahip.tek<{ id: number }>('SELECT konum_id AS id FROM stok_bakiye WHERE malzeme_id = $1', [ham]))!.id;
+    const c = await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: ham, konumId: konum, miktar: '10', cikisNedeni: 'uretime_sarf', uretimEmriId: id });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    await isle(id, 9);
+    assert.deepEqual(await malzemeSatiri(ham, 10), ['35', '45', '-10']);
+    await isle(id, 4, { bitir: false });
+    assert.deepEqual([await malzemeSatiri(ham, 10), await malzemeSatiri(ham, 20)], [['15', '25', '-10'], ['20', '20', '0']]);
+  });
+
+  test('yeniden işleme adımı açıkken ve bitince parça önceki adımın çıktısı sayılır', async () => {
+    await urunKur();
+    await statuEkle(10); await statuEkle(20);
+    const id = await ac(9), ham = await hamAc(), yok = [undefined, undefined, undefined];
+    await girdiKoy(id, ham, '5', '45');
+    await isle(id, 9);
+    const c = await istek('planlama', 'POST', `/adimli-emirler/${id}/ek-adim`, { surum: await surum(id), oncekiOpNo: 10, opNo: 15, tur: 'rework', ad: 'Yeniden işleme',
+      operasyonTipiId: tipId, kaynak: { tur: 'makine', id: await makine() }, ayarSuresiDk: null, birimSureDk: '1', terminGun: null });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    await isle(id, 4, { bitir: false });
+    assert.deepEqual([await malzemeSatiri(ham, 10), await malzemeSatiri(ham, 20)], [['45', '45', '0'], yok]);
+    await tx((db) => emirSayim(db, kim('operator'), id, { tur: 'saglam', adet: 5 }));
+    await tx((db) => emirBitir(db, kim('operator'), id));
+    assert.deepEqual([await malzemeSatiri(ham, 10), await malzemeSatiri(ham, 20)], [['45', '45', '0'], yok]);
+    await isle(id, 9);
+    assert.deepEqual([await malzemeSatiri(ham, 10), await malzemeSatiri(ham, 20)], [yok, ['45', '45', '0']]);
   });
 
   test('çıktı kartı yazan adımın parçası statüsüz stoktur: eski revizyondan kalan statü fark göstermez; sonraki adım kartın adediyle eşleşir', async () => {
