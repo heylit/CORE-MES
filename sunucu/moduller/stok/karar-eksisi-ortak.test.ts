@@ -102,7 +102,8 @@ export function kararEksisiOrtami(onek: string) {
   const makineEkle = async (istasyonId: number): Promise<number> => ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`KEK${sira += 1}`, 'Tezgah', istasyonId]);
   const yeniFreze = async (): Promise<void> => { hm = await kart('hammadde'); freze = await istasyon('talasli'); };
   // Emir açılır; hammaddesi `hamYeri`ne satın alma lotuyla girer. Freze parçayı kendi yerinden alır: teslim alınmadan sayılan parça eksiye düşer.
-  async function emirAc(adet: number, g: { ist?: Yer; parti?: number; hamYeri?: Yer; op30?: Yer; adimlar?: 2 | 4; birim?: string } = {}): Promise<Emir> {
+  // oncekiIstasyondan: giriş yeri seçilmez, taşınmamış parça önceki istasyondan alınıp sayılır.
+  async function emirAc(adet: number, g: { ist?: Yer; parti?: number; hamYeri?: Yer; op30?: Yer; adimlar?: 2 | 4; birim?: string; oncekiIstasyondan?: true } = {}): Promise<Emir> {
     const ist = g.ist ?? await istasyon('talasli');
     const adim = (s: number, makine: number, bilesenler: IsEmriGirdisi['bilesenler'] = []): IsEmriGirdisi => ({
       sira: s, opNo: s * 10, ad: `Adım ${String(s * 10)}`, operasyonTipiId: tip, kaynak: { tur: 'makine', id: makine }, bilesenler, ayarSuresiDk: '10', birimSureDk: '1',
@@ -118,7 +119,7 @@ export function kararEksisiOrtami(onek: string) {
       await olur(istek('yonetici', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: hm, miktar: '40', konumId: (g.hamYeri ?? ist).konum }] }));
       parti = await ekle('SELECT max(id)::int AS id FROM stok_parti WHERE malzeme_id = $1', [hm]);
     }
-    await girisSec(id, ist.konum, (g.op30 ?? freze).konum);
+    if (g.oncekiIstasyondan !== true) await girisSec(id, ist.konum, (g.op30 ?? freze).konum);
     return { id, ist, parti };
   }
   const girisSec = (id: number, op10Yeri: number, sonraki: number) => o().sahip.sorgu(

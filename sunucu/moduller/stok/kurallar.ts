@@ -2933,24 +2933,28 @@ export function eksiOnceGeriCevir<T extends { partiId: number | null; serbest: s
 // emrin payı ondan düşülür. Emirsiz taşıma payları bozabildiğinden emrin kendi payı ile "başkasından kalan"ın büyüğü alınır.
 // Sayımı stoğa hiç yansımamış kısım engel olmaz. Döner null: geçer. ayrilan: istasyondan ayrılmış adet (yukarı yuvarlanır); buradan:
 // işlemenin bir kısmı başka istasyonda, bu istasyondan en çok bu kadar geri alınır.
+// konumdakiPay: emrin orada duran parçası; geri çevirme de bunu aşmaz (yansımamış sayım, aynı lottaki öteki emrin parçasını geri çevirmez).
+interface KonumPaylari { emirler: readonly number[]; paylar: readonly { uretimEmriId: number; miktar: bigint }[]; duran: bigint }
+const miktarlar = (l: readonly { miktar: bigint }[]): bigint => l.reduce((t, x) => t + x.miktar, 0n);
+export function konumdakiPay(g: KonumPaylari): bigint {
+  const benim = (id: number): boolean => g.emirler.includes(id);
+  const pay = miktarlar(g.paylar.filter((p) => benim(p.uretimEmriId)));
+  const baskasi = miktarlar(g.paylar.filter((p) => !benim(p.uretimEmriId) && p.miktar > 0n));
+  const enCok = pay > g.duran - baskasi ? pay : g.duran - baskasi;
+  return enCok <= 0n ? 0n : enAzi(enCok, g.duran);
+}
 export type AyrilanSiniri = { ayrilan: bigint } | { buradan: bigint };
-export function ayrilanSiniri(g: {
-  emirler: readonly number[]; paylar: readonly { uretimEmriId: number; miktar: bigint }[]; duran: bigint;
+export function ayrilanSiniri(g: KonumPaylari & {
   cevrilen: readonly { burada: boolean; miktar: bigint }[]; istenen: bigint; azalis: { adet: bigint; kalan: bigint };
 }): AyrilanSiniri | null {
   if (g.istenen <= 0n || g.azalis.adet <= 0n) return null;
-  const toplam = (l: readonly { miktar: bigint }[]): bigint => l.reduce((t, x) => t + x.miktar, 0n);
-  const benim = (id: number): boolean => g.emirler.includes(id);
-  const pay = toplam(g.paylar.filter((p) => benim(p.uretimEmriId)));
-  const baskasi = toplam(g.paylar.filter((p) => !benim(p.uretimEmriId) && p.miktar > 0n));
-  const enCok = pay > g.duran - baskasi ? pay : g.duran - baskasi;
-  const eldeki = enCok <= 0n ? 0n : enAzi(enCok, g.duran);
+  const eldeki = konumdakiPay(g);
   const sayilan = g.istenen * (g.azalis.kalan + g.azalis.adet) / g.azalis.adet;
-  const yansiyan = enAzi(sayilan, toplam(g.cevrilen));
+  const yansiyan = enAzi(sayilan, miktarlar(g.cevrilen));
   const gereken = g.istenen - (sayilan - yansiyan);
   if (gereken <= eldeki) return null;
   const adede = (m: bigint, yukari: boolean): bigint => (m * g.azalis.adet + (yukari ? g.istenen * 1000n - 1n : 0n)) / (g.istenen * 1000n);
-  const baskaYerde = toplam(g.cevrilen.filter((x) => !x.burada && x.miktar > 0n));
+  const baskaYerde = miktarlar(g.cevrilen.filter((x) => !x.burada && x.miktar > 0n));
   if (baskaYerde > 0n && gereken > yansiyan - baskaYerde) return { buradan: adede(eldeki, false) };
   return { ayrilan: adede(yansiyan - baskaYerde - eldeki, true) };
 }
