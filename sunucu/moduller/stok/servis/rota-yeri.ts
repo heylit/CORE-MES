@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ADIM_YERI_TURLERI, isEmriYerleri } from '../../rota/disari.ts';
-import { adimKokleri, emirAdimlari, type EmirAdimi, kabulEdilenKaliteAdimlari } from '../../uretim-emirleri/disari.ts';
+import { adimKokleri, emirAdimlari, type EmirAdimi, kabulEdilenKaliteAdimlari, usttenGelenOnculler } from '../../uretim-emirleri/disari.ts';
 import * as sorgular from '../sorgular.ts';
 
 // 4248 R (D7c), 4338: adımın rota yerleri, emrin rota kopyasından (rota_is_emri_yeri). Rotada seçilen yer her zaman geçer.
@@ -47,9 +47,14 @@ export async function adimRotaYerleri(db: Db, adimlar: readonly { isEmriId: numb
   if (adimlar.length === 0) return new Map();
   const kokler = await adimKokleri(db, adimlar.map((a) => a.isEmriId));
   const emirler = [...new Set([...adimlar.map((a) => a.uretimEmriId), ...kokler.map((k) => k.kokEmirId)])];
+  // 5019: dallı rotada bölünen işin birleşme adımına, üst emirde yapılmış dalın parçası da gelir.
+  const okunan = await emirAdimlari(db, emirler);
+  const dallilar = new Set(okunan.flatMap((a) => (a.onculIsEmriIdleri === null ? [] : [a.isEmriId])));
+  const ustten = await usttenGelenOnculler(db, adimlar.filter((a) => dallilar.has(a.isEmriId)));
   const kabuller = await kabulEdilenKaliteAdimlari(db, emirler);
   const gecilmeyen = new Map(kabuller.map((k) => [k.kaliteIsEmriId, k.hataliIsEmriId]));
-  const sirali = await emirAdimlari(db, [...new Set([...emirler, ...kabuller.map((k) => k.hataliEmirId)])]);
+  const oteki = [...new Set([...kabuller.map((k) => k.hataliEmirId), ...ustten.map((u) => u.oncul.uretimEmriId)])].filter((id) => !emirler.includes(id));
+  const sirali = oteki.length === 0 ? okunan : await emirAdimlari(db, [...emirler, ...oteki]);
   const kopya = new Map((await isEmriYerleri(db, sirali.map((a) => a.isEmriId))).map((y) => [y.isEmriId, y]));
   const konumIdleri = [...new Set([...kopya.values()].flatMap((y) => [y.girisKonumId, y.cikisKonumId]).filter((x): x is number => x !== null))];
   const turu = new Map((await sorgular.teslimUclari(db, konumIdleri)).filter((k) => k.aktif && ADIM_YERI_TURLERI.includes(k.tur)).map((k) => [k.konumId, k.tur]));
@@ -66,7 +71,9 @@ export async function adimRotaYerleri(db: Db, adimlar: readonly { isEmriId: numb
     const sonraki = b?.uretimEmriId === a.uretimEmriId ? b : undefined;
     const onculler = oncullerBul(sirali, i, gecilmeyen);
     const kendiKokleri = kokler.filter((k) => k.isEmriId === a.isEmriId);
-    const kaynaklar = [...onculler, ...kendiKokleri.flatMap((k) => oncullerBul(sirali, sirali.findIndex((x) => x.isEmriId === k.kokIsEmriId), gecilmeyen))];
+    const usttenGelen = ustten.filter((u) => u.isEmriId === a.isEmriId).map((u) => u.oncul);
+    const kaynaklar = [...new Set([...onculler, ...kendiKokleri.flatMap((k) => oncullerBul(sirali, sirali.findIndex((x) => x.isEmriId === k.kokIsEmriId), gecilmeyen)),
+      ...usttenGelen.flatMap((p) => sirali.find((x) => x.isEmriId === p.isEmriId) ?? [])])];
     const tekOncul = onculler.length === 1 && !onculler[0]!.fason ? onculler[0]! : null;
     const giris = yer(kopya.get(a.isEmriId)?.girisKonumId);
     const cikis = yer(kopya.get(a.isEmriId)?.cikisKonumId);
@@ -83,7 +90,7 @@ export async function adimRotaYerleri(db: Db, adimlar: readonly { isEmriId: numb
       tuketimKonumlari: [...new Set([giris, ...kaynaklar.map(oncekiCikis)].filter(tuketilir))],
       oncekiIstasyonKonumlari: [...new Set(kaynaklar.flatMap((p) => (istasyonunda(p) ? istasyonu(p) ?? [] : [])))].filter((k) => k !== kendi),
       rotaIciHedefler: [...new Set((cikis !== null ? [cikis] : [nereye, sonrakiYeri]).filter((x): x is number => x !== null))],
-      ustEmirler: [...new Set(kendiKokleri.map((k) => k.kokEmirId))].filter((id) => id !== a.uretimEmriId),
+      ustEmirler: [...new Set([...kendiKokleri.map((k) => k.kokEmirId), ...usttenGelen.map((p) => p.uretimEmriId)])].filter((id) => id !== a.uretimEmriId),
       oncekiAdimlar: kaynaklar.map((p) => ({ isEmriId: p.isEmriId, uretimEmriId: p.uretimEmriId, istasyonunda: istasyonunda(p) })),
     });
   });
