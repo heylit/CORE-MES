@@ -10,6 +10,8 @@ Koddan okunamayanlar: neden, vazgeçilen yol, tuzak. En çok 30 satır.
   Hurda emrin sayımına buradan yazılır (4959); terminal ayrıca sayım gönderirse aynı parça iki kez hurda olur.
 - Emrin hurdasını düşüren yazma, seri kaydı ile emir ayrışmasın diye `hataliMarkaHurdalari` tabanına bakar (bağ `kablolama/uretim-emirleri.ts`). 4959 öncesi hatalı
   birimlerin sayımı yoktur, tabana girmez.
+- Sonradan hurdaya ayırma (4961, `seri-hurdasi.ts`) yeni düşme hesabı yapmaz: Üretim girişinin yazmasını çağırır (bağ `kablolama/markalama.ts`), stok ve sonraki
+  operasyonun kuralları oradan gelir. Bir parçanın sağlam sayılıp sayılmadığı kayıtta yoktur (Markalama sayfası sayım yazmaz), bu yüzden kişiye sorulur.
 - 3B yer modelin sahne çerçevesindedir (model okuyucusunun Y yukarı, mm çerçevesi). Yer revizyona bağlıdır: revizyon değişince yer yeniden işaretlenir;
   ekran tanımdaki revizyon yoksa uyarır. Vazgeçilen: yeri yüzey kimliğiyle (B-rep face) tutmak; okuyucu yüz kimliği vermiyor.
 - {PARCA} malzemenin stok kodudur (`malzemeler/disari.ts` `malzemeOzeti().kod`).

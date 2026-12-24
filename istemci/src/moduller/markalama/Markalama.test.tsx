@@ -9,8 +9,8 @@ import type { MalzemeBelgeleriCevabi } from '#paylasilan/sozlesme/belge-merkezi.
 import type { HurdaNedenleriCevabi } from '#paylasilan/sozlesme/durus-nedenleri.ts';
 import type { IstasyonSecimiCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type {
-  BirimAyrintisi, BirimlerCevabi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi, MarkalamaBirimi, MarkalamaTanimi, OnizlemeCevabi,
-  OperasyonlarCevabi, TanimlarCevabi, IstasyonOperasyonlariCevabi, MarkalananMalzemelerCevabi
+  BirimAyrintisi, BirimHurdaCevabi, BirimlerCevabi, EmirAraCevabi, EmirOzetiCevabi, EmirSecimi, IsTanimiCevabi, MarkalamaBirimi, MarkalamaTanimi, OnizlemeCevabi,
+  HurdaKontrolCevabi, HurdaSecenekleriCevabi, OperasyonlarCevabi, TanimlarCevabi, IstasyonOperasyonlariCevabi, MarkalananMalzemelerCevabi
 } from '#paylasilan/sozlesme/markalama.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { MalzemeAraCevabi } from '#paylasilan/sozlesme/rota.ts';
@@ -56,7 +56,21 @@ const OPERASYONLAR: OperasyonlarCevabi = {
   ],
 };
 
-interface SunucuSecenekleri { isTanimi?: IsTanimiCevabi; operasyonlar?: OperasyonlarCevabi }
+interface SunucuSecenekleri {
+  isTanimi?: IsTanimiCevabi; operasyonlar?: OperasyonlarCevabi;
+  hurda?: Partial<HurdaSecenekleriCevabi>; kontrol?: Partial<HurdaKontrolCevabi>; hurdaRetleri?: HataGovdesi[]; aktarilan?: number }
+
+const HURDA_SECENEKLERI: HurdaSecenekleriCevabi = {
+  operasyonlar: [
+    { isEmriId: 71, opNo: 40, ad: 'Deneme lazer', saglam: 5, hurda: 1, kilit: null, bagsizHurda: 0, onSecim: null, operatorId: 3 },
+    { isEmriId: 72, opNo: 50, ad: 'Deneme taşlama', saglam: 4, hurda: 2, kilit: null, bagsizHurda: 2, onSecim: null, operatorId: null },
+    { isEmriId: 73, opNo: 60, ad: 'Deneme kaplama', saglam: 0, hurda: 0, kilit: 'Fason operasyon.', bagsizHurda: 0, onSecim: null, operatorId: null },
+  ],
+  secili: 71, otekiler: [], yalnizSeri: null, sevkEdilen: null, kisiler: [{ id: 3, ad: 'Deneme Operatör' }, { id: 4, ad: 'Deneme Usta' }],
+};
+const HURDA_KONTROLU: HurdaKontrolCevabi = {
+  ret: null, yalnizSeri: null, gorulen: { saglam: 5, hurda: 1 }, lotlar: ['ORN-L-1'], engeller: [], uyarilar: [], yenidenAcilir: false, stok: [{ malzeme: 'ORN-MLZ-11', birim: 'adet', fark: '-1' }],
+};
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -78,12 +92,14 @@ const MARKALANANLAR: MarkalananMalzemelerCevabi = {
   satirlar: [
     {
       uretimEmriId: 5, emirNo: 'UE-DNM-1', tanimId: 7, malzemeId: 11, malzemeKod: 'ORN-MLZ-11', malzemeAd: 'Deneme parça', ilkSeri: 'ORN-A-00001', sonSeri: 'ORN-A-00005',
+      revizyon: 'C', uretimLotlari: ['ORN-UL-1'], sonrakiSeri: 'ORN-A-00006', yapanlar: ['Deneme Operatör'], aciklamalar: ['Deneme açıklama'],
       kesintili: false, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 1 }, ilkZaman: '2026-10-27T09:00:00Z', sonZaman: '2026-10-27T09:20:00Z',
       lotlar: [{ lotNo: 'LT-DNM-1', malzemeKod: 'ORN-HAM-1', tedarikciPartiNo: null, dokumNo: 'ORN-D-1', miktar: '5' }],
       sevkler: [{ isId: 41, kalemId: 141, tarih: '2026-10-28', durum: 'tamamlandi', adet: '4', firmaAdi: null }],
     },
     {
       uretimEmriId: 6, emirNo: 'UE-DNM-2', tanimId: 7, malzemeId: 11, malzemeKod: 'ORN-MLZ-11', malzemeAd: 'Deneme parça', ilkSeri: 'ORN-A-00006', sonSeri: 'ORN-A-00009',
+      revizyon: null, uretimLotlari: [], sonrakiSeri: null, yapanlar: [], aciklamalar: [],
       kesintili: false, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 0 }, ilkZaman: '2026-10-28T09:00:00Z', sonZaman: '2026-10-28T09:20:00Z',
       lotlar: [], sevkler: [
         { isId: 44, kalemId: 144, tarih: '2026-10-29', durum: 'yolda', adet: '3', firmaAdi: 'ORN Alıcı' },
@@ -92,6 +108,7 @@ const MARKALANANLAR: MarkalananMalzemelerCevabi = {
     },
     {
       uretimEmriId: 8, emirNo: 'UE-DNM-3', tanimId: 7, malzemeId: 11, malzemeKod: 'ORN-MLZ-11', malzemeAd: 'Deneme parça', ilkSeri: 'ORN-A-00010', sonSeri: 'ORN-A-00014',
+      revizyon: null, uretimLotlari: [], sonrakiSeri: null, yapanlar: [], aciklamalar: [],
       kesintili: true, sayilar: { saglam: 3, red: 0, rework: 0, hurda: 0 }, ilkZaman: '2026-10-29T09:00:00Z', sonZaman: '2026-10-29T09:20:00Z',
       lotlar: [], sevkler: [],
     },
@@ -127,12 +144,17 @@ function sunucuKur(
     if (yol === '/markalama/emirler/5/ozet?tanimId=7') {
       return json(200, { uretimEmriId: 5, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 1 }, dogrulanan: 3, sinir: { emirAdedi: 10, giren: null, ilkAdim: false, onayBekleyen: 0, verilen: 12, iyi: 11, kalan: -2 } } satisfies EmirOzetiCevabi);
     }
+    if (secenek.aktarilan !== undefined && yol.includes('sayfaBoyu=200')) {
+      const sayfa = Number(new URLSearchParams(yol.split('?')[1]).get('sayfa'));
+      const n = Math.min(200, secenek.aktarilan - (sayfa - 1) * 200);
+      return json(200, { satirlar: Array.from({ length: n }, () => MARKALANANLAR.satirlar[(sayfa + 1) % 3]!), toplam: secenek.aktarilan, sayfa, sayfaBoyu: 200, toplamSinirli: true } satisfies MarkalananMalzemelerCevabi);
+    }
     if (yol.startsWith('/markalama/markalanan-malzemeler?')) return json(200, MARKALANANLAR);
-    if (yol.startsWith('/markalama/birimler?') || yol === '/markalama/birimler') return json(200, { birimler: [birim({ durum: birimDurumu })] } satisfies BirimlerCevabi);
-    if (yol === '/markalama/birimler/markala') return json(200, { ...birim(), uyari: null });
+    if (yol.startsWith('/markalama/birimler?') || yol === '/markalama/birimler') return json(200, { birimler: [{ ...birim({ durum: birimDurumu }), revizyon: 'C', uretimLotlari: ['ORN-UL-1'], markalayan: 'Deneme Operatör', aciklama: null }] } satisfies BirimlerCevabi);
+    if (yol === '/markalama/birimler/markala') return json(200, { ...birim(), uyari: null, verilen: 13 });
     if (yol === '/markalama/birimler/31') {
       return json(200, {
-        ...birim({ durum: birimDurumu }), emirNo: 'UE-DNM-1',
+        ...birim({ durum: birimDurumu }), emirNo: 'UE-DNM-1', hurda: birimDurumu === 'hurda' ? { opNo: 40, ayniSeriNo: null, yazilmamaNedeni: null } : null,
         olaylar: [
           { id: 1, olay: 'markalandi', hurdaNedeniId: null, hurdaNedeni: null, aciklama: null, kisiId: 1, kisiAd: 'Deneme Operatör', zaman: '2026-10-27T09:00:00Z' },
           { id: 2, olay: 'red', hurdaNedeniId: null, hurdaNedeni: null, aciklama: 'Deneme açıklama', kisiId: 2, kisiAd: 'Deneme Kalite', zaman: '2026-10-27T09:10:00Z' },
@@ -142,7 +164,10 @@ function sunucuKur(
         ],
       } satisfies BirimAyrintisi);
     }
-    if (yol === '/markalama/birimler/31/durum') return json(200, birim({ durum: 'hurda', surum: 2 }));
+    if (yol === '/markalama/birimler/31/hurda' && yontem === 'GET') return json(200, { ...HURDA_SECENEKLERI, ...secenek.hurda });
+    if (yol === '/markalama/birimler/31/hurda/kontrol') return json(200, { ...HURDA_KONTROLU, ...secenek.kontrol });
+    if (yol === '/markalama/birimler/31/hurda') { const r = secenek.hurdaRetleri?.shift(); return r ? json(409, r) : json(200, { ...birim({ durum: 'hurda', surum: 2 }), uyarilar: [] } satisfies BirimHurdaCevabi); }
+    if (yol === '/markalama/birimler/31/durum') return json(200, birim({ durum: 'red', surum: 2 }));
     if (yol.startsWith('/hurda-nedenleri')) {
       return json(200, { nedenler: [{ id: 9, kod: 'H-01', ad: 'Deneme hurda', aktif: true, sira: 1, surum: 1 }], onerilenKod: 'H-02' } satisfies HurdaNedenleriCevabi);
     }
@@ -386,7 +411,8 @@ describe('Çift dokunuş', () => {
     await waitFor(() => expect(markalar()).toHaveLength(2));
     expect(markalar()[1]!.kimlik).not.toBe(markalar()[0]!.kimlik);
     await waitFor(() => expect(screen.getByRole('button', { name: /Markalandı/ }).hasAttribute('disabled')).toBe(false));
-    await waitFor(() => expect(screen.getAllByText(/ markalandı$/)).toHaveLength(1));
+    // MRK-4: art arda markalamada tek bildirim yenilenir.
+    await waitFor(() => expect(screen.getAllByText('Son: ORN-A-00005 · bu emirde 13')).toHaveLength(1));
   });
 });
 
@@ -544,6 +570,39 @@ describe('Seri izleme', () => {
     expect(screen.getByText(/ORN Alıcı · .* · 1 adet · Firma aldı$/)).toBeTruthy();
   });
 
+  it('4961: takip bilgileri satırda ve ayrıntıda; bilinmeyen "—", lot boşluğu nedeniyle yazılır', async () => {
+    sunucuKur(YONETICI);
+    ac(<Izleme />);
+    fireEvent.click(await screen.findByText('UE-DNM-1'));
+    expect(screen.getByText('Rev C · Lot ORN-UL-1')).toBeTruthy();
+    expect(screen.getAllByText('Çıkış yok').length).toBe(2);
+    const takip = await screen.findByRole('region', { name: 'Takip bilgileri' });
+    expect(takip.textContent).toMatch(/Sonraki numaraORN-A-00006.*YapanDeneme OperatörAçıklamaDeneme açıklama/);
+  });
+
+  it('4961: dışa aktarma süzülen satırların hepsini, süzgeçle ve bütün alanlarla yazar; sınır söylenir', async () => {
+    const bloblar: Blob[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { bloblar.push(b as Blob); return 'blob:orn'; });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], { aktarilan: 201 });
+    ac(<Izleme />);
+    await screen.findByText('UE-DNM-1');
+    fireEvent.change(screen.getByLabelText('Dönem'), { target: { value: '90' } });
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: /Listeyi aktar/ }).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: /Listeyi aktar/ }));
+    expect(await screen.findByText('En yeni 201 satır aktarıldı; eskileri için dönemi daraltın.')).toBeTruthy();
+    expect(cagrilar.filter((c) => c.yol.includes('sayfaBoyu=200')).map((c) => c.yol.split('?')[1])).toEqual(
+      ['donem=90&sevk=hepsi&sayfa=1&sayfaBoyu=200', 'donem=90&sevk=hepsi&sayfa=2&sayfaBoyu=200']);
+    const okuyucu = new FileReader();
+    const metin = new Promise<string>((c) => { okuyucu.onload = () => c(String(okuyucu.result)); });
+    okuyucu.readAsText(bloblar[0]!);
+    const satirlar = (await metin).split('\r\n');
+    expect(satirlar).toHaveLength(202);
+    expect(satirlar[0]).toContain('"Firma";"Parça tanımı";"Parça no";"Revizyon";"Kafile (üretim lotu)";"İlk seri no";"Son seri no";"Adet"');
+    expect(satirlar.at(-1)).toBe('"UE-DNM-1";"—";"Deneme parça";"ORN-MLZ-11";"C";"ORN-UL-1";"ORN-A-00001";"ORN-A-00005";"5";"4";"0";"1";"ORN-A-00006";"27.10.2026";"27.10.2026";"Deneme Operatör";"LT-DNM-1";"Deneme açıklama"');
+    vi.restoreAllMocks();
+  });
+
   it('4527: ayrıntıda müşteri adı yoksa "—"; Serileri göster Seriler sekmesine geçer ve o emrin serilerini ister', async () => {
     const cagrilar = sunucuKur(YONETICI);
     ac(<Izleme />);
@@ -566,7 +625,7 @@ describe('Seri izleme', () => {
     await waitFor(() => expect(cagrilar.some((c) => c.yol === '/markalama/markalanan-malzemeler?donem=hepsi&sevk=edilmedi&sayfa=1&sayfaBoyu=50')).toBe(true));
   });
 
-  it('birim seçilince geçmiş görünür; hurda nedensiz gönderilemez, nedenle sürümüyle gider', async () => {
+  it('birim seçilince geçmiş görünür; red komutu açıklama ve sürümle gider', async () => {
     const cagrilar = sunucuKur(YONETICI);
     ac(<Izleme />);
     await serilereGec();
@@ -574,15 +633,132 @@ describe('Seri izleme', () => {
     expect(await screen.findByText('UE-DNM-1')).toBeTruthy();
     expect(screen.getAllByText('Markalandı').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /^Rework$/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Hurda$/ }));
-    const pencere = await screen.findByRole('dialog');
-    const gonder = within(pencere).getAllByRole('button', { name: /Hurda/ }).at(-1)!;
-    expect((gonder as HTMLButtonElement).disabled).toBe(true);
-    await within(pencere).findByRole('option', { name: /H-01/ });
-    fireEvent.change(within(pencere).getByLabelText(/Hurda nedeni/), { target: { value: '9' } });
-    fireEvent.click(gonder);
+    fireEvent.click(screen.getByRole('button', { name: /^Red$/ }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^Red$/ }));
     await waitFor(() => expect(cagrilar.some((x) => x.yol === '/markalama/birimler/31/durum')).toBe(true));
-    expect(cagrilar.find((x) => x.yol === '/markalama/birimler/31/durum')!.govde).toEqual({ komut: 'hurda', hurdaNedeniId: 9, aciklama: null, surum: 1 });
+    expect(cagrilar.find((x) => x.yol === '/markalama/birimler/31/durum')!.govde).toEqual({ komut: 'red', aciklama: null, surum: 1 });
+  });
+
+  describe('4961 hurda penceresi', () => {
+    async function pencereAc(secenek: SunucuSecenekleri = {}) {
+      const cagrilar = sunucuKur(YONETICI, 'saglam', ISTASYONLAR, [], secenek);
+      ac(<Izleme />);
+      await serilereGec();
+      fireEvent.click(await screen.findByText('ORN-A-00005'));
+      fireEvent.click(await screen.findByRole('button', { name: /^Hurda$/ }));
+      const p = within(await screen.findByRole('dialog'));
+      await p.findByRole('option', { name: /H-01/ });
+      return {
+        p, neden: () => fireEvent.change(p.getByLabelText(/Hurda nedeni/), { target: { value: '9' } }), sec: (ad: RegExp) => fireEvent.click(p.getByRole('button', { name: ad })),
+        dugme: () => p.getByRole<HTMLButtonElement>('button', { name: /Hurdaya ayır|Yalnız seriyi/ }),
+        yazilanlar: () => cagrilar.filter((x) => x.yol === '/markalama/birimler/31/hurda' && x.yontem === 'POST').map((x) => x.govde),
+        kontroller: () => cagrilar.filter((x) => x.yol.endsWith('/hurda/kontrol')).map((x) => x.govde),
+      };
+    }
+
+    it('nasıl sayıldığı sorulur; etki sunucudan görünür, görülen sayı ve lot kayda gider', async () => {
+      const h = await pencereAc({ kontrol: { engeller: [{ isEmriId: 72, metin: 'Deneme engel' }], yenidenAcilir: true } });
+      h.neden();
+      expect(h.dugme().disabled).toBe(true);
+      expect(h.kontroller()).toEqual([]);
+      h.sec(/Sağlam sayıldı/);
+      const etki = await h.p.findByRole('region', { name: 'Yazılacaklar' });
+      expect(etki.textContent).toContain('OP 40 sağlam5 → 4OP 40 hurda1 → 2StokORN-MLZ-11: -1 adetAzalan lotORN-L-1');
+      expect(etki.textContent).toContain('OP 40 bitmişti, yeniden açılır.');
+      expect(etki.textContent).toContain('Deneme engel');
+      fireEvent.click(h.dugme());
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(h.kontroller()).toEqual([{ yol: 'saglam', isEmriId: 71, operatorId: 3, hurdaNedeniId: 9 }]);
+      expect(h.yazilanlar()).toEqual([{ hurdaNedeniId: 9, aciklama: null, surum: 1, hurda: {
+        yol: 'saglam', isEmriId: 71, operatorId: 3, gorulen: { saglam: 5, hurda: 1 }, lotlar: ['ORN-L-1'], onaylanan: [{ isEmriId: 72, metin: 'Deneme engel' }] } }]);
+    });
+
+    it('etki, ret ve kayıt hatası kişinin önüne kaydırılır; cevapsızken ne eksik olduğu yazar', async () => {
+      const kaydirilan: string[] = [];
+      Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value(this: Element) { kaydirilan.push(this.textContent ?? ''); } });
+      try {
+        const h = await pencereAc({ hurdaRetleri: [{ kod: 'CAKISMA', mesaj: 'Deneme ret.' }] });
+        expect(h.p.getByText('Hurda nedenini seçin.')).toBeTruthy();
+        h.neden();
+        expect(h.p.getByText(/Parçanın nasıl sayıldığını seçin/)).toBeTruthy();
+        expect(kaydirilan).toEqual([]);
+        h.sec(/Sağlam sayıldı/);
+        await waitFor(() => expect(kaydirilan.at(-1)).toContain('Yazılınca'));
+        fireEvent.click(h.dugme());
+        await waitFor(() => expect(kaydirilan.at(-1)).toContain('Deneme ret.'));
+      } finally {
+        delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      }
+    });
+
+    it('kilitli operasyon seçilemez; operasyon değişince cevap ve üreten yeniden sorulur; yazılmış hurda denemesiz bağlanır', async () => {
+      const h = await pencereAc();
+      h.neden();
+      expect(h.p.getByRole<HTMLButtonElement>('button', { name: /OP 60/ }).disabled).toBe(true);
+      expect(h.p.queryByRole('button', { name: /Hurdası zaten yazıldı/ })).toBeNull();
+      h.sec(/Sağlam sayıldı/);
+      h.sec(/OP 50/);
+      expect(h.p.getByRole('button', { name: /Sağlam sayıldı/ }).getAttribute('aria-pressed')).toBe('false');
+      h.sec(/Hiç sayılmadı/);
+      expect(h.p.getByLabelText<HTMLSelectElement>(/Üreten/).value).toBe('');
+      expect(h.dugme().disabled).toBe(true);
+      h.sec(/Hurdası zaten yazıldı/);
+      expect(h.p.queryByLabelText(/Üreten/)).toBeNull();
+      fireEvent.click(h.dugme());
+      await waitFor(() => expect(h.yazilanlar()).toEqual([{ hurdaNedeniId: 9, aciklama: null, surum: 1, hurda: { yol: 'yazildi', isEmriId: 72 } }]));
+    });
+
+    it('sayılardan kesin çıkan cevap seçili gelir; aynı parçanın öteki numarası bağlanır', async () => {
+      const h = await pencereAc({ hurda: { operasyonlar: [{ ...HURDA_SECENEKLERI.operasyonlar[0]!, onSecim: 'sayilmadi' }], otekiler: [{ birimId: 40, seriNo: 'ORN-B-00002', opNo: 70 }] } });
+      expect(h.p.getByRole('button', { name: /Hiç sayılmadı/ }).getAttribute('aria-pressed')).toBe('true');
+      h.neden();
+      h.sec(/ORN-B-00002/);
+      fireEvent.click(h.dugme());
+      await waitFor(() => expect(h.yazilanlar()).toEqual([{ hurdaNedeniId: 9, aciklama: null, surum: 1, hurda: { yol: 'oteki', birimId: 40 } }]));
+    });
+
+    it('emre yazılamıyorsa yalnız seri kaydı açıklamayla hurda olur; yazılabilirken bu yol yoktur', async () => {
+      const h = await pencereAc({ hurda: { yalnizSeri: 'emir-kapali', secili: null, operasyonlar: [HURDA_SECENEKLERI.operasyonlar[0]!] } });
+      expect(h.p.getByText(/Hurda emre yazılamıyor: emir kapalı/)).toBeTruthy();
+      expect(h.p.queryByRole('button', { name: /OP 40/ })).toBeNull();
+      h.neden();
+      expect(h.dugme().disabled).toBe(true);
+      expect(h.p.getByText('Açıklama yazın.')).toBeTruthy();
+      fireEvent.change(h.p.getByLabelText(/Açıklama/), { target: { value: 'Deneme iade' } });
+      fireEvent.click(h.dugme());
+      await waitFor(() => expect(h.yazilanlar()).toEqual([{ hurdaNedeniId: 9, aciklama: 'Deneme iade', surum: 1, hurda: { yol: 'yalniz-seri' } }]));
+    });
+
+    it('kapalı emirde yazılmış hurda varsa iki yol da sorulur, ön seçim yapılmaz', async () => {
+      const h = await pencereAc({ hurda: { yalnizSeri: 'emir-kapali', secili: null } });
+      h.neden();
+      expect(h.p.getByRole('button', { name: /Yalnız seri kaydı/ }).getAttribute('aria-pressed')).toBe('false');
+      expect(h.p.getByText('Hurdanın nereye yazılacağını seçin.')).toBeTruthy();
+      expect(h.dugme().disabled).toBe(true);
+      h.sec(/OP 50 hurdası zaten yazıldı/);
+      fireEvent.click(h.dugme());
+      await waitFor(() => expect(h.yazilanlar()).toEqual([{ hurdaNedeniId: 9, aciklama: null, surum: 1, hurda: { yol: 'yazildi', isEmriId: 72 } }]));
+    });
+
+    it('deneme reddedilirse neden görünür ve yazılamaz; hiçbir operasyona yazılamıyorsa yalnız seri açılır', async () => {
+      const h = await pencereAc({ kontrol: { ret: 'Parça sevk edilmiş.', yalnizSeri: 'yazilamiyor' } });
+      expect(h.p.queryByRole('button', { name: /Yalnız seri kaydı/ })).toBeNull();
+      h.neden();
+      h.sec(/Sağlam sayıldı/);
+      expect(await h.p.findByText('Parça sevk edilmiş.')).toBeTruthy();
+      expect(h.dugme().disabled).toBe(true);
+      expect(h.p.getByRole('button', { name: /Yalnız seri kaydı/ })).toBeTruthy();
+    });
+
+    it('sayılar bu arada değiştiyse ret okunur, deneme yenilenir ve pencere açık kalır', async () => {
+      const h = await pencereAc({ hurdaRetleri: [{ kod: 'CAKISMA', mesaj: 'Operasyonun sayıları değişti; pencereyi yenileyin.' }] });
+      h.neden();
+      h.sec(/Sağlam sayıldı/);
+      await h.p.findByRole('region', { name: 'Yazılacaklar' });
+      fireEvent.click(h.dugme());
+      expect(await h.p.findByText(/sayıları değişti/)).toBeTruthy();
+      await waitFor(() => expect(h.kontroller()).toHaveLength(2));
+    });
   });
 
   it('genel aramadan gelen seri adresle aranır ve tam eşleşme açılır', async () => {
@@ -599,7 +775,8 @@ describe('Seri izleme', () => {
     fireEvent.click(await screen.findByText('ORN-A-00005'));
     expect(await screen.findByText('Neden: H-01 · Deneme hurda')).toBeTruthy();
     expect(screen.getAllByText(/Deneme Kalite/).length).toBe(2);
-    expect(screen.getByText(/Deneme Operatör/)).toBeTruthy();
+    expect(screen.getAllByText(/Deneme Operatör/).length).toBe(2);
+    expect(screen.getByText('OP 40')).toBeTruthy();
   });
 
   it('durum yazma yetkisi yoksa komut düğmesi yoktur', async () => {

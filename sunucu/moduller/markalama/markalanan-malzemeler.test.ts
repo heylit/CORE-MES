@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import { markalananMalzemelerCevabi, type MarkalananMalzemelerCevabi } from '#paylasilan/sozlesme/markalama.ts';
+import { birimlerCevabi, markalananMalzemelerCevabi, type MarkalananMalzemelerCevabi } from '#paylasilan/sozlesme/markalama.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -147,6 +147,32 @@ describe('markalanan malzemeler (4527, gerçek PostgreSQL)', () => {
     assert.deepEqual([s.lotlar, s.sevkler], [[], []]);
   });
 
+  test('4961 takip alanları: emrin revizyonu, sonraki numara, yapanlar ve açıklamalar; bilinmeyen boş; seri satırında da görünür', async () => {
+    const m = await malzemeAc();
+    const [e, eski] = [await emirAc(m), await emirAc(m)];
+    const t = await tanim(m);
+    await birimler(t, m, e, 'DNM', [101, 102, 103]);
+    await birimler(t, m, eski, 'ESKİ-SABLON', [104]);
+    const ikinci = await tek("SELECT id FROM kisi WHERE kullanici_adi = 'kalite'");
+    await o().sahip.sorgu("UPDATE markalama_birimi SET kisi_id = $2 WHERE uretim_emri_id = $1 AND sira = 103", [e, ikinci]);
+    await o().sahip.sorgu(
+      `INSERT INTO markalama_birim_olayi (birim_id, olay, kisi_id, aciklama) SELECT id, 'red', kisi_id, CASE WHEN sira = 102 THEN 'Deneme not B' ELSE 'Deneme not A' END
+         FROM markalama_birimi WHERE uretim_emri_id = $1 AND sira > 100 ORDER BY sira`, [e]);
+    // Çizimin kendisi Belge Merkezi'nindir; burada yalnız kod gerekir.
+    await o().sahip.sorgu('ALTER TABLE uretim_emri DROP CONSTRAINT uretim_emri_parca_revizyon_kaynakli');
+    await o().sahip.sorgu("UPDATE uretim_emri SET parca_revizyon_kodu = 'Rev C' WHERE id = $1", [e]);
+    const l = (await liste('yonetici', '?donem=hepsi')).govde?.satirlar ?? [];
+    const s = l.find((x) => x.uretimEmriId === e);
+    assert.equal(s?.revizyon, 'C');
+    assert.deepEqual([s?.sonrakiSeri, s?.yapanlar, s?.aciklamalar], ['DNM-00104', ['Deneme Yönetici', 'Deneme kalite'], ['Deneme not A', 'Deneme not B']]);
+    const x = l.find((y) => y.uretimEmriId === eski);
+    assert.deepEqual([x?.sonrakiSeri, x?.revizyon, x?.uretimLotlari, x?.aciklamalar], [null, null, [], []]);
+    const c = await app.inject({ method: 'GET', url: `/api/markalama/birimler?emirId=${String(e)}`, headers: { cookie: cerezler.get('yonetici') ?? '' } });
+    const b = birimlerCevabi.parse(c.json()).birimler;
+    assert.equal(b[0]?.revizyon, 'C');
+    assert.deepEqual(b.map((y) => [y.seriNo, y.markalayan, y.aciklama]), [['DNM-00103', 'Deneme kalite', 'Deneme not A'], ['DNM-00102', 'Deneme Yönetici', 'Deneme not B'], ['DNM-00101', 'Deneme Yönetici', 'Deneme not A']]);
+  });
+
   test('4527 lot: çözücünün verdiği iki lot emrin satırında hammadde koduyla gelir; başka emre lot düşmez', async () => {
     const m = await malzemeAc();
     const ham = await malzemeAc();
@@ -154,14 +180,15 @@ describe('markalanan malzemeler (4527, gerçek PostgreSQL)', () => {
     const t = await tanim(m);
     await birimler(t, m, e, 'LOT', [1, 2]);
     await birimler(t, m, diger, 'LOD', [1]);
-    const onceki = markalamaEmirLotCozucusu(async (_db, emirId) => (emirId !== e ? [] : [
+    const onceki = markalamaEmirLotCozucusu(async () => new Map([[e, { uretim: ['UL-DNM-1'], hammadde: [
       { malzemeId: ham, lotNo: 'LT-DNM-1', tedarikciPartiNo: 'TP-DNM-1', dokumNo: 'D-DNM-1', miktar: '6' },
       { malzemeId: ham, lotNo: 'LT-DNM-2', tedarikciPartiNo: null, dokumNo: null, miktar: '4' },
-    ]));
+    ] }]]));
     try {
       const l = (await liste('yonetici', '?donem=hepsi')).govde?.satirlar ?? [];
       const s = l.find((x) => x.uretimEmriId === e);
       assert.equal(s?.lotlar.length, 2);
+      assert.deepEqual(s?.uretimLotlari, ['UL-DNM-1']);
       assert.deepEqual(s?.lotlar.map((x) => [x.lotNo, x.dokumNo, x.miktar]), [['LT-DNM-1', 'D-DNM-1', '6'], ['LT-DNM-2', null, '4']]);
       assert.match(s?.lotlar[0]?.malzemeKod ?? '', /^MK-DNM-/);
       assert.notEqual(s?.lotlar[0]?.malzemeKod, s?.malzemeKod);

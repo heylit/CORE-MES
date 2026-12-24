@@ -154,6 +154,7 @@ export const markalamaHurdasi = (
 ));
 export { operasyonGirisi, type OperasyonGirisi } from './servis.ts';
 export { hurdaTabaniCozucusuKaydet, type HurdaTabaniCozucusu } from './hurda-tabani.ts';
+export { emriUstuyleKilitle, seriHurdaEmri, type SeriHurdaAdimi, type SeriHurdaEmri } from './seri-hurda.ts';
 // 3173 (ADR 0013 eki): onaylanan SmartES sayımı terminal sayımıyla aynı komuttan geçer (ilk parça, aşım, stok bildirimi aynı);
 // satır "SmartES" kaynağını ve onay kaydının kimliğini taşır, aynı onay ikinci kez yazılamaz (kısıt). Terminal yetkisi istemez: onay
 // yetkisini çağıran (smartes) denetler; kişi onaylayandır. Adım çalışmıyorsa komutun reddi aynen döner.

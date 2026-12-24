@@ -21,11 +21,18 @@ function Secenekler({ etiket, secenekler, secili, sec }: {
   );
 }
 
+// Art arda markalamada tek bildirim yenilenir; kaç numara verildiği orada okunur.
+export const sonNumaraIletisi = (b: MarkalaCevabi): string => [
+  b.durum === 'hurda' ? `Son: ${b.seriNo} hatalı, emrin hurdasına yazıldı` : `Son: ${b.seriNo}`, b.uyari, `bu emirde ${String(b.verilen)}`,
+].filter((x) => x !== null).join(' · ');
+
 // Markalama sayfası ile terminal panelinin ortak sorusu: hatalıda hurda nedeni. Hatalı markalama numarayı geri
 // dönüşsüz yakar, bu yüzden neden seçmek yetmez, ayrıca onaylanır. gonder null dönerse (süren gönderim) hiçbir şey olmaz.
-export function useMarkalamaSorulari({ gonder, siradaki, basarili, hata }: {
+export function useMarkalamaSorulari({ gonder, siradaki, basarili, hata, acilirken }: {
   gonder: (istek: MarkalamaIstegi) => Promise<MarkalaCevabi | null>; siradaki: string | null;
   basarili: (b: MarkalaCevabi) => void; hata: (h: unknown) => void;
+  // Soru penceresi açılıyor: önceki numaranın bildirimi pencerenin başlığını örtmesin.
+  acilirken: () => void;
 }): { markala: (sonuc: MarkalaGovdesi['sonuc']) => void; pencere: ReactNode } {
   const [acik, acikYaz] = useState(false);
   const [istek, istekYaz] = useState<MarkalamaIstegi>({ sonuc: 'iyi', hurdaNedeniId: null });
@@ -51,7 +58,7 @@ export function useMarkalamaSorulari({ gonder, siradaki, basarili, hata }: {
   const markala = (sonuc: MarkalaGovdesi['sonuc']) => {
     const yeni: MarkalamaIstegi = { sonuc, hurdaNedeniId: null };
     istekYaz(yeni);
-    if (sonuc === 'hatali') { retYaz(null); acikYaz(true); } else yolla(yeni, false);
+    if (sonuc === 'hatali') { retYaz(null); acilirken(); acikYaz(true); } else yolla(yeni, false);
   };
   const retSatiri = ret === null ? null : <p className="tc-mrk-hata" role="alert">{hataIletisi(ret, 'Seri verilemedi')}</p>;
   const pencere = acik ? (

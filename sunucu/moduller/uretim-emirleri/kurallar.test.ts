@@ -25,7 +25,7 @@ describe('üretim emri kuralları', () => {
     const taban = [{ opNo: 40, adet: 2, seriler: ['ORN-1', 'ORN-2'] }];
     const o = (hurda: number, opNo = 40) => [{ opNo, hurda }];
     assert.equal(hurdaTabaniIhlali(taban, o(3), o(2)), null);
-    assert.match(hurdaTabaniIhlali(taban, o(3), o(1)) ?? '', /^OP 40: 2 parça hatalı markalamadan hurdada \(ORN-1, ORN-2\)/);
+    assert.match(hurdaTabaniIhlali(taban, o(3), o(1)) ?? '', /^OP 40: 2 parça seri numarasıyla hurdada \(ORN-1, ORN-2\)/);
     assert.equal(hurdaTabaniIhlali(taban, o(1), o(1)), null);
     assert.notEqual(hurdaTabaniIhlali(taban, o(1), o(0)), null);
     assert.equal(hurdaTabaniIhlali(taban, [...o(2), ...o(5, 20)], [...o(2), ...o(0, 20)]), null);

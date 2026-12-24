@@ -268,7 +268,7 @@ describe('markalama seri durumu ve hurdası (gerçek PostgreSQL)', () => {
     await baslat(x, 40);
     const h = await hatali(x, 40);
     assert.equal(h.durum, 200, JSON.stringify(h.govde));
-    const ileti = new RegExp(`OP 40: 1 parça hatalı markalamadan hurdada \\(${h.govde.seriNo}\\)`);
+    const ileti = new RegExp(`OP 40: 1 parça seri numarasıyla hurdada \\(${h.govde.seriNo}\\)`);
     await say(x, 40, 1, 'hurda');
     await say(x, 40, -1, 'hurda');
     await assert.rejects(say(x, 40, -1, 'hurda'), ileti);
@@ -325,13 +325,30 @@ describe('markalama seri durumu ve hurdası (gerçek PostgreSQL)', () => {
       [eski.op.get(40)!.tanimId, eski.malzemeNo, eski.emirId, yonetici.id]);
     await o().sahip.sorgu("INSERT INTO markalama_birim_olayi (birim_id, olay, kisi_id) VALUES ($1, 'hatali_markalama', $2)", [birim!.id, yonetici.id]);
     const iyi = await markala(sonradan, 40);
-    const hurda = await istek('yonetici', 'POST', `/markalama/birimler/${iyi.govde.id}/durum`, { komut: 'hurda', hurdaNedeniId: nedenId, surum: iyi.govde.surum });
-    assert.equal(hurda.durum, 200, JSON.stringify(hurda.govde));
+    // İş emri bağı ve yazılmama nedeni tutulmadan önce hurdaya ayrılmış kayıt.
+    await o().sahip.sorgu("UPDATE markalama_birimi SET durum = 'hurda' WHERE id = $1", [iyi.govde.id]);
+    await o().sahip.sorgu("INSERT INTO markalama_birim_olayi (birim_id, olay, hurda_nedeni_id, kisi_id) VALUES ($1, 'hurda', $2, $3)", [iyi.govde.id, nedenId, yonetici.id]);
     for (const x of [eski, sonradan]) {
       await say(x, 40, 1, 'hurda');
       await say(x, 40, -1, 'hurda');
       assert.equal((await iz(x))['hurda'], 0);
     }
+  });
+
+  test('MRK-U35: hatalının hurdası iş emrine bağlıdır; operasyon numarası kaysa da düşürülemez, eski kayıt operasyon kimliğiyle bulunur', async () => {
+    const x = await isKur([40], [40]);
+    await baslat(x, 40);
+    const h = await hatali(x, 40);
+    assert.equal(h.durum, 200, JSON.stringify(h.govde));
+    assert.equal((await o().sahip.tek<{ id: number }>('SELECT hurda_is_emri_id AS id FROM markalama_birimi WHERE id = $1', [h.govde.id]))?.id, x.op.get(40)!.isEmriId);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET op_no = 50 WHERE id = $1', [x.op.get(40)!.isEmriId]);
+    await assert.rejects(say(x, 40, -1, 'hurda'), /OP 50: 1 parça seri numarasıyla hurdada/);
+    const operasyonId = (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) SELECT $1, 40, id FROM rota_revizyonu WHERE malzeme_id = $1 RETURNING id', [x.malzemeNo]))!.id;
+    await o().sahip.sorgu('UPDATE markalama_tanimi SET operasyon_id = $2 WHERE id = $1', [x.op.get(40)!.tanimId, operasyonId]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET operasyon_id = $2 WHERE id = $1', [x.op.get(40)!.isEmriId, operasyonId]);
+    await o().sahip.sorgu('UPDATE markalama_birimi SET hurda_is_emri_id = NULL WHERE id = $1', [h.govde.id]);
+    await assert.rejects(say(x, 40, -1, 'hurda'), /OP 50: 1 parça seri numarasıyla hurdada/);
   });
 
   test('MRK-U34: emirde olmayan operasyonda hatalı markalanmaz, numara yanmaz; bağımsız operasyona emrin adedi girer', async () => {

@@ -12,6 +12,7 @@ export const anahtarlar = {
   modeller: (malzemeId: number) => ['markalama', 'modeller', malzemeId] as const,
   modelDosyasi: (belgeId: number, revizyonId: number) => ['markalama', 'model-dosyasi', belgeId, revizyonId] as const,
   malzemeAra: (metin: string) => ['markalama', 'malzeme-ara', metin] as const,
+  hurdaSecenekleri: (id: number) => ['markalama', 'hurda-secenekleri', id] as const,
   hurdaNedenleri: ['markalama', 'hurda-nedenleri'] as const,
   emirAra: (metin: string) => ['markalama', 'emir-ara', metin] as const,
   emirOperasyonlari: (emirId: number) => ['markalama', 'emir-operasyonlari', emirId] as const,

@@ -1,4 +1,4 @@
-import type { AlanGovdesi, BirimDurumu, MarkalananMalzeme, BirimOlayi, DurumKomutu, KodTuru, SayacKapsami, YaziTipi, Yontem } from '#paylasilan/sozlesme/markalama.ts';
+import type { AlanGovdesi, BirimDurumu, MarkalananMalzeme, BirimOlayi, DurumKomutu, HurdaYazilmamaNedeni, KodTuru, SayacKapsami, YaziTipi, Yontem } from '#paylasilan/sozlesme/markalama.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 
@@ -17,6 +17,10 @@ export const DURUM_TONLARI: Readonly<Record<BirimDurumu, RozetTonu>> = { saglam:
 export const OLAY_ADLARI: Readonly<Record<BirimOlayi, string>> = {
   markalandi: 'Markalandı', hatali_markalama: 'Hatalı markalama', dogrulandi: 'Doğrulandı', red: 'Red', rework: 'Rework\'e gönderildi',
   kabul: 'Kabul edildi', hurda: 'Hurdaya ayrıldı',
+};
+export const HURDA_YAZILMAMA_ADLARI: Readonly<Record<HurdaYazilmamaNedeni, string>> = {
+  'emir-kapali': 'emir kapalı', dagitilmis: 'emir kollara bölünmüş', kol: 'emir bölünmüş emrin kolu', kilitli: 'operasyonlar bu yoldan yazılmaya kapalı',
+  smartes: 'operasyonu SmartES sayıyor', yazilamiyor: 'parça sonraki işlemde kullanılmış ya da sevk edilmiş',
 };
 export const KOMUT_ADLARI: Readonly<Record<DurumKomutu, string>> = { red: 'Red', rework: 'Rework', kabul: 'Kabul', hurda: 'Hurda' };
 export const KOMUT_SIMGELERI: Readonly<Record<DurumKomutu, SimgeAdi>> = { red: 'alert', rework: 'wrench', kabul: 'check', hurda: 'x' };

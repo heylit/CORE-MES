@@ -103,6 +103,23 @@ export const emrinPartileri = (db: Db, emirId: number): Promise<{ partiId: numbe
    GROUP BY h.parti_id, h.malzeme_id, p.lot_no, p.tedarikci_parti_no, p.dokum_no
    HAVING sum(CASE WHEN h.tur = 'cikis' THEN h.miktar ELSE -h.miktar END) <> 0
    ORDER BY h.malzeme_id, h.parti_id NULLS LAST`, [emirId]);
+// Emirlerin takip listesindeki lotları. Üretim lotu sarfında hammadde, lotun hazırlandığı mal kabul lotudur (üretim lotunun kendi numarası değil).
+export const emirlerinHammaddeLotlari = (db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; miktar: string }[]> => db.sorgu(
+  `SELECT a.uretim_emri_id AS "emirId", h.malzeme_id AS "malzemeId", p.lot_no AS "lotNo", p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo",
+     sum(CASE WHEN h.tur = 'cikis' THEN h.miktar ELSE -h.miktar END)::text AS miktar
+   FROM stok_hareketi h JOIN stok_hareketi a ON a.id = COALESCE(h.geri_alinan_id, h.id)
+   LEFT JOIN stok_parti c ON c.id = h.parti_id
+   LEFT JOIN stok_refakat_partisi r ON r.id = c.refakat_partisi_id AND r.lot_no IS NOT NULL
+   LEFT JOIN stok_refakat_partisi kok ON kok.id = r.kok_refakat_partisi_id
+   LEFT JOIN stok_parti p ON p.id = COALESCE(r.parti_id, kok.parti_id, c.id)
+   WHERE a.uretim_emri_id = ANY($1::int[]) AND a.tur = 'cikis' AND a.cikis_nedeni IN ('uretime_sarf', 'fire')
+   GROUP BY a.uretim_emri_id, h.malzeme_id, p.id, p.lot_no, p.tedarikci_parti_no, p.dokum_no
+   HAVING sum(CASE WHEN h.tur = 'cikis' THEN h.miktar ELSE -h.miktar END) <> 0
+   ORDER BY a.uretim_emri_id, h.malzeme_id, p.id NULLS LAST`, [[...emirIdler]]);
+// Kalite kararıyla ayrılan ekli lotlar (kökü olan) listeye ayrı yazılmaz.
+export const emirlerinUretimLotNolari = (db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; lotNo: string }[]> => db.sorgu(
+  `SELECT uretim_emri_id AS "emirId", lot_no AS "lotNo" FROM stok_refakat_partisi
+    WHERE uretim_emri_id = ANY($1::int[]) AND lot_no IS NOT NULL AND durum <> 'iptal' AND kok_refakat_partisi_id IS NULL ORDER BY uretim_emri_id, sira`, [[...emirIdler]]);
 export interface AkisHareketi {
   id: number; zaman: string; tur: 'giris' | 'cikis' | 'transfer' | 'sayim_fazla' | 'sayim_eksik' | 'geri_alma';
   malzemeId: number; partiId: number | null; miktar: string; kaynakStatuId: number | null; hedefStatuId: number | null;

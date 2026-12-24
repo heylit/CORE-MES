@@ -58,7 +58,7 @@ it('hatalı markalamada terminal sayım kaydı göndermez, sağlamda bir kez gö
   fireEvent.click(await screen.findByRole('button', { name: 'Deneme hurda' }, ARA));
   fireEvent.click(screen.getByRole('button', { name: /Numarayı yak/ }));
   await waitFor(() => { expect(screen.queryByRole('button', { name: /Numarayı yak/ })).toBeNull(); }, ARA);
-  await waitFor(() => { expect(document.body.textContent).toContain('Hatalı markalama · hurda · ORN-A-00001'); }, ARA);
+  await waitFor(() => { expect(document.body.textContent).toContain('Son: ORN-A-00001 hatalı, emrin hurdasına yazıldı'); }, ARA);
   // Sağlam, hatalıdan sonra: hurda ikinci kez gitmez, sağlam bir kez gider.
   const iyi = screen.getByRole('button', { name: 'Markalandı' });
   await waitFor(() => { expect((iyi as HTMLButtonElement).disabled).toBe(false); }, ARA);

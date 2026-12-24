@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { AlanGovdesi } from '#paylasilan/sozlesme/markalama.ts';
 import {
-  alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, hurdaNedeniHatasi, revizyonAnahtari, isoHafta, kapsamAnahtari, normalHatasi, olcuHatasi, sablonHatasi, sablonCakismasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec,
+  alanHatasi, baslangicHatasi, durumGecisi, emreOzelRevizyonHatasi, hurdaOnSecimi, tanimAdimi, yalnizSeriKarari, revizyonAnahtari, isoHafta, kapsamAnahtari, normalHatasi, olcuHatasi, sablonHatasi, sablonCakismasi, seriAlaniVarMi, seriNoUret, seriUzunlukHatasi, tanimSec,
   adetMetni, aralikKesintiliMi, sevkSuzgecindenGecer, hataliNedeniHatasi, HATALI_NEDEN_GEREKLI, seriSiniri,
 } from './kurallar.ts';
 import type { SablonAdayi, TanimAdayi } from './kurallar.ts';
@@ -82,11 +82,34 @@ describe('markalama kuralları', () => {
     for (const k of ['red', 'rework', 'kabul', 'hurda'] as const) assert.equal(durumGecisi('hurda', k), null);
   });
 
-  test('MRK-05: hurda nedeni yalnız hurdada ve orada zorunlu', () => {
-    assert.equal(hurdaNedeniHatasi('hurda', 3), null);
-    assert.equal(hurdaNedeniHatasi('red', null), null);
-    assert.match(hurdaNedeniHatasi('hurda', null) ?? '', /neden/);
-    assert.match(hurdaNedeniHatasi('red', 3) ?? '', /yalnız hurda/);
+  test('MRK-19: sayılmış mı sorusunda yalnız sayılardan kesin çıkan hâl önerilir; bağsız hurda varken öneri yok', () => {
+    const sec = (saglam: number | null, kalan: number | null, bagsizHurda = 0) => hurdaOnSecimi({ saglam, kalan, bagsizHurda });
+    assert.deepEqual([sec(null, 5), sec(0, 5), sec(0, 0)], ['sayilmadi', 'sayilmadi', 'sayilmadi']);
+    assert.deepEqual([sec(3, 0), sec(3, -1)], ['saglam', 'saglam']);
+    assert.deepEqual([sec(3, 2), sec(3, null)], [null, null]);
+    assert.deepEqual([sec(0, 0, 1), sec(3, 0, 1)], [null, null]);
+  });
+
+  test('MRK-20: tanımın emirdeki operasyonu kimliğiyle bulunur; numara yalnız kimlik yokken', () => {
+    const adimlar = [{ opNo: 20, operasyonId: 7 }, { opNo: 30, operasyonId: 8 }, { opNo: 40, operasyonId: null }];
+    assert.equal(tanimAdimi(adimlar, { opNo: 30, operasyonId: 7 })?.opNo, 20);
+    assert.equal(tanimAdimi(adimlar, { opNo: 30, operasyonId: 99 }), null, 'numara başka operasyonun');
+    assert.equal(tanimAdimi(adimlar, { opNo: 30, operasyonId: null })?.opNo, 30);
+    assert.equal(tanimAdimi(adimlar, { opNo: 40, operasyonId: 99 })?.opNo, 40);
+  });
+
+  test('MRK-21: yalnız seri kaydı ancak hiçbir operasyona yazılamıyorsa; bağsız hurda, istasyonsuz ve onay bekleyen operasyon açmaz', () => {
+    const adim = { kilit: null as string | null, smartes: false, istasyonsuz: false, bagsizHurda: 0, kararBekleyen: 0 };
+    const kilitli = { ...adim, kilit: 'Deneme' };
+    const karar = (kapali: 'emir-kapali' | null, ...adimlar: (typeof adim)[]) => yalnizSeriKarari({ kapali, adimlar });
+    assert.deepEqual(karar(null, adim, kilitli), { karar: 'dene' });
+    assert.deepEqual(karar('emir-kapali', adim), { karar: 'acik', neden: 'emir-kapali' });
+    assert.deepEqual(karar('emir-kapali', { ...adim, bagsizHurda: 1 }), { karar: 'acik', neden: 'emir-kapali' });
+    assert.deepEqual(karar(null, { ...adim, bagsizHurda: 1 }), { karar: 'kapali' });
+    assert.deepEqual(karar(null, kilitli), { karar: 'acik', neden: 'kilitli' });
+    assert.deepEqual(karar(null, kilitli, { ...kilitli, smartes: true }), { karar: 'acik', neden: 'smartes' });
+    assert.deepEqual(karar(null, { ...kilitli, istasyonsuz: true }), { karar: 'kapali' });
+    assert.deepEqual(karar(null, { ...adim, kararBekleyen: 2 }), { karar: 'kapali' });
   });
 
   test('MRK-12: işaretlenen yerin yüzey yönü sıfır olamaz; yeri olmayan marka denetlenmez', () => {
