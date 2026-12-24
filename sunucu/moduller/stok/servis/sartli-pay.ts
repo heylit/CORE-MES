@@ -1,9 +1,9 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
-import { binde, sartliHareketPaylari, type EmirPayi } from '../kurallar.ts';
+import { binde, kolEksisiUstten, sartliHareketPaylari, type EmirPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { emirleriyle } from './kol-emri.ts';
+import { emirAilesi, emirleriyle } from './kol-emri.ts';
 
 // Şartlı kabul edilen parça serbest satırdan ayrı durur; emirsiz lotta emri rezervden değil hareketinden bilinir. 4835: emri yazılmamış çıkış
 // da hesaba girer. Sepet, teslim sınırı, parça yeri, kart payı, rafa taşıma ve fason gidişi bu tek hesabı okur.
@@ -51,6 +51,7 @@ export async function sartliPaylari(db: Db, malzemeler: readonly number[]): Prom
   const analar = await emirleriyle(db, ham);
   const emirler = [...new Set(analar.flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])))];
   const durumlar = emirler.length === 0 ? new Map<number, string>() : await emirDurumlari(db, emirler);
+  const { ustleri } = await emirAilesi(db, emirler);
   const kapali = new Set(emirler.filter((id) => !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(id) ?? '')));
   const satirlar = new Map<string, Kayit[]>();
   for (const [i, x] of analar.entries()) {
@@ -59,7 +60,7 @@ export async function sartliPaylari(db: Db, malzemeler: readonly number[]): Prom
     l.push({ ...ham[i]!, anaEmirId: x.uretimEmriId });
     satirlar.set(a, l);
   }
-  const kesinler = (l: readonly Kayit[]) => sartliHareketPaylari(l.map((x) => ({ emirId: x.anaEmirId, miktar: binde(x.miktar) })), kapali).kesin;
+  const kesinler = (l: readonly Kayit[]) => sartliHareketPaylari(l.map((x) => ({ emirId: x.anaEmirId, miktar: binde(x.miktar) })), kapali, ustleri).kesin;
   const hesap = new Map([...satirlar].map(([a, l]) => {
     const duranlar = l.filter((x) => !x.yolda);
     return [a, { hepsi: l, duranlar, bakiye: duranlar.reduce((t, x) => t + binde(x.miktar), 0n), duran: kesinler(duranlar) }] as const;
@@ -78,7 +79,9 @@ export async function sartliPaylari(db: Db, malzemeler: readonly number[]): Prom
       let [net, otekilerdenKalan] = [0n, 0n];
       for (const s of hesap.values()) {
         if (s.hepsi[0]!.malzemeId !== malzemeId || s.hepsi[0]!.statuId !== statuId) continue;
-        for (const h of s.duranlar) if (h.anaEmirId === anaEmirId) net += binde(h.miktar);
+        const netler = new Map<number, bigint>();
+        for (const h of s.duranlar) if (h.anaEmirId !== null) netler.set(h.anaEmirId, (netler.get(h.anaEmirId) ?? 0n) + binde(h.miktar));
+        net += kolEksisiUstten(netler, ustleri).get(anaEmirId) ?? 0n;
         otekilerdenKalan += [...s.duran].reduce((t, [e, m]) => (e === anaEmirId ? t : t - m), art(s.bakiye));
       }
       return art(kucuk(net, otekilerdenKalan));

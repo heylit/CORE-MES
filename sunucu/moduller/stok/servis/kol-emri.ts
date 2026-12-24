@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
-import { emirlerinKatildigi, emrinBirlesmisKollari, emriStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
+import { bolunmeAileleri, emirlerinKatildigi, emrinBirlesmisKollari, emriStoktanOnceKilitle } from '../../uretim-emirleri/disari.ts';
+import { binde, kolEksisiUstten } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
 import { kaliteLotuEngeli } from '../uretim-lotu-kurallar.ts';
@@ -16,6 +17,26 @@ export async function emirleriyle<T extends { uretimEmriId: number | null }>(db:
   const katildigi = emirler.length === 0 ? null : await emirlerinKatildigi(db, emirler);
   if (katildigi === null || katildigi.size === 0) return [...satirlar];
   return satirlar.map((x) => { const k = x.uretimEmriId === null ? undefined : katildigi.get(x.uretimEmriId); return k === undefined ? x : { ...x, uretimEmriId: k.emirId }; });
+}
+// 4980: emirlerin bölünme ailesi. ustleri: kolun parçasının geldiği emirler, en yakınından en üste; hatalı ayrılan kolda ayrıldığı emirden başlar.
+export interface EmirAilesi { uyeler: number[]; ustleri: (emir: number) => number[]; ayrildigiIstasyon: (emir: number) => number | null }
+export async function emirAilesi(db: Db, emirler: readonly number[]): Promise<EmirAilesi> {
+  const uyeler = new Map((await bolunmeAileleri(db, emirler, true)).map((x) => [x.id, x]));
+  const kaynagi = (e: number): number | null => { const x = uyeler.get(e); return x === undefined ? null : x.ayrildigiEmirId ?? x.ustId; };
+  return {
+    uyeler: [...uyeler.keys()],
+    ustleri: (emir) => { const l: number[] = []; for (let u = kaynagi(emir); u !== null && u !== emir && !l.includes(u); u = kaynagi(u)) l.push(u); return l; },
+    ayrildigiIstasyon: (emir) => uyeler.get(emir)?.ayrildigiIstasyonId ?? null,
+  };
+}
+// 4980: tek satırdaki emir netleri, kolun geldiği emrin adıyla duran parçadan harcadığı ondan düşülmüş; eksi kalan gelmez. Eksi yoksa aile okunmaz.
+export async function paylaraBol(db: Db, netler: readonly { uretimEmriId: number; net: string }[]): Promise<Map<number, bigint>> {
+  return (await satirlariPaylaraBol(db, [netler]))[0]!;
+}
+export async function satirlariPaylaraBol(db: Db, satirlar: readonly (readonly { uretimEmriId: number; net: string }[])[]): Promise<Map<number, bigint>[]> {
+  const eksili = satirlar.flatMap((l) => l.filter((n) => binde(n.net) < 0n).map((n) => n.uretimEmriId));
+  const ustleri: EmirAilesi['ustleri'] = eksili.length === 0 ? () => [] : (await emirAilesi(db, [...new Set(eksili)])).ustleri;
+  return satirlar.map((l) => new Map([...kolEksisiUstten(new Map(l.map((n) => [n.uretimEmriId, binde(n.net)])), ustleri)].filter(([, x]) => x > 0n)));
 }
 // Numarasız kart birleşmede katıldığı emrin kartına yönlenir; yalnız numaralı lot kendi numarasıyla sürer.
 export async function lotlariEmriyle<T extends { uretimEmriId: number; uretimLotNo: string | null }>(db: Db, lotlar: readonly T[]): Promise<T[]> {
