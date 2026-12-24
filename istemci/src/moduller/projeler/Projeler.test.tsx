@@ -121,7 +121,12 @@ describe('Projeler', () => {
     expect(screen.getByTitle('Düzenleyen: ORN Düzenleyen, 13.10.2026 10:00')).toBeTruthy();
     expect(screen.getAllByTitle(/^Açan:/)).toHaveLength(1);
     const basliklar = screen.getAllByRole('columnheader').map((b) => b.textContent);
-    expect(basliklar.indexOf('Açan / düzenleyen')).toBe(basliklar.findIndex((b) => b.startsWith('Müşteri')) + 1);
+    // Durum bilgisi yeni sütundan önce gelir; dar ekranda kaydırmaya önce arkasındakiler düşer.
+    const yer = (ad: string): number => basliklar.findIndex((b) => b.startsWith(ad));
+    expect(yer('Statü')).toBeGreaterThan(0);
+    expect(yer('Statü')).toBeLessThan(yer('Durum'));
+    expect(yer('Açan / düzenleyen')).toBe(yer('Durum') + 1);
+    expect(yer('Kategori')).toBeGreaterThan(yer('Açan / düzenleyen'));
     // Sütun eklenince geniş ekranda satırlar karta dönmesin: tablo yana kayar.
     expect(screen.getByRole('table', { name: 'Projeler' }).closest('.tc-tablo-kap')?.hasAttribute('data-kaydir')).toBe(true);
   });

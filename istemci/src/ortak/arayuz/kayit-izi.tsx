@@ -1,4 +1,5 @@
 import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
+import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 import { tarihSaatMetni, zamanMetni } from '../veri/zaman-metni.ts';
 import { Simge } from './Simge.tsx';
@@ -12,6 +13,13 @@ type Iz = KayitIzi['acan'];
 const bos = (iz: Iz | null): boolean => iz === null || (iz.ad === null && iz.zaman === null);
 const tamMetin = (ne: string, iz: Iz): string => `${ne}: ${iz.ad ?? KISI_YOK}${iz.zaman === null ? '' : `, ${tarihSaatMetni(iz.zaman)}`}`;
 
+// Bu yılın kaydında gün ve saat, eski yılda yılıyla tarih: geçen yılın kaydı bu yılınki gibi okunmasın.
+const kisaZaman = (iso: string): string => {
+  const an = Date.parse(iso);
+  const buYil = Number.isNaN(an) || tesisSaati(an).slice(0, 4) === tesisSaati(Date.now()).slice(0, 4);
+  return buYil ? zamanMetni(iso) : tarihSaatMetni(iso).slice(0, 10);
+};
+
 function izMetni(iz: KayitIzi): string {
   const parcalar = [bos(iz.acan) ? null : tamMetin('Açan', iz.acan), iz.duzenleyen === null || bos(iz.duzenleyen) ? null : tamMetin('Düzenleyen', iz.duzenleyen)];
   return parcalar.filter((p) => p !== null).join('; ');
@@ -23,7 +31,7 @@ function Satir({ ne, simge, iz }: { ne: string; simge: SimgeAdi; iz: Iz }) {
       <Simge ad={simge} boyut="k" />
       <span className="tc-gizli-etiket">{ne}: </span>
       <span className="tc-kayit-izi-ad">{iz.ad ?? KISI_YOK}</span>
-      {iz.zaman !== null && <span className="tc-kayit-izi-zaman">{zamanMetni(iz.zaman)}</span>}
+      {iz.zaman !== null && <span className="tc-kayit-izi-zaman">{kisaZaman(iz.zaman)}</span>}
     </span>
   );
 }

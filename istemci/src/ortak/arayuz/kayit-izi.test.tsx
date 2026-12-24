@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import type { KayitIzi } from '#paylasilan/kayit-izi.ts';
 import { kayitIziSutunu } from './kayit-izi.tsx';
@@ -19,7 +19,8 @@ const hucre = (satir: Satir): HTMLElement => {
   return within(screen.getByRole('table')).getAllByRole('cell')[1]!;
 };
 
-afterEach(cleanup);
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T12:00:00+03:00') }); });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('Açan / düzenleyen sütunu (5047)', () => {
   it('açanı ve son düzenleyeni zamanıyla ayrı satırda yazar', () => {
@@ -42,6 +43,15 @@ describe('Açan / düzenleyen sütunu (5047)', () => {
     expect(hucre({ id: 2, iz: null }).textContent).toBe('—');
     cleanup();
     expect(hucre({ id: 3, iz: { acan: { ad: null, zaman: null }, duzenleyen: null } }).textContent).toBe('—');
+  });
+
+  it('başka yılın kaydında kısa zaman yerine yılıyla tarih yazar; yıl tesis saatine göredir', () => {
+    // 31.12.2025 21:30 UTC, tesiste 01.01.2026 00:30: bu yılın kaydıdır.
+    const h = hucre({ id: 1, iz: { acan: { ad: 'ORN Açan', zaman: '2025-12-24T21:13:00+03:00' }, duzenleyen: { ad: 'ORN Düzenleyen', zaman: '2025-12-31T21:30:00Z' } } });
+    expect(h.textContent).toContain('ORN Açan24.12.2025');
+    expect(h.textContent).not.toContain('21:13');
+    expect(h.textContent).toContain('ORN Düzenleyen01.01 00:30');
+    expect(within(h).getByTitle('Açan: ORN Açan, 24.12.2025 21:13')).toBeTruthy();
   });
 
   it('CSV iki kişiyi tam tarihle taşır; sıralama son dokunulan zamana göredir', () => {

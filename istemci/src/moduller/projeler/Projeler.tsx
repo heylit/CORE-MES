@@ -19,26 +19,27 @@ import './projeler.css';
 
 const SUTUNLAR: Sutun<Proje>[] = [
   { anahtar: 'kod', baslik: 'Proje no', sirala: true, mono: true, kirilmaz: true, sabit: 'sol', hucre: (p) => p.kod },
-  // 4613 a: kategori kodu (kod önekiyle aynı), adı ipucunda.
-  {
-    anahtar: 'kategori', baslik: 'Kategori', sirala: true, kirilmaz: true,
-    hucre: (p) => (p.kategori === undefined ? '—' : <span className="tc-prj-kategori" title={kategoriAdi(p.kategori)}>{p.kategori}</span>),
-    csv: (p) => (p.kategori === undefined ? '' : `${p.kategori} ${kategoriAdi(p.kategori)}`),
-  },
-  { anahtar: 'ad', baslik: 'Ad', sirala: true, hucre: (p) => p.ad },
-  { anahtar: 'firma', baslik: 'Müşteri', sirala: true, hucre: (p) => p.firmaAd ?? '—' },
-  // Sona konmaz: tablo yana kayarken 1280'de kaydırmadan görünsün.
-  kayitIziSutunu((p) => p.iz),
-  { anahtar: 'firmaKodu', baslik: 'Firma kodu', sirala: true, hucre: (p) => p.firmaKodu ?? '—' },
-  { anahtar: 'baslangic', baslik: 'Başlangıç', sirala: true, mono: true, kirilmaz: true, hucre: (p) => tarihMetni(p.baslangic) },
+  // Uzun ad ve müşteri kesilir (tamamı ipucunda): Statü ve Durum'u ekrandan itmesin.
+  { anahtar: 'ad', baslik: 'Ad', sirala: true, kes: true, hucre: (p) => p.ad },
+  { anahtar: 'firma', baslik: 'Müşteri', sirala: true, kes: true, hucre: (p) => p.firmaAd ?? '—' },
   {
     // 3588: bitişi yaklaşan ya da geçen proje, bildirimle aynı rozeti taşır (ortak parça).
     anahtar: 'bitis', baslik: 'Bitiş', sirala: true, mono: true, kirilmaz: true, csv: (p) => p.bitis ?? '',
     hucre: (p) => (p.kademe == null ? tarihMetni(p.bitis) : <span className="tc-prj-bitis-hucre">{tarihMetni(p.bitis)}<KademeRozeti kademe={p.kademe} /></span>),
   },
   { anahtar: 'statu', baslik: 'Statü', hucre: (p) => <StatuCipi statu={p.statu} />, csv: (p) => p.statu?.ad ?? '' },
-  { anahtar: 'ilerleme', baslik: 'Görev ilerlemesi', hucre: (p) => <Ilerleme deger={p.ilerleme} />, csv: (p) => p.ilerleme },
   { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (p) => <Rozet ton={DURUM_TONU[p.durum]}>{DURUM_METNI[p.durum]}</Rozet> },
+  // Durum'dan sonra: 1280'de sığmayan sütunlar kaydırmaya düşer; Statü ve Durum kaydırmadan görünür.
+  kayitIziSutunu((p) => p.iz),
+  // 4613 a: kategori kodu (kod önekiyle aynı), adı ipucunda.
+  {
+    anahtar: 'kategori', baslik: 'Kategori', sirala: true, kirilmaz: true,
+    hucre: (p) => (p.kategori === undefined ? '—' : <span className="tc-prj-kategori" title={kategoriAdi(p.kategori)}>{p.kategori}</span>),
+    csv: (p) => (p.kategori === undefined ? '' : `${p.kategori} ${kategoriAdi(p.kategori)}`),
+  },
+  { anahtar: 'firmaKodu', baslik: 'Firma kodu', sirala: true, hucre: (p) => p.firmaKodu ?? '—' },
+  { anahtar: 'baslangic', baslik: 'Başlangıç', sirala: true, mono: true, kirilmaz: true, hucre: (p) => tarihMetni(p.baslangic) },
+  { anahtar: 'ilerleme', baslik: 'Görev ilerlemesi', hucre: (p) => <Ilerleme deger={p.ilerleme} />, csv: (p) => p.ilerleme },
   // 4612 a: proje iptal edilmez; teklifin sonucu (verildi, red, siparişe döndü, teklif iptal) burada okunur.
   {
     anahtar: 'sonuc', baslik: 'Sonuç', csv: (p) => (p.sonuc === null || p.sonuc === undefined ? '' : `${p.sonuc.metin} · ${p.sonuc.teklifNo}`),
