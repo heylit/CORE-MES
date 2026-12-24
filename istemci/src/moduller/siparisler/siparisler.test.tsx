@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ESKI_SURUM_NEDENI, type HataGovdesi } from '#paylasilan/hata.ts';
@@ -1148,6 +1148,26 @@ describe('Sipariş ayrıntısında projeler (176 a)', () => {
     const istek = yazmalar(istekler)[0]!;
     expect(istek.yol).toBe('/projeler/siparisten/5/ac');
     expect(istek.govde).toEqual({ kod: 'PRJ.91', ad: 'Deneme proje 2', baslangic: null, bitis: '2026-10-30', aciklama: null });
+  });
+
+  it('4974: "Projeyi aç"a çift basış tek istek gönderir; reddedilince yeniden basış aynı istek kimliğiyle gider', async () => {
+    const istekler = sunucuKur(PROJECI, (yontem, yol) => (yontem === 'POST' ? json(500, { kod: 'SUNUCU', mesaj: 'ORN hata' }) : projeler(yontem, yol)));
+    ac('/siparisler/6');
+    await sekmeAc('Proje ve emirler');
+    fireEvent.click(await screen.findByRole('button', { name: 'Siparişten proje aç' }));
+    const pencere = await screen.findByRole('dialog');
+    const form = pencere.querySelector('form')!;
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(await within(pencere).findByRole('alert')).toBeTruthy();
+    expect(yazmalar(istekler)).toHaveLength(1);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Projeyi aç' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(2));
+    const [ilk, ikinci] = yazmalar(istekler).map((i) => i.baslik[ISTEK_KIMLIGI_BASLIGI]);
+    expect(ilk).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ikinci).toBe(ilk);
   });
 
   it('taslak siparişte proje açma düğmesi yoktur', async () => {
