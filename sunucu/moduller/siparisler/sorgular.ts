@@ -1724,17 +1724,35 @@ export function revizyonBasligiYaz(db: Db, id: number, a: BaslikAlanlari, surum:
 // 3996 a: sipariş birimli kalemde girilen fiyat (birimFiyati) da yazılır; öteki kalemde null.
 export async function revizyonKalemleriYaz(
   db: Db, siparisId: number,
-  kalemler: readonly { id: number; birimFiyat: string | null; birimFiyati: string | null; termin: string | null; aciklama: string | null }[],
+  kalemler: readonly { id: number; miktar: string; birimMiktari: string | null; birimFiyat: string | null; birimFiyati: string | null; termin: string | null; aciklama: string | null }[],
 ): Promise<void> {
   if (kalemler.length === 0) return;
   await db.sorgu(
-    `UPDATE siparisler_siparis_satiri r SET birim_fiyat = k.birim_fiyat, birim_fiyati = k.birim_fiyati, termin = k.termin, aciklama = k.aciklama
-       FROM unnest($2::int[], $3::numeric[], $4::date[], $5::text[], $6::numeric[]) AS k (id, birim_fiyat, termin, aciklama, birim_fiyati)
+    `UPDATE siparisler_siparis_satiri r SET miktar = k.miktar, birim_miktari = k.birim_miktari, birim_fiyat = k.birim_fiyat, birim_fiyati = k.birim_fiyati, termin = k.termin, aciklama = k.aciklama
+       FROM unnest($2::int[], $3::numeric[], $4::date[], $5::text[], $6::numeric[], $7::numeric[], $8::numeric[]) AS k (id, birim_fiyat, termin, aciklama, birim_fiyati, miktar, birim_miktari)
       WHERE r.id = k.id AND r.siparis_id = $1
-        AND (r.birim_fiyat IS DISTINCT FROM k.birim_fiyat OR r.birim_fiyati IS DISTINCT FROM k.birim_fiyati
+        AND (r.miktar <> k.miktar OR r.birim_miktari IS DISTINCT FROM k.birim_miktari OR r.birim_fiyat IS DISTINCT FROM k.birim_fiyat OR r.birim_fiyati IS DISTINCT FROM k.birim_fiyati
              OR r.termin IS DISTINCT FROM k.termin OR r.aciklama IS DISTINCT FROM k.aciklama)`,
     [siparisId, kalemler.map((k) => k.id), kalemler.map((k) => k.birimFiyat), kalemler.map((k) => k.termin), kalemler.map((k) => k.aciklama),
-     kalemler.map((k) => k.birimFiyati)],
+     kalemler.map((k) => k.birimFiyati), kalemler.map((k) => k.miktar), kalemler.map((k) => k.birimMiktari)],
+  );
+}
+
+// 4895: partinin yalnız adedi değişir; kimlik, tür ve rota kalır (emir partiye kimlikle bağlıdır).
+export async function partiAdetleriYaz(db: Db, partiler: readonly { id: number; adet: string }[]): Promise<void> {
+  if (partiler.length === 0) return;
+  await db.sorgu(
+    `UPDATE siparisler_siparis_satiri_parti p SET adet = y.adet FROM unnest($1::int[], $2::numeric[]) AS y (id, adet) WHERE p.id = y.id AND p.adet <> y.adet`,
+    [partiler.map((p) => p.id), partiler.map((p) => p.adet)],
+  );
+}
+
+// 4895: teslim satırının yalnız adedi değişir; termin ve kimlik kalır (parti emri satıra kimlikle bağlıdır).
+export async function takvimAdetleriYaz(db: Db, takvim: readonly { id: number; adet: string }[]): Promise<void> {
+  if (takvim.length === 0) return;
+  await db.sorgu(
+    `UPDATE siparisler_teslim_takvimi t SET adet = y.adet FROM unnest($1::int[], $2::numeric[]) AS y (id, adet) WHERE t.id = y.id AND t.adet <> y.adet`,
+    [takvim.map((t) => t.id), takvim.map((t) => t.adet)],
   );
 }
 

@@ -3,12 +3,12 @@ import { firmaOzeti } from '../moduller/musteri-tedarikci/disari.ts';
 import { acilSiparisOnaylandi, teklifDene } from '../moduller/plan/disari.ts';
 import { bekleyenBelgeler, siparislerinLogoEksikleri } from '../moduller/logo/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
-import { satisSatiriAcikTalepleriKilitle, satisSatiriBagliKalemler } from '../moduller/satin-alma/disari.ts';
+import { satisSatiriAcikTalepleriKilitle, satisSatiriAcikTalepNolari, satisSatiriBagliKalemler } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import {
   musteriProjesiOkuyucuKaydet, satisProjesiAciciKaydet, satisProjesiAdYaziciKaydet, satisProjesiOkuyucuKaydet, silinenTeklifArsivleyiciKaydet, siparisProjeBaglayiciKaydet,
 } from '../moduller/siparisler/disari.ts';
-import { bagliSevkCozucusu, bagliTalepCozucusu, fazlaliSiparisCozucusu, bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu, teslimSevkiCozucusu, type TeslimSevki } from '../moduller/siparisler/disari.ts';
+import { acikSevkIsleri, ayirmaNotu, talepNotu, adetEtkisiCozucusu, type AdetEtkisiCozucusu, bagliSevkCozucusu, bagliTalepCozucusu, fazlaliSiparisCozucusu, bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu, teslimSevkiCozucusu, type TeslimSevki } from '../moduller/siparisler/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import { rfqToplantilari as toplantiRfqToplantilari } from '../moduller/toplantilar/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
@@ -32,7 +32,7 @@ const teslimSevkleri = sevkiyat.siparisDepoCikislari && uretimEmirleri.siparisSa
   });
 });
 // 3429-3 F2: stok ile siparişler birbirini ithal etmez; sipariş kalemleri stoka buradan verilir.
-const siparisStokAyirmasi = siparisAyrintisi && teslimSevkleri && stok.siparisAyirmalariniEsitle && (async (db: Db, olay: { siparisId: number; kullanici: { id: number } }) => {
+const siparisStokAyirmasi = siparisAyrintisi && teslimSevkleri && stok.siparisAyirmalariniEsitle && (async (db: Db, olay: { siparisId: number; kullanici: { id: number }; adediArtanlar?: readonly number[] | undefined }) => {
   const sp = await siparisAyrintisi(db, olay.siparisId);
   const cikan = new Map<number, number>();
   for (const s of await teslimSevkleri(db, sp.satirlar.map((k) => k.id))) cikan.set(s.satirId, (cikan.get(s.satirId) ?? 0) + Number(s.adet));
@@ -40,9 +40,36 @@ const siparisStokAyirmasi = siparisAyrintisi && teslimSevkleri && stok.siparisAy
     siparisId: sp.id, siparisNo: sp.no, onayli: sp.durum === 'onayli',
     kalemler: sp.satirlar.map((k) => ({
       id: k.id, malzemeNo: k.malzemeNo, ad: k.malzemeAdi ?? k.malzemeKodu ?? `Kart ${String(k.malzemeNo)}`, miktar: k.miktar, birim: k.birim, stoktan: k.karsilama === 'stok', cikan: cikan.get(k.id) ?? 0,
+      artti: olay.adediArtanlar?.includes(k.id) === true,
     })),
   });
 });
+// 4895: sipariş adedi. Kilit sırası sipariş, kalemlerin emirleri, siparişin bütün satış satırları; depo çıkışı da emir, satış satırı sırasındadır.
+const siparisAdedi = uretimEmirleri.siparisAdediHesapla && stok.siparisSatirininAyirmasi && satisSatiriAcikTalepNolari && uretimEmirleri.siparisEmirleriniKilitle && sevkiyat.siparisinSevkleriniKilitle && sevkiyat.satirlarinSayilanSevkleri && (((db, kullanici, siparisId) => ({
+  kilitle: async (satirIdleri) => {
+    await uretimEmirleri.siparisEmirleriniKilitle(db, satirIdleri);
+    await sevkiyat.siparisinSevkleriniKilitle(db, siparisId);
+  },
+  hesapla: (g) => uretimEmirleri.siparisAdediHesapla(db, kullanici, { ...g, siparisId }),
+  sevkler: async (satirIdleri) => {
+    const sayilan = await sevkiyat.satirlarinSayilanSevkleri(db, satirIdleri);
+    const emirSatiri = new Map((await uretimEmirleri.siparisSatirlarininEmirTakvimleri(db, satirIdleri)).map((e) => [e.emirId, e.satirId]));
+    const acik = (await sevkiyat.siparisinSevkleri(db, siparisId)).filter((s) => s.durum !== 'yolda' && s.durum !== 'tamamlandi');
+    return new Map(satirIdleri.map((id) => [id, {
+      sayilan: (sayilan.get(id) ?? []).reduce((t, s) => t + s.adet, 0),
+      acikIsler: acikSevkIsleri(acik.filter((s) => (s.uretimEmriId === null ? s.satisSiparisSatiriId : emirSatiri.get(s.uretimEmriId)) === id)),
+    }]));
+  },
+  karsilamaNotlari: async (kalemler) => {
+    const notlar = new Map<number, string>();
+    for (const k of kalemler) {
+      const not = k.karsilama === 'stok' ? ayirmaNotu(k.yeni, k.eski, k.cikan, await stok.siparisSatirininAyirmasi(db, k.satirId), k.birim)
+        : k.karsilama === 'satin-al' && k.yeni !== k.eski ? talepNotu(await satisSatiriAcikTalepNolari(db, [k.satirId]), k.yeni < k.eski) : null;
+      if (not !== null) notlar.set(k.satirId, not);
+    }
+    return notlar;
+  },
+})) satisfies AdetEtkisiCozucusu);
 async function siparisZinciri(db: Db, id: number): Promise<Zincir | null> {
   const sp = await siparisOku(db, id);
   const f = sp === null ? null : await firmaOzeti(db, sp.firmaId);
@@ -98,6 +125,7 @@ export function siparislerBaglari(): Bag[] {
     bag('emre bağlı teslim takvimi satırları -> sipariş düzenleme', takvimEmirCozucusu, uretimEmirleri.emreBagliTakvimSatirlari),
     bag('talebe bağlı kalemler -> sipariş iptali', bagliTalepCozucusu, satisSatiriAcikTalepleriKilitle),
     bag('siparişin sevkleri -> sipariş iptali', bagliSevkCozucusu, sevkiyat.siparisinSevkleriniKilitle),
+    bag('sipariş adedi -> emirler ve sevkler', adetEtkisiCozucusu, siparisAdedi),
     bag('sipariş akışı eksikleri -> sipariş kapatma', kapanisEksigiCozucusu, akis.siparisKapanisEksikleri),
     bag('teslim performansı -> depo çıkışları (sevkiyat, emir takvim bağı)', teslimSevkiCozucusu, teslimSevkleri),
     bag('sipariş listesinin fazla süzgeci -> sevkiyat', fazlaliSiparisCozucusu, sevkiyat.fazlaliSiparisler),

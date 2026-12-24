@@ -356,7 +356,7 @@ export function SiparisAyrinti() {
           <strong>Taslak sipariş</strong>{' '}
           {emreBagliVar
             ? 'Üretim emri, satın alma talebi ya da sevk işi açılmış kalemlerde yalnız termin değişir; yeniden onaylanana kadar bu siparişten proje ya da emir açılmaz.'
-            : 'Onaylanana kadar düzenlenebilir; onaylanınca satırlar değişmez.'}
+            : 'Onaylanana kadar düzenlenebilir; onaydan sonra değişiklik yeni sürümle yapılır.'}
           {!onaylayabilir && <> {ONAYLAYAN_BILGISI}</>}
         </p>
       )}

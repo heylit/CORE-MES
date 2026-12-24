@@ -271,6 +271,8 @@ export const uclar = [
     yontem: 'POST',
     yol: '/siparisler/:id/yeni-surum',
     yetki: 'siparisler.onayla',
+    // 4895: adet değişikliği emir, satış satırı ve malzeme kilitlerini birlikte alır.
+    kilitlenmedeYinele: true,
     parametre: idParametresi,
     govde: siparisRevizyonGovdesi,
     cevap: siparisAyrintiSemasi,

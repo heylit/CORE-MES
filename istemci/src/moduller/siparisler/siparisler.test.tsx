@@ -1102,7 +1102,7 @@ describe('Onaylı siparişin yeni sürümü (SIP-40, 3427-4 a)', () => {
     ],
   } satisfies SiparisRevizyonlariCevabi;
 
-  it('onaylı siparişte Düzenle yeni sürüm formunu açar: müşteri, tarih, para birimi, kalem ve miktar kilitli; neden zorunlu; gövde gerekçe ve sürümle gider', async () => {
+  it('onaylı siparişte Düzenle yeni sürüm formunu açar: müşteri, tarih, para birimi ve kalem kilitli, miktar açık; neden zorunlu; gövde gerekçe ve sürümle gider', async () => {
     const istekler = sunucuKur(YONETICI, (yontem, yol) => {
       if (yontem === 'GET' && yol === '/siparisler/5') return json(200, AYRINTI_ONAYLI);
       if (yontem === 'GET' && yol.startsWith('/logo/belge-durumlari?')) return json(200, { durumlar: [{ id: 5, durum: 'logoda', kayitNo: 'ORN-1', neden: null, elle: false }] } satisfies LogoRozetCevabi);
@@ -1115,7 +1115,7 @@ describe('Onaylı siparişin yeni sürümü (SIP-40, 3427-4 a)', () => {
     expect((screen.getByLabelText('Müşteri') as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText(/^Sipariş tarihi/) as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText(/^Para birimi/) as HTMLSelectElement).disabled).toBe(true);
-    expect((screen.getByLabelText(/^Kalem 1 miktar/) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText(/^Kalem 1 miktar/) as HTMLInputElement).disabled).toBe(false);
     expect(screen.queryByRole('button', { name: 'Kalem ekle' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: /^Kalem 1 malzeme kartı/ })).toBeNull();
     const fiyat = screen.getByLabelText(/^Kalem 1 birim fiyat/) as HTMLInputElement;
