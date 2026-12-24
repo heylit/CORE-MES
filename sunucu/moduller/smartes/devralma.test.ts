@@ -268,6 +268,26 @@ describe('4850 SmartES emrini CORE\'a devralma (gerçek PostgreSQL, sahte SmartE
     assert.equal(await core(e), 60);
   });
 
+  test('4894 ile: devralınan işi terminal ya da kişi sayıyorsa iş "Aktarım açılırken süren işler"de görünmez; görünse aynı adet elle ikinci kez girilirdi', async () => {
+    const surende = async (id: number) => (await o().vt.tx((db) => surenIsler(db, new Date(simdi)))).satirlar.some((x) => x.smartesId === id); // saat-serbest: sahte saat
+    const surenKur = async () => {
+      const e = await kur();
+      const a = ac(e);
+      await say(e, a, 10);
+      await devret(e, 'durdur');
+      await gecis(e, 'al');
+      await say(e, a, 15);
+      assert.equal(await surende(a.id), true, 'kimse saymıyorken görünür');
+      return { e, a };
+    };
+    const t = await surenKur();
+    assert.deepEqual([await terminalDevam(t.e), await terminalSay(t.e, 5), await surende(t.a.id)], [null, null, false]);
+    const k = await surenKur();
+    await o().sahip.sorgu(`INSERT INTO uretim_emirleri_calisma_devri_sahibi (devir_id, kaynak, kisi_id, zaman)
+      SELECT d.id, 'elle', $2, now() FROM uretim_emirleri_calisma_devri d JOIN uretim_kaydi u ON u.id = d.baslat_kaydi_id WHERE u.is_emri_id = $1 ORDER BY d.id DESC LIMIT 1`, [k.e.adimlar[0]!.id, yoneticiId]);
+    assert.equal(await surende(k.a.id), false, 'elle sayılan iş görünmez');
+  });
+
   test('4915 ile: Durdur\'da SmartES\'in yeni satırı bitmiş adımı açmaz; Al\'da yalnız SmartES\'in bitirdiğini açar, kişinin bitirdiğini açmaz', async () => {
     const e = await kur(2);
     const durum = async () => (await o().sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emirleri_is_emri WHERE id = $1', [e.adimlar[0]!.id]))!.durum;
