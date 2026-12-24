@@ -35,6 +35,7 @@ export function cikarmaDurumu(
 
 const ADLAR = {
   Rapor: { cikar: 'Raporu çıkar', cikti: 'Rapor çıktı', cikmis: 'Çıkmış raporlar', hata: 'Rapor çıkarılamadı; yeniden deneyin.' },
+  Belge: { cikar: 'Belgeyi çıkar', cikti: 'Belge çıktı', cikmis: 'Çıkmış belgeler', hata: 'Belge çıkarılamadı; yeniden deneyin.' },
 } as const;
 
 // 4877 D4a: kayıttan çıkan belgelerin ortak penceresi. Bekleyenler, çıkarma nedeni, numaralı ve değişmez çıkış burada; içerik belgenindir.
@@ -43,7 +44,7 @@ export function BelgePenceresi<T extends BelgeVerisi>({ tur, uretimEmriId, basli
   sorguEki?: string;
   // Belgenin ekrandaki adı: düğme, sonuç ve çıkmışlar listesi bununla yazılır.
   ad?: keyof typeof ADLAR;
-  tur: 'olcum-raporu' | 'fai'; uretimEmriId: number; baslik: string; cikarabilir: boolean; kapat: () => void;
+  tur: 'olcum-raporu' | 'fai' | 'uygunluk'; uretimEmriId: number; baslik: string; cikarabilir: boolean; kapat: () => void;
   // bos: gösterilecek içerik yok; engel: içerik görünür ama belge çıkmaz.
   hazir: (v: T) => { bos: string | null; engel: string | null }; ozet: (v: T) => readonly (readonly [string, ReactNode])[]; icerik: (v: T) => ReactNode; uyari?: (v: T) => ReactNode;
   // Belgenin kendi seçimleri; engeli varken düğme kapalıdır, kirliyken kapatma sorulur.

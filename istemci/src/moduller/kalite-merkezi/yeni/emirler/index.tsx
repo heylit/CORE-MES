@@ -11,8 +11,10 @@ import type { KmYetkisi } from '../yetki.ts';
 import { emirAranan, emirBaglari, emirSirasi, izlenebilirlik, retSayisi, type IzSatiri } from './hesap.ts';
 import { FaiRaporuPenceresi } from './FaiRaporu.tsx';
 import { OlcumRaporuPenceresi } from './OlcumRaporu.tsx';
+import { UygunlukBelgesiPenceresi } from './UygunlukBelgesi.tsx';
 import './emirler.css';
 
+const RAPORLAR = { olcum: OlcumRaporuPenceresi, fai: FaiRaporuPenceresi, uygunluk: UygunlukBelgesiPenceresi };
 const durumTonu = (d?: string) => (d === 'Kapalı' ? 'tamam' : 'bilgi');
 const sonucTonu = (s?: string) => (s === 'Kabul' || s === 'Kapalı' ? 'tamam' : s === 'Ret' || s === 'Açık' ? 'hata' : 'uyari');
 const IZ_GORUNUMU: Record<IzSatiri['kol'], KmGorunum> = { lot: 'lot-kabul', insp: 'muayeneler', ncr: 'uygunsuzluklar' };
@@ -23,7 +25,8 @@ export const IsEmirleriSayaci: KmSayaci = null;
 function EmirSayfasi({ veri, yetki, emir, geri, git }: {
   veri: KmVerisi; yetki: KmYetkisi; emir: Emir; geri: () => void; git: EkranOzellikleri['git'];
 }) {
-  const [acikRapor, acikRaporYaz] = useState<'olcum' | 'fai' | null>(null);
+  const [acikRapor, acikRaporYaz] = useState<keyof typeof RAPORLAR | null>(null);
+  const Rapor = acikRapor === null ? null : RAPORLAR[acikRapor];
   const uretimEmriId = Number(/^ue-(\d+)$/.exec(emir._id)?.[1] ?? 0);
   const b = emirBaglari(veri, emir.no);
   const sup = emir.tedarikci ? veri.sup.find((s) => s._id === emir.tedarikci) : undefined;
@@ -59,6 +62,7 @@ function EmirSayfasi({ veri, yetki, emir, geri, git }: {
           <>
             <Dugme simge="file" onClick={() => { acikRaporYaz('olcum'); }}>Ölçüm raporu</Dugme>
             <Dugme simge="file" onClick={() => { acikRaporYaz('fai'); }}>İlk parça raporu</Dugme>
+            <Dugme simge="file" onClick={() => { acikRaporYaz('uygunluk'); }}>Uygunluk belgesi</Dugme>
           </>
         )}
         {/* 4060: form bu emirle açılır; parça ve ilgili alanlar emirden dolar. */}
@@ -69,10 +73,7 @@ function EmirSayfasi({ veri, yetki, emir, geri, git }: {
           </>
         )}
       </p>
-      {acikRapor !== null && (() => {
-        const Rapor = acikRapor === 'fai' ? FaiRaporuPenceresi : OlcumRaporuPenceresi;
-        return <Rapor uretimEmriId={uretimEmriId} emirNo={emir.no ?? ''} cikarabilir={yetki.yaz || yetki.onayla} kapat={() => { acikRaporYaz(null); }} />;
-      })()}
+      {Rapor && <Rapor uretimEmriId={uretimEmriId} emirNo={emir.no ?? ''} cikarabilir={yetki.yaz || yetki.onayla} kapat={() => { acikRaporYaz(null); }} />}
       <h3 className="tc-km2-bolum">İzlenebilirlik</h3>
       <Tablo
         etiket="İzlenebilirlik" satirlar={satirlar} sutunlar={sutunlar} satirAnahtari={(r) => `${r.kol}:${r.kimlik}`}

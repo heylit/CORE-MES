@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { KmFaiIcerigi, KmFaiSecimi, KmOlcumRaporu } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
+import type { KmFaiIcerigi, KmFaiSecimi, KmOlcumRaporu, KmUygunlukIcerigi } from '#paylasilan/sozlesme/kalite-merkezi-belge-kaydi.ts';
 import { ILK_PARCA_NEDENI } from '../olcum-isleri/kurallar.ts';
 import { DUSEN_ISARETI, SAYILAN } from '../olcum-cevabi/sorgular.ts';
 
@@ -77,15 +77,25 @@ export function faiBelgeleri(db: Db, g: { emirKimlikleri: readonly string[]; emi
       ORDER BY 1, 3, kimlik`, [g.emirKimlikleri, g.emirNolari, g.parcaNo, turler]);
 }
 
+// Sapmayla kabul edilmiş numuneler, op başına sayısıyla.
+export function sapmaliNumuneler(db: Db, emirIdler: readonly number[]): Promise<{ opNo: number; adet: number }[]> {
+  return db.sorgu(
+    `SELECT n.op_no AS "opNo", count(*)::int AS adet FROM kalite_merkezi_numune n JOIN kalite_merkezi_numune_karari k ON k.numune_id = n.id
+      WHERE n.uretim_emri_id = ANY($1::int[]) AND k.karar = 'sapma' GROUP BY n.op_no ORDER BY n.op_no`, [emirIdler]);
+}
+export function ncrGovdeleri(db: Db, kimlikler: readonly string[]): Promise<{ kimlik: string; govde: Record<string, unknown> }[]> {
+  return db.sorgu("SELECT kimlik, govde FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = ANY($1::text[]) AND govde IS NOT NULL ORDER BY kimlik", [kimlikler]);
+}
+
 export async function belgeNoVarMi(db: Db, no: string): Promise<boolean> {
   return (await db.tek('SELECT 1 FROM kalite_merkezi_cikan_belge WHERE no = $1', [no])) !== null;
 }
 
-export type BelgeTuru = 'olcum-raporu' | 'fai';
+export type BelgeTuru = 'olcum-raporu' | 'fai' | 'uygunluk';
 export interface CikanBelgeSatiri { id: number; no: string; kisiId: number; zaman: string; neden: string | null; bekleyen: string[] }
 const BELGE = `id, no, kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman, neden, bekleyen`;
 export async function belgeEkle(
-  db: Db, g: { tur: BelgeTuru; no: string; uretimEmriId: number; icerik: KmOlcumRaporu | (KmFaiIcerigi & KmFaiSecimi); pdfOzeti: string; bekleyen: readonly string[]; neden: string | null; kisiId: number },
+  db: Db, g: { tur: BelgeTuru; no: string; uretimEmriId: number; icerik: KmOlcumRaporu | (KmFaiIcerigi & KmFaiSecimi) | (KmUygunlukIcerigi & { kalemId: number }); pdfOzeti: string; bekleyen: readonly string[]; neden: string | null; kisiId: number },
 ): Promise<CikanBelgeSatiri> {
   return (await db.tek<CikanBelgeSatiri>(
     `INSERT INTO kalite_merkezi_cikan_belge (tur, no, uretim_emri_id, icerik, pdf_ozeti, bekleyen, neden, kisi_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${BELGE}`,

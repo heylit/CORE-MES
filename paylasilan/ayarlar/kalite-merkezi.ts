@@ -136,8 +136,32 @@ export const KALITE_MERKEZI_AYARLARI = {
     modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 200, bosOlabilir: true, baslik: 'FAI: alt uyarı',
     aciklama: 'FAI formlarının altındaki uyarı satırı.',
   },
+  'kalite-merkezi.uygunluk-no': {
+    modul: 'kalite-merkezi', tur: 'numara', varsayilan: 'UB-{YYYY}-{SAYAC:4}', alanlar: [], baslik: 'Uygunluk belgesi numarası',
+    aciklama: 'Kayıttan çıkarılan uygunluk belgesinin numarası; çıkmış belgeler değişmez. Sayaç ay ya da yıl kalıpta varsa o dönemde sıfırlanır.',
+  },
+  'kalite-merkezi.uygunluk-dok-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 40, bosOlabilir: true, baslik: 'Uygunluk belgesi: doküman no',
+    aciklama: 'Uygunluk belgesinin bandındaki doküman numarası.',
+  },
+  'kalite-merkezi.uygunluk-rev-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 10, bosOlabilir: true, baslik: 'Uygunluk belgesi: revizyon no',
+    aciklama: 'Uygunluk belgesinin bandındaki revizyon numarası.',
+  },
+  'kalite-merkezi.uygunluk-rev-tarihi': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 20, bosOlabilir: true, baslik: 'Uygunluk belgesi: revizyon tarihi',
+    aciklama: 'Uygunluk belgesinin bandındaki revizyon tarihi (yazıldığı gibi basılır).',
+  },
+  'kalite-merkezi.uygunluk-gizlilik': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 60, bosOlabilir: true, baslik: 'Uygunluk belgesi: gizlilik',
+    aciklama: 'Uygunluk belgesinin altındaki gizlilik sınıfı.',
+  },
+  'kalite-merkezi.uygunluk-uyari': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 200, bosOlabilir: true, baslik: 'Uygunluk belgesi: alt uyarı',
+    aciklama: 'Uygunluk belgesinin altındaki uyarı satırı.',
+  },
   'kalite-merkezi.belge-bekleyen-karar': {
     modul: 'kalite-merkezi', tur: 'secim', varsayilan: 'sor', secenekler: GECIS_KIPLERI, baslik: 'Karar bekleyen varken kalite belgesi',
-    aciklama: 'Emrin karar bekleyen parçası, numunesi ya da açık uygunsuzluğu varken ölçüm raporu ya da FAI çıkarma. Durdurur: belge çıkmaz. Gerekçeyle geç: çıkaran neden yazar. Uyarır: belge çıkar, bekleyenler kayda yazılır.',
+    aciklama: 'Emrin karar bekleyen parçası, numunesi ya da açık uygunsuzluğu varken ölçüm raporu, FAI ya da uygunluk belgesi çıkarma. Durdurur: belge çıkmaz. Gerekçeyle geç: çıkaran neden yazar. Uyarır: belge çıkar, bekleyenler kayda yazılır.',
   },
 } as const satisfies Record<string, AyarTanimi>;

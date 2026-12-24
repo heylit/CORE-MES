@@ -82,6 +82,27 @@ export const kmFaiCevabi = z.object({
 export const kmFaiSorgusu = z.object({ faiNedeni: z.enum(KM_FAI_NEDENLERI).optional() });
 export const kmFaiCikarGovdesi = kmBelgeCikarGovdesi.extend({ faiNedeni: z.enum(KM_FAI_NEDENLERI), kapsam: z.enum(KM_FAI_KAPSAMLARI) });
 
+// Uygunluk belgesi emrin bir sevkine çıkar; adet, irsaliye ve müşteri sevkin kaydındandır.
+const uygunlukSevki = z.object({
+  kalemId: z.number().int().positive(), tarih: z.string(), adet: z.string().nullable(), musteri: z.string().nullable(), siparisNo: z.string().nullable(), irsaliyeNo: z.string().nullable(),
+});
+export const kmUygunlukIcerigi = z.object({
+  emirNo: z.string(), parcaNo: z.string(), parcaAd: z.string(), revizyon: z.string().nullable(), kurum: z.string(), lotlar: z.array(z.string()),
+  sevkler: z.array(uygunlukSevki),
+  // Sapmayla kabul edilmiş numuneler ve olduğu gibi ya da tamirle bırakılmış uygunsuzluklar.
+  sapmalar: z.array(z.string()),
+  // Emrin çıkmış son ölçüm raporu ve FAI'si.
+  raporlar: z.array(z.string()),
+  eksikler: z.array(z.string()),
+});
+export const kmUygunlukCevabi = z.object({
+  icerik: kmUygunlukIcerigi, bekleyen: z.array(z.string()), kip: z.enum(KM_BELGE_KIPLERI), damga: z.string(), belgeler: z.array(kmCikanBelge),
+});
+export const kmUygunlukCikarGovdesi = kmBelgeCikarGovdesi.extend({ kalemId: z.number().int().positive(), beyan: z.literal(true) });
+
+export type KmUygunlukSevki = z.output<typeof uygunlukSevki>;
+export type KmUygunlukIcerigi = z.output<typeof kmUygunlukIcerigi>;
+export type KmUygunlukCevabi = z.output<typeof kmUygunlukCevabi>;
 export type KmFaiIcerigi = z.output<typeof kmFaiIcerigi>;
 export type KmFaiCevabi = z.output<typeof kmFaiCevabi>;
 export type KmFaiCikarGovdesi = z.input<typeof kmFaiCikarGovdesi>;
