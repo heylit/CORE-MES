@@ -47,7 +47,7 @@ describe('Konumdaki malzemeler (2224)', () => {
   it('konum ayrıntısında "Bu konumda" konuma gelişten, "Depoya ilk giriş" ayrı sütunda', async () => {
     const ayrinti: KonumAyrintiCevabi = {
       konum: { id: 5, kod: 'D-Z1', tur: 'depo_zemini', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 1 },
-      raf: null, bakiyeler: [BAKIYE], haritaYeri: null, zemin: null, pasif: null,
+      raf: null, bakiyeler: [BAKIYE], haritaYeri: null, zemin: null, pasif: null, sonHareketId: 90,
     };
     sunucuKur(OKUYUCU, { 'GET /stok/konumlar/5': () => json(200, ayrinti) });
     ac('/stok/konumlar/5');

@@ -44,7 +44,7 @@ import { zeminDurumu, say, anaDepo } from './depo.ts';
 import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, tersCevir } from './hareket.ts';
 import { emirleriyle, katildigiEmir, kollarinLotlari, lotuEmriyle } from './kol-emri.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
-import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
+import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, gozBakiyeleri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import { refakatPartileriCevir, refakatPartisiAc, refakatPartisiOku } from './refakat.ts';
 import { emirsizSatirlariBol, konumdakiSerbest, sartliPayiniDenetle, ucHane } from './rezerv-emri.ts';
@@ -396,9 +396,9 @@ async function refakatCoz(db: Db, id: number): Promise<KodCozCevabi | null> {
 async function konumCoz(db: Db, kod: string): Promise<KodCozCevabi | null> {
   const k = await sorgular.konumKoduyla(db, kod);
   if (!k) return null;
-  const b = await sorgular.konumBakiyeleri(db, k.id);
+  const { sonHareketId, bakiyeler: b } = await gozBakiyeleri(db, k.id);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
-  return { tur: 'konum', konum: k, bakiyeler: b.map((x) => bakiyeSatiri(x, new Map(), nolar)) };
+  return { tur: 'konum', konum: k, sonHareketId, bakiyeler: b.map((x) => bakiyeSatiri(x, new Map(), nolar)) };
 }
 async function malzemeCoz(db: Db, no: number): Promise<KodCozCevabi | null> {
   const o = await malzemeOzeti(db, no);

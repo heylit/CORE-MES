@@ -353,10 +353,11 @@ export function sayimBekliyorMu(sonSayim: string | null, simdi: string, sureGun:
 
 // ---- Sayım farkı (DEP-16) ----------------------------------------------------------------------------------------------
 export type SayimFarki = { tur: 'yok' } | { tur: 'sayim_fazla' | 'sayim_eksik'; miktar: string };
-// STK-3 a: kısmi sayım serbesttir, ama göz yalnız içindeki her dolu bakiye satırı (malzeme ve parti) sayılınca "sayıldı" olur;
+// STK-3 a: kısmi sayım serbesttir, ama göz yalnız içindeki her dolu bakiye satırı (malzeme, parti, statü, kalite) sayılınca "sayıldı" olur;
 // sayılmayan satır kalırsa göz sayım vadesinde kalır.
-export function gozTamSayildiMi(bakiyeler: readonly { malzemeId: number; partiId: number | null; miktar: string }[], sayilanlar: readonly { malzemeId: number; partiId: number | null }[]): boolean {
-  const anahtar = (x: { malzemeId: number; partiId: number | null }) => `${x.malzemeId}:${x.partiId ?? ''}`;
+type SayilanSatir = { malzemeId: number; partiId: number | null; statuId?: number | null; kaliteDurumu?: KaliteDurumu };
+export function gozTamSayildiMi(bakiyeler: readonly (SayilanSatir & { miktar: string })[], sayilanlar: readonly SayilanSatir[]): boolean {
+  const anahtar = (x: SayilanSatir) => `${x.malzemeId}:${x.partiId ?? ''}:${x.statuId ?? ''}:${x.kaliteDurumu ?? 'serbest'}`;
   const sayilan = new Set(sayilanlar.map(anahtar));
   return bakiyeler.every((b) => binde(b.miktar) === 0n || sayilan.has(anahtar(b)));
 }
@@ -365,13 +366,8 @@ export function sayimFarki(sistem: string, sayilan: string): SayimFarki {
   if (fark === 0n) return { tur: 'yok' };
   return fark > 0n ? { tur: 'sayim_fazla', miktar: bindenMetin(fark) } : { tur: 'sayim_eksik', miktar: bindenMetin(-fark) };
 }
-// 5003: sayım yalnız serbest stoğu sayar. Gözde işlem görmüş ya da kalitesi serbest olmayan parça varken çıkan fazla o parçanın kendisi olabilir;
-// yazılırsa aynı parça stokta iki kez durur. Eksik ve eksi satırı kapatan 0 yazılabilir: orada ikinci kez yazılacak parça yoktur.
-export const sayimFazlasiEngeli = (ad: string): string =>
-  `${ad}: gözde işlem görmüş ya da kalite kararı bekleyen parçası var ya da az önce çıktı; bu ekran yalnız serbest parçayı sayar, fazlası yazılmaz. O parçaları katmadan yeniden sayın. Serbest parça gerçekten fazlaysa bu satırı boş bırakın ya da öteki parçayı başka göze taşıyıp 10 dakika sonra sayın.`;
+// 5003: statüyü ve kaliteyi bilmeyen eski sayımın fazlası, gözdeki başka durumdaki parça olabilir.
 export const SAYIM_FAZLASI_ONAY_ENGELI = 'Sayılan fazla, gözdeki işlem görmüş ya da kalite kararı bekleyen parça olabilir; onaylanırsa aynı parça stoğa ikinci kez yazılır. Farkı reddedip gözü yeniden saydırın.';
-export const ayniSatirIkiKezMi = (satirlar: readonly { malzemeId: number; partiId: number | null }[]): boolean =>
-  new Set(satirlar.map((s) => `${String(s.malzemeId)}:${String(s.partiId ?? '')}`)).size !== satirlar.length;
 // 1279 a: farkın sistem miktarına oranı deponun eşiğini (yüzde, iki ondalık) aşarsa fark onaya gider. Sistemde artı stok yoksa oran
 // tanımsızdır: her fark onaya gider. Eşik 0 her farkı onaya gönderir; eşiğe eşit fark onaysız yazılır. `herFark` (4815) eşiğe baktırmaz.
 export function sayimOnayaGiderMi(sistem: string, sayilan: string, esikYuzde: string, herFark = false): boolean {

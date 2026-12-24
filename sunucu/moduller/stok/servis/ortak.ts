@@ -2,6 +2,7 @@ import { type Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { KisitEslemesi } from '#cekirdek/kisit.ts';
+import { yiginAnahtari } from '#paylasilan/sayim-yigini.ts';
 import type { NumaraAnahtari } from '#paylasilan/ayarlar.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { BakiyeSatiri, KaliteDurumu, Hareket } from '#paylasilan/sozlesme/stok.ts';
@@ -89,13 +90,21 @@ export const emirNoDe = (nolar: EmirNolari, id: number | null | undefined): stri
 // Tek sorguyla (N+1 yok); kimlik listesi boşsa sorgu atılmaz.
 export const emirNoHaritasi = (db: Db, idler: readonly (number | null | undefined)[]): Promise<EmirNolari> =>
   emirNolari(db, idler.filter((x): x is number => x !== null && x !== undefined));
-export function bakiyeSatiri(b: BakiyeHam, ad: Map<number, string>, nolar: EmirNolari): BakiyeSatiri {
+// Sayılacak göz: satırlar, satırdan yola çıkan miktarla. Son hareket satırlardan önce okunur: arada yazılan hareket sayımda "sonradan"
+// sayılır, tersi kaçardı.
+export async function gozBakiyeleri(db: Db, konumId: number): Promise<{ sonHareketId: number; bakiyeler: (BakiyeHam & { yolda?: string })[] }> {
+  const sonHareketId = await sorgular.sonHareketKimligi(db);
+  const b = await sorgular.konumBakiyeleri(db, konumId);
+  const yoldakiler = new Map((await sorgular.konumdakiYoldaAyrilanlar(db, konumId)).map((y) => [yiginAnahtari(y), y.miktar]));
+  return { sonHareketId, bakiyeler: b.map((x) => { const yolda = yoldakiler.get(yiginAnahtari(x)); return yolda === undefined ? x : { ...x, yolda }; }) };
+}
+export function bakiyeSatiri(b: BakiyeHam & { yolda?: string }, ad: Map<number, string>, nolar: EmirNolari): BakiyeSatiri {
   return {
     id: b.id, malzemeId: b.malzemeId, malzemeAd: ad.get(b.malzemeId) ?? null, konumId: b.konumId, konumKod: b.konumKod, partiId: b.partiId,
     partiEtiketi: b.partiId === null ? null : partiEtiketi({ lotNo: b.lotNo, tedarikciPartiNo: b.tedarikciPartiNo, dokumNo: b.dokumNo, uretimEmriId: b.uretimEmriId }, emirNoDe(nolar, b.uretimEmriId)),
     miktar: b.miktar, ilkGiris: b.ilkGiris,
     ambalaj: b.ambalajTur === null ? null : { tur: b.ambalajTur, olcu: b.ambalajOlcu ?? '', adet: b.ambalajAdet }, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu,
-    sonKullanma: b.sonKullanma, konumaGelis: b.konumaGelis,
+    sonKullanma: b.sonKullanma, konumaGelis: b.konumaGelis, ...(b.yolda === undefined ? {} : { yolda: b.yolda }),
   };
 }
 export async function hareketleriCevir(db: Db, satirlar: HareketHam[]): Promise<Hareket[]> {
