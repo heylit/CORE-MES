@@ -132,7 +132,7 @@ export function YayinSeridi(x: YayinSeridiOzellikleri) {
   const canliPlan = planlar[canliAnahtari];
   const plan = s === null ? null : planlar[planAnahtari(s)];
   const onceki = gi < 0 ? canliPlan : oncekiSurum === null ? null : planlar[planAnahtari(oncekiSurum)];
-  const satirlar = useMemo(() => (s === null ? farkSatirlari(fark.cevap, canliPlan ?? null) : plan && onceki !== undefined ? planSatirlari(plan, onceki) : []), [s, fark.cevap, canliPlan, plan, onceki]);
+  const satirlar = useMemo(() => (s === null ? farkSatirlari(fark.cevap, canliPlan ?? null) : plan && onceki !== undefined ? planSatirlari(plan, onceki, gi < 0 ? Date.now() : 0) : []), [s, fark.cevap, canliPlan, plan, onceki, gi]);
 
   // Geçmiş sürümün işleri bugünkü tahtada yanmaz: yerleri artık başka olabilir.
   const emirler = [...new Set(satirlar.map((q) => q.emirNo))].join('\n');
@@ -246,7 +246,7 @@ function Kayitlar({ c, o, l, sen, kars, karsYaz, planlar, canliPlan, anahtar }: 
 }) {
   const secilebilir = [...paAdaylar([...l]), ...paGecmisler([...l]).slice(1, 9)];
   const kimlikle: Record<string, PlanCevabi | null> = { canli: canliPlan, ...Object.fromEntries(l.map((s) => [String(s.id), planlar[anahtar(s)] ?? null])) };
-  const farkAl = (id: number): PlanFarki | null => { const a = kimlikle[String(id)]; return a ? planFarki(a, canliPlan) : null; };
+  const farkAl = (id: number): PlanFarki | null => { const a = kimlikle[String(id)]; return a ? planFarki(a, canliPlan, Date.now()) : null; };
   return (
     <details className="ypn-ayrinti">
       <summary>Planları karşılaştır, canlıdan sonra yapılanlar</summary>

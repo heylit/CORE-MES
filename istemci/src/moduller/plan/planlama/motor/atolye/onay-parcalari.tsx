@@ -107,7 +107,7 @@ export function PlanAyrintisi({ s, canli: r, pa, pc, f, o, motorDegisti }: {
   return (
     <>
       <ul className="tc-pym-pa-kiyas">
-        <li><small>Yeri değişen iş</small><b className="mono">{r && f ? sayi(f.tasinan + f.yeni) : '—'}</b><span className="tc-pym-pa-kucuk">{!r ? 'canlı yok' : f ? `${f.tezgah} tezgâh, ${f.saat} saat, ${f.yeni} yeni` : `${s.degisiklikler.length} değişiklik`}</span></li>
+        <li><small>Yeri değişen iş</small><b className="mono">{r && f ? sayi(f.tasinan + f.yeni) : '—'}</b><span className="tc-pym-pa-kucuk">{!r ? 'canlı yok' : f ? `${f.tezgah} tezgâh, ${f.sira} sıra, ${f.saat} yalnız saat, ${f.yeni} yeni` : `${s.degisiklikler.length} değişiklik`}</span></li>
         <li><small>Geciken sipariş</small><b className="mono">{r ? `${r.geciken} → ` : ''}{g ? g.geciken : '—'}</b></li>
         <li><small>{ga && !ga.agirlikli ? 'Gecikme' : 'Ağırlıklı gecikme'}</small><b className="mono">{gc && ga ? `${sayi(gc.saat, 1)} → ` : ''}{ga ? `${sayi(ga.saat, 1)} sa` : '—'}</b>{gc && ga && <Fark a={ga.saat} b={gc.saat} />}</li>
         <li><small>Plan TL</small><b className="mono">{g?.maliyetTl != null ? sayi(g.maliyetTl) : '—'}</b><TlUyarisi g={g} />{r && g && tlKarsilastirilir(g, r) && <Fark a={g.maliyetTl!} b={r.maliyetTl!} k={0} />}</li>
