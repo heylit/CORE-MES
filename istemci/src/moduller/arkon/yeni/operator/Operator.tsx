@@ -636,6 +636,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         .finally(() => { yazilanSonuc.current.delete(pkg.id); });
     }, ping ? 50 : 1500);
   };
+  // Bekleyen sonuç yazımını hemen gönderir ve bitmesini bekler; sunucu yanıt vermezse 5 saniyede bırakır.
+  const sonucuBosalt = async (id: string): Promise<void> => {
+    const b = bekleyenKayit.current.get(id);
+    if (b) { clearTimeout(b.t); bekleyenKayit.current.delete(id); b.yap(); }
+    for (let i = 0; i < 100 && yazilanSonuc.current.has(id); i++) await new Promise((r) => { setTimeout(r, 50); });
+  };
   const sonucYazRef = useRef(saveResult);
   sonucYazRef.current = saveResult;
   useEffect(() => {
@@ -1114,6 +1120,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const acikDosyalar = useCozulmus(depo, o.pkg && acikHazir ? { files: o.pkg.files, derived: acikHazir.derived } : null, pkgAnahtari + ':' + (acikHazir?.anahtar ?? ''));
   // ADR 0032: terminal sayfa görüntüsünü sunucudan hazır alır; yoksa kendisi çizer.
   const hazirGoruntu = useCallback((pdf: Uint8Array, sayfa: number, imza: string) => hazirPdfGoruntusu(depo, ikiliOku, pdf, sayfa, imza), [depo]);
+  // Sınır dışı ölçülen parça: ölçüm kaydedilir, Hatalı penceresi ölçünün değeriyle açılır; pencere kapatılırsa ölçüm kalır, sayı değişmez.
+  const olculeniAyirRef = useRef<(metin: string) => void>(() => undefined);
+  const olculeniAyir = useCallback((metin: string) => { olculeniAyirRef.current(metin); }, []);
+  const parcaAyrilir = !pv && tmiEmirId(o.pkg) !== null && depo.status().mode === 'server' && eylemGorunur('hatali', opT, yetkiVar, pv);
   const resimKontrolu = useMemo((): TeknikResimKontrolu => (o.pkg ? {
     anahtar: pkgAnahtari + (acikDosyalar ? '' : ':bekliyor'), dosyalar: acikDosyalar ? baytli(acikDosyalar.files) : [], anaResim: o.pkg.primary,
     hazirVeri: acikDosyalar?.derived ?? null, ayar: o.pkg.readCfg,
@@ -1122,9 +1132,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     operatorOlcer: opIds, odakKipi: odakKipiYaz, olcumler: (o.meas || {}) as unknown as TeknikResimKontrolu['olcumler'],
     retGerekcesi: retGerekcesiMetni(o.lastDecision), odak, siradaki: D.due.map((b) => b.id), notlar: (o.pins || []) as unknown as ResimNotu[],
     olcumlerYaz: (m) => olcumYaz(m as unknown as Record<number, Meas>), olcumBildir, notBirak: pv ? undefined : notBirak, hazirGoruntu, modeldenResimYok: true,
+    parcayiAyir: parcaAyrilir ? olculeniAyir : undefined,
   } : {
     anahtar: 'bos:' + o.no, dosyalar: [], anaResim: null, balonlar: [], balonlarYaz: () => undefined, olcumler: {}, olcumlerYaz: () => undefined, saltOkunur: true,
-  }), [o.pkg?.id, o.pkg?.version, acikDosyalar, o.meas, o.lastDecision, o.pins, o.no, odak, dueKey, RL, opIds.join(','), cizimEski, aletler]);
+  }), [o.pkg?.id, o.pkg?.version, acikDosyalar, o.meas, o.lastDecision, o.pins, o.no, odak, dueKey, RL, opIds.join(','), cizimEski, aletler, parcaAyrilir]);
   // 790: önizlenen işin resmi salt okunurdur; ölçüm, not ve odak ekrandaki işindir.
   const bakPkgAnahtari = b && b.pkg ? b.pkg.id + ':' + b.pkg.version : '';
   const bakHazir = useHazirVeri(depo, b && b.pkg && !telefon ? b.pkg : null);
@@ -1334,7 +1345,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const [, esCihazCizimi] = useState(0);
   const hamIslerRef = useRef(islerHam);
   hamIslerRef.current = islerHam;
-  useEsCihaz({
+  const isiOkut = useEsCihaz({
     depo, istasyon: MACHINE, kapali: pv,
     etkin: () => live.current.o?.pkg?.id ?? null,
     paketler: () => hamIslerRef.current.flatMap((x) => (x.pkg ? [x.pkg.id] : [])),
@@ -1732,34 +1743,47 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const ekrandakiIs = useRef('');
   ekrandakiIs.current = siraAnahtari(o);
   // Hurda yalnız nedenle yazılır (116 a).
-  const addScrap = () => {
+  const [hataliOlcu, hataliOlcuYaz] = useState<string | null>(null);
+  const addScrap = () => { hataliAc(null); };
+  const hataliAc = (olcu: string | null) => {
     hataliLotSorusuYaz(null);
+    hataliOlcuYaz(olcu);
     if (!sayimOk('prod.run')) return;
     if (kisiKartiGerekir('scrap')) { kisiKartiIste('scrap', () => ovYaz('scrap')); return; }
     ovYaz('scrap');
   };
+  olculeniAyirRef.current = hataliAc;
+  // Gönderilmeyi bekleyen sayım varken CORE'un sayısı ekrandakinden geridedir; düşme o kayıtlardan sonra istenir.
+  const sayilmisEngeli = (): string | null => (!yetkiVar('prod.fix') ? 'Sayım düzeltme yetkin yok'
+    : depo.status().pending > 0 || !depo.status().online ? 'Bekleyen sayım gidince açılır' : null);
+  const sayilmisParca = hataliTmi && eylemGorunur('sayim-eksi', opT, yetkiVar, pv) ? { iyi: o.good, engel: sayilmisEngeli() } : null;
   // Hatalı kaydı tekrar korumalıdır: cevabı kaybolan gönderim aynı kimlikle yinelenir, ikinci kol açılmaz. Ret metni TMI'nindir.
   const hataliEtiketi = useHataliEtiketi();
   const hataliGonder = (g: HataliGirdisi, gerekceli = false) => {
     const istek = hataliIstegi(o.pkg, g);
     // Lot cevabı aynı girişin devamıdır: gerekçesi alınmış adet yeniden sorulmaz, artırılan adet sorulur.
     const soruldu = gerekceli || (g.lotId !== undefined && hataliLotSorusu !== null && g.adet <= hataliLotSorusu.g.adet);
-    if (istek === null || hataliGidiyor || (!soruldu && asimSor({ tur: 'hatali', g }))) return;
-    const fazla = girenUyarisi({ tur: 'hatali', g });
+    if (istek === null || hataliGidiyor || (!soruldu && g.saglamdan !== true && asimSor({ tur: 'hatali', g }))) return;
+    const engel = g.saglamdan === true ? sayilmisEngeli() : null;
+    if (engel !== null) { bip('nok'); say(engel, 'alert', 'hold'); return; }
+    const fazla = g.saglamdan === true ? null : girenUyarisi({ tur: 'hatali', g });
     hataliGidiyorYaz(true);
     // 4694: lot belli değilse sunucu adayları döner, pencere açık kalır ve sorar.
     const govde: HataliGovdesi = { ...istek.govde, ...(g.lotId === undefined ? { lotSorulur: true } : { refakatPartisiId: g.lotId }) };
-    void tekrarKorumaliGonder((d) => api.post<HataliCevabi>(`/uretim-emirleri/${String(istek.emirId)}/hatali`, govde, {
+    const paketId = o.pkg!.id;
+    // Sunucu sonuç belgesini de değiştirir; bu cihazın bekleyen yazımı önce gider ki sayı eski belgeyle geri gelmesin.
+    void (g.saglamdan === true ? sonucuBosalt(paketId) : Promise.resolve()).then(() => tekrarKorumaliGonder((d) => api.post<HataliCevabi>(`/uretim-emirleri/${String(istek.emirId)}/hatali`, govde, {
       istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}),
-    }))
+    })))
       .then((c) => {
         ovYaz(null);
         hataliLotSorusuYaz(null);
         bip('call');
         hataliEkYaz((e) => ({ anahtar: hataliAnahtari, adet: (e.anahtar === hataliAnahtari ? e.adet : 0) + g.adet }));
         hataliSonrasiOku();
+        if (g.saglamdan === true) isiOkut(paketId);
         const yer = c.kolAcildi ? ` · kol ${c.hedefEmir.emirNo}` : ' · adımlar emre eklendi';
-        say(`${hataliEtiketi(c)} · ${sayi(g.adet)} adet kaliteye ayrıldı${c.uyari ? ` · ${c.uyari}` : ''}${yer}${fazla === null ? '' : ` · ${fazla}`} · karar kalitede`, 'alert', 'hold',
+        say(`${hataliEtiketi(c)} · ${sayi(g.adet)} adet ${g.saglamdan === true ? 'iyi sayısından düştü, ' : ''}kaliteye ayrıldı${c.uyari ? ` · ${c.uyari}` : ''}${yer}${fazla === null ? '' : ` · ${fazla}`} · karar kalitede`, 'alert', 'hold',
           { action: { l: 'Kaliteyi çağır', fn: () => startCall(CAGRI_EKIPLERI.find((x) => x.k === 'kalite')!) } });
       }, (h: unknown) => {
         const lotlar = hataliLotSecimi(h);
@@ -1782,7 +1806,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         hataliEkYaz((e) => ({ anahtar: hataliAnahtari, adet: (e.anahtar === hataliAnahtari ? e.adet : 0) - k.adet }));
         hataliSonrasiOku();
         const lot = c.karantinaLotu ? ` · lot ${c.karantinaLotu.lotNo} iptal` : '';
-        say(`Hatalı −1 · ${sayi(k.adet)} adet geri alındı (${k.hurdaNedeni.ad})${lot}`, 'minus', 'idle');
+        say(`Hatalı −1 · ${sayi(k.adet)} adet geri alındı (${k.hurdaNedeni.ad})${lot} · parça sayılmadı durumunda, sağlamsa İyi +1 ile sayın`, 'minus', 'idle');
       }, (h: unknown) => { bip('nok'); say(`CORE kabul etmedi · ${hataIletisi(h, 'Hatalı kaydı geri alınamadı.')}`, 'alert', 'stop'); })
       .finally(() => { hataliGidiyorYaz(false); });
   };
@@ -2022,7 +2046,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     : b
       ? <OlcuListesi plan={b.pkg ? b.pkg.plan : []} operatorOlcer={b.pkg ? b.pkg.plan.map((x) => x.id) : []} siradaki={[]} olcumler={{}} aletler={aletler} odak={null} saltOkunur yaz={() => undefined} bildir={olcumBildir} />
       : <OlcuListesi plan={o.pkg ? o.pkg.plan : []} operatorOlcer={opIds} siradaki={D.due.map((x) => x.id)} olcumler={o.meas || {}} aletler={aletler} odak={odak}
-        saltOkunur={pv} yaz={olcumYaz} bildir={olcumBildir} />;
+        saltOkunur={pv} yaz={olcumYaz} bildir={olcumBildir} parcayiAyir={parcaAyrilir ? olculeniAyir : undefined} />;
   const panel = Panel ? <Panel key={siraAnahtari(o)} api={stApi} kurallar={RL} /> : null;
   // 3338-2 a: Adımlar yalnız rota adımlarıdır (statü ve yüzde); talimatlar kendi sekmesindedir.
   const adimlar = b
@@ -2512,7 +2536,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {ov === 'station' ? <IstasyonSecici simdiki={MACHINE} kapat={() => ovYaz(null)} sec={(id) => { if (pv) yerel.yaz('pvStation', id); else yerel.yaz('station', id); yenidenKur(); }} /> : null}
       {warnShow ? <UyariPenceresi liste={warnShow.list} {...(warnShow.title ? { baslik: warnShow.title } : {})} okudum={() => { const w = warnShow; ackWarns(w.list); warnShowYaz(null); bip('ok'); if (w.then) setTimeout(w.then, 50); }} /> : null}
       {ov === 'numune' ? <NumunePenceresi istasyon={MACHINE} numune={{ hazir: !!o.pkg, bekliyor: !!o.pendingReq, gonder: (g) => { void sendSample(g); }, okut: pv ? null : numuneKartiniKameraylaOkut }} kapat={() => ovYaz(null)} /> : null}
-      {ov === 'scrap' && hataliTmi ? <HataliPenceresi nedenler={hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg)} enCok={hataliUstSiniri(o, hedefteHatali)} yukleniyor={hataliGidiyor} lotlar={hataliLotSorusu?.lotlar ?? null} ilk={hataliLotSorusu?.g} kapat={() => { ovYaz(null); hataliLotSorusuYaz(null); }} kaydet={hataliGonder} /> : null}
+      {ov === 'scrap' && hataliTmi ? <HataliPenceresi nedenler={hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg)} enCok={hataliUstSiniri(o, hedefteHatali)} yukleniyor={hataliGidiyor} lotlar={hataliLotSorusu?.lotlar ?? null} ilk={hataliLotSorusu?.g} sayilmis={sayilmisParca} olcu={hataliOlcu} kapat={() => { ovYaz(null); hataliLotSorusuYaz(null); }} kaydet={hataliGonder} /> : null}
       {ov === 'scrap' && !hataliTmi ? <HurdaPenceresi nedenler={ayarlar.hurdaNedenleri} kapat={() => ovYaz(null)} sec={(code) => { ovYaz(null); doScrap(code); }} /> : null}
       {ov === 'reason' ? (
         <DurusPenceresi istasyon={MACHINE} nedenler={ayarlar.durusNedenleri} oneriler={reasonSuggest()} otomatikCagri={POLICY.autoCall} kapat={() => ovYaz(null)}

@@ -142,6 +142,17 @@ export interface AdimYenidenAcildiOlayi {
   kisiId: number;
 }
 
+// 4870: terminalde sayılmış parça hatalıya ayrıldı; sağlam aynı işlemde düştü. Terminalin kendi sayım defteri de düşer: açılış sayısı, parça
+// sınırı ve ilk parça kapısı oradan okunur. payNo: bölünmüş adımın payı.
+export interface SayilmisAyrildiOlayi {
+  isEmriId: number;
+  uretimEmriId: number;
+  payNo: number | null;
+  adet: number;
+  hataliKaydiId: number;
+  kisiId: number;
+}
+
 // 3809: fason adımı "Fasonu tamamla" ile kapandı (emrin ilerlemesinden sonra). Kalite Merkezi, dönüşlerin kararı önce verildiyse
 // arkadaki otomatik GKK adımını burada kapatır; karar sonra verilirse adımı karar kapatır.
 export interface FasonTamamlandiOlayi {
@@ -206,6 +217,7 @@ const adimBitti = kayit<AdimBittiOlayi>();
 const yenidenAcildi = kayit<AdimYenidenAcildiOlayi>();
 const fasonTamam = kayit<FasonTamamlandiOlayi>();
 const adetDegisti = kayit<EmirAdediDegistiOlayi>();
+const sayilmisAyrildi = kayit<SayilmisAyrildiOlayi>();
 
 export const emirBittiDinle = bitti.dinle;
 export const emirBittiBildir = bitti.bildir;
@@ -239,3 +251,5 @@ export const fasonTamamlandiDinle = fasonTamam.dinle;
 export const fasonTamamlandiBildir = fasonTamam.bildir;
 export const emirAdediDegistiDinle = adetDegisti.dinle;
 export const emirAdediDegistiBildir = adetDegisti.bildir;
+export const sayilmisAyrildiDinle = sayilmisAyrildi.dinle;
+export const sayilmisAyrildiBildir = sayilmisAyrildi.bildir;

@@ -988,7 +988,7 @@ export type {
 // Dinleyiciler kendini kaydeder; çağrı sayım olayıyla aynı yönde kurulur (modül döngüsü olmaz).
 export { emirAcildiDinle, emirBirlestiDinle, emirBittiDinle, emirBolunduDinle, kolGeriAlindiDinle, emirDagitildiDinle, emirIptalDinle, fasonHareketiDinle, hazirlikTamamlandiDinle, isEmirleriDegistiDinle, isEmriKopyalandiDinle } from './emir-olaylari.ts';
 // Adım bitti (2497): terminalde çalışan iş emri bitince aynı işlemde; dinleyicinin reddi bitirmeyi geri alır.
-export { adimBittiDinle, adimYenidenAcildiDinle, fasonTamamlandiDinle } from './emir-olaylari.ts';
+export { adimBittiDinle, adimYenidenAcildiDinle, fasonTamamlandiDinle, sayilmisAyrildiDinle } from './emir-olaylari.ts';
 // 4410: fason gidişinin ters kaydı; stok, sevkiyat ve plan aynı işlemde yansıtır, reddi düzeltmeyi geri alır.
 export { fasonGidisiDuzeltildiDinle } from './emir-olaylari.ts';
 export type { FasonGidisiDuzeltildiDinleyicisi, FasonGidisiDuzeltildiOlayi } from './emir-olaylari.ts';

@@ -105,6 +105,25 @@ describe('OlcuGirisi', () => {
     expect(p.kaydet).toHaveBeenCalledTimes(1);
   });
 
+  it('parça ayrılabiliyorsa düğme bunu söyler: önce ölçüm yazılır, sonra ölçünün metniyle ayırma açılır; öteki yollar ayırmaz', () => {
+    const sira: unknown[] = [];
+    const parcayiAyir = vi.fn((m: string) => { sira.push(m); });
+    kur({ olcu: { ...CAP, nom: 'Ø20' }, parcayiAyir, kaydet: (k) => { sira.push(k); } });
+    yaz('2002');
+    expect(dugmeler()).toEqual(['20,02 yaz', 'Yanlış yazdım', 'Doğru, parçayı ayır']);
+    bas('20,02 yaz');
+    saat += 500;
+    yaz('20,3');
+    bas('Yanlış yazdım');
+    expect(parcayiAyir).not.toHaveBeenCalled();
+    saat += 500;
+    yaz('20,3');
+    hemenBas('Doğru, parçayı ayır');
+    expect(parcayiAyir).not.toHaveBeenCalled();
+    bas('Doğru, parçayı ayır');
+    expect(sira).toEqual([{ v: 20.02, ok: true }, { v: 20.3, ok: false }, 'Ø20: 20,3 (19,95 – 20,05)']);
+  });
+
   it('soru ölçünün adını yazar', () => {
     kur({ olcu: { ...CAP, nom: 'Ø20' } });
     yaz('20,3');

@@ -881,6 +881,9 @@ describe('A1 Üretim Terminali ikinci hatalı (4740)', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Hatalı parça' })).toBeNull(); });
     const kapaliMi = async () => {
       const y = await ac();
+      // 4870: sayılmamış parça kalmayınca seçim iyi sayılmış parçaya geçer; sayılmamış parça yine girilemez.
+      expect(y.getByRole('radio', { name: /İyi sayılmıştı/ }).getAttribute('aria-checked')).toBe('true');
+      fireEvent.click(y.getByRole('radio', { name: /Henüz sayılmadı/ }));
       expect(y.getByText(/sayılmamış 0 adet var/)).toBeTruthy();
       fireEvent.click(y.getByRole('button', { name: 'Vazgeç' }));
     };
@@ -896,6 +899,45 @@ describe('A1 Üretim Terminali ikinci hatalı (4740)', () => {
     expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı2');
     await kapaliMi();
     expect(gidenler).toEqual([1]);
+  }, 40000);
+});
+
+describe('A1 Üretim Terminali sayılmış parçayı ayırma (4870)', () => {
+  it('"İyi sayılmıştı" ile ayrılan parça ekrandaki iyi sayısından bir kez düşer, sayım kaydı gönderilmez; yeniden açılınca sayı aynıdır', async () => {
+    const paket = { kimlik: 'tmi-ie-97', surum: 1, govde: { ...PAKET, id: 'tmi-ie-97', no: 'UE-DENEME-97', target: 9, tmi: { emirId: 97, isEmriId: 97, hatali: 0, saglam: 5 } } };
+    const belge = { kimlik: 'tmi-ie-97', surum: 1, govde: { id: 'tmi-ie-97', no: 'UE-DENEME-97', state: 'running', good: 5, scrap: 0, meas: {}, pins: [], at: Date.now() } };
+    const istekler = sunucuKur(ISTASYONLU, { belgeler: {
+      pkgs: [paket], results: [belge],
+      kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }],
+    } });
+    const asil = globalThis.fetch;
+    const gidenler: unknown[] = [];
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (!String(adres).endsWith('/uretim-emirleri/97/hatali')) return asil(adres, istek);
+      gidenler.push(JSON.parse(String(istek?.body)));
+      Object.assign(paket, { surum: 2, govde: { ...paket.govde, target: 8, tmi: { ...paket.govde.tmi, hatali: 1, saglam: 4 } } });
+      Object.assign(belge, { surum: belge.surum + 1, govde: { ...belge.govde, good: 4 } });
+      return new Response(JSON.stringify({ kayitId: 3, hedefEmir: { id: 98, emirNo: 'UE-DENEME-97-K1' }, kolAcildi: true, uyari: null, karantinaLotu: null, saglamLotu: null } satisfies HataliCevabi), { status: 200 });
+    });
+    arkonAc('/uretim-terminali');
+    expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-97/ })).toBeTruthy();
+    const sayi = () => document.querySelector('.tc-sp-sayi')?.textContent ?? '';
+    await waitFor(() => { expect(sayi()).toContain('5'); }, { timeout: 10000 });
+    fireEvent.click(await waitFor(() => { const b = screen.getByRole('button', { name: /^Hatalı$/ }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, { timeout: 10000 }));
+    const p = within(await screen.findByRole('dialog', { name: 'Hatalı parça' }));
+    expect(p.getByRole('radio', { name: /Henüz sayılmadı/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(p.getByRole('radio', { name: /Takım kırılması/ }));
+    fireEvent.click(p.getByRole('radio', { name: /İyi sayılmıştı/ }));
+    fireEvent.click(p.getByRole('button', { name: /Kaliteye ayır/ }));
+    await waitFor(() => { expect(gidenler).toEqual([{ isEmriId: 97, hurdaNedeniKodu: 'TK', adet: 1, aciklama: null, saglamdan: true, lotSorulur: true }]); }, { timeout: 8000 });
+    expect(await screen.findByText(/1 adet iyi sayısından düştü, kaliteye ayrıldı/)).toBeTruthy();
+    await waitFor(() => { expect(sayi()).toContain('4'); }, { timeout: 8000 });
+    await new Promise((r) => setTimeout(r, 1800));
+    expect(sayi()).not.toContain('3');
+    expect(istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle')).toEqual([]);
+    cleanup();
+    arkonAc('/uretim-terminali');
+    await waitFor(() => { expect(sayi()).toContain('4'); }, { timeout: 10000 });
   }, 40000);
 });
 

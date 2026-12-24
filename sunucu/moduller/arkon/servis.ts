@@ -61,7 +61,7 @@ import { planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz } from '../v
 import type { ArkonDurusHedefi, PlanliDurusKaydi } from '../vardiya/disari.ts';
 import {
   ILETILER, ILETI_YENIDEN_YUKLE, cagriBildirimi, cagriIletisi, cagriIletisiMi, belgedenDurusa, durusBelgeKimligi, durusBelgeKimligindenId, durustenBelgeye, iletiBasi, iletiKacirildi, KONUMLU_DEPOLAR, KONUMLU_KAYITLAR, KONUMSUZ, arkonRoluSec, belgeBicimiHatasi, belgeKonumu, kayitBicimiHatasi, durusNedenleriniCevir,
-  GERI_ALMA_NEDENI, yenidenAcilanSonuc,
+  GERI_ALMA_NEDENI, yenidenAcilanSonuc, sayimiDusenSonuc,
   adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, parcaOlayKarari, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
   ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinKapali, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
   KUYRUK_ILETILERI, SAHA_ATAMASI_ILETILERI, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, halAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
@@ -1130,6 +1130,33 @@ export async function adimYenidenAcildiSonucunuAc(db: Db, olay: { isEmriId: numb
     const sutunlar = kayitSutunlari(satir, simdi);
     if (sutunlar !== null) await sorgular.kayitEkle(db, 'events', sutunlar, satir, olay.kisiId, { istasyonId: null, isMerkeziId: null });
   }
+}
+
+// 4870: sayılmış parça hatalıya ayrılınca sağlam CORE'da düştü; terminalin sayım defteri ve sonuç belgesi de düşer. Satır CORE'a yansımaz:
+// düşme zaten yazıldı. Terminalde sayılmamış adet (elle giriş) defterden düşülmez.
+export async function sayilmisAyrildiSayimdanDus(
+  db: Db, olay: { isEmriId: number; uretimEmriId: number; payNo: number | null; adet: number; hataliKaydiId: number; kisiId: number },
+): Promise<void> {
+  const simdi = Date.now();
+  const adimPaketi = olay.payNo === null ? isEmriPaketKimligi(olay.isEmriId) : parcaPaketKimligi(olay.isEmriId, olay.payNo);
+  const emirPaketi = emirPaketKimligi(olay.uretimEmriId);
+  const belgeler = await sorgular.paketSonuclariKilitle(db, [adimPaketi, emirPaketi]);
+  // İş terminalde emir paketiyle yürüyorsa sayımı da onundur.
+  const paketId = [adimPaketi, emirPaketi].find((p) => belgeler.some((b) => b.kimlik === p)) ?? adimPaketi;
+  const adet = Math.min(olay.adet, await sorgular.parcaSaglami(db, paketId, null));
+  const son = adet > 0 ? await sorgular.sonSaglamKaydi(db, paketId) : null;
+  if (son !== null) {
+    const { machine = null, wc = null, mc = null, orderNo = null } = son.govde;
+    const satir = { cid: `hatali-${String(olay.hataliKaydiId)}`, at: simdi, machine, wc, mc, orderNo, pkgId: paketId, kind: 'good', delta: -adet, cycleMs: null, hataliKaydiId: olay.hataliKaydiId };
+    const sutunlar = kayitSutunlari(satir, simdi);
+    if (sutunlar !== null) await sorgular.kayitEkle(db, 'counts', sutunlar, satir, olay.kisiId, { istasyonId: son.istasyonId, isMerkeziId: son.isMerkeziId });
+    await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, { type: '$log', kind: 'counts', ...(typeof machine === 'string' ? { machines: [machine] } : {}) });
+  }
+  const b = belgeler.find((x) => x.kimlik === paketId);
+  const dusen = b === undefined ? null : sayimiDusenSonuc(b.govde, olay.adet);
+  if (b === undefined || dusen === null) return;
+  await sorgular.belgeYaz(db, 'results', b.kimlik, dusen, yeniSurum(b.surum, simdi), olay.kisiId);
+  await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, { type: '$db', store: 'results', id: b.kimlik });
 }
 
 // AR-15: arıza açılınca makine TMI'de arızalı, kapanınca çalışır olur (istasyonlar makine durumu; plan, Saat ve başlatma denetimi oradan okur).

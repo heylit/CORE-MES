@@ -66,6 +66,7 @@ export interface TeknikResimKontrolu {
   ozellikGizli?: boolean; // hideSpec
   // Ölçüm bildirimini kullanan verir (operatör ekranı kendi bildirimine "Geri al" ekler); verilmezse görüntüleyici bildirir.
   olcumBildir?: (mesaj: string, uygun: boolean) => void;
+  parcayiAyir?: ((metin: string) => void) | undefined;
   siradaki?: readonly number[]; // due
   secildi?: (id: number) => void; // onSelect
   notlar?: readonly ResimNotu[]; // pins
@@ -1188,7 +1189,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
           {m && <div className={`tc-ay5-karar${m.ok ? ' tc-ay5-uygun' : ' tc-ay5-red'}`}><Simge ad={m.ok ? 'check' : 'alert'} />{m.ok ? 'Uygun' : 'Tolerans dışı'} · {ondalikYazi(m.v)}</div>}
           {ctl.olcumYok && !(ctl.operatorOlcer || []).includes(b.id)
             ? <div className="tc-ay5-bilgi-kutu"><Simge ad="target" /><span>Bu ölçü <b>kalite istasyonunda</b> yapılır{b.freq ? ' · ' + b.freq : ''}.</span></div>
-            : <OlcuGirisi key={b.id} olcu={b} engel={olcuEngeli} kaydet={saveMeasure} odaklan />}
+            : <OlcuGirisi key={b.id} olcu={b} engel={olcuEngeli} kaydet={saveMeasure} parcayiAyir={ctl.parcayiAyir} odaklan />}
         </div>
       )}
 

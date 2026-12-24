@@ -11,6 +11,8 @@ export interface OlcuGirisiOzellikleri {
   // Kaydı durduran neden (ölçü aleti seçilmedi gibi); yoksa null. Sorudan önce ve kayıttan hemen önce okunur.
   engel: () => string | null;
   kaydet: (k: OlcuKarari) => void;
+  // Verilirse sınır dışı ölçü doğrulanınca kayıttan sonra çağrılır: ölçülen parça işten ayrılır. Metin ölçüyü ve sınırını yazar.
+  parcayiAyir?: ((metin: string) => void) | undefined;
   odaklan?: boolean;
 }
 
@@ -20,7 +22,7 @@ const CIFT_BASIS_MS = 400;
 let sonBasis = Number.NEGATIVE_INFINITY;
 const erkenBasis = (): boolean => performance.now() - sonBasis < CIFT_BASIS_MS;
 
-export function OlcuGirisi({ olcu, engel, kaydet, odaklan = false }: OlcuGirisiOzellikleri) {
+export function OlcuGirisi({ olcu, engel, kaydet, parcayiAyir, odaklan = false }: OlcuGirisiOzellikleri) {
   const [deger, degerYaz] = useState('');
   const [soru, soruYaz] = useState<{ v: number | string; alt: number | null } | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
@@ -29,13 +31,14 @@ export function OlcuGirisi({ olcu, engel, kaydet, odaklan = false }: OlcuGirisiO
   // Soru çıkınca yazı alanı kalkar; odak düğmeye verilmez ki basılı kalan Enter soruyu kendiliğinden cevaplamasın.
   useEffect(() => { if (soru) kutu.current?.focus(); }, [soru]);
 
-  const yaz = (k: OlcuKarari) => {
-    if (erkenBasis()) return;
+  const yaz = (k: OlcuKarari): boolean => {
+    if (erkenBasis()) return false;
     const neden = engel();
-    if (neden !== null) { hataYaz(neden); return; }
+    if (neden !== null) { hataYaz(neden); return false; }
     sonBasis = performance.now();
     hataYaz(null); soruYaz(null); degerYaz('');
     kaydet(k);
+    return true;
   };
   const degerlendir = (zorla?: 'ok' | 'nok') => {
     if (erkenBasis()) return;
@@ -58,6 +61,9 @@ export function OlcuGirisi({ olcu, engel, kaydet, odaklan = false }: OlcuGirisiO
   };
 
   const sinir = sinirYazisi(olcu);
+  const dogrula = (v: number | string) => {
+    if (yaz({ v, ok: false })) parcayiAyir?.(`${olcu.nom ? `${olcu.nom}: ` : ''}${yazi(v)}${!olcu.gauge && sinir ? ` (${yazi(sinir)})` : ''}`);
+  };
   return (
     <div className="tc-olcu-giris">
       {soru ? (
@@ -66,7 +72,7 @@ export function OlcuGirisi({ olcu, engel, kaydet, odaklan = false }: OlcuGirisiO
           <div className="tc-olcu-dugmeler">
             {soru.alt === null ? null : <Dugme tur="birincil" simge="check" onClick={() => yaz({ v: soru.alt!, ok: true })}>{yazi(soru.alt)} yaz</Dugme>}
             <Dugme simge="edit" onClick={yanlis}>{olcu.gauge ? 'Yanlış bastım' : 'Yanlış yazdım'}</Dugme>
-            <Dugme tur="tehlike" simge="check" onClick={() => yaz({ v: soru.v, ok: false })}>Doğru, kaydet</Dugme>
+            <Dugme tur="tehlike" simge="check" onClick={() => dogrula(soru.v)}>{parcayiAyir ? 'Doğru, parçayı ayır' : 'Doğru, kaydet'}</Dugme>
           </div>
         </div>
       ) : olcu.gauge ? (
