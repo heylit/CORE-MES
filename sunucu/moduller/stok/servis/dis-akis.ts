@@ -262,8 +262,8 @@ export async function fasonYariParcasi(db: Db, uretimEmriId: number, urunNo: num
 }
 // 5057: birleştirme fasonuna her dalın parçası kendi istasyonundan, kendi miktarıyla gider. Birleştirme olmayan adımda (ve dalların parçası
 // stokta izlenmiyorsa) null: tek yarı parça ya da emrin ürünü gider. birim: birleşen bir adede bu daldan giren stok miktarı.
-interface DalParcasi extends YariParca { dalOp: number; istasyonKonumId: number | null }
-async function birlesenDallar(db: Db, uretimEmriId: number, urunNo: number, isEmriId: number): Promise<DalParcasi[] | null> {
+interface DalParcasi extends YariParca { dalOp: number; istasyonId: number | null; istasyonKonumId: number | null }
+export async function birlesenDallar(db: Db, uretimEmriId: number, urunNo: number, isEmriId: number): Promise<DalParcasi[] | null> {
   const bilgi = await adimBilgisi(db, isEmriId);
   const dalli = bilgi === null ? null : await dalliTasima(db, urunNo, bilgi, uretimEmriId);
   if (dalli === null || dalli.kaynak.tur !== 'birlesme' || dalli.gelenler.length === 0) return null;
@@ -276,7 +276,7 @@ async function birlesenDallar(db: Db, uretimEmriId: number, urunNo: number, isEm
     const ciktili = adimCiktisi !== null && (await adimCiktisi(db, { malzemeNo: urunNo, opNo: g.opNo, uretimEmriId })) !== null;
     dallar.push({
       dalOp: g.opNo, malzemeId: g.malzemeId, statuId: g.statuId, emirPartisi: ciktili || g.malzemeId === urunNo, birim: gelenBirimi(g.miktar, g.bolen, g.oran),
-      istasyonKonumId: oncul?.istasyonId == null ? null : await sorgular.istasyonKonumu(db, oncul.istasyonId),
+      istasyonId: oncul?.istasyonId ?? null, istasyonKonumId: oncul?.istasyonId == null ? null : await sorgular.istasyonKonumu(db, oncul.istasyonId),
     });
   }
   return dallar;
