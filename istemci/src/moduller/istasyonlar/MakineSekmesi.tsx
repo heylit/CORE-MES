@@ -143,7 +143,7 @@ export function MakineSekmesi({ v, y, yazabilir, durumYazabilir, haritaVar }: { 
               {durumYazabilir && !yazabilir ? durumHucreleri : (
                 <>
                   <Hucre baslik="Çalışma durumu"><span data-durum={d?.durum ?? 'girilmemis'} className="tc-ist-durum-metni">{durumAdi}</span></Hucre>
-                  <Hucre baslik="Not"><span className="tc-ist-ipucu">{d?.aciklama ?? ''}</span></Hucre>
+                  <Hucre baslik="Not" className={d?.aciklama ? undefined : 'tc-ist-h-bos'}><span className="tc-ist-ipucu">{d?.aciklama ?? ''}</span></Hucre>
                 </>
               )}
             </>

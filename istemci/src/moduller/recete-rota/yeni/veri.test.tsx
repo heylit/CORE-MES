@@ -3,7 +3,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 import { kopruKur } from '../kopru.ts';
-import { anaBelgeyiBul, RrBaglamKaynagi, RrHatasi, useEskiKayit, useRrKomutu, useRrVerisi, type RrBaglami } from './veri.ts';
+import { RrBaglamKaynagi, RrHatasi, useRrKomutu, useRrVerisi, type RrBaglami } from './veri.ts';
 import { yetkiHesapla } from './yetki.ts';
 import { yetkiKur } from '../../../ortak/veri/yetki.ts';
 import { json, ornekDurum, sunucuKur, YONETICI } from './test-ortak.tsx';
@@ -11,22 +11,21 @@ import { json, ornekDurum, sunucuKur, YONETICI } from './test-ortak.tsx';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 type Komut = ReturnType<typeof useRrKomutu>;
-interface Yoklama { veri?: ReturnType<typeof useRrVerisi>; komut?: Komut; eski?: ReturnType<typeof useEskiKayit> }
+interface Yoklama { veri?: ReturnType<typeof useRrVerisi>; komut?: Komut }
 
-function Yoklayici({ y, eski = false }: { y: Yoklama; eski?: boolean }) {
+function Yoklayici({ y }: { y: Yoklama }) {
   y.veri = useRrVerisi();
   y.komut = useRrKomutu();
-  y.eski = useEskiKayit(eski);
   return null;
 }
 
-function kur(eski = false) {
+function kur() {
   const y: Yoklama = {};
   const baglam: RrBaglami = { kopru: kopruKur([]) };
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={istemci}>
-      <RrBaglamKaynagi.Provider value={baglam}><Yoklayici y={y} eski={eski} /></RrBaglamKaynagi.Provider>
+      <RrBaglamKaynagi.Provider value={baglam}><Yoklayici y={y} /></RrBaglamKaynagi.Provider>
     </QueryClientProvider>,
   );
   return y;
@@ -77,15 +76,6 @@ describe('veri katmanı', () => {
     expect((hata as RrHatasi).message).toBe('Kayıt başka biri tarafından değiştirildi.');
     expect((hata as RrHatasi).eskiSurum).toBe(true);
     await waitFor(() => expect(istekler.filter((i) => i.yol === '/plan/planlama-kaynagi').length).toBeGreaterThan(once));
-  });
-
-  it('kayıt belgesindeki eski kalemler yalnız okunur: ana belge bulunur, yazma gitmez', async () => {
-    const belge = { anahtar: 'recete-rota-motoru-v1', bicim: 'json' as const, deger: { items: [] }, surum: 7 };
-    const istekler = sunucuKur(YONETICI, { kayitlar: [{ anahtar: 'recete-rota-motoru-v1:studio', bicim: 'json', deger: {}, surum: 1 }, belge] });
-    const y = kur(true);
-    await waitFor(() => expect(y.eski?.data).toEqual(belge));
-    expect(istekler.some((i) => i.yol.startsWith('/recete-rota/kayitlar/'))).toBe(false);
-    expect(anaBelgeyiBul({ kayitlar: [] })).toBeNull();
   });
 });
 

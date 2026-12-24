@@ -20,7 +20,9 @@ export type DuzeltmeYeri =
 const SURELER: DuzeltmeYeri = { tur: 'adres', baslik: 'Süreleri aç', sayfa: 'Süreler', yol: '/recete-rota/sureler', islem: 'sayfa.recete-rota' };
 const VARDIYA: DuzeltmeYeri = { tur: 'adres', baslik: 'Vardiya takvimini aç', sayfa: 'Vardiyalar', yol: '/vardiya', islem: 'sayfa.vardiya' };
 const PERSONEL: DuzeltmeYeri = { tur: 'adres', baslik: 'Vardiya personelini aç', sayfa: 'Vardiya başına personel', yol: '/vardiya/personel', islem: 'sayfa.vardiya' };
-const KAYNAKLAR: DuzeltmeYeri = { tur: 'adres', baslik: 'Kaynakları aç', sayfa: 'Kaynaklar', yol: '/recete-rota/res', islem: 'sayfa.recete-rota' };
+const ISTASYONLAR: DuzeltmeYeri = { tur: 'adres', baslik: 'İstasyonları aç', sayfa: 'İstasyonlar', yol: '/istasyonlar', islem: 'sayfa.istasyonlar' };
+// Aparat adedi ve özel takım ömrü aynı bölümde yazılır; planın takım uyarısı da o ömürden doğar.
+const APARAT: DuzeltmeYeri = { tur: 'adres', baslik: 'Aparat kapasitesini aç', sayfa: 'Aparat', yol: '/takimhane/aparat', islem: 'sayfa.takimhane' };
 const STOK: DuzeltmeYeri = { tur: 'adres', baslik: 'Stoku aç', sayfa: 'Stok', yol: '/recete-rota/stock', islem: 'sayfa.recete-rota' };
 const ROTALAR: DuzeltmeYeri = { tur: 'adres', baslik: 'Ürün ve rotaları aç', sayfa: 'Ürün ve rotalar', yol: '/recete-rota/schema', islem: 'sayfa.recete-rota' };
 const PLANLANAMAYAN: DuzeltmeYeri = { tur: 'adres', baslik: 'Planlanamayan emirleri aç', sayfa: 'Veri sağlığı', yol: '/plan/veri-sagligi', islem: 'plan.planlama-oku' };
@@ -28,9 +30,9 @@ const MOTOR: DuzeltmeYeri = { tur: 'adres', baslik: 'Motor ayarlarını aç', sa
 const MESAI: DuzeltmeYeri = { tur: 'kapasite', baslik: 'Ek mesai aç' };
 export const DUZELTME_YERLERI: Readonly<Record<EngelTuru, readonly DuzeltmeYeri[]>> = {
   sure: [SURELER, VARDIYA], dolu: [MESAI], vardiya: [VARDIYA], kisi: [PERSONEL], ayarci: [PERSONEL], hazirlik: [SURELER], malzeme: [STOK],
-  aday: [KAYNAKLAR], ufuk: [MOTOR, SURELER], siparis: [ROTALAR], bilinmiyor: [PLANLANAMAYAN], termin: [MOTOR], uyari: [],
+  aday: [ISTASYONLAR], ufuk: [MOTOR, SURELER], siparis: [ROTALAR], bilinmiyor: [PLANLANAMAYAN], termin: [MOTOR], uyari: [],
 };
-const UYARI_YERI: Readonly<Record<string, readonly DuzeltmeYeri[]>> = { malzeme: [STOK], takim: [KAYNAKLAR], ikincil: [KAYNAKLAR], 'Ayarcı': [PERSONEL] };
+const UYARI_YERI: Readonly<Record<string, readonly DuzeltmeYeri[]>> = { malzeme: [STOK], takim: [APARAT], ikincil: [APARAT], 'Ayarcı': [PERSONEL] };
 const UYARI_ONERISI: Readonly<Record<string, string>> = {
   malzeme: 'Stok ve satın alma durumunu kontrol edin.', kilit: 'Kilidi kaldırın ya da kilitli işi taşıyın.', geri: 'Termini ya da süreleri kontrol edin.',
   bekleme: 'Bildirilen beklemeyi ya da kilidi kontrol edin.', program: 'NC programını hazırlayın.', takim: 'Takımı yenileyin ya da başka takım ekleyin.',
