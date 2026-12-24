@@ -45,7 +45,7 @@ test('denetim eklenir, sonucu yazılır, son günü bağlanır, sonraki planlan�
   const kayit = page.getByRole('dialog', { name: `ISO 27001 · ${im}` });
   await tasma('kayıt penceresi');
   await kayit.getByRole('button', { name: 'Yapıldı', exact: true }).click();
-  const sonuc = page.getByRole('dialog', { name: `${im} yapıldı` });
+  const sonuc = page.getByRole('dialog', { name: `ISO 27001 · ${im} yapıldı` });
   await sonuc.getByLabel('Sonuç').fill('ORN- 1 minör');
   await sonuc.getByRole('button', { name: 'Kaydet' }).click();
   await expect(kayit.getByText('ORN- 1 minör')).toBeVisible();
@@ -102,14 +102,14 @@ test('eski kayıttaki tarihler bir kez kopyalanır; eski kayda yazma reddedilir 
     const json = { 'content-type': 'application/json', 'istek-kimligi': crypto.randomUUID() };
     const oku = async () => await (await fetch(`/api/denetim-hazirlik/belge?yol=${encodeURIComponent(yol)}`)).json() as { belge: { surum: number; veri: object } };
     const once = await oku();
-    const aktar = async () => await (await fetch('/api/denetim-hazirlik/belge-denetimleri/aktar', { method: 'POST', headers: { ...json, 'istek-kimligi': crypto.randomUUID() }, body: '{}' })).json() as { aktarilan: number; liste: { eski: { bekleyen: number } } };
+    const aktar = async () => await (await fetch('/api/denetim-hazirlik/belge-denetimleri/aktar', { method: 'POST', headers: { ...json, 'istek-kimligi': crypto.randomUUID() }, body: '{}' })).json() as { aktarilan: number; liste: { eski: { bekleyen: string[] } } };
     await aktar();
     const ikinci = await aktar();
     const yaz = await fetch('/api/denetim-hazirlik/belge/yaz', { method: 'POST', headers: json, body: JSON.stringify({ yol, kip: 'tam', veri: { deger: '{}' }, beklenenSurum: once.belge.surum }) });
     return { once, sonra: await oku(), ikinci, durum: yaz.status, ileti: await yaz.text() };
   }, ESKI_YOL);
   expect(sonuc.ikinci.aktarilan).toBe(0);
-  expect(sonuc.ikinci.liste.eski.bekleyen).toBe(0);
+  expect(sonuc.ikinci.liste.eski.bekleyen).toEqual([]);
   expect(sonuc.durum).toBe(403);
   expect(sonuc.ileti).toContain('salt okunur');
   expect(sonuc.sonra).toEqual(sonuc.once);

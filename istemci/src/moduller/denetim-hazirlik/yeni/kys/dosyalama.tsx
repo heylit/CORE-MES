@@ -106,7 +106,7 @@ export function Dosyalama() {
           d.bildir('Ana liste indirildi');
         }}>Excel için indir (.csv)</Dugme>
       )}>
-        <p className="tc-dhk-not">Yapı taşlarına girdiğiniz kodlar buraya otomatik gelir; diğer talimat, form ve listeleri aşağıdan ekleyin.</p>
+        {yaz && <p className="tc-dhk-not">Yapı taşlarına girdiğiniz kodlar buraya otomatik gelir; diğer talimat, form ve listeleri aşağıdan ekleyin.</p>}
         <Tablo etiket="Doküman ana listesi" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => `${s.src}-${s.id ?? s.bid ?? s.code}`} bosMesaj="Henüz doküman yok." />
         {yaz && (
           <form ref={ekFormu} className="tc-dhk-ekle" aria-label="Doküman ekle" onSubmit={(e) => { e.preventDefault(); ekle(); }}>

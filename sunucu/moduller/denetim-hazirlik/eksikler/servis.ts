@@ -10,7 +10,7 @@ import { icDenetimOzetleri } from '../ic-denetimler/servis.ts';
 import * as sorgular from '../sorgular.ts';
 import { eksikKaynagi } from './kaynaklar.ts';
 import {
-  belgeDurumlari, defterKur, defterSatirlari, faaliyetSatirlari, gorulemeyenler, kalibrasyonSatirlari, okunamadiSatiri, tedarikciSatirlari, uygunsuzlukSatirlari,
+  belgeDurumlari, defterKur, defterSatirlari, faaliyetSatirlari, gorulemeyenler, kalibrasyonSatirlari, kopyalanamayanSatirlari, okunamadiSatiri, tedarikciSatirlari, uygunsuzlukSatirlari,
 } from './kurallar.ts';
 import type { DenetimDefteri, KaynakAdi, TedarikciGirdisi } from './kurallar.ts';
 
@@ -42,7 +42,7 @@ export async function eksikler(db: Db, kullanici: Kullanici, gunluk: Gunluk, bug
   await kaynak('defter', async () => {
     const eskiler = await aktarilmayanlar(db);
     defter = defterKur(eskiler ?? [], await belgeDenetimiKayitlari(db), await icDenetimOzetleri(db), bugun);
-    return [...defterSatirlari(defter, bugun), ...(eskiler === null ? [okunamadiSatiri('eski')] : [])];
+    return [...defterSatirlari(defter, bugun), ...(eskiler === null ? [okunamadiSatiri('eski')] : kopyalanamayanSatirlari(eskiler))];
   });
   satirlar.push(...gorulemeyenler());
   const sira = (s: EksikSatiri): number => EKSIK_DURUMLARI.indexOf(s.durum);

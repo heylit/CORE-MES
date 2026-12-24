@@ -15,7 +15,7 @@ const satir = (alan: Partial<BelgeDenetimiSatiri> = {}): BelgeDenetimiSatiri => 
 // Uçların bellekteki karşılığı; sürüm denetimi gerçek sunucudaki gibidir.
 function sunucu(ilk: BelgeDenetimiSatiri[] = [], s: { yazabilir?: boolean; eski?: BelgeDenetimleriCevabi['eski'] } = {}) {
   let denetimler = ilk;
-  let eski = s.eski === undefined ? { bekleyen: 0, sorunlar: [] } : s.eski;
+  let eski = s.eski === undefined ? { bekleyen: [], sorunlar: [] } : s.eski;
   const gidenler: { yol: string; govde: unknown }[] = [];
   const liste = (): BelgeDenetimleriCevabi => ({ bugun: '2030-01-15', denetimler, eski });
   sahteSunucu({ yazabilir: s.yazabilir ?? true, ek: (yontem, yol, g) => {
@@ -28,9 +28,9 @@ function sunucu(ilk: BelgeDenetimiSatiri[] = [], s: { yazabilir?: boolean; eski?
       return { durum: 200, govde: liste() };
     }
     if (yol.endsWith('/aktar')) {
-      const n = eski?.bekleyen ?? 0;
+      const n = eski?.bekleyen.length ?? 0;
       denetimler = [satir()];
-      eski = { bekleyen: 0, sorunlar: eski?.sorunlar ?? [] };
+      eski = { bekleyen: [], sorunlar: eski?.sorunlar ?? [] };
       return { durum: 200, govde: { aktarilan: n, liste: liste() } };
     }
     const id = Number(yol.split('/').at(-2));
@@ -82,7 +82,7 @@ describe('belge denetimleri ekranı', () => {
     expect(screen.getByText('Sonuç girilmedi')).toBeTruthy();
     satiriAc(/1\. gözetim/);
     bas(await pencere('ISO 9001 · 1. gözetim'), 'Yapıldı');
-    const y = await pencere('1. gözetim yapıldı');
+    const y = await pencere('ISO 9001 · 1. gözetim yapıldı');
     yaz(y, /^Sonuç/, '2 minör');
     bas(y, 'Kaydet');
     const a = await pencere('ISO 9001 · 1. gözetim');
@@ -122,7 +122,8 @@ describe('belge denetimleri ekranı', () => {
     await ac();
     satiriAc(/^ISO 9001 · 1\. gözetim/);
     bas(await pencere('ISO 9001 · 1. gözetim'), 'İptal et');
-    const p = await pencere('1. gözetim iptal edilsin mi?');
+    const p = await pencere('ISO 9001 · 1. gözetim iptal edilsin mi?');
+    expect(p.textContent).toContain('01.03.2030');
     expect(p.textContent).toContain('Bağlı 1 son gün de iptal edilir.');
     bas(p, 'İptal et');
     expect(await within(p).findByText('İptal nedenini yazın.')).toBeTruthy();
@@ -152,9 +153,10 @@ describe('belge denetimleri ekranı', () => {
   });
 
   it('eski tarihler düğmeyle kopyalanır; kopyalanamayan nedeniyle yazar', async () => {
-    const s = sunucu([], { eski: { bekleyen: 3, sorunlar: [{ ad: 'AS9100 1. gözetim', neden: 'tarihi okunamadı' }] } });
+    const s = sunucu([], { eski: { bekleyen: ['ISO 9001 1. gözetim 01.02.2030', 'ORN İkinci', 'ORN Üçüncü'], sorunlar: [{ ad: 'AS9100 1. gözetim', neden: 'tarihi okunamadı' }] } });
     await ac();
     expect(screen.getByText(/Eski kayıttaki 3 tarih bu listede yok/)).toBeTruthy();
+    expect(screen.getByText('ISO 9001 1. gözetim 01.02.2030')).toBeTruthy();
     satiriAc(/Tarihleri kopyala/);
     expect(await screen.findByText('3 tarih kopyalandı')).toBeTruthy();
     expect(screen.queryByText(/Eski kayıttaki 3 tarih/)).toBeNull();

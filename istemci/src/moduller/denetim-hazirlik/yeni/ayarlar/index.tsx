@@ -88,7 +88,7 @@ export function Ayarlar() {
 
   return (
     <div className="tc-dhd">
-      {d.ekran.ux !== 'uzman' && <p className="tc-dhd-aciklama">Firma bilgileri, her firma veya saha için ayrı profil, yedekleme ve sıfırlama.</p>}
+      {d.ekran.ux !== 'uzman' && <p className="tc-dhd-aciklama">Firma bilgileri, her firma veya saha için ayrı profil{yaz ? ', yedekleme ve sıfırlama' : ' ve yedek dosyası'}.</p>}
 
       <Kart baslik="Firma ve denetim bilgileri" simge={ps('brief')} baslikEki={yaz ? <span className="tc-dhd-soluk">Yazdıkça kaydedilir</span> : undefined}>
         <p className="tc-dhd-not">{d.kurumAdi
@@ -178,7 +178,7 @@ export function Ayarlar() {
         <p className="tc-dhd-aciklama">Yedek dosyası (.json) bu kayıtların taşınabilir kopyasıdır; bir profili başka bir kuruluşa ya da başka bir kurulumda devam etmek için taşır.</p>
         <p className={`tc-dhd-durum ${eski ? 'tc-dhy-ton-uyari' : 'tc-dhy-ton-iyi'}`}>
           <Simge ad={eski ? 'alert' : 'check'} />
-          <span>{`Otomatik kayıt açık. ${sonYedek ? `Son tam yedek: ${tarihSaatMetni(sonYedek)}.` : 'Henüz yedek alınmadı.'}${eski ? ' Önemli bir oturumdan sonra yedek almanız önerilir.' : ''}`}</span>
+          <span>{`${yaz ? 'Otomatik kayıt açık. ' : ''}${sonYedek ? `Son tam yedek: ${tarihSaatMetni(sonYedek)}.` : 'Henüz yedek alınmadı.'}${eski && yaz ? ' Önemli bir oturumdan sonra yedek almanız önerilir.' : ''}`}</span>
         </p>
         <div className="tc-dhd-dugmeler tc-dhd-sola">
           <Dugme tur="birincil" simge="download" onClick={() => { yedekAl(depo.order.slice()); }}>Tüm profilleri yedekle</Dugme>

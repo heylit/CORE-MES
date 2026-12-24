@@ -84,8 +84,8 @@ function Haftalar() {
       <Kart>
         <div className="tc-dhp-bos-durum">
           <span className="tc-dhp-bos-simge"><PSimge ad="cal" /></span>
-          <h2>Haftalık program için denetim tarihi gerekli</h2>
-          <p>{`${kb.pg.s} denetim tarihini girin; araç bugünden denetime kadar her haftaya görev, kapatılacak açık, öz değerlendirme turu ve soru kartı dağıtsın.`}</p>
+          <h2>{d.yetki.yazabilir ? 'Haftalık program için denetim tarihi gerekli' : 'Eski kayıtta denetim tarihi yok, haftalık program kurulmamış'}</h2>
+          {d.yetki.yazabilir && <p>{`${kb.pg.s} denetim tarihini girin; araç bugünden denetime kadar her haftaya görev, kapatılacak açık, öz değerlendirme turu ve soru kartı dağıtsın.`}</p>}
           <TarihGirisi etiket="Denetim tarihi" />
         </div>
       </Kart>

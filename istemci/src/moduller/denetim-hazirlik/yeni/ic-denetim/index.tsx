@@ -93,8 +93,8 @@ function Plan({ ac }: { ac: (id: string, s: Sekme) => void }) {
       <Kart>
         <div className="tc-dhd-bos">
           <Simge ad="rotate" boyut="b" />
-          <h3>Önce süreçlerinizi tanımlayın</h3>
-          <p>İç denetim planı süreç bazında yapılır. KYS · Süreçler bölümünde süreçlerinizi tanımlayın ya da tipik bir üretim firmasının süreçleriyle başlayın.</p>
+          <h3>{yaz ? 'Önce süreçlerinizi tanımlayın' : 'Eski kayıtta iç denetim planı yok'}</h3>
+          {yaz && <p>İç denetim planı süreç bazında yapılır. KYS · Süreçler bölümünde süreçlerinizi tanımlayın ya da tipik bir üretim firmasının süreçleriyle başlayın.</p>}
           <div className="tc-dhd-dugmeler">
             {yaz && (
               <Dugme tur="birincil" simge="plus" onClick={() => { d.degistir('Süreç şablonu', tipikSurecleriEkle, { bildirim: `${String(PROC_TPL.length)} süreç eklendi; sahiplerini ve hedeflerini düzenleyin` }); }}>Tipik süreçleri ekle</Dugme>
@@ -164,7 +164,7 @@ function Plan({ ac }: { ac: (id: string, s: Sekme) => void }) {
         ) : undefined}
       >
         {d.ekran.ux !== 'uzman' && (
-          <p className="tc-dhd-aciklama">Hücreye tıklayarak o aya denetim planlayın. Ana süreçler yılda iki kez, diğerleri en az bir kez denetlenmeli. Denetçi kendi sürecini denetleyemez.</p>
+          <p className="tc-dhd-aciklama">{yaz && 'Hücreye tıklayarak o aya denetim planlayın. '}Ana süreçler yılda iki kez, diğerleri en az bir kez denetlenmeli. Denetçi kendi sürecini denetleyemez.</p>
         )}
         <KisiOnerisi id={liste} />
         <div className="tc-dhd-kaydir">
@@ -263,7 +263,7 @@ function Liste({ ac }: { ac: (id: string, s: Sekme) => void }) {
         </Kart>
       )}
       <Kart baslik="Denetimler" baslikEki={<Rozet ton="bilgi">{`${String(acik.length)} açık · ${String(biten.length)} tamamlandı`}</Rozet>}>
-        {!I.runs.length && <p className="tc-dhd-aciklama">Henüz iç denetim yok. Yıllık plandan ya da yukarıdan bir süreç seçerek başlayın.</p>}
+        {!I.runs.length && <p className="tc-dhd-aciklama">{yaz ? 'Henüz iç denetim yok. Yıllık plandan ya da yukarıdan bir süreç seçerek başlayın.' : 'Eski kayıtta iç denetim yok.'}</p>}
         <ul className="tc-dhd-satirlar">
           {acik.concat(biten).slice(0, 40).map((r) => (
             <li key={r.id} className="tc-dhd-satir">

@@ -27,7 +27,7 @@ export async function belgeDenetimleri(db: Db, bugun = tesisGunu(new Date())): P
   return {
     bugun, denetimler: await sorgular.kayitlar(db),
     eski: kalan === null ? null : {
-      bekleyen: kalan.filter((d) => d.sorun === null).length,
+      bekleyen: kalan.filter((d) => d.sorun === null).map(eskiDenetimAdi),
       sorunlar: kalan.flatMap((d) => (d.sorun === null ? [] : [{ ad: eskiDenetimAdi(d), neden: d.sorun }])),
     },
   };
@@ -54,9 +54,10 @@ async function kilitliOku(db: Db, id: number, surum: number): Promise<BelgeDenet
   return d;
 }
 
-export async function belgeDenetimiDuzenle(db: Db, id: number, g: BelgeDenetimiDuzenleKaydi): Promise<BelgeDenetimleriCevabi> {
+export async function belgeDenetimiDuzenle(db: Db, id: number, g: BelgeDenetimiDuzenleKaydi, bugun = tesisGunu(new Date())): Promise<BelgeDenetimleriCevabi> {
   const d = await kilitliOku(db, id, g.surum);
   if (d.sonGun && g.bitis !== g.baslangic) throw dogrulama('Son gün tek gündür.', 'bitis');
+  if (d.durum === 'yapildi' && !d.sonGun && g.baslangic > bugun) throw dogrulama('Yapılmış denetimin günü ileri bir tarih olamaz; yapılmadıysa önce yapıldı işaretini geri alın.', 'baslangic');
   await sorgular.duzenle(db, id, g);
   const kayma = gunFarki(d.baslangic, g.baslangic);
   if (kayma !== 0 && d.durum === 'planli') await sorgular.bagliSonGunleriKaydir(db, id, kayma);

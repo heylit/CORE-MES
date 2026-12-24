@@ -257,14 +257,14 @@ export function Takvim() {
           <div className="tc-dhd-bos">
             <Simge ad="clock" boyut="b" />
             <h3>Planlanmış denetim yok</h3>
-            <p>{`${kapsam === 'mine' ? 'Bu firma' : 'Hiçbir firma'} için yaklaşan denetim girilmemiş. Denetim tarihini ekleyin; hazırlık takvimi ve geri sayım buna göre çalışır.`}</p>
+            <p>{`${kapsam === 'mine' ? 'Bu firma' : 'Hiçbir firma'} için yaklaşan denetim girilmemiş.${yaz ? ' Denetim tarihini ekleyin; hazırlık takvimi ve geri sayım buna göre çalışır.' : ''}`}</p>
           </div>
         )}
       </Kart>
 
       {bekleyen.length > 0 && (
         <Kart baslik="Sonucu girilmemiş denetimler" simge="flag">
-          {d.ekran.ux !== 'uzman' && <p className="tc-dhd-aciklama">Sonucu girin; sistem bir sonraki denetim için tarih önersin.</p>}
+          {yaz && d.ekran.ux !== 'uzman' && <p className="tc-dhd-aciklama">Sonucu girin; sistem bir sonraki denetim için tarih önersin.</p>}
           <ul className="tc-dhd-tliste">{bekleyen.map(satir)}</ul>
         </Kart>
       )}

@@ -62,8 +62,8 @@ export const belgeDenetimiSatiri = z.object({
 export const belgeDenetimleriCevabi = z.object({
   bugun: tarihSemasi,
   denetimler: z.array(belgeDenetimiSatiri),
-  // Eski denetim kaydında olup buraya kopyalanmamış tarihler. `sorunlar` kopyalanamayanlardır, elle eklenir. Eski kayıt okunamadıysa null.
-  eski: z.object({ bekleyen: z.number().int(), sorunlar: z.array(z.object({ ad: z.string(), neden: z.string() })) }).nullable(),
+  // Eski denetim kaydında olup buraya kopyalanmamış tarihler (adlarıyla). `sorunlar` kopyalanamayanlardır, elle eklenir. Eski kayıt okunamadıysa null.
+  eski: z.object({ bekleyen: z.array(z.string()), sorunlar: z.array(z.object({ ad: z.string(), neden: z.string() })) }).nullable(),
 });
 export const belgeDenetimiAktarCevabi = z.object({ aktarilan: z.number().int(), liste: belgeDenetimleriCevabi });
 

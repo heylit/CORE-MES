@@ -207,7 +207,7 @@ export function IcDenetimler() {
     <div className="tc-dhv">
       {eskiYarim > 0 && (
         <Bant ton="uyari" eylem={<Dugme simge="layers" onClick={() => { git('icd'); }}>Eski kaydı aç</Dugme>}>
-          {`Eski kayıtta bitmemiş ${String(eskiYarim)} iç denetim var; orada artık sürdürülemez. Gerekiyorsa buradan yeniden planlayın.`}
+          {`Eski kayıtta bitmemiş ${String(eskiYarim)} iç denetim var; orada artık sürdürülemez.${yetki.denetimYazabilir ? ' Gerekiyorsa buradan yeniden planlayın.' : ''}`}
         </Bant>
       )}
       <Kart baslik="Sıradaki denetimler" sag={yetki.denetimYazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz(true); }}>Denetim planla</Dugme>}>

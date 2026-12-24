@@ -130,7 +130,7 @@ function Tas({ b, acik, ac }: { b: YapiTasi; acik: boolean; ac: () => void }) {
           {it.st === 2 && (
             <p className="tc-dhk-not">
               {nx ? <>Sonraki gözden geçirme: <b>{tarihMetni(nx)}</b>{gec && <> · <span className="tc-dhy-ton-kotu">gecikti</span></>}</>
-                : 'Son gözden geçirme tarihini girin; araç sonraki tarihi hesaplar ve takvime ekleyebilir.'}
+                : !yaz ? 'Son gözden geçirme tarihi girilmemiş.' : 'Son gözden geçirme tarihini girin; araç sonraki tarihi hesaplar ve takvime ekleyebilir.'}
             </p>
           )}
           {yaz && (
