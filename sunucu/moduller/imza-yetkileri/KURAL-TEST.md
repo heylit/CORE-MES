@@ -23,3 +23,4 @@
 | IYR-8 Değişikliksiz taslak yalnız karar no'su gelmişse yayımlanır; işsiz ya da eksik işli taslak yayımlanmaz | `kurallar.ts` `yayimHatasi` | `taslak.test.ts` T20, T23, T24 |
 | IYR-9 PDF ekrandaki cevabın aynısını basar; cevap ya da iş yoksa PDF yoktur | istemci `cikti.ts` (ekran da buradan okur) | `pdf-dugmesi.test.tsx` T18, T27; `pdf-ciz.test.ts` T27, T28 |
 | IYR-10 Yürürlükte olmayan revizyonun PDF'i her sayfada bunu yazar | istemci `pdf-ciz.ts` | `pdf-ciz.test.ts` T28 |
+| IYR-11 Taslakta eksik iş varsa yönetici sayısını sayfada görür: "Taslakta N iş eksik, tamamla" (4974) | istemci `ImzaYetkileri.tsx` | `taslak.test.tsx` "taslağa götüren düğme (4974)" |

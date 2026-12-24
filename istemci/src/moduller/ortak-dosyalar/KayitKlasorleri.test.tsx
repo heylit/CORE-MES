@@ -58,6 +58,12 @@ function sunucuKur(ayar: Partial<AyarlarCevabi> = {}, mevcut?: MevcutCevabi) {
       acmaSayisi += 1;
       return json(200, (acmaSayisi === 1 ? { acilan: 100, acilamayan: 0, kalan: 20 } : { acilan: 20, acilamayan: 0, kalan: 0 }) satisfies MevcutAcCevabi);
     }
+    const denenen = /^\/ortak-dosyalar\/ayarlar\/acilamayan\/siparis\/(\d+)\/yeniden-dene$/.exec(yol);
+    if (denenen !== null) {
+      // 73 yine açılamaz; ötekiler listeden düşer.
+      ayar.acilamayan = (ayar.acilamayan ?? []).filter((a) => String(a.id) !== denenen[1] || a.id === 73);
+      return json(200, { kok: null, sablon: { siparis: [], proje: [] }, acilamayan: ayar.acilamayan, topluIsler: [], silmeDortGoz: false } satisfies AyarlarCevabi);
+    }
     if (yol === '/ayarlar/ortak-dosyalar.silme-dort-goz/degistir') return json(200, {});
     return json(404, { kod: 'BULUNAMADI', mesaj: yol });
   }));
@@ -82,6 +88,38 @@ async function dalAc(...adlar: RegExp[]) {
     fireEvent.click(within(li).getAllByRole('button', { name: 'Dalı aç' })[0] as HTMLElement);
   }
 }
+
+describe('açılamayan klasörler (4974)', () => {
+  const kayit = (id: number, neden: string): AyarlarCevabi['acilamayan'][number] => ({ tur: 'siparis', id, etiket: `ORN-SS-${String(id)}`, neden, zaman: '2026-12-01T08:00:00Z' });
+
+  it('KK-14 aynı nedenli kayıtlar tek satırdır; "Hepsini yeniden dene" yalnız o grubu dener ve kalanı sayar', async () => {
+    const cagrilar = sunucuKur({ acilamayan: [kayit(71, 'ORN kök kapalı'), kayit(72, 'ORN kök kapalı'), kayit(73, 'ORN kök kapalı'), kayit(74, 'ORN ad çok uzun')] });
+    ciz('ayarlar');
+    expect(await screen.findAllByText('ORN kök kapalı')).toHaveLength(1);
+    expect(screen.queryByText('ORN-SS-71')).toBeNull();
+    expect(screen.getByText('ORN-SS-74')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '3 kayıt' }));
+    expect(screen.getByText('ORN-SS-71')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hepsini yeniden dene' }));
+    expect(await screen.findByText('2 klasör açıldı, 1 yine açılamadı; nedeni listede.')).toBeTruthy();
+    expect(cagrilar.filter((c) => c.yontem === 'POST').map((c) => c.yol.split('/').at(-2))).toEqual(['71', '72', '73']);
+    await waitFor(() => expect(screen.queryByText('ORN-SS-71')).toBeNull());
+    expect(screen.getByText('ORN-SS-73')).toBeTruthy();
+  });
+
+  it('KK-15 klasör görünümünde kutu "Bu klasörde ara", son eklenenlerde "Dosya ara" der; aramayı kullanmayan Arşiv\'de kutu yoktur', async () => {
+    sunucuKur();
+    ciz();
+    expect(await screen.findByLabelText('Bu klasörde ara')).toBeTruthy();
+    cleanup();
+    ciz('son');
+    expect(await screen.findByLabelText('Dosya ara')).toBeTruthy();
+    cleanup();
+    ciz('arsiv');
+    expect(await screen.findByRole('heading', { name: 'Ortak Dosyalar' })).toBeTruthy();
+    expect(screen.queryByLabelText(/Dosya ara|klasörde ara/)).toBeNull();
+  });
+});
 
 describe('kayda bağlı klasörler (kart 3288)', () => {
   it('sistem klasörü "Kayda bağlı" işaretiyle çizilir; sipariş klasöründe kayda bağlantı vardır', async () => {

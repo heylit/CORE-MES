@@ -6,7 +6,7 @@ test.describe('ortak dosyalar, kayda bağlı klasörler', () => {
   test('klasör görünümü: ağaç araması görünür, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
     await ac('/ortak-dosyalar');
     await expect(page.getByRole('main').getByRole('heading', { name: 'Ortak Dosyalar' })).toBeVisible();
-    await expect(page.getByLabel('Dosya ara')).toBeVisible();
+    await expect(page.getByLabel('Bu klasörde ara')).toBeVisible();
     // Ağaç dar ekranda, önizleme açıkken ve son açılan klasörde alan sütunu varken (4188) düğmeye döner; sayfa son klasörü hatırlar.
     // Genişliğe değil düğmenin görünmesine bakılır, önceki testin bıraktığı klasörden bağımsız kalır.
     const agacAc = page.getByRole('button', { name: 'Klasörler ve listeler', exact: true });
@@ -47,7 +47,7 @@ test.describe('ortak dosyalar, kayda bağlı klasörler', () => {
     for (const baslik of ['Müşteriler klasörü', 'Alt klasör şablonu', 'Açılamayan klasörler', 'Mevcut kayıtlar için klasör aç']) {
       await expect(page.getByText(baslik, { exact: true })).toBeVisible();
     }
-    await expect(page.getByLabel('Dosya ara')).toHaveCount(0);
+    await expect(page.getByLabel(/klasörde ara|Dosya ara/)).toHaveCount(0);
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(await kesilenBasliklar(page)).toEqual([]);
     expect(ag.hatalar).toEqual([]);

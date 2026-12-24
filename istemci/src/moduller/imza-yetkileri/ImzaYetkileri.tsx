@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
+import { isHatalari } from '#paylasilan/imza-yetkisi-denetim.ts';
 import type { ImzaRevizyonu, ImzaYetkileriCevabi } from '#paylasilan/sozlesme/imza-yetkileri.ts';
 import { Bant, Dugme, DurumKutusu, FiltreCipleri, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -50,6 +51,7 @@ function DuzenlemeEylemleri({ duzenleme, bosMu, goster }: { duzenleme: NonNullab
   const { bildir } = useBildirim();
   const yaz = useImzaYazma();
   const [mesgul, mesgulYaz] = useState(false);
+  const eksik = duzenleme.taslak?.isler.filter((i) => isHatalari(i).length > 0).length ?? 0;
   const taslakAc = () => {
     mesgulYaz(true);
     yaz('/taslak').then(() => { goster('taslak'); }, (e: unknown) => { bildir('hata', hataIletisi(e, 'Taslak açılamadı.')); }).finally(() => { mesgulYaz(false); });
@@ -57,7 +59,7 @@ function DuzenlemeEylemleri({ duzenleme, bosMu, goster }: { duzenleme: NonNullab
   return (
     <div className="iy-eylemler">
       {duzenleme.taslak !== null
-        ? <Dugme simge="edit" onClick={() => { goster('taslak'); }}>Taslağı aç</Dugme>
+        ? <Dugme simge="edit" onClick={() => { goster('taslak'); }}>{eksik > 0 ? `Taslakta ${String(eksik)} iş eksik, tamamla` : 'Taslağı aç'}</Dugme>
         : <Dugme simge="edit" yukleniyor={mesgul} onClick={taslakAc}>{bosMu && duzenleme.bekleyen === null ? 'Taslak oluştur' : 'Düzenle'}</Dugme>}
     </div>
   );

@@ -64,31 +64,64 @@ function Sablon({ ayar }: { ayar: AyarlarCevabi }) {
   );
 }
 
+type Acilamayan = AyarlarCevabi['acilamayan'][number];
+const yenidenDene = (k: Acilamayan, istekKimligi: string) => api.post<AyarlarCevabi>(
+  `/ortak-dosyalar/ayarlar/acilamayan/${k.tur}/${encodeURIComponent(String(k.id))}/yeniden-dene`, {}, { istekKimligi },
+);
+
 function Acilamayanlar({ ayar }: { ayar: AyarlarCevabi }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const dene = useTekGonderim<{ tur: string; id: number | string }, AyarlarCevabi>({
-    mutationFn: (k) => api.post<AyarlarCevabi>(`/ortak-dosyalar/ayarlar/acilamayan/${k.tur}/${encodeURIComponent(String(k.id))}/yeniden-dene`, {}),
-    onSuccess: async (a, k) => {
+  const [suren, surenYaz] = useState<string | null>(null);
+  const [acik, acikYaz] = useState<readonly string[]>([]);
+  // Aynı nedenli kayıtlar tek satırda durur: neden bir kez okunur, alttaki kartlar aşağı itilmez (ORD-3).
+  const gruplar = [...new Set(ayar.acilamayan.map((a) => a.neden))].map((neden) => ({ neden, kayitlar: ayar.acilamayan.filter((a) => a.neden === neden) }));
+  // Kayıtlar sırayla denenir; bağlantı koparsa kalanlar denenmez, liste yine sunucudan okunur.
+  const dene = async (anahtar: string, kayitlar: readonly Acilamayan[]) => {
+    surenYaz(anahtar);
+    try {
+      let son = ayar.acilamayan;
+      for (const k of kayitlar) son = (await yenidenDene(k, yeniIstekKimligi())).acilamayan;
+      const kalan = kayitlar.filter((k) => son.some((x) => x.tur === k.tur && x.id === k.id)).length;
+      if (kayitlar.length === 1) bildir(kalan > 0 ? 'hata' : 'tamam', kalan > 0 ? 'Klasör yine açılamadı; nedeni listede.' : 'Klasör açıldı.');
+      else bildir(kalan > 0 ? 'hata' : 'tamam', `${kayitlar.length - kalan} klasör açıldı${kalan > 0 ? `, ${kalan} yine açılamadı; nedeni listede` : ''}.`);
+    } catch (h) {
+      bildir('hata', hataIletisi(h, 'Yeniden denenemedi'));
+    } finally {
       await istemci.invalidateQueries({ queryKey: anahtarlar.kok });
-      const kaldi = a.acilamayan.some((x) => x.tur === k.tur && x.id === k.id);
-      bildir(kaldi ? 'hata' : 'tamam', kaldi ? 'Klasör yine açılamadı; nedeni listede.' : 'Klasör açıldı.');
-    },
-    onError: (h) => bildir('hata', hataIletisi(h, 'Yeniden denenemedi')),
-  });
+      surenYaz(null);
+    }
+  };
+  const satir = (a: Acilamayan, neden: string | null) => {
+    const anahtar = `${a.tur}-${a.id}`;
+    return (
+      <tr key={anahtar}>
+        <td><strong>{a.etiket}</strong><span className="tc-od-ipucu tc-od-alt-satir"><time className="mono">{zamanMetni(a.zaman)}</time></span></td>
+        <td className="tc-od-mobil-gizle tc-od-ipucu">{neden}</td>
+        <td className="tc-od-hucre-is"><Dugme simge="rotate" disabled={suren !== null} yukleniyor={suren === anahtar} onClick={() => { void dene(anahtar, [a]); }}>Yeniden dene</Dugme></td>
+      </tr>
+    );
+  };
   return (
     <Kart baslik="Açılamayan klasörler" simge="alert" sag={ayar.acilamayan.length > 0 ? <Rozet ton="uyari">{ayar.acilamayan.length}</Rozet> : undefined}>
       {ayar.acilamayan.length === 0 ? <p className="tc-od-bos">Açılamayan klasör yok.</p> : (
         <table className="tc-od-acilamayan">
           <thead><tr><th scope="col">Kayıt</th><th scope="col" className="tc-od-mobil-gizle">Neden</th><th scope="col" aria-label="İşlem" /></tr></thead>
           <tbody>
-            {ayar.acilamayan.map((a) => (
-              <tr key={`${a.tur}-${a.id}`}>
-                <td><strong>{a.etiket}</strong><span className="tc-od-ipucu tc-od-alt-satir"><time className="mono">{zamanMetni(a.zaman)}</time></span></td>
-                <td className="tc-od-mobil-gizle tc-od-ipucu">{a.neden}</td>
-                <td className="tc-od-hucre-is"><Dugme simge="rotate" onClick={() => dene.mutate({ tur: a.tur, id: a.id })}>Yeniden dene</Dugme></td>
-              </tr>
-            ))}
+            {gruplar.flatMap(({ neden, kayitlar }) => {
+              if (kayitlar.length === 1) return kayitlar.map((a) => satir(a, neden));
+              const gorunur = acik.includes(neden);
+              return [
+                <tr key={neden}>
+                  <td>
+                    <Dugme simge={gorunur ? 'up' : 'down'} aria-expanded={gorunur} onClick={() => acikYaz(gorunur ? acik.filter((x) => x !== neden) : [...acik, neden])}>{kayitlar.length} kayıt</Dugme>
+                  </td>
+                  <td className="tc-od-acilamayan-neden tc-od-ipucu">{neden}</td>
+                  <td className="tc-od-hucre-is"><Dugme simge="rotate" disabled={suren !== null} yukleniyor={suren === neden} onClick={() => { void dene(neden, kayitlar); }}>Hepsini yeniden dene</Dugme></td>
+                </tr>,
+                ...(gorunur ? kayitlar.map((a) => satir(a, null)) : []),
+              ];
+            })}
           </tbody>
         </table>
       )}
