@@ -38,7 +38,7 @@ const MIL: OnRotaCevabi = {
 };
 type Satir = NcKutuphaneCevabi['programlar'][number];
 const satir = (id: number, kimlik: string, ek: Partial<Satir> = {}): Satir => ({
-  id, programKimligi: kimlik, malzeme: { no: 7, kod: 'ORN-PRC-1002', ad: null }, opNo: null, onRota: null, revizyonKodu: null, ad: kimlik, kontrol: 'heidenhain',
+  id, programKimligi: kimlik, malzeme: { no: 7, kod: 'ORN-PRC-1002', ad: null }, opNo: null, operasyonDurumu: null, onRota: null, revizyonKodu: null, ad: kimlik, kontrol: 'heidenhain',
   makine: { id: 3, kod: 'ORN-CNC-01' }, durum: 'taslak', guncelleme: '2026-12-01T08:00:00.000Z', onay: null, onaylayan: null, ...ek,
 });
 const KUTUPHANE: NcKutuphaneCevabi = {
@@ -48,12 +48,12 @@ const KUTUPHANE: NcKutuphaneCevabi = {
     satir(3, 'O4132', { malzeme: null, onRota: null, ad: 'ORN_KARTSIZ.H' }),
     satir(4, 'O4133', { malzeme: { no: 8, kod: 'ORN-PRC-2000', ad: null } }),
     satir(5, 'O4134', { durum: 'eski' }),
-    satir(6, 'O4135', { opNo: 20 }),
+    satir(6, 'O4135', { opNo: 20, operasyonDurumu: 'rotada' }),
   ],
 };
 const PROGRAM2: NcProgramCevabi = {
   program: {
-    id: 2, opNo: null, malzemeNo: 7, onRota: null, programKimligi: 'O4131', revizyonKodu: null, ad: 'O4131', kontrol: 'heidenhain', makine: { id: 3, kod: 'ORN-CNC-01' },
+    id: 2, operasyonId: null, opNo: null, operasyonDurumu: null, malzemeNo: 7, onRota: null, programKimligi: 'O4131', revizyonKodu: null, ad: 'O4131', kontrol: 'heidenhain', makine: { id: 3, kod: 'ORN-CNC-01' },
     camYazilimi: null, camDosyasi: null, sifirNoktasi: null, cevrimSuresiDk: null, durum: 'taslak', aciklama: null, surum: 6, guncelleme: '2026-12-01T08:00:00.000Z',
     onay: null, onaylayan: null, takimlar: [], aparatlar: [],
   },
@@ -148,7 +148,7 @@ describe('NC/CAM eBOM görünümü (4077 a)', () => {
     fireEvent.change(within(pencere).getByLabelText(/Program kimliği/), { target: { value: 'O4140' } });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await vi.waitFor(() => { expect(govdeler.map((g) => g.yol)).toEqual(['/proses/nc-programlari/ekle']); });
-    expect(govdeler[0]?.govde).toMatchObject({ programKimligi: 'O4140', ad: 'O4140', malzemeNo: null, opNo: null, onRota: { onRotaId: 11, opNo: 40 } });
+    expect(govdeler[0]?.govde).toMatchObject({ programKimligi: 'O4140', ad: 'O4140', malzemeNo: null, operasyonId: null, onRota: { onRotaId: 11, opNo: 40 } });
   });
 
   it('aktarılmış ön rota donar: seçim ve yeni program yok', async () => {
