@@ -615,6 +615,8 @@ export function Atolye3B() {
   const [satir, satirYaz] = useState<GeometriModelSatiri | null>(null);
   const { ekler } = useModelYetkisi();
   const [ekleAcik, ekleAcikYaz] = useState(false);
+  // Eklenen model listenin başındadır; süzgeç ya da sayfa onu gizliyorsa kim yayınlayacağı bilinemez: liste baştan açılır.
+  const [listeNo, listeNoYaz] = useState(0);
   const sec = (s: GeometriModelSatiri) => { bosaldiYaz(false); satirYaz(s); adresYaz({ rev: String(s.revizyonId) }); };
   // Tıklanmadan açılan modelin listedeki satırı: başlıktaki kısa yol ve yayın bekleyen modelin ayrıntısı bundan bilinir.
   const [bulunan, bulunanYaz] = useState<GeometriModelSatiri | null>(null);
@@ -635,19 +637,21 @@ export function Atolye3B() {
       <SayfaBasligi baslik="3D Atölyesi" simge="expand" alt={`${c.baslik}: ${c.alt}`}
         {...(seciliSatir === null ? {} : { ek: <StudyoKisayolu satir={seciliSatir} /> })}
         {...(ekler ? { birincil: { etiket: 'Model ekle', simge: 'plus' as const, yap: () => { ekleAcikYaz(true); } } } : {})} />
-      {ekleAcik && <ModelEkle kapat={() => { ekleAcikYaz(false); }} eklendi={(yeni) => { if (yeni !== null) { bosaldiYaz(false); satirYaz(null); adresYaz({ rev: String(yeni) }); } }} />}
-      <div className={`tc-g3b-izgara${revizyonId === null ? '' : ' tc-g3b-secili'}`}>
-        <ModelListesi secili={revizyonId} sec={sec} bulundu={bulundu} />
-        <section className="tc-g3b-sag" aria-label="Model ayrıntısı">
-          {revizyonId === null ? <DurumKutusu durum="bos" mesaj="Soldan bir model seçin." /> : (
-            <>
-              <Dugme tur="ikincil" simge="chev-left" className="tc-g3b-geri" onClick={() => { sonRevYaz(null); bosaldiYaz(true); satirYaz(null); adresYaz({}); }}>Listeye dön</Dugme>
-              {taslak !== null
-                ? <TaslakModel satir={taslak} yayinlayanlar={yayinlayanlar} yayinlandi={() => { satirYaz({ ...taslak, yayinda: true, durum: 'yok' }); }} />
-                : <ModelAyrintisi key={revizyonId} revizyonId={revizyonId} satir={satir?.revizyonId === revizyonId ? satir : null} yonlendir={yonlendir} calisma={calisma} />}
-            </>
-          )}
-        </section>
+      {ekleAcik && <ModelEkle kapat={() => { ekleAcikYaz(false); }} eklendi={(yeni) => { if (yeni !== null) { listeNoYaz((n) => n + 1); bosaldiYaz(false); satirYaz(null); adresYaz({ rev: String(yeni) }); } }} />}
+      <div className="tc-g3b-kap">
+        <div className={`tc-g3b-izgara${revizyonId === null ? '' : ' tc-g3b-secili'}`}>
+          <ModelListesi key={listeNo} secili={revizyonId} sec={sec} bulundu={bulundu} />
+          <section className="tc-g3b-sag" aria-label="Model ayrıntısı">
+            {revizyonId === null ? <DurumKutusu durum="bos" mesaj="Soldan bir model seçin." /> : (
+              <>
+                <Dugme tur="ikincil" simge="chev-left" className="tc-g3b-geri" onClick={() => { sonRevYaz(null); bosaldiYaz(true); satirYaz(null); adresYaz({}); }}>Listeye dön</Dugme>
+                {taslak !== null
+                  ? <TaslakModel satir={taslak} yayinlayanlar={yayinlayanlar} yayinlandi={() => { satirYaz({ ...taslak, yayinda: true, durum: 'yok' }); }} />
+                  : <ModelAyrintisi key={revizyonId} revizyonId={revizyonId} satir={satir?.revizyonId === revizyonId ? satir : null} yonlendir={yonlendir} calisma={calisma} />}
+              </>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );

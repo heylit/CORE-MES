@@ -46,7 +46,7 @@ export function ModelEkle({ kapat, eklendi }: { kapat: () => void; eklendi: (rev
     onMutate: () => { hataYaz(null); ilerlemeYaz(0); },
     onSuccess: async ({ revizyonId }) => {
       await istemci.invalidateQueries({ queryKey: ['geometri', 'modeller'] });
-      bildir('bilgi', yayinlar ? 'Model eklendi, yayın bekliyor. "Yayınla" deyince ölçülür.' : 'Model eklendi, yayın bekliyor. Yayınlayabilecek kişilere bildirim gitti; yayınlanınca ölçülür.');
+      bildir('bilgi', yayinlar ? 'Model eklendi, yayın bekliyor. "Yayınla" deyince ölçülür.' : 'Model eklendi, yayın bekliyor. Yayınlanınca ölçülür.');
       eklendi(revizyonId);
       kapat();
     },

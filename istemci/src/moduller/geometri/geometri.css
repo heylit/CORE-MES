@@ -42,12 +42,10 @@
   .tc-g3b-secili > .tc-g3b-liste, .tc-g3b-izgara:not(.tc-g3b-secili) > .tc-g3b-sag { display: flex; }
   .tc-g3b-geri { display: none; }
 }
-/* Bilgisayarda liste, görüntü ve sonuç yan yana: model değişince sonuç kaydırmadan okunur. */
-@media (min-width: 1024px) {
+/* Üçüne yer varsa liste, görüntü ve sonuç yan yana: model değişince sonuç kaydırmadan okunur. Ölçü sayfanın kendi genişliğidir, menü açıkken pencere yanıltır. */
+.tc-g3b-kap { container: tc-g3b-kap / inline-size; min-width: 0; }
+@container tc-g3b-kap (min-width: 920px) {
   .tc-g3b-izgara { grid-template-columns: calc(var(--b-6) * 9) minmax(0, 1fr); }
-  .tc-g3b-sag { container-type: inline-size; }
-}
-@container (min-width: 640px) {
   .tc-g3b-ayrinti:is([data-calisma='analiz'], [data-calisma='ham'], [data-calisma='ozellikler']) { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); align-items: start; }
   .tc-g3b-ayrinti > .tc-g3b-baslik { grid-column: 1 / -1; }
 }
@@ -207,9 +205,8 @@ span.tc-g3b-mo-ac { cursor: default; }
 
 /* Model ekle penceresi ve taslak model (giriş akışı). */
 .tc-g3b-form { display: grid; gap: var(--b-3); }
-.tc-g3b-taslak { display: grid; gap: var(--b-3); justify-items: center; padding-block: var(--b-4); }
-.tc-g3b-taslak .tc-g3b-baslik { justify-self: stretch; }
-.tc-g3b-taslak-eylem { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--b-3); }
+.tc-g3b-taslak { display: grid; gap: var(--b-3); justify-items: start; padding-block: var(--b-4); }
+.tc-g3b-taslak-eylem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
 .tc-g3b-bag { display: inline-flex; align-items: center; gap: var(--b-1); font-weight: 600; }
 
 /* Gruplar (3281-1, A düzeni): satırda adet ve açma oku; üstte dört sayı; açılan grupta tek delikler. Açık grup seçili gruptur. */

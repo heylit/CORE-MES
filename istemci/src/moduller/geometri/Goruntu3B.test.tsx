@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three';
 import { PATLATMA_KATI } from './gorunum.ts';
-import { PatlatmaCubugu, patlatmaKur } from './Goruntu3B.tsx';
+import { kameraUzakligi, PatlatmaCubugu, patlatmaKur } from './Goruntu3B.tsx';
 
 // Model okuyucu wasm ithal eder; bu testte model okunmaz.
 vi.mock('../belge-merkezi/disari.ts', () => ({ birak: vi.fn(), modelOku: vi.fn() }));
@@ -33,6 +33,21 @@ describe('patlatmaKur (2139)', () => {
     // Pim merkezi iç grupta 10; kayma (10 - 1) x kat, ara düğüm 2 kat büyük olduğu için ebeveyninde yarısı.
     expect(q.birim.x).toBeCloseTo((9 * PATLATMA_KATI) / 2);
     expect(q.ilk.x).toBe(5);
+  });
+});
+
+describe('kameraUzakligi (4966)', () => {
+  it('model dar görüntüde de kenardan taşmaz; geniş görüntüde uzaklık yarıçapın üç katıdır', () => {
+    const boy = new Vector3(45, 20, 10), r = boy.length() / 2;
+    const koseler = [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => new Vector3(x * boy.x, y * boy.y, z * boy.z).multiplyScalar(0.5))));
+    for (const oran of [0.8, 0.9, 1.03, 1.2, 2]) {
+      const k = new PerspectiveCamera(35, oran, r / 100, r * 100);
+      k.position.set(1.4, 1, 1.8).setLength(kameraUzakligi(r, k));
+      k.lookAt(0, 0, 0);
+      k.updateMatrixWorld();
+      for (const p of koseler) expect(Math.abs(p.clone().project(k).x), `en-boy ${String(oran)}`).toBeLessThan(0.96);
+    }
+    expect(kameraUzakligi(10, { fov: 35, aspect: 2 })).toBe(30);
   });
 });
 

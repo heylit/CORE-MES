@@ -1046,6 +1046,35 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.equal(kaldir.statusCode, 200, kaldir.body);
       assert.deepEqual(await acikMi(silinen.id), [false], 'silinen belgenin görevi kalmaz');
 
+      // Yayındaki modele yeni sürüm: görev ilk kez burada açılır; bekleyen taslak silinip yayındaki kalınca kapanır.
+      const ekRevizyon = async (o: Oturum, yol: string, surum: number): Promise<void> => {
+        const c = await gonder(o, `${yol}/revizyon-ekle`, { ozet: await yukle(o, step()), dosyaAdi: 'c.step', surum });
+        assert.equal(c.statusCode, 200, c.body);
+      };
+      const taslagiSil = async (id: number): Promise<void> => {
+        const b = (await oku(yonetici, `/cizimler/${id}`)).json<BelgeAyrintisi>();
+        const taslak = b.revizyonlar.find((r) => r.durum === 'taslak');
+        const c = await gonder(yonetici, `/cizimler/${id}/revizyonlar/${String(taslak?.id)}/sil`, { surum: b.surum });
+        assert.equal(c.statusCode, 200, c.body);
+      };
+      const yayinda = async (id: number): Promise<number> => (await oku(yonetici, `/cizimler/${id}`)).json<BelgeAyrintisi>().surum;
+      const karttan = await modelEkle(yonetici, no);
+      assert.equal((await gonder(yonetici, `/cizimler/${karttan.id}/revizyonlar/${karttan.revizyonId}/yayinla`, { surum: karttan.surum })).statusCode, 200);
+      await ekRevizyon(malzemeci, `/cizimler/malzemeler/${no}/belgeler/${karttan.id}`, await yayinda(karttan.id));
+      assert.deepEqual(await acikMi(karttan.id), [true], 'karttan yeni sürüm görevi açar');
+      await taslagiSil(karttan.id);
+      assert.deepEqual(await acikMi(karttan.id), [false], 'taslak silinince bekleyen kalmaz');
+
+      // Çizim Merkezi'nden eklenen model ve yeni sürüm de aynı görevi açar; malzemesi yoksa belgenin adı yazar.
+      const rol = await vt().tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('test_merkez_yazan', 'test_merkez_yazan') RETURNING id");
+      for (const islem of ['sayfa.cizimler', 'belge-merkezi.yaz']) await vt().sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [rol?.id, islem]);
+      const merkezYazan = await girisYap('test_merkez_yazan', yonetici.id);
+      const merkezden = await belgeAc(merkezYazan, '3b-model', step(), 'Bağsız deneme modeli');
+      assert.deepEqual((await gorevler(yonetici, merkezden.id)).map((x) => [x.baslik, x.acik]), [['3B model yayın bekliyor: Bağsız deneme modeli', true]]);
+      assert.equal((await gonder(yonetici, `/cizimler/${merkezden.id}/revizyonlar/${String(merkezden.revizyonlar[0]?.id)}/yayinla`, { surum: merkezden.surum })).statusCode, 200);
+      await ekRevizyon(merkezYazan, `/cizimler/${merkezden.id}`, await yayinda(merkezden.id));
+      assert.equal((await acikMi(merkezden.id)).at(-1), true, 'merkezden yeni sürüm görevi açar');
+
       const adlar = await vt().tx((db) => yayinlayabilenler(db));
       assert.ok(adlar.includes('Deneme cizim-1') && adlar.includes('Deneme cizim-2'));
       assert.ok(!adlar.includes('Deneme cizim-3'), 'yayınlayamayan listede yok');
