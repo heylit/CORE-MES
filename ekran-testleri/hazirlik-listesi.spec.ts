@@ -34,6 +34,17 @@ test.describe('yetkili', () => {
     expect(ag.yazmalar, 'okuma yazmaz').toEqual([]);
   });
 
+  test('uzun emir numarası satıra bölünür: kart sayfayı yana taşırmaz, tabloda yandaki sütunun üstüne binmez', async ({ page, ac }) => {
+    const uzunNo = 'ORN.P.UZUNPROJE.00026-MM-ORNEKPARCA-00001-26-12-007';
+    await page.route('**/api/adimli-emirler/adim-matrisi', (r) => r.fulfill({ json: { ...UZUN, emirler: UZUN.emirler.map((e) => ({ ...e, emirNo: uzunNo })) } }));
+    await ac('/uretim-emirleri/hazirlik-listesi');
+    await expect(page.getByText(uzunNo).first()).toBeVisible();
+    expect(await page.locator('main.tc-kabuk-icerik').evaluate((m) => m.scrollWidth - m.clientWidth)).toBeLessThanOrEqual(0);
+    if (telefonMu(page)) return;
+    const pay = await page.locator('.tc-ih-no').first().evaluate((d) => d.closest('th')!.getBoundingClientRect().right - d.getBoundingClientRect().right);
+    expect(pay, 'numara kendi sütununda kalır').toBeGreaterThanOrEqual(0);
+  });
+
   test('uzun ad ve sipariş sözüyle tablo kabına sığar, düğme parmak boyundadır', async ({ page, ac }) => {
     await page.route('**/api/adimli-emirler/adim-matrisi', (r) => r.fulfill({ json: UZUN }));
     await ac('/uretim-emirleri/hazirlik-listesi');

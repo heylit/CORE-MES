@@ -120,8 +120,8 @@ describe('arkon operatör özeti (gerçek PostgreSQL)', () => {
 
   // Sayım defteri yalnız eklenir; testte zamanı seçmek için sahip bağlantısıyla doğrudan yazılır (gün başından `saat` saat sonra).
   const sayimYaz = (emirId: number, kisiId: number, istasyonId: number, saat: number, adet: number): Promise<unknown> => sahip().sorgu(
-    `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, zaman)
-     VALUES ($1, $2, $3, 'saglam', $4, to_timestamp($5::double precision / 1000))`, [emirId, kisiId, istasyonId, adet, gunBasi + saat * SAAT]);
+    `INSERT INTO uretim_sayimi (emir_id, is_emri_id, kisi_id, istasyon_id, tur, adet, zaman)
+     VALUES ($1, (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1), $2, $3, 'saglam', $4, to_timestamp($5::double precision / 1000))`, [emirId, kisiId, istasyonId, adet, gunBasi + saat * SAAT]);
 
   const ozet = async (cerez: string | null, sorgu = ''): Promise<Cevap<OperatorOzetiCevabi>> => istek<OperatorOzetiCevabi>(cerez, 'GET', `/arkon/operator-ozeti${sorgu}`);
   const hesapla = (kisiId: number, sorgu: Parameters<typeof operatorOzeti>[2] = { donem: 'gun' }): Promise<OperatorOzetiCevabi> =>
@@ -286,6 +286,17 @@ describe('arkon operatör özeti (gerçek PostgreSQL)', () => {
     const hafta = await hesapla(kisiler[0]!.id, { donem: 'hafta' });
     assert.deepEqual(hafta.basari, s.basari, 'haftanın öteki günlerinde kayıt yok');
     assert.equal(hafta.ekipOrtalamasi, null, 'ekip ortalaması yalnız bugün');
+
+    // 4962: plan dışı iş başarıyı ve ekip ortalamasını şişirmez; günün sayımı bütün üretimdir. Başka merkezde planlı iş plandadır.
+    const disi = await isEmriKur(o.makineler[0]!, { birimSureDk: '2', bas: 13, bit: 15 });
+    await sahip().sorgu('DELETE FROM plan_yerlesimi WHERE is_emri_id = $1', [disi.isEmriId]);
+    await sayimYaz(disi.emirId, kisiler[0]!.id, o.istasyonId, 9.2, 40);
+    const p = await hesapla(kisiler[0]!.id);
+    assert.deepEqual([p.basari!.uretilen, p.basari!.oran, p.ekipOrtalamasi, p.saglam, p.gunler.at(-1)!.saglam], [30, 0.5, 0.75, 70, 70]);
+    const uzak = await ortamKur(1);
+    const uzakIs = await isEmriKur(uzak.makineler[0]!, { birimSureDk: '2', bas: 8, bit: 12 });
+    await sayimYaz(uzakIs.emirId, kisiler[0]!.id, uzak.istasyonId, 9.3, 6);
+    assert.equal((await hesapla(kisiler[0]!.id)).basari!.uretilen, 36);
 
     await sahip().sorgu('DELETE FROM makine_kisi WHERE kisi_id = $1', [kisiler[2]!.id]);
     assert.equal((await hesapla(kisiler[0]!.id)).ekipOrtalamasi, null, '2 kişi: ortalama gösterilmez');

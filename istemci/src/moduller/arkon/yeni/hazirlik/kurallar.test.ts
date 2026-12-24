@@ -295,12 +295,23 @@ describe('4487 iş durumu ve açıklama', () => {
     const ac = (s: ReturnType<typeof satir>, h: Parameters<typeof isHali>[1]) => isHali(s, h, ad).aciklama;
     expect(ac(satir(pk()), [m('talimat', 'eksik', true), m('nc', 'eksik'), m('olcu', 'eksik'), m('takim', 'eksik'), YAYIN]))
       .toBe('Eksik: NC programı, Ölçü aleti ve 2 madde daha.');
-    expect(ac(satir(pk()), [m('talimat', 'eksik', true), YAYIN])).toBe('Uyarı: Hazırlık talimatı; iş başlar.');
+    expect(ac(satir(pk()), [m('talimat', 'eksik', true), YAYIN])).toBe('Tamamlanmayan: Hazırlık talimatı; iş başlar.');
     expect(ac(satir(pk()), [m('nc', 'tamam'), YAYIN])).toBe('Hazırlık tamam; terminale gönderilebilir.');
     expect(ac(satir(null), null)).toBe('İş paketi açılmadı.');
     expect(ac(satir(pk({ status: 'published', dirty: true }), 'published'), null)).toBe('Değişiklik var; terminale gönderilmedi.');
     expect(ac(satir(pk({ status: 'published' }), 'published'), null)).toBe('Terminalde; operatör başlatmadı.');
-    expect(ac(satir(pk({ status: 'published' }), 'published'), [m('nc', 'eksik')])).toBe('Eksik: NC programı; operatör başlatamaz.');
+    expect(ac(satir(pk({ status: 'published' }), 'published'), [m('nc', 'eksik')])).toBe('Terminalde ama eksik: NC programı; operatör başlatamaz.');
+    // 4960: Uyarır ve Gerekçeyle geç'teki eksik başlatmayı durdurmaz; gönderilmiş iş Terminalde'dir ve ne olacağını terminalle aynı söyler.
+    const gitti = satir(pk({ status: 'published' }), 'published');
+    const gec = { ...m('nc', 'eksik', true), etki: 'gec' }, sor = { ...m('olcu', 'eksik', true), etki: 'sor' };
+    expect(isHali(gitti, [gec, YAYIN], ad)).toMatchObject({ durum: 'terminalde', aciklama: 'Terminalde; eksik: NC programı; başlatma engellenmez.', hazir: 0, toplam: 1 });
+    expect(isHali(gitti, [gec, sor], ad)).toMatchObject({ durum: 'terminalde', aciklama: 'Terminalde; eksik: Ölçü aleti, NC programı; başlatırken gerekçe sorulur.' });
+    // Terminalin söylemediği (kodda uyaran) eksik açıklamayı doldurmaz; sayısı Hazırlık sütunundadır.
+    const sessiz = { ...m('talimat', 'eksik', true), etki: 'gec', terminalde: false };
+    expect(isHali(gitti, [gec, sessiz], ad)).toMatchObject({ aciklama: 'Terminalde; eksik: NC programı; başlatma engellenmez.', toplam: 2 });
+    expect(isHali(gitti, [sessiz], ad)).toMatchObject({ durum: 'terminalde', aciklama: 'Terminalde; operatör başlatmadı.' });
+    expect(isHali(gitti, [gec, sor, m('takim', 'eksik')], ad)).toMatchObject({ durum: 'eksik', aciklama: 'Terminalde ama eksik: Takım; operatör başlatamaz.' });
+    expect(isHali(satir(pk()), [sor, YAYIN], ad)).toMatchObject({ durum: 'uyarili', aciklama: 'Tamamlanmayan: Ölçü aleti; başlatırken gerekçe sorulur.' });
     expect(ac(satir(pk({ status: 'published' }), 'production', false, { state: 'running' } as Parameters<typeof isHali>[0]['sonuc']), null)).toBe('Operatör çalışıyor.');
     // Hazırlığı okunmayan taslağın ve biten işin nedeni bilinmez: uydurulmaz.
     expect(ac(satir(pk()), null)).toBeNull();

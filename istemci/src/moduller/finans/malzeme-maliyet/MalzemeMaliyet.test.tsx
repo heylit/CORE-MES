@@ -9,9 +9,9 @@ const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govd
 // Kart kodları ve tutarlar uydurmadır.
 const maliyet = (anahtar: number, birimMaliyet: string, surum = 2) => ({ anahtar, birimMaliyet, paraBirimi: 'TRY', guncelleme: '2026-11-28T07:12:00.000Z', guncelleyenId: 1, surum });
 const SATIRLAR = [
-  { anahtar: 1, kod: 'HM-ORN-00001', ad: 'ORNEK Çubuk Ø50', tur: 'hammadde', birim: 'kg', aktif: true, maliyet: maliyet(1, '42.5000') },
-  { anahtar: 4, kod: 'SR-ORN-00004', ad: 'ORNEK Kesme yağı', tur: 'sarf', birim: 'lt', aktif: true, maliyet: null },
-  { anahtar: 7, kod: 'HM-ORN-00007', ad: 'ORNEK Eski levha', tur: 'hammadde', birim: 'kg', aktif: false, maliyet: maliyet(7, '38.9000', 1) },
+  { anahtar: 1, kod: 'HM-ORN-00001', ad: 'ORNEK Çubuk Ø50', tur: 'hammadde', birim: 'kg', aktif: true, maliyet: maliyet(1, '42.5000'), kullanilanFiyat: null },
+  { anahtar: 4, kod: 'SR-ORN-00004', ad: 'ORNEK Kesme yağı', tur: 'sarf', birim: 'lt', aktif: true, maliyet: null, kullanilanFiyat: { birimFiyat: '40', kaynak: 'son-alis' as const, alisGunu: '2026-10-05' } },
+  { anahtar: 7, kod: 'HM-ORN-00007', ad: 'ORNEK Eski levha', tur: 'hammadde', birim: 'kg', aktif: false, maliyet: maliyet(7, '38.9000', 1), kullanilanFiyat: null },
 ];
 
 function sunucuKur(islemler: string[], kesildi = false) {
@@ -50,6 +50,17 @@ describe('Malzeme maliyetleri (4106 a)', () => {
     expect(screen.queryByText(/ilk 2000 aktif kartı/)).toBeNull();
     expect(screen.queryByRole('button', { name: /maliyetini (düzenle|gir|kaldır)/ })).toBeNull();
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+  });
+
+  it('4897: girilmemiş maliyetin yerine kullanılan fiyat kaynağı ve günüyle yazar; girilmişte "Girilen maliyet"', async () => {
+    sunucuKur(['finans.maliyet-oku']);
+    ac();
+    const tablo = await screen.findByRole('table', { name: 'Malzeme maliyetleri' });
+    const satir = (kod: string) => within(tablo).getByText(kod).closest('tr')!;
+    expect(satir('SR-ORN-00004').textContent).toContain('40,00 ₺ Son alış, 05.10.2026');
+    expect(within(satir('SR-ORN-00004')).getByText('Girilmedi')).toBeTruthy();
+    expect(within(satir('HM-ORN-00001')).getByText('Girilen maliyet')).toBeTruthy();
+    expect(screen.getByText(/Satın Alma kg fiyatı, o da yoksa son alış/)).toBeTruthy();
   });
 
   it('finans.maliyet-yaz tutarı sürümle yazar; girilmemiş satır sürümsüz ilk giriş olur; etikette birim yazar', async () => {

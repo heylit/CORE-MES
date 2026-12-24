@@ -8,10 +8,17 @@ const paket = {
   primary: null, plan: [], steps: [], seq: 1, status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
 };
 
-async function baslat(page: Page, bilgi: TestInfo, ac: (yol: string) => Promise<unknown>): Promise<void> {
+async function baslat(page: Page, bilgi: TestInfo, ac: (yol: string) => Promise<unknown>, ek: { tmi?: object; sonuc?: object } = {}): Promise<void> {
   test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
   await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-KONTROL')); });
-  const p = { ...paket, id: `${paket.id}-${bilgi.testId}-${String(bilgi.retry)}-${String(bilgi.repeatEachIndex)}-${String(process.pid)}` };
+  const p = { ...paket, id: `${paket.id}-${bilgi.testId}-${String(bilgi.retry)}-${String(bilgi.repeatEachIndex)}-${String(process.pid)}`, ...(ek.tmi ? { tmi: ek.tmi } : {}) };
+  if (ek.sonuc) {
+    await page.route(/\/api\/arkon\/belgeler\/results(\/.*)?(\?.*)?$/, (r) => {
+      const govde = { id: p.id, no: p.no, state: 'queued', good: 0, scrap: 0, meas: {}, pins: [], at: 1, ...ek.sonuc };
+      if (r.request().method() !== 'GET') return r.fulfill({ json: { surum: 2 } });
+      return r.fulfill({ json: /results\//.test(r.request().url()) ? { belge: { kimlik: p.id, surum: 1, govde } } : { belgeler: [{ kimlik: p.id, surum: 1, govde }] } });
+    });
+  }
   await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: p.id, surum: 1, govde: p }] } }));
   await ac('/uretim-terminali');
   await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
@@ -46,6 +53,37 @@ test.describe('karar yetkisi olmayan operatör', () => {
       await sayim.getByLabel('Sağlam adet').fill('4');
       await sayim.getByRole('button', { name: 'Sağlam yaz' }).click();
       await expect(sayim.getByText('26 parça yazılmadı')).toBeVisible();
+    });
+  }
+});
+
+// 4816: reddedilen lotun önceki kararları, uzun gerekçe ve yeniden karar alanları kartın kutusunda kalır; dokunma hedefleri 44 px'ten küçük değildir.
+test.describe('reddedilen lotun yeniden kararı', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  const uzun = 'ORN gerekçe: çap ölçüsü üst sınırın üstünde, yüzeyde çapak ve derin çizik var; ayıklama sonrası yeniden bakılacak.';
+  const ret = (n: number, adet: number) => ({ karar: 'ret', bulunan: { Kritik: 0, Majör: 5, Minör: 2 }, not: uzun, at: n, by: 'ORN Kaliteci', kayit: { no: `LOT-ORN-${String(n)}`, karar: 'Ret', redde: String(adet), adet } });
+  for (const [en, boy] of [[1280, 1000], [768, 1024], [360, 780]] as const) {
+    test(`${String(en)}: düğme alanları açar, hiçbir şey taşmaz`, async ({ page, ac }, bilgi) => {
+      await page.setViewportSize({ width: en, height: boy });
+      await baslat(page, bilgi, ac, {
+        tmi: { aql: { n: 13, ac: 0, re: 1 }, yenidenSunum: { onceki: 'LOT-ORN-4', N: 26, aql: { n: 8, ac: 0, re: 1 } } },
+        sonuc: { lotKarari: ret(4, 27), oncekiLotKararlari: [ret(1, 30), ret(2, 29), ret(3, 28)] },
+      });
+      const lot = page.getByRole('region', { name: 'Lot kararı' });
+      await expect(lot.getByText(/^Lot reddedildi/)).toHaveCount(4);
+      const tasma = () => lot.evaluate((k) => {
+        const kutu = k.getBoundingClientRect();
+        return [...k.querySelectorAll('*')].filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.left < kutu.left - 1 || r.right > kutu.right + 1); }).map((x) => x.className || x.tagName);
+      });
+      const dugme = lot.getByRole('button', { name: 'Ayıklandı, yeniden karar ver' });
+      expect((await dugme.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(await tasma()).toEqual([]);
+      await dugme.click();
+      await expect(lot.getByText('Yeniden sunulan lot 26 parça')).toBeVisible();
+      await expect(lot.getByText(/numune 8 parça/)).toBeVisible();
+      expect(await tasma()).toEqual([]);
+      await lot.getByLabel('Bulunan Majör kusurlu').fill('0');
+      await expect(lot.getByRole('button', { name: 'Kabul' })).toBeEnabled();
     });
   }
 });

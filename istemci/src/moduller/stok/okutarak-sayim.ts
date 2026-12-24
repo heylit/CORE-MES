@@ -5,7 +5,10 @@ import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
 // yalnız hangi satırın okutulmadığını bulmak için tutulur, miktarları ekrana çıkmaz. Saf: okutmanın çözümünü duruma uygular.
 
 export interface SayimSatiri { malzemeId: number; malzemeAd: string | null; partiId: number | null; partiEtiketi: string | null; birim: string | null; miktar: string; elle: boolean }
-export interface SayilanGoz { konumId: number; kod: string; sistem: { malzemeId: number; partiId: number | null }[]; satirlar: SayimSatiri[] }
+// Sayım yalnız serbest stoğu sayar (STK-S3): işlem görmüş (statülü) ya da kalitesi serbest olmayan satır sayılmaz; serbest satıra yazılırsa
+// aynı parça stokta iki kez durur (5003).
+export const serbestSatirMi = (b: Pick<BakiyeSatiri, 'statuId' | 'kaliteDurumu'>): boolean => b.statuId === null && (b.kaliteDurumu ?? 'serbest') === 'serbest';
+export interface SayilanGoz { konumId: number; kod: string; sistem: { malzemeId: number; partiId: number | null }[]; sayilmayan: { malzemeId: number; partiId: number | null }[]; satirlar: SayimSatiri[] }
 export interface SayimDurumu { gozler: SayilanGoz[]; acik: number | null }
 export const SAYIM_BASI: SayimDurumu = { gozler: [], acik: null };
 export type SonucTonu = 'tamam' | 'uyari' | 'hata';
@@ -33,9 +36,11 @@ const sonuc = (ton: SonucTonu, baslik: string, alt: string): OkutmaSonucu => ({ 
 export function okutmaUygula(d: SayimDurumu, kod: string, c: KodCozCevabi): { durum: SayimDurumu; sonuc: OkutmaSonucu } {
   if (c.tur === 'konum') {
     const var_ = d.gozler.find((g) => g.konumId === c.konum.id);
-    const sistem = c.bakiyeler.map((b: BakiyeSatiri) => ({ malzemeId: b.malzemeId, partiId: b.partiId }));
-    const gozler = var_ ? d.gozler : [...d.gozler, { konumId: c.konum.id, kod: c.konum.kod, sistem, satirlar: [] }];
-    return { durum: { gozler, acik: c.konum.id }, sonuc: sonuc('tamam', `Göz ${c.konum.kod}`, 'Şimdi bu gözdeki lot ya da malzeme etiketlerini okut.') };
+    const yer = (b: BakiyeSatiri) => ({ malzemeId: b.malzemeId, partiId: b.partiId });
+    const sistem = c.bakiyeler.filter(serbestSatirMi).map(yer);
+    const sayilmayan = c.bakiyeler.filter((b) => !serbestSatirMi(b) && !b.miktar.startsWith('-')).map(yer);
+    const gozler = var_ ? d.gozler : [...d.gozler, { konumId: c.konum.id, kod: c.konum.kod, sistem, sayilmayan, satirlar: [] }];
+    return { durum: { gozler, acik: c.konum.id }, sonuc: sonuc('tamam', `Göz ${c.konum.kod}`, sayilmayan.length > 0 ? 'Yalnız serbest parçaları okut; işlem görmüş ve kalite kararı bekleyen parça bu sayıma girmez.' : 'Şimdi bu gözdeki lot ya da malzeme etiketlerini okut.') };
   }
   // Raf etiketi stok yeri değildir ve bu çözücüde tanınmaz; sayım gözün etiketiyle yapılır.
   if (c.tur === 'bilinmiyor') {
@@ -57,10 +62,16 @@ export function okutmaUygula(d: SayimDurumu, kod: string, c: KodCozCevabi): { du
     partiId = partiler[0] ?? null;
     partiEtiketi = null;
   }
+  // Etiket parçanın durumunu söylemez: gözde yalnız sayılmayan durumda duran lot okutulunca satır açılmaz. Malzeme etiketi lotu da söylemez,
+  // malzemenin başka lottaki sayılmayan parçası da uyarılır.
+  const baskaDurumda = goz.sayilmayan.some((s) => s.malzemeId === c.ozet.id && (c.tur === 'malzeme' || s.partiId === null || s.partiId === partiId));
+  if (baskaDurumda && !goz.sistem.some((s) => s.malzemeId === c.ozet.id && s.partiId === partiId)) {
+    return { durum: d, sonuc: sonuc('hata', `${c.ozet.ad ?? c.ozet.kod}: bu sayıma girmez`, 'Bu gözde yalnız işlem görmüş ya da kalite kararı bekleyen parçası var; sayım serbest parçayı sayar.') };
+  }
   const { goz: yeni, satir } = satirEkle(goz, { malzemeId: c.ozet.id, malzemeAd: c.ozet.ad ?? c.ozet.kod, partiId, partiEtiketi, birim: c.ozet.birim });
   const durum = { ...d, gozler: d.gozler.map((g) => (g === goz ? yeni : g)) };
   const ad = satir.malzemeAd ?? `Kart ${satir.malzemeId}`;
-  const yer = `Göz ${goz.kod}${partiEtiketi ? ` · parti ${partiEtiketi}` : ''}`;
+  const yer = `Göz ${goz.kod}${partiEtiketi ? ` · parti ${partiEtiketi}` : ''}${baskaDurumda ? ' · işlem görmüş ya da kararı bekleyen parçayı katma' : ''}`;
   return { durum, sonuc: satir.elle ? sonuc('uyari', `${ad}: miktarı yaz`, `${yer} · ${satir.birim ?? 'birimsiz'} birimde okutma sayılmaz.`) : sonuc('tamam', `${ad}: ${satir.miktar} ${satir.birim ?? ''}`.trim(), yer) };
 }
 

@@ -1,7 +1,7 @@
 import type { ProgramEslesmesi, SayacUyarisi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { TezgahSayimCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { Kart, Rozet, Simge, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
-import { adetMetni, Eksikler, GOLGE_NOTU, Kirilmaz, makineMetni, PencereSecimi, SorguDurumu, useDeneme, usePencere, yuzdeFarkMetni } from './deneme-ortak.tsx';
+import { DenemeNotu, Eksikler, Kirilmaz, PencereSecimi, SorguDurumu, adetMetni, makineMetni, useDeneme, usePencere, yuzdeFarkMetni } from './deneme-ortak.tsx';
 import { gunSaatMetni, YOK } from './gosterim.ts';
 import './tezgah-baglantisi.css';
 
@@ -129,7 +129,7 @@ export function Sayim() {
   return (
     <Kart baslik="Sayım">
       <div className="tc-tzb">
-        <p className="tc-tzb-not">{GOLGE_NOTU}</p>
+        <DenemeNotu />
         <PencereSecimi secili={pencere} sec={pencereSec} />
         <SorguDurumu sorgu={sorgu} baslik="Sayım" />
         {v && <Eksikler eksikler={v.eksikler} />}

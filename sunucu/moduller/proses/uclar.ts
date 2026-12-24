@@ -1,13 +1,14 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
-  ncKutuphaneCevabi, ncProgramCevabi, ncProgramEkleGovdesi, ncProgramOnRotaBaglaGovdesi, ncProgramKaydetGovdesi, ncProgramOnaylaGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
-  pfmeaParametresi, pfmeaPlanlamaGovdesi, pfmeaSorgusu, pfmeaYapiGovdesi, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
+  ncKutuphaneCevabi, ncProgramCevabi, ncProgramEkleGovdesi, ncProgramOnRotaBaglaGovdesi, ncProgramOperasyonGovdesi, ncProgramKaydetGovdesi, ncProgramOnaylaGovdesi, ncProgramParametresi, ncProgramYazmaCevabi, pfmeaApCevabi, pfmeaApGovdesi, pfmeaCevabi, pfmeaKaydetGovdesi,
+  pfmeaOperasyonTasiGovdesi, pfmeaParametresi, pfmeaPlanlamaGovdesi, pfmeaSorgusu, pfmeaYapiGovdesi, pfmeaYazmaCevabi, prosesPanoCevabi, prosesPanoHalkalariCevabi, prosesParcaCevabi, prosesParcaSorgusu,
   pfmeaYayinCevabi, pfmeaYayinlaCevabi, pfmeaYayinlaGovdesi, pfmeaYayinSorgusu,
 } from '#paylasilan/sozlesme/proses.ts';
 import {
   onRotaAktarCevabi, onRotaAktarGovdesi, onRotaAktarimCevabi, onRotaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaListeCevabi, onRotaMaddeleriCevabi, onRotaMaddeleriKaydetGovdesi, onRotaOnaylaGovdesi, onRotaParametresi,
   onRotaSecenekleriCevabi, onRotaYazmaCevabi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import { kisiSecimCevabi, kisiSecimSorgusu } from '#paylasilan/sozlesme/kisiler.ts';
 import { benzerParcalarCevabi, benzerParcalarSorgusu } from '#paylasilan/sozlesme/proses-benzer.ts';
 import { sureOnerileriCevabi, sureOnerileriSorgusu } from '#paylasilan/sozlesme/proses-sure-onerisi.ts';
 import { takimOnerileriCevabi, takimOnerileriSorgusu } from '#paylasilan/sozlesme/proses-takim-onerisi.ts';
@@ -19,6 +20,7 @@ import {
 import {
   kesmeDegeriEkleGovdesi, kesmeDegeriKaydetGovdesi, kesmeDegeriParametresi, kesmeDegeriYazmaCevabi, kesmeDegerleriCevabi,
 } from '#paylasilan/sozlesme/proses-kesme.ts';
+import { kisiSecimAra } from '../kisiler/disari.ts';
 import { benzerParcalar } from './benzer.ts';
 import { kesmeDegeriEkle, kesmeDegeriKaydet, kesmeDegerleriListesi } from './kesme.ts';
 import { operasyonKuraliEkle, operasyonKuraliKaydet, operasyonKurallariListesi } from './kural.ts';
@@ -26,7 +28,7 @@ import { operasyonOnerileri } from './oneri.ts';
 import { parcaSop } from './sop.ts';
 import { sureOnerileri } from './sure-onerisi.ts';
 import { takimOnerileri } from './takim-onerisi.ts';
-import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
+import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, ncProgramOperasyonaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaOperasyonTasi, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
   onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaMaddeleriGetir, onRotaMaddeleriKaydet, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
 
 export const uclar = [
@@ -202,6 +204,17 @@ export const uclar = [
     cevap: ncProgramYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => ncProgramOnRotaBagla(db, kullanici.id, parametre.id, govde),
   }),
+  // Rota operasyonu bağı (4996): programı yazan bağlar, onay düşer; onay yine üretim müdüründedir.
+  uc({
+    yontem: 'POST',
+    yol: '/proses/nc-programlari/:id/operasyon',
+    yetki: 'proses.nc-yaz',
+    tekrarKorumali: true,
+    parametre: ncProgramParametresi,
+    govde: ncProgramOperasyonGovdesi,
+    cevap: ncProgramYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => ncProgramOperasyonaBagla(db, kullanici.id, parametre.id, govde),
+  }),
   uc({
     yontem: 'GET',
     yol: '/proses/nc-programlari/:id',
@@ -226,6 +239,18 @@ export const uclar = [
     sorgu: pfmeaSorgusu,
     cevap: pfmeaCevabi,
     isle: ({ db, sorgu }) => pfmeaGetir(db, sorgu.malzemeNo),
+  }),
+  // Aksiyonun sorumlusunu yalnız PFMEA yazan seçer; kişi listesi yetkisi olmadığı için ad araması buradan verilir (sicil no dönmez).
+  uc({
+    yontem: 'GET',
+    yol: '/proses/pfmea/kisi-ara',
+    yetki: 'proses.pfmea-yaz',
+    sorgu: kisiSecimSorgusu,
+    cevap: kisiSecimCevabi,
+    isle: async ({ db, sorgu }) => {
+      const c = await kisiSecimAra(db, { ...sorgu, pasifler: false });
+      return { ...c, sonuclar: c.sonuclar.map((k) => ({ ...k, kod: '' })) };
+    },
   }),
   uc({
     yontem: 'POST',
@@ -258,6 +283,16 @@ export const uclar = [
     cevap: pfmeaYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => pfmeaYapiKaydet(db, kullanici.id, parametre.malzemeNo, govde),
   }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/pfmea/:malzemeNo/operasyon-tasi',
+    yetki: 'proses.pfmea-yaz',
+    tekrarKorumali: true,
+    parametre: pfmeaParametresi,
+    govde: pfmeaOperasyonTasiGovdesi,
+    cevap: pfmeaYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => pfmeaOperasyonTasi(db, kullanici.id, parametre.malzemeNo, govde),
+  }),
   // Adım 7 sonuç (3923-4): okunan sürüm donmuş revizyon olarak yayınlanır; yetki PFMEA yazmayla aynı.
   uc({
     yontem: 'POST',
@@ -267,7 +302,7 @@ export const uclar = [
     parametre: pfmeaParametresi,
     govde: pfmeaYayinlaGovdesi,
     cevap: pfmeaYayinlaCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => pfmeaYayinla(db, kullanici.id, parametre.malzemeNo, govde.surum),
+    isle: ({ db, kullanici, parametre, govde }) => pfmeaYayinla(db, kullanici.id, parametre.malzemeNo, govde),
   }),
   uc({
     yontem: 'GET',

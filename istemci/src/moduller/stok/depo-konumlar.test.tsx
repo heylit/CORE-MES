@@ -210,6 +210,24 @@ describe('Konum içi sekmeler (4470 D6, T14)', () => {
       { malzemeId: 921, partiId: 77, sayilanMiktar: '9' }, { malzemeId: 922, partiId: 78, sayilanMiktar: '4' }]));
   });
 
+  it('5003: kör sayımda yalnız serbest satır durur ve gönderilir; işlem görmüş ve kararı bekleyen satır sayılamaz', async () => {
+    const islenmis: BakiyeSatiri = { ...bakiye, id: 502, statuId: 3 };
+    const karantina: BakiyeSatiri = { ...bakiye, id: 503, malzemeId: 922, malzemeAd: 'Deneme çubuk', partiId: 78, partiEtiketi: 'LOT-DENEME-78', kaliteDurumu: 'karar_bekliyor' };
+    const istekler = sunucuKur(DEPOCU, { 'GET /stok/konumlar/41': () => json(200, { ...KONUM, bakiyeler: [bakiye, islenmis, karantina] }), 'POST /stok/sayim': () => json(200, { hareketIdler: [1], onayaGiden: 0 }) });
+    ac('/stok/konumlar/41');
+    fireEvent.click(await screen.findByRole('button', { name: /Kör sayım/ }));
+    expect(screen.getAllByLabelText(/^Sayılan /)).toHaveLength(1);
+    expect(screen.getByText(/Yalnız serbest parçaları sayın/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Sayılan Deneme flanş'), { target: { value: '9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sayımı kaydet' }));
+    await waitFor(() => expect((istekler.find((i) => i.yontem === 'POST')?.govde as { satirlar: unknown[] } | undefined)?.satirlar).toEqual([{ malzemeId: 921, partiId: 77, sayilanMiktar: '9' }]));
+    cleanup();
+    sunucuKur(DEPOCU, { 'GET /stok/konumlar/41': () => json(200, { ...KONUM, bakiyeler: [islenmis, karantina] }) });
+    ac('/stok/konumlar/41');
+    await screen.findByRole('table', { name: 'Gözdeki stok' });
+    expect(screen.queryByRole('button', { name: /Kör sayım/ })).toBeNull();
+  });
+
   it('sayım kaydı yoksa boş metin, sıfır satır uydurulmaz', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/konumlar/41': () => json(200, KONUM), 'GET /stok/hareketler': () => json(200, BOS) });
     ac('/stok/konumlar/41?bolum=sayim');

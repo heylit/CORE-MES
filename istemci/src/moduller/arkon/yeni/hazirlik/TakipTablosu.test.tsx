@@ -343,6 +343,23 @@ describe('3111 Hazırlık takip tablosu', () => {
     expect(await screen.findByRole('region', { name: 'İş paketi' }, { timeout: 10000 })).toBeTruthy();
   }, 40000);
 
+  it.each([
+    ['gec', 'Terminalde', 'Terminalde; eksik: NC program; başlatma engellenmez.', 'Geri çek'],
+    ['sor', 'Terminalde', 'Terminalde; eksik: NC program; başlatırken gerekçe sorulur.', 'Geri çek'],
+    ['durdur', 'Eksik', 'Terminalde ama eksik: NC program; operatör başlatamaz.', 'Hazırla'],
+  ])('4960: NC programı eksik gönderilen iş, Ayarlar\'daki değere göre (%s): %s', async (etki, durum, aciklama, dugme) => {
+    sade = true;
+    const ozet = { emirler: [{ emirId: 7, hazirlik: { maddeler: [{ madde: 'cnc', durum: 'eksik', muafTutulur: true, isEmriDuzeyi: true, etki }], muafiyetler: [], isEmirleri: [
+      { isEmriId: 1, opNo: 10, ad: 'Torna', bitti: false, maddeler: [{ madde: 'cnc', durum: 'eksik', etki }] }, { isEmriId: 2, opNo: 20, ad: 'Freze', bitti: false, maddeler: [] },
+    ] } }] };
+    kur(YONETICI, `E${etki}`, undefined, ozet);
+    const t = await tablo();
+    const satir = `p:tmi-ie-E${etki}1`;
+    await waitFor(() => { expect(t.querySelector(`tr[data-satir="${satir}"] td[data-sutun="aciklama"]`)!.textContent).toBe(aciklama); }, { timeout: 10000 });
+    expect(t.querySelector(`tr[data-satir="${satir}"] td[data-sutun="durum"]`)!.textContent).toBe(durum);
+    expect(within(islem(t, satir)).getAllByRole('button').map((b) => b.textContent)).toEqual([dugme]);
+  }, 40000);
+
   it('T9: hazır taslakta Gönder açık ve bugünkü gönderme penceresini açar; yazma pencerede onaylanmadan gitmez', async () => {
     sade = true;
     const { istekler, a } = kur(YONETICI, 'R', undefined, hazirOzet, { status: 'draft' });

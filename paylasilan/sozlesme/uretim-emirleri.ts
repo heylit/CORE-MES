@@ -1401,13 +1401,17 @@ export const hazirlikCevabi = z.object({
   // Madde başına: sahibi bağlı değilse 'bilinmiyor'; emirde aranmıyorsa 'gerekmez'; eksikse 'eksik', muafsa 'muaf'. Uyaran maddenin
   // 'eksik' hâli başlatmayı durdurmaz (hazirlikUyarirMi).
   // 4273: etki maddenin başlatmadaki etkisidir (Durdurur, Gerekçeyle geç, Uyarır); yokluğu kod listesiyle aynı sayılır.
+  // 4960: elle "hazır değil" yazılan durduran madde ayar ne olursa olsun Durdurur gelir; ekranlar etkiyi yalnız buradan okur.
   maddeler: z.array(z.object({ madde: hazirlikMaddesi, durum: hazirlikHaliSemasi, muafTutulur: z.boolean(), isEmriDuzeyi: z.boolean(), etki: z.enum(TERMINAL_ETKILERI).optional() })),
   muafiyetler: z.array(hazirlikMuafiyeti),
   // Matris (2060 a): emrin bütün iş emirleri sırasıyla; yalnız iş emri düzeyindeki maddeler (CNC, malzeme, takım ömrü, makine) satırda, ötekiler emir genelidir.
   // Biten iş emri de listelenir; emir görünümündeki madde hâli onu saymaz.
   isEmirleri: z.array(z.object({
     isEmriId: KIMLIK, opNo: z.number().int(), ad: z.string(), bitti: z.boolean(),
-    maddeler: z.array(z.object({ madde: hazirlikMaddesi, durum: hazirlikHaliSemasi })),
+    maddeler: z.array(z.object({ madde: hazirlikMaddesi, durum: hazirlikHaliSemasi, etki: z.enum(TERMINAL_ETKILERI).optional() })),
+    // 4960: emir geneli maddenin (çizim, rota) bu iş emrindeki hâli. Üstteki emir satırı en kötü iş emrini söyler; elle "hazır değil" ise iş emri
+    // başınadır ve yalnız onu durdurur.
+    emirMaddeleri: z.array(z.object({ madde: hazirlikMaddesi, durum: hazirlikHaliSemasi, etki: z.enum(TERMINAL_ETKILERI) })).optional(),
   })),
 });
 // Üretim Hazırlık listesi (2227) birçok emrin hazırlığını tek okumada alır. Bulunamayan ya da malzemesiz emir cevapta yoktur.
@@ -1560,6 +1564,20 @@ export type ReworkAdimiGovdesi = z.input<typeof reworkAdimiGovdesi>;
 export type HataliListeCevabi = z.output<typeof hataliListeCevabi>;
 export type HataliIptalAdayiCevabi = z.output<typeof hataliIptalAdayiCevabi>;
 export type HataliIptalCevabi = z.output<typeof hataliIptalCevabi>;
+
+// 4876: terminalin vardiya sayıları. `hatali` istasyonda vardiya başından beri ayrılan, geri alınmamış adet; `is` istenen adımın bu
+// vardiyadaki başı ve ondan önceki sağlam adet (adım başlamadıysa null).
+export const terminalVardiyaSorgusu = z.object({ istasyon: z.string().min(1).max(40), baslangic: z.iso.datetime({ offset: true }), isEmriId: yolKimligi.optional() }).strict();
+export const terminalVardiyaCevabi = z.object({
+  hatali: z.number().int().nonnegative(), is: z.object({ baslama: zaman, iyi: z.number().int() }).nullable(),
+});
+// 4870: istasyonda son 30 günde seçilen duruş ve hata nedenlerinin kayıt sayısı; terminal en sık olanları öne alır.
+export const sikNedenlerSorgusu = terminalVardiyaSorgusu.pick({ istasyon: true });
+const nedenSayisi = z.object({ kod: z.string(), kayit: z.number().int().positive() });
+export const sikNedenlerCevabi = z.object({ durus: z.array(nedenSayisi), hatali: z.array(nedenSayisi) });
+export type SikNedenlerCevabi = z.output<typeof sikNedenlerCevabi>;
+export type TerminalVardiyaSorgusu = z.output<typeof terminalVardiyaSorgusu>;
+export type TerminalVardiyaCevabi = z.output<typeof terminalVardiyaCevabi>;
 
 // Onaylı kapanış (1072 a, 1073 a, 1074 a, 1075 a, 1076 a, 1077 b, 1079 a, 1080 a, 1082 a). Emir son adımda "bitti" olur (ekranda
 // "Üretimi bitti"); kapanış bunun üstünde ayrı kayıttır. Maddeler canlı okunur: kendi maddeleri bu modülün, ötekileri sahibi modülün

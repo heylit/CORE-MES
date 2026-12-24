@@ -9,7 +9,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, smartesEmriAc, smartesHareketi } from '../uretim-emirleri/disari.ts';
+import { coreYonetimindeAc, emirBaslat, smartesEmriAc, smartesHareketi } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { kapananEmirleriKapat, kapanacakEmirler } from './emir-kapanisi.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
@@ -218,6 +218,33 @@ describe('4677 SmartES emrinin kapanışı (gerçek PostgreSQL, sahte SmartES)',
     assert.deepEqual(await durumu(k), ['iptal', true]);
     assert.equal(await sayimToplami(k), 14);
     assert.equal(await stok(k), 14);
+  });
+
+  test('4850 T25: CORE\'a devralınan emir SmartES\'te kapanınca CORE\'da kapanmaz; devralınmayan kapanır', async () => {
+    const [devralinan, oteki] = [await kur(), await kur()];
+    const { ozetler } = (await istek('GET', `/smartes/devralma/${devralinan.emirId}`)).json() as { ozetler: { kalsin: string } };
+    const c = await istek('POST', `/smartes/devralma/${devralinan.emirId}/devral`, { sayim: 'al', adet: 'kalsin', gerekce: 'ORN gerekçe', ozet: ozetler.kalsin });
+    assert.equal(c.statusCode, 200, c.body);
+    for (const k of [devralinan, oteki]) await isaretle(k, 'pasif');
+    assert.deepEqual(await vt().tx((db) => kapanacakEmirler(db)), [oteki.emirId]);
+    assert.deepEqual(await kapananEmirleriKapat(vt(), [devralinan.emirId], new Date(simdi)), { iptal: 0, arsiv: 0, reddedilen: 0 }); // saat-serbest: sahte saat
+    await oku();
+    assert.deepEqual([await durumu(devralinan), await durumu(oteki)], [['planli', false], ['iptal', false]]);
+  });
+
+  test('4850: CORE yönetiminde açılıp dokunulmamış emir SmartES\'te kapanınca kapanır; CORE\'da başlatılmış ya da sayılmış olan kapanmaz', async () => {
+    const [bos, uretilen, baslatilan, elleSayilan] = [await kur(), await kur(), await kur(), await kur()];
+    const hepsi = [bos, uretilen, baslatilan, elleSayilan];
+    for (const k of hepsi) await vt().tx((db) => coreYonetimindeAc(db, k.emirId));
+    await baslat(uretilen);
+    await oku([kayit(uretilen, 4)]);
+    assert.equal(await sayimToplami(uretilen), 4);
+    const kayitYaz = (sql: string, k: Kurulum) => sahip().sorgu(sql, [k.emirId, k.adimlar[0], operatorId, istasyonId]);
+    await kayitYaz("INSERT INTO uretim_kaydi (emir_id, is_emri_id, kisi_id, istasyon_id, olay, baslatan_kaynak) VALUES ($1, $2, $3, $4, 'baslat', 'terminal')", baslatilan);
+    await kayitYaz("INSERT INTO uretim_sayimi (emir_id, is_emri_id, kisi_id, istasyon_id, tur, adet, duzeltme, kaynak) VALUES ($1, $2, $3, $4, 'saglam', 2, false, 'elle')", elleSayilan);
+    for (const k of hepsi) await isaretle(k, 'pasif');
+    await oku();
+    assert.deepEqual(await Promise.all(hepsi.map(durumu)), [['iptal', false], ['iptal', true], ['planli', false], ['planli', false]]);
   });
 
   test('açılış tabanı yazılmış, adımı başlamamış emir de arşive düşer', async () => {

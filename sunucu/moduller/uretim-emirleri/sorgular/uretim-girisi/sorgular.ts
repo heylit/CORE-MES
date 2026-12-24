@@ -22,7 +22,8 @@ export function adimSayimKayitlari(db: Db, isEmriId: number): Promise<AdimSayimK
 export async function smartesBagliAdimIdleri(db: Db, emirIdleri: readonly number[]): Promise<Set<number>> {
   if (emirIdleri.length === 0) return new Set();
   return new Set((await db.sorgu<{ id: number }>(
-    'SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = ANY($1::int[]) AND smartes_id IS NOT NULL', [[...emirIdleri]])).map((x) => x.id));
+    `SELECT i.id FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
+      WHERE i.uretim_emri_id = ANY($1::int[]) AND i.smartes_id IS NOT NULL AND e.smartes_sayimi IS DISTINCT FROM 'durdur'`, [[...emirIdleri]])).map((x) => x.id));
 }
 
 // 4770 D2: verilen adımların emirleri ve emirlerin üstleri; kilit sırası kimlik sırasıdır.

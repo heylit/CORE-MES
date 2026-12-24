@@ -12,6 +12,7 @@ export const rehber: readonly SayfaRehberi[] = [
       '"Görünüm"den "Değişiklikler"i seçin: üretim emri, iş emri, sipariş satırı, malzeme kartı, firma, rota, iş merkezi, istasyon, makine, kişi kartı, stok ayarı ve konumu, yetki ve ayar kayıtlarında hangi alanın neyden neye değiştiği listelenir.',
     ],
     sinirlar: [
+      'Kalite denetimleri (ISO 9001, müşteri, iç denetim) bu sayfada değil, Kalite grubundaki Denetim sayfasındadır.',
       'Kayıt değiştirilemez ve silinemez.',
       '8 Ekim 2026 öncesi satırlarda modül ve işlem adı yoktur; komut gösterilir.',
       'İçeriği ve eski/yeni değeri görmek ayrı yetki ister; parola ve PIN "[gizli]" görünür.',

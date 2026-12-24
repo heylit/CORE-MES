@@ -35,6 +35,12 @@ export const ISLENEN_SAYIM = (bekleyen: boolean) => `(SELECT c.emir_id, c.is_emr
     FROM uretim_sayimi c WHERE c.kaynak IS DISTINCT FROM 'gecmis' AND ${KALITE_ADIMI_DISI('c')}
   UNION ALL SELECT hs.emir_id, hs.is_emri_id, hs.kisi_id, hs.istasyon_id, hs.zaman, hs.tur, hs.adet, hs.hurda_nedeni_id FROM (${HATALI_SAYIMI(bekleyen)}) hs)`;
 
+// 4850: başlatmanın (uretim_kaydi satırı) çalışmasını sayan kanal. Devralmada durdurulan çalışmada son devrin sahibidir; henüz kimse yazmadıysa
+// 'acik'. an verilirse o ana kadarki devirler. Yeni başlatmanın devri yoktur.
+export const CALISMA_SAHIBI = (kayit: string, an?: string) => `COALESCE((SELECT COALESCE(cs.kaynak, 'acik') FROM uretim_emirleri_calisma_devri cd
+    LEFT JOIN uretim_emirleri_calisma_devri_sahibi cs ON cs.devir_id = cd.id WHERE cd.baslat_kaydi_id = ${kayit}.id${an === undefined ? '' : ` AND cd.zaman <= ${an}`}
+    ORDER BY cd.id DESC LIMIT 1), ${kayit}.baslatan_kaynak)`;
+
 // Emrin çıkış adımı: sırası en büyük adım; parça burada biter. Üst emre katılan kolun çıkışı yoktur, parçası üstte biter. Adımsız emirde
 // (iş emri kimliği boş) bütün sayım çıkıştır.
 export const CIKIS_ADIMI = (emir: string, isEmri: string) => `(NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri sonra WHERE sonra.uretim_emri_id = ${emir}

@@ -151,5 +151,16 @@ describe('Kalite Merkezi lot kararı (564 6 a, gerçek PostgreSQL)', () => {
     }
     assert.deepEqual(await o().vt.tx((db) => muayenePlaniOner(db, { parcaNo: 'P-DUR', N: 500, ayar: null })), { durduruldu: true });
     await assert.rejects(o().vt.tx((db) => lotKarariYaz(db, muayeneci, istek({ kaynakAnahtari: 'dur:son', parcaNo: 'P-DUR' }))), { kod: 'CAKISMA' });
+    // 4816: muayeneyi durduran lotun ayıklanan kalanı en sıkı planla karara girer; sıkılığa sayılmaz, yeni lot yine durur.
+    const yeniden = (ek: Partial<LotKarariIstegi>, N = 480) => o().vt.tx((db) => lotKarariYaz(db, muayeneci, istek({ parcaNo: 'P-DUR', yenidenSunum: true, ...ek }), async () => N));
+    const kabul = await yeniden({ kaynakAnahtari: 'dur:y1', bulunan: { Kritik: null, Majör: 0, Minör: null } });
+    assert.deepEqual([kabul.karar, kabul.plan.siddet, kabul.plan.N], ['Kabul', AQL_SIKI, 480], 'adet kilitten sonra okunandır');
+    const govde = await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'lot', kabul.kimlik));
+    assert.deepEqual([govde?.['yenidenSunum'], govde?.['N']], [true, 480]);
+    await assert.rejects(yeniden({ kaynakAnahtari: 'dur:y2' }, 1), { kod: 'DOGRULAMA' });
+    await assert.rejects(o().vt.tx((db) => lotKarariYaz(db, muayeneci, istek({ kaynakAnahtari: 'dur:son', parcaNo: 'P-DUR' }))), { kod: 'CAKISMA' });
+    await o().vt.tx((db) => lotKarariYaz(db, muayeneci, istek({ kaynakAnahtari: 'n:1', parcaNo: 'P-NOR', yenidenSunum: true, bulunan: { Kritik: null, Majör: 9, Minör: null } })));
+    const normal = await o().vt.tx((db) => muayenePlaniOner(db, { parcaNo: 'P-NOR', N: 500, ayar: null, yenidenSunum: true }));
+    assert.equal('plan' in normal ? normal.plan.siddet : null, AQL_NORMAL, 'durdurulmamış parçada olağan sıkılık');
   });
 });

@@ -385,12 +385,13 @@ export interface GorevSatiri {
   yedek_kontrol_kisi_id: number | null; yedek_kontrol_rol_id: number | null; onaylandi: boolean; hazirlik_maddesi: string | null;
   kanit_zorunlu: boolean; olusturan_id: number; kabul_son: string | null;
   apqp_teslimat: string | null; kanit_no: string | null; kanit_rev: string | null; risk_notu: string | null;
+  pfmea_malzeme_no: number | null;
 }
 const GOREV_SUTUNLARI = [
   'id', 'proje_id', 'kilometre_tasi_id', 'ad', 'aciklama', 'sorumlu_kisi_id', 'plan_baslangic', 'plan_bitis', 'gercek_baslangic', 'gercek_bitis',
   'ilerleme', 'durum', 'onceki_gorev_id', 'surum', 'asama', 'yapan_rol_id', 'kontrol_kisi_id', 'kontrol_rol_id', 'yedek_kontrol_kisi_id',
   'yedek_kontrol_rol_id', 'onaylandi', 'hazirlik_maddesi', 'kanit_zorunlu', 'olusturan_id', 'kabul_son',
-  'apqp_teslimat', 'kanit_no', 'kanit_rev', 'risk_notu',
+  'apqp_teslimat', 'kanit_no', 'kanit_rev', 'risk_notu', 'pfmea_malzeme_no',
 ] as const;
 const GOREV_ALANLARI = GOREV_SUTUNLARI.join(', ');
 const GOREV_SECIMI = `SELECT ${GOREV_ALANLARI} FROM projeler_gorev`;
@@ -637,6 +638,11 @@ export async function isledigiGorevler(db: Db, kisiId: number, gorevIdleri: read
 // 3905: görünürlük süzgecinin okuduğu atama alanları (hazırlık matrisi gibi başka satır biçiminden gelen görev kimlikleri için).
 export function gorevAtamalari(db: Db, gorevIdleri: readonly number[]): Promise<GorevSatiri[]> {
   return gorevIdleri.length === 0 ? Promise.resolve([]) : db.sorgu<GorevSatiri>(`${GOREV_SECIMI} WHERE id = ANY($1::int[])`, [gorevIdleri]);
+}
+
+// Tek sırayla kilitler: aynı görevleri alan iki yazma birbirini kilitlemez.
+export function gorevAtamalariKilitli(db: Db, gorevIdleri: readonly number[]): Promise<GorevSatiri[]> {
+  return gorevIdleri.length === 0 ? Promise.resolve([]) : db.sorgu<GorevSatiri>(`${GOREV_SECIMI} WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE`, [gorevIdleri]);
 }
 
 // Görevi son bitiren kişi ve bu "bitti"den beri geçen tam gün: kontrol kuralı (yapan kontrol edemez, yedek süresi) bunu kullanır.
@@ -980,6 +986,27 @@ export function toplantiAksiyonGorevleri(db: Db, aksiyonIdler: readonly number[]
     `SELECT toplanti_aksiyon_id AS "aksiyonId", id, durum FROM projeler_gorev
       WHERE toplanti_aksiyon_id = ANY($1::int[]) AND durum <> 'iptal' ORDER BY id`,
     [aksiyonIdler],
+  );
+}
+
+// 4967 PR-2: PFMEA aksiyonunun projesiz görevi.
+interface PfmeaGorevYazimi { malzemeNo: number; ad: string; aciklama: string; sorumluKisiId: number; planBaslangic: string; planBitis: string }
+export async function pfmeaGorevEkle(db: Db, g: PfmeaGorevYazimi, kisiId: number): Promise<number> {
+  const satir = await db.tek<{ id: number }>(
+    `INSERT INTO projeler_gorev (ad, aciklama, sorumlu_kisi_id, plan_baslangic, plan_bitis, olusturan_id, pfmea_malzeme_no)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [g.ad, g.aciklama, g.sorumluKisiId, g.planBaslangic, g.planBitis, kisiId, g.malzemeNo],
+  );
+  if (satir === null) throw new Error('Görev eklenemedi');
+  return satir.id;
+}
+// Başlangıç yalnız yeni bitiş onu geçince geri çekilir (plan bitişi başlangıçtan önce olamaz).
+export async function pfmeaGorevYaz(db: Db, id: number, g: PfmeaGorevYazimi, kisiId: number): Promise<void> {
+  await db.sorgu(
+    `UPDATE projeler_gorev SET ad = $2, aciklama = $3, sorumlu_kisi_id = $4, plan_baslangic = LEAST(plan_baslangic, $5::date), plan_bitis = $5,
+            guncelleyen_id = $6, guncelleme = now(), surum = surum + 1
+      WHERE id = $1`,
+    [id, g.ad, g.aciklama, g.sorumluKisiId, g.planBitis, kisiId],
   );
 }
 

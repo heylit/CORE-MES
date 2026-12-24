@@ -6,7 +6,7 @@ import { isDurumlari } from '#cekirdek/zamanlayici.ts';
 import type { IsDurumu } from '#cekirdek/zamanlayici.ts';
 import { varsayilanGunlukDizini } from '#cekirdek/gunluk-dosyasi.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
-import { ayrintiCevabi, disBaglantilarCevabi, ekranAcilisGovdesi, ekranAcilisYazildiCevabi, ekranHatalariCevabi, ekranHatalariSorgusu, ekranHatasiGovdesi, ekranHatasiYazildiCevabi, veritabaniCevabi, gunlukCevabi, gunlukSorgusu, kapanmaAyrintisiSemasi, kapanmaParametresi, kapanmalarCevabi, metriklerCevabi, olculerCevabi, saatOzetiSemasi, saatlikCevabi, saatlikSorgusu, saglikCevabi, suAnCevabi, yukCevabi, yukSorgusu } from '#paylasilan/sozlesme/saglik.ts';
+import { ayrintiCevabi, denemeKopyasiCevabi, disBaglantilarCevabi, ekranAcilisGovdesi, ekranAcilisYazildiCevabi, ekranHatalariCevabi, ekranHatalariSorgusu, ekranHatasiGovdesi, ekranHatasiYazildiCevabi, veritabaniCevabi, gunlukCevabi, gunlukSorgusu, kapanmaAyrintisiSemasi, kapanmaParametresi, kapanmalarCevabi, metriklerCevabi, olculerCevabi, saatOzetiSemasi, saatlikCevabi, saatlikSorgusu, saglikCevabi, suAnCevabi, yukCevabi, yukSorgusu } from '#paylasilan/sozlesme/saglik.ts';
 import type { SaatOzeti } from '#paylasilan/sozlesme/saglik.ts';
 import { disBaglantilar, SUREC_DIS_BAGLANTI_KAYNAGI } from './dis-baglanti.ts';
 import type { DisBaglantiKaynagi } from './dis-baglanti.ts';
@@ -32,7 +32,7 @@ import type { GorevSorgusu } from './kurallar.ts';
 import { calisanYayinOku, yedekOrtaminiKur } from '../ayarlar/disari.ts';
 
 export interface SaglikKaynagi {
-  ayarOku: () => Pick<Ayar, 'commit' | 'ortam'>;
+  ayarOku: () => Pick<Ayar, 'commit' | 'ortam' | 'denemeKopyasi'>;
   gitOku: GitOkuyucu;
   // Verilmezse süreçte başlatılmış zamanlayıcınınki.
   isDurumlari?: () => readonly IsDurumu[];
@@ -71,7 +71,7 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
   const otomatikAcilisOku = kaynak.gorevSorgula === undefined ? undefined : onbellekliOtomatikAcilis(kaynak.gorevSorgula);
   // Ortam süreç ömründe değişmez. İlk istekte okunur, modül yüklenirken değil: uç listesini çıkaran
   // araç bu dosyayı ortam değişkenleri olmadan yükler.
-  let ayar: Pick<Ayar, 'commit' | 'ortam'> | undefined;
+  let ayar: Pick<Ayar, 'commit' | 'ortam' | 'denemeKopyasi'> | undefined;
   return [
     uc({
       yontem: 'GET',
@@ -83,6 +83,19 @@ export function saglikUclari(yoklamaSureSiniriMs: number, kaynak: SaglikKaynagi 
         if (await saglikliMi(db, yoklamaSureSiniriMs)) return { durum: 'ok' as const };
         istek.durumKoduYaz(503);
         return { durum: 'hata' as const };
+      },
+    }),
+    // Her ekranın üstündeki "DENEME" şeridi bunu sorar; canlıda ve geliştirmede şerit çizilmez.
+    uc({
+      yontem: 'GET',
+      yol: '/saglik/deneme-kopyasi',
+      yetki: 'oturum',
+      sahiplik: 'yok',
+      txDisi: true,
+      cevap: denemeKopyasiCevabi,
+      isle: () => {
+        ayar ??= kaynak.ayarOku();
+        return { denemeKopyasi: ayar.denemeKopyasi === true };
       },
     }),
     uc({

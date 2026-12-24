@@ -2,12 +2,24 @@ import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { DENEME_PENCERELERI, type DenemePenceresi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import type { TezgahSayimYazimiCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { DurumKutusu, Sekmeler } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { YOK } from './gosterim.ts';
 
-// Deneme bölümleri (kart 3811) yalnız okur; sonuçlar hiçbir modüle yazılmaz. Bu not her bölümün başında aynıdır.
-export const GOLGE_NOTU = 'Gölge mod: tezgâh verisiyle hesaplanır, yalnız burada gösterilir. Üretim emrine, duruşa, stoka ve OEE modülüne hiçbir şey yazılmaz.';
+// Hesap bölümleri (kart 3811) yalnız okur; aynı menüdeki Makine terminali ise gerçek kayıt yazar (4289). Not ikisini de söyler, yoksa
+// deneme yaptığını sanan kişi ayarı etkisiz sanır.
+export const HESAP_NOTU = 'Bu sayfa tezgâh verisiyle hesap yapar; üretim emrine, duruşa ve stoğa kendisi yazmaz.';
+export const YAZIM_NOTU: Readonly<Record<TezgahSayimYazimiCevabi['kip'], string>> = {
+  kapali: 'Sayım yazımı kapalı: tezgâh adedi üretim emrine geçmez. Makine terminalinde girilen fire, duruş ve bitir yine gerçek kayıttır.',
+  onayla: 'Makine terminalinde gerçek kayıt yazılır: tezgâh adedi, operatör “Sayımı onayla” deyince üretim emrine geçer.',
+  dogrudan: 'Makine terminalinde gerçek kayıt yazılır: tezgâh adedi onay beklemeden, kendiliğinden üretim emrine geçer.',
+};
+
+export function DenemeNotu() {
+  const yazim = useQuery({ queryKey: ['tezgah-baglantisi', 'deneme', 'sayim-yazimi'], queryFn: () => api.get<TezgahSayimYazimiCevabi>('/tezgah-baglantisi/deneme/sayim-yazimi') });
+  return <p className="tc-tzb-not">{HESAP_NOTU}{yazim.data && ` ${YAZIM_NOTU[yazim.data.kip]}`}</p>;
+}
 
 const PENCERE_ADI: Record<DenemePenceresi, string> = { bugun: 'Bugün', dun: 'Dün', 'yedi-gun': 'Son 7 gün' };
 
@@ -39,8 +51,8 @@ export function SorguDurumu({ sorgu, baslik }: { sorgu: { isPending: boolean; is
 export function Eksikler({ eksikler }: { eksikler: readonly string[] }) {
   if (eksikler.length === 0) return null;
   return (
-    <ul className="tc-tzb-eksikler" aria-label="Veri yok">
-      {eksikler.map((e) => <li key={e}>Veri yok: {e}</li>)}
+    <ul className="tc-tzb-eksikler" aria-label="Eksik bilgiler">
+      {eksikler.map((e) => <li key={e}>{e}</li>)}
     </ul>
   );
 }

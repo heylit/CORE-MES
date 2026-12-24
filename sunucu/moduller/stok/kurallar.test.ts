@@ -4,10 +4,10 @@ import { ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPayl
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
-  sonrakiIstasyon, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
+  sonrakiIstasyon, kolunSonrakiYeri, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
-  logoEslesmeDurumu, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
+  logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
   adetMiktari, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
@@ -231,6 +231,11 @@ describe('stok kuralları (saf)', () => {
     assert.equal(sayimOnayaGiderMi('200', '194.9', '2.5'), true);
     assert.equal(sayimOnayaGiderMi('0', '1', '100'), true, 'sistemde stok yoksa oran tanımsız');
     assert.equal(sayimOnayaGiderMi('-2', '0', '100'), true);
+    // 4815: `herFark` eşiğe baktırmaz; fark yoksa yine onay yok.
+    for (const [sistem, sayilan] of [['10', '9.999'], ['10', '10.001'], ['10', '0'], ['0', '1'], ['-2', '0']] as const) assert.equal(sayimOnayaGiderMi(sistem, sayilan, '100', true), true, `${sistem} > ${sayilan}`);
+    for (const m of ['10', '0', '-2']) assert.equal(sayimOnayaGiderMi(m, m, '0', true), false);
+    assert.equal(sayimOnayaGiderMi('10', '0', '100', false), false, 'yüzde 100 eşikte tamamı eksik sayılan göz de yazılır');
+    assert.deepEqual([[true, true], [true, false], [false, true], [false, false]].map(([dortGoz, yetki]) => kendiSayimiOnayaGiderMi(dortGoz!, yetki!)), [true, false, false, false]);
     assert.equal(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 7, true), null);
     assert.equal(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 5, false), null, '4745 dört göz kapalıyken sayan da karar verir');
     assert.match(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 5, true) ?? '', /kendi farkını/);
@@ -558,6 +563,19 @@ describe('kart #1353 sonraki istasyon', () => {
     { sira: 1, opNo: 10, istasyonId: 1, statuId: 110 }, { sira: 2, opNo: 20, istasyonId: 1, statuId: 120 },
     { sira: 3, opNo: 30, istasyonId: 2, statuId: 130 }, { sira: 4, opNo: 40, istasyonId: null, statuId: 140 }, { sira: 5, opNo: 50, istasyonId: 3, statuId: null },
   ];
+  test('4909 kolun sonraki yeri: yalnız son adımın ardı birleşme adımıdır; aynı istasyonda teslim istenmez, fason ya da istasyonsuzda son adım kalır', () => {
+    const kol = [{ sira: 1, opNo: 20, istasyonId: 2, statuId: 120 }, { sira: 2, opNo: 25, istasyonId: 5, statuId: 125 }];
+    const op30 = (istasyonId: number | null) => ({ sira: 3, opNo: 30, ad: 'Kontrol', istasyonId, statuId: null });
+    const yer = (ist: number, statu: number | null, b: ReturnType<typeof op30> | null) => kolunSonrakiYeri(sonrakiIstasyon(kol, ist, statu), kol, b, ist);
+    assert.deepEqual(yer(5, 125, op30(3)), { istasyonId: 3, opNo: 30 });
+    assert.deepEqual(yer(2, 120, op30(3)), { istasyonId: 5, opNo: 25 }, 'kolun kendi sonraki adımı');
+    assert.deepEqual(yer(5, 125, op30(5)), { yok: 'ayni-istasyon', adim: { opNo: 30, ad: 'Kontrol' }, cikisOpNo: 25 });
+    assert.deepEqual(yer(3, 125, op30(3)), { yok: 'ayni-istasyon', adim: { opNo: 30, ad: 'Kontrol' }, cikisOpNo: 25 }, 'birleşme istasyonuna varan parça');
+    assert.deepEqual(yer(2, 110, op30(2)), { yok: 'rota-disi' }, 'kolun kendi istasyonuna işlenmek için gelen parça');
+    assert.deepEqual(yer(9, 125, op30(3)), { yok: 'rota-disi' });
+    assert.deepEqual([yer(5, 125, op30(null)), yer(5, 125, null)], [{ yok: 'son-adim' }, { yok: 'son-adim' }]);
+  });
+
   test('4755: kalite kararı, rework ve yerine tekrar adımı geçen adım sonraki yer değildir', () => {
     const tekrarli = [
       { sira: 1, opNo: 10, istasyonId: 1, statuId: 110, ugramaz: true }, { sira: 2, opNo: 15, istasyonId: 8, statuId: 110, ugramaz: true }, { sira: 3, opNo: 16, istasyonId: 9, statuId: 110, ugramaz: true },

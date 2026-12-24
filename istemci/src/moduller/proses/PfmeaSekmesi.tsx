@@ -10,7 +10,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { sinifTonu } from './kontrol-plani.ts';
 import { pfmeaYaz } from './PfmeaFormu.tsx';
 import {
-  aksiyonGecikti, AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, MATRIS_GRUPLARI, PUAN_ALANLARI, UYARI_METNI, grupDegistir, hucreYaz, listeKur, pfmeaSuz, pfmeaUyarilari,
+  aksiyonGecikti, AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, MATRIS_GRUPLARI, PUAN_ALANLARI, UYARI_METNI, adimEtiketi, gorevMetni, grupDegistir, hucreYaz, listeKur, opAnahtari, pfmeaSuz, pfmeaUyarilari,
   rotaAdimlari, sayac, type HucreAlani, type MatrisGrubu, type PfmeaSuzgeci, type RotaAdimi,
 } from './pfmea.ts';
 
@@ -55,11 +55,13 @@ const aksiyonMetni = (s: PfmeaSatiri): string | null => (s.aksiyonlar.length ===
 export function pfmeaCsv(veri: PfmeaCevabi, parca: ProsesParcaCevabi, satirlar: readonly PfmeaSatiri[]) {
   const basliklar = ['Sıra', 'Op', 'İşlem', 'Fason', 'İş öğesi', 'İşlev', 'Hata türü', 'Etki', 'Şiddet', 'Neden', 'Olasılık', 'Önleme', 'Tespit', 'Tespit puanı', 'Öncelik',
     'Karakteristik', 'Sınıf', 'Aksiyonlar', 'Sonra şiddet', 'Sonra olasılık', 'Sonra tespit', 'Sonra öncelik', 'Aksiyonsuz gerekçe'];
+  const adimlar = rotaAdimlari(parca.operasyonlar, veri.pfmea);
   csvIndir(`pfmea-${parca.malzeme.kod}`, basliklar, satirlar.map((s) => {
     const b = veri.balonlar.find((x) => x.no === s.balonNo);
-    const op = parca.operasyonlar.find((o) => o.opNo === s.opNo);
+    const op = adimlar.find((a) => a.anahtar === opAnahtari(s));
     const oge = veri.pfmea?.isOgeleri.find((o) => o.sira === s.nedenIsOgesiSira);
-    return [s.sira, s.opNo, op?.ad ?? null, op?.fason === true ? 'Evet' : null, oge === undefined ? null : `${IS_OGESI_TURU[oge.tur]} · ${oge.ad}`, s.islev, s.hataTuru,
+    // Rotadan kalkanın eski numarası bugün başka operasyonda olabilir.
+    return [s.sira, op?.durum === 'kalkan' ? null : s.opNo, op === undefined ? null : op.durum === 'kalkan' ? `${op.ad} (rotadan kalktı)` : op.ad, op?.fason === true ? 'Evet' : null, oge === undefined ? null : `${IS_OGESI_TURU[oge.tur]} · ${oge.ad}`, s.islev, s.hataTuru,
       s.etki, s.siddet, s.neden, s.olasilik, s.onleme, s.tespit, s.tespitPuani, s.oncelik === null ? null : AP[s.oncelik].metin, s.balonNo, b?.sinif ?? null,
       aksiyonMetni(s), s.sonraSiddet, s.sonraOlasilik, s.sonraTespit, s.sonraOncelik === null ? null : AP[s.sonraOncelik].metin, s.gerekce];
   }));
@@ -84,14 +86,15 @@ interface Ozellikler {
   pfmea: Pfmea;
   yazabilir: boolean;
   duzenle: (s: PfmeaSatiri) => void;
-  ekle: (opNo: number | null) => void;
+  ekle: (a: RotaAdimi) => void;
+  bagla: (a: RotaAdimi) => void;
   sil: (s: PfmeaSatiri) => void;
 }
 
 // PFMEA tek matris (4053): bütün rota adımları (fason dahil) grup satırı, her hata zinciri tek satır; sütun grupları AIAG-VDA
 // adımlarıdır (2-3 yapı ve işlev, 4 hata, 5 risk, 6 aksiyon). Metin ve puan hücresi yerinde yazılır, her yazım bütün listeyi
 // yeni sürümle kaydeder; iş öğesi ve aksiyon tam formda. Telefonda aynı veri zincir kartıdır.
-export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil }: Ozellikler) {
+export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, bagla, sil }: Ozellikler) {
   const no = parca.malzeme.no;
   const istemci = useQueryClient();
   const bildirim = useBildirim();
@@ -106,13 +109,13 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
   const ac = (g: MatrisGrubu) => gr.has(g);
 
   const adimlar = rotaAdimlari(parca.operasyonlar, pfmea);
-  const fasonOplar = new Set(adimlar.filter((a) => a.fason).map((a) => a.opNo));
+  const fasonOplar = new Set(adimlar.filter((a) => a.fason).map((a) => a.anahtar));
   const say = sayac(pfmea.satirlar, fasonOplar);
   const gorunen = pfmeaSuz(pfmea.satirlar, suzgec === 'hepsi' ? 'oncelik' : suzgec, fasonOplar);
   // "Hepsi"de zincirsiz adım da görünür (kapsama eksiği); süzgeçte yalnız zinciri olan adımlar.
   const gruplar: { adim: RotaAdimi | null; satirlar: PfmeaSatiri[] }[] = [
-    ...adimlar.map((a) => ({ adim: a, satirlar: gorunen.filter((s) => s.opNo === a.opNo) })),
-    { adim: null, satirlar: gorunen.filter((s) => s.opNo === null) },
+    ...adimlar.map((a) => ({ adim: a, satirlar: gorunen.filter((s) => opAnahtari(s) === a.anahtar) })),
+    { adim: null, satirlar: gorunen.filter((s) => opAnahtari(s) === '') },
   ].filter((g) => g.satirlar.length > 0 || (suzgec === 'hepsi' && g.adim !== null));
 
   const kaydet = async (d: Duzen) => {
@@ -199,7 +202,7 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
           return (
             <li key={i} data-durum={a.durum} data-gecikti={gecikti || undefined}>
               <Simge ad={a.durum === 'tamam' ? 'check' : a.durum === 'iptal' ? 'x' : gecikti ? 'alert' : 'clock'} />
-              <span>{a.metin}<small className="tc-proses-pf-ikincil">{[a.sorumlu, gecikti ? 'Gecikti' : AKSIYON_DURUMU[a.durum].metin, a.sonGun === null ? null : tarihMetni(a.sonGun)].filter(Boolean).join(' · ')}</small></span>
+              <span>{a.metin}<small className="tc-proses-pf-ikincil">{[a.sorumlu, gecikti ? 'Gecikti' : AKSIYON_DURUMU[a.durum].metin, a.sonGun === null ? null : tarihMetni(a.sonGun), gorevMetni(a)].filter(Boolean).join(' · ')}</small></span>
             </li>
           );
         })}
@@ -214,14 +217,18 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
       </span>
     );
   };
+  const baglaDugmesi = (a: RotaAdimi | null) => a !== null && a.durum !== 'rotada' && yazabilir && (
+    <button type="button" className="tc-proses-pf-ekle" aria-label={`${adimEtiketi(a)}: operasyona bağla`} onClick={() => { bagla(a); }}><Simge ad="route" />Operasyona bağla</button>
+  );
   const opBasligi = (a: RotaAdimi | null, n: number) => (a === null ? <b>Operasyon seçilmedi</b> : (
     <>
       <Simge ad={a.fason ? 'truck' : 'gear'} />
-      <b>OP {a.opNo} · {a.ad}</b>
+      <b>{adimEtiketi(a)}</b>
       {a.fason && <Rozet ton="bilgi">Fason</Rozet>}
       <small>{a.fason ? 'Önleme tedarikçi şartı, tespit giriş kontrolü' : (a.tezgah ?? '')}</small>
       <small>{n === 0 ? '' : `${String(n)} zincir`}</small>
-      {n === 0 && <span className="tc-proses-pf-yok"><Simge ad="alert" />Zincir yok</span>}
+      {n === 0 && a.durum === 'rotada' && <span className="tc-proses-pf-yok"><Simge ad="alert" />Zincir yok</span>}
+      {baglaDugmesi(a)}
     </>
   ));
   const suzgecler: { s: PfmeaSuzgeci; metin: string }[] = [
@@ -255,13 +262,14 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
         : dar ? (
           <div className="tc-proses-pf-kartlar" aria-label="PFMEA zincirleri">
             {gruplar.map((g) => (
-              <section key={g.adim?.opNo ?? 'yok'} className="tc-proses-pf-kgrup" data-fason={g.adim?.fason === true ? '' : undefined}
-                aria-label={g.adim === null ? 'Operasyon seçilmedi' : `OP ${String(g.adim.opNo)} · ${g.adim.ad}`}>
+              <section key={g.adim?.anahtar ?? 'yok'} className="tc-proses-pf-kgrup" data-fason={g.adim?.fason === true ? '' : undefined}
+                aria-label={g.adim === null ? 'Operasyon seçilmedi' : adimEtiketi(g.adim)}>
                 <h4 className="tc-proses-pf-kbas">
-                  {g.adim === null ? 'Operasyon seçilmedi' : `OP ${String(g.adim.opNo)} · ${g.adim.ad}`}
+                  {g.adim === null ? 'Operasyon seçilmedi' : adimEtiketi(g.adim)}
                   {g.adim?.fason === true ? <Rozet ton="bilgi">Fason</Rozet>
-                    : g.satirlar.length === 0 ? <span className="tc-proses-pf-yok"><Simge ad="alert" />Zincir yok</span> : <small>{g.satirlar.length} zincir</small>}
+                    : g.satirlar.length === 0 && g.adim?.durum === 'rotada' ? <span className="tc-proses-pf-yok"><Simge ad="alert" />Zincir yok</span> : <small>{g.satirlar.length} zincir</small>}
                 </h4>
+                {baglaDugmesi(g.adim)}
                 {g.satirlar.map((s) => {
                   const o = oge(s);
                   return (
@@ -289,8 +297,8 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
                     </article>
                   );
                 })}
-                {yazabilir && g.adim !== null && (
-                  <button type="button" className="tc-proses-pf-ekle" onClick={() => { ekle(g.adim?.opNo ?? null); }}><Simge ad="plus" />OP {g.adim.opNo} için zincir ekle</button>
+                {yazabilir && g.adim?.durum === 'rotada' && (
+                  <button type="button" className="tc-proses-pf-ekle" onClick={() => { if (g.adim !== null) ekle(g.adim); }}><Simge ad="plus" />OP {g.adim.opNo} için zincir ekle</button>
                 )}
               </section>
             ))}
@@ -329,7 +337,7 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
                 </thead>
                 <tbody>
                   {gruplar.map((g) => (
-                    <Fragment key={g.adim?.opNo ?? 'yok'}>
+                    <Fragment key={g.adim?.anahtar ?? 'yok'}>
                       <tr className="tc-proses-pf-op" data-fason={g.adim?.fason === true ? '' : undefined}>
                         <th colSpan={sutunSayisi} scope="rowgroup"><span className="tc-proses-pf-opb">{opBasligi(g.adim, g.satirlar.length)}</span></th>
                       </tr>
@@ -375,10 +383,10 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
                           )}
                         </tr>
                       ))}
-                      {yazabilir && g.adim !== null && (
+                      {yazabilir && g.adim?.durum === 'rotada' && (
                         <tr className="tc-proses-pf-ekle-satir">
                           <td colSpan={sutunSayisi}>
-                            <button type="button" className="tc-proses-pf-ekle" onClick={() => { ekle(g.adim?.opNo ?? null); }}><Simge ad="plus" />OP {g.adim.opNo} için zincir ekle</button>
+                            <button type="button" className="tc-proses-pf-ekle" onClick={() => { if (g.adim !== null) ekle(g.adim); }}><Simge ad="plus" />OP {g.adim.opNo} için zincir ekle</button>
                           </td>
                         </tr>
                       )}

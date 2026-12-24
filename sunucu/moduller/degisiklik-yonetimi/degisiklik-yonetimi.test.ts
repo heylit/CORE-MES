@@ -30,6 +30,16 @@ const PAROLA = 'dogru-parola-1';
 const K = '/degisiklik-yonetimi';
 
 // Aşama 1'de işlemler yalnız yöneticidedir; görevler ayrılığı (DY-3) iki yöneticiyle sınanır. Tek işlemli roller uç başına yetkiyi sınar.
+// Defterdeki her operasyona yürürlükteki revizyonda bir adım yazar; fikstür revizyonu doğrudan yürürlükte açtığı için içerik kilidi bu işlemde kapalıdır.
+async function rotaAdimlari(sahip: TestVeritabani['sahip'], malzemeNo: number): Promise<void> {
+  await sahip.sorgu('ALTER TABLE rota_adimi DISABLE TRIGGER USER');
+  await sahip.sorgu(
+    `INSERT INTO rota_adimi (revizyon_id, malzeme_id, op_no, sira, operasyon_tipi_id, ad, operasyon_id)
+     SELECT o.ilk_revizyon_id, o.malzeme_id, o.op_no, o.op_no / 10, (SELECT min(id) FROM istasyonlar_operasyon_tipi), 'ORN adım', o.id
+       FROM rota_op_numarasi o WHERE o.malzeme_id = $1`, [malzemeNo]);
+  await sahip.sorgu('ALTER TABLE rota_adimi ENABLE TRIGGER USER');
+}
+
 describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
@@ -764,8 +774,10 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, dort_gozsuz_onay, onaylayan_kisi_id, onaylama, yururluge_alan_kisi_id, yururluge_alma)
        VALUES ($1, 'mamul', 'B', 'yururlukte', $2, true, $2, now(), $2, now()) RETURNING id`, [parca, acanId]))!.id;
     for (const op of [10, 20]) await sahip.sorgu('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) VALUES ($1, $2, $3)', [parca, op, rotaB]);
+    await rotaAdimlari(sahip, parca);
     const nc = async (opNo: number, ad: string, durum: string): Promise<number> => (await sahip.tek<{ id: number }>(
-      'INSERT INTO proses_nc_programi (malzeme_id, op_no, ad, durum, surum, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ($1, $2, $3, $4, 2, $5, $5) RETURNING id',
+      `INSERT INTO proses_nc_programi (malzeme_id, op_no, operasyon_id, ad, durum, surum, olusturan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, $2, (SELECT id FROM rota_op_numarasi WHERE malzeme_id = $1 AND op_no = $2), $3, $4, 2, $5, $5) RETURNING id`,
       [parca, opNo, ad, durum, acanId]))!.id;
     const ncGuncel = await nc(10, 'ORN_DYK10.H', 'onayli');
     await nc(20, 'ORN_DYK20_ESKI.H', 'eski');
@@ -951,8 +963,10 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, dort_gozsuz_onay, onaylayan_kisi_id, onaylama, yururluge_alan_kisi_id, yururluge_alma)
        VALUES ($1, 'mamul', 'A', 'yururlukte', $2, true, $2, now(), $2, now()) RETURNING id`, [parca, acanId]))!.id;
     await sahip.sorgu('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) VALUES ($1, 10, $2)', [parca, rota]);
+    await rotaAdimlari(sahip, parca);
     const nc = (await sahip.tek<{ id: number }>(
-      "INSERT INTO proses_nc_programi (malzeme_id, op_no, ad, durum, surum, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ($1, 10, 'ORN_DYL10.H', 'taslak', 2, $2, $2) RETURNING id",
+      `INSERT INTO proses_nc_programi (malzeme_id, op_no, operasyon_id, ad, durum, surum, olusturan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 10, (SELECT id FROM rota_op_numarasi WHERE malzeme_id = $1 AND op_no = 10), 'ORN_DYL10.H', 'taslak', 2, $2, $2) RETURNING id`,
       [parca, acanId]))!.id;
     await sahip.sorgu("UPDATE proses_nc_programi SET durum = 'onayli', onaylayan_kisi_id = $2, onay = now() WHERE id = $1", [nc, acanId]);
 
@@ -1007,7 +1021,8 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.deepEqual([k2.kilit?.sira, satir(k2, `nc-programi:${nc}`)?.kilitli, satir(k2, `nc-programi:${nc}`)?.durum], [2, 's3', 'sapma']);
     // İkinci program eklenir: yeni öğe onaylı sürümüyle girer, dokunulmayan program kilitli sürümünü korur (sapma kalır).
     const nc2 = (await sahip.tek<{ id: number }>(
-      "INSERT INTO proses_nc_programi (malzeme_id, op_no, ad, durum, surum, olusturan_kisi_id, guncelleyen_kisi_id) VALUES ($1, 10, 'ORN_DYL11.H', 'taslak', 1, $2, $2) RETURNING id",
+      `INSERT INTO proses_nc_programi (malzeme_id, op_no, operasyon_id, ad, durum, surum, olusturan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 10, (SELECT id FROM rota_op_numarasi WHERE malzeme_id = $1 AND op_no = 10), 'ORN_DYL11.H', 'taslak', 1, $2, $2) RETURNING id`,
       [parca, acanId]))!.id;
     e = await taslak();
     await kod(acan, `${kaydet}${e.id}/kalem-kaydet`, kalem(e, [{ tur: 'nc-programi', eskiRevizyonId: null, yeniRevizyonId: nc2 }]), 400, /onaylı ya da doğrulanmış değil/);

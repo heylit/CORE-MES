@@ -9,7 +9,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
-import { DevreyeKayitlari } from '../smartes/disari.ts';
+import { DevreyeKayitlari, useSmartesDevri, YonetimKayitlari } from '../smartes/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { RefakatKartlari } from './RefakatKartlari.tsx';
 import { StokTamamlama } from './StokTamamlama.tsx';
@@ -21,7 +21,7 @@ import { stokOkur } from './refakat.ts';
 import { UretimYerleri } from './UretimYerleri.tsx';
 import { useAdimSatirEki, type AdimSatirEki } from './AdimSatiri.tsx';
 import { AdimTablosu, type AdimTablosuYuvasi } from './AdimTablosu.tsx';
-import { SmartesEmirBasligi } from './SmartesRozeti.tsx';
+import { SmartesEmirBasligi, emriYoneten } from './SmartesRozeti.tsx';
 import { Ilerleme } from './Ilerleme.tsx';
 import { Iplik } from './Iplik.tsx';
 import { SonDurumOzeti } from './SonDurum.tsx';
@@ -273,6 +273,9 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
   };
   const satirEki = useAdimSatirEki(emirId, malzemeNo);
   const adimliEmir = satirEki.adimli.data?.emir;
+  // SmartES'ten alınmış emri yöneten sistem; başka emirde null.
+  const yoneten = emriYoneten(satirEki.smartes.bilgi?.toplam.durum);
+  const devir = useSmartesDevri(emirId, islemler.includes('ayarlar.yaz') && (emir?.durum === 'planli' || emir?.durum === 'basladi') ? yoneten : null);
   const emirDuzenler = islemler.includes('uretim-emirleri.duzenle') && malzemeNo !== null;
   const [duzenleAcik, setDuzenleAcik] = useState(false);
   const adetDegistir = () => { adresYaz((a) => { const y = new URLSearchParams(a); y.set('islem', 'adet'); return y; }, { replace: true }); };
@@ -296,7 +299,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
     // 4287: emir Reçete ve Rota'da listelenmez; bağlantı emrin ürününün rotasını açar.
     ...(receteRotaGorur ? [{ anahtar: 'rr', baslik: 'Rotasını gör', simge: 'route' as const, sec: () => { void yonlendir(malzemeNo === null ? '/recete-rota/schema' : `/recete-rota/schema?urun=${String(malzemeNo)}`); } }] : []),
     // 4760: SmartES'ten alınan emrin eksik adet ve stoğu; yazma yetkisini sunucu denetler.
-    ...(satirEki.smartes.bilgi?.toplam.durum === 'smartesten' && islemler.includes('ayarlar.yaz')
+    ...(yoneten !== null && islemler.includes('ayarlar.yaz')
       ? [{ anahtar: 'devreye-alma', baslik: 'SmartES devreye alma', simge: 'upload' as const, sec: () => { void yonlendir(`/smartes/devreye-alma/${String(emirId)}`); } }] : []),
     ...(emir && akisGorur ? [{ anahtar: 'akis', baslik: "Akış Süresi'nde aç", simge: 'gantt' as const, sec: () => { void yonlendir(`/akis/${String(emirId)}`); } }] : []),
   ];
@@ -338,7 +341,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
             </div>
             <div className="tc-emir-ust tc-emir-ust-sag">
               {emirDuzenler && <Dugme simge="edit" disabled={adimliEmir === undefined} onClick={() => { setDuzenleAcik(true); }}>Düzenle</Dugme>}
-              {parcalar ? parcalar.islemler(emir.id, [...bekletOgesi, ...gecmisOgesi, ...telafiOgesi], baglantilar)
+              {parcalar ? parcalar.islemler(emir.id, [...bekletOgesi, ...gecmisOgesi, ...telafiOgesi, ...devir.ogeler], baglantilar)
                 : baglantilar.length > 0 && <Menu etiket="Emri başka ekranda aç" metin="Bağlantılar" simge="expand" ogeler={baglantilar} />}
             </div>
           </header>
@@ -436,7 +439,8 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
                     )}
                   </section>
                 )}
-                {satirEki.smartes.bilgi?.toplam.durum === 'smartesten' && <DevreyeKayitlari emirId={emir.id} />}
+                {yoneten !== null && <YonetimKayitlari emirId={emir.id} />}
+                {yoneten !== null && <DevreyeKayitlari emirId={emir.id} />}
                 <Tablo etiket="Kayıt defteri" sutunlar={KAYIT_SUTUNLARI} satirlar={defterSatirlari(ayrinti.data)}
                   satirAnahtari={defterAnahtari} bosMesaj="Henüz kayıt yok" />
               </>
@@ -445,6 +449,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
         </>
       )}
     </Kart>
+    {devir.pencere}
     </>
   );
 }

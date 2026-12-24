@@ -16,8 +16,13 @@ async function ac(page: Page, git: (yol: string) => Promise<void>, buyuk = false
   await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: { ...paket(n), ...ek, ...(n === 2 && ikinciParca !== undefined ? { part: ikinciParca } : {}), id: `${t}-${String(n)}` } })) } }));
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
   // İlk işin kaydı (durum ve iyi adet) tarayıcıda uydurulur: sunucu emir bağı olmayan pakete sayım yazmaz.
-  if (sonuc) await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: `${t}-1`, surum: 1,
-    govde: { id: `${t}-1`, no: 'ORN-UE-00291', state: sonuc.state, good: sonuc.good, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }));
+  if (sonuc) {
+    await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: `${t}-1`, surum: 1,
+      govde: { id: `${t}-1`, no: 'ORN-UE-00291', state: sonuc.state, good: sonuc.good, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }));
+    // Vardiya hedefinin başı cihazdan değil başlatma kaydından okunur; kaydı olmayan işte hedef satırı yoktur.
+    await page.route(/\/api\/arkon\/kayitlar\/events(\?.*)?$/, (r) => (r.request().method() === 'GET'
+      ? r.fulfill({ json: { satirlar: [{ cid: `${t}-baslama`, at: Date.now() - 60_000, machine: 'ORN-TORNA-1', orderNo: 'ORN-UE-00291', pkgId: `${t}-1`, state: sonuc.state }] } }) : r.continue()));
+  }
   await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
   if (buyuk) await yazi130(page);
   await git('/uretim-terminali');

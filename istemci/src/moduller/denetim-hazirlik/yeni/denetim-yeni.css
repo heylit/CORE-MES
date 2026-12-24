@@ -8,6 +8,22 @@
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-3);
   padding: var(--b-3) var(--b-4); border-radius: var(--yari-3); background: var(--panel2); color: var(--stop);
 }
+.tc-dhy-cakisma {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--b-3); min-width: 0;
+  padding: var(--b-3) var(--b-4); border-radius: var(--yari-3); background: var(--panel2);
+}
+.tc-dhy-cakisma p { margin: 0; }
+.tc-dhy-cakisma ul { display: flex; flex-direction: column; gap: var(--b-3); align-self: stretch; margin: 0; padding: 0; list-style: none; }
+.tc-dhy-cakisma li {
+  display: flex; flex-direction: column; gap: var(--b-2); min-width: 0;
+  padding: var(--b-3); border-radius: var(--yari-3); background: var(--panel);
+}
+.tc-dhy-cakisma dl { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-4); margin: 0; }
+.tc-dhy-cakisma dl > div { flex: 1 1 14rem; min-width: 0; }
+.tc-dhy-cakisma dt { color: var(--muted); }
+.tc-dhy-cakisma dd { margin: 0; }
+.tc-dhy-cakisma-yer, .tc-dhy-cakisma dd { overflow-wrap: anywhere; }
+.tc-dhy-cakisma-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 
 /* Ortak ton sınıfları (prototip iyi / uyarı / kötü / bilgi / soluk); parçalar renk yazmaz, bunu kullanır. */
 .tc-dhy-ton-iyi { color: var(--run); }

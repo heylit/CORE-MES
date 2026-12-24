@@ -62,7 +62,7 @@ export function AdimEkipmani({ rev, opNo, yazabilir, kayitBekliyor }: Ozellikler
           sutunlar={[
             {
               anahtar: 'kaynak', baslik: 'Kaynak', kirilmaz: true, csv: satirAdi,
-              hucre: (x) => <span><Simge ad={kartliMi(x.tur) ? 'wrench' : 'ruler'} boyut="k" /> {satirAdi(x)}{x.tur === 'takim' ? <small className="tc-rr1-ipucu"> · Takım</small> : null}{kapasiteYok(x) ? <small className="tc-rr1-ipucu" role="note"> · Kapasite satırı yok, plana girmez (Kaynaklar'da özel takım satırı ekleyin)</small> : null}{x.aciklama ? <small className="tc-rr1-ipucu"> · {x.aciklama}</small> : null}</span>,
+              hucre: (x) => <span><Simge ad={kartliMi(x.tur) ? 'wrench' : 'ruler'} boyut="k" /> {satirAdi(x)}{x.tur === 'takim' ? <small className="tc-rr1-ipucu"> · Takım</small> : null}{kapasiteYok(x) ? <small className="tc-rr1-ipucu" role="note"> · Kapasite satırı yok, plana girmez (Takımhane'nin Aparat sayfasında özel takım satırı ekleyin)</small> : null}{x.aciklama ? <small className="tc-rr1-ipucu"> · {x.aciklama}</small> : null}</span>,
             },
             { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (x) => (kartliMi(x.tur) ? String(x.adet) : '—') },
             { anahtar: 'asama', baslik: 'Ne zaman', hucre: (x) => (kartliMi(x.tur) ? ASAMA_ADI[x.asama] : 'Plana girmez, hazırlık uyarısı') },

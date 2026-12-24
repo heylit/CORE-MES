@@ -4,7 +4,7 @@ import type { PfmeaYayinCevabi } from '#paylasilan/sozlesme/proses.ts';
 import { Dugme, DurumKutusu, Kart, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, puanMetni } from './pfmea.ts';
+import { AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, opAnahtari, puanMetni } from './pfmea.ts';
 import { PFMEA_YOLU, adrestekiParca } from './yollar.ts';
 import './proses.css';
 
@@ -13,13 +13,23 @@ const zaman = (t: string): string => new Date(t).toLocaleString('tr-TR', { dateS
 const ap = (o: keyof typeof AP | null): string => (o === null ? '—' : AP[o].metin);
 
 function Govde({ y }: { y: PfmeaYayinCevabi }) {
-  const { pfmea, balonlar, operasyonlar } = y.icerik;
-  const opAdi = (no: number | null) => (no === null ? '—' : `${String(no)} ${operasyonlar.find((o) => o.opNo === no)?.ad ?? ''}`.trim());
+  const { pfmea, balonlar, operasyonlar, bosOperasyonlar } = y.icerik;
+  // Kimlikten önce yayınlanmış revizyonda operasyonlar kimliksizdir ve kayıt yayın günkü numarasıyla eşlenir.
+  const kimliksiz = operasyonlar.every((o) => o.operasyonId === null);
+  const opKaydi = (x: { operasyonId: number | null; opNo: number | null }) => operasyonlar.find((o) => (kimliksiz ? o.opNo === x.opNo : x.operasyonId !== null && o.operasyonId === x.operasyonId));
+  const opAdi = (x: { operasyonId: number | null; opNo: number | null }): string => {
+    if (x.opNo === null) return '—';
+    const o = opKaydi(x);
+    if (o === undefined) return `Eski OP ${String(x.opNo)} · operasyonu belirsiz`;
+    return o.rotada ? `OP ${String(o.opNo)} ${o.ad}` : `${o.ad} (rotadan kalktı)`;
+  };
   const balon = (no: number) => {
     const b = balonlar.find((x) => x.no === no);
     return b === undefined ? String(no) : `${String(no)} ${b.nominal}${b.sinif === null ? '' : ` ${b.sinif}`}`;
   };
-  const yapiOplari = [...new Set([...pfmea.isOgeleri, ...pfmea.islevler].map((x) => x.opNo))].sort((a, b) => a - b);
+  const yapi = [...pfmea.isOgeleri, ...pfmea.islevler];
+  const yapiOplari = yapi.filter((x, i) => yapi.findIndex((y2) => opAnahtari(y2) === opAnahtari(x)) === i).sort((a, b) => a.opNo - b.opNo)
+    .map((x) => ({ anahtar: opAnahtari(x), ad: opAdi(x) }));
   return (
     <>
       <dl className="tc-proses-alanlar">
@@ -37,10 +47,10 @@ function Govde({ y }: { y: PfmeaYayinCevabi }) {
       {yapiOplari.length === 0 ? <p className="tc-proses-not">Yapı yazılmadı.</p> : (
         <ul className="tc-proses-pf-yazdir-yapi">
           {yapiOplari.map((op) => (
-            <li key={op}>
-              <b>OP {opAdi(op)}</b>
-              <span>{pfmea.isOgeleri.filter((o) => o.opNo === op).map((o) => `${IS_OGESI_TURU[o.tur]}: ${o.ad}`).join(' · ') || 'Öğe yok'}</span>
-              <span>{pfmea.islevler.filter((i) => i.opNo === op).map((i) => i.metin).join(' · ') || 'İşlev yok'}</span>
+            <li key={op.anahtar}>
+              <b>{op.ad}</b>
+              <span>{pfmea.isOgeleri.filter((o) => opAnahtari(o) === op.anahtar).map((o) => `${IS_OGESI_TURU[o.tur]}: ${o.ad}`).join(' · ') || 'Öğe yok'}</span>
+              <span>{pfmea.islevler.filter((i) => opAnahtari(i) === op.anahtar).map((i) => i.metin).join(' · ') || 'İşlev yok'}</span>
             </li>
           ))}
         </ul>
@@ -59,7 +69,7 @@ function Govde({ y }: { y: PfmeaYayinCevabi }) {
           <tbody>
             {pfmea.satirlar.map((s) => (
               <tr key={s.sira}>
-                <td>{opAdi(s.opNo)}</td>
+                <td>{opAdi(s)}</td>
                 <td>{s.islev ?? '—'}{s.balonNo !== null && <><br /><small>{balon(s.balonNo)}</small></>}</td>
                 <td>{s.hataTuru}</td><td>{s.etki ?? '—'}</td><td>{puanMetni(s.siddet)}</td>
                 <td>{s.neden ?? '—'}</td><td>{puanMetni(s.olasilik)}</td><td>{s.onleme ?? '—'}</td><td>{s.tespit ?? '—'}</td><td>{puanMetni(s.tespitPuani)}</td>
@@ -83,6 +93,14 @@ function Govde({ y }: { y: PfmeaYayinCevabi }) {
           </tbody>
         </table>
       </div>
+      {bosOperasyonlar.length > 0 && (
+        <>
+          <h4>Hata zinciri yazılmayan operasyonlar</h4>
+          <ul className="tc-proses-pf-yazdir-yapi">
+            {bosOperasyonlar.map((b) => <li key={b.opNo}><b>OP {b.opNo} {b.ad}</b><span>{b.gerekce}</span></li>)}
+          </ul>
+        </>
+      )}
       <p className="tc-proses-not">Öncelikler yayın anındaki AP tablosuyla hesaplandı. Yayınlanmış revizyon değişmez.</p>
     </>
   );

@@ -13,7 +13,7 @@ import { eskiGovdesi, NcFormu } from './NcFormu.tsx';
 import { OnRotaNc, ProgramDuzenle } from './OnRotaNc.tsx';
 import { NcSekmesi } from './NcSekmesi.tsx';
 import { RevizyonSecici } from './ParcaDosyasi.tsx';
-import { NC_DURUM, NC_KONTROL, TUM_REVIZYONLAR } from './nc.ts';
+import { NC_KONTROL, TUM_REVIZYONLAR, durumRozeti, sayilanDurum } from './nc.ts';
 import { adrestekiParca, ncAdresi } from './yollar.ts';
 import './proses.css';
 
@@ -31,9 +31,9 @@ type Suzgec = (typeof SUZGECLER)[number]['deger'];
 
 const zaman = (t: string): string => new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 
-// Programın operasyonu (4077 a): rota OP'si, yoksa ön rota (eBOM) OP'si, hiçbiri yoksa kütüphanede seçilmeyi bekler.
+// Programın operasyonu (4077 a): rota OP'si (rotadan kalkanın numarası yazılmaz, 4996), yoksa ön rota (eBOM) OP'si, hiçbiri yoksa kütüphanede seçilmeyi bekler.
 const opMetni = (p: KutuphaneSatiri): string =>
-  (p.opNo !== null ? `OP ${String(p.opNo)}` : p.onRota !== null ? `Ön rota OP ${String(p.onRota.opNo)}` : 'Seçilmedi');
+  (p.operasyonDurumu === 'kalkan' ? 'Rotadan kalktı' : p.opNo !== null ? p.operasyonDurumu === 'belirsiz' ? `Eski OP ${String(p.opNo)} · belirsiz` : `OP ${String(p.opNo)}` : p.onRota !== null ? `Ön rota OP ${String(p.onRota.opNo)}` : 'Seçilmedi');
 
 const SUTUNLAR: Sutun<KutuphaneSatiri>[] = [
   {
@@ -57,7 +57,7 @@ const SUTUNLAR: Sutun<KutuphaneSatiri>[] = [
   },
   { anahtar: 'rev', baslik: 'Revizyon', kirilmaz: true, kartta: false, csv: (p) => p.revizyonKodu ?? '', hucre: (p) => (p.revizyonKodu === null ? TUM_REVIZYONLAR : `Rev ${p.revizyonKodu}`) },
   { anahtar: 'tezgah', baslik: 'Tezgâh', mono: true, csv: (p) => p.makine?.kod ?? '', hucre: (p) => `${p.makine?.kod ?? '—'}${p.kontrol === null ? '' : ` · ${NC_KONTROL[p.kontrol]}`}` },
-  { anahtar: 'durum', baslik: 'Durum', csv: (p) => NC_DURUM[p.durum].metin, hucre: (p) => <Rozet ton={NC_DURUM[p.durum].ton} gorunum="cizgi">{NC_DURUM[p.durum].metin}</Rozet> },
+  { anahtar: 'durum', baslik: 'Durum', csv: (p) => durumRozeti(p).metin, hucre: (p) => <Rozet ton={durumRozeti(p).ton} gorunum="cizgi">{durumRozeti(p).metin}</Rozet> },
   {
     anahtar: 'onay', baslik: 'Onay', kartta: false, csv: (p) => (p.onay === null ? '' : `${p.onaylayan ?? ''} ${p.onay}`),
     hucre: (p) => (p.onay === null ? '—' : `${p.onaylayan ?? '—'} · ${zaman(p.onay)}`),
@@ -76,12 +76,12 @@ function Kutuphane({ onRotaSec }: { onRotaSec: (id: number) => void }) {
   const programlar = useMemo(() => sorgu.data?.programlar ?? [], [sorgu.data]);
   const satirlar = useMemo(() => {
     const a = arama.trim().toLocaleLowerCase('tr');
-    return programlar.filter((p) => (suzgec === 'hepsi' || p.durum === suzgec)
+    return programlar.filter((p) => (suzgec === 'hepsi' || sayilanDurum(p) === suzgec)
       && (a === '' || [p.programKimligi ?? '', p.malzeme?.kod ?? '', p.malzeme?.ad ?? '', p.onRota?.tanim ?? '', p.ad, p.makine?.kod ?? ''].some((x) => x.toLocaleLowerCase('tr').includes(a))));
   }, [programlar, suzgec, arama]);
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (sorgu.isError) return <DurumKutusu durum="hata" hata={sorgu.error} yenile={() => { void sorgu.refetch(); }} />;
-  const say = (d: Suzgec) => (d === 'hepsi' ? programlar.length : programlar.filter((p) => p.durum === d).length);
+  const say = (d: Suzgec) => (d === 'hepsi' ? programlar.length : programlar.filter((p) => sayilanDurum(p) === d).length);
   const secenekler: TabloSuzgeci[] = SUZGECLER.map((x) => ({ deger: x.deger, baslik: `${x.baslik} (${String(say(x.deger))})` }));
   const arac: TabloAraci<KutuphaneSatiri> = {
     arama: { deger: arama, degistir: aramaYaz, etiket: 'Program ara', yerTutucu: 'Kimlik, parça ya da tezgâh' },
@@ -108,11 +108,11 @@ function Kutuphane({ onRotaSec }: { onRotaSec: (id: number) => void }) {
         onay için program rotadaki bir operasyona bağlı olmalıdır. Onaylı program kaydedilince onay düşer.
       </p>
       {yeni && (
-        <NcFormu hedef={{ malzemeNo: null, opNo: null, onRota: null, parcaSec: true, baslik: 'Program kütüphaneye eklenir; operasyon ön rotada ya da rotada sonra seçilir.' }}
+        <NcFormu hedef={{ malzemeNo: null, operasyonId: null, onRota: null, parcaSec: true, baslik: 'Program kütüphaneye eklenir; operasyon ön rotada ya da rotada sonra seçilir.' }}
           program={null} revizyonlar={[]} seciliRevizyon={null} kapat={() => { yeniYaz(false); }} />
       )}
       {duzenlenen !== null && (
-        <ProgramDuzenle id={duzenlenen} hedef={{ malzemeNo: null, opNo: null, onRota: null, baslik: 'Operasyon seçilmedi.' }} kapat={() => { duzenlenenYaz(null); }} />
+        <ProgramDuzenle id={duzenlenen} hedef={{ malzemeNo: null, operasyonId: null, onRota: null, baslik: 'Operasyon seçilmedi.' }} kapat={() => { duzenlenenYaz(null); }} />
       )}
     </>
   );

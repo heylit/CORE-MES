@@ -503,8 +503,11 @@ export const suzgeceUyar = (suz: TakipSuzgeci, d: IsDurumu): boolean => (suz ===
 
 export interface IsHali { durum: IsDurumu; aciklama: string | null; hazir: number | null; toplam: number | null }
 type IsSatiri = Pick<TakipSatiri, 'sonuc' | 'durum' | 'bitti'> & { paket: (Pick<Pkg, 'dirty'> & Partial<Pick<Pkg, 'from' | 'files' | 'malzemeCizimleri'>>) | null };
-interface MaddeHali { madde: string; hal: string; uyarir: boolean }
-const DURUM_SIRASI = (a: MaddeHali, b: MaddeHali) => Number(a.uyarir) - Number(b.uyarir);
+// etki: Ayarlar'daki değer (Durdurur, Gerekçeyle geç, Uyarır); terminal de aynı değere bakar (4960).
+// terminalde: terminalin de söylediği eksik; gönderilmiş işin açıklaması yalnız onları yazar.
+interface MaddeHali { madde: string; hal: string; uyarir: boolean; etki?: string | null; terminalde?: boolean }
+const AGIRLIK = (x: MaddeHali) => (!x.uyarir ? 0 : x.etki === 'sor' ? 1 : 2);
+const DURUM_SIRASI = (a: MaddeHali, b: MaddeHali) => AGIRLIK(a) - AGIRLIK(b);
 // Açıklama neden beklediğini tek cümleyle söyler; bilinmeyen neden yazılmaz (null). Hazırlık sayısı gereken maddelerdir: gerekmez,
 // muaf ve okunamayan madde paydada yoktur.
 export const CIZIMSIZ_GITTI = 'Teknik resim ve 3B model olmadan gitti; Gönder malzemenin çizimini ekler.';
@@ -515,17 +518,21 @@ export function isHali(s: IsSatiri, h: readonly MaddeHali[] | null, ad: (madde: 
   const gereken = h ? h.filter((x) => (x.hal === 'tamam' || x.hal === 'eksik') && x.madde !== 'yayin') : null;
   const sayim = gereken ? { hazir: gereken.filter((x) => x.hal === 'tamam').length, toplam: gereken.length } : { hazir: null, toplam: null };
   const eksik = gereken ? gereken.filter((x) => x.hal === 'eksik').sort(DURUM_SIRASI) : [];
-  const adlar = eksik.slice(0, 2).map((x) => ad(x.madde)).join(', ') + (eksik.length > 2 ? ` ve ${String(eksik.length - 2)} madde daha` : '');
+  const adlari = (l: readonly MaddeHali[]) => l.slice(0, 2).map((x) => ad(x.madde)).join(', ') + (l.length > 2 ? ` ve ${String(l.length - 2)} madde daha` : '');
+  const adlar = adlari(eksik);
+  const terminalEksigi = eksik.filter((x) => x.terminalde !== false);
   const durdurur = eksik.some((x) => !x.uyarir);
+  const baslar = eksik.some((x) => x.etki === 'sor') ? 'başlatırken gerekçe sorulur' : 'başlatma engellenmez';
   // Terminalde bekleyen ama durduran maddesi eksik iş operatörde başlatılamaz: iş bekleyen yer Eksik'tir. Başlamış işte eksik iş durdurmaz.
-  if (s.durum === 'published' && durdurur) return { durum: 'eksik', aciklama: `Eksik: ${adlar}; operatör başlatamaz.`, ...sayim };
+  if (s.durum === 'published' && durdurur) return { durum: 'eksik', aciklama: `Terminalde ama eksik: ${adlari(eksik.filter((x) => !x.uyarir))}; operatör başlatamaz.`, ...sayim };
   if (s.durum === 'published' || s.durum === 'production') {
-    const aciklama = p.dirty ? 'Değişiklik var; terminale gönderilmedi.' : cizimBekliyor(p) ? CIZIMSIZ_GITTI : calisiyorMu(s.sonuc) ? 'Operatör çalışıyor.' : 'Terminalde; operatör başlatmadı.';
+    const aciklama = p.dirty ? 'Değişiklik var; terminale gönderilmedi.' : cizimBekliyor(p) ? CIZIMSIZ_GITTI : calisiyorMu(s.sonuc) ? 'Operatör çalışıyor.'
+      : s.durum === 'published' && terminalEksigi.length ? `Terminalde; eksik: ${adlari(terminalEksigi)}; ${baslar}.` : 'Terminalde; operatör başlatmadı.';
     return { durum: 'terminalde', aciklama, ...sayim };
   }
   if (!gereken) return { durum: 'hazirlanacak', aciklama: null, ...sayim };
   if (durdurur) return { durum: 'eksik', aciklama: `Eksik: ${adlar}.`, ...sayim };
-  if (eksik.length) return { durum: 'uyarili', aciklama: `Uyarı: ${adlar}; iş başlar.`, ...sayim };
+  if (eksik.length) return { durum: 'uyarili', aciklama: `Tamamlanmayan: ${adlar}; ${eksik.some((x) => x.etki === 'sor') ? 'başlatırken gerekçe sorulur' : 'iş başlar'}.`, ...sayim };
   return { durum: 'hazir', aciklama: 'Hazırlık tamam; terminale gönderilebilir.', ...sayim };
 }
 // Hazırlığı bilmeden (yalnız paket durumundan) iş durumu: taslak iş hazırlığı okunana dek Hazırlanacak sayılır.

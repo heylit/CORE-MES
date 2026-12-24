@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CokSatir, Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { onerileriSuz } from '../../../../../../arkon/web/src/app/neden-kaynagi.ts';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
-import type { HataliGovdesi, HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { HataliGovdesi, HataliLotSecimi, SikNedenlerCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hurdaNedeniYokIletisi } from '../../../../../../arkon/web/src/data/hurda-nedeni.ts';
 import { tmiEmirId, type TmiPaketi } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { sure } from '../cekirdek/bicim.ts';
@@ -16,6 +16,7 @@ import { Cubuk } from '../hazirlik/index.tsx';
 import type { NumuneIstegi } from '../kalite/index.tsx';
 import { CAGRI_ASAMALARI, CAGRI_ILETISI_HALLERI, HIZLI_YANITLAR, cagriTonu, type HizliYanit, simgeSec, tonDurumu, type VardiyaOzeti } from './kurallar.ts';
 import type { IsHazirligi } from './operator-hazirligi.ts';
+import { sikNedenleriAyir } from './sik-nedenler.ts';
 import type { TmiAdim } from '../veri/depo.ts';
 import type { Cagri, CagriIletisi, Is } from './tipler.ts';
 
@@ -44,7 +45,7 @@ export function HurdaPenceresi({ nedenler, kapat, sec }: { nedenler: readonly Sc
   );
 }
 
-export interface HataliGirdisi { kod: string; adet: number; aciklama: string | null; lotId?: number }
+export interface HataliGirdisi { kod: string; adet: number; aciklama: string | null; lotId?: number; saglamdan?: boolean }
 
 // 1034: TMI işinde "Hatalı" parçayı kaliteye ayırır; iş emri paketinde adım paketin `tmi.isEmriId` alanıdır (bölünmüş adımın payı
 // tmi-ie-<n>-p<no> da dahil; 4018), alanı olmayan eski pakette kimlikten (tmi-ie-<n>) okunur. Emir paketinde adımı TMI seçer (çalışan
@@ -70,7 +71,7 @@ export function hataliIstegi(pkg: TmiPaketi | null | undefined, g: HataliGirdisi
   return {
     emirId,
     govde: {
-      ...(isEmriId !== null && Number.isSafeInteger(isEmriId) ? { isEmriId } : {}), ...(payNo === null ? {} : { payNo }), hurdaNedeniKodu: g.kod, adet: g.adet, aciklama,
+      ...(isEmriId !== null && Number.isSafeInteger(isEmriId) ? { isEmriId } : {}), ...(payNo === null ? {} : { payNo }), hurdaNedeniKodu: g.kod, adet: g.adet, aciklama, ...(g.saglamdan === true ? { saglamdan: true } : {}),
     },
   };
 }
@@ -90,23 +91,50 @@ export function hataliLotSecimi(h: unknown): HataliLotSecimi['lotlar'] | null {
   return a?.neden === 'lot-secilmeli' && Array.isArray(a.lotlar) ? a.lotlar : null;
 }
 
-export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = null, lotlar = null, ilk }: {
-  // ilk: lot sorusu pencere kapalıyken geldiyse girilmiş adet ve not (neden son seçilendir).
+function DigerNedenler({ adet, acikBasla = false, children }: { adet: number; acikBasla?: boolean; children: ReactNode }) {
+  const [acik, acikYaz] = useState(acikBasla);
+  return (
+    <>
+      <Dugme tur="ikincil" simge={acik ? 'minus' : 'plus'} aria-expanded={acik} onClick={() => acikYaz(!acik)}>{`Diğer nedenler (${String(adet)})`}</Dugme>
+      {acik ? children : null}
+    </>
+  );
+}
+
+// İyi sayılmış parça hatalı çıktı (4870): ayrılırken iyi sayısından da düşer. engel doluysa seçenek kapalıdır ve nedeni yazar.
+export interface SayilmisParca { iyi: number; engel: string | null }
+
+export function HataliPenceresi({ nedenler, sayim = null, yukleniyor, kapat, kaydet, enCok = null, lotlar = null, ilk, sayilmis = null, olcu = null }: {
+  // olcu: sınır dışı ölçünün metni; not olarak hazır gelir.
+  sayim?: SikNedenlerCevabi['hatali'] | null; sayilmis?: SayilmisParca | null; olcu?: string | null;
+  // ilk: lot sorusu pencere kapalıyken geldiyse girilmiş neden, adet ve not.
   lotlar?: HataliLotSecimi['lotlar'] | null; ilk?: HataliGirdisi | undefined; nedenler: readonly ScrapReason[]; yukleniyor: boolean; kapat: () => void; kaydet: (g: HataliGirdisi) => void; enCok?: number | null;
 }) {
   const son = yerel.oku<string>('lastScrap');
   const L = nedenler.filter((r) => r.active !== false);
   const bos = hurdaNedeniYokIletisi(L);
-  const [kod, kodYaz] = useState<string | null>(() => (L.some((r) => r.code === son) ? son : null));
+  // Son seçilen neden bu parçanın nedeni olmayabilir: işaretlenir, önseçilmez.
+  const [kod, kodYaz] = useState<string | null>(ilk?.kod ?? null);
+  // Sayım açılıştakidir: sonradan gelen okuma, dokunulacak nedenin yerini değiştirmesin.
+  const [acilisSayimi] = useState(sayim);
+  const bolum = sikNedenleriAyir(L, acilisSayimi);
   const [adetMetni, adetYaz] = useState(String(ilk?.adet ?? 1));
-  const [not, notYaz] = useState(ilk?.aciklama ?? '');
+  const [not, notYaz] = useState(ilk?.aciklama ?? olcu ?? '');
+  // Pencere açıkken ölçüm geri alınırsa ölçüden gelen not da kalkar; kişinin yazdığı not kalır.
+  const [notOlcusu, notOlcusuYaz] = useState(olcu);
+  if (notOlcusu !== olcu) { notOlcusuYaz(olcu); if (not === notOlcusu) notYaz(olcu ?? ''); }
   const [lotId, lotYaz] = useState<number | null>(null);
   // Neden listesi uzun: lot sorusu altında, ekran dışında kalıyordu.
   const lotSorusu = useRef<HTMLDivElement>(null);
   useEffect(() => { if (lotlar !== null) lotSorusu.current?.scrollIntoView?.({ block: 'start' }); }, [lotlar]);
   const adet = /^\s*\d+\s*$/.test(adetMetni) ? Number(adetMetni) : Number.NaN;
   const adetBicimsiz = !Number.isSafeInteger(adet) || adet < 1;
-  const adetFazla = !adetBicimsiz && enCok !== null && adet > enCok;
+  // Sayılmamış parça kalmadıysa hatalı çıkan sayılmış olandır; ikisi de varsa operatör seçer.
+  const sayilmisAcik = sayilmis !== null && sayilmis.iyi > 0 && sayilmis.engel === null;
+  const [secim, secimYaz] = useState<boolean | null>(ilk ? ilk.saglamdan === true : null);
+  const saglamdan = sayilmisAcik && (secim ?? enCok === 0);
+  const sinir = saglamdan ? sayilmis.iyi : enCok;
+  const adetFazla = !adetBicimsiz && sinir !== null && adet > sinir;
   const adetGecersiz = adetBicimsiz || adetFazla;
   const lotYetmez = (l: HataliLotSecimi['lotlar'][number]): boolean => l.kalan !== null && !adetBicimsiz && adet > l.kalan;
   const secilenLot = lotlar?.find((l) => l.id === lotId && !lotYetmez(l)) ?? null;
@@ -114,8 +142,14 @@ export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = n
   const gonder = () => {
     if (kod === null || adetGecersiz || lotEksik || yukleniyor) return;
     yerel.yaz('lastScrap', kod);
-    kaydet({ kod, adet, aciklama: not.trim() || null, ...(secilenLot === null ? {} : { lotId: secilenLot.id }) });
+    kaydet({ kod, adet, aciklama: not.trim() || null, ...(secilenLot === null ? {} : { lotId: secilenLot.id }), ...(saglamdan ? { saglamdan: true } : {}) });
   };
+  const karo = (r: ScrapReason) => (
+    <button key={r.code} type="button" role="radio" aria-checked={kod === r.code} className="tc-ay1-neden" data-durum="durdu"
+      data-onerilen={kod === r.code || undefined} onClick={() => kodYaz(r.code)}>
+      <span className="tc-ay1-neden-simge"><Simge ad="alert" /></span><b>{r.l}</b><code>{r.code === son ? 'son seçilen' : r.code}</code>
+    </button>
+  );
   return (
     <Pencere
       acik kapat={kapat} baslik="Hatalı parça"
@@ -125,25 +159,40 @@ export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = n
       </>}
     >
       <p className="tc-ay1-soluk">Parça işten ayrılır ve kalite istasyonuna gider; rework, hurda ya da red kararını kalite verir.</p>
+      {olcu === null ? null : <p className="tc-ay1-sinir-disi"><span className="tc-ay1-ust-yazi">Sınır dışı ölçü</span> <b className="tc-ay1-mono">{olcu}</b></p>}
+      {/* Seçim iyi sayısını değiştirir: uzun neden listesinin altında ekran dışında kalmasın. */}
+      {sayilmis === null || sayilmis.iyi <= 0 ? null : (
+        <div className="tc-ay1-nedenler tc-ay1-nedenler-kucuk tc-ay1-lotlar" role="radiogroup" aria-label="Parça sayıldı mı?">
+          {([[false, 'Henüz sayılmadı', enCok === null ? 'İyi sayısı değişmez' : `Sayılmamış ${String(enCok)} adet`], [true, 'İyi sayılmıştı', sayilmis.engel ?? `İyi ${String(sayilmis.iyi)}, sayıdan düşer`]] as const).map(([s, ad, alt]) => (
+            <button key={ad} type="button" role="radio" aria-checked={saglamdan === s} className="tc-ay1-neden" data-durum={s && saglamdan ? 'durdu' : undefined}
+              disabled={s && !sayilmisAcik} onClick={() => secimYaz(s)}>
+              <span className="tc-ay1-neden-simge"><Simge ad={saglamdan === s ? 'check' : s ? 'minus' : 'plus'} boyut="k" /></span><span className="tc-ay1-neden-yazi"><b>{ad}</b><code>{alt}</code></span>
+            </button>
+          ))}
+        </div>
+      )}
       {bos ? <p className="tc-ay1-soluk">{bos}</p> : null}
-      <div className="tc-ay1-nedenler" role="radiogroup" aria-label="Hata nedeni">
-        {L.map((r) => (
-          <button key={r.code} type="button" role="radio" aria-checked={kod === r.code} className="tc-ay1-neden" data-durum="durdu"
-            data-onerilen={kod === r.code || undefined} onClick={() => kodYaz(r.code)}>
-            <span className="tc-ay1-neden-simge"><Simge ad="alert" /></span><b>{r.l}</b><code>{r.code === son ? 'son seçilen' : r.code}</code>
-          </button>
-        ))}
+      <div role="radiogroup" aria-label="Hata nedeni" className="tc-ay1-neden-grubu">
+        {bolum === null ? <div className="tc-ay1-nedenler">{L.map(karo)}</div> : (
+          <>
+            <span className="tc-ay1-ust-yazi">Bu istasyonda sık seçilen</span>
+            <div className="tc-ay1-nedenler">{bolum.sik.map(karo)}</div>
+            <DigerNedenler adet={bolum.diger.length} acikBasla={bolum.diger.some((r) => r.code === kod)}>
+              <div className="tc-ay1-nedenler">{bolum.diger.map(karo)}</div>
+            </DigerNedenler>
+          </>
+        )}
       </div>
       <div className="tc-ay1-toplu-satir">
         <label className="tc-ay1-toplu-alan" data-tur="hurda">
           <span className="tc-ay1-ust-yazi">Adet</span>
           <input className="tc-ay1-mono" inputMode="numeric" pattern="[0-9]*" value={adetMetni} aria-label="Hatalı adet"
-            {...(enCok === null ? {} : { max: enCok })}
+            {...(sinir === null ? {} : { max: sinir })}
             onChange={(e) => adetYaz(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') gonder(); }} />
         </label>
       </div>
       {adetBicimsiz ? <small className="tc-ay1-hata">Adet tam sayı ve en az 1 olmalı.</small> : null}
-      {adetFazla ? <small className="tc-ay1-hata">Bu adımda sayılmamış {enCok} adet var; hatalı adet bunu aşamaz.</small> : null}
+      {adetFazla ? <small className="tc-ay1-hata">{saglamdan ? `İyi sayılmış ${String(sinir)} adet var; hatalı adet bunu aşamaz.` : `Bu adımda sayılmamış ${String(sinir)} adet var; hatalı adet bunu aşamaz.`}</small> : null}
       {lotlar === null ? null : (
         <>
           <div role="alert" ref={lotSorusu}>
@@ -167,11 +216,14 @@ export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = n
 }
 
 /* ── duruş nedeni: dokununca kaydedilir (yanlış dokunuş bildirimden geri alınır); önce duruma göre önerilenler ── */
-export function DurusPenceresi({ istasyon, nedenler, oneriler, otomatikCagri, kapat, kaydet }: {
-  istasyon: string; nedenler: readonly DurusNedeni[]; oneriler: readonly { code: string; why: string }[]; otomatikCagri: boolean;
+export function DurusPenceresi({ istasyon, nedenler, sayim = null, oneriler, otomatikCagri, kapat, kaydet }: {
+  istasyon: string; nedenler: readonly DurusNedeni[]; sayim?: SikNedenlerCevabi['durus'] | null; oneriler: readonly { code: string; why: string }[]; otomatikCagri: boolean;
   kapat: () => void; kaydet: (r: DurusNedeni) => void;
 }) {
   const one = onerileriSuz(oneriler, nedenler).filter((s, i, a) => a.findIndex((x) => x.code === s.code) === i).slice(0, 3);
+  const [acilisSayimi] = useState(sayim);
+  // Önerilen neden aynı pencerede ikinci kez yazılmaz.
+  const bolum = sikNedenleriAyir(nedenler.filter((r) => !one.some((s) => s.code === r.code)), acilisSayimi);
   const karo = (r: DurusNedeni, neden?: string) => {
     const ekip = r.team && otomatikCagri ? CAGRI_EKIPLERI.find((c) => c.k === r.team) : null;
     return (
@@ -185,27 +237,34 @@ export function DurusPenceresi({ istasyon, nedenler, oneriler, otomatikCagri, ka
       </button>
     );
   };
+  const turler = (liste: readonly DurusNedeni[]) => ([['u', 'Plansız duruş · OEE kaybı'], ['p', 'Planlı duruş · OEE dışı']] as const).map(([kat, l]) => {
+    const L = liste.filter((r) => r.active !== false && (r.cat || 'u') === kat);
+    return L.length ? (
+      <div key={kat} className="tc-ay1-neden-grubu">
+        <span className="tc-ay1-ust-yazi" data-durum={kat === 'p' ? 'bitti' : undefined}>{l}</span>
+        <div className="tc-ay1-nedenler tc-ay1-nedenler-kucuk tc-ay1-nedenler-durus" role="group" aria-label={l}>{L.map((r) => karo(r))}</div>
+      </div>
+    ) : null;
+  });
   return (
     <Pencere acik kapat={kapat} baslik="Neden durdu?" alt={<Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>}>
       <p className="tc-ay1-soluk">Duruş kaydı · {istasyon} · nedene dokun, kaydedilsin; yanlışsa bildirimden geri al.</p>
       {one.length ? (
-        <>
+        <div className="tc-ay1-neden-grubu">
           <span className="tc-ay1-ust-yazi">Duruma göre önerilen</span>
           <div className="tc-ay1-nedenler tc-ay1-nedenler-kucuk tc-ay1-nedenler-durus" role="group" aria-label="Önerilen nedenler">
             {one.map((s) => { const r = nedenler.find((x) => x.code === s.code); return r ? karo(r, s.why) : null; })}
           </div>
-          <span className="tc-ay1-ust-yazi">Tüm nedenler</span>
-        </>
+          {bolum === null ? <span className="tc-ay1-ust-yazi">Tüm nedenler</span> : null}
+        </div>
       ) : null}
-      {([['u', 'Plansız duruş · OEE kaybı'], ['p', 'Planlı duruş · OEE dışı']] as const).map(([kat, l]) => {
-        const L = nedenler.filter((r) => r.active !== false && (r.cat || 'u') === kat && !one.some((s) => s.code === r.code));
-        return L.length ? (
-          <div key={kat} className="tc-ay1-neden-grubu">
-            <span className="tc-ay1-ust-yazi" data-durum={kat === 'p' ? 'bitti' : undefined}>{l}</span>
-            <div className="tc-ay1-nedenler tc-ay1-nedenler-kucuk tc-ay1-nedenler-durus" role="group" aria-label={l}>{L.map((r) => karo(r))}</div>
-          </div>
-        ) : null;
-      })}
+      {bolum === null ? turler(nedenler.filter((r) => !one.some((s) => s.code === r.code))) : (
+        <div className="tc-ay1-neden-grubu">
+          <span className="tc-ay1-ust-yazi">Bu istasyonda sık seçilen</span>
+          <div className="tc-ay1-nedenler tc-ay1-nedenler-kucuk tc-ay1-nedenler-durus" role="group" aria-label="Bu istasyonda sık seçilen">{bolum.sik.map((r) => karo(r))}</div>
+          <DigerNedenler adet={bolum.diger.length}>{turler(bolum.diger)}</DigerNedenler>
+        </div>
+      )}
     </Pencere>
   );
 }
@@ -315,9 +374,10 @@ export function VardiyaPenceresi({ ozet, vardiyaEtiketi, kapat, devret }: {
 }) {
   const [not, notYaz] = useState('');
   // 1190: hatalı parça üretimdir ama iyi değildir; kalite oranına hurda gibi girer.
+  // Hatalı sayısı sunucudan okunamadıysa (null) sayı da oran da yazılmaz.
   const kotu = ozet.scrap + (ozet.hatali ?? 0);
-  const q = ozet.good + kotu ? (100 * ozet.good / (ozet.good + kotu)) : null;
-  const kotuYazi = ozet.hatali === undefined ? `${ozet.scrap} hurda` : `${ozet.hatali} hatalı${ozet.scrap ? ` · ${ozet.scrap} hurda` : ''}`;
+  const q = ozet.hatali !== null && ozet.good + kotu ? (100 * ozet.good / (ozet.good + kotu)) : null;
+  const kotuYazi = ozet.hatali === undefined ? `${ozet.scrap} hurda` : `${ozet.hatali ?? '—'} hatalı${ozet.scrap ? ` · ${ozet.scrap} hurda` : ''}`;
   const yuzde = ozet.goal > 0 ? Math.min(100, Math.round(ozet.good / ozet.goal * 100)) : null;
   const olcum = ozet.mOk + ozet.mNok;
   return (

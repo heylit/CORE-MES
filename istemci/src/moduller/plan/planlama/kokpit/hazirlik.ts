@@ -38,7 +38,7 @@ export function hazirlikRozeti(h: HazirlikCevabi | undefined): HazirlikRozeti | 
   if (!h) return null;
   const eksikler = h.maddeler.filter((x) => x.durum === 'eksik').map((x): HazirlikEksigi => {
     const b = HAZIRLIK_MADDELERI[x.madde];
-    return { madde: x.madde, ad: b.ad, sahip: b.sahip, durdurur: !b.uyarir, git: b.git };
+    return { madde: x.madde, ad: b.ad, sahip: b.sahip, durdurur: x.etki === undefined ? !b.uyarir : x.etki === 'durdur', git: b.git };
   }).sort((a, b) => Number(b.durdurur) - Number(a.durdurur));
   if (eksikler.length === 0) return null;
   const durduran = eksikler.filter((x) => x.durdurur).length;

@@ -222,7 +222,7 @@ export function GirisPenceresi({ takim, kapat }: { takim: TakimSatiri | null; ka
     onSuccess: (c) => {
       bildirim.bildir('tamam', c.tur === 'acilis'
         ? `Açılış yazıldı${c.belgeNo === null ? '' : ` (${c.belgeNo})`}.`
-        : c.onayaGiden > 0 ? 'Sayım alındı; fark onaya düştü.' : 'Sayım alındı; fark yok.');
+        : c.onayaGiden > 0 ? 'Sayım alındı; fark onaya düştü.' : 'Sayım kaydedildi.');
       void istemci.invalidateQueries({ queryKey: ['takimhane'] });
       kapat();
     },

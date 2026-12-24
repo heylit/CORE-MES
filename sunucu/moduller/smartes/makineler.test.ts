@@ -318,6 +318,9 @@ describe('SmartES canlı makine panosu (kart 3176, gerçek PostgreSQL)', () => {
   test('3192 D1: her okuma örnek olarak birikir; bulgular sayım farkını ve tekrar eden alarmı hesabıyla verir; henüz hesaplanmayan kutu veri yok der', async () => {
     const bulgular = async () => makineBulgulariCevabi.parse(await vt().tx((db) => makineBulgulari(db, ortamKur().istemci, new Date(simdi))));
     await tur();
+    // 4969: karşılaştırılacak sayım, tahmini bitiş ve alarm okuması yokken kutu yeşil sıfır göstermez.
+    const bosKutular = (await bulgular()).kutular;
+    for (const tur of ['sayim', 'bitis', 'alarm'] as const) assert.deepEqual([bosKutular.find((k) => k.tur === tur)?.deger, bosKutular.find((k) => k.tur === tur)?.ton], [null, 'pasif'], tur);
     simdi += 60_000;
     bilgiler.set('1', bilgi('ORN-M01', { PARTS1: '15', PARTS2: '3403' }));
     await tur();

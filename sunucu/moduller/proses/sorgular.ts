@@ -10,6 +10,7 @@ import type { KuralKosulu } from '#paylasilan/sozlesme/proses-kural.ts';
 export interface NcProgramSatiri {
   id: number;
   malzemeId: number;
+  operasyonId: number | null;
   opNo: number;
   programKimligi: string | null;
   onRotaId: number | null;
@@ -32,7 +33,7 @@ export interface NcProgramSatiri {
 export interface NcTakimSatiri { programId: number; sira: number; tNo: string; malzemeId: number; tutucu: string | null; cikintiMm: string | null; islem: string | null }
 export interface NcAparatSatiri { programId: number; sira: number; malzemeId: number; aciklama: string | null }
 
-const PROGRAM_SUTUNLARI = `id, malzeme_id AS "malzemeId", op_no AS "opNo", program_kimligi AS "programKimligi", on_rota_id AS "onRotaId",
+const PROGRAM_SUTUNLARI = `id, malzeme_id AS "malzemeId", operasyon_id AS "operasyonId", op_no AS "opNo", program_kimligi AS "programKimligi", on_rota_id AS "onRotaId",
   on_rota_op_no AS "onRotaOpNo", cizim_revizyon_kodu AS "revizyonKodu", ad, kontrol, makine_id AS "makineId",
   cam_yazilimi AS "camYazilimi", cam_dosyasi AS "camDosyasi", sifir_noktasi AS "sifirNoktasi", cevrim_suresi_dk AS "cevrimSuresiDk", durum, aciklama,
   surum, ${zamanMetni('guncelleme')} AS guncelleme, onaylayan_kisi_id AS "onaylayanId", ${zamanMetni('onay')} AS onay`;
@@ -103,14 +104,15 @@ export interface ProgramYazimi {
 const YAZIM_DEGERLERI = (y: ProgramYazimi) =>
   [y.revizyonKodu, y.ad, y.kontrol, y.makineId, y.camYazilimi, y.camDosyasi, y.sifirNoktasi, y.cevrimSuresiDk, y.durum, y.aciklama, y.programKimligi];
 
-export interface ProgramYeri { malzemeId: number | null; opNo: number | null; onRota: { onRotaId: number; opNo: number } | null }
+// operasyon: numara defterindeki kaydı; op_no sütunu defterin değişmez numarasını taşır.
+export interface ProgramYeri { malzemeId: number | null; operasyon: { id: number; kayitliOpNo: number } | null; onRota: { onRotaId: number; opNo: number } | null }
 
 export async function programEkle(db: Db, yer: ProgramYeri, y: ProgramYazimi, kisiId: number): Promise<{ id: number; surum: number }> {
   const s = await db.tek<{ id: number; surum: number }>(
     `INSERT INTO proses_nc_programi (cizim_revizyon_kodu, ad, kontrol, makine_id, cam_yazilimi, cam_dosyasi, sifir_noktasi, cevrim_suresi_dk, durum, aciklama,
-       program_kimligi, malzeme_id, op_no, on_rota_id, on_rota_op_no, olusturan_kisi_id, guncelleyen_kisi_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16) RETURNING id, surum`,
-    [...YAZIM_DEGERLERI(y), yer.malzemeId, yer.opNo, yer.onRota?.onRotaId ?? null, yer.onRota?.opNo ?? null, kisiId]);
+       program_kimligi, malzeme_id, op_no, on_rota_id, on_rota_op_no, olusturan_kisi_id, guncelleyen_kisi_id, operasyon_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, $17) RETURNING id, surum`,
+    [...YAZIM_DEGERLERI(y), yer.malzemeId, yer.operasyon?.kayitliOpNo ?? null, yer.onRota?.onRotaId ?? null, yer.onRota?.opNo ?? null, kisiId, yer.operasyon?.id ?? null]);
   if (!s) throw new Error('NC programı eklenemedi.');
   return s;
 }
@@ -125,6 +127,17 @@ export function programGuncelle(db: Db, id: number, surum: number, y: ProgramYaz
     [...YAZIM_DEGERLERI(y), id, surum, kisiId]);
 }
 
+// Rota operasyonu bağı (4996): onay önceki yere verildiği için düşer, program yeniden onay ister.
+export function programOperasyonaBagla(
+  db: Db, id: number, surum: number, operasyon: { id: number; kayitliOpNo: number }, kisiId: number,
+): Promise<{ id: number; surum: number } | null> {
+  return db.tek<{ id: number; surum: number }>(
+    `UPDATE proses_nc_programi SET operasyon_id = $3, op_no = $4, durum = CASE durum WHEN 'onayli' THEN 'dogrulandi' ELSE durum END,
+       onaylayan_kisi_id = NULL, onay = NULL, guncelleyen_kisi_id = $5, guncelleme = now(), surum = surum + 1
+      WHERE id = $1 AND surum = $2 RETURNING id, surum`,
+    [id, surum, operasyon.id, operasyon.kayitliOpNo, kisiId]);
+}
+
 // Onay (3923-5): yalnız doğrulanmış program, okunan sürümle; onaylayan ve zaman saklanır.
 export function programOnayla(db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number; surum: number } | null> {
   return db.tek<{ id: number; surum: number }>(
@@ -137,8 +150,8 @@ export function programOnayla(db: Db, id: number, surum: number, kisiId: number)
 // İçerik biçimi göç 20261130115631'deki doldurmayla aynıdır.
 export async function ncSurumuYaz(db: Db, programId: number): Promise<void> {
   await db.sorgu(
-    `INSERT INTO proses_nc_programi_surumu (program_id, surum, op_no, ad, onaylayan_kisi_id, onay, icerik)
-     SELECT p.id, p.surum, p.op_no, p.ad, p.onaylayan_kisi_id, p.onay, jsonb_build_object(
+    `INSERT INTO proses_nc_programi_surumu (program_id, surum, operasyon_id, op_no, ad, onaylayan_kisi_id, onay, icerik)
+     SELECT p.id, p.surum, p.operasyon_id, p.op_no, p.ad, p.onaylayan_kisi_id, p.onay, jsonb_build_object(
          'bicim', 1,
          'program', jsonb_build_object('cizimRevizyonKodu', p.cizim_revizyon_kodu, 'kontrol', p.kontrol, 'makineId', p.makine_id, 'camYazilimi', p.cam_yazilimi,
            'camDosyasi', p.cam_dosyasi, 'sifirNoktasi', p.sifir_noktasi, 'cevrimSuresiDk', p.cevrim_suresi_dk::text, 'aciklama', p.aciklama),
@@ -154,11 +167,12 @@ export async function ncSurumuVarMi(db: Db, programId: number): Promise<boolean>
   return (await db.tek('SELECT 1 FROM proses_nc_programi_surumu WHERE program_id = $1 LIMIT 1', [programId])) !== null;
 }
 
-export interface NcSurumKaydi { programId: number; opNo: number; ad: string; surum: number; onaylayanId: number | null; onay: string | null; takimSayisi: number }
+// operasyonId onayın verildiği operasyondur; 4996 öncesi onayda null ve opNo onay günkü numaradır.
+export interface NcSurumKaydi { programId: number; operasyonId: number | null; opNo: number; ad: string; surum: number; onaylayanId: number | null; onay: string | null; takimSayisi: number }
 
 export function parcaninNcSurumleri(db: Db, malzemeId: number): Promise<NcSurumKaydi[]> {
   return db.sorgu<NcSurumKaydi>(
-    `SELECT s.program_id AS "programId", s.op_no AS "opNo", s.ad, s.surum, s.onaylayan_kisi_id AS "onaylayanId", ${zamanMetni('s.onay')} AS onay,
+    `SELECT s.program_id AS "programId", s.operasyon_id AS "operasyonId", s.op_no AS "opNo", s.ad, s.surum, s.onaylayan_kisi_id AS "onaylayanId", ${zamanMetni('s.onay')} AS onay,
             jsonb_array_length(s.icerik -> 'takimlar') AS "takimSayisi"
        FROM proses_nc_programi_surumu s JOIN proses_nc_programi p ON p.id = s.program_id
       WHERE p.malzeme_id = $1 ORDER BY s.op_no, s.program_id, s.surum DESC`,
@@ -198,13 +212,13 @@ export interface PfmeaBasligi {
   surum: number; guncelleme: string; guncelleyenId: number; kapsam: string | null; baslangic: string | null; hedefTarih: string | null;
 }
 export interface PfmeaSatirKaydi {
-  sira: number; zincirNo: number; opNo: number | null; islev: string | null; hataTuru: string; etki: string | null; siddet: number | null; neden: string | null;
+  sira: number; zincirNo: number; operasyonId: number | null; opNo: number | null; islev: string | null; hataTuru: string; etki: string | null; siddet: number | null; neden: string | null;
   olasilik: number | null; onleme: string | null; tespit: string | null; tespitPuani: number | null; balonNo: number | null;
   nedenIsOgesiSira: number | null; sonraSiddet: number | null; sonraOlasilik: number | null; sonraTespit: number | null; gerekce: string | null;
 }
 export interface AksiyonKaydi {
   tur: 'onleme' | 'tespit'; metin: string; sorumlu: string | null; sonGun: string | null; durum: 'acik' | 'tamam' | 'iptal';
-  tamamlanma: string | null; kanit: string | null;
+  tamamlanma: string | null; kanit: string | null; sorumluKisiId: number | null; gorevId: number | null;
 }
 export interface ApKuraliKaydi { siddetAlt: number; siddetUst: number; olasilikAlt: number; olasilikUst: number; tespitAlt: number; tespitUst: number; oncelik: 'yuksek' | 'orta' | 'dusuk' }
 
@@ -219,7 +233,7 @@ export function pfmeaBasligi(db: Db, malzemeId: number): Promise<PfmeaBasligi | 
 
 export function pfmeaSatirlari(db: Db, malzemeId: number): Promise<PfmeaSatirKaydi[]> {
   return db.sorgu(
-    `SELECT sira, zincir_no AS "zincirNo", op_no AS "opNo", islev, hata_turu AS "hataTuru", etki, siddet, neden, olasilik, onleme, tespit, tespit_puani AS "tespitPuani",
+    `SELECT sira, zincir_no AS "zincirNo", operasyon_id AS "operasyonId", op_no AS "opNo", islev, hata_turu AS "hataTuru", etki, siddet, neden, olasilik, onleme, tespit, tespit_puani AS "tespitPuani",
         balon_no AS "balonNo", neden_is_ogesi_sira AS "nedenIsOgesiSira", sonra_siddet AS "sonraSiddet", sonra_olasilik AS "sonraOlasilik",
         sonra_tespit AS "sonraTespit", gerekce
        FROM proses_pfmea_satiri WHERE malzeme_id = $1 ORDER BY sira`,
@@ -229,7 +243,8 @@ export function pfmeaSatirlari(db: Db, malzemeId: number): Promise<PfmeaSatirKay
 
 export function pfmeaAksiyonlari(db: Db, malzemeId: number): Promise<(AksiyonKaydi & { satirSira: number })[]> {
   return db.sorgu(
-    `SELECT satir_sira AS "satirSira", tur, metin, sorumlu, son_gun::text AS "sonGun", durum, tamamlanma::text AS tamamlanma, kanit
+    `SELECT satir_sira AS "satirSira", tur, metin, sorumlu, son_gun::text AS "sonGun", durum, tamamlanma::text AS tamamlanma, kanit,
+            sorumlu_kisi_id AS "sorumluKisiId", gorev_id AS "gorevId"
        FROM proses_pfmea_aksiyon WHERE malzeme_id = $1 ORDER BY satir_sira, sira`,
     [malzemeId],
   );
@@ -270,41 +285,41 @@ export async function pfmeaSatirlariYaz(
   const s = <K extends keyof Omit<PfmeaSatirKaydi, 'sira'>>(k: K) => satirlar.map((x) => x[k]);
   await db.sorgu(
     `INSERT INTO proses_pfmea_satiri (malzeme_id, sira, op_no, islev, hata_turu, etki, siddet, neden, olasilik, onleme, tespit, tespit_puani, balon_no,
-        neden_is_ogesi_sira, sonra_siddet, sonra_olasilik, sonra_tespit, gerekce, zincir_no)
-     SELECT $1, t.sira, t.op, t.islev, t.hata, t.etki, t.s, t.neden, t.o, t.onleme, t.tespit, t.d, t.balon, t.oge, t.ss, t.so, t.sd, t.gerekce, t.zincir
+        neden_is_ogesi_sira, sonra_siddet, sonra_olasilik, sonra_tespit, gerekce, zincir_no, operasyon_id)
+     SELECT $1, t.sira, t.op, t.islev, t.hata, t.etki, t.s, t.neden, t.o, t.onleme, t.tespit, t.d, t.balon, t.oge, t.ss, t.so, t.sd, t.gerekce, t.zincir, t.operasyon
        FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::smallint[], $7::text[], $8::smallint[], $9::text[], $10::text[], $11::smallint[],
-                   $12::int[], $13::int[], $14::smallint[], $15::smallint[], $16::smallint[], $17::text[], $18::int[])
-            WITH ORDINALITY AS t(op, islev, hata, etki, s, neden, o, onleme, tespit, d, balon, oge, ss, so, sd, gerekce, zincir, sira)`,
+                   $12::int[], $13::int[], $14::smallint[], $15::smallint[], $16::smallint[], $17::text[], $18::int[], $19::int[])
+            WITH ORDINALITY AS t(op, islev, hata, etki, s, neden, o, onleme, tespit, d, balon, oge, ss, so, sd, gerekce, zincir, operasyon, sira)`,
     [malzemeId, s('opNo'), s('islev'), s('hataTuru'), s('etki'), s('siddet'), s('neden'), s('olasilik'), s('onleme'), s('tespit'), s('tespitPuani'),
-      s('balonNo'), s('nedenIsOgesiSira'), s('sonraSiddet'), s('sonraOlasilik'), s('sonraTespit'), s('gerekce'), s('zincirNo')],
+      s('balonNo'), s('nedenIsOgesiSira'), s('sonraSiddet'), s('sonraOlasilik'), s('sonraTespit'), s('gerekce'), s('zincirNo'), s('operasyonId')],
   );
   const a = satirlar.flatMap((z, i) => z.aksiyonlar.map((x, j) => ({ ...x, satir: i + 1, sira: j + 1 })));
   if (a.length === 0) return;
   const k = <K extends keyof (typeof a)[number]>(x: K) => a.map((y) => y[x]);
   await db.sorgu(
-    `INSERT INTO proses_pfmea_aksiyon (malzeme_id, satir_sira, sira, tur, metin, sorumlu, son_gun, durum, tamamlanma, kanit)
-     SELECT $1, t.satir, t.sira, t.tur, t.metin, t.sorumlu, t.son, t.durum, t.tamam, t.kanit
-       FROM unnest($2::int[], $3::int[], $4::text[], $5::text[], $6::text[], $7::date[], $8::text[], $9::date[], $10::text[])
-            AS t(satir, sira, tur, metin, sorumlu, son, durum, tamam, kanit)`,
-    [malzemeId, k('satir'), k('sira'), k('tur'), k('metin'), k('sorumlu'), k('sonGun'), k('durum'), k('tamamlanma'), k('kanit')],
+    `INSERT INTO proses_pfmea_aksiyon (malzeme_id, satir_sira, sira, tur, metin, sorumlu, son_gun, durum, tamamlanma, kanit, sorumlu_kisi_id, gorev_id)
+     SELECT $1, t.satir, t.sira, t.tur, t.metin, t.sorumlu, t.son, t.durum, t.tamam, t.kanit, t.kisi, t.gorev
+       FROM unnest($2::int[], $3::int[], $4::text[], $5::text[], $6::text[], $7::date[], $8::text[], $9::date[], $10::text[], $11::int[], $12::int[])
+            AS t(satir, sira, tur, metin, sorumlu, son, durum, tamam, kanit, kisi, gorev)`,
+    [malzemeId, k('satir'), k('sira'), k('tur'), k('metin'), k('sorumlu'), k('sonGun'), k('durum'), k('tamamlanma'), k('kanit'), k('sorumluKisiId'), k('gorevId')],
   );
 }
 
 /* PFMEA adım 1-3 (3923-2) */
 
 export interface EkipKaydi { ad: string; gorev: string | null }
-export interface IsOgesiKaydi { sira: number; opNo: number; tur: 'insan' | 'makine' | 'malzeme' | 'ortam' | 'metot' | 'olcum'; ad: string }
-export interface IslevKaydi { sira: number; opNo: number; isOgesiSira: number | null; metin: string; balonNo: number | null }
+export interface IsOgesiKaydi { sira: number; operasyonId: number | null; opNo: number; tur: 'insan' | 'makine' | 'malzeme' | 'ortam' | 'metot' | 'olcum'; ad: string }
+export interface IslevKaydi { sira: number; operasyonId: number | null; opNo: number; isOgesiSira: number | null; metin: string; balonNo: number | null }
 
 export function pfmeaEkibi(db: Db, malzemeId: number): Promise<EkipKaydi[]> {
   return db.sorgu('SELECT ad, gorev FROM proses_pfmea_ekip WHERE malzeme_id = $1 ORDER BY sira', [malzemeId]);
 }
 export function pfmeaIsOgeleri(db: Db, malzemeId: number): Promise<IsOgesiKaydi[]> {
-  return db.sorgu('SELECT sira, op_no AS "opNo", tur, ad FROM proses_pfmea_is_ogesi WHERE malzeme_id = $1 ORDER BY op_no, sira', [malzemeId]);
+  return db.sorgu('SELECT sira, operasyon_id AS "operasyonId", op_no AS "opNo", tur, ad FROM proses_pfmea_is_ogesi WHERE malzeme_id = $1 ORDER BY op_no, sira', [malzemeId]);
 }
 export function pfmeaIslevleri(db: Db, malzemeId: number): Promise<IslevKaydi[]> {
   return db.sorgu(
-    'SELECT sira, op_no AS "opNo", is_ogesi_sira AS "isOgesiSira", metin, balon_no AS "balonNo" FROM proses_pfmea_islev WHERE malzeme_id = $1 ORDER BY op_no, sira',
+    'SELECT sira, operasyon_id AS "operasyonId", op_no AS "opNo", is_ogesi_sira AS "isOgesiSira", metin, balon_no AS "balonNo" FROM proses_pfmea_islev WHERE malzeme_id = $1 ORDER BY op_no, sira',
     [malzemeId],
   );
 }
@@ -327,18 +342,35 @@ export async function pfmeaPlanlamaYaz(
 export async function pfmeaYapiYaz(db: Db, malzemeId: number, ogeler: readonly IsOgesiKaydi[], islevler: readonly IslevKaydi[]): Promise<void> {
   await db.sorgu('DELETE FROM proses_pfmea_islev WHERE malzeme_id = $1', [malzemeId]);
   await db.sorgu(
-    `INSERT INTO proses_pfmea_is_ogesi (malzeme_id, sira, op_no, tur, ad)
-     SELECT $1, t.sira, t.op, t.tur, t.ad FROM unnest($2::int[], $3::int[], $4::text[], $5::text[]) AS t(sira, op, tur, ad)
-     ON CONFLICT (malzeme_id, sira) DO UPDATE SET op_no = EXCLUDED.op_no, tur = EXCLUDED.tur, ad = EXCLUDED.ad`,
-    [malzemeId, ogeler.map((o) => o.sira), ogeler.map((o) => o.opNo), ogeler.map((o) => o.tur), ogeler.map((o) => o.ad)],
+    `INSERT INTO proses_pfmea_is_ogesi (malzeme_id, sira, op_no, tur, ad, operasyon_id)
+     SELECT $1, t.sira, t.op, t.tur, t.ad, t.operasyon FROM unnest($2::int[], $3::int[], $4::text[], $5::text[], $6::int[]) AS t(sira, op, tur, ad, operasyon)
+     ON CONFLICT (malzeme_id, sira) DO UPDATE SET op_no = EXCLUDED.op_no, operasyon_id = EXCLUDED.operasyon_id, tur = EXCLUDED.tur, ad = EXCLUDED.ad`,
+    [malzemeId, ogeler.map((o) => o.sira), ogeler.map((o) => o.opNo), ogeler.map((o) => o.tur), ogeler.map((o) => o.ad), ogeler.map((o) => o.operasyonId)],
   );
   await db.sorgu('DELETE FROM proses_pfmea_is_ogesi WHERE malzeme_id = $1 AND NOT (sira = ANY($2::int[]))', [malzemeId, ogeler.map((o) => o.sira)]);
   if (islevler.length === 0) return;
   await db.sorgu(
-    `INSERT INTO proses_pfmea_islev (malzeme_id, sira, op_no, is_ogesi_sira, metin, balon_no)
-     SELECT $1, t.sira, t.op, t.oge, t.metin, t.balon FROM unnest($2::int[], $3::int[], $4::int[], $5::text[], $6::int[]) AS t(sira, op, oge, metin, balon)`,
-    [malzemeId, islevler.map((i) => i.sira), islevler.map((i) => i.opNo), islevler.map((i) => i.isOgesiSira), islevler.map((i) => i.metin), islevler.map((i) => i.balonNo)],
+    `INSERT INTO proses_pfmea_islev (malzeme_id, sira, op_no, is_ogesi_sira, metin, balon_no, operasyon_id)
+     SELECT $1, t.sira, t.op, t.oge, t.metin, t.balon, t.operasyon
+       FROM unnest($2::int[], $3::int[], $4::int[], $5::text[], $6::int[], $7::int[]) AS t(sira, op, oge, metin, balon, operasyon)`,
+    [malzemeId, islevler.map((i) => i.sira), islevler.map((i) => i.opNo), islevler.map((i) => i.isOgesiSira), islevler.map((i) => i.metin), islevler.map((i) => i.balonNo), islevler.map((i) => i.operasyonId)],
   );
+}
+
+// Kaynak kimlikliyse o operasyonun, değilse o numarada kimliği boş kalmış kayıtlar taşınır; taşınan kayıt sayısı döner.
+export async function pfmeaOperasyonTasi(
+  db: Db, malzemeId: number, kaynak: { operasyonId: number | null; opNo: number }, hedef: { operasyonId: number; kayitliOpNo: number },
+): Promise<number> {
+  return (await db.tek<{ n: number }>(
+    `WITH satir AS (UPDATE proses_pfmea_satiri SET operasyon_id = $4, op_no = $5
+                     WHERE malzeme_id = $1 AND CASE WHEN $2::int IS NULL THEN operasyon_id IS NULL AND op_no = $3 ELSE operasyon_id = $2 END RETURNING 1),
+          oge AS (UPDATE proses_pfmea_is_ogesi SET operasyon_id = $4, op_no = $5
+                   WHERE malzeme_id = $1 AND CASE WHEN $2::int IS NULL THEN operasyon_id IS NULL AND op_no = $3 ELSE operasyon_id = $2 END RETURNING 1),
+          islev AS (UPDATE proses_pfmea_islev SET operasyon_id = $4, op_no = $5
+                     WHERE malzeme_id = $1 AND CASE WHEN $2::int IS NULL THEN operasyon_id IS NULL AND op_no = $3 ELSE operasyon_id = $2 END RETURNING 1)
+     SELECT ((SELECT count(*) FROM satir) + (SELECT count(*) FROM oge) + (SELECT count(*) FROM islev))::int AS n`,
+    [malzemeId, kaynak.operasyonId, kaynak.opNo, hedef.operasyonId, hedef.kayitliOpNo],
+  ))?.n ?? 0;
 }
 
 export function apKurallari(db: Db): Promise<ApKuraliKaydi[]> {
@@ -383,6 +415,13 @@ export function pfmeaYayini(db: Db, malzemeId: number, revizyon: number): Promis
   );
 }
 
+// Son yayının gerekçeleri; 4967 öncesi yayında alan yoktur.
+export async function sonYayinBosOperasyonlari(db: Db, malzemeId: number): Promise<{ operasyonId: number; gerekce: string }[]> {
+  return (await db.tek<{ liste: { operasyonId: number; gerekce: string }[] | null }>(
+    `SELECT icerik -> 'bosOperasyonlar' AS liste FROM proses_pfmea_yayin WHERE malzeme_id = $1 ORDER BY revizyon DESC LIMIT 1`, [malzemeId],
+  ))?.liste ?? [];
+}
+
 // Yayın PFMEA başlığını kilitler: araya giren kayıt yayın bitene kadar bekler, donan içerik tek sürümden okunur.
 export function pfmeaKilitle(db: Db, malzemeId: number): Promise<{ surum: number } | null> {
   return db.tek('SELECT surum FROM proses_pfmea WHERE malzeme_id = $1 FOR UPDATE', [malzemeId]);
@@ -420,7 +459,7 @@ export function pfmeaPanoSatirlari(db: Db, bugun: string): Promise<(PfmeaPanoSat
 
 export function ncPanoSatirlari(db: Db): Promise<{ malzemeId: number; program: number; onaysiz: number }[]> {
   return db.sorgu(
-    `SELECT malzeme_id AS "malzemeId", count(*)::int AS program, count(*) FILTER (WHERE durum IN ('taslak', 'dogrulandi'))::int AS onaysiz
+    `SELECT malzeme_id AS "malzemeId", count(*)::int AS program, count(*) FILTER (WHERE durum IN ('taslak', 'dogrulandi') OR (op_no IS NOT NULL AND operasyon_id IS NULL))::int AS onaysiz
        FROM proses_nc_programi WHERE durum <> 'eski' AND malzeme_id IS NOT NULL GROUP BY malzeme_id`,
   );
 }
@@ -507,11 +546,12 @@ export function onRotaMakineleri(db: Db, onRotaIdleri: readonly number[]): Promi
       WHERE on_rota_id = ANY($1::int[]) ORDER BY on_rota_id, op_no, makine_id`, [onRotaIdleri]);
 }
 
-// Kartı olan parçaların onaylı NC programı bulunan operasyonları (eski olmayan, onaylı); "yeni NC gerekli" sayımı için.
-export function onayliNcOperasyonlari(db: Db, malzemeIdleri: readonly number[]): Promise<{ malzemeId: number; opNo: number }[]> {
+// Kartı olan parçaların onaylı NC programı bulunan operasyonları; operasyonu belirsiz program sayılmaz; "yeni NC gerekli" sayımı için.
+export function onayliNcOperasyonlari(db: Db, malzemeIdleri: readonly number[]): Promise<{ malzemeId: number; operasyonId: number; opNo: number }[]> {
   if (malzemeIdleri.length === 0) return Promise.resolve([]);
-  return db.sorgu<{ malzemeId: number; opNo: number }>(
-    `SELECT DISTINCT malzeme_id AS "malzemeId", op_no AS "opNo" FROM proses_nc_programi WHERE durum = 'onayli' AND malzeme_id = ANY($1::int[])`,
+  return db.sorgu<{ malzemeId: number; operasyonId: number; opNo: number }>(
+    `SELECT DISTINCT malzeme_id AS "malzemeId", operasyon_id AS "operasyonId", op_no AS "opNo" FROM proses_nc_programi
+      WHERE durum = 'onayli' AND operasyon_id IS NOT NULL AND malzeme_id = ANY($1::int[])`,
     [malzemeIdleri]);
 }
 

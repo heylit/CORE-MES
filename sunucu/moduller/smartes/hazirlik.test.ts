@@ -474,7 +474,7 @@ describe('SmartES hazırlık uçları (gerçek PostgreSQL)', () => {
     const h = c.json<SmartesHazirlikCevabi>();
     assert.deepEqual(h.ortam, { adres: null, adAlani: null });
     assert.equal(h.akislar.find((a) => a.anahtar === 'is-emri')?.durum, 'ayar-eksik');
-    assert.equal(h.akislar.find((a) => a.anahtar === 'uretim-kaydi')?.durum, 'baglanmadi');
+    assert.equal(h.akislar.find((a) => a.anahtar === 'uretim-kaydi')?.durum, 'ayar-eksik');
     const durus = h.akislar.find((a) => a.anahtar === 'durus');
     assert.equal(durus?.sonHata, 'SmartES süresinde cevap vermedi.');
     assert.equal(durus?.islenen, 0);

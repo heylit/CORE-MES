@@ -1086,7 +1086,7 @@ export const malKabulCevabi = z.object({
   belge: malKabulOzeti, hareketIdler: z.array(z.number().int()), rezerveFisi: rezerveFisiOzeti.nullable().optional(), uyarilar: z.array(z.string()).optional(),
 });
 export type MalKabulCevabi = z.output<typeof malKabulCevabi>;
-// farkSayisi: stoğa yazılan fark; onayaGiden: deponun eşiğini aştığı için onay bekleyen fark (1279 a).
+// farkSayisi: stoğa yazılan fark; onayaGiden: onay bekleyen fark (deponun eşiğini aşan, 1279 a; dört göz açıkken onay yetkilisinin kendi sayımı, 4815).
 export const sayimCevabi = z.object({ hareketIdler: z.array(z.number().int()), farkSayisi: z.number().int(), onayaGiden: z.number().int() });
 export type SayimCevabi = z.output<typeof sayimCevabi>;
 export const SAYIM_FARKI_DURUMLARI = ['bekliyor', 'onaylandi', 'reddedildi'] as const;
@@ -1106,6 +1106,8 @@ export const sayimFarki = z.object({
   dortGozsuz: z.boolean(),
   // Bekleyen farkın lotu açık bir üretim emrininse emrin numarası; emirsiz lotta, kapalı emirde ve karara bağlananda null.
   acikEmirNo: z.string().nullable(),
+  // 5003: malzeme aynı gözde işlem görmüş ya da kalitesi serbest olmayan durumda da duruyor (yalnız bekleyen farkta); fazla onaylanmaz.
+  baskaDurumda: z.boolean(),
 });
 export type SayimFarki = z.output<typeof sayimFarki>;
 export const sayimFarklariCevabi = z.object({
@@ -2040,6 +2042,8 @@ export const isMalzemeleriCevabi = z.object({
     uretimEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), adimAd: z.string(), calisiyor: z.boolean(), kalanAdet: z.number().int(),
     // 4843: emrin ürününün adı; bilinmiyorsa gelmez.
     urunAd: z.string().optional(),
+    // 4876: emrin sıradaki adımı mı; başlatma denetimi eksiği yalnız bu adımda arar. Değilse alan gelmez.
+    siradaki: z.literal(true).optional(),
     malzemeler: z.array(z.object({
       malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(),
       // Miktarların birimi (kartın birimi); bilinmiyorsa null.

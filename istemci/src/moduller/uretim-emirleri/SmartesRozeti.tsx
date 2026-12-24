@@ -14,10 +14,15 @@ type Gonderilmez = SmartesAdimBilgisi['gonderilmez'];
 const PAKET = 200;
 
 export const SMARTES_DURUM_ADI: Record<SmartesRozetDurumu, string> = {
-  gonderildi: 'SmartES\'te', sirada: 'Sırada', 'yeniden-denenecek': 'Yeniden denenecek', 'guncelleme-bekliyor': 'Güncelleme bekliyor', 'proje-bekliyor': 'Proje açılıyor', durdu: 'Durdu', smartesten: 'SmartES\'ten',
+  gonderildi: 'SmartES\'te', sirada: 'Sırada', 'yeniden-denenecek': 'Yeniden denenecek', 'guncelleme-bekliyor': 'Güncelleme bekliyor', 'proje-bekliyor': 'Proje açılıyor', durdu: 'Durdu', smartesten: 'SmartES\'ten', 'core-yonetir': 'CORE yönetiyor',
+  'core-yonetir-al': 'CORE yönetiyor, SmartES sayıyor',
 };
+const GONDERILMEYEN: readonly SmartesRozetDurumu[] = ['smartesten', 'core-yonetir', 'core-yonetir-al'];
+// 4850: SmartES'ten alınan emri yöneten sistem; emrin toplam rozeti. SmartES'ten gelmeyen emirde null.
+export const emriYoneten = (durum: SmartesRozetDurumu | null | undefined): 'smartes' | 'core' | null =>
+  (durum == null || !GONDERILMEYEN.includes(durum) ? null : durum === 'smartesten' ? 'smartes' : 'core');
 export const SMARTES_DURUM_TONU: Record<SmartesRozetDurumu, RozetTonu> = {
-  gonderildi: 'tamam', sirada: 'pasif', 'yeniden-denenecek': 'uyari', 'guncelleme-bekliyor': 'uyari', 'proje-bekliyor': 'bilgi', durdu: 'hata', smartesten: 'bilgi',
+  gonderildi: 'tamam', sirada: 'pasif', 'yeniden-denenecek': 'uyari', 'guncelleme-bekliyor': 'uyari', 'proje-bekliyor': 'bilgi', durdu: 'hata', smartesten: 'bilgi', 'core-yonetir': 'tamam', 'core-yonetir-al': 'tamam',
 };
 // "—" tek başına üç ayrı şey diyebilir; ipucu ve ekran okuyucu hangisi olduğunu söyler.
 export function gonderilmezMetni(g: Gonderilmez): string {
@@ -46,9 +51,10 @@ export function useSmartesRozetleri(emirIdleri: readonly number[], etkin = true)
   return { emir: (id) => harita.get(id) ?? null, hata: sorgular.some((s) => s.isError) };
 }
 
-// Başlıkta `baslik` ile "SmartES: Durdu" biçimi (yalnız "Durdu" emrin kendi durumu gibi okunur); "SmartES'te" aynı kalır.
-export function SmartesRozeti({ durum, gonderilmez, ipucu, hata = false, baslik = false }: {
-  durum: SmartesRozetDurumu | null; gonderilmez: Gonderilmez; ipucu?: string | null; hata?: boolean; baslik?: boolean;
+// Başlıkta `baslik` ile "SmartES: Durdu" biçimi (yalnız "Durdu" emrin kendi durumu gibi okunur); "SmartES'te" aynı kalır. `emir`: rozet emrin
+// toplamıdır, SmartES'ten alınmış emirde yöneteni yazar; adımda nereden geldiği yazar.
+export function SmartesRozeti({ durum, gonderilmez, ipucu, hata = false, baslik = false, emir = false }: {
+  durum: SmartesRozetDurumu | null; gonderilmez: Gonderilmez; ipucu?: string | null; hata?: boolean; baslik?: boolean; emir?: boolean;
 }) {
   if (hata) return <span className="tc-smartes-rozet-yok">{baslik ? 'SmartES: okunamadı' : 'Okunamadı'}</span>;
   if (durum === null) {
@@ -56,16 +62,16 @@ export function SmartesRozeti({ durum, gonderilmez, ipucu, hata = false, baslik 
     const metin = gonderilmezMetni(gonderilmez);
     return <span className="tc-smartes-rozet-yok" title={metin} aria-label={metin}>—</span>;
   }
-  const ad = SMARTES_DURUM_ADI[durum];
+  const ad = emir && durum === 'smartesten' ? 'SmartES yönetiyor' : SMARTES_DURUM_ADI[durum];
   return (
     <span className="tc-smartes-rozet" {...(ipucu ? { title: ipucu } : {})}>
       <Rozet ton={SMARTES_DURUM_TONU[durum]}>
-        {durum === 'gonderildi' && <Simge ad="check" boyut="k" />}
+        {(durum === 'gonderildi' || durum === 'core-yonetir' || durum === 'core-yonetir-al') && <Simge ad="check" boyut="k" />}
         {durum === 'durdu' && <Simge ad="alert" boyut="k" />}
         {(durum === 'yeniden-denenecek' || durum === 'guncelleme-bekliyor') && <Simge ad="rotate" boyut="k" />}
         {(durum === 'sirada' || durum === 'proje-bekliyor') && <Simge ad="clock" boyut="k" />}
         {durum === 'smartesten' && <Simge ad="download" boyut="k" />}
-        {baslik && durum !== 'gonderildi' && durum !== 'smartesten' ? `SmartES: ${ad}` : ad}
+        {baslik && durum !== 'gonderildi' && !GONDERILMEYEN.includes(durum) ? `SmartES: ${ad}` : ad}
       </Rozet>
     </span>
   );
@@ -91,7 +97,7 @@ export function SmartesEmirHucresi({ bilgi, hata }: { bilgi: SmartesEmirBilgisi 
   const one = t && (onePlan(t.durum) || (t.durum === 'smartesten' && t.neden !== null)) && t.opNo !== null ? bilgi!.adimlar.find((a) => a.opNo === t.opNo) ?? null : null;
   return (
     <span className="tc-smartes-hucre tc-smartes-emir-liste">
-      <SmartesRozeti durum={t?.durum ?? null} gonderilmez={t?.gonderilmez ?? 'adim-disi'} hata={hata} ipucu={t?.neden} baslik={telefon && t?.durum != null} />
+      <SmartesRozeti durum={t?.durum ?? null} gonderilmez={t?.gonderilmez ?? 'adim-disi'} hata={hata} ipucu={t?.neden} emir baslik={telefon && t?.durum != null} />
       {!hata && t?.durum === 'gonderildi' && <small className="tc-smartes-alt">{t.gonderilen}/{t.toplam} adım</small>}
       {!hata && one && <small className="tc-smartes-alt"><span className="tc-smartes-op">OP {one.opNo} {one.ad}</span>{t?.neden && <> · {t.neden}</>}</small>}
       {!hata && <DevreyeDurumu bilgi={bilgi} />}
@@ -104,10 +110,10 @@ export function SmartesEmirBasligi({ bilgi, hata }: { bilgi: SmartesEmirBilgisi 
   const izlemeGorur = useOturum().data?.islemler.includes('sayfa.guvenlik') === true;
   const t = bilgi?.toplam ?? null;
   const ipucu = t?.durum === 'gonderildi' ? `${String(t.gonderilen)}/${String(t.toplam)} adım SmartES'te`
-    : t?.durum === 'smartesten' ? `Emir SmartES'ten alındı; SmartES'e gönderilmez${t.neden === null ? '' : ` · ${t.neden}`}` : t?.neden ?? null;
+    : emriYoneten(t?.durum) !== null && t !== null ? `Emir SmartES'ten alındı; SmartES'e gönderilmez${t.neden === null ? '' : ` · ${t.neden}`}` : t?.neden ?? null;
   return (
     <>
-      <SmartesRozeti durum={t?.durum ?? null} gonderilmez={t?.gonderilmez ?? 'adim-disi'} ipucu={ipucu} hata={hata} baslik />
+      <SmartesRozeti durum={t?.durum ?? null} gonderilmez={t?.gonderilmez ?? 'adim-disi'} ipucu={ipucu} hata={hata} emir baslik />
       {!hata && t?.durum === 'smartesten' && t.neden !== null && <small className="tc-smartes-alt">{t.neden}</small>}
       {!hata && <DevreyeDurumu bilgi={bilgi} />}
       {!hata && t?.durum === 'durdu' && (izlemeGorur

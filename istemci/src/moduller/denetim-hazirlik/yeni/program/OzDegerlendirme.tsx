@@ -162,7 +162,7 @@ export function OzDegerlendirme() {
                 </div>
               </div>
               <Girdi
-                etiket="Değerlendiren" defaultValue={o.by} placeholder="Ad soyad" autoComplete="off" list="tc-dhp-kisiler" readOnly={!yaz}
+                etiket="Değerlendiren" value={o.by} placeholder="Ad soyad" autoComplete="off" list="tc-dhp-kisiler" readOnly={!yaz}
                 onChange={(e) => { const v = e.target.value; ayar((oz) => { oz.by = v; if (oz.cur) oz.cur.by = v; }); }}
               />
               <datalist id="tc-dhp-kisiler">{d.kisiler.map((k) => <option key={k.id} value={k.ad} />)}</datalist>
@@ -225,7 +225,7 @@ export function OzDegerlendirme() {
                       ))}
                     </div>
                     <input
-                      className="tc-dhp-kisa-not" defaultValue={it.n} readOnly={!yaz} aria-label="Kısa not" placeholder="Kısa not veya kanıtın yeri (isteğe bağlı)"
+                      className="tc-dhp-kisa-not" value={it.n} readOnly={!yaz} aria-label="Kısa not" placeholder="Kısa not veya kanıtın yeri (isteğe bağlı)"
                       onChange={(e) => { const v = e.target.value; d.degistir(null, (t) => { const cur = t.pw[d.program].oz.cur; if (!cur) return; const m = cur.items[id] ?? (cur.items[id] = { v: '', n: '' }); m.n = v; }); }}
                     />
                   </li>

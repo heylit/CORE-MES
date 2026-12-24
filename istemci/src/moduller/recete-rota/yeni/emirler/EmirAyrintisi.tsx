@@ -322,7 +322,7 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
   const opStatus = d.emirler?.opStatus ?? {};
   const opProg = d.emirler?.opProg ?? {};
   const baslamis = adimlar.filter((a) => {
-    const k = `${o.id}|root|${String(o.kol ? a.sira - o.kol.n : a.sira)}`;
+    const k = `${o.id}|root|${String(a.sira)}`;
     return Object.keys(opStatus).some((x) => x === k || x.startsWith(`${k}~`)) || Object.entries(opProg).some(([x, v]) => (x === k || x.startsWith(`${k}~`)) && v > 0);
   }).map((a) => a.sira);
   // 4282: dağıtılacak adet, sunucunun kuralıyla: bitmemiş ilk adımın eldeki adedinden o adımda sayılmış adet düşülür.
@@ -614,7 +614,7 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
   };
   const kokOps: OpSatiri[] = adimlar.filter((a) => a.sira >= ilk && a.sira <= son).map((a) => {
     const { p, oneri } = adimYerlesimi(a.opNo);
-    const k = `${o.id}|root|${String(o.kol ? a.sira - o.kol.n : a.sira)}`;
+    const k = `${o.id}|root|${String(a.sira)}`;
     const durum = a.durum ?? adimDurumu(o, a.sira, opStatus);
     // Süren adımın sağlamı canlı sayaçtır (opProg); biten adımınki kayda geçen sağlamdır (opSaglam, B18).
     const saglam = (durum === 'tamam' ? opSaglam[k] : opProg[k]) ?? null;

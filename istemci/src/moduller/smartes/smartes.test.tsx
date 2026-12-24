@@ -359,7 +359,7 @@ describe('SmartES listeleri', () => {
   it('üretim sayılarında veri yoksa sıfır değil boşluk işareti; SmartES işareti sütunu yoktur', async () => {
     sunucuKur(IZLEYICI, (yol) => (yol.startsWith('/smartes/is-emri-durumlari')
       ? json(200, {
-        toplam: 1, sayfa: 1, sayfaBoyu: 50,
+        toplam: 1, sayfa: 1, sayfaBoyu: 50, sayimIslenisi: 'ORN işleniş cümlesi.',
         satirlar: [{
           smartesId: 9, isEmriNo: 'E-1-10', erpId: '1', istasyonKodu: null, operasyonKodu: '10', makineKodu: 'M-1', stokNo: null,
           saglam: 5, red: null, makineSaglam: null, makineRed: null, baslangic: null, bitis: null,
@@ -376,6 +376,8 @@ describe('SmartES listeleri', () => {
     expect(screen.getByText('5')).toBeTruthy();
     expect(screen.queryByText('0')).toBeNull();
     expect(screen.queryByText('SmartES işareti')).toBeNull();
+    // 4969: sayımın nasıl yazıldığını sunucu bugünkü ayarla söyler, ekran kendi cümlesini kurmaz.
+    expect(screen.getByText(/gerçekleşenleri\. ORN işleniş cümlesi\. Terminalden sayılan/)).toBeTruthy();
     // Onaya girmemiş satır "Aktarılmaz", girmiş satır onay durumuyla görünür.
     expect(within(screen.getByText('E-1-10').closest('tr')!).getByText('Aktarılmaz')).toBeTruthy();
     expect(within(screen.getByText('E-2-10').closest('tr')!).getByText('Onay bekliyor')).toBeTruthy();

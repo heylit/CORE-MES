@@ -162,6 +162,8 @@ export function Surecler() {
 function SurecFormuKarti({ surec, yeni, kapat }: { surec: Surec; yeni: boolean; kapat: () => void }) {
   const d = useDenetim();
   const [siliyor, siliyorYaz] = useState(false);
+  // Form açıkken başkası aynı süreci değiştirdiyse yalnız kişinin değiştirdiği alanlar yazılır.
+  const [temel] = useState(d.profil);
   const ms = gostergeAylari(6);
   const form = useForm<SurecFormu>({
     ilk: formdan(surec),
@@ -173,7 +175,7 @@ function SurecFormuKarti({ surec, yeni, kapat }: { surec: Surec; yeni: boolean; 
       d.degistir('Süreç kaydı', (t) => {
         const i = t.kys.procs.findIndex((x) => x.id === nv.id);
         if (i >= 0) t.kys.procs[i] = nv; else t.kys.procs.push(nv);
-      }, { bildirim: 'Süreç kaydedildi' });
+      }, { bildirim: 'Süreç kaydedildi', temel });
       await Promise.resolve();
     },
     basarili: kapat,

@@ -17,7 +17,7 @@ const KONUM: KonumAyrintiCevabi = {
 const fark = (o: Partial<SayimFarki>): SayimFarki => ({
   id: 9, konumId: 41, konumKod: 'A-01-1', depoId: 1, malzemeId: 921, malzemeAd: 'Deneme flanş', partiId: 77, partiEtiketi: 'LOT-DENEME-77', sistemMiktar: '10.000',
   sayilanMiktar: '7.000', fark: '-3', guncelMiktar: '8.000', sayanKisiId: 5, sayanAd: 'Deneme Depocu', sayimZamani: '2026-11-01T09:00:00+03:00', durum: 'bekliyor',
-  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sayim', neden: null, aciklama: null, dortGozsuz: false, acikEmirNo: null, ...o,
+  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sayim', neden: null, aciklama: null, dortGozsuz: false, acikEmirNo: null, baskaDurumda: false, ...o,
 });
 // Dört göz açık: 1279 a'nın eski davranışı.
 const LISTE: SayimFarklariCevabi = {
@@ -46,7 +46,7 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sayımı kaydet/ }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/sayim')).toBe(true));
     expect(istekler.find((i) => i.yol === '/stok/sayim')!.govde).toEqual({ konumId: 41, satirlar: [{ malzemeId: 921, partiId: 77, sayilanMiktar: '7' }] });
-    expect(await screen.findByText(/1 fark eşiği aştı; onay yetkisi olan biri onaylayınca/)).toBeTruthy();
+    expect(await screen.findByText(/1 fark onaya gitti; onay yetkisi olan biri onaylayınca/)).toBeTruthy();
   });
 
   it('onaylayan başkasının farkını onaylar, kendi sayımını onaylayamaz; red nedensiz gitmez; eşik sürümle kaydedilir', async () => {
@@ -84,6 +84,36 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/depolar/1/sayim-esigi')?.govde).toEqual({ surum: 4, esikYuzde: '2.5' }));
   });
 
+  // 4815: dört göz açıkken onay yetkilisinin kendi saydığı her fark onaya gider; yazı yalnız ona ve yalnız ayar açıkken değişir.
+  it('4815 eşik kartı ve sayım yazıları: ayar açıkken onay yetkilisine "her fark", ötekilere ve ayar kapalıyken eşik söylenir', async () => {
+    const KART_NOTU = /Onay yetkisi olan kişinin kendi sayımı eşiğe bakılmadan onaya gider/;
+    for (const dortGoz of [true, false]) {
+      for (const kim of [ONAYCI, DEPOCU]) {
+        const kendi = dortGoz && kim === ONAYCI;
+        const uclar = {
+          'GET /stok/sayim-farklari': () => json(200, { ...LISTE, dortGoz }), 'GET /stok/konumlar/41': () => json(200, KONUM),
+          'GET /stok/konumlar': () => json(200, { satirlar: [KONUM.konum], toplam: 1 }), 'GET /stok/hareketler': () => json(200, { satirlar: [], toplam: 0 }),
+        };
+        const ad = `${kim.ad}, dört göz ${dortGoz ? 'açık' : 'kapalı'}`;
+        sunucuKur(kim, uclar);
+        ac('/stok/sayim-onaylari');
+        await screen.findByRole('table', { name: 'Sayım eşikleri' });
+        expect(screen.queryByText(KART_NOTU) !== null, ad).toBe(dortGoz);
+        cleanup();
+        sunucuKur(kim, uclar);
+        ac('/stok/konumlar/41?bolum=sayim');
+        expect(await screen.findByText(kendi ? /gizlenir; kendi saydığınız her fark ikinci yetkili onaylayınca/ : dortGoz ? /gizlenir; eşiği aşan fark ikinci yetkili onaylayınca/ : /gizlenir; eşiği aşan fark onay yetkisi olan biri onaylayınca/), ad).toBeTruthy();
+        cleanup();
+        sunucuKur(kim, uclar);
+        ac('/stok/sayim-duzeltme?sekme=say');
+        await screen.findByRole('option', { name: /A-01-1/ });
+        fireEvent.change(screen.getByLabelText('Göz'), { target: { value: '41' } });
+        expect(await screen.findByText(kendi ? /sayılır\. Kendi saydığınız her fark onaya gider; sayımı yapan kişi kendi/ : dortGoz ? /sayılır\. Eşiği aşan fark onaya gider; sayımı yapan kişi kendi/ : /sayılır\. Eşiği aşan fark onaya gider; onay yetkisi olan biri onaylar/), ad).toBeTruthy();
+        cleanup();
+      }
+    }
+  });
+
   // 4745: dört göz kapalı.
   const KAPALI: SayimFarklariCevabi = {
     ...LISTE, dortGoz: false,
@@ -94,6 +124,22 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
     ],
   };
   const satiri = (tablo: HTMLElement, metin: string) => within(tablo).getByText(metin).closest('tr')!;
+
+  it('5003: gözde işlem görmüş ya da kararı bekleyen parça varken fazla seçilemez ve onaylanamaz, reddedilebilir; eksikte uyarı durur, onay açıktır', async () => {
+    sunucuKur(ONAYCI, { 'GET /stok/sayim-farklari': () => json(200, { ...KAPALI, farklar: [
+      fark({ sayilanMiktar: '12.000', fark: '2', baskaDurumda: true }), fark({ id: 10, malzemeAd: 'Deneme mil', baskaDurumda: true }), fark({ id: 11, malzemeAd: 'Deneme burç' })] }) });
+    ac('/stok/sayim-onaylari');
+    const bekleyen = await screen.findByRole('table', { name: 'Onay bekleyen sayım farkları' });
+    const [fazla, eksik, yalin] = ['Deneme flanş', 'Deneme mil', 'Deneme burç'].map((m) => satiri(bekleyen, m));
+    const onay = (s: HTMLElement) => (within(s).getByRole('button', { name: /Onayla/ }) as HTMLButtonElement).disabled;
+    expect(within(fazla!).queryByRole('checkbox')).toBeNull();
+    expect([onay(fazla!), onay(eksik!), onay(yalin!)]).toEqual([true, false, false]);
+    expect(within(fazla!).getByText(/onaylanmaz, reddedip yeniden saydırın/)).toBeTruthy();
+    expect((within(fazla!).getByRole('button', { name: /Reddet/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect(within(eksik!).getByRole('checkbox')).toBeTruthy();
+    expect(within(eksik!).getByText(/eksiği ona göre denetleyin/)).toBeTruthy();
+    expect(within(yalin!).queryByText(/kararı bekleyen/)).toBeNull();
+  });
 
   it('4745 kapalıyken kendi satırı: rozet durur, Onayla penceresi yazılacak satırı ve açık emri gösterir; vazgeçilince gitmez, onaylanınca sürümle gider', async () => {
     const istekler = sunucuKur(ONAYCI, { 'GET /stok/sayim-farklari': () => json(200, KAPALI), 'POST /stok/sayim-farklari/10/onayla': () => json(200, KAPALI) });
